@@ -243,7 +243,7 @@ jobs:
           test "$(git rev-parse 'HEAD^{tree}')" = b8f236551846ea8188da0f184989dc0fb4ac9468
           sum=$(find . -type f -not -path './.git/*' -print0 | LC_ALL=C sort -z | xargs -0 shasum -a 256 | shasum -a 256 | cut -d' ' -f1)
           echo "SHA-256 over the files (printed, not checked): $sum"
-          grep -q "^\$wp_version = '7.2-RC3';" wp-includes/version.php
+          grep -Fqx "\$wp_version = '7.2-RC3';" wp-includes/version.php
           grep -n -E '^\$wp_(version|db_version) =' wp-includes/version.php || true
           grep -n "'WP_DEFAULT_THEME'," wp-includes/default-constants.php || true
           ls wp-content/themes
@@ -458,6 +458,7 @@ jobs:
           --health-interval=5s --health-timeout=5s --health-retries=30
     env:
       SMOKE_WP_CORE: ${{ github.workspace }}/wp-core
+      SMOKE_WP_VERSION: ${{ matrix.wp.version }}
       SMOKE_DB_HOST: 127.0.0.1:3306
       SMOKE_DB_USER: root
       SMOKE_DB_PASSWORD: ''
@@ -489,7 +490,7 @@ jobs:
           sum=$(find . -type f -not -path './.git/*' -print0 | LC_ALL=C sort -z | xargs -0 shasum -a 256 | shasum -a 256 | cut -d' ' -f1)
           echo "SHA-256 over the files: $sum"
           if [ -n "${{ matrix.wp.sum }}" ]; then test "$sum" = "${{ matrix.wp.sum }}"; fi
-          grep -q "^\$wp_version = '${{ matrix.wp.version }}';" wp-includes/version.php
+          grep -Fqx "\$wp_version = '${{ matrix.wp.version }}';" wp-includes/version.php
 
       - uses: shivammathur/setup-php@v2
         with:
@@ -500,6 +501,7 @@ jobs:
       - name: 4.10.1 installs, activates and answers over MCP
         run: SMOKE_ROOT="$RUNNER_TEMP/smoke" php tests/smoke-4-10-1/run.php
 
+      # The token and the cookie values of the run are masked.
       - name: Logs of the site
         if: failure() || cancelled()
-        run: tail -n 200 "$RUNNER_TEMP"/smoke/log/* || true
+        run: php tests/smoke-4-10-1/run.php logs "$RUNNER_TEMP/smoke" || true

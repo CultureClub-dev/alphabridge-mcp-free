@@ -9,7 +9,10 @@
  *                                  the administrator and the cookies of a
  *                                  login, written to <root>/state.json
  *
- * Every credential is made here for this run only and never printed.
+ * Every credential is made here for this run only and kept in
+ * <root>/state.json (mode 0600). This file prints none of them; run.php
+ * masks the token and the cookie values in everything it prints, the logs
+ * and the excerpts of answers included.
  *
  * @package AlphaBridge_MCP
  */
@@ -50,6 +53,13 @@ require_once ABSPATH . 'wp-admin/includes/upgrade.php';
 require_once ABSPATH . 'wp-admin/includes/plugin.php';
 
 if ( 'install' === $smoke_step ) {
+	// A fresh install only: no table of the prefix may exist before it.
+	global $wpdb;
+	$smoke_left = $wpdb->get_col( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $wpdb->prefix ) . '%' ) );
+	if ( '' !== $wpdb->last_error || array() !== $smoke_left ) {
+		fwrite( STDERR, 'Tables of the prefix ' . $wpdb->prefix . ' exist before wp_install(): ' . ( '' !== $wpdb->last_error ? $wpdb->last_error : implode( ', ', $smoke_left ) ) . "\n" );
+		exit( 1 );
+	}
 	$smoke_result = wp_install( 'Smoke test of 4.10.1', 'smokeadmin', 'smokeadmin@example.test', false, '', wp_generate_password( 32, false ) );
 	if ( empty( $smoke_result['user_id'] ) ) {
 		fwrite( STDERR, "wp_install() made no administrator.\n" );
