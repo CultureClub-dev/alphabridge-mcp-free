@@ -41,7 +41,7 @@ final class TwoSitesSmokeTest extends TestCase {
 		$repo = realpath( dirname( __DIR__, 2 ) );
 		self::assertSame( AB_MCP_IT_Sites::prefix( 'a' ), $GLOBALS['wpdb']->prefix );
 		self::assertNotSame( AB_MCP_IT_Sites::prefix( 'a' ), AB_MCP_IT_Sites::prefix( 'b' ) );
-		self::assertSame( '7.1.3', get_bloginfo( 'version' ) );
+		self::assertSame( '7.2-RC3', get_bloginfo( 'version' ) );
 		foreach ( AB_MCP_IT_Sites::SITES as $key ) {
 			$active = maybe_unserialize( AB_MCP_IT_Sites::option_row( $key, 'active_plugins' )['option_value'] );
 			self::assertContains( AB_MCP_IT_Sites::PLUGIN, $active, "The plugin is active on site $key." );

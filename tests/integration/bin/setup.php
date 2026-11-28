@@ -116,8 +116,8 @@ foreach ( array( 'a', 'b' ) as $key ) {
 // The core must be the release the plan names, read from its own version file.
 $version_file = $core . '/wp-includes/version.php';
 $version      = is_file( $version_file ) && preg_match( "/\\\$wp_version = '([^']+)'/", (string) file_get_contents( $version_file ), $m ) ? $m[1] : '';
-if ( '7.1.3' !== $version ) {
-	ab_it_fail( "AB_IT_WP_CORE ($core) is not WordPress 7.1.3 (found '$version')." );
+if ( '7.2-RC3' !== $version ) {
+	ab_it_fail( "AB_IT_WP_CORE ($core) is not WordPress 7.2-RC3 (found '$version')." );
 }
 
 $db = array(
