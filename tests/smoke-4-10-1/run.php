@@ -23,11 +23,12 @@
  * site served by `php -S`. Over HTTP the MCP endpoint of 4.10.1 answers
  * initialize, tools/list and tools/call of wp_site_info with a connection
  * token of the plugin, and the settings page renders to its end for the
- * administrator. Red when one of these fails; when a log holds a fatal
- * error, warning, notice or deprecation that was raised in the folder of the
- * plugin or whose call stack passes through it; when a message raised in the
- * core has no call stack (origin unclear); or when the test harness cannot
- * show that the logs work (control entry, readable logs).
+ * administrator. Red when one of these fails, and for every PHP message
+ * (fatal error, warning, notice, deprecation) in a log of the run but the
+ * control notice of the run; an error of the test harness (no control
+ * notice, a log that cannot be read, no answer from the own server) is red
+ * with a sentence of its own. Token and cookie values are masked in all it
+ * prints; without all of them it prints no log.
  *
  * @package AlphaBridge_MCP
  */
@@ -40,51 +41,60 @@ const SMOKE_TAG        = 'v4.10.1';
 const SMOKE_TAG_COMMIT = 'ed880e58f32104f5b4dc54c6e058b40fc99f866b';
 const SMOKE_PLUGIN     = 'alphabridge-mcp/alphabridge-mcp.php';
 const SMOKE_PROTOCOL   = '2025-06-18';
-const SMOKE_KINDS      = '/^(?:\[[^\]]+\] )?(?:PHP )?(Fatal error|Parse error|Recoverable fatal error|Warning|Notice|Deprecated|Strict Standards):\s+/';
+const SMOKE_KINDS      = '/^(?:\[[^\]]+\] )?(?:PHP )?(?:Fatal error|Parse error|Recoverable fatal error|Warning|Notice|Deprecated|Strict Standards):\s/';
+const SMOKE_NO_LOGS    = 'the mask values of the run (token and cookies in state.json) are missing, unreadable or incomplete, so no log is shown.';
 
 $smoke_failed  = array();
 $smoke_secrets = array();
 $smoke_server  = null;
 
 /**
- * The text with the token and the cookie values of the run masked.
+ * The mask values of a run: its token, both cookie values (as they are and
+ * url-encoded both ways) and the long parts of a cookie, longest first; null
+ * when state.json does not hold all of them.
  *
- * @param string $text Text.
- * @return string
+ * @param string $root Root of the run.
+ * @return string[]|null
  */
-function smoke_mask( $text ) {
-	global $smoke_secrets;
-	return array() === $smoke_secrets ? (string) $text : str_replace( $smoke_secrets, '***', (string) $text );
+function smoke_secrets_of( $root ) {
+	$state   = is_readable( "$root/state.json" ) ? json_decode( (string) file_get_contents( "$root/state.json" ), true ) : null;
+	$values  = array_merge( array( $state['token'] ?? null ), array_values( (array) ( $state['cookies'] ?? array() ) ) );
+	$present = array_filter( $values, static fn( $v ) => is_string( $v ) && strlen( $v ) >= 16 );
+	if ( 3 !== count( $values ) || 3 !== count( $present ) ) {
+		return null;
+	}
+	$out = array();
+	foreach ( $values as $value ) {
+		array_push( $out, $value, rawurlencode( $value ), urlencode( $value ), ...array_filter( explode( '|', $value ), static fn( $p ) => strlen( $p ) >= 16 ) );
+	}
+	$out = array_values( array_unique( $out ) );
+	usort( $out, static fn( $a, $b ) => strlen( $b ) - strlen( $a ) );
+	return $out;
 }
 
 /**
- * What is masked: the token, each cookie value (as it is, url-encoded both
- * ways) and the long parts of a cookie (its session and its HMAC), longest first.
+ * The text with the mask values replaced; masked whole, then cut.
  *
- * @param array $state The state of a run.
- * @return string[]
+ * @param string   $text Text.
+ * @param int|null $max  Length of the excerpt, or null for all of it.
+ * @return string
  */
-function smoke_secrets_of( array $state ) {
-	$out = array();
-	foreach ( array_merge( array( (string) ( $state['token'] ?? '' ) ), array_map( 'strval', array_values( (array) ( $state['cookies'] ?? array() ) ) ) ) as $value ) {
-		if ( strlen( $value ) < 16 ) {
-			continue;
-		}
-		array_push( $out, $value, rawurlencode( $value ), urlencode( $value ) );
-		foreach ( explode( '|', $value ) as $part ) {
-			if ( strlen( $part ) >= 16 ) {
-				$out[] = $part;
-			}
+function smoke_mask( $text, $max = null ) {
+	global $smoke_secrets;
+	$masked = str_replace( $smoke_secrets, '***', (string) $text );
+	return null === $max ? $masked : substr( $masked, 0, $max );
+}
+
+/**
+ * On GitHub Actions, the mask values go to the runner first (::add-mask::).
+ */
+function smoke_add_masks() {
+	global $smoke_secrets;
+	if ( 'true' === getenv( 'GITHUB_ACTIONS' ) ) {
+		foreach ( $smoke_secrets as $secret ) {
+			echo "::add-mask::$secret\n";
 		}
 	}
-	$out = array_values( array_unique( $out ) );
-	usort(
-		$out,
-		static function ( $a, $b ) {
-			return strlen( $b ) - strlen( $a );
-		}
-	);
-	return $out;
 }
 
 /**
@@ -145,8 +155,7 @@ function smoke_run( array $command, $log ) {
 }
 
 /**
- * Stop the own php -S, if it runs; registered as a shutdown function, so an
- * exit anywhere after its start stops it too.
+ * Stop the own php -S, if it runs; a shutdown function from its start on.
  */
 function smoke_stop_server() {
 	global $smoke_server;
@@ -170,36 +179,25 @@ function smoke_stop_server() {
  */
 function smoke_http( $method, $url, array $headers, $body = '' ) {
 	$curl = curl_init( $url );
-	curl_setopt_array(
-		$curl,
-		array(
-			CURLOPT_CUSTOMREQUEST  => $method,
-			CURLOPT_HTTPHEADER     => $headers,
-			CURLOPT_RETURNTRANSFER => true,
-			CURLOPT_FOLLOWLOCATION => false,
-			CURLOPT_CONNECTTIMEOUT => 5,
-			CURLOPT_TIMEOUT        => 120,
-		)
-	);
+	curl_setopt_array( $curl, array( CURLOPT_CUSTOMREQUEST => $method, CURLOPT_HTTPHEADER => $headers, CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => false, CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_TIMEOUT => 120 ) );
 	if ( 'POST' === $method ) {
 		curl_setopt( $curl, CURLOPT_POSTFIELDS, $body );
 	}
-	$text   = curl_exec( $curl );
-	$status = (int) curl_getinfo( $curl, CURLINFO_RESPONSE_CODE );
-	return array( $status, is_string( $text ) ? $text : '' );
+	$text = curl_exec( $curl );
+	return array( (int) curl_getinfo( $curl, CURLINFO_RESPONSE_CODE ), is_string( $text ) ? $text : '' );
 }
 
 /**
- * The lines of a log the harness must read; a missing or unreadable one is
- * an error of the harness.
+ * The lines of a log the harness must read; a missing or unreadable one is an
+ * error of the harness.
  *
  * @param string $file Log.
  * @return string[]
  */
 function smoke_lines( $file ) {
-	$lines = is_file( $file ) && is_readable( $file ) ? file( $file, FILE_IGNORE_NEW_LINES ) : false;
+	$lines = is_readable( $file ) ? file( $file, FILE_IGNORE_NEW_LINES ) : false;
 	if ( false === $lines ) {
-		smoke_harness( basename( dirname( $file ) ) . '/' . basename( $file ) . ' cannot be read.' );
+		smoke_harness( 'log/' . basename( $file ) . ' cannot be read.' );
 	}
 	return $lines;
 }
@@ -208,12 +206,12 @@ function smoke_lines( $file ) {
  * The entries of a log: a line that starts with [time] or with a PHP message
  * opens one, the lines after it (a stack trace) belong to it.
  *
- * @param string[] $lines Lines.
+ * @param string $file Log.
  * @return string[]
  */
-function smoke_entries( array $lines ) {
+function smoke_entries( $file ) {
 	$entries = array();
-	foreach ( $lines as $line ) {
+	foreach ( smoke_lines( $file ) as $line ) {
 		if ( array() === $entries || preg_match( '/^\[[^\]]+\] /', $line ) || preg_match( SMOKE_KINDS, $line ) ) {
 			$entries[] = $line;
 		} else {
@@ -223,57 +221,19 @@ function smoke_entries( array $lines ) {
 	return $entries;
 }
 
-/**
- * The kind of a message as PHP names it in a log.
- *
- * @param int $type E_* constant.
- * @return string
- */
-function smoke_kind_of( $type ) {
-	switch ( $type ) {
-		case E_WARNING:
-		case E_USER_WARNING:
-		case E_CORE_WARNING:
-		case E_COMPILE_WARNING:
-			return 'Warning';
-		case E_NOTICE:
-		case E_USER_NOTICE:
-			return 'Notice';
-		case E_DEPRECATED:
-		case E_USER_DEPRECATED:
-			return 'Deprecated';
-		case E_RECOVERABLE_ERROR:
-			return 'Recoverable fatal error';
-		case 2048:
-			return 'Strict Standards';
-		default:
-			return 'Fatal error';
-	}
-}
-
-/**
- * Whether a path lies in a folder.
- *
- * @param string $path   Path.
- * @param string $folder Folder.
- * @return bool
- */
-function smoke_in( $path, $folder ) {
-	return 0 === strpos( (string) $path, $folder . '/' );
-}
-
 // ---------------------------------------------------------- logs of a run
 
-if ( isset( $argv[1] ) && 'logs' === $argv[1] ) {
-	$root  = rtrim( (string) ( $argv[2] ?? '' ), '/' );
-	$state = is_file( "$root/state.json" ) ? json_decode( (string) file_get_contents( "$root/state.json" ), true ) : array();
-	$smoke_secrets = smoke_secrets_of( is_array( $state ) ? $state : array() );
+if ( 'logs' === ( $argv[1] ?? '' ) ) {
+	$root          = rtrim( (string) ( $argv[2] ?? '' ), '/' );
+	$smoke_secrets = smoke_secrets_of( $root );
+	if ( null === $smoke_secrets ) {
+		echo 'smoke: ' . SMOKE_NO_LOGS . "\n";
+		exit( 1 );
+	}
+	smoke_add_masks();
 	foreach ( (array) glob( "$root/log/*" ) as $file ) {
-		$lines = (array) file( (string) $file, FILE_IGNORE_NEW_LINES );
-		echo '==> ' . basename( (string) $file ) . ' (last 200 of ' . count( $lines ) . " lines) <==\n";
-		foreach ( array_slice( $lines, -200 ) as $line ) {
-			echo smoke_mask( (string) $line ) . "\n";
-		}
+		$lines = explode( "\n", rtrim( smoke_mask( (string) file_get_contents( (string) $file ) ), "\n" ) );
+		echo '==> ' . basename( (string) $file ) . ' (last 200 of ' . count( $lines ) . " lines) <==\n" . implode( "\n", array_slice( $lines, -200 ) ) . "\n";
 	}
 	exit( 0 );
 }
@@ -312,7 +272,7 @@ if ( ! is_dir( $root ) && ! mkdir( $root, 0700, true ) ) {
 	smoke_fail( "Cannot create $root." );
 }
 $root = realpath( $root );
-if ( smoke_in( $root, $repo ) ) {
+if ( 0 === strpos( $root . '/', $repo . '/' ) ) {
 	smoke_fail( 'SMOKE_ROOT lies inside the working tree.' );
 }
 echo "smoke: WordPress $version from $core, PHP " . PHP_VERSION . "\n";
@@ -340,10 +300,11 @@ foreach ( $items as $item ) {
 		smoke_fail( "Cannot copy $rel of the core." );
 	}
 }
-$mu_dir = "$site/wp-content/mu-plugins";
-if ( ! is_dir( $mu_dir ) && ! mkdir( $mu_dir, 0755 ) || ! copy( __DIR__ . '/mu-plugin.php', "$mu_dir/smoke-4-10-1.php" ) ) {
+$mu_file = "$site/wp-content/mu-plugins/smoke-4-10-1.php";
+if ( ! is_dir( dirname( $mu_file ) ) && ! mkdir( dirname( $mu_file ), 0755 ) || ! copy( __DIR__ . '/mu-plugin.php', $mu_file ) ) {
 	smoke_harness( 'the must-use plugin could not be put into the site.' );
 }
+$mu_file = realpath( $mu_file );
 
 $commit = trim( (string) shell_exec( 'git -C ' . escapeshellarg( $repo ) . ' rev-parse ' . escapeshellarg( SMOKE_TAG . '^{commit}' ) . ' 2>/dev/null' ) );
 if ( SMOKE_TAG_COMMIT !== $commit ) {
@@ -410,7 +371,7 @@ foreach ( array( 'AUTH_KEY', 'SECURE_AUTH_KEY', 'LOGGED_IN_KEY', 'NONCE_KEY', 'A
 	$config .= $define( $salt, bin2hex( random_bytes( 32 ) ) );
 }
 $config .= '$table_prefix = ' . var_export( $db['prefix'], true ) . ";\n";
-foreach ( array( 'WP_HOME' => $url, 'WP_SITEURL' => $url, 'WP_DEBUG' => true, 'WP_DEBUG_LOG' => "$root/log/debug.log", 'WP_DEBUG_DISPLAY' => false, 'DISABLE_WP_CRON' => true, 'AUTOMATIC_UPDATER_DISABLED' => true, 'WP_HTTP_BLOCK_EXTERNAL' => true, 'SMOKE_RUN_ID' => $run_id, 'SMOKE_TRACE_LOG' => $trace ) as $name => $value ) {
+foreach ( array( 'WP_HOME' => $url, 'WP_SITEURL' => $url, 'WP_DEBUG' => true, 'WP_DEBUG_LOG' => "$root/log/debug.log", 'WP_DEBUG_DISPLAY' => false, 'DISABLE_WP_CRON' => true, 'AUTOMATIC_UPDATER_DISABLED' => true, 'WP_HTTP_BLOCK_EXTERNAL' => true, 'SMOKE_RUN_ID' => $run_id, 'SMOKE_TRACE_LOG' => $trace, 'SMOKE_STATE' => "$root/state.json" ) as $name => $value ) {
 	$config .= $define( $name, $value );
 }
 $config .= "error_reporting( E_ALL );\n";
@@ -422,30 +383,33 @@ file_put_contents( "$site/wp-config.php", $config );
 chmod( "$site/wp-config.php", 0600 );
 touch( "$root/state.json" );
 chmod( "$root/state.json", 0600 );
-file_put_contents( "$root/state.json", json_encode( array( 'port' => $port ) ) );
+file_put_contents( "$root/state.json", json_encode( array( 'port' => $port, 'id' => $run_id ) ) );
 
 // ------------------------------------------------- install and activate
 
 foreach ( array( 'install', 'activate' ) as $step ) {
 	$code = smoke_run( array( PHP_BINARY, __DIR__ . '/site.php', $root, $step ), $log );
-	if ( 'activate' === $step ) {
-		$state         = json_decode( (string) file_get_contents( "$root/state.json" ), true );
-		$smoke_secrets = smoke_secrets_of( is_array( $state ) ? $state : array() );
-	}
 	smoke_check( 0 === $code, "$step (php site.php, exit $code)" );
 	if ( 0 !== $code ) {
+		$smoke_secrets = smoke_secrets_of( $root );
+		if ( null === $smoke_secrets ) {
+			smoke_fail( "$step failed; steps.log is not shown: " . SMOKE_NO_LOGS );
+		}
+		smoke_add_masks();
 		echo smoke_mask( (string) file_get_contents( $log ) );
 		smoke_fail( "$step failed." );
 	}
 }
+$smoke_secrets = smoke_secrets_of( $root );
+if ( null === $smoke_secrets ) {
+	smoke_harness( SMOKE_NO_LOGS );
+}
+smoke_add_masks();
 echo smoke_mask( (string) file_get_contents( $log ) );
+$state = json_decode( (string) file_get_contents( "$root/state.json" ), true );
 
 // ------------------------------------------------------------ served
 
-// A file only this run puts into this document root: the server that
-// answers with it serves this site, not one that held the port before.
-$ready = "smoke-ready-$run_id.txt";
-file_put_contents( "$site/$ready", $run_id );
 $smoke_server = proc_open(
 	array( PHP_BINARY, '-S', '127.0.0.1:' . $port, '-t', $site ),
 	array( 0 => array( 'file', '/dev/null', 'r' ), 1 => array( 'file', "$root/log/server.log", 'a' ), 2 => array( 'file', "$root/log/server.log", 'a' ) ),
@@ -455,30 +419,31 @@ if ( ! is_resource( $smoke_server ) ) {
 	smoke_harness( 'php -S did not start.' );
 }
 register_shutdown_function( 'smoke_stop_server' );
+// The site answers with the id of the run from state.json, which no URL
+// holds, and the PID of the PHP process that answers.
 $pid    = proc_get_status( $smoke_server )['pid'];
-$served = false;
-for ( $i = 0; $i < 60 && ! $served && proc_get_status( $smoke_server )['running']; $i++ ) {
-	list( $status, $body ) = smoke_http( 'GET', "$url/$ready", array() );
-	$served                = 200 === $status && $run_id === $body;
-	$served || usleep( 250000 );
+$answer = null;
+for ( $i = 0; $i < 60 && proc_get_status( $smoke_server )['running']; $i++ ) {
+	$answer = json_decode( smoke_http( 'GET', "$url/?smoke=ready", array() )[1], true );
+	if ( $run_id === ( $answer['id'] ?? null ) ) {
+		break;
+	}
+	usleep( 250000 );
 }
-if ( ! $served || ! proc_get_status( $smoke_server )['running'] ) {
-	smoke_harness( "the own php -S (pid $pid) does not serve $site at $url (running: " . var_export( proc_get_status( $smoke_server )['running'], true ) . ', the file of this run served: ' . var_export( $served, true ) . ').' );
+$from   = (int) ( $answer['pid'] ?? 0 );
+$own    = $from === $pid || ( $from > 0 && (int) trim( (string) shell_exec( 'ps -o ppid= -p ' . $from ) ) === $pid );
+$id_ok  = $run_id === ( $answer['id'] ?? null );
+$runs   = proc_get_status( $smoke_server )['running'];
+if ( ! $id_ok || ! $own || ! $runs ) {
+	smoke_harness( "the answer to the readiness request is not from this run's php -S (id of the run: " . ( $id_ok ? 'yes' : 'no' ) . ", PID $from of the own php -S $pid or its child: " . ( $own ? 'yes' : 'no' ) . ', own php -S runs: ' . ( $runs ? 'yes' : 'no' ) . ').' );
 }
-unlink( "$site/$ready" );
-smoke_check( true, "php -S (pid $pid) serves this run's document root at $url" );
+smoke_check( true, "php -S (pid $pid) serves this run's site at $url" );
 
 $endpoint = "$url/?rest_route=/alphabridge/v1/mcp";
 $json     = array( 'Content-Type: application/json', 'Accept: application/json, text/event-stream' );
 $bearer   = array_merge( $json, array( 'Authorization: Bearer ' . $state['token'] ) );
 $rpc      = static function ( array $headers, $id, $method, ?array $params = null ) use ( $endpoint ) {
-	$message = array( 'jsonrpc' => '2.0', 'method' => $method );
-	if ( null !== $id ) {
-		$message['id'] = $id;
-	}
-	if ( null !== $params ) {
-		$message['params'] = $params;
-	}
+	$message = array( 'jsonrpc' => '2.0', 'method' => $method ) + ( null === $id ? array() : array( 'id' => $id ) ) + ( null === $params ? array() : array( 'params' => $params ) );
 	list( $status, $body ) = smoke_http( 'POST', $endpoint, $headers, (string) json_encode( $message ) );
 	return array( $status, json_decode( $body, true ), $body );
 };
@@ -490,7 +455,7 @@ smoke_check( 401 === $status, "without the token the endpoint refuses (HTTP $sta
 list( $status, $init, $raw ) = $rpc( $bearer, 1, 'initialize', $hello );
 $info = $init['result']['serverInfo'] ?? null;
 $info = is_array( $info ) && ! array_is_list( $info ) && is_string( $info['name'] ?? null ) && '' !== $info['name'] && is_string( $info['version'] ?? null ) ? $info : null;
-smoke_check( 200 === $status && SMOKE_PROTOCOL === ( $init['result']['protocolVersion'] ?? '' ) && null !== $info && '4.10.1' === $info['version'], 'initialize (HTTP ' . $status . ', protocol ' . ( $init['result']['protocolVersion'] ?? '-' ) . ', serverInfo ' . ( null === $info ? 'missing or without name and version' : $info['name'] . ' ' . $info['version'] ) . ', 4.10.1 expected)' . ( 200 === $status ? '' : ': ' . substr( $raw, 0, 300 ) ) );
+smoke_check( 200 === $status && SMOKE_PROTOCOL === ( $init['result']['protocolVersion'] ?? '' ) && null !== $info && '4.10.1' === $info['version'], 'initialize (HTTP ' . $status . ', protocol ' . ( $init['result']['protocolVersion'] ?? '-' ) . ', serverInfo ' . ( null === $info ? 'missing or without name and version' : $info['name'] . ' ' . $info['version'] ) . ', 4.10.1 expected)' . ( 200 === $status ? '' : ': ' . smoke_mask( $raw, 300 ) ) );
 
 $after = array_merge( $bearer, array( 'MCP-Protocol-Version: ' . SMOKE_PROTOCOL ) );
 list( $status ) = $rpc( $after, null, 'notifications/initialized' );
@@ -498,13 +463,13 @@ smoke_check( 202 === $status, "notifications/initialized (HTTP $status)" );
 
 list( $status, $list, $raw ) = $rpc( $after, 2, 'tools/list' );
 $names = array_column( (array) ( $list['result']['tools'] ?? array() ), 'name' );
-smoke_check( 200 === $status && in_array( 'wp_site_info', $names, true ), 'tools/list (HTTP ' . $status . ', ' . count( $names ) . ' tools, wp_site_info among them)' . ( 200 === $status ? '' : ': ' . substr( $raw, 0, 300 ) ) );
+smoke_check( 200 === $status && in_array( 'wp_site_info', $names, true ), 'tools/list (HTTP ' . $status . ', ' . count( $names ) . ' tools, wp_site_info among them)' . ( 200 === $status ? '' : ': ' . smoke_mask( $raw, 300 ) ) );
 
 list( $status, $call, $raw ) = $rpc( $after, 3, 'tools/call', array( 'name' => 'wp_site_info', 'arguments' => new stdClass() ) );
 $texts    = array_values( array_filter( (array) ( $call['result']['content'] ?? array() ), static fn( $part ) => is_array( $part ) && 'text' === ( $part['type'] ?? '' ) ) );
 $site_inf = 1 === count( $texts ) ? json_decode( (string) ( $texts[0]['text'] ?? '' ), true ) : null;
 $reported = is_array( $site_inf ) && array_key_exists( 'wordpress_version', $site_inf ) ? $site_inf['wordpress_version'] : null;
-smoke_check( 200 === $status && false === ( $call['result']['isError'] ?? true ) && $expected === $reported, "tools/call wp_site_info (HTTP $status, isError " . var_export( $call['result']['isError'] ?? null, true ) . ', wordpress_version ' . var_export( $reported, true ) . ", expected '$expected')" . ( 200 === $status ? '' : ': ' . substr( $raw, 0, 300 ) ) );
+smoke_check( 200 === $status && false === ( $call['result']['isError'] ?? true ) && $expected === $reported, "tools/call wp_site_info (HTTP $status, isError " . var_export( $call['result']['isError'] ?? null, true ) . ', wordpress_version ' . var_export( $reported, true ) . ", expected '$expected')" . ( 200 === $status ? '' : ': ' . smoke_mask( $raw, 300 ) ) );
 
 $cookies = array();
 foreach ( (array) $state['cookies'] as $name => $value ) {
@@ -515,98 +480,53 @@ $title = strpos( $page, 'id="ab-mode-title"' );
 $end   = strpos( $page, "<!-- smoke-end-$run_id -->" );
 smoke_check( 200 === $status && false !== $title && false !== $end && $end > $title && false === stripos( $page, 'critical error' ), "the settings page renders to its end for the administrator (HTTP $status, " . strlen( $page ) . ' bytes, title ' . ( false === $title ? 'missing' : 'found' ) . ', end mark of the admin footer ' . ( false === $end ? 'missing' : 'found' ) . ')' );
 
-// The control entry: one notice of this run, raised in the site, that the
-// debug log and the trace file must hold.
-list( $status ) = smoke_http( 'GET', "$url/?smoke_control=$run_id", array() );
+list( $status ) = smoke_http( 'GET', "$url/?smoke=control", array() );
 if ( 204 !== $status ) {
-	smoke_harness( "the request for the control entry answered HTTP $status, not 204." );
+	smoke_harness( "the request for the control notice answered HTTP $status, not 204." );
 }
 smoke_stop_server();
 
 // ---------------------------------------------------------- the logs
 
-$plugin_dir = realpath( "$site/wp-content/plugins/alphabridge-mcp" );
-$mu_file    = realpath( "$mu_dir/smoke-4-10-1.php" );
-$control    = "smoke control $run_id";
-$records    = array();
+// The control notice: E_USER_NOTICE, raised in the must-use plugin, with the
+// id of the run; once in the trace file and once in debug.log. Every other
+// PHP message in a log of the run makes the run red.
+$control  = "smoke control $run_id";
+$types    = array_flip( array_filter( get_defined_constants( true )['Core'], static fn( $k ) => 1 === preg_match( '/^E_[A-Z_]+$/', $k ) && 'E_ALL' !== $k, ARRAY_FILTER_USE_KEY ) );
+$messages = array();
+$controls = array();
 foreach ( smoke_lines( $trace ) as $line ) {
-	$record = json_decode( $line, true );
-	if ( ! is_array( $record ) || ! isset( $record['type'], $record['message'], $record['file'], $record['line'], $record['frames'] ) ) {
-		smoke_harness( 'log/trace.jsonl holds a line that is no record: ' . substr( $line, 0, 200 ) );
+	$r = json_decode( $line, true );
+	if ( ! is_array( $r ) || ! isset( $r['type'], $r['message'], $r['file'], $r['line'], $r['frames'] ) ) {
+		smoke_harness( 'log/trace.jsonl holds a line that is no record.' );
 	}
-	$record['kind'] = smoke_kind_of( (int) $record['type'] );
-	$records[]      = $record;
-}
-$entries = array();
-foreach ( array( 'debug.log', 'server.log', 'steps.log' ) as $name ) {
-	foreach ( smoke_entries( smoke_lines( "$root/log/$name" ) ) as $entry ) {
-		$entries[] = array( $name, $entry );
-	}
-}
-if ( 0 === count( array_filter( $entries, static fn( $e ) => 'debug.log' === $e[0] && false !== strpos( $e[1], $control ) ) ) ) {
-	smoke_harness( "the control entry «{$control}» is missing from log/debug.log, so the debug log is not shown to work." );
-}
-if ( 0 === count( array_filter( $records, static fn( $r ) => $control === $r['message'] ) ) ) {
-	smoke_harness( "the control entry «{$control}» is missing from log/trace.jsonl, so the call stacks are not shown to be recorded." );
-}
-
-$found    = array( 'plugin' => array(), 'unclear' => array(), 'core' => array(), 'other' => array() );
-$messages = 0;
-$matched  = array();
-$classify = static function ( $file, array $frames, $where, $text ) use ( $plugin_dir, $mu_file, $site, &$found ) {
-	if ( null === $file ) {
-		$found['unclear'][] = "$where: (no place it was raised) $text";
-	} elseif ( smoke_in( $file, $plugin_dir ) || array() !== array_filter( $frames, static fn( $f ) => smoke_in( $f, $plugin_dir ) ) ) {
-		$found['plugin'][] = "$where: $text";
-	} elseif ( $file === $mu_file || ! smoke_in( $file, $site ) ) {
-		$found['other'][] = "$where: $text";
-	} elseif ( array() === $frames ) {
-		$found['unclear'][] = "$where: (raised in the core, no call stack) $text";
+	if ( E_USER_NOTICE === $r['type'] && $mu_file === $r['file'] && $control === $r['message'] ) {
+		$controls[] = $r['line'];
 	} else {
-		$found['core'][] = "$where: $text";
+		$messages[] = 'trace.jsonl: ' . ( $types[ $r['type'] ] ?? $r['type'] ) . ' ' . $r['message'] . ' in ' . $r['file'] . ':' . $r['line'] . '; stack: ' . implode( ' < ', $r['frames'] );
 	}
-};
-foreach ( $entries as list( $name, $entry ) ) {
-	if ( ! preg_match( SMOKE_KINDS, $entry, $k ) ) {
-		++$messages;
-		continue;
-	}
-	if ( false !== strpos( $entry, $control ) ) {
-		continue;
-	}
-	$first = strtok( $entry, "\n" );
-	$file  = null;
-	$line  = 0;
-	if ( preg_match_all( '#\sin (/\S+?\.php)(?: on line |:)(\d+)#', (string) $first, $all, PREG_SET_ORDER ) ) {
-		$file = end( $all )[1];
-		$line = (int) end( $all )[2];
-	}
-	// The call stack: the frames PHP printed (an uncaught error) and those
-	// the must-use plugin recorded for the same message.
-	$frames = preg_match_all( '#^\#\d+ (/\S+?\.php)\(\d+\)#m', $entry, $stack ) ? $stack[1] : array();
-	foreach ( $records as $i => $record ) {
-		if ( $record['kind'] === $k[1] && $record['file'] === $file && $record['line'] === $line && false !== strpos( $entry, $record['message'] ) ) {
-			$frames      = array_merge( $frames, array( $record['file'] ), $record['frames'] );
-			$matched[ $i ] = true;
+}
+$seen  = 0;
+$other = 0;
+foreach ( array( 'debug.log', 'server.log', 'steps.log' ) as $name ) {
+	foreach ( smoke_entries( "$root/log/$name" ) as $entry ) {
+		if ( 'debug.log' === $name && 1 === count( $controls ) && 1 === preg_match( '/^\[[^\]]+\] PHP Notice:  ' . preg_quote( "$control in $mu_file on line {$controls[0]}", '/' ) . '$/D', $entry ) ) {
+			++$seen;
+		} elseif ( preg_match( SMOKE_KINDS, $entry ) ) {
+			$messages[] = "$name: $entry";
+		} else {
+			++$other;
 		}
 	}
-	$classify( $file, array_values( array_unique( $frames ) ), $name, $entry );
 }
-// A message the must-use plugin saw that no log holds counts by its own stack.
-foreach ( $records as $i => $record ) {
-	if ( ! isset( $matched[ $i ] ) && $control !== $record['message'] ) {
-		$classify( $record['file'], array_merge( array( $record['file'] ), $record['frames'] ), 'trace.jsonl', 'PHP ' . $record['kind'] . ': ' . $record['message'] . ' in ' . $record['file'] . ' on line ' . $record['line'] );
-	}
+echo 'smoke: PHP messages in the logs of the run: ' . count( $messages ) . " (other lines: $other)\n";
+foreach ( $messages as $message ) {
+	echo '  ' . str_replace( "\n", "\n    ", smoke_mask( $message, 2000 ) ) . "\n";
 }
-foreach ( array( 'plugin' => 'the plugin', 'unclear' => 'an unclear origin', 'core' => 'the core', 'other' => 'elsewhere' ) as $from => $label ) {
-	echo "smoke: PHP messages from $label: " . count( $found[ $from ] ) . "\n";
-	foreach ( $found[ $from ] as $entry ) {
-		echo '  ' . str_replace( "\n", "\n    ", smoke_mask( substr( $entry, 0, 2000 ) ) ) . "\n";
-	}
+if ( 1 !== count( $controls ) || 1 !== $seen ) {
+	smoke_harness( 'the control notice of the run is not once in log/trace.jsonl and once in log/debug.log (' . count( $controls ) . " and $seen), so the logs are not shown to work." );
 }
-echo "smoke: other lines of the logs (no PHP message): $messages; control entry of the run found in debug.log and trace.jsonl\n";
-smoke_check( array() === $found['plugin'], 'no fatal error, warning, notice or deprecation raised in the plugin or with it on the call stack' );
-smoke_check( array() === $found['unclear'], 'no PHP message of unclear origin (raised in the core without a call stack)' );
+smoke_check( array() === $messages, 'no PHP message in the logs of the run but the control notice' );
 
 if ( array() !== $smoke_failed ) {
 	echo 'smoke: RED, ' . count( $smoke_failed ) . " checks failed\n";

@@ -9,10 +9,10 @@
  *                                  the administrator and the cookies of a
  *                                  login, written to <root>/state.json
  *
- * Every credential is made here for this run only and kept in
- * <root>/state.json (mode 0600). This file prints none of them; run.php
- * masks the token and the cookie values in everything it prints, the logs
- * and the excerpts of answers included.
+ * <root>/state.json (mode 0600) holds the port, the id of the run, the user
+ * id of the administrator, the bearer token and the values of the two login
+ * cookies; the password wp_install() gets is stored nowhere. This file prints
+ * none of them; run.php masks the token and the cookie values in all it prints.
  *
  * @package AlphaBridge_MCP
  */
