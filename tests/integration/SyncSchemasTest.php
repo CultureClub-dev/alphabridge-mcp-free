@@ -64,6 +64,7 @@ final class SyncSchemasTest extends TestCase {
 		self::assertGreaterThan( 90, count( $created ), 'populate_options() ran into the copy.' );
 
 		$reasons = array();
+		$none    = array();
 		foreach ( $created as $name => $value ) {
 			$why = array();
 			if ( isset( AB_MCP_Sync_Option_Schema::CORE[ $name ] ) ) {
@@ -79,7 +80,9 @@ final class SyncSchemasTest extends TestCase {
 			if ( is_wp_error( AB_MCP_Option_Guard::option_write_refused( $name ) ) ) {
 				$why[] = 'guard';
 			}
-			self::assertNotSame( array(), $why, "$name, created by populate_options(), is neither in the schema nor left out for a reason." );
+			if ( array() === $why ) {
+				$none[] = $name;
+			}
 			if ( in_array( 'schema', $why, true ) ) {
 				self::assertSame( array( 'schema' ), $why, "$name is in the schema and left out at once." );
 				self::assertTrue( AB_MCP_Sync_Option_Schema::fits( AB_MCP_Sync_Option_Schema::CORE[ $name ], (string) $value ), "The default of $name keeps the rule of its type." );
@@ -87,6 +90,7 @@ final class SyncSchemasTest extends TestCase {
 			}
 			$reasons[ $name ] = $why;
 		}
+		self::assertSame( array(), $none, 'Created by populate_options(), neither in the schema nor left out for a reason: ' . implode( ', ', $none ) );
 		foreach ( array_keys( AB_MCP_Sync_Option_Schema::CORE ) as $name ) {
 			self::assertArrayHasKey( $name, $created, "$name of the schema is an option populate_options() creates." );
 		}
@@ -151,13 +155,17 @@ final class SyncSchemasTest extends TestCase {
 			}
 		}
 		self::assertSame( array_keys( self::CHOICES ), array_keys( $choices ), 'A list of places for each choice of the schema.' );
+		$off = array();
 		foreach ( self::CHOICES as $name => $values ) {
 			self::assertSame( array_keys( $values ), $choices[ $name ], "$name: exactly the values the core writes." );
 			foreach ( $values as $value => list( $file, $line, $text ) ) {
 				$lines = file( ABSPATH . $file );
-				self::assertStringContainsString( $text, (string) ( $lines[ $line - 1 ] ?? '' ), "$name $value: $file:$line" );
+				if ( false === strpos( (string) ( $lines[ $line - 1 ] ?? '' ), $text ) ) {
+					$off[] = "$name $value: $file:$line " . self::moved( $lines, $text );
+				}
 			}
 		}
+		self::assertSame( array(), $off, count( $off ) . " places of the core do not write the value:\n" . implode( "\n", $off ) );
 		// The checkbox left empty is stored as closed, never as ''.
 		update_option( 'default_comment_status', '' );
 		self::assertSame( 'closed', \AB_MCP_IT_Sites::option_row( 'a', 'default_comment_status' )['option_value'] );
@@ -236,6 +244,7 @@ final class SyncSchemasTest extends TestCase {
 	}
 
 	public function testTheCitationsOfTheSchemasSayWhatTheySay(): void {
+		$off = array();
 		foreach ( array(
 			array( 'wp-includes/js/dist/block-library.js', 23880, 'cover/save.mjs' ),
 			array( 'wp-includes/js/dist/block-library.js', 23940, 'wp-image-${id}' ),
@@ -260,8 +269,17 @@ final class SyncSchemasTest extends TestCase {
 			array( 'wp-includes/blocks.php', 3047, "\$block->context['query']['parents']" ),
 		) as list( $file, $line, $text ) ) {
 			$lines = file( ABSPATH . $file );
-			self::assertStringContainsString( $text, (string) ( $lines[ $line - 1 ] ?? '' ), "$file:$line" );
+			if ( false === strpos( (string) ( $lines[ $line - 1 ] ?? '' ), $text ) ) {
+				$off[] = "$file:$line " . self::moved( $lines, $text );
+			}
 		}
+		self::assertSame( array(), $off, count( $off ) . " citations do not say what they say:\n" . implode( "\n", $off ) );
+	}
+
+	/** Where else the file holds the text: «moved to line N» or «not found». */
+	private static function moved( array $lines, string $text ): string {
+		$at = array_keys( array_filter( $lines, static fn( $l ) => false !== strpos( (string) $l, $text ) ) );
+		return array() === $at ? 'not found' : 'moved to line ' . implode( ', ', array_map( static fn( $i ) => $i + 1, $at ) );
 	}
 
 	public function testTheRewriterWritesWhatTheCoreParsesAgain(): void {

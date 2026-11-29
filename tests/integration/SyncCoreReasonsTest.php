@@ -75,17 +75,27 @@ final class SyncCoreReasonsTest extends TestCase {
 	public function testEveryPlaceOfTheCoreAReasonNamesSaysWhatTheReasonSays(): void {
 		self::assertSame( '7.2-RC3', get_bloginfo( 'version' ) );
 		$count = 0;
+		$off   = array();
 		foreach ( self::reasons() as $group => $entries ) {
 			foreach ( $entries as $key => $entry ) {
 				foreach ( $entry['core'] ?? array() as list( $file, $line, $text ) ) {
 					$lines = file( ABSPATH . $file );
 					self::assertIsArray( $lines, $file );
-					self::assertStringContainsString( $text, (string) ( $lines[ $line - 1 ] ?? '' ), "$group $key: $file:$line" );
+					if ( false === strpos( (string) ( $lines[ $line - 1 ] ?? '' ), $text ) ) {
+						$off[] = "$group $key: $file:$line " . self::moved( $lines, $text );
+					}
 					++$count;
 				}
 			}
 		}
+		self::assertSame( array(), $off, count( $off ) . " places do not say what the reason says:\n" . implode( "\n", $off ) );
 		self::assertGreaterThan( 70, $count, 'The scan finds them.' );
+	}
+
+	/** Where else the file holds the text: «moved to line N» or «not found». */
+	private static function moved( array $lines, string $text ): string {
+		$at = array_keys( array_filter( $lines, static fn( $l ) => false !== strpos( (string) $l, $text ) ) );
+		return array() === $at ? 'not found' : 'moved to line ' . implode( ', ', array_map( static fn( $i ) => $i + 1, $at ) );
 	}
 
 	public function testEveryPostTypeAndTaxonomyOfTheCoreHasItsOwnEntry(): void {

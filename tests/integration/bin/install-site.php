@@ -142,6 +142,8 @@ function ab_it_write_config( $key, array $site, array $state ) {
 	$config .= $define( 'DISABLE_WP_CRON', true );
 	$config .= $define( 'AUTOMATIC_UPDATER_DISABLED', true );
 	$config .= $define( 'WP_HTTP_BLOCK_EXTERNAL', true );
+	// Test branch: the theme the tests expect; the default of 7.2 (ipsum) is not tested here.
+	$config .= $define( 'WP_DEFAULT_THEME', 'twentytwentyfive' );
 	$config .= "// The test environment: hooks WordPress takes from here before any plugin loads.\n";
 	$config .= "\$GLOBALS['wp_filter']['pre_wp_mail'][10]['ab_it_no_mail'] = array( 'function' => static function () { return true; }, 'accepted_args' => 1 );\n";
 	$config .= "\$GLOBALS['wp_filter']['wp_is_application_passwords_available'][10]['ab_it_app_passwords'] = array( 'function' => '__return_true', 'accepted_args' => 1 );\n";
