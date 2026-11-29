@@ -12,6 +12,9 @@
  *   require files to load first (plain-call; absolute paths)
  *   seams   [ { owner, property, real (class of the real calls), faults } ]
  *   hooks   [ { hook, point, mode, nth, priority, seconds } ]  (WordPress)
+ *   queries [ { hook, starts, contains } ]  (WordPress: the hook runs at
+ *           each command that starts so and holds every part of contains,
+ *           before it is sent)
  *   calls   [ { call: a function or Class::method, args, as, expect } ]
  *
  * A string "$name" anywhere in the args is the result of the call named so
@@ -55,7 +58,7 @@ final class AB_MCP_IT_Child {
 	}
 
 	/**
-	 * Everything before the calls: marker, files, seams, hooks.
+	 * Everything before the calls: marker, files, seams, hooks, queries.
 	 *
 	 * @param array $plan Plan.
 	 */
@@ -77,6 +80,26 @@ final class AB_MCP_IT_Child {
 				isset( $hook['nth'] ) ? (int) $hook['nth'] : 1,
 				isset( $hook['priority'] ) ? (int) $hook['priority'] : PHP_INT_MIN,
 				isset( $hook['seconds'] ) ? (int) $hook['seconds'] : AB_MCP_Test_Abort::SECONDS
+			);
+		}
+		// A command named by its content runs the hook of the plan before it
+		// is sent, so an abort at that hook ends there.
+		foreach ( isset( $plan['queries'] ) ? (array) $plan['queries'] : array() as $query ) {
+			add_filter(
+				'query',
+				static function ( $sql ) use ( $query ) {
+					if ( 0 !== strpos( (string) $sql, (string) $query['starts'] ) ) {
+						return $sql;
+					}
+					foreach ( (array) $query['contains'] as $part ) {
+						if ( false === strpos( (string) $sql, (string) $part ) ) {
+							return $sql;
+						}
+					}
+					do_action( (string) $query['hook'] );
+					return $sql;
+				},
+				PHP_INT_MIN
 			);
 		}
 	}

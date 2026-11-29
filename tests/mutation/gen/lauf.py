@@ -782,6 +782,8 @@ e('run-step-lesefehler', 'update_step(): asked for the own row, a reading of the
   "\t\t\tif ( $own_row && is_wp_error( $now_step ) ) {", "\t\t\tif ( false ) {", 'it', OWN_ROW)
 e('run-ohne-wechsel', 'update_step(): a write asked for the own row without a change from the state read sends no UPDATE and says its own reason (B1)', RU,
   "\t\t\tif ( ! isset( $set['state'] ) || (string) $set['state'] === (string) $from ) {", "\t\t\tif ( false ) {", 'it', OWN_ROW)
+e('run-verlust-schritt', 'lock_lost(): the lost lock of a step names the step and its run, not the run alone', RU,
+  "\t\tif ( null === $seq ) {", "\t\tif ( true ) {", 'it', OWN_ROW)
 RUN_OWN_ROW = 'testARunAskedUnderTheLockIsClosedOnlyOnTheOwnRow'
 e('run-state-eigen', 'set_state(): a close asked for the own row carries the condition of the lock in the WHERE of its command (Z6)', RU,
   "array_merge( array( (int) $run_id ), $states ) ) . $clause );", "array_merge( array( (int) $run_id ), $states ) ) );", 'it', RUN_OWN_ROW)
@@ -789,6 +791,15 @@ e('run-state-lesefehler', 'set_state(): asked for the own row, a reading of the 
   "\t\t\tif ( $own_row && is_wp_error( $now_run ) ) {", "\t\t\tif ( false ) {", 'it', RUN_OWN_ROW)
 e('run-state-anderer', 'set_state(): asked for the own row, a run another call moved in between into a state not read answers the move, not the lost lock (C1 after 3-3)', RU,
   "&& in_array( (string) $now_run['state'], $states, true )", '&& true', 'it', RUN_OWN_ROW)
+e('run-verlust-lauf', 'lock_lost(): the lost lock of the run of set_state() names the run, not a step', RU,
+  "\t\tif ( null === $seq ) {", "\t\tif ( false ) {", 'it', RUN_OWN_ROW)
+REFUSED_WRITE = 'testAConditionalWriteTheDatabaseRefusesSaysItsError'
+e('run-step-leer', 'update_step(): an UPDATE asked for the own row that wpdb refuses before it is sent (false without an error text) answers the error of the database, not the lost lock', RU,
+  "implode( ', ', $sets ) . $where );\n\t\tif ( false === $done || '' !== (string) $wpdb->last_error ) {", "implode( ', ', $sets ) . $where );\n\t\tif ( '' !== (string) $wpdb->last_error ) {", 'it', REFUSED_WRITE)
+e('run-state-leer', 'set_state(): a close asked for the own row whose UPDATE wpdb refuses before it is sent (false without an error text) answers the error of the database, not the lost lock', RU,
+  "array_merge( array( (int) $run_id ), $states ) ) . $clause );\n\t\tif ( false === $done || '' !== (string) $wpdb->last_error ) {", "array_merge( array( (int) $run_id ), $states ) ) . $clause );\n\t\tif ( '' !== (string) $wpdb->last_error ) {", 'it', REFUSED_WRITE)
+e('run-sperre-fehlerdaten', 'under_lock(): the lock the database refuses answers with the error of the database in its data (db_error), not only with its sentence', RU,
+  "(string) $what . ' ' . $lock->get_error_message(), $lock->get_error_data() );", "(string) $what . ' ' . $lock->get_error_message() );", 'it', 'testARunCallWhoseLockCannotBeTakenSaysTheDatabaseError')
 e('run-checked-eigen', 'close_checked_on(): a run is closed as checked only where the row of the lock is this call\'s own in the same command (Z6)', RU,
   "\t\t$moved = self::set_state( $run_id, 'interrupted', 'closed_checked', false, true );", "\t\t$moved = self::set_state( $run_id, 'interrupted', 'closed_checked' );", 'code', 'testWayAWhoseLockIsTakenOverBeforeTheRunIsClosedClosesNoRun')
 e('engine-end-step', 'end_step(): an end of a step that cannot be saved is said, the step stays begun, the run interrupted', EN,
@@ -932,13 +943,21 @@ out.append('''<?php
  *
  * Held by the unit suite (SyncRunTest) and, for what two WordPress sites
  * show, by the integration suite (SyncRunTest, SyncCodeRunTest; the sites
- * running, AB_IT_ROOT set). Not listed: the guards against a database that refuses a read or a
- * write (db_error(); no test site refuses), the budget of a long check over
- * calls (a site with thousands of objects), the probe of a published object
- * and the PHP probe (a test replaces the probe, the real request is the live
- * probe), the lock busy (a second request of the same site holding the lock
- * at that moment; the lock itself is held by its own tests), and the texts
- * of refusals (AnswerWayTest holds that each names a way); GRENZEN-LAUF.md.
+ * running, AB_IT_ROOT set). Of the guards against a database that refuses
+ * a read or a write (db_error()), listed are, where a test makes it refuse
+ * a command through the filter query: the reading of the step or of the
+ * run where a write asked for the own row changed no row (update_step(),
+ * set_state()), the strict false of both conditional writes (an UPDATE
+ * wpdb refuses before it is sent, without an error text) and the error of
+ * the database in the answer of under_lock() where the lock is refused.
+ * Not listed: the error text beside that false and the other guards of
+ * db_error() at the reads and writes of the runs, the budget of a long
+ * check over calls (a site with thousands of objects), the probe of a
+ * published object and the PHP probe (a test replaces the probe, the real
+ * request is the live probe), the lock busy (a second request of the same
+ * site holding the lock at that moment; the lock itself is held by its own
+ * tests), and the texts of refusals (AnswerWayTest holds that each names a
+ * way); GRENZEN-LAUF.md.
  *
  * @package AlphaBridge_MCP
  */

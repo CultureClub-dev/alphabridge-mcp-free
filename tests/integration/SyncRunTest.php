@@ -1671,9 +1671,12 @@ final class SyncRunTest extends TestCase {
 		// of ChangeLockTest). 1. A call that changes the run, through
 		// under_lock() (wp_site_push next): the code of take() with what does
 		// not happen before its sentence, not the sentence of a lock another
-		// request holds; nothing changed. 2. A reading call through settle()
-		// with a step begun: its error comes back, not 'running'; nothing
-		// changed. Without the fault each call goes.
+		// request holds; nothing changed. under_lock() itself gives the error
+		// of the database in the data of its answer (db_error; the answer of
+		// a tool carries none), and what was to run under it does not run.
+		// 2. A reading call through settle() with a step begun: its error
+		// comes back, not 'running'; nothing changed. Without the fault each
+		// call goes.
 		self::pair();
 		$a = self::pages_on_a( array( 'contact' => 'Write to us.', 'about' => 'About us.' ) );
 		$b = self::pages_on_b( array( 'contact' => 'Write to us.', 'about' => 'About us.' ) );
@@ -1703,6 +1706,21 @@ final class SyncRunTest extends TestCase {
 		self::assertStringStartsWith( sprintf( 'Run %d takes no step. Not started: the database refused a read or write of AlphaBridge\'s lock', $run_id ), $text );
 		self::assertStringNotContainsString( 'The lock of the write boundary is held', $text );
 		self::assertSame( $was, self::untouched( $run_id, $pages ), '1: nothing changed.' );
+		self::assertFalse( \AB_MCP_Change_Lock::held() );
+		$ran  = false;
+		$lock = $failed(
+			static function () use ( $run_id, &$ran ) {
+				return AB_MCP_Sync_Run::under_lock(
+					static function () use ( &$ran ) {
+						$ran = true;
+					},
+					sprintf( 'Run %d takes no step.', $run_id )
+				);
+			}
+		);
+		self::refused( $lock, 'ab_mcp_change_failed' );
+		self::assertStringContainsString( 'SPOILT', (string) ( $lock->get_error_data()['db_error'] ?? '' ), '1: under_lock() gives the error of the database in its data.' );
+		self::assertFalse( $ran, '1: what was to run under the lock did not run.' );
 		self::assertFalse( \AB_MCP_Change_Lock::held() );
 		self::assertSame( 'done', self::next( $run_id )['step']['state'], '1: without the fault the call goes (the check).' );
 		$seq = 0;
@@ -5638,7 +5656,7 @@ final class SyncRunTest extends TestCase {
 		return (string) AB_MCP_IT_Sites::option_row( 'a', \AB_MCP_Change_Lock::OPTION )['option_id'];
 	}
 
-	public function testOnANetworkTheProofReadsTheRowOfTheMainSite(): void {
+	public function testAnIdenticalRowInAnotherOptionsTableDoesNotSatisfyTheProof(): void {
 		// T13 of part 3-2 of the lock for changes (Z5, B5): site A is no
 		// network, so T13 stands on AB_MCP_Change_Lock::proof(); the switch
 		// from a real subsite is held in ChangeLockTest (E2, its network). The
@@ -5761,8 +5779,10 @@ final class SyncRunTest extends TestCase {
 		// query), of the steps (update_step()) and of the runs (set_state()),
 		// both asked for the own row under the lock: each answers db_error()
 		// with the error of the database, not «another call moved it» nor the
-		// lost lock; the step stays begun, the run interrupted. Without the
-		// fault each write goes.
+		// lost lock; the step stays begun, the run interrupted. So does the
+		// same UPDATE that wpdb refuses before it is sent (an empty command,
+		// as unasked() of ChangeLockTest): false without an error text.
+		// Without the fault each write goes.
 		global $wpdb;
 		$run_id = self::run_of_one_step();
 		self::assertTrue( AB_MCP_Sync_Run::update_step( $run_id, 1, array( 'state' => 'begun' ), 'planned' ), 'The step begun.' );
@@ -5795,6 +5815,25 @@ final class SyncRunTest extends TestCase {
 			self::assertCount( 1, $spoilt, "$name: one UPDATE, refused." );
 			self::assertStringEndsWith( ' AND ' . \AB_MCP_Change_Lock::proof(), $spoilt[0], "$name: the UPDATE carries the condition of the lock." );
 			self::assertSame( array( 'begun', 'interrupted' ), $states(), "$name: the step and the run unchanged." );
+			$emptied = array();
+			$empty   = static function ( $sql ) use ( &$emptied, $name ) {
+				global $wpdb;
+				if ( 0 !== strpos( (string) $sql, 'UPDATE `' . AB_MCP_Sync_Schema::table( $name ) . '`' ) ) {
+					return $sql;
+				}
+				self::assertSame( '', (string) $wpdb->last_error, "$name, empty: the command before ran without an error." );
+				$emptied[] = (string) $sql;
+				return '';
+			};
+			add_filter( 'query', $empty );
+			try {
+				$answer = $write();
+			} finally {
+				remove_filter( 'query', $empty );
+			}
+			self::refused( $answer, 'ab_mcp_sync_run_db' );
+			self::assertSame( array( 1, '' ), array( count( $emptied ), $answer->get_error_data()['db_error'] ), "$name, empty: one UPDATE, refused before it was sent, without an error text." );
+			self::assertSame( array( 'begun', 'interrupted' ), $states(), "$name, empty: the step and the run unchanged." );
 		}
 		foreach ( $writes as $name => $write ) {
 			self::assertTrue( $write(), "$name: without the fault the write goes." );

@@ -90,13 +90,21 @@
  *
  * Held by the unit suite (SyncRunTest) and, for what two WordPress sites
  * show, by the integration suite (SyncRunTest, SyncCodeRunTest; the sites
- * running, AB_IT_ROOT set). Not listed: the guards against a database that refuses a read or a
- * write (db_error(); no test site refuses), the budget of a long check over
- * calls (a site with thousands of objects), the probe of a published object
- * and the PHP probe (a test replaces the probe, the real request is the live
- * probe), the lock busy (a second request of the same site holding the lock
- * at that moment; the lock itself is held by its own tests), and the texts
- * of refusals (AnswerWayTest holds that each names a way); GRENZEN-LAUF.md.
+ * running, AB_IT_ROOT set). Of the guards against a database that refuses
+ * a read or a write (db_error()), listed are, where a test makes it refuse
+ * a command through the filter query: the reading of the step or of the
+ * run where a write asked for the own row changed no row (update_step(),
+ * set_state()), the strict false of both conditional writes (an UPDATE
+ * wpdb refuses before it is sent, without an error text) and the error of
+ * the database in the answer of under_lock() where the lock is refused.
+ * Not listed: the error text beside that false and the other guards of
+ * db_error() at the reads and writes of the runs, the budget of a long
+ * check over calls (a site with thousands of objects), the probe of a
+ * published object and the PHP probe (a test replaces the probe, the real
+ * request is the live probe), the lock busy (a second request of the same
+ * site holding the lock at that moment; the lock itself is held by its own
+ * tests), and the texts of refusals (AnswerWayTest holds that each names a
+ * way); GRENZEN-LAUF.md.
  *
  * @package AlphaBridge_MCP
  */
@@ -2483,6 +2491,15 @@ return array(
 		'expect'  => '/testAStepAskedUnderTheLockIsWrittenOnlyOnTheOwnRow/',
 	),
 	array(
+		'id'      => 'lauf/run-verlust-schritt',
+		'clause'  => 'lock_lost(): the lost lock of a step names the step and its run, not the run alone',
+		'file'    => $ru,
+		'search'  => "\t\tif ( null === \$seq ) {",
+		'replace' => "\t\tif ( true ) {",
+		'run'     => $it( 'SyncRunTest', 'testAStepAskedUnderTheLockIsWrittenOnlyOnTheOwnRow' ),
+		'expect'  => '/testAStepAskedUnderTheLockIsWrittenOnlyOnTheOwnRow/',
+	),
+	array(
 		'id'      => 'lauf/run-state-eigen',
 		'clause'  => 'set_state(): a close asked for the own row carries the condition of the lock in the WHERE of its command (Z6)',
 		'file'    => $ru,
@@ -2508,6 +2525,42 @@ return array(
 		'replace' => "&& true",
 		'run'     => $it( 'SyncRunTest', 'testARunAskedUnderTheLockIsClosedOnlyOnTheOwnRow' ),
 		'expect'  => '/testARunAskedUnderTheLockIsClosedOnlyOnTheOwnRow/',
+	),
+	array(
+		'id'      => 'lauf/run-verlust-lauf',
+		'clause'  => 'lock_lost(): the lost lock of the run of set_state() names the run, not a step',
+		'file'    => $ru,
+		'search'  => "\t\tif ( null === \$seq ) {",
+		'replace' => "\t\tif ( false ) {",
+		'run'     => $it( 'SyncRunTest', 'testARunAskedUnderTheLockIsClosedOnlyOnTheOwnRow' ),
+		'expect'  => '/testARunAskedUnderTheLockIsClosedOnlyOnTheOwnRow/',
+	),
+	array(
+		'id'      => 'lauf/run-step-leer',
+		'clause'  => 'update_step(): an UPDATE asked for the own row that wpdb refuses before it is sent (false without an error text) answers the error of the database, not the lost lock',
+		'file'    => $ru,
+		'search'  => "implode( ', ', \$sets ) . \$where );\n\t\tif ( false === \$done || '' !== (string) \$wpdb->last_error ) {",
+		'replace' => "implode( ', ', \$sets ) . \$where );\n\t\tif ( '' !== (string) \$wpdb->last_error ) {",
+		'run'     => $it( 'SyncRunTest', 'testAConditionalWriteTheDatabaseRefusesSaysItsError' ),
+		'expect'  => '/testAConditionalWriteTheDatabaseRefusesSaysItsError/',
+	),
+	array(
+		'id'      => 'lauf/run-state-leer',
+		'clause'  => 'set_state(): a close asked for the own row whose UPDATE wpdb refuses before it is sent (false without an error text) answers the error of the database, not the lost lock',
+		'file'    => $ru,
+		'search'  => "array_merge( array( (int) \$run_id ), \$states ) ) . \$clause );\n\t\tif ( false === \$done || '' !== (string) \$wpdb->last_error ) {",
+		'replace' => "array_merge( array( (int) \$run_id ), \$states ) ) . \$clause );\n\t\tif ( '' !== (string) \$wpdb->last_error ) {",
+		'run'     => $it( 'SyncRunTest', 'testAConditionalWriteTheDatabaseRefusesSaysItsError' ),
+		'expect'  => '/testAConditionalWriteTheDatabaseRefusesSaysItsError/',
+	),
+	array(
+		'id'      => 'lauf/run-sperre-fehlerdaten',
+		'clause'  => 'under_lock(): the lock the database refuses answers with the error of the database in its data (db_error), not only with its sentence',
+		'file'    => $ru,
+		'search'  => "(string) \$what . ' ' . \$lock->get_error_message(), \$lock->get_error_data() );",
+		'replace' => "(string) \$what . ' ' . \$lock->get_error_message() );",
+		'run'     => $it( 'SyncRunTest', 'testARunCallWhoseLockCannotBeTakenSaysTheDatabaseError' ),
+		'expect'  => '/testARunCallWhoseLockCannotBeTakenSaysTheDatabaseError/',
 	),
 	array(
 		'id'      => 'lauf/run-checked-eigen',

@@ -8033,18 +8033,19 @@ final class SyncCodeRunTest extends TestCase {
 	 * shutdown) ends between the second reading and the state it was to
 	 * write: for the end done (U1) and the end failed (U2) of the swap and
 	 * the end done of its way back (U3) right before ended() writes it (the
-	 * seam journal, call 2, before); for the close as checked (U4) at its
-	 * building block, with the lock taken and the run read, right before
-	 * set_state() with the wish. Nothing of the state is written: the step
-	 * stays begun; the row of the lock is gone after the shutdown of the
-	 * request (release_all()), so the run is found interrupted at once; its
-	 * ways go on as after A1 (ways_on(): each answers in its form or refuses
-	 * with a sentence).
+	 * seam journal, call 2, before); for the close as checked (U4) in
+	 * close_checked(), at the UPDATE of the run to closed_checked, before
+	 * the command is sent. Nothing of the state is written: the step stays
+	 * begun (U1 to U3); for U4 the run stays interrupted, its step and its
+	 * pair unclear as way a wrote them before; the row of the lock is gone
+	 * after the shutdown of the request (release_all()), so the run is found
+	 * interrupted at once; its ways go on as after A1 (ways_on(): each
+	 * answers in its form or refuses with a sentence).
 	 * Sonst: the row would hold every change for 600 s, or the abort would
 	 * leave a state that no way knows.
 	 */
 	#[DataProvider( 'aborted_before_the_state' )]
-	public function testAnAbortBetweenTheSecondReadingAndTheStateLeavesTheStepBegunAndFreesTheLock( string $end, array $ways ): void {
+	public function testAnAbortBetweenTheSecondReadingAndTheStateLeavesWhatIsStoredAsItWasAndFreesTheLock( string $end, array $left, array $ways ): void {
 		$journal = array(
 			'method' => 'journal',
 			'nth'    => 2,
@@ -8065,23 +8066,29 @@ final class SyncCodeRunTest extends TestCase {
 			'args' => array( $tool, self::def( $tool ), array( 'action' => 'next', 'run_id' => $run ) ),
 		);
 		if ( 'checked' === $end ) {
-			// U4 at its building block: a run interrupted with its step begun
-			// (as in T17); the lock taken, the run read, then set_state().
-			list( $run ) = self::ready_to_swap();
+			// U4 through close_checked(), as in T17: a run interrupted with its
+			// step begun; the child closes it as checked and ends at the UPDATE
+			// of the run to closed_checked (the filter query, before the
+			// command is sent), after way a wrote its step and pair unclear.
+			list( $run, $unit ) = self::ready_to_swap();
 			self::swap_with( $run, array( array( 'method' => 'opcache', 'nth' => 2, 'kind' => 'throw' ) ) );
 			AB_MCP_Test_Seam::restore_all();
 			self::assertSame( 'interrupted', self::gated( 'wp_site_push', array( 'action' => 'status', 'run_id' => $run ) )['state'] );
-			$plan = array(
+			$plan   = array(
 				'require' => array( AB_MCP_DIR . 'includes/lifecycle/class-change-lock.php', AB_MCP_DIR . 'includes/sync/class-sync-run.php' ),
 				'hooks'   => array( array( 'hook' => 'ab_it_punkt', 'point' => $end, 'mode' => 'shutdown' ) ),
+				'queries' => array(
+					array(
+						'hook'     => 'ab_it_punkt',
+						'starts'   => 'UPDATE `' . AB_MCP_Sync_Schema::table( 'runs' ) . '` SET ',
+						'contains' => array( "`state` = 'closed_checked'", " WHERE run_id = $run AND state IN ( 'interrupted' )" ),
+					),
+				),
 				'calls'   => array(
-					array( 'call' => 'AB_MCP_Change_Lock::take', 'as' => 'take', 'expect' => 'result' ),
-					array( 'call' => 'AB_MCP_Sync_Run::get', 'args' => array( $run ), 'as' => 'run', 'expect' => 'result' ),
-					array( 'call' => 'do_action', 'args' => array( 'ab_it_punkt' ) ),
-					array( 'call' => 'AB_MCP_Sync_Run::set_state', 'args' => array( $run, 'interrupted', 'closed_checked', false, true ) ),
+					array( 'call' => 'AB_MCP_Sync_Run::close_checked', 'args' => array( $run, self::admin(), true ) ),
 				),
 			);
-			$step = static fn(): array => self::step( $run, 3 );
+			$stored = static fn(): array => array( AB_MCP_Sync_Run::get( $run )['state'], self::step( $run, 3 )['state'], AB_MCP_Sync_Pairs::get( $unit['pair_id'] )['state'] );
 		} elseif ( 'back' === $end ) {
 			// U3: the way back of a swap done, planned; next until ended() is
 			// to write its step done (call 1 of the journal writes it begun).
@@ -8092,7 +8099,7 @@ final class SyncCodeRunTest extends TestCase {
 				'seams'   => array( $seam( array( $journal ) ) ),
 				'calls'   => array_merge( ...array_fill( 0, 12, array( array( 'call' => 'AB_MCP_Protected_Store::forget' ), $next( 'wp_site_revert', $run ) ) ) ),
 			);
-			$step = static fn(): array => self::back_step( $run );
+			$stored = static fn(): array => array( self::back_step( $run )['state'] );
 		} else {
 			// U1, U2: the swap of step 3; for failed its second rename fails
 			// and the third, the way back of the renames, runs.
@@ -8103,24 +8110,24 @@ final class SyncCodeRunTest extends TestCase {
 				'seams'   => array( $seam( $faults ) ),
 				'calls'   => array( $next( 'wp_site_push', $run ) ),
 			);
-			$step        = static fn(): array => self::step( $run, 3 );
+			$stored      = static fn(): array => array( self::step( $run, 3 )['state'] );
 		}
 		$abort = AB_MCP_IT_Process::abort( 'a', $plan );
 		self::assertSame( array( $end, 'shutdown', null ), array( $abort['point'], $abort['mode'], $abort['run']['signal'] ), 'Ended at its point, its shutdown functions run.' );
-		self::assertSame( 'begun', $step()['state'], 'Nothing of the state is written: the step stays begun.' );
+		self::assertSame( $left, $stored(), 'Nothing of the state is written: the step stays begun (U1 to U3); the run stays interrupted, its step and its pair unclear as way a wrote them (U4).' );
 		self::assertNull( AB_MCP_IT_Sites::option_row( 'a', AB_MCP_Change_Lock::OPTION ), 'The row of the lock is gone after the shutdown of the request.' );
 		self::assertSame( 'interrupted', self::gated( 'wp_site_push', array( 'action' => 'status', 'run_id' => $run ) )['state'], 'Found interrupted at once, not after 600 s.' );
 		$found = self::ways_on( $run );
 		self::assertSame( $ways, array( $found['a'], $found['b'] ), 'Its ways go on: ' . json_encode( $found ) );
 	}
 
-	/** The four writes of T18 (U1 to U4) and what way (a) and way (b) end in after the abort (ways_on()). */
+	/** The four writes of T18 (U1 to U4), what the abort leaves stored (the state of the step; for U4 the run, its step and its pair) and what way (a) and way (b) end in after the abort (ways_on()). */
 	public static function aborted_before_the_state(): array {
 		return array(
-			'done of the swap (U1)'      => array( 'done', array( 'closed_checked', 'closed_reverted' ) ),
-			'failed of the swap (U2)'    => array( 'failed', array( 'closed_checked', 'closed_reverted' ) ),
-			'done of the way back (U3)'  => array( 'back', array( 'closed_checked', 'ab_mcp_sync_revert_nothing' ) ),
-			'closed as checked (U4)'     => array( 'checked', array( 'closed_checked', 'closed_reverted' ) ),
+			'done of the swap (U1)'      => array( 'done', array( 'begun' ), array( 'closed_checked', 'closed_reverted' ) ),
+			'failed of the swap (U2)'    => array( 'failed', array( 'begun' ), array( 'closed_checked', 'closed_reverted' ) ),
+			'done of the way back (U3)'  => array( 'back', array( 'begun' ), array( 'closed_checked', 'ab_mcp_sync_revert_nothing' ) ),
+			'closed as checked (U4)'     => array( 'checked', array( 'interrupted', 'unclear', 'unclear' ), array( 'closed_checked', 'closed_reverted' ) ),
 		);
 	}
 
