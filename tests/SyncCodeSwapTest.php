@@ -266,7 +266,7 @@ final class SyncCodeSwapTest extends TestCase {
 		);
 		$got = AB_MCP_Sync_Code_Swap::prepare( self::args( array( 'accept' => true ) ) );
 		self::assertSame( 'code:probe_off', $got->get_error_code(), 'The refusal as it is.' );
-		self::assertStringContainsString( 'or update the unit by hand in wp-admin. AlphaBridge\'s lock for changes of the code, which this call took, could not be given back, so it stays: other changes through AlphaBridge can be refused until it is ' . intdiv( AB_MCP_Change_Lock::TIMEOUT, 60 ) . ' minutes old', $got->get_error_message() );
+		self::assertStringContainsString( 'or update the unit by hand in wp-admin. Release of the lock for code changes taken by this call could not be confirmed, and that row, if still present, can block other AlphaBridge changes until it becomes eligible for takeover after ' . intdiv( AB_MCP_Change_Lock::TIMEOUT, 60 ) . ' minutes.', $got->get_error_message() );
 		self::assertSame( array( 'kept' => array( 'change' ) ), $got->get_error_data() );
 	}
 

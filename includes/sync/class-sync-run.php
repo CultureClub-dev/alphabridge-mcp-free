@@ -1781,10 +1781,12 @@ final class AB_MCP_Sync_Run {
 
 	/**
 	 * The time of day (UTC) the lock of AB_MCP_Change_Lock is taken over at,
-	 * as a message shows it: from the value of its row (lock_since()) by the
-	 * one rule of the lock (AB_MCP_Change_Lock::taken_over_at(), C1); for a
-	 * value that names no time, as a lock taken at $now; "--:--" where the
-	 * clock gives no time either.
+	 * as a message shows it: from the value of its row as the current site
+	 * reads it (lock_since(), get_option()), by the one rule of the lock
+	 * (AB_MCP_Change_Lock::taken_over_at(), C1); for a value that names no
+	 * time, as a lock taken at $now; "--:--" where the clock gives no time
+	 * either. The lock lies on the main site of a network, so another site
+	 * of it can read another time here than that of the lock.
 	 *
 	 * @param int|null $now The clock (self::now() of the caller).
 	 * @return string

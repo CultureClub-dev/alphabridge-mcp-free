@@ -20,12 +20,15 @@
  * the update lock (its sites share the code). This class takes it in its own
  * commands, aged by core's rule (claim(): an INSERT IGNORE of the seconds
  * and the id of the request, found again by that value), so two requests
- * cannot both take it. One that dies holding it leaves it behind; after
- * TIMEOUT seconds the next one takes it over. A holder that runs long keeps
- * its row fresh (touch(), at most every HEARTBEAT seconds; Codex,
- * 06.10.2026: a ZIP deploy lost it), so only a lock left behind grows old;
- * taken again in one request, it nests. Writes guarded by proof() succeed
- * only on the own row; they do not prove that no call of Pro worked beside it.
+ * cannot both take it. A request that ends while holding it tries the
+ * release at the shutdown of PHP (release_all()); where that does not run or
+ * does not free the row, the row stays behind, and after TIMEOUT seconds the
+ * next one takes it over. A holder that runs long can keep its row fresh
+ * between its operations (touch(), at most every HEARTBEAT seconds); one
+ * that goes longer than TIMEOUT seconds without a refresh can lose its row
+ * the same way while it still runs. Taken again in one request, it nests.
+ * Writes guarded by proof() succeed only on the own row; they do not prove
+ * that no call of Pro worked beside it.
  *
  * @package AlphaBridge_MCP
  */
@@ -119,8 +122,8 @@ class AB_MCP_Change_Lock {
 	 * Give the lock back (the outermost holder of this request frees it).
 	 * Its own state falls before the command, whatever the database answers
 	 * (B1 A2): depth 0, own() empty, and its pair the rest until its row is
-	 * known as gone. Then drop() deletes the row under that pair (name,
-	 * option_id and value, the value compared byte for byte), so that a row
+	 * known as gone. Then drop() deletes the row by its name and that pair
+	 * (option_id and value, the value compared byte for byte), so that a row
 	 * another request wrote stays (Z4); where the DELETE is not confirmed,
 	 * the row read decides, and a DELETE under a row of its own read there
 	 * follows once more.
@@ -241,9 +244,8 @@ class AB_MCP_Change_Lock {
 	 * anew (keep()) where the last try is HEARTBEAT seconds old. Every try
 	 * counts, the refused ones too, so a row that is no longer this
 	 * request's gets at most one try a HEARTBEAT (X14): its UPDATE and the
-	 * reading after 0 rows. A no-op
-	 * otherwise, so the long loops of a holder may call it as often as they
-	 * like.
+	 * reading after 0 rows. A no-op otherwise, so the long loops of a holder
+	 * may call it as often as they like.
 	 */
 	public static function touch() {
 		if ( self::$depth < 1 || ( time() - self::$touched ) < self::HEARTBEAT || ! self::upgrader() ) {
@@ -255,8 +257,9 @@ class AB_MCP_Change_Lock {
 
 	/**
 	 * Write this request's own row anew (Z3): an UPDATE under its own pair
-	 * (own(): name, option_id and value, the value compared byte for byte),
-	 * so that a row another request wrote is never refreshed for this one. The new value carries the
+	 * (own(): option_id and value, the value compared byte for byte) and the
+	 * name of the lock, so that a row that another request wrote is never
+	 * written anew for this request. The new value carries the
 	 * seconds max( time(), its seconds + 1 ) and the id of this request, so
 	 * it always differs from the value it replaces. After 0 rows the row as
 	 * it stands decides (row()), never the number: an UPDATE that wpdb sent
@@ -354,9 +357,11 @@ class AB_MCP_Change_Lock {
 	 * options table of the main site, prepared, the value compared byte for
 	 * byte. On InnoDB LOCK IN SHARE MODE sets a shared lock on the row: the
 	 * command waits for a takeover not done, and a takeover waits behind
-	 * it, under READ COMMITTED too (S4). Where the tables lie on different
-	 * servers, the command fails with the error of the database (fail
-	 * closed).
+	 * it, under READ COMMITTED too (S4). Tables of one network on different
+	 * servers are not supported, and the lock does not check where a table
+	 * lies: the command can fail with the error of the database there, or its
+	 * condition reads a table of that name on the other server, with no row
+	 * of the lock (no row changed) or an older copy.
 	 *
 	 * @return string|null The condition; null without a row of its own, never ''.
 	 */
@@ -538,7 +543,9 @@ class AB_MCP_Change_Lock {
 
 	/**
 	 * The row this request holds as its own (Z1): the option_id of its own
-	 * INSERT and the value it wrote, found again under both (claim()); null
+	 * INSERT and the value it wrote: claim() finds its row again by name and
+	 * value and keeps the option_id read there, and the commands after it
+	 * (keep(), drop(), proof()) compare name, option_id and value; null
 	 * where it holds none. Which row is this request's is decided here.
 	 *
 	 * @return array|null
@@ -631,10 +638,13 @@ class AB_MCP_Change_Lock {
 	 * not in alloptions (the row is not autoloaded), the value under its
 	 * own key and the name out of notoptions; deleted, the key gone and
 	 * the name in notoptions. Else get_option() would read what stood
-	 * before (core's create_lock(), the readers of its time). notoptions
-	 * is written back only where its entry of the lock changes, so that
-	 * what another request entered there meanwhile for another option
-	 * stays (C2).
+	 * before (core's create_lock(), the readers of its time). Both arrays
+	 * are written back whole, as core writes them: alloptions where it holds
+	 * the lock's entry, notoptions where its entry of the lock changes. What
+	 * another request changed in either for another option in between can be
+	 * lost or come back, and a request that writes back its own array later
+	 * can do the same to the lock's entry, also for readers after cached()
+	 * returned. The checks of the own row in SQL do not depend on the cache.
 	 *
 	 * @param string|false|null $value The value written, null where deleted, false where the row is not known: neither (get_option() reads the table).
 	 */
@@ -677,8 +687,10 @@ class AB_MCP_Change_Lock {
 	 * runs. The time is that of the row as the table has it now (row()),
 	 * read in one call on the main site with the cache of the option left
 	 * as not known (cached()): whatever the cache held of the lock before,
-	 * at whichever exit of claim(), no reader takes it from there after
-	 * this answer. A row that cannot be read then is the refusal of the
+	 * at whichever exit of claim(), is gone from there; a reader after this
+	 * answer can still meet an entry of the lock that another request writes
+	 * back with its whole array, or one it read before (the bound of
+	 * cached()). A row that cannot be read then is the refusal of the
 	 * database (failed()); where none is read, no row holds the lock now and
 	 * this call's try is not confirmed: not started, call again, never busy
 	 * (A15; true at both callers in claim(), before

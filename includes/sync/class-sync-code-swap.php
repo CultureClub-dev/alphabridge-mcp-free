@@ -557,8 +557,8 @@ final class AB_MCP_Sync_Code_Swap {
 
 	/**
 	 * Give back the lock prepare() took: the lock for changes. It goes out
-	 * of $held only where its release answered true; one that is not given
-	 * back (an answer not true, or a Throwable) stays there and is named.
+	 * of $held only where its release answered true. The return value lists
+	 * the lock whose release was not confirmed.
 	 *
 	 * @return string[] The lock that stays: change, or none.
 	 */
@@ -601,7 +601,7 @@ final class AB_MCP_Sync_Code_Swap {
 			return '';
 		}
 		/* translators: %d: minutes */
-		return ' ' . sprintf( __( 'AlphaBridge\'s lock for changes of the code, which this call took, could not be given back, so it stays: other changes through AlphaBridge can be refused until it is %d minutes old; from then on the next one takes it over.', 'alphabridge-mcp' ), intdiv( AB_MCP_Change_Lock::TIMEOUT, 60 ) );
+		return ' ' . sprintf( __( 'Release of the lock for code changes taken by this call could not be confirmed, and that row, if still present, can block other AlphaBridge changes until it becomes eligible for takeover after %d minutes.', 'alphabridge-mcp' ), intdiv( AB_MCP_Change_Lock::TIMEOUT, 60 ) );
 	}
 
 	/**
@@ -627,10 +627,10 @@ final class AB_MCP_Sync_Code_Swap {
 	}
 
 	/**
-	 * @return WP_Error The row of the lock read at the entrance is not this request's own (Z1): the lock lost.
+	 * @return WP_Error The lock lost (Z1): the row of the lock read at the entrance does not carry this call's own pair, or the refresh right before the journal begins (keep_lock()) is not confirmed; this call began no journal and renamed nothing.
 	 */
 	private static function lock_not_own() {
-		return self::refusal( 'code:lock', __( 'AlphaBridge\'s lock for changes of the code is not confirmed as this call\'s own any more: another call may have taken it over. Nothing was swapped or renamed, and the step stays planned. Call action=next again.', 'alphabridge-mcp' ) );
+		return self::refusal( 'code:lock', __( 'AlphaBridge\'s lock for changes of the code is not confirmed as this call\'s own any more: another call may have taken it over. This call did not start the step journal or rename the plugin or theme at the target. Check the current step with action=status. If the step is still planned, you can retry it using the instruction \'Call action=next again.\'', 'alphabridge-mcp' ) );
 	}
 
 	/* ------------------------------------------- before the first mutation */
@@ -1473,8 +1473,10 @@ final class AB_MCP_Sync_Code_Swap {
 			'since' => $since,
 		) + $plan;
 		// The lock checked and kept fresh in an UPDATE, after 0 rows by the row read,
-		// right before the journal begins (Z3; part 4-2 of the lock): where its row
-		// is not this call's own any more, no journal begins and nothing is renamed.
+		// right before the journal begins (Z3; part 4-2 of the lock): where keep_lock()
+		// refuses that refresh, this call begins no journal and renames nothing. That
+		// holds for the refresh only: begun() writes the journal without asking for the
+		// own row, so a takeover after a confirmed refresh is not seen here.
 		if ( true !== self::calls()->keep_lock() ) {
 			return array( 'why' => self::lock_not_own() ) + $out;
 		}
@@ -2382,9 +2384,11 @@ final class AB_MCP_Sync_Code_Swap {
 			return $slot;
 		}
 		// The lock checked and kept fresh in an UPDATE, after 0 rows by the row
-		// read, right before the journal begins, after the place (Z3; part 4-2 of
-		// the lock): where its row is not this call's own any more, the place stays
-		// as after a journal refused, nothing is moved and the step stays planned.
+		// read, right before the journal begins, after the place (Z3; part 4-2 of the
+		// lock): where keep_lock() refuses that refresh, the place stays as after a
+		// journal refused, and this call moves nothing and leaves the step as it is.
+		// That holds for the refresh only: the journal is written without asking for
+		// the own row, so a takeover after a confirmed refresh is not seen here.
 		if ( true !== self::calls()->keep_lock() ) {
 			return self::lock_not_own();
 		}

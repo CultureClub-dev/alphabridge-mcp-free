@@ -1110,8 +1110,8 @@ final class AB_MCP_Store_Inputs {
 		),
 		'swap.lock'                => array(
 			'consumer' => 'code',
-			'source'   => 'AB_MCP_Change_Lock::held_elsewhere(), the row of the option of AB_MCP_Change_Lock as the table has it, past the cache (row())',
-			'field'    => 'the time the lock for changes of the code was taken or last renewed, as WordPress writes it: the time a refusal names where another holds it',
+			'source'   => 'AB_MCP_Change_Lock::held_elsewhere(), the row of the option of AB_MCP_Change_Lock as the table has it, past the cache (row()): the seconds of its value, split off by AB_MCP_Change_Lock::seconds()',
+			'field'    => 'the time the lock for changes of the code was taken or last renewed: the seconds before the point of the value AB_MCP_Change_Lock::claim() and keep() write (seconds, a point and the id of the call), any other value as it stands: the time a refusal names where another holds it',
 			'form'     => array(
 				'type'   => 'int',
 				'digits' => true,

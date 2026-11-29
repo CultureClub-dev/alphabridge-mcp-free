@@ -149,7 +149,7 @@ byte for byte; the format is in the head of `tests/mutation/run.php`.
 Lists that run the integration suite need the sites up (`local.sh up`).
 Never commit while it runs.
 
-The CI runs the lists in 13 jobs, `--shard=k/13`. The shares follow
+The CI runs the lists in 15 jobs, `--shard=k/15`. The shares follow
 the measured durations in `tests/mutation/dauer.php` (mutation per entry,
 baseline per command), so that the longest job is as short as may be
 (`tests/mutation/verteilung.php`); entries and commands added since are
