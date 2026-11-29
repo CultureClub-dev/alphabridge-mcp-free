@@ -1824,4 +1824,75 @@ final class SyncMediaTest extends TestCase {
 		self::assertSame( array_keys( $now ), array_keys( self::uploads_of( 'a' ) ), 'No file is deleted on the way back, not even one the run laid.' );
 		self::assertSame( array(), $this->deletions );
 	}
+
+	public function testALockTakenOverAsAFileIsLaidGetsOneRefreshAndTheNextFileIsLaid(): void {
+		// T23 (part 4-3 of the lock for changes, 4c-M), lay_files() (Z3,
+		// F3 (a)): a new image with its sizes, so its step lays more than one
+		// file, under the lock its call takes (a row of its own in the
+		// table). As the journal is saved after the first file was laid (one
+		// file in the uploads here), another request takes the lock over, as
+		// taken_over_anew() of SyncRunTest does (the row deleted and written
+		// anew), and the last try of touch() is set HEARTBEAT back in the same
+		// move (no waiting). The filter that takes over is removed before it
+		// does. The touch() right after it sends the one UPDATE of keep()
+		// (core's upgrader there, or it sends none), which finds no own row;
+		// the step lays on: every file laid, the step done. Seen before the
+		// cleanup, asserted after it; the row of the lock is as before.
+		global $wpdb;
+		self::pair();
+		self::paired( self::staged() );
+		self::upload_b( 'garten.jpg', 'image/jpeg', self::jpeg( 1600, 1200, array( 40, 120, 60 ) ), array( 'post_title' => 'Garten' ) );
+		$files_b = self::uploads_of( 'b' );
+		self::assertGreaterThan( 1, count( $files_b ), 'The image and its sizes: ' . json_encode( $files_b ) );
+		$run_id = (int) self::begun( self::planned( array( 'attachment:2026/10/garten.jpg' ) )['args'] )['run_id'];
+		$lock   = \AB_MCP_Change_Lock::class;
+		$row    = static fn(): ?array => AB_MCP_IT_Sites::option_row( 'a', $lock::OPTION );
+		$frames = static fn(): array => array_map( static fn( $f ) => ( $f['class'] ?? '' ) . '::' . $f['function'], debug_backtrace( DEBUG_BACKTRACE_IGNORE_ARGS ) );
+		$seen   = array( 'before' => $row(), 'taken' => null, 'kept' => array(), 'answer' => null );
+		$steps  = 'UPDATE `' . AB_MCP_Sync_Schema::table( 'steps' ) . '`';
+		$watch  = static function ( $query ) use ( &$seen, $frames, $lock, $wpdb ) {
+			if ( null !== $seen['taken'] && 0 === strpos( (string) $query, 'UPDATE `' . $wpdb->options . '` SET option_value = ' ) && false !== strpos( (string) $query, "option_name = '" . $lock::OPTION . "'" ) ) {
+				$all            = $frames();
+				$k              = array_search( $lock . '::touch', $all, true );
+				$seen['kept'][] = false === $k ? 'keep() without touch()' : $all[ $k + 1 ];
+			}
+			return $query;
+		};
+		$take   = static function ( $query ) use ( &$take, &$seen, $row, $frames, $lock, $steps, $wpdb ) {
+			if ( null === $seen['taken'] && 0 === strpos( (string) $query, $steps ) && 1 === count( self::uploads_of( 'a' ) ) && in_array( 'AB_MCP_Sync_Attachment_Writer::lay_files', $frames(), true ) ) {
+				remove_filter( 'query', $take );
+				$seen['held'] = $row();
+				$seen['own']  = ( new \ReflectionProperty( $lock, 'own' ) )->getValue();
+				delete_option( $lock::OPTION );
+				$wpdb->query( $wpdb->prepare( "INSERT INTO `{$wpdb->options}` ( option_name, option_value, autoload ) VALUES ( %s, %s, 'off' )", $lock::OPTION, (string) time() ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+				( new \ReflectionProperty( $lock, 'touched' ) )->setValue( null, time() - $lock::HEARTBEAT );
+				$seen['taken'] = $row();
+			}
+			return $query;
+		};
+		add_filter( 'query', $take );
+		add_filter( 'query', $watch );
+		try {
+			for ( $i = 0; $i < 4 && null === $seen['taken']; $i++ ) {
+				$seen['answer'] = self::gated( 'wp_site_push', array( 'action' => 'next', 'run_id' => $run_id ) );
+			}
+			$seen['row']   = $row();
+			$seen['files'] = self::uploads_of( 'a' );
+		} finally {
+			remove_filter( 'query', $take );
+			remove_filter( 'query', $watch );
+			if ( null !== $seen['taken'] ) {
+				delete_option( $lock::OPTION );
+			}
+		}
+		self::assertIsArray( $seen['taken'], 'The lock was taken over.' );
+		self::assertIsArray( $seen['held'], 'Held: a row of its own in the table.' );
+		self::assertSame( array( 'option_id' => (int) $seen['held']['option_id'], 'value' => (string) $seen['held']['option_value'] ), $seen['own'], 'The own pair was that row.' );
+		self::assertSame( array( 'AB_MCP_Sync_Attachment_Writer::lay_files' ), $seen['kept'], 'After the takeover one UPDATE of keep(), from touch() in lay_files().' );
+		self::assertSame( $seen['taken'], $seen['row'], 'The row of the other request stands as it wrote it.' );
+		self::assertSame( $seen['before'], $row(), 'The row of the lock as before the case.' );
+		self::assertIsArray( $seen['answer'], is_wp_error( $seen['answer'] ) ? $seen['answer']->get_error_message() : '' );
+		self::assertSame( 'done', $seen['answer']['step']['state'], (string) json_encode( $seen['answer']['step'] ) );
+		self::assertSame( $files_b, $seen['files'], 'Every file after the first laid all the same, byte for byte.' );
+	}
 }

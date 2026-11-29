@@ -32,7 +32,7 @@ die dauerhafte Angabe), Quelle, «trifft Normalfall» und Begründung. Wo die Ei
     copy() function cannot be a directory», `FAILURE`); `rename()` gibt dann `false` mit einer Warnung, und nichts ist
     verschoben. Ein Tausch eines Ordners über eine solche Grenze scheitert also, statt nicht atomar zu kopieren: schon
     die erste Umbenennung (`AB_MCP_Sync_Code_Swap::rename_marked()` → `move()` → `AB_MCP_Sync_Code_Swap_Calls::rename()`,
-    `includes/sync/class-sync-code-swap.php:1422`, `:1506`, `:257`, Stand Teil G, Abschnitt 2), mit zwei Warnungen und
+    `includes/sync/class-sync-code-swap.php:1453`, `:1545`, `:268`, die erste Bewegung `:1510`), mit zwei Warnungen und
     ohne Bewegung.
   - **PHP 8.0 bis 8.4:** Gelesen am 16.11.2026 in den Tags php-8.0.0, 8.0.30, 8.1.0, 8.1.34, 8.2.0, 8.2.35, 8.3.0,
     8.3.36, 8.4.0 und 8.4.27 (`raw.githubusercontent.com/php/php-src/<Tag>/…`; Zeilen je Tag im Bauzettel
@@ -434,9 +434,9 @@ die dauerhafte Angabe), Quelle, «trifft Normalfall» und Begründung. Wo die Ei
 
 ### G-5-4 Verwaiste Gruppe der Stufe, wenn das Journal nach `stage()` nicht gespeichert wird
 
-- **Fundstelle:** `AB_MCP_Sync_Code_Ops::stage()` (`includes/sync/class-sync-code-ops.php:192`–`:292`):
+- **Fundstelle:** `AB_MCP_Sync_Code_Ops::stage()` (`includes/sync/class-sync-code-ops.php:270`):
   `AB_MCP_Sync_Code_Stage::stage()` (`:196`), Prüfung des Journals (`:222`), `AB_MCP_Sync_Run::update_step()` (`:225`);
-  der Tausch `AB_MCP_Sync_Code_Ops::swap()` (`:310`–`:326`) mit `staged()` (`:95`). Zeilen am Stand von Teil D2b des
+  der Tausch `AB_MCP_Sync_Code_Ops::swap()` (`:310`–`:326`) mit `staged()` (`:95`). Zeilen ausser der ersten am Stand von Teil D2b des
   Rests (Z5r).
 - **Quelle:** Fable-Prüfstelle 2 über `90ab733..d1e0c77`, B2; Entscheid der Lead vom 13.11.2026 18:51 (Teil 1a-4d).
 - **Fall:** `stage()` hat eine Gruppe im Bereich `stage` geöffnet und den Baum abgelegt; danach gibt `update_step()`
@@ -450,7 +450,8 @@ die dauerhafte Angabe), Quelle, «trifft Normalfall» und Begründung. Wo die Ei
   (Teil 2, gebaut) nimmt die Gruppe nicht: `swap()` liest die Stufe nur aus dem Journal des Schritts der
   Bereitstellung, wenn dieser `done` ist und dieselbe Einheit nennt (`:312`–`:316`, sonst `journal_unknown()`,
   `ab_mcp_sync_code_journal`), und der Tausch prüft den Baum dieser Gruppe gegen den Hash des Journals
-  (`signed_stage()`, `code:stage_not_ready`, `class-sync-code-swap.php:977`). Belegt in
+  (`signed_stage()`, `code:stage_not_ready`, `class-sync-code-swap.php:1021`, Ablehnung `:1038`); `:312`–`:316` stehen
+  am Stand der Fundstelle, die übrigen Zeilen dieses Punkts am Kopf. Belegt in
   `SyncCodeRunTest::testTheSwapTakesOnlyTheStageTheJournalOfItsStepNames`: eine verwaiste Gruppe derselben Einheit
   bleibt unberührt, getauscht wird die Stufe des Journals; ein Journal einer anderen Einheit oder einer anderen Gruppe
   wird vor der ersten Mutation abgelehnt (Schritt `planned`, kein Journal, keine Marke, kein Vermerk).
@@ -483,8 +484,8 @@ die dauerhafte Angabe), Quelle, «trifft Normalfall» und Begründung. Wo die Ei
 
 ### G-5-7 Laufende Einheit ganz ohne PHP-Datei wird nicht getauscht
 
-- **Fundstelle:** `AB_MCP_Sync_Code_Swap::under_lock()` mit `php_file()` (`includes/sync/class-sync-code-swap.php:649`,
-  `:785`, Stand `7db0e52`), Ablehnung `code:opcache_file`.
+- **Fundstelle:** `AB_MCP_Sync_Code_Swap::under_lock()` mit `php_file()` (`includes/sync/class-sync-code-swap.php:695`,
+  `:855`), Ablehnung `code:opcache_file`.
 - **Quelle:** Teil 2a, Befund 2 und Frage 8; Entscheid der Lead vom 13.11.2026 (nach 20:29).
 - **Fall:** Code der Einheit läuft (`released()` ist wahr), die Einheit ist keine Neuanlage, und weder sie selbst noch
   ein Ordner unter ihr enthält eine PHP-Datei (etwa ein Block-Theme nur aus `style.css`, `theme.json` und Vorlagen).
@@ -492,7 +493,7 @@ die dauerhafte Angabe), Quelle, «trifft Normalfall» und Begründung. Wo die Ei
   `code:opcache_file` ab (Weg: von Hand in wp-admin aktualisieren). `style.css` ersetzt die Prüfung nicht. Eine
   Neuanlage ist davon nicht betroffen: Sie hat live keinen laufenden Code, die Vorprüfung entfällt; nennt WordPress sie
   trotzdem als laufend, lehnt die Regel von Z24 vorher ab, mit und ohne `accept`
-  (`AB_MCP_Sync_Code_Ops::released()`, `ab_mcp_sync_code_create_runs`, `class-sync-code-ops.php:153`, Stand `7db0e52`).
+  (`AB_MCP_Sync_Code_Ops::released()`, `class-sync-code-ops.php:196`, `ab_mcp_sync_code_create_runs` `:208`).
 - **Trifft Normalfall:** nein. Am lokalen WordPress 7.1.3 (`~/Entwicklung/wp-core-7.1.3/wp-content/themes/`) hat jedes
   der 15 mitgelieferten Themes mindestens eine PHP-Datei; Twenty Twenty-Three hat keine im Wurzelordner, aber 7 unter
   `patterns/`, und `php_file()` sucht Ordner für Ordner.
@@ -558,8 +559,8 @@ die dauerhafte Angabe), Quelle, «trifft Normalfall» und Begründung. Wo die Ei
   unmittelbar davor geprüft ist, oder nach einem Halt folgt noch ein Schritt; an einem anderen Teil schützt eine
   Schreibweise, die der Wächter nicht erkennt. Wie gross welcher Teil ist, ist nicht gezählt (oben). Ein Tausch kann
   darum auf einem langsamen Host über sein Budget laufen. Schranken bleiben die Mittelprüfung
-  (`AB_MCP_Sync_Code_Swap::time_left()`, `code:means`, `includes/sync/class-sync-code-swap.php:1781`; die letzte von
-  `prepare()` `:725`, die letzte vor der ersten Mutation in `swapped()` `:1147`; Stand `7db0e52`) und die Zeitgrenze von PHP (`max_execution_time`). Für den Kunden heisst
+  (`AB_MCP_Sync_Code_Swap::time_left()`, `code:means`, `includes/sync/class-sync-code-swap.php:2646`; die letzte von
+  `prepare()` `:725`, die letzte vor der ersten Mutation in `swapped()` `:1147`, diese zwei am Stand `7db0e52`) und die Zeitgrenze von PHP (`max_execution_time`). Für den Kunden heisst
   das: Ein Tausch auf einem langsamen Server kann ins Zeitlimit laufen (Vorschlag für den Kundentext in Zweig 11,
   `z8b-rest-lead.md:152–153`; ein eigener Kundentext besteht nicht). Dass der Halt ankommt, wo die Frist geprüft wird,
   zeigen die Tests des Abbruchs (`tests/integration/ReadDeadlineTest.php`, `tests/SyncStepTest.php`,
@@ -596,10 +597,12 @@ die dauerhafte Angabe), Quelle, «trifft Normalfall» und Begründung. Wo die Ei
 
 ### G-5-9 Kernsperre: Der Tausch nimmt die Sperre `auto_updater` von WordPress nicht
 
-- **Fundstelle:** `AB_MCP_Sync_Code_Swap` (`includes/sync/class-sync-code-swap.php`, Stand `7db0e52`): `take()` (`:550`)
-  nimmt nur den Change-Lock (`AB_MCP_Change_Lock::take()` über `Calls::take_lock()`, `:111`); `release()` (`:507`) gibt
-  nur ihn zurück (`Calls::release_lock()`, `:120`); `checked()` liest vor der Antwort von `prepare()` nur ihn
-  (`if ( ! self::lock_held() )`, `:719`; `lock_held()` `:495`). Eine Sperre für Updates nimmt der Tausch nicht.
+- **Fundstelle:** `AB_MCP_Sync_Code_Swap` (`includes/sync/class-sync-code-swap.php`, Stand nach Teil 5-1a):
+  `take()` (`:608`) nimmt nur den Change-Lock (`AB_MCP_Change_Lock::take()` über `Calls::take_lock()` (`:143`)); `release()`
+  (`:565`) gibt nur ihn zurück (`Calls::release_lock()` (`:152`)); `checked()` liest vor der Antwort von `prepare()` nur ihn
+  (`if ( ! self::lock_held( $row ) )` (`:784`); `lock_held()` (`:553`) fragt `AB_MCP_Change_Lock::owns()` der Zeile,
+  die `lock_row()` (`:173`) liest; diese drei Zeilen am Stand nach Teil 5-1a). Eine Sperre für Updates nimmt
+  der Tausch nicht.
   `includes/lifecycle/class-update-guard.php` und `class-update-log.php` stehen wieder wie auf main (`90ab733`).
   Rückbau der Kernsperre aus dem 2a-WIP: Commit `d1a0478` (Teil A1 des Rests).
 - **Quelle:** Entscheid 1 von Thomas vom 15.11.2026 (Variante b; `knowledge/decisions.md` «2026-11-15 18:20»,
@@ -609,8 +612,11 @@ die dauerhafte Angabe), Quelle, «trifft Normalfall» und Begründung. Wo die Ei
 - **Was:** Der Tausch nimmt `auto_updater` nicht. Ein Hintergrund-Update von WordPress, ein Update von Hand oder über
   WP-CLI derselben Einheit kann neben dem Tausch laufen. AlphaBridge trennt nur seine eigenen Wege über den
   Change-Lock: Tausch, Update-Werkzeug, Aktivierung und Deploy von AlphaBridge laufen nacheinander
-  (`AB_MCP_Change_Lock`, `includes/lifecycle/class-change-lock.php`; die Ablehnung `ab_mcp_change_busy` nennt die
-  möglichen Halter nur als Beispiele, `held_elsewhere()`). Dass der Tausch die Sperre für Updates nicht nimmt, belegt
+  (`AB_MCP_Change_Lock`, `includes/lifecycle/class-change-lock.php`). `held_elsewhere()` (`:702`) antwortet
+  `ab_mcp_change_busy` nur, wo eine Zeile der Sperre gelesen wird, und nennt dann die möglichen Halter nur als Beispiele.
+  Ist die Zeile nicht lesbar, antwortet sie `ab_mcp_change_failed` (Ablehnung der Datenbank); steht keine Zeile,
+  ebenfalls `ab_mcp_change_failed`, mit «Not started» (der Versuch dieses Aufrufs ist nicht bestätigt). Dass der Tausch
+  die Sperre für Updates nicht nimmt, belegt
   der Code: Unter `includes/sync/` steht ausser in diesem Text kein `auto_updater` (`git grep -n auto_updater --
   includes/sync`, Stand `7492dff`). Die Fälle in `tests/integration/ReadDeadlineTest.php`, die `assertNoLock()`
   aufrufen, prüfen nur den Endzustand: Nach dem Aufruf liegt weder die Sperre noch eine Notiz darauf. Ein Nehmen und
@@ -658,9 +664,9 @@ die dauerhafte Angabe), Quelle, «trifft Normalfall» und Begründung. Wo die Ei
 
 ### G-5-11 Rechte der neuen Fassung wie bei WordPress
 
-- **Fundstelle:** `AB_MCP_Sync_Code_Swap::given_rights()` (`includes/sync/class-sync-code-swap.php:1360`; Rechnung
+- **Fundstelle:** `AB_MCP_Sync_Code_Swap::given_rights()` (`includes/sync/class-sync-code-swap.php:1391`; Rechnung
   `:1366`–`:1367`, Rücklesung `:1378`), aus `swapped()` (`:1210`) nach `plan_of()` und vor der letzten Zeitprüfung
-  (`time_left()`), also vor dem Ersatzvermerk; Zeilen am Stand von Teil G, Abschnitt 3. Vorbild: WordPress 7.1.3 des
+  (`time_left()`), also vor dem Ersatzvermerk; Zeilen ausser der ersten am Stand von Teil G, Abschnitt 3. Vorbild: WordPress 7.1.3 des
   Testsystems, `wp-admin/includes/file.php:2234`–`:2240` in `WP_Filesystem()` (`:2180`): `FS_CHMOD_DIR` gleich
   `fileperms( ABSPATH ) & 0777 | 0755`, `FS_CHMOD_FILE` gleich `fileperms( ABSPATH . 'index.php' ) & 0777 | 0644`, wo
   nicht definiert; `unzip_file()` legt Ordner und Dateien mit diesen Rechten an (`:1780`, `:1834`).
@@ -715,11 +721,11 @@ die dauerhafte Angabe), Quelle, «trifft Normalfall» und Begründung. Wo die Ei
 
 ### G-5-13 Z24: Eine Aktivierung nach der letzten Prüfung sieht der Tausch nicht
 
-- **Fundstelle:** `AB_MCP_Sync_Code_Swap::as_prepared()` (`includes/sync/class-sync-code-swap.php:1252`), gerufen in
+- **Fundstelle:** `AB_MCP_Sync_Code_Swap::as_prepared()` (`includes/sync/class-sync-code-swap.php:1280`), gerufen in
   `swapped()` (`:1226`) nach der letzten Zeitprüfung und unmittelbar vor `rename_marked()` (`:1230`); die frische
   Lesung ist `runs()` (`:471`), der Stand der Vorbereitung `$prepared['runs']` aus `released()` in `under_lock()`
   (`:775`). Der Satz in der Antwort des gelungenen Tauschs: `after_renames()` (gebildet `:1632`, angehängt erst nach
-  dem geschriebenen Ende `:1654`). Zeilen am Stand von Teil G, Abschnitt 2.
+  dem geschriebenen Ende `:1654`). Zeilen ausser der ersten am Stand von Teil G, Abschnitt 2.
 - **Quelle:** Plan 15.23, Festlegung zu 1 (Z24 Option C) und Grenze Z24; Vorlage
   `stoppfall-z24/vorlage-z24-thomas.md`, «Was in jedem Fall gilt»; F57; Teil C des Rests, Lesart des Satzes nach dem
   Entscheid der Steuerung vom 16.11. 14:29.
@@ -761,9 +767,9 @@ die dauerhafte Angabe), Quelle, «trifft Normalfall» und Begründung. Wo die Ei
 - **Fundstelle:** Der Platz des Eingangs `AB_MCP_Sync_Revert::admit()` und die Weiche `code()`
   (`includes/sync/class-sync-revert.php:126`, `:149`), belegt in der letzten Zeile von
   `includes/sync/class-sync-code-ops.php` (`:592`); der Rückweg im Tausch `back()`, `restore()`, `restored()`,
-  `moved_back()`, `mark_id()` (`includes/sync/class-sync-code-swap.php:2102`, `:2166`, `:2207`, `:2301`, `:2426`); das
+  `moved_back()`, `mark_id()` (`includes/sync/class-sync-code-swap.php:2249`, `:2313`, `:2354`, `:2480`, `:2613`); das
   Journal in der Form seiner Zeile `step.swap` (`includes/class-store-inputs.php:985`); die Fortsetzung eines
-  unterbrochenen Rückweg-Schritts `begin_same_run()` (`class-sync-revert.php:986`). Zeilen am Stand des Abschnitts
+  unterbrochenen Rückweg-Schritts `begin_same_run()` (`class-sync-revert.php:986`). Zeilen in `class-sync-revert.php` und `class-sync-code-ops.php` am Stand des Abschnitts
   «ein Leser», Commit 2 (Qualitätsdurchsicht vor H).
 - **Quelle:** Teil E des Rests, Bauzettel `z5r-e-zettel.md` (Grenzen) mit der Freigabe der Lead (Fragen 1 bis 5, N12)
   und der Kürzung nach `z5r-e1-abweichung.md`.
@@ -793,8 +799,8 @@ die dauerhafte Angabe), Quelle, «trifft Normalfall» und Begründung. Wo die Ei
     verweigert ihn der Speicher, bleibt der Schritt `planned`. Bewegt der Schritt danach nichts (die alte Fassung ist
     schon am Ziel, oder ein Nachweis scheitert), bleibt die Gruppe `back-<lauf>-<schritt>` leer stehen, so lange wie
     die Sicherungen des Rückweglaufs.
-  - Die Ablehnung der Uhr auf dem Rückweg (`restored()`, `class-sync-code-swap.php:2218`) trägt den Satz von
-    `clock_refusal()` (`:2488`): «the unit is not swapped». Er ist wörtlich wahr (nichts wird getauscht), und der Weg
+  - Die Ablehnung der Uhr auf dem Rückweg (`restored()`, `class-sync-code-swap.php:2365`) trägt den Satz von
+    `clock_refusal()` (`:2676`): «the unit is not swapped». Er ist wörtlich wahr (nichts wird getauscht), und der Weg
     (`action=next`) stimmt; er nennt den Rückweg nicht als solchen.
   - Der Schlusssatz eines Rückweglaufs mit Befunden (`AB_MCP_Sync_Engine::closed_note()`,
     `includes/sync/class-sync-engine.php:3236`, Satz `:3261`) spricht für jeden Schritt, der `unclear` oder `failed`
@@ -810,9 +816,9 @@ die dauerhafte Angabe), Quelle, «trifft Normalfall» und Begründung. Wo die Ei
 
 - **Fundstelle:** `accept` im Schema von `wp_site_revert` (`includes/tools/class-tools-staging.php:481`), durchgereicht
   von `AB_MCP_Sync_Revert::one()` und `code()`, geprüft in `AB_MCP_Sync_Code_Ops::back()`
-  (`includes/sync/class-sync-code-ops.php:163`); im Tausch `back()`, `restored()`, `on_again()`, `closed_checked()`
-  (`includes/sync/class-sync-code-swap.php:2102`, `:2207`, `:2345`, `:2387`); Weg (a) in
-  `AB_MCP_Sync_Run::close_checked_on()` (`includes/sync/class-sync-run.php:1180`). Zeilen am Stand des Abschnitts
+  (`includes/sync/class-sync-code-ops.php:168`); im Tausch `back()`, `restored()`, `on_again()`, `closed_checked()`
+  (`includes/sync/class-sync-code-swap.php:2249`, `:2354`, `:2524`, `:2566`); Weg (a) in
+  `AB_MCP_Sync_Run::close_checked_on()` (`includes/sync/class-sync-run.php:1289`). Die Zeile in `class-tools-staging.php` am Stand des Abschnitts
   «ein Leser», Commit 2 (Qualitätsdurchsicht vor H).
 - **Quelle:** Teil E des Rests, Abschnitt 2, Kurzzettel `z5r-e2-zettel.md` nach dem Bauzettel `z5r-e-zettel.md`
   (Bausteine 4 und 7, Frage 2 der Lead).
@@ -832,7 +838,7 @@ die dauerhafte Angabe), Quelle, «trifft Normalfall» und Begründung. Wo die Ei
     selbst. Ohne `accept` und in der Vorschau nennt die Antwort jede, die `active_mains()` nicht als aktiv liest; ist
     die Zeile `active_plugins` nicht lesbar, nennt sie alle («not read as active»).
   - Die Aktivierung läuft im Aufruf des Rückweg-Schritts, mit dem Zeitbudget des Guards ab dem Beginn dieses Aufrufs;
-    lehnt er ab (etwa keine Zeit mehr für seine Testanfragen), bleibt das Plugin inaktiv, der Schritt `done`, und die
+    lehnt er ab (etwa keine Zeit mehr für seine Testanfragen), bleibt das Plugin inaktiv, der Schritt `done` (bei bestätigter eigener Sperrzeile im abschliessenden UPDATE, G-5-30), und die
     Antwort nennt die Ablehnung mit dem Weg. Einen zweiten Versuch über `wp_site_revert` gibt es nicht (ein Schritt geht
     einmal zurück); der Weg ist wp-admin oder `wp_activate_plugin`. Das gilt seit dem einen Leser auch, wo ein Eintrag
     oder Plan nicht liest (G-5-23).
@@ -850,12 +856,12 @@ die dauerhafte Angabe), Quelle, «trifft Normalfall» und Begründung. Wo die Ei
 
 ### G-5-16 Kein Rücktausch: eine fatale neue Fassung bleibt am Ziel
 
-- **Fundstelle:** `AB_MCP_Sync_Code_Swap::rename_marked()` (`includes/sync/class-sync-code-swap.php:1422`): nach den
-  zwei Umbenennungen keine Probe der Site; `after_renames()` (`:1601`) leert OPcache, schliesst die Marke und antwortet
-  mit Ziel, Sicherung, dem Rückweg des Laufs und den Zeilen von `by_hand()` (Antwort `:1625`, `by_hand()` `:2061`). Die
+- **Fundstelle:** `AB_MCP_Sync_Code_Swap::rename_marked()` (`includes/sync/class-sync-code-swap.php:1453`): nach den
+  zwei Umbenennungen keine Probe der Site; `after_renames()` (`:1640`) leert OPcache, schliesst die Marke und antwortet
+  mit Ziel, Sicherung, dem Rückweg des Laufs und den Zeilen von `by_hand()` (Antwort `:1670`–`:1671`, `by_hand()` `:2190`). Die
   Vorschau eines Laufs nennt nur die Probe davor (`AB_MCP_Sync_Push::begin()`, `shown()`,
   `includes/sync/class-sync-push.php:1408`, `:1492`). Vorbild, das zurücklegt: `wp_update_plugin`
-  (`includes/lifecycle/class-update-guard.php:111`, wie auf main). Zeilen am Stand von Teil G, Abschnitt 2.
+  (`includes/lifecycle/class-update-guard.php:111`, wie auf main). Zeilen ausser denen in `class-sync-code-swap.php` am Stand von Teil G, Abschnitt 2.
 - **Quelle:** Plan Z8b 15.23, «Benannte Grenze zum Rücktausch» und «Kein Rücktausch» (Entscheid 1 von Thomas,
   `decisions.md` «2026-11-15 18:20»); Bauzettel `belege/z5r-g-zettel.md`, Abschnitt 1.
 - **Was:**
@@ -874,9 +880,9 @@ die dauerhafte Angabe), Quelle, «trifft Normalfall» und Begründung. Wo die Ei
 - **Fundstelle:** `AB_MCP_Sync_Code_Swap` (`includes/sync/class-sync-code-swap.php`) ruft kein
   `register_shutdown_function` (`git grep -c` ohne Treffer); der Ersatzvermerk in `rename_marked()` (`noted()` `:1521`,
   vor der ersten Umbenennung `:1471`), «not taken back» (`not_swapped()`, `:1920`). Die Sperre für Änderungen
-  `AB_MCP_Change_Lock::TIMEOUT` (600 s, `includes/lifecycle/class-change-lock.php:54`) und
-  `AB_MCP_Sync_Run::settle()` (`includes/sync/class-sync-run.php:877`). Test
-  `SyncCodeRunTest::testASwapAbortedHardAtEachPointLeavesAStateItsWaysBackKnow` (F58). Zeilen am Stand des Abschnitts
+  `AB_MCP_Change_Lock::TIMEOUT` (600 s, `includes/lifecycle/class-change-lock.php:57`) und
+  `AB_MCP_Sync_Run::settle()` (`includes/sync/class-sync-run.php:974`). Test
+  `SyncCodeRunTest::testASwapAbortedHardAtEachPointLeavesAStateItsWaysBackKnow` (F58). Die Zeilen in `class-sync-code-swap.php` am Stand des Abschnitts
   «ein Leser», Commit 2 (Qualitätsdurchsicht vor H).
 - **Quelle:** Plan 15.23, «Keine Shutdown-Rettung»; Bauzettel F, Abschnitt 8 (`belege/z5r-f-zettel.md`), am Bau von
   Teil F, Abschnitt 2 geprüft; Notiz G-2 (D2a).
@@ -885,7 +891,7 @@ die dauerhafte Angabe), Quelle, «trifft Normalfall» und Begründung. Wo die Ei
     oder Weg (a) sie schliesst. Der Handweg schliesst weder Marke noch Schritt noch Paar; ohne Eingang bleiben danach
     Lauf und Marke offen (die Marke hält Sicherung und Stage). Ob der Lauf nach einer Verlängerung weitergeht, ist der
     Prüfpunkt R1.
-  - Nach SIGKILL hält die Sperre für Änderungen, bis ihre Zeile `TIMEOUT` alt ist; so lange liest `settle()` den
+  - Nach SIGKILL hält die Sperre für Änderungen, bis ihre Zeile `TIMEOUT` alt ist, gerechnet ab dem in der Zeile gespeicherten `S` (mit Kennung übernommen ab `S + 601`); so lange liest `settle()` den
     Schritt als `running`, der Lauf bleibt offen, und Weg (b) und (a) warten (F58 prüft `running` vor dem Altern der
     Zeile).
   - Der Ersatzvermerk bleibt nach einem Abbruch an jedem der drei Punkte geschrieben (P1 vor, P2 zwischen, P3 nach den
@@ -903,8 +909,7 @@ die dauerhafte Angabe), Quelle, «trifft Normalfall» und Begründung. Wo die Ei
   - Theme: Kern (WordPress 7.1.3): `validate_current_theme()` (`wp-includes/theme.php:898`, Filter `:906`,
     `switch_theme( WP_DEFAULT_THEME )` `:927`), gerufen aus `wp-admin/themes.php:264` und dem Customizer
     (`wp-includes/class-wp-customize-manager.php:668`); `includes/` hält keinen Filter darauf. Der Satz des Rückwegs in
-    `AB_MCP_Sync_Code_Swap::restored()` (`includes/sync/class-sync-code-swap.php:2207`, Satz `:2267`). Zeilen am Stand
-    von Teil G, Abschnitt 2.
+    `AB_MCP_Sync_Code_Swap::restored()` (`includes/sync/class-sync-code-swap.php:2354`, Satz `:2421`–`:2423`).
   - Plugin: Kern: `wp-admin/plugins.php:639` ruft `validate_active_plugins()` (`wp-admin/includes/plugin.php:1075`),
     das ein Plugin ohne Datei still deaktiviert (`deactivate_plugins( $plugin, true )`, `:1099`). Die Anleitung der
     Marke sagt es und nennt den Weg von Hand (Plugins → Activate; `AB_MCP_Protected_Store::guide()`,
@@ -938,8 +943,8 @@ die dauerhafte Angabe), Quelle, «trifft Normalfall» und Begründung. Wo die Ei
 
 - **Fundstelle:** (a) `AB_MCP_Sync_Decision::unit_way()` (`includes/sync/class-sync-decision.php:1458`, Sperre
   `code:live_changed` `:1462`), `includes/sync/class-sync-env.php:473`, im Tausch
-  `includes/sync/class-sync-code-swap.php:951`, `:1293`; (b) der Satz der Vorschau
-  `includes/sync/class-sync-code-plan.php:433`. Zeilen am Stand von Teil G, Abschnitt 2.
+  `includes/sync/class-sync-code-swap.php:977`, `:1293`; (b) der Satz der Vorschau
+  `includes/sync/class-sync-code-plan.php:433`. Zeilen ausser `class-sync-code-swap.php:977` am Stand von Teil G, Abschnitt 2.
 - **Quelle:** Plan E1 (Entscheid 1 von Thomas, 11.11., «wie WP-Update»; Grenze A1).
 - **Was:**
   - (a) Ein Plugin, das laufend in seinen eigenen Ordner schreibt (Logs, Caches, eigene Sicherungen), ist live nach
@@ -954,8 +959,8 @@ die dauerhafte Angabe), Quelle, «trifft Normalfall» und Begründung. Wo die Ei
 ### G-5-21 Rechte des Kontos: erst im Schritt des Tauschs, kein Weg über ein anderes Konto
 
 - **Fundstelle:** `AB_MCP_Sync_Code_Kind::rights()` (`includes/sync/class-sync-code-kind.php:182`, angehängter Satz
-  `:188`), gefragt im Tausch `run()` und `restore()` (`includes/sync/class-sync-code-swap.php:1173`, `:2171`), nicht
-  beim Planen. Zeilen am Stand von Teil G, Abschnitt 2.
+  `:188`), gefragt im Tausch `run()` und `restore()` (`includes/sync/class-sync-code-swap.php:1201`, `:2318`), nicht
+  beim Planen. Zeilen in `class-sync-code-kind.php` am Stand von Teil G, Abschnitt 2.
 - **Quelle:** Notiz G-16 (D3b-2b, gestrichen nach dem vierten Befund) und G-7 (D3a).
 - **Was:**
   - Jede Ablehnung von `rights()` endet mit dem einen Satz zum Lauf (abbrechen mit dem eigenen Konto, neu planen ohne
@@ -1022,15 +1027,15 @@ die dauerhafte Angabe), Quelle, «trifft Normalfall» und Begründung. Wo die Ei
 
 ### G-5-23 Ungelesenes auf dem Rückweg: was nach dem einen Leser bleibt
 
-- **Fundstelle:** der eine Leser `AB_MCP_Sync_Run::wrote()` (`includes/sync/class-sync-run.php:335`) mit
-  `reverts_of()` (`:245`, nur Läufe mit grösserer Nummer), `close_checked_on()` (`:1180`) und `pair_of_revert_step()`
-  (`:1264`); `AB_MCP_Sync_Revert::code()`, `way_back()` («a step goes back once» `:564`, `:566`) und `continuation()`
+- **Fundstelle:** der eine Leser `AB_MCP_Sync_Run::wrote()` (`includes/sync/class-sync-run.php:336`) mit
+  `reverts_of()` (`:245`, nur Läufe mit grösserer Nummer), `close_checked_on()` (`:1289`) und `pair_of_revert_step()`
+  (`:1379`); `AB_MCP_Sync_Revert::code()`, `way_back()` («a step goes back once» `:564`, `:566`) und `continuation()`
   (`includes/sync/class-sync-revert.php:149`, `:474`, `:778`); `AB_MCP_Sync_Engine::revert_boundary()`
   (`includes/sync/class-sync-engine.php:2966`). Ausserhalb des Lesers: die Seite «Staging»
   `AB_MCP_Transfer::way_back_open()`, `back_of()`, `pairs_back()` (`includes/class-transfer.php:565`, `:761`, `:789`;
   `reverts_of()` `:571`, `:792`; `plan_for_person()` `:736`); `AB_MCP_Sync_Engine::close_revert()` und `closed_note()`
-  (`:3196`, `:3236`); `AB_MCP_Sync_Run::decode_step()` (`:1330`) mit `AB_MCP_Sync_Engine::pick()` (`:583`). Zeilen am
-  Stand des Abschnitts «ein Leser», Commit 2 (Qualitätsdurchsicht vor H).
+  (`:3196`, `:3236`); `AB_MCP_Sync_Run::decode_step()` (`:1445`) mit `AB_MCP_Sync_Engine::pick()` (`:583`). Zeilen
+  ausser denen von `AB_MCP_Sync_Run` am Stand des Abschnitts «ein Leser», Commit 2 (Qualitätsdurchsicht vor H).
 - **Quelle:** Skeptiker E1b, B1 (`belege/skeptiker-e1b.md`, dritter Befund der Klasse «Ungelesenes wird
   durchgelassen»); Bauzettel des Lesers `belege/z5r-leser-zettel.md` (Stellen S1 bis S13, Abschnitt 9) mit der Freigabe
   der Steuerung vom 16.11. 21:43 (F2 B, F4 B, Frage 5 A).
@@ -1064,17 +1069,21 @@ die dauerhafte Angabe), Quelle, «trifft Normalfall» und Begründung. Wo die Ei
 
 ### G-5-24 Sperre für Änderungen nach Ablauf übernommen: Weiterschreiben und Freigabe der fremden Zeile
 
-- **Fundstelle:** `AB_MCP_Change_Lock` (`includes/lifecycle/class-change-lock.php`): `TIMEOUT` 600 s (`:54`), `take()`
-  (`:76`–`:79`, verschachtelt nur gezählt), `take_for_update()` (`:101`), `release()` (`:117`–`:130`), `touch()`
-  (`:158`–`:164`), `create()` (`:171`–`:189`, `WP_Upgrader::create_lock()` an `:172`). `AB_MCP_Sync_Code_Swap_Calls`
-  (`includes/sync/class-sync-code-swap.php:126`): `take_lock()`/`release_lock()` (`:144`, `:153`).
-  `AB_MCP_Sync_Code_Swap` (dieselbe Datei): `lock_held()` (`:539`–`:541`, gefragt nur in `checked()` an `:763`;
-  `checked()` beginnt an `:728`, `under_lock()` (`:669`) ruft es an `:712`), `release()` (`:551`), `until()` (`:1135`),
-  die Bereiche mit der Sperre `:638`–`:648`, `:1183`–`:1187`, `:2219`–`:2227`, `:2449`–`:2463`; der Beweis `close()`
-  (`:1787`–`:1810`) mit `at_target()` (`:1825`) und `in_backup()` (`:1855`), seine zweite Lesung `proved_now()`
-  (`:1883`) an `:1622`, `:1970`, `:2303` und `:2468`. `AB_MCP_Sync_Run::under_lock()`
-  (`includes/sync/class-sync-run.php:829`–`:852`). Zeilen am Stand der Behebung A1 (Teil H); die Behebung B1 bis B6
-  vom 18.11. verschiebt in diesen Dateien keine Zeile.
+- **Fundstelle:** `AB_MCP_Change_Lock` (`includes/lifecycle/class-change-lock.php`): `TIMEOUT` (`:54`), `take()` (`:82`),
+  `release()` (`:131`), `touch()` (`:199`), `keep()` (`:233`), `owns()` (`:280`), `proof()` (`:297`), `create()` (`:316`),
+  `claim()` (`:375`), `cached()` (`:535`). `AB_MCP_Sync_Code_Swap_Calls` (`includes/sync/class-sync-code-swap.php`):
+  `keep_lock()` (`:163`), `lock_row()` (`:173`), `journal()` (`:306`). `AB_MCP_Sync_Code_Swap` (dieselbe Datei):
+  `lock_held()` (`:553`), gefragt nur in `checked()` (`if ( ! self::lock_held( $row ) )` (`:784`)); `keep_lock()` (`:1473`)
+  vor dem Journal des Tauschs und `keep_lock()` (`:2341`) vor dem des Rückwegs; `after_renames()` ruft `rebased()` (`:1656`)
+  nach der zweiten Lesung `proved_now()` (`:1652`); `proved_now()` (`:1909`), `rebased()` (`:1927`), `ended()` (`:2102`).
+  `AB_MCP_Sync_Run` (`includes/sync/class-sync-run.php`): `set_state()` (`:637`), `update_step()` (`:771`), `own_clause()`
+  (`:877`), `lock_lost()` (`:894`), `close_checked_on()` (`:1284`). Die Fundstellen dieses Absatzes, der Folge 2,
+  des Schlusses des Restfensters, der Absätze «Nach dem Posten» und «Posten» sowie die Engine-Fundstellen unter «Ab wann
+  die 600 s laufen» gelten am Stand vor K1a. Die übrigen historischen Zeilenangaben unter «Was» beziehen
+  sich auf die Behebung A1 (Teil H), vor dem Posten.
+
+  Die Absätze zur damaligen Frist und zur Übernahme über Core beschreiben den Stand vor dem Posten. Den heutigen Erwerb
+  und die heutige Auffrischung beschreibt «Nach dem Posten».
 - **Quelle:** Fable-Prüfstelle «Lösch-, Überschreib- und Freigabestellen» vor dem Merge von Teil H, B1
   (`belege/fable-pruefstelle-ergebnis.md`); Entscheid der Steuerung vom 17.11. nach 21:02: jetzt als Grenze, mit dem
   Code als Posten vor dem ersten Release, das den Tausch enthält (unten). Codex-Runde auf `004988a` (Astra,
@@ -1083,8 +1092,9 @@ die dauerhafte Angabe), Quelle, «trifft Normalfall» und Begründung. Wo die Ei
   den Entscheiden der Steuerung nach 21:29 (Weg (ii) an allen Stellen) und nach 21:32 (die Frist). Codex-Runde auf
   `aa7c8ba` (Astra, `belege/codex-free-z5r-h-a1-antwort.txt`) und Behebungsauftrag der Lead vom 18.11.
   (`belege/lead-auftrag-b1-b6-fable.md`): B1 bis B3 und B6 hier eingearbeitet, B5 in `unclear()`; das Restfenster
-  (A1 dieser Runde) bleibt nach dem Entscheid von Thomas vom 18.11.2026 («Option 1») als benannte Grenze stehen
-  (unten).
+  (A1 dieser Runde) gehört nach dem Entscheid von Thomas vom 18.11.2026 («Option 1») zum Posten, der es für Zustände
+  und Sätze mit Fassung geschlossen hat (unten). Der Posten nach dem Entscheid der Steuerung vom 17.11. (unten,
+  «Posten»); der Stand nach dem Posten nach dem Abschluss von Teil 5 der Sperre.
 - **Was:**
   - **Ab wann die 600 s laufen.**
     - Die Sperrzeile trägt die Zeit, zu der sie geschrieben wurde: beim ersten `take()` des Aufrufs über `create()`,
@@ -1121,14 +1131,18 @@ die dauerhafte Angabe), Quelle, «trifft Normalfall» und Begründung. Wo die Ei
     1. **Übernahme.** Ein anderer Aufruf (ein zweiter Tausch, ein Schritt eines Laufs, eine Aktivierung, ein Update)
        findet die Zeile älter als 600 s und übernimmt sie: `create()` über `WP_Upgrader::create_lock()` mit `TIMEOUT`
        (`:172`), ein Update über `take_for_update()` (`:101`, `includes/lifecycle/class-update-guard.php:153`).
-    2. **Weiterschreiben ohne Sperre.** Der erste Aufruf läuft weiter und schreibt ohne Sperre. Er fragt nicht, ob die
-       Zeile noch seine ist: `lock_held()` prüft nur, dass eine Zeile da ist, die sich als Zeit liest, und wird nur in
-       `checked()` vor dem Tausch gefragt (`:763`). Danach laufen Umbenennen, Rechte, Schliessen der Marke und
-       `discard_files` ohne Prüfung der Sperre.
-    3. **Freigabe der fremden Zeile am Ende.** Die äusserste Freigabe des ersten Aufrufs (Run `:847`, oder `release()`
-       des Tauschs ohne äussere Sperre) löscht die Zeile über `WP_Upgrader::release_lock()`, ohne ihren Wert anzusehen
-       (`:117`–`:130`). Sie löscht damit die Zeile des Übernehmers. Ein dritter Aufruf kann dann neben dem Übernehmer
-       beginnen, der weiter glaubt, die Sperre zu halten.
+    2. **Weiterschreiben ohne Sperre (bis zum Posten).** Der erste Aufruf lief weiter und schrieb ohne Sperre;
+       `lock_held()` prüfte nur, dass eine Zeile da ist, die sich als Zeit liest. Nach dem Posten fragt `lock_held()`
+       (`includes/sync/class-sync-code-swap.php:553`) über `owns()` die eigene Zeile, in `checked()` vor dem Tausch
+       (`if ( ! self::lock_held( $row ) )` (`:784`)), und `keep_lock()` (`:163`) schreibt sie vor dem Journal neu, geprüft
+       im UPDATE unter dem eigenen Paar und nach 0 Zeilen an der gelesenen Zeile (Z3); weist `keep_lock()` das Auffrischen ab, beginnt
+       kein Journal, und nichts wird umbenannt. Zwischen bestätigtem Auffrischen und `begun` bleibt ein Fenster ohne Eigentumswunsch, das diese Prüfung nicht schliesst. Ein Zustand mit Wunsch
+       wird danach nur mit der eigenen Zeile geschrieben (unten, «Nach dem Posten»). Umbenennen, Rechte, Schliessen der
+       Marke und `discard_files` fragen die Sperre weiter nicht.
+    3. **Freigabe der fremden Zeile am Ende (bis zum Posten).** Die äusserste Freigabe löschte die Zeile über
+       `WP_Upgrader::release_lock()`, ohne ihren Wert anzusehen, also auch die des Übernehmers. Nach dem Posten löscht
+       `release()` (`includes/lifecycle/class-change-lock.php:141`) über `drop()` (`:183`) nur die eigene Zeile: unter dem
+       eigenen Paar (Z4) und, wo das nicht bestätigt ist und die Lesung die eigene Zeile zeigt, ein zweites Mal unter dem gelesenen eigenen Paar; die Zeile eines anderen bleibt.
   - **Was dann noch schützt:**
     - Vor jedem Umbenennen steht ein gespeichertes `begun`. Das Schreiben des Schritts ist bedingt auf seinen Zustand
       (Run `:780`–`:789`, `AND state = …`); von zwei Aufrufen kann nur einer denselben Schritt von `planned` auf `begun`
@@ -1144,7 +1158,7 @@ die dauerhafte Angabe), Quelle, «trifft Normalfall» und Begründung. Wo die Ei
       `proved_now()` (`:1883`) denselben Beweis neu (`at_target()`, für die neue Fassung dazu `in_backup()`), an vier
       Stellen:
       1. vorwärts in `after_renames()` vor `rebased()` (`:1622`), erst danach `done` (`:1642`); bei Abweichung
-         `unclear` mit dem Satz des Beweises und den Befehlen von Hand (`unclear()` mit `$whole`);
+         `unclear` mit dem Satz des Beweises und den Befehlen von Hand (`unclear()` mit `$whole`), geschrieben nur unter der eigenen Zeile; ist die Zeile nicht die eigene, bleibt der Schritt `begun`, und die Antwort ist die des Laufs mit den Befehlen ohne ihre erste Zeile;
       2. in `not_swapped()` vor `failed` mit «… the old version is at its place» (`:1970`, `:1974`); bei Abweichung
          `unclear` mit der kurzen Antwort;
       3. auf dem Rückweg in `restored()` nach `on_again()`, das Plugins aktiviert und damit ihren Code ausführt, und vor
@@ -1160,7 +1174,7 @@ die dauerhafte Angabe), Quelle, «trifft Normalfall» und Begründung. Wo die Ei
       …» (`:1629`). Dieser Satz steht nach der zweiten Lesung (`:1622`) und fällt in das Restfenster unten.
       Weg (a) und Weg (b) kennen `unclear`: Der Rückweg nimmt einen Tausch-Schritt `begun`, `unclear` oder `done`
       (`class-sync-code-ops.php:168`); Weg (a) setzt `begun` auf `unclear` (Run `:1203`) und listet `unclear` (Run
-      `:1440`). Tests: `SyncCodeRunTest::testASwapWhoseTargetIsReplacedUnderATakenOverLockAfterItsProofIsNotDone`,
+      `:1440`). Tests: `SyncCodeRunTest::testASwapWhoseTargetIsReplacedUnderATakenOverLockAfterItsProofIsNotDone` (der Schritt bleibt dort `begun`),
       `::testASwapNotMadeWhoseTargetIsReplacedUnderATakenOverLockAfterItsProofIsNotFailed`,
       `::testAWayBackWhoseTargetIsReplacedUnderATakenOverLockAfterItsProofIsNotDone` und
       `::testWayAWhoseTargetIsReplacedUnderATakenOverLockAfterItsProofClosesNoRun`, je mit Weg (a) und Weg (b) danach;
@@ -1186,7 +1200,7 @@ die dauerhafte Angabe), Quelle, «trifft Normalfall» und Begründung. Wo die Ei
       3. In Weg (a) endet in beiden Fällen kein Schritt: Die Ablehnung ist `code:checked` mit dem Satz des Beweises
          (`:2475`), der Schritt bleibt `begun`, der Lauf unterbrochen. Mit Fristmangel nicht getestet.
   - **Was nicht geschützt ist (Restfenster nach A1):**
-    - **Benannte Grenze: das Fenster zwischen der zweiten Lesung und dem Schreiben des Zustands.** Nach der zweiten
+    - **Bis zum Posten benannte Grenze: das Fenster zwischen der zweiten Lesung und dem Schreiben des Zustands.** Nach der zweiten
       Lesung folgen bis zum Schreiben des Zustands noch Aufrufe. Keiner liest das Ziel oder fragt die Sperre:
       - vorwärts in `after_renames()` nach `:1622`, in dieser Reihenfolge:
         1. `rebased()` (`:1626`, `:1901`) → `AB_MCP_Sync_Pairs::rebase()`
@@ -1206,35 +1220,95 @@ die dauerhafte Angabe), Quelle, «trifft Normalfall» und Begründung. Wo die Ei
       - in Weg (a) nach `:2468` das Schliessen des Laufs, `AB_MCP_Sync_Run::close_checked_on()` (Run `:1182`):
         Datenbank.
 
-      Hängt einer dieser Aufrufe so lange, dass ein anderer Aufruf die Sperre übernimmt und das Ziel ersetzt, ist ein
-      Zustand mit einer Aussage über das Ziel auf einem Beweis, den das Ziel nicht mehr hält, weiter möglich
-      (Codex-Runde auf `aa7c8ba`, A1). Dieses Fenster wird jetzt nicht geschlossen. Es wird im Posten «Sperre für
-      Änderungen» (unten) geschlossen, vor dem ersten Release, das den Tausch enthält. Quelle: Entscheid Thomas
-      18.11.2026 («Option 1»).
+      Hing einer dieser Aufrufe so lange, dass ein anderer Aufruf die Sperre übernahm und das Ziel ersetzte, war ein
+      Zustand mit einer Aussage über das Ziel auf einem Beweis, den das Ziel nicht mehr hält, möglich (Codex-Runde auf
+      `aa7c8ba`, A1). Der Posten «Sperre für Änderungen» (unten) hat dieses Fenster für Zustände und Sätze mit Fassung
+      geschlossen (Quelle: Entscheid Thomas 18.11.2026 («Option 1»)): `ended()` (`includes/sync/class-sync-code-swap.php:2102`)
+      schreibt `done`, `failed` und ein `unclear`, dessen Satz die neue Fassung am Ziel nennt, über `journal()` (`:306`) mit
+      Wunsch (Z5), und Weg (a) schliesst den Lauf über `set_state()` (`includes/sync/class-sync-run.php:637`) mit Wunsch (Z6).
+      Ist die Zeile im selben Befehl nicht die eigene, schreibt der Befehl nichts. Trifft der Befehl mit Wunsch keine Zeile,
+      entscheidet die Rücklesung: Steht der Schritt oder Lauf noch im erwarteten Ausgangszustand des angeforderten Wechsels,
+      folgt `lock_lost()` (`:894`), dessen Satz keine Fassung nennt. Ist er weitergerückt oder verschwunden, folgt
+      `ab_mcp_sync_run_changed`, und `ended()` antwortet statt dessen mit dem Umschlag des Journals (`ab_mcp_sync_run_journal`).
+      Scheitert die Rücklesung, gibt der Lauf ihren Fehler zurück.
+      Beiden Sätzen fügt `ended()` an, soweit das Ergebnis sie hat, Ziel, Sicherung und die Befehle von Hand ohne ihre erste Zeile oder die Anleitung der Marke. Was bleibt, nennt «Nach dem Posten» (unten).
     - Der Beweis liest die Dateien einzeln; eine Datei, die nach ihrem Lesen ersetzt wird, sieht er nicht (wie G-5-10).
-    - Was der erste Aufruf nach der Übernahme schreibt, schreibt er neben dem Übernehmer, an anderen Einheiten wie an
-      derselben, im Speicher und an den Schnappschüssen, ohne Ausschluss.
-    - Nach der Freigabe der fremden Zeile schützt die Sperre den Übernehmer nicht mehr gegen einen dritten Aufruf.
+    - Was der erste Aufruf nach der Übernahme ohne Wunsch schreibt, schreibt er neben dem Übernehmer, an anderen
+      Einheiten wie an derselben, im Speicher und an den Schnappschüssen, ohne Ausschluss; nach dem Posten nur noch das.
+    - Bis zum Posten schützte die Sperre den Übernehmer nach der Freigabe der fremden Zeile nicht mehr gegen einen
+      dritten Aufruf; nach dem Posten bleibt seine Zeile (Folge 3 oben).
     - Die Prüfung vor dem Push fand mit A1 eine Abfolge, die eine Kernzusage brach: ein `done` auf einem Beweis, den das
-      Ziel nicht mehr hält. Die vier Stellen oben schliessen sie bis auf das Restfenster. Ob eine weitere Abfolge eine
+      Ziel nicht mehr hält. Die vier Stellen oben schliessen sie bis auf das Restfenster, der Posten auch dieses. Ob eine weitere Abfolge eine
       Kernzusage bricht (Code am Ziel ohne Sicherung der alten Fassung, ein Zustand, den kein Weg kennt), ist hier
       nicht behauptet. Die Bestätigung auf `aa7c8ba` fand ausser dem Restfenster keine solche Abfolge.
-- **Posten (Entscheid der Steuerung):** «Sperre für Änderungen: Freigabe und `lock_held()` nur für die eigene Zeile;
-  `touch()` im Tausch; `register_shutdown_function` vor `forget_active()` (B2)». Erledigt vor dem ersten Release, das den
-  Tausch enthält. Eigener Bauzettel, nicht Zweig 5. Zum Posten gehört nach dem Entscheid von Thomas vom 18.11.2026
-  («Option 1») auch das Restfenster nach A1 (oben, «Was nicht geschützt ist», erster Punkt): Es wird dort
-  geschlossen. Vermerk aus A1: Sobald die Sperre ein Eigentum kennt, darf die
+  - **Nach dem Posten (Stand vor K1a).** Geschlossen hat der Posten das Weiterschreiben mit Wunsch
+    (Folge 2), die Freigabe der fremden Zeile (Folge 3) und das Restfenster für Zustände und Sätze mit Fassung (oben).
+    Freigabe (`release()` (`includes/lifecycle/class-change-lock.php:131`)) und Auffrischung der Sperrzeile (`keep()`
+    (`:233`), gebremst über `touch()` (`:199`)) sowie Schreibzugriffe mit Wunsch tragen die Eigentumsbedingung:
+    `update_step()` (`includes/sync/class-sync-run.php:771`) und `set_state()` (`:637`) hängen mit Wunsch `own_clause()`
+    (`:877`) an, das EXISTS von `proof()` (`includes/lifecycle/class-change-lock.php:297`); ohne die eigene Zeile schreibt
+    der Befehl nichts. Trifft das UPDATE mit Eigentumswunsch keine Zeile, entscheidet die Rücklesung: Steht der Schritt
+    oder Lauf noch im erwarteten Ausgangszustand des angeforderten Wechsels, folgt `lock_lost()`
+    (`includes/sync/class-sync-run.php:894`). Ist er weitergerückt oder verschwunden, folgt `ab_mcp_sync_run_changed`.
+    Scheitert die Rücklesung, gibt der Lauf ihren Fehler zurück. Die 600 s laufen ab dem in der
+    Zeile gespeicherten `S` (mit Kennung übernommen ab `S + 601`), geschrieben beim Nehmen über `claim()` (`includes/lifecycle/class-change-lock.php:375`),
+    danach über `keep()`, im Tausch zuletzt vor dem Journal; `Change_Lock::touch` ruft der Tausch weiter nicht. Was bleibt:
+
+    | Was bleibt | Wo | Benannt |
+    | --- | --- | --- |
+    | Die Basis des Paars nach der zweiten Lesung, ohne die Bedingung | `rebased()` | Weg 1, unten |
+    | Schritte und Paare vor dem Schliessen als geprüft, ohne die Bedingung | `close_checked_on()` | Weg 2, unten |
+    | Ein Leser vor dem Nachführen des Cache; die Arrays, die `cached()` als Ganzes zurückschreibt, auch für Leser danach | `cached()` | Weg 4, unten |
+    | Was ein Aufruf nach einer Übernahme ohne Wunsch schreibt (Dateien, Speicher, Schnappschüsse) | Tausch | oben, «Was nicht geschützt ist» |
+    | Der Beweis liest die Dateien einzeln | `at_target()` | oben; G-5-10 |
+    | Ein Aufruf von Pro ohne Beweis neben einem von Free, mit dem Pausenfall (Lage A1) | Pro | G-5-27 |
+    | Altes Pro neben neuem Free liest den Wert mit Kennung als «keine Zeit» (Lage A2, Stand (2)) | Pro | G-5-28 |
+    | Die Eigentumsaussage von Z5 und Z6 schliesst gleichzeitige Arbeit von Pro nicht aus | `proof()` | G-5-29 |
+    | Sperre am Ende des Rückwegs verloren: Befund, obwohl die alte Fassung am Ziel liegt | Rückweg | G-5-30 |
+    | Die Messgrundlage des Prüffalls S4 | `proof()` | G-5-42 |
+
+    - **Weg 1, `rebase()`: `rebased()` (`includes/sync/class-sync-code-swap.php:1927`) schreibt nach der zweiten Lesung
+      die Basis des Paars ohne die Bedingung.** `after_renames()` ruft `rebased()` (`:1656`) nach der zweiten Lesung
+      `proved_now()` (`:1652`) auf (Funktion `proved_now()` (`:1909`)); `AB_MCP_Sync_Pairs::rebase()` schreibt das Paar
+      bedingt auf das Paar des Plans, nicht auf die eigene Zeile der Sperre. Als Weg 1 der Sperre
+      benannte Grenze: Ohne `done` bleibt der Lauf offen, und Weg (a) wie Weg (b) setzen das Paar `unclear`; die Paare
+      sind nicht im Umfang, und kein Zustand nennt dabei das Ziel. Wirkt nur nach einer verlorenen Sperre zwischen der
+      zweiten Lesung und `rebase()`.
+    - **Weg 2: `close_checked_on()` (`includes/sync/class-sync-run.php:1284`) schreibt Schritte und Paare vor `set_state()`
+      (`:637`).** Die Schritte gehen ohne Wunsch auf `unclear` (`update_step()` (`:1305`)), die Paare ebenso
+      (`AB_MCP_Sync_Pairs::set_state()` (`:1310`)); erst das Schliessen als geprüft verlangt die eigene Zeile
+      (`set_state()` (`:1317`), Z6). Als Weg 2 der Sperre benannte Grenze: Beides nennt keine Fassung; weist
+      Z6 ab, bleibt der Lauf `interrupted`, und Weg (a) oder (b) gehen von dort weiter. Wirkt nur, wenn Z6 die Sperre als
+      verloren abweist.
+    - **Weg 4, Objekt-Cache: `cached()` (`includes/lifecycle/class-change-lock.php:535`) führt den Cache der Option nach
+      jedem Befehl nach, der die Zeile ändert.** Eigentum liest Lock nie über den Cache: `owns()` (`:280`) vergleicht mit
+      der Zeile, die `lock_row()` an jedem Cache vorbei liest, und `proof()` (`:297`) fragt die Tabelle im Befehl selbst.
+      Weg 4 der Sperre ist geschlossen bis auf eine Grenze: Ein Leser zwischen dem Befehl und dem Nachführen sieht den
+      Wert davor. Dazu schreibt `cached()` die Arrays `alloptions` und `notoptions` wie der Kern als Ganzes zurück: Was ein anderer Aufruf dazwischen darin an einer anderen Option ändert, kann verloren gehen oder zurückkehren,
+      und ein Aufruf, der sein Array später zurückschreibt, kann dasselbe mit dem Eintrag der Sperre tun, auch für Leser nach der Rückkehr aus `cached()`. Auf das Eigentum wirkt das nicht.
+- **Posten, gebaut:** «Sperre für Änderungen: Freigabe und `lock_held()` nur für die eigene
+  Zeile; `touch()` im Tausch; `register_shutdown_function` vor `forget_active()` (B2)». Gefordert vor dem ersten Release,
+  das den Tausch enthält; eigener Bauzettel, nicht Zweig 5; gebaut: `release()`
+  (`includes/lifecycle/class-change-lock.php:131`) und `lock_held()` (`includes/sync/class-sync-code-swap.php:553`) nur
+  für die eigene Zeile; im Tausch schreibt `keep_lock()` (`:1473`) die eigene Zeile vor dem Journal neu, auf dem Rückweg
+  `keep_lock()` (`:2341`), und `Change_Lock::touch` ruft der Tausch nicht; `create()`
+  (`includes/lifecycle/class-change-lock.php:316`) meldet `release_all()` an, bevor die Zeile die eigene sein kann (B2).
+  Zum Posten gehört nach dem Entscheid von Thomas vom 18.11.2026 («Option 1») auch das Restfenster nach A1 (oben, «Was
+  nicht geschützt ist», erster Punkt): Er hat es für Zustände und Sätze mit Fassung geschlossen. Vermerk aus A1:
+  Sobald die Sperre ein Eigentum kennt, darf die
   zweite Lesung auf «nur bei Verlust der Sperre» verengt werden; das ist dann eine Beschleunigung, kein Teil der
   Zusage. Die Vorarbeit dazu liegt in `belege/sperre-posten-vorarbeit-a1-fassung2.md`.
-- **Trifft Normalfall:** nein. Es braucht einen Aufruf, der mit allem vor dem Tausch länger als 600 s dauert; das
-  Budget eines Aufrufs liegt weit darunter (`until()`).
+- **Trifft Normalfall:** nein. Die Betrachtung der 600 s betrifft Übernahmen wegen Ablaufs; im Tausch wird die eigene
+  Zeile vor dem Journal durch `keep_lock()` aufgefrischt. Das Cache-Fenster aus Weg 4 setzt dagegen keine Übernahme und
+  keinen Ablauf von `TIMEOUT` voraus, sondern einen Leser vor dem Nachführen oder einen Aufruf, der sein ganzes Array dazwischen zurückschreibt, auch nach der Rückkehr aus `cached()`. Die Wege 1, 2 und 4
+  berühren keine Kernzusage: Keiner schreibt einen Zustand, der eine Fassung am Ziel nennt.
 
 ### G-5-25 Prüfung des Laufs: eine Einheit, die als erste Arbeit eines Aufrufs nicht ganz gelesen wird, ist ein Befund
 
 - **Fundstelle:** `AB_MCP_Sync_Code_Ops::finding()` (`includes/sync/class-sync-code-ops.php:238`, Lesung `:245`,
   `stopped` `:249`); `AB_MCP_Sync_Engine::run_verify()` (`includes/sync/class-sync-engine.php:2616`, Schleife `:2660`)
-  und `written()` (`:2911`); die Frist der ersten Arbeit `AB_MCP_Sync_Code_Swap::until()` (`class-sync-code-swap.php:1134`).
-  Zeilen am Stand G3b-1 (`acc5b28`).
+  und `written()` (`:2911`); die Frist der ersten Arbeit `AB_MCP_Sync_Code_Swap::until()` (`class-sync-code-swap.php:1161`).
+  Zeilen in `class-sync-engine.php` am Stand G3b-1 (`acc5b28`).
 - **Quelle:** G3 von GitHub Codex auf #155 (Kommentar 4621397353); Auflage c der Lead vom 18./19.11.2026 (23:26):
   «Eine Einheit, die der Tausch in einem Aufruf ganz lesen konnte, darf in der Schlussprüfung nicht wegen der Frist
   zum Befund werden.» Prüfung durch Astra auf `478b2ca` (`belege/codex-pr155-g3-wip-antwort.txt`, F2 und F4).
@@ -1252,9 +1326,9 @@ die dauerhafte Angabe), Quelle, «trifft Normalfall» und Begründung. Wo die Ei
 
 ### G-5-26 Einträge entfernter PHP-Dateien bleiben in OPcache bis zum Reset
 
-- **Fundstelle:** `AB_MCP_Sync_Code_Swap::invalidated()` (`includes/sync/class-sync-code-swap.php:1681`), gerufen aus
-  `after_renames()` (`:1607`) und `restored()` (`:2289`); `moved_back()` (`:2369`, `moved` false `:2372`, leeres Ziel
-  `:2380`). Zeilen am Stand der Behebung (`721f2d1`).
+- **Fundstelle:** `AB_MCP_Sync_Code_Swap::invalidated()` (`includes/sync/class-sync-code-swap.php:1719`), gerufen aus
+  `after_renames()` (`:1642`) und `restored()` (`:2400`); `moved_back()` (`:2480`, `moved` false `:2483`, leeres Ziel
+  `:2380`, diese Zeile am Stand der Behebung `721f2d1`).
 - **Quelle:** Befund 4623266599 von GitHub Codex auf #155; Entscheid von Thomas vom 19.11.2026 («Option A»); Bericht
   der Prüfstelle 5, Q4.
 - **Was:** Nach dem Tausch und nach seinem Rückweg leert der Schritt OPcache für jede PHP-Datei, die dann am Ziel
@@ -1268,12 +1342,283 @@ die dauerhafte Angabe), Quelle, «trifft Normalfall» und Begründung. Wo die Ei
       Rückweg leert für die alte Fassung am Ziel. Lag die neue Fassung vorher am Ziel, bleiben die Einträge ihrer
       Dateien, die die alte nicht hat, ohne Aufruf.
     - Schon zurückgelegt (die alte Fassung liegt bewiesen am Ziel, etwa nach dem Handweg): Der Schritt bewegt nichts,
-      ruft OPcache nicht und endet `done` mit `opcache` 0. Das Leeren nach dem Handweg ist der Satz der Anleitung
+      ruft OPcache nicht und endet `done` mit `opcache` 0, bei bestätigter eigener Sperrzeile im abschliessenden UPDATE (G-5-30). Das Leeren nach dem Handweg ist der Satz der Anleitung
       (G-5-12).
 - **Trifft Normalfall:** nein, nach Einschätzung (nicht gemessen: wie verbreitet `opcache.validate_timestamps=0` ist
   und wie oft ein Update PHP-Dateien entfernt). Die Einträge bleiben zwar, wo eine Fassung PHP-Dateien hat, die der
   anderen fehlen; alter Code läuft aber nur, wenn die Zeitprüfung aus ist und dazu etwas genau den entfernten Pfad
   einbindet. Der Weg ist der Reset von OPcache oder der Neustart von PHP beim Hoster.
+
+### G-5-27 Lage A1: Ein Aufruf von Pro ohne Beweis handelt neben einem Aufruf von Free (mit dem Pausenfall)
+
+- **Fundstelle:** `AB_MCP_Change_Lock::owns()` (`includes/lifecycle/class-change-lock.php:280`) und `proof()`
+  (`:297`): Nur Free kennt das Paar seines eigenen INSERT (`option_id` und Wert) und verlangt es im schreibenden
+  Befehl. Pro: `AB_MCP_Pro_Change_Lock::held()` hält sich nach seiner Tiefe für den Halter (Pro-Lock Zeilen 237 bis 239
+  nach einer früheren Lesung von Pro; Pro hier nicht gelesen). Zeilen in Free am Stand vor K1a.
+- **Quelle:** Befund einer Prüfung am Code der Sperre (Lage A1 und der Pausenfall); als benannte Grenze an einer
+  Kernzusage geführt.
+- **Was:** Kein Free-Aufruf erfüllt das Paar an einer Zeile, die ein Pro-Aufruf angelegt, beschrieben oder gelöscht
+  hat, und kein Befehl von Free trifft eine geltende Pro-Zeile. Ein Pro-Aufruf hat aber keinen Beweis: Er hält sich
+  nach seiner Tiefe für den Halter, auch wenn seine Zeile übernommen oder im Wettlauf ersetzt wurde, und ändert weiter;
+  und Core räumt in seinem Ablauf eine frische Free-Zeile, die er vorher als abgelaufen gelesen hat. Dann handeln ein
+  Pro- und ein Free-Aufruf zur selben Zeit, wie vor diesem Posten. **Pausenfall:** Ein Pro-Ablauf, der nach einer Pause
+  seine Zeile verloren hat, arbeitet weiter. Die Grenze gilt bei allen Kunden, ohne festes Ende: Dasselbe Verfahren in
+  Pro-Lock oder der Umzug der Sperre schlösse davon nur das gleichzeitige Greifen, nicht den Pausenfall.
+- **Was schützt:** Was Free unter der Sperre schreibt und eine Fassung am Ziel nennt (Z5) oder einen Lauf «als geprüft
+  geschlossen» einträgt (Z6), schreibt es nur, wenn im selben Befehl die Zeile die eigene ist (`proof()`). Was das
+  belegt und was nicht, nennt G-5-29.
+- **Trifft Normalfall:** nein. Es braucht einen Pro-Aufruf, der seine Zeile verliert (Übernahme nach `TIMEOUT` oder
+  Wettlauf mit Core) und weiterarbeitet, neben einem Free-Aufruf. Eine Kernzusage berührt es; die Einordnung als
+  benannte Grenze gilt dennoch.
+
+### G-5-28 Lage A2: Altes Pro neben neuem Free liest den Wert mit Kennung als «keine Zeit» (Stand (2))
+
+- **Fundstelle:** `AB_MCP_Change_Lock::stamp()` (`includes/lifecycle/class-change-lock.php:460`) schreibt `<S>.<K>`:
+  die Sekunden, einen Punkt und die Kennung des Aufrufs. Free liest beide Formen: die Sekunden über `seconds()`
+  (`:476`), die Zeit der Übernahme über `taken_over_at()` (`:491`). Pro: `busy()` im Switch verlangt ganze Sekunden
+  (Switch Zeilen 4417 bis 4435 nach einer früheren Lesung von `busy()` im Pro-Switch; Pro hier nicht gelesen).
+  Zeilen in Free am Stand vor K1a.
+- **Quelle:** Befund einer Prüfung am Code der Sperre zu den Ständen beim Kunden; als benannte Grenze geführt, nur in
+  Stand (2) (wie G-5-27).
+- **Was:** In Stand (2), neues Free neben altem Pro, bis zum Pro-Update des Kunden und auch nach einem Rückwechsel zu
+  altem Pro, zählt `busy()` einen Wert mit Kennung als «keine Zeit». Die Antwort von Pro bei gehaltener Sperre nennt
+  dann keine Zeit: Ihr Grund sagt, eine andere Änderung laufe, ihr Schritt «Call %s again once the other change has
+  answered». Nach einem Abbruch von Free ohne Freigabe kommt diese Antwort nie; die Zeile wird nach `TIMEOUT`
+  übernommen.
+- **Was schützt:** Z1 bis Z7 halten auch in Stand (2): Pro-Lock schreibt ganze Zahlen, und jede
+  solche Zeile ist für Free nicht die eigene. Betroffen ist der Satz in Pro, kein Zustand und keine Fassung. Sind beide
+  Plugins neu (Stand (1)), tritt Lage A2 nicht ein.
+- **Trifft Normalfall:** nur in Stand (2), bis zum Pro-Update des Kunden, als falscher Satz in `busy()`. Eine
+  Kernzusage berührt es nicht.
+
+### G-5-29 Z5 und Z6 belegen die eigene Zeile, nicht «kein Aufruf von Pro arbeitete daneben»
+
+- **Fundstelle:** der Absatz `The lock is a row` (`includes/lifecycle/class-change-lock.php:19`) im Kopf von
+  `AB_MCP_Change_Lock`, bis Zeile 28; `proof()` (`:297`). `AB_MCP_Sync_Run::own_clause()`
+  (`includes/sync/class-sync-run.php:877`) hängt die Bedingung an, in `update_step()` (`:771`) und `set_state()`
+  (`:637`). Zeilen am Stand vor K1a.
+- **Quelle:** Klarstellung aus einer Prüfung am Code der Sperre, was Z5 und Z6 belegen; als benannte Grenze geführt.
+- **Was:** Ein Zustand oder Satz nach Z5, der eine Fassung am Ziel nennt, und ein Lauf «als geprüft geschlossen» nach Z6
+  belegen, dass die Sperrzeile im schreibenden Befehl die eigene war. Ein `done` ohne Wunsch belegt das nicht. Diese
+  Eigentumsaussage belegt nicht, dass kein Pro-Ablauf gleichzeitig arbeitete (Lage A1, G-5-27).
+- **Was schützt:** die Bedingung aus `proof()` im selben Befehl; ohne eigene Zeile schreibt der Befehl nichts.
+  Nach einem UPDATE mit Eigentumswunsch und null geänderten Zeilen gibt der Lauf bei gescheiterter Rücklesung deren
+  Fehler zurück. Liest er den erwarteten Ausgangszustand des angeforderten Wechsels, folgt `lock_lost()`
+  (`includes/sync/class-sync-run.php:894`). Bei einem weitergerückten oder verschwundenen Schritt oder Lauf folgt
+  `ab_mcp_sync_run_changed`. Im Tausch übernimmt `ended()` den Sperrfehler direkt und gibt die anderen Fehler im Umschlag
+  des Journals weiter. Beiden, dem Sperrfehler und dem Umschlag (`ab_mcp_sync_run_journal`), fügt `ended()` an, was das
+  Ergebnis davon hat: Ziel, Sicherung, die Befehle von Hand oder die Anleitung der Marke (G-5-24).
+- **Trifft Normalfall:** nein. Eine Klarstellung, was die Schreibungen nach Z5 und Z6 belegen; was sie offen lassen, ist
+  Lage A1.
+
+### G-5-30 Sperre am Ende des Rückwegs verloren: Der Lauf schliesst mit Befund, obwohl die alte Fassung am Ziel liegt
+
+- **Fundstelle:** `AB_MCP_Sync_Code_Swap::ended()` (`includes/sync/class-sync-code-swap.php:2102`), am Ende des
+  Rückwegs gerufen aus `restored()` (`:2305`), dort `return self::ended(` (`:2398`); bei fremder Zeile die Antwort
+  `AB_MCP_Sync_Run::lock_lost()` (`includes/sync/class-sync-run.php:894`). Test
+  `SyncCodeRunTest::testAWayBackWhoseLockIsTakenOverBeforeItsEndIsNotDone()`
+  (`tests/integration/SyncCodeRunTest.php:7449`). Zeilen am Stand nach Teil 5-1a.
+- **Quelle:** Prüffall T16 der Sperre; als benannte Grenze geführt: eine vorsichtige Aussage, wie nach einem Abbruch.
+- **Was:** Übernimmt ein anderer Aufruf die Sperre, kurz bevor der Rückweg seinen Schritt `done` schreibt, schreibt
+  `ended()` nichts (Z5): Der Schritt bleibt `begun`, und die Antwort ist die des Laufs für eine Zeile, die nicht die
+  eigene war, dazu Ziel und Sicherung, ohne «is in its old version». Ist die Zeile des anderen weg, wird die Fortsetzung des Rückwegs erneut
+  geplant und bestätigt. Die anschliessenden `action=next`-Aufrufe führen im beschriebenen Fall zum Abschluss
+  `closed_findings`. Der betroffene Rückweg-Schritt wird bei der bestätigten Fortsetzung von `begun` auf `unclear`
+  gesetzt und bleibt so, obwohl die alte Fassung Byte für Byte am Ziel liegt.
+- **Was schützt:** Die Aussage ist vorsichtiger als der Stand am Ziel, wie nach einem Abbruch: Sie nennt keine
+  Fassung am Ziel.
+- **Trifft Normalfall:** nein. Es braucht eine Übernahme am Ende des Rückwegs: eine Zeile, die älter als `TIMEOUT`
+  ist, während der Aufruf noch läuft.
+
+### G-5-31 `release_all()` am Shutdown nutzt die Antwort der Freigabe nicht
+
+- **Fundstelle:** `AB_MCP_Change_Lock::release_all()` (`includes/lifecycle/class-change-lock.php:222`–`:231`): Der Aufruf
+  `self::release();` (`:227`) wertet die Antwort nicht aus, ebenso `drop()` für einen Rest bei Tiefe 0 (`:229`). `release()`
+  (`:141`) mit `drop()` (`:183`); `TIMEOUT` (`:57`), 600 s ab dem in der Zeile gespeicherten `S`, mit Kennung übernommen ab `S + 601` (`claim()` `:464`).
+- **Quelle:** Befund F4, Punkt (2), einer Prüfung am Code zu Teil 2b; als benannte Grenze geführt.
+- **Was:** Endet ein Aufruf ohne eigene Freigabe (exit oder fataler Fehler), versucht `release_all()` am Shutdown die
+  Freigabe (`release()`, bei Tiefe 0 `drop()` für einen Rest), ohne die Antwort zu lesen. Bestätigt die Datenbank das
+  DELETE nicht, entscheidet `drop()` nach der Rücklesung. Scheitert auch diese, bleibt offen, ob die Zeile noch besteht.
+  Steht die eigene Zeile nach dem letzten Versuch weiterhin, kann sie bis einschliesslich `S+600` sperren und ab `S+601`
+  übernommen werden.
+- **Was schützt:** fail closed: Die Zeile sperrt höchstens bis `S + TIMEOUT` und wird ab `S + TIMEOUT + 1` übernommen.
+- **Trifft Normalfall:** nein. Es braucht einen abgebrochenen Aufruf und zugleich einen Fehler der Datenbank beim
+  Löschen. Kernzusage nein: Kein Zustand und kein Satz mit Fassung entsteht.
+
+### G-5-32 `lock_fresh()` hält eine Zeile bei genau `S + 600` nicht mehr für frisch; die Sperre selbst hält sie dort noch
+
+- **Fundstelle:** `AB_MCP_Sync_Run::lock_fresh()` (`includes/sync/class-sync-run.php:1056`–`:1065`): zuerst
+  `AB_MCP_Change_Lock::held()` (`:1057`), dann der Vergleich `( $now - $since ) < AB_MCP_Change_Lock::TIMEOUT` (`:1064`)
+  mit der Zeit aus `lock_since()` (`:1074`), das `get_option()` (`:1075`) liest und `(int) $value` (`:1076`) nimmt.
+  Aufrufer: `settle()` (`:974`) mit `self::lock_fresh()` (`:988`), danach `$run['running']` (`:993`);
+  `AB_MCP_Transfer::run_status()` (`includes/class-transfer.php:222`) mit `AB_MCP_Sync_Run::lock_fresh()` (`:242`),
+  sonst unter dem Kommentar `status() writes nothing` (`:245`) der Satz
+  `was begun by a request that ended before it finished` (`:248`). Die Sperre: `AB_MCP_Change_Lock::claim()`
+  (`includes/lifecycle/class-change-lock.php:375`) mit `time() - self::TIMEOUT` (`:383`). Zeilen am Stand vor K1a. `held_elsewhere()`
+  (`:702`) antwortet `ab_mcp_change_busy` nur bei einer gelesenen Zeile, sonst `ab_mcp_change_failed`. `lock_since()` liest den Wert auf der aktuellen Site (`get_option()`, `includes/sync/class-sync-run.php:1075`),
+  die Sperre liegt auf der Hauptsite (`AB_MCP_Change_Lock::on_main_site()`, `includes/lifecycle/class-change-lock.php:810`); eine Unterseite eines Netzes kann darum eine andere Zeit lesen als die der Sperre, wie der Docblock von `time_of_day()` nennt (`includes/sync/class-sync-run.php:1784`–`:1789`).
+- **Quelle:** Befund N14 einer Prüfung am Code zu Teil 2a-4; als benannte Grenze geführt.
+- **Was:** `claim()` hält einen Wert mit Kennung bis `S + 600` einschliesslich, `lock_fresh()` nur bis `S + 599`. Am oberen
+  Rand der Kennungen weicht das ab: `lock_since()` wandelt den ganzen Wert mit Kennung in eine Zahl um, nicht den Sekundenanteil von `seconds()`, und für eine Kennung nahe ihrem Höchstwert ergibt das `S + 1`, sodass dort auch `lock_fresh()` bis `S + 600` hält. In der
+  einen Sekunde `S + 600` bekommt `settle()` über `take()` «busy» und nennt den Schritt `running`; `run_status()` nennt
+  ihn in dieser Sekunde als von einem beendeten Aufruf begonnen und schreibt nichts.
+- **Was schützt:** Geschrieben wird nichts: `settle()` trifft mit «busy» keine falsche Entscheidung, und die
+  Statusauskunft schreibt nichts.
+- **Trifft Normalfall:** nein: eine Sekunde, zehn Minuten nach der Zeit in der Sperrzeile, und genau dann ein lesender
+  Aufruf. Kernzusage nein: kein Zustand und keine Fassung; betroffen ist eine Auskunft.
+
+### G-5-33 Ohne `WP_Upgrader` zählt die Sperre die Tiefe ohne Zeile
+
+- **Fundstelle:** `AB_MCP_Change_Lock::create()` (`includes/lifecycle/class-change-lock.php:316`) fragt
+  `self::upgrader()` (`:331`); `upgrader()` (`:668`) lädt `WP_Upgrader`. Fehlt die Klasse, zählt `create()` die Tiefe
+  ohne Zeile, von `Without core's upgrader there is no lock to take` (`:339`) bis `return true;` (`:344`); `proof()`
+  (`:297`) endet dann mit `return null;` (`:300`). Zeilen am Stand vor K1a.
+- **Quelle:** Befund C8 einer Prüfung am Code der Sperre; als benannte Grenze geführt.
+- **Was:** Lässt sich `WP_Upgrader` nicht laden, nimmt `create()` keine Zeile und zählt die Tiefe trotzdem; es gibt
+  keinen Befehl der Sperre. Keine Folge, wo `WP_Upgrader` ladbar ist.
+- **Was schützt:** `proof()` gibt `null`: Mit Wunsch wird dort jedes `done` und jedes «als geprüft» zu «Sperre
+  verloren».
+- **Trifft Normalfall:** nein; wo `WP_Upgrader` fehlt, träfe es mit Wunsch jeden Schritt. Kernzusage: dort bliebe jeder
+  Tausch stehen (fail closed), kein falsches `done`.
+
+### G-5-34 Update-Lease von Pro (1800 s) länger als die Wartezeit der Sperre (600 s); W2 ist der spätere Umzug der Sperre
+
+- **Fundstelle:** in Pro, nach einer früheren Lesung von Pro (Pro hier nicht gelesen): Pro-Lock mit
+  `TIMEOUT` Zeile 52, `take()` Zeilen 74 bis 90 und `update_busy()` Zeilen 318 bis 327; Update-Guard mit `LEASE` Zeile
+  102. Keine Zeile in Free; ein Befehl von Free ist nicht beteiligt.
+- **Quelle:** Befund P-1 (d) einer Prüfung am Code von Pro und Free; als benannte Grenze geführt, als Punkt neben W2, dem
+  späteren Umzug der Sperre.
+- **Was:** Keine Folge bei Update-Schritten unter 600 s. Sonst gilt: Läuft ein einzelner Update-Schritt länger als 600 s,
+  vergeht das genannte späteste Ende, während `take()` weiter ablehnt.
+- **Was schützt:** `take()` lehnt weiter ab; vorbestehend und so ausgeliefert.
+- **Trifft Normalfall:** nein; Kernzusage nein (eine genannte Zeit vergeht, kein Zustand, keine Fassung).
+
+### G-5-35 Weg 5: Liegen die Tabellen eines Netzes auf verschiedenen Servern, scheitert der Befehl der Sperre oder liest eine gleichnamige Tabelle des anderen Servers
+
+- **Fundstelle:** `AB_MCP_Change_Lock::proof()` (`includes/lifecycle/class-change-lock.php:297`) bildet den Namen der
+  Tabelle im Befehl selbst, im Aufruf `self::on_main_site(` (`:302`) von `on_main_site()` (`:682`); diese Zeilen am Stand
+  vor K1a. Der Docblock nennt beide Ausgänge und dass die Sperre nicht prüft, wo eine Tabelle liegt (`:360`–`:364`).
+- **Quelle:** Weg 5 der Sperre, Befund einer Prüfung am Code; als benannte Grenze geführt.
+- **Was:** Keine Folge, wo alle Tabellen auf einem Server liegen. Auf einem Netz mit Tabellen auf verschiedenen Servern
+  träfe es jeden Schritt mit Wunsch: Der Befehl scheitert mit dem Fehler der Datenbank, und geschrieben wird nichts, oder
+  seine Bedingung liest auf dem anderen Server eine Tabelle desselben Namens, ohne Zeile der Sperre (keine Zeile geändert) oder als zurückliegende Kopie. Die Sperre prüft nicht, auf welchem Server eine Tabelle liegt.
+- **Was schützt:** fail closed (Weg 5), wo der Befehl scheitert oder die gleichnamige Tabelle keine Zeile der Sperre hat:
+  Geschrieben wird nichts. Trägt sie eine zurückliegende Kopie, belegt die Bedingung die eigene Zeile nicht. Der Beweis setzt voraus, dass die Optionstabelle der Hauptsite und die
+  Tabelle des Befehls auf einem Server liegen.
+- **Trifft Normalfall:** nein (Sonderinstallation; ob sie unterstützt wird, ist nicht entschieden); Kernzusage: auf einer solchen Installation nicht
+  belegt (eine zurückliegende Kopie kann die Bedingung erfüllen), sonst nein (fail closed). Als benannte Grenze geführt.
+
+### G-5-36 Doppelerwerb am INSERT: Zwei Erwerbe mit demselben erzeugten Wert finden dieselbe Zeile wieder
+
+- **Fundstelle:** `AB_MCP_Change_Lock::take()` (`includes/lifecycle/class-change-lock.php:82`) zählt nur die Tiefe, wo sie schon über 0 ist (`:83`–`:84`), sonst `create()` (`:91`, `:316`) mit `claim()` (`:332`, `:375`): Wiederfinden (`:399`), eigenes Paar und Tiefe 1 erst danach (`:411`, `:415`); diese Zeilen am Stand vor K1a. Das `INSERT IGNORE` in `claim()` (`:475`) schreibt den Wert von `stamp()` (`:565`), das die Kennung einmal je Anfrage zieht (`:566`–`:567`) und den Wert aus der Sekunde und der Kennung bildet (`:569`). In `includes/` am Kopf kein `add_filter( 'query'` (per `git grep` geprüft).
+- **Quelle:** Befunde A1 und A3 einer Prüfung am Code der Behebung von `claim()` und `keep()`; als benannte Grenze geführt, am Code der Sperre ändert sich dafür nichts. Beide sind durch die Behebung neu und brauchen einen Aufruf von `take()` oder `release()` aus einem Filter `query` mitten in einem Befehl der Sperre; das Produkt hat keinen solchen Filter, nur die Tests nutzen diese Naht. Ein Wiedereintritt in `take()` vor dem INSERT war schon vorher nicht getragen (`claim()` leert das eigene Paar am Anfang).
+- **Was:** Die Methoden der Sperre sind zwischen ihren eigenen Befehlen nicht wiedereintrittsfest; die Klasse «eigenes Paar und Tiefe in `claim()` ohne Prüfung» trägt G-5-44. Hier bleibt der Doppelerwerb am INSERT: Erzeugen zwei Erwerbe denselben Wert und folgen ihre INSERT und ihr Wiederfinden so aufeinander, dass beide nach ihrem INSERT die eine Zeile mit diesem Wert wiederfinden, setzen beide eigenes Paar und Tiefe 1 und antworten `true`; das erste `release()` löscht die Zeile, während der zweite Halter noch arbeitet, und eine andere Anfrage kann die Sperre nehmen (A1). Ein Rückruf derselben Anfrage kann während eines Befehls oder Cache-Aufrufs von `claim()` oder `drop()` erneut in die Sperre eintreten, auch beim Räumen eines Rests. Zwei Erwerbe können denselben Wert wiederfinden. Liest der äussere Erwerb die inzwischen alte Zeile des inneren Halters, kann er sie ab `S+601` übernehmen. In beiden Fällen können zwei Aufrufer ihren Erwerb als erfolgreich ansehen. Über getrennte Anfragen braucht es dieselbe Sekunde und dieselbe 18-stellige Kennung; eine zuvor leer gelesene Tabelle setzt der Fall nicht voraus.
+- **Was schützt:** Kein Code von AlphaBridge ruft die Sperre aus einem Filter auf ihre eigenen Befehle; `includes/` setzt keinen Filter `query`, nur die Tests nutzen diese Naht. Ein Plugin müsste die interne Klasse aus einem solchen Filter aufrufen. Für zwei Anfragen ist die Kennung eine aus 9·10^17, gezogen mit `random_int()`, und der Wert trägt dazu die Sekunde.
+- **Trifft Normalfall:** nein: Es braucht einen Aufruf der Sperre aus einem Filter mitten in einem ihrer Befehle, den das Produkt nicht hat, oder für zwei Anfragen dieselbe Kennung in derselben Sekunde. Kernzusage: in der Bauart von A1 ja (zwei Halter), darum benannt; kein Aufrufer von AlphaBridge baut sie.
+
+### G-5-37 Zurückgestellte Uhr: `keep()` kann nach einer Doppelstörung die Sekunden der Zeile senken
+
+- **Fundstelle:** `AB_MCP_Change_Lock::keep()` (`includes/lifecycle/class-change-lock.php:233`): der neue Wert aus dem eigenen Paar vor dem Aufruf (`:241`), danach die Übernahme eines früheren eigenen Paars nach 0 Zeilen (`:246`, `:249`) und das UPDATE darunter mit demselben Wert (`:250`, `:252`); der Docblock nennt die Regel (`:210`–`:212`), wörtlich: «The new value carries the seconds max( time(), its seconds + 1 ) and the id of this request, so it always differs from the value it replaces.» Der Test wartet, bis die Uhr die Sekunden des übernommenen Paars überschritten hat (`tests/integration/ChangeLockTest.php:1666`, `:1672`). Zeilen am Stand vor K1a.
+- **Quelle:** Befund A2 einer Prüfung am Code der Behebung von `claim()` und `keep()`; als benannte Grenze geführt, am Code der Sperre ändert sich dafür nichts. Es braucht eine zurückgestellte Systemuhr nach einer Doppelstörung; der Zustand danach ist in sich stimmig (das eigene Paar ist das der Zeile), nur die Sekunden sinken.
+- **Was:** Das eigene Paar trage `S.K`. Bei `S + 60` schreibt `keep()` `(S + 60).K`, die Antwort geht verloren, das erneute UPDATE trifft 0 Zeilen und die Lesung danach scheitert: `false`, das eigene Paar bleibt `S.K`. Wird die Systemuhr vor dem nächsten `keep()` auf `S + 50` zurückgestellt, rechnet dieses den neuen Wert aus `S.K`, findet `(S + 60).K`, übernimmt das Paar und schreibt `(S + 50).K` darüber; es antwortet `true`. Die Sekunden der Zeile sinken; die Regel im Docblock von `keep()` gilt für das eigene Paar vor dem Aufruf und nennt diesen Fall (`includes/lifecycle/class-change-lock.php:271`–`:274`).
+- **Was schützt:** Der Zustand danach ist in sich stimmig: Die Zeile trägt das eigene Paar, und ihre Sekunden folgen der Uhr, wie sie jetzt geht. Sobald `touch()` nach seinen Vorprüfungen wieder ein erfolgreiches `keep()` ausführt, wird die Zeile nach der Regel für das aktuelle eigene Paar aufgefrischt.
+- **Trifft Normalfall:** nein: Es braucht eine verlorene Antwort auf das UPDATE, eine gescheiterte Lesung danach und eine zurückgestellte Systemuhr vor dem nächsten `keep()` derselben Anfrage. Kernzusage nein: Die Zeile bleibt die eigene; es sinkt nur ihre Zeit.
+
+### G-5-38 Meldung nach bestem Wissensstand: `failed()` nennt eine Zeile als sperrend, die ein anderer Aufruf schon gelöscht haben kann
+
+- **Fundstelle:** `AB_MCP_Change_Lock::claim()` (`includes/lifecycle/class-change-lock.php:375`): nach dem `INSERT IGNORE` (`:394`) scheitert das Wiederfinden (`:399`, `:401`), das Aufräumen (`:402`) ebenso; dann `failed()` mit dem eigenen Wert (`:405`). `failed()` (`:511`) hängt den Satz an (`:515`), wörtlich: «The row this call wrote for the lock could not be removed either; it holds the lock until it is taken over at %s UTC.» Zeilen am Stand vor K1a.
+- **Quelle:** Befund A4 einer Prüfung am Code der Behebung von `claim()` und `keep()`; als benannte Grenze geführt, am Code der Sperre ändert sich dafür nichts. Die Meldung nennt den besten Wissensstand (das INSERT schrieb, das DELETE wurde abgewiesen); falsch ist sie nur, wenn im selben Augenblick ein Dritter die Zeile löscht.
+- **Was:** Hat das INSERT die Zeile geschrieben, das Wiederfinden aber nicht fragen können, und kann auch das eigene DELETE nicht fragen, sagt die Antwort, die Zeile halte die Sperre bis zur Übernahme. Bekannt ist nur, dass das INSERT sie geschrieben hat; hat ein anderer Aufruf sie inzwischen gelöscht, nennt die Meldung eine Zeile, die es nicht mehr gibt. Bleibt beim Räumen in `claim()` nach zwei abgewiesenen Löschversuchen ein Rest stehen und zeigt die Rücklesung die eigene Zeile, lässt die Meldung von `failed()` dennoch offen, ob ein anderer Aufruf die Sperre hält.
+- **Was schützt:** Die Antwort ist `failed()`: nicht begonnen, nichts geändert, und der Satz davor fordert zum erneuten Aufruf auf. Ein erneuter Aufruf liest die Zeile wieder selbst (`claim()`); die Meldung kostet höchstens Wartezeit.
+- **Trifft Normalfall:** nein: Es braucht zwei abgewiesene Befehle unmittelbar nach einem INSERT, das durchging, und im selben Augenblick das Löschen der Zeile durch einen Dritten. Kernzusage nein: kein Zustand, keine Fassung; betroffen ist eine Auskunft (msgid unverändert).
+
+### G-5-39 `held()` bleibt nach einer Übernahme wahr: dieselbe PHP-Anfrage hält sich nach einem Stillstand im Lauf weiter für den Halter
+
+- **Fundstelle:** `AB_MCP_Change_Lock::held()` (`includes/lifecycle/class-change-lock.php:186`) antwortet mit `return self::$depth > 0;` (`:187`) aus der statischen Tiefe (`:63`), dem Stand der PHP-Anfrage, und liest die Zeile nicht; geschrieben wird die Tiefe nur an `:90`, `:115`, `:143`, `:151`, `:224`, `:414` und `:495`. Im Lauf fragen es `AB_MCP_Sync_Run::update_step()` (`includes/sync/class-sync-run.php:862`), `under_lock()` (`:920`), `settle()` (`:975`) und `lock_fresh()` (`:1057`). `settle()` (`:974`) gibt unter `held()` an `interrupt()` weiter (`:976`); `interrupt()` (`:1011`) setzt den Lauf mit `set_state()` ohne fünftes Argument auf `interrupted` (`:1019`). Ebenso `interruption_read()` (`:1238`), gelesen in `close_checked()` (`:1210`): für einen Schritt `begun`, den diese Anfrage nicht begann (`:1249`), `set_state()` auf `interrupted` ohne fünftes Argument (`:1250`); danach schliesst `close_checked_on()` den Lauf mit der Bedingung der Zeile (`:1317`). Die Bedingung hängt `set_state()` nur mit `$own_row` an (`:678`); `interrupted` ist ein offener Zustand (`:87`). Zeilen am Stand vor K1a, ausser den Schreibstellen der Tiefe.
+- **Quelle:** Weg 8 der Sperre, Befund einer Prüfung am Code; als benannte Grenze geführt, geschrieben nach der Behebung von `claim()` und `keep()`. Festgehalten ist, dass es in derselben PHP-Anfrage nach dem Stillstand geschieht, und genannt sind beide Stellen, die `interrupted` ohne Bedingung der Zeile schreiben (`interrupt()` und `interruption_read()`).
+- **Was:** Nimmt ein Aufruf die Sperre für Änderungen und steht er danach länger als 600 s still, übernimmt ein anderer Aufruf die Zeile. `held()` bleibt in der PHP-Anfrage des ersten Aufrufs wahr; eine neue Anfrage beginnt mit der Tiefe 0, dort ist `held()` falsch, und `settle()` geht über `lock_fresh()` und `take()`. Ruft dieselbe PHP-Anfrage nach dem Stillstand noch einmal einen Schritt dieses Laufs, behandelt `settle()` den Lauf wie unter der eigenen Sperre und kann den Lauf, an dem der Übernehmer einen Schritt begonnen hat, als unterbrochen eintragen (`interrupt()`). Ebenso kann `interruption_read()` in derselben Anfrage, gelesen unter der Sperre des Aufrufs von `close_checked()`, den Lauf auf `interrupted` setzen; das Schliessen als geprüft danach verlangt die eigene Zeile und endet mit `lock_lost()`. Beide Aufrufe sind Zustandswechsel zu `interrupted` ohne Eigentumsbedingung der Sperrzeile; `set_state()` prüft dabei weiterhin Lauf-ID und bisherigen Zustand. Der Lauf geht von dort über Weg (a) oder Weg (b) weiter.
+- **Was schützt:** Jeder Zustand und jeder Satz, der eine Fassung am Ziel nennt, wird nur geschrieben, wenn im selben Befehl die Zeile die eigene ist (`update_step()` und `set_state()` mit der Bedingung aus `proof()`); so endet auch das Schliessen als geprüft nach `interruption_read()` mit `lock_lost()`. Ein `done`, ein `failed` mit Fassung oder ein «als geprüft geschlossen» entsteht auf diesem Weg nicht.
+- **Trifft Normalfall:** nein. Es braucht einen Stillstand von über 600 s in einer PHP-Anfrage und danach in derselben Anfrage einen weiteren Aufruf auf denselben Lauf. Betroffen ist der Zustand des Laufs, nicht der Tausch und keine Aussage über eine Fassung.
+
+### G-5-40 `false` am INSERT nach ausgeführtem Befehl: die geschriebene Zeile bleibt ohne Halter bis zur Übernahme
+
+- **Fundstelle:** `AB_MCP_Change_Lock::claim()` (`includes/lifecycle/class-change-lock.php:375`): das eigene Paar leer (`:377`), «belegt» für eine Zeile, die nach der Regel von Core hält (`:383`–`:384`, `return self::held_elsewhere();`), das `INSERT IGNORE` (`:394`), ohne den Wert der Zeile und vor der Tiefe 1 (`:415`); `held_elsewhere()` (`:580`); `TIMEOUT` (`:54`); diese Zeilen am Stand vor K1a. Die Lesung `row()` (`:459`) und nach dem INSERT `if ( false === $made ) {` (`:476`) mit `return self::failed( $error );` (`:477`). Das Fenster B1 mit der Grenze G1 nennt der Kommentar von `create()` (`:395`–`:399`; `// leaves (B1; the limit G1): a request that ends between its own` `:396`).
+- **Quelle:** Fall (ii) einer Prüfung am Code der Behebung von `claim()` und `keep()`: Die Datenbank ist nach dem Schreiben der Sperrzeile nicht mehr erreichbar, der Aufruf bekommt `failed()`, die Zeile bleibt bis zur Übernahme nach `TIMEOUT`. Als benannte Grenze geführt, ohne zusätzlichen Code: Ein Aufräumversuch hülfe nur, wenn die Datenbank in derselben Anfrage wieder erreichbar wird; ist sie es nicht, scheitert er ebenso. Nach vorsichtiger Lesart berührt der Fall Kernzusage 3.
+- **Was:** Schreibt das `INSERT IGNORE` die Zeile `<S>.<K>`, und kommt die Antwort darauf als `false` an, weil die Datenbank nach dem Schreiben in derselben Anfrage nicht mehr erreichbar ist, antwortet `claim()` mit `failed()`: nicht begonnen, ohne den Satz, die Zeile halte die Sperre, denn ob dieser Aufruf sie geschrieben hat, sagt die Antwort nicht. Die Tiefe bleibt 0 und das eigene Paar leer. Niemand gibt die Zeile zurück, auch `release_all()` am Shutdown nicht (es findet keine Tiefe). Ein erneuter Aufruf, auch in derselben Anfrage, liest sie über `row()` und bekommt «belegt» (`held_elsewhere()`), sobald die Tabelle wieder lesbar ist und solange die Zeile noch frisch ist, bis sie bei `S + TIMEOUT + 1` übernommen wird. Ein Aufräumversuch hülfe nur, wenn die Datenbank in derselben Anfrage wieder erreichbar wird. Grenze derselben Art wie G1.
+- **Was schützt:** fail closed: Die Zeile hält höchstens bis zur Übernahme bei `S + TIMEOUT + 1`; es gibt keinen Halter, der neben einem anderen arbeitet. Die Antwort ist `failed()` (nicht begonnen) und fordert zum erneuten Aufruf auf; andere Änderungen bekommen bis zur Übernahme «busy».
+- **Trifft Normalfall:** nein: Es braucht eine Datenbank, die das `INSERT` ausführt und danach in derselben Anfrage nicht mehr antwortet. Kernzusage: nach vorsichtiger Lesart berührt (Kernzusage 3), darum benannt; der Fall kostet Wartezeit bis zur Übernahme.
+
+### G-5-41 Zeile ohne Halter, wo bis zum Ende der Anfrage kein DELETE der eigenen Zeile bestätigt wird
+
+- **Fundstelle:** `AB_MCP_Change_Lock::keep()` (`includes/lifecycle/class-change-lock.php:271`) mit dem UPDATE unter dem eigenen Paar (`:288`), ohne Lesung nach `false` (`:290`, `$row = 0 === $kept ? self::row() : null;`) und ohne Bestätigung `if ( 1 !== $kept || self::$own !== $own ) {` (`:296`) bis `return false;` (`:299`). `release()` (`:138`) setzt vor dem Befehl den Rest, die Tiefe 0 und das leere eigene Paar (`:147`–`:149`) und ruft `drop()` (`:154`). `drop()` (`:172`) löscht höchstens zweimal unter dem Rest (`:174`, `:176`): bei 1 Zeile ist er leer (`:177`–`:180`); sonst liest es die Zeile (`:185`), behält den Rest, wo sie nicht lesbar ist (`:186`–`:188`), leert ihn, wo sie nach der Kennungsregel `mine()` (`:320`) nicht die eigene ist (`:190`–`:192`), und nimmt eine eigene als Rest (`:194`). `release_all()` (`:205`) versucht, einen Rest bei Tiefe 0 einmal freizugeben (`:211`–`:212`); `claim()` (`:431`) räumt ihn vor der ersten Lesung und antwortet `failed()`, wo er bleibt (`:434`–`:439`); `held()` (`:221`) mit `return self::$depth > 0;` (`:222`); `TIMEOUT` (`:54`). Diese Zeilen am Stand nach K1b. `drop( $rest )` (`:183`) arbeitet auf dem übergebenen Rest und sendet und schreibt nur, solange `self::$rest === $rest` gilt (Schleife `:185`).
+- **Quelle:** Rechnung am Code der Behebung von `claim()` und `keep()` (gelesen, nicht gelaufen): die Zeile ohne Halter nach doppelter Störung und Freigabe, die geschlossen endet (die Zeile sperrt bis zur Übernahme, kein zweiter Halter); als benannte Grenze geführt. Mit K1b neu gefasst nach den Befunden A10 und P2 A3 und einer Prüfung des Codes vor K1b: Der Rest ist eine Anfrage, bis zu deren Ende kein DELETE der eigenen Zeile bestätigt wird, und EINE Störung beim `keep()` genügt als Auslöser. Ein drittes DELETE gibt es nicht: Weist die Datenbank zwei Schreibbefehle ab, während sie Lesungen beantwortet, hilft ein dritter kaum, und die Folge ist dieselbe (Übernahme über das Alter).
+- **Was:** Die äusserste Freigabe beendet den Halt vor ihrem DELETE (Tiefe 0, eigenes Paar leer) und hält das Paar als Rest, bis die Zeile als weg gilt. Nach einem DELETE ohne Bestätigung (Antwort `false` oder 0 Zeilen) entscheidet die Lesung nach `option_id` und Kennung: keine Zeile oder eine mit anderer `option_id` ist frei (`true`), eine fremde Kennung unter derselben `option_id` bleibt unberührt (`false`), eine eigene Zeile wird unter dem gelesenen Paar ein zweites Mal gelöscht, nie ein drittes Mal. Bis zum Ende der Anfrage wird kein DELETE der eigenen Zeile bestätigt, wo die Datenbank weder Befehl noch Lesung beantwortet, oder wo sie beide DELETE von `drop()` abweist, während die Lesung die eigene Zeile zeigt (höchstens zwei DELETE je `drop( $rest )`, und jeder Befehl und jedes Schreiben des Rests nur, solange der Rest unverändert dieses Paar ist). Dann bleibt das letzte bekannte Paar als Rest: Das nächste `take()` derselben Anfrage, das `claim()` erreicht, räumt ihn zuerst und nimmt nichts, solange er bleibt (`failed()`), der Shutdown versucht einmal, ihn freizugeben (`release_all()`). Steht die eigene Zeile danach noch, sperrt sie wie jede zurückgelassene Zeile bis `S + 600` (S die Sekunden ihres Werts) und wird ab `S + 601` übernommen. Als Auslöser genügt EINE Störung beim `keep()`: Schreibt sein UPDATE die Zeile `S'.K` und kommt die Antwort als `false` an, liest `keep()` nicht nach (Bindung 5 Fall 3), antwortet `false` und behält `S.K` (G-5-43); das DELETE der Freigabe unter `S.K` trifft dann 0 Zeilen, und erst die Lesung findet `S'.K` als eigene Zeile.
+- **Was schützt:** fail closed: Kein Halt ohne Zeile und kein zweiter Halter: Tiefe und eigenes Paar fallen vor dem Befehl, ein Rest macht weder `held()` noch `proof()` wahr, und `claim()` nimmt nichts, solange er bleibt. Die Zeile sperrt höchstens bis zur Übernahme bei `S + TIMEOUT + 1`; andere Änderungen bekommen bis dahin «busy».
+- **Trifft Normalfall:** nein: Es braucht eine Datenbank, die bis zum Ende der Anfrage weder Befehl noch Lesung beantwortet, oder zwei abgewiesene DELETE derselben Freigabe bei beantworteten Lesungen. Kernzusage nein: kein zweiter Halter, und kein Zustand und kein Satz mit Fassung entsteht; der Fall kostet Wartezeit bis zur Übernahme.
+
+### G-5-42 Versionsgrenze der Lesesperre in `proof()`: gemessen in drei Umgebungen, die untere Grenze offen
+
+- **Fundstelle:** `AB_MCP_Change_Lock::proof()` (`includes/lifecycle/class-change-lock.php:297`) mit dem Zusatz `LOCK IN SHARE MODE` im EXISTS (`:305`); der Docblock nennt ihn (`:289`–`:291`). Zeilen am Stand vor K1a.
+- **Quelle:** Messung der Lesesperre in `proof()` in drei Umgebungen und eine Prüfung am Code von READ COMMITTED; als benannte Grenze geführt. Belegtes und Offenes stehen getrennt (unten). Gemessen sind MariaDB 13.0.2 (InnoDB und MyISAM), MySQL 8.4.13 und SQLite 3.54.1 über die Einbindung 3.1.3 (der Treiber lässt die Klausel weg); nicht gemessen sind die Untergrenze MySQL 5.5.5 nach WordPress 7.1.3 (`version.php` :57), ältere MariaDB und MariaDB 11.4. Eine Abweisung ist nicht belegt; die untere Grenze ist offen.
+- **Was:** Belegt (gemessen): MariaDB 13.0.2 und MySQL 8.4.13 mit InnoDB nehmen das UPDATE an; unter READ COMMITTED wartet in Weg 1 das UPDATE und in Weg 2 das DELETE. MariaDB 13.0.2 mit `options` in MyISAM und `steps` in InnoDB: Die fremde oder fehlende Optionszeile ist sofort sichtbar, das Schritt-UPDATE schreibt dann null Zeilen; in Weg 2 schreibt das UPDATE bei eigener Zeile eine Zeile, das anschliessende DELETE wartet nicht bis zum Transaktionsende; alle sieben Folgen wahren die Invariante; die Tabellensperre ist in der Rechnung dokumentiert, ihre Dauer wurde nicht beobachtet. SQLite 3.54.1 mit der Einbindung 3.1.3: Der Übersetzer akzeptiert die Klausel und entfernt sie; beide Wege warten beim SQLite-Befehl `BEGIN IMMEDIATE` und enden mit `SQLITE_BUSY`, nach 10 675,7 bzw. 10 639,1 ms bei 10 000 ms `busy_timeout`; das belegt die vier Folgen in der SQLite-Voreinstellung. `CAST(option_value AS BINARY)` übersetzt der Treiber dort im UPDATE mit der Bedingung von `proof()` (`includes/lifecycle/class-change-lock.php:376`) zu `… COLLATE BINARY )`, und das UPDATE schreibt mit der Bedingung eine Zeile, ohne Fehler (gemessen); für die übrigen fünf Befehle der Sperre mit dieser Form (`:186`, `:305`, `:467`, `:480`, `:482`) ist das unter SQLite offen (nicht gemessen). Offen (nicht gemessen: die Untergrenze MySQL 5.5.5, ältere MariaDB und MariaDB 11.4): Free nennt WordPress ab 6.5 und PHP ab 8.0, eine eigene Datenbankuntergrenze steht in keinem der beiden Köpfe (`readme.txt` Z. 4–6, `alphabridge-mcp.php` Z. 6–8); der gelesene WordPress-Kern 7.1.3 setzt `$required_mysql_version` auf `5.5.5` (`wp-includes/version.php` Z. 19 und 52–57). Daraus folgt weder eine gesonderte MariaDB-Mindestversion noch ein Nachweis für die Unterabfrage auf MySQL 5.5.5. Nicht gemessen sind die Untergrenze MySQL 5.5.5, ältere MariaDB und MariaDB 11.4; Syntax und Sperrwirkung des konkreten UPDATE an der unteren Versionsgrenze bleiben offen. Aus Datenbankwissen, nicht gemessen: `LOCK IN SHARE MODE` ist die ältere MySQL-Schreibweise; die Rechnung belegt ihre Rückwärtskompatibilität anhand der Dokumentation zu 8.4.
+- **Was schützt:** Belegt ist die Wirkung nur in den gemessenen Umgebungen (oben). Die SQLite-Messung gilt für SQLite 3.54.1 mit der Einbindung 3.1.3. Für WordPress Playground weist dieser Eintrag keine eigene Messung aus. Für die offenen Versionen ist sie nicht belegt; eine Abweisung auf einer unterstützten Version ist in den Messungen ebenfalls nicht nachgewiesen.
+- **Trifft Normalfall:** offen: In den gemessenen Umgebungen gilt, was die Messung oben trägt; auf den offenen Versionen ist nicht gemessen, ob der Befehl angenommen wird und wie er sperrt. Als benannte Grenze geführt.
+
+### G-5-43 Altes eigenes Paar nach `false` an einem gelaufenen UPDATE: `owns()` und `proof()` treffen die eigene Zeile bis zum nächsten erfolgreichen `keep()` nicht
+
+- **Fundstelle:** `AB_MCP_Change_Lock::keep()` (`includes/lifecycle/class-change-lock.php:271`) mit dem UPDATE unter dem eigenen Paar (`:288`), dem `false`-Zweig ohne Lesung (`:290`, `$row = 0 === $kept ? self::row() : null;`) und der Antwort `false` mit dem bisherigen eigenen Paar (`:296`–`:299`); `owns()` (`:332`) und `proof()` (`:349`, die Bedingung `:357`) vergleichen mit diesem Paar. Die Leser: `AB_MCP_Sync_Code_Swap::lock_held()` (`includes/sync/class-sync-code-swap.php:553`–`:556`, gefragt in `checked()` `:787`) und `AB_MCP_Sync_Run::own_clause()` (`includes/sync/class-sync-run.php:877`–`:880`). Zeilen am Stand nach K1b.
+- **Quelle:** Befund einer Prüfung am Code vor K1b; als benannte Grenze geführt, im selben Zug wie die Neufassung von G-5-41, ohne Änderung am Code von K1b. Der Fall ist selten, endet geschlossen und heilt beim nächsten erfolgreichen `keep()`; der `false`-Zweig von `keep()` bleibt (Bindung 5 Fall 3).
+- **Was:** Schreibt das UPDATE von `keep()` die Zeile mit dem neuen Wert `S'.K`, und kommt seine Antwort als `false` an, liest `keep()` nicht nach (Bindung 5 Fall 3) und antwortet `false`: Das alte eigene Paar `S.K` bleibt bei bestehendem Halt, während die Zeile den neuen eigenen Wert trägt. `owns()` passt auf die geschriebene Zeile nicht, und die Bedingung von `proof()` trifft dort nicht; die Leser lehnen ab, als wäre die Sperre verloren (der Tausch mit `lock_not_own()`, der Lauf schreibt unter der Bedingung von `own_clause()` keine Zeile). Ein erfolgreiches weiteres `keep()` kann den Stand wieder angleichen: Nach 0 Zeilen findet es `S'.K` als früheren eigenen Wert und schreibt darunter. Die äusserste Freigabe oder der Shutdown kann die Zeile über `drop()` räumen (G-5-41). Ein späteres `take()` räumt einen Rest erst, wenn es bei Tiefe 0 bis `claim()` gelangt.
+- **Was schützt:** Der Fall endet geschlossen: Ein Leser, der die Zeile nicht als eigene erkennt, schreibt nichts und meldet die Sperre als verloren; einen zweiten Halter gibt es nicht, und die Zeile bleibt die eigene, bis `keep()` den Stand angleicht oder die Freigabe sie räumt.
+- **Trifft Normalfall:** nein: selten; es braucht die Antwort `false` auf ein UPDATE, das die Zeile geschrieben hat. Kernzusage nein: kein Zustand und kein Satz mit Fassung entsteht; ein Schritt wird abgelehnt statt geschrieben.
+
+### G-5-44 Eigenes Paar und Tiefe in `claim()` ohne Prüfung gegen einen Wiedereintritt (Halt ohne eigenes Paar; Doppelerwerb am INSERT)
+
+- **Fundstelle:** `AB_MCP_Change_Lock::claim()` (`includes/lifecycle/class-change-lock.php:445`) leert das eigene Paar am Anfang (`:447`, `self::$own = null;`) und setzt eigenes Paar und Tiefe nach dem Wiederfinden (`:486`–`:490`), je ohne zu prüfen, ob ein Aufruf derselben Anfrage sie inzwischen gesetzt hat. Die Fenster davor: in `take()` (`:85`) `update_running()` (`:90`), in `create()` (`:382`) der Wechsel zur Hauptsite (`:400`, `on_main_site()` `:798`, `:801`), in `claim()` der DELETE der Übernahme (`:462`), `cached( false )` (`:467`) und das INSERT (`:470`). Dagegen `drop()` (`:180`): Es arbeitet auf dem übergebenen Paar und sendet und schreibt nur, solange der Rest dieses Paar ist (`:182`, `:184`, `:191`, `:195`), sonst endet es mit `null === self::$rest` (`:210`). Zeilen am Stand nach K1c.
+- **Quelle:** Prüfung der Rückruf-Einstiege der Sperre am Code vor K1c (gelesen, nicht gelaufen). Die Klasse «eigenes Paar und Tiefe in `claim()` ohne Prüfung» bestand schon vor K1b; ihr Doppelerwerb am INSERT ist G-5-36. Als benannte Grenze geführt, am Code von `claim()` ändert sich dafür nichts; K1c schliesst die Einstiege an `drop()`.
+- **Was:** Ruft ein Rückruf in derselben Anfrage `take()`, während das äussere `take()` zwischen zwei seiner Schritte steht, gilt: (1) Vor der ersten Lesung von `claim()` (in `update_running()` oder am Wechsel zur Hauptsite) nimmt der innere Aufruf die Zeile P2 mit Tiefe 1 und eigenem Paar P2. Das äussere `claim()` leert danach das eigene Paar bei Tiefe 1, liest P2 als junge Zeile und antwortet «busy». Es bleibt Tiefe 1 ohne eigenes Paar: `held()` ist wahr, `proof()` liefert nichts, das spätere `release()` antwortet `true` ohne DELETE, und P2 sperrt bis zur Übernahme bei `S + 601`. (2) Zwischen dem DELETE der Übernahme und dem INSERT nimmt der innere Aufruf P2 mit demselben Wert (dieselbe Sekunde, dieselbe Kennung). Das äussere INSERT IGNORE trifft 0 Zeilen, findet P2 wieder und setzt eigenes Paar P2 und Tiefe 1 statt 2; es gibt dann zwei Halter auf Tiefe 1, und das erste `release()` gibt frei (G-5-36). In einer anderen Sekunde findet der äussere Aufruf seinen Wert nicht und antwortet «busy». Zur Form von `drop()` bleibt: Endet ein innerer Aufruf mit `false`, weil unter der eigenen `option_id` eine fremde Kennung steht, ist der Rest geleert, und das äussere `drop()` antwortet `true`.
+- **Was schützt:** Wie G-5-36: In `includes/` steht kein Filter `query` und keine Aktion `switch_blog` (per `git grep` geprüft); ein Plugin müsste die interne Klasse aus einem solchen Rückruf aufrufen. Fall (1) endet geschlossen: Die Zeile sperrt höchstens bis zur Übernahme, einen zweiten Halter gibt es nicht.
+- **Trifft Normalfall:** nein: Es braucht einen Aufruf der Sperre aus einem Rückruf mitten in `take()`, den das Produkt nicht hat. Kernzusage: in der Bauart (2) ja (zwei Halter, wie G-5-36), darum benannt; kein Aufrufer von AlphaBridge baut sie.
+
+### G-5-45 Aussage des Caches nach einem inneren Erwerb aus einem Rückruf am Cache: `cached( null )` trägt «fehlt» ein, während die Zeile des inneren Halters steht
+
+- **Fundstelle:** `AB_MCP_Change_Lock::drop()` (`includes/lifecycle/class-change-lock.php:180`) leert nach einem bestätigten DELETE den Rest und ruft `cached( null )` (`:184`–`:186`). `cached()` (`:641`) führt mehrere Aufrufe des Objekt-Caches nacheinander (`:645`–`:663`: `wp_cache_get`, `wp_cache_set`, `wp_cache_delete`); bei `null` trägt es den Namen in `notoptions` ein und löscht den Schlüssel (`:654`–`:656`, `:663`). `claim()` trägt nach dem Erwerb den Wert ein (`:492`). Die Regel im Docblock von `claim()` (`:434`–`:435`): Eine nicht bekannte Zeile wird weder als stehend noch als fehlend eingetragen. Zeilen am Stand nach K1c.
+- **Quelle:** Prüfung der Rückruf-Einstiege der Sperre am Code vor K1c (gelesen, nicht gelaufen); als benannte Grenze geführt, am Code ändert sich dafür nichts. Aus Kenntnis des Kerns, nicht gemessen: Unter `SAVEQUERIES` ruft `wpdb::query()` nach dem Senden den Filter `log_query_custom_data`; ein Rückruf dort verhält sich gleich.
+- **Was:** Nach dem bestätigten DELETE der Freigabe ist der Rest leer. Nimmt ein Rückruf aus einem der Cache-Aufrufe von `cached( null )` (ein Drop-in des Objekt-Caches, das Code der Site ausführt) in derselben Anfrage die Sperre, schreibt der innere Aufruf die Zeile P2 und trägt ihren Wert in den Cache ein. Die restlichen Aufrufe des äusseren `cached( null )` löschen danach den Schlüssel und tragen den Namen in `notoptions` ein: Der Cache sagt «fehlt», während P2 steht, und `get_option()` liest die Sperre als fehlend, bis der Cache der Option wieder geschrieben wird. Die Sperre selbst bleibt richtig: `row()` und `claim()` lesen die Tabelle, das eigene Paar des inneren Halters stimmt, und `drop()` antwortet `true`.
+- **Was schützt:** Die Sperre entscheidet nie nach dem Cache: Erwerb und Freigabe lesen die Tabelle, `owns()` vergleicht das eigene Paar, und die Bedingung von `proof()` prüft die Zeile im Befehl des Aufrufers. Der Objekt-Cache des Kerns ruft keinen Code der Site; in `includes/` setzt nichts den Filter `log_query_custom_data` (per `git grep` geprüft).
+- **Trifft Normalfall:** nein: Es braucht ein Drop-in des Objekt-Caches oder einen Rückruf unter `SAVEQUERIES`, der mitten in der Freigabe die Sperre nimmt. Kernzusage nein: Kein zweiter Halter und kein Halt ohne Zeile entsteht; falsch ist die Aussage des Caches (A2), die ein Leser über `get_option()` sieht.
+
+### G-5-46 Fehlertext eines Befehls der Sperre nach einem Rückruf am Filter `query`, der selbst einen scheiternden Befehl absetzt und dann leer antwortet
+
+- **Fundstelle:** `AB_MCP_Change_Lock::sent()` (`includes/lifecycle/class-change-lock.php:531`) leert `$wpdb->last_error` unmittelbar vor dem Befehl (`:533`), sendet ihn (`:534`) und liest den Text danach als Fehler dieses Befehls (`:535`). Sie trägt den DELETE von `drop()` (`:183`), die Lesung `row()` (`:507`) und in `claim()` den DELETE der Übernahme, das INSERT und das Wiederfinden (`:462`, `:470`, `:475`). `failed()` (`:617`) gibt den Text als `db_error` weiter (`:623`). Zeilen am Stand nach K1c.
+- **Quelle:** Prüfung am Code vor K1c zur Behebung «Befehl und eigener Fehler» (gelesen, nicht gelaufen); als benannte Grenze geführt. Aus Kenntnis des Kerns: `wpdb::query()` ruft den Filter `query` vor dem Senden und antwortet auf einen leeren Befehl `false`, ohne `last_error` zu leeren.
+- **Was:** Setzt ein Rückruf am Filter `query` während eines Befehls der Sperre selbst einen Befehl ab, der scheitert, und gibt er danach einen leeren Befehl zurück, steht in `last_error` der Text des fremden Befehls: Er entsteht nach dem Leeren in `sent()`, und der Befehl der Sperre wird nicht gesendet. `failed()` nennt dann als `db_error` den Fehler eines Befehls, der nicht der der Sperre war. Die Antwort bleibt richtig: `false` gilt als «nicht bestätigt» oder «nicht lesbar», nichts wird genommen, und ein Rest bleibt.
+- **Was schützt:** Betroffen ist allein der Text in `db_error`, kein Entscheid der Sperre. In `includes/` setzt nichts einen Filter `query` (per `git grep` geprüft); nur die Tests nutzen diese Naht.
+- **Trifft Normalfall:** nein: Es braucht einen Rückruf am Filter `query`, der einen eigenen scheiternden Befehl absetzt und den Befehl der Sperre leert. Kernzusage nein: Die Sperre entscheidet nach der Antwort des Befehls und nach der gelesenen Zeile, nicht nach dem Text.
+
+### G-5-47 Fehlertext eines Befehls der Sperre unter einem Datenbank-Drop-in mit eigenem `query()`
+
+- **Fundstelle:** `AB_MCP_Change_Lock::sent()` (`includes/lifecycle/class-change-lock.php:531`) schreibt die öffentliche Eigenschaft `last_error` von `$wpdb` (`:533`) und liest sie nach `$wpdb->query()` (`:534`–`:535`); die Befehle, die sie trägt, wie G-5-46. Zeilen am Stand nach K1c.
+- **Quelle:** Wie G-5-46; als benannte Grenze geführt. Gelesen ist dafür nur `wpdb` des Kerns, kein Drop-in.
+- **Was:** Ersetzt ein Drop-in (`wp-content/db.php`) die Klasse hinter `$wpdb` und führt es `query()` selbst, gilt «der Fehler des eigenen Befehls» nur, soweit dieses `query()` den Text des gesendeten Befehls in `last_error` hinterlegt und die Eigenschaft sonst nicht anfasst, wie der Kern es tut. Ein Drop-in, das seine Fehler anders führt, `last_error` nicht setzt oder beim Senden den Text eines früheren Befehls zurückschreibt, liefert der Sperre einen leeren oder fremden Text für `db_error`.
+- **Was schützt:** Betroffen ist allein der Text in `db_error`: Die Sperre entscheidet nach der Antwort von `query()` (`false` oder die Zahl der Zeilen) und nach der gelesenen Zeile. Ein `query()`, das für einen gescheiterten Befehl `false` antwortet, führt wie beim Kern zu `failed()` oder zum Rest.
+- **Trifft Normalfall:** nein: Es braucht ein Datenbank-Drop-in mit eigenem `query()`, das `last_error` anders führt als der Kern. Kernzusage nein, aus demselben Grund wie G-5-46.
+
+### G-5-48 Antwort `true` nach bestätigtem DELETE, obwohl ein Rückruf am Cache inzwischen einen Rest hinterlassen hat
+
+- **Fundstelle:** `AB_MCP_Change_Lock::drop()` (`includes/lifecycle/class-change-lock.php:180`) leert nach einem bestätigten DELETE den Rest, ruft `cached( null )` (`:186`) und antwortet danach ohne weitere Prüfung `true` (`:187`). `cached()` (`:641`) führt die Aufrufe des Objekt-Caches wie in G-5-45. `claim()` versucht vor dem Erwerb, einen stehenden Rest freizugeben (`:448`–`:450`), `release_all()` beim Shutdown (`:225`). Diese Zeilen am Stand nach K1c; der `@return` von `drop()` nennt den Fall und lässt dort `true` zu (`:178`–`:181`).
+- **Quelle:** Befund einer Prüfung am Code nach K1c (gelesen, nicht gelaufen); als benannte Grenze geführt, am Code ändert sich dafür nichts.
+- **Was:** Nach bestätigtem DELETE kann `drop()` `true` liefern, obwohl ein Rückruf aus `cached( null )` inzwischen eine neue, unbestätigt freigegebene Zeile als Rest hinterlassen hat: Der Rückruf nimmt in derselben Anfrage die Sperre (Zeile P2) und gibt sie frei, ohne dass sein DELETE bestätigt wird; P2 steht dann als Rest bei Tiefe 0, und der Aufrufer der äusseren Freigabe erhält `true`. Das nächste `claim()` und der Shutdown finden diesen Rest.
+- **Was schützt:** `claim()` versucht vor dem nächsten Erwerb, den Rest freizugeben. Bleibt er stehen, bricht der Erwerb ab. Beim Shutdown versucht `release_all()` die Freigabe erneut. Bleibt die Zeile bestehen, gilt die Übernahme ab `S + 601` wie in G-5-41. Der Objekt-Cache des Kerns ruft keinen Code der Site (G-5-45).
+- **Trifft Normalfall:** nein: Es braucht ein Drop-in des Objekt-Caches, das mitten in der Freigabe die Sperre nimmt und dessen Freigabe nicht bestätigt wird. Kernzusage nein: Der Fall erzeugt keinen zweiten Halter. Die äussere Freigabe kann `true` melden, während der neue Rest zur späteren Freigabe stehen bleibt.
+
+### G-5-49 Läufe auf einem Netz: Welche Tabellen die Schreibzugriffe von Lauf und Schritt auf einer Unterseite treffen, ist nicht belegt
+
+- **Fundstelle:** `AB_MCP_Sync_Schema::install()` (`includes/sync/class-sync-schema.php:237`) antwortet auf einem Netz mit `ab_mcp_staging_multisite` (`:240`), bevor eine Tabelle entsteht; `status()` (`:269`) meldet `available: false` mit dem Grund `multisite` (`:276`); `table()` (`:193`) bildet den Namen einer Tabelle aus `$wpdb->prefix` (`:195`). `AB_MCP_Sync_Run::ready()` (`includes/sync/class-sync-run.php:1732`) antwortet mit diesem Grund `ab_mcp_staging_unavailable` (`:1738`); `set_state()` (`:637`) und `update_step()` (`:771`) fragen es zuerst (`:638`, `:772`) und kehren vor dem Schreiben zurück (`:640`, `:774`). Die Sperre liegt auf der Hauptsite (`AB_MCP_Change_Lock::on_main_site()`, `includes/lifecycle/class-change-lock.php:810`).
+- **Quelle:** Befund am Code der Läufe auf einem Netz (gelesen, nicht gelaufen); als benannte Grenze geführt, am Code ändert sich dafür nichts.
+- **Was:** Auf einem Netz gibt es keine Läufe: `install()` legt keine Tabelle an, `status()` meldet die Tabellen als nicht verfügbar, und `ready()` lässt keinen Lauf beginnen; `set_state()` und `update_step()` schreiben dort nichts. Welche Tabellen die Schreibzugriffe von Lauf und Schritt von einer Unterseite unter der Sperre der Hauptsite treffen würden, ist darum nicht erreicht und durch keinen Test belegt.
+- **Was schützt:** Beide Schreibwege sind auf einem Netz nicht erreichbar. Belegt durch Tests: `SyncSchemaTest::testOnANetworkNothingIsMadeAndNothingAsked()` (`tests/SyncSchemaTest.php:95`) prüft beide Schranken des Schemas (`install()` `:102`, `status()` `:105`) und dass jede Funktion von `AB_MCP_Sync_Pairs` vor jedem Befehl ablehnt (`:108`–`:131`); die Mutationseinträge `sync/multisite-install` (`tests/mutation/lists/sync-pairs.php:58`, Suchtext `:61`) und `sync/multisite-status` (`:67`, Suchtext `:70`) decken die Schranken des Schemas ab.
+- **Trifft Normalfall:** nein: Läufe auf einem Netz lehnt das Produkt ab. Bevor Läufe auf Netzen freigegeben werden, ist zu prüfen und zu belegen, welche Tabellen diese Schreibzugriffe erreichen. Kernzusage nein: Auf einem Netz entsteht weder ein Lauf noch ein Schritt.
 
 ## Übernommen aus Zweig 2 (`bericht-zweig-2.md`, Abschnitt Grenzkandidaten; G-M9 aus «Behebung 2»)
 

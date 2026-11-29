@@ -413,36 +413,7 @@ function ab_visitor() {
  * still runs, a visitor that came in between: Pro's drop_stale_switch() at
  * init 98, core's check at 99, with what it loaded.
  */
-class AB_Test_Wpdb {
-	public $options  = 'wp_options';
-	public $sitemeta = 'wp_sitemeta';
-	/* The table as it is now, as the database answers: the stored text, or
-	 * null. The harness keeps network options in the same table. */
-	public function prepare( $sql, ...$args ) { return array( $sql, $args ); }
-	public function get_var( $q ) {
-		$name = (string) $q[1][0];
-		if ( ! array_key_exists( $name, $GLOBALS['ab_opts'] ) ) { return null; }
-		// The autoload column: as set here, else what add_option() gives a new row.
-		if ( 0 === strpos( (string) $q[0], 'SELECT autoload' ) ) {
-			return isset( $GLOBALS['ab_autoload'][ $name ] ) ? $GLOBALS['ab_autoload'][ $name ] : 'auto';
-		}
-		$v = $GLOBALS['ab_opts'][ $name ];
-		return ( is_array( $v ) || is_object( $v ) ) ? serialize( $v ) : (string) $v;
-	}
-	/* A write past the option functions: the table only, this request's copy stays. */
-	public function update( $table, $data, $where ) {
-		$name = (string) ( $where['option_name'] ?? $where['meta_key'] );
-		if ( array( 'autoload' ) === array_keys( $data ) ) {
-			$GLOBALS['ab_autoload'][ $name ] = (string) $data['autoload'];
-			ab_event( 'wpdb_autoload:' . $name . ':' . $data['autoload'] );
-			return 1;
-		}
-		$v    = (string) ( $data['option_value'] ?? $data['meta_value'] );
-		$GLOBALS['ab_opts'][ $name ] = maybe_unserialize( $v );
-		ab_event( 'wpdb_update:' . $table . ':' . $name );
-		return 1;
-	}
-}
+/* Its $wpdb: AB_Test_Wpdb, tests/standalone-lib/support/lock-rows.php. */
 function ab_late_request( array $view, $at100 = null ) {
 	$keep                 = $GLOBALS['ab_ocache'];
 	$GLOBALS['ab_ocache'] = array();
@@ -1736,17 +1707,28 @@ ok( ! is_wp_error( $r ) && is_plugin_active( $c2 ), 'C2 counter-check: a note ol
 
 ab_reset_activation();
 $c3 = ab_new_plugin( 'broken', 'AB_FATAL_LOAD' );
-$r  = AB_MCP_Tools_Plugins_Themes_Manage::activate_plugin( array( 'plugin' => $c3 ) );
+// At the entry of the first test request: the lock held, and the row as the lock reads it (row()) its own (owns()).
+$at_probe               = null;
+$GLOBALS['ab_on_probe'] = static function () use ( &$at_probe ) {
+	if ( null === $at_probe ) {
+		$at_probe = array( AB_MCP_Change_Lock::held(), AB_MCP_Change_Lock::owns( AB_MCP_Change_Lock::row() ) );
+	}
+};
+$r = AB_MCP_Tools_Plugins_Themes_Manage::activate_plugin( array( 'plugin' => $c3 ) );
+unset( $GLOBALS['ab_on_probe'] );
 $last_probe = -1;
 foreach ( $GLOBALS['ab_events'] as $i => $e ) {
 	if ( 0 === strpos( $e, 'probe:' ) ) {
 		$last_probe = $i;
 	}
 }
-$released = array_keys( array_filter( $GLOBALS['ab_events'], static function ( $e ) { return 'lock:release' === $e; } ) );
-ok( 'ab_mcp_activation_rolled_back' === ab_code( $r ) && ab_in_order_a( array( 'lock:create', 'probe:home', 'activate_plugin:' . $c3, 'deactivate_plugins:' . $c3 ) ), 'C3 taken back: the lock was taken before the test requests' );
-ok( 1 === count( ab_events_like( 'lock:create' ) ) && 1 === count( $released ) && $released[0] > $last_probe, 'C3 taken once and given back once, after the control round' );
+// Given back in its own DELETE under its own pair (release(), Z4).
+$released = array_keys( array_filter( $GLOBALS['ab_events'], static function ( $e ) { return 'wpdb:release:1' === $e; } ) );
+// The lock for changes is taken in its own commands (claim()): its INSERT.
+ok( 'ab_mcp_activation_rolled_back' === ab_code( $r ) && ab_in_order_a( array( 'wpdb:insert:1', 'probe:home', 'activate_plugin:' . $c3, 'deactivate_plugins:' . $c3 ) ), 'C3 taken back: the lock was taken before the test requests' );
+ok( 1 === count( ab_events_like( 'wpdb:insert:' ) ) && 1 === count( $released ) && $released[0] > $last_probe, 'C3 taken once and given back once, after the control round' );
 ok( false === get_option( $lock ) && ! AB_MCP_Change_Lock::held(), 'C3 free after the answer' );
+ok( array( true, true ) === $at_probe, 'C3 at the first test request the lock is held and the row read is its own (held(), owns())' );
 
 ab_reset_activation();
 ab_new_theme( 'shiny' );
@@ -1781,17 +1763,32 @@ ab_reset_activation();
 
 // C7 A holder that runs long keeps the lock fresh (Codex, 06.10.2026: a ZIP
 // deploy without a time limit lost it after TIMEOUT, and another change could
-// take it while the deploy still wrote).
+// take it while the deploy still wrote). Its own row only (keep(), part 2b-1
+// of the lock): aged in place with its own state; a row written by hand, the
+// old setup, is the counter-case.
 $tp = new ReflectionProperty( 'AB_MCP_Change_Lock', 'touched' );
-if ( PHP_VERSION_ID < 80100 ) { $tp->setAccessible( true ); }
+$op = new ReflectionProperty( 'AB_MCP_Change_Lock', 'own' );
+if ( PHP_VERSION_ID < 80100 ) { $tp->setAccessible( true ); $op->setAccessible( true ); }
+$aged = static function () use ( $op, $lock ) {
+	$own          = $op->getValue();
+	$own['value'] = ( time() - AB_MCP_Change_Lock::TIMEOUT + 5 ) . strstr( $own['value'], '.' );
+	update_option( $lock, $own['value'] );
+	$op->setValue( null, $own );
+	return $own['value'];
+};
 ok( true === AB_MCP_Change_Lock::take(), 'C7 a deploy holds the lock' );
-update_option( $lock, time() - AB_MCP_Change_Lock::TIMEOUT + 5 );
+$aged();
 $tp->setValue( null, time() - AB_MCP_Change_Lock::HEARTBEAT );
 AB_MCP_Change_Lock::touch();
-ok( time() - (int) get_option( $lock ) <= 1, 'C7 touch() writes the time anew once a heartbeat has passed' );
-update_option( $lock, 12345 );
+ok( time() - (int) get_option( $lock ) <= 1, 'C7 touch() writes its own row anew once a heartbeat has passed' );
+$was = $aged();
 AB_MCP_Change_Lock::touch();
-ok( 12345 === (int) get_option( $lock ), 'C7 and not again within the heartbeat' );
+ok( $was === get_option( $lock ), 'C7 and not again within the heartbeat' );
+$hand = time() - AB_MCP_Change_Lock::TIMEOUT + 5;
+update_option( $lock, $hand );
+$tp->setValue( null, time() - AB_MCP_Change_Lock::HEARTBEAT );
+AB_MCP_Change_Lock::touch();
+ok( $hand === (int) get_option( $lock ), 'C7 counter-case: a row written by hand is not its own, touch() leaves it as it stands' );
 // (Pro's deploy client refreshes it at every remote operation, checked there.)
 AB_MCP_Change_Lock::release();
 update_option( $lock, 12345 );
@@ -1812,6 +1809,20 @@ ok( ! in_array( $c8, (array) get_option( 'active_plugins', array() ), true ), 'C
 ok( true === AB_MCP_Change_Lock::take() && in_array( $c8, (array) get_option( 'active_plugins', array() ), true ), 'C8 once the lock is taken, what is active comes from the database' );
 AB_MCP_Change_Lock::release();
 ab_reset_activation();
+// A9 (a finding on the code of the repair): the stand-in empties last_result at
+// each command, as flush() in wpdb::query() does, and a SELECT fills it, so
+// a DELETE after a SELECT that found the row of the lock leaves it empty. An
+// empty command between the two ends before flush(), as in wpdb::query():
+// false, and the rows of the SELECT stay. The value the SELECT gives is held
+// against the one stored ($GLOBALS['ab_opts']), not against what row() made
+// of last_result.
+$ab_took = AB_MCP_Change_Lock::take();
+$ab_kept = $GLOBALS['ab_opts'][ AB_MCP_Change_Lock::OPTION ] ?? null;
+$ab_row  = true === $ab_took ? AB_MCP_Change_Lock::row() : null;
+ok( is_array( $ab_row ) && 1 === count( $GLOBALS['wpdb']->last_result ) && $ab_kept === $GLOBALS['wpdb']->last_result[0]->option_value, 'A9 a SELECT that finds the row of the lock fills last_result' );
+$ab_cols = array_map( 'get_object_vars', $GLOBALS['wpdb']->last_result );
+ok( false === $GLOBALS['wpdb']->query( '' ) && $ab_cols === array_map( 'get_object_vars', $GLOBALS['wpdb']->last_result ), 'A9 an empty command after it answers false and leaves last_result as it is' );
+ok( true === AB_MCP_Change_Lock::release() && array() === $GLOBALS['wpdb']->last_result, 'A9 the DELETE after it leaves last_result empty' );
 
 /* ============================================ D the descriptions */
 

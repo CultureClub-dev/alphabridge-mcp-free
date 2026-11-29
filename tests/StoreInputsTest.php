@@ -7,8 +7,8 @@
  * consumer: kept() unknown (retention), keep_until() 0 and no age
  * (period), the refusal of the budget (budget). Valid values, empty ones
  * where the form takes them, reach the consumer as values. The rows whose
- * consumer needs the folder of the store run in the integration suite
- * (StoreInputsTest there, WrongForms::INTEGRATION).
+ * consumer needs the folder of the store, or the database (swap.lock), run
+ * in the integration suite (StoreInputsTest there, WrongForms::INTEGRATION).
  *
  * The test reads the table from the code: a new row gets its wrong forms
  * from its form, and is red here until a driver reaches its consumer. The
@@ -740,7 +740,7 @@ final class StoreInputsTest extends TestCase {
 				// swap (Z13): only invalidated and not_active go on.
 				'valid'   => array( array( 'invalidated', true ), array( 'not_active', true ), array( 'not_possible', 'code:opcache' ) ),
 				'run'     => static function ( $v ) {
-					AB_MCP_Test_Seam::install( AB_MCP_Sync_Code_Swap::class, 'naht_sync_code_swap', new StoreInputsSwapCalls( $v, false ) );
+					AB_MCP_Test_Seam::install( AB_MCP_Sync_Code_Swap::class, 'naht_sync_code_swap', new StoreInputsSwapCalls( $v ) );
 					try {
 						$got = AB_MCP_Sync_Code_Swap::invalidate( '/site/wp-content/plugins/shop/shop.php' );
 					} finally {
@@ -773,26 +773,6 @@ final class StoreInputsTest extends TestCase {
 				),
 				'run'     => static fn( $v ) => AB_MCP_Sync_Code_Swap::reached( $v ),
 				'unknown' => $null,
-			),
-			'swap.lock'                => array(
-				'base'    => '1700000000',
-				'more'    => array(
-					'fixed: zero'           => '0',
-					'fixed: a leading zero' => '017',
-					'fixed: none'           => null,
-				),
-				// Its consumer lock_held() (V7): the row of the lock for changes
-				// is a time as WordPress writes it, or the lock is not held.
-				'valid'   => array( array( '1700000000', true ), array( 1700000000, true ) ),
-				'run'     => static function ( $v ) {
-					AB_MCP_Test_Seam::install( AB_MCP_Sync_Code_Swap::class, 'naht_sync_code_swap', new StoreInputsSwapCalls( null, array( 'value' => $v ) ) );
-					try {
-						return AB_MCP_Sync_Code_Swap::lock_held();
-					} finally {
-						AB_MCP_Test_Seam::restore_all();
-					}
-				},
-				'unknown' => static fn( $got ): bool => false === $got,
 			),
 			'swap.prepare'             => array(
 				'base'    => self::prepare_args(),
@@ -938,31 +918,21 @@ final class StoreInputsCodeCalls {
 	}
 }
 
-/** The calls of the swap for the drivers of swap.opcache and swap.lock: the answer of OPcache and the row of the lock, nothing else. */
+/** The calls of the swap for the driver of swap.opcache: the answer of OPcache, nothing else. */
 final class StoreInputsSwapCalls {
 
 	/** @var mixed */
 	private $opcache;
 
-	/** @var mixed */
-	private $row;
-
 	/**
 	 * @param mixed $opcache What OPcache answers.
-	 * @param mixed $row     The row of the lock for changes.
 	 */
-	public function __construct( $opcache, $row ) {
+	public function __construct( $opcache ) {
 		$this->opcache = $opcache;
-		$this->row     = $row;
 	}
 
 	/** @return mixed */
 	public function opcache( $path ) {
 		return $this->opcache;
-	}
-
-	/** @return mixed */
-	public function lock_row() {
-		return $this->row;
 	}
 }

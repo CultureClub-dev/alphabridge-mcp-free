@@ -69,10 +69,14 @@ final class SyncSaidScanTest extends TestCase {
 		'class-sync-option-schema.php' => array( 'reason_text' => null ),
 		// The journal and the note of a swap, written and read back: true, or
 		// a refusal whose message is a gettext text, under why of
-		// rename_marked() (Teil D3b-1, point 4).
+		// rename_marked() (Teil D3b-1, point 4); and lock_not_own(), the
+		// refusal with a gettext text where keep_lock() right before the
+		// journal does not confirm the lock as the call's own (part 4-2 of
+		// the lock).
 		'class-sync-code-swap.php'     => array(
-			'begun' => null,
-			'noted' => null,
+			'begun'        => null,
+			'noted'        => null,
+			'lock_not_own' => null,
 		),
 	);
 
@@ -175,16 +179,19 @@ final class SyncSaidScanTest extends TestCase {
 
 	/**
 	 * Prüft: the scan follows the returns of begun() and noted() of the swap
-	 * under why of rename_marked() (RETURNS; Teil D3b-1, point 4): a refusal
-	 * of either without gettext, made in memory, is a new place the scan
-	 * names as one it cannot follow, beside the list UNSEEN.
+	 * under why of rename_marked() (RETURNS; Teil D3b-1, point 4), and of
+	 * lock_not_own() there (part 4-2 of the lock): a refusal of any of them
+	 * without gettext, made in memory, is a new place the scan names as one
+	 * it cannot follow, beside the list UNSEEN.
 	 * Sonst: an English text in the answer of a swap whose journal or note
-	 * failed would pass the scan, as the two variables were only listed.
+	 * failed, or whose lock was no longer confirmed as its own, would pass
+	 * the scan, as the variables were only listed.
 	 */
 	public function testTheScanReadsTheReturnsOfTheJournalAndTheNoteOfASwap(): void {
 		foreach ( array(
-			'code:journal' => array( "sprintf( __( 'The journal of the swap of the", "sprintf( ( 'The journal of the swap of the" ),
-			'code:note'    => array( "sprintf( __( 'The note that the files", "sprintf( ( 'The note that the files" ),
+			'code:journal' => array( "sprintf( __( 'The journal of the swap of the", "sprintf( ( 'The journal of the swap of the", "sprintf ( ( '" ),
+			'code:note'    => array( "sprintf( __( 'The note that the files", "sprintf( ( 'The note that the files", "sprintf ( ( '" ),
+			'code:lock'    => array( "__( 'AlphaBridge\\'s lock for changes of the code is not confirmed", "( 'AlphaBridge\\'s lock for changes of the code is not confirmed", "( 'AlphaBridge" ),
 		) as $code => $case ) {
 			$new = array();
 			foreach ( self::scan( array( 'class-sync-code-swap.php' => array( $case[0] => $case[1] ) ) )->unseen as $one ) {
@@ -194,7 +201,7 @@ final class SyncSaidScanTest extends TestCase {
 				}
 			}
 			self::assertCount( 1, $new, $code . ': ' . implode( ' | ', $new ) );
-			self::assertStringStartsWith( "class-sync-code-swap.php: self :: refusal ( '" . $code . "' , sprintf ( ( '", $new[0] );
+			self::assertStringStartsWith( "class-sync-code-swap.php: self :: refusal ( '" . $code . "' , " . $case[2], $new[0] );
 		}
 	}
 

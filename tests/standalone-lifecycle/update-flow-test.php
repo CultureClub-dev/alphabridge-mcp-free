@@ -118,7 +118,8 @@ if ( isset( $argv[1] ) && 'multisite' === $argv[1] ) {
 	ab_offer( 'plugin', $p, '1.0.0', '2.0.0', ab_package_plugin( 'good', '2.0.0' ) );
 	$r = AB_Test_Update_Guard::update( ab_plugin_job( $p ) );
 	ok( ! is_wp_error( $r ) && '2.0.0' === $r['version_after'], 'N1 updated from site 3: ' . ab_msg( $r ) );
-	ok( array( 1, 1 ) === $GLOBALS['ab_lock_blog'], 'N1 both locks, the update lock and the one for changes to active code, were taken on the main site' );
+	// The update lock through core's create_lock(), the lock for changes in its own commands (claim(): its INSERT, on site 1).
+	ok( array( 1 ) === $GLOBALS['ab_lock_blog'] && array( 'wpdb:insert:1' ) === ab_events_like( 'wpdb:insert:' ), 'N1 both locks, the update lock and the one for changes to active code, were taken on the main site' );
 	ok( ab_in_order( array( 'switch_to_blog:1', 'lock:create', 'restore_current_blog', 'switch_to_blog:1', 'lock:release', 'restore_current_blog' ) ), 'N1 taken and freed there, and back to site 3 each time' );
 	ok( 3 === $GLOBALS['ab_blog'], 'N1 the request is on site 3 again' );
 	// Pro active on site 3 only: the hold cannot reach the automatic updates
@@ -1019,9 +1020,16 @@ ab_offer( 'plugin', $f39, '1.0.0', '2.0.0', ab_package_plugin( 'slow', '2.0.0' )
 $seen = array();
 $GLOBALS['ab_in_upgrade'] = static function ( $stage ) use ( &$seen ) {
 	if ( 'downloading_package' === $stage ) {
-		// Nine minutes into a slow download: both locks are nearly stale.
-		$old = time() - 540;
-		update_option( AB_MCP_Change_Lock::OPTION, $old );
+		// Nine minutes into a slow download: both locks are nearly stale. The
+		// lock for changes: its own row aged in place with its own state, as
+		// keep() writes only its own row anew (part 2b-1 of the lock).
+		$old          = time() - 540;
+		$o            = new ReflectionProperty( 'AB_MCP_Change_Lock', 'own' );
+		if ( PHP_VERSION_ID < 80100 ) { $o->setAccessible( true ); }
+		$own          = $o->getValue();
+		$own['value'] = $old . strstr( $own['value'], '.' );
+		update_option( AB_MCP_Change_Lock::OPTION, $own['value'] );
+		$o->setValue( null, $own );
 		$note            = AB_MCP_Update_Log::running();
 		$note['started'] = $old;
 		AB_MCP_Update_Log::set_running( $note );

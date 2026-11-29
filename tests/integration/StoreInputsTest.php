@@ -14,6 +14,10 @@
  * (more, "fixed: ..."): they stay wrong where the form in the code is
  * loosened, and hold the form of each row.
  *
+ * The row of the lock for changes (swap.lock) needs no store but a row of
+ * the database: its consumer is the refusal of AB_MCP_Change_Lock::take()
+ * where another holds the lock, reached with the row written by hand.
+ *
  * @package AlphaBridge_MCP
  */
 
@@ -21,6 +25,7 @@ declare( strict_types = 1 );
 
 namespace AlphaBridge\Tests\Integration;
 
+use AB_MCP_Change_Lock;
 use AB_MCP_IT_Sites;
 use AB_MCP_IT_Store_Calls;
 use AB_MCP_Payload_File;
@@ -856,6 +861,50 @@ final class StoreInputsTest extends TestCase {
 					}
 				},
 				'unknown' => static fn( $got ): bool => null === $got,
+				'texts'   => true,
+				'written' => null,
+			);
+		}
+		if ( 'swap.lock' === $id ) {
+			// The row of the lock for changes (V7): its one consumer is the
+			// refusal of AB_MCP_Change_Lock::take() where another holds the
+			// lock (held_elsewhere()), which names its time only where the row
+			// reads as one. The row by hand, then take(): one that reads as held
+			// goes there at once, an old one through the DELETE of the takeover,
+			// which the filter query leads into nothing (another was quicker,
+			// 0 rows). A takeover is neither valid nor unknown. A row holds text.
+			self::assertNull( AB_MCP_IT_Sites::option_row( 'a', AB_MCP_Change_Lock::OPTION ), 'No row of the lock before its driver.' );
+			return array(
+				'base'    => '1700000000',
+				'more'    => array(
+					'fixed: zero'                             => '0',
+					'fixed: a leading zero'                   => '017',
+					'fixed: a blank before the time now (C1)' => ' ' . $now,
+				),
+				'valid'   => array( array( '1700000000', true ), array( (string) $now, true ) ),
+				'run'     => static function ( $value ) {
+					global $wpdb;
+					$takeover = 'DELETE FROM `' . $wpdb->options . "` WHERE option_name = '" . AB_MCP_Change_Lock::OPTION . "' AND option_id = ";
+					$none     = static fn( $query ) => 0 === strpos( (string) $query, $takeover ) ? $query . ' AND 1 = 0' : $query;
+					delete_option( AB_MCP_Change_Lock::OPTION );
+					$wpdb->query( $wpdb->prepare( "INSERT INTO `{$wpdb->options}` ( option_name, option_value, autoload ) VALUES ( %s, %s, 'off' )", AB_MCP_Change_Lock::OPTION, $value ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+					$taken = null;
+					add_filter( 'query', $none );
+					try {
+						$taken = AB_MCP_Change_Lock::take();
+					} finally {
+						remove_filter( 'query', $none );
+						if ( true === $taken ) {
+							AB_MCP_Change_Lock::release();
+						}
+						delete_option( AB_MCP_Change_Lock::OPTION );
+					}
+					if ( is_wp_error( $taken ) && 'ab_mcp_change_busy' === $taken->get_error_code() ) {
+						return false !== strpos( $taken->get_error_message(), 'Its time was written at' );
+					}
+					return is_wp_error( $taken ) ? $taken->get_error_code() : 'taken over';
+				},
+				'unknown' => static fn( $got ): bool => false === $got,
 				'texts'   => true,
 				'written' => null,
 			);

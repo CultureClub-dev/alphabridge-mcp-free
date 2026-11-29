@@ -236,10 +236,11 @@ final class AB_MCP_Site_Address_Journal {
 	 *
 	 * @param mixed $fingerprint fingerprint() of the record the page showed.
 	 * @return string 'closed'; 'gone' when there is no record any more;
-	 *                'changed' when the record is not the one the page
-	 *                showed; 'busy' while a change of the site runs (or the
-	 *                lock cannot be read); 'kept' when the row could not be
-	 *                read or is still there after the removal.
+	 *                'changed' when the record is not the one the page showed; 'busy' while a
+	 *                change of the site runs (or the lock cannot be read before it is taken);
+	 *                'kept' when the lock was not taken with ab_mcp_change_failed (the
+	 *                database refused it, or no row holds it and the try was not confirmed),
+	 *                when the row could not be read or is still there after the removal.
 	 */
 	public static function close( $fingerprint ) {
 		// A running change is told apart first, without taking anything: its
@@ -252,8 +253,11 @@ final class AB_MCP_Site_Address_Journal {
 			return 'busy';
 		}
 		$locked = class_exists( 'AB_MCP_Change_Lock' );
-		if ( $locked && true !== AB_MCP_Change_Lock::take() ) {
-			return 'busy';
+		$taken  = $locked ? AB_MCP_Change_Lock::take() : true;
+		if ( true !== $taken ) {
+			// ab_mcp_change_failed: the database refused the lock, or no row holds
+			// it and the try was not confirmed; no change runs that it could name.
+			return 'ab_mcp_change_failed' === $taken->get_error_code() ? 'kept' : 'busy';
 		}
 		try {
 			$raw = self::row( self::OPTION );

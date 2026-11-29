@@ -34,7 +34,7 @@ Ablehnung entsteht, nennt sie den Weg.
   (`AB_MCP_Sync_Push::call()`, `AB_MCP_Sync_Revert::call()`) nehmen sie vor dem
   ersten Lesen, die Engine (`next()`, `abort()`) nimmt sie für einen direkten
   Aufrufer selbst, im selben Request zählt `AB_MCP_Change_Lock` nur die
-  Tiefe (`lifecycle/class-change-lock.php:74`). Grund: GitHub-Codex fand in
+  Tiefe (`lifecycle/class-change-lock.php:63`). Grund: GitHub-Codex fand in
   den Runden 3, 4 und 6 je einen Zustandswechsel eines Laufs ausserhalb der
   Sperre (Beginn des Rückwegs, `abort`, `close_revert()` neben dem letzten
   Rückweg-Schritt); statt eines vierten Flickens je Übergang die Behebung an
@@ -81,7 +81,9 @@ Ablehnung entsteht, nennt sie den Weg.
 - Grenze C: Die Sperre gilt für den ganzen Aufruf, also auch für die
   Gesamtvorprüfung, die Caches und die Prüfung des Laufs (je höchstens
   `WORK_MAX` und Reserve, rund 60 s). Solange antwortet eine Aktivierung, ein
-  Deploy oder ein Update durch AlphaBridge `ab_mcp_change_busy`, und ein
+  Deploy oder ein Update durch AlphaBridge `ab_mcp_change_busy` (wo eine
+  Zeile der Sperre gelesen wird; ist sie nicht lesbar oder steht keine,
+  `ab_mcp_change_failed`), und ein
   langer Deploy (ZIP über SFTP, ohne Zeitgrenze) hält umgekehrt jeden
   verändernden Aufruf eines Laufs busy, bis er fertig ist. Grund: dieselbe
   Sperre für Code-Änderungen und Übernahme (Entscheid 18); beides läuft
@@ -106,13 +108,14 @@ Ablehnung entsteht, nennt sie den Weg.
   `testARequestThatExitsInABoundaryLeavesTheRunInterruptedAndTheWayBackLeadsTheSameRun`,
   `testARequestThatEndsInsideAMetaCallLeavesThePartForTheWayBackOfTheSameRun`).
   Gibt ein solcher Request die Sperre am Ende frei (`AB_MCP_Sync_Run::under_lock()`
-  `finally`, `AB_MCP_Change_Lock::release()`), löscht er die Sperrzeile über
-  `WP_Upgrader::release_lock()`, ohne ihren Wert anzusehen. Hat inzwischen ein
-  anderer Request sie übernommen, löscht er dessen Zeile; ein dritter Request
-  kann dann neben dem Übernehmer beginnen. Für den Tausch: G-5-24 in
-  `GRENZEN-CODE.md`; Freigabe nur der eigenen Zeile ist ein Posten vor dem
-  ersten Release, das den Tausch enthält (Fable-Prüfstelle B1, Entscheid der
-  Steuerung 17.11.2026).
+  `finally`, `AB_MCP_Change_Lock::release()`), löscht er nur seine eigene Zeile:
+  ein DELETE unter dem Namen der Sperre und dem eigenen Paar (`option_id` und Wert,
+  der Wert Byte für Byte verglichen). Bestätigt die Datenbank das nicht,
+  entscheidet die gelesene Zeile: ist sie noch eine eigene (dieselbe `option_id`,
+  ein Wert dieses Requests), folgt unter ihr ein zweites DELETE, nie ein drittes.
+  Die Zeile eines Übernehmers bleibt stehen, ein dritter Request beginnt also
+  nicht neben ihm. Für den Tausch und eine eigene Zeile, die stehen bleibt:
+  G-5-24 und G-5-41 in `GRENZEN-CODE.md`.
 - Ein lesender Aufruf sieht an `AB_MCP_Sync_Run::lock_fresh()` (Sperrzeile
   `ab_mcp_pro_code_change.lock`, jünger als `TIMEOUT`), ob ein anderer
   Request die Sperre hält: eine frische Zeile heisst «ein Schritt läuft»

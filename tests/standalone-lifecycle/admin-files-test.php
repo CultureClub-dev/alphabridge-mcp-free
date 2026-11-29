@@ -66,6 +66,10 @@ if ( 'network' === $ab_scenario ) {
 
 require __DIR__ . '/../standalone-lib/support/update-harness.php';
 require_once $GLOBALS['ab_free'] . 'tools/class-tools-plugins-themes-manage.php';
+/* Its $wpdb, as in activation-guard-test.php: the lock for changes takes its
+ * row in its own commands, so there is one, and the guards then read the
+ * stored lists through it. This test takes the lock and does not check it. */
+$GLOBALS['wpdb'] = new AB_Test_Wpdb();
 
 /* ------------------------------------------------- what admin.php loads */
 

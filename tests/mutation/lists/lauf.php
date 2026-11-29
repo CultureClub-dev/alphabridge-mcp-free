@@ -89,14 +89,23 @@
  * there and run it again.
  *
  * Held by the unit suite (SyncRunTest) and, for what two WordPress sites
- * show, by the integration suite (SyncRunTest; the sites running, AB_IT_ROOT
- * set). Not listed: the guards against a database that refuses a read or a
- * write (db_error(); no test site refuses), the budget of a long check over
- * calls (a site with thousands of objects), the probe of a published object
- * and the PHP probe (a test replaces the probe, the real request is the live
- * probe), the lock busy (a second request of the same site holding the lock
- * at that moment; the lock itself is held by its own tests), and the texts
- * of refusals (AnswerWayTest holds that each names a way); GRENZEN-LAUF.md.
+ * show, by the integration suite (SyncRunTest, SyncCodeRunTest; the sites
+ * running, AB_IT_ROOT set). Of the guards against a database that refuses
+ * a read or a write (db_error()), listed are, where a test makes it refuse
+ * a command through the filter query: the reading of the step or of the
+ * run where a write asked for the own row changed no row (update_step(),
+ * set_state()), the strict false of both conditional writes (an UPDATE
+ * wpdb refuses before it is sent, without an error text) and the error of
+ * the database in the answer of under_lock() where the lock is refused.
+ * Not listed: the error text beside that false and the other guards of
+ * db_error() at the reads and writes of the runs, the budget of a long
+ * check over calls (a site with thousands of objects), the probe of a
+ * published object and the PHP probe (a test replaces the probe, the real
+ * request is the live probe), and the lock busy (a second request of the
+ * same site holding the lock at that moment; the lock itself is held by its
+ * own tests); GRENZEN-LAUF.md. The list binds the choice of the step or run
+ * refusal in lock_lost(). AnswerWayTest checks that each refusal names a
+ * way forward.
  *
  * @package AlphaBridge_MCP
  */
@@ -2027,8 +2036,8 @@ return array(
 		'id'      => 'lauf/run-under-lock-busy',
 		'clause'  => 'under_lock(): another request holding the lock refuses the call as busy before anything is read or changed',
 		'file'    => $ru,
-		'search'  => "\t\tif ( is_wp_error( \$lock ) ) {\n\t\t\t\$since = self::lock_since();",
-		'replace' => "\t\tif ( false ) {\n\t\t\t\$since = self::lock_since();",
+		'search'  => "\t\tif ( is_wp_error( \$lock ) ) {\n\t\t\t// The database refused the lock: what does not happen, then the",
+		'replace' => "\t\tif ( false ) {\n\t\t\t// The database refused the lock: what does not happen, then the",
 		'run'     => $it( 'SyncRunTest', 'testACallThatChangesARunIsRefusedAsBusyWithoutAnyChangeWhileAnotherRequestHoldsTheLock' ),
 		'expect'  => '/testACallThatChangesARunIsRefusedAsBusyWithoutAnyChangeWhileAnotherRequestHoldsTheLock/',
 	),
@@ -2432,10 +2441,136 @@ return array(
 		'id'      => 'lauf/run-update-same-values-state',
 		'clause'  => 'update_step(): no row changed while the step is in the state read, but the call sets another state, is a move by another call, not a save of the same values',
 		'file'    => $ru,
-		'search'  => "( ! isset( \$set['state'] ) || (string) \$set['state'] === (string) \$from )",
-		'replace' => "true",
+		'search'  => "&& ( ! isset( \$set['state'] ) || (string) \$set['state'] === (string) \$from )",
+		'replace' => "&& true",
 		'run'     => $it( 'SyncRunTest', 'testAStepSavedTwiceWithTheSameValuesInOneSecondIsSavedAndAStepAnotherCallMovedIsNot' ),
 		'expect'  => '/testAStepSavedTwiceWithTheSameValuesInOneSecondIsSavedAndAStepAnotherCallMovedIsNot/',
+	),
+	array(
+		'id'      => 'lauf/run-step-eigen',
+		'clause'  => 'update_step(): a write asked for the own row carries the condition of the lock in the WHERE of its command (Z5)',
+		'file'    => $ru,
+		'search'  => "\t\t\t\$where .= \$clause;",
+		'replace' => "/* removed */",
+		'run'     => $it( 'SyncRunTest', 'testAStepAskedUnderTheLockIsWrittenOnlyOnTheOwnRow' ),
+		'expect'  => '/testAStepAskedUnderTheLockIsWrittenOnlyOnTheOwnRow/',
+	),
+	array(
+		'id'      => 'lauf/run-ohne-beweis',
+		'clause'  => 'own_clause(): without a row of its own nothing is written, not a write without the condition',
+		'file'    => $ru,
+		'search'  => "null === \$proof ? null : ' AND ' . \$proof",
+		'replace' => "null === \$proof ? '' : ' AND ' . \$proof",
+		'run'     => $it( 'SyncRunTest', 'testAStepAskedUnderTheLockIsWrittenOnlyOnTheOwnRow' ),
+		'expect'  => '/testAStepAskedUnderTheLockIsWrittenOnlyOnTheOwnRow/',
+	),
+	array(
+		'id'      => 'lauf/run-ohne-stand',
+		'clause'  => 'update_step(): a write asked for the own row without the state read sends no UPDATE and says its own reason (B2)',
+		'file'    => $ru,
+		'search'  => "\t\t\tif ( null === \$from ) {\n\t\t\t\t/* translators: 1: step, 2: run number. */\n\t\t\t\treturn new WP_Error( 'ab_mcp_sync_run_no_state'",
+		'replace' => "\t\t\tif ( false ) {\n\t\t\t\t/* translators: 1: step, 2: run number. */\n\t\t\t\treturn new WP_Error( 'ab_mcp_sync_run_no_state'",
+		'run'     => $it( 'SyncRunTest', 'testAStepAskedUnderTheLockIsWrittenOnlyOnTheOwnRow' ),
+		'expect'  => '/testAStepAskedUnderTheLockIsWrittenOnlyOnTheOwnRow/',
+	),
+	array(
+		'id'      => 'lauf/run-step-lesefehler',
+		'clause'  => 'update_step(): asked for the own row, a reading of the step after 0 rows that the database refuses answers its error (B3)',
+		'file'    => $ru,
+		'search'  => "\t\t\tif ( \$own_row && is_wp_error( \$now_step ) ) {",
+		'replace' => "\t\t\tif ( false ) {",
+		'run'     => $it( 'SyncRunTest', 'testAStepAskedUnderTheLockIsWrittenOnlyOnTheOwnRow' ),
+		'expect'  => '/testAStepAskedUnderTheLockIsWrittenOnlyOnTheOwnRow/',
+	),
+	array(
+		'id'      => 'lauf/run-ohne-wechsel',
+		'clause'  => 'update_step(): a write asked for the own row without a change from the state read sends no UPDATE and says its own reason (B1)',
+		'file'    => $ru,
+		'search'  => "\t\t\tif ( ! isset( \$set['state'] ) || (string) \$set['state'] === (string) \$from ) {",
+		'replace' => "\t\t\tif ( false ) {",
+		'run'     => $it( 'SyncRunTest', 'testAStepAskedUnderTheLockIsWrittenOnlyOnTheOwnRow' ),
+		'expect'  => '/testAStepAskedUnderTheLockIsWrittenOnlyOnTheOwnRow/',
+	),
+	array(
+		'id'      => 'lauf/run-verlust-schritt',
+		'clause'  => 'lock_lost(): the lost lock of a step names the step and its run, not the run alone',
+		'file'    => $ru,
+		'search'  => "\t\tif ( null === \$seq ) {",
+		'replace' => "\t\tif ( true ) {",
+		'run'     => $it( 'SyncRunTest', 'testAStepAskedUnderTheLockIsWrittenOnlyOnTheOwnRow' ),
+		'expect'  => '/testAStepAskedUnderTheLockIsWrittenOnlyOnTheOwnRow/',
+	),
+	array(
+		'id'      => 'lauf/run-state-eigen',
+		'clause'  => 'set_state(): a close asked for the own row carries the condition of the lock in the WHERE of its command (Z6)',
+		'file'    => $ru,
+		'search'  => "array_merge( array( (int) \$run_id ), \$states ) ) . \$clause );",
+		'replace' => "array_merge( array( (int) \$run_id ), \$states ) ) );",
+		'run'     => $it( 'SyncRunTest', 'testARunAskedUnderTheLockIsClosedOnlyOnTheOwnRow' ),
+		'expect'  => '/testARunAskedUnderTheLockIsClosedOnlyOnTheOwnRow/',
+	),
+	array(
+		'id'      => 'lauf/run-state-lesefehler',
+		'clause'  => 'set_state(): asked for the own row, a reading of the run after 0 rows that the database refuses answers its error (B3)',
+		'file'    => $ru,
+		'search'  => "\t\t\tif ( \$own_row && is_wp_error( \$now_run ) ) {",
+		'replace' => "\t\t\tif ( false ) {",
+		'run'     => $it( 'SyncRunTest', 'testARunAskedUnderTheLockIsClosedOnlyOnTheOwnRow' ),
+		'expect'  => '/testARunAskedUnderTheLockIsClosedOnlyOnTheOwnRow/',
+	),
+	array(
+		'id'      => 'lauf/run-state-anderer',
+		'clause'  => 'set_state(): asked for the own row, a run another call moved in between into a state not read answers the move, not the lost lock (C1 after 3-3)',
+		'file'    => $ru,
+		'search'  => "&& in_array( (string) \$now_run['state'], \$states, true )",
+		'replace' => "&& true",
+		'run'     => $it( 'SyncRunTest', 'testARunAskedUnderTheLockIsClosedOnlyOnTheOwnRow' ),
+		'expect'  => '/testARunAskedUnderTheLockIsClosedOnlyOnTheOwnRow/',
+	),
+	array(
+		'id'      => 'lauf/run-verlust-lauf',
+		'clause'  => 'lock_lost(): the lost lock of the run of set_state() names the run, not a step',
+		'file'    => $ru,
+		'search'  => "\t\tif ( null === \$seq ) {",
+		'replace' => "\t\tif ( false ) {",
+		'run'     => $it( 'SyncRunTest', 'testARunAskedUnderTheLockIsClosedOnlyOnTheOwnRow' ),
+		'expect'  => '/testARunAskedUnderTheLockIsClosedOnlyOnTheOwnRow/',
+	),
+	array(
+		'id'      => 'lauf/run-step-leer',
+		'clause'  => 'update_step(): an UPDATE asked for the own row that wpdb refuses before it is sent (false without an error text) answers the error of the database, not the lost lock',
+		'file'    => $ru,
+		'search'  => "implode( ', ', \$sets ) . \$where );\n\t\tif ( false === \$done || '' !== (string) \$wpdb->last_error ) {",
+		'replace' => "implode( ', ', \$sets ) . \$where );\n\t\tif ( '' !== (string) \$wpdb->last_error ) {",
+		'run'     => $it( 'SyncRunTest', 'testAConditionalWriteTheDatabaseRefusesSaysItsError' ),
+		'expect'  => '/testAConditionalWriteTheDatabaseRefusesSaysItsError/',
+	),
+	array(
+		'id'      => 'lauf/run-state-leer',
+		'clause'  => 'set_state(): a close asked for the own row whose UPDATE wpdb refuses before it is sent (false without an error text) answers the error of the database, not the lost lock',
+		'file'    => $ru,
+		'search'  => "array_merge( array( (int) \$run_id ), \$states ) ) . \$clause );\n\t\tif ( false === \$done || '' !== (string) \$wpdb->last_error ) {",
+		'replace' => "array_merge( array( (int) \$run_id ), \$states ) ) . \$clause );\n\t\tif ( '' !== (string) \$wpdb->last_error ) {",
+		'run'     => $it( 'SyncRunTest', 'testAConditionalWriteTheDatabaseRefusesSaysItsError' ),
+		'expect'  => '/testAConditionalWriteTheDatabaseRefusesSaysItsError/',
+	),
+	array(
+		'id'      => 'lauf/run-sperre-fehlerdaten',
+		'clause'  => 'under_lock(): the lock the database refuses answers with the error of the database in its data (db_error), not only with its sentence',
+		'file'    => $ru,
+		'search'  => "(string) \$what . ' ' . \$lock->get_error_message(), \$lock->get_error_data() );",
+		'replace' => "(string) \$what . ' ' . \$lock->get_error_message() );",
+		'run'     => $it( 'SyncRunTest', 'testARunCallWhoseLockCannotBeTakenSaysTheDatabaseError' ),
+		'expect'  => '/testARunCallWhoseLockCannotBeTakenSaysTheDatabaseError/',
+	),
+	array(
+		'id'      => 'lauf/run-checked-eigen',
+		'clause'  => 'close_checked_on(): a run is closed as checked only where the row of the lock is this call\'s own in the same command (Z6)',
+		'file'    => $ru,
+		'search'  => "\t\t\$moved = self::set_state( \$run_id, 'interrupted', 'closed_checked', false, true );",
+		'replace' => "\t\t\$moved = self::set_state( \$run_id, 'interrupted', 'closed_checked' );",
+		'run'     => $it( 'SyncCodeRunTest', 'testWayAWhoseLockIsTakenOverBeforeTheRunIsClosedClosesNoRun' ),
+		'expect'  => '/testWayAWhoseLockIsTakenOverBeforeTheRunIsClosedClosesNoRun/',
 	),
 	array(
 		'id'      => 'lauf/engine-end-step',

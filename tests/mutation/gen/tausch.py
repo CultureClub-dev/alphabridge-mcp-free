@@ -32,11 +32,13 @@ CLASSES = {'kind': ('unit', 'SyncCodeKindTest'), 'env': ('unit', 'SyncEnvTest'),
 entries = []
 
 
-def e(id_, clause, file, search, replace, run, expect):
+def e(id_, clause, file, search, replace, run, expect, match=None):
     # The runner takes no empty replacement: a removed clause leaves a comment.
+    # expect names the test the entry runs; match, where given, is what its red
+    # run must show instead of that name: the assertion meant (as gen/sperre.py).
     if '' == replace:
         replace = '/* removed */' + ('\n' if search.endswith('\n') else '')
-    entries.append(('tausch/' + id_, clause, file, search, replace, run, expect))
+    entries.append(('tausch/' + id_, clause, file, search, replace, run, expect, match))
 
 
 # ------------------------------------------- the kind code and its rights (E10, Z26, Z38)
@@ -313,6 +315,7 @@ e('k4d-group-folder', 'group(): a group whose folder is not there is refused wit
 # ------------------------------------------- 1a-4e: the clauses of a step of the code B1 of the Fable check 2 on d1e0c77 named
 SAME = 'testAUnitThisSiteHasAsTheStagingSiteHasItAtItsStepIsDoneWithSameAndNothingIsStagedOrChanged'
 MOVED = 'testAStepAnotherCallMovedBetweenItsReadingAndItsWritingIsNeverWrittenOver'
+ENDED = 'testAStepCheckedWhileAnotherCallEndsItIsNeverWrittenOverAsDone'
 CHECKED = 'testTheAnswerOfTheCheckOfAStageIsTakenOnlyInItsFormAndReadyOnlyWithoutARefusal'
 e('ops-same-done', 'stage(): a unit this site has as the staging site has it is done with same, nothing staged (Fable check 2, B1)', CO,
   "\t\t\tif ( array_key_exists( 'same', $staged ) ) {", "\t\t\tif ( false ) {", 'coderun', SAME)
@@ -321,7 +324,7 @@ e('ops-checked-ready', 'checked(): ready only without a refusal, refused only wi
 e('ops-journal-planned', 'stage(): the journal of a stage is saved only on the step still planned, never over another call (Fable check 2, B1)', CO,
   "array( 'parts' => $journal ), 'planned' );", "array( 'parts' => $journal ), null );", 'coderun', MOVED)
 e('ops-ended-planned', 'ended(): a step ends only from planned, never over the state another call wrote (Fable check 2, B1)', CO,
-  "array( 'state' => $state, 'result' => $result ), 'planned' );", "array( 'state' => $state, 'result' => $result ), null );", 'coderun', MOVED)
+  "array( 'state' => $state, 'result' => $result ), 'planned', $own_row );", "array( 'state' => $state, 'result' => $result ), null, $own_row );", 'coderun', ENDED)
 # Through the seam of the stage (B1 of the Codex check of 75d6a84): web_ready() gives back the answer stage() passes on.
 e('ops-journal-checked', 'stage(): only a journal that reads back in its form is saved, an answer of the stage not of it fails the step (Fable check 2, B1)', CO,
   "\t\t\tif ( null === self::staged( $journal ) ) {", "\t\t\tif ( false ) {", 'coderun', 'testAStageWhoseAnswerDoesNotReadAsAJournalFailsTheStepAndSavesNoJournal')
@@ -510,7 +513,8 @@ e('c-runs-strict', 'as_prepared(): the comparison is strict, so a state not read
 # ------------------------------------------- Behebung after the skeptic over Teil C: the sentence of Z24 only once the end is recorded
 e('cb-z24-in-result', 'after_renames(): the sentence of Z24 is added to the answer only after ended() recorded the end, never to the message of the result, so the refusal of an end not recorded stays the answer of option B without it (Z24 after option C, D2a 5; Behebung after the skeptic over Teil C, B1)', CS,
   "\t\t$ended    = self::ended(\n",
-  "\t\t$message .= \"\\n\" . $unseen;\n\t\t$ended    = self::ended(\n", 'coderun', END)
+  "\t\t$message .= \"\\n\" . $unseen;\n\t\t$ended    = self::ended(\n", 'coderun', F57,
+  r'Not in the result of the step: it speaks of this answer\.')
 
 # ------------------------------------------- Teil E, section 1: the way back of a swap through the one entrance (Z22, Z20b, N12)
 E_NO = 'testWithoutTheEntranceARunOfTheCodeIsNeitherPlannedBackNorRunBackNorLedOn'
@@ -581,10 +585,16 @@ e('e-journal-revert', 'Tausch::back(): a journal not known at the step of the wa
   "\t\t\tif ( true ) {\n\t\t\t\treturn self::refusal( 'code:journal_unknown', $no );", 'coderun', 'testAJournalThatNoLongerReadsAsASwapFailsItsStepOfTheWayBackWithNothingMoved')
 e('e-sperre', 'restore(): the lock for changes not taken refuses the step of the way back before its first write; it stays planned (Z10; Teil E)', CS,
   "\t\t$taken = self::take();\n\t\tif ( true !== $taken ) {", "\t\t$taken = self::take();\n\t\tif ( false ) {", 'coderun', 'testTheWayBackWithoutTheLockOrTheTimeOfItsCallRefusesAndStaysPlanned')
+e('sperre-eingang', 'checked(): the answer of lock_held() at the entrance replaced by yes: a swap begins under a row of the lock that is not the call\'s own (Z1; part 4-1 of the lock for changes)', CS,
+  "\t\tif ( ! self::lock_held( $row ) ) {", "\t\tif ( ! true ) {", 'coderun', 'testASwapUnderARowThatIsNotOwnIsRefusedBeforeItsFirstMutation')
+e('sperre-vor-begun', 'rename_marked(): the answer of keep_lock() right before begun() replaced by yes: the journal of a swap begins and its folders are renamed under a row of the lock that another call took over (Z3; part 4-2 of the lock for changes)', CS,
+  "\t\tif ( true !== self::calls()->keep_lock() ) {\n\t\t\treturn array( 'why' => self::lock_not_own() ) + $out;\n\t\t}\n\t\t$begun   = self::begun( $in, $journal );", "\t\tif ( true !== ( self::calls()->keep_lock() || true ) ) {\n\t\t\treturn array( 'why' => self::lock_not_own() ) + $out;\n\t\t}\n\t\t$begun   = self::begun( $in, $journal );", 'coderun', 'testASwapWhoseLockIsTakenOverBeforeItsJournalBeginsStaysPlanned')
+e('sperre-vor-begun-rueckweg', 'restored(): the answer of keep_lock() right before the journal of the step of the way back begun replaced by yes: the versions are moved back under a row of the lock that another call took over (Z3; part 4-2 of the lock for changes)', CS,
+  "\t\tif ( true !== self::calls()->keep_lock() ) {\n\t\t\treturn self::lock_not_own();\n\t\t}\n\t\t$begun = self::calls()->journal( $in['run_id'], $in['unit']['seq'], array( 'state' => 'begun' ), 'planned' );", "\t\tif ( true !== ( self::calls()->keep_lock() || true ) ) {\n\t\t\treturn self::lock_not_own();\n\t\t}\n\t\t$begun = self::calls()->journal( $in['run_id'], $in['unit']['seq'], array( 'state' => 'begun' ), 'planned' );", 'coderun', 'testAWayBackWhoseLockIsTakenOverBeforeItBeginsStaysPlanned')
 e('e-uhr', 'restored(): a clock that gives no time refuses the step of the way back before its journal begun; it stays planned (Teil E)', CS,
   "\t\tif ( 0.0 === $in['until'] ) {", "\t\tif ( false ) {", 'coderun', 'testTheWayBackWithoutTheLockOrTheTimeOfItsCallRefusesAndStaysPlanned')
 e('e-platz', 'restored(): the place of the new version not given (open() or put_tree() refuses) refuses the step of the way back before its journal begun; it stays planned, nothing moves (question 1 B of Teil E; skeptic E1, B1)', CS,
-  "$begun = is_wp_error( $slot ) ? $slot :", '$begun = false ? $slot :', 'coderun', 'testTheWayBackWithoutAPlaceForTheNewVersionRefusesAndStaysPlanned')
+  "\t\tif ( is_wp_error( $slot ) ) {", "\t\tif ( false ) {", 'coderun', 'testTheWayBackWithoutAPlaceForTheNewVersionRefusesAndStaysPlanned')
 # Finding 4636576533 (R12): restored() decides the store before its journal begun, also where the target is empty.
 e('r12-rueckweg-entscheid', 'restored(): the store is decided before the journal begun, also where the target is empty, so that in_backup() reads the backup under the deadline of a call that decided it (R12; finding 4636576533)', CS,
   "\t\tif ( ! AB_MCP_Protected_Store::available() ) {\n\t\t\treturn AB_MCP_Protected_Store::refusal();", "\t\tif ( false ) {\n\t\t\treturn AB_MCP_Protected_Store::refusal();", 'coderun', 'testASwapAbortedHardAtEachPointLeavesAStateItsWaysBackKnow')
@@ -638,10 +648,15 @@ e('e-weg-a-anschluss', 'close_checked_on(): a step of the code left begun goes t
 e('e-weg-a-vor-schreiben', 'close_checked_on(): every step of the code left begun is asked before anything of the run is written, so a refusal leaves it interrupted with its steps as they were (way (a); Teil E, section 2)', RU,
   "\t\t\tif ( is_wp_error( $code ) || is_wp_error( $pair ) ) {\n\t\t\t\treturn is_wp_error( $code ) ? $code : $pair;\n\t\t\t}\n\t\t\t$pairs[ (int) $step['seq'] ] = $pair;\n\t\t}\n\t\tforeach ( $steps as $step ) {\n\t\t\tif ( 'begun' !== $step['state'] ) {\n\t\t\t\tcontinue;\n\t\t\t}\n",
   "\t\t\t$pairs[ (int) $step['seq'] ] = $pair;\n\t\t}\n\t\tforeach ( $steps as $step ) {\n\t\t\tif ( 'begun' !== $step['state'] ) {\n\t\t\t\tcontinue;\n\t\t\t}\n\t\t\tself::update_step( $run_id, (int) $step['seq'], array( 'state' => 'unclear' ), 'begun' );\n\t\t\t$code = AB_MCP_Sync_Revert::code( 'checked', $run, $step );\n\t\t\tif ( is_wp_error( $code ) ) {\n\t\t\t\treturn $code;\n\t\t\t}\n", 'coderun', E_WA)
-e('e-weg-a-nur-begonnen', 'close_checked_on(): only a step left begun is asked, never a swap done long before (way (a); Teil E, section 2)', RU,
-  "$code = 'begun' === $step['state'] && in_array(", '$code = in_array(', 'coderun', E_WA)
+e('e-weg-a-nur-begonnen', 'close_checked_on(): only a step left begun (or, B1 A3, one a former close left unclear) is asked, never a swap done long before (way (a); Teil E, section 2)', RU,
+  "$open = 'begun' === $step['state'] || (", '$open = true || (', 'coderun', E_WA)
 e('e-weg-a-nur-schreibschritte', 'close_checked_on(): only a write step or a step of the way back is asked, never one of the checks of the run (way (a); Teil E, section 2)', RU,
-  "$code = 'begun' === $step['state'] && in_array( $step['op'], array( 'write', 'revert' ), true ) ?", "$code = 'begun' === $step['state'] ?", 'coderun', E_WA)
+  "$code = $open && in_array( $step['op'], array( 'write', 'revert' ), true ) ?", "$code = $open ?", 'coderun', E_WA)
+# K2 part 1 (B1 A3): a close tried again asks again.
+A3_R1 = 'testWayATriedAgainAfterAFirstCloseThatClosedNoRunProvesItsStepAgain'
+e('a3-erneut-gefragt', 'close_checked_on(): a step of the code that a former close of the run wrote unclear without closing it (its mark closed_checked_by, or its result not read back) is asked again, so a close tried again never closes the run on a proof it did not make anew (B1 A3)', RU,
+  "|| ( 'unclear' === $step['state'] && (", '|| ( false && (', 'coderun', A3_R1,
+  r'(?s)data set "closed_checked_by".*A3: the close tried again asks the step again and closes no run.*data set "unread".*A3: the close tried again asks the step again and closes no run')
 
 # ------------------------------------------- Teil F, section 1: the wording without a licence (R1; skeptic E1, C3 and C5 at T1)
 e('f-t1-marken', 'Revert::code(): the refusal without the entrance names the folder of the marks, where the instruction of a mark still open says how to put the old version back (Teil F, section 1; skeptic E1, C5)', RV,
@@ -693,7 +708,7 @@ e('g-c4-satz', 'at_target(): the refusal of the proof at the target names the ve
 
 # ------------------------------------------- A1 of the Codex round on G-5-24 (Zettel A1, Fassung 3): the proof of close() read again before each state that names the version at the target
 e('a1-vorwaerts', 'after_renames(): the proof of close() is read again after close_mark() and discard_files(), before the step ends done; another version put at the target meanwhile ends it unclear (A1, G-5-24)', CS,
-  "\t\t$again = self::proved_now( $in, $plan, 'new' );", "\t\t$again = true;", 'coderun', 'testASwapWhoseTargetIsReplacedUnderATakenOverLockAfterItsProofIsNotDone')
+  "\t\t$again = self::proved_now( $in, $plan, 'new' );", "\t\t$again = true;", 'coderun', 'testASwapWhoseTimeRunsOutInTheSecondReadingOfItsProofIsUnclearWithItsSentence')
 e('a1-nicht-getauscht', 'not_swapped(): the old version is proved at the target again after close_mark(), before the step ends failed with the old version at its place (A1, G-5-24)', CS,
   "\t\t$again = self::proved_now( $in, $plan, 'old' );", "\t\t$again = true;", 'coderun', 'testASwapNotMadeWhoseTargetIsReplacedUnderATakenOverLockAfterItsProofIsNotFailed')
 e('a1-rueckweg', 'restored(): the old version is proved at the target again after close_mark() and the activation of the plugins, before the step of the way back ends done (A1, G-5-24)', CS,
@@ -705,10 +720,56 @@ e('a1-weg-a', 'closed_checked(): the version close() proved is read again after 
 e('b5-ohne-anleitung', 'unclear(): the short answer names the file of the instruction only where a mark gave one; without a mark (put_mark() failed) its line is left out, so no «open the file» with an empty path (B5)', CS,
   "\t\t\tif ( '' !== (string) $moved['guide'] ) {", "\t\t\tif ( true ) {", 'coderun', 'testASwapWithoutAMarkWhoseTimeRunsOutInTheSecondReadingOfItsProofNamesNoInstructionToOpen')
 
+# ------------------------------------------- Teil 3 of the lock for changes, 3b (Z5): an end of the swap that names a version at the target, only on the own row of the lock
+LOCK_END = 'testASwapWhoseLockIsTakenOverAfterItsSecondReadingIsNotDone'
+e('sperre-ende', 'ended(): an end that names a version at the target (done, failed, unclear with the sentence of rebased()) is written only on the own row of the lock for changes, in the same command (Z5)', CS,
+  "\t\t\t$own\n", "\t\t\tfalse\n", 'coderun', LOCK_END)
+e('sperre-ende-satz', 'ended(): where the row of the lock was not the own when the end was to be written, the answer is the one of the run, without the message of the step (Falle 1)', CS,
+  "$said    = 'ab_mcp_sync_run_lock_lost' === $error->get_error_code() ? $error :", "$said    = false ? $error :", 'coderun', LOCK_END,
+  r"Failed asserting that two strings are identical\.(?s).*'ab_mcp_sync_run_lock_lost'")
+# K2 part 2 (B1 A4, A5, A2, P2 A1, Swap :1654): one branch of errors for an end not recorded with the wish.
+R3_T = 'testASwapWhoseStepIsMovedRightBeforeItsEndAnswersTheErrorOfTheRunWithoutAVersionAtTheTarget'
+R5_T = 'testASwapWhoseSecondReadingRunsOutNamesItsCommandsByHandWithoutTheLineOfTheVersions'
+F_T = 'testASwapWhoseEndAndLockCannotBeWrittenKeepsTheErrorOfTheDatabaseAndNamesTheLock'
+e('a4-angaben', 'ended(): an end not recorded that asked for the own row names, after the sentence of its error, the target, the backup and the commands by hand without their first line, or the instruction of the mark (B1 A4)', CS,
+  'return new WP_Error( $said->get_error_code(), implode( "\\n", $lines ), $said->get_error_data() );', 'return new WP_Error( $said->get_error_code(), $said->get_error_message(), $said->get_error_data() );', 'coderun', LOCK_END,
+  r'B1 A4: where the unit lies and its backup\.')
+e('a5-ohne-meldung', 'ended(): an end not recorded that asked for the own row never answers with the message of the step, which names a version at the target; only an end without the wish keeps it (B1 A5)', CS,
+  "\t\t\tif ( ! $own ) {", "\t\t\tif ( true ) {", 'coderun', R3_T, r'B1 A5: no version at the target named\.')
+e('p2-a1-ganze-beweise', 'unclear(): an unclear end after both proofs is written only on the own row of the lock, also where by_hand() gives no lines (P2 A1)', CS,
+  "\t\t\t$named || true === $whole,\n", "\t\t\t$named,\n", 'coderun', 'testASwapWhoseTargetIsReplacedUnderATakenOverLockAfterItsProofIsNotDone',
+  r'P2 A1: the end after both proofs is not written under the row of another change')
+e('swap-1654-befehle', 'unclear() at after_renames() :1654: where the proof read again fails, the answer and result.by_hand carry the commands by hand without their first line, which names the versions', CS,
+  '$by_hand = array_slice( self::by_hand( $in, $plan ), $cut );', '$by_hand = self::by_hand( $in, $plan );', 'coderun', R5_T,
+  r'Swap :1654: the commands without the line that names the versions')
+e('kept-daten', 'with_kept(): a refusal with the lock kept keeps its code and its data and sets kept beside them', CS,
+  "array( 'kept' => $kept ) + ( is_array( $data ) ? $data : array() ) );", "array( 'kept' => $kept ) );", 'coderun', F_T,
+  r'The data of the refusal and the lock kept\.')
+# K2c: unrecorded swap end with a known guide or a concurrently moved step.
+R6_T = 'testASwapWhoseLockIsTakenOverWithoutCommandsByHandNamesTheInstructionOfItsMark'
+e('a2-anleitung-bekannt', 'ended(): an end not recorded that asked for the own row, whose result has no commands by hand and no guide, names the instruction of the mark that rename_marked() knew (A2 of K2c)', CS,
+  "\t\t\t\t'guide'   => $guide,\n", "\t\t\t\t'guide'   => '',\n", 'coderun', R6_T, r'A2 of K2c: the instruction of the mark')
+e('a1-fremd-und-weiter', 'ended(): an end not recorded with the wish whose step another call moved on under a row of the lock not its own answers with the refusal of the journal; only the code lock_lost of the run gives its code and sentence (B1, A1 of K2c)', CS,
+  "$said    = 'ab_mcp_sync_run_lock_lost' === $error->get_error_code() ? $error :",
+  "$said    = 'ab_mcp_sync_run_lock_lost' === $error->get_error_code() || ( 'ab_mcp_sync_run_changed' === $error->get_error_code() && true !== self::calls()->keep_lock() ) ? $error :",
+  'coderun', R3_T, r"Failed asserting that two strings are identical\.(?s).*'ab_mcp_sync_run_changed'")
+
+# ------------------------------------------- Teil 3 of the lock for changes, 3g (B4): the two ends of the code that name this site's files as the staging site has them, only on the own row of the lock
+e('sperre-gleich-bereitstellen', 'stage(): a stage step that finds this site with the files of the staging site is done only on the own row of the lock for changes, in the same command (Z5, B4)', CO,
+  "'ref' => $unit['ref'] ), 'same' => true ), $message, true );", "'ref' => $unit['ref'] ), 'same' => true ), $message );", 'coderun', 'testAStageThatFindsTheSameFilesUnderALockTakenOverIsNotDone')
+e('sperre-gleich-tauschen', 'run(): a swap whose stage step found the unit the same is skipped only on the own row of the lock for changes, in the same command (Z5, B4)', CO,
+  "'skipped', array( 'message' => $message, 'same' => true ), $message, true );", "'skipped', array( 'message' => $message, 'same' => true ), $message );", 'coderun', 'testASwapSkippedAsTheSameUnderALockTakenOverIsNotSkipped')
+
+# ------------------------------------------- Teil 5 of the lock for changes, 5a (C1 after 3-7): the end failed of a step of the code without the wish answers the move of another call
+ENDED_FAILED = 'testAStepRefusedAtItsCheckWhileAnotherCallEndsItIsNeverWrittenOverAsFailed'
+e('sperre-failed-ohne-wunsch', 'ended(): a step to be ended failed from planned that another call moved meanwhile answers with the error of the run (ab_mcp_sync_run_changed), never with the message of its end (C1 after 3-7)', CO,
+  "\t\tif ( is_wp_error( $done ) ) {\n\t\t\treturn $done;\n\t\t}\n\t\tAB_MCP_Sync_Run::touch( $run_id );\n\t\treturn array( 'next' => $message );",
+  "\t\tif ( is_wp_error( $done ) && 'failed' !== $state ) {\n\t\t\treturn $done;\n\t\t}\n\t\tAB_MCP_Sync_Run::touch( $run_id );\n\t\treturn array( 'next' => $message );", 'coderun', ENDED_FAILED)
+
 # ------------------------------------------------ check and write
 src = {f: open(os.path.join(ROOT, f)).read() for f in VAR}
 errors = []
-for (id_, clause, file, search, replace, run, expect) in entries:
+for (id_, clause, file, search, replace, run, expect, match) in entries:
     n = src[file].count(search)
     if 1 != n:
         errors.append('%s: search occurs %d times in %s' % (id_, n, file))
@@ -752,7 +813,7 @@ for f, v in VAR.items():
     out.append("%s = '%s';" % (v, f))
 out.append('')
 out.append('return array(')
-for (id_, clause, file, search, replace, run, expect) in entries:
+for (id_, clause, file, search, replace, run, expect, match) in entries:
     kind, cls = CLASSES[run]
     out.append('\tarray(')
     out.append("\t\t'id'      => %s," % php(id_))
@@ -761,7 +822,7 @@ for (id_, clause, file, search, replace, run, expect) in entries:
     out.append("\t\t'search'  => %s," % php(search))
     out.append("\t\t'replace' => %s," % php(replace))
     out.append("\t\t'run'     => %s( '%s', '%s' )," % ('$unit' if 'unit' == kind else '$it', cls, expect))
-    out.append("\t\t'expect'  => '/%s/'," % expect)
+    out.append("\t\t'expect'  => %s," % php('/%s/' % (match or expect)))
     out.append('\t),')
 out.append(');')
 open(os.path.join(ROOT, 'tests/mutation/lists/tausch.php'), 'w').write('\n'.join(out) + '\n')
