@@ -190,7 +190,8 @@ e('absage-keine-zeile', 'held_elsewhere(): where its reading finds no row, no ro
   'lock', 'testARowGoneBeforeItIsFoundAgainIsNoRefusalAsBusy', r'A15: no row read again, not started, never busy\.')
 e('absage-lesefehler', 'held_elsewhere(): where its reading cannot be read, the refusal of the database (failed()), never busy (B1 A15, P6a)', CL,
   "\t\tif ( null === $row ) {\n\t\t\treturn self::failed( $error );\n\t\t}\n\t\tif ( false === $row ) {",
-  "\t\tif ( false ) {\n\t\t\treturn self::failed( $error );\n\t\t}\n\t\tif ( false === $row ) {", 'lock', P, r"\+'ab_mcp_change_busy'")
+  "\t\tif ( false ) {\n\t\t\treturn self::failed( $error );\n\t\t}\n\t\tif ( false === $row ) {", 'lock', P,
+  r'with data set "P6a"[^\r\n]*(?:\r?\n(?!\d+\) )[^\r\n]*)*?\r?\n[ \t]*' r"\+'ab_mcp_change_busy'")
 
 # ------------------------------------------- K1b: release() and keep() after a command not confirmed (B1 A2, A9, A10, P2 A3 = G-5-41)
 K1 = 'testAReleaseWhoseDeleteRanButWasNotConfirmedHoldsNoMore'
@@ -214,7 +215,7 @@ e('k1b-shutdown', 'drop() at the shutdown: the same, so that the row a refresh w
 e('k1b-bestaetigung', 'keep(): yes only where its pair is still its own after the command, so that a release of this request during it gives no yes without a hold (B1 A9, R4 rest)', CL,
   '1 !== $kept || self::$own !== $own', '1 !== $kept', 'lock', K4, r'rest: keep\(\) answers no')
 e('k1b-schleife', 'keep(): an earlier pair of its own is taken over only while the pair of the command is still its own, so that after a release of this request during it no row is written anew without a hold (B1 A9, the sibling way, R4)', CL,
-  'self::$own === $own && ', '', 'lock', K4, r'sibling way: keep\(\) answers no')
+  'self::$own === $own && ', '', 'lock', K4, r'sibling way: keep\(\) answers no\.')
 e('k1b-zwei', 'drop(): at most two DELETE, never a third, so that where the database refuses them the rest stays (R5 two refused)', CL,
   'self::$rest === $rest && $try <= 2; ++$try', 'self::$rest === $rest && $try <= 3; ++$try', 'lock', K5, r'two refused: exactly two DELETE')
 e('k1b-claim', 'claim(): a rest goes first (drop()), so that the row of a release not confirmed is no refusal as busy for the next take() of this request (R5 not readable)', CL,
@@ -223,7 +224,7 @@ e('k1b-release-all', 'release_all(): held no more, a rest is given back once, so
   '} elseif ( null !== self::$rest ) {', '} elseif ( false ) {', 'lock', K5, r'shutdown: release_all\(\) gives the row back')
 e('k1b-fehlertext', 'drop(): the error of a DELETE not confirmed is kept before the reading after it empties it, so that failed() for a rest that stays names the error of the database (R5 error text)', CL,
   "$rest['value'] ), $error );", "$rest['value'] ) );", 'lock', K5,
-  r'with data set "error text"[\s\S]*The error of the database in its data\.')
+  r'with data set "error text"[^\r\n]*\r?\n[ \t]*The error of the database in its data\.')
 
 # ------------------------------------------- K1c: a call of this request within drop(), the own error of a command, the last time PHP holds (A11, A5, A3, A4)
 K6 = 'testACallOfThisRequestAtTheDeleteOfAReleaseLeavesTheRestAsItLeftIt'

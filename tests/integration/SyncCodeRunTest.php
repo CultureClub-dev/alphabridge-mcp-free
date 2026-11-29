@@ -7534,7 +7534,7 @@ final class SyncCodeRunTest extends TestCase {
 		AB_MCP_Test_Seam::restore_all();
 		$says = self::refused( $refused, 'ab_mcp_sync_run_journal' );
 		self::assertSame( array( 'kept' => array( 'change' ), 'db_error' => 'ab-it' ), $refused->get_error_data(), 'The data of the refusal and the lock kept.' );
-		self::assertStringContainsString( 'could not be given back', $says );
+		self::assertStringContainsString( 'Release of the lock for code changes taken by this call could not be confirmed', $says );
 		self::assertSame( array(), AB_MCP_Sync_Code_Swap::release(), 'The lock given back now.' );
 	}
 

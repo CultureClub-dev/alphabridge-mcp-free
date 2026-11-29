@@ -914,14 +914,14 @@ final class AB_MCP_Sync_Run {
 	 *
 	 * @param callable $fn   function(): mixed, run under the lock.
 	 * @param string   $what What does not happen while another holds the lock, a whole sentence in the language of the site («Run 7 takes no step.»).
-	 * @return mixed|WP_Error What $fn returned, the refusal as busy, or the database's refusal of the lock (ab_mcp_change_failed).
+	 * @return mixed|WP_Error What $fn returned, the refusal as busy, or ab_mcp_change_failed: the database refused the lock, or no row holds it and this call's try was not confirmed (not started).
 	 */
 	public static function under_lock( callable $fn, $what ) {
 		$outer = ! AB_MCP_Change_Lock::held();
 		$lock  = AB_MCP_Change_Lock::take();
 		if ( is_wp_error( $lock ) ) {
 			// The database refused the lock: what does not happen, then the
-			// sentence of take(), which names no holder.
+			// sentence of take(), which names no holder. The same code where no row holds the lock and this call's try was not confirmed (not started).
 			if ( 'ab_mcp_change_failed' === $lock->get_error_code() ) {
 				return new WP_Error( 'ab_mcp_change_failed', (string) $what . ' ' . $lock->get_error_message(), $lock->get_error_data() );
 			}
@@ -957,12 +957,12 @@ final class AB_MCP_Sync_Run {
 	 * behind and taken over after TIMEOUT; GRENZEN-LAUF.md), and a step this
 	 * request began (own) is its own call, running, never interrupted.
 	 * Called under the lock (a call that changes a run), it decides there.
-	 * Called without (status, a preview), it changes nothing where no step
-	 * is begun; where one is, a fresh row of the lock means another request
-	 * holds it (the step may be running: the run stays as it is, with
-	 * 'running'), else it takes the lock for the decision only and gives it
-	 * back at once, and another request taking it first means the same;
-	 * the database refusing the lock gives that error back.
+	 * Called without (status, a preview), it changes nothing where no step is begun; where one
+	 * is, a fresh row of the lock means another request holds it (the step may be running: the
+	 * run stays as it is, with 'running'), else it takes the lock for the decision only and
+	 * gives it back at once, and another request taking it first means the same; the database
+	 * refusing the lock, or a try not confirmed while no row holds it (ab_mcp_change_failed),
+	 * gives that error back; only ab_mcp_change_busy means another request took it first.
 	 * Before, settle() decided by the age of the row beside the lock, and
 	 * under its own lock it took every begun step as running, also one a
 	 * request that ended had left (the decision of 07.11.2026 evening,
@@ -982,9 +982,9 @@ final class AB_MCP_Sync_Run {
 		if ( is_wp_error( $begun ) || null === $begun ) {
 			return is_wp_error( $begun ) ? $begun : $run;
 		}
-		// A reading call: a fresh row of the lock, or another request taking
-		// it first, means the step may be running; nothing changes. The
-		// database refusing the lock is no sign of a step: its error.
+		// A reading call: a fresh row of the lock, or another request taking it first, means the
+		// step may be running; nothing changes. The database refusing the lock, or a try not
+		// confirmed while no row holds it (ab_mcp_change_failed), is no sign of a step: its error.
 		$taken = self::lock_fresh() ? false : AB_MCP_Change_Lock::take();
 		if ( is_wp_error( $taken ) && 'ab_mcp_change_failed' === $taken->get_error_code() ) {
 			return $taken;

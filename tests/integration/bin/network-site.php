@@ -187,6 +187,15 @@ if ( 'activate' === $ab_it_step ) {
 	echo 'network: activate done, AlphaBridge MCP ' . AB_MCP_VERSION . ' active for the network from ' . realpath( AB_MCP_DIR ) . "\n";
 	exit( 0 );
 }
+// The row of the lock in an options table, for the steps probe and hook. No row
+// is 0 rows; an empty value is a row, an error none of the two.
+$ab_it_row = static function ( $table ) use ( $wpdb ) {
+	$rows = $wpdb->query( $wpdb->prepare( 'SELECT option_value FROM %i WHERE option_name = %s', $table, AB_MCP_Change_Lock::OPTION ) ); // phpcs:ignore WordPress.DB
+	if ( false === $rows ) {
+		ab_it_net_fail( "Could not read the row of the lock in $table: " . $wpdb->last_error );
+	}
+	return 0 === $rows ? null : $wpdb->last_result[0]->option_value;
+};
 if ( 'probe' === $ab_it_step ) {
 	// What a process sees that WordPress loaded as the subsite. Then the lock
 	// for changes, called from there in this order; right after each call the
@@ -202,14 +211,6 @@ if ( 'probe' === $ab_it_step ) {
 		'main'      => $wpdb->get_blog_prefix( get_main_site_id() ) . 'options',
 		'sub'       => $wpdb->options,
 	);
-	// No row is 0 rows; an empty value is a row, an error none of the two.
-	$ab_it_row = static function ( $table ) use ( $wpdb ) {
-		$rows = $wpdb->query( $wpdb->prepare( 'SELECT option_value FROM %i WHERE option_name = %s', $table, AB_MCP_Change_Lock::OPTION ) ); // phpcs:ignore WordPress.DB
-		if ( false === $rows ) {
-			ab_it_net_fail( "Could not read the row of the lock in $table: " . $wpdb->last_error );
-		}
-		return 0 === $rows ? null : $wpdb->last_result[0]->option_value;
-	};
 	foreach ( array( 'take', 'proof', 'keep', 'release' ) as $ab_it_call ) {
 		$ab_it_got  = call_user_func( array( 'AB_MCP_Change_Lock', $ab_it_call ) );
 		$ab_it_blog = get_current_blog_id();
@@ -233,7 +234,7 @@ if ( 'hook' === $ab_it_step ) {
 	// the hook ended, its warnings of PHP, the state of the lock (by reflection) and its row on the main site, both again after release_all().
 	$ab_it_lock = new ReflectionClass( 'AB_MCP_Change_Lock' );
 	$ab_it_prop = static fn( string $name ) => $ab_it_lock->getProperty( $name )->getValue();
-	$ab_it_row  = static fn() => $wpdb->get_var( $wpdb->prepare( 'SELECT option_value FROM %i WHERE option_name = %s', $wpdb->get_blog_prefix( get_main_site_id() ) . 'options', AB_MCP_Change_Lock::OPTION ) ); // phpcs:ignore WordPress.DB
+	$ab_it_main = $wpdb->get_blog_prefix( get_main_site_id() ) . 'options';
 	$ab_it_seen = array();
 	foreach ( array( 'release_all', 'take', 'take and release' ) as $ab_it_case ) {
 		$ab_it_sent = null;
@@ -282,10 +283,10 @@ if ( 'hook' === $ab_it_step ) {
 			'own'      => $ab_it_prop( 'own' ),
 			'rest'     => $ab_it_prop( 'rest' ),
 			'p2'       => $ab_it_p2,
-			'row'      => $ab_it_row(),
+			'row'      => $ab_it_row( $ab_it_main ),
 		);
 		AB_MCP_Change_Lock::release_all();
-		$ab_it_seen[ $ab_it_case ]['after'] = array( $ab_it_row(), $ab_it_prop( 'rest' ) );
+		$ab_it_seen[ $ab_it_case ]['after'] = array( $ab_it_row( $ab_it_main ), $ab_it_prop( 'rest' ) );
 	}
 	echo 'network: hook done ' . wp_json_encode( $ab_it_seen ) . "\n";
 	exit( 0 );

@@ -363,7 +363,7 @@ return array(
 		'search'  => "\t\tif ( null === \$row ) {\n\t\t\treturn self::failed( \$error );\n\t\t}\n\t\tif ( false === \$row ) {",
 		'replace' => "\t\tif ( false ) {\n\t\t\treturn self::failed( \$error );\n\t\t}\n\t\tif ( false === \$row ) {",
 		'run'     => $it( 'ChangeLockTest', 'testARefusalLeavesTheCacheOfTheLockNotKnownAndNamesTheTimeOfItsRow' ),
-		'expect'  => '/\\+\'ab_mcp_change_busy\'/',
+		'expect'  => '/with data set "P6a"[^\\r\\n]*(?:\\r?\\n(?!\\d+\\) )[^\\r\\n]*)*?\\r?\\n[ \\t]*\\+\'ab_mcp_change_busy\'/',
 	),
 	array(
 		'id'      => 'sperre/k1b-tiefe',
@@ -408,7 +408,7 @@ return array(
 		'search'  => 'self::$own === $own && ',
 		'replace' => '/* removed */',
 		'run'     => $it( 'ChangeLockTest', 'testAKeepDuringWhichAReleaseOfThisRequestEndsItsHoldAnswersNo' ),
-		'expect'  => '/sibling way: keep\\(\\) answers no/',
+		'expect'  => '/sibling way: keep\\(\\) answers no\\./',
 	),
 	array(
 		'id'      => 'sperre/k1b-zwei',
@@ -444,7 +444,7 @@ return array(
 		'search'  => '$rest[\'value\'] ), $error );',
 		'replace' => '$rest[\'value\'] ) );',
 		'run'     => $it( 'ChangeLockTest', 'testARestOfAReleaseNotConfirmedIsGivenBackFirst' ),
-		'expect'  => '/with data set "error text"[\\s\\S]*The error of the database in its data\\./',
+		'expect'  => '/with data set "error text"[^\\r\\n]*\\r?\\n[ \\t]*The error of the database in its data\\./',
 	),
 	array(
 		'id'      => 'sperre/k1c-ohne-befehl',

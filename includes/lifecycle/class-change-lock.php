@@ -43,7 +43,7 @@ require_once dirname( __DIR__ ) . '/class-store-inputs.php';
 class AB_MCP_Change_Lock {
 
 	/**
-	 * The option core keeps the lock in: its name and '.lock'. Written out
+	 * The option of the lock's row, named as core names its locks: its name and '.lock'. Written out
 	 * whole, as the uninstall routine removes it under this name.
 	 */
 	const OPTION = 'ab_mcp_pro_code_change.lock';
@@ -65,7 +65,7 @@ class AB_MCP_Change_Lock {
 	/** @var int How often this request holds the lock. */
 	private static $depth = 0;
 
-	/** @var int When this request last wrote the lock's time. */
+	/** @var int When this request last tried to write the lock's time (touch() counts every try). */
 	private static $touched = 0;
 
 	/** @var array|null The row of this request (claim()): its option_id and value. */
@@ -357,11 +357,11 @@ class AB_MCP_Change_Lock {
 	 * options table of the main site, prepared, the value compared byte for
 	 * byte. On InnoDB LOCK IN SHARE MODE sets a shared lock on the row: the
 	 * command waits for a takeover not done, and a takeover waits behind
-	 * it, under READ COMMITTED too (S4). Tables of one network on different
-	 * servers are not supported, and the lock does not check where a table
-	 * lies: the command can fail with the error of the database there, or its
-	 * condition reads a table of that name on the other server, with no row
-	 * of the lock (no row changed) or an older copy.
+	 * it, under READ COMMITTED too (S4). The proof needs the options table of the main
+	 * site and the table of the command on one server, and the lock does not check
+	 * where a table lies: where they lie on different servers, the command can fail
+	 * with the error of the database, or its condition reads a table of that name on
+	 * the other server, with no row of the lock (no row changed) or an older copy.
 	 *
 	 * @return string|null The condition; null without a row of its own, never ''.
 	 */
@@ -409,8 +409,8 @@ class AB_MCP_Change_Lock {
 			self::forget_active();
 			return true;
 		}
-		// Without core's upgrader there is no lock to take; counted all the
-		// same, so that release() pairs with this.
+		// Without core's upgrader this request takes no row: the class of core is only the condition under which the lock takes one in its own commands.
+		// Counted all the same, so that release() pairs with this; a write asked for the own row then answers the lost lock (G-5-33 in includes/sync/GRENZEN-CODE.md).
 		self::$depth   = 1;
 		self::$touched = time();
 		self::forget_active();
@@ -430,7 +430,7 @@ class AB_MCP_Change_Lock {
 	 * own (own()). That finding alone decides, never the number of rows a
 	 * step changed: a DELETE or an INSERT that wpdb sent again after it ran
 	 * (error 2006) changes none the second time, and claim() goes on; not
-	 * found, another request was faster. A step the database refuses, or a
+	 * found, held_elsewhere() answers (busy only where a row of the lock is read). A step the database refuses, or a
 	 * row that cannot be read or found again (false, with an error text or
 	 * without), takes nothing (failed()); the row this request had written
 	 * goes again, under its own value only, named as staying only after an
@@ -542,11 +542,11 @@ class AB_MCP_Change_Lock {
 	}
 
 	/**
-	 * The row this request holds as its own (Z1): the option_id of its own
-	 * INSERT and the value it wrote: claim() finds its row again by name and
-	 * value and keeps the option_id read there, and the commands after it
-	 * (keep(), drop(), proof()) compare name, option_id and value; null
-	 * where it holds none. Which row is this request's is decided here.
+	 * The row this request holds as its own (Z1): the option_id of its own INSERT and the value it wrote:
+	 * claim() finds its row again by name and value and keeps the option_id read there, and the commands after
+	 * it (keep(), drop(), proof()) compare name, option_id and value; null where it holds none. Which row is
+	 * this request's is decided here; besides it, mine() alone decides, for keep() and drop(), whether a row
+	 * read under that option_id carries the id of this request (an earlier or a newer value of its own).
 	 *
 	 * @return array|null
 	 */
@@ -675,7 +675,8 @@ class AB_MCP_Change_Lock {
 	}
 
 	/**
-	 * The answer where another request holds the lock (Leitsatz D; the lead
+	 * The answer where claim() takes nothing for a row that is not its own (a row that holds at its first reading, or its own
+	 * row not found again), in three exits: where a row of the lock is read then, another request holds it (Leitsatz D; the lead
 	 * after the Codex rounds on part 2a of Z8b branch 5): that the lock is
 	 * held and who holds it cannot be told, its holders as examples (each a
 	 * taker of this lock in the code: AB_MCP_Activation_Guard, the update
@@ -693,8 +694,7 @@ class AB_MCP_Change_Lock {
 	 * cached()). A row that cannot be read then is the refusal of the
 	 * database (failed()); where none is read, no row holds the lock now and
 	 * this call's try is not confirmed: not started, call again, never busy
-	 * (A15; true at both callers in claim(), before
-	 * stamp() and after its row was not found again). Neither names a time
+	 * (A15; true at both callers in claim(), before stamp() and after its row was not found again). Neither names a time
 	 * or enters anything.
 	 *
 	 * @return WP_Error

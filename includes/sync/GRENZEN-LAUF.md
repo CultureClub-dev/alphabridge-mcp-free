@@ -81,7 +81,9 @@ Ablehnung entsteht, nennt sie den Weg.
 - Grenze C: Die Sperre gilt für den ganzen Aufruf, also auch für die
   Gesamtvorprüfung, die Caches und die Prüfung des Laufs (je höchstens
   `WORK_MAX` und Reserve, rund 60 s). Solange antwortet eine Aktivierung, ein
-  Deploy oder ein Update durch AlphaBridge `ab_mcp_change_busy`, und ein
+  Deploy oder ein Update durch AlphaBridge `ab_mcp_change_busy` (wo eine
+  Zeile der Sperre gelesen wird; ist sie nicht lesbar oder steht keine,
+  `ab_mcp_change_failed`), und ein
   langer Deploy (ZIP über SFTP, ohne Zeitgrenze) hält umgekehrt jeden
   verändernden Aufruf eines Laufs busy, bis er fertig ist. Grund: dieselbe
   Sperre für Code-Änderungen und Übernahme (Entscheid 18); beides läuft
