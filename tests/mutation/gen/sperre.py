@@ -8,7 +8,10 @@ and back (E2: on_main_site()), and of K1a (B1 A1: the id on 32-bit PHP, held by
 a test of the unit suite; A7: the time of an int; A15: no row read again), and of K1b (release(),
 drop(), release_all(), keep() and claim() after a command not confirmed: B1 A2, A9, A10, P2 A3 =
 G-5-41), and of K1c (a call of this request within drop(), the own error of a command of the
-lock, the last time PHP holds: A11, A5, A3, A4). Every search is
+lock, the last time PHP holds: A11, A5, A3, A4), and of N1 (keep() after 0 rows by its option_id,
+owns() without an own pair, drop() where its reading cannot be read, claim() at a value that reads
+as false, create() refused and without core's upgrader, the next heartbeat of a holder that only
+touches). Every search is
 checked to occur exactly once in its file, and the test of its expect to be a
 method of the class its run names, before the list is written; each entry
 runs that test only.
@@ -22,7 +25,7 @@ import os, re, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 CL = 'includes/lifecycle/class-change-lock.php'
 VAR = {CL: '$cl'}
-CLASSES = {'lock': ('it', 'ChangeLockTest'), 'sync': ('it', 'SyncRunTest'), 'stamp': ('ut', 'ChangeLockStampTest')}
+CLASSES = {'lock': ('it', 'ChangeLockTest'), 'sync': ('it', 'SyncRunTest'), 'stamp': ('ut', 'ChangeLockStampTest'), 'journal': ('ut', 'SiteAddressJournalTest')}
 entries = []
 
 
@@ -83,8 +86,8 @@ e('row-false', 'row(): a reading that answers false is not readable (null), with
   "\t\tif ( false === $read ) {", "\t\tif ( '' !== (string) $wpdb->last_error ) {", 'lock', R4B)
 e('keep-nach-null-zeilen', 'keep(): after 0 rows of its UPDATE (sent again after it ran, error 2006) the row as it stands decides: its new value under its own option_id is its row written anew, own() and the cache follow (binding 5, case 3)', CL,
   KEEP0, "\t\t\t\t\tif ( false ) {", 'lock', R3)
-e('keep-nach-null-touch', 'keep() through touch(): after 0 rows of the UPDATE of its first touch() the row as it stands decides, so that a holder that only touches goes on refreshing (binding 5, case 3t; core promise 1)', CL,
-  KEEP0, "\t\t\t\t\tif ( false ) {", 'lock', R3T)
+e('keep-nach-null-touch', 'keep() through touch(): after 0 rows of the UPDATE of its first touch() the row as it stands decides at once: its new value under its own option_id is its row written anew, own() and the cache follow (binding 5, case 3t)', CL,
+  KEEP0, "\t\t\t\t\tif ( false ) {", 'lock', R3T, r'3t: the cache follows, read from the cache alone\.')
 e('keep-nur-null', 'keep(): the row is read only after 0 rows, not after an UPDATE the database refused, which stays no with its own state as it was (binding 5, case 3)', CL,
   READ0, '$row = self::row();', 'lock', R3)
 
@@ -241,6 +244,34 @@ e('k1c-halt-vor-delete', 'release(): depth and own pair fall before the DELETE, 
   "\t\tif ( null === self::$rest ) {\n\t\t\tself::$depth = 0;\n\t\t\tself::$own   = null;\n\t\t\treturn true;\n\t\t}\n\t\t$freed       = self::on_main_site( array( __CLASS__, 'drop' ), self::$rest );\n\t\tself::$depth = 0;\n\t\tself::$own   = null;\n\t\treturn $freed;\n",
   'lock', K1, r'A4: not held before its DELETE runs\.')
 
+# ------------------------------------------- N1: keep() after 0 rows by its option_id, owns() and drop() at a reading not readable, a value that reads as false, create(), the next heartbeat
+TN = 'testARowOfItsNewValueUnderAnotherOptionIdIsNoRefresh'
+TO = 'testWithoutAnOwnPairARowThatCannotBeReadIsNotOwn'
+TF = 'testARowWhoseValueReadsAsFalseHoldsAndStays'
+TU = 'testWithoutCoresUpgraderTheLockIsCountedWithoutARow'
+X4 = 'testAWriteTheDatabaseRefusesIsNeitherARefreshNorARelease'
+e('n1-keep-kennung', 'keep(): after 0 rows the row read is its row written anew only under its own option_id with the new value, so that its new value under another option_id (a row another request wrote) is no refresh: no, that row and its own state as they were (binding 5, Z3)', CL,
+  KEEP0, "\t\t\t\t\tif ( is_array( $row ) && $value === $row['value'] ) {", 'lock', TN,
+  r'new value, another option_id: keep\(\) answers no\.')
+e('n1-owns-ohne-paar', 'owns(): without an own pair no row is its own, also not a reading that cannot be read (null), so that null is never taken for an own pair (Z1)', CL,
+  '\t\treturn null !== $own && $own === $row;', '\t\treturn $own === $row;', 'lock', TO,
+  r'No own pair, not readable: owns\(\) says no\.')
+e('n1-drop-lesefehler', 'drop(): where the reading after a DELETE not confirmed cannot be read, no, the rest stays, so that release() never answers yes for a row it cannot read (X4)', CL,
+  "\t\t\tif ( null === $row ) {\n\t\t\t\t// The text of the reading where it has one, else that of the DELETE.\n\t\t\t\t$error = '' !== $read ? $read : $error;\n\t\t\t\treturn false;\n\t\t\t}\n", '', 'lock', X4,
+  r'X4: release\(\) answers no\.')
+e('n1-claim-falsch', "claim(): a row whose value reads as false ('' or '0') holds by core's rule, so that it is another request's: busy, the row as it was (way 10, the value that reads as false alone)", CL,
+  "\t\t\tif ( ! $row['value'] || $row['value'] > time() - self::TIMEOUT ) {", "\t\t\tif ( $row['value'] > time() - self::TIMEOUT ) {", 'lock', TF,
+  r'(empty|zero): take\(\) does not take it over\.')
+e('n1-create-fehler', 'create(): an acquisition claim() refuses is passed on as it is, so that take() holds nothing after a refusal of the database (2.3)', CL,
+  "\t\t\tif ( true !== $claimed ) {\n\t\t\t\treturn $claimed;\n\t\t\t}\n", '', 'lock', T24,
+  r'TakesNoLock\s+Failed asserting that a boolean is an instance of class WP_Error\.')
+e('n1-ohne-upgrader', "create(): without core's upgrader the lock is counted all the same, without a row, so that its caller holds it and release() pairs with it", CL,
+  "\t\tself::$depth   = 1;\n\t\tself::$touched = time();\n\t\tself::forget_active();\n", "\t\tself::$touched = time();\n\t\tself::forget_active();\n", 'journal', TU,
+  r'Held: counted without a row\.')
+e('n1-naechster-heartbeat', "keep(): the new value carries the seconds of its own value + 1 at least, not only the clock + 1, so that a holder that only touches raises the stored seconds at its next heartbeat too, after its first touch() wrote them ahead of the clock (X1; binding 5, case 3t; core promise 1)", CL,
+  "$value = max( time(), (int) self::seconds( $own['value'] ) + 1 ) . '.' . self::$id;", "$value = max( time() + 1, (int) self::seconds( $own['value'] ) ) . '.' . self::$id;", 'lock', R3T,
+  r'3t, touch [12]: the seconds rise\.')
+
 # ------------------------------------------------ check and write
 src = {f: open(os.path.join(ROOT, f)).read() for f in VAR}
 errors = []
@@ -283,7 +314,10 @@ out = ['<?php', '/**', ' * The clauses of the acquisition of the lock for change
        ' * SyncRunTest: S4, the shared lock of proof() under READ COMMITTED; K1a: the time of an int (A7) and',
        ' * no row read again (A15); the unit suite: ChangeLockStampTest, the guard of the id on 32-bit PHP, A1;',
        ' * K1b: R1 to R5 of ChangeLockTest, release() and keep() after a command not confirmed;',
-       ' * K1c: a call of this request within a release, the own error of a command, the last time PHP holds).',
+       ' * K1c: a call of this request within a release, the own error of a command, the last time PHP holds;',
+       ' * N1: keep() after 0 rows by its option_id, owns() without an own pair, drop() at a reading not readable,',
+       ' * claim() at a value that reads as false, create() refused, and without core\'s upgrader in',
+       ' * SiteAddressJournalTest of the unit suite, the next heartbeat of case 3t).',
        ' *', ' * @package AlphaBridge_MCP', ' */', '',
        "$it = static fn( string $class, string $test ): array => array( 'vendor/bin/phpunit', '--no-progress', '-c', 'tests/integration/phpunit.xml.dist', '--filter', '/[^A-Za-z0-9_]' . $class . '::' . $test . '( |$)/' );",
        "$ut = static fn( string $class, string $test ): array => array( 'vendor/bin/phpunit', '--no-progress', '--filter', '/[^A-Za-z0-9_]' . $class . '::' . $test . '( |$)/' );",

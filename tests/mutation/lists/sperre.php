@@ -18,7 +18,10 @@
  * SyncRunTest: S4, the shared lock of proof() under READ COMMITTED; K1a: the time of an int (A7) and
  * no row read again (A15); the unit suite: ChangeLockStampTest, the guard of the id on 32-bit PHP, A1;
  * K1b: R1 to R5 of ChangeLockTest, release() and keep() after a command not confirmed;
- * K1c: a call of this request within a release, the own error of a command, the last time PHP holds).
+ * K1c: a call of this request within a release, the own error of a command, the last time PHP holds;
+ * N1: keep() after 0 rows by its option_id, owns() without an own pair, drop() at a reading not readable,
+ * claim() at a value that reads as false, create() refused, and without core's upgrader in
+ * SiteAddressJournalTest of the unit suite, the next heartbeat of case 3t).
  *
  * @package AlphaBridge_MCP
  */
@@ -139,12 +142,12 @@ return array(
 	),
 	array(
 		'id'      => 'sperre/keep-nach-null-touch',
-		'clause'  => 'keep() through touch(): after 0 rows of the UPDATE of its first touch() the row as it stands decides, so that a holder that only touches goes on refreshing (binding 5, case 3t; core promise 1)',
+		'clause'  => 'keep() through touch(): after 0 rows of the UPDATE of its first touch() the row as it stands decides at once: its new value under its own option_id is its row written anew, own() and the cache follow (binding 5, case 3t)',
 		'file'    => $cl,
 		'search'  => "\t\t\t\t\tif ( array( 'option_id' => \$own['option_id'], 'value' => \$value ) === \$row ) {",
 		'replace' => "\t\t\t\t\tif ( false ) {",
 		'run'     => $it( 'ChangeLockTest', 'testAHolderThatOnlyTouchesGoesOnRefreshingAfterAnUpdateSentTwice' ),
-		'expect'  => '/testAHolderThatOnlyTouchesGoesOnRefreshingAfterAnUpdateSentTwice/',
+		'expect'  => '/3t: the cache follows, read from the cache alone\\./',
 	),
 	array(
 		'id'      => 'sperre/keep-nur-null',
@@ -496,5 +499,68 @@ return array(
 		'replace' => "\t\tif ( null === self::\$rest ) {\n\t\t\tself::\$depth = 0;\n\t\t\tself::\$own   = null;\n\t\t\treturn true;\n\t\t}\n\t\t\$freed       = self::on_main_site( array( __CLASS__, 'drop' ), self::\$rest );\n\t\tself::\$depth = 0;\n\t\tself::\$own   = null;\n\t\treturn \$freed;\n",
 		'run'     => $it( 'ChangeLockTest', 'testAReleaseWhoseDeleteRanButWasNotConfirmedHoldsNoMore' ),
 		'expect'  => '/A4: not held before its DELETE runs\\./',
+	),
+	array(
+		'id'      => 'sperre/n1-keep-kennung',
+		'clause'  => 'keep(): after 0 rows the row read is its row written anew only under its own option_id with the new value, so that its new value under another option_id (a row another request wrote) is no refresh: no, that row and its own state as they were (binding 5, Z3)',
+		'file'    => $cl,
+		'search'  => "\t\t\t\t\tif ( array( 'option_id' => \$own['option_id'], 'value' => \$value ) === \$row ) {",
+		'replace' => "\t\t\t\t\tif ( is_array( \$row ) && \$value === \$row['value'] ) {",
+		'run'     => $it( 'ChangeLockTest', 'testARowOfItsNewValueUnderAnotherOptionIdIsNoRefresh' ),
+		'expect'  => '/new value, another option_id: keep\\(\\) answers no\\./',
+	),
+	array(
+		'id'      => 'sperre/n1-owns-ohne-paar',
+		'clause'  => 'owns(): without an own pair no row is its own, also not a reading that cannot be read (null), so that null is never taken for an own pair (Z1)',
+		'file'    => $cl,
+		'search'  => "\t\treturn null !== \$own && \$own === \$row;",
+		'replace' => "\t\treturn \$own === \$row;",
+		'run'     => $it( 'ChangeLockTest', 'testWithoutAnOwnPairARowThatCannotBeReadIsNotOwn' ),
+		'expect'  => '/No own pair, not readable: owns\\(\\) says no\\./',
+	),
+	array(
+		'id'      => 'sperre/n1-drop-lesefehler',
+		'clause'  => 'drop(): where the reading after a DELETE not confirmed cannot be read, no, the rest stays, so that release() never answers yes for a row it cannot read (X4)',
+		'file'    => $cl,
+		'search'  => "\t\t\tif ( null === \$row ) {\n\t\t\t\t// The text of the reading where it has one, else that of the DELETE.\n\t\t\t\t\$error = '' !== \$read ? \$read : \$error;\n\t\t\t\treturn false;\n\t\t\t}\n",
+		'replace' => "/* removed */\n",
+		'run'     => $it( 'ChangeLockTest', 'testAWriteTheDatabaseRefusesIsNeitherARefreshNorARelease' ),
+		'expect'  => '/X4: release\\(\\) answers no\\./',
+	),
+	array(
+		'id'      => 'sperre/n1-claim-falsch',
+		'clause'  => 'claim(): a row whose value reads as false (\'\' or \'0\') holds by core\'s rule, so that it is another request\'s: busy, the row as it was (way 10, the value that reads as false alone)',
+		'file'    => $cl,
+		'search'  => "\t\t\tif ( ! \$row['value'] || \$row['value'] > time() - self::TIMEOUT ) {",
+		'replace' => "\t\t\tif ( \$row['value'] > time() - self::TIMEOUT ) {",
+		'run'     => $it( 'ChangeLockTest', 'testARowWhoseValueReadsAsFalseHoldsAndStays' ),
+		'expect'  => '/(empty|zero): take\\(\\) does not take it over\\./',
+	),
+	array(
+		'id'      => 'sperre/n1-create-fehler',
+		'clause'  => 'create(): an acquisition claim() refuses is passed on as it is, so that take() holds nothing after a refusal of the database (2.3)',
+		'file'    => $cl,
+		'search'  => "\t\t\tif ( true !== \$claimed ) {\n\t\t\t\treturn \$claimed;\n\t\t\t}\n",
+		'replace' => "/* removed */\n",
+		'run'     => $it( 'ChangeLockTest', 'testAnAcquisitionWhoseRowCannotBeReadTakesNoLock' ),
+		'expect'  => '/TakesNoLock\\s+Failed asserting that a boolean is an instance of class WP_Error\\./',
+	),
+	array(
+		'id'      => 'sperre/n1-ohne-upgrader',
+		'clause'  => 'create(): without core\'s upgrader the lock is counted all the same, without a row, so that its caller holds it and release() pairs with it',
+		'file'    => $cl,
+		'search'  => "\t\tself::\$depth   = 1;\n\t\tself::\$touched = time();\n\t\tself::forget_active();\n",
+		'replace' => "\t\tself::\$touched = time();\n\t\tself::forget_active();\n",
+		'run'     => $ut( 'SiteAddressJournalTest', 'testWithoutCoresUpgraderTheLockIsCountedWithoutARow' ),
+		'expect'  => '/Held: counted without a row\\./',
+	),
+	array(
+		'id'      => 'sperre/n1-naechster-heartbeat',
+		'clause'  => 'keep(): the new value carries the seconds of its own value + 1 at least, not only the clock + 1, so that a holder that only touches raises the stored seconds at its next heartbeat too, after its first touch() wrote them ahead of the clock (X1; binding 5, case 3t; core promise 1)',
+		'file'    => $cl,
+		'search'  => '$value = max( time(), (int) self::seconds( $own[\'value\'] ) + 1 ) . \'.\' . self::$id;',
+		'replace' => '$value = max( time() + 1, (int) self::seconds( $own[\'value\'] ) ) . \'.\' . self::$id;',
+		'run'     => $it( 'ChangeLockTest', 'testAHolderThatOnlyTouchesGoesOnRefreshingAfterAnUpdateSentTwice' ),
+		'expect'  => '/3t, touch [12]: the seconds rise\\./',
 	),
 );

@@ -680,6 +680,9 @@ function wp_remote_retrieve_header( $r, $h ) { return is_array( $r ) && isset( $
  * $GLOBALS['ab_on_init'] = callable( $target ): what WordPress runs at init in a
  * request that gets there (one that WordPress answers and whose code has no
  * AB_FATAL_LOAD); the other markers end requests after init.
+ * $GLOBALS['ab_on_probe'] = callable( $target ): what a test observes at the
+ * entry of every test request (wp_remote_get()), right after its event
+ * probe:<target> and before the request is answered.
  * A request that times out moves the test guard's clock on by its timeout.
  */
 $GLOBALS['ab_net']      = 'up';
@@ -737,6 +740,9 @@ function wp_remote_get( $url, $args = array() ) {
 		'transient' => '' !== $key ? get_transient( 'scrape_key_' . $key ) : false,
 	);
 	ab_event( 'probe:' . $target );
+	if ( isset( $GLOBALS['ab_on_probe'] ) ) {
+		call_user_func( $GLOBALS['ab_on_probe'], $target );
+	}
 	$GLOBALS['ab_target_req'] = $target;
 	if ( 'down' === $GLOBALS['ab_net'] ) {
 		return new WP_Error( 'http_request_failed', 'cURL error 7: Failed to connect to site.test port 80' );

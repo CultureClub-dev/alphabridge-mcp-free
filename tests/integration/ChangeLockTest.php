@@ -82,6 +82,14 @@
  *   leaves the rest as that call left it; the error of a command of the lock
  *   is its own, never a text an earlier command left (R5); the last time PHP
  *   holds is named in each form; R1 checks the hold at the DELETE.
+ * - After 0 rows keep() takes the row read for its own only under its own
+ *   option_id with the new value, never that value under another option_id;
+ *   without an own pair a reading that cannot be read is not its own
+ *   (owns()); a row whose value reads as false ('' or '0') holds: busy.
+ *   T8a names the answer of each rule where the row holds (core's false,
+ *   busy of claim()); T9, T4, T26 and T13 of SyncRunTest count the SELECT
+ *   with proof() strictly; T26 compares the later second exactly; cases 2,
+ *   3, 3t and R4 count the hit of the command sent twice.
  *
  * The lock has no seam: the faults go through the filter query of wpdb at
  * the command named (pre-check V1); a spoilt command is one the database
@@ -504,13 +512,31 @@ final class ChangeLockTest extends TestCase {
 		}
 	}
 
-	/** At $at no call of Free meets its pair at the row as it stands: owns() no, proof() holds in a SELECT at no row (X5). */
-	private static function owns_nothing( string $at ): void {
-		global $wpdb;
+	/**
+	 * At $at no call of Free meets its pair at the row as it stands: owns() no.
+	 * Without an own pair ($paired, as the test set it up) proof() gives
+	 * nothing; with one its condition holds in a SELECT at no row: 0 rows, the
+	 * SELECT run (X5).
+	 */
+	private static function owns_nothing( string $at, bool $paired ): void {
 		self::assertFalse( AB_MCP_Change_Lock::owns( ( new ReflectionMethod( AB_MCP_Change_Lock::class, 'row' ) )->invoke( null ) ), "$at: owns() says no." );
 		$proof = AB_MCP_Change_Lock::proof();
+		if ( ! $paired ) {
+			self::assertNull( $proof, "$at: without an own pair proof() gives nothing." );
+			return;
+		}
+		self::assertIsString( $proof, "$at: proof() gives its condition while its own pair stands." );
 		self::assertNotSame( '', $proof, "$at: proof() never gives ''." );
-		self::assertNull( null === $proof ? null : $wpdb->get_var( "SELECT 1 FROM DUAL WHERE $proof" ), "$at: proof() holds at no row." ); // phpcs:ignore WordPress.DB
+		self::assertSame( 0, self::holds_at( $proof, $at ), "$at: proof() holds at no row." );
+	}
+
+	/** The rows a SELECT with the condition of proof() finds, strictly as query() counts them; the SELECT run without an error. */
+	private static function holds_at( string $proof, string $at ): mixed {
+		global $wpdb;
+		$wpdb->last_error = '';
+		$rows             = $wpdb->query( "SELECT 1 FROM DUAL WHERE $proof" ); // phpcs:ignore WordPress.DB
+		self::assertSame( '', $wpdb->last_error, "$at: the SELECT with the condition of proof() ran." );
+		return $rows;
 	}
 
 	/** The cases of T4: when B, core's create_lock() step by step, writes the row. */
@@ -717,6 +743,28 @@ final class ChangeLockTest extends TestCase {
 		self::takes();
 	}
 
+	/** The rows of a value that reads as false in PHP: '' and '0'. */
+	public static function false_values(): array {
+		return array(
+			'empty' => array( '' ),
+			'zero'  => array( '0' ),
+		);
+	}
+
+	#[DataProvider( 'false_values' )]
+	public function testARowWhoseValueReadsAsFalseHoldsAndStays( string $value ): void {
+		// claim() takes core's rule (create_lock()): a row that stands with a
+		// value that reads as false bails and is not taken over: busy, the row
+		// stays with its option_id and value.
+		$case  = '' === $value ? 'empty' : 'zero';
+		$stood = self::put( $value );
+		self::assertSame( $value, $stood['value'], "$case: the row stands with its value." );
+		$taken = self::take();
+		self::assertNotTrue( $taken, "$case: take() does not take it over." );
+		self::busy( $taken );
+		self::assertSame( $stood, self::row(), "$case: the row stays with its option_id and value." );
+	}
+
 	#[DataProvider( 'takers' )]
 	public function testTheNestedSequenceOfATakerThroughCoreLeavesAtMostOneOwner( string $case ): void {
 		// T4 (ways 10, 11): an expired row that A (Free, claim()) and B (core's
@@ -729,11 +777,12 @@ final class ChangeLockTest extends TestCase {
 		// row aged while it paused, writes it anew between A's reading and A's
 		// DELETE. After no step does a call of Free meet its pair at a row B
 		// wrote.
-		$s = time();
-		$b = static function ( string ...$steps ) use ( $case, &$s ): void {
+		$s      = time();
+		$paired = false;
+		$b      = static function ( string ...$steps ) use ( $case, &$s, &$paired ): void {
 			foreach ( $steps as $step ) {
 				self::by_name( $step, $s );
-				self::owns_nothing( "$case, B $step" );
+				self::owns_nothing( "$case, B $step", $paired );
 			}
 		};
 		self::put( (string) ( $s - AB_MCP_Change_Lock::TIMEOUT - 1 ) );
@@ -756,8 +805,9 @@ final class ChangeLockTest extends TestCase {
 		$taken = self::take();
 		if ( 'after the take' === $case ) {
 			self::assertTrue( $taken, "$case: A takes the expired row over." );
-			$mine = self::own();
-			$s    = (int) AB_MCP_Change_Lock::seconds( $mine['value'] );
+			$paired = true;
+			$mine   = self::own();
+			$s      = (int) AB_MCP_Change_Lock::seconds( $mine['value'] );
 			$b( '1081', '1065', '1087' );
 			$theirs = self::row();
 			self::assertFalse( self::armed( 'keep' ), "$case: keep() of A answers no." );
@@ -771,17 +821,18 @@ final class ChangeLockTest extends TestCase {
 			}
 			self::assertFalse( self::armed( 'keep' ), "$case: keep() of A answers no." );
 		}
-		self::owns_nothing( "$case, keep()" );
+		self::owns_nothing( "$case, keep()", $paired );
 		self::assertSame( (string) $s, $theirs['value'], "$case: B's row carries its second." );
 		self::assertSame( $theirs, self::row(), "$case: the row is B's, its option_id and value, also after the late write." );
 		self::second( static fn(): string => self::busy( AB_MCP_Change_Lock::take() ) );
-		self::owns_nothing( "$case, the second take()" );
+		self::owns_nothing( "$case, the second take()", $paired );
 		self::assertSame( $theirs, self::row(), "$case: the row stays B's." );
 	}
 
 	public function testAValueWithTheIdOfTheCallHoldsOneSecondLongerThanAWholeTime(): void {
 		// T8a (V3): each line against core's create_lock(), then against
-		// claim(); a line whose second turned while it ran runs again.
+		// claim(); a line whose second turned while it ran runs again. Where
+		// it holds, core answers false and claim() busy, each by itself.
 		$lines = array(
 			'a whole time at TIMEOUT - 1' => array( AB_MCP_Change_Lock::TIMEOUT - 1, '', true ),
 			'a whole time at TIMEOUT'     => array( AB_MCP_Change_Lock::TIMEOUT, '', false ),
@@ -807,7 +858,12 @@ final class ChangeLockTest extends TestCase {
 				}
 				self::assertTrue( $same, "$line, $rule: within one second." );
 				if ( $holds ) {
-					self::assertNotSame( true, $taken, "$line, $rule: it holds." );
+					if ( 'core' === $rule ) {
+						self::assertFalse( $taken, "$line, $rule: it holds." );
+					} else {
+						self::assertInstanceOf( WP_Error::class, $taken, "$line, $rule: it holds." );
+						self::assertSame( 'ab_mcp_change_busy', $taken->get_error_code(), "$line, $rule: it holds, busy." );
+					}
 					self::assertSame( $stood, $after, "$line, $rule: the row stays." );
 				} else {
 					self::assertTrue( $taken, "$line, $rule: taken over." );
@@ -1232,6 +1288,38 @@ final class ChangeLockTest extends TestCase {
 		self::assertSame( $set['value'] ?? false, get_option( AB_MCP_Change_Lock::OPTION ), "$case: get_option() gives the table." );
 	}
 
+	public function testARowOfItsNewValueUnderAnotherOptionIdIsNoRefresh(): void {
+		// keep() after 0 rows (Z3): the row read is its row written anew only
+		// under its own option_id with the new value. Its UPDATE ran in the
+		// filter, then the row is written anew under another option_id with
+		// exactly the value that UPDATE wrote, so that the UPDATE wpdb sends
+		// after it meets 0 rows under the old pair: no, the row of the other
+		// stays as it was set, its own state as before.
+		self::assertTrue( AB_MCP_Change_Lock::take() );
+		$before = self::own();
+		$ran    = null;
+		$wrote  = null;
+		$other  = null;
+		self::at(
+			self::KEEP,
+			static function ( string $sql ) use ( &$ran, &$wrote, &$other ): ?string {
+				global $wpdb;
+				$ran   = $wpdb->query( $sql ); // phpcs:ignore WordPress.DB
+				$wrote = self::row();
+				$other = self::put( (string) ( $wrote['value'] ?? '' ) );
+				return null;
+			}
+		);
+		self::assertFalse( self::armed( 'keep' ), 'new value, another option_id: keep() answers no.' );
+		self::assertSame( 1, $ran, 'Its UPDATE ran in the filter and wrote its row (1).' );
+		self::assertSame( (string) $before['option_id'], $wrote['option_id'] ?? null, 'That UPDATE wrote under its own option_id ...' );
+		self::assertNotSame( $before['value'], $wrote['value'], '... a new value.' );
+		self::assertNotSame( $wrote['option_id'], $other['option_id'] ?? null, 'The row written anew under another option_id ...' );
+		self::assertSame( $wrote['value'], $other['value'] ?? null, '... with exactly the value that UPDATE wrote.' );
+		self::assertSame( $other, self::row(), 'The row of the other stays as it was set.' );
+		self::assertSame( $before, self::own(), 'Its own state as before.' );
+	}
+
 	#[DataProvider( 'rows' )]
 	public function testAReleaseLeavesARowThatIsNotOwn( string $case ): void {
 		// T6 (Z4, Z1): release() deletes only the row that is this request's
@@ -1373,7 +1461,6 @@ final class ChangeLockTest extends TestCase {
 		// option_id an int), proof() in a SELECT: yes only at its own row.
 		// not readable: its reading spoilt, so owns() says no, while the row
 		// in the table is its own. Without its own state proof() gives nothing.
-		global $wpdb;
 		self::as_row( $case );
 		if ( 'not readable' === $case ) {
 			self::spoil( self::READ );
@@ -1384,7 +1471,22 @@ final class ChangeLockTest extends TestCase {
 			self::assertNull( $proof, 'not held: proof() gives nothing (X5).' );
 			return;
 		}
-		self::assertSame( in_array( $case, array( 'own', 'not readable' ), true ) ? '1' : null, $wpdb->get_var( "SELECT 1 FROM DUAL WHERE $proof" ), "$case: proof() holds in a SELECT only at its own row." ); // phpcs:ignore WordPress.DB
+		self::assertIsString( $proof, "$case: proof() gives its condition while its own pair stands." );
+		self::assertNotSame( '', $proof, "$case: proof() never gives ''." );
+		self::assertSame( in_array( $case, array( 'own', 'not readable' ), true ) ? 1 : 0, self::holds_at( $proof, $case ), "$case: proof() holds in a SELECT only at its own row." );
+	}
+
+	public function testWithoutAnOwnPairARowThatCannotBeReadIsNotOwn(): void {
+		// owns() without an own pair (not held), at a reading that cannot be
+		// read (Lock row() null) while a row of another request stands: no,
+		// never null taken for the own pair.
+		$stood = self::taken_over_anew();
+		self::assertNull( self::own(), 'No own pair.' );
+		self::spoil( self::READ );
+		$read = self::armed( 'row' );
+		self::assertNull( $read, 'The reading cannot be read (null).' );
+		self::assertFalse( AB_MCP_Change_Lock::owns( $read ), 'No own pair, not readable: owns() says no.' );
+		self::assertSame( $stood, self::row(), 'The row of the other stays.' );
 	}
 
 	#[DataProvider( 'writes' )]
@@ -1410,19 +1512,21 @@ final class ChangeLockTest extends TestCase {
 			'release and take'     => array( 'release_lock', 'create_lock' ),
 			default                => array( $case ),
 		};
-		list( $answers, $sent ) = self::watched( static fn(): array => array_map( static fn( string $way ): mixed => self::by_name( $way, 'same second' === $case ? $s : null ), $ways ) );
+		// later: the later second fixed before the call, given to by_name() and compared exactly.
+		$later                  = 'later' === $case ? time() : null;
+		list( $answers, $sent ) = self::watched( static fn(): array => array_map( static fn( string $way ): mixed => self::by_name( $way, 'same second' === $case ? $s : $later ), $ways ) );
 		$row                    = self::row();
 		match ( $case ) {
 			'release_lock', 'delete'       => self::assertNull( $row, "$case: no row stands." ),
 			'takeover', 'release and take' => self::assertNotSame( $id, $row['option_id'], "$case: core's row, another option_id." ),
-			default                        => self::assertSame( array( $id, 'later' === $case ? $row['value'] : (string) $s ), array( $row['option_id'], $row['value'] ), "$case: the same option_id, a whole time written by the name." ),
+			default                        => self::assertSame( array( $id, (string) ( 'later' === $case ? $later : $s ) ), array( $row['option_id'], $row['value'] ), "$case: the same option_id, a whole time written by the name." ),
 		};
-		self::owns_nothing( $case );
+		self::owns_nothing( $case, true );
 		self::assertIsString( AB_MCP_Change_Lock::proof(), "$case: its own state stands." );
 		$step = \AB_MCP_Sync_Run::update_step( $run, 1, array( 'state' => 'done' ), 'begun', true );
 		self::assertSame( array( 'ab_mcp_sync_run_lock_lost', 'begun' ), array( $step instanceof WP_Error ? $step->get_error_code() : $step, \AB_MCP_Sync_Run::step( $run, 1 )['state'] ), "$case: a step with a wish is not written." );
 		self::assertFalse( self::armed( 'keep' ), "$case: keep() answers no." );
-		self::owns_nothing( "$case, keep()" );
+		self::owns_nothing( "$case, keep()", true );
 		self::assertSame( $row, self::row(), "$case: keep() leaves the row." );
 		self::assertSame( ! in_array( $case, array( 'later', 'same second' ), true ), AB_MCP_Change_Lock::release(), "$case: release() answers after 2.3." );
 		self::assertSame( $row, self::row(), "$case: release() leaves the row with its option_id and value." );
@@ -1694,8 +1798,9 @@ final class ChangeLockTest extends TestCase {
 		// and wpdb sends it again, so it answers 0 rows. Only false ends the
 		// try; the INSERT IGNORE follows. 1. The lock on a new row of its own.
 		$expired = self::put( (string) ( time() - AB_MCP_Change_Lock::TIMEOUT - 100 ) );
-		self::at( self::OVER, self::twice() );
+		self::at( self::OVER, self::twice( $runs ) );
 		self::assertTrue( self::take() );
+		self::assertSame( array( 1 ), $runs, '1: the filter met the DELETE of the takeover, once; it ran there first and removed the expired row (1).' );
 		self::assertNotSame( $expired['option_id'], self::row()['option_id'], '1: a new row.' );
 		self::held_on_its_row( '1' );
 		// 2. Another request writes its row after the first DELETE, within the
@@ -1773,8 +1878,9 @@ final class ChangeLockTest extends TestCase {
 		// its new value under its own option_id is its row written anew.
 		self::assertTrue( AB_MCP_Change_Lock::take() );
 		$was = self::row()['value'];
-		self::at( self::KEEP, self::twice() );
+		self::at( self::KEEP, self::twice( $runs ) );
 		self::assertTrue( self::armed( 'keep' ), '3: keep() answers yes.' );
+		self::assertSame( array( 1 ), $runs, '3: the filter met its UPDATE, once; it ran there first and wrote its row (1).' );
 		$row = self::row();
 		self::assertNotSame( $was, $row['value'], '3: its row carries a new value.' );
 		self::assertSame( array( 'option_id' => (int) $row['option_id'], 'value' => $row['value'] ), self::own(), '3: own() carries the value of the row.' );
@@ -1811,9 +1917,10 @@ final class ChangeLockTest extends TestCase {
 		self::assertTrue( AB_MCP_Change_Lock::take() );
 		self::touched( AB_MCP_Change_Lock::HEARTBEAT );
 		$before = self::row();
-		self::at( self::KEEP, self::twice() );
+		self::at( self::KEEP, self::twice( $runs ) );
 		AB_MCP_Change_Lock::touch();
 		remove_all_filters( 'query' );
+		self::assertSame( array( 1 ), $runs, '3t: the filter met the UPDATE of its first touch(), once; it ran there first and wrote its row (1).' );
 		$row = self::row();
 		self::assertSame( array( 'option_id' => (int) $row['option_id'], 'value' => $row['value'] ), self::own(), '3t: own() carries the value of the row.' );
 		self::assertSame( array( $row['value'], false, false ), self::cache(), '3t: the cache follows, read from the cache alone.' );
@@ -2120,7 +2227,7 @@ final class ChangeLockTest extends TestCase {
 			self::assertFalse( self::armed( 'keep' ), 'sibling way: keep() answers no where its answer and the reading are lost.' );
 			self::earlier( $was );
 		} else {
-			self::at( self::KEEP, self::twice() );
+			self::at( self::KEEP, self::twice( $runs ) );
 		}
 		self::at(
 			self::READ,
@@ -2133,6 +2240,9 @@ final class ChangeLockTest extends TestCase {
 			}
 		);
 		self::assertFalse( self::armed( 'keep' ), "$case: keep() answers no." );
+		if ( 'sibling way' !== $case ) {
+			self::assertSame( array( 1 ), $runs, "$case: the filter met its UPDATE, once; it ran there first and wrote its row (1)." );
+		}
 		self::assertNull( self::own(), "$case: no own state." );
 		self::assertNull( AB_MCP_Change_Lock::proof(), "$case: proof() gives nothing." );
 		self::assertFalse( AB_MCP_Change_Lock::held(), "$case: not held." );

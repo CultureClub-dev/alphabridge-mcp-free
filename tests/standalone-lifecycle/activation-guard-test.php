@@ -1707,7 +1707,15 @@ ok( ! is_wp_error( $r ) && is_plugin_active( $c2 ), 'C2 counter-check: a note ol
 
 ab_reset_activation();
 $c3 = ab_new_plugin( 'broken', 'AB_FATAL_LOAD' );
-$r  = AB_MCP_Tools_Plugins_Themes_Manage::activate_plugin( array( 'plugin' => $c3 ) );
+// At the entry of the first test request: the lock held, and the row as the lock reads it (row()) its own (owns()).
+$at_probe               = null;
+$GLOBALS['ab_on_probe'] = static function () use ( &$at_probe ) {
+	if ( null === $at_probe ) {
+		$at_probe = array( AB_MCP_Change_Lock::held(), AB_MCP_Change_Lock::owns( AB_MCP_Change_Lock::row() ) );
+	}
+};
+$r = AB_MCP_Tools_Plugins_Themes_Manage::activate_plugin( array( 'plugin' => $c3 ) );
+unset( $GLOBALS['ab_on_probe'] );
 $last_probe = -1;
 foreach ( $GLOBALS['ab_events'] as $i => $e ) {
 	if ( 0 === strpos( $e, 'probe:' ) ) {
@@ -1720,6 +1728,7 @@ $released = array_keys( array_filter( $GLOBALS['ab_events'], static function ( $
 ok( 'ab_mcp_activation_rolled_back' === ab_code( $r ) && ab_in_order_a( array( 'wpdb:insert:1', 'probe:home', 'activate_plugin:' . $c3, 'deactivate_plugins:' . $c3 ) ), 'C3 taken back: the lock was taken before the test requests' );
 ok( 1 === count( ab_events_like( 'wpdb:insert:' ) ) && 1 === count( $released ) && $released[0] > $last_probe, 'C3 taken once and given back once, after the control round' );
 ok( false === get_option( $lock ) && ! AB_MCP_Change_Lock::held(), 'C3 free after the answer' );
+ok( array( true, true ) === $at_probe, 'C3 at the first test request the lock is held and the row read is its own (held(), owns())' );
 
 ab_reset_activation();
 ab_new_theme( 'shiny' );

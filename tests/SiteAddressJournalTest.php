@@ -204,13 +204,16 @@ final class SiteAddressJournalTest extends TestCase {
 		self::define_upgrader();
 		$raw = self::record();
 		self::store( $raw );
-		$GLOBALS['ab_test_lock_free'] = false;
+		// The row of another request, set once before the first reading; its value kept here, apart from the table.
+		$other                         = (string) time();
+		$GLOBALS['ab_test_lock_other'] = $other;
+		$GLOBALS['ab_test_lock_free']  = false;
 
 		self::assertSame( 'busy', AB_MCP_Site_Address_Journal::close( hash( 'sha256', $raw ) ) );
 		self::assertSame( $raw, get_option( AB_MCP_Site_Address_Journal::OPTION ) );
 		self::assertNotContains( 'release', $GLOBALS['ab_test_lock_log'], "Another request's lock is not given back." );
 		self::assertSame( array( 'row', 'row' ), $GLOBALS['ab_test_lock_log'], 'Read only: no DELETE under its value, no INSERT. Two readings: the first by claim(), the second that of the time the refusal names (held_elsewhere(), after the cache of the option was left as not known; F9).' );
-		self::assertSame( $GLOBALS['ab_test_lock_other'], get_option( AB_MCP_Change_Lock::OPTION ), "Another request's lock stays." );
+		self::assertSame( $other, get_option( AB_MCP_Change_Lock::OPTION ), "Another request's lock stays as it was set before the first reading." );
 	}
 
 	/**
@@ -661,6 +664,26 @@ final class SiteAddressJournalTest extends TestCase {
 		self::store( $raw );
 		update_option( AB_MCP_Change_Lock::OPTION, (string) ( time() - AB_MCP_Change_Lock::TIMEOUT + 1 ) );
 		self::assertSame( 'busy', AB_MCP_Site_Address_Journal::close( hash( 'sha256', $raw ) ), 'Within the timeout it runs.' );
+	}
+
+	/**
+	 * Without core's upgrader (no WP_Upgrader in this process, none to load)
+	 * there is no lock to take: take() counts the hold all the same, without a
+	 * row and without a command of the lock, so that release() pairs with it.
+	 */
+	#[RunInSeparateProcess]
+	#[PreserveGlobalState( false )]
+	public function testWithoutCoresUpgraderTheLockIsCountedWithoutARow(): void {
+		$GLOBALS['ab_test_lock_log'] = array();
+		self::assertFalse( class_exists( 'WP_Upgrader', false ), 'No upgrader in this process.' );
+		self::assertFileDoesNotExist( ABSPATH . 'wp-admin/includes/class-wp-upgrader.php', 'None to load.' );
+		self::assertTrue( AB_MCP_Change_Lock::take(), 'take() answers yes.' );
+		self::assertTrue( AB_MCP_Change_Lock::held(), 'Held: counted without a row.' );
+		self::assertNull( ( new ReflectionMethod( AB_MCP_Change_Lock::class, 'own' ) )->invoke( null ), 'No own pair.' );
+		self::assertSame( array(), $GLOBALS['ab_test_lock_log'], 'No command of the lock.' );
+		self::assertFalse( get_option( AB_MCP_Change_Lock::OPTION ), 'No row of the lock written.' );
+		self::assertTrue( AB_MCP_Change_Lock::release(), 'release() pairs with it.' );
+		self::assertFalse( AB_MCP_Change_Lock::held(), 'Given back.' );
 	}
 
 	/**

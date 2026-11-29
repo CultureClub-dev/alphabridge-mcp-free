@@ -5646,21 +5646,31 @@ final class SyncRunTest extends TestCase {
 		// that of site 2 (<base prefix>2_options), holding the row of the
 		// lock under the same name, option_id and value as the own row of
 		// the main site. While that row is the own, proof() holds; with it
-		// gone, the same row of the subsite does not make it hold.
+		// gone, the same row of the subsite does not make it hold. Each SELECT
+		// with the condition of proof() is counted strictly (query()) and runs
+		// without an error.
 		global $wpdb;
 		$sub   = $wpdb->base_prefix . '2_options';
-		$holds = static fn(): ?string => $wpdb->get_var( 'SELECT 1 FROM DUAL WHERE ' . \AB_MCP_Change_Lock::proof() ); // phpcs:ignore WordPress.DB
+		$holds = static function () use ( $wpdb ): mixed {
+			$proof = \AB_MCP_Change_Lock::proof();
+			self::assertIsString( $proof, 'proof() gives its condition while its own pair stands.' );
+			self::assertNotSame( '', $proof, "proof() never gives ''." );
+			$wpdb->last_error = '';
+			$rows             = $wpdb->query( 'SELECT 1 FROM DUAL WHERE ' . $proof ); // phpcs:ignore WordPress.DB
+			self::assertSame( '', $wpdb->last_error, 'The SELECT with the condition of proof() ran.' );
+			return $rows;
+		};
 		$row   = static fn( string $table ): ?array => $wpdb->get_row( $wpdb->prepare( "SELECT option_id, option_value FROM `$table` WHERE option_name = %s", \AB_MCP_Change_Lock::OPTION ), ARRAY_A ); // phpcs:ignore WordPress.DB
 		self::assertTrue( \AB_MCP_Change_Lock::take() );
 		try {
 			self::assertTrue( $wpdb->query( "CREATE TABLE `$sub` LIKE `{$wpdb->options}`" ) ); // phpcs:ignore WordPress.DB
 			self::assertSame( 1, $wpdb->query( $wpdb->prepare( "INSERT INTO `$sub` SELECT * FROM `{$wpdb->options}` WHERE option_name = %s", \AB_MCP_Change_Lock::OPTION ) ) ); // phpcs:ignore WordPress.DB
 			self::assertSame( $row( $wpdb->options ), $row( $sub ), 'The subsite has the same row: name, option_id, value.' );
-			self::assertSame( '1', $holds(), 'The row of the main site holds.' );
+			self::assertSame( 1, $holds(), 'The row of the main site holds.' );
 			delete_option( \AB_MCP_Change_Lock::OPTION );
 			self::assertNull( $row( $wpdb->options ), 'The row of the main site is gone.' );
 			self::assertNotNull( $row( $sub ), 'That of the subsite stays.' );
-			self::assertNull( $holds(), 'The same row of the subsite does not hold.' );
+			self::assertSame( 0, $holds(), 'The same row of the subsite does not hold.' );
 		} finally {
 			$wpdb->query( "DROP TABLE IF EXISTS `$sub`" ); // phpcs:ignore WordPress.DB
 			\AB_MCP_Change_Lock::release();

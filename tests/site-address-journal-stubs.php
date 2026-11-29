@@ -34,6 +34,8 @@ final class AbTestJournalWpdb {
 	public $fail = array();
 	/** @var string[] Names whose count (only) fails so. */
 	public $fail_count = array();
+	/** @var bool Whether the row of another request was set before the first reading (ab_test_lock_free false); once only. */
+	private $other_set = false;
 
 	public function db_version() {
 		return '8.0.36';
@@ -55,7 +57,9 @@ final class AbTestJournalWpdb {
 	/**
 	 * A command of claim() on the lock's row, as lock-rows.php answers it.
 	 * ab_test_lock_free false: another request takes the lock just before
-	 * the first read (a fresh row, its value in ab_test_lock_other);
+	 * the first read, once (a fresh row, its value the test set in
+	 * ab_test_lock_other); the readings after it find the row as it stands,
+	 * this stand-in never sets it again;
 	 * ab_test_on_lock: what another request does just before this one is
 	 * granted the lock, when claim() finds its row again.
 	 *
@@ -68,9 +72,9 @@ final class AbTestJournalWpdb {
 		$found           = AB_Test_Lock_Rows::form( $query, $this->options );
 		if ( null !== $found ) {
 			$GLOBALS['ab_test_lock_log'][] = $found[0];
-			if ( 'row' === $found[0] && false === ( $GLOBALS['ab_test_lock_free'] ?? true ) ) {
-				$GLOBALS['ab_test_lock_other'] = (string) time();
-				$this->put( $found[1][0], $GLOBALS['ab_test_lock_other'] );
+			if ( 'row' === $found[0] && false === ( $GLOBALS['ab_test_lock_free'] ?? true ) && ! $this->other_set ) {
+				$this->other_set = true;
+				$this->put( $found[1][0], (string) $GLOBALS['ab_test_lock_other'] );
 			}
 			if ( 'id' === $found[0] && is_callable( $GLOBALS['ab_test_on_lock'] ?? null ) ) {
 				( $GLOBALS['ab_test_on_lock'] )();
