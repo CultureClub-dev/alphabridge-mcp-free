@@ -543,7 +543,7 @@ return array(
 		'search'  => "\t\t\tif ( true !== \$claimed ) {\n\t\t\t\treturn \$claimed;\n\t\t\t}\n",
 		'replace' => "/* removed */\n",
 		'run'     => $it( 'ChangeLockTest', 'testAnAcquisitionWhoseRowCannotBeReadTakesNoLock' ),
-		'expect'  => '/TakesNoLock\\s+Failed asserting that a boolean is an instance of class WP_Error\\./',
+		'expect'  => '/no row: create\\(\\) passes on the error of the first lock read\\./',
 	),
 	array(
 		'id'      => 'sperre/n1-ohne-upgrader',
@@ -556,11 +556,11 @@ return array(
 	),
 	array(
 		'id'      => 'sperre/n1-naechster-heartbeat',
-		'clause'  => 'keep(): the new value carries the seconds of its own value + 1 at least, not only the clock + 1, so that a holder that only touches raises the stored seconds at its next heartbeat too, after its first touch() wrote them ahead of the clock (X1; binding 5, case 3t; core promise 1)',
+		'clause'  => 'touch(): every due heartbeat writes the row anew, the next one under the pair its first refresh left too, so that a holder that only touches raises the stored seconds at its next heartbeat as well (X1; binding 5, case 3t; core promise 1)',
 		'file'    => $cl,
-		'search'  => '$value = max( time(), (int) self::seconds( $own[\'value\'] ) + 1 ) . \'.\' . self::$id;',
-		'replace' => '$value = max( time() + 1, (int) self::seconds( $own[\'value\'] ) ) . \'.\' . self::$id;',
+		'search'  => "\t\tself::\$touched = time();\n\t\tself::keep();\n",
+		'replace' => "\t\tself::\$touched = time();\n\t\tstatic \$first = null;\n\t\tif ( null !== \$first && self::\$own === \$first ) {\n\t\t\treturn;\n\t\t}\n\t\tif ( self::keep() && null === \$first ) {\n\t\t\t\$first = self::\$own;\n\t\t}\n",
 		'run'     => $it( 'ChangeLockTest', 'testAHolderThatOnlyTouchesGoesOnRefreshingAfterAnUpdateSentTwice' ),
-		'expect'  => '/3t, touch [12]: the seconds rise\\./',
+		'expect'  => '/3t, touch 1: the seconds rise\\./',
 	),
 );

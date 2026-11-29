@@ -101,10 +101,11 @@
  * db_error() at the reads and writes of the runs, the budget of a long
  * check over calls (a site with thousands of objects), the probe of a
  * published object and the PHP probe (a test replaces the probe, the real
- * request is the live probe), the lock busy (a second request of the same
- * site holding the lock at that moment; the lock itself is held by its own
- * tests), and the texts of refusals (AnswerWayTest holds that each names a
- * way); GRENZEN-LAUF.md.
+ * request is the live probe), and the lock busy (a second request of the
+ * same site holding the lock at that moment; the lock itself is held by its
+ * own tests); GRENZEN-LAUF.md. The list binds the choice of the step or run
+ * refusal in lock_lost(). AnswerWayTest checks that each refusal names a
+ * way forward.
  *
  * @package AlphaBridge_MCP
  */

@@ -264,13 +264,14 @@ e('n1-claim-falsch', "claim(): a row whose value reads as false ('' or '0') hold
   r'(empty|zero): take\(\) does not take it over\.')
 e('n1-create-fehler', 'create(): an acquisition claim() refuses is passed on as it is, so that take() holds nothing after a refusal of the database (2.3)', CL,
   "\t\t\tif ( true !== $claimed ) {\n\t\t\t\treturn $claimed;\n\t\t\t}\n", '', 'lock', T24,
-  r'TakesNoLock\s+Failed asserting that a boolean is an instance of class WP_Error\.')
+  r'no row: create\(\) passes on the error of the first lock read\.')
 e('n1-ohne-upgrader', "create(): without core's upgrader the lock is counted all the same, without a row, so that its caller holds it and release() pairs with it", CL,
   "\t\tself::$depth   = 1;\n\t\tself::$touched = time();\n\t\tself::forget_active();\n", "\t\tself::$touched = time();\n\t\tself::forget_active();\n", 'journal', TU,
   r'Held: counted without a row\.')
-e('n1-naechster-heartbeat', "keep(): the new value carries the seconds of its own value + 1 at least, not only the clock + 1, so that a holder that only touches raises the stored seconds at its next heartbeat too, after its first touch() wrote them ahead of the clock (X1; binding 5, case 3t; core promise 1)", CL,
-  "$value = max( time(), (int) self::seconds( $own['value'] ) + 1 ) . '.' . self::$id;", "$value = max( time() + 1, (int) self::seconds( $own['value'] ) ) . '.' . self::$id;", 'lock', R3T,
-  r'3t, touch [12]: the seconds rise\.')
+e('n1-naechster-heartbeat', "touch(): every due heartbeat writes the row anew, the next one under the pair its first refresh left too, so that a holder that only touches raises the stored seconds at its next heartbeat as well (X1; binding 5, case 3t; core promise 1)", CL,
+  "\t\tself::$touched = time();\n\t\tself::keep();\n",
+  "\t\tself::$touched = time();\n\t\tstatic $first = null;\n\t\tif ( null !== $first && self::$own === $first ) {\n\t\t\treturn;\n\t\t}\n\t\tif ( self::keep() && null === $first ) {\n\t\t\t$first = self::$own;\n\t\t}\n", 'lock', R3T,
+  r'3t, touch 1: the seconds rise\.')
 
 # ------------------------------------------------ check and write
 src = {f: open(os.path.join(ROOT, f)).read() for f in VAR}

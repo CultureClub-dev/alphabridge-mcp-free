@@ -425,8 +425,8 @@ final class ChangeLockTest extends TestCase {
 	}
 
 	/** The answer of take() for a database that refused the lock; its message. */
-	private static function failed( mixed $taken ): string {
-		self::assertInstanceOf( WP_Error::class, $taken );
+	private static function failed( mixed $taken, string $message = '' ): string {
+		self::assertInstanceOf( WP_Error::class, $taken, $message );
 		self::assertSame( 'ab_mcp_change_failed', $taken->get_error_code(), $taken->get_error_message() );
 		self::assertStringStartsWith( self::FAILED, $taken->get_error_message() );
 		self::assertNotSame( '', (string) ( $taken->get_error_data()['db_error'] ?? '' ), 'The error of the database in its data.' );
@@ -982,7 +982,7 @@ final class ChangeLockTest extends TestCase {
 		foreach ( array( 'no row' => null, 'an expired row' => (string) ( time() - AB_MCP_Change_Lock::TIMEOUT - 100 ) ) as $case => $value ) {
 			$stood = null === $value ? null : self::put( $value );
 			self::spoil( self::READ );
-			self::assertStringNotContainsString( self::LEFT, self::failed( self::take() ), $case );
+			self::assertStringNotContainsString( self::LEFT, self::failed( self::take(), "$case: create() passes on the error of the first lock read." ), $case );
 			self::assertNull( AB_MCP_Change_Lock::proof(), "1, $case: proof() gives nothing." );
 			self::assertSame( $stood, self::row(), "1, $case: nothing written." );
 			AB_MCP_Change_Lock::release_all();
