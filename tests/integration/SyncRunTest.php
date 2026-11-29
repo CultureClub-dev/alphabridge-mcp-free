@@ -114,6 +114,7 @@ final class SyncRunTest extends TestCase {
 	}
 
 	protected function tearDown(): void {
+		self::s4_restore();
 		if ( null === $this->docroot_before ) {
 			unset( $_SERVER['DOCUMENT_ROOT'] );
 		} else {
@@ -1662,6 +1663,66 @@ final class SyncRunTest extends TestCase {
 		self::assertSame( 'active', AB_MCP_Sync_Pairs::find_live( $source, 'post', (string) $live( $s3 ) )['state'] );
 		self::assertNull( AB_MCP_Sync_Run::open_run(), 'The site is free.' );
 		self::assertSame( 'open', self::begun( self::planned( array( $name_of[ $live( $s1 ) ] ) )['args'] )['state'], 'A new run begins (the first object, back here and still changed on staging).' );
+	}
+
+	public function testARunCallWhoseLockCannotBeTakenSaysTheDatabaseError(): void {
+		// T27 of part 2a of the lock for changes (A3): the database refuses
+		// the lock (the first reading of its row in claim() fails, as in T24
+		// of ChangeLockTest). 1. A call that changes the run, through
+		// under_lock() (wp_site_push next): the code of take() with what does
+		// not happen before its sentence, not the sentence of a lock another
+		// request holds; nothing changed. 2. A reading call through settle()
+		// with a step begun: its error comes back, not 'running'; nothing
+		// changed. Without the fault each call goes.
+		self::pair();
+		$a = self::pages_on_a( array( 'contact' => 'Write to us.', 'about' => 'About us.' ) );
+		$b = self::pages_on_b( array( 'contact' => 'Write to us.', 'about' => 'About us.' ) );
+		self::paired( self::staged() );
+		self::change_on_b( $b['contact'], 'contact', 'Write to us on staging.' );
+		self::change_on_b( $b['about'], 'about', 'About us, on staging.' );
+		$run_id = (int) self::begun( self::planned( array( 'contact', 'about' ) )['args'] )['run_id'];
+		$pages  = array( (int) $a['contact'], (int) $a['about'] );
+		$failed = static function ( callable $call ) {
+			global $wpdb;
+			add_filter(
+				'query',
+				static function ( $sql ) {
+					return 0 === strpos( (string) $sql, 'SELECT option_id, option_value FROM ' ) && false !== strpos( (string) $sql, \AB_MCP_Change_Lock::OPTION ) ? 'SPOILT ' . $sql : $sql;
+				}
+			);
+			$quiet = $wpdb->suppress_errors( true );
+			try {
+				return $call();
+			} finally {
+				$wpdb->suppress_errors( $quiet );
+				remove_all_filters( 'query' );
+			}
+		};
+		$was  = self::untouched( $run_id, $pages );
+		$text = self::refused( $failed( static fn() => self::gated( 'wp_site_push', array( 'action' => 'next', 'run_id' => $run_id ) ) ), 'ab_mcp_change_failed' );
+		self::assertStringStartsWith( sprintf( 'Run %d takes no step. Not started: the database refused a read or write of AlphaBridge\'s lock', $run_id ), $text );
+		self::assertStringNotContainsString( 'The lock of the write boundary is held', $text );
+		self::assertSame( $was, self::untouched( $run_id, $pages ), '1: nothing changed.' );
+		self::assertFalse( \AB_MCP_Change_Lock::held() );
+		self::assertSame( 'done', self::next( $run_id )['step']['state'], '1: without the fault the call goes (the check).' );
+		$seq = 0;
+		foreach ( AB_MCP_Sync_Run::steps( $run_id ) as $step ) {
+			if ( 'write' === $step['op'] && 'planned' === $step['state'] ) {
+				$seq = (int) $step['seq'];
+				break;
+			}
+		}
+		self::assertTrue( AB_MCP_Sync_Run::update_step( $run_id, $seq, array( 'state' => 'begun' ), 'planned' ) );
+		$was     = self::untouched( $run_id, $pages );
+		$settled = $failed( static fn() => AB_MCP_Sync_Run::settle( AB_MCP_Sync_Run::get( $run_id ) ) );
+		self::assertStringStartsWith( 'Not started: the database refused a read or write', self::refused( $settled, 'ab_mcp_change_failed' ), '2: the error comes back, not running.' );
+		self::assertSame( $was, self::untouched( $run_id, $pages ), '2: the run and its steps as they were.' );
+		self::assertFalse( \AB_MCP_Change_Lock::held() );
+		$settled = AB_MCP_Sync_Run::settle( AB_MCP_Sync_Run::get( $run_id ) );
+		self::assertIsArray( $settled, is_wp_error( $settled ) ? $settled->get_error_message() : '' );
+		self::assertSame( 'interrupted', $settled['state'], '2: without the fault, the step a request that ended left.' );
+		self::assertArrayNotHasKey( 'running', $settled );
+		self::assertFalse( \AB_MCP_Change_Lock::held() );
 	}
 
 	public function testACallThatChangesARunIsRefusedAsBusyWithoutAnyChangeWhileAnotherRequestHoldsTheLock(): void {
@@ -5110,6 +5171,806 @@ final class SyncRunTest extends TestCase {
 				self::assertFalse( AB_MCP_Sync_Said::knows( $text ), 'Known to Said, yet English: ' . $text );
 			}
 		}
+	}
+
+	/* ------------------------------ S4: the condition of the lock (3-0) */
+
+	/** S4: how the waiting command ends at the wait limit of its session: rows, error number, error text. */
+	private const S4_WAITED = array( false, 1205, 'Lock wait timeout exceeded; try restarting transaction' );
+
+	/** @var array|null S4: the other connection and what both connections had first (s4_restore()). */
+	private static $s4 = null;
+
+	public function testTheUpdateOfAStepWithTheConditionOfTheLockWaitsForATakeoverNotDoneAndATakeoverWaitsBehindIt(): void {
+		// S4 of part 3 of the lock for changes (3-0): the update of a step
+		// from begun, with AND and the condition of AB_MCP_Change_Lock::
+		// proof(), as the product sends it since 3-2: AB_MCP_Sync_Run::
+		// update_step() asked for the own row (s4_update(); in 3-0 built by
+		// hand); another connection in this process (as between() of
+		// SyncPairsTest); each case on a step begun under the own lock.
+		// Case 1: nothing in between, 1 row. Case 2: the other connection
+		// takes the row of the lock over before the command begins, 0 rows.
+		// Way 1: the update waits for a takeover whose transaction is open;
+		// way 2: a takeover waits behind the update whose transaction is
+		// open; the waiting command ends with the error of the wait limit of
+		// its session (S4_WAITED), so the condition is not read from a
+		// snapshot. All in the levels the connections have; then both ways
+		// under READ COMMITTED, bound the same (proof() reads the row with a
+		// shared lock), and both in the report (s4_report()). Measured on
+		// this database and engine only; it holds the form of the command.
+		global $wpdb;
+		$report = self::s4_open();
+		try {
+			$run_id           = self::s4_run();
+			$own              = self::s4_begun( $run_id, 1 );
+			$report['case 1'] = self::s4_update( $run_id, 1 );
+			self::assertSame( array( 1, 0, '' ), $report['case 1'], 'Case 1: nothing in between, 1 row.' );
+			self::assertSame( array( 'done', $own ), array( self::s4_state( $run_id, 1 ), self::s4_row() ), 'Case 1: the step done, the row of the lock the own.' );
+			self::s4_end();
+			$own    = self::s4_begun( $run_id, 2 );
+			$before = 'UPDATE `' . AB_MCP_Sync_Schema::table( 'steps' ) . '` SET ';
+			$taken  = null;
+			$filter = static function ( $query ) use ( $before, &$taken ) {
+				if ( null === $taken && 0 === strpos( (string) $query, $before ) ) {
+					$taken = self::s4_take_over();
+				}
+				return $query;
+			};
+			add_filter( 'query', $filter );
+			try {
+				$report['case 2'] = self::s4_update( $run_id, 2 );
+			} finally {
+				remove_filter( 'query', $filter );
+			}
+			$row = self::s4_row();
+			self::assertSame( array( 0, 0, '' ), $report['case 2'], 'Case 2: taken over before the command began, 0 rows.' );
+			self::assertSame( array( 'begun', $taken ), array( self::s4_state( $run_id, 2 ), $row[1] ), 'Case 2: the step stays begun; the other command ran.' );
+			self::assertNotSame( $own[0], $row[0], 'Case 2: another option_id.' );
+			self::assertNotSame( $own[1], $row[1], 'Case 2: another value.' );
+			self::s4_end();
+			foreach ( array( 1 => 3, 2 => 4 ) as $way => $seq ) {
+				$own                = self::s4_begun( $run_id, $seq );
+				$report["way $way"] = self::s4_way( $way, $run_id, $seq );
+				self::assertSame( self::S4_WAITED, $report["way $way"], "Way $way: the waiting command ends with the error of the wait limit." );
+				self::assertSame( array( 'begun', $own ), array( self::s4_state( $run_id, $seq ), self::s4_row() ), "Way $way: the step stays begun, the row of the lock the own." );
+				self::s4_end();
+			}
+			foreach ( array( $wpdb, self::$s4['other'] ) as $db ) {
+				self::assertSame( 0, $db->query( 'SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED' ) );
+				self::assertSame( 'READ-COMMITTED', self::s4_read( $db )['level'], 'READ COMMITTED, read back.' );
+			}
+			foreach ( array( 1 => 5, 2 => 6 ) as $way => $seq ) {
+				$own  = self::s4_begun( $run_id, $seq );
+				$sent = self::s4_way( $way, $run_id, $seq );
+				$report[ "read committed, way $way" ] = array( $sent, self::s4_state( $run_id, $seq ), self::s4_row() );
+				self::assertSame( self::S4_WAITED, $sent, "Read committed, way $way: the waiting command ends with the error of the wait limit." );
+				self::assertSame( array( 'begun', $own ), array( self::s4_state( $run_id, $seq ), self::s4_row() ), "Read committed, way $way: the step stays begun, the row of the lock the own." );
+				self::s4_end();
+			}
+		} finally {
+			self::s4_report( $report );
+			self::s4_restore();
+		}
+	}
+
+	/**
+	 * S4: the other connection (as between() of SyncPairsTest), the errors
+	 * of wpdb unsaid on both (as in T27); what both had first (level, wait
+	 * limit), the engine of both tables and the database, for the report.
+	 */
+	private static function s4_open(): array {
+		global $wpdb;
+		$other = new \wpdb( DB_USER, DB_PASSWORD, DB_NAME, DB_HOST );
+		$other->suppress_errors( true );
+		self::$s4 = array(
+			'other' => $other,
+			'quiet' => $wpdb->suppress_errors( true ),
+			'first' => array( 'main' => self::s4_read( $wpdb ), 'other' => self::s4_read( $other ) ),
+		);
+		$engine   = static fn( string $table ): string => (string) $wpdb->get_var( $wpdb->prepare( 'SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s', $table ) );
+		$report   = array(
+			'database' => $wpdb->get_row( 'SELECT VERSION() AS version, @@version_comment AS comment', ARRAY_A ),
+			'engines'  => array( 'options' => $engine( $wpdb->options ), 'steps' => $engine( AB_MCP_Sync_Schema::table( 'steps' ) ) ),
+			'first'    => self::$s4['first'],
+		);
+		self::assertSame( array( 'options' => 'InnoDB', 'steps' => 'InnoDB' ), $report['engines'], 'S4 needs an engine with locks of rows.' );
+		return $report;
+	}
+
+	/** @return array{level:string,wait:string} S4: the level and the wait limit of the session of $db. */
+	private static function s4_read( \wpdb $db ): array {
+		return (array) $db->get_row( 'SELECT @@SESSION.transaction_isolation AS level, @@SESSION.innodb_lock_wait_timeout AS wait', ARRAY_A );
+	}
+
+	/** S4: the wait limit of the session of $db set and read back. */
+	private static function s4_limit( \wpdb $db, int $wait ): void {
+		self::assertSame( 0, $db->query( $db->prepare( 'SET SESSION innodb_lock_wait_timeout = %d', $wait ) ) );
+		self::assertSame( (string) $wait, self::s4_read( $db )['wait'], 'S4: the wait limit, read back.' );
+	}
+
+	/** S4: a run of six steps, each planned. */
+	private static function s4_run(): int {
+		$made = AB_MCP_Sync_Run::create(
+			array(
+				'type'        => 'push',
+				'source_id'   => 's4',
+				'key_id'      => 's4',
+				'pair_print'  => str_repeat( 'a', 64 ),
+				'report_hash' => str_repeat( 'a', 64 ),
+				'plan_hash'   => str_repeat( 'a', 64 ),
+				'user_id'     => self::admin(),
+				'connection'  => AB_MCP_Sync_Run::connection(),
+				'expires'     => time() + 3600,
+				'budget'      => array( 'bytes' => 0 ),
+				'plan'        => array( 'reverts' => array(), 'items' => array() ),
+			),
+			array_fill( 0, 6, array( 'op' => 'check', 'phase' => 0, 'depends' => array() ) )
+		);
+		self::assertIsArray( $made, is_wp_error( $made ) ? $made->get_error_message() : '' );
+		return (int) $made['run_id'];
+	}
+
+	/**
+	 * S4: the lock taken, the step $seq begun under it.
+	 *
+	 * @return array{0:string,1:string} The own row of the lock: option_id, value.
+	 */
+	private static function s4_begun( int $run_id, int $seq ): array {
+		self::assertTrue( \AB_MCP_Change_Lock::take() );
+		self::assertTrue( AB_MCP_Sync_Run::update_step( $run_id, $seq, array( 'state' => 'begun' ), 'planned' ) );
+		return self::s4_row();
+	}
+
+	/** S4: the lock given back, a row another connection left removed. */
+	private static function s4_end(): void {
+		self::assertTrue( \AB_MCP_Change_Lock::release() );
+		delete_option( \AB_MCP_Change_Lock::OPTION );
+	}
+
+	/**
+	 * S4: the step $seq from begun to done through AB_MCP_Sync_Run::
+	 * update_step() asked for the own row (3-2): its one UPDATE carries AND
+	 * and the condition of AB_MCP_Change_Lock::proof(). Rows, error number
+	 * and text of that UPDATE are read before the next command of $wpdb
+	 * (the reading of the step after 0 rows) or after the call; its answer
+	 * goes with them: true for 1 row, lock_lost() for 0, db_error() with
+	 * the text of the database for an error.
+	 *
+	 * @return array{0:int|false,1:int,2:string} Rows, error number, error text.
+	 */
+	private static function s4_update( int $run_id, int $seq ): array {
+		global $wpdb;
+		$table  = AB_MCP_Sync_Schema::table( 'steps' );
+		$sent   = array();
+		$got    = null;
+		$filter = static function ( $query ) use ( $table, &$sent, &$got ) {
+			global $wpdb;
+			if ( 0 === strpos( (string) $query, 'UPDATE `' . $table . '` SET ' ) ) {
+				$sent[] = (string) $query;
+			} elseif ( null === $got && array() !== $sent && 0 === strpos( (string) $query, 'SELECT * FROM `' . $table . '` WHERE run_id = ' ) ) {
+				$got = self::s4_got( $wpdb );
+			}
+			return $query;
+		};
+		add_filter( 'query', $filter );
+		try {
+			$answer = AB_MCP_Sync_Run::update_step( $run_id, $seq, array( 'state' => 'done' ), 'begun', true );
+		} finally {
+			remove_filter( 'query', $filter );
+		}
+		$got  = $got ?? self::s4_got( $wpdb );
+		$said = is_wp_error( $answer ) ? array( $answer->get_error_code(), $answer->get_error_data()['db_error'] ?? null ) : $answer;
+		self::assertCount( 1, $sent, 'S4: one UPDATE of the steps.' );
+		self::assertStringEndsWith( ' AND ' . \AB_MCP_Change_Lock::proof(), $sent[0], 'S4: the UPDATE carries the condition of the lock.' );
+		self::assertSame( match ( $got[0] ) { 1 => true, 0 => array( 'ab_mcp_sync_run_lock_lost', null ), default => array( 'ab_mcp_sync_run_db', $got[2] ) }, $said, 'S4: the answer goes with the UPDATE.' );
+		return $got;
+	}
+
+	/**
+	 * S4: rows, error number and text of the last command of $db, as its
+	 * query() gives them: false where the database refused it.
+	 *
+	 * @return array{0:int|false,1:int,2:string}
+	 */
+	private static function s4_got( \wpdb $db ): array {
+		return array( '' !== (string) $db->last_error ? false : (int) $db->rows_affected, mysqli_errno( $db->dbh ), (string) $db->last_error );
+	}
+
+	/**
+	 * S4: $sql on $db, the error number and text read right after it.
+	 *
+	 * @return array{0:int|false,1:int,2:string} Rows, error number, error text.
+	 */
+	private static function s4_sent( \wpdb $db, string $sql ): array {
+		$rows = $db->query( $sql );
+		return array( $rows, mysqli_errno( $db->dbh ), (string) $db->last_error );
+	}
+
+	/**
+	 * S4: the other connection takes the row of the lock over as a real
+	 * takeover does (taken_over_anew() of ChangeLockTest): deleted and
+	 * written anew with a fresh time, so another option_id and value.
+	 *
+	 * @return string The value it wrote.
+	 */
+	private static function s4_take_over(): string {
+		global $wpdb;
+		$other = self::$s4['other'];
+		$value = (string) time();
+		self::assertSame( 1, $other->query( $other->prepare( "DELETE FROM `{$wpdb->options}` WHERE option_name = %s", \AB_MCP_Change_Lock::OPTION ) ) );
+		self::assertSame( 1, $other->query( $other->prepare( "INSERT INTO `{$wpdb->options}` ( option_name, option_value, autoload ) VALUES ( %s, %s, 'off' )", \AB_MCP_Change_Lock::OPTION, $value ) ) );
+		return $value;
+	}
+
+	/**
+	 * S4, a way on the step $seq begun under the own lock. 1: the other
+	 * connection takes the row over in a transaction it leaves open, then
+	 * the update is sent. 2: the update is sent in a transaction left open,
+	 * then the other connection deletes the row. The waiting connection has
+	 * the wait limit 1 s for its command; then the wait limit is set back
+	 * and the open transaction taken back.
+	 *
+	 * @return array{0:int|false,1:int,2:string} The waiting command: rows, error number, error text.
+	 */
+	private static function s4_way( int $way, int $run_id, int $seq ): array {
+		global $wpdb;
+		$other = self::$s4['other'];
+		$holds = 1 === $way ? $other : $wpdb;
+		$waits = 1 === $way ? $wpdb : $other;
+		$wait  = (int) self::s4_read( $waits )['wait'];
+		self::assertSame( 0, $holds->query( 'START TRANSACTION' ) );
+		try {
+			if ( 1 === $way ) {
+				self::s4_take_over();
+			} else {
+				self::assertSame( array( 1, 0, '' ), self::s4_update( $run_id, $seq ), 'Way 2: the update, its transaction open.' );
+			}
+			self::s4_limit( $waits, 1 );
+			return 1 === $way ? self::s4_update( $run_id, $seq ) : self::s4_sent( $other, $other->prepare( "DELETE FROM `{$wpdb->options}` WHERE option_name = %s", \AB_MCP_Change_Lock::OPTION ) );
+		} finally {
+			self::s4_limit( $waits, $wait );
+			self::assertSame( 0, $holds->query( 'ROLLBACK' ) );
+		}
+	}
+
+	/** @return array{0:string,1:string}|null S4: the row of the lock as the table has it: option_id, value. */
+	private static function s4_row(): ?array {
+		$row = AB_MCP_IT_Sites::option_row( 'a', \AB_MCP_Change_Lock::OPTION );
+		return null === $row ? null : array( (string) $row['option_id'], (string) $row['option_value'] );
+	}
+
+	/** S4: the state of the step $seq as the table has it. */
+	private static function s4_state( int $run_id, int $seq ): string {
+		global $wpdb;
+		return (string) $wpdb->get_var( $wpdb->prepare( 'SELECT state FROM `' . AB_MCP_Sync_Schema::table( 'steps' ) . '` WHERE run_id = %d AND seq = %d', $run_id, $seq ) );
+	}
+
+	/**
+	 * S4: what was read and how each case and way ended, written to the
+	 * file AB_IT_S4_REPORT names (the report under READ COMMITTED is read
+	 * there, not from an output); nothing without it.
+	 */
+	private static function s4_report( array $report ): void {
+		$file = getenv( 'AB_IT_S4_REPORT' );
+		if ( is_string( $file ) && '' !== $file ) {
+			file_put_contents( $file, (string) wp_json_encode( $report, JSON_PRETTY_PRINT ) );
+		}
+	}
+
+	/**
+	 * S4: every transaction of both connections taken back, the lock given
+	 * back, then level and wait limit of both as read first, read back; the
+	 * whole run shares $wpdb. Also in tearDown(), for a case that failed.
+	 * What each command gave and both readings are gathered before any
+	 * assertion; the errors of $wpdb said as before and the other connection
+	 * closed in finally. self::$s4 stays for tearDown() until $wpdb is set
+	 * back and checked (the other connection, closed, is left out then);
+	 * what did not come back fails the test.
+	 */
+	private static function s4_restore(): void {
+		global $wpdb;
+		if ( null === self::$s4 ) {
+			return;
+		}
+		$s4   = self::$s4;
+		$dbs  = array_filter( array( 'main' => $wpdb, 'other' => $s4['other'] ) );
+		$got  = array();
+		$want = array();
+		try {
+			$wpdb->suppress_errors( true );
+			foreach ( $dbs as $name => $db ) {
+				$got[ $name ]  = array( 'rollback' => $db->query( 'ROLLBACK' ) );
+				$want[ $name ] = array( 'rollback' => 0, 'set' => 0, 'read' => $s4['first'][ $name ] );
+			}
+			$got['release']  = ! \AB_MCP_Change_Lock::held() || \AB_MCP_Change_Lock::release();
+			$want['release'] = true;
+			foreach ( $dbs as $name => $db ) {
+				$got[ $name ]['set']  = $db->query( $db->prepare( 'SET SESSION transaction_isolation = %s, innodb_lock_wait_timeout = %d', $s4['first'][ $name ]['level'], (int) $s4['first'][ $name ]['wait'] ) );
+				$got[ $name ]['read'] = self::s4_read( $db );
+			}
+		} finally {
+			$wpdb->suppress_errors( $s4['quiet'] );
+			if ( null !== $s4['other'] ) {
+				$s4['other']->close();
+				self::$s4['other'] = null;
+			}
+		}
+		if ( $want['main'] === $got['main'] && true === $got['release'] ) {
+			self::$s4 = null;
+		}
+		self::assertSame( $want, $got, 'S4: taken back, given back, set back and read back on both connections.' );
+	}
+
+	public function testAStepAskedUnderTheLockIsWrittenOnlyOnTheOwnRow(): void {
+		// T10 of part 3-1 of the lock for changes (Z5): update_step() asked
+		// to write only on this request's own row of the lock ($own_row),
+		// each step begun under the lock, then asked from begun to done, the
+		// row of the lock set straight in the table before. Rows: «own»
+		// writes; «wish without the state read» sends no UPDATE of the steps
+		// and says its own reason (B2); «value changed» answers the lost
+		// lock, whose sentence names no target and leads to the status;
+		// «read back spoilt» (0 rows, the reading of the step refused)
+		// answers the error of the database (B3); «no own row» (the lock
+		// given back) answers the lost lock and sends no UPDATE either. Rows
+		// of 3-2, under the lock taken anew: «new option_id» (the row taken
+		// over as a real takeover does, taken_over_anew()) and «row missing»
+		// answer the lost lock; «state since another» (step 7 moved by
+		// another call, the row not the own) answers ab_mcp_sync_run_changed,
+		// not the lost lock: the move is told before the lock (C7). Rows of
+		// 3-3 (B1): «wish without a new state» ($set without state)
+		// and «wish with the same state» (the state read) send no UPDATE of
+		// the steps and say their own reason; both are asked before either is
+		// checked, so that one check names both. Only «own» writes; every
+		// other step stays as it was.
+		global $wpdb;
+		$made = AB_MCP_Sync_Run::create(
+			array(
+				'type'        => 'push',
+				'source_id'   => 'source',
+				'key_id'      => 'key',
+				'pair_print'  => str_repeat( 'a', 64 ),
+				'report_hash' => str_repeat( 'b', 64 ),
+				'plan_hash'   => str_repeat( 'c', 64 ),
+				'user_id'     => self::admin(),
+				'connection'  => AB_MCP_Sync_Run::connection(),
+				'expires'     => time() + 3600,
+			),
+			array_fill( 0, 10, array( 'op' => 'check', 'phase' => 0, 'depends' => array() ) )
+		);
+		self::assertIsArray( $made, is_wp_error( $made ) ? $made->get_error_message() : '' );
+		$run_id = (int) $made['run_id'];
+		$table  = AB_MCP_Sync_Schema::table( 'steps' );
+		$sent   = array();
+		$spoil  = false;
+		$filter = static function ( $sql ) use ( &$sent, &$spoil, $table ) {
+			if ( 0 === strpos( (string) $sql, 'UPDATE `' . $table . '`' ) ) {
+				$sent[] = (string) $sql;
+			}
+			return $spoil && 0 === strpos( (string) $sql, 'SELECT * FROM `' . $table . '` WHERE run_id = ' ) ? 'SPOILT ' . $sql : $sql;
+		};
+		$ask    = static function ( int $seq, ?string $from = 'begun', array $set = array( 'state' => 'done' ) ) use ( $run_id, $filter, &$sent ) {
+			global $wpdb;
+			$sent  = array();
+			$quiet = $wpdb->suppress_errors( true );
+			add_filter( 'query', $filter );
+			try {
+				return AB_MCP_Sync_Run::update_step( $run_id, $seq, $set, $from, true );
+			} finally {
+				remove_filter( 'query', $filter );
+				$wpdb->suppress_errors( $quiet );
+			}
+		};
+		$state  = static fn( int $seq ): string => (string) AB_MCP_Sync_Run::step( $run_id, $seq )['state'];
+		$lost   = static function ( $answer, int $seq, string $row ) use ( $run_id ): void {
+			$text = self::refused( $answer, 'ab_mcp_sync_run_lock_lost' );
+			self::assertStringStartsWith( sprintf( 'Step %d of run %d is not written: when it was to be written, the row of AlphaBridge\'s lock for changes was not this call\'s own', $seq, $run_id ), $text, $row );
+			self::assertStringContainsString( 'Ask for the status of the run (wp_site_push action=status)', $text, $row );
+			self::assertStringNotContainsString( 'another call moved it', $text, $row );
+			self::assertStringNotContainsString( 'target', $text, $row );
+		};
+		self::assertTrue( \AB_MCP_Change_Lock::take() );
+		foreach ( range( 1, 10 ) as $seq ) {
+			self::assertTrue( AB_MCP_Sync_Run::update_step( $run_id, $seq, array( 'state' => 'begun' ), 'planned' ), "Step $seq begun." );
+		}
+
+		self::assertTrue( $ask( 1 ), 'own: written.' );
+		self::assertSame( array( 'done', 1 ), array( $state( 1 ), count( $sent ) ), 'own: one UPDATE, the step done.' );
+
+		$text = self::refused( $ask( 2, null ), 'ab_mcp_sync_run_no_state' );
+		self::assertStringStartsWith( 'Step 2 of run ' . $run_id . ' is not written: the call asked to write it only on its own row of AlphaBridge\'s lock for changes, but named no state it read the step in', $text );
+		self::assertSame( array( 'begun', array() ), array( $state( 2 ), $sent ), 'wish without the state read: no UPDATE of the steps sent, the step unchanged.' );
+
+		$got  = array();
+		$none = $ask( 9, 'begun', array( 'result' => array( 'kept' => true ) ) );
+		$got['wish without a new state'] = array( is_wp_error( $none ) ? $none->get_error_code() : $none, count( $sent ), $state( 9 ) );
+		$same = $ask( 10, 'begun', array( 'state' => 'begun' ) );
+		$got['wish with the same state'] = array( is_wp_error( $same ) ? $same->get_error_code() : $same, count( $sent ), $state( 10 ) );
+		$want = array( 'ab_mcp_sync_run_no_state_change', 0, 'begun' );
+		self::assertSame( array( 'wish without a new state' => $want, 'wish with the same state' => $want ), $got, 'Per row [the answer, the UPDATEs of the steps sent, the state of the step]: the own reason, no UPDATE sent, the step unchanged.' );
+		foreach ( array( 9 => $none, 10 => $same ) as $seq => $refusal ) {
+			self::assertStringStartsWith( "Step $seq of run $run_id is not written: the call asked to write it only on its own row of AlphaBridge's lock for changes, but requested no change from the state it read.", $refusal->get_error_message() );
+		}
+
+		$wpdb->query( $wpdb->prepare( "UPDATE `{$wpdb->options}` SET option_value = %s WHERE option_name = %s", 'changed', \AB_MCP_Change_Lock::OPTION ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$lost( $ask( 3 ), 3, 'value changed' );
+		self::assertSame( array( 'begun', 1 ), array( $state( 3 ), count( $sent ) ), 'value changed: the UPDATE sent, the step unchanged.' );
+
+		$spoil = true;
+		$read  = $ask( 4 );
+		$spoil = false;
+		self::refused( $read, 'ab_mcp_sync_run_db' );
+		self::assertStringContainsString( 'SPOILT', $read->get_error_data()['db_error'], 'read back spoilt: the error of the database.' );
+		self::assertSame( 'begun', $state( 4 ), 'read back spoilt: the step unchanged.' );
+
+		self::assertFalse( \AB_MCP_Change_Lock::release(), 'The row is not this request\'s own: it stays.' );
+		$lost( $ask( 5 ), 5, 'no own row' );
+		self::assertSame( array( 'begun', array() ), array( $state( 5 ), $sent ), 'no own row: no UPDATE of the steps sent, the step unchanged.' );
+
+		delete_option( \AB_MCP_Change_Lock::OPTION );
+		self::assertTrue( \AB_MCP_Change_Lock::take(), 'The lock taken anew.' );
+		$id = (string) AB_MCP_IT_Sites::option_row( 'a', \AB_MCP_Change_Lock::OPTION )['option_id'];
+		self::assertNotSame( $id, self::taken_over_anew(), 'new option_id: another option_id.' );
+		$lost( $ask( 6 ), 6, 'new option_id' );
+		self::assertSame( array( 'begun', 1 ), array( $state( 6 ), count( $sent ) ), 'new option_id: the UPDATE sent, the step unchanged.' );
+
+		self::assertTrue( AB_MCP_Sync_Run::update_step( $run_id, 7, array( 'state' => 'failed' ), 'begun' ), 'Another call moves step 7.' );
+		self::assertStringContainsString( 'another call moved it', self::refused( $ask( 7 ), 'ab_mcp_sync_run_changed' ), 'state since another: the move, not the lost lock.' );
+		self::assertSame( array( 'failed', 1 ), array( $state( 7 ), count( $sent ) ), 'state since another: the UPDATE sent, the step as the other call left it.' );
+
+		delete_option( \AB_MCP_Change_Lock::OPTION );
+		self::assertNull( AB_MCP_IT_Sites::option_row( 'a', \AB_MCP_Change_Lock::OPTION ), 'row missing: no row of the lock.' );
+		$lost( $ask( 8 ), 8, 'row missing' );
+		self::assertSame( array( 'begun', 1 ), array( $state( 8 ), count( $sent ) ), 'row missing: the UPDATE sent, the step unchanged.' );
+		self::assertTrue( \AB_MCP_Change_Lock::release(), 'No row of this call stays: the lock given back.' );
+	}
+
+	/**
+	 * Another request takes the row of the lock over as a real takeover does
+	 * (taken_over_anew() of ChangeLockTest): deleted and written anew with a
+	 * fresh time, so another option_id and value.
+	 *
+	 * @return string Its option_id.
+	 */
+	private static function taken_over_anew(): string {
+		global $wpdb;
+		delete_option( \AB_MCP_Change_Lock::OPTION );
+		$wpdb->query( $wpdb->prepare( "INSERT INTO `{$wpdb->options}` ( option_name, option_value, autoload ) VALUES ( %s, %s, 'off' )", \AB_MCP_Change_Lock::OPTION, (string) time() ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		return (string) AB_MCP_IT_Sites::option_row( 'a', \AB_MCP_Change_Lock::OPTION )['option_id'];
+	}
+
+	public function testOnANetworkTheProofReadsTheRowOfTheMainSite(): void {
+		// T13 of part 3-2 of the lock for changes (Z5, B5): site A is no
+		// network, so T13 stands on AB_MCP_Change_Lock::proof(); the switch
+		// from a real subsite is held in ChangeLockTest (E2, its network). The
+		// subsite is its options table with its prefix, as a network names
+		// that of site 2 (<base prefix>2_options), holding the row of the
+		// lock under the same name, option_id and value as the own row of
+		// the main site. While that row is the own, proof() holds; with it
+		// gone, the same row of the subsite does not make it hold.
+		global $wpdb;
+		$sub   = $wpdb->base_prefix . '2_options';
+		$holds = static fn(): ?string => $wpdb->get_var( 'SELECT 1 FROM DUAL WHERE ' . \AB_MCP_Change_Lock::proof() ); // phpcs:ignore WordPress.DB
+		$row   = static fn( string $table ): ?array => $wpdb->get_row( $wpdb->prepare( "SELECT option_id, option_value FROM `$table` WHERE option_name = %s", \AB_MCP_Change_Lock::OPTION ), ARRAY_A ); // phpcs:ignore WordPress.DB
+		self::assertTrue( \AB_MCP_Change_Lock::take() );
+		try {
+			self::assertTrue( $wpdb->query( "CREATE TABLE `$sub` LIKE `{$wpdb->options}`" ) ); // phpcs:ignore WordPress.DB
+			self::assertSame( 1, $wpdb->query( $wpdb->prepare( "INSERT INTO `$sub` SELECT * FROM `{$wpdb->options}` WHERE option_name = %s", \AB_MCP_Change_Lock::OPTION ) ) ); // phpcs:ignore WordPress.DB
+			self::assertSame( $row( $wpdb->options ), $row( $sub ), 'The subsite has the same row: name, option_id, value.' );
+			self::assertSame( '1', $holds(), 'The row of the main site holds.' );
+			delete_option( \AB_MCP_Change_Lock::OPTION );
+			self::assertNull( $row( $wpdb->options ), 'The row of the main site is gone.' );
+			self::assertNotNull( $row( $sub ), 'That of the subsite stays.' );
+			self::assertNull( $holds(), 'The same row of the subsite does not hold.' );
+		} finally {
+			$wpdb->query( "DROP TABLE IF EXISTS `$sub`" ); // phpcs:ignore WordPress.DB
+			\AB_MCP_Change_Lock::release();
+		}
+	}
+
+	public function testARunAskedUnderTheLockIsClosedOnlyOnTheOwnRow(): void {
+		// T11 of part 3-3 of the lock for changes (Z6): set_state() asked to
+		// write only on this request's own row of the lock ($own_row), as T10
+		// for a step: an interrupted run closed as checked, as
+		// close_checked_on() does, the row of the lock set straight in the
+		// table before. Rows: «value changed» answers the lost lock with the
+		// sentence for the run, which names no target and leads to the
+		// status; «read back spoilt» (0 rows, the reading of the run refused)
+		// answers the error of the database (B3); «no own row» (the lock given
+		// back) answers the lost lock and sends no UPDATE of the runs. Until
+		// then the run stays interrupted; «own», under the lock taken anew,
+		// closes it. Row of 3-6 (C1 after 3-3), after «value changed»:
+		// «state since another» (another call moved the run to open after it
+		// was read interrupted, the own state stored, the row not the own)
+		// sends the UPDATE, leaves the run open and answers
+		// ab_mcp_sync_run_changed, not the lost lock; then the run is set back
+		// to interrupted.
+		global $wpdb;
+		$run_id = self::run_of_one_step();
+		self::assertTrue( AB_MCP_Sync_Run::set_state( $run_id, 'open', 'interrupted' ), 'The run interrupted.' );
+		$table  = AB_MCP_Sync_Schema::table( 'runs' );
+		$sent   = array();
+		$spoil  = false;
+		$filter = static function ( $sql ) use ( &$sent, &$spoil, $table ) {
+			if ( 0 === strpos( (string) $sql, 'UPDATE `' . $table . '`' ) ) {
+				$sent[] = (string) $sql;
+			}
+			return $spoil && 0 === strpos( (string) $sql, 'SELECT * FROM `' . $table . '` WHERE run_id = ' ) ? 'SPOILT ' . $sql : $sql;
+		};
+		$close  = static function () use ( $run_id, $filter, &$sent ) {
+			global $wpdb;
+			$sent  = array();
+			$quiet = $wpdb->suppress_errors( true );
+			add_filter( 'query', $filter );
+			try {
+				return AB_MCP_Sync_Run::set_state( $run_id, 'interrupted', 'closed_checked', false, true );
+			} finally {
+				remove_filter( 'query', $filter );
+				$wpdb->suppress_errors( $quiet );
+			}
+		};
+		$state  = static fn(): string => (string) AB_MCP_Sync_Run::get( $run_id )['state'];
+		$lost   = static function ( $answer, string $row ) use ( $run_id ): void {
+			$text = self::refused( $answer, 'ab_mcp_sync_run_lock_lost' );
+			self::assertStringStartsWith( sprintf( 'The run %d is not moved to its new state: when it was to be written, the row of AlphaBridge\'s lock for changes was not this call\'s own', $run_id ), $text, $row );
+			self::assertStringContainsString( 'Ask for the status of the run (wp_site_push action=status)', $text, $row );
+			self::assertStringNotContainsString( 'another call moved it', $text, $row );
+			self::assertStringNotContainsString( 'target', $text, $row );
+		};
+		self::assertTrue( \AB_MCP_Change_Lock::take() );
+
+		$wpdb->query( $wpdb->prepare( "UPDATE `{$wpdb->options}` SET option_value = %s WHERE option_name = %s", 'changed', \AB_MCP_Change_Lock::OPTION ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$lost( $close(), 'value changed' );
+		self::assertSame( array( 'interrupted', 1 ), array( $state(), count( $sent ) ), 'value changed: the UPDATE sent, the run still interrupted.' );
+
+		self::assertTrue( AB_MCP_Sync_Run::set_state( $run_id, 'interrupted', 'open' ), 'Another call moves the run to open.' );
+		self::assertStringContainsString( 'another call moved it', self::refused( $close(), 'ab_mcp_sync_run_changed' ), 'state since another: the move, not the lost lock.' );
+		self::assertSame( array( 'open', 1 ), array( $state(), count( $sent ) ), 'state since another: the UPDATE sent, the run as the other call left it.' );
+		self::assertTrue( AB_MCP_Sync_Run::set_state( $run_id, 'open', 'interrupted' ), 'state since another: the run interrupted again.' );
+
+		$spoil = true;
+		$read  = $close();
+		$spoil = false;
+		self::refused( $read, 'ab_mcp_sync_run_db' );
+		self::assertStringContainsString( 'SPOILT', $read->get_error_data()['db_error'], 'read back spoilt: the error of the database.' );
+		self::assertSame( 'interrupted', $state(), 'read back spoilt: the run still interrupted.' );
+
+		self::assertFalse( \AB_MCP_Change_Lock::release(), 'The row is not this request\'s own: it stays.' );
+		$lost( $close(), 'no own row' );
+		self::assertSame( array( 'interrupted', array() ), array( $state(), $sent ), 'no own row: no UPDATE of the runs sent, the run still interrupted.' );
+
+		delete_option( \AB_MCP_Change_Lock::OPTION );
+		self::assertTrue( \AB_MCP_Change_Lock::take(), 'The lock taken anew.' );
+		self::assertTrue( $close(), 'own: closed.' );
+		self::assertSame( array( 'closed_checked', 1 ), array( $state(), count( $sent ) ), 'own: one UPDATE, the run closed as checked.' );
+		self::assertTrue( \AB_MCP_Change_Lock::release(), 'The lock given back.' );
+	}
+
+	public function testAConditionalWriteTheDatabaseRefusesSaysItsError(): void {
+		// T12 of part 3-3 of the lock for changes (Z5, Z6): the database
+		// refuses the UPDATE that carries the condition of the lock (filter
+		// query), of the steps (update_step()) and of the runs (set_state()),
+		// both asked for the own row under the lock: each answers db_error()
+		// with the error of the database, not «another call moved it» nor the
+		// lost lock; the step stays begun, the run interrupted. Without the
+		// fault each write goes.
+		global $wpdb;
+		$run_id = self::run_of_one_step();
+		self::assertTrue( AB_MCP_Sync_Run::update_step( $run_id, 1, array( 'state' => 'begun' ), 'planned' ), 'The step begun.' );
+		self::assertTrue( AB_MCP_Sync_Run::set_state( $run_id, 'open', 'interrupted' ), 'The run interrupted.' );
+		$writes = array(
+			'steps' => static fn() => AB_MCP_Sync_Run::update_step( $run_id, 1, array( 'state' => 'done' ), 'begun', true ),
+			'runs'  => static fn() => AB_MCP_Sync_Run::set_state( $run_id, 'interrupted', 'closed_checked', false, true ),
+		);
+		$states = static fn(): array => array( AB_MCP_Sync_Run::step( $run_id, 1 )['state'], AB_MCP_Sync_Run::get( $run_id )['state'] );
+		self::assertTrue( \AB_MCP_Change_Lock::take() );
+		foreach ( $writes as $name => $write ) {
+			$spoilt = array();
+			$spoil  = static function ( $sql ) use ( &$spoilt, $name ) {
+				if ( 0 !== strpos( (string) $sql, 'UPDATE `' . AB_MCP_Sync_Schema::table( $name ) . '`' ) ) {
+					return $sql;
+				}
+				$spoilt[] = (string) $sql;
+				return 'SPOILT ' . $sql;
+			};
+			$quiet  = $wpdb->suppress_errors( true );
+			add_filter( 'query', $spoil );
+			try {
+				$answer = $write();
+			} finally {
+				remove_filter( 'query', $spoil );
+				$wpdb->suppress_errors( $quiet );
+			}
+			self::refused( $answer, 'ab_mcp_sync_run_db' );
+			self::assertStringContainsString( 'SPOILT', $answer->get_error_data()['db_error'], "$name: the error of the database." );
+			self::assertCount( 1, $spoilt, "$name: one UPDATE, refused." );
+			self::assertStringEndsWith( ' AND ' . \AB_MCP_Change_Lock::proof(), $spoilt[0], "$name: the UPDATE carries the condition of the lock." );
+			self::assertSame( array( 'begun', 'interrupted' ), $states(), "$name: the step and the run unchanged." );
+		}
+		foreach ( $writes as $name => $write ) {
+			self::assertTrue( $write(), "$name: without the fault the write goes." );
+		}
+		self::assertSame( array( 'done', 'closed_checked' ), $states(), 'The step done, the run closed as checked.' );
+		self::assertTrue( \AB_MCP_Change_Lock::release(), 'The lock given back.' );
+	}
+
+	/**
+	 * A run of one step check, open, made through create() (T11, T12).
+	 *
+	 * @return int Its run_id.
+	 */
+	private static function run_of_one_step(): int {
+		$made = AB_MCP_Sync_Run::create(
+			array(
+				'type'        => 'push',
+				'source_id'   => 'source',
+				'key_id'      => 'key',
+				'pair_print'  => str_repeat( 'a', 64 ),
+				'report_hash' => str_repeat( 'b', 64 ),
+				'plan_hash'   => str_repeat( 'c', 64 ),
+				'user_id'     => self::admin(),
+				'connection'  => AB_MCP_Sync_Run::connection(),
+				'expires'     => time() + 3600,
+			),
+			array( array( 'op' => 'check', 'phase' => 0, 'depends' => array() ) )
+		);
+		self::assertIsArray( $made, is_wp_error( $made ) ? $made->get_error_message() : '' );
+		return (int) $made['run_id'];
+	}
+
+	/**
+	 * T23 (part 4-3 of the lock for changes, 4c-E): a post in News here and
+	 * on staging, paired; staging moves it to Other with a new content. Its
+	 * run begun and its check done: the next step writes the row, then the
+	 * terms (the row call passes the categories the post has unchanged).
+	 *
+	 * @return array{0:int,1:callable,2:int} The post here, the slugs of its categories now, the run.
+	 */
+	private static function story_to_other(): array {
+		self::pair();
+		$news_a  = wp_insert_term( 'News', 'category' );
+		$other_a = wp_insert_term( 'Other', 'category' );
+		self::assertIsArray( $other_a, is_wp_error( $other_a ) ? $other_a->get_error_message() : '' );
+		$news_b  = (int) self::b( array( array( 'op' => 'insert_term', 'name' => 'News', 'taxonomy' => 'category', 'as' => 'term' ) ) )['term'];
+		$other_b = (int) self::b( array( array( 'op' => 'insert_term', 'name' => 'Other', 'taxonomy' => 'category', 'as' => 'term' ) ) )['term'];
+		$story_a = wp_insert_post( wp_slash( self::page( 'story', 'A story.', array( 'post_type' => 'post', 'post_category' => array( (int) $news_a['term_id'] ) ) ) ), true );
+		self::assertIsInt( $story_a );
+		$story_b = (int) self::b( array( array( 'op' => 'insert_post', 'args' => self::page( 'story', 'A story.', array( 'post_type' => 'post', 'post_category' => array( $news_b ) ) ), 'as' => 'post' ) ) )['post'];
+		self::paired( self::staged() );
+		self::change_on_b( (string) $story_b, 'story', 'A story, on staging.', array( 'post_type' => 'post', 'post_category' => array( $other_b ) ) );
+		$run_id = (int) self::begun( self::planned( array( 'story' ) )['args'] )['run_id'];
+		self::assertSame( 'done', self::next( $run_id )['step']['state'], 'The check of the run.' );
+		$slugs = static fn(): array => array_values( array_map( static fn( $t ) => $t->slug, wp_get_object_terms( $story_a, 'category' ) ) );
+		return array( $story_a, $slugs, $run_id );
+	}
+
+	/**
+	 * T23 (4c-E): $call, up to $calls times, under the lock its call takes
+	 * (a row of its own in the table), until another request takes the lock
+	 * over (taken_over_anew()) right before the first command $at( query,
+	 * frames ) names; in the same move the last try of touch() is set
+	 * HEARTBEAT back (as ChangeLockTest ages it, no waiting), so the next
+	 * touch() writes anew. The filter that takes over is removed before it
+	 * does. Seen before the cleanup: the row of the lock and the own pair
+	 * right before the takeover, $then() there, the row taken over, the
+	 * caller of touch() of every UPDATE of keep() after it, the row after
+	 * the call, then $end(): the end of the case, read without assertions
+	 * (C1 after 4c). Then the filters and the row taken over are removed,
+	 * and asserted: one UPDATE of keep() (core's upgrader there, or touch()
+	 * sends none), from touch() in $place; the row of the other request
+	 * stands; the row of the lock is as before the case. The case asserts
+	 * its end on $end(), seen before the cleanup.
+	 *
+	 * @return array{answer:mixed,then:mixed,end:mixed} The answer of the last call, $then() at the takeover, and $end() after the call.
+	 */
+	private static function lock_lost_at( callable $at, callable $call, int $calls, callable $then, callable $end, string $place ): array {
+		global $wpdb;
+		$lock   = \AB_MCP_Change_Lock::class;
+		$row    = static fn(): ?array => AB_MCP_IT_Sites::option_row( 'a', $lock::OPTION );
+		$frames = static fn(): array => array_map( static fn( $f ) => ( $f['class'] ?? '' ) . '::' . $f['function'], debug_backtrace( DEBUG_BACKTRACE_IGNORE_ARGS ) );
+		$seen   = array( 'before' => $row(), 'taken' => null, 'kept' => array(), 'answer' => null );
+		$keep   = 'UPDATE `' . $wpdb->options . '` SET option_value = ';
+		$watch  = static function ( $query ) use ( &$seen, $frames, $keep, $lock ) {
+			if ( null !== $seen['taken'] && 0 === strpos( (string) $query, $keep ) && false !== strpos( (string) $query, "option_name = '" . $lock::OPTION . "'" ) ) {
+				$all            = $frames();
+				$k              = array_search( $lock . '::touch', $all, true );
+				$seen['kept'][] = false === $k ? 'keep() without touch()' : $all[ $k + 1 ];
+			}
+			return $query;
+		};
+		$take   = static function ( $query ) use ( &$take, &$seen, $at, $then, $row, $frames, $lock ) {
+			if ( null === $seen['taken'] && $at( (string) $query, $frames() ) ) {
+				remove_filter( 'query', $take );
+				$seen['held'] = $row();
+				$seen['own']  = ( new \ReflectionProperty( $lock, 'own' ) )->getValue();
+				$seen['then'] = $then();
+				self::taken_over_anew();
+				( new \ReflectionProperty( $lock, 'touched' ) )->setValue( null, time() - $lock::HEARTBEAT );
+				$seen['taken'] = $row();
+			}
+			return $query;
+		};
+		add_filter( 'query', $take );
+		add_filter( 'query', $watch );
+		try {
+			for ( $i = 0; $i < $calls && null === $seen['taken']; $i++ ) {
+				$seen['answer'] = $call();
+			}
+			$seen['row'] = $row();
+			$seen['end'] = $end();
+		} finally {
+			remove_filter( 'query', $take );
+			remove_filter( 'query', $watch );
+			if ( null !== $seen['taken'] ) {
+				delete_option( $lock::OPTION );
+			}
+		}
+		self::assertIsArray( $seen['taken'], 'The lock was taken over.' );
+		self::assertIsArray( $seen['held'], 'Held: a row of its own in the table.' );
+		self::assertSame( array( 'option_id' => (int) $seen['held']['option_id'], 'value' => (string) $seen['held']['option_value'] ), $seen['own'], 'The own pair was that row.' );
+		self::assertSame( array( $place ), $seen['kept'], "After the takeover one UPDATE of keep(), from touch() in $place." );
+		self::assertSame( $seen['taken'], $seen['row'], 'The row of the other request stands as it wrote it.' );
+		self::assertSame( $seen['before'], $row(), 'The row of the lock as before the case.' );
+		self::assertIsArray( $seen['answer'], is_wp_error( $seen['answer'] ) ? $seen['answer']->get_error_message() : '' );
+		return $seen;
+	}
+
+	public function testALockTakenOverAsAPartIsWrittenGetsOneRefreshAndTheStepWritesOn(): void {
+		// T23 (part 4-3 of the lock for changes, 4c-E), write_parts() (Z3,
+		// F3 (a)): as the journal is saved after the row was read back (the
+		// first save of write_parts()), another request takes the lock over.
+		// The touch() right after it sends the one UPDATE of keep(), which
+		// finds no own row; boundary() and the touch() after the terms send
+		// none (that try set the brake anew). The step writes on: the terms
+		// are written, the step is done (the engine writes its steps without
+		// asking for the own row).
+		list( $story_a, $slugs, $run_id ) = self::story_to_other();
+		$steps = 'UPDATE `' . AB_MCP_Sync_Schema::table( 'steps' ) . '`';
+		$seen  = self::lock_lost_at(
+			static fn( string $query, array $frames ): bool => 0 === strpos( $query, $steps ) && in_array( 'AB_MCP_Sync_Engine::write_parts', $frames, true ),
+			static fn() => self::next( $run_id ),
+			3,
+			$slugs,
+			static fn(): array => array( $slugs(), AB_MCP_IT_Sites::rows( 'a', 'posts', array( 'ID' => (string) $story_a ) ) ),
+			'AB_MCP_Sync_Engine::write_parts'
+		);
+		self::assertSame( array( 'news' ), $seen['then'], 'Taken over after the row, before the terms.' );
+		self::assertSame( 'done', $seen['answer']['step']['state'], (string) json_encode( $seen['answer']['step'] ) );
+		list( $terms, $rows ) = $seen['end'];
+		self::assertSame( array( 'other' ), $terms, 'The terms, after the row, written all the same.' );
+		self::assertCount( 1, $rows, "Post $story_a of A." );
+		self::assertSame( 'A story, on staging.', $rows[0]['post_content'] );
+	}
+
+	public function testALockTakenOverAsAPartGoesBackGetsOneRefreshAndTheWayBackGoesOn(): void {
+		// T23 (part 4-3 of the lock for changes, 4c-E), put_back() (Z3,
+		// F3 (a)): the way back of that step puts the row back, then the
+		// terms. At the first command of putting the row back
+		// (restore_part()) another request takes the lock over; the touch()
+		// right after it sends the one UPDATE of keep(), which finds no own
+		// row. The way back puts back on: the terms go back, its step is
+		// done.
+		list( $story_a, $slugs, $run_id ) = self::story_to_other();
+		self::probe_ok();
+		self::assertSame( 'closed_done', self::finish( $run_id )['state'] );
+		$back_id = (int) self::revert( $run_id )['run_id'];
+		$seen    = self::lock_lost_at(
+			static fn( string $query, array $frames ): bool => in_array( 'AB_MCP_Sync_Engine::restore_part', $frames, true ),
+			static fn() => self::gated( 'wp_site_revert', array( 'action' => 'next', 'run_id' => $back_id ) ),
+			3,
+			$slugs,
+			static fn(): array => array( $slugs(), AB_MCP_IT_Sites::rows( 'a', 'posts', array( 'ID' => (string) $story_a ) ) ),
+			'AB_MCP_Sync_Engine::put_back'
+		);
+		self::assertSame( array( 'other' ), $seen['then'], 'Taken over as the row went back, before the terms.' );
+		$step  = self::revert_step( $seen['answer'] );
+		$parts = array_column( $step['result']['parts'], 'state', 'part' );
+		self::assertSame( 'done', $step['state'], (string) json_encode( $step ) );
+		self::assertSame( 'restored', $parts['row'] );
+		self::assertSame( 'restored', $parts['terms:category'], 'The terms, after the row, put back all the same.' );
+		list( $terms, $rows ) = $seen['end'];
+		self::assertSame( array( 'news' ), $terms );
+		self::assertCount( 1, $rows, "Post $story_a of A." );
+		self::assertSame( 'A story.', $rows[0]['post_content'] );
 	}
 
 }

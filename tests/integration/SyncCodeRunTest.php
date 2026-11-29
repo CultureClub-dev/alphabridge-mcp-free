@@ -434,6 +434,26 @@ final class SyncCodeRunTest extends TestCase {
 
 	/* -------------------------------------------------------- normal case */
 
+	public function testTheLockOfASwapIsHeldWhereTheRowItReadsIsTheOwnOfTheCall(): void {
+		// Part 4-1 of the lock for changes (Z1, B2): lock_held() asks
+		// AB_MCP_Change_Lock::owns() of the row the real Calls::lock_row()
+		// reads, its option_id and value as the table has them. Seen under the
+		// own row, asserted once the lock is given back.
+		$taken = AB_MCP_Change_Lock::take();
+		try {
+			$read = ( new \AB_MCP_Sync_Code_Swap_Calls() )->lock_row();
+			$row  = AB_MCP_IT_Sites::option_row( 'a', AB_MCP_Change_Lock::OPTION );
+			$held = AB_MCP_Sync_Code_Swap::lock_held();
+		} finally {
+			$given = AB_MCP_Change_Lock::release();
+		}
+		$after = AB_MCP_Sync_Code_Swap::lock_held();
+		self::assertSame( array( true, true ), array( $taken, $given ), 'Taken, then given back.' );
+		self::assertSame( array( 'option_id' => (int) $row['option_id'], 'value' => (string) $row['option_value'] ), $read, 'The pair as the table has it, an int and a string.' );
+		self::assertTrue( $held, 'Held: the row read is the own of the call.' );
+		self::assertFalse( $after, 'Given back: not held.' );
+	}
+
 	public function testAnInactivePluginUpdatedOnStagingIsPlannedAloneStagedOverCallsAndReadyWithoutAChangeOfTheSite(): void {
 		// F1 and F55, the part until «ready»: the public way to the plan, a
 		// run of the code with its two steps for the unit, the unit staged
@@ -2024,8 +2044,11 @@ final class SyncCodeRunTest extends TestCase {
 	 * row is another's now) and replaces the unit at the target (here a line
 	 * appended to a file, as an update writes another version). The swap
 	 * that goes on does not end done on the proof read before that: the
-	 * proof read again ends it unclear with its sentence (Zettel A1,
-	 * Abnahme 1). Way (a) and way (b) go on from there (ways_on_after_a1()).
+	 * proof read again fails, and its end after both proofs asks for the
+	 * own row of the lock (P2 A1), which is another's: the step stays begun,
+	 * the answer is the one of the run with the way by hand and no version
+	 * at the target. Way (a) refuses on the changed target, way (b) goes on
+	 * from there (ways_on_after_a1()).
 	 * Sonst: the run would say done with the hash of the new version while
 	 * another version lies at the target: a step done whose proof does not
 	 * hold.
@@ -2049,10 +2072,14 @@ final class SyncCodeRunTest extends TestCase {
 		$says = is_wp_error( $answer ) ? $answer->get_error_code() . ': ' . $answer->get_error_message() : (string) ( $answer['next'] ?? '' );
 		$swap = self::step( $run_id, 3 );
 		self::assertNotSame( 'done', $swap['state'], 'A step is not done on a proof the target no longer holds: ' . $says );
-		self::assertSame( 'unclear', $swap['state'], $says );
-		self::assertStringStartsWith( 'The version at ' . $target . ' could not be proved as the new version of the swap (', $says, 'The sentence of the proof read again.' );
+		self::assertSame( 'begun', $swap['state'], 'P2 A1: the end after both proofs is not written under the row of another change: ' . $says );
+		$says = self::refused( $answer, 'ab_mcp_sync_run_lock_lost' );
+		self::assertStringStartsWith( 'Step 3 of run ' . $run_id . ' is not written: when it was to be written, the row of AlphaBridge\'s lock for changes was not this call\'s own', $says );
+		self::assertStringNotContainsString( 'The new version is at the target', $says, 'No version at the target named (B1 A4).' );
+		self::assertStringContainsString( "\nTarget: " . $target . "\n", $says );
+		self::assertMatchesRegularExpression( '/^\$ /m', $says, 'The command of the way by hand.' );
 		AB_MCP_Test_Seam::restore_all();
-		self::ways_on_after_a1( $run_id, 'ab_mcp_sync_run_not_interrupted', 'The version at ' . $target . ' could not be proved as the new version of the swap (' );
+		self::ways_on_after_a1( $run_id, 'code:checked', 'The version at ' . $target . ' could not be proved as the new version of the swap (' );
 	}
 
 	/**
@@ -2138,6 +2165,10 @@ final class SyncCodeRunTest extends TestCase {
 		// its answer says: way (a) refuses (the run of the way back is not
 		// interrupted), and so does way (b) (no step left to take back),
 		// each with its sentence.
+		// The other change still holds its row, a whole time (not none, not a row
+		// of this call): the swap gave back only its own (Z4). Its end: its row removed.
+		self::assertMatchesRegularExpression( '/^\d{1,12}$/D', (string) ( AB_MCP_IT_Sites::option_row( 'a', AB_MCP_Change_Lock::OPTION )['option_value'] ?? '' ), 'The row of the other change stands.' );
+		delete_option( AB_MCP_Change_Lock::OPTION );
 		$ways = self::ways_on( $back );
 		self::assertSame( array( 'ab_mcp_sync_run_not_interrupted', 'ab_mcp_sync_revert_nothing' ), array( $ways['a'], $ways['b'] ), json_encode( $ways ) );
 		self::assertSame( 'unclear', self::back_step( $back )['state'] );
@@ -2343,6 +2374,10 @@ final class SyncCodeRunTest extends TestCase {
 	 * none refuses without a sentence (ways_on()).
 	 */
 	private static function ways_on_after_a1( int $run_id, string $refusal, string $sentence ): void {
+		// The other change still holds its row, a whole time (not none, not a row
+		// of this call): the swap gave back only its own (Z4). Its end: its row removed.
+		self::assertMatchesRegularExpression( '/^\d{1,12}$/D', (string) ( AB_MCP_IT_Sites::option_row( 'a', AB_MCP_Change_Lock::OPTION )['option_value'] ?? '' ), 'The row of the other change stands.' );
+		delete_option( AB_MCP_Change_Lock::OPTION );
 		$ways = self::ways_on( $run_id );
 		$json = json_encode( $ways );
 		self::assertSame( array( $refusal, 'closed_findings' ), array( $ways['a'], $ways['b'] ), 'Way (a) refuses with its sentence; the run of the way back closes with findings: ' . $json );
@@ -3453,8 +3488,8 @@ final class SyncCodeRunTest extends TestCase {
 		);
 		$says = $swap['answer']['next'];
 		$z24  = sprintf( self::Z24, 'plugin', $slug );
-		self::assertSame( 1, substr_count( $says, $z24 ), 'The sentence of Z24 once in the answer of a swap done.' );
 		self::assertStringNotContainsString( $z24, $swap['result']['message'], 'Not in the result of the step: it speaks of this answer.' );
+		self::assertSame( 1, substr_count( $says, $z24 ), 'The sentence of Z24 once in the answer of a swap done.' );
 		self::assertSame( $swap['result']['message'] . "\n" . $z24 . "\nCall action=next for the next step.", $says, 'The answer of a swap done, the sentence after the commands by hand, before the call to go on.' );
 		self::assertSame( 'activated' === $change, in_array( $main, self::active(), true ), 'The plugin runs as it was activated or deactivated, or not.' );
 		self::assertSame( $version, AB_MCP_IT_Code::fassung( 'a', 'plugin', $slug ) );
@@ -3817,6 +3852,7 @@ final class SyncCodeRunTest extends TestCase {
 		self::assertSame( array( 'live' => $unit['staging_hash'], 'staging' => $unit['staging_hash'] ), AB_MCP_Sync_Pairs::part_bases( $pair, 'files' ), 'The files of the pair take the version of staging as their base on both sides.' );
 		self::assertSame( array( $run_id, 'push' ), array( $pair['last_run'], $pair['base_origin'] ) );
 		self::assertFalse( AB_MCP_Sync_Code_Swap::lock_held(), 'The lock for changes is given back.' );
+		self::assertNull( AB_MCP_IT_Sites::option_row( 'a', AB_MCP_Change_Lock::OPTION ), 'Its row is gone, not only another\'s.' );
 		// The answer: versions, target, backup, the way back, the commands by hand.
 		$says = $swapped['next'];
 		self::assertStringContainsString( 'version ' . $want['versions'][0] . ' here before, ' . $want['versions'][1] . ' now', $says );
@@ -4861,12 +4897,15 @@ final class SyncCodeRunTest extends TestCase {
 		$says = $refused->get_error_message();
 		self::assertSame( 'ab_mcp_sync_run_journal', $refused->get_error_code(), $says );
 		self::assertSame( 2, self::renames(), 'Both renames, no swap back.' );
-		self::assertStringContainsString( 'The plugin ab-it-aktiv of the staging site is swapped in (version 1.0.0 here before, 2.0.0 now): its new version lies at ' . $target . ', the old one whole in the backup ' . $seen['backup'] . '.', $says );
 		self::assertStringContainsString( 'The end of step 3 could not be recorded (The database refused the write.). Ask for the status of the run (wp_site_push action=status): where it shows the run interrupted, wp_site_revert action=plan with this run_id goes on from there, or a person closes it as checked on the page AlphaBridge → Staging.', $says );
 		self::assertStringNotContainsString( 'stays begun', $says, 'No state of the step from a write that failed (option B); the status of the run shows it.' );
 		self::assertStringContainsString( 'wp_site_revert action=plan with run_id ' . $run_id, $says, 'The way back of the run.' );
 		self::assertStringNotContainsString( 'Call action=next for the next step.', $says, 'No call to go on while its end is not recorded (Codex D3, finding 3).' );
 		self::assertStringNotContainsString( sprintf( self::Z24, 'plugin', 'ab-it-aktiv' ), $says, 'The sentence of Z24 only in the answer of a swap done, its end recorded (option B: the answer after a failure says only what this call proved).' );
+		self::assertStringNotContainsString( 'its new version lies at', $says, 'B1 A5: with the wish, no version at the target named.' );
+		self::assertStringNotContainsString( 'The new version is at the target', $says );
+		self::assertStringContainsString( "\nTarget: " . $target . "\nBackup: " . $seen['backup'] . "\n", $says );
+		self::assertMatchesRegularExpression( '/^\$ /m', $says, 'The commands by hand, without their first line.' );
 		self::assertSame( 'begun', self::step( $run_id, 3 )['state'] );
 		self::assertSame( 'closed', self::mark_of_swap( $run_id )['state'], 'The mark closed after the proof of both versions (way a).' );
 		$swapped = static function () use ( $seen, $target ): array {
@@ -6968,7 +7007,7 @@ final class SyncCodeRunTest extends TestCase {
 			self::assertSame( array( 'planned', null ), array( $read['state'], $read['parts'] ) );
 			self::assertTrue( AB_MCP_Sync_Run::update_step( $run_id, 2, array( 'state' => 'failed', 'result' => $other ), 'planned' ) );
 			$after   = self::steps_of( $run_id );
-			$message = self::refused( AB_MCP_Sync_Code_Ops::run( AB_MCP_Sync_Run::get( $run_id ), $read, $item ), 'ab_mcp_sync_run_changed' );
+			$message = self::refused( AB_MCP_Sync_Run::under_lock( static fn() => AB_MCP_Sync_Code_Ops::run( AB_MCP_Sync_Run::get( $run_id ), $read, $item ), 'The step takes no action.' ), 'ab_mcp_sync_run_changed' );
 			self::assertStringContainsString( 'Step 2 of run ' . $run_id . ' is no longer in the state this call read it in (planned; it is failed now)', $message );
 			self::assertSame( $after, self::steps_of( $run_id ), 'Nothing is written over the step another call moved.' );
 			$step = self::step( $run_id, 2 );
@@ -7196,6 +7235,1120 @@ final class SyncCodeRunTest extends TestCase {
 		self::assertSame( 'closed_findings', $closed['state'] );
 		self::assertSame( 'skipped', self::step( $run_id, 3 )['state'], 'The swap of a unit that is not staged never runs.' );
 		self::assertSame( $before, self::live_bytes( 'ab-it-inaktiv' ) );
+	}
+
+	/**
+	 * Prüft: Z5 at the end of a swap (Teil 3, 3b; T14): after the second
+	 * reading of its proof, another change takes the lock over as a real
+	 * takeover does (taken_over_anew(): the row anew, another option_id and
+	 * value; the target as the swap left it): after rebased(), in by_hand()
+	 * (over the filter upload_dir), in __() of its answer (over gettext), or
+	 * right before ended() writes (the seam journal, call 2). The step is
+	 * not done: it stays begun, and the answer is the one of the run for a
+	 * row of the lock that was not this call's own (lock_lost()), without
+	 * «its new version lies at»; the row of the other change stands. Once it
+	 * is gone, the run is interrupted as after an abort: way (a) closes it
+	 * as checked, its step and its pair unclear and the mark closed, and
+	 * way (b) goes on from there (ways_on()): its run of the way back closes
+	 * as reverted, its step done and the old version back at the target,
+	 * byte for byte, while the step of the swap and its pair stay unclear
+	 * (C1 after 3-4). The step is never done.
+	 * Sonst: a step would be done, and its answer would name the new version
+	 * at the target, although the row of the lock was another change's when
+	 * the end was written.
+	 */
+	#[DataProvider( 'lock_taken_over_after_the_second_reading' )]
+	public function testASwapWhoseLockIsTakenOverAfterItsSecondReadingIsNotDone( string $over ): void {
+		list( $run_id, $unit, $target ) = self::ready_to_swap();
+		$taken = null;
+		$take  = static function () use ( &$taken ): void {
+			if ( null === $taken ) {
+				$taken = self::taken_over_anew();
+			}
+		};
+		$hooks = array(
+			'upload_dir' => static function ( $dir ) use ( $take ) {
+				if ( self::within( 'by_hand' ) ) {
+					$take();
+				}
+				return $dir;
+			},
+			'gettext'    => static function ( $translation, $text ) use ( $take ) {
+				if ( self::within( 'after_renames' ) && 0 === strpos( (string) $text, 'The %1$s %2$s of the staging site is swapped in' ) ) {
+					$take();
+				}
+				return $translation;
+			},
+		);
+		// Call 1 of the journal writes the step begun (begun()), 2 its end
+		// (ended()): its result read there, for the way by hand (B1 A4).
+		$ended  = null;
+		$faults = array(
+			array(
+				'method' => 'journal',
+				'nth'    => 2,
+				'kind'   => 'before',
+				'before' => static function ( $method, array $args ) use ( $over, $take, &$ended ): void {
+					$ended = $args[2]['result'];
+					if ( 'journal' === $over ) {
+						$take();
+					}
+				},
+			),
+		);
+		if ( isset( $hooks[ $over ] ) ) {
+			add_filter( $over, $hooks[ $over ], 10, 2 );
+		}
+		try {
+			$answer = self::swap_with( $run_id, $faults );
+		} finally {
+			if ( isset( $hooks[ $over ] ) ) {
+				remove_filter( $over, $hooks[ $over ], 10 );
+			}
+		}
+		AB_MCP_Test_Seam::restore_all();
+		self::assertIsArray( $taken, 'The lock was taken over: ' . $over );
+		self::assertInstanceOf( WP_Error::class, $answer );
+		$says = $answer->get_error_message();
+		self::assertStringNotContainsString( 'its new version lies at', $says, 'No new version named at the target (Falle 1).' );
+		self::assertSame( 'ab_mcp_sync_run_lock_lost', $answer->get_error_code(), $says );
+		self::assertStringStartsWith( 'Step 3 of run ' . $run_id . ' is not written: when it was to be written, the row of AlphaBridge\'s lock for changes was not this call\'s own', $says );
+		self::assertStringContainsString( "\nTarget: " . $target . "\nBackup: " . $ended['backup'] . "\n", $says, 'B1 A4: where the unit lies and its backup.' );
+		self::assertGreaterThan( 1, count( $ended['by_hand'] ) );
+		self::assertStringEndsWith( "\n" . implode( "\n", array_slice( $ended['by_hand'], 1 ) ), $says, 'B1 A4: the commands by hand, without their first line.' );
+		self::assertStringNotContainsString( 'The new version is at the target', $says );
+		self::assertSame( 'begun', self::step( $run_id, 3 )['state'], 'The step is not done.' );
+		self::assertSame( $taken, AB_MCP_IT_Sites::option_row( 'a', AB_MCP_Change_Lock::OPTION ), 'The row of the other change stands.' );
+		// The other change ends: its row removed.
+		delete_option( AB_MCP_Change_Lock::OPTION );
+		self::assertSame( 'interrupted', self::gated( 'wp_site_push', array( 'action' => 'status', 'run_id' => $run_id ) )['state'], 'The run as after an abort.' );
+		$state  = static fn(): array => array( AB_MCP_Sync_Run::get( $run_id )['state'], self::step( $run_id, 3 )['state'], self::mark_of_swap( $run_id )['state'], AB_MCP_Sync_Pairs::get( $unit['pair_id'] )['state'] );
+		$closed = AB_MCP_Sync_Run::close_checked( $run_id, self::admin(), true );
+		self::assertIsArray( $closed, is_wp_error( $closed ) ? $closed->get_error_code() . ': ' . $closed->get_error_message() : '' );
+		self::assertSame( array( 'closed_checked', 'unclear', 'closed', 'unclear' ), $state(), 'Way (a) as after an abort: the run closed as checked, its step and its pair unclear, the mark closed.' );
+		$ways = self::ways_on( $run_id );
+		$json = (string) json_encode( $ways );
+		self::assertSame( 'closed_reverted', $ways['b'], 'Way (b): its run of the way back closes as reverted: ' . $json );
+		self::assertIsArray( $ways['step'], 'Way (b) has its step for the swap: ' . $json );
+		self::assertSame( 'done', $ways['step']['state'], $json );
+		self::assertStringStartsWith( 'The plugin ab-it-aktiv is in its old version at ' . $target . ', proved there', $ways['step']['result']['message'] );
+		clearstatcache();
+		self::assertSame( self::bytes_of( AB_MCP_IT_Code::source( 'plugin', 'ab-it-aktiv', '1.0.0' ) ), self::bytes_of( $target ), 'The old version is back at the target.' );
+		self::assertSame( array( 'unclear', 'unclear' ), array( self::step( $run_id, 3 )['state'], AB_MCP_Sync_Pairs::get( $unit['pair_id'] )['state'] ), 'The step of the swap and its pair stay unclear: ' . $json );
+	}
+
+	/** Where another change takes the lock over after the second reading of the proof of a swap (T14). */
+	public static function lock_taken_over_after_the_second_reading(): array {
+		return array(
+			'after rebased(), in by_hand(), over upload_dir' => array( 'upload_dir' ),
+			'in __(), over gettext'                          => array( 'gettext' ),
+			'before ended(), over journal, call 2, before'   => array( 'journal' ),
+		);
+	}
+
+	/**
+	 * Prüft: B1 A5 (K2, part 2; A1 of K2c): the swap done, and right before
+	 * its end is written (the seam journal, call 2) another change takes the
+	 * lock over (taken_over_anew(), as in R2) and then another call moves the
+	 * step on (begun to unclear), so the end asked for the own row finds no
+	 * row in the state read (ab_mcp_sync_run_changed; not lock_lost, as the
+	 * step is no longer in the state read). The answer is the refusal of the
+	 * journal with that sentence, the target, the backup and the commands by
+	 * hand without their first line, never «its new version lies at»; the
+	 * step stays as the other call left it, and the row of the other change
+	 * stands.
+	 * Sonst: the answer would name the new version at the target for an end
+	 * that was never written, or give the code of the run for a row not its
+	 * own where the step was moved on.
+	 */
+	public function testASwapWhoseStepIsMovedRightBeforeItsEndAnswersTheErrorOfTheRunWithoutAVersionAtTheTarget(): void {
+		list( $run_id, , $target ) = self::ready_to_swap();
+		$ended  = null;
+		$taken  = null;
+		$answer = self::swap_with(
+			$run_id,
+			array(
+				array(
+					'method' => 'journal',
+					'nth'    => 2,
+					'kind'   => 'before',
+					'before' => static function ( $method, array $args ) use ( $run_id, &$ended, &$taken ): void {
+						$ended = $args[2]['result'];
+						$taken = self::taken_over_anew();
+						self::assertTrue( AB_MCP_Sync_Run::update_step( $run_id, 3, array( 'state' => 'unclear' ), 'begun' ), 'Another call moves the step on.' );
+					},
+				),
+			)
+		);
+		AB_MCP_Test_Seam::restore_all();
+		self::assertIsArray( $taken, 'The lock was taken over.' );
+		$says = self::refused( $answer, 'ab_mcp_sync_run_journal' );
+		self::assertStringNotContainsString( 'its new version lies at', $says, 'B1 A5: no version at the target named.' );
+		self::assertStringStartsWith( 'The end of step 3 could not be recorded (Step 3 of run ' . $run_id . ' is no longer in the state this call read it in (begun; it is unclear now)', $says );
+		self::assertStringContainsString( "\nTarget: " . $target . "\nBackup: " . $ended['backup'] . "\n", $says );
+		self::assertStringEndsWith( "\n" . implode( "\n", array_slice( $ended['by_hand'], 1 ) ), $says );
+		self::assertSame( 'unclear', self::step( $run_id, 3 )['state'], 'The step as the other call left it.' );
+		self::assertSame( $taken, AB_MCP_IT_Sites::option_row( 'a', AB_MCP_Change_Lock::OPTION ), 'A1 of K2c: the row of the other change stands.' );
+	}
+
+	/**
+	 * Prüft: A2 of K2c: the swap done, by_hand() gives no lines (the
+	 * store not decided when it asks, from rebased() on, so named_by_swap()
+	 * refuses), and right before its end is written (the seam journal, call
+	 * 2) another change takes the lock over (taken_over_anew(), as in R2).
+	 * The answer is the one of the run for a row not its own, with the
+	 * target and the backup each on a line of its own and then the sentence
+	 * of the instruction of the mark with its file, which rename_marked()
+	 * knew; the step stays begun, and the row of the other change stands.
+	 * Sonst: the answer would name the target and the backup but no way by
+	 * hand, although the file of the instruction was known before the end.
+	 */
+	public function testASwapWhoseLockIsTakenOverWithoutCommandsByHandNamesTheInstructionOfItsMark(): void {
+		list( $run_id, , $target ) = self::ready_to_swap();
+		$docroot = $_SERVER['DOCUMENT_ROOT'];
+		$root    = AB_MCP_IT_Sites::state()['root'];
+		$gone    = false;
+		// No store when by_hand() asks it: the folder beside WordPress lies in
+		// the web root (as for the way back without a store).
+		$undecide = static function ( $query ) use ( $root, &$gone ) {
+			if ( ! $gone && self::within( 'rebased' ) ) {
+				$gone                     = true;
+				$_SERVER['DOCUMENT_ROOT'] = $root;
+				AB_MCP_Protected_Store::forget();
+			}
+			return $query;
+		};
+		$taken  = null;
+		$ended  = null;
+		$faults = array(
+			array(
+				'method' => 'journal',
+				'nth'    => 2,
+				'kind'   => 'before',
+				'before' => static function ( $method, array $args ) use ( $docroot, &$taken, &$ended ): void {
+					$ended                    = $args[2]['result'];
+					$_SERVER['DOCUMENT_ROOT'] = $docroot;
+					AB_MCP_Protected_Store::forget();
+					$taken = self::taken_over_anew();
+				},
+			),
+		);
+		add_filter( 'query', $undecide );
+		try {
+			$answer = self::swap_with( $run_id, $faults );
+		} finally {
+			remove_filter( 'query', $undecide );
+			$_SERVER['DOCUMENT_ROOT'] = $docroot;
+			AB_MCP_Protected_Store::forget();
+		}
+		AB_MCP_Test_Seam::restore_all();
+		self::assertTrue( $gone, 'The store was undecided in rebased().' );
+		self::assertIsArray( $taken, 'The lock was taken over.' );
+		self::assertSame( array(), $ended['by_hand'], 'by_hand() gave no lines.' );
+		$says = self::refused( $answer, 'ab_mcp_sync_run_lock_lost' );
+		self::assertStringNotContainsString( 'its new version lies at', $says, 'No new version named at the target (Falle 1).' );
+		$lines = explode( "\n", $says );
+		self::assertContains( 'Target: ' . $target, $lines, 'Where the unit lies.' );
+		self::assertContains( 'Backup: ' . $ended['backup'], $lines, 'Its backup.' );
+		$mark = self::mark_of_swap( $run_id );
+		self::assertIsArray( $mark );
+		$guide = AB_MCP_Protected_Store::root() . '/' . AB_MCP_Protected_Store::MARKS . '/' . $mark['mid'] . '/' . AB_MCP_Protected_Store::GUIDE_FILE;
+		self::assertSame( 'Where this site answers no request any more: open the file ' . $guide . ' where it can be reached, begin with its check that only reads, and take the section that clearly fits. Its commands check inodes and free paths, not what the files hold: confirm what the target and the backup hold apart before anything is moved; where that is unclear, no section fits, or a check does not print OK, stop.', end( $lines ), 'A2 of K2c: the instruction of the mark, known before the end, where by_hand() gives no lines.' );
+		self::assertSame( 'begun', self::step( $run_id, 3 )['state'], 'The step is not done.' );
+		self::assertSame( $taken, AB_MCP_IT_Sites::option_row( 'a', AB_MCP_Change_Lock::OPTION ), 'The row of the other change stands.' );
+	}
+
+	/**
+	 * Prüft: Swap :1654 (K2, part 2): the time
+	 * runs out in the second reading of the proof, on the own row of the
+	 * lock (as testASwapWhoseTimeRunsOutInTheSecondReadingOfItsProofIsUnclearWithItsSentence):
+	 * the step is unclear, and its answer and result.by_hand carry the
+	 * commands by hand without their first line, which says the new
+	 * version is at the target, right after the sentence that it is not
+	 * proved there.
+	 * Sonst: the answer would say the new version is at the target right
+	 * after it said it could not be proved there.
+	 */
+	public function testASwapWhoseSecondReadingRunsOutNamesItsCommandsByHandWithoutTheLineOfTheVersions(): void {
+		list( $run_id ) = self::ready_to_swap();
+		try {
+			$answer = self::swap_with(
+				$run_id,
+				array(
+					array(
+						'method' => 'lstat',
+						'kind'   => 'before',
+						'before' => static function (): void {
+							if ( self::within( 'proved_now' ) ) {
+								AB_MCP_Sync_Env::$clock = static fn(): float => microtime( true ) + 86400.0;
+							}
+						},
+					),
+				)
+			);
+		} finally {
+			AB_MCP_Sync_Env::$clock = null;
+		}
+		AB_MCP_Test_Seam::restore_all();
+		self::assertIsArray( $answer, is_wp_error( $answer ) ? $answer->get_error_code() . ': ' . $answer->get_error_message() : '' );
+		$swap = self::step( $run_id, 3 );
+		self::assertSame( 'unclear', $swap['state'], 'Written on the own row (P2 A1).' );
+		self::assertNotSame( array(), $swap['result']['by_hand'] );
+		self::assertStringNotContainsString( 'The new version is at the target, the old one in the backup', $answer['next'] . "\n" . implode( "\n", $swap['result']['by_hand'] ), 'Swap :1654: the commands without the line that names the versions, in the answer and in the result.' );
+		self::assertStringContainsString( "\n" . implode( "\n", $swap['result']['by_hand'] ), $answer['next'], 'The commands are in the answer.' );
+		self::assertMatchesRegularExpression( '/^\$ /m', implode( "\n", $swap['result']['by_hand'] ), 'The command of the way by hand.' );
+	}
+
+	/**
+	 * Prüft: K2, part 2, (f): the end of the swap cannot be written
+	 * (the seam journal, call 2, an error of the database with its data) and
+	 * the lock for changes cannot be given back (release_lock, call 1). The
+	 * refusal keeps the code and the data of the error and sets kept beside
+	 * them, with the sentence on the lock.
+	 * Sonst: the error of the database would be lost behind the lock kept.
+	 */
+	public function testASwapWhoseEndAndLockCannotBeWrittenKeepsTheErrorOfTheDatabaseAndNamesTheLock(): void {
+		list( $run_id ) = self::ready_to_swap();
+		AB_MCP_Test_Seam::install(
+			AB_MCP_Sync_Code_Swap::class,
+			'naht_sync_code_swap',
+			new \AB_MCP_Sync_Code_Swap_Calls(),
+			array(
+				array(
+					'method' => 'journal',
+					'nth'    => 2,
+					'kind'   => 'return',
+					'value'  => new WP_Error( 'ab_it_db', 'The database refused the write.', array( 'db_error' => 'ab-it' ) ),
+				),
+				array(
+					'method' => 'release_lock',
+					'nth'    => 1,
+					'kind'   => 'return',
+					'value'  => false,
+				),
+			)
+		);
+		// Below the tool, whose answer gives a client only run_kind as data.
+		$item    = AB_MCP_Sync_Code_Ops::item( AB_MCP_Sync_Run::get( $run_id )['plan'], 3 );
+		$refused = AB_MCP_Sync_Run::under_lock( static fn() => AB_MCP_Sync_Code_Ops::run( AB_MCP_Sync_Run::get( $run_id ), self::step( $run_id, 3 ), $item ), 'The step takes no action.' );
+		AB_MCP_Test_Seam::restore_all();
+		$says = self::refused( $refused, 'ab_mcp_sync_run_journal' );
+		self::assertSame( array( 'kept' => array( 'change' ), 'db_error' => 'ab-it' ), $refused->get_error_data(), 'The data of the refusal and the lock kept.' );
+		self::assertStringContainsString( 'could not be given back', $says );
+		self::assertSame( array(), AB_MCP_Sync_Code_Swap::release(), 'The lock given back now.' );
+	}
+
+	/**
+	 * Prüft: Z5 for the unclear end that names the new version at the
+	 * target (Teil 3, 3b; T22): the files of the pair do not take their new
+	 * bases (the pair changed before rebased(), as in
+	 * testAfterTheRenamesAStepNotProvedIsUnclearAndItsAnswerSaysWhatIsProved),
+	 * and right before ended() writes (the seam journal, call 2) another
+	 * change takes the lock over (taken_over_anew()). The end asked for is
+	 * unclear with «The new version is at the target …», on the own row of
+	 * the lock; it is not written: the step stays begun, its result holds
+	 * no such sentence, and the answer is the one of the run for a row of
+	 * the lock that was not this call's own, without it.
+	 * Sonst: an unclear step would name the new version at the target
+	 * although the row of the lock was another change's when it was written.
+	 */
+	public function testAFailedRebaseUnderALostLockNamesNoVersionAtTheTarget(): void {
+		list( $run_id, $unit ) = self::ready_to_swap();
+		$asked  = null;
+		$taken  = null;
+		$answer = self::swap_with(
+			$run_id,
+			array(
+				array(
+					'method' => 'rename',
+					'nth'    => 2,
+					'kind'   => 'before',
+					'before' => static function () use ( $unit ): void {
+						global $wpdb;
+						self::assertSame( 1, $wpdb->update( AB_MCP_Sync_Schema::table( 'pairs' ), array( 'last_run' => 999999 ), array( 'id' => (int) $unit['pair_id'] ) ) );
+					},
+				),
+				// Call 1 of the journal writes the step begun (begun()), 2 its end (ended()).
+				array(
+					'method' => 'journal',
+					'nth'    => 2,
+					'kind'   => 'before',
+					'before' => static function ( $method, array $args ) use ( &$asked, &$taken ): void {
+						$asked = $args;
+						$taken = self::taken_over_anew();
+					},
+				),
+			)
+		);
+		AB_MCP_Test_Seam::restore_all();
+		self::assertIsArray( $asked, 'The end was asked for.' );
+		self::assertSame( array( 'unclear', true ), array( $asked[2]['state'], $asked[4] ?? null ), 'Unclear, asked on the own row of the lock.' );
+		self::assertStringStartsWith( 'The new version is at the target and the mark of the swap is closed, but the files of its pair did not take their new bases (', $asked[2]['result']['message'] );
+		self::assertInstanceOf( WP_Error::class, $answer );
+		$says = $answer->get_error_message();
+		self::assertStringNotContainsString( 'The new version is at the target', $says );
+		self::assertSame( 'ab_mcp_sync_run_lock_lost', $answer->get_error_code(), $says );
+		$swap = self::step( $run_id, 3 );
+		self::assertSame( 'begun', $swap['state'], 'Not unclear with the new version named at the target.' );
+		self::assertStringNotContainsString( 'The new version is at the target', (string) json_encode( $swap['result'] ) );
+		self::assertSame( $taken, AB_MCP_IT_Sites::option_row( 'a', AB_MCP_Change_Lock::OPTION ), 'The row of the other change stands.' );
+	}
+
+	/**
+	 * Prüft: Z5 at the end failed of a swap (Teil 3, 3c; T15): its second
+	 * rename fails and the old version goes back to its place, and right
+	 * before ended() writes failed (the seam journal, call 2) another
+	 * change takes the lock over (taken_over_anew()). The end asked for is
+	 * failed, on the own row of the lock; it is not written: the step
+	 * stays begun, and the answer is the one of the run for a row of the
+	 * lock that was not this call's own (lock_lost()), without «the old
+	 * version is at its place»; the row of the other change stands.
+	 * Sonst: a step would be failed with the old version named at the
+	 * target although the row of the lock was another change's when it was
+	 * written.
+	 */
+	public function testASwapNotMadeWhoseLockIsTakenOverBeforeItsEndIsNotFailed(): void {
+		list( $run_id ) = self::ready_to_swap();
+		$asked          = null;
+		$taken          = null;
+		$answer         = self::swap_with(
+			$run_id,
+			array(
+				// The second rename fails; the third, the way back, runs.
+				array(
+					'method' => 'rename',
+					'nth'    => 2,
+					'kind'   => 'return',
+					'value'  => false,
+				),
+				// Call 1 of the journal writes the step begun (begun()), 2 its end (ended()).
+				array(
+					'method' => 'journal',
+					'nth'    => 2,
+					'kind'   => 'before',
+					'before' => static function ( $method, array $args ) use ( &$asked, &$taken ): void {
+						$asked = $args;
+						$taken = self::taken_over_anew();
+					},
+				),
+			)
+		);
+		AB_MCP_Test_Seam::restore_all();
+		self::assertSame( array( 'failed', true ), array( $asked[2]['state'] ?? null, $asked[4] ?? null ), 'Failed, asked on the own row of the lock.' );
+		$says = self::refused( $answer, 'ab_mcp_sync_run_lock_lost' );
+		self::assertStringStartsWith( 'Step 3 of run ' . $run_id . ' is not written: when it was to be written, the row of AlphaBridge\'s lock for changes was not this call\'s own', $says );
+		self::assertStringNotContainsString( 'the old version is at its place', $says );
+		self::assertSame( 'begun', self::step( $run_id, 3 )['state'], 'The step is not failed.' );
+		self::assertSame( $taken, AB_MCP_IT_Sites::option_row( 'a', AB_MCP_Change_Lock::OPTION ), 'The row of the other change stands.' );
+	}
+
+	/**
+	 * Prüft: Z5 at the end done of the way back (Teil 3, 3c; T16): the way
+	 * back of a swap done (swapped_f56()) puts the old version back, and
+	 * right before ended() writes its step done (the seam journal, call 2;
+	 * call 1 writes it begun) another change takes the lock over
+	 * (taken_over_anew()). The step of the way back is not done: it stays
+	 * begun, and the answer is the one of the run for a row of the lock
+	 * that was not this call's own (lock_lost()), without «is in its old
+	 * version»; the row of the other change stands. Once it is gone, a new
+	 * call of the way back with the run its answer names goes through to
+	 * its close, with findings: the step of the way back stays as it is,
+	 * unclear for a person, and the answer of the close says so with its
+	 * number; the old version is at the target, byte for byte.
+	 * Sonst: the step of the way back would be done with the old version
+	 * named at the target although the row of the lock was another
+	 * change's when it was written.
+	 */
+	public function testAWayBackWhoseLockIsTakenOverBeforeItsEndIsNotDone(): void {
+		list( $run_id, , $target ) = self::swapped_f56();
+		$asked                     = null;
+		$taken                     = null;
+		self::seam_of_swap(
+			array(
+				// Call 1 of the journal writes the step of the way back begun, 2 its end (ended()).
+				array(
+					'method' => 'journal',
+					'nth'    => 2,
+					'kind'   => 'before',
+					'before' => static function ( $method, array $args ) use ( &$asked, &$taken ): void {
+						$asked = $args;
+						$taken = self::taken_over_anew();
+					},
+				),
+			)
+		);
+		$back   = self::planned_back( $run_id );
+		$answer = null;
+		for ( $i = 0; $i < 12 && null === $taken; $i++ ) {
+			AB_MCP_Protected_Store::forget();
+			$answer = self::gated( 'wp_site_revert', array( 'action' => 'next', 'run_id' => $back ) );
+		}
+		AB_MCP_Test_Seam::restore_all();
+		self::assertSame( array( 'done', true ), array( $asked[2]['state'] ?? null, $asked[4] ?? null ), 'Done, asked on the own row of the lock.' );
+		$step = self::back_step( $back );
+		$says = self::refused( $answer, 'ab_mcp_sync_run_lock_lost' );
+		self::assertStringStartsWith( 'Step ' . $step['seq'] . ' of run ' . $back . ' is not written: when it was to be written, the row of AlphaBridge\'s lock for changes was not this call\'s own', $says );
+		self::assertStringNotContainsString( 'is in its old version', $says );
+		self::assertSame( 'begun', $step['state'], 'The step of the way back is not done.' );
+		self::assertSame( $taken, AB_MCP_IT_Sites::option_row( 'a', AB_MCP_Change_Lock::OPTION ), 'The row of the other change stands.' );
+		// The other change ends: its row removed. A new call of the way back goes through.
+		delete_option( AB_MCP_Change_Lock::OPTION );
+		$again = self::way_back_of( $back );
+		self::assertSame( array( 'closed_findings', 'unclear' ), array( $again['back']['state'], self::back_step( $back )['state'] ), (string) json_encode( $again['back'] ) );
+		self::assertStringContainsString( 'Step ' . $step['seq'] . ' of the way back stayed as it is (unclear).', $again['back']['next'], 'The answer of the close names the step.' );
+		clearstatcache();
+		self::assertSame( self::bytes_of( AB_MCP_IT_Code::source( 'plugin', 'ab-it-aktiv', '1.0.0' ) ), self::bytes_of( $target ), 'The old version at the target.' );
+	}
+
+	/**
+	 * Prüft: B4 at the stage (Teil 3, 3g): this site has the unit as the
+	 * staging site has it (same_at_stage()), and right before the stage
+	 * step is written done with «This site already has … (the same files)»
+	 * another change takes the lock over (same_under_lost_lock()).
+	 * Sonst: the step would be done with this site's files named as the
+	 * staging site has them although the row of the lock was another
+	 * change's when it was written.
+	 */
+	public function testAStageThatFindsTheSameFilesUnderALockTakenOverIsNotDone(): void {
+		self::same_under_lost_lock( self::same_at_stage(), 2, 'done', 'This site already has the plugin ab-it-inaktiv' );
+	}
+
+	/**
+	 * Prüft: B4 at the swap (Teil 3, 3g): the stage step was done with same,
+	 * and right before the swap step is written skipped with «Skipped: …
+	 * (the same files)» another change takes the lock over
+	 * (same_under_lost_lock()).
+	 * Sonst: the swap would be skipped as nothing to swap although the row
+	 * of the lock was another change's when it was written.
+	 */
+	public function testASwapSkippedAsTheSameUnderALockTakenOverIsNotSkipped(): void {
+		$run_id = self::same_at_stage();
+		self::assertSame( 'done', self::next( $run_id )['step']['state'], 'The stage step, done with same.' );
+		self::same_under_lost_lock( $run_id, 3, 'skipped', 'Skipped: when step 2 was to stage it' );
+	}
+
+	/**
+	 * Step $seq of a run whose unit this site has as the staging site has
+	 * it, taken with action=next while another change takes the lock over
+	 * after the comparison of the files, right before its end $state is
+	 * written (taken_over_anew(), over the filter query at that UPDATE of
+	 * the step): the step stays planned, its sentence is neither stored nor
+	 * the answer, which is the one of the run for a row of the lock that was
+	 * not this call's own (lock_lost(), sentence (1)); the row of the other
+	 * change stands (B4).
+	 */
+	private static function same_under_lost_lock( int $run_id, int $seq, string $state, string $sentence ): void {
+		$update = 'UPDATE `' . AB_MCP_Sync_Schema::table( 'steps' ) . '` SET ';
+		$where  = " WHERE run_id = $run_id AND seq = $seq AND state = 'planned'";
+		$taken  = null;
+		$take   = static function ( $query ) use ( $update, $where, $state, &$taken ) {
+			if ( null === $taken && 0 === strpos( (string) $query, $update ) && false !== strpos( (string) $query, "state = '$state'" ) && false !== strpos( (string) $query, $where ) ) {
+				$taken = self::taken_over_anew();
+			}
+			return $query;
+		};
+		add_filter( 'query', $take );
+		try {
+			$answer = self::next( $run_id );
+		} finally {
+			remove_filter( 'query', $take );
+		}
+		self::assertIsArray( $taken, 'The lock was taken over.' );
+		$says = self::refused( $answer, 'ab_mcp_sync_run_lock_lost' );
+		self::assertStringStartsWith( "Step $seq of run $run_id is not written: when it was to be written, the row of AlphaBridge's lock for changes was not this call's own", $says );
+		self::assertStringNotContainsString( $sentence, $says, 'Not the sentence of the step.' );
+		$step = self::step( $run_id, $seq );
+		self::assertSame( 'planned', $step['state'], 'Not ' . $state . '.' );
+		self::assertStringNotContainsString( $sentence, (string) json_encode( $step['result'] ), 'Its sentence is not stored.' );
+		self::assertSame( $taken, AB_MCP_IT_Sites::option_row( 'a', AB_MCP_Change_Lock::OPTION ), 'The row of the other change stands.' );
+	}
+
+	/**
+	 * Another change takes the lock over as a real takeover does, while a
+	 * call of the swap holds it (taken_over_anew() of SyncRunTest): its row
+	 * deleted and written anew with a fresh time, so another option_id and
+	 * value; the target stays as the swap left it (unlike taken_over()).
+	 *
+	 * @return array The row of the other change, as stored.
+	 */
+	private static function taken_over_anew(): array {
+		global $wpdb;
+		delete_option( AB_MCP_Change_Lock::OPTION );
+		$wpdb->query( $wpdb->prepare( "INSERT INTO `{$wpdb->options}` ( option_name, option_value, autoload ) VALUES ( %s, %s, 'off' )", AB_MCP_Change_Lock::OPTION, (string) time() ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		return AB_MCP_IT_Sites::option_row( 'a', AB_MCP_Change_Lock::OPTION );
+	}
+
+	/**
+	 * Prüft: «C1 nach 3-5» (Teil 3, 3h-2), an end of Code-Ops ended() without
+	 * the wish: the stage step, staged and checked, is written done from
+	 * planned (Code-Ops :354, without $own_row), and right before that UPDATE
+	 * another call ends the step failed (over the filter query). The call
+	 * goes through AB_MCP_Sync_Run::under_lock(), as MOVED does. The step
+	 * stays as the other call left it; the answer is the move
+	 * (ab_mcp_sync_run_changed).
+	 * Sonst: done would be written over the state another call wrote.
+	 */
+	public function testAStepCheckedWhileAnotherCallEndsItIsNeverWrittenOverAsDone(): void {
+		list( $args )  = self::changed( 'ab-it-inaktiv', '1.1.0' );
+		self::wporg();
+		list( , $run ) = self::begun( $args );
+		$run_id        = (int) $run['run_id'];
+		self::assertSame( 'done', self::next( $run_id )['step']['state'], 'The check of the run.' );
+		$item   = AB_MCP_Sync_Code_Ops::item( AB_MCP_Sync_Run::get( $run_id )['plan'], 2 );
+		$other  = array(
+			'code'    => 'code:other_call',
+			'message' => 'Ended by another call.',
+		);
+		$update = 'UPDATE `' . AB_MCP_Sync_Schema::table( 'steps' ) . '` SET ';
+		$where  = " WHERE run_id = $run_id AND seq = 2";
+		$before = null;
+		$after  = null;
+		$move   = static function ( $query ) use ( $update, $where, $run_id, $other, &$before, &$after ) {
+			if ( null === $after && 0 === strpos( (string) $query, $update ) && false !== strpos( (string) $query, "state = 'done'" ) && false !== strpos( (string) $query, $where ) ) {
+				$after  = array();
+				$before = self::step( $run_id, 2 );
+				self::assertTrue( AB_MCP_Sync_Run::update_step( $run_id, 2, array( 'state' => 'failed', 'result' => $other ), 'planned' ), 'Another call ends the step.' );
+				$after = self::steps_of( $run_id );
+			}
+			return $query;
+		};
+		add_filter( 'query', $move );
+		try {
+			for ( $i = 0; $i < 20 && null === $after; $i++ ) {
+				$answer = AB_MCP_Sync_Run::under_lock( static fn() => AB_MCP_Sync_Code_Ops::run( AB_MCP_Sync_Run::get( $run_id ), self::step( $run_id, 2 ), $item ), 'The step takes no action.' );
+				self::assertTrue( null !== $after || is_array( $answer ), 'Staged, then checked over calls: ' . ( is_wp_error( $answer ) ? $answer->get_error_message() : '' ) );
+			}
+		} finally {
+			remove_filter( 'query', $move );
+		}
+		self::assertIsArray( $after, 'Another call ended the step right before its end was written.' );
+		self::assertSame( $after, self::steps_of( $run_id ), 'Nothing is written over the step another call moved.' );
+		$step = self::step( $run_id, 2 );
+		self::assertSame( array( 'planned', true ), array( $before['state'], is_array( $before['parts'] ) ), 'Read planned, with the journal of its stage.' );
+		self::assertSame( array( 'failed', $before['parts'], $other ), array( $step['state'], $step['parts'], $step['result'] ) );
+		$message = self::refused( $answer, 'ab_mcp_sync_run_changed' );
+		self::assertStringContainsString( 'Step 2 of run ' . $run_id . ' is no longer in the state this call read it in (planned; it is failed now)', $message );
+	}
+
+	/**
+	 * Prüft: «C1 nach 3-7» (Teil 5, 5a), the end failed of Code-Ops ended()
+	 * without the wish: the stage step, staged (staged_run()), is refused by
+	 * the check of the stage (code:syntax_unchecked, by the clock of
+	 * testAStageTheCheckRefusesIsNotStagedAndItsSwapIsSkipped) and is to be
+	 * written failed from planned (not_staged(), without $own_row), and
+	 * right before that UPDATE another call ends the step skipped (over the
+	 * filter query). The call goes through AB_MCP_Sync_Run::under_lock(),
+	 * as the case done above does. The step stays as the other call left
+	 * it, its state, its journal and its result; then the answer is the
+	 * move (ab_mcp_sync_run_changed) with its sentence.
+	 * Sonst: failed would be written over the state another call wrote, or
+	 * the answer would be the one of a unit not staged, as if its end were
+	 * written.
+	 */
+	public function testAStepRefusedAtItsCheckWhileAnotherCallEndsItIsNeverWrittenOverAsFailed(): void {
+		list( $run_id ) = self::staged_run();
+		$item           = AB_MCP_Sync_Code_Ops::item( AB_MCP_Sync_Run::get( $run_id )['plan'], 2 );
+		$other          = array(
+			'code'    => 'code:other_call',
+			'message' => 'Ended by another call.',
+		);
+		$update         = 'UPDATE `' . AB_MCP_Sync_Schema::table( 'steps' ) . '` SET ';
+		$where          = " WHERE run_id = $run_id AND seq = 2";
+		$before         = null;
+		$after          = null;
+		$move           = static function ( $query ) use ( $update, $where, $run_id, $other, &$before, &$after ) {
+			if ( null === $after && 0 === strpos( (string) $query, $update ) && false !== strpos( (string) $query, "state = 'failed'" ) && false !== strpos( (string) $query, $where ) ) {
+				$after  = array();
+				$before = self::step( $run_id, 2 );
+				self::assertTrue( AB_MCP_Sync_Run::update_step( $run_id, 2, array( 'state' => 'skipped', 'result' => $other ), 'planned' ), 'Another call ends the step.' );
+				$after = self::steps_of( $run_id );
+			}
+			return $query;
+		};
+		$time                          = 1000.0;
+		AB_MCP_Sync_Code_Stage::$clock = static function () use ( &$time ): float {
+			$time += 100.0;
+			return $time;
+		};
+		add_filter( 'query', $move );
+		try {
+			for ( $i = 0; $i < 20 && null === $after; $i++ ) {
+				$answer = AB_MCP_Sync_Run::under_lock( static fn() => AB_MCP_Sync_Code_Ops::run( AB_MCP_Sync_Run::get( $run_id ), self::step( $run_id, 2 ), $item ), 'The step takes no action.' );
+				self::assertTrue( null !== $after || is_array( $answer ), 'Checked over calls: ' . ( is_wp_error( $answer ) ? $answer->get_error_message() : '' ) );
+			}
+		} finally {
+			remove_filter( 'query', $move );
+			AB_MCP_Sync_Code_Stage::$clock = null;
+		}
+		self::assertIsArray( $after, 'Another call ended the step right before its end failed was written.' );
+		self::assertSame( $after, self::steps_of( $run_id ), 'Nothing is written over the step another call moved.' );
+		$step = self::step( $run_id, 2 );
+		self::assertSame( array( 'planned', true ), array( $before['state'], is_array( $before['parts'] ) ), 'Read planned, with the journal of its stage.' );
+		self::assertSame( array( 'skipped', $before['parts'], $other ), array( $step['state'], $step['parts'], $step['result'] ), 'The state, the journal and the result of the other call.' );
+		$message = self::refused( $answer, 'ab_mcp_sync_run_changed' );
+		self::assertStringContainsString( 'Step 2 of run ' . $run_id . ' is no longer in the state this call read it in (planned; it is skipped now)', $message );
+	}
+
+	/**
+	 * Prüft: Z6 at way (a) (Teil 3, 3e; T17): a swap broken off after its
+	 * renames leaves its run interrupted, and a person closes it as checked
+	 * (AB_MCP_Sync_Run::close_checked()): the new version is proved at the
+	 * target, the step is written unclear and its pair unclear (way 2,
+	 * without the condition), and right as the run is to be written closed
+	 * as checked another change takes the lock over (taken_over_anew(), over
+	 * the filter query at that UPDATE of the run). The close is asked for on
+	 * the own row of the lock; it is not written: the run stays interrupted,
+	 * and the answer is the one of the run for a row of the lock that was
+	 * not this call's own (lock_lost(), sentence (2)); the row of the other
+	 * change stands. Once it is gone, a second call closes the run.
+	 * Sonst: a run would be closed as checked on a proof that no longer
+	 * holds, under the row of another change.
+	 */
+	public function testWayAWhoseLockIsTakenOverBeforeTheRunIsClosedClosesNoRun(): void {
+		list( $run_id, $unit ) = self::ready_to_swap();
+		// Broken off after the renames (call 1 of OPcache is the one of
+		// prepare(); 2 the first after the renames).
+		self::swap_with(
+			$run_id,
+			array(
+				array(
+					'method' => 'opcache',
+					'nth'    => 2,
+					'kind'   => 'throw',
+				),
+			)
+		);
+		AB_MCP_Test_Seam::restore_all();
+		self::assertSame( 'interrupted', self::gated( 'wp_site_push', array( 'action' => 'status', 'run_id' => $run_id ) )['state'] );
+		$state = static fn(): array => array( AB_MCP_Sync_Run::get( $run_id )['state'], self::step( $run_id, 3 )['state'], AB_MCP_Sync_Pairs::get( $unit['pair_id'] )['state'] );
+		self::assertSame( array( 'interrupted', 'begun', 'active' ), $state() );
+		$update = 'UPDATE `' . AB_MCP_Sync_Schema::table( 'runs' ) . '` SET ';
+		$where  = " WHERE run_id = $run_id AND state IN ( 'interrupted' )";
+		$taken  = null;
+		$take   = static function ( $query ) use ( $update, $where, &$taken ) {
+			if ( null === $taken && 0 === strpos( (string) $query, $update ) && false !== strpos( (string) $query, "`state` = 'closed_checked'" ) && false !== strpos( (string) $query, $where ) ) {
+				$taken = self::taken_over_anew();
+			}
+			return $query;
+		};
+		add_filter( 'query', $take );
+		try {
+			$answer = AB_MCP_Sync_Run::close_checked( $run_id, self::admin(), true );
+		} finally {
+			remove_filter( 'query', $take );
+		}
+		self::assertIsArray( $taken, 'The lock was taken over.' );
+		$says = self::refused( $answer, 'ab_mcp_sync_run_lock_lost' );
+		self::assertStringStartsWith( "The run $run_id is not moved to its new state: when it was to be written, the row of AlphaBridge's lock for changes was not this call's own", $says );
+		self::assertSame( array( 'interrupted', 'unclear', 'unclear' ), $state(), 'The run stays interrupted; its step and its pair as way 2 wrote them.' );
+		self::assertSame( $taken, AB_MCP_IT_Sites::option_row( 'a', AB_MCP_Change_Lock::OPTION ), 'The row of the other change stands.' );
+		// The other change ends: its row removed. A second call closes the run.
+		delete_option( AB_MCP_Change_Lock::OPTION );
+		$closed = AB_MCP_Sync_Run::close_checked( $run_id, self::admin(), true );
+		self::assertIsArray( $closed, is_wp_error( $closed ) ? $closed->get_error_code() . ': ' . $closed->get_error_message() : '' );
+		self::assertSame( array( 'closed_checked', 'unclear', 'unclear' ), array( $closed['state'], self::step( $run_id, 3 )['state'], AB_MCP_Sync_Pairs::get( $unit['pair_id'] )['state'] ) );
+	}
+
+	/**
+	 * Prüft: B1 A3 (K2, part 1): way (a) tried again after a first close
+	 * that wrote the step and its pair unclear and did not close the run
+	 * (as testWayAWhoseLockIsTakenOverBeforeTheRunIsClosedClosesNoRun: the
+	 * row of the lock taken over right as the run was to be closed). The
+	 * other row gone, a second close asks the step again: with the mark of
+	 * the former close (closed_checked_by) the target, changed meanwhile (a
+	 * line appended, as an update writes another version), is proved anew
+	 * and refused (code:checked); with its result not read back (unread)
+	 * the journal of the swap is not known (code:journal_unknown). Either
+	 * way the run stays interrupted, its step and its pair unclear.
+	 * Sonst: the second close would close the run as checked on a step it
+	 * never proved again, whatever lies at the target now.
+	 */
+	#[DataProvider( 'closed_before' )]
+	public function testWayATriedAgainAfterAFirstCloseThatClosedNoRunProvesItsStepAgain( string $case ): void {
+		global $wpdb;
+		list( $run_id, $unit, $target ) = self::ready_to_swap();
+		// Broken off after the renames, as in the case before.
+		self::swap_with(
+			$run_id,
+			array(
+				array(
+					'method' => 'opcache',
+					'nth'    => 2,
+					'kind'   => 'throw',
+				),
+			)
+		);
+		AB_MCP_Test_Seam::restore_all();
+		self::assertSame( 'interrupted', self::gated( 'wp_site_push', array( 'action' => 'status', 'run_id' => $run_id ) )['state'] );
+		$state  = static fn(): array => array( AB_MCP_Sync_Run::get( $run_id )['state'], self::step( $run_id, 3 )['state'], AB_MCP_Sync_Pairs::get( $unit['pair_id'] )['state'] );
+		$update = 'UPDATE `' . AB_MCP_Sync_Schema::table( 'runs' ) . '` SET ';
+		$where  = " WHERE run_id = $run_id AND state IN ( 'interrupted' )";
+		$taken  = null;
+		$take   = static function ( $query ) use ( $update, $where, &$taken ) {
+			if ( null === $taken && 0 === strpos( (string) $query, $update ) && false !== strpos( (string) $query, "`state` = 'closed_checked'" ) && false !== strpos( (string) $query, $where ) ) {
+				$taken = self::taken_over_anew();
+			}
+			return $query;
+		};
+		add_filter( 'query', $take );
+		try {
+			$first = AB_MCP_Sync_Run::close_checked( $run_id, self::admin(), true );
+		} finally {
+			remove_filter( 'query', $take );
+		}
+		self::assertIsArray( $taken, 'The lock was taken over.' );
+		self::refused( $first, 'ab_mcp_sync_run_lock_lost' );
+		self::assertSame( array( 'interrupted', 'unclear', 'unclear' ), $state(), 'The first close: the run interrupted, its step and its pair unclear.' );
+		if ( 'closed_checked_by' === $case ) {
+			self::assertSame( self::admin(), self::step( $run_id, 3 )['result']['closed_checked_by'] ?? null, 'The mark of the former close.' );
+			self::assertNotFalse( file_put_contents( $target . '/readme.txt', "\nanders", FILE_APPEND ) );
+		} else {
+			self::assertSame( 1, $wpdb->update( AB_MCP_Sync_Schema::table( 'steps' ), array( 'result' => '{"closed_checked_by":{"~f":"000000000000f03f"}}' ), array( 'run_id' => $run_id, 'seq' => 3 ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			$step = self::step( $run_id, 3 );
+			self::assertSame( array( null, array( 'result' ), true ), array( $step['result'], $step['unread'] ?? null, is_array( $step['parts'] ) ), 'Its result does not read back, its journal does.' );
+		}
+		// The other change ends: its row removed. The close tried again.
+		delete_option( AB_MCP_Change_Lock::OPTION );
+		$closed = AB_MCP_Sync_Run::close_checked( $run_id, self::admin(), true );
+		self::assertInstanceOf( WP_Error::class, $closed, 'A3: the close tried again asks the step again and closes no run (' . ( is_array( $closed ) ? (string) $closed['state'] : '' ) . ').' );
+		if ( 'closed_checked_by' === $case ) {
+			self::assertStringStartsWith( sprintf( 'The version at %s could not be proved as the old version of the swap', $target ), self::refused( $closed, 'code:checked' ) );
+		} else {
+			self::refused( $closed, 'code:journal_unknown' );
+		}
+		self::assertSame( array( 'interrupted', 'unclear', 'unclear' ), $state(), 'The run stays interrupted, its step and its pair unclear: not closed as checked.' );
+	}
+
+	/** The step a first close left: with the mark of that close (a line appended at the target since), with its result not read back. */
+	public static function closed_before(): array {
+		return array(
+			'closed_checked_by' => array( 'closed_checked_by' ),
+			'unread'            => array( 'unread' ),
+		);
+	}
+
+	/**
+	 * Prüft: Z7 at the four writes asked for the own row (Teil 3, 3f; T18):
+	 * a request of its own on site A (AB_MCP_IT_Process::abort(), mode
+	 * shutdown) ends between the second reading and the state it was to
+	 * write: for the end done (U1) and the end failed (U2) of the swap and
+	 * the end done of its way back (U3) right before ended() writes it (the
+	 * seam journal, call 2, before); for the close as checked (U4) at its
+	 * building block, with the lock taken and the run read, right before
+	 * set_state() with the wish. Nothing of the state is written: the step
+	 * stays begun; the row of the lock is gone after the shutdown of the
+	 * request (release_all()), so the run is found interrupted at once; its
+	 * ways go on as after A1 (ways_on(): each answers in its form or refuses
+	 * with a sentence).
+	 * Sonst: the row would hold every change for 600 s, or the abort would
+	 * leave a state that no way knows.
+	 */
+	#[DataProvider( 'aborted_before_the_state' )]
+	public function testAnAbortBetweenTheSecondReadingAndTheStateLeavesTheStepBegunAndFreesTheLock( string $end, array $ways ): void {
+		$journal = array(
+			'method' => 'journal',
+			'nth'    => 2,
+			'kind'   => 'abort',
+			'when'   => 'before',
+			'point'  => $end,
+			'mode'   => 'shutdown',
+		);
+		$seam    = static fn( array $faults ): array => array(
+			'owner'    => 'AB_MCP_Sync_Code_Swap',
+			'property' => 'naht_sync_code_swap',
+			'real'     => 'AB_MCP_Sync_Code_Swap_Calls',
+			'faults'   => $faults,
+		);
+		$require = array( AB_MCP_DIR . 'includes/tools/class-tools-staging.php', AB_MCP_DIR . 'includes/sync/class-sync-revert.php' );
+		$next    = static fn( string $tool, int $run ): array => array(
+			'call' => 'AB_MCP_REST_Controller::run_tool',
+			'args' => array( $tool, self::def( $tool ), array( 'action' => 'next', 'run_id' => $run ) ),
+		);
+		if ( 'checked' === $end ) {
+			// U4 at its building block: a run interrupted with its step begun
+			// (as in T17); the lock taken, the run read, then set_state().
+			list( $run ) = self::ready_to_swap();
+			self::swap_with( $run, array( array( 'method' => 'opcache', 'nth' => 2, 'kind' => 'throw' ) ) );
+			AB_MCP_Test_Seam::restore_all();
+			self::assertSame( 'interrupted', self::gated( 'wp_site_push', array( 'action' => 'status', 'run_id' => $run ) )['state'] );
+			$plan = array(
+				'require' => array( AB_MCP_DIR . 'includes/lifecycle/class-change-lock.php', AB_MCP_DIR . 'includes/sync/class-sync-run.php' ),
+				'hooks'   => array( array( 'hook' => 'ab_it_punkt', 'point' => $end, 'mode' => 'shutdown' ) ),
+				'calls'   => array(
+					array( 'call' => 'AB_MCP_Change_Lock::take', 'as' => 'take', 'expect' => 'result' ),
+					array( 'call' => 'AB_MCP_Sync_Run::get', 'args' => array( $run ), 'as' => 'run', 'expect' => 'result' ),
+					array( 'call' => 'do_action', 'args' => array( 'ab_it_punkt' ) ),
+					array( 'call' => 'AB_MCP_Sync_Run::set_state', 'args' => array( $run, 'interrupted', 'closed_checked', false, true ) ),
+				),
+			);
+			$step = static fn(): array => self::step( $run, 3 );
+		} elseif ( 'back' === $end ) {
+			// U3: the way back of a swap done, planned; next until ended() is
+			// to write its step done (call 1 of the journal writes it begun).
+			list( $forward ) = self::swapped_f56();
+			$run  = self::planned_back( $forward );
+			$plan = array(
+				'require' => $require,
+				'seams'   => array( $seam( array( $journal ) ) ),
+				'calls'   => array_merge( ...array_fill( 0, 12, array( array( 'call' => 'AB_MCP_Protected_Store::forget' ), $next( 'wp_site_revert', $run ) ) ) ),
+			);
+			$step = static fn(): array => self::back_step( $run );
+		} else {
+			// U1, U2: the swap of step 3; for failed its second rename fails
+			// and the third, the way back of the renames, runs.
+			list( $run ) = self::ready_to_swap();
+			$faults      = 'failed' === $end ? array( array( 'method' => 'rename', 'nth' => 2, 'kind' => 'return', 'value' => false ), $journal ) : array( $journal );
+			$plan        = array(
+				'require' => $require,
+				'seams'   => array( $seam( $faults ) ),
+				'calls'   => array( $next( 'wp_site_push', $run ) ),
+			);
+			$step        = static fn(): array => self::step( $run, 3 );
+		}
+		$abort = AB_MCP_IT_Process::abort( 'a', $plan );
+		self::assertSame( array( $end, 'shutdown', null ), array( $abort['point'], $abort['mode'], $abort['run']['signal'] ), 'Ended at its point, its shutdown functions run.' );
+		self::assertSame( 'begun', $step()['state'], 'Nothing of the state is written: the step stays begun.' );
+		self::assertNull( AB_MCP_IT_Sites::option_row( 'a', AB_MCP_Change_Lock::OPTION ), 'The row of the lock is gone after the shutdown of the request.' );
+		self::assertSame( 'interrupted', self::gated( 'wp_site_push', array( 'action' => 'status', 'run_id' => $run ) )['state'], 'Found interrupted at once, not after 600 s.' );
+		$found = self::ways_on( $run );
+		self::assertSame( $ways, array( $found['a'], $found['b'] ), 'Its ways go on: ' . json_encode( $found ) );
+	}
+
+	/** The four writes of T18 (U1 to U4) and what way (a) and way (b) end in after the abort (ways_on()). */
+	public static function aborted_before_the_state(): array {
+		return array(
+			'done of the swap (U1)'      => array( 'done', array( 'closed_checked', 'closed_reverted' ) ),
+			'failed of the swap (U2)'    => array( 'failed', array( 'closed_checked', 'closed_reverted' ) ),
+			'done of the way back (U3)'  => array( 'back', array( 'closed_checked', 'ab_mcp_sync_revert_nothing' ) ),
+			'closed as checked (U4)'     => array( 'checked', array( 'closed_checked', 'closed_reverted' ) ),
+		);
+	}
+
+	/**
+	 * Prüft: T19 (part 4-1 of the lock for changes, U1 3 and 5, the
+	 * entrance; Z1): a swap whose row of the lock for changes, read once at
+	 * its entrance (lock_held() in checked()), is not the call's own in
+	 * option_id and value is refused before its first mutation. The call
+	 * holds a real row of its own; the seam lock_row gives another back (no
+	 * row, a row not readable, a value of no form, another option_id,
+	 * another value; each row differs from the own in one field), or another
+	 * change takes the row over right before the real reading
+	 * (taken_over_anew()) while the cache still holds the own value, and
+	 * Calls::lock_row() gives the pair of the other change as the table has
+	 * it. The step stays planned, nothing is written or moved. A row read
+	 * that is not the own says the lock is no longer confirmed as the call's
+	 * own, never the reason of lock_unknown(); no row and a row not readable
+	 * keep lock_unknown(). Under the row of the other change the step and
+	 * the files come first, then the answer and that row, which stays.
+	 * Sonst: a swap could rename the folders of the site under a row of the
+	 * lock that is not its own, or tell a call whose lock was taken over to
+	 * check whether the database accepts writes.
+	 */
+	#[DataProvider( 'rows_not_own' )]
+	public function testASwapUnderARowThatIsNotOwnIsRefusedBeforeItsFirstMutation( string $row, bool $lost ): void {
+		list( $run_id, , $target ) = self::ready_to_swap();
+		$before = self::before_swap( $target );
+		$taken  = null;
+		$cached = null;
+		$read   = null;
+		self::assertTrue( AB_MCP_Change_Lock::take(), 'The call holds a row of its own.' );
+		try {
+			$mine  = AB_MCP_IT_Sites::option_row( 'a', AB_MCP_Change_Lock::OPTION );
+			$own   = array(
+				'option_id' => (int) $mine['option_id'],
+				'value'     => (string) $mine['option_value'],
+			);
+			$rows  = array(
+				'no row'             => false,
+				'not readable'       => null,
+				'a value of no form' => array( 'option_id' => $own['option_id'], 'value' => ' 123' ),
+				'another option_id'  => array( 'option_id' => $own['option_id'] + 1, 'value' => $own['value'] ),
+				'another value'      => array( 'option_id' => $own['option_id'], 'value' => substr( $own['value'], 0, -1 ) . ( '1' === substr( $own['value'], -1 ) ? '2' : '1' ) ),
+			);
+			if ( 'taken over' === $row ) {
+				$fault = array(
+					'method' => 'lock_row',
+					'nth'    => 1,
+					'kind'   => 'before',
+					'before' => static function () use ( $own, &$taken, &$cached, &$read ): void {
+						$taken = self::taken_over_anew();
+						wp_cache_set( AB_MCP_Change_Lock::OPTION, $own['value'], 'options' );
+						wp_cache_delete( 'notoptions', 'options' );
+						$cached = get_option( AB_MCP_Change_Lock::OPTION );
+						$read   = ( new \AB_MCP_Sync_Code_Swap_Calls() )->lock_row();
+					},
+				);
+			} else {
+				$fault = array(
+					'method' => 'lock_row',
+					'nth'    => 1,
+					'kind'   => 'return',
+					'value'  => $rows[ $row ],
+				);
+			}
+			$answer = self::swap_with( $run_id, array( $fault ) );
+		} finally {
+			AB_MCP_Change_Lock::release();
+			$stands = AB_MCP_IT_Sites::option_row( 'a', AB_MCP_Change_Lock::OPTION );
+			if ( null !== $taken ) {
+				delete_option( AB_MCP_Change_Lock::OPTION );
+			}
+		}
+		if ( null === $taken ) {
+			$says = self::nothing_begun( $run_id, $target, $before, $answer, 'code:lock', 'Call action=next again' );
+		} else {
+			$step  = self::step( $run_id, 3 );
+			$calls = array_column( AB_MCP_Test_Seam::recorded()[ AB_MCP_Sync_Code_Swap::class . '::$naht_sync_code_swap' ] ?? array(), 'method' );
+			clearstatcache();
+			$id = lstat( $target );
+			self::assertSame( array( 'planned', null ), array( $step['state'], $step['parts'] ?? null ), 'The step stays planned, without a journal.' );
+			self::assertSame( array(), array_values( array_intersect( $calls, array( 'journal', 'put_mark', 'replaced', 'rename', 'close_mark', 'discard_files', 'chmod' ) ) ), 'No journal, mark, note, rename, rights or undo point discarded.' );
+			self::assertSame( array( $before['groups'], null ), array( self::backup_groups(), self::mark_of_swap( $run_id ) ), 'No group of the backups, no mark.' );
+			self::assertSame( array( $before['since'], $before['note'] ), array( AB_MCP_Update_Log::replaced_at( 'plugin', $before['slug'] ), self::replaced_row() ), 'No note of the replacement.' );
+			self::assertSame( array( $before['old'], $before['id'] ), array( self::digest( $target ), array( $id['dev'], $id['ino'] ) ), 'The old version at the target as it was, the same folder.' );
+			$says = self::refused( $answer, 'code:lock' );
+			self::assertStringContainsString( 'Call action=next again.', $says, 'The answer with its way.' );
+			self::assertSame( $taken, $stands, 'The row of the other change stands as it was.' );
+			self::assertSame( array( 'option_id' => (int) $taken['option_id'], 'value' => (string) $taken['option_value'] ), $read, 'Calls::lock_row() gives the pair of the other change as the table has it, an int and a string.' );
+			self::assertSame( $own['value'], $cached, 'While the cache still held the own value.' );
+		}
+		if ( $lost ) {
+			self::assertStringStartsWith( 'AlphaBridge\'s lock for changes of the code is not confirmed as this call\'s own any more: another call may have taken it over.', $says );
+			self::assertStringNotContainsString( 'not of its form', $says, 'Not the reason of lock_unknown().' );
+			self::assertStringNotContainsString( 'accepts writes', $says, 'Not the way of lock_unknown().' );
+		} else {
+			self::assertStringStartsWith( 'The lock for changes of the code is not read as held by this request', $says );
+		}
+	}
+
+	/** The rows of T19: what the reading at the entrance gives, and whether the answer names the lock lost (a row read that is not the own). */
+	public static function rows_not_own(): array {
+		return array(
+			'no row'                              => array( 'no row', false ),
+			'not readable'                        => array( 'not readable', false ),
+			'a value of no form ( 123)'           => array( 'a value of no form', true ),
+			'another option_id'                   => array( 'another option_id', true ),
+			'another value'                       => array( 'another value', true ),
+			'taken over right before the reading' => array( 'taken over', true ),
+		);
+	}
+
+	/**
+	 * Prüft: T20 (part 4-2 of the lock for changes, U1 5; Z3, F2 (a)): right
+	 * before the journal of a swap begins (begun() in rename_marked()),
+	 * keep_lock() checks that the row of the lock is the call's own and
+	 * writes it anew, in one command (AB_MCP_Change_Lock::keep()). Another
+	 * change takes the lock over right before it (the seam keep_lock,
+	 * taken_over_anew()): no journal begins, nothing is renamed, the step
+	 * stays planned; the target is as it was, and in the protected store
+	 * only the group of the backups and the rights of the stage arose, as
+	 * before a journal refused. Then the answer, the lock no longer
+	 * confirmed as the call's own (lock_not_own()), and the row of the
+	 * other change, which stands as it was (keep() did not write it anew).
+	 * That row is removed in finally; the row of the lock is then as before
+	 * the case. The test asks no new taking of the lock.
+	 * Sonst: a swap could rename the folders of the site under a row of the
+	 * lock that another change took over.
+	 */
+	public function testASwapWhoseLockIsTakenOverBeforeItsJournalBeginsStaysPlanned(): void {
+		list( $run_id, , $target ) = self::ready_to_swap();
+		$before = self::before_swap( $target );
+		$lock   = AB_MCP_IT_Sites::option_row( 'a', AB_MCP_Change_Lock::OPTION );
+		$taken  = null;
+		$calls  = array();
+		try {
+			$answer = self::swap_with(
+				$run_id,
+				array(
+					array(
+						'method' => 'keep_lock',
+						'nth'    => 1,
+						'kind'   => 'before',
+						'before' => static function () use ( &$taken ): void {
+							$taken = self::taken_over_anew();
+						},
+					),
+				)
+			);
+			$calls  = array_column( AB_MCP_Test_Seam::recorded()[ AB_MCP_Sync_Code_Swap::class . '::$naht_sync_code_swap' ] ?? array(), 'method' );
+		} finally {
+			AB_MCP_Test_Seam::restore_all();
+			$stands = AB_MCP_IT_Sites::option_row( 'a', AB_MCP_Change_Lock::OPTION );
+			if ( null !== $taken ) {
+				delete_option( AB_MCP_Change_Lock::OPTION );
+			}
+		}
+		$step = self::step( $run_id, 3 );
+		clearstatcache();
+		$id = lstat( $target );
+		self::assertSame( array( 'planned', null ), array( $step['state'], $step['parts'] ?? null ), 'The step stays planned, without a journal.' );
+		self::assertSame( array( 'keep_lock' ), array_values( array_intersect( $calls, array( 'keep_lock', 'journal', 'put_mark', 'replaced', 'rename', 'close_mark', 'discard_files' ) ) ), 'keep_lock() asked once; no journal, mark, note, rename or undo point discarded.' );
+		self::assertSame( array( true, true ), array( self::backup_groups() !== $before['groups'], in_array( 'chmod', $calls, true ) ), 'In the protected store the group of the backups and the rights of the stage, as before a journal refused.' );
+		self::assertSame( array( null, $before['since'], $before['note'] ), array( self::mark_of_swap( $run_id ), AB_MCP_Update_Log::replaced_at( 'plugin', $before['slug'] ), self::replaced_row() ), 'No mark, no note of the replacement.' );
+		self::assertSame( array( $before['old'], $before['id'] ), array( self::digest( $target ), array( $id['dev'], $id['ino'] ) ), 'Nothing renamed: the old version at the target as it was, the same folder.' );
+		$says = self::refused( $answer, 'code:lock' );
+		self::assertStringStartsWith( 'AlphaBridge\'s lock for changes of the code is not confirmed as this call\'s own any more: another call may have taken it over.', $says );
+		self::assertSame( $taken, $stands, 'The row of the other change stands as it was: keep() did not write it anew.' );
+		self::assertSame( $lock, AB_MCP_IT_Sites::option_row( 'a', AB_MCP_Change_Lock::OPTION ), 'The row of the lock as before the case.' );
+	}
+
+	/**
+	 * Prüft: T21 (part 4-2 of the lock for changes, U3 6; Z3): as T20 on the
+	 * way back, right before the journal of its step begins (restored(),
+	 * after the place of the new version): another change takes the lock
+	 * over right before keep_lock() (taken_over_anew()). No journal begins
+	 * and nothing is moved back: the step of the way back stays planned, the
+	 * new version is at the target (the folder of the swap itself) and the
+	 * old one whole in the backup. Then the answer, the lock no longer
+	 * confirmed as the call's own (lock_not_own()), and the row of the
+	 * other change, which stands as it was. That row is removed in finally;
+	 * the row of the lock is then as before the case. The test asks no new
+	 * taking of the lock.
+	 * Sonst: the way back could move the versions of a unit under a row of
+	 * the lock that another change took over.
+	 */
+	public function testAWayBackWhoseLockIsTakenOverBeforeItBeginsStaysPlanned(): void {
+		list( $run_id, , $target, $backup ) = self::swapped_f56();
+		clearstatcache();
+		$at    = lstat( $target );
+		$new   = self::bytes_of( $target );
+		$old   = self::bytes_of( $backup );
+		$back  = self::planned_back( $run_id );
+		$lock  = AB_MCP_IT_Sites::option_row( 'a', AB_MCP_Change_Lock::OPTION );
+		$taken = null;
+		$calls = array();
+		try {
+			self::seam_of_swap(
+				array(
+					array(
+						'method' => 'keep_lock',
+						'nth'    => 1,
+						'kind'   => 'before',
+						'before' => static function () use ( &$taken ): void {
+							$taken = self::taken_over_anew();
+						},
+					),
+				)
+			);
+			$answer = self::gated( 'wp_site_revert', array( 'action' => 'next', 'run_id' => $back ) );
+			$calls  = array_column( AB_MCP_Test_Seam::recorded()[ AB_MCP_Sync_Code_Swap::class . '::$naht_sync_code_swap' ] ?? array(), 'method' );
+		} finally {
+			AB_MCP_Test_Seam::restore_all();
+			$stands = AB_MCP_IT_Sites::option_row( 'a', AB_MCP_Change_Lock::OPTION );
+			if ( null !== $taken ) {
+				delete_option( AB_MCP_Change_Lock::OPTION );
+			}
+		}
+		self::assertSame( 'planned', self::back_step( $back )['state'], 'The step of the way back stays planned: no journal begun.' );
+		self::assertSame( array( 'keep_lock' ), array_values( array_intersect( $calls, array( 'keep_lock', 'journal', 'rename', 'close_mark' ) ) ), 'keep_lock() asked once; no journal, no rename, no close of the mark.' );
+		clearstatcache();
+		$now = lstat( $target );
+		self::assertSame( array( $at['dev'], $at['ino'], $new ), array( $now['dev'], $now['ino'], self::bytes_of( $target ) ), 'Nothing moved back: the new version at the target, the folder of the swap itself.' );
+		self::assertSame( $old, self::bytes_of( $backup ), 'The old version lies whole in the backup.' );
+		$says = self::refused( $answer, 'code:lock' );
+		self::assertStringStartsWith( 'AlphaBridge\'s lock for changes of the code is not confirmed as this call\'s own any more: another call may have taken it over.', $says );
+		self::assertSame( $taken, $stands, 'The row of the other change stands as it was: keep() did not write it anew.' );
+		self::assertSame( $lock, AB_MCP_IT_Sites::option_row( 'a', AB_MCP_Change_Lock::OPTION ), 'The row of the lock as before the case.' );
 	}
 }
 

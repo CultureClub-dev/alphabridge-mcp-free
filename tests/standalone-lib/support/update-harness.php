@@ -109,6 +109,10 @@ function is_wp_error( $t ) { return $t instanceof WP_Error; }
 function __( $s, $d = null ) { return $s; }
 function esc_html__( $s, $d = null ) { return $s; }
 function ab_event( $what ) { $GLOBALS['ab_events'][] = $what; }
+/* The database of a harness request for the lock's row (AB_MCP_Change_Lock::
+ * claim(), keep(), release()): the seven commands of lock-rows.php over $GLOBALS['ab_opts']. */
+require_once __DIR__ . '/lock-rows.php';
+$GLOBALS['wpdb'] = new AB_Test_Lock_Rows_Wpdb();
 
 /* hooks */
 $GLOBALS['ab_filters'] = array( 'ab_mcp_php_cli_binary' => false );

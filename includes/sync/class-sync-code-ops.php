@@ -132,7 +132,7 @@ final class AB_MCP_Sync_Code_Ops {
 		if ( self::same( $run_id, $step, $item['unit'] ) ) {
 			/* translators: 1: kind of the unit, as the tools name it (plugin, theme), 2: its name, 3: number of the step that was to stage it. */
 			$message = sprintf( __( 'Skipped: when step %3$d was to stage it, this site already had the %1$s %2$s as the staging site has it (the same files), so there is nothing to swap and nothing of it changed. Make a new report (wp_site_diff): where it still shows the unit as changed, confirm its pair anew (wp_site_pairs).', 'alphabridge-mcp' ), $item['unit']['kind'], $item['unit']['ref'], $item['unit']['stage_seq'] );
-			return self::ended( $run_id, $item['unit']['seq'], 'skipped', array( 'message' => $message, 'same' => true ), $message );
+			return self::ended( $run_id, $item['unit']['seq'], 'skipped', array( 'message' => $message, 'same' => true ), $message, true );
 		}
 		// The swap runs code of the unit (Z24): released or not, read now.
 		$released = self::released( $item['unit'] );
@@ -278,7 +278,7 @@ final class AB_MCP_Sync_Code_Ops {
 			if ( array_key_exists( 'same', $staged ) ) {
 				/* translators: 1: kind of the unit, as the tools name it (plugin, theme), 2: its name. */
 				$message = sprintf( __( 'This site already has the %1$s %2$s as the staging site has it (the same files), so nothing is staged and nothing of it is swapped. Make a new report (wp_site_diff): where it still shows the unit as changed, confirm its pair anew (wp_site_pairs).', 'alphabridge-mcp' ), $unit['kind'], $unit['ref'] );
-				return self::ended( $run_id, $seq, 'done', array( 'message' => $message, 'staged' => array( 'kind' => $unit['kind'], 'ref' => $unit['ref'] ), 'same' => true ), $message );
+				return self::ended( $run_id, $seq, 'done', array( 'message' => $message, 'staged' => array( 'kind' => $unit['kind'], 'ref' => $unit['ref'] ), 'same' => true ), $message, true );
 			}
 			$journal = array(
 				'unit'  => array(
@@ -475,16 +475,18 @@ final class AB_MCP_Sync_Code_Ops {
 
 	/**
 	 * A step of the code ended: its state and result stored, from planned.
+	 * With $own_row, only on this request's own row of the lock (Z5, B4).
 	 *
 	 * @param int    $run_id  Run.
 	 * @param int    $seq     Step.
 	 * @param string $state   done, failed or skipped.
 	 * @param array  $result  Its result.
 	 * @param string $message What the answer says.
+	 * @param bool   $own_row Whether the message names this site's files as the staging site has them (update_step()).
 	 * @return array|WP_Error next.
 	 */
-	private static function ended( $run_id, $seq, $state, array $result, $message ) {
-		$done = AB_MCP_Sync_Run::update_step( $run_id, $seq, array( 'state' => $state, 'result' => $result ), 'planned' );
+	private static function ended( $run_id, $seq, $state, array $result, $message, $own_row = false ) {
+		$done = AB_MCP_Sync_Run::update_step( $run_id, $seq, array( 'state' => $state, 'result' => $result ), 'planned', $own_row );
 		if ( is_wp_error( $done ) ) {
 			return $done;
 		}

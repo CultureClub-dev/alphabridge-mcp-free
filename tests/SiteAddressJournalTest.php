@@ -165,9 +165,10 @@ final class SiteAddressJournalTest extends TestCase {
 	}
 
 	/**
-	 * The lock of the removal, with core's lock in place (WP_Upgrader, as in
-	 * admin-post.php). The record is read UNDER the lock: a writer that
-	 * rewrote it before the lock was granted has its record kept.
+	 * The lock of the removal, taken in its own commands (AB_MCP_Change_Lock::
+	 * claim(), with core's upgrader in place as in admin-post.php). The record
+	 * is read UNDER the lock: a writer that rewrote it before the lock was
+	 * granted has its record kept.
 	 */
 	#[RunInSeparateProcess]
 	#[PreserveGlobalState( false )]
@@ -176,14 +177,15 @@ final class SiteAddressJournalTest extends TestCase {
 		$old = self::record( array( 'state' => 'started' ) );
 		$new = self::record();
 		self::store( $old );
-		// Granted only after another request wrote its record.
+		// Granted only after another request wrote its record: when claim()
+		// finds the row it wrote again (form 'id' of the stand-in).
 		$GLOBALS['ab_test_on_lock'] = static function () use ( $new ): void {
 			self::store( $new );
 		};
 
 		self::assertSame( 'changed', AB_MCP_Site_Address_Journal::close( hash( 'sha256', $old ) ) );
 		self::assertSame( $new, get_option( AB_MCP_Site_Address_Journal::OPTION ), "The other writer's record stays." );
-		self::assertSame( array( 'create_lock', 'release_lock' ), $GLOBALS['ab_test_lock_log'] );
+		self::assertSame( array( 'row', 'insert', 'id', 'release' ), $GLOBALS['ab_test_lock_log'] );
 		self::assertFalse( AB_MCP_Change_Lock::held(), 'Given back.' );
 
 		// The lock granted with nothing written in between: closed, and
@@ -192,7 +194,7 @@ final class SiteAddressJournalTest extends TestCase {
 		$GLOBALS['ab_test_lock_log'] = array();
 		self::db()->queries          = array();
 		self::assertSame( 'closed', AB_MCP_Site_Address_Journal::close( hash( 'sha256', $new ) ) );
-		self::assertSame( array( 'create_lock', 'release_lock' ), $GLOBALS['ab_test_lock_log'] );
+		self::assertSame( array( 'row', 'insert', 'id', 'release' ), $GLOBALS['ab_test_lock_log'] );
 		self::assertFalse( AB_MCP_Change_Lock::held() );
 	}
 
@@ -206,20 +208,22 @@ final class SiteAddressJournalTest extends TestCase {
 
 		self::assertSame( 'busy', AB_MCP_Site_Address_Journal::close( hash( 'sha256', $raw ) ) );
 		self::assertSame( $raw, get_option( AB_MCP_Site_Address_Journal::OPTION ) );
-		self::assertNotContains( 'release_lock', $GLOBALS['ab_test_lock_log'], "Another request's lock is not given back." );
+		self::assertNotContains( 'release', $GLOBALS['ab_test_lock_log'], "Another request's lock is not given back." );
+		self::assertSame( array( 'row', 'row' ), $GLOBALS['ab_test_lock_log'], 'Read only: no DELETE under its value, no INSERT. Two readings: the first by claim(), the second that of the time the refusal names (held_elsewhere(), after the cache of the option was left as not known; F9).' );
+		self::assertSame( $GLOBALS['ab_test_lock_other'], get_option( AB_MCP_Change_Lock::OPTION ), "Another request's lock stays." );
 	}
 
 	/**
-	 * With core's lock, a lock row of '' or of no time is refused, not taken
-	 * over: create_lock() bails on a value that reads as false, and a string
-	 * that is no number compares greater than any time. Closing then answers
-	 * busy and keeps the record — the safe side.
+	 * With the lock's own commands, which take core's rule (claim(), as
+	 * create_lock()), a lock row of '' or of no time is refused, not taken
+	 * over: a value that reads as false bails, and a string that is no number
+	 * compares greater than any time. Closing then answers busy and keeps the
+	 * record — the safe side.
 	 */
 	#[RunInSeparateProcess]
 	#[PreserveGlobalState( false )]
 	public function testCoresLockRefusesALockRowOfNoTimeAndTheRecordStays(): void {
 		self::define_upgrader();
-		$GLOBALS['ab_test_lock_core'] = true;
 		foreach ( array( '', 'not a time' ) as $lock ) {
 			$raw = self::record();
 			self::store( $raw );
@@ -236,43 +240,25 @@ final class SiteAddressJournalTest extends TestCase {
 	}
 
 	/**
-	 * Core's update lock, as a log: create_lock() runs the test's hook first.
-	 * With ab_test_lock_core it decides as core 7.1.3 does
-	 * (class-wp-upgrader.php create_lock(): a row that reads as false bails,
-	 * a row newer than the timeout bails, an older one is taken over).
+	 * Core's upgrader, as a log. The lock for changes takes its row in its own
+	 * commands (claim()), which AbTestJournalWpdb logs by form and where it
+	 * runs the test's hooks; create_lock() is not called (logged if it were),
+	 * release_lock() deletes the row as core does.
 	 */
 	private static function define_upgrader(): void {
 		$GLOBALS['ab_test_lock_log']  = array();
 		$GLOBALS['ab_test_lock_free'] = true;
-		$GLOBALS['ab_test_lock_core'] = false;
 		$GLOBALS['ab_test_on_lock']   = null;
 		if ( ! class_exists( 'WP_Upgrader', false ) ) {
 			eval(
 				'class WP_Upgrader {
 					public static function create_lock( $name, $timeout = 3600 ) {
 						$GLOBALS["ab_test_lock_log"][] = "create_lock";
-						if ( ! $GLOBALS["ab_test_lock_free"] ) {
-							return false;
-						}
-						if ( $GLOBALS["ab_test_lock_core"] ) {
-							$held = get_option( $name . ".lock", null );
-							if ( null !== $held ) {
-								if ( ! $held || $held > ( time() - $timeout ) ) {
-									return false;
-								}
-							}
-							update_option( $name . ".lock", time(), false );
-						}
-						if ( is_callable( $GLOBALS["ab_test_on_lock"] ) ) {
-							( $GLOBALS["ab_test_on_lock"] )();
-						}
-						return true;
+						return false;
 					}
 					public static function release_lock( $name ) {
 						$GLOBALS["ab_test_lock_log"][] = "release_lock";
-						if ( $GLOBALS["ab_test_lock_core"] ) {
-							delete_option( $name . ".lock" );
-						}
+						delete_option( $name . ".lock" );
 						return true;
 					}
 				}'

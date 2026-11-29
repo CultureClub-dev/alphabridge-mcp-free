@@ -14,7 +14,8 @@
  *
  * Used by the tests that go through AB_MCP_Store_Inputs::TABLE row by row
  * (StoreInputsTest, unit and integration). INTEGRATION names the rows the
- * integration suite drives (their consumers need the folder of the store).
+ * integration suite drives (their consumers need the folder of the store,
+ * or the database for the row of the lock for changes, swap.lock).
  *
  * @package AlphaBridge_MCP
  */
@@ -51,6 +52,7 @@ final class WrongForms {
 		'step.stage',
 		'site.active_plugins',
 		'site.theme',
+		'swap.lock',
 		'unit.version',
 	);
 

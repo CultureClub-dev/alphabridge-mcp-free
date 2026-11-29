@@ -34,7 +34,7 @@ Ablehnung entsteht, nennt sie den Weg.
   (`AB_MCP_Sync_Push::call()`, `AB_MCP_Sync_Revert::call()`) nehmen sie vor dem
   ersten Lesen, die Engine (`next()`, `abort()`) nimmt sie für einen direkten
   Aufrufer selbst, im selben Request zählt `AB_MCP_Change_Lock` nur die
-  Tiefe (`lifecycle/class-change-lock.php:74`). Grund: GitHub-Codex fand in
+  Tiefe (`lifecycle/class-change-lock.php:63`). Grund: GitHub-Codex fand in
   den Runden 3, 4 und 6 je einen Zustandswechsel eines Laufs ausserhalb der
   Sperre (Beginn des Rückwegs, `abort`, `close_revert()` neben dem letzten
   Rückweg-Schritt); statt eines vierten Flickens je Übergang die Behebung an

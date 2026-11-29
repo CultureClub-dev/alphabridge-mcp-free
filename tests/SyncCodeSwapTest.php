@@ -145,7 +145,7 @@ final class SyncCodeSwapTest extends TestCase {
 			$begun->setAccessible( true );
 		}
 		$answer = $begun->invoke( null, self::args(), self::JOURNAL );
-		self::assertSame( array( 1, 3, array( 'state' => 'begun', 'parts' => self::JOURNAL ), 'planned' ), $asked, 'Written as begun, from planned only.' );
+		self::assertSame( array( 1, 3, array( 'state' => 'begun', 'parts' => self::JOURNAL ), 'planned', false ), $asked, 'Written as begun, from planned only, not asked for the own row of the lock.' );
 		self::assertSame( true === $saved ? array( 'journal', 'step' ) : array( 'journal' ), $calls->called, 'Read back only where the write took.' );
 		if ( '' === $says ) {
 			self::assertTrue( $answer );
@@ -357,7 +357,8 @@ final class SyncCodeSwapCalls {
 			'option'        => array( 'value' => serialize( array( 'shop/shop.php' ) ) ),
 			'take_lock'     => true,
 			'release_lock'  => true,
-			'lock_row'      => array( 'value' => '1700000000' ),
+			'keep_lock'     => true,
+			'lock_row'      => array( 'option_id' => 1, 'value' => '1700000000' ),
 			'probe_enabled' => true,
 			'probe'         => array(
 				'targets' => array(
@@ -399,6 +400,10 @@ final class SyncCodeSwapCalls {
 		return $this->answer( 'release_lock', array() );
 	}
 
+	public function keep_lock() {
+		return $this->answer( 'keep_lock', array() );
+	}
+
 	public function lock_row() {
 		return $this->answer( 'lock_row', array() );
 	}
@@ -432,8 +437,8 @@ final class SyncCodeSwapCalls {
 		return $this->answer( 'scandir', array( $dir ) );
 	}
 
-	public function journal( $run_id, $seq, array $set, $from ) {
-		return $this->answer( 'journal', array( $run_id, $seq, $set, $from ) );
+	public function journal( $run_id, $seq, array $set, $from, $own_row = false ) {
+		return $this->answer( 'journal', array( $run_id, $seq, $set, $from, $own_row ) );
 	}
 
 	public function step( $run_id, $seq ) {

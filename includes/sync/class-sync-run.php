@@ -628,9 +628,13 @@ final class AB_MCP_Sync_Run {
 	 * @param string|string[] $from      The state read.
 	 * @param string          $to        The new state.
 	 * @param bool            $qualified Whether the close is a qualified one (forward, every write step written).
-	 * @return true|WP_Error ab_mcp_sync_run_changed where another request moved it first.
+	 * @param bool            $own_row   Write only where the row of the lock is this request's own in the same
+	 *                                   command (Z6, own_clause()).
+	 * @return true|WP_Error ab_mcp_sync_run_changed where another request moved it first; with $own_row,
+	 *                       lock_lost() where the row was not the own, the error of the reading of the run
+	 *                       after 0 rows.
 	 */
-	public static function set_state( $run_id, $from, $to, $qualified = false ) {
+	public static function set_state( $run_id, $from, $to, $qualified = false, $own_row = false ) {
 		$ready = self::ready();
 		if ( true !== $ready ) {
 			return $ready;
@@ -668,13 +672,29 @@ final class AB_MCP_Sync_Run {
 		foreach ( $set as $column => $value ) {
 			$sets[] = null === $value ? "`$column` = NULL" : ( is_int( $value ) ? $wpdb->prepare( "`$column` = %d", $value ) : $wpdb->prepare( "`$column` = %s", $value ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- the column names are ours.
 		}
+		// Asked for the own row (Z6): the condition of the lock in the WHERE
+		// of the same command, after the prepared part; without a row of its
+		// own nothing is written.
+		$clause = $own_row ? self::own_clause() : '';
+		if ( null === $clause ) {
+			return self::lock_lost( $run_id );
+		}
 		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- the table and columns are ours; the values are prepared.
-		$done = $wpdb->query( $wpdb->prepare( 'UPDATE `' . AB_MCP_Sync_Schema::table( 'runs' ) . '` SET ' . implode( ', ', $sets ) . " WHERE run_id = %d AND state IN ( $where )", array_merge( array( (int) $run_id ), $states ) ) );
+		$done = $wpdb->query( $wpdb->prepare( 'UPDATE `' . AB_MCP_Sync_Schema::table( 'runs' ) . '` SET ' . implode( ', ', $sets ) . " WHERE run_id = %d AND state IN ( $where )", array_merge( array( (int) $run_id ), $states ) ) . $clause );
 		if ( false === $done || '' !== (string) $wpdb->last_error ) {
 			return self::db_error();
 		}
 		if ( 1 !== (int) $done ) {
 			$now_run = self::get( (int) $run_id );
+			// Asked for the own row: a reading the database refuses says its
+			// error (B3), and a run still in a state read that was to move was
+			// not written because the row was not the own (Falle 1).
+			if ( $own_row && is_wp_error( $now_run ) ) {
+				return $now_run;
+			}
+			if ( $own_row && is_array( $now_run ) && in_array( (string) $now_run['state'], $states, true ) && (string) $to !== (string) $now_run['state'] ) {
+				return self::lock_lost( $run_id );
+			}
 			/* translators: 1: run number, 2: the states this call read it in, as the tools name them, separated by commas, 3: its state now (or gone). */
 			return new WP_Error( 'ab_mcp_sync_run_changed', sprintf( __( 'The run %1$d is no longer in the state this call read it in (%2$s; it is %3$s now): another call moved it in between. Ask for its status (wp_site_push action=status) and go on from there.', 'alphabridge-mcp' ), (int) $run_id, implode( ', ', $states ), is_array( $now_run ) ? $now_run['state'] : 'gone' ) );
 		}
@@ -730,15 +750,25 @@ final class AB_MCP_Sync_Run {
 
 	/**
 	 * Write a step: its state (only from the state the caller read, where
-	 * one is given), its journal, its pair, its result, its time.
+	 * one is given), its journal, its pair, its result, its time; where the
+	 * caller asks for it ($own_row), only where the row of the lock is this
+	 * request's own in the same command (Z5, own_clause()).
 	 *
-	 * @param int         $run_id Run.
-	 * @param int         $seq    Step.
-	 * @param array       $set    state, parts (array), pair_id, pair_before (string), result (array).
-	 * @param string|null $from   The state read; null for any.
-	 * @return true|WP_Error ab_mcp_sync_run_changed where the step is no longer in $from.
+	 * @param int         $run_id  Run.
+	 * @param int         $seq     Step.
+	 * @param array       $set     state, parts (array), pair_id, pair_before (string), result (array).
+	 * @param string|null $from    The state read; null for any.
+	 * @param bool        $own_row Write only on this request's own row of the lock. With `$own_row`,
+	 *                             the caller must supply `$from` and a valid `$set['state']` different
+	 *                             from `$from`. Without that state change, the call is refused before
+	 *                             any UPDATE of the step is sent (ab_mcp_sync_run_no_state_change).
+	 * @return true|WP_Error ab_mcp_sync_run_changed where the step is no longer in $from;
+	 *                       with $own_row, ab_mcp_sync_run_no_state without $from and
+	 *                       ab_mcp_sync_run_no_state_change without a change of the state
+	 *                       (no step UPDATE sent), lock_lost() where the row was not the own,
+	 *                       the error of the reading of the step after 0 rows.
 	 */
-	public static function update_step( $run_id, $seq, array $set, $from = null ) {
+	public static function update_step( $run_id, $seq, array $set, $from = null, $own_row = false ) {
 		$ready = self::ready();
 		if ( true !== $ready ) {
 			return $ready;
@@ -781,6 +811,24 @@ final class AB_MCP_Sync_Run {
 		if ( null !== $from ) {
 			$where .= $wpdb->prepare( ' AND state = %s', (string) $from );
 		}
+		if ( $own_row ) {
+			// Without the state read, 0 rows could not be told apart (B2).
+			if ( null === $from ) {
+				/* translators: 1: step, 2: run number. */
+				return new WP_Error( 'ab_mcp_sync_run_no_state', sprintf( __( 'Step %1$d of run %2$d is not written: the call asked to write it only on its own row of AlphaBridge\'s lock for changes, but named no state it read the step in, and such a write is not made. No UPDATE of the step was sent to the database. Ask for the status of the run (wp_site_push action=status) and go on from there.', 'alphabridge-mcp' ), (int) $seq, (int) $run_id ) );
+			}
+			// Without a change from the state read, 0 rows would answer true
+			// without proving the write: refused before any UPDATE.
+			if ( ! isset( $set['state'] ) || (string) $set['state'] === (string) $from ) {
+				/* translators: 1: step, 2: run number. */
+				return new WP_Error( 'ab_mcp_sync_run_no_state_change', sprintf( __( 'Step %1$d of run %2$d is not written: the call asked to write it only on its own row of AlphaBridge\'s lock for changes, but requested no change from the state it read. No UPDATE of the step was sent to the database. Ask for the status of the run (wp_site_push action=status) and go on from there.', 'alphabridge-mcp' ), (int) $seq, (int) $run_id ) );
+			}
+			$clause = self::own_clause();
+			if ( null === $clause ) {
+				return self::lock_lost( $run_id, $seq );
+			}
+			$where .= $clause;
+		}
 		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- the table and columns are ours; the values are prepared.
 		$done = $wpdb->query( 'UPDATE `' . AB_MCP_Sync_Schema::table( 'steps' ) . '` SET ' . implode( ', ', $sets ) . $where );
 		if ( false === $done || '' !== (string) $wpdb->last_error ) {
@@ -788,6 +836,15 @@ final class AB_MCP_Sync_Run {
 		}
 		if ( null !== $from && 1 !== (int) $done ) {
 			$now_step = self::step( (int) $run_id, (int) $seq );
+			// Asked for the own row: a reading the database refuses says its
+			// error (B3), and a step still in the state read that was to move
+			// was not written because the row was not the own (Falle 1).
+			if ( $own_row && is_wp_error( $now_step ) ) {
+				return $now_step;
+			}
+			if ( $own_row && is_array( $now_step ) && (string) $from === (string) $now_step['state'] && isset( $set['state'] ) && (string) $set['state'] !== (string) $from ) {
+				return self::lock_lost( $run_id, $seq );
+			}
 			// No row changed although the step is in the state read: the
 			// values written were the ones stored (the database counts a row
 			// whose values stay the same as not affected; a checkpoint of the
@@ -811,6 +868,39 @@ final class AB_MCP_Sync_Run {
 	/* ------------------------------------------------- the lock of a call */
 
 	/**
+	 * The condition a write asked for the own row carries in its WHERE (Z5):
+	 * AND the EXISTS of AB_MCP_Change_Lock::proof(), so that the command
+	 * writes only while the row of the lock is this request's own.
+	 *
+	 * @return string|null Null without a row of its own: nothing is written, lock_lost().
+	 */
+	private static function own_clause() {
+		$proof = AB_MCP_Change_Lock::proof();
+		return null === $proof ? null : ' AND ' . $proof;
+	}
+
+	/**
+	 * A write asked for the own row that was not made because the row of the
+	 * lock was not this request's own when it was to be written (Falle 1):
+	 * one code; the sentence names the step and its run (1), or the run of
+	 * set_state() (2), not who holds the lock
+	 * (AB_MCP_Change_Lock::held_elsewhere()) and no version at a target, and
+	 * leads to the status, the way back or the close as checked.
+	 *
+	 * @param int      $run_id Run.
+	 * @param int|null $seq    Step; null for the state of the run.
+	 * @return WP_Error
+	 */
+	private static function lock_lost( $run_id, $seq = null ) {
+		if ( null === $seq ) {
+			/* translators: %d: run number. */
+			return new WP_Error( 'ab_mcp_sync_run_lock_lost', sprintf( __( 'The run %d is not moved to its new state: when it was to be written, the row of AlphaBridge\'s lock for changes was not this call\'s own, and who holds the lock cannot be told here. Ask for the status of the run (wp_site_push action=status): where it shows the run interrupted, wp_site_revert action=plan with this run_id goes on from there, or a person closes it as checked on the page AlphaBridge → Staging.', 'alphabridge-mcp' ), (int) $run_id ) );
+		}
+		/* translators: 1: step, 2: run number. */
+		return new WP_Error( 'ab_mcp_sync_run_lock_lost', sprintf( __( 'Step %1$d of run %2$d is not written: when it was to be written, the row of AlphaBridge\'s lock for changes was not this call\'s own, and who holds the lock cannot be told here. Ask for the status of the run (wp_site_push action=status): where it shows the run interrupted, wp_site_revert action=plan with this run_id goes on from there, or a person closes it as checked on the page AlphaBridge → Staging.', 'alphabridge-mcp' ), (int) $seq, (int) $run_id ) );
+	}
+
+	/**
 	 * Run a call that can change a run under the lock of the write boundary
 	 * (AB_MCP_Change_Lock, decision 18), held from its first read of the run
 	 * to its answer and given back in every way (finally): next and step,
@@ -824,20 +914,24 @@ final class AB_MCP_Sync_Run {
 	 *
 	 * @param callable $fn   function(): mixed, run under the lock.
 	 * @param string   $what What does not happen while another holds the lock, a whole sentence in the language of the site («Run 7 takes no step.»).
-	 * @return mixed|WP_Error What $fn returned, or the refusal as busy.
+	 * @return mixed|WP_Error What $fn returned, the refusal as busy, or the database's refusal of the lock (ab_mcp_change_failed).
 	 */
 	public static function under_lock( callable $fn, $what ) {
 		$outer = ! AB_MCP_Change_Lock::held();
 		$lock  = AB_MCP_Change_Lock::take();
 		if ( is_wp_error( $lock ) ) {
-			$since = self::lock_since();
+			// The database refused the lock: what does not happen, then the
+			// sentence of take(), which names no holder.
+			if ( 'ab_mcp_change_failed' === $lock->get_error_code() ) {
+				return new WP_Error( 'ab_mcp_change_failed', (string) $what . ' ' . $lock->get_error_message(), $lock->get_error_data() );
+			}
 			return new WP_Error(
 				'ab_mcp_sync_run_busy',
 				sprintf(
 					/* translators: 1: a whole sentence saying what does not happen (Run 7 takes no step.), 2: a time of day (UTC). */
 					__( '%1$s The lock of the write boundary is held by another request right now (a step of a run being written, or an activation, a deploy or an update of the code of this site through AlphaBridge), and a call that changes a run runs only while no other one does. Nothing was read or changed. Call again when that request has answered; a lock left behind by a request that ended early is taken over from %2$s UTC.', 'alphabridge-mcp' ),
 					(string) $what,
-					self::time_of_day( $since > 0 ? $since : self::now() )
+					self::time_of_day( self::now() )
 				)
 			);
 		}
@@ -867,7 +961,8 @@ final class AB_MCP_Sync_Run {
 	 * is begun; where one is, a fresh row of the lock means another request
 	 * holds it (the step may be running: the run stays as it is, with
 	 * 'running'), else it takes the lock for the decision only and gives it
-	 * back at once, and another request taking it first means the same.
+	 * back at once, and another request taking it first means the same;
+	 * the database refusing the lock gives that error back.
 	 * Before, settle() decided by the age of the row beside the lock, and
 	 * under its own lock it took every begun step as running, also one a
 	 * request that ended had left (the decision of 07.11.2026 evening,
@@ -888,8 +983,13 @@ final class AB_MCP_Sync_Run {
 			return is_wp_error( $begun ) ? $begun : $run;
 		}
 		// A reading call: a fresh row of the lock, or another request taking
-		// it first, means the step may be running; nothing changes.
-		if ( self::lock_fresh() || is_wp_error( AB_MCP_Change_Lock::take() ) ) {
+		// it first, means the step may be running; nothing changes. The
+		// database refusing the lock is no sign of a step: its error.
+		$taken = self::lock_fresh() ? false : AB_MCP_Change_Lock::take();
+		if ( is_wp_error( $taken ) && 'ab_mcp_change_failed' === $taken->get_error_code() ) {
+			return $taken;
+		}
+		if ( true !== $taken ) {
 			$run['running'] = (int) $begun['seq'];
 			return $run;
 		}
@@ -968,10 +1068,12 @@ final class AB_MCP_Sync_Run {
 	 * The time the lock of AB_MCP_Change_Lock was taken or last touched, 0
 	 * without a row.
 	 *
+	 * @param mixed $value Set to the value of its row as read (0 without one).
 	 * @return int
 	 */
-	private static function lock_since() {
-		return (int) get_option( AB_MCP_Change_Lock::OPTION, 0 );
+	private static function lock_since( &$value = null ) {
+		$value = get_option( AB_MCP_Change_Lock::OPTION, 0 );
+		return (int) $value;
 	}
 
 	/**
@@ -1172,7 +1274,12 @@ final class AB_MCP_Sync_Run {
 	 * entrance of the way back of the code (AB_MCP_Sync_Revert::code(),
 	 * checked; way (a), part E): its refusal, or none there, leaves the run
 	 * interrupted; so does the refusal of the one reader for the pair of a
-	 * step of the way back left begun (pair_of_revert_step()).
+	 * step of the way back left begun (pair_of_revert_step()). A close tried
+	 * again asks again (B1 A3): a step of the code that a former close of
+	 * the run wrote unclear without closing the run (closed_checked_by in
+	 * its result), or one unclear whose result does not read back (where
+	 * that mark does not show), is asked as one left begun, with the same
+	 * refusal.
 	 *
 	 * @param array   $run     The run as read.
 	 * @param array[] $steps   Its steps as read.
@@ -1183,7 +1290,10 @@ final class AB_MCP_Sync_Run {
 		$run_id = (int) $run['run_id'];
 		$pairs  = array();
 		foreach ( $steps as $step ) {
-			$code = 'begun' === $step['state'] && in_array( $step['op'], array( 'write', 'revert' ), true ) ? AB_MCP_Sync_Revert::code( 'checked', $run, $step ) : null;
+			// Asked again where a former close wrote the step unclear and did
+			// not close the run (B1 A3): its mark, or its result not read back.
+			$open = 'begun' === $step['state'] || ( 'unclear' === $step['state'] && ( isset( $step['result']['closed_checked_by'] ) || in_array( 'result', $step['unread'] ?? array(), true ) ) );
+			$code = $open && in_array( $step['op'], array( 'write', 'revert' ), true ) ? AB_MCP_Sync_Revert::code( 'checked', $run, $step ) : null;
 			// The pair: the step's own, or, for a step of the way back (which
 			// gets its pair_id only as it ends), the pair of the step it was
 			// taking back (a run of the way back closed as checked, GitHub Codex
@@ -1209,7 +1319,10 @@ final class AB_MCP_Sync_Run {
 				}
 			}
 		}
-		$moved = self::set_state( $run_id, 'interrupted', 'closed_checked' );
+		// The close asks for the own row (Z6): written only while the row of
+		// the lock is this call's own in the same command; the steps and
+		// pairs above are written without it (way 2).
+		$moved = self::set_state( $run_id, 'interrupted', 'closed_checked', false, true );
 		if ( is_wp_error( $moved ) ) {
 			return $moved;
 		}
@@ -1667,13 +1780,18 @@ final class AB_MCP_Sync_Run {
 	}
 
 	/**
-	 * The time of day (UTC) a lock taken at $at times out, as a message shows
-	 * it; "--:--" where the time is not known.
+	 * The time of day (UTC) the lock of AB_MCP_Change_Lock is taken over at,
+	 * as a message shows it: from the value of its row (lock_since()) by the
+	 * one rule of the lock (AB_MCP_Change_Lock::taken_over_at(), C1); for a
+	 * value that names no time, as a lock taken at $now; "--:--" where the
+	 * clock gives no time either.
 	 *
-	 * @param int|null $at Time.
+	 * @param int|null $now The clock (self::now() of the caller).
 	 * @return string
 	 */
-	private static function time_of_day( $at ) {
-		return null === $at ? '--:--' : gmdate( 'H:i', $at + AB_MCP_Change_Lock::TIMEOUT );
+	private static function time_of_day( $now ) {
+		self::lock_since( $value );
+		$at = AB_MCP_Change_Lock::taken_over_at( $value ) ?? AB_MCP_Change_Lock::taken_over_at( (string) $now );
+		return null === $at ? '--:--' : gmdate( 'H:i', $at );
 	}
 }

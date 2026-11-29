@@ -154,10 +154,21 @@ final class AB_MCP_Sync_Code_Swap_Calls {
 	}
 
 	/**
+	 * Whether the row of the lock for changes is still this request's own, checked
+	 * and written anew in an UPDATE, after 0 rows by the row read, right before the
+	 * journal of a swap or of its way back begins (AB_MCP_Change_Lock::keep(), Z3).
+	 *
+	 * @return bool The answer of AB_MCP_Change_Lock::keep(), as it is.
+	 */
+	public function keep_lock() {
+		return AB_MCP_Change_Lock::keep();
+	}
+
+	/**
 	 * The row of the lock for changes as it is now, on the main site of a
 	 * network where the lock lies (AB_MCP_Change_Lock), past every cache.
 	 *
-	 * @return array|false|null The row; false where there is none; null where it cannot be read.
+	 * @return array|false|null The row, its option_id and value as AB_MCP_Change_Lock::row() reads them; false where there is none; null where it cannot be read.
 	 */
 	public function lock_row() {
 		$switch = function_exists( 'is_multisite' ) && is_multisite() && function_exists( 'is_main_site' ) && ! is_main_site();
@@ -165,7 +176,7 @@ final class AB_MCP_Sync_Code_Swap_Calls {
 			switch_to_blog( get_main_site_id() );
 		}
 		try {
-			return AB_MCP_Sync_Rows::option( AB_MCP_Change_Lock::OPTION );
+			return AB_MCP_Change_Lock::row();
 		} finally {
 			if ( $switch ) {
 				restore_current_blog();
@@ -284,14 +295,16 @@ final class AB_MCP_Sync_Code_Swap_Calls {
 	 * Write a step of the run (its state from the state read, its journal,
 	 * its result, its pair).
 	 *
-	 * @param int    $run_id Run.
-	 * @param int    $seq    Step.
-	 * @param array  $set    state, parts, result, pair_id.
-	 * @param string $from   The state read.
+	 * @param int    $run_id  Run.
+	 * @param int    $seq     Step.
+	 * @param array  $set     state, parts, result, pair_id.
+	 * @param string $from    The state read.
+	 * @param bool   $own_row Write only on this request's own row of the lock
+	 *                        for changes, in the same command (Z5; update_step()).
 	 * @return true|WP_Error
 	 */
-	public function journal( $run_id, $seq, array $set, $from ) {
-		return AB_MCP_Sync_Run::update_step( $run_id, $seq, $set, $from );
+	public function journal( $run_id, $seq, array $set, $from, $own_row = false ) {
+		return AB_MCP_Sync_Run::update_step( $run_id, $seq, $set, $from, $own_row );
 	}
 
 	/**
@@ -528,16 +541,18 @@ final class AB_MCP_Sync_Code_Swap {
 	/* -------------------------------------------------------- the lock */
 
 	/**
-	 * Whether the row of the lock for changes is there now, a time of its
-	 * form (its row swap.lock; decision V7): AB_MCP_Change_Lock::take()
+	 * Whether the row of the lock for changes is this request's own now
+	 * (AB_MCP_Change_Lock::owns(), its option_id and value; Z1, decision
+	 * V7; part 4-1 of the lock): AB_MCP_Change_Lock::take()
 	 * counts the lock as taken where WordPress's upgrader is missing and
 	 * writes no row then, so prepare() asks the row itself.
 	 *
+	 * @param array|false|null $row Set to the row read (lock_row()), so that checked() chooses its refusal from the same reading.
 	 * @return bool
 	 */
-	public static function lock_held() {
+	public static function lock_held( &$row = null ) {
 		$row = self::calls()->lock_row();
-		return is_array( $row ) && array_key_exists( 'value', $row ) && null !== AB_MCP_Store_Inputs::read( 'swap.lock', $row['value'] );
+		return AB_MCP_Change_Lock::owns( $row );
 	}
 
 	/**
@@ -559,14 +574,19 @@ final class AB_MCP_Sync_Code_Swap {
 	}
 
 	/**
-	 * A refusal of prepare() with the lock it could not give back named.
+	 * A refusal of prepare() or of a swap with the lock it could not give
+	 * back named: its code as it was and, where they are an array, its
+	 * data, kept set beside them (an end not recorded keeps the error of
+	 * the database); the current `kept` value takes precedence over an
+	 * existing key of that name. Data that are no array it does not keep.
 	 *
 	 * @param WP_Error $refusal The refusal.
 	 * @param string[] $kept    release().
 	 * @return WP_Error
 	 */
 	private static function with_kept( WP_Error $refusal, array $kept ) {
-		return new WP_Error( $refusal->get_error_code(), $refusal->get_error_message() . self::kept_note( $kept ), array( 'kept' => $kept ) );
+		$data = $refusal->get_error_data();
+		return new WP_Error( $refusal->get_error_code(), $refusal->get_error_message() . self::kept_note( $kept ), array( 'kept' => $kept ) + ( is_array( $data ) ? $data : array() ) );
 	}
 
 	/**
@@ -604,6 +624,13 @@ final class AB_MCP_Sync_Code_Swap {
 	 */
 	private static function lock_unknown() {
 		return self::refusal( 'code:lock', __( 'The lock for changes of the code is not read as held by this request (its answer, or its row in the database, is not of its form), so nothing is swapped. Call action=next again; where it keeps failing, check that the database of this site accepts writes.', 'alphabridge-mcp' ) );
+	}
+
+	/**
+	 * @return WP_Error The row of the lock read at the entrance is not this request's own (Z1): the lock lost.
+	 */
+	private static function lock_not_own() {
+		return self::refusal( 'code:lock', __( 'AlphaBridge\'s lock for changes of the code is not confirmed as this call\'s own any more: another call may have taken it over. Nothing was swapped or renamed, and the step stays planned. Call action=next again.', 'alphabridge-mcp' ) );
 	}
 
 	/* ------------------------------------------- before the first mutation */
@@ -759,8 +786,8 @@ final class AB_MCP_Sync_Code_Swap {
 			/* translators: 1: kind of the unit, as the tools name it (plugin, theme), 2: its name. */
 			return self::refusal( 'code:store_device', sprintf( __( 'The protected store and the folder of the %1$s %2$s are not read as lying on one device of this server now, so it is not swapped: a unit is swapped only by renaming, which works on one device only. Ask the host to put the protected store on the device of wp-content, or update the unit by hand in wp-admin.', 'alphabridge-mcp' ), $kind, $ref ) );
 		}
-		if ( ! self::lock_held() ) {
-			return self::lock_unknown();
+		if ( ! self::lock_held( $row ) ) {
+			return is_array( $row ) ? self::lock_not_own() : self::lock_unknown();
 		}
 		// After every check before the mutation (A1 of the Codex round on
 		// 4881c0d): the time kept for the swap (twice the test requests before
@@ -1445,6 +1472,12 @@ final class AB_MCP_Sync_Code_Swap {
 			),
 			'since' => $since,
 		) + $plan;
+		// The lock checked and kept fresh in an UPDATE, after 0 rows by the row read,
+		// right before the journal begins (Z3; part 4-2 of the lock): where its row
+		// is not this call's own any more, no journal begins and nothing is renamed.
+		if ( true !== self::calls()->keep_lock() ) {
+			return array( 'why' => self::lock_not_own() ) + $out;
+		}
 		$begun   = self::begun( $in, $journal );
 		if ( true !== $begun ) {
 			return array(
@@ -1623,12 +1656,12 @@ final class AB_MCP_Sync_Code_Swap {
 		// reads the target no more (the window G-5-24 names; A1).
 		$again = self::proved_now( $in, $plan, 'new' );
 		if ( is_wp_error( $again ) ) {
-			return self::unclear( $in, $plan, $moved, $again->get_error_message(), $whole );
+			return self::unclear( $in, $plan, $moved, $again->get_error_message(), $whole, false, 1 );
 		}
 		$rebased = self::rebased( $in, $plan );
 		if ( is_wp_error( $rebased ) ) {
 			/* translators: %s: the error of the object pairs (one or more whole sentences). */
-			return self::unclear( $in, $plan, $moved, sprintf( __( 'The new version is at the target and the mark of the swap is closed, but the files of its pair did not take their new bases (%s).', 'alphabridge-mcp' ), $rebased->get_error_message() ), $whole );
+			return self::unclear( $in, $plan, $moved, sprintf( __( 'The new version is at the target and the mark of the swap is closed, but the files of its pair did not take their new bases (%s).', 'alphabridge-mcp' ), $rebased->get_error_message() ), $whole, true );
 		}
 		$by_hand = self::by_hand( $in, $plan );
 		/* translators: 1: kind of the unit, as the tools name it (plugin, theme), 2: its name, 3: its version here before, 4: its version now, 5: the folder or file of the unit (absolute path), 6: the backup of the old version (absolute path), 7: run number. */
@@ -1658,7 +1691,10 @@ final class AB_MCP_Sync_Code_Swap {
 				'opcache'   => count( $opcache ),
 				'discarded' => $closed['discarded'],
 				'by_hand'   => $by_hand,
-			)
+			),
+			false,
+			0,
+			$moved['guide']
 		);
 		// The sentence of Z24 and the call to go on only once the end is
 		// recorded (Codex D3, finding 3), as the engine adds it.
@@ -2010,10 +2046,12 @@ final class AB_MCP_Sync_Code_Swap {
 	 * @param array  $plan  plan_of().
 	 * @param array  $moved rename_marked(): the journal of the step, the mark and the file of its instruction.
 	 * @param string $why   What happened in this call (one or more whole sentences).
-	 * @param bool   $whole Whether both versions were proved in this call, as close() said it; false where it was not reached.
+	 * @param bool   $whole Whether both versions were proved in this call, as close() said it; false where it was not reached. Where true, the end is written only on the own row of the lock, as one that names a version (ended(); P2 A1), also where by_hand() gives no lines.
+	 * @param bool   $named Whether $why names the new version at the target (the sentence of rebased(); Z5, ended()); the end is then written only on the own row as well.
+	 * @param int    $cut   The lines of by_hand() left out at its head: 1 where the proof read again failed (after_renames()), as that first line names the new version at the target and the old one in the backup; ended() is told so.
 	 * @return array|WP_Error
 	 */
-	private static function unclear( array $in, array $plan, array $moved, $why, $whole = false ) {
+	private static function unclear( array $in, array $plan, array $moved, $why, $whole = false, $named = false, $cut = 0 ) {
 		if ( true !== $whole ) {
 			$by_hand = array();
 			$lines   = array(
@@ -2032,7 +2070,7 @@ final class AB_MCP_Sync_Code_Swap {
 			$lines[] = sprintf( __( 'Backup: %s', 'alphabridge-mcp' ), $plan['old']['path'] );
 			$message = implode( "\n", $lines );
 		} else {
-			$by_hand = self::by_hand( $in, $plan );
+			$by_hand = array_slice( self::by_hand( $in, $plan ), $cut );
 			/* translators: 1: what happened (one or more whole sentences), 2: run number. */
 			$message = sprintf( __( '%1$s The step is unclear. The way back of this run puts the old version back (wp_site_revert action=plan with run_id %2$d). Where this site answers no request any more, or where that way back is refused on this site (wp_site_revert says why), put it back by hand in a shell on the server, as the lines below say:', 'alphabridge-mcp' ), $why, $in['run_id'] ) . "\n" . implode( "\n", $by_hand );
 		}
@@ -2047,7 +2085,9 @@ final class AB_MCP_Sync_Code_Swap {
 				'mark'    => $moved['mid'],
 				'guide'   => $moved['guide'],
 				'by_hand' => $by_hand,
-			)
+			),
+			$named || true === $whole,
+			$cut
 		);
 	}
 
@@ -2055,16 +2095,32 @@ final class AB_MCP_Sync_Code_Swap {
 	 * The step of the swap ended, from begun: its state, journal and result
 	 * in one write (the journal through the seam). Where that write fails,
 	 * the refusal says that the end could not be recorded and names the
-	 * status of the run and the ways on from there; what the step holds
-	 * then is not read here, so the refusal claims no state of it.
+	 * status of the run and the ways on from there; ended() does not read
+	 * the step itself again, but the error of the run it passes on can name
+	 * the state the run read there. An end
+	 * that names a version at the target (done, failed, unclear where
+	 * $named) is written only on this request's own row of the lock for
+	 * changes (Z5), so is an unclear end after both proofs (unclear(), P2
+	 * A1). With that wish the refusal never holds the message of the step,
+	 * which names a version (B1 A4, A5): where the run answers with the code
+	 * ab_mcp_sync_run_lock_lost (Falle 1), its code and sentence; any other
+	 * end not recorded (also a step moved on under a row not its own) the
+	 * refusal of the journal with the sentence and data of its error; then,
+	 * as far as the result has them, the target, the backup and the
+	 * commands by hand without their first line, which names the versions,
+	 * or else the instruction of the mark (of the result, or else $guide).
 	 *
 	 * @param array  $in      The arguments.
 	 * @param string $state   done, failed or unclear.
 	 * @param array  $journal The journal.
 	 * @param array  $result  The result, with its message.
+	 * @param bool   $named   For unclear: whether it is written only on the own row (its message names the new version at the target, or both proofs were whole; unclear()).
+	 * @param int    $cut     The lines unclear() left out at the head of by_hand already: 1 or 0.
+	 * @param string $guide   For done: the file of the instruction of the mark (rename_marked()), read only for the refusal of an end not recorded with the wish whose result has no guide; the step does not take it.
 	 * @return array|WP_Error next.
 	 */
-	private static function ended( array $in, $state, array $journal, array $result ) {
+	private static function ended( array $in, $state, array $journal, array $result, $named = false, $cut = 0, $guide = '' ) {
+		$own   = 'unclear' !== $state || $named;
 		$saved = self::calls()->journal(
 			$in['run_id'],
 			$in['unit']['seq'],
@@ -2073,11 +2129,42 @@ final class AB_MCP_Sync_Code_Swap {
 				'parts'  => $journal,
 				'result' => $result,
 			),
-			'begun'
+			'begun',
+			$own
 		);
 		if ( true !== $saved ) {
+			if ( ! $own ) {
+				/* translators: 1: what the step did (one or more whole sentences), 2: step number, 3: the error of the database, or nothing. */
+				return self::refusal( 'ab_mcp_sync_run_journal', sprintf( __( '%1$s The end of step %2$d could not be recorded (%3$s). Ask for the status of the run (wp_site_push action=status): where it shows the run interrupted, wp_site_revert action=plan with this run_id goes on from there, or a person closes it as checked on the page AlphaBridge → Staging.', 'alphabridge-mcp' ), $result['message'], $in['unit']['seq'], is_wp_error( $saved ) ? $saved->get_error_message() : '-' ) );
+			}
+			// With the wish (B1 A4, A5): never the message of the step.
+			$error = is_wp_error( $saved ) ? $saved : new WP_Error( 'ab_mcp_sync_run_journal', '-' );
 			/* translators: 1: what the step did (one or more whole sentences), 2: step number, 3: the error of the database, or nothing. */
-			return self::refusal( 'ab_mcp_sync_run_journal', sprintf( __( '%1$s The end of step %2$d could not be recorded (%3$s). Ask for the status of the run (wp_site_push action=status): where it shows the run interrupted, wp_site_revert action=plan with this run_id goes on from there, or a person closes it as checked on the page AlphaBridge → Staging.', 'alphabridge-mcp' ), $result['message'], $in['unit']['seq'], is_wp_error( $saved ) ? $saved->get_error_message() : '-' ) );
+			$said    = 'ab_mcp_sync_run_lock_lost' === $error->get_error_code() ? $error : new WP_Error( 'ab_mcp_sync_run_journal', ltrim( sprintf( __( '%1$s The end of step %2$d could not be recorded (%3$s). Ask for the status of the run (wp_site_push action=status): where it shows the run interrupted, wp_site_revert action=plan with this run_id goes on from there, or a person closes it as checked on the page AlphaBridge → Staging.', 'alphabridge-mcp' ), '', $in['unit']['seq'], $error->get_error_message() ) ), $error->get_error_data() );
+			$result += array(
+				'by_hand' => array(),
+				'guide'   => $guide,
+			);
+			$lines   = array( $said->get_error_message() );
+			$places  = array(
+				/* translators: %s: the folder or file of the unit (absolute path). */
+				'target' => __( 'Target: %s', 'alphabridge-mcp' ),
+				/* translators: %s: the place of the backup of the old version (absolute path). */
+				'backup' => __( 'Backup: %s', 'alphabridge-mcp' ),
+			);
+			foreach ( array_intersect_key( $places, $result ) as $key => $line ) {
+				$lines[] = sprintf( $line, $result[ $key ] );
+			}
+			$by_hand = array_slice( $result['by_hand'], 1 - $cut );
+			if ( array() !== $by_hand ) {
+				/* translators: %d: run number. */
+				$lines[] = sprintf( __( 'To go back, call wp_site_revert action=plan with run_id %d. Where this site answers no request any more, run the commands below in a shell on the server. They check inodes and free paths, not what the files hold: before the first move, confirm that the target and the backup hold what you expect; where a check does not print OK, or what they hold is unclear, stop.', 'alphabridge-mcp' ), $in['run_id'] );
+				$lines   = array_merge( $lines, $by_hand );
+			} elseif ( '' !== (string) $result['guide'] ) {
+				/* translators: %s: the instruction of the swap on the server (absolute path of a file). */
+				$lines[] = sprintf( __( 'Where this site answers no request any more: open the file %s where it can be reached, begin with its check that only reads, and take the section that clearly fits. Its commands check inodes and free paths, not what the files hold: confirm what the target and the backup hold apart before anything is moved; where that is unclear, no section fits, or a check does not print OK, stop.', 'alphabridge-mcp' ), $result['guide'] );
+			}
+			return new WP_Error( $said->get_error_code(), implode( "\n", $lines ), $said->get_error_data() );
 		}
 		AB_MCP_Sync_Run::touch( $in['run_id'] );
 		return array( 'next' => $result['message'] );
@@ -2291,7 +2378,17 @@ final class AB_MCP_Sync_Code_Swap {
 		// is decided above in either case.
 		$slot  = true === self::place_empty( $journal['target'] ) ? null : AB_MCP_Protected_Store::open( 'backups', array( 'run_id' => $in['run_id'], 'label' => 'back-' . $in['run_id'] . '-' . $in['unit']['seq'] ) );
 		$slot  = is_string( $slot ) ? AB_MCP_Protected_Store::put_tree( 'backups', $slot, basename( $journal['target'] ), $journal['target'] ) : $slot;
-		$begun = is_wp_error( $slot ) ? $slot : self::calls()->journal( $in['run_id'], $in['unit']['seq'], array( 'state' => 'begun' ), 'planned' );
+		if ( is_wp_error( $slot ) ) {
+			return $slot;
+		}
+		// The lock checked and kept fresh in an UPDATE, after 0 rows by the row
+		// read, right before the journal begins, after the place (Z3; part 4-2 of
+		// the lock): where its row is not this call's own any more, the place stays
+		// as after a journal refused, nothing is moved and the step stays planned.
+		if ( true !== self::calls()->keep_lock() ) {
+			return self::lock_not_own();
+		}
+		$begun = self::calls()->journal( $in['run_id'], $in['unit']['seq'], array( 'state' => 'begun' ), 'planned' );
 		if ( true !== $begun ) {
 			return $begun;
 		}
