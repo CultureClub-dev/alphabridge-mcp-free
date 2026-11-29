@@ -59,7 +59,7 @@ final class SyncSchemasTest extends TestCase {
 	}
 
 	public function testTheCoreOptionSchemaIsWhatPopulateOptionsCreatesWithoutTheOthers(): void {
-		self::assertSame( '7.1.3', get_bloginfo( 'version' ) );
+		self::assertSame( '7.2-RC3', get_bloginfo( 'version' ) );
 		$created = self::populated();
 		self::assertGreaterThan( 90, count( $created ), 'populate_options() ran into the copy.' );
 

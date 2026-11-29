@@ -73,7 +73,7 @@ final class SyncCoreReasonsTest extends TestCase {
 	/* ------------------------------------------------------- citations */
 
 	public function testEveryPlaceOfTheCoreAReasonNamesSaysWhatTheReasonSays(): void {
-		self::assertSame( '7.1.3', get_bloginfo( 'version' ) );
+		self::assertSame( '7.2-RC3', get_bloginfo( 'version' ) );
 		$count = 0;
 		foreach ( self::reasons() as $group => $entries ) {
 			foreach ( $entries as $key => $entry ) {
