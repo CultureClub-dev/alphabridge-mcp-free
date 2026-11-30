@@ -69,7 +69,11 @@
  * - The MCP endpoint and every other route under this plugin's REST
  *   namespace: the token is checked in the route's own permission callback,
  *   so on rest_authentication_errors nobody is signed in yet; the OAuth
- *   routes (register, token, revoke) are public by their RFCs.
+ *   routes (register, token, revoke) are public by their RFCs. A site in a
+ *   subfolder (a home_url() with a path) also publishes its own OAuth
+ *   metadata there while the sign-in is on, public as the documents below
+ *   /.well-known/: GET /alphabridge/v1/oauth/authorization-server and
+ *   /alphabridge/v1/oauth/protected-resource.
  * - Every REST request, on the first line: rest_api_loaded() (the core,
  *   wp-includes/rest-api.php) serves on parse_request at priority 10 every
  *   request whose $wp->query_vars['rest_route'] is not empty, set by the

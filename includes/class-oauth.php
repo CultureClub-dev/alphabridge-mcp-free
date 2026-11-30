@@ -1846,6 +1846,10 @@ class AB_MCP_OAuth {
 	 *   directory (its own virtual host, a symlink to elsewhere, another
 	 *   document root) is not relayed: the 404, as 4.10.0 without its own
 	 *   metadata.
+	 * - The other site needs the two routes of WELL_KNOWN_ROUTES: AlphaBridge
+	 *   of this version or later, the sign-in on, its REST API open to
+	 *   visitors. Otherwise this site gets the 404 of that REST API (or another
+	 *   refusal) and keeps the failure for WELL_KNOWN_CACHE_TTL seconds (300).
 	 * - Where the database refuses the lock (no right to insert, another
 	 *   table layout), the document is fetched without it.
 	 * - A request that dies while it holds the lock (a fatal error, the time
