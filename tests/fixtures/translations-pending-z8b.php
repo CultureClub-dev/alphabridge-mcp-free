@@ -1,6 +1,6 @@
 <?php
 /**
- * The texts of Z8b branches 2, 2b, 3, 4 and 5 that wait for their translation: the order of
+ * The texts of Z8b branches 2, 2b, 3, 4, 5 and 5b that wait for their translation: the order of
  * Z8b says «Texte englisch mit Textdomain; Übersetzungen erst mit
  * text/z8b». BundledTranslationsTest leaves these keys out of its check
  * of the nine languages and checks the list itself instead: every key is
@@ -201,6 +201,11 @@ return array(
 	'unit names its kind and its name',
 	// includes/class-store-budget.php (Z8b branch 3, Behebung 1, B2: bookings that cannot be read)
 	'The bookings of the protected store (the file bookings.json in its folder) could not be read, so no run books its space or gives it back, and nothing was written. Ask the host to check that file: its rights, or whether something else wrote into it; then try again.',
+	// includes/class-store-budget.php (Z8b branch 5b, part 1, A3–A6)
+	'This account has %1$d open exports, the most one account keeps at a time (%2$d). An export counts until it is removed, normally a day after it was made, sooner in some cases; the packages of one series count as one export. Unless the limit is 0, try again later. If you still have the package_id of an export this account made in the last day, and the pairing of this site has not changed since, wp_site_export with that package_id gives you that package again without a new export. An administrator sets the number with the filter ab_mcp_store_max_exports; at 0, no export can be made.',
+	'This site has %1$d packages that count toward its limit, the most it keeps at a time (%2$d). A package counts until it is removed or, for a package this site takes over, until it has arrived whole; the exports of one series count as one package. Packages are removed over time: normally a day after this site opened them, sooner in some cases, later while a run that is not closed still uses them. If this site is taking over a package, sending its remaining chunks with wp_site_import_chunk ends its count; otherwise, unless the limit is 0, try again later. An administrator sets the number with the filter ab_mcp_store_max_packages; at 0, this site opens no package.',
+	'This package needs %1$d bytes, and the packages this site keeps take %3$d bytes already, each counted with the size declared when it was opened, closed ones included; together that passes the limit of %2$d bytes. Packages are removed over time: normally a day after this site opened them, sooner in some cases, later while a run that is not closed still uses them; if this package alone fits the limit, try again later. A smaller package helps only if it and the packages this site keeps fit the limit together; for objects, media and code it needs a new export with fewer refs on the site that makes it, and a package of the inventory or of the environment cannot be made smaller. An administrator sets the limit with the filter ab_mcp_store_max_bytes; at 0, this site takes no package.',
+	'No space was booked for this run: it needs %1$d bytes, other runs have booked %2$d, and %3$d must stay free, but the disk of the protected store has %4$d bytes free. No booking was written. Ask the host for more disk space, or wait until packages and reports this site keeps are removed; then call wp_site_push again with action=plan.',
 	// includes/class-protected-store.php (Z8b branch 3, Behebung 2, A1: a run the table of the sidecar does not hold)
 	'The run of a group of the protected store is a whole number: 1 or more for the run it belongs to, or 0 for none, which only groups of out, in and reports may have; a group of backups or stage always belongs to its run. Nothing was written. Pass such a run_id.',
 	// includes/sync/class-sync-run.php (Z8b branch 3, Behebung 3, A2: a run closed without a stored period)

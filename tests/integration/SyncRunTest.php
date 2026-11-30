@@ -89,11 +89,15 @@ require_once AB_MCP_DIR . 'includes/sync/class-sync-report.php';
 require_once AB_MCP_DIR . 'includes/sync/class-sync-push.php';
 require_once AB_MCP_DIR . 'includes/sync/class-sync-revert.php';
 require_once AB_MCP_DIR . 'includes/tools/class-tools-staging.php';
+require_once __DIR__ . '/support/class-it-store-calls.php';
 
 final class SyncRunTest extends TestCase {
 
 	/** The date every page of these tests carries, on both sites. */
 	private const DATE = '2026-10-01 10:00:00';
+
+	/** The refusal of a booking without room on the disk, as book() words it. */
+	private const SPACE = 'No space was booked for this run: it needs %1$d bytes, other runs have booked %2$d, and %3$d must stay free, but the disk of the protected store has %4$d bytes free. No booking was written. Ask the host for more disk space, or wait until packages and reports this site keeps are removed; then call wp_site_push again with action=plan.';
 
 	/** @var string|null DOCUMENT_ROOT before the case. */
 	private $docroot_before;
@@ -750,6 +754,47 @@ final class SyncRunTest extends TestCase {
 		// 1 on free#137): a new report, then a new plan.
 		self::assertNull( AB_MCP_Sync_Run::open_run() );
 		self::assertStringContainsString( 'new report', self::refused( self::gated( 'wp_site_push', $planned['args'] + array( 'confirm_token' => 'x' ) ), 'ab_mcp_sync_push_changed' ) );
+	}
+
+	/**
+	 * Prüft: A6 over wp_site_push action=next: a run planned and confirmed,
+	 * the means of the site carry it, and when its check books, the disk of
+	 * the protected store has no room for the booking (its free space
+	 * through the seam of the store). The step fails, the run is closed as
+	 * aborted, no booking is written, and next says so with the numbers and
+	 * the way; with room again, wp_site_push with action=plan plans the
+	 * same report anew and the new run books.
+	 * Sonst: a person would read only that nothing was written, and would
+	 * call the run again, which is closed, instead of planning anew.
+	 */
+	public function testARunWhoseBookingFindsNoRoomIsAbortedAndSaysToPlanAgain(): void {
+		self::pair();
+		self::pages_on_a( array( 'contact' => 'Write to us.' ) );
+		$b = self::pages_on_b( array( 'contact' => 'Write to us.' ) );
+		self::paired( self::staged() );
+		self::change_on_b( $b['contact'], 'contact', 'Write to us on staging.' );
+		$planned     = self::planned( array( 'contact' ) );
+		$run_id      = (int) self::begun( $planned['args'] )['run_id'];
+		$needed      = AB_MCP_Sync_Resources::check( (int) AB_MCP_Sync_Run::get( $run_id )['plan']['bytes'] )['booked'];
+		$calls       = new \AB_MCP_IT_Store_Calls();
+		$calls->free = array( true, \AB_MCP_Store_Budget::RESERVE );
+		\AB_MCP_Test_Seam::install( AB_MCP_Protected_Store::class, 'naht_protected_store', $calls );
+		try {
+			$answer = self::next( $run_id );
+		} finally {
+			\AB_MCP_Test_Seam::restore_all();
+		}
+		self::assertIsArray( $answer, is_wp_error( $answer ) ? $answer->get_error_message() : '' );
+		self::assertSame( 'failed', $answer['step']['state'] );
+		self::assertSame( 'closed_aborted', $answer['state'] );
+		$said = sprintf( self::SPACE, $needed, 0, \AB_MCP_Store_Budget::RESERVE, \AB_MCP_Store_Budget::RESERVE );
+		self::assertSame( $said, $answer['next'] );
+		self::assertSame( $said, $answer['step']['result']['message'] );
+		self::assertSame( array(), \AB_MCP_Store_Budget::bookings(), 'No booking written.' );
+		// The way: wp_site_push with action=plan, with room on the disk again.
+		$again = (int) self::begun( $planned['args'] )['run_id'];
+		self::assertNotSame( $run_id, $again );
+		self::assertSame( 'done', self::next( $again )['step']['state'], 'The check of the new run books.' );
 	}
 
 	public function testARequestThatExitsInABoundaryLeavesTheRunInterruptedAndTheWayBackLeadsTheSameRun(): void {
