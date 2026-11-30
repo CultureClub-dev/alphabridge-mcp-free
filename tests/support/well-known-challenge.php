@@ -14,14 +14,15 @@ declare( strict_types = 1 );
 
 /**
  * Status and the headers that matter of the 401 on a site with this home
- * and REST base (null: <home>/wp-json/).
+ * and REST base (null: <home>/wp-json/), its core at $site (null: the home).
  *
  * @return array{status:int,headers:array<string,string>}
  */
-function ab_test_wk_challenge( string $home, ?string $rest ): array {
+function ab_test_wk_challenge( string $home, ?string $rest, ?string $site = null ): array {
 	ab_test_reset();
 	$GLOBALS['ab_test_home']      = $home;
 	$GLOBALS['ab_test_rest_base'] = $rest ?? $home . '/wp-json/';
+	$GLOBALS['ab_test_site_url']  = $site;
 	( new AB_MCP_REST_Controller( new AB_MCP_Tool_Registry() ) )->register_routes();
 	$request = new WP_REST_Request();
 	$request->set_method( 'POST' );

@@ -69,7 +69,11 @@
  * - The MCP endpoint and every other route under this plugin's REST
  *   namespace: the token is checked in the route's own permission callback,
  *   so on rest_authentication_errors nobody is signed in yet; the OAuth
- *   routes (register, token, revoke) are public by their RFCs.
+ *   routes (register, token, revoke) are public by their RFCs. A site in a
+ *   subfolder (a home_url() with a path) also publishes its own OAuth
+ *   metadata there while the sign-in is on, public as the documents below
+ *   /.well-known/: GET /alphabridge/v1/oauth/authorization-server and
+ *   /alphabridge/v1/oauth/protected-resource.
  * - Every REST request, on the first line: rest_api_loaded() (the core,
  *   wp-includes/rest-api.php) serves on parse_request at priority 10 every
  *   request whose $wp->query_vars['rest_route'] is not empty, set by the
@@ -1667,10 +1671,11 @@ class AB_MCP_Preview_Protection {
 
 	/**
 	 * Is a route open to a visitor without login and cookie while the
-	 * protection is on? The root (the namespace index the hub reads), and
-	 * every route under this plugin's namespace: each of them checks its
-	 * own credential (the MCP endpoint its token in the permission callback,
-	 * the OAuth routes their code or token), and none serves content.
+	 * protection is on? The REST root and this plugin's namespace are open
+	 * at this gate. The MCP endpoint checks its token. OAuth client
+	 * registration is public and rate-limited, token exchange checks the
+	 * authorization code, and revocation uses the presented token. A site in
+	 * a subfolder also publishes its own OAuth metadata here.
 	 *
 	 * Compared without regard to case, as WordPress's router matches a route
 	 * (preg_match with the i flag in WP_REST_Server::match_request_to_handler()):

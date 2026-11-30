@@ -17,10 +17,12 @@ declare( strict_types = 1 );
 namespace AlphaBridge\Tests;
 
 use AB_MCP_OAuth;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/support/wpdb-lock-fake.php';
 require_once __DIR__ . '/support/well-known-docroot.php';
+require_once __DIR__ . '/support/well-known-answers.php';
 
 final class WellKnownRelayCacheTest extends TestCase {
 
@@ -148,6 +150,87 @@ final class WellKnownRelayCacheTest extends TestCase {
 
 		self::assertSame( array( 'kind' => 'refused' ), AB_MCP_OAuth::well_known_answer( $this->as_path ) );
 		self::assertSame( 1, $this->fetches );
+	}
+
+	/**
+	 * @return array<string,array{0:bool}> whether a document (else a failure) was kept
+	 */
+	public static function keptBeforeTheUpdate(): array {
+		return array(
+			'a document' => array( true ),
+			'a failure'  => array( false ),
+		);
+	}
+
+	/**
+	 * Prüft: what was kept before the update under the key without the
+	 * address fetched (name, issuer, resource), a document or a failure, is
+	 * not read: the copy is fetched at its route once, and what came back is
+	 * kept under the key with that address. Sonst: after the update of the
+	 * site at the root, a client would for up to five minutes get a failure
+	 * kept before it, though the copy is ready.
+	 */
+	#[DataProvider( 'keptBeforeTheUpdate' )]
+	public function testAnEntryKeptUnderTheKeyOfBeforeTheUpdateIsNotRead( bool $document ): void {
+		$issuer = 'https://example.test' . $this->p . '/staging/123';
+		$old    = 'ab_mcp_wk_' . md5( 'oauth-authorization-server|' . $issuer . '|' );
+		$kept   = json_decode( ab_well_known_test_document( $issuer, 'oauth-authorization-server' ), true );
+		set_transient( $old, array( 'document' => $document ? $kept : null ), 300 );
+
+		require_once __DIR__ . '/integration/support/class-test-seam.php';
+		$check_old_key = static function ( $method, $args ) use ( $old ): void {
+			self::assertNotSame( $old, $args[0], 'The relay read the pre-update key.' );
+		};
+		\AB_MCP_Test_Seam::install( AB_MCP_OAuth::class, 'naht_oauth_well_known', 'AB_MCP_OAuth_Well_Known_Calls', array(
+			array( 'method' => 'get_transient', 'kind' => 'before', 'before' => $check_old_key ),
+		) );
+		try {
+			$answer = AB_MCP_OAuth::well_known_answer( $this->as_path );
+		} finally {
+			\AB_MCP_Test_Seam::restore_all();
+		}
+
+		self::assertSame( $issuer, $answer['document']['issuer'] ?? null, json_encode( $answer ) );
+		self::assertSame( 1, $this->fetches, 'Fetched at the route, not read from the old entry.' );
+		$new = 'ab_mcp_wk_' . md5( 'oauth-authorization-server|' . $issuer . '||' . $issuer . '/?rest_route=/alphabridge/v1/oauth/authorization-server' );
+		self::assertSame( array( 'document' => $answer['document'] ), $GLOBALS['ab_test_transients'][ $new ] ?? null );
+	}
+
+	/**
+	 * Prüft: a copy that does not have the two routes yet (updated after the
+	 * site at the root; it answers the 404 of the REST API) costs one fetch,
+	 * and its failure is kept: a 404 without a fetch, also once the copy has
+	 * the routes, until the failure expires; then one fetch, and its
+	 * document. Sonst: the site at the root would ask such a copy on every
+	 * request, or the failure would last longer than the five minutes the
+	 * changelog names.
+	 */
+	public function testACopyWithoutTheRoutesFailsUntilTheKeptFailureExpires(): void {
+		$GLOBALS['ab_test_http_answer'] = function ( string $url ) {
+			++$this->fetches;
+			return ab_well_known_test_answer( 'no-route', $url );
+		};
+
+		self::assertSame( array( 'kind' => 'refused' ), AB_MCP_OAuth::well_known_answer( $this->as_path ) );
+		self::assertSame( 1, $this->fetches );
+		$ttls = $this->relayTtls();
+		self::assertSame( array( 300 ), array_values( $ttls ) );
+		self::assertSame( array( 'document' => null ), get_transient( array_key_first( $ttls ) ) );
+		self::assertSame( array( 'kind' => 'refused' ), AB_MCP_OAuth::well_known_answer( $this->as_path ) );
+		self::assertSame( 1, $this->fetches );
+		self::assertSame( array( 300 ), array_values( $this->relayTtls() ) );
+
+		$this->answerAsASite();
+		self::assertSame( array( 'kind' => 'refused' ), AB_MCP_OAuth::well_known_answer( $this->as_path ), 'The copy has the routes now; the failure is still kept.' );
+		self::assertSame( 1, $this->fetches );
+
+		foreach ( array_keys( $this->relayTtls() ) as $key ) {
+			delete_transient( $key ); // Expired.
+		}
+		$answer = AB_MCP_OAuth::well_known_answer( $this->as_path );
+
+		self::assertSame( 'https://example.test' . $this->p . '/staging/123', $answer['document']['issuer'] ?? null );
+		self::assertSame( 2, $this->fetches );
 	}
 
 	/* --------------------------------------------------------------- lock */
@@ -292,15 +375,15 @@ final class WellKnownRelayCacheTest extends TestCase {
 		return array_values( array_filter( $rows, static fn( $key ): bool => 0 === strpos( (string) $key, 'ab_mcp_wk_lock_' ) ) );
 	}
 
-	/** The other site answers as an AlphaBridge site whose home is the path before /.well-known/. */
+	/** The other site answers as an AlphaBridge site whose home is the path before /?rest_route=. */
 	private function answerAsASite( string $rest_prefix = 'wp-json' ): void {
 		$GLOBALS['ab_test_http_answer'] = function ( string $url ) use ( $rest_prefix ) {
 			++$this->fetches;
-			preg_match( '#\A(https?://[^/]+)(.*)/\.well-known/(oauth-authorization-server|oauth-protected-resource)#', $url, $m );
+			list( $home, $name )          = ab_well_known_test_target( $url );
 			$saved                        = array( $GLOBALS['ab_test_home'], $GLOBALS['ab_test_rest_base'] ?? null );
-			$GLOBALS['ab_test_home']      = $m[1] . $m[2];
-			$GLOBALS['ab_test_rest_base'] = $m[1] . $m[2] . '/' . $rest_prefix . '/';
-			$data                         = 'oauth-authorization-server' === $m[3] ? AB_MCP_OAuth::metadata() : AB_MCP_OAuth::resource_metadata();
+			$GLOBALS['ab_test_home']      = $home;
+			$GLOBALS['ab_test_rest_base'] = $home . '/' . $rest_prefix . '/';
+			$data                         = 'oauth-authorization-server' === $name ? AB_MCP_OAuth::metadata() : AB_MCP_OAuth::resource_metadata();
 			$GLOBALS['ab_test_home']      = $saved[0];
 			if ( null === $saved[1] ) {
 				unset( $GLOBALS['ab_test_rest_base'] );

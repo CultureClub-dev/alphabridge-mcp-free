@@ -35,6 +35,7 @@ use RuntimeException;
 
 require_once __DIR__ . '/support/wpdb-lock-fake.php';
 require_once __DIR__ . '/support/well-known-docroot.php';
+require_once __DIR__ . '/support/well-known-answers.php';
 require_once __DIR__ . '/integration/support/class-test-abort.php';
 require_once __DIR__ . '/integration/support/class-test-seam.php';
 
@@ -382,7 +383,7 @@ final class WellKnownFaultTest extends TestCase {
 
 	#[DataProvider( 'halfAnswers' )]
 	public function testAHalfReadAnswerIsAFailure( string $how, array $headers ): void {
-		$doc  = $this->siteAnswer( $this->issuer . '/.well-known/oauth-authorization-server' )['body'];
+		$doc  = $this->siteAnswer( $this->issuer . '/?rest_route=/alphabridge/v1/oauth/authorization-server' )['body'];
 		$body = ctype_digit( $how ) ? substr( $doc, 0, (int) $how ) : $how . $doc;
 		$this->seam( array( array( 'method' => 'fetch', 'kind' => 'return', 'value' => ab_test_http_response( 200, $body, $headers ) ) ) );
 
@@ -516,7 +517,7 @@ final class WellKnownFaultTest extends TestCase {
 	}
 
 	private function hash(): string {
-		return md5( 'oauth-authorization-server|' . $this->issuer . '|' );
+		return md5( 'oauth-authorization-server|' . $this->issuer . '||' . $this->issuer . '/?rest_route=/alphabridge/v1/oauth/authorization-server' );
 	}
 
 	private function lock(): string {
@@ -543,13 +544,13 @@ final class WellKnownFaultTest extends TestCase {
 		return array_values( array_filter( array_keys( $GLOBALS['ab_test_transients'] ), static fn( $key ): bool => 0 === strpos( (string) $key, 'ab_mcp_wk_' ) ) );
 	}
 
-	/** The other site answers as an AlphaBridge site whose home is the path before /.well-known/. */
+	/** The other site answers as an AlphaBridge site whose home is the path before /?rest_route=. */
 	private function siteAnswer( string $url ): array {
-		preg_match( '#\A(https?://[^/]+)(.*)/\.well-known/(oauth-authorization-server|oauth-protected-resource)#', $url, $m );
+		list( $home, $name )          = ab_well_known_test_target( $url );
 		$saved                        = array( $GLOBALS['ab_test_home'], $GLOBALS['ab_test_rest_base'] ?? null );
-		$GLOBALS['ab_test_home']      = $m[1] . $m[2];
-		$GLOBALS['ab_test_rest_base'] = $m[1] . $m[2] . '/wp-json/';
-		$data                         = 'oauth-authorization-server' === $m[3] ? AB_MCP_OAuth::metadata() : AB_MCP_OAuth::resource_metadata();
+		$GLOBALS['ab_test_home']      = $home;
+		$GLOBALS['ab_test_rest_base'] = $home . '/wp-json/';
+		$data                         = 'oauth-authorization-server' === $name ? AB_MCP_OAuth::metadata() : AB_MCP_OAuth::resource_metadata();
 		$GLOBALS['ab_test_home']      = $saved[0];
 		if ( null === $saved[1] ) {
 			unset( $GLOBALS['ab_test_rest_base'] );

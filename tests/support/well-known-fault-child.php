@@ -25,6 +25,7 @@ $ab_case = json_decode( (string) $argv[1], true );
 define( 'ABSPATH', rtrim( (string) $ab_case['docroot'], '/' ) . '/' );
 require __DIR__ . '/../bootstrap.php';
 require __DIR__ . '/wpdb-lock-fake.php';
+require __DIR__ . '/well-known-answers.php';
 require __DIR__ . '/../integration/support/class-test-abort.php';
 require __DIR__ . '/../integration/support/class-test-seam.php';
 ab_test_reset();
@@ -107,10 +108,10 @@ final class AB_Test_Wk_Persisting_Calls {
 }
 
 $GLOBALS['ab_test_http_answer'] = static function ( string $url ) {
-	preg_match( '#\A(https?://[^/]+)(.*)/\.well-known/oauth-authorization-server#', $url, $m );
-	$GLOBALS['ab_test_home']      = $m[1] . $m[2];
-	$GLOBALS['ab_test_rest_base'] = $m[1] . $m[2] . '/wp-json/';
-	$data                         = AB_MCP_OAuth::metadata();
+	list( $home, $name )          = ab_well_known_test_target( $url );
+	$GLOBALS['ab_test_home']      = $home;
+	$GLOBALS['ab_test_rest_base'] = $home . '/wp-json/';
+	$data                         = 'oauth-authorization-server' === $name ? AB_MCP_OAuth::metadata() : AB_MCP_OAuth::resource_metadata();
 	$GLOBALS['ab_test_home']      = 'https://example.test';
 	unset( $GLOBALS['ab_test_rest_base'] );
 	return ab_test_http_response( 200, (string) wp_json_encode( $data ), array( 'Content-Type' => 'application/json' ) );

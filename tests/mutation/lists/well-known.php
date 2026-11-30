@@ -4,7 +4,10 @@
  * one entry per clause of the decision (AB_MCP_OAuth::well_known_answer()),
  * of its executor (respond_well_known()) and the preview protection's clause,
  * of the relay's target and look at the disk (well_known_from_other_site(),
- * wordpress_on_disk()), of the fetch and its answer, of the cache, of the
+ * wordpress_on_disk()), of the routes of a site in a subfolder
+ * (register_routes(), home_in_subfolder()) and of the address their 401
+ * names (resource_metadata_url()), of the fetch and its answer, of
+ * the cache, of the
  * lock (well_known_lock(), well_known_unlock()) and of the conditions of the
  * relay (relayable_server_metadata(), relayable_resource_metadata(),
  * is_under_issuer(), is_string_list()).
@@ -48,6 +51,7 @@ $fault   = static fn( string $test ): array => $unit( 'WellKnownFaultTest', $tes
 $answer  = static fn( string $test ): array => $unit( 'WellKnownAnswerTest', $test );
 $preview = static fn( string $test ): array => $unit( 'PreviewWellKnownHttpTest', $test );
 $docroot = static fn( string $test ): array => $unit( 'WellKnownDocumentRootTest', $test );
+$route   = static fn( string $test ): array => $unit( 'WellKnownRouteTest', $test );
 
 return array(
 	/* ------------------------------------------------------- the executor */
@@ -387,10 +391,19 @@ return array(
 		'id'      => 'well-known/cache-key-resource',
 		'clause'  => 'well_known_from_other_site(): the resource is part of the key',
 		'file'    => $o,
-		'search'  => "\$hash     = md5( \$name . '|' . \$issuer . '|' . \$resource );",
-		'replace' => "\$hash     = md5( \$name . '|' . \$issuer . '|' );",
+		'search'  => "\$hash     = md5( \$name . '|' . \$issuer . '|' . \$resource . '|' . \$url );",
+		'replace' => "\$hash     = md5( \$name . '|' . \$issuer . '|' . \$url );",
 		'run'     => $cache( 'testAChangedRestPrefixIsFetchedAnewNotTakenFromTheCache' ),
 		'expect'  => '/testAChangedRestPrefixIsFetchedAnewNotTakenFromTheCache/',
+	),
+	array(
+		'id'      => 'well-known/cache-key-url',
+		'clause'  => 'well_known_from_other_site(): the URL fetched is part of the key (what was kept for another URL is not read)',
+		'file'    => $o,
+		'search'  => "\$hash     = md5( \$name . '|' . \$issuer . '|' . \$resource . '|' . \$url );",
+		'replace' => "\$hash     = md5( \$name . '|' . \$issuer . '|' . \$resource );",
+		'run'     => $cache( 'testAnEntryKeptUnderTheKeyOfBeforeTheUpdateIsNotRead' ),
+		'expect'  => '/testAnEntryKeptUnderTheKeyOfBeforeTheUpdateIsNotRead/',
 	),
 	array(
 		'id'      => 'well-known/cache-read-array',
@@ -459,12 +472,66 @@ return array(
 	),
 	array(
 		'id'      => 'well-known/fetch-url',
-		'clause'  => 'well_known_from_other_site(): the resource metadata of the path asked',
+		'clause'  => 'well_known_from_other_site(): fetched from the other site\'s own route, not from this site',
 		'file'    => $o,
-		'search'  => "\$url = \$issuer . '/.well-known/' . \$name . ( 'oauth-protected-resource' === \$name ? \$suffix : '' );",
-		'replace' => "\$url = \$issuer . '/.well-known/' . \$name;",
+		'search'  => "\$url      = \$issuer . '/?rest_route=/' . self::ns() . self::WELL_KNOWN_ROUTES[ \$name ];",
+		'replace' => "\$url      = \$origin . '/?rest_route=/' . self::ns() . self::WELL_KNOWN_ROUTES[ \$name ];",
+		'run'     => $http( 'testAnotherSitesPathGetsThatSitesDocument' ),
+		'expect'  => '/testAnotherSitesPathGetsThatSitesDocument/',
+	),
+	array(
+		'id'      => 'well-known/fetch-route',
+		'clause'  => 'well_known_from_other_site(): each document fetched from the route of its name',
+		'file'    => $o,
+		'search'  => "self::WELL_KNOWN_ROUTES[ \$name ];",
+		'replace' => "self::WELL_KNOWN_ROUTES['oauth-authorization-server'];",
 		'run'     => $http( 'testAnotherSitesPathGetsThatSitesDocument' ),
 		'expect'  => '/testAnotherSitesPathGetsThatSitesDocument.*resource metadata/s',
+	),
+	array(
+		'id'      => 'well-known/k1-enabled',
+		'clause'  => 'register_routes(): with OAuth sign-in off, no route of the documents either',
+		'file'    => $o,
+		'search'  => "\t\tif ( ! self::enabled() ) {\n\t\t\treturn;\n\t\t}\n\t\tif ( self::home_in_subfolder() ) {",
+		'replace' => "\t\tif ( self::home_in_subfolder() ) {",
+		'run'     => $route( 'testWithSignInOffASiteInASubfolderGetsNoRoute' ),
+		'expect'  => '/testWithSignInOffASiteInASubfolderGetsNoRoute/',
+	),
+	array(
+		'id'      => 'well-known/k1-root-empty',
+		'clause'  => 'home_in_subfolder(): a home without a path is a site at the root',
+		'file'    => $o,
+		'search'  => "return '' !== \$path && '/' !== \$path;",
+		'replace' => "return '/' !== \$path;",
+		'run'     => $route( 'testASiteAtTheRootGetsNoNewRoute' ),
+		'expect'  => '/testASiteAtTheRootGetsNoNewRoute.*root, core in \/wp/s',
+	),
+	array(
+		'id'      => 'well-known/k1-root-slash',
+		'clause'  => 'home_in_subfolder(): a home with the path / is a site at the root',
+		'file'    => $o,
+		'search'  => "return '' !== \$path && '/' !== \$path;",
+		'replace' => "return '' !== \$path;",
+		'run'     => $route( 'testASiteAtTheRootGetsNoNewRoute' ),
+		'expect'  => '/testASiteAtTheRootGetsNoNewRoute.*home with a \//s',
+	),
+	array(
+		'id'      => 'well-known/rmu-root',
+		'clause'  => 'resource_metadata_url(): a site at the root keeps the address under /.well-known/',
+		'file'    => $o,
+		'search'  => "if ( ! self::home_in_subfolder() || null !== wp_parse_url( self::resource(), PHP_URL_QUERY ) ) {",
+		'replace' => "if ( null !== wp_parse_url( self::resource(), PHP_URL_QUERY ) ) {",
+		'run'     => $route( 'testThe401NamesTheAddressOfItsSite' ),
+		'expect'  => '/testThe401NamesTheAddressOfItsSite with data set "root".*with data set "root, home with a \/"/s',
+	),
+	array(
+		'id'      => 'well-known/rmu-pretty',
+		'clause'  => 'resource_metadata_url(): a site with plain permalinks (its resource has a query) keeps the address under /.well-known/',
+		'file'    => $o,
+		'search'  => "if ( ! self::home_in_subfolder() || null !== wp_parse_url( self::resource(), PHP_URL_QUERY ) ) {",
+		'replace' => "if ( ! self::home_in_subfolder() ) {",
+		'run'     => $route( 'testThe401NamesTheAddressOfItsSite' ),
+		'expect'  => '/testThe401NamesTheAddressOfItsSite with data set "subfolder, plain permalinks"/',
 	),
 	array(
 		'id'      => 'well-known/fetch-timeout',
