@@ -44,7 +44,7 @@ final class SyncPairsToolTest extends TestCase {
 	use SyncTrustSites;
 
 	/** The refusal of a proposal this site cannot read (AB_MCP_Sync_Proposal::unknown()). */
-	private const PAIRS = 'This site has no proposal of that id that can be read here: no id was passed or it is not one, a newer proposal of the same connection took its place, it was removed, it was never made whole, or it cannot be read here. If you have a newer proposal of this connection, go on with that one: proposing again takes its place. Otherwise propose again: call wp_site_pairs with action=propose and the packages of an inventory of the staging site that this site has taken over and that is still good, and environment if the proposal had one. If that inventory has expired, make a new one there with wp_site_export (purpose=inventory) and take it over here with wp_site_import_chunk first.';
+	private const PAIRS = 'This site has no proposal of that id that can be read here: no id was passed or it is not one, a newer proposal of the same connection took its place, it was removed, it was never made whole, or it cannot be read here. If you have a newer proposal of this connection, go on with that one: proposing again takes its place. Otherwise propose again: call wp_site_pairs with action=propose and the packages of an inventory of the staging site that this site has taken over and that is still good, and, if the proposal had an environment, the packages of an environment that is still good in environment. If the inventory or the environment has expired, make it anew there with wp_site_export (purpose=inventory, purpose=env) and take it over here with wp_site_import_chunk first.';
 
 	protected function setUp(): void {
 		ab_test_reset();

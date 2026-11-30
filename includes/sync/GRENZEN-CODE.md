@@ -409,9 +409,12 @@ die dauerhafte Angabe), Quelle, «trifft Normalfall» und Begründung. Wo die Ei
     Hindernis, das nicht besteht. Erreichbar über jeden Zugriff auf eine Gruppe (`group()`, `entry()`).
     **Trifft Normalfall:** nein (braucht einen Ordner der Ablage, der fehlt oder sich nicht ansehen lässt).
 - **Behoben in Zweig 5b** (bisher «Fristen und Bestand»: A3 bis A10, B8, K4h; dazu `:207` und die sechs Meldungen mit
-  Normalfall der Prüfrunde). Ihr Text stimmt jetzt in jedem Fall ihrer Stelle, und jede Ablehnung nennt einen Weg,
-  der dort geht; der Wortlaut steht an der Fundstelle, und die Tests des Zweigs binden ihn. Codes, Datenfelder und
-  Bedingungen sind unverändert. Keiner dieser Einträge ist mehr Grenze. Die Zitate der alten Texte sind entfernt.
+  Normalfall der Prüfrunde). Ihr Text stimmt jetzt in den Fällen, die die Prüfrunde von 5b gelesen hat, und jede
+  Ablehnung nennt einen Weg, der dort geht; der Wortlaut steht an der Fundstelle, und die Tests des Zweigs binden ihn.
+  Codes, Datenfelder und Bedingungen sind unverändert. Grenze bleiben bis Zweig 5c: die zwei Fälle von Nr. 20 an
+  `code:store_web` in `web_ready()` (unten), die Nachsätze der Aufrufer (Nr. 15; A8 nach `abort_at()` nennt die neue
+  Planung nur für eine neue ID) und der Anhang von `AB_MCP_Sync_Report::refusal()` an A8 (T2a-2). Die Zitate der alten
+  Texte sind entfernt.
   - A3, A4, A5, `ab_mcp_store_quota`, `AB_MCP_Store_Budget::package_refusal()`, `includes/class-store-budget.php:158`,
     `:174`, `:189` (Teil 1): was als Export, als Paket und als deklarierte Grösse zählt (geschlossene Pakete
     eingeschlossen), wann ein Paket normalerweise geht, und ein Weg auch für die Grenze 0. Zum Datenfeld `open` unten.
@@ -434,8 +437,10 @@ die dauerhafte Angabe), Quelle, «trifft Normalfall» und Begründung. Wo die Ei
     Tausch antwortet für `code:mark_read` weiter mit seinem eigenen Satz.
   - K4h, `ab_mcp_store_tree_exists`, `AB_MCP_Protected_Store::put_tree()`, `includes/class-protected-store.php:2102`
     (Teil 3a): eine neue Gruppe für den Baum, für beide Arten von Baum (G-3-4); `ab_mcp_store_tree_name` (`:2121`)
-    bleibt. Über `wp_site_push` weiter nicht erreichbar: `AB_MCP_Sync_Code_Stage::take_in()`
-    (`includes/sync/class-sync-code-stage.php:963`) legt in die Gruppe, die `stage()` je Aufruf neu öffnet (`:741`).
+    bleibt. Über `wp_site_push` weiter nicht erreichbar: die drei Aufrufer von `put_tree()` legen je in eine eben
+    geöffnete Gruppe, `AB_MCP_Sync_Code_Stage::take_in()` (`includes/sync/class-sync-code-stage.php:963`) in die, die
+    `stage()` je Aufruf neu öffnet (`:741`), der Tausch in `plan_of()` (`includes/sync/class-sync-code-swap.php:1309`)
+    und in `restored()` (`:2382`) in die, die er in der Zeile davor öffnet (`:1308`, `:2381`).
   - Ablage Nr. 14, `code:store_web`, `put_tree()` (`includes/class-protected-store.php:2136`, `:2147`) und
     `web_ready()` (`:2310`, `:2321`) (Teil 3a): eine Datei, die den Webserver oder PHP einstellt, und der fehlende
     PHP-Nachweis in den Uploads, je mit dem Weg von Hand in wp-admin; beim Nachweis dazu der Weg über den Host und die
@@ -534,10 +539,13 @@ die dauerhafte Angabe), Quelle, «trifft Normalfall» und Begründung. Wo die Ei
       ist nur ein Grund erreichbar, und für ihn führen die Schritte nicht zum Ziel. Zweig 5c.
 - **Wird in Zweig 5c behoben:** T2a-2 samt T2b-10 (A, Normalfall ja bei T2a-2). `AB_MCP_Sync_Report::refusal()`
   (`includes/sync/class-sync-report.php:989`–`:991`) hängt an jeden Grund den Link zum Abschnitt des Schlüssels und den
-  Übergabesatz (`AB_MCP_Guidance::compose()`, `includes/class-guidance.php:232`–`:239`). Über `wp_site_diff` passt das
-  bei den Fehlern von `taken()` (`:269`, `:335`) nur zu Gründen am Schlüssel oder Paar (T2a-2), ebenso nicht an `:137`,
-  `:147`, `:275`, `:339` und, nur der Link, an `:401` (T2b-10). Die Behebung braucht die Zusammensetzung je Grund, mehr
-  als Text, und der Anhang liegt ausserhalb der sieben Dateien; erster Punkt von Zweig 5c.
+  Übergabesatz (`AB_MCP_Guidance::compose()`, `includes/class-guidance.php:232`–`:239`). Das erreicht `wp_site_diff`,
+  `wp_site_push` mit `action=plan` (`includes/sync/class-sync-push.php:384` → `packages()`), `wp_site_pairs` mit
+  `environment` (`includes/sync/class-sync-proposal.php:210` → `environment()`) und die Stufe
+  (`includes/sync/class-sync-code-stage.php:561`); bei den Fehlern von `taken()` (`:269`, `:335`) passt es nur zu
+  Gründen am Schlüssel oder Paar (T2a-2), ebenso nicht an `:137`, `:147`, `:275`, `:339` und, nur der Link, an `:401`
+  (T2b-10). Die Behebung braucht die Zusammensetzung je Grund, mehr als Text, und der Anhang liegt ausserhalb der sieben
+  Dateien; erster Punkt von Zweig 5c.
 - **Grenzen, deren Behebung mehr als Text braucht** (Prüfrunde von 5b). **Trifft Normalfall:** nein, für jede.
   - T2a-15: `AB_MCP_Sync_Import` (`includes/sync/class-sync-import.php:1059`, `:1073`, `:1079`) gibt an
     `AB_MCP_Store_Budget::unpack_refusal()` (`includes/class-store-budget.php:328`) für `object_bytes` und `depth` die
@@ -560,9 +568,9 @@ die dauerhafte Angabe), Quelle, «trifft Normalfall» und Begründung. Wo die Ei
 
 ### G-5-3 Meldungen der Ablage und des Transports mit Aussagen über Fristen und Bestand — in G-5-2
 
-- **Grund:** Mit G-5-2 zusammengelegt (Qualitätsdurchsicht vor Teil H, `belege/z5r-q-liste.md` Nr. 22): die Quelle
-  steht dort in der gemeinsamen Quelle, Einträge und Normalfall unter «Fristen und Bestand». Die Nummer bleibt, ohne
-  Umnummerierung.
+- **Grund:** Mit G-5-2 zusammengelegt (Qualitätsdurchsicht vor Teil H, `belege/z5r-q-liste.md` Nr. 22): die Quelle steht
+  dort in der gemeinsamen Quelle, Einträge und Normalfall unter «Behoben in Zweig 5b» (bisher «Fristen und Bestand»).
+  Die Nummer bleibt, ohne Umnummerierung.
 - **Stand nach Zweig 5b:** Alle Einträge sind behoben (A3 bis A10, `:207`, B8, K4h, dazu die sechs Meldungen mit
   Normalfall der Prüfrunde von 5b); G-5-2 führt sie mit Fundstelle unter «Behoben in Zweig 5b». Was ohne Normalfall
   bleibt, steht dort unter «Ohne Normalfall: Zweig 5c».
