@@ -94,6 +94,18 @@ final class StoreTreesTest extends TestCase {
 
 	private const SEAM = 'naht_protected_store';
 
+	/** A second tree of a name in its group (put_tree()): the way is a new group, for a tree of a folder and of one file. */
+	private const TREE_EXISTS = 'This group holds a tree or file of that name already, and a tree is never put over another. Use a new group for the tree.';
+
+	/** A file that configures the web server or PHP, in a store in the uploads (put_tree(), web_ready()). */
+	private const SERVER_CONFIG = 'The unit holds a file that configures the web server or PHP (%s), and the protected store of this site lies in the uploads folder, where such a file could open its folder to the web; so it does not go into the store while the store lies there. Ask the person to update the plugin or theme by hand in wp-admin.';
+
+	/** A store in the uploads without the PHP proof below stage and backups (put_tree(), web_ready()). */
+	private const PHP_PROOF = 'The protected store lies in the uploads folder, and its self-check did not show that the web server answers a PHP file in a folder below stage and below backups with 403 or 404 without running it; so no plugin or theme goes into the store. Ask the host to deny every request below the folder ab-mcp-store-… in the uploads, PHP files included; the store makes the check anew on its own, at the latest a day after the last one, and takes plugins and themes once it passes. Until then, update the plugin or theme by hand in wp-admin.';
+
+	/** A mark that cannot be read when it is to be closed (close_mark()). */
+	private const MARK_UNREAD = 'The mark could not be read: its folder or its file cannot be read, or the file is not a mark of this id and form. Whether the mark is open or closed is not known, and it was not closed now. Ask the host to check that the folder of the protected store and the files in it can be read, then try again.';
+
 	/** @var string|null */
 	private $docroot_before;
 
@@ -329,9 +341,12 @@ final class StoreTreesTest extends TestCase {
 		list( $gid, $dir ) = self::group( 'stage', 6 );
 		$put = AB_MCP_Protected_Store::put_tree( 'stage', $gid, self::UNIT, self::plugins() . '/' . self::UNIT, $src );
 		self::assertIsArray( $put );
-		$kept = self::snapshot( $put['path'] );
-		self::assertSame( 'ab_mcp_store_tree_exists', AB_MCP_Protected_Store::put_tree( 'stage', $gid, self::UNIT, self::plugins() . '/' . self::UNIT, $src )->get_error_code() );
-		self::assertSame( 'ab_mcp_store_tree_exists', AB_MCP_Protected_Store::put_tree( 'stage', $gid, self::UNIT, self::plugins() . '/' . self::UNIT )->get_error_code(), 'No place over it either.' );
+		$kept  = self::snapshot( $put['path'] );
+		$over  = AB_MCP_Protected_Store::put_tree( 'stage', $gid, self::UNIT, self::plugins() . '/' . self::UNIT, $src );
+		$place = AB_MCP_Protected_Store::put_tree( 'stage', $gid, self::UNIT, self::plugins() . '/' . self::UNIT );
+		self::assertSame( 'ab_mcp_store_tree_exists', $over->get_error_code() );
+		self::assertSame( 'ab_mcp_store_tree_exists', $place->get_error_code(), 'No place over it either.' );
+		self::assertSame( array( self::TREE_EXISTS, self::TREE_EXISTS ), array( $over->get_error_message(), $place->get_error_message() ), 'The way: a new group.' );
 		self::assertSame( 'ab_mcp_store_exists', AB_MCP_Protected_Store::put( 'stage', $gid, self::UNIT, 'x' )->get_error_code(), 'No file of a group over it.' );
 		$root = (string) AB_MCP_Protected_Store::root();
 		foreach ( array( $put['path'] . '/neu.php', $put['path'] . '/inc/teil.php' ) as $path ) {
@@ -351,6 +366,35 @@ final class StoreTreesTest extends TestCase {
 		self::assertSame( 'ab_mcp_store_area', AB_MCP_Protected_Store::put_tree( 'out', $gid, self::UNIT, self::plugins() . '/' . self::UNIT, $src )->get_error_code() );
 		self::assertSame( 'ab_mcp_store_tree_path', AB_MCP_Protected_Store::put_tree( 'stage', $gid, 'b', 'wp-content/plugins/b', $src )->get_error_code() );
 		self::assertSame( 'ab_mcp_store_tree_path', AB_MCP_Protected_Store::put_tree( 'stage', $gid, 'b', self::plugins() . '/../b', $src )->get_error_code() );
+		// The way the text names: the same name in a new group.
+		list( $new ) = self::group( 'stage', 6 );
+		self::assertIsArray( AB_MCP_Protected_Store::put_tree( 'stage', $new, self::UNIT, self::plugins() . '/' . self::UNIT, $src ) );
+	}
+
+	/**
+	 * Prüft: a group that holds the tree of a plugin of one file refuses a
+	 * second tree of that name with the text that names a new group as the
+	 * way; another name is no way for a tree of one file (it is named as the
+	 * file of its unit), and a new group takes the tree under that name.
+	 * Sonst: a person would pass another name, as the text said before, be
+	 * refused for the name, and the plugin of one file would not go into
+	 * the store.
+	 */
+	public function testATreeOfOneFileWhoseNameIsTakenInItsGroupGoesIntoANewGroup(): void {
+		$file   = self::src() . '-einzeln.php';
+		$target = self::plugins() . '/einzeln.php';
+		file_put_contents( $file, "<?php\n/* Plugin Name: Einzeln */\n" );
+		list( $gid ) = self::group( 'stage', 6 );
+		self::assertIsArray( AB_MCP_Protected_Store::put_tree( 'stage', $gid, 'einzeln.php', $target, $file ) );
+		$taken = AB_MCP_Protected_Store::put_tree( 'stage', $gid, 'einzeln.php', $target, $file );
+		self::assertSame( 'ab_mcp_store_tree_exists', $taken->get_error_code() );
+		self::assertSame( self::TREE_EXISTS, $taken->get_error_message() );
+		self::assertSame( 'ab_mcp_store_tree_name', AB_MCP_Protected_Store::put_tree( 'stage', $gid, 'anders.php', $target, $file )->get_error_code(), 'Another name is no way for a tree of one file.' );
+		list( $new ) = self::group( 'stage', 6 );
+		$put         = AB_MCP_Protected_Store::put_tree( 'stage', $new, 'einzeln.php', $target, $file );
+		self::assertIsArray( $put, is_wp_error( $put ) ? $put->get_error_message() : '' );
+		self::assertSame( 'file', $put['form'] );
+		unlink( $file );
 	}
 
 	/* ---------------------------------------- Z7, F23: the place of a tree */
@@ -412,14 +456,16 @@ final class StoreTreesTest extends TestCase {
 			self::assertSame( 'code:store_web', $res->get_error_code(), $config );
 			self::assertSame( 'server_config', $res->get_error_data()['why'] );
 			self::assertSame( array( $config ), $res->get_error_data()['files'] );
-			self::assertStringContainsString( 'beside the WordPress folder', $res->get_error_message() );
+			self::assertSame( sprintf( self::SERVER_CONFIG, $config ), $res->get_error_message(), $config );
 			self::assertFileDoesNotExist( $dir . '/mit-' . $i );
 			self::remove_tree( $src );
 		}
 		// Old versions too: the place of a backup is refused the same way.
 		$target = self::source( self::plugins() . '/' . self::UNIT, '1.0.0', array( '.htaccess' => "Require all granted\n" ) );
 		list( $bgid ) = self::group( 'backups', 6 );
-		self::assertSame( 'code:store_web', AB_MCP_Protected_Store::put_tree( 'backups', $bgid, self::UNIT, $target )->get_error_code() );
+		$back = AB_MCP_Protected_Store::put_tree( 'backups', $bgid, self::UNIT, $target );
+		self::assertSame( 'code:store_web', $back->get_error_code() );
+		self::assertSame( sprintf( self::SERVER_CONFIG, '.htaccess' ), $back->get_error_message() );
 		self::remove_tree( $target );
 		self::remove_tree( self::src() );
 		// Beside WordPress such a tree is fine.
@@ -459,6 +505,7 @@ final class StoreTreesTest extends TestCase {
 			$res = AB_MCP_Protected_Store::put_tree( 'stage', $gid, self::UNIT, self::plugins() . '/' . self::UNIT, $src );
 			self::assertSame( 'code:store_web', $res->get_error_code(), $what );
 			self::assertSame( 'php_proof', $res->get_error_data()['why'], $what );
+			self::assertSame( self::PHP_PROOF, $res->get_error_message(), $what );
 			self::assertSame( array(), self::names( $dir ), $what );
 			$uploads = AB_MCP_IT_Sites::docroot( 'a' ) . '/wp-content/uploads';
 			self::assertSame( array(), preg_grep( '/^ab-mcp-probe-/', self::names( $uploads ) ), $what . ': nothing of the check stays.' );
@@ -678,7 +725,9 @@ final class StoreTreesTest extends TestCase {
 		);
 		self::assertDirectoryExists( $dir . '/' . self::UNIT, 'The half tree stays in its group.' );
 		self::assertSame( 'ab_mcp_store_tree_changed', AB_MCP_Protected_Store::tree( 'stage', $gid, self::UNIT, (string) $hash )->get_error_code(), 'It is never used: its manifest is not the one of the source.' );
-		self::assertSame( 'ab_mcp_store_tree_exists', AB_MCP_Protected_Store::put_tree( 'stage', $gid, self::UNIT, self::plugins() . '/' . self::UNIT, $src )->get_error_code(), 'Nor written over: a new tree takes another name or group.' );
+		$over = AB_MCP_Protected_Store::put_tree( 'stage', $gid, self::UNIT, self::plugins() . '/' . self::UNIT, $src );
+		self::assertSame( 'ab_mcp_store_tree_exists', $over->get_error_code(), 'Nor written over: a new tree takes a new group.' );
+		self::assertSame( self::TREE_EXISTS, $over->get_error_message() );
 		$root = (string) AB_MCP_Protected_Store::root();
 		self::assertCount( 1, self::names( $root . '/tmp' ), 'The temp file of the file being copied lies in tmp/.' );
 		foreach ( self::names( $root . '/tmp' ) as $file ) {
@@ -919,7 +968,10 @@ final class StoreTreesTest extends TestCase {
 		// A mark that cannot be read is named as such.
 		file_put_contents( $root . '/marks/' . $s['mark']['mid'] . '/mark.json', '{' );
 		self::assertSame( array( $s['mark']['mid'] ), AB_MCP_Protected_Store::marks()['unreadable'] );
-		self::assertSame( 'ab_mcp_store_mark_read', AB_MCP_Protected_Store::close_mark( $s['mark']['mid'] )->get_error_code() );
+		$unread = AB_MCP_Protected_Store::close_mark( $s['mark']['mid'] );
+		self::assertSame( 'ab_mcp_store_mark_read', $unread->get_error_code() );
+		self::assertSame( self::MARK_UNREAD, $unread->get_error_message(), 'Its state is not known, and it was not closed now.' );
+		self::assertSame( '{', file_get_contents( $root . '/marks/' . $s['mark']['mid'] . '/mark.json' ), 'Nothing written into it.' );
 
 		$base = array(
 			'run_id' => 1,

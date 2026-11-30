@@ -2099,7 +2099,7 @@ final class AB_MCP_Protected_Store {
 				$calls = self::calls();
 				$place = $found[1] . '/' . $name;
 				if ( false !== $calls->lstat( $place ) ) {
-					return new WP_Error( 'ab_mcp_store_tree_exists', __( 'This group holds a tree or file of that name already, and a tree is never put over another. Use another name for it.', 'alphabridge-mcp' ) );
+					return new WP_Error( 'ab_mcp_store_tree_exists', __( 'This group holds a tree or file of that name already, and a tree is never put over another. Use a new group for the tree.', 'alphabridge-mcp' ) );
 				}
 				// One device (E4): a rename between the store and the folder
 				// of the unit moves, never copies.
@@ -2135,7 +2135,7 @@ final class AB_MCP_Protected_Store {
 						return new WP_Error(
 							'code:store_web',
 							/* translators: %s: the files, relative to the unit, comma-separated. */
-							sprintf( __( 'The unit holds a file that configures the web server or PHP (%s), and the protected store lies in the uploads folder, where such a file could open its folder to the web; so it does not go into the store. Ask the host to let PHP create the folder ab-mcp-store beside the WordPress folder, outside the web root, then try again; until then, update the plugin or theme by hand in wp-admin.', 'alphabridge-mcp' ), implode( ', ', array_slice( $config, 0, 5 ) ) ),
+							sprintf( __( 'The unit holds a file that configures the web server or PHP (%s), and the protected store of this site lies in the uploads folder, where such a file could open its folder to the web; so it does not go into the store while the store lies there. Ask the person to update the plugin or theme by hand in wp-admin.', 'alphabridge-mcp' ), implode( ', ', array_slice( $config, 0, 5 ) ) ),
 							array(
 								'why'   => 'server_config',
 								'files' => array_slice( $config, 0, 20 ),
@@ -2145,7 +2145,7 @@ final class AB_MCP_Protected_Store {
 					if ( true !== self::php_proved( $id ) ) {
 						return new WP_Error(
 							'code:store_web',
-							__( 'The protected store lies in the uploads folder, and its self-check did not show that the web server answers a PHP file in a folder below stage and below backups with 403 or 404 without running it; so no plugin or theme goes into the store. Ask the host to let PHP create the folder ab-mcp-store beside the WordPress folder, outside the web root (or to deny every request below the folder ab-mcp-store-… in the uploads, PHP files included), then try again in a day, when the check is made anew; until then, update the plugin or theme by hand in wp-admin.', 'alphabridge-mcp' ),
+							__( 'The protected store lies in the uploads folder, and its self-check did not show that the web server answers a PHP file in a folder below stage and below backups with 403 or 404 without running it; so no plugin or theme goes into the store. Ask the host to deny every request below the folder ab-mcp-store-… in the uploads, PHP files included; the store makes the check anew on its own, at the latest a day after the last one, and takes plugins and themes once it passes. Until then, update the plugin or theme by hand in wp-admin.', 'alphabridge-mcp' ),
 							array( 'why' => 'php_proof' )
 						);
 					}
@@ -2309,7 +2309,7 @@ final class AB_MCP_Protected_Store {
 			return new WP_Error(
 				'code:store_web',
 				/* translators: %s: the files, relative to the unit, comma-separated. */
-				sprintf( __( 'The unit holds a file that configures the web server or PHP (%s), and the protected store lies in the uploads folder, where such a file could open its folder to the web; so it does not go into the store. Ask the host to let PHP create the folder ab-mcp-store beside the WordPress folder, outside the web root, then try again; until then, update the plugin or theme by hand in wp-admin.', 'alphabridge-mcp' ), implode( ', ', array_slice( $config, 0, 5 ) ) ),
+				sprintf( __( 'The unit holds a file that configures the web server or PHP (%s), and the protected store of this site lies in the uploads folder, where such a file could open its folder to the web; so it does not go into the store while the store lies there. Ask the person to update the plugin or theme by hand in wp-admin.', 'alphabridge-mcp' ), implode( ', ', array_slice( $config, 0, 5 ) ) ),
 				array(
 					'why'   => 'server_config',
 					'files' => array_slice( $config, 0, 20 ),
@@ -2319,7 +2319,7 @@ final class AB_MCP_Protected_Store {
 		if ( true !== self::locked( $root, static fn() => self::php_proved( $id ) ) ) {
 			return new WP_Error(
 				'code:store_web',
-				__( 'The protected store lies in the uploads folder, and its self-check did not show that the web server answers a PHP file in a folder below stage and below backups with 403 or 404 without running it; so no plugin or theme goes into the store. Ask the host to let PHP create the folder ab-mcp-store beside the WordPress folder, outside the web root (or to deny every request below the folder ab-mcp-store-… in the uploads, PHP files included), then try again in a day, when the check is made anew; until then, update the plugin or theme by hand in wp-admin.', 'alphabridge-mcp' ),
+				__( 'The protected store lies in the uploads folder, and its self-check did not show that the web server answers a PHP file in a folder below stage and below backups with 403 or 404 without running it; so no plugin or theme goes into the store. Ask the host to deny every request below the folder ab-mcp-store-… in the uploads, PHP files included; the store makes the check anew on its own, at the latest a day after the last one, and takes plugins and themes once it passes. Until then, update the plugin or theme by hand in wp-admin.', 'alphabridge-mcp' ),
 				array( 'why' => 'php_proof' )
 			);
 		}
@@ -2751,7 +2751,7 @@ final class AB_MCP_Protected_Store {
 				if ( ! is_array( $mark ) ) {
 					return null === $mark
 						? new WP_Error( 'ab_mcp_store_no_mark', __( 'There is no such mark in the protected store. Pass the id put_mark() returned.', 'alphabridge-mcp' ) )
-						: new WP_Error( 'ab_mcp_store_mark_read', __( 'The mark could not be read, so it stays open and what it names stays. Ask the host to check the rights of the folder of the protected store, then try again.', 'alphabridge-mcp' ) );
+						: new WP_Error( 'ab_mcp_store_mark_read', __( 'The mark could not be read: its folder or its file cannot be read, or the file is not a mark of this id and form. Whether the mark is open or closed is not known, and it was not closed now. Ask the host to check that the folder of the protected store and the files in it can be read, then try again.', 'alphabridge-mcp' ) );
 				}
 				return self::close_mark_in( $root, $mid, $mark );
 			}

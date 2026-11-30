@@ -82,6 +82,11 @@ final class CodeStageTest extends TestCase {
 
 	private const REPORT = 'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee';
 
+	/** The refusals of a store in the uploads (web_ready()): a file that configures the web server or PHP, no PHP proof. */
+	private const SERVER_CONFIG = 'The unit holds a file that configures the web server or PHP (%s), and the protected store of this site lies in the uploads folder, where such a file could open its folder to the web; so it does not go into the store while the store lies there. Ask the person to update the plugin or theme by hand in wp-admin.';
+
+	private const PHP_PROOF = 'The protected store lies in the uploads folder, and its self-check did not show that the web server answers a PHP file in a folder below stage and below backups with 403 or 404 without running it; so no plugin or theme goes into the store. Ask the host to deny every request below the folder ab-mcp-store-… in the uploads, PHP files included; the store makes the check anew on its own, at the latest a day after the last one, and takes plugins and themes once it passes. Until then, update the plugin or theme by hand in wp-admin.';
+
 	/** @var string|null */
 	private $docroot_before;
 
@@ -932,6 +937,7 @@ final class CodeStageTest extends TestCase {
 			$got   = AB_MCP_Sync_Code_Stage::stage( self::RUN, $env, 'plugin', 'ab-it-inaktiv' );
 			self::assertSame( 'code:store_web', $got->get_error_code() );
 			self::assertSame( 'server_config', $got->get_error_data()['why'] );
+			self::assertSame( sprintf( self::SERVER_CONFIG, '.htaccess' ), $got->get_error_message() );
 			self::assertSame( array(), $calls->wporg->calls, 'Nothing fetched.' );
 			// The unit without it, the ZIP of wordpress.org with one: refused
 			// by the directory of the ZIP, nothing unpacked.
@@ -950,6 +956,7 @@ final class CodeStageTest extends TestCase {
 			$got = AB_MCP_Sync_Code_Stage::stage( self::RUN, $env, 'plugin', 'ab-it-inaktiv' );
 			self::assertSame( 'code:store_web', $got->get_error_code() );
 			self::assertSame( array( 'ab-it-inaktiv/.htaccess' ), $got->get_error_data()['files'] );
+			self::assertSame( sprintf( self::SERVER_CONFIG, 'ab-it-inaktiv/.htaccess' ), $got->get_error_message() );
 			$root = (string) AB_MCP_Protected_Store::root();
 			self::assertSame( array(), glob( $root . '/tmp/.ab-tmp-*' ), 'The building folder went, nothing of the unit in it.' );
 			self::assertSame( array(), glob( $root . '/stage/*/ab-it-inaktiv' ), 'Nothing in stage.' );
@@ -959,6 +966,7 @@ final class CodeStageTest extends TestCase {
 			$got   = AB_MCP_Sync_Code_Stage::stage( self::RUN, $env, 'plugin', 'ab-it-inaktiv' );
 			self::assertSame( 'code:store_web', $got->get_error_code() );
 			self::assertSame( 'php_proof', $got->get_error_data()['why'] );
+			self::assertSame( self::PHP_PROOF, $got->get_error_message() );
 			self::assertSame( array(), $calls->wporg->calls, 'Nothing fetched.' );
 		} finally {
 			self::apache( false );
