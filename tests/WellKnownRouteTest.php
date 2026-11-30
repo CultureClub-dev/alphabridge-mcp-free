@@ -112,7 +112,20 @@ final class WellKnownRouteTest extends TestCase {
 
 			self::assertSame( 200, $response->get_status(), $route );
 			self::assertSame( $callable(), $response->get_data(), $route );
-			self::assertTrue( AB_MCP_Preview_Protection::rest_exempt( '/alphabridge/v1' . $route ), 'Open while the preview protection is on.' );
+			AB_MCP_Settings::set( AB_MCP_Preview_Protection::KEY, array( 'on' => true, 'hash' => 'test' ) );
+			$saved_wp = $GLOBALS['wp'] ?? null;
+			try {
+				$GLOBALS['wp'] = (object) array( 'query_vars' => array( 'rest_route' => '/wp/v2/posts' ) );
+				self::assertInstanceOf( \WP_Error::class, AB_MCP_Preview_Protection::gate_rest( null ) );
+				$GLOBALS['wp']->query_vars['rest_route'] = $request->get_route();
+				self::assertNull( AB_MCP_Preview_Protection::gate_rest( null ), $route );
+			} finally {
+				if ( null === $saved_wp ) {
+					unset( $GLOBALS['wp'] );
+				} else {
+					$GLOBALS['wp'] = $saved_wp;
+				}
+			}
 		}
 		self::assertSame( self::SUB, AB_MCP_OAuth::metadata()['issuer'] );
 		self::assertSame( $resource, AB_MCP_OAuth::resource_metadata()['resource'] );

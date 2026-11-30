@@ -1667,12 +1667,11 @@ class AB_MCP_Preview_Protection {
 
 	/**
 	 * Is a route open to a visitor without login and cookie while the
-	 * protection is on? The root (the namespace index the hub reads), and
-	 * every route under this plugin's namespace: each of them checks its
-	 * own credential (the MCP endpoint its token in the permission callback,
-	 * the OAuth routes their code or token) or gives only the site's public
-	 * OAuth metadata (the well-known routes of a site in a subfolder,
-	 * AB_MCP_OAuth::WELL_KNOWN_ROUTES), and none serves content.
+	 * protection is on? The REST root and this plugin's namespace are open
+	 * at this gate. The MCP endpoint checks its token. OAuth client
+	 * registration is public and rate-limited, token exchange checks the
+	 * authorization code, and revocation uses the presented token. A site in
+	 * a subfolder also publishes its own OAuth metadata here.
 	 *
 	 * Compared without regard to case, as WordPress's router matches a route
 	 * (preg_match with the i flag in WP_REST_Server::match_request_to_handler()):

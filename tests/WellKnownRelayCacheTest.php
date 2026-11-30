@@ -177,7 +177,18 @@ final class WellKnownRelayCacheTest extends TestCase {
 		$kept   = json_decode( ab_well_known_test_document( $issuer, 'oauth-authorization-server' ), true );
 		set_transient( $old, array( 'document' => $document ? $kept : null ), 300 );
 
-		$answer = AB_MCP_OAuth::well_known_answer( $this->as_path );
+		require_once __DIR__ . '/integration/support/class-test-seam.php';
+		$check_old_key = static function ( $method, $args ) use ( $old ): void {
+			self::assertNotSame( $old, $args[0], 'The relay read the pre-update key.' );
+		};
+		\AB_MCP_Test_Seam::install( AB_MCP_OAuth::class, 'naht_oauth_well_known', 'AB_MCP_OAuth_Well_Known_Calls', array(
+			array( 'method' => 'get_transient', 'kind' => 'before', 'before' => $check_old_key ),
+		) );
+		try {
+			$answer = AB_MCP_OAuth::well_known_answer( $this->as_path );
+		} finally {
+			\AB_MCP_Test_Seam::restore_all();
+		}
 
 		self::assertSame( $issuer, $answer['document']['issuer'] ?? null, json_encode( $answer ) );
 		self::assertSame( 1, $this->fetches, 'Fetched at the route, not read from the old entry.' );
@@ -201,6 +212,10 @@ final class WellKnownRelayCacheTest extends TestCase {
 		};
 
 		self::assertSame( array( 'kind' => 'refused' ), AB_MCP_OAuth::well_known_answer( $this->as_path ) );
+		self::assertSame( 1, $this->fetches );
+		$ttls = $this->relayTtls();
+		self::assertSame( array( 300 ), array_values( $ttls ) );
+		self::assertSame( array( 'document' => null ), get_transient( array_key_first( $ttls ) ) );
 		self::assertSame( array( 'kind' => 'refused' ), AB_MCP_OAuth::well_known_answer( $this->as_path ) );
 		self::assertSame( 1, $this->fetches );
 		self::assertSame( array( 300 ), array_values( $this->relayTtls() ) );

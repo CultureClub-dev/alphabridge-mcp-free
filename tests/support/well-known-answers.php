@@ -42,6 +42,11 @@ function ab_well_known_test_target( string $url ): array {
 	if ( ! preg_match( '~\A(https?://[^/?#]+(?:/[^/?#]+)*)/\?rest_route=/alphabridge/v1/oauth/(authorization-server|protected-resource)\z~', $url, $m ) ) {
 		throw new LogicException( 'Not an address the relay fetches: ' . $url );
 	}
+	$path = (string) wp_parse_url( $m[1], PHP_URL_PATH );
+	if ( ! preg_match( '#\A(?:/[A-Za-z0-9_~-][A-Za-z0-9._~-]*){1,4}\z#', $path )
+		|| false !== strpos( $path, '..' ) ) {
+		throw new LogicException( 'Not a relay target path: ' . $url );
+	}
 	return array( $m[1], 'oauth-' . $m[2] );
 }
 

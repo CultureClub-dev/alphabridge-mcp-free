@@ -353,6 +353,28 @@ final class WellKnownGuardTest extends TestCase {
 		}
 	}
 
+	/**
+	 * @return array<string,array{0:string}> an address whose site path the relay never fetches
+	 */
+	public static function noSitePaths(): array {
+		return array(
+			'no segment'    => array( 'https://example.test/?rest_route=/alphabridge/v1/oauth/authorization-server' ),
+			'five segments' => array( 'https://example.test/a/b/c/d/e/?rest_route=/alphabridge/v1/oauth/authorization-server' ),
+		);
+	}
+
+	/**
+	 * Prüft: the parser all stand-ins share (ab_well_known_test_target())
+	 * throws for an address whose site path has no segment or five, as the
+	 * relay never fetches one. Sonst: a stand-in would answer it as a site's
+	 * document, and a test could pass with a fetch the relay must not make.
+	 */
+	#[\PHPUnit\Framework\Attributes\DataProvider( 'noSitePaths' )]
+	public function testTheStandInsAnswerNoSitePathTheRelayNeverFetches( string $url ): void {
+		$this->expectException( \LogicException::class );
+		ab_well_known_test_target( $url );
+	}
+
 	/* ------------------------------------------------------------- helpers */
 
 	/** Every PHP file a release carries under includes/, and the main file. */
