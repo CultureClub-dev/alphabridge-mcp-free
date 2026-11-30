@@ -63,6 +63,12 @@ final class SyncProposalTest extends TestCase {
 	/** The refusal of a series whose index of identities cannot be read (AB_MCP_Sync_Export::make()). */
 	private const INDEX = 'The index of the identities this series of packages began with could not be read from the protected store of this site: it is gone, it cannot be read there, or the store cannot be reached now. So the series does not go on. Begin the series anew: call wp_site_export with purpose=inventory and no cursor. If the protected store refuses that call as well, follow the way its message names.';
 
+	/** The refusal of a package this account cannot read here (AB_MCP_Sync_Import::taken()). */
+	private const TAKEN = 'This account can read no package %s taken over here over this connection. The reason can be that this account did not take it over here over this connection (a package belongs to the account and connection that began its takeover), that its takeover broke off at its beginning, that it was removed, or that it cannot be read here. Take it over: on the staging site, call wp_site_export with this package_id while that site still gives it, or make a new package there; then call wp_site_import_chunk here with the package_id, manifest and purpose that call gave, with report_hash for objects, media and code, and pass the chunks (fetch, or chunk and data from wp_site_export_chunk) until complete is true. A new package has a new id: a report, proposal or run that names the old id does not take the new one, so make that anew with the new id.';
+
+	/** The refusal of a proposal this site cannot read (AB_MCP_Sync_Proposal::unknown()). */
+	private const PAIRS = 'This site has no proposal of that id that can be read here: no id was passed or it is not one, a newer proposal of the same connection took its place, it was removed, it was never made whole, or it cannot be read here. If you have a newer proposal of this connection, go on with that one: proposing again takes its place. Otherwise propose again: call wp_site_pairs with action=propose and the packages of an inventory of the staging site that this site has taken over and that is still good, and environment if the proposal had one. If that inventory has expired, make a new one there with wp_site_export (purpose=inventory) and take it over here with wp_site_import_chunk first.';
+
 	/** @var string|null DOCUMENT_ROOT before the case. */
 	private $docroot_before;
 
@@ -989,8 +995,8 @@ final class SyncProposalTest extends TestCase {
 		}
 		$gid = self::head( array( 'expires' => time() + 3600 ) );
 		self::assertNotSame( 'ab_mcp_sync_pairs_stale', self::here( array( 'action' => 'propose', 'proposal_id' => $gid ) )->get_error_code(), 'The same head as it should be is no stale one.' );
-		self::refused( self::here( array( 'action' => 'propose', 'proposal_id' => self::head( array( 'format' => 'other/1' ) ) ) ), 'ab_mcp_sync_pairs_unknown' );
-		self::refused( self::here( array( 'action' => 'propose', 'proposal_id' => self::head( array(), 'other' ) ) ), 'ab_mcp_sync_pairs_unknown' );
+		self::assertSame( self::PAIRS, self::refused( self::here( array( 'action' => 'propose', 'proposal_id' => self::head( array( 'format' => 'other/1' ) ) ) ), 'ab_mcp_sync_pairs_unknown' ) );
+		self::assertSame( self::PAIRS, self::refused( self::here( array( 'action' => 'propose', 'proposal_id' => self::head( array(), 'other' ) ) ), 'ab_mcp_sync_pairs_unknown' ) );
 		self::refused( self::here( array( 'action' => 'propose', 'proposal_id' => self::head( array( 'connection' => hash( 'sha256', 'x' ) ) ) ) ), 'ab_mcp_sync_pairs_foreign' );
 	}
 
@@ -2322,7 +2328,7 @@ final class SyncProposalTest extends TestCase {
 		self::assertNotSame( $whole['proposal_id'], $parts['proposal_id'] );
 
 		// One proposal a connection: the later one removed the earlier one.
-		self::refused( self::here( array( 'action' => 'propose', 'proposal_id' => $whole['proposal_id'] ) ), 'ab_mcp_sync_pairs_unknown' );
+		self::assertSame( self::PAIRS, self::refused( self::here( array( 'action' => 'propose', 'proposal_id' => $whole['proposal_id'] ) ), 'ab_mcp_sync_pairs_unknown' ) );
 
 		// Another connection: over MCP.
 		$over = self::tool( 'a', 'wp_site_pairs', array( 'action' => 'propose', 'proposal_id' => $parts['proposal_id'] ) );
@@ -2433,6 +2439,7 @@ final class SyncProposalTest extends TestCase {
 		$package = self::export_b()[0];
 		$msg     = self::refused( self::here( array( 'action' => 'propose', 'packages' => array( $package['package_id'] ) ) ), 'ab_mcp_sync_import_unknown' );
 		self::assertStringContainsString( 'wp_site_import_chunk', $msg );
+		self::assertSame( sprintf( self::TAKEN, $package['package_id'] ), $msg, 'The reasons and the whole way, as wp_site_pairs gives them.' );
 		$state = AB_MCP_Sync_Import::call(
 			array(
 				'package_id' => $package['package_id'],

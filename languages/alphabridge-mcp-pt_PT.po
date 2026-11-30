@@ -7860,10 +7860,6 @@ msgid "A package is named by the 32 hex characters wp_site_export named it with.
 msgstr "Um pacote é designado pelos 32 caracteres hexadecimais com que o wp_site_export o designou. Indique o package_id tal como o site de staging o forneceu."
 
 #, php-format
-msgid "This site holds no package %s taken over by this account over this connection (packages are kept a day, and each belongs to the account and connection that began it). Take it over first: call wp_site_export on the staging site, then wp_site_import_chunk here with the package_id, manifest and purpose it gives, until complete is true."
-msgstr "Este site não guarda nenhum pacote %s assumido por esta conta através desta ligação (os pacotes são guardados durante um dia, e cada um pertence à conta e à ligação que o iniciou). Assuma-o primeiro: chame wp_site_export no site de staging e depois wp_site_import_chunk aqui com o package_id, o manifest e o purpose que ele devolver, até complete ser true."
-
-#, php-format
 msgid "This site holds the package %1$s for another purpose than %2$s, so it is not read as one: a package of the inventory goes in packages, a package of the environment in environment, a package of objects in the objects of a run. Pass it where it belongs, or fetch a package of %2$s: call wp_site_export on the staging site with purpose=%2$s, then wp_site_import_chunk here with the same purpose."
 msgstr "Este site guarda o pacote %1$s para outro propósito que não %2$s, por isso não é lido como tal: um pacote do inventário vai em packages, um pacote do ambiente em environment, um pacote de objetos nos objetos de uma execução. Indique-o onde pertence, ou obtenha um pacote de %2$s: chame wp_site_export no site de staging com purpose=%2$s e depois wp_site_import_chunk aqui com o mesmo purpose."
 
@@ -9216,9 +9212,6 @@ msgstr "Os pares de objetos não estão disponíveis numa instalação multisite
 msgid "This site has no confirmed key of a staging site, so it has no object pairs with one. Ask the person to fetch the key of the staging site, or enter its pairing code, and confirm it on the page AlphaBridge → Staging of this site; then call again."
 msgstr "Este site não tem nenhuma chave confirmada de um site de staging, por isso não tem pares de objetos com nenhum. Peça à pessoa que obtenha a chave do site de staging, ou introduza o seu código de emparelhamento, e a confirme na página «AlphaBridge → Staging» deste site; depois chame novamente."
 
-msgid "This site holds no proposal of that id (a proposal is kept a day at most). Propose again: call wp_site_pairs with action=propose and the packages of the inventory of the staging site."
-msgstr "Este site não tem nenhuma proposta com esse id (uma proposta é guardada no máximo um dia). Proponha novamente: chame wp_site_pairs com action=propose e os pacotes do inventário do site de staging."
-
 msgid "This proposal belongs to another account or connection, and only the one that made it goes on with it or confirms it. Propose again over this connection: call wp_site_pairs with action=propose and the packages of the inventory of the staging site."
 msgstr "Esta proposta pertence a outra conta ou ligação, e só quem a criou pode prosseguir com ela ou confirmá-la. Proponha novamente através desta ligação: chame wp_site_pairs com action=propose e os pacotes do inventário do site de staging."
 
@@ -9452,9 +9445,6 @@ msgstr "A função deste site, o seu par, a chave confirmada do site de staging 
 
 msgid "This report expired: it holds as long as the packages it was made from (a day at most). Export the inventory on the staging site again (wp_site_export), take it over here (wp_site_import_chunk), then call wp_site_diff with the packages."
 msgstr "Este relatório expirou: é válido enquanto os pacotes a partir dos quais foi criado (no máximo um dia). Exporte novamente o inventário no site de staging (wp_site_export), assuma-o aqui (wp_site_import_chunk) e depois chame wp_site_diff com os pacotes."
-
-msgid "This site holds no report of that id (a report is kept a day at most, and a new one of the same connection replaces it). Make a report: call wp_site_diff with the packages of the inventory of the staging site."
-msgstr "Este site não tem nenhum relatório com esse id (um relatório é guardado no máximo um dia, e um novo da mesma ligação substitui-o). Crie um relatório: chame wp_site_diff com os pacotes do inventário do site de staging."
 
 msgid "The files of this report are not as one call after the other wrote them (two calls went on with it at once, or a file was changed in the protected store). Make a new report: call wp_site_diff with the packages of the inventory of the staging site, and go on with one call at a time."
 msgstr "Os ficheiros deste relatório não estão como uma chamada após a outra os escreveu (duas chamadas prosseguiram com ele ao mesmo tempo, ou um ficheiro foi alterado no armazenamento protegido). Crie um novo relatório: chame wp_site_diff com os pacotes do inventário do site de staging, e prossiga com uma chamada de cada vez."

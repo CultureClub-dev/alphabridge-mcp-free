@@ -1008,7 +1008,7 @@ final class AB_MCP_Sync_Report {
 	 * @return WP_Error No report of that id.
 	 */
 	private static function unknown() {
-		return new WP_Error( 'ab_mcp_sync_report_unknown', __( 'This site holds no report of that id (a report is kept a day at most, and a new one of the same connection replaces it). Make a report: call wp_site_diff with the packages of the inventory of the staging site.', 'alphabridge-mcp' ) );
+		return new WP_Error( 'ab_mcp_sync_report_unknown', __( 'This site has no report of that id that can be read here: no id was passed or it is not one, a newer report of the same connection took its place, it was removed, it was never made whole, or it cannot be read here. If you have a newer report of this connection, go on with that one: making a report takes its place. Otherwise make a report: call wp_site_diff with the packages of an inventory of the staging site that this site has taken over and that is still good, and environment if the report had one; if that inventory has expired, make a new one there with wp_site_export (purpose=inventory) and take it over here with wp_site_import_chunk first. Call wp_site_diff with the report_id until it answers done true, then plan with wp_site_push (action=plan) and that report_id. Packages of objects and media taken over for an earlier report fit only a report with the same report_hash.', 'alphabridge-mcp' ) );
 	}
 
 	/**

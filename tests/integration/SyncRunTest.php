@@ -99,6 +99,12 @@ final class SyncRunTest extends TestCase {
 	/** The refusal of a booking without room on the disk, as book() words it. */
 	private const SPACE = 'No space was booked for this run: it needs %1$d bytes, other runs have booked %2$d, and %3$d must stay free, but the disk of the protected store has %4$d bytes free. No booking was written. Ask the host for more disk space, or wait until packages and reports this site keeps are removed; then call wp_site_push again with action=plan.';
 
+	/** The refusal of a package this account cannot read here (AB_MCP_Sync_Import::taken()). */
+	private const TAKEN = 'This account can read no package %s taken over here over this connection. The reason can be that this account did not take it over here over this connection (a package belongs to the account and connection that began its takeover), that its takeover broke off at its beginning, that it was removed, or that it cannot be read here. Take it over: on the staging site, call wp_site_export with this package_id while that site still gives it, or make a new package there; then call wp_site_import_chunk here with the package_id, manifest and purpose that call gave, with report_hash for objects, media and code, and pass the chunks (fetch, or chunk and data from wp_site_export_chunk) until complete is true. A new package has a new id: a report, proposal or run that names the old id does not take the new one, so make that anew with the new id.';
+
+	/** The refusal of a report this site cannot read (AB_MCP_Sync_Report::unknown()). */
+	private const REPORT = 'This site has no report of that id that can be read here: no id was passed or it is not one, a newer report of the same connection took its place, it was removed, it was never made whole, or it cannot be read here. If you have a newer report of this connection, go on with that one: making a report takes its place. Otherwise make a report: call wp_site_diff with the packages of an inventory of the staging site that this site has taken over and that is still good, and environment if the report had one; if that inventory has expired, make a new one there with wp_site_export (purpose=inventory) and take it over here with wp_site_import_chunk first. Call wp_site_diff with the report_id until it answers done true, then plan with wp_site_push (action=plan) and that report_id. Packages of objects and media taken over for an earlier report fit only a report with the same report_hash.';
+
 	/** @var string|null DOCUMENT_ROOT before the case. */
 	private $docroot_before;
 
@@ -358,6 +364,11 @@ final class SyncRunTest extends TestCase {
 	/** B packs the objects of a report and A takes them over: the package id. */
 	private static function objects( string $report_hash, array $refs ): string {
 		self::clear_b();
+		return self::import_package( self::exported( $report_hash, $refs ), 'objects', $report_hash );
+	}
+
+	/** B packs the objects of a report, A takes nothing over: the package as B gives it. */
+	private static function exported( string $report_hash, array $refs ): array {
 		$package = self::b(
 			array(
 				array(
@@ -370,7 +381,16 @@ final class SyncRunTest extends TestCase {
 			)
 		)['package'];
 		self::assertSame( 'objects', $package['purpose'] );
-		return self::import_package( $package, 'objects', $report_hash );
+		return $package;
+	}
+
+	/** The groups of the protected store of A that hold the package taken over under this id, removed. */
+	private static function gone( string $id ): void {
+		$groups = array_filter( AB_MCP_Protected_Store::groups( 'in' ), static fn( $g ) => AB_MCP_Sync_Import::LABEL . $id === $g['label'] );
+		self::assertNotSame( array(), $groups, 'The package was taken over here.' );
+		foreach ( $groups as $group ) {
+			self::assertTrue( AB_MCP_Protected_Store::remove( 'in', $group['gid'] ) );
+		}
 	}
 
 	/** The definition of a tool of the staging group. */
@@ -795,6 +815,137 @@ final class SyncRunTest extends TestCase {
 		$again = (int) self::begun( $planned['args'] )['run_id'];
 		self::assertNotSame( $run_id, $again );
 		self::assertSame( 'done', self::next( $again )['step']['state'], 'The check of the new run books.' );
+	}
+
+	/**
+	 * Prüft: A8 over wp_site_push action=plan for the packages of the
+	 * selection: a package of objects the staging site made for the report,
+	 * which this site never took over, is refused with the text that names
+	 * the reasons and the whole way (report_hash, the chunks); taken over
+	 * that way, the same plan is begun.
+	 * Sonst: a person would take the package over with package_id, manifest
+	 * and purpose only, as the text said before, and would be refused again
+	 * for the missing report_hash, or would pass no chunk at all.
+	 */
+	public function testAPlanWithAPackageOfObjectsNotTakenOverHereSaysHowToTakeItOver(): void {
+		self::pair();
+		self::pages_on_a( array( 'contact' => 'Write to us.' ) );
+		$b = self::pages_on_b( array( 'contact' => 'Write to us.' ) );
+		self::paired( self::staged() );
+		self::change_on_b( $b['contact'], 'contact', 'Write to us on staging.' );
+		$report  = self::report( self::staged() );
+		$entry   = self::post_entry( $report['all'], 'contact' );
+		$package = self::exported( $report['report_hash'], self::refs_of( array( $entry ) ) );
+		$args    = array(
+			'action'    => 'plan',
+			'report_id' => $report['report_id'],
+			'select'    => array( (int) $entry['n'] ),
+			'packages'  => array( $package['package_id'] ),
+		);
+		self::assertSame( sprintf( self::TAKEN, $package['package_id'] ), self::refused( self::gated( 'wp_site_push', $args ), 'ab_mcp_sync_import_unknown' ) );
+		// The way of the text: taken over with report_hash and its chunks, the plan is begun.
+		self::import_package( $package, 'objects', $report['report_hash'] );
+		self::assertSame( 'open', self::begun( $args )['state'] );
+	}
+
+	/**
+	 * Prüft: A10 over wp_site_push action=plan: a report of this connection
+	 * whose place a newer one of the same inventory took is refused with the
+	 * text that names that reason and the way; the newer report has the same
+	 * report_hash, so the package of objects taken over for the earlier one
+	 * plans with the newer report_id.
+	 * Sonst: a person would read that the report was kept a day and is gone,
+	 * and would take a new inventory over and make a report anew, where the
+	 * newer report plans at once.
+	 */
+	public function testAPlanOfAReportANewerOneTookThePlaceOfSaysToGoOnWithTheNewer(): void {
+		self::pair();
+		self::pages_on_a( array( 'contact' => 'Write to us.' ) );
+		$b = self::pages_on_b( array( 'contact' => 'Write to us.' ) );
+		self::paired( self::staged() );
+		self::change_on_b( $b['contact'], 'contact', 'Write to us on staging.' );
+		$ids     = self::staged();
+		$earlier = self::report( $ids );
+		$entry   = self::post_entry( $earlier['all'], 'contact' );
+		$package = self::objects( $earlier['report_hash'], self::refs_of( array( $entry ) ) );
+		$newer   = self::report( $ids );
+		self::assertNotSame( $earlier['report_id'], $newer['report_id'] );
+		self::assertSame( $earlier['report_hash'], $newer['report_hash'], 'The same inventory and site: the same report_hash.' );
+		$args = array(
+			'action'    => 'plan',
+			'report_id' => $earlier['report_id'],
+			'select'    => array( (int) $entry['n'] ),
+			'packages'  => array( $package ),
+		);
+		self::assertSame( self::REPORT, self::refused( self::gated( 'wp_site_push', $args ), 'ab_mcp_sync_report_unknown' ) );
+		// The way of the text: the newer report of this connection, with the package of the same report_hash.
+		self::assertSame( 'open', self::begun( array( 'report_id' => $newer['report_id'] ) + $args )['state'] );
+	}
+
+	/**
+	 * Prüft: A8 over wp_site_push action=plan for the inventory the report
+	 * names in its head: a package of that inventory gone from the protected
+	 * store of this site is refused in the wording of the report
+	 * (AB_MCP_Sync_Report::packages()), with the new text in it; taken over
+	 * again under the same package_id, as the staging site gives it again
+	 * (wp_site_export with package_id), the same plan is begun.
+	 * Sonst: a person would read that packages are kept a day and would make
+	 * a new package there, whose new id the report does not take, where the
+	 * same package_id plans again.
+	 */
+	public function testAPlanWhoseInventoryIsGoneHereSaysHowToTakeItOverAgain(): void {
+		self::pair();
+		self::pages_on_a( array( 'contact' => 'Write to us.' ) );
+		$b = self::pages_on_b( array( 'contact' => 'Write to us.' ) );
+		self::paired( self::staged() );
+		self::change_on_b( $b['contact'], 'contact', 'Write to us on staging.' );
+		$ids     = self::staged();
+		$report  = self::report( $ids );
+		$entry   = self::post_entry( $report['all'], 'contact' );
+		$package = self::exported( $report['report_hash'], self::refs_of( array( $entry ) ) );
+		$args    = array(
+			'action'    => 'plan',
+			'report_id' => $report['report_id'],
+			'select'    => array( (int) $entry['n'] ),
+			'packages'  => array( self::import_package( $package, 'objects', $report['report_hash'] ) ),
+		);
+		self::gone( $ids[0] );
+		self::assertStringContainsString( sprintf( self::TAKEN, $ids[0] ), self::refused( self::gated( 'wp_site_push', $args ), 'ab_mcp_sync_import_unknown' ) );
+		// The way of the text: the same package_id, as the staging site gives it again, taken over.
+		self::import_package( self::b( array( array( 'op' => 'export_again', 'package_id' => $ids[0], 'as' => 'again' ) ) )['again'], 'inventory', null );
+		self::assertSame( 'open', self::begun( $args )['state'] );
+	}
+
+	/**
+	 * Prüft: A8 over wp_site_push action=next, at the check of a run: the
+	 * package of objects of its plan is gone from the protected store of this
+	 * site before the check reads it. The step fails, the run is closed as
+	 * aborted, and next holds the new text as abort_at() gives it; taken over
+	 * again under the same package_id, the same plan begins a new run, whose
+	 * check reads the package.
+	 * Sonst: a person would read that packages are kept a day and would make
+	 * a new package there, whose new id the plan does not take, where the
+	 * same package_id plans again.
+	 */
+	public function testARunWhosePackageOfObjectsIsGoneAtItsCheckIsAbortedWithTheWayToTakeItOver(): void {
+		self::pair();
+		self::pages_on_a( array( 'contact' => 'Write to us.' ) );
+		$b = self::pages_on_b( array( 'contact' => 'Write to us.' ) );
+		self::paired( self::staged() );
+		self::change_on_b( $b['contact'], 'contact', 'Write to us on staging.' );
+		$planned = self::planned( array( 'contact' ) );
+		$run_id  = (int) self::begun( $planned['args'] )['run_id'];
+		$id      = $planned['args']['packages'][0];
+		self::gone( $id );
+		$answer = self::next( $run_id );
+		self::assertIsArray( $answer, is_wp_error( $answer ) ? $answer->get_error_message() : '' );
+		self::assertSame( array( 'failed', 'closed_aborted' ), array( $answer['step']['state'], $answer['state'] ) );
+		self::assertSame( sprintf( self::TAKEN, $id ), $answer['next'] );
+		// The way of the text: the same package_id, as the staging site gives it again, taken over.
+		self::import_package( self::b( array( array( 'op' => 'export_again', 'package_id' => $id, 'as' => 'again' ) ) )['again'], 'objects', $planned['report']['report_hash'] );
+		$again = (int) self::begun( $planned['args'] )['run_id'];
+		self::assertNotSame( $run_id, $again );
+		self::assertSame( 'done', self::next( $again )['step']['state'], 'The check of the new run reads the package.' );
 	}
 
 	public function testARequestThatExitsInABoundaryLeavesTheRunInterruptedAndTheWayBackLeadsTheSameRun(): void {

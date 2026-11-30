@@ -111,6 +111,9 @@ require_once AB_MCP_DIR . 'includes/tools/class-tools-staging.php';
 
 final class SyncUnitPairsTest extends TestCase {
 
+	/** The refusal of a package this account cannot read here (AB_MCP_Sync_Import::taken()). */
+	private const TAKEN = 'This account can read no package %s taken over here over this connection. The reason can be that this account did not take it over here over this connection (a package belongs to the account and connection that began its takeover), that its takeover broke off at its beginning, that it was removed, or that it cannot be read here. Take it over: on the staging site, call wp_site_export with this package_id while that site still gives it, or make a new package there; then call wp_site_import_chunk here with the package_id, manifest and purpose that call gave, with report_hash for objects, media and code, and pass the chunks (fetch, or chunk and data from wp_site_export_chunk) until complete is true. A new package has a new id: a report, proposal or run that names the old id does not take the new one, so make that anew with the new id.';
+
 	/** @var string|null DOCUMENT_ROOT before the case. */
 	private $docroot_before;
 
@@ -1948,7 +1951,7 @@ final class SyncUnitPairsTest extends TestCase {
 		}
 		// A package of the inventory is no package of the environment: the
 		// series of the staging site checked as a report checks it.
-		self::refused( self::here( $begin( array( str_repeat( 'f', 32 ) ) ) ), 'ab_mcp_sync_import_unknown' );
+		self::assertStringContainsString( sprintf( self::TAKEN, str_repeat( 'f', 32 ) ), self::refused( self::here( $begin( array( str_repeat( 'f', 32 ) ) ) ), 'ab_mcp_sync_import_unknown' ) );
 		$without = self::here( array( 'action' => 'propose', 'packages' => $packages ) );
 		while ( false === $without['done'] ) {
 			$without = self::here( array( 'action' => 'propose', 'proposal_id' => $without['proposal_id'] ) );
