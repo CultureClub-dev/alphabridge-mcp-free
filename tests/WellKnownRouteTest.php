@@ -35,6 +35,10 @@ final class WellKnownRouteTest extends TestCase {
 		ab_test_reset();
 	}
 
+	protected function tearDown(): void {
+		ab_test_reset();
+	}
+
 	/**
 	 * Sites at the root of their host.
 	 *
@@ -116,6 +120,7 @@ final class WellKnownRouteTest extends TestCase {
 			self::assertSame( 200, $response->get_status(), $route );
 			self::assertSame( $callable(), $response->get_data(), $route );
 			AB_MCP_Settings::set( AB_MCP_Preview_Protection::KEY, array( 'on' => true, 'hash' => 'test' ) );
+			$had_wp = array_key_exists( 'wp', $GLOBALS );
 			$saved_wp = $GLOBALS['wp'] ?? null;
 			try {
 				$GLOBALS['wp'] = (object) array( 'query_vars' => array( 'rest_route' => '/wp/v2/posts' ) );
@@ -123,7 +128,7 @@ final class WellKnownRouteTest extends TestCase {
 				$GLOBALS['wp']->query_vars['rest_route'] = $request->get_route();
 				self::assertNull( AB_MCP_Preview_Protection::gate_rest( null ), $route );
 			} finally {
-				if ( null === $saved_wp ) {
+				if ( ! $had_wp ) {
 					unset( $GLOBALS['wp'] );
 				} else {
 					$GLOBALS['wp'] = $saved_wp;

@@ -379,10 +379,10 @@ class AB_MCP_OAuth {
 	 * A site in a subfolder of its host (home_in_subfolder()) with pretty
 	 * permalinks (its resource has no query) points to its own REST route of
 	 * the protected-resource metadata (WELL_KNOWN_ROUTES), which it serves
-	 * whatever its web server does with /.well-known/ in the subfolder. Every
-	 * other site, at the root of its host or with plain permalinks, points to
-	 * the RFC 9728 path-insertion form under its issuer, so the metadata is
-	 * specific to the MCP endpoint.
+	 * whatever its web server does with /.well-known/ in the subfolder.
+	 * Otherwise, the URL is the issuer followed by
+	 * /.well-known/oauth-protected-resource and the path component of the
+	 * resource URL. Its query is omitted.
 	 *
 	 * @return string
 	 */

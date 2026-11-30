@@ -227,7 +227,10 @@ final class WellKnownHttpTest extends TestCase {
 		self::assertSame( array(), $GLOBALS['ab_test_http'], 'Nothing fetched.' );
 		self::assertSame( $this->document( self::PRM, self::SUB, null ), $answer['body'] );
 
-		$server = $this->request( '/.well-known/oauth-authorization-server/staging/123', self::ROOT, null );
+		$metadata = json_decode( $answer['body'], true );
+		self::assertSame( array( self::SUB ), $metadata['authorization_servers'] ?? null );
+		$issuer_path = wp_parse_url( $metadata['authorization_servers'][0], PHP_URL_PATH );
+		$server = $this->request( '/.well-known/oauth-authorization-server' . $issuer_path, self::ROOT, null );
 
 		self::assertSame( 200, $server['status'], $server['raw'] );
 		self::assertSame( '1', $server['headers']['x-ab-test-fetches'] ?? null, $server['raw'] );
