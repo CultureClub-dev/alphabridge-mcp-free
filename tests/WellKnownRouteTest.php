@@ -187,5 +187,7 @@ final class WellKnownRouteTest extends TestCase {
 
 		self::assertSame( 401, $challenge['status'] );
 		self::assertSame( 'Bearer resource_metadata="' . $address . '"', $challenge['headers']['www-authenticate'] ?? null );
+		self::assertSame( 'no-store', $challenge['headers']['cache-control'] ?? null );
+		self::assertSame( 'no-referrer', $challenge['headers']['referrer-policy'] ?? null );
 	}
 }

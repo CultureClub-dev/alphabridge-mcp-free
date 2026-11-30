@@ -177,7 +177,22 @@ final class WellKnownHttpTest extends TestCase {
 		);
 	}
 
-	#[DataProvider( 'sites' )]
+	/**
+	 * The sites of sites() whose 401 and the answer at its address are as in
+	 * main before: all but a site in a subfolder with pretty permalinks,
+	 * whose 401 names its own REST route (WellKnownRouteTest::
+	 * testThe401NamesTheAddressOfItsSite and
+	 * testTheAddressInThe401OfASubfolderSiteLeadsToItsSignIn below).
+	 *
+	 * @return array<string,array{0:string,1:?string}>
+	 */
+	public static function sitesWithUnchangedDiscovery(): array {
+		$sites = self::sites();
+		unset( $sites['subfolder'] );
+		return $sites;
+	}
+
+	#[DataProvider( 'sitesWithUnchangedDiscovery' )]
 	public function testThe401OfTheEndpointIsAsInMainBefore( string $home, ?string $rest ): void {
 		$recorded = self::recorded()['challenge'][ $this->dataName() ] ?? null;
 		self::assertNotNull( $recorded );
@@ -190,20 +205,13 @@ final class WellKnownHttpTest extends TestCase {
 		self::assertSame( $recorded['headers'], $answer['headers'], 'WWW-Authenticate, Cache-Control and Referrer-Policy as main sent them before.' );
 	}
 
-	#[DataProvider( 'sites' )]
+	#[DataProvider( 'sitesWithUnchangedDiscovery' )]
 	public function testTheAddressInTheChallengeIsServedAsInMainBefore( string $home, ?string $rest ): void {
 		$header = ab_test_wk_challenge( $home, $rest )['headers']['www-authenticate'] ?? '';
 		self::assertSame( 1, preg_match( '/resource_metadata="([^"]+)"/', $header, $m ), $header );
 		self::assertStringStartsWith( self::ROOT . '/', $m[1] );
 
-		// A site in a subfolder with pretty permalinks names its own REST
-		// route, answered with the headers of WordPress' REST API (for a
-		// visitor no Cache-Control: no-store, CORS as WordPress sends it): the
-		// document is fixed per site, an outdated document does not prevent a
-		// first connection, and the site at the root keeps it for 300 s anyway.
-		$answer = 'subfolder' === $this->dataName()
-			? $this->dispatched( $m[1], $home )
-			: $this->request( substr( $m[1], strlen( self::ROOT ) ), $home, $rest );
+		$answer = $this->request( substr( $m[1], strlen( self::ROOT ) ), $home, $rest );
 
 		$this->assertAsInMain( self::recorded()['challenge'][ $this->dataName() ]['answer'] ?? null, $answer );
 	}
@@ -211,7 +219,8 @@ final class WellKnownHttpTest extends TestCase {
 	/**
 	 * Prüft: the address the 401 of a site in a subfolder names gives, at
 	 * that site through its REST routes, 200 and exactly its own resource
-	 * metadata without a fetch; the server metadata of that document are
+	 * metadata without a fetch, byte for byte the document main served at
+	 * the address of that 401 before; the server metadata of that document are
 	 * relayed by the site at the root with one fetch of the subfolder site's
 	 * route, with the subfolder site as issuer. Sonst: a client that follows
 	 * the 401 of a site in a subfolder would find no document or another
@@ -221,11 +230,15 @@ final class WellKnownHttpTest extends TestCase {
 		$header = ab_test_wk_challenge( self::SUB, null )['headers']['www-authenticate'] ?? '';
 		self::assertSame( 1, preg_match( '/resource_metadata="([^"]+)"/', $header, $m ), $header );
 
+		// Its headers are those of WordPress' REST API (for a visitor no
+		// Cache-Control: no-store, CORS as WordPress sends it); the emulated
+		// REST server sends none.
 		$answer = $this->dispatched( $m[1], self::SUB );
 
 		self::assertSame( 200, $answer['status'], $answer['raw'] );
 		self::assertSame( array(), $GLOBALS['ab_test_http'], 'Nothing fetched.' );
 		self::assertSame( $this->document( self::PRM, self::SUB, null ), $answer['body'] );
+		self::assertSame( self::recorded()['challenge']['subfolder']['answer']['body'] ?? null, $answer['body'], 'Main\'s document, only at another address.' );
 
 		$metadata = json_decode( $answer['body'], true );
 		self::assertSame( array( self::SUB ), $metadata['authorization_servers'] ?? null );
@@ -355,6 +368,8 @@ final class WellKnownHttpTest extends TestCase {
 			'a copy without the routes (HTML 404)'          => array( $as, 'no-route-html' ),
 			'the route asks for a login (401 with JSON)'    => array( $as, 'unauthorized' ),
 			'the route is forbidden (403 with JSON)'        => array( $as, 'forbidden' ),
+			'the JSON document with a 401'                  => array( $as, 'document-401' ),
+			'the JSON document with a 403'                  => array( $as, 'document-403' ),
 		);
 	}
 
@@ -483,9 +498,7 @@ final class WellKnownHttpTest extends TestCase {
 	 * and includes/class-preview-protection.php of e6220a6: status, the
 	 * headers that matter and the body of each own path, and per site the
 	 * 401 of the MCP endpoint (support/well-known-challenge.php) with the
-	 * answer at the address its WWW-Authenticate names. Written by hand, not
-	 * recorded: the 401 of a site in a subfolder with pretty permalinks and
-	 * that answer (challenge.subfolder), which come from its own REST route.
+	 * answer at the address its WWW-Authenticate names.
 	 *
 	 * @return array{own:array<string,array>,challenge:array<string,array>,protected:array<string,array>}
 	 */

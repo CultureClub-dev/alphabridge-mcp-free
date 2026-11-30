@@ -115,7 +115,7 @@ final class WellKnownGuardTest extends TestCase {
 		self::assertTrue( $line >= $answer[0] && $line <= $answer[1], 'Inside well_known_answer(): ' . $found[0] );
 	}
 
-	public function testTheOwnDocumentsBecomeAnAnswerInTheAnswerOnly(): void {
+	public function testTheDocumentMethodsAreCalledInWellKnownAnswerAndNamedAsRouteCallbacks(): void {
 		$file   = dirname( __DIR__ ) . '/' . self::OAUTH;
 		$answer = self::lines( AB_MCP_OAuth::class, 'well_known_answer' );
 		foreach ( array( 'metadata', 'resource_metadata' ) as $method ) {

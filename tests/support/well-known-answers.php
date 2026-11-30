@@ -91,6 +91,10 @@ function ab_well_known_test_answer( string $mode, string $url ) {
 			return ab_test_http_response( 401, '{"code":"rest_not_logged_in","message":"You are not currently logged in.","data":{"status":401}}', $json );
 		case 'forbidden':
 			return ab_test_http_response( 403, '{"code":"rest_forbidden","message":"Sorry, you are not allowed to do that.","data":{"status":403}}', $json );
+		case 'document-401':
+			return ab_test_http_response( 401, $doc, $json );
+		case 'document-403':
+			return ab_test_http_response( 403, $doc, $json );
 		case 'two-types':
 			return ab_test_http_response( 200, $doc, array( 'Content-Type' => array( 'application/json', 'text/html' ) ) );
 		case 'type-upper':

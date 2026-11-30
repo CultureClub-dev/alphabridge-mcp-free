@@ -26,12 +26,12 @@ $GLOBALS['ab_test_rest_base'] = (string) $ab_case['home'] . '/wp-json/';
 $fetches                      = 0;
 $GLOBALS['ab_test_http_answer'] = static function ( string $url ) use ( &$fetches ) {
 	++$fetches;
-	list( $home )                 = ab_well_known_test_target( $url );
+	list( $home, $name )          = ab_well_known_test_target( $url );
 	$saved                        = array( $GLOBALS['ab_test_home'], $GLOBALS['ab_test_site_url'], $GLOBALS['ab_test_rest_base'] );
 	$GLOBALS['ab_test_home']      = $home;
 	$GLOBALS['ab_test_site_url']  = $home;
 	$GLOBALS['ab_test_rest_base'] = $home . '/wp-json/';
-	$data                         = AB_MCP_OAuth::metadata();
+	$data                         = 'oauth-authorization-server' === $name ? AB_MCP_OAuth::metadata() : AB_MCP_OAuth::resource_metadata();
 	list( $GLOBALS['ab_test_home'], $GLOBALS['ab_test_site_url'], $GLOBALS['ab_test_rest_base'] ) = $saved;
 	return ab_test_http_response( 200, (string) wp_json_encode( $data ), array( 'Content-Type' => 'application/json' ) );
 };

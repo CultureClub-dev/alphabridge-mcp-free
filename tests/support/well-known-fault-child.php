@@ -108,10 +108,10 @@ final class AB_Test_Wk_Persisting_Calls {
 }
 
 $GLOBALS['ab_test_http_answer'] = static function ( string $url ) {
-	list( $home )                 = ab_well_known_test_target( $url );
+	list( $home, $name )          = ab_well_known_test_target( $url );
 	$GLOBALS['ab_test_home']      = $home;
 	$GLOBALS['ab_test_rest_base'] = $home . '/wp-json/';
-	$data                         = AB_MCP_OAuth::metadata();
+	$data                         = 'oauth-authorization-server' === $name ? AB_MCP_OAuth::metadata() : AB_MCP_OAuth::resource_metadata();
 	$GLOBALS['ab_test_home']      = 'https://example.test';
 	unset( $GLOBALS['ab_test_rest_base'] );
 	return ab_test_http_response( 200, (string) wp_json_encode( $data ), array( 'Content-Type' => 'application/json' ) );
