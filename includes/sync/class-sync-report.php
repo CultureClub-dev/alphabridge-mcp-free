@@ -859,7 +859,7 @@ final class AB_MCP_Sync_Report {
 			return new WP_Error( 'ab_mcp_sync_report_stale', __( 'The role of this site, its pair, the confirmed key of the staging site or the version of the comparison data changed since this report was made, so it holds no more. Make a new report: call wp_site_diff with the packages of a fresh inventory of the staging site.', 'alphabridge-mcp' ) );
 		}
 		if ( self::now() >= (int) $head['expires'] ) {
-			return new WP_Error( 'ab_mcp_sync_report_expired', __( 'This report expired: it holds as long as the packages it was made from (a day at most). Export the inventory on the staging site again (wp_site_export), take it over here (wp_site_import_chunk), then call wp_site_diff with the packages.', 'alphabridge-mcp' ) );
+			return new WP_Error( 'ab_mcp_sync_report_expired', __( 'This report expired: it holds as long as the packages it was made from (a day at most). On the staging site export the inventory anew (wp_site_export with purpose=inventory), and the environment with purpose=env if the report had one; take each package over here (wp_site_import_chunk); then call wp_site_diff with the new packages and, if there are any, the new packages of the environment in environment. A run is then planned with the new report_id.', 'alphabridge-mcp' ) );
 		}
 		$parts = AB_MCP_Sync_Proposal::parts( $report_id, $files, self::FORMAT, self::concurrent() );
 		if ( is_wp_error( $parts ) ) {

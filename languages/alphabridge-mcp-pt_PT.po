@@ -9197,9 +9197,6 @@ msgstr "Uma proposta começa com pacotes: os package_ids do inventário do site 
 msgid "The role of this site, its pair, the confirmed key of the staging site or the version of the canonical form changed since this proposal was made, so it holds no more. Propose again: call wp_site_pairs with action=propose and the packages of a fresh inventory of the staging site."
 msgstr "A função deste site, o seu par, a chave confirmada do site de staging ou a versão da forma canónica mudou desde que esta proposta foi criada, por isso já não é válida. Proponha novamente: chame wp_site_pairs com action=propose e os pacotes de um inventário novo do site de staging."
 
-msgid "This proposal expired: it holds as long as the packages it was made from (a day at most). Propose again: export the inventory on the staging site (wp_site_export), take it over here (wp_site_import_chunk), then call wp_site_pairs with action=propose."
-msgstr "Esta proposta expirou: é válida enquanto os pacotes a partir dos quais foi criada (no máximo um dia). Proponha novamente: exporte o inventário no site de staging (wp_site_export), assuma-o aqui (wp_site_import_chunk) e depois chame wp_site_pairs com action=propose."
-
 msgid "Object pairs are not available on a multisite installation: the takeover from a staging site works between single sites. Use a single site as the production site."
 msgstr "Os pares de objetos não estão disponíveis numa instalação multisite: a assunção a partir de um site de staging funciona entre sites individuais. Use um site individual como site de produção."
 
@@ -9436,9 +9433,6 @@ msgstr "Este relatório pertence a outra conta ou ligação, e só quem o criou 
 
 msgid "The role of this site, its pair, the confirmed key of the staging site or the version of the comparison data changed since this report was made, so it holds no more. Make a new report: call wp_site_diff with the packages of a fresh inventory of the staging site."
 msgstr "A função deste site, o seu par, a chave confirmada do site de staging ou a versão dos dados de comparação mudou desde que este relatório foi criado, por isso já não é válido. Crie um novo relatório: chame wp_site_diff com os pacotes de um inventário novo do site de staging."
-
-msgid "This report expired: it holds as long as the packages it was made from (a day at most). Export the inventory on the staging site again (wp_site_export), take it over here (wp_site_import_chunk), then call wp_site_diff with the packages."
-msgstr "Este relatório expirou: é válido enquanto os pacotes a partir dos quais foi criado (no máximo um dia). Exporte novamente o inventário no site de staging (wp_site_export), assuma-o aqui (wp_site_import_chunk) e depois chame wp_site_diff com os pacotes."
 
 msgid "The files of this report are not as one call after the other wrote them (two calls went on with it at once, or a file was changed in the protected store). Make a new report: call wp_site_diff with the packages of the inventory of the staging site, and go on with one call at a time."
 msgstr "Os ficheiros deste relatório não estão como uma chamada após a outra os escreveu (duas chamadas prosseguiram com ele ao mesmo tempo, ou um ficheiro foi alterado no armazenamento protegido). Crie um novo relatório: chame wp_site_diff com os pacotes do inventário do site de staging, e prossiga com uma chamada de cada vez."
@@ -10571,9 +10565,6 @@ msgstr "Os ficheiros em uploads fora das listas de ficheiros dos anexos são con
 
 msgid "Nothing was written on either site."
 msgstr "Nada foi escrito em nenhum dos dois sites."
-
-msgid "Nothing is paired yet."
-msgstr "Ainda nada está emparelhado."
 
 msgid "The name is the name of a credential (B9): never compared, never packed, counted."
 msgstr "O nome é o nome de uma credencial (B9): nunca comparado, nunca empacotado, contado."

@@ -54,6 +54,7 @@ use WP_Error;
 require_once AB_MCP_DIR . 'includes/sync/class-sync-import.php';
 require_once AB_MCP_DIR . 'includes/sync/class-sync-pairs-tool.php';
 require_once AB_MCP_DIR . 'includes/tools/class-tools-staging.php';
+require_once __DIR__ . '/support/class-it-store-calls.php';
 
 final class SyncProposalTest extends TestCase {
 
@@ -68,6 +69,9 @@ final class SyncProposalTest extends TestCase {
 
 	/** The refusal of a proposal this site cannot read (AB_MCP_Sync_Proposal::unknown()). */
 	private const PAIRS = 'This site has no proposal of that id that can be read here: no id was passed or it is not one, a newer proposal of the same connection took its place, it was removed, it was never made whole, or it cannot be read here. If you have a newer proposal of this connection, go on with that one: proposing again takes its place. Otherwise propose again: call wp_site_pairs with action=propose and the packages of an inventory of the staging site that this site has taken over and that is still good, and environment if the proposal had one. If that inventory has expired, make a new one there with wp_site_export (purpose=inventory) and take it over here with wp_site_import_chunk first.';
+
+	/** The refusal of a proposal whose day is over (AB_MCP_Sync_Proposal::find()). */
+	private const EXPIRED = 'This proposal expired: it holds as long as the packages it was made from (a day at most). Propose again: on the staging site export the inventory anew (wp_site_export with purpose=inventory), and the environment with purpose=env if the proposal had one; take each package over here (wp_site_import_chunk); then call wp_site_pairs with action=propose, the new packages and, if there are any, the new packages of the environment in environment.';
 
 	/** @var string|null DOCUMENT_ROOT before the case. */
 	private $docroot_before;
@@ -511,6 +515,7 @@ final class SyncProposalTest extends TestCase {
 		self::assertSame( 'live_only', self::entry_of( $answer['entries'], 'live-new' )['category'] );
 		self::assertStringNotContainsString( '"hash"', (string) json_encode( $answer ), 'No hash in an answer.' );
 		self::assertSame( array(), self::pair_rows(), 'A proposal pairs nothing.' );
+		self::assertStringStartsWith( 'This answer paired nothing. Show the entries to the person.', $answer['next'] );
 
 		$args    = array(
 			'action'      => 'confirm',
@@ -545,6 +550,11 @@ final class SyncProposalTest extends TestCase {
 		self::assertSame( $by[ $a['about'] ]['base_live'], $by[ $a['about'] ]['base_staging'], 'Equal: one base on both sides.' );
 		self::assertSame( array( $b['contact'], 'unclear' ), array( $by[ $a['contact'] ]['staging_ref'], $by[ $a['contact'] ]['state'] ) );
 		self::assertNotSame( $by[ $a['contact'] ]['base_live'], $by[ $a['contact'] ]['base_staging'] );
+
+		// The proposal paged after a confirmation from it (T2b-13): next says what this answer did.
+		$paged = self::tool( 'a', 'wp_site_pairs', array( 'action' => 'propose', 'proposal_id' => $answer['proposal_id'] ) );
+		self::assertIsArray( $paged, is_string( $paged ) ? $paged : '' );
+		self::assertStringStartsWith( 'This answer paired nothing. Show the entries to the person.', $paged['next'] );
 
 		// Replay: the same token meets the pairs it made, and makes none twice.
 		$again = self::tool( 'a', 'wp_site_pairs', $args + array( 'confirm_token' => $preview['confirm_token'] ) );
@@ -2694,7 +2704,7 @@ final class SyncProposalTest extends TestCase {
 		self::assertIsArray( self::gated( $args ) );
 
 		AB_MCP_Sync_Proposal::$clock = static fn(): int => (int) $answer['expires'];
-		self::assertStringContainsString( 'expired', self::refused( self::gated( $args ), 'ab_mcp_sync_pairs_expired' ) );
+		self::assertSame( self::EXPIRED, self::refused( self::gated( $args ), 'ab_mcp_sync_pairs_expired' ), 'Without environment as well: the way names it only if the proposal had one.' );
 		AB_MCP_Sync_Proposal::$clock = static fn(): int => (int) $answer['expires'] - 1;
 		self::assertIsArray( self::gated( $args ), 'Until it expires.' );
 		AB_MCP_Sync_Proposal::$clock = null;

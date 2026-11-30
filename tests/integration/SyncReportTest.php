@@ -66,6 +66,9 @@ final class SyncReportTest extends TestCase {
 	/** The refusal of a report this site cannot read (AB_MCP_Sync_Report::unknown()). */
 	private const REPORT = 'This site has no report of that id that can be read here: no id was passed or it is not one, a newer report of the same connection took its place, it was removed, it was never made whole, or it cannot be read here. If you have a newer report of this connection, go on with that one: making a report takes its place. Otherwise make a report: call wp_site_diff with the packages of an inventory of the staging site that this site has taken over and that is still good, and environment if the report had one; if that inventory has expired, make a new one there with wp_site_export (purpose=inventory) and take it over here with wp_site_import_chunk first. Call wp_site_diff with the report_id until it answers done true, then plan with wp_site_push (action=plan) and that report_id. Packages of objects and media taken over for an earlier report fit only a report with the same report_hash.';
 
+	/** The refusal of a report whose day is over (AB_MCP_Sync_Report::find()). */
+	private const EXPIRED = 'This report expired: it holds as long as the packages it was made from (a day at most). On the staging site export the inventory anew (wp_site_export with purpose=inventory), and the environment with purpose=env if the report had one; take each package over here (wp_site_import_chunk); then call wp_site_diff with the new packages and, if there are any, the new packages of the environment in environment. A run is then planned with the new report_id.';
+
 	/** @var string|null DOCUMENT_ROOT before the case. */
 	private $docroot_before;
 
@@ -526,7 +529,7 @@ final class SyncReportTest extends TestCase {
 		AB_MCP_Sync_Report::$clock = static fn(): int => (int) $answer['expires'] - 1;
 		self::assertIsArray( AB_MCP_Sync_Report::call( array( 'report_id' => $answer['report_id'] ) ), 'Before its expiry.' );
 		AB_MCP_Sync_Report::$clock = static fn(): int => (int) $answer['expires'];
-		self::refused( AB_MCP_Sync_Report::call( array( 'report_id' => $answer['report_id'] ) ), 'ab_mcp_sync_report_expired' );
+		self::assertSame( self::EXPIRED, self::refused( AB_MCP_REST_Controller::run_tool( 'wp_site_diff', self::def( 'wp_site_diff' ), array( 'report_id' => $answer['report_id'] ) ), 'ab_mcp_sync_report_expired' ), 'Over wp_site_diff, without environment as well.' );
 		AB_MCP_Sync_Report::$clock = null;
 		self::assertIsArray( AB_MCP_Sync_Report::call( array( 'report_id' => $answer['report_id'] ) ) );
 		// A new key of the staging site, confirmed here: the print of the pair changed.
