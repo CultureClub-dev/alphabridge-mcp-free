@@ -7742,9 +7742,6 @@ msgstr "Esta versión crea paquetes del inventario y del entorno del sitio de st
 msgid "No package was made: PHP has no source of random bytes on this server. Ask the host to check the PHP installation, then call again."
 msgstr "No se ha creado ningún paquete: PHP no tiene ninguna fuente de bytes aleatorios en este servidor. Pide al hosting que compruebe la instalación de PHP y después vuelve a llamar."
 
-msgid "The index of the identities this series of packages began with is no longer in the protected store of this site (it is kept with a package of the series, a day), so the series does not go on. Begin a new series: call wp_site_export without a cursor."
-msgstr "El índice de las identidades con el que empezó esta serie de paquetes ya no está en el almacén protegido de este sitio (se conserva con un paquete de la serie, un día), así que la serie no continúa. Empieza una serie nueva: llama a wp_site_export sin cursor."
-
 msgid "A package of objects is made for one report: pass report_hash, the 64 hex characters wp_site_diff gave on the production site, so the package is read for that report only."
 msgstr "Un paquete de objetos se crea para un único informe: indica report_hash, los 64 caracteres hexadecimales que dio wp_site_diff en el sitio de producción, para que el paquete se lea solo para ese informe."
 
@@ -7833,9 +7830,6 @@ msgstr "No se ha creado ningún paquete: el valor al que está vinculado un paqu
 
 msgid "The takeover from a staging site works between two single sites, and this site is part of a multisite network (where it keeps no tables of the takeover). Use a staging site and a production site that are single installations, or move content on the network with wp_export_content."
 msgstr "El traspaso desde un sitio de staging funciona entre dos sitios individuales, y este sitio forma parte de una red multisitio (donde no tiene tablas del traspaso). Usa un sitio de staging y un sitio de producción que sean instalaciones individuales, o mueve el contenido dentro de la red con wp_export_content."
-
-msgid "This site keeps no package of that id made by this account: packages are kept a day, and each account reads its own. Make a new one with wp_site_export."
-msgstr "Este sitio no conserva ningún paquete con ese id creado por esta cuenta: los paquetes se conservan un día y cada cuenta lee los suyos. Crea uno nuevo con wp_site_export."
 
 msgid "The package was made for another pair, with another key of this staging site or by an older version of this plugin: the pair or the role was confirmed again since, or the plugin was updated, so it was discarded. Make a new one with wp_site_export."
 msgstr "El paquete se creó para otro par, con otra clave de este sitio de staging o con una versión anterior de este plugin: desde entonces se volvió a confirmar el par o el rol, o se actualizó el plugin, así que se ha descartado. Crea uno nuevo con wp_site_export."

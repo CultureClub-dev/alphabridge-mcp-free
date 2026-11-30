@@ -204,7 +204,7 @@ final class AB_MCP_Sync_Export {
 			foreach ( $index['parts'] as $part ) {
 				$slice = AB_MCP_Protected_Store::get( 'out', $index['gid'], $part['name'], $part['sha'] );
 				if ( is_wp_error( $slice ) ) {
-					return new WP_Error( 'ab_mcp_sync_export_index', __( 'The index of the identities this series of packages began with is no longer in the protected store of this site (it is kept with a package of the series, a day), so the series does not go on. Begin a new series: call wp_site_export without a cursor.', 'alphabridge-mcp' ) );
+					return new WP_Error( 'ab_mcp_sync_export_index', __( 'The index of the identities this series of packages began with could not be read from the protected store of this site: it is gone, it cannot be read there, or the store cannot be reached now. So the series does not go on. Begin the series anew: call wp_site_export with purpose=inventory and no cursor. If the protected store refuses that call as well, follow the way its message names.', 'alphabridge-mcp' ) );
 				}
 				$text .= $slice;
 			}
@@ -1924,7 +1924,7 @@ final class AB_MCP_Sync_Export {
 			return $found;
 		}
 		if ( null === $found || (int) $found['user_id'] !== (int) get_current_user_id() || $found['manifest']['expires'] <= ( null === $now ? time() : (int) $now ) ) {
-			return new WP_Error( 'ab_mcp_sync_export_unknown', __( 'This site keeps no package of that id made by this account: packages are kept a day, and each account reads its own. Make a new one with wp_site_export.', 'alphabridge-mcp' ) );
+			return new WP_Error( 'ab_mcp_sync_export_unknown', __( 'This account can read no package of that id on this site. The reason can be that this site did not give out the id, that another account made the package (each account reads only its own), that the package is not finished, that it cannot be read here, that it was removed, or that it has expired: a package is good for a day after it was made and can be removed sooner. If you passed a cursor, begin the series anew: call wp_site_export with the same purpose and no cursor. Otherwise make the package anew: call wp_site_export with the purpose and the inputs you made it with.', 'alphabridge-mcp' ) );
 		}
 		if ( ! self::bound( $found ) ) {
 			return new WP_Error( 'ab_mcp_sync_export_stale', __( 'The package was made for another pair, with another key of this staging site or by an older version of this plugin: the pair or the role was confirmed again since, or the plugin was updated, so it was discarded. Make a new one with wp_site_export.', 'alphabridge-mcp' ) );

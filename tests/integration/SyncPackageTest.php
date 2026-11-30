@@ -67,6 +67,9 @@ final class SyncPackageTest extends TestCase {
 	private const PACKAGES = 'This site has %1$d packages that count toward its limit, the most it keeps at a time (%2$d). A package counts until it is removed or, for a package this site takes over, until it has arrived whole; the exports of one series count as one package. Packages are removed over time: normally a day after this site opened them, sooner in some cases, later while a run that is not closed still uses them. If this site is taking over a package, sending its remaining chunks with wp_site_import_chunk ends its count; otherwise, unless the limit is 0, try again later. An administrator sets the number with the filter ab_mcp_store_max_packages; at 0, this site opens no package.';
 	private const BYTES    = 'This package needs %1$d bytes, and the packages this site keeps take %3$d bytes already, each counted with the size declared when it was opened, closed ones included; together that passes the limit of %2$d bytes. Packages are removed over time: normally a day after this site opened them, sooner in some cases, later while a run that is not closed still uses them; if this package alone fits the limit, try again later. A smaller package helps only if it and the packages this site keeps fit the limit together; for objects, media and code it needs a new export with fewer refs on the site that makes it, and a package of the inventory or of the environment cannot be made smaller. An administrator sets the limit with the filter ab_mcp_store_max_bytes; at 0, this site takes no package.';
 
+	/** The refusal of a package this account cannot read, as the tools give it (own()). */
+	private const UNKNOWN = 'This account can read no package of that id on this site. The reason can be that this site did not give out the id, that another account made the package (each account reads only its own), that the package is not finished, that it cannot be read here, that it was removed, or that it has expired: a package is good for a day after it was made and can be removed sooner. If you passed a cursor, begin the series anew: call wp_site_export with the same purpose and no cursor. Otherwise make the package anew: call wp_site_export with the purpose and the inputs you made it with.';
+
 	/** @var string|null DOCUMENT_ROOT before the case. */
 	private $docroot_before;
 
@@ -818,6 +821,8 @@ final class SyncPackageTest extends TestCase {
 		);
 		self::assertSame( 'ab_mcp_sync_export_unknown', $steps['chunk']['code'], 'Another account reads no chunk of it.' );
 		self::assertSame( 'ab_mcp_sync_export_unknown', $steps['again']['code'] );
+		self::assertSame( self::UNKNOWN, $steps['chunk']['message'], 'The package lies; the text says another account can be the reason.' );
+		self::assertSame( self::UNKNOWN, $steps['again']['message'] );
 
 		$late = self::b(
 			array(
@@ -826,6 +831,7 @@ final class SyncPackageTest extends TestCase {
 			)
 		);
 		self::assertSame( 'ab_mcp_sync_export_unknown', $late['chunk']['code'], 'Not after the manifest expired.' );
+		self::assertSame( self::UNKNOWN, $late['chunk']['message'], 'Expired while it still lies: no claim that the site keeps none.' );
 		self::assertSame( 0, $late['before']['chunk'] );
 
 		// A takes it, and after a day neither site keeps it.
@@ -841,6 +847,38 @@ final class SyncPackageTest extends TestCase {
 		);
 		self::assertSame( 1, $gone['cleanup']['removed'] );
 		self::assertSame( 'ab_mcp_sync_export_unknown', $gone['again']['code'] );
+		self::assertSame( self::UNKNOWN, $gone['again']['message'] );
+		// Over the tools, as the person gets it, and the way the text names:
+		// made anew with the purpose it was made with.
+		self::assertSame( self::UNKNOWN, self::tool( 'b', 'wp_site_export', array( 'package_id' => $package['package_id'] ) ) );
+		self::assertSame( self::UNKNOWN, self::tool( 'b', 'wp_site_export_chunk', array( 'package_id' => $package['package_id'], 'chunk' => 0 ) ) );
+		self::assertNotSame( $package['package_id'], self::export()['package_id'], 'Made anew: a new package.' );
+	}
+
+	/**
+	 * Prüft: a series of the inventory continued with the cursor of a package
+	 * that was removed since (its day over, the cleanup of the store) is
+	 * refused over wp_site_export with the text of a package this account
+	 * cannot read, which says to begin the series anew without the cursor;
+	 * the same cursor again is refused again, and the same purpose without a
+	 * cursor makes the first package of a new series.
+	 * Sonst: a person would make «a new one» with the same cursor, be refused
+	 * the same way each time, and the inventory would not reach the
+	 * production site.
+	 */
+	public function testASeriesWhosePackageBeforeWasRemovedBeginsAnewWithoutTheCursor(): void {
+		self::pair();
+		$first = self::b( array( array( 'op' => 'export', 'purpose' => 'inventory', 'objects' => 8, 'as' => 'first' ) ) )['first'];
+		self::assertNotNull( $first['cursor'], 'A series of more than one package.' );
+		self::assertSame( 1, self::b( array( array( 'op' => 'store_cleanup', 'now' => time() + 86401, 'as' => 'cleanup' ) ) )['cleanup']['removed'] );
+		$next = array(
+			'purpose' => 'inventory',
+			'cursor'  => $first['cursor'],
+		);
+		self::assertSame( self::UNKNOWN, self::tool( 'b', 'wp_site_export', $next ) );
+		self::assertSame( self::UNKNOWN, self::tool( 'b', 'wp_site_export', $next ), 'The same cursor again: the same refusal.' );
+		$anew = self::export();
+		self::assertNotSame( $first['package_id'], $anew['package_id'], 'The series begun anew.' );
 	}
 
 	public function testACallFetchesAsFarAsItsTimeReaches(): void {

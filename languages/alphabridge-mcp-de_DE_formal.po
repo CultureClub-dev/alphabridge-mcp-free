@@ -7742,9 +7742,6 @@ msgstr "Diese Version erstellt Pakete des Bestands und der Umgebung der Staging-
 msgid "No package was made: PHP has no source of random bytes on this server. Ask the host to check the PHP installation, then call again."
 msgstr "Kein Paket wurde erstellt: PHP hat auf diesem Server keine Quelle für Zufallsbytes. Den Hoster bitten, die PHP-Installation zu prüfen, dann erneut aufrufen."
 
-msgid "The index of the identities this series of packages began with is no longer in the protected store of this site (it is kept with a package of the series, a day), so the series does not go on. Begin a new series: call wp_site_export without a cursor."
-msgstr "Der Index der Identitäten, mit dem diese Reihe von Paketen begonnen hat, liegt nicht mehr in der geschützten Ablage dieser Website (er wird mit einem Paket der Reihe aufbewahrt, einen Tag); darum geht die Reihe nicht weiter. Eine neue Reihe beginnen: wp_site_export ohne Cursor aufrufen."
-
 msgid "A package of objects is made for one report: pass report_hash, the 64 hex characters wp_site_diff gave on the production site, so the package is read for that report only."
 msgstr "Ein Paket von Objekten wird für einen Bericht erstellt: report_hash übergeben, die 64 Hexadezimalzeichen, die wp_site_diff auf der Produktiv-Website ausgegeben hat, damit das Paket nur für diesen Bericht gelesen wird."
 
@@ -7833,9 +7830,6 @@ msgstr "Kein Paket wurde erstellt: Der Wert, an den ein Paket dieser Staging-Web
 
 msgid "The takeover from a staging site works between two single sites, and this site is part of a multisite network (where it keeps no tables of the takeover). Use a staging site and a production site that are single installations, or move content on the network with wp_export_content."
 msgstr "Die Übernahme von einer Staging-Website arbeitet zwischen zwei Einzel-Websites, und diese Website gehört zu einem Multisite-Netzwerk (wo sie keine Tabellen der Übernahme führt). Eine Staging-Website und eine Produktiv-Website verwenden, die Einzelinstallationen sind, oder Inhalte im Netzwerk mit wp_export_content verschieben."
-
-msgid "This site keeps no package of that id made by this account: packages are kept a day, and each account reads its own. Make a new one with wp_site_export."
-msgstr "Diese Website hat kein Paket mit dieser ID, das dieses Konto erstellt hat: Pakete werden einen Tag aufbewahrt, und jedes Konto liest seine eigenen. Mit wp_site_export ein neues erstellen."
 
 msgid "The package was made for another pair, with another key of this staging site or by an older version of this plugin: the pair or the role was confirmed again since, or the plugin was updated, so it was discarded. Make a new one with wp_site_export."
 msgstr "Das Paket wurde für ein anderes Paar erstellt, mit einem anderen Schlüssel dieser Staging-Website oder von einer älteren Version dieses Plugins: Das Paar oder die Rolle wurde seither erneut bestätigt, oder das Plugin wurde aktualisiert; darum wurde es verworfen. Mit wp_site_export ein neues erstellen."

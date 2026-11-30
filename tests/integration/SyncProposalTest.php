@@ -60,6 +60,9 @@ final class SyncProposalTest extends TestCase {
 	/** The date every page of these tests carries, on both sites. */
 	private const DATE = '2026-10-01 10:00:00';
 
+	/** The refusal of a series whose index of identities cannot be read (AB_MCP_Sync_Export::make()). */
+	private const INDEX = 'The index of the identities this series of packages began with could not be read from the protected store of this site: it is gone, it cannot be read there, or the store cannot be reached now. So the series does not go on. Begin the series anew: call wp_site_export with purpose=inventory and no cursor. If the protected store refuses that call as well, follow the way its message names.';
+
 	/** @var string|null DOCUMENT_ROOT before the case. */
 	private $docroot_before;
 
@@ -1955,6 +1958,54 @@ final class SyncProposalTest extends TestCase {
 		self::b( array( array( 'op' => 'store_remove', 'area' => 'out', 'gid' => $packages[ $first ]['package_id'], 'as' => 'gone' ) ) );
 		$refused = $run( $packages[ $first + 1 ]['cursor'] );
 		self::assertSame( 'ab_mcp_sync_export_index', $refused['code'] ?? null, (string) json_encode( $refused ) );
+		self::assertSame( self::INDEX, $refused['message'] );
+		self::assertArrayHasKey( 'package_id', $run( null ), 'The way of the text: the series begun anew without a cursor.' );
+	}
+
+	/**
+	 * Prüft: a series whose index of identities lies in the protected store,
+	 * but whose group the store cannot read now (a read error of its record,
+	 * through the seam of the store), is refused over wp_site_export with
+	 * ab_mcp_sync_export_index and the text that names the cases without
+	 * claiming one of them, and the new series; that series is made, and
+	 * once the store reads the group again, the same cursor goes on.
+	 * Sonst: a person would read that the index is gone where a read error
+	 * of the host holds it back, and would not know that the series can go
+	 * on once the store reads again.
+	 */
+	public function testASeriesWhoseIndexCannotBeReadIsRefusedWithoutClaimingItIsGone(): void {
+		// A as the staging site of B, in this process (the seam of its store here).
+		\AB_MCP_Settings::set( \AB_MCP_Site_Mode::KEY, \AB_MCP_Site_Mode::FULL );
+		$saved = AB_MCP_Staging::save( 'staging', AB_MCP_IT_Sites::url( 'b' ), 'production', self::admin(), 'form' );
+		self::assertIsArray( $saved, is_wp_error( $saved ) ? $saved->get_error_message() : '' );
+		// The first package builds the index and keeps it; the second takes it up from there.
+		$first = AB_MCP_Sync_Export::make( 'inventory', null, 8 );
+		self::assertIsArray( $first, is_wp_error( $first ) ? $first->get_error_message() : '' );
+		$second = AB_MCP_Sync_Export::make( 'inventory', $first['cursor'], 8 );
+		self::assertIsArray( $second, is_wp_error( $second ) ? $second->get_error_message() : '' );
+		self::assertNotNull( $second['cursor'], 'The series goes on after the second package.' );
+		$group = AB_MCP_Protected_Store::root() . '/out/' . \AB_MCP_Payload_File::name( 'group|out|' . $first['package_id'], AB_MCP_Protected_Store::install_id(), '' );
+		self::assertNotSame( array(), glob( $group . '/index-*' ), 'The index lies in the group of the first package.' );
+		$next        = array(
+			'purpose' => 'inventory',
+			'cursor'  => $second['cursor'],
+		);
+		$calls       = new \AB_MCP_IT_Store_Calls();
+		$calls->fail = array( 'read' => array( $group . '.json' ) );
+		\AB_MCP_Test_Seam::install( AB_MCP_Protected_Store::class, 'naht_protected_store', $calls );
+		try {
+			$said = AB_MCP_Tools_Staging::site_export( $next );
+		} finally {
+			\AB_MCP_Test_Seam::restore_all();
+		}
+		self::assertSame( self::INDEX, self::refused( $said, 'ab_mcp_sync_export_index' ) );
+		self::assertContains( array( 'read', $group . '.json' ), $calls->failed );
+		self::assertSame( array( $group . '.json' ), array_values( array_unique( array_column( $calls->failed, 1 ) ) ), 'The record of the group of the index alone was not read.' );
+		self::assertNotSame( array(), glob( $group . '/index-*' ), 'The index still lies there.' );
+		$anew = AB_MCP_Tools_Staging::site_export( array( 'purpose' => 'inventory' ) );
+		self::assertIsArray( $anew, is_wp_error( $anew ) ? $anew->get_error_message() : '' );
+		$on = AB_MCP_Tools_Staging::site_export( $next );
+		self::assertIsArray( $on, ( is_wp_error( $on ) ? $on->get_error_message() : '' ) . ' The store reads again: the same cursor goes on.' );
 	}
 
 	public function testAPackageDeclaresTheBytesOfAnIndexOfSomeMegabytes(): void {
