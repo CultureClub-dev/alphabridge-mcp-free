@@ -586,7 +586,7 @@ final class AB_MCP_Sync_Export {
 			$media['packed'][]  = (string) $id;
 		}
 		if ( array() === $take ) {
-			return new WP_Error( 'ab_mcp_sync_export_media_none', __( 'No file of the attachments named could be packed: each was withheld, does not read whole, or is too large for one package (see media). Check those attachments in the media library of this site, or pass others in refs.', 'alphabridge-mcp' ), array( 'media' => $media, 'withheld' => $told['withheld'] ) );
+			return new WP_Error( 'ab_mcp_sync_export_media_none', __( 'No file of the attachments named could be packed: each was withheld (for example, this account may not read it, or it is no longer there), has a file list that does not read whole on this site (a file missing, a link, a path out of the uploads), or is more than one package carries. This message does not say which applies to which attachment. Check those attachments in the media library of this site. One this account may not read can be packed by an account that may; one too large for a package is uploaded by hand in the media library of the production site. Or pass others in refs.', 'alphabridge-mcp' ), array( 'media' => $media, 'withheld' => $told['withheld'] ) );
 		}
 		self::discard_stale(); // The packages of another binding go first, as before any package.
 		// The lines (base64, a third more than the bytes) and their gzip stay below this.
@@ -802,7 +802,7 @@ final class AB_MCP_Sync_Export {
 			}
 		}
 		if ( array() === $take ) {
-			return new WP_Error( 'ab_mcp_sync_export_code_none', __( 'No file of the units named could be packed: each does not read whole on this site, is AlphaBridge itself, misses a path asked for, holds a path whose name a credential holds, or its files are each too large for one package (see code). Check those plugins and themes on this site, or pass others in refs.', 'alphabridge-mcp' ), array( 'code' => $code ) );
+			return new WP_Error( 'ab_mcp_sync_export_code_none', __( 'No file of the units named could be packed: each does not read whole on this site, is AlphaBridge itself, misses a path asked for, holds a path whose name a credential holds, or has only files that are each more than one package carries. This message does not say which applies to which unit. Check those plugins and themes on this site. AlphaBridge itself is never packed, and a unit whose files are too large for a package is updated by hand on the production site. Or pass others in refs.', 'alphabridge-mcp' ), array( 'code' => $code ) );
 		}
 		usort(
 			$kinds,

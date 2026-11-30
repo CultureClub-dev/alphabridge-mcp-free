@@ -70,6 +70,9 @@ final class SyncPackageTest extends TestCase {
 	/** The refusal of a package this account cannot read, as the tools give it (own()). */
 	private const UNKNOWN = 'This account can read no package of that id on this site. The reason can be that this site did not give out the id, that another account made the package (each account reads only its own), that the package is not finished, that it cannot be read here, that it was removed, or that it has expired: a package is good for a day after it was made and can be removed sooner. If you passed a cursor, begin the series anew: call wp_site_export with the same purpose and no cursor. Otherwise make the package anew: call wp_site_export with the purpose and the inputs you made it with.';
 
+	/** The refusal of wp_site_import_chunk without a manifest where this account has no package of that id begun here over this connection that can be read (held()). */
+	private const NOTHING_TO_GO_ON = 'This account has no package of that id begun here over this connection that can be read, so this call has nothing to go on with: the first call of a takeover brings the manifest. Pass package_id, manifest and purpose as wp_site_export gave them on the staging site, with report_hash for objects, media and code, then pass the chunks until complete is true. If the manifest has expired (a day after the export), make the package anew there with wp_site_export and take over its new package_id.';
+
 	/** @var string|null DOCUMENT_ROOT before the case. */
 	private $docroot_before;
 
@@ -675,6 +678,7 @@ final class SyncPackageTest extends TestCase {
 		self::refused( AB_MCP_Sync_Import::call( array( 'purpose' => 'objects', 'report_hash' => str_repeat( 'c', 64 ) ) + $args ), 'ab_mcp_sync_manifest_purpose' );
 		self::refused( AB_MCP_Sync_Import::call( array( 'package_id' => str_repeat( 'cd', 16 ) ) + $args ), 'ab_mcp_sync_manifest_package' );
 		self::refused( AB_MCP_Sync_Import::call( array( 'package_id' => $package['package_id'] ) ), 'ab_mcp_sync_import_unknown' );
+		self::assertSame( self::NOTHING_TO_GO_ON, self::tool( 'a', 'wp_site_import_chunk', array( 'package_id' => $package['package_id'] ) ), 'Never begun: the first call brings the manifest.' );
 		self::refused( AB_MCP_Sync_Import::call( array( 'purpose' => 'nothing' ) + $args ), 'ab_mcp_sync_import_purpose' );
 		$begun = AB_MCP_Sync_Import::call( $args );
 		self::assertIsArray( $begun, is_wp_error( $begun ) ? $begun->get_error_message() : '' );
@@ -839,6 +843,13 @@ final class SyncPackageTest extends TestCase {
 		$now = time() + 86401;
 		self::assertSame( 1, AB_MCP_Protected_Store::cleanup( $now )['removed'] );
 		self::assertSame( array(), AB_MCP_Protected_Store::groups( 'in' ) );
+		// Its old id without the manifest, its group gone after its day: over
+		// the connection that began it and over wp_site_import_chunk, no claim
+		// it was never begun, and the way where the manifest has expired.
+		$again = AB_MCP_Sync_Import::call( array( 'package_id' => $package['package_id'] ) );
+		self::refused( $again, 'ab_mcp_sync_import_unknown' );
+		self::assertSame( self::NOTHING_TO_GO_ON, $again->get_error_message() );
+		self::assertSame( self::NOTHING_TO_GO_ON, self::tool( 'a', 'wp_site_import_chunk', array( 'package_id' => $package['package_id'] ) ) );
 		$gone = self::b(
 			array(
 				array( 'op' => 'store_cleanup', 'now' => $now, 'as' => 'cleanup' ),
@@ -852,7 +863,9 @@ final class SyncPackageTest extends TestCase {
 		// made anew with the purpose it was made with.
 		self::assertSame( self::UNKNOWN, self::tool( 'b', 'wp_site_export', array( 'package_id' => $package['package_id'] ) ) );
 		self::assertSame( self::UNKNOWN, self::tool( 'b', 'wp_site_export_chunk', array( 'package_id' => $package['package_id'], 'chunk' => 0 ) ) );
-		self::assertNotSame( $package['package_id'], self::export()['package_id'], 'Made anew: a new package.' );
+		$anew = self::export();
+		self::assertNotSame( $package['package_id'], $anew['package_id'], 'Made anew: a new package.' );
+		self::assertIsArray( self::tool( 'a', 'wp_site_import_chunk', array( 'package_id' => $anew['package_id'], 'manifest' => $anew['manifest'], 'purpose' => 'inventory' ) ), 'Its new package_id taken over.' );
 	}
 
 	/**

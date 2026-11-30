@@ -85,6 +85,9 @@ final class SyncMediaTest extends TestCase {
 	/** A PDF of one empty page, as small as a reader opens it. */
 	private const PDF = "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/MediaBox[0 0 200 200]/Parent 2 0 R>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n";
 
+	/** The refusal of a package of media that packs no file, as wp_site_export gives it (make_media()). */
+	private const MEDIA_NONE = 'No file of the attachments named could be packed: each was withheld (for example, this account may not read it, or it is no longer there), has a file list that does not read whole on this site (a file missing, a link, a path out of the uploads), or is more than one package carries. This message does not say which applies to which attachment. Check those attachments in the media library of this site. One this account may not read can be packed by an account that may; one too large for a package is uploaded by hand in the media library of the production site. Or pass others in refs.';
+
 	/** @var string|null DOCUMENT_ROOT before the case. */
 	private $docroot_before;
 
@@ -1594,6 +1597,27 @@ final class SyncMediaTest extends TestCase {
 		self::assertSame( 2502, $many['objects'] );
 		self::clear_b();
 
+	}
+
+	/**
+	 * Prüft: wp_site_export with purpose=media on the staging site, over MCP,
+	 * for an attachment whose file is gone from the uploads there (the media
+	 * library still holds it), packs nothing and answers with the text alone:
+	 * each reason it can be, that it does not say which applies, and a way
+	 * for each; the same for an attachment that is no longer there.
+	 * Sonst: the person would look for the data «see media» points to, which
+	 * no tool gives, and would not learn where an attachment too large for a
+	 * package or one this account may not read goes.
+	 */
+	public function testAnExportOfMediaThatPacksNoFileAnswersWithEachReasonAndAWayAlone(): void {
+		self::pair();
+		$id = self::upload_b( 'fehlt.jpg', 'image/jpeg', self::jpeg( 80, 60, array( 90, 5, 5 ) ) );
+		self::assertTrue( unlink( self::uploads_root( 'b' ) . '/2026/10/fehlt.jpg' ) );
+		$told = array( 'content' => array( array( 'type' => 'text', 'text' => self::MEDIA_NONE ) ), 'isError' => true );
+		foreach ( array( 'its file gone' => $id, 'no longer there' => $id + 1000 ) as $what => $ref ) {
+			$answer = AB_MCP_IT_Sites::mcp( 'b', 'tools/call', array( 'name' => 'wp_site_export', 'arguments' => array( 'purpose' => 'media', 'report_hash' => str_repeat( 'c', 64 ), 'refs' => array( array( 'kind' => 'attachment', 'ref' => (string) $ref ) ) ) ) );
+			self::assertSame( $told, $answer['body']['result'], $what . ': ' . $answer['raw'] );
+		}
 	}
 
 	/* ------------------------------------------- the files of one step */

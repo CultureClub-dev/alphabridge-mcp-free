@@ -7771,9 +7771,6 @@ msgstr "refs[%d] ist kein Anhang dieser Staging-Website: Ein Paket von Medien en
 msgid "The takeover knows no kind attachment in this version, so no package of media is made. Update AlphaBridge MCP on both sites to the same version, then call again."
 msgstr "Die Übernahme kennt in dieser Version keine Art attachment; darum wird kein Paket von Medien erstellt. AlphaBridge MCP auf beiden Websites auf dieselbe Version aktualisieren, dann erneut aufrufen."
 
-msgid "No file of the attachments named could be packed: each was withheld, does not read whole, or is too large for one package (see media). Check those attachments in the media library of this site, or pass others in refs."
-msgstr "Keine Datei der genannten Anhänge liess sich packen: Jede wurde zurückgehalten, lässt sich nicht vollständig lesen oder ist zu gross für ein Paket (siehe media). Diese Anhänge in der Mediathek dieser Website prüfen oder andere in refs übergeben."
-
 msgid "The package could not be compressed. Ask the host to enable the zlib extension of PHP, then call again."
 msgstr "Das Paket liess sich nicht komprimieren. Den Hoster bitten, die zlib-Erweiterung von PHP zu aktivieren, dann erneut aufrufen."
 
@@ -7870,9 +7867,6 @@ msgstr "Die Rolle dieser Website, ihr Paar oder der bestätigte Schlüssel der S
 #, php-format
 msgid "The package %s is not complete on this site yet, so it is not read. Hand over or fetch its missing chunks with wp_site_import_chunk until it answers complete true, then call again."
 msgstr "Das Paket %s ist auf dieser Website noch nicht vollständig; darum wird es nicht gelesen. Seine fehlenden Stücke mit wp_site_import_chunk übergeben oder abrufen, bis es mit complete true antwortet, dann erneut aufrufen."
-
-msgid "This site holds no package of that id begun by this account over this connection yet: the first call brings its manifest. Pass manifest and purpose as wp_site_export gave them on the staging site."
-msgstr "Diese Website hält noch kein Paket mit dieser ID, das dieses Konto über diese Verbindung begonnen hat: Der erste Aufruf bringt sein Manifest. manifest und purpose so übergeben, wie wp_site_export sie auf der Staging-Website ausgegeben hat."
 
 msgid "This site held the package for a purpose this version does not take (it takes purpose=inventory, purpose=env, purpose=objects, purpose=media and purpose=code), so what arrived of it was removed. Call again with the manifest and purpose as wp_site_export gave them on the staging site."
 msgstr "Diese Website hielt das Paket für einen Zweck, den diese Version nicht annimmt (sie nimmt purpose=inventory, purpose=env, purpose=objects, purpose=media und purpose=code an); darum wurde entfernt, was davon angekommen war. Erneut mit manifest und purpose aufrufen, wie wp_site_export sie auf der Staging-Website ausgegeben hat."
