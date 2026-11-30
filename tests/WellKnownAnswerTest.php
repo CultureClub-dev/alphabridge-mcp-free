@@ -28,6 +28,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/support/well-known-docroot.php';
+require_once __DIR__ . '/support/well-known-answers.php';
 
 final class WellKnownAnswerTest extends TestCase {
 
@@ -42,14 +43,14 @@ final class WellKnownAnswerTest extends TestCase {
 		$this->p      = '/' . basename( $this->dir );
 		$this->change = null;
 		$GLOBALS['ab_test_http_answer'] = function ( string $url ) {
-			preg_match( '#\A(https?://[^/]+)(.*)/\.well-known/(oauth-authorization-server|oauth-protected-resource)#', $url, $m );
-			$GLOBALS['ab_test_home']      = $m[1] . $m[2];
-			$GLOBALS['ab_test_rest_base'] = $m[1] . $m[2] . '/wp-json/';
-			$data                         = 'oauth-authorization-server' === $m[3] ? AB_MCP_OAuth::metadata() : AB_MCP_OAuth::resource_metadata();
+			list( $home, $name )          = ab_well_known_test_target( $url );
+			$GLOBALS['ab_test_home']      = $home;
+			$GLOBALS['ab_test_rest_base'] = $home . '/wp-json/';
+			$data                         = 'oauth-authorization-server' === $name ? AB_MCP_OAuth::metadata() : AB_MCP_OAuth::resource_metadata();
 			$GLOBALS['ab_test_home']      = 'https://example.test';
 			unset( $GLOBALS['ab_test_rest_base'] );
 			if ( null !== $this->change ) {
-				$data = ( $this->change )( $data, $m[1] . $m[2] );
+				$data = ( $this->change )( $data, $home );
 			}
 			return ab_test_http_response( 200, (string) wp_json_encode( $data ), array( 'Content-Type' => 'application/json' ) );
 		};

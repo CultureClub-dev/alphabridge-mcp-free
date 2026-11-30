@@ -17,7 +17,7 @@
  * - X-AB-Test-Fetch: how the other site on this host answers when the plugin
  *                    fetches a document from it (wp_safe_remote_get()):
  *                    "site" (default) as an AlphaBridge site whose home is the
- *                    path before /.well-known/, or one of the failures in
+ *                    path before /?rest_route=, or one of the failures in
  *                    ab_well_known_test_answer() below.
  *
  * The plugin either sends a JSON document and ends the request itself, or

@@ -3,7 +3,7 @@
  * How the other site on the host answers the relay's fetch of its
  * well-known document, for the two routers over HTTP
  * (well-known-server.php, preview-well-known-server.php): as an AlphaBridge
- * site whose home is the path before /.well-known/, or one of the failures
+ * site whose home is the path before /?rest_route=, or one of the failures
  * below. Copied from the hotfix 4.10.1 (release/4.10, ed880e5) and adapted
  * to the bootstrap of main ($GLOBALS['ab_test_home']).
  *
@@ -31,19 +31,28 @@ function ab_well_known_test_document( string $home, string $name ): string {
 }
 
 /**
+ * The other site and the document the relay fetches at $url, in the one form
+ * it fetches: <scheme://host:port><home path>/?rest_route=/alphabridge/v1/
+ * oauth/authorization-server or …/oauth/protected-resource. Any other form
+ * throws, so that no stand-in answers an address the relay does not fetch.
+ *
+ * @return array{0:string,1:string} The other site's home and the well-known name.
+ */
+function ab_well_known_test_target( string $url ): array {
+	if ( ! preg_match( '~\A(https?://[^/?#]+(?:/[^/?#]+)*)/\?rest_route=/alphabridge/v1/oauth/(authorization-server|protected-resource)\z~', $url, $m ) ) {
+		throw new LogicException( 'Not an address the relay fetches: ' . $url );
+	}
+	return array( $m[1], 'oauth-' . $m[2] );
+}
+
+/**
  * How the other site answers the plugin's fetch of $url.
  *
  * @return array|WP_Error
  */
 function ab_well_known_test_answer( string $mode, string $url ) {
 	$json  = array( 'Content-Type' => 'application/json; charset=utf-8' );
-	$parts = (array) parse_url( $url );
-	$path  = (string) ( $parts['path'] ?? '' );
-	if ( ! preg_match( '#\A(.*)/\.well-known/(oauth-authorization-server|oauth-protected-resource)#', $path, $m ) ) {
-		return ab_test_http_response( 404, 'not found', array( 'Content-Type' => 'text/html' ) );
-	}
-	$home = $parts['scheme'] . '://' . $parts['host'] . ( isset( $parts['port'] ) ? ':' . $parts['port'] : '' ) . $m[1];
-	$name = $m[2];
+	list( $home, $name ) = ab_well_known_test_target( $url );
 	$doc  = ab_well_known_test_document( $home, $name );
 	$data = json_decode( $doc, true );
 	switch ( $mode ) {
@@ -69,6 +78,14 @@ function ab_well_known_test_answer( string $mode, string $url ) {
 			return ab_test_http_response( 200, $doc );
 		case 'json-404':
 			return ab_test_http_response( 404, $doc, $json );
+		case 'no-route':
+			return ab_test_http_response( 404, '{"code":"rest_no_route","message":"No route was found matching the URL and request method.","data":{"status":404}}', $json );
+		case 'no-route-html':
+			return ab_test_http_response( 404, '<!DOCTYPE html><html><body>Page not found</body></html>', array( 'Content-Type' => 'text/html; charset=UTF-8' ) );
+		case 'unauthorized':
+			return ab_test_http_response( 401, '{"code":"rest_not_logged_in","message":"You are not currently logged in.","data":{"status":401}}', $json );
+		case 'forbidden':
+			return ab_test_http_response( 403, '{"code":"rest_forbidden","message":"Sorry, you are not allowed to do that.","data":{"status":403}}', $json );
 		case 'two-types':
 			return ab_test_http_response( 200, $doc, array( 'Content-Type' => array( 'application/json', 'text/html' ) ) );
 		case 'type-upper':

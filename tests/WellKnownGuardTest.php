@@ -5,7 +5,8 @@
  *
  * - One decision: AB_MCP_OAuth::well_known_answer() is the only code under
  *   includes/ that matches a request against the two well-known names, the
- *   only place where the own documents become an answer, and what the
+ *   only place where the own documents become an answer (besides the two
+ *   routes of a site in a subfolder, whose callbacks they are), and what the
  *   plugin's handler (serve_well_known()) and the preview protection's
  *   clause well_known carry out, through the one executor
  *   respond_well_known(). The older routing question well_known_document()
@@ -41,6 +42,7 @@ use ReflectionMethod;
 require_once __DIR__ . '/../includes/class-page-cache.php';
 require_once __DIR__ . '/../includes/class-preview-protection.php';
 require_once __DIR__ . '/support/well-known-docroot.php';
+require_once __DIR__ . '/support/well-known-answers.php';
 require_once __DIR__ . '/support/well-known-http.php';
 
 final class WellKnownGuardTest extends TestCase {
@@ -52,7 +54,7 @@ final class WellKnownGuardTest extends TestCase {
 	private string $p   = '';
 	/** @var string[] */
 	private array $fetched = array();
-	/** @var callable The other site, as an AlphaBridge site whose home is the path before /.well-known/. */
+	/** @var callable The other site, as an AlphaBridge site whose home is the path before /?rest_route=. */
 	private $site;
 
 	protected function setUp(): void {
@@ -61,11 +63,11 @@ final class WellKnownGuardTest extends TestCase {
 		$this->fetched = array();
 		$this->site    = function ( string $url ) {
 			$this->fetched[] = $url;
-			preg_match( '#\A(https?://[^/]+)(.*)/\.well-known/(oauth-authorization-server|oauth-protected-resource)#', $url, $m );
+			list( $home, $name )          = ab_well_known_test_target( $url );
 			$saved                        = array( $GLOBALS['ab_test_home'], $GLOBALS['ab_test_rest_base'] ?? null );
-			$GLOBALS['ab_test_home']      = $m[1] . $m[2];
-			$GLOBALS['ab_test_rest_base'] = $m[1] . $m[2] . '/wp-json/';
-			$data                         = 'oauth-authorization-server' === $m[3] ? AB_MCP_OAuth::metadata() : AB_MCP_OAuth::resource_metadata();
+			$GLOBALS['ab_test_home']      = $home;
+			$GLOBALS['ab_test_rest_base'] = $home . '/wp-json/';
+			$data                         = 'oauth-authorization-server' === $name ? AB_MCP_OAuth::metadata() : AB_MCP_OAuth::resource_metadata();
 			$GLOBALS['ab_test_home']      = $saved[0];
 			if ( null === $saved[1] ) {
 				unset( $GLOBALS['ab_test_rest_base'] );
@@ -123,6 +125,18 @@ final class WellKnownGuardTest extends TestCase {
 				self::assertTrue( $call['line'] >= $answer[0] && $call['line'] <= $answer[1], "self::$method() outside well_known_answer(), line {$call['line']}." );
 			}
 		}
+		// The other place: the two routes of a site in a subfolder, with the
+		// document functions themselves as callbacks, each named once, in
+		// register_routes() (the callables registered: WellKnownRouteTest).
+		$routes = self::lines( AB_MCP_OAuth::class, 'register_routes' );
+		$named  = array();
+		foreach ( token_get_all( (string) file_get_contents( $file ) ) as $t ) {
+			if ( is_array( $t ) && T_CONSTANT_ENCAPSED_STRING === $t[0] && in_array( trim( $t[1], '\'"' ), array( 'metadata', 'resource_metadata' ), true ) ) {
+				$named[] = trim( $t[1], '\'"' );
+				self::assertTrue( $t[2] >= $routes[0] && $t[2] <= $routes[1], "{$t[1]} outside register_routes(), line {$t[2]}." );
+			}
+		}
+		self::assertSame( array( 'metadata', 'resource_metadata' ), $named, 'Each named once, as the callback of its route.' );
 		$send = self::calls( $file, 'send_json' );
 		$exec = self::lines( AB_MCP_OAuth::class, 'respond_well_known' );
 		self::assertCount( 1, array_filter( $send, static fn( array $c ): bool => 'self::' === $c['on'] ), 'One call of send_json().' );
@@ -335,7 +349,7 @@ final class WellKnownGuardTest extends TestCase {
 		foreach ( $this->fetched as $url ) {
 			$parts = (array) parse_url( $url );
 			self::assertSame( $origin, $parts['scheme'] . '://' . $parts['host'] . ( isset( $parts['port'] ) ? ':' . $parts['port'] : '' ), $url );
-			self::assertStringStartsWith( $origin . $sub . '/.well-known/', $url );
+			self::assertStringStartsWith( $origin . $sub . '/?rest_route=/alphabridge/v1/oauth/', $url );
 		}
 	}
 

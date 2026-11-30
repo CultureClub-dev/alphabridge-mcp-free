@@ -22,8 +22,9 @@
  *   at e6220a6, tests/fixtures/well-known-main.json), byte for byte, and
  *   nothing is fetched.
  * - A path that names another site on the host gets that site's document:
- *   fetched from <host><path>/.well-known/… with 3 s, no redirects, 64 KiB at
- *   most, and relayed with the fields AlphaBridge gives it.
+ *   fetched from its route, <host><path>/?rest_route=/alphabridge/v1/oauth/…,
+ *   with 3 s, no redirects, 64 KiB at most, and relayed with the fields
+ *   AlphaBridge gives it.
  * - Every failure of that fetch, every document that is not exactly the one
  *   asked for, and every path that is not clean: a 404 the plugin sets
  *   itself, with canonical redirects and guessed permalinks switched off,
@@ -209,22 +210,23 @@ final class WellKnownHttpTest extends TestCase {
 	 */
 	public static function otherSitePaths(): array {
 		$plain_root = self::ROOT . '/?rest_route=/';
-		$sub_as     = self::ROOT . '/staging/123/.well-known/oauth-authorization-server';
-		$sub_prm    = self::ROOT . '/staging/123/.well-known/oauth-protected-resource/staging/123/wp-json/alphabridge/v1/mcp';
+		$as         = '/?rest_route=/alphabridge/v1/oauth/authorization-server';
+		$sub_as     = self::ROOT . '/staging/123' . $as;
+		$sub_prm    = self::ROOT . '/staging/123/?rest_route=/alphabridge/v1/oauth/protected-resource';
 		return array(
 			'root: server metadata of the subfolder issuer'           => array( '/.well-known/oauth-authorization-server/staging/123', self::ROOT, null, $sub_as, self::SUB, self::AS ),
 			'root: server metadata, trailing slash'                   => array( '/.well-known/oauth-authorization-server/staging/123/', self::ROOT, null, $sub_as, self::SUB, self::AS ),
 			'root: server metadata with a query (dropped)'            => array( '/.well-known/oauth-authorization-server/staging/123?x=1', self::ROOT, null, $sub_as, self::SUB, self::AS ),
-			'root: path boundary, /staging/1234 is its own issuer'    => array( '/.well-known/oauth-authorization-server/staging/1234', self::ROOT, null, self::ROOT . '/staging/1234/.well-known/oauth-authorization-server', self::ROOT . '/staging/1234', self::AS ),
-			'root: upper case kept as sent'                           => array( '/.well-known/oauth-authorization-server/Staging/123', self::ROOT, null, self::ROOT . '/Staging/123/.well-known/oauth-authorization-server', self::ROOT . '/Staging/123', self::AS ),
-			'root: four segments, ~ and -'                            => array( '/.well-known/oauth-authorization-server/~a/b-c/d_e/f.g', self::ROOT, null, self::ROOT . '/~a/b-c/d_e/f.g/.well-known/oauth-authorization-server', self::ROOT . '/~a/b-c/d_e/f.g', self::AS ),
+			'root: path boundary, /staging/1234 is its own issuer'    => array( '/.well-known/oauth-authorization-server/staging/1234', self::ROOT, null, self::ROOT . '/staging/1234' . $as, self::ROOT . '/staging/1234', self::AS ),
+			'root: upper case kept as sent'                           => array( '/.well-known/oauth-authorization-server/Staging/123', self::ROOT, null, self::ROOT . '/Staging/123' . $as, self::ROOT . '/Staging/123', self::AS ),
+			'root: four segments, ~ and -'                            => array( '/.well-known/oauth-authorization-server/~a/b-c/d_e/f.g', self::ROOT, null, self::ROOT . '/~a/b-c/d_e/f.g' . $as, self::ROOT . '/~a/b-c/d_e/f.g', self::AS ),
 			'root: resource metadata of the subfolder MCP path'       => array( '/.well-known/oauth-protected-resource/staging/123/wp-json/alphabridge/v1/mcp', self::ROOT, null, $sub_prm, self::SUB, self::PRM ),
 			'root: resource metadata, trailing slash'                 => array( '/.well-known/oauth-protected-resource/staging/123/wp-json/alphabridge/v1/mcp/', self::ROOT, null, $sub_prm, self::SUB, self::PRM ),
 			'root, plain permalinks: server metadata'                 => array( '/.well-known/oauth-authorization-server/staging/123', self::ROOT, $plain_root, $sub_as, self::SUB, self::AS ),
 			'root, plain permalinks: resource metadata'               => array( '/.well-known/oauth-protected-resource/staging/123/wp-json/alphabridge/v1/mcp', self::ROOT, $plain_root, $sub_prm, self::SUB, self::PRM ),
-			'subfolder: server metadata of another issuer'            => array( '/staging/123/.well-known/oauth-authorization-server/other', self::SUB, null, self::ROOT . '/other/.well-known/oauth-authorization-server', self::ROOT . '/other', self::AS ),
-			'root with http: fetched with the scheme of home'         => array( '/.well-known/oauth-authorization-server/staging/123', 'http://example.test', null, 'http://example.test/staging/123/.well-known/oauth-authorization-server', 'http://example.test/staging/123', self::AS ),
-			'root on a port: fetched on that port'                    => array( '/.well-known/oauth-authorization-server/staging/123', 'http://example.test:8461', null, 'http://example.test:8461/staging/123/.well-known/oauth-authorization-server', 'http://example.test:8461/staging/123', self::AS ),
+			'subfolder: server metadata of another issuer'            => array( '/staging/123/.well-known/oauth-authorization-server/other', self::SUB, null, self::ROOT . '/other' . $as, self::ROOT . '/other', self::AS ),
+			'root with http: fetched with the scheme of home'         => array( '/.well-known/oauth-authorization-server/staging/123', 'http://example.test', null, 'http://example.test/staging/123' . $as, 'http://example.test/staging/123', self::AS ),
+			'root on a port: fetched on that port'                    => array( '/.well-known/oauth-authorization-server/staging/123', 'http://example.test:8461', null, 'http://example.test:8461/staging/123' . $as, 'http://example.test:8461/staging/123', self::AS ),
 		);
 	}
 
@@ -311,6 +313,10 @@ final class WellKnownHttpTest extends TestCase {
 			'resource metadata: another resource'           => array( $prm, 'foreign-resource' ),
 			'resource metadata: a second server'            => array( $prm, 'two-servers' ),
 			'resource metadata: HTML with 200'              => array( $prm, 'html' ),
+			'a copy without the routes (JSON 404 of REST)'  => array( $as, 'no-route' ),
+			'a copy without the routes (HTML 404)'          => array( $as, 'no-route-html' ),
+			'the route asks for a login (401 with JSON)'    => array( $as, 'unauthorized' ),
+			'the route is forbidden (403 with JSON)'        => array( $as, 'forbidden' ),
 		);
 	}
 

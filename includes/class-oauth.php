@@ -253,6 +253,18 @@ class AB_MCP_OAuth {
 	const WELL_KNOWN_MAX_BYTES    = 65536;
 	const WELL_KNOWN_CACHE_TTL    = 300;
 
+	/**
+	 * The REST routes (in self::ns()) under which a site in a subfolder of its
+	 * host serves its own two well-known documents, by well-known name
+	 * (register_routes()). The site at the root fetches them there to relay
+	 * them (well_known_from_other_site()), so the subfolder needs no
+	 * /.well-known/ of its own that its web server lets through.
+	 */
+	const WELL_KNOWN_ROUTES = array(
+		'oauth-authorization-server' => '/oauth/authorization-server',
+		'oauth-protected-resource'   => '/oauth/protected-resource',
+	);
+
 	/** The calls of the well-known relay to the outside (the seam); only the tests put another object here. */
 	private static $naht_oauth_well_known = null;
 
@@ -337,6 +349,18 @@ class AB_MCP_OAuth {
 	 */
 	public static function issuer() {
 		return untrailingslashit( home_url() );
+	}
+
+	/**
+	 * Whether this site lives in a subfolder of its host: the path of
+	 * home_url() is neither empty nor "/". The home decides, not site_url():
+	 * a site at the root with its core in /wp is a site at the root.
+	 *
+	 * @return bool
+	 */
+	private static function home_in_subfolder() {
+		$path = (string) wp_parse_url( home_url(), PHP_URL_PATH );
+		return '' !== $path && '/' !== $path;
 	}
 
 	/**
@@ -1766,15 +1790,18 @@ class AB_MCP_OAuth {
 	 * this site's own path, never .well-known again (so a fetch never makes
 	 * this site fetch once more), never another host.
 	 *
-	 * The document is fetched from <scheme://host:port of home_url()>P/.well-
-	 * known/… (where every AlphaBridge site answers under its home), without
-	 * following redirects, within WELL_KNOWN_TIMEOUT seconds and
+	 * The document is fetched from the route of its name in WELL_KNOWN_ROUTES
+	 * at that site, as with plain permalinks (whatever its REST prefix, and
+	 * whether or not its web server lets /.well-known/ through):
+	 * <scheme://host:port of home_url()>P/?rest_route=/<namespace><route>,
+	 * without following redirects, within WELL_KNOWN_TIMEOUT seconds and
 	 * WELL_KNOWN_MAX_BYTES, as application/json. It is relayed only when it
 	 * is the document of exactly that issuer (https://host/P) or resource,
 	 * in the form AlphaBridge gives it, and only with the fields that form
 	 * has (relayable_server_metadata(), relayable_resource_metadata()).
 	 * Document or failure is kept WELL_KNOWN_CACHE_TTL seconds per site,
-	 * under the whole identity asked for (issuer, and resource), and checked
+	 * under the whole identity asked for (issuer, and resource) and the URL
+	 * fetched (an entry kept for another URL is not read), and checked
 	 * again when it is read. While one request fetches for a path, another
 	 * for the same path gets the 404 without fetching (a lock that expires
 	 * after the time limit, see well_known_lock()).
@@ -1847,7 +1874,8 @@ class AB_MCP_OAuth {
 		$calls    = self::well_known_calls();
 		$issuer   = $origin . $site_path;
 		$resource = 'oauth-protected-resource' === $name ? $origin . $suffix : '';
-		$hash     = md5( $name . '|' . $issuer . '|' . $resource );
+		$url      = $issuer . '/?rest_route=/' . self::ns() . self::WELL_KNOWN_ROUTES[ $name ];
+		$hash     = md5( $name . '|' . $issuer . '|' . $resource . '|' . $url );
 		$key      = 'ab_mcp_wk_' . $hash;
 		$cached   = $calls->get_transient( $key );
 		if ( is_array( $cached ) && array_key_exists( 'document', $cached ) ) {
@@ -1858,8 +1886,6 @@ class AB_MCP_OAuth {
 		if ( '' === $lock ) {
 			return null;
 		}
-
-		$url = $issuer . '/.well-known/' . $name . ( 'oauth-protected-resource' === $name ? $suffix : '' );
 
 		$document = null;
 		$response = $calls->fetch(
@@ -2133,13 +2159,35 @@ class AB_MCP_OAuth {
 	}
 
 	/**
-	 * REST endpoints for registration and token exchange. Both are public by
-	 * OAuth specification (the "client" is not a WordPress user); abuse is
-	 * limited per IP, and neither grants anything without a consented code.
+	 * REST endpoints for registration, token exchange and revocation, public
+	 * by OAuth specification (the "client" is not a WordPress user); abuse is
+	 * limited per IP, and none grants anything without a consented code. A
+	 * site in a subfolder of its host also serves its two well-known
+	 * documents here (WELL_KNOWN_ROUTES), for the site at the root to relay.
 	 */
 	public static function register_routes() {
 		if ( ! self::enabled() ) {
 			return;
+		}
+		if ( self::home_in_subfolder() ) {
+			register_rest_route(
+				self::ns(),
+				self::WELL_KNOWN_ROUTES['oauth-authorization-server'],
+				array(
+					'methods'             => 'GET',
+					'callback'            => array( __CLASS__, 'metadata' ),
+					'permission_callback' => '__return_true', // Public by RFC 8414: this site's own document, nothing else.
+				)
+			);
+			register_rest_route(
+				self::ns(),
+				self::WELL_KNOWN_ROUTES['oauth-protected-resource'],
+				array(
+					'methods'             => 'GET',
+					'callback'            => array( __CLASS__, 'resource_metadata' ),
+					'permission_callback' => '__return_true', // Public by RFC 9728: this site's own document, nothing else.
+				)
+			);
 		}
 		register_rest_route(
 			self::ns(),
