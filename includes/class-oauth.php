@@ -374,14 +374,24 @@ class AB_MCP_OAuth {
 	}
 
 	/**
-	 * Where a 401 should point clients for discovery (RFC 9728 path-insertion
-	 * form, so the metadata is specific to the MCP endpoint).
+	 * Where a 401 should point clients for discovery.
+	 *
+	 * A site in a subfolder of its host (home_in_subfolder()) with pretty
+	 * permalinks (its resource has no query) points to its own REST route of
+	 * the protected-resource metadata (WELL_KNOWN_ROUTES), which it serves
+	 * whatever its web server does with /.well-known/ in the subfolder. Every
+	 * other site, at the root of its host or with plain permalinks, points to
+	 * the RFC 9728 path-insertion form under its issuer, so the metadata is
+	 * specific to the MCP endpoint.
 	 *
 	 * @return string
 	 */
 	public static function resource_metadata_url() {
-		$path = (string) wp_parse_url( self::resource(), PHP_URL_PATH );
-		return self::issuer() . '/.well-known/oauth-protected-resource' . $path;
+		if ( ! self::home_in_subfolder() || null !== wp_parse_url( self::resource(), PHP_URL_QUERY ) ) {
+			$path = (string) wp_parse_url( self::resource(), PHP_URL_PATH );
+			return self::issuer() . '/.well-known/oauth-protected-resource' . $path;
+		}
+		return untrailingslashit( rest_url( self::ns() . self::WELL_KNOWN_ROUTES['oauth-protected-resource'] ) );
 	}
 
 	/* ------------------------------------------------------------- metadata */

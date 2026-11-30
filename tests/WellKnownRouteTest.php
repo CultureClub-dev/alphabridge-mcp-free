@@ -5,7 +5,9 @@
  * WELL_KNOWN_ROUTES): the site at the root fetches them there to relay them,
  * so the subfolder needs no /.well-known/ of its own. A site at the root
  * gets no new route. Dispatched through the emulated REST server
- * (ab_test_rest_dispatch()), as WordPress serves a route.
+ * (ab_test_rest_dispatch()), as WordPress serves a route. The 401 of a site
+ * in a subfolder with pretty permalinks names the route of its resource
+ * metadata (AB_MCP_OAuth::resource_metadata_url()).
  *
  * @package AlphaBridge_MCP
  */
@@ -23,6 +25,7 @@ use WP_REST_Request;
 
 require_once __DIR__ . '/../includes/class-page-cache.php';
 require_once __DIR__ . '/../includes/class-preview-protection.php';
+require_once __DIR__ . '/support/well-known-challenge.php';
 
 final class WellKnownRouteTest extends TestCase {
 
@@ -145,5 +148,39 @@ final class WellKnownRouteTest extends TestCase {
 		AB_MCP_OAuth::register_routes();
 
 		self::assertSame( array(), $GLOBALS['ab_test_routes'] );
+	}
+
+	/**
+	 * @return array<string,array{0:string,1:?string,2:string,3:string}> home, site_url (null: the home), REST base, address in the 401
+	 */
+	public static function challenges(): array {
+		return array(
+			'root'                        => array( 'https://example.test', null, 'https://example.test/wp-json/', 'https://example.test/.well-known/oauth-protected-resource/wp-json/alphabridge/v1/mcp' ),
+			'root, plain permalinks'      => array( 'https://example.test', null, 'https://example.test/?rest_route=/', 'https://example.test/.well-known/oauth-protected-resource/' ),
+			'root, core in /wp'           => array( 'https://example.test', 'https://example.test/wp', 'https://example.test/wp-json/', 'https://example.test/.well-known/oauth-protected-resource/wp-json/alphabridge/v1/mcp' ),
+			'root, home with a /'         => array( 'https://example.test/', null, 'https://example.test/wp-json/', 'https://example.test/.well-known/oauth-protected-resource/wp-json/alphabridge/v1/mcp' ),
+			'subfolder'                   => array( self::SUB, null, self::SUB . '/wp-json/', 'https://example.test/staging/123/wp-json/alphabridge/v1/oauth/protected-resource' ),
+			'subfolder, plain permalinks' => array( self::SUB, null, self::SUB . '/?rest_route=/', 'https://example.test/staging/123/.well-known/oauth-protected-resource/staging/123/' ),
+			'subfolder on a port'         => array( 'http://example.test:8461/staging/123', null, 'http://example.test:8461/staging/123/wp-json/', 'http://example.test:8461/staging/123/wp-json/alphabridge/v1/oauth/protected-resource' ),
+			'subfolder, core in /wp'      => array( self::SUB, self::SUB . '/wp', self::SUB . '/wp-json/', 'https://example.test/staging/123/wp-json/alphabridge/v1/oauth/protected-resource' ),
+		);
+	}
+
+	/**
+	 * Prüft: the 401 of the MCP endpoint names the route of the resource
+	 * metadata for a site in a subfolder with pretty permalinks (also on a
+	 * port, also with its core in a folder below its home), and for a site
+	 * at the root (also with its core in /wp or a home with a slash at the
+	 * end) and a site with plain permalinks the address under /.well-known/
+	 * it named before. Sonst: a client of a site in a subfolder whose web
+	 * server keeps /.well-known/ to itself would find no sign-in, or a site
+	 * at the root would send its clients to another address than before.
+	 */
+	#[DataProvider( 'challenges' )]
+	public function testThe401NamesTheAddressOfItsSite( string $home, ?string $site, string $rest, string $address ): void {
+		$challenge = ab_test_wk_challenge( $home, $rest, $site );
+
+		self::assertSame( 401, $challenge['status'] );
+		self::assertSame( 'Bearer resource_metadata="' . $address . '"', $challenge['headers']['www-authenticate'] ?? null );
 	}
 }

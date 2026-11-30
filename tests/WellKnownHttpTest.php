@@ -48,6 +48,7 @@ namespace AlphaBridge\Tests;
 use AB_MCP_OAuth;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use WP_REST_Request;
 
 require_once __DIR__ . '/support/well-known-docroot.php';
 require_once __DIR__ . '/support/well-known-challenge.php';
@@ -195,9 +196,43 @@ final class WellKnownHttpTest extends TestCase {
 		self::assertSame( 1, preg_match( '/resource_metadata="([^"]+)"/', $header, $m ), $header );
 		self::assertStringStartsWith( self::ROOT . '/', $m[1] );
 
-		$answer = $this->request( substr( $m[1], strlen( self::ROOT ) ), $home, $rest );
+		// A site in a subfolder with pretty permalinks names its own REST
+		// route, answered with the headers of WordPress' REST API (for a
+		// visitor no Cache-Control: no-store, CORS as WordPress sends it): the
+		// document is fixed per site, an outdated document does not prevent a
+		// first connection, and the site at the root keeps it for 300 s anyway.
+		$answer = 'subfolder' === $this->dataName()
+			? $this->dispatched( $m[1], $home )
+			: $this->request( substr( $m[1], strlen( self::ROOT ) ), $home, $rest );
 
 		$this->assertAsInMain( self::recorded()['challenge'][ $this->dataName() ]['answer'] ?? null, $answer );
+	}
+
+	/**
+	 * Prüft: the address the 401 of a site in a subfolder names gives, at
+	 * that site through its REST routes, 200 and exactly its own resource
+	 * metadata without a fetch; the server metadata of that document are
+	 * relayed by the site at the root with one fetch of the subfolder site's
+	 * route, with the subfolder site as issuer. Sonst: a client that follows
+	 * the 401 of a site in a subfolder would find no document or another
+	 * site's, and could not sign in there.
+	 */
+	public function testTheAddressInThe401OfASubfolderSiteLeadsToItsSignIn(): void {
+		$header = ab_test_wk_challenge( self::SUB, null )['headers']['www-authenticate'] ?? '';
+		self::assertSame( 1, preg_match( '/resource_metadata="([^"]+)"/', $header, $m ), $header );
+
+		$answer = $this->dispatched( $m[1], self::SUB );
+
+		self::assertSame( 200, $answer['status'], $answer['raw'] );
+		self::assertSame( array(), $GLOBALS['ab_test_http'], 'Nothing fetched.' );
+		self::assertSame( $this->document( self::PRM, self::SUB, null ), $answer['body'] );
+
+		$server = $this->request( '/.well-known/oauth-authorization-server/staging/123', self::ROOT, null );
+
+		self::assertSame( 200, $server['status'], $server['raw'] );
+		self::assertSame( '1', $server['headers']['x-ab-test-fetches'] ?? null, $server['raw'] );
+		self::assertSame( self::SUB . '/?rest_route=/alphabridge/v1/oauth/authorization-server', $server['headers']['x-ab-test-fetch-url'] ?? null );
+		self::assertSame( self::SUB, json_decode( $server['body'], true )['issuer'] ?? null, $server['raw'] );
 	}
 
 	/* ------------------------------------------------- another site's paths */
@@ -445,7 +480,9 @@ final class WellKnownHttpTest extends TestCase {
 	 * and includes/class-preview-protection.php of e6220a6: status, the
 	 * headers that matter and the body of each own path, and per site the
 	 * 401 of the MCP endpoint (support/well-known-challenge.php) with the
-	 * answer at the address its WWW-Authenticate names.
+	 * answer at the address its WWW-Authenticate names. Written by hand, not
+	 * recorded: the 401 of a site in a subfolder with pretty permalinks and
+	 * that answer (challenge.subfolder), which come from its own REST route.
 	 *
 	 * @return array{own:array<string,array>,challenge:array<string,array>,protected:array<string,array>}
 	 */
@@ -485,6 +522,29 @@ final class WellKnownHttpTest extends TestCase {
 		$data = self::AS === $name ? AB_MCP_OAuth::metadata() : AB_MCP_OAuth::resource_metadata();
 		ab_test_reset();
 		return (string) wp_json_encode( $data );
+	}
+
+	/**
+	 * A GET of $url at the site with this home and pretty permalinks, through
+	 * the routes it registers (AB_MCP_OAuth::register_routes()) and the
+	 * emulated REST server, in the form of request().
+	 *
+	 * @return array{status:int,headers:array<string,string>,body:string,raw:string}
+	 */
+	private function dispatched( string $url, string $home ): array {
+		$this->site( $home, null );
+		AB_MCP_OAuth::register_routes();
+		self::assertStringStartsWith( rest_url(), $url, 'An address of the site\'s REST API.' );
+		$request = new WP_REST_Request();
+		$request->set_method( 'GET' );
+		$request->set_route( '/' . substr( $url, strlen( rest_url() ) ) );
+		$response = ab_test_rest_dispatch( $request );
+		return array(
+			'status'  => $response->get_status(),
+			'headers' => array_change_key_case( $response->get_headers(), CASE_LOWER ),
+			'body'    => (string) wp_json_encode( $response->get_data() ),
+			'raw'     => $url,
+		);
 	}
 
 	/**

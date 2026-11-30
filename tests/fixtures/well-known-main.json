@@ -204,15 +204,11 @@
             "headers": {
                 "cache-control": "no-store",
                 "referrer-policy": "no-referrer",
-                "www-authenticate": "Bearer resource_metadata=\"https://example.test/staging/123/.well-known/oauth-protected-resource/staging/123/wp-json/alphabridge/v1/mcp\""
+                "www-authenticate": "Bearer resource_metadata=\"https://example.test/staging/123/wp-json/alphabridge/v1/oauth/protected-resource\""
             },
             "answer": {
                 "status": 200,
-                "headers": {
-                    "access-control-allow-origin": "*",
-                    "cache-control": "no-store",
-                    "content-type": "application/json; charset=utf-8"
-                },
+                "headers": {},
                 "body": "{\"resource\":\"https:\\/\\/example.test\\/staging\\/123\\/wp-json\\/alphabridge\\/v1\\/mcp\",\"authorization_servers\":[\"https:\\/\\/example.test\\/staging\\/123\"],\"bearer_methods_supported\":[\"header\"],\"resource_name\":\"Example Site\"}"
             }
         },

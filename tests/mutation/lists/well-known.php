@@ -5,7 +5,8 @@
  * of its executor (respond_well_known()) and the preview protection's clause,
  * of the relay's target and look at the disk (well_known_from_other_site(),
  * wordpress_on_disk()), of the routes of a site in a subfolder
- * (register_routes(), home_in_subfolder()), of the fetch and its answer, of
+ * (register_routes(), home_in_subfolder()) and of the address their 401
+ * names (resource_metadata_url()), of the fetch and its answer, of
  * the cache, of the
  * lock (well_known_lock(), well_known_unlock()) and of the conditions of the
  * relay (relayable_server_metadata(), relayable_resource_metadata(),
@@ -513,6 +514,24 @@ return array(
 		'replace' => "return '' !== \$path;",
 		'run'     => $route( 'testASiteAtTheRootGetsNoNewRoute' ),
 		'expect'  => '/testASiteAtTheRootGetsNoNewRoute.*home with a \//s',
+	),
+	array(
+		'id'      => 'well-known/rmu-root',
+		'clause'  => 'resource_metadata_url(): a site at the root keeps the address under /.well-known/',
+		'file'    => $o,
+		'search'  => "if ( ! self::home_in_subfolder() || null !== wp_parse_url( self::resource(), PHP_URL_QUERY ) ) {",
+		'replace' => "if ( null !== wp_parse_url( self::resource(), PHP_URL_QUERY ) ) {",
+		'run'     => $route( 'testThe401NamesTheAddressOfItsSite' ),
+		'expect'  => '/testThe401NamesTheAddressOfItsSite with data set "root".*with data set "root, home with a \/"/s',
+	),
+	array(
+		'id'      => 'well-known/rmu-pretty',
+		'clause'  => 'resource_metadata_url(): a site with plain permalinks (its resource has a query) keeps the address under /.well-known/',
+		'file'    => $o,
+		'search'  => "if ( ! self::home_in_subfolder() || null !== wp_parse_url( self::resource(), PHP_URL_QUERY ) ) {",
+		'replace' => "if ( ! self::home_in_subfolder() ) {",
+		'run'     => $route( 'testThe401NamesTheAddressOfItsSite' ),
+		'expect'  => '/testThe401NamesTheAddressOfItsSite with data set "subfolder, plain permalinks"/',
 	),
 	array(
 		'id'      => 'well-known/fetch-timeout',
