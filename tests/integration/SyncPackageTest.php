@@ -1687,11 +1687,11 @@ final class SyncPackageTest extends TestCase {
 
 	/**
 	 * Prüft: the refusal of the bytes reaches the person over
-	 * wp_site_export as the store words it (case 7 of plan 5.4): an
-	 * inventory alone past the limit, with no package kept, gets the bytes
-	 * it needs, none kept, the limit and the ways; an inventory cannot be
-	 * made smaller, and with the limit the administrator sets the same
-	 * export is made.
+	 * wp_site_export as the store words it (case 7 of plan 5.4). The
+	 * inventory is refused at the configured limit. Its message repeats the
+	 * declared size from the error data, reports zero bytes already stored,
+	 * and names the configured limit. Removing the filter allows the
+	 * export.
 	 * Sonst: a person would send the inventory «in smaller packages», which
 	 * wp_site_export does not offer for it, or wait a day for nothing.
 	 */
