@@ -2512,13 +2512,18 @@ final class ReadDeadlineTest extends TestCase {
 
 	/**
 	 * The swap over at one gate of its readings: the first check, the first
-	 * and the last gate of ready(), the first and the last of signed().
+	 * and the last gate of ready(), the first and the last of signed(), and
+	 * the first gate of the import in signed(). The first gate of signed()
+	 * and the first of the import are the two stops of the reading of the
+	 * environment (AB_MCP_Sync_Report::environment()) before its refusal of
+	 * a package: before AB_MCP_Sync_Import::taken() and within it; each is
+	 * the stop as it is, never that refusal.
 	 *
 	 * @return array<string,array{string}>
 	 */
 	public static function swap_gates(): array {
 		$out = array();
-		foreach ( array( 'the first check', 'the first gate of ready()', 'the last gate of ready()', 'the first gate of signed()', 'the last gate of signed()' ) as $which ) {
+		foreach ( array( 'the first check', 'the first gate of ready()', 'the last gate of ready()', 'the first gate of signed()', 'the first gate of the import in signed()', 'the last gate of signed()' ) as $which ) {
 			$out[ $which ] = array( $which );
 		}
 		return $out;
@@ -2530,12 +2535,20 @@ final class ReadDeadlineTest extends TestCase {
 		$tree  = count( $this->tree_gates() );
 		$base  = $this->prepared_in_time();
 		$k     = array(
-			'the first check'            => 1,
-			'the first gate of ready()'  => 2,
-			'the last gate of ready()'   => 1 + $ready,
-			'the first gate of signed()' => 2 + $ready + $tree,
-			'the last gate of signed()'  => count( $base->gates ),
+			'the first check'                          => 1,
+			'the first gate of ready()'                => 2,
+			'the last gate of ready()'                 => 1 + $ready,
+			'the first gate of signed()'               => 2 + $ready + $tree,
+			'the first gate of the import in signed()' => 3 + $ready + $tree,
+			'the last gate of signed()'                => count( $base->gates ),
 		)[ $which ];
+		$env   = array(
+			'the first gate of signed()'               => 'AB_MCP_Sync_Report::environment#1',
+			'the first gate of the import in signed()' => 'AB_MCP_Sync_Import::taken#1',
+		);
+		if ( isset( $env[ $which ] ) ) {
+			self::assertSame( $env[ $which ], $base->gates[ $k - 1 ], 'A stop of the reading of the environment: before the import, or within it.' );
+		}
 		AB_MCP_Protected_Store::forget();
 		$clock  = DeadlineClock::late_from( $k );
 		$answer = $this->prepared( $clock );

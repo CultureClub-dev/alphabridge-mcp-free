@@ -6307,9 +6307,7 @@ final class SyncCodeRunTest extends TestCase {
 	 */
 	public function testAPlanOfCodeWhosePackageOfTheEnvironmentIsGoneLocksWithTheWayOfTheImportOnly(): void {
 		list( $args, $entry, $env ) = self::changed( 'ab-it-inaktiv', '1.1.0' );
-		foreach ( array_filter( AB_MCP_Protected_Store::groups( 'in' ), static fn( $g ) => AB_MCP_Sync_Import::LABEL . $env[0] === $g['label'] ) as $group ) {
-			self::assertTrue( AB_MCP_Protected_Store::remove( 'in', $group['gid'] ) );
-		}
+		self::gone( $env[0] );
 		$reason  = sprintf( self::TAKEN, $env[0] );
 		$preview = AB_MCP_Tools_Staging::push_preview( $args );
 		self::refused( $preview, 'ab_mcp_sync_push_nothing' );
@@ -7132,6 +7130,97 @@ final class SyncCodeRunTest extends TestCase {
 		self::assertSame( array(), $wporg->calls, 'Nothing fetched.' );
 		self::assertSame( array(), self::stages_of( $run_id ), 'Nothing staged.' );
 		self::assertSame( $before, self::live_bytes( 'ab-it-inaktiv' ), 'Nothing of the site changed.' );
+	}
+
+	/**
+	 * Prüft: a package of the environment of the report gone from the
+	 * protected store before the stage (:335 over wp_site_push action=next,
+	 * the first call of the step of the stage): the step ends failed, its
+	 * result holds the way of the import with its code, next names it with
+	 * the way of the run; no link and no handover; nothing staged.
+	 * Sonst: the result of the step would send the person to the key of the
+	 * staging site, where nothing is to do, and ask to pass on a link that
+	 * leads nowhere.
+	 */
+	public function testAStageWhosePackageOfTheEnvironmentIsGoneFailsItsStepWithTheWayOfTheImportOnly(): void {
+		list( $args, , $env ) = self::changed( 'ab-it-inaktiv', '1.1.0' );
+		self::wporg();
+		list( , $run ) = self::begun( $args );
+		$run_id        = (int) $run['run_id'];
+		$before        = self::live_bytes( 'ab-it-inaktiv' );
+		self::assertSame( 'done', self::next( $run_id )['step']['state'], 'The check of the run.' );
+		self::gone( $env[0] );
+		$says   = 'The plugin ab-it-inaktiv is not staged (ab_mcp_sync_import_unknown), so it is not swapped; nothing of this site changed. ' . sprintf( self::TAKEN, $env[0] );
+		$answer = self::next( $run_id );
+		self::assertIsArray( $answer, is_wp_error( $answer ) ? $answer->get_error_code() . ': ' . $answer->get_error_message() : '' );
+		self::assertSame( array( 2, 'failed', $says . ' The run goes on with the next step (action=next).' ), array( $answer['step']['seq'], $answer['step']['state'], $answer['next'] ), 'next: the way of the import only, then the way of the run.' );
+		$step = self::step( $run_id, 2 );
+		self::assertSame( array( 'failed', array( 'code' => 'ab_mcp_sync_import_unknown', 'message' => $says ) ), array( $step['state'], $step['result'] ), 'The result of the step: its code and the way of the import only.' );
+		self::assertSame( 'planned', self::step( $run_id, 3 )['state'], 'The swap did not run.' );
+		self::assertSame( array(), self::stages_of( $run_id ), 'Nothing staged.' );
+		self::assertSame( $before, self::live_bytes( 'ab-it-inaktiv' ), 'Nothing of the site changed.' );
+	}
+
+	/**
+	 * Prüft: a package of the environment of the report gone from the
+	 * protected store after the stage, before its check is done (:335 over
+	 * wp_site_push action=next, the check of the stage going on): the call
+	 * is refused with the code of the import, the way of the import and the
+	 * way of the step (CO :621), no link and no handover; the step stays
+	 * planned, its swap does not run.
+	 * Sonst: the refusal would send the person to the key of the staging
+	 * site, where nothing is to do, and ask to pass on a link that leads
+	 * nowhere.
+	 */
+	public function testACheckOfAStageWhosePackageOfTheEnvironmentIsGoneKeepsItsStepPlannedWithTheWayOfTheImportOnly(): void {
+		list( $args, , $env ) = self::changed( 'ab-it-inaktiv', '1.1.0' );
+		self::wporg();
+		list( , $run ) = self::begun( $args );
+		$run_id        = (int) $run['run_id'];
+		$before        = self::live_bytes( 'ab-it-inaktiv' );
+		self::assertSame( 'done', self::next( $run_id )['step']['state'], 'The check of the run.' );
+		self::assertSame( 'planned', self::next( $run_id )['step']['state'], 'Staged; its check goes on.' );
+		self::gone( $env[0] );
+		self::assertSame( sprintf( self::TAKEN, $env[0] ) . ' Step 2 stays planned, and no unit is swapped without a stage read as ready; nothing of this site changed. Call action=next again; where it keeps failing, abort the run (wp_site_push action=abort).', self::refused( self::next( $run_id ), 'ab_mcp_sync_import_unknown' ), 'The way of the import only, then the way of the step.' );
+		self::assertSame( array( 'planned', 'planned' ), array( self::step( $run_id, 2 )['state'], self::step( $run_id, 3 )['state'] ), 'The step stays planned, its swap does not run.' );
+		self::assertSame( $before, self::live_bytes( 'ab-it-inaktiv' ), 'Nothing of the site changed.' );
+	}
+
+	/**
+	 * Prüft: a package of the environment of the report gone from the
+	 * protected store after the stage is ready (:335 over wp_site_push
+	 * action=next, the swap reading the signed manifest under its deadline):
+	 * the call is refused with the code of the import, the way of the import
+	 * and the way of the swap (SW :1044), no link and no handover; the swap
+	 * stays planned and nothing of the site changed.
+	 * Sonst: the refusal would send the person to the key of the staging
+	 * site, where nothing is to do, and ask to pass on a link that leads
+	 * nowhere.
+	 */
+	public function testASwapWhosePackageOfTheEnvironmentIsGoneStaysPlannedWithTheWayOfTheImportOnly(): void {
+		list( $run_id ) = self::ready_to_swap(
+			null,
+			array(
+				'slug'    => 'ab-it-inaktiv',
+				'version' => '1.1.0',
+				'runs'    => false,
+			)
+		);
+		$env    = AB_MCP_Sync_Code_Ops::item( AB_MCP_Sync_Run::get( $run_id )['plan'], 3 )['env'];
+		$before = self::live_bytes( 'ab-it-inaktiv' );
+		self::gone( $env[0] );
+		self::assertSame( sprintf( self::TAKEN, $env[0] ) . ' So the plugin ab-it-inaktiv is not swapped. Call action=next again; where it keeps failing, abort the run (wp_site_push action=abort) and plan again.', self::refused( self::next( $run_id ), 'ab_mcp_sync_import_unknown' ), 'The way of the import only, then the way of the swap.' );
+		self::assertSame( 'planned', self::step( $run_id, 3 )['state'], 'The swap stays planned.' );
+		self::assertSame( $before, self::live_bytes( 'ab-it-inaktiv' ), 'Nothing of the site changed.' );
+	}
+
+	/** The group of a package taken over here removed from the protected store, as a package can be gone after its report. */
+	private static function gone( string $id ): void {
+		$groups = array_filter( AB_MCP_Protected_Store::groups( 'in' ), static fn( $g ) => AB_MCP_Sync_Import::LABEL . $id === $g['label'] );
+		self::assertNotEmpty( $groups, 'The package lies in the protected store.' );
+		foreach ( $groups as $group ) {
+			self::assertTrue( AB_MCP_Protected_Store::remove( 'in', $group['gid'] ) );
+		}
 	}
 
 	/** Of every step of a run: its number, its state, its journal and its result. */
