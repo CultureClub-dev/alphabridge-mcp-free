@@ -409,12 +409,13 @@ die dauerhafte Angabe), Quelle, «trifft Normalfall» und Begründung. Wo die Ei
     Hindernis, das nicht besteht. Erreichbar über jeden Zugriff auf eine Gruppe (`group()`, `entry()`).
     **Trifft Normalfall:** nein (braucht einen Ordner der Ablage, der fehlt oder sich nicht ansehen lässt).
 - **Behoben in Zweig 5b** (bisher «Fristen und Bestand»: A3 bis A10, B8, K4h; dazu `:207` und die sechs Meldungen mit
-  Normalfall der Prüfrunde). Ihr Text stimmt jetzt in den Fällen, die die Prüfrunde von 5b gelesen hat, und jede
-  Ablehnung nennt einen Weg, der dort geht; der Wortlaut steht an der Fundstelle, und die Tests des Zweigs binden ihn.
-  Codes, Datenfelder und Bedingungen sind unverändert. Grenze bleiben bis Zweig 5c: die zwei Fälle von Nr. 20 an
-  `code:store_web` in `web_ready()` (unten), die Nachsätze der Aufrufer (Nr. 15; A8 nach `abort_at()` nennt die neue
-  Planung nur für eine neue ID) und der Anhang von `AB_MCP_Sync_Report::refusal()` an A8 (T2a-2). Die Zitate der alten
-  Texte sind entfernt.
+  Normalfall der Prüfrunde). In den Fällen, die die Prüfrunde von 5b gelesen und bestätigt hat, stimmen ihr Text und der
+  genannte Weg; die Schlussprüfung von 5b fand weitere Fälle, in denen ein Satz oder ein Weg nicht stimmt; der Wortlaut
+  steht an der Fundstelle, und die Tests des Zweigs binden ihn. Codes, Datenfelder und Bedingungen sind unverändert.
+  Grenze bleiben bis Zweig 5c: die zwei Fälle von Nr. 20 an `code:store_web` in `web_ready()` (unten), die Nachsätze der
+  Aufrufer (Nr. 15; A8 nach `abort_at()` nennt die neue Planung nur für eine neue ID), der Anhang von
+  `AB_MCP_Sync_Report::refusal()` an A8 (T2a-2) und die Befunde der Schlussprüfung (unten «Befunde der Schlussprüfung
+  von Zweig 5b: Zweig 5c»). Die Zitate der alten Texte sind entfernt.
   - A3, A4, A5, `ab_mcp_store_quota`, `AB_MCP_Store_Budget::package_refusal()`, `includes/class-store-budget.php:158`,
     `:174`, `:189` (Teil 1): was als Export, als Paket und als deklarierte Grösse zählt (geschlossene Pakete
     eingeschlossen), wann ein Paket normalerweise geht, und ein Weg auch für die Grenze 0. Zum Datenfeld `open` unten.
@@ -565,6 +566,75 @@ die dauerhafte Angabe), Quelle, «trifft Normalfall» und Begründung. Wo die Ei
     mit `state` `open` geschrieben ist, bleibt eine offene Marke liegen, deren `mid` der Tausch nicht bekommt
     (`includes/sync/class-sync-code-swap.php:1491`–`:1496`); ob später etwas sie schliesst, ist nicht gelesen. Mehr als
     Text.
+- **Befunde der Schlussprüfung von Zweig 5b: Zweig 5c.** Quelle: Schlussprüfung von Zweig 5b durch Codex über
+  `87d25b6a..cfb7f00f` (01.12.2026). Grund: nach dem Entscheid vom 01.12.2026 («A: so abschliessen») bleiben die Texte
+  in 5b, die Befunde sind bis Zweig 5c Grenze; Kernzusage: keine. Je Zeile Kennung der Meldung mit Befund und Einstufung
+  nach Codex, Code, Funktion, Fundstelle am Kopf `cfb7f00f`, was nicht stimmt, ob es an der Basis `87d25b6a` schon so
+  war, und Normalfall nach Codex und nach der Steuerung.
+  - In `includes/class-store-budget.php`:
+    - A3 und A4 (Befund 1, A nach Codex), `ab_mcp_store_quota`, `package_refusal()`, `:160` und `:176`: Bei offener
+      Serie und Grenze 0 setzt die Prüfung den Bestand für ein weiteres Paket dieser Serie auf 0 und lehnt ab; der Text
+      meldet dann 0 offene Exporte beziehungsweise 0 Pakete. Nach einer gesenkten Grenze kann der Bestand zudem über dem
+      angezeigten Höchstwert liegen. An der Basis schon so: ja. **Trifft Normalfall:** nach Codex ja; nach der Steuerung
+      Randfall (Grenze 0 setzt ein Administrator bewusst). Zweig 5c (Kandidat 16).
+    - A4 (Befund 3, A nach Codex), `ab_mcp_store_quota`, `package_refusal()`, `:176`: Die restlichen Stücke mit
+      `wp_site_import_chunk` senden kann nur das Konto über die Verbindung, die die Übernahme begann; offene Übernahmen
+      einer anderen Verbindung können die Grenze belegen, ohne dass der Aufrufer eine davon abschliessen kann. An der
+      Basis schon so: nein für den neu empfohlenen Weg über `wp_site_import_chunk`. **Trifft Normalfall:** nach Codex
+      ja; nach der Steuerung Randfall (mehrere Verbindungen), Satz bedingt und nicht falsch. Zweig 5c (Kandidat 18).
+    - A5 (Befund 4, A nach Codex), `ab_mcp_store_quota`, `package_refusal()`, `:191`: Bei einer einzigen Plugin- oder
+      Theme-`ref` ist «fewer refs» kein gangbarer Weg; weniger angeforderte `paths` unter derselben `ref` verkleinern
+      dagegen die deklarierte Grösse. An der Basis schon so: nein. **Trifft Normalfall:** nach Codex ja; nach der
+      Steuerung Randfall (Paket über der Bytegrenze). Zweig 5c (Kandidat 19).
+    - A6 (Befund 5, A nach Codex), `ab_mcp_store_space`, `book()`, `:243`: Wartet der Aufrufer, bis auch der für die
+      Planung verwendete Bericht entfernt ist, lehnt `wp_site_push` mit `action=plan` und den bisherigen Eingaben ab,
+      weil der Bericht fehlt; auch ein noch liegender Bericht kann inzwischen abgelaufen sein. An der Basis schon so:
+      ja. **Trifft Normalfall:** nach Codex ja; nach der Steuerung Randfall (Platte voll), die nächste Ablehnung nennt
+      den Weg. Zweig 5c (Kandidat 20).
+  - In `includes/class-protected-store.php`:
+    - Nr. 14 `php_proof` (Befund 10, A nach Codex), `code:store_web`, `put_tree()` `:2148` und `web_ready()` `:2322`:
+      Der Text sagt zu, die Ablage mache die Prüfung «on its own, at the latest a day after the last one»; nach einem
+      Tag ist sie fällig, ausgeführt wird sie erst bei einem Zugriff auf die Ablage. Auch nach bestandener Prüfung lehnt
+      die Ablage eine Einheit mit einer Datei ab, die den Webserver oder PHP einstellt. An der Basis schon so: nein für
+      die ausdrückliche Zusage «on its own, at the latest». **Trifft Normalfall:** nach Codex ja; nach der Steuerung
+      Formulierung zu stark, der erneute Versuch ist selbst ein Zugriff. Zweig 5c (Kandidat 25).
+  - In `includes/sync/class-sync-export.php`:
+    - A7 (Befund 6, A nach Codex), `ab_mcp_sync_export_unknown`, `own()`, `:1927`: Wird ein Folgepaket einer
+      abgelaufenen Serie per ID oder Chunk ohne Cursor verlangt, enthalten «the inputs you made it with» den ebenfalls
+      abgelaufenen Cursor des Vorgängers, und der empfohlene Aufruf endet wieder in dieser Ablehnung; bei einer fremden
+      ID kennt der Aufrufer diese Eingaben nicht. An der Basis schon so: nein für die Anweisung, dieselben
+      Herstellungseingaben zu verwenden. **Trifft Normalfall:** nach Codex ja; nach der Steuerung ungenau, führt im
+      zweiten Schritt zum Ziel. Zweig 5c (Kandidat 21).
+    - T1-4 (Befund 11, A nach Codex), `ab_mcp_sync_export_media_none`, `make_media()`, `:589`: «can be packed by an
+      account that may» trifft nicht zu, wenn eine Datei des Anhangs fehlt oder er für ein Paket zu gross ist; diese
+      Prüfungen folgen auf die Rechteprüfung. An der Basis schon so: nein. **Trifft Normalfall:** nach Codex ja; nach
+      der Steuerung Randfall (zwei Gründe zugleich). Zweig 5c (Kandidat 26).
+    - T1-5 (Befund 12, A nach Codex), `ab_mcp_sync_export_code_none`, `make_code()`, `:805`: Sind nur bestimmte `paths`
+      verlangt, kann jede verlangte Datei zu gross sein, obwohl die Einheit kleinere hat; dann stimmt «has only files
+      that are each more than one package carries» nicht, die Ablehnung selbst schon. An der Basis schon so: ja.
+      **Trifft Normalfall:** nach Codex ja; nach der Steuerung Randfall. Zweig 5c (Kandidat 27).
+  - In `includes/sync/class-sync-import.php`:
+    - A8 (Befund 7, A nach Codex), `ab_mcp_sync_import_unknown`, `taken()`, `:385`: Fehlt ein Teil einer mehrteiligen
+      Umgebung, genügt es nicht, seine ID durch die eines neuen Exports zu ersetzen: der neue Export kann eine neue
+      Serie beginnen, und ein Vorschlag oder Bericht mit der gemischten Liste scheitert an
+      `ab_mcp_sync_report_environment_series`. An der Basis schon so: ja. **Trifft Normalfall:** nach Codex ja; nach der
+      Steuerung Randfall. Zweig 5c (Kandidat 22).
+  - In `includes/sync/class-sync-proposal.php` (VO) und `includes/sync/class-sync-report.php` (BE):
+    - A9 (Befund 8, A nach Codex), `ab_mcp_sync_pairs_unknown`, `unknown()`, VO `:2525`: Der Satz vor «Otherwise»
+      schickt zu jedem neueren Vorschlag derselben Verbindung, und der kann eine andere Aufgabe abdecken, etwa ohne
+      Umgebung und damit ohne die Plugin- und Theme-Einträge für die gewünschte Paarung. Der Weg ab «Otherwise» ist
+      gangbar. An der Basis schon so: nein. **Trifft Normalfall:** nach Codex ja; nach der Steuerung Rat ungenau,
+      braucht zwei verschiedene Vorschläge nacheinander und die alte ID. Zweig 5c (Kandidat 23).
+    - A10 (Befund 9, A nach Codex), `ab_mcp_sync_report_unknown`, `unknown()`, BE `:1011`: Wie bei A9 kann ein neuerer
+      Bericht derselben Verbindung die benötigte Umgebung weglassen, und «then plan with wp_site_push (action=plan) and
+      that report_id» nennt die Auswahl nicht (ein Plan nur damit erhält «Nothing is chosen»). Der Weg ab «Otherwise»
+      ist gangbar. An der Basis schon so: nein. **Trifft Normalfall:** nach Codex ja; nach der Steuerung Rat ungenau und
+      verkürzt. Zweig 5c (Kandidat 24).
+    - T2b-4 BE (Befund 13, A nach Codex), `ab_mcp_sync_report_expired`, `find()`, BE `:862`: «A run is then planned with
+      the new report_id» führt nach dem ersten `wp_site_diff` zur Planung; bei einem mehrteiligen Bericht ist die erste
+      Antwort regulär `done=false`, und `wp_site_push` lehnt dann vor der Prüfung der Auswahl ab. An der Basis schon so:
+      nein. **Trifft Normalfall:** nach Codex ja; nach der Steuerung verkürzt, die Antwort des Werkzeugs sagt selbst, es
+      nochmals aufzurufen. Zweig 5c (Kandidat 28).
 
 ### G-5-3 Meldungen der Ablage und des Transports mit Aussagen über Fristen und Bestand — in G-5-2
 
