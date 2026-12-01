@@ -103,7 +103,7 @@ final class SyncRunTest extends TestCase {
 	private const TAKEN = 'This account can read no package %s taken over here over this connection. The reason can be that this account did not take it over here over this connection (a package belongs to the account and connection that began its takeover), that its takeover broke off at its beginning, that it was removed, or that it cannot be read here. Take it over: on the staging site, call wp_site_export with this package_id while that site still gives it, or make a new package there; then call wp_site_import_chunk here with the package_id, manifest and purpose that call gave, with report_hash for objects, media and code, and pass the chunks (fetch, or chunk and data from wp_site_export_chunk) until complete is true. A new package has a new id: a report, proposal or run that names the old id does not take the new one, so make that anew with the new id. If the missing package belongs to an environment series and staging can no longer return it by ID, export the environment again from its first package. Take over every package of that new series in order and use the complete new list in environment when rebuilding the proposal or report.';
 
 	/** The refusal of a report this site cannot read (AB_MCP_Sync_Report::unknown()). */
-	private const REPORT = 'This site has no report of that id that can be read here: no id was passed or it is not one, a newer report of the same connection took its place, it was removed, it was never made whole, or it cannot be read here. If you have a newer report of this connection, go on with that one: making a report takes its place. Otherwise make a report: call wp_site_diff with the packages of an inventory of the staging site that this site has taken over and that is still good, and, if the report had an environment, the packages of an environment that is still good in environment; if the inventory or the environment has expired, make it anew there with wp_site_export (purpose=inventory, purpose=env) and take it over here with wp_site_import_chunk first. Call wp_site_diff with the report_id until it answers done true, then plan with wp_site_push (action=plan) and that report_id. Packages of objects and media taken over for an earlier report fit only a report with the same report_hash.';
+	private const REPORT = 'This site has no report of that id that can be read here: no id was passed or it is not one, a newer report of the same connection took its place, it was removed, it was never made whole, or it cannot be read here. Use a newer report from this connection if it is still valid here and covers the inventory and environment you need (starting another report on this connection replaces it). Otherwise make a report: call wp_site_diff with the packages of an inventory of the staging site that this site has taken over and that is still good, and, if the report had an environment, the packages of an environment that is still good in environment; if the inventory or the environment has expired, make it anew there with wp_site_export (purpose=inventory, purpose=env) and take it over here with wp_site_import_chunk first. While wp_site_diff answers done false, call it again with the report_id. When it answers done true, review the entries. If there are entries you can and want to select, call wp_site_push with action=plan, that report_id, your selection from that report and the packages required for that selection. Packages of objects and media taken over for an earlier report fit only a report with the same report_hash.';
 
 	/** The refusal of a report whose day is over (AB_MCP_Sync_Report::find()). */
 	private const EXPIRED = 'This report expired: it holds as long as the packages it was made from (a day at most). On the staging site export the inventory anew (wp_site_export with purpose=inventory), and the environment with purpose=env if the report had one; take each package over here (wp_site_import_chunk); then call wp_site_diff with the new packages and, if there are any, the new packages of the environment in environment. While wp_site_diff answers done false, call it again with the new report_id. When wp_site_diff answers done true, review the entries. If there are entries you can and want to select, call wp_site_push with action=plan, that report_id, your selection from that report and the packages required for that selection.';
@@ -967,8 +967,51 @@ final class SyncRunTest extends TestCase {
 			'packages'  => array( $package ),
 		);
 		self::assertSame( self::REPORT, self::refused( self::gated( 'wp_site_push', $args ), 'ab_mcp_sync_report_unknown' ) );
-		// The way of the text: the newer report of this connection, with the package of the same report_hash.
+		// The way of the text: the newer report from this connection, still valid here and of the same inventory, with the selection and the package of the same report_hash.
 		self::assertSame( 'open', self::begun( array( 'report_id' => $newer['report_id'] ) + $args )['state'] );
+	}
+
+	/**
+	 * Prüft: A10 over wp_site_diff and wp_site_push action=plan: a report
+	 * with the environment whose place a newer report of the same connection
+	 * without the environment took is refused with the text that names that
+	 * reason and the way. The newer report is still valid here but compares
+	 * no environment; a report made again with the environment in
+	 * environment replaces it (its id is then refused the same way), is
+	 * called again while it answers done false, and plans the entry selected
+	 * from it with the package of objects for that selection; its report_id
+	 * alone selects nothing.
+	 * Sonst: a person would go on with the newer report, as the text said
+	 * before, and find no environment in it, or would plan with the
+	 * report_id alone and be refused.
+	 */
+	public function testAReportANewerOneWithoutTheEnvironmentReplacedIsMadeAgainWithItsEnvironmentAndPlansTheSelection(): void {
+		self::pair();
+		self::pages_on_b( array( 'contact' => 'Write to us on staging.' ) );
+		$ids = self::staged();
+		$env = self::b( array( array( 'op' => 'export', 'purpose' => 'env', 'as' => 'p' ) ) )['p'];
+		self::assertNull( $env['cursor'], 'The environment of B in one package.' );
+		$env     = array( self::import_package( $env, 'env', null ) );
+		$earlier = self::gated( 'wp_site_diff', array( 'packages' => $ids, 'environment' => $env ) );
+		$newer   = self::report( $ids );
+		foreach ( array( 'wp_site_diff' => array( 'report_id' => $earlier['report_id'] ), 'wp_site_push' => array( 'action' => 'plan', 'report_id' => $earlier['report_id'] ) ) as $tool => $args ) {
+			self::assertSame( self::REPORT, self::refused( self::gated( $tool, $args ), 'ab_mcp_sync_report_unknown' ), $tool );
+		}
+		// The way of the text: the newer report is still valid here, but it compares no environment.
+		self::assertSame( 0, self::gated( 'wp_site_diff', array( 'report_id' => $newer['report_id'] ) )['environment']['packages'] );
+		\AB_MCP_Sync_Proposal::$limit = 1;
+		$answer                       = self::gated( 'wp_site_diff', array( 'packages' => $ids, 'environment' => $env ) );
+		\AB_MCP_Sync_Proposal::$limit = null;
+		self::assertSame( self::REPORT, self::refused( self::gated( 'wp_site_diff', array( 'report_id' => $newer['report_id'] ) ), 'ab_mcp_sync_report_unknown' ), 'Making a report again replaced it.' );
+		self::assertFalse( $answer['done'], 'One object a call: not done at its beginning.' );
+		while ( false === $answer['done'] ) {
+			$answer = self::gated( 'wp_site_diff', array( 'report_id' => $answer['report_id'] ) );
+		}
+		self::assertSame( 1, $answer['environment']['packages'] );
+		self::refused( self::gated( 'wp_site_push', array( 'action' => 'plan', 'report_id' => $answer['report_id'] ) ), 'ab_mcp_sync_push_selection' );
+		$entry = self::post_entry( $answer['entries'], 'contact' );
+		$args  = array( 'action' => 'plan', 'report_id' => $answer['report_id'], 'select' => array( (int) $entry['n'] ), 'packages' => array( self::objects( $answer['report_hash'], self::refs_of( array( $entry ) ) ) ) );
+		self::assertSame( 'open', self::begun( $args )['state'] );
 	}
 
 	/**
