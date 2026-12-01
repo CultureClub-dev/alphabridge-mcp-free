@@ -100,10 +100,13 @@ final class SyncRunTest extends TestCase {
 	private const SPACE = 'No space was booked for this run: it needs %1$d bytes, other runs have booked %2$d, and %3$d must stay free, but the disk of the protected store has %4$d bytes free. No booking was written. Ask the host for more disk space, or wait until packages and reports this site keeps are removed. Once enough space is free, plan again with wp_site_push and action=plan. If the report or its packages expired or were removed while you waited, make a fresh report and take over the packages needed for its selection before planning.';
 
 	/** The refusal of a package this account cannot read here (AB_MCP_Sync_Import::taken()). */
-	private const TAKEN = 'This account can read no package %s taken over here over this connection. The reason can be that this account did not take it over here over this connection (a package belongs to the account and connection that began its takeover), that its takeover broke off at its beginning, that it was removed, or that it cannot be read here. Take it over: on the staging site, call wp_site_export with this package_id while that site still gives it, or make a new package there; then call wp_site_import_chunk here with the package_id, manifest and purpose that call gave, with report_hash for objects, media and code, and pass the chunks (fetch, or chunk and data from wp_site_export_chunk) until complete is true. A new package has a new id: a report, proposal or run that names the old id does not take the new one, so make that anew with the new id.';
+	private const TAKEN = 'This account can read no package %s taken over here over this connection. The reason can be that this account did not take it over here over this connection (a package belongs to the account and connection that began its takeover), that its takeover broke off at its beginning, that it was removed, or that it cannot be read here. Take it over: on the staging site, call wp_site_export with this package_id while that site still gives it, or make a new package there; then call wp_site_import_chunk here with the package_id, manifest and purpose that call gave, with report_hash for objects, media and code, and pass the chunks (fetch, or chunk and data from wp_site_export_chunk) until complete is true. A new package has a new id: a report, proposal or run that names the old id does not take the new one, so make that anew with the new id. If the missing package belongs to an environment series and staging can no longer return it by ID, export the environment again from its first package. Take over every package of that new series in order and use the complete new list in environment when rebuilding the proposal or report.';
 
 	/** The refusal of a report this site cannot read (AB_MCP_Sync_Report::unknown()). */
 	private const REPORT = 'This site has no report of that id that can be read here: no id was passed or it is not one, a newer report of the same connection took its place, it was removed, it was never made whole, or it cannot be read here. If you have a newer report of this connection, go on with that one: making a report takes its place. Otherwise make a report: call wp_site_diff with the packages of an inventory of the staging site that this site has taken over and that is still good, and, if the report had an environment, the packages of an environment that is still good in environment; if the inventory or the environment has expired, make it anew there with wp_site_export (purpose=inventory, purpose=env) and take it over here with wp_site_import_chunk first. Call wp_site_diff with the report_id until it answers done true, then plan with wp_site_push (action=plan) and that report_id. Packages of objects and media taken over for an earlier report fit only a report with the same report_hash.';
+
+	/** The refusal of a report whose day is over (AB_MCP_Sync_Report::find()). */
+	private const EXPIRED = 'This report expired: it holds as long as the packages it was made from (a day at most). On the staging site export the inventory anew (wp_site_export with purpose=inventory), and the environment with purpose=env if the report had one; take each package over here (wp_site_import_chunk); then call wp_site_diff with the new packages and, if there are any, the new packages of the environment in environment. While wp_site_diff answers done false, call it again with the new report_id. When wp_site_diff answers done true, review the entries. If there are entries you can and want to select, call wp_site_push with action=plan, that report_id, your selection from that report and the packages required for that selection.';
 
 	/** @var string|null DOCUMENT_ROOT before the case. */
 	private $docroot_before;
@@ -865,6 +868,42 @@ final class SyncRunTest extends TestCase {
 		$again = (int) self::begun( $fresh['args'] )['run_id'];
 		self::assertNotSame( $run_id, $again );
 		self::assertSame( 'done', self::next( $again )['step']['state'] );
+	}
+
+	/**
+	 * Prüft: T2b-4 over wp_site_diff, then wp_site_push action=plan: a
+	 * report whose day is over is refused with the text that names the
+	 * whole way. The inventory taken over anew, wp_site_diff with the new
+	 * packages answers done false where it reads in parts, and that
+	 * report_id plans nothing yet (ab_mcp_sync_report_not_done); called
+	 * again with it until done true, the entry chosen from that report with
+	 * the package of objects for that selection plans a run.
+	 * Sonst: a person would plan with the new report_id after the first
+	 * wp_site_diff, as the text said before, and be refused while the
+	 * report is not worked out.
+	 */
+	public function testAnExpiredReportSaysToGoOnUntilDoneAndToPlanWithTheSelectionAndItsPackages(): void {
+		self::pair();
+		self::pages_on_b( array( 'contact' => 'Write to us on staging.' ) );
+		$old                       = self::report( self::staged() );
+		AB_MCP_Sync_Report::$clock = static fn(): int => (int) $old['expires'];
+		try {
+			self::assertSame( self::EXPIRED, self::refused( self::gated( 'wp_site_diff', array( 'report_id' => $old['report_id'] ) ), 'ab_mcp_sync_report_expired' ) );
+		} finally {
+			AB_MCP_Sync_Report::$clock = null;
+		}
+		// The way of the text: the inventory anew, then wp_site_diff again while it answers done false.
+		\AB_MCP_Sync_Proposal::$limit = 1;
+		$answer                       = self::gated( 'wp_site_diff', array( 'packages' => self::staged() ) );
+		\AB_MCP_Sync_Proposal::$limit = null;
+		self::assertFalse( $answer['done'], 'One object a call: not done at its beginning.' );
+		self::refused( self::gated( 'wp_site_push', array( 'action' => 'plan', 'report_id' => $answer['report_id'] ) ), 'ab_mcp_sync_report_not_done' );
+		while ( is_array( $answer ) && false === $answer['done'] ) {
+			$answer = self::gated( 'wp_site_diff', array( 'report_id' => $answer['report_id'] ) );
+		}
+		$entry = self::post_entry( $answer['entries'], 'contact' );
+		$args  = array( 'action' => 'plan', 'report_id' => $answer['report_id'], 'select' => array( (int) $entry['n'] ), 'packages' => array( self::objects( $answer['report_hash'], self::refs_of( array( $entry ) ) ) ) );
+		self::assertSame( 'open', self::begun( $args )['state'] );
 	}
 
 	/**

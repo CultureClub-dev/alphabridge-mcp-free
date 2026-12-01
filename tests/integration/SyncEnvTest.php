@@ -67,10 +67,13 @@ final class SyncEnvTest extends TestCase {
 	);
 
 	/** The refusal of a report whose day is over (AB_MCP_Sync_Report::find()). */
-	private const EXPIRED = 'This report expired: it holds as long as the packages it was made from (a day at most). On the staging site export the inventory anew (wp_site_export with purpose=inventory), and the environment with purpose=env if the report had one; take each package over here (wp_site_import_chunk); then call wp_site_diff with the new packages and, if there are any, the new packages of the environment in environment. A run is then planned with the new report_id.';
+	private const EXPIRED = 'This report expired: it holds as long as the packages it was made from (a day at most). On the staging site export the inventory anew (wp_site_export with purpose=inventory), and the environment with purpose=env if the report had one; take each package over here (wp_site_import_chunk); then call wp_site_diff with the new packages and, if there are any, the new packages of the environment in environment. While wp_site_diff answers done false, call it again with the new report_id. When wp_site_diff answers done true, review the entries. If there are entries you can and want to select, call wp_site_push with action=plan, that report_id, your selection from that report and the packages required for that selection.';
 
 	/** The refusal of a report this site cannot read (AB_MCP_Sync_Report::unknown()). */
 	private const REPORT = 'This site has no report of that id that can be read here: no id was passed or it is not one, a newer report of the same connection took its place, it was removed, it was never made whole, or it cannot be read here. If you have a newer report of this connection, go on with that one: making a report takes its place. Otherwise make a report: call wp_site_diff with the packages of an inventory of the staging site that this site has taken over and that is still good, and, if the report had an environment, the packages of an environment that is still good in environment; if the inventory or the environment has expired, make it anew there with wp_site_export (purpose=inventory, purpose=env) and take it over here with wp_site_import_chunk first. Call wp_site_diff with the report_id until it answers done true, then plan with wp_site_push (action=plan) and that report_id. Packages of objects and media taken over for an earlier report fit only a report with the same report_hash.';
+
+	/** The refusal of a package this account cannot read here (AB_MCP_Sync_Import::taken()). */
+	private const TAKEN = 'This account can read no package %s taken over here over this connection. The reason can be that this account did not take it over here over this connection (a package belongs to the account and connection that began its takeover), that its takeover broke off at its beginning, that it was removed, or that it cannot be read here. Take it over: on the staging site, call wp_site_export with this package_id while that site still gives it, or make a new package there; then call wp_site_import_chunk here with the package_id, manifest and purpose that call gave, with report_hash for objects, media and code, and pass the chunks (fetch, or chunk and data from wp_site_export_chunk) until complete is true. A new package has a new id: a report, proposal or run that names the old id does not take the new one, so make that anew with the new id. If the missing package belongs to an environment series and staging can no longer return it by ID, export the environment again from its first package. Take over every package of that new series in order and use the complete new list in environment when rebuilding the proposal or report.';
 
 	/** @var string|null DOCUMENT_ROOT before the case. */
 	private $docroot_before;
@@ -1051,6 +1054,36 @@ final class SyncEnvTest extends TestCase {
 		self::assertNotNull( $inventory_first['cursor'] );
 		$wrong = self::b( array( array( 'op' => 'export', 'purpose' => 'env', 'cursor' => $inventory_first['cursor'], 'as' => 'p', 'expect' => 'error' ) ) )['p'];
 		self::assertSame( 'ab_mcp_sync_cursor_invalid', $wrong['code'], 'And a cursor of the inventory with the inventory only.' );
+	}
+
+	/**
+	 * Prüft: A8 over wp_site_diff with an environment of several packages:
+	 * a package of the series gone here, which the staging site gives no
+	 * more, is refused with the text that names the reasons and the whole
+	 * way. A package of a new series in its place among the old ones is no
+	 * series (ab_mcp_sync_report_environment_series); the environment
+	 * exported again from its first package and each package taken over in
+	 * order, the complete new list in environment begins the report.
+	 * Sonst: a person would put only the new id in place of the old one, as
+	 * the text said before, and the report would be refused again.
+	 */
+	public function testAnEnvironmentWithAPackageGoneIsExportedAgainFromItsFirstPackageAsAWholeSeries(): void {
+		self::pair();
+		$inventory = self::staged( 'inventory' );
+		$env       = self::staged( 'env', 6 );
+		self::assertGreaterThan( 1, count( $env ), 'A series of packages.' );
+		foreach ( array_filter( AB_MCP_Protected_Store::groups( 'in' ), static fn( $g ) => AB_MCP_Sync_Import::LABEL . $env[1] === $g['label'] ) as $group ) {
+			self::assertTrue( AB_MCP_Protected_Store::remove( 'in', $group['gid'] ) );
+		}
+		self::gone_on_b( $env );
+		$tools = new AB_MCP_Tool_Registry();
+		AB_MCP_Tools_Staging::register( $tools );
+		$diff = static fn( array $environment ) => AB_MCP_REST_Controller::run_tool( 'wp_site_diff', $tools->get( 'wp_site_diff' ), array( 'packages' => $inventory, 'environment' => $environment ) );
+		self::assertSame( sprintf( self::TAKEN, $env[1] ), self::refused( $diff( $env ), 'ab_mcp_sync_import_unknown' ) );
+		// The way of the text: the environment again from its first package, each package of the new series taken over in order.
+		$new = self::staged( 'env', 6 );
+		self::refused( $diff( array_replace( $env, array( 1 => $new[1] ) ) ), 'ab_mcp_sync_report_environment_series' );
+		self::assertIsArray( $diff( $new ), 'The complete new list in environment.' );
 	}
 
 	public function testALineOfTheEnvironmentOfAnotherShapeRefusesThePackage(): void {
