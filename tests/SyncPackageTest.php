@@ -65,6 +65,9 @@ final class SyncPackageTest extends TestCase {
 
 	private const ID = 'ab12ab12ab12ab12ab12ab12ab12ab12';
 
+	/** The refusal of a package this account cannot read (AB_MCP_Sync_Export::own()). */
+	private const UNKNOWN = 'This account can read no package of that id on this site. The reason can be that this site did not give out the id, that another account made the package (each account reads only its own), that the package is not finished, that it cannot be read here, that it was removed, or that it has expired: a package is good for a day after it was made and can be removed sooner. If you passed a cursor, begin the series anew: call wp_site_export with the same purpose and no cursor. Otherwise make the package anew: call wp_site_export with the purpose and the inputs you made it with.';
+
 	protected function setUp(): void {
 		ab_test_reset();
 		AB_MCP_Sync_Kinds::reset();
@@ -859,6 +862,8 @@ final class SyncPackageTest extends TestCase {
 		self::assertSame( 'ab_mcp_sync_cursor_invalid', AB_MCP_Tools_Staging::site_export( array( 'purpose' => 'inventory', 'cursor' => 'x' ) )->get_error_code() );
 		self::assertSame( 'ab_mcp_sync_export_unknown', AB_MCP_Tools_Staging::site_export( array( 'package_id' => 'x', 'purpose' => 'objects' ) )->get_error_code(), 'With package_id, the package made before.' );
 		self::assertSame( 'ab_mcp_sync_export_unknown', AB_MCP_Tools_Staging::site_export_chunk( array( 'package_id' => 'x', 'chunk' => 0 ) )->get_error_code() );
+		self::assertSame( self::UNKNOWN, AB_MCP_Tools_Staging::site_export( array( 'package_id' => 'x', 'purpose' => 'objects' ) )->get_error_message(), 'The reasons and the ways, as the tool gives them.' );
+		self::assertSame( self::UNKNOWN, AB_MCP_Tools_Staging::site_export_chunk( array( 'package_id' => 'x', 'chunk' => 0 ) )->get_error_message() );
 		self::assertSame( 'ab_mcp_sync_import_package', AB_MCP_Tools_Staging::site_import_chunk( array( 'package_id' => 'x' ) )->get_error_code() );
 	}
 

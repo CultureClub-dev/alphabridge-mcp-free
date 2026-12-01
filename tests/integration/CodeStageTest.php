@@ -82,6 +82,14 @@ final class CodeStageTest extends TestCase {
 
 	private const REPORT = 'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee';
 
+	/** The refusals of a store in the uploads (web_ready()): a file that configures the web server or PHP, no PHP proof. */
+	private const SERVER_CONFIG = 'The unit holds a file that configures the web server or PHP (%s), and the protected store of this site lies in the uploads folder, where such a file could open its folder to the web; so it does not go into the store while the store lies there. Ask the person to update the plugin or theme by hand in wp-admin.';
+
+	private const PHP_PROOF = 'The protected store lies in the uploads folder, and its self-check did not show that the web server answers a PHP file in a folder below stage and below backups with 403 or 404 without running it; so no plugin or theme goes into the store. Ask the host to deny every request below the folder ab-mcp-store-… in the uploads, PHP files included; the store makes the check anew on its own, at the latest a day after the last one, and takes plugins and themes once it passes. Until then, update the plugin or theme by hand in wp-admin.';
+
+	/** The refusal of a package of code that packs no file, as wp_site_export gives it (make_code()). */
+	private const CODE_NONE = 'No file of the units named could be packed: each does not read whole on this site, is AlphaBridge itself, misses a path asked for, holds a path whose name a credential holds, or has only files that are each more than one package carries. This message does not say which applies to which unit. Check those plugins and themes on this site. AlphaBridge itself is never packed, and a unit whose files are too large for a package is updated by hand on the production site. Or pass others in refs.';
+
 	/** @var string|null */
 	private $docroot_before;
 
@@ -244,6 +252,13 @@ final class CodeStageTest extends TestCase {
 		);
 	}
 
+	/** wp_site_export of B over MCP: its result as the person gets it. */
+	private static function export_over_mcp( array $arguments ): array {
+		$answer = AB_MCP_IT_Sites::mcp( 'b', 'tools/call', array( 'name' => 'wp_site_export', 'arguments' => $arguments ) );
+		self::assertSame( 200, $answer['status'], $answer['raw'] );
+		return $answer['body']['result'];
+	}
+
 	/** The router of site A as Apache (the PHP files below stage and backups refused) or not. */
 	private static function apache( bool $on ): void {
 		$marker = self::root() . '/run/apache-' . basename( AB_MCP_IT_Sites::docroot( 'a' ) );
@@ -396,6 +411,10 @@ final class CodeStageTest extends TestCase {
 		// holds: nothing of the unit is packed.
 		$none = self::b( array( array( 'op' => 'export', 'purpose' => 'code', 'report_hash' => self::REPORT, 'refs' => array( array( 'kind' => 'plugin', 'ref' => 'ab-it-daten', 'paths' => array( 'ab-it-daten.php', 'gibt-es-nicht.php' ) ) ), 'expect' => 'error', 'as' => 'x' ) ) )['x'];
 		self::assertSame( 'ab_mcp_sync_export_code_none', $none['code'] );
+		// Over wp_site_export, as the person gets it: the text alone (no data
+		// of the error reaches a tool), with a way for each reason.
+		$told = array( 'content' => array( array( 'type' => 'text', 'text' => self::CODE_NONE ) ), 'isError' => true );
+		self::assertSame( $told, self::export_over_mcp( array( 'purpose' => 'code', 'report_hash' => self::REPORT, 'refs' => array( array( 'kind' => 'plugin', 'ref' => 'ab-it-daten', 'paths' => array( 'ab-it-daten.php', 'gibt-es-nicht.php' ) ) ) ) ) );
 		// Without the package: the files it lacks are named, nothing staged.
 		// Another id of the same form: its first character changed (an id is 32 hex characters, so 'f' alone was the
 		// same package in one run of 16).
@@ -434,6 +453,8 @@ final class CodeStageTest extends TestCase {
 			$package['code']['unread']
 		);
 		self::assertSame( array( array( 'kind' => 'plugin', 'ref' => 'ab-it-daten', 'files' => 1 ) ), $package['code']['packed'] );
+		// AlphaBridge alone over wp_site_export: nothing packed, and the text says it never is.
+		self::assertSame( self::CODE_NONE, self::export_over_mcp( array( 'purpose' => 'code', 'report_hash' => self::REPORT, 'refs' => array( array( 'kind' => 'plugin', 'ref' => 'alphabridge-mcp' ) ) ) )['content'][0]['text'] );
 	}
 
 	public function testOneUnitOverSeveralPackagesIsStagedOnlyWithAllOfThem(): void {
@@ -932,6 +953,7 @@ final class CodeStageTest extends TestCase {
 			$got   = AB_MCP_Sync_Code_Stage::stage( self::RUN, $env, 'plugin', 'ab-it-inaktiv' );
 			self::assertSame( 'code:store_web', $got->get_error_code() );
 			self::assertSame( 'server_config', $got->get_error_data()['why'] );
+			self::assertSame( sprintf( self::SERVER_CONFIG, '.htaccess' ), $got->get_error_message() );
 			self::assertSame( array(), $calls->wporg->calls, 'Nothing fetched.' );
 			// The unit without it, the ZIP of wordpress.org with one: refused
 			// by the directory of the ZIP, nothing unpacked.
@@ -950,6 +972,7 @@ final class CodeStageTest extends TestCase {
 			$got = AB_MCP_Sync_Code_Stage::stage( self::RUN, $env, 'plugin', 'ab-it-inaktiv' );
 			self::assertSame( 'code:store_web', $got->get_error_code() );
 			self::assertSame( array( 'ab-it-inaktiv/.htaccess' ), $got->get_error_data()['files'] );
+			self::assertSame( sprintf( self::SERVER_CONFIG, 'ab-it-inaktiv/.htaccess' ), $got->get_error_message() );
 			$root = (string) AB_MCP_Protected_Store::root();
 			self::assertSame( array(), glob( $root . '/tmp/.ab-tmp-*' ), 'The building folder went, nothing of the unit in it.' );
 			self::assertSame( array(), glob( $root . '/stage/*/ab-it-inaktiv' ), 'Nothing in stage.' );
@@ -959,6 +982,7 @@ final class CodeStageTest extends TestCase {
 			$got   = AB_MCP_Sync_Code_Stage::stage( self::RUN, $env, 'plugin', 'ab-it-inaktiv' );
 			self::assertSame( 'code:store_web', $got->get_error_code() );
 			self::assertSame( 'php_proof', $got->get_error_data()['why'] );
+			self::assertSame( self::PHP_PROOF, $got->get_error_message() );
 			self::assertSame( array(), $calls->wporg->calls, 'Nothing fetched.' );
 		} finally {
 			self::apache( false );

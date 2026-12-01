@@ -99,6 +99,11 @@ final class SyncCodeRunTest extends TestCase {
 	 */
 	private const Z24 = 'Whether the %1$s %2$s is active (for a theme: the theme of this site or its parent), this answer knows as its last check read it right before the swap began: an activation of it (for a theme: a switch of the theme) that this site records only after that check, or one switched on and off again before it, it does not see.';
 
+	/** The refusals of a store in the uploads (code:store_web): a file that configures the web server or PHP, no PHP proof. */
+	private const STORE_CONFIG = 'The unit holds a file that configures the web server or PHP (%s), and the protected store of this site lies in the uploads folder, where such a file could open its folder to the web; so it does not go into the store while the store lies there. Ask the person to update the plugin or theme by hand in wp-admin.';
+
+	private const STORE_PHP = 'The protected store lies in the uploads folder, and its self-check did not show that the web server answers a PHP file in a folder below stage and below backups with 403 or 404 without running it; so no plugin or theme goes into the store. Ask the host to deny every request below the folder ab-mcp-store-… in the uploads, PHP files included; the store makes the check anew on its own, at the latest a day after the last one, and takes plugins and themes once it passes. Until then, update the plugin or theme by hand in wp-admin.';
+
 	/** @var string|null DOCUMENT_ROOT before the case. */
 	private $docroot_before;
 
@@ -1392,6 +1397,42 @@ final class SyncCodeRunTest extends TestCase {
 		$got = AB_MCP_Php_Probe::run( array(), false );
 		self::assertIsArray( $got );
 		return array_column( $got['targets'], 'result', 'target' );
+	}
+
+	/** Site A's store in its uploads, proved by the router of A as Apache, with the PHP proof or without it (as CodeStageTest::uploads_store()). */
+	private static function uploads_store( bool $php ): void {
+		$_SERVER['DOCUMENT_ROOT'] = self::root();
+		touch( self::root() . '/run/apache-' . basename( AB_MCP_IT_Sites::docroot( 'a' ) ) );
+		$fetcher = AB_MCP_Test_Sync_Fetcher::for_sites();
+		if ( ! $php ) {
+			$served = array(
+				'response' => array(
+					'code'    => 200,
+					'message' => 'OK',
+				),
+				'headers'  => array(),
+				'body'     => 'ab-mcp-ran-',
+				'cookies'  => array(),
+			);
+			AB_MCP_Test_Seam::install( AB_MCP_Protected_Store::class, 'naht_protected_store', new \AB_MCP_IT_Store_Calls( $fetcher ), array( array( 'method' => 'ask', 'nth' => 5, 'kind' => 'return', 'value' => $served ) ) );
+		}
+		AB_MCP_Protected_Store::forget();
+		$proof = AB_MCP_Protected_Store::proof( $fetcher, true );
+		AB_MCP_Test_Seam::restore_all();
+		self::assertSame( array( 'uploads', $php ), array( $proof['where'], $proof['php'] ), (string) $proof['message'] );
+	}
+
+	/** The store beside WordPress again, as setUp() has it: the router of A no Apache, the store in the uploads removed. */
+	private static function store_beside(): void {
+		$marker = self::root() . '/run/apache-' . basename( AB_MCP_IT_Sites::docroot( 'a' ) );
+		if ( is_file( $marker ) ) {
+			unlink( $marker );
+		}
+		foreach ( (array) glob( AB_MCP_IT_Sites::docroot( 'a' ) . '/wp-content/uploads/ab-mcp-store-*' ) as $path ) {
+			self::remove_tree( (string) $path );
+		}
+		$_SERVER['DOCUMENT_ROOT'] = AB_MCP_IT_Sites::docroot( 'a' );
+		AB_MCP_Protected_Store::forget();
 	}
 
 	/** The calls of the swap with these faults (AB_MCP_Test_Seam), for a way back. */
@@ -4565,16 +4606,16 @@ final class SyncCodeRunTest extends TestCase {
 	 * holds no mark any more), after a swap not made (the old version back
 	 * at the target and proved there) and after a swap with both versions
 	 * proved. The store refuses with ab_mcp_store_mark_read and its own
-	 * sentence, which says that the mark stays open and that what it names
-	 * stays; here that is the refusal of the store itself, not a text of
-	 * the test. The answer of the swap says of it only that the mark could
-	 * not be read, in the words of the swap: the short answer after the
+	 * sentence for its own callers; here that is the refusal of the store
+	 * itself, not a text of the test. The answer of the swap says of it
+	 * only that the mark could not be read, in the words of the swap: the
+	 * short answer after the
 	 * swap not made, the answer with the commands after the swap proved;
 	 * no sentence of the store and none on the state of the mark. The step
 	 * is unclear, the lock for changes is free and nothing is lost.
-	 * Sonst: a person would read in the answer that the mark stays open and
-	 * that what it names stays, which nothing read in this call (the mark
-	 * may be closed by now), and would rely on a backup held by it.
+	 * Sonst: a person would read in the answer a sentence of the store for
+	 * its own callers or a state of the mark that nothing read in this call
+	 * (the mark may be closed by now), and would rely on a backup held by it.
 	 */
 	#[DataProvider( 'mark_unread' )]
 	public function testAMarkThatCannotBeReadAtItsEndIsSaidAsThatWithNoStateOfIt( string $case ): void {
@@ -4619,11 +4660,11 @@ final class SyncCodeRunTest extends TestCase {
 		$refused = AB_MCP_Protected_Store::close_mark( basename( dirname( $file ) ) );
 		self::assertInstanceOf( WP_Error::class, $refused );
 		self::assertSame( 'ab_mcp_store_mark_read', $refused->get_error_code() );
-		self::assertStringContainsString( 'so it stays open and what it names stays', $refused->get_error_message(), 'The sentence of the store.' );
 		self::assertSame( '{', file_get_contents( $file ), 'The store wrote nothing into the mark it could not read.' );
 		// What the mark held goes back, so that the test can read it.
 		self::assertSame( strlen( $stored ), file_put_contents( $file, $stored ) );
-		foreach ( array( 'stays open', 'what it names stays', 'the mark of the swap is', 'Ask the host to check the rights', 'try again' ) as $of_store ) {
+		// Each sentence of the store as it gives it now, whatever its words.
+		foreach ( array_merge( preg_split( '/(?<=\.) /', $refused->get_error_message() ), array( 'stays open', 'open or closed', 'not closed', 'the mark of the swap is' ) ) as $of_store ) {
 			self::assertStringNotContainsString( $of_store, $says, 'No sentence of the store and none on the state of the mark: ' . $of_store );
 		}
 		if ( 'after a swap not made' === $case ) {
@@ -7235,6 +7276,75 @@ final class SyncCodeRunTest extends TestCase {
 		self::assertSame( 'closed_findings', $closed['state'] );
 		self::assertSame( 'skipped', self::step( $run_id, 3 )['state'], 'The swap of a unit that is not staged never runs.' );
 		self::assertSame( $before, self::live_bytes( 'ab-it-inaktiv' ) );
+	}
+
+	/** Why a store in the uploads takes no unit (code:store_web). */
+	public static function store_web(): array {
+		return array(
+			'a file that configures the web server' => array( 'server_config' ),
+			'no PHP proof'                          => array( 'php_proof' ),
+		);
+	}
+
+	/**
+	 * Prüft: with the store of this site in its uploads, the stage of a run
+	 * over wp_site_push action=next refuses a unit that holds a file that
+	 * configures the web server or PHP, and a store without the PHP proof
+	 * below stage and backups refuses every unit (code:store_web); the step
+	 * fails with the text of the store as not_staged() gives it, after its
+	 * sentence on the unit and before its sentence that the run goes on
+	 * with the next step: the update by hand in wp-admin as the way.
+	 * Sonst: a person would ask the host for a folder beside WordPress,
+	 * which this site does not take while its store in the uploads passes
+	 * its self-check, or would try again in a day in vain, and the plugin
+	 * would stay old.
+	 */
+	#[DataProvider( 'store_web' )]
+	public function testAStoreInTheUploadsThatTakesNoUnitFailsItsStageWithTheWayByHand( string $why ): void {
+		self::uploads_store( 'php_proof' !== $why );
+		try {
+			$then          = 'server_config' === $why ? static fn( string $put ) => file_put_contents( $put . '/.htaccess', "Require all granted\n" ) : null;
+			list( $args )  = self::changed( 'ab-it-inaktiv', '1.1.0', array(), $then );
+			$calls         = self::wporg();
+			list( , $run ) = self::begun( $args );
+			$run_id        = (int) $run['run_id'];
+			self::assertSame( 'done', self::next( $run_id )['step']['state'] );
+			$failed = self::next( $run_id );
+			self::assertIsArray( $failed, is_wp_error( $failed ) ? $failed->get_error_code() . ': ' . $failed->get_error_message() : '' );
+			self::assertSame( array( 2, 'failed', 'code:store_web' ), array( $failed['step']['seq'], $failed['step']['state'], $failed['step']['result']['code'] ) );
+			self::assertSame( array(), $calls->wporg->calls, 'Nothing fetched.' );
+			$says = 'The plugin ab-it-inaktiv is not staged (code:store_web), so it is not swapped; nothing of this site changed. ' . ( 'server_config' === $why ? sprintf( self::STORE_CONFIG, '.htaccess' ) : self::STORE_PHP );
+			self::assertSame( $says, $failed['step']['result']['message'] );
+			self::assertSame( $says . ' The run goes on with the next step (action=next).', $failed['next'] );
+		} finally {
+			self::store_beside();
+		}
+	}
+
+	/**
+	 * Prüft: a store in the uploads whose self-check, made anew after the
+	 * stage of a unit, no longer proves the PHP files below stage and
+	 * backups refuses the place of the backup in the swap (put_tree(),
+	 * code:store_web); over wp_site_push action=next the answer is the text
+	 * of the store with the sentence of the swap after it, the step stays
+	 * planned and the old version is at the target as it was.
+	 * Sonst: a person would ask the host for a folder beside WordPress or
+	 * try again in a day, as the text said before, which this site does not
+	 * take, and the plugin would stay old.
+	 */
+	public function testASwapWhoseStoreLostThePhpProofSinceTheStageNamesTheWayOfTheStoreAndOfTheSwap(): void {
+		self::uploads_store( true );
+		try {
+			list( $run_id, , $target ) = self::ready_to_swap();
+			$before                    = self::digest( $target );
+			self::uploads_store( false );
+			$says = self::refused( self::swap_with( $run_id, array() ), 'code:store_web' );
+			self::assertSame( self::STORE_PHP . ' So the plugin ab-it-aktiv is not swapped. Call action=next again; where it keeps failing, abort the run (wp_site_push action=abort) and plan again.', $says );
+			self::assertSame( 'planned', self::step( $run_id, 3 )['state'] );
+			self::assertSame( $before, self::digest( $target ), 'The old version at the target, as it was.' );
+		} finally {
+			self::store_beside();
+		}
 	}
 
 	/**

@@ -7742,9 +7742,6 @@ msgstr "Esta versión crea paquetes del inventario y del entorno del sitio de st
 msgid "No package was made: PHP has no source of random bytes on this server. Ask the host to check the PHP installation, then call again."
 msgstr "No se ha creado ningún paquete: PHP no tiene ninguna fuente de bytes aleatorios en este servidor. Pide al hosting que compruebe la instalación de PHP y después vuelve a llamar."
 
-msgid "The index of the identities this series of packages began with is no longer in the protected store of this site (it is kept with a package of the series, a day), so the series does not go on. Begin a new series: call wp_site_export without a cursor."
-msgstr "El índice de las identidades con el que empezó esta serie de paquetes ya no está en el almacén protegido de este sitio (se conserva con un paquete de la serie, un día), así que la serie no continúa. Empieza una serie nueva: llama a wp_site_export sin cursor."
-
 msgid "A package of objects is made for one report: pass report_hash, the 64 hex characters wp_site_diff gave on the production site, so the package is read for that report only."
 msgstr "Un paquete de objetos se crea para un único informe: indica report_hash, los 64 caracteres hexadecimales que dio wp_site_diff en el sitio de producción, para que el paquete se lea solo para ese informe."
 
@@ -7773,9 +7770,6 @@ msgstr "refs[%d] no es un adjunto de este sitio de staging: un paquete de medios
 
 msgid "The takeover knows no kind attachment in this version, so no package of media is made. Update AlphaBridge MCP on both sites to the same version, then call again."
 msgstr "En esta versión el traspaso no conoce el tipo attachment, así que no se crea ningún paquete de medios. Actualiza AlphaBridge MCP a la misma versión en ambos sitios y después vuelve a llamar."
-
-msgid "No file of the attachments named could be packed: each was withheld, does not read whole, or is too large for one package (see media). Check those attachments in the media library of this site, or pass others in refs."
-msgstr "No se ha podido empaquetar ningún archivo de los adjuntos indicados: cada uno se ha retenido, no se lee completo o es demasiado grande para un paquete (consulta media). Comprueba esos adjuntos en la biblioteca de medios de este sitio o indica otros en refs."
 
 msgid "The package could not be compressed. Ask the host to enable the zlib extension of PHP, then call again."
 msgstr "No se ha podido comprimir el paquete. Pide al hosting que active la extensión zlib de PHP y después vuelve a llamar."
@@ -7834,9 +7828,6 @@ msgstr "No se ha creado ningún paquete: el valor al que está vinculado un paqu
 msgid "The takeover from a staging site works between two single sites, and this site is part of a multisite network (where it keeps no tables of the takeover). Use a staging site and a production site that are single installations, or move content on the network with wp_export_content."
 msgstr "El traspaso desde un sitio de staging funciona entre dos sitios individuales, y este sitio forma parte de una red multisitio (donde no tiene tablas del traspaso). Usa un sitio de staging y un sitio de producción que sean instalaciones individuales, o mueve el contenido dentro de la red con wp_export_content."
 
-msgid "This site keeps no package of that id made by this account: packages are kept a day, and each account reads its own. Make a new one with wp_site_export."
-msgstr "Este sitio no conserva ningún paquete con ese id creado por esta cuenta: los paquetes se conservan un día y cada cuenta lee los suyos. Crea uno nuevo con wp_site_export."
-
 msgid "The package was made for another pair, with another key of this staging site or by an older version of this plugin: the pair or the role was confirmed again since, or the plugin was updated, so it was discarded. Make a new one with wp_site_export."
 msgstr "El paquete se creó para otro par, con otra clave de este sitio de staging o con una versión anterior de este plugin: desde entonces se volvió a confirmar el par o el rol, o se actualizó el plugin, así que se ha descartado. Crea uno nuevo con wp_site_export."
 
@@ -7866,10 +7857,6 @@ msgid "A package is named by the 32 hex characters wp_site_export named it with.
 msgstr "Un paquete se nombra con los 32 caracteres hexadecimales con los que lo nombró wp_site_export. Indica el package_id tal como lo dio el sitio de staging."
 
 #, php-format
-msgid "This site holds no package %s taken over by this account over this connection (packages are kept a day, and each belongs to the account and connection that began it). Take it over first: call wp_site_export on the staging site, then wp_site_import_chunk here with the package_id, manifest and purpose it gives, until complete is true."
-msgstr "Este sitio no tiene ningún paquete %s recibido por esta cuenta a través de esta conexión (los paquetes se conservan un día, y cada uno pertenece a la cuenta y la conexión que lo empezaron). Recíbelo primero: llama a wp_site_export en el sitio de staging y después aquí a wp_site_import_chunk con el package_id, el manifest y el purpose que dé, hasta que complete sea true."
-
-#, php-format
 msgid "This site holds the package %1$s for another purpose than %2$s, so it is not read as one: a package of the inventory goes in packages, a package of the environment in environment, a package of objects in the objects of a run. Pass it where it belongs, or fetch a package of %2$s: call wp_site_export on the staging site with purpose=%2$s, then wp_site_import_chunk here with the same purpose."
 msgstr "Este sitio tiene el paquete %1$s para otro propósito que %2$s, así que no se lee como tal: un paquete del inventario va en packages, un paquete del entorno en environment, un paquete de objetos en los objetos de una ejecución. Indícalo donde corresponde, u obtén un paquete de %2$s: llama a wp_site_export en el sitio de staging con purpose=%2$s y después aquí a wp_site_import_chunk con el mismo purpose."
 
@@ -7880,9 +7867,6 @@ msgstr "El rol de este sitio, su par o la clave confirmada del sitio de staging 
 #, php-format
 msgid "The package %s is not complete on this site yet, so it is not read. Hand over or fetch its missing chunks with wp_site_import_chunk until it answers complete true, then call again."
 msgstr "El paquete %s aún no está completo en este sitio, así que no se lee. Entrega u obtén sus fragmentos que faltan con wp_site_import_chunk hasta que responda complete true y después vuelve a llamar."
-
-msgid "This site holds no package of that id begun by this account over this connection yet: the first call brings its manifest. Pass manifest and purpose as wp_site_export gave them on the staging site."
-msgstr "Este sitio aún no tiene ningún paquete con ese id empezado por esta cuenta a través de esta conexión: la primera llamada trae su manifiesto. Indica manifest y purpose tal como los dio wp_site_export en el sitio de staging."
 
 msgid "This site held the package for a purpose this version does not take (it takes purpose=inventory, purpose=env, purpose=objects, purpose=media and purpose=code), so what arrived of it was removed. Call again with the manifest and purpose as wp_site_export gave them on the staging site."
 msgstr "Este sitio tenía el paquete para un propósito que esta versión no admite (admite purpose=inventory, purpose=env, purpose=objects, purpose=media y purpose=code), así que se ha eliminado lo que había llegado de él. Vuelve a llamar con el manifest y el purpose tal como los dio wp_site_export en el sitio de staging."
@@ -9213,17 +9197,11 @@ msgstr "Una propuesta empieza con paquetes: los package_ids del inventario del s
 msgid "The role of this site, its pair, the confirmed key of the staging site or the version of the canonical form changed since this proposal was made, so it holds no more. Propose again: call wp_site_pairs with action=propose and the packages of a fresh inventory of the staging site."
 msgstr "El rol de este sitio, su par, la clave confirmada del sitio de staging o la versión de la forma canónica han cambiado desde que se hizo esta propuesta, así que ya no es válida. Vuelve a proponer: llama a wp_site_pairs con action=propose y los paquetes de un inventario nuevo del sitio de staging."
 
-msgid "This proposal expired: it holds as long as the packages it was made from (a day at most). Propose again: export the inventory on the staging site (wp_site_export), take it over here (wp_site_import_chunk), then call wp_site_pairs with action=propose."
-msgstr "Esta propuesta ha caducado: es válida mientras lo sean los paquetes a partir de los que se hizo (como mucho un día). Vuelve a proponer: exporta el inventario en el sitio de staging (wp_site_export), traspásalo aquí (wp_site_import_chunk) y después llama a wp_site_pairs con action=propose."
-
 msgid "Object pairs are not available on a multisite installation: the takeover from a staging site works between single sites. Use a single site as the production site."
 msgstr "Los pares de objetos no están disponibles en una instalación multisitio: el traspaso desde un sitio de staging funciona entre sitios únicos. Usa un sitio único como sitio de producción."
 
 msgid "This site has no confirmed key of a staging site, so it has no object pairs with one. Ask the person to fetch the key of the staging site, or enter its pairing code, and confirm it on the page AlphaBridge → Staging of this site; then call again."
 msgstr "Este sitio no tiene ninguna clave confirmada de un sitio de staging, así que no tiene pares de objetos con uno. Pide a la persona que obtenga la clave del sitio de staging, o que introduzca su código de emparejamiento, y que la confirme en la página AlphaBridge → Staging de este sitio; después vuelve a llamar."
-
-msgid "This site holds no proposal of that id (a proposal is kept a day at most). Propose again: call wp_site_pairs with action=propose and the packages of the inventory of the staging site."
-msgstr "Este sitio no tiene ninguna propuesta con ese id (una propuesta se conserva como mucho un día). Vuelve a proponer: llama a wp_site_pairs con action=propose y los paquetes del inventario del sitio de staging."
 
 msgid "This proposal belongs to another account or connection, and only the one that made it goes on with it or confirms it. Propose again over this connection: call wp_site_pairs with action=propose and the packages of the inventory of the staging site."
 msgstr "Esta propuesta pertenece a otra cuenta o conexión, y solo la que la hizo la continúa o la confirma. Vuelve a proponer por esta conexión: llama a wp_site_pairs con action=propose y los paquetes del inventario del sitio de staging."
@@ -9455,12 +9433,6 @@ msgstr "Este informe pertenece a otra cuenta o conexión, y solo la que lo creó
 
 msgid "The role of this site, its pair, the confirmed key of the staging site or the version of the comparison data changed since this report was made, so it holds no more. Make a new report: call wp_site_diff with the packages of a fresh inventory of the staging site."
 msgstr "El rol de este sitio, su par, la clave confirmada del sitio de staging o la versión de los datos de comparación han cambiado desde que se creó este informe, así que ya no es válido. Crea un informe nuevo: llama a wp_site_diff con los paquetes de un inventario nuevo del sitio de staging."
-
-msgid "This report expired: it holds as long as the packages it was made from (a day at most). Export the inventory on the staging site again (wp_site_export), take it over here (wp_site_import_chunk), then call wp_site_diff with the packages."
-msgstr "Este informe ha caducado: es válido mientras lo sean los paquetes a partir de los que se creó (como mucho un día). Vuelve a exportar el inventario en el sitio de staging (wp_site_export), traspásalo aquí (wp_site_import_chunk) y después llama a wp_site_diff con los paquetes."
-
-msgid "This site holds no report of that id (a report is kept a day at most, and a new one of the same connection replaces it). Make a report: call wp_site_diff with the packages of the inventory of the staging site."
-msgstr "Este sitio no tiene ningún informe con ese id (un informe se conserva como mucho un día, y uno nuevo de la misma conexión lo sustituye). Crea un informe: llama a wp_site_diff con los paquetes del inventario del sitio de staging."
 
 msgid "The files of this report are not as one call after the other wrote them (two calls went on with it at once, or a file was changed in the protected store). Make a new report: call wp_site_diff with the packages of the inventory of the staging site, and go on with one call at a time."
 msgstr "Los archivos de este informe no están como los escribieron las llamadas una tras otra (dos llamadas lo continuaron a la vez, o se cambió un archivo en el almacén protegido). Crea un informe nuevo: llama a wp_site_diff con los paquetes del inventario del sitio de staging, y continúa con una sola llamada a la vez."
@@ -10593,9 +10565,6 @@ msgstr "Los archivos bajo uploads fuera de las listas de archivos de los adjunto
 
 msgid "Nothing was written on either site."
 msgstr "No se ha escrito nada en ninguno de los dos sitios."
-
-msgid "Nothing is paired yet."
-msgstr "Todavía no hay nada emparejado."
 
 msgid "The name is the name of a credential (B9): never compared, never packed, counted."
 msgstr "El nombre es el nombre de una credencial (B9): nunca se compara ni se empaqueta, se cuenta."

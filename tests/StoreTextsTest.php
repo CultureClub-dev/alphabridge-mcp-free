@@ -47,12 +47,8 @@ final class StoreTextsTest extends TestCase {
 		'The package was opened for %1$d bytes and holds %2$d; this file (%3$d bytes) would take it past them. Use a package opened with the size it needs.',
 		'The protected store is no longer in the place this request chose: another request moved it, because that place could not be used any more. Nothing was read or written. Call it again.',
 		'The protection of the store is not proved any more: a later check failed, or the last proof is older than a day. Nothing was read or written. Call it again over the web, through the MCP endpoint or in wp-admin: that request checks the store anew.',
-		'The run needs %1$d bytes, other runs have booked %2$d, and %3$d must stay free, but the disk of the protected store has %4$d free. Nothing was written. Ask the host for more disk space, or wait until packages and reports are removed (a day after they were made), then try again.',
-		'This account has %1$d open exports, the most one account keeps at a time (%2$d). An export counts until it is removed, a day after it was made, or later while a run that is not closed uses it. Wait until one is removed, or use one of them; an administrator can raise the number with the filter ab_mcp_store_max_exports.',
 		'This group holds a file of that name already, and a file of the protected store is written once. Use another name for it.',
-		'This package (%1$d bytes) would take the open packages of this site past %2$d bytes; they hold %3$d. Send it in smaller packages, or wait until one is removed (a day after it was made); an administrator can raise the limit with the filter ab_mcp_store_max_bytes.',
 		'This site does not say how much space its disk has free (disk_free_space() gives no answer), so no run books its space and none starts. Ask the host to allow disk_free_space() for PHP, then try again.',
-		'This site has %1$d open packages, the most it keeps at a time (%2$d). A package counts until it is removed, a day after it was made, or later while a run that is not closed uses it. Wait until one is removed; an administrator can raise the number with the filter ab_mcp_store_max_packages.',
 	);
 
 	/**

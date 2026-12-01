@@ -163,6 +163,9 @@ final class ReadDeadlineTest extends TestCase {
 	/** What the swap answers after the stop of a reading (AB_MCP_Sync_Code_Swap::signed_stage(), read_deadline()), after its text. */
 	private const SWAP_TAIL = ' So the plugin ab-it-frist is not swapped. Call action=next again; where it keeps failing, abort the run (wp_site_push action=abort) and plan again.';
 
+	/** The refusal of a package this account cannot read here (AB_MCP_Sync_Import::taken()). */
+	private const TAKEN = 'This account can read no package %s taken over here over this connection. The reason can be that this account did not take it over here over this connection (a package belongs to the account and connection that began its takeover), that its takeover broke off at its beginning, that it was removed, or that it cannot be read here. Take it over: on the staging site, call wp_site_export with this package_id while that site still gives it, or make a new package there; then call wp_site_import_chunk here with the package_id, manifest and purpose that call gave, with report_hash for objects, media and code, and pass the chunks (fetch, or chunk and data from wp_site_export_chunk) until complete is true. A new package has a new id: a report, proposal or run that names the old id does not take the new one, so make that anew with the new id.';
+
 	/**
 	 * The gates of each reading in time (DeadlineClock): each gate with how
 	 * often the reading asks it, in the order it first asks it, from a run
@@ -1762,7 +1765,7 @@ final class ReadDeadlineTest extends TestCase {
 	}
 
 	public function testAPackageThisSiteDoesNotHoldIsUnknownInTimeAndTheStopWhenLateAfterTheSearch(): void {
-		$this->refusedInTimeAndStoppedWhenLate( 'missing', 'ab_mcp_sync_import_unknown', 'This site holds no package', 'AB_MCP_Sync_Import::find#2' );
+		$this->refusedInTimeAndStoppedWhenLate( 'missing', 'ab_mcp_sync_import_unknown', sprintf( self::TAKEN, self::$series['missing'][0] ), 'AB_MCP_Sync_Import::find#2' );
 	}
 
 	public function testAPackageNoLongerValidIsExpiredInTimeAndTheStopWhenLateBeforeItsSignatureIsChecked(): void {

@@ -156,7 +156,8 @@ final class AB_MCP_Store_Budget {
 			if ( $exports >= $max_exports ) {
 				return new WP_Error(
 					'ab_mcp_store_quota',
-					sprintf( 'This account has %1$d open exports, the most one account keeps at a time (%2$d). An export counts until it is removed, a day after it was made, or later while a run that is not closed uses it. Wait until one is removed, or use one of them; an administrator can raise the number with the filter ab_mcp_store_max_exports.', $exports, $max_exports ),
+					/* translators: 1: open exports of this account, 2: the most one account keeps at a time. */
+					sprintf( __( 'This account has %1$d open exports, the most one account keeps at a time (%2$d). An export counts until it is removed, normally a day after it was made, sooner in some cases; the packages of one series count as one export. Unless the limit is 0, try again later. If you still have the package_id of an export this account made in the last day, and the pairing of this site has not changed since, wp_site_export with that package_id gives you that package again without a new export. An administrator sets the number with the filter ab_mcp_store_max_exports; at 0, no export can be made.', 'alphabridge-mcp' ), $exports, $max_exports ),
 					array(
 						'open'  => $exports,
 						'limit' => $max_exports,
@@ -171,7 +172,8 @@ final class AB_MCP_Store_Budget {
 		if ( $open >= $max_packages ) {
 			return new WP_Error(
 				'ab_mcp_store_quota',
-				sprintf( 'This site has %1$d open packages, the most it keeps at a time (%2$d). A package counts until it is removed, a day after it was made, or later while a run that is not closed uses it. Wait until one is removed; an administrator can raise the number with the filter ab_mcp_store_max_packages.', $open, $max_packages ),
+				/* translators: 1: packages that count toward the limit, 2: the most this site keeps at a time. */
+				sprintf( __( 'This site has %1$d packages that count toward its limit, the most it keeps at a time (%2$d). A package counts until it is removed or, for a package this site takes over, until it has arrived whole; the exports of one series count as one package. Packages are removed over time: normally a day after this site opened them, sooner in some cases, later while a run that is not closed still uses them. If this site is taking over a package, sending its remaining chunks with wp_site_import_chunk ends its count; otherwise, unless the limit is 0, try again later. An administrator sets the number with the filter ab_mcp_store_max_packages; at 0, this site opens no package.', 'alphabridge-mcp' ), $open, $max_packages ),
 				array(
 					'open'  => $open,
 					'limit' => $max_packages,
@@ -185,7 +187,8 @@ final class AB_MCP_Store_Budget {
 		if ( $bytes + $declared > $max_bytes ) {
 			return new WP_Error(
 				'ab_mcp_store_quota',
-				sprintf( 'This package (%1$d bytes) would take the open packages of this site past %2$d bytes; they hold %3$d. Send it in smaller packages, or wait until one is removed (a day after it was made); an administrator can raise the limit with the filter ab_mcp_store_max_bytes.', $declared, $max_bytes, $bytes ),
+				/* translators: 1: bytes this package needs, 2: the limit in bytes, 3: bytes the packages this site keeps take already. */
+				sprintf( __( 'This package needs %1$d bytes, and the packages this site keeps take %3$d bytes already, each counted with the size declared when it was opened, closed ones included; together that passes the limit of %2$d bytes. Packages are removed over time: normally a day after this site opened them, sooner in some cases, later while a run that is not closed still uses them; if this package alone fits the limit, try again later. A smaller package helps only if it and the packages this site keeps fit the limit together; for objects, media and code it needs a new export with fewer refs on the site that makes it, and a package of the inventory or of the environment cannot be made smaller. An administrator sets the limit with the filter ab_mcp_store_max_bytes; at 0, this site takes no package.', 'alphabridge-mcp' ), $declared, $max_bytes, $bytes ),
 				array(
 					'declared' => $declared,
 					'open'     => $bytes,
@@ -236,7 +239,8 @@ final class AB_MCP_Store_Budget {
 				if ( $others + $bytes + self::RESERVE > $free ) {
 					return new WP_Error(
 						'ab_mcp_store_space',
-						sprintf( 'The run needs %1$d bytes, other runs have booked %2$d, and %3$d must stay free, but the disk of the protected store has %4$d free. Nothing was written. Ask the host for more disk space, or wait until packages and reports are removed (a day after they were made), then try again.', $bytes, $others, self::RESERVE, (int) $free ),
+						/* translators: 1: bytes the run needs, 2: bytes other runs have booked, 3: bytes that must stay free, 4: free bytes of the disk. */
+						sprintf( __( 'No space was booked for this run: it needs %1$d bytes, other runs have booked %2$d, and %3$d must stay free, but the disk of the protected store has %4$d bytes free. No booking was written. Ask the host for more disk space, or wait until packages and reports this site keeps are removed; then call wp_site_push again with action=plan.', 'alphabridge-mcp' ), $bytes, $others, self::RESERVE, (int) $free ),
 						array(
 							'needed' => $bytes,
 							'others' => $others,

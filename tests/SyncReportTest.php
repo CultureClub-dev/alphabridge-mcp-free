@@ -67,6 +67,9 @@ final class SyncReportTest extends TestCase {
 
 	use SyncTrustSites;
 
+	/** The refusal of a report this site cannot read (AB_MCP_Sync_Report::unknown()). */
+	private const REPORT = 'This site has no report of that id that can be read here: no id was passed or it is not one, a newer report of the same connection took its place, it was removed, it was never made whole, or it cannot be read here. If you have a newer report of this connection, go on with that one: making a report takes its place. Otherwise make a report: call wp_site_diff with the packages of an inventory of the staging site that this site has taken over and that is still good, and, if the report had an environment, the packages of an environment that is still good in environment; if the inventory or the environment has expired, make it anew there with wp_site_export (purpose=inventory, purpose=env) and take it over here with wp_site_import_chunk first. Call wp_site_diff with the report_id until it answers done true, then plan with wp_site_push (action=plan) and that report_id. Packages of objects and media taken over for an earlier report fit only a report with the same report_hash.';
+
 	protected function setUp(): void {
 		ab_test_reset();
 		AB_MCP_Sync_Kinds::reset();
@@ -1204,7 +1207,7 @@ final class SyncReportTest extends TestCase {
 		$msg = self::refused( AB_MCP_Tools_Staging::site_diff( array( 'packages' => array( 'x' ) ) ), 'ab_mcp_sync_import_package' );
 		self::assertStringContainsString( 'Direct link:', $msg, 'The refusal of a manifest with the way of the page.' );
 		foreach ( array( 'x', str_repeat( 'g', 32 ), str_repeat( 'A', 32 ), 5 ) as $id ) {
-			self::refused( AB_MCP_Tools_Staging::site_diff( array( 'report_id' => $id ) ), 'ab_mcp_sync_report_unknown' );
+			self::assertSame( self::REPORT, self::refused( AB_MCP_Tools_Staging::site_diff( array( 'report_id' => $id ) ), 'ab_mcp_sync_report_unknown' ) );
 		}
 	}
 

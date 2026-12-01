@@ -382,7 +382,7 @@ final class AB_MCP_Sync_Import {
 		}
 		if ( null === $found ) {
 			/* translators: %s: id of the package (package_id). */
-			return new WP_Error( 'ab_mcp_sync_import_unknown', sprintf( __( 'This site holds no package %s taken over by this account over this connection (packages are kept a day, and each belongs to the account and connection that began it). Take it over first: call wp_site_export on the staging site, then wp_site_import_chunk here with the package_id, manifest and purpose it gives, until complete is true.', 'alphabridge-mcp' ), $package_id ) );
+			return new WP_Error( 'ab_mcp_sync_import_unknown', sprintf( __( 'This account can read no package %s taken over here over this connection. The reason can be that this account did not take it over here over this connection (a package belongs to the account and connection that began its takeover), that its takeover broke off at its beginning, that it was removed, or that it cannot be read here. Take it over: on the staging site, call wp_site_export with this package_id while that site still gives it, or make a new package there; then call wp_site_import_chunk here with the package_id, manifest and purpose that call gave, with report_hash for objects, media and code, and pass the chunks (fetch, or chunk and data from wp_site_export_chunk) until complete is true. A new package has a new id: a report, proposal or run that names the old id does not take the new one, so make that anew with the new id.', 'alphabridge-mcp' ), $package_id ) );
 		}
 		$expect = $found['expect'];
 		if ( ! is_array( $expect ) || ! isset( $expect['purpose'] ) || $purpose !== $expect['purpose'] ) {
@@ -563,7 +563,7 @@ final class AB_MCP_Sync_Import {
 		}
 		if ( null === $found ) {
 			if ( null === $expect ) {
-				return new WP_Error( 'ab_mcp_sync_import_unknown', __( 'This site holds no package of that id begun by this account over this connection yet: the first call brings its manifest. Pass manifest and purpose as wp_site_export gave them on the staging site.', 'alphabridge-mcp' ) );
+				return new WP_Error( 'ab_mcp_sync_import_unknown', __( 'This account has no package of that id begun here over this connection that can be read, so this call has nothing to go on with: the first call of a takeover brings the manifest. Pass package_id, manifest and purpose as wp_site_export gave them on the staging site, with report_hash for objects, media and code, then pass the chunks until complete is true. If the manifest has expired (a day after the export), make the package anew there with wp_site_export and take over its new package_id.', 'alphabridge-mcp' ) );
 			}
 			$checked = AB_MCP_Sync_Manifest::verify( $a['manifest'], $expect );
 			if ( is_wp_error( $checked ) ) {

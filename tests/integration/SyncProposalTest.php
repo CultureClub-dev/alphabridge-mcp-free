@@ -54,11 +54,24 @@ use WP_Error;
 require_once AB_MCP_DIR . 'includes/sync/class-sync-import.php';
 require_once AB_MCP_DIR . 'includes/sync/class-sync-pairs-tool.php';
 require_once AB_MCP_DIR . 'includes/tools/class-tools-staging.php';
+require_once __DIR__ . '/support/class-it-store-calls.php';
 
 final class SyncProposalTest extends TestCase {
 
 	/** The date every page of these tests carries, on both sites. */
 	private const DATE = '2026-10-01 10:00:00';
+
+	/** The refusal of a series whose index of identities cannot be read (AB_MCP_Sync_Export::make()). */
+	private const INDEX = 'The index of the identities this series of packages began with could not be read from the protected store of this site: it is gone, it cannot be read there, or the store cannot be reached now. So the series does not go on. Begin the series anew: call wp_site_export with purpose=inventory and no cursor. If the protected store refuses that call as well, follow the way its message names.';
+
+	/** The refusal of a package this account cannot read here (AB_MCP_Sync_Import::taken()). */
+	private const TAKEN = 'This account can read no package %s taken over here over this connection. The reason can be that this account did not take it over here over this connection (a package belongs to the account and connection that began its takeover), that its takeover broke off at its beginning, that it was removed, or that it cannot be read here. Take it over: on the staging site, call wp_site_export with this package_id while that site still gives it, or make a new package there; then call wp_site_import_chunk here with the package_id, manifest and purpose that call gave, with report_hash for objects, media and code, and pass the chunks (fetch, or chunk and data from wp_site_export_chunk) until complete is true. A new package has a new id: a report, proposal or run that names the old id does not take the new one, so make that anew with the new id.';
+
+	/** The refusal of a proposal this site cannot read (AB_MCP_Sync_Proposal::unknown()). */
+	private const PAIRS = 'This site has no proposal of that id that can be read here: no id was passed or it is not one, a newer proposal of the same connection took its place, it was removed, it was never made whole, or it cannot be read here. If you have a newer proposal of this connection, go on with that one: proposing again takes its place. Otherwise propose again: call wp_site_pairs with action=propose and the packages of an inventory of the staging site that this site has taken over and that is still good, and, if the proposal had an environment, the packages of an environment that is still good in environment. If the inventory or the environment has expired, make it anew there with wp_site_export (purpose=inventory, purpose=env) and take it over here with wp_site_import_chunk first.';
+
+	/** The refusal of a proposal whose day is over (AB_MCP_Sync_Proposal::find()). */
+	private const EXPIRED = 'This proposal expired: it holds as long as the packages it was made from (a day at most). Propose again: on the staging site export the inventory anew (wp_site_export with purpose=inventory), and the environment with purpose=env if the proposal had one; take each package over here (wp_site_import_chunk); then call wp_site_pairs with action=propose, the new packages and, if there are any, the new packages of the environment in environment.';
 
 	/** @var string|null DOCUMENT_ROOT before the case. */
 	private $docroot_before;
@@ -502,6 +515,7 @@ final class SyncProposalTest extends TestCase {
 		self::assertSame( 'live_only', self::entry_of( $answer['entries'], 'live-new' )['category'] );
 		self::assertStringNotContainsString( '"hash"', (string) json_encode( $answer ), 'No hash in an answer.' );
 		self::assertSame( array(), self::pair_rows(), 'A proposal pairs nothing.' );
+		self::assertStringStartsWith( 'This answer paired nothing. Show the entries to the person.', $answer['next'] );
 
 		$args    = array(
 			'action'      => 'confirm',
@@ -536,6 +550,11 @@ final class SyncProposalTest extends TestCase {
 		self::assertSame( $by[ $a['about'] ]['base_live'], $by[ $a['about'] ]['base_staging'], 'Equal: one base on both sides.' );
 		self::assertSame( array( $b['contact'], 'unclear' ), array( $by[ $a['contact'] ]['staging_ref'], $by[ $a['contact'] ]['state'] ) );
 		self::assertNotSame( $by[ $a['contact'] ]['base_live'], $by[ $a['contact'] ]['base_staging'] );
+
+		// The proposal paged after a confirmation from it (T2b-13): next says what this answer did.
+		$paged = self::tool( 'a', 'wp_site_pairs', array( 'action' => 'propose', 'proposal_id' => $answer['proposal_id'] ) );
+		self::assertIsArray( $paged, is_string( $paged ) ? $paged : '' );
+		self::assertStringStartsWith( 'This answer paired nothing. Show the entries to the person.', $paged['next'] );
 
 		// Replay: the same token meets the pairs it made, and makes none twice.
 		$again = self::tool( 'a', 'wp_site_pairs', $args + array( 'confirm_token' => $preview['confirm_token'] ) );
@@ -986,8 +1005,8 @@ final class SyncProposalTest extends TestCase {
 		}
 		$gid = self::head( array( 'expires' => time() + 3600 ) );
 		self::assertNotSame( 'ab_mcp_sync_pairs_stale', self::here( array( 'action' => 'propose', 'proposal_id' => $gid ) )->get_error_code(), 'The same head as it should be is no stale one.' );
-		self::refused( self::here( array( 'action' => 'propose', 'proposal_id' => self::head( array( 'format' => 'other/1' ) ) ) ), 'ab_mcp_sync_pairs_unknown' );
-		self::refused( self::here( array( 'action' => 'propose', 'proposal_id' => self::head( array(), 'other' ) ) ), 'ab_mcp_sync_pairs_unknown' );
+		self::assertSame( self::PAIRS, self::refused( self::here( array( 'action' => 'propose', 'proposal_id' => self::head( array( 'format' => 'other/1' ) ) ) ), 'ab_mcp_sync_pairs_unknown' ) );
+		self::assertSame( self::PAIRS, self::refused( self::here( array( 'action' => 'propose', 'proposal_id' => self::head( array(), 'other' ) ) ), 'ab_mcp_sync_pairs_unknown' ) );
 		self::refused( self::here( array( 'action' => 'propose', 'proposal_id' => self::head( array( 'connection' => hash( 'sha256', 'x' ) ) ) ) ), 'ab_mcp_sync_pairs_foreign' );
 	}
 
@@ -1955,6 +1974,54 @@ final class SyncProposalTest extends TestCase {
 		self::b( array( array( 'op' => 'store_remove', 'area' => 'out', 'gid' => $packages[ $first ]['package_id'], 'as' => 'gone' ) ) );
 		$refused = $run( $packages[ $first + 1 ]['cursor'] );
 		self::assertSame( 'ab_mcp_sync_export_index', $refused['code'] ?? null, (string) json_encode( $refused ) );
+		self::assertSame( self::INDEX, $refused['message'] );
+		self::assertArrayHasKey( 'package_id', $run( null ), 'The way of the text: the series begun anew without a cursor.' );
+	}
+
+	/**
+	 * Prüft: a series whose index of identities lies in the protected store,
+	 * but whose group the store cannot read now (a read error of its record,
+	 * through the seam of the store), is refused over wp_site_export with
+	 * ab_mcp_sync_export_index and the text that names the cases without
+	 * claiming one of them, and the new series; that series is made, and
+	 * once the store reads the group again, the same cursor goes on.
+	 * Sonst: a person would read that the index is gone where a read error
+	 * of the host holds it back, and would not know that the series can go
+	 * on once the store reads again.
+	 */
+	public function testASeriesWhoseIndexCannotBeReadIsRefusedWithoutClaimingItIsGone(): void {
+		// A as the staging site of B, in this process (the seam of its store here).
+		\AB_MCP_Settings::set( \AB_MCP_Site_Mode::KEY, \AB_MCP_Site_Mode::FULL );
+		$saved = AB_MCP_Staging::save( 'staging', AB_MCP_IT_Sites::url( 'b' ), 'production', self::admin(), 'form' );
+		self::assertIsArray( $saved, is_wp_error( $saved ) ? $saved->get_error_message() : '' );
+		// The first package builds the index and keeps it; the second takes it up from there.
+		$first = AB_MCP_Sync_Export::make( 'inventory', null, 8 );
+		self::assertIsArray( $first, is_wp_error( $first ) ? $first->get_error_message() : '' );
+		$second = AB_MCP_Sync_Export::make( 'inventory', $first['cursor'], 8 );
+		self::assertIsArray( $second, is_wp_error( $second ) ? $second->get_error_message() : '' );
+		self::assertNotNull( $second['cursor'], 'The series goes on after the second package.' );
+		$group = AB_MCP_Protected_Store::root() . '/out/' . \AB_MCP_Payload_File::name( 'group|out|' . $first['package_id'], AB_MCP_Protected_Store::install_id(), '' );
+		self::assertNotSame( array(), glob( $group . '/index-*' ), 'The index lies in the group of the first package.' );
+		$next        = array(
+			'purpose' => 'inventory',
+			'cursor'  => $second['cursor'],
+		);
+		$calls       = new \AB_MCP_IT_Store_Calls();
+		$calls->fail = array( 'read' => array( $group . '.json' ) );
+		\AB_MCP_Test_Seam::install( AB_MCP_Protected_Store::class, 'naht_protected_store', $calls );
+		try {
+			$said = AB_MCP_Tools_Staging::site_export( $next );
+		} finally {
+			\AB_MCP_Test_Seam::restore_all();
+		}
+		self::assertSame( self::INDEX, self::refused( $said, 'ab_mcp_sync_export_index' ) );
+		self::assertContains( array( 'read', $group . '.json' ), $calls->failed );
+		self::assertSame( array( $group . '.json' ), array_values( array_unique( array_column( $calls->failed, 1 ) ) ), 'The record of the group of the index alone was not read.' );
+		self::assertNotSame( array(), glob( $group . '/index-*' ), 'The index still lies there.' );
+		$anew = AB_MCP_Tools_Staging::site_export( array( 'purpose' => 'inventory' ) );
+		self::assertIsArray( $anew, is_wp_error( $anew ) ? $anew->get_error_message() : '' );
+		$on = AB_MCP_Tools_Staging::site_export( $next );
+		self::assertIsArray( $on, ( is_wp_error( $on ) ? $on->get_error_message() : '' ) . ' The store reads again: the same cursor goes on.' );
 	}
 
 	public function testAPackageDeclaresTheBytesOfAnIndexOfSomeMegabytes(): void {
@@ -2271,7 +2338,7 @@ final class SyncProposalTest extends TestCase {
 		self::assertNotSame( $whole['proposal_id'], $parts['proposal_id'] );
 
 		// One proposal a connection: the later one removed the earlier one.
-		self::refused( self::here( array( 'action' => 'propose', 'proposal_id' => $whole['proposal_id'] ) ), 'ab_mcp_sync_pairs_unknown' );
+		self::assertSame( self::PAIRS, self::refused( self::here( array( 'action' => 'propose', 'proposal_id' => $whole['proposal_id'] ) ), 'ab_mcp_sync_pairs_unknown' ) );
 
 		// Another connection: over MCP.
 		$over = self::tool( 'a', 'wp_site_pairs', array( 'action' => 'propose', 'proposal_id' => $parts['proposal_id'] ) );
@@ -2382,6 +2449,7 @@ final class SyncProposalTest extends TestCase {
 		$package = self::export_b()[0];
 		$msg     = self::refused( self::here( array( 'action' => 'propose', 'packages' => array( $package['package_id'] ) ) ), 'ab_mcp_sync_import_unknown' );
 		self::assertStringContainsString( 'wp_site_import_chunk', $msg );
+		self::assertSame( sprintf( self::TAKEN, $package['package_id'] ), $msg, 'The reasons and the whole way, as wp_site_pairs gives them.' );
 		$state = AB_MCP_Sync_Import::call(
 			array(
 				'package_id' => $package['package_id'],
@@ -2636,7 +2704,7 @@ final class SyncProposalTest extends TestCase {
 		self::assertIsArray( self::gated( $args ) );
 
 		AB_MCP_Sync_Proposal::$clock = static fn(): int => (int) $answer['expires'];
-		self::assertStringContainsString( 'expired', self::refused( self::gated( $args ), 'ab_mcp_sync_pairs_expired' ) );
+		self::assertSame( self::EXPIRED, self::refused( self::gated( $args ), 'ab_mcp_sync_pairs_expired' ), 'Without environment as well: the way names it only if the proposal had one.' );
 		AB_MCP_Sync_Proposal::$clock = static fn(): int => (int) $answer['expires'] - 1;
 		self::assertIsArray( self::gated( $args ), 'Until it expires.' );
 		AB_MCP_Sync_Proposal::$clock = null;

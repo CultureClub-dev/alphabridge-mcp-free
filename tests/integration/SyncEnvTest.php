@@ -32,6 +32,7 @@ namespace AlphaBridge\Tests\Integration;
 use AB_MCP_IT_Sites;
 use AB_MCP_IT_Sync_Steps;
 use AB_MCP_Protected_Store;
+use AB_MCP_REST_Controller;
 use AB_MCP_Staging;
 use AB_MCP_Sync_Anchor;
 use AB_MCP_Sync_Env;
@@ -39,6 +40,8 @@ use AB_MCP_Sync_Export;
 use AB_MCP_Sync_Import;
 use AB_MCP_Sync_Report;
 use AB_MCP_Sync_Schema;
+use AB_MCP_Tool_Registry;
+use AB_MCP_Tools_Staging;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use WP_Error;
@@ -46,6 +49,7 @@ use WP_Error;
 require_once AB_MCP_DIR . 'includes/sync/class-sync-import.php';
 require_once AB_MCP_DIR . 'includes/sync/class-sync-report.php';
 require_once AB_MCP_DIR . 'includes/sync/class-sync-env.php';
+require_once AB_MCP_DIR . 'includes/tools/class-tools-staging.php';
 
 final class SyncEnvTest extends TestCase {
 
@@ -61,6 +65,12 @@ final class SyncEnvTest extends TestCase {
 		'languages/ab-it-env.mo',
 		'uploads/ab-it-env/loose.txt',
 	);
+
+	/** The refusal of a report whose day is over (AB_MCP_Sync_Report::find()). */
+	private const EXPIRED = 'This report expired: it holds as long as the packages it was made from (a day at most). On the staging site export the inventory anew (wp_site_export with purpose=inventory), and the environment with purpose=env if the report had one; take each package over here (wp_site_import_chunk); then call wp_site_diff with the new packages and, if there are any, the new packages of the environment in environment. A run is then planned with the new report_id.';
+
+	/** The refusal of a report this site cannot read (AB_MCP_Sync_Report::unknown()). */
+	private const REPORT = 'This site has no report of that id that can be read here: no id was passed or it is not one, a newer report of the same connection took its place, it was removed, it was never made whole, or it cannot be read here. If you have a newer report of this connection, go on with that one: making a report takes its place. Otherwise make a report: call wp_site_diff with the packages of an inventory of the staging site that this site has taken over and that is still good, and, if the report had an environment, the packages of an environment that is still good in environment; if the inventory or the environment has expired, make it anew there with wp_site_export (purpose=inventory, purpose=env) and take it over here with wp_site_import_chunk first. Call wp_site_diff with the report_id until it answers done true, then plan with wp_site_push (action=plan) and that report_id. Packages of objects and media taken over for an earlier report fit only a report with the same report_hash.';
 
 	/** @var string|null DOCUMENT_ROOT before the case. */
 	private $docroot_before;
@@ -86,6 +96,7 @@ final class SyncEnvTest extends TestCase {
 		AB_MCP_Protected_Store::forget();
 		AB_MCP_Sync_Report::$env_lines = null;
 		AB_MCP_Sync_Env::$clock        = null;
+		AB_MCP_Sync_Report::$clock     = null;
 		remove_all_filters( 'ab_mcp_redact_keys' );
 		self::unwrite();
 	}
@@ -445,6 +456,19 @@ final class SyncEnvTest extends TestCase {
 		self::assertStringNotContainsString( '"sha256"', (string) json_encode( $answer ), 'No hash in an answer.' );
 		self::assertStringNotContainsString( '"schema"', (string) json_encode( $answer ) );
 		self::assertSame( $before, self::options_of_a(), 'Nothing of the site written.' );
+
+		// Its day over, the report names the way with its environment over wp_site_diff (T2b-4); the way compares it again.
+		$tools = new AB_MCP_Tool_Registry();
+		AB_MCP_Tools_Staging::register( $tools );
+		AB_MCP_Sync_Report::$clock = static fn(): int => (int) $answer['expires'];
+		self::assertSame( self::EXPIRED, self::refused( AB_MCP_REST_Controller::run_tool( 'wp_site_diff', $tools->get( 'wp_site_diff' ), array( 'report_id' => $answer['report_id'] ) ), 'ab_mcp_sync_report_expired' ) );
+		AB_MCP_Sync_Report::$clock = null;
+		// Removed after its day with the packages of its inventory and environment (B1): the way names both anew.
+		AB_MCP_Protected_Store::cleanup( time() + 2 * DAY_IN_SECONDS );
+		self::assertSame( self::REPORT, self::refused( AB_MCP_REST_Controller::run_tool( 'wp_site_diff', $tools->get( 'wp_site_diff' ), array( 'report_id' => $answer['report_id'] ) ), 'ab_mcp_sync_report_unknown' ) );
+		self::b( array( array( 'op' => 'store_cleanup', 'now' => time() + 2 * DAY_IN_SECONDS ) ) );
+		$anew = self::env( self::report( array( 'packages' => self::staged( 'inventory' ), 'environment' => self::staged( 'env', 6 ) ) )['all'] );
+		self::assertSame( self::said( $env['plugin:ab-it-env-version'] ), self::said( $anew['plugin:ab-it-env-version'] ), 'New packages of the inventory and of the environment in environment: the environment is compared again.' );
 	}
 
 	/** The options of A but the records of a call and of this plugin. */

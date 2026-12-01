@@ -1,7 +1,7 @@
 # Grenzen: Code und Dateien (Z8b)
 
 Benannte Grenzen des Austauschs von Code und Dateien (Plan Z8b, Fassung 4i, Abschnitte 6, 8.2 und 14). Angelegt mit
-Zweig 3 (`heikel/z8b-ablage`); Zweig 4 ergänzt die Grenzen des Codepakets und der Bereitstellung; Zweig 5 ergänzt die Grenzen aus E1 und E6, Zweig 6 das Entfernen (E7). Hierher kommen
+Zweig 3 (`heikel/z8b-ablage`); Zweig 4 ergänzt die Grenzen des Codepakets und der Bereitstellung; Zweig 5 ergänzt die Grenzen aus E1 und E6, Zweig 6 das Entfernen (E7); Zweig 5b führt G-3-4 und G-5-2 nach. Hierher kommen
 auch die Grenzkandidaten der Codex-Runden der Zweige: Befunde, die weder den Normalfall noch eine Kernzusage treffen
 (gleichzeitiger Schreiber ohne Sperre, exotische Dateiform, Fehler nur unter Fehlerinjektion), statt einer weiteren
 Runde (`knowledge/conventions.md`, «Heikle Zweige», Punkt 4).
@@ -71,7 +71,10 @@ die dauerhafte Angabe), Quelle, «trifft Normalfall» und Begründung. Wo die Ei
 - **Quelle:** Test `StoreTreesTest::testAnEndOfTheProcessInTheMiddleOfACopyLeavesAHalfTreeThatIsNeverUsed`.
 - **Was:** Endet der Prozess hart mitten im Kopieren, bleibt der halbe Baum in seiner Gruppe, bis die Gruppe nach ihrer
   Aufbewahrung geht. Er wird nie benutzt: `tree()` gibt ihn nur mit dem Hash zurück, den `put_tree()` gab, und den gab
-  es nicht; `put_tree()` legt keinen Baum über ihn. Der Aufrufer nimmt einen anderen Namen oder eine neue Gruppe.
+  es nicht; `put_tree()` legt keinen Baum über ihn. Der Aufrufer nimmt eine neue Gruppe; das geht für beide Arten
+  von Baum, aus einem Ordner und aus einer Datei. Ein anderer Name geht für einen Baum aus einer Datei nicht
+  (`ab_mcp_store_tree_name`: er heisst wie die Datei seiner Einheit); so nennt es seit Zweig 5b auch die Ablehnung
+  `ab_mcp_store_tree_exists` (G-5-2, «Behoben in Zweig 5b»).
 - **Trifft Normalfall:** nein.
 
 ### G-3-5 Schreiber ausserhalb von AlphaBridge
@@ -318,7 +321,8 @@ die dauerhafte Angabe), Quelle, «trifft Normalfall» und Begründung. Wo die Ei
     In diesem Fall rät die Meldung des Stores «try again», der Schritt ist aber beendet (`failed`), und die Meldung
     des Schritts führt zum nächsten Schritt (`action=next`): ein neuer Versuch für diese Einheit geht dann nur über
     einen neuen Lauf. Die Meldung sagt das nicht (Befund K4e Nr. 2, nach dem Code gelesen, ohne eigenen Test;
-    Folgeposten der Fehlerweg-Prüfung des Teils).
+    Folgeposten der Fehlerweg-Prüfung des Teils). In der Prüfrunde von Zweig 5b ist das Ablage Nr. 15; behoben wird
+    es in Zweig 5c (G-5-2, «Ohne Normalfall: Zweig 5c»).
   - Ebenso nach einer Ablehnung von `AB_MCP_Sync_Code_Stage::stage()` selbst (Fable-Prüfstelle 2, C3; Entscheid der
     Lead vom 13.11.2026 18:51): `code:org_unzip` und zwei der drei `code:org_fetch` raten «Try again later, or send the
     unit as a package of code (wp_site_export with purpose=code)», das dritte `code:org_fetch` (wordpress.org gibt das
@@ -354,83 +358,292 @@ die dauerhafte Angabe), Quelle, «trifft Normalfall» und Begründung. Wo die Ei
   bis B7 je Eintrag am Code gelesen, ob er über `wp_site_push` oder die Stufe erreichbar ist (Zeilen am Stand von
   K4g), für A3 bis A10 und B8 nur, dass Code und Wortlaut an der genannten Zeile stehen; keiner der Fälle ist
   nachgestellt.
-- **Auf dem Weg des Tauschs** (B1 bis B7, alle in `includes/class-protected-store.php`): In jedem Fall lehnt die Ablage
+- **Stand nach Zweig 5b** (`heikel/z8b-meldungen`, 30.11.2026): Die Prüfrunde von 5b hat alle 167 Stellen mit einer
+  Meldung in den sieben Dateien der Ablage und des Transports gelesen (`includes/class-protected-store.php`,
+  `includes/class-store-budget.php` und unter `includes/sync/` `class-sync-export.php`, `class-sync-import.php`,
+  `class-sync-proposal.php`, `class-sync-report.php`, `class-sync-backup.php`) und je Befund eine Kennung vergeben
+  (Ablage Nr. 1 bis 32, T1-1 bis T1-23, T2a-1 bis T2a-19, T2b-1 bis T2b-13). Behoben sind die elf festen Meldungen (A3
+  bis A10, `:207`, B8, K4h) und die sechs mit Normalfall (unten «Behoben in Zweig 5b»). Die 30 Meldungen ohne Normalfall
+  behebt nach Thomas' Entscheid vom 30.11.2026 («B: eigener Zweig danach») Zweig 5c; bis dahin sind sie hier Grenze
+  (unten «Ohne Normalfall: Zweig 5c»), ebenso die Befunde, deren Behebung mehr als Text braucht. Zeilen am Stand von
+  Zweig 5b; die Funktion ist die dauerhafte Angabe.
+- **Auf dem Weg des Tauschs** (B1 bis B7, alle in `includes/class-protected-store.php`; in der Prüfrunde von 5b
+  Ablage Nr. 26 bis 32, bleiben Grenze; Zeilen am Stand von 5b): In jedem Fall lehnt die Ablage
   ab (fail-closed); betroffen ist nur, was die Meldung als Grund oder Weg nennt. Keine Kernzusage ist berührt (Codex:
   überall nein). **Trifft Normalfall:** nein, je Eintrag begründet.
-  - **`put()`, `ab_mcp_store_write` (`:1039`), «so it was taken out again».** Fall: die Datei ist geschrieben, der
-    Sidecar lässt sich danach nicht schreiben (`write_entry()`), und auch `delete_path()` (`:1038`) entfernt die Datei
+  - **`put()`, `ab_mcp_store_write` (`:1074`), «so it was taken out again».** Fall: die Datei ist geschrieben, der
+    Sidecar lässt sich danach nicht schreiben (`write_entry()`), und auch `delete_path()` (`:1073`) entfernt die Datei
     nicht; sein Ergebnis wird nicht geprüft. Dann liegt die Datei noch da, die Meldung sagt das Gegenteil. Erreichbar
-    über `AB_MCP_Sync_Backup::put()` (`includes/sync/class-sync-engine.php:1194`, Sicherung eines Schritts) und über
-    `AB_MCP_Sync_Code_Stage::write_state()` (`includes/sync/class-sync-code-stage.php:1492`, Zustand der Stufe).
+    über `AB_MCP_Sync_Backup::put()` (`includes/sync/class-sync-engine.php:1280`, Sicherung eines Schritts) und über
+    `AB_MCP_Sync_Code_Stage::write_state()` (`includes/sync/class-sync-code-stage.php:1512`, Zustand der Stufe).
     **Trifft Normalfall:** nein (braucht zwei Schreibstörungen in Folge).
-  - **`entry()`, `ab_mcp_store_entry` (`:1162`), Aufzählung «cannot be read, is not there, or is not of its form».**
+  - **`entry()`, `ab_mcp_store_entry` (`:1285`), Aufzählung «cannot be read, is not there, or is not of its form».**
     Fall: der Sidecar liest ganz und in seiner Form, nennt aber einen anderen Bereich (`sidecar()`: `other`) oder eine
-    andere Gruppe (`$gid !== $read[1]['gid']`, `:1161`); die Aufzählung nennt beides nicht. Erreichbar über
+    andere Gruppe (`$gid !== $read[1]['gid']`, `:1284`); die Aufzählung nennt beides nicht. Erreichbar über
     `AB_MCP_Sync_Code_Stage::foreign()` (aus `complete()` und `ready()`). **Trifft Normalfall:** nein (fremder Schreiber
     oder Schaden auf der Platte).
-  - **`no_group()`, `ab_mcp_store_no_group` (`:4576`).** Die zwei Vermerke stehen in G-5-1: der Zustand `other` fehlt
+  - **`no_group()`, `ab_mcp_store_no_group` (`:5011`).** Die zwei Vermerke stehen in G-5-1: der Zustand `other` fehlt
     in der Aufzählung, und «try again» nach einem mit `failed` beendeten Schritt geht nur über einen neuen Lauf.
     **Trifft Normalfall:** nein.
-  - **`tree()`, `ab_mcp_store_tree_missing` (`:2235`), «it was never put there, or its group was removed after its
+  - **`tree()`, `ab_mcp_store_tree_missing` (`:2414`), «it was never put there, or its group was removed after its
     time. Use put_tree() to put it there again».** Fall: `lstat()` des Baums gibt nichts, obwohl `group()` die Gruppe
     eben gefunden hat: der Baum allein ist entfernt (fremder Eingriff), oder der Pfad lässt sich wegen der Rechte nicht
     ansehen. Keiner der zwei genannten Gründe trifft dann zu; «after its time» ist eine Fristaussage (Gruppen gehen
     auch über `remove()` und die Deinstallation); `put_tree()` ist eine Funktion der Ablage, kein Werkzeug, und ein
     Baum der Sicherungen lässt sich nicht noch einmal ablegen. Einzige Aufruferin: `AB_MCP_Sync_Code_Stage::complete()`
-    (`includes/sync/class-sync-code-stage.php:1049`), dort bleibt der Schritt `planned` (der Code steht nicht in
+    (`includes/sync/class-sync-code-stage.php:1038`), dort bleibt der Schritt `planned` (der Code steht nicht in
     `PERMANENT`), der Weg des Schritts ist `action=next` oder `abort`. **Trifft Normalfall:** nein.
-  - **`build_dir()` und `temp_file()`, `ab_mcp_store_tmp` (`:2056`, `:2917`), «is missing or is a link».** Fall:
+  - **`build_dir()` und `temp_file()`, `ab_mcp_store_tmp` (`:2219`, `:3269`), «is missing or is a link».** Fall:
     `way()` gibt auch dann nichts, wenn `tmp` eine gewöhnliche Datei ist, wenn `lstat()` wegen der Rechte scheitert
     oder wenn `holds()` den Ordner nicht der Ablage zuordnen kann; dann fehlt `tmp` nicht und ist kein Link.
-    Erreichbar über `AB_MCP_Sync_Code_Stage::stage()` (`:762`, Aufbauordner) und über jedes Schreiben der Ablage
+    Erreichbar über `AB_MCP_Sync_Code_Stage::stage()` (`:751`, Aufbauordner) und über jedes Schreiben der Ablage
     (`write_file()` → `temp_file()`). Der Weg der Meldung («ask the host to check the folder of the store») gilt auch
     dafür. **Trifft Normalfall:** nein.
-  - **`copy_tree()`, `ab_mcp_store_tree_unread` (`:2314`), «The source of the tree is gone».** Fall: `lstat()` der
+  - **`copy_tree()`, `ab_mcp_store_tree_unread` (`:2501`), «The source of the tree is gone».** Fall: `lstat()` der
     Quelle scheitert nach einer Änderung der Rechte, die Quelle liegt noch da. Erreichbar über
     `AB_MCP_Sync_Code_Stage::take_in()` → `put_tree()`; die Quelle ist dort der Aufbauordner derselben Anfrage und
     wurde unmittelbar davor ganz gelesen. **Trifft Normalfall:** nein.
-  - **`unsafe()`, `ab_mcp_store_link` (`:4400`), «is a link, or lies outside the store … remove the link».** Fall:
+  - **`unsafe()`, `ab_mcp_store_link` (`:4817`), «is a link, or lies outside the store … remove the link».** Fall:
     `way()` gibt auch für einen Ordner nichts, der fehlt oder sich nicht ansehen lässt (etwa ein nachträglich
-    entfernter Bereich, `group()` `:4307`–`:4310`); dann gibt es keinen Link, und «remove the link» nennt ein
+    entfernter Bereich, `group()` `:4707`–`:4710`); dann gibt es keinen Link, und «remove the link» nennt ein
     Hindernis, das nicht besteht. Erreichbar über jeden Zugriff auf eine Gruppe (`group()`, `entry()`).
     **Trifft Normalfall:** nein (braucht einen Ordner der Ablage, der fehlt oder sich nicht ansehen lässt).
-- **Fristen und Bestand** (A3 bis A10, B8, K4h). **Trifft Normalfall:** A3 bis A10 nach Codex ja (gewöhnliche
-  Bedienfolgen), Kernzusage nein: sie werden in dem genannten Zweig behoben und sind bis dahin als Grenze geführt,
-  nicht als hingenommen. B8: nein.
-  - A3, `ab_mcp_store_quota` (Exporte), `includes/class-store-budget.php:159`: «An export counts until it is removed, a
-    day after it was made, or later while a run that is not closed uses it» nennt einen festen Termin; nach Codex
-    entfernt erst ein Aufräumen nach Alter, und eine neu bestätigte Paarung entfernt Exporte früher.
-  - A4, `ab_mcp_store_quota` (Pakete), `includes/class-store-budget.php:174`: «A package counts until it is removed»;
-    nach Codex zählt ein geschlossenes Paket nicht mehr, obwohl es noch liegt.
-  - A5, `ab_mcp_store_quota` (Bytes), `includes/class-store-budget.php:188`: «the open packages of this site … hold
-    %3$d»; nach Codex ist die Zahl die Summe der deklarierten Grössen aller vorhandenen Pakete.
-  - A6, `ab_mcp_store_space`, `includes/class-store-budget.php:239`: «wait until packages and reports are removed (a
-    day after they were made)»; nach Codex bleiben Pakete offener Läufe länger, Berichte gehen auch früher.
-  - A7, `ab_mcp_sync_export_unknown`, `includes/sync/class-sync-export.php:1927`: «This site keeps no package of that
-    id … packages are kept a day»; nach Codex liegt ein abgelaufenes Paket bis zum Aufräumen noch da. Dazu
-    `ab_mcp_sync_export_index` (`:207`): jeder Lesefehler der Ablage wird zu «is no longer in the protected store».
-  - A8, `ab_mcp_sync_import_unknown`, `includes/sync/class-sync-import.php:369`: «packages are kept a day»; nach Codex
-    hält ein offener Lauf seine Pakete länger, und der beschriebene Weg nennt nicht alle nötigen Angaben.
-  - A9, `ab_mcp_sync_pairs_unknown`, `includes/sync/class-sync-proposal.php:2525`: «a proposal is kept a day at most»;
-    nach Codex gilt die Frist für die Gültigkeit, nicht für das Liegen in der Ablage.
-  - A10, `ab_mcp_sync_report_unknown`, `includes/sync/class-sync-report.php:989`: «a report is kept a day at most, and
-    a new one of the same connection replaces it»; nach Codex wie A9, und zwei gleichzeitige Aufrufe können zwei
-    Berichte hinterlassen.
-  - B8, `close_mark()`, `ab_mcp_store_mark_read`, `includes/class-protected-store.php:2561`: «so it stays open»; nach
-    Codex kann die Marke auf der Platte schon `closed` sein.
-  - Befund des Teils K4h (Entscheid der Lead: in diesen Zweig), `ab_mcp_store_tree_exists`,
-    `includes/class-protected-store.php:1939`: «Use another name for it», ebenso G-3-4 («einen anderen Namen oder eine
-    neue Gruppe»); für einen Baum aus einer Datei geht ein anderer Name nicht, `put_tree()` lehnt ihn mit
-    `ab_mcp_store_tree_name` ab (`:1954`), gangbar ist nur eine neue Gruppe. Über `wp_site_push` nicht erreichbar: der
-    einzige Aufrufer im Produkt, `AB_MCP_Sync_Code_Stage::take_in()` (`includes/sync/class-sync-code-stage.php:974`),
-    legt in eine Gruppe, die `stage()` je Aufruf neu öffnet (`:752`). Am Code von K4h gelesen, nicht nachgestellt.
-    **Trifft Normalfall:** nein (braucht einen liegen gebliebenen Baum).
+- **Behoben in Zweig 5b** (bisher «Fristen und Bestand»: A3 bis A10, B8, K4h; dazu `:207` und die sechs Meldungen mit
+  Normalfall der Prüfrunde). In den Fällen, die die Prüfrunde von 5b gelesen und bestätigt hat, stimmen ihr Text und der
+  genannte Weg; die Schlussprüfung von 5b fand weitere Fälle, in denen ein Satz oder ein Weg nicht stimmt; der Wortlaut
+  steht an der Fundstelle, und die Tests des Zweigs binden ihn. Codes, Datenfelder und Bedingungen sind unverändert.
+  Grenze bleiben bis Zweig 5c: die zwei Fälle von Nr. 20 an `code:store_web` in `web_ready()` (unten), die Nachsätze der
+  Aufrufer (Nr. 15; A8 nach `abort_at()` nennt die neue Planung nur für eine neue ID), der Anhang von
+  `AB_MCP_Sync_Report::refusal()` an A8 (T2a-2) und die Befunde der Schlussprüfung (unten «Befunde der Schlussprüfung
+  von Zweig 5b: Zweig 5c»). Die Zitate der alten Texte sind entfernt.
+  - A3, A4, A5, `ab_mcp_store_quota`, `AB_MCP_Store_Budget::package_refusal()`, `includes/class-store-budget.php:158`,
+    `:174`, `:189` (Teil 1): was als Export, als Paket und als deklarierte Grösse zählt (geschlossene Pakete
+    eingeschlossen), wann ein Paket normalerweise geht, und ein Weg auch für die Grenze 0. Zum Datenfeld `open` unten.
+  - A6, `ab_mcp_store_space`, `AB_MCP_Store_Budget::book()`, `:241` (Teil 1): kein fester Termin mehr; der Weg ist mehr
+    Platz oder das Warten auf entfernte Pakete und Berichte, dann `wp_site_push` mit `action=plan`.
+  - A7, `ab_mcp_sync_export_unknown`, `AB_MCP_Sync_Export::own()`, `includes/sync/class-sync-export.php:1927` (Teil 2a):
+    jeder Grund, aus dem dieses Konto das Paket nicht lesen kann; ein Paket gilt einen Tag und kann früher gehen; der
+    Weg mit und ohne Cursor.
+  - `:207`, `ab_mcp_sync_export_index`, `AB_MCP_Sync_Export::make()`, `class-sync-export.php:207` (Teil 2a): der Index
+    ist weg, nicht lesbar oder die Ablage nicht erreichbar; die Serie beginnt neu.
+  - A8, `ab_mcp_sync_import_unknown`, `AB_MCP_Sync_Import::taken()`, `includes/sync/class-sync-import.php:385` (Teil
+    2b): jeder Grund und der ganze Weg der Übernahme (`manifest`, `purpose`, `report_hash`); eine neue ID gilt nicht für
+    einen Bericht, Vorschlag oder Lauf, der die alte nennt.
+  - A9, `ab_mcp_sync_pairs_unknown`, `AB_MCP_Sync_Proposal::unknown()`, `includes/sync/class-sync-proposal.php:2525`
+    (Teil 2b), und A10, `ab_mcp_sync_report_unknown`, `AB_MCP_Sync_Report::unknown()`,
+    `includes/sync/class-sync-report.php:1011` (Teil 2b): jeder Grund, der Weg mit einem neueren Vorschlag oder Bericht
+    derselben Verbindung oder mit einem gültigen Inventar und `environment`; bei A10 bis zur Planung.
+  - B8, `ab_mcp_store_mark_read`, `AB_MCP_Protected_Store::close_mark()`, `includes/class-protected-store.php:2754`
+    (Teil 3a): ob die Marke offen oder geschlossen ist, ist nicht bekannt, und sie wurde jetzt nicht geschlossen. Der
+    Tausch antwortet für `code:mark_read` weiter mit seinem eigenen Satz.
+  - K4h, `ab_mcp_store_tree_exists`, `AB_MCP_Protected_Store::put_tree()`, `includes/class-protected-store.php:2102`
+    (Teil 3a): eine neue Gruppe für den Baum, für beide Arten von Baum (G-3-4); `ab_mcp_store_tree_name` (`:2121`)
+    bleibt. Über `wp_site_push` weiter nicht erreichbar: die drei Aufrufer von `put_tree()` legen je in eine eben
+    geöffnete Gruppe, `AB_MCP_Sync_Code_Stage::take_in()` (`includes/sync/class-sync-code-stage.php:963`) in die, die
+    `stage()` je Aufruf neu öffnet (`:741`), der Tausch in `plan_of()` (`includes/sync/class-sync-code-swap.php:1309`)
+    und in `restored()` (`:2382`) in die, die er in der Zeile davor öffnet (`:1308`, `:2381`).
+  - Ablage Nr. 14, `code:store_web`, `put_tree()` (`includes/class-protected-store.php:2136`, `:2147`) und
+    `web_ready()` (`:2310`, `:2321`) (Teil 3a): eine Datei, die den Webserver oder PHP einstellt, und der fehlende
+    PHP-Nachweis in den Uploads, je mit dem Weg von Hand in wp-admin; beim Nachweis dazu der Weg über den Host und die
+    neue Selbstprüfung.
+  - T1-4, `ab_mcp_sync_export_media_none`, `make_media()`, `class-sync-export.php:589`, und T1-5,
+    `ab_mcp_sync_export_code_none`, `make_code()`, `:805` (Teil 3b): jeder Grund mit einem Weg je Grund, ohne Verweis
+    auf Daten, die kein Werkzeug ausgibt.
+  - T2a-3, `ab_mcp_sync_import_unknown`, `AB_MCP_Sync_Import::held()`, `class-sync-import.php:566` (Teil 3b): keine
+    begonnene Übernahme dieser `package_id`, die sich lesen lässt; der ganze erste Aufruf und der Weg nach Ablauf des
+    Manifests.
+  - T2b-4, `ab_mcp_sync_pairs_expired` und `ab_mcp_sync_report_expired`, je in `find()`, `class-sync-proposal.php:486`
+    und `class-sync-report.php:862` (Teil 3c): der Weg nennt die Umgebung (`purpose=env`, `environment`), wenn der
+    Vorschlag oder Bericht eine hatte.
+  - T2b-13 (a), Feld `next` der Antwort von `AB_MCP_Sync_Proposal::page()`, `class-sync-proposal.php:1217` (Teil 3c):
+    der erste Satz sagt, dass diese Antwort nichts gepaart hat, auch nach einer Bestätigung aus diesem Vorschlag. T2b-13
+    (b), dasselbe Feld in `AB_MCP_Sync_Report::page()` (`class-sync-report.php:812`), ist nicht in 5b (C).
+- **Datenfeld `open` (A3 bis A5), B:** `package_refusal()` gibt in den Fehlerdaten unter `open` Quoteneinheiten
+  (Exporte, Pakete) und bei A5 die deklarierten Bytes aller vorhandenen Pakete, geschlossene eingeschlossen; der Name
+  des Schlüssels sagt das nicht. Ein falscher Hinweis an Nutzer allein durch ihn ist nicht belegt: kein Werkzeug gibt
+  die Fehlerdaten aus (`includes/class-rest-controller.php:1636`–`:1638` gibt nur Code und Text weiter). 5b ändert nur
+  Texte. **Trifft Normalfall:** nein; Kernzusage nein.
+- **Ohne Normalfall: Zweig 5c.** Die 30 Meldungen der Prüfrunde von 5b, die in einem Fall etwas Falsches sagen oder
+  einen Weg nennen, der dort nicht geht, ohne den Normalfall zu treffen; Kernzusage: keine. Zweig 5c behebt sie; bis
+  dahin Grenze. Je Zeile Kennung (Einstufung A oder B), Code, Funktion, Fundstelle und was nicht stimmt. **Trifft
+  Normalfall:** nein, für jede.
+  - In `includes/class-store-budget.php`:
+    - Nr. 7 (B), `ab_mcp_store_space_unknown`, `book()`, `:237`: «then try again» nach dem Abbruch des Laufs
+      (`abort_at()`, Lauf `closed_aborted`); gangbar ist erst ein neuer Lauf. Zweig 5c.
+    - Nr. 8 (B), `ab_mcp_store_write`, `book()`, `:261`: «then try again» nach dem Abbruch des Laufs. Zweig 5c.
+    - Nr. 9 (B), `ab_mcp_store_test_write`, `test_write()`, `:388`: «then try again» nach dem Abbruch; «the run does not
+      start» sagt nicht, dass der Lauf geschlossen ist. Zweig 5c.
+    - Nr. 10 (B), `ab_mcp_store_bookings_unread`, `unread()`, `:433`: «then try again» geht nach dem Abbruch nicht; über
+      die Sicherung eines Schritts (`fits_bytes()`) gilt der Nachsatz von `fail_step()`. Zweig 5c.
+    - Nr. 11 (B), `ab_mcp_store_unpack_limit`, `unpack_refusal()`, `:332`: «Update … on the staging site» ist die
+      falsche Richtung, wenn die Staging-Site die neuere Version hat (der Wert in der Klammer: T2a-15 unten). Zweig 5c.
+  - In `includes/class-protected-store.php` und `includes/class-store-budget.php`:
+    - Nr. 15 (B), Sammelbefund: «then try again», «Try again», «Call it again» in Texten der Ablage, die `abort_at()`
+      (`includes/sync/class-sync-engine.php:3680`), `fail_step()` (`:3704`) und `not_staged()`
+      (`includes/sync/class-sync-code-ops.php:513`) weitergeben: der Aufrufer beendet Schritt oder Lauf, ein neuer
+      Aufruf wiederholt den Vorgang nicht (dazu G-5-1). Zweig 5c.
+  - In `includes/class-protected-store.php`:
+    - Nr. 16 (B), `ab_mcp_store_unavailable`, `refusal()` mit dem Text aus `message()`, `:646`: die Wege der Gründe
+      `none`, `moved` und `no_document_root` gehen nicht in jedem Fall. Zweig 5c.
+    - Nr. 17 (B), `ab_mcp_store_corrupt`, `get()`, `:1154`: bei `size` und `large` wurde keine Prüfsumme verglichen;
+      «Make it again» geht für die Sicherung eines Schritts nicht. Zweig 5c.
+    - Nr. 18 (B), `ab_mcp_store_tree_unread`, `put_tree()`, `:2125`: der Weg führt bei `too_large`, `too_many` und
+      `unreadable` nicht zum Ziel. Zweig 5c.
+    - Nr. 19 (B), `ab_mcp_store_moved` und `ab_mcp_store_unproved`, `admitted()`, `:1838`, `:1841`: «another request
+      moved it» ist nicht der einzige Grund; «Nothing was read or written» gilt nur für den einen Vorgang. Zweig 5c.
+    - Nr. 20 (B), `code:store_web`, `web_ready()`, `:2321` und `:2310`: lässt sich die Sperre nicht nehmen, nennt die
+      Meldung trotzdem den fehlenden PHP-Nachweis; ein Pfad, der keine Zeichenkette ist, gibt eine leere Klammer. Zweig
+      5c.
+  - In `includes/sync/class-sync-export.php`:
+    - T1-3 (B), `ab_mcp_sync_export_stale`, `own()`, `:1930`: «so it was discarded» ist nicht geprüft (`bound()` wertet
+      `remove()` nicht aus); eine geänderte Adresse der Site nennt keiner der Gründe. Zweig 5c.
+    - T1-6 (A), `ab_mcp_sync_export_too_large`, `too_large()`, `:1531`: «call again with the same cursor» geht für ein
+      Paket von Objekten nicht, es hat keinen Cursor. Zweig 5c.
+    - T1-7 (A), `ab_mcp_sync_multisite`, `multisite()`, `:1767`: der zweite Weg, `wp_export_content`, ist kein Werkzeug
+      von Free. Zweig 5c.
+    - T1-8 (B), `ab_mcp_sync_export_object`, `pack()`, `:1474`: «the object named» steht nur in den Fehlerdaten, und
+      «leave its kind out» kann `wp_site_export` nicht. Zweig 5c.
+    - T1-9 (B), `ab_mcp_sync_relay_http`, `relay_refusal()`, `:1676`: «a public address» auch bei einem Namen, der auf
+      dem Server nicht auflöst; hinter einem Proxy, der TLS beendet und es nicht meldet, stimmt «not over https» nicht.
+      Zweig 5c.
+    - T1-18 (B), Feld `withheld.way` der Antwort, `withheld_way()`, `:1999`: die Gründe `credential` und `status` von
+      `needs` nennt der Text nicht, und für sie stimmen Grund und Weg nicht. Zweig 5c.
+  - In `includes/sync/class-sync-backup.php`:
+    - T1-19 (B), `ab_mcp_sync_backup_readback`, `put()`, `:132`: «then call again» wiederholt den gescheiterten Schritt
+      nicht; gangbar ist ein neuer Lauf. Zweig 5c.
+    - T1-20 (B), `ab_mcp_sync_backup_booking` und `ab_mcp_sync_backup_budget`, `fits_bytes()`, `:198`, `:217`: «Plan the
+      run again» geht erst, wenn der offene Lauf zu Ende geführt oder abgebrochen ist. Zweig 5c.
+  - In `includes/sync/class-sync-import.php`:
+    - T2a-5 (A), `ab_mcp_sync_import_pair_changed`, `taken()` `:398` und `held()` `:595`: der Weg nennt `purpose` und
+      `report_hash` nicht; «what arrived of it was removed» ist nicht geprüft. Zweig 5c.
+    - T2a-6 (B), `ab_mcp_sync_import_incomplete`, `taken()`, `:419`: greift auch, wenn die Marke da ist und nicht liest;
+      dann geht der Weg nicht. Zweig 5c.
+    - T2a-7 (B), `ab_mcp_sync_import_unread`, `lines()`, `:481`: dieselbe `package_id` wird nicht neu übernommen; der
+      Weg braucht einen neuen Export und nennt `manifest`, `purpose` und `report_hash` nicht. Zweig 5c.
+    - T2a-8 (B), `ab_mcp_sync_import_purpose_held`, `held()`, `:580`: der Weg scheitert, solange die Staging-Site den
+      Zweck so vergibt; `report_hash` fehlt. Zweig 5c.
+    - T2a-10 (B), `ab_mcp_sync_import_held`, `held_list()`, `:1743`: über `taken()` ist «what arrived of it was removed»
+      falsch; die Klammer nennt nicht alle Ursachen. Zweig 5c.
+    - T2a-11 (B), `ab_mcp_sync_import_lines`, `unpack_refusal()`, `:1755`: «Update … on the staging site» ist die
+      falsche Richtung, wenn die Staging-Site neuer ist; Schritt 3 nennt `purpose` nicht. Zweig 5c.
+    - T2a-12 (A), `ab_mcp_sync_import_fetch`, `arrived()`, `:901`: nennt drei Ursachen als die einzigen; bei 401, 403,
+      5xx oder einer Weiterleitung helfen frische Adressen nicht. Zweig 5c.
+  - In `includes/sync/class-sync-proposal.php` (VO) und `includes/sync/class-sync-report.php` (BE):
+    - T2b-3 (A), `ab_mcp_sync_pairs_foreign` und `ab_mcp_sync_report_foreign`, `foreign()` VO `:2532`, `find()` BE
+      `:856`: der Weg mit den Paketen des fremden Vorschlags oder Berichts geht nicht, die andere Verbindung hat sie
+      übernommen. Zweig 5c.
+    - T2b-5 (A), `ab_mcp_sync_pairs_no_anchor`, `source_id()`, VO `:591`: der Weg passt nicht zu jedem Zustand ohne
+      aktiven Schlüssel (ohne Rolle und Paar, auf der Staging-Site, Schlüssel zurückgezogen). Zweig 5c.
+    - T2b-6 (a) (B), `ab_mcp_sync_pairs_parts` und `ab_mcp_sync_report_parts`, `concurrent()`, VO `:2553`, BE `:1018`:
+      jeder Lesefehler der Ablage wird zu «not as one call after the other wrote them». Zweig 5c.
+    - T2b-11 (B), `ab_mcp_sync_report_wordpress`, `wordpress_refusal()`, BE `:394`, Schritte `:396`: über das Werkzeug
+      ist nur ein Grund erreichbar, und für ihn führen die Schritte nicht zum Ziel. Zweig 5c.
+- **Wird in Zweig 5c behoben:** T2a-2 samt T2b-10 (A, Normalfall ja bei T2a-2). `AB_MCP_Sync_Report::refusal()`
+  (`includes/sync/class-sync-report.php:989`–`:991`) hängt an jeden Grund den Link zum Abschnitt des Schlüssels und den
+  Übergabesatz (`AB_MCP_Guidance::compose()`, `includes/class-guidance.php:232`–`:239`). Das erreicht `wp_site_diff`,
+  `wp_site_push` mit `action=plan` (`includes/sync/class-sync-push.php:384` → `packages()`), `wp_site_pairs` mit
+  `environment` (`includes/sync/class-sync-proposal.php:210` → `environment()`) und die Stufe
+  (`includes/sync/class-sync-code-stage.php:561`); bei den Fehlern von `taken()` (`:269`, `:335`) passt es nur zu
+  Gründen am Schlüssel oder Paar (T2a-2), ebenso nicht an `:137`, `:147`, `:275`, `:339` und, nur der Link, an `:401`
+  (T2b-10). Die Behebung braucht die Zusammensetzung je Grund, mehr als Text, und der Anhang liegt ausserhalb der sieben
+  Dateien; erster Punkt von Zweig 5c.
+- **Grenzen, deren Behebung mehr als Text braucht** (Prüfrunde von 5b). **Trifft Normalfall:** nein, für jede.
+  - T2a-15: `AB_MCP_Sync_Import` (`includes/sync/class-sync-import.php:1059`, `:1073`, `:1079`) gibt an
+    `AB_MCP_Store_Budget::unpack_refusal()` (`includes/class-store-budget.php:328`) für `object_bytes` und `depth` die
+    Grenze plus 1 und für `objects` den Zähler beim Abbruch; die Meldung gibt das als gefundenen Wert aus. Ein Wert,
+    kein Text.
+  - T2a-17: `state()` (`includes/sync/class-sync-import.php:960`–`:963`) entfernt das Paket bei jedem Fehler von
+    `unpacked()`, auch bei einem Lesefehler der Ablage; deren «Try again» führt dann nicht zum Ziel, und der Text sagt
+    nicht, dass das Paket entfernt ist. Logik.
+  - T2b-9: `AB_MCP_Sync_Proposal::unwritten()` (`includes/sync/class-sync-proposal.php:2546`) nennt «this proposal» auch
+    für die Dateien eines Berichts; nach dem Code über kein Werkzeug erreichbar. Die Behebung braucht einen Parameter.
+  - T2b-6 (b): `entries()` und `of_categories()` (`includes/sync/class-sync-proposal.php:527`, `:556`) rufen
+    `read_part()` ohne den Text des Aufrufers; für einen Bericht (`includes/sync/class-sync-push.php:358`,
+    `includes/sync/class-sync-code-plan.php:584`) käme der Text des Vorschlags. Nach dem Code nicht erreichbar;
+    Parameter.
+  - O4 (Beobachtung ohne Text): Scheitert in `AB_MCP_Protected_Store::put_mark()`
+    (`includes/class-protected-store.php:2712`–`:2720`) das Schreiben oder Rücklesen der Anweisung, nachdem die Marke
+    mit `state` `open` geschrieben ist, bleibt eine offene Marke liegen, deren `mid` der Tausch nicht bekommt
+    (`includes/sync/class-sync-code-swap.php:1491`–`:1496`); ob später etwas sie schliesst, ist nicht gelesen. Mehr als
+    Text.
+- **Befunde der Schlussprüfung von Zweig 5b: Zweig 5c.** Quelle: Schlussprüfung von Zweig 5b durch Codex über
+  `87d25b6a..cfb7f00f` (01.12.2026). Grund: nach dem Entscheid vom 01.12.2026 («A: so abschliessen») bleiben die Texte
+  in 5b, die Befunde sind bis Zweig 5c Grenze; Kernzusage: keine. Je Zeile Kennung der Meldung mit Befund und Einstufung
+  nach Codex, Code, Funktion, Fundstelle am Kopf `cfb7f00f`, was nicht stimmt, ob es an der Basis `87d25b6a` schon so
+  war, und Normalfall nach Codex und nach der Steuerung.
+  - In `includes/class-store-budget.php`:
+    - A3 und A4 (Befund 1, A nach Codex), `ab_mcp_store_quota`, `package_refusal()`, `:160` und `:176`: Bei offener
+      Serie und Grenze 0 setzt die Prüfung den Bestand für ein weiteres Paket dieser Serie auf 0 und lehnt ab; der Text
+      meldet dann 0 offene Exporte beziehungsweise 0 Pakete. Nach einer gesenkten Grenze kann der Bestand zudem über dem
+      angezeigten Höchstwert liegen. An der Basis schon so: ja. **Trifft Normalfall:** nach Codex ja; nach der Steuerung
+      Randfall (Grenze 0 setzt ein Administrator bewusst). Zweig 5c (Kandidat 16).
+    - A4 (Befund 3, A nach Codex), `ab_mcp_store_quota`, `package_refusal()`, `:176`: Die restlichen Stücke mit
+      `wp_site_import_chunk` senden kann nur das Konto über die Verbindung, die die Übernahme begann; offene Übernahmen
+      einer anderen Verbindung können die Grenze belegen, ohne dass der Aufrufer eine davon abschliessen kann. An der
+      Basis schon so: nein für den neu empfohlenen Weg über `wp_site_import_chunk`. **Trifft Normalfall:** nach Codex
+      ja; nach der Steuerung Randfall (mehrere Verbindungen), Satz bedingt und nicht falsch. Zweig 5c (Kandidat 18).
+    - A5 (Befund 4, A nach Codex), `ab_mcp_store_quota`, `package_refusal()`, `:191`: Bei einer einzigen Plugin- oder
+      Theme-`ref` ist «fewer refs» kein gangbarer Weg; weniger angeforderte `paths` unter derselben `ref` verkleinern
+      dagegen die deklarierte Grösse. An der Basis schon so: nein. **Trifft Normalfall:** nach Codex ja; nach der
+      Steuerung Randfall (Paket über der Bytegrenze). Zweig 5c (Kandidat 19).
+    - A6 (Befund 5, A nach Codex), `ab_mcp_store_space`, `book()`, `:243`: Wartet der Aufrufer, bis auch der für die
+      Planung verwendete Bericht entfernt ist, lehnt `wp_site_push` mit `action=plan` und den bisherigen Eingaben ab,
+      weil der Bericht fehlt; auch ein noch liegender Bericht kann inzwischen abgelaufen sein. An der Basis schon so:
+      ja. **Trifft Normalfall:** nach Codex ja; nach der Steuerung Randfall (Platte voll), die nächste Ablehnung nennt
+      den Weg. Zweig 5c (Kandidat 20).
+  - In `includes/class-protected-store.php`:
+    - Nr. 14 `php_proof` (Befund 10, A nach Codex), `code:store_web`, `put_tree()` `:2148` und `web_ready()` `:2322`:
+      Der Text sagt zu, die Ablage mache die Prüfung «on its own, at the latest a day after the last one»; nach einem
+      Tag ist sie fällig, ausgeführt wird sie erst bei einem Zugriff auf die Ablage. Auch nach bestandener Prüfung lehnt
+      die Ablage eine Einheit mit einer Datei ab, die den Webserver oder PHP einstellt. An der Basis schon so: nein für
+      die ausdrückliche Zusage «on its own, at the latest». **Trifft Normalfall:** nach Codex ja; nach der Steuerung
+      Formulierung zu stark, der erneute Versuch ist selbst ein Zugriff. Zweig 5c (Kandidat 25).
+  - In `includes/sync/class-sync-export.php`:
+    - A7 (Befund 6, A nach Codex), `ab_mcp_sync_export_unknown`, `own()`, `:1927`: Wird ein Folgepaket einer
+      abgelaufenen Serie per ID oder Chunk ohne Cursor verlangt, enthalten «the inputs you made it with» den ebenfalls
+      abgelaufenen Cursor des Vorgängers, und der empfohlene Aufruf endet wieder in dieser Ablehnung; bei einer fremden
+      ID kennt der Aufrufer diese Eingaben nicht. An der Basis schon so: nein für die Anweisung, dieselben
+      Herstellungseingaben zu verwenden. **Trifft Normalfall:** nach Codex ja; nach der Steuerung ungenau, führt im
+      zweiten Schritt zum Ziel. Zweig 5c (Kandidat 21).
+    - T1-4 (Befund 11, A nach Codex), `ab_mcp_sync_export_media_none`, `make_media()`, `:589`: «can be packed by an
+      account that may» trifft nicht zu, wenn eine Datei des Anhangs fehlt oder er für ein Paket zu gross ist; diese
+      Prüfungen folgen auf die Rechteprüfung. An der Basis schon so: nein. **Trifft Normalfall:** nach Codex ja; nach
+      der Steuerung Randfall (zwei Gründe zugleich). Zweig 5c (Kandidat 26).
+    - T1-5 (Befund 12, A nach Codex), `ab_mcp_sync_export_code_none`, `make_code()`, `:805`: Sind nur bestimmte `paths`
+      verlangt, kann jede verlangte Datei zu gross sein, obwohl die Einheit kleinere hat; dann stimmt «has only files
+      that are each more than one package carries» nicht, die Ablehnung selbst schon. An der Basis schon so: ja.
+      **Trifft Normalfall:** nach Codex ja; nach der Steuerung Randfall. Zweig 5c (Kandidat 27).
+  - In `includes/sync/class-sync-import.php`:
+    - A8 (Befund 7, A nach Codex), `ab_mcp_sync_import_unknown`, `taken()`, `:385`: Fehlt ein Teil einer mehrteiligen
+      Umgebung, genügt es nicht, seine ID durch die eines neuen Exports zu ersetzen: der neue Export kann eine neue
+      Serie beginnen, und ein Vorschlag oder Bericht mit der gemischten Liste scheitert an
+      `ab_mcp_sync_report_environment_series`. An der Basis schon so: ja. **Trifft Normalfall:** nach Codex ja; nach der
+      Steuerung Randfall. Zweig 5c (Kandidat 22).
+  - In `includes/sync/class-sync-proposal.php` (VO) und `includes/sync/class-sync-report.php` (BE):
+    - A9 (Befund 8, A nach Codex), `ab_mcp_sync_pairs_unknown`, `unknown()`, VO `:2525`: Der Satz vor «Otherwise»
+      schickt zu jedem neueren Vorschlag derselben Verbindung, und der kann eine andere Aufgabe abdecken, etwa ohne
+      Umgebung und damit ohne die Plugin- und Theme-Einträge für die gewünschte Paarung. Der Weg ab «Otherwise» ist
+      gangbar. An der Basis schon so: nein. **Trifft Normalfall:** nach Codex ja; nach der Steuerung Rat ungenau,
+      braucht zwei verschiedene Vorschläge nacheinander und die alte ID. Zweig 5c (Kandidat 23).
+    - A10 (Befund 9, A nach Codex), `ab_mcp_sync_report_unknown`, `unknown()`, BE `:1011`: Wie bei A9 kann ein neuerer
+      Bericht derselben Verbindung die benötigte Umgebung weglassen, und «then plan with wp_site_push (action=plan) and
+      that report_id» nennt die Auswahl nicht (ein Plan nur damit erhält «Nothing is chosen»). Der Weg ab «Otherwise»
+      ist gangbar. An der Basis schon so: nein. **Trifft Normalfall:** nach Codex ja; nach der Steuerung Rat ungenau und
+      verkürzt. Zweig 5c (Kandidat 24).
+    - T2b-4 BE (Befund 13, A nach Codex), `ab_mcp_sync_report_expired`, `find()`, BE `:862`: «A run is then planned with
+      the new report_id» führt nach dem ersten `wp_site_diff` zur Planung; bei einem mehrteiligen Bericht ist die erste
+      Antwort regulär `done=false`, und `wp_site_push` lehnt dann vor der Prüfung der Auswahl ab. An der Basis schon so:
+      nein. **Trifft Normalfall:** nach Codex ja; nach der Steuerung verkürzt, die Antwort des Werkzeugs sagt selbst, es
+      nochmals aufzurufen. Zweig 5c (Kandidat 28).
 
 ### G-5-3 Meldungen der Ablage und des Transports mit Aussagen über Fristen und Bestand — in G-5-2
 
-- **Grund:** Mit G-5-2 zusammengelegt (Qualitätsdurchsicht vor Teil H, `belege/z5r-q-liste.md` Nr. 22): die Quelle
-  steht dort in der gemeinsamen Quelle, Einträge und Normalfall unter «Fristen und Bestand». Die Nummer bleibt, ohne
-  Umnummerierung.
+- **Grund:** Mit G-5-2 zusammengelegt (Qualitätsdurchsicht vor Teil H, `belege/z5r-q-liste.md` Nr. 22): die Quelle steht
+  dort in der gemeinsamen Quelle, Einträge und Normalfall unter «Behoben in Zweig 5b» (bisher «Fristen und Bestand»).
+  Die Nummer bleibt, ohne Umnummerierung.
+- **Stand nach Zweig 5b:** Alle Einträge sind behoben (A3 bis A10, `:207`, B8, K4h, dazu die sechs Meldungen mit
+  Normalfall der Prüfrunde von 5b); G-5-2 führt sie mit Fundstelle unter «Behoben in Zweig 5b». Was ohne Normalfall
+  bleibt, steht dort unter «Ohne Normalfall: Zweig 5c».
 
 ### G-5-4 Verwaiste Gruppe der Stufe, wenn das Journal nach `stage()` nicht gespeichert wird
 

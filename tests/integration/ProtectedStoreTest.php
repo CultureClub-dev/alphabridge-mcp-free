@@ -54,6 +54,9 @@ final class ProtectedStoreTest extends TestCase {
 	/** The probe script, in the document root of both sites. */
 	private const PROBE = 'ab-it-store-probe.php';
 
+	/** The refusal of a booking without room on the disk, as book() words it. */
+	private const SPACE = 'No space was booked for this run: it needs %1$d bytes, other runs have booked %2$d, and %3$d must stay free, but the disk of the protected store has %4$d bytes free. No booking was written. Ask the host for more disk space, or wait until packages and reports this site keeps are removed; then call wp_site_push again with action=plan.';
+
 	/** @var string|null DOCUMENT_ROOT before the case. */
 	private $docroot_before;
 
@@ -1407,6 +1410,7 @@ final class ProtectedStoreTest extends TestCase {
 		$free = (int) disk_free_space( $root );
 		$res  = AB_MCP_Store_Budget::book( 9, $free );
 		self::assertSame( 'ab_mcp_store_space', $res->get_error_code() );
+		self::assertSame( sprintf( self::SPACE, $free, 1000, AB_MCP_Store_Budget::RESERVE, $res->get_error_data()['free'] ), $res->get_error_message() );
 		self::assertSame( 1000, $res->get_error_data()['others'], 'The other run\'s booking counts.' );
 		self::assertSame( array( 7 ), array_keys( AB_MCP_Store_Budget::bookings() ) );
 

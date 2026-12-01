@@ -111,6 +111,15 @@ require_once AB_MCP_DIR . 'includes/tools/class-tools-staging.php';
 
 final class SyncUnitPairsTest extends TestCase {
 
+	/** The refusal of a package this account cannot read here (AB_MCP_Sync_Import::taken()). */
+	private const TAKEN = 'This account can read no package %s taken over here over this connection. The reason can be that this account did not take it over here over this connection (a package belongs to the account and connection that began its takeover), that its takeover broke off at its beginning, that it was removed, or that it cannot be read here. Take it over: on the staging site, call wp_site_export with this package_id while that site still gives it, or make a new package there; then call wp_site_import_chunk here with the package_id, manifest and purpose that call gave, with report_hash for objects, media and code, and pass the chunks (fetch, or chunk and data from wp_site_export_chunk) until complete is true. A new package has a new id: a report, proposal or run that names the old id does not take the new one, so make that anew with the new id.';
+
+	/** The refusal of a proposal whose day is over (AB_MCP_Sync_Proposal::find()). */
+	private const EXPIRED = 'This proposal expired: it holds as long as the packages it was made from (a day at most). Propose again: on the staging site export the inventory anew (wp_site_export with purpose=inventory), and the environment with purpose=env if the proposal had one; take each package over here (wp_site_import_chunk); then call wp_site_pairs with action=propose, the new packages and, if there are any, the new packages of the environment in environment.';
+
+	/** The refusal of a proposal this site cannot read (AB_MCP_Sync_Proposal::unknown()). */
+	private const PAIRS = 'This site has no proposal of that id that can be read here: no id was passed or it is not one, a newer proposal of the same connection took its place, it was removed, it was never made whole, or it cannot be read here. If you have a newer proposal of this connection, go on with that one: proposing again takes its place. Otherwise propose again: call wp_site_pairs with action=propose and the packages of an inventory of the staging site that this site has taken over and that is still good, and, if the proposal had an environment, the packages of an environment that is still good in environment. If the inventory or the environment has expired, make it anew there with wp_site_export (purpose=inventory, purpose=env) and take it over here with wp_site_import_chunk first.';
+
 	/** @var string|null DOCUMENT_ROOT before the case. */
 	private $docroot_before;
 
@@ -156,6 +165,7 @@ final class SyncUnitPairsTest extends TestCase {
 		AB_MCP_Sync_Env::$clock        = null;
 		AB_MCP_Sync_Env::forget();
 		AB_MCP_Sync_Proposal::forget();
+		AB_MCP_Sync_Proposal::$clock = null;
 		AB_MCP_Sync_Pairs::forget();
 		AB_MCP_IT_Code::clear();
 		remove_all_filters( 'ab_mcp_redact_keys' );
@@ -503,6 +513,14 @@ final class SyncUnitPairsTest extends TestCase {
 		self::assertArrayHasKey( 'theme_choice:theme_choice', $pairs );
 		self::assertArrayNotHasKey( 'plugin:ab-it-schreiber', $pairs, 'A unit that differs is not paired by its category.' );
 
+		// Its day over, the proposal names the way with its environment (T2b-4); the proposal at the end goes it.
+		AB_MCP_Sync_Proposal::$clock = static fn(): int => (int) $answer['expires'];
+		self::assertSame( self::EXPIRED, self::refused( self::gated( array( 'action' => 'propose', 'proposal_id' => $answer['proposal_id'] ) ), 'ab_mcp_sync_pairs_expired' ) );
+		AB_MCP_Sync_Proposal::$clock = null;
+		// Removed after its day with the packages of its inventory and environment (B1): the way names both anew.
+		AB_MCP_Protected_Store::cleanup( time() + 2 * DAY_IN_SECONDS );
+		self::assertSame( self::PAIRS, self::refused( self::gated( array( 'action' => 'propose', 'proposal_id' => $answer['proposal_id'] ) ), 'ab_mcp_sync_pairs_unknown' ) );
+
 		// The plugin updated on staging.
 		AB_MCP_IT_Code::put( 'b', 'plugin', 'ab-it-aktiv', '2.0.0' );
 		$env = self::report();
@@ -519,6 +537,7 @@ final class SyncUnitPairsTest extends TestCase {
 		$again = self::proposal();
 		self::assertArrayNotHasKey( 'plugin:ab-it-aktiv', $again['units'] );
 		self::assertGreaterThanOrEqual( count( $ops ), $again['paired'] );
+		self::assertSame( 'differs', $again['units']['plugin:ab-it-schreiber']['category'], 'New packages of the inventory and of the environment in environment: the units are proposed again.' );
 	}
 
 	/* ------------------------------------------ Frage F: units that differ */
@@ -1948,7 +1967,7 @@ final class SyncUnitPairsTest extends TestCase {
 		}
 		// A package of the inventory is no package of the environment: the
 		// series of the staging site checked as a report checks it.
-		self::refused( self::here( $begin( array( str_repeat( 'f', 32 ) ) ) ), 'ab_mcp_sync_import_unknown' );
+		self::assertStringContainsString( sprintf( self::TAKEN, str_repeat( 'f', 32 ) ), self::refused( self::here( $begin( array( str_repeat( 'f', 32 ) ) ) ), 'ab_mcp_sync_import_unknown' ) );
 		$without = self::here( array( 'action' => 'propose', 'packages' => $packages ) );
 		while ( false === $without['done'] ) {
 			$without = self::here( array( 'action' => 'propose', 'proposal_id' => $without['proposal_id'] ) );

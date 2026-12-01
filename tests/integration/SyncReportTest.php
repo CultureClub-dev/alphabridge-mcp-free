@@ -60,6 +60,15 @@ final class SyncReportTest extends TestCase {
 	/** The date every page of these tests carries, on both sites. */
 	private const DATE = '2026-10-01 10:00:00';
 
+	/** The refusal of a package this account cannot read here (AB_MCP_Sync_Import::taken()). */
+	private const TAKEN = 'This account can read no package %s taken over here over this connection. The reason can be that this account did not take it over here over this connection (a package belongs to the account and connection that began its takeover), that its takeover broke off at its beginning, that it was removed, or that it cannot be read here. Take it over: on the staging site, call wp_site_export with this package_id while that site still gives it, or make a new package there; then call wp_site_import_chunk here with the package_id, manifest and purpose that call gave, with report_hash for objects, media and code, and pass the chunks (fetch, or chunk and data from wp_site_export_chunk) until complete is true. A new package has a new id: a report, proposal or run that names the old id does not take the new one, so make that anew with the new id.';
+
+	/** The refusal of a report this site cannot read (AB_MCP_Sync_Report::unknown()). */
+	private const REPORT = 'This site has no report of that id that can be read here: no id was passed or it is not one, a newer report of the same connection took its place, it was removed, it was never made whole, or it cannot be read here. If you have a newer report of this connection, go on with that one: making a report takes its place. Otherwise make a report: call wp_site_diff with the packages of an inventory of the staging site that this site has taken over and that is still good, and, if the report had an environment, the packages of an environment that is still good in environment; if the inventory or the environment has expired, make it anew there with wp_site_export (purpose=inventory, purpose=env) and take it over here with wp_site_import_chunk first. Call wp_site_diff with the report_id until it answers done true, then plan with wp_site_push (action=plan) and that report_id. Packages of objects and media taken over for an earlier report fit only a report with the same report_hash.';
+
+	/** The refusal of a report whose day is over (AB_MCP_Sync_Report::find()). */
+	private const EXPIRED = 'This report expired: it holds as long as the packages it was made from (a day at most). On the staging site export the inventory anew (wp_site_export with purpose=inventory), and the environment with purpose=env if the report had one; take each package over here (wp_site_import_chunk); then call wp_site_diff with the new packages and, if there are any, the new packages of the environment in environment. A run is then planned with the new report_id.';
+
 	/** @var string|null DOCUMENT_ROOT before the case. */
 	private $docroot_before;
 
@@ -475,7 +484,7 @@ final class SyncReportTest extends TestCase {
 		// Paged by its cursor; in this process from packages taken over in
 		// this process (a package belongs to its connection).
 		AB_MCP_Sync_Report::$page = 3;
-		self::assertStringContainsString( 'this connection', self::refused( AB_MCP_Sync_Report::call( array( 'packages' => $ids ) ), 'ab_mcp_sync_import_unknown' ) );
+		self::assertStringContainsString( sprintf( self::TAKEN, $ids[0] ), self::refused( AB_MCP_Sync_Report::call( array( 'packages' => $ids ) ), 'ab_mcp_sync_import_unknown' ) );
 		$here                     = self::report( self::staged() );
 		self::assertSame( $answer['total'], count( $here['all'] ) );
 		self::assertSame( range( 1, $answer['total'] ), array_column( $here['all'], 'n' ) );
@@ -520,7 +529,7 @@ final class SyncReportTest extends TestCase {
 		AB_MCP_Sync_Report::$clock = static fn(): int => (int) $answer['expires'] - 1;
 		self::assertIsArray( AB_MCP_Sync_Report::call( array( 'report_id' => $answer['report_id'] ) ), 'Before its expiry.' );
 		AB_MCP_Sync_Report::$clock = static fn(): int => (int) $answer['expires'];
-		self::refused( AB_MCP_Sync_Report::call( array( 'report_id' => $answer['report_id'] ) ), 'ab_mcp_sync_report_expired' );
+		self::assertSame( self::EXPIRED, self::refused( AB_MCP_REST_Controller::run_tool( 'wp_site_diff', self::def( 'wp_site_diff' ), array( 'report_id' => $answer['report_id'] ) ), 'ab_mcp_sync_report_expired' ), 'Over wp_site_diff, without environment as well.' );
 		AB_MCP_Sync_Report::$clock = null;
 		self::assertIsArray( AB_MCP_Sync_Report::call( array( 'report_id' => $answer['report_id'] ) ) );
 		// A new key of the staging site, confirmed here: the print of the pair changed.
@@ -546,7 +555,7 @@ final class SyncReportTest extends TestCase {
 		self::assertSame( $strip( $whole['all'] ), $strip( $parts['all'] ), 'The same report over calls.' );
 		self::assertSame( $whole['live']['objects'], $parts['live']['objects'] );
 		self::assertSame( $whole['counts'], $parts['counts'] );
-		self::refused( AB_MCP_Sync_Report::call( array( 'report_id' => $whole['report_id'] ) ), 'ab_mcp_sync_report_unknown' );
+		self::assertSame( self::REPORT, self::refused( AB_MCP_Sync_Report::call( array( 'report_id' => $whole['report_id'] ) ), 'ab_mcp_sync_report_unknown' ) );
 	}
 
 	/* ----------------------------------------------------- locked as a whole */
@@ -792,8 +801,8 @@ final class SyncReportTest extends TestCase {
 			self::refused( AB_MCP_Sync_Report::call( array( 'report_id' => self::head( array( $field => $value ) ) ) ), 'ab_mcp_sync_report_stale' );
 		}
 		self::assertNotSame( 'ab_mcp_sync_report_stale', AB_MCP_Sync_Report::call( array( 'report_id' => self::head( array() ) ) )->get_error_code(), 'The same head as it should be is no stale one.' );
-		self::refused( AB_MCP_Sync_Report::call( array( 'report_id' => self::head( array( 'format' => AB_MCP_Sync_Proposal::FORMAT ) ) ) ), 'ab_mcp_sync_report_unknown' );
-		self::refused( AB_MCP_Sync_Report::call( array( 'report_id' => self::head( array(), 'proposal' ) ) ), 'ab_mcp_sync_report_unknown' );
+		self::assertSame( self::REPORT, self::refused( AB_MCP_Sync_Report::call( array( 'report_id' => self::head( array( 'format' => AB_MCP_Sync_Proposal::FORMAT ) ) ) ), 'ab_mcp_sync_report_unknown' ) );
+		self::assertSame( self::REPORT, self::refused( AB_MCP_Sync_Report::call( array( 'report_id' => self::head( array(), 'proposal' ) ) ), 'ab_mcp_sync_report_unknown' ) );
 		self::refused( AB_MCP_Sync_Report::call( array( 'report_id' => self::head( array( 'connection' => hash( 'sha256', 'x' ) ) ) ) ), 'ab_mcp_sync_report_foreign' );
 	}
 
