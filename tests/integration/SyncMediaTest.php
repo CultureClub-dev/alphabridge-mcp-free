@@ -86,7 +86,7 @@ final class SyncMediaTest extends TestCase {
 	private const PDF = "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/MediaBox[0 0 200 200]/Parent 2 0 R>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n";
 
 	/** The refusal of a package of media that packs no file, as wp_site_export gives it (make_media()). */
-	private const MEDIA_NONE = 'No file of the attachments named could be packed: each was withheld (for example, this account may not read it, or it is no longer there), has a file list that does not read whole on this site (a file missing, a link, a path out of the uploads), or is more than one package carries. This message does not say which applies to which attachment. Check those attachments in the media library of this site. One this account may not read can be packed by an account that may; one too large for a package is uploaded by hand in the media library of the production site. Or pass others in refs.';
+	private const MEDIA_NONE = 'No file of the attachments named could be packed: each was withheld (for example, this account may not read it, or it is no longer there), has a file list that does not read whole on this site (a file missing, a link, a path out of the uploads), or is more than one package carries. This message does not say which applies to which attachment. Check those attachments in the media library of this site. If this account lacks permission, retry with an account that may read the attachment. Its files must also be readable and fit in one package. For an attachment that exceeds the package limit, use the media library on the production site. Or pass others in refs.';
 
 	/** @var string|null DOCUMENT_ROOT before the case. */
 	private $docroot_before;

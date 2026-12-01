@@ -68,7 +68,7 @@ final class SyncPackageTest extends TestCase {
 	private const BYTES    = 'This package needs %1$d bytes, and the packages this site keeps take %3$d bytes already, each counted with the size declared when it was opened, closed ones included; together that passes the limit of %2$d bytes. Packages are removed over time: normally a day after this site opened them, sooner in some cases, later while a run that is not closed still uses them; if this package alone fits the limit, try again later. A smaller package helps only if it and the packages this site keeps fit the limit together; for objects, media and code it needs a new export with fewer refs on the site that makes it, and a package of the inventory or of the environment cannot be made smaller. An administrator sets the limit with the filter ab_mcp_store_max_bytes; at 0, this site takes no package.';
 
 	/** The refusal of a package this account cannot read, as the tools give it (own()). */
-	private const UNKNOWN = 'This account can read no package of that id on this site. The reason can be that this site did not give out the id, that another account made the package (each account reads only its own), that the package is not finished, that it cannot be read here, that it was removed, or that it has expired: a package is good for a day after it was made and can be removed sooner. If you passed a cursor, begin the series anew: call wp_site_export with the same purpose and no cursor. Otherwise make the package anew: call wp_site_export with the purpose and the inputs you made it with.';
+	private const UNKNOWN = 'This account can read no package of that id on this site. The reason can be that this site did not give out the id, that another account made the package (each account reads only its own), that the package is not finished, that it cannot be read here, that it was removed, or that it has expired: a package is good for a day after it was made and can be removed sooner. For an inventory package, call wp_site_export with purpose=inventory and no cursor. For an environment package, use purpose=env and no cursor. In either case, follow the new cursors to the package you need, including when an earlier package of the old series is unavailable. For an objects, media or code package, call wp_site_export with that purpose, the report_hash and the refs for the work you need. If another account made a package that is still available, that account can request it by ID.';
 
 	/** The refusal of wp_site_import_chunk without a manifest where this account has no package of that id begun here over this connection that can be read (held()). */
 	private const NOTHING_TO_GO_ON = 'This account has no package of that id begun here over this connection that can be read, so this call has nothing to go on with: the first call of a takeover brings the manifest. Pass package_id, manifest and purpose as wp_site_export gave them on the staging site, with report_hash for objects, media and code, then pass the chunks until complete is true. If the manifest has expired (a day after the export), make the package anew there with wp_site_export and take over its new package_id.';
@@ -860,7 +860,7 @@ final class SyncPackageTest extends TestCase {
 		self::assertSame( 'ab_mcp_sync_export_unknown', $gone['again']['code'] );
 		self::assertSame( self::UNKNOWN, $gone['again']['message'] );
 		// Over the tools, as the person gets it, and the way the text names:
-		// made anew with the purpose it was made with.
+		// wp_site_export with purpose=inventory and no cursor.
 		self::assertSame( self::UNKNOWN, self::tool( 'b', 'wp_site_export', array( 'package_id' => $package['package_id'] ) ) );
 		self::assertSame( self::UNKNOWN, self::tool( 'b', 'wp_site_export_chunk', array( 'package_id' => $package['package_id'], 'chunk' => 0 ) ) );
 		$anew = self::export();
@@ -872,9 +872,9 @@ final class SyncPackageTest extends TestCase {
 	 * Prüft: a series of the inventory continued with the cursor of a package
 	 * that was removed since (its day over, the cleanup of the store) is
 	 * refused over wp_site_export with the text of a package this account
-	 * cannot read, which says to begin the series anew without the cursor;
-	 * the same cursor again is refused again, and the same purpose without a
-	 * cursor makes the first package of a new series.
+	 * cannot read, which says to call wp_site_export with purpose=inventory
+	 * and no cursor; the same cursor again is refused again, and the same
+	 * purpose without a cursor makes the first package of a new series.
 	 * Sonst: a person would make «a new one» with the same cursor, be refused
 	 * the same way each time, and the inventory would not reach the
 	 * production site.
@@ -892,6 +892,35 @@ final class SyncPackageTest extends TestCase {
 		self::assertSame( self::UNKNOWN, self::tool( 'b', 'wp_site_export', $next ), 'The same cursor again: the same refusal.' );
 		$anew = self::export();
 		self::assertNotSame( $first['package_id'], $anew['package_id'], 'The series begun anew.' );
+	}
+
+	/**
+	 * Prüft: the next package of a series of the inventory, removed since
+	 * with the package before it (their day over, the cleanup of the store),
+	 * is refused over wp_site_export_chunk with the text of a package this
+	 * account cannot read, which says to call wp_site_export with
+	 * purpose=inventory and no cursor and to follow the new cursors; a new
+	 * series made so reaches its next package by its cursor, and a chunk of
+	 * that package is read over wp_site_export_chunk.
+	 * Sonst: the text would say to make the package anew with the inputs it
+	 * was made with, which for this package is the cursor of a package that
+	 * is gone as well, and each such call would be refused the same way.
+	 */
+	public function testTheNextPackageOfASeriesRemovedSinceIsRefusedOverItsChunkAndReachedAgainByANewSeries(): void {
+		self::pair();
+		$first  = self::b( array( array( 'op' => 'export', 'purpose' => 'inventory', 'objects' => 8, 'as' => 'p' ) ) )['p'];
+		$second = self::b( array( array( 'op' => 'export', 'purpose' => 'inventory', 'objects' => 8, 'cursor' => $first['cursor'], 'as' => 'p' ) ) )['p'];
+		self::assertNotSame( $first['package_id'], $second['package_id'], 'The next package of the series.' );
+		self::assertSame( 2, self::b( array( array( 'op' => 'store_cleanup', 'now' => time() + 86401, 'as' => 'cleanup' ) ) )['cleanup']['removed'] );
+		self::assertSame( self::UNKNOWN, self::tool( 'b', 'wp_site_export_chunk', array( 'package_id' => $second['package_id'], 'chunk' => 0 ) ) );
+		// The way the text names, with 8 objects a package as above: the
+		// inventory without a cursor, then the new cursor to the next package.
+		$anew = self::b( array( array( 'op' => 'export', 'purpose' => 'inventory', 'objects' => 8, 'as' => 'p' ) ) )['p'];
+		$next = self::b( array( array( 'op' => 'export', 'purpose' => 'inventory', 'objects' => 8, 'cursor' => $anew['cursor'], 'as' => 'p' ) ) )['p'];
+		self::assertNotSame( $second['package_id'], $next['package_id'], 'The next package of the new series.' );
+		$read = self::tool( 'b', 'wp_site_export_chunk', array( 'package_id' => $next['package_id'], 'chunk' => 0 ) );
+		self::assertIsArray( $read, is_string( $read ) ? $read : '' );
+		self::assertSame( array( $next['package_id'], 0 ), array( $read['package_id'], $read['chunk'] ) );
 	}
 
 	public function testACallFetchesAsFarAsItsTimeReaches(): void {
