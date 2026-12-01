@@ -240,7 +240,7 @@ final class AB_MCP_Store_Budget {
 					return new WP_Error(
 						'ab_mcp_store_space',
 						/* translators: 1: bytes the run needs, 2: bytes other runs have booked, 3: bytes that must stay free, 4: free bytes of the disk. */
-						sprintf( __( 'No space was booked for this run: it needs %1$d bytes, other runs have booked %2$d, and %3$d must stay free, but the disk of the protected store has %4$d bytes free. No booking was written. Ask the host for more disk space, or wait until packages and reports this site keeps are removed; then call wp_site_push again with action=plan.', 'alphabridge-mcp' ), $bytes, $others, self::RESERVE, (int) $free ),
+						sprintf( __( 'No space was booked for this run: it needs %1$d bytes, other runs have booked %2$d, and %3$d must stay free, but the disk of the protected store has %4$d bytes free. No booking was written. Ask the host for more disk space, or wait until packages and reports this site keeps are removed. Once enough space is free, plan again with wp_site_push and action=plan. If the report or its packages expired or were removed while you waited, make a fresh report and take over the packages needed for its selection before planning.', 'alphabridge-mcp' ), $bytes, $others, self::RESERVE, (int) $free ),
 						array(
 							'needed' => $bytes,
 							'others' => $others,

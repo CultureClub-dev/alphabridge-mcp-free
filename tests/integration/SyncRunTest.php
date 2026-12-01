@@ -97,7 +97,7 @@ final class SyncRunTest extends TestCase {
 	private const DATE = '2026-10-01 10:00:00';
 
 	/** The refusal of a booking without room on the disk, as book() words it. */
-	private const SPACE = 'No space was booked for this run: it needs %1$d bytes, other runs have booked %2$d, and %3$d must stay free, but the disk of the protected store has %4$d bytes free. No booking was written. Ask the host for more disk space, or wait until packages and reports this site keeps are removed; then call wp_site_push again with action=plan.';
+	private const SPACE = 'No space was booked for this run: it needs %1$d bytes, other runs have booked %2$d, and %3$d must stay free, but the disk of the protected store has %4$d bytes free. No booking was written. Ask the host for more disk space, or wait until packages and reports this site keeps are removed. Once enough space is free, plan again with wp_site_push and action=plan. If the report or its packages expired or were removed while you waited, make a fresh report and take over the packages needed for its selection before planning.';
 
 	/** The refusal of a package this account cannot read here (AB_MCP_Sync_Import::taken()). */
 	private const TAKEN = 'This account can read no package %s taken over here over this connection. The reason can be that this account did not take it over here over this connection (a package belongs to the account and connection that began its takeover), that its takeover broke off at its beginning, that it was removed, or that it cannot be read here. Take it over: on the staging site, call wp_site_export with this package_id while that site still gives it, or make a new package there; then call wp_site_import_chunk here with the package_id, manifest and purpose that call gave, with report_hash for objects, media and code, and pass the chunks (fetch, or chunk and data from wp_site_export_chunk) until complete is true. A new package has a new id: a report, proposal or run that names the old id does not take the new one, so make that anew with the new id.';
@@ -780,10 +780,11 @@ final class SyncRunTest extends TestCase {
 	 * Prüft: A6 over wp_site_push action=next: a run planned and confirmed,
 	 * the means of the site carry it, and when its check books, the disk of
 	 * the protected store has no room for the booking (its free space
-	 * through the seam of the store). The step fails, the run is closed as
-	 * aborted, no booking is written, and next says so with the numbers and
-	 * the way; with room again, wp_site_push with action=plan plans the
-	 * same report anew and the new run books.
+	 * through the seam of the store). The step fails, and next and the
+	 * result of the step carry the message with the numbers and the way.
+	 * After the failed check returns, the run is closed_aborted and no
+	 * booking for it remains. With space available, planning the same
+	 * report creates another run whose check reaches done.
 	 * Sonst: a person would read only that nothing was written, and would
 	 * call the run again, which is closed, instead of planning anew.
 	 */
@@ -810,11 +811,60 @@ final class SyncRunTest extends TestCase {
 		$said = sprintf( self::SPACE, $needed, 0, \AB_MCP_Store_Budget::RESERVE, \AB_MCP_Store_Budget::RESERVE );
 		self::assertSame( $said, $answer['next'] );
 		self::assertSame( $said, $answer['step']['result']['message'] );
-		self::assertSame( array(), \AB_MCP_Store_Budget::bookings(), 'No booking written.' );
+		self::assertSame( array(), \AB_MCP_Store_Budget::bookings(), 'No booking remains.' );
 		// The way: wp_site_push with action=plan, with room on the disk again.
 		$again = (int) self::begun( $planned['args'] )['run_id'];
 		self::assertNotSame( $run_id, $again );
-		self::assertSame( 'done', self::next( $again )['step']['state'], 'The check of the new run books.' );
+		self::assertSame( 'done', self::next( $again )['step']['state'], 'The check of the new run reaches done.' );
+	}
+
+	/**
+	 * Prüft: A6 over wp_site_push action=next, then action=plan after the
+	 * wait: a run whose check finds no room for its booking on the disk of
+	 * the protected store (its free space through the seam of the store)
+	 * fails its step, is closed_aborted, and next carries the message with
+	 * the numbers and the way. Once the report has expired (its clock at
+	 * its expiry), planning the same report is refused with
+	 * ab_mcp_sync_report_expired; a fresh report, with the package of
+	 * objects for its selection taken over, plans another run whose check
+	 * reaches done.
+	 * Sonst: a person who waited for space would plan the same report
+	 * again, as the text said before, and be refused where it expired
+	 * meanwhile, without the text naming a fresh report and its packages.
+	 */
+	public function testARunWhoseBookingFindsNoRoomSaysToMakeAFreshReportWhereTheReportExpiredWhileWaiting(): void {
+		self::pair();
+		self::pages_on_a( array( 'contact' => 'Write to us.' ) );
+		$b = self::pages_on_b( array( 'contact' => 'Write to us.' ) );
+		self::paired( self::staged() );
+		self::change_on_b( $b['contact'], 'contact', 'Write to us on staging.' );
+		$planned     = self::planned( array( 'contact' ) );
+		$run_id      = (int) self::begun( $planned['args'] )['run_id'];
+		$needed      = AB_MCP_Sync_Resources::check( (int) AB_MCP_Sync_Run::get( $run_id )['plan']['bytes'] )['booked'];
+		$calls       = new \AB_MCP_IT_Store_Calls();
+		$calls->free = array( true, \AB_MCP_Store_Budget::RESERVE );
+		\AB_MCP_Test_Seam::install( AB_MCP_Protected_Store::class, 'naht_protected_store', $calls );
+		try {
+			$answer = self::next( $run_id );
+		} finally {
+			\AB_MCP_Test_Seam::restore_all();
+		}
+		self::assertIsArray( $answer, is_wp_error( $answer ) ? $answer->get_error_message() : '' );
+		self::assertSame( array( 'failed', 'closed_aborted' ), array( $answer['step']['state'], $answer['state'] ) );
+		self::assertSame( sprintf( self::SPACE, $needed, 0, \AB_MCP_Store_Budget::RESERVE, \AB_MCP_Store_Budget::RESERVE ), $answer['next'] );
+		// Waited until the report expired: planning the same report is refused for that.
+		AB_MCP_Sync_Report::$clock = static fn(): int => (int) $planned['report']['expires'];
+		try {
+			self::refused( self::gated( 'wp_site_push', $planned['args'] ), 'ab_mcp_sync_report_expired' );
+		} finally {
+			AB_MCP_Sync_Report::$clock = null;
+		}
+		// The way of the text: a fresh report, the package of objects for its selection taken over.
+		$fresh = self::planned( array( 'contact' ) );
+		self::assertNotSame( $planned['report']['report_id'], $fresh['report']['report_id'] );
+		$again = (int) self::begun( $fresh['args'] )['run_id'];
+		self::assertNotSame( $run_id, $again );
+		self::assertSame( 'done', self::next( $again )['step']['state'] );
 	}
 
 	/**

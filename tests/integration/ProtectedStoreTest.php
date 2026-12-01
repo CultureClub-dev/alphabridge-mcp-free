@@ -55,7 +55,7 @@ final class ProtectedStoreTest extends TestCase {
 	private const PROBE = 'ab-it-store-probe.php';
 
 	/** The refusal of a booking without room on the disk, as book() words it. */
-	private const SPACE = 'No space was booked for this run: it needs %1$d bytes, other runs have booked %2$d, and %3$d must stay free, but the disk of the protected store has %4$d bytes free. No booking was written. Ask the host for more disk space, or wait until packages and reports this site keeps are removed; then call wp_site_push again with action=plan.';
+	private const SPACE = 'No space was booked for this run: it needs %1$d bytes, other runs have booked %2$d, and %3$d must stay free, but the disk of the protected store has %4$d bytes free. No booking was written. Ask the host for more disk space, or wait until packages and reports this site keeps are removed. Once enough space is free, plan again with wp_site_push and action=plan. If the report or its packages expired or were removed while you waited, make a fresh report and take over the packages needed for its selection before planning.';
 
 	/** @var string|null DOCUMENT_ROOT before the case. */
 	private $docroot_before;

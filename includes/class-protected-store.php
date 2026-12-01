@@ -2145,7 +2145,7 @@ final class AB_MCP_Protected_Store {
 					if ( true !== self::php_proved( $id ) ) {
 						return new WP_Error(
 							'code:store_web',
-							__( 'The protected store lies in the uploads folder, and its self-check did not show that the web server answers a PHP file in a folder below stage and below backups with 403 or 404 without running it; so no plugin or theme goes into the store. Ask the host to deny every request below the folder ab-mcp-store-… in the uploads, PHP files included; the store makes the check anew on its own, at the latest a day after the last one, and takes plugins and themes once it passes. Until then, update the plugin or theme by hand in wp-admin.', 'alphabridge-mcp' ),
+							__( 'The protected store is in the uploads folder. On this access, the store could not confirm that the web server returns 403 or 404 for a PHP file beneath both stage and backups without running it. Try again. If PHP protection still cannot be confirmed, ask the host to verify that every request beneath the ab-mcp-store-… folder in uploads is denied, including requests for PHP files. On a later access, the store repeats the self-check when it is due. With the same store location and all guard files in place, the usual interval is 15 minutes after a failed store self-check and one day after a successful one. Once the PHP check passes, the store takes units that also meet its other requirements. Until then, update the plugin or theme by hand in wp-admin.', 'alphabridge-mcp' ),
 							array( 'why' => 'php_proof' )
 						);
 					}
@@ -2319,7 +2319,7 @@ final class AB_MCP_Protected_Store {
 		if ( true !== self::locked( $root, static fn() => self::php_proved( $id ) ) ) {
 			return new WP_Error(
 				'code:store_web',
-				__( 'The protected store lies in the uploads folder, and its self-check did not show that the web server answers a PHP file in a folder below stage and below backups with 403 or 404 without running it; so no plugin or theme goes into the store. Ask the host to deny every request below the folder ab-mcp-store-… in the uploads, PHP files included; the store makes the check anew on its own, at the latest a day after the last one, and takes plugins and themes once it passes. Until then, update the plugin or theme by hand in wp-admin.', 'alphabridge-mcp' ),
+				__( 'The protected store is in the uploads folder. On this access, the store could not confirm that the web server returns 403 or 404 for a PHP file beneath both stage and backups without running it. Try again. If PHP protection still cannot be confirmed, ask the host to verify that every request beneath the ab-mcp-store-… folder in uploads is denied, including requests for PHP files. On a later access, the store repeats the self-check when it is due. With the same store location and all guard files in place, the usual interval is 15 minutes after a failed store self-check and one day after a successful one. Once the PHP check passes, the store takes units that also meet its other requirements. Until then, update the plugin or theme by hand in wp-admin.', 'alphabridge-mcp' ),
 				array( 'why' => 'php_proof' )
 			);
 		}
@@ -2751,7 +2751,7 @@ final class AB_MCP_Protected_Store {
 				if ( ! is_array( $mark ) ) {
 					return null === $mark
 						? new WP_Error( 'ab_mcp_store_no_mark', __( 'There is no such mark in the protected store. Pass the id put_mark() returned.', 'alphabridge-mcp' ) )
-						: new WP_Error( 'ab_mcp_store_mark_read', __( 'The mark could not be read: its folder or its file cannot be read, or the file is not a mark of this id and form. Whether the mark is open or closed is not known, and it was not closed now. Ask the host to check that the folder of the protected store and the files in it can be read, then try again.', 'alphabridge-mcp' ) );
+						: new WP_Error( 'ab_mcp_store_mark_read', __( 'The mark could not be read: its folder or its file cannot be read, or the file is not a mark of this id and form. Whether the mark is open or closed is not known, and it was not closed now. Ask the host to check that the folder of the protected store and the files in it can be read, then try again. If they can be read and this message comes again, the file mark.json of this mark is not in its form, and trying again does not change that: ask the host to look at that file.', 'alphabridge-mcp' ) );
 				}
 				return self::close_mark_in( $root, $mid, $mark );
 			}
