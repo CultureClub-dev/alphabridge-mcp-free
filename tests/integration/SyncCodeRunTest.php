@@ -104,6 +104,9 @@ final class SyncCodeRunTest extends TestCase {
 
 	private const STORE_PHP = 'The protected store lies in the uploads folder, and its self-check did not show that the web server answers a PHP file in a folder below stage and below backups with 403 or 404 without running it; so no plugin or theme goes into the store. Ask the host to deny every request below the folder ab-mcp-store-… in the uploads, PHP files included; the store makes the check anew on its own, at the latest a day after the last one, and takes plugins and themes once it passes. Until then, update the plugin or theme by hand in wp-admin.';
 
+	/** The refusal of a package this account cannot read here (AB_MCP_Sync_Import::taken()). */
+	private const TAKEN = 'This account can read no package %s taken over here over this connection. The reason can be that this account did not take it over here over this connection (a package belongs to the account and connection that began its takeover), that its takeover broke off at its beginning, that it was removed, or that it cannot be read here. Take it over: on the staging site, call wp_site_export with this package_id while that site still gives it, or make a new package there; then call wp_site_import_chunk here with the package_id, manifest and purpose that call gave, with report_hash for objects, media and code, and pass the chunks (fetch, or chunk and data from wp_site_export_chunk) until complete is true. A new package has a new id: a report, proposal or run that names the old id does not take the new one, so make that anew with the new id.';
+
 	/** @var string|null DOCUMENT_ROOT before the case. */
 	private $docroot_before;
 
@@ -6292,6 +6295,27 @@ final class SyncCodeRunTest extends TestCase {
 	}
 
 	/* ------------------------------------------- the release and the plan */
+
+	/**
+	 * Prüft: a package of the environment of the report gone from the
+	 * protected store before the plan of the code (:335 over wp_site_push
+	 * action=plan): the plugin chosen is locked with the way of the import
+	 * as its reason (locked[].reason), no link and no handover; with no unit
+	 * chosen left to plan, the refusal names it with its entry.
+	 * Sonst: the lock would send the person to the key of the staging site,
+	 * where nothing is to do, and ask to pass on a link that leads nowhere.
+	 */
+	public function testAPlanOfCodeWhosePackageOfTheEnvironmentIsGoneLocksWithTheWayOfTheImportOnly(): void {
+		list( $args, $entry, $env ) = self::changed( 'ab-it-inaktiv', '1.1.0' );
+		foreach ( array_filter( AB_MCP_Protected_Store::groups( 'in' ), static fn( $g ) => AB_MCP_Sync_Import::LABEL . $env[0] === $g['label'] ) as $group ) {
+			self::assertTrue( AB_MCP_Protected_Store::remove( 'in', $group['gid'] ) );
+		}
+		$reason  = sprintf( self::TAKEN, $env[0] );
+		$preview = AB_MCP_Tools_Staging::push_preview( $args );
+		self::refused( $preview, 'ab_mcp_sync_push_nothing' );
+		self::assertSame( $reason, $preview->get_error_data()['locked'][0]['reason'], 'locked[].reason: the way of the import only.' );
+		self::assertSame( 'Nothing of the selection is taken over: no unit of code chosen is one a run swaps now. Entry ' . $entry['n'] . ': ' . $reason . ' Use the way each of them names, then plan again (wp_site_push action=plan).', self::refused( self::gated( 'wp_site_push', $args ), 'ab_mcp_sync_push_nothing' ) );
+	}
 
 	public function testTheSwapOfCodeThatRunsIsPlannedOnlyWithItsNumberInAcceptAndTheTokenBindsIt(): void {
 		// F2 and F21, the part of the plan (Z24, the early refusal; Z41): an

@@ -66,6 +66,9 @@ final class SyncReportTest extends TestCase {
 	/** The refusal of a package this account cannot read here (AB_MCP_Sync_Import::taken()). */
 	private const TAKEN = 'This account can read no package %s taken over here over this connection. The reason can be that this account did not take it over here over this connection (a package belongs to the account and connection that began its takeover), that its takeover broke off at its beginning, that it was removed, or that it cannot be read here. Take it over: on the staging site, call wp_site_export with this package_id while that site still gives it, or make a new package there; then call wp_site_import_chunk here with the package_id, manifest and purpose that call gave, with report_hash for objects, media and code, and pass the chunks (fetch, or chunk and data from wp_site_export_chunk) until complete is true. A new package has a new id: a report, proposal or run that names the old id does not take the new one, so make that anew with the new id.';
 
+	/** The refusal of a package begun with another pair than the one of now (AB_MCP_Sync_Import::taken()). */
+	private const CHANGED = 'The role of this site, its pair or the confirmed key of the staging site changed since the package %s was begun, so it is not read. Fetch the package anew: call wp_site_export on the staging site, then wp_site_import_chunk here with the package_id and manifest it gives.';
+
 	/** The refusal of a report this site cannot read (AB_MCP_Sync_Report::unknown()). */
 	private const REPORT = 'This site has no report of that id that can be read here: no id was passed or it is not one, a newer report of the same connection took its place, it was removed, it was never made whole, or it cannot be read here. If you have a newer report of this connection, go on with that one: making a report takes its place. Otherwise make a report: call wp_site_diff with the packages of an inventory of the staging site that this site has taken over and that is still good, and, if the report had an environment, the packages of an environment that is still good in environment; if the inventory or the environment has expired, make it anew there with wp_site_export (purpose=inventory, purpose=env) and take it over here with wp_site_import_chunk first. Call wp_site_diff with the report_id until it answers done true, then plan with wp_site_push (action=plan) and that report_id. Packages of objects and media taken over for an earlier report fit only a report with the same report_hash.';
 
@@ -537,6 +540,51 @@ final class SyncReportTest extends TestCase {
 		$none = AB_MCP_Sync_Report::call( array( 'packages' => $ids ) );
 		self::assertSame( $cause->get_error_message(), self::refused( $none, 'ab_mcp_store_unavailable' ) );
 		self::assertNull( $none->get_error_data(), 'None of the data of the store.' );
+	}
+
+	/**
+	 * Prüft: a package of the inventory gone from the protected store since
+	 * the report began (:269 at its end, over wp_site_diff with report_id)
+	 * answers with the way of the import only, no link and no handover.
+	 * Sonst: the call that ends the report would send the person to the key
+	 * of the staging site, where nothing is to do, and ask to pass on a link
+	 * that leads nowhere.
+	 */
+	public function testAReportWhosePackageIsGoneBeforeItsEndIsRefusedWithTheWayOfTheImportOnly(): void {
+		self::pair();
+		$ids                         = self::staged();
+		AB_MCP_Sync_Proposal::$limit = 1;
+		$begun                       = AB_MCP_Tools_Staging::site_diff( array( 'packages' => $ids ) );
+		AB_MCP_Sync_Proposal::$limit = null;
+		self::assertFalse( $begun['done'], 'One object a call: not done at its beginning.' );
+		foreach ( array_filter( AB_MCP_Protected_Store::groups( 'in' ), static fn( $g ) => AB_MCP_Sync_Import::LABEL . $ids[0] === $g['label'] ) as $group ) {
+			self::assertTrue( AB_MCP_Protected_Store::remove( 'in', $group['gid'] ) );
+		}
+		self::assertSame( sprintf( self::TAKEN, $ids[0] ), self::refused( AB_MCP_Tools_Staging::site_diff( array( 'report_id' => $begun['report_id'] ) ), 'ab_mcp_sync_import_unknown' ) );
+	}
+
+	/**
+	 * Prüft: a package taken over with another pair than the one of now
+	 * (:269 over wp_site_diff), in both cases of the table: the role of
+	 * this site confirmed again since (the print of an earlier pair, the new
+	 * one in force), and a record that kept no print. Each answers with the
+	 * way of the import (the package anew), no link and no handover.
+	 * Sonst: the answer would send the person to the key of the staging
+	 * site, confirmed and in force, where nothing is to do.
+	 */
+	public function testAPackageOfAnotherPairIsRefusedWithTheWayOfTheImportOnly(): void {
+		self::pair();
+		$ids               = self::staged();
+		$raw               = \AB_MCP_Settings::get( AB_MCP_Staging::KEY, array() );
+		$raw['role']['at'] = (int) $raw['role']['at'] + 1;
+		\AB_MCP_Settings::set( AB_MCP_Staging::KEY, $raw );
+		self::assertNotNull( AB_MCP_Sync_Anchor::active(), 'The pair of now is in force.' );
+		self::assertSame( sprintf( self::CHANGED, $ids[0] ), self::refused( AB_MCP_Tools_Staging::site_diff( array( 'packages' => $ids ) ), 'ab_mcp_sync_import_pair_changed' ) );
+		$id     = str_repeat( 'c', 32 );
+		$gid    = AB_MCP_Protected_Store::open( 'in', array( 'declared' => 1048576 + AB_MCP_Sync_Import::RECORD_MAX, 'label' => AB_MCP_Sync_Import::LABEL . $id ) );
+		$record = \AB_MCP_Sync_Canon::encode( array( 'connection' => AB_MCP_Sync_Import::connection(), 'expect' => array( 'package_id' => $id, 'purpose' => 'inventory' ), 'format' => AB_MCP_Sync_Import::RECORD, 'manifest' => '{}', 'signature' => '' ) );
+		self::assertIsArray( AB_MCP_Protected_Store::put( 'in', $gid, hash( 'sha256', $record ), $record ), 'A record without print.' );
+		self::assertSame( sprintf( self::CHANGED, $id ), self::refused( AB_MCP_Tools_Staging::site_diff( array( 'packages' => array( $id ) ) ), 'ab_mcp_sync_import_pair_changed' ) );
 	}
 
 	public function testTheCheckBeforeAndAReportOfAnotherAccountPairOrDay(): void {

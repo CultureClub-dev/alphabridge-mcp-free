@@ -1975,4 +1975,27 @@ final class SyncUnitPairsTest extends TestCase {
 		self::assertSame( 0, $without['units']['entries'], 'Without environment, no unit is proposed.' );
 		self::assertSame( array(), array_values( array_filter( $without['entries'], static fn( $e ) => ! empty( $e['unit'] ) ) ) );
 	}
+
+	/**
+	 * Prüft: a package of the environment gone from the protected store
+	 * since the proposal began (:335 at its end, over wp_site_pairs
+	 * action=propose with proposal_id) answers with the way of the import
+	 * only, no link and no handover.
+	 * Sonst: the call that ends the proposal would send the person to the
+	 * key of the staging site, where nothing is to do, and ask to pass on a
+	 * link that leads nowhere.
+	 */
+	public function testAProposalWhosePackageOfTheEnvironmentIsGoneBeforeItsEndIsRefusedWithTheWayOfTheImportOnly(): void {
+		self::pair();
+		$packages                    = self::staged( 'inventory' );
+		$env                         = self::staged( 'env' );
+		AB_MCP_Sync_Proposal::$limit = 1;
+		$begun                       = self::here( array( 'action' => 'propose', 'packages' => $packages, 'environment' => $env ) );
+		AB_MCP_Sync_Proposal::$limit = null;
+		self::assertFalse( $begun['done'], 'One object a call: not done at its beginning.' );
+		foreach ( array_filter( AB_MCP_Protected_Store::groups( 'in' ), static fn( $g ) => AB_MCP_Sync_Import::LABEL . $env[0] === $g['label'] ) as $group ) {
+			self::assertTrue( AB_MCP_Protected_Store::remove( 'in', $group['gid'] ) );
+		}
+		self::assertSame( sprintf( self::TAKEN, $env[0] ), self::refused( self::gated( array( 'action' => 'propose', 'proposal_id' => $begun['proposal_id'] ) ), 'ab_mcp_sync_import_unknown' ) );
+	}
 }
