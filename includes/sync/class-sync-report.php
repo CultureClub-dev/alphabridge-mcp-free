@@ -6,8 +6,10 @@
  * staging site and what a takeover would do with it. It reads, and writes
  * nothing but the report into the protected store of this site.
  *
- * THE CHECK BEFORE (decision 14), each refusal with its way
- * (AB_MCP_Guidance::compose()): no network; this site the confirmed
+ * THE CHECK BEFORE (decision 14), each refusal with its way, its reason and
+ * steps; the direct link and the handover only for a code of LINKED, whose
+ * step a person takes on this site (refusal(); decision 32 had them at every
+ * refusal): no network; this site the confirmed
  * production site with a staging site paired; the key of that staging site
  * confirmed by a person (the active anchor); the packages of the inventory
  * of the staging site taken over completely here, each manifest checked
@@ -98,6 +100,9 @@ final class AB_MCP_Sync_Report {
 	/** The anchors of the page «Staging» the ways lead to. */
 	const ANCHOR_PAIR  = 'ab-staging-partner';
 	const ANCHOR_TRUST = 'ab-staging-trust';
+
+	/** The codes whose refusal keeps the direct link and the handover (refusal()): a network, the pair, its key, the version of WordPress. */
+	const LINKED = array( 'ab_mcp_sync_report_multisite', 'ab_mcp_sync_report_pair', 'ab_mcp_sync_report_unconfirmed', 'ab_mcp_sync_report_no_anchor', 'ab_mcp_sync_report_wordpress' );
 
 	/** The clock of the expiry: a callable returning seconds, null for time(). Set by tests only. */
 	public static $clock = null;
@@ -403,7 +408,8 @@ final class AB_MCP_Sync_Report {
 				/* translators: 1: version of WordPress on the staging site, 2: version of WordPress on this site. */
 				sprintf( __( 'WordPress on the staging site (%1$s) is newer than on this site (%2$s), and nothing made with a newer WordPress is taken over onto an older one.', 'alphabridge-mcp' ), $staging, $live ),
 				__( '1. Update WordPress on this site first: wp_update_core (it has no way back through AlphaBridge, and asks for a confirmation of its own), or in wp-admin under Dashboard → Updates. 2. Call wp_site_diff again with the same packages.', 'alphabridge-mcp' ),
-				''
+				'',
+				admin_url( 'update-core.php' )
 			);
 		}
 		return null;
@@ -977,17 +983,28 @@ final class AB_MCP_Sync_Report {
 	/* ---------------------------------------------------------- helpers */
 
 	/**
-	 * A refusal of the whole call with its way (decision 32): the reason,
-	 * the steps, the link to the page «Staging».
+	 * A refusal of the whole call with its way: the reason and the steps,
+	 * each trimmed, joined by a space as AB_MCP_Guidance::compose() joins
+	 * them; the direct link and the handover only for a code of LINKED.
+	 * Decision 32 had the link at every refusal; at an input, a package or
+	 * the store it led nowhere. The code as given, no data.
 	 *
 	 * @param string $code   Code.
 	 * @param string $reason Why.
 	 * @param string $steps  What the person does.
-	 * @param string $anchor Anchor on the page «Staging» ('' for the page).
+	 * @param string $anchor Anchor on the page «Staging» ('' for the page); without effect for a code not in LINKED.
+	 * @param string $url    Optional: where the step of a code of LINKED is done; '' for the page «Staging» at $anchor.
 	 * @return WP_Error
 	 */
-	private static function refusal( $code, $reason, $steps, $anchor ) {
-		return new WP_Error( $code, AB_MCP_Guidance::compose( $reason, $steps, AB_MCP_Guidance::settings_url( $anchor, 'staging' ) ) );
+	private static function refusal( $code, $reason, $steps, $anchor, $url = '' ) {
+		if ( ! in_array( $code, self::LINKED, true ) ) {
+			$text = implode( ' ', array_filter( array( trim( $reason ), trim( $steps ) ), 'strlen' ) );
+			return new WP_Error( $code, $text );
+		}
+		if ( '' === $url ) {
+			$url = AB_MCP_Guidance::settings_url( $anchor, 'staging' );
+		}
+		return new WP_Error( $code, AB_MCP_Guidance::compose( $reason, $steps, $url ) );
 	}
 
 	/**

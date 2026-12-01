@@ -885,8 +885,8 @@ final class SyncRunTest extends TestCase {
 	/**
 	 * Prüft: A8 over wp_site_push action=plan for the inventory the report
 	 * names in its head: a package of that inventory gone from the protected
-	 * store of this site is refused in the wording of the report
-	 * (AB_MCP_Sync_Report::packages()), with the new text in it; taken over
+	 * store of this site is refused with the text of the import only, no
+	 * link and no handover (AB_MCP_Sync_Report::packages()); taken over
 	 * again under the same package_id, as the staging site gives it again
 	 * (wp_site_export with package_id), the same plan is begun.
 	 * Sonst: a person would read that packages are kept a day and would make
@@ -910,7 +910,10 @@ final class SyncRunTest extends TestCase {
 			'packages'  => array( self::import_package( $package, 'objects', $report['report_hash'] ) ),
 		);
 		self::gone( $ids[0] );
-		self::assertStringContainsString( sprintf( self::TAKEN, $ids[0] ), self::refused( self::gated( 'wp_site_push', $args ), 'ab_mcp_sync_import_unknown' ) );
+		// Over the gate, and as the preview, the state of the token and the call each give it: the text of the import only.
+		foreach ( array( self::gated( 'wp_site_push', $args ), AB_MCP_Tools_Staging::push_preview( $args ), AB_MCP_Tools_Staging::push_state( $args ), AB_MCP_Tools_Staging::site_push( $args ) ) as $answer ) {
+			self::assertSame( sprintf( self::TAKEN, $ids[0] ), self::refused( $answer, 'ab_mcp_sync_import_unknown' ) );
+		}
 		// The way of the text: the same package_id, as the staging site gives it again, taken over.
 		self::import_package( self::b( array( array( 'op' => 'export_again', 'package_id' => $ids[0], 'as' => 'again' ) ) )['again'], 'inventory', null );
 		self::assertSame( 'open', self::begun( $args )['state'] );

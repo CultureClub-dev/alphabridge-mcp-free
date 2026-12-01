@@ -32,6 +32,7 @@ declare( strict_types = 1 );
 namespace AlphaBridge\Tests\Integration;
 
 use AB_MCP_IT_Sites;
+use AB_MCP_IT_Store_Calls;
 use AB_MCP_IT_Sync_Steps;
 use AB_MCP_Protected_Store;
 use AB_MCP_REST_Controller;
@@ -44,6 +45,7 @@ use AB_MCP_Sync_Pairs;
 use AB_MCP_Sync_Proposal;
 use AB_MCP_Sync_Report;
 use AB_MCP_Sync_Schema;
+use AB_MCP_Test_Seam;
 use AB_MCP_Tool_Registry;
 use AB_MCP_Tools_Staging;
 use PHPUnit\Framework\TestCase;
@@ -54,6 +56,7 @@ require_once AB_MCP_DIR . 'includes/sync/class-sync-import.php';
 require_once AB_MCP_DIR . 'includes/sync/class-sync-pairs-tool.php';
 require_once AB_MCP_DIR . 'includes/sync/class-sync-report.php';
 require_once AB_MCP_DIR . 'includes/tools/class-tools-staging.php';
+require_once __DIR__ . '/support/class-it-store-calls.php';
 
 final class SyncReportTest extends TestCase {
 
@@ -484,7 +487,7 @@ final class SyncReportTest extends TestCase {
 		// Paged by its cursor; in this process from packages taken over in
 		// this process (a package belongs to its connection).
 		AB_MCP_Sync_Report::$page = 3;
-		self::assertStringContainsString( sprintf( self::TAKEN, $ids[0] ), self::refused( AB_MCP_Sync_Report::call( array( 'packages' => $ids ) ), 'ab_mcp_sync_import_unknown' ) );
+		self::assertSame( sprintf( self::TAKEN, $ids[0] ), self::refused( AB_MCP_Tools_Staging::site_diff( array( 'packages' => $ids ) ), 'ab_mcp_sync_import_unknown' ), 'A8 over wp_site_diff: the way of the import only, no link and no handover.' );
 		$here                     = self::report( self::staged() );
 		self::assertSame( $answer['total'], count( $here['all'] ) );
 		self::assertSame( range( 1, $answer['total'] ), array_column( $here['all'], 'n' ) );
@@ -500,12 +503,40 @@ final class SyncReportTest extends TestCase {
 		self::pair();
 		$ids = self::staged( array( array( 'op' => 'wp_version', 'version' => '9.9' ) ) );
 		$msg = self::refused( AB_MCP_Sync_Report::call( array( 'packages' => $ids ) ), 'ab_mcp_sync_report_wordpress' );
-		self::assertStringContainsString( 'WordPress on the staging site (9.9) is newer than on this site', $msg );
-		self::assertStringContainsString( 'wp_update_core', $msg );
-		self::assertStringContainsString( 'Direct link:', $msg );
+		self::assertSame( 'WordPress on the staging site (9.9) is newer than on this site (' . $GLOBALS['wp_version'] . '), and nothing made with a newer WordPress is taken over onto an older one. 1. Update WordPress on this site first: wp_update_core (it has no way back through AlphaBridge, and asks for a confirmation of its own), or in wp-admin under Dashboard → Updates. 2. Call wp_site_diff again with the same packages. Direct link: ' . AB_MCP_IT_Sites::url( 'a', '/wp-admin/update-core.php' ) . ' ' . \AB_MCP_Guidance::HANDOVER, $msg, 'The link leads to the update of WordPress of this site.' );
 		self::assertSame( array(), array_filter( AB_MCP_Protected_Store::groups( 'reports' ), static fn( $g ) => 'report' === $g['label'] ), 'No report begun.' );
 		$older = self::staged( array( array( 'op' => 'wp_version', 'version' => '6.9' ) ) );
 		self::assertTrue( self::report( $older )['done'], 'An older WordPress on staging is reported.' );
+	}
+
+	/**
+	 * Prüft: a package of a report the protected store cannot read (:269),
+	 * over wp_site_diff: the area in not listed (a read error through the
+	 * seam of the store) answers with the code and the text of the store;
+	 * with no store (the folder beside WordPress in the web root), whose
+	 * refusal carries its reason and findings, the report gives its code and
+	 * text and none of that data. No link, no handover.
+	 * Sonst: the answer would send the person to the key of the staging
+	 * site, where nothing is to do, ask to pass on a link that leads nowhere,
+	 * and hand on what the store found without naming it.
+	 */
+	public function testAPackageTheStoreCannotReadIsRefusedWithTheWayOfTheStoreOnly(): void {
+		self::pair();
+		$ids         = self::staged();
+		$calls       = new AB_MCP_IT_Store_Calls();
+		$calls->fail = array( 'scandir' => array( AB_MCP_Protected_Store::root() . '/in' ) );
+		AB_MCP_Test_Seam::install( AB_MCP_Protected_Store::class, 'naht_protected_store', $calls );
+		$unlisted = AB_MCP_Tools_Staging::site_diff( array( 'packages' => $ids ) );
+		AB_MCP_Test_Seam::restore_all();
+		self::assertSame( 'The area in of the protected store could not be listed, so none of its groups is read and nothing was changed. Ask the host to check the rights of the folder of the store, then try again.', self::refused( $unlisted, 'ab_mcp_store_unlisted' ) );
+		self::assertNull( $unlisted->get_error_data() );
+		$_SERVER['DOCUMENT_ROOT'] = AB_MCP_IT_Sites::state()['root'];
+		AB_MCP_Protected_Store::forget();
+		$cause = AB_MCP_Sync_Import::taken( $ids[0] );
+		self::assertNotNull( $cause->get_error_data(), 'The refusal of the store carries its reason and findings.' );
+		$none = AB_MCP_Sync_Report::call( array( 'packages' => $ids ) );
+		self::assertSame( $cause->get_error_message(), self::refused( $none, 'ab_mcp_store_unavailable' ) );
+		self::assertNull( $none->get_error_data(), 'None of the data of the store.' );
 	}
 
 	public function testTheCheckBeforeAndAReportOfAnotherAccountPairOrDay(): void {

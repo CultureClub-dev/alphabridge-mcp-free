@@ -1967,7 +1967,7 @@ final class SyncUnitPairsTest extends TestCase {
 		}
 		// A package of the inventory is no package of the environment: the
 		// series of the staging site checked as a report checks it.
-		self::assertStringContainsString( sprintf( self::TAKEN, str_repeat( 'f', 32 ) ), self::refused( self::here( $begin( array( str_repeat( 'f', 32 ) ) ) ), 'ab_mcp_sync_import_unknown' ) );
+		self::assertSame( sprintf( self::TAKEN, str_repeat( 'f', 32 ) ), self::refused( self::gated( $begin( array( str_repeat( 'f', 32 ) ) ) ), 'ab_mcp_sync_import_unknown' ), 'Over the tool, the text of the import only: no link, no handover.' );
 		$without = self::here( array( 'action' => 'propose', 'packages' => $packages ) );
 		while ( false === $without['done'] ) {
 			$without = self::here( array( 'action' => 'propose', 'proposal_id' => $without['proposal_id'] ) );
