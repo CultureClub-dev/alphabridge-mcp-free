@@ -2751,7 +2751,7 @@ final class AB_MCP_Protected_Store {
 				if ( ! is_array( $mark ) ) {
 					return null === $mark
 						? new WP_Error( 'ab_mcp_store_no_mark', __( 'There is no such mark in the protected store. Pass the id put_mark() returned.', 'alphabridge-mcp' ) )
-						: new WP_Error( 'ab_mcp_store_mark_read', __( 'The mark could not be read: its folder or its file cannot be read, or the file is not a mark of this id and form. Whether the mark is open or closed is not known, and it was not closed now. Ask the host to check that the folder of the protected store and the files in it can be read, then try again. If they can be read and this message comes again, the file mark.json of this mark is not in its form, and trying again does not change that: ask the host to look at that file.', 'alphabridge-mcp' ) );
+						: new WP_Error( 'ab_mcp_store_mark_read', __( 'The mark could not be read: its folder or its file cannot be read, or the file is not a mark of this id and form. Whether the mark is open or closed is not known, and it was not closed now. Ask the host to check that the folder of the protected store and the files in it can be read, then try again. If the folder and file are readable and this message returns, ask the host to check that mark.json contains a mark with the expected ID and format.', 'alphabridge-mcp' ) );
 				}
 				return self::close_mark_in( $root, $mid, $mark );
 			}

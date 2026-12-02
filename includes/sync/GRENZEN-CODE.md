@@ -642,10 +642,13 @@ die dauerhafte Angabe), Quelle, «trifft Normalfall» und Begründung. Wo die Ei
       gefragt war. Nicht eigens belegt: dass die Prüfung erst beim Zugriff fällig wird (`RETRY` `:491`,
       `RECHECK` `:488`, `needs_check()` `:822`; `time()` ohne Naht in `php_proved()` `:2622` und `observe()` `:3870`);
       belegt am Ablagefall `tests/integration/StoreTreesTest.php:482`.
-    - B8 (B-1, Kandidat 12), `ab_mcp_store_mark_read`, `close_mark()` `:2754`: ist `mark.json` lesbar, aber nicht in
-      seiner Form, ändert ein neuer Versuch nichts; der Weg über den Host. Nicht eigens belegt: über ein Werkzeug, der
-      Tausch ersetzt den Text durch seinen eigenen Satz (`includes/sync/class-sync-code-swap.php:1833`–`:1840`); belegt
-      an der Ablage, `tests/integration/StoreTreesTest.php:956`.
+    - B8 (B-1, Kandidat 12), `ab_mcp_store_mark_read`, `close_mark()` `:2754`: sind Ordner und Datei lesbar und kommt
+      die Meldung wieder, nennt der Text den Weg über den Host: prüfen, ob `mark.json` eine Marke mit der erwarteten ID
+      und Form enthält. Nicht eigens belegt: Ordner oder Datei nicht lesbar, eine wohlgeformte Marke mit anderer ID oder
+      mit einem Baum ausserhalb von stage und backups (der Test zeigt eine lesbare Datei, die keine Marke in ihrer Form
+      ist); über ein Werkzeug, der Tausch ersetzt den Text durch seinen eigenen Satz
+      (`includes/sync/class-sync-code-swap.php:1833`–`:1840`); belegt an der Ablage,
+      `tests/integration/StoreTreesTest.php:956`.
   - In `includes/sync/class-sync-export.php`:
     - A7 (Befund 6, Kandidat 21), `ab_mcp_sync_export_unknown`, `own()` `:1927`: jeder Grund; der Weg je Zweck ohne die
       Eingaben des alten Pakets (Inventar und Umgebung ohne Cursor, den neuen Cursors folgen; Objekte, Medien, Code mit
