@@ -42,6 +42,7 @@ declare( strict_types = 1 );
 
 namespace AlphaBridge\Tests;
 
+use AB_MCP_Guidance;
 use AB_MCP_Staging_Gate;
 use AB_MCP_Sync_Canon;
 use AB_MCP_Sync_Decision;
@@ -68,7 +69,7 @@ final class SyncReportTest extends TestCase {
 	use SyncTrustSites;
 
 	/** The refusal of a report this site cannot read (AB_MCP_Sync_Report::unknown()). */
-	private const REPORT = 'This site has no report of that id that can be read here: no id was passed or it is not one, a newer report of the same connection took its place, it was removed, it was never made whole, or it cannot be read here. If you have a newer report of this connection, go on with that one: making a report takes its place. Otherwise make a report: call wp_site_diff with the packages of an inventory of the staging site that this site has taken over and that is still good, and, if the report had an environment, the packages of an environment that is still good in environment; if the inventory or the environment has expired, make it anew there with wp_site_export (purpose=inventory, purpose=env) and take it over here with wp_site_import_chunk first. Call wp_site_diff with the report_id until it answers done true, then plan with wp_site_push (action=plan) and that report_id. Packages of objects and media taken over for an earlier report fit only a report with the same report_hash.';
+	private const REPORT = 'This site has no report of that id that can be read here: no id was passed or it is not one, a newer report of the same connection took its place, it was removed, it was never made whole, or it cannot be read here. Use a newer report from this connection if it is still valid here and covers the inventory and environment you need (starting another report on this connection replaces it). Otherwise make a report: call wp_site_diff with the packages of an inventory of the staging site that this site has taken over and that is still good, and, if the report had an environment, the packages of an environment that is still good in environment; if the inventory or the environment has expired, make it anew there with wp_site_export (purpose=inventory, purpose=env) and take it over here with wp_site_import_chunk first. While wp_site_diff answers done false, call it again with the report_id. When it answers done true, review the entries. If there are entries you can and want to select, call wp_site_push with action=plan, that report_id, your selection from that report and the packages required for that selection. Packages of objects and media taken over for an earlier report fit only a report with the same report_hash.';
 
 	protected function setUp(): void {
 		ab_test_reset();
@@ -1162,8 +1163,7 @@ final class SyncReportTest extends TestCase {
 
 	public function testWordPressOnStagingNewerThanHereIsRefusedWithTheWayOfAnUpdate(): void {
 		$msg = self::refused( AB_MCP_Sync_Report::wordpress_refusal( '7.2', '7.1.3' ), 'ab_mcp_sync_report_wordpress' );
-		self::assertStringContainsString( 'wp_update_core', $msg );
-		self::assertStringContainsString( 'Direct link:', $msg );
+		self::assertSame( 'WordPress on the staging site (7.2) is newer than on this site (7.1.3), and nothing made with a newer WordPress is taken over onto an older one. 1. Update WordPress on this site first: wp_update_core (it has no way back through AlphaBridge, and asks for a confirmation of its own), or in wp-admin under Dashboard → Updates. 2. Call wp_site_diff again with the same packages. Direct link: https://example.test/wp-admin/update-core.php ' . AB_MCP_Guidance::HANDOVER, $msg, 'The link leads to the update of WordPress of this site.' );
 		self::refused( AB_MCP_Sync_Report::wordpress_refusal( '7.2-beta1', '7.1.3' ), 'ab_mcp_sync_report_wordpress' );
 		self::refused( AB_MCP_Sync_Report::wordpress_refusal( '7.1.4', '7.1.3' ), 'ab_mcp_sync_report_wordpress' );
 		foreach ( array( array( '7.1.3', '7.1.3' ), array( '7.1', '7.1.3' ), array( '7.1.3', '7.2-beta1' ), array( '7.2-beta1', '7.2' ) ) as list( $staging, $live ) ) {
@@ -1205,10 +1205,75 @@ final class SyncReportTest extends TestCase {
 			self::assertStringContainsString( 'wp_site_import_chunk', self::refused( AB_MCP_Tools_Staging::site_diff( $a ), 'ab_mcp_sync_report_packages' ), (string) json_encode( $a ) );
 		}
 		$msg = self::refused( AB_MCP_Tools_Staging::site_diff( array( 'packages' => array( 'x' ) ) ), 'ab_mcp_sync_import_package' );
-		self::assertStringContainsString( 'Direct link:', $msg, 'The refusal of a manifest with the way of the page.' );
+		self::assertSame( 'A package is named by the 32 hex characters wp_site_export named it with. Pass the package_id as the staging site gave it.', $msg, 'The refusal of a package with its own way only: no link, no handover.' );
 		foreach ( array( 'x', str_repeat( 'g', 32 ), str_repeat( 'A', 32 ), 5 ) as $id ) {
 			self::assertSame( self::REPORT, self::refused( AB_MCP_Tools_Staging::site_diff( array( 'report_id' => $id ) ), 'ab_mcp_sync_report_unknown' ) );
 		}
+	}
+
+	/** Each code a refusal of the report gives (BE line): code, anchor, address passed, steps, the whole answer. */
+	public static function refusals(): array {
+		$page = 'https://example.test/wp-admin/admin.php?page=alphabridge-staging';
+		$with = static fn( string $url ): string => 'Why. Steps. Direct link: ' . $url . ' ' . AB_MCP_Guidance::HANDOVER;
+		$rows = array(
+			':218 a network'         => array( 'ab_mcp_sync_report_multisite', '', '', 'Steps.', $with( $page ) ),
+			':227 no pair'           => array( 'ab_mcp_sync_report_pair', AB_MCP_Sync_Report::ANCHOR_PAIR, '', 'Steps.', $with( $page . '#ab-staging-partner' ) ),
+			':237 key not confirmed' => array( 'ab_mcp_sync_report_unconfirmed', AB_MCP_Sync_Report::ANCHOR_TRUST, '', 'Steps.', $with( $page . '#ab-staging-trust' ) ),
+			':243 no key'            => array( 'ab_mcp_sync_report_no_anchor', AB_MCP_Sync_Report::ANCHOR_TRUST, '', 'Steps.', $with( $page . '#ab-staging-trust' ) ),
+			':393 version not read'  => array( 'ab_mcp_sync_report_wordpress', AB_MCP_Sync_Report::ANCHOR_TRUST, '', 'Steps.', $with( $page . '#ab-staging-trust' ) ),
+			':401 newer on staging'  => array( 'ab_mcp_sync_report_wordpress', '', 'https://example.test/wp-admin/update-core.php', ' Steps. ', $with( 'https://example.test/wp-admin/update-core.php' ) ),
+			':137 packages'          => array( 'ab_mcp_sync_report_packages', AB_MCP_Sync_Report::ANCHOR_TRUST, '', ' Steps. ', 'Why. Steps.' ),
+			':147 environment'       => array( 'ab_mcp_sync_report_environment', AB_MCP_Sync_Report::ANCHOR_TRUST, '', 'Steps.', 'Why. Steps.' ),
+			':275 one series'        => array( 'ab_mcp_sync_report_series', AB_MCP_Sync_Report::ANCHOR_TRUST, '', '', 'Why.' ),
+			':339 environment order' => array( 'ab_mcp_sync_report_environment_series', AB_MCP_Sync_Report::ANCHOR_TRUST, '', 'Steps.', 'Why. Steps.' ),
+		);
+		// Passed on at :269 and :335 from AB_MCP_Sync_Import::taken(): its own, the manifest's, the store's.
+		foreach ( array( 'sync_import_package', 'sync_import_unknown', 'sync_import_purpose_held', 'sync_import_pair_changed', 'sync_import_incomplete', 'sync_import_unread', 'sync_import_held', 'sync_manifest_expired', 'sync_manifest_future', 'sync_manifest_format', 'sync_manifest_shape', 'sync_canon_version', 'store_unavailable', 'store_moved', 'store_unproved', 'store_link', 'store_unlisted', 'store_no_group', 'store_read', 'store_missing', 'store_corrupt' ) as $code ) {
+			$rows[ ':269 and :335 ' . $code ] = array( 'ab_mcp_' . $code, AB_MCP_Sync_Report::ANCHOR_TRUST, '', '', 'Why.' );
+		}
+		return $rows;
+	}
+
+	/**
+	 * Prüft: refusal() for each code a refusal of the report gives: only the
+	 * five codes of the check before and of the version of WordPress keep
+	 * the direct link and the handover, to the page «Staging» at their
+	 * anchor or to the address the call passes (the update of WordPress,
+	 * :401); every other code is its reason and its steps, each trimmed,
+	 * joined by one space, an empty one left out; the code as given, no data.
+	 * Sonst: a refusal of an input, a package, the store or a series would
+	 * send the person to the key of the staging site, where nothing is to
+	 * do, and ask to pass on a link that leads nowhere.
+	 */
+	#[\PHPUnit\Framework\Attributes\DataProvider( 'refusals' )]
+	public function testOnlyTheCodesOfTheCheckBeforeAndOfTheVersionCarryTheLink( string $code, string $anchor, string $url, string $steps, string $whole ): void {
+		$refusal = ( new \ReflectionMethod( AB_MCP_Sync_Report::class, 'refusal' ) )->invoke( null, $code, ' Why. ', $steps, $anchor, $url );
+		self::assertSame( $whole, self::refused( $refusal, $code ) );
+		self::assertEmpty( $refusal->get_error_data(), 'No data.' );
+	}
+
+	/**
+	 * Prüft: the refusals of the check before over wp_site_diff (a network,
+	 * no pair, no key, a key not confirmed) and the one of a version of
+	 * WordPress this site cannot read, each as a whole answer: byte for byte
+	 * as before, with the link to the page «Staging» and the handover.
+	 * Sonst: the answers a person acts on in wp-admin of this site would
+	 * change with a change meant for the others.
+	 */
+	public function testTheRefusalsOfTheCheckBeforeAndOfAVersionNotReadStayAsTheyWere(): void {
+		$link = ' Direct link: https://example.test/wp-admin/admin.php?page=alphabridge-staging';
+		$diff = static fn() => AB_MCP_Tools_Staging::site_diff( array( 'packages' => array( str_repeat( 'a', 32 ) ) ) );
+		$GLOBALS['ab_test_multisite'] = true;
+		self::assertSame( 'The report is not available on a multisite installation: the takeover from a staging site works between single sites. Use a single site as the production site and a single site as its staging site.' . $link . ' ' . AB_MCP_Guidance::HANDOVER, self::refused( $diff(), 'ab_mcp_sync_report_multisite' ) );
+		$GLOBALS['ab_test_multisite'] = false;
+		self::assertSame( 'This site is not the confirmed production site of a pair of sites, so there is no staging site to compare it with. 1. On the page AlphaBridge → Staging of this site, confirm the role production site. 2. Enter the address of the staging site there. 3. Call wp_site_diff again.' . $link . '#ab-staging-partner ' . AB_MCP_Guidance::HANDOVER, self::refused( $diff(), 'ab_mcp_sync_report_pair' ) );
+		$this->paired();
+		self::assertSame( 'This site has no confirmed key of its staging site, so no package of it is read. 1. On the page AlphaBridge → Staging of this site, fetch the key of the staging site, or enter its pairing code. 2. Compare its fingerprint with the one the staging site shows and confirm it. 3. Call wp_site_diff again.' . $link . '#ab-staging-trust ' . AB_MCP_Guidance::HANDOVER, self::refused( $diff(), 'ab_mcp_sync_report_no_anchor' ) );
+		$code = $this->code();
+		$this->on( 'live' );
+		self::assertIsArray( \AB_MCP_Sync_Anchor::prepare_from_code( $code, 3 ) );
+		self::assertSame( 'The key of the staging site is prepared on this site but not confirmed by a person, so nothing of it is read. 1. On the page AlphaBridge → Staging of this site, compare the fingerprint of the key with the one the staging site shows on its page. 2. Confirm the key. 3. Call wp_site_diff again.' . $link . '#ab-staging-trust ' . AB_MCP_Guidance::HANDOVER, self::refused( $diff(), 'ab_mcp_sync_report_unconfirmed' ) );
+		self::assertSame( 'The version of WordPress on this site cannot be read (none is named; on the staging site: 7.1.3), so the two cannot be compared. 1. Update AlphaBridge MCP on both sites to the same version. 2. Export the inventory on the staging site again (wp_site_export) and take it over here. 3. Call wp_site_diff again.' . $link . '#ab-staging-trust ' . AB_MCP_Guidance::HANDOVER, self::refused( AB_MCP_Sync_Report::wordpress_refusal( '7.1.3', '' ), 'ab_mcp_sync_report_wordpress' ) );
 	}
 
 	public function testTheStagingSideIsCompleteForAKindWithEverySubtypeWhereTheSubtypeIsNotKnown(): void {

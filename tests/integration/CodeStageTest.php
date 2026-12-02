@@ -85,10 +85,10 @@ final class CodeStageTest extends TestCase {
 	/** The refusals of a store in the uploads (web_ready()): a file that configures the web server or PHP, no PHP proof. */
 	private const SERVER_CONFIG = 'The unit holds a file that configures the web server or PHP (%s), and the protected store of this site lies in the uploads folder, where such a file could open its folder to the web; so it does not go into the store while the store lies there. Ask the person to update the plugin or theme by hand in wp-admin.';
 
-	private const PHP_PROOF = 'The protected store lies in the uploads folder, and its self-check did not show that the web server answers a PHP file in a folder below stage and below backups with 403 or 404 without running it; so no plugin or theme goes into the store. Ask the host to deny every request below the folder ab-mcp-store-… in the uploads, PHP files included; the store makes the check anew on its own, at the latest a day after the last one, and takes plugins and themes once it passes. Until then, update the plugin or theme by hand in wp-admin.';
+	private const PHP_PROOF = 'The protected store is in the uploads folder. On this access, the store could not confirm that the web server returns 403 or 404 for a PHP file beneath both stage and backups without running it. Try again. If PHP protection still cannot be confirmed, ask the host to verify that every request beneath the ab-mcp-store-… folder in uploads is denied, including requests for PHP files. On a later access, the store repeats the self-check when it is due. With the same store location and all guard files in place, the usual interval is 15 minutes after a failed store self-check and one day after a successful one. Once the PHP check passes, the store takes units that also meet its other requirements. Until then, update the plugin or theme by hand in wp-admin.';
 
 	/** The refusal of a package of code that packs no file, as wp_site_export gives it (make_code()). */
-	private const CODE_NONE = 'No file of the units named could be packed: each does not read whole on this site, is AlphaBridge itself, misses a path asked for, holds a path whose name a credential holds, or has only files that are each more than one package carries. This message does not say which applies to which unit. Check those plugins and themes on this site. AlphaBridge itself is never packed, and a unit whose files are too large for a package is updated by hand on the production site. Or pass others in refs.';
+	private const CODE_NONE = 'No file from the requested units and paths could be packed. A unit may be unreadable, be AlphaBridge itself, lack a requested path, contain a requested path withheld by the credential check, or have no requested file that fits in one package. This message does not say which applies to which unit. Check those plugins and themes on this site. AlphaBridge itself is never packed, and a unit whose files are too large for a package is updated by hand on the production site. Or pass others in refs.';
 
 	/** @var string|null */
 	private $docroot_before;
@@ -455,6 +455,31 @@ final class CodeStageTest extends TestCase {
 		self::assertSame( array( array( 'kind' => 'plugin', 'ref' => 'ab-it-daten', 'files' => 1 ) ), $package['code']['packed'] );
 		// AlphaBridge alone over wp_site_export: nothing packed, and the text says it never is.
 		self::assertSame( self::CODE_NONE, self::export_over_mcp( array( 'purpose' => 'code', 'report_hash' => self::REPORT, 'refs' => array( array( 'kind' => 'plugin', 'ref' => 'alphabridge-mcp' ) ) ) )['content'][0]['text'] );
+	}
+
+	/**
+	 * Prüft: wp_site_export with purpose=code over MCP, for a plugin that
+	 * holds a small PHP file and a data file of more than a package carries
+	 * (one byte over AB_MCP_Sync_Code_Package::MAX_BYTES), with paths naming
+	 * the data file alone, packs nothing and answers with the text alone,
+	 * which says a unit may have no requested file that fits in one package;
+	 * with paths naming its PHP file instead (others in refs, as the text
+	 * says), the same plugin is packed with that one file.
+	 * Sonst: the text would say the plugin has only files that are each more
+	 * than one package carries, though its PHP file goes into a package.
+	 */
+	public function testAPathAskedForThatIsLargerThanAPackagePacksNothingThoughTheUnitHoldsASmallerFile(): void {
+		$b   = AB_MCP_IT_Code::put( 'b', 'plugin', 'ab-it-daten', '1.0.0' );
+		$big = fopen( $b . '/data/gross.bin', 'wb' );
+		self::assertTrue( ftruncate( $big, \AB_MCP_Sync_Code_Package::MAX_BYTES + 1 ), 'A data file one byte over a package.' );
+		fclose( $big );
+		$refs = array( array( 'kind' => 'plugin', 'ref' => 'ab-it-daten', 'paths' => array( 'data/gross.bin' ) ) );
+		self::assertSame( 'ab_mcp_sync_export_code_none', self::b( array( array( 'op' => 'export', 'purpose' => 'code', 'report_hash' => self::REPORT, 'refs' => $refs, 'expect' => 'error', 'as' => 'x' ) ) )['x']['code'] );
+		$told = array( 'content' => array( array( 'type' => 'text', 'text' => self::CODE_NONE ) ), 'isError' => true );
+		self::assertSame( $told, self::export_over_mcp( array( 'purpose' => 'code', 'report_hash' => self::REPORT, 'refs' => $refs ) ) );
+		$refs[0]['paths'] = array( 'ab-it-daten.php' );
+		$packed           = self::export_over_mcp( array( 'purpose' => 'code', 'report_hash' => self::REPORT, 'refs' => $refs ) );
+		self::assertSame( array( array( 'kind' => 'plugin', 'ref' => 'ab-it-daten', 'files' => 1 ) ), $packed['structuredContent']['code']['packed'], (string) json_encode( $packed ) );
 	}
 
 	public function testOneUnitOverSeveralPackagesIsStagedOnlyWithAllOfThem(): void {

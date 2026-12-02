@@ -6,8 +6,10 @@
  * staging site and what a takeover would do with it. It reads, and writes
  * nothing but the report into the protected store of this site.
  *
- * THE CHECK BEFORE (decision 14), each refusal with its way
- * (AB_MCP_Guidance::compose()): no network; this site the confirmed
+ * THE CHECK BEFORE (decision 14), each refusal with its way, its reason and
+ * steps; the direct link and the handover only for a code of LINKED, whose
+ * step a person takes on this site (refusal(); decision 32 had them at every
+ * refusal): no network; this site the confirmed
  * production site with a staging site paired; the key of that staging site
  * confirmed by a person (the active anchor); the packages of the inventory
  * of the staging site taken over completely here, each manifest checked
@@ -98,6 +100,9 @@ final class AB_MCP_Sync_Report {
 	/** The anchors of the page «Staging» the ways lead to. */
 	const ANCHOR_PAIR  = 'ab-staging-partner';
 	const ANCHOR_TRUST = 'ab-staging-trust';
+
+	/** The codes whose refusal keeps the direct link and the handover (refusal()): a network, the pair, its key, the version of WordPress. */
+	const LINKED = array( 'ab_mcp_sync_report_multisite', 'ab_mcp_sync_report_pair', 'ab_mcp_sync_report_unconfirmed', 'ab_mcp_sync_report_no_anchor', 'ab_mcp_sync_report_wordpress' );
 
 	/** The clock of the expiry: a callable returning seconds, null for time(). Set by tests only. */
 	public static $clock = null;
@@ -403,7 +408,8 @@ final class AB_MCP_Sync_Report {
 				/* translators: 1: version of WordPress on the staging site, 2: version of WordPress on this site. */
 				sprintf( __( 'WordPress on the staging site (%1$s) is newer than on this site (%2$s), and nothing made with a newer WordPress is taken over onto an older one.', 'alphabridge-mcp' ), $staging, $live ),
 				__( '1. Update WordPress on this site first: wp_update_core (it has no way back through AlphaBridge, and asks for a confirmation of its own), or in wp-admin under Dashboard → Updates. 2. Call wp_site_diff again with the same packages.', 'alphabridge-mcp' ),
-				''
+				'',
+				admin_url( 'update-core.php' )
 			);
 		}
 		return null;
@@ -859,7 +865,7 @@ final class AB_MCP_Sync_Report {
 			return new WP_Error( 'ab_mcp_sync_report_stale', __( 'The role of this site, its pair, the confirmed key of the staging site or the version of the comparison data changed since this report was made, so it holds no more. Make a new report: call wp_site_diff with the packages of a fresh inventory of the staging site.', 'alphabridge-mcp' ) );
 		}
 		if ( self::now() >= (int) $head['expires'] ) {
-			return new WP_Error( 'ab_mcp_sync_report_expired', __( 'This report expired: it holds as long as the packages it was made from (a day at most). On the staging site export the inventory anew (wp_site_export with purpose=inventory), and the environment with purpose=env if the report had one; take each package over here (wp_site_import_chunk); then call wp_site_diff with the new packages and, if there are any, the new packages of the environment in environment. A run is then planned with the new report_id.', 'alphabridge-mcp' ) );
+			return new WP_Error( 'ab_mcp_sync_report_expired', __( 'This report expired: it holds as long as the packages it was made from (a day at most). On the staging site export the inventory anew (wp_site_export with purpose=inventory), and the environment with purpose=env if the report had one; take each package over here (wp_site_import_chunk); then call wp_site_diff with the new packages and, if there are any, the new packages of the environment in environment. While wp_site_diff answers done false, call it again with the new report_id. When wp_site_diff answers done true, review the entries. If there are entries you can and want to select, call wp_site_push with action=plan, that report_id, your selection from that report and the packages required for that selection.', 'alphabridge-mcp' ) );
 		}
 		$parts = AB_MCP_Sync_Proposal::parts( $report_id, $files, self::FORMAT, self::concurrent() );
 		if ( is_wp_error( $parts ) ) {
@@ -977,17 +983,28 @@ final class AB_MCP_Sync_Report {
 	/* ---------------------------------------------------------- helpers */
 
 	/**
-	 * A refusal of the whole call with its way (decision 32): the reason,
-	 * the steps, the link to the page «Staging».
+	 * A refusal of the whole call with its way: the reason and the steps,
+	 * each trimmed, joined by a space as AB_MCP_Guidance::compose() joins
+	 * them; the direct link and the handover only for a code of LINKED.
+	 * Decision 32 had the link at every refusal; at an input, a package or
+	 * the store it led nowhere. The code as given, no data.
 	 *
 	 * @param string $code   Code.
 	 * @param string $reason Why.
 	 * @param string $steps  What the person does.
-	 * @param string $anchor Anchor on the page «Staging» ('' for the page).
+	 * @param string $anchor Anchor on the page «Staging» ('' for the page); without effect for a code not in LINKED.
+	 * @param string $url    Optional: where the step of a code of LINKED is done; '' for the page «Staging» at $anchor.
 	 * @return WP_Error
 	 */
-	private static function refusal( $code, $reason, $steps, $anchor ) {
-		return new WP_Error( $code, AB_MCP_Guidance::compose( $reason, $steps, AB_MCP_Guidance::settings_url( $anchor, 'staging' ) ) );
+	private static function refusal( $code, $reason, $steps, $anchor, $url = '' ) {
+		if ( ! in_array( $code, self::LINKED, true ) ) {
+			$text = implode( ' ', array_filter( array( trim( $reason ), trim( $steps ) ), 'strlen' ) );
+			return new WP_Error( $code, $text );
+		}
+		if ( '' === $url ) {
+			$url = AB_MCP_Guidance::settings_url( $anchor, 'staging' );
+		}
+		return new WP_Error( $code, AB_MCP_Guidance::compose( $reason, $steps, $url ) );
 	}
 
 	/**
@@ -1008,7 +1025,7 @@ final class AB_MCP_Sync_Report {
 	 * @return WP_Error No report of that id.
 	 */
 	private static function unknown() {
-		return new WP_Error( 'ab_mcp_sync_report_unknown', __( 'This site has no report of that id that can be read here: no id was passed or it is not one, a newer report of the same connection took its place, it was removed, it was never made whole, or it cannot be read here. If you have a newer report of this connection, go on with that one: making a report takes its place. Otherwise make a report: call wp_site_diff with the packages of an inventory of the staging site that this site has taken over and that is still good, and, if the report had an environment, the packages of an environment that is still good in environment; if the inventory or the environment has expired, make it anew there with wp_site_export (purpose=inventory, purpose=env) and take it over here with wp_site_import_chunk first. Call wp_site_diff with the report_id until it answers done true, then plan with wp_site_push (action=plan) and that report_id. Packages of objects and media taken over for an earlier report fit only a report with the same report_hash.', 'alphabridge-mcp' ) );
+		return new WP_Error( 'ab_mcp_sync_report_unknown', __( 'This site has no report of that id that can be read here: no id was passed or it is not one, a newer report of the same connection took its place, it was removed, it was never made whole, or it cannot be read here. Use a newer report from this connection if it is still valid here and covers the inventory and environment you need (starting another report on this connection replaces it). Otherwise make a report: call wp_site_diff with the packages of an inventory of the staging site that this site has taken over and that is still good, and, if the report had an environment, the packages of an environment that is still good in environment; if the inventory or the environment has expired, make it anew there with wp_site_export (purpose=inventory, purpose=env) and take it over here with wp_site_import_chunk first. While wp_site_diff answers done false, call it again with the report_id. When it answers done true, review the entries. If there are entries you can and want to select, call wp_site_push with action=plan, that report_id, your selection from that report and the packages required for that selection. Packages of objects and media taken over for an earlier report fit only a report with the same report_hash.', 'alphabridge-mcp' ) );
 	}
 
 	/**

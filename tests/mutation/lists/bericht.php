@@ -4193,12 +4193,12 @@ return array(
 	),
 	array(
 		'id'      => 'bericht/rep-taken-way',
-		'clause'  => 'packages(): the refusal of a package with the way of the page',
+		'clause'  => 'packages(): the refusal of a package with its code and text, without the data of its cause',
 		'file'    => $re,
 		'search'  => "\t\t\t\treturn self::refusal( \$one->get_error_code(), \$one->get_error_message(), '', self::ANCHOR_TRUST );",
 		'replace' => "\t\t\t\treturn \$one;",
-		'run'     => $unit( 'SyncReportTest', 'testAReportBeginsWithTheListOfPackagesOfOneSeries' ),
-		'expect'  => '/testAReportBeginsWithTheListOfPackagesOfOneSeries/',
+		'run'     => $it( 'SyncReportTest', 'testAPackageTheStoreCannotReadIsRefusedWithTheWayOfTheStoreOnly' ),
+		'expect'  => '/testAPackageTheStoreCannotReadIsRefusedWithTheWayOfTheStoreOnly/',
 	),
 	array(
 		'id'      => 'bericht/rep-wp-highest',

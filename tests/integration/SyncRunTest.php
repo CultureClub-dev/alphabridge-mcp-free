@@ -97,13 +97,16 @@ final class SyncRunTest extends TestCase {
 	private const DATE = '2026-10-01 10:00:00';
 
 	/** The refusal of a booking without room on the disk, as book() words it. */
-	private const SPACE = 'No space was booked for this run: it needs %1$d bytes, other runs have booked %2$d, and %3$d must stay free, but the disk of the protected store has %4$d bytes free. No booking was written. Ask the host for more disk space, or wait until packages and reports this site keeps are removed; then call wp_site_push again with action=plan.';
+	private const SPACE = 'No space was booked for this run: it needs %1$d bytes, other runs have booked %2$d, and %3$d must stay free, but the disk of the protected store has %4$d bytes free. No booking was written. Ask the host for more disk space, or wait until packages and reports this site keeps are removed. Once enough space is free, plan again with wp_site_push and action=plan. If the report or its packages expired or were removed while you waited, make a fresh report and take over the packages needed for its selection before planning.';
 
 	/** The refusal of a package this account cannot read here (AB_MCP_Sync_Import::taken()). */
-	private const TAKEN = 'This account can read no package %s taken over here over this connection. The reason can be that this account did not take it over here over this connection (a package belongs to the account and connection that began its takeover), that its takeover broke off at its beginning, that it was removed, or that it cannot be read here. Take it over: on the staging site, call wp_site_export with this package_id while that site still gives it, or make a new package there; then call wp_site_import_chunk here with the package_id, manifest and purpose that call gave, with report_hash for objects, media and code, and pass the chunks (fetch, or chunk and data from wp_site_export_chunk) until complete is true. A new package has a new id: a report, proposal or run that names the old id does not take the new one, so make that anew with the new id.';
+	private const TAKEN = 'This account can read no package %s taken over here over this connection. The reason can be that this account did not take it over here over this connection (a package belongs to the account and connection that began its takeover), that its takeover broke off at its beginning, that it was removed, or that it cannot be read here. Take it over: on the staging site, call wp_site_export with this package_id while that site still gives it, or make a new package there; then call wp_site_import_chunk here with the package_id, manifest and purpose that call gave, with report_hash for objects, media and code, and pass the chunks (fetch, or chunk and data from wp_site_export_chunk) until complete is true. A new package has a new id: a report, proposal or run that names the old id does not take the new one, so make that anew with the new id. If the missing package belongs to an environment series and staging can no longer return it by ID, export the environment again from its first package. Take over every package of that new series in order and use the complete new list in environment when rebuilding the proposal or report.';
 
 	/** The refusal of a report this site cannot read (AB_MCP_Sync_Report::unknown()). */
-	private const REPORT = 'This site has no report of that id that can be read here: no id was passed or it is not one, a newer report of the same connection took its place, it was removed, it was never made whole, or it cannot be read here. If you have a newer report of this connection, go on with that one: making a report takes its place. Otherwise make a report: call wp_site_diff with the packages of an inventory of the staging site that this site has taken over and that is still good, and, if the report had an environment, the packages of an environment that is still good in environment; if the inventory or the environment has expired, make it anew there with wp_site_export (purpose=inventory, purpose=env) and take it over here with wp_site_import_chunk first. Call wp_site_diff with the report_id until it answers done true, then plan with wp_site_push (action=plan) and that report_id. Packages of objects and media taken over for an earlier report fit only a report with the same report_hash.';
+	private const REPORT = 'This site has no report of that id that can be read here: no id was passed or it is not one, a newer report of the same connection took its place, it was removed, it was never made whole, or it cannot be read here. Use a newer report from this connection if it is still valid here and covers the inventory and environment you need (starting another report on this connection replaces it). Otherwise make a report: call wp_site_diff with the packages of an inventory of the staging site that this site has taken over and that is still good, and, if the report had an environment, the packages of an environment that is still good in environment; if the inventory or the environment has expired, make it anew there with wp_site_export (purpose=inventory, purpose=env) and take it over here with wp_site_import_chunk first. While wp_site_diff answers done false, call it again with the report_id. When it answers done true, review the entries. If there are entries you can and want to select, call wp_site_push with action=plan, that report_id, your selection from that report and the packages required for that selection. Packages of objects and media taken over for an earlier report fit only a report with the same report_hash.';
+
+	/** The refusal of a report whose day is over (AB_MCP_Sync_Report::find()). */
+	private const EXPIRED = 'This report expired: it holds as long as the packages it was made from (a day at most). On the staging site export the inventory anew (wp_site_export with purpose=inventory), and the environment with purpose=env if the report had one; take each package over here (wp_site_import_chunk); then call wp_site_diff with the new packages and, if there are any, the new packages of the environment in environment. While wp_site_diff answers done false, call it again with the new report_id. When wp_site_diff answers done true, review the entries. If there are entries you can and want to select, call wp_site_push with action=plan, that report_id, your selection from that report and the packages required for that selection.';
 
 	/** @var string|null DOCUMENT_ROOT before the case. */
 	private $docroot_before;
@@ -780,10 +783,11 @@ final class SyncRunTest extends TestCase {
 	 * Prüft: A6 over wp_site_push action=next: a run planned and confirmed,
 	 * the means of the site carry it, and when its check books, the disk of
 	 * the protected store has no room for the booking (its free space
-	 * through the seam of the store). The step fails, the run is closed as
-	 * aborted, no booking is written, and next says so with the numbers and
-	 * the way; with room again, wp_site_push with action=plan plans the
-	 * same report anew and the new run books.
+	 * through the seam of the store). The step fails, and next and the
+	 * result of the step carry the message with the numbers and the way.
+	 * After the failed check returns, the run is closed_aborted and no
+	 * booking for it remains. With space available, planning the same
+	 * report creates another run whose check reaches done.
 	 * Sonst: a person would read only that nothing was written, and would
 	 * call the run again, which is closed, instead of planning anew.
 	 */
@@ -810,11 +814,96 @@ final class SyncRunTest extends TestCase {
 		$said = sprintf( self::SPACE, $needed, 0, \AB_MCP_Store_Budget::RESERVE, \AB_MCP_Store_Budget::RESERVE );
 		self::assertSame( $said, $answer['next'] );
 		self::assertSame( $said, $answer['step']['result']['message'] );
-		self::assertSame( array(), \AB_MCP_Store_Budget::bookings(), 'No booking written.' );
+		self::assertSame( array(), \AB_MCP_Store_Budget::bookings(), 'No booking remains.' );
 		// The way: wp_site_push with action=plan, with room on the disk again.
 		$again = (int) self::begun( $planned['args'] )['run_id'];
 		self::assertNotSame( $run_id, $again );
-		self::assertSame( 'done', self::next( $again )['step']['state'], 'The check of the new run books.' );
+		self::assertSame( 'done', self::next( $again )['step']['state'], 'The check of the new run reaches done.' );
+	}
+
+	/**
+	 * Prüft: A6 over wp_site_push action=next, then action=plan after the
+	 * wait: a run whose check finds no room for its booking on the disk of
+	 * the protected store (its free space through the seam of the store)
+	 * fails its step, is closed_aborted, and next carries the message with
+	 * the numbers and the way. Once the report has expired (its clock at
+	 * its expiry), planning the same report is refused with
+	 * ab_mcp_sync_report_expired; a fresh report, with the package of
+	 * objects for its selection taken over, plans another run whose check
+	 * reaches done.
+	 * Sonst: a person who waited for space would plan the same report
+	 * again, as the text said before, and be refused where it expired
+	 * meanwhile, without the text naming a fresh report and its packages.
+	 */
+	public function testARunWhoseBookingFindsNoRoomSaysToMakeAFreshReportWhereTheReportExpiredWhileWaiting(): void {
+		self::pair();
+		self::pages_on_a( array( 'contact' => 'Write to us.' ) );
+		$b = self::pages_on_b( array( 'contact' => 'Write to us.' ) );
+		self::paired( self::staged() );
+		self::change_on_b( $b['contact'], 'contact', 'Write to us on staging.' );
+		$planned     = self::planned( array( 'contact' ) );
+		$run_id      = (int) self::begun( $planned['args'] )['run_id'];
+		$needed      = AB_MCP_Sync_Resources::check( (int) AB_MCP_Sync_Run::get( $run_id )['plan']['bytes'] )['booked'];
+		$calls       = new \AB_MCP_IT_Store_Calls();
+		$calls->free = array( true, \AB_MCP_Store_Budget::RESERVE );
+		\AB_MCP_Test_Seam::install( AB_MCP_Protected_Store::class, 'naht_protected_store', $calls );
+		try {
+			$answer = self::next( $run_id );
+		} finally {
+			\AB_MCP_Test_Seam::restore_all();
+		}
+		self::assertIsArray( $answer, is_wp_error( $answer ) ? $answer->get_error_message() : '' );
+		self::assertSame( array( 'failed', 'closed_aborted' ), array( $answer['step']['state'], $answer['state'] ) );
+		self::assertSame( sprintf( self::SPACE, $needed, 0, \AB_MCP_Store_Budget::RESERVE, \AB_MCP_Store_Budget::RESERVE ), $answer['next'] );
+		// Waited until the report expired: planning the same report is refused for that.
+		AB_MCP_Sync_Report::$clock = static fn(): int => (int) $planned['report']['expires'];
+		try {
+			self::refused( self::gated( 'wp_site_push', $planned['args'] ), 'ab_mcp_sync_report_expired' );
+		} finally {
+			AB_MCP_Sync_Report::$clock = null;
+		}
+		// The way of the text: a fresh report, the package of objects for its selection taken over.
+		$fresh = self::planned( array( 'contact' ) );
+		self::assertNotSame( $planned['report']['report_id'], $fresh['report']['report_id'] );
+		$again = (int) self::begun( $fresh['args'] )['run_id'];
+		self::assertNotSame( $run_id, $again );
+		self::assertSame( 'done', self::next( $again )['step']['state'] );
+	}
+
+	/**
+	 * Prüft: T2b-4 over wp_site_diff, then wp_site_push action=plan: a
+	 * report whose day is over is refused with the text that names the
+	 * whole way. The inventory taken over anew, wp_site_diff with the new
+	 * packages answers done false where it reads in parts, and that
+	 * report_id plans nothing yet (ab_mcp_sync_report_not_done); called
+	 * again with it until done true, the entry chosen from that report with
+	 * the package of objects for that selection plans a run.
+	 * Sonst: a person would plan with the new report_id after the first
+	 * wp_site_diff, as the text said before, and be refused while the
+	 * report is not worked out.
+	 */
+	public function testAnExpiredReportSaysToGoOnUntilDoneAndToPlanWithTheSelectionAndItsPackages(): void {
+		self::pair();
+		self::pages_on_b( array( 'contact' => 'Write to us on staging.' ) );
+		$old                       = self::report( self::staged() );
+		AB_MCP_Sync_Report::$clock = static fn(): int => (int) $old['expires'];
+		try {
+			self::assertSame( self::EXPIRED, self::refused( self::gated( 'wp_site_diff', array( 'report_id' => $old['report_id'] ) ), 'ab_mcp_sync_report_expired' ) );
+		} finally {
+			AB_MCP_Sync_Report::$clock = null;
+		}
+		// The way of the text: the inventory anew, then wp_site_diff again while it answers done false.
+		\AB_MCP_Sync_Proposal::$limit = 1;
+		$answer                       = self::gated( 'wp_site_diff', array( 'packages' => self::staged() ) );
+		\AB_MCP_Sync_Proposal::$limit = null;
+		self::assertFalse( $answer['done'], 'One object a call: not done at its beginning.' );
+		self::refused( self::gated( 'wp_site_push', array( 'action' => 'plan', 'report_id' => $answer['report_id'] ) ), 'ab_mcp_sync_report_not_done' );
+		while ( is_array( $answer ) && false === $answer['done'] ) {
+			$answer = self::gated( 'wp_site_diff', array( 'report_id' => $answer['report_id'] ) );
+		}
+		$entry = self::post_entry( $answer['entries'], 'contact' );
+		$args  = array( 'action' => 'plan', 'report_id' => $answer['report_id'], 'select' => array( (int) $entry['n'] ), 'packages' => array( self::objects( $answer['report_hash'], self::refs_of( array( $entry ) ) ) ) );
+		self::assertSame( 'open', self::begun( $args )['state'] );
 	}
 
 	/**
@@ -878,15 +967,58 @@ final class SyncRunTest extends TestCase {
 			'packages'  => array( $package ),
 		);
 		self::assertSame( self::REPORT, self::refused( self::gated( 'wp_site_push', $args ), 'ab_mcp_sync_report_unknown' ) );
-		// The way of the text: the newer report of this connection, with the package of the same report_hash.
+		// The way of the text: the newer report from this connection, still valid here and of the same inventory, with the selection and the package of the same report_hash.
 		self::assertSame( 'open', self::begun( array( 'report_id' => $newer['report_id'] ) + $args )['state'] );
+	}
+
+	/**
+	 * Prüft: A10 over wp_site_diff and wp_site_push action=plan: a report
+	 * with the environment whose place a newer report of the same connection
+	 * without the environment took is refused with the text that names that
+	 * reason and the way. The newer report is still valid here but compares
+	 * no environment; a report made again with the environment in
+	 * environment replaces it (its id is then refused the same way), is
+	 * called again while it answers done false, and plans the entry selected
+	 * from it with the package of objects for that selection; its report_id
+	 * alone selects nothing.
+	 * Sonst: a person would go on with the newer report, as the text said
+	 * before, and find no environment in it, or would plan with the
+	 * report_id alone and be refused.
+	 */
+	public function testAReportANewerOneWithoutTheEnvironmentReplacedIsMadeAgainWithItsEnvironmentAndPlansTheSelection(): void {
+		self::pair();
+		self::pages_on_b( array( 'contact' => 'Write to us on staging.' ) );
+		$ids = self::staged();
+		$env = self::b( array( array( 'op' => 'export', 'purpose' => 'env', 'as' => 'p' ) ) )['p'];
+		self::assertNull( $env['cursor'], 'The environment of B in one package.' );
+		$env     = array( self::import_package( $env, 'env', null ) );
+		$earlier = self::gated( 'wp_site_diff', array( 'packages' => $ids, 'environment' => $env ) );
+		$newer   = self::report( $ids );
+		foreach ( array( 'wp_site_diff' => array( 'report_id' => $earlier['report_id'] ), 'wp_site_push' => array( 'action' => 'plan', 'report_id' => $earlier['report_id'] ) ) as $tool => $args ) {
+			self::assertSame( self::REPORT, self::refused( self::gated( $tool, $args ), 'ab_mcp_sync_report_unknown' ), $tool );
+		}
+		// The way of the text: the newer report is still valid here, but it compares no environment.
+		self::assertSame( 0, self::gated( 'wp_site_diff', array( 'report_id' => $newer['report_id'] ) )['environment']['packages'] );
+		\AB_MCP_Sync_Proposal::$limit = 1;
+		$answer                       = self::gated( 'wp_site_diff', array( 'packages' => $ids, 'environment' => $env ) );
+		\AB_MCP_Sync_Proposal::$limit = null;
+		self::assertSame( self::REPORT, self::refused( self::gated( 'wp_site_diff', array( 'report_id' => $newer['report_id'] ) ), 'ab_mcp_sync_report_unknown' ), 'Making a report again replaced it.' );
+		self::assertFalse( $answer['done'], 'One object a call: not done at its beginning.' );
+		while ( false === $answer['done'] ) {
+			$answer = self::gated( 'wp_site_diff', array( 'report_id' => $answer['report_id'] ) );
+		}
+		self::assertSame( 1, $answer['environment']['packages'] );
+		self::refused( self::gated( 'wp_site_push', array( 'action' => 'plan', 'report_id' => $answer['report_id'] ) ), 'ab_mcp_sync_push_selection' );
+		$entry = self::post_entry( $answer['entries'], 'contact' );
+		$args  = array( 'action' => 'plan', 'report_id' => $answer['report_id'], 'select' => array( (int) $entry['n'] ), 'packages' => array( self::objects( $answer['report_hash'], self::refs_of( array( $entry ) ) ) ) );
+		self::assertSame( 'open', self::begun( $args )['state'] );
 	}
 
 	/**
 	 * Prüft: A8 over wp_site_push action=plan for the inventory the report
 	 * names in its head: a package of that inventory gone from the protected
-	 * store of this site is refused in the wording of the report
-	 * (AB_MCP_Sync_Report::packages()), with the new text in it; taken over
+	 * store of this site is refused with the text of the import only, no
+	 * link and no handover (AB_MCP_Sync_Report::packages()); taken over
 	 * again under the same package_id, as the staging site gives it again
 	 * (wp_site_export with package_id), the same plan is begun.
 	 * Sonst: a person would read that packages are kept a day and would make
@@ -910,7 +1042,10 @@ final class SyncRunTest extends TestCase {
 			'packages'  => array( self::import_package( $package, 'objects', $report['report_hash'] ) ),
 		);
 		self::gone( $ids[0] );
-		self::assertStringContainsString( sprintf( self::TAKEN, $ids[0] ), self::refused( self::gated( 'wp_site_push', $args ), 'ab_mcp_sync_import_unknown' ) );
+		// Over the gate, and as the preview, the state of the token and the call each give it: the text of the import only.
+		foreach ( array( self::gated( 'wp_site_push', $args ), AB_MCP_Tools_Staging::push_preview( $args ), AB_MCP_Tools_Staging::push_state( $args ), AB_MCP_Tools_Staging::site_push( $args ) ) as $answer ) {
+			self::assertSame( sprintf( self::TAKEN, $ids[0] ), self::refused( $answer, 'ab_mcp_sync_import_unknown' ) );
+		}
 		// The way of the text: the same package_id, as the staging site gives it again, taken over.
 		self::import_package( self::b( array( array( 'op' => 'export_again', 'package_id' => $ids[0], 'as' => 'again' ) ) )['again'], 'inventory', null );
 		self::assertSame( 'open', self::begun( $args )['state'] );

@@ -164,7 +164,7 @@ final class ReadDeadlineTest extends TestCase {
 	private const SWAP_TAIL = ' So the plugin ab-it-frist is not swapped. Call action=next again; where it keeps failing, abort the run (wp_site_push action=abort) and plan again.';
 
 	/** The refusal of a package this account cannot read here (AB_MCP_Sync_Import::taken()). */
-	private const TAKEN = 'This account can read no package %s taken over here over this connection. The reason can be that this account did not take it over here over this connection (a package belongs to the account and connection that began its takeover), that its takeover broke off at its beginning, that it was removed, or that it cannot be read here. Take it over: on the staging site, call wp_site_export with this package_id while that site still gives it, or make a new package there; then call wp_site_import_chunk here with the package_id, manifest and purpose that call gave, with report_hash for objects, media and code, and pass the chunks (fetch, or chunk and data from wp_site_export_chunk) until complete is true. A new package has a new id: a report, proposal or run that names the old id does not take the new one, so make that anew with the new id.';
+	private const TAKEN = 'This account can read no package %s taken over here over this connection. The reason can be that this account did not take it over here over this connection (a package belongs to the account and connection that began its takeover), that its takeover broke off at its beginning, that it was removed, or that it cannot be read here. Take it over: on the staging site, call wp_site_export with this package_id while that site still gives it, or make a new package there; then call wp_site_import_chunk here with the package_id, manifest and purpose that call gave, with report_hash for objects, media and code, and pass the chunks (fetch, or chunk and data from wp_site_export_chunk) until complete is true. A new package has a new id: a report, proposal or run that names the old id does not take the new one, so make that anew with the new id. If the missing package belongs to an environment series and staging can no longer return it by ID, export the environment again from its first package. Take over every package of that new series in order and use the complete new list in environment when rebuilding the proposal or report.';
 
 	/**
 	 * The gates of each reading in time (DeadlineClock): each gate with how
@@ -2512,13 +2512,18 @@ final class ReadDeadlineTest extends TestCase {
 
 	/**
 	 * The swap over at one gate of its readings: the first check, the first
-	 * and the last gate of ready(), the first and the last of signed().
+	 * and the last gate of ready(), the first and the last of signed(), and
+	 * the first gate of the import in signed(). The first gate of signed()
+	 * and the first of the import are the two stops of the reading of the
+	 * environment (AB_MCP_Sync_Report::environment()) before its refusal of
+	 * a package: before AB_MCP_Sync_Import::taken() and within it; each is
+	 * the stop as it is, never that refusal.
 	 *
 	 * @return array<string,array{string}>
 	 */
 	public static function swap_gates(): array {
 		$out = array();
-		foreach ( array( 'the first check', 'the first gate of ready()', 'the last gate of ready()', 'the first gate of signed()', 'the last gate of signed()' ) as $which ) {
+		foreach ( array( 'the first check', 'the first gate of ready()', 'the last gate of ready()', 'the first gate of signed()', 'the first gate of the import in signed()', 'the last gate of signed()' ) as $which ) {
 			$out[ $which ] = array( $which );
 		}
 		return $out;
@@ -2530,12 +2535,20 @@ final class ReadDeadlineTest extends TestCase {
 		$tree  = count( $this->tree_gates() );
 		$base  = $this->prepared_in_time();
 		$k     = array(
-			'the first check'            => 1,
-			'the first gate of ready()'  => 2,
-			'the last gate of ready()'   => 1 + $ready,
-			'the first gate of signed()' => 2 + $ready + $tree,
-			'the last gate of signed()'  => count( $base->gates ),
+			'the first check'                          => 1,
+			'the first gate of ready()'                => 2,
+			'the last gate of ready()'                 => 1 + $ready,
+			'the first gate of signed()'               => 2 + $ready + $tree,
+			'the first gate of the import in signed()' => 3 + $ready + $tree,
+			'the last gate of signed()'                => count( $base->gates ),
 		)[ $which ];
+		$env   = array(
+			'the first gate of signed()'               => 'AB_MCP_Sync_Report::environment#1',
+			'the first gate of the import in signed()' => 'AB_MCP_Sync_Import::taken#1',
+		);
+		if ( isset( $env[ $which ] ) ) {
+			self::assertSame( $env[ $which ], $base->gates[ $k - 1 ], 'A stop of the reading of the environment: before the import, or within it.' );
+		}
 		AB_MCP_Protected_Store::forget();
 		$clock  = DeadlineClock::late_from( $k );
 		$answer = $this->prepared( $clock );

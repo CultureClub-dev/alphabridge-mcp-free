@@ -63,12 +63,12 @@ require_once AB_MCP_DIR . 'includes/tools/class-tools-staging.php';
 final class SyncPackageTest extends TestCase {
 
 	/** The refusals of the budgets of the store as the tools give them: exports, packages, bytes. */
-	private const EXPORTS  = 'This account has %1$d open exports, the most one account keeps at a time (%2$d). An export counts until it is removed, normally a day after it was made, sooner in some cases; the packages of one series count as one export. Unless the limit is 0, try again later. If you still have the package_id of an export this account made in the last day, and the pairing of this site has not changed since, wp_site_export with that package_id gives you that package again without a new export. An administrator sets the number with the filter ab_mcp_store_max_exports; at 0, no export can be made.';
-	private const PACKAGES = 'This site has %1$d packages that count toward its limit, the most it keeps at a time (%2$d). A package counts until it is removed or, for a package this site takes over, until it has arrived whole; the exports of one series count as one package. Packages are removed over time: normally a day after this site opened them, sooner in some cases, later while a run that is not closed still uses them. If this site is taking over a package, sending its remaining chunks with wp_site_import_chunk ends its count; otherwise, unless the limit is 0, try again later. An administrator sets the number with the filter ab_mcp_store_max_packages; at 0, this site opens no package.';
-	private const BYTES    = 'This package needs %1$d bytes, and the packages this site keeps take %3$d bytes already, each counted with the size declared when it was opened, closed ones included; together that passes the limit of %2$d bytes. Packages are removed over time: normally a day after this site opened them, sooner in some cases, later while a run that is not closed still uses them; if this package alone fits the limit, try again later. A smaller package helps only if it and the packages this site keeps fit the limit together; for objects, media and code it needs a new export with fewer refs on the site that makes it, and a package of the inventory or of the environment cannot be made smaller. An administrator sets the limit with the filter ab_mcp_store_max_bytes; at 0, this site takes no package.';
+	private const EXPORTS  = 'The export quota check returned %1$d against this account’s current limit of %2$d: the number of this account’s open exports, or 0 for another package of an already counted series. A limit of 0 prevents even that package from being opened. An export counts until it is removed, normally a day after it was made, sooner in some cases; the packages of one series count as one export. Unless the limit is 0, try again later. If you have the package_id of an export this account made within the past day, try wp_site_export with that package_id. It can return the package without opening another export if the package is still stored, readable, unexpired and bound to this site’s current pairing. An administrator sets the number with the filter ab_mcp_store_max_exports; at 0, no export can be made.';
+	private const PACKAGES = 'The package quota check returned %1$d against this site’s current limit of %2$d: the number of packages that count toward the limit, or 0 for another export package of an already counted series. A limit of 0 prevents even that package from being opened. A package counts until it is removed or, for a package this site takes over, until it has arrived whole; the exports of one series count as one package. Packages are removed over time: normally a day after this site opened them, sooner in some cases, later while a run that is not closed still uses them. An incomplete import counts while it is open under the binding being counted. If this account began one over this connection and its manifest is still valid, finish that import with wp_site_import_chunk. An import begun by another account or connection must be finished by that account over that connection. If the package limit is 0, ask an administrator to raise ab_mcp_store_max_packages before retrying. If the limit is above 0, wait for room or ask an administrator to review the limit. An administrator sets the number with the filter ab_mcp_store_max_packages; at 0, this site opens no package.';
+	private const BYTES    = 'This package needs %1$d bytes, and the packages this site keeps take %3$d bytes already, each counted with the size declared when it was opened, closed ones included; together that passes the limit of %2$d bytes. Packages are removed over time: normally a day after this site opened them, sooner in some cases, later while a run that is not closed still uses them; if this package alone fits the limit, try again later. For objects and media, make a new export with fewer refs on the site that makes the package, if there is more than one. For code, that export can also request fewer paths within the same plugin or theme. A package of the inventory or of the environment cannot be made smaller. The new package and the packages already stored must fit the byte limit together. An administrator sets the limit with the filter ab_mcp_store_max_bytes; at 0, this site takes no package.';
 
 	/** The refusal of a package this account cannot read, as the tools give it (own()). */
-	private const UNKNOWN = 'This account can read no package of that id on this site. The reason can be that this site did not give out the id, that another account made the package (each account reads only its own), that the package is not finished, that it cannot be read here, that it was removed, or that it has expired: a package is good for a day after it was made and can be removed sooner. If you passed a cursor, begin the series anew: call wp_site_export with the same purpose and no cursor. Otherwise make the package anew: call wp_site_export with the purpose and the inputs you made it with.';
+	private const UNKNOWN = 'This account can read no package of that id on this site. The reason can be that this site did not give out the id, that another account made the package (each account reads only its own), that the package is not finished, that it cannot be read here, that it was removed, or that it has expired: a package is good for a day after it was made and can be removed sooner. For an inventory package, call wp_site_export with purpose=inventory and no cursor. For an environment package, use purpose=env and no cursor. In either case, follow the new cursors to the package you need, including when an earlier package of the old series is unavailable. For an objects, media or code package, call wp_site_export with that purpose, the report_hash and the refs for the work you need. If another account made a package that is still available, that account can request it by ID.';
 
 	/** The refusal of wp_site_import_chunk without a manifest where this account has no package of that id begun here over this connection that can be read (held()). */
 	private const NOTHING_TO_GO_ON = 'This account has no package of that id begun here over this connection that can be read, so this call has nothing to go on with: the first call of a takeover brings the manifest. Pass package_id, manifest and purpose as wp_site_export gave them on the staging site, with report_hash for objects, media and code, then pass the chunks until complete is true. If the manifest has expired (a day after the export), make the package anew there with wp_site_export and take over its new package_id.';
@@ -860,7 +860,7 @@ final class SyncPackageTest extends TestCase {
 		self::assertSame( 'ab_mcp_sync_export_unknown', $gone['again']['code'] );
 		self::assertSame( self::UNKNOWN, $gone['again']['message'] );
 		// Over the tools, as the person gets it, and the way the text names:
-		// made anew with the purpose it was made with.
+		// wp_site_export with purpose=inventory and no cursor.
 		self::assertSame( self::UNKNOWN, self::tool( 'b', 'wp_site_export', array( 'package_id' => $package['package_id'] ) ) );
 		self::assertSame( self::UNKNOWN, self::tool( 'b', 'wp_site_export_chunk', array( 'package_id' => $package['package_id'], 'chunk' => 0 ) ) );
 		$anew = self::export();
@@ -872,9 +872,9 @@ final class SyncPackageTest extends TestCase {
 	 * Prüft: a series of the inventory continued with the cursor of a package
 	 * that was removed since (its day over, the cleanup of the store) is
 	 * refused over wp_site_export with the text of a package this account
-	 * cannot read, which says to begin the series anew without the cursor;
-	 * the same cursor again is refused again, and the same purpose without a
-	 * cursor makes the first package of a new series.
+	 * cannot read, which says to call wp_site_export with purpose=inventory
+	 * and no cursor; the same cursor again is refused again, and the same
+	 * purpose without a cursor makes the first package of a new series.
 	 * Sonst: a person would make «a new one» with the same cursor, be refused
 	 * the same way each time, and the inventory would not reach the
 	 * production site.
@@ -892,6 +892,35 @@ final class SyncPackageTest extends TestCase {
 		self::assertSame( self::UNKNOWN, self::tool( 'b', 'wp_site_export', $next ), 'The same cursor again: the same refusal.' );
 		$anew = self::export();
 		self::assertNotSame( $first['package_id'], $anew['package_id'], 'The series begun anew.' );
+	}
+
+	/**
+	 * Prüft: the next package of a series of the inventory, removed since
+	 * with the package before it (their day over, the cleanup of the store),
+	 * is refused over wp_site_export_chunk with the text of a package this
+	 * account cannot read, which says to call wp_site_export with
+	 * purpose=inventory and no cursor and to follow the new cursors; a new
+	 * series made so reaches its next package by its cursor, and a chunk of
+	 * that package is read over wp_site_export_chunk.
+	 * Sonst: the text would say to make the package anew with the inputs it
+	 * was made with, which for this package is the cursor of a package that
+	 * is gone as well, and each such call would be refused the same way.
+	 */
+	public function testTheNextPackageOfASeriesRemovedSinceIsRefusedOverItsChunkAndReachedAgainByANewSeries(): void {
+		self::pair();
+		$first  = self::b( array( array( 'op' => 'export', 'purpose' => 'inventory', 'objects' => 8, 'as' => 'p' ) ) )['p'];
+		$second = self::b( array( array( 'op' => 'export', 'purpose' => 'inventory', 'objects' => 8, 'cursor' => $first['cursor'], 'as' => 'p' ) ) )['p'];
+		self::assertNotSame( $first['package_id'], $second['package_id'], 'The next package of the series.' );
+		self::assertSame( 2, self::b( array( array( 'op' => 'store_cleanup', 'now' => time() + 86401, 'as' => 'cleanup' ) ) )['cleanup']['removed'] );
+		self::assertSame( self::UNKNOWN, self::tool( 'b', 'wp_site_export_chunk', array( 'package_id' => $second['package_id'], 'chunk' => 0 ) ) );
+		// The way the text names, with 8 objects a package as above: the
+		// inventory without a cursor, then the new cursor to the next package.
+		$anew = self::b( array( array( 'op' => 'export', 'purpose' => 'inventory', 'objects' => 8, 'as' => 'p' ) ) )['p'];
+		$next = self::b( array( array( 'op' => 'export', 'purpose' => 'inventory', 'objects' => 8, 'cursor' => $anew['cursor'], 'as' => 'p' ) ) )['p'];
+		self::assertNotSame( $second['package_id'], $next['package_id'], 'The next package of the new series.' );
+		$read = self::tool( 'b', 'wp_site_export_chunk', array( 'package_id' => $next['package_id'], 'chunk' => 0 ) );
+		self::assertIsArray( $read, is_string( $read ) ? $read : '' );
+		self::assertSame( array( $next['package_id'], 0 ), array( $read['package_id'], $read['chunk'] ) );
 	}
 
 	public function testACallFetchesAsFarAsItsTimeReaches(): void {
@@ -1602,11 +1631,15 @@ final class SyncPackageTest extends TestCase {
 	/**
 	 * Prüft: the refusal of the open exports of an account reaches the
 	 * person over wp_site_export (over MCP) as the store words it: an
-	 * account of the staging site with three open exports gets the count,
-	 * the limit and the way of the package_id, and that way gives the
-	 * package again without a new export.
+	 * account of the staging site with three open exports gets the number
+	 * the check returned, the current limit and the way of the package_id,
+	 * and that way gives the package again without a new export while the
+	 * package is stored; once the store removed it (its day over, the
+	 * cleanup of the store), the same package_id gets the text of a
+	 * package this account cannot read, and a new export is made.
 	 * Sonst: a person would wait a day or for a run to close, where the
-	 * package_id of an export of the last day gives the package now.
+	 * package_id of an export of the past day gives the package now, or
+	 * would count on that package_id where its package is gone.
 	 */
 	public function testAnExportPastTheExportsOfAnAccountIsRefusedOverTheToolWithTheWayOfItsPackageId(): void {
 		self::pair();
@@ -1617,13 +1650,59 @@ final class SyncPackageTest extends TestCase {
 		$again = self::tool( 'b', 'wp_site_export', array( 'package_id' => $first['package_id'] ) );
 		self::assertIsArray( $again, is_string( $again ) ? $again : '' );
 		self::assertSame( $first['package_id'], $again['package_id'], 'The same package, no new export.' );
+		// The way holds while the package is stored: once the cleanup of the
+		// store removed it, the same package_id gives it no more, and the
+		// exports removed count no more.
+		self::assertSame( 3, self::b( array( array( 'op' => 'store_cleanup', 'now' => time() + 86401, 'as' => 'cleanup' ) ) )['cleanup']['removed'] );
+		self::assertSame( self::UNKNOWN, self::tool( 'b', 'wp_site_export', array( 'package_id' => $first['package_id'] ) ) );
+		self::assertNotSame( $first['package_id'], self::export()['package_id'], 'A new export.' );
+	}
+
+	/**
+	 * Prüft: the refusal of the open exports and of the packages reaches
+	 * the person over wp_site_export as the store words it where the call
+	 * would open the next package of a series already counted: at a limit
+	 * of 0 exports the check returned 0 against the limit 0, at a limit of
+	 * 0 packages likewise, and neither opens that package; with the limits
+	 * without a filter the same call opens it.
+	 * Sonst: a person would read that this account has 0 open exports, or
+	 * this site 0 packages, while the series is open, and would wait for
+	 * room where only the limit holds the package back.
+	 */
+	public function testTheNextPackageOfASeriesAtALimitOfZeroIsRefusedOverTheToolWithTheNumberTheCheckReturned(): void {
+		// A as the staging site of B, in this process (the limits by their filters here).
+		\AB_MCP_Settings::set( \AB_MCP_Site_Mode::KEY, \AB_MCP_Site_Mode::FULL );
+		$saved = AB_MCP_Staging::save( 'staging', AB_MCP_IT_Sites::url( 'b' ), 'production', self::admin(), 'form' );
+		self::assertIsArray( $saved, is_wp_error( $saved ) ? $saved->get_error_message() : '' );
+		$first = AB_MCP_Sync_Export::make( 'inventory', null, 8 );
+		self::assertIsArray( $first, is_wp_error( $first ) ? $first->get_error_message() : '' );
+		self::assertNotNull( $first['cursor'], 'A series of more than one package.' );
+		$next = array(
+			'purpose' => 'inventory',
+			'cursor'  => $first['cursor'],
+		);
+		$zero = static fn(): int => 0;
+		foreach ( array( AB_MCP_Store_Budget::FILTER_EXPORTS => self::EXPORTS, AB_MCP_Store_Budget::FILTER_PACKAGES => self::PACKAGES ) as $hook => $text ) {
+			add_filter( $hook, $zero );
+			try {
+				$said = AB_MCP_Tools_Staging::site_export( $next );
+			} finally {
+				remove_filter( $hook, $zero );
+			}
+			self::refused( $said, 'ab_mcp_store_quota' );
+			self::assertSame( sprintf( $text, 0, 0 ), $said->get_error_message(), $hook );
+		}
+		$made = AB_MCP_Tools_Staging::site_export( $next );
+		self::assertIsArray( $made, is_wp_error( $made ) ? $made->get_error_message() : '' );
+		self::assertNotSame( $first['package_id'], $made['package_id'], 'The next package of the series.' );
 	}
 
 	/**
 	 * Prüft: the refusal of the packages of the site reaches the person
 	 * over wp_site_export (over MCP) as the store words it: two other
 	 * accounts of the staging site keep five open exports, and an account
-	 * without an export of its own gets the count of the site and its limit.
+	 * without an export of its own gets the number the check returned for
+	 * the site (here the packages that count) and its current limit.
 	 * Sonst: a person would read that every package counts until a day
 	 * after it was made, or until a run closes, and would wait for the
 	 * wrong event.
@@ -1648,6 +1727,69 @@ final class SyncPackageTest extends TestCase {
 			)
 		);
 		self::assertSame( sprintf( self::PACKAGES, 5, 5 ), self::tool( 'b', 'wp_site_export', array( 'purpose' => 'inventory' ) ) );
+	}
+
+	/**
+	 * Prüft: the refusal of the packages of the site reaches the person
+	 * over wp_site_import_chunk as the store words it where another account
+	 * keeps five imports begun and not finished: this account gets the
+	 * number the check returned and the current limit, and cannot finish an
+	 * import of the other account; once that account finished one of them
+	 * over its own connection, the import of this account begins.
+	 * Sonst: a person would send the remaining chunks of an import another
+	 * account began, be refused each time, and the import would not begin.
+	 */
+	public function testAnImportPastThePackagesOfImportsBegunByAnotherAccountBeginsOnceThatAccountFinishesOne(): void {
+		self::pair();
+		$other = wp_insert_user(
+			array(
+				'user_login' => 'ab_it_second',
+				'user_pass'  => wp_generate_password( 24 ),
+				'user_email' => 'ab_it_second@example.invalid',
+				'role'       => 'administrator',
+			)
+		);
+		self::assertIsInt( $other, is_wp_error( $other ) ? $other->get_error_message() : '' );
+		// The other account begins five imports and leaves them.
+		wp_set_current_user( $other );
+		$left = array();
+		for ( $i = 0; $i < 5; $i++ ) {
+			$left[ $i ] = self::package_of( str_repeat( 'c' . $i, 16 ), array( array( self::option_line( 'zz_other_' . $i ) ) ) );
+			$state      = AB_MCP_Tools_Staging::site_import_chunk(
+				array(
+					'package_id' => $left[ $i ]['package']['package_id'],
+					'manifest'   => self::signed_by_b( $left[ $i ]['package'] ),
+					'purpose'    => 'inventory',
+				)
+			);
+			self::assertIsArray( $state, is_wp_error( $state ) ? $state->get_error_message() : '' );
+			self::assertFalse( $state['complete'] );
+		}
+		$rest = array(
+			'package_id' => $left[0]['package']['package_id'],
+			'chunk'      => 0,
+			'data'       => base64_encode( $left[0]['data'][0] ),
+		);
+		// This account: refused for the packages of the site, and the import
+		// of the other account is not its to finish.
+		wp_set_current_user( self::admin() );
+		$own   = self::package_of( str_repeat( 'c5', 16 ), array( array( self::option_line( 'zz_own' ) ) ) );
+		$begin = array(
+			'package_id' => $own['package']['package_id'],
+			'manifest'   => self::signed_by_b( $own['package'] ),
+			'purpose'    => 'inventory',
+		);
+		$full  = AB_MCP_Tools_Staging::site_import_chunk( $begin );
+		self::refused( $full, 'ab_mcp_store_quota' );
+		self::assertSame( sprintf( self::PACKAGES, 5, 5 ), $full->get_error_message() );
+		$theirs = AB_MCP_Tools_Staging::site_import_chunk( $rest );
+		self::refused( $theirs, 'ab_mcp_sync_import_unknown' );
+		self::assertSame( self::NOTHING_TO_GO_ON, $theirs->get_error_message() );
+		// The way the text names: that account finishes it over its connection.
+		wp_set_current_user( $other );
+		self::assertTrue( AB_MCP_Tools_Staging::site_import_chunk( $rest )['complete'] );
+		wp_set_current_user( self::admin() );
+		self::assertIsArray( AB_MCP_Tools_Staging::site_import_chunk( $begin ), 'Its import begins.' );
 	}
 
 	/**
@@ -1687,11 +1829,11 @@ final class SyncPackageTest extends TestCase {
 
 	/**
 	 * Prüft: the refusal of the bytes reaches the person over
-	 * wp_site_export as the store words it (case 7 of plan 5.4): an
-	 * inventory alone past the limit, with no package kept, gets the bytes
-	 * it needs, none kept, the limit and the ways; an inventory cannot be
-	 * made smaller, and with the limit the administrator sets the same
-	 * export is made.
+	 * wp_site_export as the store words it (case 7 of plan 5.4). The
+	 * inventory is refused at the configured limit. Its message repeats the
+	 * declared size from the error data, reports zero bytes already stored,
+	 * and names the configured limit. Removing the filter allows the
+	 * export.
 	 * Sonst: a person would send the inventory «in smaller packages», which
 	 * wp_site_export does not offer for it, or wait a day for nothing.
 	 */
@@ -1712,6 +1854,42 @@ final class SyncPackageTest extends TestCase {
 		self::assertGreaterThan( 1048576, $needs, 'The inventory alone passes the limit.' );
 		self::assertSame( sprintf( self::BYTES, $needs, 1048576, 0 ), $said->get_error_message() );
 		self::assertIsArray( AB_MCP_Tools_Staging::site_export( array( 'purpose' => 'inventory' ) ), 'With the limit without a filter, the same export.' );
+	}
+
+	/**
+	 * Prüft: the refusal of the bytes reaches the person over
+	 * wp_site_export as the store words it for a package of code with one
+	 * plugin in refs: all its files pass the limit, and the text names the
+	 * bytes the export declares for them, zero bytes already stored and the
+	 * limit; the same export with fewer paths within that plugin fits the
+	 * limit and is made.
+	 * Sonst: a person with one plugin in refs would read only that fewer
+	 * refs help, and would find no smaller export of it.
+	 */
+	public function testAPackageOfCodePastTheBytesIsRefusedOverTheToolAndMadeWithFewerPathsOfTheSameUnit(): void {
+		// A as the staging site of B, in this process (the limit by its filter here), with a plugin of two files.
+		\AB_MCP_Settings::set( \AB_MCP_Site_Mode::KEY, \AB_MCP_Site_Mode::FULL );
+		$saved = AB_MCP_Staging::save( 'staging', AB_MCP_IT_Sites::url( 'b' ), 'production', self::admin(), 'form' );
+		self::assertIsArray( $saved, is_wp_error( $saved ) ? $saved->get_error_message() : '' );
+		$dir      = \AB_MCP_IT_Code::put( 'a', 'plugin', 'ab-it-daten', '1.0.0' );
+		$declared = static fn( string ...$paths ): int => (int) ceil( array_sum( array_map( static fn( string $p ): int => (int) filesize( $dir . '/' . $p ), $paths ) ) * 1.4 ) + 1048576 + AB_MCP_Sync_Export::RECORD_MAX;
+		$all      = $declared( 'ab-it-daten.php', 'data/export.csv' );
+		$limit    = $declared( 'ab-it-daten.php' );
+		$cap      = static fn(): int => $limit;
+		$unit     = array( 'kind' => 'plugin', 'ref' => 'ab-it-daten' );
+		$code     = static fn( array $ref ): array => array( 'purpose' => 'code', 'report_hash' => str_repeat( 'a', 64 ), 'refs' => array( $ref ) );
+		add_filter( AB_MCP_Store_Budget::FILTER_BYTES, $cap );
+		try {
+			$said = AB_MCP_Tools_Staging::site_export( $code( $unit ) );
+			$made = AB_MCP_Tools_Staging::site_export( $code( $unit + array( 'paths' => array( 'ab-it-daten.php' ) ) ) );
+		} finally {
+			remove_filter( AB_MCP_Store_Budget::FILTER_BYTES, $cap );
+			\AB_MCP_IT_Code::remove( 'a', 'plugin', 'ab-it-daten' );
+		}
+		self::refused( $said, 'ab_mcp_store_quota' );
+		self::assertSame( sprintf( self::BYTES, $all, $limit, 0 ), $said->get_error_message() );
+		self::assertIsArray( $made, is_wp_error( $made ) ? $made->get_error_message() : '' );
+		self::assertSame( array( array( 'kind' => 'plugin', 'ref' => 'ab-it-daten', 'files' => 1 ) ), $made['code']['packed'], 'Fewer paths of the same plugin.' );
 	}
 
 	/** What this request cached of the options the print of the pair and a manifest read. */

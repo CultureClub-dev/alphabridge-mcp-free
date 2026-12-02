@@ -112,13 +112,13 @@ require_once AB_MCP_DIR . 'includes/tools/class-tools-staging.php';
 final class SyncUnitPairsTest extends TestCase {
 
 	/** The refusal of a package this account cannot read here (AB_MCP_Sync_Import::taken()). */
-	private const TAKEN = 'This account can read no package %s taken over here over this connection. The reason can be that this account did not take it over here over this connection (a package belongs to the account and connection that began its takeover), that its takeover broke off at its beginning, that it was removed, or that it cannot be read here. Take it over: on the staging site, call wp_site_export with this package_id while that site still gives it, or make a new package there; then call wp_site_import_chunk here with the package_id, manifest and purpose that call gave, with report_hash for objects, media and code, and pass the chunks (fetch, or chunk and data from wp_site_export_chunk) until complete is true. A new package has a new id: a report, proposal or run that names the old id does not take the new one, so make that anew with the new id.';
+	private const TAKEN = 'This account can read no package %s taken over here over this connection. The reason can be that this account did not take it over here over this connection (a package belongs to the account and connection that began its takeover), that its takeover broke off at its beginning, that it was removed, or that it cannot be read here. Take it over: on the staging site, call wp_site_export with this package_id while that site still gives it, or make a new package there; then call wp_site_import_chunk here with the package_id, manifest and purpose that call gave, with report_hash for objects, media and code, and pass the chunks (fetch, or chunk and data from wp_site_export_chunk) until complete is true. A new package has a new id: a report, proposal or run that names the old id does not take the new one, so make that anew with the new id. If the missing package belongs to an environment series and staging can no longer return it by ID, export the environment again from its first package. Take over every package of that new series in order and use the complete new list in environment when rebuilding the proposal or report.';
 
 	/** The refusal of a proposal whose day is over (AB_MCP_Sync_Proposal::find()). */
 	private const EXPIRED = 'This proposal expired: it holds as long as the packages it was made from (a day at most). Propose again: on the staging site export the inventory anew (wp_site_export with purpose=inventory), and the environment with purpose=env if the proposal had one; take each package over here (wp_site_import_chunk); then call wp_site_pairs with action=propose, the new packages and, if there are any, the new packages of the environment in environment.';
 
 	/** The refusal of a proposal this site cannot read (AB_MCP_Sync_Proposal::unknown()). */
-	private const PAIRS = 'This site has no proposal of that id that can be read here: no id was passed or it is not one, a newer proposal of the same connection took its place, it was removed, it was never made whole, or it cannot be read here. If you have a newer proposal of this connection, go on with that one: proposing again takes its place. Otherwise propose again: call wp_site_pairs with action=propose and the packages of an inventory of the staging site that this site has taken over and that is still good, and, if the proposal had an environment, the packages of an environment that is still good in environment. If the inventory or the environment has expired, make it anew there with wp_site_export (purpose=inventory, purpose=env) and take it over here with wp_site_import_chunk first.';
+	private const PAIRS = 'This site has no proposal of that id that can be read here: no id was passed or it is not one, a newer proposal of the same connection took its place, it was removed, it was never made whole, or it cannot be read here. Use a newer proposal from this connection if it is still valid here and covers the inventory and environment you need (starting another proposal on this connection replaces it). Review its entries before confirming a selection. Otherwise propose again: call wp_site_pairs with action=propose and the packages of an inventory of the staging site that this site has taken over and that is still good, and, if the proposal had an environment, the packages of an environment that is still good in environment. If the inventory or the environment has expired, make it anew there with wp_site_export (purpose=inventory, purpose=env) and take it over here with wp_site_import_chunk first.';
 
 	/** @var string|null DOCUMENT_ROOT before the case. */
 	private $docroot_before;
@@ -1967,12 +1967,66 @@ final class SyncUnitPairsTest extends TestCase {
 		}
 		// A package of the inventory is no package of the environment: the
 		// series of the staging site checked as a report checks it.
-		self::assertStringContainsString( sprintf( self::TAKEN, str_repeat( 'f', 32 ) ), self::refused( self::here( $begin( array( str_repeat( 'f', 32 ) ) ) ), 'ab_mcp_sync_import_unknown' ) );
+		self::assertSame( sprintf( self::TAKEN, str_repeat( 'f', 32 ) ), self::refused( self::gated( $begin( array( str_repeat( 'f', 32 ) ) ) ), 'ab_mcp_sync_import_unknown' ), 'Over the tool, the text of the import only: no link, no handover.' );
 		$without = self::here( array( 'action' => 'propose', 'packages' => $packages ) );
 		while ( false === $without['done'] ) {
 			$without = self::here( array( 'action' => 'propose', 'proposal_id' => $without['proposal_id'] ) );
 		}
 		self::assertSame( 0, $without['units']['entries'], 'Without environment, no unit is proposed.' );
 		self::assertSame( array(), array_values( array_filter( $without['entries'], static fn( $e ) => ! empty( $e['unit'] ) ) ) );
+	}
+
+	/**
+	 * Prüft: a package of the environment gone from the protected store
+	 * since the proposal began (:335 at its end, over wp_site_pairs
+	 * action=propose with proposal_id) answers with the way of the import
+	 * only, no link and no handover.
+	 * Sonst: the call that ends the proposal would send the person to the
+	 * key of the staging site, where nothing is to do, and ask to pass on a
+	 * link that leads nowhere.
+	 */
+	public function testAProposalWhosePackageOfTheEnvironmentIsGoneBeforeItsEndIsRefusedWithTheWayOfTheImportOnly(): void {
+		self::pair();
+		$packages                    = self::staged( 'inventory' );
+		$env                         = self::staged( 'env' );
+		AB_MCP_Sync_Proposal::$limit = 1;
+		$begun                       = self::here( array( 'action' => 'propose', 'packages' => $packages, 'environment' => $env ) );
+		AB_MCP_Sync_Proposal::$limit = null;
+		self::assertFalse( $begun['done'], 'One object a call: not done at its beginning.' );
+		foreach ( array_filter( AB_MCP_Protected_Store::groups( 'in' ), static fn( $g ) => AB_MCP_Sync_Import::LABEL . $env[0] === $g['label'] ) as $group ) {
+			self::assertTrue( AB_MCP_Protected_Store::remove( 'in', $group['gid'] ) );
+		}
+		self::assertSame( sprintf( self::TAKEN, $env[0] ), self::refused( self::gated( array( 'action' => 'propose', 'proposal_id' => $begun['proposal_id'] ) ), 'ab_mcp_sync_import_unknown' ) );
+	}
+
+	/**
+	 * Prüft: A9 over wp_site_pairs: a proposal with the environment whose
+	 * place a newer proposal of the same connection without the environment
+	 * took is refused with the text that names that reason and the way. The
+	 * newer proposal is still valid here but covers no unit of the
+	 * environment; proposed again with the environment in environment, the
+	 * new proposal replaces it (its id is then refused the same way), and a
+	 * unit selected from its entries is paired.
+	 * Sonst: a person would go on with the newer proposal, as the text said
+	 * before, and find no unit to pair in it.
+	 */
+	public function testAProposalANewerOneWithoutTheEnvironmentReplacedIsProposedAgainWithItsEnvironmentAndAUnitIsPaired(): void {
+		self::pair();
+		AB_MCP_IT_Code::start();
+		$inventory = self::staged( 'inventory' );
+		$earlier   = self::proposal( $inventory );
+		self::assertArrayHasKey( 'plugin:ab-it-aktiv', $earlier['units'] );
+		$newer = self::proposal( $inventory, array() );
+		self::assertSame( self::PAIRS, self::refused( self::gated( array( 'action' => 'propose', 'proposal_id' => $earlier['proposal_id'] ) ), 'ab_mcp_sync_pairs_unknown' ) );
+		// The way of the text: the newer proposal is still valid here, but it covers no unit of the environment.
+		self::assertIsArray( self::gated( array( 'action' => 'propose', 'proposal_id' => $newer['proposal_id'] ) ) );
+		self::assertSame( array(), $newer['units'] );
+		$again = self::proposal( $inventory );
+		self::assertSame( self::PAIRS, self::refused( self::gated( array( 'action' => 'propose', 'proposal_id' => $newer['proposal_id'] ) ), 'ab_mcp_sync_pairs_unknown' ), 'Proposing again replaced it.' );
+		$unit = $again['units']['plugin:ab-it-aktiv'];
+		self::assertSame( 'equal', $unit['category'] );
+		list( , $done ) = self::confirmed( array( 'action' => 'confirm', 'proposal_id' => $again['proposal_id'], 'select' => array( (int) $unit['n'] ) ) );
+		self::assertTrue( $done['done'], (string) json_encode( $done ) );
+		self::assertSame( 'active', self::pairs()['plugin:ab-it-aktiv']['state'] );
 	}
 }

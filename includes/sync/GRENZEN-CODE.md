@@ -321,8 +321,8 @@ die dauerhafte Angabe), Quelle, «trifft Normalfall» und Begründung. Wo die Ei
     In diesem Fall rät die Meldung des Stores «try again», der Schritt ist aber beendet (`failed`), und die Meldung
     des Schritts führt zum nächsten Schritt (`action=next`): ein neuer Versuch für diese Einheit geht dann nur über
     einen neuen Lauf. Die Meldung sagt das nicht (Befund K4e Nr. 2, nach dem Code gelesen, ohne eigenen Test;
-    Folgeposten der Fehlerweg-Prüfung des Teils). In der Prüfrunde von Zweig 5b ist das Ablage Nr. 15; behoben wird
-    es in Zweig 5c (G-5-2, «Ohne Normalfall: Zweig 5c»).
+    Folgeposten der Fehlerweg-Prüfung des Teils). In der Prüfrunde von Zweig 5b ist das Ablage Nr. 15; Grenze,
+    zurückgestellt bis zu einem neuen Entscheid (G-5-2, «Ohne Normalfall: Zweig 5c»).
   - Ebenso nach einer Ablehnung von `AB_MCP_Sync_Code_Stage::stage()` selbst (Fable-Prüfstelle 2, C3; Entscheid der
     Lead vom 13.11.2026 18:51): `code:org_unzip` und zwei der drei `code:org_fetch` raten «Try again later, or send the
     unit as a package of code (wp_site_export with purpose=code)», das dritte `code:org_fetch` (wordpress.org gibt das
@@ -363,10 +363,24 @@ die dauerhafte Angabe), Quelle, «trifft Normalfall» und Begründung. Wo die Ei
   `includes/class-store-budget.php` und unter `includes/sync/` `class-sync-export.php`, `class-sync-import.php`,
   `class-sync-proposal.php`, `class-sync-report.php`, `class-sync-backup.php`) und je Befund eine Kennung vergeben
   (Ablage Nr. 1 bis 32, T1-1 bis T1-23, T2a-1 bis T2a-19, T2b-1 bis T2b-13). Behoben sind die elf festen Meldungen (A3
-  bis A10, `:207`, B8, K4h) und die sechs mit Normalfall (unten «Behoben in Zweig 5b»). Die 30 Meldungen ohne Normalfall
-  behebt nach Thomas' Entscheid vom 30.11.2026 («B: eigener Zweig danach») Zweig 5c; bis dahin sind sie hier Grenze
-  (unten «Ohne Normalfall: Zweig 5c»), ebenso die Befunde, deren Behebung mehr als Text braucht. Zeilen am Stand von
-  Zweig 5b; die Funktion ist die dauerhafte Angabe.
+  bis A10, `:207`, B8, K4h) und die sechs mit Normalfall, je in den Fällen, die die Prüfrunde von 5b gelesen und
+  bestätigt hat (unten «Behoben in Zweig 5b»); weitere Fälle an 13 dieser Meldungen fanden die Schlussprüfung von 5b
+  (Befunde 1 bis 13) und B-1 (unten «Stand nach Zweig 5c»). Nach dem Entscheid vom 30.11.2026 («B: eigener Zweig
+  danach») sollte Zweig 5c die 30 Meldungen ohne Normalfall beheben; nach dem Entscheid vom 01.12.2026 («B: Befunde
+  zuerst») behebt Zweig 5c sie nicht: sie bleiben benannte Grenzen, und über einen späteren Zweig wird eigens
+  entschieden. Bis dahin sind
+  sie hier Grenze (unten «Ohne Normalfall: Zweig 5c»). Zeilen am Stand von Zweig 5b; die Funktion ist die dauerhafte
+  Angabe.
+- **Stand nach Zweig 5c** (`heikel/z8b-meldungen-5c`, 02.12.2026): In 5b behoben bleiben die Meldungen oben für die
+  Fälle, die die Prüfrunde von 5b bestätigt hat. Zweig 5c hat behoben: den Anhang von `AB_MCP_Sync_Report::refusal()`
+  (T2a-2 samt T2b-10, unten «Behoben in Zweig 5c»), an elf Meldungen die Befunde 1 bis 7 und 10 bis 13 der
+  Schlussprüfung von 5b und B-1 (unten «Befunde der Schlussprüfung von Zweig 5b: behoben in Zweig 5c»), die Prüfaussagen
+  der Testbefunde 14 und 15 und diese Kurzfassungen.
+  Mit Text behoben sind die Befunde 8 und 9 an A9 und A10, nach dem Entscheid vom 02.12.2026 (Weg A: der Text bleibt,
+  festes Ende); ein weiterer Befund dort wird als Grenze geführt (unten, Kandidaten 23, 24 und 35).
+  Grenze bleiben die Meldungen ohne Normalfall (zurückgestellt), die Grenzen, deren Behebung mehr als Text braucht, die
+  zwei Fälle von Nr. 20 und die Nachsätze der Aufrufer (Nr. 15) und die Grenzen unten «Grenzen nach Zweig 5c». Zeilen am
+  Kopf von Zweig 5c; die Funktion ist die dauerhafte Angabe.
 - **Auf dem Weg des Tauschs** (B1 bis B7, alle in `includes/class-protected-store.php`; in der Prüfrunde von 5b
   Ablage Nr. 26 bis 32, bleiben Grenze; Zeilen am Stand von 5b): In jedem Fall lehnt die Ablage
   ab (fail-closed); betroffen ist nur, was die Meldung als Grund oder Weg nennt. Keine Kernzusage ist berührt (Codex:
@@ -412,10 +426,13 @@ die dauerhafte Angabe), Quelle, «trifft Normalfall» und Begründung. Wo die Ei
   Normalfall der Prüfrunde). In den Fällen, die die Prüfrunde von 5b gelesen und bestätigt hat, stimmen ihr Text und der
   genannte Weg; die Schlussprüfung von 5b fand weitere Fälle, in denen ein Satz oder ein Weg nicht stimmt; der Wortlaut
   steht an der Fundstelle, und die Tests des Zweigs binden ihn. Codes, Datenfelder und Bedingungen sind unverändert.
-  Grenze bleiben bis Zweig 5c: die zwei Fälle von Nr. 20 an `code:store_web` in `web_ready()` (unten), die Nachsätze der
-  Aufrufer (Nr. 15; A8 nach `abort_at()` nennt die neue Planung nur für eine neue ID), der Anhang von
-  `AB_MCP_Sync_Report::refusal()` an A8 (T2a-2) und die Befunde der Schlussprüfung (unten «Befunde der Schlussprüfung
-  von Zweig 5b: Zweig 5c»). Die Zitate der alten Texte sind entfernt.
+  Grenze bleiben die zwei Fälle von Nr. 20 an `code:store_web` in `web_ready()` und die Nachsätze der Aufrufer (Nr. 15;
+  A8 nach `abort_at()` nennt die neue Planung nur für eine neue ID, Kandidat 6), beide nicht in Zweig 5c (unten «Ohne
+  Normalfall: Zweig 5c» und «Grenzen nach Zweig 5c»). In Zweig 5c behoben: der Anhang von
+  `AB_MCP_Sync_Report::refusal()` an A8 (T2a-2, `includes/sync/class-sync-report.php:999`, unten «Behoben in Zweig 5c»)
+  und die Befunde der Schlussprüfung (Fundstellen unten «Befunde der Schlussprüfung von Zweig 5b: behoben in Zweig 5c»).
+  A9 und A10 (Befunde 8 und 9) sind mit Text behoben (dort), nach dem Entscheid vom 02.12.2026 (Weg A, festes Ende).
+  Die Zitate der alten Texte sind entfernt.
   - A3, A4, A5, `ab_mcp_store_quota`, `AB_MCP_Store_Budget::package_refusal()`, `includes/class-store-budget.php:158`,
     `:174`, `:189` (Teil 1): was als Export, als Paket und als deklarierte Grösse zählt (geschlossene Pakete
     eingeschlossen), wann ein Paket normalerweise geht, und ein Weg auch für die Grenze 0. Zum Datenfeld `open` unten.
@@ -464,89 +481,109 @@ die dauerhafte Angabe), Quelle, «trifft Normalfall» und Begründung. Wo die Ei
   die Fehlerdaten aus (`includes/class-rest-controller.php:1636`–`:1638` gibt nur Code und Text weiter). 5b ändert nur
   Texte. **Trifft Normalfall:** nein; Kernzusage nein.
 - **Ohne Normalfall: Zweig 5c.** Die 30 Meldungen der Prüfrunde von 5b, die in einem Fall etwas Falsches sagen oder
-  einen Weg nennen, der dort nicht geht, ohne den Normalfall zu treffen; Kernzusage: keine. Zweig 5c behebt sie; bis
-  dahin Grenze. Je Zeile Kennung (Einstufung A oder B), Code, Funktion, Fundstelle und was nicht stimmt. **Trifft
-  Normalfall:** nein, für jede.
+  einen Weg nennen, der dort nicht geht, ohne den Normalfall zu treffen; Kernzusage: keine. Zweig 5c hat sie nicht
+  behoben: Grenze, zurückgestellt bis zu einem neuen Entscheid (oben «Stand nach Zweig 5b»); «Zurückgestellt.» am Ende
+  einer Zeile sagt das. Je Zeile Kennung (Einstufung A oder B), Code, Funktion, Fundstelle und was nicht stimmt.
+  **Trifft Normalfall:** nein, für jede.
   - In `includes/class-store-budget.php`:
     - Nr. 7 (B), `ab_mcp_store_space_unknown`, `book()`, `:237`: «then try again» nach dem Abbruch des Laufs
-      (`abort_at()`, Lauf `closed_aborted`); gangbar ist erst ein neuer Lauf. Zweig 5c.
-    - Nr. 8 (B), `ab_mcp_store_write`, `book()`, `:261`: «then try again» nach dem Abbruch des Laufs. Zweig 5c.
+      (`abort_at()`, Lauf `closed_aborted`); gangbar ist erst ein neuer Lauf. Zurückgestellt.
+    - Nr. 8 (B), `ab_mcp_store_write`, `book()`, `:261`: «then try again» nach dem Abbruch des Laufs. Zurückgestellt.
     - Nr. 9 (B), `ab_mcp_store_test_write`, `test_write()`, `:388`: «then try again» nach dem Abbruch; «the run does not
-      start» sagt nicht, dass der Lauf geschlossen ist. Zweig 5c.
+      start» sagt nicht, dass der Lauf geschlossen ist. Zurückgestellt.
     - Nr. 10 (B), `ab_mcp_store_bookings_unread`, `unread()`, `:433`: «then try again» geht nach dem Abbruch nicht; über
-      die Sicherung eines Schritts (`fits_bytes()`) gilt der Nachsatz von `fail_step()`. Zweig 5c.
+      die Sicherung eines Schritts (`fits_bytes()`) gilt der Nachsatz von `fail_step()`. Zurückgestellt.
     - Nr. 11 (B), `ab_mcp_store_unpack_limit`, `unpack_refusal()`, `:332`: «Update … on the staging site» ist die
-      falsche Richtung, wenn die Staging-Site die neuere Version hat (der Wert in der Klammer: T2a-15 unten). Zweig 5c.
+      falsche Richtung, wenn die Staging-Site die neuere Version hat (der Wert in der Klammer: T2a-15 unten).
+      Zurückgestellt.
   - In `includes/class-protected-store.php` und `includes/class-store-budget.php`:
     - Nr. 15 (B), Sammelbefund: «then try again», «Try again», «Call it again» in Texten der Ablage, die `abort_at()`
       (`includes/sync/class-sync-engine.php:3680`), `fail_step()` (`:3704`) und `not_staged()`
       (`includes/sync/class-sync-code-ops.php:513`) weitergeben: der Aufrufer beendet Schritt oder Lauf, ein neuer
-      Aufruf wiederholt den Vorgang nicht (dazu G-5-1). Zweig 5c.
+      Aufruf wiederholt den Vorgang nicht (dazu G-5-1). Zurückgestellt.
   - In `includes/class-protected-store.php`:
     - Nr. 16 (B), `ab_mcp_store_unavailable`, `refusal()` mit dem Text aus `message()`, `:646`: die Wege der Gründe
-      `none`, `moved` und `no_document_root` gehen nicht in jedem Fall. Zweig 5c.
+      `none`, `moved` und `no_document_root` gehen nicht in jedem Fall. Zurückgestellt.
     - Nr. 17 (B), `ab_mcp_store_corrupt`, `get()`, `:1154`: bei `size` und `large` wurde keine Prüfsumme verglichen;
-      «Make it again» geht für die Sicherung eines Schritts nicht. Zweig 5c.
+      «Make it again» geht für die Sicherung eines Schritts nicht. Zurückgestellt.
     - Nr. 18 (B), `ab_mcp_store_tree_unread`, `put_tree()`, `:2125`: der Weg führt bei `too_large`, `too_many` und
-      `unreadable` nicht zum Ziel. Zweig 5c.
+      `unreadable` nicht zum Ziel. Zurückgestellt.
     - Nr. 19 (B), `ab_mcp_store_moved` und `ab_mcp_store_unproved`, `admitted()`, `:1838`, `:1841`: «another request
-      moved it» ist nicht der einzige Grund; «Nothing was read or written» gilt nur für den einen Vorgang. Zweig 5c.
+      moved it» ist nicht der einzige Grund; «Nothing was read or written» gilt nur für den einen Vorgang.
+      Zurückgestellt.
     - Nr. 20 (B), `code:store_web`, `web_ready()`, `:2321` und `:2310`: lässt sich die Sperre nicht nehmen, nennt die
-      Meldung trotzdem den fehlenden PHP-Nachweis; ein Pfad, der keine Zeichenkette ist, gibt eine leere Klammer. Zweig
-      5c.
+      Meldung trotzdem den fehlenden PHP-Nachweis; ein Pfad, der keine Zeichenkette ist, gibt eine leere Klammer.
+      Zurückgestellt.
   - In `includes/sync/class-sync-export.php`:
     - T1-3 (B), `ab_mcp_sync_export_stale`, `own()`, `:1930`: «so it was discarded» ist nicht geprüft (`bound()` wertet
-      `remove()` nicht aus); eine geänderte Adresse der Site nennt keiner der Gründe. Zweig 5c.
+      `remove()` nicht aus); eine geänderte Adresse der Site nennt keiner der Gründe. Zurückgestellt.
     - T1-6 (A), `ab_mcp_sync_export_too_large`, `too_large()`, `:1531`: «call again with the same cursor» geht für ein
-      Paket von Objekten nicht, es hat keinen Cursor. Zweig 5c.
+      Paket von Objekten nicht, es hat keinen Cursor. Zurückgestellt.
     - T1-7 (A), `ab_mcp_sync_multisite`, `multisite()`, `:1767`: der zweite Weg, `wp_export_content`, ist kein Werkzeug
-      von Free. Zweig 5c.
+      von Free. Zurückgestellt.
     - T1-8 (B), `ab_mcp_sync_export_object`, `pack()`, `:1474`: «the object named» steht nur in den Fehlerdaten, und
-      «leave its kind out» kann `wp_site_export` nicht. Zweig 5c.
+      «leave its kind out» kann `wp_site_export` nicht. Zurückgestellt.
     - T1-9 (B), `ab_mcp_sync_relay_http`, `relay_refusal()`, `:1676`: «a public address» auch bei einem Namen, der auf
       dem Server nicht auflöst; hinter einem Proxy, der TLS beendet und es nicht meldet, stimmt «not over https» nicht.
-      Zweig 5c.
+      Zurückgestellt.
     - T1-18 (B), Feld `withheld.way` der Antwort, `withheld_way()`, `:1999`: die Gründe `credential` und `status` von
-      `needs` nennt der Text nicht, und für sie stimmen Grund und Weg nicht. Zweig 5c.
+      `needs` nennt der Text nicht, und für sie stimmen Grund und Weg nicht. Zurückgestellt.
   - In `includes/sync/class-sync-backup.php`:
     - T1-19 (B), `ab_mcp_sync_backup_readback`, `put()`, `:132`: «then call again» wiederholt den gescheiterten Schritt
-      nicht; gangbar ist ein neuer Lauf. Zweig 5c.
+      nicht; gangbar ist ein neuer Lauf. Zurückgestellt.
     - T1-20 (B), `ab_mcp_sync_backup_booking` und `ab_mcp_sync_backup_budget`, `fits_bytes()`, `:198`, `:217`: «Plan the
-      run again» geht erst, wenn der offene Lauf zu Ende geführt oder abgebrochen ist. Zweig 5c.
+      run again» geht erst, wenn der offene Lauf zu Ende geführt oder abgebrochen ist. Zurückgestellt.
   - In `includes/sync/class-sync-import.php`:
     - T2a-5 (A), `ab_mcp_sync_import_pair_changed`, `taken()` `:398` und `held()` `:595`: der Weg nennt `purpose` und
-      `report_hash` nicht; «what arrived of it was removed» ist nicht geprüft. Zweig 5c.
+      `report_hash` nicht; «what arrived of it was removed» ist nicht geprüft. Zurückgestellt.
     - T2a-6 (B), `ab_mcp_sync_import_incomplete`, `taken()`, `:419`: greift auch, wenn die Marke da ist und nicht liest;
-      dann geht der Weg nicht. Zweig 5c.
+      dann geht der Weg nicht. Zurückgestellt.
     - T2a-7 (B), `ab_mcp_sync_import_unread`, `lines()`, `:481`: dieselbe `package_id` wird nicht neu übernommen; der
-      Weg braucht einen neuen Export und nennt `manifest`, `purpose` und `report_hash` nicht. Zweig 5c.
+      Weg braucht einen neuen Export und nennt `manifest`, `purpose` und `report_hash` nicht. Zurückgestellt.
     - T2a-8 (B), `ab_mcp_sync_import_purpose_held`, `held()`, `:580`: der Weg scheitert, solange die Staging-Site den
-      Zweck so vergibt; `report_hash` fehlt. Zweig 5c.
+      Zweck so vergibt; `report_hash` fehlt. Zurückgestellt.
     - T2a-10 (B), `ab_mcp_sync_import_held`, `held_list()`, `:1743`: über `taken()` ist «what arrived of it was removed»
-      falsch; die Klammer nennt nicht alle Ursachen. Zweig 5c.
+      falsch; die Klammer nennt nicht alle Ursachen. Zurückgestellt.
     - T2a-11 (B), `ab_mcp_sync_import_lines`, `unpack_refusal()`, `:1755`: «Update … on the staging site» ist die
-      falsche Richtung, wenn die Staging-Site neuer ist; Schritt 3 nennt `purpose` nicht. Zweig 5c.
+      falsche Richtung, wenn die Staging-Site neuer ist; Schritt 3 nennt `purpose` nicht. Zurückgestellt.
     - T2a-12 (A), `ab_mcp_sync_import_fetch`, `arrived()`, `:901`: nennt drei Ursachen als die einzigen; bei 401, 403,
-      5xx oder einer Weiterleitung helfen frische Adressen nicht. Zweig 5c.
+      5xx oder einer Weiterleitung helfen frische Adressen nicht. Zurückgestellt.
   - In `includes/sync/class-sync-proposal.php` (VO) und `includes/sync/class-sync-report.php` (BE):
     - T2b-3 (A), `ab_mcp_sync_pairs_foreign` und `ab_mcp_sync_report_foreign`, `foreign()` VO `:2532`, `find()` BE
       `:856`: der Weg mit den Paketen des fremden Vorschlags oder Berichts geht nicht, die andere Verbindung hat sie
-      übernommen. Zweig 5c.
+      übernommen. Zurückgestellt.
     - T2b-5 (A), `ab_mcp_sync_pairs_no_anchor`, `source_id()`, VO `:591`: der Weg passt nicht zu jedem Zustand ohne
-      aktiven Schlüssel (ohne Rolle und Paar, auf der Staging-Site, Schlüssel zurückgezogen). Zweig 5c.
+      aktiven Schlüssel (ohne Rolle und Paar, auf der Staging-Site, Schlüssel zurückgezogen). Zurückgestellt.
     - T2b-6 (a) (B), `ab_mcp_sync_pairs_parts` und `ab_mcp_sync_report_parts`, `concurrent()`, VO `:2553`, BE `:1018`:
-      jeder Lesefehler der Ablage wird zu «not as one call after the other wrote them». Zweig 5c.
+      jeder Lesefehler der Ablage wird zu «not as one call after the other wrote them». Zurückgestellt.
     - T2b-11 (B), `ab_mcp_sync_report_wordpress`, `wordpress_refusal()`, BE `:394`, Schritte `:396`: über das Werkzeug
-      ist nur ein Grund erreichbar, und für ihn führen die Schritte nicht zum Ziel. Zweig 5c.
-- **Wird in Zweig 5c behoben:** T2a-2 samt T2b-10 (A, Normalfall ja bei T2a-2). `AB_MCP_Sync_Report::refusal()`
-  (`includes/sync/class-sync-report.php:989`–`:991`) hängt an jeden Grund den Link zum Abschnitt des Schlüssels und den
-  Übergabesatz (`AB_MCP_Guidance::compose()`, `includes/class-guidance.php:232`–`:239`). Das erreicht `wp_site_diff`,
-  `wp_site_push` mit `action=plan` (`includes/sync/class-sync-push.php:384` → `packages()`), `wp_site_pairs` mit
-  `environment` (`includes/sync/class-sync-proposal.php:210` → `environment()`) und die Stufe
-  (`includes/sync/class-sync-code-stage.php:561`); bei den Fehlern von `taken()` (`:269`, `:335`) passt es nur zu
-  Gründen am Schlüssel oder Paar (T2a-2), ebenso nicht an `:137`, `:147`, `:275`, `:339` und, nur der Link, an `:401`
-  (T2b-10). Die Behebung braucht die Zusammensetzung je Grund, mehr als Text, und der Anhang liegt ausserhalb der sieben
-  Dateien; erster Punkt von Zweig 5c.
+      ist nur ein Grund erreichbar, und für ihn führen die Schritte nicht zum Ziel. Zurückgestellt.
+- **Behoben in Zweig 5c:** T2a-2 samt T2b-10 (A, Normalfall ja bei T2a-2). An M hängte `AB_MCP_Sync_Report::refusal()`
+  an jeden Grund den Link zum Abschnitt des Schlüssels und den Übergabesatz (`AB_MCP_Guidance::compose()`,
+  `includes/class-guidance.php:232`–`:239`), auch wo der Link zu keinem Schritt führt; das erreichte `wp_site_diff`,
+  `wp_site_push` mit `action=plan`, `wp_site_pairs` mit `environment` und die Stufe. Am Kopf von 5c (BE =
+  `includes/sync/class-sync-report.php`) tragen Link und Übergabesatz nur die fünf Codes der Konstante `LINKED` (BE
+  `:105`), deren nächster Schritt eine Handlung einer Person in wp-admin dieser Site ist: `ab_mcp_sync_report_multisite`
+  (`:223`), `ab_mcp_sync_report_pair` (`:232`), `ab_mcp_sync_report_unconfirmed` (`:242`),
+  `ab_mcp_sync_report_no_anchor` (`:248`) und `ab_mcp_sync_report_wordpress` (`:398`, `:406`). `refusal()`
+  (`:999`–`:1008`, Docblock `:985`–`:998`) gibt jeden anderen Code mit Grund und Schritten zurück, ohne Link und ohne
+  Übergabesatz, auch jeden Code, den `packages()` und `environment()` von `taken()` durchreichen (`:274`, `:340`); der
+  Fehlercode bleibt, Fehlerdaten gibt es keine. `:406` gibt als Link die Aktualisierung von WordPress dieser Site
+  (`admin_url( 'update-core.php' )`, `:412`). Die übrigen Aufrufstellen sind unverändert; ihr Anker wirkt ohne Anhang
+  nicht mehr.
+  - Grenze: `:223` und `:398` behalten einen Link, der zu keinem Schritt dort führt (`:398` ist T2b-11, oben «Ohne
+    Normalfall: Zweig 5c»).
+  - Grenze (Kandidat 33): Wo der Link wegfällt, fällt auch der Übergabesatz weg, auch bei Gründen, die der Host behebt
+    (Ablage, Uhr; etwa `includes/class-protected-store.php:1329`, `:4817`, `includes/sync/class-sync-manifest.php:341`);
+    `AB_MCP_Guidance::handover()` (`includes/class-guidance.php:212`–`:214`) nennt Schritte und Link, ein Satz ohne Link
+    wäre eine neue msgid. Fundstelle BE `refusal()` `:999`.
+  - Abweichung: Punkt 32 der Entscheidliste des Plans von Z8 (`uebergaben/anhang/2026-11-01-z8/plan.md` :485–:487 im
+    knowledge-Repo) sah den Link an jeder Ablehnung des ganzen Aufrufs vor; der Dateikopf (BE `:9`–`:12`) und der
+    Docblock von `refusal()` (`:989`–`:990`) nennen die Abweichung.
+  - Nicht eigens belegt: Über `wp_site_push` mit `action=plan` für Code steht der Grund in `locked[].reason` nur in der
+    Ablehnung `ab_mcp_sync_push_nothing`, belegt an der Vorschau (`tests/integration/SyncCodeRunTest.php:6308`); der
+    Friststopp in der Lesung der Umgebung ist über `AB_MCP_Sync_Code_Swap::prepare()` belegt
+    (`tests/integration/ReadDeadlineTest.php:2533`), nicht über `wp_site_push` mit `action=next`.
 - **Grenzen, deren Behebung mehr als Text braucht** (Prüfrunde von 5b). **Trifft Normalfall:** nein, für jede.
   - T2a-15: `AB_MCP_Sync_Import` (`includes/sync/class-sync-import.php:1059`, `:1073`, `:1079`) gibt an
     `AB_MCP_Store_Budget::unpack_refusal()` (`includes/class-store-budget.php:328`) für `object_bytes` und `depth` die
@@ -566,84 +603,180 @@ die dauerhafte Angabe), Quelle, «trifft Normalfall» und Begründung. Wo die Ei
     mit `state` `open` geschrieben ist, bleibt eine offene Marke liegen, deren `mid` der Tausch nicht bekommt
     (`includes/sync/class-sync-code-swap.php:1491`–`:1496`); ob später etwas sie schliesst, ist nicht gelesen. Mehr als
     Text.
-- **Befunde der Schlussprüfung von Zweig 5b: Zweig 5c.** Quelle: Schlussprüfung von Zweig 5b durch Codex über
-  `87d25b6a..cfb7f00f` (01.12.2026). Grund: nach dem Entscheid vom 01.12.2026 («A: so abschliessen») bleiben die Texte
-  in 5b, die Befunde sind bis Zweig 5c Grenze; Kernzusage: keine. Je Zeile Kennung der Meldung mit Befund und Einstufung
-  nach Codex, Code, Funktion, Fundstelle am Kopf `cfb7f00f`, was nicht stimmt, ob es an der Basis `87d25b6a` schon so
-  war, und Normalfall nach Codex und nach der Steuerung.
-  - In `includes/class-store-budget.php`:
-    - A3 und A4 (Befund 1, A nach Codex), `ab_mcp_store_quota`, `package_refusal()`, `:160` und `:176`: Bei offener
-      Serie und Grenze 0 setzt die Prüfung den Bestand für ein weiteres Paket dieser Serie auf 0 und lehnt ab; der Text
-      meldet dann 0 offene Exporte beziehungsweise 0 Pakete. Nach einer gesenkten Grenze kann der Bestand zudem über dem
-      angezeigten Höchstwert liegen. An der Basis schon so: ja. **Trifft Normalfall:** nach Codex ja; nach der Steuerung
-      Randfall (Grenze 0 setzt ein Administrator bewusst). Zweig 5c (Kandidat 16).
-    - A4 (Befund 3, A nach Codex), `ab_mcp_store_quota`, `package_refusal()`, `:176`: Die restlichen Stücke mit
-      `wp_site_import_chunk` senden kann nur das Konto über die Verbindung, die die Übernahme begann; offene Übernahmen
-      einer anderen Verbindung können die Grenze belegen, ohne dass der Aufrufer eine davon abschliessen kann. An der
-      Basis schon so: nein für den neu empfohlenen Weg über `wp_site_import_chunk`. **Trifft Normalfall:** nach Codex
-      ja; nach der Steuerung Randfall (mehrere Verbindungen), Satz bedingt und nicht falsch. Zweig 5c (Kandidat 18).
-    - A5 (Befund 4, A nach Codex), `ab_mcp_store_quota`, `package_refusal()`, `:191`: Bei einer einzigen Plugin- oder
-      Theme-`ref` ist «fewer refs» kein gangbarer Weg; weniger angeforderte `paths` unter derselben `ref` verkleinern
-      dagegen die deklarierte Grösse. An der Basis schon so: nein. **Trifft Normalfall:** nach Codex ja; nach der
-      Steuerung Randfall (Paket über der Bytegrenze). Zweig 5c (Kandidat 19).
-    - A6 (Befund 5, A nach Codex), `ab_mcp_store_space`, `book()`, `:243`: Wartet der Aufrufer, bis auch der für die
-      Planung verwendete Bericht entfernt ist, lehnt `wp_site_push` mit `action=plan` und den bisherigen Eingaben ab,
-      weil der Bericht fehlt; auch ein noch liegender Bericht kann inzwischen abgelaufen sein. An der Basis schon so:
-      ja. **Trifft Normalfall:** nach Codex ja; nach der Steuerung Randfall (Platte voll), die nächste Ablehnung nennt
-      den Weg. Zweig 5c (Kandidat 20).
+- **Befunde der Schlussprüfung von Zweig 5b: behoben in Zweig 5c.** Quelle: Schlussprüfung von Zweig 5b durch Codex über
+  `87d25b6a..cfb7f00f` (01.12.2026); nach dem Entscheid vom 01.12.2026 («A: so abschliessen») blieben die Texte in 5b.
+  Zweig 5c hat die Befunde mit neuem Text behoben, dazu Befund 2, B-1 und die Testbefunde 14 und 15, die bisher nicht
+  hier standen; Kernzusage: keine. Je Zeile Kennung der Meldung mit Befund und Kandidat, Code, Funktion, Fundstelle am
+  Kopf von 5c und was der Text jetzt sagt; «Nicht eigens belegt» nennt, was kein Test über das Werkzeug zeigt (Grenze).
+  Die Tests des Zweigs binden den Wortlaut.
+  - In `includes/class-store-budget.php`, `ab_mcp_store_quota`, `AB_MCP_Store_Budget::package_refusal()` (Umbau:
+    Kandidat 34, unten):
+    - A3 und A4 (Befund 1, Kandidat 16; Befund 2, Kandidat 17), `:159`–`:160` und `:175`–`:176`: der Text nennt den
+      Wert, den die Prüfung lieferte (für ein weiteres Paket einer schon gezählten Serie 0), und die aktuelle Grenze;
+      die Grenze 0 verhindert auch dieses Paket; der Weg über die `package_id` nennt seine Bedingungen. Nicht eigens
+      belegt: eine nachträglich gesenkte positive Grenze; das Zeitfenster von Befund 2 (Gruppe vor der Signatur des
+      Manifests geöffnet, Räumung darin; `includes/class-protected-store.php:948`, `:955`, `:975`, `:1653`,
+      `includes/sync/class-sync-manifest.php:173`–`:187`) öffnet kein Werkzeug gezielt, die sichtbare Folge zeigt
+      `tests/integration/SyncPackageTest.php:1644`.
+    - A4 (Befund 3, Kandidat 18), `:176`: eine offene Übernahme beendet nur das Konto über die Verbindung, die sie
+      begann; der Weg je Grenze (0 oder darüber). Nicht eigens belegt: eine andere Verbindung desselben Kontos und eine
+      Übernahme mit abgelaufenem Manifest (belegt ist ein zweites Konto, `tests/integration/SyncPackageTest.php:1742`).
+    - A5 (Befund 4, Kandidat 19), `:191`: weniger `refs` für Objekte und Medien, für Code auch weniger `paths` derselben
+      Einheit; ein Paket des Inventars oder der Umgebung lässt sich nicht verkleinern. Nicht eigens belegt: der Weg
+      danach für Objekte und Medien und beim Übernehmen (belegt sind weniger `paths` beim Code,
+      `tests/integration/SyncPackageTest.php:1869`).
+  - A6 (Befund 5, Kandidat 20), `ab_mcp_store_space`, `AB_MCP_Store_Budget::book()`,
+    `includes/class-store-budget.php:243`: nach dem Warten auf Platz ein frischer Bericht mit den Paketen seiner
+    Auswahl, wenn Bericht oder Pakete abgelaufen oder entfernt sind. Nicht eigens belegt: «entfernt» (endet in
+    `ab_mcp_sync_report_unknown` oder `ab_mcp_sync_import_unknown`; belegt ist «abgelaufen»,
+    `tests/integration/SyncRunTest.php:838`); über das Werkzeug die Buchung vor `release()` und die Buchung der neuen
+    `run_id` (belegt an `book()`, `tests/integration/ProtectedStoreTest.php:1410`–`:1415`, und über `next`,
+    `tests/integration/SyncRunTest.php:1331`–`:1333`).
   - In `includes/class-protected-store.php`:
-    - Nr. 14 `php_proof` (Befund 10, A nach Codex), `code:store_web`, `put_tree()` `:2148` und `web_ready()` `:2322`:
-      Der Text sagt zu, die Ablage mache die Prüfung «on its own, at the latest a day after the last one»; nach einem
-      Tag ist sie fällig, ausgeführt wird sie erst bei einem Zugriff auf die Ablage. Auch nach bestandener Prüfung lehnt
-      die Ablage eine Einheit mit einer Datei ab, die den Webserver oder PHP einstellt. An der Basis schon so: nein für
-      die ausdrückliche Zusage «on its own, at the latest». **Trifft Normalfall:** nach Codex ja; nach der Steuerung
-      Formulierung zu stark, der erneute Versuch ist selbst ein Zugriff. Zweig 5c (Kandidat 25).
+    - Nr. 14 `php_proof` (Befund 10, Kandidat 25), `code:store_web`, `put_tree()` `:2148` und `web_ready()` `:2322`: die
+      Ablage wiederholt die Selbstprüfung bei einem späteren Zugriff, wenn sie fällig ist (üblich 15 Minuten nach einer
+      gescheiterten, ein Tag nach einer bestandenen); danach nimmt sie Einheiten, die auch ihre anderen Bedingungen
+      erfüllen. Nach dem Code gilt im Fall `php_proof` mit bewiesenem Ordner die Frist nach einer bestandenen: eine
+      Selbstprüfung, die den Ordner beweist, PHP aber nicht, gibt `ok` true mit `php` false (`judge()` `:897`–`:904`)
+      und zählt für die Frist als bestanden (`observe()` `:3863`–`:3867`, `:3874`; `needs_check()` `:822`);
+      `put_tree()` `:2084`–`:2085` und `web_ready()` `:2296`–`:2297` erzwingen eine neue Selbstprüfung nur, wo PHP nie
+      gefragt war. Nicht eigens belegt: dass die Prüfung erst beim Zugriff fällig wird (`RETRY` `:491`,
+      `RECHECK` `:488`, `needs_check()` `:822`; `time()` ohne Naht in `php_proved()` `:2622` und `observe()` `:3870`);
+      belegt am Ablagefall `tests/integration/StoreTreesTest.php:482`.
+    - B8 (B-1, Kandidat 12), `ab_mcp_store_mark_read`, `close_mark()` `:2754`: sind Ordner und Datei lesbar und kommt
+      die Meldung wieder, nennt der Text den Weg über den Host: prüfen, ob `mark.json` eine Marke mit der erwarteten ID
+      und Form enthält. Nicht eigens belegt: Ordner oder Datei nicht lesbar, eine wohlgeformte Marke mit anderer ID oder
+      mit einem Baum ausserhalb von stage und backups (der Test zeigt eine lesbare Datei, die keine Marke in ihrer Form
+      ist); über ein Werkzeug, der Tausch ersetzt den Text durch seinen eigenen Satz
+      (`includes/sync/class-sync-code-swap.php:1833`–`:1840`); belegt an der Ablage,
+      `tests/integration/StoreTreesTest.php:956`.
   - In `includes/sync/class-sync-export.php`:
-    - A7 (Befund 6, A nach Codex), `ab_mcp_sync_export_unknown`, `own()`, `:1927`: Wird ein Folgepaket einer
-      abgelaufenen Serie per ID oder Chunk ohne Cursor verlangt, enthalten «the inputs you made it with» den ebenfalls
-      abgelaufenen Cursor des Vorgängers, und der empfohlene Aufruf endet wieder in dieser Ablehnung; bei einer fremden
-      ID kennt der Aufrufer diese Eingaben nicht. An der Basis schon so: nein für die Anweisung, dieselben
-      Herstellungseingaben zu verwenden. **Trifft Normalfall:** nach Codex ja; nach der Steuerung ungenau, führt im
-      zweiten Schritt zum Ziel. Zweig 5c (Kandidat 21).
-    - T1-4 (Befund 11, A nach Codex), `ab_mcp_sync_export_media_none`, `make_media()`, `:589`: «can be packed by an
-      account that may» trifft nicht zu, wenn eine Datei des Anhangs fehlt oder er für ein Paket zu gross ist; diese
-      Prüfungen folgen auf die Rechteprüfung. An der Basis schon so: nein. **Trifft Normalfall:** nach Codex ja; nach
-      der Steuerung Randfall (zwei Gründe zugleich). Zweig 5c (Kandidat 26).
-    - T1-5 (Befund 12, A nach Codex), `ab_mcp_sync_export_code_none`, `make_code()`, `:805`: Sind nur bestimmte `paths`
-      verlangt, kann jede verlangte Datei zu gross sein, obwohl die Einheit kleinere hat; dann stimmt «has only files
-      that are each more than one package carries» nicht, die Ablehnung selbst schon. An der Basis schon so: ja.
-      **Trifft Normalfall:** nach Codex ja; nach der Steuerung Randfall. Zweig 5c (Kandidat 27).
-  - In `includes/sync/class-sync-import.php`:
-    - A8 (Befund 7, A nach Codex), `ab_mcp_sync_import_unknown`, `taken()`, `:385`: Fehlt ein Teil einer mehrteiligen
-      Umgebung, genügt es nicht, seine ID durch die eines neuen Exports zu ersetzen: der neue Export kann eine neue
-      Serie beginnen, und ein Vorschlag oder Bericht mit der gemischten Liste scheitert an
-      `ab_mcp_sync_report_environment_series`. An der Basis schon so: ja. **Trifft Normalfall:** nach Codex ja; nach der
-      Steuerung Randfall. Zweig 5c (Kandidat 22).
+    - A7 (Befund 6, Kandidat 21), `ab_mcp_sync_export_unknown`, `own()` `:1927`: jeder Grund; der Weg je Zweck ohne die
+      Eingaben des alten Pakets (Inventar und Umgebung ohne Cursor, den neuen Cursors folgen; Objekte, Medien, Code mit
+      `report_hash` und `refs`). Nicht eigens belegt: der Weg nach der Ablehnung für die Umgebung und die übrigen
+      Zwecke; belegt ist die Serie des Inventars über `wp_site_export_chunk`
+      (`tests/integration/SyncPackageTest.php:909`), das Folgepaket dort durch die Räumung der Ablage entfernt.
+    - T1-4 (Befund 11, Kandidat 26), `ab_mcp_sync_export_media_none`, `make_media()` `:589`: jeder Grund mit seinem Weg
+      (Rechte, Dateien, Grösse). Nicht eigens belegt: der Fall des Befunds, ein Anhang, den das Konto nicht lesen darf
+      und der zugleich zu gross ist (belegt: fehlende Datei, Anhang nicht mehr da,
+      `tests/integration/SyncMediaTest.php:1612`). Hinweis (C): für einen zu grossen Anhang nennt der Text die Mediathek
+      der Produktionssite, nicht das Hochladen von Hand.
+    - T1-5 (Befund 12, Kandidat 27), `ab_mcp_sync_export_code_none`, `make_code()` `:805`: jeder Grund, auch eine
+      verlangte Datei, die für ein Paket zu gross ist, obwohl die Einheit kleinere hat (belegt über `wp_site_export` mit
+      `paths`, `tests/integration/CodeStageTest.php:471`). Hinweis (C): «unreadable» ist gröber als «does not read whole
+      on this site»; das Feld `way` (`:818`) behält die alte Wendung.
+  - A8 (Befund 7, Kandidat 22), `ab_mcp_sync_import_unknown`, `AB_MCP_Sync_Import::taken()`,
+    `includes/sync/class-sync-import.php:385`: fehlt ein Paket einer Serie der Umgebung, die Umgebung neu ab ihrem
+    ersten Paket, jedes Paket der neuen Serie der Reihe nach und die ganze neue Liste in `environment`. Nicht eigens
+    belegt: der Weg danach für einen Vorschlag und im Lauf des Codes (dort bindet ein Test nur den Text,
+    `tests/integration/SyncUnitPairsTest.php:1988`, `tests/integration/SyncCodeRunTest.php:6308`); belegt über
+    `wp_site_diff` (`tests/integration/SyncEnvTest.php:1070`), B gibt das Paket dort nach der Räumung auf B nicht mehr.
   - In `includes/sync/class-sync-proposal.php` (VO) und `includes/sync/class-sync-report.php` (BE):
-    - A9 (Befund 8, A nach Codex), `ab_mcp_sync_pairs_unknown`, `unknown()`, VO `:2525`: Der Satz vor «Otherwise»
-      schickt zu jedem neueren Vorschlag derselben Verbindung, und der kann eine andere Aufgabe abdecken, etwa ohne
-      Umgebung und damit ohne die Plugin- und Theme-Einträge für die gewünschte Paarung. Der Weg ab «Otherwise» ist
-      gangbar. An der Basis schon so: nein. **Trifft Normalfall:** nach Codex ja; nach der Steuerung Rat ungenau,
-      braucht zwei verschiedene Vorschläge nacheinander und die alte ID. Zweig 5c (Kandidat 23).
-    - A10 (Befund 9, A nach Codex), `ab_mcp_sync_report_unknown`, `unknown()`, BE `:1011`: Wie bei A9 kann ein neuerer
-      Bericht derselben Verbindung die benötigte Umgebung weglassen, und «then plan with wp_site_push (action=plan) and
-      that report_id» nennt die Auswahl nicht (ein Plan nur damit erhält «Nothing is chosen»). Der Weg ab «Otherwise»
-      ist gangbar. An der Basis schon so: nein. **Trifft Normalfall:** nach Codex ja; nach der Steuerung Rat ungenau und
-      verkürzt. Zweig 5c (Kandidat 24).
-    - T2b-4 BE (Befund 13, A nach Codex), `ab_mcp_sync_report_expired`, `find()`, BE `:862`: «A run is then planned with
-      the new report_id» führt nach dem ersten `wp_site_diff` zur Planung; bei einem mehrteiligen Bericht ist die erste
-      Antwort regulär `done=false`, und `wp_site_push` lehnt dann vor der Prüfung der Auswahl ab. An der Basis schon so:
-      nein. **Trifft Normalfall:** nach Codex ja; nach der Steuerung verkürzt, die Antwort des Werkzeugs sagt selbst, es
-      nochmals aufzurufen. Zweig 5c (Kandidat 28).
+    - A9 (Befund 8, Kandidat 23), `ab_mcp_sync_pairs_unknown`, `unknown()`, VO `:2525`, nach dem Entscheid vom
+      02.12.2026 (Weg A, festes Ende), mit Text behoben: ein neuerer
+      Vorschlag derselben Verbindung nur, wenn er hier gilt und Inventar und Umgebung deckt, die gebraucht werden; ein
+      neuer Vorschlag ersetzt ihn. Nicht eigens belegt: `action=confirm` mit einer abgelösten `proposal_id` (belegt nur
+      eine ungültige, `tests/SyncPairsToolTest.php:141`) und ein passender, aber abgelaufener neuerer Vorschlag; belegt
+      `tests/integration/SyncUnitPairsTest.php:2013`.
+    - A10 (Befund 9, Kandidat 24), `ab_mcp_sync_report_unknown`, `unknown()`, BE `:1028` (an M `:1011`), nach dem
+      Entscheid vom 02.12.2026 (Weg A, festes Ende), mit Text
+      behoben: wie A9 für einen Bericht; bis `done` true, dann die Auswahl aus diesem Bericht mit ihren Paketen planen,
+      wenn es wählbare Einträge gibt. Nicht eigens belegt: eine Auswahl von Plugins oder Themes, ein Bericht ohne
+      wählbaren Eintrag, ein passender, aber abgelaufener neuerer Bericht, Medienpakete; belegt
+      `tests/integration/SyncRunTest.php:988`.
+      - Grenze (d1, Fable-Prüfstelle 2 in Zweig 5c): Bei «Use a newer report» ist der Bezug der Auswahl ungenauer als
+        beim Weg über einen neuen Bericht; «review the entries» und «your selection from that report» stehen erst hinter
+        «Otherwise make a report» (BE `:1028`). Gegenüber M ist das keine Verschlechterung: dort nannte der Text an
+        `:1011` die Auswahl nicht. Bei einer reinen Auswahl von Plugins oder Themes von wordpress.org ohne Paket
+        (`packages` leer; `includes/sync/class-sync-code-plan.php:128`–`:155`, `:391`) kann eine Nummer aus einem
+        älteren Bericht im neueren ein anderes planbares Plugin oder Theme bezeichnen und in den Plan kommen: die
+        Nummern werden nur gegen den Bericht aufgelöst, den `report_id` und Verbindung finden; die Herkunft der Nummer
+        wird nicht geprüft (`includes/sync/class-sync-push.php:305`–`:321`, `:345`–`:368`, `:375`–`:381`). Aufgefangen
+        wird das durch die Vorschau je Einheit (`code_shown`: Nummer, `ref`, Typ, Operation, Versionen, Quelle;
+        `class-sync-code-plan.php:380`–`:391`) und die eigene Bestätigung (`state`, `:231`–`:246`); die volle
+        Tokenprüfung und die Ausgabe der Vorschau sind nicht gelesen.
+    - T2b-4 BE (Befund 13, Kandidat 28), `ab_mcp_sync_report_expired`, `find()`, BE `:868` (an M `:862`): solange `done`
+      false ist, `wp_site_diff` mit der neuen `report_id` erneut, danach die Auswahl mit ihren Paketen planen, die
+      Umgebung, wenn der Bericht eine hatte. Nicht eigens belegt: mit Umgebung die Planung nach `done` true
+      (`tests/integration/SyncEnvTest.php:354` liest den neuen Bericht bis dahin) und ein Bericht ohne wählbaren
+      Eintrag; belegt ohne Umgebung bis zur Planung, `tests/integration/SyncRunTest.php:885`.
+  - Testbefunde 14 und 15: die Prüfaussage sagt nur noch, was die Zusicherungen prüfen. 14 (Kandidat 29):
+    `tests/integration/SyncRunTest.php:782`–`:793`, `:817`, `:821` (Test `:794`); 15 (Kandidat 30):
+    `tests/integration/SyncPackageTest.php:1830`–`:1839` (Test `:1840`), die unabhängige Nachrechnung ist Kandidat 36.
+- **Grenzen nach Zweig 5c** (nicht in Zweig 5c behoben; je Kandidat eine Zeile mit Fundstelle am Kopf von 5c, bei
+  Überschneidung ein Verweis). **Trifft Normalfall:** nein, für jede.
+  - Punkt 2: die 30 Meldungen oben «Ohne Normalfall: Zweig 5c», zurückgestellt; Kandidat 5 nennt dieselben Stellen
+    (T2b-3, T1-3, T2a-5, Nr. 7 bis 10 und 15).
+  - Punkt 3, Stellen ausserhalb der sieben Dateien (Prüfrunde von 5b): `abort_at()` gibt den Text des Aufrufers ohne
+    Nachsatz als `next` (`includes/sync/class-sync-engine.php:3689`); `fail_step()` mit Vorsatz und Nachsätzen (`:3706`,
+    `:3719`); `not_staged()` (`includes/sync/class-sync-code-ops.php:524`); `plan_of()`
+    (`includes/sync/class-sync-code-swap.php:1320`); `verify()` und `chunk()`
+    (`includes/sync/class-sync-manifest.php:338`, `:382`); `check()`, ohne Ablage bleibt `free` leer
+    (`includes/sync/class-sync-resources.php:207`–`:208`); die Beschreibung von `wp_site_export`
+    (`includes/tools/class-tools-staging.php:99`); `ab_mcp_sync_pairs_no_anchor` in `plan()`
+    (`includes/sync/class-sync-push.php:298`, `includes/sync/class-sync-revert.php:378`); `ab_mcp_sync_import_lines` in
+    `refusal()` (`includes/sync/class-sync-media-package.php:470`, `includes/sync/class-sync-code-package.php:560`).
+  - Kandidat 4 (a): ein Text für die Bereiche `in` und `out` in `package_refusal()`
+    (`includes/class-store-budget.php:176`, `:191`). Der frühere A1, aus dem der Umbau-Hinweis kam, ist am heutigen
+    Wortlaut erledigt; der Umbau nach `in` und `out` liegt ausserhalb von 5c (Kandidat 34).
+  - Kandidat 4 (b): der Satz zum Lauf als Nachsatz in `abort_at()` statt in jedem Text der Ablage
+    (`includes/sync/class-sync-engine.php:3689`).
+  - Kandidat 4 (c): `AB_MCP_Sync_Export::make()` ersetzt den Fehler der Ablage durch einen eigenen Text, statt ihn
+    durchzureichen (`includes/sync/class-sync-export.php:205`–`:208`).
+  - Kandidat 4 (d): ein Rückweg je Aufrufer statt eines festen Texts an `AB_MCP_Sync_Import::taken()`
+    (`includes/sync/class-sync-import.php:385`, A8).
+  - Kandidat 5: dieselben Stellen wie Punkt 2.
+  - Kandidat 6: A8 im Lauf, `run_check()` (`includes/sync/class-sync-engine.php:756`) und `abort_at()` (`:3689`): der
+    Lauf ist `closed_aborted`, der Text nennt die neue Planung nur für eine neue ID; dazu der Nachsatz von `plan_of()`
+    bei `server_config` (`includes/sync/class-sync-code-swap.php:1320`). Der Teil an `refusal()` ist mit T2a-2 behoben.
+  - Kandidat 7: T2b-13 (b), Feld `next` der Antwort von `AB_MCP_Sync_Report::page()`
+    (`includes/sync/class-sync-report.php:818`; oben «Behoben in Zweig 5b», T2b-13).
+  - Kandidat 8: der Dateikommentar `includes/class-store-budget.php:35`–`:36` sagt, die Meldungen seien Englisch ohne
+    gettext; seit 5b stehen A3 bis A6 in `__()`.
+  - Kandidat 9 (bekannte Naht): die gestörte Zustandsbuchung in `abort_at()`
+    (`includes/sync/class-sync-engine.php:3684`–`:3687`); mehr als Text.
+  - Kandidat 10: der Kommentar `includes/sync/class-sync-code-swap.php:1836`–`:1839` und der `clause` des
+    Mutationseintrags `tausch/b2-mark-read-own-words` (`tests/mutation/gen/tausch.py:465`,
+    `tests/mutation/lists/tausch.php:1409`) begründen das Abschirmen damit, dass der Satz der Ablage einen Zustand der
+    Marke nenne; `close_mark()` sagt, der Zustand sei nicht bekannt. Kommentar und Beschreibung, kein Nutzertext.
+  - Kandidat 11: die Beschreibung des Felds `manifest` von `wp_site_import_chunk`
+    (`includes/tools/class-tools-staging.php:188`) nennt weder Konto und Verbindung noch das abgelaufene Manifest.
+  - Kandidat 13: die Kommentare `includes/class-store-budget.php:11`–`:12` und
+    `includes/class-protected-store.php:1462`–`:1463` nennen für die Entfernung eines Pakets einen Tag nach dem Anlegen.
+  - Kandidat 14: je ein Teilsatz der Beschreibungen von `wp_site_export`, `wp_site_import_chunk` und `wp_site_diff`
+    (`includes/tools/class-tools-staging.php:99`, `:173`, `:338`).
+  - Kandidat 15: T2a-18, `ab_mcp_sync_manifest_expired` in `verify()` (`includes/sync/class-sync-manifest.php:338`) mit
+    dem Nachsatz von `fail_step()` (`includes/sync/class-sync-engine.php:3719`), stand bisher nicht in GC; ebenso T2a-19
+    (`chunk()`, `includes/sync/class-sync-manifest.php:382`) und die 26 Hinweise (C) der Prüfrunde von 5b, die GC nicht
+    einzeln führt.
+  - Kandidat 34: Umbau von `AB_MCP_Store_Budget::package_refusal()` (`includes/class-store-budget.php:121`–`:200`) mit
+    einer Weiche nach Bereich (`in`, `out`) und nach Anschluss an eine Serie; elf Befunde an dieser Funktion (A3 bis A5
+    vom 13.11.2026, das Datenfeld `open`, der frühere A1, die Befunde 1 bis 4 der Schlussprüfung von 5b, zwei der
+    Prüfung vor dem Bau von 5c). Zweig 5c behob mit Text; der Umbau liegt ausserhalb.
+  - Kandidat 35: Umbau von `find()` in VO und BE, der den geltenden Vorschlag oder Bericht der Verbindung nennt; acht
+    Befunde an `unknown()`, an VO `:2525` vier und an BE `:1028` (an M `:1011`) fünf, einer an beiden (A9 und A10 vom
+    13.11.2026, der Weg nach dem Entfernen, die Befunde 8 und 9 der Schlussprüfung von 5b, drei der Bestätigung des
+    neuen Texts). Zweig 5c behob mit Text (oben A9, A10), nach dem Entscheid vom 02.12.2026 (Weg A, festes Ende); der
+    Umbau liegt ausserhalb, ein weiterer Befund dort wird als Grenze geführt (bisher einer: d1, oben bei A10).
+  - Kandidat 36: kein Test rechnet die Grösse, die der Export eines Inventars deklariert
+    (`includes/sync/class-sync-export.php:1802`–`:1806`), unabhängig nach; die Prüfaussage von Testbefund 15 sagt nur,
+    was geprüft ist.
+- **Schluss Zweig 5c:** Behoben sind T2a-2 samt T2b-10, die 13 Meldungen, die Prüfaussagen der Testbefunde 14 und 15 und
+  die Kurzfassungen (Kandidaten 31 und 32).
+  Davon A9 und A10 (Befunde 8 und 9) mit Text nach dem Entscheid vom 02.12.2026 (Weg A, festes Ende).
+  Grenze bleiben Punkt 2, Punkt 3, die Kandidaten 4 bis 11 (4 (a) nur noch als Umbau), 13 bis 15 und 33 bis 36.
 
 ### G-5-3 Meldungen der Ablage und des Transports mit Aussagen über Fristen und Bestand — in G-5-2
 
 - **Grund:** Mit G-5-2 zusammengelegt (Qualitätsdurchsicht vor Teil H, `belege/z5r-q-liste.md` Nr. 22): die Quelle steht
   dort in der gemeinsamen Quelle, Einträge und Normalfall unter «Behoben in Zweig 5b» (bisher «Fristen und Bestand»).
   Die Nummer bleibt, ohne Umnummerierung.
-- **Stand nach Zweig 5b:** Alle Einträge sind behoben (A3 bis A10, `:207`, B8, K4h, dazu die sechs Meldungen mit
-  Normalfall der Prüfrunde von 5b); G-5-2 führt sie mit Fundstelle unter «Behoben in Zweig 5b». Was ohne Normalfall
-  bleibt, steht dort unter «Ohne Normalfall: Zweig 5c».
+- **Stand nach Zweig 5c:** Die Einträge (A3 bis A10, `:207`, B8, K4h, dazu die sechs Meldungen mit Normalfall der
+  Prüfrunde von 5b) sind in 5b behoben für die Fälle, die die Prüfrunde von 5b bestätigt hat; G-5-2 führt sie mit
+  Fundstelle unter «Behoben in Zweig 5b». Die weiteren Fälle der Schlussprüfung von 5b und B-1 sind in Zweig 5c behoben
+  (G-5-2, «Stand nach Zweig 5c»).
+  A9 und A10 sind mit Text behoben, nach dem Entscheid vom 02.12.2026 (Weg A, festes Ende).
+  Was ohne Normalfall bleibt, steht dort unter «Ohne Normalfall: Zweig 5c», zurückgestellt bis zu einem neuen Entscheid.
 
 ### G-5-4 Verwaiste Gruppe der Stufe, wenn das Journal nach `stage()` nicht gespeichert wird
 

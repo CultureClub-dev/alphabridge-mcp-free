@@ -1026,8 +1026,8 @@ e('rep-packages-list', 'call(): packages is a list', R, PKR, PKR.replace('! arra
 e('rep-packages-empty', 'call(): at least one package', R, PKR, PKR.replace('array() === $packages || ', ''), 'rep', LIST)
 e('rep-packages-max', 'call(): at most MAX_PACKAGES', R, PKR, PKR.replace('count( $packages ) > AB_MCP_Sync_Proposal::MAX_PACKAGES || ', ''), 'rep', LIST)
 e('rep-packages-once', 'call(): each package once', R, PKR, PKR.replace(" || count( array_unique( array_map( 'strval', $packages ) ) ) !== count( $packages )", ''), 'rep', LIST)
-e('rep-taken-way', 'packages(): the refusal of a package with the way of the page', R,
-  "\t\t\t\treturn self::refusal( $one->get_error_code(), $one->get_error_message(), '', self::ANCHOR_TRUST );", "\t\t\t\treturn $one;", 'rep', LIST)
+e('rep-taken-way', 'packages(): the refusal of a package with its code and text, without the data of its cause', R,
+  "\t\t\t\treturn self::refusal( $one->get_error_code(), $one->get_error_message(), '', self::ANCHOR_TRUST );", "\t\t\t\treturn $one;", 'itrep', 'testAPackageTheStoreCannotReadIsRefusedWithTheWayOfTheStoreOnly')
 e('rep-wp-highest', 'wordpress_of(): the highest version of a series', R,
   "\t\t\tif ( '' === $wordpress || version_compare( $version, $wordpress, '>' ) ) {", "\t\t\tif ( '' === $wordpress ) {", 'rep', 'testTheVersionOfWordPressOfASeriesIsTheHighestItsManifestsName')
 WR = "\t\tif ( 1 !== preg_match( AB_MCP_Sync_Manifest::WORDPRESS, $staging ) || 1 !== preg_match( AB_MCP_Sync_Manifest::WORDPRESS, $live ) ) {"
