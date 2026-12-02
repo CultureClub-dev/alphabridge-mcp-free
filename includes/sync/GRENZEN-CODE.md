@@ -635,9 +635,13 @@ die dauerhafte Angabe), Quelle, «trifft Normalfall» und Begründung. Wo die Ei
     - Nr. 14 `php_proof` (Befund 10, Kandidat 25), `code:store_web`, `put_tree()` `:2148` und `web_ready()` `:2322`: die
       Ablage wiederholt die Selbstprüfung bei einem späteren Zugriff, wenn sie fällig ist (üblich 15 Minuten nach einer
       gescheiterten, ein Tag nach einer bestandenen); danach nimmt sie Einheiten, die auch ihre anderen Bedingungen
-      erfüllen. Nicht eigens belegt: dass die Prüfung erst beim Zugriff fällig wird (`RETRY` `:491`, `RECHECK` `:488`,
-      `needs_check()` `:822`; `time()` ohne Naht in `php_proved()` `:2622` und `proof()` `:3870`); belegt am Ablagefall
-      `tests/integration/StoreTreesTest.php:482`.
+      erfüllen. Nach dem Code gilt im Fall `php_proof` mit bewiesenem Ordner die Frist nach einer bestandenen: eine
+      Selbstprüfung, die den Ordner beweist, PHP aber nicht, gibt `ok` true mit `php` false (`judge()` `:897`–`:904`)
+      und zählt für die Frist als bestanden (`observe()` `:3863`–`:3867`, `:3874`; `needs_check()` `:822`);
+      `put_tree()` `:2084`–`:2085` und `web_ready()` `:2296`–`:2297` erzwingen eine neue Selbstprüfung nur, wo PHP nie
+      gefragt war. Nicht eigens belegt: dass die Prüfung erst beim Zugriff fällig wird (`RETRY` `:491`,
+      `RECHECK` `:488`, `needs_check()` `:822`; `time()` ohne Naht in `php_proved()` `:2622` und `observe()` `:3870`);
+      belegt am Ablagefall `tests/integration/StoreTreesTest.php:482`.
     - B8 (B-1, Kandidat 12), `ab_mcp_store_mark_read`, `close_mark()` `:2754`: ist `mark.json` lesbar, aber nicht in
       seiner Form, ändert ein neuer Versuch nichts; der Weg über den Host. Nicht eigens belegt: über ein Werkzeug, der
       Tausch ersetzt den Text durch seinen eigenen Satz (`includes/sync/class-sync-code-swap.php:1833`–`:1840`); belegt
