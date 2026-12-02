@@ -366,8 +366,9 @@ die dauerhafte Angabe), Quelle, «trifft Normalfall» und Begründung. Wo die Ei
   bis A10, `:207`, B8, K4h) und die sechs mit Normalfall, je in den Fällen, die die Prüfrunde von 5b gelesen und
   bestätigt hat (unten «Behoben in Zweig 5b»); weitere Fälle an 13 dieser Meldungen fanden die Schlussprüfung von 5b
   (Befunde 1 bis 13) und B-1 (unten «Stand nach Zweig 5c»). Nach dem Entscheid vom 30.11.2026 («B: eigener Zweig
-  danach») sollte Zweig 5c die 30 Meldungen ohne Normalfall beheben; nach der Lesart der Steuerung zum Entscheid vom
-  01.12.2026 («B: Befunde zuerst») ist das zurückgestellt, nicht aufgehoben, bis neu entschieden wird. Bis dahin sind
+  danach») sollte Zweig 5c die 30 Meldungen ohne Normalfall beheben; nach dem Entscheid vom 01.12.2026 («B: Befunde
+  zuerst») behebt Zweig 5c sie nicht: sie bleiben benannte Grenzen, und über einen späteren Zweig wird eigens
+  entschieden. Bis dahin sind
   sie hier Grenze (unten «Ohne Normalfall: Zweig 5c»). Zeilen am Stand von Zweig 5b; die Funktion ist die dauerhafte
   Angabe.
 - **Stand nach Zweig 5c** (`heikel/z8b-meldungen-5c`, 02.12.2026): In 5b behoben bleiben die Meldungen oben für die
@@ -375,8 +376,8 @@ die dauerhafte Angabe), Quelle, «trifft Normalfall» und Begründung. Wo die Ei
   (T2a-2 samt T2b-10, unten «Behoben in Zweig 5c»), an elf Meldungen die Befunde 1 bis 7 und 10 bis 13 der
   Schlussprüfung von 5b und B-1 (unten «Befunde der Schlussprüfung von Zweig 5b: behoben in Zweig 5c»), die Prüfaussagen
   der Testbefunde 14 und 15 und diese Kurzfassungen.
-  Vorläufig behoben sind die Befunde 8 und 9 an A9 und A10; der Entscheid über diese zwei Stellen steht aus (unten,
-  Kandidaten 23, 24 und 35).
+  Mit Text behoben sind die Befunde 8 und 9 an A9 und A10, nach dem Entscheid vom 02.12.2026 (Weg A: der Text bleibt,
+  festes Ende); ein weiterer Befund dort wird als Grenze geführt (unten, Kandidaten 23, 24 und 35).
   Grenze bleiben die Meldungen ohne Normalfall (zurückgestellt), die Grenzen, deren Behebung mehr als Text braucht, die
   zwei Fälle von Nr. 20 und die Nachsätze der Aufrufer (Nr. 15) und die Grenzen unten «Grenzen nach Zweig 5c». Zeilen am
   Kopf von Zweig 5c; die Funktion ist die dauerhafte Angabe.
@@ -430,7 +431,7 @@ die dauerhafte Angabe), Quelle, «trifft Normalfall» und Begründung. Wo die Ei
   Normalfall: Zweig 5c» und «Grenzen nach Zweig 5c»). In Zweig 5c behoben: der Anhang von
   `AB_MCP_Sync_Report::refusal()` an A8 (T2a-2, `includes/sync/class-sync-report.php:999`, unten «Behoben in Zweig 5c»)
   und die Befunde der Schlussprüfung (Fundstellen unten «Befunde der Schlussprüfung von Zweig 5b: behoben in Zweig 5c»).
-  Die Befunde 8 und 9 an A9 und A10 sind vorläufig behoben (dort).
+  A9 und A10 (Befunde 8 und 9) sind mit Text behoben (dort), nach dem Entscheid vom 02.12.2026 (Weg A, festes Ende).
   Die Zitate der alten Texte sind entfernt.
   - A3, A4, A5, `ab_mcp_store_quota`, `AB_MCP_Store_Budget::package_refusal()`, `includes/class-store-budget.php:158`,
     `:174`, `:189` (Teil 1): was als Export, als Paket und als deklarierte Grösse zählt (geschlossene Pakete
@@ -671,16 +672,29 @@ die dauerhafte Angabe), Quelle, «trifft Normalfall» und Begründung. Wo die Ei
     `tests/integration/SyncUnitPairsTest.php:1988`, `tests/integration/SyncCodeRunTest.php:6308`); belegt über
     `wp_site_diff` (`tests/integration/SyncEnvTest.php:1070`), B gibt das Paket dort nach der Räumung auf B nicht mehr.
   - In `includes/sync/class-sync-proposal.php` (VO) und `includes/sync/class-sync-report.php` (BE):
-    - A9 (Befund 8, Kandidat 23), `ab_mcp_sync_pairs_unknown`, `unknown()`, VO `:2525`, vorläufig behoben: ein neuerer
+    - A9 (Befund 8, Kandidat 23), `ab_mcp_sync_pairs_unknown`, `unknown()`, VO `:2525`, nach dem Entscheid vom
+      02.12.2026 (Weg A, festes Ende), mit Text behoben: ein neuerer
       Vorschlag derselben Verbindung nur, wenn er hier gilt und Inventar und Umgebung deckt, die gebraucht werden; ein
       neuer Vorschlag ersetzt ihn. Nicht eigens belegt: `action=confirm` mit einer abgelösten `proposal_id` (belegt nur
       eine ungültige, `tests/SyncPairsToolTest.php:141`) und ein passender, aber abgelaufener neuerer Vorschlag; belegt
       `tests/integration/SyncUnitPairsTest.php:2013`.
-    - A10 (Befund 9, Kandidat 24), `ab_mcp_sync_report_unknown`, `unknown()`, BE `:1028` (an M `:1011`), vorläufig
+    - A10 (Befund 9, Kandidat 24), `ab_mcp_sync_report_unknown`, `unknown()`, BE `:1028` (an M `:1011`), nach dem
+      Entscheid vom 02.12.2026 (Weg A, festes Ende), mit Text
       behoben: wie A9 für einen Bericht; bis `done` true, dann die Auswahl aus diesem Bericht mit ihren Paketen planen,
       wenn es wählbare Einträge gibt. Nicht eigens belegt: eine Auswahl von Plugins oder Themes, ein Bericht ohne
       wählbaren Eintrag, ein passender, aber abgelaufener neuerer Bericht, Medienpakete; belegt
       `tests/integration/SyncRunTest.php:988`.
+      - Grenze (d1, Fable-Prüfstelle 2 in Zweig 5c): Bei «Use a newer report» ist der Bezug der Auswahl ungenauer als
+        beim Weg über einen neuen Bericht; «review the entries» und «your selection from that report» stehen erst hinter
+        «Otherwise make a report» (BE `:1028`). Gegenüber M ist das keine Verschlechterung: dort nannte der Text an
+        `:1011` die Auswahl nicht. Bei einer reinen Auswahl von Plugins oder Themes von wordpress.org ohne Paket
+        (`packages` leer; `includes/sync/class-sync-code-plan.php:128`–`:155`, `:391`) kann eine Nummer aus einem
+        älteren Bericht im neueren ein anderes planbares Plugin oder Theme bezeichnen und in den Plan kommen: die
+        Nummern werden nur gegen den Bericht aufgelöst, den `report_id` und Verbindung finden; die Herkunft der Nummer
+        wird nicht geprüft (`includes/sync/class-sync-push.php:305`–`:321`, `:345`–`:368`, `:375`–`:381`). Aufgefangen
+        wird das durch die Vorschau je Einheit (`code_shown`: Nummer, `ref`, Typ, Operation, Versionen, Quelle;
+        `class-sync-code-plan.php:380`–`:391`) und die eigene Bestätigung (`state`, `:231`–`:246`); die volle
+        Tokenprüfung und die Ausgabe der Vorschau sind nicht gelesen.
     - T2b-4 BE (Befund 13, Kandidat 28), `ab_mcp_sync_report_expired`, `find()`, BE `:868` (an M `:862`): solange `done`
       false ist, `wp_site_diff` mit der neuen `report_id` erneut, danach die Auswahl mit ihren Paketen planen, die
       Umgebung, wenn der Bericht eine hatte. Nicht eigens belegt: mit Umgebung die Planung nach `done` true
@@ -742,13 +756,14 @@ die dauerhafte Angabe), Quelle, «trifft Normalfall» und Begründung. Wo die Ei
   - Kandidat 35: Umbau von `find()` in VO und BE, der den geltenden Vorschlag oder Bericht der Verbindung nennt; acht
     Befunde an `unknown()`, an VO `:2525` vier und an BE `:1028` (an M `:1011`) fünf, einer an beiden (A9 und A10 vom
     13.11.2026, der Weg nach dem Entfernen, die Befunde 8 und 9 der Schlussprüfung von 5b, drei der Bestätigung des
-    neuen Texts). Zweig 5c behob vorläufig mit Text (oben A9, A10); der Umbau liegt ausserhalb.
+    neuen Texts). Zweig 5c behob mit Text (oben A9, A10), nach dem Entscheid vom 02.12.2026 (Weg A, festes Ende); der
+    Umbau liegt ausserhalb, ein weiterer Befund dort wird als Grenze geführt (bisher einer: d1, oben bei A10).
   - Kandidat 36: kein Test rechnet die Grösse, die der Export eines Inventars deklariert
     (`includes/sync/class-sync-export.php:1802`–`:1806`), unabhängig nach; die Prüfaussage von Testbefund 15 sagt nur,
     was geprüft ist.
 - **Schluss Zweig 5c:** Behoben sind T2a-2 samt T2b-10, die 13 Meldungen, die Prüfaussagen der Testbefunde 14 und 15 und
   die Kurzfassungen (Kandidaten 31 und 32).
-  Davon vorläufig: A9 und A10 (Befunde 8 und 9).
+  Davon A9 und A10 (Befunde 8 und 9) mit Text nach dem Entscheid vom 02.12.2026 (Weg A, festes Ende).
   Grenze bleiben Punkt 2, Punkt 3, die Kandidaten 4 bis 11 (4 (a) nur noch als Umbau), 13 bis 15 und 33 bis 36.
 
 ### G-5-3 Meldungen der Ablage und des Transports mit Aussagen über Fristen und Bestand — in G-5-2
@@ -760,7 +775,7 @@ die dauerhafte Angabe), Quelle, «trifft Normalfall» und Begründung. Wo die Ei
   Prüfrunde von 5b) sind in 5b behoben für die Fälle, die die Prüfrunde von 5b bestätigt hat; G-5-2 führt sie mit
   Fundstelle unter «Behoben in Zweig 5b». Die weiteren Fälle der Schlussprüfung von 5b und B-1 sind in Zweig 5c behoben
   (G-5-2, «Stand nach Zweig 5c»).
-  A9 und A10 sind vorläufig behoben.
+  A9 und A10 sind mit Text behoben, nach dem Entscheid vom 02.12.2026 (Weg A, festes Ende).
   Was ohne Normalfall bleibt, steht dort unter «Ohne Normalfall: Zweig 5c», zurückgestellt bis zu einem neuen Entscheid.
 
 ### G-5-4 Verwaiste Gruppe der Stufe, wenn das Journal nach `stage()` nicht gespeichert wird
