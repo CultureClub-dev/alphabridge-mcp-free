@@ -26,9 +26,14 @@
  * (n-platz-engine-wert, held by I4 (c)) and in Push (n-platz-push-wert, held
  * by I4 (a)). T5 part 3: row_now() gives 'unread' for a kind without a
  * writer, so the plan of a way back reads no row through a writer it
- * lacks (n-zeile-jetzt), and revert_boundary() fails the step of such a
- * kind without putting anything back (n-rueckweg); both held by I2 (a) in
- * SyncWayBackWithoutWriterTest. T6 part 1 (P3, the root): the writer asked
+ * lacks (n-zeile-jetzt, held by I2 (a) in SyncWayBackWithoutWriterTest),
+ * and revert_boundary() fails the step of such a kind without putting
+ * anything back (n-rueckweg, held by I3 there: a way back led on reaches
+ * it, a way back anew leaves such a step out). left_out() leaves a step
+ * without a writer out of the plan of a way back (n-plan-ohne-schreiber,
+ * held by T1-1 there) and refuses a call over steps that names one
+ * (n-steps-ohne-schreiber, held by T1-3 there).
+ * T6 part 1 (P3, the root): the writer asked
  * with the subtype in phase 7 for each written object (n-p3-objekt) and for
  * the taxonomies of each writer registered (n-p3-taxonomien), in the check
  * of the run (n-p3-pruefung), for the pair of a new object (n-p3-paar-neu)
@@ -335,8 +340,26 @@ return array(
 		'file'    => $en,
 		'search'  => "\t\tif ( null === \$w ) {\n\t\t\t/* translators: %s: kind of the object, as the tools name it (post, term, …). */\n\t\t\treturn self::fail_step( \$run_id, \$seq, 'begun', sprintf( __( 'No step of this version writes the kind %s; nothing is put back.'",
 		'replace' => "\t\tif ( false && null === \$w ) {\n\t\t\t/* translators: %s: kind of the object, as the tools name it (post, term, …). */\n\t\t\treturn self::fail_step( \$run_id, \$seq, 'begun', sprintf( __( 'No step of this version writes the kind %s; nothing is put back.'",
-		'run'     => $wb( 'testTheWayBackOfAWholeMixedRunPutsBackThePostAndThePageAndNothingElse' ),
-		'expect'  => '/testTheWayBackOfAWholeMixedRunPutsBackThePostAndThePageAndNothingElse/',
+		'run'     => $wb( 'testAWayBackLedOnWithOpenStepsOfAKindWithoutAWriterPutsNothingBack' ),
+		'expect'  => '/testAWayBackLedOnWithOpenStepsOfAKindWithoutAWriterPutsNothingBack/',
+	),
+	array(
+		'id'      => 'naht/n-plan-ohne-schreiber',
+		'clause'  => 'left_out(): a step whose kind or subtype has no writer is left out of the plan of a way back, neither planned nor counted as taken back',
+		'file'    => $rv,
+		'search'  => "\t\t\treturn \$none;",
+		'replace' => "\t\t\treturn null;",
+		'run'     => $wb( 'testAStepOfAKindThisInstallationDoesNotWriteIsLeftOutOfThePlanOfTheWayBack' ),
+		'expect'  => '/testAStepOfAKindThisInstallationDoesNotWriteIsLeftOutOfThePlanOfTheWayBack/',
+	),
+	array(
+		'id'      => 'naht/n-steps-ohne-schreiber',
+		'clause'  => 'left_out(): a call over steps that names a step without a writer is refused whole (ab_mcp_sync_revert_steps), the step not left out without a word',
+		'file'    => $rv,
+		'search'  => "\t\tif ( null === \$none || null === \$wanted ) {",
+		'replace' => "\t\tif ( null === \$none || true ) {",
+		'run'     => $wb( 'testACallOverStepsThatNamesAStepWithoutAWriterIsRefusedAndNothingIsPlanned' ),
+		'expect'  => '/testACallOverStepsThatNamesAStepWithoutAWriterIsRefusedAndNothingIsPlanned/',
 	),
 	array(
 		'id'      => 'naht/n-p3-objekt',
