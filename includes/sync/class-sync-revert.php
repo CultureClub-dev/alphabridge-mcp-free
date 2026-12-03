@@ -550,6 +550,13 @@ final class AB_MCP_Sync_Revert {
 				}
 				continue;
 			}
+			$out = self::left_out( $step, $one, $wanted );
+			if ( is_wp_error( $out ) ) {
+				return $out;
+			}
+			if ( $out ) {
+				continue;
+			}
 			if ( null !== $one['object'] ) {
 				$objects[] = $one['object'];
 			}
@@ -638,6 +645,27 @@ final class AB_MCP_Sync_Revert {
 			}
 		}
 		return $reverted;
+	}
+
+	/**
+	 * The kind and subtype of a step the plan leaves out, null where it keeps
+	 * the step: this installation writes no object of that kind (asked through
+	 * AB_MCP_Sync_Engine::unwritten() after one(), only where the step has an
+	 * object; a step of a run of the code has none). A step left out is neither
+	 * planned nor counted as taken back; named by steps, the whole call is refused.
+	 *
+	 * @param array      $step   The step.
+	 * @param array      $one    What one() gave of it.
+	 * @param int[]|null $wanted The steps the call names, null without them.
+	 * @return array{kind:string,subtype:string}|null|WP_Error
+	 */
+	private static function left_out( array $step, array $one, $wanted ) {
+		$none = null === $one['object'] ? null : AB_MCP_Sync_Engine::unwritten( array( 'object' => $one['object'] ) );
+		if ( null === $none || null === $wanted ) {
+			return $none;
+		}
+		/* translators: 1: step, 2: its kind and, where it has one, its subtype in brackets, as the tools name them (for example: post (wp_block)). */
+		return new WP_Error( 'ab_mcp_sync_revert_steps', sprintf( __( 'Step %1$d is of the kind %2$s, and this installation of AlphaBridge does not write that kind: no way back is planned, and the step does not count as taken back. Renew the licence or activate AlphaBridge Pro, then plan the way back again; or choose other steps, or leave steps out.', 'alphabridge-mcp' ), (int) $step['seq'], $none['kind'] . ( '' === $none['subtype'] ? '' : ' (' . $none['subtype'] . ')' ) ) );
 	}
 
 	/**
