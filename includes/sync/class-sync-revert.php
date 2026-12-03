@@ -503,27 +503,9 @@ final class AB_MCP_Sync_Revert {
 		// each read by the one reader: one that does not read back refuses.
 		// A second way back of the same step would undo a later takeover of
 		// the same object (GitHub Codex round 1 of branch 8).
-		$reverted = array();
-		$others   = AB_MCP_Sync_Run::reverts_of( (int) $run['run_id'] );
-		if ( is_wp_error( $others ) ) {
-			return $others;
-		}
-		$ways = array( array( $run, $steps ) );
-		foreach ( $others as $other ) {
-			$ways[] = array( $other, AB_MCP_Sync_Run::steps( (int) $other['run_id'] ) );
-			if ( is_wp_error( end( $ways )[1] ) ) {
-				return end( $ways )[1];
-			}
-		}
-		foreach ( $ways as list( $way, $way_steps ) ) {
-			foreach ( array_filter( $way_steps, static fn( array $s ): bool => 'revert' === $s['op'] ) as $step ) {
-				$took = AB_MCP_Sync_Run::wrote( $way, $step, false );
-				if ( is_wp_error( $took ) ) {
-					return $took;
-				}
-				// The step that took it back, and its run: named in the refusal.
-				$reverted[ $took['seq'] ] = array( (int) $step['seq'], (int) $way['run_id'] );
-			}
+		$reverted = self::taken_back( $run, $steps );
+		if ( is_wp_error( $reverted ) ) {
+			return $reverted;
 		}
 		$items   = array();
 		$objects = array();
@@ -620,6 +602,42 @@ final class AB_MCP_Sync_Revert {
 			'source'   => $source,
 			'state'    => $state,
 		);
+	}
+
+	/**
+	 * The steps of the run that a step of a way back names, whatever the
+	 * state of that step (way_back()): by the seq of each, that step and
+	 * its run, in this run and in every run of the type revert that names
+	 * it; a WP_Error where a run or an entry does not read back.
+	 *
+	 * @param array $run   The run.
+	 * @param array $steps Its steps.
+	 * @return array<int,array{0:int,1:int}>|WP_Error
+	 */
+	private static function taken_back( array $run, array $steps ) {
+		$reverted = array();
+		$others   = AB_MCP_Sync_Run::reverts_of( (int) $run['run_id'] );
+		if ( is_wp_error( $others ) ) {
+			return $others;
+		}
+		$ways = array( array( $run, $steps ) );
+		foreach ( $others as $other ) {
+			$ways[] = array( $other, AB_MCP_Sync_Run::steps( (int) $other['run_id'] ) );
+			if ( is_wp_error( end( $ways )[1] ) ) {
+				return end( $ways )[1];
+			}
+		}
+		foreach ( $ways as list( $way, $way_steps ) ) {
+			foreach ( array_filter( $way_steps, static fn( array $s ): bool => 'revert' === $s['op'] ) as $step ) {
+				$took = AB_MCP_Sync_Run::wrote( $way, $step, false );
+				if ( is_wp_error( $took ) ) {
+					return $took;
+				}
+				// The step that took it back, and its run: named in the refusal.
+				$reverted[ $took['seq'] ] = array( (int) $step['seq'], (int) $way['run_id'] );
+			}
+		}
+		return $reverted;
 	}
 
 	/**
