@@ -48,6 +48,9 @@
  * - (T1-4) testARunWhoseStepsLeftAreAllOfKindsThisInstallationDoesNotWriteIsRefusedWithTheWay:
  *   once the post and the page are back, the plan of the twelve left is
  *   refused with a code of its own, their kinds and the way on.
+ * - testAWayBackThatLeavesStepsOutKeepsThemInItsPlanAndSaysSoAsItBegins:
+ *   the beginning of such a way back names the steps it leaves out, their
+ *   number and kinds, and the plan of its run keeps them (left_out).
  *
  * As the setup, not as a promise about the plan, one condition in
  * way_back(), which each way back of I2 and the continuation of I3 go
@@ -74,9 +77,6 @@
  * to go on names it.
  * Open as well: the end of a way back that left steps out (closed as
  * reverted, the page says taken back), and the way back in the same run.
- * Open still: the sentence next of the beginning names neither the number
- * nor the kinds of the steps left out, and neither the answer of way_back()
- * nor the plan stored for its run carries left_out.
  *
  * @package AlphaBridge_MCP
  */
@@ -1043,5 +1043,70 @@ final class SyncWayBackWithoutWriterTest extends TestCase {
 		$four = array( array( 'seq' => 9, 'kind' => 'post', 'subtype' => 'wp_block' ), array( 'seq' => 7, 'kind' => 'option', 'subtype' => 'blogdescription' ), array( 'seq' => 5, 'kind' => 'post', 'subtype' => 'wp_block' ), array( 'seq' => 2, 'kind' => 'term', 'subtype' => '' ) );
 		self::assertSame( 'post (wp_block) 2, option (blogdescription) 1, term 1', ( new ReflectionMethod( \AB_MCP_Sync_Revert::class, 'kinds_left_out' ) )->invoke( null, $four ), 'Each kind once, with its number, in the order first met; without a subtype no brackets.' );
 		self::assertSame( $was, $made(), 'No run of the way back and no step of it is made, and every step of the run is as before the plan.' );
+	}
+
+	/**
+	 * Prüft: the way back of the whole run of mixed(), planned with post
+	 * alone registered, by its subtypes: the sentence next of its beginning
+	 * names the two steps planned and adds that the plan left the twelve
+	 * others out, their number and kinds as the tools name them and the way
+	 * on; the plan stored for its run keeps them as left_out, each step with
+	 * seq, kind and subtype in the order the preview names them, beside
+	 * reverts (the run) and items (two); the text of that plan reads back
+	 * through its form (runs.plan) with the same list; its state is the one
+	 * action=plan gave before the confirmation. Once that way back ran and
+	 * every writer is there again, a second way back leaves no step out: its
+	 * plan holds items and reverts alone, its text is the canon of that plan
+	 * byte for byte, and next adds nothing.
+	 * Sonst: the end, the page and the continuation would not find the steps
+	 * left out in the plan, and the beginning would not say that it leaves
+	 * twelve steps where they are.
+	 * Not asserted (open): the state as such a way back closes and the
+	 * sentence of the page after it; the way back in the same run.
+	 */
+	public function testAWayBackThatLeavesStepsOutKeepsThemInItsPlanAndSaysSoAsItBegins(): void {
+		global $wpdb;
+		$push = self::mixed()[0];
+		$left = array();
+		foreach ( AB_MCP_Sync_Run::steps( $push ) as $step ) {
+			$kind     = (string) ( $step['parts']['object']['kind'] ?? 'post' );
+			$identity = $step['parts']['object']['identity'] ?? array();
+			$subtype  = $identity['post_type'] ?? $identity['taxonomy'] ?? $identity['name'] ?? '';
+			$subtype  = is_string( $subtype ) ? $subtype : '';
+			if ( 'write' === $step['op'] && ! ( 'post' === $kind && in_array( $subtype, array( 'post', 'page' ), true ) ) ) {
+				$left[ (int) $step['seq'] ] = array( 'kind' => $kind, 'seq' => (int) $step['seq'], 'subtype' => $subtype );
+			}
+		}
+		krsort( $left );
+		$left  = array_values( $left );
+		$kinds = array();
+		foreach ( $left as $one ) {
+			$name           = $one['kind'] . ( '' === $one['subtype'] ? '' : ' (' . $one['subtype'] . ')' );
+			$kinds[ $name ] = ( $kinds[ $name ] ?? 0 ) + 1;
+		}
+		self::assertCount( 12, $left, 'The twelve write steps of another kind or type than post and page (the setup).' );
+		$said = implode( ', ', array_map( static fn( string $name, int $n ): string => $name . ' ' . $n, array_keys( $kinds ), $kinds ) );
+		$then = static fn( int $run ): string => sprintf( ' Call wp_site_revert action=next with run_id %d: each call takes one pair back under the lock, byte for byte where the part is still what the run wrote; the last one closes the run.', $run );
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- the table name is ours.
+		$column = static fn( int $run ): ?array => $wpdb->get_row( $wpdb->prepare( 'SELECT plan_hash, plan FROM `' . AB_MCP_Sync_Schema::table( 'runs' ) . '` WHERE run_id = %d', $run ), ARRAY_A );
+		self::only_post();
+		$state = \AB_MCP_Sync_Revert::state( array( 'action' => 'plan', 'run_id' => $push ) );
+		$begun = self::revert( $push );
+		$run   = (int) $begun['run_id'];
+		self::assertSame( 'The way back has 2 steps and nothing is written yet.' . $then( $run ) . ' The plan left 12 steps out: this installation of AlphaBridge does not write their kinds (' . $said . '). They are not taken back and do not count as taken back; renew the licence or activate AlphaBridge Pro, and once this run is closed, plan the way back again.', $begun['next'], 'The beginning names the two steps planned, then the twelve left out with their kinds and the way on.' );
+		$stored = AB_MCP_Sync_Run::get( $run )['plan'];
+		$row    = $column( $run );
+		self::assertSame( $left, $stored['left_out'] ?? null, 'The plan of the way back keeps the twelve steps left out, each with seq, kind and subtype, in the order the preview names them.' );
+		self::assertSame( array( $push ), $stored['reverts'], 'The plan names the run it takes back.' );
+		self::assertCount( 2, $stored['items'], 'The plan takes back the post and the page.' );
+		self::assertSame( $state, $row['plan_hash'], 'The state of the plan is the one action=plan gave before the confirmation: the steps left out do not change it.' );
+		self::assertSame( $left, \AB_MCP_Store_Inputs::read( 'runs.plan', $row['plan'] )['left_out'] ?? null, 'The text of the plan reads back through its form with the same list (the round trip).' );
+		self::next_steps( $run, (int) $begun['counts']['planned'] );
+		( new ReflectionProperty( AB_MCP_Sync_Writers::class, 'writers' ) )->setValue( null, $this->kept );
+		$second = self::revert( $push );
+		$plan   = AB_MCP_Sync_Run::get( (int) $second['run_id'] )['plan'];
+		self::assertSame( array( 'items', 'reverts' ), array_keys( $plan ), 'A plan that leaves no step out holds items and reverts alone.' );
+		self::assertSame( \AB_MCP_Sync_Canon::encode( $plan ), $column( (int) $second['run_id'] )['plan'], 'Its text is the canon of that plan, byte for byte: no trace of an empty left_out.' );
+		self::assertSame( 'The way back has 12 steps and nothing is written yet.' . $then( (int) $second['run_id'] ), $second['next'], 'Its beginning adds nothing.' );
 	}
 }

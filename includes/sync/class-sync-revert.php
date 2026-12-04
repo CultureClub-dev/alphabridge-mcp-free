@@ -617,7 +617,7 @@ final class AB_MCP_Sync_Revert {
 			'print'    => $print,
 			'source'   => $source,
 			'state'    => $state,
-		);
+		) + ( array() === $left ? array() : array( 'left_out' => $left ) );
 	}
 
 	/**
@@ -1032,7 +1032,7 @@ final class AB_MCP_Sync_Revert {
 							'plan'        => array(
 								'reverts' => array( (int) $run['run_id'] ),
 								'items'   => $plan['items'],
-							),
+							) + array_intersect_key( $plan, array( 'left_out' => true ) ),
 						),
 						$steps
 					);
@@ -1058,6 +1058,10 @@ final class AB_MCP_Sync_Revert {
 			/* translators: %d: steps of the way back. */
 			: sprintf( _n( 'The way back has %d step and nothing is written yet.', 'The way back has %d steps and nothing is written yet.', count( $steps ), 'alphabridge-mcp' ), count( $steps ) )
 				. sprintf( ' Call wp_site_revert action=next with run_id %d: each call takes one pair back under the lock, byte for byte where the part is still what the run wrote; the last one closes the run.', (int) $now['run_id'] );
+		if ( ! empty( $plan['left_out'] ) ) {
+			/* translators: 1: number of steps left out, 2: their kinds, each with its subtype in brackets where it has one and with the number of its steps, separated by commas (for example: post (wp_block) 2, option (blogdescription) 1). */
+			$shown['next'] .= ' ' . sprintf( _n( 'The plan left %1$d step out: this installation of AlphaBridge does not write its kind (%2$s). It is not taken back and does not count as taken back; renew the licence or activate AlphaBridge Pro, and once this run is closed, plan the way back again.', 'The plan left %1$d steps out: this installation of AlphaBridge does not write their kinds (%2$s). They are not taken back and do not count as taken back; renew the licence or activate AlphaBridge Pro, and once this run is closed, plan the way back again.', count( $plan['left_out'] ), 'alphabridge-mcp' ), count( $plan['left_out'] ), self::kinds_left_out( $plan['left_out'] ) );
+		}
 		return $shown;
 	}
 

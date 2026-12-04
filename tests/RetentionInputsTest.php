@@ -206,6 +206,24 @@ final class RetentionInputsTest extends TestCase {
 		self::assertSame( array( 10 => true, 11 => true ), AB_MCP_Sync_Schema::backup_rows( $now ), 'The plan whole: run 10 kept.' );
 	}
 
+	/**
+	 * Prüft: two ways back that are not closed, one whose plan keeps the
+	 * steps it left out (left_out, one of them without a subtype), one with a
+	 * plan from before that key, each text as the canon writes it: the answer
+	 * is not unknown, and it holds the runs each of them takes back.
+	 * Sonst: the clean-up would hold everything for as long as a way back
+	 * that left steps out is open.
+	 */
+	public function testAWayBackWhosePlanNamesStepsLeftOutStillHoldsTheRunsItTakesBack(): void {
+		$now             = 1800000000;
+		$this->db->rows  = array( self::row( '10', 'push', 'closed_aborted', (string) ( $now - 1 ) ), self::row( '11', 'revert', 'open' ), self::row( '12', 'push', 'closed_aborted', (string) ( $now - 1 ) ), self::row( '13', 'revert', 'open' ) );
+		$this->db->plans = array(
+			'11' => '{"items":[],"left_out":[{"kind":"post","seq":3,"subtype":"wp_block"},{"kind":"term","seq":2,"subtype":""}],"reverts":[10]}',
+			'13' => '{"items":[],"reverts":[12]}',
+		);
+		self::assertSame( array( 10 => true, 11 => true, 12 => true, 13 => true ), AB_MCP_Sync_Schema::backup_rows( $now ), 'Both ways back hold the run each takes back, the plan with left_out as the one without.' );
+	}
+
 	public function testARowWhoseFieldsAreNotWholeMakesTheAnswerUnknown(): void {
 		$now  = 1800000000;
 		$good = self::row( '7', 'push', 'closed_aborted', (string) ( $now - 1 ), '0' );
