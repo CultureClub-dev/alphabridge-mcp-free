@@ -26,10 +26,16 @@
  *   (an entry with a stage), ab_mcp_sync_writer_whole (whole and by
  *   subtype), ab_mcp_sync_writer_duplicate (registered already); texts for a
  *   developer, not translated (as there).
+ * - refused(): each refusal register() answered, with its kind, code and
+ *   text, in the order of the registrations; reset() forgets them with the
+ *   registrations.
  *
  * This plugin registers the eight kinds of AB_MCP_Sync_Engine::WRITERS, each
  * whole with the same class, at the end of class-sync-engine.php as it loads
- * (as AB_MCP_Sync_Code_Ops admits its entrance).
+ * (AB_MCP_Sync_Engine::register_writers(); as AB_MCP_Sync_Code_Ops admits its
+ * entrance), then fires the action ab_mcp_sync_writers: there another plugin
+ * registers its writers and reads a refusal from the answer of register() or
+ * from refused().
  *
  * @package AlphaBridge_MCP
  */
@@ -49,7 +55,13 @@ final class AB_MCP_Sync_Writers {
 	/** @var array<string,array<string,string>> The class by kind, then by subtype (WHOLE: the whole kind). */
 	private static $writers = array();
 
+	/** @var array<int,array{kind:mixed,code:string,message:string}> Each refusal of register(): the kind as given, the code and the text, in the order of the registrations. */
+	private static $refusals = array();
+
 	/**
+	 * Takes the registration, or answers its refusal and notes it for
+	 * refused().
+	 *
 	 * @param string          $kind     Kind of the plan (post, term).
 	 * @param string|string[] $subtypes WHOLE, or the subtypes.
 	 * @param string          $class    The class, loaded.
@@ -58,6 +70,7 @@ final class AB_MCP_Sync_Writers {
 	public static function register( $kind, $subtypes, $class ) {
 		$refused = self::refusal( $kind, $subtypes, $class );
 		if ( null !== $refused ) {
+			self::$refusals[] = array( 'kind' => $kind, 'code' => $refused->get_error_code(), 'message' => $refused->get_error_message() );
 			return $refused;
 		}
 		foreach ( self::WHOLE === $subtypes ? array( self::WHOLE ) : $subtypes as $subtype ) {
@@ -92,10 +105,18 @@ final class AB_MCP_Sync_Writers {
 	}
 
 	/**
-	 * Forget every registration (a test).
+	 * @return array<int,array{kind:mixed,code:string,message:string}> Each refusal register() answered, in the order of the registrations: the kind as given, the code and the text of the refusal.
+	 */
+	public static function refused() {
+		return self::$refusals;
+	}
+
+	/**
+	 * Forget every registration and every refusal (a test).
 	 */
 	public static function reset() {
-		self::$writers = array();
+		self::$writers  = array();
+		self::$refusals = array();
 	}
 
 	/** The refusal of a registration (the arguments of register()), null for none. */

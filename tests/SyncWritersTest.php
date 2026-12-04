@@ -6,7 +6,11 @@
  * table of equality, the writers this plugin registers as the engine loads
  * against AB_MCP_Sync_Engine::WRITERS, also in a fresh process, and
  * AB_MCP_Sync_Engine::writer() with a subtype asking the registration (T2),
- * AB_MCP_Sync_Writers::all() the table of the registration (T6).
+ * AB_MCP_Sync_Writers::all() the table of the registration (T6); U3 the
+ * action ab_mcp_sync_writers at the end of the engine, each case in a fresh
+ * process: a kind registered there stands after the kinds of this plugin
+ * and the action runs once (T2-1), a refusal there is readable from the
+ * answer of register() and from AB_MCP_Sync_Writers::refused() (T2-2).
  *
  * The registrations made as the engine loads are kept before each case and
  * put back after it (reflection), for the other tests of the process.
@@ -187,5 +191,66 @@ final class SyncWritersTest extends TestCase {
 			$whole[ $kind ] = array( AB_MCP_Sync_Writers::WHOLE => $class );
 		}
 		self::assertSame( $whole, json_decode( implode( "\n", $lines ), true ), 'the eight kinds, each whole with its class, no other' );
+	}
+
+	/**
+	 * Prüft: (T2-1) a callback hooked at the action ab_mcp_sync_writers
+	 * before the engine loads registers a kind this plugin has not; as the
+	 * planning (Push) and then the way back load the engine in a fresh
+	 * process, that kind stands after the eight kinds of this plugin, each
+	 * whole with its class, and the action ran once.
+	 * Sonst: the kinds of another plugin (Pro) would be missing depending on
+	 * the entrance that loads the engine (a tool, the page «Staging», cron).
+	 */
+	public function testAKindRegisteredAtTheActionStandsAfterTheKindsOfThisPluginAndTheActionRunsOnceAsPushAndTheWayBackLoad(): void {
+		$root = dirname( __DIR__ );
+		$code = 'require ' . var_export( $root . '/tests/bootstrap.php', true ) . ';'
+			. ' final class AB_MCP_Test_Pro_Writer {}'
+			. ' add_action( "ab_mcp_sync_writers", static function () { AB_MCP_Sync_Writers::register( "pro_kind", AB_MCP_Sync_Writers::WHOLE, "AB_MCP_Test_Pro_Writer" ); } );'
+			. ' require_once ' . var_export( $root . '/includes/sync/class-sync-push.php', true ) . ';'
+			. ' require_once ' . var_export( $root . '/includes/sync/class-sync-revert.php', true ) . ';'
+			. ' echo json_encode( array( "writers" => ( new ReflectionProperty( "AB_MCP_Sync_Writers", "writers" ) )->getValue(), "actions" => count( array_filter( $GLOBALS["ab_test_actions"] ?? array(), static fn( $call ) => "ab_mcp_sync_writers" === $call[0] ) ) ) );';
+		$lines = array();
+		exec( escapeshellarg( PHP_BINARY ) . ' -r ' . escapeshellarg( $code ) . ' 2>&1', $lines, $status );
+		self::assertSame( 0, $status, implode( "\n", $lines ) );
+		$whole = array();
+		foreach ( self::CLASSES as $kind => $class ) {
+			$whole[ $kind ] = array( AB_MCP_Sync_Writers::WHOLE => $class );
+		}
+		$whole['pro_kind'] = array( AB_MCP_Sync_Writers::WHOLE => 'AB_MCP_Test_Pro_Writer' );
+		self::assertSame( array( 'writers' => $whole, 'actions' => 1 ), json_decode( implode( "\n", $lines ), true ), 'the eight kinds of this plugin, each whole with its class, then the kind registered at the action; the action once' );
+	}
+
+	/**
+	 * Prüft: (T2-2, C1) a callback at the action that registers post, which
+	 * this plugin has registered whole already, with a class of its own is
+	 * refused with ab_mcp_sync_writer_duplicate, and the refusal is readable:
+	 * in the answer of register() and once in
+	 * AB_MCP_Sync_Writers::refused(), with the kind, the code and the text of
+	 * the answer; post keeps the writer of this plugin; reset() forgets the
+	 * refusal.
+	 * Sonst: a kind would be missing, and nobody would see why.
+	 */
+	public function testARegistrationAtTheActionOfAKindRegisteredAlreadyIsRefusedReadablyAndOverwritesNothing(): void {
+		$root = dirname( __DIR__ );
+		$code = 'require ' . var_export( $root . '/tests/bootstrap.php', true ) . ';'
+			. ' final class AB_MCP_Test_Other_Post_Writer {}'
+			. ' $answer = null;'
+			. ' add_action( "ab_mcp_sync_writers", static function () use ( &$answer ) { $answer = AB_MCP_Sync_Writers::register( "post", AB_MCP_Sync_Writers::WHOLE, "AB_MCP_Test_Other_Post_Writer" ); } );'
+			. ' require_once ' . var_export( $root . '/includes/sync/class-sync-engine.php', true ) . ';'
+			. ' $has = method_exists( "AB_MCP_Sync_Writers", "refused" );'
+			. ' $out = array( "refused_exists" => $has, "answer" => $answer instanceof WP_Error ? array( "code" => $answer->get_error_code(), "message" => $answer->get_error_message() ) : $answer, "refused" => $has ? AB_MCP_Sync_Writers::refused() : null, "whole" => AB_MCP_Sync_Writers::whole( "post" ) );'
+			. ' AB_MCP_Sync_Writers::reset();'
+			. ' $out["refused_after_reset"] = $has ? AB_MCP_Sync_Writers::refused() : null;'
+			. ' echo json_encode( $out );';
+		$lines = array();
+		exec( escapeshellarg( PHP_BINARY ) . ' -r ' . escapeshellarg( $code ) . ' 2>&1', $lines, $status );
+		self::assertSame( 0, $status, implode( "\n", $lines ) );
+		$got = json_decode( implode( "\n", $lines ), true );
+		self::assertTrue( $got['refused_exists'] ?? false, 'AB_MCP_Sync_Writers::refused() reads the refusals: ' . implode( "\n", $lines ) );
+		self::assertSame( 'ab_mcp_sync_writer_duplicate', $got['answer']['code'] ?? null, 'register() answers the callback with the refusal of a kind registered already' );
+		self::assertSame( array( array( 'kind' => 'post', 'code' => 'ab_mcp_sync_writer_duplicate', 'message' => $got['answer']['message'] ?? null ) ), $got['refused'], 'refused() holds the refusal once, with its kind, its code and the text of the answer' );
+		self::assertSame( self::PW, $got['whole'], 'nothing overwritten: post keeps the writer of this plugin, not the class offered' );
+		self::assertSame( array(), $got['refused_after_reset'], 'reset() forgets the refusal' );
 	}
 }

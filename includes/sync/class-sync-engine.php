@@ -4122,14 +4122,30 @@ final class AB_MCP_Sync_Engine {
 	public static function now() {
 		return null !== self::$clock ? (float) call_user_func( self::$clock ) : microtime( true );
 	}
+
+	/**
+	 * Registers each kind of WRITERS whole with its class
+	 * (AB_MCP_Sync_Writers), as this file loads. A refusal is not answered
+	 * here: register() notes it for AB_MCP_Sync_Writers::refused(), and
+	 * SyncWritersTest holds all.
+	 */
+	public static function register_writers() {
+		foreach ( self::WRITERS as $kind => $writer ) {
+			AB_MCP_Sync_Writers::register( $kind, AB_MCP_Sync_Writers::WHOLE, $writer );
+		}
+	}
 }
 
 // The write side of this plugin, loaded here with its registration (D5 of
 // the seam): the files of the writers, then each kind of WRITERS whole, with
-// its class, as the file loads; a refusal is not answered here,
-// SyncWritersTest holds all. Then the files of the code, whose last lines
-// admit the entrances of its forward way and of its planning (as
-// AB_MCP_Sync_Code_Ops admits the one of its way back); none asks the registration.
+// its class, as the file loads (register_writers()). Then the action
+// ab_mcp_sync_writers, at which another plugin registers its writers after
+// these and reads a refusal from the answer of AB_MCP_Sync_Writers::register()
+// or from AB_MCP_Sync_Writers::refused(); the engine loads inside functions,
+// after the plugins, so a callback hooked as a plugin loads is there in time.
+// Then the files of the code, whose last lines admit the entrances of its
+// forward way and of its planning (as AB_MCP_Sync_Code_Ops admits the one of
+// its way back); none asks the registration.
 require_once __DIR__ . '/class-sync-post-writer.php';
 require_once __DIR__ . '/class-sync-term-writer.php';
 require_once __DIR__ . '/class-sync-attachment-writer.php';
@@ -4137,8 +4153,7 @@ require_once __DIR__ . '/class-sync-menu-writer.php';
 require_once __DIR__ . '/class-sync-widget-area-writer.php';
 require_once __DIR__ . '/class-sync-css-writer.php';
 require_once __DIR__ . '/class-sync-option-writer.php';
-foreach ( AB_MCP_Sync_Engine::WRITERS as $ab_mcp_kind => $ab_mcp_writer ) {
-	AB_MCP_Sync_Writers::register( $ab_mcp_kind, AB_MCP_Sync_Writers::WHOLE, $ab_mcp_writer );
-}
+AB_MCP_Sync_Engine::register_writers();
+do_action( 'ab_mcp_sync_writers' );
 require_once __DIR__ . '/class-sync-code-ops.php';
 require_once __DIR__ . '/class-sync-code-plan.php';
