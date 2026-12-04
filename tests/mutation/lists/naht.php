@@ -54,7 +54,11 @@
  * SyncWayBackWithoutWriterTest. T6 part 2 (C1): phase 7 takes an object
  * without a writer by the key post with the journal of a post, so key and
  * writer match (n-c1-schluessel-post, held by (g) in
- * SyncPlanWithoutWriterTest). Written by hand.
+ * SyncPlanWithoutWriterTest). The entrance of another plugin: the end of the
+ * engine fires the action ab_mcp_sync_writers after the registration of
+ * this plugin (n-eingang-aktion), and register() notes each refusal it
+ * answers for refused() (n-eingang-ablehnung), both held by a fresh process
+ * in SyncWritersTest. Written by hand.
  *
  * Not here: n-ganz-vor-teil (of() asks the whole kind before the subtype).
  * It is equivalent while a kind is either whole or by subtype, never both
@@ -86,6 +90,7 @@ $clip = array( 'vendor/bin/phpunit', '--no-progress', '-c', 'tests/integration/p
 $i4   = static fn( string $test ): array => array( 'vendor/bin/phpunit', '--no-progress', '-c', 'tests/integration/phpunit.xml.dist', '--filter', '/[^A-Za-z0-9_]SyncCodeWithoutEntranceTest::' . $test . '( |$)/' );
 $i6   = static fn( string $test ): array => array( 'vendor/bin/phpunit', '--no-progress', '-c', 'tests/integration/phpunit.xml.dist', '--filter', '/[^A-Za-z0-9_]SyncPlanWithoutWriterTest::' . $test . '( |$)/' );
 $wb   = static fn( string $test ): array => array( 'vendor/bin/phpunit', '--no-progress', '-c', 'tests/integration/phpunit.xml.dist', '--filter', '/[^A-Za-z0-9_]SyncWayBackWithoutWriterTest::' . $test . '( |$)/' );
+$wt   = static fn( string $test ): array => array( 'vendor/bin/phpunit', '--no-progress', '--filter', '/[^A-Za-z0-9_]SyncWritersTest::' . $test . '( |$)/' );
 
 $sw = 'includes/sync/class-sync-writers.php';
 $en = 'includes/sync/class-sync-engine.php';
@@ -134,8 +139,8 @@ return array(
 		'id'      => 'naht/n-free-liste',
 		'clause'  => 'the list of this plugin registers post',
 		'file'    => $en,
-		'search'  => 'foreach ( AB_MCP_Sync_Engine::WRITERS as $ab_mcp_kind => $ab_mcp_writer ) {',
-		'replace' => 'foreach ( array_slice( AB_MCP_Sync_Engine::WRITERS, 1 ) as $ab_mcp_kind => $ab_mcp_writer ) {',
+		'search'  => 'foreach ( self::WRITERS as $kind => $writer ) {',
+		'replace' => 'foreach ( array_slice( self::WRITERS, 1 ) as $kind => $writer ) {',
 		'run'     => $unit,
 		'expect'  => '/testAFreshProcessThatLoadsTheEngineHasEveryKindWhole/',
 	),
@@ -143,8 +148,8 @@ return array(
 		'id'      => 'naht/n-free-klasse',
 		'clause'  => 'the list of this plugin gives each kind its class of WRITERS',
 		'file'    => $en,
-		'search'  => "\tAB_MCP_Sync_Writers::register( \$ab_mcp_kind, AB_MCP_Sync_Writers::WHOLE, \$ab_mcp_writer );",
-		'replace' => "\tAB_MCP_Sync_Writers::register( \$ab_mcp_kind, AB_MCP_Sync_Writers::WHOLE, array( 'post' => 'AB_MCP_Sync_Term_Writer', 'term' => 'AB_MCP_Sync_Post_Writer' )[ \$ab_mcp_kind ] ?? \$ab_mcp_writer );",
+		'search'  => "\t\t\tAB_MCP_Sync_Writers::register( \$kind, AB_MCP_Sync_Writers::WHOLE, \$writer );",
+		'replace' => "\t\t\tAB_MCP_Sync_Writers::register( \$kind, AB_MCP_Sync_Writers::WHOLE, array( 'post' => 'AB_MCP_Sync_Term_Writer', 'term' => 'AB_MCP_Sync_Post_Writer' )[ \$kind ] ?? \$writer );",
 		'run'     => $unit,
 		'expect'  => '/testTheWritersOfThisPluginAreTheWritersOfTheEngineForEveryKindAndSubtype/',
 	),
@@ -480,5 +485,23 @@ return array(
 		'replace' => "\t\t\t\t\$ids[] = array( null === \$w ? 'post' : \$kind, self::live_of( \$w, \$one['result']['live_ref'] ), (array) \$one['parts'] );",
 		'run'     => $i6( 'testPhaseSevenOfAWrittenTermWhoseWriterIsGoneIsDoneWithoutAnError' ),
 		'expect'  => '/testPhaseSevenOfAWrittenTermWhoseWriterIsGoneIsDoneWithoutAnError/',
+	),
+	array(
+		'id'      => 'naht/n-eingang-aktion',
+		'clause'  => 'the end of the engine fires the action ab_mcp_sync_writers after the registration of this plugin, where another plugin registers its writers',
+		'file'    => $en,
+		'search'  => "\ndo_action( 'ab_mcp_sync_writers' );\n",
+		'replace' => "\n",
+		'run'     => $wt( 'testAKindRegisteredAtTheActionStandsAfterTheKindsOfThisPluginAndTheActionRunsOnceAsPushAndTheWayBackLoad' ),
+		'expect'  => '/testAKindRegisteredAtTheActionStandsAfterTheKindsOfThisPluginAndTheActionRunsOnceAsPushAndTheWayBackLoad/',
+	),
+	array(
+		'id'      => 'naht/n-eingang-ablehnung',
+		'clause'  => 'register() notes each refusal it answers, readable through refused()',
+		'file'    => $sw,
+		'search'  => "\n\t\t\tself::\$refusals[] = array( 'kind' => \$kind, 'code' => \$refused->get_error_code(), 'message' => \$refused->get_error_message() );\n",
+		'replace' => "\n",
+		'run'     => $wt( 'testARegistrationAtTheActionOfAKindRegisteredAlreadyIsRefusedReadablyAndOverwritesNothing' ),
+		'expect'  => '/testARegistrationAtTheActionOfAKindRegisteredAlreadyIsRefusedReadablyAndOverwritesNothing/',
 	),
 );
