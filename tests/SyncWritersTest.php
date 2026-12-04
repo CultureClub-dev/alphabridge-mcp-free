@@ -10,7 +10,10 @@
  * action ab_mcp_sync_writers at the end of the engine, each case in a fresh
  * process: a kind registered there stands after the kinds of this plugin
  * and the action runs once (T2-1), a refusal there is readable from the
- * answer of register() and from AB_MCP_Sync_Writers::refused() (T2-2).
+ * answer of register() and from AB_MCP_Sync_Writers::refused() (T2-2); U4
+ * the counted list of the calls of AB_MCP_Sync_Engine::writer() in the
+ * core, each with its function and the subtype it asks, four of them with
+ * a substitute (a guard over the source, T7).
  *
  * The registrations made as the engine loads are kept before each case and
  * put back after it (reflection), for the other tests of the process.
@@ -252,5 +255,159 @@ final class SyncWritersTest extends TestCase {
 		self::assertSame( array( array( 'kind' => 'post', 'code' => 'ab_mcp_sync_writer_duplicate', 'message' => $got['answer']['message'] ?? null ) ), $got['refused'], 'refused() holds the refusal once, with its kind, its code and the text of the answer' );
 		self::assertSame( self::PW, $got['whole'], 'nothing overwritten: post keeps the writer of this plugin, not the class offered' );
 		self::assertSame( array(), $got['refused_after_reset'], 'reset() forgets the refusal' );
+	}
+
+	/**
+	 * Prüft: (the counted list, T7) every call of
+	 * AB_MCP_Sync_Engine::writer() in the files of includes/sync, read
+	 * token by token, by its file, the function it stands in and its second
+	 * argument, the subtype (tokens without white space): the ten of this
+	 * list and no other. Four give a substitute where the line names no
+	 * subtype: writer_of() through subtype_in() (''), check_item() and
+	 * planned_parents() (null), verdict() (''); W3 (T2-3, writer_of()) and
+	 * B2 (planned_parents()) show two of them in behaviour, for the others
+	 * this list holds the subtype each call asks.
+	 * Sonst: a call added, or a subtype changed (?? 'page' for ?? ''), would
+	 * give a line without a subtype the writer of another subtype (the
+	 * page's), and nobody would see it.
+	 */
+	public function testEveryCallOfWriterInTheCoreIsCountedWithItsFunctionAndItsSubtypeAndFourGiveASubstitute(): void {
+		$calls = self::calls_of_writer();
+		$hint  = "\nA call of AB_MCP_Sync_Engine::writer() was added, removed or changed: enter it here and check its subtype (a line without one answers from the whole kind; a substitute other than '' or null gives it the writer of that subtype).\n" . var_export( $calls, true );
+		self::assertSame(
+			array(
+				array( 'class-sync-engine.php', 'writer_of', 'self::subtype_in($journal)' ),
+				array( 'class-sync-engine.php', 'check_item', "\$item['subtype']??null" ),
+				array( 'class-sync-engine.php', 'planned_parents', "\$one['subtype']??null" ),
+				array( 'class-sync-engine.php', 'boundary', "\$item['subtype']" ),
+				array( 'class-sync-engine.php', 'run_post', '$subtype' ),
+				array( 'class-sync-engine.php', 'pair_for_new', "\$item['subtype']" ),
+				array( 'class-sync-push.php', 'plan', "\$item['subtype']" ),
+				array( 'class-sync-push.php', 'verdict', "(string)(\$entry['subtype']??'')" ),
+				array( 'class-sync-push.php', 'writer_rule', "(string)\$of['subtype']" ),
+				array( 'class-sync-push.php', 'writers_rule', "(string)\$item['subtype']" ),
+			),
+			$calls,
+			'the ten calls, each in its function with the subtype it asks' . $hint
+		);
+		$substitute = array_values( array_filter( $calls, static fn( array $call ): bool => false !== strpos( $call[2], '??' ) || 0 === strpos( $call[2], 'self::subtype_in(' ) ) );
+		self::assertSame( array( 'writer_of', 'check_item', 'planned_parents', 'verdict' ), array_column( $substitute, 1 ), 'four calls give a substitute for a missing subtype' . $hint );
+	}
+
+	/**
+	 * Each call of AB_MCP_Sync_Engine::writer() in includes/sync/*.php (by
+	 * that name in any file, by self:: or static:: in the file of the
+	 * engine), in the order of the files and of the text: the file, the
+	 * named function it stands in (a closure counts to its function) and
+	 * the second argument, its tokens without white space and comments.
+	 *
+	 * @return array<int,array{0:string,1:string,2:string}>
+	 */
+	private static function calls_of_writer(): array {
+		$out = array();
+		foreach ( glob( dirname( __DIR__ ) . '/includes/sync/*.php' ) as $file ) {
+			$base    = basename( $file );
+			$tokens  = token_get_all( (string) file_get_contents( $file ) );
+			$count   = count( $tokens );
+			$depth   = 0;
+			$within  = array();
+			$pending = null;
+			for ( $i = 0; $i < $count; $i++ ) {
+				$token = $tokens[ $i ];
+				$id    = is_array( $token ) ? $token[0] : $token;
+				if ( T_FUNCTION === $id ) {
+					$name    = self::next_token( $tokens, $i );
+					$pending = is_array( $name ) && T_STRING === $name[0] ? $name[1] : $pending;
+					continue;
+				}
+				if ( '{' === $id || T_CURLY_OPEN === $id || T_DOLLAR_OPEN_CURLY_BRACES === $id ) {
+					++$depth;
+					if ( null !== $pending ) {
+						$within[] = array( $pending, $depth );
+						$pending  = null;
+					}
+					continue;
+				}
+				if ( '}' === $id ) {
+					if ( array() !== $within && end( $within )[1] === $depth ) {
+						array_pop( $within );
+					}
+					--$depth;
+					continue;
+				}
+				if ( ';' === $id && null !== $pending && array() === $within ) {
+					$pending = null;
+					continue;
+				}
+				if ( T_STRING !== $id || 'writer' !== $token[1] || '(' !== self::next_token( $tokens, $i ) ) {
+					continue;
+				}
+				$colon = self::previous_index( $tokens, $i );
+				if ( $colon < 0 || ! is_array( $tokens[ $colon ] ) || T_DOUBLE_COLON !== $tokens[ $colon ][0] ) {
+					continue;
+				}
+				$at    = self::previous_index( $tokens, $colon );
+				$class = $at >= 0 && is_array( $tokens[ $at ] ) ? ltrim( $tokens[ $at ][1], '\\' ) : '';
+				if ( 'AB_MCP_Sync_Engine' !== $class && ! ( 'class-sync-engine.php' === $base && in_array( $class, array( 'self', 'static' ), true ) ) ) {
+					continue;
+				}
+				$out[] = array( $base, array() === $within ? '' : end( $within )[0], self::second_argument( $tokens, $i ) );
+			}
+		}
+		return $out;
+	}
+
+	/** The next token after $i that is no white space or comment, null for none. */
+	private static function next_token( array $tokens, int $i ) {
+		for ( $j = $i + 1; isset( $tokens[ $j ] ); $j++ ) {
+			if ( ! is_array( $tokens[ $j ] ) || ! in_array( $tokens[ $j ][0], array( T_WHITESPACE, T_COMMENT, T_DOC_COMMENT ), true ) ) {
+				return $tokens[ $j ];
+			}
+		}
+		return null;
+	}
+
+	/** The index of the token before $i that is no white space or comment, -1 for none. */
+	private static function previous_index( array $tokens, int $i ): int {
+		for ( $j = $i - 1; $j >= 0; $j-- ) {
+			if ( ! is_array( $tokens[ $j ] ) || ! in_array( $tokens[ $j ][0], array( T_WHITESPACE, T_COMMENT, T_DOC_COMMENT ), true ) ) {
+				return $j;
+			}
+		}
+		return -1;
+	}
+
+	/** The second argument of the call whose name stands at $i: its tokens without white space and comments, up to the comma or the closing parenthesis at its level. */
+	private static function second_argument( array $tokens, int $i ): string {
+		$level = 0;
+		$arg   = 0;
+		$text  = '';
+		for ( $j = $i + 1; isset( $tokens[ $j ] ); $j++ ) {
+			$token = $tokens[ $j ];
+			if ( is_array( $token ) && in_array( $token[0], array( T_WHITESPACE, T_COMMENT, T_DOC_COMMENT ), true ) ) {
+				continue;
+			}
+			$piece = is_array( $token ) ? $token[1] : $token;
+			if ( in_array( $piece, array( ')', ']', '}' ), true ) ) {
+				--$level;
+				if ( 0 === $level ) {
+					break;
+				}
+			}
+			if ( 1 === $level && ',' === $piece ) {
+				++$arg;
+				if ( 2 === $arg ) {
+					break;
+				}
+				continue;
+			}
+			if ( 1 === $arg ) {
+				$text .= $piece;
+			}
+			if ( in_array( $piece, array( '(', '[', '{' ), true ) || ( is_array( $token ) && in_array( $token[0], array( T_CURLY_OPEN, T_DOLLAR_OPEN_CURLY_BRACES ), true ) ) ) {
+				++$level;
+			}
+		}
+		return $text;
 	}
 }
