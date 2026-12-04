@@ -90,6 +90,37 @@ final class AB_MCP_Sync_Backup {
 	}
 
 	/**
+	 * Whether the group of a run still lies in the area backups. It opens no
+	 * group and writes nothing into the area backups (on the first use in a
+	 * request the store may write its own set-up). True where groups() shows
+	 * the group, found as group() finds it, or where the area read whole
+	 * (stock()) shows it; false only where the area read whole holds none;
+	 * else the error of the reader, so what cannot be read is never taken
+	 * for gone. A run group() refuses has no group.
+	 *
+	 * @param int|string $run_id Run.
+	 * @return bool|WP_Error
+	 */
+	public static function has( $run_id ) {
+		$run_id = AB_MCP_Store_Inputs::read( 'backup.run', $run_id );
+		$mine   = static function ( array $entry ) use ( $run_id ) {
+			return self::LABEL . $run_id === $entry['label'] && $entry['run_id'] === $run_id;
+		};
+		$shown  = AB_MCP_Protected_Store::groups( 'backups' );
+		if ( is_wp_error( $shown ) ) {
+			return $shown;
+		}
+		if ( array() !== array_filter( $shown, $mine ) ) {
+			return true;
+		}
+		$whole = AB_MCP_Protected_Store::stock( 'backups' );
+		if ( is_wp_error( $whole ) ) {
+			return $whole;
+		}
+		return array() !== array_filter( $whole, $mine );
+	}
+
+	/**
 	 * Keep a backup: written once, read back against its SHA-256. Only a
 	 * backup that read back is a backup (decision 17).
 	 *

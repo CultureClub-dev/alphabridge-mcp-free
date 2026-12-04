@@ -126,6 +126,7 @@ final class StoreClockAndReadersTest extends TestCase {
 	private const DCL  = 'tests/integration/StoreInputsTest.php::testOpenTakesTheDeclaredBytesOfAGroupOnlyInTheFormOfTheirRow';
 	private const RUN  = 'tests/integration/StoreRemoverTest.php::testAClockThatGivesNoTimeStoresNoPeriodAtTheCloseAndTheBackupsStay';
 	private const HELD = 'tests/integration/StoreRemoverTest.php::testAGroupWhoseFilesCannotAllBeCountedTakesNoFile';
+	private const HAS  = 'tests/integration/StoreRemoverTest.php::testTheBackupsOfARunAreReadAsThereGoneOrNotReadableAndNoGroupIsOpened';
 
 	/**
 	 * Every reader of a row or of the clock, with its rows and the tests
@@ -154,6 +155,7 @@ final class StoreClockAndReadersTest extends TestCase {
 		'AB_MCP_Store_Budget::release'          => array( array( 'budget.book_run' ), array( self::IT ) ),
 		'AB_MCP_Sync_Backup::fits_bytes'        => array( array( 'backup.run', 'budget.payload' ), array( self::IT ) ),
 		'AB_MCP_Sync_Backup::group'             => array( array( 'backup.run' ), array( self::IT ) ),
+		'AB_MCP_Sync_Backup::has'               => array( array( 'backup.run' ), array( self::HAS ) ),
 		'AB_MCP_Sync_Engine::context'           => array( array( 'period.clock' ), array( self::RUN ) ),
 		'AB_MCP_Sync_Engine::restore_part'      => array( array( 'period.clock' ), array( self::RUN ) ),
 		'AB_MCP_Sync_Code_Ops::item'            => array( array( 'plan.code' ), array( self::UNIT ) ),
