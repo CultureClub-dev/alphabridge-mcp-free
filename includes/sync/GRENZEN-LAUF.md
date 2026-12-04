@@ -977,7 +977,9 @@ Ablehnung entsteht, nennt sie den Weg.
   (sein Rückweg liest die Sicherung; ein Lauf nur mit neuen Objekten wird nie
   gefragt), ob die Sicherungen des Laufs noch im Bereich `backups` liegen
   (`AB_MCP_Sync_Backup::has()`, öffnet keine Sicherungsgruppe und schreibt
-  nichts in den Bereich). Zeigt `groups()` die Gruppe, geht der Plan weiter,
+  nichts in den Bereich; ausgenommen ist die Schutzprüfung der Ablage, die
+  wie bei jedem Zugriff fällig sein kann und ihre Prüfdateien unter `backups`
+  anlegt und wieder löscht). Zeigt `groups()` die Gruppe, geht der Plan weiter,
   auch neben dem unlesbaren Sidecar einer anderen Gruppe. Fehlt sie nach
   ganzer Lesung, lehnt er mit `ab_mcp_sync_revert_backups_gone` ab, vor der
   Frage nach dem Schreiber; die Meldung nennt die Regel und keinen
