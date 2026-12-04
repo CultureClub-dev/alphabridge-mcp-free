@@ -39,6 +39,12 @@
  * begin_locked() stores the steps the plan leaves out (left_out) with the
  * plan of the run of the way back (n-traeger-im-plan, held by
  * testAWayBackThatLeavesStepsOutKeepsThemInItsPlanAndSaysSoAsItBegins there).
+ * left_out() refuses the plan of a closed run whose backups are no longer in
+ * the protected store (u14-absage, held by
+ * testAWayBackOfARunWhoseBackupsAreGoneIsRefusedInThePreviewBeforeTheWriterIsAsked
+ * there); the plan asks the store only at a step that made no new object and
+ * only for a closed run (u14-nur-mit-sicherung, u14-nur-geschlossen, both held
+ * by testNoRunThatIsOpenOrHasNothingLeftToTakeBackIsRefusedForItsBackups there).
  * T6 part 1 (P3, the root): the writer asked
  * with the subtype in phase 7 for each written object (n-p3-objekt) and for
  * the taxonomies of each writer registered (n-p3-taxonomien), in the check
@@ -393,6 +399,33 @@ return array(
 		'replace' => "\t\t\t\t\t\t\t),",
 		'run'     => $wb( 'testAWayBackThatLeavesStepsOutKeepsThemInItsPlanAndSaysSoAsItBegins' ),
 		'expect'  => '/testAWayBackThatLeavesStepsOutKeepsThemInItsPlanAndSaysSoAsItBegins/',
+	),
+	array(
+		'id'      => 'naht/u14-absage',
+		'clause'  => 'left_out(): where the backups of a closed run are no longer in the protected store, the plan of its way back is refused (ab_mcp_sync_revert_backups_gone), not planned on',
+		'file'    => $rv,
+		'search'  => "\t\t\tif ( ! \$has ) {",
+		'replace' => "\t\t\tif ( false ) {",
+		'run'     => $wb( 'testAWayBackOfARunWhoseBackupsAreGoneIsRefusedInThePreviewBeforeTheWriterIsAsked' ),
+		'expect'  => '/testAWayBackOfARunWhoseBackupsAreGoneIsRefusedInThePreviewBeforeTheWriterIsAsked/',
+	),
+	array(
+		'id'      => 'naht/u14-nur-mit-sicherung',
+		'clause'  => 'left_out(): the store is asked only at a step that made no new object (its way back reads the backup), so a run only of new objects is not refused for its backups',
+		'file'    => $rv,
+		'search'  => "\t\tif ( \$ask && null !== \$one['object'] && 'create' !== \$one['object']['op'] ) {",
+		'replace' => "\t\tif ( \$ask && null !== \$one['object'] ) {",
+		'run'     => $wb( 'testNoRunThatIsOpenOrHasNothingLeftToTakeBackIsRefusedForItsBackups' ),
+		'expect'  => '/testNoRunThatIsOpenOrHasNothingLeftToTakeBackIsRefusedForItsBackups/',
+	),
+	array(
+		'id'      => 'naht/u14-nur-geschlossen',
+		'clause'  => 'way_back(): the store is asked only for a closed run, not for the way back in the same run, so an open run is not refused for its backups',
+		'file'    => $rv,
+		'search'  => "\t\t\t\$out   = self::left_out( \$run, \$step, \$one, \$wanted, ! \$same && ! \$asked );",
+		'replace' => "\t\t\t\$out   = self::left_out( \$run, \$step, \$one, \$wanted, ! \$asked );",
+		'run'     => $wb( 'testNoRunThatIsOpenOrHasNothingLeftToTakeBackIsRefusedForItsBackups' ),
+		'expect'  => '/testNoRunThatIsOpenOrHasNothingLeftToTakeBackIsRefusedForItsBackups/',
 	),
 	array(
 		'id'      => 'naht/n-p3-objekt',
