@@ -6,7 +6,7 @@
  * of the nine languages and checks the list itself instead: every key is
  * a text the code translates, under includes/sync/ (or, of branch 3, in
  * includes/class-protected-store.php and includes/class-store-budget.php; of branch 5, in
- * includes/lifecycle/class-update-guard.php and class-change-lock.php), and untranslated in
+ * includes/lifecycle/class-update-guard.php and class-change-lock.php; of branch 1 of the move, in includes/class-transfer-view.php), and untranslated in
  * all nine languages. A key text/z8b translates leaves the list in the
  * same change; the list ends empty and is removed with text/z8b.
  *
@@ -521,4 +521,14 @@ return array(
 	// includes/sync/class-sync-code-swap.php (K2 of the lock for changes: the answer of an end not recorded that asked for the own row, B1 A4, A5; ended()).
 	'To go back, call wp_site_revert action=plan with run_id %d. Where this site answers no request any more, run the commands below in a shell on the server. They check inodes and free paths, not what the files hold: before the first move, confirm that the target and the backup hold what you expect; where a check does not print OK, or what they hold is unclear, stop.',
 	'Where this site answers no request any more: open the file %s where it can be reached, begin with its check that only reads, and take the section that clearly fits. Its commands check inodes and free paths, not what the files hold: confirm what the target and the backup hold apart before anything is moved; where that is unclear, no section fits, or a check does not print OK, stop.',
+	// includes/sync/class-sync-revert.php (the way back leaves out a step of a kind this installation does not write: the refusal of a call over steps that names such a step, left_out()).
+	'Step %1$d is of the kind %2$s, and this installation of AlphaBridge does not write that kind: no way back is planned, and the step does not count as taken back. Renew the licence or activate AlphaBridge Pro, then plan the way back again; or choose other steps, or leave steps out.',
+	// includes/sync/class-sync-revert.php and includes/class-transfer-view.php (what the way back says of the steps it leaves out: a run whose written steps still to take back are all of kinds this installation does not write, way_back(); the label of a pair left out on the page).
+	'Run %1$d has written steps to take back, and this installation of AlphaBridge writes none of their kinds (%2$s): no way back is planned, and no step counts as taken back. Renew the licence or activate AlphaBridge Pro, then plan the way back again.',
+	'left out (this installation of AlphaBridge does not write its kind): renew the licence or activate AlphaBridge Pro, then take this pair back here',
+	// includes/sync/class-sync-revert.php (the sentence of the beginning on the steps the plan left out: a way back that leaves out steps of kinds this installation does not write, begin_locked()).
+	'The plan left %1$d step out: this installation of AlphaBridge does not write its kind (%2$s). It is not taken back and does not count as taken back; renew the licence or activate AlphaBridge Pro, and once this run is closed, plan the way back again.' . "\0" . 'The plan left %1$d steps out: this installation of AlphaBridge does not write their kinds (%2$s). They are not taken back and do not count as taken back; renew the licence or activate AlphaBridge Pro, and once this run is closed, plan the way back again.',
+	// includes/sync/class-sync-revert.php (the plan of the way back of a closed run asks once whether the backups of the run are still in the protected store: the sentence before the error of the reader where that cannot be read, and the refusal where they are gone, left_out()).
+	'The way back of run %d is not planned, and no step counts as taken back: whether the backups of the run are still in the protected store could not be read, so nothing is said about them here. Plan the way back again once the store can be read (wp_site_revert action=plan).',
+	'The backups of run %d are no longer in the protected store, so no way back is planned, and no step counts as taken back. The backups of the last three completed takeovers are kept without an age, others for the period their close got. Use wp_site_push action=status to see the steps of the run; what should go back is put back by hand in wp-admin.',
 );

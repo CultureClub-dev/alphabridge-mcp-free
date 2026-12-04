@@ -1813,6 +1813,61 @@ final class StoreRemoverTest extends TestCase {
 		self::assertSame( 'ab_mcp_sync_backup_run', $fits->get_error_code() );
 	}
 
+	// Prüft: has() says yes, no or not readable for the backups of a run, takes
+	// the run as group() does, opens no group and writes nothing into backups.
+	// Sonst: a backup that cannot be read would count as gone, reading would open
+	// a group, one mark of a run would count as its group, an unlisted area as empty.
+	public function testTheBackupsOfARunAreReadAsThereGoneOrNotReadableAndNoGroupIsOpened(): void {
+		self::assertTrue( is_callable( array( \AB_MCP_Sync_Backup::class, 'has' ) ), 'AB_MCP_Sync_Backup::has() reads whether the backups of a run are there.' );
+		$gid = \AB_MCP_Sync_Backup::group( 31 );
+		self::assertIsString( $gid );
+		self::assertIsString( AB_MCP_Protected_Store::open( 'backups', array( 'run_id' => 33, 'label' => \AB_MCP_Sync_Backup::LABEL . '34' ) ) );
+		self::assertIsString( AB_MCP_Protected_Store::open( 'backups', array( 'run_id' => 34, 'label' => \AB_MCP_Sync_Backup::LABEL . '33' ) ) );
+		$names = self::names( self::store() . '/backups' );
+		self::assertTrue( \AB_MCP_Sync_Backup::has( 31 ), 'The group of run 31 is there.' );
+		self::assertTrue( \AB_MCP_Sync_Backup::has( '31' ), 'The digits of the run name the same run.' );
+		self::assertFalse( \AB_MCP_Sync_Backup::has( 32 ), 'The area read whole holds no group of run 32.' );
+		foreach ( array( 5.7, 31.0, '5abc', '31abc', ' 31', '31 ', '031', '05', '5.0', '+31', '-31', '0', '', '99999999999999999999', 0, -1, null, true, array( 31 ) ) as $run ) {
+			self::assertFalse( \AB_MCP_Sync_Backup::has( $run ), 'run ' . var_export( $run, true ) . ' is no run, never the group of run 31' );
+		}
+		self::assertFalse( \AB_MCP_Sync_Backup::has( 33 ), 'The run_id 33 with the label of run 34, or the label of run 33 with the run_id 34, is no group of run 33.' );
+		self::assertFalse( \AB_MCP_Sync_Backup::has( 34 ), 'The run_id 34 with the label of run 33, or the label of run 34 with the run_id 33, is no group of run 34.' );
+		self::assertSame( $names, self::names( self::store() . '/backups' ), 'Read for runs 32, 33, 34 and for what is no run: no group opened, nothing written under backups.' );
+		$side = self::store() . '/backups/' . AB_MCP_Payload_File::name( 'group|backups|' . $gid, AB_MCP_Protected_Store::install_id(), '' ) . '.json';
+		file_put_contents( $side, '{"format":' );
+		$res = \AB_MCP_Sync_Backup::has( 31 );
+		self::assertInstanceOf( \WP_Error::class, $res, 'The sidecar of the group of run 31 cannot be read: not readable, never gone.' );
+		self::assertSame( 'ab_mcp_store_stock_unknown', $res->get_error_code(), 'The sidecar of the group of run 31 cannot be read: the error of stock() as it is.' );
+		self::assertSame( $names, self::names( self::store() . '/backups' ), 'The sidecar of the group of run 31 cannot be read: no group opened, nothing written under backups.' );
+		$calls = self::failing( array( 'scandir' => array( self::store() . '/backups' ) ) );
+		$res   = \AB_MCP_Sync_Backup::has( 31 );
+		AB_MCP_Test_Seam::restore_all();
+		self::assertInstanceOf( \WP_Error::class, $res );
+		self::assertSame( 'ab_mcp_store_unlisted', $res->get_error_code(), 'The area backups cannot be listed: the error of groups() as it is, never empty.' );
+		self::assertContains( array( 'scandir', self::store() . '/backups' ), $calls->failed );
+	}
+
+	// Prüft: a sidecar of the group of another run that cannot be read leaves
+	// has() true for a run whose group is there; that other run is not readable.
+	// Sonst: one sidecar of another run that cannot be read would refuse a way back
+	// that goes at the head, or a run whose own sidecar cannot be read would be gone.
+	public function testAnUnreadableSidecarOfAnotherRunDoesNotHideTheBackupsOfARunThatAreThere(): void {
+		self::assertTrue( is_callable( array( \AB_MCP_Sync_Backup::class, 'has' ) ), 'AB_MCP_Sync_Backup::has() reads whether the backups of a run are there.' );
+		self::assertIsString( \AB_MCP_Sync_Backup::group( 31 ) );
+		$other = \AB_MCP_Sync_Backup::group( 32 );
+		$side  = self::store() . '/backups/' . AB_MCP_Payload_File::name( 'group|backups|' . $other, AB_MCP_Protected_Store::install_id(), '' ) . '.json';
+		file_put_contents( $side, '{"format":' );
+		$stock = AB_MCP_Protected_Store::stock( 'backups' );
+		self::assertInstanceOf( \WP_Error::class, $stock );
+		self::assertSame( 'ab_mcp_store_stock_unknown', $stock->get_error_code() );
+		$res = \AB_MCP_Sync_Backup::has( 31 );
+		self::assertFalse( is_wp_error( $res ), 'The sidecar of the group of run 32 cannot be read: run 31, whose group is there, is not refused for it.' );
+		self::assertTrue( $res );
+		$res = \AB_MCP_Sync_Backup::has( 32 );
+		self::assertInstanceOf( \WP_Error::class, $res, 'The sidecar of the group of run 32 cannot be read: not readable, never gone.' );
+		self::assertSame( 'ab_mcp_store_stock_unknown', $res->get_error_code(), 'The sidecar of the group of run 32 cannot be read: the error of stock() as it is.' );
+	}
+
 	/* -------- Behebung 3: every input of the retention decision whole or unknown */
 
 	/** A run row of site A with its plan as stored (null: no plan), the fields as the writers set them. */

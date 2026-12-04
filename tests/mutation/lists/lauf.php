@@ -2304,7 +2304,7 @@ return array(
 	),
 	array(
 		'id'      => 'lauf/l-weg-zurueck',
-		'clause'  => 'way_back(): a step of a way back whose entry does not read back refuses the plan, never counted as not taken back (the reader, S3)',
+		'clause'  => 'taken_back(): a step of a way back whose entry does not read back refuses the plan, never counted as not taken back (the reader, S3)',
 		'file'    => $rv,
 		'search'  => "\t\t\t\t\$took = AB_MCP_Sync_Run::wrote( \$way, \$step, false );\n\t\t\t\tif ( is_wp_error( \$took ) ) {\n\t\t\t\t\treturn \$took;",
 		'replace' => "\t\t\t\t\$took = AB_MCP_Sync_Run::wrote( \$way, \$step, false );\n\t\t\t\tif ( is_wp_error( \$took ) ) {\n\t\t\t\t\tcontinue;",

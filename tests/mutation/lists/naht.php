@@ -26,9 +26,26 @@
  * (n-platz-engine-wert, held by I4 (c)) and in Push (n-platz-push-wert, held
  * by I4 (a)). T5 part 3: row_now() gives 'unread' for a kind without a
  * writer, so the plan of a way back reads no row through a writer it
- * lacks (n-zeile-jetzt), and revert_boundary() fails the step of such a
- * kind without putting anything back (n-rueckweg); both held by I2 (a) in
- * SyncWayBackWithoutWriterTest. T6 part 1 (P3, the root): the writer asked
+ * lacks (n-zeile-jetzt, held by I2 (a) in SyncWayBackWithoutWriterTest),
+ * and revert_boundary() fails the step of such a kind without putting
+ * anything back (n-rueckweg, held by I3 there: a way back led on reaches
+ * it, a way back anew leaves such a step out). left_out() leaves a step
+ * without a writer out of the plan of a way back (n-plan-ohne-schreiber,
+ * held by T1-1 there) and refuses a call over steps that names one
+ * (n-steps-ohne-schreiber, held by T1-3 there). way_back() refuses a run
+ * whose steps left are all without a writer with a code of its own
+ * (n-nur-ohne-schreiber, held by T1-4 there), and its preview names a step
+ * left out as such (n-vorschau-ausgelassen, held by T1-1 there).
+ * begin_locked() stores the steps the plan leaves out (left_out) with the
+ * plan of the run of the way back (n-traeger-im-plan, held by
+ * testAWayBackThatLeavesStepsOutKeepsThemInItsPlanAndSaysSoAsItBegins there).
+ * left_out() refuses the plan of a closed run whose backups are no longer in
+ * the protected store (u14-absage, held by
+ * testAWayBackOfARunWhoseBackupsAreGoneIsRefusedInThePreviewBeforeTheWriterIsAsked
+ * there); the plan asks the store only at a step that made no new object and
+ * only for a closed run (u14-nur-mit-sicherung, u14-nur-geschlossen, both held
+ * by testNoRunThatIsOpenOrHasNothingLeftToTakeBackIsRefusedForItsBackups there).
+ * T6 part 1 (P3, the root): the writer asked
  * with the subtype in phase 7 for each written object (n-p3-objekt) and for
  * the taxonomies of each writer registered (n-p3-taxonomien), in the check
  * of the run (n-p3-pruefung), for the pair of a new object (n-p3-paar-neu)
@@ -335,8 +352,80 @@ return array(
 		'file'    => $en,
 		'search'  => "\t\tif ( null === \$w ) {\n\t\t\t/* translators: %s: kind of the object, as the tools name it (post, term, …). */\n\t\t\treturn self::fail_step( \$run_id, \$seq, 'begun', sprintf( __( 'No step of this version writes the kind %s; nothing is put back.'",
 		'replace' => "\t\tif ( false && null === \$w ) {\n\t\t\t/* translators: %s: kind of the object, as the tools name it (post, term, …). */\n\t\t\treturn self::fail_step( \$run_id, \$seq, 'begun', sprintf( __( 'No step of this version writes the kind %s; nothing is put back.'",
-		'run'     => $wb( 'testTheWayBackOfAWholeMixedRunPutsBackThePostAndThePageAndNothingElse' ),
-		'expect'  => '/testTheWayBackOfAWholeMixedRunPutsBackThePostAndThePageAndNothingElse/',
+		'run'     => $wb( 'testAWayBackLedOnWithOpenStepsOfAKindWithoutAWriterPutsNothingBack' ),
+		'expect'  => '/testAWayBackLedOnWithOpenStepsOfAKindWithoutAWriterPutsNothingBack/',
+	),
+	array(
+		'id'      => 'naht/n-plan-ohne-schreiber',
+		'clause'  => 'left_out(): a step whose kind or subtype has no writer is left out of the plan of a way back, neither planned nor counted as taken back',
+		'file'    => $rv,
+		'search'  => "\t\t\treturn \$none;",
+		'replace' => "\t\t\treturn null;",
+		'run'     => $wb( 'testAStepOfAKindThisInstallationDoesNotWriteIsLeftOutOfThePlanOfTheWayBack' ),
+		'expect'  => '/testAStepOfAKindThisInstallationDoesNotWriteIsLeftOutOfThePlanOfTheWayBack/',
+	),
+	array(
+		'id'      => 'naht/n-steps-ohne-schreiber',
+		'clause'  => 'left_out(): a call over steps that names a step without a writer is refused whole (ab_mcp_sync_revert_steps), the step not left out without a word',
+		'file'    => $rv,
+		'search'  => "\t\tif ( null === \$none || null === \$wanted ) {",
+		'replace' => "\t\tif ( null === \$none || true ) {",
+		'run'     => $wb( 'testACallOverStepsThatNamesAStepWithoutAWriterIsRefusedAndNothingIsPlanned' ),
+		'expect'  => '/testACallOverStepsThatNamesAStepWithoutAWriterIsRefusedAndNothingIsPlanned/',
+	),
+	array(
+		'id'      => 'naht/n-nur-ohne-schreiber',
+		'clause'  => 'way_back(): a run whose written steps still to take back are all without a writer is refused with a code of its own (ab_mcp_sync_revert_no_writer), not as having nothing to take back',
+		'file'    => $rv,
+		'search'  => "\t\tif ( array() === \$items && array() !== \$left ) {",
+		'replace' => "\t\tif ( false ) {",
+		'run'     => $wb( 'testARunWhoseStepsLeftAreAllOfKindsThisInstallationDoesNotWriteIsRefusedWithTheWay' ),
+		'expect'  => '/testARunWhoseStepsLeftAreAllOfKindsThisInstallationDoesNotWriteIsRefusedWithTheWay/',
+	),
+	array(
+		'id'      => 'naht/n-vorschau-ausgelassen',
+		'clause'  => 'way_back(): the preview names a step left out as left out, its object as the journal names it',
+		'file'    => $rv,
+		'search'  => "\t\t\t\t\$shown_out[] = self::shown_left_out( \$one );",
+		'replace' => "\t\t\t\t\$shown_out[] = \$one['shown'];",
+		'run'     => $wb( 'testAStepOfAKindThisInstallationDoesNotWriteIsLeftOutOfThePlanOfTheWayBack' ),
+		'expect'  => '/testAStepOfAKindThisInstallationDoesNotWriteIsLeftOutOfThePlanOfTheWayBack/',
+	),
+	array(
+		'id'      => 'naht/n-traeger-im-plan',
+		'clause'  => 'begin_locked(): the plan stored for the run of the way back carries the steps the plan leaves out (left_out), not only reverts and items',
+		'file'    => $rv,
+		'search'  => "\t\t\t\t\t\t\t) + array_intersect_key( \$plan, array( 'left_out' => true ) ),",
+		'replace' => "\t\t\t\t\t\t\t),",
+		'run'     => $wb( 'testAWayBackThatLeavesStepsOutKeepsThemInItsPlanAndSaysSoAsItBegins' ),
+		'expect'  => '/testAWayBackThatLeavesStepsOutKeepsThemInItsPlanAndSaysSoAsItBegins/',
+	),
+	array(
+		'id'      => 'naht/u14-absage',
+		'clause'  => 'left_out(): where the backups of a closed run are no longer in the protected store, the plan of its way back is refused (ab_mcp_sync_revert_backups_gone), not planned on',
+		'file'    => $rv,
+		'search'  => "\t\t\tif ( ! \$has ) {",
+		'replace' => "\t\t\tif ( false ) {",
+		'run'     => $wb( 'testAWayBackOfARunWhoseBackupsAreGoneIsRefusedInThePreviewBeforeTheWriterIsAsked' ),
+		'expect'  => '/testAWayBackOfARunWhoseBackupsAreGoneIsRefusedInThePreviewBeforeTheWriterIsAsked/',
+	),
+	array(
+		'id'      => 'naht/u14-nur-mit-sicherung',
+		'clause'  => 'left_out(): the store is asked only at a step that made no new object (its way back reads the backup), so a run only of new objects is not refused for its backups',
+		'file'    => $rv,
+		'search'  => "\t\tif ( \$ask && null !== \$one['object'] && 'create' !== \$one['object']['op'] ) {",
+		'replace' => "\t\tif ( \$ask && null !== \$one['object'] ) {",
+		'run'     => $wb( 'testNoRunThatIsOpenOrHasNothingLeftToTakeBackIsRefusedForItsBackups' ),
+		'expect'  => '/testNoRunThatIsOpenOrHasNothingLeftToTakeBackIsRefusedForItsBackups/',
+	),
+	array(
+		'id'      => 'naht/u14-nur-geschlossen',
+		'clause'  => 'way_back(): the store is asked only for a closed run, not for the way back in the same run, so an open run is not refused for its backups',
+		'file'    => $rv,
+		'search'  => "\t\t\t\$out   = self::left_out( \$run, \$step, \$one, \$wanted, ! \$same && ! \$asked );",
+		'replace' => "\t\t\t\$out   = self::left_out( \$run, \$step, \$one, \$wanted, ! \$asked );",
+		'run'     => $wb( 'testNoRunThatIsOpenOrHasNothingLeftToTakeBackIsRefusedForItsBackups' ),
+		'expect'  => '/testNoRunThatIsOpenOrHasNothingLeftToTakeBackIsRefusedForItsBackups/',
 	),
 	array(
 		'id'      => 'naht/n-p3-objekt',

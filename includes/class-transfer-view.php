@@ -342,6 +342,7 @@ final class AB_MCP_Transfer_View {
 				'back where own' => __( 'goes back where a part is still the run\'s', 'alphabridge-mcp' ),
 				'stays'          => __( 'stays as it is (it deviated within its step): check it by hand', 'alphabridge-mcp' ),
 				'rest'           => __( 'made by the run: stays as a rest', 'alphabridge-mcp' ),
+				'left out'       => __( 'left out (this installation of AlphaBridge does not write its kind): renew the licence or activate AlphaBridge Pro, then take this pair back here', 'alphabridge-mcp' ),
 			);
 			foreach ( $run['pairs'] as $pair ) {
 				$html .= '<tr><td>' . esc_html( (string) $pair['seq'] ) . '</td><td>' . esc_html( self::kind( $pair['kind'] ) . ' ' . ( null !== $pair['live_ref'] ? $pair['live_ref'] : '' ) ) . '</td><td>' . esc_html( $will[ $pair['will'] ] ?? $pair['will'] ) . '</td><td>';

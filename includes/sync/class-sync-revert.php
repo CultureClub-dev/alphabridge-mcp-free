@@ -503,32 +503,17 @@ final class AB_MCP_Sync_Revert {
 		// each read by the one reader: one that does not read back refuses.
 		// A second way back of the same step would undo a later takeover of
 		// the same object (GitHub Codex round 1 of branch 8).
-		$reverted = array();
-		$others   = AB_MCP_Sync_Run::reverts_of( (int) $run['run_id'] );
-		if ( is_wp_error( $others ) ) {
-			return $others;
-		}
-		$ways = array( array( $run, $steps ) );
-		foreach ( $others as $other ) {
-			$ways[] = array( $other, AB_MCP_Sync_Run::steps( (int) $other['run_id'] ) );
-			if ( is_wp_error( end( $ways )[1] ) ) {
-				return end( $ways )[1];
-			}
-		}
-		foreach ( $ways as list( $way, $way_steps ) ) {
-			foreach ( array_filter( $way_steps, static fn( array $s ): bool => 'revert' === $s['op'] ) as $step ) {
-				$took = AB_MCP_Sync_Run::wrote( $way, $step, false );
-				if ( is_wp_error( $took ) ) {
-					return $took;
-				}
-				// The step that took it back, and its run: named in the refusal.
-				$reverted[ $took['seq'] ] = array( (int) $step['seq'], (int) $way['run_id'] );
-			}
+		$reverted = self::taken_back( $run, $steps );
+		if ( is_wp_error( $reverted ) ) {
+			return $reverted;
 		}
 		$items   = array();
 		$objects = array();
 		$shown   = array();
 		$live    = array();
+		$left    = array();
+		$asked   = false;
+		$shown_out = array();
 		foreach ( $steps as $step ) {
 			if ( 'write' !== $step['op'] ) {
 				continue;
@@ -568,6 +553,16 @@ final class AB_MCP_Sync_Revert {
 				}
 				continue;
 			}
+			$out   = self::left_out( $run, $step, $one, $wanted, ! $same && ! $asked );
+			$asked = $asked || ( null !== $one['object'] && 'create' !== $one['object']['op'] );
+			if ( is_wp_error( $out ) ) {
+				return $out;
+			}
+			if ( $out ) {
+				$left[]      = array( 'seq' => (int) $step['seq'] ) + $out;
+				$shown_out[] = self::shown_left_out( $one );
+				continue;
+			}
 			if ( null !== $one['object'] ) {
 				$objects[] = $one['object'];
 			}
@@ -581,7 +576,12 @@ final class AB_MCP_Sync_Revert {
 		// between closes a loop of parents (two categories that swapped their
 		// places; branch 9, Codex round 1, B4).
 		$items = array_reverse( $items );
-		$shown = array_reverse( $shown );
+		$shown = array_merge( array_reverse( $shown ), array_reverse( $shown_out ) );
+		$left  = array_reverse( $left );
+		if ( array() === $items && array() !== $left ) {
+			/* translators: 1: run number, 2: the kinds of the steps left out, each with its subtype in brackets where it has one and with the number of its steps, separated by commas (for example: post (wp_block) 2, option (blogdescription) 1). */
+			return new WP_Error( 'ab_mcp_sync_revert_no_writer', sprintf( __( 'Run %1$d has written steps to take back, and this installation of AlphaBridge writes none of their kinds (%2$s): no way back is planned, and no step counts as taken back. Renew the licence or activate AlphaBridge Pro, then plan the way back again.', 'alphabridge-mcp' ), (int) $run['run_id'], self::kinds_left_out( $left ) ) );
+		}
 		if ( array() === $items ) {
 			/* translators: %d: run number. */
 			return new WP_Error( 'ab_mcp_sync_revert_nothing', sprintf( __( 'Run %d has no written step to take back (none wrote, or every one was taken back already). Use wp_site_push action=status to see its steps.', 'alphabridge-mcp' ), (int) $run['run_id'] ) );
@@ -619,7 +619,118 @@ final class AB_MCP_Sync_Revert {
 			'print'    => $print,
 			'source'   => $source,
 			'state'    => $state,
-		);
+		) + ( array() === $left ? array() : array( 'left_out' => $left ) );
+	}
+
+	/**
+	 * The steps of the run that a step of a way back names, whatever the
+	 * state of that step (way_back()): by the seq of each, that step and
+	 * its run, in this run and in every run of the type revert that names
+	 * it; a WP_Error where a run or an entry does not read back.
+	 *
+	 * @param array $run   The run.
+	 * @param array $steps Its steps.
+	 * @return array<int,array{0:int,1:int}>|WP_Error
+	 */
+	private static function taken_back( array $run, array $steps ) {
+		$reverted = array();
+		$others   = AB_MCP_Sync_Run::reverts_of( (int) $run['run_id'] );
+		if ( is_wp_error( $others ) ) {
+			return $others;
+		}
+		$ways = array( array( $run, $steps ) );
+		foreach ( $others as $other ) {
+			$ways[] = array( $other, AB_MCP_Sync_Run::steps( (int) $other['run_id'] ) );
+			if ( is_wp_error( end( $ways )[1] ) ) {
+				return end( $ways )[1];
+			}
+		}
+		foreach ( $ways as list( $way, $way_steps ) ) {
+			foreach ( array_filter( $way_steps, static fn( array $s ): bool => 'revert' === $s['op'] ) as $step ) {
+				$took = AB_MCP_Sync_Run::wrote( $way, $step, false );
+				if ( is_wp_error( $took ) ) {
+					return $took;
+				}
+				// The step that took it back, and its run: named in the refusal.
+				$reverted[ $took['seq'] ] = array( (int) $step['seq'], (int) $way['run_id'] );
+			}
+		}
+		return $reverted;
+	}
+
+	/**
+	 * The kind and subtype of a step the plan leaves out, null where it keeps
+	 * the step: this installation writes no object of that kind (asked through
+	 * AB_MCP_Sync_Engine::unwritten() after one(), only where the step has an
+	 * object; a step of a run of the code has none). A step left out is neither
+	 * planned nor counted as taken back; named by steps, the whole call is refused.
+	 * Before that, only where $ask and for a step of content that made no new
+	 * object (its way back reads the backup; a run only of new objects is
+	 * never asked): the plan is refused where the backups of the run are no
+	 * longer in the protected store (AB_MCP_Sync_Backup::has()), and with the
+	 * error of the reader, a sentence before it, where that cannot be read.
+	 *
+	 * @param array      $run    The run.
+	 * @param array      $step   The step.
+	 * @param array      $one    What one() gave of it.
+	 * @param int[]|null $wanted The steps the call names, null without them.
+	 * @param bool       $ask    Whether the store may be asked: a closed run, and no step before this one that is selected, written and not taken back changed an object that was there.
+	 * @return array{kind:string,subtype:string}|null|WP_Error
+	 */
+	private static function left_out( array $run, array $step, array $one, $wanted, $ask ) {
+		if ( $ask && null !== $one['object'] && 'create' !== $one['object']['op'] ) {
+			$has = AB_MCP_Sync_Backup::has( (int) $run['run_id'] );
+			if ( is_wp_error( $has ) ) {
+				/* translators: %d: run number. The message of the reader of the protected store follows this sentence. */
+				return new WP_Error( $has->get_error_code(), sprintf( __( 'The way back of run %d is not planned, and no step counts as taken back: whether the backups of the run are still in the protected store could not be read, so nothing is said about them here. Plan the way back again once the store can be read (wp_site_revert action=plan).', 'alphabridge-mcp' ), (int) $run['run_id'] ) . ' ' . $has->get_error_message() );
+			}
+			if ( ! $has ) {
+				/* translators: %d: run number. */
+				return new WP_Error( 'ab_mcp_sync_revert_backups_gone', sprintf( __( 'The backups of run %d are no longer in the protected store, so no way back is planned, and no step counts as taken back. The backups of the last three completed takeovers are kept without an age, others for the period their close got. Use wp_site_push action=status to see the steps of the run; what should go back is put back by hand in wp-admin.', 'alphabridge-mcp' ), (int) $run['run_id'] ) );
+			}
+		}
+		$none = null === $one['object'] ? null : AB_MCP_Sync_Engine::unwritten( array( 'object' => $one['object'] ) );
+		if ( null === $none || null === $wanted ) {
+			return $none;
+		}
+		/* translators: 1: step, 2: its kind and, where it has one, its subtype in brackets, as the tools name them (for example: post (wp_block)). */
+		return new WP_Error( 'ab_mcp_sync_revert_steps', sprintf( __( 'Step %1$d is of the kind %2$s, and this installation of AlphaBridge does not write that kind: no way back is planned, and the step does not count as taken back. Renew the licence or activate AlphaBridge Pro, then plan the way back again; or choose other steps, or leave steps out.', 'alphabridge-mcp' ), (int) $step['seq'], $none['kind'] . ( '' === $none['subtype'] ? '' : ' (' . $none['subtype'] . ')' ) ) );
+	}
+
+	/**
+	 * The kinds of the steps a plan left out, as the tools say them: each
+	 * kind once, with its subtype in brackets where it has one and the
+	 * number of its steps, in the order of the list and separated by commas
+	 * (post (wp_block) 2, option (blogdescription) 1).
+	 *
+	 * @param array[] $left The steps left out, each with kind and subtype.
+	 * @return string
+	 */
+	private static function kinds_left_out( array $left ) {
+		$names = array();
+		foreach ( $left as $one ) {
+			$names[] = $one['kind'] . ( '' === $one['subtype'] ? '' : ' (' . $one['subtype'] . ')' );
+		}
+		$said = array();
+		foreach ( array_count_values( $names ) as $name => $steps ) {
+			$said[] = $name . ' ' . $steps;
+		}
+		return implode( ', ', $said );
+	}
+
+	/**
+	 * What the plan shows of a step it leaves out: the keys of a planned step as one()
+	 * gives them, the object as the journal names it (one() reads it through the
+	 * writer of its kind, and without one a name is none) and the way back «left out».
+	 *
+	 * @param array $one What one() gave of the step.
+	 * @return array
+	 */
+	private static function shown_left_out( array $one ) {
+		$shown             = $one['shown'];
+		$shown['live_ref'] = ! empty( $one['object']['live_ref'] ) ? (string) $one['object']['live_ref'] : null;
+		$shown['will']     = 'left out';
+		return $shown;
 	}
 
 	/**
@@ -941,7 +1052,7 @@ final class AB_MCP_Sync_Revert {
 							'plan'        => array(
 								'reverts' => array( (int) $run['run_id'] ),
 								'items'   => $plan['items'],
-							),
+							) + array_intersect_key( $plan, array( 'left_out' => true ) ),
 						),
 						$steps
 					);
@@ -967,6 +1078,10 @@ final class AB_MCP_Sync_Revert {
 			/* translators: %d: steps of the way back. */
 			: sprintf( _n( 'The way back has %d step and nothing is written yet.', 'The way back has %d steps and nothing is written yet.', count( $steps ), 'alphabridge-mcp' ), count( $steps ) )
 				. sprintf( ' Call wp_site_revert action=next with run_id %d: each call takes one pair back under the lock, byte for byte where the part is still what the run wrote; the last one closes the run.', (int) $now['run_id'] );
+		if ( ! empty( $plan['left_out'] ) ) {
+			/* translators: 1: number of steps left out, 2: their kinds, each with its subtype in brackets where it has one and with the number of its steps, separated by commas (for example: post (wp_block) 2, option (blogdescription) 1). */
+			$shown['next'] .= ' ' . sprintf( _n( 'The plan left %1$d step out: this installation of AlphaBridge does not write its kind (%2$s). It is not taken back and does not count as taken back; renew the licence or activate AlphaBridge Pro, and once this run is closed, plan the way back again.', 'The plan left %1$d steps out: this installation of AlphaBridge does not write their kinds (%2$s). They are not taken back and do not count as taken back; renew the licence or activate AlphaBridge Pro, and once this run is closed, plan the way back again.', count( $plan['left_out'] ), 'alphabridge-mcp' ), count( $plan['left_out'] ), self::kinds_left_out( $plan['left_out'] ) );
+		}
 		return $shown;
 	}
 

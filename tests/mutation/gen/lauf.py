@@ -729,7 +729,7 @@ e('revert-plan-unread', 'way_back(): no way back is planned on a journal that do
 WB = 'testAWayBackOnRecordsThatDoNotReadBackIsRefusedAndNoStepGoesBackTwice'
 e('l-genommen-ungelesen', 'Run::wrote(): the step a step of the way back takes back, read with it, is refused where it does not read back, never read as no journal (the reader, S6)', RU,
   "\t\tif ( is_wp_error( $read ) || isset( $read['unread'] ) ) {", "\t\tif ( is_wp_error( $read ) ) {", 'it', WB)
-e('l-weg-zurueck', 'way_back(): a step of a way back whose entry does not read back refuses the plan, never counted as not taken back (the reader, S3)', RV,
+e('l-weg-zurueck', 'taken_back(): a step of a way back whose entry does not read back refuses the plan, never counted as not taken back (the reader, S3)', RV,
   "\t\t\t\t$took = AB_MCP_Sync_Run::wrote( $way, $step, false );\n\t\t\t\tif ( is_wp_error( $took ) ) {\n\t\t\t\t\treturn $took;", "\t\t\t\t$took = AB_MCP_Sync_Run::wrote( $way, $step, false );\n\t\t\t\tif ( is_wp_error( $took ) ) {\n\t\t\t\t\tcontinue;", 'it', WB)
 e('l-weg-laeufe', 'reverts_of(): a run of the way back whose plan does not read back refuses, never left out (the reader, S2)', RU,
   "\t\t\t$took = self::wrote( $run, null, false );\n\t\t\tif ( is_wp_error( $took ) ) {\n\t\t\t\treturn $took;", "\t\t\t$took = self::wrote( $run, null, false );\n\t\t\tif ( is_wp_error( $took ) ) {\n\t\t\t\tcontinue;", 'it', WB)

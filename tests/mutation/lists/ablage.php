@@ -102,6 +102,10 @@
  * than ABANDONED, the same answer); true === $qualified in set_state()
  * (after its row the qualification is true, false or null); the $unread of
  * a guard() that throws in delete_path() (no case makes guard() throw).
+ * AB_MCP_Sync_Backup::has(): shown is there (ablage/u14-has-shown, held by
+ * testAnUnreadableSidecarOfAnotherRunDoesNotHideTheBackupsOfARunThatAreThere)
+ * and unreadable is never gone (ablage/u14-has-unreadable, held by
+ * testTheBackupsOfARunAreReadAsThereGoneOrNotReadableAndNoGroupIsOpened).
  *
  * @package AlphaBridge_MCP
  */
@@ -2398,6 +2402,24 @@ return array_merge(
 			'replace' => "\t\t\$groups = AB_MCP_Protected_Store::groups( 'backups' );",
 			'run'     => $it( 'StoreInputsTest', 'testEveryWrongFormOfARowReachesItsConsumerInTheStoreAsUnknown' ),
 			'expect'  => '/testEveryWrongFormOfARowReachesItsConsumerInTheStoreAsUnknown/',
+		),
+		array(
+			'id'      => 'ablage/u14-has-unreadable',
+			'clause'  => 'has(): what cannot be read is never taken for gone; the error of stock() goes back as it is, never false',
+			'file'    => $bk,
+			'search'  => "\t\t\treturn \$whole;",
+			'replace' => "\t\t\treturn false;",
+			'run'     => $it( 'StoreRemoverTest', 'testTheBackupsOfARunAreReadAsThereGoneOrNotReadableAndNoGroupIsOpened' ),
+			'expect'  => '/testTheBackupsOfARunAreReadAsThereGoneOrNotReadableAndNoGroupIsOpened/',
+		),
+		array(
+			'id'      => 'ablage/u14-has-shown',
+			'clause'  => 'has(): true as soon as groups() shows the group of the run; the area is then not read whole, so an unreadable sidecar of another run hides nothing',
+			'file'    => $bk,
+			'search'  => "\t\tif ( array() !== array_filter( \$shown, \$mine ) ) {",
+			'replace' => "\t\tif ( false ) {",
+			'run'     => $it( 'StoreRemoverTest', 'testAnUnreadableSidecarOfAnotherRunDoesNotHideTheBackupsOfARunThatAreThere' ),
+			'expect'  => '/testAnUnreadableSidecarOfAnotherRunDoesNotHideTheBackupsOfARunThatAreThere/',
 		),
 		array(
 			'id'      => 'ablage/c1-book-free',

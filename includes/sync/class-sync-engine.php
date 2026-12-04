@@ -209,6 +209,25 @@ final class AB_MCP_Sync_Engine {
 	}
 
 	/**
+	 * The object of a journal no writer of this installation writes
+	 * (writer_of()): its kind and its subtype (subtype_in()), '' where it
+	 * has none; null where a writer writes it. Asked by the plan of the way
+	 * back (AB_MCP_Sync_Revert), which leaves such a step out.
+	 *
+	 * @param array $journal Journal.
+	 * @return array{kind:string,subtype:string}|null
+	 */
+	public static function unwritten( array $journal ) {
+		if ( null !== self::writer_of( $journal ) ) {
+			return null;
+		}
+		return array(
+			'kind'    => (string) ( $journal['object']['kind'] ?? 'post' ),
+			'subtype' => self::subtype_in( $journal ),
+		);
+	}
+
+	/**
 	 * The subtype of the object of a journal as the core reads it (D3 of the
 	 * seam, as the writers' subtype_of()): its post type, else its taxonomy,
 	 * else its name; '' for none and for one that is no string.
