@@ -971,6 +971,21 @@ Ablehnung entsteht, nennt sie den Weg.
   `testARecordOfARunWhoseMarkerDoesNotReadBackIsReadAsAbsentAndNamed`,
   `testTheReaderOfTheWayBackRefusesWhatDoesNotReadBackAndNeverReadsItAsEmpty` (Unit),
   `testARecordOfTheRunThatDoesNotReadBackIsDecidedOnByNoCall` (Integration).
+- **Absage in der Vorschau (Umzug, Teil 1.4).** Für einen geschlossenen Lauf
+  der Inhalte liest der Plan des Rückwegs einmal, am ersten ausgewählten,
+  geschriebenen, nicht zurückgenommenen Schritt, der kein neues Objekt anlegte
+  (sein Rückweg liest die Sicherung; ein Lauf nur mit neuen Objekten wird nie
+  gefragt), ob die Sicherungen des Laufs noch im Bereich `backups` liegen
+  (`AB_MCP_Sync_Backup::has()`, öffnet keine Sicherungsgruppe und schreibt
+  nichts in den Bereich). Zeigt `groups()` die Gruppe, geht der Plan weiter,
+  auch neben dem unlesbaren Sidecar einer anderen Gruppe. Fehlt sie nach
+  ganzer Lesung, lehnt er mit `ab_mcp_sync_revert_backups_gone` ab, vor der
+  Frage nach dem Schreiber; die Meldung nennt die Regel und keinen
+  Fristablauf. Ist der Bereich nicht ganz lesbar, geht der Fehler des Lesers
+  mit seinem Code zurück, davor ein Satz, was nicht geplant wurde. Keine Frage
+  für einen Lauf des Codes und für den Rückweg im selben Lauf. Die Absage ist
+  früh, nicht der Ort der Durchsetzung: Der Plan wird vor der Sperre der
+  Ablage gerechnet; räumt das Aufräumen dazwischen auf, gilt der Schritt.
 
 ## Lauf und Plan (Entscheide 15, 16, 32)
 

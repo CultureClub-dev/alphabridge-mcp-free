@@ -1109,4 +1109,119 @@ final class SyncWayBackWithoutWriterTest extends TestCase {
 		self::assertSame( \AB_MCP_Sync_Canon::encode( $plan ), $column( (int) $second['run_id'] )['plan'], 'Its text is the canon of that plan, byte for byte: no trace of an empty left_out.' );
 		self::assertSame( 'The way back has 12 steps and nothing is written yet.' . $then( (int) $second['run_id'] ), $second['next'], 'Its beginning adds nothing.' );
 	}
+
+	/**
+	 * Prüft: the preview of the way back of a closed run whose backups are gone is refused with its
+	 * code before the writer is asked, over steps too; a first step that made a new object asks nothing.
+	 * Sonst: the plan would go on and the way back fail in a step, or the answer would say to renew the
+	 * licence; or a run whose first step made a new object would never be asked.
+	 */
+	public function testAWayBackOfARunWhoseBackupsAreGoneIsRefusedInThePreviewBeforeTheWriterIsAsked(): void {
+		self::pair();
+		$link = static fn( string $label ): string => '<!-- wp:navigation-link {"label":"' . $label . '","url":"https://example.test/","kind":"custom","isTopLevelLink":true} /-->';
+		$nav  = self::both( array( array( 'op' => 'insert_post', 'args' => self::post( 'wp_navigation', 'hauptmenu', $link( 'Start' ) ), 'as' => 'wp_navigation' ) ) )['b']['wp_navigation'];
+		self::paired( self::staged() );
+		self::b( array( array( 'op' => 'insert_post', 'args' => self::post( 'post', 'fresh', self::para( 'Neu' ) ) ), array( 'op' => 'update_post', 'args' => array( 'ID' => $nav, 'post_content' => $link( 'Start' ) . $link( 'Kontakt' ) ) ) ) );
+		$report = self::report( self::staged() );
+		$run    = self::forward( self::args( $report, array( self::entry( $report, 'post', 'post', 'fresh' ), self::entry( $report, 'post', 'wp_navigation', 'hauptmenu' ) ) ) );
+		$plan   = self::gated( 'wp_site_revert', array( 'action' => 'plan', 'run_id' => $run ) );
+		self::assertFalse( is_wp_error( $plan ), 'While the backups of run ' . $run . ' lie in the store, its way back is planned.' );
+		self::assertSame( array( 'create', 'rest' ), array( $plan['preview']['steps'][1]['op'], $plan['preview']['steps'][1]['will'] ), 'The step the way back reaches first made the new post; the preview names it last.' );
+		self::assertNotSame( 'create', $plan['preview']['steps'][0]['op'], 'The step the way back reaches later changed the navigation that was there.' );
+		$seqs = array_column( $plan['preview']['steps'], 'seq' );
+		self::assertTrue( \AB_MCP_Sync_Backup::has( $run ), 'The backups of run ' . $run . ' lie in the store before they are removed.' );
+		$gid  = \AB_MCP_Sync_Backup::group( $run );
+		$gone = AB_MCP_Protected_Store::remove( 'backups', $gid );
+		self::assertTrue( $gone, 'The group of run ' . $run . ' is removed whole.' );
+		$made = static fn(): array => array( AB_MCP_Sync_Run::get( $run )['state'], array_column( AB_MCP_Sync_Run::reverts_of( $run ), 'run_id' ), AB_MCP_Sync_Run::steps( $run ) );
+		$was  = $made();
+		$plan = self::gated( 'wp_site_revert', array( 'action' => 'plan', 'run_id' => $run ) );
+		self::assertInstanceOf( \WP_Error::class, $plan, 'The backups of run ' . $run . ' are gone: the preview of its way back is refused.' );
+		self::assertSame( 'ab_mcp_sync_revert_backups_gone', $plan->get_error_code(), 'The refusal of backups that are gone has a code of its own.' );
+		self::assertStringContainsString( 'The backups of run ' . $run . ' are no longer in the protected store', $plan->get_error_message(), 'The refusal names the run and that its backups are gone.' );
+		foreach ( array( 'expired', 'deadline' ) as $word ) {
+			self::assertStringNotContainsString( $word, $plan->get_error_message(), 'The refusal names the rule, not a time that ran out.' );
+		}
+		$some = self::gated( 'wp_site_revert', array( 'action' => 'plan', 'run_id' => $run, 'steps' => $seqs ) );
+		self::assertSame( 'ab_mcp_sync_revert_backups_gone', is_wp_error( $some ) ? $some->get_error_code() : $some, 'Over steps the preview is refused the same way.' );
+		self::only_post();
+		$plan = self::gated( 'wp_site_revert', array( 'action' => 'plan', 'run_id' => $run ) );
+		self::assertSame( 'ab_mcp_sync_revert_backups_gone', is_wp_error( $plan ) ? $plan->get_error_code() : $plan, 'With post alone registered the navigation has no writer: the refusal of the backups comes first, the step is not left out.' );
+		self::assertSame( $was, $made(), 'No run of the way back and no step of it is made, and the run and its steps are as before the previews.' );
+		self::assertFalse( \AB_MCP_Sync_Backup::has( $run ), 'The previews opened no group of run ' . $run . '.' );
+	}
+
+	/**
+	 * Prüft: a sidecar of another run that cannot be read does not refuse the preview; where the sidecar
+	 * of the group of the run itself cannot be read, the error of the reader comes with a sentence before it.
+	 * Sonst: what cannot be read would count as gone (a wrong reason), or the sidecar of another run would
+	 * refuse the way back.
+	 */
+	public function testAPreviewThatCannotReadTheBackupsSaysSoBeforeTheErrorOfTheReaderAndNotThatTheyAreGone(): void {
+		$run   = self::mixed()[0];
+		$other = \AB_MCP_Sync_Backup::group( $run + 100 );
+		self::assertIsString( $other );
+		$side = AB_MCP_Protected_Store::root() . '/backups/' . \AB_MCP_Payload_File::name( 'group|backups|' . $other, AB_MCP_Protected_Store::install_id(), '' ) . '.json';
+		file_put_contents( $side, '{"format":' );
+		$stock = AB_MCP_Protected_Store::stock( 'backups' );
+		self::assertInstanceOf( \WP_Error::class, $stock, 'The sidecar of the group of run ' . ( $run + 100 ) . ' cannot be read: the area backups cannot be read whole.' );
+		$names = array_values( array_diff( (array) scandir( AB_MCP_Protected_Store::root() . '/backups' ), array( '.', '..' ) ) );
+		$plan  = self::gated( 'wp_site_revert', array( 'action' => 'plan', 'run_id' => $run ) );
+		self::assertFalse( is_wp_error( $plan ), 'Only the sidecar of the group of run ' . ( $run + 100 ) . ' cannot be read: the group of run ' . $run . ' is shown and its way back is planned.' );
+		self::assertTrue( \AB_MCP_Sync_Backup::has( $run ), 'The sidecar of the group of run ' . ( $run + 100 ) . ' cannot be read: the group of run ' . $run . ' is shown beside it.' );
+		$own = AB_MCP_Protected_Store::root() . '/backups/' . \AB_MCP_Payload_File::name( 'group|backups|' . \AB_MCP_Sync_Backup::group( $run ), AB_MCP_Protected_Store::install_id(), '' ) . '.json';
+		file_put_contents( $own, '{"format":' );
+		$plan = self::gated( 'wp_site_revert', array( 'action' => 'plan', 'run_id' => $run ) );
+		self::assertInstanceOf( \WP_Error::class, $plan, 'The sidecar of the group of run ' . $run . ' itself cannot be read: the preview of its way back is refused.' );
+		self::assertSame( 'ab_mcp_store_stock_unknown', $plan->get_error_code(), 'The sidecar of the group of run ' . $run . ' cannot be read: the code of the reader, never that the backups are gone.' );
+		self::assertStringStartsWith( sprintf( 'The way back of run %d is not planned, and no step counts as taken back: whether the backups of the run are still in the protected store could not be read, so nothing is said about them here. Plan the way back again once the store can be read (wp_site_revert action=plan).', $run ) . ' ', $plan->get_error_message(), 'The sidecar of the group of run ' . $run . ' cannot be read: first the sentence of what was not planned.' );
+		self::assertStringEndsWith( $stock->get_error_message(), $plan->get_error_message(), 'The sidecar of the group of run ' . $run . ' cannot be read: then the message of the reader as it is.' );
+		self::assertSame( $names, array_values( array_diff( (array) scandir( AB_MCP_Protected_Store::root() . '/backups' ), array( '.', '..' ) ) ), 'The sidecars of the groups of runs ' . $run . ' and ' . ( $run + 100 ) . ' cannot be read: the previews opened no group and wrote nothing under backups.' );
+	}
+
+	/**
+	 * Prüft: no refusal for the backups where it does not belong: a closed run with every step taken back
+	 * keeps its own refusal, a closed run only of new objects and an open run are planned.
+	 * Sonst: a run that never closed would get a sentence on the keeping after the close, and a run only
+	 * of new objects would be refused although its way back does not read the backups.
+	 */
+	public function testNoRunThatIsOpenOrHasNothingLeftToTakeBackIsRefusedForItsBackups(): void {
+		$run = self::mixed()[0];
+		self::assertTrue( \AB_MCP_Sync_Backup::has( $run ), 'The backups of run ' . $run . ' lie in the store.' );
+		$gid = \AB_MCP_Sync_Backup::group( $run );
+		self::way_back( $run, null );
+		$gone = AB_MCP_Protected_Store::remove( 'backups', $gid );
+		self::assertTrue( $gone, 'The group of run ' . $run . ' is removed whole after its way back.' );
+		$plan = self::gated( 'wp_site_revert', array( 'action' => 'plan', 'run_id' => $run ) );
+		self::assertSame( 'ab_mcp_sync_revert_nothing', is_wp_error( $plan ) ? $plan->get_error_code() : $plan, 'Every step of run ' . $run . ' was taken back: it keeps its own refusal, not the one of the backups.' );
+		$new    = self::b( array( array( 'op' => 'insert_post', 'args' => self::post( 'post', 'frisch', self::para( 'Neu' ) ), 'as' => 'post' ) ) )['post'];
+		$report = self::report( self::staged() );
+		$fresh  = self::forward( self::args( $report, array( self::entry( $report, 'post', 'post', 'frisch' ) ) ) );
+		self::assertTrue( \AB_MCP_Sync_Backup::has( $fresh ), 'The backups of run ' . $fresh . ' lie in the store before they are removed.' );
+		$gid  = \AB_MCP_Sync_Backup::group( $fresh );
+		$gone = AB_MCP_Protected_Store::remove( 'backups', $gid );
+		self::assertTrue( $gone, 'The group of run ' . $fresh . ' is removed whole.' );
+		$plan = self::gated( 'wp_site_revert', array( 'action' => 'plan', 'run_id' => $fresh ) );
+		self::assertFalse( is_wp_error( $plan ), 'Run ' . $fresh . ' only made a new post: its way back does not read the backups and is planned.' );
+		self::assertSame( array( 'rest' ), array_values( array_unique( array_column( $plan['preview']['steps'], 'will' ) ) ), 'The new post of run ' . $fresh . ' is planned as a rest.' );
+		self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => $new, 'post_content' => self::para( 'Neuer' ) ) ) ) );
+		$report  = self::report( self::staged() );
+		$args    = self::args( $report, array( self::entry( $report, 'post', 'post', 'frisch' ) ) );
+		$preview = self::gated( 'wp_site_push', $args );
+		$open    = (int) self::gated( 'wp_site_push', $args + array( 'confirm_token' => $preview['confirm_token'] ) )['run_id'];
+		$wrote   = static fn(): array => array_filter( AB_MCP_Sync_Run::steps( $open ), static fn( array $s ): bool => 'write' === $s['op'] && 'done' === $s['state'] );
+		for ( $i = 0; $i < 24 && array() === $wrote(); $i++ ) {
+			self::assertIsArray( self::gated( 'wp_site_push', array( 'action' => 'next', 'run_id' => $open ) ) );
+		}
+		$seq = (int) current( $wrote() )['seq'];
+		self::assertSame( 'open', AB_MCP_Sync_Run::get( $open )['state'], 'Run ' . $open . ' wrote its step and is still open.' );
+		self::assertTrue( \AB_MCP_Sync_Backup::has( $open ), 'The backups of run ' . $open . ' lie in the store before they are removed.' );
+		$gid  = \AB_MCP_Sync_Backup::group( $open );
+		$gone = AB_MCP_Protected_Store::remove( 'backups', $gid );
+		self::assertTrue( $gone, 'The group of run ' . $open . ' is removed whole.' );
+		$plan = self::gated( 'wp_site_revert', array( 'action' => 'plan', 'run_id' => $open ) );
+		self::assertIsArray( $plan, is_wp_error( $plan ) ? $plan->get_error_code() : '' );
+		self::assertTrue( $plan['preview']['same_run'], 'Run ' . $open . ' is open: its way back is planned in the same run, without asking for its backups.' );
+		self::assertContains( $seq, array_column( $plan['preview']['steps'], 'seq' ), 'The written step of run ' . $open . ' is in the preview of its way back.' );
+	}
 }

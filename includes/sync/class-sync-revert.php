@@ -512,6 +512,7 @@ final class AB_MCP_Sync_Revert {
 		$shown   = array();
 		$live    = array();
 		$left    = array();
+		$asked   = false;
 		$shown_out = array();
 		foreach ( $steps as $step ) {
 			if ( 'write' !== $step['op'] ) {
@@ -552,7 +553,8 @@ final class AB_MCP_Sync_Revert {
 				}
 				continue;
 			}
-			$out = self::left_out( $step, $one, $wanted );
+			$out   = self::left_out( $run, $step, $one, $wanted, ! $same && ! $asked );
+			$asked = $asked || ( null !== $one['object'] && 'create' !== $one['object']['op'] );
 			if ( is_wp_error( $out ) ) {
 				return $out;
 			}
@@ -662,13 +664,31 @@ final class AB_MCP_Sync_Revert {
 	 * AB_MCP_Sync_Engine::unwritten() after one(), only where the step has an
 	 * object; a step of a run of the code has none). A step left out is neither
 	 * planned nor counted as taken back; named by steps, the whole call is refused.
+	 * Before that, only where $ask and for a step of content that made no new
+	 * object (its way back reads the backup; a run only of new objects is
+	 * never asked): the plan is refused where the backups of the run are no
+	 * longer in the protected store (AB_MCP_Sync_Backup::has()), and with the
+	 * error of the reader, a sentence before it, where that cannot be read.
 	 *
+	 * @param array      $run    The run.
 	 * @param array      $step   The step.
 	 * @param array      $one    What one() gave of it.
 	 * @param int[]|null $wanted The steps the call names, null without them.
+	 * @param bool       $ask    Whether the store may be asked: a closed run, and no step before this one that is selected, written and not taken back changed an object that was there.
 	 * @return array{kind:string,subtype:string}|null|WP_Error
 	 */
-	private static function left_out( array $step, array $one, $wanted ) {
+	private static function left_out( array $run, array $step, array $one, $wanted, $ask ) {
+		if ( $ask && null !== $one['object'] && 'create' !== $one['object']['op'] ) {
+			$has = AB_MCP_Sync_Backup::has( (int) $run['run_id'] );
+			if ( is_wp_error( $has ) ) {
+				/* translators: %d: run number. The message of the reader of the protected store follows this sentence. */
+				return new WP_Error( $has->get_error_code(), sprintf( __( 'The way back of run %d is not planned, and no step counts as taken back: whether the backups of the run are still in the protected store could not be read, so nothing is said about them here. Plan the way back again once the store can be read (wp_site_revert action=plan).', 'alphabridge-mcp' ), (int) $run['run_id'] ) . ' ' . $has->get_error_message() );
+			}
+			if ( ! $has ) {
+				/* translators: %d: run number. */
+				return new WP_Error( 'ab_mcp_sync_revert_backups_gone', sprintf( __( 'The backups of run %d are no longer in the protected store, so no way back is planned, and no step counts as taken back. The backups of the last three completed takeovers are kept without an age, others for the period their close got. Use wp_site_push action=status to see the steps of the run; what should go back is put back by hand in wp-admin.', 'alphabridge-mcp' ), (int) $run['run_id'] ) );
+			}
+		}
 		$none = null === $one['object'] ? null : AB_MCP_Sync_Engine::unwritten( array( 'object' => $one['object'] ) );
 		if ( null === $none || null === $wanted ) {
 			return $none;
