@@ -60,6 +60,16 @@ if ( ! is_plugin_active( AB_MCP_IT_Sites::PLUGIN ) || ! defined( 'AB_MCP_DIR' ) 
 	exit( 1 );
 }
 
+// Measurement C61: the switch of tests/bootstrap.php, here for site A, whose
+// WordPress is loaded above and whose engine is not yet. Unset: off.
+$ab_measure_only_post = getenv( 'AB_MCP_MEASURE_ONLY_POST' );
+if ( false !== $ab_measure_only_post && '0' !== $ab_measure_only_post ) {
+	add_action( 'ab_mcp_sync_writers', static function () {
+		AB_MCP_Sync_Writers::reset();
+		AB_MCP_Sync_Writers::register( 'post', array( 'post', 'page' ), AB_MCP_Sync_Engine::WRITERS['post'] );
+	} );
+}
+
 require __DIR__ . '/support/class-test-sync-fetcher.php';
 // Steps on a site in a process of its own, for the canonical form (Z8
 // branch 4): each site computes it with its own WordPress.
