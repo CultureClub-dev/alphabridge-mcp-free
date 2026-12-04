@@ -165,6 +165,10 @@ final class SyncWayBackWithoutWriterTest extends TestCase {
 	public static function tearDownAfterClass(): void {
 		AB_MCP_IT_Sites::reset( 'a' );
 		AB_MCP_IT_Sites::reset( 'b' );
+		// The uploads as the sites have them again (the option is gone with
+		// the reset): the cache of this process forgets this class's root,
+		// as SyncMediaTest does.
+		wp_upload_dir( null, false, true );
 		self::wipe();
 		AB_MCP_Protected_Store::forget();
 		AB_MCP_Sync_Schema::forget();
