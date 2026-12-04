@@ -36,6 +36,9 @@
  * whose steps left are all without a writer with a code of its own
  * (n-nur-ohne-schreiber, held by T1-4 there), and its preview names a step
  * left out as such (n-vorschau-ausgelassen, held by T1-1 there).
+ * begin_locked() stores the steps the plan leaves out (left_out) with the
+ * plan of the run of the way back (n-traeger-im-plan, held by
+ * testAWayBackThatLeavesStepsOutKeepsThemInItsPlanAndSaysSoAsItBegins there).
  * T6 part 1 (P3, the root): the writer asked
  * with the subtype in phase 7 for each written object (n-p3-objekt) and for
  * the taxonomies of each writer registered (n-p3-taxonomien), in the check
