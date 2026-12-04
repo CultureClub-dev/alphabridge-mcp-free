@@ -32,7 +32,10 @@
  * it, a way back anew leaves such a step out). left_out() leaves a step
  * without a writer out of the plan of a way back (n-plan-ohne-schreiber,
  * held by T1-1 there) and refuses a call over steps that names one
- * (n-steps-ohne-schreiber, held by T1-3 there).
+ * (n-steps-ohne-schreiber, held by T1-3 there). way_back() refuses a run
+ * whose steps left are all without a writer with a code of its own
+ * (n-nur-ohne-schreiber, held by T1-4 there), and its preview names a step
+ * left out as such (n-vorschau-ausgelassen, held by T1-1 there).
  * T6 part 1 (P3, the root): the writer asked
  * with the subtype in phase 7 for each written object (n-p3-objekt) and for
  * the taxonomies of each writer registered (n-p3-taxonomien), in the check
@@ -360,6 +363,24 @@ return array(
 		'replace' => "\t\tif ( null === \$none || true ) {",
 		'run'     => $wb( 'testACallOverStepsThatNamesAStepWithoutAWriterIsRefusedAndNothingIsPlanned' ),
 		'expect'  => '/testACallOverStepsThatNamesAStepWithoutAWriterIsRefusedAndNothingIsPlanned/',
+	),
+	array(
+		'id'      => 'naht/n-nur-ohne-schreiber',
+		'clause'  => 'way_back(): a run whose written steps still to take back are all without a writer is refused with a code of its own (ab_mcp_sync_revert_no_writer), not as having nothing to take back',
+		'file'    => $rv,
+		'search'  => "\t\tif ( array() === \$items && array() !== \$left ) {",
+		'replace' => "\t\tif ( false ) {",
+		'run'     => $wb( 'testARunWhoseStepsLeftAreAllOfKindsThisInstallationDoesNotWriteIsRefusedWithTheWay' ),
+		'expect'  => '/testARunWhoseStepsLeftAreAllOfKindsThisInstallationDoesNotWriteIsRefusedWithTheWay/',
+	),
+	array(
+		'id'      => 'naht/n-vorschau-ausgelassen',
+		'clause'  => 'way_back(): the preview names a step left out as left out, its object as the journal names it',
+		'file'    => $rv,
+		'search'  => "\t\t\t\t\$shown_out[] = self::shown_left_out( \$one );",
+		'replace' => "\t\t\t\t\$shown_out[] = \$one['shown'];",
+		'run'     => $wb( 'testAStepOfAKindThisInstallationDoesNotWriteIsLeftOutOfThePlanOfTheWayBack' ),
+		'expect'  => '/testAStepOfAKindThisInstallationDoesNotWriteIsLeftOutOfThePlanOfTheWayBack/',
 	),
 	array(
 		'id'      => 'naht/n-p3-objekt',
