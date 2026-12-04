@@ -383,6 +383,15 @@ return array(
 		'expect'  => '/testAStepOfAKindThisInstallationDoesNotWriteIsLeftOutOfThePlanOfTheWayBack/',
 	),
 	array(
+		'id'      => 'naht/n-traeger-im-plan',
+		'clause'  => 'begin_locked(): the plan stored for the run of the way back carries the steps the plan leaves out (left_out), not only reverts and items',
+		'file'    => $rv,
+		'search'  => "\t\t\t\t\t\t\t) + array_intersect_key( \$plan, array( 'left_out' => true ) ),",
+		'replace' => "\t\t\t\t\t\t\t),",
+		'run'     => $wb( 'testAWayBackThatLeavesStepsOutKeepsThemInItsPlanAndSaysSoAsItBegins' ),
+		'expect'  => '/testAWayBackThatLeavesStepsOutKeepsThemInItsPlanAndSaysSoAsItBegins/',
+	),
+	array(
 		'id'      => 'naht/n-p3-objekt',
 		'clause'  => 'run_post(): phase 7 empties each written object by the writer of its journal, with its subtype',
 		'file'    => $en,
