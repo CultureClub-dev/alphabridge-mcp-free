@@ -53,7 +53,7 @@ $draft  = "\t\tif ( \$as_draft ) {\n\t\t\t/* translators: %s: kind of the object
 $nodraf = "\t\tif ( false ) {\n\t\t\t/* translators: %s: kind of the object, as the tools name it (menu, widget_area, option, …). */\n\t\t\treturn \$lock( sprintf( ";
 $rule   = "\t * seam, D4, asked by AB_MCP_Sync_Push::verdict()).\n\t *\n\t * @param array    \$entry    The entry of the report.\n\t * @param bool     \$as_draft Whether it is taken over as draft.\n\t * @param callable \$lock     The lock of verdict(): reason, stage.\n\t * @return array|null\n\t */\n\tpublic static function plan_lock( array \$entry, \$as_draft, callable \$lock ) {\n\t\t// The structure of the site (branch 11): no choice «as draft»; a\n\t\t// widget area or a core option is changed, never made by a run (the\n\t\t// additional CSS is locked to be made in the report already).\n";
 $create = "\t\tif ( 'create' === (string) \$entry['action'] ) {";
-$writes = "foreach ( AB_MCP_Sync_Engine::WRITERS as \$ab_mcp_kind => \$ab_mcp_writer ) {";
+$writes = "foreach ( self::WRITERS as \$kind => \$writer ) {";
 
 return array(
 	array(
@@ -97,7 +97,7 @@ return array(
 		'clause'  => 'verdict(): an attachment is an item of its kind (Nachfolger von medien/verdict-attachment)',
 		'file'    => $en,
 		'search'  => $writes,
-		'replace' => "foreach ( array_diff_key( AB_MCP_Sync_Engine::WRITERS, array( 'attachment' => true ) ) as \$ab_mcp_kind => \$ab_mcp_writer ) {",
+		'replace' => "foreach ( array_diff_key( self::WRITERS, array( 'attachment' => true ) ) as \$kind => \$writer ) {",
 		'run'     => $unit( 'SyncRunTest', 'testWhichEntryOfAReportIsAStepLockedOrNothing' ),
 		'expect'  => '/testWhichEntryOfAReportIsAStepLockedOrNothing/',
 	),
@@ -106,7 +106,7 @@ return array(
 		'clause'  => 'verdict(): the kinds of the structure are items (Nachfolger von struktur/push-structure)',
 		'file'    => $en,
 		'search'  => $writes,
-		'replace' => "foreach ( array_diff_key( AB_MCP_Sync_Engine::WRITERS, array_flip( array( 'menu', 'menu_item', 'widget_area', 'custom_css', 'option' ) ) ) as \$ab_mcp_kind => \$ab_mcp_writer ) {",
+		'replace' => "foreach ( array_diff_key( self::WRITERS, array_flip( array( 'menu', 'menu_item', 'widget_area', 'custom_css', 'option' ) ) ) as \$kind => \$writer ) {",
 		'run'     => $unit( 'SyncRunTest', 'testWhichEntryOfAReportIsAStepLockedOrNothing' ),
 		'expect'  => '/testWhichEntryOfAReportIsAStepLockedOrNothing/',
 	),

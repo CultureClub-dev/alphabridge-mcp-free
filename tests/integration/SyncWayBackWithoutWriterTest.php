@@ -35,6 +35,12 @@
  * leaves the post and the page as before the run. No stand-in for the test
  * of the move with the real registrations.
  *
+ * (T2-3, W3) A run of a page with post registered by subtype, post and
+ * page each with a class of its own, led step by step: the stored journal
+ * of the step of the page names the subtype of the plan, and writer_of()
+ * on it gives the writer of page, read before phase 7 runs; the run closes
+ * as done.
+ *
  * The steps of a kind or subtype without a writer, on the run of I2:
  * - (T1-1) testAStepOfAKindThisInstallationDoesNotWriteIsLeftOutOfThePlanOfTheWayBack:
  *   the way back plans and takes back the post and the page alone; its
@@ -114,6 +120,14 @@ require_once AB_MCP_DIR . 'includes/sync/class-sync-push.php';
 require_once AB_MCP_DIR . 'includes/tools/class-tools-staging.php';
 require_once AB_MCP_DIR . 'includes/class-transfer.php';
 require_once AB_MCP_DIR . 'includes/class-transfer-view.php';
+
+/**
+ * The writer of the subtype post in T2-3 only, a class of its own beside
+ * the writer of page: the run of that case has no post, so nothing asks it
+ * to write.
+ */
+final class SyncWayBackWithoutWriterTestPostWriter {
+}
 
 final class SyncWayBackWithoutWriterTest extends TestCase {
 
@@ -856,6 +870,70 @@ final class SyncWayBackWithoutWriterTest extends TestCase {
 		self::assertContains( $answer['state'], AB_MCP_Sync_Schema::CLOSED, 'The way back runs to its end.' );
 		self::back_and_left( $ids, $before[0], array() );
 		self::assertSame( $before[1], $terms(), 'The category of the post is back as before the run.' );
+	}
+
+	/**
+	 * Prüft: (T2-3, W3) the kind post registered by subtype, post and page
+	 * each with a class of its own (page AB_MCP_Sync_Post_Writer, post a
+	 * class of this test that writes nothing here): a page, paired and its
+	 * text changed on B, goes over in a run led step by step with next. Read
+	 * from the step of the page as it is stored, once it is done and while
+	 * the step of phase 7 is still planned: the identity of the object of its
+	 * journal names the subtype of the plan (post_type page), and
+	 * AB_MCP_Sync_Engine::writer_of() on that journal gives the class
+	 * writer( 'post', 'page' ) gives, not the one of post. Then the run
+	 * closes as done.
+	 * Sonst: after the move the way back of an object would not find its
+	 * writer.
+	 */
+	public function testAForwardRunOfAKindBySubtypeJournalsTheSubtypeOfThePlanAndWriterOfFindsItsWriter(): void {
+		self::pair();
+		$made = self::both(
+			array(
+				array( 'op' => 'insert_post', 'args' => self::post( 'page', 'ueber', self::para( 'Alt' ) ), 'as' => 'page' ),
+			)
+		);
+		$b = array_map( 'intval', $made['b'] );
+		self::paired( self::staged() );
+		self::b(
+			array(
+				array( 'op' => 'update_post', 'args' => array( 'ID' => $b['page'], 'post_content' => self::para( 'Neu' ) ) ),
+			)
+		);
+		$report = self::report( self::staged() );
+		$args   = self::args( $report, array( self::entry( $report, 'post', 'page', 'ueber' ) ) );
+		AB_MCP_Sync_Writers::reset();
+		self::assertTrue( AB_MCP_Sync_Writers::register( 'post', array( 'post' ), SyncWayBackWithoutWriterTestPostWriter::class ) );
+		self::assertTrue( AB_MCP_Sync_Writers::register( 'post', array( 'page' ), AB_MCP_Sync_Engine::WRITERS['post'] ) );
+		self::assertSame( SyncWayBackWithoutWriterTestPostWriter::class, AB_MCP_Sync_Engine::writer( 'post', 'post' ) );
+		self::assertSame( AB_MCP_Sync_Engine::WRITERS['post'], AB_MCP_Sync_Engine::writer( 'post', 'page' ) );
+		$preview = self::gated( 'wp_site_push', $args );
+		self::assertIsArray( $preview, is_wp_error( $preview ) ? $preview->get_error_message() : '' );
+		$begun = self::gated( 'wp_site_push', $args + array( 'confirm_token' => $preview['confirm_token'] ) );
+		self::assertIsArray( $begun, is_wp_error( $begun ) ? $begun->get_error_message() : '' );
+		$run = (int) $begun['run_id'];
+		$of  = static function ( string $op ) use ( $run ): array {
+			$steps = AB_MCP_Sync_Run::steps( $run );
+			self::assertIsArray( $steps, is_wp_error( $steps ) ? $steps->get_error_message() : '' );
+			return array_values( array_filter( $steps, static fn( array $step ): bool => $op === $step['op'] ) );
+		};
+		self::assertCount( 1, $of( 'write' ), 'One write step, the page.' );
+		self::assertCount( 1, $of( 'post' ), 'One step of phase 7.' );
+		for ( $i = 0; $i < 24 && in_array( $of( 'write' )[0]['state'], array( 'planned', 'begun' ), true ); $i++ ) {
+			$answer = self::gated( 'wp_site_push', array( 'action' => 'next', 'run_id' => $run ) );
+			self::assertIsArray( $answer, is_wp_error( $answer ) ? $answer->get_error_code() . ': ' . $answer->get_error_message() : '' );
+		}
+		$page = $of( 'write' )[0];
+		self::assertSame( 'done', $page['state'], 'The step of the page is written.' );
+		self::assertSame( 'planned', $of( 'post' )[0]['state'], 'Phase 7 has not run: what follows is read from the stored step.' );
+		self::assertSame( 'page', $page['parts']['object']['identity']['post_type'] ?? null, 'The stored journal of the step names the subtype of the plan.' );
+		self::assertSame( AB_MCP_Sync_Engine::writer( 'post', 'page' ), AB_MCP_Sync_Engine::writer_of( $page['parts'] ), 'writer_of() on the stored journal gives the writer of page.' );
+		self::assertNotSame( AB_MCP_Sync_Engine::writer( 'post', 'post' ), AB_MCP_Sync_Engine::writer_of( $page['parts'] ), 'writer_of() on the stored journal does not give the writer of post.' );
+		for ( $i = 0; $i < 24 && ! in_array( AB_MCP_Sync_Run::get( $run )['state'], AB_MCP_Sync_Schema::CLOSED, true ); $i++ ) {
+			$answer = self::gated( 'wp_site_push', array( 'action' => 'next', 'run_id' => $run ) );
+			self::assertIsArray( $answer, is_wp_error( $answer ) ? $answer->get_error_code() . ': ' . $answer->get_error_message() : '' );
+		}
+		self::assertSame( 'closed_done', AB_MCP_Sync_Run::get( $run )['state'], 'The run closes as done.' );
 	}
 
 	/**

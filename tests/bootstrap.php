@@ -2177,3 +2177,15 @@ require_once __DIR__ . '/../includes/tools/class-tools-media.php';
 require_once __DIR__ . '/../includes/tools/class-tools-taxonomy-comments.php';
 require_once __DIR__ . '/../includes/class-tool-labels.php';
 require_once __DIR__ . '/../includes/class-admin.php';
+
+// Measurement C61, a switch of the test harness only: with
+// AB_MCP_MEASURE_ONLY_POST set and not '0', the action of the engine puts
+// post alone, by its subtypes post and page, in place of its registration
+// (as only_post() of the integration cases). Unset: off.
+$ab_measure_only_post = getenv( 'AB_MCP_MEASURE_ONLY_POST' );
+if ( false !== $ab_measure_only_post && '0' !== $ab_measure_only_post ) {
+	add_action( 'ab_mcp_sync_writers', static function () {
+		AB_MCP_Sync_Writers::reset();
+		AB_MCP_Sync_Writers::register( 'post', array( 'post', 'page' ), AB_MCP_Sync_Engine::WRITERS['post'] );
+	} );
+}

@@ -7,7 +7,11 @@
  * subtypes with different classes each) gives the class of its subtype as
  * the core reads it from the identity (post type, else taxonomy, else name),
  * also through writer( $kind, $subtype ), and none, without a warning, for
- * a subtype missing, unknown, empty or no string (T3, P4-B4).
+ * a subtype missing, unknown, empty or no string (T3, P4-B4). The way back
+ * reads the object of this site a journal names
+ * (AB_MCP_Sync_Revert::live_ref_of()) by the writer of its subtype (T2-7,
+ * B2): post registered by subtype with two writers of this test, one with
+ * the rule ref_of() and one without.
  *
  * The registrations made as the engine loads are kept before each test and
  * put back after it (reflection), for the other tests of the process.
@@ -20,6 +24,7 @@ declare( strict_types = 1 );
 namespace AlphaBridge\Tests;
 
 use AB_MCP_Sync_Engine;
+use AB_MCP_Sync_Revert;
 use AB_MCP_Sync_Writers;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -27,6 +32,20 @@ use ReflectionMethod;
 use ReflectionProperty;
 
 require_once dirname( __DIR__ ) . '/includes/sync/class-sync-engine.php';
+require_once dirname( __DIR__ ) . '/includes/sync/class-sync-revert.php';
+
+/** A writer of one subtype of post with the rule ref_of() (T2-7): the object by a name, not by the number of the stored ref. */
+final class PostWriterWithRefOf {
+
+	/** @return string The object of this site the stored ref $raw names. */
+	public static function ref_of( $raw ): string {
+		return 'template ' . $raw;
+	}
+}
+
+/** A writer of another subtype of post without the rule ref_of() (T2-7). */
+final class PostWriterWithoutRefOf {
+}
 
 final class SyncWriterOfTest extends TestCase {
 
@@ -121,5 +140,24 @@ final class SyncWriterOfTest extends TestCase {
 		self::assertSame( $class, self::writer_of( $journal ), 'writer_of()' );
 		self::assertSame( $class, AB_MCP_Sync_Engine::writer( $object['kind'] ?? 'post', $subtype ), 'writer( $kind, $subtype )' );
 		self::assertNull( AB_MCP_Sync_Writers::whole( $object['kind'] ?? 'post' ), 'no whole kind' );
+	}
+
+	/**
+	 * Prüft: (T2-7, B2) post registered by subtype, wp_template by a writer
+	 * with the rule ref_of() and page by one without: the way back reads the
+	 * object of this site a journal names (live_ref_of()) by the writer of
+	 * the subtype of the journal, the template by the rule of its writer, the
+	 * page as a number.
+	 * Sonst: for a kind registered by subtype (templates, navigation) the way
+	 * back would look for the object by the rule of a wrong writer or of
+	 * none, and miss it.
+	 */
+	public function testTheWayBackReadsTheObjectOfAJournalByTheWriterOfItsSubtype(): void {
+		AB_MCP_Sync_Writers::reset();
+		self::assertTrue( AB_MCP_Sync_Writers::register( 'post', array( 'wp_template' ), PostWriterWithRefOf::class ) );
+		self::assertTrue( AB_MCP_Sync_Writers::register( 'post', array( 'page' ), PostWriterWithoutRefOf::class ) );
+		$live = static fn( array $object ) => ( new ReflectionMethod( AB_MCP_Sync_Revert::class, 'live_ref_of' ) )->invoke( null, $object );
+		self::assertSame( 'template 7', $live( array( 'kind' => 'post', 'identity' => array( 'post_type' => 'wp_template', 'post_name' => 'single' ), 'live_ref' => '7' ) ), 'The template by the rule ref_of() of the writer of its subtype.' );
+		self::assertSame( 8, $live( array( 'kind' => 'post', 'identity' => array( 'post_type' => 'page', 'post_name' => 'about' ), 'live_ref' => '8' ) ), 'The page, whose writer has no rule, by its number.' );
 	}
 }
