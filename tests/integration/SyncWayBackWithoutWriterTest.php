@@ -10,9 +10,10 @@
  * - (I2) the journals a run with every writer left of fourteen objects,
  *   each paired and changed on staging: a post, a page and one of each
  *   other kind and type (I1). Taken back (a) as the whole run and (b) over
- *   steps, the steps of the kind post chosen together, then each other
- *   step alone: neither the plan nor the confirmation of a way back is an
- *   internal error, each next answers without a WP_Error, post and page go
+ *   steps, the step of the post and then that of the page, each alone
+ *   (T1-3 holds that a call over steps naming a step without a writer is
+ *   refused whole): neither the plan nor the confirmation of a way back is
+ *   an internal error, each next answers without a WP_Error, post and page go
  *   back, and nothing of another kind or type is written or put back. The
  *   plans with their previews, the confirmations, the states and texts of
  *   the steps and the ends of the runs are read to go on, not asserted.
@@ -34,6 +35,20 @@
  * leaves the post and the page as before the run. No stand-in for the test
  * of the move with the real registrations.
  *
+ * The steps of a kind or subtype without a writer, on the run of I2:
+ * - (T1-1) testAStepOfAKindThisInstallationDoesNotWriteIsLeftOutOfThePlanOfTheWayBack:
+ *   the way back plans and takes back the post and the page alone; its
+ *   preview and the page of the run name the twelve others as left out.
+ * - (T1-2) testStepsLeftOutOfAWayBackArePlannedAndTakenBackOnceTheirWritersAreThere:
+ *   once the writers are there again, a second way back plans and takes
+ *   back the twelve steps the first left out.
+ * - (T1-3) testACallOverStepsThatNamesAStepWithoutAWriterIsRefusedAndNothingIsPlanned:
+ *   a call over steps that names a step without a writer is refused whole;
+ *   nothing is planned or spent.
+ * - (T1-4) testARunWhoseStepsLeftAreAllOfKindsThisInstallationDoesNotWriteIsRefusedWithTheWay:
+ *   once the post and the page are back, the plan of the twelve left is
+ *   refused with a code of its own, their kinds and the way on.
+ *
  * As the setup, not as a promise about the plan, one condition in
  * way_back(), which each way back of I2 and the continuation of I3 go
  * through. A way back anew (I2): each step its confirmation names as
@@ -49,14 +64,19 @@
  * The registrations made as the engine loads are kept before each case and
  * put back after it (reflection), for the other tests of the process.
  *
- * R2 open (the seam, first step): the cases here assert only that no
- * object of a kind without a writer is written or put back. How the way
- * back plans, continues and ends the steps of such a kind is the state
- * of the first step, not what must hold after the move; that is open.
- * Once R2 is decided, the cases (I2, I3) are changed with it.
- * Open with R2 as well: a step goes back once only, so the step of such a
- * kind that failed for want of its writer is spent and is not planned
- * again once the kind is registered anew.
+ * What holds for such a step (T1-1 to T1-4): a way back anew leaves it
+ * out of its plan, neither planned nor counted as taken back, and its
+ * preview and the page name it; it is planned once its writer is there
+ * again; a call over steps that names it is refused whole; a run whose
+ * written steps still to take back are all such answers with a code of
+ * its own. R2 (the seam, first step), how a way back led on plans and ends
+ * such steps, stays open; a case that reads a plan, preview or end only
+ * to go on names it.
+ * Open as well: the end of a way back that left steps out (closed as
+ * reverted, the page says taken back), and the way back in the same run.
+ * Open still: the sentence next of the beginning names neither the number
+ * nor the kinds of the steps left out, and neither the answer of way_back()
+ * nor the plan stored for its run carries left_out.
  *
  * @package AlphaBridge_MCP
  */
@@ -80,7 +100,10 @@ use AB_MCP_Sync_Schema;
 use AB_MCP_Sync_Writers;
 use AB_MCP_Tool_Registry;
 use AB_MCP_Tools_Staging;
+use AB_MCP_Transfer;
+use AB_MCP_Transfer_View;
 use PHPUnit\Framework\TestCase;
+use ReflectionMethod;
 use ReflectionProperty;
 use RuntimeException;
 
@@ -89,6 +112,8 @@ require_once AB_MCP_DIR . 'includes/sync/class-sync-pairs-tool.php';
 require_once AB_MCP_DIR . 'includes/sync/class-sync-report.php';
 require_once AB_MCP_DIR . 'includes/sync/class-sync-push.php';
 require_once AB_MCP_DIR . 'includes/tools/class-tools-staging.php';
+require_once AB_MCP_DIR . 'includes/class-transfer.php';
+require_once AB_MCP_DIR . 'includes/class-transfer-view.php';
 
 final class SyncWayBackWithoutWriterTest extends TestCase {
 
@@ -831,21 +856,53 @@ final class SyncWayBackWithoutWriterTest extends TestCase {
 
 	/**
 	 * Prüft: (T1-1) the way back of the whole run of I2, planned with post
-	 * alone registered, by its subtypes: the confirmation plans the two
-	 * steps of the post and the page, both run under next and go back; the
-	 * steps of the way back (AB_MCP_Sync_Run::steps()) name by forward_seq
-	 * those two only, so no step of the way back is made for the twelve
-	 * whose kind or subtype has no writer, and their rows stay as the run
-	 * wrote them. Holds nothing about the preview, the state of the closed
-	 * run or the text of the page.
+	 * alone registered, by its subtypes: its preview names the fourteen
+	 * steps that wrote, the two planned first, then the twelve left out,
+	 * each from the last step to the first; a step left out with the keys
+	 * of a planned step, its object as the journal names it (the tagline
+	 * and the widget area by their names) and left out. The page of the run
+	 * shows the fourteen pairs, a form for the two planned only and the
+	 * label of the twelve left out. The confirmation plans the two steps of
+	 * the post and the page, both run under next and go back; the steps of
+	 * the way back (AB_MCP_Sync_Run::steps()) name by forward_seq those two
+	 * only, so no step of the way back is made for the twelve whose kind or
+	 * subtype has no writer, and their rows stay as the run wrote them.
+	 * Holds nothing about the state of the closed run or the page after it.
 	 * Sonst: the plan would take a step this installation does not write,
-	 * and the step would end failed and count as taken back.
+	 * and the step would end failed and count as taken back; or preview and
+	 * page would not name a step left out, or each in its own way.
 	 */
 	public function testAStepOfAKindThisInstallationDoesNotWriteIsLeftOutOfThePlanOfTheWayBack(): void {
 		list( $push, $ids, $before, $written ) = self::mixed();
 		list( $with, $without )                = self::with_and_without( $push );
 		self::assertSame( array( 2, 12 ), array( count( $with ), count( $without ) ), 'The steps of the post and the page, and twelve others (the setup).' );
 		self::only_post();
+		$preview = self::gated( 'wp_site_revert', array( 'action' => 'plan', 'run_id' => $push ) );
+		self::assertIsArray( $preview, is_wp_error( $preview ) ? $preview->get_error_message() : '' );
+		$steps = $preview['preview']['steps'];
+		$down  = array( $with, $without );
+		rsort( $down[0] );
+		rsort( $down[1] );
+		self::assertSame( array_merge( ...$down ), array_column( $steps, 'seq' ), 'The preview names each step that wrote: the two planned first, then the twelve left out, each from the last step to the first.' );
+		self::assertSame( array( 'back', 'back' ), array_column( array_slice( $steps, 0, 2 ), 'will' ), 'The post and the page go back.' );
+		foreach ( array_slice( $steps, 2 ) as $step ) {
+			self::assertSame( array( array( 'seq', 'state', 'kind', 'op', 'live_ref', 'pair_id', 'parts', 'will' ), 'left out' ), array( array_keys( $step ), $step['will'] ), 'A step left out: the keys of a planned step, and left out.' );
+			self::assertTrue( is_string( $step['live_ref'] ) && '' !== $step['live_ref'] && '0' !== $step['live_ref'], 'Its object as the journal names it: ' . var_export( $step['live_ref'], true ) );
+		}
+		$named = array_column( $steps, 'live_ref', 'kind' );
+		self::assertSame( array( 'blogdescription', 'sidebar-1' ), array( $named['option'], $named['widget_area'] ), 'The tagline and the widget area by their names.' );
+		$view = AB_MCP_Transfer::view( array( 'run' => $push ) );
+		self::assertCount( 14, $view['run']['pairs'], 'The page shows a pair for each step that wrote.' );
+		foreach ( $view['run']['pairs'] as $pair ) {
+			if ( in_array( $pair['seq'], $without, true ) ) {
+				self::assertSame( array( 'left out', null ), array( $pair['will'], $pair['plan_state'] ), 'A pair left out, without a state to take it back with.' );
+			} else {
+				self::assertMatchesRegularExpression( '/^[0-9a-f]{64}$/', (string) $pair['plan_state'], 'A pair planned, with the state of its own plan.' );
+			}
+		}
+		$html = AB_MCP_Transfer_View::html( $view );
+		self::assertSame( 12, substr_count( $html, 'left out (this installation of AlphaBridge does not write its kind): renew the licence or activate AlphaBridge Pro, then take this pair back here' ), 'The label of a pair left out, once for each of the twelve.' );
+		self::assertSame( 2, substr_count( $html, 'value="ab_mcp_transfer_back"' ), 'A form for each of the two planned pairs, none for a pair left out.' );
 		$begun = self::revert( $push );
 		self::assertSame( 2, (int) $begun['counts']['planned'], 'The way back plans the steps of the post and the page, none of the twelve without a writer.' );
 		self::assertSame( 2, self::next_steps( (int) $begun['run_id'], 2 ), 'Both steps planned ran under next.' );
@@ -936,5 +993,47 @@ final class SyncWayBackWithoutWriterTest extends TestCase {
 			)
 		);
 		self::assertIsArray( $post, 'The step of the post can be planned: nothing was spent. ' . ( is_wp_error( $post ) ? $post->get_error_message() : '' ) );
+	}
+
+	/**
+	 * Prüft: (T1-4) a run whose written steps still to take back are all of
+	 * kinds this installation does not write: after the way back of the post
+	 * and the page of the run of I2 with post alone registered, by its
+	 * subtypes, the plan (action=plan, without a token) is refused with
+	 * ab_mcp_sync_revert_no_writer and the text that names the run, the
+	 * kinds of the twelve steps left (built here from their journals, the
+	 * subtype in brackets, each kind once with its number) and the way on;
+	 * no run of the way back and no step of it is made. The list counts a
+	 * kind met twice, not side by side, once, in the order first met, and
+	 * names a kind without a subtype without brackets (four records).
+	 * Sonst: the plan would say the run has no written step to take back
+	 * (none wrote, or every one was taken back already), though twelve wrote
+	 * and none went back; or the list would name a kind twice, or no number.
+	 */
+	public function testARunWhoseStepsLeftAreAllOfKindsThisInstallationDoesNotWriteIsRefusedWithTheWay(): void {
+		$push    = self::mixed()[0];
+		$without = self::with_and_without( $push )[1];
+		self::only_post();
+		self::way_back( $push, null );
+		$by_seq = array_column( AB_MCP_Sync_Run::steps( $push ), 'parts', 'seq' );
+		rsort( $without );
+		$kinds = array();
+		foreach ( $without as $seq ) {
+			$identity         = $by_seq[ $seq ]['object']['identity'] ?? array();
+			$subtype          = $identity['post_type'] ?? $identity['taxonomy'] ?? $identity['name'] ?? '';
+			$name             = $by_seq[ $seq ]['object']['kind'] . ( is_string( $subtype ) && '' !== $subtype ? ' (' . $subtype . ')' : '' );
+			$kinds[ $name ][] = $seq;
+		}
+		$said = array_map( static fn( string $name, array $seqs ): string => $name . ' ' . count( $seqs ), array_keys( $kinds ), $kinds );
+		$made = static fn(): array => array( array_column( AB_MCP_Sync_Run::reverts_of( $push ), 'run_id' ), array_column( AB_MCP_Sync_Run::steps( $push ), 'op' ) );
+		$was  = $made();
+		$plan = self::gated( 'wp_site_revert', array( 'action' => 'plan', 'run_id' => $push ) );
+		self::assertSame( array( 'ab_mcp_sync_revert_no_writer', 'Run ' . $push . ' has written steps to take back, and this installation of AlphaBridge writes none of their kinds (' . implode( ', ', $said ) . '): no way back is planned, and no step counts as taken back. Renew the licence or activate AlphaBridge Pro, then plan the way back again.' ), is_wp_error( $plan ) ? array( $plan->get_error_code(), $plan->get_error_message() ) : $plan, 'The plan of the twelve steps left, all without a writer, is refused with its own code, their kinds and the way on.' );
+		foreach ( array( 'post (wp_block) 1', 'term (category) 1', 'option (blogdescription) 1' ) as $member ) {
+			self::assertStringContainsString( $member, $plan->get_error_message(), 'A member of the list as the tools name it.' );
+		}
+		$four = array( array( 'seq' => 9, 'kind' => 'post', 'subtype' => 'wp_block' ), array( 'seq' => 7, 'kind' => 'option', 'subtype' => 'blogdescription' ), array( 'seq' => 5, 'kind' => 'post', 'subtype' => 'wp_block' ), array( 'seq' => 2, 'kind' => 'term', 'subtype' => '' ) );
+		self::assertSame( 'post (wp_block) 2, option (blogdescription) 1, term 1', ( new ReflectionMethod( \AB_MCP_Sync_Revert::class, 'kinds_left_out' ) )->invoke( null, $four ), 'Each kind once, with its number, in the order first met; without a subtype no brackets.' );
+		self::assertSame( $was, $made(), 'No run of the way back and no step of it is made.' );
 	}
 }

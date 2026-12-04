@@ -6,7 +6,7 @@
  * of the nine languages and checks the list itself instead: every key is
  * a text the code translates, under includes/sync/ (or, of branch 3, in
  * includes/class-protected-store.php and includes/class-store-budget.php; of branch 5, in
- * includes/lifecycle/class-update-guard.php and class-change-lock.php), and untranslated in
+ * includes/lifecycle/class-update-guard.php and class-change-lock.php; of branch 1 of the move, in includes/class-transfer-view.php), and untranslated in
  * all nine languages. A key text/z8b translates leaves the list in the
  * same change; the list ends empty and is removed with text/z8b.
  *
@@ -523,4 +523,7 @@ return array(
 	'Where this site answers no request any more: open the file %s where it can be reached, begin with its check that only reads, and take the section that clearly fits. Its commands check inodes and free paths, not what the files hold: confirm what the target and the backup hold apart before anything is moved; where that is unclear, no section fits, or a check does not print OK, stop.',
 	// includes/sync/class-sync-revert.php (the way back leaves out a step of a kind this installation does not write: the refusal of a call over steps that names such a step, left_out()).
 	'Step %1$d is of the kind %2$s, and this installation of AlphaBridge does not write that kind: no way back is planned, and the step does not count as taken back. Renew the licence or activate AlphaBridge Pro, then plan the way back again; or choose other steps, or leave steps out.',
+	// includes/sync/class-sync-revert.php and includes/class-transfer-view.php (what the way back says of the steps it leaves out: a run whose written steps still to take back are all of kinds this installation does not write, way_back(); the label of a pair left out on the page).
+	'Run %1$d has written steps to take back, and this installation of AlphaBridge writes none of their kinds (%2$s): no way back is planned, and no step counts as taken back. Renew the licence or activate AlphaBridge Pro, then plan the way back again.',
+	'left out (this installation of AlphaBridge does not write its kind): renew the licence or activate AlphaBridge Pro, then take this pair back here',
 );

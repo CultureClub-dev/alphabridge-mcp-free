@@ -511,6 +511,8 @@ final class AB_MCP_Sync_Revert {
 		$objects = array();
 		$shown   = array();
 		$live    = array();
+		$left    = array();
+		$shown_out = array();
 		foreach ( $steps as $step ) {
 			if ( 'write' !== $step['op'] ) {
 				continue;
@@ -555,6 +557,8 @@ final class AB_MCP_Sync_Revert {
 				return $out;
 			}
 			if ( $out ) {
+				$left[]      = array( 'seq' => (int) $step['seq'] ) + $out;
+				$shown_out[] = self::shown_left_out( $one );
 				continue;
 			}
 			if ( null !== $one['object'] ) {
@@ -570,7 +574,12 @@ final class AB_MCP_Sync_Revert {
 		// between closes a loop of parents (two categories that swapped their
 		// places; branch 9, Codex round 1, B4).
 		$items = array_reverse( $items );
-		$shown = array_reverse( $shown );
+		$shown = array_merge( array_reverse( $shown ), array_reverse( $shown_out ) );
+		$left  = array_reverse( $left );
+		if ( array() === $items && array() !== $left ) {
+			/* translators: 1: run number, 2: the kinds of the steps left out, each with its subtype in brackets where it has one and with the number of its steps, separated by commas (for example: post (wp_block) 2, option (blogdescription) 1). */
+			return new WP_Error( 'ab_mcp_sync_revert_no_writer', sprintf( __( 'Run %1$d has written steps to take back, and this installation of AlphaBridge writes none of their kinds (%2$s): no way back is planned, and no step counts as taken back. Renew the licence or activate AlphaBridge Pro, then plan the way back again.', 'alphabridge-mcp' ), (int) $run['run_id'], self::kinds_left_out( $left ) ) );
+		}
 		if ( array() === $items ) {
 			/* translators: %d: run number. */
 			return new WP_Error( 'ab_mcp_sync_revert_nothing', sprintf( __( 'Run %d has no written step to take back (none wrote, or every one was taken back already). Use wp_site_push action=status to see its steps.', 'alphabridge-mcp' ), (int) $run['run_id'] ) );
@@ -666,6 +675,42 @@ final class AB_MCP_Sync_Revert {
 		}
 		/* translators: 1: step, 2: its kind and, where it has one, its subtype in brackets, as the tools name them (for example: post (wp_block)). */
 		return new WP_Error( 'ab_mcp_sync_revert_steps', sprintf( __( 'Step %1$d is of the kind %2$s, and this installation of AlphaBridge does not write that kind: no way back is planned, and the step does not count as taken back. Renew the licence or activate AlphaBridge Pro, then plan the way back again; or choose other steps, or leave steps out.', 'alphabridge-mcp' ), (int) $step['seq'], $none['kind'] . ( '' === $none['subtype'] ? '' : ' (' . $none['subtype'] . ')' ) ) );
+	}
+
+	/**
+	 * The kinds of the steps a plan left out, as the tools say them: each
+	 * kind once, with its subtype in brackets where it has one and the
+	 * number of its steps, in the order of the list and separated by commas
+	 * (post (wp_block) 2, option (blogdescription) 1).
+	 *
+	 * @param array[] $left The steps left out, each with kind and subtype.
+	 * @return string
+	 */
+	private static function kinds_left_out( array $left ) {
+		$names = array();
+		foreach ( $left as $one ) {
+			$names[] = $one['kind'] . ( '' === $one['subtype'] ? '' : ' (' . $one['subtype'] . ')' );
+		}
+		$said = array();
+		foreach ( array_count_values( $names ) as $name => $steps ) {
+			$said[] = $name . ' ' . $steps;
+		}
+		return implode( ', ', $said );
+	}
+
+	/**
+	 * What the plan shows of a step it leaves out: the keys of a planned step as one()
+	 * gives them, the object as the journal names it (one() reads it through the
+	 * writer of its kind, and without one a name is none) and the way back «left out».
+	 *
+	 * @param array $one What one() gave of the step.
+	 * @return array
+	 */
+	private static function shown_left_out( array $one ) {
+		$shown             = $one['shown'];
+		$shown['live_ref'] = ! empty( $one['object']['live_ref'] ) ? (string) $one['object']['live_ref'] : null;
+		$shown['will']     = 'left out';
+		return $shown;
 	}
 
 	/**
