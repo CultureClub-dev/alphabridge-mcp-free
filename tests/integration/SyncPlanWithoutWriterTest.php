@@ -42,6 +42,11 @@
  *   the first step of T6 (head c95eda5): by the key post with the journal of
  *   a post, so the writer of post empties it; its step is done, no error.
  *   How the run ends is not asserted (R1).
+ * - (h) T2-5, W2, plan(): the post and the image of (b), attachment
+ *   registered by a writer that has the rules of the plan of the writer of
+ *   this plugin but shared_paths(): the plan is made without an error and
+ *   holds the image, not locked as attachment:shared_path, as with every
+ *   writer of this plugin.
  *
  * The registrations made as the engine loads are kept before each case and
  * put back after it (reflection), for the other tests of the process.
@@ -67,6 +72,7 @@ use AB_MCP_Protected_Store;
 use AB_MCP_REST_Controller;
 use AB_MCP_Staging;
 use AB_MCP_Sync_Anchor;
+use AB_MCP_Sync_Attachment_Writer;
 use AB_MCP_Sync_Engine;
 use AB_MCP_Sync_Guard;
 use AB_MCP_Sync_Import;
@@ -87,6 +93,34 @@ require_once AB_MCP_DIR . 'includes/sync/class-sync-pairs-tool.php';
 require_once AB_MCP_DIR . 'includes/sync/class-sync-report.php';
 require_once AB_MCP_DIR . 'includes/sync/class-sync-push.php';
 require_once AB_MCP_DIR . 'includes/tools/class-tools-staging.php';
+
+/**
+ * A writer of attachments as another plugin may register it (case (h), T2-5):
+ * the rules of the plan of the writer of this plugin, each handed to it, but
+ * not shared_paths().
+ */
+final class AttachmentWriterWithoutSharedPaths {
+
+	/** @return array|null As AB_MCP_Sync_Attachment_Writer::plan_lock(). */
+	public static function plan_lock( array $entry, $as_draft, callable $lock ) {
+		return AB_MCP_Sync_Attachment_Writer::plan_lock( $entry, $as_draft, $lock );
+	}
+
+	/** @return array As AB_MCP_Sync_Attachment_Writer::plan_item(). */
+	public static function plan_item( array $item, array $line ) {
+		return AB_MCP_Sync_Attachment_Writer::plan_item( $item, $line );
+	}
+
+	/** @return bool As AB_MCP_Sync_Attachment_Writer::made_in_posts(). */
+	public static function made_in_posts( array $item ) {
+		return AB_MCP_Sync_Attachment_Writer::made_in_posts( $item );
+	}
+
+	/** @return array As AB_MCP_Sync_Attachment_Writer::weak_parent(). */
+	public static function weak_parent( array $item, $n, array $made_posts ) {
+		return AB_MCP_Sync_Attachment_Writer::weak_parent( $item, $n, $made_posts );
+	}
+}
 
 final class SyncPlanWithoutWriterTest extends TestCase {
 
@@ -520,6 +554,40 @@ final class SyncPlanWithoutWriterTest extends TestCase {
 		self::assertArrayNotHasKey( 'refs', $all['objects'][0] );
 		self::assertSame( array( 'check', 'write', 'post', 'verify' ), array_column( $all['steps'], 'op' ), 'No parent step.' );
 		self::assertSame( $alone['bytes'], $all['bytes'], 'The reserve of the backup counts the post alone.' );
+	}
+
+	/**
+	 * Prüft: (h, T2-5, W2) attachment registered whole by a writer with the
+	 * rules of the plan of the writer of this plugin but shared_paths()
+	 * (AttachmentWriterWithoutSharedPaths), the other kinds by the writers of
+	 * this plugin: the plan of a new post and a new image under it is made
+	 * without an error, past the place that asks shared_paths() in plan();
+	 * the image is in it, not locked as attachment:shared_path, and the plan
+	 * has the objects and steps the writers of this plugin give it.
+	 * Sonst: a writer without the rule would break every plan with media.
+	 */
+	public function testAnAttachmentWriterWithoutTheRuleSharedPathsLetsThePlanOfAnImageBeMade(): void {
+		self::pair();
+		self::paired( self::staged() );
+		self::b( array( array( 'op' => 'update_option', 'name' => 'upload_path', 'value' => self::UPLOADS ) ) );
+		$post = self::post_b( 'post', 'tips' );
+		self::on_b( array( 'op' => 'upload', 'name' => 'bild.jpg', 'mime' => 'image/jpeg', 'image' => array( 'w' => 8, 'h' => 8, 'rgb' => array( 10, 80, 160 ) ), 'args' => array( 'post_title' => 'Bild', 'post_parent' => $post ) ) );
+		$report = self::report( self::staged() );
+		$entry  = self::entry( $report, 'post', 'post', 'tips' );
+		$bild   = self::entry( $report, 'attachment', 'attachment', '2026/10/bild.jpg' );
+		$args   = self::args( $report, array( $entry, $bild ) );
+		$with   = AB_MCP_Sync_Push::plan( $args );
+		self::assertIsArray( $with, is_wp_error( $with ) ? $with->get_error_message() : '' );
+		AB_MCP_Sync_Writers::reset();
+		foreach ( AB_MCP_Sync_Engine::WRITERS as $kind => $class ) {
+			self::assertTrue( AB_MCP_Sync_Writers::register( $kind, AB_MCP_Sync_Writers::WHOLE, 'attachment' === $kind ? AttachmentWriterWithoutSharedPaths::class : $class ), $kind );
+		}
+		self::assertSame( array( AB_MCP_Sync_Writers::WHOLE => AttachmentWriterWithoutSharedPaths::class ), AB_MCP_Sync_Writers::all()['attachment'], 'The writer of this test answers for attachment.' );
+		$plan = AB_MCP_Sync_Push::plan( $args );
+		self::assertIsArray( $plan, is_wp_error( $plan ) ? $plan->get_error_message() : '' );
+		self::assertSame( array(), $plan['locked'], 'Nothing locked: the image not as attachment:shared_path.' );
+		self::assertContains( 'attachment:' . $bild['staging']['ref'], self::order_of( $plan ), 'The image is in the plan.' );
+		self::assertSame( array( array(), self::order_of( $with ), array_column( $with['steps'], 'op' ) ), array( $with['locked'], self::order_of( $plan ), array_column( $plan['steps'], 'op' ) ), 'The objects and steps the writers of this plugin give.' );
 	}
 
 	public function testATermWithoutAWriterIsLockedAndTheOtherObjectsKeepTheirOrderWithoutADepth(): void {

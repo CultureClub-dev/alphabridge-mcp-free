@@ -8,6 +8,8 @@
  * only), as draft or not; with the writers this plugin registers, each kind
  * gives the lock or the item it gave before its rule went to its writer: a
  * type or a taxonomy the engine does not write, as draft, made by a run.
+ * A writer of menus registered without the rule exchange_lock() (T2-4, B2):
+ * order() locks the menus of an exchange with the lock of the core.
  *
  * The registrations made as the engine loads are kept before each test and
  * put back after it (reflection), for the other tests of the process.
@@ -19,7 +21,10 @@ declare( strict_types = 1 );
 
 namespace AlphaBridge\Tests;
 
+use AB_MCP_Sync_Engine;
+use AB_MCP_Sync_Kinds;
 use AB_MCP_Sync_Push;
+use AB_MCP_Sync_Said;
 use AB_MCP_Sync_Writers;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -27,6 +32,10 @@ use ReflectionMethod;
 use ReflectionProperty;
 
 require_once dirname( __DIR__ ) . '/includes/sync/class-sync-push.php';
+
+/** A writer of menus as another plugin may register it: none of the rules of the plan, so no exchange_lock() (T2-4). */
+final class MenuWriterWithoutExchangeLock {
+}
 
 final class SyncPlanLockTest extends TestCase {
 
@@ -139,5 +148,31 @@ final class SyncPlanLockTest extends TestCase {
 		}
 		self::assertStringContainsString( $want['locked'][0], $got['locked']['reason'] );
 		self::assertSame( $want['locked'][1], $got['locked']['stage'] );
+	}
+
+	/**
+	 * Prüft: (T2-4, B2) menu registered whole by a writer without the rule
+	 * exchange_lock() (MenuWriterWithoutExchangeLock), the other kinds by the
+	 * writers of this plugin: of three menus of a run, the two that take each
+	 * other's position are locked by order(), each with the lock of the core
+	 * AB_MCP_Sync_Kinds::lock( 'menu', 'position_exchange' ), and neither is
+	 * left among the items to write; the third goes on.
+	 * Sonst: an exchange of positions would write one menu halfway.
+	 */
+	public function testTwoMenusThatTakeEachOthersPositionAreLockedByTheLockOfTheCoreWhereTheirWriterHasNoRuleForIt(): void {
+		AB_MCP_Sync_Writers::reset();
+		foreach ( AB_MCP_Sync_Engine::WRITERS as $kind => $class ) {
+			self::assertTrue( AB_MCP_Sync_Writers::register( $kind, AB_MCP_Sync_Writers::WHOLE, 'menu' === $kind ? MenuWriterWithoutExchangeLock::class : $class ), $kind );
+		}
+		self::assertSame( array( AB_MCP_Sync_Writers::WHOLE => MenuWriterWithoutExchangeLock::class ), AB_MCP_Sync_Writers::all()['menu'], 'The writer of this test answers for menu.' );
+		$menu = static fn( string $ref, array $after = array() ): array => array( 'kind' => 'menu', 'subtype' => 'nav_menu', 'op' => 'update', 'staging_ref' => $ref, 'action' => 'take_over', 'refs' => array(), 'menu_after' => $after );
+		$got  = ( new ReflectionMethod( AB_MCP_Sync_Push::class, 'order' ) )->invoke( null, array( 1 => $menu( '5', array( 2 ) ), 2 => $menu( '6', array( 1 ) ), 3 => $menu( '7' ) ) );
+		self::assertSame( array( 3 ), array_keys( $got['items'] ), 'Neither menu of the exchange is left to write; the other menu goes on.' );
+		$core = AB_MCP_Sync_Kinds::lock( 'menu', 'position_exchange' );
+		$want = array();
+		foreach ( array( 1, 2 ) as $n ) {
+			$want[] = array( $n, 'menu', 'nav_menu', 'take_over', '', AB_MCP_Sync_Said::text( (string) $core['reason'] ) . ' (menu:position_exchange)', $core['stage'] );
+		}
+		self::assertSame( $want, array_map( static fn( array $one ): array => array( $one['n'], $one['kind'], $one['subtype'], $one['action'], $one['result'], $one['reason'], $one['stage'] ), $got['locked'] ), 'Both locked with the lock of the core.' );
 	}
 }

@@ -58,7 +58,12 @@
  * engine fires the action ab_mcp_sync_writers after the registration of
  * this plugin (n-eingang-aktion), and register() notes each refusal it
  * answers for refused() (n-eingang-ablehnung), both held by a fresh process
- * in SyncWritersTest. Written by hand.
+ * in SyncWritersTest. A kind registered by subtype (B2): the check before the
+ * first write asks the rule planned_parent() of the writer of the subtype of
+ * an item (n-b2-eltern, held by SyncPlanRulesTest), and the way back reads
+ * the object of a journal by the writer of its subtype (n-b2-liveref, held by
+ * SyncWriterOfTest), each mutation asks the kind with the subtype ''.
+ * Written by hand.
  *
  * Not here: n-ganz-vor-teil (of() asks the whole kind before the subtype).
  * It is equivalent while a kind is either whole or by subtype, never both
@@ -91,6 +96,8 @@ $i4   = static fn( string $test ): array => array( 'vendor/bin/phpunit', '--no-p
 $i6   = static fn( string $test ): array => array( 'vendor/bin/phpunit', '--no-progress', '-c', 'tests/integration/phpunit.xml.dist', '--filter', '/[^A-Za-z0-9_]SyncPlanWithoutWriterTest::' . $test . '( |$)/' );
 $wb   = static fn( string $test ): array => array( 'vendor/bin/phpunit', '--no-progress', '-c', 'tests/integration/phpunit.xml.dist', '--filter', '/[^A-Za-z0-9_]SyncWayBackWithoutWriterTest::' . $test . '( |$)/' );
 $wt   = static fn( string $test ): array => array( 'vendor/bin/phpunit', '--no-progress', '--filter', '/[^A-Za-z0-9_]SyncWritersTest::' . $test . '( |$)/' );
+$nct  = static fn( string $test ): array => array( 'vendor/bin/phpunit', '--no-progress', '--filter', '/[^A-Za-z0-9_]SyncPlanRulesTest::' . $test . '( |$)/' );
+$oft  = static fn( string $test ): array => array( 'vendor/bin/phpunit', '--no-progress', '--filter', '/[^A-Za-z0-9_]SyncWriterOfTest::' . $test . '( |$)/' );
 
 $sw = 'includes/sync/class-sync-writers.php';
 $en = 'includes/sync/class-sync-engine.php';
@@ -503,5 +510,23 @@ return array(
 		'replace' => "\n",
 		'run'     => $wt( 'testARegistrationAtTheActionOfAKindRegisteredAlreadyIsRefusedReadablyAndOverwritesNothing' ),
 		'expect'  => '/testARegistrationAtTheActionOfAKindRegisteredAlreadyIsRefusedReadablyAndOverwritesNothing/',
+	),
+	array(
+		'id'      => 'naht/n-b2-eltern',
+		'clause'  => 'planned_parents(): the check before the first write asks the rule planned_parent() of the writer of the subtype of an item (B2)',
+		'file'    => $en,
+		'search'  => "\t\t\t\$w = self::writer( isset( \$one['kind'] ) ? (string) \$one['kind'] : '', \$one['subtype'] ?? null );",
+		'replace' => "\t\t\t\$w = self::writer( isset( \$one['kind'] ) ? (string) \$one['kind'] : '', '' );",
+		'run'     => $nct( 'testThePlannedParentsAskTheWriterOfTheSubtypeOfEachTerm' ),
+		'expect'  => '/testThePlannedParentsAskTheWriterOfTheSubtypeOfEachTerm/',
+	),
+	array(
+		'id'      => 'naht/n-b2-liveref',
+		'clause'  => 'live_ref_of(): the way back reads the object of a journal by the writer of its subtype (B2)',
+		'file'    => $rv,
+		'search'  => "\t\t\$ref = AB_MCP_Sync_Engine::live_of( AB_MCP_Sync_Engine::writer_of( array( 'object' => \$object ) ), \$object['live_ref'] );",
+		'replace' => "\t\t\$ref = AB_MCP_Sync_Engine::live_of( AB_MCP_Sync_Engine::writer( (string) ( \$object['kind'] ?? 'post' ), '' ), \$object['live_ref'] );",
+		'run'     => $oft( 'testTheWayBackReadsTheObjectOfAJournalByTheWriterOfItsSubtype' ),
+		'expect'  => '/testTheWayBackReadsTheObjectOfAJournalByTheWriterOfItsSubtype/',
 	),
 );

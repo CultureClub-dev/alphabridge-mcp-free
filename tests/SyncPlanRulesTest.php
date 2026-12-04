@@ -14,7 +14,12 @@
  * by the rule depths() of its writer through term_depths(), no other kind
  * has one), the test the build sheet puts in the place of the integration
  * tests it named for n-nc-1265, n-nc-1273 and n-nc-1288, which do not see
- * them. With the writers this plugin registers.
+ * them. With the writers this plugin registers; but where term is registered
+ * by subtype with two writers of this test, one with the rule
+ * planned_parent() and one without (T2-6, B2): planned_parents() in the
+ * engine asks the writer of the subtype of each item. The registrations made
+ * as the engine loads are kept before each test and put back after it
+ * (reflection), for the other tests of the process.
  *
  * @package AlphaBridge_MCP
  */
@@ -23,17 +28,45 @@ declare( strict_types = 1 );
 
 namespace AlphaBridge\Tests;
 
+use AB_MCP_Sync_Engine;
 use AB_MCP_Sync_Push;
 use AB_MCP_Sync_Term_Writer;
+use AB_MCP_Sync_Writers;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use ReflectionMethod;
+use ReflectionProperty;
 use WP_Error;
 
 require_once dirname( __DIR__ ) . '/includes/sync/class-sync-push.php';
 require_once __DIR__ . '/sync-run-stubs.php';
 
+/** A writer of one subtype of term with the rule planned_parent() (T2-6): the parent 900 for each term it is asked for. */
+final class TermWriterWithPlannedParent {
+
+	/** @return int The parent of $one here. */
+	public static function planned_parent( array $one, $line, array $ctx ): int {
+		unset( $one, $line, $ctx );
+		return 900;
+	}
+}
+
+/** A writer of another subtype of term without the rule planned_parent() (T2-6). */
+final class TermWriterWithoutPlannedParent {
+}
+
 final class SyncPlanRulesTest extends TestCase {
+
+	/** @var array|null The table as the engine registered it. */
+	private $kept = null;
+
+	protected function setUp(): void {
+		$this->kept = ( new ReflectionProperty( AB_MCP_Sync_Writers::class, 'writers' ) )->getValue();
+	}
+
+	protected function tearDown(): void {
+		( new ReflectionProperty( AB_MCP_Sync_Writers::class, 'writers' ) )->setValue( null, $this->kept );
+	}
 
 	/** What the private method $name of AB_MCP_Sync_Push gives for $args. */
 	private static function push( string $name, ...$args ) {
@@ -128,5 +161,34 @@ final class SyncPlanRulesTest extends TestCase {
 		self::assertNull( AB_MCP_Sync_Term_Writer::planned_parent( $one, $line( '8' ), $ctx( array( 'term' => array( 8 => true ) ) ) ), 'A parent the run makes first.' );
 		self::assertSame( 70, AB_MCP_Sync_Term_Writer::planned_parent( $one, $line( '7' ), $ctx() ), 'The parent by its pair.' );
 		self::assertSame( 0, AB_MCP_Sync_Term_Writer::planned_parent( $one, $line( '0' ), $ctx() ), 'A root.' );
+	}
+
+	/**
+	 * Prüft: (T2-6, B2) term registered by subtype, category by a writer
+	 * with the rule planned_parent() and post_tag by one without: the check
+	 * before the first write (planned_parents() of the engine) asks the
+	 * writer of the subtype of each updated term, so the category has the
+	 * parent the rule of its writer gives, and the tag has none.
+	 * Sonst: for a kind registered by subtype (templates, navigation) the
+	 * rule of a wrong writer or of none would hold after the move.
+	 */
+	public function testThePlannedParentsAskTheWriterOfTheSubtypeOfEachTerm(): void {
+		AB_MCP_Sync_Writers::reset();
+		self::assertTrue( AB_MCP_Sync_Writers::register( 'term', array( 'category' ), TermWriterWithPlannedParent::class ) );
+		self::assertTrue( AB_MCP_Sync_Writers::register( 'term', array( 'post_tag' ), TermWriterWithoutPlannedParent::class ) );
+		self::assertSame( array( 'category' => TermWriterWithPlannedParent::class, 'post_tag' => TermWriterWithoutPlannedParent::class ), AB_MCP_Sync_Writers::all()['term'] );
+		$items = array(
+			1 => array( 'op' => 'update', 'live_ref' => '34', 'staging_hash' => 'h5' ) + self::item( 'term', 'category', '5' ),
+			2 => array( 'op' => 'update', 'live_ref' => '35', 'staging_hash' => 'h6' ) + self::item( 'term', 'post_tag', '6' ),
+		);
+		$lines = array(
+			'lines' => array(
+				"term\0" . '5' => array( 'hash' => 'h5' ),
+				"term\0" . '6' => array( 'hash' => 'h6' ),
+			),
+			'held'  => array(),
+		);
+		$got   = ( new ReflectionMethod( AB_MCP_Sync_Engine::class, 'planned_parents' ) )->invoke( null, $items, $lines, array() );
+		self::assertSame( array( 34 => 900 ), $got, 'The category by the rule of the writer of its subtype; the tag, whose writer has none, without.' );
 	}
 }
