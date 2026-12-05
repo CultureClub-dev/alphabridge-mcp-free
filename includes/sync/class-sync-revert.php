@@ -701,21 +701,15 @@ final class AB_MCP_Sync_Revert {
 	 * The kinds of the steps a plan left out, as the tools say them: each
 	 * kind once, with its subtype in brackets where it has one and the
 	 * number of its steps, in the order of the list and separated by commas
-	 * (post (wp_block) 2, option (blogdescription) 1).
+	 * (post (wp_block) 2, option (blogdescription) 1). The engine says them
+	 * (AB_MCP_Sync_Engine::kinds_left_out()), as the end of a way back that
+	 * left steps out names them too.
 	 *
 	 * @param array[] $left The steps left out, each with kind and subtype.
 	 * @return string
 	 */
 	private static function kinds_left_out( array $left ) {
-		$names = array();
-		foreach ( $left as $one ) {
-			$names[] = $one['kind'] . ( '' === $one['subtype'] ? '' : ' (' . $one['subtype'] . ')' );
-		}
-		$said = array();
-		foreach ( array_count_values( $names ) as $name => $steps ) {
-			$said[] = $name . ' ' . $steps;
-		}
-		return implode( ', ', $said );
+		return AB_MCP_Sync_Engine::kinds_left_out( $left );
 	}
 
 	/**

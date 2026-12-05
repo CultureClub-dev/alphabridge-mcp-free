@@ -3335,7 +3335,8 @@ final class AB_MCP_Sync_Engine {
 
 	/**
 	 * Close a run of the way back: reverted where every step went back and
-	 * nothing is left, else with findings (rests, unclear parts). Under the
+	 * nothing is left, else with findings (rests, unclear parts, a step the
+	 * way back left out: left_out_of()). Under the
 	 * lock of the call (next()), and only once no step of the way back is
 	 * planned or begun: the booking given back and the clean-up of the store
 	 * never run beside a step that still reads its backup (GitHub Codex
@@ -3351,7 +3352,9 @@ final class AB_MCP_Sync_Engine {
 		if ( is_wp_error( $steps ) ) {
 			return $steps;
 		}
-		$clean = true;
+		// A step the way back left out is not taken back, so the run does
+		// not close as reverted (T4-9, P1 of the steering).
+		$clean = array() === self::left_out_of( $run, $steps );
 		foreach ( $steps as $step ) {
 			if ( 'revert' !== $step['op'] ) {
 				continue;
@@ -3375,10 +3378,108 @@ final class AB_MCP_Sync_Engine {
 	}
 
 	/**
+	 * The write steps a way back left out (T4-9, P1 of the steering): its
+	 * plan took no step for them because this installation writes none of
+	 * their kinds (AB_MCP_Sync_Revert::left_out()), so none of them is taken
+	 * back. A run of its own (type revert): the steps its plan keeps as
+	 * left_out. The way back of the same run, whose plan is that of the run
+	 * that wrote: each step that wrote (as AB_MCP_Sync_Revert::one() reads
+	 * it) that no step of the way back names and whose kind no writer of
+	 * this installation writes now (unwritten()); none for a run of the code
+	 * and for a run that has no step of the way back. Each with seq, kind
+	 * and subtype, from the last step to the first. Bounds of the same run:
+	 * a writer registered again between the beginning and the end of its
+	 * way back hides the step; a way back over steps names, at its end, a
+	 * step it was not asked for whose kind has no writer as left out.
+	 *
+	 * @param array      $run   A run of the way back: its own, or the same run.
+	 * @param array|null $steps Its steps; null to read them.
+	 * @return array[]|WP_Error
+	 */
+	public static function left_out_of( array $run, $steps = null ) {
+		$plan = is_array( $run['plan'] ?? null ) ? $run['plan'] : array();
+		if ( 'revert' === $run['type'] ) {
+			return isset( $plan['left_out'] ) && is_array( $plan['left_out'] ) ? array_values( $plan['left_out'] ) : array();
+		}
+		if ( array_key_exists( 'code', $plan ) ) {
+			return array();
+		}
+		$steps = null === $steps ? AB_MCP_Sync_Run::steps( (int) $run['run_id'] ) : $steps;
+		if ( is_wp_error( $steps ) ) {
+			return $steps;
+		}
+		$named = array();
+		$wrote = array();
+		foreach ( $steps as $step ) {
+			if ( 'revert' === $step['op'] ) {
+				$named[ (int) ( is_array( $step['parts'] ) ? ( $step['parts']['forward_seq'] ?? 0 ) : 0 ) ] = true;
+				continue;
+			}
+			$journal = 'write' === $step['op'] && is_array( $step['parts'] ) && isset( $step['parts']['object'] ) && is_array( $step['parts']['object'] ) ? $step['parts'] : null;
+			if ( null !== $journal && ! in_array( $step['state'], array( 'planned', 'skipped' ), true ) && is_array( $journal['backup'] ?? null ) && ( 'create' !== ( $journal['object']['op'] ?? null ) || null !== ( $journal['object']['live_ref'] ?? null ) ) ) {
+				$wrote[ (int) $step['seq'] ] = $journal['object'];
+			}
+		}
+		$left = array();
+		foreach ( array() === $named ? array() : $wrote as $seq => $object ) {
+			$none = isset( $named[ $seq ] ) ? null : self::unwritten( array( 'object' => $object ) );
+			if ( null !== $none ) {
+				$left[] = array( 'seq' => $seq ) + $none;
+			}
+		}
+		return array_reverse( $left );
+	}
+
+	/**
+	 * The kinds of the steps a plan left out, as the tools say them: each
+	 * kind once, with its subtype in brackets where it has one and the
+	 * number of its steps, in the order of the list and separated by commas
+	 * (post (wp_block) 2, option (blogdescription) 1). Said by the plan of
+	 * the way back (AB_MCP_Sync_Revert) and by its end (left_out_note()).
+	 *
+	 * @param array[] $left The steps left out, each with kind and subtype.
+	 * @return string
+	 */
+	public static function kinds_left_out( array $left ) {
+		$names = array();
+		foreach ( $left as $one ) {
+			$names[] = $one['kind'] . ( '' === $one['subtype'] ? '' : ' (' . $one['subtype'] . ')' );
+		}
+		$said = array();
+		foreach ( array_count_values( $names ) as $name => $steps ) {
+			$said[] = $name . ' ' . $steps;
+		}
+		return implode( ', ', $said );
+	}
+
+	/**
+	 * What the end of a way back says of the steps it left out
+	 * (left_out_of()): their number, the run that wrote them, their seqs and
+	 * kinds, that they stay open, and the way on; '' where it left none out
+	 * or its steps cannot be read. The closing answer of the tool
+	 * (closed_note()) and the page (AB_MCP_Transfer::go_on()) end with it.
+	 *
+	 * @param array $run A run of the way back: its own, or the same run.
+	 * @return string
+	 */
+	public static function left_out_note( array $run ) {
+		$left = self::left_out_of( $run );
+		if ( is_wp_error( $left ) || array() === $left ) {
+			return '';
+		}
+		$wrote = 'revert' === $run['type'] ? (int) ( $run['plan']['reverts'][0] ?? 0 ) : (int) $run['run_id'];
+		$seqs  = implode( ', ', array_map( static fn( array $one ): string => (string) (int) $one['seq'], $left ) );
+		/* translators: 1: number of steps left out, 2: the run that wrote them, 3: their step numbers, separated by commas, 4: their kinds, each with its subtype in brackets where it has one and with the number of its steps, separated by commas (for example: term (category) 1). */
+		return sprintf( _n( 'The way back left %1$d step of run %2$d out (step %3$s: %4$s): this installation of AlphaBridge does not write its kind. It is not taken back and stays open; renew the licence or activate AlphaBridge Pro, then plan its way back again.', 'The way back left %1$d steps of run %2$d out (steps %3$s: %4$s): this installation of AlphaBridge does not write their kinds. They are not taken back and stay open; renew the licence or activate AlphaBridge Pro, then plan their way back again.', count( $left ), 'alphabridge-mcp' ), count( $left ), $wrote, $seqs, self::kinds_left_out( $left ) );
+	}
+
+	/**
 	 * What the close of a way back says: reverted, or with findings, naming
 	 * the steps of the way back that stayed as they are (unclear: the
-	 * interruption, a part changed since, an object that deviated; failed)
-	 * and the rests. It says nothing of their pairs: a step that left its
+	 * interruption, a part changed since, an object that deviated; failed),
+	 * the rests and the steps the way back left out (left_out_note(), with
+	 * the way on; where it names nothing else, without the sentence on the
+	 * objects to check). It says nothing of their pairs: a step that left its
 	 * pair unclear says so in its own answer (pair_back(), restored() of the
 	 * swap, the way back led on), and a step that failed leaves its pair as
 	 * it was (G2, the steering 16.11. 23:26).
@@ -3411,7 +3512,13 @@ final class AB_MCP_Sync_Engine {
 			/* translators: %d: number of new objects that stay as rests. */
 			$out[] = sprintf( _n( '%d new object stays as a rest (named in rests).', '%d new objects stay as rests (named in rests).', $rests, 'alphabridge-mcp' ), $rests );
 		}
-		$out[] = __( 'Check those objects in wp-admin (each part left names its value before); remove a rest by hand where it should go.', 'alphabridge-mcp' );
+		$open = self::left_out_note( $run );
+		if ( array() !== $stayed || $rests > 0 || '' === $open ) {
+			$out[] = __( 'Check those objects in wp-admin (each part left names its value before); remove a rest by hand where it should go.', 'alphabridge-mcp' );
+		}
+		if ( '' !== $open ) {
+			$out[] = $open;
+		}
 		return implode( ' ', $out );
 	}
 

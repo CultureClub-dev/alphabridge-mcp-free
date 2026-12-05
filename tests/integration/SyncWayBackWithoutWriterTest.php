@@ -95,8 +95,10 @@
  * its own. R2 (the seam, first step), how a way back led on plans and ends
  * such steps, stays open; a case that reads a plan, preview or end only
  * to go on names it.
- * Open as well: the end of a way back that left steps out (closed as
- * reverted, the page says taken back), and the way back in the same run.
+ * The end of a way back that left steps out, a run of its own or the way
+ * back in the same run, is no longer open (T4-9): it closes with findings,
+ * and the page and the tool name the steps left out as open, with the way
+ * on (AB_MCP_Sync_Engine::left_out_of(), left_out_note()).
  *
  * @package AlphaBridge_MCP
  */
@@ -1294,8 +1296,10 @@ final class SyncWayBackWithoutWriterTest extends TestCase {
 	 * Sonst: the end, the page and the continuation would not find the steps
 	 * left out in the plan, and the beginning would not say that it leaves
 	 * twelve steps where they are.
-	 * Not asserted (open): the state as such a way back closes and the
-	 * sentence of the page after it; the way back in the same run.
+	 * Not asserted here: the state as such a way back closes and the
+	 * sentence of the page after it, and the way back in the same run; T4-9
+	 * holds them (testAWayBackOfItsOwnThatLeftAStepOut…,
+	 * testAWayBackOfTheSameRunThatLeftAStepOut…).
 	 */
 	public function testAWayBackThatLeavesStepsOutKeepsThemInItsPlanAndSaysSoAsItBegins(): void {
 		global $wpdb;
