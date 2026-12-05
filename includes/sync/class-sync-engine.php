@@ -4231,9 +4231,7 @@ final class AB_MCP_Sync_Engine {
 // forward way and of its planning (as AB_MCP_Sync_Code_Ops admits the one of
 // its way back); none asks the registration.
 require_once __DIR__ . '/class-sync-post-writer.php';
-require_once __DIR__ . '/class-sync-term-writer.php';
 require_once __DIR__ . '/class-sync-attachment-writer.php';
-require_once __DIR__ . '/class-sync-menu-writer.php';
 require_once __DIR__ . '/class-sync-widget-area-writer.php';
 require_once __DIR__ . '/class-sync-css-writer.php';
 require_once __DIR__ . '/class-sync-option-writer.php';

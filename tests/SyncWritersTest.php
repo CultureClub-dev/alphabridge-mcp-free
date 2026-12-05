@@ -54,7 +54,7 @@ final class SyncWritersTest extends TestCase {
 		'option'      => 'AB_MCP_Sync_Option_Writer',
 	);
 
-	/** The subtypes plan and journal carry: Post_Writer::TYPES, Term_Writer::TAXONOMIES, the fixed ones, '' and a foreign one. */
+	/** The subtypes plan and journal carry: Post_Writer::TYPES, the taxonomies of the term writer in Pro, the fixed ones, '' and a foreign one. */
 	private const SUBTYPES = array( 'post', 'page', 'wp_block', 'wp_template', 'wp_template_part', 'wp_global_styles', 'wp_navigation', 'category', 'post_tag', 'wp_pattern_category', 'nav_menu', 'nav_menu_item', 'attachment', 'custom_css', 'widget_area', '', 'no_such_type' );
 
 	private const PW = 'AB_MCP_Sync_Post_Writer';

@@ -323,35 +323,6 @@ final class SyncRunTest extends TestCase {
 		AB_MCP_Sync_Resources::$time  = null;
 		AB_MCP_Sync_Run::$clock       = null;
 		$GLOBALS['ab_test_multisite'] = false;
-		if ( null !== $this->writers ) {
-			( new \ReflectionProperty( \AB_MCP_Sync_Writers::class, 'writers' ) )->setValue( null, $this->writers );
-			$this->writers = null;
-		}
-	}
-
-	/** @var array|null The table of the writers before term_writer(), put back by tearDown(). */
-	private $writers = null;
-
-	/**
-	 * The term writer of this plugin registered for the kind term, for a
-	 * case that holds a rule of that writer: this plugin no longer registers
-	 * the kind, another plugin registers it at the action
-	 * ab_mcp_sync_writers. tearDown() puts the table back.
-	 */
-	private function term_writer(): void {
-		$this->writers = ( new \ReflectionProperty( \AB_MCP_Sync_Writers::class, 'writers' ) )->getValue();
-		self::assertTrue( \AB_MCP_Sync_Writers::register( 'term', \AB_MCP_Sync_Writers::WHOLE, \AB_MCP_Sync_Term_Writer::class ) );
-	}
-
-	/**
-	 * The menu writer of this plugin registered for the kind menu, for a
-	 * case that holds a rule of that writer: this plugin no longer registers
-	 * the kind, another plugin registers it at the action
-	 * ab_mcp_sync_writers. tearDown() puts the table back.
-	 */
-	private function menu_writer(): void {
-		$this->writers = ( new \ReflectionProperty( \AB_MCP_Sync_Writers::class, 'writers' ) )->getValue();
-		self::assertTrue( \AB_MCP_Sync_Writers::register( 'menu', \AB_MCP_Sync_Writers::WHOLE, \AB_MCP_Sync_Menu_Writer::class ) );
 	}
 
 	private static function def( string $name ): array {
@@ -2973,32 +2944,6 @@ final class SyncRunTest extends TestCase {
 		self::assertSame( array(), $got['locked'] );
 	}
 
-	public function testTheOrderOfThePartsOfEachKindIsWhatTheTokensCover(): void {
-		$this->menu_writer();
-		// Codex round 1 of branch 11, C2: the tokens of a plan and of a way
-		// back cover the order in which the parts of each kind go back.
-		self::assertSame(
-			array(
-				'menu'        => array( 'row', 'meta:', 'location:' ),
-				'post'        => array( 'row', 'meta:', 'terms:' ),
-				'widget_area' => array( 'instance:', 'row' ),
-			),
-			AB_MCP_Sync_Engine::part_orders( array( 'widget_area', 'menu', 'post', 'menu' ) )
-		);
-		self::assertSame( array( 'row', 'meta:', 'terms:' ), AB_MCP_Sync_Engine::part_order( null ), 'A kind without an order of its own.' );
-		// The way back binds the orders of the kinds of its journals (Codex
-		// round 2 of branch 11, C4); a journal of branch 8 without a kind is
-		// of a post.
-		self::assertSame(
-			array(
-				'menu'        => array( 'row', 'meta:', 'location:' ),
-				'post'        => array( 'row', 'meta:', 'terms:' ),
-				'widget_area' => array( 'instance:', 'row' ),
-			),
-			\AB_MCP_Sync_Revert::part_orders_of( array( array( 'kind' => 'widget_area' ), array( 'kind' => 'menu' ), array( 'op' => 'update' ) ) )
-		);
-	}
-
 	public function testAMenuThatTakesThePositionOfAnotherMenuOfTheRunComesAfterItAndAnExchangeIsLocked(): void {
 		// Codex round 1 of branch 11, B2: the positions are fields of one
 		// row, the form of each menu names them. A menu that takes a position
@@ -3019,53 +2964,6 @@ final class SyncRunTest extends TestCase {
 			self::assertStringContainsString( '(menu:position_exchange)', $one['reason'] );
 			self::assertSame( 'Z8d', $one['stage'] );
 		}
-	}
-
-	public function testTheTermsOfARunAreWrittenFromTheRootOfTheTreeItLeavesDown(): void {
-		// Codex rounds 1 and 2 on branch 9, B4: the term steps of a run are
-		// ordered by the depth of their term in the tree the run leaves (the
-		// parents here, the terms of the run with the parents it gives
-		// them), ancestors first, the same depth by the report. Here A 11
-		// is the root, B 12 under A, C 13 under B; on staging B is the
-		// root, C under B, A under C: only A and B change. A comes after B
-		// (depth 2: under C, which stays under B), though the report names
-		// A first and C has no step. The order is no dependency: nothing
-		// waits on the step of a parent (an unchanged child that only
-		// changes its description runs whatever its parent does).
-		$this->term_writer();
-		$GLOBALS['ab_test_parents'] = array( 11 => 0, 12 => 11, 13 => 12 );
-		$mapped                     = static fn( string $staging ): ?int => array( '1' => 11, '2' => 12, '3' => 13 )[ $staging ] ?? null;
-		$depths                     = new ReflectionMethod( AB_MCP_Sync_Push::class, 'term_depths' );
-		$items                      = array(
-			1 => array( 'kind' => 'term', 'subtype' => 'category', 'op' => 'update', 'staging_ref' => '1', 'live_ref' => '11', 'action' => 'take_over', 'refs' => array( array( 'term', '3' ) ), 'parent_ref' => '3' ),
-			2 => array( 'kind' => 'term', 'subtype' => 'category', 'op' => 'update', 'staging_ref' => '2', 'live_ref' => '12', 'action' => 'take_over', 'refs' => array() ),
-			3 => array( 'kind' => 'post', 'subtype' => 'post', 'op' => 'update', 'staging_ref' => '9', 'live_ref' => '90', 'action' => 'take_over', 'refs' => array( array( 'term', '1' ) ) ),
-		);
-		self::assertSame( array( 1 => 2, 2 => 0 ), $depths->invoke( null, $items, $mapped ) );
-		foreach ( $depths->invoke( null, $items, $mapped ) as $n => $depth ) {
-			$items[ $n ]['depth'] = $depth;
-		}
-		$order = new ReflectionMethod( AB_MCP_Sync_Push::class, 'order' );
-		$got   = $order->invoke( null, $items );
-		self::assertSame( array( 2, 1, 3 ), array_keys( $got['items'] ), 'B first, then A; the terms before the other objects.' );
-		self::assertSame( array(), $got['items'][1]['depends_on'], 'No dependency on the step of the parent.' );
-		self::assertSame( array(), $got['locked'] );
-		// Two categories that swap their places: the one that leaves first.
-		$GLOBALS['ab_test_parents'] = array( 11 => 0, 12 => 11 );
-		$swap                       = array(
-			1 => array( 'kind' => 'term', 'subtype' => 'category', 'op' => 'update', 'staging_ref' => '1', 'live_ref' => '11', 'action' => 'take_over', 'refs' => array( array( 'term', '2' ) ), 'parent_ref' => '2' ),
-			2 => array( 'kind' => 'term', 'subtype' => 'category', 'op' => 'update', 'staging_ref' => '2', 'live_ref' => '12', 'action' => 'take_over', 'refs' => array() ),
-		);
-		self::assertSame( array( 1 => 1, 2 => 0 ), $depths->invoke( null, $swap, $mapped ) );
-		// A new term under a new parent: a node of its own, below it; a
-		// parent without a pair ends the walk.
-		$new = array(
-			1 => array( 'kind' => 'term', 'subtype' => 'category', 'op' => 'create', 'staging_ref' => '5', 'action' => 'create', 'refs' => array( array( 'term', '6' ) ), 'parent_ref' => '6' ),
-			2 => array( 'kind' => 'term', 'subtype' => 'category', 'op' => 'create', 'staging_ref' => '6', 'action' => 'create', 'refs' => array( array( 'term', '1' ) ), 'parent_ref' => '1' ),
-			3 => array( 'kind' => 'term', 'subtype' => 'category', 'op' => 'create', 'staging_ref' => '7', 'action' => 'create', 'refs' => array( array( 'term', '8' ) ), 'parent_ref' => '8' ),
-		);
-		self::assertSame( array( 1 => 2, 2 => 1, 3 => 0 ), $depths->invoke( null, $new, $mapped ), 'Under 6, which goes under A 11, a root here; 8 has no pair.' );
-		unset( $GLOBALS['ab_test_parents'] );
 	}
 
 	public function testAStepOfARunWhosePlanDoesNotReadBackIsJudgedAsNeitherCodeNorObject(): void {

@@ -7,7 +7,10 @@
  * (Z8d), also a kind of the engine whose writer is not registered (here
  * only), as draft or not; with the writers this plugin registers, each kind
  * gives the lock or the item it gave before its rule went to its writer: a
- * type or a taxonomy the engine does not write, as draft, made by a run.
+ * type the engine does not write, as draft, made by a run; term, menu and
+ * menu_item by classes of this test without rules (the rules of their
+ * writers, a taxonomy not written and a menu or a menu item as draft, are
+ * tested in Pro).
  * A writer of menus registered without the rule exchange_lock() (T2-4, B2):
  * order() locks the menus of an exchange with the lock of the core.
  *
@@ -35,6 +38,18 @@ require_once dirname( __DIR__ ) . '/includes/sync/class-sync-push.php';
 
 /** A writer of menus as another plugin may register it: none of the rules of the plan, so no exchange_lock() (T2-4). */
 final class MenuWriterWithoutExchangeLock {
+}
+
+/** A class of this test in the place of the term writer, which is in Pro: no rule of the plan. */
+final class TermWriterOfTheRules {
+}
+
+/** A class of this test in the place of the menu writer, which is in Pro: no rule of the plan. */
+final class MenuWriterOfTheRules {
+}
+
+/** A class of this test in the place of the menu item writer, which is in Pro: no rule of the plan. */
+final class MenuItemWriterOfTheRules {
 }
 
 final class SyncPlanLockTest extends TestCase {
@@ -71,14 +86,14 @@ final class SyncPlanLockTest extends TestCase {
 		return ( new ReflectionMethod( AB_MCP_Sync_Push::class, 'verdict' ) )->invoke( null, $entry, null, $draft, false );
 	}
 
-	/** Each kind of AB_MCP_Sync_Engine::WRITERS at f69155e, written out: a subtype it writes, its writer (term since registered by another plugin, at the action). */
+	/** Each kind of AB_MCP_Sync_Engine::WRITERS at f69155e, written out: a subtype it writes, its writer (term, menu and menu_item a class of this test: their writers are in Pro, registered by another plugin at the action). */
 	public static function kinds(): array {
 		return array(
 			'post'        => array( 'post', 'page', 'AB_MCP_Sync_Post_Writer' ),
-			'term'        => array( 'term', 'category', 'AB_MCP_Sync_Term_Writer' ),
+			'term'        => array( 'term', 'category', TermWriterOfTheRules::class ),
 			'attachment'  => array( 'attachment', 'attachment', 'AB_MCP_Sync_Attachment_Writer' ),
-			'menu'        => array( 'menu', '', 'AB_MCP_Sync_Menu_Writer' ),
-			'menu_item'   => array( 'menu_item', '', 'AB_MCP_Sync_Menu_Item_Writer' ),
+			'menu'        => array( 'menu', '', MenuWriterOfTheRules::class ),
+			'menu_item'   => array( 'menu_item', '', MenuItemWriterOfTheRules::class ),
 			'widget_area' => array( 'widget_area', '', 'AB_MCP_Sync_Widget_Area_Writer' ),
 			'custom_css'  => array( 'custom_css', '', 'AB_MCP_Sync_Css_Writer' ),
 			'option'      => array( 'option', '', 'AB_MCP_Sync_Option_Writer' ),
@@ -127,7 +142,6 @@ final class SyncPlanLockTest extends TestCase {
 			'a new page as draft'       => array( self::MADE, true, array( 'item' => array( 'post', 'create' ) ) ),
 			'a type it does not write'  => array( array( 'subtype' => 'product' ), false, array( 'locked' => array( 'The engine of the kind post writes the types post, page, wp_block, wp_template, wp_template_part, wp_global_styles, wp_navigation; the type product waits for its field schema.', 'Z8d' ) ) ),
 			'a category'                => array( array( 'kind' => 'term', 'subtype' => 'category' ), false, array( 'item' => array( 'term', 'update' ) ) ),
-			'a taxonomy it does not write' => array( array( 'kind' => 'term', 'subtype' => 'genre' ), false, array( 'locked' => array( 'The engine of the kind term writes the terms of category, post_tag, wp_pattern_category; the taxonomy genre waits for its classification.', 'Z8d' ) ) ),
 			'an attachment'             => array( array( 'kind' => 'attachment', 'subtype' => 'attachment' ), false, array( 'item' => array( 'attachment', 'update' ) ) ),
 			'an attachment as draft'    => array( array( 'kind' => 'attachment', 'subtype' => 'attachment' ), true, array( 'locked' => array( 'An attachment has no status draft: leave it out of as_draft.', null ) ) ),
 		);
@@ -139,6 +153,9 @@ final class SyncPlanLockTest extends TestCase {
 			$cases[ $kind . ' as draft' ] = array( $entry, true, array( 'locked' => array( 'A ' . $kind . ' has no status draft: leave it out of as_draft.', null ) ) );
 			$cases[ 'a new ' . $kind ]    = array( self::MADE + $entry, false, null === $key ? array( 'item' => array( $kind, 'create' ) ) : array( 'locked' => array( '(' . $key . ')', 'Z8d' ) ) );
 		}
+		// A menu and a menu item as draft are locked by the rule of their
+		// writer, which is in Pro: tested there with these two cases.
+		unset( $cases['menu as draft'], $cases['menu_item as draft'] );
 		return $cases;
 	}
 
@@ -146,10 +163,10 @@ final class SyncPlanLockTest extends TestCase {
 	public function testWithTheWritersOfThisPluginEachKindGivesTheLockOrTheItemOfBefore( array $over, bool $draft, array $want ): void {
 		$kind = $over['kind'] ?? null;
 		if ( in_array( $kind, array( 'term', 'menu', 'menu_item' ), true ) ) {
-			// The rules of a term, a menu and a menu item are their writers':
-			// this plugin no longer registers these kinds, another plugin
-			// registers their writers at the action ab_mcp_sync_writers
-			// (tearDown() puts the table back).
+			// This plugin no longer registers these kinds, another plugin
+			// registers their writers at the action ab_mcp_sync_writers: a
+			// class of this test without rules in their place, the rules of
+			// the writers are tested in Pro (tearDown() puts the table back).
 			self::assertTrue( AB_MCP_Sync_Writers::register( $kind, AB_MCP_Sync_Writers::WHOLE, self::kinds()[ $kind ][2] ) );
 		}
 		$got = self::verdict( $over, $draft );
