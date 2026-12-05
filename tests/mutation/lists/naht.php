@@ -10,9 +10,10 @@
  * locks a kind without a writer (n-verdict); plan() asks the rules
  * made_in_posts() and weak_parent() of a writer (N-c no. 2 and 3), and
  * absent_identity() (no. 4); order() asks first_by_depth() (no. 5);
- * term_depths() asks depths() (no. 6 to 8), whose node, given parent and
- * depth the counter-probes n-nc-1265, n-nc-1273 and n-nc-1288 change in the
- * rule of the term writer. T4: run_write() and written() ask the forward
+ * term_depths() asks depths() (no. 6 to 8). The counter-probes of the rules
+ * planned_parent() and depths() of the term writer (n-nc-854, n-nc-1265,
+ * n-nc-1273, n-nc-1288) left this list with the kind term (branch 4 of the
+ * move). T4: run_write() and written() ask the forward
  * entrance of the engine (n-code-vor, n-code-pruefung), plan() the one of the
  * planning in Push (n-plan-code). T5: begin() with the entrance of the
  * planning gives it the refusal of the packages as a closure, not made as an
@@ -90,7 +91,6 @@ $unit = array( 'vendor/bin/phpunit', '--no-progress', '--filter', 'SyncWritersTe
 $of   = array( 'vendor/bin/phpunit', '--no-progress', '--filter', 'SyncWriterOfTest' );
 $rule = array( 'vendor/bin/phpunit', '--no-progress', '--filter', 'SyncPlanLockTest' );
 $nc   = array( 'vendor/bin/phpunit', '--no-progress', '--filter', 'SyncPlanRulesTest' );
-$swap = array( 'vendor/bin/phpunit', '--no-progress', '-c', 'tests/integration/phpunit.xml.dist', '--filter', '/[^A-Za-z0-9_]SyncContentTest::testTwoCategoriesThatSwapTheirPlacesGoOverAndBackAndAnOrdinaryMoveGoesAsWell( |$)/' );
 $clip = array( 'vendor/bin/phpunit', '--no-progress', '-c', 'tests/integration/phpunit.xml.dist', '--filter', '/[^A-Za-z0-9_]SyncMediaTest::testANewVideoWithANewPosterImageThatHangsUnderItGoesOverAndBack( |$)/' );
 $i4   = static fn( string $test ): array => array( 'vendor/bin/phpunit', '--no-progress', '-c', 'tests/integration/phpunit.xml.dist', '--filter', '/[^A-Za-z0-9_]SyncCodeWithoutEntranceTest::' . $test . '( |$)/' );
 $i6   = static fn( string $test ): array => array( 'vendor/bin/phpunit', '--no-progress', '-c', 'tests/integration/phpunit.xml.dist', '--filter', '/[^A-Za-z0-9_]SyncPlanWithoutWriterTest::' . $test . '( |$)/' );
@@ -102,7 +102,6 @@ $oft  = static fn( string $test ): array => array( 'vendor/bin/phpunit', '--no-p
 $sw = 'includes/sync/class-sync-writers.php';
 $en = 'includes/sync/class-sync-engine.php';
 $pu = 'includes/sync/class-sync-push.php';
-$tw = 'includes/sync/class-sync-term-writer.php';
 $rv = 'includes/sync/class-sync-revert.php';
 
 return array(
@@ -188,15 +187,6 @@ return array(
 		'expect'  => '/testAJournalOfAKindRegisteredBySubtypeGivesTheClassOfItsSubtype/',
 	),
 	array(
-		'id'      => 'naht/n-nc-854',
-		'clause'  => 'planned_parents(): the check asks the rule planned_parent() of the writer of the kind',
-		'file'    => $en,
-		'search'  => "\t\t\tif ( ! self::has_rule( \$w, 'planned_parent' ) || 'update' !== ( isset( \$one['op'] ) ? (string) \$one['op'] : '' ) ) {",
-		'replace' => "\t\t\tif ( true || 'update' !== ( isset( \$one['op'] ) ? (string) \$one['op'] : '' ) ) {",
-		'run'     => $swap,
-		'expect'  => '/testTwoCategoriesThatSwapTheirPlacesGoOverAndBackAndAnOrdinaryMoveGoesAsWell/',
-	),
-	array(
 		'id'      => 'naht/n-verdict',
 		'clause'  => 'verdict(): an entry of a kind without a writer is locked with the sentence of the core',
 		'file'    => $pu,
@@ -240,33 +230,6 @@ return array(
 		'replace' => "\t\t\t\t\tif ( null !== ( \$first = null ) ) {",
 		'run'     => $nc,
 		'expect'  => '/testTheTermsComeFirstInTheOrderByTheirDepth/',
-	),
-	array(
-		'id'      => 'naht/n-nc-1265',
-		'clause'  => 'depths(): a term the run updates is a node of this site, by the rule depths() of the term writer',
-		'file'    => $tw,
-		'search'  => "\t\t\t\t\$node_of[ (string) \$item['staging_ref'] ] = 'update' === \$item['op'] ? 'l:' . (int) \$item['live_ref'] : 'n:' . (string) \$item['staging_ref'];",
-		'replace' => "\t\t\t\t\$node_of[ (string) \$item['staging_ref'] ] = 'n:' . (string) \$item['staging_ref'];",
-		'run'     => $nc,
-		'expect'  => '/testTheDepthOfATermInTheTreeTheRunLeavesIsByTheRuleOfItsWriter/',
-	),
-	array(
-		'id'      => 'naht/n-nc-1273',
-		'clause'  => 'depths(): a term of the run stands under the parent the run gives it, by the rule depths() of the term writer',
-		'file'    => $tw,
-		'search'  => "\t\t\tif ( ! isset( \$item['parent_ref'] ) ) {",
-		'replace' => "\t\t\tif ( true ) {",
-		'run'     => $nc,
-		'expect'  => '/testTheDepthOfATermInTheTreeTheRunLeavesIsByTheRuleOfItsWriter/',
-	),
-	array(
-		'id'      => 'naht/n-nc-1288',
-		'clause'  => 'depths(): the depth of each term in the tree the run leaves, by the rule depths() of the term writer',
-		'file'    => $tw,
-		'search'  => "\t\t\t\$out[ \$n ] = \$depth;",
-		'replace' => "\t\t\t\$out[ \$n ] = 0;",
-		'run'     => $nc,
-		'expect'  => '/testTheDepthOfATermInTheTreeTheRunLeavesIsByTheRuleOfItsWriter/',
 	),
 	array(
 		'id'      => 'naht/n-code-vor',

@@ -1361,15 +1361,6 @@ return array(
 		'expect'  => '/testEveryWriterWritesNothingWhereAHookOfItsRightChangesItsOwnFieldRightBeforeTheCall/',
 	),
 	array(
-		'id'      => 'struktur/a6f-term-meta',
-		'clause'  => 'write_part(): a meta key of a term through the helper (A6)',
-		'file'    => $tw,
-		'search'  => "\t\t\tnull === \$whole ? self::class : (string) \$whole,\n\t\t\t(int) \$live_id,\n\t\t\t\$pre,",
-		'replace' => "\t\t\tnull === \$whole ? self::class : (string) \$whole,\n\t\t\tnull,\n\t\t\t\$pre,",
-		'run'     => $unit( 'SyncTermWriterTest', 'testTheRowOfATermIsWrittenThroughTheCoreAndAnIdWordPressGaveBackIsNotTheStepsOwn' ),
-		'expect'  => '/testTheRowOfATermIsWrittenThroughTheCoreAndAnIdWordPressGaveBackIsNotTheStepsOwn/',
-	),
-	array(
 		'id'      => 'struktur/a6-menu-meta-whole',
 		'clause'  => 'write_part() of the term: the meta of a menu compared as the whole menu with its positions (item 2 of round 4)',
 		'file'    => $tw,
@@ -1593,15 +1584,6 @@ return array(
 		'replace' => "\t\t\tstatic fn( \$again ) => true,",
 		'run'     => $unit( 'SyncRunTest', 'testTheKindReadsAgainAsItWritesAPartBackAndLeavesOneThatIsNotWhatTheStepRead' ),
 		'expect'  => '/testTheKindReadsAgainAsItWritesAPartBackAndLeavesOneThatIsNotWhatTheStepRead/',
-	),
-	array(
-		'id'      => 'struktur/a6-term-last-read',
-		'clause'  => 'restore_row(): the last read of a term right before its row goes back (A6)',
-		'file'    => $tw,
-		'search'  => "\t\t\tstatic fn( \$again ) => is_array( \$again ) && hash_equals( (string) \$written, self::row_hash( \$again['row'] ) ),",
-		'replace' => "\t\t\tstatic fn( \$again ) => true,",
-		'run'     => $unit( 'SyncTermWriterTest', 'testTheRowOfATermGoesBackOnlyWhereItIsWhatTheStepWroteAndItsSlugAndParentAreFree' ),
-		'expect'  => '/testTheRowOfATermGoesBackOnlyWhereItIsWhatTheStepWroteAndItsSlugAndParentAreFree/',
 	),
 	array(
 		'id'      => 'struktur/a6-refused',
