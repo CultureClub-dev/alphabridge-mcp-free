@@ -9,7 +9,10 @@
  * forward and back), the template parts a content names by theme and slug
  * (post:reference_unmapped, pending), a custom template a page uses, the
  * order of the plan, meta registered without an auth_callback, the caches
- * of phase 7 and the sample of phase 8.
+ * of phase 7 and the sample of phase 8. The two entries held by the test of
+ * a navigation and a reusable block (the pattern categories in TAXONOMIES, a
+ * key without an auth_callback following the right at the post) are in Pro
+ * (branch 5 of the move) with that test.
  *
  * Written by tests/mutation/gen/vorlagen.py from the source; change the
  * entries there and run it again.
@@ -46,15 +49,6 @@ return array(
 		'replace' => "\tconst TAXONOMIES = array( 'category', 'post_tag', 'post_format', 'wp_pattern_category' );",
 		'run'     => $it( 'SyncTemplatesTest', 'testATemplateItsPartsAndTheGlobalStylesOfTheActiveThemeGoOverAndBack' ),
 		'expect'  => '/testATemplateItsPartsAndTheGlobalStylesOfTheActiveThemeGoOverAndBack/',
-	),
-	array(
-		'id'      => 'vorlagen/taxonomies-pattern',
-		'clause'  => 'TAXONOMIES: the pattern categories of a reusable block are written',
-		'file'    => $pw,
-		'search'  => "\tconst TAXONOMIES = array( 'category', 'post_tag', 'post_format', 'wp_pattern_category', 'wp_theme', 'wp_template_part_area' );",
-		'replace' => "\tconst TAXONOMIES = array( 'category', 'post_tag', 'post_format', 'wp_theme', 'wp_template_part_area' );",
-		'run'     => $it( 'SyncTemplatesTest', 'testANavigationAndAReusableBlockGoOverAndBackAndAPageNamesBothByTheirIds' ),
-		'expect'  => '/testANavigationAndAReusableBlockGoOverAndBackAndAPageNamesBothByTheirIds/',
 	),
 	array(
 		'id'      => 'vorlagen/identity-taxonomies',
@@ -730,15 +724,6 @@ return array(
 		'replace' => "\t\t\t\t\t\$named = false;",
 		'run'     => $unit( 'SyncRunTest', 'testAReferenceByNameIsADependencyOnlyWhereThisSiteCouldNotResolveItAndANavigationComesLast' ),
 		'expect'  => '/testAReferenceByNameIsADependencyOnlyWhereThisSiteCouldNotResolveItAndANavigationComesLast/',
-	),
-	array(
-		'id'      => 'vorlagen/auth-follows',
-		'clause'  => 'new_meta_allowed(): a key registered without an auth_callback follows the right at the post',
-		'file'    => $pw,
-		'search'  => "\t\treturn self::auth_follows_post( \"auth_post_meta_{\$key}_for_{\$type}\" ) && self::auth_follows_post( \"auth_post_meta_{\$key}\" );",
-		'replace' => "\t\treturn ! has_filter( \"auth_post_meta_{\$key}_for_{\$type}\" ) && ! has_filter( \"auth_post_meta_{\$key}\" );",
-		'run'     => $it( 'SyncTemplatesTest', 'testANavigationAndAReusableBlockGoOverAndBackAndAPageNamesBothByTheirIds' ),
-		'expect'  => '/testANavigationAndAReusableBlockGoOverAndBackAndAPageNamesBothByTheirIds/',
 	),
 	array(
 		'id'      => 'vorlagen/auth-only-true',

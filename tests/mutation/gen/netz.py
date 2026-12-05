@@ -11,7 +11,10 @@ well; a text that does not unpack or holds an object locks), a structure (a
 widget instance) the same way with its keys; the references stay counted
 over the raw text (strings(): the keys of a structure counted as well); the
 kinds (meta_form(), option(), stored_column()) and the export
-(checked_content(), check_unit()) ask for that form alike.
+(checked_content(), check_unit()) ask for that form alike; their entries
+are in Pro (branch 5 of the move) with the tests that hold them
+(SyncStructureWritersTest, SyncStructureTest), as is the one of a text not
+read to its end on WordPress.
 
 Every search is checked to occur exactly once in its file, and the test of
 its expect to be a method of the class its run names, before the list is
@@ -29,14 +32,10 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 NT = 'includes/sync/class-sync-net.php'
-DK = 'includes/sync/class-sync-db-kinds.php'
-EX = 'includes/sync/class-sync-export.php'
-FILEVAR = {NT: '$nt', DK: '$dk', EX: '$ex'}
+FILEVAR = {NT: '$nt'}
 
 RUNS = {
     'net': ('unit', 'SyncNetTest'),
-    'u': ('unit', 'SyncStructureWritersTest'),
-    'it': ('it', 'SyncStructureTest'),
     'itl': ('it', 'SyncLocksTest'),
 }
 
@@ -56,9 +55,6 @@ N_UNREAD = 'testAStoredValueThatDoesNotUnpackOrHoldsAnObjectIsNeverClean'
 N_STRUCT = 'testEachKeyAndLeafOfAStructureIsReadOnItsOwn'
 N_NAMED = 'testTheNetLocksANameTheCheckDidNotNameAndNotesIt'
 N_TEXTS = 'testTheNetReadsTheTextsOfAStructureAndNothingOfAnEmptyValue'
-U_FORM = 'testTheFinishedContentReadsSerializedMetaAndAnOptionUnpackedAsTheirKinds'
-IT_PROSE = 'testProseInASerializedValueOfMetaAndOfACoreOptionGoesThroughTheReportAndIntoThePackage'
-IT_CRED = 'testACredentialInASerializedValueOfMetaAndOfAnOptionStillHoldsItInTheReportAndThePackage'
 N_LEAFREAD = 'testALeafTheNetDoesNotReadToItsEndLocksAsAColumnDoes'
 N_DEPTH = 'testBeyondTheDepthTheUnitIsNotReadToItsEnd'
 N_REFLEAF = 'testAReferenceInALayerTakenOutOfALeafLocks'
@@ -92,8 +88,6 @@ e('count-once', 'count_credentials(): one lock and one note per unit, over its t
 LEAF_NOT_READ = "\t\t\t\t\tself::not_read( $acc, (string) $kind, $place, $unread, $deep ? $at . ':net' . ( '' === $where ? '' : ':' . $where ) : null );\n"
 e('leaf-not-read', 'check(): what the layers of a text of the value do not read to its end locks the unit, as for a column (A2)', NT,
   LEAF_NOT_READ, "", 'net', N_LEAFREAD)
-e('leaf-not-read-it', 'check(): a leaf too deep or not readable is held in the report and the package (A2)', NT,
-  LEAF_NOT_READ, "", 'it', IT_CRED)
 e('leaf-deep', 'check(): a text of the value read deeper than the net reads locks (A2)', NT,
   "$deep ? $at . ':net' . ( '' === $where ? '' : ':' . $where ) : null );",
   "null );", 'net', N_LEAFREAD)
@@ -462,26 +456,6 @@ e('strings-leaves', 'strings(): the leaves of a structure counted for the refere
 e('strings-nested', 'strings(): nested arrays of a structure as well', NT,
   "\t\t\tif ( is_array( $item ) ) {\n\t\t\t\tself::strings( $item, $out );",
   "\t\t\tif ( false ) {\n\t\t\t\tself::strings( $item, $out );", 'net', N_TEXTS)
-# ------------------------------------------------- the kinds and the export
-e('kinds-meta', 'meta_form(): the net reads a meta value unpacked', DK,
-  "\t\t\tAB_MCP_Sync_Net::check( $acc, $mark, $kind, $at, $row['value'], $ctx, true, true );",
-  "\t\t\tAB_MCP_Sync_Net::check( $acc, $mark, $kind, $at, $row['value'], $ctx, true, false );", 'it', IT_PROSE)
-e('kinds-option', 'option(): the net reads the value of an option unpacked', DK,
-  "\t\tAB_MCP_Sync_Net::check( $acc, $mark, 'option', 'option_value', $raw, $source['ctx'], true, self::stored_column( 'value' ) );",
-  "\t\tAB_MCP_Sync_Net::check( $acc, $mark, 'option', 'option_value', $raw, $source['ctx'], true, false );", 'it', IT_PROSE)
-e('kinds-option-column', 'stored_column() of the option: its value is a stored value', DK,
-  "\t\treturn 'value' === (string) $column;", "\t\treturn false;", 'u', U_FORM)
-e('kinds-column', 'stored_column(): no column of the other kinds is one (WordPress hands them out as stored)', DK,
-  "\tpublic static function stored_column( $column ) {\n\t\treturn false;",
-  "\tpublic static function stored_column( $column ) {\n\t\treturn true;", 'u', U_FORM)
-e('export-meta', 'checked_content(): a meta value read unpacked, as the kinds read it', EX,
-  "\t\t\t\t\t\tif ( ! self::check_unit( $acc, $kind, 'meta:' . (string) $pair[0], $input, $name, false, true ) ) {",
-  "\t\t\t\t\t\tif ( ! self::check_unit( $acc, $kind, 'meta:' . (string) $pair[0], $input, $name, false, false ) ) {", 'u', U_FORM)
-e('export-row', 'checked_content(): a column the kind names as stored read unpacked', EX,
-  ", $reader::stored_column( (string) $column ) );", ", false );", 'u', U_FORM)
-e('export-net', 'check_unit(): the form handed to the net', EX,
-  "\t\tAB_MCP_Sync_Net::check( $acc, $mark, $kind, $at, $raw, array(), false, $stored );",
-  "\t\tAB_MCP_Sync_Net::check( $acc, $mark, $kind, $at, $raw, array(), false, false );", 'u', U_FORM)
 
 
 def test_of(expect):
@@ -540,10 +514,11 @@ out.append('''<?php
  * Written by tests/mutation/gen/netz.py from the source; change the entries
  * there and run it again.
  *
- * Held by the unit suite (SyncNetTest, SyncStructureWritersTest) and, for
- * the kinds on WordPress, by the integration suite (SyncStructureTest; the
- * sites running, AB_IT_ROOT set). The clauses of the net it keeps from
- * branch 4 are in kanon.php.
+ * Held by the unit suite (SyncNetTest) and, for a reference in a layer
+ * taken out of a leaf on WordPress, by the integration suite (SyncLocksTest;
+ * the sites running, AB_IT_ROOT set). The entries of the kinds and the
+ * export on that form are in Pro (branch 5 of the move) with the tests that
+ * hold them. The clauses of the net it keeps from branch 4 are in kanon.php.
  *
  * @package AlphaBridge_MCP
  */

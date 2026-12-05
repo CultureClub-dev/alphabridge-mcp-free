@@ -575,7 +575,9 @@ Der Schreiber ist in Pro.
 Die Mutationseinträge mit dem Term-Schreiber als Ziel sind aus den Listen
 hier genommen; ohne Nachfolger dort (Gründe in jener Datei):
 `naht/n-nc-1265` und `naht-nachfolger/inhalte-plan-term-taxonomy`.
-`struktur/a6-menu-meta-whole` bleibt in der Liste `struktur` hier.
+`struktur/a6-menu-meta-whole` steht seit Zweig 5 des Umzugs mit dem
+Menü-Schreiber in der Liste der Struktur dort
+(`test/mutation/lists/struktur.php`).
 
 ## Paket der Objekte: Status und B9
 

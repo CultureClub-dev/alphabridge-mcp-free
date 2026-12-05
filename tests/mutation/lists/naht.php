@@ -13,8 +13,13 @@
  * term_depths() asks depths() (no. 6 to 8). The counter-probes of the rules
  * planned_parent() and depths() of the term writer (n-nc-854, n-nc-1265,
  * n-nc-1273, n-nc-1288) left this list with the kind term (branch 4 of the
- * move). T4: run_write() and written() ask the forward
- * entrance of the engine (n-code-vor, n-code-pruefung), plan() the one of the
+ * move). With the kinds of the structure (branch 5 of the move) n-nc-1197,
+ * n-schreibgrenze, n-zeile-jetzt, n-rueckweg, n-plan-ohne-schreiber,
+ * n-steps-ohne-schreiber, n-nur-ohne-schreiber, n-vorschau-ausgelassen,
+ * n-traeger-im-plan, u14-nur-mit-sicherung, u14-nur-geschlossen and
+ * n-c1-schluessel-post left this list: the tests that held them are in Pro.
+ * T4: run_write() and written() ask the forward entrance of the engine
+ * (n-code-vor, n-code-pruefung), plan() the one of the
  * planning in Push (n-plan-code). T5: begin() with the entrance of the
  * planning gives it the refusal of the packages as a closure, not made as an
  * argument (n-begin-ablehnung, the rest of T4, held by I4 (d)); boundary()
@@ -93,7 +98,6 @@ $rule = array( 'vendor/bin/phpunit', '--no-progress', '--filter', 'SyncPlanLockT
 $nc   = array( 'vendor/bin/phpunit', '--no-progress', '--filter', 'SyncPlanRulesTest' );
 $clip = array( 'vendor/bin/phpunit', '--no-progress', '-c', 'tests/integration/phpunit.xml.dist', '--filter', '/[^A-Za-z0-9_]SyncMediaTest::testANewVideoWithANewPosterImageThatHangsUnderItGoesOverAndBack( |$)/' );
 $i4   = static fn( string $test ): array => array( 'vendor/bin/phpunit', '--no-progress', '-c', 'tests/integration/phpunit.xml.dist', '--filter', '/[^A-Za-z0-9_]SyncCodeWithoutEntranceTest::' . $test . '( |$)/' );
-$i6   = static fn( string $test ): array => array( 'vendor/bin/phpunit', '--no-progress', '-c', 'tests/integration/phpunit.xml.dist', '--filter', '/[^A-Za-z0-9_]SyncPlanWithoutWriterTest::' . $test . '( |$)/' );
 $wb   = static fn( string $test ): array => array( 'vendor/bin/phpunit', '--no-progress', '-c', 'tests/integration/phpunit.xml.dist', '--filter', '/[^A-Za-z0-9_]SyncWayBackWithoutWriterTest::' . $test . '( |$)/' );
 $wt   = static fn( string $test ): array => array( 'vendor/bin/phpunit', '--no-progress', '--filter', '/[^A-Za-z0-9_]SyncWritersTest::' . $test . '( |$)/' );
 $nct  = static fn( string $test ): array => array( 'vendor/bin/phpunit', '--no-progress', '--filter', '/[^A-Za-z0-9_]SyncPlanRulesTest::' . $test . '( |$)/' );
@@ -223,15 +227,6 @@ return array(
 		'expect'  => '/testTheIdentityOfAnObjectThatIsNotHereIsByTheRuleOfATermElseTheFormOfAPost/',
 	),
 	array(
-		'id'      => 'naht/n-nc-1197',
-		'clause'  => 'order(): the terms first, by their depth, by the rule first_by_depth() of their writer',
-		'file'    => $pu,
-		'search'  => "\t\t\t\t\tif ( null !== ( \$first = self::writer_rule( \$items[ \$n ], 'first_by_depth', array( \$items[ \$n ], \$n ) ) ) ) {",
-		'replace' => "\t\t\t\t\tif ( null !== ( \$first = null ) ) {",
-		'run'     => $nc,
-		'expect'  => '/testTheTermsComeFirstInTheOrderByTheirDepth/',
-	),
-	array(
 		'id'      => 'naht/n-code-vor',
 		'clause'  => 'run_write(): a step of the code by the forward entrance of the engine, its stage failed without it',
 		'file'    => $en,
@@ -266,15 +261,6 @@ return array(
 		'replace' => 'self::packages_refusal() );',
 		'run'     => $i4( 'testWithTheEntranceOfThePlanningARunOfTheCodeBeginsWithoutMakingTheRefusal' ),
 		'expect'  => '/testWithTheEntranceOfThePlanningARunOfTheCodeBeginsWithoutMakingTheRefusal/',
-	),
-	array(
-		'id'      => 'naht/n-schreibgrenze',
-		'clause'  => 'boundary(): a step of a kind without a writer fails with the sentence of the core, nothing written',
-		'file'    => $en,
-		'search'  => "\t\tif ( null === \$w ) {\n\t\t\t/* translators: %s: kind of the object, as the tools name it (post, term, …). */\n\t\t\treturn self::fail_step( \$run_id, \$seq, 'planned', sprintf( __( 'No step of this version writes the kind %s.', 'alphabridge-mcp' ), \$item['kind'] ) );",
-		'replace' => "\t\tif ( false && null === \$w ) {\n\t\t\t/* translators: %s: kind of the object, as the tools name it (post, term, …). */\n\t\t\treturn self::fail_step( \$run_id, \$seq, 'planned', sprintf( __( 'No step of this version writes the kind %s.', 'alphabridge-mcp' ), \$item['kind'] ) );",
-		'run'     => $i6( 'testWithoutAWriterAtTheWriteBoundaryTheStepFailsAndNothingIsWritten' ),
-		'expect'  => '/testWithoutAWriterAtTheWriteBoundaryTheStepFailsAndNothingIsWritten/',
 	),
 	array(
 		'id'      => 'naht/n-inhalte-ohne-platz',
@@ -313,69 +299,6 @@ return array(
 		'expect'  => '/testWithoutTheEntranceOfThePlanningNoRunOfTheCodeIsPlannedOrBegun/',
 	),
 	array(
-		'id'      => 'naht/n-zeile-jetzt',
-		'clause'  => 'row_now(): a kind without a writer gives unread, so the plan of a way back reads no row through a writer it lacks',
-		'file'    => $rv,
-		'search'  => "\t\tif ( null === \$w ) {\n\t\t\treturn 'unread';",
-		'replace' => "\t\tif ( false && null === \$w ) {\n\t\t\treturn 'unread';",
-		'run'     => $wb( 'testTheWayBackOfAWholeMixedRunPutsBackThePostAndThePageAndNothingElse' ),
-		'expect'  => '/testTheWayBackOfAWholeMixedRunPutsBackThePostAndThePageAndNothingElse/',
-	),
-	array(
-		'id'      => 'naht/n-rueckweg',
-		'clause'  => 'revert_boundary(): the step of a kind without a writer fails with the sentence of the core, nothing put back',
-		'file'    => $en,
-		'search'  => "\t\tif ( null === \$w ) {\n\t\t\t/* translators: %s: kind of the object, as the tools name it (post, term, …). */\n\t\t\treturn self::fail_step( \$run_id, \$seq, 'begun', sprintf( __( 'No step of this version writes the kind %s; nothing is put back.'",
-		'replace' => "\t\tif ( false && null === \$w ) {\n\t\t\t/* translators: %s: kind of the object, as the tools name it (post, term, …). */\n\t\t\treturn self::fail_step( \$run_id, \$seq, 'begun', sprintf( __( 'No step of this version writes the kind %s; nothing is put back.'",
-		'run'     => $wb( 'testAWayBackLedOnWithOpenStepsOfAKindWithoutAWriterPutsNothingBack' ),
-		'expect'  => '/testAWayBackLedOnWithOpenStepsOfAKindWithoutAWriterPutsNothingBack/',
-	),
-	array(
-		'id'      => 'naht/n-plan-ohne-schreiber',
-		'clause'  => 'left_out(): a step whose kind or subtype has no writer is left out of the plan of a way back, neither planned nor counted as taken back',
-		'file'    => $rv,
-		'search'  => "\t\t\treturn \$none;",
-		'replace' => "\t\t\treturn null;",
-		'run'     => $wb( 'testAStepOfAKindThisInstallationDoesNotWriteIsLeftOutOfThePlanOfTheWayBack' ),
-		'expect'  => '/testAStepOfAKindThisInstallationDoesNotWriteIsLeftOutOfThePlanOfTheWayBack/',
-	),
-	array(
-		'id'      => 'naht/n-steps-ohne-schreiber',
-		'clause'  => 'left_out(): a call over steps that names a step without a writer is refused whole (ab_mcp_sync_revert_steps), the step not left out without a word',
-		'file'    => $rv,
-		'search'  => "\t\tif ( null === \$none || null === \$wanted ) {",
-		'replace' => "\t\tif ( null === \$none || true ) {",
-		'run'     => $wb( 'testACallOverStepsThatNamesAStepWithoutAWriterIsRefusedAndNothingIsPlanned' ),
-		'expect'  => '/testACallOverStepsThatNamesAStepWithoutAWriterIsRefusedAndNothingIsPlanned/',
-	),
-	array(
-		'id'      => 'naht/n-nur-ohne-schreiber',
-		'clause'  => 'way_back(): a run whose written steps still to take back are all without a writer is refused with a code of its own (ab_mcp_sync_revert_no_writer), not as having nothing to take back',
-		'file'    => $rv,
-		'search'  => "\t\tif ( array() === \$items && array() !== \$left ) {",
-		'replace' => "\t\tif ( false ) {",
-		'run'     => $wb( 'testARunWhoseStepsLeftAreAllOfKindsThisInstallationDoesNotWriteIsRefusedWithTheWay' ),
-		'expect'  => '/testARunWhoseStepsLeftAreAllOfKindsThisInstallationDoesNotWriteIsRefusedWithTheWay/',
-	),
-	array(
-		'id'      => 'naht/n-vorschau-ausgelassen',
-		'clause'  => 'way_back(): the preview names a step left out as left out, its object as the journal names it',
-		'file'    => $rv,
-		'search'  => "\t\t\t\t\$shown_out[] = self::shown_left_out( \$one );",
-		'replace' => "\t\t\t\t\$shown_out[] = \$one['shown'];",
-		'run'     => $wb( 'testAStepOfAKindThisInstallationDoesNotWriteIsLeftOutOfThePlanOfTheWayBack' ),
-		'expect'  => '/testAStepOfAKindThisInstallationDoesNotWriteIsLeftOutOfThePlanOfTheWayBack/',
-	),
-	array(
-		'id'      => 'naht/n-traeger-im-plan',
-		'clause'  => 'begin_locked(): the plan stored for the run of the way back carries the steps the plan leaves out (left_out), not only reverts and items',
-		'file'    => $rv,
-		'search'  => "\t\t\t\t\t\t\t) + array_intersect_key( \$plan, array( 'left_out' => true ) ),",
-		'replace' => "\t\t\t\t\t\t\t),",
-		'run'     => $wb( 'testAWayBackThatLeavesStepsOutKeepsThemInItsPlanAndSaysSoAsItBegins' ),
-		'expect'  => '/testAWayBackThatLeavesStepsOutKeepsThemInItsPlanAndSaysSoAsItBegins/',
-	),
-	array(
 		'id'      => 'naht/u14-absage',
 		'clause'  => 'left_out(): where the backups of a closed run are no longer in the protected store, the plan of its way back is refused (ab_mcp_sync_revert_backups_gone), not planned on',
 		'file'    => $rv,
@@ -383,24 +306,6 @@ return array(
 		'replace' => "\t\t\tif ( false ) {",
 		'run'     => $wb( 'testAWayBackOfARunWhoseBackupsAreGoneIsRefusedInThePreviewBeforeTheWriterIsAsked' ),
 		'expect'  => '/testAWayBackOfARunWhoseBackupsAreGoneIsRefusedInThePreviewBeforeTheWriterIsAsked/',
-	),
-	array(
-		'id'      => 'naht/u14-nur-mit-sicherung',
-		'clause'  => 'left_out(): the store is asked only at a step that made no new object (its way back reads the backup), so a run only of new objects is not refused for its backups',
-		'file'    => $rv,
-		'search'  => "\t\tif ( \$ask && null !== \$one['object'] && 'create' !== \$one['object']['op'] ) {",
-		'replace' => "\t\tif ( \$ask && null !== \$one['object'] ) {",
-		'run'     => $wb( 'testNoRunThatIsOpenOrHasNothingLeftToTakeBackIsRefusedForItsBackups' ),
-		'expect'  => '/testNoRunThatIsOpenOrHasNothingLeftToTakeBackIsRefusedForItsBackups/',
-	),
-	array(
-		'id'      => 'naht/u14-nur-geschlossen',
-		'clause'  => 'way_back(): the store is asked only for a closed run, not for the way back in the same run, so an open run is not refused for its backups',
-		'file'    => $rv,
-		'search'  => "\t\t\t\$out   = self::left_out( \$run, \$step, \$one, \$wanted, ! \$same && ! \$asked );",
-		'replace' => "\t\t\t\$out   = self::left_out( \$run, \$step, \$one, \$wanted, ! \$asked );",
-		'run'     => $wb( 'testNoRunThatIsOpenOrHasNothingLeftToTakeBackIsRefusedForItsBackups' ),
-		'expect'  => '/testNoRunThatIsOpenOrHasNothingLeftToTakeBackIsRefusedForItsBackups/',
 	),
 	array(
 		'id'      => 'naht/n-p3-objekt',
@@ -446,15 +351,6 @@ return array(
 		'replace' => "\t\t\$w = AB_MCP_Sync_Engine::writer( isset( \$object['kind'] ) ? (string) \$object['kind'] : 'post', '' );",
 		'run'     => $wb( 'testARunOfAPostAndPagesWithPostAloneGoesOverAndBackAndItsWayBackBindsThePost' ),
 		'expect'  => '/testARunOfAPostAndPagesWithPostAloneGoesOverAndBackAndItsWayBackBindsThePost/',
-	),
-	array(
-		'id'      => 'naht/n-c1-schluessel-post',
-		'clause'  => 'run_post(): an object without a writer goes to phase 7 by the key post with the journal of a post, so key and writer match (C1)',
-		'file'    => $en,
-		'search'  => "\t\t\t\t\$ids[] = array( null === \$w ? 'post' : \$kind, self::live_of( \$w, \$one['result']['live_ref'] ), null === \$w ? array() : (array) \$one['parts'] );",
-		'replace' => "\t\t\t\t\$ids[] = array( null === \$w ? 'post' : \$kind, self::live_of( \$w, \$one['result']['live_ref'] ), (array) \$one['parts'] );",
-		'run'     => $i6( 'testPhaseSevenOfAWrittenTermWhoseWriterIsGoneIsDoneWithoutAnError' ),
-		'expect'  => '/testPhaseSevenOfAWrittenTermWhoseWriterIsGoneIsDoneWithoutAnError/',
 	),
 	array(
 		'id'      => 'naht/n-eingang-aktion',

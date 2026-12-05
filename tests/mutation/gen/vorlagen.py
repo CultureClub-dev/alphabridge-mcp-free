@@ -6,7 +6,10 @@ decision 25), written by AB_MCP_Sync_Post_Writer with their theme, the
 names of their terms, the template parts named by theme and slug, the rule
 of the custom CSS, the navigation a block without a menu shows, the rule
 of meta registered without an auth_callback, the caches, the order of the
-plan and the sample of the check of a run.
+plan and the sample of the check of a run. The two entries held by the test
+of a navigation and a reusable block (the pattern categories in TAXONOMIES,
+a key without an auth_callback following the right at the post) are in Pro
+(branch 5 of the move) with that test.
 
 A list of its own, not an extension of inhalte.py: the clauses are those
 of branch 9b, held mostly by its integration class SyncTemplatesTest, so a
@@ -51,7 +54,6 @@ def e(id_, clause, file, search, replace, run, expect):
 
 # The tests.
 NORMAL = 'testATemplateItsPartsAndTheGlobalStylesOfTheActiveThemeGoOverAndBack'
-NAV = 'testANavigationAndAReusableBlockGoOverAndBackAndAPageNamesBothByTheirIds'
 LOCKS = 'testWhatTheBranchLocksIsFoundBeforeAnythingIsWritten'
 PENDING = 'testWhatTheSameRunCreatesFirstIsPendingAndANavigationAsDraftLeavesTheFallback'
 BACK = 'testTheWayBackOfANavigationThatWouldMoveTheFallbackIsLeftForAPerson'
@@ -76,9 +78,6 @@ e('types', 'TYPES: the five core types of the kind post are written since branch
 e('taxonomies-theme', 'TAXONOMIES: the theme and the area of a template are written', PW,
   "\tconst TAXONOMIES = array( 'category', 'post_tag', 'post_format', 'wp_pattern_category', 'wp_theme', 'wp_template_part_area' );",
   "\tconst TAXONOMIES = array( 'category', 'post_tag', 'post_format', 'wp_pattern_category' );", 'it', NORMAL)
-e('taxonomies-pattern', 'TAXONOMIES: the pattern categories of a reusable block are written', PW,
-  "\tconst TAXONOMIES = array( 'category', 'post_tag', 'post_format', 'wp_pattern_category', 'wp_theme', 'wp_template_part_area' );",
-  "\tconst TAXONOMIES = array( 'category', 'post_tag', 'post_format', 'wp_theme', 'wp_template_part_area' );", 'it', NAV)
 e('identity-taxonomies', 'IDENTITY_TAXONOMIES: theme and area by their slugs, as the canonical form names them', PW,
   "\tconst IDENTITY_TAXONOMIES = array( 'post_format', 'wp_theme', 'wp_template_part_area' );",
   "\tconst IDENTITY_TAXONOMIES = array( 'post_format' );", 'it', NORMAL)
@@ -317,9 +316,6 @@ e('named-first', 'order(): template parts, then templates, before the other obje
   "\t\t\t\t\t$named = false;", 'unit', U_ORDER)
 
 # --------------------------------------------- meta of a reusable block
-e('auth-follows', 'new_meta_allowed(): a key registered without an auth_callback follows the right at the post', PW,
-  "\t\treturn self::auth_follows_post( \"auth_post_meta_{$key}_for_{$type}\" ) && self::auth_follows_post( \"auth_post_meta_{$key}\" );",
-  "\t\treturn ! has_filter( \"auth_post_meta_{$key}_for_{$type}\" ) && ! has_filter( \"auth_post_meta_{$key}\" );", 'it', NAV)
 e('auth-only-true', 'auth_follows_post(): any callback but __return_true answers at the object only', PW,
   "\t\t\t\tif ( ! is_array( $one ) || ! isset( $one['function'] ) || '__return_true' !== $one['function'] ) {",
   "\t\t\t\tif ( ! is_array( $one ) ) {", 'unit', U_META)
@@ -385,7 +381,10 @@ out.append('''<?php
  * forward and back), the template parts a content names by theme and slug
  * (post:reference_unmapped, pending), a custom template a page uses, the
  * order of the plan, meta registered without an auth_callback, the caches
- * of phase 7 and the sample of phase 8.
+ * of phase 7 and the sample of phase 8. The two entries held by the test of
+ * a navigation and a reusable block (the pattern categories in TAXONOMIES, a
+ * key without an auth_callback following the right at the post) are in Pro
+ * (branch 5 of the move) with that test.
  *
  * Written by tests/mutation/gen/vorlagen.py from the source; change the
  * entries there and run it again.
