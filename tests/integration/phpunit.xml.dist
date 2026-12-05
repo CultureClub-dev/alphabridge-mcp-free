@@ -63,6 +63,7 @@
             <file>SyncSchemasTest.php</file>
             <file>SyncHtmlRefsTest.php</file>
             <file>SyncRewriteTest.php</file>
+            <file>SyncWritersLoadTimeTest.php</file>
         </testsuite>
     </testsuites>
     <!-- After each test the time limit of the command line again
