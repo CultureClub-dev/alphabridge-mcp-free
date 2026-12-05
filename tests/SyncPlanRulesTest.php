@@ -78,7 +78,17 @@ final class SyncPlanRulesTest extends TestCase {
 		return array( 'kind' => $kind, 'subtype' => $subtype, 'op' => 'create', 'staging_ref' => $ref, 'action' => 'create', 'refs' => array() );
 	}
 
-	/** Each kind of AB_MCP_Sync_Engine::WRITERS at f69155e, written out, with a subtype it writes. */
+	/**
+	 * The term writer of this plugin registered for the kind term, for a case
+	 * that holds a rule of that writer: this plugin no longer registers the
+	 * kind, another plugin registers it at the action ab_mcp_sync_writers.
+	 * tearDown() puts the table back.
+	 */
+	private static function term_writer(): void {
+		self::assertTrue( AB_MCP_Sync_Writers::register( 'term', AB_MCP_Sync_Writers::WHOLE, AB_MCP_Sync_Term_Writer::class ) );
+	}
+
+	/** Each kind of AB_MCP_Sync_Engine::WRITERS at f69155e, written out, with a subtype it writes (term since registered by another plugin: term_writer()). */
 	public static function kinds(): array {
 		return array(
 			'post'        => array( 'post', 'page' ),
@@ -94,6 +104,7 @@ final class SyncPlanRulesTest extends TestCase {
 
 	#[DataProvider( 'kinds' )]
 	public function testTheIdentityOfAnObjectThatIsNotHereIsByTheRuleOfATermElseTheFormOfAPost( string $kind, string $subtype ): void {
+		self::term_writer();
 		$want = 'term' === $kind
 			? array( 'taxonomy' => $subtype, 'slug' => '12' )
 			: array( 'post_type' => $subtype, 'post_name' => '12', 'theme' => '' );
@@ -102,12 +113,14 @@ final class SyncPlanRulesTest extends TestCase {
 
 	#[DataProvider( 'kinds' )]
 	public function testATermRanksFirstByItsDepthAndNoOtherKindHasTheRule( string $kind, string $subtype ): void {
+		self::term_writer();
 		$item = self::item( $kind, $subtype ) + array( 'depth' => 3 );
 		$want = 'term' === $kind ? array( 0, 3, 7 ) : null;
 		self::assertSame( $want, self::push( 'writer_rule', $item, 'first_by_depth', array( $item, 7 ) ) );
 	}
 
 	public function testTheTermsComeFirstInTheOrderByTheirDepth(): void {
+		self::term_writer();
 		self::assertSame( array( 0, 0, 7 ), AB_MCP_Sync_Term_Writer::first_by_depth( array(), 7 ), 'No depth set: 0.' );
 		$items = array(
 			1 => self::item( 'post', 'page', '10' ),
@@ -122,6 +135,7 @@ final class SyncPlanRulesTest extends TestCase {
 		// (staging 2, not in the run) and puts 11 (staging 1) under 13
 		// (staging 3): 5 stands under 12, 11 and 13 (depth 3), 11 under 13
 		// (depth 1). The page has no depth.
+		self::term_writer();
 		$GLOBALS['ab_test_parents'] = array( 11 => 0, 12 => 11, 13 => 0 );
 		$mapped                     = static fn( string $staging ): ?int => array( '1' => 11, '2' => 12, '3' => 13 )[ $staging ] ?? null;
 		$items                      = array(

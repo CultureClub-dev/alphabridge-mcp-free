@@ -165,11 +165,14 @@ final class AB_MCP_Sync_Engine {
 	 * branch 11 the kinds of the structure of a site: a menu (its term and its
 	 * positions) and its items, a widget area with its instances, the
 	 * additional CSS of a stylesheet and a core option; the objects of the
-	 * last three are named by a name, not an id (ref_of(), live_of()).
+	 * last three are named by a name, not an id (ref_of(), live_of()). The
+	 * kind term is not on this list: another plugin registers a writer for it
+	 * at the action ab_mcp_sync_writers, and without one no step writes a
+	 * term. AB_MCP_Sync_Term_Writer and its file stay, as the menu writer
+	 * uses the class.
 	 */
 	const WRITERS = array(
 		'post'        => 'AB_MCP_Sync_Post_Writer',
-		'term'        => 'AB_MCP_Sync_Term_Writer',
 		'attachment'  => 'AB_MCP_Sync_Attachment_Writer',
 		'menu'        => 'AB_MCP_Sync_Menu_Writer',
 		'menu_item'   => 'AB_MCP_Sync_Menu_Item_Writer',
@@ -3332,7 +3335,8 @@ final class AB_MCP_Sync_Engine {
 
 	/**
 	 * Close a run of the way back: reverted where every step went back and
-	 * nothing is left, else with findings (rests, unclear parts). Under the
+	 * nothing is left, else with findings (rests, unclear parts, a step the
+	 * way back left out: left_out_of()). Under the
 	 * lock of the call (next()), and only once no step of the way back is
 	 * planned or begun: the booking given back and the clean-up of the store
 	 * never run beside a step that still reads its backup (GitHub Codex
@@ -3348,7 +3352,9 @@ final class AB_MCP_Sync_Engine {
 		if ( is_wp_error( $steps ) ) {
 			return $steps;
 		}
-		$clean = true;
+		// A step the way back left out is not taken back, so the run does
+		// not close as reverted (T4-9, P1 of the steering).
+		$clean = array() === self::left_out_of( $run );
 		foreach ( $steps as $step ) {
 			if ( 'revert' !== $step['op'] ) {
 				continue;
@@ -3372,10 +3378,79 @@ final class AB_MCP_Sync_Engine {
 	}
 
 	/**
+	 * The write steps a way back left out (T4-9, P1 of the steering): its
+	 * plan took no step for them because this installation writes none of
+	 * their kinds (AB_MCP_Sync_Revert::left_out()), so none of them is taken
+	 * back. Fixed as the way back began, and read from the plan alone: a
+	 * run of its own (type revert) keeps them in its plan as it is made, the
+	 * way back of the same run puts them into the plan of the run as it
+	 * begins (AB_MCP_Sync_Revert::begin_same_run()). The writers at the end
+	 * decide nothing: a writer registered again between the beginning and
+	 * the end does not hide a step, and a way back over steps names none it
+	 * was not asked for (a call over steps that names a step without a
+	 * writer is refused whole; H1 of the Codex round on part 4.1 of branch 4
+	 * of the move). None for a run whose plan keeps none (a run of the code,
+	 * a way back that left nothing out, a forward run). Each with seq, kind
+	 * and subtype, from the last step to the first.
+	 *
+	 * @param array $run A run of the way back: its own, or the same run.
+	 * @return array[]
+	 */
+	public static function left_out_of( array $run ) {
+		$plan = is_array( $run['plan'] ?? null ) ? $run['plan'] : array();
+		return isset( $plan['left_out'] ) && is_array( $plan['left_out'] ) ? array_values( $plan['left_out'] ) : array();
+	}
+
+	/**
+	 * The kinds of the steps a plan left out, as the tools say them: each
+	 * kind once, with its subtype in brackets where it has one and the
+	 * number of its steps, in the order of the list and separated by commas
+	 * (post (wp_block) 2, option (blogdescription) 1). Said by the plan of
+	 * the way back (AB_MCP_Sync_Revert) and by its end (left_out_note()).
+	 *
+	 * @param array[] $left The steps left out, each with kind and subtype.
+	 * @return string
+	 */
+	public static function kinds_left_out( array $left ) {
+		$names = array();
+		foreach ( $left as $one ) {
+			$names[] = $one['kind'] . ( '' === $one['subtype'] ? '' : ' (' . $one['subtype'] . ')' );
+		}
+		$said = array();
+		foreach ( array_count_values( $names ) as $name => $steps ) {
+			$said[] = $name . ' ' . $steps;
+		}
+		return implode( ', ', $said );
+	}
+
+	/**
+	 * What the end of a way back says of the steps it left out
+	 * (left_out_of()): their number, the run that wrote them, their seqs and
+	 * kinds, that they stay open, and the way on; '' where it left none out.
+	 * The closing answer of the tool (closed_note()) and the page
+	 * (AB_MCP_Transfer::go_on()) end with it.
+	 *
+	 * @param array $run A run of the way back: its own, or the same run.
+	 * @return string
+	 */
+	public static function left_out_note( array $run ) {
+		$left = self::left_out_of( $run );
+		if ( array() === $left ) {
+			return '';
+		}
+		$wrote = 'revert' === $run['type'] ? (int) ( $run['plan']['reverts'][0] ?? 0 ) : (int) $run['run_id'];
+		$seqs  = implode( ', ', array_map( static fn( array $one ): string => (string) (int) $one['seq'], $left ) );
+		/* translators: 1: number of steps left out, 2: the run that wrote them, 3: their step numbers, separated by commas, 4: their kinds, each with its subtype in brackets where it has one and with the number of its steps, separated by commas (for example: term (category) 1). */
+		return sprintf( _n( 'The way back left %1$d step of run %2$d out (step %3$s: %4$s): this installation of AlphaBridge does not write its kind. It is not taken back and stays open; renew the licence or activate AlphaBridge Pro, then plan its way back again.', 'The way back left %1$d steps of run %2$d out (steps %3$s: %4$s): this installation of AlphaBridge does not write their kinds. They are not taken back and stay open; renew the licence or activate AlphaBridge Pro, then plan their way back again.', count( $left ), 'alphabridge-mcp' ), count( $left ), $wrote, $seqs, self::kinds_left_out( $left ) );
+	}
+
+	/**
 	 * What the close of a way back says: reverted, or with findings, naming
 	 * the steps of the way back that stayed as they are (unclear: the
-	 * interruption, a part changed since, an object that deviated; failed)
-	 * and the rests. It says nothing of their pairs: a step that left its
+	 * interruption, a part changed since, an object that deviated; failed),
+	 * the rests and the steps the way back left out (left_out_note(), with
+	 * the way on; where it names nothing else, without the sentence on the
+	 * objects to check). It says nothing of their pairs: a step that left its
 	 * pair unclear says so in its own answer (pair_back(), restored() of the
 	 * swap, the way back led on), and a step that failed leaves its pair as
 	 * it was (G2, the steering 16.11. 23:26).
@@ -3408,7 +3483,13 @@ final class AB_MCP_Sync_Engine {
 			/* translators: %d: number of new objects that stay as rests. */
 			$out[] = sprintf( _n( '%d new object stays as a rest (named in rests).', '%d new objects stay as rests (named in rests).', $rests, 'alphabridge-mcp' ), $rests );
 		}
-		$out[] = __( 'Check those objects in wp-admin (each part left names its value before); remove a rest by hand where it should go.', 'alphabridge-mcp' );
+		$open = self::left_out_note( $run );
+		if ( array() !== $stayed || $rests > 0 || '' === $open ) {
+			$out[] = __( 'Check those objects in wp-admin (each part left names its value before); remove a rest by hand where it should go.', 'alphabridge-mcp' );
+		}
+		if ( '' !== $open ) {
+			$out[] = $open;
+		}
 		return implode( ' ', $out );
 	}
 
@@ -4141,8 +4222,13 @@ final class AB_MCP_Sync_Engine {
 // its class, as the file loads (register_writers()). Then the action
 // ab_mcp_sync_writers, at which another plugin registers its writers after
 // these and reads a refusal from the answer of AB_MCP_Sync_Writers::register()
-// or from AB_MCP_Sync_Writers::refused(); the engine loads inside functions,
-// after the plugins, so a callback hooked as a plugin loads is there in time.
+// or from AB_MCP_Sync_Writers::refused(). The engine loads inside functions
+// (AB_MCP_Transfer::load(), the staging tools, AB_MCP_Sync_Push and
+// AB_MCP_Sync_Revert), after the plugins, so a callback hooked as a plugin
+// loads is there in time (SyncWritersLoadTimeTest, for each entrance). The
+// first access to the engine is the deadline for the hook of another plugin:
+// a callback hooked later, or after a plugin that asks the engine as it loads
+// (AB_MCP_Transfer::status()), misses the action, and its kinds are missing.
 // Then the files of the code, whose last lines admit the entrances of its
 // forward way and of its planning (as AB_MCP_Sync_Code_Ops admits the one of
 // its way back); none asks the registration.

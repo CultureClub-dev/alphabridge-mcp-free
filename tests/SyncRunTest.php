@@ -68,6 +68,7 @@ require_once __DIR__ . '/../includes/tools/class-tools-staging.php';
 require_once __DIR__ . '/../includes/sync/class-sync-push.php';
 require_once __DIR__ . '/../includes/sync/class-sync-revert.php';
 require_once __DIR__ . '/SyncTrustSites.php';
+require_once __DIR__ . '/support/class-sync-run-option-wpdb.php';
 
 /**
  * A $wpdb that answers the rows of the runs the retention reads, and the
@@ -127,73 +128,6 @@ final class SyncRunRowsWpdb {
 	public function query( $sql ) {
 		$this->queries[] = (string) $sql;
 		return true;
-	}
-}
-
-/**
- * A $wpdb that answers the row of an option from $ab_test_options, as the
- * lock of a boundary reads its record afresh (AB_MCP_Sync_Rows::option():
- * query() and last_result), the three questions of AB_MCP_Sync_Schema::
- * check() and whether the table of the runs has a row ($runs; N3); every
- * other question gives no row.
- */
-final class SyncRunOptionWpdb {
-	public $prefix      = 'wp_';
-	public $options     = 'wp_options';
-	public $posts       = 'wp_posts';
-	public $last_error  = '';
-	public $last_result = array();
-	/** @var int Reads of the record. */
-	public $record_reads = 0;
-	/** @var int|null The run_id the table of the runs answers (null: no run). */
-	public $runs = null;
-	/** @var int Reads of the table of the runs. */
-	public $run_reads = 0;
-	/** @var int|null The post in the trash the query for a slug finds (null: none). */
-	public $trashed = null;
-
-	public function prepare( $query, ...$args ) {
-		return ( new \AbTestSyncWpdb() )->prepare( $query, ...$args );
-	}
-
-	public function esc_like( $text ) {
-		return addcslashes( (string) $text, '_%\\' );
-	}
-
-	public function get_var( $query ) {
-		if ( preg_match( "/^SHOW TABLES LIKE '(.*)'$/", (string) $query, $m ) ) {
-			return str_replace( array( '\\_', '\\%' ), array( '_', '%' ), stripslashes( $m[1] ) );
-		}
-		if ( 'SELECT run_id FROM `wp_ab_mcp_staging_runs` LIMIT 1' === (string) $query ) {
-			++$this->run_reads;
-			return $this->runs;
-		}
-		if ( false !== strpos( (string) $query, "post_status = 'trash'" ) ) {
-			return $this->trashed;
-		}
-		return null;
-	}
-
-	public function get_col( $query, $x = 0 ) {
-		$db         = new \AbTestSyncWpdb();
-		$db->tables = \AbTestSyncWpdb::all_tables();
-		return $db->get_col( $query, $x );
-	}
-
-	public function query( $sql ) {
-		$this->last_result = array();
-		if ( preg_match( "/FROM wp_options WHERE option_name = '([^']*)' LIMIT 1/", (string) $sql, $m ) ) {
-			$name = stripslashes( $m[1] );
-			if ( AB_MCP_Sync_Guard::OPTION === $name ) {
-				++$this->record_reads;
-			}
-			if ( array_key_exists( $name, $GLOBALS['ab_test_options'] ) ) {
-				$value             = $GLOBALS['ab_test_options'][ $name ];
-				$this->last_result = array( (object) array( 'option_name' => $name, 'option_value' => is_array( $value ) ? serialize( $value ) : (string) $value, 'autoload' => 'on' ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize
-				return 1;
-			}
-		}
-		return 0;
 	}
 }
 
@@ -389,6 +323,24 @@ final class SyncRunTest extends TestCase {
 		AB_MCP_Sync_Resources::$time  = null;
 		AB_MCP_Sync_Run::$clock       = null;
 		$GLOBALS['ab_test_multisite'] = false;
+		if ( null !== $this->writers ) {
+			( new \ReflectionProperty( \AB_MCP_Sync_Writers::class, 'writers' ) )->setValue( null, $this->writers );
+			$this->writers = null;
+		}
+	}
+
+	/** @var array|null The table of the writers before term_writer(), put back by tearDown(). */
+	private $writers = null;
+
+	/**
+	 * The term writer of this plugin registered for the kind term, for a
+	 * case that holds a rule of that writer: this plugin no longer registers
+	 * the kind, another plugin registers it at the action
+	 * ab_mcp_sync_writers. tearDown() puts the table back.
+	 */
+	private function term_writer(): void {
+		$this->writers = ( new \ReflectionProperty( \AB_MCP_Sync_Writers::class, 'writers' ) )->getValue();
+		self::assertTrue( \AB_MCP_Sync_Writers::register( 'term', \AB_MCP_Sync_Writers::WHOLE, \AB_MCP_Sync_Term_Writer::class ) );
 	}
 
 	private static function def( string $name ): array {
@@ -2618,8 +2570,9 @@ final class SyncRunTest extends TestCase {
 			self::assertStringContainsString( "says $action", self::verdict( self::entry( array( 'action' => $action ) ) )['locked']['reason'] );
 		}
 		// Other kinds and types: locked with the stage that brings them; a
-		// term of a taxonomy the term engine writes is an item of its kind
-		// (branch 9), one of another taxonomy waits for its classification.
+		// term too, of every taxonomy, while no plugin registers a writer for
+		// the kind (this plugin no longer does; another one does at the action
+		// ab_mcp_sync_writers, and its tests hold the term as an item).
 		foreach ( array( 'term' => 'Z8d', 'theme_mod' => 'Z8d' ) as $kind => $stage ) {
 			self::assertSame( $stage, self::verdict( self::entry( array( 'kind' => $kind, 'subtype' => '' ) ) )['locked']['stage'], $kind );
 		}
@@ -2642,7 +2595,9 @@ final class SyncRunTest extends TestCase {
 		self::assertSame( array( 'attachment', 'attachment', 'update' ), array( $attachment['item']['kind'], $attachment['item']['subtype'], $attachment['item']['op'] ) );
 		self::assertStringContainsString( 'no status draft', self::verdict( self::entry( array( 'kind' => 'attachment', 'subtype' => 'attachment' ) ), null, true )['locked']['reason'] );
 		$term = self::verdict( self::entry( array( 'kind' => 'term', 'subtype' => 'category' ) ) );
-		self::assertSame( array( 'term', 'category', 'update' ), array( $term['item']['kind'], $term['item']['subtype'], $term['item']['op'] ) );
+		self::assertArrayNotHasKey( 'item', $term, 'No step for a term without a writer.' );
+		self::assertSame( 'Z8d', $term['locked']['stage'] );
+		self::assertStringContainsString( 'The kind term is not written by a run of this version.', $term['locked']['reason'] );
 		self::assertSame( 'Z8d', self::verdict( self::entry( array( 'kind' => 'term', 'subtype' => 'genre' ) ) )['locked']['stage'] );
 		self::assertSame( 'Z8d', self::verdict( self::entry( array( 'subtype' => 'product' ) ) )['locked']['stage'] );
 		self::assertStringContainsString( 'held by a credential', self::verdict( self::entry( array( 'staging' => array( 'held' => 'credential_name' ) ) ) )['locked']['reason'] );
@@ -3053,6 +3008,7 @@ final class SyncRunTest extends TestCase {
 		// A first and C has no step. The order is no dependency: nothing
 		// waits on the step of a parent (an unchanged child that only
 		// changes its description runs whatever its parent does).
+		$this->term_writer();
 		$GLOBALS['ab_test_parents'] = array( 11 => 0, 12 => 11, 13 => 12 );
 		$mapped                     = static fn( string $staging ): ?int => array( '1' => 11, '2' => 12, '3' => 13 )[ $staging ] ?? null;
 		$depths                     = new ReflectionMethod( AB_MCP_Sync_Push::class, 'term_depths' );

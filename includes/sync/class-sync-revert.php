@@ -701,21 +701,15 @@ final class AB_MCP_Sync_Revert {
 	 * The kinds of the steps a plan left out, as the tools say them: each
 	 * kind once, with its subtype in brackets where it has one and the
 	 * number of its steps, in the order of the list and separated by commas
-	 * (post (wp_block) 2, option (blogdescription) 1).
+	 * (post (wp_block) 2, option (blogdescription) 1). The engine says them
+	 * (AB_MCP_Sync_Engine::kinds_left_out()), as the end of a way back that
+	 * left steps out names them too.
 	 *
 	 * @param array[] $left The steps left out, each with kind and subtype.
 	 * @return string
 	 */
 	private static function kinds_left_out( array $left ) {
-		$names = array();
-		foreach ( $left as $one ) {
-			$names[] = $one['kind'] . ( '' === $one['subtype'] ? '' : ' (' . $one['subtype'] . ')' );
-		}
-		$said = array();
-		foreach ( array_count_values( $names ) as $name => $steps ) {
-			$said[] = $name . ' ' . $steps;
-		}
-		return implode( ', ', $said );
+		return AB_MCP_Sync_Engine::kinds_left_out( $left );
 	}
 
 	/**
@@ -1093,7 +1087,14 @@ final class AB_MCP_Sync_Revert {
 	 * transaction()): the run is reverting with the whole plan of its way
 	 * back, or stays as it was (GitHub Codex round 2 of branch 8, P1:
 	 * before, the state changed first and the steps were inserted one by
-	 * one). An interrupted way back led on adds no step.
+	 * one). An interrupted way back led on adds no step. The steps the plan
+	 * leaves out (left_out) go into the plan of the run in the same
+	 * transaction, as a run of the way back keeps them in its own plan: its
+	 * end reads them there alone (AB_MCP_Sync_Engine::left_out_of()), so a
+	 * writer registered again before the end does not hide one, and a way
+	 * back over steps names none it was not asked for (H1 of the Codex
+	 * round on part 4.1 of branch 4 of the move). The plan of the run reads
+	 * back here: AB_MCP_Sync_Run::wrote() refused the way back otherwise.
 	 *
 	 * @param array $plan  plan(), as computed again under the lock.
 	 * @param array $steps The steps of the way back, as create() takes them.
@@ -1102,11 +1103,18 @@ final class AB_MCP_Sync_Revert {
 	private static function begin_same_run( array $plan, array $steps ) {
 		$run    = $plan['run'];
 		$run_id = (int) $run['run_id'];
-		$began = AB_MCP_Sync_Run::transaction(
-			static function () use ( $run, $run_id, $steps ) {
+		$left   = isset( $plan['left_out'] ) ? $plan['left_out'] : array();
+		$began  = AB_MCP_Sync_Run::transaction(
+			static function () use ( $run, $run_id, $steps, $left ) {
 				$moved = AB_MCP_Sync_Run::set_state( $run_id, array( 'open', 'interrupted' ), 'reverting' );
 				if ( is_wp_error( $moved ) ) {
 					return $moved;
+				}
+				if ( array() !== $left ) {
+					$kept = AB_MCP_Sync_Run::set_plan( $run_id, array( 'left_out' => $left ) + ( is_array( $run['plan'] ) ? $run['plan'] : array() ) );
+					if ( is_wp_error( $kept ) ) {
+						return $kept;
+					}
 				}
 				// The step the interruption left begun is unclear from now
 				// on: its journal says which parts were reached; the way back

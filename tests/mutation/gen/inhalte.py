@@ -4,7 +4,9 @@ branch 9 (heikel/z8-inhalte): the kind term (AB_MCP_Sync_Term_Writer, its
 export, the lock of a boundary for terms), the field rule of the kind post
 (decision 28), its slug, its sanitizers ahead, its featured image, the
 locks of the canonical form (decisions 30, 31), and the engine that picks
-the writer by the kind. Every search is checked to occur exactly once in
+the writer by the kind. The clauses of the kind term, its export and the
+lock of a boundary for terms, and of the engine and the plan by it, left
+with the kind (branch 4 of the move). Every search is checked to occur exactly once in
 its file, and the test of its expect to be a method of the class its run
 names, before the list is written; each entry runs that test only.
 
@@ -28,7 +30,6 @@ DK = 'includes/sync/class-sync-db-kinds.php'
 FILEVAR = {TW: '$tw', PW: '$pw', EN: '$en', PU: '$pu', GU: '$gu', DK: '$dk'}
 
 RUNS = {
-    'term': ('unit', 'SyncTermWriterTest'),
     'unit': ('unit', 'SyncRunTest'),
     'kinds': ('unit', 'SyncDbKindsTest'),
     'it': ('it', 'SyncContentTest'),
@@ -44,137 +45,6 @@ def e(id_, clause, file, search, replace, run, expect):
         replace = '/* removed */' + ('\n' if search.endswith('\n') else '')
     entries.append(('inhalte/' + id_, clause, file, search, replace, run, expect))
 
-
-# ------------------------------------------------------- the kind term
-T_LOCKS = 'testWhatTheEngineOfTheTermDoesNotWriteIsRefusedWithItsLock'
-T_TARGET = 'testTheTargetOfATermIsItsRowWithTheParentByItsPair'
-T_NEW = 'testANewTermAsksTheRightsOfItsTaxonomyItsSlugAndItsSanitizersBeforeAnythingIsWritten'
-T_HERE = 'testATermHereAsksItsRightItsGroupItsParentAndTheRightOfEveryKeyThatDiffers'
-T_PARTS = 'testThePartsOfATermAreItsRowAndTheKeysThatDiffer'
-T_RIGHTS = 'testTheRightsOfTheMetaOfATermAreAskedPerOperationThroughMapMetaCap'
-T_WRITE = 'testTheRowOfATermIsWrittenThroughTheCoreAndAnIdWordPressGaveBackIsNotTheStepsOwn'
-T_BACK = 'testTheRowOfATermGoesBackOnlyWhereItIsWhatTheStepWroteAndItsSlugAndParentAreFree'
-T_GUARD = 'testTheLockOfABoundaryCoversATermItsMetaAndItsRestSaves'
-T_BEFORE = 'testTheValueBeforeOfAPartOfATermIsShortAndNeverACredential'
-
-e('term-taxonomy', 'target_of(): a term of a taxonomy the kind term does not own is refused', TW,
-  "\t\tif ( ! in_array( $taxonomy, self::TAXONOMIES, true ) || 'term' !== $answer['kind'] || 'z8' !== $answer['status'] ) {", "\t\tif ( false ) {", 'term', T_LOCKS)
-e('term-line-lock', 'target_of(): what the canonical form of the staging term locks is refused with that lock', TW,
-  "\t\t$held = AB_MCP_Sync_Post_Writer::line_lock( $line );\n\t\tif ( null !== $held ) {", "\t\t$held = AB_MCP_Sync_Post_Writer::line_lock( $line );\n\t\tif ( false ) {", 'term', T_LOCKS)
-e('term-content', 'target_of(): a package without the content of the term writes nothing', TW,
-  "|| ! is_array( $line['form'] ) || array() !== $line['content']['terms'] ) {", "|| ! is_array( $line['form'] ) || false ) {", 'term', T_LOCKS)
-e('term-row-taxonomy', 'target_of(): the row and the identity name the same taxonomy', TW,
-  "\t\tif ( $row['taxonomy'] !== $taxonomy ) {", "\t\tif ( false ) {", 'term', T_LOCKS)
-e('term-group', 'target_of(): a staging term in a group of aliases is locked (term:term_group)', TW,
-  "\t\tif ( '0' !== $row['term_group'] ) {", "\t\tif ( false ) {", 'term', T_LOCKS)
-e('term-parent-pair', 'target_of(): the parent by its pair', TW,
-  "\t\t\t$parent = (int) $mapped;", "\t\t\t$parent = (int) $parent;", 'term', T_TARGET)
-e('term-parent-pending', 'target_of(): a parent the run creates first is pending (Eltern zuerst)', TW,
-  "\t\t\tif ( null === $mapped && isset( $pending['term'][ $parent ] ) ) {", "\t\t\tif ( false ) {", 'term', T_LOCKS)
-e('term-parent-unmapped', 'target_of(): a parent without a pair is refused', TW,
-  "\t\t\tif ( null === $mapped ) {", "\t\t\tif ( false ) {", 'term', T_LOCKS)
-e('term-texts-rewritten', 'target_of(): the name and the description with the addresses of this site', TW,
-  "\t\t\t$texts[ $column ] = AB_MCP_Sync_Refs::rewrite_text( $row[ $column ], $plan, array(), $changed );", "\t\t\t$texts[ $column ] = $row[ $column ];", 'term', T_TARGET)
-e('term-create-meta', 'target_of(): a new term with meta is locked (decision 28)', TW,
-  "\t\t\tif ( 'create' === $item['op'] ) {", "\t\t\tif ( false ) {", 'term', T_LOCKS)
-e('term-meta-rule', 'target_of(): a value the metadata API cannot store as it is locks with the lock of the term', TW,
-  "$plan, $changed, 'term:meta_rule' );", "$plan, $changed );", 'term', T_LOCKS)
-e('term-taxonomy-here', 'precheck(): a taxonomy not registered here is refused', TW,
-  "\t\tif ( ! is_object( $object ) || ! isset( $object->cap->manage_terms, $object->cap->edit_terms, $object->cap->assign_terms ) ) {", "\t\tif ( false ) {", 'term', T_NEW)
-e('term-here-gone', 'precheck(): a term of another taxonomy under this id is gone for the step', TW,
-  "\t\t\tif ( ! is_array( $current ) || $current['row']['taxonomy'] !== $taxonomy ) {", "\t\t\tif ( ! is_array( $current ) ) {", 'term', T_HERE)
-e('term-edit-term', 'precheck(): the right edit_term at the term here', TW,
-  "\t\t\tif ( ! current_user_can( 'edit_term', (int) $live_id ) ) {", "\t\t\tif ( false ) {", 'term', T_HERE)
-e('term-group-here', 'precheck(): a term of this site in a group of aliases is locked', TW,
-  "\t\t\tif ( '0' !== (string) $current['row']['term_group'] ) {", "\t\t\tif ( false ) {", 'term', T_HERE)
-e('term-create-rights', 'precheck(): a new term asks manage_terms, edit_terms and assign_terms of the taxonomy (decision 28)', TW,
-  "\t\t\t\tif ( ! current_user_can( (string) $object->cap->$cap ) ) {", "\t\t\t\tif ( false ) {", 'term', T_NEW)
-e('term-parent-hierarchical', 'precheck(): a parent in a taxonomy without parents is locked', TW,
-  "\t\t\tif ( ! is_taxonomy_hierarchical( $taxonomy ) ) {", "\t\t\tif ( false ) {", 'term', T_HERE)
-e('term-parent-here', 'precheck(): the parent has to be a term of the taxonomy here', TW,
-  "\t\t\tif ( ! is_array( $found ) ) {", "\t\t\tif ( false ) {", 'term', T_HERE)
-e('term-parent-loop', 'precheck(): a parent that closes a loop is locked (wp_check_term_hierarchy_for_loops() would change other terms)', TW,
-  "\t\t\tif ( null !== $loop ) {", "\t\t\tif ( false ) {", 'term', T_HERE)
-e('term-slug-empty', 'precheck(): an empty slug is refused (WordPress would make one)', TW,
-  "\t\tif ( '' === $slug ) {\n\t\t\treturn self::locked( 'term:sanitizer'", "\t\tif ( false ) {\n\t\t\treturn self::locked( 'term:sanitizer'", 'term', T_NEW)
-e('term-slug-holder', 'precheck(): a slug another term of the taxonomy holds is locked', TW,
-  "\t\tif ( 0 !== $holder && $holder !== (int) $live_id ) {", "\t\tif ( false ) {", 'term', T_HERE)
-e('term-slug-unique', 'precheck(): a new term whose slug WordPress would make unique is locked', TW,
-  "\t\t\tif ( (string) $unique !== $slug ) {", "\t\t\tif ( false ) {", 'term', T_NEW)
-e('term-sanitizer', 'precheck(): a field sanitize_term() would change is locked (decision 17)', TW,
-  "\t\tif ( null !== $refusal ) {\n\t\t\treturn self::locked(", "\t\tif ( false ) {\n\t\t\treturn self::locked(", 'term', T_NEW)
-e('term-sanitizer-compare', 'sanitizer_refusal(): the fields compared with what sanitize_term() makes of them', TW,
-  "\t\t\tif ( ! isset( $sanitized[ $field ] ) || (string) $sanitized[ $field ] !== (string) $slashed[ $field ] ) {", "\t\t\tif ( false ) {", 'term', T_NEW)
-e('term-name-empty', 'sanitizer_refusal(): an empty name is refused (WordPress refuses it)', TW,
-  "\t\tif ( '' === trim( (string) $args['name'] ) ) {", "\t\tif ( false ) {", 'term', T_NEW)
-e('term-meta-right', 'precheck(): a key that differs and that map_meta_cap refuses locks the term (decision 28)', TW,
-  "\t\t\t\tif ( true !== $may ) {", "\t\t\t\tif ( false ) {", 'term', T_HERE)
-e('term-sanitize-meta', 'precheck(): each written value through sanitize_meta() (decision 17)', TW,
-  "\t\t\t\t\tif ( AB_MCP_Sync_Post_Writer::db_form( sanitize_meta( $key, $value, 'term', $taxonomy ) ) !== AB_MCP_Sync_Post_Writer::stored_form( $value ) ) {", "\t\t\t\t\tif ( false ) {", 'term', T_HERE)
-e('term-meta-spelling', 'precheck(): two spellings of a key the database compares alike lock the term', TW,
-  "\t\t\t\t\tif ( $one['key'] !== (string) $key ) {", "\t\t\t\t\tif ( false ) {", 'term', T_HERE)
-e('term-differing-equal', 'differing(): a key equal on both sides is no part (decision 28)', TW,
-  "\t\t\tif ( self::targets( $prepared, $key ) !== AB_MCP_Sync_Post_Writer::meta_values( $current, $key ) ) {", "\t\t\tif ( true ) {", 'term', T_PARTS)
-e('term-differing-b9', 'differing(): a key with the name of a credential is never written (B9)', TW,
-  "\t\t\tif ( AB_MCP_Sync_Credentials::names_credential( $key, $extra ) ) {\n\t\t\t\tcontinue;", "\t\t\tif ( false ) {\n\t\t\t\tcontinue;", 'term', T_PARTS)
-e('term-way-row', 'WAY_ROW: the row of a term is on a way the lock does not refuse (decision 19)', TW,
-  "\tconst WAY_ROW  = 'not_refusable';", "\tconst WAY_ROW  = 'refusable';", 'term', T_PARTS)
-e('term-meta-right-edit', 'restore_ops(): the way back of a key edits its rows in place where both sides hold rows (edit_term_meta)', PW,
-  "\t\tif ( array() !== $backup && array() !== $now ) {\n\t\t\t$ops[] = 'edit';", "\t\tif ( false ) {\n\t\t\t$ops[] = 'edit';", 'term', T_RIGHTS)
-e('term-meta-right-add', 'restore_ops(): the way back adds the rows the step removed (add_term_meta)', PW,
-  "\t\tif ( count( $backup ) > count( $now ) ) {", "\t\tif ( false ) {", 'term', T_RIGHTS)
-e('term-meta-right-delete', 'restore_ops(): the way back removes the rows the step added (delete_term_meta)', PW,
-  "\t\tif ( count( $backup ) < count( $now ) ) {", "\t\tif ( false ) {", 'term', T_RIGHTS)
-e('term-restore-edit-term', 'restore_right(): edit_term first, for every part', TW,
-  "\t\tif ( ! current_user_can( 'edit_term', $id ) ) {", "\t\tif ( false ) {", 'term', T_RIGHTS)
-e('term-write-duplicate', 'write_row(): an id not above the highest before the insert is a term WordPress gave back, not the step\'s own', TW,
-  "\t\tif ( $id <= $highest ) {", "\t\tif ( false ) {", 'term', T_WRITE)
-e('term-write-split', 'write_row(): an update written under another id is refused', TW,
-  "\t\t\tif ( ! is_array( $done ) || (int) $done['term_id'] !== (int) $live_id ) {", "\t\t\tif ( ! is_array( $done ) ) {", 'term', T_WRITE)
-e('term-write-slashed', 'write_row(): the name slashed for wp_insert_term(), which unslashes it', TW,
-  "\t\t$done = wp_insert_term( wp_slash( (string) $args['name'] ), $taxonomy, $fields );", "\t\t$done = wp_insert_term( (string) $args['name'], $taxonomy, $fields );", 'term', T_WRITE)
-e('term-write-part-right', 'write_part(): the right of a meta key asked at the term right before the call', TW,
-  "\t\t\t\treturn true === $may ? true : new WP_Error( 'ab_mcp_sync_rights', sprintf( __( 'The meta %1$s of the term was not written", "\t\t\t\treturn true ? true : new WP_Error( 'ab_mcp_sync_rights', sprintf( __( 'The meta %1$s of the term was not written", 'term', T_WRITE)
-e('term-back-written', 'restore_row(): a row changed since the step wrote it is left', TW,
-  "\t\tif ( ! hash_equals( (string) $written, $hash ) ) {", "\t\tif ( false ) {", 'term', T_BACK)
-e('term-back-slug', 'restore_row(): a backed-up slug another term holds now is left', TW,
-  "\t\tif ( null === $holder || ( 0 !== $holder && $holder !== (int) $live_id ) ) {", "\t\tif ( false ) {", 'term', T_BACK)
-e('term-back-parent', 'restore_row(): a backed-up parent that is gone or closes a loop is left', TW,
-  "\t\tif ( $parent > 0 && ( ! is_array( AB_MCP_Sync_Rows::term( $parent, $taxonomy ) ) || null !== self::loop( (int) $live_id, $parent, $taxonomy ) ) ) {", "\t\tif ( false ) {", 'term', T_BACK)
-e('term-back-sanitizer', 'restore_row(): a backed-up field the sanitizing would change is left', TW,
-  "\t\t$refusal = self::sanitizer_refusal( $args, $taxonomy, (int) $live_id );\n\t\tif ( null !== $refusal ) {\n\t\t\treturn array(", "\t\t$refusal = self::sanitizer_refusal( $args, $taxonomy, (int) $live_id );\n\t\tif ( false ) {\n\t\t\treturn array(", 'term', T_BACK)
-e('term-back-read', 'restore_row(): a row that does not read as the backup after the call is unclear, never restored', TW,
-  "\t\tif ( ! is_array( $after ) || ! hash_equals( $before, self::row_hash( $after['row'] ) ) ) {", "\t\tif ( false ) {", 'term', T_BACK)
-e('term-guard-taxonomy', 'guard_of(): the boundary of a term refuses new terms of its taxonomy (pre_insert_term)', TW,
-  "\t\t\t'taxonomies' => array( (string) $taxonomy ),", "\t\t\t'taxonomies' => array(),", 'term', T_PARTS)
-e('term-guard-term', 'guard_of(): the boundary covers the term here', TW,
-  "\t\t\t'terms'      => null === $live_id ? array() : array( (int) $live_id => (string) $taxonomy ),", "\t\t\t'terms'      => array(),", 'term', T_PARTS)
-e('term-before-b9', 'before_value(): a meta value of a key with the name of a credential is never shown', TW,
-  "\t\t\t$text = AB_MCP_Sync_Post_Writer::meta_before( substr( $part, 5 ), AB_MCP_Sync_Post_Writer::meta_values( $backup, substr( $part, 5 ) ) );", "\t\t\t$text = implode( ', ', AB_MCP_Sync_Post_Writer::meta_values( $backup, substr( $part, 5 ) ) );", 'term', T_BEFORE)
-
-# --------------------------------------------- the lock of a boundary, terms
-e('guard-term-record', 'begin(): the terms the step writes are in the record', GU,
-  "\t\t\t$record['terms'][ (string) (int) $id ] = (string) $taxonomy;", '', 'term', T_GUARD)
-e('guard-term-meta', 'term_meta_by_object(): the meta of a covered term is not written', GU,
-  "\t\treturn self::covers_term( $object_id ) ? false : $check;\n\t}\n\n\t/**\n\t * delete_term_metadata", "\t\treturn $check;\n\t}\n\n\t/**\n\t * delete_term_metadata", 'term', T_GUARD)
-e('guard-term-delete-all', 'term_meta_delete(): a delete across every term is refused while one is covered', GU,
-  "\t\t\treturn null !== $record && ! empty( $record['terms'] ) ? false : $check;", "\t\t\treturn $check;", 'term', T_GUARD)
-e('guard-term-by-mid', 'term_meta_by_mid(): by the term a meta id belongs to', GU,
-  "\t\treturn is_object( $meta ) && isset( $meta->term_id ) && isset( $record['terms'][ (string) (int) $meta->term_id ] ) ? false : $check;", "\t\treturn $check;", 'term', T_GUARD)
-e('guard-term-rest', 'rest_term(): a REST save of a covered term is refused with 423', GU,
-  "\t\tif ( null !== $record && isset( $record['terms'][ (string) $id ] ) ) {\n\t\t\treturn new WP_Error( self::CODE, self::message( $record ), array( 'status' => 423 ) );\n\t\t}\n\t\treturn $response;", "\t\tif ( false ) {\n\t\t\treturn new WP_Error( self::CODE, self::message( $record ), array( 'status' => 423 ) );\n\t\t}\n\t\treturn $response;", 'term', T_GUARD)
-e('guard-term-rest-controller', 'rest_term(): only a write through a controller of terms', GU,
-  "\t\tif ( $id < 1 || ! $controller instanceof WP_REST_Terms_Controller ) {", "\t\tif ( $id < 1 ) {", 'term', T_GUARD)
-e('guard-term-rest-read', 'rest_term(): a read is never refused', GU,
-  "|| in_array( strtoupper( (string) $request->get_method() ), array( 'GET', 'HEAD', 'OPTIONS' ), true ) ) {", " ) {", 'term', T_GUARD)
-e('guard-term-arm', 'arm(): the term meta filters are hooked', GU,
-  "\t\tadd_filter( 'update_term_metadata', array( __CLASS__, 'term_meta_by_object' ), 1, 2 );\n", '', 'it', 'testAnotherWriterOfATermIsRefusedWhileItsStepWrites')
-e('guard-term-arm-rest', 'arm(): the REST refusal of a covered term is hooked', GU,
-  "\t\tadd_filter( 'rest_request_before_callbacks', array( __CLASS__, 'rest_term' ), 1, 3 );\n", '', 'it', 'testAnotherWriterOfATermIsRefusedWhileItsStepWrites')
-
-# --------------------------------------------- the export of a term
-e('export-term-b9', 'Kind_Term::export(): a meta row whose key is the name of a credential is never packed (B9)', DK,
-  "\t\t\t\t\tif ( AB_MCP_Sync_Credentials::names_credential( (string) $m['key'], $extra ) ) {\n\t\t\t\t\t\tcontinue;", "\t\t\t\t\tif ( false ) {\n\t\t\t\t\t\tcontinue;", 'it', 'testTheMetaOfATermGoesByItsRightAndBackAndANewTermWithMetaIsLocked')
 
 # --------------------------------------------- the package of objects: status and B9
 EX = 'includes/sync/class-sync-export.php'
@@ -196,23 +66,10 @@ e('exclusion-category-children', 'OPTIONS: the cache of the hierarchy of the cat
   ", 'wp_force_deactivated_plugins', 'category_children' );", ", 'wp_force_deactivated_plugins' );", 'kindsx', 'testEachExcludedNameIsNeverTakenOver')
 
 # --------------------------------------------- the engine, by the kind
-E_IT1 = 'testAChangedCategoryAndANewTagGoOverAndTheWayBackPutsTheChangedOneBackAndLeavesTheNewOneAsARest'
 e('engine-pending-terms', 'pending(): a new term is pending for the check of what refers to it (branch 9)', EN,
   "\t\t\tif ( null !== $space ) {\n\t\t\t\t$pending[ $space ][ (int) $one['staging_ref'] ] = true;", "\t\t\tif ( 'post' === $space ) {\n\t\t\t\t$pending[ $space ][ (int) $one['staging_ref'] ] = true;", 'unit', 'testTheEngineKnowsWhatItCreatesInBothSpacesAndNoStepWritesAKindWithoutAWriter')
 e('engine-check-no-writer', 'check_item(): no step writes a kind without a writer', EN,
   "\t\tif ( null === $w ) {\n\t\t\t/* translators: %s: kind of the object, as the tools name it (post, term, …). */\n\t\t\treturn self::finding( $item, sprintf( ", "\t\tif ( false ) {\n\t\t\t/* translators: %s: kind of the object, as the tools name it (post, term, …). */\n\t\t\treturn self::finding( $item, sprintf( ", 'unit', 'testTheEngineKnowsWhatItCreatesInBothSpacesAndNoStepWritesAKindWithoutAWriter')
-e('engine-guard-terms', 'boundary(): the lock of the boundary covers the term the step writes', EN,
-  "\t\t$guard  = AB_MCP_Sync_Guard::begin( $run_id, $seq, $covers['posts'], $covers['taxonomies'], isset( $covers['options'] ) ? $covers['options'] : array(), $covers['terms'] );\n\t\tif ( is_wp_error( $guard ) ) {\n\t\t\treturn self::fail_step( $run_id, $seq, 'begun', $guard->get_error_message(), $journal );",
-  "\t\t$guard  = AB_MCP_Sync_Guard::begin( $run_id, $seq, $covers['posts'], $covers['taxonomies'], isset( $covers['options'] ) ? $covers['options'] : array() );\n\t\tif ( is_wp_error( $guard ) ) {\n\t\t\treturn self::fail_step( $run_id, $seq, 'begun', $guard->get_error_message(), $journal );", 'it', 'testAnotherWriterOfATermIsRefusedWhileItsStepWrites')
-e('engine-revert-guard-terms', 'revert_boundary(): the lock of the way back covers the term', EN,
-  "\t\t$guard  = AB_MCP_Sync_Guard::begin( $run_id, $seq, $covers['posts'], $covers['taxonomies'], isset( $covers['options'] ) ? $covers['options'] : array(), $covers['terms'] );\n\t\tif ( is_wp_error( $guard ) ) {\n\t\t\treturn self::fail_step( $run_id, $seq, 'begun', $guard->get_error_message() );",
-  "\t\t$guard  = AB_MCP_Sync_Guard::begin( $run_id, $seq, $covers['posts'], $covers['taxonomies'], isset( $covers['options'] ) ? $covers['options'] : array() );\n\t\tif ( is_wp_error( $guard ) ) {\n\t\t\treturn self::fail_step( $run_id, $seq, 'begun', $guard->get_error_message() );", 'it', 'testAnotherWriterOfATermIsRefusedWhileItsStepWrites')
-e('engine-post-by-kind', 'run_post(): the caches of a written term by the writer of its kind', EN,
-  "\t\t\t\t$ids[] = array( null === $w ? 'post' : $kind, self::live_of( $w, $one['result']['live_ref'] ), null === $w ? array() : (array) $one['parts'] );", "\t\t\t\t$ids[] = array( 'post', self::live_of( $w, $one['result']['live_ref'] ), array() );", 'it', E_IT1)
-e('engine-verify-by-kind', 'written() of run_verify(): a written term against its target by the writer of its kind', EN,
-  "\t\t$w       = self::writer_of( (array) $one['parts'] );", "\t\t$w       = self::writer_of( array() );", 'it', E_IT1)
-e('engine-pair-by-kind', 'pair_for_new(): the base of a new term by the writer of its kind', EN,
-  "\t\t$w    = self::writer( $item['kind'], $item['subtype'] );\n\t\t$hash = null === $w ? null : $w::live_hash( $live_id, self::context( $run )['source'] );", "\t\t$w    = self::writer( 'post', 'post' );\n\t\t$hash = null === $w ? null : $w::live_hash( $live_id, self::context( $run )['source'] );", 'it', E_IT1)
 
 # --------------------------------------------- the plan
 e('plan-item-kind', 'verdict(): the item carries the kind of the entry', PU,
@@ -299,49 +156,21 @@ e('engine-row-besides', 'write_parts(): what the row call changed besides the pa
 e('engine-row-besides-all', 'changed_besides(): every part read before and after the row call, planned or not (part_names())', EN,
   "\t\tforeach ( self::part_names( is_array( $before ) ? $before : array(), $after ) as $name ) {", "\t\tforeach ( array_keys( $journaled ) as $name ) {", 'it', C_A1)
 C_A2P = 'testTheRightsOfAKeyOfSeveralRowsAreTheOperationsTheWriteMakes'
-C_A2T = 'testTheRightsOfAKeyOfSeveralRowsOfATermAreTheOperationsTheWriteMakes'
 e('post-meta-ops-one-row', 'meta_ops(): edit alone only where one row stays one row; a key of several rows is removed and added anew (Codex round 1, A2)', PW,
   "\t\tif ( 1 === count( $to ) && 1 === count( $from ) ) {\n\t\t\treturn array( 'edit' );", "\t\tif ( array() !== $to && array() !== $from ) {\n\t\t\treturn array( 'edit' );", 'unit', C_A2P)
 e('post-ops-right', 'ops_right(): the right of every operation asked through map_meta_cap', PW,
   "\t\t\tif ( ! current_user_can( $cap, (int) $live_id, $key ) ) {", "\t\t\tif ( false ) {", 'unit', C_A2P)
 e('post-write-meta-ops', 'write_meta(): the operations of meta_ops(), no other (update_metadata() only where one row stays one)', PW,
   "\t\tif ( array( 'edit' ) === $ops ) {", "\t\tif ( array() !== $values && array() !== $current ) {", 'unit', C_A2P)
-e('term-meta-right-ops', 'meta_right(): the rights of a term key are the operations write_meta() makes (Codex round 1, A2)', TW,
-  "\t\treturn AB_MCP_Sync_Post_Writer::ops_right( 'term', $live_id, $key, AB_MCP_Sync_Post_Writer::meta_ops( $to, $from ) );", "\t\treturn true;", 'term', C_A2T)
-e('term-restore-ops', 'restore_right(): the way back of a term key asks the operations of restore_meta(), row by row', TW,
-  "AB_MCP_Sync_Post_Writer::restore_ops( AB_MCP_Sync_Post_Writer::meta_values( $backup, $key )", "AB_MCP_Sync_Post_Writer::meta_ops( AB_MCP_Sync_Post_Writer::meta_values( $backup, $key )", 'term', C_A2T)
 C_B3P = 'testASanitizerIsComparedByTheBytesWordPressWouldStore'
-C_B3T = 'testASanitizerOfTheMetaOfATermIsComparedByTheBytesWordPressWouldStore'
 e('post-sanitize-bytes', 'precheck(): the sanitized value compared by the bytes WordPress would store, not as a PHP value (Codex round 1, B3)', PW,
   "\t\t\t\tif ( self::db_form( sanitize_meta( (string) $key, $value, 'post', $type ) ) !== self::stored_form( $value ) ) {", "\t\t\t\tif ( sanitize_meta( (string) $key, $value, 'post', $type ) !== $value ) {", 'unit', C_B3P)
-e('term-sanitize-bytes', 'precheck(): the sanitized value of a term key compared by the bytes WordPress would store (Codex round 1, B3)', TW,
-  "\t\t\t\t\tif ( AB_MCP_Sync_Post_Writer::db_form( sanitize_meta( $key, $value, 'term', $taxonomy ) ) !== AB_MCP_Sync_Post_Writer::stored_form( $value ) ) {", "\t\t\t\t\tif ( sanitize_meta( $key, $value, 'term', $taxonomy ) !== $value ) {", 'term', C_B3T)
 e('db-form-bool', 'db_form(): a bool as $wpdb writes it (1 or empty)', PW,
   "\t\t\treturn $value ? '1' : '';", "\t\t\treturn null;", 'unit', C_B3P)
 e('db-form-serialize', 'db_form(): maybe_serialize() first, as update_metadata() runs it', PW,
   "\t\t$value = maybe_serialize( $value );\n\t\tif ( is_bool( $value ) ) {", "\t\tif ( is_bool( $value ) ) {", 'unit', C_B3P)
 RV = 'includes/sync/class-sync-revert.php'
 FILEVAR.update({RV: '$rv'})
-C_B4 = 'testTwoCategoriesThatSwapTheirPlacesGoOverAndBackAndAnOrdinaryMoveGoesAsWell'
-T_B4 = 'testTheLoopOfParentsIsAskedOfTheStateTheRunLeaves'
-e('engine-planned-parents', 'run_check(): the check asks a loop of parents of the state the run leaves (Codex round 1, B4)', EN,
-  "\t\t$ctx['parents'] = self::planned_parents( $items, $lines, $ctx );\n", '', 'it', C_B4)
-e('term-prepared-parents', 'target_of(): the parents the run gives the terms it writes go with the target into the check', TW,
-  "\t\t\t'parents'     => isset( $ctx['parents'] ) && is_array( $ctx['parents'] ) ? $ctx['parents'] : array(),", "\t\t\t'parents'     => array(),", 'term', T_B4)
-e('term-loop-planned', 'loop(): a term the run writes stands with the parent the run gives it', TW,
-  "\t\t\treturn isset( $planned[ (int) $id ] ) ? (int) $planned[ (int) $id ] : wp_get_term_taxonomy_parent_id( (int) $id, $tax );", "\t\t\treturn wp_get_term_taxonomy_parent_id( (int) $id, $tax );", 'term', T_B4)
-C_B4R2 = 'testAChainOfCategoriesTurnedOverGoesOverAndBack'
-U_DEPTH = 'testTheTermsOfARunAreWrittenFromTheRootOfTheTreeItLeavesDown'
-e('push-depth-set', 'plan(): the depth of each term goes with its item into the order', PU,
-  "\t\t\t$items[ $n ]['depth'] = $depth;\n", '', 'it', C_B4R2)
-e('push-depth-given', 'term_depths(): a term of the run stands under the parent the run gives it when the run writes that parent too', PU,
-  "\t\t\t\t$given[ $node ] = $node_of[ (string) $item['parent_ref'] ];", "\t\t\t\t$given[ $node ] = false;", 'unit', U_DEPTH)
-e('push-depth-mapped', 'term_depths(): else under its parent by the pair', PU,
-  "\t\t\t\t$given[ $node ] = null === $here ? false : 'l:' . (int) $here;", "\t\t\t\t$given[ $node ] = false;", 'unit', U_DEPTH)
-e('push-depth-live-parent', 'term_depths(): a term the run does not write stands under its parent here', PU,
-  "\t\t\t\t\t$parent = (int) wp_get_term_taxonomy_parent_id( (int) substr( $at, 2 ), $taxonomy );", "\t\t\t\t\t$parent = 0;", 'unit', U_DEPTH)
-e('revert-last-first', 'plan(): the way back goes from the last step to the first (Codex round 1, B4)', RV,
-  "\t\t$items = array_reverse( $items );\n", '', 'it', C_B4)
 e('post-slug-trashed-draft', 'slug_refusal(): a post in the trash with the slug is renamed for a draft as well, so a draft asks it too (Codex round 1, C)', PW,
   "\t\t$trashed = self::trashed_holder( $slug, $id );\n\t\tif ( null === $trashed || 0 !== $trashed ) {", "\t\t$trashed = in_array( $status, $drafts, true ) ? 0 : self::trashed_holder( $slug, $id );\n\t\tif ( null === $trashed || 0 !== $trashed ) {", 'unit', P_SLUG)
 
@@ -365,8 +194,6 @@ e('post-type-unregistered', 'precheck(): a post type this site does not register
   "\t\tif ( ! is_object( $pto ) || ! isset( $pto->cap ) ) {\n\t\t\t/* translators: %s: a post type. */\n\t\t\treturn self::locked( 'post:type_unregistered',", "\t\tif ( false ) {\n\t\t\t/* translators: %s: a post type. */\n\t\t\treturn self::locked( 'post:type_unregistered',", 'unit', P_LOCKS)
 e('post-read-lock-unread', 'read_lock(): a lock of the post of this site this version does not read locks as well (post:lock_unread)', PW,
   "\t\treturn self::locked( 'post:lock_unread', sprintf( __( '%s It carries a lock this version does not read.', 'alphabridge-mcp' ), (string) $what ) );", "\t\treturn null;", 'unit', P_TYPES)
-e('push-token-order', 'plan(): the state the token is bound to covers the order of the steps it confirms (Codex round 3, B)', PU,
-  "\t\t\t\t\t'order'       => $order,\n", '', 'it', 'testATokenWhoseOrderOfStepsNoLongerHoldsIsStale')
 e('post-restore-markup', 'restore_right(): a key of a page builder goes back only with unfiltered_html, as forward (GitHub Codex round 1 on free#138, P2)', PW,
   "\t\t\tif ( null !== AB_MCP_Builders::markup_meta_refusal( $key ) ) {\n\t\t\t\t/* translators: %s: meta key. */\n\t\t\t\treturn sprintf( ", "\t\t\tif ( false ) {\n\t\t\t\t/* translators: %s: meta key. */\n\t\t\t\treturn sprintf( ", 'unit', 'testTheWayBackAsksTheRightsAtTheObjectAsTheForwardWriteDoesBeforeAPartGoesBack')
 
@@ -424,12 +251,14 @@ out.append('''<?php
  * builder key, sanitize_meta(), the featured image through its own API),
  * its slug (what wp_insert_post() would store), the locks of the canonical
  * form on both sides (decisions 30, 31), and the engine and the plan by the
- * kind.
+ * kind. The clauses of the kind term, its export and the lock of a boundary
+ * for terms, and of the engine and the plan by it, left this list with the
+ * kind (branch 4 of the move).
  *
  * Written by tests/mutation/gen/inhalte.py from the source; change the
  * entries there and run it again.
  *
- * Held by the unit suite (SyncTermWriterTest, SyncRunTest, SyncDbKindsTest)
+ * Held by the unit suite (SyncRunTest, SyncDbKindsTest)
  * and, for what two WordPress sites show, by the integration suite
  * (SyncContentTest; the sites running, AB_IT_ROOT set). Not listed: the
  * texts of refusals (AnswerWayTest), the reads that fail (no test site

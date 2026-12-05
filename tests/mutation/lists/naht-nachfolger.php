@@ -24,6 +24,10 @@
  * in rules of AB_MCP_Sync_Menu_Writer, two in rules of
  * AB_MCP_Sync_Term_Writer.
  *
+ * With the kind term (branch 4 of the move) the successor
+ * inhalte-plan-term-taxonomy of part 1 and the two in rules of
+ * AB_MCP_Sync_Term_Writer of part 2b left this list.
+ *
  * T4 (the forward entrance of the code, B5): two successors of the two
  * entries of tausch.php on run_write() of the engine, whose lines changed
  * with the entrance; their test is the one of the old entries
@@ -40,7 +44,6 @@
 $unit = static fn( string $class, string $test ): array => array( 'vendor/bin/phpunit', '--no-progress', '--filter', '/[^A-Za-z0-9_]' . $class . '::' . $test . '( |$)/' );
 $it   = static fn( string $class, string $test ): array => array( 'vendor/bin/phpunit', '--no-progress', '-c', 'tests/integration/phpunit.xml.dist', '--filter', '/[^A-Za-z0-9_]' . $class . '::' . $test . '( |$)/' );
 
-$tw = 'includes/sync/class-sync-term-writer.php';
 $pw = 'includes/sync/class-sync-post-writer.php';
 $aw = 'includes/sync/class-sync-attachment-writer.php';
 $en = 'includes/sync/class-sync-engine.php';
@@ -56,15 +59,6 @@ $create = "\t\tif ( 'create' === (string) \$entry['action'] ) {";
 $writes = "foreach ( self::WRITERS as \$kind => \$writer ) {";
 
 return array(
-	array(
-		'id'      => 'naht-nachfolger/inhalte-plan-term-taxonomy',
-		'clause'  => 'verdict(): a term of a taxonomy the term engine does not write is locked with Z8d (Nachfolger von inhalte/plan-term-taxonomy)',
-		'file'    => $tw,
-		'search'  => "\t\tif ( ! in_array( (string) ( \$entry['subtype'] ?? '' ), self::TAXONOMIES, true ) ) {",
-		'replace' => "\t\tif ( false ) {",
-		'run'     => $unit( 'SyncRunTest', 'testWhichEntryOfAReportIsAStepLockedOrNothing' ),
-		'expect'  => '/testWhichEntryOfAReportIsAStepLockedOrNothing/',
-	),
 	array(
 		'id'      => 'naht-nachfolger/lauf-plan-type',
 		'clause'  => 'verdict(): a type the engine does not write is locked with Z8d (Nachfolger von lauf/plan-type)',
@@ -244,24 +238,6 @@ return array(
 		'replace' => "\t\t\t\tif ( false ) {",
 		'run'     => $it( 'SyncStructureTest', 'testAMenuThatTakesThePositionOfAnotherMenuOfTheRunGoesAfterItAndAnExchangeIsLocked' ),
 		'expect'  => '/testAMenuThatTakesThePositionOfAnotherMenuOfTheRunGoesAfterItAndAnExchangeIsLocked/',
-	),
-	array(
-		'id'      => 'naht-nachfolger/inhalte-push-order-depth',
-		'clause'  => 'order(): the terms by their depth in the tree the run leaves, ancestors first (Codex rounds 1 and 2, B4) (Nachfolger von inhalte/push-order-depth)',
-		'file'    => $tw,
-		'search'  => "\t\treturn array( 0, isset( \$item['depth'] ) ? (int) \$item['depth'] : 0, (int) \$n );",
-		'replace' => "\t\treturn array( 0, 0, (int) \$n );",
-		'run'     => $unit( 'SyncRunTest', 'testTheTermsOfARunAreWrittenFromTheRootOfTheTreeItLeavesDown' ),
-		'expect'  => '/testTheTermsOfARunAreWrittenFromTheRootOfTheTreeItLeavesDown/',
-	),
-	array(
-		'id'      => 'naht-nachfolger/inhalte-push-parent-ref',
-		'clause'  => 'plan(): the parent of a term from its references, for the order (Nachfolger von inhalte/push-parent-ref)',
-		'file'    => $tw,
-		'search'  => "\t\t\t\$item['parent_ref'] = (string) (int) \$ref['id'];\n",
-		'replace' => "/* removed */\n",
-		'run'     => $it( 'SyncContentTest', 'testTwoCategoriesThatSwapTheirPlacesGoOverAndBackAndAnOrdinaryMoveGoesAsWell' ),
-		'expect'  => '/testTwoCategoriesThatSwapTheirPlacesGoOverAndBackAndAnOrdinaryMoveGoesAsWell/',
 	),
 	array(
 		'id'      => 'naht-nachfolger/tausch-engine-code-plan-code',
