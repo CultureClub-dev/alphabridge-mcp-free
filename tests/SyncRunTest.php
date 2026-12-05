@@ -2558,19 +2558,12 @@ final class SyncRunTest extends TestCase {
 		foreach ( array( 'term' => 'Z8d', 'theme_mod' => 'Z8d' ) as $kind => $stage ) {
 			self::assertSame( $stage, self::verdict( self::entry( array( 'kind' => $kind, 'subtype' => '' ) ) )['locked']['stage'], $kind );
 		}
-		// The structure of a site (branch 11): an item of its kind, never as
-		// draft; a widget area, a core option and the additional CSS are not
-		// made by a run.
-		foreach ( array( 'widget_area', 'custom_css', 'option' ) as $kind ) {
-			$one = self::verdict( self::entry( array( 'kind' => $kind, 'subtype' => '' ) ) );
-			self::assertSame( array( $kind, 'update' ), array( $one['item']['kind'], $one['item']['op'] ), $kind );
-			self::assertStringContainsString( 'no status draft', self::verdict( self::entry( array( 'kind' => $kind, 'subtype' => '' ) ), null, true )['locked']['reason'], $kind );
-		}
-		// A menu and a menu item, changed or new, as draft or not: locked
-		// with the sentence of the core while no plugin registers a writer
-		// for their kind (this plugin no longer does; another one does at
-		// the action ab_mcp_sync_writers).
-		foreach ( array( 'menu', 'menu_item' ) as $kind ) {
+		// The structure of a site (branch 11): a menu, a menu item, a widget
+		// area, the additional CSS and a core option, changed or new, as
+		// draft or not: locked with the sentence of the core while no plugin
+		// registers a writer for their kind (this plugin no longer does;
+		// another one does at the action ab_mcp_sync_writers).
+		foreach ( array( 'menu', 'menu_item', 'widget_area', 'custom_css', 'option' ) as $kind ) {
 			foreach ( array( array(), array( 'action' => 'create', 'result' => 'only_staging', 'live' => null, 'pair' => null ) ) as $over ) {
 				foreach ( array( false, true ) as $draft ) {
 					$one = self::verdict( self::entry( array( 'kind' => $kind, 'subtype' => '' ) + $over ), null, $draft );
@@ -2578,11 +2571,6 @@ final class SyncRunTest extends TestCase {
 					self::assertSame( array( "The kind $kind is not written by a run of this version.", 'Z8d' ), array( $one['locked']['reason'], $one['locked']['stage'] ), $kind );
 				}
 			}
-		}
-		foreach ( array( 'widget_area' => 'widget_area:create', 'option' => 'option:create', 'custom_css' => 'custom_css:create' ) as $kind => $key ) {
-			$made = self::verdict( self::entry( array( 'kind' => $kind, 'subtype' => '', 'action' => 'create', 'result' => 'only_staging', 'live' => null, 'pair' => null ) ) );
-			self::assertSame( 'Z8d', $made['locked']['stage'], $kind );
-			self::assertStringContainsString( '(' . $key . ')', $made['locked']['reason'], $kind );
 		}
 		// An attachment is an item of its kind (branch 10), never as draft.
 		$attachment = self::verdict( self::entry( array( 'kind' => 'attachment', 'subtype' => 'attachment' ) ) );

@@ -161,22 +161,22 @@ final class AB_MCP_Sync_Engine {
 	 * at the end of this file (AB_MCP_Sync_Writers); the core asks the
 	 * registration (writer(), writer_of(), AB_MCP_Sync_Writers::all()), not
 	 * this list. A kind or subtype without a writer there is written by no
-	 * step (writer() null: the step fails before anything is written). Since
-	 * branch 11 the kinds of the structure of a site: a widget area with its
-	 * instances, the additional CSS of a stylesheet and a core option, each
-	 * named by a name, not an id (ref_of(), live_of()). The kinds term, menu
-	 * (its term and its positions) and menu_item (the items of a menu) are
-	 * not on this list: another plugin registers a writer for each at the
-	 * action ab_mcp_sync_writers, and without one no step writes an object
-	 * of the kind. The writers of these kinds are in Pro; this plugin
-	 * registers none of them.
+	 * step (writer() null: the step fails before anything is written). The
+	 * kind term and the kinds of the structure of a site (branch 11) are not
+	 * on this list: menu (a menu, its term and its positions), menu_item (the
+	 * items of a menu), widget_area (a widget area with its instances),
+	 * custom_css (the additional CSS of a stylesheet) and option (a core
+	 * option), the last three named by a name, not an id (ref_of(),
+	 * live_of()). Another plugin registers a writer for each at the action
+	 * ab_mcp_sync_writers, and without one no step writes an object of the
+	 * kind. The writers of term, menu and menu_item are in Pro;
+	 * AB_MCP_Sync_Widget_Area_Writer, AB_MCP_Sync_Css_Writer and
+	 * AB_MCP_Sync_Option_Writer stay loaded at the end of this file; this
+	 * plugin registers none of them.
 	 */
 	const WRITERS = array(
 		'post'        => 'AB_MCP_Sync_Post_Writer',
 		'attachment'  => 'AB_MCP_Sync_Attachment_Writer',
-		'widget_area' => 'AB_MCP_Sync_Widget_Area_Writer',
-		'custom_css'  => 'AB_MCP_Sync_Css_Writer',
-		'option'      => 'AB_MCP_Sync_Option_Writer',
 	);
 
 	/**

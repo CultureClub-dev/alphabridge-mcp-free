@@ -18,13 +18,13 @@
  * AB_MCP_Sync_Option_Writer) where it asks a right before a call of the
  * core. A raw way back (AB_MCP_Sync_Shared_Row::put_back(), the raw meta)
  * is byte for byte conditional in the database itself and calls no core.
+ * The bytes of a field as PHP stores it in a row (field()) are the core's,
+ * here: same() compares two states by them.
  *
  * @package AlphaBridge_MCP
  */
 
 defined( 'ABSPATH' ) || exit;
-
-require_once __DIR__ . '/class-sync-shared-row.php';
 
 final class AB_MCP_Sync_Write {
 
@@ -190,6 +190,16 @@ final class AB_MCP_Sync_Write {
 	}
 
 	/**
+	 * The bytes of one field as PHP stores it in a row.
+	 *
+	 * @param mixed $value Value.
+	 * @return string
+	 */
+	public static function field( $value ) {
+		return serialize( $value ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- the form maybe_serialize() stores an array with.
+	}
+
+	/**
 	 * Whether two states are the same, byte for byte (their serialized
 	 * bytes: never an empty answer for both, as an encoding that fails could
 	 * give).
@@ -199,7 +209,7 @@ final class AB_MCP_Sync_Write {
 	 * @return bool
 	 */
 	public static function same( $a, $b ) {
-		return hash_equals( hash( 'sha256', AB_MCP_Sync_Shared_Row::field( $a ) ), hash( 'sha256', AB_MCP_Sync_Shared_Row::field( $b ) ) );
+		return hash_equals( hash( 'sha256', self::field( $a ) ), hash( 'sha256', self::field( $b ) ) );
 	}
 
 	/**

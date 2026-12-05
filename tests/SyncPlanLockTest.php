@@ -10,7 +10,8 @@
  * type the engine does not write, as draft, made by a run; term, menu and
  * menu_item by classes of this test without rules (the rules of their
  * writers, a taxonomy not written and a menu or a menu item as draft, are
- * tested in Pro).
+ * tested in Pro); widget_area, custom_css and option, which this plugin no
+ * longer registers either, by their writers registered for the case.
  * A writer of menus registered without the rule exchange_lock() (T2-4, B2):
  * order() locks the menus of an exchange with the lock of the core.
  *
@@ -162,11 +163,13 @@ final class SyncPlanLockTest extends TestCase {
 	#[DataProvider( 'rules' )]
 	public function testWithTheWritersOfThisPluginEachKindGivesTheLockOrTheItemOfBefore( array $over, bool $draft, array $want ): void {
 		$kind = $over['kind'] ?? null;
-		if ( in_array( $kind, array( 'term', 'menu', 'menu_item' ), true ) ) {
+		if ( in_array( $kind, array( 'term', 'menu', 'menu_item', 'widget_area', 'custom_css', 'option' ), true ) ) {
 			// This plugin no longer registers these kinds, another plugin
-			// registers their writers at the action ab_mcp_sync_writers: a
-			// class of this test without rules in their place, the rules of
-			// the writers are tested in Pro (tearDown() puts the table back).
+			// registers their writers at the action ab_mcp_sync_writers: for
+			// term, menu and menu_item a class of this test without rules in
+			// their place, the rules of their writers are tested in Pro; for
+			// widget_area, custom_css and option the writer of the kind, whose
+			// rules the case holds (tearDown() puts the table back).
 			self::assertTrue( AB_MCP_Sync_Writers::register( $kind, AB_MCP_Sync_Writers::WHOLE, self::kinds()[ $kind ][2] ) );
 		}
 		$got = self::verdict( $over, $draft );
