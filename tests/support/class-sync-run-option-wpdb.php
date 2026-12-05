@@ -1,8 +1,9 @@
 <?php
 /**
  * SyncRunOptionWpdb, the $wpdb of the options a test of the run sets in
- * $ab_test_options, in a file of its own: SyncRunTest and SyncTermWriterTest
- * use it, and a class of tests runs alone by its path only when it finds its
+ * $ab_test_options, in a file of its own: SyncRunTest uses it, and so does
+ * SyncTermWriterTest, which now lies in Pro and loads this file from Free,
+ * and a class of tests runs alone by its path only when it finds its
  * helpers there (U1-1). Moved unchanged out of tests/SyncRunTest.php; it
  * needs AbTestSyncWpdb (tests/sync-stubs.php) and AB_MCP_Sync_Guard loaded
  * when it answers.

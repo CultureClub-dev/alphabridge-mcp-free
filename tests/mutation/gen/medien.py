@@ -43,7 +43,7 @@ RUNS = {
     'report': ('unit', 'SyncReportTest'),
     'run': ('unit', 'SyncRunTest'),
     'kinds': ('unit', 'SyncDbKindsTest'),
-    'writer': ('unit', 'SyncTermWriterTest'),
+    'writer': ('unit', 'SyncWritersTest'),
     'it': ('it', 'SyncMediaTest'),
     'itpkg': ('it', 'SyncPackageTest'),
 }
@@ -79,7 +79,7 @@ FLAT = 'testTheFirstFilesOfASiteWithoutMonthFoldersGoIntoItsUploadsAndOnlyWithTh
 FILEHOOK = 'testAFileAHookChangesAsTheStepWritesOrPutsBackDeviatesTheAttachmentAndStopsItsWayBack'
 WEBP = 'testAWebpSizeAndAnImportOfOldWithAbsolutePathsLockNoAttachmentBesideThem'
 U_KINDS = 'testEachKindRegistersWithWhatTheTableGivesIt'
-U_WRITERS = 'testTheEngineWritesTermsWithTheirOwnWriter'
+U_WRITERS = 'testTheWritersOfThisPluginAreTheWritersOfTheEngineForEveryKindAndSubtype'
 IT_LINES = 'testAnImportUnpacksEachLineWithinTheLimitsAndChecksItAgain'
 IT_RIGHTS = 'testTheRightsOfAnObjectAreAskedOfWordPress'
 
@@ -465,7 +465,7 @@ out.append('''<?php
  *
  * Held by the integration suite (SyncMediaTest, SyncPackageTest; the sites
  * running, AB_IT_ROOT set) and the unit suite (SyncMediaPackageTest,
- * SyncReportTest, SyncRunTest, SyncDbKindsTest, SyncTermWriterTest). Not
+ * SyncReportTest, SyncRunTest, SyncDbKindsTest, SyncWritersTest). Not
  * listed: the texts of refusals, and what GRENZEN-MEDIEN.md names as not
  * listed.
  *

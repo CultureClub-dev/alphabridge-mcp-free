@@ -53,7 +53,6 @@ RUNS = {
     'run': ('unit', 'SyncRunTest'),
     'it': ('it', 'SyncStructureTest'),
     'itc': ('it', 'SyncContentTest'),
-    'term': ('unit', 'SyncTermWriterTest'),
     'itr': ('it', 'SyncRunTest'),
 }
 
@@ -106,7 +105,6 @@ IT_THEMEVER = 'testACredentialInTheVersionOfTheThemeOfTheCssLandsInNoPackage'
 IT_GUARD = 'testAnotherRequestThatWritesTheThemeModsAsANewMenuGivesItsPositionBackIsHeldOffByTheLock'
 U_MOVE = 'testAMenuThatTakesThePositionOfAnotherMenuOfTheRunComesAfterItAndAnExchangeIsLocked'
 U_ROWBACK = 'testTheKindReadsAgainAsItWritesAPartBackAndLeavesOneThatIsNotWhatTheStepRead'
-U_TERMBACK = 'testTheRowOfATermGoesBackOnlyWhereItIsWhatTheStepWroteAndItsSlugAndParentAreFree'
 U_CHECKED = 'testTheFinishedContentOfAnObjectGoesThroughTheCredentialCheckOnceMore'
 U_FORM = 'testTheFinishedContentReadsSerializedMetaAndAnOptionUnpackedAsTheirKinds'
 U_PARTORDER = 'testTheOrderOfThePartsOfEachKindIsWhatTheTokensCover'
@@ -114,7 +112,6 @@ U_WRITE = 'testTheOneWriteOfAStepAsksTheRightThenReadsThenComparesThenCalls'
 U_LASTREAD = 'testAHookAtTheLastReadOfTheObjectBeforeTheWriteIsSeenByTheComparison'
 U_NESTED = 'testANestedWriteToTheRowOfTheOwnCallIsRefusedAndNamed'
 U_HOOK = 'testEveryWriterWritesNothingWhereAHookOfItsRightChangesItsOwnFieldRightBeforeTheCall'
-U_TERMROW = 'testTheRowOfATermIsWrittenThroughTheCoreAndAnIdWordPressGaveBackIsNotTheStepsOwn'
 
 # ------------------------------------------------------------ core options
 e('option-create', 'target_of(): an option is not made by a run', OW,
@@ -557,8 +554,6 @@ e('a6f-post-meta', 'write_part(): a meta key of a post through the helper (A6)',
   "\t\t\t\tself::class,\n\t\t\t\t$live_id,\n\t\t\t\t$pre,", "\t\t\t\tself::class,\n\t\t\t\tnull,\n\t\t\t\t$pre,", 'u', U_HOOK)
 e('a6f-attachment', 'write_part(): an own key of an attachment through the helper (A6)', AW,
   "\t\t\tself::class,\n\t\t\t$live_id,\n\t\t\t$pre,", "\t\t\tself::class,\n\t\t\tnull,\n\t\t\t$pre,", 'u', U_HOOK)
-e('a6f-term-meta', 'write_part(): a meta key of a term through the helper (A6)', TW,
-  "\t\t\tnull === $whole ? self::class : (string) $whole,\n\t\t\t(int) $live_id,\n\t\t\t$pre,", "\t\t\tnull === $whole ? self::class : (string) $whole,\n\t\t\tnull,\n\t\t\t$pre,", 'term', U_TERMROW)
 e('a6-menu-meta-whole', 'write_part() of the term: the meta of a menu compared as the whole menu with its positions (item 2 of round 4)', TW,
   "\t\t\tnull === $whole ? self::class : (string) $whole,", "\t\t\tself::class,", 'u', U_HOOK)
 e('a6-menu-meta-pass', 'write_part() of the menu: its whole state handed to the term (item 2 of round 4)', MW,
@@ -627,9 +622,6 @@ e('a6-item-last-read', 'restore_part(): the last read of an item right before it
 e('a6-post-last-read', 'restore_row(): the last read of a post right before its row goes back (A6)', PW,
   "\t\t\tstatic fn( $again ) => is_array( $again ) && hash_equals( $written, self::row_hash( $again['row'] ) ),",
   "\t\t\tstatic fn( $again ) => true,", 'run', U_ROWBACK)
-e('a6-term-last-read', 'restore_row(): the last read of a term right before its row goes back (A6)', TW,
-  "\t\t\tstatic fn( $again ) => is_array( $again ) && hash_equals( (string) $written, self::row_hash( $again['row'] ) ),",
-  "\t\t\tstatic fn( $again ) => true,", 'term', U_TERMBACK)
 # The engine: a call the writer refused owns nothing.
 e('a6-refused', 'write_parts(): a refused call deviates as one that was not made (A6)', EN,
   "\t\t\tif ( $refused ) {\n\t\t\t\t// The writer made no call", "\t\t\tif ( false ) {\n\t\t\t\t// The writer made no call", 'it', IT_FILTER)
