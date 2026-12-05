@@ -567,16 +567,15 @@ nennt ihre Meldung den Weg.
 
 ## Term (Entscheid 25, A4)
 
-Die Art `term` meldet seit Zweig 4 des Umzugs ein anderes Plugin an der
-Aktion `ab_mcp_sync_writers` mit eigenem Schreiber an; dieses Plugin meldet
-sie nicht mehr an. Die Grenzen des Schreibers (bis dahin dieser Abschnitt)
+Die Art `term` meldet ein anderes Plugin an der Aktion
+`ab_mcp_sync_writers` mit eigenem Schreiber an; dieses Plugin meldet sie
+nicht mehr an. Die Grenzen des Schreibers (bis dahin dieser Abschnitt)
 stehen dort in `includes/sync/GRENZEN-TERME.md`. `AB_MCP_Sync_Term_Writer`
 und seine Datei bleiben hier, weil der Menü-Schreiber die Klasse nutzt.
 Die Mutationseinträge mit dem Term-Schreiber als Ziel sind aus den Listen
-hier genommen; ohne Nachfolger dort (T10, Gründe in jener Datei):
-`inhalte/push-depth-live-parent`, `naht/n-nc-1265` und
-`naht-nachfolger/inhalte-plan-term-taxonomy`. `struktur/a6-menu-meta-whole`
-bleibt in der Liste `struktur` hier.
+hier genommen; ohne Nachfolger dort (Gründe in jener Datei):
+`naht/n-nc-1265` und `naht-nachfolger/inhalte-plan-term-taxonomy`.
+`struktur/a6-menu-meta-whole` bleibt in der Liste `struktur` hier.
 
 ## Paket der Objekte: Status und B9
 
