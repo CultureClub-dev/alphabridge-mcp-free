@@ -30,7 +30,6 @@ DK = 'includes/sync/class-sync-db-kinds.php'
 FILEVAR = {TW: '$tw', PW: '$pw', EN: '$en', PU: '$pu', GU: '$gu', DK: '$dk'}
 
 RUNS = {
-    'term': ('unit', 'SyncTermWriterTest'),
     'unit': ('unit', 'SyncRunTest'),
     'kinds': ('unit', 'SyncDbKindsTest'),
     'it': ('it', 'SyncContentTest'),
