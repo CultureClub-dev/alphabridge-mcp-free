@@ -19,7 +19,12 @@
  *
  * - Every locale has a .po and a compiled .mo with the same entries, and
  *   every msgid is a string the plugin's code really translates — a text
- *   changed in the code without its translation fails here.
+ *   changed in the code without its translation fails here. Until part
+ *   10.1 of the move, the texts of the writers that moved to Pro are the
+ *   one exception: they keep the text domain of this plugin until Pro has
+ *   its own, so they stay in the language files (a second list,
+ *   tests/fixtures/texts-kept-for-pro.php), and each of them is checked to
+ *   be in every language file instead.
  * - Every text the shipped code passes to a gettext function, and the
  *   description in the plugin header, is translated in every locale, with
  *   the same placeholders and the same HTML; a text added to the code
@@ -566,12 +571,40 @@ final class BundledTranslationsTest extends TestCase {
 
 	#[DataProvider( 'locales' )]
 	public function testEveryEntryIsATextTheCodeTranslates( string $locale ): void {
-		$literals = self::literals();
+		$literals = self::literals() + self::kept_for_pro();
 		foreach ( array_keys( self::mo( self::file( $locale, 'mo' ) ) ) as $key ) {
 			$text = false !== strpos( $key, "\x04" ) ? substr( $key, strpos( $key, "\x04" ) + 1 ) : $key;
 			foreach ( explode( "\0", $text ) as $form ) {
 				self::assertArrayHasKey( $form, $literals, 'Not in the code (changed or removed?): ' . $form );
 			}
+		}
+	}
+
+	/**
+	 * The forms of the texts of the writers that moved to Pro, kept in the
+	 * language files of this plugin until Pro has a text domain of its own
+	 * (part 10.1 of the move; tests/fixtures/texts-kept-for-pro.php): no
+	 * shipped file has them as a literal any more.
+	 *
+	 * @return array<string,true>
+	 */
+	private static function kept_for_pro(): array {
+		return array_fill_keys( require __DIR__ . '/fixtures/texts-kept-for-pro.php', true );
+	}
+
+	#[DataProvider( 'locales' )]
+	public function testEveryTextKeptForProIsInTheLanguageFile( string $locale ): void {
+		$kept = require __DIR__ . '/fixtures/texts-kept-for-pro.php';
+		self::assertSame( array_values( array_unique( $kept ) ), $kept, 'Each form once.' );
+		$forms = array();
+		foreach ( array_keys( self::mo( self::file( $locale, 'mo' ) ) ) as $key ) {
+			$text = false !== strpos( $key, "\x04" ) ? substr( $key, strpos( $key, "\x04" ) + 1 ) : $key;
+			foreach ( explode( "\0", $text ) as $form ) {
+				$forms[ $form ] = true;
+			}
+		}
+		foreach ( $kept as $form ) {
+			self::assertArrayHasKey( $form, $forms, $locale . ' holds every text kept for Pro; one it does not hold leaves the list: ' . $form );
 		}
 	}
 

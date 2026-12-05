@@ -20,7 +20,9 @@
  *   new rows as rests.
  * - A navigation and a reusable block changed on staging, a page that
  *   names both by their ids, a new unsynced pattern in a new pattern
- *   category: over and back, the ids by the pairs.
+ *   category: over and back, the ids by the pairs. Its run writes the
+ *   category with the writer of term, so the case is tested in Pro,
+ *   where that writer is.
  * - The locks of the branch, found by the check before the first write: a
  *   template of another theme, a template part a template names that this
  *   site does not show, one of another theme, a new navigation that would
@@ -79,19 +81,6 @@ final class SyncTemplatesTest extends TestCase {
 	/** @var array[] The deletions the filters of a case saw (watch_deletions()). */
 	private $deletions = array();
 
-	/** @var array|null The table of the writers before term_writer(), put back by tearDown(). */
-	private $writers = null;
-
-	/**
-	 * The term writer registered for the kind term, for a case whose run
-	 * writes a term: this plugin no longer registers the kind, another
-	 * plugin registers it at the action ab_mcp_sync_writers.
-	 */
-	private function term_writer(): void {
-		$this->writers = ( new \ReflectionProperty( \AB_MCP_Sync_Writers::class, 'writers' ) )->getValue();
-		self::assertTrue( \AB_MCP_Sync_Writers::register( 'term', \AB_MCP_Sync_Writers::WHOLE, 'AB_MCP_Sync_Term_Writer' ) );
-	}
-
 	protected function setUp(): void {
 		AB_MCP_IT_Sites::reset( 'a' );
 		AB_MCP_IT_Sites::reset( 'b' );
@@ -134,10 +123,6 @@ final class SyncTemplatesTest extends TestCase {
 		remove_all_actions( 'pre_delete_term' );
 		remove_all_actions( 'delete_option' );
 		wp_clean_theme_json_cache();
-		if ( null !== $this->writers ) {
-			( new \ReflectionProperty( \AB_MCP_Sync_Writers::class, 'writers' ) )->setValue( null, $this->writers );
-			$this->writers = null;
-		}
 	}
 
 	public static function tearDownAfterClass(): void {
@@ -768,96 +753,6 @@ final class SyncTemplatesTest extends TestCase {
 		self::assertSame( 'active', AB_MCP_Sync_Pairs::find_live( $source, 'post', (string) $header_a )['state'] );
 		wp_cache_flush();
 		self::assertSame( 'custom', get_block_template( self::THEME . '//footer', 'wp_template_part' )->source, 'The new row stays as a rest.' );
-		self::assertSame( array(), $this->deletions, 'Nothing was deleted, forward or back.' );
-	}
-
-	public function testANavigationAndAReusableBlockGoOverAndBackAndAPageNamesBothByTheirIds(): void {
-		// The normal case of the two types that do not hang on the theme: a
-		// navigation and a reusable block, paired, changed on staging; a page
-		// new there that names both by their ids (core/block and
-		// core/navigation with ref), rewritten by the pairs; a new unsynced
-		// pattern (wp_pattern_sync_status, registered without an
-		// auth_callback) in a new pattern category. The navigation keeps its
-		// date: the one a navigation block without a menu of its own shows
-		// stays the one it was. The way back puts navigation and block back
-		// and leaves page, pattern and category as rests.
-		$this->term_writer();
-		self::pair();
-		$link  = static fn( string $label, string $site ): string => '<!-- wp:navigation-link {"label":"' . $label . '","url":"' . AB_MCP_IT_Sites::url( $site ) . '/","kind":"custom","isTopLevelLink":true} /-->';
-		$nav_a = self::on_a( self::made( 'wp_navigation', 'hauptmenu', $link( 'Start', 'a' ) ) );
-		$nav_b = self::on_b( self::made( 'wp_navigation', 'hauptmenu', $link( 'Start', 'b' ) ) );
-		$blk_a = self::on_a( self::made( 'wp_block', 'hinweis', self::para( 'Alt' ) ) );
-		$blk_b = self::on_b( self::made( 'wp_block', 'hinweis', self::para( 'Alt' ) ) );
-		self::paired( self::staged() );
-		$source = AB_MCP_Sync_Anchor::active()['source_id'];
-		self::assertSame( 'active', AB_MCP_Sync_Pairs::find_live( $source, 'post', (string) $nav_a )['state'], 'The navigations are one object by type and slug, the address of each site in its link.' );
-		self::assertSame( 'active', AB_MCP_Sync_Pairs::find_live( $source, 'post', (string) $blk_a )['state'] );
-		self::b(
-			array(
-				array(
-					'op'   => 'update_post',
-					'args' => array( 'ID' => $nav_b, 'post_content' => $link( 'Start', 'b' ) . $link( 'Kontakt', 'b' ) ),
-				),
-				array(
-					'op'   => 'update_post',
-					'args' => array( 'ID' => $blk_b, 'post_content' => self::para( 'Neu' ) ),
-				),
-				array(
-					'op'       => 'insert_term',
-					'name'     => 'Hinweise',
-					'taxonomy' => 'wp_pattern_category',
-					'as'       => 'category',
-				),
-				array(
-					'op'   => 'insert_post',
-					'args' => self::made( 'wp_block', 'vorlage', self::para( 'Vorlage' ), array( 'meta_input' => array( 'wp_pattern_sync_status' => 'unsynced' ) ) ),
-					'as'   => 'pattern',
-				),
-				array(
-					'op'       => 'set_terms',
-					'post'     => '$pattern',
-					'terms'    => array( '$category' ),
-					'taxonomy' => 'wp_pattern_category',
-				),
-				array(
-					'op'   => 'insert_post',
-					'args' => self::made( 'page', 'mit-bezug', '<!-- wp:block {"ref":' . $blk_b . '} /--><!-- wp:navigation {"ref":' . $nav_b . '} /-->' ),
-				),
-			)
-		);
-		$before_nav = self::row_a( $nav_a );
-		$before_blk = self::row_a( $blk_a );
-		$names      = array( 'post:wp_navigation:hauptmenu', 'post:wp_block:hinweis', 'post:page:mit-bezug', 'post:wp_block:vorlage', 'term:wp_pattern_category:hinweise' );
-		$planned    = self::planned( $names );
-		self::assertSame( array( 'take_over', 'take_over', 'create', 'create', 'create' ), array_map( static fn( $n ) => self::entry( $planned['report']['all'], $n )['action'], $names ) );
-		$this->watch_deletions();
-		$run    = self::begun( $planned['args'] );
-		$closed = self::finish( (int) $run['run_id'] );
-		self::assertSame( 'closed_done', $closed['state'], json_encode( $closed ) );
-		$status = self::run_status( (int) $run['run_id'] );
-		foreach ( self::writes( $status ) as $step ) {
-			self::assertSame( 'done', $step['state'], json_encode( $step ) );
-		}
-		self::assertSame( $link( 'Start', 'a' ) . $link( 'Kontakt', 'a' ), self::row_a( $nav_a )['post_content'], 'The addresses of this site.' );
-		self::assertSame( self::para( 'Neu' ), self::row_a( $blk_a )['post_content'] );
-		$page_a = self::id_a( 'page', 'mit-bezug' );
-		self::assertSame( '<!-- wp:block {"ref":' . $blk_a . '} /--><!-- wp:navigation {"ref":' . $nav_a . '} /-->', self::row_a( $page_a )['post_content'], 'Both ids by their pairs.' );
-		$pattern_a = self::id_a( 'wp_block', 'vorlage' );
-		self::assertSame( array( 'unsynced' ), self::meta_a( $pattern_a, 'wp_pattern_sync_status' ), 'A key registered without an auth_callback goes with a new post.' );
-		self::assertSame( array( 'hinweise' ), self::terms_a( $pattern_a, 'wp_pattern_category' ), 'In the category the same run made first.' );
-		foreach ( $status['steps'] as $step ) {
-			if ( 'verify' === $step['op'] ) {
-				self::assertSame( $page_a, (int) $step['result']['sample']['live_ref'], 'The page is the sample, not the navigation or the block.' );
-			}
-		}
-		$back = self::back( (int) $run['run_id'] );
-		self::assertSame( 'closed_findings', $back['state'], json_encode( $back ) );
-		self::assertSame( $before_nav, self::row_a( $nav_a ), 'The navigation byte for byte as before the run.' );
-		self::assertSame( $before_blk, self::row_a( $blk_a ), 'The block likewise.' );
-		$category_a = (int) get_term_by( 'slug', 'hinweise', 'wp_pattern_category' )->term_id;
-		$expected   = array( array( 'post', (string) $page_a ), array( 'post', (string) $pattern_a ), array( 'term', (string) $category_a ) );
-		sort( $expected );
-		self::assertSame( $expected, self::rests( $back ) );
 		self::assertSame( array(), $this->deletions, 'Nothing was deleted, forward or back.' );
 	}
 

@@ -65,7 +65,7 @@ final class SyncDbKindsTest extends TestCase {
 	public function testWhatWritesIsNotInThisBranch(): void {
 		foreach ( AB_MCP_Sync_Db_Kinds::all() as $kind ) {
 			// The post kind writes since branch 8, the term kind since branch 9
-			// (AB_MCP_Sync_Term_Writer), the attachment kind since branch 10
+			// (the term writer, in Pro), the attachment kind since branch 10
 			// (AB_MCP_Sync_Attachment_Writer), the kinds of the structure of a
 			// site since branch 11 (menus, widget areas, the additional CSS,
 			// options): every kind exports its objects.
