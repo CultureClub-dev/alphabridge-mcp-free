@@ -35,6 +35,14 @@ use WP_Error;
 require_once dirname( __DIR__ ) . '/includes/sync/class-sync-writers.php';
 require_once dirname( __DIR__ ) . '/includes/sync/class-sync-engine.php';
 
+/** A class of this test in the place of a second writer: the cases register it beside the post writer. */
+final class SecondWriterOfTheCases {
+}
+
+/** A class of this test in the place of a writer of the kind menu, for the entries with a stage. */
+final class MenuWriterOfTheCases {
+}
+
 final class SyncWritersTest extends TestCase {
 
 	/** AB_MCP_Sync_Engine::WRITERS at f69155e, written out; without term, menu and menu_item since this plugin no longer registers them (another plugin does, at the action). */
@@ -50,8 +58,8 @@ final class SyncWritersTest extends TestCase {
 	private const SUBTYPES = array( 'post', 'page', 'wp_block', 'wp_template', 'wp_template_part', 'wp_global_styles', 'wp_navigation', 'category', 'post_tag', 'wp_pattern_category', 'nav_menu', 'nav_menu_item', 'attachment', 'custom_css', 'widget_area', '', 'no_such_type' );
 
 	private const PW = 'AB_MCP_Sync_Post_Writer';
-	private const TW = 'AB_MCP_Sync_Term_Writer';
-	private const MW = 'AB_MCP_Sync_Menu_Writer';
+	private const TW = SecondWriterOfTheCases::class;
+	private const MW = MenuWriterOfTheCases::class;
 
 	/** @var array|null The table as the engine registered it. */
 	private $kept = null;

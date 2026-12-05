@@ -47,11 +47,19 @@ final class PostWriterWithRefOf {
 final class PostWriterWithoutRefOf {
 }
 
+/** A writer of this test: the second class split() registers by subtype. */
+final class SecondWriterOfASubtype {
+}
+
+/** A writer of this test: the third class split() registers by subtype. */
+final class ThirdWriterOfASubtype {
+}
+
 final class SyncWriterOfTest extends TestCase {
 
 	private const PW = 'AB_MCP_Sync_Post_Writer';
-	private const TW = 'AB_MCP_Sync_Term_Writer';
-	private const MW = 'AB_MCP_Sync_Menu_Writer';
+	private const TW = SecondWriterOfASubtype::class;
+	private const MW = ThirdWriterOfASubtype::class;
 
 	/** @var array|null The table as the engine registered it. */
 	private $kept = null;

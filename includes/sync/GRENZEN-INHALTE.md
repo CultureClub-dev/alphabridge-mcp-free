@@ -1,7 +1,7 @@
 # Grenzen der Inhalte (Z8, Zweige «Inhalte» und «Vorlagen»)
 
 Gesammelte Gruppe-C-Grenzen von Zweig 9 (`heikel/z8-inhalte`): die Term-Art
-(`AB_MCP_Sync_Term_Writer`) und die Post-Art mit Feldregel, Slug,
+(Schreiber in Pro) und die Post-Art mit Feldregel, Slug,
 Sanitizern vorab und Beitragsbild (`AB_MCP_Sync_Post_Writer`; Entscheide
 17, 19, 21, 25, 28, 30, 31); dazu von Zweig 9b (`heikel/z8-vorlagen`) die
 übrigen Kern-Typen der Post-Art: Vorlagen, Vorlagenteile, globale Stile,
@@ -570,8 +570,8 @@ nennt ihre Meldung den Weg.
 Die Art `term` meldet ein anderes Plugin an der Aktion
 `ab_mcp_sync_writers` mit eigenem Schreiber an; dieses Plugin meldet sie
 nicht mehr an. Die Grenzen des Schreibers (bis dahin dieser Abschnitt)
-stehen dort in `includes/sync/GRENZEN-TERME.md`. `AB_MCP_Sync_Term_Writer`
-und seine Datei bleiben hier, weil der Menü-Schreiber die Klasse nutzt.
+stehen dort in `includes/sync/GRENZEN-TERME.md`.
+Der Schreiber ist in Pro.
 Die Mutationseinträge mit dem Term-Schreiber als Ziel sind aus den Listen
 hier genommen; ohne Nachfolger dort (Gründe in jener Datei):
 `naht/n-nc-1265` und `naht-nachfolger/inhalte-plan-term-taxonomy`.

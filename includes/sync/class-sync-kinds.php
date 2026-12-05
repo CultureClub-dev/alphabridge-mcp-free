@@ -359,7 +359,7 @@ final class AB_MCP_Sync_Kinds {
 			'reason' => 'The stored value of a core option does not keep the rule of its schema.',
 		),
 		// What the engines of the kinds post and term do not carry to their
-		// end (branches 8, 9 and 9b; AB_MCP_Sync_Post_Writer, AB_MCP_Sync_Term_Writer),
+		// end (branches 8, 9 and 9b; AB_MCP_Sync_Post_Writer, the term writer in Pro),
 		// and the engines that follow for the other kinds.
 		'post:other_kind'              => array(
 			'stage'  => 'Z8',
@@ -483,7 +483,7 @@ final class AB_MCP_Sync_Kinds {
 		),
 		// What the engines of the structure of a site (branch 11: menus and
 		// their items, widget areas, the additional CSS, core options) do not
-		// carry to their end (AB_MCP_Sync_Menu_Writer, AB_MCP_Sync_Menu_Item_Writer,
+		// carry to their end (the menu and menu item writers in Pro,
 		// AB_MCP_Sync_Widget_Area_Writer, AB_MCP_Sync_Css_Writer,
 		// AB_MCP_Sync_Option_Writer).
 		'menu:position_exchange'       => array(

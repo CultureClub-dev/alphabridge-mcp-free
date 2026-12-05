@@ -28,7 +28,7 @@
  * the post engine writes (AB_MCP_Sync_Post_Writer::TYPES: posts and pages,
  * since branch 9b the templates, template parts, global styles,
  * navigations and reusable blocks as well) and of the kind
- * term of its taxonomies (AB_MCP_Sync_Term_Writer::TAXONOMIES; branch 9);
+ * term of its taxonomies (TAXONOMIES of the term writer in Pro; branch 9);
  * every other entry chosen is named as locked with its reason and stage
  * and is no step. The steps: the check
  * before the first write (decision 16; the means of 15.11), one write step

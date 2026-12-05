@@ -3,7 +3,7 @@
  * The write side of the kind post (contract A of the plan of 01.11.2026;
  * Z8 branches 8 and 9, decisions 17, 19, 21, 23, 28, 30 and 31): what a step
  * of a run writes for one post or page, how it is backed up, read back and
- * put back. The kind term has its own (AB_MCP_Sync_Term_Writer) with the
+ * put back. The kind term has its own (in Pro) with the
  * same methods; the engine picks by the kind (AB_MCP_Sync_Engine::WRITERS).
  *
  * WHAT IS WRITTEN (TYPES, TAXONOMIES, CORE_META): a post or page (its row:
@@ -2734,7 +2734,7 @@ final class AB_MCP_Sync_Post_Writer {
 	 * @param string   $key     Key.
 	 * @param array    $values  The values to store (a text, or an array for a serialized one).
 	 * @param string[] $current The values stored now.
-	 * @param string   $type    The meta type: post, or term (AB_MCP_Sync_Term_Writer).
+	 * @param string   $type    The meta type: post, or term (the term writer in Pro).
 	 * @return true|WP_Error
 	 */
 	public static function write_meta( $live_id, $key, array $values, array $current, $type = 'post' ) {
@@ -2977,7 +2977,7 @@ final class AB_MCP_Sync_Post_Writer {
 	 * @param string   $key     Key.
 	 * @param string[] $backup  The values before the step, in order.
 	 * @param string   $written The hash of the values the step read back (the journal).
-	 * @param string   $type    The meta type: post, or term (AB_MCP_Sync_Term_Writer).
+	 * @param string   $type    The meta type: post, or term (the term writer in Pro).
 	 * @return array{state:string,note?:string}|WP_Error state restored, unchanged or left.
 	 */
 	public static function restore_meta( $live_id, $key, array $backup, $written, $type = 'post' ) {

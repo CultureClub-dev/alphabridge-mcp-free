@@ -168,9 +168,8 @@ final class AB_MCP_Sync_Engine {
 	 * (its term and its positions) and menu_item (the items of a menu) are
 	 * not on this list: another plugin registers a writer for each at the
 	 * action ab_mcp_sync_writers, and without one no step writes an object
-	 * of the kind. AB_MCP_Sync_Term_Writer, AB_MCP_Sync_Menu_Writer and
-	 * AB_MCP_Sync_Menu_Item_Writer stay loaded at the end of this file; this
-	 * plugin registers none of them.
+	 * of the kind. The writers of these kinds are in Pro; this plugin
+	 * registers none of them.
 	 */
 	const WRITERS = array(
 		'post'        => 'AB_MCP_Sync_Post_Writer',
@@ -888,7 +887,7 @@ final class AB_MCP_Sync_Engine {
 	/**
 	 * The parents a run gives the terms of this site it writes: term here =>
 	 * the parent here its target names, by the rule planned_parent() of the
-	 * writer of its kind (AB_MCP_Sync_Term_Writer; N-c no. 1 of the seam),
+	 * writer of its kind (in Pro; N-c no. 1 of the seam),
 	 * for the check before the first write, which asks a loop of parents of
 	 * the state the run leaves (branch 9, Codex round 1, B4: two categories
 	 * that swap their places were locked against the state here). A term

@@ -12,8 +12,8 @@
  * (its own field as well as another) is never written over unseen.
  *
  * Every writer of the engine writes through it (AB_MCP_Sync_Post_Writer,
- * AB_MCP_Sync_Term_Writer, AB_MCP_Sync_Attachment_Writer,
- * AB_MCP_Sync_Menu_Writer, AB_MCP_Sync_Menu_Item_Writer,
+ * the term writer in Pro, AB_MCP_Sync_Attachment_Writer,
+ * the menu and menu item writers in Pro,
  * AB_MCP_Sync_Widget_Area_Writer, AB_MCP_Sync_Css_Writer,
  * AB_MCP_Sync_Option_Writer) where it asks a right before a call of the
  * core. A raw way back (AB_MCP_Sync_Shared_Row::put_back(), the raw meta)
