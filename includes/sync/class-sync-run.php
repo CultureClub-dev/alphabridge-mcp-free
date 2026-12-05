@@ -749,6 +749,34 @@ final class AB_MCP_Sync_Run {
 	}
 
 	/**
+	 * Write the plan of a run. Only the way back of the same run does, as it
+	 * begins (AB_MCP_Sync_Revert::begin_same_run(), in the transaction that
+	 * moves the run to reverting): the plan of the run as read under the
+	 * lock, with the steps the way back leaves out (left_out), as a run of
+	 * the way back keeps them in its own plan (T4-9; H1 of the Codex round
+	 * on part 4.1 of branch 4 of the move). The time of the change is the
+	 * one set_state() wrote in the same transaction.
+	 *
+	 * @param int   $run_id Run.
+	 * @param array $plan   The whole plan.
+	 * @return true|WP_Error
+	 */
+	public static function set_plan( $run_id, array $plan ) {
+		$ready = self::ready();
+		if ( true !== $ready ) {
+			return $ready;
+		}
+		$json = self::encode_json( $plan, self::MAX_PLAN );
+		if ( is_wp_error( $json ) ) {
+			return $json;
+		}
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- the table name is ours.
+		$done = $wpdb->query( $wpdb->prepare( 'UPDATE `' . AB_MCP_Sync_Schema::table( 'runs' ) . '` SET plan = %s WHERE run_id = %d', $json, (int) $run_id ) );
+		return false === $done || '' !== (string) $wpdb->last_error ? self::db_error() : true;
+	}
+
+	/**
 	 * Write a step: its state (only from the state the caller read, where
 	 * one is given), its journal, its pair, its result, its time; where the
 	 * caller asks for it ($own_row), only where the row of the lock is this

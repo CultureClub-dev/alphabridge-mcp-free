@@ -3354,7 +3354,7 @@ final class AB_MCP_Sync_Engine {
 		}
 		// A step the way back left out is not taken back, so the run does
 		// not close as reverted (T4-9, P1 of the steering).
-		$clean = array() === self::left_out_of( $run, $steps );
+		$clean = array() === self::left_out_of( $run );
 		foreach ( $steps as $step ) {
 			if ( 'revert' !== $step['op'] ) {
 				continue;
@@ -3381,53 +3381,24 @@ final class AB_MCP_Sync_Engine {
 	 * The write steps a way back left out (T4-9, P1 of the steering): its
 	 * plan took no step for them because this installation writes none of
 	 * their kinds (AB_MCP_Sync_Revert::left_out()), so none of them is taken
-	 * back. A run of its own (type revert): the steps its plan keeps as
-	 * left_out. The way back of the same run, whose plan is that of the run
-	 * that wrote: each step that wrote (as AB_MCP_Sync_Revert::one() reads
-	 * it) that no step of the way back names and whose kind no writer of
-	 * this installation writes now (unwritten()); none for a run of the code
-	 * and for a run that has no step of the way back. Each with seq, kind
-	 * and subtype, from the last step to the first. Bounds of the same run:
-	 * a writer registered again between the beginning and the end of its
-	 * way back hides the step; a way back over steps names, at its end, a
-	 * step it was not asked for whose kind has no writer as left out.
+	 * back. Fixed as the way back began, and read from the plan alone: a
+	 * run of its own (type revert) keeps them in its plan as it is made, the
+	 * way back of the same run puts them into the plan of the run as it
+	 * begins (AB_MCP_Sync_Revert::begin_same_run()). The writers at the end
+	 * decide nothing: a writer registered again between the beginning and
+	 * the end does not hide a step, and a way back over steps names none it
+	 * was not asked for (a call over steps that names a step without a
+	 * writer is refused whole; H1 of the Codex round on part 4.1 of branch 4
+	 * of the move). None for a run whose plan keeps none (a run of the code,
+	 * a way back that left nothing out, a forward run). Each with seq, kind
+	 * and subtype, from the last step to the first.
 	 *
-	 * @param array      $run   A run of the way back: its own, or the same run.
-	 * @param array|null $steps Its steps; null to read them.
-	 * @return array[]|WP_Error
+	 * @param array $run A run of the way back: its own, or the same run.
+	 * @return array[]
 	 */
-	public static function left_out_of( array $run, $steps = null ) {
+	public static function left_out_of( array $run ) {
 		$plan = is_array( $run['plan'] ?? null ) ? $run['plan'] : array();
-		if ( 'revert' === $run['type'] ) {
-			return isset( $plan['left_out'] ) && is_array( $plan['left_out'] ) ? array_values( $plan['left_out'] ) : array();
-		}
-		if ( array_key_exists( 'code', $plan ) ) {
-			return array();
-		}
-		$steps = null === $steps ? AB_MCP_Sync_Run::steps( (int) $run['run_id'] ) : $steps;
-		if ( is_wp_error( $steps ) ) {
-			return $steps;
-		}
-		$named = array();
-		$wrote = array();
-		foreach ( $steps as $step ) {
-			if ( 'revert' === $step['op'] ) {
-				$named[ (int) ( is_array( $step['parts'] ) ? ( $step['parts']['forward_seq'] ?? 0 ) : 0 ) ] = true;
-				continue;
-			}
-			$journal = 'write' === $step['op'] && is_array( $step['parts'] ) && isset( $step['parts']['object'] ) && is_array( $step['parts']['object'] ) ? $step['parts'] : null;
-			if ( null !== $journal && ! in_array( $step['state'], array( 'planned', 'skipped' ), true ) && is_array( $journal['backup'] ?? null ) && ( 'create' !== ( $journal['object']['op'] ?? null ) || null !== ( $journal['object']['live_ref'] ?? null ) ) ) {
-				$wrote[ (int) $step['seq'] ] = $journal['object'];
-			}
-		}
-		$left = array();
-		foreach ( array() === $named ? array() : $wrote as $seq => $object ) {
-			$none = isset( $named[ $seq ] ) ? null : self::unwritten( array( 'object' => $object ) );
-			if ( null !== $none ) {
-				$left[] = array( 'seq' => $seq ) + $none;
-			}
-		}
-		return array_reverse( $left );
+		return isset( $plan['left_out'] ) && is_array( $plan['left_out'] ) ? array_values( $plan['left_out'] ) : array();
 	}
 
 	/**
@@ -3455,16 +3426,16 @@ final class AB_MCP_Sync_Engine {
 	/**
 	 * What the end of a way back says of the steps it left out
 	 * (left_out_of()): their number, the run that wrote them, their seqs and
-	 * kinds, that they stay open, and the way on; '' where it left none out
-	 * or its steps cannot be read. The closing answer of the tool
-	 * (closed_note()) and the page (AB_MCP_Transfer::go_on()) end with it.
+	 * kinds, that they stay open, and the way on; '' where it left none out.
+	 * The closing answer of the tool (closed_note()) and the page
+	 * (AB_MCP_Transfer::go_on()) end with it.
 	 *
 	 * @param array $run A run of the way back: its own, or the same run.
 	 * @return string
 	 */
 	public static function left_out_note( array $run ) {
 		$left = self::left_out_of( $run );
-		if ( is_wp_error( $left ) || array() === $left ) {
+		if ( array() === $left ) {
 			return '';
 		}
 		$wrote = 'revert' === $run['type'] ? (int) ( $run['plan']['reverts'][0] ?? 0 ) : (int) $run['run_id'];
