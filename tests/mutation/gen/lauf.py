@@ -475,7 +475,7 @@ e('writer-slash-key-add', 'write_meta(): the key slashed for add_metadata(), whi
 ATOMIC = 'testTheWayBackOfARunThatIsNotClosedBeginsWithAllOfItsStepsOrNotAtAll'
 TX = 'testAWriteOfTheRunAndItsStepsIsOneTransactionAndRefusedWithTheWayWithoutInnoDb'
 e('revert-begin-transaction', 'begin(): the state, the forward steps and every step of the way back in one transaction, or nothing (P1)', RV,
-  "\t\t$began = AB_MCP_Sync_Run::transaction(", "\t\t$began = call_user_func(", 'it', ATOMIC)
+  "\t\t$began  = AB_MCP_Sync_Run::transaction(", "\t\t$began  = call_user_func(", 'it', ATOMIC)
 e('run-create-transaction', 'create(): the run and every one of its steps in one transaction, or nothing (P1)', RU,
   "\t\t$run_id = self::transaction(", "\t\t$run_id = call_user_func(", 'it', ATOMIC)
 e('run-transaction-engine', 'transaction(): a table whose engine keeps no transactions refuses with the way, before anything is written', RU,
