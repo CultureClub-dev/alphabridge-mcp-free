@@ -2,10 +2,8 @@
 
 Gesammelte Gruppe-C-Grenzen von Zweig 11 (`heikel/z8-struktur`): die Arten
 `menu` und `menu_item`, `widget_area`, `custom_css` und `option`
-(Entscheide 23, 24, 25 und 27; die Schreiber von Menü und Menüeintrag
-in Pro, `AB_MCP_Sync_Widget_Area_Writer`,
-`AB_MCP_Sync_Css_Writer`, `AB_MCP_Sync_Option_Writer`,
-`AB_MCP_Sync_Shared_Row`). Die Grenzen des Laufs (`GRENZEN-LAUF.md`:
+(Entscheide 23, 24, 25 und 27; die Schreiber dieser Arten und die
+geteilte Zeile in Pro). Die Grenzen des Laufs (`GRENZEN-LAUF.md`:
 Sperre, Unterbrechung, Journal, Abweichung im Schritt, Rückweg) und der
 Arten Post und Term (`GRENZEN-INHALTE.md`) gelten unverändert; ein Menü
 ist ein Term von `nav_menu`, ein Menüeintrag ein Post von

@@ -7,11 +7,11 @@
  * (Z8d), also a kind of the engine whose writer is not registered (here
  * only), as draft or not; with the writers this plugin registers, each kind
  * gives the lock or the item it gave before its rule went to its writer: a
- * type the engine does not write, as draft, made by a run; term, menu and
- * menu_item by classes of this test without rules (the rules of their
- * writers, a taxonomy not written and a menu or a menu item as draft, are
- * tested in Pro); widget_area, custom_css and option, which this plugin no
- * longer registers either, by their writers registered for the case.
+ * type the engine does not write, as draft, made by a run; term, menu,
+ * menu_item, widget_area, custom_css and option by classes of this test
+ * without rules (the rules of their writers, a taxonomy not written, a
+ * kind of the structure as draft and a new widget area, additional CSS
+ * or option, are tested in Pro).
  * A writer of menus registered without the rule exchange_lock() (T2-4, B2):
  * order() locks the menus of an exchange with the lock of the core.
  *
@@ -53,6 +53,18 @@ final class MenuWriterOfTheRules {
 final class MenuItemWriterOfTheRules {
 }
 
+/** A class of this test in the place of the widget area writer, which is in Pro: no rule of the plan. */
+final class WidgetAreaWriterOfTheRules {
+}
+
+/** A class of this test in the place of the writer of the additional CSS, which is in Pro: no rule of the plan. */
+final class CssWriterOfTheRules {
+}
+
+/** A class of this test in the place of the option writer, which is in Pro: no rule of the plan. */
+final class OptionWriterOfTheRules {
+}
+
 final class SyncPlanLockTest extends TestCase {
 
 	/** The overrides of an entry of an object new on the staging site. */
@@ -87,7 +99,7 @@ final class SyncPlanLockTest extends TestCase {
 		return ( new ReflectionMethod( AB_MCP_Sync_Push::class, 'verdict' ) )->invoke( null, $entry, null, $draft, false );
 	}
 
-	/** Each kind of AB_MCP_Sync_Engine::WRITERS at f69155e, written out: a subtype it writes, its writer (term, menu and menu_item a class of this test: their writers are in Pro, registered by another plugin at the action). */
+	/** Each kind of AB_MCP_Sync_Engine::WRITERS at f69155e, written out: a subtype it writes, its writer (term, menu, menu_item, widget_area, custom_css and option a class of this test: their writers are in Pro, registered by another plugin at the action). */
 	public static function kinds(): array {
 		return array(
 			'post'        => array( 'post', 'page', 'AB_MCP_Sync_Post_Writer' ),
@@ -95,9 +107,9 @@ final class SyncPlanLockTest extends TestCase {
 			'attachment'  => array( 'attachment', 'attachment', 'AB_MCP_Sync_Attachment_Writer' ),
 			'menu'        => array( 'menu', '', MenuWriterOfTheRules::class ),
 			'menu_item'   => array( 'menu_item', '', MenuItemWriterOfTheRules::class ),
-			'widget_area' => array( 'widget_area', '', 'AB_MCP_Sync_Widget_Area_Writer' ),
-			'custom_css'  => array( 'custom_css', '', 'AB_MCP_Sync_Css_Writer' ),
-			'option'      => array( 'option', '', 'AB_MCP_Sync_Option_Writer' ),
+			'widget_area' => array( 'widget_area', '', WidgetAreaWriterOfTheRules::class ),
+			'custom_css'  => array( 'custom_css', '', CssWriterOfTheRules::class ),
+			'option'      => array( 'option', '', OptionWriterOfTheRules::class ),
 		);
 	}
 
@@ -146,17 +158,17 @@ final class SyncPlanLockTest extends TestCase {
 			'an attachment'             => array( array( 'kind' => 'attachment', 'subtype' => 'attachment' ), false, array( 'item' => array( 'attachment', 'update' ) ) ),
 			'an attachment as draft'    => array( array( 'kind' => 'attachment', 'subtype' => 'attachment' ), true, array( 'locked' => array( 'An attachment has no status draft: leave it out of as_draft.', null ) ) ),
 		);
-		// The structure of the site (branch 11): each kind an item, never as
-		// draft; a widget area, an option and the additional CSS not made.
-		foreach ( array( 'menu' => null, 'menu_item' => null, 'widget_area' => 'widget_area:create', 'custom_css' => 'custom_css:create', 'option' => 'option:create' ) as $kind => $key ) {
-			$entry                        = array( 'kind' => $kind, 'subtype' => '' );
-			$cases[ $kind ]               = array( $entry, false, array( 'item' => array( $kind, 'update' ) ) );
-			$cases[ $kind . ' as draft' ] = array( $entry, true, array( 'locked' => array( 'A ' . $kind . ' has no status draft: leave it out of as_draft.', null ) ) );
-			$cases[ 'a new ' . $kind ]    = array( self::MADE + $entry, false, null === $key ? array( 'item' => array( $kind, 'create' ) ) : array( 'locked' => array( '(' . $key . ')', 'Z8d' ) ) );
+		// The structure of the site (branch 11): each kind an item, a new menu
+		// and a new menu item too. Each kind as draft, and a new widget area,
+		// additional CSS or option, are locked by the rules of their writers,
+		// which are in Pro: tested there.
+		foreach ( array( 'menu' => true, 'menu_item' => true, 'widget_area' => false, 'custom_css' => false, 'option' => false ) as $kind => $made ) {
+			$entry          = array( 'kind' => $kind, 'subtype' => '' );
+			$cases[ $kind ] = array( $entry, false, array( 'item' => array( $kind, 'update' ) ) );
+			if ( $made ) {
+				$cases[ 'a new ' . $kind ] = array( self::MADE + $entry, false, array( 'item' => array( $kind, 'create' ) ) );
+			}
 		}
-		// A menu and a menu item as draft are locked by the rule of their
-		// writer, which is in Pro: tested there with these two cases.
-		unset( $cases['menu as draft'], $cases['menu_item as draft'] );
 		return $cases;
 	}
 
@@ -165,11 +177,9 @@ final class SyncPlanLockTest extends TestCase {
 		$kind = $over['kind'] ?? null;
 		if ( in_array( $kind, array( 'term', 'menu', 'menu_item', 'widget_area', 'custom_css', 'option' ), true ) ) {
 			// This plugin no longer registers these kinds, another plugin
-			// registers their writers at the action ab_mcp_sync_writers: for
-			// term, menu and menu_item a class of this test without rules in
-			// their place, the rules of their writers are tested in Pro; for
-			// widget_area, custom_css and option the writer of the kind, whose
-			// rules the case holds (tearDown() puts the table back).
+			// registers their writers at the action ab_mcp_sync_writers: a
+			// class of this test without rules in their place, the rules of
+			// their writers are tested in Pro (tearDown() puts the table back).
 			self::assertTrue( AB_MCP_Sync_Writers::register( $kind, AB_MCP_Sync_Writers::WHOLE, self::kinds()[ $kind ][2] ) );
 		}
 		$got = self::verdict( $over, $draft );

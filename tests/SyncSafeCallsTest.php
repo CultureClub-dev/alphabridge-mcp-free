@@ -191,45 +191,9 @@ final class SyncSafeCallsTest extends TestCase {
 			'wp_slash'                             => array( 3, 'precheck() and write_row(): the slashing wp_insert_post() expects.' ),
 			'wp_update_post'                       => array( 1, 'write_row(): the way forward of the row of an attachment here (decision 17).' ),
 		),
-		// The kinds of the structure of a site (Z8 branch 11): the core ways of
-		// menus, widgets, the additional CSS and the options, with their rights.
-		'class-sync-shared-row.php' => array(
-			'wp_cache_delete' => array( 3, 'forget(): the caches of an option after a write or a put back raw (decision 33: alloptions, notoptions, the row).' ),
-		),
-		'class-sync-option-writer.php' => array(
-			'__' => array( 24, 'the refusals of the writer and the notes of its parts and of its way back in the journal, in the language of the site as they are made; the locale of the site and its bundled translation are read, no value the takeover compares or hashes; checked_before() alone reads a placeholder of a value not shown, and a credential it finds there hides that value in the answer, never a write (branch 13 text/z8, Codex rounds 1 and 2).' ),
-			'->init'              => array( 1, 'post_write(): WP_Rewrite::init(), the permalink structure as the option holds it now, before the rules are built from it (A19).' ),
-			'current_user_can'    => array( 3, 'precheck(), write_row() and restore_right(): manage_options, forward, right before the write and on the way back (decision 27).' ),
-			'flush_rewrite_rules' => array( 1, 'post_write(): the rewrite rules built anew after an option of the permalinks was written or put back (decision 33, A19); soft, no file.' ),
-			'sanitize_option'     => array( 1, 'sanitizer_refusal(): the sanitizer ahead, as update_option() runs it (decision 17); the value handed over, no stored value.' ),
-			'update_option'       => array( 1, 'write_row(): the way forward of a core option (decisions 17 and 27).' ),
-		),
-		'class-sync-css-writer.php' => array(
-			'__' => array( 30, 'the refusals of the writer and the notes of its parts and of its way back in the journal, in the language of the site as they are made; the locale of the site and its bundled translation are read, no value the takeover compares or hashes; checked_before() alone reads a placeholder of a value not shown, and a credential it finds there hides that value in the answer, never a write (branch 13 text/z8, Codex rounds 1 and 2).' ),
-			'AB_MCP_Page_Cache::purge_site' => array( 1, 'post_write(): the page cache of the whole site after the CSS changed (decision 33).' ),
-			'apply_filters'             => array( 1, 'css_refusal(): update_custom_css_data, the filter wp_update_custom_css_post() saves the CSS with, ahead and without writing (decision 17).' ),
-			'clean_post_cache'          => array( 1, 'post_write(): the caches of the CSS post (decision 33).' ),
-			'current_user_can'          => array( 4, 'precheck(), write_row(), restore_right() and restore_part(): edit_css, as the Customizer asks it for the setting (decision 25), asked again right before the row goes back (Codex round 1 of branch 11, A5).' ),
-			'get_stylesheet'            => array( 2, 'theme_refusal() and restore_right(): the active theme this request runs (the CSS is written only to it).' ),
-			'sanitize_post'             => array( 1, 'css_refusal(): the sanitizers ahead, as wp_update_post() runs them (decision 17).' ),
-			'sanitize_title'            => array( 1, 'target_of(): the slug wp_update_custom_css_post() gives the post, a calculation over the name.' ),
-			'wp_get_theme'              => array( 1, 'theme_refusal(): the version of the active theme from its files (decision 25: «Theme live in gleicher Version»).' ),
-			'wp_slash'                  => array( 2, 'css_refusal() and restore_part(): the slashing wp_update_post() expects.' ),
-			'wp_update_custom_css_post' => array( 1, 'write_row(): the way forward of the additional CSS (decision 25).' ),
-			'wp_update_post'            => array( 1, 'restore_part(): the row put back through the core (decision 23).' ),
-		),
 		'class-sync-db-kinds.php' => array(
 			'__' => array( 1, 'the refusals and errors the tools wp_site_* pass on, in the language of the site as they are made; the locale of the site and its bundled translation are read, no value the takeover compares or hashes; checked_before() alone reads a placeholder of a value not shown, and a credential it finds there hides that value in the answer, never a write (branch 13 text/z8, Codex rounds 1 and 2).' ),
 			'wp_get_theme' => array( 1, 'AB_MCP_Sync_Kind_Custom_Css::post_form(): the version of the theme of the stylesheet from its files, packed with the CSS (decision 25), no stored value compared.' ),
-		),
-		'class-sync-widget-area-writer.php' => array(
-			'__' => array( 36, 'the refusals of the writer and the notes of its parts and of its way back in the journal, in the language of the site as they are made; the locale of the site and its bundled translation are read, no value the takeover compares or hashes; checked_before() alone reads a placeholder of a value not shown, and a credential it finds there hides that value in the answer, never a write (branch 13 text/z8, Codex rounds 1 and 2).' ),
-			'AB_MCP_Page_Cache::purge_site' => array( 1, 'post_write(): the page cache of the whole site (a widget area shows on every page; decision 33).' ),
-			'AB_MCP_Widget_Writer::sanitize' => array( 3, 'sanitizer_refusal(), write_part() and restore_right(): the widget writer of this plugin (WP_Widget::update(), widget_update_callback), ahead, right before the write and for the backed-up settings (decision 17); nothing written.' ),
-			'AB_MCP_Widget_Writer::widget'   => array( 1, 'target_of(): whether a widget is registered here (code, no stored value).' ),
-			'current_user_can'               => array( 6, 'precheck(), write_row(), write_part(), restore_right() and right_now(): edit_theme_options, forward, right before each write (in write_part() again after the update() of the widget and its filters) and on the way back, there again right before a field goes back (Codex round 1 of branch 11, A5).' ),
-			'update_option'                  => array( 1, 'write_part(): an instance into the row of its widget, as the widget tools write it (decision 17).' ),
-			'wp_set_sidebars_widgets'        => array( 1, 'write_row(): the list of the area, with the row as stored (decision 17).' ),
 		),
 		'class-sync-backup.php' => array(
 			'__' => array( 10, 'the refusals and errors the tools wp_site_* pass on, in the language of the site as they are made; the locale of the site and its bundled translation are read, no value the takeover compares or hashes; checked_before() alone reads a placeholder of a value not shown, and a credential it finds there hides that value in the answer, never a write (branch 13 text/z8, Codex rounds 1 and 2).' ),

@@ -169,10 +169,8 @@ final class AB_MCP_Sync_Engine {
 	 * option), the last three named by a name, not an id (ref_of(),
 	 * live_of()). Another plugin registers a writer for each at the action
 	 * ab_mcp_sync_writers, and without one no step writes an object of the
-	 * kind. The writers of term, menu and menu_item are in Pro;
-	 * AB_MCP_Sync_Widget_Area_Writer, AB_MCP_Sync_Css_Writer and
-	 * AB_MCP_Sync_Option_Writer stay loaded at the end of this file; this
-	 * plugin registers none of them.
+	 * kind. The writers of these kinds are in Pro; this plugin registers
+	 * none of them.
 	 */
 	const WRITERS = array(
 		'post'        => 'AB_MCP_Sync_Post_Writer',
@@ -4232,9 +4230,6 @@ final class AB_MCP_Sync_Engine {
 // its way back); none asks the registration.
 require_once __DIR__ . '/class-sync-post-writer.php';
 require_once __DIR__ . '/class-sync-attachment-writer.php';
-require_once __DIR__ . '/class-sync-widget-area-writer.php';
-require_once __DIR__ . '/class-sync-css-writer.php';
-require_once __DIR__ . '/class-sync-option-writer.php';
 AB_MCP_Sync_Engine::register_writers();
 do_action( 'ab_mcp_sync_writers' );
 require_once __DIR__ . '/class-sync-code-ops.php';

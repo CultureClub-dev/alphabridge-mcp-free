@@ -13,11 +13,10 @@
  *
  * Every writer of the engine writes through it (AB_MCP_Sync_Post_Writer,
  * the term writer in Pro, AB_MCP_Sync_Attachment_Writer,
- * the menu and menu item writers in Pro,
- * AB_MCP_Sync_Widget_Area_Writer, AB_MCP_Sync_Css_Writer,
- * AB_MCP_Sync_Option_Writer) where it asks a right before a call of the
- * core. A raw way back (AB_MCP_Sync_Shared_Row::put_back(), the raw meta)
- * is byte for byte conditional in the database itself and calls no core.
+ * the menu and menu item writers in Pro, the widget area, CSS and option
+ * writers in Pro) where it asks a right before a call of the core. A raw
+ * way back (put_back() of the shared row in Pro, the raw meta) is byte for
+ * byte conditional in the database itself and calls no core.
  * The bytes of a field as PHP stores it in a row (field()) are the core's,
  * here: same() compares two states by them.
  *
