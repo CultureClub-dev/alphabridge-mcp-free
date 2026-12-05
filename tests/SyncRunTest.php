@@ -389,6 +389,24 @@ final class SyncRunTest extends TestCase {
 		AB_MCP_Sync_Resources::$time  = null;
 		AB_MCP_Sync_Run::$clock       = null;
 		$GLOBALS['ab_test_multisite'] = false;
+		if ( null !== $this->writers ) {
+			( new \ReflectionProperty( \AB_MCP_Sync_Writers::class, 'writers' ) )->setValue( null, $this->writers );
+			$this->writers = null;
+		}
+	}
+
+	/** @var array|null The table of the writers before term_writer(), put back by tearDown(). */
+	private $writers = null;
+
+	/**
+	 * The term writer of this plugin registered for the kind term, for a
+	 * case that holds a rule of that writer: this plugin no longer registers
+	 * the kind, another plugin registers it at the action
+	 * ab_mcp_sync_writers. tearDown() puts the table back.
+	 */
+	private function term_writer(): void {
+		$this->writers = ( new \ReflectionProperty( \AB_MCP_Sync_Writers::class, 'writers' ) )->getValue();
+		self::assertTrue( \AB_MCP_Sync_Writers::register( 'term', \AB_MCP_Sync_Writers::WHOLE, \AB_MCP_Sync_Term_Writer::class ) );
 	}
 
 	private static function def( string $name ): array {
@@ -2618,8 +2636,9 @@ final class SyncRunTest extends TestCase {
 			self::assertStringContainsString( "says $action", self::verdict( self::entry( array( 'action' => $action ) ) )['locked']['reason'] );
 		}
 		// Other kinds and types: locked with the stage that brings them; a
-		// term of a taxonomy the term engine writes is an item of its kind
-		// (branch 9), one of another taxonomy waits for its classification.
+		// term too, of every taxonomy, while no plugin registers a writer for
+		// the kind (this plugin no longer does; another one does at the action
+		// ab_mcp_sync_writers, and its tests hold the term as an item).
 		foreach ( array( 'term' => 'Z8d', 'theme_mod' => 'Z8d' ) as $kind => $stage ) {
 			self::assertSame( $stage, self::verdict( self::entry( array( 'kind' => $kind, 'subtype' => '' ) ) )['locked']['stage'], $kind );
 		}
@@ -2642,7 +2661,9 @@ final class SyncRunTest extends TestCase {
 		self::assertSame( array( 'attachment', 'attachment', 'update' ), array( $attachment['item']['kind'], $attachment['item']['subtype'], $attachment['item']['op'] ) );
 		self::assertStringContainsString( 'no status draft', self::verdict( self::entry( array( 'kind' => 'attachment', 'subtype' => 'attachment' ) ), null, true )['locked']['reason'] );
 		$term = self::verdict( self::entry( array( 'kind' => 'term', 'subtype' => 'category' ) ) );
-		self::assertSame( array( 'term', 'category', 'update' ), array( $term['item']['kind'], $term['item']['subtype'], $term['item']['op'] ) );
+		self::assertArrayNotHasKey( 'item', $term, 'No step for a term without a writer.' );
+		self::assertSame( 'Z8d', $term['locked']['stage'] );
+		self::assertStringContainsString( 'The kind term is not written by a run of this version.', $term['locked']['reason'] );
 		self::assertSame( 'Z8d', self::verdict( self::entry( array( 'kind' => 'term', 'subtype' => 'genre' ) ) )['locked']['stage'] );
 		self::assertSame( 'Z8d', self::verdict( self::entry( array( 'subtype' => 'product' ) ) )['locked']['stage'] );
 		self::assertStringContainsString( 'held by a credential', self::verdict( self::entry( array( 'staging' => array( 'held' => 'credential_name' ) ) ) )['locked']['reason'] );
@@ -3053,6 +3074,7 @@ final class SyncRunTest extends TestCase {
 		// A first and C has no step. The order is no dependency: nothing
 		// waits on the step of a parent (an unchanged child that only
 		// changes its description runs whatever its parent does).
+		$this->term_writer();
 		$GLOBALS['ab_test_parents'] = array( 11 => 0, 12 => 11, 13 => 12 );
 		$mapped                     = static fn( string $staging ): ?int => array( '1' => 11, '2' => 12, '3' => 13 )[ $staging ] ?? null;
 		$depths                     = new ReflectionMethod( AB_MCP_Sync_Push::class, 'term_depths' );

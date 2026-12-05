@@ -165,11 +165,14 @@ final class AB_MCP_Sync_Engine {
 	 * branch 11 the kinds of the structure of a site: a menu (its term and its
 	 * positions) and its items, a widget area with its instances, the
 	 * additional CSS of a stylesheet and a core option; the objects of the
-	 * last three are named by a name, not an id (ref_of(), live_of()).
+	 * last three are named by a name, not an id (ref_of(), live_of()). The
+	 * kind term is not on this list: another plugin registers a writer for it
+	 * at the action ab_mcp_sync_writers, and without one no step writes a
+	 * term. AB_MCP_Sync_Term_Writer and its file stay, as the menu writer
+	 * uses the class.
 	 */
 	const WRITERS = array(
 		'post'        => 'AB_MCP_Sync_Post_Writer',
-		'term'        => 'AB_MCP_Sync_Term_Writer',
 		'attachment'  => 'AB_MCP_Sync_Attachment_Writer',
 		'menu'        => 'AB_MCP_Sync_Menu_Writer',
 		'menu_item'   => 'AB_MCP_Sync_Menu_Item_Writer',
@@ -4141,8 +4144,13 @@ final class AB_MCP_Sync_Engine {
 // its class, as the file loads (register_writers()). Then the action
 // ab_mcp_sync_writers, at which another plugin registers its writers after
 // these and reads a refusal from the answer of AB_MCP_Sync_Writers::register()
-// or from AB_MCP_Sync_Writers::refused(); the engine loads inside functions,
-// after the plugins, so a callback hooked as a plugin loads is there in time.
+// or from AB_MCP_Sync_Writers::refused(). The engine loads inside functions
+// (AB_MCP_Transfer::load(), the staging tools, AB_MCP_Sync_Push and
+// AB_MCP_Sync_Revert), after the plugins, so a callback hooked as a plugin
+// loads is there in time (SyncWritersLoadTimeTest, for each entrance). The
+// first access to the engine is the deadline for the hook of another plugin:
+// a callback hooked later, or after a plugin that asks the engine as it loads
+// (AB_MCP_Transfer::status()), misses the action, and its kinds are missing.
 // Then the files of the code, whose last lines admit the entrances of its
 // forward way and of its planning (as AB_MCP_Sync_Code_Ops admits the one of
 // its way back); none asks the registration.

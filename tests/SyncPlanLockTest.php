@@ -71,7 +71,7 @@ final class SyncPlanLockTest extends TestCase {
 		return ( new ReflectionMethod( AB_MCP_Sync_Push::class, 'verdict' ) )->invoke( null, $entry, null, $draft, false );
 	}
 
-	/** Each kind of AB_MCP_Sync_Engine::WRITERS at f69155e, written out: a subtype it writes, its writer. */
+	/** Each kind of AB_MCP_Sync_Engine::WRITERS at f69155e, written out: a subtype it writes, its writer (term since registered by another plugin, at the action). */
 	public static function kinds(): array {
 		return array(
 			'post'        => array( 'post', 'page', 'AB_MCP_Sync_Post_Writer' ),
@@ -89,7 +89,11 @@ final class SyncPlanLockTest extends TestCase {
 	public function testAKindWithoutAWriterIsLockedWithTheSentenceOfTheCore( string $kind, string $subtype, string $class ): void {
 		$entry = array( 'kind' => $kind, 'subtype' => $subtype );
 		$none  = array( 'locked' => array( 'n' => 1, 'kind' => $kind, 'subtype' => $subtype, 'action' => 'take_over', 'result' => 'changed_on_staging', 'reason' => 'The kind ' . $kind . ' is not written by a run of this version.', 'stage' => 'Z8d' ) );
-		self::assertSame( array( $kind, 'update' ), array( self::verdict( $entry )['item']['kind'], self::verdict( $entry )['item']['op'] ), 'With the writers of this plugin.' );
+		if ( isset( AB_MCP_Sync_Engine::WRITERS[ $kind ] ) ) {
+			self::assertSame( array( $kind, 'update' ), array( self::verdict( $entry )['item']['kind'], self::verdict( $entry )['item']['op'] ), 'With the writers of this plugin.' );
+		} else {
+			self::assertSame( $none, self::verdict( $entry ), 'With the writers of this plugin, which no longer registers ' . $kind . '.' );
+		}
 		AB_MCP_Sync_Writers::reset();
 		self::assertSame( $none, self::verdict( $entry ), 'No writer registered.' );
 		self::assertSame( $none, self::verdict( $entry, true ), 'As draft: the registration is asked before the rule.' );
@@ -140,6 +144,12 @@ final class SyncPlanLockTest extends TestCase {
 
 	#[DataProvider( 'rules' )]
 	public function testWithTheWritersOfThisPluginEachKindGivesTheLockOrTheItemOfBefore( array $over, bool $draft, array $want ): void {
+		if ( 'term' === ( $over['kind'] ?? null ) ) {
+			// The rules of a term are its writer's: this plugin no longer
+			// registers the kind, another plugin registers the term writer at
+			// the action ab_mcp_sync_writers (tearDown() puts the table back).
+			self::assertTrue( AB_MCP_Sync_Writers::register( 'term', AB_MCP_Sync_Writers::WHOLE, 'AB_MCP_Sync_Term_Writer' ) );
+		}
 		$got = self::verdict( $over, $draft );
 		self::assertSame( array_keys( $want ), array_keys( (array) $got ) );
 		if ( isset( $want['item'] ) ) {
