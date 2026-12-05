@@ -156,6 +156,10 @@ final class SyncPlanWithoutWriterTest extends TestCase {
 		wp_set_current_user( self::admin() );
 		self::assertIsArray( AB_MCP_Sync_Schema::install() );
 		$this->kept = ( new ReflectionProperty( AB_MCP_Sync_Writers::class, 'writers' ) )->getValue();
+		// Every writer, as with the plugin that registers the kind term at the
+		// action ab_mcp_sync_writers (this plugin no longer does): a case
+		// takes the writer of a term away itself (without(), only_post()).
+		self::assertTrue( AB_MCP_Sync_Writers::register( 'term', AB_MCP_Sync_Writers::WHOLE, 'AB_MCP_Sync_Term_Writer' ) );
 	}
 
 	protected function tearDown(): void {

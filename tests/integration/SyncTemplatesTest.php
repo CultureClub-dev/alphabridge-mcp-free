@@ -79,6 +79,19 @@ final class SyncTemplatesTest extends TestCase {
 	/** @var array[] The deletions the filters of a case saw (watch_deletions()). */
 	private $deletions = array();
 
+	/** @var array|null The table of the writers before term_writer(), put back by tearDown(). */
+	private $writers = null;
+
+	/**
+	 * The term writer registered for the kind term, for a case whose run
+	 * writes a term: this plugin no longer registers the kind, another
+	 * plugin registers it at the action ab_mcp_sync_writers.
+	 */
+	private function term_writer(): void {
+		$this->writers = ( new \ReflectionProperty( \AB_MCP_Sync_Writers::class, 'writers' ) )->getValue();
+		self::assertTrue( \AB_MCP_Sync_Writers::register( 'term', \AB_MCP_Sync_Writers::WHOLE, 'AB_MCP_Sync_Term_Writer' ) );
+	}
+
 	protected function setUp(): void {
 		AB_MCP_IT_Sites::reset( 'a' );
 		AB_MCP_IT_Sites::reset( 'b' );
@@ -121,6 +134,10 @@ final class SyncTemplatesTest extends TestCase {
 		remove_all_actions( 'pre_delete_term' );
 		remove_all_actions( 'delete_option' );
 		wp_clean_theme_json_cache();
+		if ( null !== $this->writers ) {
+			( new \ReflectionProperty( \AB_MCP_Sync_Writers::class, 'writers' ) )->setValue( null, $this->writers );
+			$this->writers = null;
+		}
 	}
 
 	public static function tearDownAfterClass(): void {
@@ -764,6 +781,7 @@ final class SyncTemplatesTest extends TestCase {
 		// date: the one a navigation block without a menu of its own shows
 		// stays the one it was. The way back puts navigation and block back
 		// and leaves page, pattern and category as rests.
+		$this->term_writer();
 		self::pair();
 		$link  = static fn( string $label, string $site ): string => '<!-- wp:navigation-link {"label":"' . $label . '","url":"' . AB_MCP_IT_Sites::url( $site ) . '/","kind":"custom","isTopLevelLink":true} /-->';
 		$nav_a = self::on_a( self::made( 'wp_navigation', 'hauptmenu', $link( 'Start', 'a' ) ) );

@@ -162,6 +162,19 @@ final class SyncWayBackWithoutWriterTest extends TestCase {
 		wp_set_current_user( self::admin() );
 		self::assertIsArray( AB_MCP_Sync_Schema::install() );
 		$this->kept = ( new ReflectionProperty( AB_MCP_Sync_Writers::class, 'writers' ) )->getValue();
+		$this->every_writer();
+	}
+
+	/**
+	 * Every writer: the table as the engine registered it, and the term
+	 * writer as the plugin registers it that registers the kind term at the
+	 * action ab_mcp_sync_writers (this plugin no longer does). The setup
+	 * writes a term forward; a case takes writers away (only_post()) and
+	 * brings them back here. tearDown() puts the table back without it.
+	 */
+	private function every_writer(): void {
+		( new ReflectionProperty( AB_MCP_Sync_Writers::class, 'writers' ) )->setValue( null, $this->kept );
+		self::assertTrue( AB_MCP_Sync_Writers::register( 'term', AB_MCP_Sync_Writers::WHOLE, 'AB_MCP_Sync_Term_Writer' ) );
 	}
 
 	protected function tearDown(): void {
@@ -1019,7 +1032,7 @@ final class SyncWayBackWithoutWriterTest extends TestCase {
 		$first = self::revert( $push );
 		self::next_steps( (int) $first['run_id'], (int) $first['counts']['planned'] );
 		self::back_and_left( $ids, $before, $written );
-		( new ReflectionProperty( AB_MCP_Sync_Writers::class, 'writers' ) )->setValue( null, $this->kept );
+		$this->every_writer();
 		$second = self::revert( $push );
 		self::assertSame( 12, (int) $second['counts']['planned'], 'The second way back plans the twelve steps the first left out.' );
 		self::assertSame( 12, self::next_steps( (int) $second['run_id'], 12 ), 'Each of the twelve ran under next.' );
@@ -1184,7 +1197,7 @@ final class SyncWayBackWithoutWriterTest extends TestCase {
 		self::assertSame( $state, $row['plan_hash'], 'The state of the plan is the one action=plan gave before the confirmation: the steps left out do not change it.' );
 		self::assertSame( $left, \AB_MCP_Store_Inputs::read( 'runs.plan', $row['plan'] )['left_out'] ?? null, 'The text of the plan reads back through its form with the same list (the round trip).' );
 		self::next_steps( $run, (int) $begun['counts']['planned'] );
-		( new ReflectionProperty( AB_MCP_Sync_Writers::class, 'writers' ) )->setValue( null, $this->kept );
+		$this->every_writer();
 		$second = self::revert( $push );
 		$plan   = AB_MCP_Sync_Run::get( (int) $second['run_id'] )['plan'];
 		self::assertSame( array( 'items', 'reverts' ), array_keys( $plan ), 'A plan that leaves no step out holds items and reverts alone.' );
