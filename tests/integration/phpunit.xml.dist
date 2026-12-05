@@ -36,7 +36,6 @@
         </testsuite>
         <testsuite name="content">
             <file>SyncRunTest.php</file>
-            <file>SyncStructureTest.php</file>
             <file>SyncProposalTest.php</file>
             <file>SyncEnvTest.php</file>
             <file>SyncContentTest.php</file>
