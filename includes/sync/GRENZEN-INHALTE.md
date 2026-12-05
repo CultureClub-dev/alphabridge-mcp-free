@@ -567,149 +567,16 @@ nennt ihre Meldung den Weg.
 
 ## Term (Entscheid 25, A4)
 
-- Geschrieben werden die Terme von `category`, `post_tag` und
-  `wp_pattern_category` (die Taxonomien der Term-Art): Zeile (Name, Slug,
-  Beschreibung, Eltern) über `wp_insert_term()` und `wp_update_term()`,
-  Name und Beschreibung mit den Adressen dieser Site, Eltern über das Paar;
-  ein Elternteil, den derselbe Lauf vorher anlegt, gilt in der
-  Gesamtvorprüfung als ausstehend (Eltern zuerst, Prüffall
-  `testANewCategoryWithANewChildAndANewPostInTheChildGoInOneRunParentsFirst`).
-  Ebenso ein neuer Term, in dem ein neuer Post derselben Planung liegt.
-- Rechte (Entscheid 28): am vorhandenen Term `edit_term`, je abweichendem
-  Meta-Schlüssel das Recht jeder Operation, die `write_meta()` ausführt
-  (`edit_`, `delete_` und `add_term_meta` wie bei Posts, `meta_ops()`;
-  Codex-Runde 1, A2, Prüffall
-  `testTheRightsOfAKeyOfSeveralRowsOfATermAreTheOperationsTheWriteMakes`),
-  über `map_meta_cap` (verweigert: `*:meta_without_rule`, Z8d); für einen neuen
-  Term `manage_terms`, `edit_terms` und `assign_terms` der Taxonomie. Auf
-  dem Rückweg dieselben Rechte, `edit_term` zuerst.
-- Neue Terme mit Meta sperrt schon der Bericht (`term:create_with_meta`,
-  Z8d), der Schreiber ebenso.
-- Grenze C: `term_group` ungleich 0 (eine Gruppe von Aliassen, ein Rest der
-  Link-Kategorien) auf einer der beiden Seiten sperrt `term:term_group`
-  (Z8d): die Gruppe ist eine ID der Site selbst, die kein Paar abbildet.
-- Umhängen und Tauschen (Codex-Runden 1 und 2, B4): Die Gesamtvorprüfung
-  fragt eine Schleife der Eltern am Stand, den der Lauf hinterlässt: die
-  Terme, die er schreibt, mit den Eltern, die er ihnen gibt, jeder andere
-  Term wie hier (`AB_MCP_Sync_Engine::planned_parents()`). Zwei Kategorien,
-  die die Plätze tauschen (hier Beta unter Alpha, auf Staging Alpha unter
-  Beta), schliessen so keine Schleife; vorher sperrte der Abgleich mit dem
-  Stand hier den ganzen Lauf. Der Plan ordnet die Schritte der Terme nach
-  der Tiefe ihres Terms in diesem Zielbaum (`AB_MCP_Sync_Push::
-  term_depths()`, `order()`): Vorfahren zuerst, bei gleicher Tiefe nach dem
-  Bericht, die Terme vor den übrigen Objekten. So stehen beim Schreiben
-  eines Terms alle seine Ziel-Vorfahren schon an ihrem Zielort, und da der
-  Zielbaum keine Schleife hat, ist sein neuer Elternteil nie sein Nachfahre,
-  auch über Terme ohne Schritt hinweg (Kette hier Alpha → Beta → Gamma,
-  Soll Beta → Gamma → Alpha: Beta vor Alpha, obwohl der direkte Elternteil
-  Gamma keinen Schritt hat; Codex-Runde 2). Die Reihenfolge ist keine
-  Abhängigkeit: scheitert der Schritt eines Elternteils, läuft der Schritt
-  des Kinds trotzdem (vorher übersprang ihn eine Kante zum Elternteil, auch
-  wo es nur seine Beschreibung änderte; Codex-Runde 2). Jeder Schritt fragt
-  beim Schreiben seine Schleife am Stand, wie ihn `wp_update_term()` dann
-  sieht (`term:parent`, fail closed). Der Rückweg geht vom letzten Schritt
-  zum ersten (`AB_MCP_Sync_Revert::plan()`), so dass auch dort kein
-  Zwischenstand eine Schleife schliesst. Prüffälle
-  `testTwoCategoriesThatSwapTheirPlacesGoOverAndBackAndAnOrdinaryMoveGoesAsWell`
-  (Tausch hin und zurück, gewöhnliches Umhängen von Beta nach Gamma),
-  `testAChainOfCategoriesTurnedOverGoesOverAndBack`,
-  `testAChildWhoseParentStepFailsGoesAllTheSame`,
-  `testTheLoopOfParentsIsAskedOfTheStateTheRunLeaves`,
-  `testTheTermsOfARunAreWrittenFromTheRootOfTheTreeItLeavesDown`.
-  Die Reihenfolge ruht auf mehr als den gewählten Objekten (die Tiefe eines
-  Terms liest die Eltern seiner Vorfahren hier): der Zustand, an den der
-  Token der Vorschau gebunden ist, deckt darum die Folge der Schritte ab
-  (Art und Staging-Ref je Schritt). Hängt eine andere Hand vor der
-  Bestätigung einen nicht gewählten Vorfahren um und kehrt sich die
-  Reihenfolge, ist der Token veraltet, mit derselben Ablehnung
-  (`ab_mcp_confirm_mismatch`) und demselben Weg wie bei jeder anderen
-  Änderung des Stands: eine neue Vorschau (Codex-Runde 3; Prüffall
-  `testATokenWhoseOrderOfStepsNoLongerHoldsIsStale`).
-- Grenze C (konstruiert): `term_depths()` kappt die Tiefe bei
-  `AB_MCP_Sync_Push::MAX_OBJECTS` (1996; durch `<=` erreicht sie 1997, nicht
-  `AB_MCP_Sync_Manifest::MAX_OBJECTS`). In einem Baum, der tiefer ist
-  (hier 1 → … → 1997 → A → B, Soll … → 1997 → B → A), sind beide Tiefen
-  gleich, A geht nach dem Bericht zuerst, scheitert an `term:parent` und
-  bleibt stehen; B geht. Fail closed. Grund: die Obergrenze hält die
-  Rechnung endlich, auch bei einer Schleife der Eltern, die die
-  Gesamtvorprüfung sperrt. Weg: ein zweiter Lauf hängt A um, weil B dann
-  an seinem Platz steht.
-- Grenze C: Ein Elternteil, der am Stand nach dem Lauf eine Schleife
-  schlösse (ein Term ausserhalb der Auswahl hängt hier anders als auf
-  Staging), sperrt `term:parent` (Z8d): `wp_update_term()` bräche die
-  Schleife über `wp_check_term_hierarchy_for_loops()`, indem es fremden
-  Termen den Elternteil 0 gibt. Ebenso ein Elternteil in einer Taxonomie
-  ohne Eltern. Ein Term, dessen neuer Elternteil im selben Lauf erst
-  angelegt wird, zählt in der Gesamtvorprüfung mit seinem Elternteil von
-  hier (fail closed: ein anderer Term, der darunter wandert und hier sein
-  Vorfahr ist, sperrt dann); die Grenze fragt den Stand danach ohnehin
-  noch einmal. Diese Zurückhaltung hat keinen eigenen Mutationseintrag:
-  ohne sie fände die Grenze dieselbe Schleife erst nach dem Anlegen des
-  neuen Elternteils.
-- Slug: hält ihn ein anderer Term der Taxonomie, oder machte
-  `wp_unique_term_slug()` einen anderen daraus, sperrt
-  `term:slug_collision` (Z8). Ein Term gleicher Identität (Taxonomie,
-  Slug, Sprache) ist normalerweise ein Paar; die Sperre trifft die Fälle
-  daneben (Zwillinge, andere Sprache).
-- `sanitize_term( …, 'db' )` (die Filter `pre_term_name`,
-  `pre_term_description`, kses ohne `unfiltered_html`) und `sanitize_meta()`
-  vorab (Meta nach den gespeicherten Bytes wie beim Post, Codex-Runde 1,
-  B3); ein leerer Name oder Slug sperrt `term:sanitizer` (Z8).
-- Grenze C (konstruiert): `wp_insert_term()` gibt für einen Doppelgänger
-  (gleicher Slug, gleiche Ebene, nach dem Einfügen gefunden) die ID des
-  vorhandenen Terms zurück und löscht die eingefügten Zeilen. Ein Term,
-  dessen ID nicht über der höchsten vor dem Aufruf liegt, ist darum nie
-  eigen: der Zeilenaufruf gilt als gescheitert, kein Rest, kein Paar
-  (`write_row()`). Nur bei einem gleichzeitigen Anlegen am Kern vorbei
-  denkbar; `pre_insert_term` der Taxonomie ist während der Grenze
-  abgewiesen.
-- Grenze C: Eine Term-ID mit Zeilen in zwei Taxonomien (vom Kern nicht
-  geteilt) liest weder der Bestand noch der Schreiber (`current()`
-  antwortet mit Fehler); der Weg ist, den Term in wp-admin einmal zu
-  speichern.
-- Die Zeile eines Terms liegt auf einem Weg, den die Sperre für andere
-  Hände nicht abweist (`WAY_ROW = not_refusable`; Entscheid 19): ein
-  `wp_update_term()` eines anderen Plugins oder der Term-Seiten von
-  wp-admin im Fenster zwischen Zielprüfung und Schreiben kann verloren
-  gehen. Abgewiesen sind das Speichern über die REST-API
-  (`rest_request_before_callbacks`, 423 mit Meldung; der Filter
-  `rest_pre_insert_{$taxonomy}` kann es nicht, weil
-  `WP_REST_Terms_Controller::update_item()` seine Antwort ungeprüft zu den
-  Argumenten von `wp_update_term()` macht), die Term-Meta (Kurzschlüsse
-  nach Objekt und `meta_id`) und neue Terme der Taxonomie
-  (`pre_insert_term`), vorwärts und auf dem Rückweg (Prüffall
-  `testAnotherWriterOfATermIsRefusedWhileItsStepWrites`).
-- Grenze C: Während der Grenze eines Terms (Sekunden) weist die Site neue
-  Terme derselben Taxonomie ab, auch ein Schlagwort, das ein Editor beim
-  Speichern eines Beitrags neu anlegt; er speichert danach erneut. Grund:
-  sonst könnte ein gleichzeitig angelegter Term den Slug nehmen.
-- Rückweg der Zeile über `wp_update_term()` (Entscheid 23), nur wo die
-  Zeile bytegenau dem entspricht, was der Schritt zurücklas, und der
-  gesicherte Slug frei, der gesicherte Elternteil da und ohne Schleife
-  ist und die Bereinigung des Kontos die gesicherten Felder nicht ändert;
-  sonst bleibt der Teil `left` mit Grund und altem Wert. Term-Meta geht
-  roh bytegenau bedingt zurück (`restore_meta()` mit Typ `term`). Ein im
-  Lauf angelegter Term bleibt als Rest (`residual`).
-- Kern-Folge (Entscheid 21, Caches): `clean_term_cache()` löscht beim
-  Schreiben eines Terms einer Taxonomie mit Eltern die Option
-  `<taxonomie>_children` und baut sie sofort neu (`_get_term_hierarchy()`,
-  `wp-includes/taxonomy.php:3782, :3990`). Für die einzige Kern-Taxonomie
-  mit Eltern steht `category_children` jetzt in der Ausschlussliste der
-  Gruppe B (`AB_MCP_Sync_Exclusions::OPTIONS`, mit Fundstelle in
-  `tests/fixtures/sync-reasons.php` und Test je Eintrag in
-  `SyncKindsTest`): nie verglichen, nie geschrieben; der Bericht führt sie
-  nicht als Abweichung, und der Test «kein Löschaufruf» erkennt sie über
-  die Liste. Grund: sie ist Arbeit des Kerns wie `rewrite_rules`, kein
-  Inhalt. Grenze C: dieselbe Option einer Taxonomie eines Plugins
-  (`product_cat_children`) steht nicht auf der Liste (ein Name mit
-  `_children` am Ende kann auch eine Option eines Plugins mit Inhalt sein);
-  die Options-Art sperrt sie als nicht eingeordnet (Z8d).
-- Phase 7 leert die Caches des Terms (`clean_term_cache()`, Term-Meta);
-  den Seiten-Cache von Archivseiten eines geänderten Terms leert sie nicht
-  (`AB_MCP_Page_Cache::purge_posts()` kennt nur Posts): ein
-  Caching-Plugin kann die Archivseite bis zum Ablauf alt zeigen. Die
-  Prüfung des Laufs zieht ihre Stichprobe nur aus veröffentlichten Posts;
-  ein Lauf nur mit Termen hat keine Stichprobe (kein Befund).
+Die Art `term` meldet seit Zweig 4 des Umzugs ein anderes Plugin an der
+Aktion `ab_mcp_sync_writers` mit eigenem Schreiber an; dieses Plugin meldet
+sie nicht mehr an. Die Grenzen des Schreibers (bis dahin dieser Abschnitt)
+stehen dort in `includes/sync/GRENZEN-TERME.md`. `AB_MCP_Sync_Term_Writer`
+und seine Datei bleiben hier, weil der Menü-Schreiber die Klasse nutzt.
+Die Mutationseinträge mit dem Term-Schreiber als Ziel sind aus den Listen
+hier genommen; ohne Nachfolger dort (T10, Gründe in jener Datei):
+`inhalte/push-depth-live-parent`, `naht/n-nc-1265` und
+`naht-nachfolger/inhalte-plan-term-taxonomy`. `struktur/a6-menu-meta-whole`
+bleibt in der Liste `struktur` hier.
 
 ## Paket der Objekte: Status und B9
 
