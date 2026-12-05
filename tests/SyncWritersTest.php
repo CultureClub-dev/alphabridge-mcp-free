@@ -37,12 +37,10 @@ require_once dirname( __DIR__ ) . '/includes/sync/class-sync-engine.php';
 
 final class SyncWritersTest extends TestCase {
 
-	/** AB_MCP_Sync_Engine::WRITERS at f69155e, written out; without term since this plugin no longer registers it (another plugin does, at the action). */
+	/** AB_MCP_Sync_Engine::WRITERS at f69155e, written out; without term, menu and menu_item since this plugin no longer registers them (another plugin does, at the action). */
 	private const CLASSES = array(
 		'post'        => 'AB_MCP_Sync_Post_Writer',
 		'attachment'  => 'AB_MCP_Sync_Attachment_Writer',
-		'menu'        => 'AB_MCP_Sync_Menu_Writer',
-		'menu_item'   => 'AB_MCP_Sync_Menu_Item_Writer',
 		'widget_area' => 'AB_MCP_Sync_Widget_Area_Writer',
 		'custom_css'  => 'AB_MCP_Sync_Css_Writer',
 		'option'      => 'AB_MCP_Sync_Option_Writer',
@@ -139,7 +137,7 @@ final class SyncWritersTest extends TestCase {
 	public function testTheWritersOfThisPluginAreTheWritersOfTheEngineForEveryKindAndSubtype(): void {
 		$this->restore();
 		self::assertSame( self::CLASSES, AB_MCP_Sync_Engine::WRITERS );
-		self::assertSame( array_keys( self::CLASSES ), array_keys( self::table() ), 'the seven kinds, no other' );
+		self::assertSame( array_keys( self::CLASSES ), array_keys( self::table() ), 'the five kinds, no other' );
 		foreach ( self::CLASSES as $kind => $class ) {
 			self::assertSame( $class, AB_MCP_Sync_Writers::whole( $kind ), $kind );
 			foreach ( self::SUBTYPES as $subtype ) {
@@ -192,14 +190,14 @@ final class SyncWritersTest extends TestCase {
 		foreach ( self::CLASSES as $kind => $class ) {
 			$whole[ $kind ] = array( AB_MCP_Sync_Writers::WHOLE => $class );
 		}
-		self::assertSame( $whole, json_decode( implode( "\n", $lines ), true ), 'the seven kinds, each whole with its class, no other' );
+		self::assertSame( $whole, json_decode( implode( "\n", $lines ), true ), 'the five kinds, each whole with its class, no other' );
 	}
 
 	/**
 	 * Prüft: (T2-1) a callback hooked at the action ab_mcp_sync_writers
 	 * before the engine loads registers a kind this plugin has not; as the
 	 * planning (Push) and then the way back load the engine in a fresh
-	 * process, that kind stands after the seven kinds of this plugin, each
+	 * process, that kind stands after the five kinds of this plugin, each
 	 * whole with its class, and the action ran once.
 	 * Sonst: the kinds of another plugin (Pro) would be missing depending on
 	 * the entrance that loads the engine (a tool, the page «Staging», cron).
@@ -220,7 +218,7 @@ final class SyncWritersTest extends TestCase {
 			$whole[ $kind ] = array( AB_MCP_Sync_Writers::WHOLE => $class );
 		}
 		$whole['pro_kind'] = array( AB_MCP_Sync_Writers::WHOLE => 'AB_MCP_Test_Pro_Writer' );
-		self::assertSame( array( 'writers' => $whole, 'actions' => 1 ), json_decode( implode( "\n", $lines ), true ), 'the seven kinds of this plugin, each whole with its class, then the kind registered at the action; the action once' );
+		self::assertSame( array( 'writers' => $whole, 'actions' => 1 ), json_decode( implode( "\n", $lines ), true ), 'the five kinds of this plugin, each whole with its class, then the kind registered at the action; the action once' );
 	}
 
 	/**

@@ -194,14 +194,18 @@ final class SyncWayBackWithoutWriterTest extends TestCase {
 
 	/**
 	 * Every writer: the table as the engine registered it, and the term
-	 * writer as the plugin registers it that registers the kind term at the
-	 * action ab_mcp_sync_writers (this plugin no longer does). The setup
-	 * writes a term forward; a case takes writers away (only_post()) and
-	 * brings them back here. tearDown() puts the table back without it.
+	 * writer and the menu writers as the plugin registers them that
+	 * registers the kinds term, menu and menu_item at the action
+	 * ab_mcp_sync_writers (this plugin no longer does). The setup writes a
+	 * term, a menu and a menu item forward; a case takes writers away
+	 * (only_post()) and brings them back here. tearDown() puts the table
+	 * back without them.
 	 */
 	private function every_writer(): void {
 		( new ReflectionProperty( AB_MCP_Sync_Writers::class, 'writers' ) )->setValue( null, $this->kept );
 		self::assertTrue( AB_MCP_Sync_Writers::register( 'term', AB_MCP_Sync_Writers::WHOLE, 'AB_MCP_Sync_Term_Writer' ) );
+		self::assertTrue( AB_MCP_Sync_Writers::register( 'menu', AB_MCP_Sync_Writers::WHOLE, 'AB_MCP_Sync_Menu_Writer' ) );
+		self::assertTrue( AB_MCP_Sync_Writers::register( 'menu_item', AB_MCP_Sync_Writers::WHOLE, 'AB_MCP_Sync_Menu_Item_Writer' ) );
 	}
 
 	protected function tearDown(): void {

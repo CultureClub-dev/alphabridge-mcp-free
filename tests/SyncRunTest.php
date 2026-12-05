@@ -343,6 +343,17 @@ final class SyncRunTest extends TestCase {
 		self::assertTrue( \AB_MCP_Sync_Writers::register( 'term', \AB_MCP_Sync_Writers::WHOLE, \AB_MCP_Sync_Term_Writer::class ) );
 	}
 
+	/**
+	 * The menu writer of this plugin registered for the kind menu, for a
+	 * case that holds a rule of that writer: this plugin no longer registers
+	 * the kind, another plugin registers it at the action
+	 * ab_mcp_sync_writers. tearDown() puts the table back.
+	 */
+	private function menu_writer(): void {
+		$this->writers = ( new \ReflectionProperty( \AB_MCP_Sync_Writers::class, 'writers' ) )->getValue();
+		self::assertTrue( \AB_MCP_Sync_Writers::register( 'menu', \AB_MCP_Sync_Writers::WHOLE, \AB_MCP_Sync_Menu_Writer::class ) );
+	}
+
 	private static function def( string $name ): array {
 		$r = new AB_MCP_Tool_Registry();
 		AB_MCP_Tools_Staging::register( $r );
@@ -2579,12 +2590,24 @@ final class SyncRunTest extends TestCase {
 		// The structure of a site (branch 11): an item of its kind, never as
 		// draft; a widget area, a core option and the additional CSS are not
 		// made by a run.
-		foreach ( array( 'menu', 'menu_item', 'widget_area', 'custom_css', 'option' ) as $kind ) {
+		foreach ( array( 'widget_area', 'custom_css', 'option' ) as $kind ) {
 			$one = self::verdict( self::entry( array( 'kind' => $kind, 'subtype' => '' ) ) );
 			self::assertSame( array( $kind, 'update' ), array( $one['item']['kind'], $one['item']['op'] ), $kind );
 			self::assertStringContainsString( 'no status draft', self::verdict( self::entry( array( 'kind' => $kind, 'subtype' => '' ) ), null, true )['locked']['reason'], $kind );
 		}
-		self::assertSame( 'create', self::verdict( self::entry( array( 'kind' => 'menu', 'subtype' => '', 'action' => 'create', 'result' => 'only_staging', 'live' => null, 'pair' => null ) ) )['item']['op'] );
+		// A menu and a menu item, changed or new, as draft or not: locked
+		// with the sentence of the core while no plugin registers a writer
+		// for their kind (this plugin no longer does; another one does at
+		// the action ab_mcp_sync_writers).
+		foreach ( array( 'menu', 'menu_item' ) as $kind ) {
+			foreach ( array( array(), array( 'action' => 'create', 'result' => 'only_staging', 'live' => null, 'pair' => null ) ) as $over ) {
+				foreach ( array( false, true ) as $draft ) {
+					$one = self::verdict( self::entry( array( 'kind' => $kind, 'subtype' => '' ) + $over ), null, $draft );
+					self::assertArrayNotHasKey( 'item', $one, $kind );
+					self::assertSame( array( "The kind $kind is not written by a run of this version.", 'Z8d' ), array( $one['locked']['reason'], $one['locked']['stage'] ), $kind );
+				}
+			}
+		}
 		foreach ( array( 'widget_area' => 'widget_area:create', 'option' => 'option:create', 'custom_css' => 'custom_css:create' ) as $kind => $key ) {
 			$made = self::verdict( self::entry( array( 'kind' => $kind, 'subtype' => '', 'action' => 'create', 'result' => 'only_staging', 'live' => null, 'pair' => null ) ) );
 			self::assertSame( 'Z8d', $made['locked']['stage'], $kind );
@@ -2951,6 +2974,7 @@ final class SyncRunTest extends TestCase {
 	}
 
 	public function testTheOrderOfThePartsOfEachKindIsWhatTheTokensCover(): void {
+		$this->menu_writer();
 		// Codex round 1 of branch 11, C2: the tokens of a plan and of a way
 		// back cover the order in which the parts of each kind go back.
 		self::assertSame(

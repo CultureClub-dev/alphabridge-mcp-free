@@ -162,20 +162,19 @@ final class AB_MCP_Sync_Engine {
 	 * registration (writer(), writer_of(), AB_MCP_Sync_Writers::all()), not
 	 * this list. A kind or subtype without a writer there is written by no
 	 * step (writer() null: the step fails before anything is written). Since
-	 * branch 11 the kinds of the structure of a site: a menu (its term and its
-	 * positions) and its items, a widget area with its instances, the
-	 * additional CSS of a stylesheet and a core option; the objects of the
-	 * last three are named by a name, not an id (ref_of(), live_of()). The
-	 * kind term is not on this list: another plugin registers a writer for it
-	 * at the action ab_mcp_sync_writers, and without one no step writes a
-	 * term. AB_MCP_Sync_Term_Writer and its file stay, as the menu writer
-	 * uses the class.
+	 * branch 11 the kinds of the structure of a site: a widget area with its
+	 * instances, the additional CSS of a stylesheet and a core option, each
+	 * named by a name, not an id (ref_of(), live_of()). The kinds term, menu
+	 * (its term and its positions) and menu_item (the items of a menu) are
+	 * not on this list: another plugin registers a writer for each at the
+	 * action ab_mcp_sync_writers, and without one no step writes an object
+	 * of the kind. AB_MCP_Sync_Term_Writer, AB_MCP_Sync_Menu_Writer and
+	 * AB_MCP_Sync_Menu_Item_Writer stay loaded at the end of this file; this
+	 * plugin registers none of them.
 	 */
 	const WRITERS = array(
 		'post'        => 'AB_MCP_Sync_Post_Writer',
 		'attachment'  => 'AB_MCP_Sync_Attachment_Writer',
-		'menu'        => 'AB_MCP_Sync_Menu_Writer',
-		'menu_item'   => 'AB_MCP_Sync_Menu_Item_Writer',
 		'widget_area' => 'AB_MCP_Sync_Widget_Area_Writer',
 		'custom_css'  => 'AB_MCP_Sync_Css_Writer',
 		'option'      => 'AB_MCP_Sync_Option_Writer',

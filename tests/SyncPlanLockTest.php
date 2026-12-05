@@ -144,11 +144,13 @@ final class SyncPlanLockTest extends TestCase {
 
 	#[DataProvider( 'rules' )]
 	public function testWithTheWritersOfThisPluginEachKindGivesTheLockOrTheItemOfBefore( array $over, bool $draft, array $want ): void {
-		if ( 'term' === ( $over['kind'] ?? null ) ) {
-			// The rules of a term are its writer's: this plugin no longer
-			// registers the kind, another plugin registers the term writer at
-			// the action ab_mcp_sync_writers (tearDown() puts the table back).
-			self::assertTrue( AB_MCP_Sync_Writers::register( 'term', AB_MCP_Sync_Writers::WHOLE, 'AB_MCP_Sync_Term_Writer' ) );
+		$kind = $over['kind'] ?? null;
+		if ( in_array( $kind, array( 'term', 'menu', 'menu_item' ), true ) ) {
+			// The rules of a term, a menu and a menu item are their writers':
+			// this plugin no longer registers these kinds, another plugin
+			// registers their writers at the action ab_mcp_sync_writers
+			// (tearDown() puts the table back).
+			self::assertTrue( AB_MCP_Sync_Writers::register( $kind, AB_MCP_Sync_Writers::WHOLE, self::kinds()[ $kind ][2] ) );
 		}
 		$got = self::verdict( $over, $draft );
 		self::assertSame( array_keys( $want ), array_keys( (array) $got ) );
@@ -172,8 +174,11 @@ final class SyncPlanLockTest extends TestCase {
 	public function testTwoMenusThatTakeEachOthersPositionAreLockedByTheLockOfTheCoreWhereTheirWriterHasNoRuleForIt(): void {
 		AB_MCP_Sync_Writers::reset();
 		foreach ( AB_MCP_Sync_Engine::WRITERS as $kind => $class ) {
-			self::assertTrue( AB_MCP_Sync_Writers::register( $kind, AB_MCP_Sync_Writers::WHOLE, 'menu' === $kind ? MenuWriterWithoutExchangeLock::class : $class ), $kind );
+			self::assertTrue( AB_MCP_Sync_Writers::register( $kind, AB_MCP_Sync_Writers::WHOLE, $class ), $kind );
 		}
+		// This plugin no longer registers menu: the writer of this test, as
+		// another plugin may register one at the action ab_mcp_sync_writers.
+		self::assertTrue( AB_MCP_Sync_Writers::register( 'menu', AB_MCP_Sync_Writers::WHOLE, MenuWriterWithoutExchangeLock::class ) );
 		self::assertSame( array( AB_MCP_Sync_Writers::WHOLE => MenuWriterWithoutExchangeLock::class ), AB_MCP_Sync_Writers::all()['menu'], 'The writer of this test answers for menu.' );
 		$menu = static fn( string $ref, array $after = array() ): array => array( 'kind' => 'menu', 'subtype' => 'nav_menu', 'op' => 'update', 'staging_ref' => $ref, 'action' => 'take_over', 'refs' => array(), 'menu_after' => $after );
 		$got  = ( new ReflectionMethod( AB_MCP_Sync_Push::class, 'order' ) )->invoke( null, array( 1 => $menu( '5', array( 2 ) ), 2 => $menu( '6', array( 1 ) ), 3 => $menu( '7' ) ) );
