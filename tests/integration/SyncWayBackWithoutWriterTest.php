@@ -58,6 +58,20 @@
  *   the beginning of such a way back names the steps it leaves out, their
  *   number and kinds, and the plan of its run keeps them (left_out).
  *
+ * The end of a way back that left a step out (T4-9, P1 of the steering),
+ * on a run with every writer of a changed post and a changed category,
+ * then the kind term without a writer (the table as the engine registers
+ * it, as in Free without Pro):
+ * - (T4-9.1) testAWayBackOfItsOwnThatLeftAStepOutClosesWithFindingsAndNamesTheStepAsOpen:
+ *   the way back of the closed run, a run of its own, takes the post back
+ *   and closes with findings, not as reverted; the page and the tool name
+ *   the step of the category as open.
+ * - (T4-9.2) testAWayBackOfTheSameRunThatLeftAStepOutClosesWithFindingsAndNamesTheStepAsOpen:
+ *   the same for the way back of the same run, the run still open.
+ * - (T4-9.3) testAStepAWayBackLeftOutIsTakenBackByAFurtherWayBackOnceItsWriterIsThere:
+ *   after either, once the writer of term is there again, a further way
+ *   back takes the category back.
+ *
  * As the setup, not as a promise about the plan, one condition in
  * way_back(), which each way back of I2 and the continuation of I3 go
  * through. A way back anew (I2): each step its confirmation names as
@@ -108,6 +122,7 @@ use AB_MCP_Tool_Registry;
 use AB_MCP_Tools_Staging;
 use AB_MCP_Transfer;
 use AB_MCP_Transfer_View;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use ReflectionMethod;
 use ReflectionProperty;
@@ -686,6 +701,129 @@ final class SyncWayBackWithoutWriterTest extends TestCase {
 				self::assertSame( $written[ $name ], $rows, "Nothing of the $name written or put back: its rows as the run wrote them." );
 			}
 		}
+	}
+
+	/**
+	 * The setup of T4-9, with every writer (the term writer as the plugin
+	 * registers it that registers the kind term): a post and a category
+	 * alike on both sites and paired, then changed on B, each a takeover in
+	 * one run, led to its close ($close) or until both its write steps are
+	 * done, the run still open (its steps after the writes planned).
+	 *
+	 * @return array{0:int,1:array,2:array,3:array,4:array} The run, the ids of A by name (post, term), the rows of A before the run and as it wrote them, the seq of each write step by the kind of its object.
+	 */
+	private static function post_and_term( bool $close ): array {
+		self::pair();
+		$made = self::both(
+			array(
+				array( 'op' => 'insert_post', 'args' => self::post( 'post', 'notes', self::para( 'Alt' ) ), 'as' => 'post' ),
+				array( 'op' => 'insert_term', 'name' => 'Topics', 'taxonomy' => 'category', 'as' => 'term' ),
+			)
+		);
+		$ids  = array();
+		foreach ( array( 'a', 'b' ) as $site ) {
+			foreach ( array( 'post', 'term' ) as $name ) {
+				$ids[ $site ][ $name ] = (int) ( is_array( $made[ $site ][ $name ] ) ? $made[ $site ][ $name ]['data']['wp_id'] : $made[ $site ][ $name ] );
+			}
+		}
+		self::paired( self::staged() );
+		self::b(
+			array(
+				array( 'op' => 'update_post', 'args' => array( 'ID' => $ids['b']['post'], 'post_content' => self::para( 'Neu' ) ) ),
+				array( 'op' => 'update_term', 'term' => $ids['b']['term'], 'taxonomy' => 'category', 'args' => array( 'description' => 'Fresh topics.' ) ),
+			)
+		);
+		$report  = self::report( self::staged() );
+		$entries = array_values( array_filter( $report['all'], static fn( array $e ): bool => 'take_over' === $e['action'] ) );
+		self::assertEqualsCanonicalizing( array( 'post', 'term' ), array_column( $entries, 'kind' ), 'The post and the category, each a takeover (the setup, with every writer).' );
+		$before = self::rows_a( $ids['a'] );
+		$args   = self::args( $report, $entries );
+		if ( $close ) {
+			$push = self::forward( $args );
+		} else {
+			$preview = self::gated( 'wp_site_push', $args );
+			self::assertIsArray( $preview, is_wp_error( $preview ) ? $preview->get_error_message() : '' );
+			$run = self::gated( 'wp_site_push', $args + array( 'confirm_token' => $preview['confirm_token'] ) );
+			self::assertIsArray( $run, is_wp_error( $run ) ? $run->get_error_message() : '' );
+			$push   = (int) $run['run_id'];
+			$undone = static fn(): array => array_filter( AB_MCP_Sync_Run::steps( $push ), static fn( array $s ): bool => 'write' === $s['op'] && 'done' !== $s['state'] );
+			for ( $i = 0; $i < 24 && array() !== $undone(); $i++ ) {
+				$answer = self::gated( 'wp_site_push', array( 'action' => 'next', 'run_id' => $push ) );
+				self::assertIsArray( $answer, is_wp_error( $answer ) ? $answer->get_error_message() : '' );
+			}
+			self::assertSame( array(), $undone(), 'Both write steps are done (the setup).' );
+			self::assertSame( 'open', AB_MCP_Sync_Run::get( $push )['state'], 'The run is still open: its steps after the writes are planned (the setup).' );
+		}
+		$written = self::rows_a( $ids['a'] );
+		foreach ( $before as $name => $rows ) {
+			self::assertNotSame( $rows, $written[ $name ], "The run wrote the $name, so a way back would show." );
+		}
+		$seq = array();
+		foreach ( AB_MCP_Sync_Run::steps( $push ) as $step ) {
+			if ( 'write' === $step['op'] ) {
+				$seq[ (string) $step['parts']['object']['kind'] ] = (int) $step['seq'];
+			}
+		}
+		ksort( $seq );
+		self::assertSame( array( 'post', 'term' ), array_keys( $seq ), 'A write step of the post and one of the category (the setup).' );
+		return array( $push, $ids['a'], $before, $written, $seq );
+	}
+
+	/**
+	 * T4-9: the table of the writers as the engine registers it, without
+	 * the kind term, as in Free without the plugin that registers it (Pro);
+	 * tearDown() puts it back.
+	 */
+	private function without_term(): void {
+		( new ReflectionProperty( AB_MCP_Sync_Writers::class, 'writers' ) )->setValue( null, $this->kept );
+		self::assertNull( AB_MCP_Sync_Engine::writer( 'term', 'category' ), 'No writer of the kind term (the setup).' );
+		self::assertNotNull( AB_MCP_Sync_Engine::writer( 'post', 'post' ), 'The writer of posts (the setup).' );
+	}
+
+	/**
+	 * T4-9: the run of post_and_term(), then the kind term without a writer,
+	 * then the way back of the whole run planned and confirmed (a run of its
+	 * own for the closed run, the way back of the same run for the open one)
+	 * and gone on with on the page (AB_MCP_Transfer::go_on()) until it is
+	 * closed: as the setup, it plans the step of the post alone and leaves
+	 * the step of the category out.
+	 *
+	 * @return array{0:int,1:int,2:array,3:array,4:array,5:array,6:string|\WP_Error} The run that wrote, the run of its way back, the seqs of its write steps by kind, the ids of A, the rows of A before the run and as it wrote them, the sentence of the page.
+	 */
+	private function left_out_way( bool $same ): array {
+		list( $push, $ids, $before, $written, $seq ) = self::post_and_term( ! $same );
+		$this->without_term();
+		$begun = self::revert( $push );
+		self::assertSame( array( $same, $same ? $push : 0, 1 ), array( $begun['same_run'], $same ? (int) $begun['run_id'] : 0, (int) $begun['counts']['planned'] ), 'The way back plans the step of the post alone, ' . ( $same ? 'in the same run' : 'in a run of its own' ) . ' (the setup): ' . $begun['next'] );
+		$back = (int) $begun['run_id'];
+		$said = AB_MCP_Transfer::go_on( $back );
+		return array( $push, $back, $seq, $ids, $before, $written, $said );
+	}
+
+	/**
+	 * T4-9: after the way back of left_out_way(): the step of the post went
+	 * back, no step took the category back; the post is as before the run
+	 * but for the time of its change (the way back sets it anew), the
+	 * category as the run wrote it. Then the end, as it is checked: the run
+	 * of the way back closed with findings, not as reverted; the sentence of
+	 * the page and the closing answer of the tool (closed_note()) name the
+	 * step left out as open with the way on, and neither says taken back.
+	 */
+	private static function left_open( int $push, int $back, array $seq, array $ids, array $before, array $written, $said ): void {
+		self::assertIsString( $said, is_wp_error( $said ) ? $said->get_error_code() . ': ' . $said->get_error_message() : '' );
+		self::assertSame( array( $seq['post'] => 'done' ), self::ends( $back ), 'The step of the post went back; no step took the category back.' );
+		$unchanged = static fn( array $rows ): array => array_map( static fn( array $row ): array => array_diff_key( $row, array_flip( array( 'post_modified', 'post_modified_gmt' ) ) ), $rows );
+		$rows      = self::rows_a( $ids );
+		self::assertSame( $unchanged( $before['post'] ), $unchanged( $rows['post'] ), 'The post is back as before the run.' );
+		self::assertSame( $written['term'], $rows['term'], 'The category stays as the run wrote it.' );
+		$closed = AB_MCP_Sync_Run::get( $back );
+		$note   = ( new ReflectionMethod( AB_MCP_Sync_Engine::class, 'closed_note' ) )->invoke( null, $closed );
+		self::assertSame( 'closed_findings', $closed['state'], 'A way back that left a step out closes with findings, not as reverted. The page said: «' . $said . '» The tool said: «' . $note . '»' );
+		$open = sprintf( 'The way back left 1 step of run %1$d out (step %2$d: term (category) 1): this installation of AlphaBridge does not write its kind. It is not taken back and stays open; renew the licence or activate AlphaBridge Pro, then plan its way back again.', $push, $seq['term'] );
+		self::assertStringNotContainsString( 'Taken back', $said, 'The page does not say taken back.' );
+		self::assertSame( sprintf( 'The way back (run %d) is closed with findings. Its steps below say what was left and why. ', $back ) . $open, $said, 'The page names the step left out as open, with the way on.' );
+		self::assertStringNotContainsString( 'closed as reverted', $note, 'Nor does the tool say reverted.' );
+		self::assertStringContainsString( $open, $note, 'The closing answer of the tool names the step left out as open, with the way on.' );
 	}
 
 	/* -------------------------------------------------------------- cases */
@@ -1318,5 +1456,86 @@ final class SyncWayBackWithoutWriterTest extends TestCase {
 		self::assertIsArray( $plan, is_wp_error( $plan ) ? $plan->get_error_code() : '' );
 		self::assertTrue( $plan['preview']['same_run'], 'Run ' . $open . ' is open: its way back is planned in the same run, without asking for its backups.' );
 		self::assertContains( $seq, array_column( $plan['preview']['steps'], 'seq' ), 'The written step of run ' . $open . ' is in the preview of its way back.' );
+	}
+
+	/**
+	 * Prüft: (T4-9.1, P1) a run with every writer writes a changed post and
+	 * a changed category and closes; then the kind term has no writer (the
+	 * table as the engine registers it, as in Free without Pro), and the
+	 * way back of the whole run, a run of its own, takes the post back and
+	 * leaves the step of the category out. That run closes with findings,
+	 * not as reverted; the sentence of the page after going on with it and
+	 * the closing answer of the tool say no «Taken back» and name the step
+	 * left out as open, with the way on; the category stays as the run
+	 * wrote it.
+	 * Sonst: without Pro, Free would report a way back as wholly taken back
+	 * («Taken back», closed as reverted) while the category stays on the
+	 * site as the run wrote it.
+	 */
+	public function testAWayBackOfItsOwnThatLeftAStepOutClosesWithFindingsAndNamesTheStepAsOpen(): void {
+		list( $push, $back, $seq, $ids, $before, $written, $said ) = $this->left_out_way( false );
+		self::assertNotSame( $push, $back, 'A run of its own (the setup).' );
+		self::left_open( $push, $back, $seq, $ids, $before, $written, $said );
+	}
+
+	/**
+	 * Prüft: (T4-9.2, P1) as T4-9.1, the way back of the same run: the run
+	 * with every writer writes a changed post and a changed category and is
+	 * still open (its steps after the writes planned); then the kind term
+	 * has no writer, and its way back in the same run takes the post back
+	 * and leaves the step of the category out. The run closes with
+	 * findings, not as reverted; the sentence of the page and the closing
+	 * answer of the tool say no «Taken back» and name the step left out as
+	 * open, with the way on; the category stays as the run wrote it.
+	 * Sonst: without Pro, Free would report the run as taken back while the
+	 * category stays on the site as the run wrote it.
+	 */
+	public function testAWayBackOfTheSameRunThatLeftAStepOutClosesWithFindingsAndNamesTheStepAsOpen(): void {
+		list( $push, $back, $seq, $ids, $before, $written, $said ) = $this->left_out_way( true );
+		self::assertSame( $push, $back, 'The same run (the setup).' );
+		self::left_open( $push, $back, $seq, $ids, $before, $written, $said );
+	}
+
+	/**
+	 * The two ways of T4-9: a run of its own, the way back of the same run.
+	 *
+	 * @return array<string,array{0:bool}>
+	 */
+	public static function left_out_ways(): array {
+		return array(
+			'a way back of its own'        => array( false ),
+			'the way back of the same run' => array( true ),
+		);
+	}
+
+	/**
+	 * Prüft: (T4-9.3) the step left out stays to be taken back: after the
+	 * way back of T4-9.1 or T4-9.2 has run to its end, the writer of the
+	 * kind term registered again (as the plugin registers it that registers
+	 * the kind), a further way back of the run plans the step of the
+	 * category alone, takes it back (done), and the category and the post
+	 * are as before the run; that way back, which left nothing out, closes
+	 * as reverted and the page says «Taken back». A guard without a red
+	 * proof: Free before the change keeps the step as well (no step of a
+	 * way back names it); it holds that the change of the end does not
+	 * spend the step.
+	 * Sonst: the category would stay as the run wrote it for good once a
+	 * way back left it out, even after Pro is active again.
+	 */
+	#[DataProvider( 'left_out_ways' )]
+	public function testAStepAWayBackLeftOutIsTakenBackByAFurtherWayBackOnceItsWriterIsThere( bool $same ): void {
+		list( $push, , $seq, $ids, $before ) = $this->left_out_way( $same );
+		$this->every_writer();
+		$again = self::revert( $push );
+		self::assertSame( 1, (int) $again['counts']['planned'], 'The further way back plans the step of the category alone: ' . $again['next'] );
+		$said = AB_MCP_Transfer::go_on( (int) $again['run_id'] );
+		self::assertSame( array( $seq['term'] => 'done' ), self::ends( (int) $again['run_id'] ), 'The further way back takes the category back, and nothing else.' );
+		$unchanged = static fn( array $rows ): array => array_map( static fn( array $row ): array => array_diff_key( $row, array_flip( array( 'post_modified', 'post_modified_gmt' ) ) ), $rows );
+		$rows      = self::rows_a( $ids );
+		self::assertSame( $before['term'], $rows['term'], 'The category is back as before the run.' );
+		self::assertSame( $unchanged( $before['post'] ), $unchanged( $rows['post'] ), 'The post stays as before the run.' );
+		self::assertSame( 'closed_reverted', AB_MCP_Sync_Run::get( (int) $again['run_id'] )['state'], 'A way back that left nothing out closes as reverted.' );
+		self::assertIsString( $said, is_wp_error( $said ) ? $said->get_error_message() : '' );
+		self::assertStringStartsWith( 'Taken back', $said );
 	}
 }
