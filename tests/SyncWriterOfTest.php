@@ -3,7 +3,9 @@
  * The write side of the object of a journal (AB_MCP_Sync_Engine::writer_of(),
  * the seam, first step T2, I5): a journal without a kind is of the post as
  * before; one of a kind registered whole gives its class as before, with any
- * subtype or none; one of a kind registered by subtype (here only, two
+ * subtype or none (since Zweig 7 this plugin registers post by its subtypes
+ * post and page, and its class writes no type of Pro: post whole here by a
+ * writer of this test); one of a kind registered by subtype (here only, two
  * subtypes with different classes each) gives the class of its subtype as
  * the core reads it from the identity (post type, else taxonomy, else name),
  * also through writer( $kind, $subtype ), and none, without a warning, for
@@ -55,11 +57,16 @@ final class SecondWriterOfASubtype {
 final class ThirdWriterOfASubtype {
 }
 
+/** A writer of this test in the place of a writer of post whole (Zweig 7: this plugin registers post by its subtypes post and page, its class writes no type of Pro); writer_of() asks no rule of it. */
+final class PostWriterOfTheWholeKind {
+}
+
 final class SyncWriterOfTest extends TestCase {
 
 	private const PW = 'AB_MCP_Sync_Post_Writer';
 	private const TW = SecondWriterOfASubtype::class;
 	private const MW = ThirdWriterOfASubtype::class;
+	private const WHOLE_POST = PostWriterOfTheWholeKind::class;
 
 	/** @var array|null The table as the engine registered it. */
 	private $kept = null;
@@ -98,15 +105,32 @@ final class SyncWriterOfTest extends TestCase {
 		}
 	}
 
+	/**
+	 * Only here (Zweig 7): each kind of AB_MCP_Sync_Engine::WRITERS registered
+	 * whole, post by a writer of this test, as this plugin registers post by
+	 * its subtypes post and page only.
+	 *
+	 * @return array<string,string> Kind => the class registered whole.
+	 */
+	private static function whole(): array {
+		AB_MCP_Sync_Writers::reset();
+		$classes = array( 'post' => self::WHOLE_POST ) + AB_MCP_Sync_Engine::WRITERS;
+		foreach ( $classes as $kind => $class ) {
+			self::assertTrue( AB_MCP_Sync_Writers::register( $kind, AB_MCP_Sync_Writers::WHOLE, $class ), $kind );
+		}
+		return $classes;
+	}
+
 	public function testAJournalWithoutAKindIsOfThePostAsBefore(): void {
 		self::assertSame( self::PW, AB_MCP_Sync_Engine::WRITERS['post'] );
-		self::assertSame( self::PW, self::writer_of( array( 'object' => array( 'op' => 'update', 'live_ref' => '5' ) ) ) );
-		self::assertSame( self::PW, self::writer_of( array( 'object' => array( 'identity' => array( 'post_type' => 'page' ) ) ) ) );
-		self::assertSame( self::PW, self::writer_of( array() ), 'a journal without its object' );
+		self::whole();
+		self::assertSame( self::WHOLE_POST, self::writer_of( array( 'object' => array( 'op' => 'update', 'live_ref' => '5' ) ) ) );
+		self::assertSame( self::WHOLE_POST, self::writer_of( array( 'object' => array( 'identity' => array( 'post_type' => 'page' ) ) ) ) );
+		self::assertSame( self::WHOLE_POST, self::writer_of( array() ), 'a journal without its object' );
 	}
 
 	public function testAJournalOfAKindRegisteredWholeGivesItsClassAsBefore(): void {
-		foreach ( AB_MCP_Sync_Engine::WRITERS as $kind => $class ) {
+		foreach ( self::whole() as $kind => $class ) {
 			self::assertSame( $class, self::writer_of( array( 'object' => array( 'kind' => $kind ) ) ), $kind . ' without a subtype' );
 			foreach ( array( array( 'post_type' => 'wp_block' ), array( 'taxonomy' => 'category' ), array( 'name' => 'blogname' ), array( 'post_type' => '' ) ) as $identity ) {
 				self::assertSame( $class, self::writer_of( array( 'object' => array( 'kind' => $kind, 'identity' => $identity ) ) ), $kind . ' ' . key( $identity ) );
