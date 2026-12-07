@@ -3253,6 +3253,12 @@ final class SyncRunTest extends TestCase {
 		self::assertSame( 'failed', $write['step']['state'] );
 		self::assertStringContainsString( 'changed since the plan', $write['step']['result']['message'] );
 		self::assertNull( $write['step']['parts']['backup'], 'Failed before the backup: nothing was written.' );
+		// Why a journal without a type is no real case (P-T5-5 of Zweig 7):
+		// the journal of a step that failed before its backup names its kind
+		// but no identity, so writer_of() gives it no writer; the way back
+		// passes over it before it asks (nothing to take back, below).
+		self::assertSame( array( 'post', false ), array( $write['step']['parts']['object']['kind'] ?? null, isset( $write['step']['parts']['object']['identity'] ) ), 'The journal of the failed step: the kind post, no identity (no type).' );
+		self::assertNull( AB_MCP_Sync_Engine::writer_of( (array) $write['step']['parts'] ), 'writer_of() gives the journal without a type no writer.' );
 		self::probe_ok();
 		self::assertSame( 'closed_findings', self::finish( (int) $run['run_id'] )['state'] );
 		self::assertStringContainsString( 'no written step to take back', self::refused( self::gated( 'wp_site_revert', array( 'action' => 'plan', 'run_id' => (int) $run['run_id'] ) ), 'ab_mcp_sync_revert_nothing' ) );

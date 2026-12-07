@@ -502,16 +502,20 @@ final class SyncWayBackWithoutWriterTest extends TestCase {
 	 * page (its text) and a new page, planned and led with post alone
 	 * registered, by its subtypes: no answer is an error, the run closes as
 	 * done, the category of the post is on A, phase 7 empties the caches of
-	 * the taxonomy category, and the pair of the new page has its hash here
-	 * as its base. Its way back: the post changed on A after the preview,
+	 * each written object by the writer of its journal and skips none (its
+	 * result: skipped empty, the post and both pages in objects; P-T5-7)
+	 * and the caches of the taxonomy category, and the pair of the new page
+	 * has its hash here as its base. Its way back: the post changed on A
+	 * after the preview,
 	 * the confirmation is refused (ab_mcp_confirm_mismatch); the change
 	 * undone, the way back runs to its end without an error, and the post
 	 * and the page are as before the run but for the time of the change,
 	 * the category of the post as well. Read, not asserted: the end of the
 	 * way back (the new page stays as a rest).
-	 * Sonst: a writer asked without the subtype ends phase 7 with an
-	 * internal error, empties no taxonomy, finds each written post changed,
-	 * bases the new pair on 64 zeros, or binds no row in the way back.
+	 * Sonst: a writer asked without the subtype skips each written object
+	 * in phase 7 without an error (Zweig 7, Z3), empties no taxonomy, finds
+	 * each written post changed, bases the new pair on 64 zeros, or binds no
+	 * row in the way back.
 	 */
 	public function testARunOfAPostAndPagesWithPostAloneGoesOverAndBackAndItsWayBackBindsThePost(): void {
 		self::pair();
@@ -556,6 +560,20 @@ final class SyncWayBackWithoutWriterTest extends TestCase {
 		self::assertSame( array( (string) get_term( $a['kat'], 'category' )->term_taxonomy_id ), array_column( $terms(), 'term_taxonomy_id' ), 'The category of the post is written on A.' );
 		self::assertContains( 'category', $emptied, 'Phase 7 empties the caches of the taxonomy of the post.' );
 		$new = (int) AB_MCP_IT_Sites::rows( 'a', 'posts', array( 'post_name' => 'kontakt' ) )[0]['ID'];
+		// The result of phase 7 (P-T5-7): each written object emptied by the
+		// writer of its journal, none skipped.
+		$steps = AB_MCP_Sync_Run::steps( $push );
+		self::assertIsArray( $steps, is_wp_error( $steps ) ? $steps->get_error_message() : '' );
+		$seven = array_values( array_filter( $steps, static fn( $s ) => 'post' === $s['op'] ) );
+		self::assertCount( 1, $seven, 'One step of phase 7.' );
+		$result = is_array( $seven[0]['result'] ) ? $seven[0]['result'] : array();
+		$zeig   = ' ' . json_encode( $result );
+		self::assertSame( array(), $result['skipped'] ?? null, 'Phase 7 skipped no written object: each has the writer of its journal.' . $zeig );
+		$emptied_ids = array_map( 'strval', array_keys( $result['objects'] ?? array() ) );
+		$written_ids = array( (string) $a['post'], (string) $a['page'], (string) $new );
+		sort( $emptied_ids );
+		sort( $written_ids );
+		self::assertSame( $written_ids, $emptied_ids, 'Phase 7 emptied the post and both pages by their writer, each once.' . $zeig );
 		self::assertSame( \AB_MCP_Sync_Post_Writer::live_hash( $new, AB_MCP_Sync_Engine::context( $run )['source'] ), \AB_MCP_Sync_Pairs::find_live( (string) $run['source_id'], 'post', (string) $new )['base_live'], 'The pair of the new page is based on its hash here, not on 64 zeros.' );
 		// The way back: the post changed after its preview refuses the
 		// confirmation; that change undone, a way back anew to its end.

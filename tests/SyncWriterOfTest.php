@@ -1,8 +1,11 @@
 <?php
 /**
  * The write side of the object of a journal (AB_MCP_Sync_Engine::writer_of(),
- * the seam, first step T2, I5): a journal without a kind is of the post as
- * before; one of a kind registered whole gives its class as before, with any
+ * the seam, first step T2, I5): a journal without a kind is of the post by
+ * its type, at the registration of this plugin (with the type page the
+ * writer of this plugin, without a type none; no journal with a backup is
+ * so, P-T5-5 of Zweig 7); one of a kind registered whole gives its class as
+ * before, with any
  * subtype or none (since Zweig 7 this plugin registers post by its subtypes
  * post and page, and its class writes no type of Pro: post whole here by a
  * writer of this test); one of a kind registered by subtype (here only, two
@@ -121,12 +124,28 @@ final class SyncWriterOfTest extends TestCase {
 		return $classes;
 	}
 
-	public function testAJournalWithoutAKindIsOfThePostAsBefore(): void {
+	/**
+	 * P-T5-5 (Zweig 7, T5). Prüft: at the registration of this plugin as the
+	 * engine loaded it (post by its subtypes post and page, not whole), a
+	 * journal without a kind is of the post by its type: with the type page
+	 * the writer of this plugin; without a type, and without its object, no
+	 * writer, as a journal of the kind post without a type (T3). No journal
+	 * with a backup is so: each names its kind and, for post, its type, and
+	 * the way back passes over a step without a backup before it asks
+	 * writer_of() (SyncRunTest, integration,
+	 * testAStepThatFailedBeforeItsBackupIsNoRestOnTheWayBack).
+	 * Sonst: the test would hold a registration of post whole that neither
+	 * this plugin nor Pro makes, and a journal without a kind and a type
+	 * would seem to have the writer of post.
+	 */
+	public function testAJournalWithoutAKindIsOfThePostByItsTypeAndWithoutATypeOfNoWriter(): void {
 		self::assertSame( self::PW, AB_MCP_Sync_Engine::WRITERS['post'] );
-		self::whole();
-		self::assertSame( self::WHOLE_POST, self::writer_of( array( 'object' => array( 'op' => 'update', 'live_ref' => '5' ) ) ) );
-		self::assertSame( self::WHOLE_POST, self::writer_of( array( 'object' => array( 'identity' => array( 'post_type' => 'page' ) ) ) ) );
-		self::assertSame( self::WHOLE_POST, self::writer_of( array() ), 'a journal without its object' );
+		self::assertSame( array( 'post' => self::PW, 'page' => self::PW ), AB_MCP_Sync_Writers::all()['post'] ?? null, 'the table as the engine loaded it: post by its subtypes post and page' );
+		self::assertNull( AB_MCP_Sync_Writers::whole( 'post' ), 'post is not registered whole' );
+		self::assertSame( self::PW, self::writer_of( array( 'object' => array( 'identity' => array( 'post_type' => 'page' ) ) ) ), 'without a kind, with the type page' );
+		self::assertNull( self::writer_of( array( 'object' => array( 'op' => 'update', 'live_ref' => '5' ) ) ), 'without a kind and without a type' );
+		self::assertNull( self::writer_of( array() ), 'a journal without its object' );
+		self::assertNull( self::writer_of( array( 'object' => array( 'kind' => 'post' ) ) ), 'the kind post without a type' );
 	}
 
 	public function testAJournalOfAKindRegisteredWholeGivesItsClassAsBefore(): void {

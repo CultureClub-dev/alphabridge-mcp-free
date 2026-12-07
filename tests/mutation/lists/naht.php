@@ -76,7 +76,12 @@
  * (naht/n-ganz-und-teil holds that); it goes to I1.
  *
  * Not here either: writer_of() asking the subtype for a kind registered
- * whole as well. It is equivalent: a whole kind answers every subtype.
+ * whole as well. It is equivalent there: a whole kind answers every
+ * subtype. Not for post, which this plugin registers by its subtypes since
+ * Zweig 7: a journal of post asked without its subtype has no writer (the
+ * mutation of n-untertyp-leer; at the registration of this plugin
+ * SyncWriterOfTest::testAJournalWithoutAKindIsOfThePostByItsTypeAndWithoutATypeOfNoWriter
+ * finds it, P-T5-5).
  *
  * Zweig 7 of the move, part T4b (the post writer of this plugin writes post
  * and page, a subclass in Pro the other core types of the kind post): the

@@ -295,7 +295,10 @@ final class SyncWritersTest extends TestCase {
 	 * argument, the subtype (tokens without white space): the twelve of this
 	 * list and no other. Four give a substitute where the line names no
 	 * subtype: writer_of() through subtype_in() (''), check_item() and
-	 * planned_parents() (null), verdict() (''); W3 (T2-3, writer_of()) and
+	 * planned_parents() (null), verdict() (''). '' and null answer from the
+	 * whole kind where a kind is registered whole, and give no writer where
+	 * it is registered by subtype: since Zweig 7 post, so a journal of post
+	 * without a type has no writer (P-T5-5). W3 (T2-3, writer_of()) and
 	 * B2 (planned_parents()) show two of them in behaviour, for the others
 	 * this list holds the subtype each call asks.
 	 * Sonst: a call added, or a subtype changed (?? 'page' for ?? ''), would
@@ -304,7 +307,7 @@ final class SyncWritersTest extends TestCase {
 	 */
 	public function testEveryCallOfWriterInTheCoreIsCountedWithItsFunctionAndItsSubtypeAndFourGiveASubstitute(): void {
 		$calls = self::calls_of_writer();
-		$hint  = "\nA call of AB_MCP_Sync_Engine::writer() was added, removed or changed: enter it here and check its subtype (a line without one answers from the whole kind; a substitute other than '' or null gives it the writer of that subtype).\n" . var_export( $calls, true );
+		$hint  = "\nA call of AB_MCP_Sync_Engine::writer() was added, removed or changed: enter it here and check its subtype (a line without one answers from the whole kind where the kind is registered whole, and gets no writer where it is registered by subtype, as post; a substitute other than '' or null gives it the writer of that subtype).\n" . var_export( $calls, true );
 		self::assertSame(
 			array(
 				array( 'class-sync-engine.php', 'writer_of', 'self::subtype_in($journal)' ),
