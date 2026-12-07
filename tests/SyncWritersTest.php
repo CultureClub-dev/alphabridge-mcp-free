@@ -51,7 +51,10 @@ final class SyncWritersTest extends TestCase {
 		'attachment'  => 'AB_MCP_Sync_Attachment_Writer',
 	);
 
-	/** The subtypes plan and journal carry: Post_Writer::TYPES, the taxonomies of the term writer in Pro, the fixed ones, '' and a foreign one. */
+	/** The kinds this plugin registers by subtype as the engine loads (register_writers(), Zweig 7), written out: post by its subtypes post and page; every other kind of CLASSES whole. */
+	private const BY_SUBTYPE = array( 'post' => array( 'post', 'page' ) );
+
+	/** The subtypes plan and journal carry: post and page (Post_Writer::TYPES), the five types of Pro (since Zweig 7 no type of this plugin), the taxonomies of the term writer in Pro, the fixed ones, '' and a foreign one. */
 	private const SUBTYPES = array( 'post', 'page', 'wp_block', 'wp_template', 'wp_template_part', 'wp_global_styles', 'wp_navigation', 'category', 'post_tag', 'wp_pattern_category', 'nav_menu', 'nav_menu_item', 'attachment', 'custom_css', 'widget_area', '', 'no_such_type' );
 
 	private const PW = 'AB_MCP_Sync_Post_Writer';
@@ -144,14 +147,22 @@ final class SyncWritersTest extends TestCase {
 		self::assertSame( self::CLASSES, AB_MCP_Sync_Engine::WRITERS );
 		self::assertSame( array_keys( self::CLASSES ), array_keys( self::table() ), 'the two kinds, no other' );
 		foreach ( self::CLASSES as $kind => $class ) {
-			self::assertSame( $class, AB_MCP_Sync_Writers::whole( $kind ), $kind );
+			// Since Zweig 7 post by its subtypes post and page, never whole
+			// (T7-1): the class of this plugin answers for no other type of
+			// the kind, no type of Pro; every other kind whole.
+			$subtypes = self::BY_SUBTYPE[ $kind ] ?? null;
+			$whole    = null === $subtypes ? $class : null;
+			self::assertSame( $whole, AB_MCP_Sync_Writers::whole( $kind ), $kind );
 			foreach ( self::SUBTYPES as $subtype ) {
-				self::assertSame( $class, AB_MCP_Sync_Writers::of( $kind, $subtype ), $kind . ' ' . $subtype );
-				self::assertSame( AB_MCP_Sync_Writers::whole( $kind ), AB_MCP_Sync_Writers::of( $kind, $subtype ), $kind . ' ' . $subtype );
-				self::assertSame( $class, AB_MCP_Sync_Engine::writer( $kind, $subtype ), 'writer() with the subtype: ' . $kind . ' ' . $subtype );
+				$want = null === $subtypes || in_array( $subtype, $subtypes, true ) ? $class : null;
+				self::assertSame( $want, AB_MCP_Sync_Writers::of( $kind, $subtype ), $kind . ' ' . $subtype );
+				if ( null === $subtypes ) {
+					self::assertSame( AB_MCP_Sync_Writers::whole( $kind ), AB_MCP_Sync_Writers::of( $kind, $subtype ), $kind . ' ' . $subtype );
+				}
+				self::assertSame( $want, AB_MCP_Sync_Engine::writer( $kind, $subtype ), 'writer() with the subtype: ' . $kind . ' ' . $subtype );
 				self::assertSame( AB_MCP_Sync_Writers::of( $kind, $subtype ), AB_MCP_Sync_Engine::writer( $kind, $subtype ), $kind . ' ' . $subtype );
 			}
-			self::assertSame( $class, AB_MCP_Sync_Writers::whole( $kind ), 'whole(): ' . $kind );
+			self::assertSame( $whole, AB_MCP_Sync_Writers::whole( $kind ), 'whole(): ' . $kind );
 			self::assertSame( AB_MCP_Sync_Engine::part_orders( array( $kind ) )[ $kind ], AB_MCP_Sync_Engine::part_order( AB_MCP_Sync_Writers::whole( $kind ) ), $kind );
 		}
 		foreach ( array( 'code', 'environment', 'no_such_kind' ) as $kind ) {
@@ -162,7 +173,19 @@ final class SyncWritersTest extends TestCase {
 				self::assertNull( AB_MCP_Sync_Engine::writer( $kind, $subtype ), $kind . ' ' . $subtype );
 			}
 		}
-		self::assertSame( array( 'category', 'post_tag', 'post_format', 'wp_pattern_category', 'wp_theme', 'wp_template_part_area' ), array_values( array_unique( array_merge( ...array_map( static fn( $kind ) => defined( AB_MCP_Sync_Writers::whole( $kind ) . '::TAXONOMIES' ) ? constant( AB_MCP_Sync_Writers::whole( $kind ) . '::TAXONOMIES' ) : array(), array_keys( AB_MCP_Sync_Engine::WRITERS ) ) ) ) ), 'the taxonomies of the registered writers, in the order run_post() forms them (E4)' );
+		// The taxonomies of the writers registered, a kind whole or by
+		// subtype, as run_post() forms them (AB_MCP_Sync_Writers::all(); E4).
+		$taxonomies = array();
+		foreach ( AB_MCP_Sync_Writers::all() as $kind => $classes ) {
+			foreach ( array_keys( $classes ) as $subtype ) {
+				$w = AB_MCP_Sync_Engine::writer( $kind, $subtype );
+				if ( is_string( $w ) && defined( $w . '::TAXONOMIES' ) ) {
+					self::assertIsArray( constant( $w . '::TAXONOMIES' ), $w . '::TAXONOMIES is a list of taxonomies' );
+					$taxonomies = array_merge( $taxonomies, constant( $w . '::TAXONOMIES' ) );
+				}
+			}
+		}
+		self::assertSame( array( 'category', 'post_tag', 'post_format' ), array_values( array_unique( $taxonomies ) ), 'the taxonomies of the registered writers, in the order run_post() forms them (E4): since Zweig 7 those of post and page, none of a type of Pro' );
 	}
 
 	public function testWriterAsksTheRegistrationBySubtype(): void {
@@ -236,7 +259,8 @@ final class SyncWritersTest extends TestCase {
 	 * ab_mcp_sync_writer_whole, and the refusal is readable: in the answer of
 	 * register() and once in AB_MCP_Sync_Writers::refused(), with the kind,
 	 * the code and the text of the answer; post has no whole writer, post and
-	 * page keep the writer of this plugin; reset() forgets the refusal.
+	 * page keep the writer of this plugin, attachment keeps its writer whole
+	 * (only post is concerned, T1); reset() forgets the refusal.
 	 * Sonst: a kind would be missing, and nobody would see why.
 	 */
 	public function testARegistrationAtTheActionOfAKindRegisteredAlreadyIsRefusedReadablyAndOverwritesNothing(): void {
@@ -247,7 +271,7 @@ final class SyncWritersTest extends TestCase {
 			. ' add_action( "ab_mcp_sync_writers", static function () use ( &$answer ) { $answer = AB_MCP_Sync_Writers::register( "post", AB_MCP_Sync_Writers::WHOLE, "AB_MCP_Test_Other_Post_Writer" ); } );'
 			. ' require_once ' . var_export( $root . '/includes/sync/class-sync-engine.php', true ) . ';'
 			. ' $has = method_exists( "AB_MCP_Sync_Writers", "refused" );'
-			. ' $out = array( "refused_exists" => $has, "answer" => $answer instanceof WP_Error ? array( "code" => $answer->get_error_code(), "message" => $answer->get_error_message() ) : $answer, "refused" => $has ? AB_MCP_Sync_Writers::refused() : null, "whole" => AB_MCP_Sync_Writers::whole( "post" ), "of" => array( AB_MCP_Sync_Writers::of( "post", "post" ), AB_MCP_Sync_Writers::of( "post", "page" ) ) );'
+			. ' $out = array( "refused_exists" => $has, "answer" => $answer instanceof WP_Error ? array( "code" => $answer->get_error_code(), "message" => $answer->get_error_message() ) : $answer, "refused" => $has ? AB_MCP_Sync_Writers::refused() : null, "whole" => AB_MCP_Sync_Writers::whole( "post" ), "of" => array( AB_MCP_Sync_Writers::of( "post", "post" ), AB_MCP_Sync_Writers::of( "post", "page" ) ), "whole_attachment" => AB_MCP_Sync_Writers::whole( "attachment" ) );'
 			. ' AB_MCP_Sync_Writers::reset();'
 			. ' $out["refused_after_reset"] = $has ? AB_MCP_Sync_Writers::refused() : null;'
 			. ' echo json_encode( $out );';
@@ -260,6 +284,7 @@ final class SyncWritersTest extends TestCase {
 		self::assertSame( array( array( 'kind' => 'post', 'code' => 'ab_mcp_sync_writer_whole', 'message' => $got['answer']['message'] ?? null ) ), $got['refused'], 'refused() holds the refusal once, with its kind, its code and the text of the answer' );
 		self::assertNull( $got['whole'], 'nothing overwritten: post has no whole writer, not the class offered' );
 		self::assertSame( array( self::PW, self::PW ), $got['of'] ?? null, 'nothing overwritten: post and page keep the writer of this plugin, not the class offered' );
+		self::assertSame( self::CLASSES['attachment'], $got['whole_attachment'] ?? null, 'only post is concerned: attachment keeps the writer of this plugin, whole' );
 		self::assertSame( array(), $got['refused_after_reset'], 'reset() forgets the refusal' );
 	}
 
