@@ -20,6 +20,10 @@
  * navigation and for the global styles (class-sync-post-writer.php), which
  * left it with the block of its hook type_restore(); part T2 takes them to
  * Pro.
+ * Branch 7, part T4b: the refusals of the checks of the other core types of
+ * the kind post (the theme, the terms read by their names, the custom CSS
+ * of the global styles, the navigation shown without a menu of its own),
+ * which left the post writer for its subclass in Pro.
  *
  * @package AlphaBridge_MCP
  */
@@ -242,4 +246,43 @@ return array(
 	'Check needed: putting the navigation back would change which navigation WordPress shows where a navigation block has no menu of its own. %s Set the navigation by hand in the site editor.',
 	'Not put back: the backed-up global styles hold custom CSS the site editor refuses to save (post:css_markup), so the row is left as it is; its value before stands beside it (value_before). Set the styles by hand in the site editor.',
 	'Not put back: the backed-up global styles hold custom CSS the site editor refuses to save (post:css_markup). %s So the row is left as it is; its value before stands beside it (value_before). Set the styles by hand in the site editor.',
+	// includes/sync/class-sync-post-writer.php (branch 7, part T4b)
+	'A navigation block without a menu of its own shows none (WordPress would make one as a page is shown) now and would show one of two navigations of the same date after the write.',
+	'A navigation block without a menu of its own shows none (WordPress would make one as a page is shown) now and would show the navigation %s after the write.',
+	'A navigation block without a menu of its own shows none (WordPress would make one as a page is shown) now and would show this navigation after the write.',
+	'A navigation block without a menu of its own shows one of two navigations of the same date now and would show none (WordPress would make one as a page is shown) after the write.',
+	'A navigation block without a menu of its own shows one of two navigations of the same date now and would show the navigation %s after the write.',
+	'A navigation block without a menu of its own shows one of two navigations of the same date now and would show this navigation after the write.',
+	'A navigation block without a menu of its own shows the navigation %1$s now and would show the navigation %2$s after the write.',
+	'A navigation block without a menu of its own shows the navigation %s now and would show none (WordPress would make one as a page is shown) after the write.',
+	'A navigation block without a menu of its own shows the navigation %s now and would show one of two navigations of the same date after the write.',
+	'A navigation block without a menu of its own shows the navigation %s now and would show this navigation after the write.',
+	'A navigation block without a menu of its own shows this navigation now and would show none (WordPress would make one as a page is shown) after the write.',
+	'A navigation block without a menu of its own shows this navigation now and would show one of two navigations of the same date after the write.',
+	'A navigation block without a menu of its own shows this navigation now and would show the navigation %s after the write.',
+	'More than %d posts of this site hold navigation blocks, patterns, reusable blocks or template parts, more than this check reads.',
+	'The %1$s %2$d shows a navigation block without a menu of its own.',
+	'The %1$s %2$s belongs to the theme %3$s, and the active theme of this site is %4$s (the option holds %5$s).',
+	'The %1$s %2$s belongs to the theme %3$s, and the active theme of this site is %4$s (the option holds none).',
+	'The %1$s %2$s belongs to the theme %3$s, and the active theme of this site is %4$s.',
+	'The %1$s %2$s of the staging site belongs to no theme (no term of wp_theme).',
+	'The %1$s %2$s of the staging site names the themes %3$s, not the one theme %4$s.',
+	'The %1$s %2$s of the staging site the run writes shows a navigation block without a menu of its own.',
+	'The %1$s %2$s of this site names the themes %3$s, not the one theme %4$s.',
+	'The CSS of %s in the global styles holds </style or ends in a part of it.',
+	'The global styles are no JSON object the check of their CSS reads (%s).',
+	'The global styles are no JSON object the check of their CSS reads (a value that is no object).',
+	'The global styles are no JSON object the check of their CSS reads: a key of them is not one PHP can hold.',
+	'The global styles are no JSON object the check of their CSS reads: their JSON is not well formed.',
+	'The global styles are no JSON object the check of their CSS reads: they are nested deeper than the parser reads.',
+	'The global styles are no JSON object the check of their CSS reads: they hold a control character where JSON allows none.',
+	'The global styles are no JSON object the check of their CSS reads: they hold characters that are not valid UTF-8 or UTF-16.',
+	'The global styles nest deeper than they are read, at %s.',
+	'The navigation would share the latest date of the published navigations of this site with another, and which of them WordPress shows in a navigation block without a menu of its own is not told.',
+	'The navigations of this site could not be read for the one WordPress shows without a menu of its own.',
+	'The posts of this site could not be read for navigation blocks without a menu of their own.',
+	'The template %s shows a navigation block without a menu of its own.',
+	'The template %s the run writes shows a navigation block without a menu of its own.',
+	'The term %1$s of %2$s on this site is named %3$s, and WordPress reads it by its name.',
+	'The value of %s in the global styles is no text.',
 );

@@ -39,7 +39,6 @@
             <file>SyncProposalTest.php</file>
             <file>SyncEnvTest.php</file>
             <file>SyncContentTest.php</file>
-            <file>SyncTemplatesTest.php</file>
             <file>SyncMediaTest.php</file>
             <file>SyncUnitPairsTest.php</file>
             <file>SyncPackageTest.php</file>

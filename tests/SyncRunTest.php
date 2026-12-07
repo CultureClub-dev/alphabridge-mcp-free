@@ -967,53 +967,6 @@ final class SyncRunTest extends TestCase {
 		}
 	}
 
-	public function testTheCustomCssOfTheGlobalStylesKeepsTheRuleOfTheSiteEditorAtAnyDepth(): void {
-		// Branch 9b: every value of a key css in the JSON of the global
-		// styles through the rule of validate_custom_css() (css_markup(); the
-		// integration suite holds it against the core), not only the top level
-		// the core asks; a value of a key css that is no text locks as the
-		// core refuses it; content that is no JSON object carries no CSS.
-		$styles = static fn( array $styles ): string => (string) json_encode( array( 'version' => 3, 'isGlobalStylesUserThemeJSON' => true, 'styles' => $styles ) );
-		self::assertNull( AB_MCP_Sync_Post_Writer::css_refusal( $styles( array( 'css' => 'body{color:red}', 'color' => array( 'background' => '#112233' ) ) ) ) );
-		$top = AB_MCP_Sync_Post_Writer::css_refusal( $styles( array( 'css' => 'body{}</style>' ) ) );
-		self::assertSame( 'post:css_markup', self::lock_of( $top ) );
-		self::assertStringContainsString( 'The CSS of styles.css in the global styles', $top->get_error_message() );
-		$block = AB_MCP_Sync_Post_Writer::css_refusal( $styles( array( 'blocks' => array( 'core/paragraph' => array( 'css' => 'p{}</sty' ) ) ) ) );
-		self::assertSame( 'post:css_markup', self::lock_of( $block ), 'The CSS of a block, ending in a part of the closing tag.' );
-		self::assertStringContainsString( 'styles.blocks.core/paragraph.css', $block->get_error_message() );
-		$text = AB_MCP_Sync_Post_Writer::css_refusal( $styles( array( 'css' => array( 'p{}' ) ) ) );
-		self::assertSame( 'post:css_markup', self::lock_of( $text ), 'No text.' );
-		self::assertStringContainsString( 'is no text', $text->get_error_message() );
-		// Content that does not decode to an array is refused, fail closed
-		// (Codex on f2af61f..ce9b7bf): no JSON, deeper than json_decode()
-		// reads, a scalar. Empty content and the default of the core go.
-		$broken = AB_MCP_Sync_Post_Writer::css_refusal( 'Not JSON </style>' );
-		self::assertSame( 'post:css_markup', self::lock_of( $broken ), 'No JSON: its CSS cannot be asked.' );
-		self::assertStringContainsString( 'no JSON object the check of their CSS reads', $broken->get_error_message() );
-		self::assertSame( 'post:css_markup', self::lock_of( AB_MCP_Sync_Post_Writer::css_refusal( str_repeat( '[', 600 ) . '"x"' . str_repeat( ']', 600 ) ) ), 'Deeper than json_decode() reads.' );
-		self::assertSame( 'post:css_markup', self::lock_of( AB_MCP_Sync_Post_Writer::css_refusal( '"p{}"' ) ), 'A scalar.' );
-		self::assertNull( AB_MCP_Sync_Post_Writer::css_refusal( '' ), 'Empty: nothing to ask.' );
-		self::assertNull( AB_MCP_Sync_Post_Writer::css_refusal( '{"version": 3, "isGlobalStylesUserThemeJSON": true }' ), 'The default the core makes (WP_Theme_JSON_Resolver::get_user_data_from_wp_global_styles()).' );
-		self::assertNull( AB_MCP_Sync_Post_Writer::css_refusal( $styles( array( 'blocks' => array( 'core/quote' => array( 'css' => 'q{}</stylex' ) ) ) ) ), 'A tag of another name.' );
-		// GitHub Codex round 1 on free#139 (P2): a key with a dot in it gives
-		// the path of another value; each value is asked as it is found, in
-		// either order, the path names the place only.
-		$dotted = AB_MCP_Sync_Post_Writer::css_refusal( '{"styles":{"blocks":{"core/button":{"css":"</style>"}},"blocks.core/button":{"css":"body { color: red; }"}}}' );
-		self::assertSame( 'post:css_markup', self::lock_of( $dotted ), 'The </style before a value of the same path.' );
-		self::assertStringContainsString( 'styles.blocks.core/button.css', $dotted->get_error_message() );
-		self::assertSame( 'post:css_markup', self::lock_of( AB_MCP_Sync_Post_Writer::css_refusal( '{"styles":{"blocks.core/button":{"css":"body { color: red; }"},"blocks":{"core/button":{"css":"</style>"}}}}' ) ), 'And after it.' );
-		self::assertNull( AB_MCP_Sync_Post_Writer::css_refusal( '{"styles":{"blocks":{"core/button":{"css":"a{}"}},"blocks.core/button":{"css":"body { color: red; }"}}}' ), 'Clean CSS under such keys goes.' );
-		self::assertSame( 'post:css_markup', self::lock_of( AB_MCP_Sync_Post_Writer::css_refusal( '{"styles":{"css":"body{}","blocks":{"core/button":{"css":"</style>"}}}}' ) ), 'The walk goes on past a clean value beside it.' );
-		$deep = array( 'css' => 'p{}' );
-		for ( $i = 0; $i <= AB_MCP_Sync_Canon::MAX_DEPTH + 1; $i++ ) {
-			$deep = array( 'x' => $deep );
-		}
-		self::assertSame( 'post:css_markup', self::lock_of( AB_MCP_Sync_Post_Writer::css_refusal( (string) json_encode( $deep ) ) ), 'Deeper than it is read: fail closed.' );
-		self::assertTrue( AB_MCP_Sync_Post_Writer::css_markup( '</STYLE/' ), 'In any case, followed by a slash.' );
-		self::assertTrue( AB_MCP_Sync_Post_Writer::css_markup( 'a</s' ), 'Ending in a part of it.' );
-		self::assertFalse( AB_MCP_Sync_Post_Writer::css_markup( 'a<b>' ) );
-	}
-
 	public function testTheTemplateOfAPageGoesThroughTheCoreWayAndTheThemeHasToOfferIt(): void {
 		// The theme of this site offers one template for pages (B7).
 		$GLOBALS['wpdb']               = new SyncRunOptionWpdb();
