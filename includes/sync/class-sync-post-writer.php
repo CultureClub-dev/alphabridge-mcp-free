@@ -179,11 +179,12 @@ class AB_MCP_Sync_Post_Writer {
 	// class it registered for a type, and the checks and the caches of the
 	// types of a subclass go there. Empty in this class: no refusal, no
 	// effect. Each is asked at one place through static:: and its first
-	// refusal is the answer there.
+	// refusal is the answer there; an answer outside the contract of its
+	// hook refuses there as well (hook_breach(), fail closed).
 
 	/**
-	 * The lock of the plan for an entry of a type of a subclass, or null
-	 * (asked by plan_lock() after the check of the types).
+	 * The lock of the plan for an entry of a type of a subclass, as $lock
+	 * makes it, or null (asked by plan_lock() after the check of the types).
 	 *
 	 * @param array    $entry The entry of the report.
 	 * @param callable $lock  The lock of verdict(): reason, stage.
@@ -210,8 +211,9 @@ class AB_MCP_Sync_Post_Writer {
 	}
 
 	/**
-	 * What the way back of the row leaves for a type of a subclass, or null
-	 * (asked by restore_row() before the row is put back).
+	 * What the way back of the row leaves it in for a type of a subclass
+	 * (left or check_needed, with its note), or null (asked by restore_row()
+	 * before the row is put back).
 	 *
 	 * @param int   $live_id Post.
 	 * @param array $backup  The backed-up columns.
@@ -239,22 +241,63 @@ class AB_MCP_Sync_Post_Writer {
 	}
 
 	/**
-	 * The answer of a hook of a subclass outside its contract, as a refusal
-	 * (fail closed; Zweig 7 of the move): the lock and the sentence of a lock
-	 * this version does not read (line_lock(), post:lock_unread). Its data,
-	 * not translated, name the hook and the type of its answer.
+	 * The one check of the answers of the four hooks of a subclass (fail
+	 * closed; Zweig 7 of the move, Codex round 7.1): null where the answer
+	 * keeps the contract of its hook, else the breach, as the data of the
+	 * refusal name it: the hook, the type of its answer and, for a state the
+	 * way back of the row does not leave it in, that state. Taken is the
+	 * contract alone: type_plan_lock() null or a lock as verdict() makes it
+	 * ($lock: its fields, their types, its entry); type_precheck() null or a
+	 * WP_Error; type_restore() null or a state that leaves the row (left,
+	 * check_needed) with its note, a text; type_post_write() what it emptied,
+	 * a list of strings, and whether the page cache of the whole site goes, a
+	 * bool. Any other answer refuses: plan_lock() locks, precheck() and
+	 * restore_row() refuse with post:lock_unread (hook_refusal()), and
+	 * post_write() empties the page cache of the whole site.
 	 *
-	 * @param string $hook   The name of the hook.
-	 * @param mixed  $answer Its answer.
-	 * @return WP_Error
+	 * @param string        $hook   The name of the hook.
+	 * @param mixed         $answer Its answer.
+	 * @param callable|null $lock   The lock of verdict(), for type_plan_lock().
+	 * @return array{name:string,answer:string,state?:string}|null
 	 */
-	private static function hook_refusal( $hook, $answer ) {
-		$refusal      = self::line_lock( array( 'locks' => array( null ) ) );
-		$data         = (array) $refusal->get_error_data();
-		$data['hook'] = array(
+	private static function hook_breach( $hook, $answer, $lock = null ) {
+		$leaves = array( 'left', 'check_needed' );
+		if ( 'type_plan_lock' === $hook ) {
+			$locked = is_array( $answer ) && isset( $answer['locked'] ) && is_array( $answer['locked'] ) ? $answer['locked'] : array();
+			$kept   = null === $answer || ( null !== $lock && isset( $locked['reason'] ) && is_string( $locked['reason'] ) && array_key_exists( 'stage', $locked ) && ( null === $locked['stage'] || is_string( $locked['stage'] ) ) && $lock( $locked['reason'], $locked['stage'] ) === $answer );
+		} elseif ( 'type_precheck' === $hook ) {
+			$kept = null === $answer || is_wp_error( $answer );
+		} elseif ( 'type_restore' === $hook ) {
+			$kept = null === $answer || ( is_array( $answer ) && 2 === count( $answer ) && isset( $answer['state'], $answer['note'] ) && in_array( $answer['state'], $leaves, true ) && is_string( $answer['note'] ) && '' !== $answer['note'] );
+		} else {
+			$kept = 'type_post_write' === $hook && is_array( $answer ) && 2 === count( $answer ) && isset( $answer['done'], $answer['whole'] ) && is_array( $answer['done'] ) && array_values( $answer['done'] ) === $answer['done'] && array_filter( $answer['done'], 'is_string' ) === $answer['done'] && is_bool( $answer['whole'] );
+		}
+		if ( $kept ) {
+			return null;
+		}
+		$breach = array(
 			'name'   => (string) $hook,
 			'answer' => gettype( $answer ),
 		);
+		if ( 'type_restore' === $hook && is_array( $answer ) && isset( $answer['state'] ) && is_string( $answer['state'] ) && ! in_array( $answer['state'], $leaves, true ) ) {
+			$breach['state'] = $answer['state'];
+		}
+		return $breach;
+	}
+
+	/**
+	 * The answer of a hook of a subclass outside its contract, as a refusal
+	 * (fail closed; Zweig 7 of the move): the lock and the sentence of a lock
+	 * this version does not read (line_lock(), post:lock_unread). Its data,
+	 * not translated, name the breach (hook_breach()).
+	 *
+	 * @param array $breach hook_breach().
+	 * @return WP_Error
+	 */
+	private static function hook_refusal( array $breach ) {
+		$refusal      = self::line_lock( array( 'locks' => array( null ) ) );
+		$data         = (array) $refusal->get_error_data();
+		$data['hook'] = $breach;
 		return new WP_Error( $refusal->get_error_code(), $refusal->get_error_message(), $data );
 	}
 
@@ -276,17 +319,18 @@ class AB_MCP_Sync_Post_Writer {
 			return $lock( sprintf( __( 'The engine of the kind post writes the types %1$s; the type %2$s waits for its field schema.', 'alphabridge-mcp' ), implode( ', ', static::TYPES ), (string) ( $entry['subtype'] ?? '' ) ), 'Z8d' );
 		}
 		// The lock of a type of a subclass (type_plan_lock()): null, or a lock
-		// of verdict() (an array with locked), which is the answer; any other
-		// answer locks as well (fail closed), named by its hook.
+		// as verdict() makes it, which is the answer; any other answer locks
+		// as well (fail closed, hook_breach()), named by its hook.
 		$held = static::type_plan_lock( $entry, $lock );
-		if ( null === $held || ( is_array( $held ) && isset( $held['locked'] ) && is_array( $held['locked'] ) ) ) {
+		$flaw = self::hook_breach( 'type_plan_lock', $held, $lock );
+		if ( null === $flaw ) {
 			return $held;
 		}
-		$refusal = self::hook_refusal( 'type_plan_lock', $held );
+		$refusal = self::hook_refusal( $flaw );
 		$data    = $refusal->get_error_data();
 		$held    = $lock( $refusal->get_error_message(), (string) $data['lock']['stage'] );
 		if ( is_array( $held ) && isset( $held['locked'] ) && is_array( $held['locked'] ) ) {
-			$held['locked']['hook'] = $data['hook'];
+			$held['locked']['hook'] = $flaw;
 		}
 		return $held;
 	}
@@ -666,10 +710,14 @@ class AB_MCP_Sync_Post_Writer {
 		}
 		// The checks of a type of a subclass (type_precheck(); none of this
 		// class): the first refusal (a WP_Error) is the answer; any other
-		// answer than null refuses as well (fail closed).
+		// answer than null refuses as well (fail closed, hook_breach()).
 		$refusal = static::type_precheck( $prepared, $live_id, $live, $current );
+		$flaw    = self::hook_breach( 'type_precheck', $refusal );
+		if ( null !== $flaw ) {
+			return self::hook_refusal( $flaw );
+		}
 		if ( null !== $refusal ) {
-			return is_wp_error( $refusal ) ? $refusal : self::hook_refusal( 'type_precheck', $refusal );
+			return $refusal;
 		}
 		// The meta by its field rule (decision 28; branch 9): of a post here,
 		// each key whose values differ between the target and this site (a
@@ -2221,7 +2269,8 @@ class AB_MCP_Sync_Post_Writer {
 	 * its type (none in this class; a subclass whose types any page may show
 	 * empties the caches of theme.json and asks for the page cache of the
 	 * whole site, Zweig 7), then the page cache: of the whole site where the
-	 * hook asks for it or the type cannot be read, else of the post.
+	 * hook asks for it, answers outside its contract (nothing of its answer
+	 * taken, hook_breach()) or the type cannot be read, else of the post.
 	 * WordPress 7.1.3 keeps no
 	 * transient of the global styles (none named _wp_theme_json or alike);
 	 * the queries of templates and navigations follow the last change of the
@@ -2241,12 +2290,18 @@ class AB_MCP_Sync_Post_Writer {
 		if ( class_exists( 'AB_MCP_Builder_Caches' ) ) {
 			$done = array_merge( $done, (array) AB_MCP_Builder_Caches::clear( (int) $live_id ) );
 		}
-		$extra = array_merge( array( 'done' => array(), 'whole' => false ), (array) static::type_post_write( $type ) );
-		if ( is_array( $extra['done'] ) ) {
-			$done = array_merge( $done, $extra['done'] );
+		$extra = static::type_post_write( $type );
+		if ( null !== self::hook_breach( 'type_post_write', $extra ) ) {
+			// An answer outside the contract: every page, as a precaution.
+			$extra = array(
+				'done'  => array(),
+				'whole' => true,
+			);
 		}
+		$done = array_merge( $done, $extra['done'] );
 		if ( class_exists( 'AB_MCP_Page_Cache' ) ) {
-			// A type of the whole site, or one that cannot be read: every page.
+			// A type of the whole site, an answer of the hook outside its
+			// contract, or a type that cannot be read: every page.
 			$whole  = ! is_string( $type ) || true === $extra['whole'];
 			$purged = $whole ? AB_MCP_Page_Cache::purge_site() : AB_MCP_Page_Cache::purge_posts( array( (int) $live_id ) );
 			if ( is_array( $purged ) ) {
@@ -2314,11 +2369,17 @@ class AB_MCP_Sync_Post_Writer {
 			);
 		}
 		// The checks of the way back of a type of a subclass (type_restore();
-		// none of this class): what it leaves (a state and its note) is the
-		// answer; any other answer than null refuses (fail closed).
+		// none of this class): what it leaves the row in (left or
+		// check_needed, and its note) is the answer; any other answer than
+		// null refuses (fail closed, hook_breach()), a state restored as well:
+		// only this method puts the row back.
 		$held = static::type_restore( $live_id, $backup, $current );
+		$flaw = self::hook_breach( 'type_restore', $held );
+		if ( null !== $flaw ) {
+			return self::hook_refusal( $flaw );
+		}
 		if ( null !== $held ) {
-			return is_array( $held ) && isset( $held['state'], $held['note'] ) && is_string( $held['state'] ) && is_string( $held['note'] ) ? $held : self::hook_refusal( 'type_restore', $held );
+			return $held;
 		}
 		// The theme is not asked on the way back, unlike forward
 		// (theme_refusal()): the row goes back to the same post, whose term of
