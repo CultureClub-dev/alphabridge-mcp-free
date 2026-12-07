@@ -104,7 +104,7 @@ e('theme-one', 'theme_refusal(): the target names that one theme', PW,
 
 # ---------------------------------------------- the names of the terms
 e('named-staging', 'target_of(): a term of the theme or the area whose name is not its slug on staging waits (post:taxonomy_rule)', PW,
-  "\t\t\t\tif ( in_array( $taxonomy, self::NAMED_TAXONOMIES, true ) && ( ! isset( $term['name'] ) || self::bytes( $term['name'] ) !== self::bytes( $term['slug'] ) ) ) {",
+  "\t\t\t\tif ( in_array( $taxonomy, static::NAMED_TAXONOMIES, true ) && ( ! isset( $term['name'] ) || self::bytes( $term['name'] ) !== self::bytes( $term['slug'] ) ) ) {",
   "\t\t\t\tif ( false ) {", 'unit', U_LOCKS)
 e('named-call', 'precheck(): the terms read by their names are asked here as well', PW,
   "\t\t$refusal = self::named_refusal( $prepared );",

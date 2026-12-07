@@ -156,10 +156,10 @@ return array(
 	),
 	array(
 		'id'      => 'naht/n-free-klasse',
-		'clause'  => 'the list of this plugin gives each kind its class of WRITERS',
+		'clause'  => 'the list of this plugin gives each kind its class of WRITERS, post by its subtypes (Zweig 7)',
 		'file'    => $en,
-		'search'  => "\t\t\tAB_MCP_Sync_Writers::register( \$kind, AB_MCP_Sync_Writers::WHOLE, \$writer );",
-		'replace' => "\t\t\tAB_MCP_Sync_Writers::register( \$kind, AB_MCP_Sync_Writers::WHOLE, array( 'post' => 'AB_MCP_Sync_Term_Writer', 'term' => 'AB_MCP_Sync_Post_Writer' )[ \$kind ] ?? \$writer );",
+		'search'  => "\t\t\tAB_MCP_Sync_Writers::register( \$kind, 'post' === \$kind ? AB_MCP_Sync_Post_Writer::TYPES : AB_MCP_Sync_Writers::WHOLE, \$writer );",
+		'replace' => "\t\t\tAB_MCP_Sync_Writers::register( \$kind, 'post' === \$kind ? AB_MCP_Sync_Post_Writer::TYPES : AB_MCP_Sync_Writers::WHOLE, array( 'post' => 'AB_MCP_Sync_Attachment_Writer', 'attachment' => 'AB_MCP_Sync_Post_Writer' )[ \$kind ] ?? \$writer );",
 		'run'     => $unit,
 		'expect'  => '/testTheWritersOfThisPluginAreTheWritersOfTheEngineForEveryKindAndSubtype/',
 	),

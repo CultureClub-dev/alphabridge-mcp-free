@@ -153,10 +153,12 @@ final class SyncPlanLockTest extends TestCase {
 	 * (its reason or a part of it, its stage).
 	 */
 	public static function rules(): array {
+		// Post is registered by its subtypes post and page (Zweig 7): a type the
+		// writers of this plugin do not write has no writer, the core locks it.
 		$cases = array(
 			'a page'                    => array( array(), false, array( 'item' => array( 'post', 'update' ) ) ),
 			'a new page as draft'       => array( self::MADE, true, array( 'item' => array( 'post', 'create' ) ) ),
-			'a type it does not write'  => array( array( 'subtype' => 'product' ), false, array( 'locked' => array( 'The engine of the kind post writes the types post, page, wp_block, wp_template, wp_template_part, wp_global_styles, wp_navigation; the type product waits for its field schema.', 'Z8d' ) ) ),
+			'a type it does not write'  => array( array( 'subtype' => 'product' ), false, array( 'locked' => array( 'The kind post is not written by a run of this version.', 'Z8d' ) ) ),
 			'a category'                => array( array( 'kind' => 'term', 'subtype' => 'category' ), false, array( 'item' => array( 'term', 'update' ) ) ),
 			'an attachment'             => array( array( 'kind' => 'attachment', 'subtype' => 'attachment' ), false, array( 'item' => array( 'attachment', 'update' ) ) ),
 			'an attachment as draft'    => array( array( 'kind' => 'attachment', 'subtype' => 'attachment' ), true, array( 'locked' => array( 'An attachment has no status draft: leave it out of as_draft.', null ) ) ),

@@ -156,11 +156,11 @@ e('writer-create-meta', 'target_of(): a new post with a key whose right only the
 e('writer-parent-unmapped', 'target_of(): a parent without a pair is refused', PW,
   "\t\t\tif ( null === $mapped ) {\n\t\t\t\t/* translators: %d: post ID on the staging site. */\n\t\t\t\treturn self::locked( 'post:reference_unmapped', sprintf( ", "\t\t\tif ( false ) {\n\t\t\t\t/* translators: %d: post ID on the staging site. */\n\t\t\t\treturn self::locked( 'post:reference_unmapped', sprintf( ", 'unit', LOCKS)
 e('writer-type', 'target_of(): only posts and pages in this version', PW,
-  "\t\tif ( ! in_array( $type, self::TYPES, true ) ) {", "\t\tif ( false ) {", 'unit', LOCKS)
+  "\t\tif ( ! in_array( $type, static::TYPES, true ) ) {", "\t\tif ( false ) {", 'unit', LOCKS)
 e('writer-status', 'target_of(): the trash and an auto-draft are no target', PW,
   "\t\tif ( ! in_array( $status, self::STATUSES, true ) ) {", "\t\tif ( false ) {", 'unit', LOCKS)
 e('writer-taxonomy', 'target_of(): a taxonomy outside the rule is locked', PW,
-  "\t\t\tif ( ! in_array( $taxonomy, self::TAXONOMIES, true ) ) {", "\t\t\tif ( false ) {", 'unit', LOCKS)
+  "\t\t\tif ( ! in_array( $taxonomy, static::TAXONOMIES, true ) ) {", "\t\t\tif ( false ) {", 'unit', LOCKS)
 e('writer-terms-set', 'terms_hash(): a set', PW,
   "\t\t$keys = array_values( array_unique( array_map( 'strval', $keys ) ) );\n\t\tsort( $keys, SORT_STRING );", "\t\t$keys = array_values( array_map( 'strval', $keys ) );", 'unit', 'testTheHashesOfThePartsAreStableAndTermsAreASet')
 e('writer-format-slug', 'term_keys(): a format term by its slug (B6)', PW,

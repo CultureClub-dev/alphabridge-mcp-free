@@ -61,7 +61,7 @@ return array(
 		'id'      => 'naht-nachfolger/lauf-plan-type',
 		'clause'  => 'verdict(): a type the engine does not write is locked with Z8d (Nachfolger von lauf/plan-type)',
 		'file'    => $pw,
-		'search'  => "\t\tif ( ! in_array( (string) ( \$entry['subtype'] ?? '' ), self::TYPES, true ) ) {",
+		'search'  => "\t\tif ( ! in_array( (string) ( \$entry['subtype'] ?? '' ), static::TYPES, true ) ) {",
 		'replace' => "\t\tif ( false ) {",
 		'run'     => $unit( 'SyncRunTest', 'testWhichEntryOfAReportIsAStepLockedOrNothing' ),
 		'expect'  => '/testWhichEntryOfAReportIsAStepLockedOrNothing/',

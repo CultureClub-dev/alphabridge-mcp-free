@@ -99,16 +99,18 @@ require_once dirname( __DIR__ ) . '/builders/class-builders.php';
 require_once dirname( __DIR__ ) . '/class-redactor.php';
 
 /**
- * Class AB_MCP_Sync_Post_Writer
+ * Class AB_MCP_Sync_Post_Writer: open for a subclass that writes the
+ * other core types of the kind post (Zweig 7 of the move; the hooks below).
  */
-final class AB_MCP_Sync_Post_Writer {
+class AB_MCP_Sync_Post_Writer {
 
 	/**
-	 * The post types this version writes: posts and pages (branches 8 and
-	 * 9) and the other core types of the kind post (branch 9b of Z8, the
-	 * decision of Thomas of 08.11.2026, «A: eigener Zweig 9b»; decision 25).
+	 * The post types this class writes: posts and pages (branches 8 and 9).
+	 * The other core types of the kind post (branch 9b) are written by a
+	 * subclass with types of its own (Zweig 7 of the move): the checks read
+	 * the types of the class the core asks (static::TYPES).
 	 */
-	const TYPES = array( 'post', 'page', 'wp_block', 'wp_template', 'wp_template_part', 'wp_global_styles', 'wp_navigation' );
+	const TYPES = array( 'post', 'page' );
 
 	/**
 	 * The types whose identity holds their theme (AB_MCP_Sync_Identity::
@@ -124,29 +126,25 @@ final class AB_MCP_Sync_Post_Writer {
 	 * The types any page of this site may show: a template, a template
 	 * part, the global styles, a navigation, a reusable block. After a
 	 * write the page cache of the whole site is emptied, not that of the
-	 * object (post_write()).
+	 * object (post_write() through type_post_write() of a subclass).
 	 */
 	const SITE_WIDE = array( 'wp_block', 'wp_template', 'wp_template_part', 'wp_global_styles', 'wp_navigation' );
 
 	/**
-	 * The taxonomies this version writes the terms of: those of posts
-	 * (category, post_tag, post_format), the pattern categories of a
-	 * reusable block, the theme of a themed type and the area of a
-	 * template part (branch 9b).
+	 * The taxonomies this class writes the terms of: those of posts
+	 * (category, post_tag, post_format). A subclass adds those of its types
+	 * (static::TAXONOMIES; Zweig 7).
 	 */
-	const TAXONOMIES = array( 'category', 'post_tag', 'post_format', 'wp_pattern_category', 'wp_theme', 'wp_template_part_area' );
+	const TAXONOMIES = array( 'category', 'post_tag', 'post_format' );
 
 	/**
 	 * The taxonomies of IDENTITY_TAXONOMIES that WordPress reads by the
-	 * name of their term, not its slug: the theme
-	 * (_build_block_template_result_from_post() and the queries of the
-	 * templates and the global styles by the field name) and the area of a
-	 * template part (its name is the area). Written by the slug
-	 * (wp_set_object_terms() makes a missing term with the slug as its
-	 * name), so a term whose name is not its slug, on either side, waits
-	 * for its field rule (post:taxonomy_rule).
+	 * name of their term, not its slug: none of posts and pages. A
+	 * subclass names those of its types (static::NAMED_TAXONOMIES; Zweig 7),
+	 * written by the slug; a term whose name is not its slug, on either
+	 * side, waits for its field rule (post:taxonomy_rule).
 	 */
-	const NAMED_TAXONOMIES = array( 'wp_theme', 'wp_template_part_area' );
+	const NAMED_TAXONOMIES = array();
 
 	/**
 	 * The core meta keys with an API of their own (decision 28): the
@@ -162,10 +160,10 @@ final class AB_MCP_Sync_Post_Writer {
 	 * form names them by slug, AB_MCP_Sync_Db_Kind::terms_form()): compared
 	 * and written by their slug, not by a term id (the term may not exist
 	 * here yet; wp_set_object_terms() makes it; Codex round 1 of branch 8,
-	 * B6). The format of a post; the theme and the area of a template
-	 * (branch 9b).
+	 * B6). The format of a post; a subclass adds those of its types
+	 * (static::IDENTITY_TAXONOMIES; Zweig 7).
 	 */
-	const IDENTITY_TAXONOMIES = array( 'post_format', 'wp_theme', 'wp_template_part_area' );
+	const IDENTITY_TAXONOMIES = array( 'post_format' );
 
 	/** The statuses a target may have (the trash is a deletion, decision 22; auto-draft no content). */
 	const STATUSES = array( 'publish', 'future', 'draft', 'pending', 'private' );
@@ -202,6 +200,71 @@ final class AB_MCP_Sync_Post_Writer {
 	/** The columns of the row named where the row is no longer there to compare. */
 	const NAMED_COLUMNS = array( 'post_title', 'post_status', 'post_name', 'post_content' );
 
+	/* -------------------------------------------------------------- hooks */
+
+	// Four hooks of a subclass (Zweig 7 of the move): the core asks the
+	// class it registered for a type, and the checks and the caches of the
+	// types of a subclass go there. Empty in this class: no refusal, no
+	// effect. Each is asked at one place through static:: and its first
+	// refusal is the answer there.
+
+	/**
+	 * The lock of the plan for an entry of a type of a subclass, or null
+	 * (asked by plan_lock() after the check of the types).
+	 *
+	 * @param array    $entry The entry of the report.
+	 * @param callable $lock  The lock of verdict(): reason, stage.
+	 * @return array|null
+	 */
+	protected static function type_plan_lock( array $entry, callable $lock ) {
+		unset( $entry, $lock );
+		return null;
+	}
+
+	/**
+	 * The refusal of a type of a subclass before the first part, or null
+	 * (asked by precheck() after the rights and the reading of the post).
+	 *
+	 * @param array      $prepared target_of().
+	 * @param int|null   $live_id  The post here, null for a new one.
+	 * @param array|null $live     Its row, null for a new one.
+	 * @param array|null $current  current(), null for a new one.
+	 * @return WP_Error|null
+	 */
+	protected static function type_precheck( array $prepared, $live_id, $live, $current ) {
+		unset( $prepared, $live_id, $live, $current );
+		return null;
+	}
+
+	/**
+	 * What the way back of the row leaves for a type of a subclass, or null
+	 * (asked by restore_row() before the row is put back).
+	 *
+	 * @param int   $live_id Post.
+	 * @param array $backup  The backed-up columns.
+	 * @param array $current current() of the post.
+	 * @return array{state:string,note:string}|null
+	 */
+	protected static function type_restore( $live_id, array $backup, array $current ) {
+		unset( $live_id, $backup, $current );
+		return null;
+	}
+
+	/**
+	 * What post_write() empties for a type of a subclass beyond the caches
+	 * of the post, and whether the page cache of the whole site goes.
+	 *
+	 * @param string|false $type The post type of the written post.
+	 * @return array{done:string[],whole:bool}
+	 */
+	protected static function type_post_write( $type ) {
+		unset( $type );
+		return array(
+			'done'  => array(),
+			'whole' => false,
+		);
+	}
+
 	/* ------------------------------------------------------------ prepare */
 
 	/**
@@ -215,23 +278,13 @@ final class AB_MCP_Sync_Post_Writer {
 	 */
 	public static function plan_lock( array $entry, $as_draft, callable $lock ) {
 		unset( $as_draft );
-		if ( ! in_array( (string) ( $entry['subtype'] ?? '' ), self::TYPES, true ) ) {
+		if ( ! in_array( (string) ( $entry['subtype'] ?? '' ), static::TYPES, true ) ) {
 			/* translators: 1: the post types the engine writes, separated by commas, 2: the post type of the entry. */
-			return $lock( sprintf( __( 'The engine of the kind post writes the types %1$s; the type %2$s waits for its field schema.', 'alphabridge-mcp' ), implode( ', ', self::TYPES ), (string) ( $entry['subtype'] ?? '' ) ), 'Z8d' );
+			return $lock( sprintf( __( 'The engine of the kind post writes the types %1$s; the type %2$s waits for its field schema.', 'alphabridge-mcp' ), implode( ', ', static::TYPES ), (string) ( $entry['subtype'] ?? '' ) ), 'Z8d' );
 		}
-		if ( in_array( (string) ( $entry['subtype'] ?? '' ), self::THEMED, true ) ) {
-			// A template, a template part or the global styles of a theme that
-			// is not the active one here (branch 9b): a staging site keeps the
-			// rows of every theme it tried, so the plan names them locked with
-			// the way (all leaves them out) rather than the check before the
-			// first write ending the run for them; the check and the boundary
-			// ask it again (AB_MCP_Sync_Post_Writer::theme_refusal()).
-			$theme = isset( $entry['staging']['identity']['theme'] ) && is_string( $entry['staging']['identity']['theme'] ) ? $entry['staging']['identity']['theme'] : '';
-			$other = self::inactive_theme_detail( (string) $entry['subtype'], (string) ( $entry['staging']['identity']['post_name'] ?? '' ), $theme );
-			if ( null !== $other ) {
-				$held = AB_MCP_Sync_Kinds::lock( 'post', 'theme_mismatch' );
-				return $lock( sprintf( '%1$s (post:theme_mismatch) %2$s', AB_MCP_Sync_Said::text( (string) $held['reason'] ), $other ), (string) $held['stage'] );
-			}
+		$held = static::type_plan_lock( $entry, $lock );
+		if ( null !== $held ) {
+			return $held;
 		}
 		return null;
 	}
@@ -252,7 +305,7 @@ final class AB_MCP_Sync_Post_Writer {
 		// the template a page names; and the name of the object itself
 		// where another names it so.
 		$item['order_refs'] = self::order_refs( $line );
-		$item['order_name'] = self::order_name( $line );
+		$item['order_name'] = static::order_name( $line );
 		return $item;
 	}
 
@@ -290,7 +343,7 @@ final class AB_MCP_Sync_Post_Writer {
 				sprintf( __( 'Post type %s.', 'alphabridge-mcp' ), $type )
 			);
 		}
-		if ( ! in_array( $type, self::TYPES, true ) ) {
+		if ( ! in_array( $type, static::TYPES, true ) ) {
 			// A type of another kind (an attachment, a menu item, the
 			// additional CSS) is never written by the engine of the kind post
 			// (post:other_kind); since branch 9b every core type of the kind
@@ -448,7 +501,7 @@ final class AB_MCP_Sync_Post_Writer {
 		$terms = array();
 		foreach ( $line['content']['terms'] as $term ) {
 			$taxonomy = self::bytes( $term['taxonomy'] );
-			if ( ! in_array( $taxonomy, self::TAXONOMIES, true ) ) {
+			if ( ! in_array( $taxonomy, static::TAXONOMIES, true ) ) {
 				/* translators: %s: a taxonomy. */
 				return self::locked( 'post:taxonomy_rule', sprintf( __( 'Taxonomy %s.', 'alphabridge-mcp' ), $taxonomy ) );
 			}
@@ -464,11 +517,11 @@ final class AB_MCP_Sync_Post_Writer {
 				/* translators: 1: term slug, 2: taxonomy, 3: the number term_order holds. */
 				return self::locked( 'post:term_order', sprintf( __( 'The term %1$s of %2$s on the post of the staging site carries the term_order %3$d.', 'alphabridge-mcp' ), self::bytes( $term['slug'] ), $taxonomy, (int) $term['term_order'] ) );
 			}
-			if ( in_array( $taxonomy, self::IDENTITY_TAXONOMIES, true ) ) {
+			if ( in_array( $taxonomy, static::IDENTITY_TAXONOMIES, true ) ) {
 				// The theme and the area are read by the name of their term
 				// (NAMED_TAXONOMIES) and written by its slug: a term whose name
 				// is not its slug would read back as another theme or area here.
-				if ( in_array( $taxonomy, self::NAMED_TAXONOMIES, true ) && ( ! isset( $term['name'] ) || self::bytes( $term['name'] ) !== self::bytes( $term['slug'] ) ) ) {
+				if ( in_array( $taxonomy, static::NAMED_TAXONOMIES, true ) && ( ! isset( $term['name'] ) || self::bytes( $term['name'] ) !== self::bytes( $term['slug'] ) ) ) {
 					/* translators: 1: term slug, 2: taxonomy, 3: term name. */
 					return self::locked( 'post:taxonomy_rule', sprintf( __( 'The term %1$s of %2$s on the post of the staging site is named %3$s, and WordPress reads it by its name.', 'alphabridge-mcp' ), self::bytes( $term['slug'] ), $taxonomy, isset( $term['name'] ) ? self::bytes( $term['name'] ) : '(none)' ) );
 				}
@@ -609,40 +662,11 @@ final class AB_MCP_Sync_Post_Writer {
 				return $current;
 			}
 		}
-		// The other core types of the kind post (branch 9b): the theme of a
-		// template, a template part or the global styles is the active one
-		// here (theme_refusal()); the terms WordPress reads by their names
-		// carry their slugs as names here as well (named_refusal()); the
-		// custom CSS of the global styles keeps the rule of the site editor
-		// (css_refusal()); a navigation leaves the one WordPress shows in a
-		// navigation block without a menu of its own as it was
-		// (fallback_refusal()).
-		if ( in_array( $type, self::THEMED, true ) ) {
-			$refusal = self::theme_refusal( $prepared, is_array( $current ) ? $current : null );
-			if ( null !== $refusal ) {
-				return $refusal;
-			}
-		}
-		$refusal = self::named_refusal( $prepared );
+		// The checks of a type of a subclass (type_precheck(); none of this
+		// class): the first refusal is the answer.
+		$refusal = static::type_precheck( $prepared, $live_id, $live, $current );
 		if ( null !== $refusal ) {
 			return $refusal;
-		}
-		if ( 'wp_global_styles' === $type ) {
-			$refusal = self::css_refusal( (string) $prepared['postarr']['post_content'] );
-			if ( null !== $refusal ) {
-				return $refusal;
-			}
-		}
-		if ( 'wp_navigation' === $type ) {
-			$moved = self::fallback_refusal(
-				null === $live_id ? 0 : (int) $live_id,
-				is_array( $live ) && 'publish' === (string) $live['post_status'] ? (string) $live['post_date'] : null,
-				'publish' === $status ? (string) $prepared['columns']['post_date'] : null,
-				isset( $prepared['planned'] ) && is_array( $prepared['planned'] ) ? $prepared['planned'] : array()
-			);
-			if ( null !== $moved ) {
-				return self::locked( 'post:navigation_fallback', $moved );
-			}
 		}
 		// The meta by its field rule (decision 28; branch 9): of a post here,
 		// each key whose values differ between the target and this site (a
@@ -1005,7 +1029,7 @@ final class AB_MCP_Sync_Post_Writer {
 			return $held;
 		}
 		foreach ( $current['terms'] as $term ) {
-			if ( ! in_array( $term['taxonomy'], self::TAXONOMIES, true ) ) {
+			if ( ! in_array( $term['taxonomy'], static::TAXONOMIES, true ) ) {
 				/* translators: %s: a taxonomy. */
 				return self::locked( 'post:taxonomy_rule', sprintf( __( 'Taxonomy %s of the post on this site.', 'alphabridge-mcp' ), $term['taxonomy'] ) );
 			}
@@ -2132,19 +2156,16 @@ final class AB_MCP_Sync_Post_Writer {
 
 	/**
 	 * The name another object names this one by, for the order of the plan
-	 * (order_refs()), or null: a template part as part:theme//slug, a
-	 * template as template:slug, from its identity.
+	 * (order_refs()), or null: none of a post or a page. A subclass whose
+	 * types other objects name so (a template part as part:theme//slug, a
+	 * template as template:slug) gives it (Zweig 7; asked through static::).
 	 *
 	 * @param array $line The line of the package.
 	 * @return string|null
 	 */
 	public static function order_name( array $line ) {
-		$type = isset( $line['identity']['post_type'] ) ? (string) $line['identity']['post_type'] : '';
-		$slug = isset( $line['identity']['post_name'] ) && is_string( $line['identity']['post_name'] ) ? $line['identity']['post_name'] : '';
-		if ( 'wp_template_part' === $type ) {
-			return 'part:' . ( isset( $line['identity']['theme'] ) && is_string( $line['identity']['theme'] ) ? $line['identity']['theme'] : '' ) . '//' . $slug;
-		}
-		return 'wp_template' === $type ? 'template:' . $slug : null;
+		unset( $line );
+		return null;
 	}
 
 	/**
@@ -2507,7 +2528,7 @@ final class AB_MCP_Sync_Post_Writer {
 	 * @return array int[] or string[].
 	 */
 	public static function term_keys( array $current, $taxonomy ) {
-		$slugs = in_array( (string) $taxonomy, self::IDENTITY_TAXONOMIES, true );
+		$slugs = in_array( (string) $taxonomy, static::IDENTITY_TAXONOMIES, true );
 		$out   = array();
 		foreach ( $current['terms'] as $term ) {
 			if ( $term['taxonomy'] === (string) $taxonomy ) {
@@ -2534,7 +2555,7 @@ final class AB_MCP_Sync_Post_Writer {
 	 * @return string[]
 	 */
 	public static function term_entries( array $current, $taxonomy ) {
-		$slugs = in_array( (string) $taxonomy, self::IDENTITY_TAXONOMIES, true );
+		$slugs = in_array( (string) $taxonomy, static::IDENTITY_TAXONOMIES, true );
 		$out   = array();
 		foreach ( $current['terms'] as $term ) {
 			if ( $term['taxonomy'] !== (string) $taxonomy ) {
@@ -2556,7 +2577,7 @@ final class AB_MCP_Sync_Post_Writer {
 	 * @return array int[] or string[].
 	 */
 	public static function target_term_keys( $taxonomy, array $list ) {
-		$slugs = in_array( (string) $taxonomy, self::IDENTITY_TAXONOMIES, true );
+		$slugs = in_array( (string) $taxonomy, static::IDENTITY_TAXONOMIES, true );
 		$out   = array();
 		foreach ( $list as $term ) {
 			$out[] = $slugs ? (string) $term : (int) $term;
@@ -2780,14 +2801,13 @@ final class AB_MCP_Sync_Post_Writer {
 
 	/**
 	 * After the writes of a step (decision 33, phase 7 of the object): the
-	 * caches of the post and its terms. A type any page may show (SITE_WIDE,
-	 * branch 9b: a template, a template part, the global styles, a
-	 * navigation, a reusable block) empties the page cache of the whole site,
-	 * not of the object, which has no page of its own; the global styles
-	 * empty the caches of theme.json as well (wp_clean_theme_json_cache(),
-	 * wp-includes/global-styles-and-settings.php:430-438: the group
-	 * theme_json, kept within a request only, wp-includes/load.php:928, and
-	 * the data of WP_Theme_JSON_Resolver). WordPress 7.1.3 keeps no
+	 * caches of the post and its terms (the taxonomies of the class the core
+	 * asks), then what the hook type_post_write() of that class empties for
+	 * its type (none in this class; a subclass whose types any page may show
+	 * empties the caches of theme.json and asks for the page cache of the
+	 * whole site, Zweig 7), then the page cache: of the whole site where the
+	 * hook asks for it or the type cannot be read, else of the post.
+	 * WordPress 7.1.3 keeps no
 	 * transient of the global styles (none named _wp_theme_json or alike);
 	 * the queries of templates and navigations follow the last change of the
 	 * posts, which clean_post_cache() sets.
@@ -2799,20 +2819,20 @@ final class AB_MCP_Sync_Post_Writer {
 		$type = AB_MCP_Sync_Rows::post_type_of( (int) $live_id );
 		clean_post_cache( (int) $live_id );
 		wp_cache_delete( (int) $live_id, 'post_meta' );
-		foreach ( self::TAXONOMIES as $taxonomy ) {
+		foreach ( static::TAXONOMIES as $taxonomy ) {
 			wp_cache_delete( (int) $live_id, $taxonomy . '_relationships' );
 		}
 		$done = array( 'post', 'post_meta', 'term_relationships' );
 		if ( class_exists( 'AB_MCP_Builder_Caches' ) ) {
 			$done = array_merge( $done, (array) AB_MCP_Builder_Caches::clear( (int) $live_id ) );
 		}
-		if ( 'wp_global_styles' === $type && function_exists( 'wp_clean_theme_json_cache' ) ) {
-			wp_clean_theme_json_cache();
-			$done[] = 'theme_json';
+		$extra = array_merge( array( 'done' => array(), 'whole' => false ), (array) static::type_post_write( $type ) );
+		if ( is_array( $extra['done'] ) ) {
+			$done = array_merge( $done, $extra['done'] );
 		}
 		if ( class_exists( 'AB_MCP_Page_Cache' ) ) {
 			// A type of the whole site, or one that cannot be read: every page.
-			$whole  = ! is_string( $type ) || in_array( $type, self::SITE_WIDE, true );
+			$whole  = ! is_string( $type ) || true === $extra['whole'];
 			$purged = $whole ? AB_MCP_Page_Cache::purge_site() : AB_MCP_Page_Cache::purge_posts( array( (int) $live_id ) );
 			if ( is_array( $purged ) ) {
 				$done[] = $whole ? 'page_cache_site' : 'page_cache';
@@ -2878,44 +2898,11 @@ final class AB_MCP_Sync_Post_Writer {
 				'note'  => sprintf( __( 'Check needed: putting the page back to %s at the top level would make a menu of this site add it by itself (automatic page addition). Switch the automatic off under Appearance → Menus and plan the way back again, or set the status by hand in wp-admin.', 'alphabridge-mcp' ), $backup['post_status'] ),
 			);
 		}
-		// Putting a navigation back where that moves the one WordPress shows
-		// in a navigation block without a menu of its own, where a template or
-		// a post of this site shows such a block (decision 21, as forward;
-		// branch 9b): another navigation published since, or the row back to
-		// another date or status, would change every such block.
-		if ( 'wp_navigation' === $backup['post_type'] ) {
-			$moved = self::fallback_refusal(
-				(int) $live_id,
-				'publish' === $current['row']['post_status'] ? (string) $current['row']['post_date'] : null,
-				'publish' === $backup['post_status'] ? (string) $backup['post_date'] : null,
-				array()
-			);
-			if ( null !== $moved ) {
-				return array(
-					'state' => 'check_needed',
-					/* translators: %s: why, whole sentences in the language of the site. */
-					'note'  => sprintf( __( 'Check needed: putting the navigation back would change which navigation WordPress shows where a navigation block has no menu of its own. %s Set the navigation by hand in the site editor.', 'alphabridge-mcp' ), $moved ),
-				);
-			}
-		}
-		// The custom CSS of the global styles the row would put back keeps the
-		// rule of the site editor, as forward (css_refusal(); branch 9b, Codex
-		// round 1, A: the backup is written through wp_update_post(), past the
-		// check of the REST controller, and an account with unfiltered_html
-		// meets no kses). Refused, the row is left with its value before, as
-		// a part whose right the way back refuses.
-		if ( 'wp_global_styles' === $backup['post_type'] ) {
-			$held = self::css_refusal( (string) $backup['post_content'] );
-			if ( null !== $held ) {
-				$data = $held->get_error_data();
-				return array(
-					'state' => 'left',
-					'note'  => is_array( $data ) && isset( $data['lock']['at'] ) && '' !== (string) $data['lock']['at']
-						/* translators: %s: what the check of the CSS found, a whole sentence in the language of the site. */
-						? sprintf( __( 'Not put back: the backed-up global styles hold custom CSS the site editor refuses to save (post:css_markup). %s So the row is left as it is; its value before stands beside it (value_before). Set the styles by hand in the site editor.', 'alphabridge-mcp' ), (string) $data['lock']['at'] )
-						: __( 'Not put back: the backed-up global styles hold custom CSS the site editor refuses to save (post:css_markup), so the row is left as it is; its value before stands beside it (value_before). Set the styles by hand in the site editor.', 'alphabridge-mcp' ),
-				);
-			}
+		// The checks of the way back of a type of a subclass (type_restore();
+		// none of this class): the first refusal is the answer.
+		$held = static::type_restore( $live_id, $backup, $current );
+		if ( null !== $held ) {
+			return $held;
 		}
 		// The theme is not asked on the way back, unlike forward
 		// (theme_refusal()): the row goes back to the same post, whose term of

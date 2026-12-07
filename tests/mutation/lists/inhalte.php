@@ -496,7 +496,7 @@ return array(
 		'id'      => 'inhalte/post-type-branch-9b',
 		'clause'  => 'target_of(): the five core types of branch 9b have a target since branch 9b (post:engine_type gone)',
 		'file'    => $pw,
-		'search'  => "\t\tif ( ! in_array( \$type, self::TYPES, true ) ) {\n\t\t\t// A type of another kind",
+		'search'  => "\t\tif ( ! in_array( \$type, static::TYPES, true ) ) {\n\t\t\t// A type of another kind",
 		'replace' => "\t\tif ( ! in_array( \$type, array( 'post', 'page' ), true ) ) {\n\t\t\t// A type of another kind",
 		'run'     => $unit( 'SyncRunTest', 'testWhatTheEngineOfThePostDoesNotCarryToItsEndIsRefusedWithItsLock' ),
 		'expect'  => '/testWhatTheEngineOfThePostDoesNotCarryToItsEndIsRefusedWithItsLock/',

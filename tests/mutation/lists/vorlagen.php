@@ -117,7 +117,7 @@ return array(
 		'id'      => 'vorlagen/named-staging',
 		'clause'  => 'target_of(): a term of the theme or the area whose name is not its slug on staging waits (post:taxonomy_rule)',
 		'file'    => $pw,
-		'search'  => "\t\t\t\tif ( in_array( \$taxonomy, self::NAMED_TAXONOMIES, true ) && ( ! isset( \$term['name'] ) || self::bytes( \$term['name'] ) !== self::bytes( \$term['slug'] ) ) ) {",
+		'search'  => "\t\t\t\tif ( in_array( \$taxonomy, static::NAMED_TAXONOMIES, true ) && ( ! isset( \$term['name'] ) || self::bytes( \$term['name'] ) !== self::bytes( \$term['slug'] ) ) ) {",
 		'replace' => "\t\t\t\tif ( false ) {",
 		'run'     => $unit( 'SyncRunTest', 'testWhatTheEngineOfThePostDoesNotCarryToItsEndIsRefusedWithItsLock' ),
 		'expect'  => '/testWhatTheEngineOfThePostDoesNotCarryToItsEndIsRefusedWithItsLock/',

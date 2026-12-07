@@ -157,8 +157,9 @@ final class AB_MCP_Sync_Engine {
 	 * class whose static methods prepare, check, write, read back and put
 	 * back one object of the kind, with the same names for every kind
 	 * (target_of(), precheck(), current(), journal_parts(), write_row(),
-	 * write_part(), restore_part(), …). This plugin registers each kind whole
-	 * at the end of this file (AB_MCP_Sync_Writers); the core asks the
+	 * write_part(), restore_part(), …). This plugin registers them at the end
+	 * of this file (AB_MCP_Sync_Writers; post by its types since Zweig 7, every
+	 * other kind whole); the core asks the
 	 * registration (writer(), writer_of(), AB_MCP_Sync_Writers::all()), not
 	 * this list. A kind or subtype without a writer there is written by no
 	 * step (writer() null: the step fails before anything is written). The
@@ -4201,21 +4202,24 @@ final class AB_MCP_Sync_Engine {
 	}
 
 	/**
-	 * Registers each kind of WRITERS whole with its class
-	 * (AB_MCP_Sync_Writers), as this file loads. A refusal is not answered
-	 * here: register() notes it for AB_MCP_Sync_Writers::refused(), and
-	 * SyncWritersTest holds all.
+	 * Registers each kind of WRITERS with its class (AB_MCP_Sync_Writers), as
+	 * this file loads: post by the types the class of this plugin writes
+	 * (AB_MCP_Sync_Post_Writer::TYPES: post and page; Zweig 7 of the move), so
+	 * another plugin registers its types of the kind by subtype; every other
+	 * kind whole. A refusal is not answered here: register() notes it for
+	 * AB_MCP_Sync_Writers::refused(), and SyncWritersTest holds all.
 	 */
 	public static function register_writers() {
 		foreach ( self::WRITERS as $kind => $writer ) {
-			AB_MCP_Sync_Writers::register( $kind, AB_MCP_Sync_Writers::WHOLE, $writer );
+			AB_MCP_Sync_Writers::register( $kind, 'post' === $kind ? AB_MCP_Sync_Post_Writer::TYPES : AB_MCP_Sync_Writers::WHOLE, $writer );
 		}
 	}
 }
 
 // The write side of this plugin, loaded here with its registration (D5 of
-// the seam): the files of the writers, then each kind of WRITERS whole, with
-// its class, as the file loads (register_writers()). Then the action
+// the seam): the files of the writers, then each kind of WRITERS with its
+// class, post by its types, every other kind whole, as the file loads
+// (register_writers()). Then the action
 // ab_mcp_sync_writers, at which another plugin registers its writers after
 // these and reads a refusal from the answer of AB_MCP_Sync_Writers::register()
 // or from AB_MCP_Sync_Writers::refused(). The engine loads inside functions

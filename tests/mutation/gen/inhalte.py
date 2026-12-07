@@ -179,7 +179,7 @@ e('post-slug-trashed-draft', 'slug_refusal(): a post in the trash with the slug 
 # the five core types are written (their clauses: tests/mutation/gen/vorlagen.py);
 # these two hold what took the place of the lock in target_of().
 e('post-type-branch-9b', 'target_of(): the five core types of branch 9b have a target since branch 9b (post:engine_type gone)', PW,
-  "\t\tif ( ! in_array( $type, self::TYPES, true ) ) {\n\t\t\t// A type of another kind", "\t\tif ( ! in_array( $type, array( 'post', 'page' ), true ) ) {\n\t\t\t// A type of another kind", 'unit', P_LOCKS)
+  "\t\tif ( ! in_array( $type, static::TYPES, true ) ) {\n\t\t\t// A type of another kind", "\t\tif ( ! in_array( $type, array( 'post', 'page' ), true ) ) {\n\t\t\t// A type of another kind", 'unit', P_LOCKS)
 e('post-type-other-kind', 'target_of(): a type of another kind is never written by the engine of the kind post (post:other_kind)', PW,
   "\t\t\treturn self::locked( 'post:other_kind', sprintf( __( 'Post type %s.', 'alphabridge-mcp' ), $type ) );", "\t\t\treturn self::locked( 'post:lock_unread', sprintf( __( 'Post type %s.', 'alphabridge-mcp' ), $type ) );", 'unit', P_LOCKS)
 e('post-status-trash', 'target_of(): the trash is a deletion, with the deletions (post:in_trash, Z8d)', PW,
