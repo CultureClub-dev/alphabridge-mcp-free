@@ -78,8 +78,21 @@
  * Not here either: writer_of() asking the subtype for a kind registered
  * whole as well. It is equivalent: a whole kind answers every subtype.
  *
+ * Zweig 7 of the move, part T4b (the post writer of this plugin writes post
+ * and page, a subclass in Pro the other core types of the kind post): the
+ * list of this plugin registers post by its subtypes, never whole
+ * (g71-post-ganz, T7-1 in SyncWritersTest); target_of() refuses a type the
+ * class does not name (g71-typen-target, T7-3 in SyncPlanLockTest); the
+ * sentence of the types, the terms read by their names and the caches of
+ * the terms follow the class the core asks (g71-static-satz,
+ * g71-static-named, g71-static-cache); each of the four hooks is asked
+ * (g71-haken-*). A subclass of a test holds them (SyncPlanLockTest, whose
+ * hooks answer outside their contract; SyncRunTest, the types and
+ * taxonomies of Pro); in this plugin alone, static:: and self:: give the
+ * same and the hooks are empty.
+ *
  * Held by the unit suite (SyncWritersTest, SyncWriterOfTest, SyncPlanLockTest,
- * SyncPlanRulesTest), n-nc-854 by the integration suite (SyncContentTest),
+ * SyncPlanRulesTest, SyncRunTest), n-nc-854 by the integration suite (SyncContentTest),
  * n-nc-539 and n-nc-545 as well (SyncMediaTest). n-nc-1197 by U4
  * (SyncPlanRulesTest): the test the build sheet named (SyncContentTest, a new
  * category with a new child and a new post in it) does not see it, as the
@@ -102,11 +115,14 @@ $wb   = static fn( string $test ): array => array( 'vendor/bin/phpunit', '--no-p
 $wt   = static fn( string $test ): array => array( 'vendor/bin/phpunit', '--no-progress', '--filter', '/[^A-Za-z0-9_]SyncWritersTest::' . $test . '( |$)/' );
 $nct  = static fn( string $test ): array => array( 'vendor/bin/phpunit', '--no-progress', '--filter', '/[^A-Za-z0-9_]SyncPlanRulesTest::' . $test . '( |$)/' );
 $oft  = static fn( string $test ): array => array( 'vendor/bin/phpunit', '--no-progress', '--filter', '/[^A-Za-z0-9_]SyncWriterOfTest::' . $test . '( |$)/' );
+$plt  = static fn( string $test ): array => array( 'vendor/bin/phpunit', '--no-progress', '--filter', '/[^A-Za-z0-9_]SyncPlanLockTest::' . $test . '( |$)/' );
+$srt  = static fn( string $test ): array => array( 'vendor/bin/phpunit', '--no-progress', '--filter', '/[^A-Za-z0-9_]SyncRunTest::' . $test . '( |$)/' );
 
 $sw = 'includes/sync/class-sync-writers.php';
 $en = 'includes/sync/class-sync-engine.php';
 $pu = 'includes/sync/class-sync-push.php';
 $rv = 'includes/sync/class-sync-revert.php';
+$pw = 'includes/sync/class-sync-post-writer.php';
 
 return array(
 	array(
@@ -387,5 +403,86 @@ return array(
 		'replace' => "\t\t\$ref = AB_MCP_Sync_Engine::live_of( AB_MCP_Sync_Engine::writer( (string) ( \$object['kind'] ?? 'post' ), '' ), \$object['live_ref'] );",
 		'run'     => $oft( 'testTheWayBackReadsTheObjectOfAJournalByTheWriterOfItsSubtype' ),
 		'expect'  => '/testTheWayBackReadsTheObjectOfAJournalByTheWriterOfItsSubtype/',
+	),
+	array(
+		'id'      => 'naht/g71-post-ganz',
+		'clause'  => 'the list of this plugin registers post by its subtypes, never whole (T7-1, Zweig 7)',
+		'file'    => $en,
+		'search'  => "\t\t\tAB_MCP_Sync_Writers::register( \$kind, 'post' === \$kind ? AB_MCP_Sync_Post_Writer::TYPES : AB_MCP_Sync_Writers::WHOLE, \$writer );",
+		'replace' => "\t\t\tAB_MCP_Sync_Writers::register( \$kind, AB_MCP_Sync_Writers::WHOLE, \$writer );",
+		'run'     => $wt( 'testPostIsRegisteredBySubtypeAndNeverWhole' ),
+		'expect'  => '/testPostIsRegisteredBySubtypeAndNeverWhole/',
+	),
+	array(
+		'id'      => 'naht/g71-typen-target',
+		'clause'  => 'target_of(): a type the class does not name is refused (post:other_kind), also where the core asks this class for it (T7-3, Zweig 7)',
+		'file'    => $pw,
+		'search'  => "\t\tif ( ! in_array( \$type, static::TYPES, true ) ) {\n\t\t\t// A type of another kind",
+		'replace' => "\t\tif ( false ) {\n\t\t\t// A type of another kind",
+		'run'     => $plt( 'testTheClassOfThisPluginRegisteredForATypeOfProRefusesItByItsTypes' ),
+		'expect'  => '/testTheClassOfThisPluginRegisteredForATypeOfProRefusesItByItsTypes/',
+	),
+	array(
+		'id'      => 'naht/g71-static-satz',
+		'clause'  => 'plan_lock(): the sentence of the types names the types of the class the core asks (static::TYPES; P-T4b-2)',
+		'file'    => $pw,
+		'search'  => "implode( ', ', static::TYPES ), (string) ( \$entry['subtype'] ?? '' ) ), 'Z8d' );",
+		'replace' => "implode( ', ', self::TYPES ), (string) ( \$entry['subtype'] ?? '' ) ), 'Z8d' );",
+		'run'     => $plt( 'testAnAnswerOfAHookOfASubclassOutsideItsContractRefusesAndEachHookIsAskedOfTheSubclass' ),
+		'expect'  => '/testAnAnswerOfAHookOfASubclassOutsideItsContractRefusesAndEachHookIsAskedOfTheSubclass/',
+	),
+	array(
+		'id'      => 'naht/g71-static-named',
+		'clause'  => 'target_of(): a term whose name is not its slug waits for the taxonomies the class the core asks reads by their names (static::NAMED_TAXONOMIES; P-T4b-2)',
+		'file'    => $pw,
+		'search'  => "\t\t\t\tif ( in_array( \$taxonomy, static::NAMED_TAXONOMIES, true ) && ( ! isset( \$term['name'] ) || self::bytes( \$term['name'] ) !== self::bytes( \$term['slug'] ) ) ) {",
+		'replace' => "\t\t\t\tif ( in_array( \$taxonomy, self::NAMED_TAXONOMIES, true ) && ( ! isset( \$term['name'] ) || self::bytes( \$term['name'] ) !== self::bytes( \$term['slug'] ) ) ) {",
+		'run'     => $srt( 'testWhatTheEngineOfThePostDoesNotCarryToItsEndIsRefusedWithItsLock' ),
+		'expect'  => '/testWhatTheEngineOfThePostDoesNotCarryToItsEndIsRefusedWithItsLock/',
+	),
+	array(
+		'id'      => 'naht/g71-static-cache',
+		'clause'  => 'post_write(): the caches of the terms of each taxonomy of the class the core asks (static::TAXONOMIES; P-T4b-2)',
+		'file'    => $pw,
+		'search'  => "\t\tforeach ( static::TAXONOMIES as \$taxonomy ) {",
+		'replace' => "\t\tforeach ( self::TAXONOMIES as \$taxonomy ) {",
+		'run'     => $plt( 'testAnAnswerOfAHookOfASubclassOutsideItsContractRefusesAndEachHookIsAskedOfTheSubclass' ),
+		'expect'  => '/testAnAnswerOfAHookOfASubclassOutsideItsContractRefusesAndEachHookIsAskedOfTheSubclass/',
+	),
+	array(
+		'id'      => 'naht/g71-haken-plan-lock',
+		'clause'  => 'plan_lock(): the hook type_plan_lock() of the class the core asks is asked (P-T4b-3)',
+		'file'    => $pw,
+		'search'  => "\t\t\$held = static::type_plan_lock( \$entry, \$lock );",
+		'replace' => "\t\t\$held = null;",
+		'run'     => $plt( 'testAnAnswerOfAHookOfASubclassOutsideItsContractRefusesAndEachHookIsAskedOfTheSubclass' ),
+		'expect'  => '/testAnAnswerOfAHookOfASubclassOutsideItsContractRefusesAndEachHookIsAskedOfTheSubclass/',
+	),
+	array(
+		'id'      => 'naht/g71-haken-precheck',
+		'clause'  => 'precheck(): the hook type_precheck() of the class the core asks is asked (P-T4b-3)',
+		'file'    => $pw,
+		'search'  => "\t\t\$refusal = static::type_precheck( \$prepared, \$live_id, \$live, \$current );",
+		'replace' => "\t\t\$refusal = null;",
+		'run'     => $plt( 'testAnAnswerOfAHookOfASubclassOutsideItsContractRefusesAndEachHookIsAskedOfTheSubclass' ),
+		'expect'  => '/testAnAnswerOfAHookOfASubclassOutsideItsContractRefusesAndEachHookIsAskedOfTheSubclass/',
+	),
+	array(
+		'id'      => 'naht/g71-haken-post-write',
+		'clause'  => 'post_write(): the hook type_post_write() of the class the core asks is asked (P-T4b-3)',
+		'file'    => $pw,
+		'search'  => "\t\t\$extra = array_merge( array( 'done' => array(), 'whole' => false ), (array) static::type_post_write( \$type ) );",
+		'replace' => "\t\t\$extra = array( 'done' => array(), 'whole' => false );",
+		'run'     => $plt( 'testAnAnswerOfAHookOfASubclassOutsideItsContractRefusesAndEachHookIsAskedOfTheSubclass' ),
+		'expect'  => '/testAnAnswerOfAHookOfASubclassOutsideItsContractRefusesAndEachHookIsAskedOfTheSubclass/',
+	),
+	array(
+		'id'      => 'naht/g71-haken-restore',
+		'clause'  => 'restore_row(): the hook type_restore() of the class the core asks is asked (P-T4b-3)',
+		'file'    => $pw,
+		'search'  => "\t\t\$held = static::type_restore( \$live_id, \$backup, \$current );",
+		'replace' => "\t\t\$held = null;",
+		'run'     => $plt( 'testAnAnswerOfAHookOfASubclassOutsideItsContractRefusesAndEachHookIsAskedOfTheSubclass' ),
+		'expect'  => '/testAnAnswerOfAHookOfASubclassOutsideItsContractRefusesAndEachHookIsAskedOfTheSubclass/',
 	),
 );

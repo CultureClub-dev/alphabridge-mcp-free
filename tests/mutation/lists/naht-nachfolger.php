@@ -40,9 +40,8 @@
  * with the entrance; their test is the one of the old entries
  * (SyncCodeRunTest).
  *
- * Held by the unit suite (SyncRunTest), naht-nachfolger/vorlagen-theme-plan
- * by the integration suite (SyncTemplatesTest), the five of part 2a as well
- * (SyncMediaTest).
+ * Held by the unit suite (SyncRunTest), the five of part 2a by the
+ * integration suite (SyncMediaTest).
  *
  * Branch 7 of the move, part T1: this plugin registers post by its subtypes
  * post and page, so the core locks any other type with Z8d before the post
@@ -50,6 +49,10 @@
  * in plan_lock(). naht-nachfolger/lauf-plan-type is held since by the test
  * that registers the class of this plugin for a type of Pro
  * (SyncPlanLockTest, T7-3).
+ *
+ * Branch 7 of the move, part T4b: naht-nachfolger/vorlagen-theme-plan left
+ * this list for Pro with the check of the theme of a template and its test
+ * (SyncTemplatesTest).
  *
  * @package AlphaBridge_MCP
  */
@@ -72,15 +75,6 @@ return array(
 		'replace' => "\t\tif ( false ) {",
 		'run'     => $unit( 'SyncPlanLockTest', 'testTheClassOfThisPluginRegisteredForATypeOfProRefusesItByItsTypes' ),
 		'expect'  => '/testTheClassOfThisPluginRegisteredForATypeOfProRefusesItByItsTypes/',
-	),
-	array(
-		'id'      => 'naht-nachfolger/vorlagen-theme-plan',
-		'clause'  => 'verdict(): the plan names a template of a theme that is not the active one locked (all leaves it out) (Nachfolger von vorlagen/theme-plan)',
-		'file'    => $pw,
-		'search'  => "\t\t\tif ( null !== \$other ) {\n\t\t\t\t\$held = AB_MCP_Sync_Kinds::lock( 'post', 'theme_mismatch' );",
-		'replace' => "\t\t\tif ( false ) {\n\t\t\t\t\$held = AB_MCP_Sync_Kinds::lock( 'post', 'theme_mismatch' );",
-		'run'     => $it( 'SyncTemplatesTest', 'testWhatTheBranchLocksIsFoundBeforeAnythingIsWritten' ),
-		'expect'  => '/testWhatTheBranchLocksIsFoundBeforeAnythingIsWritten/',
 	),
 	array(
 		'id'      => 'naht-nachfolger/medien-verdict-no-draft',

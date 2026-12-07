@@ -38,7 +38,9 @@ use ReflectionProperty;
 
 require_once dirname( __DIR__ ) . '/includes/sync/class-sync-push.php';
 require_once __DIR__ . '/sync-stubs.php';
+require_once __DIR__ . '/sync-run-stubs.php';
 require_once __DIR__ . '/support/class-sync-run-option-wpdb.php';
+require_once __DIR__ . '/support/class-sync-run-post-wpdb.php';
 
 /** A writer of menus as another plugin may register it: none of the rules of the plan, so no exchange_lock() (T2-4). */
 final class MenuWriterWithoutExchangeLock {
@@ -66,6 +68,38 @@ final class CssWriterOfTheRules {
 
 /** A class of this test in the place of the option writer, which is in Pro: no rule of the plan. */
 final class OptionWriterOfTheRules {
+}
+
+/**
+ * A subclass of the post writer as Pro has one (Zweig 7 of the move), whose
+ * hooks of the plan, of the check before the first part and of the way back
+ * of the row answer true, outside their contract (P-T4b-1), and whose hook
+ * of post_write() names a cache of its own. Its types and taxonomies are
+ * those of this plugin and one more each, names of this test, as a subclass
+ * adds its own.
+ */
+final class PostWriterWithHooksOutOfContract extends \AB_MCP_Sync_Post_Writer {
+	const TYPES      = array( 'post', 'page', 'ab_test_type' );
+	const TAXONOMIES = array( 'category', 'post_tag', 'post_format', 'ab_test_taxonomy' );
+
+	protected static function type_plan_lock( array $entry, callable $lock ) {
+		return true;
+	}
+
+	protected static function type_precheck( array $prepared, $live_id, $live, $current ) {
+		return true;
+	}
+
+	protected static function type_restore( $live_id, array $backup, array $current ) {
+		return true;
+	}
+
+	protected static function type_post_write( $type ) {
+		return array(
+			'done'  => array( 'ab_test_cache' ),
+			'whole' => false,
+		);
+	}
 }
 
 final class SyncPlanLockTest extends TestCase {
@@ -316,6 +350,154 @@ final class SyncPlanLockTest extends TestCase {
 		} finally {
 			$GLOBALS['wpdb']            = $wpdb;
 			$GLOBALS['ab_test_options'] = $options;
+		}
+	}
+
+	/**
+	 * Prüft: (P-T4b-1, Zweig 7 of the move) an answer of a hook of a subclass
+	 * outside its contract refuses, fail closed, with post:lock_unread and
+	 * the sentence of a lock this version does not read, and the data of the
+	 * refusal name the hook and the type of its answer: true from
+	 * type_plan_lock() locks the entry in the plan, true from
+	 * type_precheck() refuses the check before the first part, true from
+	 * type_restore() refuses the way back of the row. Each hook is asked of
+	 * the class the core asks (static::), as are its types in the sentence
+	 * of the plan and its taxonomies whose caches post_write() empties;
+	 * post_write() empties what its hook names (P-T4b-2, P-T4b-3).
+	 * Sonst: a subclass whose hook answers true would pass the plan, the
+	 * check before the first part or the way back of the row unchecked.
+	 */
+	public function testAnAnswerOfAHookOfASubclassOutsideItsContractRefusesAndEachHookIsAskedOfTheSubclass(): void {
+		$wpdb    = $GLOBALS['wpdb'] ?? null;
+		$can     = $GLOBALS['ab_test_can'] ?? null;
+		$deletes = array_key_exists( 'ab_test_cache_deletes', $GLOBALS ) ? $GLOBALS['ab_test_cache_deletes'] : null;
+		$w       = PostWriterWithHooksOutOfContract::class;
+		$hook    = static fn( $got ) => is_wp_error( $got ) ? ( $got->get_error_data()['hook'] ?? null ) : null;
+		$key     = static fn( $got ) => is_wp_error( $got ) ? ( $got->get_error_data()['lock']['key'] ?? null ) : null;
+		$GLOBALS['wpdb']        = new SyncRunOptionWpdb();
+		$GLOBALS['ab_test_can'] = static fn(): bool => true;
+		try {
+			AB_MCP_Sync_Writers::reset();
+			self::assertTrue( AB_MCP_Sync_Writers::register( 'post', array( 'page', 'wp_block' ), $w ) );
+			// The plan: true from type_plan_lock() locks the entry.
+			$got = self::verdict( array() );
+			self::assertIsArray( $got, 'An answer of the plan: ' . gettype( $got ) );
+			self::assertArrayHasKey( 'locked', $got, 'Locked, not planned: ' . json_encode( $got ) );
+			self::assertStringContainsString( '(post:lock_unread, from ', (string) $got['locked']['reason'] );
+			self::assertStringContainsString( 'The object of the staging site carries a lock this version does not read.', (string) $got['locked']['reason'] );
+			self::assertSame( array( 'name' => 'type_plan_lock', 'answer' => 'boolean' ), $got['locked']['hook'] ?? null, 'The hook and the type of its answer.' );
+			// The sentence of the types names the types of the subclass.
+			$got = self::verdict( array( 'subtype' => 'wp_block' ) );
+			self::assertSame(
+				array( 'The engine of the kind post writes the types post, page, ab_test_type; the type wp_block waits for its field schema.', 'Z8d' ),
+				array( $got['locked']['reason'] ?? null, $got['locked']['stage'] ?? null ),
+				json_encode( $got )
+			);
+			// The check before the first part of a new page: true from
+			// type_precheck() refuses.
+			$line     = array(
+				'kind'     => 'post',
+				'ref'      => '12',
+				'identity' => array( 'post_type' => 'page', 'post_name' => 'about', 'theme' => '' ),
+				'status'   => 'z8',
+				'locks'    => array(),
+				'hash'     => str_repeat( 'a', 64 ),
+				'refs'     => array(),
+				'form'     => array(
+					'canon' => AB_MCP_Sync_Canon::VERSION,
+					'kind'  => 'post',
+					'row'   => array( 'post_status' => 'publish', 'post_title' => 'About' ),
+					'meta'  => array(),
+					'terms' => array( '~set' => array() ),
+				),
+				'content'  => array(
+					'row'   => array(
+						'post_author'           => '0',
+						'post_date'             => '2026-10-01 10:00:00',
+						'post_date_gmt'         => '2026-10-01 10:00:00',
+						'post_content'          => 'Hello.',
+						'post_title'            => 'About',
+						'post_excerpt'          => '',
+						'post_status'           => 'publish',
+						'comment_status'        => 'closed',
+						'ping_status'           => 'closed',
+						'post_password'         => '',
+						'post_name'             => 'about',
+						'post_content_filtered' => '',
+						'post_parent'           => '0',
+						'menu_order'            => '0',
+						'post_type'             => 'page',
+						'post_mime_type'        => '',
+					),
+					'meta'  => array(),
+					'terms' => array(),
+				),
+			);
+			$ctx      = array(
+				'map'       => array( 'post' => array(), 'term' => array() ),
+				'addresses' => array( 'https://staging.example.com' => 'https://www.example.com' ),
+				'routes'    => null,
+				'now'       => 1700000000,
+				'users'     => array(),
+			);
+			$prepared = $w::target_of( $line, array( 'op' => 'create', 'live_ref' => null, 'as_draft' => false ), $ctx );
+			self::assertIsArray( $prepared, is_wp_error( $prepared ) ? $prepared->get_error_message() : '' );
+			$got = $w::precheck( $prepared, null, 1700000000 );
+			self::assertTrue( is_wp_error( $got ), 'Refused, not passed: ' . var_export( $got, true ) );
+			self::assertSame( 'post:lock_unread', $key( $got ), $got->get_error_message() );
+			self::assertStringContainsString( 'The object of the staging site carries a lock this version does not read.', $got->get_error_message() );
+			self::assertSame( array( 'name' => 'type_precheck', 'answer' => 'boolean' ), $hook( $got ) );
+			// The way back of the row of a post whose row is the one the step
+			// wrote: true from type_restore() refuses.
+			$db              = new SyncRunPostWpdb();
+			$db->rows[12]    = array(
+				'ID'                    => 12,
+				'post_author'           => '0',
+				'post_date'             => '2026-10-01 10:00:00',
+				'post_date_gmt'         => '2026-10-01 10:00:00',
+				'post_content'          => 'Hello.',
+				'post_title'            => 'Hello',
+				'post_excerpt'          => '',
+				'post_status'           => 'publish',
+				'comment_status'        => 'closed',
+				'ping_status'           => 'closed',
+				'post_password'         => '',
+				'post_name'             => 'hello',
+				'to_ping'               => '',
+				'pinged'                => '',
+				'post_modified'         => '2026-10-01 10:00:00',
+				'post_modified_gmt'     => '2026-10-01 10:00:00',
+				'post_content_filtered' => '',
+				'post_parent'           => '0',
+				'guid'                  => '',
+				'menu_order'            => '0',
+				'post_type'             => 'post',
+				'post_mime_type'        => '',
+				'comment_count'         => '0',
+			);
+			$GLOBALS['wpdb'] = $db;
+			$now             = $w::current( 12 );
+			self::assertIsArray( $now, is_wp_error( $now ) ? $now->get_error_message() : 'The post is read.' );
+			$backup               = $now['row'];
+			$backup['post_title'] = 'Before';
+			$got                  = $w::restore_row( 12, $backup, $w::row_hash( $backup ), $w::row_hash( $now['row'] ), 1800000000 );
+			self::assertTrue( is_wp_error( $got ), 'Refused, not put back: ' . var_export( $got, true ) );
+			self::assertSame( 'post:lock_unread', $key( $got ), $got->get_error_message() );
+			self::assertSame( array( 'name' => 'type_restore', 'answer' => 'boolean' ), $hook( $got ) );
+			// post_write(): the caches of the taxonomies of the subclass and
+			// what its hook names.
+			$GLOBALS['ab_test_cache_deletes'] = array();
+			$done                             = $w::post_write( 12 );
+			self::assertContains( 'ab_test_cache', $done, 'What the hook of the subclass names is emptied: ' . json_encode( $done ) );
+			self::assertContains( 'ab_test_taxonomy_relationships:12', $GLOBALS['ab_test_cache_deletes'], 'The caches of the terms of each taxonomy of the subclass: ' . json_encode( $GLOBALS['ab_test_cache_deletes'] ) );
+		} finally {
+			$GLOBALS['wpdb']        = $wpdb;
+			$GLOBALS['ab_test_can'] = $can;
+			if ( null === $deletes ) {
+				unset( $GLOBALS['ab_test_cache_deletes'] );
+			} else {
+				$GLOBALS['ab_test_cache_deletes'] = $deletes;
+			}
 		}
 	}
 }
