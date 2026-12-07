@@ -25,6 +25,7 @@ declare( strict_types = 1 );
 
 namespace AlphaBridge\Tests;
 
+use AB_MCP_Sync_Canon;
 use AB_MCP_Sync_Engine;
 use AB_MCP_Sync_Kinds;
 use AB_MCP_Sync_Push;
@@ -36,6 +37,8 @@ use ReflectionMethod;
 use ReflectionProperty;
 
 require_once dirname( __DIR__ ) . '/includes/sync/class-sync-push.php';
+require_once __DIR__ . '/sync-stubs.php';
+require_once __DIR__ . '/support/class-sync-run-option-wpdb.php';
 
 /** A writer of menus as another plugin may register it: none of the rules of the plan, so no exchange_lock() (T2-4). */
 final class MenuWriterWithoutExchangeLock {
@@ -219,5 +222,98 @@ final class SyncPlanLockTest extends TestCase {
 			$want[] = array( $n, 'menu', 'nav_menu', 'take_over', '', AB_MCP_Sync_Said::text( (string) $core['reason'] ) . ' (menu:position_exchange)', $core['stage'] );
 		}
 		self::assertSame( $want, array_map( static fn( array $one ): array => array( $one['n'], $one['kind'], $one['subtype'], $one['action'], $one['result'], $one['reason'], $one['stage'] ), $got['locked'] ), 'Both locked with the lock of the core.' );
+	}
+
+	/** The two answers of the class of this plugin to a type it does not write (T7-3): the rule of the plan and the target of a step. */
+	public static function refusals(): array {
+		return array(
+			'plan_lock()' => array( 'plan_lock' ),
+			'target_of()' => array( 'target_of' ),
+		);
+	}
+
+	/**
+	 * Prüft: (T7-3, Zweig 7, Z2) the class of this plugin, registered here
+	 * for wp_template, refuses the type by its own types (TYPES: post and
+	 * page): its rule plan_lock() locks the entry with the sentence of the
+	 * types and the stage Z8d, target_of() refuses the line with
+	 * post:other_kind. Every other check passes: the theme of the template
+	 * is the active one here (else post:theme_mismatch locks first) and the
+	 * line is complete (else post:content_missing refuses after the type).
+	 * Sonst: as soon as anyone registers the class of this plugin for a type
+	 * of Pro, this plugin alone would plan and write it.
+	 */
+	#[DataProvider( 'refusals' )]
+	public function testTheClassOfThisPluginRegisteredForATypeOfProRefusesItByItsTypes( string $rule ): void {
+		$wpdb    = $GLOBALS['wpdb'] ?? null;
+		$options = $GLOBALS['ab_test_options'];
+		$theme   = (string) get_stylesheet();
+		// The active theme, as WordPress and the option row name it.
+		$GLOBALS['wpdb']                          = new SyncRunOptionWpdb();
+		$GLOBALS['ab_test_options']['stylesheet'] = $theme;
+		try {
+			AB_MCP_Sync_Writers::reset();
+			self::assertTrue( AB_MCP_Sync_Writers::register( 'post', array( 'wp_template' ), 'AB_MCP_Sync_Post_Writer' ) );
+			$w = AB_MCP_Sync_Engine::writer( 'post', 'wp_template' );
+			self::assertSame( 'AB_MCP_Sync_Post_Writer', $w, 'The class of this plugin answers for wp_template here.' );
+			if ( 'plan_lock' === $rule ) {
+				$got = self::verdict( array( 'subtype' => 'wp_template', 'staging' => array( 'ref' => '12', 'identity' => array( 'post_type' => 'wp_template', 'post_name' => 'index', 'theme' => $theme ) ) ) );
+				self::assertSame(
+					array( 'The engine of the kind post writes the types post, page; the type wp_template waits for its field schema.', 'Z8d' ),
+					array( $got['locked']['reason'] ?? null, $got['locked']['stage'] ?? null ),
+					'Locked by the types of the class: ' . json_encode( $got )
+				);
+				return;
+			}
+			$row  = array(
+				'post_author'           => '0',
+				'post_date'             => '2026-10-01 10:00:00',
+				'post_date_gmt'         => '2026-10-01 10:00:00',
+				'post_content'          => 'Hello.',
+				'post_title'            => 'Index',
+				'post_excerpt'          => '',
+				'post_status'           => 'publish',
+				'comment_status'        => 'closed',
+				'ping_status'           => 'closed',
+				'post_password'         => '',
+				'post_name'             => 'index',
+				'post_content_filtered' => '',
+				'post_parent'           => '0',
+				'menu_order'            => '0',
+				'post_type'             => 'wp_template',
+				'post_mime_type'        => '',
+			);
+			$line = array(
+				'kind'     => 'post',
+				'ref'      => '12',
+				'identity' => array( 'post_type' => 'wp_template', 'post_name' => 'index', 'theme' => $theme ),
+				'status'   => 'z8',
+				'locks'    => array(),
+				'hash'     => str_repeat( 'a', 64 ),
+				'refs'     => array(),
+				'form'     => array(
+					'canon' => AB_MCP_Sync_Canon::VERSION,
+					'kind'  => 'post',
+					'row'   => array( 'post_status' => 'publish', 'post_title' => 'Index' ),
+					'meta'  => array(),
+					'terms' => array( '~set' => array() ),
+				),
+				'content'  => array( 'row' => $row, 'meta' => array(), 'terms' => array( array( 'name' => $theme, 'slug' => $theme, 'taxonomy' => 'wp_theme', 'term_id' => 4, 'term_order' => 0 ) ) ),
+			);
+			$ctx  = array(
+				'map'       => array( 'post' => array(), 'term' => array() ),
+				'addresses' => array( 'https://staging.example.com' => 'https://www.example.com' ),
+				'routes'    => null,
+				'now'       => 1700000000,
+				'users'     => array(),
+			);
+			$got  = $w::target_of( $line, array( 'op' => 'update', 'live_ref' => '34', 'as_draft' => false ), $ctx );
+			self::assertTrue( is_wp_error( $got ), 'Refused, not prepared: ' . ( is_array( $got ) ? 'a target of type ' . ( $got['type'] ?? '?' ) : gettype( $got ) ) );
+			self::assertSame( 'ab_mcp_sync_locked', $got->get_error_code(), $got->get_error_message() );
+			self::assertSame( 'post:other_kind', $got->get_error_data()['lock']['key'] ?? null, $got->get_error_message() );
+		} finally {
+			$GLOBALS['wpdb']            = $wpdb;
+			$GLOBALS['ab_test_options'] = $options;
+		}
 	}
 }

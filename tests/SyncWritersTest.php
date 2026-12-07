@@ -412,4 +412,24 @@ final class SyncWritersTest extends TestCase {
 		}
 		return $text;
 	}
+
+	/**
+	 * Prüft: (T7-1, Zweig 7) as the engine loads, post is registered by its
+	 * subtypes post and page, never whole: writer( 'post', 'post' ) and
+	 * writer( 'post', 'page' ) are the class of this plugin,
+	 * writer( 'post', 'wp_template' ) and writer( 'post', '' ) are null, and
+	 * whole( 'post' ) is null.
+	 * Sonst: with post registered whole, the class of this plugin would answer
+	 * for every type of the kind post, also for the five types it no longer
+	 * writes, and the core would refuse Pro's registration of them by
+	 * subtype (ab_mcp_sync_writer_whole).
+	 */
+	public function testPostIsRegisteredBySubtypeAndNeverWhole(): void {
+		$this->restore();
+		self::assertSame( self::PW, AB_MCP_Sync_Engine::writer( 'post', 'post' ), 'post' );
+		self::assertSame( self::PW, AB_MCP_Sync_Engine::writer( 'post', 'page' ), 'page' );
+		self::assertNull( AB_MCP_Sync_Engine::writer( 'post', 'wp_template' ), 'a type of Pro: no writer of this plugin' );
+		self::assertNull( AB_MCP_Sync_Engine::writer( 'post', '' ), 'no subtype: no whole kind answers' );
+		self::assertNull( AB_MCP_Sync_Writers::whole( 'post' ), 'post is never registered whole' );
+	}
 }
