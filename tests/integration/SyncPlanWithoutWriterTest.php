@@ -697,10 +697,12 @@ final class SyncPlanWithoutWriterTest extends TestCase {
 				'parts'  => array(),
 			);
 			self::assertTrue( AB_MCP_Sync_Run::update_step( $run_id, (int) $step['seq'], array( 'parts' => $journal, 'result' => array( 'live_ref' => $ref ) ), 'done' ) );
+			// Kind, reference and subtype in the order of the stored result
+			// (AB_MCP_Sync_Canon::encode() writes the keys of a step sorted).
 			$skipped[] = array(
 				'kind'    => $journal['object']['kind'],
-				'subtype' => 'term' === $what ? 'category' : '',
 				'ref'     => $ref,
+				'subtype' => 'term' === $what ? 'category' : '',
 			);
 		}
 		self::assertNull( AB_MCP_Sync_Engine::writer( 'term', 'category' ), 'No writer of term here.' );

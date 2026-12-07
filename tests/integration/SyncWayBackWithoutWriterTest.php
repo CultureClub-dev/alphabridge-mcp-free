@@ -101,6 +101,19 @@ final class SyncWayBackWithoutWriterTestMenuItemWriter {
  */
 final class SyncWayBackWithoutWriterTestNavigationWriter extends \AB_MCP_Sync_Post_Writer {
 	const TYPES = array( 'wp_navigation' );
+
+	/**
+	 * The rank of a navigation in the order of the plan, as Pro's writer
+	 * gives it (Zweig 7, T5: the core asks the rule plan_rank(), it names
+	 * no type): last where nothing orders it otherwise.
+	 *
+	 * @param array $item An item of the plan.
+	 * @return int
+	 */
+	public static function plan_rank( array $item ) {
+		unset( $item );
+		return 1;
+	}
 }
 
 final class SyncWayBackWithoutWriterTest extends TestCase {
