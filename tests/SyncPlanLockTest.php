@@ -37,6 +37,9 @@ use ReflectionMethod;
 use ReflectionProperty;
 
 require_once dirname( __DIR__ ) . '/includes/sync/class-sync-push.php';
+// post_write() empties the page cache only where the class is loaded: the
+// test of the hook type_post_write() reads which (Codex round 7.1).
+require_once dirname( __DIR__ ) . '/includes/class-page-cache.php';
 require_once __DIR__ . '/sync-stubs.php';
 require_once __DIR__ . '/sync-run-stubs.php';
 require_once __DIR__ . '/support/class-sync-run-option-wpdb.php';
@@ -102,6 +105,36 @@ final class PostWriterWithHooksOutOfContract extends \AB_MCP_Sync_Post_Writer {
 	}
 }
 
+/**
+ * A subclass of the post writer as Pro has one (Zweig 7 of the move), whose
+ * hooks answer what a test sets (Codex round 7.1, the one check of the
+ * contract of the four hooks): a hook without an answer set answers as in
+ * this plugin. What a hook answered is kept for the test.
+ */
+final class PostWriterWithHookAnswers extends \AB_MCP_Sync_Post_Writer {
+	/** @var array<string,callable> Hook => what it answers, from the arguments of the hook. */
+	public static $answers = array();
+
+	/** @var array<string,mixed> Hook => what it answered last. */
+	public static $gave = array();
+
+	protected static function type_plan_lock( array $entry, callable $lock ) {
+		return isset( self::$answers['type_plan_lock'] ) ? self::$gave['type_plan_lock'] = ( self::$answers['type_plan_lock'] )( $entry, $lock ) : parent::type_plan_lock( $entry, $lock );
+	}
+
+	protected static function type_precheck( array $prepared, $live_id, $live, $current ) {
+		return isset( self::$answers['type_precheck'] ) ? self::$gave['type_precheck'] = ( self::$answers['type_precheck'] )() : parent::type_precheck( $prepared, $live_id, $live, $current );
+	}
+
+	protected static function type_restore( $live_id, array $backup, array $current ) {
+		return isset( self::$answers['type_restore'] ) ? self::$gave['type_restore'] = ( self::$answers['type_restore'] )() : parent::type_restore( $live_id, $backup, $current );
+	}
+
+	protected static function type_post_write( $type ) {
+		return isset( self::$answers['type_post_write'] ) ? self::$gave['type_post_write'] = ( self::$answers['type_post_write'] )() : parent::type_post_write( $type );
+	}
+}
+
 final class SyncPlanLockTest extends TestCase {
 
 	/** The overrides of an entry of an object new on the staging site. */
@@ -116,6 +149,8 @@ final class SyncPlanLockTest extends TestCase {
 
 	protected function tearDown(): void {
 		( new ReflectionProperty( AB_MCP_Sync_Writers::class, 'writers' ) )->setValue( null, $this->kept );
+		PostWriterWithHookAnswers::$answers = array();
+		PostWriterWithHookAnswers::$gave    = array();
 	}
 
 	/** What verdict() makes of a page changed on the staging site (SyncRunTest::entry()) with $over. */
@@ -498,6 +533,332 @@ final class SyncPlanLockTest extends TestCase {
 			} else {
 				$GLOBALS['ab_test_cache_deletes'] = $deletes;
 			}
+		}
+	}
+
+	/** The post 12 here as SyncRunPostWpdb keeps it: what the way back of the row and post_write() read. */
+	private static function stored_post(): array {
+		return array(
+			'ID'                    => 12,
+			'post_author'           => '0',
+			'post_date'             => '2026-10-01 10:00:00',
+			'post_date_gmt'         => '2026-10-01 10:00:00',
+			'post_content'          => 'Hello.',
+			'post_title'            => 'Hello',
+			'post_excerpt'          => '',
+			'post_status'           => 'publish',
+			'comment_status'        => 'closed',
+			'ping_status'           => 'closed',
+			'post_password'         => '',
+			'post_name'             => 'hello',
+			'to_ping'               => '',
+			'pinged'                => '',
+			'post_modified'         => '2026-10-01 10:00:00',
+			'post_modified_gmt'     => '2026-10-01 10:00:00',
+			'post_content_filtered' => '',
+			'post_parent'           => '0',
+			'guid'                  => '',
+			'menu_order'            => '0',
+			'post_type'             => 'post',
+			'post_mime_type'        => '',
+			'comment_count'         => '0',
+		);
+	}
+
+	/** The target of a new page, complete (target_of() of the class $w): what precheck() is asked with. */
+	private static function new_page( string $w ): array {
+		$line     = array(
+			'kind'     => 'post',
+			'ref'      => '12',
+			'identity' => array( 'post_type' => 'page', 'post_name' => 'about', 'theme' => '' ),
+			'status'   => 'z8',
+			'locks'    => array(),
+			'hash'     => str_repeat( 'a', 64 ),
+			'refs'     => array(),
+			'form'     => array(
+				'canon' => AB_MCP_Sync_Canon::VERSION,
+				'kind'  => 'post',
+				'row'   => array( 'post_status' => 'publish', 'post_title' => 'About' ),
+				'meta'  => array(),
+				'terms' => array( '~set' => array() ),
+			),
+			'content'  => array(
+				'row'   => array(
+					'post_author'           => '0',
+					'post_date'             => '2026-10-01 10:00:00',
+					'post_date_gmt'         => '2026-10-01 10:00:00',
+					'post_content'          => 'Hello.',
+					'post_title'            => 'About',
+					'post_excerpt'          => '',
+					'post_status'           => 'publish',
+					'comment_status'        => 'closed',
+					'ping_status'           => 'closed',
+					'post_password'         => '',
+					'post_name'             => 'about',
+					'post_content_filtered' => '',
+					'post_parent'           => '0',
+					'menu_order'            => '0',
+					'post_type'             => 'page',
+					'post_mime_type'        => '',
+				),
+				'meta'  => array(),
+				'terms' => array(),
+			),
+		);
+		$ctx      = array(
+			'map'       => array( 'post' => array(), 'term' => array() ),
+			'addresses' => array( 'https://staging.example.com' => 'https://www.example.com' ),
+			'routes'    => null,
+			'now'       => 1700000000,
+			'users'     => array(),
+		);
+		$prepared = $w::target_of( $line, array( 'op' => 'create', 'live_ref' => null, 'as_draft' => false ), $ctx );
+		self::assertIsArray( $prepared, is_wp_error( $prepared ) ? $prepared->get_error_message() : 'The target of the new page.' );
+		return $prepared;
+	}
+
+	/**
+	 * Case => what the hook type_plan_lock() answers, from the entry and the
+	 * lock of verdict(), and the type of that answer where it is outside the
+	 * contract (null: a lock as verdict() makes it, the answer as it is).
+	 */
+	public static function planLocks(): array {
+		$set     = static fn( string $field, $value ): \Closure => static function ( array $entry, callable $lock ) use ( $field, $value ) {
+			$held                     = $lock( 'Locked by the subclass.', 'Z8' );
+			$held['locked'][ $field ] = $value;
+			return $held;
+		};
+		$without = static fn( string $field ): \Closure => static function ( array $entry, callable $lock ) use ( $field ) {
+			$held = $lock( 'Locked by the subclass.', 'Z8' );
+			unset( $held['locked'][ $field ] );
+			return $held;
+		};
+		return array(
+			'a lock as verdict() makes it'      => array( static fn( array $entry, callable $lock ) => $lock( 'Locked by the subclass.', 'Z8' ), null ),
+			'a lock with the stage null'        => array( static fn( array $entry, callable $lock ) => $lock( 'Locked by the subclass.' ), null ),
+			'a lock without its fields (Codex)' => array( static fn() => array( 'locked' => array() ), 'array' ),
+			'a lock without its number'         => array( $without( 'n' ), 'array' ),
+			'a lock without its reason'         => array( $without( 'reason' ), 'array' ),
+			'a lock without its stage'          => array( $without( 'stage' ), 'array' ),
+			'a reason that is no text'          => array( $set( 'reason', 5 ), 'array' ),
+			'a stage that is no text'           => array( $set( 'stage', 8 ), 'array' ),
+			'a lock of another entry'           => array( $set( 'n', 2 ), 'array' ),
+			'a lock of another kind'            => array( $set( 'kind', 'term' ), 'array' ),
+			'a lock with a field more'          => array( $set( 'why', 'more' ), 'array' ),
+			'a lock beside an item'             => array( static fn( array $entry, callable $lock ) => $lock( 'Locked by the subclass.', 'Z8' ) + array( 'item' => array( 'n' => 1 ) ), 'array' ),
+			'an item of the plan'               => array( static fn() => array( 'item' => array( 'n' => 1, 'kind' => 'post', 'op' => 'update' ) ), 'array' ),
+			'locked as a text'                  => array( static fn() => array( 'locked' => 'Locked.' ), 'array' ),
+			'true'                              => array( static fn() => true, 'boolean' ),
+			'a text'                            => array( static fn() => 'Locked.', 'string' ),
+		);
+	}
+
+	/**
+	 * Prüft: (Codex round 7.1, KLEIN 1; Zweig 7 of the move, the one check of
+	 * the contract of the four hooks) plan_lock() takes from the hook
+	 * type_plan_lock() of a subclass null or a lock as verdict() makes it
+	 * ($lock: its fields, their types, this entry), as it is; any other
+	 * answer, a lock without its fields first, locks the entry with the
+	 * sentence of post:lock_unread as a lock of this entry, and its field
+	 * hook names the hook and the type of the answer.
+	 * Sonst: a lock without its number, reason or stage, or one of another
+	 * entry, would stand in the plan as the subclass gave it.
+	 */
+	#[DataProvider( 'planLocks' )]
+	public function testThePlanTakesFromTheHookOfASubclassOnlyALockAsTheCoreMakesIt( \Closure $answer, ?string $type ): void {
+		AB_MCP_Sync_Writers::reset();
+		self::assertTrue( AB_MCP_Sync_Writers::register( 'post', array( 'page' ), PostWriterWithHookAnswers::class ) );
+		PostWriterWithHookAnswers::$answers['type_plan_lock'] = $answer;
+		$got = self::verdict( array() );
+		self::assertArrayHasKey( 'type_plan_lock', PostWriterWithHookAnswers::$gave, 'The hook of the subclass is asked.' );
+		if ( null === $type ) {
+			self::assertSame( PostWriterWithHookAnswers::$gave['type_plan_lock'], $got, 'A lock as verdict() makes it is the answer, as it is.' );
+			return;
+		}
+		self::assertIsArray( $got, 'An answer of the plan: ' . gettype( $got ) );
+		self::assertSame( array( 'locked' ), array_keys( $got ), 'Locked, and nothing beside: ' . json_encode( $got ) );
+		self::assertSame( array( 1, 'post', 'page', 'take_over', 'changed_on_staging' ), array( $got['locked']['n'] ?? null, $got['locked']['kind'] ?? null, $got['locked']['subtype'] ?? null, $got['locked']['action'] ?? null, $got['locked']['result'] ?? null ), 'The lock of this entry: ' . json_encode( $got ) );
+		self::assertStringContainsString( '(post:lock_unread, from ', (string) ( $got['locked']['reason'] ?? '' ) );
+		self::assertStringContainsString( 'The object of the staging site carries a lock this version does not read.', (string) ( $got['locked']['reason'] ?? '' ) );
+		self::assertSame( AB_MCP_Sync_Kinds::lock( 'post', 'lock_unread' )['stage'], $got['locked']['stage'] ?? null, 'The stage of post:lock_unread.' );
+		self::assertSame( array( 'name' => 'type_plan_lock', 'answer' => $type ), $got['locked']['hook'] ?? null, 'The hook and the type of its answer.' );
+	}
+
+	/**
+	 * Case => what the hook type_precheck() answers, and the type of that
+	 * answer where it is outside the contract (null: a refusal, the answer
+	 * as it is).
+	 */
+	public static function prechecks(): array {
+		return array(
+			'a refusal'                    => array( static fn() => new \WP_Error( 'ab_mcp_sync_locked', 'Refused by the subclass.' ), null ),
+			'true (Codex)'                 => array( static fn() => true, 'boolean' ),
+			'false'                        => array( static fn() => false, 'boolean' ),
+			'a text'                       => array( static fn() => 'Refused.', 'string' ),
+			'a number'                     => array( static fn() => 0, 'integer' ),
+			'a lock of the plan'           => array( static fn() => array( 'locked' => array( 'reason' => 'Refused.' ) ), 'array' ),
+			'an object that is no refusal' => array( static fn() => new \stdClass(), 'object' ),
+		);
+	}
+
+	/**
+	 * Prüft: (Codex round 7.1; Zweig 7 of the move, the one check of the
+	 * contract of the four hooks) precheck() takes from the hook
+	 * type_precheck() of a subclass null or a WP_Error, the refusal as it
+	 * is; any other answer, true first, refuses with post:lock_unread and the
+	 * sentence of a lock this version does not read, and the data of the
+	 * refusal name the hook and the type of the answer.
+	 * Sonst: a subclass whose hook answers true or a lock of the plan would
+	 * pass the check before the first part.
+	 */
+	#[DataProvider( 'prechecks' )]
+	public function testTheCheckBeforeTheFirstPartTakesFromTheHookOfASubclassOnlyNullOrARefusal( \Closure $answer, ?string $type ): void {
+		$wpdb = $GLOBALS['wpdb'] ?? null;
+		$can  = $GLOBALS['ab_test_can'] ?? null;
+		$GLOBALS['wpdb']        = new SyncRunOptionWpdb();
+		$GLOBALS['ab_test_can'] = static fn(): bool => true;
+		try {
+			$w        = PostWriterWithHookAnswers::class;
+			$prepared = self::new_page( $w );
+			PostWriterWithHookAnswers::$answers['type_precheck'] = $answer;
+			$got = $w::precheck( $prepared, null, 1700000000 );
+			self::assertArrayHasKey( 'type_precheck', PostWriterWithHookAnswers::$gave, 'The hook of the subclass is asked.' );
+			if ( null === $type ) {
+				self::assertSame( PostWriterWithHookAnswers::$gave['type_precheck'], $got, 'The refusal of the hook is the answer, as it is.' );
+				return;
+			}
+			self::assertTrue( is_wp_error( $got ), 'Refused, not passed: ' . var_export( $got, true ) );
+			self::assertSame( 'post:lock_unread', $got->get_error_data()['lock']['key'] ?? null, $got->get_error_message() );
+			self::assertStringContainsString( 'The object of the staging site carries a lock this version does not read.', $got->get_error_message() );
+			self::assertSame( array( 'name' => 'type_precheck', 'answer' => $type ), $got->get_error_data()['hook'] ?? null, 'The hook and the type of its answer.' );
+		} finally {
+			$GLOBALS['wpdb']        = $wpdb;
+			$GLOBALS['ab_test_can'] = $can;
+		}
+	}
+
+	/**
+	 * Case => what the hook type_restore() answers, the type of that answer
+	 * where it is outside the contract (null: a state that leaves the row,
+	 * the answer as it is), and the state the data name where the way back
+	 * does not leave the row in it.
+	 */
+	public static function restores(): array {
+		return array(
+			'left with its note'         => array( array( 'state' => 'left', 'note' => 'Left by the subclass.' ), null, null ),
+			'check_needed with its note' => array( array( 'state' => 'check_needed', 'note' => 'Check needed, said the subclass.' ), null, null ),
+			'restored (Codex)'           => array( array( 'state' => 'restored', 'note' => 'ok' ), 'array', 'restored' ),
+			'unchanged'                  => array( array( 'state' => 'unchanged' ), 'array', 'unchanged' ),
+			'left without its note'      => array( array( 'state' => 'left' ), 'array', null ),
+			'left with an empty note'    => array( array( 'state' => 'left', 'note' => '' ), 'array', null ),
+			'a note that is no text'     => array( array( 'state' => 'check_needed', 'note' => 5 ), 'array', null ),
+			'a state that is no text'    => array( array( 'state' => 1, 'note' => 'Left.' ), 'array', null ),
+			'left with a field more'     => array( array( 'state' => 'left', 'note' => 'Left.', 'value_before' => 'x' ), 'array', null ),
+			'true'                       => array( true, 'boolean', null ),
+			'a text'                     => array( 'left', 'string', null ),
+		);
+	}
+
+	/**
+	 * Prüft: (Codex round 7.1, HOCH 1; Zweig 7 of the move, the one check of
+	 * the contract of the four hooks) restore_row() takes from the hook
+	 * type_restore() of a subclass null or a state that leaves the row (left
+	 * or check_needed) with its note, a text, as it is; any other answer, the
+	 * state restored first, refuses with post:lock_unread, the data of the
+	 * refusal name the hook, the type of the answer and a state the way back
+	 * does not leave the row in, and nothing is put back.
+	 * Sonst: a subclass whose hook answers restored would have the row named
+	 * put back while it still holds the value of the run.
+	 */
+	#[DataProvider( 'restores' )]
+	public function testTheWayBackOfTheRowTakesFromTheHookOfASubclassOnlyAStateThatLeavesTheRow( $answer, ?string $type, ?string $state ): void {
+		$wpdb    = $GLOBALS['wpdb'] ?? null;
+		$updated = array_key_exists( 'ab_test_updated', $GLOBALS ) ? $GLOBALS['ab_test_updated'] : null;
+		$db           = new SyncRunPostWpdb();
+		$db->rows[12] = self::stored_post();
+		$GLOBALS['wpdb']            = $db;
+		$GLOBALS['ab_test_updated'] = array();
+		try {
+			$w   = PostWriterWithHookAnswers::class;
+			$now = $w::current( 12 );
+			self::assertIsArray( $now, is_wp_error( $now ) ? $now->get_error_message() : 'The post is read.' );
+			// The row is the one the step wrote: the way back would put it back.
+			$backup               = $now['row'];
+			$backup['post_title'] = 'Before';
+			PostWriterWithHookAnswers::$answers['type_restore'] = static fn() => $answer;
+			$got = $w::restore_row( 12, $backup, $w::row_hash( $backup ), $w::row_hash( $now['row'] ), 1800000000 );
+			self::assertArrayHasKey( 'type_restore', PostWriterWithHookAnswers::$gave, 'The hook of the subclass is asked.' );
+			self::assertSame( array(), $GLOBALS['ab_test_updated'], 'Nothing is put back.' );
+			if ( null === $type ) {
+				self::assertSame( $answer, $got, 'What the hook leaves the row in is the answer, as it is.' );
+				return;
+			}
+			self::assertTrue( is_wp_error( $got ), 'Refused, not put back: ' . var_export( $got, true ) );
+			self::assertSame( 'post:lock_unread', $got->get_error_data()['lock']['key'] ?? null, $got->get_error_message() );
+			self::assertStringContainsString( 'The object of the staging site carries a lock this version does not read.', $got->get_error_message() );
+			$hook = array( 'name' => 'type_restore', 'answer' => $type ) + ( null === $state ? array() : array( 'state' => $state ) );
+			self::assertSame( $hook, $got->get_error_data()['hook'] ?? null, 'The hook, the type of its answer and a state the way back does not leave the row in.' );
+		} finally {
+			$GLOBALS['wpdb'] = $wpdb;
+			if ( null === $updated ) {
+				unset( $GLOBALS['ab_test_updated'] );
+			} else {
+				$GLOBALS['ab_test_updated'] = $updated;
+			}
+		}
+	}
+
+	/**
+	 * Case => what the hook type_post_write() answers, whether the page
+	 * cache of the whole site goes, and whether what the answer names is
+	 * taken (an answer in the contract only).
+	 */
+	public static function postWrites(): array {
+		return array(
+			'the post'           => array( array( 'done' => array( 'ab_test_cache' ), 'whole' => false ), false, true ),
+			'the whole site'     => array( array( 'done' => array( 'ab_test_cache' ), 'whole' => true ), true, true ),
+			'whole as 1 (Codex)' => array( array( 'done' => array( 'ab_test_cache' ), 'whole' => 1 ), true, false ),
+			'whole as a text'    => array( array( 'done' => array( 'ab_test_cache' ), 'whole' => 'yes' ), true, false ),
+			'without whole'      => array( array( 'done' => array( 'ab_test_cache' ) ), true, false ),
+			'without done'       => array( array( 'whole' => false ), true, false ),
+			'done as a text'     => array( array( 'done' => 'ab_test_cache', 'whole' => false ), true, false ),
+			'done with a number' => array( array( 'done' => array( 'ab_test_cache', 1 ), 'whole' => false ), true, false ),
+			'done not a list'    => array( array( 'done' => array( 'cache' => 'ab_test_cache' ), 'whole' => false ), true, false ),
+			'a field more'       => array( array( 'done' => array( 'ab_test_cache' ), 'whole' => false, 'purge' => 'posts' ), true, false ),
+			'null'               => array( null, true, false ),
+			'true'               => array( true, true, false ),
+		);
+	}
+
+	/**
+	 * Prüft: (Codex round 7.1, MITTEL 1; Zweig 7 of the move, the one check
+	 * of the contract of the four hooks) post_write() takes from the hook
+	 * type_post_write() of a subclass what it emptied, a list of strings,
+	 * and whether the page cache of the whole site goes, a bool; any other
+	 * answer, whole as 1 first, is not taken, and the page cache of the
+	 * whole site goes, as a precaution.
+	 * Sonst: the global styles of a subclass answering whole as 1 would empty
+	 * the page cache of the post alone, and other pages would show the old
+	 * styles.
+	 */
+	#[DataProvider( 'postWrites' )]
+	public function testPostWriteTakesFromTheHookOfASubclassOnlyItsContractElseEmptiesThePageCacheOfTheWholeSite( $answer, bool $site, bool $named ): void {
+		$wpdb         = $GLOBALS['wpdb'] ?? null;
+		$db           = new SyncRunPostWpdb();
+		$db->rows[12] = self::stored_post();
+		$GLOBALS['wpdb'] = $db;
+		try {
+			PostWriterWithHookAnswers::$answers['type_post_write'] = static fn() => $answer;
+			try {
+				$done = PostWriterWithHookAnswers::post_write( 12 );
+			} catch ( \TypeError $e ) {
+				self::fail( 'post_write() took the answer of the hook as it is and broke on it: ' . $e->getMessage() );
+			}
+			self::assertArrayHasKey( 'type_post_write', PostWriterWithHookAnswers::$gave, 'The hook of the subclass is asked.' );
+			self::assertSame( array( $site, ! $site ), array( in_array( 'page_cache_site', $done, true ), in_array( 'page_cache', $done, true ) ), 'The page cache of the whole site (or of the post): ' . json_encode( $done ) );
+			self::assertSame( $named, in_array( 'ab_test_cache', $done, true ), 'What the hook names, taken from an answer in its contract only: ' . json_encode( $done ) );
+		} finally {
+			$GLOBALS['wpdb'] = $wpdb;
 		}
 	}
 }

@@ -89,7 +89,15 @@
  * (g71-haken-*). A subclass of a test holds them (SyncPlanLockTest, whose
  * hooks answer outside their contract; SyncRunTest, the types and
  * taxonomies of Pro); in this plugin alone, static:: and self:: give the
- * same and the hooks are empty.
+ * same and the hooks are empty. The one check of the contract of the four
+ * hooks (hook_breach(), Codex round 7.1): the lock of the plan as verdict()
+ * makes it, a refusal before the first part, a state that leaves the row on
+ * the way back, and the answer of post_write() with whole a bool
+ * (g71-vertrag-plan-lock, -precheck, -restore, -post-write); post_write()
+ * empties the page cache of the whole site after an answer outside the
+ * contract (g71-vertrag-ganze-site); the refusal of the way back names the
+ * state (g71-vertrag-zustand). Each held by a test of SyncPlanLockTest at a
+ * subclass whose hooks answer what the test sets.
  *
  * Held by the unit suite (SyncWritersTest, SyncWriterOfTest, SyncPlanLockTest,
  * SyncPlanRulesTest, SyncRunTest), n-nc-854 by the integration suite (SyncContentTest),
@@ -471,7 +479,7 @@ return array(
 		'id'      => 'naht/g71-haken-post-write',
 		'clause'  => 'post_write(): the hook type_post_write() of the class the core asks is asked (P-T4b-3)',
 		'file'    => $pw,
-		'search'  => "\t\t\$extra = array_merge( array( 'done' => array(), 'whole' => false ), (array) static::type_post_write( \$type ) );",
+		'search'  => "\t\t\$extra = static::type_post_write( \$type );",
 		'replace' => "\t\t\$extra = array( 'done' => array(), 'whole' => false );",
 		'run'     => $plt( 'testAnAnswerOfAHookOfASubclassOutsideItsContractRefusesAndEachHookIsAskedOfTheSubclass' ),
 		'expect'  => '/testAnAnswerOfAHookOfASubclassOutsideItsContractRefusesAndEachHookIsAskedOfTheSubclass/',
@@ -484,5 +492,59 @@ return array(
 		'replace' => "\t\t\$held = null;",
 		'run'     => $plt( 'testAnAnswerOfAHookOfASubclassOutsideItsContractRefusesAndEachHookIsAskedOfTheSubclass' ),
 		'expect'  => '/testAnAnswerOfAHookOfASubclassOutsideItsContractRefusesAndEachHookIsAskedOfTheSubclass/',
+	),
+	array(
+		'id'      => 'naht/g71-vertrag-plan-lock',
+		'clause'  => 'hook_breach(): type_plan_lock() is taken only as a lock as verdict() makes it, not as any array with locked (Codex round 7.1, KLEIN 1)',
+		'file'    => $pw,
+		'search'  => "\t\t\t\$kept   = null === \$answer || ( null !== \$lock && ",
+		'replace' => "\t\t\t\$kept   = null === \$answer || is_array( \$answer['locked'] ?? null ) || ( null !== \$lock && ",
+		'run'     => $plt( 'testThePlanTakesFromTheHookOfASubclassOnlyALockAsTheCoreMakesIt' ),
+		'expect'  => '/testThePlanTakesFromTheHookOfASubclassOnlyALockAsTheCoreMakesIt/',
+	),
+	array(
+		'id'      => 'naht/g71-vertrag-precheck',
+		'clause'  => 'hook_breach(): type_precheck() is taken only as null or a WP_Error (Codex round 7.1)',
+		'file'    => $pw,
+		'search'  => "\t\t\t\$kept = null === \$answer || is_wp_error( \$answer );",
+		'replace' => "\t\t\t\$kept = true;",
+		'run'     => $plt( 'testTheCheckBeforeTheFirstPartTakesFromTheHookOfASubclassOnlyNullOrARefusal' ),
+		'expect'  => '/testTheCheckBeforeTheFirstPartTakesFromTheHookOfASubclassOnlyNullOrARefusal/',
+	),
+	array(
+		'id'      => 'naht/g71-vertrag-restore',
+		'clause'  => 'hook_breach(): type_restore() is taken only with a state that leaves the row (left, check_needed) and its note, not restored (Codex round 7.1, HOCH 1)',
+		'file'    => $pw,
+		'search'  => "&& in_array( \$answer['state'], \$leaves, true ) && is_string( \$answer['note'] ) && '' !== \$answer['note'] );",
+		'replace' => "&& is_string( \$answer['state'] ) && is_string( \$answer['note'] ) );",
+		'run'     => $plt( 'testTheWayBackOfTheRowTakesFromTheHookOfASubclassOnlyAStateThatLeavesTheRow' ),
+		'expect'  => '/testTheWayBackOfTheRowTakesFromTheHookOfASubclassOnlyAStateThatLeavesTheRow/',
+	),
+	array(
+		'id'      => 'naht/g71-vertrag-post-write',
+		'clause'  => 'hook_breach(): type_post_write() is taken only with whole a bool (Codex round 7.1, MITTEL 1)',
+		'file'    => $pw,
+		'search'  => "&& array_filter( \$answer['done'], 'is_string' ) === \$answer['done'] && is_bool( \$answer['whole'] );",
+		'replace' => "&& array_filter( \$answer['done'], 'is_string' ) === \$answer['done'];",
+		'run'     => $plt( 'testPostWriteTakesFromTheHookOfASubclassOnlyItsContractElseEmptiesThePageCacheOfTheWholeSite' ),
+		'expect'  => '/testPostWriteTakesFromTheHookOfASubclassOnlyItsContractElseEmptiesThePageCacheOfTheWholeSite/',
+	),
+	array(
+		'id'      => 'naht/g71-vertrag-ganze-site',
+		'clause'  => 'post_write(): an answer of type_post_write() outside its contract empties the page cache of the whole site (Codex round 7.1, MITTEL 1)',
+		'file'    => $pw,
+		'search'  => "\t\t\t// An answer outside the contract: every page, as a precaution.\n\t\t\t\$extra = array(\n\t\t\t\t'done'  => array(),\n\t\t\t\t'whole' => true,",
+		'replace' => "\t\t\t// An answer outside the contract: every page, as a precaution.\n\t\t\t\$extra = array(\n\t\t\t\t'done'  => array(),\n\t\t\t\t'whole' => false,",
+		'run'     => $plt( 'testPostWriteTakesFromTheHookOfASubclassOnlyItsContractElseEmptiesThePageCacheOfTheWholeSite' ),
+		'expect'  => '/testPostWriteTakesFromTheHookOfASubclassOnlyItsContractElseEmptiesThePageCacheOfTheWholeSite/',
+	),
+	array(
+		'id'      => 'naht/g71-vertrag-zustand',
+		'clause'  => 'hook_breach(): the data of the refusal name a state the way back does not leave the row in (Codex round 7.1)',
+		'file'    => $pw,
+		'search'  => "\t\t\t\$breach['state'] = \$answer['state'];",
+		'replace' => "\t\t\tunset( \$breach['state'] );",
+		'run'     => $plt( 'testTheWayBackOfTheRowTakesFromTheHookOfASubclassOnlyAStateThatLeavesTheRow' ),
+		'expect'  => '/testTheWayBackOfTheRowTakesFromTheHookOfASubclassOnlyAStateThatLeavesTheRow/',
 	),
 );
