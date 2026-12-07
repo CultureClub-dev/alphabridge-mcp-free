@@ -2612,19 +2612,9 @@ final class AB_MCP_Sync_Engine {
 		if ( is_wp_error( $steps ) ) {
 			return $steps;
 		}
-		// The written objects with their kind: a post by its id, a term by
-		// term:<id> (two id spaces; branch 9), and their journal, by whose
-		// writer (writer_of(), with its subtype) they are emptied. One whose
-		// writer is gone takes the key post with the journal of a post, so key
-		// and writer match: the writer of post empties it (C1 of the seam).
-		$ids = array();
-		foreach ( $steps as $one ) {
-			if ( 'write' === $one['op'] && 'done' === $one['state'] && is_array( $one['result'] ) && isset( $one['result']['live_ref'] ) ) {
-				$kind  = is_array( $one['parts'] ) && isset( $one['parts']['object']['kind'] ) ? (string) $one['parts']['object']['kind'] : 'post';
-				$w     = self::writer_of( (array) $one['parts'] );
-				$ids[] = array( null === $w ? 'post' : $kind, self::live_of( $w, $one['result']['live_ref'] ), null === $w ? array() : (array) $one['parts'] );
-			}
-		}
+		// The written objects (written_objects()): emptied by the writer of
+		// their journal (C1 of the seam), or skipped and named where it is gone.
+		$ids = self::written_objects( $steps );
 		// In parts, within the work of the call, the cursor kept in the result
 		// of the step (as the check and the verification; GitHub Codex round 5
 		// on free#137, P2: before, every object in one call without a budget,
@@ -2633,21 +2623,27 @@ final class AB_MCP_Sync_Engine {
 		// the cursor stands at the first object not emptied yet; a request
 		// that ends between an emptying and its cursor empties those objects
 		// again, which changes nothing (a cache emptied twice is empty).
-		$result = is_array( $step['result'] ) && isset( $step['result']['cursor'] ) ? $step['result'] : array(
+		$result = is_array( $step['result'] ) && isset( $step['result']['cursor'] ) ? $step['result'] + array( 'skipped' => array() ) : array(
 			'cursor'  => 0,
 			'objects' => array(),
+			'skipped' => array(),
 		);
+		$with   = count( $ids ) - count( array_filter( array_column( $ids, 3 ) ) );
 		$count  = count( $ids );
 		for ( $i = (int) $result['cursor']; $i < $count; $i++ ) {
 			if ( $i > (int) $result['cursor'] && self::now() - $started > self::$work ) {
 				$result['cursor'] = $i;
 				AB_MCP_Sync_Run::update_step( (int) $run['run_id'], (int) $step['seq'], array( 'result' => $result ), 'planned' );
 				AB_MCP_Sync_Run::touch( (int) $run['run_id'] );
-				/* translators: 1: written objects whose caches were emptied so far, 2: all written objects. */
-				return array( 'next' => sprintf( _n( 'The caches of %1$d of %2$d written object were emptied within the work of this call.', 'The caches of %1$d of %2$d written objects were emptied within the work of this call.', $count, 'alphabridge-mcp' ), $i, $count ) . ' Call action=next again to go on with them.' );
+				/* translators: 1: written objects whose caches were emptied so far, 2: the written objects whose writer is active here. */
+				return array( 'next' => sprintf( _n( 'The caches of %1$d of %2$d written object were emptied within the work of this call.', 'The caches of %1$d of %2$d written objects were emptied within the work of this call.', $with, 'alphabridge-mcp' ), count( $result['objects'] ), $with ) . ' Call action=next again to go on with them.' );
 			}
 			list( $kind, $id, $journal ) = $ids[ $i ];
 			$w                           = self::writer_of( $journal );
+			if ( null === $w ) {
+				$result['skipped'][] = $ids[ $i ][3];
+				continue;
+			}
 			$result['objects'][ 'post' === $kind ? (string) $id : $kind . ':' . $id ] = $w::post_write( $id );
 		}
 		// The taxonomies of the writers registered, a kind whole or by
@@ -2666,10 +2662,53 @@ final class AB_MCP_Sync_Engine {
 		}
 		unset( $result['cursor'] );
 		/* translators: %d: number of written objects. */
-		$result['message'] = sprintf( _n( 'The caches of %d written object were emptied (post, meta and term caches, the builder caches, the page cache where a caching plugin is known).', 'The caches of %d written objects were emptied (post, meta and term caches, the builder caches, the page cache where a caching plugin is known).', count( $result['objects'] ), 'alphabridge-mcp' ), count( $result['objects'] ) );
+		$result['message'] = sprintf( _n( 'The caches of %d written object were emptied (post, meta and term caches, the builder caches, the page cache where a caching plugin is known).', 'The caches of %d written objects were emptied (post, meta and term caches, the builder caches, the page cache where a caching plugin is known).', count( $result['objects'] ), 'alphabridge-mcp' ), count( $result['objects'] ) ) . self::skipped_note( count( $result['skipped'] ) );
 		AB_MCP_Sync_Run::update_step( (int) $run['run_id'], (int) $step['seq'], array( 'state' => 'done', 'result' => $result ), 'planned' );
 		AB_MCP_Sync_Run::touch( (int) $run['run_id'] );
 		return array( 'next' => $result['message'] . ' Call action=next for the check of the run, which closes it.' );
+	}
+
+	/**
+	 * The written objects of a run for phase 7 (run_post()), in the order of
+	 * their steps: each with its kind, its id as its writer takes it (a post
+	 * by its id, a term by its id in the space of terms, the key term:<id>;
+	 * two id spaces, branch 9), its journal, by whose writer (writer_of(),
+	 * with its subtype) its caches are emptied, and, where no writer of this
+	 * installation writes it (Zweig 7, Z3: the writer of a kind gone after
+	 * the write), what phase 7 names of it instead: its kind and subtype as
+	 * the core reads them (unwritten()) and its reference raw, as stored (a
+	 * name stays a name); null where a writer writes it.
+	 *
+	 * @param array[] $steps The steps of the run.
+	 * @return array<int,array{0:string,1:int|string|null,2:array,3:array{kind:string,subtype:string,ref:mixed}|null}>
+	 */
+	private static function written_objects( array $steps ) {
+		$out = array();
+		foreach ( $steps as $one ) {
+			if ( 'write' === $one['op'] && 'done' === $one['state'] && is_array( $one['result'] ) && isset( $one['result']['live_ref'] ) ) {
+				$journal = (array) $one['parts'];
+				$skipped = self::unwritten( $journal );
+				$kind    = isset( $journal['object']['kind'] ) ? (string) $journal['object']['kind'] : 'post';
+				$out[]   = array( $kind, self::live_of( self::writer_of( $journal ), $one['result']['live_ref'] ), $journal, null === $skipped ? null : $skipped + array( 'ref' => $one['result']['live_ref'] ) );
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * The sentence on the written objects phase 7 skipped, for the message
+	 * of its result (run_post(); Zweig 7, V7-4, sentence A), with a space
+	 * before it; '' where it skipped none.
+	 *
+	 * @param int $n The written objects skipped.
+	 * @return string
+	 */
+	private static function skipped_note( $n ) {
+		if ( $n < 1 ) {
+			return '';
+		}
+		/* translators: %d: number of written objects phase 7 skipped. */
+		return ' ' . sprintf( _n( 'Phase 7 skipped %d written object whose writer is not active on this site; its kind, subtype and reference are in the result. Check that the plugin that writes this kind is active before the next push.', 'Phase 7 skipped %d written objects whose writer is not active on this site; their kind, subtype and reference are in the result. Check that the plugin that writes these kinds is active before the next push.', $n, 'alphabridge-mcp' ), $n );
 	}
 
 	/**

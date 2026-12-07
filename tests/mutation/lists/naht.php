@@ -102,7 +102,9 @@
  * Zweig 7, part T5: the order of the plan asks the rank of the writer of
  * each object (its rule plan_rank()), not the names of types
  * (g72-plan-rank, T7-5 in SyncRunTest, with a writer of the test whose
- * ranks turn the order of today round).
+ * ranks turn the order of today round); phase 7 skips and names a written
+ * object whose writer is gone, never empties it by a writer it does not
+ * have (g72-phase-sieben, T7-7 in SyncPlanWithoutWriterTest).
  *
  * Held by the unit suite (SyncWritersTest, SyncWriterOfTest, SyncPlanLockTest,
  * SyncPlanRulesTest, SyncRunTest), n-nc-854 by the integration suite (SyncContentTest),
@@ -560,5 +562,14 @@ return array(
 		'replace' => "\t\t\t\t\t\$rank = 0;",
 		'run'     => $srt( 'testThePlanIsOrderedByTheRankOfTheWriter' ),
 		'expect'  => '/testThePlanIsOrderedByTheRankOfTheWriter/',
+	),
+	array(
+		'id'      => 'naht/g72-phase-sieben',
+		'clause'  => 'run_post(): a written object without a writer is skipped and named, never emptied by a writer it does not have (T7-7, Zweig 7, T5)',
+		'file'    => $en,
+		'search'  => "\t\t\tif ( null === \$w ) {\n\t\t\t\t\$result['skipped'][] = \$ids[ \$i ][3];",
+		'replace' => "\t\t\tif ( false ) {\n\t\t\t\t\$result['skipped'][] = \$ids[ \$i ][3];",
+		'run'     => array( 'vendor/bin/phpunit', '--no-progress', '-c', 'tests/integration/phpunit.xml.dist', '--filter', '/[^A-Za-z0-9_]SyncPlanWithoutWriterTest::testPhaseSevenSkipsAndNamesAWrittenObjectWithoutAWriterAndCountsTheEmptiedApart( |$)/' ),
+		'expect'  => '/testPhaseSevenSkipsAndNamesAWrittenObjectWithoutAWriterAndCountsTheEmptiedApart/',
 	),
 );
