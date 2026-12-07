@@ -16,6 +16,10 @@
  * Branch 5, part 5.2: the writers of widget areas, of the additional CSS
  * and of core options (class-sync-widget-area-writer.php,
  * class-sync-css-writer.php, class-sync-option-writer.php).
+ * Branch 7, part T1: the notes of the way back of the post writer for a
+ * navigation and for the global styles (class-sync-post-writer.php), which
+ * left it with the block of its hook type_restore(); part T2 takes them to
+ * Pro.
  *
  * @package AlphaBridge_MCP
  */
@@ -234,4 +238,8 @@ return array(
 	'settings: %s',
 	// includes/sync/class-sync-widget-area-writer.php, includes/sync/class-sync-css-writer.php and includes/sync/class-sync-option-writer.php
 	'A %s has no status draft: leave it out of as_draft.',
+	// includes/sync/class-sync-post-writer.php
+	'Check needed: putting the navigation back would change which navigation WordPress shows where a navigation block has no menu of its own. %s Set the navigation by hand in the site editor.',
+	'Not put back: the backed-up global styles hold custom CSS the site editor refuses to save (post:css_markup), so the row is left as it is; its value before stands beside it (value_before). Set the styles by hand in the site editor.',
+	'Not put back: the backed-up global styles hold custom CSS the site editor refuses to save (post:css_markup). %s So the row is left as it is; its value before stands beside it (value_before). Set the styles by hand in the site editor.',
 );

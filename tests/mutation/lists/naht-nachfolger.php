@@ -44,6 +44,13 @@
  * by the integration suite (SyncTemplatesTest), the five of part 2a as well
  * (SyncMediaTest).
  *
+ * Branch 7 of the move, part T1: this plugin registers post by its subtypes
+ * post and page, so the core locks any other type with Z8d before the post
+ * writer is asked, and SyncRunTest no longer reaches the check of the types
+ * in plan_lock(). naht-nachfolger/lauf-plan-type is held since by the test
+ * that registers the class of this plugin for a type of Pro
+ * (SyncPlanLockTest, T7-3).
+ *
  * @package AlphaBridge_MCP
  */
 
@@ -63,8 +70,8 @@ return array(
 		'file'    => $pw,
 		'search'  => "\t\tif ( ! in_array( (string) ( \$entry['subtype'] ?? '' ), static::TYPES, true ) ) {",
 		'replace' => "\t\tif ( false ) {",
-		'run'     => $unit( 'SyncRunTest', 'testWhichEntryOfAReportIsAStepLockedOrNothing' ),
-		'expect'  => '/testWhichEntryOfAReportIsAStepLockedOrNothing/',
+		'run'     => $unit( 'SyncPlanLockTest', 'testTheClassOfThisPluginRegisteredForATypeOfProRefusesItByItsTypes' ),
+		'expect'  => '/testTheClassOfThisPluginRegisteredForATypeOfProRefusesItByItsTypes/',
 	),
 	array(
 		'id'      => 'naht-nachfolger/vorlagen-theme-plan',
