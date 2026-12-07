@@ -92,6 +92,17 @@ final class SyncWayBackWithoutWriterTestMenuWriter {
 final class SyncWayBackWithoutWriterTestMenuItemWriter {
 }
 
+/**
+ * The writer of the subtype wp_navigation in the case of the backups that
+ * are gone (Zweig 7 of the move): the class of this plugin writes posts and
+ * pages, the navigation a subclass in Pro. This subclass of this test adds
+ * the type and no rule: the case needs none (a navigation with links of its
+ * own, of no theme).
+ */
+final class SyncWayBackWithoutWriterTestNavigationWriter extends \AB_MCP_Sync_Post_Writer {
+	const TYPES = array( 'wp_navigation' );
+}
+
 final class SyncWayBackWithoutWriterTest extends TestCase {
 
 	/**
@@ -634,6 +645,8 @@ final class SyncWayBackWithoutWriterTest extends TestCase {
 		$nav  = self::both( array( array( 'op' => 'insert_post', 'args' => self::post( 'wp_navigation', 'hauptmenu', $link( 'Start' ) ), 'as' => 'wp_navigation' ) ) )['b']['wp_navigation'];
 		self::paired( self::staged() );
 		self::b( array( array( 'op' => 'insert_post', 'args' => self::post( 'post', 'fresh', self::para( 'Neu' ) ) ), array( 'op' => 'update_post', 'args' => array( 'ID' => $nav, 'post_content' => $link( 'Start' ) . $link( 'Kontakt' ) ) ) ) );
+		// The navigation by a writer of this test (its writer is in Pro).
+		self::assertTrue( AB_MCP_Sync_Writers::register( 'post', array( 'wp_navigation' ), SyncWayBackWithoutWriterTestNavigationWriter::class ) );
 		$report = self::report( self::staged() );
 		$run    = self::forward( self::args( $report, array( self::entry( $report, 'post', 'post', 'fresh' ), self::entry( $report, 'post', 'wp_navigation', 'hauptmenu' ) ) ) );
 		$plan   = self::gated( 'wp_site_revert', array( 'action' => 'plan', 'run_id' => $run ) );

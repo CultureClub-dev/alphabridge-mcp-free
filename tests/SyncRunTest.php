@@ -292,6 +292,20 @@ final class SyncRunFailingLogStream {
 	}
 }
 
+/**
+ * A writer of this test for the other core types of the kind post (Zweig 7
+ * of the move): the class of this plugin writes posts and pages, a subclass
+ * in Pro the other types. It carries the constants the target of a line
+ * asks through static:: (target_of(): the types, the taxonomies, those of
+ * the identity and those read by their names) as Pro has them, and no hook.
+ */
+final class SyncRunPostWriterOfTheCoreTypes extends AB_MCP_Sync_Post_Writer {
+	const TYPES               = array( 'post', 'page', 'wp_block', 'wp_template', 'wp_template_part', 'wp_global_styles', 'wp_navigation' );
+	const TAXONOMIES          = array( 'category', 'post_tag', 'post_format', 'wp_pattern_category', 'wp_theme', 'wp_template_part_area' );
+	const IDENTITY_TAXONOMIES = array( 'post_format', 'wp_theme', 'wp_template_part_area' );
+	const NAMED_TAXONOMIES    = array( 'wp_theme', 'wp_template_part_area' );
+}
+
 final class SyncRunTest extends TestCase {
 
 	use SyncTrustSites;
@@ -766,12 +780,13 @@ final class SyncRunTest extends TestCase {
 			),
 		);
 		self::assertSame( array( 'changed', 'gone', 'new' ), AB_MCP_Sync_Post_Writer::differing( $prepared, $current ), 'A key equal on both sides stays untouched; a credential and an excluded key are never written.' );
-		self::assertSame( array( 'post', 'page', 'wp_block', 'wp_template', 'wp_template_part', 'wp_global_styles', 'wp_navigation' ), AB_MCP_Sync_Post_Writer::TYPES, 'Branch 9b: every core type of the kind post.' );
-		self::assertSame( array( 'category', 'post_tag', 'post_format', 'wp_pattern_category', 'wp_theme', 'wp_template_part_area' ), AB_MCP_Sync_Post_Writer::TAXONOMIES );
-		self::assertSame( array( 'post_format', 'wp_theme', 'wp_template_part_area' ), AB_MCP_Sync_Post_Writer::IDENTITY_TAXONOMIES, 'By their slugs, as the canonical form names them.' );
-		self::assertSame( array( 'wp_theme', 'wp_template_part_area' ), AB_MCP_Sync_Post_Writer::NAMED_TAXONOMIES );
-		self::assertSame( array( 'wp_template', 'wp_template_part', 'wp_global_styles' ), AB_MCP_Sync_Post_Writer::THEMED );
-		self::assertSame( array( 'wp_block', 'wp_template', 'wp_template_part', 'wp_global_styles', 'wp_navigation' ), AB_MCP_Sync_Post_Writer::SITE_WIDE );
+		// Zweig 7 of the move: this class writes posts and pages; the other
+		// core types of the kind post, their taxonomies and the types of a
+		// theme or of the whole site are those of a subclass in Pro.
+		self::assertSame( array( 'post', 'page' ), AB_MCP_Sync_Post_Writer::TYPES, 'Posts and pages; the other core types of the kind post by a subclass.' );
+		self::assertSame( array( 'category', 'post_tag', 'post_format' ), AB_MCP_Sync_Post_Writer::TAXONOMIES );
+		self::assertSame( array( 'post_format' ), AB_MCP_Sync_Post_Writer::IDENTITY_TAXONOMIES, 'By its slug, as the canonical form names it.' );
+		self::assertSame( array(), AB_MCP_Sync_Post_Writer::NAMED_TAXONOMIES );
 		self::assertSame( array( '_wp_page_template', '_thumbnail_id' ), AB_MCP_Sync_Post_Writer::CORE_META );
 	}
 
@@ -877,11 +892,13 @@ final class SyncRunTest extends TestCase {
 	public function testWhatTheEngineOfThePostDoesNotCarryToItsEndIsRefusedWithItsLock(): void {
 		$ctx = self::ctx( array( 'post' => array( 7 => 70 ), 'term' => array( 3 => 30 ) ) );
 		// The five core types of branch 9b of Z8, locked with post:engine_type
-		// in branch 9: since branch 9b each has its target, and the lock is gone.
+		// in branch 9: since branch 9b each has its target, and the lock is gone;
+		// since Zweig 7 of the move by a subclass with their types (a writer of
+		// this test, SyncRunPostWriterOfTheCoreTypes).
 		foreach ( array( 'wp_block', 'wp_template', 'wp_template_part', 'wp_global_styles', 'wp_navigation' ) as $type ) {
 			$themed = in_array( $type, array( 'wp_template', 'wp_template_part', 'wp_global_styles' ), true );
 			$terms  = $themed ? array( array( 'name' => 'twentytwentyfive', 'slug' => 'twentytwentyfive', 'taxonomy' => 'wp_theme', 'term_id' => 4, 'term_order' => 0 ) ) : array();
-			$got    = AB_MCP_Sync_Post_Writer::target_of( self::line( array( 'post_type' => $type ), array(), $terms, array( 'identity' => array( 'post_type' => $type, 'post_name' => 'b', 'theme' => $themed ? 'twentytwentyfive' : '' ) ) ), self::item(), $ctx );
+			$got    = SyncRunPostWriterOfTheCoreTypes::target_of( self::line( array( 'post_type' => $type ), array(), $terms, array( 'identity' => array( 'post_type' => $type, 'post_name' => 'b', 'theme' => $themed ? 'twentytwentyfive' : '' ) ) ), self::item(), $ctx );
 			self::assertIsArray( $got, $type . ( is_wp_error( $got ) ? ': ' . $got->get_error_message() : '' ) );
 			self::assertSame( $type, $got['type'] );
 			self::assertSame( $themed ? array( 'wp_theme' => array( 'twentytwentyfive' ) ) : array(), $got['terms'], 'The theme by its slug, as the canonical form names it.' );
@@ -889,10 +906,10 @@ final class SyncRunTest extends TestCase {
 		self::assertNull( AB_MCP_Sync_Kinds::lock( 'post', 'engine_type' ), 'post:engine_type is gone with branch 9b.' );
 		// The theme and the area are read by the name of their term: a term
 		// whose name is not its slug waits for its field rule (branch 9b).
-		$named = AB_MCP_Sync_Post_Writer::target_of( self::line( array( 'post_type' => 'wp_template_part' ), array(), array( array( 'name' => 'twentytwentyfive', 'slug' => 'twentytwentyfive', 'taxonomy' => 'wp_theme', 'term_id' => 4, 'term_order' => 0 ), array( 'name' => 'Header', 'slug' => 'header', 'taxonomy' => 'wp_template_part_area', 'term_id' => 5, 'term_order' => 0 ) ), array( 'identity' => array( 'post_type' => 'wp_template_part', 'post_name' => 'header', 'theme' => 'twentytwentyfive' ) ) ), self::item(), $ctx );
+		$named = SyncRunPostWriterOfTheCoreTypes::target_of( self::line( array( 'post_type' => 'wp_template_part' ), array(), array( array( 'name' => 'twentytwentyfive', 'slug' => 'twentytwentyfive', 'taxonomy' => 'wp_theme', 'term_id' => 4, 'term_order' => 0 ), array( 'name' => 'Header', 'slug' => 'header', 'taxonomy' => 'wp_template_part_area', 'term_id' => 5, 'term_order' => 0 ) ), array( 'identity' => array( 'post_type' => 'wp_template_part', 'post_name' => 'header', 'theme' => 'twentytwentyfive' ) ) ), self::item(), $ctx );
 		self::assertSame( 'post:taxonomy_rule', self::lock_of( $named ) );
 		self::assertStringContainsString( 'is named Header', $named->get_error_message() );
-		$area = AB_MCP_Sync_Post_Writer::target_of( self::line( array( 'post_type' => 'wp_template_part' ), array(), array( array( 'name' => 'twentytwentyfive', 'slug' => 'twentytwentyfive', 'taxonomy' => 'wp_theme', 'term_id' => 4, 'term_order' => 0 ), array( 'name' => 'header', 'slug' => 'header', 'taxonomy' => 'wp_template_part_area', 'term_id' => 5, 'term_order' => 0 ) ), array( 'identity' => array( 'post_type' => 'wp_template_part', 'post_name' => 'header', 'theme' => 'twentytwentyfive' ) ) ), self::item(), $ctx );
+		$area = SyncRunPostWriterOfTheCoreTypes::target_of( self::line( array( 'post_type' => 'wp_template_part' ), array(), array( array( 'name' => 'twentytwentyfive', 'slug' => 'twentytwentyfive', 'taxonomy' => 'wp_theme', 'term_id' => 4, 'term_order' => 0 ), array( 'name' => 'header', 'slug' => 'header', 'taxonomy' => 'wp_template_part_area', 'term_id' => 5, 'term_order' => 0 ) ), array( 'identity' => array( 'post_type' => 'wp_template_part', 'post_name' => 'header', 'theme' => 'twentytwentyfive' ) ) ), self::item(), $ctx );
 		self::assertSame( array( 'wp_theme' => array( 'twentytwentyfive' ), 'wp_template_part_area' => array( 'header' ) ), $area['terms'], 'The area a field by its slug, not part of the identity.' );
 		// A type of another kind: never by the engine of the kind post.
 		self::assertSame( 'post:other_kind', self::lock_of( AB_MCP_Sync_Post_Writer::target_of( self::line( array( 'post_type' => 'attachment' ), array(), array(), array( 'identity' => array( 'post_type' => 'attachment', 'post_name' => 'a', 'theme' => '' ) ) ), self::item(), $ctx ) ) );
