@@ -67,12 +67,15 @@ e('template-offered', 'template_offered(): the templates the theme of this site 
   "\t\treturn true;", 'unit', U_TEMPLATE)
 
 # -------------------------------------------------- the order of the plan
-e('order-last', 'order(): a navigation last where nothing orders it otherwise', PU,
-  "\t\t\t\t\t$last  = in_array( (string) ( $items[ $n ]['subtype'] ?? '' ), self::LAST, true ) ? 1 : 0;",
-  "\t\t\t\t\t$last  = 0;", 'unit', U_ORDER)
-e('named-first', 'order(): template parts, then templates, before the other objects where no edge orders them (a tie-break since Codex round 2; the edges order a named target)', PU,
-  "\t\t\t\t\t$named = array_search( (string) ( $items[ $n ]['subtype'] ?? '' ), self::NAMED_FIRST, true );",
-  "\t\t\t\t\t$named = false;", 'unit', U_ORDER)
+# Zweig 7, T5: the plan asks the rank of the writer (plan_rank(); in Pro
+# NAMED_FIRST and LAST of before); the clauses are the ranks above and below
+# 0 the order takes, held by the test with a writer of the ranks of today.
+e('order-last', 'order(): a navigation last where nothing orders it otherwise (the last rank, above 0, not taken)', PU,
+  "\t\t\t\t\treturn array( 1, is_int( $rank ) ? $rank : 0, (int) $n );",
+  "\t\t\t\t\treturn array( 1, is_int( $rank ) ? min( 0, $rank ) : 0, (int) $n );", 'unit', U_ORDER)
+e('named-first', 'order(): template parts, then templates, before the other objects where no edge orders them (a tie-break since Codex round 2; the edges order a named target; the first ranks, below 0, not taken)', PU,
+  "\t\t\t\t\treturn array( 1, is_int( $rank ) ? $rank : 0, (int) $n );",
+  "\t\t\t\t\treturn array( 1, is_int( $rank ) ? max( 0, $rank ) : 0, (int) $n );", 'unit', U_ORDER)
 
 # --------------------------------------------- meta of a reusable block
 e('auth-only-true', 'auth_follows_post(): any callback but __return_true answers at the object only', PW,

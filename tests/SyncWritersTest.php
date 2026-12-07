@@ -292,7 +292,7 @@ final class SyncWritersTest extends TestCase {
 	 * Prüft: (the counted list, T7) every call of
 	 * AB_MCP_Sync_Engine::writer() in the files of includes/sync, read
 	 * token by token, by its file, the function it stands in and its second
-	 * argument, the subtype (tokens without white space): the ten of this
+	 * argument, the subtype (tokens without white space): the twelve of this
 	 * list and no other. Four give a substitute where the line names no
 	 * subtype: writer_of() through subtype_in() (''), check_item() and
 	 * planned_parents() (null), verdict() (''); W3 (T2-3, writer_of()) and
@@ -310,6 +310,8 @@ final class SyncWritersTest extends TestCase {
 				array( 'class-sync-engine.php', 'writer_of', 'self::subtype_in($journal)' ),
 				array( 'class-sync-engine.php', 'check_item', "\$item['subtype']??null" ),
 				array( 'class-sync-engine.php', 'planned_parents', "\$one['subtype']??null" ),
+				array( 'class-sync-engine.php', 'pending_named', "(string)\$one['subtype']" ),
+				array( 'class-sync-engine.php', 'planned_by_rule', "(string)\$one['subtype']" ),
 				array( 'class-sync-engine.php', 'boundary', "\$item['subtype']" ),
 				array( 'class-sync-engine.php', 'run_post', '$subtype' ),
 				array( 'class-sync-engine.php', 'pair_for_new', "\$item['subtype']" ),
@@ -319,7 +321,7 @@ final class SyncWritersTest extends TestCase {
 				array( 'class-sync-push.php', 'writers_rule', "(string)\$item['subtype']" ),
 			),
 			$calls,
-			'the ten calls, each in its function with the subtype it asks' . $hint
+			'the twelve calls, each in its function with the subtype it asks' . $hint
 		);
 		$substitute = array_values( array_filter( $calls, static fn( array $call ): bool => false !== strpos( $call[2], '??' ) || 0 === strpos( $call[2], 'self::subtype_in(' ) ) );
 		self::assertSame( array( 'writer_of', 'check_item', 'planned_parents', 'verdict' ), array_column( $substitute, 1 ), 'four calls give a substitute for a missing subtype' . $hint );

@@ -233,6 +233,24 @@ final class SyncRunPlanRankWriter {
 	}
 }
 
+/**
+ * A writer of this test with the rule plan_rank() with the ranks of today
+ * (Zweig 7, T5): the values of NAMED_FIRST and LAST of the plan of the core
+ * before the move (includes/sync/class-sync-push.php :104, :113 at
+ * a21e9d75), as Pro's writer of the template types gives them: the
+ * template parts, then the templates first, a navigation last, the rest 0.
+ */
+final class SyncRunPlanRankOfTodayWriter {
+	const NAMED_FIRST = array( 'wp_template_part', 'wp_template' );
+	const LAST        = array( 'wp_navigation' );
+
+	/** @return int The rank of the step of $item. */
+	public static function plan_rank( array $item ) {
+		$named = array_search( (string) ( $item['subtype'] ?? '' ), self::NAMED_FIRST, true );
+		return false === $named ? ( in_array( (string) ( $item['subtype'] ?? '' ), self::LAST, true ) ? 1 : 0 ) : $named - count( self::NAMED_FIRST );
+	}
+}
+
 final class SyncRunTest extends TestCase {
 
 	use SyncTrustSites;
@@ -2550,7 +2568,18 @@ final class SyncRunTest extends TestCase {
 			4 => $item( 'wp_template_part', 'create', '20', array( 'order_name' => 'part:tt5//footer' ) ),
 			5 => $item( 'wp_template_part', 'create', '30', array( 'order_name' => 'part:tt5//promo' ) ),
 		);
-		$out   = $m->invoke( null, $items );
+		// The rank of the writer of each type (its rule plan_rank(); Zweig 7,
+		// T5): a writer of this test with the ranks of today, as Pro gives them.
+		$table = new ReflectionProperty( AB_MCP_Sync_Writers::class, 'writers' );
+		$kept  = $table->getValue();
+		try {
+			self::assertTrue( AB_MCP_Sync_Writers::register( 'post', array( 'wp_template_part', 'wp_template', 'wp_navigation' ), SyncRunPlanRankOfTodayWriter::class ), 'The writer of this test with the ranks of today registered for the three types.' );
+			self::assertSame( SyncRunPlanRankOfTodayWriter::class, AB_MCP_Sync_Engine::writer( 'post', 'wp_navigation' ) );
+			self::assertSame( array( -2, -1, 1, 0 ), array_map( static fn( string $type ) => SyncRunPlanRankOfTodayWriter::plan_rank( array( 'subtype' => $type ) ), array( 'wp_template_part', 'wp_template', 'wp_navigation', 'page' ) ), 'The ranks of today, each a number: the part, the template, the navigation, the rest.' );
+			$out = $m->invoke( null, $items );
+		} finally {
+			$table->setValue( null, $kept );
+		}
 		self::assertSame( array( 5 ), $out['items'][2]['depends_on'], 'The new part without a file here: a dependency.' );
 		self::assertSame( array( 4 ), $out['items'][2]['after'], 'The new row of a part the theme has as a file: an order.' );
 		self::assertSame( array( 4, 5, 2, 3, 1 ), array_keys( $out['items'] ), 'The parts, the template, the page, the navigation last.' );

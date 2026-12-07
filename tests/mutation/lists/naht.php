@@ -99,6 +99,11 @@
  * state (g71-vertrag-zustand). Each held by a test of SyncPlanLockTest at a
  * subclass whose hooks answer what the test sets.
  *
+ * Zweig 7, part T5: the order of the plan asks the rank of the writer of
+ * each object (its rule plan_rank()), not the names of types
+ * (g72-plan-rank, T7-5 in SyncRunTest, with a writer of the test whose
+ * ranks turn the order of today round).
+ *
  * Held by the unit suite (SyncWritersTest, SyncWriterOfTest, SyncPlanLockTest,
  * SyncPlanRulesTest, SyncRunTest), n-nc-854 by the integration suite (SyncContentTest),
  * n-nc-539 and n-nc-545 as well (SyncMediaTest). n-nc-1197 by U4
@@ -546,5 +551,14 @@ return array(
 		'replace' => "\t\t\tunset( \$breach['state'] );",
 		'run'     => $plt( 'testTheWayBackOfTheRowTakesFromTheHookOfASubclassOnlyAStateThatLeavesTheRow' ),
 		'expect'  => '/testTheWayBackOfTheRowTakesFromTheHookOfASubclassOnlyAStateThatLeavesTheRow/',
+	),
+	array(
+		'id'      => 'naht/g72-plan-rank',
+		'clause'  => 'order(): the plan asks the rank of the writer of each object (its rule plan_rank()), not the names of types (T7-5, Zweig 7, T5)',
+		'file'    => $pu,
+		'search'  => "\t\t\t\t\t\$rank = self::writer_rule( \$items[ \$n ], 'plan_rank', array( \$items[ \$n ] ), 0 );",
+		'replace' => "\t\t\t\t\t\$rank = 0;",
+		'run'     => $srt( 'testThePlanIsOrderedByTheRankOfTheWriter' ),
+		'expect'  => '/testThePlanIsOrderedByTheRankOfTheWriter/',
 	),
 );

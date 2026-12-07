@@ -94,24 +94,6 @@ final class AB_MCP_Sync_Push {
 	 */
 	const MAX_OBJECTS = AB_MCP_Sync_Run::MAX_STEPS - AB_MCP_Sync_Run::FRAME;
 
-	/**
-	 * The types of the kind post another object names by a name, not an id,
-	 * in the order their steps come before the other objects (branch 9b;
-	 * order()): a template part (core/template-part, theme and slug), a
-	 * template (page_template). The order is no dependency: a step whose
-	 * part is not there yet is refused with its lock as it writes.
-	 */
-	const NAMED_FIRST = array( 'wp_template_part', 'wp_template' );
-
-	/**
-	 * The types whose steps come last where nothing orders them otherwise
-	 * (branch 9b, Codex round 2): a navigation, whose check asks what the
-	 * other objects of the run leave (AB_MCP_Sync_Post_Writer::
-	 * fallback_shown()): the steps that do not need it have ended by then,
-	 * and the check reads what they wrote.
-	 */
-	const LAST = array( 'wp_navigation' );
-
 	/** Steps a preview names at most (all are counted). */
 	const NAMED = 200;
 
@@ -1218,9 +1200,9 @@ final class AB_MCP_Sync_Push {
 		// (term_depths(): written from the root of that tree down, all the
 		// ancestors of a term stand where the run puts them when it is
 		// written, and as that tree has no loop, its new parent is never one
-		// of its descendants; branch 9, Codex rounds 1 and 2, B4), then the
-		// template parts and the templates (NAMED_FIRST, branch 9b), then the
-		// other objects; within the same depth by the entry of the report
+		// of its descendants; branch 9, Codex rounds 1 and 2, B4), then by the
+		// rank the writer of each object gives (plan_rank(), branch 9b), then
+		// the other objects; within the same depth by the entry of the report
 		// (stable, whatever order the entries came in). The order is no
 		// dependency: a step whose term deviates leaves the others to run,
 		// and each step asks its own loop of parents as it writes
@@ -1235,12 +1217,11 @@ final class AB_MCP_Sync_Push {
 					if ( null !== ( $first = self::writer_rule( $items[ $n ], 'first_by_depth', array( $items[ $n ], $n ) ) ) ) {
 						return $first;
 					}
-					// The objects named by a name rather than an id (branch 9b): the
-					// template parts a template names by theme and slug, then the
-					// templates a page names by slug (page_template), then the rest.
-					$named = array_search( (string) ( $items[ $n ]['subtype'] ?? '' ), self::NAMED_FIRST, true );
-					$last  = in_array( (string) ( $items[ $n ]['subtype'] ?? '' ), self::LAST, true ) ? 1 : 0;
-					return array( 1, false === $named ? count( self::NAMED_FIRST ) + $last : (int) $named, (int) $n );
+					// The rank the writer of the object gives, lower first (its rule
+					// plan_rank(); branch 9b, Zweig 7: in Pro the template parts, then
+					// the templates first, a navigation last), 0 without one or a number.
+					$rank = self::writer_rule( $items[ $n ], 'plan_rank', array( $items[ $n ] ), 0 );
+					return array( 1, is_int( $rank ) ? $rank : 0, (int) $n );
 				};
 				return $rank( $a ) <=> $rank( $b );
 			}

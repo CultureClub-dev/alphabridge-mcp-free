@@ -785,7 +785,7 @@ final class AB_MCP_Sync_Engine {
 		$ctx['pending_named'] = self::pending_named( $items, $lines );
 		// The objects as the run writes them, for a navigation (where the run
 		// leaves a navigation block without a menu of its own; branch 9b).
-		$ctx['planned'] = self::planned( $items, $lines );
+		$ctx['planned'] = self::planned_by_rule( $items, $lines );
 		// The parents the run gives the terms of this site it writes: the
 		// check asks a loop of parents of the state the run leaves (branch 9,
 		// Codex round 1, B4); the boundary asks the state as it is then.
@@ -961,104 +961,60 @@ final class AB_MCP_Sync_Engine {
 	}
 
 	/**
-	 * The templates and template parts a run creates, by their names (branch
-	 * 9b): a template part by theme//slug (a content names it so,
-	 * core/template-part), a template by its slug (a page names it so in
-	 * _wp_page_template); from the identity of each line. Only for the check
+	 * The templates and template parts a run creates, by the names other
+	 * objects name them by (branch 9b): the rule order_name() of the writer of
+	 * the subtype of each object the run creates (in Pro a template part as
+	 * part:theme//slug, a content names it so, core/template-part; a template
+	 * as template:slug, a page names it so in _wp_page_template; Zweig 7: the
+	 * core names no type), from the identity of its line; a writer without
+	 * the rule, or one that gives no name, adds none. Only for the check
 	 * before the first write, as pending(): the boundary finds them made.
 	 *
 	 * @param array[] $items The objects of the plan.
 	 * @param array   $lines lines().
-	 * @return array{wp_template:array<string,true>,wp_template_part:array<string,true>}
+	 * @return array<string,true> The names of order_name() => true.
 	 */
 	private static function pending_named( array $items, array $lines ) {
-		$out = array(
-			'wp_template'      => array(),
-			'wp_template_part' => array(),
-		);
+		$out = array();
 		foreach ( $items as $one ) {
-			if ( ! isset( $one['op'], $one['kind'], $one['subtype'] ) || 'create' !== $one['op'] || 'post' !== $one['kind'] || ! isset( $out[ (string) $one['subtype'] ] ) ) {
+			if ( ! isset( $one['op'], $one['kind'], $one['subtype'] ) || 'create' !== $one['op'] || 'post' !== $one['kind'] ) {
 				continue;
 			}
 			$line = self::line_of( $one, $lines );
 			if ( is_wp_error( $line ) || ! isset( $line['identity']['post_name'], $line['identity']['theme'] ) || ! is_string( $line['identity']['post_name'] ) || ! is_string( $line['identity']['theme'] ) ) {
 				continue;
 			}
-			$name = 'wp_template' === $one['subtype'] ? $line['identity']['post_name'] : $line['identity']['theme'] . '//' . $line['identity']['post_name'];
-
-			$out[ (string) $one['subtype'] ][ $name ] = true;
+			$w = self::writer( (string) $one['kind'], (string) $one['subtype'] );
+			if ( self::has_rule( $w, 'order_name' ) && is_string( $name = $w::order_name( $line ) ) ) {
+				$out[ $name ] = true;
+			}
 		}
 		return $out;
 	}
 
 	/**
-	 * The objects of the kind post whose planned version counts for the
-	 * check of a navigation (AB_MCP_Sync_Post_Writer::fallback_shown(); branch
-	 * 9b, Codex rounds 1 and 2): what is seen after the run is, for each
-	 * object of the run, its planned version where its step is still to be
-	 * written (planned), and the state of this site, read afresh, where its
-	 * step began or ended (done, failed, skipped, unclear, …: whatever it
-	 * wrote or did not write stands here now). The check before the first
-	 * write passes no states: no step has ended, every planned version
-	 * counts. Each with type, op, staging_ref, live_ref, theme and slug of
-	 * the identity, the status the step writes (draft for the confirmed
-	 * choice), and the content of the staging object where it can show a
-	 * navigation block (it names a navigation, a pattern, a reusable block or
-	 * a template part), else none: every object that replaces one of this
-	 * site counts with it, also where its new version shows no navigation
-	 * block any more (Codex round 2, 3), as do the templates, template parts
-	 * and reusable blocks it creates. Only where the run writes a navigation.
+	 * The objects of the run whose planned version counts for the check of a
+	 * navigation, for the check before the first write: the rule planned() of
+	 * the first writer of a subtype of the run that has it (in Pro, the writer
+	 * of the template types; Zweig 7: the core names no type), with all the
+	 * objects of the plan and their lines; none where no writer of the run has
+	 * the rule (a navigation then asks nothing of them, as without Pro).
 	 *
-	 * @param array[]    $items  The objects of the plan.
-	 * @param array      $lines  lines().
-	 * @param array|null $states seq => state of the steps of the run; null for the check before the first write.
+	 * @param array[] $items The objects of the plan.
+	 * @param array   $lines lines().
 	 * @return array[]
 	 */
-	private static function planned( array $items, array $lines, $states = null ) {
-		$navigation = false;
+	private static function planned_by_rule( array $items, array $lines ) {
 		foreach ( $items as $one ) {
-			if ( isset( $one['kind'], $one['subtype'] ) && 'post' === $one['kind'] && 'wp_navigation' === (string) $one['subtype'] ) {
-				$navigation = true;
+			if ( ! isset( $one['kind'], $one['subtype'] ) ) {
+				continue;
+			}
+			$w = self::writer( (string) $one['kind'], (string) $one['subtype'] );
+			if ( self::has_rule( $w, 'planned' ) ) {
+				return $w::planned( $items, $lines );
 			}
 		}
-		if ( ! $navigation ) {
-			return array();
-		}
-		$out = array();
-		foreach ( $items as $one ) {
-			if ( ! isset( $one['kind'], $one['op'], $one['subtype'], $one['staging_ref'] ) || 'post' !== $one['kind'] ) {
-				continue;
-			}
-			// A step that began or ended: the state of this site counts.
-			if ( is_array( $states ) && ( ! isset( $one['seq'] ) || 'planned' !== ( $states[ (int) $one['seq'] ] ?? '' ) ) ) {
-				continue;
-			}
-			$line = self::line_of( $one, $lines );
-			if ( is_wp_error( $line ) || ! isset( $line['content']['row'] ) || ! is_array( $line['content']['row'] ) ) {
-				continue;
-			}
-			$type    = (string) $one['subtype'];
-			$content = AB_MCP_Sync_Post_Writer::bytes( $line['content']['row']['post_content'] ?? '' );
-			$marked  = false;
-			foreach ( array( 'wp:navigation', 'wp:pattern', 'wp:block ', 'wp:template-part' ) as $mark ) {
-				$marked = $marked || false !== strpos( $content, $mark );
-			}
-			$replaces = 'update' === $one['op'] && isset( $one['live_ref'] );
-			if ( ! $marked && ! $replaces && ! in_array( $type, array( 'wp_template', 'wp_template_part', 'wp_block' ), true ) ) {
-				continue;
-			}
-			$out[] = array(
-				'type'        => $type,
-				'op'          => (string) $one['op'],
-				'staging_ref' => (string) $one['staging_ref'],
-				'live_ref'    => 'update' === $one['op'] && isset( $one['live_ref'] ) ? (int) $one['live_ref'] : null,
-				'theme'       => isset( $line['identity']['theme'] ) && is_string( $line['identity']['theme'] ) ? $line['identity']['theme'] : '',
-				'slug'        => isset( $line['identity']['post_name'] ) && is_string( $line['identity']['post_name'] ) ? $line['identity']['post_name'] : '',
-				'status'      => ! empty( $one['as_draft'] ) ? 'draft' : AB_MCP_Sync_Post_Writer::bytes( $line['content']['row']['post_status'] ?? '' ),
-				'content'     => $marked ? $content : '',
-			);
-		}
-		return $out;
+		return array();
 	}
 
 	/**
@@ -1233,10 +1189,10 @@ final class AB_MCP_Sync_Engine {
 		// The files of the packages of media of the run (branch 10).
 		$ctx['media'] = $lines['media'];
 		// For a navigation, the objects of the run by the state of their
-		// steps (planned(); Codex round 2 of branch 9b, 1): a step that ended
-		// before this one (a part that failed) leaves this site as it is.
+		// steps (the rule planned() of the writer of the subtype; Codex round 2
+		// of branch 9b, 1): a step that ended before this one leaves this site.
 		$ctx['planned'] = array();
-		if ( 'wp_navigation' === (string) ( $item['subtype'] ?? '' ) ) {
+		if ( self::has_rule( $w, 'planned' ) ) {
 			$steps = AB_MCP_Sync_Run::steps( $run_id );
 			if ( is_wp_error( $steps ) ) {
 				return self::fail_step( $run_id, $seq, 'begun', $steps->get_error_message(), $journal );
@@ -1245,7 +1201,7 @@ final class AB_MCP_Sync_Engine {
 			foreach ( $steps as $one ) {
 				$states[ (int) $one['seq'] ] = (string) $one['state'];
 			}
-			$ctx['planned'] = self::planned( isset( $run['plan']['objects'] ) && is_array( $run['plan']['objects'] ) ? $run['plan']['objects'] : array(), $lines, $states );
+			$ctx['planned'] = $w::planned( isset( $run['plan']['objects'] ) && is_array( $run['plan']['objects'] ) ? $run['plan']['objects'] : array(), $lines, $states );
 		}
 		$prepared = $w::target_of( $line, $item, $ctx );
 		if ( is_wp_error( $prepared ) ) {

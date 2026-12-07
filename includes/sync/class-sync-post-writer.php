@@ -622,7 +622,7 @@ class AB_MCP_Sync_Post_Writer {
 		// (a custom template of the active theme, branch 9b): pending for the
 		// check before the first write, which cannot find it offered yet; the
 		// boundary asks the theme with the template made.
-		$template_pending = isset( $postarr['page_template'], $ctx['pending_named']['wp_template'] ) && is_array( $ctx['pending_named']['wp_template'] ) && isset( $ctx['pending_named']['wp_template'][ (string) $postarr['page_template'] ] );
+		$template_pending = isset( $postarr['page_template'], $ctx['pending_named'] ) && is_array( $ctx['pending_named'] ) && isset( $ctx['pending_named'][ 'template:' . (string) $postarr['page_template'] ] );
 		// The columns as WordPress stores them: the UTC date derived where
 		// it is missing on a post that is not floating (wp_insert_post()).
 		$columns = array_intersect_key( $postarr, array_flip( self::WRITTEN_COLUMNS ) );
@@ -1644,7 +1644,7 @@ class AB_MCP_Sync_Post_Writer {
 	 * active theme (get_block_file_template(), :70-71). Never rewritten.
 	 *
 	 * @param array[] $refs    part_refs().
-	 * @param array   $pending The objects the run creates by name: wp_template_part => theme//slug => true.
+	 * @param array   $pending The objects the run creates by name: part:theme//slug => true.
 	 * @return WP_Error|null
 	 */
 	private static function parts_refusal( array $refs, array $pending ) {
@@ -1659,7 +1659,7 @@ class AB_MCP_Sync_Post_Writer {
 				/* translators: 1: template part (theme//slug), 2: the active theme. */
 				return self::locked( 'post:reference_unmapped', sprintf( __( 'The template part %1$s, of a theme that is not the active one here (%2$s), which shows nothing.', 'alphabridge-mcp' ), $name, $active ) );
 			}
-			if ( isset( $pending['wp_template_part'][ $name ] ) ) {
+			if ( isset( $pending[ 'part:' . $name ] ) ) {
 				continue;
 			}
 			$here = self::part_here( $theme, (string) $ref['slug'] );
