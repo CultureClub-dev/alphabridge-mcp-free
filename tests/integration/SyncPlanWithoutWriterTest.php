@@ -26,6 +26,14 @@
  *   this plugin but shared_paths(): the plan is made without an error and
  *   holds the image, not locked as attachment:shared_path, as with every
  *   writer of this plugin.
+ * - T7-7 (Zweig 7, T5; r2-A12, Sol HOCH 7, P-T5-1), phase 7 of a run of
+ *   posts after only_post(), with the journals of some written steps filled
+ *   as those of objects no writer here writes (a term under the id of a
+ *   post, the additional CSS of the stylesheet tt5): phase 7 ends without an
+ *   error, skips and names each of them with its kind, subtype and its
+ *   reference as stored, and counts the skipped and the emptied apart, also
+ *   over a call that ran out of time (the clock of the engine), with the
+ *   object without a writer between two others or first.
  *
  * The cases whose run plans or writes a term with every writer, (a)
  * planned_parents(), (c) order() and (d) term_depths(), (f) boundary() and
@@ -64,10 +72,13 @@ use AB_MCP_Sync_Guard;
 use AB_MCP_Sync_Import;
 use AB_MCP_Sync_Push;
 use AB_MCP_Sync_Report;
+use AB_MCP_Sync_Resources;
+use AB_MCP_Sync_Run;
 use AB_MCP_Sync_Schema;
 use AB_MCP_Sync_Writers;
 use AB_MCP_Tool_Registry;
 use AB_MCP_Tools_Staging;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use ReflectionProperty;
 use RuntimeException;
@@ -594,6 +605,154 @@ final class SyncPlanWithoutWriterTest extends TestCase {
 		$surplus  = implode( ' ', array_diff( $rows( $locked ), $rows( $expected ) ) );
 		self::assertSame( $expected, $locked, "Each other kind and type locked by the registration, and no other entry. Missing: $missing Too many: $surplus" );
 		self::assertSame( array( 'post:' . $tips['staging']['ref'] ), self::order_of( $plan ), 'The post alone is planned.' );
+	}
+
+	/**
+	 * The cases of T7-7: the written steps in their order (post: a post with
+	 * the writer of this plugin; term: a term under the id of the first post;
+	 * css: the additional CSS of the stylesheet tt5) and whether the clock
+	 * ends the first call of phase 7 after its first object.
+	 */
+	public static function phase_seven(): array {
+		return array(
+			'a term with the id of a post and tt5, in one call' => array( array( 'post', 'term', 'css' ), false ),
+			'tt5 between two posts, the first call ends after the first object' => array( array( 'post', 'css', 'post' ), true ),
+			'tt5 first, the first call ends after it (P-T5-1)' => array( array( 'css', 'post', 'post' ), true ),
+			'nothing skipped' => array( array( 'post', 'post' ), false ),
+		);
+	}
+
+	/**
+	 * T7-7 (Zweig 7, T5; r2-A12, Sol HOCH 7, P-T5-1). Prüft: a run of posts
+	 * over wp_site_push after only_post(), its steps check and write done;
+	 * then the journals and results of some written steps filled as those of
+	 * an object no writer here writes (a term of category under the id of
+	 * the first post, the additional CSS of the stylesheet tt5, a reference
+	 * that is a name). Phase 7 ends done without an error, in one call or,
+	 * where the clock ends the first call after its first object, in two:
+	 * the first call keeps the step planned, its message counts the objects
+	 * emptied so far against those with a writer; the result names each
+	 * skipped object with its kind, its subtype as the core reads it and its
+	 * reference raw as stored (tt5, not 0; the term under the id of the
+	 * post as a skipped term, not as that post), apart from the emptied ones
+	 * (objects); each written object stands once in the result; its message
+	 * counts the emptied ones only and, where one was skipped, holds the
+	 * sentence on the skipped ones in the form of their number; without a
+	 * skipped object, no such sentence.
+	 * Sonst: phase 7 would end with an internal error where a writer is gone,
+	 * lose the reference of an object named by a name (0 for tt5), take a
+	 * term for the post with its id, forget a skipped object of a call that
+	 * ran out of time, count skipped ones as emptied, or say nothing of them.
+	 */
+	#[DataProvider( 'phase_seven' )]
+	public function testPhaseSevenSkipsAndNamesAWrittenObjectWithoutAWriterAndCountsTheEmptiedApart( array $layout, bool $interrupted ): void {
+		self::pair();
+		self::paired( self::staged() );
+		$names = array();
+		foreach ( $layout as $i => $what ) {
+			$names[ $i ] = 'phase-seven-' . $i;
+			self::post_b( 'post', $names[ $i ] );
+		}
+		self::only_post();
+		$report  = self::report( self::staged() );
+		$args    = self::args( $report, array_map( static fn( $name ) => self::entry( $report, 'post', 'post', $name ), $names ) );
+		$preview = self::gated( 'wp_site_push', $args );
+		self::assertIsArray( $preview, is_wp_error( $preview ) ? $preview->get_error_message() : '' );
+		$run = self::gated( 'wp_site_push', $args + array( 'confirm_token' => $preview['confirm_token'] ) );
+		self::assertIsArray( $run, is_wp_error( $run ) ? $run->get_error_message() : '' );
+		$run_id = (int) $run['run_id'];
+		$next   = static fn() => self::gated( 'wp_site_push', array( 'action' => 'next', 'run_id' => $run_id ) );
+		foreach ( array_merge( array( 'check' ), array_fill( 0, count( $layout ), 'write' ) ) as $op ) {
+			$answer = $next();
+			self::assertIsArray( $answer, is_wp_error( $answer ) ? $answer->get_error_message() : '' );
+			self::assertSame( array( $op, 'done' ), array( $answer['step']['op'], $answer['step']['state'] ), "The step $op, with the writer of post." );
+		}
+		$steps = AB_MCP_Sync_Run::steps( $run_id );
+		self::assertIsArray( $steps );
+		$writes = array_values( array_filter( $steps, static fn( $s ) => 'write' === $s['op'] ) );
+		self::assertCount( count( $layout ), $writes );
+		// The journals of the steps of the layout filled as those of an
+		// object no writer here writes; the others stay posts.
+		$first    = $writes[ array_search( 'post', $layout, true ) ]['result']['live_ref'];
+		$emptied  = array();
+		$skipped  = array();
+		$with     = 0;
+		foreach ( $layout as $i => $what ) {
+			$step = $writes[ $i ];
+			if ( 'post' === $what ) {
+				$emptied[] = (string) $step['result']['live_ref'];
+				++$with;
+				continue;
+			}
+			$ref     = 'term' === $what ? $first : 'tt5';
+			$journal = array(
+				'object' => array(
+					'kind'        => 'term' === $what ? 'term' : 'custom_css',
+					'op'          => 'update',
+					'staging_ref' => 'term' === $what ? '7' : 'tt5',
+					'live_ref'    => (string) $ref,
+					'identity'    => 'term' === $what ? array( 'taxonomy' => 'category', 'slug' => 'news' ) : array( 'stylesheet' => 'tt5' ),
+				),
+				'backup' => array( 'row' => array() ),
+				'parts'  => array(),
+			);
+			self::assertTrue( AB_MCP_Sync_Run::update_step( $run_id, (int) $step['seq'], array( 'parts' => $journal, 'result' => array( 'live_ref' => $ref ) ), 'done' ) );
+			$skipped[] = array(
+				'kind'    => $journal['object']['kind'],
+				'subtype' => 'term' === $what ? 'category' : '',
+				'ref'     => $ref,
+			);
+		}
+		self::assertNull( AB_MCP_Sync_Engine::writer( 'term', 'category' ), 'No writer of term here.' );
+		self::assertNull( AB_MCP_Sync_Engine::writer( 'custom_css', '' ), 'No writer of the additional CSS here.' );
+		if ( $interrupted ) {
+			// A limit of 30 s: the work of a call is 15 s; the clock goes on
+			// 20 s with each reading in the first call, so it ends after its
+			// first object; then it stands.
+			$tick                         = true;
+			$t                            = 1000.0;
+			AB_MCP_Sync_Resources::$time = static fn(): array => array( 'before' => 30, 'after' => 30 );
+			AB_MCP_Sync_Engine::$clock    = static function () use ( &$tick, &$t ): float {
+				if ( $tick ) {
+					$t += 20;
+				}
+				return $t;
+			};
+		}
+		try {
+			$post = $next();
+			self::assertIsArray( $post, is_wp_error( $post ) ? $post->get_error_code() . ': ' . $post->get_error_message() : '' );
+			if ( $interrupted ) {
+				$tick = false;
+				self::assertSame( array( 'post', 'planned' ), array( $post['step']['op'], $post['step']['state'] ), 'The first call of phase 7 ran out of time.' );
+				self::assertSame( 1, $post['step']['result']['cursor'] ?? null, 'The cursor after the first object.' );
+				$so_far = 'post' === $layout[0] ? 1 : 0;
+				self::assertStringContainsString( "The caches of $so_far of $with written objects were emptied within the work of this call.", $post['next'], 'The objects emptied so far against those with a writer.' );
+				$post = $next();
+				self::assertIsArray( $post, is_wp_error( $post ) ? $post->get_error_code() . ': ' . $post->get_error_message() : '' );
+			}
+		} finally {
+			AB_MCP_Sync_Engine::$clock    = null;
+			AB_MCP_Sync_Resources::$time = null;
+		}
+		self::assertSame( array( 'post', 'done' ), array( $post['step']['op'], $post['step']['state'] ), 'Phase 7 done, without an error.' );
+		$result = $post['step']['result'];
+		$zeig   = ' ' . json_encode( $result );
+		self::assertSame( $emptied, array_map( 'strval', array_keys( $result['objects'] ?? array() ) ), 'The emptied objects, the posts with their writer, each once.' . $zeig );
+		self::assertSame( $skipped, $result['skipped'] ?? null, 'The skipped objects with kind, subtype and the reference as stored.' . $zeig );
+		self::assertSame( count( $layout ), count( $result['objects'] ) + count( $result['skipped'] ), 'Each written object once in the result.' . $zeig );
+		self::assertArrayNotHasKey( 'cursor', $result );
+		$message = (string) ( $result['message'] ?? '' );
+		self::assertStringContainsString( sprintf( 1 === $with ? 'The caches of %d written object were emptied' : 'The caches of %d written objects were emptied', $with ), $message, 'The message counts the emptied ones.' );
+		$n = count( $skipped );
+		if ( 0 === $n ) {
+			self::assertStringNotContainsString( 'Phase 7 skipped', $message, 'Without a skipped object, no sentence on skipped ones.' );
+		} else {
+			$sentence = 1 === $n
+				? 'Phase 7 skipped 1 written object whose writer is not active on this site; its kind, subtype and reference are in the result. Check that the plugin that writes this kind is active before the next push.'
+				: "Phase 7 skipped $n written objects whose writer is not active on this site; their kind, subtype and reference are in the result. Check that the plugin that writes these kinds is active before the next push.";
+			self::assertStringContainsString( $sentence, $message, 'The sentence on the skipped ones, in the form of their number.' );
+		}
 	}
 
 }

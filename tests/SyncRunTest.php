@@ -54,11 +54,13 @@ use AB_MCP_Sync_Resources;
 use AB_MCP_Sync_Revert;
 use AB_MCP_Sync_Run;
 use AB_MCP_Sync_Schema;
+use AB_MCP_Sync_Writers;
 use AB_MCP_Tool_Registry;
 use AB_MCP_Tools_Staging;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use ReflectionMethod;
+use ReflectionProperty;
 use WP_Error;
 
 require_once __DIR__ . '/site-info-stubs.php';
@@ -207,6 +209,28 @@ final class SyncRunPostWriterOfTheCoreTypes extends AB_MCP_Sync_Post_Writer {
 	const TAXONOMIES          = array( 'category', 'post_tag', 'post_format', 'wp_pattern_category', 'wp_theme', 'wp_template_part_area' );
 	const IDENTITY_TAXONOMIES = array( 'post_format', 'wp_theme', 'wp_template_part_area' );
 	const NAMED_TAXONOMIES    = array( 'wp_theme', 'wp_template_part_area' );
+}
+
+/**
+ * A writer of this test with the rule plan_rank() (Zweig 7, T5, T7-5): the
+ * rank of a step among the steps nothing else orders, lower first; for the
+ * order of the plan of the core (AB_MCP_Sync_Push::order()), which asks
+ * the rule instead of naming types. Its ranks turn the order of today
+ * round: a navigation first, a reusable block last, a template part
+ * without a rank of its own; true for the global styles is no rank.
+ */
+final class SyncRunPlanRankWriter {
+	const RANKS = array(
+		'wp_navigation'    => -1,
+		'wp_template_part' => 0,
+		'wp_block'         => 1,
+		'wp_global_styles' => true,
+	);
+
+	/** @return mixed The rank of the step of $item. */
+	public static function plan_rank( array $item ) {
+		return self::RANKS[ (string) ( $item['subtype'] ?? '' ) ] ?? 0;
+	}
 }
 
 final class SyncRunTest extends TestCase {
@@ -2538,6 +2562,48 @@ final class SyncRunTest extends TestCase {
 		self::assertFalse( AB_MCP_Sync_Post_Writer::resolves_here( 'template:page-no-title', 'post' ), 'Offered for pages only.' );
 		self::assertFalse( AB_MCP_Sync_Post_Writer::resolves_here( 'neither', 'page' ) );
 		unset( $GLOBALS['ab_test_page_templates'] );
+	}
+
+	/**
+	 * T7-5, the part of Free (Zweig 7, T5). Prüft: the order of the plan
+	 * asks the writer of each object for its rank (the rule plan_rank()),
+	 * not the names of types: with a writer of this test whose ranks turn
+	 * today's order round, the navigation comes first, the template part
+	 * stays among the rest by its entry, the reusable block comes last; a
+	 * page, whose writer has no such rule, and the global styles, whose
+	 * writer answers true, rank as the rest.
+	 * Sonst: the core would order the plan by type names of Pro (a template
+	 * part first, a navigation last) whatever the writer of the type says,
+	 * or take an answer that is no number for a rank.
+	 */
+	public function testThePlanIsOrderedByTheRankOfTheWriter(): void {
+		$m     = new ReflectionMethod( AB_MCP_Sync_Push::class, 'order' );
+		$item  = static fn( string $subtype, string $ref ): array => array(
+			'kind'        => 'post',
+			'subtype'     => $subtype,
+			'op'          => 'create',
+			'staging_ref' => $ref,
+			'action'      => 'create',
+			'refs'        => array(),
+		);
+		$items = array(
+			1 => $item( 'wp_block', '10' ),
+			2 => $item( 'wp_template_part', '20' ),
+			3 => $item( 'page', '30' ),
+			4 => $item( 'wp_navigation', '40' ),
+			5 => $item( 'wp_global_styles', '50' ),
+		);
+		$table = new ReflectionProperty( AB_MCP_Sync_Writers::class, 'writers' );
+		$kept  = $table->getValue();
+		try {
+			self::assertTrue( AB_MCP_Sync_Writers::register( 'post', array_keys( SyncRunPlanRankWriter::RANKS ), SyncRunPlanRankWriter::class ), 'The writer of this test registered for its four types.' );
+			self::assertSame( SyncRunPlanRankWriter::class, AB_MCP_Sync_Engine::writer( 'post', 'wp_navigation' ) );
+			$out = $m->invoke( null, $items );
+		} finally {
+			$table->setValue( null, $kept );
+		}
+		self::assertSame( array(), $out['locked'] );
+		self::assertSame( array( 4, 2, 3, 5, 1 ), array_keys( $out['items'] ), 'By the rank of the writer: the navigation (-1), the part, the page and the global styles (0, by their entries), the reusable block (1).' );
 	}
 
 	public function testTheLineOfAnItemIsCheckedAgainstTheReport(): void {
