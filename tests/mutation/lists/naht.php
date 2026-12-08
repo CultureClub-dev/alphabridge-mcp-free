@@ -111,6 +111,13 @@
  * object whose writer is gone, never empties it by a writer it does not
  * have (g72-phase-sieben, T7-7 in SyncPlanWithoutWriterTest).
  *
+ * Zweig 7, the fix after R3 (R3-1): the class the core asks puts nothing
+ * back and empties the whole site where the backup or the post here is of
+ * a type it does not write, at each way in: restore_row(), restore_part(),
+ * restore_right() and post_write() ask type_refusal() (g7r3-typen-*, held
+ * by SyncPlanLockTest with the class of this plugin registered for a type
+ * of Pro).
+ *
  * Held by the unit suite (SyncWritersTest, SyncWriterOfTest, SyncPlanLockTest,
  * SyncPlanRulesTest, SyncRunTest), n-nc-854 by the integration suite (SyncContentTest),
  * n-nc-539 and n-nc-545 as well (SyncMediaTest). n-nc-1197 by U4
@@ -576,5 +583,41 @@ return array(
 		'replace' => "\t\t\tif ( false ) {\n\t\t\t\t\$result['skipped'][] = \$ids[ \$i ][3];",
 		'run'     => array( 'vendor/bin/phpunit', '--no-progress', '-c', 'tests/integration/phpunit.xml.dist', '--filter', '/[^A-Za-z0-9_]SyncPlanWithoutWriterTest::testPhaseSevenSkipsAndNamesAWrittenObjectWithoutAWriterAndCountsTheEmptiedApart( |$)/' ),
 		'expect'  => '/testPhaseSevenSkipsAndNamesAWrittenObjectWithoutAWriterAndCountsTheEmptiedApart/',
+	),
+	array(
+		'id'      => 'naht/g7r3-typen-restore-row',
+		'clause'  => 'restore_row(): a backup or row here of a type the class the core asks does not write leaves the row, with the sentence of the types (type_refusal(); Codex R3, R3-1)',
+		'file'    => $pw,
+		'search'  => "\t\t\$foreign = self::type_refusal( array( \$backup['post_type'] ?? null ), array( \$current['row']['post_type'] ?? false ) );",
+		'replace' => "\t\t\$foreign = null;",
+		'run'     => $plt( 'testTheClassOfThisPluginPutsNothingBackOfAPostOfATypeItDoesNotWrite' ),
+		'expect'  => '/testTheClassOfThisPluginPutsNothingBackOfAPostOfATypeItDoesNotWrite/',
+	),
+	array(
+		'id'      => 'naht/g7r3-typen-restore-part',
+		'clause'  => 'restore_part(): a backup or post here of a type the class the core asks does not write, or a backup without its type, leaves the part (type_refusal(); Codex R3, R3-1)',
+		'file'    => $pw,
+		'search'  => "\t\t\$foreign = self::type_refusal( array( \$backup['row']['post_type'] ?? null ), array( false === \$here ? null : ( \$here ?? false ) ) );",
+		'replace' => "\t\t\$foreign = null;",
+		'run'     => $plt( 'testTheClassOfThisPluginPutsNothingBackOfAPostOfATypeItDoesNotWrite' ),
+		'expect'  => '/testTheClassOfThisPluginPutsNothingBackOfAPostOfATypeItDoesNotWrite/',
+	),
+	array(
+		'id'      => 'naht/g7r3-typen-restore-right',
+		'clause'  => 'restore_right(): a backup or post here of a type the class the core asks does not write is answered with the sentence of the types, before any right (type_refusal(); Codex R3, R3-1)',
+		'file'    => $pw,
+		'search'  => "\t\t\$foreign = self::type_refusal( array( \$backup['row']['post_type'] ?? null ), array( isset( \$now['row'] ) ? ( \$now['row']['post_type'] ?? false ) : null ) );",
+		'replace' => "\t\t\$foreign = null;",
+		'run'     => $plt( 'testTheClassOfThisPluginPutsNothingBackOfAPostOfATypeItDoesNotWrite' ),
+		'expect'  => '/testTheClassOfThisPluginPutsNothingBackOfAPostOfATypeItDoesNotWrite/',
+	),
+	array(
+		'id'      => 'naht/g7r3-typen-post-write',
+		'clause'  => 'post_write(): a post of a type the class the core asks does not write empties the page cache of the whole site, as after an answer of its hook outside the contract (type_refusal(); Codex R3, R3-1)',
+		'file'    => $pw,
+		'search'  => "\t\tif ( null !== self::type_refusal( array(), array( false === \$type ? null : ( \$type ?? false ) ) ) || null !== self::hook_breach( 'type_post_write', \$extra ) ) {",
+		'replace' => "\t\tif ( null !== self::hook_breach( 'type_post_write', \$extra ) ) {",
+		'run'     => $plt( 'testPhaseSevenOfTheClassOfThisPluginEmptiesTheWholeSiteAfterATypeItDoesNotWrite' ),
+		'expect'  => '/testPhaseSevenOfTheClassOfThisPluginEmptiesTheWholeSiteAfterATypeItDoesNotWrite/',
 	),
 );

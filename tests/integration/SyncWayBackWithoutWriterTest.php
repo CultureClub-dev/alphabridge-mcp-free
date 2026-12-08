@@ -30,6 +30,14 @@
  * on it gives the writer of page, read before phase 7 runs; the run closes
  * as done.
  *
+ * (T7-3 on the way back, Zweig 7, Z2; Codex R3, R3-1) The class of this
+ * plugin puts nothing back of a type it does not write, over the way back
+ * as it runs (planned, confirmed, led with next): a navigation it is
+ * registered for after the run wrote it, and a navigation whose journal
+ * names page; phase 7 of the class registered for the navigation, or for
+ * a global style, empties the page cache of the whole site. An attachment
+ * goes back beside it: its writer puts it back through this class.
+ *
  * The registrations made as the engine loads are kept before each case and
  * put back after it (reflection), for the other tests of the process.
  *
@@ -705,6 +713,222 @@ final class SyncWayBackWithoutWriterTest extends TestCase {
 		self::assertSame( 'ab_mcp_sync_revert_backups_gone', is_wp_error( $plan ) ? $plan->get_error_code() : $plan, 'With post alone registered the navigation has no writer: the refusal of the backups comes first, the step is not left out.' );
 		self::assertSame( $was, $made(), 'No run of the way back and no step of it is made, and the run and its steps are as before the previews.' );
 		self::assertFalse( \AB_MCP_Sync_Backup::has( $run ), 'The previews opened no group of run ' . $run . '.' );
+	}
+
+	/* ----------------------------------------- the types on the way back */
+
+	/** The steps of a run of one operation. */
+	private static function steps_of( int $run, string $op ): array {
+		$steps = AB_MCP_Sync_Run::steps( $run );
+		self::assertIsArray( $steps, is_wp_error( $steps ) ? $steps->get_error_message() : '' );
+		return array_values( array_filter( $steps, static fn( array $step ): bool => $op === $step['op'] ) );
+	}
+
+	/** A run of these plan arguments, confirmed and led with next until each write step is done and phase 7 still planned: its id. */
+	private static function written( array $args ): int {
+		$preview = self::gated( 'wp_site_push', $args );
+		self::assertIsArray( $preview, is_wp_error( $preview ) ? $preview->get_error_message() : '' );
+		$begun = self::gated( 'wp_site_push', $args + array( 'confirm_token' => $preview['confirm_token'] ) );
+		self::assertIsArray( $begun, is_wp_error( $begun ) ? $begun->get_error_message() : '' );
+		$run  = (int) $begun['run_id'];
+		$open = static fn(): array => array_filter( self::steps_of( $run, 'write' ), static fn( array $step ): bool => in_array( $step['state'], array( 'planned', 'begun' ), true ) );
+		for ( $i = 0; $i < 24 && array() !== $open(); $i++ ) {
+			$answer = self::gated( 'wp_site_push', array( 'action' => 'next', 'run_id' => $run ) );
+			self::assertIsArray( $answer, is_wp_error( $answer ) ? $answer->get_error_code() . ': ' . $answer->get_error_message() : '' );
+		}
+		self::assertSame( array( 'done' ), array_values( array_unique( array_column( self::steps_of( $run, 'write' ), 'state' ) ) ), 'Each write step is done.' );
+		self::assertSame( 'planned', self::steps_of( $run, 'post' )[0]['state'], 'Phase 7 has not run.' );
+		return $run;
+	}
+
+	/** A run led with next to its close: its state. */
+	private static function closed( int $run ): string {
+		for ( $i = 0; $i < 24 && ! in_array( AB_MCP_Sync_Run::get( $run )['state'], AB_MCP_Sync_Schema::CLOSED, true ); $i++ ) {
+			$answer = self::gated( 'wp_site_push', array( 'action' => 'next', 'run_id' => $run ) );
+			self::assertIsArray( $answer, is_wp_error( $answer ) ? $answer->get_error_code() . ': ' . $answer->get_error_message() : '' );
+		}
+		self::assertContains( AB_MCP_Sync_Run::get( $run )['state'], AB_MCP_Sync_Schema::CLOSED, 'The run closes.' );
+		return (string) AB_MCP_Sync_Run::get( $run )['state'];
+	}
+
+	/** The way back of a run, planned, confirmed and led with next to its end: the id of the run of the way back. */
+	private static function back( int $run ): int {
+		$answer = self::revert( $run );
+		for ( $i = 0; $i < 24 && ! in_array( $answer['state'], AB_MCP_Sync_Schema::CLOSED, true ); $i++ ) {
+			$answer = self::gated( 'wp_site_revert', array( 'action' => 'next', 'run_id' => (int) $answer['run_id'] ) );
+			self::assertIsArray( $answer, is_wp_error( $answer ) ? $answer->get_error_code() . ': ' . $answer->get_error_message() : '' );
+		}
+		self::assertContains( $answer['state'], AB_MCP_Sync_Schema::CLOSED, 'The way back runs to its end.' );
+		return (int) $answer['run_id'];
+	}
+
+	/** Every note in the results of the steps of a run. */
+	private static function notes( int $run ): array {
+		$steps = AB_MCP_Sync_Run::steps( $run );
+		self::assertIsArray( $steps, is_wp_error( $steps ) ? $steps->get_error_message() : '' );
+		$notes = array();
+		array_walk_recursive(
+			$steps,
+			static function ( $value, $key ) use ( &$notes ): void {
+				if ( 'note' === $key && is_string( $value ) ) {
+					$notes[] = $value;
+				}
+			}
+		);
+		return $notes;
+	}
+
+	/** The note of the way back for a part the class of this plugin does not put back, a navigation being of a type it does not write. */
+	private static function not_put_back( string $part ): string {
+		return 'Not put back: The engine of the kind post writes the types post, page; the type wp_navigation waits for its field schema. So the part ' . $part . ' is left as it is; its value before stands beside it (value_before). Set it by hand in wp-admin with an account that may.';
+	}
+
+	/** A navigation with the links of these labels. */
+	private static function navigation( string ...$labels ): string {
+		$out = '';
+		foreach ( $labels as $label ) {
+			$out .= '<!-- wp:navigation-link {"label":"' . $label . '","url":"https://example.test/","kind":"custom","isTopLevelLink":true} /-->';
+		}
+		return $out;
+	}
+
+	/** The rows of a post of A: its row, its meta rows but _edit_lock (the guard of a step marks the post it takes over with it). */
+	private static function post_rows_a( int $id ): array {
+		return array( AB_MCP_IT_Sites::rows( 'a', 'posts', array( 'ID' => (string) $id ) ), array_values( array_filter( AB_MCP_IT_Sites::rows( 'a', 'postmeta', array( 'post_id' => (string) $id ) ), static fn( array $row ): bool => '_edit_lock' !== $row['meta_key'] ) ) );
+	}
+
+	/**
+	 * Prüft: (T7-3 on the way back and in phase 7, Zweig 7, Z2; Codex R3,
+	 * R3-1, case a) a navigation, its links and a key of its own changed on
+	 * B, and an attachment, its title and alternative text changed on B, go
+	 * over in a run with a writer of this test for the navigation; before
+	 * phase 7 the class of this plugin is registered for the navigation (and
+	 * the writer of the attachment as the engine registers it). Phase 7: the
+	 * class of this plugin empties the page cache of the whole site after
+	 * the navigation, of the post after the attachment. The way back, run to
+	 * its end: each part of the navigation is left, by restore_right() with
+	 * the sentence of the types (Not put back: …), and its rows are as the
+	 * run wrote them; the attachment goes back (title and alternative text
+	 * as before the run), the page cache of the whole site goes for the
+	 * navigation, that of the post for the attachment (the type attachment
+	 * passes the check: its writer puts it back through this class).
+	 * Sonst: the class of this plugin, registered for a type of Pro, would
+	 * put a navigation back by the rules of a post, or the way back of every
+	 * attachment would be left.
+	 */
+	public function testTheClassOfThisPluginRegisteredForANavigationPutsNothingOfItBackAndTheAttachmentGoesBack(): void {
+		self::pair();
+		$made = self::both(
+			array(
+				array( 'op' => 'update_option', 'name' => 'upload_path', 'value' => self::UPLOADS ),
+				array( 'op' => 'insert_post', 'args' => self::post( 'wp_navigation', 'hauptmenu', self::navigation( 'Start' ) ), 'as' => 'nav' ),
+				array( 'op' => 'upload', 'name' => 'bild.jpg', 'mime' => 'image/jpeg', 'image' => array( 'w' => 8, 'h' => 8, 'rgb' => array( 10, 80, 160 ) ), 'args' => array( 'post_title' => 'Bild' ), 'alt' => 'Alt', 'as' => 'img' ),
+			)
+		);
+		$a = array_map( 'intval', $made['a'] );
+		$b = array_map( 'intval', $made['b'] );
+		self::paired( self::staged() );
+		self::b(
+			array(
+				array( 'op' => 'update_post', 'args' => array( 'ID' => $b['nav'], 'post_content' => self::navigation( 'Start', 'Kontakt' ) ) ),
+				array( 'op' => 'add_meta', 'post' => $b['nav'], 'key' => 'ab_note', 'value' => 'Neu' ),
+				array( 'op' => 'update_post', 'args' => array( 'ID' => $b['img'], 'post_title' => 'Bild neu' ) ),
+				array( 'op' => 'update_meta', 'post' => $b['img'], 'key' => '_wp_attachment_image_alt', 'value' => 'Neu' ),
+			)
+		);
+		// The navigation by a writer of this test (its writer is in Pro).
+		self::assertTrue( AB_MCP_Sync_Writers::register( 'post', array( 'wp_navigation' ), SyncWayBackWithoutWriterTestNavigationWriter::class ) );
+		$report = self::report( self::staged() );
+		$img    = self::post_rows_a( $a['img'] );
+		$run    = self::written( self::args( $report, array( self::entry( $report, 'post', 'wp_navigation', 'hauptmenu' ), self::entry( $report, 'attachment', 'attachment', '2026/10/bild.jpg' ) ) ) );
+		self::assertSame( 'Bild neu', AB_MCP_IT_Sites::rows( 'a', 'posts', array( 'ID' => (string) $a['img'] ) )[0]['post_title'], 'The run wrote the attachment.' );
+		AB_MCP_Sync_Writers::reset();
+		self::assertTrue( AB_MCP_Sync_Writers::register( 'post', array( 'post', 'page', 'wp_navigation' ), AB_MCP_Sync_Engine::WRITERS['post'] ) );
+		self::assertTrue( AB_MCP_Sync_Writers::register( 'attachment', AB_MCP_Sync_Writers::WHOLE, AB_MCP_Sync_Engine::WRITERS['attachment'] ) );
+		self::assertSame( AB_MCP_Sync_Engine::WRITERS['post'], AB_MCP_Sync_Engine::writer( 'post', 'wp_navigation' ), 'The class of this plugin answers for wp_navigation here.' );
+		self::closed( $run );
+		$seven = self::steps_of( $run, 'post' )[0]['result']['objects'] ?? array();
+		$zeig  = ' ' . json_encode( $seven );
+		self::assertContains( 'page_cache_site', $seven[ (string) $a['nav'] ] ?? array(), 'Phase 7 of the navigation by the class of this plugin empties the whole site.' . $zeig );
+		self::assertSame( array( false, true ), array( in_array( 'page_cache_site', $seven[ 'attachment:' . $a['img'] ] ?? array(), true ), in_array( 'page_cache', $seven[ 'attachment:' . $a['img'] ] ?? array(), true ) ), 'Phase 7 of the attachment empties the page cache of the post.' . $zeig );
+		$wrote  = self::post_rows_a( $a['nav'] );
+		$purged = array();
+		$spy    = static function ( $all, $scope ) use ( &$purged ) {
+			$all['ab_test_purger'] = static function ( ...$args ) use ( &$purged, $scope ): void {
+				$purged[] = array( (string) $scope, array_map( 'intval', $args ) );
+			};
+			return $all;
+		};
+		add_filter( 'ab_mcp_pro_page_cache_purgers', $spy, 10, 2 );
+		try {
+			$back = self::back( $run );
+		} finally {
+			remove_filter( 'ab_mcp_pro_page_cache_purgers', $spy, 10 );
+		}
+		$notes = self::notes( $back );
+		foreach ( array( 'row', 'meta:ab_note' ) as $part ) {
+			self::assertContains( self::not_put_back( $part ), $notes, "The part $part of the navigation is left by restore_right() with the sentence of the types: " . json_encode( $notes ) );
+		}
+		wp_cache_flush();
+		self::assertSame( $wrote, self::post_rows_a( $a['nav'] ), 'The rows of the navigation as the run wrote them.' );
+		$unchanged = static fn( array $rows ): array => array( array_map( static fn( array $row ): array => array_diff_key( $row, array_flip( array( 'post_modified', 'post_modified_gmt' ) ) ), $rows[0] ), $rows[1] );
+		self::assertSame( $unchanged( $img ), $unchanged( self::post_rows_a( $a['img'] ) ), 'The attachment is back as before the run: its title and alternative text.' );
+		self::assertContains( array( 'site', array() ), $purged, 'The way back empties the page cache of the whole site after the navigation: ' . json_encode( $purged ) );
+		self::assertContains( array( 'post', array( $a['img'] ) ), $purged, 'And that of the post after the attachment: ' . json_encode( $purged ) );
+	}
+
+	/**
+	 * Prüft: (T7-3 on the way back and in phase 7, Zweig 7, Z2; Codex R3,
+	 * R3-1, case b) a navigation, its links changed on B, goes over in a run
+	 * with a writer of this test, led until its write step is done. Phase 7
+	 * with the journal of that step filled as that of the global style of
+	 * A, and the class of this plugin registered for wp_global_styles: it
+	 * empties the page cache of the whole site after the global style. Then
+	 * the journal names page (the backup and the row are a navigation), and
+	 * post alone is registered, by its subtypes post and page: the way back,
+	 * run to its end, leaves the row of the navigation by restore_right()
+	 * with the sentence of the types, and its rows are as the run wrote them.
+	 * Sonst: a journal that names a type the class of this plugin writes
+	 * would have it put back a navigation, and the class registered for the
+	 * global styles would empty the page cache of their post alone.
+	 */
+	public function testAJournalThatNamesAPageWhereBackupAndRowAreANavigationPutsNothingBackAndAGlobalStyleEmptiesTheWholeSite(): void {
+		self::pair();
+		$a  = array_map( 'intval', self::both( array( array( 'op' => 'insert_post', 'args' => self::post( 'wp_navigation', 'hauptmenu', self::navigation( 'Start' ) ), 'as' => 'nav' ) ) )['a'] );
+		$gs = (int) AB_MCP_IT_Sync_Steps::run( 'a', array( array( 'op' => 'global_styles_id', 'as' => 'gs' ) ) )['gs'];
+		wp_cache_flush();
+		self::assertGreaterThan( 0, $gs, 'The global style of A.' );
+		self::paired( self::staged() );
+		$nav_b = (int) AB_MCP_IT_Sites::rows( 'b', 'posts', array( 'post_name' => 'hauptmenu' ) )[0]['ID'];
+		self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => $nav_b, 'post_content' => self::navigation( 'Start', 'Kontakt' ) ) ) ) );
+		// The navigation by a writer of this test (its writer is in Pro).
+		self::assertTrue( AB_MCP_Sync_Writers::register( 'post', array( 'wp_navigation' ), SyncWayBackWithoutWriterTestNavigationWriter::class ) );
+		$report = self::report( self::staged() );
+		$run    = self::written( self::args( $report, array( self::entry( $report, 'post', 'wp_navigation', 'hauptmenu' ) ) ) );
+		$step   = self::steps_of( $run, 'write' )[0];
+		self::assertSame( (string) $a['nav'], (string) $step['result']['live_ref'], 'The step wrote the navigation of A.' );
+		// Phase 7: the journal as that of the global style of A, the class of
+		// this plugin registered for wp_global_styles.
+		$styles                                    = $step['parts'];
+		$styles['object']['identity']['post_type'] = 'wp_global_styles';
+		$styles['object']['live_ref']              = (string) $gs;
+		self::assertTrue( AB_MCP_Sync_Run::update_step( $run, (int) $step['seq'], array( 'parts' => $styles, 'result' => array( 'live_ref' => (string) $gs ) ), 'done' ) );
+		self::assertTrue( AB_MCP_Sync_Writers::register( 'post', array( 'wp_global_styles' ), AB_MCP_Sync_Engine::WRITERS['post'] ) );
+		self::closed( $run );
+		$seven = self::steps_of( $run, 'post' )[0]['result']['objects'] ?? array();
+		self::assertContains( 'page_cache_site', $seven[ (string) $gs ] ?? array(), 'Phase 7 of the global style by the class of this plugin empties the whole site: ' . json_encode( $seven ) );
+		// The way back: the journal names page, the backup and the row are a
+		// navigation; post alone registered.
+		$page                                    = $step['parts'];
+		$page['object']['identity']['post_type'] = 'page';
+		self::assertTrue( AB_MCP_Sync_Run::update_step( $run, (int) $step['seq'], array( 'parts' => $page, 'result' => $step['result'] ), 'done' ) );
+		self::only_post();
+		$wrote = self::post_rows_a( $a['nav'] );
+		$back  = self::back( $run );
+		$notes = self::notes( $back );
+		self::assertContains( self::not_put_back( 'row' ), $notes, 'The row of the navigation is left by restore_right() with the sentence of the types: ' . json_encode( $notes ) );
+		wp_cache_flush();
+		self::assertSame( $wrote, self::post_rows_a( $a['nav'] ), 'The rows of the navigation as the run wrote them.' );
 	}
 
 }

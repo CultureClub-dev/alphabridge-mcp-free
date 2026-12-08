@@ -389,6 +389,140 @@ final class SyncPlanLockTest extends TestCase {
 	}
 
 	/**
+	 * The ways back of the class of this plugin into a post of a type it
+	 * does not write (T7-3 on the way back; Codex R3, R3-1): the way in,
+	 * the type of the backup (null: the backup holds none), the type of the
+	 * row here.
+	 */
+	public static function wayBacks(): array {
+		return array(
+			'restore_row(), backup and row a navigation'                       => array( 'restore_row', 'wp_navigation', 'wp_navigation' ),
+			'restore_row(), the row here a navigation'                         => array( 'restore_row', 'post', 'wp_navigation' ),
+			'restore_part() of a meta key, backup and row a navigation'        => array( 'restore_part', 'wp_navigation', 'wp_navigation' ),
+			'restore_part() of a meta key, a number as the type of the backup' => array( 'restore_part', 5, 'post' ),
+			'restore_part() of a meta key, a backup without its type'          => array( 'restore_part', null, 'post' ),
+			'restore_right() of the row, backup and row a navigation'          => array( 'restore_right', 'wp_navigation', 'wp_navigation' ),
+		);
+	}
+
+	/**
+	 * Prüft: (T7-3 on the way back, Zweig 7, Z2; Codex R3, R3-1) the class
+	 * of this plugin, registered here for wp_navigation, puts nothing back
+	 * of a post whose backup or row here is of a type it does not write:
+	 * restore_row() and restore_part() leave the part with the sentence of
+	 * the types, restore_right() answers with it; the row and the meta stay
+	 * as they are (no wp_update_post(), no UPDATE of the meta). Fail closed:
+	 * a backup whose type is a number, or that holds none, is left the same
+	 * way (the sentence names the number, or no type).
+	 * Sonst: a way back led by the class of this plugin for a type of Pro
+	 * would put a navigation back by the rules of a post, a page whose row
+	 * became a navigation as well, and a backup without its type would pass.
+	 */
+	#[DataProvider( 'wayBacks' )]
+	public function testTheClassOfThisPluginPutsNothingBackOfAPostOfATypeItDoesNotWrite( string $entry, $backup_type, string $here ): void {
+		$wpdb    = $GLOBALS['wpdb'] ?? null;
+		$can     = $GLOBALS['ab_test_can'] ?? null;
+		$updated = array_key_exists( 'ab_test_updated', $GLOBALS ) ? $GLOBALS['ab_test_updated'] : null;
+		$row              = self::stored_post();
+		$row['post_type'] = $here;
+		$db               = new SyncRunPostWpdb();
+		$db->rows[12]     = $row;
+		$db->meta[12]     = array( array( 'meta_id' => 1, 'meta_key' => 'note', 'meta_value' => 'now' ) );
+		$GLOBALS['wpdb']            = $db;
+		$GLOBALS['ab_test_can']     = static fn(): bool => true;
+		$GLOBALS['ab_test_updated'] = array();
+		try {
+			AB_MCP_Sync_Writers::reset();
+			self::assertTrue( AB_MCP_Sync_Writers::register( 'post', array( 'post', 'page', 'wp_navigation' ), 'AB_MCP_Sync_Post_Writer' ) );
+			$w = AB_MCP_Sync_Engine::writer( 'post', 'wp_navigation' );
+			self::assertSame( 'AB_MCP_Sync_Post_Writer', $w, 'The class of this plugin answers for wp_navigation here.' );
+			$now = $w::current( 12 );
+			self::assertIsArray( $now, is_wp_error( $now ) ? $now->get_error_message() : 'The post is read.' );
+			// The backup: the post before the step, another title and another
+			// value of the key, of the type of the case (none where null).
+			$backup                      = $now;
+			$backup['row']['post_title'] = 'Before';
+			$backup['meta'][0]['value']  = 'before';
+			unset( $backup['row']['post_type'] );
+			if ( null !== $backup_type ) {
+				$backup['row']['post_type'] = $backup_type;
+			}
+			$named    = in_array( $backup_type, array( 'post', 'page' ), true ) ? $here : ( null === $backup_type ? '' : (string) $backup_type );
+			$sentence = 'The engine of the kind post writes the types post, page; the type ' . $named . ' waits for its field schema.';
+			if ( 'restore_right' === $entry ) {
+				self::assertSame( $sentence, $w::restore_right( 'row', 12, $backup, $now ), 'The answer is the sentence of the types, before any right.' );
+			} else {
+				$got = 'restore_row' === $entry
+					? $w::restore_row( 12, $backup['row'], $w::row_hash( $backup['row'] ), $w::row_hash( $now['row'] ), 1800000000 )
+					: $w::restore_part( 'meta:note', 12, $backup, $w::meta_hash( array( 'now' ) ), 1800000000 );
+				self::assertSame(
+					array(
+						'state' => 'left',
+						'note'  => $sentence,
+					),
+					$got,
+					'Left with the sentence of the types: ' . ( is_wp_error( $got ) ? $got->get_error_message() : json_encode( $got ) )
+				);
+			}
+			self::assertSame( array(), $GLOBALS['ab_test_updated'], 'No row is put back (wp_update_post()).' );
+			self::assertSame( 'now', $db->meta[12][0]['meta_value'], 'No meta is put back.' );
+		} finally {
+			$GLOBALS['wpdb']        = $wpdb;
+			$GLOBALS['ab_test_can'] = $can;
+			if ( null === $updated ) {
+				unset( $GLOBALS['ab_test_updated'] );
+			} else {
+				$GLOBALS['ab_test_updated'] = $updated;
+			}
+		}
+	}
+
+	/**
+	 * Phase 7 of a post by the class of this plugin (T7-3 in phase 7; Codex
+	 * R3, R3-1): its type, the class that empties its caches, and whether
+	 * the page cache of the whole site goes.
+	 */
+	public static function phaseSevens(): array {
+		return array(
+			'a global style, the class of this plugin registered for it' => array( 'wp_global_styles', 'AB_MCP_Sync_Post_Writer', true ),
+			'an attachment, by its writer through this class'           => array( 'attachment', 'AB_MCP_Sync_Attachment_Writer', false ),
+		);
+	}
+
+	/**
+	 * Prüft: (T7-3 in phase 7, Zweig 7, Z2; Codex R3, R3-1) post_write() of
+	 * the class of this plugin, registered here for wp_global_styles,
+	 * empties the page cache of the whole site after a global style, a type
+	 * it does not write (as after an answer of its hook outside the
+	 * contract); an attachment, whose writer empties its caches through this
+	 * class, empties the page cache of the post (the type attachment passes
+	 * the check of the types).
+	 * Sonst: the class of this plugin registered for the global styles would
+	 * empty the page cache of their post alone, and other pages would show
+	 * the old styles; or every attachment would empty the whole site.
+	 */
+	#[DataProvider( 'phaseSevens' )]
+	public function testPhaseSevenOfTheClassOfThisPluginEmptiesTheWholeSiteAfterATypeItDoesNotWrite( string $type, string $by, bool $site ): void {
+		$wpdb             = $GLOBALS['wpdb'] ?? null;
+		$row              = self::stored_post();
+		$row['post_type'] = $type;
+		$db               = new SyncRunPostWpdb();
+		$db->rows[12]     = $row;
+		$GLOBALS['wpdb']  = $db;
+		try {
+			AB_MCP_Sync_Writers::reset();
+			self::assertTrue( AB_MCP_Sync_Writers::register( 'post', array( 'post', 'page', 'wp_global_styles' ), 'AB_MCP_Sync_Post_Writer' ) );
+			if ( 'attachment' !== $type ) {
+				self::assertSame( $by, AB_MCP_Sync_Engine::writer( 'post', $type ), 'The class of this plugin answers for ' . $type . ' here.' );
+			}
+			$done = $by::post_write( 12 );
+			self::assertSame( array( $site, ! $site ), array( in_array( 'page_cache_site', $done, true ), in_array( 'page_cache', $done, true ) ), 'The page cache of the whole site (or of the post): ' . json_encode( $done ) );
+		} finally {
+			$GLOBALS['wpdb'] = $wpdb;
+		}
+	}
+
+	/**
 	 * Prüft: (P-T4b-1, Zweig 7 of the move) an answer of a hook of a subclass
 	 * outside its contract refuses, fail closed, with post:lock_unread and
 	 * the sentence of a lock this version does not read, and the data of the

@@ -301,6 +301,38 @@ class AB_MCP_Sync_Post_Writer {
 		return new WP_Error( $refusal->get_error_code(), $refusal->get_error_message(), $data );
 	}
 
+	/**
+	 * The one check of the types where this class writes, puts back or
+	 * empties outside the rules of the plan (Zweig 7 of the move, Z2; Codex
+	 * R3, R3-1): restore_row(), restore_part(), restore_right() and
+	 * post_write() ask it first, as plan_lock() and target_of() ask
+	 * static::TYPES forward. Null where the post type of the backup and
+	 * that of the row here are each one of the class the core asks
+	 * (static::TYPES), else the sentence of the types plan_lock() locks
+	 * with (taken from plan_lock() itself, whose lock here gives the reason
+	 * back: one sentence, one place). Fail closed (R3-1): a type of the
+	 * backup that is no text of static::TYPES refuses, also one missing,
+	 * empty, a number or an array; of the row here only null is not asked
+	 * (the row is not there), any other value that is no text of
+	 * static::TYPES refuses (a type not read, too). The type attachment
+	 * passes: the writer of the attachment of this plugin calls
+	 * restore_part(), restore_right() and post_write() of this class
+	 * directly (AB_MCP_Sync_Attachment_Writer) and checks its kind itself;
+	 * Z2 concerns the types of Pro.
+	 *
+	 * @param array $backup The post types of the backup.
+	 * @param array $here   The post types of the row here, null where it is not there.
+	 * @return string|null
+	 */
+	private static function type_refusal( array $backup, array $here ) {
+		foreach ( array_merge( $backup, array_filter( $here, static fn( $type ) => null !== $type ) ) as $type ) {
+			if ( 'attachment' !== $type && ! in_array( $type, static::TYPES, true ) ) {
+				return (string) self::plan_lock( array( 'subtype' => is_scalar( $type ) ? (string) $type : '' ), false, static fn( $reason, $stage ) => $reason );
+			}
+		}
+		return null;
+	}
+
 	/* ------------------------------------------------------------ prepare */
 
 	/**
@@ -982,7 +1014,12 @@ class AB_MCP_Sync_Post_Writer {
 	 * now, delete_post_meta where it holds fewer, each through map_meta_cap.
 	 * The terms of a taxonomy:
 	 * term_right() for the backed-up keys. True, or what the account may
-	 * not do, as a whole sentence («This account may not …»).
+	 * not do, as a whole sentence («This account may not …»). Before any
+	 * right, the types (type_refusal(); Z2): a post type of the backup or of
+	 * the post as read right before the part's turn that the class the core
+	 * asks does not write puts no part back, nor a backup without its type
+	 * or a row read without one (no row read: not asked); the answer is the
+	 * sentence of the types.
 	 *
 	 * @param string $part    Part (row, meta:<key>, terms:<taxonomy>).
 	 * @param int    $live_id Post.
@@ -991,8 +1028,12 @@ class AB_MCP_Sync_Post_Writer {
 	 * @return true|string
 	 */
 	public static function restore_right( $part, $live_id, array $backup, array $now ) {
-		$part = (string) $part;
-		$id   = (int) $live_id;
+		$part    = (string) $part;
+		$id      = (int) $live_id;
+		$foreign = self::type_refusal( array( $backup['row']['post_type'] ?? null ), array( isset( $now['row'] ) ? ( $now['row']['post_type'] ?? false ) : null ) );
+		if ( null !== $foreign ) {
+			return $foreign;
+		}
 		if ( ! current_user_can( 'edit_post', $id ) ) {
 			return 'row' === $part
 				/* translators: %d: post ID. */
@@ -1760,7 +1801,12 @@ class AB_MCP_Sync_Post_Writer {
 	 * Put one part back from the backup of the step (decision 23): the row
 	 * through wp_update_post() (restore_row()), meta raw (restore_meta()),
 	 * the terms through wp_set_object_terms() (restore_terms()); each only
-	 * where what it holds is the hash decide() named.
+	 * where what it holds is the hash decide() named. First the types
+	 * (type_refusal(); Z2): a post type of the backup or of the post here
+	 * that the class the core asks does not write leaves the part, with the
+	 * sentence of the types, nothing put back; so does a backup without its
+	 * type or a type of the post here that cannot be read (post_type_of()
+	 * null); a post not here (false) is not asked.
 	 *
 	 * @param string $name    The name of the part.
 	 * @param int    $live_id Post.
@@ -1770,7 +1816,15 @@ class AB_MCP_Sync_Post_Writer {
 	 * @return array{state:string,note?:string}|WP_Error
 	 */
 	public static function restore_part( $name, $live_id, array $backup, $hash, $now ) {
-		$name = (string) $name;
+		$name    = (string) $name;
+		$here    = AB_MCP_Sync_Rows::post_type_of( (int) $live_id );
+		$foreign = self::type_refusal( array( $backup['row']['post_type'] ?? null ), array( false === $here ? null : ( $here ?? false ) ) );
+		if ( null !== $foreign ) {
+			return array(
+				'state' => 'left',
+				'note'  => $foreign,
+			);
+		}
 		if ( 'row' === $name ) {
 			return self::restore_row( $live_id, $backup['row'], self::row_hash( $backup['row'] ), (string) $hash, $now );
 		}
@@ -2270,7 +2324,9 @@ class AB_MCP_Sync_Post_Writer {
 	 * empties the caches of theme.json and asks for the page cache of the
 	 * whole site, Zweig 7), then the page cache: of the whole site where the
 	 * hook asks for it, answers outside its contract (nothing of its answer
-	 * taken, hook_breach()) or the type cannot be read, else of the post.
+	 * taken, hook_breach()), the type is not one of the class the core asks
+	 * (type_refusal(), Z2; as after such an answer) or the type cannot be
+	 * read, else of the post.
 	 * WordPress 7.1.3 keeps no
 	 * transient of the global styles (none named _wp_theme_json or alike);
 	 * the queries of templates and navigations follow the last change of the
@@ -2291,7 +2347,7 @@ class AB_MCP_Sync_Post_Writer {
 			$done = array_merge( $done, (array) AB_MCP_Builder_Caches::clear( (int) $live_id ) );
 		}
 		$extra = static::type_post_write( $type );
-		if ( null !== self::hook_breach( 'type_post_write', $extra ) ) {
+		if ( null !== self::type_refusal( array(), array( false === $type ? null : ( $type ?? false ) ) ) || null !== self::hook_breach( 'type_post_write', $extra ) ) {
 			// An answer outside the contract: every page, as a precaution.
 			$extra = array(
 				'done'  => array(),
@@ -2319,6 +2375,10 @@ class AB_MCP_Sync_Post_Writer {
 	 * wp_update_post() with the backed-up columns and edit_date, after the
 	 * check of the status WordPress would store now (a backed-up future
 	 * whose date passed, or nearer than the lead, is left: «check needed»).
+	 * A post type of the backup or of the row here that the class the core
+	 * asks does not write, or a backup or row without its type
+	 * (type_refusal(); Z2), leaves the row, with the sentence of the types,
+	 * before its hash is asked.
 	 *
 	 * @param int    $live_id Post.
 	 * @param array  $backup  The backed-up columns.
@@ -2336,6 +2396,13 @@ class AB_MCP_Sync_Post_Writer {
 			return array(
 				'state' => 'left',
 				'note'  => __( 'The post is no longer on this site.', 'alphabridge-mcp' ),
+			);
+		}
+		$foreign = self::type_refusal( array( $backup['post_type'] ?? null ), array( $current['row']['post_type'] ?? false ) );
+		if ( null !== $foreign ) {
+			return array(
+				'state' => 'left',
+				'note'  => $foreign,
 			);
 		}
 		$hash = self::row_hash( $current['row'] );

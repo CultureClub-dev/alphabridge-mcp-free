@@ -105,6 +105,7 @@ final class SyncSaidScanTest extends TestCase {
 		'class-sync-env.php: $complete ? null : $why'                       => 'files_line(): a code (by_code, …), said by why_files() (RETURNS) in judged().',
 		'class-sync-option-schema.php: $resolved -> get_error_message ( )'  => 'The messages of AB_MCP_Sync_Option_Name::settle(), which testTheMessagesOfSettleAreKnown holds to the list.',
 		'class-sync-pairs-tool.php: $now'                                   => 'now(): a gettext text, or a WP_Error that call() returns before.',
+		'class-sync-post-writer.php: $foreign'                              => 'type_refusal() (R3-1): the sentence of the types of plan_lock(), a gettext text, given back by its closure $lock.',
 		'class-sync-proposal.php: null !== $doubt ? $doubt : \'The same slug on another path of parents (another parent, or a parent of another type, theme or language): another object, or one that moved. It is paired only by the choice of a person.\'' => 'The why of doubt() (RETURNS), through $item[\'doubt\']; the literal beside it is found and known.',
 		'class-sync-push.php: (string) $reason'                             => 'verdict(): the closure $lock is given AB_MCP_Sync_Said::text() or gettext texts.',
 		'class-sync-code-plan.php: (string) $reason'                         => 'unit(): the closure $lock is given gettext texts, the message of a refusal of the stage (gettext) or a reason of a lock through AB_MCP_Sync_Said::text().',
