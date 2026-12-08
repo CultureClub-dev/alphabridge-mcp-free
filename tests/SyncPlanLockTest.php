@@ -478,6 +478,79 @@ final class SyncPlanLockTest extends TestCase {
 	}
 
 	/**
+	 * Prüft: (D-C1 of Prüfstelle 2 of Zweig 7 on R3-1; decision of the
+	 * steering 08.12.2026 23:11:41) a part of a post whose type cannot be
+	 * read (post_type_of() null: the database answers no query) ends as
+	 * the read of the post ends: restore_part() of the class of this plugin
+	 * gives the error of current(), and the engine leaves the part unclear
+	 * with the sentence of a row that could not be read (Try again), as
+	 * before R3-1; nothing is written.
+	 * Sonst: a read error on the way back would end as left with the
+	 * sentence of the types and no type in it, and could not be tried
+	 * again.
+	 */
+	public function testAPartOfAPostWhoseTypeCannotBeReadEndsUnclearWithTheSentenceOfTheRead(): void {
+		$wpdb    = $GLOBALS['wpdb'] ?? null;
+		$updated = array_key_exists( 'ab_test_updated', $GLOBALS ) ? $GLOBALS['ab_test_updated'] : null;
+		// A database that answers no query (a lost connection).
+		$db = new class() {
+			public $prefix             = 'wp_';
+			public $posts              = 'wp_posts';
+			public $postmeta           = 'wp_postmeta';
+			public $terms              = 'wp_terms';
+			public $term_taxonomy      = 'wp_term_taxonomy';
+			public $term_relationships = 'wp_term_relationships';
+			public $options            = 'wp_options';
+			public $last_error         = '';
+			public $last_result        = array();
+			/** @var string[] */
+			public $asked = array();
+
+			public function prepare( $query, ...$args ) {
+				return ( new \AbTestSyncWpdb() )->prepare( $query, ...$args );
+			}
+
+			public function query( $sql ) {
+				$this->asked[]     = (string) $sql;
+				$this->last_result = array();
+				$this->last_error  = 'Lost connection to server during query';
+				return false;
+			}
+		};
+		$GLOBALS['wpdb']            = $db;
+		$GLOBALS['ab_test_updated'] = array();
+		$backup                     = array(
+			'row'   => array( 'post_type' => 'post' ),
+			'meta'  => array( array( 'meta_id' => 1, 'key' => 'note', 'value' => 'before' ) ),
+			'terms' => array(),
+		);
+		$sentence                   = 'A row of the post 12 could not be read, so nothing is written for it. Try again; if it keeps failing, the database error log names the cause.';
+		try {
+			$got = \AB_MCP_Sync_Post_Writer::restore_part( 'meta:note', 12, $backup, \AB_MCP_Sync_Post_Writer::meta_hash( array( 'before' ) ), 1800000000 );
+			self::assertSame( array( 'ab_mcp_sync_rows_unread', $sentence ), is_wp_error( $got ) ? array( $got->get_error_code(), $got->get_error_message() ) : array( null, json_encode( $got ) ), 'restore_part() gives the error of the read of the post.' );
+			$engine = new ReflectionMethod( AB_MCP_Sync_Engine::class, 'restore_part' );
+			$part   = $engine->invoke( null, array( 'part' => 'meta:note' ), 12, $backup, \AB_MCP_Sync_Post_Writer::meta_hash( array( 'before' ) ), 'AB_MCP_Sync_Post_Writer' );
+			self::assertSame(
+				array(
+					'state' => 'unclear',
+					'note'  => $sentence,
+				),
+				$part,
+				'The engine leaves the part unclear with the sentence of the read: ' . json_encode( $part )
+			);
+			self::assertSame( array(), $GLOBALS['ab_test_updated'], 'No row is put back (wp_update_post()).' );
+			self::assertSame( array(), preg_grep( '/^\s*(UPDATE|INSERT|DELETE|REPLACE)\b/i', $db->asked ), 'Nothing is written: ' . json_encode( $db->asked ) );
+		} finally {
+			$GLOBALS['wpdb'] = $wpdb;
+			if ( null === $updated ) {
+				unset( $GLOBALS['ab_test_updated'] );
+			} else {
+				$GLOBALS['ab_test_updated'] = $updated;
+			}
+		}
+	}
+
+	/**
 	 * Phase 7 of a post by the class of this plugin (T7-3 in phase 7; Codex
 	 * R3, R3-1): its type, the class that empties its caches, and whether
 	 * the page cache of the whole site goes.
@@ -970,10 +1043,13 @@ final class SyncPlanLockTest extends TestCase {
 	 * type_post_write() of a subclass what it emptied, a list of strings,
 	 * and whether the page cache of the whole site goes, a bool; any other
 	 * answer, whole as 1 first, is not taken, and the page cache of the
-	 * whole site goes, as a precaution.
+	 * whole site goes, as a precaution. The purge itself is watched (Codex
+	 * R3, R3-3): the purgers of the page cache are asked once, for the whole
+	 * site (purge_site()) or for the post with its id (purge_posts()).
 	 * Sonst: the global styles of a subclass answering whole as 1 would empty
 	 * the page cache of the post alone, and other pages would show the old
-	 * styles.
+	 * styles; or post_write() would name the whole site in its answer and
+	 * purge the post alone.
 	 */
 	#[DataProvider( 'postWrites' )]
 	public function testPostWriteTakesFromTheHookOfASubclassOnlyItsContractElseEmptiesThePageCacheOfTheWholeSite( $answer, bool $site, bool $named ): void {
@@ -981,6 +1057,18 @@ final class SyncPlanLockTest extends TestCase {
 		$db           = new SyncRunPostWpdb();
 		$db->rows[12] = self::stored_post();
 		$GLOBALS['wpdb'] = $db;
+		// The post there for purge_posts() (get_post()), and a purger that
+		// notes each call with its scope and arguments.
+		$posts                        = $GLOBALS['ab_test_posts'] ?? null;
+		$GLOBALS['ab_test_posts'][12] = (object) array( 'ID' => 12, 'post_type' => 'post', 'post_parent' => 0 );
+		$purged                       = array();
+		$spy                          = static function ( $all, $scope ) use ( &$purged ) {
+			$all['ab_test_purger'] = static function ( ...$args ) use ( &$purged, $scope ): void {
+				$purged[] = array( (string) $scope, array_map( 'intval', $args ) );
+			};
+			return $all;
+		};
+		add_filter( 'ab_mcp_pro_page_cache_purgers', $spy, 10, 2 );
 		try {
 			PostWriterWithHookAnswers::$answers['type_post_write'] = static fn() => $answer;
 			try {
@@ -990,9 +1078,16 @@ final class SyncPlanLockTest extends TestCase {
 			}
 			self::assertArrayHasKey( 'type_post_write', PostWriterWithHookAnswers::$gave, 'The hook of the subclass is asked.' );
 			self::assertSame( array( $site, ! $site ), array( in_array( 'page_cache_site', $done, true ), in_array( 'page_cache', $done, true ) ), 'The page cache of the whole site (or of the post): ' . json_encode( $done ) );
+			self::assertSame( $site ? array( array( 'site', array() ) ) : array( array( 'post', array( 12 ) ) ), $purged, 'The purgers asked once: for the whole site by purge_site(), else for the post by purge_posts(): ' . json_encode( $purged ) );
 			self::assertSame( $named, in_array( 'ab_test_cache', $done, true ), 'What the hook names, taken from an answer in its contract only: ' . json_encode( $done ) );
 		} finally {
 			$GLOBALS['wpdb'] = $wpdb;
+			remove_filter( 'ab_mcp_pro_page_cache_purgers', $spy, 10 );
+			if ( null === $posts ) {
+				unset( $GLOBALS['ab_test_posts'] );
+			} else {
+				$GLOBALS['ab_test_posts'] = $posts;
+			}
 		}
 	}
 }

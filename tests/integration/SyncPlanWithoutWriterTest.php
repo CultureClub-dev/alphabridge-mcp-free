@@ -635,14 +635,17 @@ final class SyncPlanWithoutWriterTest extends TestCase {
 	 * skipped object with its kind, its subtype as the core reads it and its
 	 * reference raw as stored (tt5, not 0; the term under the id of the
 	 * post as a skipped term, not as that post), apart from the emptied ones
-	 * (objects); each written object stands once in the result; its message
+	 * (objects), and post_write() empties each of them once and no skipped
+	 * one (its calls by id, through the purgers of the page cache; Codex
+	 * R3, R3-2); each written object stands once in the result; its message
 	 * counts the emptied ones only and, where one was skipped, holds the
 	 * sentence on the skipped ones in the form of their number; without a
 	 * skipped object, no such sentence.
 	 * Sonst: phase 7 would end with an internal error where a writer is gone,
 	 * lose the reference of an object named by a name (0 for tt5), take a
 	 * term for the post with its id, forget a skipped object of a call that
-	 * ran out of time, count skipped ones as emptied, or say nothing of them.
+	 * ran out of time, count skipped ones as emptied, say nothing of them,
+	 * or book an object as emptied whose caches it never emptied.
 	 */
 	#[DataProvider( 'phase_seven' )]
 	public function testPhaseSevenSkipsAndNamesAWrittenObjectWithoutAWriterAndCountsTheEmptiedApart( array $layout, bool $interrupted ): void {
@@ -721,6 +724,16 @@ final class SyncPlanWithoutWriterTest extends TestCase {
 				return $t;
 			};
 		}
+		// The emptying itself (Codex R3, R3-2): a purger of the page cache
+		// notes each call with its scope and the id it is given.
+		$purged = array();
+		$spy    = static function ( $all, $scope ) use ( &$purged ) {
+			$all['ab_test_purger'] = static function ( ...$args ) use ( &$purged, $scope ): void {
+				$purged[] = (string) $scope . ':' . implode( ',', array_map( 'intval', $args ) );
+			};
+			return $all;
+		};
+		add_filter( 'ab_mcp_pro_page_cache_purgers', $spy, 10, 2 );
 		try {
 			$post = $next();
 			self::assertIsArray( $post, is_wp_error( $post ) ? $post->get_error_code() . ': ' . $post->get_error_message() : '' );
@@ -736,11 +749,23 @@ final class SyncPlanWithoutWriterTest extends TestCase {
 		} finally {
 			AB_MCP_Sync_Engine::$clock    = null;
 			AB_MCP_Sync_Resources::$time = null;
+			remove_filter( 'ab_mcp_pro_page_cache_purgers', $spy, 10 );
 		}
 		self::assertSame( array( 'post', 'done' ), array( $post['step']['op'], $post['step']['state'] ), 'Phase 7 done, without an error.' );
 		$result = $post['step']['result'];
 		$zeig   = ' ' . json_encode( $result );
 		self::assertSame( $emptied, array_map( 'strval', array_keys( $result['objects'] ?? array() ) ), 'The emptied objects, the posts with their writer, each once.' . $zeig );
+		// The calls of post_write() by id: each emptied post once (the page
+		// cache of the post), no skipped object (the term under the id of
+		// the first post neither).
+		$want = array();
+		foreach ( $emptied as $id ) {
+			$want[ 'post:' . $id ] = 1;
+		}
+		$calls = array_count_values( $purged );
+		ksort( $want );
+		ksort( $calls );
+		self::assertSame( $want, $calls, 'Phase 7 calls post_write() of each emptied post once, of no skipped object: ' . json_encode( $purged ) );
 		self::assertSame( $skipped, $result['skipped'] ?? null, 'The skipped objects with kind, subtype and the reference as stored.' . $zeig );
 		self::assertSame( count( $layout ), count( $result['objects'] ) + count( $result['skipped'] ), 'Each written object once in the result.' . $zeig );
 		self::assertArrayNotHasKey( 'cursor', $result );

@@ -511,7 +511,9 @@ final class SyncWayBackWithoutWriterTest extends TestCase {
 	 * registered, by its subtypes: no answer is an error, the run closes as
 	 * done, the category of the post is on A, phase 7 empties the caches of
 	 * each written object by the writer of its journal and skips none (its
-	 * result: skipped empty, the post and both pages in objects; P-T5-7)
+	 * result: skipped empty, the post and both pages in objects; P-T5-7;
+	 * post_write() called once for each, by id, through the purgers of the
+	 * page cache; Codex R3, R3-2)
 	 * and the caches of the taxonomy category, and the pair of the new page
 	 * has its hash here as its base. Its way back: the post changed on A
 	 * after the preview,
@@ -556,12 +558,25 @@ final class SyncWayBackWithoutWriterTest extends TestCase {
 				$emptied[] = (string) $taxonomy;
 			}
 		};
+		// The emptying itself in phase 7 (Codex R3, R3-2): a purger of the
+		// page cache notes each call of run_post() with its scope and id.
+		$purged = array();
+		$purger = static function ( $all, $scope ) use ( &$purged ) {
+			$all['ab_test_purger'] = static function ( ...$args ) use ( &$purged, $scope ): void {
+				if ( in_array( 'run_post', array_column( debug_backtrace( DEBUG_BACKTRACE_IGNORE_ARGS ), 'function' ), true ) ) {
+					$purged[] = (string) $scope . ':' . implode( ',', array_map( 'intval', $args ) );
+				}
+			};
+			return $all;
+		};
 		self::only_post();
 		add_action( 'clean_term_cache', $spy, 10, 2 );
+		add_filter( 'ab_mcp_pro_page_cache_purgers', $purger, 10, 2 );
 		try {
 			$push = self::forward( $args );
 		} finally {
 			remove_action( 'clean_term_cache', $spy, 10 );
+			remove_filter( 'ab_mcp_pro_page_cache_purgers', $purger, 10 );
 		}
 		$run = AB_MCP_Sync_Run::get( $push );
 		self::assertSame( 'closed_done', $run['state'], 'Every written object hashes to its target.' );
@@ -582,6 +597,14 @@ final class SyncWayBackWithoutWriterTest extends TestCase {
 		sort( $emptied_ids );
 		sort( $written_ids );
 		self::assertSame( $written_ids, $emptied_ids, 'Phase 7 emptied the post and both pages by their writer, each once.' . $zeig );
+		$want = array();
+		foreach ( $written_ids as $id ) {
+			$want[ 'post:' . $id ] = 1;
+		}
+		$calls = array_count_values( $purged );
+		ksort( $want );
+		ksort( $calls );
+		self::assertSame( $want, $calls, 'Phase 7 calls post_write() of the post and both pages once each (the page cache of each post): ' . json_encode( $purged ) );
 		self::assertSame( \AB_MCP_Sync_Post_Writer::live_hash( $new, AB_MCP_Sync_Engine::context( $run )['source'] ), \AB_MCP_Sync_Pairs::find_live( (string) $run['source_id'], 'post', (string) $new )['base_live'], 'The pair of the new page is based on its hash here, not on 64 zeros.' );
 		// The way back: the post changed after its preview refuses the
 		// confirmation; that change undone, a way back anew to its end.

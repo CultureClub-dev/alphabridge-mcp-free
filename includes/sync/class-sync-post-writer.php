@@ -305,8 +305,10 @@ class AB_MCP_Sync_Post_Writer {
 	 * The one check of the types where this class writes, puts back or
 	 * empties outside the rules of the plan (Zweig 7 of the move, Z2; Codex
 	 * R3, R3-1): restore_row(), restore_part(), restore_right() and
-	 * post_write() ask it first, as plan_lock() and target_of() ask
-	 * static::TYPES forward. Null where the post type of the backup and
+	 * post_write() ask it before the row, a part or the page cache
+	 * (restore_row() after current(), post_write() after the caches of the
+	 * post and its hook type_post_write()), as plan_lock() and target_of()
+	 * ask static::TYPES forward. Null where the post type of the backup and
 	 * that of the row here are each one of the class the core asks
 	 * (static::TYPES), else the sentence of the types plan_lock() locks
 	 * with (taken from plan_lock() itself, whose lock here gives the reason
@@ -314,11 +316,12 @@ class AB_MCP_Sync_Post_Writer {
 	 * backup that is no text of static::TYPES refuses, also one missing,
 	 * empty, a number or an array; of the row here only null is not asked
 	 * (the row is not there), any other value that is no text of
-	 * static::TYPES refuses (a type not read, too). The type attachment
-	 * passes: the writer of the attachment of this plugin calls
-	 * restore_part(), restore_right() and post_write() of this class
-	 * directly (AB_MCP_Sync_Attachment_Writer) and checks its kind itself;
-	 * Z2 concerns the types of Pro.
+	 * static::TYPES refuses (a type not read, too; restore_part() answers a
+	 * type not read with the error of the read of the post before). The
+	 * type attachment passes: the writer of the attachment of this plugin
+	 * calls restore_part(), restore_right() and post_write() of this class
+	 * directly (AB_MCP_Sync_Attachment_Writer) and checks its kind itself
+	 * forward only (target_of(), the write); Z2 concerns the types of Pro.
 	 *
 	 * @param array $backup The post types of the backup.
 	 * @param array $here   The post types of the row here, null where it is not there.
@@ -1805,8 +1808,11 @@ class AB_MCP_Sync_Post_Writer {
 	 * (type_refusal(); Z2): a post type of the backup or of the post here
 	 * that the class the core asks does not write leaves the part, with the
 	 * sentence of the types, nothing put back; so does a backup without its
-	 * type or a type of the post here that cannot be read (post_type_of()
-	 * null); a post not here (false) is not asked.
+	 * type; a post not here (false) is not asked. A type of the post here
+	 * that cannot be read (post_type_of() null) ends as the read of the post
+	 * ends (current()): with its error (the engine: unclear, «could not be
+	 * read … Try again»), nothing put back; where the post reads at once
+	 * again, the part is left with the sentence of the types (fail closed).
 	 *
 	 * @param string $name    The name of the part.
 	 * @param int    $live_id Post.
@@ -1819,6 +1825,10 @@ class AB_MCP_Sync_Post_Writer {
 		$name    = (string) $name;
 		$here    = AB_MCP_Sync_Rows::post_type_of( (int) $live_id );
 		$foreign = self::type_refusal( array( $backup['row']['post_type'] ?? null ), array( false === $here ? null : ( $here ?? false ) ) );
+		$read    = null === $here ? self::current( (int) $live_id ) : null;
+		if ( is_wp_error( $read ) ) {
+			return $read;
+		}
 		if ( null !== $foreign ) {
 			return array(
 				'state' => 'left',
@@ -2348,6 +2358,8 @@ class AB_MCP_Sync_Post_Writer {
 		}
 		$extra = static::type_post_write( $type );
 		if ( null !== self::type_refusal( array(), array( false === $type ? null : ( $type ?? false ) ) ) || null !== self::hook_breach( 'type_post_write', $extra ) ) {
+			// A post type outside static::TYPES (type_refusal(); Z2) counts
+			// as an answer outside the contract.
 			// An answer outside the contract: every page, as a precaution.
 			$extra = array(
 				'done'  => array(),
@@ -2357,7 +2369,8 @@ class AB_MCP_Sync_Post_Writer {
 		$done = array_merge( $done, $extra['done'] );
 		if ( class_exists( 'AB_MCP_Page_Cache' ) ) {
 			// A type of the whole site, an answer of the hook outside its
-			// contract, or a type that cannot be read: every page.
+			// contract, a type outside static::TYPES (type_refusal(); Z2), or
+			// a type that cannot be read: every page.
 			$whole  = ! is_string( $type ) || true === $extra['whole'];
 			$purged = $whole ? AB_MCP_Page_Cache::purge_site() : AB_MCP_Page_Cache::purge_posts( array( (int) $live_id ) );
 			if ( is_array( $purged ) ) {
