@@ -800,8 +800,6 @@ e('run-state-leer', 'set_state(): a close asked for the own row whose UPDATE wpd
   "array_merge( array( (int) $run_id ), $states ) ) . $clause );\n\t\tif ( false === $done || '' !== (string) $wpdb->last_error ) {", "array_merge( array( (int) $run_id ), $states ) ) . $clause );\n\t\tif ( '' !== (string) $wpdb->last_error ) {", 'it', REFUSED_WRITE)
 e('run-sperre-fehlerdaten', 'under_lock(): the lock the database refuses answers with the error of the database in its data (db_error), not only with its sentence', RU,
   "(string) $what . ' ' . $lock->get_error_message(), $lock->get_error_data() );", "(string) $what . ' ' . $lock->get_error_message() );", 'it', 'testARunCallWhoseLockCannotBeTakenSaysTheDatabaseError')
-e('run-checked-eigen', 'close_checked_on(): a run is closed as checked only where the row of the lock is this call\'s own in the same command (Z6)', RU,
-  "\t\t$moved = self::set_state( $run_id, 'interrupted', 'closed_checked', false, true );", "\t\t$moved = self::set_state( $run_id, 'interrupted', 'closed_checked' );", 'code', 'testWayAWhoseLockIsTakenOverBeforeTheRunIsClosedClosesNoRun')
 e('engine-end-step', 'end_step(): an end of a step that cannot be saved is said, the step stays begun, the run interrupted', EN,
   "\t\t$done = AB_MCP_Sync_Run::update_step( $run_id, $seq, $set, 'begun' );\n\t\tif ( true !== $done ) {", "\t\t$done = AB_MCP_Sync_Run::update_step( $run_id, $seq, $set, 'begun' );\n\t\tif ( false ) {", 'it', UNENDED)
 

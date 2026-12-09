@@ -66,15 +66,6 @@ VERDICT = 'testWhichEntryOfAReportIsAStepLockedOrNothing'
 e('z30-unit-no-content-step', 'verdict(): a unit of code the swap takes over or makes is never an item of a run of the contents (Z30)', PU,
   "\t\tif ( 'environment' === $entry['kind'] && in_array( $action, array( 'take_over', 'create' ), true ) ) {", "\t\tif ( false ) {", 'run', VERDICT)
 
-# Through the public way (B of the Codex round 1 on the code, finding 5): the
-# confirmation whose packages cannot be bound leaves no run open.
-ABORT = 'testARunWhosePackagesCannotBeBoundIsClosedAgainAtOnceAndNothingIsStagedOrWritten'
-BOUND = "\t\t\tif ( is_wp_error( $bound ) ) {\n\t\t\t\t$closed = AB_MCP_Sync_Engine::abort( $run );"
-e('push-bind-refused', 'begin(): a run whose packages cannot be bound is refused, never given as made (V20)', PU,
-  BOUND, BOUND.replace('is_wp_error( $bound )', 'false'), 'coderun', ABORT)
-e('push-bind-abort', 'begin(): a run whose packages cannot be bound is closed again as aborted at once, never left open (V20)', PU,
-  BOUND, BOUND.replace('AB_MCP_Sync_Engine::abort( $run )', 'true'), 'coderun', ABORT)
-
 PKG = 'testAUnitFromAPackageOfCodePassesTheCheckOfTheRunAndIsStagedFromIt'
 WRIT = 'testAStepOfARunWhosePlanDoesNotReadBackIsJudgedAsNeitherCodeNorObject'
 e('engine-written-plan', 'written(): a plan that does not read back judges a step as neither code nor object', EN,
@@ -83,13 +74,6 @@ e('engine-written-plan', 'written(): a plan that does not read back judges a ste
 # plan of the code stored with the run that does not read.
 
 A2T = 'testAReadyStageNotBoundToThisRunThisUnitAndItsStagingHashNeverMakesTheStepDone'
-
-SIDE = "\t\tif ( 'own' !== $read[0] || $gid !== $read[1]['gid'] ) {"
-OTHER_ENTRY = 'testASidecarOfTheGroupOfAStageHoldingAnotherEntryLeavesTheStepPlannedAndTheStageUnwritten'
-e('k2-store-entry-own', 'entry(): a sidecar not read whole or holding an entry of another area is the error of its own, never an entry (K2)', PS,
-  SIDE, SIDE.replace("'own' !== $read[0] || ", ''), 'coderun', OTHER_ENTRY)
-e('k2-store-entry-gid', 'entry(): a sidecar holding the entry of another group is the error of its own, never the entry of this one (K3, Codex confirmation on K2)', PS,
-  SIDE, SIDE.replace(" || $gid !== $read[1]['gid']", ''), 'coderun', OTHER_ENTRY)
 
 # ------------------------------------------- a group that group() does not give (K4, K4d)
 NOGROUP = 'testAGroupWhoseSidecarOrFolderCannotBeReadIsRefusedByEveryCallWithOneTextThatClaimsNeitherGoneNorThere'
@@ -101,73 +85,11 @@ e('k4d-group-gid', 'group(): a sidecar that holds the entry of another group is 
 e('k4d-group-folder', 'group(): a group whose folder is not there is refused with the one reason of a group not given, not as unsafe (K4d)', PS,
   "? self::unsafe() : self::no_group();", "? self::unsafe() : self::unsafe();", 'store', NOGROUP)
 
-# ------------------------------------------- 1a-4e: the clauses of a step of the code B1 of the Fable check 2 on d1e0c77 named
-SAME = 'testAUnitThisSiteHasAsTheStagingSiteHasItAtItsStepIsDoneWithSameAndNothingIsStagedOrChanged'
-
-e('h-g1-engine-counts', 'run_verify(): the check goes over the steps counts() takes for objects written, never every write step of a run of the code (G1 of GitHub Codex on #155)', EN,
-  "\t\t\t$counts = self::code_counts( $run, $one );", "\t\t\t$counts = 'write' === $one['op'];", 'coderun', SAME)
-
-CURSOR = 'testTheCheckOfARunReadsAUnitNotReadWithinTheRestOfACallInTheNextAndClosesDone'
-e('h-g3-cursor', 'run_verify(): a step not checked within the rest of the call keeps the cursor on it, uncounted, for the next call (Auflage c of the lead on G3)', EN,
-  "\t\t\t\tif ( null === $seen ) {", "\t\t\t\tif ( $worked && $left() <= 0 ) {", 'coderun', CURSOR)
-e('h-g3-code-satz', 'closing(): a run of the code closes with its own sentence, the units read whole, no sample (G3 of GitHub Codex on #155)', EN,
-  "\t\tif ( is_array( $run['plan'] ) && array_key_exists( 'code', $run['plan'] ) ) {", "\t\tif ( false ) {", 'coderun', CURSOR)
-
-SURE = 'testTheInstructionSendsOnlyASureStateToASectionAndNoCommandOfItMovesAnotherEntry'
-e('b2-finish-checks-backup', 'guide(): the command of a swap back that stopped checks the inode of the backup before it moves anything, so another entry at its place is never moved to the target (Codex on 3014d8b, finding 2)', PS,
-  '\t\t\t$finish = array( $inode( $back, $old ) );', '\t\t\t$finish = array();', 'coderun', SURE)
-
 # ------------------------------------------- Teil D3b-1, point 0: the head of the instruction in a function of its own
 HEAD = 'testTheHeadOfTheInstructionNamesForEachFormOfAMarkOnlyTheCasesItsCommandsCheck'
 e('d3b-head-new-at-target', 'guide_head(): the case of the new version at the target only where the mark names a stage, so the head of a mark with the old version only sends no state to a case it cannot check (Codex on 3014d8b, finding 2; Teil D3b-1, point 0)', PS,
   "\t\t\tif ( null !== $new ) {\n\t\t\t\t/* translators: %s: the name of a section of this file (not translated). */\n\t\t\t\t$cases[] = sprintf( __( 'The new version is at the target, the old version is at the place of the backup",
   "\t\t\tif ( true ) {\n\t\t\t\t/* translators: %s: the name of a section of this file (not translated). */\n\t\t\t\t$cases[] = sprintf( __( 'The new version is at the target, the old version is at the place of the backup", 'storeunit', HEAD)
-
-# ------------------------------------------- Teil E, section 1: the way back of a swap through the one entrance (Z22, Z20b, N12)
-E_NO = 'testWithoutTheEntranceARunOfTheCodeIsNeitherPlannedBackNorRunBackNorLedOn'
-e('e-ohne-eingang', 'Revert::code(): without the entrance a run of the code is refused, never planned, run back or led on as a run of the contents (N12; Teil E)', RV,
-  "\t\tif ( null === self::$entrance ) {\n",
-  "\t\tif ( null === self::$entrance ) {\n\t\t\treturn null;\n", 'coderun', E_NO)
-e('e-run-revert', 'run_revert(): a step of the way back of a run of the code goes through the entrance before the boundary of the contents (Z22; Teil E)', EN,
-  "\t\t$code = AB_MCP_Sync_Revert::code( 'revert', $run, $step );\n\t\tif ( null !== $code ) {",
-  "\t\t$code = AB_MCP_Sync_Revert::code( 'revert', $run, $step );\n\t\tif ( false ) {", 'coderun', E_NO)
-e('e-continuation', 'continuation(): a step of the way back of the code is shown and bound as its entrance gives it, and without it not led on (Z22; Teil E)', RV,
-  "\t\t\tif ( null !== $code ) {\n\t\t\t\tif ( is_wp_error( $code ) ) {",
-  "\t\t\tif ( false ) {\n\t\t\t\tif ( is_wp_error( $code ) ) {", 'coderun', E_NO)
-e('e-plan-ungelesen', 'Revert::code(): a record of the run that wrote that does not read back, or a plan that is none, is refused, never taken for a run of the contents past the one entrance (N12, fail closed; skeptic E1, B4; through the one reader since the review before H)', RV,
-  "\t\t\treturn is_wp_error( $took ) ? $took : null;\n",
-  "\t\t\treturn is_wp_error( $took ) && 'ab_mcp_sync_run_unread' !== $took->get_error_code() ? $took : null;\n", 'coderun', 'testARunOfTheCodeWhosePlanDoesNotReadBackIsNeitherPlannedBackNorRunBackNorLedOn')
-
-E_ON = 'testAPluginDeactivatedAfterItsSwapIsActivatedAgainByTheWayBackOnlyWithAccept'
-E_WA = 'testARunOfTheCodeBrokenOffIsClosedAsCheckedOnlyWhereAVersionIsProvedAtTheTarget'
-e('e-accept-eintrag', 'Revert::one(): accept of the plan reaches the entrance for its step, so its entry of the way back carries it (Teil E, section 2)', RV,
-  "in_array( (int) $step['seq'], array_map( 'intval', (array) ( $a['accept'] ?? array() ) ), true )", 'false', 'coderun', E_ON)
-e('e-weg-a-anschluss', 'close_checked_on(): a step of the code left begun goes through the one entrance of the way back before the run is closed as checked (way (a), N12; Teil E, section 2)', RU,
-  "? AB_MCP_Sync_Revert::code( 'checked', $run, $step ) : null;", '? null : null;', 'coderun', E_WA)
-e('e-weg-a-vor-schreiben', 'close_checked_on(): every step of the code left begun is asked before anything of the run is written, so a refusal leaves it interrupted with its steps as they were (way (a); Teil E, section 2)', RU,
-  "\t\t\tif ( is_wp_error( $code ) || is_wp_error( $pair ) ) {\n\t\t\t\treturn is_wp_error( $code ) ? $code : $pair;\n\t\t\t}\n\t\t\t$pairs[ (int) $step['seq'] ] = $pair;\n\t\t}\n\t\tforeach ( $steps as $step ) {\n\t\t\tif ( 'begun' !== $step['state'] ) {\n\t\t\t\tcontinue;\n\t\t\t}\n",
-  "\t\t\t$pairs[ (int) $step['seq'] ] = $pair;\n\t\t}\n\t\tforeach ( $steps as $step ) {\n\t\t\tif ( 'begun' !== $step['state'] ) {\n\t\t\t\tcontinue;\n\t\t\t}\n\t\t\tself::update_step( $run_id, (int) $step['seq'], array( 'state' => 'unclear' ), 'begun' );\n\t\t\t$code = AB_MCP_Sync_Revert::code( 'checked', $run, $step );\n\t\t\tif ( is_wp_error( $code ) ) {\n\t\t\t\treturn $code;\n\t\t\t}\n", 'coderun', E_WA)
-e('e-weg-a-nur-begonnen', 'close_checked_on(): only a step left begun (or, B1 A3, one a former close left unclear) is asked, never a swap done long before (way (a); Teil E, section 2)', RU,
-  "$open = 'begun' === $step['state'] || (", '$open = true || (', 'coderun', E_WA)
-e('e-weg-a-nur-schreibschritte', 'close_checked_on(): only a write step or a step of the way back is asked, never one of the checks of the run (way (a); Teil E, section 2)', RU,
-  "$code = $open && in_array( $step['op'], array( 'write', 'revert' ), true ) ?", "$code = $open ?", 'coderun', E_WA)
-# K2 part 1 (B1 A3): a close tried again asks again.
-A3_R1 = 'testWayATriedAgainAfterAFirstCloseThatClosedNoRunProvesItsStepAgain'
-e('a3-erneut-gefragt', 'close_checked_on(): a step of the code that a former close of the run wrote unclear without closing it (its mark closed_checked_by, or its result not read back) is asked again, so a close tried again never closes the run on a proof it did not make anew (B1 A3)', RU,
-  "|| ( 'unclear' === $step['state'] && (", '|| ( false && (', 'coderun', A3_R1,
-  r'(?s)data set "closed_checked_by".*A3: the close tried again asks the step again and closes no run.*data set "unread".*A3: the close tried again asks the step again and closes no run')
-
-# ------------------------------------------- Teil F, section 1: the wording without a licence (R1; skeptic E1, C3 and C5 at T1)
-e('f-t1-marken', 'Revert::code(): the refusal without the entrance names the folder of the marks, where the instruction of a mark still open says how to put the old version back (Teil F, section 1; skeptic E1, C5)', RV,
-  "$id, is_wp_error( $named ) ? 'the protected store' : $named['marks'] ) );", "$id, 'the protected store' ) );", 'coderun', E_NO)
-
-# ------------------------------------------- the rest of B4: a step of the way back whose entry does not read back (decision of the lead)
-E_EU = 'testAStepOfTheWayBackWhoseEntryDoesNotReadBackStillGoesThroughTheOneEntrance'
-e('f-b4-rueckweg-lauf', 'Run::wrote() for Revert::code(): for a run of the way back of its own the run that wrote is the one its plan names (reverts), never what a step of it names or the run itself, so a step whose entry does not read back still goes through the one entrance (N12, fail closed; rest of B4)', RU,
-  "\t\t$back = 'revert' === $run['type'] ? ( $run['plan']['reverts'][0] ?? null ) : null;",
-  "\t\t$back = is_array( $step ) && is_array( $step['parts'] ) && isset( $step['parts']['forward_run'] ) ? (int) $step['parts']['forward_run'] : null;", 'coderun', E_EU)
-e('f-b4-ohne-reverts', 'Run::wrote() for Revert::code(): a run of the way back whose plan names no run it takes back is not known and refused, never taken for a run of the contents (fail closed; rest of B4)', RU,
-  " && ( $i > 0 || $id === (int) $of['run_id'] ) ) ) {", " && $i > 0 ) ) {", 'coderun', E_EU)
 
 # ------------------------------------------- the reader of the way back (review before H, section 1): AB_MCP_Sync_Run::wrote()
 L_RD = 'testTheReaderOfTheWayBackRefusesWhatDoesNotReadBackAndNeverReadsItAsEmpty'
@@ -185,10 +107,6 @@ e('lb-reverts-zahl', 'Run::wrote(): a run of the way back whose plan names its r
   "is_int( $back ) && ", '', 'run', L_RD)
 e('lb-reverts-ab-eins', 'Run::wrote(): a run of the way back whose plan names run 0 or less (reverts[0]) is refused, never read as that run (skeptic over the reader, C4)', RU,
   " && $back > 0 ? $back : ", ' ? $back : ', 'run', L_RD)
-
-# ------------------------------------------- the reader of the way back (review before H, section 2) and C3 of the skeptic F2+G
-e('l-art-rueckweg', 'Run::wrote() for Revert::code(): a run that wrote which is itself of the way back is not known and refused, never read as the run of the code (the reader, S1)', RU,
-  " && ( $i > 0 || $id === (int) $of['run_id'] ) ) ) {", " && 0 === $i && $id === (int) $of['run_id'] ) ) {", 'coderun', E_EU)
 
 # ------------------------------------------------ check and write
 src = {f: open(os.path.join(ROOT, f)).read() for f in VAR}

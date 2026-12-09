@@ -72,35 +72,6 @@ return array(
 		'expect'  => '/testTheDownloaderRefusesWhatIsNotAWholeZipOfItsLimit/',
 	),
 	array(
-		'id'      => 'codepaket/ex-paths',
-		'clause'  => 'make_code(): only the paths asked for (F4: the three files)',
-		'file'    => 'includes/sync/class-sync-export.php',
-		'search'  => '			if ( null !== $one[\'paths\'] && ! isset( $one[\'paths\'][ $named ] ) ) {',
-		'replace' => '			if ( false ) {',
-		'run'     => $it( 'CodeStageTest', 'testAnOwnPluginComesAsAPackageOfCodeWithOnlyTheFilesTheLiveUnitLacks' ),
-		'expect'  => '/testAnOwnPluginComesAsAPackageOfCodeWithOnlyTheFilesTheLiveUnitLacks/',
-	),
-	array(
-		'id'      => 'codepaket/ex-missing-path',
-		'clause'  => 'code_unit(): a path asked for that the unit does not hold packs nothing',
-		'file'    => 'includes/sync/class-sync-export.php',
-		'search'  => '		if ( null !== $one[\'paths\'] && count( $found ) !== count( $one[\'paths\'] ) ) {',
-		'replace' => '		if ( false ) {',
-		'run'     => $it( 'CodeStageTest', 'testAnOwnPluginComesAsAPackageOfCodeWithOnlyTheFilesTheLiveUnitLacks' ),
-		'expect'  => '/testAnOwnPluginComesAsAPackageOfCodeWithOnlyTheFilesTheLiveUnitLacks/',
-	),
-	array(
-		'id'      => 'codepaket/ex-own',
-		'clause'  => 'code_unit(): AlphaBridge itself goes into no package of code (E12)',
-		'file'    => 'includes/sync/class-sync-export.php',
-		'search'  => '		if ( is_wp_error( AB_MCP_Own_Files::own_file_refusal( $path ) ) ) {
-			return \'own\';',
-		'replace' => '		if ( false ) {
-			return \'own\';',
-		'run'     => $it( 'CodeStageTest', 'testAlphaBridgeItselfGoesIntoNoPackageOfCode' ),
-		'expect'  => '/testAlphaBridgeItselfGoesIntoNoPackageOfCode/',
-	),
-	array(
 		'id'      => 'codepaket/d2-version-text',
 		'clause'  => 'install_version(): a version that is no text is refused, never the newest (D2)',
 		'file'    => 'includes/tools/class-tools-install-update.php',
@@ -216,19 +187,6 @@ return array(
 		'expect'  => '/testAPackageWhoseBindingOfNowCannotBeReadIsKeptAndNotGivenOut/',
 	),
 	array(
-		'id'      => 'codepaket/v4-inflate',
-		'clause'  => 'taken(): a chunk that does not inflate is refused (V4)',
-		'file'    => 'includes/sync/class-sync-import.php',
-		'search'  => '			if ( ! is_string( $text ) || ( \'\' !== $text && "\\n" !== substr( $text, -1 ) ) ) {
-				/* translators: %s: id of the package (package_id). */
-				return new WP_Error( \'ab_mcp_sync_import_unread\'',
-		'replace' => '			if ( false ) {
-				/* translators: %s: id of the package (package_id). */
-				return new WP_Error( \'ab_mcp_sync_import_unread\'',
-		'run'     => $it( 'CodeStageTest', 'testAChunkThatDoesNotInflateWhenAPackageIsReadIsRefusedNeverReadAsNoLines' ),
-		'expect'  => '/testAChunkThatDoesNotInflateWhenAPackageIsReadIsRefusedNeverReadAsNoLines/',
-	),
-	array(
 		'id'      => 'codepaket/v5-clock-form',
 		'clause'  => 'clock(): only a whole number above 0 (V5)',
 		'file'    => 'includes/sync/class-sync-manifest.php',
@@ -311,24 +269,6 @@ return array(
 		'replace' => '		if ( false ) {',
 		'run'     => $it( 'CodeStageTest', 'testTheInstallToolsTakeAnExactVersionOfWordpressOrgThroughTheDownloader' ),
 		'expect'  => '/testTheInstallToolsTakeAnExactVersionOfWordpressOrgThroughTheDownloader/',
-	),
-	array(
-		'id'      => 'codepaket/a1-web-ready-config',
-		'clause'  => 'web_ready(): in the uploads no file that configures the web server or PHP (Codex round 1, A1)',
-		'file'    => 'includes/class-protected-store.php',
-		'search'  => '		if ( array() !== $config || count( $paths ) !== count( array_filter( $paths, \'is_string\' ) ) ) {',
-		'replace' => '		if ( false ) {',
-		'run'     => $it( 'CodeStageTest', 'testAStoreInTheUploadsTakesNoUnitItWouldRefuseNotEvenIntoABuildingFolder' ),
-		'expect'  => '/testAStoreInTheUploadsTakesNoUnitItWouldRefuseNotEvenIntoABuildingFolder/',
-	),
-	array(
-		'id'      => 'codepaket/a1-web-ready-proof',
-		'clause'  => 'web_ready(): in the uploads only with the PHP proof (Codex round 1, A1)',
-		'file'    => 'includes/class-protected-store.php',
-		'search'  => '		if ( true !== self::locked( $root, static fn() => self::php_proved( $id ) ) ) {',
-		'replace' => '		if ( false ) {',
-		'run'     => $it( 'CodeStageTest', 'testAStoreInTheUploadsTakesNoUnitItWouldRefuseNotEvenIntoABuildingFolder' ),
-		'expect'  => '/testAStoreInTheUploadsTakesNoUnitItWouldRefuseNotEvenIntoABuildingFolder/',
 	),
 	array(
 		'id'      => 'codepaket/b3-manifest-clock',

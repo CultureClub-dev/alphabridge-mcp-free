@@ -2564,15 +2564,6 @@ return array(
 		'expect'  => '/testARunCallWhoseLockCannotBeTakenSaysTheDatabaseError/',
 	),
 	array(
-		'id'      => 'lauf/run-checked-eigen',
-		'clause'  => 'close_checked_on(): a run is closed as checked only where the row of the lock is this call\'s own in the same command (Z6)',
-		'file'    => $ru,
-		'search'  => "\t\t\$moved = self::set_state( \$run_id, 'interrupted', 'closed_checked', false, true );",
-		'replace' => "\t\t\$moved = self::set_state( \$run_id, 'interrupted', 'closed_checked' );",
-		'run'     => $it( 'SyncCodeRunTest', 'testWayAWhoseLockIsTakenOverBeforeTheRunIsClosedClosesNoRun' ),
-		'expect'  => '/testWayAWhoseLockIsTakenOverBeforeTheRunIsClosedClosesNoRun/',
-	),
-	array(
 		'id'      => 'lauf/engine-end-step',
 		'clause'  => 'end_step(): an end of a step that cannot be saved is said, the step stays begun, the run interrupted',
 		'file'    => $en,

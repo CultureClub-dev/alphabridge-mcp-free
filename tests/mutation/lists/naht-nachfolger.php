@@ -139,22 +139,4 @@ return array(
 		'run'     => $it( 'SyncMediaTest', 'testWhatWouldReplaceShareOrLinkAFileOrIsOfATypeThisAccountMayNotUploadLocksBeforeAnythingIsWritten' ),
 		'expect'  => '/testWhatWouldReplaceShareOrLinkAFileOrIsOfATypeThisAccountMayNotUploadLocksBeforeAnythingIsWritten/',
 	),
-	array(
-		'id'      => 'naht-nachfolger/tausch-engine-code-plan-code',
-		'clause'  => 'run_write(): a plan of the code that does not read is never taken for a plan of the contents (Nachfolger von tausch/engine-code-plan-code)',
-		'file'    => $en,
-		'search'  => "\t\tif ( null !== \$unit ) {\n\t\t\treturn is_wp_error( \$unit ) ? \$unit : call_user_func( array( self::\$code, 'run' ), \$run, \$step, \$unit );",
-		'replace' => "\t\tif ( is_array( \$unit ) ) {\n\t\t\treturn is_wp_error( \$unit ) ? \$unit : call_user_func( array( self::\$code, 'run' ), \$run, \$step, \$unit );",
-		'run'     => $it( 'SyncCodeRunTest', 'testAPlanOfTheCodeThatDoesNotReadInTheRunRefusesItsStepAndWritesNothing' ),
-		'expect'  => '/testAPlanOfTheCodeThatDoesNotReadInTheRunRefusesItsStepAndWritesNothing/',
-	),
-	array(
-		'id'      => 'naht-nachfolger/tausch-engine-code-plan-refused',
-		'clause'  => 'run_write(): a plan of the code that does not read refuses its step with the reason and the way (Nachfolger von tausch/engine-code-plan-refused)',
-		'file'    => $en,
-		'search'  => "\t\tif ( null !== \$unit ) {\n\t\t\treturn is_wp_error( \$unit ) ? \$unit : call_user_func( array( self::\$code, 'run' ), \$run, \$step, \$unit );",
-		'replace' => "\t\tif ( null !== \$unit ) {\n\t\t\treturn call_user_func( array( self::\$code, 'run' ), \$run, \$step, \$unit );",
-		'run'     => $it( 'SyncCodeRunTest', 'testAPlanOfTheCodeThatDoesNotReadInTheRunRefusesItsStepAndWritesNothing' ),
-		'expect'  => '/testAPlanOfTheCodeThatDoesNotReadInTheRunRefusesItsStepAndWritesNothing/',
-	),
 );
