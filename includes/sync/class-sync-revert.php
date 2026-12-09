@@ -521,8 +521,9 @@ final class AB_MCP_Sync_Revert {
 		}
 		$wanted = null === $wanted ? null : array_map( 'intval', $wanted );
 		// A step goes back at most once: every step of the way back that
-		// names it counts, whatever its state, in this run (the way back of a
-		// run that was not closed, decision 15) and in every run of the type
+		// names it counts, whatever its state (but one closed without its
+		// writer, which put nothing back: taken_back()), in this run (the
+		// way back of a run that was not closed, decision 15) and in every run of the type
 		// revert made for this run once it was closed (reverts in their plan),
 		// each read by the one reader: one that does not read back refuses.
 		// A second way back of the same step would undo a later takeover of
@@ -648,7 +649,9 @@ final class AB_MCP_Sync_Revert {
 
 	/**
 	 * The steps of the run that a step of a way back names, whatever the
-	 * state of that step (way_back()): by the seq of each, that step and
+	 * state of that step (way_back()) but skipped with its result marked
+	 * unwritten (closed without its writer, nothing put back, by
+	 * AB_MCP_Sync_Engine::revert_boundary()): by the seq of each, that step and
 	 * its run, in this run and in every run of the type revert that names
 	 * it; a WP_Error where a run or an entry does not read back.
 	 *
@@ -670,7 +673,7 @@ final class AB_MCP_Sync_Revert {
 			}
 		}
 		foreach ( $ways as list( $way, $way_steps ) ) {
-			foreach ( array_filter( $way_steps, static fn( array $s ): bool => 'revert' === $s['op'] ) as $step ) {
+			foreach ( array_filter( $way_steps, static fn( array $s ): bool => 'revert' === $s['op'] && ! ( 'skipped' === $s['state'] && is_array( $s['result']['unwritten'] ?? null ) ) ) as $step ) {
 				$took = AB_MCP_Sync_Run::wrote( $way, $step, false );
 				if ( is_wp_error( $took ) ) {
 					return $took;

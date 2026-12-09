@@ -3146,6 +3146,22 @@ final class AB_MCP_Sync_Engine {
 		}
 		$journal = $forward['parts'];
 		$object  = $journal['object'];
+		// A step no writer of this installation writes (planned while its
+		// writer was there): closed from planned as skipped, before begun and
+		// before the branch create, nothing read or written, its kind and
+		// subtype marked in its result, so taken_back() of the way back does
+		// not count it and a way back with the writer plans it again (Z4).
+		$none = self::unwritten( $journal );
+		if ( null !== $none ) {
+			/* translators: %s: kind of the object, as the tools name it (post, term, …). */
+			$message = sprintf( __( 'No step of this version writes the kind %s; nothing is put back.', 'alphabridge-mcp' ), $none['kind'] );
+			$closed  = AB_MCP_Sync_Run::update_step( $run_id, $seq, array( 'state' => 'skipped', 'result' => array( 'message' => $message, 'unwritten' => $none ) ), 'planned' );
+			if ( is_wp_error( $closed ) ) {
+				return $closed;
+			}
+			AB_MCP_Sync_Run::touch( $run_id );
+			return array( 'next' => $message . ' The run goes on with the next step (action=next).' );
+		}
 		$live_id = isset( $object['live_ref'] ) ? self::live_of( self::writer_of( $journal ), $object['live_ref'] ) : 0;
 		$begun   = AB_MCP_Sync_Run::update_step( $run_id, $seq, array( 'state' => 'begun' ), 'planned' );
 		if ( is_wp_error( $begun ) ) {
@@ -3208,11 +3224,7 @@ final class AB_MCP_Sync_Engine {
 		if ( ! self::is_ref( $live_id ) ) {
 			return self::fail_step( $run_id, $seq, 'begun', __( 'The journal names no object on this site; nothing is put back.', 'alphabridge-mcp' ) );
 		}
-		$w = self::writer_of( $journal );
-		if ( null === $w ) {
-			/* translators: %s: kind of the object, as the tools name it (post, term, …). */
-			return self::fail_step( $run_id, $seq, 'begun', sprintf( __( 'No step of this version writes the kind %s; nothing is put back.', 'alphabridge-mcp' ), (string) $object['kind'] ) );
-		}
+		$w      = self::writer_of( $journal );
 		$covers = $w::guard_of( $live_id, $w::subtype_of( $object ) );
 		$guard  = AB_MCP_Sync_Guard::begin( $run_id, $seq, $covers['posts'], $covers['taxonomies'], isset( $covers['options'] ) ? $covers['options'] : array(), $covers['terms'] );
 		if ( is_wp_error( $guard ) ) {
