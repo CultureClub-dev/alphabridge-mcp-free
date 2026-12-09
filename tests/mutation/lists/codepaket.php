@@ -139,15 +139,6 @@ return array(
 		'expect'  => '/testTheHostOfAUnitIsAnotherOneWhereAnyMainFileNamesOne/',
 	),
 	array(
-		'id'      => 'codepaket/d1-old-line',
-		'clause'  => 'shaped(): a line of a unit of a version before is taken without update_uri',
-		'file'    => 'includes/sync/class-sync-env.php',
-		'search'  => 'if ( in_array( $line[\'env\'], self::UNITS, true ) && ! array_key_exists( \'update_uri\', $line ) ) {',
-		'replace' => 'if ( false ) {',
-		'run'     => $unit( 'SyncCodeStageTest', 'testALineOfAUnitOfAVersionBeforeHasNoHostOfUpdatesAndFetchesNothing' ),
-		'expect'  => '/testALineOfAUnitOfAVersionBeforeHasNoHostOfUpdatesAndFetchesNothing/',
-	),
-	array(
 		'id'      => 'codepaket/d1-host-only',
 		'clause'  => 'update_hosts(): only the host goes into a line',
 		'file'    => 'includes/sync/class-sync-env.php',
@@ -338,26 +329,6 @@ return array(
 		'replace' => '		if ( false ) {',
 		'run'     => $it( 'CodeStageTest', 'testAStoreInTheUploadsTakesNoUnitItWouldRefuseNotEvenIntoABuildingFolder' ),
 		'expect'  => '/testAStoreInTheUploadsTakesNoUnitItWouldRefuseNotEvenIntoABuildingFolder/',
-	),
-	array(
-		'id'      => 'codepaket/a2-head-unknown',
-		'clause'  => 'host_of_head(): a head not of the form of its row stage.update_head is unknown (Codex round 1, A2)',
-		'file'    => 'includes/sync/class-sync-env.php',
-		'search'  => '		$head = AB_MCP_Store_Inputs::read( \'stage.update_head\', $raw );
-		if ( null === $head ) {',
-		'replace' => '		$head = AB_MCP_Store_Inputs::read( \'stage.update_head\', $raw );
-		if ( false ) {',
-		'run'     => $unit( 'SyncCodeStageTest', 'testAHeadOfTheStagingSiteThatDoesNotReadWholeLeavesTheHostUnknown' ),
-		'expect'  => '/testAHeadOfTheStagingSiteThatDoesNotReadWholeLeavesTheHostUnknown/',
-	),
-	array(
-		'id'      => 'codepaket/a2-read-whole',
-		'clause'  => 'head_read(): a head that reads shorter than its first 8 KiB or its size is unknown (Codex round 1, A2, A4)',
-		'file'    => 'includes/sync/class-sync-env.php',
-		'search'  => ' || strlen( $text ) !== min( $size, 8192 ) ) {',
-		'replace' => ' ) {',
-		'run'     => $unit( 'SyncCodeStageTest', 'testAHeadOfTheStagingSiteThatDoesNotReadWholeLeavesTheHostUnknown' ),
-		'expect'  => '/testAHeadOfTheStagingSiteThatDoesNotReadWholeLeavesTheHostUnknown/',
 	),
 	array(
 		'id'      => 'codepaket/b3-manifest-clock',

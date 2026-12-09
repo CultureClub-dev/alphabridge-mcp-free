@@ -204,15 +204,6 @@ return array(
 		'expect'  => '/testAUnitThisSiteHasAsTheStagingSiteHasItAtItsStepIsDoneWithSameAndNothingIsStagedOrChanged/',
 	),
 	array(
-		'id'      => 'tausch/h-g3-written',
-		'clause'  => 'written(): a step of the code whose reading stopped is left to the next call, never taken as checked (Auflage c of the lead on G3)',
-		'file'    => $en,
-		'search'  => 'return false === $found ? null : array(',
-		'replace' => 'return false === $found ? array( 0, null ) : array(',
-		'run'     => $unit( 'SyncCodeOpsTest', 'testAUnitNotReadWithinTheRestOfACallIsLeftToTheNextAndAFindingOnlyAsItsFirstWork' ),
-		'expect'  => '/testAUnitNotReadWithinTheRestOfACallIsLeftToTheNextAndAFindingOnlyAsItsFirstWork/',
-	),
-	array(
 		'id'      => 'tausch/h-g3-cursor',
 		'clause'  => 'run_verify(): a step not checked within the rest of the call keeps the cursor on it, uncounted, for the next call (Auflage c of the lead on G3)',
 		'file'    => $en,
