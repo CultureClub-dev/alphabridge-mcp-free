@@ -18,7 +18,6 @@
          Without testsuite both run, every class (README.md). -->
     <testsuites>
         <testsuite name="code">
-            <file>SyncCodeRunTest.php</file>
             <file>CodeStageTest.php</file>
             <file>SyncCodeWithoutEntranceTest.php</file>
             <file>StoreRemoverTest.php</file>
