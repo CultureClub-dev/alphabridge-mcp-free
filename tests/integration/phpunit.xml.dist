@@ -19,6 +19,7 @@
     <testsuites>
         <testsuite name="code">
             <file>CodeStageTest.php</file>
+            <file>CodeStageFreeTest.php</file>
             <file>SyncCodeWithoutEntranceTest.php</file>
             <file>StoreRemoverTest.php</file>
             <file>ProtectedStoreTest.php</file>

@@ -77,7 +77,7 @@ return array(
 		'file'    => 'includes/tools/class-tools-install-update.php',
 		'search'  => 'if ( ! is_string( $version ) || 1 !== preg_match(',
 		'replace' => 'if ( 1 !== preg_match(',
-		'run'     => $it( 'CodeStageTest', 'testTheInstallToolsTakeAnExactVersionOfWordpressOrgThroughTheDownloader' ),
+		'run'     => $it( 'CodeStageFreeTest', 'testTheInstallToolsTakeAnExactVersionOfWordpressOrgThroughTheDownloader' ),
 		'expect'  => '/testTheInstallToolsTakeAnExactVersionOfWordpressOrgThroughTheDownloader/',
 	),
 	array(
@@ -126,7 +126,7 @@ return array(
 			$aged[ $p ] = true;',
 		'replace' => '		if ( false ) {
 			$aged[ $p ] = true;',
-		'run'     => $it( 'CodeStageTest', 'testABuildingFolderGoesOnlyByItsAgeOrByItsOwnRequest' ),
+		'run'     => $it( 'CodeStageFreeTest', 'testABuildingFolderGoesOnlyByItsAgeOrByItsOwnRequest' ),
 		'expect'  => '/testABuildingFolderGoesOnlyByItsAgeOrByItsOwnRequest/',
 	),
 	array(
@@ -135,7 +135,7 @@ return array(
 		'file'    => 'includes/class-protected-store.php',
 		'search'  => '( isset( self::$noted[ $build ] ) || isset( $aged[ $build ] ) )',
 		'replace' => '( isset( $aged[ $build ] ) )',
-		'run'     => $it( 'CodeStageTest', 'testABuildingFolderGoesOnlyByItsAgeOrByItsOwnRequest' ),
+		'run'     => $it( 'CodeStageFreeTest', 'testABuildingFolderGoesOnlyByItsAgeOrByItsOwnRequest' ),
 		'expect'  => '/testABuildingFolderGoesOnlyByItsAgeOrByItsOwnRequest/',
 	),
 	array(
@@ -144,7 +144,7 @@ return array(
 		'file'    => 'includes/class-protected-store.php',
 		'search'  => '&& ! isset( self::$noted[ $tmp . \'/\' . $file ] ) ) {',
 		'replace' => ') {',
-		'run'     => $it( 'CodeStageTest', 'testABuildingFolderGoesOnlyByItsAgeOrByItsOwnRequest' ),
+		'run'     => $it( 'CodeStageFreeTest', 'testABuildingFolderGoesOnlyByItsAgeOrByItsOwnRequest' ),
 		'expect'  => '/testABuildingFolderGoesOnlyByItsAgeOrByItsOwnRequest/',
 	),
 	array(
@@ -153,7 +153,7 @@ return array(
 		'file'    => 'includes/class-protected-store.php',
 		'search'  => 'dirname( $path ) !== $root . \'/\' . self::TMP || 0 !== strpos( basename( $path ), self::TMP_PREFIX ) ) {',
 		'replace' => 'false ) {',
-		'run'     => $it( 'CodeStageTest', 'testABuildingFolderGoesOnlyByItsAgeOrByItsOwnRequest' ),
+		'run'     => $it( 'CodeStageFreeTest', 'testABuildingFolderGoesOnlyByItsAgeOrByItsOwnRequest' ),
 		'expect'  => '/testABuildingFolderGoesOnlyByItsAgeOrByItsOwnRequest/',
 	),
 	array(
@@ -258,7 +258,7 @@ return array(
 		'file'    => 'includes/tools/class-tools-install-update.php',
 		'search'  => '		if ( ! is_string( $version ) || 1 !== preg_match( AB_MCP_Sync_Code_Stage::ORG_VERSION, $version ) || \'trunk\' === $version || 1 !== preg_match( AB_MCP_Sync_Code_Stage::ORG_SLUG, $slug ) ) {',
 		'replace' => '		if ( false ) {',
-		'run'     => $it( 'CodeStageTest', 'testTheInstallToolsTakeAnExactVersionOfWordpressOrgThroughTheDownloader' ),
+		'run'     => $it( 'CodeStageFreeTest', 'testTheInstallToolsTakeAnExactVersionOfWordpressOrgThroughTheDownloader' ),
 		'expect'  => '/testTheInstallToolsTakeAnExactVersionOfWordpressOrgThroughTheDownloader/',
 	),
 	array(
@@ -267,7 +267,7 @@ return array(
 		'file'    => 'includes/tools/class-tools-install-update.php',
 		'search'  => '		if ( true !== $got ) {',
 		'replace' => '		if ( false ) {',
-		'run'     => $it( 'CodeStageTest', 'testTheInstallToolsTakeAnExactVersionOfWordpressOrgThroughTheDownloader' ),
+		'run'     => $it( 'CodeStageFreeTest', 'testTheInstallToolsTakeAnExactVersionOfWordpressOrgThroughTheDownloader' ),
 		'expect'  => '/testTheInstallToolsTakeAnExactVersionOfWordpressOrgThroughTheDownloader/',
 	),
 	array(
