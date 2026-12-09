@@ -37,6 +37,15 @@
  * - (g) T8.1-8: without the entrance of the planning, accept with a post
  *   chosen in select is refused with ab_mcp_sync_push_selection, as before
  *   the move (Codex round 8.1, 5).
+ * - (h) T8.1-10: a check gone on in the stage probe, where counts() of the
+ *   entrance gives no bool for the first time, closes with findings.
+ * - (i) T8.1-11: a done check step whose counts() gives no bool counts as
+ *   no written step, and the close is not qualified.
+ * - (j) T8.1-12: two runs checked one after the other in one request keep
+ *   each its own findings (none goes over, none is lost).
+ * - (k) T8.1-14: without the entrance of the planning, accept of a plugin
+ *   chosen in select is refused with the planning of the code that is not
+ *   here as its reason (h to k: confirmation of Codex round 8.1, B1, B3).
  *
  * In (a) and (c) as well: the name of a class that is not loaded leaves the
  * place empty, and the case answers as without the entrance (B4).
@@ -460,6 +469,26 @@ final class SyncCodeWithoutEntranceTest extends TestCase {
 		return $out;
 	}
 
+	/** A run of a new post of B with this slug, planned, confirmed and run with both places empty up to its check (step 4, planned): the run id. */
+	private static function to_check( string $name ): int {
+		self::post_b( $name );
+		$report = self::report();
+		$args   = self::objects( $report, array( self::entry( $report, 'post', $name ) ) );
+		AB_MCP_Sync_Engine::admit_code( null );
+		AB_MCP_Sync_Push::admit_code( null );
+		$preview = self::gated( 'wp_site_push', $args );
+		self::assertIsArray( $preview, is_wp_error( $preview ) ? $preview->get_error_code() . ': ' . $preview->get_error_message() : '' );
+		$run = self::gated( 'wp_site_push', $args + array( 'confirm_token' => $preview['confirm_token'] ) );
+		self::assertIsArray( $run, is_wp_error( $run ) ? $run->get_error_code() . ': ' . $run->get_error_message() : '' );
+		$run_id = (int) $run['run_id'];
+		for ( $i = 0; $i < 8 && 'done' !== self::step( $run_id, 3 )['state']; $i++ ) {
+			$answer = self::next( $run_id );
+			self::assertIsArray( $answer, is_wp_error( $answer ) ? $answer->get_error_code() . ': ' . $answer->get_error_message() : '' );
+		}
+		self::assertSame( array( 'check done', 'write done', 'post done', 'verify planned' ), array_map( static fn( $s ) => $s['op'] . ' ' . $s['state'], AB_MCP_Sync_Run::steps( $run_id ) ), 'The run up to its check.' );
+		return $run_id;
+	}
+
 	/** The groups of the stage bound to a run. */
 	private static function stages_of( int $run_id ): array {
 		$groups = AB_MCP_Protected_Store::groups( 'stage' );
@@ -769,6 +798,113 @@ final class SyncCodeWithoutEntranceTest extends TestCase {
 		self::assertStringContainsString( 'accept names entries, but the selection names no plugin and no theme', self::refused( $refused, 'ab_mcp_sync_push_selection' ) );
 		self::assertNull( AB_MCP_Sync_Run::open_run(), 'No run is made.' );
 	}
+
+	/** The findings each step of a run of one post gets where counts() gives no bool for every step: the text of the core, once. */
+	private const EACH = array(
+		1 => array( self::NONE ),
+		2 => array( self::NONE ),
+		3 => array( self::NONE ),
+		4 => array( self::NONE ),
+	);
+
+	/**
+	 * Prüft: (h) T8.1-10. A run of a new post of B, planned, confirmed and
+	 * written with both places empty; its check gone on in a later call in
+	 * the stage probe (the result as a call that stopped there saves it: the
+	 * hashes and the sample checked, no finding), and only then admit_code()
+	 * of the engine given a whole class whose counts() gives no bool. The
+	 * check closes the run with findings: each step once, with the text of
+	 * the core, and nothing else.
+	 * Sonst: an answer of counts() that is no bool is a finding only in the
+	 * stage hashes, and a check gone on in a later stage closes as done
+	 * (confirmation of Codex round 8.1, B1, HOCH).
+	 */
+	public function testACheckGoneOnInTheStageProbeNamesAnAnswerOfCountsThatIsNoBoolAsFindings(): void {
+		self::paired();
+		$run_id = self::to_check( 'first' );
+		$saved  = array(
+			'stage'    => 'probe',
+			'cursor'   => 1,
+			'findings' => array(),
+			'written'  => 1,
+			'writes'   => 1,
+			'sample'   => null,
+			'probe'    => null,
+		);
+		self::assertTrue( AB_MCP_Sync_Run::update_step( $run_id, 4, array( 'result' => $saved ), 'planned' ) );
+		AB_MCP_Sync_Engine::admit_code( SyncCodeTrialCountsNoBool::class );
+		$closed = self::closed( $run_id );
+		self::assertSame( 'closed_findings', $closed['state'], 'A check gone on in the stage probe names the answer of counts() that is no bool.' );
+		self::assertSame( self::EACH, self::findings( $run_id ), 'Each step once, with the text of the core.' );
+	}
+
+	/**
+	 * Prüft: (i) T8.1-11. A run of a new post of B up to its check with both
+	 * places empty, then admit_code() of the engine given a whole class whose
+	 * counts() gives no bool for the check step (done) and false for every
+	 * other step. The check names the check step as a finding, counts it
+	 * neither as a written step nor as written, and the run closes with
+	 * findings and not qualified (no forward_closed_at).
+	 * Sonst: an answer of counts() that is no bool takes a done check step
+	 * as a written step, and a run that wrote nothing counted closes
+	 * qualified, which the retention of its backups reads (confirmation of
+	 * Codex round 8.1, B1, MITTEL).
+	 */
+	public function testADoneCheckStepWhoseCountsGivesNoBoolIsNoWrittenStepAndTheCloseIsNotQualified(): void {
+		self::paired();
+		$run_id = self::to_check( 'first' );
+		AB_MCP_Sync_Engine::admit_code( SyncCodeTrialCountsCheck::class );
+		$closed = self::closed( $run_id );
+		$steps  = AB_MCP_Sync_Run::steps( $run_id );
+		self::assertIsArray( $steps );
+		$check = end( $steps )['result'];
+		self::assertSame( array( 0, 0, 0 ), array( (int) $check['written'], (int) $check['writes'], (int) AB_MCP_Sync_Run::get( $run_id )['forward_closed_at'] ), 'The check step counts as no written step, and the close is not qualified.' );
+		self::assertSame( 'closed_findings', $closed['state'] );
+		self::assertSame( array( 1 => array( self::NONE ) ), self::findings( $run_id ), 'The check step is the finding.' );
+	}
+
+	/**
+	 * Prüft: (j) T8.1-12. In one request two runs of a new post of B, one
+	 * after the other: the first checked with admit_code() of the engine
+	 * given a whole class whose counts() gives no bool, the second with both
+	 * places empty. The second closes as done without a finding, the first
+	 * with each of its steps as a finding, and its findings stay as its check
+	 * closed it.
+	 * Sonst: a finding of an answer of counts() kept beyond the check of its
+	 * run goes over into the check of the next run, or one is lost (the
+	 * Steuerung 09.12. 06:36, lesson (d); confirmation of Codex round 8.1, A).
+	 */
+	public function testTwoRunsCheckedOneAfterTheOtherInOneRequestKeepEachItsOwnFindings(): void {
+		self::paired();
+		$first = self::to_check( 'first' );
+		AB_MCP_Sync_Engine::admit_code( SyncCodeTrialCountsNoBool::class );
+		$closed_first  = self::closed( $first );
+		$found_first   = self::findings( $first );
+		$second        = self::to_check( 'second' );
+		$closed_second = self::closed( $second );
+		self::assertSame( array( 'closed_done', array() ), array( $closed_second['state'], self::findings( $second ) ), 'The second run closes as done: no finding of the first goes over.' );
+		self::assertSame( array( 'closed_findings', self::EACH ), array( $closed_first['state'], $found_first ), 'The first run closes with each of its steps as a finding.' );
+		self::assertSame( $found_first, self::findings( $first ), 'The findings of the first run stay as its check closed it: none is lost.' );
+	}
+
+	/**
+	 * Prüft: (k) T8.1-14. Without the entrance of the planning, a plan of
+	 * the plugin ab-it-inaktiv (changed on B) with its entry in select and in
+	 * accept is refused with ab_mcp_sync_push_selection, and the refusal
+	 * names the planning of the code that is not here and the way to it,
+	 * not a selection without a plugin; no run is made.
+	 * Sonst: who chooses a plugin in Free alone and releases its swap reads
+	 * that the selection names no plugin and no theme (BA8 G11 (f); the
+	 * Steuerung 09.12. 06:36, (a); confirmation of Codex round 8.1, B3).
+	 */
+	public function testWithoutTheEntranceOfThePlanningAcceptOfAPluginNamesThePlanningOfTheCodeThatIsNotHere(): void {
+		$args = self::changed();
+		AB_MCP_Sync_Push::admit_code( null );
+		$says = self::refused( AB_MCP_Sync_Push::plan( $args + array( 'accept' => $args['select'] ) ), 'ab_mcp_sync_push_selection' );
+		self::assertStringStartsWith( 'accept names entries and select names a plugin or a theme, but this installation of AlphaBridge plans no run of plugins or themes (its planning of the code is not loaded)', $says, 'The reason is the planning of the code that is not here.' );
+		self::assertStringContainsString( 'Renew the licence or activate AlphaBridge Pro', $says, 'With the way to it.' );
+		self::assertNull( AB_MCP_Sync_Run::open_run(), 'No run is made.' );
+	}
 }
 
 /** T8.1-7: a class with counts() alone, which gives no answer. */
@@ -785,6 +921,25 @@ final class SyncCodeTrialCountsNoBool {
 
 	public static function counts( array $run, array $step ) {
 		return null;
+	}
+
+	public static function run( array $run, array $step, $unit ) {
+		return new WP_Error( 'trial', 'trial' );
+	}
+
+	public static function finding( array $one, $unit, $until ) {
+		return null;
+	}
+}
+
+/** T8.1-11: a class with the four methods of the engine whose counts() gives no bool for a check step and false for every other step. */
+final class SyncCodeTrialCountsCheck {
+	public static function item( array $plan, $seq ) {
+		return null;
+	}
+
+	public static function counts( array $run, array $step ) {
+		return 'check' === $step['op'] ? null : false;
 	}
 
 	public static function run( array $run, array $step, $unit ) {

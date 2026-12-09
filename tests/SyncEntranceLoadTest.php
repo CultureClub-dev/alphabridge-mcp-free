@@ -14,7 +14,9 @@
  * (T8.1-5): the engine and Push a loaded class with every method their
  * readers call, public and static; the way back a call of a class and a
  * method, never a function or a Closure. Without the entrance a way back of
- * the code stays interrupted, also where its last step is done (T8.1-6).
+ * the code stays interrupted, also where its last step is done (T8.1-6),
+ * and an answer of the entrance of the way back that continuation() cannot
+ * read is refused, never an error of PHP (T8.1-13).
  * The core without them in a run is tested by
  * tests/integration/SyncCodeWithoutEntranceTest.php.
  *
@@ -238,5 +240,84 @@ final class SyncEntranceLoadTest extends TestCase {
 		self::assertSame( 'ab_mcp_sync_revert_code', $code->get_error_code() );
 		self::assertIsArray( $contents, 'The way back of a run of the contents goes on as before.' );
 		self::assertTrue( $contents['same_run'] );
+	}
+
+	/**
+	 * T8.1-13.
+	 * Prüft: continuation() of an interrupted way back of a run of the code
+	 * with a step of the way back still planned, the place of the way back
+	 * holding a call of a class and a static method (as admit() takes it)
+	 * whose answer for continue is a string: the refusal
+	 * ab_mcp_sync_revert_code, no TypeError, and no query that writes; the
+	 * same call with an answer with shown and live leads the step on.
+	 * Sonst: code() passes any answer of the entrance on, continuation()
+	 * reads ['shown'] of a string, and the plan of the way back ends with an
+	 * error of PHP instead of a refusal (confirmation of Codex round 8.1, B2;
+	 * Befund 3).
+	 */
+	public function testAnAnswerOfTheEntranceOfTheWayBackThatContinuationCannotReadIsRefused(): void {
+		$root = dirname( __DIR__ );
+		foreach ( self::ENTRANCES as $file ) {
+			require_once $root . '/' . $file;
+		}
+		require_once __DIR__ . '/sync-stubs.php';
+		$db    = $GLOBALS['wpdb'] ?? null;
+		$back  = new \ReflectionProperty( 'AB_MCP_Sync_Revert', 'entrance' );
+		$was   = $back->getValue();
+		$on    = new \ReflectionMethod( 'AB_MCP_Sync_Revert', 'continuation' );
+		$run   = array(
+			'run_id' => 7,
+			'type'   => 'push',
+			'state'  => 'interrupted',
+			'plan'   => array( 'code' => array() ),
+		);
+		$steps = array(
+			array(
+				'seq'    => 4,
+				'op'     => 'revert',
+				'state'  => 'planned',
+				'parts'  => array(
+					'forward_seq' => 3,
+					'forward_run' => 7,
+				),
+				'result' => null,
+			),
+		);
+		try {
+			$GLOBALS['wpdb'] = new \AbTestSyncWpdb();
+			\AB_MCP_Sync_Revert::admit( array( SyncEntranceTrialWayBack::class, 'back' ) );
+			self::assertSame( array( SyncEntranceTrialWayBack::class, 'back' ), $back->getValue(), 'The place takes the call.' );
+			SyncEntranceTrialWayBack::$answer = 'a string';
+			try {
+				$string = $on->invoke( null, $run, $steps, 'print', 'source' );
+			} catch ( \TypeError $e ) {
+				$string = $e;
+			}
+			$writes                           = preg_grep( '/^\s*(UPDATE|INSERT|DELETE|REPLACE)\b/i', $GLOBALS['wpdb']->queries );
+			SyncEntranceTrialWayBack::$answer = array(
+				'shown' => array( 'seq' => 4 ),
+				'live'  => array(),
+			);
+			$read = $on->invoke( null, $run, $steps, 'print', 'source' );
+		} finally {
+			$back->setValue( null, $was );
+			$GLOBALS['wpdb'] = $db;
+		}
+		self::assertInstanceOf( \WP_Error::class, $string, 'An answer for continue that is a string is refused, no error of PHP: ' . ( $string instanceof \Throwable ? get_class( $string ) . ': ' . $string->getMessage() : gettype( $string ) ) );
+		self::assertSame( 'ab_mcp_sync_revert_code', $string->get_error_code() );
+		self::assertSame( array(), $writes, 'Nothing is written: the run stays as it is.' );
+		self::assertIsArray( $read, 'An answer with shown and live leads the step on.' );
+		self::assertSame( array( array( 'seq' => 4 ) ), $read['shown'] );
+	}
+}
+
+/** T8.1-13: the entrance of the way back, a static method of a class whose answer the case sets. */
+final class SyncEntranceTrialWayBack {
+
+	/** @var mixed What back() answers. */
+	public static $answer = null;
+
+	public static function back( $at, array $run, array $step, $forward, $accept ) {
+		return self::$answer;
 	}
 }

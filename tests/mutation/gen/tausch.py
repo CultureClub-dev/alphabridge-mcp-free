@@ -142,7 +142,7 @@ e('k4d-group-folder', 'group(): a group whose folder is not there is refused wit
 SAME = 'testAUnitThisSiteHasAsTheStagingSiteHasItAtItsStepIsDoneWithSameAndNothingIsStagedOrChanged'
 
 e('h-g1-engine-counts', 'run_verify(): the check goes over the steps counts() takes for objects written, never every write step of a run of the code (G1 of GitHub Codex on #155)', EN,
-  "\t\t\tif ( self::code_counts( $run, $one ) ) {", "\t\t\tif ( 'write' === $one['op'] ) {", 'coderun', SAME)
+  "\t\t\t$counts = self::code_counts( $run, $one );", "\t\t\t$counts = 'write' === $one['op'];", 'coderun', SAME)
 
 REST = 'testAUnitNotReadWithinTheRestOfACallIsLeftToTheNextAndAFindingOnlyAsItsFirstWork'
 CURSOR = 'testTheCheckOfARunReadsAUnitNotReadWithinTheRestOfACallInTheNextAndClosesDone'

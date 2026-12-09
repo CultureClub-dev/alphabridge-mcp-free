@@ -153,14 +153,6 @@ final class AB_MCP_Sync_Engine {
 	private static $code = null;
 
 	/**
-	 * The findings of one check of a run (run_verify()) for the steps whose
-	 * counts() of the entrance gave no bool, by step (code_counts()).
-	 *
-	 * @var array<int,string>
-	 */
-	private static $said = array();
-
-	/**
 	 * The write side of each kind a run writes (contract A; branch 9): the
 	 * class whose static methods prepare, check, write, read back and put
 	 * back one object of the kind, with the same names for every kind
@@ -1066,23 +1058,20 @@ final class AB_MCP_Sync_Engine {
 
 	/**
 	 * run_verify(): counts() of the entrance, else each write step (D5 of the seam).
-	 * An answer of counts() that is no bool is a finding of the check, never
-	 * a step left out: the step is checked, and its finding is the text the
-	 * core has without the entrance, kept in $said for run_verify() (Codex
-	 * round 8.1, 1).
+	 * An answer of counts() that is no bool counts no step: it is the text
+	 * of a finding of the check (the one the core has without the entrance),
+	 * which run_verify() takes into the result in whatever stage it goes on,
+	 * never a written step (Codex round 8.1, 1; its confirmation, B1).
 	 *
 	 * @param array $run The run.
 	 * @param array $one A step of it.
-	 * @return bool
+	 * @return bool|string Whether the check counts the step, or the text of its finding.
 	 */
 	private static function code_counts( array $run, array $one ) {
 		if ( null !== self::$code ) {
 			$counts = call_user_func( array( self::$code, 'counts' ), $run, $one );
-			if ( ! is_bool( $counts ) ) {
-				/* translators: %s: kind of the object, as the tools name it (post, term, …). */
-				self::$said[ (int) $one['seq'] ] = sprintf( __( 'No step of this version writes the kind %s.', 'alphabridge-mcp' ), 'code' );
-			}
-			return false !== $counts;
+			/* translators: %s: kind of the object, as the tools name it (post, term, …). */
+			return is_bool( $counts ) ? $counts : sprintf( __( 'No step of this version writes the kind %s.', 'alphabridge-mcp' ), 'code' );
 		}
 		return 'write' === $one['op'];
 	}
@@ -2769,9 +2758,22 @@ final class AB_MCP_Sync_Engine {
 		);
 		$writes = array();
 		$last   = array();
-		self::$said = array();
 		foreach ( $steps as $one ) {
-			if ( self::code_counts( $run, $one ) ) {
+			$counts = self::code_counts( $run, $one );
+			if ( is_string( $counts ) ) {
+				// counts() of the entrance gave no bool: a finding of the
+				// check in whatever stage this call goes on, once by step and
+				// text over the calls, never a written step (Codex round 8.1,
+				// 1; its confirmation, B1).
+				$finding = array(
+					'seq'     => (int) $one['seq'],
+					'message' => $counts,
+				);
+				$had     = array_filter( $result['findings'], static fn( $f ) => (int) $f['seq'] === $finding['seq'] && $f['message'] === $finding['message'] );
+				if ( array() === $had ) {
+					$result['findings'][] = $finding;
+				}
+			} elseif ( $counts ) {
 				$writes[] = $one;
 				if ( 'done' === $one['state'] && is_array( $one['result'] ) && isset( $one['result']['live_ref'] ) ) {
 					// The last step that wrote an object holds its target: the
@@ -2781,7 +2783,6 @@ final class AB_MCP_Sync_Engine {
 				}
 			}
 		}
-		$said   = self::$said;
 		$worked = false;
 		$left   = static function () use ( $started ) {
 			return self::$work - ( self::now() - $started );
@@ -2798,14 +2799,8 @@ final class AB_MCP_Sync_Engine {
 				// A step of the code whose unit is not read whole within the
 				// rest of this call (not its first work) is read by the next
 				// call (null; G3 of GitHub Codex on #155, GRENZEN-CODE.md).
-				$one = $writes[ $i ];
-				if ( isset( $said[ (int) $one['seq'] ] ) ) {
-					// counts() of the entrance gave no bool: a finding, never
-					// asked of the entrance again (Codex round 8.1, 1).
-					$seen = array( 0, array( 'seq' => (int) $one['seq'], 'message' => $said[ (int) $one['seq'] ] ) );
-				} else {
-					$seen = $worked && $left() <= 0 ? null : self::written( $run, $one, $last, $ctx, $worked ? $started + self::$work : null );
-				}
+				$one  = $writes[ $i ];
+				$seen = $worked && $left() <= 0 ? null : self::written( $run, $one, $last, $ctx, $worked ? $started + self::$work : null );
 				if ( null === $seen ) {
 					$result['cursor'] = $i;
 					/* translators: 1: written objects checked so far, 2: all written objects. */

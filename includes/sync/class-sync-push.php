@@ -361,10 +361,10 @@ final class AB_MCP_Sync_Push {
 		if ( null !== $code ) {
 			return $code;
 		}
-		// accept with no plan of the code (its place empty): refused as
-		// before the move, where of() refused it (Codex round 8.1, 5).
+		// accept with no plan of the code (its place empty): refused, with
+		// its reason (accept_refused(); Codex round 8.1, 5; its confirmation, B3).
 		if ( isset( $selection['accept'] ) ) {
-			return self::selection( __( 'accept names entries, but the selection names no plugin and no theme: accept releases the swap of a unit of code whose code runs on this site, by the number of its entry in select. Leave accept out, or select the unit.', 'alphabridge-mcp' ) );
+			return self::accept_refused( $select, $entries );
 		}
 		// The staging lines of the report (their hashes bind the packages of
 		// objects to what the report compared).
@@ -1609,6 +1609,26 @@ final class AB_MCP_Sync_Push {
 	private static function selection( $what ) {
 		/* translators: %s: what is wrong with the selection, a whole sentence. */
 		return new WP_Error( 'ab_mcp_sync_push_selection', sprintf( __( 'The selection is not one a run takes: %s Pass select (entry numbers of the report of kind post or term with action take_over or create), choices (entry and choice for a conflict), as_draft (entry numbers taken over with the status draft) or all=true, and packages (the package_ids of the objects).', 'alphabridge-mcp' ), $what ) );
+	}
+
+	/**
+	 * The refusal of accept where no plan of the code is made (plan(), the
+	 * place of the planning of the code empty): where select names a plugin
+	 * or a theme, the planning of the code that is not here is its reason
+	 * (BA8 G11 (f); confirmation of Codex round 8.1, B3); else, as before
+	 * the move, that the selection names none (Codex round 8.1, 5).
+	 *
+	 * @param int[] $select  The entry numbers in select.
+	 * @param array $entries The entries chosen, by their number.
+	 * @return WP_Error ab_mcp_sync_push_selection.
+	 */
+	private static function accept_refused( array $select, array $entries ) {
+		foreach ( $select as $n ) {
+			if ( isset( $entries[ $n ] ) && 'environment' === $entries[ $n ]['kind'] && in_array( $entries[ $n ]['subtype'], AB_MCP_Sync_Decision::SWAPPED, true ) ) {
+				return new WP_Error( 'ab_mcp_sync_push_selection', __( 'accept names entries and select names a plugin or a theme, but this installation of AlphaBridge plans no run of plugins or themes (its planning of the code is not loaded), so no swap is released. Renew the licence or activate AlphaBridge Pro, then plan again.', 'alphabridge-mcp' ) );
+			}
+		}
+		return self::selection( __( 'accept names entries, but the selection names no plugin and no theme: accept releases the swap of a unit of code whose code runs on this site, by the number of its entry in select. Leave accept out, or select the unit.', 'alphabridge-mcp' ) );
 	}
 
 	/**
