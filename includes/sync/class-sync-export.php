@@ -169,7 +169,8 @@ final class AB_MCP_Sync_Export {
 			return $refused;
 		}
 		if ( ! in_array( $purpose, self::PURPOSES, true ) ) {
-			return new WP_Error( 'ab_mcp_sync_export_purpose', __( 'This version makes packages of the inventory and of the environment of the staging site, packages of objects for a report, packages of the files of its attachments and packages of the files of its plugins and themes. Pass purpose=inventory, purpose=env, purpose=objects, purpose=media or purpose=code.', 'alphabridge-mcp' ) );
+			// Without a packer of code, the purposes this site makes and takes alone; with one, the text as before (part 9.5a of the move, variant A).
+			return new WP_Error( 'ab_mcp_sync_export_purpose', null === AB_MCP_Sync_Packers::of( 'code' ) ? __( 'No package was made: this site makes packages of the inventory and of the environment of the staging site, packages of objects for a report and packages of the files of its attachments, and purpose is missing or names none of them. Pass purpose=inventory, purpose=env, purpose=objects or purpose=media.', 'alphabridge-mcp' ) : __( 'This version makes packages of the inventory and of the environment of the staging site, packages of objects for a report, packages of the files of its attachments and packages of the files of its plugins and themes. Pass purpose=inventory, purpose=env, purpose=objects, purpose=media or purpose=code.', 'alphabridge-mcp' ) );
 		}
 		if ( 'code' === $purpose ) {
 			// Only with the packer of code (part 8.2 of the move): without one, nothing is read.

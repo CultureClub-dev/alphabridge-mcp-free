@@ -222,7 +222,7 @@ final class SyncSafeCallsTest extends TestCase {
 			'taxonomy_exists'           => array( 1, 'term(): whether WordPress knows its taxonomy.' ),
 		),
 		'class-sync-export.php'   => array(
-			'__' => array( 44, 'the refusals and errors the tools wp_site_* pass on, in the language of the site as they are made; the locale of the site and its bundled translation are read, no value the takeover compares or hashes; checked_before() alone reads a placeholder of a value not shown, and a credential it finds there hides that value in the answer, never a write (branch 13 text/z8, Codex rounds 1 and 2).' ),
+			'__' => array( 45, 'the refusals and errors the tools wp_site_* pass on, in the language of the site as they are made; the locale of the site and its bundled translation are read, no value the takeover compares or hashes; checked_before() alone reads a placeholder of a value not shown, and a credential it finds there hides that value in the answer, never a write (branch 13 text/z8, Codex rounds 1 and 2).' ),
 			'AB_MCP_Own_Files::own_file_refusal' => array( 1, 'code_unit(): AlphaBridge itself goes into no package of code, by the identity of its path (constants of the plugin, realpath() and stat()); no stored value (Z8b branch 4).' ),
 			'$reader::checked_meta'  => array( 1, 'checked_content(): a meta row in the form its kind checked it, AB_MCP_Sync_Db_Kind::checked_meta() of the kind AB_MCP_Sync_Db_Kinds::for_pair() names (an instance of a widget unpacked from the text the content carries; no stored value read; Codex round 4 of branch 11, B).' ),
 			'$reader::stored_column' => array( 1, 'checked_content(): whether a column of the row of the content is a value WordPress unpacks (the value of an option), AB_MCP_Sync_Db_Kind::stored_column() of the same kind, so the net reads it unpacked as the kind does (a constant answer by the name of the column; no stored value read; branch 11b).' ),
@@ -238,7 +238,7 @@ final class SyncSafeCallsTest extends TestCase {
 		// The import (Z8, branch 5; Codex, round 1 of branch 7, A2): the
 		// connection a package is bound to, as a proposal and a report.
 		'class-sync-import.php'   => array(
-			'__' => array( 27, 'the refusals and errors the tools wp_site_* pass on, in the language of the site as they are made; the locale of the site and its bundled translation are read, no value the takeover compares or hashes; checked_before() alone reads a placeholder of a value not shown, and a credential it finds there hides that value in the answer, never a write (branch 13 text/z8, Codex rounds 1 and 2).' ),
+			'__' => array( 29, 'the refusals and errors the tools wp_site_* pass on, in the language of the site as they are made; the locale of the site and its bundled translation are read, no value the takeover compares or hashes; checked_before() alone reads a placeholder of a value not shown, and a credential it finds there hides that value in the answer, never a write (branch 13 text/z8, Codex rounds 1 and 2).' ),
 			'AB_MCP_Staging_Gate::connection' => array( 1, 'connection(): the connection of the call (the hash of its token, or its account), which a package is bound to as the reports and proposals made from it; no value the takeover compares.' ),
 		),
 		'class-sync-manifest.php' => array(

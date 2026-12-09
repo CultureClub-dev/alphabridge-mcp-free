@@ -88,6 +88,15 @@ final class SyncCodeStageFreeTest extends TestCase {
 		$got          = AB_MCP_Sync_Code_Stage::fetch_zip( 'https://downloads.wordpress.org/plugin/a.1.zip', $to, 100 );
 		self::assertSame( 'code:org_fetch', $got->get_error_code() );
 		self::assertStringContainsString( 'timed out', $got->get_error_message() );
+		// T9.5-1 (BA9 9.5a): each of the three reasons the install tool passes on names a next step in Free, no package of code.
+		self::assertSame( 'The package could not be fetched from wordpress.org (cURL error 28: Operation timed out). Try again later; if it fails again, ask the host whether this server can reach downloads.wordpress.org over https.', $got->get_error_message() );
+		$calls->error = null;
+		foreach ( array( 404 => array( "PK\x03\x04", 'wordpress.org answered 404 for the package in this version (it does not keep it, or it redirects). Use a version that wordpress.org keeps for this plugin or theme.' ), 200 => array( 'not a zip', 'The answer is no ZIP archive, so it is not used. Try again later; if it happens again, install or update the plugin or theme by hand in wp-admin.' ) ) as $status => list( $body, $said ) ) {
+			@unlink( $to );
+			$calls->status = $status;
+			$calls->body   = $body;
+			self::assertSame( $said, AB_MCP_Sync_Code_Stage::fetch_zip( 'https://downloads.wordpress.org/plugin/a.1.zip', $to, 100 )->get_error_message() );
+		}
 	}
 
 

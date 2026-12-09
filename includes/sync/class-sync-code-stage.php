@@ -156,12 +156,12 @@ final class AB_MCP_Sync_Code_Stage {
 		);
 		if ( is_wp_error( $answer ) ) {
 			/* translators: %s: why the download failed. */
-			return self::refusal( 'code:org_fetch', sprintf( __( 'The package could not be fetched from wordpress.org (%s). Try again later, or send the unit as a package of code (wp_site_export with purpose=code).', 'alphabridge-mcp' ), $answer->get_error_message() ) );
+			return self::refusal( 'code:org_fetch', sprintf( __( 'The package could not be fetched from wordpress.org (%s). Try again later; if it fails again, ask the host whether this server can reach downloads.wordpress.org over https.', 'alphabridge-mcp' ), $answer->get_error_message() ) );
 		}
 		$status = wp_remote_retrieve_response_code( $answer );
 		if ( 200 !== $status ) {
 			/* translators: %s: HTTP status. */
-			return self::refusal( 'code:org_fetch', sprintf( __( 'wordpress.org answered %s for the package in this version (it does not keep it, or it redirects). Send the unit as a package of code (wp_site_export with purpose=code).', 'alphabridge-mcp' ), is_scalar( $status ) ? (string) $status : '?' ), array( 'status' => $status ) );
+			return self::refusal( 'code:org_fetch', sprintf( __( 'wordpress.org answered %s for the package in this version (it does not keep it, or it redirects). Use a version that wordpress.org keeps for this plugin or theme.', 'alphabridge-mcp' ), is_scalar( $status ) ? (string) $status : '?' ), array( 'status' => $status ) );
 		}
 		clearstatcache( true, $to );
 		$size = @filesize( $to ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- no file is answered.
@@ -171,7 +171,7 @@ final class AB_MCP_Sync_Code_Stage {
 		}
 		$head = @file_get_contents( $to, false, null, 0, 4 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- the magic bytes.
 		if ( "PK\x03\x04" !== $head && "PK\x05\x06" !== $head ) {
-			return self::refusal( 'code:org_fetch', __( 'The answer is no ZIP archive, so it is not used. Try again later, or send the unit as a package of code (wp_site_export with purpose=code).', 'alphabridge-mcp' ) );
+			return self::refusal( 'code:org_fetch', __( 'The answer is no ZIP archive, so it is not used. Try again later; if it happens again, install or update the plugin or theme by hand in wp-admin.', 'alphabridge-mcp' ) );
 		}
 		return true;
 	}

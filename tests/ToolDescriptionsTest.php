@@ -173,6 +173,32 @@ final class ToolDescriptionsTest extends TestCase {
 		self::assertFalse( $caught( 'Read-only; wp_get_term returns one term.' ) );
 	}
 
+	/**
+	 * T9.5-2 (BA9 9.5a). Prüft: without a plugin that registers a packer of
+	 * code, the purposes in the schemas of wp_site_export and
+	 * wp_site_import_chunk are inventory, env, objects and media, and no text
+	 * of these two tools nor packages of wp_site_push names code or plugins and
+	 * themes; the description of wp_site_push names no kind without a writer
+	 * of this plugin alone (terms, menus, widgets, the Additional CSS,
+	 * options, the core types of the block themes). With a plugin hooked at
+	 * ab_mcp_sync_packers, code is offered as before.
+	 * Sonst: the assistant offers an export Free refuses, hides one Free makes,
+	 * or reads that a run of Free writes kinds it does not write.
+	 */
+	public function testT952ThePackagesOfferWhatThisSiteMakesAndAPushNamesOnlyKindsWithAWriter(): void {
+		$tools = $this->tools();
+		foreach ( array( 'wp_site_export', 'wp_site_import_chunk' ) as $name ) {
+			self::assertSame( array( 'inventory', 'env', 'objects', 'media' ), $tools[ $name ]['inputSchema']['properties']['purpose']['enum'], $name );
+			self::assertDoesNotMatchRegularExpression( '/\bcode\b|plugins and themes/', implode( ' ', $this->texts( $tools[ $name ] ) ), $name );
+		}
+		self::assertDoesNotMatchRegularExpression( '/\bcode\b|plugins and themes/', $tools['wp_site_push']['inputSchema']['properties']['packages']['description'] );
+		self::assertDoesNotMatchRegularExpression( '/nav_menu|\bmenus\b|\bwidgets?\b|custom_css|\bCSS\b|\boptions\b|wp_template|block themes|\bterms, and\b/', $tools['wp_site_push']['description'] );
+		add_action( 'ab_mcp_sync_packers', static fn() => null );
+		$with = $this->tools();
+		self::assertSame( \AB_MCP_Tools_Staging::EXPORT_PURPOSES, $with['wp_site_import_chunk']['inputSchema']['properties']['purpose']['enum'] );
+		self::assertStringContainsString( 'With purpose=code, report_hash and refs', $with['wp_site_export']['description'] );
+	}
+
 	public function testTheModerationEnumIsWhatTheHandlerAccepts(): void {
 		// The handler is asked about every candidate, independently of the
 		// schema; the values it takes have to be exactly the enum. A value

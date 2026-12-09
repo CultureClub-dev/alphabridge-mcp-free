@@ -321,7 +321,7 @@ final class SyncRunTest extends TestCase {
 		self::assertSame( array( AB_MCP_Tools_Staging::class, 'push_when' ), $push['confirm']['when'] );
 		self::assertSame( array( AB_MCP_Tools_Staging::class, 'push_state' ), $push['confirm']['state'] );
 		self::assertSame( array( AB_MCP_Tools_Staging::class, 'push_preview' ), $push['confirm']['preview'] );
-		foreach ( array( 'Nothing is deleted', 'wp_site_revert', '60 seconds', 'interrupted', 'wp_publish_post() by the cron', 'as_draft', 'posts and pages', 'manage_options and the access level Full' ) as $says ) {
+		foreach ( array( 'Nothing is deleted', 'wp_site_revert', '60 seconds', 'interrupted', 'wp_publish_post() by the cron', 'as_draft', 'Posts and pages', 'manage_options and the access level Full' ) as $says ) {
 			self::assertStringContainsString( $says, $push['description'] );
 		}
 		$revert = self::def( 'wp_site_revert' );

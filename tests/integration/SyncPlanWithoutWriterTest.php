@@ -615,6 +615,10 @@ final class SyncPlanWithoutWriterTest extends TestCase {
 		$surplus  = implode( ' ', array_diff( $rows( $locked ), $rows( $expected ) ) );
 		self::assertSame( $expected, $locked, "Each other kind and type locked by the registration, and no other entry. Missing: $missing Too many: $surplus" );
 		self::assertSame( array( 'post:' . $tips['staging']['ref'] ), self::order_of( $plan ), 'The post alone is planned.' );
+		// T9.5-1 (BA9 9.5a, Ä22): only locked kinds chosen, nothing is written, and the way on names no kind this site does not write.
+		$none = AB_MCP_Sync_Push::plan( self::args( $report, self::others( $report ) ) );
+		self::assertSame( 'ab_mcp_sync_push_nothing', is_wp_error( $none ) ? $none->get_error_code() : 'planned' );
+		self::assertStringEndsWith( 'Choose entries the report marks take_over or create of a kind this site writes; the preview names every other entry as locked, with its reason.', $none->get_error_message() );
 	}
 
 	/**

@@ -7884,9 +7884,6 @@ msgstr "Questo sito contiene il pacchetto con un manifest diverso da quello pass
 msgid "This version takes packages of the inventory and of the environment of the staging site, packages of objects for a report, packages of the files of its attachments and packages of the files of its plugins and themes (purpose says what a package is read for). Pass purpose=inventory, purpose=env, purpose=objects, purpose=media or purpose=code with the manifest, as wp_site_export gave it."
 msgstr "Questa versione accetta pacchetti dell'inventario e dell'ambiente del sito di staging, pacchetti di oggetti per un rapporto, pacchetti dei file dei suoi allegati e pacchetti dei file dei suoi plugin e temi (purpose indica per cosa viene letto un pacchetto). Passa purpose=inventory, purpose=env, purpose=objects, purpose=media o purpose=code con il manifest, come l'ha fornito wp_site_export."
 
-msgid "A package of objects, of media or of code is read for one report: pass report_hash with the manifest, the 64 hex characters wp_site_diff gave for the report the objects are for (the same the staging site made the package for)."
-msgstr "Un pacchetto di oggetti, di media o di codice viene letto per un solo rapporto: passa report_hash con il manifest, i 64 caratteri esadecimali che wp_site_diff ha fornito per il rapporto a cui servono gli oggetti (lo stesso per cui il sito di staging ha creato il pacchetto)."
-
 msgid "data is the chunk as base64, exactly as wp_site_export_chunk gave it on the staging site. Pass it unchanged."
 msgstr "data è la porzione in base64, esattamente come l'ha fornita wp_site_export_chunk sul sito di staging. Passala invariata."
 
@@ -9259,13 +9256,6 @@ msgstr "Il rapporto non contiene alcuna riga di staging per il %1$s %2$s della v
 #, php-format
 msgid "%1$s (attachment:shared_path) The file %2$s is named by another attachment of this plan as well."
 msgstr "%1$s (attachment:shared_path) Il file %2$s è indicato anche da un altro allegato di questo piano."
-
-msgid "Nothing of the selection is written in this version: no entry a takeover writes was chosen. Choose entries the report marks take_over or create (posts, pages and the other types the engine writes, terms, attachments, menus and their items, widget areas, the additional CSS and core options)."
-msgstr "In questa versione non viene scritto nulla della selezione: non è stata scelta alcuna voce che un trasferimento scrive. Scegli voci che il rapporto contrassegna con take_over o create (articoli, pagine e gli altri tipi che il motore scrive, termini, allegati, menu e i loro elementi, aree widget, il CSS aggiuntivo e le opzioni di base)."
-
-#, php-format
-msgid "Nothing of the selection is written in this version: %s Choose entries the report marks take_over or create (posts, pages and the other types the engine writes, terms, attachments, menus and their items, widget areas, the additional CSS and core options)."
-msgstr "In questa versione non viene scritto nulla della selezione: %s Scegli voci che il rapporto contrassegna con take_over o create (articoli, pagine e gli altri tipi che il motore scrive, termini, allegati, menu e i loro elementi, aree widget, il CSS aggiuntivo e le opzioni di base)."
 
 #, php-format
 msgid "The %1$s %2$s of this site (entry %3$d) is gone since the report. Make a new report (wp_site_diff) and plan again."

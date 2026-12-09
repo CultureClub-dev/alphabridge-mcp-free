@@ -383,7 +383,7 @@ final class AB_MCP_Sync_Import {
 		}
 		if ( null === $found ) {
 			/* translators: %s: id of the package (package_id). */
-			return new WP_Error( 'ab_mcp_sync_import_unknown', sprintf( __( 'This account can read no package %s taken over here over this connection. The reason can be that this account did not take it over here over this connection (a package belongs to the account and connection that began its takeover), that its takeover broke off at its beginning, that it was removed, or that it cannot be read here. Take it over: on the staging site, call wp_site_export with this package_id while that site still gives it, or make a new package there; then call wp_site_import_chunk here with the package_id, manifest and purpose that call gave, with report_hash for objects, media and code, and pass the chunks (fetch, or chunk and data from wp_site_export_chunk) until complete is true. A new package has a new id: a report, proposal or run that names the old id does not take the new one, so make that anew with the new id. If the missing package belongs to an environment series and staging can no longer return it by ID, export the environment again from its first package. Take over every package of that new series in order and use the complete new list in environment when rebuilding the proposal or report.', 'alphabridge-mcp' ), $package_id ) );
+			return new WP_Error( 'ab_mcp_sync_import_unknown', sprintf( __( 'This account can read no package %s taken over here over this connection. The reason can be that this account did not take it over here over this connection (a package belongs to the account and connection that began its takeover), that its takeover broke off at its beginning, that it was removed, or that it cannot be read here. Take it over: on the staging site, call wp_site_export with this package_id while that site still gives it, or make a new package there; then call wp_site_import_chunk here with the package_id, manifest and purpose that call gave, with the report_hash the package was made for where it was made for a report, and pass the chunks (fetch, or chunk and data from wp_site_export_chunk) until complete is true. A new package has a new id: a report, proposal or run that names the old id does not take the new one, so make that anew with the new id. If the missing package belongs to an environment series and staging can no longer return it by ID, export the environment again from its first package. Take over every package of that new series in order and use the complete new list in environment when rebuilding the proposal or report.', 'alphabridge-mcp' ), $package_id ) );
 		}
 		$expect = $found['expect'];
 		if ( ! is_array( $expect ) || ! isset( $expect['purpose'] ) || $purpose !== $expect['purpose'] ) {
@@ -564,7 +564,7 @@ final class AB_MCP_Sync_Import {
 		}
 		if ( null === $found ) {
 			if ( null === $expect ) {
-				return new WP_Error( 'ab_mcp_sync_import_unknown', __( 'This account has no package of that id begun here over this connection that can be read, so this call has nothing to go on with: the first call of a takeover brings the manifest. Pass package_id, manifest and purpose as wp_site_export gave them on the staging site, with report_hash for objects, media and code, then pass the chunks until complete is true. If the manifest has expired (a day after the export), make the package anew there with wp_site_export and take over its new package_id.', 'alphabridge-mcp' ) );
+				return new WP_Error( 'ab_mcp_sync_import_unknown', __( 'This account has no package of that id begun here over this connection that can be read, so this call has nothing to go on with: the first call of a takeover brings the manifest. Pass package_id, manifest and purpose as wp_site_export gave them on the staging site, with the report_hash the package was made for where it was made for a report, then pass the chunks until complete is true. If the manifest has expired (a day after the export), make the package anew there with wp_site_export and take over its new package_id.', 'alphabridge-mcp' ) );
 			}
 			$checked = AB_MCP_Sync_Manifest::verify( $a['manifest'], $expect );
 			if ( is_wp_error( $checked ) ) {
@@ -578,7 +578,8 @@ final class AB_MCP_Sync_Import {
 		$expect = $found['expect'];
 		if ( ! is_array( $expect ) || ! isset( $expect['purpose'] ) || ! in_array( $expect['purpose'], AB_MCP_Sync_Export::PURPOSES, true ) ) {
 			AB_MCP_Protected_Store::remove( 'in', $found['gid'] );
-			return new WP_Error( 'ab_mcp_sync_import_purpose_held', __( 'This site held the package for a purpose this version does not take (it takes purpose=inventory, purpose=env, purpose=objects, purpose=media and purpose=code), so what arrived of it was removed. Call again with the manifest and purpose as wp_site_export gave them on the staging site.', 'alphabridge-mcp' ) );
+			// Without a packer of code, the purposes this site makes and takes alone; with one, the text as before (part 9.5a of the move, variant A).
+			return new WP_Error( 'ab_mcp_sync_import_purpose_held', null === AB_MCP_Sync_Packers::of( 'code' ) ? __( 'This site held the package for a purpose it does not take (it takes purpose=inventory, purpose=env, purpose=objects and purpose=media), so what arrived of it was removed. Call again with the manifest and purpose as wp_site_export gave them on the staging site.', 'alphabridge-mcp' ) : __( 'This site held the package for a purpose this version does not take (it takes purpose=inventory, purpose=env, purpose=objects, purpose=media and purpose=code), so what arrived of it was removed. Call again with the manifest and purpose as wp_site_export gave them on the staging site.', 'alphabridge-mcp' ) );
 		}
 		// A purpose a later call names is the one it was begun for (Codex,
 		// round 1 of branch 7, A3): the kept one is not put in its place.
@@ -621,7 +622,8 @@ final class AB_MCP_Sync_Import {
 	private static function expect( array $a, $package_id ) {
 		$purpose = isset( $a['purpose'] ) ? $a['purpose'] : null;
 		if ( ! in_array( $purpose, AB_MCP_Sync_Export::PURPOSES, true ) ) {
-			return new WP_Error( 'ab_mcp_sync_import_purpose', __( 'This version takes packages of the inventory and of the environment of the staging site, packages of objects for a report, packages of the files of its attachments and packages of the files of its plugins and themes (purpose says what a package is read for). Pass purpose=inventory, purpose=env, purpose=objects, purpose=media or purpose=code with the manifest, as wp_site_export gave it.', 'alphabridge-mcp' ) );
+			// Without a packer of code, the purposes this site makes and takes alone; with one, the text as before (part 9.5a of the move, variant A).
+			return new WP_Error( 'ab_mcp_sync_import_purpose', null === AB_MCP_Sync_Packers::of( 'code' ) ? __( 'Nothing was taken: this site takes packages of the inventory and of the environment of the staging site, packages of objects for a report and packages of the files of its attachments (purpose says what a package is read for), and purpose is missing or names none of them. Pass purpose=inventory, purpose=env, purpose=objects or purpose=media with the manifest, as wp_site_export gave it.', 'alphabridge-mcp' ) : __( 'This version takes packages of the inventory and of the environment of the staging site, packages of objects for a report, packages of the files of its attachments and packages of the files of its plugins and themes (purpose says what a package is read for). Pass purpose=inventory, purpose=env, purpose=objects, purpose=media or purpose=code with the manifest, as wp_site_export gave it.', 'alphabridge-mcp' ) );
 		}
 		// A package of a purpose with a packer (code) only where one is registered (part 8.2 of the move).
 		$packer = in_array( $purpose, AB_MCP_Sync_Packers::PURPOSES, true ) ? AB_MCP_Sync_Packers::need( $purpose ) : null;
@@ -637,7 +639,7 @@ final class AB_MCP_Sync_Import {
 		if ( in_array( $purpose, AB_MCP_Sync_Manifest::FOR_REPORT, true ) ) {
 			$hash = isset( $a['report_hash'] ) ? $a['report_hash'] : null;
 			if ( ! is_string( $hash ) || 1 !== preg_match( '/^[0-9a-f]{64}\z/', $hash ) ) {
-				return new WP_Error( 'ab_mcp_sync_import_report', __( 'A package of objects, of media or of code is read for one report: pass report_hash with the manifest, the 64 hex characters wp_site_diff gave for the report the objects are for (the same the staging site made the package for).', 'alphabridge-mcp' ) );
+				return new WP_Error( 'ab_mcp_sync_import_report', __( 'This package is read for one report, and this call passes no report_hash of 64 hex characters, so nothing was taken. Pass report_hash with the manifest: the 64 hex characters wp_site_diff gave for the report the objects are for (the same the staging site made the package for).', 'alphabridge-mcp' ) );
 			}
 			$expect['report_hash'] = $hash;
 		}

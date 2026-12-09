@@ -127,7 +127,7 @@ final class AB_MCP_Sync_Packers {
 	 */
 	private static function none( $purpose ) {
 		/* translators: %s: the purpose of the package, as the tools name it (code). */
-		return new WP_Error( 'ab_mcp_sync_packer_none', sprintf( __( 'No plugin on this site makes or reads packages of %s (no packer is registered for that purpose), so nothing of this package was made or taken. Use a site where the plugin that brings the packer is active, or pass another purpose.', 'alphabridge-mcp' ), (string) $purpose ), array( 'purpose' => $purpose ) );
+		return new WP_Error( 'ab_mcp_sync_packer_none', sprintf( __( 'This site makes and takes no packages of %s, so nothing of this package was made or taken. Pass purpose=inventory, purpose=env, purpose=objects or purpose=media.', 'alphabridge-mcp' ), (string) $purpose ), array( 'purpose' => $purpose ) );
 	}
 
 	/**

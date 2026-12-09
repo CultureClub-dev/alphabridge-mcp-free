@@ -483,9 +483,9 @@ final class AB_MCP_Sync_Push {
 			return new WP_Error(
 				'ab_mcp_sync_push_nothing',
 				array() === $locked
-					? __( 'Nothing of the selection is written in this version: no entry a takeover writes was chosen. Choose entries the report marks take_over or create (posts, pages and the other types the engine writes, terms, attachments, menus and their items, widget areas, the additional CSS and core options).', 'alphabridge-mcp' )
+					? __( 'Nothing of the selection is written in this version: no entry a takeover writes was chosen. Choose entries the report marks take_over or create of a kind this site writes; the preview names every other entry as locked, with its reason.', 'alphabridge-mcp' )
 					/* translators: %s: the first locked entries, each with its number, kind, subtype and why it is locked. */
-					: sprintf( __( 'Nothing of the selection is written in this version: %s Choose entries the report marks take_over or create (posts, pages and the other types the engine writes, terms, attachments, menus and their items, widget areas, the additional CSS and core options).', 'alphabridge-mcp' ), self::locked_list( $locked ) ),
+					: sprintf( __( 'Nothing of the selection is written in this version: %s Choose entries the report marks take_over or create of a kind this site writes; the preview names every other entry as locked, with its reason.', 'alphabridge-mcp' ), self::locked_list( $locked ) ),
 				array( 'locked' => $locked )
 			);
 		}
