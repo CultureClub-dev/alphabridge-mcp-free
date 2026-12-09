@@ -82,45 +82,8 @@ e('engine-written-plan', 'written(): a plan that does not read back judges a ste
 # Through the public way (B of the Codex round 1 on the code, finding 4): a
 # plan of the code stored with the run that does not read.
 
-# ------------------------------------------- K1a: Codex round 1 on the code, A3 and A2
-A3T = 'testAStageThatIsNotTheOneOfItsGroupOrNotSignedFailsItsStepAndItsSwapIsSkipped'
 A2T = 'testAReadyStageNotBoundToThisRunThisUnitAndItsStagingHashNeverMakesTheStepDone'
-e('k1a-permanent-other', 'PERMANENT: the stage that is not the one of its group (A3)', ST,
-  "\tconst PERMANENT = array( 'code:stage_other', 'code:unsigned', 'code:stage_foreign' );", "\tconst PERMANENT = array( 'code:unsigned', 'code:stage_foreign' );", 'coderun', A3T)
-e('k1a-permanent-unsigned', 'PERMANENT: the unit not signed in the environment (A3)', ST,
-  "\tconst PERMANENT = array( 'code:stage_other', 'code:unsigned', 'code:stage_foreign' );", "\tconst PERMANENT = array( 'code:stage_other', 'code:stage_foreign' );", 'coderun', A3T)
-e('k1a-stage-other-code', 'complete(): the stage not of its group is a refusal of its own (A3)', ST,
-  "\t\t\treturn self::refusal( 'code:stage_other', __( 'The stage named is not the one its group holds.", "\t\t\treturn self::refusal( 'code:stage_unknown', __( 'The stage named is not the one its group holds.", 'coderun', A3T)
 
-# ------------------------------------------- K1b-1: Codex round 1 on the code, A1 (the paths of the backup read now)
-A1T = 'testAPathAddedOrRemovedHereAfterTheReportLocksTheUnitAndTheTreeOfTheReportIsNamed'
-UNREADT = 'testFilesOfTheUnitHereNotReadWholeLockTheUnitNeverAsNoPaths'
-e('k1b-here-null', 'need(): a live unit not read whole has no paths here, null, never none (A1)', ST,
-  "\t\t$here = null;\n\t\tif ( null !== $live ) {", "\t\t$here = array();\n\t\tif ( null !== $live ) {", 'coderun', UNREADT)
-e('k1b-here-read', 'need(): the paths here are those of the live unit as read now (A1)', ST,
-  "\t\t\t$here = array_column( $live['entries'], 0 );", "\t\t\t$here = array();", 'coderun', A1T)
-
-# ------------------------------------------- K2: the binding held by the stage (A2, option A of Thomas 13.11. 14:22)
-CHK = 'testAStageStillCheckingNotBoundToThisStepIsNeverWrittenAndTheStepFails'
-ENT = 'testTheEntryOfTheGroupOfAStageNotReadLeavesTheStepPlannedNeverFailed'
-NORM = 'testAnInactivePluginUpdatedOnStagingIsPlannedAloneStagedOverCallsAndReadyWithoutAChangeOfTheSite'
-FOREIGN = "if ( $bound['run_id'] !== $entry['run_id'] || $bound['kind'] !== $state['unit']['kind'] || $bound['ref'] !== $state['unit']['ref'] || ! hash_equals( $bound['signed'], $state['signed'] ) ) {"
-e('k2-permanent-foreign', 'PERMANENT: the stage not bound to the step (A2, K2)', ST,
-  "\tconst PERMANENT = array( 'code:stage_other', 'code:unsigned', 'code:stage_foreign' );", "\tconst PERMANENT = array( 'code:stage_other', 'code:unsigned' );", 'coderun', CHK)
-e('k2-complete-foreign', 'complete(): a stage not bound to the step is refused before anything is written (A2, K2)', ST,
-  "\t\t$foreign = self::foreign( $gid, $state, $bound );\n\t\tif ( null !== $foreign ) {", "\t\t$foreign = self::foreign( $gid, $state, $bound );\n\t\tif ( false ) {", 'coderun', CHK)
-e('k2-ready-foreign', 'ready(): ready only for the step the stage is bound to (A2, K2)', ST,
-  "\t\treturn null === $foreign ? $state : null;", "\t\treturn $state;", 'coderun', NORM)
-e('k2-entry-unread', 'foreign(): the entry of the group not read is not known, never foreign (A2, K2)', ST,
-  "\t\tif ( is_wp_error( $entry ) ) {\n\t\t\treturn $entry;", "\t\tif ( false ) {\n\t\t\treturn $entry;", 'coderun', ENT)
-e('k2-foreign-run', 'foreign(): the group bound to another run is not bound to the step (A2, K2)', ST,
-  FOREIGN, FOREIGN.replace("$bound['run_id'] !== $entry['run_id'] || ", ''), 'coderun', CHK)
-e('k2-foreign-kind', 'foreign(): the stage of another kind of unit is not bound to the step (A2, K2)', ST,
-  FOREIGN, FOREIGN.replace("$bound['kind'] !== $state['unit']['kind'] || ", ''), 'coderun', CHK)
-e('k2-foreign-ref', 'foreign(): the stage of another unit is not bound to the step (A2, K2)', ST,
-  FOREIGN, FOREIGN.replace("$bound['ref'] !== $state['unit']['ref'] || ", ''), 'coderun', CHK)
-e('k2-foreign-signed', 'foreign(): the stage of another version of the staging site is not bound to the step (A2, K2)', ST,
-  FOREIGN, FOREIGN.replace(" || ! hash_equals( $bound['signed'], $state['signed'] )", ''), 'coderun', CHK)
 SIDE = "\t\tif ( 'own' !== $read[0] || $gid !== $read[1]['gid'] ) {"
 OTHER_ENTRY = 'testASidecarOfTheGroupOfAStageHoldingAnotherEntryLeavesTheStepPlannedAndTheStageUnwritten'
 e('k2-store-entry-own', 'entry(): a sidecar not read whole or holding an entry of another area is the error of its own, never an entry (K2)', PS,

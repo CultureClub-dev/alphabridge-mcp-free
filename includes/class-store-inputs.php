@@ -19,10 +19,10 @@
  * - budget: the budget is not known, and the call is refused with the cause
  *   and the way (AB_MCP_Sync_Backup::fits(), AB_MCP_Store_Budget);
  * - package: a package of code whose index is not of its form is not used
- *   (AB_MCP_Sync_Code_Package::taken() refuses; Z8b branch 4);
+ *   (taken() of the packer of code refuses; Z8b branch 4);
  * - stage: a stage whose state is not of its form is never ready, and a
  *   unit whose host of updates is not known is fetched from no wordpress.org
- *   (AB_MCP_Sync_Code_Stage; Z8b branch 4).
+ *   (the stage of the code in Pro; Z8b branch 4).
  *
  * A read of one of these inputs outside the table is a named limit
  * (GRENZEN-CODE.md, G-3-10): no test sees it, only review and Codex.
@@ -557,7 +557,7 @@ final class AB_MCP_Store_Inputs {
 		/* ---------------- the state of a package of code (Z8b branch 4) */
 		'code.index'               => array(
 			'consumer' => 'package',
-			'source'   => 'AB_MCP_Sync_Code_Package::index(), taken()',
+			'source'   => 'index(), taken() of the packer of code (Pro)',
 			'field'    => 'the index a package of code keeps in its group (unpacked()): each file with its unit, path, size, SHA-256, pieces and chunks; what the stage takes from the package',
 			'form'     => array(
 				'type'  => 'json',
@@ -618,7 +618,7 @@ final class AB_MCP_Store_Inputs {
 		/* ------------------ the stage of a unit of code (Z8b branch 4) */
 		'stage.update_uri'         => array(
 			'consumer' => 'stage',
-			'source'   => 'AB_MCP_Sync_Code_Stage::update_host(), from the signed line of the unit (AB_MCP_Sync_Env)',
+			'source'   => 'update_host() of the stage of the code (Pro), from the signed line of the unit (AB_MCP_Sync_Env)',
 			'field'    => 'update_uri of the line: the host the head of the unit names for its updates, or none; whether a package may come from wordpress.org (from_org(), D1)',
 			'form'     => array(
 				'type'      => 'string',
@@ -644,7 +644,7 @@ final class AB_MCP_Store_Inputs {
 		),
 		'stage.head'               => array(
 			'consumer' => 'stage',
-			'source'   => 'AB_MCP_Sync_Code_Stage::head_refusal(), the head of each PHP file of a plugin or style.css of a theme in the stage (head_read())',
+			'source'   => 'head_refusal() of the stage of the code (Pro), the head of each PHP file of a plugin or style.css of a theme in the stage (head_read())',
 			'field'    => 'Plugin Name, Requires at least and Requires PHP of the new version, as it reads whole: whether it runs here; unknown refuses, never ready (Codex round 1 of branch 4, A4)',
 			'form'     => array(
 				'type'   => 'record',
@@ -670,7 +670,7 @@ final class AB_MCP_Store_Inputs {
 		),
 		'stage.version'            => array(
 			'consumer' => 'stage',
-			'source'   => 'AB_MCP_Sync_Code_Stage::from_org(), the version of the signed line of the unit',
+			'source'   => 'from_org() of the stage of the code (Pro), the version of the signed line of the unit',
 			'field'    => 'the version the package of wordpress.org is fetched in (its exact address); unknown fetches nothing',
 			'form'     => array(
 				'type'      => 'string',
@@ -680,7 +680,7 @@ final class AB_MCP_Store_Inputs {
 		),
 		'stage.state'              => array(
 			'consumer' => 'stage',
-			'source'   => 'AB_MCP_Sync_Code_Stage::state_of(), the last state file of the group of a stage',
+			'source'   => 'state_of() of the stage of the code (Pro), the last state file of the group of a stage',
 			'field'    => 'the state of a stage: its unit, the signed hash, its tree, the files to check with the size and SHA-256 the bytes checked are bound to (Codex round 1, A3) and how far, ready or refused; only ready lets the swap take it (branch 5)',
 			'form'     => array(
 				'type'  => 'json',

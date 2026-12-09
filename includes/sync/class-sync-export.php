@@ -724,7 +724,7 @@ final class AB_MCP_Sync_Export {
 	 * production site (Z8b branch 4, plan E3 (b)): for each unit the refs name
 	 * (a plugin or theme of this site, kind and ref as the report names the
 	 * staging side), the files the production site asked for (paths: the
-	 * paths of the unit as AB_MCP_Sync_Code_Stage::need() names them there,
+	 * paths of the unit as need() of the stage of the code in Pro names them there,
 	 * AB_MCP_Sync_Env::path_name(); without paths, every file of the unit),
 	 * each against the manifest of the unit read in this call
 	 * (AB_MCP_Sync_File_Manifest::unit()), a piece a line (lines_of() of

@@ -47,7 +47,11 @@ require_once __DIR__ . '/../includes/sync/class-sync-run.php';
 require_once __DIR__ . '/../includes/sync/class-sync-canon.php';
 require_once __DIR__ . '/../includes/sync/class-sync-backup.php';
 require_once __DIR__ . '/../includes/sync/class-sync-import.php';
-require_once __DIR__ . '/../includes/sync/class-sync-code-package.php';
+// PRECONDITION-8.2a: the file left Free with part 8.2 of the move to Pro; without it
+// every test that needs its class ends red (class not found), none is skipped.
+if ( is_file( __DIR__ . '/../includes/sync/class-sync-code-package.php' ) ) {
+	require_once __DIR__ . '/../includes/sync/class-sync-code-package.php';
+}
 require_once __DIR__ . '/../includes/sync/class-sync-code-stage.php';
 // PRECONDITION-8.1a: the file left Free with part 8.1 of the move to Pro; without it
 // every test that needs its class ends red (class not found), none is skipped.

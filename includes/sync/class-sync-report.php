@@ -313,7 +313,7 @@ final class AB_MCP_Sync_Report {
 	 * the SHA-256 of its name (AB_MCP_Sync_Env::held_here()).
 	 *
 	 * With a deadline (AB_MCP_Sync_Deadline, R12 of Z8b branch 5; the signed
-	 * manifest of a swap, AB_MCP_Sync_Code_Stage::signed()) each package is
+	 * manifest of a swap, signed() of the stage of the code in Pro) each package is
 	 * taken (AB_MCP_Sync_Import::taken()) and its lines held here
 	 * (held_here()) only while it is not over, and the series is given only
 	 * then; its stop is the answer as it is, never a refusal of the series.
