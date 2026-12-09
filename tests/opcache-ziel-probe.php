@@ -12,7 +12,7 @@
  *   php -d opcache.enable_cli=1 -d opcache.file_update_protection=0 tests/opcache-ziel-probe.php
  *
  * Its limit: it proves which files are asked and what OPcache answers, not
- * the way through the swap (AB_MCP_Sync_Code_Swap), which the integration
+ * the way through the swap of the code, which the integration
  * suite proves on 8.3 (SyncCodeRunTest). ABSPATH is an empty folder, so
  * .php takes the general branch of invalidate_opcache() as .inc does, and
  * apply_filters() is a stand-in that gives the value back, as WordPress

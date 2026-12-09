@@ -9,6 +9,8 @@
  * where the form takes them, reach the consumer as values. The rows whose
  * consumer needs the folder of the store, or the database (swap.lock), run
  * in the integration suite (StoreInputsTest there, WrongForms::INTEGRATION).
+ * The rows whose consumer is the stage, the operations or the swap of the
+ * code, which Pro holds, are driven there (PRO; part 8.3b of the move).
  *
  * The test reads the table from the code: a new row gets its wrong forms
  * from its form, and is red here until a driver reaches its consumer. The
@@ -30,12 +32,7 @@ use AB_MCP_Store_Budget;
 use AB_MCP_Store_Inputs;
 use AB_MCP_Sync_Backup;
 use AB_MCP_Sync_Canon;
-use AB_MCP_Sync_Code_Ops;
-use AB_MCP_Sync_Code_Package;
-use AB_MCP_Sync_Code_Stage;
-use AB_MCP_Sync_Code_Swap;
 use AB_MCP_Sync_Deadline;
-use AB_MCP_Test_Seam;
 use AB_MCP_Sync_Run;
 use AB_MCP_Sync_Schema;
 use PHPUnit\Framework\TestCase;
@@ -47,18 +44,6 @@ require_once __DIR__ . '/../includes/sync/class-sync-run.php';
 require_once __DIR__ . '/../includes/sync/class-sync-canon.php';
 require_once __DIR__ . '/../includes/sync/class-sync-backup.php';
 require_once __DIR__ . '/../includes/sync/class-sync-import.php';
-// PRECONDITION-8.2a: the file left Free with part 8.2 of the move to Pro; without it
-// every test that needs its class ends red (class not found), none is skipped.
-if ( is_file( __DIR__ . '/../includes/sync/class-sync-code-package.php' ) ) {
-	require_once __DIR__ . '/../includes/sync/class-sync-code-package.php';
-}
-require_once __DIR__ . '/../includes/sync/class-sync-code-stage.php';
-// PRECONDITION-8.1a: the file left Free with part 8.1 of the move to Pro; without it
-// every test that needs its class ends red (class not found), none is skipped.
-if ( is_file( __DIR__ . '/../includes/sync/class-sync-code-swap.php' ) ) {
-	require_once __DIR__ . '/../includes/sync/class-sync-code-swap.php';
-}
-require_once __DIR__ . '/integration/support/class-test-seam.php';
 
 /**
  * A stand-in of $wpdb for the runs: the rows of backup_rows(), the column
@@ -95,6 +80,13 @@ final class StoreInputsTest extends TestCase {
 
 	private const NOW = 1800000000;
 	private const DAY = 86400;
+
+	/**
+	 * The rows whose consumer is the stage, the operations or the swap of the
+	 * code: driven in Pro with every wrong form at their consumer there (part
+	 * 8.3b of the move), so not here.
+	 */
+	private const PRO = array( 'plan.code', 'stage.head', 'stage.update_uri', 'stage.version', 'step.swap', 'swap.opcache', 'swap.prepare', 'swap.probe' );
 
 	/** @var mixed */
 	private $wpdb_before;
@@ -165,7 +157,8 @@ final class StoreInputsTest extends TestCase {
 	public function testEveryRowIsDrivenByOneTestAndEveryInputOfKeptHasItsRows(): void {
 		$unit = array_keys( self::drivers() );
 		self::assertSame( array(), array_values( array_intersect( $unit, WrongForms::INTEGRATION ) ), 'No row driven twice.' );
-		$both = array_merge( $unit, WrongForms::INTEGRATION );
+		self::assertSame( array(), array_values( array_intersect( array_merge( $unit, WrongForms::INTEGRATION ), self::PRO ) ), 'No row driven here and in Pro.' );
+		$both = array_merge( $unit, WrongForms::INTEGRATION, self::PRO );
 		sort( $both );
 		$rows = array_keys( AB_MCP_Store_Inputs::TABLE );
 		sort( $rows );
@@ -321,62 +314,6 @@ final class StoreInputsTest extends TestCase {
 	 *
 	 * @return array<string,array{base:mixed,more:array,valid:array,run:callable,unknown:callable}>
 	 */
-
-	/** A signed manifest of a unit as AB_MCP_Sync_Code_Stage::signed() gives it, with this host of updates. */
-	private static function code_signed( $host ): array {
-		return array(
-			'kind'       => 'plugin',
-			'ref'        => 'ab-it-code',
-			'form'       => 'folder',
-			'hash'       => str_repeat( 'b', 64 ),
-			'files'      => 1,
-			'bytes'      => 3,
-			'version'    => '1.0.0',
-			'update_uri' => $host,
-			'entries'    => array( array( 'a.php', 3, str_repeat( 'a', 64 ) ) ),
-		);
-	}
-
-
-	/** What a swap is asked with, in the form of the row swap.prepare. */
-	private static function prepare_args(): array {
-		return array(
-			'run_id' => 1,
-			'unit'   => SyncCodeOpsTest::unit( array( 'seq' => 3, 'op' => 'swap', 'stage_seq' => 2 ) ),
-			'env'    => array( str_repeat( 'e', 32 ) ),
-			'stage'  => SyncCodeOpsTest::journal()['stage'],
-			'until'  => 100.5,
-		);
-	}
-
-	/** The journal of a swap step as rename_marked() writes it, in the form of the row step.swap. */
-	private static function swap_journal(): array {
-		if ( ! defined( 'WP_PLUGIN_DIR' ) ) {
-			define( 'WP_PLUGIN_DIR', sys_get_temp_dir() . '/ab-mcp-uninstall-test-' . getmypid() );
-		}
-		$tree = static fn( string $path, string $gid ): array => array(
-			'path' => $path,
-			'gid'  => $gid,
-			'name' => 'shop',
-			'hash' => str_repeat( 'c', 64 ),
-			'form' => 'folder',
-			'dev'  => 1,
-			'ino'  => 2,
-		);
-		return array(
-			'unit'   => array(
-				'kind' => 'plugin',
-				'ref'  => 'shop',
-				'op'   => 'swap',
-			),
-			'since'  => 1500,
-			'target' => WP_PLUGIN_DIR . '/shop',
-			'old'    => $tree( '/store/backups/' . str_repeat( 'd', 32 ) . '/shop', str_repeat( 'd', 32 ) ),
-			'new'    => $tree( '/store/stage/' . str_repeat( 'e', 32 ) . '/shop', str_repeat( 'e', 32 ) ),
-			'active' => array( 'shop/shop.php' ),
-		);
-	}
-
 	private static function drivers(): array {
 		$now     = self::NOW;
 		$day     = self::DAY;
@@ -627,27 +564,6 @@ final class StoreInputsTest extends TestCase {
 				'unknown' => static fn( $got ): bool => 0 === $got,
 			),
 			/* ------------------------------ the stage of a unit of code */
-			'stage.update_uri'         => array(
-				'base'    => 'example.com',
-				'more'    => array(
-					'fixed: a list of a host' => array( 'wordpress.org' ),
-					'fixed: false'            => false,
-				),
-				// Its consumer from_org(): a host of wordpress.org or none
-				// lets it go on (to the file system, here not direct), another
-				// host refuses as such, an unknown one refuses as unknown.
-				'valid'   => array( array( '', 'code:file_mods' ), array( 'wordpress.org', 'code:file_mods' ), array( 'w.org', 'code:file_mods' ), array( 'example.com', 'code:update_uri' ) ),
-				'run'     => static function ( $v ) {
-					AB_MCP_Test_Seam::install( AB_MCP_Sync_Code_Stage::class, 'naht_sync_code_stage', new StoreInputsCodeCalls() );
-					try {
-						$got = AB_MCP_Sync_Code_Stage::from_org( self::code_signed( AB_MCP_Sync_Code_Stage::update_host( array( 'update_uri' => $v ) ) ), '/nowhere' );
-					} finally {
-						AB_MCP_Test_Seam::restore_all();
-					}
-					return is_wp_error( $got ) ? $got->get_error_code() : $got;
-				},
-				'unknown' => static fn( $got ): bool => 'code:update_uri_unknown' === $got,
-			),
 			'stage.update_head'        => array(
 				'base'    => array( 'Update URI' => 'https://example.com/x' ),
 				'more'    => array(
@@ -663,171 +579,6 @@ final class StoreInputsTest extends TestCase {
 				'valid'   => array( array( array( 'Update URI' => '' ), '' ), array( array( 'Update URI' => 'https://Updates.Example.com/b?key=1' ), 'updates.example.com' ) ),
 				'run'     => static fn( $v ) => \AB_MCP_Sync_Env::host_of_head( $v ),
 				'unknown' => $null,
-			),
-			'stage.head'               => array(
-				'base'    => array(
-					'Plugin Name'       => 'A',
-					'Requires PHP'      => '',
-					'Requires at least' => '',
-				),
-				'more'    => array(
-					'fixed: none read'          => null,
-					'fixed: its values in a list' => array( 'A', '', '' ),
-				),
-				// Its consumer head_refusal(): a head of no main file holds; a
-				// head not of its form refuses as unknown (A4), never as none.
-				'valid'   => array(
-					array(
-						array(
-							'Plugin Name'       => '',
-							'Requires PHP'      => '',
-							'Requires at least' => '',
-						),
-						null,
-					),
-				),
-				'run'     => static fn( $v ) => AB_MCP_Sync_Code_Stage::head_refusal( $v, 'a.php', 'plugin' ),
-				'unknown' => static fn( $got ): bool => is_string( $got ) && false !== strpos( $got, 'could not be read whole' ),
-			),
-			'stage.version'            => array(
-				'base'    => '1.0.0',
-				'more'    => array(
-					'fixed: a number' => 1.0,
-					'fixed: none'     => null,
-				),
-				// Its consumer from_org(): a version of its form goes on (to the
-				// file system, here not direct); one not of its form fetches
-				// nothing.
-				'valid'   => array( array( '1.0.0', 'code:file_mods' ) ),
-				'run'     => static function ( $v ) {
-					AB_MCP_Test_Seam::install( AB_MCP_Sync_Code_Stage::class, 'naht_sync_code_stage', new StoreInputsCodeCalls() );
-					try {
-						$got = AB_MCP_Sync_Code_Stage::from_org( array( 'version' => $v ) + self::code_signed( '' ), '/nowhere' );
-					} finally {
-						AB_MCP_Test_Seam::restore_all();
-					}
-					return is_wp_error( $got ) ? $got->get_error_code() : $got;
-				},
-				'unknown' => static fn( $got ): bool => 'code:org_unit' === $got,
-			),
-			'plan.code'                => array(
-				// With a package of code: the generator needs an element of
-				// every list to make its wrong forms of.
-				'base'    => SyncCodeOpsTest::code( array( 'packages' => array( str_repeat( 'f', 32 ) ) ) ),
-				'more'    => array(
-					'fixed: none'                => null,
-					'fixed: no environment'      => SyncCodeOpsTest::code( array( 'env' => array() ) ),
-					'fixed: a unit of no code'   => SyncCodeOpsTest::code( array( 'units' => array( SyncCodeOpsTest::unit( array( 'kind' => 'mu_plugin' ) ) ) ) ),
-					'fixed: an operation not of it' => SyncCodeOpsTest::code( array( 'units' => array( SyncCodeOpsTest::unit( array( 'op' => 'activate' ) ) ) ) ),
-				),
-				// Its consumer item(), the one entrance of a step of a run of
-				// the code (run_write(), written()): the unit of the step from a
-				// plan of its form; a plan not of it runs no step, never one of
-				// the contents (V18).
-				'valid'   => array(
-					array(
-						SyncCodeOpsTest::code(),
-						array(
-							'unit'     => SyncCodeOpsTest::code()['units'][0],
-							'env'      => SyncCodeOpsTest::code()['env'],
-							'packages' => SyncCodeOpsTest::code()['packages'],
-						),
-					),
-				),
-				'run'     => static fn( $v ) => AB_MCP_Sync_Code_Ops::item( array( 'code' => $v ), SyncCodeOpsTest::code()['units'][0]['seq'] ),
-				'unknown' => $refused( 'ab_mcp_sync_code_plan' ),
-			),
-			/* ------------------------------------- the swap (Z8b branch 5, 2a) */
-			'swap.opcache'             => array(
-				'base'    => 'invalidated',
-				'more'    => array(
-					'fixed: none'                          => null,
-					'fixed: true, as wp_opcache_invalidate()' => true,
-				),
-				// Its consumer invalidate(), the one wrapper of OPcache in the
-				// swap (Z13): only invalidated and not_active go on.
-				'valid'   => array( array( 'invalidated', true ), array( 'not_active', true ), array( 'not_possible', 'code:opcache' ) ),
-				'run'     => static function ( $v ) {
-					AB_MCP_Test_Seam::install( AB_MCP_Sync_Code_Swap::class, 'naht_sync_code_swap', new StoreInputsSwapCalls( $v ) );
-					try {
-						$got = AB_MCP_Sync_Code_Swap::invalidate( '/site/wp-content/plugins/shop/shop.php' );
-					} finally {
-						AB_MCP_Test_Seam::restore_all();
-					}
-					return is_wp_error( $got ) ? $got->get_error_code() : $got;
-				},
-				'unknown' => static fn( $got ): bool => 'code:opcache_unknown' === $got,
-			),
-			'swap.probe'               => array(
-				'base'    => array(
-					'result'  => 'passed',
-					'targets' => array(
-						array(
-							'target' => 'home',
-							'url'    => 'https://site.test/',
-							'result' => 'ok',
-						),
-					),
-				),
-				'more'    => array(
-					'fixed: none'       => null,
-					'fixed: no targets' => array( 'targets' => array() ),
-				),
-				// Its consumer reached() (Z14): a target counts as reached only
-				// where every row of it is.
-				'valid'   => array(
-					array( array( 'targets' => array( array( 'target' => 'home', 'result' => 'stopped' ), array( 'target' => 'mcp', 'result' => 'not_probed' ) ) ), array( 'home' => true, 'mcp' => false ) ),
-					array( array( 'targets' => array( array( 'target' => 'home', 'result' => 'ok' ), array( 'target' => 'home', 'result' => 'unreachable' ) ) ), array( 'home' => false ) ),
-				),
-				'run'     => static fn( $v ) => AB_MCP_Sync_Code_Swap::reached( $v ),
-				'unknown' => $null,
-			),
-			'swap.prepare'             => array(
-				'base'    => self::prepare_args(),
-				'more'    => array(
-					'fixed: none'                     => null,
-					'fixed: a time of the call as text' => array( 'until' => '100' ) + self::prepare_args(),
-					'fixed: a time of the call below zero' => array( 'until' => -1.0 ) + self::prepare_args(),
-				),
-				// Its consumer prepare() (A2 of the round on 4881c0d, B2): what a
-				// swap is asked with, read in its form before any lock is taken;
-				// a value of its form goes on to the lock for changes (here
-				// refused by the stand-in), one not of it takes nothing.
-				'valid'   => array( array( self::prepare_args(), 'test:lock' ), array( array( 'until' => 0 ) + self::prepare_args(), 'test:lock' ) ),
-				'run'     => static function ( $v ) {
-					if ( ! defined( 'WP_PLUGIN_DIR' ) ) {
-						define( 'WP_PLUGIN_DIR', sys_get_temp_dir() . '/ab-mcp-uninstall-test-' . getmypid() );
-					}
-					$calls = new StoreInputsPrepareCalls();
-					AB_MCP_Test_Seam::install( AB_MCP_Sync_Code_Swap::class, 'naht_sync_code_swap', $calls );
-					try {
-						$got = AB_MCP_Sync_Code_Swap::prepare( $v );
-					} finally {
-						AB_MCP_Test_Seam::restore_all();
-					}
-					return is_wp_error( $got ) ? $got->get_error_code() . ( $calls->taken > 1 ? ' twice' : '' ) : $got;
-				},
-				'unknown' => static fn( $got ): bool => 'code:swap_args' === $got,
-			),
-			'step.swap'                => array(
-				'base'    => self::swap_journal(),
-				'more'    => array(
-					'fixed: none'                     => null,
-					'fixed: a unit of another name'   => array( 'unit' => array( 'kind' => 'plugin', 'ref' => 'other', 'op' => 'swap' ) ) + self::swap_journal(),
-					'fixed: a unit of another kind'   => array( 'unit' => array( 'kind' => 'theme', 'ref' => 'shop', 'op' => 'swap' ) ) + self::swap_journal(),
-					'fixed: a target of another place' => array( 'target' => '/elsewhere/shop' ) + self::swap_journal(),
-				),
-				// Its consumer back() (part E of the rest): the journal of a swap
-				// step, read in its form and held against the unit of the plan
-				// and its target, before a way back is planned on it; a journal
-				// not of the form, or of another unit or target, is not known.
-				'valid'   => array( array( self::swap_journal(), 'a way back' ) ),
-				'run'     => static function ( $v ) {
-					$unit = SyncCodeOpsTest::unit( array( 'seq' => 3, 'op' => 'swap', 'stage_seq' => 2 ) );
-					$got  = AB_MCP_Sync_Code_Swap::back( 'plan', array( 'run_id' => 1 ), array( 'seq' => 3, 'state' => 'done' ), $unit, array( 'run_id' => 1, 'seq' => 3, 'parts' => $v ) );
-					return is_wp_error( $got ) ? $got->get_error_code() : 'a way back';
-				},
-				'unknown' => static fn( $got ): bool => 'code:journal_unknown' === $got,
 			),
 			'read.until'               => array(
 				'base'    => 1500.5,
@@ -902,45 +653,5 @@ final class StoreInputsTest extends TestCase {
 				'unknown' => $refused( 'ab_mcp_store_declare' ),
 			),
 		);
-	}
-}
-
-/** The calls of the swap for the driver of swap.prepare: the lock for changes refused, nothing else. */
-final class StoreInputsPrepareCalls {
-
-	/** @var int */
-	public $taken = 0;
-
-	/** @return \WP_Error */
-	public function take_lock() {
-		++$this->taken;
-		return new \WP_Error( 'test:lock', 'The lock for changes is held elsewhere (stand-in).' );
-	}
-}
-
-/** The calls of the stage for the driver of stage.update_uri: a file system that is not direct, nothing else. */
-final class StoreInputsCodeCalls {
-
-	public function method(): string {
-		return 'ftpext';
-	}
-}
-
-/** The calls of the swap for the driver of swap.opcache: the answer of OPcache, nothing else. */
-final class StoreInputsSwapCalls {
-
-	/** @var mixed */
-	private $opcache;
-
-	/**
-	 * @param mixed $opcache What OPcache answers.
-	 */
-	public function __construct( $opcache ) {
-		$this->opcache = $opcache;
-	}
-
-	/** @return mixed */
-	public function opcache( $path ) {
-		return $this->opcache;
 	}
 }

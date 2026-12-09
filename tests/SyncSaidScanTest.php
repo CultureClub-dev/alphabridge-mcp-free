@@ -67,17 +67,6 @@ final class SyncSaidScanTest extends TestCase {
 			'unclear_after' => null,
 		),
 		'class-sync-option-schema.php' => array( 'reason_text' => null ),
-		// The journal and the note of a swap, written and read back: true, or
-		// a refusal whose message is a gettext text, under why of
-		// rename_marked() (Teil D3b-1, point 4); and lock_not_own(), the
-		// refusal with a gettext text where keep_lock() right before the
-		// journal does not confirm the lock as the call's own (part 4-2 of
-		// the lock).
-		'class-sync-code-swap.php'     => array(
-			'begun'        => null,
-			'noted'        => null,
-			'lock_not_own' => null,
-		),
 	);
 
 	/**
@@ -97,7 +86,6 @@ final class SyncSaidScanTest extends TestCase {
 		'class-sync-attachment-writer.php: $made -> get_error_message ( )'  => 'A note of the journal: the message of a WP_Error of WordPress or of a gettext call, in the language of the site.',
 		'class-sync-attachment-writer.php: $dir -> get_error_message ( )'   => 'As above.',
 		'class-sync-engine.php: $put -> get_error_message ( )'              => 'As above.',
-		'class-sync-code-stage.php: $why'                                   => 'AB_MCP_Sync_Code_Stage_Calls::unavailable(): every call (lint()) gives a gettext text.',
 		'class-sync-engine.php: (string) $why'                              => 'deviated(): every call gives a gettext text or refusal_why(), which is one.',
 		'class-sync-engine.php: (string) $note'                             => 'shared_back(): the closure $left is given gettext texts.',
 		'class-sync-decision.php: $state [ 1 ]'                             => 'The why of side_state() (RETURNS), through foreach over both sides.',
@@ -108,15 +96,7 @@ final class SyncSaidScanTest extends TestCase {
 		'class-sync-post-writer.php: $foreign'                              => 'type_refusal() (R3-1): the sentence of the types of plan_lock(), a gettext text, given back by its closure $lock.',
 		'class-sync-proposal.php: null !== $doubt ? $doubt : \'The same slug on another path of parents (another parent, or a parent of another type, theme or language): another object, or one that moved. It is paired only by the choice of a person.\'' => 'The why of doubt() (RETURNS), through $item[\'doubt\']; the literal beside it is found and known.',
 		'class-sync-push.php: (string) $reason'                             => 'verdict(): the closure $lock is given AB_MCP_Sync_Said::text() or gettext texts.',
-		'class-sync-code-plan.php: (string) $reason'                         => 'unit(): the closure $lock is given gettext texts, the message of a refusal of the stage (gettext) or a reason of a lock through AB_MCP_Sync_Said::text().',
 		'class-sync-write.php: $note'                                       => 'From the arguments $changed and $whole, which the writers give as gettext texts, or a gettext text.',
-		// rename_marked() of the swap (Teil D3b-1, point 4): its key why holds a
-		// WP_Error, never a text, and only the message of it goes on, into the
-		// message of the step or as the refusal itself (not_swapped(); its key
-		// note there is internal too). The scan reads a call it cannot follow
-		// as unseen: these two give no English text of their own.
-		'class-sync-code-swap.php: AB_MCP_Sync_Run :: clock_unknown ( )'   => 'The refusal of AB_MCP_Sync_Run::clock_unknown(): new WP_Error with a gettext text, which the scan reads as a call it does not follow.',
-		'class-sync-code-swap.php: is_wp_error ( $mark ) ? $mark : self :: refusal ( \'code:mark\' , __ ( \'The mark of the swap gave no answer of its form.\' , \'alphabridge-mcp\' ) )' => 'The refusal of AB_MCP_Protected_Store::put_mark(), reached through the calls of the swap (an object the scan does not follow): the messages of the store, which StoreTextsTest holds to gettext or to its texts from before branch 3; else the gettext refusal code:mark.',
 	);
 
 	/**
@@ -175,34 +155,6 @@ final class SyncSaidScanTest extends TestCase {
 				}
 			}
 			self::assertContains( $text, $found, $file );
-		}
-	}
-
-	/**
-	 * Prüft: the scan follows the returns of begun() and noted() of the swap
-	 * under why of rename_marked() (RETURNS; Teil D3b-1, point 4), and of
-	 * lock_not_own() there (part 4-2 of the lock): a refusal of any of them
-	 * without gettext, made in memory, is a new place the scan names as one
-	 * it cannot follow, beside the list UNSEEN.
-	 * Sonst: an English text in the answer of a swap whose journal or note
-	 * failed, or whose lock was no longer confirmed as its own, would pass
-	 * the scan, as the variables were only listed.
-	 */
-	public function testTheScanReadsTheReturnsOfTheJournalAndTheNoteOfASwap(): void {
-		foreach ( array(
-			'code:journal' => array( "sprintf( __( 'The journal of the swap of the", "sprintf( ( 'The journal of the swap of the", "sprintf ( ( '" ),
-			'code:note'    => array( "sprintf( __( 'The note that the files", "sprintf( ( 'The note that the files", "sprintf ( ( '" ),
-			'code:lock'    => array( "__( 'AlphaBridge\\'s lock for changes of the code is not confirmed", "( 'AlphaBridge\\'s lock for changes of the code is not confirmed", "( 'AlphaBridge" ),
-		) as $code => $case ) {
-			$new = array();
-			foreach ( self::scan( array( 'class-sync-code-swap.php' => array( $case[0] => $case[1] ) ) )->unseen as $one ) {
-				$key = $one[0] . ': ' . $one[2];
-				if ( ! array_key_exists( $key, self::UNSEEN ) ) {
-					$new[] = $key;
-				}
-			}
-			self::assertCount( 1, $new, $code . ': ' . implode( ' | ', $new ) );
-			self::assertStringStartsWith( "class-sync-code-swap.php: self :: refusal ( '" . $code . "' , " . $case[2], $new[0] );
 		}
 	}
 

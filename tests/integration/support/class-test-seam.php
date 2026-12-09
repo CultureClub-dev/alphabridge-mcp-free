@@ -8,13 +8,13 @@
  * object of a calls class, held by the class of the branch in a property
  * whose name begins with naht_ and is used for nothing else in the tree:
  *
- *     private static $naht_sync_code_swap = null;
+ *     private static $naht_sync_env = null;
  *
  *     private static function calls() {
- *         return self::$naht_sync_code_swap ?? new AB_MCP_Sync_Code_Swap_Calls();
+ *         return self::$naht_sync_env ?? new AB_MCP_Sync_Env_Calls();
  *     }
  *
- * (and `self::$naht_sync_code_swap = null;` where it goes back to the real
+ * (and `self::$naht_sync_env = null;` where it goes back to the real
  * calls; no filter, no option, no switch, no type, so that a stand-in fits).
  * Only the tests put another object there, through Reflection: this helper.
  * SeamGuardTest holds the rules for every seam of the shipped code
