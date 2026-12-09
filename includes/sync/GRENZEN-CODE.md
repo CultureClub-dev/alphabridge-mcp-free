@@ -996,7 +996,7 @@ stehen wortgleich in `includes/sync/GRENZEN-CODE.md` von Pro; die übrigen bleib
     Gezählt am Kopf `8a7d710` (Lead, 17.11.2026, ohne Commit, mit `nikic/php-parser` über die 195 Dateien von
     `shipped()`): 84 statische Aufrufe und 3 `new` mit der Klasse als Wert, 1 statischer Aufruf mit dem Methodennamen
     als Wert, 0 statische Eigenschaften über eine Klasse als Wert. Keiner ruft den Speicher: Die Klassen kommen aus
-    `AB_MCP_Sync_Engine::WRITERS`, aus `AB_MCP_Sync_Db_Kinds`, aus den Formen von `AB_MCP_Shape` (nur Klassen mit
+    `AB_MCP_Sync_Engine::WRITERS` (heute nur `post` und `attachment`), aus `AB_MCP_Sync_Db_Kinds`, aus den Formen von `AB_MCP_Shape` (nur Klassen mit
     `decode()` und `encode()`, die der Speicher nicht hat), aus `object_kinds()` von Undo, aus den Unterklassen von
     `AB_MCP_Builder_Writer`; der Methodenname ist `find_live` oder `find_staging` von `AB_MCP_Sync_Pairs`.
   - Kein Wächter dieses Tests sucht im Text einer Datei (Skeptiker F2+G, B1; Skeptiker Leser, B1: der Text

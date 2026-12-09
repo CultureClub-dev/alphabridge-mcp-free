@@ -34,9 +34,11 @@
  * in SyncEntranceLoadTest since part 8.1 of the move to Pro. T5 part 3: row_now() gives 'unread' for a kind without a
  * writer, so the plan of a way back reads no row through a writer it
  * lacks (n-zeile-jetzt, held by I2 (a) in SyncWayBackWithoutWriterTest),
- * and revert_boundary() fails the step of such a kind without putting
- * anything back (n-rueckweg, held by I3 there: a way back led on reaches
- * it, a way back anew leaves such a step out). left_out() leaves a step
+ * and revert_boundary() closes the planned step of such a kind as skipped
+ * before begun, marked unwritten, nothing put back and not counted as
+ * taken back, so it stays unspent, and the close of the way back names it
+ * open (n-rueckweg, in Pro since B1 of part 9.4b of the move: a way back
+ * led on reaches it, a way back anew leaves such a step out). left_out() leaves a step
  * without a writer out of the plan of a way back (n-plan-ohne-schreiber,
  * held by T1-1 there) and refuses a call over steps that names one
  * (n-steps-ohne-schreiber, held by T1-3 there). way_back() refuses a run

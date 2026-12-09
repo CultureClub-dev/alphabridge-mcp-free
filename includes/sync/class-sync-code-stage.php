@@ -4,7 +4,7 @@
  * E3, E11, 3.1 Z4 to Z6): a plugin or theme of the staging site, built
  * before anything is swapped, put into the area stage of the protected
  * store, checked, and only then «ready» for the swap (branch 5,
- * AB_MCP_Sync_Code_Swap::prepare()). Nothing of the site changes here.
+ * AB_MCP_Pro_Sync_Code_Swap::prepare() in Pro). Nothing of the site changes here.
  *
  * THE SIGNED MANIFEST (signed()): the unit as the staging site read it, from
  * the packages of its environment that the report of this site compared
@@ -22,7 +22,7 @@
  *      no redirect, at most ORG_MAX bytes, unpacked with unzip_file() of the
  *      core in a building folder of the store (the file system method
  *      direct), and taken only where its manifest is the signed one;
- *  (b) packages of code of the staging site (AB_MCP_Sync_Code_Package),
+ *  (b) packages of code of the staging site (AB_MCP_Pro_Sync_Code_Package in Pro),
  *      with only the files whose SHA-256 the live unit lacks (need()): the
  *      rest is copied from the live unit, every file checked against the
  *      signed manifest, the whole only where its manifest is the signed one.
