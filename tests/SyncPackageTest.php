@@ -56,6 +56,7 @@ require_once __DIR__ . '/../includes/class-staging-gate.php';
 require_once __DIR__ . '/../includes/sync/class-sync-import.php';
 require_once __DIR__ . '/../includes/tools/class-tools-staging.php';
 require_once __DIR__ . '/SyncTrustSites.php';
+require_once __DIR__ . '/CodePackerSpy.php';
 
 final class SyncPackageTest extends TestCase {
 
@@ -83,6 +84,7 @@ final class SyncPackageTest extends TestCase {
 		unset( $GLOBALS['ab_test_home'], $GLOBALS['wpdb'] );
 		AB_MCP_Sync_Kinds::reset();
 		\AB_MCP_Protected_Store::forget();
+		\AB_MCP_Sync_Packers::forget();
 	}
 
 	/* --------------------------------------------------------------- pack */
@@ -726,7 +728,9 @@ final class SyncPackageTest extends TestCase {
 		}
 		self::assertSame( array( 'inventory', 'env', 'objects', 'media', 'code' ), AB_MCP_Sync_Export::PURPOSES );
 		// A package of code is for one report and names its units, plugins and
-		// themes, each once, with paths in them where given (Z8b branch 4).
+		// themes, each once, with paths in them where given (Z8b branch 4); the
+		// names asked of the packer of code (part 8.2a of the move).
+		self::assertTrue( \AB_MCP_Sync_Packers::register( 'code', CodePackerSpy::class ) );
 		self::assertSame( 'ab_mcp_sync_export_report', AB_MCP_Sync_Export::make( 'code' )->get_error_code() );
 		foreach ( array( null, array(), array( array( 'kind' => 'attachment', 'ref' => '3' ) ), array( array( 'kind' => 'plugin', 'ref' => 'a/b' ) ), array( array( 'kind' => 'plugin', 'ref' => '..' ) ), array( array( 'kind' => 'plugin', 'ref' => 'a' ), array( 'kind' => 'plugin', 'ref' => 'a' ) ), array( array( 'kind' => 'theme', 'ref' => 'a', 'paths' => array() ) ), array( array( 'kind' => 'theme', 'ref' => 'a', 'paths' => array( '../x.php' ) ) ), array( array( 'kind' => 'theme', 'ref' => 'a', 'paths' => 'x.php' ) ) ) as $refs ) {
 			self::assertSame( 'ab_mcp_sync_export_refs', AB_MCP_Sync_Export::make( 'code', null, null, array( 'report_hash' => str_repeat( 'd', 64 ), 'refs' => $refs ) )->get_error_code(), var_export( $refs, true ) );

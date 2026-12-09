@@ -71,6 +71,9 @@ final class UninstallTest extends TestCase {
 		// shows it (AB_MCP_Transfer::OUTCOME, Z8 branch 12): it expires by
 		// itself and names no option.
 		'ab_mcp_transfer_outcome_',
+		// The action at which another plugin registers its packer for the purposes of a package
+		// (AB_MCP_Sync_Packers::ACTION, part 8.2a of the move); nothing stored.
+		'ab_mcp_sync_packers',
 	);
 
 	public static function setUpBeforeClass(): void {

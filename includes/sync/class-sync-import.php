@@ -68,6 +68,7 @@ require_once __DIR__ . '/class-sync-credentials.php';
 require_once __DIR__ . '/class-sync-net.php';
 require_once __DIR__ . '/class-sync-option-schema.php';
 require_once __DIR__ . '/class-sync-media-package.php';
+require_once __DIR__ . '/class-sync-packers.php';
 require_once dirname( __DIR__ ) . '/class-staging-gate.php';
 require_once __DIR__ . '/class-sync-deadline.php';
 
@@ -423,10 +424,10 @@ final class AB_MCP_Sync_Import {
 		if ( 'media' === $purpose ) {
 			return AB_MCP_Sync_Media_Package::taken( $found['gid'], $manifest, $have );
 		}
-		// A package of code likewise, by its index (Z8b branch 4).
+		// A package of code likewise, by its index, through the packer of code (Z8b branch 4; part 8.2 of the move).
 		if ( 'code' === $purpose ) {
-			require_once __DIR__ . '/class-sync-code-package.php';
-			return AB_MCP_Sync_Code_Package::taken( $found['gid'], $manifest, $have );
+			$packer = AB_MCP_Sync_Packers::need( 'code' );
+			return is_wp_error( $packer ) ? $packer : AB_MCP_Sync_Packers::answer( 'code', $packer, 'taken', array( $found['gid'], $manifest, $have ) );
 		}
 		$lines = self::lines( $found['gid'], $manifest, $package_id, $deadline );
 		if ( is_wp_error( $lines ) ) {
@@ -585,6 +586,12 @@ final class AB_MCP_Sync_Import {
 			/* translators: %s: purpose the package was begun with, as the tools name it (inventory, env, objects, media). */
 			return new WP_Error( 'ab_mcp_sync_import_purpose_other', sprintf( __( 'This site holds the package for purpose=%1$s, as its first call began it, and this call names another purpose, so nothing of it was taken. Pass purpose=%1$s, as wp_site_export gave it with the manifest, or leave purpose out to go on with the package.', 'alphabridge-mcp' ), $expect['purpose'] ) );
 		}
+		// A package of a purpose with a packer (code) goes on only with one
+		// (part 8.2 of the move, H3): nothing is handed over or fetched else.
+		$packer = in_array( $expect['purpose'], AB_MCP_Sync_Packers::PURPOSES, true ) ? AB_MCP_Sync_Packers::need( $expect['purpose'] ) : null;
+		if ( is_wp_error( $packer ) ) {
+			return $packer;
+		}
 		// The pair it was begun with (decision 15): a new confirmation of the
 		// role, another pair or another anchor ends it, before its manifest
 		// is checked again (verify() refuses a manifest of a key that is no
@@ -615,6 +622,11 @@ final class AB_MCP_Sync_Import {
 		$purpose = isset( $a['purpose'] ) ? $a['purpose'] : null;
 		if ( ! in_array( $purpose, AB_MCP_Sync_Export::PURPOSES, true ) ) {
 			return new WP_Error( 'ab_mcp_sync_import_purpose', __( 'This version takes packages of the inventory and of the environment of the staging site, packages of objects for a report, packages of the files of its attachments and packages of the files of its plugins and themes (purpose says what a package is read for). Pass purpose=inventory, purpose=env, purpose=objects, purpose=media or purpose=code with the manifest, as wp_site_export gave it.', 'alphabridge-mcp' ) );
+		}
+		// A package of a purpose with a packer (code) only where one is registered (part 8.2 of the move).
+		$packer = in_array( $purpose, AB_MCP_Sync_Packers::PURPOSES, true ) ? AB_MCP_Sync_Packers::need( $purpose ) : null;
+		if ( is_wp_error( $packer ) ) {
+			return $packer;
 		}
 		$expect = array(
 			'purpose'    => $purpose,
@@ -1036,8 +1048,8 @@ final class AB_MCP_Sync_Import {
 			return AB_MCP_Sync_Media_Package::unpacked( $held );
 		}
 		if ( 'code' === $manifest['purpose'] ) {
-			require_once __DIR__ . '/class-sync-code-package.php';
-			return AB_MCP_Sync_Code_Package::unpacked( $held );
+			$packer = AB_MCP_Sync_Packers::need( 'code' );
+			return is_wp_error( $packer ) ? $packer : AB_MCP_Sync_Packers::answer( 'code', $packer, 'unpacked', array( $held ) );
 		}
 		$limits   = AB_MCP_Store_Budget::UNPACK;
 		$extra    = AB_MCP_Redactor::extra_keys();

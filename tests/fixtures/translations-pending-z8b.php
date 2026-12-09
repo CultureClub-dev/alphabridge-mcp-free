@@ -400,4 +400,7 @@ return array(
 	// includes/sync/class-sync-engine.php (phase 7 without a writer, T5 of Zweig 7 of the move, V7-4: the sentence on the written objects phase 7 skipped, skipped_note()).
 	'Phase 7 skipped %d written object whose writer is not active on this site; its kind, subtype and reference are in the result. Check that the plugin that writes this kind is active before the next push.' . "\0" . 'Phase 7 skipped %d written objects whose writer is not active on this site; their kind, subtype and reference are in the result. Check that the plugin that writes these kinds is active before the next push.',
 	'The way back (run %d) is closed with findings. Its steps below say what was left and why.',
+	// includes/sync/class-sync-packers.php (part 8.2a of the move: no packer for the purpose of a package, an answer of a packer outside its contract).
+	'No plugin on this site makes or reads packages of %s (no packer is registered for that purpose), so nothing of this package was made or taken. Use a site where the plugin that brings the packer is active, or pass another purpose.',
+	'The packer of packages of %1$s answered %2$s outside its contract, so nothing of this package was made or taken. Ask the maker of the plugin that brings the packer for a version that keeps the contract, then call again.',
 );

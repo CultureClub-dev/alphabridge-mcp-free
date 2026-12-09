@@ -14,11 +14,13 @@
 
 declare( strict_types = 1 );
 
+require dirname( __DIR__, 2 ) . '/vendor/autoload.php';
 require dirname( __DIR__ ) . '/bootstrap.php';
 require_once dirname( __DIR__ ) . '/site-info-stubs.php';
 require_once dirname( __DIR__ ) . '/sync-stubs.php';
 require_once dirname( __DIR__, 2 ) . '/includes/class-staging-gate.php';
 require_once dirname( __DIR__, 2 ) . '/includes/tools/class-tools-staging.php';
+require_once dirname( __DIR__, 2 ) . '/includes/sync/class-sync-manifest.php';
 require_once dirname( __DIR__ ) . '/SyncTrustSites.php';
 require_once dirname( __DIR__ ) . '/CodePackerSpy.php';
 
@@ -26,6 +28,7 @@ $out = array( 'engine_before' => class_exists( 'AB_MCP_Sync_Engine', false ) );
 
 ab_test_reset();
 $GLOBALS['ab_test_actions'] = array();
+$GLOBALS['wpdb']            = new AbTestSyncWpdb();
 $GLOBALS['ab_test_can']     = static fn(): bool => true;
 add_filter( 'ab_mcp_outbound_addresses', static fn( $found, string $host ) => array( '93.184.216.34' ), 10, 2 );
 if ( 'with' === ( $argv[1] ?? '' ) ) {

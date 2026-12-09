@@ -17,8 +17,8 @@ namespace AlphaBridge\Tests;
 /** A packer of code that keeps the contract; each call noted with its arguments. */
 class CodePackerSpy {
 
-	/** Bytes of the files of one package at most. */
-	const MAX_BYTES = 1048576;
+	/** Bytes of the files of one package at most (48 MiB, as the packer of code had them in this plugin). */
+	const MAX_BYTES = 50331648;
 
 	/** @var array[] Each call: the operation and its arguments. */
 	public static array $calls = array();

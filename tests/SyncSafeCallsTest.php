@@ -445,6 +445,18 @@ final class SyncSafeCallsTest extends TestCase {
 		'class-sync-media-package.php' => array(
 			'__' => array( 15, 'the refusals and errors the tools wp_site_* pass on, in the language of the site as they are made; the locale of the site and its bundled translation are read, no value the takeover compares or hashes; checked_before() alone reads a placeholder of a value not shown, and a credential it finds there hides that value in the answer, never a write (branch 13 text/z8, Codex rounds 1 and 2).' ),
 		),
+		'class-sync-packers.php' => array(
+			'__'                      => array( 2, 'the two refusals of the entrance for the purposes of a package (no packer, an answer outside the contract) that the tools wp_site_export and wp_site_import_chunk pass on, in the language of the site as they are made (part 8.2a of the move); no value the takeover compares or hashes.' ),
+			'do_action'               => array( 1, 'of(): the action ab_mcp_sync_packers, fired once before the first answer in a request, at which another plugin registers its packer (H1 of part 8.2a of the move); the call reads no stored value, its callbacks are that plugin\'s code.' ),
+			'new ReflectionClass'     => array( 1, 'missing(): the class register() is given, read for the terms of the contract of a packer (G11 (a)); no stored value.' ),
+			'->getReflectionConstant' => array( 1, 'missing(): the constant MAX_BYTES of the class given; no stored value.' ),
+			'->getValue'              => array( 2, 'missing(): the value of MAX_BYTES of the class given, its type and its least value; no stored value.' ),
+			'->isPublic'              => array( 2, 'missing(): MAX_BYTES and each method of the contract public; no stored value.' ),
+			'->hasMethod'             => array( 1, 'missing(): each method of the contract there; no stored value.' ),
+			'->getMethod'             => array( 1, 'missing(): each method of the contract, read; no stored value.' ),
+			'->isStatic'              => array( 1, 'missing(): each method of the contract static; no stored value.' ),
+			'->isAbstract'            => array( 1, 'missing(): no method of the contract abstract; no stored value.' ),
+		),
 		'class-sync-pairs.php' => array(
 			'AB_MCP_Confirm_Token::passed' => array( 1, 'AB_MCP_Sync_Unit_Proof::of_confirmation(): whether the token of wp_site_pairs passed its check in this request against these arguments and this state (Z8b branch 2b, Behebung 1, A2); reads a record of this request, writes nothing.' ),
 			'new LogicException'           => array( 2, 'AB_MCP_Sync_Unit_Proof::__wakeup() and __unserialize(): a proof of the base of a unit is never unserialized (Z8b branch 2b, Behebung 1, A2); refuses, writes nothing.' ),

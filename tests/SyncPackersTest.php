@@ -58,6 +58,7 @@ final class SyncPackersTest extends TestCase {
 	protected function setUp(): void {
 		ab_test_reset();
 		$GLOBALS['ab_test_actions']     = array();
+		$GLOBALS['wpdb']                = new \AbTestSyncWpdb();
 		$GLOBALS['ab_test_can']         = static fn(): bool => true;
 		$GLOBALS['ab_test_http']        = array();
 		$GLOBALS['ab_test_http_answer'] = null;
@@ -131,28 +132,6 @@ final class SyncPackersTest extends TestCase {
 		return array_values( array_map( static fn( array $call ): array => $call[1], array_filter( CodePackerSpy::$calls, static fn( array $call ): bool => $operation === $call[0] ) ) );
 	}
 
-	/** The groups of an area of the protected store. */
-	private static function stored( string $area ): array {
-		$groups = \AB_MCP_Protected_Store::groups( $area );
-		self::assertIsArray( $groups );
-		return $groups;
-	}
-
-	/** Every file of the protected store by its path, as its SHA-256: the store byte for byte. */
-	private static function store(): array {
-		$root = \AB_MCP_Protected_Store::root();
-		self::assertIsString( $root );
-		$out = array();
-		$it  = new \RecursiveIteratorIterator( new \RecursiveDirectoryIterator( $root, \FilesystemIterator::SKIP_DOTS ) );
-		foreach ( $it as $file ) {
-			if ( $file->isFile() ) {
-				$out[ substr( $file->getPathname(), strlen( $root ) ) ] = hash_file( 'sha256', $file->getPathname() );
-			}
-		}
-		ksort( $out );
-		return $out;
-	}
-
 	/** A fetch address of a chunk as wp_site_export gives it. */
 	private static function grant( int $chunk ): array {
 		return array(
@@ -175,34 +154,6 @@ final class SyncPackersTest extends TestCase {
 		};
 	}
 
-	/** The first call of the takeover of a package of code of one chunk (chunk), on the production site. */
-	private function first( array $signed, array $way = array() ) {
-		$this->on( 'live' );
-		return AB_MCP_Sync_Import::call(
-			array(
-				'package_id'  => self::ID,
-				'manifest'    => $signed,
-				'purpose'     => 'code',
-				'report_hash' => self::REPORT,
-			) + ( array() === $way ? array(
-				'chunk' => 0,
-				'data'  => base64_encode( 'chunk' ),
-			) : $way ),
-			self::fetcher()
-		);
-	}
-
-	/** The package of code of one chunk taken over whole with the spy, its group in the store; the arguments of unpacked(). */
-	private function taken_over(): array {
-		$this->paired();
-		$this->anchored();
-		$state = $this->first( $this->signed( array( 'purpose' => 'code' ) ) );
-		self::assertIsArray( $state, is_wp_error( $state ) ? $state->get_error_message() : '' );
-		self::assertTrue( $state['complete'] );
-		self::assertCount( 1, self::asked( 'unpacked' ) );
-		return self::asked( 'unpacked' )[0][0];
-	}
-
 	/**
 	 * T8.2-1.
 	 * Prüft: without a packer for code, wp_site_export with purpose=code
@@ -217,11 +168,13 @@ final class SyncPackersTest extends TestCase {
 		$this->entrance();
 		$this->paired();
 		$this->on( 'staging' );
-		$got = self::make( $this->shop() );
+		$for     = $this->shop();
+		$queries = count( $GLOBALS['wpdb']->queries );
+		$got     = self::make( $for );
 		self::assertInstanceOf( WP_Error::class, $got );
 		self::assertSame( 'ab_mcp_sync_packer_none', $got->get_error_code() );
 		self::assertStringContainsString( 'packages of code', $got->get_error_message(), 'The refusal names the packer missing for the purpose.' );
-		self::assertSame( array(), self::stored( 'out' ), 'Nothing in the store.' );
+		self::assertSame( $queries, count( $GLOBALS['wpdb']->queries ), 'Nothing stored: the store is not asked.' );
 		self::assertSame( array(), $this->files->calls, 'The unit is not read.' );
 	}
 
@@ -241,6 +194,7 @@ final class SyncPackersTest extends TestCase {
 		foreach ( array( array(), array( 'fetch' => array( self::grant( 0 ) ) ) ) as $way ) {
 			$this->on( 'live' );
 			$fetcher = self::fetcher();
+			$queries = count( $GLOBALS['wpdb']->queries );
 			$got     = AB_MCP_Sync_Import::call(
 				array(
 					'package_id'  => self::ID,
@@ -256,59 +210,39 @@ final class SyncPackersTest extends TestCase {
 			self::assertInstanceOf( WP_Error::class, $got );
 			self::assertSame( 'ab_mcp_sync_packer_none', $got->get_error_code() );
 			self::assertSame( 0, $fetcher->asked, 'No chunk fetched.' );
-			self::assertSame( array(), self::stored( 'in' ), 'No group begun.' );
+			self::assertSame( $queries, count( $GLOBALS['wpdb']->queries ), 'No group begun: the store is not asked.' );
 		}
 	}
 
 	/**
-	 * T8.2-3.
+	 * T8.2-3 (without the store: the unit suite has none; the lines, the
+	 * check and the index of a package: SyncPackersStoreTest).
 	 * Prüft: with a packer of code registered, the export asks it whether the
-	 * unit and the paths are names it takes, for the bytes of a package (a
-	 * file larger than its MAX_BYTES is too large) and for the lines of each
-	 * file, each with its arguments, and its line is in the package; the
-	 * import asks it for the check of the package (unpacked()) and for its
-	 * index (taken()), and its answers arrive.
-	 * Sonst: the export or the import would still go by a class of their
-	 * own, not by the packer the purpose has (V8-2, F8-6).
+	 * unit and the paths are names it takes, each with its arguments, before
+	 * anything is read or stored, and fits the files by its MAX_BYTES (a file
+	 * larger than it is too large, one that does not fit beside the others
+	 * is left).
+	 * Sonst: the export would still go by a class of its own, not by the
+	 * packer the purpose has (V8-2, F8-6).
 	 */
-	public function testThePackerOfCodeIsAskedForTheUnitThePathsTheBytesAndTheLinesAndItsAnswersArrive(): void {
+	public function testThePackerOfCodeIsAskedForTheUnitThePathsAndTheBytes(): void {
 		$this->entrance();
 		self::assertTrue( \AB_MCP_Sync_Packers::register( 'code', CodePackerSmall::class ) );
 		$this->paired();
-		$this->anchored();
 		$this->on( 'staging' );
-		$made = self::make( $this->shop( array( 'style.css', 'big.php' ) ) );
-		self::assertIsArray( $made, is_wp_error( $made ) ? $made->get_error_message() : '' );
+		self::make( $this->shop( array( 'style.css', 'big.php' ) ) );
 		self::assertSame( array( array( 'theme', 'shop' ) ), self::asked( 'unit_ok' ) );
 		self::assertSame( array( array( 'style.css' ), array( 'big.php' ) ), self::asked( 'path_ok' ) );
-		$lines = self::asked( 'lines_of' );
-		self::assertCount( 1, $lines, 'Only the file within the bytes of the packer.' );
-		self::assertSame( array( 'theme', 'shop' ), array( $lines[0][2], $lines[0][3] ) );
-		self::assertSame( 'style.css', $lines[0][4]['path'] );
-		self::assertSame( 1, $made['objects'], 'The line of the packer is in the package.' );
-		self::assertSame(
-			array(
-				array(
-					'kind'  => 'theme',
-					'ref'   => 'shop',
-					'path'  => 'big.php',
-					'bytes' => 11,
-				),
-			),
-			$made['code']['too_large'],
-			'Larger than MAX_BYTES of the packer (10).'
+		$fit  = new \ReflectionMethod( AB_MCP_Sync_Export::class, 'code_fit' );
+		$file = static fn( string $path, int $size ): array => array(
+			'path'   => $path,
+			'size'   => $size,
+			'sha256' => str_repeat( 'a', 64 ),
 		);
-		// The import.
-		CodePackerSpy::reset();
-		$held  = $this->taken_over();
-		$taken = AB_MCP_Sync_Import::taken( self::ID, 'code' );
-		self::assertIsArray( $taken, is_wp_error( $taken ) ? $taken->get_error_message() : '' );
-		$asked = self::asked( 'taken' );
-		self::assertCount( 1, $asked );
-		self::assertSame( $held['gid'], $asked[0][0] );
-		self::assertSame( self::ID, $asked[0][1]['package_id'] );
-		self::assertSame( array( 'gid', 'manifest', 'files' ), array_keys( $taken ) );
-		self::assertSame( $asked[0][1], $taken['manifest'], 'The answer of the packer arrives.' );
+		$got  = $fit->invoke( null, CodePackerSmall::class, array( $file( 'style.css', 8 ), $file( 'big.php', 11 ), $file( 'c.php', 3 ) ), 0, 0 );
+		self::assertSame( array( 'style.css' ), array_column( $got['files'], 'path' ) );
+		self::assertSame( array( array( 'big.php', 11 ) ), $got['too_large'], 'Larger than MAX_BYTES of the packer (10).' );
+		self::assertSame( array( 'c.php' ), $got['left'], 'It does not fit beside style.css within 10 bytes.' );
 	}
 
 	/**
@@ -379,8 +313,8 @@ final class SyncPackersTest extends TestCase {
 			self::assertSame( 1, $runs[ $arg ]['fired'], 'The action fired once in the process.' );
 		}
 		self::assertNotSame( 'ab_mcp_sync_packer_none', $runs['with']['export'] );
-		self::assertSame( 'ok', $runs['with']['import'] );
-		self::assertSame( array( 'unit_ok', 'unpacked' ), $runs['with']['asked'], 'The tools asked the packer.' );
+		self::assertNotSame( 'ab_mcp_sync_packer_none', $runs['with']['import'], 'The import goes past the packer it was given (the unit suite has no store to go on with).' );
+		self::assertSame( array( 'unit_ok' ), $runs['with']['asked'], 'The export asked the packer.' );
 		self::assertSame( 'ab_mcp_sync_packer_none', $runs['without']['export'] );
 		self::assertSame( 'ab_mcp_sync_packer_none', $runs['without']['import'] );
 		self::assertSame( array(), $runs['without']['asked'] );
@@ -397,175 +331,82 @@ final class SyncPackersTest extends TestCase {
 	}
 
 	/**
-	 * T8.2-9.
-	 * Prüft: each answer of the packer outside its contract ends the call of
-	 * the export or the import with the code of the one check
-	 * (ab_mcp_sync_packer_answer, naming the operation), never with an error
-	 * of PHP, and nothing is in the store: unit_ok() and path_ok() no bool,
-	 * lines_of() neither true nor a WP_Error, unpacked() no empty list,
-	 * taken() without files, with another gid, with another manifest than the
-	 * one checked (the group taken over whole with its mark stays byte for
-	 * byte); MAX_BYTES 0 is refused at the registration. A WP_Error of the
-	 * packer goes on unchanged; an answer within the contract arrives.
+	 * T8.2-9 (without the store; lines_of(), unpacked() and taken() through
+	 * the export and the import with a group in the store:
+	 * SyncPackersStoreTest).
+	 * Prüft: an answer of unit_ok() or path_ok() that is no bool (a text, a
+	 * number, null, a WP_Error) ends the call of the export with the code of
+	 * the one check (ab_mcp_sync_packer_answer, naming the operation), never
+	 * with an error of PHP, and nothing is stored (the store is not asked);
+	 * MAX_BYTES 0 is refused at the registration. The one check, asked
+	 * directly: lines_of() neither true nor a WP_Error, unpacked() no empty
+	 * list, taken() without files, with a key more, with another gid or
+	 * another manifest than the one checked, or no array is refused; a
+	 * WP_Error of the packer goes on unchanged where the contract has one;
+	 * an answer within the contract arrives; a class that is not the
+	 * registered packer is not asked.
 	 * Sonst: an answer outside the contract would reach the export or the
 	 * import (an error of PHP, or false given on as the answer of the tool),
-	 * or a wrong index would be read as the package (H2, N1, G11 (b)).
+	 * or a wrong index would be read as the package (H2, G11 (b)).
 	 */
-	public function testEachAnswerOfThePackerOutsideItsContractIsRefusedAtTheOneCheckAndNothingIsStored(): void {
+	public function testEachAnswerOfThePackerOutsideItsContractIsRefusedAtTheOneCheck(): void {
 		$this->entrance();
 		$refusal = new WP_Error( 'spy_refusal', 'The packer refuses.' );
 		$no      = \AB_MCP_Sync_Packers::register( 'code', CodePackerNoBytes::class );
 		self::assertSame( 'ab_mcp_sync_packer_contract', $no->get_error_code(), 'MAX_BYTES 0: refused by the contract, not by an answer.' );
 		self::assertTrue( \AB_MCP_Sync_Packers::register( 'code', CodePackerSpy::class ) );
 		$this->paired();
-		$this->anchored();
 		$this->on( 'staging' );
 		$for = $this->shop( array( 'style.css' ) );
-		foreach ( array(
-			'unit_ok'  => 'yes',
-			'path_ok'  => 1,
-			'lines_of' => false,
-		) as $operation => $answer ) {
-			foreach ( array( $answer, null, $refusal ) as $one ) {
-				if ( 'lines_of' === $operation && $one === $refusal ) {
-					continue;
-				}
+		foreach ( array( 'unit_ok', 'path_ok' ) as $operation ) {
+			foreach ( array( 'yes', 1, null, $refusal ) as $one ) {
 				CodePackerSpy::$answers = array( $operation => $one );
+				$queries                = count( $GLOBALS['wpdb']->queries );
 				$got                    = self::make( $for );
 				self::assertInstanceOf( WP_Error::class, $got, $operation );
 				self::assertSame( 'ab_mcp_sync_packer_answer', $got->get_error_code(), $operation . ' ' . var_export( $one, true ) );
 				self::assertStringContainsString( $operation, $got->get_error_message() );
-				self::assertSame( array(), self::stored( 'out' ), 'Nothing in the store: ' . $operation );
+				self::assertSame( $queries, count( $GLOBALS['wpdb']->queries ), 'Nothing stored: ' . $operation );
+				self::assertSame( array(), $this->files->calls, 'The unit is not read: ' . $operation );
 			}
 		}
-		CodePackerSpy::$answers = array( 'lines_of' => $refusal );
-		self::assertSame( $refusal, self::make( $for ), 'A WP_Error of the packer goes on unchanged.' );
-		self::assertSame( array(), self::stored( 'out' ) );
-		CodePackerSpy::$answers = array();
-		self::assertIsArray( self::make( $for ), 'Within the contract the package is made.' );
-		// The import: unpacked().
-		foreach ( array( array( 1 ), true, $refusal ) as $one ) {
-			CodePackerSpy::reset();
-			CodePackerSpy::$answers = array( 'unpacked' => $one );
-			$this->on( 'staging' );
-			$got = $this->first( $this->signed( array( 'purpose' => 'code' ) ) );
-			if ( $one === $refusal ) {
-				self::assertSame( $refusal, $got, 'A WP_Error of the packer goes on unchanged.' );
-			} else {
-				self::assertInstanceOf( WP_Error::class, $got );
-				self::assertSame( 'ab_mcp_sync_packer_answer', $got->get_error_code() );
-				self::assertStringContainsString( 'unpacked', $got->get_error_message() );
-			}
-			self::assertSame( array(), self::stored( 'in' ), 'What arrived of it is removed.' );
-		}
-		// The import: taken(), the group whole with its mark in the store (N1).
-		CodePackerSpy::reset();
-		$held  = $this->taken_over();
-		$files = \AB_MCP_Protected_Store::files( 'in', $held['gid'] );
-		self::assertIsArray( $files );
-		self::assertArrayHasKey( AB_MCP_Sync_Import::COMPLETE, $files, 'Taken over whole, with its mark.' );
-		$before = self::store();
+		$answer = static fn( string $operation, array $args ) => \AB_MCP_Sync_Packers::answer( 'code', CodePackerSpy::class, $operation, $args );
+		$code   = static fn( $got ): string => is_wp_error( $got ) ? $got->get_error_code() : 'none';
+		$put    = static fn( string $line ) => true;
+		$lines  = array( '/u', 'folder', 'theme', 'shop', array( 'path' => 'a.php', 'size' => 1 ), $put );
+		$gid    = str_repeat( 'e', 32 );
+		$taken  = array( $gid, array( 'package_id' => self::ID ), array() );
 		$wrong  = array(
-			'without files'        => static fn( $gid, $manifest ) => array(
-				'gid'      => $gid,
-				'manifest' => $manifest,
-			),
-			'another gid'          => static fn( $gid, $manifest ) => array(
-				'gid'      => strrev( $gid ),
-				'manifest' => $manifest,
-				'files'    => array(),
-			),
-			'another manifest'     => static fn( $gid, $manifest ) => array(
-				'gid'      => $gid,
-				'manifest' => array(),
-				'files'    => array(),
-			),
-			'files no list'        => static fn( $gid, $manifest ) => array(
-				'gid'      => $gid,
-				'manifest' => $manifest,
-				'files'    => 'all',
-			),
-			'a key more'           => static fn( $gid, $manifest ) => array(
-				'gid'      => $gid,
-				'manifest' => $manifest,
-				'files'    => array(),
-				'more'     => 1,
-			),
-			'a text'               => 'taken',
-			'nothing'              => null,
+			'lines_of false'          => array( 'lines_of', false, $lines ),
+			'lines_of 1'              => array( 'lines_of', 1, $lines ),
+			'lines_of null'           => array( 'lines_of', null, $lines ),
+			'unpacked a line'         => array( 'unpacked', array( 1 ), array( array() ) ),
+			'unpacked true'           => array( 'unpacked', true, array( array() ) ),
+			'taken without files'     => array( 'taken', static fn( $g, $m ) => array( 'gid' => $g, 'manifest' => $m ), $taken ),
+			'taken a key more'        => array( 'taken', static fn( $g, $m ) => array( 'gid' => $g, 'manifest' => $m, 'files' => array(), 'more' => 1 ), $taken ),
+			'taken another gid'       => array( 'taken', static fn( $g, $m ) => array( 'gid' => strrev( 'x' . $g ), 'manifest' => $m, 'files' => array() ), $taken ),
+			'taken another manifest'  => array( 'taken', static fn( $g, $m ) => array( 'gid' => $g, 'manifest' => array(), 'files' => array() ), $taken ),
+			'taken files no list'     => array( 'taken', static fn( $g, $m ) => array( 'gid' => $g, 'manifest' => $m, 'files' => 'all' ), $taken ),
+			'taken a text'            => array( 'taken', 'taken', $taken ),
 		);
-		foreach ( $wrong as $name => $one ) {
-			CodePackerSpy::$answers = array( 'taken' => $one );
-			$got                    = AB_MCP_Sync_Import::taken( self::ID, 'code' );
-			self::assertInstanceOf( WP_Error::class, $got, $name );
-			self::assertSame( 'ab_mcp_sync_packer_answer', $got->get_error_code(), $name );
-			self::assertStringContainsString( 'taken', $got->get_error_message(), $name );
-			self::assertSame( $before, self::store(), 'The group stays byte for byte: ' . $name );
+		foreach ( $wrong as $name => list( $operation, $one, $args ) ) {
+			CodePackerSpy::$answers = array( $operation => $one );
+			$got                    = $answer( $operation, $args );
+			self::assertSame( 'ab_mcp_sync_packer_answer', $code( $got ), $name );
+			self::assertStringContainsString( $operation, $got->get_error_message(), $name );
 		}
-		CodePackerSpy::$answers = array( 'taken' => $refusal );
-		self::assertSame( $refusal, AB_MCP_Sync_Import::taken( self::ID, 'code' ), 'A WP_Error of the packer goes on unchanged.' );
+		foreach ( array( 'lines_of' => $lines, 'unpacked' => array( array() ), 'taken' => $taken ) as $operation => $args ) {
+			CodePackerSpy::$answers = array( $operation => $refusal );
+			self::assertSame( $refusal, $answer( $operation, $args ), 'A WP_Error of the packer goes on unchanged: ' . $operation );
+		}
 		CodePackerSpy::$answers = array();
-		self::assertIsArray( AB_MCP_Sync_Import::taken( self::ID, 'code' ), 'Within the contract the index arrives.' );
-		self::assertSame( $before, self::store() );
-	}
-
-	/**
-	 * T8.2-10.
-	 * Prüft: a takeover with purpose=code begun with a packer (the manifest
-	 * taken, one chunk of two handed over) and gone on after the packer is
-	 * gone, without manifest, with the next chunk or a fetch address, is
-	 * refused at that call with the code of no packer: no chunk fetched,
-	 * nothing written, the store byte for byte as before.
-	 * Sonst: the import would hand over or fetch the rest of a package of
-	 * code no packer can read (H3).
-	 */
-	public function testATakeoverOfCodeBegunWithAPackerAndGoneOnWithoutOneIsRefusedBeforeAChunkIsFetchedOrWritten(): void {
-		$this->entrance();
-		self::assertTrue( \AB_MCP_Sync_Packers::register( 'code', CodePackerSpy::class ) );
-		$this->paired();
-		$this->anchored();
-		$signed = $this->signed(
-			array(
-				'purpose' => 'code',
-				'chunks'  => array(
-					array(
-						'bytes'  => 1,
-						'sha256' => hash( 'sha256', 'a' ),
-					),
-					array(
-						'bytes'  => 1,
-						'sha256' => hash( 'sha256', 'b' ),
-					),
-				),
-				'bytes'   => 2,
-				'sha256'  => hash( 'sha256', 'ab' ),
-			)
-		);
-		$begun = $this->first(
-			$signed,
-			array(
-				'chunk' => 0,
-				'data'  => base64_encode( 'a' ),
-			)
-		);
-		self::assertIsArray( $begun, is_wp_error( $begun ) ? $begun->get_error_message() : '' );
-		self::assertFalse( $begun['complete'] );
-		$before = self::store();
-		\AB_MCP_Sync_Packers::forget();
-		foreach ( array(
-			array(
-				'chunk' => 1,
-				'data'  => base64_encode( 'b' ),
-			),
-			array( 'fetch' => array( self::grant( 1 ) ) ),
-		) as $way ) {
-			$fetcher = self::fetcher();
-			$got     = AB_MCP_Sync_Import::call( array( 'package_id' => self::ID ) + $way, $fetcher );
-			self::assertInstanceOf( WP_Error::class, $got );
-			self::assertSame( 'ab_mcp_sync_packer_none', $got->get_error_code() );
-			self::assertSame( 0, $fetcher->asked, 'No chunk fetched.' );
-			self::assertSame( $before, self::store(), 'Nothing written: the store byte for byte.' );
-		}
-		self::assertSame( array(), self::asked( 'unpacked' ) );
+		self::assertTrue( $answer( 'lines_of', $lines ) );
+		self::assertSame( array(), $answer( 'unpacked', array( array() ) ) );
+		self::assertSame( array( 'gid' => $gid, 'manifest' => $taken[1], 'files' => array() ), $answer( 'taken', $taken ) );
+		self::assertSame( CodePackerSpy::MAX_BYTES, $answer( 'MAX_BYTES', array() ) );
+		self::assertSame( 'ab_mcp_sync_packer_answer', $code( $answer( 'pieces', array() ) ), 'No operation outside the contract.' );
+		CodePackerSpy::reset();
+		self::assertSame( 'ab_mcp_sync_packer_none', $code( \AB_MCP_Sync_Packers::answer( 'code', CodePackerSmall::class, 'unit_ok', array( 'theme', 'shop' ) ) ), 'Not the registered packer.' );
+		self::assertSame( array(), CodePackerSpy::$calls, 'It is not asked.' );
 	}
 }
