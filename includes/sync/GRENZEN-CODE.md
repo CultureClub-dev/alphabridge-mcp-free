@@ -9,6 +9,10 @@ Runde (`knowledge/conventions.md`, «Heikle Zweige», Punkt 4).
 Je Eintrag: Name, aktuelle Fundstelle (Stand der Zeile im Baum, in dem der Eintrag geschrieben wurde; die Funktion ist
 die dauerhafte Angabe), Quelle, «trifft Normalfall» und Begründung. Wo die Einstufung keine Messung ist, steht es dabei.
 
+Die Grenzen des Codepakets, der Bereitstellung und des Tauschs, deren Code mit Zweig 8 des Umzugs nach Pro
+gezogen ist (G-4-2, G-4-3, G-4-6, G-5-4, G-5-6, G-5-7, G-5-9, G-5-10, G-5-11, G-5-13, G-5-16, G-5-17, G-5-18, G-5-19, G-5-21, G-5-25, G-5-26, G-5-30, G-5-34),
+stehen wortgleich in `includes/sync/GRENZEN-CODE.md` von Pro; die übrigen bleiben hier und gelten unverändert.
+
 ## Die Ablage (Zweig 3)
 
 ### G-3-1 Mount-Grenze mit gleicher Gerätenummer
@@ -214,38 +218,6 @@ die dauerhafte Angabe), Quelle, «trifft Normalfall» und Begründung. Wo die Ei
   Weg ohne `version` nie (Wächter `CodeStageGuardTest`).
 - **Trifft Normalfall:** nein (der Rückfall auf `http` setzt einen gescheiterten TLS-Aufbau voraus). Folgeposten.
 
-### G-4-2 PHP-Dateien über 1 MiB in der Parserprüfung
-
-- **Fundstelle:** `AB_MCP_Sync_Code_Stage::parse_room()` und `parse_check()` (`PARSE_MAX_BYTES` = 1 MiB,
-  Speicherprüfung `PARSE_MEMORY_FACTOR` × Grösse gegen `memory_limit`), `check_file()`: geprüft nach der Grösse, die das
-  Manifest nennt, bevor die Datei gelesen wird (Behebung 5, GitHub-Codex auf free#153, P2); gelesen wird höchstens
-  diese Grösse und ein Byte mehr.
-- **Quelle:** Entscheid der Steuerung 13.11.2026 01:44 (O1); D6 (01:43).
-- **Was:** Eine Datei über 1 MiB, oder eine, für die der Speicher nicht reicht, ist `skipped` und damit
-  `code:syntax_unchecked`: Dass dieselben Bytes auf Staging liefen, belegt nichts (D6). Gemessen (Zentralverzeichnis der
-  ZIPs von downloads.wordpress.org, 13.11.2026): grösste PHP-Datei von Yoast SEO 28.8 640'228 B
-  (`src/generated/container.php`), All in One SEO 5.0.5 716'612 B, WPForms Lite 2.0.4 525'873 B, WooCommerce 11.3.0
-  473'477 B; keine der zehn gezählten Pakete hat eine Datei über 1 MiB. Pro behält 512 KiB
-  (`AB_MCP_Pro_Code_File_Guard::PARSE_MAX_BYTES`); die Angleichung ist ein Folgeposten für Pro.
-- **Trifft Normalfall:** nein (bei den gemessenen verbreiteten Paketen keine Datei über der Grenze).
-
-### G-4-3 Hosts, die mehr als doppelt so langsam sind wie Infomaniak
-
-- **Fundstelle:** `AB_MCP_Sync_Code_Stage::stage()` (Aufbau und `put_tree()` in einem Aufruf, D4).
-- **Quelle:** Messung der Steuerung auf ab-unterordner (13.11.2026, Rohantworten
-  `~/Entwicklung/wt-ab/z8b-zweig-4-messung/belege/messung-ab-unterordner.json`); Entscheid der Lead 01:49 (O2: nicht
-  fortsetzbar).
-- **Was:** Die Bereitstellung baut die Einheit und nimmt sie mit `put_tree()` in einem Aufruf auf. Gemessen auf
-  ab-unterordner (PHP 8.4.27 fpm, `max_execution_time` 60, `memory_limit` 640M, Ablage «outside»), WooCommerce 11.3.0
-  (5452 Dateien, 56'489'851 B): `put_tree()` 2,367 / 2,024 / 2,092 s, eine Lesung 0,156–0,166 s, Spitzenspeicher 82 MB;
-  mit Faktor 2 rund 4,7 s, unter den 5 s des Auftrags. Hosts, die mehr als doppelt so langsam sind, sind nicht gemessen;
-  dort kann ein grosser Baum die Zeit eines Aufrufs überschreiten und endet wie G-3-4 (halber Baum, nie benutzt).
-  Der Aufbau aus Codepaketen (`from_packages()`, ein Durchgang je Paket über seine Chunks seit Behebung 5) ist lokal
-  gemessen (Apple M1, PHP 8.5.10, 13.11.2026): WooCommerce 11.3.0 aus zwei Paketen (5452 Dateien, 16 Chunks)
-  2,97 s, Spitzenspeicher 95,2 MiB (Zuwachs 32,2 MiB); `stage()` ganz mit `put_tree()` 6,46 s. Der Weg davor (ein
-  Durchgang je Datei) brauchte für dieselben Pakete 220,2 s.
-- **Trifft Normalfall:** nein (Messung auf dem Hoster der Live-Sites).
-
 ### G-4-4 Ein Aufbau, der länger als TMP_AGE läuft
 
 - **Fundstelle:** `AB_MCP_Protected_Store::delete_path()` mit `temp_gone()` (Alter eines Aufbauordners,
@@ -264,17 +236,6 @@ die dauerhafte Angabe), Quelle, «trifft Normalfall» und Begründung. Wo die Ei
 - **Was:** Eine Einheit, deren Datei einen Namen trägt, den die Prüfung auf Zugangsdaten hält, geht in kein Codepaket
   (`unread` mit `held_path`); ist sie auch auf wordpress.org nicht in der Version, bleibt sie gesperrt. Weg: von Hand.
 - **Trifft Normalfall:** nein.
-
-### G-4-6 Prüfung mit php -l über viele Aufrufe
-
-- **Fundstelle:** `AB_MCP_Sync_Code_Stage::complete()` (`CHECK_BUDGET` 20 s je Aufruf), `AB_MCP_Sync_Code_Stage_Calls::
-  lint()` (ein Prozess je Datei).
-- **Quelle:** Bau von Zweig 4 (D7).
-- **Was:** Wo ein PHP-Kommando gleicher Version da ist, läuft php -l je Datei in einem eigenen Prozess (Pro-Port; PHP
-  vor 8.3 kennt kein Lint mehrerer Dateien). Ein Plugin mit tausenden PHP-Dateien braucht dafür mehrere Aufrufe von
-  `complete()`; der Fortschritt steht im Zustand der Bereitstellung. Nicht gemessen ist, wie viele Aufrufe das auf
-  einem Shared Hosting für WooCommerce (3658 PHP-Dateien) sind.
-- **Trifft Normalfall:** nein (Dauer, kein Fehlweg; «bereit» erst nach jeder Datei).
 
 ### G-4-7 Budgetprüfung des Exports eines Codepakets ohne eigenen Test
 
@@ -778,35 +739,6 @@ die dauerhafte Angabe), Quelle, «trifft Normalfall» und Begründung. Wo die Ei
   A9 und A10 sind mit Text behoben, nach dem Entscheid vom 02.12.2026 (Weg A, festes Ende).
   Was ohne Normalfall bleibt, steht dort unter «Ohne Normalfall: Zweig 5c», zurückgestellt bis zu einem neuen Entscheid.
 
-### G-5-4 Verwaiste Gruppe der Stufe, wenn das Journal nach `stage()` nicht gespeichert wird
-
-- **Fundstelle:** `AB_MCP_Sync_Code_Ops::stage()` (`includes/sync/class-sync-code-ops.php:270`):
-  `AB_MCP_Sync_Code_Stage::stage()` (`:196`), Prüfung des Journals (`:222`), `AB_MCP_Sync_Run::update_step()` (`:225`);
-  der Tausch `AB_MCP_Sync_Code_Ops::swap()` (`:310`–`:326`) mit `staged()` (`:95`). Zeilen ausser der ersten am Stand von Teil D2b des
-  Rests (Z5r).
-- **Quelle:** Fable-Prüfstelle 2 über `90ab733..d1e0c77`, B2; Entscheid der Lead vom 13.11.2026 18:51 (Teil 1a-4d).
-- **Fall:** `stage()` hat eine Gruppe im Bereich `stage` geöffnet und den Baum abgelegt; danach gibt `update_step()`
-  einen Fehler (`:226`–`:228` gibt ihn zurück) oder die Anfrage endet vor dem Speichern (Zeitgrenze). Der Schritt
-  bleibt `planned` ohne Journal (`parts` null); der nächste Aufruf stellt die Einheit noch einmal bereit, in einer
-  neuen Gruppe (`stage()` öffnet je Aufruf eine, `class-sync-code-stage.php:775`).
-- **Wirkung:** Die erste Gruppe mit ihrem Baum bleibt liegen; dieser Schritt und der nächste Aufruf entfernen sie
-  nicht. Wann sie geht, regeln die Aufbewahrung des Bereichs `stage` (`KEEP` ein Tag,
-  `includes/class-protected-store.php:432`) und `kept()` (`:1615`); nicht nachgestellt. Nach Fable zählt sie bis
-  dahin im Budget (nicht nachgeprüft). Durch die Bereitstellung wurde nichts an der Site geschrieben. Der Tausch
-  (Teil 2, gebaut) nimmt die Gruppe nicht: `swap()` liest die Stufe nur aus dem Journal des Schritts der
-  Bereitstellung, wenn dieser `done` ist und dieselbe Einheit nennt (`:312`–`:316`, sonst `journal_unknown()`,
-  `ab_mcp_sync_code_journal`), und der Tausch prüft den Baum dieser Gruppe gegen den Hash des Journals
-  (`signed_stage()`, `code:stage_not_ready`, `class-sync-code-swap.php:1021`, Ablehnung `:1038`); `:312`–`:316` stehen
-  am Stand der Fundstelle, die übrigen Zeilen dieses Punkts am Kopf. Belegt in
-  `SyncCodeRunTest::testTheSwapTakesOnlyTheStageTheJournalOfItsStepNames`: eine verwaiste Gruppe derselben Einheit
-  bleibt unberührt, getauscht wird die Stufe des Journals; ein Journal einer anderen Einheit oder einer anderen Gruppe
-  wird vor der ersten Mutation abgelehnt (Schritt `planned`, kein Journal, keine Marke, kein Vermerk).
-- **Trifft Normalfall:** nein (braucht einen Fehler der Datenbank beim Speichern oder ein Ende der Anfrage genau
-  zwischen `stage()` und `update_step()`).
-- **Folgeposten:** Test mit einem Fehler an `update_step()` in der Fehlerweg-Prüfung des Teils. Die Anforderung an
-  Teil 2 (der Tausch nimmt nur die Stufe, die das Journal seines Schritts nennt, nie eine verwaiste Gruppe) ist mit
-  dem Tausch gebaut und mit dem Test oben belegt (Teil D2b des Rests).
-
 ### G-5-5 Doppelfehler beim Binden der Pakete und beim Abbruch des neuen Laufs
 
 - **Fundstelle:** `AB_MCP_Sync_Push`, `action=plan` eines Code-Laufs (`includes/sync/class-sync-push.php:1388`–`:1392`).
@@ -819,30 +751,6 @@ die dauerhafte Angabe), Quelle, «trifft Normalfall» und Begründung. Wo die Ei
   welchem Zustand der Lauf und seine Pakete dann bleiben, hängt daran, wo `abort()` scheitert; nicht nachgeprüft. An
   der Site ist bis dahin nichts geschrieben (der Lauf ist eben erst geplant).
 - **Trifft Normalfall:** nein (zwei Fehler hintereinander).
-
-### G-5-6 `by_label()` lehnt eine formwidrige Gruppe aus `groups( 'in' )` ab — entfällt
-
-- **Grund:** Seit der Qualitätsdurchsicht vor Teil H (`belege/z5r-q-liste.md` Nr. 7, 17, 21) liest `by_label()` die
-  Gruppen nicht mehr in einer eigenen Form und lehnt keine ab: `groups( 'in' )` gibt nur Einträge, die `entries()` über
-  `sidecar()` und `whole()` ganz las, in denselben Formen `sidecar.gid` und `sidecar.label`. Fehlt dadurch ein
-  benötigtes Paket, lehnt `bind()` dessen Bindung ab, und der neue Lauf wird wieder geschlossen (G-5-5 ohne den zweiten
-  Fehler); kein Fall sperrt jeden Code-Lauf. Die Nummer bleibt, ohne Umnummerierung.
-
-### G-5-7 Laufende Einheit ganz ohne PHP-Datei wird nicht getauscht
-
-- **Fundstelle:** `AB_MCP_Sync_Code_Swap::under_lock()` mit `php_file()` (`includes/sync/class-sync-code-swap.php:695`,
-  `:855`), Ablehnung `code:opcache_file`.
-- **Quelle:** Teil 2a, Befund 2 und Frage 8; Entscheid der Lead vom 13.11.2026 (nach 20:29).
-- **Fall:** Code der Einheit läuft (`released()` ist wahr), die Einheit ist keine Neuanlage, und weder sie selbst noch
-  ein Ordner unter ihr enthält eine PHP-Datei (etwa ein Block-Theme nur aus `style.css`, `theme.json` und Vorlagen).
-- **Wirkung:** Die OPcache-Vorprüfung (E5 3) braucht eine vorhandene PHP-Datei; ohne sie lehnt `prepare()` mit
-  `code:opcache_file` ab (Weg: von Hand in wp-admin aktualisieren). `style.css` ersetzt die Prüfung nicht. Eine
-  Neuanlage ist davon nicht betroffen: Sie hat live keinen laufenden Code, die Vorprüfung entfällt; nennt WordPress sie
-  trotzdem als laufend, lehnt die Regel von Z24 vorher ab, mit und ohne `accept`
-  (`AB_MCP_Sync_Code_Ops::released()`, `class-sync-code-ops.php:196`, `ab_mcp_sync_code_create_runs` `:208`).
-- **Trifft Normalfall:** nein. Am lokalen WordPress 7.1.3 (`~/Entwicklung/wp-core-7.1.3/wp-content/themes/`) hat jedes
-  der 15 mitgelieferten Themes mindestens eine PHP-Datei; Twenty Twenty-Three hat keine im Wurzelordner, aber 7 unter
-  `patterns/`, und `php_file()` sucht Ordner für Ordner.
 
 ### G-5-8 Frist vor jeder Lesung: 149 Stellen weichen von den Regeln des Wächters ab; an wie vielen davon eine Lesung ohne Prüfung der Frist beginnt, ist nicht gezählt
 
@@ -941,116 +849,6 @@ die dauerhafte Angabe), Quelle, «trifft Normalfall» und Begründung. Wo die Ei
 - **Trifft Normalfall:** nicht gemessen (`z8b-rest-lead.md:150`): wie lange die Lesungen an diesen Stellen auf einem
   langsamen Host brauchen, ist nicht gemessen.
 
-### G-5-9 Kernsperre: Der Tausch nimmt die Sperre `auto_updater` von WordPress nicht
-
-- **Fundstelle:** `AB_MCP_Sync_Code_Swap` (`includes/sync/class-sync-code-swap.php`, Stand nach Teil 5-1a):
-  `take()` (`:608`) nimmt nur den Change-Lock (`AB_MCP_Change_Lock::take()` über `Calls::take_lock()` (`:143`)); `release()`
-  (`:565`) gibt nur ihn zurück (`Calls::release_lock()` (`:152`)); `checked()` liest vor der Antwort von `prepare()` nur ihn
-  (`if ( ! self::lock_held( $row ) )` (`:784`); `lock_held()` (`:553`) fragt `AB_MCP_Change_Lock::owns()` der Zeile,
-  die `lock_row()` (`:173`) liest; diese drei Zeilen am Stand nach Teil 5-1a). Eine Sperre für Updates nimmt
-  der Tausch nicht.
-  `includes/lifecycle/class-update-guard.php` und `class-update-log.php` stehen wieder wie auf main (`90ab733`).
-  Rückbau der Kernsperre aus dem 2a-WIP: Commit `d1a0478` (Teil A1 des Rests).
-- **Quelle:** Entscheid 1 von Thomas vom 15.11.2026 (Variante b; `knowledge/decisions.md` «2026-11-15 18:20»,
-  bestätigt in «2026-11-15 20:50»). Er löst seine Wahl von Option A zur Kernsperre ab (`decisions.md` «2026-11-14
-  00:03»). Plan Z8b 15.23, «Kernsperre: fällt» und Grenze «Kernsperre» unter «Neue Grenzen mit Ort»; Gewicht nach
-  Option C der Vorlage (`stoppfall-kernsperre/vorlage-kernsperre-thomas.md:26`).
-- **Was:** Der Tausch nimmt `auto_updater` nicht. Ein Hintergrund-Update von WordPress, ein Update von Hand oder über
-  WP-CLI derselben Einheit kann neben dem Tausch laufen. AlphaBridge trennt nur seine eigenen Wege über den
-  Change-Lock: Tausch, Update-Werkzeug, Aktivierung und Deploy von AlphaBridge laufen nacheinander
-  (`AB_MCP_Change_Lock`, `includes/lifecycle/class-change-lock.php`). `held_elsewhere()` (`:702`) antwortet
-  `ab_mcp_change_busy` nur, wo eine Zeile der Sperre gelesen wird, und nennt dann die möglichen Halter nur als Beispiele.
-  Ist die Zeile nicht lesbar, antwortet sie `ab_mcp_change_failed` (Ablehnung der Datenbank); steht keine Zeile,
-  ebenfalls `ab_mcp_change_failed`, mit «Not started» (der Versuch dieses Aufrufs ist nicht bestätigt). Dass der Tausch
-  die Sperre für Updates nicht nimmt, belegt
-  der Code: Unter `includes/sync/` steht ausser in diesem Text kein `auto_updater` (`git grep -n auto_updater --
-  includes/sync`, Stand `7492dff`). Die Fälle in `tests/integration/ReadDeadlineTest.php`, die `assertNoLock()`
-  aufrufen, prüfen nur den Endzustand: Nach dem Aufruf liegt weder die Sperre noch eine Notiz darauf. Ein Nehmen und
-  Freigeben während des Aufrufs sähen sie nicht (Befund A-3 der Codex-Runde über Teil A).
-- **Trifft Normalfall:** nein. Im Normalfall (F56: ein aktives Plugin mit `accept`) läuft neben dem Tausch kein Update
-  derselben Einheit. Wie oft ein Hintergrund-Update von WordPress in einen Tausch fällt, ist nicht gemessen.
-
-### G-5-10 Umbenennen nur auf einen freien Platz: Exklusivität für Ordner, Restfenster bei einer Datei
-
-- **Fundstelle:** `AB_MCP_Sync_Code_Swap::move()` (`includes/sync/class-sync-code-swap.php`): `lstat()` (Ziel frei),
-  dann `rename()` (über `Calls::rename()`). Keine Reservierung, kein `unlink`, gelöscht wird nichts. Gerufen aus
-  `rename_marked()`, für beide Umbenennungen und den Rückweg F35, und aus `moved_back()` für den Rückweg eines Tauschs.
-- **Quelle:** Entscheid der Lead vom 16.11.2026 02:50 nach der zweiten Codex-Runde über D1
-  (`belege/codex-free-z5r-d-2-antwort.md`: Befund 3 offen, zwei neue A an der Reservierung;
-  `belege/lead-auftrag-z5r-teil-d2.md`, Vorpunkt): Die Reservierung des Platzes aus der Behebung von D1 (`de8caba`)
-  fällt wieder weg. Eine leere Reservierung am Live-Ziel kannten Journal, Anleitung und Handweg nicht. Plan Z16.
-- **Was:**
-  - **Ordner** (der Normalfall: ein Plugin oder Theme mit Ordner): `rename()` ersetzt nach POSIX nie einen Ordner mit
-    Inhalt (`ENOTEMPTY`/`EEXIST`) und keine Datei mit einem Ordner (`ENOTDIR`). Legt ein anderer Prozess zwischen
-    `lstat()` und `rename()` etwas an den Platz, scheitert die Umbenennung oder ersetzt höchstens einen leeren Ordner,
-    der keine Daten trägt. Das ist die Exklusivität nach Z16 für Ordner. Beleg: die Manpage `rename(2)` dieses
-    Systems (`man 2 rename`, macOS 27.2, Fassung «BSD 4.2, June 3, 2021»; «The rename() function conforms to IEEE Std
-    1003.1-1988 ("POSIX.1")»): «If new exists, it is first removed. Both old and new must be of the same type»,
-    «[ENOTEMPTY] New is a directory and is not empty.», «[ENOTDIR] old is a directory, but new is not a directory.».
-    `EEXIST` für einen vollen Zielordner nennt diese Manpage nicht; dass POSIX es neben `ENOTEMPTY` zulässt, ist hier
-    nicht nachgelesen. Unter Windows scheitert `rename()` auf einen vorhandenen Ordner ganz: `MoveFileExW` meldet
-    einen Fehler, wenn das Ziel ein vorhandener Ordner ist (learn.microsoft.com, «MoveFileExW function», Flag
-    `MOVEFILE_REPLACE_EXISTING`: «If lpNewFileName names an existing directory, an error is reported.»; übernommen
-    aus der Behebung von D1). Ob PHP unter Windows darüber umbenennt, ist nicht nachgelesen und nicht gemessen.
-  - **Einzeldatei** (F6): `rename()` ersetzt eine vorhandene Datei (Manpage oben: «it is first removed»). Zwischen
-    `lstat()` und `rename()` bleibt ein Restfenster: Eine Datei, die genau dann an den Platz kommt, wird ersetzt.
-    Praktisch ist das ein gleichzeitiges Update derselben Einheit (G-5-9). Benannte Grenze nach dem Vorbild WordPress,
-    das ebenso erst prüft und dann schreibt (WordPress 7.1.3 des Testsystems, `~/tmp/ab-it-z8b5/site-a`): `move_dir()`
-    (`wp-admin/includes/file.php:2106`, `exists()` `:2113`, dann `move()` `:2122`) und `WP_Filesystem_Direct::copy()`
-    (`wp-admin/includes/class-wp-filesystem-direct.php:332`, `exists()` `:333`, dann `copy()` `:337`; ebenso `move()`
-    `:364` mit `exists()` `:365` und `rename()` `:375`).
-  - Ganz schliessen würde das Fenster nur ein Umbenennen ohne Ersetzen (unter Linux `renameat2()` mit
-    `RENAME_NOREPLACE`; unter macOS `renamex_np()` mit `RENAME_EXCL`, Manpage oben: «cause EEXIST to be returned if
-    the destination already exists»). PHP bietet keines davon an.
-  - Tests: `SyncCodeRunTest::testASwapRenamesOnlyOntoAFreePlaceAndReplacesNothingAnotherProcessPutThere` (ein
-    leerer Ordner am Platz der Sicherung, bevor der Tausch nachsieht; ein Ordner mit Datei dort zwischen `lstat()` und
-    `rename()`; F35; ein Ordner mit Datei am Ziel vor dem Rückweg). Gegenprobe `tausch/d1c-move-free`.
-- **Trifft Normalfall:** nein. Im Normalfall legt kein anderer Prozess etwas an die Plätze, und die Einheit ist ein
-  Ordner, für den die Exklusivität aus POSIX gilt.
-
-### G-5-11 Rechte der neuen Fassung wie bei WordPress
-
-- **Fundstelle:** `AB_MCP_Sync_Code_Swap::given_rights()` (`includes/sync/class-sync-code-swap.php:1391`; Rechnung
-  `:1366`–`:1367`, Rücklesung `:1378`), aus `swapped()` (`:1210`) nach `plan_of()` und vor der letzten Zeitprüfung
-  (`time_left()`), also vor dem Ersatzvermerk; Zeilen ausser der ersten am Stand von Teil G, Abschnitt 3. Vorbild: WordPress 7.1.3 des
-  Testsystems, `wp-admin/includes/file.php:2234`–`:2240` in `WP_Filesystem()` (`:2180`): `FS_CHMOD_DIR` gleich
-  `fileperms( ABSPATH ) & 0777 | 0755`, `FS_CHMOD_FILE` gleich `fileperms( ABSPATH . 'index.php' ) & 0777 | 0644`, wo
-  nicht definiert; `unzip_file()` legt Ordner und Dateien mit diesen Rechten an (`:1780`, `:1834`).
-- **Quelle:** Befund A2 der Codex-Runde über D1, Entscheid 2 der Lead (`belege/lead-auftrag-z5r-d1-behebung.md`).
-- **Was:**
-  - Die Stage von wordpress.org kommt über `unzip_file()` (`class-sync-code-stage.php:122`) schon mit diesen Rechten;
-    das Setzen ändert dort nichts. Die Stage eines Pakets bringt die Rechte ihres Bauordners mit (Ordner 0700,
-    `AB_MCP_Sync_Code_Stage_Calls::mkdir()`, `class-sync-code-stage.php:233`); erst `given_rights()` gibt ihr die der
-    Site.
-  - Wo `FS_CHMOD_DIR` oder `FS_CHMOD_FILE` nicht definiert und `fileperms()` nicht lesbar ist, gilt wie bei WordPress
-    0755 beziehungsweise 0644 (`false & 0777` ist 0). Eine Konstante, die keine ganze Zahl von 0 bis 07777 ist, lehnt
-    der Tausch ab (`code:rights`), WordPress gäbe sie an `chmod()` weiter.
-  - Braucht der Webserver eines Hosts andere Rechte, als WordPress setzt, gilt dasselbe für jedes Update über wp-admin.
-  - Nicht gebaut (Alternative für Teil G): die Rechte der alten Fassung je gleichem Pfad übernehmen; neue Einträge
-    bräuchten dann trotzdem eine Regel.
-  - Das Setzen läuft je Eintrag und gehört zur Zeit des Aufrufs vor der letzten Zeitprüfung.
-  - **Dauer** (gemessen 17.11.2026, drei Läufe; Apple M3, 24 GiB, Last vor dem Start 4,95; PHP 8.5.10 der
-    Kommandozeile, OPcache dort aus: `opcache.enable_cli` Off, jedes `opcache()` «not_active»; Rohwerte und Protokoll
-    `~/Entwicklung/wt-ab/z8b-zweig-5-messung/belege/z5r-g3-messung.log`, Auswertung `z5r-g3-auswertung.txt` daneben):
-    WooCommerce 11.3.0 auf dem Weg von F56 in der Integrationsumgebung, hier mit gesenkter Versionszeile und aktiv, auf
-    Staging unverändert, Stage von wordpress.org (das Paket lokal, sha256 `d9eb1e46…accc6`), mit `accept`. Die Einheit
-    hat 6349 Einträge (5452 Dateien, 897 Ordner), davon 3658 PHP-Dateien. Je Lauf 1 / 2 / 3:
-    - Bereitstellung (Schritt «bereitstellen», zwei Aufrufe bis bereit; geprüft eine PHP-Datei, die einzige neue oder
-      geänderte): 5,553 / 5,608 / 5,491 s.
-    - Vorher-Probe (`prepare()` allein, dann `release()`): 3,626 / 3,242 / 3,341 s, davon die Testanfragen 2,715 /
-      2,355 / 2,467 s.
-    - Tausch (`wp_site_push action=next` des Schritts «tauschen», darin `run()`): 3,856 / 3,805 / 3,661 s; davon der
-      Teil `prepare()` 2,157 / 2,236 / 2,101 s (Testanfragen 1,268 / 1,312 / 1,217 s), danach 1,694 / 1,563 / 1,556 s.
-      Netto (Tausch − Vorher-Probe) 0,230 / 0,563 / 0,320 s, kleiner als der Teil danach, weil die Testanfragen der
-      Vorher-Probe in jedem Lauf länger dauerten als die des Tauschs.
-    - Im Teil danach: die Rechte (`given_rights()`, je Eintrag `lstat()`, `chmod()`, `lstat()`, je Ordner `scandir()`)
-      0,207 / 0,197 / 0,191 s, darin die 6349 `chmod()` zusammen 0,104 / 0,099 / 0,097 s; der Platz der Sicherung mit
-      der Lesung des Ziels (`plan_of()`) 0,394 / 0,411 / 0,397 s; die zwei `rename()` zusammen 0,239 / 0,200 /
-      0,189 ms; OPcache je PHP-Datei 0,121 / 0,096 / 0,093 s; `close()` bis zur geschlossenen Marke 0,968 / 0,855 /
-      0,870 s.
-    - Nicht gemessen: die Rechte an der Stage eines Pakets, OPcache an, ein Host.
-- **Trifft Normalfall:** nein für eine Stage von wordpress.org (F56), ja für die Stage eines Pakets; dort ist es gebaut.
-
 ### G-5-12 Der Handweg leert OPcache nicht selbst
 
 - **Fundstelle:** `AB_MCP_Protected_Store::guide()` (`includes/class-protected-store.php:2831`): nach jedem Befehl, der
@@ -1064,49 +862,6 @@ die dauerhafte Angabe), Quelle, «trifft Normalfall» und Begründung. Wo die Ei
   `invalidate()`: Bis Weg (b), der OPcache je PHP-Datei am Ziel leert (G-5-26), oder bis zum Satz zu OPcache der
   Anleitung kann PHP Code der alten Fassung aus OPcache ausführen.
 - **Trifft Normalfall:** nein. Im Normalfall braucht es den Handweg nicht.
-
-### G-5-13 Z24: Eine Aktivierung nach der letzten Prüfung sieht der Tausch nicht
-
-- **Fundstelle:** `AB_MCP_Sync_Code_Swap::as_prepared()` (`includes/sync/class-sync-code-swap.php:1280`), gerufen in
-  `swapped()` (`:1226`) nach der letzten Zeitprüfung und unmittelbar vor `rename_marked()` (`:1230`); die frische
-  Lesung ist `runs()` (`:471`), der Stand der Vorbereitung `$prepared['runs']` aus `released()` in `under_lock()`
-  (`:775`). Der Satz in der Antwort des gelungenen Tauschs: `after_renames()` (gebildet `:1632`, angehängt erst nach
-  dem geschriebenen Ende `:1654`). Zeilen ausser der ersten am Stand von Teil G, Abschnitt 2.
-- **Quelle:** Plan 15.23, Festlegung zu 1 (Z24 Option C) und Grenze Z24; Vorlage
-  `stoppfall-z24/vorlage-z24-thomas.md`, «Was in jedem Fall gilt»; F57; Teil C des Rests, Lesart des Satzes nach dem
-  Entscheid der Steuerung vom 16.11. 14:29.
-- **Was:**
-  - Der Tausch setzt keinen Wartungsmodus (keine Datei `.maintenance`) und hält die Option `active_plugins` nicht.
-  - Die letzte Prüfung liegt unmittelbar vor dem ersten Schreiben des Schritts: ob die Einheit aktiv ist, an jedem
-    Cache vorbei gelesen und streng mit dem Stand von `prepare()` verglichen. Weicht er ab oder ist er nicht lesbar,
-    endet der Tausch ohne Mutation (`code:runs_changed`), der Schritt bleibt `planned`, der nächste Aufruf bereitet
-    neu vor; `accept` ersetzt das nicht.
-  - Eine gewöhnliche Aktivierung (oder ein Themewechsel), die nach dieser Prüfung beginnt, sieht der Tausch nicht,
-    ebenso eine kurz an- und wieder ausgeschaltete zwischen zwei Lesungen. Nach der Prüfung liegen noch Journal
-    (`:1444`), Marke mit Anleitung (`:1452`) und Vermerk (`:1464`) vor der ersten Umbenennung (`:1471`); eine
-    Aktivierung in diesem Fenster oder danach läuft gegen die alte Fassung, einen leeren Platz oder die neue.
-  - Gesehen wird nur die Zeile `active_plugins` (bei einem Theme `stylesheet` und `template`). Eine Aktivierung in
-    wp-admin lädt das Plugin und lässt seine Routine laufen, bevor sie die Zeile schreibt (`activate_plugin()`). Auch
-    eine Aktivierung, die vor der Prüfung begann, deren Zeile aber erst danach geschrieben wird, sieht der Tausch nicht;
-    ihre Routine läuft womöglich schon gegen die alte Fassung, und die Umbenennungen laufen unter ihr durch.
-  - Gelesen wird die Aktivierung, nicht der laufende Code: Die Vorschau eines inaktiven Themes (Customizer,
-    `start_previewing_theme()`; Site-Editor, `wp_theme_preview`) lässt dessen Code laufen, der Tausch behandelt es als
-    nicht aktiv (ohne `accept`). Die zwei Sätze des Tauschs sagen darum «active» (Bauzettel G, V4).
-  - `prepare()` ermittelt nur, ob die Einheit aktiv ist (ja, nein), nicht welche Hauptdateien; eine weitere Hauptdatei
-    eines schon aktiven Plugins ändert den Wert nicht, ebenso ein Wechsel zwischen Stylesheet und Template desselben
-    Themes.
-  - Die Grenze gilt für jede Antwort des Tauschs: für den gelungenen Tausch, die Enden nach einem Fehler (`failed`,
-    `unclear`, das nicht geschriebene Ende in `ended()`) und die Ablehnungen. Den Satz dazu trägt nur die Antwort des
-    gelungenen Tauschs, erst nachdem sein Ende geschrieben ist (nicht das gespeicherte Ergebnis des Schritts); die
-    Antworten nach einem Fehler sagen nach Option B nur, was der Aufruf nachgeprüft hat, und eine Ablehnung hat nichts
-    getauscht. Der Satz spricht nur von der getauschten Einheit: Die Antwort kennt, ob sie aktiv ist, so, wie die
-    letzte Prüfung es las; eine Aktivierung von ihr (bei einem Theme ein Wechsel des Themes), die die Site erst nach
-    dieser Prüfung festhält, und eine davor an- und wieder ausgeschaltete sieht sie nicht.
-  - Tests: `SyncCodeRunTest::testAPluginActivatedAfterThePreparationIsNotSwappedUntilItIsPreparedAnew` (F57; vier
-    Fälle, auch ein aktives Plugin, das nach `prepare()` deaktiviert wird) und
-    `testASwapWhoseEndCannotBeWrittenSaysItIsSwappedAndTheNextCallChangesNothing` (D2a 5: der Satz nicht in der
-    Ablehnung von `ended()`). Gegenproben `tausch/c-runs-fresh`, `tausch/c-runs-strict` und `tausch/cb-z24-in-result`.
-- **Trifft Normalfall:** nein. Im Normalfall aktiviert niemand die Einheit in den Sekunden ihres Tauschs.
 
 ### G-5-14 Der Rückweg eines Tauschs: ein Eingang, keine eigene Marke, die Marke über ihre Liste
 
@@ -1200,91 +955,6 @@ die dauerhafte Angabe), Quelle, «trifft Normalfall» und Begründung. Wo die Ei
 - **Trifft Normalfall:** nein. Im Normalfall bleibt ein aktives Plugin über Tausch und Rückweg aktiv, und ein
   unterbrochener Tausch geht über Weg (b) zurück.
 
-### G-5-16 Kein Rücktausch: eine fatale neue Fassung bleibt am Ziel
-
-- **Fundstelle:** `AB_MCP_Sync_Code_Swap::rename_marked()` (`includes/sync/class-sync-code-swap.php:1453`): nach den
-  zwei Umbenennungen keine Probe der Site; `after_renames()` (`:1640`) leert OPcache, schliesst die Marke und antwortet
-  mit Ziel, Sicherung, dem Rückweg des Laufs und den Zeilen von `by_hand()` (Antwort `:1670`–`:1671`, `by_hand()` `:2190`). Die
-  Vorschau eines Laufs nennt nur die Probe davor (`AB_MCP_Sync_Push::begin()`, `shown()`,
-  `includes/sync/class-sync-push.php:1408`, `:1492`). Vorbild, das zurücklegt: `wp_update_plugin`
-  (`includes/lifecycle/class-update-guard.php:111`, wie auf main). Zeilen ausser denen in `class-sync-code-swap.php` am Stand von Teil G, Abschnitt 2.
-- **Quelle:** Plan Z8b 15.23, «Benannte Grenze zum Rücktausch» und «Kein Rücktausch» (Entscheid 1 von Thomas,
-  `decisions.md` «2026-11-15 18:20»); Bauzettel `belege/z5r-g-zettel.md`, Abschnitt 1.
-- **Was:**
-  - Der Tausch prüft die Site nach dem Umbenennen nicht und legt bei einem fatalen Fehler der neuen Fassung nicht
-    selbst zurück.
-  - Antworten MCP oder wp-admin noch, legt der Rückweg des Laufs die alte Fassung zurück (`wp_site_revert`, G-5-14).
-    Endet die neue Fassung bei jedem Aufruf fatal, bleibt der Weg von Hand: Die Antwort jedes Tauschs nennt Zielordner,
-    Sicherungsordner und die Befehle. Die Marke ist nach einem gelungenen Tausch geschlossen und ihr Ordner einen Tag
-    danach weg; ihre Anleitung gilt dann nicht mehr. Daneben hilft der Wiederherstellungsmodus von WordPress; den
-    Notweg bringt Z9a (Plan).
-- **Trifft Normalfall:** nein. Im Normalfall (F59, Fall 1) ist die neue Fassung gesund; Fall 2 (fatal bei jedem
-  Aufruf) prüft den Weg von Hand.
-
-### G-5-17 Harter Abbruch: keine Rettung im Aufruf
-
-- **Fundstelle:** `AB_MCP_Sync_Code_Swap` (`includes/sync/class-sync-code-swap.php`) ruft kein
-  `register_shutdown_function` (`git grep -c` ohne Treffer); der Ersatzvermerk in `rename_marked()` (`noted()` `:1521`,
-  vor der ersten Umbenennung `:1471`), «not taken back» (`not_swapped()`, `:1920`). Die Sperre für Änderungen
-  `AB_MCP_Change_Lock::TIMEOUT` (600 s, `includes/lifecycle/class-change-lock.php:57`) und
-  `AB_MCP_Sync_Run::settle()` (`includes/sync/class-sync-run.php:974`). Test
-  `SyncCodeRunTest::testASwapAbortedHardAtEachPointLeavesAStateItsWaysBackKnow` (F58). Die Zeilen in `class-sync-code-swap.php` am Stand des Abschnitts
-  «ein Leser», Commit 2 (Qualitätsdurchsicht vor H).
-- **Quelle:** Plan 15.23, «Keine Shutdown-Rettung»; Bauzettel F, Abschnitt 8 (`belege/z5r-f-zettel.md`), am Bau von
-  Teil F, Abschnitt 2 geprüft; Notiz G-2 (D2a).
-- **Was:**
-  - Endet der Aufruf hart zwischen Journal und Ende (SIGKILL, Ende des Prozesses), bleibt die Marke offen, bis Weg (b)
-    oder Weg (a) sie schliesst. Der Handweg schliesst weder Marke noch Schritt noch Paar; ohne Eingang bleiben danach
-    Lauf und Marke offen (die Marke hält Sicherung und Stage). Ob der Lauf nach einer Verlängerung weitergeht, ist der
-    Prüfpunkt R1.
-  - Nach SIGKILL hält die Sperre für Änderungen, bis ihre Zeile `TIMEOUT` alt ist, gerechnet ab dem in der Zeile gespeicherten `S` (mit Kennung übernommen ab `S + 601`); so lange liest `settle()` den
-    Schritt als `running`, der Lauf bleibt offen, und Weg (b) und (a) warten (F58 prüft `running` vor dem Altern der
-    Zeile).
-  - Der Ersatzvermerk bleibt nach einem Abbruch an jedem der drei Punkte geschrieben (P1 vor, P2 zwischen, P3 nach den
-    Umbenennungen); F58 prüft, dass er steht, nicht was danach mit ihm geschieht. Ebenso bleibt er ohne Ersatz stehen,
-    wo nach ihm eine Umbenennung scheitert, bis zum nächsten Tausch oder Update der Einheit: Die Datei-Undo-Punkte der
-    Einheit von vor dem Aufruf werden verweigert wie nach einem Tausch. Die Antwort von `not_swapped()` sagt es; die
-    eines `unclear`-Endes zwischen den Umbenennungen nennt den Handweg, nicht den Vermerk.
-  - Weg (a) und Handweg sind an P1 und P3 am Stand nach SIGKILL nicht gelaufen; F58 hält fest, dass dieser Stand dem
-    der bestehenden Tests gleicht (Marke offen, Vermerk geschrieben, Journal `begun`), ausser der Sperre.
-- **Trifft Normalfall:** nein. Im Normalfall endet der Aufruf des Tauschs nicht hart.
-
-### G-5-18 Einheit bei offenem Tausch von WordPress abgeschaltet (Theme gewechselt, Plugin deaktiviert)
-
-- **Fundstelle:**
-  - Theme: Kern (WordPress 7.1.3): `validate_current_theme()` (`wp-includes/theme.php:898`, Filter `:906`,
-    `switch_theme( WP_DEFAULT_THEME )` `:927`), gerufen aus `wp-admin/themes.php:264` und dem Customizer
-    (`wp-includes/class-wp-customize-manager.php:668`); `includes/` hält keinen Filter darauf. Der Satz des Rückwegs in
-    `AB_MCP_Sync_Code_Swap::restored()` (`includes/sync/class-sync-code-swap.php:2354`, Satz `:2421`–`:2423`).
-  - Plugin: Kern: `wp-admin/plugins.php:639` ruft `validate_active_plugins()` (`wp-admin/includes/plugin.php:1075`),
-    das ein Plugin ohne Datei still deaktiviert (`deactivate_plugins( $plugin, true )`, `:1099`). Die Anleitung der
-    Marke sagt es und nennt den Weg von Hand (Plugins → Activate; `AB_MCP_Protected_Store::guide()`,
-    `includes/class-protected-store.php:2981`–`:2982`; seit Skeptiker F2+G, C5 ohne Weg (a), der nichts einschaltet);
-    Wiedereinschalten auf dem Rückweg mit `accept` (G-5-15).
-- **Quelle:** Theme: Plan 15.23, «Kein Tauschvorbehalt» (E6); Bauzettel F, Abschnitt 8; Notiz G-24 (Teil E,
-  Abschnitt 2). Plugin: Plan 15.23, «Kein Vergleich am Ende»; Plan E6 (Entscheid 2 von Thomas, 11.11.).
-- **Was:**
-  - **Theme, kein Vorbehalt:** Fehlt bei offenem Tausch der Ordner des aktiven Themes (zwischen den Umbenennungen, nach
-    einem Abbruch an P2), wechselt WordPress beim nächsten Aufruf von «Design → Themes» oder des Customizers auf das
-    Standard-Theme; der Tausch hält das nicht auf. Der Rückweg stellt den Wechsel nicht zurück (das Journal hält für
-    ein Theme kein `active`, G-5-15); seine Antwort nennt ein Theme, das der Aufruf als nicht laufend liest, mit dem
-    Weg in wp-admin, ohne einen Wechsel zu behaupten.
-  - **Plugin, kein Aktivierungsvergleich am Ende:** Deaktiviert WordPress ein Plugin bei offenem Tausch oder danach,
-    meldet der Tausch es nicht; er vergleicht am Ende keine Aktivierung. Die Prüfung des Laufs liest seit Teil H (G3
-    von GitHub Codex auf #155) jede getauschte Einheit ganz und vergleicht ihren Hash mit der neuen Fassung des
-    Journals (`AB_MCP_Sync_Code_Ops::finding()`); ob sie aktiv ist, prüft sie nicht. Die Deaktivierungshaken des
-    Plugins laufen dabei nicht. Der nächste
-    Bericht zeigt die Aktivierung als «live geändert». Eingeschaltet wird von Hand (wp-admin, `wp_activate_plugin`)
-    oder, wo der Tausch zurückgeht, über den Rückweg mit `accept`. Die Grenze «Rennen nach dem Vergleich» aus E6
-    entfällt mit dem Vergleich.
-- **Trifft Normalfall:** nein. Im Normalfall liegen beide Umbenennungen im selben Aufruf, ohne Aufruf von wp-admin
-  dazwischen (Theme), und zwischen den zwei Umbenennungen öffnet niemand «Plugins» (Plugin).
-
-### G-5-19 Plugin bei offenem Tausch oder danach deaktiviert: kein Aktivierungsvergleich am Ende — in G-5-18
-
-- **Grund:** Mit G-5-18 zusammengelegt (Qualitätsdurchsicht vor Teil H, `belege/z5r-q-liste.md` Nr. 20): Fundstelle,
-  Quelle, Fall und Normalfall des Plugins stehen dort je unter «Plugin». Die Nummer bleibt, ohne Umnummerierung.
-
 ### G-5-20 Daten im Ordner eines Plugins
 
 - **Fundstelle:** (a) `AB_MCP_Sync_Decision::unit_way()` (`includes/sync/class-sync-decision.php:1458`, Sperre
@@ -1301,20 +971,6 @@ die dauerhafte Angabe), Quelle, «trifft Normalfall» und Begründung. Wo die Ei
     noch in der Sicherung, wie nach einem Update in wp-admin, und kommen über den Rückweg zurück, solange die
     Sicherung aufbewahrt wird; die Vorschau sagt es je Pfad.
 - **Trifft Normalfall:** nein. Wie viele Plugins laufend in ihren Ordner schreiben, ist nicht gezählt (Plan 5.5).
-
-### G-5-21 Rechte des Kontos: erst im Schritt des Tauschs, kein Weg über ein anderes Konto
-
-- **Fundstelle:** `AB_MCP_Sync_Code_Kind::rights()` (`includes/sync/class-sync-code-kind.php:182`, angehängter Satz
-  `:188`), gefragt im Tausch `run()` und `restore()` (`includes/sync/class-sync-code-swap.php:1201`, `:2318`), nicht
-  beim Planen. Zeilen in `class-sync-code-kind.php` am Stand von Teil G, Abschnitt 2.
-- **Quelle:** Notiz G-16 (D3b-2b, gestrichen nach dem vierten Befund) und G-7 (D3a).
-- **Was:**
-  - Jede Ablehnung von `rights()` endet mit dem einen Satz zum Lauf (abbrechen mit dem eigenen Konto, neu planen ohne
-    den Eintrag, wo er abgelehnt bleibt). Dass ein Konto mit dem Recht die Einheit übernehmen darf, sagt keine
-    Antwort; der Satz dazu ist gestrichen, weil er unter `DISALLOW_FILE_EDIT` in die nächste Ablehnung führte.
-  - Ein Konto ohne das Recht bekommt Plan und Lauf; erst der Schritt des Tauschs lehnt ab, je Aufruf, und ändert
-    nichts. `DISALLOW_FILE_EDIT` als Konstante ist nicht getestet, nur seine Wirkung über `map_meta_cap`.
-- **Trifft Normalfall:** nein. Im Normalfall hat das Konto der Verbindung die Rechte eines Administrators.
 
 ### G-5-22 Reichweite der Wächter
 
@@ -1649,52 +1305,6 @@ die dauerhafte Angabe), Quelle, «trifft Normalfall» und Begründung. Wo die Ei
   keinen Ablauf von `TIMEOUT` voraus, sondern einen Leser vor dem Nachführen oder einen Aufruf, der sein ganzes Array dazwischen zurückschreibt, auch nach der Rückkehr aus `cached()`. Die Wege 1, 2 und 4
   berühren keine Kernzusage: Keiner schreibt einen Zustand, der eine Fassung am Ziel nennt.
 
-### G-5-25 Prüfung des Laufs: eine Einheit, die als erste Arbeit eines Aufrufs nicht ganz gelesen wird, ist ein Befund
-
-- **Fundstelle:** `AB_MCP_Sync_Code_Ops::finding()` (`includes/sync/class-sync-code-ops.php:238`, Lesung `:245`,
-  `stopped` `:249`); `AB_MCP_Sync_Engine::run_verify()` (`includes/sync/class-sync-engine.php:2616`, Schleife `:2660`)
-  und `written()` (`:2911`); die Frist der ersten Arbeit `AB_MCP_Sync_Code_Swap::until()` (`class-sync-code-swap.php:1161`).
-  Zeilen in `class-sync-engine.php` am Stand G3b-1 (`acc5b28`).
-- **Quelle:** G3 von GitHub Codex auf #155 (Kommentar 4621397353); Auflage c der Lead vom 18./19.11.2026 (23:26):
-  «Eine Einheit, die der Tausch in einem Aufruf ganz lesen konnte, darf in der Schlussprüfung nicht wegen der Frist
-  zum Befund werden.» Prüfung durch Astra auf `478b2ca` (`belege/codex-pr155-g3-wip-antwort.txt`, F2 und F4).
-- **Was:** Die Prüfung des Laufs liest jede getauschte Einheit ganz. Ist die Einheit nicht die erste Arbeit des
-  Aufrufs, hat die Lesung den Rest des Aufrufs (`$started + work`); endet er in der Lesung, bleibt der Cursor auf ihr,
-  ohne Befund und ohne Zählung, und der nächste Aufruf liest sie als erste Arbeit. Als erste Arbeit hat sie die Zeit
-  eines ganzen Aufrufs ab dem Beginn der Lesung (`until()`, `time_for_call()`, wie der Tausch); wird sie darin nicht
-  ganz gelesen (`too_large`), ist das ein Befund («could not be confirmed … not readable whole within the time of one
-  call»), und die folgenden Einheiten werden weiter geprüft. Die Schranke ist dieselbe wie im Tausch, aber nicht
-  enger als er: der Tausch las mit `min( until, jetzt + UNIT_BUDGET )` nach seinen Umbenennungen; eine Einheit, die er
-  so ganz lesen konnte, kann die erste Arbeit eines Aufrufs bei gleichen Bytes und gleicher Last ebenso lesen. Ein
-  langsameres Dateisystem zum Zeitpunkt der Prüfung kann sie trotzdem zum Befund machen; der Lauf schliesst dann mit
-  Befunden, die Einheit selbst bleibt, wie sie ist (nichts wird geändert).
-- **Trifft Normalfall:** nein. Im Normalfall liest ein Aufruf eine Einheit in Bruchteilen seines Budgets.
-
-### G-5-26 Einträge entfernter PHP-Dateien bleiben in OPcache bis zum Reset
-
-- **Fundstelle:** `AB_MCP_Sync_Code_Swap::invalidated()` (`includes/sync/class-sync-code-swap.php:1719`), gerufen aus
-  `after_renames()` (`:1642`) und `restored()` (`:2400`); `moved_back()` (`:2480`, `moved` false `:2483`, leeres Ziel
-  `:2380`, diese Zeile am Stand der Behebung `721f2d1`).
-- **Quelle:** Befund 4623266599 von GitHub Codex auf #155; Entscheid von Thomas vom 19.11.2026 («Option A»); Bericht
-  der Prüfstelle 5, Q4.
-- **Was:** Nach dem Tausch und nach seinem Rückweg leert der Schritt OPcache für jede PHP-Datei, die dann am Ziel
-  liegt, wie der Kern nach einem Update (`wp_opcache_invalidate_directory()`). Eine PHP-Datei, die nur die weggelegte
-  Fassung hat, bekommt keinen Aufruf. Bei `opcache.validate_timestamps=0` (und `opcache.revalidate_path=0`) bleibt ihr
-  Eintrag bis zum Reset von OPcache oder zum Neustart von PHP gültig. Er läuft nur, wenn etwas genau diesen Pfad
-  einbindet: `include` oder `require` ohne Existenzprüfung aus fremdem oder neuem Code; mit Existenzprüfung nur bei
-  `opcache.enable_file_override=1`. Vor PHP 8.1.25 und 8.2.12 liesse sich ein solcher Pfad nach dem Umbenennen gar
-  nicht leeren (`opcache_invalidate()` gibt für eine fehlende Datei false). Zwei Randfälle des Rückwegs:
-    - Leeres Ziel (nach einem Abbruch zwischen den Umbenennungen, oder die neue Fassung wurde von Hand entfernt): Der
-      Rückweg leert für die alte Fassung am Ziel. Lag die neue Fassung vorher am Ziel, bleiben die Einträge ihrer
-      Dateien, die die alte nicht hat, ohne Aufruf.
-    - Schon zurückgelegt (die alte Fassung liegt bewiesen am Ziel, etwa nach dem Handweg): Der Schritt bewegt nichts,
-      ruft OPcache nicht und endet `done` mit `opcache` 0, bei bestätigter eigener Sperrzeile im abschliessenden UPDATE (G-5-30). Das Leeren nach dem Handweg ist der Satz der Anleitung
-      (G-5-12).
-- **Trifft Normalfall:** nein, nach Einschätzung (nicht gemessen: wie verbreitet `opcache.validate_timestamps=0` ist
-  und wie oft ein Update PHP-Dateien entfernt). Die Einträge bleiben zwar, wo eine Fassung PHP-Dateien hat, die der
-  anderen fehlen; alter Code läuft aber nur, wenn die Zeitprüfung aus ist und dazu etwas genau den entfernten Pfad
-  einbindet. Der Weg ist der Reset von OPcache oder der Neustart von PHP beim Hoster.
-
 ### G-5-27 Lage A1: Ein Aufruf von Pro ohne Beweis handelt neben einem Aufruf von Free (mit dem Pausenfall)
 
 - **Fundstelle:** `AB_MCP_Change_Lock::owns()` (`includes/lifecycle/class-change-lock.php:280`) und `proof()`
@@ -1757,25 +1367,6 @@ die dauerhafte Angabe), Quelle, «trifft Normalfall» und Begründung. Wo die Ei
 - **Trifft Normalfall:** nein. Eine Klarstellung, was die Schreibungen nach Z5 und Z6 belegen; was sie offen lassen, ist
   Lage A1.
 
-### G-5-30 Sperre am Ende des Rückwegs verloren: Der Lauf schliesst mit Befund, obwohl die alte Fassung am Ziel liegt
-
-- **Fundstelle:** `AB_MCP_Sync_Code_Swap::ended()` (`includes/sync/class-sync-code-swap.php:2102`), am Ende des
-  Rückwegs gerufen aus `restored()` (`:2305`), dort `return self::ended(` (`:2398`); bei fremder Zeile die Antwort
-  `AB_MCP_Sync_Run::lock_lost()` (`includes/sync/class-sync-run.php:894`). Test
-  `SyncCodeRunTest::testAWayBackWhoseLockIsTakenOverBeforeItsEndIsNotDone()`
-  (`tests/integration/SyncCodeRunTest.php:7449`). Zeilen am Stand nach Teil 5-1a.
-- **Quelle:** Prüffall T16 der Sperre; als benannte Grenze geführt: eine vorsichtige Aussage, wie nach einem Abbruch.
-- **Was:** Übernimmt ein anderer Aufruf die Sperre, kurz bevor der Rückweg seinen Schritt `done` schreibt, schreibt
-  `ended()` nichts (Z5): Der Schritt bleibt `begun`, und die Antwort ist die des Laufs für eine Zeile, die nicht die
-  eigene war, dazu Ziel und Sicherung, ohne «is in its old version». Ist die Zeile des anderen weg, wird die Fortsetzung des Rückwegs erneut
-  geplant und bestätigt. Die anschliessenden `action=next`-Aufrufe führen im beschriebenen Fall zum Abschluss
-  `closed_findings`. Der betroffene Rückweg-Schritt wird bei der bestätigten Fortsetzung von `begun` auf `unclear`
-  gesetzt und bleibt so, obwohl die alte Fassung Byte für Byte am Ziel liegt.
-- **Was schützt:** Die Aussage ist vorsichtiger als der Stand am Ziel, wie nach einem Abbruch: Sie nennt keine
-  Fassung am Ziel.
-- **Trifft Normalfall:** nein. Es braucht eine Übernahme am Ende des Rückwegs: eine Zeile, die älter als `TIMEOUT`
-  ist, während der Aufruf noch läuft.
-
 ### G-5-31 `release_all()` am Shutdown nutzt die Antwort der Freigabe nicht
 
 - **Fundstelle:** `AB_MCP_Change_Lock::release_all()` (`includes/lifecycle/class-change-lock.php:222`–`:231`): Der Aufruf
@@ -1826,18 +1417,6 @@ die dauerhafte Angabe), Quelle, «trifft Normalfall» und Begründung. Wo die Ei
   verloren».
 - **Trifft Normalfall:** nein; wo `WP_Upgrader` fehlt, träfe es mit Wunsch jeden Schritt. Kernzusage: dort bliebe jeder
   Tausch stehen (fail closed), kein falsches `done`.
-
-### G-5-34 Update-Lease von Pro (1800 s) länger als die Wartezeit der Sperre (600 s); W2 ist der spätere Umzug der Sperre
-
-- **Fundstelle:** in Pro, nach einer früheren Lesung von Pro (Pro hier nicht gelesen): Pro-Lock mit
-  `TIMEOUT` Zeile 52, `take()` Zeilen 74 bis 90 und `update_busy()` Zeilen 318 bis 327; Update-Guard mit `LEASE` Zeile
-  102. Keine Zeile in Free; ein Befehl von Free ist nicht beteiligt.
-- **Quelle:** Befund P-1 (d) einer Prüfung am Code von Pro und Free; als benannte Grenze geführt, als Punkt neben W2, dem
-  späteren Umzug der Sperre.
-- **Was:** Keine Folge bei Update-Schritten unter 600 s. Sonst gilt: Läuft ein einzelner Update-Schritt länger als 600 s,
-  vergeht das genannte späteste Ende, während `take()` weiter ablehnt.
-- **Was schützt:** `take()` lehnt weiter ab; vorbestehend und so ausgeliefert.
-- **Trifft Normalfall:** nein; Kernzusage nein (eine genannte Zeit vergeht, kein Zustand, keine Fassung).
 
 ### G-5-35 Weg 5: Liegen die Tabellen eines Netzes auf verschiedenen Servern, scheitert der Befehl der Sperre oder liest eine gleichnamige Tabelle des anderen Servers
 
