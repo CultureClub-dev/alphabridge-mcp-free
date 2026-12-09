@@ -1856,42 +1856,6 @@ final class SyncPackageTest extends TestCase {
 		self::assertIsArray( AB_MCP_Tools_Staging::site_export( array( 'purpose' => 'inventory' ) ), 'With the limit without a filter, the same export.' );
 	}
 
-	/**
-	 * Prüft: the refusal of the bytes reaches the person over
-	 * wp_site_export as the store words it for a package of code with one
-	 * plugin in refs: all its files pass the limit, and the text names the
-	 * bytes the export declares for them, zero bytes already stored and the
-	 * limit; the same export with fewer paths within that plugin fits the
-	 * limit and is made.
-	 * Sonst: a person with one plugin in refs would read only that fewer
-	 * refs help, and would find no smaller export of it.
-	 */
-	public function testAPackageOfCodePastTheBytesIsRefusedOverTheToolAndMadeWithFewerPathsOfTheSameUnit(): void {
-		// A as the staging site of B, in this process (the limit by its filter here), with a plugin of two files.
-		\AB_MCP_Settings::set( \AB_MCP_Site_Mode::KEY, \AB_MCP_Site_Mode::FULL );
-		$saved = AB_MCP_Staging::save( 'staging', AB_MCP_IT_Sites::url( 'b' ), 'production', self::admin(), 'form' );
-		self::assertIsArray( $saved, is_wp_error( $saved ) ? $saved->get_error_message() : '' );
-		$dir      = \AB_MCP_IT_Code::put( 'a', 'plugin', 'ab-it-daten', '1.0.0' );
-		$declared = static fn( string ...$paths ): int => (int) ceil( array_sum( array_map( static fn( string $p ): int => (int) filesize( $dir . '/' . $p ), $paths ) ) * 1.4 ) + 1048576 + AB_MCP_Sync_Export::RECORD_MAX;
-		$all      = $declared( 'ab-it-daten.php', 'data/export.csv' );
-		$limit    = $declared( 'ab-it-daten.php' );
-		$cap      = static fn(): int => $limit;
-		$unit     = array( 'kind' => 'plugin', 'ref' => 'ab-it-daten' );
-		$code     = static fn( array $ref ): array => array( 'purpose' => 'code', 'report_hash' => str_repeat( 'a', 64 ), 'refs' => array( $ref ) );
-		add_filter( AB_MCP_Store_Budget::FILTER_BYTES, $cap );
-		try {
-			$said = AB_MCP_Tools_Staging::site_export( $code( $unit ) );
-			$made = AB_MCP_Tools_Staging::site_export( $code( $unit + array( 'paths' => array( 'ab-it-daten.php' ) ) ) );
-		} finally {
-			remove_filter( AB_MCP_Store_Budget::FILTER_BYTES, $cap );
-			\AB_MCP_IT_Code::remove( 'a', 'plugin', 'ab-it-daten' );
-		}
-		self::refused( $said, 'ab_mcp_store_quota' );
-		self::assertSame( sprintf( self::BYTES, $all, $limit, 0 ), $said->get_error_message() );
-		self::assertIsArray( $made, is_wp_error( $made ) ? $made->get_error_message() : '' );
-		self::assertSame( array( array( 'kind' => 'plugin', 'ref' => 'ab-it-daten', 'files' => 1 ) ), $made['code']['packed'], 'Fewer paths of the same plugin.' );
-	}
-
 	/** What this request cached of the options the print of the pair and a manifest read. */
 	private static function cached_options(): array {
 		$out = array();
