@@ -3,9 +3,10 @@
  * The way back where the writer of a kind is not registered (I2 and I3 of
  * the seam, step T5): on two WordPress sites as
  * tests/integration/SyncPlanWithoutWriterTest.php (B the staging site, A
- * this process), a way back planned or led on with post alone registered,
- * by its subtypes post and page (as U1 allows it), here only (after the
- * move, a kind this plugin no longer has).
+ * this process), a way back planned or led on with the registration as the
+ * plugin loads it, post by its subtypes post and page (as U1 allows it)
+ * and attachment, here only (after the move, a kind this plugin no longer
+ * has).
  *
  * The cases whose run writes a term, a menu or a menu item forward with
  * every writer and then takes writers away (I2, I3, T1-1 to T1-4, the
@@ -14,15 +15,18 @@
  * this test that writes nothing stands in the place of each of them in
  * the table of every writer (every_writer()).
  *
- * (P3, step T6) A run with post alone registered, by its subtypes, forward
+ * (P3, step T6; T9.4-1, T9.4-2) A run with the registration as the plugin
+ * loads it (checked to be exactly post by its subtypes and attachment, no
+ * writer of this test), forward
  * and back: a post (its text, and a category set on B), a page (its text)
  * and a new page. No answer is an error, the run closes as done, the
  * category of the post is written on A, phase 7 empties the caches of its
  * taxonomies, and the pair of the new page is based on its hash here; the
- * token of the way back binds the row of the post (a change after the
- * preview refuses the confirmation), and the way back, run to its end,
- * leaves the post and the page as before the run. No stand-in for the test
- * of the move with the real registrations.
+ * token of the way back binds the row of the post and, in a second phase,
+ * that of the page (a change after the preview refuses the confirmation,
+ * nothing is put back), and the way back, run to its end,
+ * leaves the post and the page as before the run. The test of the move with
+ * the real registrations of Free and Pro is in Pro.
  *
  * (T2-3, W3) A run of a page with post registered by subtype, post and
  * page each with a class of its own, led step by step: the stored journal
@@ -165,7 +169,7 @@ final class SyncWayBackWithoutWriterTest extends TestCase {
 	 * kinds term, menu and menu_item, which the plugin registers at the
 	 * action ab_mcp_sync_writers that has their writers (in Pro; this
 	 * plugin no longer does), a writer of this test each. A case takes
-	 * writers away (only_post()); tearDown() puts the table back without
+	 * them away with loaded(); tearDown() puts the table back without
 	 * them.
 	 */
 	private function every_writer(): void {
@@ -402,11 +406,13 @@ final class SyncWayBackWithoutWriterTest extends TestCase {
 		);
 	}
 
-	/** Post alone registered, by its subtypes post and page, as U1 allows it (tearDown() puts the table back). */
-	private static function only_post(): void {
-		AB_MCP_Sync_Writers::reset();
-		self::assertTrue( AB_MCP_Sync_Writers::register( 'post', array( 'post', 'page' ), AB_MCP_Sync_Engine::WRITERS['post'] ) );
-		self::assertNull( AB_MCP_Sync_Engine::writer( 'post', 'wp_block' ) );
+	/**
+	 * The registration as the plugin loads it: the table kept before the
+	 * case, without the writers of this test (every_writer(), and those a
+	 * case registers itself); tearDown() puts the same table back.
+	 */
+	private function loaded(): void {
+		( new ReflectionProperty( AB_MCP_Sync_Writers::class, 'writers' ) )->setValue( null, $this->kept );
 	}
 
 	/** The way back of a run planned and confirmed in this process. */
@@ -488,7 +494,8 @@ final class SyncWayBackWithoutWriterTest extends TestCase {
 	}
 
 	/**
-	 * After the ways back with post alone: the post and the page as before
+	 * After the way back with the registration as the plugin loads it: the
+	 * post and the page as before
 	 * the run but for the time of the change (the way back sets it anew),
 	 * every other object of A as the run wrote it.
 	 */
@@ -506,28 +513,49 @@ final class SyncWayBackWithoutWriterTest extends TestCase {
 	/* -------------------------------------------------------------- cases */
 
 	/**
-	 * Prüft: (P3) a run of a post (its text, and a category set on B), a
-	 * page (its text) and a new page, planned and led with post alone
-	 * registered, by its subtypes: no answer is an error, the run closes as
+	 * Prüft: (P3, T9.4-1) with the registration as the plugin loads it, no
+	 * writer of this test and none taken away: the table before the run is
+	 * exactly post by its subtypes post and page and attachment whole, else
+	 * red, not skipped. A run of a post (its text, and a category set on B),
+	 * a page (its text) and a new page, planned and led with it: no answer
+	 * is an error, the run closes as
 	 * done, the category of the post is on A, phase 7 empties the caches of
 	 * each written object by the writer of its journal and skips none (its
 	 * result: skipped empty, the post and both pages in objects; P-T5-7;
 	 * post_write() called once for each, by id, through the purgers of the
 	 * page cache; Codex R3, R3-2)
 	 * and the caches of the taxonomy category, and the pair of the new page
-	 * has its hash here as its base. Its way back: the post changed on A
-	 * after the preview,
-	 * the confirmation is refused (ab_mcp_confirm_mismatch); the change
-	 * undone, the way back runs to its end without an error, and the post
+	 * has its hash here as its base. Its way back (P2, T9.4-2): the post
+	 * changed on A after the preview, the confirmation is refused
+	 * (ab_mcp_confirm_mismatch) and nothing is put back; the change undone,
+	 * in a second phase the page changed on A after a preview anew, refused
+	 * the same way, nothing put back; that change undone, the way back runs
+	 * to its end without an error, and the post
 	 * and the page are as before the run but for the time of the change,
 	 * the category of the post as well. Read, not asserted: the end of the
 	 * way back (the new page stays as a rest).
-	 * Sonst: a writer asked without the subtype skips each written object
+	 * Sonst: in Free alone the simplest run breaks with an error (P3), or a
+	 * way back overwrites a change that came after its preview (P2); a
+	 * writer asked without the subtype skips each written object
 	 * in phase 7 without an error (Zweig 7, Z3), empties no taxonomy, finds
 	 * each written post changed, bases the new pair on 64 zeros, or binds no
 	 * row in the way back.
 	 */
 	public function testARunOfAPostAndPagesWithPostAloneGoesOverAndBackAndItsWayBackBindsThePost(): void {
+		// (T9.4-1) The table as the plugin loads it, without the writers of
+		// this test setUp() registers.
+		$this->loaded();
+		self::assertSame(
+			array(
+				'post'       => array(
+					'post' => \AB_MCP_Sync_Post_Writer::class,
+					'page' => \AB_MCP_Sync_Post_Writer::class,
+				),
+				'attachment' => array( AB_MCP_Sync_Writers::WHOLE => \AB_MCP_Sync_Attachment_Writer::class ),
+			),
+			AB_MCP_Sync_Writers::all(),
+			'The table before the run is the one the plugin loads: post by its subtypes post and page, attachment whole, no other kind.'
+		);
 		self::pair();
 		$made = self::both(
 			array(
@@ -569,7 +597,6 @@ final class SyncWayBackWithoutWriterTest extends TestCase {
 			};
 			return $all;
 		};
-		self::only_post();
 		add_action( 'clean_term_cache', $spy, 10, 2 );
 		add_filter( 'ab_mcp_pro_page_cache_purgers', $purger, 10, 2 );
 		try {
@@ -606,21 +633,28 @@ final class SyncWayBackWithoutWriterTest extends TestCase {
 		ksort( $calls );
 		self::assertSame( $want, $calls, 'Phase 7 calls post_write() of the post and both pages once each (the page cache of each post): ' . json_encode( $purged ) );
 		self::assertSame( \AB_MCP_Sync_Post_Writer::live_hash( $new, AB_MCP_Sync_Engine::context( $run )['source'] ), \AB_MCP_Sync_Pairs::find_live( (string) $run['source_id'], 'post', (string) $new )['base_live'], 'The pair of the new page is based on its hash here, not on 64 zeros.' );
-		// The way back: the post changed after its preview refuses the
-		// confirmation; that change undone, a way back anew to its end.
-		$back    = array(
+		// The way back (P2): after its preview the row of the post changes, in
+		// a second phase after a preview anew that of the page; each time the
+		// confirmation is refused, nothing is put back and the change is
+		// undone. Then a way back anew to its end.
+		$back = array(
 			'action' => 'plan',
 			'run_id' => $push,
 		);
-		$preview = self::gated( 'wp_site_revert', $back );
-		self::assertIsArray( $preview, is_wp_error( $preview ) ? $preview->get_error_message() : '' );
-		$wrote = (string) AB_MCP_IT_Sites::rows( 'a', 'posts', array( 'ID' => (string) $a['post'] ) )[0]['post_content'];
-		AB_MCP_IT_Sync_Steps::run( 'a', array( array( 'op' => 'raw_post', 'post' => $a['post'], 'set' => array( 'post_content' => self::para( 'Fremd' ) ) ) ) );
-		wp_cache_flush();
-		$refused = self::gated( 'wp_site_revert', $back + array( 'confirm_token' => $preview['confirm_token'] ) );
-		self::assertSame( 'ab_mcp_confirm_mismatch', is_wp_error( $refused ) ? $refused->get_error_code() : null, 'The token of the way back binds the row of the post.' );
-		AB_MCP_IT_Sync_Steps::run( 'a', array( array( 'op' => 'raw_post', 'post' => $a['post'], 'set' => array( 'post_content' => $wrote ) ) ) );
-		wp_cache_flush();
+		foreach ( $ids as $name => $id ) {
+			$preview = self::gated( 'wp_site_revert', $back );
+			self::assertIsArray( $preview, is_wp_error( $preview ) ? $preview->get_error_message() : '' );
+			$wrote = (string) AB_MCP_IT_Sites::rows( 'a', 'posts', array( 'ID' => (string) $id ) )[0]['post_content'];
+			AB_MCP_IT_Sync_Steps::run( 'a', array( array( 'op' => 'raw_post', 'post' => $id, 'set' => array( 'post_content' => self::para( 'Fremd' ) ) ) ) );
+			wp_cache_flush();
+			$changed = array( self::rows_a( $ids ), $terms() );
+			$refused = self::gated( 'wp_site_revert', $back + array( 'confirm_token' => $preview['confirm_token'] ) );
+			self::assertSame( 'ab_mcp_confirm_mismatch', is_wp_error( $refused ) ? $refused->get_error_code() : null, "The token of the way back binds the row of the $name." );
+			wp_cache_flush();
+			self::assertSame( $changed, array( self::rows_a( $ids ), $terms() ), "The confirmation refused for the $name: nothing is put back." );
+			AB_MCP_IT_Sync_Steps::run( 'a', array( array( 'op' => 'raw_post', 'post' => $id, 'set' => array( 'post_content' => $wrote ) ) ) );
+			wp_cache_flush();
+		}
 		$answer = self::revert( $push );
 		for ( $i = 0; $i < 12 && ! in_array( $answer['state'], AB_MCP_Sync_Schema::CLOSED, true ); $i++ ) {
 			$answer = self::gated( 'wp_site_revert', array( 'action' => 'next', 'run_id' => (int) $answer['run_id'] ) );
@@ -731,9 +765,9 @@ final class SyncWayBackWithoutWriterTest extends TestCase {
 		}
 		$some = self::gated( 'wp_site_revert', array( 'action' => 'plan', 'run_id' => $run, 'steps' => $seqs ) );
 		self::assertSame( 'ab_mcp_sync_revert_backups_gone', is_wp_error( $some ) ? $some->get_error_code() : $some, 'Over steps the preview is refused the same way.' );
-		self::only_post();
+		$this->loaded();
 		$plan = self::gated( 'wp_site_revert', array( 'action' => 'plan', 'run_id' => $run ) );
-		self::assertSame( 'ab_mcp_sync_revert_backups_gone', is_wp_error( $plan ) ? $plan->get_error_code() : $plan, 'With post alone registered the navigation has no writer: the refusal of the backups comes first, the step is not left out.' );
+		self::assertSame( 'ab_mcp_sync_revert_backups_gone', is_wp_error( $plan ) ? $plan->get_error_code() : $plan, 'With the registration as the plugin loads it the navigation has no writer: the refusal of the backups comes first, the step is not left out.' );
 		self::assertSame( $was, $made(), 'No run of the way back and no step of it is made, and the run and its steps are as before the previews.' );
 		self::assertFalse( \AB_MCP_Sync_Backup::has( $run ), 'The previews opened no group of run ' . $run . '.' );
 	}
@@ -908,7 +942,8 @@ final class SyncWayBackWithoutWriterTest extends TestCase {
 	 * A, and the class of this plugin registered for wp_global_styles: it
 	 * empties the page cache of the whole site after the global style. Then
 	 * the journal names page (the backup and the row are a navigation), and
-	 * post alone is registered, by its subtypes post and page: the way back,
+	 * the registration is the one the plugin loads (post by its subtypes post
+	 * and page, attachment): the way back,
 	 * run to its end, leaves the row of the navigation by restore_right()
 	 * with the sentence of the types, and its rows are as the run wrote them.
 	 * Sonst: a journal that names a type the class of this plugin writes
@@ -941,11 +976,11 @@ final class SyncWayBackWithoutWriterTest extends TestCase {
 		$seven = self::steps_of( $run, 'post' )[0]['result']['objects'] ?? array();
 		self::assertContains( 'page_cache_site', $seven[ (string) $gs ] ?? array(), 'Phase 7 of the global style by the class of this plugin empties the whole site: ' . json_encode( $seven ) );
 		// The way back: the journal names page, the backup and the row are a
-		// navigation; post alone registered.
+		// navigation; the registration as the plugin loads it.
 		$page                                    = $step['parts'];
 		$page['object']['identity']['post_type'] = 'page';
 		self::assertTrue( AB_MCP_Sync_Run::update_step( $run, (int) $step['seq'], array( 'parts' => $page, 'result' => $step['result'] ), 'done' ) );
-		self::only_post();
+		$this->loaded();
 		$wrote = self::post_rows_a( $a['nav'] );
 		$back  = self::back( $run );
 		$notes = self::notes( $back );

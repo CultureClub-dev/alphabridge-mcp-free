@@ -27,7 +27,8 @@
  *   holds the image, not locked as attachment:shared_path, as with every
  *   writer of this plugin.
  * - T7-7 (Zweig 7, T5; r2-A12, Sol HOCH 7, P-T5-1), phase 7 of a run of
- *   posts after only_post(), with the journals of some written steps filled
+ *   posts with the registration as the plugin loads it, with the journals
+ *   of some written steps filled
  *   as those of objects no writer here writes (a term under the id of a
  *   post, the additional CSS of the stylesheet tt5): phase 7 ends without an
  *   error, skips and names each of them with its kind, subtype and its
@@ -163,7 +164,8 @@ final class SyncPlanWithoutWriterTest extends TestCase {
 		// Every writer, as with the plugin that registers the kind term at the
 		// action ab_mcp_sync_writers (this plugin no longer does), with a
 		// writer of term of this test in the place of the term writer, which
-		// is in Pro: a case takes writers away itself (without(), only_post()).
+		// is in Pro: a case takes writers away itself (without(), only_post(),
+		// loaded()).
 		self::assertTrue( AB_MCP_Sync_Writers::register( 'term', AB_MCP_Sync_Writers::WHOLE, SyncPlanWithoutWriterTestTermWriter::class ) );
 	}
 
@@ -427,6 +429,17 @@ final class SyncPlanWithoutWriterTest extends TestCase {
 	}
 
 	/**
+	 * The registration as the plugin loads it (the table kept before the
+	 * case, without the writer of term of this test), each kind of $instead
+	 * by the writers given there (tearDown() puts the table back).
+	 *
+	 * @param array<string,array<string,string>> $instead The writers of a kind by subtype, in place of those of the plugin.
+	 */
+	private function loaded( array $instead = array() ): void {
+		( new ReflectionProperty( AB_MCP_Sync_Writers::class, 'writers' ) )->setValue( null, array_replace( $this->kept, $instead ) );
+	}
+
+	/**
 	 * One object of each other kind and type on B for a takeover, and a new
 	 * post: the description, a text widget and the additional CSS equal on
 	 * both sites and paired, then changed on B (a new additional CSS is
@@ -528,8 +541,8 @@ final class SyncPlanWithoutWriterTest extends TestCase {
 	/**
 	 * Prüft: (h, T2-5, W2) attachment registered whole by a writer with the
 	 * rules of the plan of the writer of this plugin but shared_paths()
-	 * (AttachmentWriterWithoutSharedPaths), the other kinds by the writers of
-	 * this plugin: the plan of a new post and a new image under it is made
+	 * (AttachmentWriterWithoutSharedPaths), the other kinds as the plugin
+	 * loads them: the plan of a new post and a new image under it is made
 	 * without an error, past the place that asks shared_paths() in plan();
 	 * the image is in it, not locked as attachment:shared_path, and the plan
 	 * has the objects and steps the writers of this plugin give it.
@@ -547,10 +560,7 @@ final class SyncPlanWithoutWriterTest extends TestCase {
 		$args   = self::args( $report, array( $entry, $bild ) );
 		$with   = AB_MCP_Sync_Push::plan( $args );
 		self::assertIsArray( $with, is_wp_error( $with ) ? $with->get_error_message() : '' );
-		AB_MCP_Sync_Writers::reset();
-		foreach ( AB_MCP_Sync_Engine::WRITERS as $kind => $class ) {
-			self::assertTrue( AB_MCP_Sync_Writers::register( $kind, AB_MCP_Sync_Writers::WHOLE, 'attachment' === $kind ? AttachmentWriterWithoutSharedPaths::class : $class ), $kind );
-		}
+		$this->loaded( array( 'attachment' => array( AB_MCP_Sync_Writers::WHOLE => AttachmentWriterWithoutSharedPaths::class ) ) );
 		self::assertSame( array( AB_MCP_Sync_Writers::WHOLE => AttachmentWriterWithoutSharedPaths::class ), AB_MCP_Sync_Writers::all()['attachment'], 'The writer of this test answers for attachment.' );
 		$plan = AB_MCP_Sync_Push::plan( $args );
 		self::assertIsArray( $plan, is_wp_error( $plan ) ? $plan->get_error_message() : '' );
@@ -624,7 +634,8 @@ final class SyncPlanWithoutWriterTest extends TestCase {
 
 	/**
 	 * T7-7 (Zweig 7, T5; r2-A12, Sol HOCH 7, P-T5-1). Prüft: a run of posts
-	 * over wp_site_push after only_post(), its steps check and write done;
+	 * over wp_site_push with the registration as the plugin loads it, its
+	 * steps check and write done;
 	 * then the journals and results of some written steps filled as those of
 	 * an object no writer here writes (a term of category under the id of
 	 * the first post, the additional CSS of the stylesheet tt5, a reference
@@ -656,7 +667,7 @@ final class SyncPlanWithoutWriterTest extends TestCase {
 			$names[ $i ] = 'phase-seven-' . $i;
 			self::post_b( 'post', $names[ $i ] );
 		}
-		self::only_post();
+		$this->loaded();
 		$report  = self::report( self::staged() );
 		$args    = self::args( $report, array_map( static fn( $name ) => self::entry( $report, 'post', 'post', $name ), $names ) );
 		$preview = self::gated( 'wp_site_push', $args );
