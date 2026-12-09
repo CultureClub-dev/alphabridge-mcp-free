@@ -18,6 +18,9 @@
  * the database: its consumer is the refusal of AB_MCP_Change_Lock::take()
  * where another holds the lock, reached with the row written by hand.
  *
+ * The rows whose consumer is a class of the code, which Pro holds, are
+ * driven there (PRO; StoreInputsIntegrationProTest, part 8.5b of the move).
+ *
  * @package AlphaBridge_MCP
  */
 
@@ -34,15 +37,9 @@ use AB_MCP_Store_Budget;
 use AB_MCP_Store_Inputs;
 use AB_MCP_Sync_Backup;
 use AB_MCP_Sync_Canon;
-use AB_MCP_Sync_Code_Ops;
-use AB_MCP_Sync_Code_Package;
-use AB_MCP_Sync_Code_Plan;
-use AB_MCP_Sync_Code_Stage;
-use AB_MCP_Sync_Code_Swap;
 use AB_MCP_Sync_Import;
 use AB_MCP_Sync_Schema;
 use AB_MCP_Test_Seam;
-use AlphaBridge\Tests\SyncCodeOpsTest;
 use AlphaBridge\Tests\WrongForms;
 use PHPUnit\Framework\TestCase;
 use ReflectionMethod;
@@ -52,7 +49,6 @@ use WP_Error;
 require_once __DIR__ . '/support/class-it-store-calls.php';
 require_once AB_MCP_DIR . 'includes/sync/class-sync-backup.php';
 require_once AB_MCP_DIR . 'includes/sync/class-sync-run.php';
-require_once AB_MCP_DIR . 'includes/sync/class-sync-code-stage.php';
 require_once dirname( __DIR__ ) . '/WrongForms.php';
 
 final class StoreInputsTest extends TestCase {
@@ -71,6 +67,9 @@ final class StoreInputsTest extends TestCase {
 		'text'   => 'binding',
 		'bool'   => 'closed',
 	);
+
+	/** The rows of WrongForms::INTEGRATION whose consumer is a class of the code, which Pro holds: driven there (part 8.5b of the move). */
+	private const PRO = array( 'code.index', 'stage.state', 'step.stage', 'site.active_plugins', 'site.theme', 'unit.version' );
 
 	/** @var string|null DOCUMENT_ROOT before the case. */
 	private $docroot_before;
@@ -107,7 +106,7 @@ final class StoreInputsTest extends TestCase {
 	public function testEveryWrongFormOfARowReachesItsConsumerInTheStoreAsUnknown(): void {
 		$red   = array();
 		$count = 0;
-		foreach ( WrongForms::INTEGRATION as $id ) {
+		foreach ( array_diff( WrongForms::INTEGRATION, self::PRO ) as $id ) {
 			self::assertArrayHasKey( $id, AB_MCP_Store_Inputs::TABLE );
 			$this->fresh();
 			$driver = $this->driver( $id );
@@ -624,247 +623,6 @@ final class StoreInputsTest extends TestCase {
 				'written' => null,
 			);
 		}
-		if ( 'code.index' === $id ) {
-			// The index of a package of code in its group of the area in
-			// (Z8b branch 4; Codex round 1, B2): index() and taken() both take
-			// a text not of its form as unknown, and the stage nothing of it.
-			$index = AB_MCP_Sync_Canon::encode(
-				array(
-					'files'  => array(
-						array(
-							'chunks' => array( 0 ),
-							'kind'   => 'plugin',
-							'path'   => 'inc/a.php',
-							'pieces' => 1,
-							'ref'    => 'ab-it-code',
-							'sha256' => str_repeat( 'a', 64 ),
-							'size'   => 3,
-						),
-					),
-					'format' => 'ab-sync-code/1',
-				)
-			);
-			return array(
-				'base'    => $index,
-				'more'    => array(
-					'fixed: a kind of no code'      => str_replace( '"kind":"plugin"', '"kind":"attachment"', $index ),
-					'fixed: no chunk'               => str_replace( '"chunks":[0]', '"chunks":[]', $index ),
-					'fixed: a chunk as text'        => str_replace( '"chunks":[0]', '"chunks":["0"]', $index ),
-					'fixed: a path with ..'         => str_replace( '"path":"inc/a.php"', '"path":"../a.php"', $index ),
-					'fixed: a ref with a slash'     => str_replace( '"ref":"ab-it-code"', '"ref":"ab/it"', $index ),
-					'fixed: pieces not of its size' => str_replace( '"pieces":1', '"pieces":2', $index ),
-					'fixed: another format'         => str_replace( 'ab-sync-code/1', 'ab-sync-media/1', $index ),
-					'fixed: a field more'           => str_replace( '"format":', '"extra":1,"format":', $index ),
-				),
-				'valid'   => array( array( $index, array( 'value', 'taken' ) ) ),
-				'run'     => function ( $value ) {
-					$gid = AB_MCP_Protected_Store::open(
-						'in',
-						array(
-							'declared' => 1048576,
-							'label'    => 'report',
-						)
-					);
-					self::assertIsString( $gid );
-					self::assertIsArray( AB_MCP_Protected_Store::put( 'in', $gid, AB_MCP_Sync_Code_Package::index_name( hash( 'sha256', $value ) ), $value ) );
-					$taken = AB_MCP_Sync_Code_Package::taken( $gid, array( 'purpose' => 'code' ), AB_MCP_Protected_Store::files( 'in', $gid ) );
-					$out   = array( null === AB_MCP_Sync_Code_Package::index( $value ) ? 'unknown' : 'value', is_wp_error( $taken ) ? $taken->get_error_code() : 'taken' );
-					AB_MCP_Protected_Store::remove( 'in', $gid );
-					return $out;
-				},
-				'unknown' => static fn( $got ): bool => array( 'unknown', 'ab_mcp_sync_code_index' ) === $got,
-				'texts'   => true,
-				'written' => null,
-			);
-		}
-		if ( 'stage.state' === $id ) {
-			// The state of a stage in its group of the area stage (Z8b branch
-			// 4; Codex round 1, B2): state_of(), state() through ready() and
-			// complete() take a text not of its form as unknown; never ready.
-			$state = AB_MCP_Sync_Canon::encode(
-				array(
-					'done'    => 1,
-					'format'  => 'ab-code-stage/1',
-					'lint'    => true,
-					'notes'   => array( 'compile_check unavailable: none here.' ),
-					'refusal' => null,
-					'seq'     => 1,
-					'signed'  => str_repeat( 'b', 64 ),
-					'source'  => 'wordpress.org',
-					'state'   => 'ready',
-					'todo'    => array(
-						array(
-							'path'   => 'a.php',
-							'sha256' => str_repeat( 'a', 64 ),
-							'size'   => 3,
-						),
-					),
-					'tree'    => array(
-						'hash' => str_repeat( 'b', 64 ),
-						'name' => 'ab-it-code',
-					),
-					'unit'    => array(
-						'kind' => 'plugin',
-						'ref'  => 'ab-it-code',
-					),
-				)
-			);
-			return array(
-				'base'    => $state,
-				'more'    => array(
-					'fixed: done past the files' => str_replace( '"done":1', '"done":2', $state ),
-					'fixed: ready with a why'    => str_replace( '"refusal":null', '"refusal":{"code":"code:syntax","line":null,"message":"x","path":null}', $state ),
-					'fixed: refused without why' => str_replace( '"state":"ready"', '"state":"refused"', $state ),
-					'fixed: a unit of no code'   => str_replace( '"kind":"plugin"', '"kind":"attachment"', $state ),
-					'fixed: a ref with a slash'  => str_replace( '"ref":"ab-it-code"', '"ref":"a/b"', $state ),
-					'fixed: ready as text 1'     => str_replace( '"state":"ready"', '"state":1', $state ),
-					'fixed: a file as its path'  => str_replace( '{"path":"a.php","sha256":"' . str_repeat( 'a', 64 ) . '","size":3}', '"a.php"', $state ),
-				),
-				'valid'   => array( array( $state, array( true, true, 'ready' ) ) ),
-				'run'     => function ( $value ) {
-					self::run_row( 7, 'open' );
-					$gid = AB_MCP_Protected_Store::open(
-						'stage',
-						array(
-							'run_id' => 7,
-							'label'  => 'code',
-						)
-					);
-					self::assertIsString( $gid );
-					$name = AB_MCP_Sync_Code_Stage::STATE . '0001-' . substr( AB_MCP_Sync_Import::held_name( hash( 'sha256', $value ) ), strlen( AB_MCP_Sync_Import::HELD ) );
-					self::assertIsArray( AB_MCP_Protected_Store::put( 'stage', $gid, $name, $value ) );
-					$hash     = str_repeat( 'b', 64 );
-					// The binding of the base state: run 7, its unit and its signed hash.
-					$bound    = array(
-						'run_id' => 7,
-						'kind'   => 'plugin',
-						'ref'    => 'ab-it-code',
-						'signed' => str_repeat( 'b', 64 ),
-					);
-					$complete = AB_MCP_Sync_Code_Stage::complete( $gid, 'ab-it-code', $hash, array(), $bound );
-					$out      = array(
-						null !== AB_MCP_Sync_Code_Stage::state_of( $value ),
-						null !== AB_MCP_Sync_Code_Stage::ready( $gid, 'ab-it-code', $hash, $bound ),
-						is_wp_error( $complete ) ? $complete->get_error_code() : $complete['state'],
-					);
-					AB_MCP_Protected_Store::remove( 'stage', $gid );
-					return $out;
-				},
-				'unknown' => static fn( $got ): bool => array( false, false, 'code:stage_unknown' ) === $got,
-				'texts'   => true,
-				'written' => null,
-			);
-		}
-		if ( 'step.stage' === $id ) {
-			// The journal of a step that staged a unit (Z8b branch 5): its
-			// consumer is the step that goes on with it (AB_MCP_Sync_Code_Ops::run(),
-			// the check of the stage). A journal not of its form is not known:
-			// nothing is staged or checked on it, the step stays (V19). A step
-			// without a journal (null) is the step that stages; it is left out.
-			$item  = array(
-				'unit'     => SyncCodeOpsTest::unit(),
-				'env'      => SyncCodeOpsTest::code()['env'],
-				'packages' => array(),
-			);
-			$run   = static function ( $value ) use ( $item ) {
-				$got = AB_MCP_Sync_Code_Ops::run( array( 'run_id' => 7 ), array( 'parts' => $value ), $item );
-				return is_wp_error( $got ) ? $got->get_error_code() : $got;
-			};
-			$check = AB_MCP_Sync_Code_Stage::complete(
-				SyncCodeOpsTest::journal()['stage']['gid'],
-				SyncCodeOpsTest::journal()['stage']['name'],
-				SyncCodeOpsTest::journal()['stage']['hash'],
-				$item['env'],
-				array(
-					'run_id' => 7,
-					'kind'   => $item['unit']['kind'],
-					'ref'    => $item['unit']['ref'],
-					'signed' => $item['unit']['staging_hash'],
-				)
-			);
-			self::assertInstanceOf( WP_Error::class, $check, 'No stage of this group: the check of a journal of its form ends at the stage.' );
-			self::assertNotSame( 'ab_mcp_sync_code_journal', $check->get_error_code() );
-			return array(
-				'base'    => SyncCodeOpsTest::journal(),
-				'more'    => array(
-					'fixed: of another unit'  => SyncCodeOpsTest::journal( array(), array( 'ref' => 'other' ) ),
-					'fixed: a swap'           => SyncCodeOpsTest::journal( array(), array( 'op' => 'swap' ) ),
-					'fixed: the files a text' => SyncCodeOpsTest::journal( array( 'files' => '3' ) ),
-				),
-				'valid'   => array( array( SyncCodeOpsTest::journal(), $check->get_error_code() ) ),
-				'run'     => $run,
-				'unknown' => static fn( $got ): bool => 'ab_mcp_sync_code_journal' === $got,
-				'texts'   => false,
-				'written' => static fn( $value ): bool => null === $value,
-			);
-		}
-		if ( 'site.active_plugins' === $id ) {
-			// The row active_plugins unpacked (Z8b branch 5): its consumers
-			// are whether code of a plugin runs (runs(), the release of its
-			// swap in the plan) and its main files that run (active_mains(),
-			// the swap). A row not of its form is not known: never «does not
-			// run», never no main file.
-			global $wpdb;
-			$row = $wpdb->get_var( "SELECT option_value FROM {$wpdb->options} WHERE option_name = 'active_plugins'" );
-			self::assertIsString( $row );
-			return array(
-				'base'    => array( 'ab-it-code/ab-it-code.php', 'hello.php' ),
-				'more'    => array(
-					'fixed: a text'              => 'ab-it-code/ab-it-code.php',
-					'fixed: keys that are texts' => array( 'x' => 'ab-it-code/ab-it-code.php' ),
-				),
-				'valid'   => array(
-					array( array( 'ab-it-code/ab-it-code.php', 'hello.php' ), array( true, array( 'ab-it-code/ab-it-code.php' ) ) ),
-					array( array( 'hello.php' ), array( false, array() ) ),
-					array( array(), array( false, array() ) ),
-				),
-				'run'     => static function ( $value ) use ( $row ) {
-					global $wpdb;
-					$wpdb->update( $wpdb->options, array( 'option_value' => serialize( $value ) ), array( 'option_name' => 'active_plugins' ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- the row as WordPress writes it.
-					try {
-						return array( AB_MCP_Sync_Code_Swap::runs( 'plugin', 'ab-it-code' ), AB_MCP_Sync_Code_Swap::active_mains( 'ab-it-code' ) );
-					} finally {
-						$wpdb->update( $wpdb->options, array( 'option_value' => $row ), array( 'option_name' => 'active_plugins' ) );
-					}
-				},
-				'unknown' => static fn( $got ): bool => array( null, null ) === $got,
-				'texts'   => false,
-				'written' => null,
-			);
-		}
-		if ( 'site.theme' === $id ) {
-			// The rows stylesheet and template (Z8b branch 5): their consumer
-			// is whether code of a theme runs (runs(), the release of its swap).
-			// A row not of its form is not known, never «does not run». A row
-			// holds text: other values are no row.
-			global $wpdb;
-			$rows = array();
-			foreach ( array( 'stylesheet', 'template' ) as $option ) {
-				$rows[ $option ] = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", $option ) );
-				self::assertIsString( $rows[ $option ] );
-			}
-			return array(
-				'base'    => 'ab-it-thema',
-				'more'    => array(),
-				'valid'   => array( array( 'ab-it-thema', true ) ),
-				'run'     => static function ( $value ) use ( $rows ) {
-					global $wpdb;
-					foreach ( $rows as $option => $was ) {
-						$wpdb->update( $wpdb->options, array( 'option_value' => $value ), array( 'option_name' => $option ) );
-					}
-					try {
-						return AB_MCP_Sync_Code_Swap::runs( 'theme', 'ab-it-thema' );
-					} finally {
-						foreach ( $rows as $option => $was ) {
-							$wpdb->update( $wpdb->options, array( 'option_value' => $was ), array( 'option_name' => $option ) );
-						}
-					}
-				},
-				'unknown' => static fn( $got ): bool => null === $got,
-				'texts'   => true,
-				'written' => null,
-			);
-		}
 		if ( 'swap.lock' === $id ) {
 			// The row of the lock for changes (V7): its one consumer is the
 			// refusal of AB_MCP_Change_Lock::take() where another holds the
@@ -906,30 +664,6 @@ final class StoreInputsTest extends TestCase {
 				},
 				'unknown' => static fn( $got ): bool => false === $got,
 				'texts'   => true,
-				'written' => null,
-			);
-		}
-		if ( 'unit.version' === $id ) {
-			// A version of a unit on either site (Z8b branch 5, E9, Z12): its
-			// consumer is the operation of the takeover in the plan of the code
-			// (AB_MCP_Sync_Code_Plan::version_op(), which unit() locks on). A
-			// version not of its form is not known on either side: never the
-			// same, newer or older, the unit is locked.
-			$op = static function ( $staging, $here ) {
-				$got = AB_MCP_Sync_Code_Plan::version_op( $staging, array( 'live' => array( 'version' => $here ) ) );
-				return is_wp_error( $got ) ? $got->get_error_code() : $got;
-			};
-			return array(
-				'base'    => '1.2.0',
-				'more'    => array(
-					'fixed: a number' => 1.2,
-					'fixed: none'     => null,
-					'fixed: a word'   => 'beta',
-				),
-				'valid'   => array( array( '1.2.0', array( 'edit', 'edit' ) ), array( '1.10', array( 'update', 'code:downgrade' ) ) ),
-				'run'     => static fn( $value ) => array( $op( $value, '1.2.0' ), $op( '1.2.0', $value ) ),
-				'unknown' => static fn( $got ): bool => array( 'code:version_unknown', 'code:version_unknown' ) === $got,
-				'texts'   => false,
 				'written' => null,
 			);
 		}
