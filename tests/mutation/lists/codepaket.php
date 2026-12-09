@@ -23,7 +23,7 @@ return array(
 		'file'    => 'includes/sync/class-sync-code-stage.php',
 		'search'  => 'if ( ! is_string( $url ) || ! is_string( $to ) || 0 !== strpos( $url, \'https://\' ) || ! is_int( $max ) || $max < 1 ) {',
 		'replace' => 'if ( ! is_string( $url ) || ! is_string( $to ) || ! is_int( $max ) || $max < 1 ) {',
-		'run'     => $unit( 'SyncCodeStageTest', 'testTheDownloaderRefusesWhatIsNotAWholeZipOfItsLimit' ),
+		'run'     => $unit( 'SyncCodeStageFreeTest', 'testTheDownloaderRefusesWhatIsNotAWholeZipOfItsLimit' ),
 		'expect'  => '/testTheDownloaderRefusesWhatIsNotAWholeZipOfItsLimit/',
 	),
 	array(
@@ -32,7 +32,7 @@ return array(
 		'file'    => 'includes/sync/class-sync-code-stage.php',
 		'search'  => '				\'redirection\'         => 0,',
 		'replace' => '				\'redirection\'         => 3,',
-		'run'     => $unit( 'SyncCodeStageTest', 'testTheDownloaderRefusesWhatIsNotAWholeZipOfItsLimit' ),
+		'run'     => $unit( 'SyncCodeStageFreeTest', 'testTheDownloaderRefusesWhatIsNotAWholeZipOfItsLimit' ),
 		'expect'  => '/testTheDownloaderRefusesWhatIsNotAWholeZipOfItsLimit/',
 	),
 	array(
@@ -41,7 +41,7 @@ return array(
 		'file'    => 'includes/sync/class-sync-code-stage.php',
 		'search'  => '				\'limit_response_size\' => $max + 1,',
 		'replace' => '				\'limit_response_size\' => $max,',
-		'run'     => $unit( 'SyncCodeStageTest', 'testTheDownloaderRefusesWhatIsNotAWholeZipOfItsLimit' ),
+		'run'     => $unit( 'SyncCodeStageFreeTest', 'testTheDownloaderRefusesWhatIsNotAWholeZipOfItsLimit' ),
 		'expect'  => '/testTheDownloaderRefusesWhatIsNotAWholeZipOfItsLimit/',
 	),
 	array(
@@ -50,7 +50,7 @@ return array(
 		'file'    => 'includes/sync/class-sync-code-stage.php',
 		'search'  => 'if ( ! is_int( $size ) || $size < 1 || $size > $max ) {',
 		'replace' => 'if ( ! is_int( $size ) || $size < 1 ) {',
-		'run'     => $unit( 'SyncCodeStageTest', 'testTheDownloaderRefusesWhatIsNotAWholeZipOfItsLimit' ),
+		'run'     => $unit( 'SyncCodeStageFreeTest', 'testTheDownloaderRefusesWhatIsNotAWholeZipOfItsLimit' ),
 		'expect'  => '/testTheDownloaderRefusesWhatIsNotAWholeZipOfItsLimit/',
 	),
 	array(
@@ -59,7 +59,7 @@ return array(
 		'file'    => 'includes/sync/class-sync-code-stage.php',
 		'search'  => '		if ( 200 !== $status ) {',
 		'replace' => '		if ( false ) {',
-		'run'     => $unit( 'SyncCodeStageTest', 'testTheDownloaderRefusesWhatIsNotAWholeZipOfItsLimit' ),
+		'run'     => $unit( 'SyncCodeStageFreeTest', 'testTheDownloaderRefusesWhatIsNotAWholeZipOfItsLimit' ),
 		'expect'  => '/testTheDownloaderRefusesWhatIsNotAWholeZipOfItsLimit/',
 	),
 	array(
@@ -68,7 +68,7 @@ return array(
 		'file'    => 'includes/sync/class-sync-code-stage.php',
 		'search'  => 'if ( "PK\\x03\\x04" !== $head && "PK\\x05\\x06" !== $head ) {',
 		'replace' => 'if ( false ) {',
-		'run'     => $unit( 'SyncCodeStageTest', 'testTheDownloaderRefusesWhatIsNotAWholeZipOfItsLimit' ),
+		'run'     => $unit( 'SyncCodeStageFreeTest', 'testTheDownloaderRefusesWhatIsNotAWholeZipOfItsLimit' ),
 		'expect'  => '/testTheDownloaderRefusesWhatIsNotAWholeZipOfItsLimit/',
 	),
 	array(
@@ -113,9 +113,9 @@ return array(
 		'id'      => 'codepaket/ex-left',
 		'clause'  => 'code_fit(): what does not fit goes to left, the unit over several packages (F43)',
 		'file'    => 'includes/sync/class-sync-export.php',
-		'search'  => '} elseif ( $total + $file[\'size\'] > AB_MCP_Sync_Code_Package::MAX_BYTES || $lines + $pieces > AB_MCP_Sync_Manifest::MAX_OBJECTS ) {',
+		'search'  => '} elseif ( $total + $file[\'size\'] > $max || $lines + $pieces > AB_MCP_Sync_Manifest::MAX_OBJECTS ) {',
 		'replace' => '} elseif ( false ) {',
-		'run'     => $unit( 'SyncCodeStageTest', 'testTheFilesOfAUnitFitAPackageByBytesAndByLinesAndTheRestIsLeft' ),
+		'run'     => $unit( 'SyncCodeStageFreeTest', 'testTheFilesOfAUnitFitAPackageByBytesAndByLinesAndTheRestIsLeft' ),
 		'expect'  => '/testTheFilesOfAUnitFitAPackageByBytesAndByLinesAndTheRestIsLeft/',
 	),
 	array(
@@ -124,7 +124,7 @@ return array(
 		'file'    => 'includes/sync/class-sync-export.php',
 		'search'  => '		$out[\'complete\'] = array() === $out[\'too_large\'] && array() === $out[\'left\'];',
 		'replace' => '		$out[\'complete\'] = true;',
-		'run'     => $unit( 'SyncCodeStageTest', 'testTheFilesOfAUnitFitAPackageByBytesAndByLinesAndTheRestIsLeft' ),
+		'run'     => $unit( 'SyncCodeStageFreeTest', 'testTheFilesOfAUnitFitAPackageByBytesAndByLinesAndTheRestIsLeft' ),
 		'expect'  => '/testTheFilesOfAUnitFitAPackageByBytesAndByLinesAndTheRestIsLeft/',
 	),
 	array(
@@ -135,7 +135,7 @@ return array(
 				return $host;',
 		'replace' => '			if ( false ) {
 				return $host;',
-		'run'     => $unit( 'SyncCodeStageTest', 'testTheHostOfAUnitIsAnotherOneWhereAnyMainFileNamesOne' ),
+		'run'     => $unit( 'SyncCodeStageFreeTest', 'testTheHostOfAUnitIsAnotherOneWhereAnyMainFileNamesOne' ),
 		'expect'  => '/testTheHostOfAUnitIsAnotherOneWhereAnyMainFileNamesOne/',
 	),
 	array(
@@ -153,7 +153,7 @@ return array(
 		'file'    => 'includes/sync/class-sync-env.php',
 		'search'  => '		return self::name( strtolower( $host ) );',
 		'replace' => '		return self::name( strtolower( $uri ) );',
-		'run'     => $unit( 'SyncCodeStageTest', 'testTheHostOfAUnitIsAnotherOneWhereAnyMainFileNamesOne' ),
+		'run'     => $unit( 'SyncCodeStageFreeTest', 'testTheHostOfAUnitIsAnotherOneWhereAnyMainFileNamesOne' ),
 		'expect'  => '/testTheHostOfAUnitIsAnotherOneWhereAnyMainFileNamesOne/',
 	),
 	array(
@@ -291,7 +291,7 @@ return array(
 		'file'    => 'includes/sync/class-sync-env.php',
 		'search'  => '		if ( ! isset( $ctx[\'uris\'] ) || array() !== array_diff_key( array_flip( $files ), $ctx[\'uris\'] ) ) {',
 		'replace' => '		if ( ! isset( $ctx[\'uris\'] ) ) {',
-		'run'     => $unit( 'SyncCodeStageTest', 'testTheHostOfAUnitIsAnotherOneWhereAnyMainFileNamesOne' ),
+		'run'     => $unit( 'SyncCodeStageFreeTest', 'testTheHostOfAUnitIsAnotherOneWhereAnyMainFileNamesOne' ),
 		'expect'  => '/testTheHostOfAUnitIsAnotherOneWhereAnyMainFileNamesOne/',
 	),
 	array(
@@ -300,7 +300,7 @@ return array(
 		'file'    => 'includes/sync/class-sync-env.php',
 		'search'  => '			$host  = false === $first ? $uri : $first;',
 		'replace' => '			$host  = false === $first ? \'\' : $first;',
-		'run'     => $unit( 'SyncCodeStageTest', 'testTheHostOfAUnitIsAnotherOneWhereAnyMainFileNamesOne' ),
+		'run'     => $unit( 'SyncCodeStageFreeTest', 'testTheHostOfAUnitIsAnotherOneWhereAnyMainFileNamesOne' ),
 		'expect'  => '/testTheHostOfAUnitIsAnotherOneWhereAnyMainFileNamesOne/',
 	),
 	array(

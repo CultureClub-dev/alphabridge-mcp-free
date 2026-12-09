@@ -159,7 +159,8 @@ final class SyncPackersTest extends TestCase {
 	 * Prüft: without a packer for code, wp_site_export with purpose=code
 	 * refuses at its first call with the code of no packer, whose text names
 	 * the packer missing for packages of code; nothing is in the store, the
-	 * unit is not read.
+	 * unit is not read. The refusal of no packer comes before any argument
+	 * is read: a call that names no report and no unit gets it as well.
 	 * Sonst: Free alone would make a package of code it cannot make, or end
 	 * with an error of PHP, or refuse with a sentence of another frame (Z3,
 	 * G11 (f)).
@@ -176,6 +177,8 @@ final class SyncPackersTest extends TestCase {
 		self::assertStringContainsString( 'packages of code', $got->get_error_message(), 'The refusal names the packer missing for the purpose.' );
 		self::assertSame( $queries, count( $GLOBALS['wpdb']->queries ), 'Nothing stored: the store is not asked.' );
 		self::assertSame( array(), $this->files->calls, 'The unit is not read.' );
+		$bare = self::make( array() );
+		self::assertSame( 'ab_mcp_sync_packer_none', $bare instanceof WP_Error ? $bare->get_error_code() : $bare, 'The refusal of no packer comes before the arguments are read (a call without report_hash and refs).' );
 	}
 
 	/**

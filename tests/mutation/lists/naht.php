@@ -119,6 +119,14 @@
  * by SyncPlanLockTest with the class of this plugin registered for a type
  * of Pro).
  *
+ * Part 8.2a of the move to Pro (the entrance for the purposes of a package,
+ * AB_MCP_Sync_Packers): make() refuses a package of code without the packer
+ * of code at its first call, before its arguments are read
+ * (g82-ohne-packer, T8.2-1); code_fit() fits the files by MAX_BYTES of the
+ * packer, not by a size of the export (g82-fit-packer, T8.2-3); register()
+ * refuses a class that lacks a term of the contract (g82-vertrag, T8.2-4);
+ * each held by SyncPackersTest.
+ *
  * Held by the unit suite (SyncWritersTest, SyncWriterOfTest, SyncPlanLockTest,
  * SyncPlanRulesTest, SyncRunTest), n-nc-854 by the integration suite (SyncContentTest),
  * n-nc-539 and n-nc-545 as well (SyncMediaTest). n-nc-1197 by U4
@@ -146,12 +154,15 @@ $oft  = static fn( string $test ): array => array( 'vendor/bin/phpunit', '--no-p
 $plt  = static fn( string $test ): array => array( 'vendor/bin/phpunit', '--no-progress', '--filter', '/[^A-Za-z0-9_]SyncPlanLockTest::' . $test . '( |$)/' );
 $srt  = static fn( string $test ): array => array( 'vendor/bin/phpunit', '--no-progress', '--filter', '/[^A-Za-z0-9_]SyncRunTest::' . $test . '( |$)/' );
 $sel  = static fn( string $test ): array => array( 'vendor/bin/phpunit', '--no-progress', '--filter', '/[^A-Za-z0-9_]SyncEntranceLoadTest::' . $test . '( |$)/' );
+$spk  = static fn( string $test ): array => array( 'vendor/bin/phpunit', '--no-progress', '--filter', '/[^A-Za-z0-9_]SyncPackersTest::' . $test . '( |$)/' );
 
 $sw = 'includes/sync/class-sync-writers.php';
 $en = 'includes/sync/class-sync-engine.php';
 $pu = 'includes/sync/class-sync-push.php';
 $rv = 'includes/sync/class-sync-revert.php';
 $pw = 'includes/sync/class-sync-post-writer.php';
+$ex = 'includes/sync/class-sync-export.php';
+$pk = 'includes/sync/class-sync-packers.php';
 
 return array(
 	array(
@@ -630,5 +641,32 @@ return array(
 		'replace' => "\t\tif ( null !== self::hook_breach( 'type_post_write', \$extra ) ) {",
 		'run'     => $plt( 'testPhaseSevenOfTheClassOfThisPluginEmptiesTheWholeSiteAfterATypeItDoesNotWrite' ),
 		'expect'  => '/testPhaseSevenOfTheClassOfThisPluginEmptiesTheWholeSiteAfterATypeItDoesNotWrite/',
+	),
+	array(
+		'id'      => 'naht/g82-ohne-packer',
+		'clause'  => 'make(): without the packer of code a package of code is refused at its first call with the refusal of no packer, before its arguments are read (V8-2, T8.2-1, part 8.2a of the move)',
+		'file'    => $ex,
+		'search'  => "\t\t\tif ( is_wp_error( \$packer ) ) {\n\t\t\t\treturn \$packer;",
+		'replace' => "\t\t\tif ( false ) {\n\t\t\t\treturn \$packer;",
+		'run'     => $spk( 'testWithoutAPackerAPackageOfCodeIsRefusedAtItsFirstCallAndNothingIsStored' ),
+		'expect'  => '/testWithoutAPackerAPackageOfCodeIsRefusedAtItsFirstCallAndNothingIsStored/',
+	),
+	array(
+		'id'      => 'naht/g82-fit-packer',
+		'clause'  => 'code_fit(): the files of a unit fit a package by MAX_BYTES of the packer of code, not by a size of the export (V8-2, T8.2-3, part 8.2a of the move)',
+		'file'    => $ex,
+		'search'  => "\t\t\$max = AB_MCP_Sync_Packers::answer( 'code', \$packer, 'MAX_BYTES' );",
+		'replace' => "\t\t\$max = AB_MCP_Sync_Media_Package::MAX_BYTES;",
+		'run'     => $spk( 'testThePackerOfCodeIsAskedForTheUnitThePathsAndTheBytes' ),
+		'expect'  => '/testThePackerOfCodeIsAskedForTheUnitThePathsAndTheBytes/',
+	),
+	array(
+		'id'      => 'naht/g82-vertrag',
+		'clause'  => 'register(): a class that lacks a term of the contract of a packer is refused, nothing registered (V8-2, T8.2-4, part 8.2a of the move)',
+		'file'    => $pk,
+		'search'  => "\t\tif ( null !== \$missing ) {",
+		'replace' => "\t\tif ( false ) {",
+		'run'     => $spk( 'testARegistrationWithoutATermOfTheContractOrASecondOneOfThePurposeIsRefusedAndTheFirstStays' ),
+		'expect'  => '/testARegistrationWithoutATermOfTheContractOrASecondOneOfThePurposeIsRefusedAndTheFirstStays/',
 	),
 );
