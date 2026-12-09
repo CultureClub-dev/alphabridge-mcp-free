@@ -30,6 +30,13 @@
  * - (e) both places empty, a new post of B goes over as with them: plan()
  *   gives the same plan (but for the resources it measures), the run checks,
  *   writes and closes as done, the post is on A (B1 of Fable-P4 after T4).
+ * - (f) T8.1-7: a write step failed and the next skipped, then an entrance
+ *   of the engine outside its contract given (a class with counts() alone,
+ *   or a whole class whose counts() gives no bool): the check closes the
+ *   run with findings, never as done (Codex round 8.1, 1).
+ * - (g) T8.1-8: without the entrance of the planning, accept with a post
+ *   chosen in select is refused with ab_mcp_sync_push_selection, as before
+ *   the move (Codex round 8.1, 5).
  *
  * In (a) and (c) as well: the name of a class that is not loaded leaves the
  * place empty, and the case answers as without the entrance (B4).
@@ -70,6 +77,7 @@ use AB_MCP_Sync_Run;
 use AB_MCP_Sync_Schema;
 use AB_MCP_Tool_Registry;
 use AB_MCP_Tools_Staging;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use ReflectionMethod;
 use ReflectionProperty;
@@ -693,5 +701,97 @@ final class SyncCodeWithoutEntranceTest extends TestCase {
 		);
 		self::assertCount( 1, $on_a );
 		self::assertSame( array( 'Tips', 'Text.', 'publish' ), array( $on_a[0]['post_title'], $on_a[0]['post_content'], $on_a[0]['post_status'] ), 'The post on A as on B.' );
+	}
+
+	/** The entrances of the engine outside its contract that T8.1-7 gives. */
+	public static function outside(): array {
+		return array(
+			'a class with counts() alone'            => array( SyncCodeTrialCountsAlone::class ),
+			'a whole class, counts() gives no bool' => array( SyncCodeTrialCountsNoBool::class ),
+		);
+	}
+
+	/**
+	 * Prüft: (f) T8.1-7. A run of two new posts of B, planned and confirmed
+	 * with both places empty, its check step done; then its first write step
+	 * failed and the second skipped (as a stage and the swap after it), and
+	 * admit_code() of the engine given a class outside its contract: one with
+	 * counts() alone (no item(), run(), finding()), or a whole class whose
+	 * counts() gives no bool. The check closes the run with findings, and both
+	 * steps are among them.
+	 * Sonst: the engine takes a class its reader cannot call whole, or reads
+	 * an answer of counts() that is no bool as no step to check, and a run
+	 * with a failed and a skipped step closes as done (Codex round 8.1, 1).
+	 */
+	#[DataProvider( 'outside' )]
+	public function testAFailedAndASkippedStepAreFindingsWithAnEntranceOfTheEngineOutsideItsContract( string $class ): void {
+		self::paired();
+		self::post_b( 'first' );
+		self::post_b( 'second' );
+		$report = self::report();
+		$args   = self::objects( $report, array( self::entry( $report, 'post', 'first' ), self::entry( $report, 'post', 'second' ) ) );
+		AB_MCP_Sync_Engine::admit_code( null );
+		AB_MCP_Sync_Push::admit_code( null );
+		$preview = self::gated( 'wp_site_push', $args );
+		self::assertIsArray( $preview, is_wp_error( $preview ) ? $preview->get_error_code() . ': ' . $preview->get_error_message() : '' );
+		$run = self::gated( 'wp_site_push', $args + array( 'confirm_token' => $preview['confirm_token'] ) );
+		self::assertIsArray( $run, is_wp_error( $run ) ? $run->get_error_code() . ': ' . $run->get_error_message() : '' );
+		$run_id = (int) $run['run_id'];
+		self::assertSame( 'done', self::next( $run_id )['step']['state'], 'The check of the run.' );
+		self::assertTrue( AB_MCP_Sync_Run::update_step( $run_id, 2, array( 'state' => 'failed', 'result' => array( 'message' => 'Not written.' ) ), 'planned' ) );
+		self::assertTrue( AB_MCP_Sync_Run::update_step( $run_id, 3, array( 'state' => 'skipped', 'result' => array( 'message' => 'Skipped: waits for step 2, which is failed.' ) ), 'planned' ) );
+		AB_MCP_Sync_Engine::admit_code( $class );
+		$closed = self::closed( $run_id );
+		self::assertSame( 'closed_findings', $closed['state'], 'The run with a failed and a skipped step closes with findings.' );
+		$found = self::findings( $run_id );
+		self::assertTrue( isset( $found[2], $found[3] ), 'The failed and the skipped step are findings: ' . (string) json_encode( $found ) );
+	}
+
+	/**
+	 * Prüft: (g) T8.1-8. Without the entrance of the planning, a plan of a new
+	 * post of B with the same entry in select and in accept is refused with
+	 * ab_mcp_sync_push_selection and the text it had before the move (accept
+	 * names entries, but the selection names no plugin and no theme); no run
+	 * is made.
+	 * Sonst: accept, which releases the swap of a unit of code, is dropped
+	 * without a word where the planning of the code is not here, and the run
+	 * of the contents is planned as if it were not given (Codex round 8.1, 5).
+	 */
+	public function testWithoutTheEntranceOfThePlanningAcceptIsRefusedAsBeforeTheMove(): void {
+		self::paired();
+		self::post_b( 'tips' );
+		$report = self::report();
+		$entry  = self::entry( $report, 'post', 'tips' );
+		$args   = self::objects( $report, array( $entry ) );
+		AB_MCP_Sync_Engine::admit_code( null );
+		AB_MCP_Sync_Push::admit_code( null );
+		$refused = AB_MCP_Sync_Push::plan( $args + array( 'accept' => array( (int) $entry['n'] ) ) );
+		self::assertStringContainsString( 'accept names entries, but the selection names no plugin and no theme', self::refused( $refused, 'ab_mcp_sync_push_selection' ) );
+		self::assertNull( AB_MCP_Sync_Run::open_run(), 'No run is made.' );
+	}
+}
+
+/** T8.1-7: a class with counts() alone, which gives no answer. */
+final class SyncCodeTrialCountsAlone {
+	public static function counts( array $run, array $step ) {
+	}
+}
+
+/** T8.1-7: a class with the four methods of the engine, whose counts() gives no bool. */
+final class SyncCodeTrialCountsNoBool {
+	public static function item( array $plan, $seq ) {
+		return null;
+	}
+
+	public static function counts( array $run, array $step ) {
+		return null;
+	}
+
+	public static function run( array $run, array $step, $unit ) {
+		return new WP_Error( 'trial', 'trial' );
+	}
+
+	public static function finding( array $one, $unit, $until ) {
+		return null;
 	}
 }

@@ -119,12 +119,16 @@ final class AB_MCP_Sync_Revert {
 
 	/**
 	 * Put the entrance of the way back of the code, or take it away (null):
-	 * the callable of the operations of the code in Pro, nothing else.
+	 * the callable of the operations of the code in Pro, nothing else. Only
+	 * a call of a loaded class and a method of it, public and static
+	 * (array( class, method ), as code() calls it), takes the place; a
+	 * function, a Closure or anything else leaves it empty (Codex round 8.1, 3).
 	 *
-	 * @param callable|null $entrance The entrance.
+	 * @param array|null $entrance The entrance.
 	 */
 	public static function admit( $entrance ) {
-		self::$entrance = is_callable( $entrance ) ? $entrance : null;
+		$call           = is_array( $entrance ) && array( 0, 1 ) === array_keys( $entrance ) && is_string( $entrance[0] ) && is_string( $entrance[1] );
+		self::$entrance = $call && method_exists( $entrance[0], $entrance[1] ) && is_callable( $entrance ) ? $entrance : null;
 	}
 
 	/**
@@ -882,6 +886,14 @@ final class AB_MCP_Sync_Revert {
 	 * @return array|WP_Error As plan() returns it, with same_run true and no items.
 	 */
 	private static function continuation( array $run, array $steps, $print, $source ) {
+		// Without the entrance the plan of the run that wrote and the place
+		// are asked once before the steps: a way back of the code stays
+		// interrupted, also where no step of it is left planned or begun
+		// (Codex round 8.1, 4; BA8 8.1a, error way (5)).
+		$way = null === self::$entrance ? self::code( 'continue', $run, array() ) : null;
+		if ( is_wp_error( $way ) ) {
+			return $way;
+		}
 		$shown   = array();
 		$live    = array();
 		$state   = array();

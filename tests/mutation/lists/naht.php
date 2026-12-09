@@ -29,7 +29,8 @@
  * goes on (n-inhalte-ohne-platz, held by I4 (e)); begin() binds a plan of the
  * code only through the place of the planning (n-begin-bind-fest, held by I4
  * (a)); admit_code() puts only a class that is loaded, in the engine
- * (n-platz-engine-wert) and in Push (n-platz-push-wert), both held by T8.1-3
+ * (n-platz-engine-wert) and in Push (n-platz-push-wert), admit() only a call
+ * of a loaded class in the way back (n-platz-rueckweg-wert), all held by T8.1-3
  * in SyncEntranceLoadTest since part 8.1 of the move to Pro. T5 part 3: row_now() gives 'unread' for a kind without a
  * writer, so the plan of a way back reads no row through a writer it
  * lacks (n-zeile-jetzt, held by I2 (a) in SyncWayBackWithoutWriterTest),
@@ -328,7 +329,7 @@ return array(
 		'id'      => 'naht/n-platz-engine-wert',
 		'clause'  => 'admit_code() of the engine: only a class that is loaded takes the place',
 		'file'    => $en,
-		'search'  => 'self::$code = is_string( $code ) && class_exists( $code ) ? $code : null;',
+		'search'  => 'self::$code = $whole ? $code : null;',
 		'replace' => 'self::$code = is_string( $code ) ? $code : null;',
 		'run'     => $sel( 'testAnEntranceThatIsNotLoadedOrNoCallableLeavesItsPlaceEmptyAndTheCoreAnswersAsWithoutIt' ),
 		'expect'  => '/testAnEntranceThatIsNotLoadedOrNoCallableLeavesItsPlaceEmptyAndTheCoreAnswersAsWithoutIt/',
@@ -337,8 +338,17 @@ return array(
 		'id'      => 'naht/n-platz-push-wert',
 		'clause'  => 'admit_code() of Push: only a class that is loaded takes the place of the planning',
 		'file'    => $pu,
-		'search'  => 'self::$code = is_string( $code ) && class_exists( $code ) ? $code : null;',
+		'search'  => 'self::$code = $whole ? $code : null;',
 		'replace' => 'self::$code = is_string( $code ) ? $code : null;',
+		'run'     => $sel( 'testAnEntranceThatIsNotLoadedOrNoCallableLeavesItsPlaceEmptyAndTheCoreAnswersAsWithoutIt' ),
+		'expect'  => '/testAnEntranceThatIsNotLoadedOrNoCallableLeavesItsPlaceEmptyAndTheCoreAnswersAsWithoutIt/',
+	),
+	array(
+		'id'      => 'naht/n-platz-rueckweg-wert',
+		'clause'  => 'admit() of the way back: only a call of a loaded class and a method of it takes the place',
+		'file'    => $rv,
+		'search'  => 'self::$entrance = $call && method_exists( $entrance[0], $entrance[1] ) && is_callable( $entrance ) ? $entrance : null;',
+		'replace' => 'self::$entrance = $entrance;',
 		'run'     => $sel( 'testAnEntranceThatIsNotLoadedOrNoCallableLeavesItsPlaceEmptyAndTheCoreAnswersAsWithoutIt' ),
 		'expect'  => '/testAnEntranceThatIsNotLoadedOrNoCallableLeavesItsPlaceEmptyAndTheCoreAnswersAsWithoutIt/',
 	),

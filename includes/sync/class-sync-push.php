@@ -361,6 +361,11 @@ final class AB_MCP_Sync_Push {
 		if ( null !== $code ) {
 			return $code;
 		}
+		// accept with no plan of the code (its place empty): refused as
+		// before the move, where of() refused it (Codex round 8.1, 5).
+		if ( isset( $selection['accept'] ) ) {
+			return self::selection( __( 'accept names entries, but the selection names no plugin and no theme: accept releases the swap of a unit of code whose code runs on this site, by the number of its entry in select. Leave accept out, or select the unit.', 'alphabridge-mcp' ) );
+		}
 		// The staging lines of the report (their hashes bind the packages of
 		// objects to what the report compared).
 		$staging = AB_MCP_Sync_Report::packages( $found['head']['packages'] );
@@ -936,12 +941,19 @@ final class AB_MCP_Sync_Push {
 
 	/**
 	 * Put the entrance of the planning of the code, or take it away (null):
-	 * the class of the plan of the code in Pro, nothing else.
+	 * the class of the plan of the code in Pro, nothing else. Only a loaded
+	 * class with every method code_plan() calls (of(), step(), shown(),
+	 * bind()), each public and static, takes the place; anything else leaves
+	 * it empty (Codex round 8.1, 2).
 	 *
 	 * @param string|null $code The name of the class.
 	 */
 	public static function admit_code( $code ) {
-		self::$code = is_string( $code ) && class_exists( $code ) ? $code : null;
+		$whole = is_string( $code );
+		foreach ( array( 'of', 'step', 'shown', 'bind' ) as $method ) {
+			$whole = $whole && method_exists( $code, $method ) && is_callable( array( $code, $method ) );
+		}
+		self::$code = $whole ? $code : null;
 	}
 
 	/**

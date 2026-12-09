@@ -10,7 +10,12 @@
  * places empty and loads none of the four files (T8.1-2); each entrance
  * takes only what it can call, so a name of a class that is not loaded or a
  * value that is no callable leaves its place empty, and the core answers as
- * without the entrance (T8.1-3). The core without them in a run is tested by
+ * without the entrance (T8.1-3). Each entrance takes only its whole contract
+ * (T8.1-5): the engine and Push a loaded class with every method their
+ * readers call, public and static; the way back a call of a class and a
+ * method, never a function or a Closure. Without the entrance a way back of
+ * the code stays interrupted, also where its last step is done (T8.1-6).
+ * The core without them in a run is tested by
  * tests/integration/SyncCodeWithoutEntranceTest.php.
  *
  * @package AlphaBridge_MCP
@@ -118,5 +123,120 @@ final class SyncEntranceLoadTest extends TestCase {
 			$push->setValue( null, $was[1] );
 			$back->setValue( null, $was[2] );
 		}
+	}
+
+	/** The name of the class each case of T8.1-5 defines in its process. */
+	private const TRIAL = 'AB_MCP_Sync_Code_Trial';
+
+	/**
+	 * Each entrance with a value outside its contract (the place stays
+	 * empty) and with one inside it (the place takes it): the class of the
+	 * entrance, its place, the methods of the class the case defines, the
+	 * value given (PHP), what the place holds then.
+	 */
+	public static function contracts(): array {
+		$whole = array(
+			'AB_MCP_Sync_Engine' => array( 'item', 'counts', 'run', 'finding' ),
+			'AB_MCP_Sync_Push'   => array( 'of', 'step', 'shown', 'bind' ),
+		);
+		$out   = array();
+		foreach ( $whole as $class => $methods ) {
+			$name = 'AB_MCP_Sync_Engine' === $class ? 'the engine' : 'push';
+			foreach ( $methods as $gone ) {
+				$out[ "$name, a class without $gone" ] = array( $class, 'code', array_values( array_diff( $methods, array( $gone ) ) ), "admit_code( '" . self::TRIAL . "' )", null );
+			}
+			$out[ "$name, a class with the four" ] = array( $class, 'code', $methods, "admit_code( '" . self::TRIAL . "' )", self::TRIAL );
+		}
+		$out['the way back, a function'] = array( 'AB_MCP_Sync_Revert', 'entrance', array( 'back' ), "admit( 'strlen' )", null );
+		$out['the way back, a Closure']  = array( 'AB_MCP_Sync_Revert', 'entrance', array( 'back' ), 'admit( static fn() => null )', null );
+		$out['the way back, a method']   = array( 'AB_MCP_Sync_Revert', 'entrance', array( 'back' ), "admit( array( '" . self::TRIAL . "', 'back' ) )", array( self::TRIAL, 'back' ) );
+		return $out;
+	}
+
+	/**
+	 * T8.1-5.
+	 * Prüft: in a process of its own, after the files of the three
+	 * entrances, admit_code() of the engine takes a loaded class only with
+	 * item(), counts(), run() and finding(), admit_code() of Push only with
+	 * of(), step(), shown() and bind(), each public and static (the methods
+	 * their readers call), and admit() of the way back takes a call of a
+	 * class and a static method, never a function such as strlen or a
+	 * Closure; outside the contract the place stays empty, inside it the
+	 * place holds what was given.
+	 * Sonst: a place would hold a class without a method its reader calls
+	 * or a call with another signature, and a step of a run of the code
+	 * would end with an error of PHP, or a check without the steps the
+	 * class does not count would close as done (Codex round 8.1, 1 to 3).
+	 */
+	#[DataProvider( 'contracts' )]
+	public function testAnEntranceOutsideItsContractLeavesItsPlaceEmpty( string $class, string $field, array $methods, string $given, $held ): void {
+		$root  = dirname( __DIR__ );
+		$code  = 'require ' . var_export( $root . '/tests/bootstrap.php', true ) . ';'
+			. ' foreach ( ' . var_export( self::ENTRANCES, true ) . ' as $f ) { require_once ' . var_export( $root . '/', true ) . ' . $f; }'
+			. ' final class ' . self::TRIAL . ' {' . implode( '', array_map( static fn( $m ) => " public static function $m() {}", $methods ) ) . ' }'
+			. " $class::$given;"
+			. ' $place = ( new ReflectionProperty( ' . var_export( $class, true ) . ', ' . var_export( $field, true ) . ' ) )->getValue();'
+			. ' echo json_encode( $place instanceof Closure ? "a Closure" : $place );';
+		$lines = array();
+		exec( escapeshellarg( PHP_BINARY ) . ' -r ' . escapeshellarg( $code ) . ' 2>&1', $lines, $status );
+		self::assertSame( 0, $status, 'The process that gives the entrance its value ended with an error of PHP: ' . str_replace( $root, '', implode( "\n", $lines ) ) );
+		self::assertSame( $held, json_decode( implode( "\n", $lines ), true ), "$class::$given: the place holds what its contract takes, else nothing." );
+	}
+
+	/**
+	 * T8.1-6.
+	 * Prüft: without the entrance of the way back, continuation() of an
+	 * interrupted way back of a run of the code whose last step of the way
+	 * back is done already (no step planned or begun is left) refuses with
+	 * ab_mcp_sync_revert_code, so the run is not led on and stays
+	 * interrupted; the same state of a run of the contents goes on as before.
+	 * Sonst: the plan of the continuation skips the done step before it asks
+	 * the entrance, and its confirmation moves a run of the code on to
+	 * reverting and closed_reverted in Free alone (Codex round 8.1, 4; BA8
+	 * 8.1a, error way (5)).
+	 */
+	public function testAWayBackOfTheCodeWhoseLastStepIsDoneStaysInterruptedWithoutTheEntrance(): void {
+		$root = dirname( __DIR__ );
+		foreach ( self::ENTRANCES as $file ) {
+			require_once $root . '/' . $file;
+		}
+		// The refusal names the folder of the marks of the protected store,
+		// read through $wpdb: the one of the unit tests of the takeover.
+		require_once __DIR__ . '/sync-stubs.php';
+		$db    = $GLOBALS['wpdb'] ?? null;
+		$back  = new \ReflectionProperty( 'AB_MCP_Sync_Revert', 'entrance' );
+		$was   = $back->getValue();
+		$on    = new \ReflectionMethod( 'AB_MCP_Sync_Revert', 'continuation' );
+		$run   = array(
+			'run_id' => 7,
+			'type'   => 'push',
+			'state'  => 'interrupted',
+			'plan'   => array( 'code' => array() ),
+		);
+		$steps = array(
+			array(
+				'seq'    => 4,
+				'op'     => 'revert',
+				'state'  => 'done',
+				'parts'  => array(
+					'forward_seq' => 3,
+					'forward_run' => 7,
+				),
+				'result' => null,
+			),
+		);
+		try {
+			$GLOBALS['wpdb'] = new \AbTestSyncWpdb();
+			$back->setValue( null, null );
+			$code     = $on->invoke( null, $run, $steps, 'print', 'source' );
+			$contents = $on->invoke( null, array( 'plan' => array( 'objects' => array() ) ) + $run, $steps, 'print', 'source' );
+		} finally {
+			$back->setValue( null, $was );
+			$GLOBALS['wpdb'] = $db;
+		}
+		self::assertInstanceOf( \WP_Error::class, $code, 'Without the entrance the way back of the code is not led on, also where its last step is done.' );
+		self::assertSame( 'ab_mcp_sync_revert_code', $code->get_error_code() );
+		self::assertIsArray( $contents, 'The way back of a run of the contents goes on as before.' );
+		self::assertTrue( $contents['same_run'] );
 	}
 }

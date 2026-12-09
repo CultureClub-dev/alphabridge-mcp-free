@@ -153,6 +153,14 @@ final class AB_MCP_Sync_Engine {
 	private static $code = null;
 
 	/**
+	 * The findings of one check of a run (run_verify()) for the steps whose
+	 * counts() of the entrance gave no bool, by step (code_counts()).
+	 *
+	 * @var array<int,string>
+	 */
+	private static $said = array();
+
+	/**
 	 * The write side of each kind a run writes (contract A; branch 9): the
 	 * class whose static methods prepare, check, write, read back and put
 	 * back one object of the kind, with the same names for every kind
@@ -1020,11 +1028,18 @@ final class AB_MCP_Sync_Engine {
 	/**
 	 * Put the entrance of the forward way of the code, or take it away
 	 * (null): the class of the operations of the code in Pro, nothing else.
+	 * Only a loaded class with every method the readers call (item(),
+	 * counts(), run(), finding()), each public and static, takes the place;
+	 * anything else leaves it empty (Codex round 8.1, 1).
 	 *
 	 * @param string|null $code The name of the class.
 	 */
 	public static function admit_code( $code ) {
-		self::$code = is_string( $code ) && class_exists( $code ) ? $code : null;
+		$whole = is_string( $code );
+		foreach ( array( 'item', 'counts', 'run', 'finding' ) as $method ) {
+			$whole = $whole && method_exists( $code, $method ) && is_callable( array( $code, $method ) );
+		}
+		self::$code = $whole ? $code : null;
 	}
 
 	/**
@@ -1051,6 +1066,10 @@ final class AB_MCP_Sync_Engine {
 
 	/**
 	 * run_verify(): counts() of the entrance, else each write step (D5 of the seam).
+	 * An answer of counts() that is no bool is a finding of the check, never
+	 * a step left out: the step is checked, and its finding is the text the
+	 * core has without the entrance, kept in $said for run_verify() (Codex
+	 * round 8.1, 1).
 	 *
 	 * @param array $run The run.
 	 * @param array $one A step of it.
@@ -1058,7 +1077,12 @@ final class AB_MCP_Sync_Engine {
 	 */
 	private static function code_counts( array $run, array $one ) {
 		if ( null !== self::$code ) {
-			return call_user_func( array( self::$code, 'counts' ), $run, $one );
+			$counts = call_user_func( array( self::$code, 'counts' ), $run, $one );
+			if ( ! is_bool( $counts ) ) {
+				/* translators: %s: kind of the object, as the tools name it (post, term, …). */
+				self::$said[ (int) $one['seq'] ] = sprintf( __( 'No step of this version writes the kind %s.', 'alphabridge-mcp' ), 'code' );
+			}
+			return false !== $counts;
 		}
 		return 'write' === $one['op'];
 	}
@@ -2745,6 +2769,7 @@ final class AB_MCP_Sync_Engine {
 		);
 		$writes = array();
 		$last   = array();
+		self::$said = array();
 		foreach ( $steps as $one ) {
 			if ( self::code_counts( $run, $one ) ) {
 				$writes[] = $one;
@@ -2756,6 +2781,7 @@ final class AB_MCP_Sync_Engine {
 				}
 			}
 		}
+		$said   = self::$said;
 		$worked = false;
 		$left   = static function () use ( $started ) {
 			return self::$work - ( self::now() - $started );
@@ -2772,8 +2798,14 @@ final class AB_MCP_Sync_Engine {
 				// A step of the code whose unit is not read whole within the
 				// rest of this call (not its first work) is read by the next
 				// call (null; G3 of GitHub Codex on #155, GRENZEN-CODE.md).
-				$one  = $writes[ $i ];
-				$seen = $worked && $left() <= 0 ? null : self::written( $run, $one, $last, $ctx, $worked ? $started + self::$work : null );
+				$one = $writes[ $i ];
+				if ( isset( $said[ (int) $one['seq'] ] ) ) {
+					// counts() of the entrance gave no bool: a finding, never
+					// asked of the entrance again (Codex round 8.1, 1).
+					$seen = array( 0, array( 'seq' => (int) $one['seq'], 'message' => $said[ (int) $one['seq'] ] ) );
+				} else {
+					$seen = $worked && $left() <= 0 ? null : self::written( $run, $one, $last, $ctx, $worked ? $started + self::$work : null );
+				}
 				if ( null === $seen ) {
 					$result['cursor'] = $i;
 					/* translators: 1: written objects checked so far, 2: all written objects. */
