@@ -1212,7 +1212,7 @@ final class AB_MCP_Protected_Store {
 	 * kept as the stop of the deadline (halt()): a reader under a deadline
 	 * never starts the decision and its self-check (proof()), which no
 	 * deadline interrupts. The caller decides it before its deadline
-	 * (AB_MCP_Sync_Code_Swap::checked()); the fresh admission (admitted())
+	 * (checked() of the swap of the code in Pro); the fresh admission (admitted())
 	 * stays.
 	 *
 	 * @param mixed|null $deadline Null, or a deadline.

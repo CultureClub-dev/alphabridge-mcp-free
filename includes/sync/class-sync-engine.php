@@ -142,8 +142,8 @@ final class AB_MCP_Sync_Engine {
 
 	/**
 	 * The one entrance of the forward way of the code (Z8b branch 5; D5 of
-	 * the seam): the name of the class AB_MCP_Sync_Code_Ops puts here as its
-	 * file loads (admit_code()), in the file of the entrance of the swap.
+	 * the seam): the name of the class of the operations of the code, which Pro
+	 * puts here (admit_code()); no file of Free fills it.
 	 * The core never calls the code by a name of its class; where nothing is
 	 * here, a step of a run of the code fails and its check names it
 	 * (code_item()).
@@ -1019,7 +1019,7 @@ final class AB_MCP_Sync_Engine {
 
 	/**
 	 * Put the entrance of the forward way of the code, or take it away
-	 * (null): AB_MCP_Sync_Code_Ops as its file loads, nothing else.
+	 * (null): the class of the operations of the code in Pro, nothing else.
 	 *
 	 * @param string|null $code The name of the class.
 	 */
@@ -1030,7 +1030,7 @@ final class AB_MCP_Sync_Engine {
 	/**
 	 * Whether a step is one of the code, and what the entrance of the
 	 * forward way answers for it (D5 of the seam), in one line as
-	 * AB_MCP_Sync_Code_Ops::item() decides it: with the entrance its
+	 * item() of the operations of the code decides it: with the entrance its
 	 * answer; without it null where the plan of the run holds no key code
 	 * (a run of the contents: the core goes on as before), else the text
 	 * the core has for a kind no step writes, as boundary() fails a step
@@ -2931,9 +2931,9 @@ final class AB_MCP_Sync_Engine {
 	/**
 	 * The sentence that closes the check of a run (run_verify()): with its
 	 * findings counted, or what was checked. A run of the code (Z8b branch
-	 * 5, its plan as AB_MCP_Sync_Code_Ops::item() tells it) has no sample;
+	 * 5, its plan as item() of the operations of the code tells it) has no sample;
 	 * each unit it swapped was read whole against the version its swap wrote
-	 * (AB_MCP_Sync_Code_Ops::finding(); G3 of GitHub Codex on #155).
+	 * (finding() of the operations of the code; G3 of GitHub Codex on #155).
 	 *
 	 * @param array $run    The run.
 	 * @param array $result The result of the check.
@@ -3013,7 +3013,7 @@ final class AB_MCP_Sync_Engine {
 	 * step not done by its state; a step of the contents against its target
 	 * (the object hashed now, where no later step of the run wrote it
 	 * again); a step of a run of the code (Z8b branch 5) by its own check
-	 * (AB_MCP_Sync_Code_Ops::finding()), told by the plan of the run and
+	 * (finding() of the operations of the code), told by the plan of the run and
 	 * never judged as an object (the pre-check of branch 5, V18).
 	 *
 	 * @param array      $run   The run.
@@ -4224,12 +4224,7 @@ final class AB_MCP_Sync_Engine {
 // first access to the engine is the deadline for the hook of another plugin:
 // a callback hooked later, or after a plugin that asks the engine as it loads
 // (AB_MCP_Transfer::status()), misses the action, and its kinds are missing.
-// Then the files of the code, whose last lines admit the entrances of its
-// forward way and of its planning (as AB_MCP_Sync_Code_Ops admits the one of
-// its way back); none asks the registration.
 require_once __DIR__ . '/class-sync-post-writer.php';
 require_once __DIR__ . '/class-sync-attachment-writer.php';
 AB_MCP_Sync_Engine::register_writers();
 do_action( 'ab_mcp_sync_writers' );
-require_once __DIR__ . '/class-sync-code-ops.php';
-require_once __DIR__ . '/class-sync-code-plan.php';

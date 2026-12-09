@@ -967,7 +967,7 @@ final class AB_MCP_Sync_Env {
 	 * head that names nothing.
 	 *
 	 * With a deadline (AB_MCP_Sync_Deadline, R12 of Z8b branch 5: the heads
-	 * of the swap, AB_MCP_Sync_Code_Swap::not_down()) the file is asked
+	 * of the swap of the code in Pro, its not_down()) the file is asked
 	 * (is_file(), is_readable()), its size read, its head read and each
 	 * header taken from it only while it is not over, and so is the answer;
 	 * once it is over, null, and the caller passes the stop on

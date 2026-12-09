@@ -32,8 +32,8 @@
  *
  * This plugin registers the two kinds of AB_MCP_Sync_Engine::WRITERS, each
  * whole with the same class, at the end of class-sync-engine.php as it loads
- * (AB_MCP_Sync_Engine::register_writers(); as AB_MCP_Sync_Code_Ops admits its
- * entrance), then fires the action ab_mcp_sync_writers: there another plugin
+ * (AB_MCP_Sync_Engine::register_writers()), then fires the action
+ * ab_mcp_sync_writers: there another plugin
  * registers its writers and reads a refusal from the answer of register() or
  * from refused().
  *

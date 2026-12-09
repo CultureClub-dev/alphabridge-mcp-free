@@ -27,7 +27,11 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use WP_Error;
 
-require_once dirname( __DIR__ ) . '/includes/sync/class-sync-code-kind.php';
+// PRECONDITION-8.1a: the file left Free with part 8.1 of the move to Pro; without it
+// every test that needs its class ends red (class not found), none is skipped.
+if ( is_file( dirname( __DIR__ ) . '/includes/sync/class-sync-code-kind.php' ) ) {
+	require_once dirname( __DIR__ ) . '/includes/sync/class-sync-code-kind.php';
+}
 require_once dirname( __DIR__ ) . '/includes/sync/class-sync-pairs.php';
 
 final class SyncCodeKindTest extends TestCase {

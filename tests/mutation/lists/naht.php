@@ -29,8 +29,8 @@
  * goes on (n-inhalte-ohne-platz, held by I4 (e)); begin() binds a plan of the
  * code only through the place of the planning (n-begin-bind-fest, held by I4
  * (a)); admit_code() puts only a class that is loaded, in the engine
- * (n-platz-engine-wert, held by I4 (c)) and in Push (n-platz-push-wert, held
- * by I4 (a)). T5 part 3: row_now() gives 'unread' for a kind without a
+ * (n-platz-engine-wert) and in Push (n-platz-push-wert), both held by T8.1-3
+ * in SyncEntranceLoadTest since part 8.1 of the move to Pro. T5 part 3: row_now() gives 'unread' for a kind without a
  * writer, so the plan of a way back reads no row through a writer it
  * lacks (n-zeile-jetzt, held by I2 (a) in SyncWayBackWithoutWriterTest),
  * and revert_boundary() fails the step of such a kind without putting
@@ -144,6 +144,7 @@ $nct  = static fn( string $test ): array => array( 'vendor/bin/phpunit', '--no-p
 $oft  = static fn( string $test ): array => array( 'vendor/bin/phpunit', '--no-progress', '--filter', '/[^A-Za-z0-9_]SyncWriterOfTest::' . $test . '( |$)/' );
 $plt  = static fn( string $test ): array => array( 'vendor/bin/phpunit', '--no-progress', '--filter', '/[^A-Za-z0-9_]SyncPlanLockTest::' . $test . '( |$)/' );
 $srt  = static fn( string $test ): array => array( 'vendor/bin/phpunit', '--no-progress', '--filter', '/[^A-Za-z0-9_]SyncRunTest::' . $test . '( |$)/' );
+$sel  = static fn( string $test ): array => array( 'vendor/bin/phpunit', '--no-progress', '--filter', '/[^A-Za-z0-9_]SyncEntranceLoadTest::' . $test . '( |$)/' );
 
 $sw = 'includes/sync/class-sync-writers.php';
 $en = 'includes/sync/class-sync-engine.php';
@@ -329,8 +330,8 @@ return array(
 		'file'    => $en,
 		'search'  => 'self::$code = is_string( $code ) && class_exists( $code ) ? $code : null;',
 		'replace' => 'self::$code = is_string( $code ) ? $code : null;',
-		'run'     => $i4( 'testWithoutTheForwardEntranceTheCheckNamesTheStepsOfTheCodeAsFindings' ),
-		'expect'  => '/testWithoutTheForwardEntranceTheCheckNamesTheStepsOfTheCodeAsFindings/',
+		'run'     => $sel( 'testAnEntranceThatIsNotLoadedOrNoCallableLeavesItsPlaceEmptyAndTheCoreAnswersAsWithoutIt' ),
+		'expect'  => '/testAnEntranceThatIsNotLoadedOrNoCallableLeavesItsPlaceEmptyAndTheCoreAnswersAsWithoutIt/',
 	),
 	array(
 		'id'      => 'naht/n-platz-push-wert',
@@ -338,8 +339,8 @@ return array(
 		'file'    => $pu,
 		'search'  => 'self::$code = is_string( $code ) && class_exists( $code ) ? $code : null;',
 		'replace' => 'self::$code = is_string( $code ) ? $code : null;',
-		'run'     => $i4( 'testWithoutTheEntranceOfThePlanningNoRunOfTheCodeIsPlannedOrBegun' ),
-		'expect'  => '/testWithoutTheEntranceOfThePlanningNoRunOfTheCodeIsPlannedOrBegun/',
+		'run'     => $sel( 'testAnEntranceThatIsNotLoadedOrNoCallableLeavesItsPlaceEmptyAndTheCoreAnswersAsWithoutIt' ),
+		'expect'  => '/testAnEntranceThatIsNotLoadedOrNoCallableLeavesItsPlaceEmptyAndTheCoreAnswersAsWithoutIt/',
 	),
 	array(
 		'id'      => 'naht/u14-absage',

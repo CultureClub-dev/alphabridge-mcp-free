@@ -54,7 +54,7 @@
  * THE CODE (Z8b branch 5, part E; plan Z22, Z20b, N12): a step of a run of
  * the code (a plugin or theme swapped) is planned back, shown, led on and
  * run back only through the one entrance of the code (code(): the place
- * AB_MCP_Sync_Code_Ops fills as its file loads, admit()); the core decides
+ * the operations of the code in Pro fill, admit()); the core decides
  * nothing of it by itself and never calls it by a name of its class.
  * Without the entrance a run of the code is neither planned back, led on
  * nor run back, and the refusal names the way by hand; nor is a run whose
@@ -91,8 +91,8 @@ final class AB_MCP_Sync_Revert {
 
 	/**
 	 * The one entrance of the way back of the code (Z8b branch 5, part E;
-	 * plan Z22, N12): the callable AB_MCP_Sync_Code_Ops puts here as its
-	 * file loads (admit()), in the file of the entrance of the swap. The
+	 * plan Z22, N12): the callable the operations of the code in Pro put
+	 * here (admit()); no file of Free fills it. The
 	 * core never calls the code by a name of its class; where nothing is
 	 * here, a run of the code is neither planned back, led on nor run back
 	 * (code()).
@@ -119,7 +119,7 @@ final class AB_MCP_Sync_Revert {
 
 	/**
 	 * Put the entrance of the way back of the code, or take it away (null):
-	 * AB_MCP_Sync_Code_Ops as its file loads, nothing else.
+	 * the callable of the operations of the code in Pro, nothing else.
 	 *
 	 * @param callable|null $entrance The entrance.
 	 */
@@ -129,7 +129,7 @@ final class AB_MCP_Sync_Revert {
 
 	/**
 	 * Whether a step is one of the code, and what its entrance answers
-	 * (Z22, N12), in one line as AB_MCP_Sync_Code_Ops::item() decides it:
+	 * (Z22, N12), in one line as item() of the operations of the code decides it:
 	 * null where the plan of the run that wrote holds no key code (a run of
 	 * the contents: the core goes on as before); the refusal where it holds
 	 * one and no entrance is here, nothing planned, written or closed

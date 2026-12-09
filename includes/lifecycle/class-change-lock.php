@@ -501,7 +501,7 @@ class AB_MCP_Change_Lock {
 	/**
 	 * The lock's row as the database has it now, past every cache, on the
 	 * table of the site this runs on: claim() runs on the main site, and a
-	 * caller outside of it switches there itself (AB_MCP_Sync_Code_Swap_Calls::lock_row()).
+	 * caller outside of it switches there itself (lock_row() of the swap of the code in Pro).
 	 *
 	 * @param string $error Set to the error of this reading, '' without one.
 	 * @return array|false|null Its option_id and value; false where there is none; null where it cannot be read (false, with an error text or without; N1), never as none.
@@ -680,7 +680,7 @@ class AB_MCP_Change_Lock {
 	 * after the Codex rounds on part 2a of Z8b branch 5): that the lock is
 	 * held and who holds it cannot be told, its holders as examples (each a
 	 * taker of this lock in the code: AB_MCP_Activation_Guard, the update
-	 * guard, AB_MCP_Sync_Run, AB_MCP_Sync_Code_Swap, the journal of the site
+	 * guard, AB_MCP_Sync_Run, the swap of the code in Pro, the journal of the site
 	 * address), that a request that ended early can have left it, the way and
 	 * the rule of TIMEOUT; its time only where its row reads as one (the row
 	 * swap.lock of AB_MCP_Store_Inputs::TABLE, of its seconds()). Never which

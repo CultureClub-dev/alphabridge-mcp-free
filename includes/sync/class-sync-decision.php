@@ -159,7 +159,7 @@ final class AB_MCP_Sync_Decision {
 
 	/**
 	 * The kinds of unit whose files the swap of the code takes over (Z8b
-	 * branch 5, AB_MCP_Sync_Code_Swap): of the others nothing is taken over
+	 * branch 5, the swap of the code in Pro): of the others nothing is taken over
 	 * in this version.
 	 */
 	const SWAPPED = array( 'plugin', 'theme' );
@@ -1443,7 +1443,7 @@ final class AB_MCP_Sync_Decision {
 	 * (code:live_changed, no choice «staging wins»; E1); taken over where the
 	 * files of a plugin or theme (SWAPPED) changed on staging and are
 	 * unchanged here, and no part of it is in conflict (Z8b branch 5: the swap
-	 * of the code, AB_MCP_Sync_Code_Swap, takes the files; which main files
+	 * of the code in Pro takes the files; which main files
 	 * run stays with its own part and its own step); kept where only this
 	 * site changed; else locked with the lock of its kind where the sides
 	 * differ in what this version does not take over (a unit of another

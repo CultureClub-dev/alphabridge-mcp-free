@@ -133,7 +133,11 @@ use WP_Error;
 
 require_once AB_MCP_DIR . 'includes/sync/class-sync-import.php';
 require_once AB_MCP_DIR . 'includes/sync/class-sync-code-stage.php';
-require_once AB_MCP_DIR . 'includes/sync/class-sync-code-swap.php';
+// PRECONDITION-8.1a: the file left Free with part 8.1 of the move to Pro; without it
+// every test that needs its class ends red (class not found), none is skipped.
+if ( is_file( AB_MCP_DIR . 'includes/sync/class-sync-code-swap.php' ) ) {
+	require_once AB_MCP_DIR . 'includes/sync/class-sync-code-swap.php';
+}
 require_once AB_MCP_DIR . 'includes/sync/class-sync-deadline.php';
 require_once AB_MCP_DIR . 'includes/sync/class-sync-file-manifest.php';
 

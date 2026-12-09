@@ -105,8 +105,8 @@ final class AB_MCP_Sync_Push {
 
 	/**
 	 * The one entrance of the planning of the code (Z8b branch 5; D5 of the
-	 * seam): the name of the class AB_MCP_Sync_Code_Plan puts here as its
-	 * file loads (admit_code()). The core never calls the plan of the code by
+	 * seam): the name of the class of the plan of the code, which Pro puts
+	 * here (admit_code()). The core never calls the plan of the code by
 	 * a name of its class; where nothing is here, no run of the code is
 	 * planned, bound or shown (code_plan()).
 	 *
@@ -828,7 +828,7 @@ final class AB_MCP_Sync_Push {
 		};
 		// A unit of code the swap takes over or makes (Z8b branch 5) is never
 		// a step of the contents: it has a run of its own (E19, Z30;
-		// AB_MCP_Sync_Code_Plan), and all=true leaves it out.
+		// the plan of the code in Pro), and all=true leaves it out.
 		if ( 'environment' === $entry['kind'] && in_array( $action, array( 'take_over', 'create' ), true ) ) {
 			return $lock( __( 'A plugin or theme is taken over by a run of the code of its own, which holds no step of the contents: plan it without the entries of the contents, by its number in select (and in accept where its code runs on this site). all=true leaves it out.', 'alphabridge-mcp' ) );
 		}
@@ -936,7 +936,7 @@ final class AB_MCP_Sync_Push {
 
 	/**
 	 * Put the entrance of the planning of the code, or take it away (null):
-	 * AB_MCP_Sync_Code_Plan as its file loads, nothing else.
+	 * the class of the plan of the code in Pro, nothing else.
 	 *
 	 * @param string|null $code The name of the class.
 	 */
@@ -950,7 +950,7 @@ final class AB_MCP_Sync_Push {
 	 * else $none, what the core holds without it; a Closure there is called
 	 * only then, so what it makes (a refusal) is made only without the
 	 * entrance. plan(), begin() and shown() ask the plan of the code through
-	 * it, each in the place of the line that called AB_MCP_Sync_Code_Plan by
+	 * it, each in the place of the line that called the plan of the code by
 	 * its name before.
 	 *
 	 * @param string $method The name of the method.
