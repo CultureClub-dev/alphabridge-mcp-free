@@ -14,8 +14,10 @@
  *   constant MAX_BYTES, a whole number of at least 1 (bytes of the files of
  *   one package at most), and the static methods unit_ok( $kind, $ref ) and
  *   path_ok( $path ) (bool), lines_of( $unit, $form, $kind, $ref, $file,
- *   $put ) (true or WP_Error), unpacked( $held ) (an empty list or
- *   WP_Error) and taken( $gid, $manifest, $have ) (gid as given, manifest
+ *   $put ) (true after one line a piece of the file, the pieces as
+ *   AB_MCP_Sync_Media_Package::pieces() counts them; or WP_Error),
+ *   unpacked( $held ) (an empty list or WP_Error) and taken( $gid,
+ *   $manifest, $have ) (gid as given, manifest
  *   as given, files a list; or WP_Error). A purpose is registered once.
  * - of( $purpose ): the class register() took, else null. Before its first
  *   answer in a request it fires the action ab_mcp_sync_packers once: there
@@ -155,6 +157,19 @@ final class AB_MCP_Sync_Packers {
 		if ( $ok ) {
 			return $got;
 		}
+		return self::outside( $purpose, $operation );
+	}
+
+	/**
+	 * The refusal of an answer of the packer outside its contract: of
+	 * answer(), and of the export where lines_of() answered true without a
+	 * line a piece of the file.
+	 *
+	 * @param string $purpose   Purpose.
+	 * @param string $operation What the packer was asked.
+	 * @return WP_Error
+	 */
+	public static function outside( $purpose, $operation ) {
 		/* translators: 1: the purpose of the package (code), 2: what the packer was asked (a method or MAX_BYTES). */
 		return new WP_Error(
 			'ab_mcp_sync_packer_answer',

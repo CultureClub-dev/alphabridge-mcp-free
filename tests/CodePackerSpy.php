@@ -45,9 +45,12 @@ class CodePackerSpy {
 		return self::told( 'path_ok', func_get_args(), $ok );
 	}
 
-	/** One line a file: its path and its size. */
+	/** One line a file: its path and its size; with an answer set instead, only what that answer puts (a Closure gets $put). */
 	public static function lines_of( $unit, $form, $kind, $ref, array $file, callable $put ) {
 		$args = func_get_args();
+		if ( array_key_exists( 'lines_of', self::$answers ) ) {
+			return self::told( 'lines_of', $args, null );
+		}
 		return self::told( 'lines_of', $args, $put( (string) json_encode( array( 'path' => $file['path'], 'size' => $file['size'] ) ) ) );
 	}
 

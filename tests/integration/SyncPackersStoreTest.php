@@ -19,6 +19,8 @@
  *   the group goes as a package that does not unpack went before the move.
  * - T8.2-10 (H3): a takeover of code begun with a packer and gone on
  *   without one is refused at that call: nothing fetched, nothing written.
+ * - F-1: a file the packer answers true for without its lines ends the
+ *   export with the refusal naming lines_of; no group of it stays.
  *
  * Every comparison of the store reads each file by its SHA-256, every
  * comparison of the site each row of each table of site A; a file or a
@@ -602,5 +604,56 @@ final class SyncPackersStoreTest extends TestCase {
 		}
 		self::assertSame( $content, self::content(), 'No row of the site changed.' );
 		self::assertSame( array(), self::asked( 'unpacked' ), 'The package was never read as whole.' );
+	}
+
+	/**
+	 * F-1 (Codex round 8.2, HOCH).
+	 * Prüft: a unit of two small files, both asked for and both fitting the
+	 * package; the packer puts the line of the first file and answers true
+	 * for the second without a line of it. The export ends with the refusal
+	 * of the one check naming lines_of (ab_mcp_sync_packer_answer), and its
+	 * group of the area out is removed: no group stays in that area.
+	 * Sonst: the export would sign the package as complete without the
+	 * second file, and after the swap that file would be missing on the
+	 * production site (B5: loss of data).
+	 */
+	public function testAFileThePackerPutsNoLineOfEndsTheExportWithTheRefusalOfLinesOfAndNoGroupStays(): void {
+		$this->condition();
+		self::assertTrue( AB_MCP_Sync_Packers::register( 'code', CodePackerSpy::class ) );
+		$asked                  = 0;
+		CodePackerSpy::$answers = array(
+			'lines_of' => static function ( $unit, $form, $kind, $ref, array $file, callable $put ) use ( &$asked ) {
+				++$asked;
+				return 1 === $asked ? $put( (string) json_encode( array( 'path' => $file['path'], 'size' => $file['size'] ) ) ) : true;
+			},
+		);
+		self::staging();
+		\AB_MCP_IT_Code::put( 'a', 'plugin', self::UNIT, '1.0.0' );
+		try {
+			$made = AB_MCP_Tools_Staging::site_export(
+				array(
+					'purpose'     => 'code',
+					'report_hash' => self::REPORT,
+					'refs'        => array(
+						array(
+							'kind'  => 'plugin',
+							'ref'   => self::UNIT,
+							'paths' => array( self::UNIT . '.php', 'data/export.csv' ),
+						),
+					),
+				)
+			);
+		} finally {
+			\AB_MCP_IT_Code::remove( 'a', 'plugin', self::UNIT );
+		}
+		self::assertSame( 2, $asked, 'The export asked the packer for the lines of both files of the unit.' );
+		self::assertInstanceOf(
+			WP_Error::class,
+			$made,
+			is_array( $made ) ? sprintf( 'Package signed without the file: the export signed %s line(s) for the two files it asked the packer for, the second without a line of it.', isset( $made['objects'] ) ? (string) $made['objects'] : '?' ) : ''
+		);
+		self::assertSame( 'ab_mcp_sync_packer_answer', $made->get_error_code(), $made->get_error_message() );
+		self::assertStringContainsString( 'lines_of', $made->get_error_message() );
+		self::assertSame( array(), AB_MCP_Protected_Store::groups( 'out' ), 'The group of the package is removed: no group stays in the area out.' );
 	}
 }

@@ -1040,7 +1040,12 @@ final class AB_MCP_Sync_Export {
 		};
 		foreach ( $take as list( $unit, $files ) ) {
 			foreach ( $files as $file ) {
-				$done = AB_MCP_Sync_Packers::answer( 'code', $packer, 'lines_of', array( $unit['path'], $unit['form'], $unit['kind'], $unit['ref'], $file, $put_line ) );
+				$before = $lines;
+				$done   = AB_MCP_Sync_Packers::answer( 'code', $packer, 'lines_of', array( $unit['path'], $unit['form'], $unit['kind'], $unit['ref'], $file, $put_line ) );
+				// True only after one line a piece of the file (the rule of the pieces is this plugin's, code_fit()): else no package is signed without it.
+				if ( true === $done && AB_MCP_Sync_Media_Package::pieces( $file['size'] ) !== $lines - $before ) {
+					$done = AB_MCP_Sync_Packers::outside( 'code', 'lines_of' );
+				}
 				if ( true !== $done ) {
 					AB_MCP_Protected_Store::remove( 'out', $gid );
 					return $done;
