@@ -3479,9 +3479,11 @@ final class AB_MCP_Sync_Engine {
 	 * What the close of a way back says: reverted, or with findings, naming
 	 * the steps of the way back that stayed as they are (unclear: the
 	 * interruption, a part changed since, an object that deviated; failed),
-	 * the rests and the steps the way back left out (left_out_note(), with
-	 * the way on; where it names nothing else, without the sentence on the
-	 * objects to check). It says nothing of their pairs: a step that left its
+	 * those it closed without the writer of their kind, open (skipped and
+	 * marked unwritten by revert_boundary()), the rests and the steps the way
+	 * back left out (left_out_note(), with the way on); where it names only
+	 * steps that put nothing back (closed without their writer, left out),
+	 * without the sentence on the objects to check. It says nothing of their pairs: a step that left its
 	 * pair unclear says so in its own answer (pair_back(), restored() of the
 	 * swap, the way back led on), and a step that failed leaves its pair as
 	 * it was (G2, the steering 16.11. 23:26).
@@ -3494,6 +3496,7 @@ final class AB_MCP_Sync_Engine {
 			return __( 'Every step of the way back ran and went back whole; the run is closed as reverted.', 'alphabridge-mcp' );
 		}
 		$stayed = array();
+		$kept   = array();
 		$rests  = 0;
 		$steps  = AB_MCP_Sync_Run::steps( (int) $run['run_id'] );
 		foreach ( is_array( $steps ) ? $steps : array() as $step ) {
@@ -3504,18 +3507,23 @@ final class AB_MCP_Sync_Engine {
 				/* translators: 1: step number, 2: its state, as the tools name it (unclear, failed). */
 				$stayed[] = sprintf( __( 'Step %1$d of the way back stayed as it is (%2$s).', 'alphabridge-mcp' ), (int) $step['seq'], (string) $step['state'] );
 			}
+			$none = 'skipped' === $step['state'] && is_array( $step['result']['unwritten'] ?? null ) ? $step['result']['unwritten'] + array( 'kind' => '', 'subtype' => '' ) : null;
+			if ( null !== $none ) {
+				/* translators: 1: step number, 2: the kind of its object, with its subtype in brackets where it has one, as the tools name them (for example: term (category)). */
+				$kept[] = sprintf( __( 'Step %1$d of the way back put nothing back: this installation of AlphaBridge does not write its kind (%2$s). The step it was to take back does not count as taken back and stays open; plan the way back again once this installation writes that kind.', 'alphabridge-mcp' ), (int) $step['seq'], $none['kind'] . ( '' === $none['subtype'] ? '' : ' (' . $none['subtype'] . ')' ) );
+			}
 			if ( is_array( $step['result'] ) && isset( $step['result']['rest'] ) ) {
 				++$rests;
 			}
 		}
 		$out = array( __( 'Every step of the way back ran; the run is closed with findings.', 'alphabridge-mcp' ) );
-		$out = array_merge( $out, array() === $stayed ? array( __( 'No step of the way back stayed as it is.', 'alphabridge-mcp' ) ) : $stayed );
+		$out = array_merge( $out, array() === $stayed && array() === $kept ? array( __( 'No step of the way back stayed as it is.', 'alphabridge-mcp' ) ) : array_merge( $stayed, $kept ) );
 		if ( $rests > 0 ) {
 			/* translators: %d: number of new objects that stay as rests. */
 			$out[] = sprintf( _n( '%d new object stays as a rest (named in rests).', '%d new objects stay as rests (named in rests).', $rests, 'alphabridge-mcp' ), $rests );
 		}
 		$open = self::left_out_note( $run );
-		if ( array() !== $stayed || $rests > 0 || '' === $open ) {
+		if ( array() !== $stayed || $rests > 0 || ( '' === $open && array() === $kept ) ) {
 			$out[] = __( 'Check those objects in wp-admin (each part left names its value before); remove a rest by hand where it should go.', 'alphabridge-mcp' );
 		}
 		if ( '' !== $open ) {

@@ -351,4 +351,6 @@ return array(
 	// includes/sync/class-sync-packers.php (part 8.2a of the move: no packer for the purpose of a package, an answer of a packer outside its contract).
 	'No plugin on this site makes or reads packages of %s (no packer is registered for that purpose), so nothing of this package was made or taken. Use a site where the plugin that brings the packer is active, or pass another purpose.',
 	'The packer of packages of %1$s answered %2$s outside its contract, so nothing of this package was made or taken. Ask the maker of the plugin that brings the packer for a version that keeps the contract, then call again.',
+	// includes/sync/class-sync-engine.php (part 9.4b of the move, B1: the close of a way back names each step it closed without the writer of its kind, open, closed_note()).
+	'Step %1$d of the way back put nothing back: this installation of AlphaBridge does not write its kind (%2$s). The step it was to take back does not count as taken back and stays open; plan the way back again once this installation writes that kind.',
 );
