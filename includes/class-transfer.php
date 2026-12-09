@@ -557,7 +557,10 @@ final class AB_MCP_Transfer {
 	 * with a journal and a backup (it wrote), whose seq no step of the way
 	 * back takes back, in the run itself or in a run of the type revert made
 	 * for it, whatever its state (a step goes back once,
-	 * AB_MCP_Sync_Revert).
+	 * AB_MCP_Sync_Revert) but skipped with its result marked unwritten
+	 * (closed without its writer, nothing put back, by
+	 * AB_MCP_Sync_Engine::revert_boundary(); the rule of
+	 * AB_MCP_Sync_Revert::taken_back()).
 	 *
 	 * @param array $run The run.
 	 * @return bool
@@ -576,7 +579,7 @@ final class AB_MCP_Transfer {
 		$named = array();
 		foreach ( $ways as $way ) {
 			foreach ( $way as $step ) {
-				if ( 'revert' === $step['op'] && is_array( $step['parts'] ) && isset( $step['parts']['forward_seq'] ) && ( ! isset( $step['parts']['forward_run'] ) || (int) $step['parts']['forward_run'] === (int) $run['run_id'] ) ) {
+				if ( 'revert' === $step['op'] && ! ( 'skipped' === $step['state'] && is_array( $step['result']['unwritten'] ?? null ) ) && is_array( $step['parts'] ) && isset( $step['parts']['forward_seq'] ) && ( ! isset( $step['parts']['forward_run'] ) || (int) $step['parts']['forward_run'] === (int) $run['run_id'] ) ) {
 					$named[ (int) $step['parts']['forward_seq'] ] = true;
 				}
 			}

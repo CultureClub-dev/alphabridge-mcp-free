@@ -885,6 +885,57 @@ final class StagingTransferTest extends TestCase {
 		self::assertSame( array(), AB_MCP_Transfer::view()['pinned'] );
 	}
 
+	/**
+	 * Prüft: a step of the way back closed without its writer (skipped, its
+	 * result marked unwritten by AB_MCP_Sync_Engine::revert_boundary(), so
+	 * nothing was put back) does not name its write step: way_back_open()
+	 * stays true, as AB_MCP_Sync_Revert::taken_back() plans the step again; a
+	 * step skipped without that mark still names it.
+	 * Sonst: once the writer is back, the page offers no way back for a step
+	 * the tool plans (F1 of 9.4b).
+	 */
+	public function testAStepOfTheWayBackClosedWithoutItsWriterLeavesItsWriteStepOpen(): void {
+		self::pair();
+		$p = self::same_pages( array( 'contact' => 'Write to us.' ) );
+		self::change_on_b( $p['contact'][1], 'contact', 'Write to us on staging.' );
+		$push = self::begun( array( 'contact' ) )['run_id'];
+		self::finish( $push );
+		$seq    = self::seq_of( $push, $p['contact'][0] );
+		$anchor = AB_MCP_Sync_Anchor::active();
+		$back   = static function ( array $result ) use ( $push, $seq, $anchor ): void {
+			$made = AB_MCP_Sync_Run::create(
+				array(
+					'type'        => 'revert',
+					'source_id'   => (string) $anchor['source_id'],
+					'key_id'      => (string) $anchor['key_id'],
+					'pair_print'  => (string) AB_MCP_Sync_Anchor::pair_print(),
+					'report_hash' => str_repeat( 'a', 64 ),
+					'plan_hash'   => hash( 'sha256', 'way back ' . wp_json_encode( $result ) ),
+					'user_id'     => self::admin(),
+					'connection'  => AB_MCP_Sync_Run::connection(),
+					'expires'     => time() + 3600,
+					'budget'      => array( 'bytes' => 0 ),
+					'plan'        => array( 'reverts' => array( $push ), 'items' => array() ),
+				),
+				array(
+					array(
+						'op'      => 'revert',
+						'phase'   => 0,
+						'depends' => array(),
+						'parts'   => array( 'forward_seq' => $seq, 'forward_run' => $push ),
+					),
+				)
+			);
+			self::assertIsArray( $made, is_wp_error( $made ) ? $made->get_error_message() : '' );
+			self::assertTrue( AB_MCP_Sync_Run::update_step( (int) $made['run_id'], 1, array( 'state' => 'skipped', 'result' => $result ), 'planned' ) );
+			self::assertTrue( AB_MCP_Sync_Run::set_state( (int) $made['run_id'], 'open', 'closed_findings' ) );
+		};
+		$back( array( 'message' => 'Closed without its writer.', 'unwritten' => array( 'kind' => 'post', 'subtype' => 'page' ) ) );
+		self::assertTrue( AB_MCP_Transfer::way_back_open( AB_MCP_Sync_Run::get( $push ) ), 'Nothing was put back: the step is open.' );
+		$back( array( 'message' => 'Skipped.' ) );
+		self::assertFalse( AB_MCP_Transfer::way_back_open( AB_MCP_Sync_Run::get( $push ) ), 'A step skipped without the mark names it.' );
+	}
+
 	/* ------------------------------------- Codex round 2 of branch 12 */
 
 	/**
