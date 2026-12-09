@@ -535,7 +535,7 @@ AlphaBridge MCP sends no telemetry and calls no outside service on its own. Four
 == Upgrade Notice ==
 
 = 4.18.0 =
-Takeover from a staging site: on a confirmed pair, the production site takes over the approved posts, pages and media step by step, with backups and a way back per pair (wp_site_diff, wp_site_push, wp_site_revert); with Pro also terms, templates, menus, widgets, Additional CSS and core options. Nothing is deleted.
+Takeover from a staging site: on a confirmed pair, the production site takes over the approved posts, pages and media step by step, with backups and a way back per pair; with Pro also terms, templates, menus, widgets, Additional CSS and core options. Nothing is deleted.
 
 = 4.17.0 =
 More options are protected (the salts, fs_accounts), and a refusal names the way for each kind of option. wp_deactivate_plugin removes an entry whose plugin file is missing. An address change that did not finish is shown in wp_site_info and on the connection check. No setting changes.
