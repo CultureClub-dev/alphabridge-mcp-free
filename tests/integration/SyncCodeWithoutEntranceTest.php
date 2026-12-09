@@ -1,35 +1,13 @@
 <?php
 /**
- * A run of the code without its forward entrances (I4 of the seam, step
- * T4; D5 and D6 of the build sheet): what the core does where the file of
- * AB_MCP_Sync_Code_Plan or of AB_MCP_Sync_Code_Ops did not put its entrance
- * (AB_MCP_Sync_Push::admit_code(), AB_MCP_Sync_Engine::admit_code()), here
- * only (this plugin puts both as its files load). On two WordPress sites as
- * tests/integration/SyncCodeRunTest.php (B the staging site, A this
- * process), a plugin updated on B, its unit paired, its report:
+ * The entrances of the engine and of the planning without the code or
+ * outside their contract, in Free alone (Behebung 8.1): what the core does
+ * where no class of the code took the place of AB_MCP_Sync_Engine::admit_code()
+ * or AB_MCP_Sync_Push::admit_code(), or a class outside the contract did. On
+ * two WordPress sites (B the staging site, A this process), a new post or a
+ * plugin updated on B, its report. The cases of a run of the code with its
+ * entrances (a) to (e) went with the classes of the code.
  *
- * - (a) the planning: without its entrance plan() plans no run of the code
- *   and ends where a run of the contents without packages ends, with the
- *   text it has for that; no run is made. With it, the preview of the run
- *   of the code. begin() itself, with a plan of the code made before,
- *   refuses with the same text and closes the run it made at once.
- * - (b) the forward way: a run of the code planned, confirmed and checked
- *   with both entrances, then the one of the engine taken away. Its stage
- *   fails with the text the core has for a kind no step writes («No step of
- *   this version writes the kind code.», as boundary() fails a step of a
- *   kind without a writer), its swap is skipped, the run closes with
- *   findings; nothing is staged or swapped, the files of the unit stay.
- * - (c) the check of the run: as (b), its two steps done as if the entrance
- *   had run them. The check closes the run with that text as the finding of
- *   each step, no error; written() itself gives it without the entrance and
- *   the finding of the code (G3 of #155: its journal) with it.
- * - (d) with the entrance of the planning, as this plugin puts it, begin()
- *   of a run of the code makes no refusal (no ab_mcp_sync_push_packages
- *   through the action wp_error_added, its text never through the filter
- *   gettext), and the run begins as before.
- * - (e) both places empty, a new post of B goes over as with them: plan()
- *   gives the same plan (but for the resources it measures), the run checks,
- *   writes and closes as done, the post is on A (B1 of Fable-P4 after T4).
  * - (f) T8.1-7: a write step failed and the next skipped, then an entrance
  *   of the engine outside its contract given (a class with counts() alone,
  *   or a whole class whose counts() gives no bool): the check closes the
@@ -47,12 +25,7 @@
  *   chosen in select is refused with the planning of the code that is not
  *   here as its reason (h to k: confirmation of Codex round 8.1, B1, B3).
  *
- * In (a) and (c) as well: the name of a class that is not loaded leaves the
- * place empty, and the case answers as without the entrance (B4).
- *
- * The way back without the entrance holds SyncCodeRunTest (with the place of
- * AB_MCP_Sync_Revert emptied). After each case both places hold again what
- * they held before it (C2).
+ * After each case both places hold again what they held before it (C2).
  *
  * R1 open (the seam, first step): where a case here asserts that a run
  * is closed or refused because a kind has no writer or the code has no
@@ -102,9 +75,6 @@ final class SyncCodeWithoutEntranceTest extends TestCase {
 
 	/** The text of the core for a kind no step writes, with the kind code (Engine check_item() and boundary()). */
 	private const NONE = 'No step of this version writes the kind code.';
-
-	/** The name of a class that is not loaded (B4). */
-	private const NOT_LOADED = 'AB_MCP_Sync_Code_Not_Loaded';
 
 	/** @var string|null DOCUMENT_ROOT before the case. */
 	private $docroot_before;
@@ -422,18 +392,6 @@ final class SyncCodeWithoutEntranceTest extends TestCase {
 		);
 	}
 
-	/** A plan confirmed in this process, its check run with both entrances: the run id. */
-	private static function checked( array $args ): int {
-		$preview = self::gated( 'wp_site_push', $args );
-		self::assertIsArray( $preview, is_wp_error( $preview ) ? $preview->get_error_code() . ': ' . $preview->get_error_message() : '' );
-		$run = self::gated( 'wp_site_push', $args + array( 'confirm_token' => $preview['confirm_token'] ) );
-		self::assertIsArray( $run, is_wp_error( $run ) ? $run->get_error_code() . ': ' . $run->get_error_message() : '' );
-		self::assertSame( 'open', $run['state'] );
-		$run_id = (int) $run['run_id'];
-		self::assertSame( 'done', self::next( $run_id )['step']['state'], 'The check of the run.' );
-		return $run_id;
-	}
-
 	/** wp_site_push action=next, in this process. */
 	private static function next( int $run_id ) {
 		return self::gated( 'wp_site_push', array( 'action' => 'next', 'run_id' => $run_id ) );
@@ -489,248 +447,7 @@ final class SyncCodeWithoutEntranceTest extends TestCase {
 		return $run_id;
 	}
 
-	/** The groups of the stage bound to a run. */
-	private static function stages_of( int $run_id ): array {
-		$groups = AB_MCP_Protected_Store::groups( 'stage' );
-		self::assertIsArray( $groups );
-		return array_values( array_filter( $groups, static fn( $g ) => (int) $g['run_id'] === $run_id ) );
-	}
-
-	/** The files of the plugin ab-it-inaktiv of A by their SHA-256. */
-	private static function live_bytes(): array {
-		$out  = array();
-		$path = AB_MCP_IT_Code::path( 'a', 'plugin', 'ab-it-inaktiv' );
-		$it   = new \RecursiveIteratorIterator( new \RecursiveDirectoryIterator( $path, \FilesystemIterator::SKIP_DOTS ) );
-		foreach ( $it as $file ) {
-			$out[ substr( $file->getPathname(), strlen( $path ) ) ] = hash_file( 'sha256', $file->getPathname() );
-		}
-		ksort( $out );
-		return $out;
-	}
-
 	/* -------------------------------------------------------------- cases */
-
-	/**
-	 * Prüft: (a) without the entrance of the planning a selection of a unit
-	 * is no plan of the code: plan() ends at the text of a run of the
-	 * contents without packages, and no run is made; with it, the preview of
-	 * the run of the code with its unit. begin(), with a plan of the code
-	 * made with the entrance, refuses without it with the same text and
-	 * closes the run it made at once, nothing staged. The name of a class
-	 * that is not loaded leaves the place empty, and the planning refuses
-	 * as without the entrance (B4).
-	 * Sonst: the core plans or begins a run of the code past its one
-	 * entrance (D5), a run is left open without it, or a name the place
-	 * cannot call takes it.
-	 */
-	public function testWithoutTheEntranceOfThePlanningNoRunOfTheCodeIsPlannedOrBegun(): void {
-		$args = self::changed();
-		AB_MCP_Sync_Push::admit_code( null );
-		try {
-			$answer = self::gated( 'wp_site_push', $args );
-		} finally {
-			AB_MCP_Sync_Push::admit_code( 'AB_MCP_Sync_Code_Plan' );
-		}
-		$says = self::refused( $answer, 'ab_mcp_sync_push_packages' );
-		self::assertStringStartsWith( 'A run writes from packages of objects of the staging site: pass packages', $says, 'The text of a run of the contents without packages.' );
-		self::assertNull( AB_MCP_Sync_Run::open_run(), 'No run.' );
-		self::assertFalse( class_exists( self::NOT_LOADED ) );
-		AB_MCP_Sync_Push::admit_code( self::NOT_LOADED );
-		try {
-			$place  = self::place( AB_MCP_Sync_Push::class );
-			$answer = self::gated( 'wp_site_push', $args );
-		} finally {
-			AB_MCP_Sync_Push::admit_code( 'AB_MCP_Sync_Code_Plan' );
-		}
-		self::assertNull( $place, 'A name that is not loaded leaves the place empty (B4).' );
-		self::assertSame( $says, self::refused( $answer, 'ab_mcp_sync_push_packages' ), 'The planning refuses as without the entrance.' );
-		self::assertNull( AB_MCP_Sync_Run::open_run(), 'No run.' );
-		$preview = self::gated( 'wp_site_push', $args );
-		self::assertIsArray( $preview, is_wp_error( $preview ) ? $preview->get_error_code() . ': ' . $preview->get_error_message() : '' );
-		self::assertSame( array( 'ab-it-inaktiv' ), array_column( $preview['preview']['units'], 'ref' ), 'With the entrance: the run of the code.' );
-		$plan = AB_MCP_Sync_Push::plan( $args );
-		self::assertIsArray( $plan, is_wp_error( $plan ) ? $plan->get_error_message() : '' );
-		self::assertArrayHasKey( 'code', $plan );
-		$begin = new ReflectionMethod( AB_MCP_Sync_Push::class, 'begin' );
-		AB_MCP_Sync_Push::admit_code( null );
-		try {
-			$begun = $begin->invoke( null, $plan );
-		} finally {
-			AB_MCP_Sync_Push::admit_code( 'AB_MCP_Sync_Code_Plan' );
-		}
-		$says = self::refused( $begun, 'ab_mcp_sync_push_packages' );
-		self::assertStringStartsWith( 'A run writes from packages of objects of the staging site: pass packages', $says );
-		self::assertSame( 1, preg_match( '/Run ([1-9][0-9]*) was made for this plan and closed again as aborted at once: nothing was staged or written\./', $says, $made ), $says );
-		self::assertSame( 'closed_aborted', AB_MCP_Sync_Run::get( (int) $made[1] )['state'], 'The run made is closed again at once.' );
-		self::assertNull( AB_MCP_Sync_Run::open_run(), 'The site is free.' );
-		self::assertSame( array(), self::stages_of( (int) $made[1] ), 'Nothing staged.' );
-	}
-
-	/**
-	 * Prüft: (b) without the forward entrance of the engine the stage of a
-	 * run of the code fails with the text the core has for a kind no step
-	 * writes, the answer names the way on, its swap is skipped, and the run
-	 * closes with that finding; nothing is staged, the files of the unit stay
-	 * as they were.
-	 * Sonst: the core runs a step of the code past its one entrance (D5), or
-	 * a run of the code ends with an error because its class is missing (1a
-	 * 2.5 way 4).
-	 */
-	public function testWithoutTheForwardEntranceAStepOfTheCodeFailsAndNothingIsStagedOrSwapped(): void {
-		$run_id = self::checked( self::changed() );
-		$before = self::live_bytes();
-		AB_MCP_Sync_Engine::admit_code( null );
-		try {
-			$failed = self::next( $run_id );
-			$closed = self::closed( $run_id );
-		} finally {
-			AB_MCP_Sync_Engine::admit_code( 'AB_MCP_Sync_Code_Ops' );
-		}
-		self::assertIsArray( $failed, is_wp_error( $failed ) ? $failed->get_error_code() . ': ' . $failed->get_error_message() : '' );
-		self::assertSame( array( 2, 'failed', 'Not written: ' . self::NONE ), array( $failed['step']['seq'], $failed['step']['state'], $failed['step']['result']['message'] ) );
-		self::assertStringContainsString( 'The run goes on with the next step (action=next).', $failed['next'], 'With the way.' );
-		self::assertNull( self::step( $run_id, 2 )['parts'], 'No journal of a stage.' );
-		self::assertSame( array( 'skipped', 'Skipped: waits for step 2, which is failed.' ), array( self::step( $run_id, 3 )['state'], self::step( $run_id, 3 )['result']['message'] ), 'The swap never runs.' );
-		self::assertSame( 'closed_findings', $closed['state'] );
-		self::assertSame( array( 'Step 2 is failed. Not written: ' . self::NONE ), self::findings( $run_id )[2] );
-		self::assertSame( array(), self::stages_of( $run_id ), 'Nothing staged.' );
-		self::assertSame( $before, self::live_bytes(), 'Nothing swapped.' );
-		self::assertSame( '1.0.0', AB_MCP_IT_Code::fassung( 'a', 'plugin', 'ab-it-inaktiv' ) );
-	}
-
-	/**
-	 * Prüft: (c) the check of a run of the code without the forward entrance
-	 * (its two steps done as if the entrance had run them, as
-	 * SyncCodeRunTest sets a step): the run closes with the text the core has
-	 * for a kind no step writes as the finding of each step, no error.
-	 * written() itself (the check closes over it): that finding without the
-	 * entrance, the finding of the code (G3) with it. The name of a class
-	 * that is not loaded leaves the place empty, and written() answers as
-	 * without the entrance (B4).
-	 * Sonst: the check of a run asks the code past its one entrance (D5),
-	 * ends with an error where it is not loaded, or a name the place cannot
-	 * call takes it.
-	 */
-	public function testWithoutTheForwardEntranceTheCheckNamesTheStepsOfTheCodeAsFindings(): void {
-		$run_id = self::checked( self::changed() );
-		foreach ( array( 2, 3 ) as $seq ) {
-			self::assertTrue( AB_MCP_Sync_Run::update_step( $run_id, $seq, array( 'state' => 'done' ), 'planned' ) );
-		}
-		$written = new ReflectionMethod( AB_MCP_Sync_Engine::class, 'written' );
-		$run     = AB_MCP_Sync_Run::get( $run_id );
-		$two     = self::step( $run_id, 2 );
-		self::assertStringStartsWith( 'Step 2 swapped the plugin ab-it-inaktiv, but its journal does not read back as the swap wrote it', $written->invoke( null, $run, $two, array(), array(), null )[1]['message'] ?? '', 'With the entrance: the finding of the code for a step done without the journal of a swap (G3 of #155), not the text of the core.' );
-		self::assertFalse( class_exists( self::NOT_LOADED ) );
-		AB_MCP_Sync_Engine::admit_code( self::NOT_LOADED );
-		try {
-			$place = self::place( AB_MCP_Sync_Engine::class );
-			$wrong = $written->invoke( null, $run, $two, array(), array(), null );
-		} finally {
-			AB_MCP_Sync_Engine::admit_code( 'AB_MCP_Sync_Code_Ops' );
-		}
-		self::assertNull( $place, 'A name that is not loaded leaves the place empty (B4).' );
-		self::assertSame( array( 0, array( 'seq' => 2, 'message' => self::NONE ) ), $wrong, 'written() answers as without the entrance.' );
-		AB_MCP_Sync_Engine::admit_code( null );
-		try {
-			$direct = $written->invoke( null, $run, $two, array(), array(), null );
-			$closed = self::closed( $run_id );
-		} finally {
-			AB_MCP_Sync_Engine::admit_code( 'AB_MCP_Sync_Code_Ops' );
-		}
-		self::assertSame( array( 0, array( 'seq' => 2, 'message' => self::NONE ) ), $direct, 'A finding, no error.' );
-		self::assertSame( 'closed_findings', $closed['state'] );
-		$found = self::findings( $run_id );
-		self::assertSame( array( array( self::NONE ), array( self::NONE ) ), array( $found[2] ?? null, $found[3] ?? null ) );
-	}
-
-	/**
-	 * Prüft: (d) with the entrance of the planning (as this plugin puts it)
-	 * begin() of a run of the code makes no refusal: no WP_Error
-	 * ab_mcp_sync_push_packages through the action wp_error_added, the text
-	 * of packages_refusal() never through the filter gettext; the run
-	 * begins and its check runs as before. The refusal is made only without
-	 * the entrance (a).
-	 * Sonst: every run of the code that begins makes and drops a refusal,
-	 * with the hooks of WordPress on it (the lead on 7ae8e08, Nachtrag 2).
-	 */
-	public function testWithTheEntranceOfThePlanningARunOfTheCodeBeginsWithoutMakingTheRefusal(): void {
-		$args    = self::changed();
-		$preview = self::gated( 'wp_site_push', $args );
-		self::assertIsArray( $preview, is_wp_error( $preview ) ? $preview->get_error_code() . ': ' . $preview->get_error_message() : '' );
-		$made  = array();
-		$said  = array();
-		$added = static function ( $code ) use ( &$made ) {
-			$made[] = (string) $code;
-		};
-		$text  = static function ( $translation, $text ) use ( &$said ) {
-			$said[] = (string) $text;
-			return $translation;
-		};
-		add_action( 'wp_error_added', $added );
-		add_filter( 'gettext', $text, 10, 2 );
-		try {
-			$run = self::gated( 'wp_site_push', $args + array( 'confirm_token' => $preview['confirm_token'] ) );
-		} finally {
-			remove_action( 'wp_error_added', $added );
-			remove_filter( 'gettext', $text, 10 );
-		}
-		self::assertIsArray( $run, is_wp_error( $run ) ? $run->get_error_code() . ': ' . $run->get_error_message() : '' );
-		self::assertSame( 'open', $run['state'], 'The run begins.' );
-		self::assertNotContains( 'ab_mcp_sync_push_packages', $made, 'No refusal of the packages is made.' );
-		self::assertSame( array(), preg_grep( '/^A run writes from packages of objects of the staging site/', $said ), 'Its text is never asked for.' );
-		self::assertSame( 'done', self::next( (int) $run['run_id'] )['step']['state'], 'The check of the run, as before.' );
-	}
-
-	/**
-	 * Prüft: (e) with both places empty a new post of B goes over as with
-	 * them (B1 of Fable-P4 after T4): plan() gives the same plan, but for the
-	 * resources it measures at each call; the run checks, writes, empties the
-	 * caches and closes as done without a finding, and the post is on A as on
-	 * B. Without the entrance a plan without the key code is a run of the
-	 * contents (code_item()), which the core runs as before.
-	 * Sonst: without the plugin of the code no run of the contents goes,
-	 * which after the move is the ordinary case of Free.
-	 */
-	public function testWithBothPlacesEmptyANewPostGoesOverAsWithThem(): void {
-		self::paired();
-		self::post_b( 'tips' );
-		$report = self::report();
-		$args   = self::objects( $report, array( self::entry( $report, 'post', 'tips' ) ) );
-		$with   = AB_MCP_Sync_Push::plan( $args );
-		self::assertIsArray( $with, is_wp_error( $with ) ? $with->get_error_code() . ': ' . $with->get_error_message() : '' );
-		AB_MCP_Sync_Engine::admit_code( null );
-		AB_MCP_Sync_Push::admit_code( null );
-		try {
-			$without = AB_MCP_Sync_Push::plan( $args );
-			$preview = self::gated( 'wp_site_push', $args );
-			self::assertIsArray( $preview, is_wp_error( $preview ) ? $preview->get_error_code() . ': ' . $preview->get_error_message() : '' );
-			$run = self::gated( 'wp_site_push', $args + array( 'confirm_token' => $preview['confirm_token'] ) );
-			self::assertIsArray( $run, is_wp_error( $run ) ? $run->get_error_code() . ': ' . $run->get_error_message() : '' );
-			$closed = self::closed( (int) $run['run_id'] );
-		} finally {
-			AB_MCP_Sync_Engine::admit_code( 'AB_MCP_Sync_Code_Ops' );
-			AB_MCP_Sync_Push::admit_code( 'AB_MCP_Sync_Code_Plan' );
-		}
-		self::assertIsArray( $without, is_wp_error( $without ) ? $without->get_error_code() . ': ' . $without->get_error_message() : '' );
-		// The free space and the time of the machine, measured at each call.
-		unset( $with['resources'], $without['resources'] );
-		self::assertSame( $with, $without, 'The plan as with both places.' );
-		self::assertSame( 'closed_done', $closed['state'], (string) json_encode( $closed ) );
-		$steps = AB_MCP_Sync_Run::steps( (int) $run['run_id'] );
-		self::assertIsArray( $steps );
-		self::assertSame( array( 'check done', 'write done', 'post done', 'verify done' ), array_map( static fn( $s ) => $s['op'] . ' ' . $s['state'], $steps ) );
-		self::assertSame( array(), self::findings( (int) $run['run_id'] ), 'The check finds nothing.' );
-		$on_a = AB_MCP_IT_Sites::rows(
-			'a',
-			'posts',
-			array(
-				'post_name' => 'tips',
-				'post_type' => 'post',
-			)
-		);
-		self::assertCount( 1, $on_a );
-		self::assertSame( array( 'Tips', 'Text.', 'publish' ), array( $on_a[0]['post_title'], $on_a[0]['post_content'], $on_a[0]['post_status'] ), 'The post on A as on B.' );
-	}
 
 	/** The entrances of the engine outside its contract that T8.1-7 gives. */
 	public static function outside(): array {

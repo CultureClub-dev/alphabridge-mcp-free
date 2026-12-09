@@ -288,8 +288,8 @@ return array(
 		'file'    => $en,
 		'search'  => "return array_key_exists( 'code', \$plan ) ? sprintf( __( 'No step of this version writes the kind %s.', 'alphabridge-mcp' ), 'code' ) : null;",
 		'replace' => "return sprintf( __( 'No step of this version writes the kind %s.', 'alphabridge-mcp' ), 'code' );",
-		'run'     => $i4( 'testWithBothPlacesEmptyANewPostGoesOverAsWithThem' ),
-		'expect'  => '/testWithBothPlacesEmptyANewPostGoesOverAsWithThem/',
+		'run'     => $i4( 'testTwoRunsCheckedOneAfterTheOtherInOneRequestKeepEachItsOwnFindings' ),
+		'expect'  => '/testTwoRunsCheckedOneAfterTheOtherInOneRequestKeepEachItsOwnFindings/',
 	),
 	array(
 		'id'      => 'naht/n-platz-engine-wert',
