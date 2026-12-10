@@ -161,6 +161,7 @@ final class StoreClockAndReadersTest extends TestCase {
 		'AB_MCP_Sync_Schema::backup_rows'       => array( array( 'period.clock', 'retention.now', 'runs.forward_closed_at', 'runs.keep_until', 'runs.plan', 'runs.run_id', 'runs.state', 'runs.type' ), array( self::UNIT, self::CLK ) ),
 		'AB_MCP_Sync_Schema::keep_until'        => array( array( 'period.clock', 'period.days', 'period.qualified' ), array( self::UNIT ) ),
 		'AB_MCP_Sync_Schema::open_runs'         => array( array( 'runs.open_ids' ), array( self::UNIT ) ),
+		'AB_MCP_Transfer::ahead'                => array( array( 'period.clock' ), array(), 'the period a close made now would store, said before the click (plan ohne-lizenz-wege, part 8.1b), read as set_state() reads it and given to AB_MCP_Sync_Schema::keep_until() (driven); shown only, the close stores its own' ),
 	);
 
 	private static function root(): string {

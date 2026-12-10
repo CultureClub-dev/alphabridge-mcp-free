@@ -316,6 +316,8 @@ final class AB_MCP_Transfer_View {
 		$none  = AB_MCP_Sync_Run::no_way_b( $run['run'] );
 		$html .= '<p class="ab-direct__status">' . ( null === $none ? esc_html__( 'A step began and the request that ran it ended before it finished. Nothing more is written until a person decides: read the journal below, check the objects it names in wp-admin, then close the run as checked here (nothing is written; the pairs of its steps left begun become unclear), or let the connection that made it lead its way back (wp_site_revert action=plan with this run, confirmed with its token).', 'alphabridge-mcp' ) : esc_html( __( 'A step began and the request that ran it ended before it finished. Nothing more is written until a person decides: read the journal below, check the objects it names in wp-admin, then close the run as checked here (nothing is written; the pairs of its steps left begun become unclear).', 'alphabridge-mcp' ) . ' ' . $none ) ) . '</p>';
 		$html .= self::journal_html( $run );
+		// The period the close stores (plan ohne-lizenz-wege, part 8.1b).
+		$html .= '<p class="ab-note ab-staging-transfer__period">' . esc_html( AB_MCP_Transfer::ahead( $run['run'] ) ) . '</p>';
 		return $html . self::checked_form( $id, (string) $run['print'] ) . '</div>';
 	}
 
@@ -558,6 +560,9 @@ final class AB_MCP_Transfer_View {
 			}
 			if ( null !== ( $run['checked'] ?? null ) ) {
 				$html .= self::checked_form( $id, (string) $run['checked'] );
+			}
+			if ( null !== ( $run['period'] ?? null ) ) {
+				$html .= '<p class="ab-note ab-staging-transfer__period">' . esc_html( $run['period'] ) . '</p>';
 			}
 			$html .= '</td></tr>';
 		}

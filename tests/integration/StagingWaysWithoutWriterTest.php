@@ -449,7 +449,7 @@ final class StagingWaysWithoutWriterTest extends TestCase {
 		self::assertStringNotContainsString( 'its run names why', self::list_page( $tool ) );
 		self::assertStringContainsString( 'Each pair goes back on its own, byte for byte', self::run_page( $tool ) );
 		$page = self::wrote( array( self::write( 'post', self::post() ) ) );
-		self::assertSame( sprintf( 'Run %d is closed as aborted. What its steps wrote stays as written; its pairs can be taken back one by one below.', $page ), AB_MCP_Transfer::abort( $page ) );
+		self::assertStringStartsWith( sprintf( 'Run %d is closed as aborted. What its steps wrote stays as written; its pairs can be taken back one by one below. ', $page ), AB_MCP_Transfer::abort( $page ) );
 
 		// Nothing left to take back: the words of before, no licence.
 		$back = self::made( 'revert', array( self::code_step( 1, $tool ) ), array( $tool ) );
@@ -476,5 +476,152 @@ final class StagingWaysWithoutWriterTest extends TestCase {
 		self::assertSame( 'Go on with wp_site_revert action=next.', AB_MCP_Sync_Run::way( self::get( $way ) ) );
 		self::assertSame( sprintf( 'The way back of run %d waits: no key of the staging site is confirmed here. It goes on once a person confirms the key again on the page AlphaBridge → Staging.', $way ), AB_MCP_Transfer::way_without_key( self::get( $way ), false ) );
 		self::assertStringEndsWith( 'go on with action=next.', self::refused( self::gated( 'wp_site_revert', array( 'action' => 'plan', 'run_id' => $way ) ), 'ab_mcp_sync_revert_type' ) );
+	}
+
+	/* ------------------------------------------- part 8.1b: the period */
+
+	/** The keep_until of run $run set to $until, as a row of before (a later period, or 0). */
+	private static function kept_until( int $run, int $until ): void {
+		global $wpdb;
+		self::assertNotFalse( $wpdb->update( AB_MCP_Sync_Schema::table( 'runs' ), array( 'keep_until' => $until ), array( 'run_id' => $run ) ) );
+	}
+
+	/** The days of the filter ab_mcp_staging_backup_days for the case: a number, or a value that is none. */
+	private static function filter_days( $days ): void {
+		remove_all_filters( AB_MCP_Protected_Store::BACKUP_DAYS_FILTER );
+		if ( null !== $days ) {
+			add_filter( AB_MCP_Protected_Store::BACKUP_DAYS_FILTER, static fn() => $days );
+		}
+	}
+
+	/** Two code runs whose way back stands still (z2): the run that wrote with keep_until $until, and its way back. */
+	private static function standing_way_back( int $until ): array {
+		$wrote = self::closed( array( self::code_step() ), self::CODE );
+		self::kept_until( $wrote, $until );
+		$way = self::made( 'revert', array( self::code_step( 1, $wrote ) ), array( $wrote ) );
+		self::assertSame( 'z2', AB_MCP_Sync_Run::admin_close( self::get( $way ), AB_MCP_Sync_Run::steps( $way ) ) );
+		return array( $wrote, $way );
+	}
+
+	/** The sentence of a stored period: the date of the row. */
+	private static function until_of( int $run ): string {
+		$until = (int) self::get( $run )['keep_until'];
+		self::assertGreaterThan( 0, $until );
+		return 'kept until ' . wp_date( 'Y-m-d H:i', $until ) . '.';
+	}
+
+	/**
+	 * TW-1.
+	 * Prüft: before the click, next to «Abort» and «Close as checked»
+	 * (interrupted, and a way back of the code that stands still, z2, in
+	 * the list and in the refusal of the abort), the period the close will
+	 * store: 7 days, 30 with the filter, none stored where the filter gives
+	 * no whole number (never «7 days» then); for z2 the later period of
+	 * the run that wrote with its date, and its 0 as no period; the
+	 * addition that the period ends the way back even with a licence for a
+	 * run with kinds without a writer, not for a run only of the code.
+	 * Sonst: he clicks without knowing when the way back is gone.
+	 */
+	public function testBeforeTheClickThePeriodTheCloseStores(): void {
+		$open = self::wrote( array( self::write( 'post', self::post() ) ) );
+		foreach ( array( 7 => null, 30 => 30 ) as $kept => $days ) {
+			self::filter_days( $days );
+			self::assertStringContainsString( "Closed now, the backups for its way back are kept $kept days after the close.", wp_strip_all_tags( self::list_page( $open ) ) );
+		}
+		self::filter_days( 'thirty' );
+		$none = wp_strip_all_tags( self::list_page( $open ) );
+		self::assertStringContainsString( 'Closed now, no period is stored for the backups for its way back', $none );
+		self::assertStringNotContainsString( 'days after the close', $none );
+		self::filter_days( null );
+		self::assertStringNotContainsString( 'not even once the licence is renewed', self::list_page( $open ) );
+		self::assertTrue( AB_MCP_Sync_Run::set_state( $open, 'open', 'closed_aborted' ) );
+		$term = self::wrote( array( self::write( 'term', 21 ) ) );
+		self::assertStringContainsString( 'not even once the licence is renewed', wp_strip_all_tags( self::list_page( $term ) ) );
+		self::assertTrue( AB_MCP_Sync_Run::set_state( $term, 'open', 'closed_aborted' ) );
+
+		$run = self::made( 'push', array( self::write( 'post', self::post() ) ) );
+		self::moved( $run, 1, 'begun' );
+		AB_MCP_Sync_Run::settle( self::get( $run ) );
+		self::assertStringContainsString( 'Closed now, the backups for its way back are kept 7 days after the close.', wp_strip_all_tags( AB_MCP_Transfer_View::html( AB_MCP_Transfer::view() ) ) );
+		self::assertTrue( AB_MCP_Sync_Run::set_state( $run, 'interrupted', 'closed_checked' ) );
+
+		$later = time() + 40 * DAY_IN_SECONDS;
+		list( , $way ) = self::standing_way_back( $later );
+		$texts = array(
+			'list'  => wp_strip_all_tags( self::list_page( $way ) ),
+			'abort' => AB_MCP_Transfer::abort( $way )->get_error_message(),
+		);
+		foreach ( $texts as $where => $text ) {
+			self::assertStringContainsString( 'Closed now, the backups for its way back are kept until ' . wp_date( 'Y-m-d H:i', $later ) . '.', $text, $where );
+			self::assertStringNotContainsString( 'not even once the licence is renewed', $text, $where );
+			self::assertStringNotContainsString( 'at least', $text, $where );
+		}
+		self::assertTrue( AB_MCP_Sync_Run::set_state( $way, 'open', 'closed_checked' ) );
+		list( , $way ) = self::standing_way_back( 0 );
+		self::assertStringContainsString( 'Closed now, no period is stored for the backups for its way back', AB_MCP_Transfer::abort( $way )->get_error_message() );
+		self::assertTrue( AB_MCP_Sync_Run::set_state( $way, 'open', 'closed_checked' ) );
+	}
+
+	/**
+	 * TW-2.
+	 * Prüft: after the close, the answers of the abort, of the close as
+	 * checked (plain, z1, z2 as a way back of its own and in the run that
+	 * wrote) name the date of the stored row, with the clock of the close
+	 * moved, so that the row differs from time() + 7 days; z2 keeps the
+	 * later period of the run that wrote, and its 0 is said as no period;
+	 * a filter without a whole number stores 0, said as no period.
+	 * Sonst: the answer and the page name different periods.
+	 */
+	public function testAfterTheCloseThePeriodOfTheStoredRow(): void {
+		AB_MCP_Sync_Run::$clock = static fn() => time() - 3 * DAY_IN_SECONDS;
+		try {
+			$abort = self::wrote( array( self::write( 'post', self::post() ) ) );
+			$says  = AB_MCP_Transfer::abort( $abort );
+			self::assertNotSame( time() + 7 * DAY_IN_SECONDS, (int) self::get( $abort )['keep_until'] );
+			self::assertStringEndsWith( 'The backups for its way back are ' . self::until_of( $abort ), $says );
+
+			foreach ( array( 'plain' => array( self::write( 'post', self::post() ), array() ), 'z1' => array( self::code_step(), self::CODE ) ) as $case => list( $step, $plan ) ) {
+				$run = self::made( 'push', array( $step ), array(), $plan );
+				self::moved( $run, 1, 'begun' );
+				$open = AB_MCP_Sync_Run::settle( self::get( $run ) );
+				$says = AB_MCP_Transfer::close_checked( $run, AB_MCP_Sync_Run::interruption_print( $open, AB_MCP_Sync_Run::steps( $run ) ), true );
+				self::assertIsString( $says, $case );
+				self::assertStringEndsWith( 'The backups for its way back are ' . self::until_of( $run ), $says, $case );
+			}
+
+			$later = time() + 40 * DAY_IN_SECONDS;
+			foreach ( array( 'later' => $later, 'shorter' => time() - 10 * DAY_IN_SECONDS, 'none' => 0 ) as $case => $until ) {
+				list( $wrote, $way ) = self::standing_way_back( $until );
+				$says = AB_MCP_Transfer::close_checked( $way, AB_MCP_Transfer::run_row( self::get( $way ), null )['checked'], true );
+				self::assertIsString( $says, $case );
+				self::assertStringContainsString( 'and the key of the staging site is confirmed', $says, $case );
+				if ( 0 === $until ) {
+					self::assertSame( 0, (int) self::get( $wrote )['keep_until'] );
+					self::assertStringEndsWith( 'No period is stored for the backups for its way back: the clean-up keeps them as long as the run that wrote is there.', $says );
+					continue;
+				}
+				self::assertSame( 'later' === $case ? $later : (int) self::get( $way )['keep_until'], (int) self::get( $wrote )['keep_until'], $case );
+				self::assertStringEndsWith( 'The backups for its way back are ' . self::until_of( $wrote ), $says, $case );
+			}
+
+			$own = self::made( 'push', array( self::code_step(), self::code_step( 1, 1 ) ), array(), self::CODE );
+			self::moved( $own, 1, 'done' );
+			self::assertTrue( AB_MCP_Sync_Run::update_step( $own, 2, array( 'parts' => self::code_step( 1, $own )['parts'] ) ) );
+			self::assertTrue( AB_MCP_Sync_Run::set_state( $own, 'open', 'reverting' ) );
+			$says = AB_MCP_Transfer::close_checked( $own, AB_MCP_Transfer::run_row( self::get( $own ), null )['checked'], true );
+			self::assertIsString( $says );
+			self::assertStringEndsWith( 'The backups for its way back are ' . self::until_of( $own ), $says );
+
+			self::filter_days( 'thirty' );
+			$run = self::made( 'push', array( self::write( 'post', self::post() ) ) );
+			self::moved( $run, 1, 'begun' );
+			$open = AB_MCP_Sync_Run::settle( self::get( $run ) );
+			$says = AB_MCP_Transfer::close_checked( $run, AB_MCP_Sync_Run::interruption_print( $open, AB_MCP_Sync_Run::steps( $run ) ), true );
+			self::assertSame( 0, (int) self::get( $run )['keep_until'] );
+			self::assertStringContainsString( 'This run has no stored period for its backups', $says );
+		} finally {
+			AB_MCP_Sync_Run::$clock = null;
+			self::filter_days( null );
+		}
 	}
 }
