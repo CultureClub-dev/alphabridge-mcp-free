@@ -9832,3 +9832,124 @@ msgstr "version est une version telle que wordpress.org la nomme (chiffres, lett
 #, php-format
 msgid "wordpress.org gave no package of %1$s in version %2$s (%3$s). Nothing was installed. Check the version on its page on wordpress.org, or leave version out for the newest."
 msgstr "wordpress.org n’a donné aucun paquet de %1$s en version %2$s (%3$s). Rien n’a été installé. Vérifiez la version sur sa page wordpress.org, ou omettez version pour la plus récente."
+
+msgid "This run has no stored period for its backups: the days of the filter ab_mcp_staging_backup_days (a whole number from 0 to 3650) or the time of its close could not be read when it closed, or it closed before such periods were stored. So the clean-up keeps its backups as long as the run is there. Check that the code that hooks ab_mcp_staging_backup_days returns a whole number of days from 0 to 3650."
+msgstr "Cette exécution n’a pas de durée enregistrée pour ses sauvegardes : les jours du filtre ab_mcp_staging_backup_days (un nombre entier de 0 à 3650) ou l’heure de sa clôture n’ont pas pu être lus lors de sa clôture, ou elle a été clôturée avant que de telles durées soient enregistrées. Le nettoyage conserve donc ses sauvegardes tant que l’exécution existe. Vérifiez que le code qui se branche sur ab_mcp_staging_backup_days renvoie un nombre entier de jours de 0 à 3650."
+
+#, php-format
+msgid "Run %1$d is a run of plugins or themes, and this installation of AlphaBridge has no way back for code (its entrance is not loaded), so none of its steps is planned or put back. Put the old version back by hand: in a shell on the server with the lines the answer of its swap named (wp_site_push action=status shows the result of that step), or in wp-admin with the version of before. Where the mark of a swap of it is still open in %2$s, its instruction there says how to put the old version back in a shell on the server."
+msgstr "L’exécution %1$d est une exécution d’extensions ou de thèmes, et cette installation d’AlphaBridge n’a pas de retour en arrière pour le code (son point d’entrée n’est pas chargé) ; aucune de ses étapes n’est donc planifiée ni remise en place. Remettez l’ancienne version en place à la main : dans un shell sur le serveur avec les lignes que la réponse de son échange a nommées (wp_site_push action=status montre le résultat de cette étape), ou dans wp-admin avec la version d’avant. Là où la marque d’un de ses échanges est encore ouverte dans %2$s, son instruction y indique comment remettre l’ancienne version en place dans un shell sur le serveur."
+
+#, php-format
+msgid "A person can close run %d as checked on the page AlphaBridge → Staging («Close as checked»): nothing is swapped or put back; each of its steps stays as it is, except that a step left begun becomes unclear, and its pair with it; the mark of a swap, where it is still open, and its instruction stay, and so do the backups of the run that wrote until the period of that close; then the site takes a new run again."
+msgstr "Une personne peut clôturer l’exécution %d comme vérifiée sur la page AlphaBridge → Staging (« Clôturer comme vérifiée ») : rien n’est échangé ni remis en place ; chacune de ses étapes reste telle quelle, sauf qu’une étape restée commencée devient incertaine, et sa paire avec elle ; la marque d’un échange, là où elle est encore ouverte, et son instruction restent, de même que les sauvegardes de l’exécution qui a écrit jusqu’à la durée de cette clôture ; ensuite le site accepte de nouveau une nouvelle exécution."
+
+#, php-format
+msgid "Run %d is closed as checked without the way back for code (its entrance is not loaded): nothing was swapped or put back. The mark of its swap, where it is still open, and its instruction stay in the protected store; put the old version back by hand where it should go. The pairs of its steps left begun are unclear until a person aligns them (wp_site_pairs), and the site takes a new run again."
+msgstr "L’exécution %d est clôturée comme vérifiée sans le retour en arrière pour le code (son point d’entrée n’est pas chargé) : rien n’a été échangé ni remis en place. La marque de son échange, là où elle est encore ouverte, et son instruction restent dans le dépôt protégé ; remettez l’ancienne version à la main là où elle doit aller. Les paires de ses étapes restées commencées sont incertaines jusqu’à ce qu’une personne les aligne (wp_site_pairs), et le site accepte de nouveau une nouvelle exécution."
+
+#, php-format
+msgid "Run %d is interrupted: no step runs and no new run begins until a person closes it as checked."
+msgstr "L’exécution %d est interrompue : aucune étape ne s’exécute et aucune nouvelle exécution ne commence tant qu’une personne ne l’a pas clôturée comme vérifiée."
+
+msgid "A step began and the request that ran it ended before it finished. Nothing more is written until a person decides: read the journal below, check the objects it names in wp-admin, then close the run as checked here (nothing is written; the pairs of its steps left begun become unclear)."
+msgstr "Une étape a commencé et la requête qui l’exécutait s’est terminée avant qu’elle ne soit finie. Plus rien n’est écrit tant qu’une personne n’a pas décidé : lisez le journal ci-dessous, vérifiez dans wp-admin les objets qu’il nomme, puis clôturez ici l’exécution comme vérifiée (rien n’est écrit ; les paires de ses étapes restées commencées deviennent incertaines)."
+
+#, php-format
+msgid "Each pair of a kind this installation of AlphaBridge writes goes back on its own, byte for byte where a part is still what the run wrote. A part changed here since is left with its value before; an object the run made stays as a rest. The pairs of the kinds %s are left out: renew the licence or activate AlphaBridge Pro, then take them back here."
+msgstr "Chaque paire d’un type que cette installation d’AlphaBridge écrit revient en arrière séparément, octet par octet là où une partie est encore ce que l’exécution a écrit. Une partie modifiée ici depuis garde sa valeur d’avant ; un objet créé par l’exécution reste comme résidu. Les paires des types %s sont laissées de côté : renouvelez la licence ou activez AlphaBridge Pro, puis annulez-les ici."
+
+msgid "A takeover listed here may have pairs this installation of AlphaBridge cannot take back now (of kinds it does not write, or of plugins or themes without the way back for code): its run names why."
+msgstr "Une reprise listée ici peut avoir des paires que cette installation d’AlphaBridge ne peut pas annuler maintenant (de types qu’elle n’écrit pas, ou d’extensions ou de thèmes sans le retour en arrière pour le code) : son exécution en nomme la raison."
+
+msgid "Aborting closes an open run: what its steps wrote stays; a pair goes back here where this installation of AlphaBridge has its way back. For a kind it does not write, renew the licence or activate AlphaBridge Pro; a plugin or theme without the way back for code is put back by hand. The backups of the last three completed takeovers are kept without an age; others for the period their close got."
+msgstr "Abandonner clôture une exécution ouverte : ce que ses étapes ont écrit reste ; une paire revient en arrière ici là où cette installation d’AlphaBridge a son retour en arrière. Pour un type qu’elle n’écrit pas, renouvelez la licence ou activez AlphaBridge Pro ; une extension ou un thème sans le retour en arrière pour le code est remis en place à la main. Les sauvegardes des trois dernières reprises terminées sont conservées sans limite d’âge ; les autres pendant la durée que leur clôture a reçue."
+
+#, php-format
+msgid "Step %1$d of run %2$d was begun by a request that ended before it finished (the lock is no longer held): the next call that reads the run with the lock (wp_site_push action=status) marks it interrupted. Then a person closes it as checked on the page AlphaBridge → Staging."
+msgstr "L’étape %1$d de l’exécution %2$d a été commencée par une requête qui s’est terminée avant qu’elle ne soit finie (le verrou n’est plus tenu) : le prochain appel qui lit l’exécution avec le verrou (wp_site_push action=status) la marque comme interrompue. Ensuite une personne la clôture comme vérifiée sur la page AlphaBridge → Staging."
+
+#, php-format
+msgid "Run %d is interrupted, and no key of the staging site is confirmed here: a person reads its journal and closes it as checked on the page AlphaBridge → Staging (nothing is written)."
+msgstr "L’exécution %d est interrompue, et aucune clé du site de staging n’est confirmée ici : une personne lit son journal et la clôture comme vérifiée sur la page AlphaBridge → Staging (rien n’est écrit)."
+
+#, php-format
+msgid "Run %d is closed as aborted. What its steps wrote stays as written."
+msgstr "L’exécution %d est clôturée comme abandonnée. Ce que ses étapes ont écrit reste tel qu’écrit."
+
+#, php-format
+msgid "Only an open run is aborted; this run is %s."
+msgstr "Seule une exécution ouverte est abandonnée ; cette exécution est %s."
+
+msgid "One way: a person closes it as checked on the page AlphaBridge → Staging after reading its journal (nothing is written; pairs with unclear parts become unclear)."
+msgstr "Une voie : une personne la clôture comme vérifiée sur la page AlphaBridge → Staging après avoir lu son journal (rien n’est écrit ; les paires aux parties incertaines deviennent incertaines)."
+
+#, php-format
+msgid "The run %1$d is %2$s: no way back is running for it. Ask for its status (wp_site_push action=status)."
+msgstr "L’exécution %1$d est %2$s : aucun retour en arrière n’est en cours pour elle. Demandez son état (wp_site_push action=status)."
+
+#, php-format
+msgid "This installation of AlphaBridge has no way back for code (its entrance is not loaded), so the pairs of run %d are not taken back here: put the old version back by hand in wp-admin with the version of before."
+msgstr "Cette installation d’AlphaBridge n’a pas de retour en arrière pour le code (son point d’entrée n’est pas chargé) ; les paires de l’exécution %d ne sont donc pas annulées ici : remettez l’ancienne version en place à la main dans wp-admin avec la version d’avant."
+
+#, php-format
+msgid "This installation of AlphaBridge has no way back for code (its entrance is not loaded), so wp_site_revert takes none of the steps of run %d back: put the old version back by hand in wp-admin with the version of before."
+msgstr "Cette installation d’AlphaBridge n’a pas de retour en arrière pour le code (son point d’entrée n’est pas chargé) ; wp_site_revert n’annule donc aucune des étapes de l’exécution %d : remettez l’ancienne version en place à la main dans wp-admin avec la version d’avant."
+
+#, php-format
+msgid "This installation of AlphaBridge writes none of the kinds of the pairs of run %1$d (%2$s), so none of them is taken back here. Renew the licence or activate AlphaBridge Pro, then take them back here."
+msgstr "Cette installation d’AlphaBridge n’écrit aucun des types des paires de l’exécution %1$d (%2$s) ; aucune d’elles n’est donc annulée ici. Renouvelez la licence ou activez AlphaBridge Pro, puis annulez-les ici."
+
+#, php-format
+msgid "Run %1$d has written steps to take back, and this installation of AlphaBridge writes none of their kinds (%2$s), so wp_site_revert plans no way back for it. Renew the licence or activate AlphaBridge Pro, then plan the way back."
+msgstr "L’exécution %1$d a des étapes écrites à annuler, et cette installation d’AlphaBridge n’écrit aucun de leurs types (%2$s) ; wp_site_revert ne planifie donc aucun retour en arrière pour elle. Renouvelez la licence ou activez AlphaBridge Pro, puis planifiez le retour en arrière."
+
+#, php-format
+msgid "The pairs of run %1$d of the kinds this installation of AlphaBridge writes can be taken back below; those of the kinds %2$s are left out. Renew the licence or activate AlphaBridge Pro, then take them back here."
+msgstr "Les paires de l’exécution %1$d des types que cette installation d’AlphaBridge écrit peuvent être annulées ci-dessous ; celles des types %2$s sont laissées de côté. Renouvelez la licence ou activez AlphaBridge Pro, puis annulez-les ici."
+
+#, php-format
+msgid "wp_site_revert action=plan with run_id %1$d takes back its steps of the kinds this installation of AlphaBridge writes; it leaves out those of the kinds %2$s, and they stay open. Renew the licence or activate AlphaBridge Pro, then plan their way back."
+msgstr "wp_site_revert action=plan avec run_id %1$d annule ses étapes des types que cette installation d’AlphaBridge écrit ; il laisse de côté celles des types %2$s, qui restent ouvertes. Renouvelez la licence ou activez AlphaBridge Pro, puis planifiez leur retour en arrière."
+
+msgid "The run is closed."
+msgstr "L’exécution est clôturée."
+
+#, php-format
+msgid "Run %d is a way back of plugins or themes that stands still, and this installation of AlphaBridge has no way back for code (its entrance is not loaded), so it takes no step and wp_site_revert refuses it. A person closes it as checked on the page AlphaBridge → Staging («Close as checked»): nothing is swapped or put back, and each of its steps stays as it is."
+msgstr "L’exécution %d est un retour en arrière d’extensions ou de thèmes qui est à l’arrêt, et cette installation d’AlphaBridge n’a pas de retour en arrière pour le code (son point d’entrée n’est pas chargé) ; il ne fait donc aucune étape et wp_site_revert le refuse. Une personne la clôture comme vérifiée sur la page AlphaBridge → Staging (« Clôturer comme vérifiée ») : rien n’est échangé ni remis en place, et chacune de ses étapes reste telle quelle."
+
+msgid "It was interrupted (a step began and its request ended): a person closes it as checked on the page AlphaBridge → Staging after reading its journal; then a new run can begin."
+msgstr "Elle a été interrompue (une étape a commencé et sa requête s’est terminée) : une personne la clôture comme vérifiée sur la page AlphaBridge → Staging après avoir lu son journal ; ensuite une nouvelle exécution peut commencer."
+
+#, php-format
+msgid "Run %d is a way back of plugins or themes, and this installation of AlphaBridge has no way back for code (its entrance is not loaded): it is not aborted. Close it as checked on the page AlphaBridge → Staging («Close as checked»): nothing is swapped or put back, each of its steps stays as it is, and the site takes a new run again. The steps the way back has not run can be taken back once the way back for code is here again, and only while the backups of the run that wrote are still in the protected store."
+msgstr "L’exécution %d est un retour en arrière d’extensions ou de thèmes, et cette installation d’AlphaBridge n’a pas de retour en arrière pour le code (son point d’entrée n’est pas chargé) : elle n’est pas abandonnée. Clôturez-la comme vérifiée sur la page AlphaBridge → Staging (« Clôturer comme vérifiée ») : rien n’est échangé ni remis en place, chacune de ses étapes reste telle quelle, et le site accepte de nouveau une nouvelle exécution. Les étapes que le retour en arrière n’a pas exécutées peuvent être annulées dès que le retour en arrière pour le code est de nouveau là, et seulement tant que les sauvegardes de l’exécution qui a écrit sont encore dans le dépôt protégé."
+
+#, php-format
+msgid "Run %d is closed as checked without the way back for code (its entrance is not loaded): nothing was swapped or put back, each of its steps stays as it is, and the site takes a new run again. The steps of the way back it had not run can be taken back once the way back for code is here again and the key of the staging site is confirmed (wp_site_revert action=plan for the run that wrote), and only while the backups of the run that wrote are still in the protected store."
+msgstr "L’exécution %d est clôturée comme vérifiée sans le retour en arrière pour le code (son point d’entrée n’est pas chargé) : rien n’a été échangé ni remis en place, chacune de ses étapes reste telle quelle, et le site accepte de nouveau une nouvelle exécution. Les étapes du retour en arrière qu’elle n’avait pas exécutées peuvent être annulées dès que le retour en arrière pour le code est de nouveau là et que la clé du site de staging est confirmée (wp_site_revert action=plan pour l’exécution qui a écrit), et seulement tant que les sauvegardes de l’exécution qui a écrit sont encore dans le dépôt protégé."
+
+msgid "Closed now, no period is stored for the backups for its way back: the clean-up keeps them as long as the run that wrote is there. Where the filter ab_mcp_staging_backup_days gives no whole number of days from 0 to 3650, check the code that hooks it."
+msgstr "Clôturée maintenant, aucune durée n’est enregistrée pour les sauvegardes de son retour en arrière : le nettoyage les conserve tant que l’exécution qui a écrit existe. Là où le filtre ab_mcp_staging_backup_days ne donne pas un nombre entier de jours de 0 à 3650, vérifiez le code qui s’y branche."
+
+#, php-format
+msgid "Closed now, the backups for its way back are kept %d day after the close."
+msgid_plural "Closed now, the backups for its way back are kept %d days after the close."
+msgstr[0] "Clôturée maintenant, les sauvegardes de son retour en arrière sont conservées %d jour après la clôture."
+msgstr[1] "Clôturée maintenant, les sauvegardes de son retour en arrière sont conservées %d jours après la clôture."
+
+#, php-format
+msgid "Closed now, the backups for its way back are kept until %s."
+msgstr "Clôturée maintenant, les sauvegardes de son retour en arrière sont conservées jusqu’au %s."
+
+#, php-format
+msgid "After that the clean-up may remove them, and its steps of kinds this installation of AlphaBridge does not write (%s) can no longer be taken back, not even once the licence is renewed or AlphaBridge Pro is activated."
+msgstr "Ensuite le nettoyage peut les supprimer, et ses étapes de types que cette installation d’AlphaBridge n’écrit pas (%s) ne peuvent plus être annulées, même une fois la licence renouvelée ou AlphaBridge Pro activé."
+
+#, php-format
+msgid "The backups for its way back are kept until %s."
+msgstr "Les sauvegardes de son retour en arrière sont conservées jusqu’au %s."
+
+msgid "No period is stored for the backups for its way back: the clean-up keeps them as long as the run that wrote is there."
+msgstr "Aucune durée n’est enregistrée pour les sauvegardes de son retour en arrière : le nettoyage les conserve tant que l’exécution qui a écrit existe."
