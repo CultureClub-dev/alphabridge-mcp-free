@@ -482,7 +482,7 @@ e('run-create-transaction', 'create(): the run and every one of its steps in one
 e('run-transaction-engine', 'transaction(): a table whose engine keeps no transactions refuses with the way, before anything is written', RU,
   "\t\t\tif ( ! isset( $by[ $table ] ) || 0 !== strcasecmp( $by[ $table ], 'InnoDB' ) ) {", "\t\t\tif ( false ) {", 'unit', TX)
 e('run-transaction-rollback', 'transaction(): a WP_Error rolls back', RU,
-  "\t\tif ( is_wp_error( $result ) ) {\n\t\t\t$wpdb->query( 'ROLLBACK' );\n\t\t\treturn $result;\n\t\t}", "\t\tif ( is_wp_error( $result ) ) {\n\t\t\t$wpdb->query( 'COMMIT' );\n\t\t\treturn $result;\n\t\t}", 'unit', TX)
+  "\t\tif ( is_wp_error( $result ) ) {\n\t\t\t$wpdb->query( 'ROLLBACK' );\n\t\t\tself::$open = false;\n\t\t\treturn $result;\n\t\t}", "\t\tif ( is_wp_error( $result ) ) {\n\t\t\t$wpdb->query( 'COMMIT' );\n\t\t\tself::$open = false;\n\t\t\treturn $result;\n\t\t}", 'unit', TX)
 RIGHTS_BACK = 'testTheWayBackAsksTheRightsAtTheObjectAndLeavesAPartTheAccountMayNotWrite'
 RIGHTS_UNIT = 'testTheWayBackAsksTheRightsAtTheObjectAsTheForwardWriteDoesBeforeAPartGoesBack'
 e('engine-put-back-rights', 'put_back(): a part the account may not write as the forward write asks is left with its value before (decision 28; P2)', EN,

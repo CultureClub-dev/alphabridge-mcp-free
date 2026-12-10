@@ -218,8 +218,15 @@ class AB_MCP_Change_Lock {
 	 * that ends before the holders' own release ran (an exit or a fatal error
 	 * of PHP skips finally), once its check at shutdown is done. Held no
 	 * more, the rest of a release not confirmed is given back once (drop()).
+	 * A transaction of the runs that the request left open is rolled back
+	 * first (AB_MCP_Sync_Run::roll_back_left()): a DELETE sent within it
+	 * would be taken back with it at the end of the connection, and the row
+	 * would stay.
 	 */
 	public static function release_all() {
+		if ( class_exists( 'AB_MCP_Sync_Run', false ) ) {
+			AB_MCP_Sync_Run::roll_back_left();
+		}
 		if ( self::$depth > 1 ) {
 			self::$depth = 1;
 		}

@@ -155,6 +155,14 @@ final class AB_MCP_Sync_Run {
 	 */
 	private static $own = array();
 
+	/**
+	 * Whether a transaction of transaction() is open: from its START
+	 * TRANSACTION until its COMMIT or ROLLBACK was sent (roll_back_left()).
+	 *
+	 * @var bool
+	 */
+	private static $open = false;
+
 	/* -------------------------------------------------------------- read */
 
 	/**
@@ -551,7 +559,10 @@ final class AB_MCP_Sync_Run {
 	 * part of its plan of the way back, and close_revert() reported it
 	 * reverted). Only on tables whose engine keeps transactions (InnoDB);
 	 * another one refuses with the way before anything is written, as
-	 * AB_MCP_Sync_Pairs::transaction() does for the pairs.
+	 * AB_MCP_Sync_Pairs::transaction() does for the pairs. Open from its
+	 * START TRANSACTION until its COMMIT or ROLLBACK was sent ($open), so that
+	 * a request that ends within it has it rolled back before the lock is
+	 * given back at its shutdown (roll_back_left()).
 	 *
 	 * @param callable $fn function(): mixed|WP_Error.
 	 * @return mixed|WP_Error What $fn returned.
@@ -584,21 +595,47 @@ final class AB_MCP_Sync_Run {
 		if ( false === $wpdb->query( 'START TRANSACTION' ) ) {
 			return self::db_error();
 		}
+		self::$open = true;
 		try {
 			$result = call_user_func( $fn );
 		} catch ( Throwable $e ) {
 			$wpdb->query( 'ROLLBACK' );
+			self::$open = false;
 			throw $e;
 		}
 		if ( is_wp_error( $result ) ) {
 			$wpdb->query( 'ROLLBACK' );
+			self::$open = false;
 			return $result;
 		}
 		if ( false === $wpdb->query( 'COMMIT' ) ) {
 			$wpdb->query( 'ROLLBACK' );
+			self::$open = false;
 			return self::db_error();
 		}
+		self::$open = false;
 		return $result;
+	}
+
+	/**
+	 * Roll back a transaction of transaction() that the request leaves open:
+	 * it ended within it (an exit or a fatal error of PHP skips its end).
+	 * Called by AB_MCP_Change_Lock::release_all() before it gives the lock
+	 * back at the shutdown: the end of the connection would take the
+	 * transaction back too, but only after that release, and the DELETE of
+	 * the lock's row sent within the transaction with it, so the row would
+	 * hold every change until it is taken over after TIMEOUT (f of weg5: an
+	 * abort within the close as checked). Sends nothing where none is open.
+	 *
+	 * @return void
+	 */
+	public static function roll_back_left() {
+		if ( ! self::$open ) {
+			return;
+		}
+		self::$open = false;
+		global $wpdb;
+		$wpdb->query( 'ROLLBACK' );
 	}
 
 	/**
@@ -682,7 +719,15 @@ final class AB_MCP_Sync_Run {
 		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- the table and columns are ours; the values are prepared.
 		$done = $wpdb->query( $wpdb->prepare( 'UPDATE `' . AB_MCP_Sync_Schema::table( 'runs' ) . '` SET ' . implode( ', ', $sets ) . " WHERE run_id = %d AND state IN ( $where )", array_merge( array( (int) $run_id ), $states ) ) . $clause );
 		if ( false === $done || '' !== (string) $wpdb->last_error ) {
-			return self::db_error();
+			$refused = self::db_error();
+			// Asked for the own row: where the row of the lock is not this
+			// call's own now, that is the answer (e1 of weg5). MariaDB from
+			// 11.6.2 on (innodb_snapshot_isolation) refuses the command whose
+			// condition reads, under its lock, a row of the lock that another
+			// request replaced since this call's transaction first read
+			// (ER_CHECKREAD), and takes the transaction back; MySQL reads the
+			// row as it is and writes nothing (0 rows, below).
+			return $own_row && self::not_own() ? self::lock_lost( $run_id ) : $refused;
 		}
 		if ( 1 !== (int) $done ) {
 			$now_run = self::get( (int) $run_id );
@@ -905,6 +950,26 @@ final class AB_MCP_Sync_Run {
 	private static function own_clause() {
 		$proof = AB_MCP_Change_Lock::proof();
 		return null === $proof ? null : ' AND ' . $proof;
+	}
+
+	/**
+	 * Whether the row of the lock is not this request's own now, asked by
+	 * the condition of own_clause() alone (set_state() after the database
+	 * refused a write asked for the own row). Without a row of its own: true.
+	 * A reading the database refuses, or one without an answer, tells
+	 * nothing: false, and the refusal stays the answer.
+	 *
+	 * @return bool
+	 */
+	private static function not_own() {
+		global $wpdb;
+		$proof = AB_MCP_Change_Lock::proof();
+		if ( null === $proof ) {
+			return true;
+		}
+		$wpdb->last_error = '';
+		$held             = $wpdb->get_var( 'SELECT ' . $proof ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- proof() is prepared.
+		return '' === (string) $wpdb->last_error && '0' === (string) $held;
 	}
 
 	/**
