@@ -81,7 +81,7 @@ final class CiIntegrationSuitesTest extends TestCase {
 
 	public function testEveryClassOfTheIntegrationSuiteIsInExactlyOneList(): void {
 		$listed = array_merge( ...array_values( self::suites() ) );
-		self::assertContains( 'SyncCodeRunTest.php', self::classes(), 'The search finds the classes of tests/integration.' );
+		self::assertContains( 'ProtectedStoreTest.php', self::classes(), 'The search finds the classes of tests/integration.' );
 		foreach ( self::classes() as $class ) {
 			$times = count( array_keys( $listed, 'file ' . $class, true ) );
 			self::assertSame( 1, $times, "$class is in $times of the lists code and content of tests/integration/phpunit.xml.dist; it belongs in exactly one." );

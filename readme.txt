@@ -222,9 +222,13 @@ AlphaBridge MCP sends no telemetry and calls no outside service on its own. Four
 
 == Changelog ==
 
+= 4.19.0 =
+* **AlphaBridge MCP Pro writes its own kinds.** In a takeover from a staging site the free plugin writes posts and pages with their fields and meta, and media with their files. Terms, templates, template parts, global styles, navigations and reusable blocks, menus, widget areas, Additional CSS and core options are written by AlphaBridge MCP Pro, which registers its writers on the action `ab_mcp_sync_writers`; the free plugin no longer carries writers for them.
+* **Update Pro along with it.** Under an AlphaBridge MCP Pro from before this version, Pro's tools stay, and `wp_site_push` holds the objects of Pro's kinds as locked until AlphaBridge MCP Pro 4.19.0 or later is active with a valid licence.
+
 = 4.18.0 =
 * **Take changes over from a staging site.** On a confirmed pair of a staging site and its production site, the production site takes over what a person approved. `wp_site_export` makes the packages on the staging site (`wp_site_export_chunk` and `wp_site_import_chunk` carry large ones), `wp_site_diff` reports what differs, `wp_site_pairs` pairs the objects of both sites, `wp_site_push` takes them over one step per call, with a lock and a check per step, and `wp_site_revert` takes a takeover back pair by pair. The free plugin now has 107 tools.
-* **What it takes over.** Posts, pages and custom post types with their fields and meta, terms, templates, template parts, global styles, navigations and reusable blocks, media with their files, menus, widget areas, Additional CSS and core options. A takeover deletes no object and replaces no media file.
+* **What it takes over.** Posts and pages with their fields and meta, and media with their files. With AlphaBridge MCP Pro it also takes over terms, templates, template parts, global styles, navigations and reusable blocks, menus, widget areas, Additional CSS and core options. A takeover deletes no object and replaces no media file.
 * **A key the production site confirms.** A staging site makes its own key on AlphaBridge → Staging. The production site confirms it there by its fingerprint, fetched over https or entered as a pairing code, and reads only packages signed with it.
 * **A protected store.** Packages, reports and the backups of a run are kept beside the WordPress folder, outside the web root, or in a folder of the uploads closed to the web; the page shows where, and when it was checked.
 * **The takeover on AlphaBridge → Staging.** The section «Takeover» shows the last report, the runs with their steps and journal, the way back pair by pair and the object pairs. A person closes an interrupted run as checked there or aborts an open one. The backups of the last three completed takeovers are kept.
@@ -534,8 +538,11 @@ AlphaBridge MCP sends no telemetry and calls no outside service on its own. Four
 
 == Upgrade Notice ==
 
+= 4.19.0 =
+Pro now takes over terms, templates, menus, widgets, Additional CSS and core options; the free plugin takes over posts, pages and media. Update Pro along with it: under an older Pro its tools stay, but wp_site_push holds its kinds as locked until Pro 4.19.0 or later is active with a valid licence.
+
 = 4.18.0 =
-Takeover from a staging site: on a confirmed pair, the production site takes over the approved posts, terms, templates, media, menus, widgets, Additional CSS and core options step by step, with backups and a way back per pair (wp_site_diff, wp_site_push, wp_site_revert). Nothing is deleted.
+Takeover from a staging site: on a confirmed pair, the production site takes over the approved posts, pages and media step by step, with backups and a way back per pair; with Pro also terms, templates, menus, widgets, Additional CSS and core options. Nothing is deleted.
 
 = 4.17.0 =
 More options are protected (the salts, fs_accounts), and a refusal names the way for each kind of option. wp_deactivate_plugin removes an entry whose plugin file is missing. An address change that did not finish is shown in wp_site_info and on the connection check. No setting changes.

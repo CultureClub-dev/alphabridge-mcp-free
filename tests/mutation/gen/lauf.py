@@ -156,11 +156,11 @@ e('writer-create-meta', 'target_of(): a new post with a key whose right only the
 e('writer-parent-unmapped', 'target_of(): a parent without a pair is refused', PW,
   "\t\t\tif ( null === $mapped ) {\n\t\t\t\t/* translators: %d: post ID on the staging site. */\n\t\t\t\treturn self::locked( 'post:reference_unmapped', sprintf( ", "\t\t\tif ( false ) {\n\t\t\t\t/* translators: %d: post ID on the staging site. */\n\t\t\t\treturn self::locked( 'post:reference_unmapped', sprintf( ", 'unit', LOCKS)
 e('writer-type', 'target_of(): only posts and pages in this version', PW,
-  "\t\tif ( ! in_array( $type, self::TYPES, true ) ) {", "\t\tif ( false ) {", 'unit', LOCKS)
+  "\t\tif ( ! in_array( $type, static::TYPES, true ) ) {", "\t\tif ( false ) {", 'unit', LOCKS)
 e('writer-status', 'target_of(): the trash and an auto-draft are no target', PW,
   "\t\tif ( ! in_array( $status, self::STATUSES, true ) ) {", "\t\tif ( false ) {", 'unit', LOCKS)
 e('writer-taxonomy', 'target_of(): a taxonomy outside the rule is locked', PW,
-  "\t\t\tif ( ! in_array( $taxonomy, self::TAXONOMIES, true ) ) {", "\t\t\tif ( false ) {", 'unit', LOCKS)
+  "\t\t\tif ( ! in_array( $taxonomy, static::TAXONOMIES, true ) ) {", "\t\t\tif ( false ) {", 'unit', LOCKS)
 e('writer-terms-set', 'terms_hash(): a set', PW,
   "\t\t$keys = array_values( array_unique( array_map( 'strval', $keys ) ) );\n\t\tsort( $keys, SORT_STRING );", "\t\t$keys = array_values( array_map( 'strval', $keys ) );", 'unit', 'testTheHashesOfThePartsAreStableAndTermsAreASet')
 e('writer-format-slug', 'term_keys(): a format term by its slug (B6)', PW,
@@ -475,7 +475,7 @@ e('writer-slash-key-add', 'write_meta(): the key slashed for add_metadata(), whi
 ATOMIC = 'testTheWayBackOfARunThatIsNotClosedBeginsWithAllOfItsStepsOrNotAtAll'
 TX = 'testAWriteOfTheRunAndItsStepsIsOneTransactionAndRefusedWithTheWayWithoutInnoDb'
 e('revert-begin-transaction', 'begin(): the state, the forward steps and every step of the way back in one transaction, or nothing (P1)', RV,
-  "\t\t$began = AB_MCP_Sync_Run::transaction(", "\t\t$began = call_user_func(", 'it', ATOMIC)
+  "\t\t$began  = AB_MCP_Sync_Run::transaction(", "\t\t$began  = call_user_func(", 'it', ATOMIC)
 e('run-create-transaction', 'create(): the run and every one of its steps in one transaction, or nothing (P1)', RU,
   "\t\t$run_id = self::transaction(", "\t\t$run_id = call_user_func(", 'it', ATOMIC)
 e('run-transaction-engine', 'transaction(): a table whose engine keeps no transactions refuses with the way, before anything is written', RU,
@@ -800,8 +800,6 @@ e('run-state-leer', 'set_state(): a close asked for the own row whose UPDATE wpd
   "array_merge( array( (int) $run_id ), $states ) ) . $clause );\n\t\tif ( false === $done || '' !== (string) $wpdb->last_error ) {", "array_merge( array( (int) $run_id ), $states ) ) . $clause );\n\t\tif ( '' !== (string) $wpdb->last_error ) {", 'it', REFUSED_WRITE)
 e('run-sperre-fehlerdaten', 'under_lock(): the lock the database refuses answers with the error of the database in its data (db_error), not only with its sentence', RU,
   "(string) $what . ' ' . $lock->get_error_message(), $lock->get_error_data() );", "(string) $what . ' ' . $lock->get_error_message() );", 'it', 'testARunCallWhoseLockCannotBeTakenSaysTheDatabaseError')
-e('run-checked-eigen', 'close_checked_on(): a run is closed as checked only where the row of the lock is this call\'s own in the same command (Z6)', RU,
-  "\t\t$moved = self::set_state( $run_id, 'interrupted', 'closed_checked', false, true );", "\t\t$moved = self::set_state( $run_id, 'interrupted', 'closed_checked' );", 'code', 'testWayAWhoseLockIsTakenOverBeforeTheRunIsClosedClosesNoRun')
 e('engine-end-step', 'end_step(): an end of a step that cannot be saved is said, the step stays begun, the run interrupted', EN,
   "\t\t$done = AB_MCP_Sync_Run::update_step( $run_id, $seq, $set, 'begun' );\n\t\tif ( true !== $done ) {", "\t\t$done = AB_MCP_Sync_Run::update_step( $run_id, $seq, $set, 'begun' );\n\t\tif ( false ) {", 'it', UNENDED)
 

@@ -5,7 +5,7 @@
  * widgets screen uses. Pulled out of AB_MCP_Tools_Widgets::
  * sanitize_widget_settings() without a change of behaviour, so the widget
  * tools (wp_update_widget, wp_add_widget) and the engine of the takeover
- * (AB_MCP_Sync_Widget_Area_Writer, the kind widget_area) call the one rule:
+ * (the widget area writer in Pro, the kind widget_area) call the one rule:
  * the registered widget's update() and the filter widget_update_callback,
  * in the rights of the account that writes.
  *

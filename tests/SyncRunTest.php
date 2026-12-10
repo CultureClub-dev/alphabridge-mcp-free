@@ -54,11 +54,13 @@ use AB_MCP_Sync_Resources;
 use AB_MCP_Sync_Revert;
 use AB_MCP_Sync_Run;
 use AB_MCP_Sync_Schema;
+use AB_MCP_Sync_Writers;
 use AB_MCP_Tool_Registry;
 use AB_MCP_Tools_Staging;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use ReflectionMethod;
+use ReflectionProperty;
 use WP_Error;
 
 require_once __DIR__ . '/site-info-stubs.php';
@@ -68,6 +70,8 @@ require_once __DIR__ . '/../includes/tools/class-tools-staging.php';
 require_once __DIR__ . '/../includes/sync/class-sync-push.php';
 require_once __DIR__ . '/../includes/sync/class-sync-revert.php';
 require_once __DIR__ . '/SyncTrustSites.php';
+require_once __DIR__ . '/support/class-sync-run-option-wpdb.php';
+require_once __DIR__ . '/support/class-sync-run-post-wpdb.php';
 
 /**
  * A $wpdb that answers the rows of the runs the retention reads, and the
@@ -131,171 +135,6 @@ final class SyncRunRowsWpdb {
 }
 
 /**
- * A $wpdb that answers the row of an option from $ab_test_options, as the
- * lock of a boundary reads its record afresh (AB_MCP_Sync_Rows::option():
- * query() and last_result), the three questions of AB_MCP_Sync_Schema::
- * check() and whether the table of the runs has a row ($runs; N3); every
- * other question gives no row.
- */
-final class SyncRunOptionWpdb {
-	public $prefix      = 'wp_';
-	public $options     = 'wp_options';
-	public $posts       = 'wp_posts';
-	public $last_error  = '';
-	public $last_result = array();
-	/** @var int Reads of the record. */
-	public $record_reads = 0;
-	/** @var int|null The run_id the table of the runs answers (null: no run). */
-	public $runs = null;
-	/** @var int Reads of the table of the runs. */
-	public $run_reads = 0;
-	/** @var int|null The post in the trash the query for a slug finds (null: none). */
-	public $trashed = null;
-
-	public function prepare( $query, ...$args ) {
-		return ( new \AbTestSyncWpdb() )->prepare( $query, ...$args );
-	}
-
-	public function esc_like( $text ) {
-		return addcslashes( (string) $text, '_%\\' );
-	}
-
-	public function get_var( $query ) {
-		if ( preg_match( "/^SHOW TABLES LIKE '(.*)'$/", (string) $query, $m ) ) {
-			return str_replace( array( '\\_', '\\%' ), array( '_', '%' ), stripslashes( $m[1] ) );
-		}
-		if ( 'SELECT run_id FROM `wp_ab_mcp_staging_runs` LIMIT 1' === (string) $query ) {
-			++$this->run_reads;
-			return $this->runs;
-		}
-		if ( false !== strpos( (string) $query, "post_status = 'trash'" ) ) {
-			return $this->trashed;
-		}
-		return null;
-	}
-
-	public function get_col( $query, $x = 0 ) {
-		$db         = new \AbTestSyncWpdb();
-		$db->tables = \AbTestSyncWpdb::all_tables();
-		return $db->get_col( $query, $x );
-	}
-
-	public function query( $sql ) {
-		$this->last_result = array();
-		if ( preg_match( "/FROM wp_options WHERE option_name = '([^']*)' LIMIT 1/", (string) $sql, $m ) ) {
-			$name = stripslashes( $m[1] );
-			if ( AB_MCP_Sync_Guard::OPTION === $name ) {
-				++$this->record_reads;
-			}
-			if ( array_key_exists( $name, $GLOBALS['ab_test_options'] ) ) {
-				$value             = $GLOBALS['ab_test_options'][ $name ];
-				$this->last_result = array( (object) array( 'option_name' => $name, 'option_value' => is_array( $value ) ? serialize( $value ) : (string) $value, 'autoload' => 'on' ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize
-				return 1;
-			}
-		}
-		return 0;
-	}
-}
-
-/**
- * A $wpdb that answers the rows of one post as the engine of the kind post
- * reads them (AB_MCP_Sync_Rows::select(): query() and last_result): the
- * post, its meta, its terms, each term; any other question gives no row.
- * The post may change after its first reading (edit_after_first: another
- * writer between two readings, A4).
- */
-final class SyncRunPostWpdb {
-	public $prefix             = 'wp_';
-	public $posts              = 'wp_posts';
-	public $postmeta           = 'wp_postmeta';
-	public $terms              = 'wp_terms';
-	public $term_taxonomy      = 'wp_term_taxonomy';
-	public $termmeta           = 'wp_termmeta';
-	public $term_relationships = 'wp_term_relationships';
-	public $options            = 'wp_options';
-	public $users              = 'wp_users';
-	public $last_error         = '';
-	public $last_result        = array();
-	/** @var array<int,array> Post rows by id. */
-	public $rows = array();
-	/** @var array<int,array[]> Meta rows by post id. */
-	public $meta = array();
-	/** @var array<int,array[]> Relations by object id: term_taxonomy_id, term_order, term_id, taxonomy, slug. */
-	public $relations = array();
-	/** @var array<int,array> Term rows by term id. */
-	public $term_rows = array();
-	/** @var array<int,array[]> Revisions by post_parent: ID, post_content, post_excerpt. */
-	public $revisions = array();
-	/** @var array<int,string>|null A title the post gets once it was read once. */
-	public $edit_after_first = null;
-	/** @var int Readings of the post row. */
-	public $post_reads = 0;
-
-	public function prepare( $query, ...$args ) {
-		return ( new \AbTestSyncWpdb() )->prepare( $query, ...$args );
-	}
-
-	public function get_var( $query ) {
-		return null;
-	}
-
-	public function get_row( $query, $output = null ) {
-		return null;
-	}
-
-	public function get_results( $query, $output = null ) {
-		return array();
-	}
-
-	public function query( $sql ) {
-		$this->last_result = array();
-		$rows              = array();
-		// The way back of a meta row, byte for byte conditional (restore_meta()).
-		if ( preg_match( "/^UPDATE wp_postmeta SET meta_value = '((?:[^'\\\\]|\\\\.)*)' WHERE meta_id = (\\d+) AND post_id = (\\d+) AND CAST\\( meta_value AS BINARY \\) = CAST\\( '((?:[^'\\\\]|\\\\.)*)' AS BINARY \\)/s", (string) $sql, $m ) ) {
-			foreach ( $this->meta[ (int) $m[3] ] ?? array() as $k => $row ) {
-				if ( (int) $row['meta_id'] === (int) $m[2] && (string) $row['meta_value'] === stripslashes( $m[4] ) ) {
-					$this->meta[ (int) $m[3] ][ $k ]['meta_value'] = stripslashes( $m[1] );
-					return 1;
-				}
-			}
-			return 0;
-		}
-		if ( preg_match( '/FROM wp_posts WHERE ID = (\d+)$/', (string) $sql, $m ) ) {
-			++$this->post_reads;
-			if ( isset( $this->rows[ (int) $m[1] ] ) ) {
-				$row = $this->rows[ (int) $m[1] ];
-				if ( $this->post_reads > 1 && null !== $this->edit_after_first ) {
-					$row['post_title'] = $this->edit_after_first;
-				}
-				$rows[] = $row;
-			}
-		} elseif ( preg_match( '/^SELECT post_type FROM wp_posts WHERE ID = (\d+)$/', (string) $sql, $m ) ) {
-			// The type of a post (AB_MCP_Sync_Rows::post_type_of(); the featured image, branch 9).
-			$rows = isset( $this->rows[ (int) $m[1] ] ) ? array( array( 'post_type' => $this->rows[ (int) $m[1] ]['post_type'] ) ) : array();
-		} elseif ( preg_match( '/FROM wp_postmeta WHERE post_id = (\d+) ORDER BY meta_id ASC$/', (string) $sql, $m ) ) {
-			$rows = $this->meta[ (int) $m[1] ] ?? array();
-			} elseif ( preg_match( "/FROM wp_postmeta WHERE post_id = (\\d+) AND meta_key = '([^']*)' ORDER BY meta_id ASC$/", (string) $sql, $m ) ) {
-				// The rows of one key as the database matches them: with a
-				// collation that compares without regard to letter case.
-				$rows = array_values( array_filter( $this->meta[ (int) $m[1] ] ?? array(), static fn( array $r ): bool => 0 === strcasecmp( (string) $r['meta_key'], stripslashes( $m[2] ) ) ) );
-		} elseif ( preg_match( '/FROM wp_term_relationships AS tr .* WHERE tr\.object_id = (\d+) ORDER BY/', (string) $sql, $m ) ) {
-			$rows = $this->relations[ (int) $m[1] ] ?? array();
-		} elseif ( preg_match( "/FROM wp_terms AS t INNER JOIN wp_term_taxonomy AS tt ON tt\.term_id = t\.term_id WHERE t\.term_id = (\d+) AND tt\.taxonomy = BINARY '([^']*)'/", (string) $sql, $m ) ) {
-			$rows = isset( $this->term_rows[ (int) $m[1] ] ) && $this->term_rows[ (int) $m[1] ]['taxonomy'] === stripslashes( $m[2] ) ? array( $this->term_rows[ (int) $m[1] ] ) : array();
-		} elseif ( preg_match( "/FROM wp_posts WHERE post_parent = (\d+) AND post_type = 'revision' AND CAST\( (post_content|post_excerpt) AS BINARY \) = CAST\( '(.*)' AS BINARY \) AND OCTET_LENGTH/s", (string) $sql, $m ) ) {
-			foreach ( array_reverse( $this->revisions[ (int) $m[1] ] ?? array() ) as $revision ) {
-				if ( ( $revision[ $m[2] ] ?? null ) === stripslashes( $m[3] ) ) {
-					$rows = array( array( 'ID' => $revision['ID'] ) );
-					break;
-				}
-			}
-		}
-		$this->last_result = array_map( static fn( $r ) => (object) $r, $rows );
-		return count( $rows );
-	}
-}
-
-/**
  * A stream of a log whose read fails after so many bytes (fread() false),
  * for the reader of the error log: ab-log-fail://<anything>. Content and
  * the byte the failure comes at are set on the class.
@@ -355,6 +194,60 @@ final class SyncRunFailingLogStream {
 
 	public function stream_set_option( $option, $arg1, $arg2 ) {
 		return false;
+	}
+}
+
+/**
+ * A writer of this test for the other core types of the kind post (Zweig 7
+ * of the move): the class of this plugin writes posts and pages, a subclass
+ * in Pro the other types. It carries the constants the target of a line
+ * asks through static:: (target_of(): the types, the taxonomies, those of
+ * the identity and those read by their names) as Pro has them, and no hook.
+ */
+final class SyncRunPostWriterOfTheCoreTypes extends AB_MCP_Sync_Post_Writer {
+	const TYPES               = array( 'post', 'page', 'wp_block', 'wp_template', 'wp_template_part', 'wp_global_styles', 'wp_navigation' );
+	const TAXONOMIES          = array( 'category', 'post_tag', 'post_format', 'wp_pattern_category', 'wp_theme', 'wp_template_part_area' );
+	const IDENTITY_TAXONOMIES = array( 'post_format', 'wp_theme', 'wp_template_part_area' );
+	const NAMED_TAXONOMIES    = array( 'wp_theme', 'wp_template_part_area' );
+}
+
+/**
+ * A writer of this test with the rule plan_rank() (Zweig 7, T5, T7-5): the
+ * rank of a step among the steps nothing else orders, lower first; for the
+ * order of the plan of the core (AB_MCP_Sync_Push::order()), which asks
+ * the rule instead of naming types. Its ranks turn the order of today
+ * round: a navigation first, a reusable block last, a template part
+ * without a rank of its own; true for the global styles is no rank.
+ */
+final class SyncRunPlanRankWriter {
+	const RANKS = array(
+		'wp_navigation'    => -1,
+		'wp_template_part' => 0,
+		'wp_block'         => 1,
+		'wp_global_styles' => true,
+	);
+
+	/** @return mixed The rank of the step of $item. */
+	public static function plan_rank( array $item ) {
+		return self::RANKS[ (string) ( $item['subtype'] ?? '' ) ] ?? 0;
+	}
+}
+
+/**
+ * A writer of this test with the rule plan_rank() with the ranks of today
+ * (Zweig 7, T5): the values of NAMED_FIRST and LAST of the plan of the core
+ * before the move (includes/sync/class-sync-push.php :104, :113 at
+ * a21e9d75), as Pro's writer of the template types gives them: the
+ * template parts, then the templates first, a navigation last, the rest 0.
+ */
+final class SyncRunPlanRankOfTodayWriter {
+	const NAMED_FIRST = array( 'wp_template_part', 'wp_template' );
+	const LAST        = array( 'wp_navigation' );
+
+	/** @return int The rank of the step of $item. */
+	public static function plan_rank( array $item ) {
+		$named = array_search( (string) ( $item['subtype'] ?? '' ), self::NAMED_FIRST, true );
+		return false === $named ? ( in_array( (string) ( $item['subtype'] ?? '' ), self::LAST, true ) ? 1 : 0 ) : $named - count( self::NAMED_FIRST );
 	}
 }
 
@@ -428,7 +321,7 @@ final class SyncRunTest extends TestCase {
 		self::assertSame( array( AB_MCP_Tools_Staging::class, 'push_when' ), $push['confirm']['when'] );
 		self::assertSame( array( AB_MCP_Tools_Staging::class, 'push_state' ), $push['confirm']['state'] );
 		self::assertSame( array( AB_MCP_Tools_Staging::class, 'push_preview' ), $push['confirm']['preview'] );
-		foreach ( array( 'Nothing is deleted', 'wp_site_revert', '60 seconds', 'interrupted', 'wp_publish_post() by the cron', 'as_draft', 'posts and pages', 'manage_options and the access level Full' ) as $says ) {
+		foreach ( array( 'Nothing is deleted', 'wp_site_revert', '60 seconds', 'interrupted', 'wp_publish_post() by the cron', 'as_draft', 'Posts and pages', 'manage_options and the access level Full' ) as $says ) {
 			self::assertStringContainsString( $says, $push['description'] );
 		}
 		$revert = self::def( 'wp_site_revert' );
@@ -832,12 +725,13 @@ final class SyncRunTest extends TestCase {
 			),
 		);
 		self::assertSame( array( 'changed', 'gone', 'new' ), AB_MCP_Sync_Post_Writer::differing( $prepared, $current ), 'A key equal on both sides stays untouched; a credential and an excluded key are never written.' );
-		self::assertSame( array( 'post', 'page', 'wp_block', 'wp_template', 'wp_template_part', 'wp_global_styles', 'wp_navigation' ), AB_MCP_Sync_Post_Writer::TYPES, 'Branch 9b: every core type of the kind post.' );
-		self::assertSame( array( 'category', 'post_tag', 'post_format', 'wp_pattern_category', 'wp_theme', 'wp_template_part_area' ), AB_MCP_Sync_Post_Writer::TAXONOMIES );
-		self::assertSame( array( 'post_format', 'wp_theme', 'wp_template_part_area' ), AB_MCP_Sync_Post_Writer::IDENTITY_TAXONOMIES, 'By their slugs, as the canonical form names them.' );
-		self::assertSame( array( 'wp_theme', 'wp_template_part_area' ), AB_MCP_Sync_Post_Writer::NAMED_TAXONOMIES );
-		self::assertSame( array( 'wp_template', 'wp_template_part', 'wp_global_styles' ), AB_MCP_Sync_Post_Writer::THEMED );
-		self::assertSame( array( 'wp_block', 'wp_template', 'wp_template_part', 'wp_global_styles', 'wp_navigation' ), AB_MCP_Sync_Post_Writer::SITE_WIDE );
+		// Zweig 7 of the move: this class writes posts and pages; the other
+		// core types of the kind post, their taxonomies and the types of a
+		// theme or of the whole site are those of a subclass in Pro.
+		self::assertSame( array( 'post', 'page' ), AB_MCP_Sync_Post_Writer::TYPES, 'Posts and pages; the other core types of the kind post by a subclass.' );
+		self::assertSame( array( 'category', 'post_tag', 'post_format' ), AB_MCP_Sync_Post_Writer::TAXONOMIES );
+		self::assertSame( array( 'post_format' ), AB_MCP_Sync_Post_Writer::IDENTITY_TAXONOMIES, 'By its slug, as the canonical form names it.' );
+		self::assertSame( array(), AB_MCP_Sync_Post_Writer::NAMED_TAXONOMIES );
 		self::assertSame( array( '_wp_page_template', '_thumbnail_id' ), AB_MCP_Sync_Post_Writer::CORE_META );
 	}
 
@@ -943,11 +837,13 @@ final class SyncRunTest extends TestCase {
 	public function testWhatTheEngineOfThePostDoesNotCarryToItsEndIsRefusedWithItsLock(): void {
 		$ctx = self::ctx( array( 'post' => array( 7 => 70 ), 'term' => array( 3 => 30 ) ) );
 		// The five core types of branch 9b of Z8, locked with post:engine_type
-		// in branch 9: since branch 9b each has its target, and the lock is gone.
+		// in branch 9: since branch 9b each has its target, and the lock is gone;
+		// since Zweig 7 of the move by a subclass with their types (a writer of
+		// this test, SyncRunPostWriterOfTheCoreTypes).
 		foreach ( array( 'wp_block', 'wp_template', 'wp_template_part', 'wp_global_styles', 'wp_navigation' ) as $type ) {
 			$themed = in_array( $type, array( 'wp_template', 'wp_template_part', 'wp_global_styles' ), true );
 			$terms  = $themed ? array( array( 'name' => 'twentytwentyfive', 'slug' => 'twentytwentyfive', 'taxonomy' => 'wp_theme', 'term_id' => 4, 'term_order' => 0 ) ) : array();
-			$got    = AB_MCP_Sync_Post_Writer::target_of( self::line( array( 'post_type' => $type ), array(), $terms, array( 'identity' => array( 'post_type' => $type, 'post_name' => 'b', 'theme' => $themed ? 'twentytwentyfive' : '' ) ) ), self::item(), $ctx );
+			$got    = SyncRunPostWriterOfTheCoreTypes::target_of( self::line( array( 'post_type' => $type ), array(), $terms, array( 'identity' => array( 'post_type' => $type, 'post_name' => 'b', 'theme' => $themed ? 'twentytwentyfive' : '' ) ) ), self::item(), $ctx );
 			self::assertIsArray( $got, $type . ( is_wp_error( $got ) ? ': ' . $got->get_error_message() : '' ) );
 			self::assertSame( $type, $got['type'] );
 			self::assertSame( $themed ? array( 'wp_theme' => array( 'twentytwentyfive' ) ) : array(), $got['terms'], 'The theme by its slug, as the canonical form names it.' );
@@ -955,10 +851,10 @@ final class SyncRunTest extends TestCase {
 		self::assertNull( AB_MCP_Sync_Kinds::lock( 'post', 'engine_type' ), 'post:engine_type is gone with branch 9b.' );
 		// The theme and the area are read by the name of their term: a term
 		// whose name is not its slug waits for its field rule (branch 9b).
-		$named = AB_MCP_Sync_Post_Writer::target_of( self::line( array( 'post_type' => 'wp_template_part' ), array(), array( array( 'name' => 'twentytwentyfive', 'slug' => 'twentytwentyfive', 'taxonomy' => 'wp_theme', 'term_id' => 4, 'term_order' => 0 ), array( 'name' => 'Header', 'slug' => 'header', 'taxonomy' => 'wp_template_part_area', 'term_id' => 5, 'term_order' => 0 ) ), array( 'identity' => array( 'post_type' => 'wp_template_part', 'post_name' => 'header', 'theme' => 'twentytwentyfive' ) ) ), self::item(), $ctx );
+		$named = SyncRunPostWriterOfTheCoreTypes::target_of( self::line( array( 'post_type' => 'wp_template_part' ), array(), array( array( 'name' => 'twentytwentyfive', 'slug' => 'twentytwentyfive', 'taxonomy' => 'wp_theme', 'term_id' => 4, 'term_order' => 0 ), array( 'name' => 'Header', 'slug' => 'header', 'taxonomy' => 'wp_template_part_area', 'term_id' => 5, 'term_order' => 0 ) ), array( 'identity' => array( 'post_type' => 'wp_template_part', 'post_name' => 'header', 'theme' => 'twentytwentyfive' ) ) ), self::item(), $ctx );
 		self::assertSame( 'post:taxonomy_rule', self::lock_of( $named ) );
 		self::assertStringContainsString( 'is named Header', $named->get_error_message() );
-		$area = AB_MCP_Sync_Post_Writer::target_of( self::line( array( 'post_type' => 'wp_template_part' ), array(), array( array( 'name' => 'twentytwentyfive', 'slug' => 'twentytwentyfive', 'taxonomy' => 'wp_theme', 'term_id' => 4, 'term_order' => 0 ), array( 'name' => 'header', 'slug' => 'header', 'taxonomy' => 'wp_template_part_area', 'term_id' => 5, 'term_order' => 0 ) ), array( 'identity' => array( 'post_type' => 'wp_template_part', 'post_name' => 'header', 'theme' => 'twentytwentyfive' ) ) ), self::item(), $ctx );
+		$area = SyncRunPostWriterOfTheCoreTypes::target_of( self::line( array( 'post_type' => 'wp_template_part' ), array(), array( array( 'name' => 'twentytwentyfive', 'slug' => 'twentytwentyfive', 'taxonomy' => 'wp_theme', 'term_id' => 4, 'term_order' => 0 ), array( 'name' => 'header', 'slug' => 'header', 'taxonomy' => 'wp_template_part_area', 'term_id' => 5, 'term_order' => 0 ) ), array( 'identity' => array( 'post_type' => 'wp_template_part', 'post_name' => 'header', 'theme' => 'twentytwentyfive' ) ) ), self::item(), $ctx );
 		self::assertSame( array( 'wp_theme' => array( 'twentytwentyfive' ), 'wp_template_part_area' => array( 'header' ) ), $area['terms'], 'The area a field by its slug, not part of the identity.' );
 		// A type of another kind: never by the engine of the kind post.
 		self::assertSame( 'post:other_kind', self::lock_of( AB_MCP_Sync_Post_Writer::target_of( self::line( array( 'post_type' => 'attachment' ), array(), array(), array( 'identity' => array( 'post_type' => 'attachment', 'post_name' => 'a', 'theme' => '' ) ) ), self::item(), $ctx ) ) );
@@ -1014,53 +910,6 @@ final class SyncRunTest extends TestCase {
 		foreach ( array( 'theme_mismatch', 'navigation_fallback', 'css_markup', 'other_kind', 'in_trash', 'auto_draft', 'status_rule', 'content_missing', 'lock_unread', 'type_unregistered', 'meta_rule', 'taxonomy_rule', 'slug_collision', 'sanitizer', 'menu_automatic', 'author_unknown', 'status_date', 'reference_unmapped', 'page_template', 'thumbnail' ) as $op ) {
 			self::assertIsArray( AB_MCP_Sync_Kinds::lock( 'post', $op ), $op . ' is a lock of the table.' );
 		}
-	}
-
-	public function testTheCustomCssOfTheGlobalStylesKeepsTheRuleOfTheSiteEditorAtAnyDepth(): void {
-		// Branch 9b: every value of a key css in the JSON of the global
-		// styles through the rule of validate_custom_css() (css_markup(); the
-		// integration suite holds it against the core), not only the top level
-		// the core asks; a value of a key css that is no text locks as the
-		// core refuses it; content that is no JSON object carries no CSS.
-		$styles = static fn( array $styles ): string => (string) json_encode( array( 'version' => 3, 'isGlobalStylesUserThemeJSON' => true, 'styles' => $styles ) );
-		self::assertNull( AB_MCP_Sync_Post_Writer::css_refusal( $styles( array( 'css' => 'body{color:red}', 'color' => array( 'background' => '#112233' ) ) ) ) );
-		$top = AB_MCP_Sync_Post_Writer::css_refusal( $styles( array( 'css' => 'body{}</style>' ) ) );
-		self::assertSame( 'post:css_markup', self::lock_of( $top ) );
-		self::assertStringContainsString( 'The CSS of styles.css in the global styles', $top->get_error_message() );
-		$block = AB_MCP_Sync_Post_Writer::css_refusal( $styles( array( 'blocks' => array( 'core/paragraph' => array( 'css' => 'p{}</sty' ) ) ) ) );
-		self::assertSame( 'post:css_markup', self::lock_of( $block ), 'The CSS of a block, ending in a part of the closing tag.' );
-		self::assertStringContainsString( 'styles.blocks.core/paragraph.css', $block->get_error_message() );
-		$text = AB_MCP_Sync_Post_Writer::css_refusal( $styles( array( 'css' => array( 'p{}' ) ) ) );
-		self::assertSame( 'post:css_markup', self::lock_of( $text ), 'No text.' );
-		self::assertStringContainsString( 'is no text', $text->get_error_message() );
-		// Content that does not decode to an array is refused, fail closed
-		// (Codex on f2af61f..ce9b7bf): no JSON, deeper than json_decode()
-		// reads, a scalar. Empty content and the default of the core go.
-		$broken = AB_MCP_Sync_Post_Writer::css_refusal( 'Not JSON </style>' );
-		self::assertSame( 'post:css_markup', self::lock_of( $broken ), 'No JSON: its CSS cannot be asked.' );
-		self::assertStringContainsString( 'no JSON object the check of their CSS reads', $broken->get_error_message() );
-		self::assertSame( 'post:css_markup', self::lock_of( AB_MCP_Sync_Post_Writer::css_refusal( str_repeat( '[', 600 ) . '"x"' . str_repeat( ']', 600 ) ) ), 'Deeper than json_decode() reads.' );
-		self::assertSame( 'post:css_markup', self::lock_of( AB_MCP_Sync_Post_Writer::css_refusal( '"p{}"' ) ), 'A scalar.' );
-		self::assertNull( AB_MCP_Sync_Post_Writer::css_refusal( '' ), 'Empty: nothing to ask.' );
-		self::assertNull( AB_MCP_Sync_Post_Writer::css_refusal( '{"version": 3, "isGlobalStylesUserThemeJSON": true }' ), 'The default the core makes (WP_Theme_JSON_Resolver::get_user_data_from_wp_global_styles()).' );
-		self::assertNull( AB_MCP_Sync_Post_Writer::css_refusal( $styles( array( 'blocks' => array( 'core/quote' => array( 'css' => 'q{}</stylex' ) ) ) ) ), 'A tag of another name.' );
-		// GitHub Codex round 1 on free#139 (P2): a key with a dot in it gives
-		// the path of another value; each value is asked as it is found, in
-		// either order, the path names the place only.
-		$dotted = AB_MCP_Sync_Post_Writer::css_refusal( '{"styles":{"blocks":{"core/button":{"css":"</style>"}},"blocks.core/button":{"css":"body { color: red; }"}}}' );
-		self::assertSame( 'post:css_markup', self::lock_of( $dotted ), 'The </style before a value of the same path.' );
-		self::assertStringContainsString( 'styles.blocks.core/button.css', $dotted->get_error_message() );
-		self::assertSame( 'post:css_markup', self::lock_of( AB_MCP_Sync_Post_Writer::css_refusal( '{"styles":{"blocks.core/button":{"css":"body { color: red; }"},"blocks":{"core/button":{"css":"</style>"}}}}' ) ), 'And after it.' );
-		self::assertNull( AB_MCP_Sync_Post_Writer::css_refusal( '{"styles":{"blocks":{"core/button":{"css":"a{}"}},"blocks.core/button":{"css":"body { color: red; }"}}}' ), 'Clean CSS under such keys goes.' );
-		self::assertSame( 'post:css_markup', self::lock_of( AB_MCP_Sync_Post_Writer::css_refusal( '{"styles":{"css":"body{}","blocks":{"core/button":{"css":"</style>"}}}}' ) ), 'The walk goes on past a clean value beside it.' );
-		$deep = array( 'css' => 'p{}' );
-		for ( $i = 0; $i <= AB_MCP_Sync_Canon::MAX_DEPTH + 1; $i++ ) {
-			$deep = array( 'x' => $deep );
-		}
-		self::assertSame( 'post:css_markup', self::lock_of( AB_MCP_Sync_Post_Writer::css_refusal( (string) json_encode( $deep ) ) ), 'Deeper than it is read: fail closed.' );
-		self::assertTrue( AB_MCP_Sync_Post_Writer::css_markup( '</STYLE/' ), 'In any case, followed by a slash.' );
-		self::assertTrue( AB_MCP_Sync_Post_Writer::css_markup( 'a</s' ), 'Ending in a part of it.' );
-		self::assertFalse( AB_MCP_Sync_Post_Writer::css_markup( 'a<b>' ) );
 	}
 
 	public function testTheTemplateOfAPageGoesThroughTheCoreWayAndTheThemeHasToOfferIt(): void {
@@ -2618,31 +2467,34 @@ final class SyncRunTest extends TestCase {
 			self::assertStringContainsString( "says $action", self::verdict( self::entry( array( 'action' => $action ) ) )['locked']['reason'] );
 		}
 		// Other kinds and types: locked with the stage that brings them; a
-		// term of a taxonomy the term engine writes is an item of its kind
-		// (branch 9), one of another taxonomy waits for its classification.
+		// term too, of every taxonomy, while no plugin registers a writer for
+		// the kind (this plugin no longer does; another one does at the action
+		// ab_mcp_sync_writers, and its tests hold the term as an item).
 		foreach ( array( 'term' => 'Z8d', 'theme_mod' => 'Z8d' ) as $kind => $stage ) {
 			self::assertSame( $stage, self::verdict( self::entry( array( 'kind' => $kind, 'subtype' => '' ) ) )['locked']['stage'], $kind );
 		}
-		// The structure of a site (branch 11): an item of its kind, never as
-		// draft; a widget area, a core option and the additional CSS are not
-		// made by a run.
+		// The structure of a site (branch 11): a menu, a menu item, a widget
+		// area, the additional CSS and a core option, changed or new, as
+		// draft or not: locked with the sentence of the core while no plugin
+		// registers a writer for their kind (this plugin no longer does;
+		// another one does at the action ab_mcp_sync_writers).
 		foreach ( array( 'menu', 'menu_item', 'widget_area', 'custom_css', 'option' ) as $kind ) {
-			$one = self::verdict( self::entry( array( 'kind' => $kind, 'subtype' => '' ) ) );
-			self::assertSame( array( $kind, 'update' ), array( $one['item']['kind'], $one['item']['op'] ), $kind );
-			self::assertStringContainsString( 'no status draft', self::verdict( self::entry( array( 'kind' => $kind, 'subtype' => '' ) ), null, true )['locked']['reason'], $kind );
-		}
-		self::assertSame( 'create', self::verdict( self::entry( array( 'kind' => 'menu', 'subtype' => '', 'action' => 'create', 'result' => 'only_staging', 'live' => null, 'pair' => null ) ) )['item']['op'] );
-		foreach ( array( 'widget_area' => 'widget_area:create', 'option' => 'option:create', 'custom_css' => 'custom_css:create' ) as $kind => $key ) {
-			$made = self::verdict( self::entry( array( 'kind' => $kind, 'subtype' => '', 'action' => 'create', 'result' => 'only_staging', 'live' => null, 'pair' => null ) ) );
-			self::assertSame( 'Z8d', $made['locked']['stage'], $kind );
-			self::assertStringContainsString( '(' . $key . ')', $made['locked']['reason'], $kind );
+			foreach ( array( array(), array( 'action' => 'create', 'result' => 'only_staging', 'live' => null, 'pair' => null ) ) as $over ) {
+				foreach ( array( false, true ) as $draft ) {
+					$one = self::verdict( self::entry( array( 'kind' => $kind, 'subtype' => '' ) + $over ), null, $draft );
+					self::assertArrayNotHasKey( 'item', $one, $kind );
+					self::assertSame( array( "The kind $kind is not written by a run of this version.", 'Z8d' ), array( $one['locked']['reason'], $one['locked']['stage'] ), $kind );
+				}
+			}
 		}
 		// An attachment is an item of its kind (branch 10), never as draft.
 		$attachment = self::verdict( self::entry( array( 'kind' => 'attachment', 'subtype' => 'attachment' ) ) );
 		self::assertSame( array( 'attachment', 'attachment', 'update' ), array( $attachment['item']['kind'], $attachment['item']['subtype'], $attachment['item']['op'] ) );
 		self::assertStringContainsString( 'no status draft', self::verdict( self::entry( array( 'kind' => 'attachment', 'subtype' => 'attachment' ) ), null, true )['locked']['reason'] );
 		$term = self::verdict( self::entry( array( 'kind' => 'term', 'subtype' => 'category' ) ) );
-		self::assertSame( array( 'term', 'category', 'update' ), array( $term['item']['kind'], $term['item']['subtype'], $term['item']['op'] ) );
+		self::assertArrayNotHasKey( 'item', $term, 'No step for a term without a writer.' );
+		self::assertSame( 'Z8d', $term['locked']['stage'] );
+		self::assertStringContainsString( 'The kind term is not written by a run of this version.', $term['locked']['reason'] );
 		self::assertSame( 'Z8d', self::verdict( self::entry( array( 'kind' => 'term', 'subtype' => 'genre' ) ) )['locked']['stage'] );
 		self::assertSame( 'Z8d', self::verdict( self::entry( array( 'subtype' => 'product' ) ) )['locked']['stage'] );
 		self::assertStringContainsString( 'held by a credential', self::verdict( self::entry( array( 'staging' => array( 'held' => 'credential_name' ) ) ) )['locked']['reason'] );
@@ -2716,7 +2568,18 @@ final class SyncRunTest extends TestCase {
 			4 => $item( 'wp_template_part', 'create', '20', array( 'order_name' => 'part:tt5//footer' ) ),
 			5 => $item( 'wp_template_part', 'create', '30', array( 'order_name' => 'part:tt5//promo' ) ),
 		);
-		$out   = $m->invoke( null, $items );
+		// The rank of the writer of each type (its rule plan_rank(); Zweig 7,
+		// T5): a writer of this test with the ranks of today, as Pro gives them.
+		$table = new ReflectionProperty( AB_MCP_Sync_Writers::class, 'writers' );
+		$kept  = $table->getValue();
+		try {
+			self::assertTrue( AB_MCP_Sync_Writers::register( 'post', array( 'wp_template_part', 'wp_template', 'wp_navigation' ), SyncRunPlanRankOfTodayWriter::class ), 'The writer of this test with the ranks of today registered for the three types.' );
+			self::assertSame( SyncRunPlanRankOfTodayWriter::class, AB_MCP_Sync_Engine::writer( 'post', 'wp_navigation' ) );
+			self::assertSame( array( -2, -1, 1, 0 ), array_map( static fn( string $type ) => SyncRunPlanRankOfTodayWriter::plan_rank( array( 'subtype' => $type ) ), array( 'wp_template_part', 'wp_template', 'wp_navigation', 'page' ) ), 'The ranks of today, each a number: the part, the template, the navigation, the rest.' );
+			$out = $m->invoke( null, $items );
+		} finally {
+			$table->setValue( null, $kept );
+		}
 		self::assertSame( array( 5 ), $out['items'][2]['depends_on'], 'The new part without a file here: a dependency.' );
 		self::assertSame( array( 4 ), $out['items'][2]['after'], 'The new row of a part the theme has as a file: an order.' );
 		self::assertSame( array( 4, 5, 2, 3, 1 ), array_keys( $out['items'] ), 'The parts, the template, the page, the navigation last.' );
@@ -2728,6 +2591,48 @@ final class SyncRunTest extends TestCase {
 		self::assertFalse( AB_MCP_Sync_Post_Writer::resolves_here( 'template:page-no-title', 'post' ), 'Offered for pages only.' );
 		self::assertFalse( AB_MCP_Sync_Post_Writer::resolves_here( 'neither', 'page' ) );
 		unset( $GLOBALS['ab_test_page_templates'] );
+	}
+
+	/**
+	 * T7-5, the part of Free (Zweig 7, T5). Prüft: the order of the plan
+	 * asks the writer of each object for its rank (the rule plan_rank()),
+	 * not the names of types: with a writer of this test whose ranks turn
+	 * today's order round, the navigation comes first, the template part
+	 * stays among the rest by its entry, the reusable block comes last; a
+	 * page, whose writer has no such rule, and the global styles, whose
+	 * writer answers true, rank as the rest.
+	 * Sonst: the core would order the plan by type names of Pro (a template
+	 * part first, a navigation last) whatever the writer of the type says,
+	 * or take an answer that is no number for a rank.
+	 */
+	public function testThePlanIsOrderedByTheRankOfTheWriter(): void {
+		$m     = new ReflectionMethod( AB_MCP_Sync_Push::class, 'order' );
+		$item  = static fn( string $subtype, string $ref ): array => array(
+			'kind'        => 'post',
+			'subtype'     => $subtype,
+			'op'          => 'create',
+			'staging_ref' => $ref,
+			'action'      => 'create',
+			'refs'        => array(),
+		);
+		$items = array(
+			1 => $item( 'wp_block', '10' ),
+			2 => $item( 'wp_template_part', '20' ),
+			3 => $item( 'page', '30' ),
+			4 => $item( 'wp_navigation', '40' ),
+			5 => $item( 'wp_global_styles', '50' ),
+		);
+		$table = new ReflectionProperty( AB_MCP_Sync_Writers::class, 'writers' );
+		$kept  = $table->getValue();
+		try {
+			self::assertTrue( AB_MCP_Sync_Writers::register( 'post', array_keys( SyncRunPlanRankWriter::RANKS ), SyncRunPlanRankWriter::class ), 'The writer of this test registered for its four types.' );
+			self::assertSame( SyncRunPlanRankWriter::class, AB_MCP_Sync_Engine::writer( 'post', 'wp_navigation' ) );
+			$out = $m->invoke( null, $items );
+		} finally {
+			$table->setValue( null, $kept );
+		}
+		self::assertSame( array(), $out['locked'] );
+		self::assertSame( array( 4, 2, 3, 5, 1 ), array_keys( $out['items'] ), 'By the rank of the writer: the navigation (-1), the part, the page and the global styles (0, by their entries), the reusable block (1).' );
 	}
 
 	public function testTheLineOfAnItemIsCheckedAgainstTheReport(): void {
@@ -2995,31 +2900,6 @@ final class SyncRunTest extends TestCase {
 		self::assertSame( array(), $got['locked'] );
 	}
 
-	public function testTheOrderOfThePartsOfEachKindIsWhatTheTokensCover(): void {
-		// Codex round 1 of branch 11, C2: the tokens of a plan and of a way
-		// back cover the order in which the parts of each kind go back.
-		self::assertSame(
-			array(
-				'menu'        => array( 'row', 'meta:', 'location:' ),
-				'post'        => array( 'row', 'meta:', 'terms:' ),
-				'widget_area' => array( 'instance:', 'row' ),
-			),
-			AB_MCP_Sync_Engine::part_orders( array( 'widget_area', 'menu', 'post', 'menu' ) )
-		);
-		self::assertSame( array( 'row', 'meta:', 'terms:' ), AB_MCP_Sync_Engine::part_order( null ), 'A kind without an order of its own.' );
-		// The way back binds the orders of the kinds of its journals (Codex
-		// round 2 of branch 11, C4); a journal of branch 8 without a kind is
-		// of a post.
-		self::assertSame(
-			array(
-				'menu'        => array( 'row', 'meta:', 'location:' ),
-				'post'        => array( 'row', 'meta:', 'terms:' ),
-				'widget_area' => array( 'instance:', 'row' ),
-			),
-			\AB_MCP_Sync_Revert::part_orders_of( array( array( 'kind' => 'widget_area' ), array( 'kind' => 'menu' ), array( 'op' => 'update' ) ) )
-		);
-	}
-
 	public function testAMenuThatTakesThePositionOfAnotherMenuOfTheRunComesAfterItAndAnExchangeIsLocked(): void {
 		// Codex round 1 of branch 11, B2: the positions are fields of one
 		// row, the form of each menu names them. A menu that takes a position
@@ -3040,52 +2920,6 @@ final class SyncRunTest extends TestCase {
 			self::assertStringContainsString( '(menu:position_exchange)', $one['reason'] );
 			self::assertSame( 'Z8d', $one['stage'] );
 		}
-	}
-
-	public function testTheTermsOfARunAreWrittenFromTheRootOfTheTreeItLeavesDown(): void {
-		// Codex rounds 1 and 2 on branch 9, B4: the term steps of a run are
-		// ordered by the depth of their term in the tree the run leaves (the
-		// parents here, the terms of the run with the parents it gives
-		// them), ancestors first, the same depth by the report. Here A 11
-		// is the root, B 12 under A, C 13 under B; on staging B is the
-		// root, C under B, A under C: only A and B change. A comes after B
-		// (depth 2: under C, which stays under B), though the report names
-		// A first and C has no step. The order is no dependency: nothing
-		// waits on the step of a parent (an unchanged child that only
-		// changes its description runs whatever its parent does).
-		$GLOBALS['ab_test_parents'] = array( 11 => 0, 12 => 11, 13 => 12 );
-		$mapped                     = static fn( string $staging ): ?int => array( '1' => 11, '2' => 12, '3' => 13 )[ $staging ] ?? null;
-		$depths                     = new ReflectionMethod( AB_MCP_Sync_Push::class, 'term_depths' );
-		$items                      = array(
-			1 => array( 'kind' => 'term', 'subtype' => 'category', 'op' => 'update', 'staging_ref' => '1', 'live_ref' => '11', 'action' => 'take_over', 'refs' => array( array( 'term', '3' ) ), 'parent_ref' => '3' ),
-			2 => array( 'kind' => 'term', 'subtype' => 'category', 'op' => 'update', 'staging_ref' => '2', 'live_ref' => '12', 'action' => 'take_over', 'refs' => array() ),
-			3 => array( 'kind' => 'post', 'subtype' => 'post', 'op' => 'update', 'staging_ref' => '9', 'live_ref' => '90', 'action' => 'take_over', 'refs' => array( array( 'term', '1' ) ) ),
-		);
-		self::assertSame( array( 1 => 2, 2 => 0 ), $depths->invoke( null, $items, $mapped ) );
-		foreach ( $depths->invoke( null, $items, $mapped ) as $n => $depth ) {
-			$items[ $n ]['depth'] = $depth;
-		}
-		$order = new ReflectionMethod( AB_MCP_Sync_Push::class, 'order' );
-		$got   = $order->invoke( null, $items );
-		self::assertSame( array( 2, 1, 3 ), array_keys( $got['items'] ), 'B first, then A; the terms before the other objects.' );
-		self::assertSame( array(), $got['items'][1]['depends_on'], 'No dependency on the step of the parent.' );
-		self::assertSame( array(), $got['locked'] );
-		// Two categories that swap their places: the one that leaves first.
-		$GLOBALS['ab_test_parents'] = array( 11 => 0, 12 => 11 );
-		$swap                       = array(
-			1 => array( 'kind' => 'term', 'subtype' => 'category', 'op' => 'update', 'staging_ref' => '1', 'live_ref' => '11', 'action' => 'take_over', 'refs' => array( array( 'term', '2' ) ), 'parent_ref' => '2' ),
-			2 => array( 'kind' => 'term', 'subtype' => 'category', 'op' => 'update', 'staging_ref' => '2', 'live_ref' => '12', 'action' => 'take_over', 'refs' => array() ),
-		);
-		self::assertSame( array( 1 => 1, 2 => 0 ), $depths->invoke( null, $swap, $mapped ) );
-		// A new term under a new parent: a node of its own, below it; a
-		// parent without a pair ends the walk.
-		$new = array(
-			1 => array( 'kind' => 'term', 'subtype' => 'category', 'op' => 'create', 'staging_ref' => '5', 'action' => 'create', 'refs' => array( array( 'term', '6' ) ), 'parent_ref' => '6' ),
-			2 => array( 'kind' => 'term', 'subtype' => 'category', 'op' => 'create', 'staging_ref' => '6', 'action' => 'create', 'refs' => array( array( 'term', '1' ) ), 'parent_ref' => '1' ),
-			3 => array( 'kind' => 'term', 'subtype' => 'category', 'op' => 'create', 'staging_ref' => '7', 'action' => 'create', 'refs' => array( array( 'term', '8' ) ), 'parent_ref' => '8' ),
-		);
-		self::assertSame( array( 1 => 2, 2 => 1, 3 => 0 ), $depths->invoke( null, $new, $mapped ), 'Under 6, which goes under A 11, a root here; 8 has no pair.' );
-		unset( $GLOBALS['ab_test_parents'] );
 	}
 
 	public function testAStepOfARunWhosePlanDoesNotReadBackIsJudgedAsNeitherCodeNorObject(): void {

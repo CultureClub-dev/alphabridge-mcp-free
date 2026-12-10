@@ -10,10 +10,16 @@
  * locks a kind without a writer (n-verdict); plan() asks the rules
  * made_in_posts() and weak_parent() of a writer (N-c no. 2 and 3), and
  * absent_identity() (no. 4); order() asks first_by_depth() (no. 5);
- * term_depths() asks depths() (no. 6 to 8), whose node, given parent and
- * depth the counter-probes n-nc-1265, n-nc-1273 and n-nc-1288 change in the
- * rule of the term writer. T4: run_write() and written() ask the forward
- * entrance of the engine (n-code-vor, n-code-pruefung), plan() the one of the
+ * term_depths() asks depths() (no. 6 to 8). The counter-probes of the rules
+ * planned_parent() and depths() of the term writer (n-nc-854, n-nc-1265,
+ * n-nc-1273, n-nc-1288) left this list with the kind term (branch 4 of the
+ * move). With the kinds of the structure (branch 5 of the move) n-nc-1197,
+ * n-schreibgrenze, n-zeile-jetzt, n-rueckweg, n-plan-ohne-schreiber,
+ * n-steps-ohne-schreiber, n-nur-ohne-schreiber, n-vorschau-ausgelassen,
+ * n-traeger-im-plan, u14-nur-mit-sicherung, u14-nur-geschlossen and
+ * n-c1-schluessel-post left this list: the tests that held them are in Pro.
+ * T4: run_write() and written() ask the forward entrance of the engine
+ * (n-code-vor, n-code-pruefung), plan() the one of the
  * planning in Push (n-plan-code). T5: begin() with the entrance of the
  * planning gives it the refusal of the packages as a closure, not made as an
  * argument (n-begin-ablehnung, the rest of T4, held by I4 (d)); boundary()
@@ -23,13 +29,16 @@
  * goes on (n-inhalte-ohne-platz, held by I4 (e)); begin() binds a plan of the
  * code only through the place of the planning (n-begin-bind-fest, held by I4
  * (a)); admit_code() puts only a class that is loaded, in the engine
- * (n-platz-engine-wert, held by I4 (c)) and in Push (n-platz-push-wert, held
- * by I4 (a)). T5 part 3: row_now() gives 'unread' for a kind without a
+ * (n-platz-engine-wert) and in Push (n-platz-push-wert), admit() only a call
+ * of a loaded class in the way back (n-platz-rueckweg-wert), all held by T8.1-3
+ * in SyncEntranceLoadTest since part 8.1 of the move to Pro. T5 part 3: row_now() gives 'unread' for a kind without a
  * writer, so the plan of a way back reads no row through a writer it
  * lacks (n-zeile-jetzt, held by I2 (a) in SyncWayBackWithoutWriterTest),
- * and revert_boundary() fails the step of such a kind without putting
- * anything back (n-rueckweg, held by I3 there: a way back led on reaches
- * it, a way back anew leaves such a step out). left_out() leaves a step
+ * and revert_boundary() closes the planned step of such a kind as skipped
+ * before begun, marked unwritten, nothing put back and not counted as
+ * taken back, so it stays unspent, and the close of the way back names it
+ * open (n-rueckweg, in Pro since B1 of part 9.4b of the move: a way back
+ * led on reaches it, a way back anew leaves such a step out). left_out() leaves a step
  * without a writer out of the plan of a way back (n-plan-ohne-schreiber,
  * held by T1-1 there) and refuses a call over steps that names one
  * (n-steps-ohne-schreiber, held by T1-3 there). way_back() refuses a run
@@ -70,10 +79,58 @@
  * (naht/n-ganz-und-teil holds that); it goes to I1.
  *
  * Not here either: writer_of() asking the subtype for a kind registered
- * whole as well. It is equivalent: a whole kind answers every subtype.
+ * whole as well. It is equivalent there: a whole kind answers every
+ * subtype. Not for post, which this plugin registers by its subtypes since
+ * Zweig 7: a journal of post asked without its subtype has no writer (the
+ * mutation of n-untertyp-leer; at the registration of this plugin
+ * SyncWriterOfTest::testAJournalWithoutAKindIsOfThePostByItsTypeAndWithoutATypeOfNoWriter
+ * finds it, P-T5-5).
+ *
+ * Zweig 7 of the move, part T4b (the post writer of this plugin writes post
+ * and page, a subclass in Pro the other core types of the kind post): the
+ * list of this plugin registers post by its subtypes, never whole
+ * (g71-post-ganz, T7-1 in SyncWritersTest); target_of() refuses a type the
+ * class does not name (g71-typen-target, T7-3 in SyncPlanLockTest); the
+ * sentence of the types, the terms read by their names and the caches of
+ * the terms follow the class the core asks (g71-static-satz,
+ * g71-static-named, g71-static-cache); each of the four hooks is asked
+ * (g71-haken-*). A subclass of a test holds them (SyncPlanLockTest, whose
+ * hooks answer outside their contract; SyncRunTest, the types and
+ * taxonomies of Pro); in this plugin alone, static:: and self:: give the
+ * same and the hooks are empty. The one check of the contract of the four
+ * hooks (hook_breach(), Codex round 7.1): the lock of the plan as verdict()
+ * makes it, a refusal before the first part, a state that leaves the row on
+ * the way back, and the answer of post_write() with whole a bool
+ * (g71-vertrag-plan-lock, -precheck, -restore, -post-write); post_write()
+ * empties the page cache of the whole site after an answer outside the
+ * contract (g71-vertrag-ganze-site); the refusal of the way back names the
+ * state (g71-vertrag-zustand). Each held by a test of SyncPlanLockTest at a
+ * subclass whose hooks answer what the test sets.
+ *
+ * Zweig 7, part T5: the order of the plan asks the rank of the writer of
+ * each object (its rule plan_rank()), not the names of types
+ * (g72-plan-rank, T7-5 in SyncRunTest, with a writer of the test whose
+ * ranks turn the order of today round); phase 7 skips and names a written
+ * object whose writer is gone, never empties it by a writer it does not
+ * have (g72-phase-sieben, T7-7 in SyncPlanWithoutWriterTest).
+ *
+ * Zweig 7, the fix after R3 (R3-1): the class the core asks puts nothing
+ * back and empties the whole site where the backup or the post here is of
+ * a type it does not write, at each way in: restore_row(), restore_part(),
+ * restore_right() and post_write() ask type_refusal() (g7r3-typen-*, held
+ * by SyncPlanLockTest with the class of this plugin registered for a type
+ * of Pro).
+ *
+ * Part 8.2a of the move to Pro (the entrance for the purposes of a package,
+ * AB_MCP_Sync_Packers): make() refuses a package of code without the packer
+ * of code at its first call, before its arguments are read
+ * (g82-ohne-packer, T8.2-1); code_fit() fits the files by MAX_BYTES of the
+ * packer, not by a size of the export (g82-fit-packer, T8.2-3); register()
+ * refuses a class that lacks a term of the contract (g82-vertrag, T8.2-4);
+ * each held by SyncPackersTest.
  *
  * Held by the unit suite (SyncWritersTest, SyncWriterOfTest, SyncPlanLockTest,
- * SyncPlanRulesTest), n-nc-854 by the integration suite (SyncContentTest),
+ * SyncPlanRulesTest, SyncRunTest), n-nc-854 by the integration suite (SyncContentTest),
  * n-nc-539 and n-nc-545 as well (SyncMediaTest). n-nc-1197 by U4
  * (SyncPlanRulesTest): the test the build sheet named (SyncContentTest, a new
  * category with a new child and a new post in it) does not see it, as the
@@ -90,20 +147,24 @@ $unit = array( 'vendor/bin/phpunit', '--no-progress', '--filter', 'SyncWritersTe
 $of   = array( 'vendor/bin/phpunit', '--no-progress', '--filter', 'SyncWriterOfTest' );
 $rule = array( 'vendor/bin/phpunit', '--no-progress', '--filter', 'SyncPlanLockTest' );
 $nc   = array( 'vendor/bin/phpunit', '--no-progress', '--filter', 'SyncPlanRulesTest' );
-$swap = array( 'vendor/bin/phpunit', '--no-progress', '-c', 'tests/integration/phpunit.xml.dist', '--filter', '/[^A-Za-z0-9_]SyncContentTest::testTwoCategoriesThatSwapTheirPlacesGoOverAndBackAndAnOrdinaryMoveGoesAsWell( |$)/' );
 $clip = array( 'vendor/bin/phpunit', '--no-progress', '-c', 'tests/integration/phpunit.xml.dist', '--filter', '/[^A-Za-z0-9_]SyncMediaTest::testANewVideoWithANewPosterImageThatHangsUnderItGoesOverAndBack( |$)/' );
 $i4   = static fn( string $test ): array => array( 'vendor/bin/phpunit', '--no-progress', '-c', 'tests/integration/phpunit.xml.dist', '--filter', '/[^A-Za-z0-9_]SyncCodeWithoutEntranceTest::' . $test . '( |$)/' );
-$i6   = static fn( string $test ): array => array( 'vendor/bin/phpunit', '--no-progress', '-c', 'tests/integration/phpunit.xml.dist', '--filter', '/[^A-Za-z0-9_]SyncPlanWithoutWriterTest::' . $test . '( |$)/' );
 $wb   = static fn( string $test ): array => array( 'vendor/bin/phpunit', '--no-progress', '-c', 'tests/integration/phpunit.xml.dist', '--filter', '/[^A-Za-z0-9_]SyncWayBackWithoutWriterTest::' . $test . '( |$)/' );
 $wt   = static fn( string $test ): array => array( 'vendor/bin/phpunit', '--no-progress', '--filter', '/[^A-Za-z0-9_]SyncWritersTest::' . $test . '( |$)/' );
 $nct  = static fn( string $test ): array => array( 'vendor/bin/phpunit', '--no-progress', '--filter', '/[^A-Za-z0-9_]SyncPlanRulesTest::' . $test . '( |$)/' );
 $oft  = static fn( string $test ): array => array( 'vendor/bin/phpunit', '--no-progress', '--filter', '/[^A-Za-z0-9_]SyncWriterOfTest::' . $test . '( |$)/' );
+$plt  = static fn( string $test ): array => array( 'vendor/bin/phpunit', '--no-progress', '--filter', '/[^A-Za-z0-9_]SyncPlanLockTest::' . $test . '( |$)/' );
+$srt  = static fn( string $test ): array => array( 'vendor/bin/phpunit', '--no-progress', '--filter', '/[^A-Za-z0-9_]SyncRunTest::' . $test . '( |$)/' );
+$sel  = static fn( string $test ): array => array( 'vendor/bin/phpunit', '--no-progress', '--filter', '/[^A-Za-z0-9_]SyncEntranceLoadTest::' . $test . '( |$)/' );
+$spk  = static fn( string $test ): array => array( 'vendor/bin/phpunit', '--no-progress', '--filter', '/[^A-Za-z0-9_]SyncPackersTest::' . $test . '( |$)/' );
 
 $sw = 'includes/sync/class-sync-writers.php';
 $en = 'includes/sync/class-sync-engine.php';
 $pu = 'includes/sync/class-sync-push.php';
-$tw = 'includes/sync/class-sync-term-writer.php';
 $rv = 'includes/sync/class-sync-revert.php';
+$pw = 'includes/sync/class-sync-post-writer.php';
+$ex = 'includes/sync/class-sync-export.php';
+$pk = 'includes/sync/class-sync-packers.php';
 
 return array(
 	array(
@@ -153,10 +214,10 @@ return array(
 	),
 	array(
 		'id'      => 'naht/n-free-klasse',
-		'clause'  => 'the list of this plugin gives each kind its class of WRITERS',
+		'clause'  => 'the list of this plugin gives each kind its class of WRITERS, post by its subtypes (Zweig 7)',
 		'file'    => $en,
-		'search'  => "\t\t\tAB_MCP_Sync_Writers::register( \$kind, AB_MCP_Sync_Writers::WHOLE, \$writer );",
-		'replace' => "\t\t\tAB_MCP_Sync_Writers::register( \$kind, AB_MCP_Sync_Writers::WHOLE, array( 'post' => 'AB_MCP_Sync_Term_Writer', 'term' => 'AB_MCP_Sync_Post_Writer' )[ \$kind ] ?? \$writer );",
+		'search'  => "\t\t\tAB_MCP_Sync_Writers::register( \$kind, 'post' === \$kind ? AB_MCP_Sync_Post_Writer::TYPES : AB_MCP_Sync_Writers::WHOLE, \$writer );",
+		'replace' => "\t\t\tAB_MCP_Sync_Writers::register( \$kind, 'post' === \$kind ? AB_MCP_Sync_Post_Writer::TYPES : AB_MCP_Sync_Writers::WHOLE, array( 'post' => 'AB_MCP_Sync_Attachment_Writer', 'attachment' => 'AB_MCP_Sync_Post_Writer' )[ \$kind ] ?? \$writer );",
 		'run'     => $unit,
 		'expect'  => '/testTheWritersOfThisPluginAreTheWritersOfTheEngineForEveryKindAndSubtype/',
 	),
@@ -186,15 +247,6 @@ return array(
 		'replace' => "\t\t\$subtype = '';",
 		'run'     => $of,
 		'expect'  => '/testAJournalOfAKindRegisteredBySubtypeGivesTheClassOfItsSubtype/',
-	),
-	array(
-		'id'      => 'naht/n-nc-854',
-		'clause'  => 'planned_parents(): the check asks the rule planned_parent() of the writer of the kind',
-		'file'    => $en,
-		'search'  => "\t\t\tif ( ! self::has_rule( \$w, 'planned_parent' ) || 'update' !== ( isset( \$one['op'] ) ? (string) \$one['op'] : '' ) ) {",
-		'replace' => "\t\t\tif ( true || 'update' !== ( isset( \$one['op'] ) ? (string) \$one['op'] : '' ) ) {",
-		'run'     => $swap,
-		'expect'  => '/testTwoCategoriesThatSwapTheirPlacesGoOverAndBackAndAnOrdinaryMoveGoesAsWell/',
 	),
 	array(
 		'id'      => 'naht/n-verdict',
@@ -233,184 +285,40 @@ return array(
 		'expect'  => '/testTheIdentityOfAnObjectThatIsNotHereIsByTheRuleOfATermElseTheFormOfAPost/',
 	),
 	array(
-		'id'      => 'naht/n-nc-1197',
-		'clause'  => 'order(): the terms first, by their depth, by the rule first_by_depth() of their writer',
-		'file'    => $pu,
-		'search'  => "\t\t\t\t\tif ( null !== ( \$first = self::writer_rule( \$items[ \$n ], 'first_by_depth', array( \$items[ \$n ], \$n ) ) ) ) {",
-		'replace' => "\t\t\t\t\tif ( null !== ( \$first = null ) ) {",
-		'run'     => $nc,
-		'expect'  => '/testTheTermsComeFirstInTheOrderByTheirDepth/',
-	),
-	array(
-		'id'      => 'naht/n-nc-1265',
-		'clause'  => 'depths(): a term the run updates is a node of this site, by the rule depths() of the term writer',
-		'file'    => $tw,
-		'search'  => "\t\t\t\t\$node_of[ (string) \$item['staging_ref'] ] = 'update' === \$item['op'] ? 'l:' . (int) \$item['live_ref'] : 'n:' . (string) \$item['staging_ref'];",
-		'replace' => "\t\t\t\t\$node_of[ (string) \$item['staging_ref'] ] = 'n:' . (string) \$item['staging_ref'];",
-		'run'     => $nc,
-		'expect'  => '/testTheDepthOfATermInTheTreeTheRunLeavesIsByTheRuleOfItsWriter/',
-	),
-	array(
-		'id'      => 'naht/n-nc-1273',
-		'clause'  => 'depths(): a term of the run stands under the parent the run gives it, by the rule depths() of the term writer',
-		'file'    => $tw,
-		'search'  => "\t\t\tif ( ! isset( \$item['parent_ref'] ) ) {",
-		'replace' => "\t\t\tif ( true ) {",
-		'run'     => $nc,
-		'expect'  => '/testTheDepthOfATermInTheTreeTheRunLeavesIsByTheRuleOfItsWriter/',
-	),
-	array(
-		'id'      => 'naht/n-nc-1288',
-		'clause'  => 'depths(): the depth of each term in the tree the run leaves, by the rule depths() of the term writer',
-		'file'    => $tw,
-		'search'  => "\t\t\t\$out[ \$n ] = \$depth;",
-		'replace' => "\t\t\t\$out[ \$n ] = 0;",
-		'run'     => $nc,
-		'expect'  => '/testTheDepthOfATermInTheTreeTheRunLeavesIsByTheRuleOfItsWriter/',
-	),
-	array(
-		'id'      => 'naht/n-code-vor',
-		'clause'  => 'run_write(): a step of the code by the forward entrance of the engine, its stage failed without it',
-		'file'    => $en,
-		'search'  => "\t\t\$unit = self::code_item( \$plan, \$step['seq'] );\n\t\tif ( is_string( \$unit ) ) {\n\t\t\treturn self::fail_step( (int) \$run['run_id'], (int) \$step['seq'], 'planned', \$unit );\n\t\t}\n\t\tif ( null !== \$unit ) {\n\t\t\treturn is_wp_error( \$unit ) ? \$unit : call_user_func( array( self::\$code, 'run' ), \$run, \$step, \$unit );",
-		'replace' => "\t\t\$unit = AB_MCP_Sync_Code_Ops::item( \$plan, \$step['seq'] );\n\t\tif ( null !== \$unit ) {\n\t\t\treturn is_wp_error( \$unit ) ? \$unit : AB_MCP_Sync_Code_Ops::run( \$run, \$step, \$unit );",
-		'run'     => $i4( 'testWithoutTheForwardEntranceAStepOfTheCodeFailsAndNothingIsStagedOrSwapped' ),
-		'expect'  => '/testWithoutTheForwardEntranceAStepOfTheCodeFailsAndNothingIsStagedOrSwapped/',
-	),
-	array(
-		'id'      => 'naht/n-code-pruefung',
-		'clause'  => 'written(): the check of a step of the code by the forward entrance of the engine, a finding without it',
-		'file'    => $en,
-		'search'  => "\t\t\$unit = self::code_item( \$run['plan'], \$one['seq'] );\n\t\tif ( null !== \$unit ) {\n\t\t\t\$found = is_wp_error( \$unit ) ? \$unit->get_error_message() : ( is_string( \$unit ) ? \$unit : call_user_func( array( self::\$code, 'finding' ), \$one, \$unit, \$until ) );",
-		'replace' => "\t\t\$unit = AB_MCP_Sync_Code_Ops::item( \$run['plan'], \$one['seq'] );\n\t\tif ( null !== \$unit ) {\n\t\t\t\$found = is_wp_error( \$unit ) ? \$unit->get_error_message() : AB_MCP_Sync_Code_Ops::finding( \$one, \$unit, \$until );",
-		'run'     => $i4( 'testWithoutTheForwardEntranceTheCheckNamesTheStepsOfTheCodeAsFindings' ),
-		'expect'  => '/testWithoutTheForwardEntranceTheCheckNamesTheStepsOfTheCodeAsFindings/',
-	),
-	array(
-		'id'      => 'naht/n-plan-code',
-		'clause'  => 'plan(): a plan of the code only by the entrance of the planning, none without it',
-		'file'    => $pu,
-		'search'  => "\t\t\$code = self::code_plan( 'of', array( \$found, \$entries, \$selection + array( 'accept' => array() ), compact( 'source', 'anchor', 'print', 'report_hash', 'plan_hash', 'existing' ) ) );",
-		'replace' => "\t\t\$code = AB_MCP_Sync_Code_Plan::of( \$found, \$entries, \$selection + array( 'accept' => array() ), compact( 'source', 'anchor', 'print', 'report_hash', 'plan_hash', 'existing' ) );",
-		'run'     => $i4( 'testWithoutTheEntranceOfThePlanningNoRunOfTheCodeIsPlannedOrBegun' ),
-		'expect'  => '/testWithoutTheEntranceOfThePlanningNoRunOfTheCodeIsPlannedOrBegun/',
-	),
-	array(
-		'id'      => 'naht/n-begin-ablehnung',
-		'clause'  => 'begin(): with the entrance of the planning the refusal of the packages is not made as an argument',
-		'file'    => $pu,
-		'search'  => 'static function () { return self::packages_refusal(); } );',
-		'replace' => 'self::packages_refusal() );',
-		'run'     => $i4( 'testWithTheEntranceOfThePlanningARunOfTheCodeBeginsWithoutMakingTheRefusal' ),
-		'expect'  => '/testWithTheEntranceOfThePlanningARunOfTheCodeBeginsWithoutMakingTheRefusal/',
-	),
-	array(
-		'id'      => 'naht/n-schreibgrenze',
-		'clause'  => 'boundary(): a step of a kind without a writer fails with the sentence of the core, nothing written',
-		'file'    => $en,
-		'search'  => "\t\tif ( null === \$w ) {\n\t\t\t/* translators: %s: kind of the object, as the tools name it (post, term, …). */\n\t\t\treturn self::fail_step( \$run_id, \$seq, 'planned', sprintf( __( 'No step of this version writes the kind %s.', 'alphabridge-mcp' ), \$item['kind'] ) );",
-		'replace' => "\t\tif ( false && null === \$w ) {\n\t\t\t/* translators: %s: kind of the object, as the tools name it (post, term, …). */\n\t\t\treturn self::fail_step( \$run_id, \$seq, 'planned', sprintf( __( 'No step of this version writes the kind %s.', 'alphabridge-mcp' ), \$item['kind'] ) );",
-		'run'     => $i6( 'testWithoutAWriterAtTheWriteBoundaryTheStepFailsAndNothingIsWritten' ),
-		'expect'  => '/testWithoutAWriterAtTheWriteBoundaryTheStepFailsAndNothingIsWritten/',
-	),
-	array(
 		'id'      => 'naht/n-inhalte-ohne-platz',
 		'clause'  => 'code_item(): without the entrance the text only for a plan of the code, a run of the contents goes on',
 		'file'    => $en,
 		'search'  => "return array_key_exists( 'code', \$plan ) ? sprintf( __( 'No step of this version writes the kind %s.', 'alphabridge-mcp' ), 'code' ) : null;",
 		'replace' => "return sprintf( __( 'No step of this version writes the kind %s.', 'alphabridge-mcp' ), 'code' );",
-		'run'     => $i4( 'testWithBothPlacesEmptyANewPostGoesOverAsWithThem' ),
-		'expect'  => '/testWithBothPlacesEmptyANewPostGoesOverAsWithThem/',
-	),
-	array(
-		'id'      => 'naht/n-begin-bind-fest',
-		'clause'  => 'begin(): a plan of the code is bound only through the place of the planning, refused without it',
-		'file'    => $pu,
-		'search'  => "\$bound = self::code_plan( 'bind', array( \$plan, (int) \$run['run_id'] ), static function () { return self::packages_refusal(); } );",
-		'replace' => "\$bound = AB_MCP_Sync_Code_Plan::bind( \$plan, (int) \$run['run_id'] );",
-		'run'     => $i4( 'testWithoutTheEntranceOfThePlanningNoRunOfTheCodeIsPlannedOrBegun' ),
-		'expect'  => '/testWithoutTheEntranceOfThePlanningNoRunOfTheCodeIsPlannedOrBegun/',
+		'run'     => $i4( 'testTwoRunsCheckedOneAfterTheOtherInOneRequestKeepEachItsOwnFindings' ),
+		'expect'  => '/testTwoRunsCheckedOneAfterTheOtherInOneRequestKeepEachItsOwnFindings/',
 	),
 	array(
 		'id'      => 'naht/n-platz-engine-wert',
 		'clause'  => 'admit_code() of the engine: only a class that is loaded takes the place',
 		'file'    => $en,
-		'search'  => 'self::$code = is_string( $code ) && class_exists( $code ) ? $code : null;',
+		'search'  => 'self::$code = $whole ? $code : null;',
 		'replace' => 'self::$code = is_string( $code ) ? $code : null;',
-		'run'     => $i4( 'testWithoutTheForwardEntranceTheCheckNamesTheStepsOfTheCodeAsFindings' ),
-		'expect'  => '/testWithoutTheForwardEntranceTheCheckNamesTheStepsOfTheCodeAsFindings/',
+		'run'     => $sel( 'testAnEntranceThatIsNotLoadedOrNoCallableLeavesItsPlaceEmptyAndTheCoreAnswersAsWithoutIt' ),
+		'expect'  => '/testAnEntranceThatIsNotLoadedOrNoCallableLeavesItsPlaceEmptyAndTheCoreAnswersAsWithoutIt/',
 	),
 	array(
 		'id'      => 'naht/n-platz-push-wert',
 		'clause'  => 'admit_code() of Push: only a class that is loaded takes the place of the planning',
 		'file'    => $pu,
-		'search'  => 'self::$code = is_string( $code ) && class_exists( $code ) ? $code : null;',
+		'search'  => 'self::$code = $whole ? $code : null;',
 		'replace' => 'self::$code = is_string( $code ) ? $code : null;',
-		'run'     => $i4( 'testWithoutTheEntranceOfThePlanningNoRunOfTheCodeIsPlannedOrBegun' ),
-		'expect'  => '/testWithoutTheEntranceOfThePlanningNoRunOfTheCodeIsPlannedOrBegun/',
+		'run'     => $sel( 'testAnEntranceThatIsNotLoadedOrNoCallableLeavesItsPlaceEmptyAndTheCoreAnswersAsWithoutIt' ),
+		'expect'  => '/testAnEntranceThatIsNotLoadedOrNoCallableLeavesItsPlaceEmptyAndTheCoreAnswersAsWithoutIt/',
 	),
 	array(
-		'id'      => 'naht/n-zeile-jetzt',
-		'clause'  => 'row_now(): a kind without a writer gives unread, so the plan of a way back reads no row through a writer it lacks',
+		'id'      => 'naht/n-platz-rueckweg-wert',
+		'clause'  => 'admit() of the way back: only a call of a loaded class and a method of it takes the place',
 		'file'    => $rv,
-		'search'  => "\t\tif ( null === \$w ) {\n\t\t\treturn 'unread';",
-		'replace' => "\t\tif ( false && null === \$w ) {\n\t\t\treturn 'unread';",
-		'run'     => $wb( 'testTheWayBackOfAWholeMixedRunPutsBackThePostAndThePageAndNothingElse' ),
-		'expect'  => '/testTheWayBackOfAWholeMixedRunPutsBackThePostAndThePageAndNothingElse/',
-	),
-	array(
-		'id'      => 'naht/n-rueckweg',
-		'clause'  => 'revert_boundary(): the step of a kind without a writer fails with the sentence of the core, nothing put back',
-		'file'    => $en,
-		'search'  => "\t\tif ( null === \$w ) {\n\t\t\t/* translators: %s: kind of the object, as the tools name it (post, term, …). */\n\t\t\treturn self::fail_step( \$run_id, \$seq, 'begun', sprintf( __( 'No step of this version writes the kind %s; nothing is put back.'",
-		'replace' => "\t\tif ( false && null === \$w ) {\n\t\t\t/* translators: %s: kind of the object, as the tools name it (post, term, …). */\n\t\t\treturn self::fail_step( \$run_id, \$seq, 'begun', sprintf( __( 'No step of this version writes the kind %s; nothing is put back.'",
-		'run'     => $wb( 'testAWayBackLedOnWithOpenStepsOfAKindWithoutAWriterPutsNothingBack' ),
-		'expect'  => '/testAWayBackLedOnWithOpenStepsOfAKindWithoutAWriterPutsNothingBack/',
-	),
-	array(
-		'id'      => 'naht/n-plan-ohne-schreiber',
-		'clause'  => 'left_out(): a step whose kind or subtype has no writer is left out of the plan of a way back, neither planned nor counted as taken back',
-		'file'    => $rv,
-		'search'  => "\t\t\treturn \$none;",
-		'replace' => "\t\t\treturn null;",
-		'run'     => $wb( 'testAStepOfAKindThisInstallationDoesNotWriteIsLeftOutOfThePlanOfTheWayBack' ),
-		'expect'  => '/testAStepOfAKindThisInstallationDoesNotWriteIsLeftOutOfThePlanOfTheWayBack/',
-	),
-	array(
-		'id'      => 'naht/n-steps-ohne-schreiber',
-		'clause'  => 'left_out(): a call over steps that names a step without a writer is refused whole (ab_mcp_sync_revert_steps), the step not left out without a word',
-		'file'    => $rv,
-		'search'  => "\t\tif ( null === \$none || null === \$wanted ) {",
-		'replace' => "\t\tif ( null === \$none || true ) {",
-		'run'     => $wb( 'testACallOverStepsThatNamesAStepWithoutAWriterIsRefusedAndNothingIsPlanned' ),
-		'expect'  => '/testACallOverStepsThatNamesAStepWithoutAWriterIsRefusedAndNothingIsPlanned/',
-	),
-	array(
-		'id'      => 'naht/n-nur-ohne-schreiber',
-		'clause'  => 'way_back(): a run whose written steps still to take back are all without a writer is refused with a code of its own (ab_mcp_sync_revert_no_writer), not as having nothing to take back',
-		'file'    => $rv,
-		'search'  => "\t\tif ( array() === \$items && array() !== \$left ) {",
-		'replace' => "\t\tif ( false ) {",
-		'run'     => $wb( 'testARunWhoseStepsLeftAreAllOfKindsThisInstallationDoesNotWriteIsRefusedWithTheWay' ),
-		'expect'  => '/testARunWhoseStepsLeftAreAllOfKindsThisInstallationDoesNotWriteIsRefusedWithTheWay/',
-	),
-	array(
-		'id'      => 'naht/n-vorschau-ausgelassen',
-		'clause'  => 'way_back(): the preview names a step left out as left out, its object as the journal names it',
-		'file'    => $rv,
-		'search'  => "\t\t\t\t\$shown_out[] = self::shown_left_out( \$one );",
-		'replace' => "\t\t\t\t\$shown_out[] = \$one['shown'];",
-		'run'     => $wb( 'testAStepOfAKindThisInstallationDoesNotWriteIsLeftOutOfThePlanOfTheWayBack' ),
-		'expect'  => '/testAStepOfAKindThisInstallationDoesNotWriteIsLeftOutOfThePlanOfTheWayBack/',
-	),
-	array(
-		'id'      => 'naht/n-traeger-im-plan',
-		'clause'  => 'begin_locked(): the plan stored for the run of the way back carries the steps the plan leaves out (left_out), not only reverts and items',
-		'file'    => $rv,
-		'search'  => "\t\t\t\t\t\t\t) + array_intersect_key( \$plan, array( 'left_out' => true ) ),",
-		'replace' => "\t\t\t\t\t\t\t),",
-		'run'     => $wb( 'testAWayBackThatLeavesStepsOutKeepsThemInItsPlanAndSaysSoAsItBegins' ),
-		'expect'  => '/testAWayBackThatLeavesStepsOutKeepsThemInItsPlanAndSaysSoAsItBegins/',
+		'search'  => 'self::$entrance = $call && method_exists( $entrance[0], $entrance[1] ) && is_callable( $entrance ) ? $entrance : null;',
+		'replace' => 'self::$entrance = $entrance;',
+		'run'     => $sel( 'testAnEntranceThatIsNotLoadedOrNoCallableLeavesItsPlaceEmptyAndTheCoreAnswersAsWithoutIt' ),
+		'expect'  => '/testAnEntranceThatIsNotLoadedOrNoCallableLeavesItsPlaceEmptyAndTheCoreAnswersAsWithoutIt/',
 	),
 	array(
 		'id'      => 'naht/u14-absage',
@@ -420,24 +328,6 @@ return array(
 		'replace' => "\t\t\tif ( false ) {",
 		'run'     => $wb( 'testAWayBackOfARunWhoseBackupsAreGoneIsRefusedInThePreviewBeforeTheWriterIsAsked' ),
 		'expect'  => '/testAWayBackOfARunWhoseBackupsAreGoneIsRefusedInThePreviewBeforeTheWriterIsAsked/',
-	),
-	array(
-		'id'      => 'naht/u14-nur-mit-sicherung',
-		'clause'  => 'left_out(): the store is asked only at a step that made no new object (its way back reads the backup), so a run only of new objects is not refused for its backups',
-		'file'    => $rv,
-		'search'  => "\t\tif ( \$ask && null !== \$one['object'] && 'create' !== \$one['object']['op'] ) {",
-		'replace' => "\t\tif ( \$ask && null !== \$one['object'] ) {",
-		'run'     => $wb( 'testNoRunThatIsOpenOrHasNothingLeftToTakeBackIsRefusedForItsBackups' ),
-		'expect'  => '/testNoRunThatIsOpenOrHasNothingLeftToTakeBackIsRefusedForItsBackups/',
-	),
-	array(
-		'id'      => 'naht/u14-nur-geschlossen',
-		'clause'  => 'way_back(): the store is asked only for a closed run, not for the way back in the same run, so an open run is not refused for its backups',
-		'file'    => $rv,
-		'search'  => "\t\t\t\$out   = self::left_out( \$run, \$step, \$one, \$wanted, ! \$same && ! \$asked );",
-		'replace' => "\t\t\t\$out   = self::left_out( \$run, \$step, \$one, \$wanted, ! \$asked );",
-		'run'     => $wb( 'testNoRunThatIsOpenOrHasNothingLeftToTakeBackIsRefusedForItsBackups' ),
-		'expect'  => '/testNoRunThatIsOpenOrHasNothingLeftToTakeBackIsRefusedForItsBackups/',
 	),
 	array(
 		'id'      => 'naht/n-p3-objekt',
@@ -485,15 +375,6 @@ return array(
 		'expect'  => '/testARunOfAPostAndPagesWithPostAloneGoesOverAndBackAndItsWayBackBindsThePost/',
 	),
 	array(
-		'id'      => 'naht/n-c1-schluessel-post',
-		'clause'  => 'run_post(): an object without a writer goes to phase 7 by the key post with the journal of a post, so key and writer match (C1)',
-		'file'    => $en,
-		'search'  => "\t\t\t\t\$ids[] = array( null === \$w ? 'post' : \$kind, self::live_of( \$w, \$one['result']['live_ref'] ), null === \$w ? array() : (array) \$one['parts'] );",
-		'replace' => "\t\t\t\t\$ids[] = array( null === \$w ? 'post' : \$kind, self::live_of( \$w, \$one['result']['live_ref'] ), (array) \$one['parts'] );",
-		'run'     => $i6( 'testPhaseSevenOfAWrittenTermWhoseWriterIsGoneIsDoneWithoutAnError' ),
-		'expect'  => '/testPhaseSevenOfAWrittenTermWhoseWriterIsGoneIsDoneWithoutAnError/',
-	),
-	array(
 		'id'      => 'naht/n-eingang-aktion',
 		'clause'  => 'the end of the engine fires the action ab_mcp_sync_writers after the registration of this plugin, where another plugin registers its writers',
 		'file'    => $en,
@@ -528,5 +409,221 @@ return array(
 		'replace' => "\t\t\$ref = AB_MCP_Sync_Engine::live_of( AB_MCP_Sync_Engine::writer( (string) ( \$object['kind'] ?? 'post' ), '' ), \$object['live_ref'] );",
 		'run'     => $oft( 'testTheWayBackReadsTheObjectOfAJournalByTheWriterOfItsSubtype' ),
 		'expect'  => '/testTheWayBackReadsTheObjectOfAJournalByTheWriterOfItsSubtype/',
+	),
+	array(
+		'id'      => 'naht/g71-post-ganz',
+		'clause'  => 'the list of this plugin registers post by its subtypes, never whole (T7-1, Zweig 7)',
+		'file'    => $en,
+		'search'  => "\t\t\tAB_MCP_Sync_Writers::register( \$kind, 'post' === \$kind ? AB_MCP_Sync_Post_Writer::TYPES : AB_MCP_Sync_Writers::WHOLE, \$writer );",
+		'replace' => "\t\t\tAB_MCP_Sync_Writers::register( \$kind, AB_MCP_Sync_Writers::WHOLE, \$writer );",
+		'run'     => $wt( 'testPostIsRegisteredBySubtypeAndNeverWhole' ),
+		'expect'  => '/testPostIsRegisteredBySubtypeAndNeverWhole/',
+	),
+	array(
+		'id'      => 'naht/g71-typen-target',
+		'clause'  => 'target_of(): a type the class does not name is refused (post:other_kind), also where the core asks this class for it (T7-3, Zweig 7)',
+		'file'    => $pw,
+		'search'  => "\t\tif ( ! in_array( \$type, static::TYPES, true ) ) {\n\t\t\t// A type of another kind",
+		'replace' => "\t\tif ( false ) {\n\t\t\t// A type of another kind",
+		'run'     => $plt( 'testTheClassOfThisPluginRegisteredForATypeOfProRefusesItByItsTypes' ),
+		'expect'  => '/testTheClassOfThisPluginRegisteredForATypeOfProRefusesItByItsTypes/',
+	),
+	array(
+		'id'      => 'naht/g71-static-satz',
+		'clause'  => 'plan_lock(): the sentence of the types names the types of the class the core asks (static::TYPES; P-T4b-2)',
+		'file'    => $pw,
+		'search'  => "implode( ', ', static::TYPES ), (string) ( \$entry['subtype'] ?? '' ) ), 'Z8d' );",
+		'replace' => "implode( ', ', self::TYPES ), (string) ( \$entry['subtype'] ?? '' ) ), 'Z8d' );",
+		'run'     => $plt( 'testAnAnswerOfAHookOfASubclassOutsideItsContractRefusesAndEachHookIsAskedOfTheSubclass' ),
+		'expect'  => '/testAnAnswerOfAHookOfASubclassOutsideItsContractRefusesAndEachHookIsAskedOfTheSubclass/',
+	),
+	array(
+		'id'      => 'naht/g71-static-named',
+		'clause'  => 'target_of(): a term whose name is not its slug waits for the taxonomies the class the core asks reads by their names (static::NAMED_TAXONOMIES; P-T4b-2)',
+		'file'    => $pw,
+		'search'  => "\t\t\t\tif ( in_array( \$taxonomy, static::NAMED_TAXONOMIES, true ) && ( ! isset( \$term['name'] ) || self::bytes( \$term['name'] ) !== self::bytes( \$term['slug'] ) ) ) {",
+		'replace' => "\t\t\t\tif ( in_array( \$taxonomy, self::NAMED_TAXONOMIES, true ) && ( ! isset( \$term['name'] ) || self::bytes( \$term['name'] ) !== self::bytes( \$term['slug'] ) ) ) {",
+		'run'     => $srt( 'testWhatTheEngineOfThePostDoesNotCarryToItsEndIsRefusedWithItsLock' ),
+		'expect'  => '/testWhatTheEngineOfThePostDoesNotCarryToItsEndIsRefusedWithItsLock/',
+	),
+	array(
+		'id'      => 'naht/g71-static-cache',
+		'clause'  => 'post_write(): the caches of the terms of each taxonomy of the class the core asks (static::TAXONOMIES; P-T4b-2)',
+		'file'    => $pw,
+		'search'  => "\t\tforeach ( static::TAXONOMIES as \$taxonomy ) {",
+		'replace' => "\t\tforeach ( self::TAXONOMIES as \$taxonomy ) {",
+		'run'     => $plt( 'testAnAnswerOfAHookOfASubclassOutsideItsContractRefusesAndEachHookIsAskedOfTheSubclass' ),
+		'expect'  => '/testAnAnswerOfAHookOfASubclassOutsideItsContractRefusesAndEachHookIsAskedOfTheSubclass/',
+	),
+	array(
+		'id'      => 'naht/g71-haken-plan-lock',
+		'clause'  => 'plan_lock(): the hook type_plan_lock() of the class the core asks is asked (P-T4b-3)',
+		'file'    => $pw,
+		'search'  => "\t\t\$held = static::type_plan_lock( \$entry, \$lock );",
+		'replace' => "\t\t\$held = null;",
+		'run'     => $plt( 'testAnAnswerOfAHookOfASubclassOutsideItsContractRefusesAndEachHookIsAskedOfTheSubclass' ),
+		'expect'  => '/testAnAnswerOfAHookOfASubclassOutsideItsContractRefusesAndEachHookIsAskedOfTheSubclass/',
+	),
+	array(
+		'id'      => 'naht/g71-haken-precheck',
+		'clause'  => 'precheck(): the hook type_precheck() of the class the core asks is asked (P-T4b-3)',
+		'file'    => $pw,
+		'search'  => "\t\t\$refusal = static::type_precheck( \$prepared, \$live_id, \$live, \$current );",
+		'replace' => "\t\t\$refusal = null;",
+		'run'     => $plt( 'testAnAnswerOfAHookOfASubclassOutsideItsContractRefusesAndEachHookIsAskedOfTheSubclass' ),
+		'expect'  => '/testAnAnswerOfAHookOfASubclassOutsideItsContractRefusesAndEachHookIsAskedOfTheSubclass/',
+	),
+	array(
+		'id'      => 'naht/g71-haken-post-write',
+		'clause'  => 'post_write(): the hook type_post_write() of the class the core asks is asked (P-T4b-3)',
+		'file'    => $pw,
+		'search'  => "\t\t\$extra = static::type_post_write( \$type );",
+		'replace' => "\t\t\$extra = array( 'done' => array(), 'whole' => false );",
+		'run'     => $plt( 'testAnAnswerOfAHookOfASubclassOutsideItsContractRefusesAndEachHookIsAskedOfTheSubclass' ),
+		'expect'  => '/testAnAnswerOfAHookOfASubclassOutsideItsContractRefusesAndEachHookIsAskedOfTheSubclass/',
+	),
+	array(
+		'id'      => 'naht/g71-haken-restore',
+		'clause'  => 'restore_row(): the hook type_restore() of the class the core asks is asked (P-T4b-3)',
+		'file'    => $pw,
+		'search'  => "\t\t\$held = static::type_restore( \$live_id, \$backup, \$current );",
+		'replace' => "\t\t\$held = null;",
+		'run'     => $plt( 'testAnAnswerOfAHookOfASubclassOutsideItsContractRefusesAndEachHookIsAskedOfTheSubclass' ),
+		'expect'  => '/testAnAnswerOfAHookOfASubclassOutsideItsContractRefusesAndEachHookIsAskedOfTheSubclass/',
+	),
+	array(
+		'id'      => 'naht/g71-vertrag-plan-lock',
+		'clause'  => 'hook_breach(): type_plan_lock() is taken only as a lock as verdict() makes it, not as any array with locked (Codex round 7.1, KLEIN 1)',
+		'file'    => $pw,
+		'search'  => "\t\t\t\$kept   = null === \$answer || ( null !== \$lock && ",
+		'replace' => "\t\t\t\$kept   = null === \$answer || is_array( \$answer['locked'] ?? null ) || ( null !== \$lock && ",
+		'run'     => $plt( 'testThePlanTakesFromTheHookOfASubclassOnlyALockAsTheCoreMakesIt' ),
+		'expect'  => '/testThePlanTakesFromTheHookOfASubclassOnlyALockAsTheCoreMakesIt/',
+	),
+	array(
+		'id'      => 'naht/g71-vertrag-precheck',
+		'clause'  => 'hook_breach(): type_precheck() is taken only as null or a WP_Error (Codex round 7.1)',
+		'file'    => $pw,
+		'search'  => "\t\t\t\$kept = null === \$answer || is_wp_error( \$answer );",
+		'replace' => "\t\t\t\$kept = true;",
+		'run'     => $plt( 'testTheCheckBeforeTheFirstPartTakesFromTheHookOfASubclassOnlyNullOrARefusal' ),
+		'expect'  => '/testTheCheckBeforeTheFirstPartTakesFromTheHookOfASubclassOnlyNullOrARefusal/',
+	),
+	array(
+		'id'      => 'naht/g71-vertrag-restore',
+		'clause'  => 'hook_breach(): type_restore() is taken only with a state that leaves the row (left, check_needed) and its note, not restored (Codex round 7.1, HOCH 1)',
+		'file'    => $pw,
+		'search'  => "&& in_array( \$answer['state'], \$leaves, true ) && is_string( \$answer['note'] ) && '' !== \$answer['note'] );",
+		'replace' => "&& is_string( \$answer['state'] ) && is_string( \$answer['note'] ) );",
+		'run'     => $plt( 'testTheWayBackOfTheRowTakesFromTheHookOfASubclassOnlyAStateThatLeavesTheRow' ),
+		'expect'  => '/testTheWayBackOfTheRowTakesFromTheHookOfASubclassOnlyAStateThatLeavesTheRow/',
+	),
+	array(
+		'id'      => 'naht/g71-vertrag-post-write',
+		'clause'  => 'hook_breach(): type_post_write() is taken only with whole a bool (Codex round 7.1, MITTEL 1)',
+		'file'    => $pw,
+		'search'  => "&& array_filter( \$answer['done'], 'is_string' ) === \$answer['done'] && is_bool( \$answer['whole'] );",
+		'replace' => "&& array_filter( \$answer['done'], 'is_string' ) === \$answer['done'];",
+		'run'     => $plt( 'testPostWriteTakesFromTheHookOfASubclassOnlyItsContractElseEmptiesThePageCacheOfTheWholeSite' ),
+		'expect'  => '/testPostWriteTakesFromTheHookOfASubclassOnlyItsContractElseEmptiesThePageCacheOfTheWholeSite/',
+	),
+	array(
+		'id'      => 'naht/g71-vertrag-ganze-site',
+		'clause'  => 'post_write(): an answer of type_post_write() outside its contract empties the page cache of the whole site (Codex round 7.1, MITTEL 1)',
+		'file'    => $pw,
+		'search'  => "\t\t\t// An answer outside the contract: every page, as a precaution.\n\t\t\t\$extra = array(\n\t\t\t\t'done'  => array(),\n\t\t\t\t'whole' => true,",
+		'replace' => "\t\t\t// An answer outside the contract: every page, as a precaution.\n\t\t\t\$extra = array(\n\t\t\t\t'done'  => array(),\n\t\t\t\t'whole' => false,",
+		'run'     => $plt( 'testPostWriteTakesFromTheHookOfASubclassOnlyItsContractElseEmptiesThePageCacheOfTheWholeSite' ),
+		'expect'  => '/testPostWriteTakesFromTheHookOfASubclassOnlyItsContractElseEmptiesThePageCacheOfTheWholeSite/',
+	),
+	array(
+		'id'      => 'naht/g71-vertrag-zustand',
+		'clause'  => 'hook_breach(): the data of the refusal name a state the way back does not leave the row in (Codex round 7.1)',
+		'file'    => $pw,
+		'search'  => "\t\t\t\$breach['state'] = \$answer['state'];",
+		'replace' => "\t\t\tunset( \$breach['state'] );",
+		'run'     => $plt( 'testTheWayBackOfTheRowTakesFromTheHookOfASubclassOnlyAStateThatLeavesTheRow' ),
+		'expect'  => '/testTheWayBackOfTheRowTakesFromTheHookOfASubclassOnlyAStateThatLeavesTheRow/',
+	),
+	array(
+		'id'      => 'naht/g72-plan-rank',
+		'clause'  => 'order(): the plan asks the rank of the writer of each object (its rule plan_rank()), not the names of types (T7-5, Zweig 7, T5)',
+		'file'    => $pu,
+		'search'  => "\t\t\t\t\t\$rank = self::writer_rule( \$items[ \$n ], 'plan_rank', array( \$items[ \$n ] ), 0 );",
+		'replace' => "\t\t\t\t\t\$rank = 0;",
+		'run'     => $srt( 'testThePlanIsOrderedByTheRankOfTheWriter' ),
+		'expect'  => '/testThePlanIsOrderedByTheRankOfTheWriter/',
+	),
+	array(
+		'id'      => 'naht/g72-phase-sieben',
+		'clause'  => 'run_post(): a written object without a writer is skipped and named, never emptied by a writer it does not have (T7-7, Zweig 7, T5)',
+		'file'    => $en,
+		'search'  => "\t\t\tif ( null === \$w ) {\n\t\t\t\t\$result['skipped'][] = \$ids[ \$i ][3];",
+		'replace' => "\t\t\tif ( false ) {\n\t\t\t\t\$result['skipped'][] = \$ids[ \$i ][3];",
+		'run'     => array( 'vendor/bin/phpunit', '--no-progress', '-c', 'tests/integration/phpunit.xml.dist', '--filter', '/[^A-Za-z0-9_]SyncPlanWithoutWriterTest::testPhaseSevenSkipsAndNamesAWrittenObjectWithoutAWriterAndCountsTheEmptiedApart( |$)/' ),
+		'expect'  => '/testPhaseSevenSkipsAndNamesAWrittenObjectWithoutAWriterAndCountsTheEmptiedApart/',
+	),
+	array(
+		'id'      => 'naht/g7r3-typen-restore-row',
+		'clause'  => 'restore_row(): a backup or row here of a type the class the core asks does not write leaves the row, with the sentence of the types (type_refusal(); Codex R3, R3-1)',
+		'file'    => $pw,
+		'search'  => "\t\t\$foreign = self::type_refusal( array( \$backup['post_type'] ?? null ), array( \$current['row']['post_type'] ?? false ) );",
+		'replace' => "\t\t\$foreign = null;",
+		'run'     => $plt( 'testTheClassOfThisPluginPutsNothingBackOfAPostOfATypeItDoesNotWrite' ),
+		'expect'  => '/testTheClassOfThisPluginPutsNothingBackOfAPostOfATypeItDoesNotWrite/',
+	),
+	array(
+		'id'      => 'naht/g7r3-typen-restore-part',
+		'clause'  => 'restore_part(): a backup or post here of a type the class the core asks does not write, or a backup without its type, leaves the part (type_refusal(); Codex R3, R3-1)',
+		'file'    => $pw,
+		'search'  => "\t\t\$foreign = self::type_refusal( array( \$backup['row']['post_type'] ?? null ), array( false === \$here ? null : ( \$here ?? false ) ) );",
+		'replace' => "\t\t\$foreign = null;",
+		'run'     => $plt( 'testTheClassOfThisPluginPutsNothingBackOfAPostOfATypeItDoesNotWrite' ),
+		'expect'  => '/testTheClassOfThisPluginPutsNothingBackOfAPostOfATypeItDoesNotWrite/',
+	),
+	array(
+		'id'      => 'naht/g7r3-typen-restore-right',
+		'clause'  => 'restore_right(): a backup or post here of a type the class the core asks does not write is answered with the sentence of the types, before any right (type_refusal(); Codex R3, R3-1)',
+		'file'    => $pw,
+		'search'  => "\t\t\$foreign = self::type_refusal( array( \$backup['row']['post_type'] ?? null ), array( isset( \$now['row'] ) ? ( \$now['row']['post_type'] ?? false ) : null ) );",
+		'replace' => "\t\t\$foreign = null;",
+		'run'     => $plt( 'testTheClassOfThisPluginPutsNothingBackOfAPostOfATypeItDoesNotWrite' ),
+		'expect'  => '/testTheClassOfThisPluginPutsNothingBackOfAPostOfATypeItDoesNotWrite/',
+	),
+	array(
+		'id'      => 'naht/g7r3-typen-post-write',
+		'clause'  => 'post_write(): a post of a type the class the core asks does not write empties the page cache of the whole site, as after an answer of its hook outside the contract (type_refusal(); Codex R3, R3-1)',
+		'file'    => $pw,
+		'search'  => "\t\tif ( null !== self::type_refusal( array(), array( false === \$type ? null : ( \$type ?? false ) ) ) || null !== self::hook_breach( 'type_post_write', \$extra ) ) {",
+		'replace' => "\t\tif ( null !== self::hook_breach( 'type_post_write', \$extra ) ) {",
+		'run'     => $plt( 'testPhaseSevenOfTheClassOfThisPluginEmptiesTheWholeSiteAfterATypeItDoesNotWrite' ),
+		'expect'  => '/testPhaseSevenOfTheClassOfThisPluginEmptiesTheWholeSiteAfterATypeItDoesNotWrite/',
+	),
+	array(
+		'id'      => 'naht/g82-ohne-packer',
+		'clause'  => 'make(): without the packer of code a package of code is refused at its first call with the refusal of no packer, before its arguments are read (V8-2, T8.2-1, part 8.2a of the move)',
+		'file'    => $ex,
+		'search'  => "\t\t\tif ( is_wp_error( \$packer ) ) {\n\t\t\t\treturn \$packer;",
+		'replace' => "\t\t\tif ( false ) {\n\t\t\t\treturn \$packer;",
+		'run'     => $spk( 'testWithoutAPackerAPackageOfCodeIsRefusedAtItsFirstCallAndNothingIsStored' ),
+		'expect'  => '/testWithoutAPackerAPackageOfCodeIsRefusedAtItsFirstCallAndNothingIsStored/',
+	),
+	array(
+		'id'      => 'naht/g82-fit-packer',
+		'clause'  => 'code_fit(): the files of a unit fit a package by MAX_BYTES of the packer of code, not by a size of the export (V8-2, T8.2-3, part 8.2a of the move)',
+		'file'    => $ex,
+		'search'  => "\t\t\$max = AB_MCP_Sync_Packers::answer( 'code', \$packer, 'MAX_BYTES' );",
+		'replace' => "\t\t\$max = AB_MCP_Sync_Media_Package::MAX_BYTES;",
+		'run'     => $spk( 'testThePackerOfCodeIsAskedForTheUnitThePathsAndTheBytes' ),
+		'expect'  => '/testThePackerOfCodeIsAskedForTheUnitThePathsAndTheBytes/',
+	),
+	array(
+		'id'      => 'naht/g82-vertrag',
+		'clause'  => 'register(): a class that lacks a term of the contract of a packer is refused, nothing registered (V8-2, T8.2-4, part 8.2a of the move)',
+		'file'    => $pk,
+		'search'  => "\t\tif ( null !== \$missing ) {",
+		'replace' => "\t\tif ( false ) {",
+		'run'     => $spk( 'testARegistrationWithoutATermOfTheContractOrASecondOneOfThePurposeIsRefusedAndTheFirstStays' ),
+		'expect'  => '/testARegistrationWithoutATermOfTheContractOrASecondOneOfThePurposeIsRefusedAndTheFirstStays/',
 	),
 );

@@ -68,10 +68,10 @@ final class SyncPackageTest extends TestCase {
 	private const BYTES    = 'This package needs %1$d bytes, and the packages this site keeps take %3$d bytes already, each counted with the size declared when it was opened, closed ones included; together that passes the limit of %2$d bytes. Packages are removed over time: normally a day after this site opened them, sooner in some cases, later while a run that is not closed still uses them; if this package alone fits the limit, try again later. For objects and media, make a new export with fewer refs on the site that makes the package, if there is more than one. For code, that export can also request fewer paths within the same plugin or theme. A package of the inventory or of the environment cannot be made smaller. The new package and the packages already stored must fit the byte limit together. An administrator sets the limit with the filter ab_mcp_store_max_bytes; at 0, this site takes no package.';
 
 	/** The refusal of a package this account cannot read, as the tools give it (own()). */
-	private const UNKNOWN = 'This account can read no package of that id on this site. The reason can be that this site did not give out the id, that another account made the package (each account reads only its own), that the package is not finished, that it cannot be read here, that it was removed, or that it has expired: a package is good for a day after it was made and can be removed sooner. For an inventory package, call wp_site_export with purpose=inventory and no cursor. For an environment package, use purpose=env and no cursor. In either case, follow the new cursors to the package you need, including when an earlier package of the old series is unavailable. For an objects, media or code package, call wp_site_export with that purpose, the report_hash and the refs for the work you need. If another account made a package that is still available, that account can request it by ID.';
+	private const UNKNOWN = 'This account can read no package of that id on this site. The reason can be that this site did not give out the id, that another account made the package (each account reads only its own), that the package is not finished, that it cannot be read here, that it was removed, or that it has expired: a package is good for a day after it was made and can be removed sooner. For an inventory package, call wp_site_export with purpose=inventory and no cursor. For an environment package, use purpose=env and no cursor. In either case, follow the new cursors to the package you need, including when an earlier package of the old series is unavailable. For a package for a report, call wp_site_export with that purpose, the report_hash and the refs for the work you need. If another account made a package that is still available, that account can request it by ID.';
 
 	/** The refusal of wp_site_import_chunk without a manifest where this account has no package of that id begun here over this connection that can be read (held()). */
-	private const NOTHING_TO_GO_ON = 'This account has no package of that id begun here over this connection that can be read, so this call has nothing to go on with: the first call of a takeover brings the manifest. Pass package_id, manifest and purpose as wp_site_export gave them on the staging site, with report_hash for objects, media and code, then pass the chunks until complete is true. If the manifest has expired (a day after the export), make the package anew there with wp_site_export and take over its new package_id.';
+	private const NOTHING_TO_GO_ON = 'This account has no package of that id begun here over this connection that can be read, so this call has nothing to go on with: the first call of a takeover brings the manifest. Pass package_id, manifest and purpose as wp_site_export gave them on the staging site, with the report_hash the package was made for where it was made for a report, then pass the chunks until complete is true. If the manifest has expired (a day after the export), make the package anew there with wp_site_export and take over its new package_id.';
 
 	/** @var string|null DOCUMENT_ROOT before the case. */
 	private $docroot_before;
@@ -1854,42 +1854,6 @@ final class SyncPackageTest extends TestCase {
 		self::assertGreaterThan( 1048576, $needs, 'The inventory alone passes the limit.' );
 		self::assertSame( sprintf( self::BYTES, $needs, 1048576, 0 ), $said->get_error_message() );
 		self::assertIsArray( AB_MCP_Tools_Staging::site_export( array( 'purpose' => 'inventory' ) ), 'With the limit without a filter, the same export.' );
-	}
-
-	/**
-	 * Prüft: the refusal of the bytes reaches the person over
-	 * wp_site_export as the store words it for a package of code with one
-	 * plugin in refs: all its files pass the limit, and the text names the
-	 * bytes the export declares for them, zero bytes already stored and the
-	 * limit; the same export with fewer paths within that plugin fits the
-	 * limit and is made.
-	 * Sonst: a person with one plugin in refs would read only that fewer
-	 * refs help, and would find no smaller export of it.
-	 */
-	public function testAPackageOfCodePastTheBytesIsRefusedOverTheToolAndMadeWithFewerPathsOfTheSameUnit(): void {
-		// A as the staging site of B, in this process (the limit by its filter here), with a plugin of two files.
-		\AB_MCP_Settings::set( \AB_MCP_Site_Mode::KEY, \AB_MCP_Site_Mode::FULL );
-		$saved = AB_MCP_Staging::save( 'staging', AB_MCP_IT_Sites::url( 'b' ), 'production', self::admin(), 'form' );
-		self::assertIsArray( $saved, is_wp_error( $saved ) ? $saved->get_error_message() : '' );
-		$dir      = \AB_MCP_IT_Code::put( 'a', 'plugin', 'ab-it-daten', '1.0.0' );
-		$declared = static fn( string ...$paths ): int => (int) ceil( array_sum( array_map( static fn( string $p ): int => (int) filesize( $dir . '/' . $p ), $paths ) ) * 1.4 ) + 1048576 + AB_MCP_Sync_Export::RECORD_MAX;
-		$all      = $declared( 'ab-it-daten.php', 'data/export.csv' );
-		$limit    = $declared( 'ab-it-daten.php' );
-		$cap      = static fn(): int => $limit;
-		$unit     = array( 'kind' => 'plugin', 'ref' => 'ab-it-daten' );
-		$code     = static fn( array $ref ): array => array( 'purpose' => 'code', 'report_hash' => str_repeat( 'a', 64 ), 'refs' => array( $ref ) );
-		add_filter( AB_MCP_Store_Budget::FILTER_BYTES, $cap );
-		try {
-			$said = AB_MCP_Tools_Staging::site_export( $code( $unit ) );
-			$made = AB_MCP_Tools_Staging::site_export( $code( $unit + array( 'paths' => array( 'ab-it-daten.php' ) ) ) );
-		} finally {
-			remove_filter( AB_MCP_Store_Budget::FILTER_BYTES, $cap );
-			\AB_MCP_IT_Code::remove( 'a', 'plugin', 'ab-it-daten' );
-		}
-		self::refused( $said, 'ab_mcp_store_quota' );
-		self::assertSame( sprintf( self::BYTES, $all, $limit, 0 ), $said->get_error_message() );
-		self::assertIsArray( $made, is_wp_error( $made ) ? $made->get_error_message() : '' );
-		self::assertSame( array( array( 'kind' => 'plugin', 'ref' => 'ab-it-daten', 'files' => 1 ) ), $made['code']['packed'], 'Fewer paths of the same plugin.' );
 	}
 
 	/** What this request cached of the options the print of the pair and a manifest read. */

@@ -78,6 +78,7 @@ use AB_MCP_Sync_Said;
 use AB_MCP_Sync_Schema;
 use AB_MCP_Tool_Registry;
 use AB_MCP_Tools_Staging;
+use AB_MCP_Transfer;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
@@ -89,6 +90,7 @@ require_once AB_MCP_DIR . 'includes/sync/class-sync-report.php';
 require_once AB_MCP_DIR . 'includes/sync/class-sync-push.php';
 require_once AB_MCP_DIR . 'includes/sync/class-sync-revert.php';
 require_once AB_MCP_DIR . 'includes/tools/class-tools-staging.php';
+require_once AB_MCP_DIR . 'includes/class-transfer.php';
 require_once __DIR__ . '/support/class-it-store-calls.php';
 
 final class SyncRunTest extends TestCase {
@@ -100,7 +102,7 @@ final class SyncRunTest extends TestCase {
 	private const SPACE = 'No space was booked for this run: it needs %1$d bytes, other runs have booked %2$d, and %3$d must stay free, but the disk of the protected store has %4$d bytes free. No booking was written. Ask the host for more disk space, or wait until packages and reports this site keeps are removed. Once enough space is free, plan again with wp_site_push and action=plan. If the report or its packages expired or were removed while you waited, make a fresh report and take over the packages needed for its selection before planning.';
 
 	/** The refusal of a package this account cannot read here (AB_MCP_Sync_Import::taken()). */
-	private const TAKEN = 'This account can read no package %s taken over here over this connection. The reason can be that this account did not take it over here over this connection (a package belongs to the account and connection that began its takeover), that its takeover broke off at its beginning, that it was removed, or that it cannot be read here. Take it over: on the staging site, call wp_site_export with this package_id while that site still gives it, or make a new package there; then call wp_site_import_chunk here with the package_id, manifest and purpose that call gave, with report_hash for objects, media and code, and pass the chunks (fetch, or chunk and data from wp_site_export_chunk) until complete is true. A new package has a new id: a report, proposal or run that names the old id does not take the new one, so make that anew with the new id. If the missing package belongs to an environment series and staging can no longer return it by ID, export the environment again from its first package. Take over every package of that new series in order and use the complete new list in environment when rebuilding the proposal or report.';
+	private const TAKEN = 'This account can read no package %s taken over here over this connection. The reason can be that this account did not take it over here over this connection (a package belongs to the account and connection that began its takeover), that its takeover broke off at its beginning, that it was removed, or that it cannot be read here. Take it over: on the staging site, call wp_site_export with this package_id while that site still gives it, or make a new package there; then call wp_site_import_chunk here with the package_id, manifest and purpose that call gave, with the report_hash the package was made for where it was made for a report, and pass the chunks (fetch, or chunk and data from wp_site_export_chunk) until complete is true. A new package has a new id: a report, proposal or run that names the old id does not take the new one, so make that anew with the new id. If the missing package belongs to an environment series and staging can no longer return it by ID, export the environment again from its first package. Take over every package of that new series in order and use the complete new list in environment when rebuilding the proposal or report.';
 
 	/** The refusal of a report this site cannot read (AB_MCP_Sync_Report::unknown()). */
 	private const REPORT = 'This site has no report of that id that can be read here: no id was passed or it is not one, a newer report of the same connection took its place, it was removed, it was never made whole, or it cannot be read here. Use a newer report from this connection if it is still valid here and covers the inventory and environment you need (starting another report on this connection replaces it). Otherwise make a report: call wp_site_diff with the packages of an inventory of the staging site that this site has taken over and that is still good, and, if the report had an environment, the packages of an environment that is still good in environment; if the inventory or the environment has expired, make it anew there with wp_site_export (purpose=inventory, purpose=env) and take it over here with wp_site_import_chunk first. While wp_site_diff answers done false, call it again with the report_id. When it answers done true, review the entries. If there are entries you can and want to select, call wp_site_push with action=plan, that report_id, your selection from that report and the packages required for that selection. Packages of objects and media taken over for an earlier report fit only a report with the same report_hash.';
@@ -2276,8 +2278,9 @@ final class SyncRunTest extends TestCase {
 	 * (S6, F2 B); way (a) refuses before anything is written, the pair
 	 * active (S7); where only a step still planned does not read back, way
 	 * (a) closes the run as checked, that step stays planned, and the way
-	 * back of the run that wrote refuses after it (S3; G-5-23, skeptic over
-	 * the reader, C3). The close of that way back names the failed step and
+	 * back of the run that wrote plans its step again: planned in a closed
+	 * run, it took nothing back, whatever its entry (G-5-23; Codex R3 H1 of
+	 * branch 9). The close of that way back names the failed step and
 	 * no pair as unclear; its pair stays active (G2, closed_note()).
 	 * Sonst: a step could go back a second time, a step of the way back
 	 * would end with a wrong reason or be read as empty, way (a) would close
@@ -2365,7 +2368,9 @@ final class SyncRunTest extends TestCase {
 				self::assertIsArray( $closed, is_wp_error( $closed ) ? $closed->get_error_code() . ': ' . $closed->get_error_message() : '' );
 				self::assertSame( 'closed_checked', $closed['state'], 'Way (a) reads the steps left begun only: it closes the run.' );
 				self::assertSame( 'planned', AB_MCP_Sync_Run::step( $r2, $s2 )['state'], 'The planned step stays planned in the closed run.' );
-				self::assertStringStartsWith( sprintf( 'The record of step %1$d of run %2$d (parts) does not read back', $s2, $r2 ), self::refused( $plan( $r1 ), 'ab_mcp_sync_revert_unread' ), 'S3: the way back of the run that wrote refuses after it.' );
+				$again = $plan( $r1 );
+				self::assertIsArray( $again, is_wp_error( $again ) ? $again->get_error_code() . ': ' . $again->get_error_message() : '' );
+				self::assertSame( array( $back[ $s2 ] ), array_column( $again['preview']['steps'], 'seq' ), 'H1: the way back of the run that wrote plans the step of the planned step again, not that of the step left unclear.' );
 				return;
 			}
 			$before = self::untouched( $r2, $pages );
@@ -3253,6 +3258,12 @@ final class SyncRunTest extends TestCase {
 		self::assertSame( 'failed', $write['step']['state'] );
 		self::assertStringContainsString( 'changed since the plan', $write['step']['result']['message'] );
 		self::assertNull( $write['step']['parts']['backup'], 'Failed before the backup: nothing was written.' );
+		// Why a journal without a type is no real case (P-T5-5 of Zweig 7):
+		// the journal of a step that failed before its backup names its kind
+		// but no identity, so writer_of() gives it no writer; the way back
+		// passes over it before it asks (nothing to take back, below).
+		self::assertSame( array( 'post', false ), array( $write['step']['parts']['object']['kind'] ?? null, isset( $write['step']['parts']['object']['identity'] ) ), 'The journal of the failed step: the kind post, no identity (no type).' );
+		self::assertNull( AB_MCP_Sync_Engine::writer_of( (array) $write['step']['parts'] ), 'writer_of() gives the journal without a type no writer.' );
 		self::probe_ok();
 		self::assertSame( 'closed_findings', self::finish( (int) $run['run_id'] )['state'] );
 		self::assertStringContainsString( 'no written step to take back', self::refused( self::gated( 'wp_site_revert', array( 'action' => 'plan', 'run_id' => (int) $run['run_id'] ) ), 'ab_mcp_sync_revert_nothing' ) );
@@ -5079,6 +5090,36 @@ final class SyncRunTest extends TestCase {
 		self::assertStringContainsString( 'taken back already', $message );
 		self::assertStringContainsString( sprintf( 'run %d', (int) $begun['run_id'] ), $message );
 		self::assertSame( 'Write to us.', self::row_a( (int) $a['contact'] )['post_content'], 'Nothing written.' );
+	}
+
+	/**
+	 * Prüft: a way back of a closed run, planned and confirmed, then closed
+	 * with wp_site_push action=abort before its step ran, took nothing back:
+	 * a new plan of the way back offers the same step again, and the page
+	 * (AB_MCP_Transfer::way_back_open()) names it open.
+	 * Sonst: the abort uses the way back up: the plan refuses with
+	 * ab_mcp_sync_revert_nothing and the page offers none, while the backup
+	 * is still kept (Codex R3 H1 of branch 9).
+	 */
+	public function testAWayBackAbortedBeforeItsStepRanLeavesTheStepToGoBack(): void {
+		self::pair();
+		$a = self::pages_on_a( array( 'contact' => 'Write to us.' ) );
+		$b = self::pages_on_b( array( 'contact' => 'Write to us.' ) );
+		self::paired( self::staged() );
+		self::change_on_b( $b['contact'], 'contact', 'Write to us on staging.' );
+		$run = (int) self::begun( self::planned( array( 'contact' ) )['args'] )['run_id'];
+		self::probe_ok();
+		self::assertSame( 'closed_done', self::finish( $run )['state'] );
+		$back  = (int) self::revert( $run )['run_id'];
+		$steps = self::backs( $back );
+		self::assertSame( array( 'revert', 'open', 1 ), array( AB_MCP_Sync_Run::get( $back )['type'], AB_MCP_Sync_Run::get( $back )['state'], count( $steps ) ), 'A run of the way back of its own, one step (the setup).' );
+		self::assertSame( 'closed_aborted', self::gated( 'wp_site_push', array( 'action' => 'abort', 'run_id' => $back ) )['state'] );
+		self::assertSame( array_fill_keys( array_keys( $steps ), 'planned' ), array_intersect_key( array_column( AB_MCP_Sync_Run::steps( $back ), 'state', 'seq' ), $steps ), 'The abort changes no step.' );
+		$again = self::gated( 'wp_site_revert', array( 'action' => 'plan', 'run_id' => $run ) );
+		self::assertIsArray( $again, is_wp_error( $again ) ? $again->get_error_code() . ': ' . $again->get_error_message() : '' );
+		self::assertSame( array_values( $steps ), array_column( $again['preview']['steps'], 'seq' ), 'The same step is offered again.' );
+		self::assertTrue( AB_MCP_Transfer::way_back_open( AB_MCP_Sync_Run::get( $run ) ), 'The page names it open.' );
+		self::assertSame( 'Write to us on staging.', self::row_a( (int) $a['contact'] )['post_content'], 'Nothing was put back.' );
 	}
 
 	/** A pair ended as a person ends it: wp_site_pairs action=discard, confirmed with its token. */

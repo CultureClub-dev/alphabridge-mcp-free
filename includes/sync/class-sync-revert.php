@@ -54,7 +54,7 @@
  * THE CODE (Z8b branch 5, part E; plan Z22, Z20b, N12): a step of a run of
  * the code (a plugin or theme swapped) is planned back, shown, led on and
  * run back only through the one entrance of the code (code(): the place
- * AB_MCP_Sync_Code_Ops fills as its file loads, admit()); the core decides
+ * the operations of the code in Pro fill, admit()); the core decides
  * nothing of it by itself and never calls it by a name of its class.
  * Without the entrance a run of the code is neither planned back, led on
  * nor run back, and the refusal names the way by hand; nor is a run whose
@@ -91,8 +91,8 @@ final class AB_MCP_Sync_Revert {
 
 	/**
 	 * The one entrance of the way back of the code (Z8b branch 5, part E;
-	 * plan Z22, N12): the callable AB_MCP_Sync_Code_Ops puts here as its
-	 * file loads (admit()), in the file of the entrance of the swap. The
+	 * plan Z22, N12): the callable the operations of the code in Pro put
+	 * here (admit()); no file of Free fills it. The
 	 * core never calls the code by a name of its class; where nothing is
 	 * here, a run of the code is neither planned back, led on nor run back
 	 * (code()).
@@ -119,21 +119,27 @@ final class AB_MCP_Sync_Revert {
 
 	/**
 	 * Put the entrance of the way back of the code, or take it away (null):
-	 * AB_MCP_Sync_Code_Ops as its file loads, nothing else.
+	 * the callable of the operations of the code in Pro, nothing else. Only
+	 * a call of a loaded class and a method of it, public and static
+	 * (array( class, method ), as code() calls it), takes the place; a
+	 * function, a Closure or anything else leaves it empty (Codex round 8.1, 3).
 	 *
-	 * @param callable|null $entrance The entrance.
+	 * @param array|null $entrance The entrance.
 	 */
 	public static function admit( $entrance ) {
-		self::$entrance = is_callable( $entrance ) ? $entrance : null;
+		$call           = is_array( $entrance ) && array( 0, 1 ) === array_keys( $entrance ) && is_string( $entrance[0] ) && is_string( $entrance[1] );
+		self::$entrance = $call && method_exists( $entrance[0], $entrance[1] ) && is_callable( $entrance ) ? $entrance : null;
 	}
 
 	/**
 	 * Whether a step is one of the code, and what its entrance answers
-	 * (Z22, N12), in one line as AB_MCP_Sync_Code_Ops::item() decides it:
+	 * (Z22, N12), in one line as item() of the operations of the code decides it:
 	 * null where the plan of the run that wrote holds no key code (a run of
 	 * the contents: the core goes on as before); the refusal where it holds
 	 * one and no entrance is here, nothing planned, written or closed
-	 * (closed as checked neither); else the answer of the entrance. The run
+	 * (closed as checked neither); else the answer of the entrance, for
+	 * continue only one with shown and live or a refusal, any other the
+	 * refusal as without the entrance (no_code()). The run
 	 * that wrote and its record come from the one reader
 	 * (AB_MCP_Sync_Run::wrote()), never from what a step names (rest of B4):
 	 * a record of the run or of the run that wrote that does not read back,
@@ -154,11 +160,29 @@ final class AB_MCP_Sync_Revert {
 		$id      = $took['run'];
 		$forward = $took['record'];
 		if ( null === self::$entrance ) {
-			$named = AB_MCP_Protected_Store::named_by_swap();
-			/* translators: 1: run number, 2: the folder of the marks of the protected store (absolute path). */
-			return new WP_Error( 'ab_mcp_sync_revert_code', sprintf( __( 'Run %1$d is a run of plugins or themes, and this installation of AlphaBridge has no way back for code (its entrance is not loaded), so none of its steps is planned or put back, and none left begun is closed as checked. Put the old version back by hand: in a shell on the server with the lines the answer of its swap named (wp_site_push action=status shows the result of that step), or in wp-admin with the version of before. Where the mark of a swap of it is still open in %2$s, its instruction there says how to put the old version back in a shell on the server.', 'alphabridge-mcp' ), $id, is_wp_error( $named ) ? 'the protected store' : $named['marks'] ) );
+			return self::no_code( $id );
 		}
-		return call_user_func( self::$entrance, $at, $run, $step, $forward, $accept );
+		$answer = call_user_func( self::$entrance, $at, $run, $step, $forward, $accept );
+		// continue: only an answer continuation() reads goes on, shown with
+		// live (an array), or a refusal; any other is refused as without the
+		// entrance, never an error of PHP (Codex round 8.1, 3; its
+		// confirmation, B2).
+		$read = is_wp_error( $answer ) || ( is_array( $answer ) && array_key_exists( 'shown', $answer ) && isset( $answer['live'] ) && is_array( $answer['live'] ) );
+		return 'continue' !== $at || $read ? $answer : self::no_code( $id );
+	}
+
+	/**
+	 * The refusal of a run of the code where the way back has no entrance
+	 * of the code (code()): none is loaded, or the one there gave an answer
+	 * continuation() cannot read.
+	 *
+	 * @param int $id The run that wrote.
+	 * @return WP_Error ab_mcp_sync_revert_code.
+	 */
+	private static function no_code( $id ) {
+		$named = AB_MCP_Protected_Store::named_by_swap();
+		/* translators: 1: run number, 2: the folder of the marks of the protected store (absolute path). */
+		return new WP_Error( 'ab_mcp_sync_revert_code', sprintf( __( 'Run %1$d is a run of plugins or themes, and this installation of AlphaBridge has no way back for code (its entrance is not loaded), so none of its steps is planned or put back, and none left begun is closed as checked. Put the old version back by hand: in a shell on the server with the lines the answer of its swap named (wp_site_push action=status shows the result of that step), or in wp-admin with the version of before. Where the mark of a swap of it is still open in %2$s, its instruction there says how to put the old version back in a shell on the server.', 'alphabridge-mcp' ), $id, is_wp_error( $named ) ? 'the protected store' : $named['marks'] ) );
 	}
 
 	/* ------------------------------------------------- the confirmation */
@@ -497,8 +521,9 @@ final class AB_MCP_Sync_Revert {
 		}
 		$wanted = null === $wanted ? null : array_map( 'intval', $wanted );
 		// A step goes back at most once: every step of the way back that
-		// names it counts, whatever its state, in this run (the way back of a
-		// run that was not closed, decision 15) and in every run of the type
+		// names it counts, whatever its state (but one that put nothing back:
+		// takes_back()), in this run (the
+		// way back of a run that was not closed, decision 15) and in every run of the type
 		// revert made for this run once it was closed (reverts in their plan),
 		// each read by the one reader: one that does not read back refuses.
 		// A second way back of the same step would undo a later takeover of
@@ -623,10 +648,10 @@ final class AB_MCP_Sync_Revert {
 	}
 
 	/**
-	 * The steps of the run that a step of a way back names, whatever the
-	 * state of that step (way_back()): by the seq of each, that step and
-	 * its run, in this run and in every run of the type revert that names
-	 * it; a WP_Error where a run or an entry does not read back.
+	 * The steps of the run that a step of a way back names and that count as
+	 * taken back (takes_back()): by the seq of each, that step and its run,
+	 * in this run and in every run of the type revert that names it; a
+	 * WP_Error where a run or an entry does not read back.
 	 *
 	 * @param array $run   The run.
 	 * @param array $steps Its steps.
@@ -646,7 +671,7 @@ final class AB_MCP_Sync_Revert {
 			}
 		}
 		foreach ( $ways as list( $way, $way_steps ) ) {
-			foreach ( array_filter( $way_steps, static fn( array $s ): bool => 'revert' === $s['op'] ) as $step ) {
+			foreach ( array_filter( $way_steps, static fn( array $s ): bool => self::takes_back( $way, $s ) ) as $step ) {
 				$took = AB_MCP_Sync_Run::wrote( $way, $step, false );
 				if ( is_wp_error( $took ) ) {
 					return $took;
@@ -656,6 +681,22 @@ final class AB_MCP_Sync_Revert {
 			}
 		}
 		return $reverted;
+	}
+
+	/**
+	 * Whether a step of a way back counts as taken back (taken_back(); the
+	 * page, AB_MCP_Transfer::way_back_open()): whatever its state, but not
+	 * skipped with its result marked unwritten (closed without its writer by
+	 * AB_MCP_Sync_Engine::revert_boundary()) and not planned in a closed run
+	 * (aborted or closed as checked before it began); planned in a run that
+	 * is not closed, it holds the step for that run.
+	 *
+	 * @param array $run  The run of the step.
+	 * @param array $step The step.
+	 * @return bool
+	 */
+	public static function takes_back( array $run, array $step ) {
+		return 'revert' === $step['op'] && ! ( 'skipped' === $step['state'] && is_array( $step['result']['unwritten'] ?? null ) ) && ! ( 'planned' === $step['state'] && in_array( (string) $run['state'], AB_MCP_Sync_Schema::CLOSED, true ) );
 	}
 
 	/**
@@ -701,21 +742,15 @@ final class AB_MCP_Sync_Revert {
 	 * The kinds of the steps a plan left out, as the tools say them: each
 	 * kind once, with its subtype in brackets where it has one and the
 	 * number of its steps, in the order of the list and separated by commas
-	 * (post (wp_block) 2, option (blogdescription) 1).
+	 * (post (wp_block) 2, option (blogdescription) 1). The engine says them
+	 * (AB_MCP_Sync_Engine::kinds_left_out()), as the end of a way back that
+	 * left steps out names them too.
 	 *
 	 * @param array[] $left The steps left out, each with kind and subtype.
 	 * @return string
 	 */
 	private static function kinds_left_out( array $left ) {
-		$names = array();
-		foreach ( $left as $one ) {
-			$names[] = $one['kind'] . ( '' === $one['subtype'] ? '' : ' (' . $one['subtype'] . ')' );
-		}
-		$said = array();
-		foreach ( array_count_values( $names ) as $name => $steps ) {
-			$said[] = $name . ' ' . $steps;
-		}
-		return implode( ', ', $said );
+		return AB_MCP_Sync_Engine::kinds_left_out( $left );
 	}
 
 	/**
@@ -888,6 +923,14 @@ final class AB_MCP_Sync_Revert {
 	 * @return array|WP_Error As plan() returns it, with same_run true and no items.
 	 */
 	private static function continuation( array $run, array $steps, $print, $source ) {
+		// Without the entrance the plan of the run that wrote and the place
+		// are asked once before the steps: a way back of the code stays
+		// interrupted, also where no step of it is left planned or begun
+		// (Codex round 8.1, 4; BA8 8.1a, error way (5)).
+		$way = null === self::$entrance ? self::code( 'continue', $run, array() ) : null;
+		if ( is_wp_error( $way ) ) {
+			return $way;
+		}
 		$shown   = array();
 		$live    = array();
 		$state   = array();
@@ -1093,7 +1136,14 @@ final class AB_MCP_Sync_Revert {
 	 * transaction()): the run is reverting with the whole plan of its way
 	 * back, or stays as it was (GitHub Codex round 2 of branch 8, P1:
 	 * before, the state changed first and the steps were inserted one by
-	 * one). An interrupted way back led on adds no step.
+	 * one). An interrupted way back led on adds no step. The steps the plan
+	 * leaves out (left_out) go into the plan of the run in the same
+	 * transaction, as a run of the way back keeps them in its own plan: its
+	 * end reads them there alone (AB_MCP_Sync_Engine::left_out_of()), so a
+	 * writer registered again before the end does not hide one, and a way
+	 * back over steps names none it was not asked for (H1 of the Codex
+	 * round on part 4.1 of branch 4 of the move). The plan of the run reads
+	 * back here: AB_MCP_Sync_Run::wrote() refused the way back otherwise.
 	 *
 	 * @param array $plan  plan(), as computed again under the lock.
 	 * @param array $steps The steps of the way back, as create() takes them.
@@ -1102,11 +1152,18 @@ final class AB_MCP_Sync_Revert {
 	private static function begin_same_run( array $plan, array $steps ) {
 		$run    = $plan['run'];
 		$run_id = (int) $run['run_id'];
-		$began = AB_MCP_Sync_Run::transaction(
-			static function () use ( $run, $run_id, $steps ) {
+		$left   = isset( $plan['left_out'] ) ? $plan['left_out'] : array();
+		$began  = AB_MCP_Sync_Run::transaction(
+			static function () use ( $run, $run_id, $steps, $left ) {
 				$moved = AB_MCP_Sync_Run::set_state( $run_id, array( 'open', 'interrupted' ), 'reverting' );
 				if ( is_wp_error( $moved ) ) {
 					return $moved;
+				}
+				if ( array() !== $left ) {
+					$kept = AB_MCP_Sync_Run::set_plan( $run_id, array( 'left_out' => $left ) + ( is_array( $run['plan'] ) ? $run['plan'] : array() ) );
+					if ( is_wp_error( $kept ) ) {
+						return $kept;
+					}
 				}
 				// The step the interruption left begun is unclear from now
 				// on: its journal says which parts were reached; the way back

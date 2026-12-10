@@ -28,7 +28,7 @@
  * the post engine writes (AB_MCP_Sync_Post_Writer::TYPES: posts and pages,
  * since branch 9b the templates, template parts, global styles,
  * navigations and reusable blocks as well) and of the kind
- * term of its taxonomies (AB_MCP_Sync_Term_Writer::TAXONOMIES; branch 9);
+ * term of its taxonomies (TAXONOMIES of the term writer in Pro; branch 9);
  * every other entry chosen is named as locked with its reason and stage
  * and is no step. The steps: the check
  * before the first write (decision 16; the means of 15.11), one write step
@@ -94,24 +94,6 @@ final class AB_MCP_Sync_Push {
 	 */
 	const MAX_OBJECTS = AB_MCP_Sync_Run::MAX_STEPS - AB_MCP_Sync_Run::FRAME;
 
-	/**
-	 * The types of the kind post another object names by a name, not an id,
-	 * in the order their steps come before the other objects (branch 9b;
-	 * order()): a template part (core/template-part, theme and slug), a
-	 * template (page_template). The order is no dependency: a step whose
-	 * part is not there yet is refused with its lock as it writes.
-	 */
-	const NAMED_FIRST = array( 'wp_template_part', 'wp_template' );
-
-	/**
-	 * The types whose steps come last where nothing orders them otherwise
-	 * (branch 9b, Codex round 2): a navigation, whose check asks what the
-	 * other objects of the run leave (AB_MCP_Sync_Post_Writer::
-	 * fallback_shown()): the steps that do not need it have ended by then,
-	 * and the check reads what they wrote.
-	 */
-	const LAST = array( 'wp_navigation' );
-
 	/** Steps a preview names at most (all are counted). */
 	const NAMED = 200;
 
@@ -123,8 +105,8 @@ final class AB_MCP_Sync_Push {
 
 	/**
 	 * The one entrance of the planning of the code (Z8b branch 5; D5 of the
-	 * seam): the name of the class AB_MCP_Sync_Code_Plan puts here as its
-	 * file loads (admit_code()). The core never calls the plan of the code by
+	 * seam): the name of the class of the plan of the code, which Pro puts
+	 * here (admit_code()). The core never calls the plan of the code by
 	 * a name of its class; where nothing is here, no run of the code is
 	 * planned, bound or shown (code_plan()).
 	 *
@@ -379,6 +361,11 @@ final class AB_MCP_Sync_Push {
 		if ( null !== $code ) {
 			return $code;
 		}
+		// accept with no plan of the code (its place empty): refused, with
+		// its reason (accept_refused(); Codex round 8.1, 5; its confirmation, B3).
+		if ( isset( $selection['accept'] ) ) {
+			return self::accept_refused( $select, $entries );
+		}
 		// The staging lines of the report (their hashes bind the packages of
 		// objects to what the report compared).
 		$staging = AB_MCP_Sync_Report::packages( $found['head']['packages'] );
@@ -496,9 +483,9 @@ final class AB_MCP_Sync_Push {
 			return new WP_Error(
 				'ab_mcp_sync_push_nothing',
 				array() === $locked
-					? __( 'Nothing of the selection is written in this version: no entry a takeover writes was chosen. Choose entries the report marks take_over or create (posts, pages and the other types the engine writes, terms, attachments, menus and their items, widget areas, the additional CSS and core options).', 'alphabridge-mcp' )
+					? __( 'Nothing of the selection is written in this version: no entry a takeover writes was chosen. Choose entries the report marks take_over or create of a kind this site writes; the preview names every other entry as locked, with its reason.', 'alphabridge-mcp' )
 					/* translators: %s: the first locked entries, each with its number, kind, subtype and why it is locked. */
-					: sprintf( __( 'Nothing of the selection is written in this version: %s Choose entries the report marks take_over or create (posts, pages and the other types the engine writes, terms, attachments, menus and their items, widget areas, the additional CSS and core options).', 'alphabridge-mcp' ), self::locked_list( $locked ) ),
+					: sprintf( __( 'Nothing of the selection is written in this version: %s Choose entries the report marks take_over or create of a kind this site writes; the preview names every other entry as locked, with its reason.', 'alphabridge-mcp' ), self::locked_list( $locked ) ),
 				array( 'locked' => $locked )
 			);
 		}
@@ -846,7 +833,7 @@ final class AB_MCP_Sync_Push {
 		};
 		// A unit of code the swap takes over or makes (Z8b branch 5) is never
 		// a step of the contents: it has a run of its own (E19, Z30;
-		// AB_MCP_Sync_Code_Plan), and all=true leaves it out.
+		// the plan of the code in Pro), and all=true leaves it out.
 		if ( 'environment' === $entry['kind'] && in_array( $action, array( 'take_over', 'create' ), true ) ) {
 			return $lock( __( 'A plugin or theme is taken over by a run of the code of its own, which holds no step of the contents: plan it without the entries of the contents, by its number in select (and in accept where its code runs on this site). all=true leaves it out.', 'alphabridge-mcp' ) );
 		}
@@ -954,12 +941,19 @@ final class AB_MCP_Sync_Push {
 
 	/**
 	 * Put the entrance of the planning of the code, or take it away (null):
-	 * AB_MCP_Sync_Code_Plan as its file loads, nothing else.
+	 * the class of the plan of the code in Pro, nothing else. Only a loaded
+	 * class with every method code_plan() calls (of(), step(), shown(),
+	 * bind()), each public and static, takes the place; anything else leaves
+	 * it empty (Codex round 8.1, 2).
 	 *
 	 * @param string|null $code The name of the class.
 	 */
 	public static function admit_code( $code ) {
-		self::$code = is_string( $code ) && class_exists( $code ) ? $code : null;
+		$whole = is_string( $code );
+		foreach ( array( 'of', 'step', 'shown', 'bind' ) as $method ) {
+			$whole = $whole && method_exists( $code, $method ) && is_callable( array( $code, $method ) );
+		}
+		self::$code = $whole ? $code : null;
 	}
 
 	/**
@@ -968,7 +962,7 @@ final class AB_MCP_Sync_Push {
 	 * else $none, what the core holds without it; a Closure there is called
 	 * only then, so what it makes (a refusal) is made only without the
 	 * entrance. plan(), begin() and shown() ask the plan of the code through
-	 * it, each in the place of the line that called AB_MCP_Sync_Code_Plan by
+	 * it, each in the place of the line that called the plan of the code by
 	 * its name before.
 	 *
 	 * @param string $method The name of the method.
@@ -1218,9 +1212,9 @@ final class AB_MCP_Sync_Push {
 		// (term_depths(): written from the root of that tree down, all the
 		// ancestors of a term stand where the run puts them when it is
 		// written, and as that tree has no loop, its new parent is never one
-		// of its descendants; branch 9, Codex rounds 1 and 2, B4), then the
-		// template parts and the templates (NAMED_FIRST, branch 9b), then the
-		// other objects; within the same depth by the entry of the report
+		// of its descendants; branch 9, Codex rounds 1 and 2, B4), then by the
+		// rank the writer of each object gives (plan_rank(), branch 9b), then
+		// the other objects; within the same depth by the entry of the report
 		// (stable, whatever order the entries came in). The order is no
 		// dependency: a step whose term deviates leaves the others to run,
 		// and each step asks its own loop of parents as it writes
@@ -1235,12 +1229,11 @@ final class AB_MCP_Sync_Push {
 					if ( null !== ( $first = self::writer_rule( $items[ $n ], 'first_by_depth', array( $items[ $n ], $n ) ) ) ) {
 						return $first;
 					}
-					// The objects named by a name rather than an id (branch 9b): the
-					// template parts a template names by theme and slug, then the
-					// templates a page names by slug (page_template), then the rest.
-					$named = array_search( (string) ( $items[ $n ]['subtype'] ?? '' ), self::NAMED_FIRST, true );
-					$last  = in_array( (string) ( $items[ $n ]['subtype'] ?? '' ), self::LAST, true ) ? 1 : 0;
-					return array( 1, false === $named ? count( self::NAMED_FIRST ) + $last : (int) $named, (int) $n );
+					// The rank the writer of the object gives, lower first (its rule
+					// plan_rank(); branch 9b, Zweig 7: in Pro the template parts, then
+					// the templates first, a navigation last), 0 without one or a number.
+					$rank = self::writer_rule( $items[ $n ], 'plan_rank', array( $items[ $n ] ), 0 );
+					return array( 1, is_int( $rank ) ? $rank : 0, (int) $n );
 				};
 				return $rank( $a ) <=> $rank( $b );
 			}
@@ -1616,6 +1609,26 @@ final class AB_MCP_Sync_Push {
 	private static function selection( $what ) {
 		/* translators: %s: what is wrong with the selection, a whole sentence. */
 		return new WP_Error( 'ab_mcp_sync_push_selection', sprintf( __( 'The selection is not one a run takes: %s Pass select (entry numbers of the report of kind post or term with action take_over or create), choices (entry and choice for a conflict), as_draft (entry numbers taken over with the status draft) or all=true, and packages (the package_ids of the objects).', 'alphabridge-mcp' ), $what ) );
+	}
+
+	/**
+	 * The refusal of accept where no plan of the code is made (plan(), the
+	 * place of the planning of the code empty): where select names a plugin
+	 * or a theme, the planning of the code that is not here is its reason
+	 * (BA8 G11 (f); confirmation of Codex round 8.1, B3); else, as before
+	 * the move, that the selection names none (Codex round 8.1, 5).
+	 *
+	 * @param int[] $select  The entry numbers in select.
+	 * @param array $entries The entries chosen, by their number.
+	 * @return WP_Error ab_mcp_sync_push_selection.
+	 */
+	private static function accept_refused( array $select, array $entries ) {
+		foreach ( $select as $n ) {
+			if ( isset( $entries[ $n ] ) && 'environment' === $entries[ $n ]['kind'] && in_array( $entries[ $n ]['subtype'], AB_MCP_Sync_Decision::SWAPPED, true ) ) {
+				return new WP_Error( 'ab_mcp_sync_push_selection', __( 'accept names entries and select names a plugin or a theme, but this installation of AlphaBridge plans no run of plugins or themes (its planning of the code is not loaded), so no swap is released. Renew the licence or activate AlphaBridge Pro, then plan again.', 'alphabridge-mcp' ) );
+			}
+		}
+		return self::selection( __( 'accept names entries, but the selection names no plugin and no theme: accept releases the swap of a unit of code whose code runs on this site, by the number of its entry in select. Leave accept out, or select the unit.', 'alphabridge-mcp' ) );
 	}
 
 	/**

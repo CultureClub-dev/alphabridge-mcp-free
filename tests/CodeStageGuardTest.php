@@ -1,20 +1,19 @@
 <?php
 /**
  * The guards of Z8b branch 4 over the source by its tokens (plan 3.1, the
- * one place of each promise; Auftrag «Durchsetzungsorte»):
+ * one place of each promise; Auftrag «Durchsetzungsorte»), as far as they
+ * hold for the code of Free since the stage moved to Pro (branch 8 of the
+ * move, part 8.3a1, T8.3-1; from_org() and the states of a stage are held in
+ * Pro by CodeStageGuardProTest, T8.3-2). Free keeps the downloader of the
+ * stage (AB_MCP_Sync_Code_Stage::fetch_zip(), F8-5), the install tools that
+ * reach it with a version (D2) and the form of the row of a stage.
  *
- * - Z5: no way past from_org() to a package of wordpress.org for a stage:
- *   in includes/sync/ only the stage names downloads.wordpress.org, and
- *   there only from_org() takes its address (ORG_URL) and calls the
- *   downloader and the unpacker of a ZIP; unzip_file() is called in one
- *   place of the shipped code besides the core's upgrader: the seam of the
- *   stage (no unpacker for a ZIP of a foreign source on this site). The
- *   install tools reach the same downloader with version (D2), named here;
- *   their way without version is a named limit (G-4-1), not checked here.
- * - Z6: no state «ready» but from complete(): READY is written in
- *   complete() only; a state is written only by take_in() (checking) and
- *   next(); next() and refuse() only from complete(); no other shipped
- *   file writes a state of a stage (its format).
+ * - Z5: in includes/sync/ only the downloader names downloads.wordpress.org,
+ *   there only in ORG_URL; no unzip_file() in the shipped code of Free (no
+ *   unpacker for a ZIP of a foreign source on this site); the downloader is
+ *   called only by install_version() of the install tools.
+ * - Z6: no shipped file of Free but the form of its row knows the format of
+ *   a state of a stage.
  *
  * @package AlphaBridge_MCP
  */
@@ -78,14 +77,6 @@ final class CodeStageGuardTest extends TestCase {
 		return $out;
 	}
 
-	/** The functions a name occurs in as code, sorted, each once; its declaration (const, function) left out. */
-	private static function in( string $file, string $name ): array {
-		$used = array_filter( self::places( $file, $name ), static fn( array $place ): bool => ! in_array( strtolower( $place[2] ), array( 'const', 'function' ), true ) );
-		$out  = array_values( array_unique( array_column( $used, 0 ) ) );
-		sort( $out );
-		return $out;
-	}
-
 	/** @return string[] The shipped PHP files under includes/, relative. */
 	private static function shipped(): array {
 		$out = array();
@@ -99,7 +90,15 @@ final class CodeStageGuardTest extends TestCase {
 		return $out;
 	}
 
-	public function testOnlyFromOrgFetchesAPackageOfWordpressOrgForAStage(): void {
+	/**
+	 * T8.3-1 (BA8 8.3a1 Schritt 3). Prüft: unter includes/sync/ nennt nur die Datei des
+	 *         Downloaders downloads.wordpress.org, dort nur in ORG_URL; kein unzip_file()
+	 *         im ausgelieferten Code von Free; den Downloader ruft nur install_version()
+	 *         der Installationswerkzeuge.
+	 * Sonst: Free hätte einen zweiten Weg zu einem Paket von wordpress.org oder einen
+	 *        Entpacker für ein fremdes ZIP auf der Live-Site (Z5, plan E3).
+	 */
+	public function testOnlyTheDownloaderNamesWordpressOrgAndOnlyInstallVersionCallsIt(): void {
 		$naming = array();
 		foreach ( self::shipped() as $file ) {
 			$code = (string) file_get_contents( self::root() . $file );
@@ -107,20 +106,15 @@ final class CodeStageGuardTest extends TestCase {
 				$naming[] = $file;
 			}
 		}
-		self::assertSame( array( self::STAGE ), $naming, 'In the takeover only the stage names downloads.wordpress.org.' );
+		self::assertSame( array( self::STAGE ), $naming, 'In the takeover only the downloader names downloads.wordpress.org.' );
 		self::assertSame( array( '' ), array_values( array_unique( array_column( self::places( self::STAGE, 'https://downloads.wordpress.org/' ), 0 ) ) ), 'Its address in ORG_URL only (a constant of the class).' );
-		self::assertSame( array( 'from_org' ), self::in( self::STAGE, 'ORG_URL' ), 'ORG_URL is taken in from_org() only.' );
-		self::assertSame( array( 'from_org' ), self::in( self::STAGE, 'fetch_zip' ), 'The downloader is called in from_org() only.' );
-		self::assertSame( array( 'from_org' ), self::in( self::STAGE, 'unzip' ), 'The seam of the unpacker, called in from_org() only.' );
-		// The unpacker of the core: in the seam of the stage only, in the shipped code.
 		$unzip = array();
 		foreach ( self::shipped() as $file ) {
 			foreach ( self::places( $file, 'unzip_file' ) as $place ) {
 				$unzip[] = $file . ' ' . $place[0];
 			}
 		}
-		self::assertSame( array( self::STAGE . ' unzip' ), $unzip, 'No unpacker of a ZIP elsewhere (plan E3: no unpacker for a foreign ZIP on the live site).' );
-		// The other callers of the downloader: the install tools with version (D2).
+		self::assertSame( array(), $unzip, 'No unpacker of a ZIP in the shipped code of Free (plan E3: no unpacker for a foreign ZIP on the live site).' );
 		$callers = array();
 		foreach ( self::shipped() as $file ) {
 			foreach ( self::places( $file, 'fetch_zip' ) as $place ) {
@@ -130,28 +124,23 @@ final class CodeStageGuardTest extends TestCase {
 			}
 		}
 		sort( $callers );
-		self::assertSame( array( 'includes/sync/class-sync-code-stage.php from_org', 'includes/tools/class-tools-install-update.php install_version' ), $callers );
+		self::assertSame( array( 'includes/tools/class-tools-install-update.php install_version' ), $callers, 'The downloader is called by install_version() only (D2).' );
 	}
 
-	public function testOnlyCompleteMakesAStageReady(): void {
-		self::assertSame( array( 'complete', 'ready' ), self::in( self::STAGE, 'READY' ), 'READY is written in complete() and read in ready() only.' );
-		$writes = array();
-		foreach ( self::places( self::STAGE, 'READY' ) as $place ) {
-			if ( 'complete' === $place[0] ) {
-				$writes[] = $place[2];
-			}
-		}
-		self::assertSame( array( '::' ), $writes );
-		self::assertSame( array( 'next', 'take_in' ), self::in( self::STAGE, 'write_state' ), 'A state is written by take_in() and next() only.' );
-		self::assertSame( array( 'complete', 'refuse' ), self::in( self::STAGE, 'next' ), 'next() from complete() and refuse() only.' );
-		self::assertSame( array( 'complete' ), self::in( self::STAGE, 'refuse' ), 'refuse() from complete() only.' );
-		self::assertSame( array( 'complete', 'take_in' ), self::in( self::STAGE, 'CHECKING' ), 'take_in() writes its first state checking; complete() goes on from it.' );
+	/**
+	 * T8.3-1 (BA8 8.3a1 Schritt 3). Prüft: das Format eines Zustands einer Stufe
+	 *         (ab-code-stage/1) kennt im ausgelieferten Code von Free nur die Form
+	 *         seiner Zeile (includes/class-store-inputs.php).
+	 * Sonst: eine Datei von Free schriebe einen Zustand einer Stufe an der Stufe von
+	 *        Pro vorbei (Z6).
+	 */
+	public function testOnlyTheFormOfItsRowKnowsTheFormatOfAStateOfAStage(): void {
 		$format = array();
 		foreach ( self::shipped() as $file ) {
 			if ( false !== strpos( (string) file_get_contents( self::root() . $file ), 'ab-code-stage/1' ) ) {
 				$format[] = $file;
 			}
 		}
-		self::assertSame( array( 'includes/class-store-inputs.php', self::STAGE ), $format, 'No other file knows the format of a state: the stage and the form of its row.' );
+		self::assertSame( array( 'includes/class-store-inputs.php' ), $format, 'No file of Free but the form of its row knows the format of a state of a stage.' );
 	}
 }

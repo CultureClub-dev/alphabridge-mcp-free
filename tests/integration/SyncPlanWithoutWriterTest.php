@@ -5,27 +5,15 @@
  * of a kind is not registered, here only (after the move, a kind this plugin
  * no longer has). One case for each function of N-c, on two WordPress sites
  * as tests/integration/SyncContentTest.php (B the staging site, A this
- * process):
+ * process); those whose run plans or writes a term are tested in Pro
+ * (below):
  *
- * - (a) planned_parents(): a run that updates a term, then term no longer
- *   registered. The check before the first write asks the writer of the
- *   term for its rule planned_parent() before its loop and finds none; the
- *   loop then finds «No step of this version writes the kind term.», the run
- *   is aborted, nothing is written, no error. planned_parents() itself, with
- *   the entry of the run, gives the parent of the term with its writer and
- *   nothing without it.
  * - (b) plan(): a new post and a new attachment under it (its weak parent),
  *   attachment not registered, all=true: the attachment is named as locked
  *   with «The kind attachment is not written by a run of this version.», not
  *   refused; the post is planned alone, without a parent step and without
  *   parent_later, and the reserve of the backup counts it alone (the bytes of
  *   the plan of the post alone).
- * - (c) order() and (d) term_depths(): a new category, a new page and a new
- *   post, term not registered: the category is locked, the page and the post
- *   keep the order they have beside it with every writer; no depth is set and
- *   plan() ends without an error (the same report). term_depths() itself,
- *   before plan() removes the depths, gives the depth of the term with its
- *   writer and nothing without it, the term among its items.
  * - (e) I1, plan() with post alone, by its subtypes post and page (1a
  *   :775–:777): one entry of each other kind (term, attachment, menu,
  *   menu_item, widget_area, custom_css, option) and of each other type of
@@ -33,20 +21,27 @@
  *   wp_navigation) beside a new post. Each is locked with «The kind … is
  *   not written by a run of this version.» (the types as post), the post
  *   alone is planned, plan() and the preview give no error.
- * - (f) I1, boundary(): a run that updates a term, planned, confirmed and
- *   checked with every writer, then post alone registered. The step of the
- *   term fails with «No step of this version writes the kind term.», the
- *   term stays as it was, no error. How the run ends is not asserted (R1).
- * - (g) run_post(), C1: the same run checked and written with every writer,
- *   then term no longer registered. Phase 7 takes the written term as before
- *   the first step of T6 (head c95eda5): by the key post with the journal of
- *   a post, so the writer of post empties it; its step is done, no error.
- *   How the run ends is not asserted (R1).
  * - (h) T2-5, W2, plan(): the post and the image of (b), attachment
  *   registered by a writer that has the rules of the plan of the writer of
  *   this plugin but shared_paths(): the plan is made without an error and
  *   holds the image, not locked as attachment:shared_path, as with every
  *   writer of this plugin.
+ * - T7-7 (Zweig 7, T5; r2-A12, Sol HOCH 7, P-T5-1), phase 7 of a run of
+ *   posts with the registration as the plugin loads it, with the journals
+ *   of some written steps filled
+ *   as those of objects no writer here writes (a term under the id of a
+ *   post, the additional CSS of the stylesheet tt5): phase 7 ends without an
+ *   error, skips and names each of them with its kind, subtype and its
+ *   reference as stored, and counts the skipped and the emptied apart, also
+ *   over a call that ran out of time (the clock of the engine), with the
+ *   object without a writer between two others or first.
+ *
+ * The cases whose run plans or writes a term with every writer, (a)
+ * planned_parents(), (c) order() and (d) term_depths(), (f) boundary() and
+ * (g) run_post(), C1, are tested in Pro, where the writer of term is. Here
+ * a writer of term of this test that writes nothing
+ * (SyncPlanWithoutWriterTestTermWriter) stands in its place in the table
+ * of every writer.
  *
  * The registrations made as the engine loads are kept before each case and
  * put back after it (reflection), for the other tests of the process.
@@ -78,13 +73,14 @@ use AB_MCP_Sync_Guard;
 use AB_MCP_Sync_Import;
 use AB_MCP_Sync_Push;
 use AB_MCP_Sync_Report;
+use AB_MCP_Sync_Resources;
 use AB_MCP_Sync_Run;
 use AB_MCP_Sync_Schema;
 use AB_MCP_Sync_Writers;
 use AB_MCP_Tool_Registry;
 use AB_MCP_Tools_Staging;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
-use ReflectionMethod;
 use ReflectionProperty;
 use RuntimeException;
 
@@ -122,6 +118,15 @@ final class AttachmentWriterWithoutSharedPaths {
 	}
 }
 
+/**
+ * A writer of term of this test in the place of the term writer, which is
+ * in Pro: setUp() registers it for the kind term as the plugin that
+ * registers the kind at the action ab_mcp_sync_writers. No case here asks
+ * it: none plans or writes a term with it.
+ */
+final class SyncPlanWithoutWriterTestTermWriter {
+}
+
 final class SyncPlanWithoutWriterTest extends TestCase {
 
 	/** The uploads of this class on site B (case (b)), under its WordPress folder. */
@@ -156,6 +161,12 @@ final class SyncPlanWithoutWriterTest extends TestCase {
 		wp_set_current_user( self::admin() );
 		self::assertIsArray( AB_MCP_Sync_Schema::install() );
 		$this->kept = ( new ReflectionProperty( AB_MCP_Sync_Writers::class, 'writers' ) )->getValue();
+		// Every writer, as with the plugin that registers the kind term at the
+		// action ab_mcp_sync_writers (this plugin no longer does), with a
+		// writer of term of this test in the place of the term writer, which
+		// is in Pro: a case takes writers away itself (without(), only_post(),
+		// loaded()).
+		self::assertTrue( AB_MCP_Sync_Writers::register( 'term', AB_MCP_Sync_Writers::WHOLE, SyncPlanWithoutWriterTestTermWriter::class ) );
 	}
 
 	protected function tearDown(): void {
@@ -418,6 +429,17 @@ final class SyncPlanWithoutWriterTest extends TestCase {
 	}
 
 	/**
+	 * The registration as the plugin loads it (the table kept before the
+	 * case, without the writer of term of this test), each kind of $instead
+	 * by the writers given there (tearDown() puts the table back).
+	 *
+	 * @param array<string,array<string,string>> $instead The writers of a kind by subtype, in place of those of the plugin.
+	 */
+	private function loaded( array $instead = array() ): void {
+		( new ReflectionProperty( AB_MCP_Sync_Writers::class, 'writers' ) )->setValue( null, array_replace( $this->kept, $instead ) );
+	}
+
+	/**
 	 * One object of each other kind and type on B for a takeover, and a new
 	 * post: the description, a text widget and the additional CSS equal on
 	 * both sites and paired, then changed on B (a new additional CSS is
@@ -482,46 +504,6 @@ final class SyncPlanWithoutWriterTest extends TestCase {
 
 	/* -------------------------------------------------------------- cases */
 
-	public function testACheckWhoseTermHasNoWriterFindsItWithoutAnErrorAndWritesNothing(): void {
-		// (a) planned_parents(), run before the loop of the check, asks the
-		// writer of the term for its rule; without a writer it asks none.
-		self::pair();
-		$news_a = (int) wp_insert_term( 'News', 'category' )['term_id'];
-		$news_b = self::on_b( array( 'op' => 'insert_term', 'name' => 'News', 'taxonomy' => 'category' ) );
-		self::paired( self::staged() );
-		self::b( array( array( 'op' => 'update_term', 'term' => $news_b, 'taxonomy' => 'category', 'args' => array( 'description' => 'Fresh news.' ) ) ) );
-		$report  = self::report( self::staged() );
-		$args    = self::args( $report, array( self::entry( $report, 'term', 'category', 'news' ) ) );
-		$preview = self::gated( 'wp_site_push', $args );
-		self::assertIsArray( $preview, is_wp_error( $preview ) ? $preview->get_error_message() : '' );
-		$run = self::gated( 'wp_site_push', $args + array( 'confirm_token' => $preview['confirm_token'] ) );
-		self::assertIsArray( $run, is_wp_error( $run ) ? $run->get_error_message() : '' );
-		$before = AB_MCP_IT_Sites::rows( 'a', 'term_taxonomy', array( 'term_id' => (string) $news_a ) );
-		// The rule itself, with the entry of the run (A2 of Astra): the
-		// loaded writer of the term must not answer once it is unregistered.
-		$stored = AB_MCP_Sync_Run::get( (int) $run['run_id'] );
-		$lines  = AB_MCP_Sync_Engine::lines( $stored );
-		$ctx    = AB_MCP_Sync_Engine::context( $stored );
-		self::assertIsArray( $lines );
-		self::assertIsArray( $ctx );
-		$parents = new ReflectionMethod( AB_MCP_Sync_Engine::class, 'planned_parents' );
-		self::assertSame( array( $news_a => 0 ), $parents->invoke( null, $stored['plan']['objects'], $lines, $ctx ), 'With its writer the parent of the term here (a root).' );
-		self::without( 'term' );
-		self::assertSame( array(), $parents->invoke( null, $stored['plan']['objects'], $lines, $ctx ), 'Without its writer no rule gives a parent.' );
-		$answer = null;
-		for ( $i = 0; $i < 6 && ! in_array( $answer['state'] ?? null, AB_MCP_Sync_Schema::CLOSED, true ); $i++ ) {
-			$answer = self::gated( 'wp_site_push', array( 'action' => 'next', 'run_id' => (int) $run['run_id'] ) );
-			self::assertIsArray( $answer, is_wp_error( $answer ) ? $answer->get_error_message() : '' );
-		}
-		self::assertSame( 'closed_aborted', $answer['state'], json_encode( $answer ) );
-		$status = self::gated( 'wp_site_push', array( 'action' => 'status', 'run_id' => (int) $run['run_id'] ) );
-		self::assertIsArray( $status );
-		$check = array_values( array_filter( $status['steps'], static fn( $s ) => 'check' === $s['op'] ) )[0];
-		self::assertSame( array( 'No step of this version writes the kind term.' ), array_column( $check['result']['findings'], 'message' ) );
-		self::assertSame( array(), array_values( array_filter( $status['steps'], static fn( $s ) => 'write' === $s['op'] && 'done' === $s['state'] ) ), 'No write step is done.' );
-		self::assertSame( $before, AB_MCP_IT_Sites::rows( 'a', 'term_taxonomy', array( 'term_id' => (string) $news_a ) ), 'The term as it was.' );
-	}
-
 	public function testAnAttachmentWithoutAWriterIsNamedAsLockedAndThePostAboveItIsPlannedAlone(): void {
 		// (b) plan(): the weak parent (N-c no. 3) and the objects of the
 		// space of posts the run creates (no. 2) without the attachment.
@@ -559,8 +541,8 @@ final class SyncPlanWithoutWriterTest extends TestCase {
 	/**
 	 * Prüft: (h, T2-5, W2) attachment registered whole by a writer with the
 	 * rules of the plan of the writer of this plugin but shared_paths()
-	 * (AttachmentWriterWithoutSharedPaths), the other kinds by the writers of
-	 * this plugin: the plan of a new post and a new image under it is made
+	 * (AttachmentWriterWithoutSharedPaths), the other kinds as the plugin
+	 * loads them: the plan of a new post and a new image under it is made
 	 * without an error, past the place that asks shared_paths() in plan();
 	 * the image is in it, not locked as attachment:shared_path, and the plan
 	 * has the objects and steps the writers of this plugin give it.
@@ -578,48 +560,13 @@ final class SyncPlanWithoutWriterTest extends TestCase {
 		$args   = self::args( $report, array( $entry, $bild ) );
 		$with   = AB_MCP_Sync_Push::plan( $args );
 		self::assertIsArray( $with, is_wp_error( $with ) ? $with->get_error_message() : '' );
-		AB_MCP_Sync_Writers::reset();
-		foreach ( AB_MCP_Sync_Engine::WRITERS as $kind => $class ) {
-			self::assertTrue( AB_MCP_Sync_Writers::register( $kind, AB_MCP_Sync_Writers::WHOLE, 'attachment' === $kind ? AttachmentWriterWithoutSharedPaths::class : $class ), $kind );
-		}
+		$this->loaded( array( 'attachment' => array( AB_MCP_Sync_Writers::WHOLE => AttachmentWriterWithoutSharedPaths::class ) ) );
 		self::assertSame( array( AB_MCP_Sync_Writers::WHOLE => AttachmentWriterWithoutSharedPaths::class ), AB_MCP_Sync_Writers::all()['attachment'], 'The writer of this test answers for attachment.' );
 		$plan = AB_MCP_Sync_Push::plan( $args );
 		self::assertIsArray( $plan, is_wp_error( $plan ) ? $plan->get_error_message() : '' );
 		self::assertSame( array(), $plan['locked'], 'Nothing locked: the image not as attachment:shared_path.' );
 		self::assertContains( 'attachment:' . $bild['staging']['ref'], self::order_of( $plan ), 'The image is in the plan.' );
 		self::assertSame( array( array(), self::order_of( $with ), array_column( $with['steps'], 'op' ) ), array( $with['locked'], self::order_of( $plan ), array_column( $plan['steps'], 'op' ) ), 'The objects and steps the writers of this plugin give.' );
-	}
-
-	public function testATermWithoutAWriterIsLockedAndTheOtherObjectsKeepTheirOrderWithoutADepth(): void {
-		// (c) order() and (d) term_depths(): the rank of a term (no. 5) and
-		// the depths (no. 6 to 8) of a plan that holds no term.
-		self::pair();
-		self::paired( self::staged() );
-		self::on_b( array( 'op' => 'insert_term', 'name' => 'Topics', 'taxonomy' => 'category' ) );
-		self::post_b( 'page', 'about' );
-		self::post_b( 'post', 'tips' );
-		$report  = self::report( self::staged() );
-		$topics  = self::entry( $report, 'term', 'category', 'topics' );
-		$args    = self::args( $report, array( $topics, self::entry( $report, 'post', 'page', 'about' ), self::entry( $report, 'post', 'post', 'tips' ) ) );
-		$every   = AB_MCP_Sync_Push::plan( $args );
-		self::assertIsArray( $every, is_wp_error( $every ) ? $every->get_error_message() : '' );
-		self::assertSame( 'term:' . $topics['staging']['ref'], self::order_of( $every )[0], 'With its writer the term comes first.' );
-		// The rule itself, before plan() removes the depths (A1 of Astra),
-		// with the objects of this plan, the term among them.
-		$depths = new ReflectionMethod( AB_MCP_Sync_Push::class, 'term_depths' );
-		$items  = array_column( $every['objects'], null, 'n' );
-		$mapped = static fn( string $staging ): ?int => null;
-		self::assertSame( array( (int) $topics['n'] => 0 ), $depths->invoke( null, $items, $mapped ), 'With its writer the depth of the term (a root).' );
-		self::without( 'term' );
-		self::assertSame( array(), $depths->invoke( null, $items, $mapped ), 'Without its writer no rule gives a depth, not even for the term.' );
-		$bare = AB_MCP_Sync_Push::plan( $args );
-		self::assertIsArray( $bare, is_wp_error( $bare ) ? $bare->get_error_message() : '' );
-		self::assertSame( array( array( (int) $topics['n'], 'term', 'The kind term is not written by a run of this version.', 'Z8d' ) ), array_map( static fn( $l ) => array( $l['n'], $l['kind'], $l['reason'], $l['stage'] ), $bare['locked'] ) );
-		self::assertSame( array_slice( self::order_of( $every ), 1 ), self::order_of( $bare ), 'The page and the post in the order they have beside the term.' );
-		// plan() removes the depth from every object (as it removes refs),
-		// so this line describes the plan and cannot turn red; the depths
-		// are checked through term_depths() above.
-		self::assertSame( array(), array_filter( array_map( static fn( $o ) => isset( $o['depth'] ), $bare['objects'] ) ), 'No depth.' );
 	}
 
 	/**
@@ -668,74 +615,186 @@ final class SyncPlanWithoutWriterTest extends TestCase {
 		$surplus  = implode( ' ', array_diff( $rows( $locked ), $rows( $expected ) ) );
 		self::assertSame( $expected, $locked, "Each other kind and type locked by the registration, and no other entry. Missing: $missing Too many: $surplus" );
 		self::assertSame( array( 'post:' . $tips['staging']['ref'] ), self::order_of( $plan ), 'The post alone is planned.' );
+		// T9.5-1 (BA9 9.5a, Ä22): only locked kinds chosen, nothing is written, and the way on names no kind this site does not write.
+		$none = AB_MCP_Sync_Push::plan( self::args( $report, self::others( $report ) ) );
+		self::assertSame( 'ab_mcp_sync_push_nothing', is_wp_error( $none ) ? $none->get_error_code() : 'planned' );
+		self::assertStringEndsWith( 'Choose entries the report marks take_over or create of a kind this site writes; the preview names every other entry as locked, with its reason.', $none->get_error_message() );
 	}
 
 	/**
-	 * Prüft: (f) a step of a kind whose writer is gone after the check
-	 * reaches the write boundary (boundary()), which the lock of the plan
-	 * and the check (check_item()) hide otherwise: the step fails with the
-	 * sentence the core has for a kind no step writes, the answer is no
-	 * error, the term stays as it was. How the run goes on and ends is not
-	 * asserted (R1).
-	 * Sonst: a step of a kind Free no longer has would be written past the
-	 * write boundary, or end with an error because its writer is missing.
+	 * The cases of T7-7: the written steps in their order (post: a post with
+	 * the writer of this plugin; term: a term under the id of the first post;
+	 * css: the additional CSS of the stylesheet tt5) and whether the clock
+	 * ends the first call of phase 7 after its first object.
 	 */
-	public function testWithoutAWriterAtTheWriteBoundaryTheStepFailsAndNothingIsWritten(): void {
+	public static function phase_seven(): array {
+		return array(
+			'a term with the id of a post and tt5, in one call' => array( array( 'post', 'term', 'css' ), false ),
+			'tt5 between two posts, the first call ends after the first object' => array( array( 'post', 'css', 'post' ), true ),
+			'tt5 first, the first call ends after it (P-T5-1)' => array( array( 'css', 'post', 'post' ), true ),
+			'nothing skipped' => array( array( 'post', 'post' ), false ),
+		);
+	}
+
+	/**
+	 * T7-7 (Zweig 7, T5; r2-A12, Sol HOCH 7, P-T5-1). Prüft: a run of posts
+	 * over wp_site_push with the registration as the plugin loads it, its
+	 * steps check and write done;
+	 * then the journals and results of some written steps filled as those of
+	 * an object no writer here writes (a term of category under the id of
+	 * the first post, the additional CSS of the stylesheet tt5, a reference
+	 * that is a name). Phase 7 ends done without an error, in one call or,
+	 * where the clock ends the first call after its first object, in two:
+	 * the first call keeps the step planned, its message counts the objects
+	 * emptied so far against those with a writer; the result names each
+	 * skipped object with its kind, its subtype as the core reads it and its
+	 * reference raw as stored (tt5, not 0; the term under the id of the
+	 * post as a skipped term, not as that post), apart from the emptied ones
+	 * (objects), and post_write() empties each of them once and no skipped
+	 * one (its calls by id, through the purgers of the page cache; Codex
+	 * R3, R3-2); each written object stands once in the result; its message
+	 * counts the emptied ones only and, where one was skipped, holds the
+	 * sentence on the skipped ones in the form of their number; without a
+	 * skipped object, no such sentence.
+	 * Sonst: phase 7 would end with an internal error where a writer is gone,
+	 * lose the reference of an object named by a name (0 for tt5), take a
+	 * term for the post with its id, forget a skipped object of a call that
+	 * ran out of time, count skipped ones as emptied, say nothing of them,
+	 * or book an object as emptied whose caches it never emptied.
+	 */
+	#[DataProvider( 'phase_seven' )]
+	public function testPhaseSevenSkipsAndNamesAWrittenObjectWithoutAWriterAndCountsTheEmptiedApart( array $layout, bool $interrupted ): void {
 		self::pair();
-		$news_a = (int) wp_insert_term( 'News', 'category' )['term_id'];
-		$news_b = self::on_b( array( 'op' => 'insert_term', 'name' => 'News', 'taxonomy' => 'category' ) );
 		self::paired( self::staged() );
-		self::b( array( array( 'op' => 'update_term', 'term' => $news_b, 'taxonomy' => 'category', 'args' => array( 'description' => 'Fresh news.' ) ) ) );
+		$names = array();
+		foreach ( $layout as $i => $what ) {
+			$names[ $i ] = 'phase-seven-' . $i;
+			self::post_b( 'post', $names[ $i ] );
+		}
+		$this->loaded();
 		$report  = self::report( self::staged() );
-		$args    = self::args( $report, array( self::entry( $report, 'term', 'category', 'news' ) ) );
+		$args    = self::args( $report, array_map( static fn( $name ) => self::entry( $report, 'post', 'post', $name ), $names ) );
 		$preview = self::gated( 'wp_site_push', $args );
 		self::assertIsArray( $preview, is_wp_error( $preview ) ? $preview->get_error_message() : '' );
 		$run = self::gated( 'wp_site_push', $args + array( 'confirm_token' => $preview['confirm_token'] ) );
 		self::assertIsArray( $run, is_wp_error( $run ) ? $run->get_error_message() : '' );
-		$next  = static fn() => self::gated( 'wp_site_push', array( 'action' => 'next', 'run_id' => (int) $run['run_id'] ) );
-		$check = $next();
-		self::assertIsArray( $check, is_wp_error( $check ) ? $check->get_error_message() : '' );
-		self::assertSame( array( 'check', 'done' ), array( $check['step']['op'], $check['step']['state'] ), 'The check, with every writer.' );
-		$before = AB_MCP_IT_Sites::rows( 'a', 'term_taxonomy', array( 'term_id' => (string) $news_a ) );
-		self::only_post();
-		$failed = $next();
-		self::assertIsArray( $failed, is_wp_error( $failed ) ? $failed->get_error_code() . ': ' . $failed->get_error_message() : '' );
-		self::assertSame( array( 'write', 'failed', 'Not written: No step of this version writes the kind term.' ), array( $failed['step']['op'], $failed['step']['state'], $failed['step']['result']['message'] ) );
-		self::assertSame( $before, AB_MCP_IT_Sites::rows( 'a', 'term_taxonomy', array( 'term_id' => (string) $news_a ) ), 'The term as it was.' );
-	}
-
-	/**
-	 * Prüft: (g) C1, phase 7 (run_post()) of a run that wrote a term with
-	 * every writer, the writer of the term gone after the write (the other
-	 * seven kinds whole): the step post answers without an error and is
-	 * done, as at the head c95eda5 (the key post with the journal of a post,
-	 * so the writer of post). Phase 8 and the end of the run are not
-	 * asserted (R1).
-	 * Sonst: phase 7 would keep the key post but ask the journal of the term
-	 * for its writer, find none and end with an internal error, each next
-	 * again.
-	 */
-	public function testPhaseSevenOfAWrittenTermWhoseWriterIsGoneIsDoneWithoutAnError(): void {
-		self::pair();
-		wp_insert_term( 'News', 'category' );
-		$news_b = self::on_b( array( 'op' => 'insert_term', 'name' => 'News', 'taxonomy' => 'category' ) );
-		self::paired( self::staged() );
-		self::b( array( array( 'op' => 'update_term', 'term' => $news_b, 'taxonomy' => 'category', 'args' => array( 'description' => 'Fresh news.' ) ) ) );
-		$report  = self::report( self::staged() );
-		$args    = self::args( $report, array( self::entry( $report, 'term', 'category', 'news' ) ) );
-		$preview = self::gated( 'wp_site_push', $args );
-		self::assertIsArray( $preview, is_wp_error( $preview ) ? $preview->get_error_message() : '' );
-		$run = self::gated( 'wp_site_push', $args + array( 'confirm_token' => $preview['confirm_token'] ) );
-		self::assertIsArray( $run, is_wp_error( $run ) ? $run->get_error_message() : '' );
-		$next = static fn() => self::gated( 'wp_site_push', array( 'action' => 'next', 'run_id' => (int) $run['run_id'] ) );
-		foreach ( array( 'check', 'write' ) as $op ) {
+		$run_id = (int) $run['run_id'];
+		$next   = static fn() => self::gated( 'wp_site_push', array( 'action' => 'next', 'run_id' => $run_id ) );
+		foreach ( array_merge( array( 'check' ), array_fill( 0, count( $layout ), 'write' ) ) as $op ) {
 			$answer = $next();
 			self::assertIsArray( $answer, is_wp_error( $answer ) ? $answer->get_error_message() : '' );
-			self::assertSame( array( $op, 'done' ), array( $answer['step']['op'], $answer['step']['state'] ), "The step $op, with every writer." );
+			self::assertSame( array( $op, 'done' ), array( $answer['step']['op'], $answer['step']['state'] ), "The step $op, with the writer of post." );
 		}
-		self::without( 'term' );
-		$post = $next();
-		self::assertIsArray( $post, is_wp_error( $post ) ? $post->get_error_code() . ': ' . $post->get_error_message() : '' );
-		self::assertSame( array( 'post', 'done' ), array( $post['step']['op'], $post['step']['state'] ), 'Phase 7 with the writer of post, as at c95eda5.' );
+		$steps = AB_MCP_Sync_Run::steps( $run_id );
+		self::assertIsArray( $steps );
+		$writes = array_values( array_filter( $steps, static fn( $s ) => 'write' === $s['op'] ) );
+		self::assertCount( count( $layout ), $writes );
+		// The journals of the steps of the layout filled as those of an
+		// object no writer here writes; the others stay posts.
+		$first    = $writes[ array_search( 'post', $layout, true ) ]['result']['live_ref'];
+		$emptied  = array();
+		$skipped  = array();
+		$with     = 0;
+		foreach ( $layout as $i => $what ) {
+			$step = $writes[ $i ];
+			if ( 'post' === $what ) {
+				$emptied[] = (string) $step['result']['live_ref'];
+				++$with;
+				continue;
+			}
+			$ref     = 'term' === $what ? $first : 'tt5';
+			$journal = array(
+				'object' => array(
+					'kind'        => 'term' === $what ? 'term' : 'custom_css',
+					'op'          => 'update',
+					'staging_ref' => 'term' === $what ? '7' : 'tt5',
+					'live_ref'    => (string) $ref,
+					'identity'    => 'term' === $what ? array( 'taxonomy' => 'category', 'slug' => 'news' ) : array( 'stylesheet' => 'tt5' ),
+				),
+				'backup' => array( 'row' => array() ),
+				'parts'  => array(),
+			);
+			self::assertTrue( AB_MCP_Sync_Run::update_step( $run_id, (int) $step['seq'], array( 'parts' => $journal, 'result' => array( 'live_ref' => $ref ) ), 'done' ) );
+			// Kind, reference and subtype in the order of the stored result
+			// (AB_MCP_Sync_Canon::encode() writes the keys of a step sorted).
+			$skipped[] = array(
+				'kind'    => $journal['object']['kind'],
+				'ref'     => $ref,
+				'subtype' => 'term' === $what ? 'category' : '',
+			);
+		}
+		self::assertNull( AB_MCP_Sync_Engine::writer( 'term', 'category' ), 'No writer of term here.' );
+		self::assertNull( AB_MCP_Sync_Engine::writer( 'custom_css', '' ), 'No writer of the additional CSS here.' );
+		if ( $interrupted ) {
+			// A limit of 30 s: the work of a call is 15 s; the clock goes on
+			// 20 s with each reading in the first call, so it ends after its
+			// first object; then it stands.
+			$tick                         = true;
+			$t                            = 1000.0;
+			AB_MCP_Sync_Resources::$time = static fn(): array => array( 'before' => 30, 'after' => 30 );
+			AB_MCP_Sync_Engine::$clock    = static function () use ( &$tick, &$t ): float {
+				if ( $tick ) {
+					$t += 20;
+				}
+				return $t;
+			};
+		}
+		// The emptying itself (Codex R3, R3-2): a purger of the page cache
+		// notes each call with its scope and the id it is given.
+		$purged = array();
+		$spy    = static function ( $all, $scope ) use ( &$purged ) {
+			$all['ab_test_purger'] = static function ( ...$args ) use ( &$purged, $scope ): void {
+				$purged[] = (string) $scope . ':' . implode( ',', array_map( 'intval', $args ) );
+			};
+			return $all;
+		};
+		add_filter( 'ab_mcp_pro_page_cache_purgers', $spy, 10, 2 );
+		try {
+			$post = $next();
+			self::assertIsArray( $post, is_wp_error( $post ) ? $post->get_error_code() . ': ' . $post->get_error_message() : '' );
+			if ( $interrupted ) {
+				$tick = false;
+				self::assertSame( array( 'post', 'planned' ), array( $post['step']['op'], $post['step']['state'] ), 'The first call of phase 7 ran out of time.' );
+				self::assertSame( 1, $post['step']['result']['cursor'] ?? null, 'The cursor after the first object.' );
+				$so_far = 'post' === $layout[0] ? 1 : 0;
+				self::assertStringContainsString( "The caches of $so_far of $with written objects were emptied within the work of this call.", $post['next'], 'The objects emptied so far against those with a writer.' );
+				$post = $next();
+				self::assertIsArray( $post, is_wp_error( $post ) ? $post->get_error_code() . ': ' . $post->get_error_message() : '' );
+			}
+		} finally {
+			AB_MCP_Sync_Engine::$clock    = null;
+			AB_MCP_Sync_Resources::$time = null;
+			remove_filter( 'ab_mcp_pro_page_cache_purgers', $spy, 10 );
+		}
+		self::assertSame( array( 'post', 'done' ), array( $post['step']['op'], $post['step']['state'] ), 'Phase 7 done, without an error.' );
+		$result = $post['step']['result'];
+		$zeig   = ' ' . json_encode( $result );
+		self::assertSame( $emptied, array_map( 'strval', array_keys( $result['objects'] ?? array() ) ), 'The emptied objects, the posts with their writer, each once.' . $zeig );
+		// The calls of post_write() by id: each emptied post once (the page
+		// cache of the post), no skipped object (the term under the id of
+		// the first post neither).
+		$want = array();
+		foreach ( $emptied as $id ) {
+			$want[ 'post:' . $id ] = 1;
+		}
+		$calls = array_count_values( $purged );
+		ksort( $want );
+		ksort( $calls );
+		self::assertSame( $want, $calls, 'Phase 7 calls post_write() of each emptied post once, of no skipped object: ' . json_encode( $purged ) );
+		self::assertSame( $skipped, $result['skipped'] ?? null, 'The skipped objects with kind, subtype and the reference as stored.' . $zeig );
+		self::assertSame( count( $layout ), count( $result['objects'] ) + count( $result['skipped'] ), 'Each written object once in the result.' . $zeig );
+		self::assertArrayNotHasKey( 'cursor', $result );
+		$message = (string) ( $result['message'] ?? '' );
+		self::assertStringContainsString( sprintf( 1 === $with ? 'The caches of %d written object were emptied' : 'The caches of %d written objects were emptied', $with ), $message, 'The message counts the emptied ones.' );
+		$n = count( $skipped );
+		if ( 0 === $n ) {
+			self::assertStringNotContainsString( 'Phase 7 skipped', $message, 'Without a skipped object, no sentence on skipped ones.' );
+		} else {
+			$sentence = 1 === $n
+				? 'Phase 7 skipped 1 written object whose writer is not active on this site; its kind, subtype and reference are in the result. Check that the plugin that writes this kind is active before the next push.'
+				: "Phase 7 skipped $n written objects whose writer is not active on this site; their kind, subtype and reference are in the result. Check that the plugin that writes these kinds is active before the next push.";
+			self::assertStringContainsString( $sentence, $message, 'The sentence on the skipped ones, in the form of their number.' );
+		}
 	}
+
 }

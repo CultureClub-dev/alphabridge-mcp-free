@@ -12,19 +12,18 @@
  * (its own field as well as another) is never written over unseen.
  *
  * Every writer of the engine writes through it (AB_MCP_Sync_Post_Writer,
- * AB_MCP_Sync_Term_Writer, AB_MCP_Sync_Attachment_Writer,
- * AB_MCP_Sync_Menu_Writer, AB_MCP_Sync_Menu_Item_Writer,
- * AB_MCP_Sync_Widget_Area_Writer, AB_MCP_Sync_Css_Writer,
- * AB_MCP_Sync_Option_Writer) where it asks a right before a call of the
- * core. A raw way back (AB_MCP_Sync_Shared_Row::put_back(), the raw meta)
- * is byte for byte conditional in the database itself and calls no core.
+ * the term writer in Pro, AB_MCP_Sync_Attachment_Writer,
+ * the menu and menu item writers in Pro, the widget area, CSS and option
+ * writers in Pro) where it asks a right before a call of the core. A raw
+ * way back (put_back() of the shared row in Pro, the raw meta) is byte for
+ * byte conditional in the database itself and calls no core.
+ * The bytes of a field as PHP stores it in a row (field()) are the core's,
+ * here: same() compares two states by them.
  *
  * @package AlphaBridge_MCP
  */
 
 defined( 'ABSPATH' ) || exit;
-
-require_once __DIR__ . '/class-sync-shared-row.php';
 
 final class AB_MCP_Sync_Write {
 
@@ -190,6 +189,16 @@ final class AB_MCP_Sync_Write {
 	}
 
 	/**
+	 * The bytes of one field as PHP stores it in a row.
+	 *
+	 * @param mixed $value Value.
+	 * @return string
+	 */
+	public static function field( $value ) {
+		return serialize( $value ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- the form maybe_serialize() stores an array with.
+	}
+
+	/**
 	 * Whether two states are the same, byte for byte (their serialized
 	 * bytes: never an empty answer for both, as an encoding that fails could
 	 * give).
@@ -199,7 +208,7 @@ final class AB_MCP_Sync_Write {
 	 * @return bool
 	 */
 	public static function same( $a, $b ) {
-		return hash_equals( hash( 'sha256', AB_MCP_Sync_Shared_Row::field( $a ) ), hash( 'sha256', AB_MCP_Sync_Shared_Row::field( $b ) ) );
+		return hash_equals( hash( 'sha256', self::field( $a ) ), hash( 'sha256', self::field( $b ) ) );
 	}
 
 	/**

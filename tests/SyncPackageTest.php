@@ -56,6 +56,7 @@ require_once __DIR__ . '/../includes/class-staging-gate.php';
 require_once __DIR__ . '/../includes/sync/class-sync-import.php';
 require_once __DIR__ . '/../includes/tools/class-tools-staging.php';
 require_once __DIR__ . '/SyncTrustSites.php';
+require_once __DIR__ . '/CodePackerSpy.php';
 
 final class SyncPackageTest extends TestCase {
 
@@ -66,7 +67,7 @@ final class SyncPackageTest extends TestCase {
 	private const ID = 'ab12ab12ab12ab12ab12ab12ab12ab12';
 
 	/** The refusal of a package this account cannot read (AB_MCP_Sync_Export::own()). */
-	private const UNKNOWN = 'This account can read no package of that id on this site. The reason can be that this site did not give out the id, that another account made the package (each account reads only its own), that the package is not finished, that it cannot be read here, that it was removed, or that it has expired: a package is good for a day after it was made and can be removed sooner. For an inventory package, call wp_site_export with purpose=inventory and no cursor. For an environment package, use purpose=env and no cursor. In either case, follow the new cursors to the package you need, including when an earlier package of the old series is unavailable. For an objects, media or code package, call wp_site_export with that purpose, the report_hash and the refs for the work you need. If another account made a package that is still available, that account can request it by ID.';
+	private const UNKNOWN = 'This account can read no package of that id on this site. The reason can be that this site did not give out the id, that another account made the package (each account reads only its own), that the package is not finished, that it cannot be read here, that it was removed, or that it has expired: a package is good for a day after it was made and can be removed sooner. For an inventory package, call wp_site_export with purpose=inventory and no cursor. For an environment package, use purpose=env and no cursor. In either case, follow the new cursors to the package you need, including when an earlier package of the old series is unavailable. For a package for a report, call wp_site_export with that purpose, the report_hash and the refs for the work you need. If another account made a package that is still available, that account can request it by ID.';
 
 	protected function setUp(): void {
 		ab_test_reset();
@@ -83,6 +84,7 @@ final class SyncPackageTest extends TestCase {
 		unset( $GLOBALS['ab_test_home'], $GLOBALS['wpdb'] );
 		AB_MCP_Sync_Kinds::reset();
 		\AB_MCP_Protected_Store::forget();
+		\AB_MCP_Sync_Packers::forget();
 	}
 
 	/* --------------------------------------------------------------- pack */
@@ -726,7 +728,9 @@ final class SyncPackageTest extends TestCase {
 		}
 		self::assertSame( array( 'inventory', 'env', 'objects', 'media', 'code' ), AB_MCP_Sync_Export::PURPOSES );
 		// A package of code is for one report and names its units, plugins and
-		// themes, each once, with paths in them where given (Z8b branch 4).
+		// themes, each once, with paths in them where given (Z8b branch 4); the
+		// names asked of the packer of code (part 8.2a of the move).
+		self::assertTrue( \AB_MCP_Sync_Packers::register( 'code', CodePackerSpy::class ) );
 		self::assertSame( 'ab_mcp_sync_export_report', AB_MCP_Sync_Export::make( 'code' )->get_error_code() );
 		foreach ( array( null, array(), array( array( 'kind' => 'attachment', 'ref' => '3' ) ), array( array( 'kind' => 'plugin', 'ref' => 'a/b' ) ), array( array( 'kind' => 'plugin', 'ref' => '..' ) ), array( array( 'kind' => 'plugin', 'ref' => 'a' ), array( 'kind' => 'plugin', 'ref' => 'a' ) ), array( array( 'kind' => 'theme', 'ref' => 'a', 'paths' => array() ) ), array( array( 'kind' => 'theme', 'ref' => 'a', 'paths' => array( '../x.php' ) ) ), array( array( 'kind' => 'theme', 'ref' => 'a', 'paths' => 'x.php' ) ) ) as $refs ) {
 			self::assertSame( 'ab_mcp_sync_export_refs', AB_MCP_Sync_Export::make( 'code', null, null, array( 'report_hash' => str_repeat( 'd', 64 ), 'refs' => $refs ) )->get_error_code(), var_export( $refs, true ) );
@@ -842,8 +846,8 @@ final class SyncPackageTest extends TestCase {
 		}
 		self::assertTrue( AB_MCP_Tool_Registry::is_open_world( 'wp_site_import_chunk', $r->get( 'wp_site_import_chunk' ) ), 'With fetch it asks the staging site.' );
 		self::assertSame( AB_MCP_Sync_Export::PURPOSES, AB_MCP_Tools_Staging::EXPORT_PURPOSES );
-		self::assertSame( AB_MCP_Tools_Staging::EXPORT_PURPOSES, $r->get( 'wp_site_export' )['inputSchema']['properties']['purpose']['enum'] );
-		self::assertSame( AB_MCP_Tools_Staging::EXPORT_PURPOSES, $r->get( 'wp_site_import_chunk' )['inputSchema']['properties']['purpose']['enum'], 'The import takes the inventory, the environment and objects in this version.' );
+		self::assertSame( array( 'inventory', 'env', 'objects', 'media' ), $r->get( 'wp_site_export' )['inputSchema']['properties']['purpose']['enum'], 'Without a packer of code (part 9.5a of the move).' );
+		self::assertSame( array( 'inventory', 'env', 'objects', 'media' ), $r->get( 'wp_site_import_chunk' )['inputSchema']['properties']['purpose']['enum'], 'The import takes the inventory, the environment and objects in this version.' );
 		self::assertArrayHasKey( 'report_hash', $r->get( 'wp_site_import_chunk' )['inputSchema']['properties'], 'A package of objects is read for its report (branch 8).' );
 		self::assertArrayHasKey( 'report_hash', $r->get( 'wp_site_export' )['inputSchema']['properties'] );
 		self::assertArrayHasKey( 'refs', $r->get( 'wp_site_export' )['inputSchema']['properties'] );
@@ -1041,5 +1045,40 @@ final class SyncPackageTest extends TestCase {
 			$refused = AB_MCP_Sync_Import::call( array( 'package_id' => self::ID, 'manifest' => array( 'manifest' => 'x', 'signature' => 'y' ), 'purpose' => 'objects', 'report_hash' => $hash ) );
 			self::assertSame( 'ab_mcp_sync_import_report', $refused->get_error_code(), var_export( $hash, true ) );
 		}
+	}
+
+	/**
+	 * T9.5-1 (BA9 9.5a). Prüft: each answer of a purpose this plugin gives
+	 * alone, without a packer of code, with its code and its text: the export
+	 * and the import without a purpose they know, with purpose=code, and a
+	 * package of objects or media without report_hash; none points to a
+	 * purpose or package this site does not offer, to Pro, a licence, buying
+	 * or unlocking. With a packer of code the refusals of a purpose keep their
+	 * text (variant A).
+	 * Sonst: a user of the free plugin is sent to a package or purpose that
+	 * is not there for them.
+	 */
+	public function testT951InFreeAloneTheAnswersOfAPurposeNameOnlyWhatThisSiteOffers(): void {
+		$this->paired();
+		$this->on( 'staging' );
+		$four   = ' Pass purpose=inventory, purpose=env, purpose=objects or purpose=media';
+		$import = static fn( ?string $purpose ) => AB_MCP_Sync_Import::call( array( 'package_id' => self::ID, 'manifest' => array( 'manifest' => 'x', 'signature' => 'y' ), 'purpose' => $purpose, 'report_hash' => 'x' ) );
+		$none   = 'This site makes and takes no packages of code, so nothing of this package was made or taken.' . $four . '.';
+		$report = 'This package is read for one report, and this call passes no report_hash of 64 hex characters, so nothing was taken. Pass report_hash with the manifest: the 64 hex characters wp_site_diff gave for the report the objects are for (the same the staging site made the package for).';
+		$cases  = array(
+			'export, no purpose'    => array( AB_MCP_Sync_Export::make( null ), 'ab_mcp_sync_export_purpose', 'No package was made: this site makes packages of the inventory and of the environment of the staging site, packages of objects for a report and packages of the files of its attachments, and purpose is missing or names none of them.' . $four . '.' ),
+			'export, code'          => array( AB_MCP_Sync_Export::make( 'code' ), 'ab_mcp_sync_packer_none', $none ),
+			'import, files'         => array( $import( 'files' ), 'ab_mcp_sync_import_purpose', 'Nothing was taken: this site takes packages of the inventory and of the environment of the staging site, packages of objects for a report and packages of the files of its attachments (purpose says what a package is read for), and purpose is missing or names none of them.' . $four . ' with the manifest, as wp_site_export gave it.' ),
+			'import, code'          => array( $import( 'code' ), 'ab_mcp_sync_packer_none', $none ),
+			'import, objects, no hash' => array( $import( 'objects' ), 'ab_mcp_sync_import_report', $report ),
+			'import, media, no hash'   => array( $import( 'media' ), 'ab_mcp_sync_import_report', $report ),
+		);
+		foreach ( $cases as $case => list( $got, $code, $text ) ) {
+			self::assertSame( array( $code, $text ), array( $got->get_error_code(), $got->get_error_message() ), $case );
+			self::assertDoesNotMatchRegularExpression( '/purpose=code|plugins and themes|\bPro\b|licen[cs]e|\bbuy|purchase|unlock|upgrade/i', $text, $case );
+		}
+		self::assertTrue( \AB_MCP_Sync_Packers::register( 'code', CodePackerSpy::class ) );
+		self::assertStringEndsWith( 'purpose=media or purpose=code.', AB_MCP_Sync_Export::make( 'files' )->get_error_message(), 'With a packer of code, today\'s text.' );
+		self::assertStringEndsWith( 'purpose=media or purpose=code with the manifest, as wp_site_export gave it.', $import( 'files' )->get_error_message() );
 	}
 }

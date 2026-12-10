@@ -121,7 +121,7 @@ final class SyncKindsTest extends TestCase {
 		'custom_css'  => array( 'post_type:custom_css', 'theme_mod:custom_css_post_id' ),
 		'option'      => array( 'option:*' ),
 		// Z8b branch 5: the engine of the files of a plugin and of a theme
-		// (AB_MCP_Sync_Code_Kind, SyncCodeKindTest).
+		// (the kind of the code, which Pro holds, with its test).
 		'code'        => array( 'part:plugin:files', 'part:theme:files' ),
 	);
 

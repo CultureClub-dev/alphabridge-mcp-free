@@ -17,7 +17,7 @@
  *
  * Held by the integration suite (SyncMediaTest, SyncPackageTest; the sites
  * running, AB_IT_ROOT set) and the unit suite (SyncMediaPackageTest,
- * SyncReportTest, SyncRunTest, SyncDbKindsTest, SyncTermWriterTest). Not
+ * SyncReportTest, SyncRunTest, SyncDbKindsTest, SyncWritersTest). Not
  * listed: the texts of refusals, and what GRENZEN-MEDIEN.md names as not
  * listed.
  *
@@ -379,8 +379,8 @@ return array(
 		'file'    => $en,
 		'search'  => "\t\t'attachment'  => 'AB_MCP_Sync_Attachment_Writer',\n",
 		'replace' => "/* removed */\n",
-		'run'     => $unit( 'SyncTermWriterTest', 'testTheEngineWritesTermsWithTheirOwnWriter' ),
-		'expect'  => '/testTheEngineWritesTermsWithTheirOwnWriter/',
+		'run'     => $unit( 'SyncWritersTest', 'testTheWritersOfThisPluginAreTheWritersOfTheEngineForEveryKindAndSubtype' ),
+		'expect'  => '/testTheWritersOfThisPluginAreTheWritersOfTheEngineForEveryKindAndSubtype/',
 	),
 	array(
 		'id'      => 'medien/engine-pending-attachment',

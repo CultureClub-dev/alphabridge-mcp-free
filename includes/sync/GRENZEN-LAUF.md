@@ -988,6 +988,20 @@ Ablehnung entsteht, nennt sie den Weg.
   für einen Lauf des Codes und für den Rückweg im selben Lauf. Die Absage ist
   früh, nicht der Ort der Durchsetzung: Der Plan wird vor der Sperre der
   Ablage gerechnet; räumt das Aufräumen dazwischen auf, gilt der Schritt.
+- **Rückweg ohne Schreiber (Umzug, Teil 9.4b).** Ein Schritt des Rückwegs,
+  dessen Art oder Untertyp hier keinen Schreiber hat (geplant, als es ihn
+  gab, und danach ohne ihn fortgesetzt), schreibt nichts zurück: Er
+  schliesst vor `begun` als `skipped` mit der Marke `unwritten` (Art und
+  Untertyp) im Ergebnis, zählt nicht als zurückgenommen und bleibt
+  unverbraucht; der Vorwärtsschritt bleibt offen für einen späteren Rückweg
+  mit dem Schreiber (`AB_MCP_Sync_Engine::revert_boundary()`,
+  `AB_MCP_Sync_Revert::taken_back()`). Der Abschluss des Rückwegs nennt jeden
+  solchen Schritt als offen (`AB_MCP_Sync_Engine::closed_note()`), und die
+  Seite AlphaBridge → Staging bietet für ihn wieder einen Rückweg an
+  (`AB_MCP_Transfer::way_back_open()`). Vorher endete ein solcher Schritt
+  `failed` und zählte als zurückgenommen. Prüffall
+  `StagingTransferTest::testAStepOfTheWayBackClosedWithoutItsWriterLeavesItsWriteStepOpen`;
+  geführt in Pro: `naht/n-rueckweg`.
 
 ## Lauf und Plan (Entscheide 15, 16, 32)
 
@@ -1089,7 +1103,7 @@ Ablehnung entsteht, nennt sie den Weg.
   Ein geschlossener Rückweglauf wird nicht zurückgenommen.
   Ein Lauf mit Code-Schritten (Zweig 5, Teil E) geht dabei nur durch den
   einen Eingang des Codes (`AB_MCP_Sync_Revert::code()`, belegt von
-  `AB_MCP_Sync_Code_Ops`): seine Vorschau, jeder Rückweg-Schritt und die
+  `AB_MCP_Pro_Sync_Code_Ops` in Pro): seine Vorschau, jeder Rückweg-Schritt und die
   Fortsetzung eines unterbrochenen Rückwegs; ohne Eingang lehnen sie ab
   (`ab_mcp_sync_revert_code`), und der Lauf bleibt, wie er ist
   (`GRENZEN-CODE.md`, G-5-14). Weg (a) für einen solchen Lauf geht seit

@@ -18,8 +18,7 @@
          Without testsuite both run, every class (README.md). -->
     <testsuites>
         <testsuite name="code">
-            <file>SyncCodeRunTest.php</file>
-            <file>CodeStageTest.php</file>
+            <file>CodeStageFreeTest.php</file>
             <file>SyncCodeWithoutEntranceTest.php</file>
             <file>StoreRemoverTest.php</file>
             <file>ProtectedStoreTest.php</file>
@@ -33,14 +32,13 @@
             <file>TestFetcherIsolationTest.php</file>
             <file>ChangeLockTest.php</file>
             <file>SiteAddressJournalCloseTest.php</file>
+            <file>SyncPackersStoreTest.php</file>
         </testsuite>
         <testsuite name="content">
             <file>SyncRunTest.php</file>
-            <file>SyncStructureTest.php</file>
             <file>SyncProposalTest.php</file>
             <file>SyncEnvTest.php</file>
             <file>SyncContentTest.php</file>
-            <file>SyncTemplatesTest.php</file>
             <file>SyncMediaTest.php</file>
             <file>SyncUnitPairsTest.php</file>
             <file>SyncPackageTest.php</file>
@@ -63,6 +61,7 @@
             <file>SyncSchemasTest.php</file>
             <file>SyncHtmlRefsTest.php</file>
             <file>SyncRewriteTest.php</file>
+            <file>SyncWritersLoadTimeTest.php</file>
         </testsuite>
     </testsuites>
     <!-- After each test the time limit of the command line again

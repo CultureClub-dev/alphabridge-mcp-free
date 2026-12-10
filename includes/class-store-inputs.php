@@ -19,10 +19,10 @@
  * - budget: the budget is not known, and the call is refused with the cause
  *   and the way (AB_MCP_Sync_Backup::fits(), AB_MCP_Store_Budget);
  * - package: a package of code whose index is not of its form is not used
- *   (AB_MCP_Sync_Code_Package::taken() refuses; Z8b branch 4);
+ *   (taken() of the packer of code refuses; Z8b branch 4);
  * - stage: a stage whose state is not of its form is never ready, and a
  *   unit whose host of updates is not known is fetched from no wordpress.org
- *   (AB_MCP_Sync_Code_Stage; Z8b branch 4).
+ *   (the stage of the code in Pro; Z8b branch 4).
  *
  * A read of one of these inputs outside the table is a named limit
  * (GRENZEN-CODE.md, G-3-10): no test sees it, only review and Codex.
@@ -557,7 +557,7 @@ final class AB_MCP_Store_Inputs {
 		/* ---------------- the state of a package of code (Z8b branch 4) */
 		'code.index'               => array(
 			'consumer' => 'package',
-			'source'   => 'AB_MCP_Sync_Code_Package::index(), taken()',
+			'source'   => 'index(), taken() of the packer of code (Pro)',
 			'field'    => 'the index a package of code keeps in its group (unpacked()): each file with its unit, path, size, SHA-256, pieces and chunks; what the stage takes from the package',
 			'form'     => array(
 				'type'  => 'json',
@@ -618,7 +618,7 @@ final class AB_MCP_Store_Inputs {
 		/* ------------------ the stage of a unit of code (Z8b branch 4) */
 		'stage.update_uri'         => array(
 			'consumer' => 'stage',
-			'source'   => 'AB_MCP_Sync_Code_Stage::update_host(), from the signed line of the unit (AB_MCP_Sync_Env)',
+			'source'   => 'update_host() of the stage of the code (Pro), from the signed line of the unit (AB_MCP_Sync_Env)',
 			'field'    => 'update_uri of the line: the host the head of the unit names for its updates, or none; whether a package may come from wordpress.org (from_org(), D1)',
 			'form'     => array(
 				'type'      => 'string',
@@ -644,7 +644,7 @@ final class AB_MCP_Store_Inputs {
 		),
 		'stage.head'               => array(
 			'consumer' => 'stage',
-			'source'   => 'AB_MCP_Sync_Code_Stage::head_refusal(), the head of each PHP file of a plugin or style.css of a theme in the stage (head_read())',
+			'source'   => 'head_refusal() of the stage of the code (Pro), the head of each PHP file of a plugin or style.css of a theme in the stage (head_read())',
 			'field'    => 'Plugin Name, Requires at least and Requires PHP of the new version, as it reads whole: whether it runs here; unknown refuses, never ready (Codex round 1 of branch 4, A4)',
 			'form'     => array(
 				'type'   => 'record',
@@ -670,7 +670,7 @@ final class AB_MCP_Store_Inputs {
 		),
 		'stage.version'            => array(
 			'consumer' => 'stage',
-			'source'   => 'AB_MCP_Sync_Code_Stage::from_org(), the version of the signed line of the unit',
+			'source'   => 'from_org() of the stage of the code (Pro), the version of the signed line of the unit',
 			'field'    => 'the version the package of wordpress.org is fetched in (its exact address); unknown fetches nothing',
 			'form'     => array(
 				'type'      => 'string',
@@ -680,7 +680,7 @@ final class AB_MCP_Store_Inputs {
 		),
 		'stage.state'              => array(
 			'consumer' => 'stage',
-			'source'   => 'AB_MCP_Sync_Code_Stage::state_of(), the last state file of the group of a stage',
+			'source'   => 'state_of() of the stage of the code (Pro), the last state file of the group of a stage',
 			'field'    => 'the state of a stage: its unit, the signed hash, its tree, the files to check with the size and SHA-256 the bytes checked are bound to (Codex round 1, A3) and how far, ready or refused; only ready lets the swap take it (branch 5)',
 			'form'     => array(
 				'type'  => 'json',
@@ -932,7 +932,7 @@ final class AB_MCP_Store_Inputs {
 		/* -------- the run of the code and what it reads (Z8b branch 5) */
 		'plan.code'                => array(
 			'consumer' => 'code',
-			'source'   => 'AB_MCP_Sync_Code_Ops::item(), from the plan of the run (AB_MCP_Sync_Run::get())',
+			'source'   => 'item() of the operations of the code (Pro), from the plan of the run (AB_MCP_Sync_Run::get())',
 			'field'    => 'code of the plan of a run of the code: the packages of the environment of its report (the signed manifests), its packages of code, and each step of a unit: which unit, staged or swapped, made or replaced, its pair as planned, the unit of the staging site by its hash, whether its code runs here and whether the person released it (accept)',
 			'form'     => array(
 				'type'   => 'record',
@@ -958,7 +958,7 @@ final class AB_MCP_Store_Inputs {
 		),
 		'step.stage'               => array(
 			'consumer' => 'code',
-			'source'   => 'AB_MCP_Sync_Code_Ops::staged(), from the journal of a step that stages a unit (steps.parts)',
+			'source'   => 'staged() of the operations of the code (Pro), from the journal of a step that stages a unit (steps.parts)',
 			'field'    => 'the stage a step names: its unit, and the group, tree and hash of the stage in the protected store, where it came from and how large it is; what the check of the stage and the swap of the unit go on with',
 			'form'     => array(
 				'type'   => 'record',
@@ -984,7 +984,7 @@ final class AB_MCP_Store_Inputs {
 		),
 		'step.swap'                => array(
 			'consumer' => 'code',
-			'source'   => 'AB_MCP_Sync_Code_Swap::journal_of() (for back() and AB_MCP_Sync_Code_Ops::finding()), from the journal of a swap step (steps.parts), as rename_marked() wrote it',
+			'source'   => 'journal_of() of the swap of the code (Pro; for back() and finding() of the operations of the code), from the journal of a swap step (steps.parts), as rename_marked() wrote it',
 			'field'    => 'the swap a step names: its unit, when it began, its target, the old and the new version, and the main files that ran at its begin; what its way back moves',
 			'form'     => array(
 				'type'   => 'record',
@@ -1028,7 +1028,7 @@ final class AB_MCP_Store_Inputs {
 		),
 		'site.active_plugins'      => array(
 			'consumer' => 'code',
-			'source'   => 'AB_MCP_Sync_Code_Swap::active_plugins(), the row of the option active_plugins unpacked without classes',
+			'source'   => 'active_plugins() of the swap of the code (Pro), the row of the option active_plugins unpacked without classes',
 			'field'    => 'the main files of the plugins that run on this site: whether code of a unit runs (the release of its swap), and which of its main files run at the begin and at the end of a swap',
 			'form'     => array(
 				'type'  => 'map',
@@ -1043,7 +1043,7 @@ final class AB_MCP_Store_Inputs {
 		),
 		'site.theme'               => array(
 			'consumer' => 'code',
-			'source'   => 'AB_MCP_Sync_Code_Swap::theme(), the rows of the options stylesheet and template',
+			'source'   => 'theme() of the swap of the code (Pro), the rows of the options stylesheet and template',
 			'field'    => 'the theme that runs on this site and its parent: whether code of a theme runs',
 			'form'     => array(
 				'type'      => 'string',
@@ -1053,7 +1053,7 @@ final class AB_MCP_Store_Inputs {
 		),
 		'unit.version'             => array(
 			'consumer' => 'code',
-			'source'   => 'AB_MCP_Sync_Code_Ops::order(), the version of a unit on the staging site (its signed line) and on this site (its line of the report, its head)',
+			'source'   => 'order() of the operations of the code (Pro), the version of a unit on the staging site (its signed line) and on this site (its line of the report, its head)',
 			'field'    => 'a version as version_compare() is asked on it: whether the staging site has an older version than this site (no takeover goes down a version, E9)',
 			'form'     => array(
 				'type'      => 'string',
@@ -1065,7 +1065,7 @@ final class AB_MCP_Store_Inputs {
 		/* ------------------------------ the swap of a unit (Z8b branch 5) */
 		'swap.opcache'             => array(
 			'consumer' => 'code',
-			'source'   => 'AB_MCP_Sync_Code_Swap::invalidate(), the answer of AB_MCP_Own_Files::invalidate_opcache()',
+			'source'   => 'invalidate() of the swap of the code (Pro), the answer of AB_MCP_Own_Files::invalidate_opcache()',
 			'field'    => 'whether a PHP file was taken out of OPcache: only invalidated or not_active let a swap of running code go on (Z13)',
 			'form'     => array(
 				'type'      => 'string',
@@ -1076,7 +1076,7 @@ final class AB_MCP_Store_Inputs {
 		),
 		'swap.probe'               => array(
 			'consumer' => 'code',
-			'source'   => 'AB_MCP_Sync_Code_Swap::reached(), the answer of AB_MCP_Php_Probe::run() before a swap',
+			'source'   => 'reached() of the swap of the code (Pro), the answer of AB_MCP_Php_Probe::run() before a swap',
 			'field'    => 'the rows of the test requests, each with its target and result: which targets were reached before a swap (Z14)',
 			'form'     => array(
 				'type'   => 'record',
@@ -1121,7 +1121,7 @@ final class AB_MCP_Store_Inputs {
 		),
 		'swap.prepare'             => array(
 			'consumer' => 'code',
-			'source'   => 'AB_MCP_Sync_Code_Swap::prepare(), from its caller: the item of the step (AB_MCP_Sync_Code_Ops::item()), the stage of its journal (staged()) and the time of the call',
+			'source'   => 'prepare() of the swap of the code (Pro), from its caller: the item of the step (item() of the operations of the code), the stage of its journal (staged()) and the time of the call',
 			'field'    => 'what a swap is asked with: the run, the unit of the swap step, the packages of the environment of the report, the stage the journal of its stage step names, and when the swap has to be over (on the clock of the swap): whether prepare() takes any lock at all',
 			'form'     => array(
 				'type'   => 'record',
@@ -1141,7 +1141,7 @@ final class AB_MCP_Store_Inputs {
 		),
 		'read.until'               => array(
 			'consumer' => 'code',
-			'source'   => 'AB_MCP_Sync_Deadline::at(), from its caller: AB_MCP_Sync_Code_Swap::checked(), until less keep (R12)',
+			'source'   => 'AB_MCP_Sync_Deadline::at(), from its caller: checked() of the swap of the code (Pro), until less keep (R12)',
 			'field'    => 'the deadline of the readings of a swap after its test requests, a time of the clock of the budget (seconds, 0 or more): whether a reading of the stage and of the signed manifest takes its next step, or stops',
 			'form'     => array(
 				'type' => 'number',

@@ -276,7 +276,7 @@ final class DeadlineClock {
 	 */
 	private static function holders(): array {
 		$out = array();
-		foreach ( array( 'AB_MCP_Sync_Env', 'AB_MCP_Sync_Code_Swap', 'AB_MCP_Sync_Import' ) as $class ) {
+		foreach ( array( 'AB_MCP_Sync_Env', 'AB_MCP_Sync_Import' ) as $class ) {
 			if ( class_exists( $class, false ) ) {
 				$out[] = $class;
 			}

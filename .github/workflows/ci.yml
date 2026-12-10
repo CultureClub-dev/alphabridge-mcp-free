@@ -114,27 +114,43 @@ jobs:
       - name: Build the shippable tree and inspect it
         run: |
           set -e
-          git archive HEAD --prefix=alphabridge-mcp/ -o /tmp/plugin.tar
+          git archive HEAD --prefix=alphabridge-mcp/ -o "$RUNNER_TEMP/plugin.tar"
           echo "--- files that would ship ---"
-          tar -tf /tmp/plugin.tar
+          tar -tf "$RUNNER_TEMP/plugin.tar"
           echo "--- forbidden entries ---"
-          if tar -tf /tmp/plugin.tar | grep -E 'composer\.(json|lock)|phpunit|/tests/|/vendor/|/\.github/|\.gitattributes|\.distignore'; then
+          if tar -tf "$RUNNER_TEMP/plugin.tar" | grep -E 'composer\.(json|lock)|phpunit|/tests/|/vendor/|/\.github/|\.gitattributes|\.distignore'; then
             echo "FAIL: development files would reach the plugin directory"
             exit 1
           fi
           echo "none"
           # The two files WordPress.org needs must be there.
           for required in alphabridge-mcp/alphabridge-mcp.php alphabridge-mcp/readme.txt; do
-            tar -tf /tmp/plugin.tar | grep -qx "$required" || { echo "FAIL: $required missing"; exit 1; }
+            tar -tf "$RUNNER_TEMP/plugin.tar" | grep -qx "$required" || { echo "FAIL: $required missing"; exit 1; }
           done
           echo "readme.txt and the plugin file are present"
           # The bundled translations ship since 4.4.0. An export-ignore on
           # languages/ would leave the tests in the checkout green and still
           # strip them from every release, so each tracked file must be inside.
           for f in $(git ls-files languages); do
-            tar -tf /tmp/plugin.tar | grep -qx "alphabridge-mcp/$f" || { echo "FAIL: $f missing from the archive"; exit 1; }
+            tar -tf "$RUNNER_TEMP/plugin.tar" | grep -qx "alphabridge-mcp/$f" || { echo "FAIL: $f missing from the archive"; exit 1; }
           done
           echo "all $(git ls-files languages | wc -l | tr -d ' ') translation files are in the archive"
+          # Free ships no class of Pro: none of the eleven files that left
+          # includes/ with the move of Pro's kinds, and no PHP file declaring a
+          # writer but those of post and attachment or a class AB_MCP_Pro_*.
+          # The downloader of a package of code stays, and each of the nine
+          # locales ships with its .po and .mo.
+          for gone in includes/sync/class-sync-code-{kind,ops,package,plan,swap}.php \
+            includes/sync/class-sync-{css,menu,option,term,widget-area}-writer.php includes/sync/class-sync-shared-row.php; do
+            if tar -tf "$RUNNER_TEMP/plugin.tar" | grep -qx "alphabridge-mcp/$gone"; then echo "FAIL: $gone would ship"; exit 1; fi
+          done
+          mkdir "$RUNNER_TEMP/tree" && tar -xf "$RUNNER_TEMP/plugin.tar" -C "$RUNNER_TEMP/tree"
+          pro=$(grep -rniE --include='*.php' '^[[:space:]]*((abstract|final|readonly)[[:space:]]+)*class[[:space:]]+AB_MCP_(Sync_[A-Za-z0-9_]+_Writer|Pro_[A-Za-z0-9_]*)([^A-Za-z0-9_]|$)' "$RUNNER_TEMP/tree" | grep -viE 'class[[:space:]]+AB_MCP_Sync_(Post|Attachment)_Writer([^A-Za-z0-9_]|$)' || true)
+          if [ -n "$pro" ]; then echo "FAIL: a class of Pro would ship:"; echo "$pro"; exit 1; fi
+          for f in includes/sync/class-sync-code-stage.php $(for l in de_AT de_CH de_CH_informal de_DE de_DE_formal es_ES fr_FR it_IT pt_PT; do echo "languages/alphabridge-mcp-$l.po languages/alphabridge-mcp-$l.mo"; done); do
+            tar -tf "$RUNNER_TEMP/plugin.tar" | grep -qx "alphabridge-mcp/$f" || { echo "FAIL: $f missing from the archive"; exit 1; }
+          done
+          echo "no class of Pro ships; the downloader and the nine locales with .po and .mo are in the archive"
 
       # readme.txt is what WordPress.org serves from. Its Stable tag decides
       # which version users get, so it must never quietly drift ahead of a

@@ -96,6 +96,11 @@ if ( ! function_exists( 'update_term_meta' ) ) {
 if ( ! function_exists( 'wp_cache_delete' ) ) {
 	/** No object cache here: the read-back reads the store. */
 	function wp_cache_delete( $key, $group = '' ) {
+		// A test that sets the list gets the deletes (Zweig 7 of the move, the
+		// caches a subclass of the post writer names).
+		if ( isset( $GLOBALS['ab_test_cache_deletes'] ) && is_array( $GLOBALS['ab_test_cache_deletes'] ) ) {
+			$GLOBALS['ab_test_cache_deletes'][] = $group . ':' . $key;
+		}
 		return true;
 	}
 }

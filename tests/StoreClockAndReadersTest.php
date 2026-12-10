@@ -27,7 +27,7 @@ require_once __DIR__ . '/SourceScan.php';
 
 final class StoreClockAndReadersTest extends TestCase {
 
-	/** The files the time() guard reads (the touched files of branches 3 and 4 and the export). */
+	/** The files the time() guard reads (the touched files of branches 3 and 4 and the export; those of the code, which Pro holds, are guarded there). */
 	private const FILES = array(
 		'includes/class-protected-store.php',
 		'includes/class-shape.php',
@@ -39,12 +39,6 @@ final class StoreClockAndReadersTest extends TestCase {
 		'includes/sync/class-sync-schema.php',
 		'includes/sync/class-sync-export.php',
 		'includes/sync/class-sync-manifest.php',
-		'includes/sync/class-sync-code-stage.php',
-		'includes/sync/class-sync-code-package.php',
-		'includes/sync/class-sync-code-kind.php',
-		'includes/sync/class-sync-code-ops.php',
-		'includes/sync/class-sync-code-plan.php',
-		'includes/sync/class-sync-code-swap.php',
 		'includes/sync/class-sync-push.php',
 		'includes/sync/class-sync-deadline.php',
 		'includes/sync/class-sync-step.php',
@@ -87,18 +81,6 @@ final class StoreClockAndReadersTest extends TestCase {
 	 * ready; times across requests only through AB_MCP_Sync_Run::now().
 	 */
 	private const BUDGET = array(
-		'includes/sync/class-sync-code-stage.php'   => array(
-			'AB_MCP_Sync_Code_Stage::clock'     => 'the budget of complete() (CHECK_BUDGET) and of a reading of a unit (UNIT_BUDGET) within one call; checked: no finite number is unknown, the call ends, the stage stays checking',
-			'AB_MCP_Sync_Code_Stage_Calls::run' => 'the time limit of php -l within one call (LINT_TIMEOUT); an end of it is unavailable, never passed',
-		),
-		'includes/sync/class-sync-code-package.php' => array(),
-		'includes/sync/class-sync-code-kind.php'    => array(),
-		'includes/sync/class-sync-code-ops.php'     => array(),
-		'includes/sync/class-sync-code-plan.php'    => array(),
-		'includes/sync/class-sync-code-swap.php'    => array(
-			'AB_MCP_Sync_Code_Swap::clock'        => 'the budget of a swap within one call (prepare(): the time left, twice the test requests before and the reserve, E5 2), with its seam $clock for tests; checked: no finite number is unknown (code:clock), nothing is swapped',
-			'AB_MCP_Sync_Code_Swap::probe_before' => 'the deadline of the test requests before a swap (AB_MCP_Php_Probe::run(), until) from the time left of the same call less the reserve; never stored',
-		),
 		'includes/sync/class-sync-push.php'         => array(),
 		'includes/sync/class-sync-deadline.php'     => array(
 			'AB_MCP_Sync_Deadline::now' => 'the deadline of the readings of a swap within one call (R12 of branch 5: until − keep, the readings of the stage and of the signed manifest), on the clock of the budget of AB_MCP_Sync_Env, the swap\'s in the tests; checked: no finite number is unknown (ab_mcp_read_clock), the reading stops before its next step; never stored, and no validity of a package or proof of the store is decided by it',
@@ -158,27 +140,8 @@ final class StoreClockAndReadersTest extends TestCase {
 		'AB_MCP_Sync_Backup::has'               => array( array( 'backup.run' ), array( self::HAS ) ),
 		'AB_MCP_Sync_Engine::context'           => array( array( 'period.clock' ), array( self::RUN ) ),
 		'AB_MCP_Sync_Engine::restore_part'      => array( array( 'period.clock' ), array( self::RUN ) ),
-		'AB_MCP_Sync_Code_Ops::item'            => array( array( 'plan.code' ), array( self::UNIT ) ),
-		'AB_MCP_Sync_Code_Ops::order'           => array( array( 'unit.version' ), array( self::IT ), 'its one consumer is AB_MCP_Sync_Code_Plan::version_op(), on which unit() locks; the driver goes through it' ),
-		'AB_MCP_Sync_Code_Ops::run'             => array( array( 'runs.run_id' ), array( 'tests/SyncCodeOpsTest.php::testAStepOfARunNotOfItsFormOrWithFieldsNotReadStagesNothing' ), 'the run of a step is the row the call read under its lock (fresh()); a run_id not of its form refuses before anything is staged or swapped, the step stays planned' ),
-		'AB_MCP_Sync_Code_Ops::staged'          => array( array( 'step.stage' ), array( self::IT ) ),
-		'AB_MCP_Sync_Code_Package::index'      => array( array( 'code.index' ), array( self::IT ) ),
-		'AB_MCP_Sync_Code_Plan::of'             => array( array( 'plan.code' ), array( self::UNIT ), 'the plan made is read back in the form of its row before it is returned; a plan not of it makes no run (the same row item() reads at every step)' ),
-		'AB_MCP_Sync_Code_Swap::active_plugins' => array( array( 'site.active_plugins' ), array( self::IT ) ),
-		'AB_MCP_Sync_Code_Swap::theme'          => array( array( 'site.theme' ), array( self::IT ) ),
-		'AB_MCP_Sync_Code_Swap::invalidate'     => array( array( 'swap.opcache' ), array( self::UNIT ) ),
-		'AB_MCP_Sync_Code_Swap::reached'        => array( array( 'swap.probe' ), array( self::UNIT ) ),
-		'AB_MCP_Sync_Code_Swap::journal_of'     => array( array( 'step.swap' ), array( self::UNIT ) ),
-		'AB_MCP_Sync_Code_Swap::prepare'        => array( array( 'swap.prepare' ), array( self::UNIT ) ),
-		'AB_MCP_Sync_Code_Swap::rename_marked'  => array( array( 'period.clock' ), array(), 'the beginning of the swap (since, for the note of the replacement and the journal) from AB_MCP_Sync_Run::now(), which reads the clock and is driven there; the engine asks the same clock first (AB_MCP_Sync_Engine::context()), and one that gives no time here ends before the note with clock_unknown(), nothing written or moved (the fault ways of the swap, part D2)' ),
-		'AB_MCP_Sync_Code_Swap::swapped'        => array( array( 'period.clock' ), array(), 'whether the clock of the run gives a time, from AB_MCP_Sync_Run::now(), which reads the clock and is driven there, before the writes that prepare the swap in the protected store (Codex D4, finding 4); one that gives no time ends with clock_unknown(), nothing written or moved; rename_marked() reads it again for the time the swap begins (SyncCodeRunTest, the clock after prepare() and during the rights)' ),
-		'AB_MCP_Sync_Code_Swap::run'            => array( array( 'swap.prepare' ), array(), 'the same value prepare() reads first and refuses where it is not of its form (code:swap_args, driven there with every wrong form) before any lock is taken; run() takes from it only the early refusal of a unit made new, and a value not of its form goes on to that refusal of prepare()' ),
 		'AB_MCP_Sync_Deadline::at'              => array( array( 'read.until' ), array( self::UNIT ) ),
 		'AB_MCP_Change_Lock::held_elsewhere'    => array( array( 'swap.lock' ), array( self::IT ), 'its one consumer is the words of ab_mcp_change_busy: a time not of its form names no time; driven through take() in the integration (StoreInputsTest there)' ),
-		'AB_MCP_Sync_Code_Stage::from_org'      => array( array( 'stage.version' ), array( self::UNIT ) ),
-		'AB_MCP_Sync_Code_Stage::head_refusal'  => array( array( 'stage.head' ), array( self::UNIT ) ),
-		'AB_MCP_Sync_Code_Stage::state_of'      => array( array( 'stage.state' ), array( self::IT ) ),
-		'AB_MCP_Sync_Code_Stage::update_host'   => array( array( 'stage.update_uri' ), array( self::UNIT ) ),
 		'AB_MCP_Sync_Env::host_of_head'         => array( array( 'stage.update_head' ), array( self::UNIT ) ),
 		'AB_MCP_Sync_Export::discard_stale'     => array( array( 'period.clock' ), array( self::CLK ) ),
 		'AB_MCP_Sync_Manifest::clock'          => array( array( 'period.clock' ), array( 'tests/SyncManifestTest.php::testNoTimeOfTheClockSignsOrReadsAPackage' ) ),

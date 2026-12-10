@@ -3,7 +3,7 @@
  * The write side of the kind post (contract A of the plan of 01.11.2026;
  * Z8 branches 8 and 9, decisions 17, 19, 21, 23, 28, 30 and 31): what a step
  * of a run writes for one post or page, how it is backed up, read back and
- * put back. The kind term has its own (AB_MCP_Sync_Term_Writer) with the
+ * put back. The kind term has its own (in Pro) with the
  * same methods; the engine picks by the kind (AB_MCP_Sync_Engine::WRITERS).
  *
  * WHAT IS WRITTEN (TYPES, TAXONOMIES, CORE_META): a post or page (its row:
@@ -99,54 +99,34 @@ require_once dirname( __DIR__ ) . '/builders/class-builders.php';
 require_once dirname( __DIR__ ) . '/class-redactor.php';
 
 /**
- * Class AB_MCP_Sync_Post_Writer
+ * Class AB_MCP_Sync_Post_Writer: open for a subclass that writes the
+ * other core types of the kind post (Zweig 7 of the move; the hooks below).
  */
-final class AB_MCP_Sync_Post_Writer {
+class AB_MCP_Sync_Post_Writer {
 
 	/**
-	 * The post types this version writes: posts and pages (branches 8 and
-	 * 9) and the other core types of the kind post (branch 9b of Z8, the
-	 * decision of Thomas of 08.11.2026, «A: eigener Zweig 9b»; decision 25).
+	 * The post types this class writes: posts and pages (branches 8 and 9).
+	 * The other core types of the kind post (branch 9b) are written by a
+	 * subclass with types of its own (Zweig 7 of the move): the checks read
+	 * the types of the class the core asks (static::TYPES).
 	 */
-	const TYPES = array( 'post', 'page', 'wp_block', 'wp_template', 'wp_template_part', 'wp_global_styles', 'wp_navigation' );
+	const TYPES = array( 'post', 'page' );
 
 	/**
-	 * The types whose identity holds their theme (AB_MCP_Sync_Identity::
-	 * THEMED: the term of wp_theme): WordPress finds them by the name of the
-	 * active theme only (get_block_template(),
-	 * WP_Theme_JSON_Resolver::get_user_data_from_wp_global_styles(),
-	 * wp_filter_wp_template_unique_post_slug()), so they are written only
-	 * where that theme is the active one here (theme_refusal()).
+	 * The taxonomies this class writes the terms of: those of posts
+	 * (category, post_tag, post_format). A subclass adds those of its types
+	 * (static::TAXONOMIES; Zweig 7).
 	 */
-	const THEMED = AB_MCP_Sync_Identity::THEMED;
-
-	/**
-	 * The types any page of this site may show: a template, a template
-	 * part, the global styles, a navigation, a reusable block. After a
-	 * write the page cache of the whole site is emptied, not that of the
-	 * object (post_write()).
-	 */
-	const SITE_WIDE = array( 'wp_block', 'wp_template', 'wp_template_part', 'wp_global_styles', 'wp_navigation' );
-
-	/**
-	 * The taxonomies this version writes the terms of: those of posts
-	 * (category, post_tag, post_format), the pattern categories of a
-	 * reusable block, the theme of a themed type and the area of a
-	 * template part (branch 9b).
-	 */
-	const TAXONOMIES = array( 'category', 'post_tag', 'post_format', 'wp_pattern_category', 'wp_theme', 'wp_template_part_area' );
+	const TAXONOMIES = array( 'category', 'post_tag', 'post_format' );
 
 	/**
 	 * The taxonomies of IDENTITY_TAXONOMIES that WordPress reads by the
-	 * name of their term, not its slug: the theme
-	 * (_build_block_template_result_from_post() and the queries of the
-	 * templates and the global styles by the field name) and the area of a
-	 * template part (its name is the area). Written by the slug
-	 * (wp_set_object_terms() makes a missing term with the slug as its
-	 * name), so a term whose name is not its slug, on either side, waits
-	 * for its field rule (post:taxonomy_rule).
+	 * name of their term, not its slug: none of posts and pages. A
+	 * subclass names those of its types (static::NAMED_TAXONOMIES; Zweig 7),
+	 * written by the slug; a term whose name is not its slug, on either
+	 * side, waits for its field rule (post:taxonomy_rule).
 	 */
-	const NAMED_TAXONOMIES = array( 'wp_theme', 'wp_template_part_area' );
+	const NAMED_TAXONOMIES = array();
 
 	/**
 	 * The core meta keys with an API of their own (decision 28): the
@@ -162,10 +142,10 @@ final class AB_MCP_Sync_Post_Writer {
 	 * form names them by slug, AB_MCP_Sync_Db_Kind::terms_form()): compared
 	 * and written by their slug, not by a term id (the term may not exist
 	 * here yet; wp_set_object_terms() makes it; Codex round 1 of branch 8,
-	 * B6). The format of a post; the theme and the area of a template
-	 * (branch 9b).
+	 * B6). The format of a post; a subclass adds those of its types
+	 * (static::IDENTITY_TAXONOMIES; Zweig 7).
 	 */
-	const IDENTITY_TAXONOMIES = array( 'post_format', 'wp_theme', 'wp_template_part_area' );
+	const IDENTITY_TAXONOMIES = array( 'post_format' );
 
 	/** The statuses a target may have (the trash is a deletion, decision 22; auto-draft no content). */
 	const STATUSES = array( 'publish', 'future', 'draft', 'pending', 'private' );
@@ -181,15 +161,6 @@ final class AB_MCP_Sync_Post_Writer {
 	/** The rules a value before is composed by (value_rules); a value of other rules is not shown. */
 	const VALUE_RULES = 2;
 
-	/** Posts fallback_shown() reads at most; more is fail closed. */
-	const FALLBACK_POSTS = 200;
-
-	/** Levels of template parts and patterns fallback_shown() follows at most; deeper is fail closed. */
-	const FALLBACK_DEPTH = 16;
-
-	/** Contents fallback_shown() reads at most for one navigation; more is fail closed. */
-	const FALLBACK_STEPS = 2000;
-
 	/** Characters one value is shown with at most in value_before (before_value()). */
 	const VALUE_CHARS = 80;
 
@@ -201,6 +172,169 @@ final class AB_MCP_Sync_Post_Writer {
 
 	/** The columns of the row named where the row is no longer there to compare. */
 	const NAMED_COLUMNS = array( 'post_title', 'post_status', 'post_name', 'post_content' );
+
+	/* -------------------------------------------------------------- hooks */
+
+	// Four hooks of a subclass (Zweig 7 of the move): the core asks the
+	// class it registered for a type, and the checks and the caches of the
+	// types of a subclass go there. Empty in this class: no refusal, no
+	// effect. Each is asked at one place through static:: and its first
+	// refusal is the answer there; an answer outside the contract of its
+	// hook refuses there as well (hook_breach(), fail closed).
+
+	/**
+	 * The lock of the plan for an entry of a type of a subclass, as $lock
+	 * makes it, or null (asked by plan_lock() after the check of the types).
+	 *
+	 * @param array    $entry The entry of the report.
+	 * @param callable $lock  The lock of verdict(): reason, stage.
+	 * @return array|null
+	 */
+	protected static function type_plan_lock( array $entry, callable $lock ) {
+		unset( $entry, $lock );
+		return null;
+	}
+
+	/**
+	 * The refusal of a type of a subclass before the first part, or null
+	 * (asked by precheck() after the rights and the reading of the post).
+	 *
+	 * @param array      $prepared target_of().
+	 * @param int|null   $live_id  The post here, null for a new one.
+	 * @param array|null $live     Its row, null for a new one.
+	 * @param array|null $current  current(), null for a new one.
+	 * @return WP_Error|null
+	 */
+	protected static function type_precheck( array $prepared, $live_id, $live, $current ) {
+		unset( $prepared, $live_id, $live, $current );
+		return null;
+	}
+
+	/**
+	 * What the way back of the row leaves it in for a type of a subclass
+	 * (left or check_needed, with its note), or null (asked by restore_row()
+	 * before the row is put back).
+	 *
+	 * @param int   $live_id Post.
+	 * @param array $backup  The backed-up columns.
+	 * @param array $current current() of the post.
+	 * @return array{state:string,note:string}|null
+	 */
+	protected static function type_restore( $live_id, array $backup, array $current ) {
+		unset( $live_id, $backup, $current );
+		return null;
+	}
+
+	/**
+	 * What post_write() empties for a type of a subclass beyond the caches
+	 * of the post, and whether the page cache of the whole site goes.
+	 *
+	 * @param string|false $type The post type of the written post.
+	 * @return array{done:string[],whole:bool}
+	 */
+	protected static function type_post_write( $type ) {
+		unset( $type );
+		return array(
+			'done'  => array(),
+			'whole' => false,
+		);
+	}
+
+	/**
+	 * The one check of the answers of the four hooks of a subclass (fail
+	 * closed; Zweig 7 of the move, Codex round 7.1): null where the answer
+	 * keeps the contract of its hook, else the breach, as the data of the
+	 * refusal name it: the hook, the type of its answer and, for a state the
+	 * way back of the row does not leave it in, that state. Taken is the
+	 * contract alone: type_plan_lock() null or a lock as verdict() makes it
+	 * ($lock: its fields, their types, its entry); type_precheck() null or a
+	 * WP_Error; type_restore() null or a state that leaves the row (left,
+	 * check_needed) with its note, a text; type_post_write() what it emptied,
+	 * a list of strings, and whether the page cache of the whole site goes, a
+	 * bool. Any other answer refuses: plan_lock() locks, precheck() and
+	 * restore_row() refuse with post:lock_unread (hook_refusal()), and
+	 * post_write() empties the page cache of the whole site.
+	 *
+	 * @param string        $hook   The name of the hook.
+	 * @param mixed         $answer Its answer.
+	 * @param callable|null $lock   The lock of verdict(), for type_plan_lock().
+	 * @return array{name:string,answer:string,state?:string}|null
+	 */
+	private static function hook_breach( $hook, $answer, $lock = null ) {
+		$leaves = array( 'left', 'check_needed' );
+		if ( 'type_plan_lock' === $hook ) {
+			$locked = is_array( $answer ) && isset( $answer['locked'] ) && is_array( $answer['locked'] ) ? $answer['locked'] : array();
+			$kept   = null === $answer || ( null !== $lock && isset( $locked['reason'] ) && is_string( $locked['reason'] ) && array_key_exists( 'stage', $locked ) && ( null === $locked['stage'] || is_string( $locked['stage'] ) ) && $lock( $locked['reason'], $locked['stage'] ) === $answer );
+		} elseif ( 'type_precheck' === $hook ) {
+			$kept = null === $answer || is_wp_error( $answer );
+		} elseif ( 'type_restore' === $hook ) {
+			$kept = null === $answer || ( is_array( $answer ) && 2 === count( $answer ) && isset( $answer['state'], $answer['note'] ) && in_array( $answer['state'], $leaves, true ) && is_string( $answer['note'] ) && '' !== $answer['note'] );
+		} else {
+			$kept = 'type_post_write' === $hook && is_array( $answer ) && 2 === count( $answer ) && isset( $answer['done'], $answer['whole'] ) && is_array( $answer['done'] ) && array_values( $answer['done'] ) === $answer['done'] && array_filter( $answer['done'], 'is_string' ) === $answer['done'] && is_bool( $answer['whole'] );
+		}
+		if ( $kept ) {
+			return null;
+		}
+		$breach = array(
+			'name'   => (string) $hook,
+			'answer' => gettype( $answer ),
+		);
+		if ( 'type_restore' === $hook && is_array( $answer ) && isset( $answer['state'] ) && is_string( $answer['state'] ) && ! in_array( $answer['state'], $leaves, true ) ) {
+			$breach['state'] = $answer['state'];
+		}
+		return $breach;
+	}
+
+	/**
+	 * The answer of a hook of a subclass outside its contract, as a refusal
+	 * (fail closed; Zweig 7 of the move): the lock and the sentence of a lock
+	 * this version does not read (line_lock(), post:lock_unread). Its data,
+	 * not translated, name the breach (hook_breach()).
+	 *
+	 * @param array $breach hook_breach().
+	 * @return WP_Error
+	 */
+	private static function hook_refusal( array $breach ) {
+		$refusal      = self::line_lock( array( 'locks' => array( null ) ) );
+		$data         = (array) $refusal->get_error_data();
+		$data['hook'] = $breach;
+		return new WP_Error( $refusal->get_error_code(), $refusal->get_error_message(), $data );
+	}
+
+	/**
+	 * The one check of the types where this class writes, puts back or
+	 * empties outside the rules of the plan (Zweig 7 of the move, Z2; Codex
+	 * R3, R3-1): restore_row(), restore_part(), restore_right() and
+	 * post_write() ask it before the row, a part or the page cache
+	 * (restore_row() after current(), post_write() after the caches of the
+	 * post and its hook type_post_write()), as plan_lock() and target_of()
+	 * ask static::TYPES forward. Null where the post type of the backup and
+	 * that of the row here are each one of the class the core asks
+	 * (static::TYPES), else the sentence of the types plan_lock() locks
+	 * with (taken from plan_lock() itself, whose lock here gives the reason
+	 * back: one sentence, one place). Fail closed (R3-1): a type of the
+	 * backup that is no text of static::TYPES refuses, also one missing,
+	 * empty, a number or an array; of the row here only null is not asked
+	 * (the row is not there), any other value that is no text of
+	 * static::TYPES refuses (a type not read, too; restore_part() answers a
+	 * type not read with the error of the read of the post before). The
+	 * type attachment passes: the writer of the attachment of this plugin
+	 * calls restore_part(), restore_right() and post_write() of this class
+	 * directly (AB_MCP_Sync_Attachment_Writer) and checks its kind itself
+	 * forward only (target_of(), the write); Z2 concerns the types of Pro.
+	 *
+	 * @param array $backup The post types of the backup.
+	 * @param array $here   The post types of the row here, null where it is not there.
+	 * @return string|null
+	 */
+	private static function type_refusal( array $backup, array $here ) {
+		foreach ( array_merge( $backup, array_filter( $here, static fn( $type ) => null !== $type ) ) as $type ) {
+			if ( 'attachment' !== $type && ! in_array( $type, static::TYPES, true ) ) {
+				return (string) self::plan_lock( array( 'subtype' => is_scalar( $type ) ? (string) $type : '' ), false, static fn( $reason, $stage ) => $reason );
+			}
+		}
+		return null;
+	}
 
 	/* ------------------------------------------------------------ prepare */
 
@@ -215,25 +349,25 @@ final class AB_MCP_Sync_Post_Writer {
 	 */
 	public static function plan_lock( array $entry, $as_draft, callable $lock ) {
 		unset( $as_draft );
-		if ( ! in_array( (string) ( $entry['subtype'] ?? '' ), self::TYPES, true ) ) {
+		if ( ! in_array( (string) ( $entry['subtype'] ?? '' ), static::TYPES, true ) ) {
 			/* translators: 1: the post types the engine writes, separated by commas, 2: the post type of the entry. */
-			return $lock( sprintf( __( 'The engine of the kind post writes the types %1$s; the type %2$s waits for its field schema.', 'alphabridge-mcp' ), implode( ', ', self::TYPES ), (string) ( $entry['subtype'] ?? '' ) ), 'Z8d' );
+			return $lock( sprintf( __( 'The engine of the kind post writes the types %1$s; the type %2$s waits for its field schema.', 'alphabridge-mcp' ), implode( ', ', static::TYPES ), (string) ( $entry['subtype'] ?? '' ) ), 'Z8d' );
 		}
-		if ( in_array( (string) ( $entry['subtype'] ?? '' ), self::THEMED, true ) ) {
-			// A template, a template part or the global styles of a theme that
-			// is not the active one here (branch 9b): a staging site keeps the
-			// rows of every theme it tried, so the plan names them locked with
-			// the way (all leaves them out) rather than the check before the
-			// first write ending the run for them; the check and the boundary
-			// ask it again (AB_MCP_Sync_Post_Writer::theme_refusal()).
-			$theme = isset( $entry['staging']['identity']['theme'] ) && is_string( $entry['staging']['identity']['theme'] ) ? $entry['staging']['identity']['theme'] : '';
-			$other = self::inactive_theme_detail( (string) $entry['subtype'], (string) ( $entry['staging']['identity']['post_name'] ?? '' ), $theme );
-			if ( null !== $other ) {
-				$held = AB_MCP_Sync_Kinds::lock( 'post', 'theme_mismatch' );
-				return $lock( sprintf( '%1$s (post:theme_mismatch) %2$s', AB_MCP_Sync_Said::text( (string) $held['reason'] ), $other ), (string) $held['stage'] );
-			}
+		// The lock of a type of a subclass (type_plan_lock()): null, or a lock
+		// as verdict() makes it, which is the answer; any other answer locks
+		// as well (fail closed, hook_breach()), named by its hook.
+		$held = static::type_plan_lock( $entry, $lock );
+		$flaw = self::hook_breach( 'type_plan_lock', $held, $lock );
+		if ( null === $flaw ) {
+			return $held;
 		}
-		return null;
+		$refusal = self::hook_refusal( $flaw );
+		$data    = $refusal->get_error_data();
+		$held    = $lock( $refusal->get_error_message(), (string) $data['lock']['stage'] );
+		if ( is_array( $held ) && isset( $held['locked'] ) && is_array( $held['locked'] ) ) {
+			$held['locked']['hook'] = $flaw;
+		}
+		return $held;
 	}
 
 	/**
@@ -252,7 +386,7 @@ final class AB_MCP_Sync_Post_Writer {
 		// the template a page names; and the name of the object itself
 		// where another names it so.
 		$item['order_refs'] = self::order_refs( $line );
-		$item['order_name'] = self::order_name( $line );
+		$item['order_name'] = static::order_name( $line );
 		return $item;
 	}
 
@@ -290,7 +424,7 @@ final class AB_MCP_Sync_Post_Writer {
 				sprintf( __( 'Post type %s.', 'alphabridge-mcp' ), $type )
 			);
 		}
-		if ( ! in_array( $type, self::TYPES, true ) ) {
+		if ( ! in_array( $type, static::TYPES, true ) ) {
 			// A type of another kind (an attachment, a menu item, the
 			// additional CSS) is never written by the engine of the kind post
 			// (post:other_kind); since branch 9b every core type of the kind
@@ -448,7 +582,7 @@ final class AB_MCP_Sync_Post_Writer {
 		$terms = array();
 		foreach ( $line['content']['terms'] as $term ) {
 			$taxonomy = self::bytes( $term['taxonomy'] );
-			if ( ! in_array( $taxonomy, self::TAXONOMIES, true ) ) {
+			if ( ! in_array( $taxonomy, static::TAXONOMIES, true ) ) {
 				/* translators: %s: a taxonomy. */
 				return self::locked( 'post:taxonomy_rule', sprintf( __( 'Taxonomy %s.', 'alphabridge-mcp' ), $taxonomy ) );
 			}
@@ -464,11 +598,11 @@ final class AB_MCP_Sync_Post_Writer {
 				/* translators: 1: term slug, 2: taxonomy, 3: the number term_order holds. */
 				return self::locked( 'post:term_order', sprintf( __( 'The term %1$s of %2$s on the post of the staging site carries the term_order %3$d.', 'alphabridge-mcp' ), self::bytes( $term['slug'] ), $taxonomy, (int) $term['term_order'] ) );
 			}
-			if ( in_array( $taxonomy, self::IDENTITY_TAXONOMIES, true ) ) {
+			if ( in_array( $taxonomy, static::IDENTITY_TAXONOMIES, true ) ) {
 				// The theme and the area are read by the name of their term
 				// (NAMED_TAXONOMIES) and written by its slug: a term whose name
 				// is not its slug would read back as another theme or area here.
-				if ( in_array( $taxonomy, self::NAMED_TAXONOMIES, true ) && ( ! isset( $term['name'] ) || self::bytes( $term['name'] ) !== self::bytes( $term['slug'] ) ) ) {
+				if ( in_array( $taxonomy, static::NAMED_TAXONOMIES, true ) && ( ! isset( $term['name'] ) || self::bytes( $term['name'] ) !== self::bytes( $term['slug'] ) ) ) {
 					/* translators: 1: term slug, 2: taxonomy, 3: term name. */
 					return self::locked( 'post:taxonomy_rule', sprintf( __( 'The term %1$s of %2$s on the post of the staging site is named %3$s, and WordPress reads it by its name.', 'alphabridge-mcp' ), self::bytes( $term['slug'] ), $taxonomy, isset( $term['name'] ) ? self::bytes( $term['name'] ) : '(none)' ) );
 				}
@@ -523,7 +657,7 @@ final class AB_MCP_Sync_Post_Writer {
 		// (a custom template of the active theme, branch 9b): pending for the
 		// check before the first write, which cannot find it offered yet; the
 		// boundary asks the theme with the template made.
-		$template_pending = isset( $postarr['page_template'], $ctx['pending_named']['wp_template'] ) && is_array( $ctx['pending_named']['wp_template'] ) && isset( $ctx['pending_named']['wp_template'][ (string) $postarr['page_template'] ] );
+		$template_pending = isset( $postarr['page_template'], $ctx['pending_named'] ) && is_array( $ctx['pending_named'] ) && isset( $ctx['pending_named'][ 'template:' . (string) $postarr['page_template'] ] );
 		// The columns as WordPress stores them: the UTC date derived where
 		// it is missing on a post that is not floating (wp_insert_post()).
 		$columns = array_intersect_key( $postarr, array_flip( self::WRITTEN_COLUMNS ) );
@@ -609,40 +743,16 @@ final class AB_MCP_Sync_Post_Writer {
 				return $current;
 			}
 		}
-		// The other core types of the kind post (branch 9b): the theme of a
-		// template, a template part or the global styles is the active one
-		// here (theme_refusal()); the terms WordPress reads by their names
-		// carry their slugs as names here as well (named_refusal()); the
-		// custom CSS of the global styles keeps the rule of the site editor
-		// (css_refusal()); a navigation leaves the one WordPress shows in a
-		// navigation block without a menu of its own as it was
-		// (fallback_refusal()).
-		if ( in_array( $type, self::THEMED, true ) ) {
-			$refusal = self::theme_refusal( $prepared, is_array( $current ) ? $current : null );
-			if ( null !== $refusal ) {
-				return $refusal;
-			}
+		// The checks of a type of a subclass (type_precheck(); none of this
+		// class): the first refusal (a WP_Error) is the answer; any other
+		// answer than null refuses as well (fail closed, hook_breach()).
+		$refusal = static::type_precheck( $prepared, $live_id, $live, $current );
+		$flaw    = self::hook_breach( 'type_precheck', $refusal );
+		if ( null !== $flaw ) {
+			return self::hook_refusal( $flaw );
 		}
-		$refusal = self::named_refusal( $prepared );
 		if ( null !== $refusal ) {
 			return $refusal;
-		}
-		if ( 'wp_global_styles' === $type ) {
-			$refusal = self::css_refusal( (string) $prepared['postarr']['post_content'] );
-			if ( null !== $refusal ) {
-				return $refusal;
-			}
-		}
-		if ( 'wp_navigation' === $type ) {
-			$moved = self::fallback_refusal(
-				null === $live_id ? 0 : (int) $live_id,
-				is_array( $live ) && 'publish' === (string) $live['post_status'] ? (string) $live['post_date'] : null,
-				'publish' === $status ? (string) $prepared['columns']['post_date'] : null,
-				isset( $prepared['planned'] ) && is_array( $prepared['planned'] ) ? $prepared['planned'] : array()
-			);
-			if ( null !== $moved ) {
-				return self::locked( 'post:navigation_fallback', $moved );
-			}
 		}
 		// The meta by its field rule (decision 28; branch 9): of a post here,
 		// each key whose values differ between the target and this site (a
@@ -907,7 +1017,12 @@ final class AB_MCP_Sync_Post_Writer {
 	 * now, delete_post_meta where it holds fewer, each through map_meta_cap.
 	 * The terms of a taxonomy:
 	 * term_right() for the backed-up keys. True, or what the account may
-	 * not do, as a whole sentence («This account may not …»).
+	 * not do, as a whole sentence («This account may not …»). Before any
+	 * right, the types (type_refusal(); Z2): a post type of the backup or of
+	 * the post as read right before the part's turn that the class the core
+	 * asks does not write puts no part back, nor a backup without its type
+	 * or a row read without one (no row read: not asked); the answer is the
+	 * sentence of the types.
 	 *
 	 * @param string $part    Part (row, meta:<key>, terms:<taxonomy>).
 	 * @param int    $live_id Post.
@@ -916,8 +1031,12 @@ final class AB_MCP_Sync_Post_Writer {
 	 * @return true|string
 	 */
 	public static function restore_right( $part, $live_id, array $backup, array $now ) {
-		$part = (string) $part;
-		$id   = (int) $live_id;
+		$part    = (string) $part;
+		$id      = (int) $live_id;
+		$foreign = self::type_refusal( array( $backup['row']['post_type'] ?? null ), array( isset( $now['row'] ) ? ( $now['row']['post_type'] ?? false ) : null ) );
+		if ( null !== $foreign ) {
+			return $foreign;
+		}
 		if ( ! current_user_can( 'edit_post', $id ) ) {
 			return 'row' === $part
 				/* translators: %d: post ID. */
@@ -1005,7 +1124,7 @@ final class AB_MCP_Sync_Post_Writer {
 			return $held;
 		}
 		foreach ( $current['terms'] as $term ) {
-			if ( ! in_array( $term['taxonomy'], self::TAXONOMIES, true ) ) {
+			if ( ! in_array( $term['taxonomy'], static::TAXONOMIES, true ) ) {
 				/* translators: %s: a taxonomy. */
 				return self::locked( 'post:taxonomy_rule', sprintf( __( 'Taxonomy %s of the post on this site.', 'alphabridge-mcp' ), $term['taxonomy'] ) );
 			}
@@ -1377,594 +1496,6 @@ final class AB_MCP_Sync_Post_Writer {
 	/* --------------------------------------- the core types of branch 9b */
 
 	/**
-	 * Why a template, a template part or the global styles (THEMED) is not
-	 * written for the theme it belongs to, as a refusal, or null (branch 9b;
-	 * decision 25: their identity is type, theme and slug). WordPress finds
-	 * them by the name of the active theme only: get_block_template() and
-	 * render_block_core_template_part() by get_stylesheet() and the term of
-	 * wp_theme by its name, WP_Theme_JSON_Resolver::
-	 * get_user_data_from_wp_global_styles() likewise, and
-	 * wp_filter_wp_template_unique_post_slug() makes the slug of a new
-	 * template unique among the templates of the active theme
-	 * (wp-includes/theme-templates.php:63). So the theme of the object (its
-	 * identity, the slug of its term of wp_theme) has to be the active
-	 * stylesheet here, as get_stylesheet() gives it and as the option row
-	 * holds it (a filter that shows another theme in this request is no
-	 * active theme), the target names that one theme, and an object here
-	 * carries it as well. Fail closed, never rewritten into another theme:
-	 * where the two sites run other themes, a template of the one is no
-	 * template of the other (post:theme_mismatch, with the way).
-	 *
-	 * @param array      $prepared target_of().
-	 * @param array|null $current  current() of the object here; null for a new one.
-	 * @return WP_Error|null
-	 */
-	private static function theme_refusal( array $prepared, $current ) {
-		$theme = isset( $prepared['identity']['theme'] ) && is_string( $prepared['identity']['theme'] ) ? $prepared['identity']['theme'] : '';
-		$type  = (string) $prepared['type'];
-		$name  = (string) $prepared['postarr']['post_name'];
-		$other = self::inactive_theme_detail( $type, $name, $theme );
-		if ( null !== $other ) {
-			return self::locked( 'post:theme_mismatch', $other );
-		}
-		$targets = isset( $prepared['terms']['wp_theme'] ) ? $prepared['terms']['wp_theme'] : array();
-		if ( array( $theme ) !== array_values( $targets ) ) {
-			/* translators: 1: post type, 2: its slug, 3: the themes it names, separated by commas, 4: the one theme. */
-			return self::locked( 'post:theme_mismatch', sprintf( __( 'The %1$s %2$s of the staging site names the themes %3$s, not the one theme %4$s.', 'alphabridge-mcp' ), $type, $name, implode( ', ', array_map( 'strval', $targets ) ), $theme ) );
-		}
-		if ( is_array( $current ) && array( $theme ) !== self::term_keys( $current, 'wp_theme' ) ) {
-			/* translators: 1: post type, 2: its slug, 3: the themes it names, separated by commas, 4: the one theme. */
-			return self::locked( 'post:theme_mismatch', sprintf( __( 'The %1$s %2$s of this site names the themes %3$s, not the one theme %4$s.', 'alphabridge-mcp' ), $type, $name, implode( ', ', self::term_keys( $current, 'wp_theme' ) ), $theme ) );
-		}
-		return null;
-	}
-
-	/**
-	 * inactive_theme() for the refusal of the writer and the lock of the
-	 * plan (AB_MCP_Sync_Push::verdict()): the object and why its theme is not
-	 * the active one here, a whole sentence in the language of the site;
-	 * null where it is. The lock of the plan is a text for the person and
-	 * goes into no print of the plan (plan_hash and the state in
-	 * AB_MCP_Sync_Push hold the report hash, the selection, the objects and
-	 * the pairs, no lock).
-	 *
-	 * @param string $type  Post type.
-	 * @param string $name  Its slug.
-	 * @param string $theme The theme of the object.
-	 * @return string|null
-	 */
-	public static function inactive_theme_detail( $type, $name, $theme ) {
-		if ( null === self::inactive_theme( $theme ) ) {
-			return null;
-		}
-		if ( '' === (string) $theme ) {
-			/* translators: 1: post type, 2: its slug. */
-			return sprintf( __( 'The %1$s %2$s of the staging site belongs to no theme (no term of wp_theme).', 'alphabridge-mcp' ), $type, $name );
-		}
-		$active = (string) get_stylesheet();
-		$row    = AB_MCP_Sync_Rows::option( 'stylesheet' );
-		$stored = is_array( $row ) ? (string) $row['value'] : null;
-		if ( $active === $stored ) {
-			/* translators: 1: post type, 2: its slug, 3: its theme, 4: the active theme of this site. */
-			return sprintf( __( 'The %1$s %2$s belongs to the theme %3$s, and the active theme of this site is %4$s.', 'alphabridge-mcp' ), $type, $name, $theme, $active );
-		}
-		if ( null === $stored ) {
-			/* translators: 1: post type, 2: its slug, 3: its theme, 4: the active theme of this site. */
-			return sprintf( __( 'The %1$s %2$s belongs to the theme %3$s, and the active theme of this site is %4$s (the option holds none).', 'alphabridge-mcp' ), $type, $name, $theme, $active );
-		}
-		/* translators: 1: post type, 2: its slug, 3: its theme, 4: the active theme of this site, 5: the theme the option stylesheet holds. */
-		return sprintf( __( 'The %1$s %2$s belongs to the theme %3$s, and the active theme of this site is %4$s (the option holds %5$s).', 'alphabridge-mcp' ), $type, $name, $theme, $active, $stored );
-	}
-
-	/**
-	 * Why a theme is not the active one here, as the end of a sentence, or
-	 * null where it is (branch 9b): the active stylesheet as get_stylesheet()
-	 * gives it and as the option row holds it (a filter that shows another
-	 * theme in this request is no active theme). The one place theme_refusal()
-	 * and the plan (AB_MCP_Sync_Push::verdict()) ask it, through
-	 * inactive_theme_detail(), which says it to the person.
-	 *
-	 * @param string $theme The theme of an object (the slug of its term of wp_theme).
-	 * @return string|null
-	 */
-	public static function inactive_theme( $theme ) {
-		$theme  = (string) $theme;
-		$active = (string) get_stylesheet();
-		$row    = AB_MCP_Sync_Rows::option( 'stylesheet' );
-		$stored = is_array( $row ) ? (string) $row['value'] : null;
-		if ( '' === $theme ) {
-			return 'of the staging site belongs to no theme (no term of wp_theme)';
-		}
-		if ( $active !== $theme || $stored !== $theme ) {
-			return sprintf( 'belongs to the theme %1$s, and the active theme of this site is %2$s', $theme, $active === $stored ? $active : $active . ' (the option holds ' . ( null === $stored ? 'none' : $stored ) . ')' );
-		}
-		return null;
-	}
-
-	/**
-	 * Why a term WordPress reads by its name (NAMED_TAXONOMIES: the theme,
-	 * the area of a template part) would not read here as the target names
-	 * it, as a refusal, or null (branch 9b): the step writes it by its slug
-	 * (wp_set_object_terms() makes a missing term with the slug as its
-	 * name); a term of this site with that slug and another name would read
-	 * as another theme or area (post:taxonomy_rule). The staging side is
-	 * asked in target_of().
-	 *
-	 * @param array $prepared target_of().
-	 * @return WP_Error|null
-	 */
-	private static function named_refusal( array $prepared ) {
-		foreach ( self::NAMED_TAXONOMIES as $taxonomy ) {
-			foreach ( isset( $prepared['terms'][ $taxonomy ] ) ? $prepared['terms'][ $taxonomy ] : array() as $slug ) {
-				$found = get_term_by( 'slug', (string) $slug, $taxonomy );
-				if ( is_object( $found ) && isset( $found->name ) && (string) $found->name !== (string) $slug ) {
-					/* translators: 1: term slug, 2: taxonomy, 3: term name. */
-					return self::locked( 'post:taxonomy_rule', sprintf( __( 'The term %1$s of %2$s on this site is named %3$s, and WordPress reads it by its name.', 'alphabridge-mcp' ), (string) $slug, $taxonomy, (string) $found->name ) );
-				}
-			}
-		}
-		return null;
-	}
-
-	/**
-	 * Why the custom CSS of the global styles would not be saved by the site
-	 * editor, as a refusal, or null (branch 9b): every value of a key css in
-	 * the JSON (the CSS of the styles, of a block, of a variation) through
-	 * the rule of WP_REST_Global_Styles_Controller::validate_custom_css()
-	 * (css_markup()). The core asks it of the top level only; any other key
-	 * css is printed into a STYLE element as well, so it is asked of every
-	 * one (fail closed). A value of a key css that is no text is refused as
-	 * the core refuses it since 7.1.0. Content that is not empty and does not
-	 * decode to an array (no JSON, or deeper than json_decode() reads, or a
-	 * scalar) is refused as well, fail closed (Codex on f2af61f..ce9b7bf: it
-	 * went unasked): the core shows nothing of it, it raises a notice for a
-	 * JSON it cannot decode (WP_Theme_JSON_Resolver::get_user_data(),
-	 * wp-includes/class-wp-theme-json-resolver.php:552-575) and ignores
-	 * anything else (:581-589), and the site editor saves the styles as JSON
-	 * only; the check of the CSS cannot be made, so it refuses with its own
-	 * key and the way (the styles saved anew on the staging site). Empty
-	 * content holds nothing to ask.
-	 *
-	 * @param string $content post_content as written.
-	 * @return WP_Error|null
-	 */
-	public static function css_refusal( $content ) {
-		$content = (string) $content;
-		if ( '' === trim( $content ) ) {
-			return null;
-		}
-		$data = json_decode( $content, true );
-		if ( ! is_array( $data ) ) {
-			return self::locked( 'post:css_markup', self::json_refusal( json_last_error() ) );
-		}
-		return self::css_walk( $data, '', 0 );
-	}
-
-	/**
-	 * Why the global styles are no JSON object the check of their CSS reads,
-	 * by the code of json_last_error(), a whole sentence in the language of
-	 * the site; the message of PHP only for a code this list does not know.
-	 *
-	 * @param int $code json_last_error().
-	 * @return string
-	 */
-	private static function json_refusal( $code ) {
-		switch ( (int) $code ) {
-			case JSON_ERROR_NONE:
-				return __( 'The global styles are no JSON object the check of their CSS reads (a value that is no object).', 'alphabridge-mcp' );
-			case JSON_ERROR_DEPTH:
-				return __( 'The global styles are no JSON object the check of their CSS reads: they are nested deeper than the parser reads.', 'alphabridge-mcp' );
-			case JSON_ERROR_STATE_MISMATCH:
-			case JSON_ERROR_SYNTAX:
-				return __( 'The global styles are no JSON object the check of their CSS reads: their JSON is not well formed.', 'alphabridge-mcp' );
-			case JSON_ERROR_CTRL_CHAR:
-				return __( 'The global styles are no JSON object the check of their CSS reads: they hold a control character where JSON allows none.', 'alphabridge-mcp' );
-			case JSON_ERROR_UTF8:
-			case JSON_ERROR_UTF16:
-				return __( 'The global styles are no JSON object the check of their CSS reads: they hold characters that are not valid UTF-8 or UTF-16.', 'alphabridge-mcp' );
-			case JSON_ERROR_INVALID_PROPERTY_NAME:
-				return __( 'The global styles are no JSON object the check of their CSS reads: a key of them is not one PHP can hold.', 'alphabridge-mcp' );
-		}
-		/* translators: %s: the error of the JSON parser of PHP, a technical value (English). */
-		return sprintf( __( 'The global styles are no JSON object the check of their CSS reads (%s).', 'alphabridge-mcp' ), json_last_error_msg() );
-	}
-
-	/**
-	 * Every value of a key css in decoded JSON, each asked as the walk finds
-	 * it (css_refusal()); the path names the place in the refusal only.
-	 * GitHub Codex round 1 on free#139, P2: the values were first collected
-	 * by their path, and two values whose paths read alike (a key with a dot
-	 * in it: blocks.core/button beside blocks → core/button) kept only the
-	 * last, so a </style in the first was never asked. Deeper than it is read
-	 * is refused (fail closed).
-	 *
-	 * @param array  $data  Decoded JSON.
-	 * @param string $path  Where (dot separated, for the refusal).
-	 * @param int    $depth Depth reached.
-	 * @return WP_Error|null
-	 */
-	private static function css_walk( array $data, $path, $depth ) {
-		foreach ( $data as $key => $value ) {
-			$at = '' === $path ? (string) $key : $path . '.' . $key;
-			if ( 'css' === (string) $key ) {
-				if ( ! is_string( $value ) ) {
-					/* translators: %s: a path in the global styles (styles.css, …). */
-					return self::locked( 'post:css_markup', sprintf( __( 'The value of %s in the global styles is no text.', 'alphabridge-mcp' ), $at ) );
-				}
-				if ( self::css_markup( $value ) ) {
-					/* translators: %s: a path in the global styles (styles.css, …). */
-					return self::locked( 'post:css_markup', sprintf( __( 'The CSS of %s in the global styles holds </style or ends in a part of it.', 'alphabridge-mcp' ), $at ) );
-				}
-				continue;
-			}
-			if ( ! is_array( $value ) ) {
-				continue;
-			}
-			if ( $depth >= AB_MCP_Sync_Canon::MAX_DEPTH ) {
-				/* translators: %s: a path in the global styles (styles.css, …). */
-				return self::locked( 'post:css_markup', sprintf( __( 'The global styles nest deeper than they are read, at %s.', 'alphabridge-mcp' ), $at ) );
-			}
-			$held = self::css_walk( $value, $at, $depth + 1 );
-			if ( null !== $held ) {
-				return $held;
-			}
-		}
-		return null;
-	}
-
-	/**
-	 * Whether a text of CSS holds a closing tag of STYLE or ends in a part
-	 * of one: the rule of WP_REST_Global_Styles_Controller::
-	 * validate_custom_css() (wp-includes/rest-api/endpoints/
-	 * class-wp-rest-global-styles-controller.php:683-760), step for step (a
-	 * method of the controller the core keeps protected; the integration
-	 * suite holds the two alike): at each <, «</style» in any case, where
-	 * the text ends before its eighth character or that character is a
-	 * space, a slash or >.
-	 *
-	 * @param string $css CSS.
-	 * @return bool
-	 */
-	public static function css_markup( $css ) {
-		$css    = (string) $css;
-		$length = strlen( $css );
-		for ( $at = strcspn( $css, '<' ); $at < $length; $at += strcspn( $css, '<', ++$at ) ) {
-			$remaining = $length - $at;
-			if ( 0 === substr_compare( $css, '</style', $at, min( 7, $remaining ), true ) ) {
-				if ( $remaining < 8 ) {
-					return true;
-				}
-				if ( 1 === strspn( $css, " \t\f\r\n/>", $at + 7, 1 ) ) {
-					return true;
-				}
-			}
-		}
-		return false;
-	}
-
-	/**
-	 * Whether a navigation moves the one WordPress shows where a navigation
-	 * block has no menu of its own, as the reason, or null (branch 9b;
-	 * decision 21: a consequence of the core outside the object is allowed
-	 * only where it is known whole). Such a block shows the most recently
-	 * published navigation of the site (WP_Navigation_Fallback::
-	 * get_most_recently_published_navigation(): post_status publish,
-	 * orderby date DESC, wp-includes/class-wp-navigation-fallback.php:110-130);
-	 * where there is none, WordPress makes one as the page is shown
-	 * (get_fallback(), :70-101). A new navigation published after it, a date
-	 * moved past it, or a status that makes the object published or not
-	 * changes which navigation every such block shows, on pages the plan does
-	 * not name: refused where the one shown before and after the write
-	 * differ, or where the object would share the latest date with another
-	 * (the order of the core is then not told). A navigation that keeps its
-	 * place (a changed menu with its date) passes. Read from the rows.
-	 *
-	 * @param int         $id     The navigation here, 0 for a new one.
-	 * @param string|null $before Its post_date where it is published here now, else null.
-	 * @param string|null $after  Its post_date where it is published after the write, else null.
-	 * @return string|null
-	 */
-	public static function fallback_moves( $id, $before, $after ) {
-		global $wpdb;
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- the rows, as the order of the core reads them.
-		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT ID, post_date FROM {$wpdb->posts} WHERE post_type = 'wp_navigation' AND post_status = 'publish' AND ID != %d ORDER BY post_date DESC, ID DESC LIMIT 2", (int) $id ), ARRAY_A );
-		if ( '' !== (string) $wpdb->last_error || ! is_array( $rows ) ) {
-			return __( 'The navigations of this site could not be read for the one WordPress shows without a menu of its own.', 'alphabridge-mcp' );
-		}
-		$shown = static function ( $date ) use ( $rows ) {
-			$top = isset( $rows[0] ) ? $rows[0] : null;
-			if ( null !== $date ) {
-				if ( null === $top || strcmp( (string) $date, (string) $top['post_date'] ) > 0 ) {
-					return 'self';
-				}
-				if ( (string) $date === (string) $top['post_date'] ) {
-					return 'tie';
-				}
-			}
-			if ( null === $top ) {
-				return 'none';
-			}
-			if ( isset( $rows[1] ) && (string) $rows[1]['post_date'] === (string) $top['post_date'] ) {
-				return 'others';
-			}
-			return 'post ' . (int) $top['ID'];
-		};
-		$was = $shown( $before );
-		$is  = $shown( $after );
-		if ( 'tie' === $was || 'tie' === $is ) {
-			return __( 'The navigation would share the latest date of the published navigations of this site with another, and which of them WordPress shows in a navigation block without a menu of its own is not told.', 'alphabridge-mcp' );
-		}
-		if ( $was !== $is ) {
-			return self::fallback_sentence( $was, $is );
-		}
-		return null;
-	}
-
-	/**
-	 * Which navigation a navigation block without a menu of its own shows now
-	 * and after the write, as one whole sentence for each pair (no noun
-	 * phrase set into a sentence): self (this navigation), none (WordPress
-	 * would make one), others (one of two of the same date) or post <id>.
-	 *
-	 * @param string $was What it shows now.
-	 * @param string $is  What it would show after the write.
-	 * @return string
-	 */
-	private static function fallback_sentence( $was, $is ) {
-		$was_id = 0 === strpos( $was, 'post ' ) ? substr( $was, 5 ) : '';
-		$is_id  = 0 === strpos( $is, 'post ' ) ? substr( $is, 5 ) : '';
-		$was    = '' !== $was_id ? 'post' : $was;
-		$is     = '' !== $is_id ? 'post' : $is;
-		switch ( $was . '>' . $is ) {
-			case 'self>none':
-				return __( 'A navigation block without a menu of its own shows this navigation now and would show none (WordPress would make one as a page is shown) after the write.', 'alphabridge-mcp' );
-			case 'self>others':
-				return __( 'A navigation block without a menu of its own shows this navigation now and would show one of two navigations of the same date after the write.', 'alphabridge-mcp' );
-			case 'self>post':
-				/* translators: %s: post ID of a navigation. */
-				return sprintf( __( 'A navigation block without a menu of its own shows this navigation now and would show the navigation %s after the write.', 'alphabridge-mcp' ), $is_id );
-			case 'none>self':
-				return __( 'A navigation block without a menu of its own shows none (WordPress would make one as a page is shown) now and would show this navigation after the write.', 'alphabridge-mcp' );
-			case 'none>others':
-				return __( 'A navigation block without a menu of its own shows none (WordPress would make one as a page is shown) now and would show one of two navigations of the same date after the write.', 'alphabridge-mcp' );
-			case 'none>post':
-				/* translators: %s: post ID of a navigation. */
-				return sprintf( __( 'A navigation block without a menu of its own shows none (WordPress would make one as a page is shown) now and would show the navigation %s after the write.', 'alphabridge-mcp' ), $is_id );
-			case 'others>self':
-				return __( 'A navigation block without a menu of its own shows one of two navigations of the same date now and would show this navigation after the write.', 'alphabridge-mcp' );
-			case 'others>none':
-				return __( 'A navigation block without a menu of its own shows one of two navigations of the same date now and would show none (WordPress would make one as a page is shown) after the write.', 'alphabridge-mcp' );
-			case 'others>post':
-				/* translators: %s: post ID of a navigation. */
-				return sprintf( __( 'A navigation block without a menu of its own shows one of two navigations of the same date now and would show the navigation %s after the write.', 'alphabridge-mcp' ), $is_id );
-			case 'post>self':
-				/* translators: %s: post ID of a navigation. */
-				return sprintf( __( 'A navigation block without a menu of its own shows the navigation %s now and would show this navigation after the write.', 'alphabridge-mcp' ), $was_id );
-			case 'post>none':
-				/* translators: %s: post ID of a navigation. */
-				return sprintf( __( 'A navigation block without a menu of its own shows the navigation %s now and would show none (WordPress would make one as a page is shown) after the write.', 'alphabridge-mcp' ), $was_id );
-			case 'post>others':
-				/* translators: %s: post ID of a navigation. */
-				return sprintf( __( 'A navigation block without a menu of its own shows the navigation %s now and would show one of two navigations of the same date after the write.', 'alphabridge-mcp' ), $was_id );
-		}
-		/* translators: 1: post ID of the navigation shown now, 2: post ID of the one shown after the write. */
-		return sprintf( __( 'A navigation block without a menu of its own shows the navigation %1$s now and would show the navigation %2$s after the write.', 'alphabridge-mcp' ), $was_id, $is_id );
-	}
-
-	/**
-	 * Why a navigation is refused for the one a navigation block without a
-	 * menu of its own shows, or null (branch 9b; decision 21; Codex round 1
-	 * of branch 9b, B): only where it moves (fallback_moves()) and such a
-	 * block is shown on this site after the run (fallback_shown()). A
-	 * navigation every block of the site names by its ref, or that no
-	 * template or post shows, moves nothing visible and goes.
-	 *
-	 * @param int         $id      The navigation here, 0 for a new one.
-	 * @param string|null $before  Its post_date where it is published here now, else null.
-	 * @param string|null $after   Its post_date where it is published after the write, else null.
-	 * @param array       $planned The objects of the run (AB_MCP_Sync_Engine::planned()); none on the way back.
-	 * @return string|null
-	 */
-	public static function fallback_refusal( $id, $before, $after, array $planned ) {
-		$moved = self::fallback_moves( $id, $before, $after );
-		if ( null === $moved ) {
-			return null;
-		}
-		$shown = self::fallback_shown( $planned );
-		return null === $shown ? null : $moved . ' ' . $shown;
-	}
-
-	/**
-	 * Where this site shows a navigation block without a menu of its own
-	 * after the run, as a whole sentence, or null where it shows none (branch 9b):
-	 * a core/navigation block with neither ref nor navigationMenuId nor
-	 * blocks of its own (render_block_core_navigation(),
-	 * wp-includes/blocks/navigation.php:517-547: only then the fallback),
-	 * in what the site shows as the run leaves it:
-	 * - every template of the active theme (get_block_templates(): the rows
-	 *   here over the files of the theme, the templates of plugins), or the
-	 *   version the run writes where it writes one;
-	 * - the published, private or scheduled posts of a type with a page of
-	 *   its own, and the published reusable blocks (a post names one by its
-	 *   ref), whose content holds a navigation, a pattern, a reusable block
-	 *   or a template part: one bounded query (FALLBACK_POSTS; more is fail
-	 *   closed), or the version the run writes;
-	 * each with the template parts it names (as the run leaves them, a row,
-	 * or a file of the theme) and the patterns it names (the registry of
-	 * patterns), to a depth of FALLBACK_DEPTH and FALLBACK_STEPS contents
-	 * (deeper or more is fail closed). A block whose ref names a navigation
-	 * that is not published shows the fallback as well; it is not counted
-	 * (GRENZEN-INHALTE.md).
-	 *
-	 * @param array $planned The objects of the run: type, op, staging_ref, live_ref, theme, slug, status, content.
-	 * @return string|null
-	 */
-	public static function fallback_shown( array $planned ) {
-		global $wpdb;
-		$state = array(
-			'active' => (string) get_stylesheet(),
-			'parts'  => array(),
-			'seen'   => array(),
-			'steps'  => 0,
-		);
-		$templates = array();
-		$replaced  = array();
-		$posts     = array();
-		foreach ( $planned as $one ) {
-			if ( ! is_array( $one ) || ! isset( $one['type'], $one['content'] ) ) {
-				continue;
-			}
-			$name = (string) ( $one['theme'] ?? '' ) . '//' . (string) ( $one['slug'] ?? '' );
-			if ( 'wp_template_part' === $one['type'] ) {
-				$state['parts'][ $name ] = (string) $one['content'];
-			} elseif ( 'wp_template' === $one['type'] ) {
-				$templates[ $name ] = $one;
-			} else {
-				$posts[] = $one;
-			}
-			if ( isset( $one['live_ref'] ) && null !== $one['live_ref'] ) {
-				$replaced[ (int) $one['live_ref'] ] = true;
-			}
-		}
-		// The templates of the active theme as the run leaves them.
-		$found = get_block_templates( array(), 'wp_template' );
-		foreach ( is_array( $found ) ? $found : array() as $template ) {
-			if ( ! is_object( $template ) || isset( $templates[ (string) $template->theme . '//' . (string) $template->slug ] ) ) {
-				continue;
-			}
-			if ( self::shows_fallback( (string) $template->content, 0, $state ) ) {
-				/* translators: %s: a template ID (theme//slug). */
-				return sprintf( __( 'The template %s shows a navigation block without a menu of its own.', 'alphabridge-mcp' ), (string) $template->id );
-			}
-		}
-		foreach ( $templates as $name => $one ) {
-			if ( $state['active'] === (string) ( $one['theme'] ?? '' ) && self::shows_fallback( (string) $one['content'], 0, $state ) ) {
-				/* translators: %s: a template ID (theme//slug). */
-				return sprintf( __( 'The template %s the run writes shows a navigation block without a menu of its own.', 'alphabridge-mcp' ), $name );
-			}
-		}
-		// The posts that can show one, as the run leaves them.
-		$like = array();
-		foreach ( array( 'wp:navigation', 'wp:pattern', 'wp:block ', 'wp:template-part' ) as $mark ) {
-			$like[] = '%' . $wpdb->esc_like( $mark ) . '%';
-		}
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- the rows, bounded: the posts a navigation block can stand in.
-		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT ID, post_type, post_status, post_content FROM {$wpdb->posts} WHERE post_status IN ( 'publish', 'private', 'future' ) AND post_type NOT IN ( 'revision', 'wp_template', 'wp_template_part', 'wp_global_styles', 'wp_navigation', 'nav_menu_item', 'attachment' ) AND ( post_content LIKE %s OR post_content LIKE %s OR post_content LIKE %s OR post_content LIKE %s ) ORDER BY ID ASC LIMIT %d", $like[0], $like[1], $like[2], $like[3], self::FALLBACK_POSTS + 1 ), ARRAY_A );
-		if ( '' !== (string) $wpdb->last_error || ! is_array( $rows ) ) {
-			return __( 'The posts of this site could not be read for navigation blocks without a menu of their own.', 'alphabridge-mcp' );
-		}
-		if ( count( $rows ) > self::FALLBACK_POSTS ) {
-			/* translators: %d: the most posts the check reads. */
-			return sprintf( __( 'More than %d posts of this site hold navigation blocks, patterns, reusable blocks or template parts, more than this check reads.', 'alphabridge-mcp' ), self::FALLBACK_POSTS );
-		}
-		foreach ( $rows as $row ) {
-			if ( isset( $replaced[ (int) $row['ID'] ] ) || ! self::shows_pages( (string) $row['post_type'], (string) $row['post_status'] ) ) {
-				continue;
-			}
-			if ( self::shows_fallback( (string) $row['post_content'], 0, $state ) ) {
-				/* translators: 1: post type, 2: post ID. */
-				return sprintf( __( 'The %1$s %2$d shows a navigation block without a menu of its own.', 'alphabridge-mcp' ), (string) $row['post_type'], (int) $row['ID'] );
-			}
-		}
-		foreach ( $posts as $one ) {
-			if ( self::shows_pages( (string) $one['type'], (string) ( $one['status'] ?? '' ) ) && self::shows_fallback( (string) $one['content'], 0, $state ) ) {
-				/* translators: 1: post type, 2: post ID on the staging site. */
-				return sprintf( __( 'The %1$s %2$s of the staging site the run writes shows a navigation block without a menu of its own.', 'alphabridge-mcp' ), (string) $one['type'], (string) ( $one['staging_ref'] ?? '' ) );
-			}
-		}
-		return null;
-	}
-
-	/**
-	 * Whether a post of this type and status is shown: a published, private
-	 * or scheduled post of a type with a page of its own, or a published
-	 * reusable block (render_block_core_block() shows one only so,
-	 * wp-includes/blocks/block.php:27-44).
-	 *
-	 * @param string $type   Post type.
-	 * @param string $status Status.
-	 * @return bool
-	 */
-	private static function shows_pages( $type, $status ) {
-		if ( 'wp_block' === $type ) {
-			return 'publish' === $status;
-		}
-		return in_array( $status, array( 'publish', 'private', 'future' ), true ) && is_post_type_viewable( $type );
-	}
-
-	/**
-	 * Whether a content shows a navigation block without a menu of its own,
-	 * itself or through a template part or a pattern it names
-	 * (fallback_shown()); fail closed past FALLBACK_DEPTH or FALLBACK_STEPS.
-	 *
-	 * @param string $content Content.
-	 * @param int    $depth   Levels of parts and patterns above.
-	 * @param array  $state   active, parts (theme//slug => content the run writes), seen, steps.
-	 * @return bool
-	 */
-	private static function shows_fallback( $content, $depth, array &$state ) {
-		++$state['steps'];
-		if ( $depth > self::FALLBACK_DEPTH || $state['steps'] > self::FALLBACK_STEPS ) {
-			return true;
-		}
-		$content = (string) $content;
-		if ( false === strpos( $content, 'wp:' ) ) {
-			return false;
-		}
-		$parser = new WP_Block_Parser();
-		return self::blocks_show_fallback( $parser->parse( $content ), $depth, $state );
-	}
-
-	/**
-	 * The blocks of shows_fallback(), at any depth of inner blocks.
-	 *
-	 * @param array $blocks Parsed blocks.
-	 * @param int   $depth  Levels of parts and patterns above.
-	 * @param array $state  As shows_fallback().
-	 * @return bool
-	 */
-	private static function blocks_show_fallback( array $blocks, $depth, array &$state ) {
-		foreach ( $blocks as $block ) {
-			if ( ! is_array( $block ) ) {
-				continue;
-			}
-			$name  = isset( $block['blockName'] ) && is_string( $block['blockName'] ) ? $block['blockName'] : '';
-			$attrs = isset( $block['attrs'] ) && is_array( $block['attrs'] ) ? $block['attrs'] : array();
-			$inner = isset( $block['innerBlocks'] ) && is_array( $block['innerBlocks'] ) ? $block['innerBlocks'] : array();
-			if ( 'core/navigation' === $name && ! array_key_exists( 'ref', $attrs ) && ! array_key_exists( 'navigationMenuId', $attrs ) && array() === $inner ) {
-				return true;
-			}
-			if ( 'core/template-part' === $name && isset( $attrs['slug'] ) && is_string( $attrs['slug'] ) ) {
-				$theme = isset( $attrs['theme'] ) && is_string( $attrs['theme'] ) ? $attrs['theme'] : $state['active'];
-				$part  = $theme . '//' . $attrs['slug'];
-				if ( $theme === $state['active'] && ! isset( $state['seen'][ 'part:' . $part ] ) ) {
-					$state['seen'][ 'part:' . $part ] = true;
-					if ( isset( $state['parts'][ $part ] ) ) {
-						$text = $state['parts'][ $part ];
-					} else {
-						$found = get_block_template( $part, 'wp_template_part' );
-						$text  = is_object( $found ) && isset( $found->content ) ? (string) $found->content : '';
-					}
-					if ( self::shows_fallback( $text, $depth + 1, $state ) ) {
-						return true;
-					}
-				}
-			}
-			if ( 'core/pattern' === $name && isset( $attrs['slug'] ) && is_string( $attrs['slug'] ) && ! isset( $state['seen'][ 'pattern:' . $attrs['slug'] ] ) ) {
-				$state['seen'][ 'pattern:' . $attrs['slug'] ] = true;
-				$pattern = WP_Block_Patterns_Registry::get_instance()->get_registered( $attrs['slug'] );
-				if ( is_array( $pattern ) && isset( $pattern['content'] ) && self::shows_fallback( (string) $pattern['content'], $depth + 1, $state ) ) {
-					return true;
-				}
-			}
-			if ( array() !== $inner && self::blocks_show_fallback( $inner, $depth, $state ) ) {
-				return true;
-			}
-		}
-		return false;
-	}
-
-	/**
 	 * The template parts a content names (core/template-part, at any depth):
 	 * their slug and their theme (null where the block names none, then the
 	 * active theme, render_block_core_template_part(),
@@ -2132,19 +1663,16 @@ final class AB_MCP_Sync_Post_Writer {
 
 	/**
 	 * The name another object names this one by, for the order of the plan
-	 * (order_refs()), or null: a template part as part:theme//slug, a
-	 * template as template:slug, from its identity.
+	 * (order_refs()), or null: none of a post or a page. A subclass whose
+	 * types other objects name so (a template part as part:theme//slug, a
+	 * template as template:slug) gives it (Zweig 7; asked through static::).
 	 *
 	 * @param array $line The line of the package.
 	 * @return string|null
 	 */
 	public static function order_name( array $line ) {
-		$type = isset( $line['identity']['post_type'] ) ? (string) $line['identity']['post_type'] : '';
-		$slug = isset( $line['identity']['post_name'] ) && is_string( $line['identity']['post_name'] ) ? $line['identity']['post_name'] : '';
-		if ( 'wp_template_part' === $type ) {
-			return 'part:' . ( isset( $line['identity']['theme'] ) && is_string( $line['identity']['theme'] ) ? $line['identity']['theme'] : '' ) . '//' . $slug;
-		}
-		return 'wp_template' === $type ? 'template:' . $slug : null;
+		unset( $line );
+		return null;
 	}
 
 	/**
@@ -2160,7 +1688,7 @@ final class AB_MCP_Sync_Post_Writer {
 	 * active theme (get_block_file_template(), :70-71). Never rewritten.
 	 *
 	 * @param array[] $refs    part_refs().
-	 * @param array   $pending The objects the run creates by name: wp_template_part => theme//slug => true.
+	 * @param array   $pending The objects the run creates by name: part:theme//slug => true.
 	 * @return WP_Error|null
 	 */
 	private static function parts_refusal( array $refs, array $pending ) {
@@ -2175,7 +1703,7 @@ final class AB_MCP_Sync_Post_Writer {
 				/* translators: 1: template part (theme//slug), 2: the active theme. */
 				return self::locked( 'post:reference_unmapped', sprintf( __( 'The template part %1$s, of a theme that is not the active one here (%2$s), which shows nothing.', 'alphabridge-mcp' ), $name, $active ) );
 			}
-			if ( isset( $pending['wp_template_part'][ $name ] ) ) {
+			if ( isset( $pending[ 'part:' . $name ] ) ) {
 				continue;
 			}
 			$here = self::part_here( $theme, (string) $ref['slug'] );
@@ -2276,7 +1804,15 @@ final class AB_MCP_Sync_Post_Writer {
 	 * Put one part back from the backup of the step (decision 23): the row
 	 * through wp_update_post() (restore_row()), meta raw (restore_meta()),
 	 * the terms through wp_set_object_terms() (restore_terms()); each only
-	 * where what it holds is the hash decide() named.
+	 * where what it holds is the hash decide() named. First the types
+	 * (type_refusal(); Z2): a post type of the backup or of the post here
+	 * that the class the core asks does not write leaves the part, with the
+	 * sentence of the types, nothing put back; so does a backup without its
+	 * type; a post not here (false) is not asked. A type of the post here
+	 * that cannot be read (post_type_of() null) ends as the read of the post
+	 * ends (current()): with its error (the engine: unclear, «could not be
+	 * read … Try again»), nothing put back; where the post reads at once
+	 * again, the part is left with the sentence of the types (fail closed).
 	 *
 	 * @param string $name    The name of the part.
 	 * @param int    $live_id Post.
@@ -2286,7 +1822,19 @@ final class AB_MCP_Sync_Post_Writer {
 	 * @return array{state:string,note?:string}|WP_Error
 	 */
 	public static function restore_part( $name, $live_id, array $backup, $hash, $now ) {
-		$name = (string) $name;
+		$name    = (string) $name;
+		$here    = AB_MCP_Sync_Rows::post_type_of( (int) $live_id );
+		$foreign = self::type_refusal( array( $backup['row']['post_type'] ?? null ), array( false === $here ? null : ( $here ?? false ) ) );
+		$read    = null === $here ? self::current( (int) $live_id ) : null;
+		if ( is_wp_error( $read ) ) {
+			return $read;
+		}
+		if ( null !== $foreign ) {
+			return array(
+				'state' => 'left',
+				'note'  => $foreign,
+			);
+		}
 		if ( 'row' === $name ) {
 			return self::restore_row( $live_id, $backup['row'], self::row_hash( $backup['row'] ), (string) $hash, $now );
 		}
@@ -2507,7 +2055,7 @@ final class AB_MCP_Sync_Post_Writer {
 	 * @return array int[] or string[].
 	 */
 	public static function term_keys( array $current, $taxonomy ) {
-		$slugs = in_array( (string) $taxonomy, self::IDENTITY_TAXONOMIES, true );
+		$slugs = in_array( (string) $taxonomy, static::IDENTITY_TAXONOMIES, true );
 		$out   = array();
 		foreach ( $current['terms'] as $term ) {
 			if ( $term['taxonomy'] === (string) $taxonomy ) {
@@ -2534,7 +2082,7 @@ final class AB_MCP_Sync_Post_Writer {
 	 * @return string[]
 	 */
 	public static function term_entries( array $current, $taxonomy ) {
-		$slugs = in_array( (string) $taxonomy, self::IDENTITY_TAXONOMIES, true );
+		$slugs = in_array( (string) $taxonomy, static::IDENTITY_TAXONOMIES, true );
 		$out   = array();
 		foreach ( $current['terms'] as $term ) {
 			if ( $term['taxonomy'] !== (string) $taxonomy ) {
@@ -2556,7 +2104,7 @@ final class AB_MCP_Sync_Post_Writer {
 	 * @return array int[] or string[].
 	 */
 	public static function target_term_keys( $taxonomy, array $list ) {
-		$slugs = in_array( (string) $taxonomy, self::IDENTITY_TAXONOMIES, true );
+		$slugs = in_array( (string) $taxonomy, static::IDENTITY_TAXONOMIES, true );
 		$out   = array();
 		foreach ( $list as $term ) {
 			$out[] = $slugs ? (string) $term : (int) $term;
@@ -2734,7 +2282,7 @@ final class AB_MCP_Sync_Post_Writer {
 	 * @param string   $key     Key.
 	 * @param array    $values  The values to store (a text, or an array for a serialized one).
 	 * @param string[] $current The values stored now.
-	 * @param string   $type    The meta type: post, or term (AB_MCP_Sync_Term_Writer).
+	 * @param string   $type    The meta type: post, or term (the term writer in Pro).
 	 * @return true|WP_Error
 	 */
 	public static function write_meta( $live_id, $key, array $values, array $current, $type = 'post' ) {
@@ -2780,14 +2328,16 @@ final class AB_MCP_Sync_Post_Writer {
 
 	/**
 	 * After the writes of a step (decision 33, phase 7 of the object): the
-	 * caches of the post and its terms. A type any page may show (SITE_WIDE,
-	 * branch 9b: a template, a template part, the global styles, a
-	 * navigation, a reusable block) empties the page cache of the whole site,
-	 * not of the object, which has no page of its own; the global styles
-	 * empty the caches of theme.json as well (wp_clean_theme_json_cache(),
-	 * wp-includes/global-styles-and-settings.php:430-438: the group
-	 * theme_json, kept within a request only, wp-includes/load.php:928, and
-	 * the data of WP_Theme_JSON_Resolver). WordPress 7.1.3 keeps no
+	 * caches of the post and its terms (the taxonomies of the class the core
+	 * asks), then what the hook type_post_write() of that class empties for
+	 * its type (none in this class; a subclass whose types any page may show
+	 * empties the caches of theme.json and asks for the page cache of the
+	 * whole site, Zweig 7), then the page cache: of the whole site where the
+	 * hook asks for it, answers outside its contract (nothing of its answer
+	 * taken, hook_breach()), the type is not one of the class the core asks
+	 * (type_refusal(), Z2; as after such an answer) or the type cannot be
+	 * read, else of the post.
+	 * WordPress 7.1.3 keeps no
 	 * transient of the global styles (none named _wp_theme_json or alike);
 	 * the queries of templates and navigations follow the last change of the
 	 * posts, which clean_post_cache() sets.
@@ -2799,20 +2349,29 @@ final class AB_MCP_Sync_Post_Writer {
 		$type = AB_MCP_Sync_Rows::post_type_of( (int) $live_id );
 		clean_post_cache( (int) $live_id );
 		wp_cache_delete( (int) $live_id, 'post_meta' );
-		foreach ( self::TAXONOMIES as $taxonomy ) {
+		foreach ( static::TAXONOMIES as $taxonomy ) {
 			wp_cache_delete( (int) $live_id, $taxonomy . '_relationships' );
 		}
 		$done = array( 'post', 'post_meta', 'term_relationships' );
 		if ( class_exists( 'AB_MCP_Builder_Caches' ) ) {
 			$done = array_merge( $done, (array) AB_MCP_Builder_Caches::clear( (int) $live_id ) );
 		}
-		if ( 'wp_global_styles' === $type && function_exists( 'wp_clean_theme_json_cache' ) ) {
-			wp_clean_theme_json_cache();
-			$done[] = 'theme_json';
+		$extra = static::type_post_write( $type );
+		if ( null !== self::type_refusal( array(), array( false === $type ? null : ( $type ?? false ) ) ) || null !== self::hook_breach( 'type_post_write', $extra ) ) {
+			// A post type outside static::TYPES (type_refusal(); Z2) counts
+			// as an answer outside the contract.
+			// An answer outside the contract: every page, as a precaution.
+			$extra = array(
+				'done'  => array(),
+				'whole' => true,
+			);
 		}
+		$done = array_merge( $done, $extra['done'] );
 		if ( class_exists( 'AB_MCP_Page_Cache' ) ) {
-			// A type of the whole site, or one that cannot be read: every page.
-			$whole  = ! is_string( $type ) || in_array( $type, self::SITE_WIDE, true );
+			// A type of the whole site, an answer of the hook outside its
+			// contract, a type outside static::TYPES (type_refusal(); Z2), or
+			// a type that cannot be read: every page.
+			$whole  = ! is_string( $type ) || true === $extra['whole'];
 			$purged = $whole ? AB_MCP_Page_Cache::purge_site() : AB_MCP_Page_Cache::purge_posts( array( (int) $live_id ) );
 			if ( is_array( $purged ) ) {
 				$done[] = $whole ? 'page_cache_site' : 'page_cache';
@@ -2829,6 +2388,10 @@ final class AB_MCP_Sync_Post_Writer {
 	 * wp_update_post() with the backed-up columns and edit_date, after the
 	 * check of the status WordPress would store now (a backed-up future
 	 * whose date passed, or nearer than the lead, is left: «check needed»).
+	 * A post type of the backup or of the row here that the class the core
+	 * asks does not write, or a backup or row without its type
+	 * (type_refusal(); Z2), leaves the row, with the sentence of the types,
+	 * before its hash is asked.
 	 *
 	 * @param int    $live_id Post.
 	 * @param array  $backup  The backed-up columns.
@@ -2846,6 +2409,13 @@ final class AB_MCP_Sync_Post_Writer {
 			return array(
 				'state' => 'left',
 				'note'  => __( 'The post is no longer on this site.', 'alphabridge-mcp' ),
+			);
+		}
+		$foreign = self::type_refusal( array( $backup['post_type'] ?? null ), array( $current['row']['post_type'] ?? false ) );
+		if ( null !== $foreign ) {
+			return array(
+				'state' => 'left',
+				'note'  => $foreign,
 			);
 		}
 		$hash = self::row_hash( $current['row'] );
@@ -2878,44 +2448,18 @@ final class AB_MCP_Sync_Post_Writer {
 				'note'  => sprintf( __( 'Check needed: putting the page back to %s at the top level would make a menu of this site add it by itself (automatic page addition). Switch the automatic off under Appearance → Menus and plan the way back again, or set the status by hand in wp-admin.', 'alphabridge-mcp' ), $backup['post_status'] ),
 			);
 		}
-		// Putting a navigation back where that moves the one WordPress shows
-		// in a navigation block without a menu of its own, where a template or
-		// a post of this site shows such a block (decision 21, as forward;
-		// branch 9b): another navigation published since, or the row back to
-		// another date or status, would change every such block.
-		if ( 'wp_navigation' === $backup['post_type'] ) {
-			$moved = self::fallback_refusal(
-				(int) $live_id,
-				'publish' === $current['row']['post_status'] ? (string) $current['row']['post_date'] : null,
-				'publish' === $backup['post_status'] ? (string) $backup['post_date'] : null,
-				array()
-			);
-			if ( null !== $moved ) {
-				return array(
-					'state' => 'check_needed',
-					/* translators: %s: why, whole sentences in the language of the site. */
-					'note'  => sprintf( __( 'Check needed: putting the navigation back would change which navigation WordPress shows where a navigation block has no menu of its own. %s Set the navigation by hand in the site editor.', 'alphabridge-mcp' ), $moved ),
-				);
-			}
+		// The checks of the way back of a type of a subclass (type_restore();
+		// none of this class): what it leaves the row in (left or
+		// check_needed, and its note) is the answer; any other answer than
+		// null refuses (fail closed, hook_breach()), a state restored as well:
+		// only this method puts the row back.
+		$held = static::type_restore( $live_id, $backup, $current );
+		$flaw = self::hook_breach( 'type_restore', $held );
+		if ( null !== $flaw ) {
+			return self::hook_refusal( $flaw );
 		}
-		// The custom CSS of the global styles the row would put back keeps the
-		// rule of the site editor, as forward (css_refusal(); branch 9b, Codex
-		// round 1, A: the backup is written through wp_update_post(), past the
-		// check of the REST controller, and an account with unfiltered_html
-		// meets no kses). Refused, the row is left with its value before, as
-		// a part whose right the way back refuses.
-		if ( 'wp_global_styles' === $backup['post_type'] ) {
-			$held = self::css_refusal( (string) $backup['post_content'] );
-			if ( null !== $held ) {
-				$data = $held->get_error_data();
-				return array(
-					'state' => 'left',
-					'note'  => is_array( $data ) && isset( $data['lock']['at'] ) && '' !== (string) $data['lock']['at']
-						/* translators: %s: what the check of the CSS found, a whole sentence in the language of the site. */
-						? sprintf( __( 'Not put back: the backed-up global styles hold custom CSS the site editor refuses to save (post:css_markup). %s So the row is left as it is; its value before stands beside it (value_before). Set the styles by hand in the site editor.', 'alphabridge-mcp' ), (string) $data['lock']['at'] )
-						: __( 'Not put back: the backed-up global styles hold custom CSS the site editor refuses to save (post:css_markup), so the row is left as it is; its value before stands beside it (value_before). Set the styles by hand in the site editor.', 'alphabridge-mcp' ),
-				);
-			}
+		if ( null !== $held ) {
+			return $held;
 		}
 		// The theme is not asked on the way back, unlike forward
 		// (theme_refusal()): the row goes back to the same post, whose term of
@@ -2977,7 +2521,7 @@ final class AB_MCP_Sync_Post_Writer {
 	 * @param string   $key     Key.
 	 * @param string[] $backup  The values before the step, in order.
 	 * @param string   $written The hash of the values the step read back (the journal).
-	 * @param string   $type    The meta type: post, or term (AB_MCP_Sync_Term_Writer).
+	 * @param string   $type    The meta type: post, or term (the term writer in Pro).
 	 * @return array{state:string,note?:string}|WP_Error state restored, unchanged or left.
 	 */
 	public static function restore_meta( $live_id, $key, array $backup, $written, $type = 'post' ) {

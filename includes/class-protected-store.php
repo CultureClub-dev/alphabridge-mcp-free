@@ -1212,7 +1212,7 @@ final class AB_MCP_Protected_Store {
 	 * kept as the stop of the deadline (halt()): a reader under a deadline
 	 * never starts the decision and its self-check (proof()), which no
 	 * deadline interrupts. The caller decides it before its deadline
-	 * (AB_MCP_Sync_Code_Swap::checked()); the fresh admission (admitted())
+	 * (checked() of the swap of the code in Pro); the fresh admission (admitted())
 	 * stays.
 	 *
 	 * @param mixed|null $deadline Null, or a deadline.
@@ -1245,7 +1245,7 @@ final class AB_MCP_Protected_Store {
 	 * or the refusal: a sidecar that cannot be read, is not there or is not
 	 * an entry of its area whole (sidecar()) is an error of its own, never
 	 * left out as a group not listed (Z8b branch 5, K2: the stage reads the
-	 * run its group is bound to, AB_MCP_Sync_Code_Stage::complete()).
+	 * run its group is bound to, complete() of the stage of the code in Pro).
 	 *
 	 * With a deadline (R12 of Z8b branch 5; read_gate()) the way and the
 	 * sidecar only while it is not over, and its stop is the answer.

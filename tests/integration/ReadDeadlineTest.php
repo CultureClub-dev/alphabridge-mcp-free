@@ -5,53 +5,6 @@
  * so that the clock of the test reads every check (DeadlineClock as the
  * clock of the budget, of the swap and of the import, one clock):
  *
- * - AB_MCP_Sync_Code_Stage::signed() over a series of the environment B
- *   signs and A takes over through its import, built here: one package of
- *   two chunks (the only package) and two packages of two chunks each (the
- *   last package). In time the reading asks at exactly its gates (each gate
- *   with how often, and their order by its SHA-256, from a run in time and
- *   written down) and answers as without a deadline. The deadline over at
- *   any one gate (each gate by itself: the first, a middle and the last time
- *   the reading asks it; the search of the groups with its sidecars, the
- *   record, the files, the mark, each chunk read and inflated, each line, the
- *   list of held objects, then held_here(), names_held() and the putting
- *   together in signed()) stops the reading there: signed() answers with
- *   the stop in its full wording, by the same way up to that gate, without a
- *   reading of the clock and without a step of the store (a listing, a
- *   sidecar read) after it. The time running out while a sidecar is read
- *   stops the reading at the next gate; the clock unknown alike
- *   (ab_mcp_read_clock).
- * - The refusals of the readers in time stay what they are and are never
- *   the stop, and the stop is never one of them: a chunk that does not
- *   match its hash (ab_mcp_store_corrupt), a mark that does not read
- *   (ab_mcp_sync_import_incomplete), a chunk that is no gzip
- *   (ab_mcp_sync_import_unread), no list of held objects
- *   (ab_mcp_sync_import_held), a package no longer valid
- *   (ab_mcp_sync_manifest_expired); a value that is no deadline
- *   (ab_mcp_read_deadline, no reading of the clock); a store this request
- *   has not decided is not decided by a reading under a deadline
- *   (ab_mcp_store_undecided). Without a deadline each reading answers as
- *   with one in time.
- * - AB_MCP_Sync_Code_Stage::ready() over a stage built here (its group bound
- *   to a run, its tree put in, a state checking and a state ready): its
- *   files, the last state read and read in its form (the codec stops
- *   without encoding again), then foreign() with the sidecar of its
- *   group, each gate by itself as above; a stage not ready for the values
- *   asked (another hash, another run) is «not ready» (null) in time and
- *   the stop when late, never null. state() and foreign() are also read
- *   directly (they are private: through reflection), where the
- *   translations of state() (never unknown) and of entry() would speak.
- * - AB_MCP_Sync_Code_Swap::prepare() of a unit made new (its test requests
- *   answered through the seam of the swap): a store this request has not
- *   decided is decided before the deadline until − keep is made (the time
- *   running out while it is decided stops the swap at the first check of
- *   the deadline, before unchanged(), and nothing is read after it); in
- *   time the readings of the stage and of the signed manifest run under the
- *   one deadline (the gates of ready(), of tree() since part 2, and of
- *   signed()); over at the first,
- *   the last gate of ready() or of signed(), the swap answers with the stop
- *   in its full wording and the way of the swap, gives every lock back and
- *   reads nothing after it (no tree, no place, no device).
  * - The translations of what a reader below answered into a refusal of its
  *   own, each on its own level (at the entrance of signed() the report of
  *   the environment catches every stop of taken() first, so there they
@@ -99,6 +52,12 @@
  *   groups(), tree(), taken() and state() answer the stop in full
  *   (head_read() no head), never a refusal of the store or a fatal error.
  *
+ * The readings through the stage and the swap of the code, which Pro holds
+ * (signed(), ready(), state() and foreign() of the stage; heads(),
+ * not_down() and prepare() of the swap), with the cases of each data
+ * provider that read through them, are tested there (ReadDeadlineProTest;
+ * part 8.5b of the move).
+ *
  * need() and stage() read without a deadline: CodeStageTest.
  *
  * @package AlphaBridge_MCP
@@ -115,8 +74,6 @@ use AB_MCP_Protected_Store;
 use AB_MCP_Staging;
 use AB_MCP_Sync_Anchor;
 use AB_MCP_Sync_Canon;
-use AB_MCP_Sync_Code_Stage;
-use AB_MCP_Sync_Code_Swap;
 use AB_MCP_Sync_Deadline;
 use AB_MCP_Sync_Export;
 use AB_MCP_Sync_Import;
@@ -132,8 +89,6 @@ use RuntimeException;
 use WP_Error;
 
 require_once AB_MCP_DIR . 'includes/sync/class-sync-import.php';
-require_once AB_MCP_DIR . 'includes/sync/class-sync-code-stage.php';
-require_once AB_MCP_DIR . 'includes/sync/class-sync-code-swap.php';
 require_once AB_MCP_DIR . 'includes/sync/class-sync-deadline.php';
 require_once AB_MCP_DIR . 'includes/sync/class-sync-file-manifest.php';
 
@@ -160,146 +115,12 @@ final class ReadDeadlineTest extends TestCase {
 	/** The run the stage is bound to. */
 	private const RUN = 7;
 
-	/** What the swap answers after the stop of a reading (AB_MCP_Sync_Code_Swap::signed_stage(), read_deadline()), after its text. */
-	private const SWAP_TAIL = ' So the plugin ab-it-frist is not swapped. Call action=next again; where it keeps failing, abort the run (wp_site_push action=abort) and plan again.';
-
-	/** The refusal of a package this account cannot read here (AB_MCP_Sync_Import::taken()). */
-	private const TAKEN = 'This account can read no package %s taken over here over this connection. The reason can be that this account did not take it over here over this connection (a package belongs to the account and connection that began its takeover), that its takeover broke off at its beginning, that it was removed, or that it cannot be read here. Take it over: on the staging site, call wp_site_export with this package_id while that site still gives it, or make a new package there; then call wp_site_import_chunk here with the package_id, manifest and purpose that call gave, with report_hash for objects, media and code, and pass the chunks (fetch, or chunk and data from wp_site_export_chunk) until complete is true. A new package has a new id: a report, proposal or run that names the old id does not take the new one, so make that anew with the new id. If the missing package belongs to an environment series and staging can no longer return it by ID, export the environment again from its first package. Take over every package of that new series in order and use the complete new list in environment when rebuilding the proposal or report.';
-
 	/**
 	 * The gates of each reading in time (DeadlineClock): each gate with how
 	 * often the reading asks it, in the order it first asks it, from a run
 	 * in time and written down; ORDER holds the whole order.
 	 */
 	const COUNTS = array(
-		'single' => array(
-			'AB_MCP_Sync_Report::environment#1'    => 1,
-			'AB_MCP_Sync_Import::taken#1'          => 1,
-			'AB_MCP_Protected_Store::groups#1'     => 1,
-			'AB_MCP_Protected_Store::way#1'        => 16,
-			'AB_MCP_Protected_Store::way#2'        => 23,
-			'AB_MCP_Protected_Store::holds#1'      => 16,
-			'AB_MCP_Protected_Store::holds#2'      => 16,
-			'AB_MCP_Protected_Store::holds#3'      => 39,
-			'AB_MCP_Protected_Store::entries#1'    => 1,
-			'AB_MCP_Shape::items#1'                => 16,
-			'AB_MCP_Protected_Store::entries#2'    => 16,
-			'AB_MCP_Protected_Store::sidecar#1'    => 14,
-			'AB_MCP_Protected_Store_Calls::read#1' => 14,
-			'AB_MCP_Shape::decoded#1'              => 14,
-			'AB_MCP_Shape::decoded#2'              => 14,
-			'AB_MCP_Protected_Store::entries#3'    => 1,
-			'AB_MCP_Protected_Store::groups#2'     => 7,
-			'AB_MCP_Protected_Store::groups#3'     => 1,
-			'AB_MCP_Sync_Import::find#1'           => 1,
-			'AB_MCP_Protected_Store::files#1'      => 2,
-			'AB_MCP_Protected_Store::group#1'      => 7,
-			'AB_MCP_Protected_Store::files#2'      => 2,
-			'AB_MCP_Protected_Store::files#3'      => 14,
-			'AB_MCP_Protected_Store::files#4'      => 2,
-			'AB_MCP_Protected_Store::get#1'        => 5,
-			'AB_MCP_Protected_Store::get#2'        => 5,
-			'AB_MCP_Payload_File::read#1'          => 5,
-			'AB_MCP_Payload_File::read#2'          => 5,
-			'AB_MCP_Payload_File::read#3'          => 5,
-			'AB_MCP_Payload_File::read#4'          => 5,
-			'AB_MCP_Payload_File::read#5'          => 5,
-			'AB_MCP_Payload_File::read#6'          => 5,
-			'AB_MCP_Sync_Import::record#1'         => 1,
-			'AB_MCP_Sync_Import::record#2'         => 1,
-			'AB_MCP_Sync_Import::taken#2'          => 1,
-			'AB_MCP_Sync_Manifest::verify#1'       => 1,
-			'AB_MCP_Sync_Canon::prepared#3'        => 22,
-			'AB_MCP_Sync_Canon::prepared#2'        => 2,
-			'AB_MCP_Sync_Canon::encode#1'          => 1,
-			'AB_MCP_Sync_Manifest::shape#2'        => 2,
-			'AB_MCP_Sync_Manifest::verify#2'       => 1,
-			'AB_MCP_Sync_Manifest::verify#3'       => 1,
-			'AB_MCP_Sync_Import::inflate#1'        => 2,
-			'AB_MCP_Sync_Import::inflate#2'        => 2,
-			'AB_MCP_Sync_Import::inflate#3'        => 2,
-			'AB_MCP_Sync_Import::lines#1'          => 5,
-			'AB_MCP_Sync_Import::held_list#1'      => 5,
-			'AB_MCP_Sync_Import::held_list#2'      => 1,
-			'AB_MCP_Sync_Import::held_list#3'      => 1,
-			'AB_MCP_Sync_Import::taken#3'          => 1,
-			'AB_MCP_Sync_Env::held_here#1'         => 1,
-			'AB_MCP_Sync_Env::held_here#2'         => 1,
-			'AB_MCP_Sync_Env::held_here#3'         => 4,
-			'AB_MCP_Sync_Env::names_held#1'        => 4,
-			'AB_MCP_Sync_Env::names_held#2'        => 4,
-			'AB_MCP_Sync_Env::names_held#4'        => 2,
-			'AB_MCP_Sync_Env::names_held#3'        => 3,
-			'AB_MCP_Sync_Env::names_held#5'        => 1,
-			'AB_MCP_Sync_Report::environment#2'    => 1,
-			'AB_MCP_Sync_Code_Stage::signed#1'     => 4,
-			'AB_MCP_Sync_Code_Stage::signed#2'     => 3,
-			'AB_MCP_Sync_Code_Stage::signed#3'     => 1,
-		),
-		'two'    => array(
-			'AB_MCP_Sync_Report::environment#1'    => 2,
-			'AB_MCP_Sync_Import::taken#1'          => 2,
-			'AB_MCP_Protected_Store::groups#1'     => 2,
-			'AB_MCP_Protected_Store::way#1'        => 32,
-			'AB_MCP_Protected_Store::way#2'        => 46,
-			'AB_MCP_Protected_Store::holds#1'      => 32,
-			'AB_MCP_Protected_Store::holds#2'      => 32,
-			'AB_MCP_Protected_Store::holds#3'      => 78,
-			'AB_MCP_Protected_Store::entries#1'    => 2,
-			'AB_MCP_Shape::items#1'                => 32,
-			'AB_MCP_Protected_Store::entries#2'    => 32,
-			'AB_MCP_Protected_Store::sidecar#1'    => 28,
-			'AB_MCP_Protected_Store_Calls::read#1' => 28,
-			'AB_MCP_Shape::decoded#1'              => 28,
-			'AB_MCP_Shape::decoded#2'              => 28,
-			'AB_MCP_Protected_Store::entries#3'    => 2,
-			'AB_MCP_Protected_Store::groups#2'     => 14,
-			'AB_MCP_Protected_Store::groups#3'     => 2,
-			'AB_MCP_Sync_Import::find#1'           => 5,
-			'AB_MCP_Protected_Store::files#1'      => 4,
-			'AB_MCP_Protected_Store::group#1'      => 14,
-			'AB_MCP_Protected_Store::files#2'      => 4,
-			'AB_MCP_Protected_Store::files#3'      => 28,
-			'AB_MCP_Protected_Store::files#4'      => 4,
-			'AB_MCP_Protected_Store::get#1'        => 10,
-			'AB_MCP_Protected_Store::get#2'        => 10,
-			'AB_MCP_Payload_File::read#1'          => 10,
-			'AB_MCP_Payload_File::read#2'          => 10,
-			'AB_MCP_Payload_File::read#3'          => 10,
-			'AB_MCP_Payload_File::read#4'          => 10,
-			'AB_MCP_Payload_File::read#5'          => 10,
-			'AB_MCP_Payload_File::read#6'          => 10,
-			'AB_MCP_Sync_Import::record#1'         => 2,
-			'AB_MCP_Sync_Import::record#2'         => 2,
-			'AB_MCP_Sync_Import::taken#2'          => 2,
-			'AB_MCP_Sync_Manifest::verify#1'       => 2,
-			'AB_MCP_Sync_Canon::prepared#3'        => 44,
-			'AB_MCP_Sync_Canon::prepared#2'        => 4,
-			'AB_MCP_Sync_Canon::encode#1'          => 2,
-			'AB_MCP_Sync_Manifest::shape#2'        => 4,
-			'AB_MCP_Sync_Manifest::verify#2'       => 2,
-			'AB_MCP_Sync_Manifest::verify#3'       => 2,
-			'AB_MCP_Sync_Import::inflate#1'        => 4,
-			'AB_MCP_Sync_Import::inflate#2'        => 4,
-			'AB_MCP_Sync_Import::inflate#3'        => 4,
-			'AB_MCP_Sync_Import::lines#1'          => 8,
-			'AB_MCP_Sync_Import::held_list#1'      => 10,
-			'AB_MCP_Sync_Import::held_list#2'      => 2,
-			'AB_MCP_Sync_Import::held_list#3'      => 2,
-			'AB_MCP_Sync_Import::taken#3'          => 2,
-			'AB_MCP_Sync_Env::held_here#1'         => 2,
-			'AB_MCP_Sync_Env::held_here#3'         => 6,
-			'AB_MCP_Sync_Env::names_held#1'        => 6,
-			'AB_MCP_Sync_Env::names_held#2'        => 6,
-			'AB_MCP_Sync_Env::names_held#4'        => 2,
-			'AB_MCP_Sync_Env::names_held#3'        => 3,
-			'AB_MCP_Sync_Env::names_held#5'        => 2,
-			'AB_MCP_Sync_Env::held_here#2'         => 1,
-			'AB_MCP_Sync_Report::environment#2'    => 1,
-			'AB_MCP_Sync_Code_Stage::signed#1'     => 6,
-			'AB_MCP_Sync_Code_Stage::signed#2'     => 3,
-			'AB_MCP_Sync_Code_Stage::signed#3'     => 1,
-		),
 		'taken'  => array(
 			'AB_MCP_Sync_Import::taken#1'          => 1,
 			'AB_MCP_Protected_Store::groups#1'     => 1,
@@ -389,96 +210,13 @@ final class ReadDeadlineTest extends TestCase {
 			'AB_MCP_Payload_File::read#5'          => 1,
 			'AB_MCP_Payload_File::read#6'          => 1,
 		),
-		'ready'   => array(
-			'AB_MCP_Protected_Store::files#1'      => 1,
-			'AB_MCP_Protected_Store::way#1'        => 5,
-			'AB_MCP_Protected_Store::way#2'        => 7,
-			'AB_MCP_Protected_Store::holds#1'      => 5,
-			'AB_MCP_Protected_Store::holds#2'      => 5,
-			'AB_MCP_Protected_Store::holds#3'      => 12,
-			'AB_MCP_Protected_Store::group#1'      => 2,
-			'AB_MCP_Protected_Store::sidecar#1'    => 3,
-			'AB_MCP_Protected_Store_Calls::read#1' => 3,
-			'AB_MCP_Shape::decoded#1'              => 4,
-			'AB_MCP_Shape::decoded#2'              => 4,
-			'AB_MCP_Protected_Store::files#2'      => 1,
-			'AB_MCP_Protected_Store::files#3'      => 5,
-			'AB_MCP_Protected_Store::files#4'      => 1,
-			'AB_MCP_Sync_Code_Stage::state#1'      => 2,
-			'AB_MCP_Protected_Store::get#1'        => 1,
-			'AB_MCP_Protected_Store::get#2'        => 1,
-			'AB_MCP_Payload_File::read#1'          => 1,
-			'AB_MCP_Payload_File::read#2'          => 1,
-			'AB_MCP_Payload_File::read#3'          => 1,
-			'AB_MCP_Payload_File::read#4'          => 1,
-			'AB_MCP_Payload_File::read#5'          => 1,
-			'AB_MCP_Payload_File::read#6'          => 1,
-			'AB_MCP_Sync_Canon::revived#1'         => 24,
-			'AB_MCP_Sync_Canon::prepared#3'        => 22,
-			'AB_MCP_Sync_Canon::prepared#2'        => 2,
-			'AB_MCP_Sync_Canon::encode#1'          => 1,
-			'AB_MCP_Shape::fields#1'               => 22,
-			'AB_MCP_Shape::items#1'                => 2,
-			'AB_MCP_Sync_Code_Stage::state#2'      => 1,
-			'AB_MCP_Protected_Store::entry#1'      => 1,
-			'AB_MCP_Sync_Code_Stage::ready#1'      => 1,
-		),
-		'state'   => array(
-			'AB_MCP_Protected_Store::files#1'      => 1,
-			'AB_MCP_Protected_Store::way#1'        => 4,
-			'AB_MCP_Protected_Store::way#2'        => 6,
-			'AB_MCP_Protected_Store::holds#1'      => 4,
-			'AB_MCP_Protected_Store::holds#2'      => 4,
-			'AB_MCP_Protected_Store::holds#3'      => 10,
-			'AB_MCP_Protected_Store::group#1'      => 2,
-			'AB_MCP_Protected_Store::sidecar#1'    => 2,
-			'AB_MCP_Protected_Store_Calls::read#1' => 2,
-			'AB_MCP_Shape::decoded#1'              => 3,
-			'AB_MCP_Shape::decoded#2'              => 3,
-			'AB_MCP_Protected_Store::files#2'      => 1,
-			'AB_MCP_Protected_Store::files#3'      => 5,
-			'AB_MCP_Protected_Store::files#4'      => 1,
-			'AB_MCP_Sync_Code_Stage::state#1'      => 2,
-			'AB_MCP_Protected_Store::get#1'        => 1,
-			'AB_MCP_Protected_Store::get#2'        => 1,
-			'AB_MCP_Payload_File::read#1'          => 1,
-			'AB_MCP_Payload_File::read#2'          => 1,
-			'AB_MCP_Payload_File::read#3'          => 1,
-			'AB_MCP_Payload_File::read#4'          => 1,
-			'AB_MCP_Payload_File::read#5'          => 1,
-			'AB_MCP_Payload_File::read#6'          => 1,
-			'AB_MCP_Sync_Canon::revived#1'         => 24,
-			'AB_MCP_Sync_Canon::prepared#3'        => 22,
-			'AB_MCP_Sync_Canon::prepared#2'        => 2,
-			'AB_MCP_Sync_Canon::encode#1'          => 1,
-			'AB_MCP_Shape::fields#1'               => 22,
-			'AB_MCP_Shape::items#1'                => 2,
-			'AB_MCP_Sync_Code_Stage::state#2'      => 1,
-		),
-		'foreign' => array(
-			'AB_MCP_Protected_Store::entry#1'      => 1,
-			'AB_MCP_Protected_Store::way#1'        => 1,
-			'AB_MCP_Protected_Store::way#2'        => 1,
-			'AB_MCP_Protected_Store::holds#1'      => 1,
-			'AB_MCP_Protected_Store::holds#2'      => 1,
-			'AB_MCP_Protected_Store::holds#3'      => 2,
-			'AB_MCP_Protected_Store::sidecar#1'    => 1,
-			'AB_MCP_Protected_Store_Calls::read#1' => 1,
-			'AB_MCP_Shape::decoded#1'              => 1,
-			'AB_MCP_Shape::decoded#2'              => 1,
-		),
 	);
 
 	/** The SHA-256 of the gates of each reading in time, one gate a line, in order. */
 	const ORDER = array(
-		'single' => '550ba10e55e1a56cf8294a78c7eb3c046632a01eeface5148631ed76489006a6',
-		'two'    => '10747b6584af413d6cdb341d8955a40f4242f566901e3c2681643d72f3beff7e',
 		'taken'  => 'ce7acf5e3672b9cd18d6fb843211a8d4e0af7dad606ab6f19d9612a119566731',
 		'groups' => 'e0f0109592d06cdd4cf8f6be496cd246435ccd52dec4dee9d88dda8cde640fcb',
 		'get'    => 'f3fed0a80e9d7d5de73da6a2048d4e6ccdcc27b67913442a039c88f0dba84632',
-		'ready'   => 'f0a738e5e984c9f3cc7503653509ed2c3a2f724ff78c708efbf8f4f2c255d58d',
-		'state'   => 'a3ce36a95785b7c21528f590b321eaa59edaec96a8967658cd29094523a463e1',
-		'foreign' => 'e964828e02169f9d5521a78a7d938fbc790705b8d6c51c2bc6002fad93c582ca',
 	);
 
 	/** The name of the large tree (R12 part 2). */
@@ -602,39 +340,6 @@ final class ReadDeadlineTest extends TestCase {
 			'AB_MCP_Sync_Env::head_fields#1' => 2,
 			'AB_MCP_Sync_Env::head_read#5'   => 1,
 		),
-		'headlist'  => array(
-			'AB_MCP_Sync_Code_Swap::heads#1' => 5,
-			'AB_MCP_Sync_Code_Swap::heads#2' => 2,
-		),
-		'heads'     => array(
-			'AB_MCP_Sync_Code_Swap::heads#1'    => 5,
-			'AB_MCP_Sync_Code_Swap::heads#2'    => 2,
-			'AB_MCP_Sync_Env::head_read#1'      => 2,
-			'AB_MCP_Sync_Env::head_read#2'      => 2,
-			'AB_MCP_Sync_Env::head_read#3'      => 2,
-			'AB_MCP_Sync_Env::head_read#4'      => 2,
-			'AB_MCP_Sync_Env::head_fields#1'    => 4,
-			'AB_MCP_Sync_Env::head_read#5'      => 2,
-			'AB_MCP_Sync_Code_Swap::not_down#1' => 1,
-		),
-		'headfile'  => array(
-			'AB_MCP_Sync_Env::head_read#1'      => 1,
-			'AB_MCP_Sync_Env::head_read#2'      => 1,
-			'AB_MCP_Sync_Env::head_read#3'      => 1,
-			'AB_MCP_Sync_Env::head_read#4'      => 1,
-			'AB_MCP_Sync_Env::head_fields#1'    => 2,
-			'AB_MCP_Sync_Env::head_read#5'      => 1,
-			'AB_MCP_Sync_Code_Swap::not_down#1' => 1,
-		),
-		'headtheme' => array(
-			'AB_MCP_Sync_Env::head_read#1'      => 1,
-			'AB_MCP_Sync_Env::head_read#2'      => 1,
-			'AB_MCP_Sync_Env::head_read#3'      => 1,
-			'AB_MCP_Sync_Env::head_read#4'      => 1,
-			'AB_MCP_Sync_Env::head_fields#1'    => 2,
-			'AB_MCP_Sync_Env::head_read#5'      => 1,
-			'AB_MCP_Sync_Code_Swap::not_down#1' => 1,
-		),
 	);
 
 	/** The SHA-256 of the gates of each reading of R12 part 2 in time, as ORDER. */
@@ -643,10 +348,6 @@ final class ReadDeadlineTest extends TestCase {
 		'bigtree' => '18f481c2665b8d93891270d2d76ec6a79251f15e85efde28a612bbf32a2b95f3',
 		'unit'    => '6cea781d3d194e09327b54aa5da05ffad0345ea0de18a1064881fe93c0dfbaf5',
 		'headread'  => 'd03b07c38ae38e358fceba1ee72df72cb4713955283246866f9292183d4fa65a',
-		'headlist'  => '91b926dce8c3baa9b1b48ba0031d5c1bfd215ccfb0f64a89566daa9da78fff10',
-		'heads'     => '281b39554833adc4bdc88e550d9962006b6c828d423ea7f1d3390944a48afab2',
-		'headfile'  => 'be321f81bce6b1dc0bc551b636ca7c7cc9809703f777db2e48ea24ce9c9dd6b8',
-		'headtheme' => 'be321f81bce6b1dc0bc551b636ca7c7cc9809703f777db2e48ea24ce9c9dd6b8',
 	);
 
 	/** @var array<string,string[]> The series built once: name => package ids. */
@@ -719,14 +420,12 @@ final class ReadDeadlineTest extends TestCase {
 	}
 
 	protected function tearDown(): void {
-		AB_MCP_Sync_Code_Swap::release();
 		\AB_MCP_Change_Lock::release_all();
 		\AB_MCP_Update_Log::clear_running();
 		delete_option( 'auto_updater.lock' );
 		DeadlineClock::restore();
 		AB_MCP_Sync_Run::$clock = null;
 		AB_MCP_Test_Seam::restore_all();
-		AB_MCP_Sync_Code_Swap::forget();
 		AB_MCP_Protected_Store::forget();
 	}
 
@@ -893,53 +592,11 @@ final class ReadDeadlineTest extends TestCase {
 		if ( ! is_array( $tree ) ) {
 			throw new RuntimeException( 'No tree of the stage: ' . $tree->get_error_code() );
 		}
-		$state = array(
-			'format'  => AB_MCP_Sync_Code_Stage::STATE_FORMAT,
-			'unit'    => array(
-				'kind' => 'plugin',
-				'ref'  => self::UNIT,
-			),
-			'signed'  => $tree['hash'],
-			'tree'    => array(
-				'hash' => $tree['hash'],
-				'name' => self::UNIT,
-			),
-			'source'  => 'packages',
-			'state'   => AB_MCP_Sync_Code_Stage::CHECKING,
-			'seq'     => 1,
-			'todo'    => array(
-				array(
-					'path'   => 'ab-it-frist.php',
-					'size'   => $entries[0][1],
-					'sha256' => $entries[0][2],
-				),
-				array(
-					'path'   => 'inc/teil.php',
-					'size'   => $entries[1][1],
-					'sha256' => $entries[1][2],
-				),
-			),
-			'done'    => 0,
-			'lint'    => true,
-			'notes'   => array(),
-			'refusal' => null,
-		);
-		$write = new ReflectionMethod( AB_MCP_Sync_Code_Stage::class, 'write_state' );
-		if ( true !== $write->invoke( null, $gid, $state ) ) {
-			throw new RuntimeException( 'The state checking not written.' );
-		}
-		$state['state'] = AB_MCP_Sync_Code_Stage::READY;
-		$state['seq']   = 2;
-		$state['done']  = 2;
-		if ( true !== $write->invoke( null, $gid, $state ) ) {
-			throw new RuntimeException( 'The state ready not written.' );
-		}
 		return array(
 			'gid'     => $gid,
 			'hash'    => $tree['hash'],
 			'bytes'   => array_sum( array_column( $entries, 1 ) ),
 			'entries' => $entries,
-			'state'   => AB_MCP_Sync_Code_Stage::state_of( AB_MCP_Sync_Canon::encode( $state ) ),
 		);
 	}
 
@@ -1032,16 +689,6 @@ final class ReadDeadlineTest extends TestCase {
 			}
 		}
 		return $out;
-	}
-
-	/** The binding a step of RUN expects of the stage. */
-	private static function bound( int $run ): array {
-		return array(
-			'run_id' => $run,
-			'kind'   => 'plugin',
-			'ref'    => self::UNIT,
-			'signed' => self::$stage['hash'],
-		);
 	}
 
 	private static function page( int $seq, bool $last, string $walk ): array {
@@ -1343,16 +990,6 @@ final class ReadDeadlineTest extends TestCase {
 					return AB_MCP_Protected_Store::groups( 'in', $deadline );
 				case 'get':
 					return AB_MCP_Protected_Store::get( 'in', self::$chunk['gid'], AB_MCP_Sync_Export::chunk_name( 0 ), self::$chunk['sha256'], $deadline );
-				case 'ready':
-					return AB_MCP_Sync_Code_Stage::ready( self::$stage['gid'], self::UNIT, self::$stage['hash'], self::bound( self::RUN ), $deadline );
-				case 'ready_hash':
-					return AB_MCP_Sync_Code_Stage::ready( self::$stage['gid'], self::UNIT, str_repeat( '0', 64 ), self::bound( self::RUN ), $deadline );
-				case 'ready_foreign':
-					return AB_MCP_Sync_Code_Stage::ready( self::$stage['gid'], self::UNIT, self::$stage['hash'], self::bound( self::RUN + 1 ), $deadline );
-				case 'state':
-					return ( new ReflectionMethod( AB_MCP_Sync_Code_Stage::class, 'state' ) )->invoke( null, self::$stage['gid'], $deadline );
-				case 'foreign':
-					return ( new ReflectionMethod( AB_MCP_Sync_Code_Stage::class, 'foreign' ) )->invoke( null, self::$stage['gid'], self::$stage['state'], self::bound( self::RUN ), $deadline );
 				case 'tree':
 					return AB_MCP_Protected_Store::tree( 'stage', self::$stage['gid'], self::UNIT, self::$stage['hash'], $deadline );
 				case 'tree_other':
@@ -1365,14 +1002,7 @@ final class ReadDeadlineTest extends TestCase {
 					return \AB_MCP_Sync_File_Manifest::unit( dirname( self::$big['path'] ), basename( self::$big['path'] ), 'live', DeadlineClock::NOW + AB_MCP_Protected_Store::TREE_BUDGET, true, 'tree', $deadline );
 				case 'headread':
 					return \AB_MCP_Sync_Env::head_read( self::$heads['dir'] . '/ab-it-frist/ab-it-frist.php', array( 'Plugin Name', 'Version' ), $deadline );
-				case 'headlist':
-					return ( new ReflectionMethod( AB_MCP_Sync_Code_Swap::class, 'heads' ) )->invoke( null, 'plugin', self::$heads['dir'] . '/ab-it-frist', self::$heads['frist'], $deadline );
 			}
-			if ( isset( self::NOT_DOWN[ $series ] ) ) {
-				list( $kind, $ref, $place, $unit, $staging ) = self::NOT_DOWN[ $series ];
-				return ( new ReflectionMethod( AB_MCP_Sync_Code_Swap::class, 'not_down' ) )->invoke( null, $kind, $ref, self::$heads['dir'] . '/' . $place, self::$heads[ $unit ], $staging, $deadline );
-			}
-			return AB_MCP_Sync_Code_Stage::signed( self::$series[ $series ], 'plugin', self::UNIT, $deadline );
 		} finally {
 			AB_MCP_Test_Seam::restore_all();
 		}
@@ -1561,14 +1191,9 @@ final class ReadDeadlineTest extends TestCase {
 	/** @return array<string,array{string}> */
 	public static function series(): array {
 		return array(
-			'single' => array( 'single' ),
-			'two'    => array( 'two' ),
 			'taken'  => array( 'taken' ),
 			'groups' => array( 'groups' ),
 			'get'    => array( 'get' ),
-			'ready'  => array( 'ready' ),
-			'state'  => array( 'state' ),
-			'foreign' => array( 'foreign' ),
 		);
 	}
 
@@ -1630,10 +1255,6 @@ final class ReadDeadlineTest extends TestCase {
 			'taken(): the mark read, never incomplete'               => array( 'taken', 'AB_MCP_Payload_File::read#6', 1 ),
 			'lines(): the chunk inflated, never unread'              => array( 'taken', 'AB_MCP_Sync_Import::inflate#2', 0 ),
 			'verify(): the manifest spelt, never spelling'           => array( 'taken', 'AB_MCP_Sync_Canon::encode#1', 0 ),
-			'ready(): the state read, never not ready'               => array( 'ready', 'AB_MCP_Sync_Code_Stage::state#2', 0 ),
-			'ready(): the binding read, its stop passed on'          => array( 'ready', 'AB_MCP_Protected_Store::entry#1', 0 ),
-			'state(): the state read, never unknown'                 => array( 'state', 'AB_MCP_Payload_File::read#6', 0 ),
-			'entry(): the sidecar read, never not read whole'        => array( 'foreign', 'AB_MCP_Shape::decoded#2', 0 ),
 		);
 	}
 
@@ -1671,49 +1292,6 @@ final class ReadDeadlineTest extends TestCase {
 		self::assertStopped( $answer, $deadline, 'ab_mcp_read_clock', self::CLOCK_TEXT );
 	}
 
-	/** @return array<string,array{string,string}> */
-	public static function sidecars(): array {
-		$out = array();
-		foreach ( array( 'single', 'two', 'ready' ) as $series ) {
-			foreach ( array( 'first', 'last' ) as $which ) {
-				$out[ $series . ': the ' . $which . ' sidecar' ] = array( $series, $which );
-			}
-		}
-		return $out;
-	}
-
-	#[DataProvider( 'sidecars' )]
-	public function testTheTimeRunningOutWhileASidecarIsReadStopsTheSignedManifestAtItsNextGate( string $series, string $which ): void {
-		// Codex round 3 on the contract of locks, finding 7: the deadline
-		// runs out during the readings of the sidecars of the search of the
-		// groups; the reading stops before its next step.
-		$base     = $this->in_time( $series );
-		$reads    = self::steps_of( $base, 'read ' );
-		$nth      = 'first' === $which ? 1 : count( $reads );
-		$k        = $reads[ $nth - 1 ] + 1;
-		$clock    = DeadlineClock::in_time();
-		$deadline = DeadlineClock::deadline();
-		$answer   = $this->reading(
-			$series,
-			$clock,
-			$deadline,
-			array(
-				array(
-					'method' => 'read',
-					'nth'    => $nth,
-					'kind'   => 'before',
-					'before' => static function ( $method, $args ) use ( $clock ) {
-						$clock->step( $method . ' ' . basename( (string) $args[0] ) );
-						$clock->jump();
-					},
-				),
-			)
-		);
-		self::assertSame( array_slice( $base->gates, 0, $k ), $clock->gates, "Stopped at the gate after the read, reading $k: " . $base->gates[ $k - 1 ] );
-		self::assertSame( $base->until_gate( $k ), $clock->events, 'The sidecar read, then the gate, nothing after it.' );
-		self::assertStopped( $answer, $deadline, 'ab_mcp_read_late', self::LATE_TEXT );
-	}
-
 	/* ------------------------------------- signed(): the refusals of a reader */
 
 	/**
@@ -1748,109 +1326,6 @@ final class ReadDeadlineTest extends TestCase {
 		self::assertStopped( $answer, $deadline, 'ab_mcp_read_late', self::LATE_TEXT );
 	}
 
-	public function testAChunkThatDoesNotMatchItsHashIsCorruptInTimeAndTheStopWhenLateRightBeforeItsHash(): void {
-		$this->refusedInTimeAndStoppedWhenLate( 'corrupt', 'ab_mcp_store_corrupt', 'failed its check against its SHA-256', 'AB_MCP_Payload_File::read#5' );
-	}
-
-	public function testAMarkThatDoesNotReadIsIncompleteInTimeAndTheStopWhenLateRightBeforeItsHash(): void {
-		$this->refusedInTimeAndStoppedWhenLate( 'mark', 'ab_mcp_sync_import_incomplete', 'is not complete on this site yet', 'AB_MCP_Payload_File::read#5' );
-	}
-
-	public function testAChunkThatIsNoGzipIsUnreadInTimeAndTheStopWhenLateBeforeItsFirstPiece(): void {
-		$this->refusedInTimeAndStoppedWhenLate( 'unread', 'ab_mcp_sync_import_unread', 'does not unpack as it did when it was taken over', 'AB_MCP_Sync_Import::inflate#2' );
-	}
-
-	public function testNoListOfHeldObjectsIsHeldInTimeAndTheStopWhenLateBeforeItIsDecoded(): void {
-		$this->refusedInTimeAndStoppedWhenLate( 'held', 'ab_mcp_sync_import_held', 'does not read back', 'AB_MCP_Sync_Import::held_list#3' );
-	}
-
-	public function testAPackageThisSiteDoesNotHoldIsUnknownInTimeAndTheStopWhenLateAfterTheSearch(): void {
-		$this->refusedInTimeAndStoppedWhenLate( 'missing', 'ab_mcp_sync_import_unknown', sprintf( self::TAKEN, self::$series['missing'][0] ), 'AB_MCP_Sync_Import::find#2' );
-	}
-
-	public function testAPackageNoLongerValidIsExpiredInTimeAndTheStopWhenLateBeforeItsSignatureIsChecked(): void {
-		// The validity of a package keeps its own clock (AB_MCP_Sync_Run::now(),
-		// not the clock of the budget): a month on.
-		$now                    = time() + 30 * DAY_IN_SECONDS;
-		AB_MCP_Sync_Run::$clock = static function () use ( $now ) {
-			return $now;
-		};
-		$base     = DeadlineClock::in_time();
-		$deadline = DeadlineClock::deadline();
-		$answer   = $this->reading( 'single', $base, $deadline );
-		self::assertInstanceOf( WP_Error::class, $answer );
-		self::assertSame( 'ab_mcp_sync_manifest_expired', $answer->get_error_code(), $answer->get_error_message() );
-		self::assertNull( AB_MCP_Sync_Deadline::stop( $deadline ) );
-		self::assertSame( 'AB_MCP_Sync_Manifest::verify#2', end( $base->gates ), 'The last gate before the anchor, the signature and the validity.' );
-		$k        = count( $base->gates );
-		$clock    = DeadlineClock::late_from( $k );
-		$deadline = DeadlineClock::deadline();
-		$answer   = $this->reading( 'single', $clock, $deadline );
-		self::assertSame( $base->gates, $clock->gates );
-		self::assertStopped( $answer, $deadline, 'ab_mcp_read_late', self::LATE_TEXT );
-	}
-
-	public function testAValueThatIsNoDeadlineIsRefusedWithoutAReadingOfTheClockOrAStep(): void {
-		$made = AB_MCP_Sync_Deadline::at( -1 );
-		self::assertRefused( $made, 'ab_mcp_read_deadline', self::DEADLINE_TEXT, 'A time below 0 makes no deadline.' );
-		foreach ( array( DeadlineClock::UNTIL, 'soon', $made ) as $value ) {
-			$clock  = DeadlineClock::in_time();
-			$answer = $this->reading( 'single', $clock, $value );
-			self::assertRefused( $answer, 'ab_mcp_read_deadline', self::DEADLINE_TEXT, gettype( $value ) );
-			self::assertSame( array( array(), 0, array() ), array( $clock->gates, $clock->others, $clock->events ), 'No clock read, nothing of the store read: ' . gettype( $value ) );
-		}
-	}
-
-	public function testAStoreThisRequestHasNotDecidedIsNotDecidedByAReadingUnderADeadline(): void {
-		// Codex round 2 on this part, finding 2: a reader under a deadline
-		// never starts the decision of the store (its self-check), and says so.
-		$proof = new ReflectionProperty( AB_MCP_Protected_Store::class, 'proof' );
-		AB_MCP_Protected_Store::forget();
-		$clock    = DeadlineClock::in_time();
-		$deadline = DeadlineClock::deadline();
-		$answer   = $this->reading( 'single', $clock, $deadline );
-		self::assertStopped( $answer, $deadline, 'ab_mcp_store_undecided', self::UNDECIDED_TEXT );
-		self::assertNull( $proof->getValue(), 'The store not decided by the reading.' );
-		self::assertSame( array( 'AB_MCP_Sync_Report::environment#1', 'AB_MCP_Sync_Import::taken#1', 'AB_MCP_Protected_Store::groups#1' ), $clock->gates, 'Stopped at the gate of the first reader of the store, nothing of it read.' );
-		self::assertSame( $clock->gates, $clock->events );
-		// Without a deadline the reading decides it, as before.
-		self::assertSame( self::signed_answer(), $this->reading( 'single', DeadlineClock::in_time(), null ) );
-		self::assertNotNull( $proof->getValue() );
-	}
-
-	/* ---------------------------------------------- ready(): not ready, late */
-
-	/**
-	 * A stage ready() does not take for these values: «not ready» (null) in
-	 * time and without a deadline; the deadline over at its last gate: the
-	 * stop, never null.
-	 *
-	 * @param string $series Key of the reading.
-	 * @param string $last   The last gate before the answer.
-	 */
-	private function notReadyInTimeAndStoppedWhenLate( string $series, string $last ): void {
-		$base     = DeadlineClock::in_time();
-		$deadline = DeadlineClock::deadline();
-		self::assertNull( $this->reading( $series, $base, $deadline ), 'In time: not ready.' );
-		self::assertNull( AB_MCP_Sync_Deadline::stop( $deadline ) );
-		self::assertSame( $last, end( $base->gates ), 'The last gate before the answer.' );
-		self::assertNull( $this->reading( $series, DeadlineClock::in_time(), null ), 'Without a deadline: not ready.' );
-		$k        = count( $base->gates );
-		$clock    = DeadlineClock::late_from( $k );
-		$deadline = DeadlineClock::deadline();
-		$answer   = $this->reading( $series, $clock, $deadline );
-		self::assertSame( $base->gates, $clock->gates );
-		self::assertSame( $base->until_gate( $k ), $clock->events );
-		self::assertStopped( $answer, $deadline, 'ab_mcp_read_late', self::LATE_TEXT );
-	}
-
-	public function testAStageOfAnotherHashIsNotReadyInTimeAndTheStopWhenLateAfterItsState(): void {
-		$this->notReadyInTimeAndStoppedWhenLate( 'ready_hash', 'AB_MCP_Sync_Code_Stage::state#2' );
-	}
-
-	public function testAStageBoundToAnotherRunIsNotReadyInTimeAndTheStopWhenLateBeforeTheAnswer(): void {
-		$this->notReadyInTimeAndStoppedWhenLate( 'ready_foreign', 'AB_MCP_Sync_Code_Stage::ready#1' );
-	}
 
 	/* ------------------------------------ R12 part 2: the way of the tree */
 
@@ -2132,10 +1607,6 @@ final class ReadDeadlineTest extends TestCase {
 	public static function head_series(): array {
 		return array(
 			'headread'  => array( 'headread' ),
-			'headlist'  => array( 'headlist' ),
-			'heads'     => array( 'heads' ),
-			'headfile'  => array( 'headfile' ),
-			'headtheme' => array( 'headtheme' ),
 		);
 	}
 
@@ -2193,15 +1664,7 @@ final class ReadDeadlineTest extends TestCase {
 	 */
 	public static function head_translations(): array {
 		return array(
-			'not_down(): the entries of the unit, never decided on no files' => array( 'heads', 'AB_MCP_Sync_Code_Swap::heads#1', 0 ),
-			'not_down(): the names of the heads, never decided on no files'  => array( 'heads', 'AB_MCP_Sync_Code_Swap::heads#2', 1 ),
-			'not_down(): the first head, never version_unknown'              => array( 'heads', 'AB_MCP_Sync_Env::head_read#1', 0 ),
-			'not_down(): the head about to be read, never version_unknown'   => array( 'heads', 'AB_MCP_Sync_Env::head_read#4', 1 ),
-			'not_down(): a header of the main file, never version_unknown'   => array( 'heads', 'AB_MCP_Sync_Env::head_fields#1', 3 ),
-			'not_down(): the head read whole, never version_unknown'         => array( 'heads', 'AB_MCP_Sync_Env::head_read#5', 1 ),
-			'not_down(): before the versions are compared'                   => array( 'heads', 'AB_MCP_Sync_Code_Swap::not_down#1', 0 ),
 			'head_read(): a header, never a head that names nothing'         => array( 'headread', 'AB_MCP_Sync_Env::head_fields#1', 1 ),
-			'heads(): the names, no files'                                   => array( 'headlist', 'AB_MCP_Sync_Code_Swap::heads#2', 1 ),
 		);
 	}
 
@@ -2215,86 +1678,6 @@ final class ReadDeadlineTest extends TestCase {
 		$this->unknownAtAMiddleGate( $series );
 	}
 
-	/**
-	 * A unit not_down() refuses in time: the refusal (its code, never the
-	 * stop), its last gate before it; the deadline over at that gate, and at
-	 * the last time an earlier gate is asked ($before: the head about to be
-	 * read): the stop, never the refusal, by the same way and nothing after
-	 * it.
-	 *
-	 * @param string      $series Key of NOT_DOWN.
-	 * @param string      $code   The code of the refusal.
-	 * @param string      $text   A sentence of its message.
-	 * @param string      $last   The last gate before the refusal.
-	 * @param string|null $before An earlier gate, over at its last time too.
-	 */
-	private function refusedByNotDownInTimeAndStoppedWhenLate( string $series, string $code, string $text, string $last, ?string $before = null ): void {
-		$base     = DeadlineClock::in_time();
-		$deadline = DeadlineClock::deadline();
-		$answer   = $this->reading( $series, $base, $deadline );
-		self::assertInstanceOf( WP_Error::class, $answer, 'In time: refused, ' . gettype( $answer ) );
-		self::assertSame( $code, $answer->get_error_code(), $answer->get_error_message() );
-		self::assertStringContainsString( $text, $answer->get_error_message() );
-		self::assertNull( AB_MCP_Sync_Deadline::stop( $deadline ), 'A refusal of its own, no stop.' );
-		self::assertSame( $last, end( $base->gates ), 'The last gate before the refusal.' );
-		$at = array( count( $base->gates ) );
-		if ( null !== $before ) {
-			$at[] = self::place( $base->gates, $before, count( array_keys( $base->gates, $before, true ) ) - 1 );
-		}
-		foreach ( $at as $k ) {
-			$clock    = DeadlineClock::late_from( $k );
-			$deadline = DeadlineClock::deadline();
-			$answer   = $this->reading( $series, $clock, $deadline );
-			self::assertSame( array_slice( $base->gates, 0, $k ), $clock->gates, "The same way up to reading $k: " . $base->gates[ $k - 1 ] );
-			self::assertSame( $base->until_gate( $k ), $clock->events );
-			self::assertSame( 0, $clock->others );
-			self::assertHalted( $series, $answer, $deadline, 'ab_mcp_read_late', self::LATE_TEXT );
-		}
-	}
-
-	public function testNoHeadThatNamesAPluginIsAVersionNotKnownInTimeAndTheStopWhenLateBeforeTheVersionsAreCompared(): void {
-		$this->refusedByNotDownInTimeAndStoppedWhenLate( 'heads_none', 'code:version_unknown', 'could not be read from its head read whole', 'AB_MCP_Sync_Code_Swap::not_down#1' );
-	}
-
-	public function testNoPhpFileAtTheTopIsAVersionNotKnownInTimeAndTheStopWhenLateBeforeTheVersionsAreCompared(): void {
-		$this->refusedByNotDownInTimeAndStoppedWhenLate( 'heads_empty', 'code:version_unknown', 'could not be read from its head read whole', 'AB_MCP_Sync_Code_Swap::not_down#1' );
-	}
-
-	public function testAnOlderVersionOfTheStagingSiteIsADowngradeInTimeAndTheStopWhenLateBeforeTheVersionsAreCompared(): void {
-		$this->refusedByNotDownInTimeAndStoppedWhenLate( 'heads_down', 'code:downgrade', 'never goes down a version', 'AB_MCP_Sync_Code_Swap::not_down#1' );
-	}
-
-	public function testAHeadReadShorterThanItsFileIsAVersionNotKnownInTimeAndTheStopWhenLateBeforeItIsReadOrTheVersionsCompared(): void {
-		$this->refusedByNotDownInTimeAndStoppedWhenLate( 'heads_short', 'code:version_unknown', 'could not be read from its head read whole', 'AB_MCP_Sync_Code_Swap::not_down#1', 'AB_MCP_Sync_Env::head_read#4' );
-	}
-
-	public function testAHeadNotReadIsAVersionNotKnownInTimeAndTheStopWhenLateBeforeItIsReadOrTheVersionsCompared(): void {
-		$this->refusedByNotDownInTimeAndStoppedWhenLate( 'heads_unread', 'code:version_unknown', 'could not be read from its head read whole', 'AB_MCP_Sync_Code_Swap::not_down#1', 'AB_MCP_Sync_Env::head_read#4' );
-	}
-
-	public function testTheHeadsStoppedAreNoFilesAndNotDownPassesTheStopOnNeverDecidingOnTheEmptyList(): void {
-		// heads() over at its first gate: no files, its deadline holding the
-		// stop.
-		$clock    = DeadlineClock::late_from( 1 );
-		$deadline = DeadlineClock::deadline();
-		self::assertSame( array(), $this->reading( 'headlist', $clock, $deadline ), 'heads(): no files once it stopped.' );
-		self::assertRefused( AB_MCP_Sync_Deadline::stop( $deadline ), 'ab_mcp_read_late', self::LATE_TEXT, 'The stop of its deadline.' );
-		self::assertSame( array( 'AB_MCP_Sync_Code_Swap::heads#1' ), $clock->events );
-		// In time a unit without a PHP file at its top has no files either,
-		// and not_down() decides on them: the version is not known.
-		$clock = DeadlineClock::in_time();
-		$none  = $this->reading( 'heads_empty', $clock, DeadlineClock::deadline() );
-		self::assertSame( 'code:version_unknown', $none->get_error_code() );
-		self::assertNotContains( 'AB_MCP_Sync_Code_Swap::heads#2', $clock->gates, 'No name of a head: the list empty.' );
-		// The empty list of a stop: not_down() passes the stop on, never a
-		// version not known, and reads no head and asks no clock after it.
-		$clock    = DeadlineClock::late_from( 1 );
-		$deadline = DeadlineClock::deadline();
-		$answer   = $this->reading( 'heads', $clock, $deadline );
-		self::assertHalted( 'heads', $answer, $deadline, 'ab_mcp_read_late', self::LATE_TEXT );
-		self::assertSame( array( array( 'AB_MCP_Sync_Code_Swap::heads#1' ), 0 ), array( $clock->events, $clock->others ), 'Nothing after the stop: no head read, no clock asked.' );
-	}
-
 	public function testAValueThatIsNoDeadlineGivesNoHeadWithoutAReadingOfTheClockOrAStep(): void {
 		$made = AB_MCP_Sync_Deadline::at( -1 );
 		foreach ( array( DeadlineClock::UNTIL, 'soon', $made ) as $value ) {
@@ -2304,377 +1687,7 @@ final class ReadDeadlineTest extends TestCase {
 		}
 	}
 
-	/* ------------------------------------------------------- prepare() */
 
-	/** What prepare() is asked with for the swap of the unit, made new from the stage: its run, unit, the series single and a time limit on the clock of the test. */
-	private static function swap_args(): array {
-		return array(
-			'run_id' => self::RUN,
-			'unit'   => array(
-				'seq'          => 3,
-				'op'           => 'swap',
-				'stage_seq'    => 2,
-				'n'            => 1,
-				'kind'         => 'plugin',
-				'ref'          => self::UNIT,
-				'unit_op'      => 'create',
-				'pair_id'      => null,
-				'pair_hash'    => null,
-				'staging_hash' => self::$stage['hash'],
-				'version'      => array(
-					'staging' => '1.2.0',
-					'live'    => null,
-				),
-				'runs'         => false,
-				'accept'       => false,
-			),
-			'env'    => self::$series['single'],
-			'stage'  => array(
-				'gid'    => self::$stage['gid'],
-				'name'   => self::UNIT,
-				'hash'   => self::$stage['hash'],
-				'source' => 'packages',
-				'files'  => 3,
-				'bytes'  => self::$stage['bytes'],
-			),
-			'until'  => DeadlineClock::NOW + 120.0,
-		);
-	}
-
-	/**
-	 * prepare() of the swap with this clock: the test requests answered
-	 * through the seam of the swap, its reads of the place, of AlphaBridge
-	 * itself and of the devices kept as steps (swap …), the steps of the
-	 * store as in reading(), and the decision of the store (decide(), seen
-	 * through the filter query of its reading of the option) kept as a step;
-	 * $jump: the time runs out there. Every lock of a swap that answered is
-	 * given back.
-	 *
-	 * Each head read (R12 part 2: a unit there) is kept as a step too
-	 * (head …).
-	 *
-	 * @param DeadlineClock $clock The clock.
-	 * @param bool          $jump  Whether the time runs out while the store is decided.
-	 * @param int|null      $others Set: the readings of the clock that are no deadline's, when the store was decided.
-	 * @param array|null    $swap  What prepare() is asked with (with_live()); null: swap_args().
-	 * @return mixed
-	 */
-	private function prepared( DeadlineClock $clock, bool $jump = false, ?int &$others = null, ?array $swap = null ) {
-		$clock->install();
-		self::watch( $clock );
-		$step = static function ( $method, $args ) use ( $clock ) {
-			$clock->step( 'swap ' . $method );
-		};
-		$faults = array(
-			array(
-				'method' => 'probe',
-				'kind'   => 'return',
-				'value'  => array(
-					'targets' => array(
-						array(
-							'target' => 'home',
-							'result' => 'ok',
-						),
-						array(
-							'target' => 'mcp',
-							'result' => 'ok',
-						),
-						array(
-							'target' => 'admin_post',
-							'result' => 'ok',
-						),
-					),
-				),
-			),
-		);
-		foreach ( array( 'scandir', 'lstat', 'own', 'stat' ) as $method ) {
-			$faults[] = array(
-				'method' => $method,
-				'kind'   => 'before',
-				'before' => $step,
-			);
-		}
-		AB_MCP_Test_Seam::install( AB_MCP_Sync_Code_Swap::class, 'naht_sync_code_swap', new \AB_MCP_Sync_Code_Swap_Calls(), $faults );
-		AB_MCP_Test_Seam::install(
-			\AB_MCP_Sync_Env::class,
-			'naht_sync_env',
-			new \AB_MCP_Sync_Env_Calls(),
-			array(
-				array(
-					'method' => 'head_text',
-					'kind'   => 'before',
-					'before' => static function ( $method, $args ) use ( $clock ) {
-						$clock->step( 'head ' . basename( (string) $args[0] ) );
-					},
-				),
-			)
-		);
-		$seen   = false;
-		$decide = static function ( $query ) use ( $clock, $jump, &$seen, &$others ) {
-			if ( ! $seen ) {
-				foreach ( debug_backtrace( DEBUG_BACKTRACE_IGNORE_ARGS ) as $frame ) {
-					if ( isset( $frame['class'] ) && AB_MCP_Protected_Store::class === $frame['class'] && 'decide' === $frame['function'] ) {
-						$seen   = true;
-						$others = $clock->others;
-						$clock->step( 'decide' );
-						if ( $jump ) {
-							$clock->jump();
-						}
-						break;
-					}
-				}
-			}
-			return $query;
-		};
-		add_filter( 'query', $decide );
-		try {
-			$answer = AB_MCP_Sync_Code_Swap::prepare( null === $swap ? self::swap_args() : $swap );
-			if ( is_array( $answer ) ) {
-				self::assertSame( array(), AB_MCP_Sync_Code_Swap::release(), 'Every lock given back.' );
-			}
-			return $answer;
-		} finally {
-			remove_filter( 'query', $decide );
-			AB_MCP_Test_Seam::restore_all();
-		}
-	}
-
-	/** No lock of a swap is held after the call: the lock for changes given back; neither WordPress's lock for updates (auto_updater) nor a note of a swap on it is there at the end (the end state only; the swap has no call that takes that lock since part A1 of the rest of branch 5). */
-	private static function assertNoLock(): void {
-		$note = \AB_MCP_Update_Log::running();
-		self::assertFalse( \AB_MCP_Change_Lock::held(), 'The lock for changes given back.' );
-		self::assertFalse( \AB_MCP_Sync_Rows::option( 'auto_updater.lock' ), 'WordPress\'s lock for updates given back.' );
-		self::assertFalse( is_array( $note ) && isset( $note['type'] ) && 'swap' === $note['type'], 'No note of a swap.' );
-	}
-
-	/**
-	 * prepare() in time with the store not decided in this request: its way
-	 * (the clock, the steps), checked.
-	 */
-	private function prepared_in_time(): DeadlineClock {
-		$proof = new ReflectionProperty( AB_MCP_Protected_Store::class, 'proof' );
-		AB_MCP_Protected_Store::forget();
-		$clock  = DeadlineClock::in_time();
-		$answer = $this->prepared( $clock );
-		self::assertIsArray( $answer, $answer instanceof WP_Error ? $answer->get_error_code() . ': ' . $answer->get_error_message() : gettype( $answer ) );
-		self::assertSame( array( self::$stage['hash'], self::$stage['hash'], null, array( 'staging' => '1.2.0', 'live' => null ) ), array( $answer['signed'], $answer['tree']['hash'], $answer['live'], $answer['version'] ), 'The stage, signed, of a unit made new.' );
-		self::assertNotNull( $proof->getValue(), 'The store decided in this request.' );
-		self::assertNoLock();
-		return $clock;
-	}
-
-	/**
-	 * The gates of the tree of the stage read in time (R12 part 2, its
-	 * reading in the swap between ready() and signed()), its answer the one
-	 * without a deadline, its gates as written down (PART_2_COUNTS).
-	 *
-	 * @return string[]
-	 */
-	private function tree_gates(): array {
-		return $this->in_time( 'tree' )->gates;
-	}
-
-	public function testThePreparedSwapDecidesTheStoreBeforeItsDeadlineAndReadsTheStageAndTheSignedManifestUnderIt(): void {
-		// Codex round 2 on this part, finding 2: the store is decided before
-		// the first reading under the deadline (until − keep), uninterrupted;
-		// the readings of ready(), of the tree (R12 part 2) and of signed()
-		// then run under the one deadline, checked before the next step
-		// (unchanged()).
-		$ready  = $this->in_time( 'ready' )->gates;
-		$tree   = $this->tree_gates();
-		$signed = $this->in_time( 'single' )->gates;
-		$clock  = $this->prepared_in_time();
-		self::assertSame( array_merge( array( 'AB_MCP_Sync_Code_Swap::read_deadline#1' ), $ready, $tree, $signed ), $clock->gates, 'The first check of the deadline, then the gates of ready(), of tree() and of signed(), each as in their readings.' );
-		$decide = array_search( 'step: decide', $clock->events, true );
-		$first  = array_search( 'AB_MCP_Sync_Code_Swap::read_deadline#1', $clock->events, true );
-		$place  = array_search( 'step: swap scandir', $clock->events, true );
-		self::assertIsInt( $decide, 'The store decided in prepare().' );
-		self::assertTrue( $decide < $first && $first < $place, 'The store decided, then the first check of the deadline, then the place of the unit (unchanged()): ' . implode( ', ', array_slice( $clock->events, 0, 8 ) ) );
-	}
-
-	public function testTheTimeRunningOutWhileTheStoreIsDecidedStopsTheSwapAtItsFirstCheckBeforeAnythingIsRead(): void {
-		// The decision is not interrupted, its time is the reading's (until
-		// stays): over after it, the swap stops at the first check of its
-		// deadline, before unchanged(), and reads nothing more.
-		$proof = new ReflectionProperty( AB_MCP_Protected_Store::class, 'proof' );
-		AB_MCP_Protected_Store::forget();
-		$clock  = DeadlineClock::in_time();
-		$others = null;
-		$answer = $this->prepared( $clock, true, $others );
-		self::assertRefused( $answer, 'ab_mcp_read_late', self::LATE_TEXT . self::SWAP_TAIL, 'The stop, with the way of the swap.' );
-		self::assertNotNull( $proof->getValue(), 'The store decided, whole.' );
-		self::assertSame( array( 'AB_MCP_Sync_Code_Swap::read_deadline#1' ), $clock->gates, 'Stopped at the first check of the deadline.' );
-		self::assertSame( 'AB_MCP_Sync_Code_Swap::read_deadline#1', end( $clock->events ), 'Nothing after it: no place of the unit read, nothing of the stage.' );
-		self::assertContains( 'step: decide', $clock->events );
-		self::assertSame( $others, $clock->others, 'No reading of the clock after the decision but the check (no File_Manifest::now()).' );
-		self::assertNoLock();
-	}
-
-	/**
-	 * The swap over at one gate of its readings: the first check, the first
-	 * and the last gate of ready(), the first and the last of signed(), and
-	 * the first gate of the import in signed(). The first gate of signed()
-	 * and the first of the import are the two stops of the reading of the
-	 * environment (AB_MCP_Sync_Report::environment()) before its refusal of
-	 * a package: before AB_MCP_Sync_Import::taken() and within it; each is
-	 * the stop as it is, never that refusal.
-	 *
-	 * @return array<string,array{string}>
-	 */
-	public static function swap_gates(): array {
-		$out = array();
-		foreach ( array( 'the first check', 'the first gate of ready()', 'the last gate of ready()', 'the first gate of signed()', 'the first gate of the import in signed()', 'the last gate of signed()' ) as $which ) {
-			$out[ $which ] = array( $which );
-		}
-		return $out;
-	}
-
-	#[DataProvider( 'swap_gates' )]
-	public function testOverAtOneGateOfItsReadingsTheSwapStopsThereGivesItsLocksBackAndReadsNothingAfterIt( string $which ): void {
-		$ready = count( $this->in_time( 'ready' )->gates );
-		$tree  = count( $this->tree_gates() );
-		$base  = $this->prepared_in_time();
-		$k     = array(
-			'the first check'                          => 1,
-			'the first gate of ready()'                => 2,
-			'the last gate of ready()'                 => 1 + $ready,
-			'the first gate of signed()'               => 2 + $ready + $tree,
-			'the first gate of the import in signed()' => 3 + $ready + $tree,
-			'the last gate of signed()'                => count( $base->gates ),
-		)[ $which ];
-		$env   = array(
-			'the first gate of signed()'               => 'AB_MCP_Sync_Report::environment#1',
-			'the first gate of the import in signed()' => 'AB_MCP_Sync_Import::taken#1',
-		);
-		if ( isset( $env[ $which ] ) ) {
-			self::assertSame( $env[ $which ], $base->gates[ $k - 1 ], 'A stop of the reading of the environment: before the import, or within it.' );
-		}
-		AB_MCP_Protected_Store::forget();
-		$clock  = DeadlineClock::late_from( $k );
-		$answer = $this->prepared( $clock );
-		self::assertRefused( $answer, 'ab_mcp_read_late', self::LATE_TEXT . self::SWAP_TAIL, "The stop at reading $k, with the way of the swap." );
-		self::assertSame( array_slice( $base->gates, 0, $k ), $clock->gates, 'The same way up to the gate: ' . $base->gates[ $k - 1 ] );
-		self::assertSame( $base->until_gate( $k ), $clock->events, 'Nothing read after it (no tree, no place, no device).' );
-		self::assertNoLock();
-	}
-
-	/* ------------------------------- prepare() of a unit there (R12 part 2) */
-
-	/**
-	 * The swap of a unit the plan updates (R12 part 2, the heads in the
-	 * swap): the plugin of put_live() (version 1.0.0, not active) in the
-	 * folder of the plugins of the site, and an active pair of it whose base
-	 * is that unit read now; $fn gets what prepare() is asked with. The unit
-	 * and the pair are taken away again.
-	 *
-	 * @param callable $fn function ( array $swap ).
-	 */
-	private function with_live( callable $fn ): void {
-		global $wpdb;
-		$target = WP_PLUGIN_DIR . '/' . self::UNIT;
-		self::assertDirectoryDoesNotExist( $target, 'The place of the unit empty before.' );
-		$pair = null;
-		try {
-			self::put_live( $target );
-			$read = \AB_MCP_Sync_File_Manifest::unit( WP_PLUGIN_DIR, self::UNIT, 'live', INF, true, 'plugin' );
-			self::assertIsString( $read['hash'], 'The unit there read whole.' );
-			$pair                              = \AB_MCP_IT_Pair_Rows::put(
-				array(
-					'source_id'    => 'src-r12-2b',
-					'kind'         => 'plugin',
-					'live_ref'     => self::UNIT,
-					'staging_ref'  => self::UNIT,
-					'canon'        => AB_MCP_Sync_Canon::VERSION,
-					'base_live'    => $read['hash'],
-					'base_staging' => self::$stage['hash'],
-					'base_origin'  => 'proposal',
-				)
-			);
-			$swap                              = self::swap_args();
-			$swap['unit']['unit_op']           = 'update';
-			$swap['unit']['pair_id']           = (int) $pair['id'];
-			$swap['unit']['pair_hash']         = \AB_MCP_Sync_Pairs::snapshot_hash( \AB_MCP_Sync_Pairs::snapshot( (int) $pair['id'] ) );
-			$swap['unit']['version']['live']   = '1.0.0';
-			$fn( $swap );
-		} finally {
-			if ( is_array( $pair ) ) {
-				$wpdb->delete( AB_MCP_Sync_Schema::table( 'pairs' ), array( 'id' => (int) $pair['id'] ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- test code.
-				\AB_MCP_Sync_Pairs::forget();
-			}
-			if ( is_dir( $target ) ) {
-				self::remove_tree( $target );
-			}
-		}
-	}
-
-	/** prepare() of the unit there in time, the store not decided in this request: its way (the clock, the steps), checked. */
-	private function prepared_there_in_time( array $swap ): DeadlineClock {
-		$proof  = new ReflectionProperty( AB_MCP_Protected_Store::class, 'proof' );
-		$others = null;
-		AB_MCP_Protected_Store::forget();
-		$clock  = DeadlineClock::in_time();
-		$answer = $this->prepared( $clock, false, $others, $swap );
-		self::assertIsArray( $answer, $answer instanceof WP_Error ? $answer->get_error_code() . ': ' . $answer->get_error_message() : gettype( $answer ) );
-		self::assertSame( array( self::$stage['hash'], self::$stage['hash'], 'folder', array( 'staging' => '1.2.0', 'live' => '1.0.0' ) ), array( $answer['signed'], $answer['tree']['hash'], $answer['live']['form'], $answer['version'] ), 'The stage, signed, of a unit there; its version read from its head.' );
-		self::assertNotNull( $proof->getValue(), 'The store decided in this request.' );
-		self::assertNoLock();
-		return $clock;
-	}
-
-	public function testThePreparedSwapOfAUnitThereReadsItsHeadsUnderTheDeadlineAfterTheSignedManifest(): void {
-		// R12 part 2: not_down() reads the heads of the unit there under the
-		// one deadline, after ready(), tree() and signed(), each gate as in
-		// its reading (heads); then AlphaBridge itself is asked (own()).
-		$ready  = $this->in_time( 'ready' )->gates;
-		$tree   = $this->tree_gates();
-		$signed = $this->in_time( 'single' )->gates;
-		$heads  = $this->in_time( 'heads' )->gates;
-		$this->with_live(
-			function ( array $swap ) use ( $ready, $tree, $signed, $heads ): void {
-				$clock = $this->prepared_there_in_time( $swap );
-				self::assertSame( array_merge( array( 'AB_MCP_Sync_Code_Swap::read_deadline#1' ), $ready, $tree, $signed, $heads ), $clock->gates, 'The first check, then the gates of ready(), tree(), signed() and of the heads, each as in their readings.' );
-				$last = array_search( 'AB_MCP_Sync_Code_Swap::not_down#1', $clock->events, true );
-				$own  = array_search( 'step: swap own', $clock->events, true );
-				self::assertTrue( is_int( $last ) && is_int( $own ) && $last < $own, 'The heads read and the deadline asked, then AlphaBridge itself: ' . implode( ', ', array_slice( $clock->events, -6 ) ) );
-				self::assertSame( array( 'step: head a-helfer.php', 'step: head ab-it-frist.php' ), array_values( preg_grep( '/^step: head /', $clock->events ) ), 'Its two heads read, in order.' );
-			}
-		);
-	}
-
-	/**
-	 * The swap of a unit there over at one gate of its heads: the first and
-	 * the last gate of heads(), the first gate of the first head, the last
-	 * gate of the last head, the check before the versions are compared.
-	 *
-	 * @return array<string,array{string,int}>
-	 */
-	public static function swap_head_gates(): array {
-		return array(
-			'the first gate of heads()'        => array( 'AB_MCP_Sync_Code_Swap::heads#1', 0 ),
-			'the last gate of heads()'         => array( 'AB_MCP_Sync_Code_Swap::heads#2', 1 ),
-			'the first gate of the first head' => array( 'AB_MCP_Sync_Env::head_read#1', 0 ),
-			'the last gate of the last head'   => array( 'AB_MCP_Sync_Env::head_read#5', 1 ),
-			'the check before the versions'    => array( 'AB_MCP_Sync_Code_Swap::not_down#1', 0 ),
-		);
-	}
-
-	#[DataProvider( 'swap_head_gates' )]
-	public function testOverAtOneGateOfItsHeadsTheSwapOfAUnitThereStopsThereGivesItsLocksBackAndReadsNothingAfterIt( string $gate, int $pick ): void {
-		$this->with_live(
-			function ( array $swap ) use ( $gate, $pick ): void {
-				$base = $this->prepared_there_in_time( $swap );
-				$k    = self::place( $base->gates, $gate, $pick );
-				AB_MCP_Protected_Store::forget();
-				$clock  = DeadlineClock::late_from( $k );
-				$others = null;
-				$answer = $this->prepared( $clock, false, $others, $swap );
-				self::assertRefused( $answer, 'ab_mcp_read_late', self::LATE_TEXT . self::SWAP_TAIL, "The stop at reading $k, with the way of the swap, never a version not known." );
-				self::assertSame( array_slice( $base->gates, 0, $k ), $clock->gates, 'The same way up to the gate: ' . $base->gates[ $k - 1 ] );
-				self::assertSame( $base->until_gate( $k ), $clock->events, 'Nothing read after it (no head, not AlphaBridge itself, no device).' );
-				self::assertNoLock();
-			}
-		);
-	}
 
 	/* ------------------ R12b part 3.2: the halt of a helper of the steps */
 
@@ -2825,7 +1838,6 @@ final class ReadDeadlineTest extends TestCase {
 			'Payload_File::read(): filesize() of the chunk'        => array( 'get', 'filesize' . $file, 0 ),
 			'Payload_File::read(): the bytes of the chunk'         => array( 'get', 'file_get_contents' . $file, 0 ),
 			'Payload_File::read(): the bytes of the mark'          => array( 'taken', 'file_get_contents' . $file, -1 ),
-			'Payload_File::read(): the bytes of the state'         => array( 'state', 'file_get_contents' . $file, 0 ),
 		);
 	}
 

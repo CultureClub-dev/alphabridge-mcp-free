@@ -142,8 +142,8 @@ final class AB_MCP_Sync_Engine {
 
 	/**
 	 * The one entrance of the forward way of the code (Z8b branch 5; D5 of
-	 * the seam): the name of the class AB_MCP_Sync_Code_Ops puts here as its
-	 * file loads (admit_code()), in the file of the entrance of the swap.
+	 * the seam): the name of the class of the operations of the code, which Pro
+	 * puts here (admit_code()); no file of Free fills it.
 	 * The core never calls the code by a name of its class; where nothing is
 	 * here, a step of a run of the code fails and its check names it
 	 * (code_item()).
@@ -157,25 +157,25 @@ final class AB_MCP_Sync_Engine {
 	 * class whose static methods prepare, check, write, read back and put
 	 * back one object of the kind, with the same names for every kind
 	 * (target_of(), precheck(), current(), journal_parts(), write_row(),
-	 * write_part(), restore_part(), …). This plugin registers each kind whole
-	 * at the end of this file (AB_MCP_Sync_Writers); the core asks the
+	 * write_part(), restore_part(), …). This plugin registers them at the end
+	 * of this file (AB_MCP_Sync_Writers; post by its types since Zweig 7, every
+	 * other kind whole); the core asks the
 	 * registration (writer(), writer_of(), AB_MCP_Sync_Writers::all()), not
 	 * this list. A kind or subtype without a writer there is written by no
-	 * step (writer() null: the step fails before anything is written). Since
-	 * branch 11 the kinds of the structure of a site: a menu (its term and its
-	 * positions) and its items, a widget area with its instances, the
-	 * additional CSS of a stylesheet and a core option; the objects of the
-	 * last three are named by a name, not an id (ref_of(), live_of()).
+	 * step (writer() null: the step fails before anything is written). The
+	 * kind term and the kinds of the structure of a site (branch 11) are not
+	 * on this list: menu (a menu, its term and its positions), menu_item (the
+	 * items of a menu), widget_area (a widget area with its instances),
+	 * custom_css (the additional CSS of a stylesheet) and option (a core
+	 * option), the last three named by a name, not an id (ref_of(),
+	 * live_of()). Another plugin registers a writer for each at the action
+	 * ab_mcp_sync_writers, and without one no step writes an object of the
+	 * kind. The writers of these kinds are in Pro; this plugin registers
+	 * none of them.
 	 */
 	const WRITERS = array(
 		'post'        => 'AB_MCP_Sync_Post_Writer',
-		'term'        => 'AB_MCP_Sync_Term_Writer',
 		'attachment'  => 'AB_MCP_Sync_Attachment_Writer',
-		'menu'        => 'AB_MCP_Sync_Menu_Writer',
-		'menu_item'   => 'AB_MCP_Sync_Menu_Item_Writer',
-		'widget_area' => 'AB_MCP_Sync_Widget_Area_Writer',
-		'custom_css'  => 'AB_MCP_Sync_Css_Writer',
-		'option'      => 'AB_MCP_Sync_Option_Writer',
 	);
 
 	/**
@@ -785,7 +785,7 @@ final class AB_MCP_Sync_Engine {
 		$ctx['pending_named'] = self::pending_named( $items, $lines );
 		// The objects as the run writes them, for a navigation (where the run
 		// leaves a navigation block without a menu of its own; branch 9b).
-		$ctx['planned'] = self::planned( $items, $lines );
+		$ctx['planned'] = self::planned_by_rule( $items, $lines );
 		// The parents the run gives the terms of this site it writes: the
 		// check asks a loop of parents of the state the run leaves (branch 9,
 		// Codex round 1, B4); the boundary asks the state as it is then.
@@ -886,7 +886,7 @@ final class AB_MCP_Sync_Engine {
 	/**
 	 * The parents a run gives the terms of this site it writes: term here =>
 	 * the parent here its target names, by the rule planned_parent() of the
-	 * writer of its kind (AB_MCP_Sync_Term_Writer; N-c no. 1 of the seam),
+	 * writer of its kind (in Pro; N-c no. 1 of the seam),
 	 * for the check before the first write, which asks a loop of parents of
 	 * the state the run leaves (branch 9, Codex round 1, B4: two categories
 	 * that swap their places were locked against the state here). A term
@@ -961,120 +961,83 @@ final class AB_MCP_Sync_Engine {
 	}
 
 	/**
-	 * The templates and template parts a run creates, by their names (branch
-	 * 9b): a template part by theme//slug (a content names it so,
-	 * core/template-part), a template by its slug (a page names it so in
-	 * _wp_page_template); from the identity of each line. Only for the check
+	 * The templates and template parts a run creates, by the names other
+	 * objects name them by (branch 9b): the rule order_name() of the writer of
+	 * the subtype of each object the run creates (in Pro a template part as
+	 * part:theme//slug, a content names it so, core/template-part; a template
+	 * as template:slug, a page names it so in _wp_page_template; Zweig 7: the
+	 * core names no type), from the identity of its line; a writer without
+	 * the rule, or one that gives no name, adds none. Only for the check
 	 * before the first write, as pending(): the boundary finds them made.
 	 *
 	 * @param array[] $items The objects of the plan.
 	 * @param array   $lines lines().
-	 * @return array{wp_template:array<string,true>,wp_template_part:array<string,true>}
+	 * @return array<string,true> The names of order_name() => true.
 	 */
 	private static function pending_named( array $items, array $lines ) {
-		$out = array(
-			'wp_template'      => array(),
-			'wp_template_part' => array(),
-		);
+		$out = array();
 		foreach ( $items as $one ) {
-			if ( ! isset( $one['op'], $one['kind'], $one['subtype'] ) || 'create' !== $one['op'] || 'post' !== $one['kind'] || ! isset( $out[ (string) $one['subtype'] ] ) ) {
+			if ( ! isset( $one['op'], $one['kind'], $one['subtype'] ) || 'create' !== $one['op'] || 'post' !== $one['kind'] ) {
 				continue;
 			}
 			$line = self::line_of( $one, $lines );
 			if ( is_wp_error( $line ) || ! isset( $line['identity']['post_name'], $line['identity']['theme'] ) || ! is_string( $line['identity']['post_name'] ) || ! is_string( $line['identity']['theme'] ) ) {
 				continue;
 			}
-			$name = 'wp_template' === $one['subtype'] ? $line['identity']['post_name'] : $line['identity']['theme'] . '//' . $line['identity']['post_name'];
-
-			$out[ (string) $one['subtype'] ][ $name ] = true;
+			$w = self::writer( (string) $one['kind'], (string) $one['subtype'] );
+			if ( self::has_rule( $w, 'order_name' ) && is_string( $name = $w::order_name( $line ) ) ) {
+				$out[ $name ] = true;
+			}
 		}
 		return $out;
 	}
 
 	/**
-	 * The objects of the kind post whose planned version counts for the
-	 * check of a navigation (AB_MCP_Sync_Post_Writer::fallback_shown(); branch
-	 * 9b, Codex rounds 1 and 2): what is seen after the run is, for each
-	 * object of the run, its planned version where its step is still to be
-	 * written (planned), and the state of this site, read afresh, where its
-	 * step began or ended (done, failed, skipped, unclear, …: whatever it
-	 * wrote or did not write stands here now). The check before the first
-	 * write passes no states: no step has ended, every planned version
-	 * counts. Each with type, op, staging_ref, live_ref, theme and slug of
-	 * the identity, the status the step writes (draft for the confirmed
-	 * choice), and the content of the staging object where it can show a
-	 * navigation block (it names a navigation, a pattern, a reusable block or
-	 * a template part), else none: every object that replaces one of this
-	 * site counts with it, also where its new version shows no navigation
-	 * block any more (Codex round 2, 3), as do the templates, template parts
-	 * and reusable blocks it creates. Only where the run writes a navigation.
+	 * The objects of the run whose planned version counts for the check of a
+	 * navigation, for the check before the first write: the rule planned() of
+	 * the first writer of a subtype of the run that has it (in Pro, the writer
+	 * of the template types; Zweig 7: the core names no type), with all the
+	 * objects of the plan and their lines; none where no writer of the run has
+	 * the rule (a navigation then asks nothing of them, as without Pro).
 	 *
-	 * @param array[]    $items  The objects of the plan.
-	 * @param array      $lines  lines().
-	 * @param array|null $states seq => state of the steps of the run; null for the check before the first write.
+	 * @param array[] $items The objects of the plan.
+	 * @param array   $lines lines().
 	 * @return array[]
 	 */
-	private static function planned( array $items, array $lines, $states = null ) {
-		$navigation = false;
+	private static function planned_by_rule( array $items, array $lines ) {
 		foreach ( $items as $one ) {
-			if ( isset( $one['kind'], $one['subtype'] ) && 'post' === $one['kind'] && 'wp_navigation' === (string) $one['subtype'] ) {
-				$navigation = true;
+			if ( ! isset( $one['kind'], $one['subtype'] ) ) {
+				continue;
+			}
+			$w = self::writer( (string) $one['kind'], (string) $one['subtype'] );
+			if ( self::has_rule( $w, 'planned' ) ) {
+				return $w::planned( $items, $lines );
 			}
 		}
-		if ( ! $navigation ) {
-			return array();
-		}
-		$out = array();
-		foreach ( $items as $one ) {
-			if ( ! isset( $one['kind'], $one['op'], $one['subtype'], $one['staging_ref'] ) || 'post' !== $one['kind'] ) {
-				continue;
-			}
-			// A step that began or ended: the state of this site counts.
-			if ( is_array( $states ) && ( ! isset( $one['seq'] ) || 'planned' !== ( $states[ (int) $one['seq'] ] ?? '' ) ) ) {
-				continue;
-			}
-			$line = self::line_of( $one, $lines );
-			if ( is_wp_error( $line ) || ! isset( $line['content']['row'] ) || ! is_array( $line['content']['row'] ) ) {
-				continue;
-			}
-			$type    = (string) $one['subtype'];
-			$content = AB_MCP_Sync_Post_Writer::bytes( $line['content']['row']['post_content'] ?? '' );
-			$marked  = false;
-			foreach ( array( 'wp:navigation', 'wp:pattern', 'wp:block ', 'wp:template-part' ) as $mark ) {
-				$marked = $marked || false !== strpos( $content, $mark );
-			}
-			$replaces = 'update' === $one['op'] && isset( $one['live_ref'] );
-			if ( ! $marked && ! $replaces && ! in_array( $type, array( 'wp_template', 'wp_template_part', 'wp_block' ), true ) ) {
-				continue;
-			}
-			$out[] = array(
-				'type'        => $type,
-				'op'          => (string) $one['op'],
-				'staging_ref' => (string) $one['staging_ref'],
-				'live_ref'    => 'update' === $one['op'] && isset( $one['live_ref'] ) ? (int) $one['live_ref'] : null,
-				'theme'       => isset( $line['identity']['theme'] ) && is_string( $line['identity']['theme'] ) ? $line['identity']['theme'] : '',
-				'slug'        => isset( $line['identity']['post_name'] ) && is_string( $line['identity']['post_name'] ) ? $line['identity']['post_name'] : '',
-				'status'      => ! empty( $one['as_draft'] ) ? 'draft' : AB_MCP_Sync_Post_Writer::bytes( $line['content']['row']['post_status'] ?? '' ),
-				'content'     => $marked ? $content : '',
-			);
-		}
-		return $out;
+		return array();
 	}
 
 	/**
 	 * Put the entrance of the forward way of the code, or take it away
-	 * (null): AB_MCP_Sync_Code_Ops as its file loads, nothing else.
+	 * (null): the class of the operations of the code in Pro, nothing else.
+	 * Only a loaded class with every method the readers call (item(),
+	 * counts(), run(), finding()), each public and static, takes the place;
+	 * anything else leaves it empty (Codex round 8.1, 1).
 	 *
 	 * @param string|null $code The name of the class.
 	 */
 	public static function admit_code( $code ) {
-		self::$code = is_string( $code ) && class_exists( $code ) ? $code : null;
+		$whole = is_string( $code );
+		foreach ( array( 'item', 'counts', 'run', 'finding' ) as $method ) {
+			$whole = $whole && method_exists( $code, $method ) && is_callable( array( $code, $method ) );
+		}
+		self::$code = $whole ? $code : null;
 	}
 
 	/**
 	 * Whether a step is one of the code, and what the entrance of the
 	 * forward way answers for it (D5 of the seam), in one line as
-	 * AB_MCP_Sync_Code_Ops::item() decides it: with the entrance its
+	 * item() of the operations of the code decides it: with the entrance its
 	 * answer; without it null where the plan of the run holds no key code
 	 * (a run of the contents: the core goes on as before), else the text
 	 * the core has for a kind no step writes, as boundary() fails a step
@@ -1095,14 +1058,20 @@ final class AB_MCP_Sync_Engine {
 
 	/**
 	 * run_verify(): counts() of the entrance, else each write step (D5 of the seam).
+	 * An answer of counts() that is no bool counts no step: it is the text
+	 * of a finding of the check (the one the core has without the entrance),
+	 * which run_verify() takes into the result in whatever stage it goes on,
+	 * never a written step (Codex round 8.1, 1; its confirmation, B1).
 	 *
 	 * @param array $run The run.
 	 * @param array $one A step of it.
-	 * @return bool
+	 * @return bool|string Whether the check counts the step, or the text of its finding.
 	 */
 	private static function code_counts( array $run, array $one ) {
 		if ( null !== self::$code ) {
-			return call_user_func( array( self::$code, 'counts' ), $run, $one );
+			$counts = call_user_func( array( self::$code, 'counts' ), $run, $one );
+			/* translators: %s: kind of the object, as the tools name it (post, term, …). */
+			return is_bool( $counts ) ? $counts : sprintf( __( 'No step of this version writes the kind %s.', 'alphabridge-mcp' ), 'code' );
 		}
 		return 'write' === $one['op'];
 	}
@@ -1233,10 +1202,10 @@ final class AB_MCP_Sync_Engine {
 		// The files of the packages of media of the run (branch 10).
 		$ctx['media'] = $lines['media'];
 		// For a navigation, the objects of the run by the state of their
-		// steps (planned(); Codex round 2 of branch 9b, 1): a step that ended
-		// before this one (a part that failed) leaves this site as it is.
+		// steps (the rule planned() of the writer of the subtype; Codex round 2
+		// of branch 9b, 1): a step that ended before this one leaves this site.
 		$ctx['planned'] = array();
-		if ( 'wp_navigation' === (string) ( $item['subtype'] ?? '' ) ) {
+		if ( self::has_rule( $w, 'planned' ) ) {
 			$steps = AB_MCP_Sync_Run::steps( $run_id );
 			if ( is_wp_error( $steps ) ) {
 				return self::fail_step( $run_id, $seq, 'begun', $steps->get_error_message(), $journal );
@@ -1245,7 +1214,7 @@ final class AB_MCP_Sync_Engine {
 			foreach ( $steps as $one ) {
 				$states[ (int) $one['seq'] ] = (string) $one['state'];
 			}
-			$ctx['planned'] = self::planned( isset( $run['plan']['objects'] ) && is_array( $run['plan']['objects'] ) ? $run['plan']['objects'] : array(), $lines, $states );
+			$ctx['planned'] = $w::planned( isset( $run['plan']['objects'] ) && is_array( $run['plan']['objects'] ) ? $run['plan']['objects'] : array(), $lines, $states );
 		}
 		$prepared = $w::target_of( $line, $item, $ctx );
 		if ( is_wp_error( $prepared ) ) {
@@ -2656,19 +2625,9 @@ final class AB_MCP_Sync_Engine {
 		if ( is_wp_error( $steps ) ) {
 			return $steps;
 		}
-		// The written objects with their kind: a post by its id, a term by
-		// term:<id> (two id spaces; branch 9), and their journal, by whose
-		// writer (writer_of(), with its subtype) they are emptied. One whose
-		// writer is gone takes the key post with the journal of a post, so key
-		// and writer match: the writer of post empties it (C1 of the seam).
-		$ids = array();
-		foreach ( $steps as $one ) {
-			if ( 'write' === $one['op'] && 'done' === $one['state'] && is_array( $one['result'] ) && isset( $one['result']['live_ref'] ) ) {
-				$kind  = is_array( $one['parts'] ) && isset( $one['parts']['object']['kind'] ) ? (string) $one['parts']['object']['kind'] : 'post';
-				$w     = self::writer_of( (array) $one['parts'] );
-				$ids[] = array( null === $w ? 'post' : $kind, self::live_of( $w, $one['result']['live_ref'] ), null === $w ? array() : (array) $one['parts'] );
-			}
-		}
+		// The written objects (written_objects()): emptied by the writer of
+		// their journal (C1 of the seam), or skipped and named where it is gone.
+		$ids = self::written_objects( $steps );
 		// In parts, within the work of the call, the cursor kept in the result
 		// of the step (as the check and the verification; GitHub Codex round 5
 		// on free#137, P2: before, every object in one call without a budget,
@@ -2677,21 +2636,27 @@ final class AB_MCP_Sync_Engine {
 		// the cursor stands at the first object not emptied yet; a request
 		// that ends between an emptying and its cursor empties those objects
 		// again, which changes nothing (a cache emptied twice is empty).
-		$result = is_array( $step['result'] ) && isset( $step['result']['cursor'] ) ? $step['result'] : array(
+		$result = is_array( $step['result'] ) && isset( $step['result']['cursor'] ) ? $step['result'] + array( 'skipped' => array() ) : array(
 			'cursor'  => 0,
 			'objects' => array(),
+			'skipped' => array(),
 		);
+		$with   = count( $ids ) - count( array_filter( array_column( $ids, 3 ) ) );
 		$count  = count( $ids );
 		for ( $i = (int) $result['cursor']; $i < $count; $i++ ) {
 			if ( $i > (int) $result['cursor'] && self::now() - $started > self::$work ) {
 				$result['cursor'] = $i;
 				AB_MCP_Sync_Run::update_step( (int) $run['run_id'], (int) $step['seq'], array( 'result' => $result ), 'planned' );
 				AB_MCP_Sync_Run::touch( (int) $run['run_id'] );
-				/* translators: 1: written objects whose caches were emptied so far, 2: all written objects. */
-				return array( 'next' => sprintf( _n( 'The caches of %1$d of %2$d written object were emptied within the work of this call.', 'The caches of %1$d of %2$d written objects were emptied within the work of this call.', $count, 'alphabridge-mcp' ), $i, $count ) . ' Call action=next again to go on with them.' );
+				/* translators: 1: written objects whose caches were emptied so far, 2: the written objects whose writer is active here. */
+				return array( 'next' => sprintf( _n( 'The caches of %1$d of %2$d written object were emptied within the work of this call.', 'The caches of %1$d of %2$d written objects were emptied within the work of this call.', $with, 'alphabridge-mcp' ), count( $result['objects'] ), $with ) . ' Call action=next again to go on with them.' );
 			}
 			list( $kind, $id, $journal ) = $ids[ $i ];
 			$w                           = self::writer_of( $journal );
+			if ( null === $w ) {
+				$result['skipped'][] = $ids[ $i ][3];
+				continue;
+			}
 			$result['objects'][ 'post' === $kind ? (string) $id : $kind . ':' . $id ] = $w::post_write( $id );
 		}
 		// The taxonomies of the writers registered, a kind whole or by
@@ -2710,10 +2675,53 @@ final class AB_MCP_Sync_Engine {
 		}
 		unset( $result['cursor'] );
 		/* translators: %d: number of written objects. */
-		$result['message'] = sprintf( _n( 'The caches of %d written object were emptied (post, meta and term caches, the builder caches, the page cache where a caching plugin is known).', 'The caches of %d written objects were emptied (post, meta and term caches, the builder caches, the page cache where a caching plugin is known).', count( $result['objects'] ), 'alphabridge-mcp' ), count( $result['objects'] ) );
+		$result['message'] = sprintf( _n( 'The caches of %d written object were emptied (post, meta and term caches, the builder caches, the page cache where a caching plugin is known).', 'The caches of %d written objects were emptied (post, meta and term caches, the builder caches, the page cache where a caching plugin is known).', count( $result['objects'] ), 'alphabridge-mcp' ), count( $result['objects'] ) ) . self::skipped_note( count( $result['skipped'] ) );
 		AB_MCP_Sync_Run::update_step( (int) $run['run_id'], (int) $step['seq'], array( 'state' => 'done', 'result' => $result ), 'planned' );
 		AB_MCP_Sync_Run::touch( (int) $run['run_id'] );
 		return array( 'next' => $result['message'] . ' Call action=next for the check of the run, which closes it.' );
+	}
+
+	/**
+	 * The written objects of a run for phase 7 (run_post()), in the order of
+	 * their steps: each with its kind, its id as its writer takes it (a post
+	 * by its id, a term by its id in the space of terms, the key term:<id>;
+	 * two id spaces, branch 9), its journal, by whose writer (writer_of(),
+	 * with its subtype) its caches are emptied, and, where no writer of this
+	 * installation writes it (Zweig 7, Z3: the writer of a kind gone after
+	 * the write), what phase 7 names of it instead: its kind and subtype as
+	 * the core reads them (unwritten()) and its reference raw, as stored (a
+	 * name stays a name); null where a writer writes it.
+	 *
+	 * @param array[] $steps The steps of the run.
+	 * @return array<int,array{0:string,1:int|string|null,2:array,3:array{kind:string,subtype:string,ref:mixed}|null}>
+	 */
+	private static function written_objects( array $steps ) {
+		$out = array();
+		foreach ( $steps as $one ) {
+			if ( 'write' === $one['op'] && 'done' === $one['state'] && is_array( $one['result'] ) && isset( $one['result']['live_ref'] ) ) {
+				$journal = (array) $one['parts'];
+				$skipped = self::unwritten( $journal );
+				$kind    = isset( $journal['object']['kind'] ) ? (string) $journal['object']['kind'] : 'post';
+				$out[]   = array( $kind, self::live_of( self::writer_of( $journal ), $one['result']['live_ref'] ), $journal, null === $skipped ? null : $skipped + array( 'ref' => $one['result']['live_ref'] ) );
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * The sentence on the written objects phase 7 skipped, for the message
+	 * of its result (run_post(); Zweig 7, V7-4, sentence A), with a space
+	 * before it; '' where it skipped none.
+	 *
+	 * @param int $n The written objects skipped.
+	 * @return string
+	 */
+	private static function skipped_note( $n ) {
+		if ( $n < 1 ) {
+			return '';
+		}
+		/* translators: %d: number of written objects phase 7 skipped. */
+		return ' ' . sprintf( _n( 'Phase 7 skipped %d written object whose writer is not active on this site; its kind, subtype and reference are in the result. Check that the plugin that writes this kind is active before the next push.', 'Phase 7 skipped %d written objects whose writer is not active on this site; their kind, subtype and reference are in the result. Check that the plugin that writes these kinds is active before the next push.', $n, 'alphabridge-mcp' ), $n );
 	}
 
 	/**
@@ -2751,7 +2759,21 @@ final class AB_MCP_Sync_Engine {
 		$writes = array();
 		$last   = array();
 		foreach ( $steps as $one ) {
-			if ( self::code_counts( $run, $one ) ) {
+			$counts = self::code_counts( $run, $one );
+			if ( is_string( $counts ) ) {
+				// counts() of the entrance gave no bool: a finding of the
+				// check in whatever stage this call goes on, once by step and
+				// text over the calls, never a written step (Codex round 8.1,
+				// 1; its confirmation, B1).
+				$finding = array(
+					'seq'     => (int) $one['seq'],
+					'message' => $counts,
+				);
+				$had     = array_filter( $result['findings'], static fn( $f ) => (int) $f['seq'] === $finding['seq'] && $f['message'] === $finding['message'] );
+				if ( array() === $had ) {
+					$result['findings'][] = $finding;
+				}
+			} elseif ( $counts ) {
 				$writes[] = $one;
 				if ( 'done' === $one['state'] && is_array( $one['result'] ) && isset( $one['result']['live_ref'] ) ) {
 					// The last step that wrote an object holds its target: the
@@ -2936,9 +2958,9 @@ final class AB_MCP_Sync_Engine {
 	/**
 	 * The sentence that closes the check of a run (run_verify()): with its
 	 * findings counted, or what was checked. A run of the code (Z8b branch
-	 * 5, its plan as AB_MCP_Sync_Code_Ops::item() tells it) has no sample;
+	 * 5, its plan as item() of the operations of the code tells it) has no sample;
 	 * each unit it swapped was read whole against the version its swap wrote
-	 * (AB_MCP_Sync_Code_Ops::finding(); G3 of GitHub Codex on #155).
+	 * (finding() of the operations of the code; G3 of GitHub Codex on #155).
 	 *
 	 * @param array $run    The run.
 	 * @param array $result The result of the check.
@@ -3018,7 +3040,7 @@ final class AB_MCP_Sync_Engine {
 	 * step not done by its state; a step of the contents against its target
 	 * (the object hashed now, where no later step of the run wrote it
 	 * again); a step of a run of the code (Z8b branch 5) by its own check
-	 * (AB_MCP_Sync_Code_Ops::finding()), told by the plan of the run and
+	 * (finding() of the operations of the code), told by the plan of the run and
 	 * never judged as an object (the pre-check of branch 5, V18).
 	 *
 	 * @param array      $run   The run.
@@ -3124,6 +3146,22 @@ final class AB_MCP_Sync_Engine {
 		}
 		$journal = $forward['parts'];
 		$object  = $journal['object'];
+		// A step no writer of this installation writes (planned while its
+		// writer was there): closed from planned as skipped, before begun and
+		// before the branch create, nothing read or written, its kind and
+		// subtype marked in its result, so taken_back() of the way back does
+		// not count it and a way back with the writer plans it again (Z4).
+		$none = self::unwritten( $journal );
+		if ( null !== $none ) {
+			/* translators: %s: kind of the object, as the tools name it (post, term, …). */
+			$message = sprintf( __( 'No step of this version writes the kind %s; nothing is put back.', 'alphabridge-mcp' ), $none['kind'] );
+			$closed  = AB_MCP_Sync_Run::update_step( $run_id, $seq, array( 'state' => 'skipped', 'result' => array( 'message' => $message, 'unwritten' => $none ) ), 'planned' );
+			if ( is_wp_error( $closed ) ) {
+				return $closed;
+			}
+			AB_MCP_Sync_Run::touch( $run_id );
+			return array( 'next' => $message . ' The run goes on with the next step (action=next).' );
+		}
 		$live_id = isset( $object['live_ref'] ) ? self::live_of( self::writer_of( $journal ), $object['live_ref'] ) : 0;
 		$begun   = AB_MCP_Sync_Run::update_step( $run_id, $seq, array( 'state' => 'begun' ), 'planned' );
 		if ( is_wp_error( $begun ) ) {
@@ -3186,11 +3224,7 @@ final class AB_MCP_Sync_Engine {
 		if ( ! self::is_ref( $live_id ) ) {
 			return self::fail_step( $run_id, $seq, 'begun', __( 'The journal names no object on this site; nothing is put back.', 'alphabridge-mcp' ) );
 		}
-		$w = self::writer_of( $journal );
-		if ( null === $w ) {
-			/* translators: %s: kind of the object, as the tools name it (post, term, …). */
-			return self::fail_step( $run_id, $seq, 'begun', sprintf( __( 'No step of this version writes the kind %s; nothing is put back.', 'alphabridge-mcp' ), (string) $object['kind'] ) );
-		}
+		$w      = self::writer_of( $journal );
 		$covers = $w::guard_of( $live_id, $w::subtype_of( $object ) );
 		$guard  = AB_MCP_Sync_Guard::begin( $run_id, $seq, $covers['posts'], $covers['taxonomies'], isset( $covers['options'] ) ? $covers['options'] : array(), $covers['terms'] );
 		if ( is_wp_error( $guard ) ) {
@@ -3332,7 +3366,8 @@ final class AB_MCP_Sync_Engine {
 
 	/**
 	 * Close a run of the way back: reverted where every step went back and
-	 * nothing is left, else with findings (rests, unclear parts). Under the
+	 * nothing is left, else with findings (rests, unclear parts, a step the
+	 * way back left out: left_out_of()). Under the
 	 * lock of the call (next()), and only once no step of the way back is
 	 * planned or begun: the booking given back and the clean-up of the store
 	 * never run beside a step that still reads its backup (GitHub Codex
@@ -3348,7 +3383,9 @@ final class AB_MCP_Sync_Engine {
 		if ( is_wp_error( $steps ) ) {
 			return $steps;
 		}
-		$clean = true;
+		// A step the way back left out is not taken back, so the run does
+		// not close as reverted (T4-9, P1 of the steering).
+		$clean = array() === self::left_out_of( $run );
 		foreach ( $steps as $step ) {
 			if ( 'revert' !== $step['op'] ) {
 				continue;
@@ -3372,22 +3409,95 @@ final class AB_MCP_Sync_Engine {
 	}
 
 	/**
+	 * The write steps a way back left out (T4-9, P1 of the steering): its
+	 * plan took no step for them because this installation writes none of
+	 * their kinds (AB_MCP_Sync_Revert::left_out()), so none of them is taken
+	 * back. Fixed as the way back began, and read from the plan alone: a
+	 * run of its own (type revert) keeps them in its plan as it is made, the
+	 * way back of the same run puts them into the plan of the run as it
+	 * begins (AB_MCP_Sync_Revert::begin_same_run()). The writers at the end
+	 * decide nothing: a writer registered again between the beginning and
+	 * the end does not hide a step, and a way back over steps names none it
+	 * was not asked for (a call over steps that names a step without a
+	 * writer is refused whole; H1 of the Codex round on part 4.1 of branch 4
+	 * of the move). None for a run whose plan keeps none (a run of the code,
+	 * a way back that left nothing out, a forward run). Each with seq, kind
+	 * and subtype, from the last step to the first.
+	 *
+	 * @param array $run A run of the way back: its own, or the same run.
+	 * @return array[]
+	 */
+	public static function left_out_of( array $run ) {
+		$plan = is_array( $run['plan'] ?? null ) ? $run['plan'] : array();
+		return isset( $plan['left_out'] ) && is_array( $plan['left_out'] ) ? array_values( $plan['left_out'] ) : array();
+	}
+
+	/**
+	 * The kinds of the steps a plan left out, as the tools say them: each
+	 * kind once, with its subtype in brackets where it has one and the
+	 * number of its steps, in the order of the list and separated by commas
+	 * (post (wp_block) 2, option (blogdescription) 1). Said by the plan of
+	 * the way back (AB_MCP_Sync_Revert) and by its end (left_out_note()).
+	 *
+	 * @param array[] $left The steps left out, each with kind and subtype.
+	 * @return string
+	 */
+	public static function kinds_left_out( array $left ) {
+		$names = array();
+		foreach ( $left as $one ) {
+			$names[] = $one['kind'] . ( '' === $one['subtype'] ? '' : ' (' . $one['subtype'] . ')' );
+		}
+		$said = array();
+		foreach ( array_count_values( $names ) as $name => $steps ) {
+			$said[] = $name . ' ' . $steps;
+		}
+		return implode( ', ', $said );
+	}
+
+	/**
+	 * What the end of a way back says of the steps it left out
+	 * (left_out_of()): their number, the run that wrote them, their seqs and
+	 * kinds, that they stay open, and the way on; '' where it left none out.
+	 * The closing answer of the tool (closed_note()) and the page
+	 * (AB_MCP_Transfer::go_on()) end with it.
+	 *
+	 * @param array $run A run of the way back: its own, or the same run.
+	 * @return string
+	 */
+	public static function left_out_note( array $run ) {
+		$left = self::left_out_of( $run );
+		if ( array() === $left ) {
+			return '';
+		}
+		$wrote = 'revert' === $run['type'] ? (int) ( $run['plan']['reverts'][0] ?? 0 ) : (int) $run['run_id'];
+		$seqs  = implode( ', ', array_map( static fn( array $one ): string => (string) (int) $one['seq'], $left ) );
+		/* translators: 1: number of steps left out, 2: the run that wrote them, 3: their step numbers, separated by commas, 4: their kinds, each with its subtype in brackets where it has one and with the number of its steps, separated by commas (for example: term (category) 1). */
+		return sprintf( _n( 'The way back left %1$d step of run %2$d out (step %3$s: %4$s): this installation of AlphaBridge does not write its kind. It is not taken back and stays open; renew the licence or activate AlphaBridge Pro, then plan its way back again.', 'The way back left %1$d steps of run %2$d out (steps %3$s: %4$s): this installation of AlphaBridge does not write their kinds. They are not taken back and stay open; renew the licence or activate AlphaBridge Pro, then plan their way back again.', count( $left ), 'alphabridge-mcp' ), count( $left ), $wrote, $seqs, self::kinds_left_out( $left ) );
+	}
+
+	/**
 	 * What the close of a way back says: reverted, or with findings, naming
 	 * the steps of the way back that stayed as they are (unclear: the
-	 * interruption, a part changed since, an object that deviated; failed)
-	 * and the rests. It says nothing of their pairs: a step that left its
+	 * interruption, a part changed since, an object that deviated; failed),
+	 * those it closed without the writer of their kind, open (skipped and
+	 * marked unwritten by revert_boundary()), the rests and the steps the way
+	 * back left out (left_out_note(), with the way on); where it names only
+	 * steps that put nothing back (closed without their writer, left out),
+	 * without the sentence on the objects to check. It says nothing of their pairs: a step that left its
 	 * pair unclear says so in its own answer (pair_back(), restored() of the
 	 * swap, the way back led on), and a step that failed leaves its pair as
 	 * it was (G2, the steering 16.11. 23:26).
 	 *
-	 * @param array $run The run as closed.
+	 * @param array $run       The run as closed.
+	 * @param bool  $kept_only Only the sentences of its steps closed without their writer, which stay open (the page, AB_MCP_Transfer::go_on()).
 	 * @return string
 	 */
-	private static function closed_note( array $run ) {
+	public static function closed_note( array $run, $kept_only = false ) {
 		if ( 'closed_reverted' === $run['state'] ) {
-			return __( 'Every step of the way back ran and went back whole; the run is closed as reverted.', 'alphabridge-mcp' );
+			return $kept_only ? '' : __( 'Every step of the way back ran and went back whole; the run is closed as reverted.', 'alphabridge-mcp' );
 		}
 		$stayed = array();
+		$kept   = array();
 		$rests  = 0;
 		$steps  = AB_MCP_Sync_Run::steps( (int) $run['run_id'] );
 		foreach ( is_array( $steps ) ? $steps : array() as $step ) {
@@ -3398,17 +3508,31 @@ final class AB_MCP_Sync_Engine {
 				/* translators: 1: step number, 2: its state, as the tools name it (unclear, failed). */
 				$stayed[] = sprintf( __( 'Step %1$d of the way back stayed as it is (%2$s).', 'alphabridge-mcp' ), (int) $step['seq'], (string) $step['state'] );
 			}
+			$none = 'skipped' === $step['state'] && is_array( $step['result']['unwritten'] ?? null ) ? $step['result']['unwritten'] + array( 'kind' => '', 'subtype' => '' ) : null;
+			if ( null !== $none ) {
+				/* translators: 1: step number, 2: the kind of its object, with its subtype in brackets where it has one, as the tools name them (for example: term (category)). */
+				$kept[] = sprintf( __( 'Step %1$d of the way back put nothing back: this installation of AlphaBridge does not write its kind (%2$s). The step it was to take back does not count as taken back and stays open; plan the way back again once this installation writes that kind.', 'alphabridge-mcp' ), (int) $step['seq'], $none['kind'] . ( '' === $none['subtype'] ? '' : ' (' . $none['subtype'] . ')' ) );
+			}
 			if ( is_array( $step['result'] ) && isset( $step['result']['rest'] ) ) {
 				++$rests;
 			}
 		}
+		if ( $kept_only ) {
+			return implode( ' ', $kept );
+		}
 		$out = array( __( 'Every step of the way back ran; the run is closed with findings.', 'alphabridge-mcp' ) );
-		$out = array_merge( $out, array() === $stayed ? array( __( 'No step of the way back stayed as it is.', 'alphabridge-mcp' ) ) : $stayed );
+		$out = array_merge( $out, array() === $stayed && array() === $kept ? array( __( 'No step of the way back stayed as it is.', 'alphabridge-mcp' ) ) : array_merge( $stayed, $kept ) );
 		if ( $rests > 0 ) {
 			/* translators: %d: number of new objects that stay as rests. */
 			$out[] = sprintf( _n( '%d new object stays as a rest (named in rests).', '%d new objects stay as rests (named in rests).', $rests, 'alphabridge-mcp' ), $rests );
 		}
-		$out[] = __( 'Check those objects in wp-admin (each part left names its value before); remove a rest by hand where it should go.', 'alphabridge-mcp' );
+		$open = self::left_out_note( $run );
+		if ( array() !== $stayed || $rests > 0 || ( '' === $open && array() === $kept ) ) {
+			$out[] = __( 'Check those objects in wp-admin (each part left names its value before); remove a rest by hand where it should go.', 'alphabridge-mcp' );
+		}
+		if ( '' !== $open ) {
+			$out[] = $open;
+		}
 		return implode( ' ', $out );
 	}
 
@@ -4124,36 +4248,34 @@ final class AB_MCP_Sync_Engine {
 	}
 
 	/**
-	 * Registers each kind of WRITERS whole with its class
-	 * (AB_MCP_Sync_Writers), as this file loads. A refusal is not answered
-	 * here: register() notes it for AB_MCP_Sync_Writers::refused(), and
-	 * SyncWritersTest holds all.
+	 * Registers each kind of WRITERS with its class (AB_MCP_Sync_Writers), as
+	 * this file loads: post by the types the class of this plugin writes
+	 * (AB_MCP_Sync_Post_Writer::TYPES: post and page; Zweig 7 of the move), so
+	 * another plugin registers its types of the kind by subtype; every other
+	 * kind whole. A refusal is not answered here: register() notes it for
+	 * AB_MCP_Sync_Writers::refused(), and SyncWritersTest holds all.
 	 */
 	public static function register_writers() {
 		foreach ( self::WRITERS as $kind => $writer ) {
-			AB_MCP_Sync_Writers::register( $kind, AB_MCP_Sync_Writers::WHOLE, $writer );
+			AB_MCP_Sync_Writers::register( $kind, 'post' === $kind ? AB_MCP_Sync_Post_Writer::TYPES : AB_MCP_Sync_Writers::WHOLE, $writer );
 		}
 	}
 }
 
 // The write side of this plugin, loaded here with its registration (D5 of
-// the seam): the files of the writers, then each kind of WRITERS whole, with
-// its class, as the file loads (register_writers()). Then the action
+// the seam): the files of the writers, then each kind of WRITERS with its
+// class, post by its types, every other kind whole, as the file loads
+// (register_writers()). Then the action
 // ab_mcp_sync_writers, at which another plugin registers its writers after
 // these and reads a refusal from the answer of AB_MCP_Sync_Writers::register()
-// or from AB_MCP_Sync_Writers::refused(); the engine loads inside functions,
-// after the plugins, so a callback hooked as a plugin loads is there in time.
-// Then the files of the code, whose last lines admit the entrances of its
-// forward way and of its planning (as AB_MCP_Sync_Code_Ops admits the one of
-// its way back); none asks the registration.
+// or from AB_MCP_Sync_Writers::refused(). The engine loads inside functions
+// (AB_MCP_Transfer::load(), the staging tools, AB_MCP_Sync_Push and
+// AB_MCP_Sync_Revert), after the plugins, so a callback hooked as a plugin
+// loads is there in time (SyncWritersLoadTimeTest, for each entrance). The
+// first access to the engine is the deadline for the hook of another plugin:
+// a callback hooked later, or after a plugin that asks the engine as it loads
+// (AB_MCP_Transfer::status()), misses the action, and its kinds are missing.
 require_once __DIR__ . '/class-sync-post-writer.php';
-require_once __DIR__ . '/class-sync-term-writer.php';
 require_once __DIR__ . '/class-sync-attachment-writer.php';
-require_once __DIR__ . '/class-sync-menu-writer.php';
-require_once __DIR__ . '/class-sync-widget-area-writer.php';
-require_once __DIR__ . '/class-sync-css-writer.php';
-require_once __DIR__ . '/class-sync-option-writer.php';
 AB_MCP_Sync_Engine::register_writers();
 do_action( 'ab_mcp_sync_writers' );
-require_once __DIR__ . '/class-sync-code-ops.php';
-require_once __DIR__ . '/class-sync-code-plan.php';

@@ -35,26 +35,37 @@ use WP_Error;
 require_once dirname( __DIR__ ) . '/includes/sync/class-sync-writers.php';
 require_once dirname( __DIR__ ) . '/includes/sync/class-sync-engine.php';
 
+/** A class of this test in the place of a second writer: the cases register it beside the post writer. */
+final class SecondWriterOfTheCases {
+}
+
+/** A class of this test in the place of a writer of the kind menu, for the entries with a stage. */
+final class MenuWriterOfTheCases {
+}
+
 final class SyncWritersTest extends TestCase {
 
-	/** AB_MCP_Sync_Engine::WRITERS at f69155e, written out. */
+	/** AB_MCP_Sync_Engine::WRITERS at f69155e, written out; without term, menu, menu_item, widget_area, custom_css and option since this plugin no longer registers them (another plugin does, at the action). */
 	private const CLASSES = array(
 		'post'        => 'AB_MCP_Sync_Post_Writer',
-		'term'        => 'AB_MCP_Sync_Term_Writer',
 		'attachment'  => 'AB_MCP_Sync_Attachment_Writer',
-		'menu'        => 'AB_MCP_Sync_Menu_Writer',
-		'menu_item'   => 'AB_MCP_Sync_Menu_Item_Writer',
-		'widget_area' => 'AB_MCP_Sync_Widget_Area_Writer',
-		'custom_css'  => 'AB_MCP_Sync_Css_Writer',
-		'option'      => 'AB_MCP_Sync_Option_Writer',
 	);
 
-	/** The subtypes plan and journal carry: Post_Writer::TYPES, Term_Writer::TAXONOMIES, the fixed ones, '' and a foreign one. */
+	/** The kinds this plugin registers by subtype as the engine loads (register_writers(), Zweig 7), written out: post by its subtypes post and page; every other kind of CLASSES whole. */
+	private const BY_SUBTYPE = array( 'post' => array( 'post', 'page' ) );
+
+	/** The subtypes plan and journal carry: post and page (Post_Writer::TYPES), the five types of Pro (since Zweig 7 no type of this plugin), the taxonomies of the term writer in Pro, the fixed ones, '' and a foreign one. */
 	private const SUBTYPES = array( 'post', 'page', 'wp_block', 'wp_template', 'wp_template_part', 'wp_global_styles', 'wp_navigation', 'category', 'post_tag', 'wp_pattern_category', 'nav_menu', 'nav_menu_item', 'attachment', 'custom_css', 'widget_area', '', 'no_such_type' );
 
+	/** The kinds Pro registers whole at the action: term and the five of the structure of a site (T9.1-1, T9.1-2). */
+	private const PRO_KINDS = array( 'term', 'menu', 'menu_item', 'widget_area', 'custom_css', 'option' );
+
+	/** The five types of the kind post Pro registers by subtype at the action (Zweig 7; T9.1-1, T9.1-2). */
+	private const PRO_TYPES = array( 'wp_block', 'wp_template', 'wp_template_part', 'wp_global_styles', 'wp_navigation' );
+
 	private const PW = 'AB_MCP_Sync_Post_Writer';
-	private const TW = 'AB_MCP_Sync_Term_Writer';
-	private const MW = 'AB_MCP_Sync_Menu_Writer';
+	private const TW = SecondWriterOfTheCases::class;
+	private const MW = MenuWriterOfTheCases::class;
 
 	/** @var array|null The table as the engine registered it. */
 	private $kept = null;
@@ -140,16 +151,24 @@ final class SyncWritersTest extends TestCase {
 	public function testTheWritersOfThisPluginAreTheWritersOfTheEngineForEveryKindAndSubtype(): void {
 		$this->restore();
 		self::assertSame( self::CLASSES, AB_MCP_Sync_Engine::WRITERS );
-		self::assertSame( array_keys( self::CLASSES ), array_keys( self::table() ), 'the eight kinds, no other' );
+		self::assertSame( array_keys( self::CLASSES ), array_keys( self::table() ), 'the two kinds, no other' );
 		foreach ( self::CLASSES as $kind => $class ) {
-			self::assertSame( $class, AB_MCP_Sync_Writers::whole( $kind ), $kind );
+			// Since Zweig 7 post by its subtypes post and page, never whole
+			// (T7-1): the class of this plugin answers for no other type of
+			// the kind, no type of Pro; every other kind whole.
+			$subtypes = self::BY_SUBTYPE[ $kind ] ?? null;
+			$whole    = null === $subtypes ? $class : null;
+			self::assertSame( $whole, AB_MCP_Sync_Writers::whole( $kind ), $kind );
 			foreach ( self::SUBTYPES as $subtype ) {
-				self::assertSame( $class, AB_MCP_Sync_Writers::of( $kind, $subtype ), $kind . ' ' . $subtype );
-				self::assertSame( AB_MCP_Sync_Writers::whole( $kind ), AB_MCP_Sync_Writers::of( $kind, $subtype ), $kind . ' ' . $subtype );
-				self::assertSame( $class, AB_MCP_Sync_Engine::writer( $kind, $subtype ), 'writer() with the subtype: ' . $kind . ' ' . $subtype );
+				$want = null === $subtypes || in_array( $subtype, $subtypes, true ) ? $class : null;
+				self::assertSame( $want, AB_MCP_Sync_Writers::of( $kind, $subtype ), $kind . ' ' . $subtype );
+				if ( null === $subtypes ) {
+					self::assertSame( AB_MCP_Sync_Writers::whole( $kind ), AB_MCP_Sync_Writers::of( $kind, $subtype ), $kind . ' ' . $subtype );
+				}
+				self::assertSame( $want, AB_MCP_Sync_Engine::writer( $kind, $subtype ), 'writer() with the subtype: ' . $kind . ' ' . $subtype );
 				self::assertSame( AB_MCP_Sync_Writers::of( $kind, $subtype ), AB_MCP_Sync_Engine::writer( $kind, $subtype ), $kind . ' ' . $subtype );
 			}
-			self::assertSame( $class, AB_MCP_Sync_Writers::whole( $kind ), 'whole(): ' . $kind );
+			self::assertSame( $whole, AB_MCP_Sync_Writers::whole( $kind ), 'whole(): ' . $kind );
 			self::assertSame( AB_MCP_Sync_Engine::part_orders( array( $kind ) )[ $kind ], AB_MCP_Sync_Engine::part_order( AB_MCP_Sync_Writers::whole( $kind ) ), $kind );
 		}
 		foreach ( array( 'code', 'environment', 'no_such_kind' ) as $kind ) {
@@ -160,7 +179,19 @@ final class SyncWritersTest extends TestCase {
 				self::assertNull( AB_MCP_Sync_Engine::writer( $kind, $subtype ), $kind . ' ' . $subtype );
 			}
 		}
-		self::assertSame( array( 'category', 'post_tag', 'post_format', 'wp_pattern_category', 'wp_theme', 'wp_template_part_area' ), array_values( array_unique( array_merge( ...array_map( static fn( $kind ) => defined( AB_MCP_Sync_Writers::whole( $kind ) . '::TAXONOMIES' ) ? constant( AB_MCP_Sync_Writers::whole( $kind ) . '::TAXONOMIES' ) : array(), array_keys( AB_MCP_Sync_Engine::WRITERS ) ) ) ) ), 'the taxonomies of the registered writers, in the order run_post() forms them (E4)' );
+		// The taxonomies of the writers registered, a kind whole or by
+		// subtype, as run_post() forms them (AB_MCP_Sync_Writers::all(); E4).
+		$taxonomies = array();
+		foreach ( AB_MCP_Sync_Writers::all() as $kind => $classes ) {
+			foreach ( array_keys( $classes ) as $subtype ) {
+				$w = AB_MCP_Sync_Engine::writer( $kind, $subtype );
+				if ( is_string( $w ) && defined( $w . '::TAXONOMIES' ) ) {
+					self::assertIsArray( constant( $w . '::TAXONOMIES' ), $w . '::TAXONOMIES is a list of taxonomies' );
+					$taxonomies = array_merge( $taxonomies, constant( $w . '::TAXONOMIES' ) );
+				}
+			}
+		}
+		self::assertSame( array( 'category', 'post_tag', 'post_format' ), array_values( array_unique( $taxonomies ) ), 'the taxonomies of the registered writers, in the order run_post() forms them (E4): since Zweig 7 those of post and page, none of a type of Pro' );
 	}
 
 	public function testWriterAsksTheRegistrationBySubtype(): void {
@@ -175,33 +206,105 @@ final class SyncWritersTest extends TestCase {
 
 	public function testAllIsTheTableOfTheRegistrationByKindAndSubtype(): void {
 		$this->restore();
-		self::assertSame( array_map( static fn( string $class ): array => array( AB_MCP_Sync_Writers::WHOLE => $class ), self::CLASSES ), AB_MCP_Sync_Writers::all(), 'this plugin: each kind whole with its class, in the order of WRITERS' );
+		self::assertSame( array( 'post' => array( 'post' => self::CLASSES['post'], 'page' => self::CLASSES['post'] ), 'attachment' => array( AB_MCP_Sync_Writers::WHOLE => self::CLASSES['attachment'] ) ), AB_MCP_Sync_Writers::all(), 'this plugin: post by its subtypes post and page, attachment whole, each with its class, in the order of WRITERS (Zweig 7)' );
 		AB_MCP_Sync_Writers::reset();
 		self::assertTrue( AB_MCP_Sync_Writers::register( 'post', array( 'post', 'page' ), self::PW ) );
 		self::assertTrue( AB_MCP_Sync_Writers::register( 'term', array( 'category' ), self::TW ) );
 		self::assertSame( array( 'post' => array( 'post' => self::PW, 'page' => self::PW ), 'term' => array( 'category' => self::TW ) ), AB_MCP_Sync_Writers::all(), 'by subtype' );
 	}
 
+	/**
+	 * Prüft: (T9.1-1) in a fresh process that loads the engine, the table and
+	 * AB_MCP_Sync_Writers::all() are exactly post by its subtypes post and
+	 * page with the class of this plugin and attachment whole; writer() is
+	 * null for post without a subtype, for the five types of Pro of the kind
+	 * post and for term, menu, menu_item, widget_area, custom_css and option
+	 * with any subtype.
+	 * Sonst: after the move this plugin alone would write a kind of Pro, or it
+	 * would hold post whole and Pro could not register its five types.
+	 */
 	public function testAFreshProcessThatLoadsTheEngineHasEveryKindWhole(): void {
-		$root = dirname( __DIR__ );
+		$root  = dirname( __DIR__ );
+		$asked = array( array( 'post', '' ) );
+		foreach ( self::PRO_TYPES as $type ) {
+			$asked[] = array( 'post', $type );
+		}
+		foreach ( self::PRO_KINDS as $kind ) {
+			foreach ( self::SUBTYPES as $subtype ) {
+				$asked[] = array( $kind, $subtype );
+			}
+		}
 		$code = 'require ' . var_export( $root . '/tests/bootstrap.php', true ) . '; require ' . var_export( $root . '/includes/sync/class-sync-engine.php', true ) . ';'
-			. ' echo json_encode( ( new ReflectionProperty( "AB_MCP_Sync_Writers", "writers" ) )->getValue() );';
+			. ' $asked = array();'
+			. ' foreach ( json_decode( ' . var_export( (string) json_encode( $asked ), true ) . ', true ) as $pair ) { $asked[ $pair[0] . " " . $pair[1] ] = AB_MCP_Sync_Engine::writer( $pair[0], $pair[1] ); }'
+			. ' echo json_encode( array( "writers" => ( new ReflectionProperty( "AB_MCP_Sync_Writers", "writers" ) )->getValue(), "all" => AB_MCP_Sync_Writers::all(), "asked" => $asked ) );';
 		$lines = array();
 		exec( escapeshellarg( PHP_BINARY ) . ' -r ' . escapeshellarg( $code ) . ' 2>&1', $lines, $status );
 		self::assertSame( 0, $status, implode( "\n", $lines ) );
-		$whole = array();
+		$got = json_decode( implode( "\n", $lines ), true );
+		// The name stays (naht/n-free-liste holds the method by it); since
+		// Zweig 7 post is registered by its subtypes post and page.
+		$table = array();
 		foreach ( self::CLASSES as $kind => $class ) {
-			$whole[ $kind ] = array( AB_MCP_Sync_Writers::WHOLE => $class );
+			$table[ $kind ] = 'post' === $kind ? array( 'post' => $class, 'page' => $class ) : array( AB_MCP_Sync_Writers::WHOLE => $class );
 		}
-		self::assertSame( $whole, json_decode( implode( "\n", $lines ), true ), 'the eight kinds, each whole with its class, no other' );
+		self::assertSame( $table, $got['writers'] ?? null, 'the two kinds with their classes, post by its subtypes post and page, attachment whole, no other' );
+		self::assertSame( $table, $got['all'] ?? null, 'all() is that table' );
+		$none = array();
+		foreach ( $asked as list( $kind, $subtype ) ) {
+			$none[ $kind . ' ' . $subtype ] = null;
+		}
+		self::assertSame( $none, $got['asked'] ?? null, 'no writer of this plugin for post without a subtype, a type of Pro or a kind of Pro' );
+	}
+
+	/**
+	 * Prüft: (T9.1-2) in a fresh process, a callback at the action
+	 * ab_mcp_sync_writers registers the six kinds of Pro whole (term, menu,
+	 * menu_item, widget_area, custom_css, option) and post by the five types
+	 * of Pro, each with a class of its own: register() takes each
+	 * registration, AB_MCP_Sync_Writers::refused() is empty, and all() holds
+	 * them after the two kinds of this plugin.
+	 * Sonst: a rest of the list of this plugin would hold a kind, Pro could
+	 * not register it, and nobody would see why.
+	 */
+	public function testTheKindsAndTypesOfProRegisteredAtTheActionAreEachTakenAndNothingIsRefused(): void {
+		$root    = dirname( __DIR__ );
+		$classes = array();
+		foreach ( self::PRO_KINDS as $kind ) {
+			$classes[ $kind ] = 'AB_MCP_Test_Pro_' . $kind . '_Writer';
+		}
+		$code = 'require ' . var_export( $root . '/tests/bootstrap.php', true ) . ';'
+			. ' final class AB_MCP_Test_Pro_Post_Writer {}';
+		foreach ( $classes as $class ) {
+			$code .= ' final class ' . $class . ' {}';
+		}
+		$code .= ' $answers = array();'
+			. ' add_action( "ab_mcp_sync_writers", static function () use ( &$answers ) {'
+			. ' foreach ( ' . var_export( $classes, true ) . ' as $kind => $class ) { $answers[ $kind ] = AB_MCP_Sync_Writers::register( $kind, AB_MCP_Sync_Writers::WHOLE, $class ); }'
+			. ' $answers["post"] = AB_MCP_Sync_Writers::register( "post", ' . var_export( self::PRO_TYPES, true ) . ', "AB_MCP_Test_Pro_Post_Writer" );'
+			. ' } );'
+			. ' require_once ' . var_export( $root . '/includes/sync/class-sync-engine.php', true ) . ';'
+			. ' echo json_encode( array( "answers" => array_map( static fn( $a ) => $a instanceof WP_Error ? $a->get_error_code() : $a, $answers ), "refused" => AB_MCP_Sync_Writers::refused(), "all" => AB_MCP_Sync_Writers::all() ) );';
+		$lines = array();
+		exec( escapeshellarg( PHP_BINARY ) . ' -r ' . escapeshellarg( $code ) . ' 2>&1', $lines, $status );
+		self::assertSame( 0, $status, implode( "\n", $lines ) );
+		$got = json_decode( implode( "\n", $lines ), true );
+		self::assertSame( array_fill_keys( array_merge( self::PRO_KINDS, array( 'post' ) ), true ), $got['answers'] ?? null, 'register() takes each registration of Pro' );
+		self::assertSame( array(), $got['refused'] ?? null, 'refused() is empty' );
+		$table = array( 'post' => array( 'post' => self::CLASSES['post'], 'page' => self::CLASSES['post'] ) + array_fill_keys( self::PRO_TYPES, 'AB_MCP_Test_Pro_Post_Writer' ), 'attachment' => array( AB_MCP_Sync_Writers::WHOLE => self::CLASSES['attachment'] ) );
+		foreach ( $classes as $kind => $class ) {
+			$table[ $kind ] = array( AB_MCP_Sync_Writers::WHOLE => $class );
+		}
+		self::assertSame( $table, $got['all'] ?? null, 'post by its subtypes of this plugin and of Pro, attachment whole, then the six kinds of Pro whole, each with its class' );
 	}
 
 	/**
 	 * Prüft: (T2-1) a callback hooked at the action ab_mcp_sync_writers
 	 * before the engine loads registers a kind this plugin has not; as the
 	 * planning (Push) and then the way back load the engine in a fresh
-	 * process, that kind stands after the eight kinds of this plugin, each
-	 * whole with its class, and the action ran once.
+	 * process, that kind stands after the two kinds of this plugin, each
+	 * with its class (post by its subtypes post and page, attachment whole;
+	 * Zweig 7), and the action ran once.
 	 * Sonst: the kinds of another plugin (Pro) would be missing depending on
 	 * the entrance that loads the engine (a tool, the page «Staging», cron).
 	 */
@@ -216,22 +319,23 @@ final class SyncWritersTest extends TestCase {
 		$lines = array();
 		exec( escapeshellarg( PHP_BINARY ) . ' -r ' . escapeshellarg( $code ) . ' 2>&1', $lines, $status );
 		self::assertSame( 0, $status, implode( "\n", $lines ) );
-		$whole = array();
+		$table = array();
 		foreach ( self::CLASSES as $kind => $class ) {
-			$whole[ $kind ] = array( AB_MCP_Sync_Writers::WHOLE => $class );
+			$table[ $kind ] = 'post' === $kind ? array( 'post' => $class, 'page' => $class ) : array( AB_MCP_Sync_Writers::WHOLE => $class );
 		}
-		$whole['pro_kind'] = array( AB_MCP_Sync_Writers::WHOLE => 'AB_MCP_Test_Pro_Writer' );
-		self::assertSame( array( 'writers' => $whole, 'actions' => 1 ), json_decode( implode( "\n", $lines ), true ), 'the eight kinds of this plugin, each whole with its class, then the kind registered at the action; the action once' );
+		$table['pro_kind'] = array( AB_MCP_Sync_Writers::WHOLE => 'AB_MCP_Test_Pro_Writer' );
+		self::assertSame( array( 'writers' => $table, 'actions' => 1 ), json_decode( implode( "\n", $lines ), true ), 'the two kinds of this plugin with their classes, post by its subtypes post and page, attachment whole, then the kind registered at the action, whole; the action once' );
 	}
 
 	/**
-	 * Prüft: (T2-2, C1) a callback at the action that registers post, which
-	 * this plugin has registered whole already, with a class of its own is
-	 * refused with ab_mcp_sync_writer_duplicate, and the refusal is readable:
-	 * in the answer of register() and once in
-	 * AB_MCP_Sync_Writers::refused(), with the kind, the code and the text of
-	 * the answer; post keeps the writer of this plugin; reset() forgets the
-	 * refusal.
+	 * Prüft: (T2-2, C1) a callback at the action that registers post whole,
+	 * which this plugin has registered by its subtypes post and page already
+	 * (Zweig 7), with a class of its own is refused with
+	 * ab_mcp_sync_writer_whole, and the refusal is readable: in the answer of
+	 * register() and once in AB_MCP_Sync_Writers::refused(), with the kind,
+	 * the code and the text of the answer; post has no whole writer, post and
+	 * page keep the writer of this plugin, attachment keeps its writer whole
+	 * (only post is concerned, T1); reset() forgets the refusal.
 	 * Sonst: a kind would be missing, and nobody would see why.
 	 */
 	public function testARegistrationAtTheActionOfAKindRegisteredAlreadyIsRefusedReadablyAndOverwritesNothing(): void {
@@ -242,7 +346,7 @@ final class SyncWritersTest extends TestCase {
 			. ' add_action( "ab_mcp_sync_writers", static function () use ( &$answer ) { $answer = AB_MCP_Sync_Writers::register( "post", AB_MCP_Sync_Writers::WHOLE, "AB_MCP_Test_Other_Post_Writer" ); } );'
 			. ' require_once ' . var_export( $root . '/includes/sync/class-sync-engine.php', true ) . ';'
 			. ' $has = method_exists( "AB_MCP_Sync_Writers", "refused" );'
-			. ' $out = array( "refused_exists" => $has, "answer" => $answer instanceof WP_Error ? array( "code" => $answer->get_error_code(), "message" => $answer->get_error_message() ) : $answer, "refused" => $has ? AB_MCP_Sync_Writers::refused() : null, "whole" => AB_MCP_Sync_Writers::whole( "post" ) );'
+			. ' $out = array( "refused_exists" => $has, "answer" => $answer instanceof WP_Error ? array( "code" => $answer->get_error_code(), "message" => $answer->get_error_message() ) : $answer, "refused" => $has ? AB_MCP_Sync_Writers::refused() : null, "whole" => AB_MCP_Sync_Writers::whole( "post" ), "of" => array( AB_MCP_Sync_Writers::of( "post", "post" ), AB_MCP_Sync_Writers::of( "post", "page" ) ), "whole_attachment" => AB_MCP_Sync_Writers::whole( "attachment" ) );'
 			. ' AB_MCP_Sync_Writers::reset();'
 			. ' $out["refused_after_reset"] = $has ? AB_MCP_Sync_Writers::refused() : null;'
 			. ' echo json_encode( $out );';
@@ -251,9 +355,11 @@ final class SyncWritersTest extends TestCase {
 		self::assertSame( 0, $status, implode( "\n", $lines ) );
 		$got = json_decode( implode( "\n", $lines ), true );
 		self::assertTrue( $got['refused_exists'] ?? false, 'AB_MCP_Sync_Writers::refused() reads the refusals: ' . implode( "\n", $lines ) );
-		self::assertSame( 'ab_mcp_sync_writer_duplicate', $got['answer']['code'] ?? null, 'register() answers the callback with the refusal of a kind registered already' );
-		self::assertSame( array( array( 'kind' => 'post', 'code' => 'ab_mcp_sync_writer_duplicate', 'message' => $got['answer']['message'] ?? null ) ), $got['refused'], 'refused() holds the refusal once, with its kind, its code and the text of the answer' );
-		self::assertSame( self::PW, $got['whole'], 'nothing overwritten: post keeps the writer of this plugin, not the class offered' );
+		self::assertSame( 'ab_mcp_sync_writer_whole', $got['answer']['code'] ?? null, 'register() answers the callback with the refusal of a whole kind registered by subtype already' );
+		self::assertSame( array( array( 'kind' => 'post', 'code' => 'ab_mcp_sync_writer_whole', 'message' => $got['answer']['message'] ?? null ) ), $got['refused'], 'refused() holds the refusal once, with its kind, its code and the text of the answer' );
+		self::assertNull( $got['whole'], 'nothing overwritten: post has no whole writer, not the class offered' );
+		self::assertSame( array( self::PW, self::PW ), $got['of'] ?? null, 'nothing overwritten: post and page keep the writer of this plugin, not the class offered' );
+		self::assertSame( self::CLASSES['attachment'], $got['whole_attachment'] ?? null, 'only post is concerned: attachment keeps the writer of this plugin, whole' );
 		self::assertSame( array(), $got['refused_after_reset'], 'reset() forgets the refusal' );
 	}
 
@@ -261,10 +367,13 @@ final class SyncWritersTest extends TestCase {
 	 * Prüft: (the counted list, T7) every call of
 	 * AB_MCP_Sync_Engine::writer() in the files of includes/sync, read
 	 * token by token, by its file, the function it stands in and its second
-	 * argument, the subtype (tokens without white space): the ten of this
+	 * argument, the subtype (tokens without white space): the twelve of this
 	 * list and no other. Four give a substitute where the line names no
 	 * subtype: writer_of() through subtype_in() (''), check_item() and
-	 * planned_parents() (null), verdict() (''); W3 (T2-3, writer_of()) and
+	 * planned_parents() (null), verdict() (''). '' and null answer from the
+	 * whole kind where a kind is registered whole, and give no writer where
+	 * it is registered by subtype: since Zweig 7 post, so a journal of post
+	 * without a type has no writer (P-T5-5). W3 (T2-3, writer_of()) and
 	 * B2 (planned_parents()) show two of them in behaviour, for the others
 	 * this list holds the subtype each call asks.
 	 * Sonst: a call added, or a subtype changed (?? 'page' for ?? ''), would
@@ -273,12 +382,14 @@ final class SyncWritersTest extends TestCase {
 	 */
 	public function testEveryCallOfWriterInTheCoreIsCountedWithItsFunctionAndItsSubtypeAndFourGiveASubstitute(): void {
 		$calls = self::calls_of_writer();
-		$hint  = "\nA call of AB_MCP_Sync_Engine::writer() was added, removed or changed: enter it here and check its subtype (a line without one answers from the whole kind; a substitute other than '' or null gives it the writer of that subtype).\n" . var_export( $calls, true );
+		$hint  = "\nA call of AB_MCP_Sync_Engine::writer() was added, removed or changed: enter it here and check its subtype (a line without one answers from the whole kind where the kind is registered whole, and gets no writer where it is registered by subtype, as post; a substitute other than '' or null gives it the writer of that subtype).\n" . var_export( $calls, true );
 		self::assertSame(
 			array(
 				array( 'class-sync-engine.php', 'writer_of', 'self::subtype_in($journal)' ),
 				array( 'class-sync-engine.php', 'check_item', "\$item['subtype']??null" ),
 				array( 'class-sync-engine.php', 'planned_parents', "\$one['subtype']??null" ),
+				array( 'class-sync-engine.php', 'pending_named', "(string)\$one['subtype']" ),
+				array( 'class-sync-engine.php', 'planned_by_rule', "(string)\$one['subtype']" ),
 				array( 'class-sync-engine.php', 'boundary', "\$item['subtype']" ),
 				array( 'class-sync-engine.php', 'run_post', '$subtype' ),
 				array( 'class-sync-engine.php', 'pair_for_new', "\$item['subtype']" ),
@@ -288,7 +399,7 @@ final class SyncWritersTest extends TestCase {
 				array( 'class-sync-push.php', 'writers_rule', "(string)\$item['subtype']" ),
 			),
 			$calls,
-			'the ten calls, each in its function with the subtype it asks' . $hint
+			'the twelve calls, each in its function with the subtype it asks' . $hint
 		);
 		$substitute = array_values( array_filter( $calls, static fn( array $call ): bool => false !== strpos( $call[2], '??' ) || 0 === strpos( $call[2], 'self::subtype_in(' ) ) );
 		self::assertSame( array( 'writer_of', 'check_item', 'planned_parents', 'verdict' ), array_column( $substitute, 1 ), 'four calls give a substitute for a missing subtype' . $hint );
@@ -409,5 +520,25 @@ final class SyncWritersTest extends TestCase {
 			}
 		}
 		return $text;
+	}
+
+	/**
+	 * Prüft: (T7-1, Zweig 7) as the engine loads, post is registered by its
+	 * subtypes post and page, never whole: writer( 'post', 'post' ) and
+	 * writer( 'post', 'page' ) are the class of this plugin,
+	 * writer( 'post', 'wp_template' ) and writer( 'post', '' ) are null, and
+	 * whole( 'post' ) is null.
+	 * Sonst: with post registered whole, the class of this plugin would answer
+	 * for every type of the kind post, also for the five types it no longer
+	 * writes, and the core would refuse Pro's registration of them by
+	 * subtype (ab_mcp_sync_writer_whole).
+	 */
+	public function testPostIsRegisteredBySubtypeAndNeverWhole(): void {
+		$this->restore();
+		self::assertSame( self::PW, AB_MCP_Sync_Engine::writer( 'post', 'post' ), 'post' );
+		self::assertSame( self::PW, AB_MCP_Sync_Engine::writer( 'post', 'page' ), 'page' );
+		self::assertNull( AB_MCP_Sync_Engine::writer( 'post', 'wp_template' ), 'a type of Pro: no writer of this plugin' );
+		self::assertNull( AB_MCP_Sync_Engine::writer( 'post', '' ), 'no subtype: no whole kind answers' );
+		self::assertNull( AB_MCP_Sync_Writers::whole( 'post' ), 'post is never registered whole' );
 	}
 }

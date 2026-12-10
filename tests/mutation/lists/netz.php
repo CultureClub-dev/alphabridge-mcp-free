@@ -13,10 +13,11 @@
  * Written by tests/mutation/gen/netz.py from the source; change the entries
  * there and run it again.
  *
- * Held by the unit suite (SyncNetTest, SyncStructureWritersTest) and, for
- * the kinds on WordPress, by the integration suite (SyncStructureTest; the
- * sites running, AB_IT_ROOT set). The clauses of the net it keeps from
- * branch 4 are in kanon.php.
+ * Held by the unit suite (SyncNetTest) and, for a reference in a layer
+ * taken out of a leaf on WordPress, by the integration suite (SyncLocksTest;
+ * the sites running, AB_IT_ROOT set). The entries of the kinds and the
+ * export on that form are in Pro (branch 5 of the move) with the tests that
+ * hold them. The clauses of the net it keeps from branch 4 are in kanon.php.
  *
  * @package AlphaBridge_MCP
  */
@@ -25,8 +26,6 @@ $unit = static fn( string $class, string $test ): array => array( 'vendor/bin/ph
 $it   = static fn( string $class, string $test ): array => array( 'vendor/bin/phpunit', '--no-progress', '-c', 'tests/integration/phpunit.xml.dist', '--filter', '/[^A-Za-z0-9_]' . $class . '::' . $test . '( |$)/' );
 
 $nt = 'includes/sync/class-sync-net.php';
-$dk = 'includes/sync/class-sync-db-kinds.php';
-$ex = 'includes/sync/class-sync-export.php';
 
 return array(
 	array(
@@ -109,15 +108,6 @@ return array(
 		'replace' => "/* removed */\n",
 		'run'     => $unit( 'SyncNetTest', 'testALeafTheNetDoesNotReadToItsEndLocksAsAColumnDoes' ),
 		'expect'  => '/testALeafTheNetDoesNotReadToItsEndLocksAsAColumnDoes/',
-	),
-	array(
-		'id'      => 'netz/leaf-not-read-it',
-		'clause'  => 'check(): a leaf too deep or not readable is held in the report and the package (A2)',
-		'file'    => $nt,
-		'search'  => "\t\t\t\t\tself::not_read( \$acc, (string) \$kind, \$place, \$unread, \$deep ? \$at . ':net' . ( '' === \$where ? '' : ':' . \$where ) : null );\n",
-		'replace' => "/* removed */\n",
-		'run'     => $it( 'SyncStructureTest', 'testACredentialInASerializedValueOfMetaAndOfAnOptionStillHoldsItInTheReportAndThePackage' ),
-		'expect'  => '/testACredentialInASerializedValueOfMetaAndOfAnOptionStillHoldsItInTheReportAndThePackage/',
 	),
 	array(
 		'id'      => 'netz/leaf-deep',
@@ -1540,68 +1530,5 @@ return array(
 		'replace' => "\t\t\tif ( false ) {\n\t\t\t\tself::strings( \$item, \$out );",
 		'run'     => $unit( 'SyncNetTest', 'testTheNetReadsTheTextsOfAStructureAndNothingOfAnEmptyValue' ),
 		'expect'  => '/testTheNetReadsTheTextsOfAStructureAndNothingOfAnEmptyValue/',
-	),
-	array(
-		'id'      => 'netz/kinds-meta',
-		'clause'  => 'meta_form(): the net reads a meta value unpacked',
-		'file'    => $dk,
-		'search'  => "\t\t\tAB_MCP_Sync_Net::check( \$acc, \$mark, \$kind, \$at, \$row['value'], \$ctx, true, true );",
-		'replace' => "\t\t\tAB_MCP_Sync_Net::check( \$acc, \$mark, \$kind, \$at, \$row['value'], \$ctx, true, false );",
-		'run'     => $it( 'SyncStructureTest', 'testProseInASerializedValueOfMetaAndOfACoreOptionGoesThroughTheReportAndIntoThePackage' ),
-		'expect'  => '/testProseInASerializedValueOfMetaAndOfACoreOptionGoesThroughTheReportAndIntoThePackage/',
-	),
-	array(
-		'id'      => 'netz/kinds-option',
-		'clause'  => 'option(): the net reads the value of an option unpacked',
-		'file'    => $dk,
-		'search'  => "\t\tAB_MCP_Sync_Net::check( \$acc, \$mark, 'option', 'option_value', \$raw, \$source['ctx'], true, self::stored_column( 'value' ) );",
-		'replace' => "\t\tAB_MCP_Sync_Net::check( \$acc, \$mark, 'option', 'option_value', \$raw, \$source['ctx'], true, false );",
-		'run'     => $it( 'SyncStructureTest', 'testProseInASerializedValueOfMetaAndOfACoreOptionGoesThroughTheReportAndIntoThePackage' ),
-		'expect'  => '/testProseInASerializedValueOfMetaAndOfACoreOptionGoesThroughTheReportAndIntoThePackage/',
-	),
-	array(
-		'id'      => 'netz/kinds-option-column',
-		'clause'  => 'stored_column() of the option: its value is a stored value',
-		'file'    => $dk,
-		'search'  => "\t\treturn 'value' === (string) \$column;",
-		'replace' => "\t\treturn false;",
-		'run'     => $unit( 'SyncStructureWritersTest', 'testTheFinishedContentReadsSerializedMetaAndAnOptionUnpackedAsTheirKinds' ),
-		'expect'  => '/testTheFinishedContentReadsSerializedMetaAndAnOptionUnpackedAsTheirKinds/',
-	),
-	array(
-		'id'      => 'netz/kinds-column',
-		'clause'  => 'stored_column(): no column of the other kinds is one (WordPress hands them out as stored)',
-		'file'    => $dk,
-		'search'  => "\tpublic static function stored_column( \$column ) {\n\t\treturn false;",
-		'replace' => "\tpublic static function stored_column( \$column ) {\n\t\treturn true;",
-		'run'     => $unit( 'SyncStructureWritersTest', 'testTheFinishedContentReadsSerializedMetaAndAnOptionUnpackedAsTheirKinds' ),
-		'expect'  => '/testTheFinishedContentReadsSerializedMetaAndAnOptionUnpackedAsTheirKinds/',
-	),
-	array(
-		'id'      => 'netz/export-meta',
-		'clause'  => 'checked_content(): a meta value read unpacked, as the kinds read it',
-		'file'    => $ex,
-		'search'  => "\t\t\t\t\t\tif ( ! self::check_unit( \$acc, \$kind, 'meta:' . (string) \$pair[0], \$input, \$name, false, true ) ) {",
-		'replace' => "\t\t\t\t\t\tif ( ! self::check_unit( \$acc, \$kind, 'meta:' . (string) \$pair[0], \$input, \$name, false, false ) ) {",
-		'run'     => $unit( 'SyncStructureWritersTest', 'testTheFinishedContentReadsSerializedMetaAndAnOptionUnpackedAsTheirKinds' ),
-		'expect'  => '/testTheFinishedContentReadsSerializedMetaAndAnOptionUnpackedAsTheirKinds/',
-	),
-	array(
-		'id'      => 'netz/export-row',
-		'clause'  => 'checked_content(): a column the kind names as stored read unpacked',
-		'file'    => $ex,
-		'search'  => ", \$reader::stored_column( (string) \$column ) );",
-		'replace' => ", false );",
-		'run'     => $unit( 'SyncStructureWritersTest', 'testTheFinishedContentReadsSerializedMetaAndAnOptionUnpackedAsTheirKinds' ),
-		'expect'  => '/testTheFinishedContentReadsSerializedMetaAndAnOptionUnpackedAsTheirKinds/',
-	),
-	array(
-		'id'      => 'netz/export-net',
-		'clause'  => 'check_unit(): the form handed to the net',
-		'file'    => $ex,
-		'search'  => "\t\tAB_MCP_Sync_Net::check( \$acc, \$mark, \$kind, \$at, \$raw, array(), false, \$stored );",
-		'replace' => "\t\tAB_MCP_Sync_Net::check( \$acc, \$mark, \$kind, \$at, \$raw, array(), false, false );",
-		'run'     => $unit( 'SyncStructureWritersTest', 'testTheFinishedContentReadsSerializedMetaAndAnOptionUnpackedAsTheirKinds' ),
-		'expect'  => '/testTheFinishedContentReadsSerializedMetaAndAnOptionUnpackedAsTheirKinds/',
 	),
 );

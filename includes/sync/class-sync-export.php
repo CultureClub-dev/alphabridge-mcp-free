@@ -48,7 +48,7 @@
  * A package of code (purpose code, make_code(), Z8b branch 4, plan E3) holds,
  * for the units of code a report named (plugins and themes, its report_hash
  * in the manifest), the files the production site asked for
- * (AB_MCP_Sync_Code_Package: one line a piece of a file); what does not fit
+ * (the packer of code, AB_MCP_Sync_Packers: one line a piece of a file); what does not fit
  * is named for the next package, so one unit may lie in several.
  *
  * WHO MAKES IT (decision 9): the confirmed staging site paired with a
@@ -98,6 +98,7 @@ require_once __DIR__ . '/class-sync-db-kinds.php';
 require_once __DIR__ . '/class-sync-export-rights.php';
 require_once __DIR__ . '/class-sync-env.php';
 require_once __DIR__ . '/class-sync-media-package.php';
+require_once __DIR__ . '/class-sync-packers.php';
 
 /**
  * Class AB_MCP_Sync_Export
@@ -168,10 +169,16 @@ final class AB_MCP_Sync_Export {
 			return $refused;
 		}
 		if ( ! in_array( $purpose, self::PURPOSES, true ) ) {
-			return new WP_Error( 'ab_mcp_sync_export_purpose', __( 'This version makes packages of the inventory and of the environment of the staging site, packages of objects for a report, packages of the files of its attachments and packages of the files of its plugins and themes. Pass purpose=inventory, purpose=env, purpose=objects, purpose=media or purpose=code.', 'alphabridge-mcp' ) );
+			// Without a packer of code, the purposes this site makes and takes alone; with one, the text as before (part 9.5a of the move, variant A).
+			return new WP_Error( 'ab_mcp_sync_export_purpose', null === AB_MCP_Sync_Packers::of( 'code' ) ? __( 'No package was made: this site makes packages of the inventory and of the environment of the staging site, packages of objects for a report and packages of the files of its attachments, and purpose is missing or names none of them. Pass purpose=inventory, purpose=env, purpose=objects or purpose=media.', 'alphabridge-mcp' ) : __( 'This version makes packages of the inventory and of the environment of the staging site, packages of objects for a report, packages of the files of its attachments and packages of the files of its plugins and themes. Pass purpose=inventory, purpose=env, purpose=objects, purpose=media or purpose=code.', 'alphabridge-mcp' ) );
 		}
 		if ( 'code' === $purpose ) {
-			return self::make_code( is_array( $for ) ? $for : array() );
+			// Only with the packer of code (part 8.2 of the move): without one, nothing is read.
+			$packer = AB_MCP_Sync_Packers::need( 'code' );
+			if ( is_wp_error( $packer ) ) {
+				return $packer;
+			}
+			return self::make_code( $packer, is_array( $for ) ? $for : array() );
 		}
 		if ( 'env' === $purpose ) {
 			return self::make_env( $cursor, null === $objects ? self::OBJECTS : (int) $objects );
@@ -718,12 +725,12 @@ final class AB_MCP_Sync_Export {
 	 * production site (Z8b branch 4, plan E3 (b)): for each unit the refs name
 	 * (a plugin or theme of this site, kind and ref as the report names the
 	 * staging side), the files the production site asked for (paths: the
-	 * paths of the unit as AB_MCP_Sync_Code_Stage::need() names them there,
+	 * paths of the unit as need() of the stage of the code in Pro names them there,
 	 * AB_MCP_Sync_Env::path_name(); without paths, every file of the unit),
 	 * each against the manifest of the unit read in this call
-	 * (AB_MCP_Sync_File_Manifest::unit()), a piece a line
-	 * (AB_MCP_Sync_Code_Package::lines_of()). Up to
-	 * AB_MCP_Sync_Code_Package::MAX_BYTES of files and the objects of one
+	 * (AB_MCP_Sync_File_Manifest::unit()), a piece a line (lines_of() of
+	 * the packer of code). Up to MAX_BYTES of the packer of files and the
+	 * objects of one
 	 * manifest: files that do not fit go to left with their unit (export them
 	 * in another package; one unit may lie in several), a file alone larger
 	 * than that to too_large; a unit that does not read whole, is AlphaBridge
@@ -731,16 +738,16 @@ final class AB_MCP_Sync_Export {
 	 * holds goes to unread with why. A file that changed while it was read
 	 * refuses the package; nothing of it is kept.
 	 *
-	 * @param array $for report_hash, refs (kind, ref, paths).
+	 * @param string $packer The packer of code (AB_MCP_Sync_Packers::need()).
+	 * @param array  $for    report_hash, refs (kind, ref, paths).
 	 * @return array|WP_Error The package (answer()), with code: packed, left, too_large, unread, way.
 	 */
-	private static function make_code( array $for ) {
+	private static function make_code( $packer, array $for ) {
 		$report_hash = isset( $for['report_hash'] ) ? $for['report_hash'] : null;
 		if ( ! is_string( $report_hash ) || 1 !== preg_match( '/^[0-9a-f]{64}\z/', $report_hash ) ) {
 			return new WP_Error( 'ab_mcp_sync_export_report', __( 'A package of code is made for one report: pass report_hash, the 64 hex characters wp_site_diff gave on the production site, so the package is read for that report only.', 'alphabridge-mcp' ) );
 		}
-		require_once __DIR__ . '/class-sync-code-package.php';
-		$refs = self::code_refs( isset( $for['refs'] ) ? $for['refs'] : null );
+		$refs = self::code_refs( $packer, isset( $for['refs'] ) ? $for['refs'] : null );
 		if ( is_wp_error( $refs ) ) {
 			return $refs;
 		}
@@ -769,7 +776,10 @@ final class AB_MCP_Sync_Export {
 				);
 				continue;
 			}
-			$fit   = self::code_fit( $unit['files'], $total, $lines );
+			$fit = self::code_fit( $packer, $unit['files'], $total, $lines );
+			if ( is_wp_error( $fit ) ) {
+				return $fit;
+			}
 			$total = $fit['total'];
 			$lines = $fit['lines'];
 			foreach ( $fit['too_large'] as $big ) {
@@ -812,7 +822,7 @@ final class AB_MCP_Sync_Export {
 			}
 		);
 		self::discard_stale(); // The packages of another binding go first, as before any package.
-		$answer = self::write_code( $series, $report_hash, $take, $kinds, $total );
+		$answer = self::write_code( $packer, $series, $report_hash, $take, $kinds, $total );
 		if ( is_array( $answer ) ) {
 			$answer['code'] = $code + array(
 				'way' => array() === $code['left'] && array() === $code['too_large'] && array() === $code['unread'] ? null : __( 'Files in left did not fit this package: export them in another one (wp_site_export with purpose=code and their unit with these paths). A file in too_large is more than a package carries: update that plugin or theme by hand. A unit in unread was not packed: it does not read whole on this site, is AlphaBridge itself, misses a path asked for, or holds a path whose name a credential holds; check it here.', 'alphabridge-mcp' ),
@@ -824,18 +834,23 @@ final class AB_MCP_Sync_Export {
 	/**
 	 * The files of one unit that go into a package of code (make_code()):
 	 * each, in the order of its manifest, where it fits beside what the
-	 * package holds already, by bytes (AB_MCP_Sync_Code_Package::MAX_BYTES)
+	 * package holds already, by bytes (MAX_BYTES of the packer of code)
 	 * and by lines (AB_MCP_Sync_Manifest::MAX_OBJECTS); a file larger than a
 	 * whole package is too large, any other that does not fit is left for
 	 * the next package (F43). The unit is complete in this package only
 	 * where nothing is left and nothing is too large.
 	 *
-	 * @param array[] $files The files of the unit (path, size, sha256).
-	 * @param int     $total Bytes of files in the package so far.
-	 * @param int     $lines Lines in the package so far.
-	 * @return array{files:array[],left:string[],too_large:array[],complete:bool,total:int,lines:int}
+	 * @param string  $packer The packer of code.
+	 * @param array[] $files  The files of the unit (path, size, sha256).
+	 * @param int     $total  Bytes of files in the package so far.
+	 * @param int     $lines  Lines in the package so far.
+	 * @return array{files:array[],left:string[],too_large:array[],complete:bool,total:int,lines:int}|WP_Error
 	 */
-	private static function code_fit( array $files, $total, $lines ) {
+	private static function code_fit( $packer, array $files, $total, $lines ) {
+		$max = AB_MCP_Sync_Packers::answer( 'code', $packer, 'MAX_BYTES' );
+		if ( is_wp_error( $max ) ) {
+			return $max;
+		}
 		$out = array(
 			'files'     => array(),
 			'left'      => array(),
@@ -843,9 +858,9 @@ final class AB_MCP_Sync_Export {
 		);
 		foreach ( $files as $file ) {
 			$pieces = AB_MCP_Sync_Media_Package::pieces( $file['size'] );
-			if ( $file['size'] > AB_MCP_Sync_Code_Package::MAX_BYTES || $pieces > AB_MCP_Sync_Manifest::MAX_OBJECTS ) {
+			if ( $file['size'] > $max || $pieces > AB_MCP_Sync_Manifest::MAX_OBJECTS ) {
 				$out['too_large'][] = array( AB_MCP_Sync_Env::path_name( $file['path'] ), $file['size'] );
-			} elseif ( $total + $file['size'] > AB_MCP_Sync_Code_Package::MAX_BYTES || $lines + $pieces > AB_MCP_Sync_Manifest::MAX_OBJECTS ) {
+			} elseif ( $total + $file['size'] > $max || $lines + $pieces > AB_MCP_Sync_Manifest::MAX_OBJECTS ) {
 				$out['left'][] = AB_MCP_Sync_Env::path_name( $file['path'] );
 			} else {
 				$total         += $file['size'];
@@ -862,13 +877,14 @@ final class AB_MCP_Sync_Export {
 	/**
 	 * The units a package of code is asked for, checked: a list of 1 to
 	 * MAX_REFS, each kind (plugin or theme) and ref (the name of the unit,
-	 * AB_MCP_Sync_Code_Package::unit_ok()), with paths a list of paths of the
-	 * unit or left out (every file), each unit once.
+	 * unit_ok() of the packer of code), with paths a list of paths of the
+	 * unit (path_ok() of the packer) or left out (every file), each unit once.
 	 *
-	 * @param mixed $refs refs.
+	 * @param string $packer The packer of code.
+	 * @param mixed  $refs   refs.
 	 * @return array[]|WP_Error kind, ref, paths (path => true) or null.
 	 */
-	private static function code_refs( $refs ) {
+	private static function code_refs( $packer, $refs ) {
 		if ( ! is_array( $refs ) || ! array_is_list( $refs ) || array() === $refs || count( $refs ) > self::MAX_REFS ) {
 			/* translators: %d: the most units one package takes. */
 			return new WP_Error( 'ab_mcp_sync_export_refs', sprintf( __( 'A package of code takes refs: a list of 1 to %d plugins and themes of this staging site, each with kind (plugin or theme), ref (its folder or file, as the report names the staging side) and, if wanted, paths (the files the production site asked for). Pass that list.', 'alphabridge-mcp' ), self::MAX_REFS ) );
@@ -877,8 +893,14 @@ final class AB_MCP_Sync_Export {
 		$seen = array();
 		foreach ( $refs as $i => $one ) {
 			$paths = is_array( $one ) && array_key_exists( 'paths', $one ) ? $one['paths'] : null;
-			$ok    = is_array( $one ) && isset( $one['kind'], $one['ref'] ) && AB_MCP_Sync_Code_Package::unit_ok( $one['kind'], $one['ref'] ) && ! isset( $seen[ $one['kind'] . "\0" . $one['ref'] ] )
-				&& ( null === $paths || ( is_array( $paths ) && array_is_list( $paths ) && array() !== $paths && count( $paths ) === count( array_filter( $paths, array( 'AB_MCP_Sync_Code_Package', 'path_ok' ) ) ) ) );
+			$ok    = is_array( $one ) && isset( $one['kind'], $one['ref'] ) ? AB_MCP_Sync_Packers::answer( 'code', $packer, 'unit_ok', array( $one['kind'], $one['ref'] ) ) : false;
+			foreach ( true === $ok && is_array( $paths ) && array_is_list( $paths ) ? $paths : array() as $path ) {
+				$ok = true === $ok ? AB_MCP_Sync_Packers::answer( 'code', $packer, 'path_ok', array( $path ) ) : $ok;
+			}
+			if ( is_wp_error( $ok ) ) {
+				return $ok;
+			}
+			$ok = $ok && ! isset( $seen[ $one['kind'] . "\0" . $one['ref'] ] ) && ( null === $paths || ( is_array( $paths ) && array_is_list( $paths ) && array() !== $paths ) );
 			if ( ! $ok ) {
 				/* translators: %d: position in the list refs. */
 				return new WP_Error( 'ab_mcp_sync_export_refs', sprintf( __( 'refs[%d] is not a plugin or theme of this staging site as a package of code takes it: kind plugin or theme, ref the name of its folder or file, each unit once, paths (if given) a list of paths in it. Pass the units as the report names them.', 'alphabridge-mcp' ), (int) $i ) );
@@ -958,6 +980,7 @@ final class AB_MCP_Sync_Export {
 	 * (make_code()): the lines of each file, the manifest signed, the record.
 	 * Nothing of it stays where a step fails.
 	 *
+	 * @param string  $packer      The packer of code.
 	 * @param string  $series      The series (32 hex).
 	 * @param string  $report_hash The report.
 	 * @param array[] $take        Each [unit, files].
@@ -965,7 +988,7 @@ final class AB_MCP_Sync_Export {
 	 * @param int     $total       Bytes of the files.
 	 * @return array|WP_Error answer().
 	 */
-	private static function write_code( $series, $report_hash, array $take, array $kinds, $total ) {
+	private static function write_code( $packer, $series, $report_hash, array $take, array $kinds, $total ) {
 		$gid = AB_MCP_Protected_Store::open(
 			'out',
 			array(
@@ -1018,7 +1041,12 @@ final class AB_MCP_Sync_Export {
 		};
 		foreach ( $take as list( $unit, $files ) ) {
 			foreach ( $files as $file ) {
-				$done = AB_MCP_Sync_Code_Package::lines_of( $unit['path'], $unit['form'], $unit['kind'], $unit['ref'], $file, $put_line );
+				$before = $lines;
+				$done   = AB_MCP_Sync_Packers::answer( 'code', $packer, 'lines_of', array( $unit['path'], $unit['form'], $unit['kind'], $unit['ref'], $file, $put_line ) );
+				// True only after one line a piece of the file (the rule of the pieces is this plugin's, code_fit()): else no package is signed without it.
+				if ( true === $done && AB_MCP_Sync_Media_Package::pieces( $file['size'] ) !== $lines - $before ) {
+					$done = AB_MCP_Sync_Packers::outside( 'code', 'lines_of' );
+				}
 				if ( true !== $done ) {
 					AB_MCP_Protected_Store::remove( 'out', $gid );
 					return $done;
@@ -1924,7 +1952,7 @@ final class AB_MCP_Sync_Export {
 			return $found;
 		}
 		if ( null === $found || (int) $found['user_id'] !== (int) get_current_user_id() || $found['manifest']['expires'] <= ( null === $now ? time() : (int) $now ) ) {
-			return new WP_Error( 'ab_mcp_sync_export_unknown', __( 'This account can read no package of that id on this site. The reason can be that this site did not give out the id, that another account made the package (each account reads only its own), that the package is not finished, that it cannot be read here, that it was removed, or that it has expired: a package is good for a day after it was made and can be removed sooner. For an inventory package, call wp_site_export with purpose=inventory and no cursor. For an environment package, use purpose=env and no cursor. In either case, follow the new cursors to the package you need, including when an earlier package of the old series is unavailable. For an objects, media or code package, call wp_site_export with that purpose, the report_hash and the refs for the work you need. If another account made a package that is still available, that account can request it by ID.', 'alphabridge-mcp' ) );
+			return new WP_Error( 'ab_mcp_sync_export_unknown', __( 'This account can read no package of that id on this site. The reason can be that this site did not give out the id, that another account made the package (each account reads only its own), that the package is not finished, that it cannot be read here, that it was removed, or that it has expired: a package is good for a day after it was made and can be removed sooner. For an inventory package, call wp_site_export with purpose=inventory and no cursor. For an environment package, use purpose=env and no cursor. In either case, follow the new cursors to the package you need, including when an earlier package of the old series is unavailable. For a package for a report, call wp_site_export with that purpose, the report_hash and the refs for the work you need. If another account made a package that is still available, that account can request it by ID.', 'alphabridge-mcp' ) );
 		}
 		if ( ! self::bound( $found ) ) {
 			return new WP_Error( 'ab_mcp_sync_export_stale', __( 'The package was made for another pair, with another key of this staging site or by an older version of this plugin: the pair or the role was confirmed again since, or the plugin was updated, so it was discarded. Make a new one with wp_site_export.', 'alphabridge-mcp' ) );

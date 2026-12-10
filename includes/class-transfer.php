@@ -556,8 +556,8 @@ final class AB_MCP_Transfer {
 	 * Whether a run that wrote has a write step no way back named yet: one
 	 * with a journal and a backup (it wrote), whose seq no step of the way
 	 * back takes back, in the run itself or in a run of the type revert made
-	 * for it, whatever its state (a step goes back once,
-	 * AB_MCP_Sync_Revert).
+	 * for it, where it counts as taken back (a step goes back once; the rule
+	 * of AB_MCP_Sync_Revert::takes_back()).
 	 *
 	 * @param array $run The run.
 	 * @return bool
@@ -567,16 +567,16 @@ final class AB_MCP_Transfer {
 		if ( is_wp_error( $steps ) ) {
 			return false;
 		}
-		$ways   = array( $steps );
+		$ways   = array( array_filter( $steps, static fn( array $s ): bool => AB_MCP_Sync_Revert::takes_back( $run, $s ) ) );
 		$others = AB_MCP_Sync_Run::reverts_of( (int) $run['run_id'] );
 		foreach ( is_wp_error( $others ) ? array() : $others as $other ) {
 			$other_steps = AB_MCP_Sync_Run::steps( (int) $other['run_id'] );
-			$ways[]      = is_wp_error( $other_steps ) ? array() : $other_steps;
+			$ways[]      = is_wp_error( $other_steps ) ? array() : array_filter( $other_steps, static fn( array $s ): bool => AB_MCP_Sync_Revert::takes_back( $other, $s ) );
 		}
 		$named = array();
 		foreach ( $ways as $way ) {
 			foreach ( $way as $step ) {
-				if ( 'revert' === $step['op'] && is_array( $step['parts'] ) && isset( $step['parts']['forward_seq'] ) && ( ! isset( $step['parts']['forward_run'] ) || (int) $step['parts']['forward_run'] === (int) $run['run_id'] ) ) {
+				if ( is_array( $step['parts'] ) && isset( $step['parts']['forward_seq'] ) && ( ! isset( $step['parts']['forward_run'] ) || (int) $step['parts']['forward_run'] === (int) $run['run_id'] ) ) {
 					$named[ (int) $step['parts']['forward_seq'] ] = true;
 				}
 			}
@@ -910,7 +910,10 @@ final class AB_MCP_Transfer {
 	/**
 	 * Go on with a way back this person began here (its run belongs to their
 	 * account over wp-admin): action=next of the tool until it is closed, at
-	 * most NEXT_CALLS calls.
+	 * most NEXT_CALLS calls. A way back that left steps out closes with
+	 * findings, and the sentence ends with the steps it left out and the
+	 * way on (AB_MCP_Sync_Engine::left_out_note(); T4-9, P1 of the steering),
+	 * after those it closed without their writer, open (closed_note()).
 	 *
 	 * @param int $run_id The run of the way back.
 	 * @return string|WP_Error
@@ -941,9 +944,15 @@ final class AB_MCP_Transfer {
 			/* translators: %d: run number of the way back. */
 			return sprintf( __( 'Taken back (run %d of the way back): the pair is as it was before the run.', 'alphabridge-mcp' ), (int) $run_id );
 		}
+		$closed = AB_MCP_Sync_Run::get( (int) $run_id );
+		$open   = is_array( $closed ) ? trim( AB_MCP_Sync_Engine::closed_note( $closed, true ) . ' ' . AB_MCP_Sync_Engine::left_out_note( $closed ) ) : '';
 		if ( $rests > 0 ) {
 			/* translators: 1: run number of the way back, 2: objects left as a rest. */
-			return sprintf( _n( 'The way back (run %1$d) is closed with findings: %2$d object the run made stays as a rest; remove it by hand in wp-admin where it should go. Its steps below say what was left and why.', 'The way back (run %1$d) is closed with findings: %2$d objects the run made stay as a rest; remove them by hand in wp-admin where they should go. Its steps below say what was left and why.', $rests, 'alphabridge-mcp' ), (int) $run_id, $rests );
+			return sprintf( _n( 'The way back (run %1$d) is closed with findings: %2$d object the run made stays as a rest; remove it by hand in wp-admin where it should go. Its steps below say what was left and why.', 'The way back (run %1$d) is closed with findings: %2$d objects the run made stay as a rest; remove them by hand in wp-admin where they should go. Its steps below say what was left and why.', $rests, 'alphabridge-mcp' ), (int) $run_id, $rests ) . ( '' === $open ? '' : ' ' . $open );
+		}
+		if ( '' !== $open ) {
+			/* translators: %d: run number of the way back. The sentence on the steps it left out follows. */
+			return sprintf( __( 'The way back (run %d) is closed with findings. Its steps below say what was left and why.', 'alphabridge-mcp' ), (int) $run_id ) . ' ' . $open;
 		}
 		/* translators: %d: run number of the way back. */
 		return sprintf( __( 'The way back (run %d) is closed with findings: a part changed here since the run wrote it, or did not read back, was left with its value before. Its steps below say what was left and why.', 'alphabridge-mcp' ), (int) $run_id );
