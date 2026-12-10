@@ -38,6 +38,7 @@ RUNS = {
     'it': ('it', 'SyncRunTest'),
     'code': ('it', 'SyncCodeRunTest'),
     'canon': ('unit', 'SyncCanonFormTest'),
+    'olw': ('it', 'SyncCodeWithoutEntranceTest'),
 }
 
 entries = []
@@ -481,7 +482,7 @@ e('run-create-transaction', 'create(): the run and every one of its steps in one
 e('run-transaction-engine', 'transaction(): a table whose engine keeps no transactions refuses with the way, before anything is written', RU,
   "\t\t\tif ( ! isset( $by[ $table ] ) || 0 !== strcasecmp( $by[ $table ], 'InnoDB' ) ) {", "\t\t\tif ( false ) {", 'unit', TX)
 e('run-transaction-rollback', 'transaction(): a WP_Error rolls back', RU,
-  "\t\tif ( is_wp_error( $result ) ) {\n\t\t\t$wpdb->query( 'ROLLBACK' );\n\t\t\treturn $result;\n\t\t}", "\t\tif ( is_wp_error( $result ) ) {\n\t\t\t$wpdb->query( 'COMMIT' );\n\t\t\treturn $result;\n\t\t}", 'unit', TX)
+  "\t\tif ( is_wp_error( $result ) ) {\n\t\t\t$wpdb->query( 'ROLLBACK' );\n\t\t\tself::$open = false;\n\t\t\treturn $result;\n\t\t}", "\t\tif ( is_wp_error( $result ) ) {\n\t\t\t$wpdb->query( 'COMMIT' );\n\t\t\tself::$open = false;\n\t\t\treturn $result;\n\t\t}", 'unit', TX)
 RIGHTS_BACK = 'testTheWayBackAsksTheRightsAtTheObjectAndLeavesAPartTheAccountMayNotWrite'
 RIGHTS_UNIT = 'testTheWayBackAsksTheRightsAtTheObjectAsTheForwardWriteDoesBeforeAPartGoesBack'
 e('engine-put-back-rights', 'put_back(): a part the account may not write as the forward write asks is left with its value before (decision 28; P2)', EN,
@@ -690,7 +691,7 @@ e('run-on-way-back-step', 'on_way_back(): a run of the type push with a step of 
 e('run-ways-back', 'interrupted_ways(): the ways of a run on its way back by its steps, not by its type', RU,
   "\t\t$back  = 'revert' === $run['type'] || ( is_array( $steps ) && self::on_way_back( $run, $steps ) );", "\t\t$back  = 'revert' === $run['type'];", 'it', LEDON)
 e('run-interrupted-revert-way', 'interrupted_ways(): the way for a run on its way back leads it on, not a way back planned anew (P1)', RU,
-  "\t\t$ways = $back\n", "\t\t$ways = false\n", 'it', LED)
+  "\t\t$ways = $back && null === $none\n", "\t\t$ways = false && null === $none\n", 'it', LED)
 
 # ------------------------------- GitHub Codex round 7 on free#137 (two P2)
 # A relationship of the staging post with a term_order other than 0 locks
@@ -786,7 +787,7 @@ e('run-verlust-schritt', 'lock_lost(): the lost lock of a step names the step an
   "\t\tif ( null === $seq ) {", "\t\tif ( true ) {", 'it', OWN_ROW)
 RUN_OWN_ROW = 'testARunAskedUnderTheLockIsClosedOnlyOnTheOwnRow'
 e('run-state-eigen', 'set_state(): a close asked for the own row carries the condition of the lock in the WHERE of its command (Z6)', RU,
-  "array_merge( array( (int) $run_id ), $states ) ) . $clause );", "array_merge( array( (int) $run_id ), $states ) ) );", 'it', RUN_OWN_ROW)
+  "array_merge( array( (int) $run_id ), $states ) ) . $clause . self::bound() );", "array_merge( array( (int) $run_id ), $states ) ) . self::bound() );", 'it', RUN_OWN_ROW)
 e('run-state-lesefehler', 'set_state(): asked for the own row, a reading of the run after 0 rows that the database refuses answers its error (B3)', RU,
   "\t\t\tif ( $own_row && is_wp_error( $now_run ) ) {", "\t\t\tif ( false ) {", 'it', RUN_OWN_ROW)
 e('run-state-anderer', 'set_state(): asked for the own row, a run another call moved in between into a state not read answers the move, not the lost lock (C1 after 3-3)', RU,
@@ -797,11 +798,35 @@ REFUSED_WRITE = 'testAConditionalWriteTheDatabaseRefusesSaysItsError'
 e('run-step-leer', 'update_step(): an UPDATE asked for the own row that wpdb refuses before it is sent (false without an error text) answers the error of the database, not the lost lock', RU,
   "implode( ', ', $sets ) . $where );\n\t\tif ( false === $done || '' !== (string) $wpdb->last_error ) {", "implode( ', ', $sets ) . $where );\n\t\tif ( '' !== (string) $wpdb->last_error ) {", 'it', REFUSED_WRITE)
 e('run-state-leer', 'set_state(): a close asked for the own row whose UPDATE wpdb refuses before it is sent (false without an error text) answers the error of the database, not the lost lock', RU,
-  "array_merge( array( (int) $run_id ), $states ) ) . $clause );\n\t\tif ( false === $done || '' !== (string) $wpdb->last_error ) {", "array_merge( array( (int) $run_id ), $states ) ) . $clause );\n\t\tif ( '' !== (string) $wpdb->last_error ) {", 'it', REFUSED_WRITE)
+  "array_merge( array( (int) $run_id ), $states ) ) . $clause . self::bound() );\n\t\tif ( false === $done || '' !== (string) $wpdb->last_error ) {", "array_merge( array( (int) $run_id ), $states ) ) . $clause . self::bound() );\n\t\tif ( '' !== (string) $wpdb->last_error ) {", 'it', REFUSED_WRITE)
 e('run-sperre-fehlerdaten', 'under_lock(): the lock the database refuses answers with the error of the database in its data (db_error), not only with its sentence', RU,
   "(string) $what . ' ' . $lock->get_error_message(), $lock->get_error_data() );", "(string) $what . ' ' . $lock->get_error_message() );", 'it', 'testARunCallWhoseLockCannotBeTakenSaysTheDatabaseError')
 e('engine-end-step', 'end_step(): an end of a step that cannot be saved is said, the step stays begun, the run interrupted', EN,
   "\t\t$done = AB_MCP_Sync_Run::update_step( $run_id, $seq, $set, 'begun' );\n\t\tif ( true !== $done ) {", "\t\t$done = AB_MCP_Sync_Run::update_step( $run_id, $seq, $set, 'begun' );\n\t\tif ( false ) {", 'it', UNENDED)
+
+
+# ------------------- 5.2: closed as checked without the entrance of the code
+OLW_H1 = 'testWithoutTheEntranceAnInterruptedRunOfTheCodeIsClosedAsCheckedAndNothingIsSwapped'
+OLW_H2 = 'testWithoutTheEntranceAWayBackOfTheCodeThatStandsStillIsClosedAsCheckedWithEachStepAsItWas'
+OLW_H3 = 'testWithTheEntranceLoadedItsRefusalOfCheckedKeepsTheRunInterrupted'
+OLW_H4 = 'testAfterTheCloseWithoutTheEntranceTheBackupStaysUntilTheEntranceIsBack'
+ADMIN_HEAD = "\tprivate static function close_admin( array $run, array $steps, array $pairs, $user_id ) {\n\t\t$run_id = (int) $run['run_id'];\n"
+e('olw-weiche-fehlercode', 'close_checked_on(): a refusal ab_mcp_sync_revert_code of a loaded entrance stops the close; the switch is the place, never the code of an error (MUT-1)', RU,
+  "\t\t\tif ( is_wp_error( $code ) || is_wp_error( $pair ) ) {", "\t\t\tif ( ( is_wp_error( $code ) && 'ab_mcp_sync_revert_code' !== $code->get_error_code() ) || is_wp_error( $pair ) ) {", 'olw', OLW_H3)
+e('olw-marke-zu', 'close_admin(): the administrative close leaves the mark of the run open (MUT-2)', RU,
+  ADMIN_HEAD, ADMIN_HEAD + "\t\tforeach ( AB_MCP_Protected_Store::marks()['marks'] as $m ) {\n\t\t\tif ( 'open' === $m['state'] && (int) $m['run_id'] === $run_id ) {\n\t\t\t\tAB_MCP_Protected_Store::close_mark( $m['mid'] );\n\t\t\t}\n\t\t}\n", 'olw', OLW_H1)
+e('olw-ruecktausch', 'close_admin(): the administrative close puts nothing back (MUT-3: the old version from the backup to the target)', RU,
+  ADMIN_HEAD, ADMIN_HEAD + "\t\tforeach ( AB_MCP_Protected_Store::marks()['marks'] as $m ) {\n\t\t\tforeach ( $m['trees'] as $t ) {\n\t\t\t\tif ( 'backup' === $t['role'] && is_dir( $m['store'] . '/' . $t['path'] ) && rename( $m['target'], $m['store'] . '-weg-' . $m['mid'] ) ) {\n\t\t\t\t\trename( $m['store'] . '/' . $t['path'], $m['target'] );\n\t\t\t\t}\n\t\t\t}\n\t\t}\n", 'olw', OLW_H1)
+e('olw-schritt-verbraucht', 'close_checked_on(): z2 writes no step, a step of the way back planned stays planned (MUT-4)', RU,
+  "\t\t\t// A way back that stands still: no step and no pair is written.\n\t\t\t$steps = array();", "\t\t\tforeach ( $steps as $s ) {\n\t\t\t\tif ( 'planned' === $s['state'] ) {\n\t\t\t\t\tself::update_step( $run_id, (int) $s['seq'], array( 'state' => 'skipped' ), 'planned' );\n\t\t\t\t}\n\t\t\t}\n\t\t\t$steps = array();", 'olw', OLW_H2)
+e('olw-ohne-platz', 'admin_close(): the place of the entrance taken, no administrative close (MUT-5)', RU,
+  "\t\tif ( AB_MCP_Sync_Revert::loaded() ) {", "\t\tif ( false ) {", 'olw', OLW_H2)
+e('olw-zusatz-ohne-entscheid', 'no_code(): «Close as checked» named only where the one decision says z1 or z2 for the run asked (MUT-6)', RV,
+  "\t\tif ( in_array( $close, array( 'z1', 'z2' ), true ) ) {", "\t\tif ( true ) {", 'olw', OLW_H1)
+e('olw-ohne-hebung', 'keep_reverts(): the runs a way back of the type revert takes back are kept until the period of its close, raised before the close and with it (MUT-7)', RU,
+  "\t\tforeach ( (array) $run['plan']['reverts'] as $back ) {", "\t\tforeach ( array() as $back ) {", 'olw', OLW_H4)
+e('olw-abdruck-ohne-rueckschritte', 'interruption_print(): the print holds the state of each step of the way back (MUT-8)', RU,
+  "\t\t\t\t\t'reverts' => $reverts,\n", '', 'olw', OLW_H2)
 
 
 def test_of(expect):

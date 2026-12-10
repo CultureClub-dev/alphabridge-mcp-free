@@ -155,6 +155,17 @@ final class AB_MCP_Sync_Run {
 	 */
 	private static $own = array();
 
+	/**
+	 * Whether a transaction of transaction() is open: from its START
+	 * TRANSACTION until its COMMIT or ROLLBACK was sent (roll_back_left()).
+	 *
+	 * @var bool
+	 */
+	private static $open = false;
+
+	/** @var string|null The token of a close as checked while it runs (closing(), bound()), null outside. */
+	private static $token = null;
+
 	/* -------------------------------------------------------------- read */
 
 	/**
@@ -551,7 +562,10 @@ final class AB_MCP_Sync_Run {
 	 * part of its plan of the way back, and close_revert() reported it
 	 * reverted). Only on tables whose engine keeps transactions (InnoDB);
 	 * another one refuses with the way before anything is written, as
-	 * AB_MCP_Sync_Pairs::transaction() does for the pairs.
+	 * AB_MCP_Sync_Pairs::transaction() does for the pairs. Open from its
+	 * START TRANSACTION until its COMMIT or ROLLBACK was sent ($open), so that
+	 * a request that ends within it has it rolled back before the lock is
+	 * given back at its shutdown (roll_back_left()).
 	 *
 	 * @param callable $fn function(): mixed|WP_Error.
 	 * @return mixed|WP_Error What $fn returned.
@@ -584,21 +598,47 @@ final class AB_MCP_Sync_Run {
 		if ( false === $wpdb->query( 'START TRANSACTION' ) ) {
 			return self::db_error();
 		}
+		self::$open = true;
 		try {
 			$result = call_user_func( $fn );
 		} catch ( Throwable $e ) {
 			$wpdb->query( 'ROLLBACK' );
+			self::$open = false;
 			throw $e;
 		}
 		if ( is_wp_error( $result ) ) {
 			$wpdb->query( 'ROLLBACK' );
+			self::$open = false;
 			return $result;
 		}
 		if ( false === $wpdb->query( 'COMMIT' ) ) {
 			$wpdb->query( 'ROLLBACK' );
+			self::$open = false;
 			return self::db_error();
 		}
+		self::$open = false;
 		return $result;
+	}
+
+	/**
+	 * Roll back a transaction of transaction() that the request leaves open:
+	 * it ended within it (an exit or a fatal error of PHP skips its end).
+	 * Called by AB_MCP_Change_Lock::release_all() before it gives the lock
+	 * back at the shutdown: the end of the connection would take the
+	 * transaction back too, but only after that release, and the DELETE of
+	 * the lock's row sent within the transaction with it, so the row would
+	 * hold every change until it is taken over after TIMEOUT (f of weg5: an
+	 * abort within the close as checked). Sends nothing where none is open.
+	 *
+	 * @return void
+	 */
+	public static function roll_back_left() {
+		if ( ! self::$open ) {
+			return;
+		}
+		self::$open = false;
+		global $wpdb;
+		$wpdb->query( 'ROLLBACK' );
 	}
 
 	/**
@@ -680,9 +720,17 @@ final class AB_MCP_Sync_Run {
 			return self::lock_lost( $run_id );
 		}
 		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- the table and columns are ours; the values are prepared.
-		$done = $wpdb->query( $wpdb->prepare( 'UPDATE `' . AB_MCP_Sync_Schema::table( 'runs' ) . '` SET ' . implode( ', ', $sets ) . " WHERE run_id = %d AND state IN ( $where )", array_merge( array( (int) $run_id ), $states ) ) . $clause );
+		$done = $wpdb->query( $wpdb->prepare( 'UPDATE `' . AB_MCP_Sync_Schema::table( 'runs' ) . '` SET ' . implode( ', ', $sets ) . " WHERE run_id = %d AND state IN ( $where )", array_merge( array( (int) $run_id ), $states ) ) . $clause . self::bound() );
 		if ( false === $done || '' !== (string) $wpdb->last_error ) {
-			return self::db_error();
+			$refused = self::db_error();
+			// Asked for the own row: where the row of the lock is not this
+			// call's own now, that is the answer (e1 of weg5). MariaDB from
+			// 11.6.2 on (innodb_snapshot_isolation) refuses the command whose
+			// condition reads, under its lock, a row of the lock that another
+			// request replaced since this call's transaction first read
+			// (ER_CHECKREAD), and takes the transaction back; MySQL reads the
+			// row as it is and writes nothing (0 rows, below).
+			return $own_row && self::not_own() ? self::lock_lost( $run_id ) : $refused;
 		}
 		if ( 1 !== (int) $done ) {
 			$now_run = self::get( (int) $run_id );
@@ -857,6 +905,7 @@ final class AB_MCP_Sync_Run {
 			}
 			$where .= $clause;
 		}
+		$where .= self::bound();
 		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- the table and columns are ours; the values are prepared.
 		$done = $wpdb->query( 'UPDATE `' . AB_MCP_Sync_Schema::table( 'steps' ) . '` SET ' . implode( ', ', $sets ) . $where );
 		if ( false === $done || '' !== (string) $wpdb->last_error ) {
@@ -905,6 +954,26 @@ final class AB_MCP_Sync_Run {
 	private static function own_clause() {
 		$proof = AB_MCP_Change_Lock::proof();
 		return null === $proof ? null : ' AND ' . $proof;
+	}
+
+	/**
+	 * Whether the row of the lock is not this request's own now, asked by
+	 * the condition of own_clause() alone (set_state() after the database
+	 * refused a write asked for the own row). Without a row of its own: true.
+	 * A reading the database refuses, or one without an answer, tells
+	 * nothing: false, and the refusal stays the answer.
+	 *
+	 * @return bool
+	 */
+	private static function not_own() {
+		global $wpdb;
+		$proof = AB_MCP_Change_Lock::proof();
+		if ( null === $proof ) {
+			return true;
+		}
+		$wpdb->last_error = '';
+		$held             = $wpdb->get_var( 'SELECT ' . $proof ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- proof() is prepared.
+		return '' === (string) $wpdb->last_error && '0' === (string) $held;
 	}
 
 	/**
@@ -1128,6 +1197,57 @@ final class AB_MCP_Sync_Run {
 	}
 
 	/**
+	 * The one decision of the close without the entrance of the code (plan
+	 * Z8b ohne-lizenz-wege, part 5.2; Thomas «1a», question 1 B): whether a
+	 * person closes this run as checked administratively, nothing swapped or
+	 * put back and every step as it is. In this order: the place of the
+	 * entrance taken (AB_MCP_Sync_Revert::loaded()): null, nothing read; z1,
+	 * the run interrupted with a step left open (begun, or asked again as in
+	 * close_checked_on()) of the operation write or revert; z2, a way back
+	 * that stands still (a run of the type revert open, or a run reverting)
+	 * with no step begun and a step of the way back still planned; else
+	 * null; then the run that wrote through the one reader (wrote()): its
+	 * refusal is the answer, a plan without the key code null (a run of the
+	 * contents). Only this function decides it: the reading of the close
+	 * (interruption_read()), the list of the page (AB_MCP_Transfer::
+	 * run_row()), its abort (AB_MCP_Transfer::abort()) and the refusal of
+	 * the way back (AB_MCP_Sync_Revert::no_code()).
+	 *
+	 * @param array   $run   The run, as read.
+	 * @param array[] $steps Its steps, as read.
+	 * @return string|null|WP_Error z1, z2 or null.
+	 */
+	public static function admin_close( array $run, array $steps ) {
+		require_once __DIR__ . '/class-sync-revert.php';
+		if ( AB_MCP_Sync_Revert::loaded() ) {
+			return null;
+		}
+		$open  = false;
+		$back  = false;
+		$begun = false;
+		foreach ( $steps as $step ) {
+			// Open as close_checked_on() asks it (B1 A3: also unclear with the
+			// mark of a former close, or with its result not read back).
+			$left  = 'begun' === $step['state'] || ( 'unclear' === $step['state'] && ( isset( $step['result']['closed_checked_by'] ) || in_array( 'result', $step['unread'] ?? array(), true ) ) );
+			$begun = $begun || 'begun' === $step['state'];
+			$open  = $open || ( $left && in_array( $step['op'], array( 'write', 'revert' ), true ) );
+			$back  = $back || ( 'revert' === $step['op'] && 'planned' === $step['state'] );
+		}
+		if ( 'interrupted' === $run['state'] && $open ) {
+			$form = 'z1';
+		} elseif ( ( 'reverting' === $run['state'] || ( 'revert' === $run['type'] && 'open' === $run['state'] ) ) && ! $begun && $back ) {
+			$form = 'z2';
+		} else {
+			return null;
+		}
+		$took = self::wrote( $run );
+		if ( is_wp_error( $took ) ) {
+			return $took;
+		}
+		return array_key_exists( 'code', $took['record']['plan'] ) ? $form : null;
+	}
+
+	/**
 	 * What to do with a run in its state, with the ways that go there. In
 	 * the language of the site: the page «Staging» shows it as well
 	 * (AB_MCP_Transfer::run_status()).
@@ -1136,6 +1256,10 @@ final class AB_MCP_Sync_Run {
 	 * @return string
 	 */
 	public static function way( array $run ) {
+		$z2 = self::z2_way( $run );
+		if ( null !== $z2 ) {
+			return $z2;
+		}
 		switch ( $run['state'] ) {
 			case 'open':
 				return 'push' === $run['type'] ? __( 'Go on with action=next (one step per call), or action=abort.', 'alphabridge-mcp' ) : __( 'Go on with wp_site_revert action=next.', 'alphabridge-mcp' );
@@ -1144,10 +1268,64 @@ final class AB_MCP_Sync_Run {
 			case 'reverting':
 				return __( 'The way back of this run is running: go on with wp_site_revert action=next.', 'alphabridge-mcp' );
 			default:
-				return 'revert' === $run['type']
-					? __( 'The run of the way back is closed; it is not taken back itself. wp_site_push action=status lists the runs.', 'alphabridge-mcp' )
-					: __( 'The run is closed. wp_site_revert action=plan with this run_id plans the way back for its pairs.', 'alphabridge-mcp' );
+				if ( 'revert' === $run['type'] ) {
+					return __( 'The run of the way back is closed; it is not taken back itself. wp_site_push action=status lists the runs.', 'alphabridge-mcp' );
+				}
+				require_once __DIR__ . '/class-sync-revert.php';
+				$left = AB_MCP_Sync_Revert::left_text( $run, AB_MCP_Sync_Revert::reach( $run ) );
+				return null === $left ? __( 'The run is closed. wp_site_revert action=plan with this run_id plans the way back for its pairs.', 'alphabridge-mcp' ) : __( 'The run is closed.', 'alphabridge-mcp' ) . ' ' . $left;
 		}
+	}
+
+	/**
+	 * The way of a way back of the code that stands still without the
+	 * entrance (z2 of admin_close()): «Close as checked», never action=next
+	 * or action=plan, which refuse it (plan ohne-lizenz-wege, part 8.1a);
+	 * null for any other run, its steps not read where its state is no
+	 * way back.
+	 *
+	 * @param array        $run   The run.
+	 * @param array[]|null $steps Its steps; null to read them.
+	 * @return string|null
+	 */
+	public static function z2_way( array $run, $steps = null ) {
+		if ( ! ( 'reverting' === $run['state'] || ( 'revert' === $run['type'] && 'open' === $run['state'] ) ) ) {
+			return null;
+		}
+		$steps = null === $steps ? self::steps( (int) $run['run_id'] ) : $steps;
+		if ( is_wp_error( $steps ) || 'z2' !== self::admin_close( $run, $steps ) ) {
+			return null;
+		}
+		/* translators: %d: run number. */
+		return sprintf( __( 'Run %d is a way back of plugins or themes that stands still, and this installation of AlphaBridge has no way back for code (its entrance is not loaded), so it takes no step and wp_site_revert refuses it. A person closes it as checked on the page AlphaBridge → Staging («Close as checked»): nothing is swapped or put back, and each of its steps stays as it is.', 'alphabridge-mcp' ), (int) $run['run_id'] );
+	}
+
+	/**
+	 * Whether the way back of an interrupted run that had not begun it
+	 * goes for none of its steps (AB_MCP_Sync_Revert::reach() none: no
+	 * writer of their kinds, or a run of the code without the entrance),
+	 * and then why, for the texts that name only the close as checked
+	 * (plan ohne-lizenz-wege, part 8.1a); where its way back had begun,
+	 * only for the code without the entrance (z1 of admin_close(), R3);
+	 * null where it goes.
+	 *
+	 * @param array                 $run   The run.
+	 * @param array[]|WP_Error|null $steps Its steps; null to read them.
+	 * @return string|null
+	 */
+	public static function no_way_b( array $run, $steps = null ) {
+		$steps = null === $steps ? self::steps( (int) $run['run_id'] ) : $steps;
+		if ( is_wp_error( $steps ) ) {
+			return null;
+		}
+		require_once __DIR__ . '/class-sync-revert.php';
+		if ( self::on_way_back( $run, $steps ) ) {
+			// A begun way back of the code without the entrance (z1): the
+			// plan refuses to lead it on (R3, HOCH), so only the close.
+			return 'z1' === self::admin_close( $run, $steps ) ? AB_MCP_Sync_Revert::left_text( $run, array( 'kinds' => '', 'code' => true, 'back' => 'none' ) ) : null;
+		}
+		$reach = AB_MCP_Sync_Revert::reach( $run, $steps );
+		return null !== $reach && 'none' === $reach['back'] ? AB_MCP_Sync_Revert::left_text( $run, $reach ) : null;
 	}
 
 	/**
@@ -1186,9 +1364,12 @@ final class AB_MCP_Sync_Run {
 			/* translators: %d: run number. */
 			$what = sprintf( __( 'Run %d (on its way back) is interrupted: a step of its way back began and the request that put it back ended before it finished (its lock is no longer held).', 'alphabridge-mcp' ), (int) $run['run_id'] );
 		}
-		$ways = $back
+		$none = self::no_way_b( $run, $steps );
+		$ways = $back && null === $none
 			? __( 'Two ways: a person closes it as checked on the page AlphaBridge → Staging after reading its journal (nothing is written; the pairs of the steps left begun become unclear), or wp_site_revert action=plan with this run_id leads it on (confirmed with its token): the interrupted step stays as it is (unclear, nothing of it is put back again), the steps of the way back still planned go back one by one (action=next), and no step is added.', 'alphabridge-mcp' )
-			: __( 'Two ways: a person closes it as checked on the page AlphaBridge → Staging after reading its journal (nothing is written; pairs with unclear parts become unclear), or wp_site_revert action=plan with this run_id begins its way back (confirmed with its token), which takes its own parts back (a part the interrupted step never read back stays as it is).', 'alphabridge-mcp' );
+			: ( null === $none
+				? __( 'Two ways: a person closes it as checked on the page AlphaBridge → Staging after reading its journal (nothing is written; pairs with unclear parts become unclear), or wp_site_revert action=plan with this run_id begins its way back (confirmed with its token), which takes its own parts back (a part the interrupted step never read back stays as it is).', 'alphabridge-mcp' )
+				: __( 'One way: a person closes it as checked on the page AlphaBridge → Staging after reading its journal (nothing is written; pairs with unclear parts become unclear).', 'alphabridge-mcp' ) . ' ' . $none );
 		return implode(
 			' ',
 			array(
@@ -1212,6 +1393,14 @@ final class AB_MCP_Sync_Run {
 	 * lock, it is still that interruption (Codex round 1 of branch 12, A:
 	 * a form shown for an interruption of the forward run must not close
 	 * the way back of the same run, begun and interrupted since).
+	 *
+	 * Without the entrance of the code (admin_close(), on the same reading)
+	 * an interrupted run of the code (z1) and a way back of the code that
+	 * stands still (z2) are closed so as well, administratively: nothing is
+	 * swapped or put back, the entrance is never asked, every step stays as
+	 * it is but one left begun (unclear), and for a run of the type revert
+	 * the backups of the runs it takes back are kept at least until the
+	 * period of this close (close_admin()).
 	 *
 	 * @param int         $run_id    Run.
 	 * @param int         $user_id   The person.
@@ -1242,7 +1431,7 @@ final class AB_MCP_Sync_Run {
 			},
 			null === $expected ? null : (string) $expected,
 			static function ( array $read ) use ( $user_id ) {
-				return self::close_checked_on( $read['run'], $read['steps'], (int) $user_id );
+				return self::close_checked_on( $read['run'], $read['steps'], (int) $user_id, $read['admin'] );
 			},
 			static function ( array $read ) {
 				/* translators: %d: run number. */
@@ -1258,10 +1447,13 @@ final class AB_MCP_Sync_Run {
 	 * (close_checked()): the run and its steps, read once; a run open or on
 	 * its way back with a step begun that this request did not begin is
 	 * moved to interrupted on the state read (as settle() under the lock),
-	 * from this reading. Refused unless the run is interrupted.
+	 * from this reading. Then the one decision of the close without the
+	 * entrance on it (admin_close(), carried as admin): its refusal is the
+	 * answer. Refused unless the run is interrupted, or a way back of the
+	 * code that stands still (z2).
 	 *
 	 * @param int $run_id Run.
-	 * @return array{run:array,steps:array[]}|WP_Error
+	 * @return array{run:array,steps:array[],admin:string|null}|WP_Error
 	 */
 	private static function interruption_read( $run_id ) {
 		$run = self::get( $run_id );
@@ -1284,13 +1476,18 @@ final class AB_MCP_Sync_Run {
 				}
 			}
 		}
-		if ( 'interrupted' !== $run['state'] ) {
+		$admin = self::admin_close( $run, $steps );
+		if ( is_wp_error( $admin ) ) {
+			return $admin;
+		}
+		if ( 'interrupted' !== $run['state'] && 'z2' !== $admin ) {
 			/* translators: %s: the state of the run, as the tools name it (open, closed_done, …). */
 			return new WP_Error( 'ab_mcp_sync_run_not_interrupted', sprintf( __( 'Only an interrupted run is closed as checked; this run is %s. Use wp_site_revert for the way back of a run that is open or closed.', 'alphabridge-mcp' ), $run['state'] ) );
 		}
 		return array(
 			'run'   => $run,
 			'steps' => $steps,
+			'admin' => $admin,
 		);
 	}
 
@@ -1307,21 +1504,36 @@ final class AB_MCP_Sync_Run {
 	 * the run wrote unclear without closing the run (closed_checked_by in
 	 * its result), or one unclear whose result does not read back (where
 	 * that mark does not show), is asked as one left begun, with the same
-	 * refusal.
+	 * refusal. The steps, their pairs and the close are written in one
+	 * transaction (unclear_begun(); Codex on 5.2, MITTEL): a write that
+	 * fails is the answer, nothing of them stays, and the run stays
+	 * interrupted.
 	 *
-	 * @param array   $run     The run as read.
-	 * @param array[] $steps   Its steps as read.
-	 * @param int     $user_id The person.
-	 * @return array|WP_Error The run as stored.
+	 * Administratively ($admin z1 or z2, the one decision of the reading,
+	 * admin_close()): the entrance is not asked. z1 makes each step left
+	 * begun unclear and its pair unclear as above; z2 writes no step and no
+	 * pair; the run goes from the state read to closed_checked, not
+	 * qualified, on its own row, in one transaction with those writes
+	 * (close_admin()).
+	 *
+	 * @param array       $run     The run as read.
+	 * @param array[]     $steps   Its steps as read.
+	 * @param int         $user_id The person.
+	 * @param string|null $admin   z1, z2 or null (admin_close() on the reading).
+	 * @return array|WP_Error The run as stored; administratively with admin (z1, z2).
 	 */
-	private static function close_checked_on( array $run, array $steps, $user_id ) {
+	private static function close_checked_on( array $run, array $steps, $user_id, $admin = null ) {
 		$run_id = (int) $run['run_id'];
 		$pairs  = array();
+		if ( 'z2' === $admin ) {
+			// A way back that stands still: no step and no pair is written.
+			$steps = array();
+		}
 		foreach ( $steps as $step ) {
 			// Asked again where a former close wrote the step unclear and did
 			// not close the run (B1 A3): its mark, or its result not read back.
 			$open = 'begun' === $step['state'] || ( 'unclear' === $step['state'] && ( isset( $step['result']['closed_checked_by'] ) || in_array( 'result', $step['unread'] ?? array(), true ) ) );
-			$code = $open && in_array( $step['op'], array( 'write', 'revert' ), true ) ? AB_MCP_Sync_Revert::code( 'checked', $run, $step ) : null;
+			$code = $open && null === $admin && in_array( $step['op'], array( 'write', 'revert' ), true ) ? AB_MCP_Sync_Revert::code( 'checked', $run, $step ) : null;
 			// The pair: the step's own, or, for a step of the way back (which
 			// gets its pair_id only as it ends), the pair of the step it was
 			// taking back (a run of the way back closed as checked, GitHub Codex
@@ -1332,62 +1544,239 @@ final class AB_MCP_Sync_Run {
 			}
 			$pairs[ (int) $step['seq'] ] = $pair;
 		}
-		foreach ( $steps as $step ) {
-			if ( 'begun' !== $step['state'] ) {
-				continue;
-			}
-			// The step stays what it was: unclear, its parts as the journal
-			// has them (a part written but not read back is unclear).
-			self::update_step( $run_id, (int) $step['seq'], array( 'state' => 'unclear', 'result' => array( 'closed_checked_by' => (int) $user_id ) ), 'begun' );
-			$pair_id = $pairs[ (int) $step['seq'] ];
-			if ( null !== $pair_id ) {
-				$pair = AB_MCP_Sync_Pairs::get( $pair_id );
-				if ( is_array( $pair ) && 'active' === $pair['state'] ) {
-					AB_MCP_Sync_Pairs::set_state( (int) $pair['id'], 'unclear', AB_MCP_Sync_Pairs::snapshot_hash( AB_MCP_Sync_Pairs::snapshot( (int) $pair['id'] ) ) );
+		if ( null === $admin ) {
+			// The steps and pairs are written without the own row (way 2); the
+			// close asks for it (Z6): written only while the row of the lock is
+			// this call's own in the same command, and only after every write
+			// before it went through; all of it in one transaction.
+			$moved = self::closing(
+				$run_id,
+				$steps,
+				static function () use ( $run_id, $steps, $pairs, $user_id ) {
+					$moved = self::unclear_begun( $run_id, $steps, $pairs, (int) $user_id );
+					return true === $moved ? self::set_state( $run_id, 'interrupted', 'closed_checked', false, true ) : $moved;
 				}
-			}
+			);
+		} else {
+			$moved = self::close_admin( $run, $steps, $pairs, (int) $user_id );
 		}
-		// The close asks for the own row (Z6): written only while the row of
-		// the lock is this call's own in the same command; the steps and
-		// pairs above are written without it (way 2).
-		$moved = self::set_state( $run_id, 'interrupted', 'closed_checked', false, true );
 		if ( is_wp_error( $moved ) ) {
 			return $moved;
 		}
 		$closed = self::get( $run_id );
-		return is_array( $closed ) ? $closed : self::unknown( $run_id );
+		return is_array( $closed ) ? $closed + ( null === $admin ? array() : array( 'admin' => $admin ) ) : self::unknown( $run_id );
+	}
+
+	/**
+	 * Each step left begun unclear, by the person (on its state read,
+	 * begun), its parts as the journal has them (a part written but not
+	 * read back is unclear), and the pair of each, where it is active,
+	 * unclear (close_checked_on()). The first write that fails, or a pair
+	 * that does not read, is the answer, and nothing after it is written:
+	 * a run is never closed as checked after a write of its close failed
+	 * (Codex on 5.2, MITTEL).
+	 *
+	 * @param int     $run_id  Run.
+	 * @param array[] $steps   Its steps as read.
+	 * @param array   $pairs   The pair of each step by its number (null for none), read before.
+	 * @param int     $user_id The person.
+	 * @return true|WP_Error
+	 */
+	private static function unclear_begun( $run_id, array $steps, array $pairs, $user_id ) {
+		foreach ( $steps as $step ) {
+			if ( 'begun' !== $step['state'] ) {
+				continue;
+			}
+			$done = self::update_step( $run_id, (int) $step['seq'], array( 'state' => 'unclear', 'result' => array( 'closed_checked_by' => (int) $user_id ) ), 'begun' );
+			if ( is_wp_error( $done ) ) {
+				return $done;
+			}
+			$pair = null === $pairs[ (int) $step['seq'] ] ? null : AB_MCP_Sync_Pairs::get( $pairs[ (int) $step['seq'] ] );
+			if ( is_array( $pair ) && 'active' === $pair['state'] ) {
+				$snapshot = AB_MCP_Sync_Pairs::snapshot( (int) $pair['id'] );
+				$pair     = is_wp_error( $snapshot ) ? $snapshot : AB_MCP_Sync_Pairs::set_state( (int) $pair['id'], 'unclear', AB_MCP_Sync_Pairs::snapshot_hash( $snapshot ), self::$token );
+			}
+			if ( is_wp_error( $pair ) ) {
+				return $pair;
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * The administrative close (close_checked_on() with z1 or z2), in this
+	 * order, so that every outcome in part leaves backups kept longer, never
+	 * shorter (Codex on 5.2, HOCH: a connection lost after START
+	 * TRANSACTION, and WordPress sends the close alone again on a new one,
+	 * where the clean-up sees it at once). For a run of the type revert
+	 * first, before anything else is written and on their own (committed),
+	 * the runs of its plan's reverts kept until the keep_until this close
+	 * stores (keep_reverts(); harmless alone: while the way back is not
+	 * closed, rule 4 of the retention keeps their backups anyway). Then in
+	 * one transaction (way back without the entrance, EST :381 (2)): each
+	 * step left begun unclear and its pair (z1, unclear_begun()), the run
+	 * from the state read to closed_checked, not qualified, on its own row
+	 * (Z6), and for the type revert those runs kept again until the
+	 * keep_until the closed row got, read back (where the clock went on in
+	 * between). From this close on their own keep_until keeps their backups,
+	 * at least as long as the period of this close. Where anything in the
+	 * transaction fails, nothing of it is written, and its error is the
+	 * answer; the raise before it stays.
+	 *
+	 * @param array   $run     The run as read.
+	 * @param array[] $steps   Its steps as read (none for z2).
+	 * @param array   $pairs   The pair of each step by its number, read before.
+	 * @param int     $user_id The person.
+	 * @return true|WP_Error
+	 */
+	private static function close_admin( array $run, array $steps, array $pairs, $user_id ) {
+		$run_id = (int) $run['run_id'];
+		$revert = 'revert' === $run['type'];
+		if ( $revert ) {
+			// The period set_state() stores for this close, as it stores it.
+			$raised = self::keep_reverts( $run, AB_MCP_Sync_Schema::keep_until( self::now(), false, AB_MCP_Protected_Store::backup_days() ) );
+			if ( is_wp_error( $raised ) ) {
+				return $raised;
+			}
+		}
+		return self::closing(
+			$run_id,
+			$steps,
+			static function () use ( $run, $run_id, $steps, $pairs, $user_id, $revert ) {
+				$moved = self::unclear_begun( $run_id, $steps, $pairs, $user_id );
+				$moved = true === $moved ? self::set_state( $run_id, $run['state'], 'closed_checked', false, true ) : $moved;
+				if ( is_wp_error( $moved ) || ! $revert ) {
+					return $moved;
+				}
+				$closed = self::get( $run_id );
+				if ( ! is_array( $closed ) ) {
+					return is_wp_error( $closed ) ? $closed : self::unknown( $run_id );
+				}
+				return self::keep_reverts( $run, (int) $closed['keep_until'] );
+			}
+		);
+	}
+
+	/**
+	 * The transaction of a close as checked, bound to its connection (Codex r3
+	 * on 5.2c, HOCH: WordPress sends a command again on a new connection,
+	 * where it commits alone). The token set before START TRANSACTION is
+	 * asked in each write of the close (bound()) and in the reading after it:
+	 * only closed_checked with each step read begun unclear is the close, a
+	 * refusal the answer only where the token is still there; else not_sure().
+	 *
+	 * @param int      $run_id Run.
+	 * @param array[]  $steps  Its steps as read; each begun is unclear after the close.
+	 * @param callable $fn     The writes of the close.
+	 * @return mixed|WP_Error What $fn returned, or not_sure().
+	 */
+	private static function closing( $run_id, array $steps, callable $fn ) {
+		global $wpdb;
+		$token = (string) random_int( 1, PHP_INT_MAX );
+		if ( false === $wpdb->query( $wpdb->prepare( 'SET @ab_close = %s', $token ) ) ) {
+			return self::db_error();
+		}
+		$seqs = array( 0 );
+		foreach ( $steps as $step ) {
+			if ( 'begun' === $step['state'] ) {
+				$seqs[] = (int) $step['seq'];
+			}
+		}
+		self::$token = $token;
+		try {
+			$moved = self::transaction( $fn );
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- the tables are ours, the numbers integers; the values are prepared.
+			$read = $wpdb->get_row( $wpdb->prepare( 'SELECT state, ( SELECT COUNT(*) FROM `' . AB_MCP_Sync_Schema::table( 'steps' ) . '` WHERE run_id = %d AND state <> %s AND seq IN ( ' . implode( ', ', $seqs ) . ' ) ) AS left_begun FROM `' . AB_MCP_Sync_Schema::table( 'runs' ) . '` WHERE run_id = %d', (int) $run_id, 'unclear', (int) $run_id ) . self::bound(), ARRAY_A );
+		} finally {
+			self::$token = null;
+		}
+		if ( is_array( $read ) && ( is_wp_error( $moved ) || ( 'closed_checked' === $read['state'] && 0 === (int) $read['left_begun'] ) ) ) {
+			return $moved;
+		}
+		return self::not_sure( $run_id );
+	}
+
+	/**
+	 * @return string The condition of the token of the close as checked that runs (closing()), '' outside one.
+	 */
+	private static function bound() {
+		global $wpdb;
+		return null === self::$token ? '' : $wpdb->prepare( ' AND @ab_close = %s', self::$token );
+	}
+
+	/**
+	 * @param int $run_id Run.
+	 * @return WP_Error A close as checked not known to be written (closing()).
+	 */
+	private static function not_sure( $run_id ) {
+		/* translators: %d: run number. */
+		return new WP_Error( 'ab_mcp_sync_run_close_unsure', sprintf( __( 'The close as checked of run %d is not surely written: the connection to the database changed within it, or the run and its steps do not read back as closed. Ask for the status of the run (wp_site_push action=status) and, where it is not closed, close it as checked again.', 'alphabridge-mcp' ), (int) $run_id ) );
+	}
+
+	/**
+	 * Each run of the plan's reverts of a way back kept at least until
+	 * $until (close_admin()): its keep_until raised to $until only where its
+	 * own is smaller and not 0 (a new 0 makes it 0, kept as long as its row
+	 * is there); never lowered. The first write the database refuses is the
+	 * answer.
+	 *
+	 * @param array $run   The way back as read.
+	 * @param int   $until The keep_until of its close.
+	 * @return true|WP_Error
+	 */
+	private static function keep_reverts( array $run, $until ) {
+		global $wpdb;
+		foreach ( (array) $run['plan']['reverts'] as $back ) {
+			if ( ! is_int( $back ) || $back < 1 ) {
+				continue;
+			}
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- the table name is ours.
+			$done = $wpdb->query( $wpdb->prepare( 'UPDATE `' . AB_MCP_Sync_Schema::table( 'runs' ) . '` SET keep_until = %d WHERE run_id = %d AND keep_until <> 0 AND ( %d = 0 OR keep_until < %d )', $until, $back, $until, $until ) . self::bound() );
+			if ( false === $done || '' !== (string) $wpdb->last_error ) {
+				return self::db_error();
+			}
+		}
+		return true;
 	}
 
 	/**
 	 * The print of an interruption as a person reads it on the page
 	 * «Staging»: the run, its type, whether its way back had begun
 	 * (on_way_back()), its last step, and each step left begun with the time
-	 * it was begun (the time of the interruption). A way back begun since,
-	 * a step run or interrupted since, gives another print; a status asked
-	 * in between (touch()) does not.
+	 * it was begun (the time of the interruption), and each step of the way
+	 * back with its state (a way back of the code that stands still, z2 of
+	 * admin_close(): a step of it done since the page was loaded gives
+	 * another print). A way back begun since, a step run or interrupted
+	 * since, gives another print; a status asked in between (touch()) does
+	 * not.
 	 *
 	 * @param array   $run   Run.
 	 * @param array[] $steps Its steps (steps()).
 	 * @return string SHA-256.
 	 */
 	public static function interruption_print( array $run, array $steps ) {
-		$begun = array();
-		$last  = 0;
+		$begun   = array();
+		$reverts = array();
+		$last    = 0;
 		foreach ( $steps as $step ) {
 			$last = max( $last, (int) $step['seq'] );
 			if ( 'begun' === $step['state'] ) {
 				$begun[] = array( (int) $step['seq'], (string) $step['op'], (int) $step['time'] );
+			}
+			if ( 'revert' === $step['op'] ) {
+				$reverts[] = array( (int) $step['seq'], (string) $step['state'] );
 			}
 		}
 		return hash(
 			'sha256',
 			AB_MCP_Sync_Canon::encode(
 				array(
-					'back'  => self::on_way_back( $run, $steps ),
-					'begun' => $begun,
-					'last'  => $last,
-					'run'   => (int) $run['run_id'],
-					'type'  => (string) $run['type'],
+					'back'    => self::on_way_back( $run, $steps ),
+					'begun'   => $begun,
+					'last'    => $last,
+					'reverts' => $reverts,
+					'run'     => (int) $run['run_id'],
+					'type'    => (string) $run['type'],
 				)
 			)
 		);
@@ -1730,8 +2119,9 @@ final class AB_MCP_Sync_Run {
 	 * @return WP_Error
 	 */
 	private static function another_open( array $open ) {
-		$way = 'interrupted' === $open['state']
-			? __( 'It was interrupted (a step began and its request ended): a person closes it as checked on the page AlphaBridge → Staging after reading its journal, or wp_site_revert with its run_id takes its own parts back; then a new run can begin.', 'alphabridge-mcp' )
+		$none = 'interrupted' === $open['state'] ? self::no_way_b( $open ) : null;
+		$way  = 'interrupted' === $open['state']
+			? ( null === $none ? __( 'It was interrupted (a step began and its request ended): a person closes it as checked on the page AlphaBridge → Staging after reading its journal, or wp_site_revert with its run_id takes its own parts back; then a new run can begin.', 'alphabridge-mcp' ) : __( 'It was interrupted (a step began and its request ended): a person closes it as checked on the page AlphaBridge → Staging after reading its journal; then a new run can begin.', 'alphabridge-mcp' ) . ' ' . $none )
 			: __( 'Go on with it (wp_site_push action=next or action=status with its run_id), abort it (action=abort), or wait until it is closed; then a new run can begin.', 'alphabridge-mcp' );
 		return new WP_Error(
 			'ab_mcp_sync_run_open',

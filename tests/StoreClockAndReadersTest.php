@@ -147,6 +147,7 @@ final class StoreClockAndReadersTest extends TestCase {
 		'AB_MCP_Sync_Manifest::clock'          => array( array( 'period.clock' ), array( 'tests/SyncManifestTest.php::testNoTimeOfTheClockSignsOrReadsAPackage' ) ),
 		'AB_MCP_Sync_Push::begin'               => array( array( 'period.clock' ), array( self::RUN ), 'the time goes only into create() (expires), which refuses without a time before anything is written' ),
 		'AB_MCP_Sync_Revert::begin_locked'      => array( array( 'period.clock' ), array( self::RUN ), 'the time goes only into create() (expires), which refuses without a time before anything is written' ),
+		'AB_MCP_Sync_Run::close_admin'          => array( array( 'period.clock' ), array(), 'the period of an administrative close for the raise before it (keep_reverts(), Codex on 5.2 of ohne-lizenz-wege), read as set_state() reads it and given to AB_MCP_Sync_Schema::keep_until() (driven): a clock that gives no time gives 0, the runs the way back takes back kept as long as their rows are there, never a shorter period' ),
 		'AB_MCP_Sync_Run::create'               => array( array( 'period.clock' ), array( self::RUN ) ),
 		'AB_MCP_Sync_Run::duration'             => array( array( 'period.clock' ), array(), 'the duration of a run, shown only (summary()); decides nothing' ),
 		'AB_MCP_Sync_Run::insert_step'          => array( array( 'period.clock' ), array( self::RUN ) ),
@@ -160,6 +161,7 @@ final class StoreClockAndReadersTest extends TestCase {
 		'AB_MCP_Sync_Schema::backup_rows'       => array( array( 'period.clock', 'retention.now', 'runs.forward_closed_at', 'runs.keep_until', 'runs.plan', 'runs.run_id', 'runs.state', 'runs.type' ), array( self::UNIT, self::CLK ) ),
 		'AB_MCP_Sync_Schema::keep_until'        => array( array( 'period.clock', 'period.days', 'period.qualified' ), array( self::UNIT ) ),
 		'AB_MCP_Sync_Schema::open_runs'         => array( array( 'runs.open_ids' ), array( self::UNIT ) ),
+		'AB_MCP_Transfer::ahead'                => array( array( 'period.clock' ), array(), 'the period a close made now would store, said before the click (plan ohne-lizenz-wege, part 8.1b), read as set_state() reads it and given to AB_MCP_Sync_Schema::keep_until() (driven); shown only, the close stores its own' ),
 	);
 
 	private static function root(): string {

@@ -244,8 +244,12 @@ final class AB_MCP_Transfer {
 			} else {
 				// Not settled here (status() writes nothing): named as what it is.
 				$out['begun']   = $begun;
-				/* translators: 1: step, 2: run number. */
-				$out['next']    = sprintf( __( 'Step %1$d of run %2$d was begun by a request that ended before it finished (the lock is no longer held): the next call that reads the run with the lock (wp_site_push action=status) marks it interrupted. Then a person closes it as checked on the page AlphaBridge → Staging, or wp_site_revert action=plan with its run_id leads its way back.', 'alphabridge-mcp' ), $begun, (int) $run['run_id'] );
+				$none           = AB_MCP_Sync_Run::no_way_b( array( 'state' => 'interrupted' ) + $run, $steps );
+				$out['next']    = null === $none
+					/* translators: 1: step, 2: run number. */
+					? sprintf( __( 'Step %1$d of run %2$d was begun by a request that ended before it finished (the lock is no longer held): the next call that reads the run with the lock (wp_site_push action=status) marks it interrupted. Then a person closes it as checked on the page AlphaBridge → Staging, or wp_site_revert action=plan with its run_id leads its way back.', 'alphabridge-mcp' ), $begun, (int) $run['run_id'] )
+					/* translators: 1: step, 2: run number. */
+					: sprintf( __( 'Step %1$d of run %2$d was begun by a request that ended before it finished (the lock is no longer held): the next call that reads the run with the lock (wp_site_push action=status) marks it interrupted. Then a person closes it as checked on the page AlphaBridge → Staging.', 'alphabridge-mcp' ), $begun, (int) $run['run_id'] ) . ' ' . $none;
 				$interrupted    = true;
 			}
 		}
@@ -287,15 +291,23 @@ final class AB_MCP_Transfer {
 	public static function way_without_key( array $run, $interrupted ) {
 		$id = (int) $run['run_id'];
 		if ( $interrupted ) {
+			// Way (b) only where it goes for the run (plan ohne-lizenz-wege,
+			// part 8.1a): the key is one condition, a writer or the
+			// entrance of the code the other, asked first as for a run
+			// interrupted (R3 round 2: also before that is stored).
+			$none = AB_MCP_Sync_Run::no_way_b( array( 'state' => 'interrupted' ) + $run );
 			/* translators: %d: run number. */
-			return sprintf( __( 'Run %d is interrupted, and no key of the staging site is confirmed here: a person reads its journal and closes it as checked on the page AlphaBridge → Staging (nothing is written). Leading its way back waits until the key is confirmed again there.', 'alphabridge-mcp' ), $id );
+			$what = sprintf( __( 'Run %d is interrupted, and no key of the staging site is confirmed here: a person reads its journal and closes it as checked on the page AlphaBridge → Staging (nothing is written).', 'alphabridge-mcp' ), $id );
+			/* translators: %d: run number. */
+			return null === $none ? sprintf( __( 'Run %d is interrupted, and no key of the staging site is confirmed here: a person reads its journal and closes it as checked on the page AlphaBridge → Staging (nothing is written). Leading its way back waits until the key is confirmed again there.', 'alphabridge-mcp' ), $id ) : $what . ' ' . $none;
 		}
 		if ( 'push' === $run['type'] && 'open' === $run['state'] ) {
 			/* translators: %d: run number. */
 			return sprintf( __( 'Run %d is open, and no key of the staging site is confirmed here, so it takes no step: a person aborts it on the page AlphaBridge → Staging (what its steps wrote stays), or confirms the key again there.', 'alphabridge-mcp' ), $id );
 		}
+		$z2 = AB_MCP_Sync_Run::z2_way( $run );
 		/* translators: %d: run number. */
-		return sprintf( __( 'The way back of run %d waits: no key of the staging site is confirmed here. It goes on once a person confirms the key again on the page AlphaBridge → Staging.', 'alphabridge-mcp' ), $id );
+		return null !== $z2 ? $z2 : sprintf( __( 'The way back of run %d waits: no key of the staging site is confirmed here. It goes on once a person confirms the key again on the page AlphaBridge → Staging.', 'alphabridge-mcp' ), $id );
 	}
 
 	/**
@@ -619,7 +631,10 @@ final class AB_MCP_Transfer {
 
 	/**
 	 * A run in the list: its state, its steps by state, how long its backups
-	 * are kept, M2, and whether a person may abort it here.
+	 * are kept, M2, whether a person may abort it here or go on with it, and
+	 * the print of «Close as checked» for a way back of the code that stands
+	 * still (checked, else null; such a way back is not gone on with here,
+	 * it has no entrance to go on with, Codex on 5.2).
 	 *
 	 * @param array           $run  The run.
 	 * @param array|null      $keep AB_MCP_Sync_Schema::backup_rows().
@@ -629,6 +644,11 @@ final class AB_MCP_Transfer {
 	public static function run_row( array $run, $keep, $now = null ) {
 		$steps = AB_MCP_Sync_Run::steps( (int) $run['run_id'] );
 		$steps = is_wp_error( $steps ) ? array() : $steps;
+		// «Close as checked» for a way back of the code that stands still
+		// without the entrance (z2 of AB_MCP_Sync_Run::admin_close(), for
+		// whoever began it): the print of the form, from the same reading;
+		// an interrupted run has its form above the list.
+		$checked = 'z2' === AB_MCP_Sync_Run::admin_close( $run, $steps ) ? AB_MCP_Sync_Run::interruption_print( $run, $steps ) : null;
 		return array(
 			'run_id'  => (int) $run['run_id'],
 			'type'    => (string) $run['type'],
@@ -641,9 +661,32 @@ final class AB_MCP_Transfer {
 			'm2'      => AB_MCP_Transfer_Moments::m2( $run, count( $steps ) ),
 			'abort'   => 'push' === $run['type'] && 'open' === $run['state'],
 			// Going on calls wp_site_revert, which needs the key (Codex round
-			// 2 of branch 12, B).
-			'go_on'   => 'revert' === $run['type'] && 'open' === $run['state'] && null === AB_MCP_Sync_Run::owner_refusal( $run ) && self::keyed(),
+			// 2 of branch 12, B); where «Close as checked» is offered for the
+			// way back, it is the one way (Codex on 5.2).
+			'go_on'   => null === $checked && 'revert' === $run['type'] && 'open' === $run['state'] && null === AB_MCP_Sync_Run::owner_refusal( $run ) && self::keyed(),
+			'checked' => $checked,
+			// Where the way back of a takeover goes for not every step it
+			// would take now (plan ohne-lizenz-wege, part 8.1a): some or
+			// none (AB_MCP_Sync_Revert::reach()); null otherwise.
+			'left'    => self::left_of( $run, $steps ),
+			// Before «Abort» or «Close as checked»: the period that close
+			// stores (plan ohne-lizenz-wege, part 8.1b).
+			'period'  => ( 'push' === $run['type'] && 'open' === $run['state'] ) || null !== $checked ? self::ahead( $run ) : null,
 		);
+	}
+
+	/**
+	 * Whether the way back of a run of the type push goes for not every
+	 * step it would take now (AB_MCP_Sync_Revert::reach()): some, none, or
+	 * null where each goes, none is left or nothing is read.
+	 *
+	 * @param array   $run   The run.
+	 * @param array[] $steps Its steps.
+	 * @return string|null
+	 */
+	private static function left_of( array $run, array $steps ) {
+		$reach = AB_MCP_Sync_Revert::reach( $run, $steps );
+		return null !== $reach && in_array( $reach['back'], array( 'some', 'none' ), true ) ? $reach['back'] : null;
 	}
 
 	/**
@@ -738,6 +781,10 @@ final class AB_MCP_Transfer {
 			$out['no_back'] = $plan->get_error_message();
 			return $out;
 		}
+		// The kinds the plan leaves out, for the line above the pairs (plan
+		// ohne-lizenz-wege, part 8.1a).
+		$reach        = AB_MCP_Sync_Revert::reach( $run, $steps );
+		$out['kinds'] = null !== $reach && 'some' === $reach['back'] ? $reach['kinds'] : null;
 		foreach ( array_slice( $plan['shown'], 0, self::TAKE_BACK ) as $entry ) {
 			$one             = AB_MCP_Sync_Revert::plan_for_person(
 				array(
@@ -835,7 +882,9 @@ final class AB_MCP_Transfer {
 	/**
 	 * Abort an open run of the type push (decision 15: a person with
 	 * manage_options in wp-admin), through the abort of the tool, under the
-	 * lock of the write boundary (AB_MCP_Sync_Engine::abort()).
+	 * lock of the write boundary (AB_MCP_Sync_Engine::abort()). A way back of
+	 * the code that stands still without the entrance (z2 of
+	 * AB_MCP_Sync_Run::admin_close()) is refused with «Close as checked».
 	 *
 	 * @param int $run_id Run.
 	 * @return string|WP_Error The outcome in words.
@@ -846,6 +895,19 @@ final class AB_MCP_Transfer {
 		if ( ! is_array( $run ) ) {
 			return is_wp_error( $run ) ? $run : AB_MCP_Sync_Run::unknown( (int) $run_id );
 		}
+		// A way back of the code that stands still without the entrance (z2
+		// of AB_MCP_Sync_Run::admin_close()), of either type: closed as
+		// checked, never aborted (Engine::abort() names action=next only).
+		$steps = AB_MCP_Sync_Run::steps( (int) $run_id );
+		$admin = is_wp_error( $steps ) ? $steps : AB_MCP_Sync_Run::admin_close( $run, $steps );
+		if ( is_wp_error( $admin ) ) {
+			return $admin;
+		}
+		if ( 'z2' === $admin ) {
+			// The period the close will store (plan ohne-lizenz-wege, part 8.1b).
+			/* translators: %d: run number. */
+			return new WP_Error( 'ab_mcp_sync_run_state', sprintf( __( 'Run %d is a way back of plugins or themes, and this installation of AlphaBridge has no way back for code (its entrance is not loaded): it is not aborted. Close it as checked on the page AlphaBridge → Staging («Close as checked»): nothing is swapped or put back, each of its steps stays as it is, and the site takes a new run again. The steps the way back has not run can be taken back once the way back for code is here again, and only while the backups of the run that wrote are still in the protected store.', 'alphabridge-mcp' ), (int) $run_id ) . ' ' . self::ahead( $run ) );
+		}
 		if ( 'push' !== $run['type'] ) {
 			/* translators: %d: run number. */
 			return new WP_Error( 'ab_mcp_sync_run_state', sprintf( __( 'Run %d is a run of the way back: it is not aborted, it runs to its end. Go on with it with wp_site_revert action=next over the connection that began it, or with «Go on with the way back» on the page AlphaBridge → Staging where it was begun there.', 'alphabridge-mcp' ), (int) $run_id ) );
@@ -854,15 +916,22 @@ final class AB_MCP_Transfer {
 		if ( is_wp_error( $closed ) ) {
 			return $closed;
 		}
-		/* translators: %d: run number. */
-		return sprintf( __( 'Run %d is closed as aborted. What its steps wrote stays as written; its pairs can be taken back one by one below.', 'alphabridge-mcp' ), (int) $run_id );
+		// The way back as it goes for the run (plan ohne-lizenz-wege, part 8.1a).
+		$left = AB_MCP_Sync_Revert::left_text( $closed, AB_MCP_Sync_Revert::reach( $closed ), true );
+		return ( null === $left
+			/* translators: %d: run number. */
+			? sprintf( __( 'Run %d is closed as aborted. What its steps wrote stays as written; its pairs can be taken back one by one below.', 'alphabridge-mcp' ), (int) $run_id )
+			/* translators: %d: run number. */
+			: sprintf( __( 'Run %d is closed as aborted. What its steps wrote stays as written.', 'alphabridge-mcp' ), (int) $run_id ) . ' ' . $left ) . ' ' . self::after( $closed );
 	}
 
 	/**
 	 * Close an interrupted run as checked (decision 18, way a), through
 	 * AB_MCP_Sync_Run::close_checked(), under the lock of the write boundary,
 	 * only where it is still the interruption the page showed (its print,
-	 * checked under the lock).
+	 * checked under the lock); also a way back of the code that stands still
+	 * without the entrance. The sentence says what the close left: closed
+	 * without the entrance (admin), nothing swapped or put back.
 	 *
 	 * @param int    $run_id    Run.
 	 * @param string $print     The print of the interruption the page showed.
@@ -875,8 +944,132 @@ final class AB_MCP_Transfer {
 		if ( is_wp_error( $closed ) ) {
 			return $closed;
 		}
+		// Closed without the entrance of the code (AB_MCP_Sync_Run::
+		// admin_close()): what stays, and the way to the old version.
+		if ( 'z1' === ( $closed['admin'] ?? null ) ) {
+			/* translators: %d: run number. */
+			return sprintf( __( 'Run %d is closed as checked without the way back for code (its entrance is not loaded): nothing was swapped or put back. The mark of its swap, where it is still open, and its instruction stay in the protected store; put the old version back by hand where it should go. The pairs of its steps left begun are unclear until a person aligns them (wp_site_pairs), and the site takes a new run again.', 'alphabridge-mcp' ), (int) $run_id ) . ' ' . self::after( $closed );
+		}
+		if ( 'z2' === ( $closed['admin'] ?? null ) ) {
+			/* translators: %d: run number. */
+			return sprintf( __( 'Run %d is closed as checked without the way back for code (its entrance is not loaded): nothing was swapped or put back, each of its steps stays as it is, and the site takes a new run again. The steps of the way back it had not run can be taken back once the way back for code is here again and the key of the staging site is confirmed (wp_site_revert action=plan for the run that wrote), and only while the backups of the run that wrote are still in the protected store.', 'alphabridge-mcp' ), (int) $run_id ) . ' ' . self::after( $closed );
+		}
 		/* translators: %d: run number. */
-		return sprintf( __( 'Run %d is closed as checked. Nothing was written; the pairs of its steps left begun are unclear until a person aligns them (wp_site_pairs), and the site takes a new run again.', 'alphabridge-mcp' ), (int) $run_id );
+		return sprintf( __( 'Run %d is closed as checked. Nothing was written; the pairs of its steps left begun are unclear until a person aligns them (wp_site_pairs), and the site takes a new run again.', 'alphabridge-mcp' ), (int) $run_id ) . ' ' . self::after( $closed );
+	}
+
+	/**
+	 * The runs whose backups the way back of $run needs (plan ohne-lizenz-
+	 * wege, part 8.1b): a takeover its own, a way back those of its plan's
+	 * reverts (the runs that wrote), as read; one that does not read is
+	 * left out.
+	 *
+	 * @param array $run The run.
+	 * @return array[]
+	 */
+	private static function origins( array $run ) {
+		if ( 'revert' !== $run['type'] ) {
+			return array( $run );
+		}
+		$out = array();
+		foreach ( (array) ( $run['plan']['reverts'] ?? array() ) as $back ) {
+			$row = is_int( $back ) && $back > 0 ? AB_MCP_Sync_Run::get( $back ) : null;
+			if ( is_array( $row ) ) {
+				$out[] = $row;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * The earlier of two keep_until; 0 (kept as long as the run is there)
+	 * ends later than any time.
+	 *
+	 * @param int|null $a A keep_until, or null for none yet.
+	 * @param int      $b A keep_until.
+	 * @return int
+	 */
+	private static function earlier( $a, $b ) {
+		return null === $a || 0 === $a ? $b : ( 0 === $b ? $a : min( $a, $b ) );
+	}
+
+	/**
+	 * Before the click (an abort, a close as checked; plan ohne-lizenz-wege,
+	 * part 8.1b): how long the backups for the way back of $run are kept
+	 * after a close made now, as the close stores it. Its own period for a
+	 * takeover (AB_MCP_Sync_Run::set_state(), a close that does not
+	 * qualify: AB_MCP_Sync_Schema::keep_until(), 0 where the days of the
+	 * filter or the time are not known); for a way back closed plainly no
+	 * period, its backups are those of the run that wrote (R3 round 2); for
+	 * a way back closed without the entrance of the code
+	 * those of the runs that wrote, as that close raises them
+	 * (AB_MCP_Sync_Run::keep_reverts(): to its own, a 0 to 0, never lower).
+	 * A run with steps of kinds this
+	 * installation does not write says that the period ends their way back
+	 * as well, whatever licence comes.
+	 *
+	 * @param array $run The run, as read.
+	 * @return string
+	 */
+	public static function ahead( array $run ) {
+		$steps = AB_MCP_Sync_Run::steps( (int) $run['run_id'] );
+		$steps = is_wp_error( $steps ) ? array() : $steps;
+		$admin = AB_MCP_Sync_Run::admin_close( $run, $steps );
+		if ( 'revert' === $run['type'] && ! is_string( $admin ) ) {
+			// A plain close of a way back: its backups are those of the run that wrote (R3 round 2).
+			return __( 'The backups for its way back belong to the run that wrote: this close sets no period for them.', 'alphabridge-mcp' );
+		}
+		$days  = AB_MCP_Protected_Store::backup_days();
+		$close = AB_MCP_Sync_Schema::keep_until( AB_MCP_Sync_Run::now(), false, $days );
+		$until = null;
+		foreach ( 'revert' === $run['type'] && is_string( $admin ) ? self::origins( $run ) : array() as $back ) {
+			$own   = (int) $back['keep_until'];
+			$until = self::earlier( $until, is_string( $admin ) ? ( 0 === $own || 0 === $close ? 0 : max( $own, $close ) ) : $own );
+		}
+		$until = null === $until ? $close : $until;
+		if ( empty( $until ) ) {
+			return __( 'Closed now, no period is stored for the backups for its way back: the clean-up keeps them as long as the run that wrote is there. Where the filter ab_mcp_staging_backup_days gives no whole number of days from 0 to 3650, check the code that hooks it.', 'alphabridge-mcp' );
+		}
+		$kept = max( AB_MCP_Sync_Schema::UNQUALIFIED_DAYS, (int) $days );
+		$text = $until === $close
+			/* translators: %d: days the backups are kept after the close. */
+			? sprintf( _n( 'Closed now, the backups for its way back are kept %d day after the close.', 'Closed now, the backups for its way back are kept %d days after the close.', $kept, 'alphabridge-mcp' ), $kept )
+			/* translators: %s: date and time. */
+			: sprintf( __( 'Closed now, the backups for its way back are kept until %s.', 'alphabridge-mcp' ), wp_date( 'Y-m-d H:i', $until ) );
+		$reach = 'revert' === $run['type'] ? null : AB_MCP_Sync_Revert::reach( $run, $steps );
+		return null === $reach || '' === $reach['kinds'] ? $text : $text . ' '
+			/* translators: %s: the kinds and their steps. */
+			. sprintf( __( 'After that the clean-up may remove them, and its steps of kinds this installation of AlphaBridge does not write (%s) can no longer be taken back, not even once the licence is renewed or AlphaBridge Pro is activated.', 'alphabridge-mcp' ), $reach['kinds'] );
+	}
+
+	/**
+	 * After the close (plan ohne-lizenz-wege, part 8.1b): the keep_until the
+	 * close stored for the backups for the way back of $run, read from the
+	 * rows: of a takeover its own; of a way back closed plainly none, its
+	 * backups are those of the run that wrote (R3 round 2);
+	 * of a way back closed without the entrance of the code (admin) the
+	 * earliest of the runs that wrote (origins()); 0 as
+	 * AB_MCP_Sync_Run::shown() says it.
+	 *
+	 * @param array $run The closed run, as read after the close.
+	 * @return string
+	 */
+	private static function after( array $run ) {
+		$until = null;
+		$own   = ! isset( $run['admin'] );
+		if ( $own && 'revert' === $run['type'] ) {
+			return __( 'The backups for its way back belong to the run that wrote: this close sets no period for them.', 'alphabridge-mcp' );
+		}
+		foreach ( $own ? array( $run ) : self::origins( $run ) as $back ) {
+			$until = self::earlier( $until, (int) $back['keep_until'] );
+		}
+		if ( ! empty( $until ) ) {
+			/* translators: %s: date and time. */
+			return sprintf( __( 'The backups for its way back are kept until %s.', 'alphabridge-mcp' ), wp_date( 'Y-m-d H:i', $until ) );
+		}
+		return ! $own && 'revert' === $run['type']
+			? __( 'No period is stored for the backups for its way back: the clean-up keeps them as long as the run that wrote is there.', 'alphabridge-mcp' )
+			: __( 'This run has no stored period for its backups: the days of the filter ab_mcp_staging_backup_days (a whole number from 0 to 3650) or the time of its close could not be read when it closed, or it closed before such periods were stored. So the clean-up keeps its backups as long as the run is there. Check that the code that hooks ab_mcp_staging_backup_days returns a whole number of days from 0 to 3650.', 'alphabridge-mcp' );
 	}
 
 	/**

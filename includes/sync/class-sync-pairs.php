@@ -679,10 +679,11 @@ final class AB_MCP_Sync_Pairs {
 	 *
 	 * @param int    $id       Pair id.
 	 * @param string $to       New state.
-	 * @param string $expected Snapshot hash of the pair as the caller read it.
+	 * @param string      $expected Snapshot hash of the pair as the caller read it.
+	 * @param string|null $token    The token of a close as checked (AB_MCP_Sync_Run::closing()), asked in the write.
 	 * @return array|WP_Error The pair as stored.
 	 */
-	public static function set_state( $id, $to, $expected ) {
+	public static function set_state( $id, $to, $expected, $token = null ) {
 		$raw = self::read_expected( $id, $expected );
 		if ( ! is_array( $raw ) ) {
 			return $raw;
@@ -693,7 +694,7 @@ final class AB_MCP_Sync_Pairs {
 		if ( ! self::transition_allowed( $raw['state'], $to ) ) {
 			return self::transition_refused( $raw['state'], $to );
 		}
-		return self::swap( $raw, array( 'state' => $to ) );
+		return self::swap( $raw, array( 'state' => $to ), $token );
 	}
 
 	/**
@@ -1545,11 +1546,12 @@ final class AB_MCP_Sync_Pairs {
 	 * byte the row read; updated always moves on, so a row that matched is a
 	 * row changed.
 	 *
-	 * @param array $raw The row as read.
-	 * @param array $set Column => value (null for NULL).
+	 * @param array       $raw   The row as read.
+	 * @param array       $set   Column => value (null for NULL).
+	 * @param string|null $token The token of a close as checked (set_state()), asked in the same command.
 	 * @return array|WP_Error The pair as stored.
 	 */
-	private static function swap( array $raw, array $set ) {
+	private static function swap( array $raw, array $set, $token = null ) {
 		global $wpdb;
 		$set['updated'] = max( time(), (int) $raw['updated'] + 1 );
 		$parts          = array();
@@ -1562,7 +1564,8 @@ final class AB_MCP_Sync_Pairs {
 				$parts[] = $wpdb->prepare( $column . ' = %s', (string) $value );
 			}
 		}
-		$done = self::calls()->update_row( 'UPDATE ' . AB_MCP_Sync_Schema::table( 'pairs' ) . ' SET ' . implode( ', ', $parts ) . ' WHERE ' . self::where_row( $raw ) );
+		$bound = null === $token ? '' : $wpdb->prepare( ' AND @ab_close = %s', (string) $token );
+		$done  = self::calls()->update_row( 'UPDATE ' . AB_MCP_Sync_Schema::table( 'pairs' ) . ' SET ' . implode( ', ', $parts ) . ' WHERE ' . self::where_row( $raw ) . $bound );
 		if ( false === $done ) {
 			return self::db_error();
 		}

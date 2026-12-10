@@ -47,6 +47,7 @@ RUNS = {
     'status': ('unit', 'StagingStatusTest'),
     'guide': ('unit', 'GuidanceTest'),
     'it': ('it', 'StagingTransferTest'),
+    'ways': ('it', 'StagingWaysWithoutWriterTest'),
 }
 
 entries = []
@@ -188,6 +189,14 @@ e('backups-gone', 'backups(): not kept by the retention contract', TR,
   "\t\tif ( empty( $keep[ $id ] ) ) {", "\t\tif ( false ) {", 'u', U_KEEP)
 e('backups-no-period', 'backups(): a close without a stored period', TR,
   "\t\tif ( 0 === $until ) {", "\t\tif ( false ) {", 'u', U_KEEP)
+# The period after a close (plan ohne-lizenz-wege, part 8.1b; the check of
+# text/olw-wege-texte, steering of 10.12.2026).
+e('after-z2-own-period', 'close_checked(): z2 in the run that wrote names the period its row stores', TR,
+  "(wp_site_revert action=plan for the run that wrote), and only while the backups of the run that wrote are still in the protected store.', 'alphabridge-mcp' ), (int) $run_id ) . ' ' . self::after( $closed );",
+  "(wp_site_revert action=plan for the run that wrote), and only while the backups of the run that wrote are still in the protected store.', 'alphabridge-mcp' ), (int) $run_id ) . ' ' . self::after( array( 'keep_until' => (int) $closed['keep_until'] + DAY_IN_SECONDS ) + $closed );",
+  'ways', 'testAfterTheCloseThePeriodOfTheStoredRow')
+e('after-zero-no-period', 'after(): a stored 0 is said as no period, never as a date', TR,
+  "\t\tif ( ! empty( $until ) ) {", "\t\tif ( null !== $until ) {", 'ways', 'testAfterTheCloseThePeriodOfTheStoredRow')
 e('backups-until', 'backups(): the period of its close', TR,
   "\t\tif ( $until > $now ) {", "\t\tif ( $until >= $now + 86400 * 365 ) {", 'u', U_KEEP)
 e('backups-last-three', 'backups(): past the period, a qualified close is one of the last three', TR,
@@ -213,7 +222,7 @@ e('checked-print', 'close_checked(): on the interruption the page showed (Codex 
   "\t\t$closed = AB_MCP_Sync_Run::close_checked( (int) $run_id, get_current_user_id(), $confirmed, (string) $print );",
   "\t\t$closed = AB_MCP_Sync_Run::close_checked( (int) $run_id, get_current_user_id(), $confirmed );", 'it', IT_PRINT)
 e('form-checked-print', 'the form «Close as checked» carries the print of the interruption', VW,
-  "<input type=\"hidden\" name=\"state\" value=\"' . esc_attr( (string) $run['print'] ) . '\">", "", 'u', U_INT)
+  "<input type=\"hidden\" name=\"state\" value=\"' . esc_attr( (string) $print ) . '\">", "", 'u', U_INT)
 e('go-on-closed', 'go_on(): action=next until the run of the way back is closed', TR,
   "\t\t\tif ( in_array( (string) $answer['state'], AB_MCP_Sync_Schema::CLOSED, true ) ) {\n\t\t\t\tbreak;",
   "\t\t\tif ( false ) {\n\t\t\t\tbreak;", 'it', IT_NORMAL)
@@ -347,10 +356,10 @@ e('discard-row-condition', 'discard_row(): one row deleted, else changed', PR,
   "\t\treturn 1 === (int) $done ? true : self::changed();\n\t}\n\n\t/**\n\t * The rows of a page",
   "\t\treturn true;\n\t}\n\n\t/**\n\t * The rows of a page", 'it', IT_ROW_PRINT)
 e('row-go-on', 'run_row(): go on with an open run of the way back of this person, with the key', TR,
-  "\t\t\t'go_on'   => 'revert' === $run['type'] && 'open' === $run['state'] && null === AB_MCP_Sync_Run::owner_refusal( $run ) && self::keyed(),",
-  "\t\t\t'go_on'   => 'revert' === $run['type'] && 'open' === $run['state'] && null === AB_MCP_Sync_Run::owner_refusal( $run ),", 'it', IT_GO_ON_KEY)
+  "\t\t\t'go_on'   => null === $checked && 'revert' === $run['type'] && 'open' === $run['state'] && null === AB_MCP_Sync_Run::owner_refusal( $run ) && self::keyed(),",
+  "\t\t\t'go_on'   => null === $checked && 'revert' === $run['type'] && 'open' === $run['state'] && null === AB_MCP_Sync_Run::owner_refusal( $run ),", 'it', IT_GO_ON_KEY)
 e('row-go-on-any', 'run_row(): go on only with an open run of the way back', TR,
-  "\t\t\t'go_on'   => 'revert' === $run['type'] && 'open' === $run['state'] && null === AB_MCP_Sync_Run::owner_refusal( $run ) && self::keyed(),",
+  "\t\t\t'go_on'   => null === $checked && 'revert' === $run['type'] && 'open' === $run['state'] && null === AB_MCP_Sync_Run::owner_refusal( $run ) && self::keyed(),",
   "\t\t\t'go_on'   => false,", 'it', IT_NORMAL)
 e('next-without-key', 'run_status(): without the key no way that needs it', TR,
   "\t\tif ( ! self::keyed() ) {\n\t\t\t// The ways of the tools need the key", "\t\tif ( false ) {\n\t\t\t// The ways of the tools need the key", 'it', IT_GO_ON_KEY)
