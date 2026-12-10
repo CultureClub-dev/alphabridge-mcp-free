@@ -358,4 +358,7 @@ return array(
 	'Nothing of the selection is written in this version: %s Choose entries the report marks take_over or create of a kind this site writes; the preview names every other entry as locked, with its reason.',
 	// includes/sync/class-sync-run.php (52d, Codex r3 on 5.2c: a close as checked not known to be written after a connection lost within it, not_sure()).
 	'The close as checked of run %d is not surely written: the connection to the database changed within it, or the run and its steps do not read back as closed. Ask for the status of the run (wp_site_push action=status) and, where it is not closed, close it as checked again.',
+	// includes/sync/class-sync-revert.php and class-sync-push.php (R3 of text/olw-wege-texte: a run of the code with nothing to take back, the abort of a way back of its own names the run that wrote).
+	'No step of run %d swapped a plugin or theme, so it has nothing to take back.',
+	'wp_site_revert action=plan with run_id %d, the run that wrote, plans the way back of its steps not yet taken back.',
 );

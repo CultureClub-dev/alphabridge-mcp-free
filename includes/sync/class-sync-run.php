@@ -1305,8 +1305,9 @@ final class AB_MCP_Sync_Run {
 	 * goes for none of its steps (AB_MCP_Sync_Revert::reach() none: no
 	 * writer of their kinds, or a run of the code without the entrance),
 	 * and then why, for the texts that name only the close as checked
-	 * (plan ohne-lizenz-wege, part 8.1a); null where it goes, or where
-	 * its way back had begun.
+	 * (plan ohne-lizenz-wege, part 8.1a); where its way back had begun,
+	 * only for the code without the entrance (z1 of admin_close(), R3);
+	 * null where it goes.
 	 *
 	 * @param array                 $run   The run.
 	 * @param array[]|WP_Error|null $steps Its steps; null to read them.
@@ -1314,10 +1315,15 @@ final class AB_MCP_Sync_Run {
 	 */
 	public static function no_way_b( array $run, $steps = null ) {
 		$steps = null === $steps ? self::steps( (int) $run['run_id'] ) : $steps;
-		if ( is_wp_error( $steps ) || self::on_way_back( $run, $steps ) ) {
+		if ( is_wp_error( $steps ) ) {
 			return null;
 		}
 		require_once __DIR__ . '/class-sync-revert.php';
+		if ( self::on_way_back( $run, $steps ) ) {
+			// A begun way back of the code without the entrance (z1): the
+			// plan refuses to lead it on (R3, HOCH), so only the close.
+			return 'z1' === self::admin_close( $run, $steps ) ? AB_MCP_Sync_Revert::left_text( $run, array( 'kinds' => '', 'code' => true, 'back' => 'none' ) ) : null;
+		}
 		$reach = AB_MCP_Sync_Revert::reach( $run, $steps );
 		return null !== $reach && 'none' === $reach['back'] ? AB_MCP_Sync_Revert::left_text( $run, $reach ) : null;
 	}
@@ -1358,8 +1364,8 @@ final class AB_MCP_Sync_Run {
 			/* translators: %d: run number. */
 			$what = sprintf( __( 'Run %d (on its way back) is interrupted: a step of its way back began and the request that put it back ended before it finished (its lock is no longer held).', 'alphabridge-mcp' ), (int) $run['run_id'] );
 		}
-		$none = $back ? null : self::no_way_b( $run, $steps );
-		$ways = $back
+		$none = self::no_way_b( $run, $steps );
+		$ways = $back && null === $none
 			? __( 'Two ways: a person closes it as checked on the page AlphaBridge → Staging after reading its journal (nothing is written; the pairs of the steps left begun become unclear), or wp_site_revert action=plan with this run_id leads it on (confirmed with its token): the interrupted step stays as it is (unclear, nothing of it is put back again), the steps of the way back still planned go back one by one (action=next), and no step is added.', 'alphabridge-mcp' )
 			: ( null === $none
 				? __( 'Two ways: a person closes it as checked on the page AlphaBridge → Staging after reading its journal (nothing is written; pairs with unclear parts become unclear), or wp_site_revert action=plan with this run_id begins its way back (confirmed with its token), which takes its own parts back (a part the interrupted step never read back stays as it is).', 'alphabridge-mcp' )

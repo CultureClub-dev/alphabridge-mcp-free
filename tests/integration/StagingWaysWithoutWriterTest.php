@@ -624,4 +624,157 @@ final class StagingWaysWithoutWriterTest extends TestCase {
 			self::filter_days( null );
 		}
 	}
+	/* ------------------------------------------------- R3 of the branch */
+
+	/** A write step that changed an object that was there (its way back reads the backup). */
+	private static function changed( string $kind, int $ref ): array {
+		$step                          = self::write( $kind, $ref );
+		$step['parts']['object']['op'] = 'update';
+		return $step;
+	}
+
+	/**
+	 * R3-1.
+	 * Prüft: an interrupted way back of the code that had begun, without
+	 * the entrance (z1), in the run that wrote and as a run of its own:
+	 * its status and refusal, the line and the part of the page, the
+	 * status before it is settled, without the key, the refusal of a new
+	 * run and the abort of the tool name only the close as checked and
+	 * «by hand», never the plan; the plan refuses.
+	 * Sonst: the tool sends him to a plan that refuses.
+	 */
+	public function testAnInterruptedWayBackOfTheCodeNamesOnlyTheCloseAsChecked(): void {
+		foreach ( array( 'own', 'revert' ) as $case ) {
+			if ( 'own' === $case ) {
+				$run = self::made( 'push', array( self::code_step(), self::code_step( 1, 1 ) ), array(), self::CODE );
+				self::moved( $run, 1, 'done' );
+				self::assertTrue( AB_MCP_Sync_Run::update_step( $run, 2, array( 'parts' => self::code_step( 1, $run )['parts'] ) ) );
+				self::assertTrue( AB_MCP_Sync_Run::set_state( $run, 'open', 'reverting' ) );
+				self::moved( $run, 2, 'begun' );
+			} else {
+				$wrote = self::closed( array( self::code_step() ), self::CODE );
+				$run   = self::made( 'revert', array( self::code_step( 1, $wrote ) ), array( $wrote ) );
+				self::moved( $run, 1, 'begun' );
+			}
+			$begun = AB_MCP_Transfer::run_status( self::get( $run ) )['next'];
+			self::assertSame( 'interrupted', AB_MCP_Sync_Run::settle( self::get( $run ) )['state'], $case );
+			$open = self::get( $run );
+			self::assertSame( 'z1', AB_MCP_Sync_Run::admin_close( $open, AB_MCP_Sync_Run::steps( $run ) ), $case );
+			$texts = array(
+				'status'      => AB_MCP_Sync_Run::way( $open ),
+				'refusal'     => self::refused( self::gated( 'wp_site_push', array( 'action' => 'next', 'run_id' => $run ) ), 'ab_mcp_sync_run_interrupted' ),
+				'line'        => wp_strip_all_tags( AB_MCP_Transfer_View::interrupted_line( $open ) ),
+				'page'        => wp_strip_all_tags( self::call( AB_MCP_Transfer_View::class, 'interrupted_html', AB_MCP_Transfer::view()['interrupted'] ) ),
+				'begun, key'  => $begun,
+				'without key' => AB_MCP_Transfer::way_without_key( $open, true ),
+				'another run' => self::call( AB_MCP_Sync_Run::class, 'another_open', $open )->get_error_message(),
+				'tool abort'  => self::refused( self::gated( 'wp_site_push', array( 'action' => 'abort', 'run_id' => $run ) ), 'ab_mcp_sync_run_state' ),
+			);
+			foreach ( $texts as $where => $text ) {
+				self::assertDoesNotMatchRegularExpression( '/' . preg_quote( 'or wp_site_revert', '/' ) . '|' . substr( self::WAY_B, 1 ), $text, "$case, $where: $text" );
+				self::assertMatchesRegularExpression( '/close[sd]? (it|the run) as checked/', $text, "$case, $where" );
+				self::assertStringContainsString( 'line' === $where ? 'closes it as checked.' : 'by hand', $text, "$case, $where" );
+			}
+			self::refused( self::gated( 'wp_site_revert', array( 'action' => 'plan', 'run_id' => $run ) ), 'ab_mcp_sync_revert_code' );
+			self::assertTrue( AB_MCP_Sync_Run::set_state( $run, 'interrupted', 'closed_checked' ) );
+		}
+	}
+
+	/**
+	 * R3-2.
+	 * Prüft: the abort by the tool of a way back of its own (type revert,
+	 * open) names the run that wrote, never «this run_id» (the plan refuses
+	 * a run of the way back): of the code without the entrance the hand,
+	 * of a post the plan of the run that wrote, which goes.
+	 * Sonst: the answer names a run number the plan refuses.
+	 */
+	public function testTheAbortOfAWayBackOfItsOwnNamesTheRunThatWrote(): void {
+		foreach ( array( 'code' => 'by hand', 'post' => 'wp_site_revert action=plan with run_id %d, the run that wrote' ) as $case => $goes ) {
+			if ( 'code' === $case ) {
+				list( $wrote, $way ) = self::standing_way_back( time() + 7 * DAY_IN_SECONDS );
+			} else {
+				$wrote = self::closed( array( self::write( 'post', self::post() ) ) );
+				$way   = self::made( 'revert', array( self::code_step( 1, $wrote ) ), array( $wrote ) );
+			}
+			$says = self::gated( 'wp_site_push', array( 'action' => 'abort', 'run_id' => $way ) );
+			self::assertIsArray( $says, $case . ': ' . ( is_wp_error( $says ) ? $says->get_error_message() : '' ) );
+			self::assertStringNotContainsString( 'this run_id', $says['next'], $case );
+			self::assertStringContainsString( sprintf( $goes, $wrote ), $says['next'], $case );
+			self::assertStringContainsString( "run $wrote", str_replace( 'run_id ', 'run ', $says['next'] ), $case );
+			self::refused( self::gated( 'wp_site_revert', array( 'action' => 'plan', 'run_id' => $way ) ), 'ab_mcp_sync_revert_type' );
+		}
+		self::assertIsArray( self::gated( 'wp_site_revert', array( 'action' => 'plan', 'run_id' => $wrote ) ) );
+	}
+
+	/**
+	 * R3-3.
+	 * Prüft: a closed mixed run (a term no writer here writes and a post,
+	 * each an object that was there) whose backups are no longer in the
+	 * protected store: way(), action=next of wp_site_revert and the end of
+	 * a check name the hand, never the plan; the plan refuses with
+	 * ab_mcp_sync_revert_backups_gone.
+	 * Sonst: the status sends him to a plan that refuses.
+	 */
+	public function testARunWhoseBackupsAreGoneNamesTheHand(): void {
+		$run   = self::closed( array( self::changed( 'term', 31 ), self::changed( 'post', self::post() ) ) );
+		$texts = array(
+			'way()'              => AB_MCP_Sync_Run::way( self::get( $run ) ),
+			'revert next'        => self::refused( self::gated( 'wp_site_revert', array( 'action' => 'next', 'run_id' => $run ) ), 'ab_mcp_sync_run_state' ),
+			'the end of a check' => (string) AB_MCP_Sync_Revert::left_text( self::get( $run ), AB_MCP_Sync_Revert::reach( self::get( $run ) ) ),
+		);
+		self::none( $texts, 'put back by hand in wp-admin' );
+		self::assertSame( 'some', AB_MCP_Sync_Revert::reach( self::get( $run ) )['back'] );
+		self::refused( self::gated( 'wp_site_revert', array( 'action' => 'plan', 'run_id' => $run ) ), 'ab_mcp_sync_revert_backups_gone' );
+	}
+
+	/**
+	 * R3-4.
+	 * Prüft: a plain close as checked of an interrupted way back of its own
+	 * (a post) whose run that wrote has the period 0: before the click the
+	 * period the close stores (7 days), after it the date of its own row,
+	 * with the clock of the close moved.
+	 * Sonst: the page says no period, and the close stores one.
+	 */
+	public function testAPlainCloseOfAWayBackOfItsOwnNamesItsOwnPeriod(): void {
+		AB_MCP_Sync_Run::$clock = static fn() => time() - 3 * DAY_IN_SECONDS;
+		try {
+			$wrote = self::closed( array( self::write( 'post', self::post() ) ) );
+			self::kept_until( $wrote, 0 );
+			$way = self::made( 'revert', array( self::code_step( 1, $wrote ) ), array( $wrote ) );
+			self::moved( $way, 1, 'begun' );
+			$open = AB_MCP_Sync_Run::settle( self::get( $way ) );
+			self::assertSame( 'interrupted', $open['state'] );
+			self::assertNull( AB_MCP_Sync_Run::admin_close( $open, AB_MCP_Sync_Run::steps( $way ) ) );
+			self::assertStringContainsString( 'Closed now, the backups for its way back are kept 7 days after the close.', AB_MCP_Transfer::ahead( $open ) );
+			$says = AB_MCP_Transfer::close_checked( $way, AB_MCP_Sync_Run::interruption_print( $open, AB_MCP_Sync_Run::steps( $way ) ), true );
+			self::assertIsString( $says, is_wp_error( $says ) ? $says->get_error_message() : '' );
+			self::assertStringEndsWith( 'The backups for its way back are ' . self::until_of( $way ), $says );
+			self::assertSame( 0, (int) self::get( $wrote )['keep_until'] );
+		} finally {
+			AB_MCP_Sync_Run::$clock = null;
+		}
+	}
+
+	/**
+	 * R3-5.
+	 * Prüft: a run of the code without the entrance aborted before its
+	 * first step: the abort of the tool, way() and action=next of
+	 * wp_site_revert say there is nothing to take back, never the plan;
+	 * the plan refuses.
+	 * Sonst: the answer names a way back that refuses.
+	 */
+	public function testACodeRunAbortedBeforeItsFirstStepHasNothingToTakeBack(): void {
+		$run  = self::made( 'push', array( self::code_step() ), array(), self::CODE );
+		$says = self::gated( 'wp_site_push', array( 'action' => 'abort', 'run_id' => $run ) );
+		self::assertIsArray( $says );
+		self::none(
+			array(
+				'tool abort'  => $says['next'],
+				'way()'       => AB_MCP_Sync_Run::way( self::get( $run ) ),
+				'revert next' => self::refused( self::gated( 'wp_site_revert', array( 'action' => 'next', 'run_id' => $run ) ), 'ab_mcp_sync_run_state' ),
+			),
+			'nothing to take back'
+		);
+		self::refused( self::gated( 'wp_site_revert', array( 'action' => 'plan', 'run_id' => $run ) ), 'ab_mcp_sync_revert_code' );
+	}
 }

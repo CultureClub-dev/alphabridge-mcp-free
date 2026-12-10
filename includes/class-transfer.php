@@ -244,7 +244,7 @@ final class AB_MCP_Transfer {
 			} else {
 				// Not settled here (status() writes nothing): named as what it is.
 				$out['begun']   = $begun;
-				$none           = AB_MCP_Sync_Run::no_way_b( $run, $steps );
+				$none           = AB_MCP_Sync_Run::no_way_b( array( 'state' => 'interrupted' ) + $run, $steps );
 				$out['next']    = null === $none
 					/* translators: 1: step, 2: run number. */
 					? sprintf( __( 'Step %1$d of run %2$d was begun by a request that ended before it finished (the lock is no longer held): the next call that reads the run with the lock (wp_site_push action=status) marks it interrupted. Then a person closes it as checked on the page AlphaBridge → Staging, or wp_site_revert action=plan with its run_id leads its way back.', 'alphabridge-mcp' ), $begun, (int) $run['run_id'] )
@@ -998,10 +998,11 @@ final class AB_MCP_Transfer {
 	 * after a close made now, as the close stores it. Its own period for a
 	 * takeover (AB_MCP_Sync_Run::set_state(), a close that does not
 	 * qualify: AB_MCP_Sync_Schema::keep_until(), 0 where the days of the
-	 * filter or the time are not known); for a way back those of the runs
-	 * that wrote, as a close without the entrance of the code raises them
-	 * (AB_MCP_Sync_Run::keep_reverts(): to its own, a 0 to 0, never lower)
-	 * and any other close leaves them. A run with steps of kinds this
+	 * filter or the time are not known), and so of a way back a plain close
+	 * stores (R3); for a way back closed without the entrance of the code
+	 * those of the runs that wrote, as that close raises them
+	 * (AB_MCP_Sync_Run::keep_reverts(): to its own, a 0 to 0, never lower).
+	 * A run with steps of kinds this
 	 * installation does not write says that the period ends their way back
 	 * as well, whatever licence comes.
 	 *
@@ -1015,7 +1016,8 @@ final class AB_MCP_Transfer {
 		$days  = AB_MCP_Protected_Store::backup_days();
 		$close = AB_MCP_Sync_Schema::keep_until( AB_MCP_Sync_Run::now(), false, $days );
 		$until = null;
-		foreach ( 'revert' === $run['type'] ? self::origins( $run ) : array() as $back ) {
+		// A plain close of a way back stores its own period (R3).
+		foreach ( 'revert' === $run['type'] && is_string( $admin ) ? self::origins( $run ) : array() as $back ) {
 			$own   = (int) $back['keep_until'];
 			$until = self::earlier( $until, is_string( $admin ) ? ( 0 === $own || 0 === $close ? 0 : max( $own, $close ) ) : $own );
 		}
@@ -1038,22 +1040,25 @@ final class AB_MCP_Transfer {
 	/**
 	 * After the close (plan ohne-lizenz-wege, part 8.1b): the keep_until the
 	 * close stored for the backups for the way back of $run, read from the
-	 * rows (origins()): of a takeover its own, of a way back the earliest of
-	 * the runs that wrote; 0 as AB_MCP_Sync_Run::shown() says it.
+	 * rows: of a takeover, and of a way back closed plainly (R3), its own;
+	 * of a way back closed without the entrance of the code (admin) the
+	 * earliest of the runs that wrote (origins()); 0 as
+	 * AB_MCP_Sync_Run::shown() says it.
 	 *
 	 * @param array $run The closed run, as read after the close.
 	 * @return string
 	 */
 	private static function after( array $run ) {
 		$until = null;
-		foreach ( self::origins( $run ) as $back ) {
+		$own   = ! isset( $run['admin'] );
+		foreach ( $own ? array( $run ) : self::origins( $run ) as $back ) {
 			$until = self::earlier( $until, (int) $back['keep_until'] );
 		}
 		if ( ! empty( $until ) ) {
 			/* translators: %s: date and time. */
 			return sprintf( __( 'The backups for its way back are kept until %s.', 'alphabridge-mcp' ), wp_date( 'Y-m-d H:i', $until ) );
 		}
-		return 'revert' === $run['type']
+		return ! $own && 'revert' === $run['type']
 			? __( 'No period is stored for the backups for its way back: the clean-up keeps them as long as the run that wrote is there.', 'alphabridge-mcp' )
 			: __( 'This run has no stored period for its backups: the days of the filter ab_mcp_staging_backup_days (a whole number from 0 to 3650) or the time of its close could not be read when it closed, or it closed before such periods were stored. So the clean-up keeps its backups as long as the run is there. Check that the code that hooks ab_mcp_staging_backup_days returns a whole number of days from 0 to 3650.', 'alphabridge-mcp' );
 	}

@@ -47,6 +47,7 @@ RUNS = {
     'status': ('unit', 'StagingStatusTest'),
     'guide': ('unit', 'GuidanceTest'),
     'it': ('it', 'StagingTransferTest'),
+    'ways': ('it', 'StagingWaysWithoutWriterTest'),
 }
 
 entries = []
@@ -188,6 +189,14 @@ e('backups-gone', 'backups(): not kept by the retention contract', TR,
   "\t\tif ( empty( $keep[ $id ] ) ) {", "\t\tif ( false ) {", 'u', U_KEEP)
 e('backups-no-period', 'backups(): a close without a stored period', TR,
   "\t\tif ( 0 === $until ) {", "\t\tif ( false ) {", 'u', U_KEEP)
+# The period after a close (plan ohne-lizenz-wege, part 8.1b; the check of
+# text/olw-wege-texte, steering of 10.12.2026).
+e('after-z2-own-period', 'close_checked(): z2 in the run that wrote names the period its row stores', TR,
+  "(wp_site_revert action=plan for the run that wrote), and only while the backups of the run that wrote are still in the protected store.', 'alphabridge-mcp' ), (int) $run_id ) . ' ' . self::after( $closed );",
+  "(wp_site_revert action=plan for the run that wrote), and only while the backups of the run that wrote are still in the protected store.', 'alphabridge-mcp' ), (int) $run_id ) . ' ' . self::after( array( 'keep_until' => (int) $closed['keep_until'] + DAY_IN_SECONDS ) + $closed );",
+  'ways', 'testAfterTheCloseThePeriodOfTheStoredRow')
+e('after-zero-no-period', 'after(): a stored 0 is said as no period, never as a date', TR,
+  "\t\tif ( ! empty( $until ) ) {", "\t\tif ( null !== $until ) {", 'ways', 'testAfterTheCloseThePeriodOfTheStoredRow')
 e('backups-until', 'backups(): the period of its close', TR,
   "\t\tif ( $until > $now ) {", "\t\tif ( $until >= $now + 86400 * 365 ) {", 'u', U_KEEP)
 e('backups-last-three', 'backups(): past the period, a qualified close is one of the last three', TR,
