@@ -609,6 +609,7 @@ final class SyncWayBackWithoutWriterTest extends TestCase {
 		self::assertSame( 'closed_done', $run['state'], 'Every written object hashes to its target.' );
 		self::assertSame( array( (string) get_term( $a['kat'], 'category' )->term_taxonomy_id ), array_column( $terms(), 'term_taxonomy_id' ), 'The category of the post is written on A.' );
 		self::assertContains( 'category', $emptied, 'Phase 7 empties the caches of the taxonomy of the post.' );
+		self::assertContains( 'post_format', $emptied, 'Phase 7 empties the taxonomies of the post writer asked by its subtype (post_format, which only that writer names).' );
 		$new = (int) AB_MCP_IT_Sites::rows( 'a', 'posts', array( 'post_name' => 'kontakt' ) )[0]['ID'];
 		// The result of phase 7 (P-T5-7): each written object emptied by the
 		// writer of its journal, none skipped.
