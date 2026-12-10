@@ -691,7 +691,7 @@ e('run-on-way-back-step', 'on_way_back(): a run of the type push with a step of 
 e('run-ways-back', 'interrupted_ways(): the ways of a run on its way back by its steps, not by its type', RU,
   "\t\t$back  = 'revert' === $run['type'] || ( is_array( $steps ) && self::on_way_back( $run, $steps ) );", "\t\t$back  = 'revert' === $run['type'];", 'it', LEDON)
 e('run-interrupted-revert-way', 'interrupted_ways(): the way for a run on its way back leads it on, not a way back planned anew (P1)', RU,
-  "\t\t$ways = $back\n", "\t\t$ways = false\n", 'it', LED)
+  "\t\t$ways = $back && null === $none\n", "\t\t$ways = false && null === $none\n", 'it', LED)
 
 # ------------------------------- GitHub Codex round 7 on free#137 (two P2)
 # A relationship of the staging post with a term_order other than 0 locks

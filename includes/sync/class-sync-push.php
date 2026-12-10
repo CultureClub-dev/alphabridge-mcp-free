@@ -235,7 +235,16 @@ final class AB_MCP_Sync_Push {
 			if ( is_wp_error( $shown ) ) {
 				return $shown;
 			}
-			$shown['next'] = __( 'The run is closed as aborted. What its steps wrote stays as written (their pairs have the new bases).', 'alphabridge-mcp' ) . ' wp_site_revert with this run_id takes it back pair by pair.';
+			// The way back as it goes for the run (plan ohne-lizenz-wege,
+			// part 8.1a).
+			require_once __DIR__ . '/class-sync-revert.php';
+			// A way back of its own is not planned again; the run that
+			// wrote is, as far as it goes (R3, MITTEL).
+			$wrote         = 'revert' === $closed['type'] ? AB_MCP_Sync_Run::get( (int) ( $closed['plan']['reverts'][0] ?? 0 ) ) : $closed;
+			$left          = is_array( $wrote ) ? AB_MCP_Sync_Revert::left_text( $wrote, AB_MCP_Sync_Revert::reach( $wrote ) ) : null;
+			/* translators: %d: number of the run that wrote. */
+			$plan          = 'revert' === $closed['type'] ? sprintf( __( 'wp_site_revert action=plan with run_id %d, the run that wrote, plans the way back of its steps not yet taken back.', 'alphabridge-mcp' ), (int) ( $closed['plan']['reverts'][0] ?? 0 ) ) : 'wp_site_revert with this run_id takes it back pair by pair.';
+			$shown['next'] = __( 'The run is closed as aborted. What its steps wrote stays as written (their pairs have the new bases).', 'alphabridge-mcp' ) . ' ' . ( null === $left ? $plan : $left );
 			return $shown;
 		}
 		if ( 'interrupted' === $run['state'] ) {

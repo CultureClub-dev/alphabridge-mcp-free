@@ -435,6 +435,18 @@ final class AB_MCP_Sync_Engine {
 	 */
 	public static function abort( array $run ) {
 		if ( 'open' !== $run['state'] ) {
+			// The ways that go for it (plan ohne-lizenz-wege, part 8.1a): a
+			// way back of the code that stands still without the entrance
+			// (z2), or an interrupted run whose way back goes for none of
+			// its steps, is closed as checked only.
+			$z2   = AB_MCP_Sync_Run::z2_way( $run );
+			$none = 'interrupted' === $run['state'] ? AB_MCP_Sync_Run::no_way_b( $run ) : null;
+			if ( null !== $z2 || null !== $none ) {
+				// The way is the sentence after the state (z2, or the close as checked).
+				/* translators: %s: the state of the run, as the tools name it (interrupted, reverting, …). */
+				$text = sprintf( __( 'Only an open run is aborted; this run is %s.', 'alphabridge-mcp' ), (string) $run['state'] ) . ' ' . ( null !== $z2 ? $z2 : __( 'One way: a person closes it as checked on the page AlphaBridge → Staging after reading its journal (nothing is written; pairs with unclear parts become unclear).', 'alphabridge-mcp' ) . ' ' . $none );
+				return new WP_Error( 'ab_mcp_sync_run_state', $text );
+			}
 			/* translators: %s: the state of the run, as the tools name it (interrupted, reverting, …). */
 			return new WP_Error( 'ab_mcp_sync_run_state', sprintf( __( 'Only an open run is aborted; this run is %s. An interrupted run is closed as checked by a person on the page AlphaBridge → Staging, or wp_site_revert action=plan with its run_id leads its way back on or begins it; a run on its way back runs to its end with wp_site_revert action=next; a closed run is not aborted.', 'alphabridge-mcp' ), (string) $run['state'] ) );
 		}
@@ -2952,7 +2964,11 @@ final class AB_MCP_Sync_Engine {
 		// The retention of the backups (decision 20): the fourth qualified
 		// close pushes the first out.
 		AB_MCP_Protected_Store::cleanup();
-		return array( 'next' => $result['message'] . ' The way back for its pairs is wp_site_revert (action=plan with this run_id).' );
+		// The way back as it goes for the run (plan ohne-lizenz-wege, part
+		// 8.1a): where not every step it wrote goes back here, why.
+		require_once __DIR__ . '/class-sync-revert.php';
+		$left = AB_MCP_Sync_Revert::left_text( $run, AB_MCP_Sync_Revert::reach( $run ) );
+		return array( 'next' => $result['message'] . ' ' . ( null === $left ? 'The way back for its pairs is wp_site_revert (action=plan with this run_id).' : $left ) );
 	}
 
 	/**
