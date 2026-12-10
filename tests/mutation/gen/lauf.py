@@ -787,7 +787,7 @@ e('run-verlust-schritt', 'lock_lost(): the lost lock of a step names the step an
   "\t\tif ( null === $seq ) {", "\t\tif ( true ) {", 'it', OWN_ROW)
 RUN_OWN_ROW = 'testARunAskedUnderTheLockIsClosedOnlyOnTheOwnRow'
 e('run-state-eigen', 'set_state(): a close asked for the own row carries the condition of the lock in the WHERE of its command (Z6)', RU,
-  "array_merge( array( (int) $run_id ), $states ) ) . $clause );", "array_merge( array( (int) $run_id ), $states ) ) );", 'it', RUN_OWN_ROW)
+  "array_merge( array( (int) $run_id ), $states ) ) . $clause . self::bound() );", "array_merge( array( (int) $run_id ), $states ) ) . self::bound() );", 'it', RUN_OWN_ROW)
 e('run-state-lesefehler', 'set_state(): asked for the own row, a reading of the run after 0 rows that the database refuses answers its error (B3)', RU,
   "\t\t\tif ( $own_row && is_wp_error( $now_run ) ) {", "\t\t\tif ( false ) {", 'it', RUN_OWN_ROW)
 e('run-state-anderer', 'set_state(): asked for the own row, a run another call moved in between into a state not read answers the move, not the lost lock (C1 after 3-3)', RU,
@@ -798,7 +798,7 @@ REFUSED_WRITE = 'testAConditionalWriteTheDatabaseRefusesSaysItsError'
 e('run-step-leer', 'update_step(): an UPDATE asked for the own row that wpdb refuses before it is sent (false without an error text) answers the error of the database, not the lost lock', RU,
   "implode( ', ', $sets ) . $where );\n\t\tif ( false === $done || '' !== (string) $wpdb->last_error ) {", "implode( ', ', $sets ) . $where );\n\t\tif ( '' !== (string) $wpdb->last_error ) {", 'it', REFUSED_WRITE)
 e('run-state-leer', 'set_state(): a close asked for the own row whose UPDATE wpdb refuses before it is sent (false without an error text) answers the error of the database, not the lost lock', RU,
-  "array_merge( array( (int) $run_id ), $states ) ) . $clause );\n\t\tif ( false === $done || '' !== (string) $wpdb->last_error ) {", "array_merge( array( (int) $run_id ), $states ) ) . $clause );\n\t\tif ( '' !== (string) $wpdb->last_error ) {", 'it', REFUSED_WRITE)
+  "array_merge( array( (int) $run_id ), $states ) ) . $clause . self::bound() );\n\t\tif ( false === $done || '' !== (string) $wpdb->last_error ) {", "array_merge( array( (int) $run_id ), $states ) ) . $clause . self::bound() );\n\t\tif ( '' !== (string) $wpdb->last_error ) {", 'it', REFUSED_WRITE)
 e('run-sperre-fehlerdaten', 'under_lock(): the lock the database refuses answers with the error of the database in its data (db_error), not only with its sentence', RU,
   "(string) $what . ' ' . $lock->get_error_message(), $lock->get_error_data() );", "(string) $what . ' ' . $lock->get_error_message() );", 'it', 'testARunCallWhoseLockCannotBeTakenSaysTheDatabaseError')
 e('engine-end-step', 'end_step(): an end of a step that cannot be saved is said, the step stays begun, the run interrupted', EN,

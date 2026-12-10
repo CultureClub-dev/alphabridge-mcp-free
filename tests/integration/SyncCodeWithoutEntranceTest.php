@@ -1184,6 +1184,54 @@ final class SyncCodeWithoutEntranceTest extends TestCase {
 		self::closed_on_page( $run['run'], array( $run['pair'] ) );
 	}
 
+	/** Where the connection of the close is lost: as it sends the UPDATE of the run, or its COMMIT. */
+	public static function cuts(): array {
+		return array(
+			'the UPDATE of the run to closed_checked' => array( "` SET `state` = 'closed_checked'" ),
+			'the COMMIT'                               => array( 'COMMIT' ),
+		);
+	}
+
+	/**
+	 * 52d (Codex r3 on 5.2c, HOCH: a connection lost within the close).
+	 * Prüft: the place of the entrance empty, a run of the code interrupted
+	 * on its write step (z1). The connection of the call is closed as the
+	 * close sends $cut (after its step and pair were written); WordPress
+	 * connects again and sends the command again on the new connection. The
+	 * run stays interrupted, its step begun, its pair active, and the page
+	 * gets the refusal that the close is not surely written. Then the close
+	 * goes through (closed_on_page()).
+	 * Sonst: the run closed_checked alone, its step begun and its pair active
+	 * (the UPDATE sent again commits alone), or the close reported although
+	 * all of it was taken back (the COMMIT sent again on the new connection).
+	 */
+	#[DataProvider( 'cuts' )]
+	public function testWithoutTheEntranceAConnectionLostWithinTheCloseWritesNoCloseAlone( string $cut ): void {
+		global $wpdb;
+		self::$at = time();
+		$run      = self::forward( false );
+		$print    = (string) AB_MCP_Transfer::view()['interrupted']['print'];
+		$steps    = self::steps_of( $run['run'] );
+		$hits     = 0;
+		$close    = static function ( $query ) use ( $cut, &$hits, $wpdb ) {
+			if ( 0 === $hits && ( 'COMMIT' === $cut ? 'COMMIT' === $query : false !== strpos( (string) $query, $cut ) ) ) {
+				++$hits;
+				$wpdb->close();
+			}
+			return $query;
+		};
+		add_filter( 'query', $close );
+		try {
+			$says = AB_MCP_Transfer::close_checked( $run['run'], $print, true );
+		} finally {
+			remove_filter( 'query', $close );
+		}
+		self::assertSame( 1, $hits, 'The connection was closed at ' . $cut );
+		self::assertSame( array( 'interrupted', $steps, 'active' ), array( AB_MCP_Sync_Run::get( $run['run'] )['state'], self::steps_of( $run['run'] ), AB_MCP_Sync_Pairs::get( $run['pair'] )['state'] ), 'Nothing of the close is written.' );
+		self::assertStringContainsString( 'is not surely written', self::refused( $says, 'ab_mcp_sync_run_close_unsure' ) );
+		self::closed_on_page( $run['run'], array( $run['pair'] ) );
+	}
+
 	/** wp_site_revert action=plan, then its confirmation: the answer of the begin. */
 	private static function revert( int $run_id ): array {
 		$preview = self::revert_plan( $run_id );

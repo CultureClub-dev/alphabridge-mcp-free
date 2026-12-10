@@ -163,6 +163,9 @@ final class AB_MCP_Sync_Run {
 	 */
 	private static $open = false;
 
+	/** @var string|null The token of a close as checked while it runs (closing(), bound()), null outside. */
+	private static $token = null;
+
 	/* -------------------------------------------------------------- read */
 
 	/**
@@ -717,7 +720,7 @@ final class AB_MCP_Sync_Run {
 			return self::lock_lost( $run_id );
 		}
 		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- the table and columns are ours; the values are prepared.
-		$done = $wpdb->query( $wpdb->prepare( 'UPDATE `' . AB_MCP_Sync_Schema::table( 'runs' ) . '` SET ' . implode( ', ', $sets ) . " WHERE run_id = %d AND state IN ( $where )", array_merge( array( (int) $run_id ), $states ) ) . $clause );
+		$done = $wpdb->query( $wpdb->prepare( 'UPDATE `' . AB_MCP_Sync_Schema::table( 'runs' ) . '` SET ' . implode( ', ', $sets ) . " WHERE run_id = %d AND state IN ( $where )", array_merge( array( (int) $run_id ), $states ) ) . $clause . self::bound() );
 		if ( false === $done || '' !== (string) $wpdb->last_error ) {
 			$refused = self::db_error();
 			// Asked for the own row: where the row of the lock is not this
@@ -902,6 +905,7 @@ final class AB_MCP_Sync_Run {
 			}
 			$where .= $clause;
 		}
+		$where .= self::bound();
 		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- the table and columns are ours; the values are prepared.
 		$done = $wpdb->query( 'UPDATE `' . AB_MCP_Sync_Schema::table( 'steps' ) . '` SET ' . implode( ', ', $sets ) . $where );
 		if ( false === $done || '' !== (string) $wpdb->last_error ) {
@@ -1484,7 +1488,9 @@ final class AB_MCP_Sync_Run {
 			// close asks for it (Z6): written only while the row of the lock is
 			// this call's own in the same command, and only after every write
 			// before it went through; all of it in one transaction.
-			$moved = self::transaction(
+			$moved = self::closing(
+				$run_id,
+				$steps,
 				static function () use ( $run_id, $steps, $pairs, $user_id ) {
 					$moved = self::unclear_begun( $run_id, $steps, $pairs, (int) $user_id );
 					return true === $moved ? self::set_state( $run_id, 'interrupted', 'closed_checked', false, true ) : $moved;
@@ -1527,7 +1533,7 @@ final class AB_MCP_Sync_Run {
 			$pair = null === $pairs[ (int) $step['seq'] ] ? null : AB_MCP_Sync_Pairs::get( $pairs[ (int) $step['seq'] ] );
 			if ( is_array( $pair ) && 'active' === $pair['state'] ) {
 				$snapshot = AB_MCP_Sync_Pairs::snapshot( (int) $pair['id'] );
-				$pair     = is_wp_error( $snapshot ) ? $snapshot : AB_MCP_Sync_Pairs::set_state( (int) $pair['id'], 'unclear', AB_MCP_Sync_Pairs::snapshot_hash( $snapshot ) );
+				$pair     = is_wp_error( $snapshot ) ? $snapshot : AB_MCP_Sync_Pairs::set_state( (int) $pair['id'], 'unclear', AB_MCP_Sync_Pairs::snapshot_hash( $snapshot ), self::$token );
 			}
 			if ( is_wp_error( $pair ) ) {
 				return $pair;
@@ -1572,7 +1578,9 @@ final class AB_MCP_Sync_Run {
 				return $raised;
 			}
 		}
-		return self::transaction(
+		return self::closing(
+			$run_id,
+			$steps,
 			static function () use ( $run, $run_id, $steps, $pairs, $user_id, $revert ) {
 				$moved = self::unclear_begun( $run_id, $steps, $pairs, $user_id );
 				$moved = true === $moved ? self::set_state( $run_id, $run['state'], 'closed_checked', false, true ) : $moved;
@@ -1586,6 +1594,62 @@ final class AB_MCP_Sync_Run {
 				return self::keep_reverts( $run, (int) $closed['keep_until'] );
 			}
 		);
+	}
+
+	/**
+	 * The transaction of a close as checked, bound to its connection (Codex r3
+	 * on 5.2c, HOCH: WordPress sends a command again on a new connection,
+	 * where it commits alone). The token set before START TRANSACTION is
+	 * asked in each write of the close (bound()) and in the reading after it:
+	 * only closed_checked with each step read begun unclear is the close, a
+	 * refusal the answer only where the token is still there; else not_sure().
+	 *
+	 * @param int      $run_id Run.
+	 * @param array[]  $steps  Its steps as read; each begun is unclear after the close.
+	 * @param callable $fn     The writes of the close.
+	 * @return mixed|WP_Error What $fn returned, or not_sure().
+	 */
+	private static function closing( $run_id, array $steps, callable $fn ) {
+		global $wpdb;
+		$token = (string) random_int( 1, PHP_INT_MAX );
+		if ( false === $wpdb->query( $wpdb->prepare( 'SET @ab_close = %s', $token ) ) ) {
+			return self::db_error();
+		}
+		$seqs = array( 0 );
+		foreach ( $steps as $step ) {
+			if ( 'begun' === $step['state'] ) {
+				$seqs[] = (int) $step['seq'];
+			}
+		}
+		self::$token = $token;
+		try {
+			$moved = self::transaction( $fn );
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- the tables are ours, the numbers integers; the values are prepared.
+			$read = $wpdb->get_row( $wpdb->prepare( 'SELECT state, ( SELECT COUNT(*) FROM `' . AB_MCP_Sync_Schema::table( 'steps' ) . '` WHERE run_id = %d AND state <> %s AND seq IN ( ' . implode( ', ', $seqs ) . ' ) ) AS left_begun FROM `' . AB_MCP_Sync_Schema::table( 'runs' ) . '` WHERE run_id = %d', (int) $run_id, 'unclear', (int) $run_id ) . self::bound(), ARRAY_A );
+		} finally {
+			self::$token = null;
+		}
+		if ( is_array( $read ) && ( is_wp_error( $moved ) || ( 'closed_checked' === $read['state'] && 0 === (int) $read['left_begun'] ) ) ) {
+			return $moved;
+		}
+		return self::not_sure( $run_id );
+	}
+
+	/**
+	 * @return string The condition of the token of the close as checked that runs (closing()), '' outside one.
+	 */
+	private static function bound() {
+		global $wpdb;
+		return null === self::$token ? '' : $wpdb->prepare( ' AND @ab_close = %s', self::$token );
+	}
+
+	/**
+	 * @param int $run_id Run.
+	 * @return WP_Error A close as checked not known to be written (closing()).
+	 */
+	private static function not_sure( $run_id ) {
+		/* translators: %d: run number. */
+		return new WP_Error( 'ab_mcp_sync_run_close_unsure', sprintf( __( 'The close as checked of run %d is not surely written: the connection to the database changed within it, or the run and its steps do not read back as closed. Ask for the status of the run (wp_site_push action=status) and, where it is not closed, close it as checked again.', 'alphabridge-mcp' ), (int) $run_id ) );
 	}
 
 	/**
@@ -1606,7 +1670,7 @@ final class AB_MCP_Sync_Run {
 				continue;
 			}
 			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- the table name is ours.
-			$done = $wpdb->query( $wpdb->prepare( 'UPDATE `' . AB_MCP_Sync_Schema::table( 'runs' ) . '` SET keep_until = %d WHERE run_id = %d AND keep_until <> 0 AND ( %d = 0 OR keep_until < %d )', $until, $back, $until, $until ) );
+			$done = $wpdb->query( $wpdb->prepare( 'UPDATE `' . AB_MCP_Sync_Schema::table( 'runs' ) . '` SET keep_until = %d WHERE run_id = %d AND keep_until <> 0 AND ( %d = 0 OR keep_until < %d )', $until, $back, $until, $until ) . self::bound() );
 			if ( false === $done || '' !== (string) $wpdb->last_error ) {
 				return self::db_error();
 			}
