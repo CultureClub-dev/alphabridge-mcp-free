@@ -224,7 +224,7 @@ AlphaBridge MCP sends no telemetry and calls no outside service on its own. Four
 
 = 4.19.0 =
 * **AlphaBridge MCP Pro writes its own kinds.** In a takeover from a staging site the free plugin writes posts and pages with their fields and meta, and media with their files. Terms, templates, template parts, global styles, navigations and reusable blocks, menus, widget areas, Additional CSS and core options are written by AlphaBridge MCP Pro, which registers its writers on the action `ab_mcp_sync_writers`; the free plugin no longer carries writers for them.
-* **Update Pro along with it.** Under an AlphaBridge MCP Pro from before this version, Pro's tools stay, and `wp_site_push` holds the objects of Pro's kinds as locked until Pro is updated.
+* **Update Pro along with it.** Under an AlphaBridge MCP Pro from before this version, Pro's tools stay, and `wp_site_push` holds the objects of Pro's kinds as locked until AlphaBridge MCP Pro 4.19.0 or later is active with a valid licence.
 
 = 4.18.0 =
 * **Take changes over from a staging site.** On a confirmed pair of a staging site and its production site, the production site takes over what a person approved. `wp_site_export` makes the packages on the staging site (`wp_site_export_chunk` and `wp_site_import_chunk` carry large ones), `wp_site_diff` reports what differs, `wp_site_pairs` pairs the objects of both sites, `wp_site_push` takes them over one step per call, with a lock and a check per step, and `wp_site_revert` takes a takeover back pair by pair. The free plugin now has 107 tools.
@@ -539,7 +539,7 @@ AlphaBridge MCP sends no telemetry and calls no outside service on its own. Four
 == Upgrade Notice ==
 
 = 4.19.0 =
-Terms, templates, menus, widgets, Additional CSS and core options are now taken over by AlphaBridge MCP Pro with writers of its own; the free plugin takes over posts, pages and media. Update Pro along with it: under an older Pro its tools stay, but wp_site_push holds its kinds as locked.
+Pro now takes over terms, templates, menus, widgets, Additional CSS and core options; the free plugin takes over posts, pages and media. Update Pro along with it: under an older Pro its tools stay, but wp_site_push holds its kinds as locked until Pro 4.19.0 or later is active with a valid licence.
 
 = 4.18.0 =
 Takeover from a staging site: on a confirmed pair, the production site takes over the approved posts, pages and media step by step, with backups and a way back per pair; with Pro also terms, templates, menus, widgets, Additional CSS and core options. Nothing is deleted.
