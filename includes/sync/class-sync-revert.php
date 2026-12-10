@@ -753,16 +753,14 @@ final class AB_MCP_Sync_Revert {
 	 * said as kinds_left_out()); code, a run of the code without its
 	 * entrance (loaded()); back, all where each of them goes back, some
 	 * where some do, none where none does, nothing where none is left.
-	 * gone, the store asked as the plan asks it (left_out(), a closed run,
-	 * at its first step of an object that was there): its backups are no
-	 * longer there, so the plan refuses (R3, MITTEL).
-	 * Null for a run of the type revert, or where its record, a step or
-	 * the store does not read back: the texts keep their words, the plan
-	 * names why.
+	 * Null for a run of the type revert, or where its record or a step
+	 * does not read back: the texts keep their words, the plan names why.
+	 * The store is not asked (a status writes nothing; R3 round 2): where
+	 * the backups are gone, the plan names the hand.
 	 *
 	 * @param array                 $run   The run.
 	 * @param array[]|WP_Error|null $steps Its steps; null to read them.
-	 * @return array{kinds:string,code:bool,back:string,gone:bool}|null
+	 * @return array{kinds:string,code:bool,back:string}|null
 	 */
 	public static function reach( array $run, $steps = null ) {
 		if ( 'revert' === $run['type'] ) {
@@ -777,8 +775,6 @@ final class AB_MCP_Sync_Revert {
 		$of_code = array_key_exists( 'code', $took['record']['plan'] );
 		$left    = array();
 		$goes    = 0;
-		$ask     = ! $of_code && ! in_array( $run['state'], array( 'open', 'interrupted' ), true );
-		$gone    = false;
 		foreach ( $steps as $step ) {
 			if ( 'write' !== $step['op'] || isset( $taken[ (int) $step['seq'] ] ) || in_array( $step['state'], array( 'planned', 'skipped' ), true ) ) {
 				continue;
@@ -786,14 +782,6 @@ final class AB_MCP_Sync_Revert {
 			$journal = is_array( $step['parts'] ) && isset( $step['parts']['object'] ) ? $step['parts'] : null;
 			if ( ! $of_code && ( null === $journal || ! is_array( $journal['backup'] ?? null ) || ( 'create' === $journal['object']['op'] && null === $journal['object']['live_ref'] ) ) ) {
 				continue;
-			}
-			if ( $ask && 'create' !== $journal['object']['op'] ) {
-				$ask = false;
-				$has = AB_MCP_Sync_Backup::has( (int) $run['run_id'] );
-				if ( is_wp_error( $has ) ) {
-					return null;
-				}
-				$gone = ! $has;
 			}
 			$none = $of_code ? null : AB_MCP_Sync_Engine::unwritten( array( 'object' => $journal['object'] ) );
 			if ( null === $none ) {
@@ -808,7 +796,6 @@ final class AB_MCP_Sync_Revert {
 			'kinds' => AB_MCP_Sync_Engine::kinds_left_out( $left ),
 			'code'  => $code,
 			'back'  => $back,
-			'gone'  => $gone,
 		);
 	}
 
@@ -817,8 +804,8 @@ final class AB_MCP_Sync_Revert {
 	 * plan would take now goes back (reach() some or none): why, and the
 	 * way that goes; null where each goes (all), none is left (nothing) or
 	 * nothing is read, so each place keeps its own words. Before that (R3):
-	 * backups gone, the hand as the plan says it; a run of the code without
-	 * the entrance with nothing left, that there is nothing to take back.
+	 * a run of the code without the entrance with nothing left, that there
+	 * is nothing to take back.
 	 * For the tools, or for the page «Staging» (its pairs below).
 	 *
 	 * @param array      $run   The run.
@@ -828,11 +815,6 @@ final class AB_MCP_Sync_Revert {
 	 */
 	public static function left_text( array $run, $reach, $page = false ) {
 		$id = (int) $run['run_id'];
-		if ( null !== $reach && ! empty( $reach['gone'] ) ) {
-			// The words of the refusal of the plan (left_out()): the hand.
-			/* translators: %d: run number. */
-			return sprintf( __( 'The backups of run %d are no longer in the protected store, so no way back is planned, and no step counts as taken back. The backups of the last three completed takeovers are kept without an age, others for the period their close got. Use wp_site_push action=status to see the steps of the run; what should go back is put back by hand in wp-admin.', 'alphabridge-mcp' ), $id );
-		}
 		if ( null !== $reach && $reach['code'] && 'nothing' === $reach['back'] ) {
 			/* translators: %d: run number. */
 			return sprintf( __( 'No step of run %d swapped a plugin or theme, so it has nothing to take back.', 'alphabridge-mcp' ), $id );

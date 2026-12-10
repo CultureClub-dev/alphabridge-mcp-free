@@ -49,6 +49,9 @@ final class StagingWaysWithoutWriterTest extends TestCase {
 	/** A way that needs a writer or the entrance (TW-3): the plan, or a way back pair by pair. */
 	private const WAY_B = '/wp_site_revert \(?action=plan|plans one|pair by pair|one by one|leads it on|leads its way back|takes its own parts back|Leading its way back/';
 
+	/** A plain close of a way back of its own: the backups of the run that wrote, no period. */
+	private const OWN = 'The backups for its way back belong to the run that wrote: this close sets no period for them.';
+
 	/** The licence named as the way. */
 	private const LICENCE = 'Renew the licence or activate AlphaBridge Pro';
 
@@ -656,7 +659,8 @@ final class StagingWaysWithoutWriterTest extends TestCase {
 				$run   = self::made( 'revert', array( self::code_step( 1, $wrote ) ), array( $wrote ) );
 				self::moved( $run, 1, 'begun' );
 			}
-			$begun = AB_MCP_Transfer::run_status( self::get( $run ) )['next'];
+			$begun  = AB_MCP_Transfer::run_status( self::get( $run ) )['next'];
+			$no_key = AB_MCP_Transfer::way_without_key( self::get( $run ), true );
 			self::assertSame( 'interrupted', AB_MCP_Sync_Run::settle( self::get( $run ) )['state'], $case );
 			$open = self::get( $run );
 			self::assertSame( 'z1', AB_MCP_Sync_Run::admin_close( $open, AB_MCP_Sync_Run::steps( $run ) ), $case );
@@ -666,6 +670,7 @@ final class StagingWaysWithoutWriterTest extends TestCase {
 				'line'        => wp_strip_all_tags( AB_MCP_Transfer_View::interrupted_line( $open ) ),
 				'page'        => wp_strip_all_tags( self::call( AB_MCP_Transfer_View::class, 'interrupted_html', AB_MCP_Transfer::view()['interrupted'] ) ),
 				'begun, key'  => $begun,
+				'begun, none' => $no_key,
 				'without key' => AB_MCP_Transfer::way_without_key( $open, true ),
 				'another run' => self::call( AB_MCP_Sync_Run::class, 'another_open', $open )->get_error_message(),
 				'tool abort'  => self::refused( self::gated( 'wp_site_push', array( 'action' => 'abort', 'run_id' => $run ) ), 'ab_mcp_sync_run_state' ),
@@ -707,35 +712,60 @@ final class StagingWaysWithoutWriterTest extends TestCase {
 	}
 
 	/**
-	 * R3-3.
-	 * Prüft: a closed mixed run (a term no writer here writes and a post,
-	 * each an object that was there) whose backups are no longer in the
-	 * protected store: way(), action=next of wp_site_revert and the end of
-	 * a check name the hand, never the plan; the plan refuses with
-	 * ab_mcp_sync_revert_backups_gone.
-	 * Sonst: the status sends him to a plan that refuses.
+	 * R3-3 (round 2).
+	 * Prüft: the status of a closed mixed run (a term no writer here writes
+	 * and a post, each an object that was there) on a site without a
+	 * protected store (no id, no proof): reach(), the end of a check, way()
+	 * and action=next of wp_site_revert make no folder of the store and no
+	 * option of it; the plan, which asks the store, refuses with
+	 * ab_mcp_sync_revert_backups_gone and the hand.
+	 * Sonst: a status sets the store up.
 	 */
-	public function testARunWhoseBackupsAreGoneNamesTheHand(): void {
-		$run   = self::closed( array( self::changed( 'term', 31 ), self::changed( 'post', self::post() ) ) );
-		$texts = array(
-			'way()'              => AB_MCP_Sync_Run::way( self::get( $run ) ),
-			'revert next'        => self::refused( self::gated( 'wp_site_revert', array( 'action' => 'next', 'run_id' => $run ) ), 'ab_mcp_sync_run_state' ),
-			'the end of a check' => (string) AB_MCP_Sync_Revert::left_text( self::get( $run ), AB_MCP_Sync_Revert::reach( self::get( $run ) ) ),
-		);
-		self::none( $texts, 'put back by hand in wp-admin' );
-		self::assertSame( 'some', AB_MCP_Sync_Revert::reach( self::get( $run ) )['back'] );
-		self::refused( self::gated( 'wp_site_revert', array( 'action' => 'plan', 'run_id' => $run ) ), 'ab_mcp_sync_revert_backups_gone' );
+	public function testTheStatusOfARunWritesNothingIntoTheStore(): void {
+		global $wpdb;
+		$run     = self::closed( array( self::changed( 'term', 31 ), self::changed( 'post', self::post() ) ) );
+		$options = array( AB_MCP_Protected_Store::OPTION_ID, AB_MCP_Protected_Store::OPTION_PROOF );
+		$read    = static fn( string $option ) => $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", $option ) );
+		$kept    = array();
+		foreach ( $options as $option ) {
+			$kept[ $option ] = $read( $option );
+			delete_option( $option );
+		}
+		AB_MCP_Protected_Store::forget();
+		$up      = (string) wp_upload_dir( null, false )['basedir'];
+		$folders = static fn(): array => array_merge( glob( dirname( untrailingslashit( ABSPATH ) ) . '/' . AB_MCP_Protected_Store::PARENT . '/*' ) ?: array(), glob( $up . '/' . AB_MCP_Protected_Store::UPLOADS_PREFIX . '*' ) ?: array() );
+		$before  = $folders();
+		try {
+			$reach = AB_MCP_Sync_Revert::reach( self::get( $run ) );
+			self::assertSame( 'some', $reach['back'] );
+			AB_MCP_Sync_Revert::left_text( self::get( $run ), $reach );
+			AB_MCP_Sync_Run::way( self::get( $run ) );
+			self::refused( self::gated( 'wp_site_revert', array( 'action' => 'next', 'run_id' => $run ) ), 'ab_mcp_sync_run_state' );
+			foreach ( $options as $option ) {
+				self::assertNull( $read( $option ), $option );
+			}
+			self::assertSame( $before, $folders() );
+		} finally {
+			foreach ( $kept as $option => $value ) {
+				delete_option( $option );
+				if ( null !== $value ) {
+					add_option( $option, maybe_unserialize( $value ), '', false );
+				}
+			}
+			AB_MCP_Protected_Store::forget();
+		}
+		self::assertStringContainsString( 'put back by hand in wp-admin', self::refused( self::gated( 'wp_site_revert', array( 'action' => 'plan', 'run_id' => $run ) ), 'ab_mcp_sync_revert_backups_gone' ) );
 	}
 
 	/**
-	 * R3-4.
+	 * R3-4 (round 2).
 	 * Prüft: a plain close as checked of an interrupted way back of its own
-	 * (a post) whose run that wrote has the period 0: before the click the
-	 * period the close stores (7 days), after it the date of its own row,
-	 * with the clock of the close moved.
-	 * Sonst: the page says no period, and the close stores one.
+	 * (a post) whose run that wrote has the period 0: before the click and
+	 * after it, with the clock of the close moved, the backups belong to
+	 * the run that wrote, and no period or date is named.
+	 * Sonst: the page promises a period of backups the close does not set.
 	 */
-	public function testAPlainCloseOfAWayBackOfItsOwnNamesItsOwnPeriod(): void {
+	public function testAPlainCloseOfAWayBackOfItsOwnNamesNoPeriod(): void {
 		AB_MCP_Sync_Run::$clock = static fn() => time() - 3 * DAY_IN_SECONDS;
 		try {
 			$wrote = self::closed( array( self::write( 'post', self::post() ) ) );
@@ -745,10 +775,11 @@ final class StagingWaysWithoutWriterTest extends TestCase {
 			$open = AB_MCP_Sync_Run::settle( self::get( $way ) );
 			self::assertSame( 'interrupted', $open['state'] );
 			self::assertNull( AB_MCP_Sync_Run::admin_close( $open, AB_MCP_Sync_Run::steps( $way ) ) );
-			self::assertStringContainsString( 'Closed now, the backups for its way back are kept 7 days after the close.', AB_MCP_Transfer::ahead( $open ) );
+			self::assertSame( self::OWN, AB_MCP_Transfer::ahead( $open ) );
 			$says = AB_MCP_Transfer::close_checked( $way, AB_MCP_Sync_Run::interruption_print( $open, AB_MCP_Sync_Run::steps( $way ) ), true );
 			self::assertIsString( $says, is_wp_error( $says ) ? $says->get_error_message() : '' );
-			self::assertStringEndsWith( 'The backups for its way back are ' . self::until_of( $way ), $says );
+			self::assertStringEndsWith( ' ' . self::OWN, $says );
+			self::assertStringNotContainsString( 'kept', $says );
 			self::assertSame( 0, (int) self::get( $wrote )['keep_until'] );
 		} finally {
 			AB_MCP_Sync_Run::$clock = null;

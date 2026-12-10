@@ -361,4 +361,6 @@ return array(
 	// includes/sync/class-sync-revert.php and class-sync-push.php (R3 of text/olw-wege-texte: a run of the code with nothing to take back, the abort of a way back of its own names the run that wrote).
 	'No step of run %d swapped a plugin or theme, so it has nothing to take back.',
 	'wp_site_revert action=plan with run_id %d, the run that wrote, plans the way back of its steps not yet taken back.',
+	// includes/class-transfer.php (R3 round 2 of text/olw-wege-texte: a plain close of a way back of its own names no period).
+	'The backups for its way back belong to the run that wrote: this close sets no period for them.',
 );

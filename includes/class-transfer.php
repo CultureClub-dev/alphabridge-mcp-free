@@ -293,8 +293,9 @@ final class AB_MCP_Transfer {
 		if ( $interrupted ) {
 			// Way (b) only where it goes for the run (plan ohne-lizenz-wege,
 			// part 8.1a): the key is one condition, a writer or the
-			// entrance of the code the other.
-			$none = AB_MCP_Sync_Run::no_way_b( $run );
+			// entrance of the code the other, asked first as for a run
+			// interrupted (R3 round 2: also before that is stored).
+			$none = AB_MCP_Sync_Run::no_way_b( array( 'state' => 'interrupted' ) + $run );
 			/* translators: %d: run number. */
 			$what = sprintf( __( 'Run %d is interrupted, and no key of the staging site is confirmed here: a person reads its journal and closes it as checked on the page AlphaBridge → Staging (nothing is written).', 'alphabridge-mcp' ), $id );
 			/* translators: %d: run number. */
@@ -998,8 +999,9 @@ final class AB_MCP_Transfer {
 	 * after a close made now, as the close stores it. Its own period for a
 	 * takeover (AB_MCP_Sync_Run::set_state(), a close that does not
 	 * qualify: AB_MCP_Sync_Schema::keep_until(), 0 where the days of the
-	 * filter or the time are not known), and so of a way back a plain close
-	 * stores (R3); for a way back closed without the entrance of the code
+	 * filter or the time are not known); for a way back closed plainly no
+	 * period, its backups are those of the run that wrote (R3 round 2); for
+	 * a way back closed without the entrance of the code
 	 * those of the runs that wrote, as that close raises them
 	 * (AB_MCP_Sync_Run::keep_reverts(): to its own, a 0 to 0, never lower).
 	 * A run with steps of kinds this
@@ -1013,10 +1015,13 @@ final class AB_MCP_Transfer {
 		$steps = AB_MCP_Sync_Run::steps( (int) $run['run_id'] );
 		$steps = is_wp_error( $steps ) ? array() : $steps;
 		$admin = AB_MCP_Sync_Run::admin_close( $run, $steps );
+		if ( 'revert' === $run['type'] && ! is_string( $admin ) ) {
+			// A plain close of a way back: its backups are those of the run that wrote (R3 round 2).
+			return __( 'The backups for its way back belong to the run that wrote: this close sets no period for them.', 'alphabridge-mcp' );
+		}
 		$days  = AB_MCP_Protected_Store::backup_days();
 		$close = AB_MCP_Sync_Schema::keep_until( AB_MCP_Sync_Run::now(), false, $days );
 		$until = null;
-		// A plain close of a way back stores its own period (R3).
 		foreach ( 'revert' === $run['type'] && is_string( $admin ) ? self::origins( $run ) : array() as $back ) {
 			$own   = (int) $back['keep_until'];
 			$until = self::earlier( $until, is_string( $admin ) ? ( 0 === $own || 0 === $close ? 0 : max( $own, $close ) ) : $own );
@@ -1040,7 +1045,8 @@ final class AB_MCP_Transfer {
 	/**
 	 * After the close (plan ohne-lizenz-wege, part 8.1b): the keep_until the
 	 * close stored for the backups for the way back of $run, read from the
-	 * rows: of a takeover, and of a way back closed plainly (R3), its own;
+	 * rows: of a takeover its own; of a way back closed plainly none, its
+	 * backups are those of the run that wrote (R3 round 2);
 	 * of a way back closed without the entrance of the code (admin) the
 	 * earliest of the runs that wrote (origins()); 0 as
 	 * AB_MCP_Sync_Run::shown() says it.
@@ -1051,6 +1057,9 @@ final class AB_MCP_Transfer {
 	private static function after( array $run ) {
 		$until = null;
 		$own   = ! isset( $run['admin'] );
+		if ( $own && 'revert' === $run['type'] ) {
+			return __( 'The backups for its way back belong to the run that wrote: this close sets no period for them.', 'alphabridge-mcp' );
+		}
 		foreach ( $own ? array( $run ) : self::origins( $run ) as $back ) {
 			$until = self::earlier( $until, (int) $back['keep_until'] );
 		}
