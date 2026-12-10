@@ -556,11 +556,8 @@ final class AB_MCP_Transfer {
 	 * Whether a run that wrote has a write step no way back named yet: one
 	 * with a journal and a backup (it wrote), whose seq no step of the way
 	 * back takes back, in the run itself or in a run of the type revert made
-	 * for it, whatever its state (a step goes back once,
-	 * AB_MCP_Sync_Revert) but skipped with its result marked unwritten
-	 * (closed without its writer, nothing put back, by
-	 * AB_MCP_Sync_Engine::revert_boundary(); the rule of
-	 * AB_MCP_Sync_Revert::taken_back()).
+	 * for it, where it counts as taken back (a step goes back once; the rule
+	 * of AB_MCP_Sync_Revert::takes_back()).
 	 *
 	 * @param array $run The run.
 	 * @return bool
@@ -570,16 +567,16 @@ final class AB_MCP_Transfer {
 		if ( is_wp_error( $steps ) ) {
 			return false;
 		}
-		$ways   = array( $steps );
+		$ways   = array( array_filter( $steps, static fn( array $s ): bool => AB_MCP_Sync_Revert::takes_back( $run, $s ) ) );
 		$others = AB_MCP_Sync_Run::reverts_of( (int) $run['run_id'] );
 		foreach ( is_wp_error( $others ) ? array() : $others as $other ) {
 			$other_steps = AB_MCP_Sync_Run::steps( (int) $other['run_id'] );
-			$ways[]      = is_wp_error( $other_steps ) ? array() : $other_steps;
+			$ways[]      = is_wp_error( $other_steps ) ? array() : array_filter( $other_steps, static fn( array $s ): bool => AB_MCP_Sync_Revert::takes_back( $other, $s ) );
 		}
 		$named = array();
 		foreach ( $ways as $way ) {
 			foreach ( $way as $step ) {
-				if ( 'revert' === $step['op'] && ! ( 'skipped' === $step['state'] && is_array( $step['result']['unwritten'] ?? null ) ) && is_array( $step['parts'] ) && isset( $step['parts']['forward_seq'] ) && ( ! isset( $step['parts']['forward_run'] ) || (int) $step['parts']['forward_run'] === (int) $run['run_id'] ) ) {
+				if ( is_array( $step['parts'] ) && isset( $step['parts']['forward_seq'] ) && ( ! isset( $step['parts']['forward_run'] ) || (int) $step['parts']['forward_run'] === (int) $run['run_id'] ) ) {
 					$named[ (int) $step['parts']['forward_seq'] ] = true;
 				}
 			}

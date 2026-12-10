@@ -521,8 +521,8 @@ final class AB_MCP_Sync_Revert {
 		}
 		$wanted = null === $wanted ? null : array_map( 'intval', $wanted );
 		// A step goes back at most once: every step of the way back that
-		// names it counts, whatever its state (but one closed without its
-		// writer, which put nothing back: taken_back()), in this run (the
+		// names it counts, whatever its state (but one that put nothing back:
+		// takes_back()), in this run (the
 		// way back of a run that was not closed, decision 15) and in every run of the type
 		// revert made for this run once it was closed (reverts in their plan),
 		// each read by the one reader: one that does not read back refuses.
@@ -648,12 +648,10 @@ final class AB_MCP_Sync_Revert {
 	}
 
 	/**
-	 * The steps of the run that a step of a way back names, whatever the
-	 * state of that step (way_back()) but skipped with its result marked
-	 * unwritten (closed without its writer, nothing put back, by
-	 * AB_MCP_Sync_Engine::revert_boundary()): by the seq of each, that step and
-	 * its run, in this run and in every run of the type revert that names
-	 * it; a WP_Error where a run or an entry does not read back.
+	 * The steps of the run that a step of a way back names and that count as
+	 * taken back (takes_back()): by the seq of each, that step and its run,
+	 * in this run and in every run of the type revert that names it; a
+	 * WP_Error where a run or an entry does not read back.
 	 *
 	 * @param array $run   The run.
 	 * @param array $steps Its steps.
@@ -673,7 +671,7 @@ final class AB_MCP_Sync_Revert {
 			}
 		}
 		foreach ( $ways as list( $way, $way_steps ) ) {
-			foreach ( array_filter( $way_steps, static fn( array $s ): bool => 'revert' === $s['op'] && ! ( 'skipped' === $s['state'] && is_array( $s['result']['unwritten'] ?? null ) ) ) as $step ) {
+			foreach ( array_filter( $way_steps, static fn( array $s ): bool => self::takes_back( $way, $s ) ) as $step ) {
 				$took = AB_MCP_Sync_Run::wrote( $way, $step, false );
 				if ( is_wp_error( $took ) ) {
 					return $took;
@@ -683,6 +681,22 @@ final class AB_MCP_Sync_Revert {
 			}
 		}
 		return $reverted;
+	}
+
+	/**
+	 * Whether a step of a way back counts as taken back (taken_back(); the
+	 * page, AB_MCP_Transfer::way_back_open()): whatever its state, but not
+	 * skipped with its result marked unwritten (closed without its writer by
+	 * AB_MCP_Sync_Engine::revert_boundary()) and not planned in a closed run
+	 * (aborted or closed as checked before it began); planned in a run that
+	 * is not closed, it holds the step for that run.
+	 *
+	 * @param array $run  The run of the step.
+	 * @param array $step The step.
+	 * @return bool
+	 */
+	public static function takes_back( array $run, array $step ) {
+		return 'revert' === $step['op'] && ! ( 'skipped' === $step['state'] && is_array( $step['result']['unwritten'] ?? null ) ) && ! ( 'planned' === $step['state'] && in_array( (string) $run['state'], AB_MCP_Sync_Schema::CLOSED, true ) );
 	}
 
 	/**

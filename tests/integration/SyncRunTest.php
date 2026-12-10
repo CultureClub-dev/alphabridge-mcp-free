@@ -78,6 +78,7 @@ use AB_MCP_Sync_Said;
 use AB_MCP_Sync_Schema;
 use AB_MCP_Tool_Registry;
 use AB_MCP_Tools_Staging;
+use AB_MCP_Transfer;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
@@ -89,6 +90,7 @@ require_once AB_MCP_DIR . 'includes/sync/class-sync-report.php';
 require_once AB_MCP_DIR . 'includes/sync/class-sync-push.php';
 require_once AB_MCP_DIR . 'includes/sync/class-sync-revert.php';
 require_once AB_MCP_DIR . 'includes/tools/class-tools-staging.php';
+require_once AB_MCP_DIR . 'includes/class-transfer.php';
 require_once __DIR__ . '/support/class-it-store-calls.php';
 
 final class SyncRunTest extends TestCase {
@@ -2276,8 +2278,9 @@ final class SyncRunTest extends TestCase {
 	 * (S6, F2 B); way (a) refuses before anything is written, the pair
 	 * active (S7); where only a step still planned does not read back, way
 	 * (a) closes the run as checked, that step stays planned, and the way
-	 * back of the run that wrote refuses after it (S3; G-5-23, skeptic over
-	 * the reader, C3). The close of that way back names the failed step and
+	 * back of the run that wrote plans its step again: planned in a closed
+	 * run, it took nothing back, whatever its entry (G-5-23; Codex R3 H1 of
+	 * branch 9). The close of that way back names the failed step and
 	 * no pair as unclear; its pair stays active (G2, closed_note()).
 	 * Sonst: a step could go back a second time, a step of the way back
 	 * would end with a wrong reason or be read as empty, way (a) would close
@@ -2365,7 +2368,9 @@ final class SyncRunTest extends TestCase {
 				self::assertIsArray( $closed, is_wp_error( $closed ) ? $closed->get_error_code() . ': ' . $closed->get_error_message() : '' );
 				self::assertSame( 'closed_checked', $closed['state'], 'Way (a) reads the steps left begun only: it closes the run.' );
 				self::assertSame( 'planned', AB_MCP_Sync_Run::step( $r2, $s2 )['state'], 'The planned step stays planned in the closed run.' );
-				self::assertStringStartsWith( sprintf( 'The record of step %1$d of run %2$d (parts) does not read back', $s2, $r2 ), self::refused( $plan( $r1 ), 'ab_mcp_sync_revert_unread' ), 'S3: the way back of the run that wrote refuses after it.' );
+				$again = $plan( $r1 );
+				self::assertIsArray( $again, is_wp_error( $again ) ? $again->get_error_code() . ': ' . $again->get_error_message() : '' );
+				self::assertSame( array( $back[ $s2 ] ), array_column( $again['preview']['steps'], 'seq' ), 'H1: the way back of the run that wrote plans the step of the planned step again, not that of the step left unclear.' );
 				return;
 			}
 			$before = self::untouched( $r2, $pages );
@@ -5085,6 +5090,36 @@ final class SyncRunTest extends TestCase {
 		self::assertStringContainsString( 'taken back already', $message );
 		self::assertStringContainsString( sprintf( 'run %d', (int) $begun['run_id'] ), $message );
 		self::assertSame( 'Write to us.', self::row_a( (int) $a['contact'] )['post_content'], 'Nothing written.' );
+	}
+
+	/**
+	 * Prüft: a way back of a closed run, planned and confirmed, then closed
+	 * with wp_site_push action=abort before its step ran, took nothing back:
+	 * a new plan of the way back offers the same step again, and the page
+	 * (AB_MCP_Transfer::way_back_open()) names it open.
+	 * Sonst: the abort uses the way back up: the plan refuses with
+	 * ab_mcp_sync_revert_nothing and the page offers none, while the backup
+	 * is still kept (Codex R3 H1 of branch 9).
+	 */
+	public function testAWayBackAbortedBeforeItsStepRanLeavesTheStepToGoBack(): void {
+		self::pair();
+		$a = self::pages_on_a( array( 'contact' => 'Write to us.' ) );
+		$b = self::pages_on_b( array( 'contact' => 'Write to us.' ) );
+		self::paired( self::staged() );
+		self::change_on_b( $b['contact'], 'contact', 'Write to us on staging.' );
+		$run = (int) self::begun( self::planned( array( 'contact' ) )['args'] )['run_id'];
+		self::probe_ok();
+		self::assertSame( 'closed_done', self::finish( $run )['state'] );
+		$back  = (int) self::revert( $run )['run_id'];
+		$steps = self::backs( $back );
+		self::assertSame( array( 'revert', 'open', 1 ), array( AB_MCP_Sync_Run::get( $back )['type'], AB_MCP_Sync_Run::get( $back )['state'], count( $steps ) ), 'A run of the way back of its own, one step (the setup).' );
+		self::assertSame( 'closed_aborted', self::gated( 'wp_site_push', array( 'action' => 'abort', 'run_id' => $back ) )['state'] );
+		self::assertSame( array_fill_keys( array_keys( $steps ), 'planned' ), array_intersect_key( array_column( AB_MCP_Sync_Run::steps( $back ), 'state', 'seq' ), $steps ), 'The abort changes no step.' );
+		$again = self::gated( 'wp_site_revert', array( 'action' => 'plan', 'run_id' => $run ) );
+		self::assertIsArray( $again, is_wp_error( $again ) ? $again->get_error_code() . ': ' . $again->get_error_message() : '' );
+		self::assertSame( array_values( $steps ), array_column( $again['preview']['steps'], 'seq' ), 'The same step is offered again.' );
+		self::assertTrue( AB_MCP_Transfer::way_back_open( AB_MCP_Sync_Run::get( $run ) ), 'The page names it open.' );
+		self::assertSame( 'Write to us on staging.', self::row_a( (int) $a['contact'] )['post_content'], 'Nothing was put back.' );
 	}
 
 	/** A pair ended as a person ends it: wp_site_pairs action=discard, confirmed with its token. */

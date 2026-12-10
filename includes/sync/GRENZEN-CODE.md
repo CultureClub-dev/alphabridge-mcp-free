@@ -1051,8 +1051,8 @@ stehen wortgleich in `includes/sync/GRENZEN-CODE.md` von Pro; die übrigen bleib
   - S5 mit S7: Ein unterbrochener Rückweg, dessen offener Schritt nicht zurückliest, wird nicht fortgesetzt. Weg (a)
     liest nur begonnene Schritte: liest einer nicht, lehnt er ab, und der Lauf bleibt `interrupted`, bis der Host den
     Datensatz prüft (beim Code seit dem Rest von B4 ebenso). Liest nur ein geplanter nicht, schliesst Weg (a) den Lauf;
-    der Schritt bleibt `planned` im geschlossenen Lauf, und der Rückweg des Laufs, der schrieb, lehnt danach an S3 ab
-    (Skeptiker Leser, C3).
+    der Schritt bleibt `planned` im geschlossenen Lauf, zählt nicht als zurückgenommen, und der Rückweg des Laufs, der
+    schrieb, plant ihn wieder (`AB_MCP_Sync_Revert::takes_back()`; Codex R3 H1 von Zweig 9; vorher lehnte er an S3 ab).
   - Folge von C3 für Inhalte: Liest ein Feld des Laufs, der schrieb, nicht zurück, das der Rückweg der Inhalte nicht
     braucht (sein `budget`), lehnt der Leser trotzdem ab (Planen, Schritt, Fortsetzen, Weg (a)); der Schritt bleibt
     `planned`, ein unterbrochener Rückweg offen wie bei S5.
