@@ -316,8 +316,7 @@ final class AB_MCP_Sync_Revert {
 						'revert' === $run['type']
 							/* translators: 1: run number, 2: its state, as the tools name it. */
 							? sprintf( __( 'The run %1$d is %2$s: no way back is running for it. Ask for its status (wp_site_push action=status); a closed run of the way back is not taken back.', 'alphabridge-mcp' ), (int) $run['run_id'], $run['state'] )
-							/* translators: 1: run number, 2: its state, as the tools name it. */
-							: sprintf( __( 'The run %1$d is %2$s: no way back is running for it. Ask for its status (wp_site_push action=status); action=plan with this run_id plans one.', 'alphabridge-mcp' ), (int) $run['run_id'], $run['state'] )
+							: self::no_way_running( $run )
 					);
 				}
 				return AB_MCP_Sync_Engine::next( $run, null );
@@ -325,6 +324,23 @@ final class AB_MCP_Sync_Revert {
 			/* translators: %d: run number. */
 			sprintf( __( 'Run %d takes no step of its way back.', 'alphabridge-mcp' ), isset( $a['run_id'] ) && is_numeric( $a['run_id'] ) ? (int) $a['run_id'] : 0 )
 		);
+	}
+
+	/**
+	 * The refusal of action=next for a run of the type push whose way back
+	 * is not running: its status, and the way back as it goes for it
+	 * (reach(), left_text()), or action=plan where each step goes.
+	 *
+	 * @param array $run The run.
+	 * @return string
+	 */
+	private static function no_way_running( array $run ) {
+		$left = self::left_text( $run, self::reach( $run ) );
+		return null === $left
+			/* translators: 1: run number, 2: its state, as the tools name it. */
+			? sprintf( __( 'The run %1$d is %2$s: no way back is running for it. Ask for its status (wp_site_push action=status); action=plan with this run_id plans one.', 'alphabridge-mcp' ), (int) $run['run_id'], $run['state'] )
+			/* translators: 1: run number, 2: its state, as the tools name it. */
+			: sprintf( __( 'The run %1$d is %2$s: no way back is running for it. Ask for its status (wp_site_push action=status).', 'alphabridge-mcp' ), (int) $run['run_id'], $run['state'] ) . ' ' . $left;
 	}
 
 	/* -------------------------------------------- a person in wp-admin */
@@ -460,19 +476,21 @@ final class AB_MCP_Sync_Revert {
 			// Way (b) of decision 18: one function for every interrupted run.
 			return self::interrupted_plan( $run, $a, $print, $source );
 		}
+		$z2 = AB_MCP_Sync_Run::z2_way( $run );
 		if ( 'revert' === $run['type'] ) {
 			return new WP_Error(
 				'ab_mcp_sync_revert_type',
+				null !== $z2 ? $z2 : (
 				in_array( $run['state'], array( 'open', 'reverting' ), true )
 					/* translators: 1: run number, 2: its state, as the tools name it. */
 					? sprintf( __( 'Run %1$d is a run of the way back itself and is %2$s (wp_site_push action=status lists the runs): go on with action=next.', 'alphabridge-mcp' ), (int) $run['run_id'], $run['state'] )
 					/* translators: 1: run number, 2: its state, as the tools name it. */
-					: sprintf( __( 'Run %1$d is a run of the way back itself and is %2$s (wp_site_push action=status lists the runs): a run of the way back is not taken back; the way back is planned for a run that wrote.', 'alphabridge-mcp' ), (int) $run['run_id'], $run['state'] )
+					: sprintf( __( 'Run %1$d is a run of the way back itself and is %2$s (wp_site_push action=status lists the runs): a run of the way back is not taken back; the way back is planned for a run that wrote.', 'alphabridge-mcp' ), (int) $run['run_id'], $run['state'] ) )
 			);
 		}
 		if ( 'reverting' === $run['state'] ) {
 			/* translators: %d: run number. */
-			return new WP_Error( 'ab_mcp_sync_revert_running', sprintf( __( 'The way back of run %d is running already: use action=next to go on.', 'alphabridge-mcp' ), (int) $run['run_id'] ) );
+			return new WP_Error( 'ab_mcp_sync_revert_running', null !== $z2 ? $z2 : sprintf( __( 'The way back of run %d is running already: use action=next to go on.', 'alphabridge-mcp' ), (int) $run['run_id'] ) );
 		}
 		return self::way_back( $run, $a, $print, $source );
 	}
@@ -724,6 +742,97 @@ final class AB_MCP_Sync_Revert {
 	 */
 	public static function takes_back( array $run, array $step ) {
 		return 'revert' === $step['op'] && ! ( 'skipped' === $step['state'] && is_array( $step['result']['unwritten'] ?? null ) ) && ! ( 'planned' === $step['state'] && in_array( (string) $run['state'], AB_MCP_Sync_Schema::CLOSED, true ) );
+	}
+
+	/**
+	 * How far the way back of a run that wrote goes in this installation
+	 * now (plan ohne-lizenz-wege, part 8.1a), only read, over the write
+	 * steps a plan would take now (written and not taken back, as
+	 * way_back() chooses them with taken_back()): kinds, those of them no
+	 * writer of this installation writes (AB_MCP_Sync_Engine::unwritten(),
+	 * said as kinds_left_out()); code, a run of the code without its
+	 * entrance (loaded()); back, all where each of them goes back, some
+	 * where some do, none where none does, nothing where none is left.
+	 * Null for a run of the type revert, or where its record or a step
+	 * does not read back: the texts keep their words, the plan names why.
+	 *
+	 * @param array                 $run   The run.
+	 * @param array[]|WP_Error|null $steps Its steps; null to read them.
+	 * @return array{kinds:string,code:bool,back:string}|null
+	 */
+	public static function reach( array $run, $steps = null ) {
+		if ( 'revert' === $run['type'] ) {
+			return null;
+		}
+		$steps = null === $steps ? AB_MCP_Sync_Run::steps( (int) $run['run_id'] ) : $steps;
+		$took  = is_wp_error( $steps ) ? $steps : AB_MCP_Sync_Run::wrote( $run );
+		$taken = is_wp_error( $took ) ? $took : self::taken_back( $run, $steps );
+		if ( is_wp_error( $taken ) ) {
+			return null;
+		}
+		$of_code = array_key_exists( 'code', $took['record']['plan'] );
+		$left    = array();
+		$goes    = 0;
+		foreach ( $steps as $step ) {
+			if ( 'write' !== $step['op'] || isset( $taken[ (int) $step['seq'] ] ) || in_array( $step['state'], array( 'planned', 'skipped' ), true ) ) {
+				continue;
+			}
+			$journal = is_array( $step['parts'] ) && isset( $step['parts']['object'] ) ? $step['parts'] : null;
+			if ( ! $of_code && ( null === $journal || ! is_array( $journal['backup'] ?? null ) || ( 'create' === $journal['object']['op'] && null === $journal['object']['live_ref'] ) ) ) {
+				continue;
+			}
+			$none = $of_code ? null : AB_MCP_Sync_Engine::unwritten( array( 'object' => $journal['object'] ) );
+			if ( null === $none ) {
+				++$goes;
+			} else {
+				$left[] = $none;
+			}
+		}
+		$code = $of_code && ! self::loaded();
+		$back = 0 === $goes + count( $left ) ? 'nothing' : ( $code || 0 === $goes ? 'none' : ( array() === $left ? 'all' : 'some' ) );
+		return array(
+			'kinds' => AB_MCP_Sync_Engine::kinds_left_out( $left ),
+			'code'  => $code,
+			'back'  => $back,
+		);
+	}
+
+	/**
+	 * What a text says of the way back of a run where not every step a
+	 * plan would take now goes back (reach() some or none): why, and the
+	 * way that goes; null where each goes (all), none is left (nothing) or
+	 * nothing is read, so each place keeps its own words. For the tools,
+	 * or for the page «Staging» (its pairs below).
+	 *
+	 * @param array      $run   The run.
+	 * @param array|null $reach reach() of it.
+	 * @param bool       $page  For the page.
+	 * @return string|null
+	 */
+	public static function left_text( array $run, $reach, $page = false ) {
+		if ( null === $reach || in_array( $reach['back'], array( 'all', 'nothing' ), true ) ) {
+			return null;
+		}
+		$id = (int) $run['run_id'];
+		if ( $reach['code'] ) {
+			return $page
+				/* translators: %d: run number. */
+				? sprintf( __( 'This installation of AlphaBridge has no way back for code (its entrance is not loaded), so the pairs of run %d are not taken back here: put the old version back by hand in wp-admin with the version of before.', 'alphabridge-mcp' ), $id )
+				/* translators: %d: run number. */
+				: sprintf( __( 'This installation of AlphaBridge has no way back for code (its entrance is not loaded), so wp_site_revert takes none of the steps of run %d back: put the old version back by hand in wp-admin with the version of before.', 'alphabridge-mcp' ), $id );
+		}
+		if ( 'none' === $reach['back'] ) {
+			return $page
+				/* translators: 1: run number, 2: the kinds of its steps, each with its subtype in brackets where it has one and with the number of its steps, separated by commas (for example: post (wp_block) 2, option (blogdescription) 1). */
+				? sprintf( __( 'This installation of AlphaBridge writes none of the kinds of the pairs of run %1$d (%2$s), so none of them is taken back here. Renew the licence or activate AlphaBridge Pro, then take them back here.', 'alphabridge-mcp' ), $id, $reach['kinds'] )
+				/* translators: 1: run number, 2: the kinds of its steps, each with its subtype in brackets where it has one and with the number of its steps, separated by commas (for example: post (wp_block) 2, option (blogdescription) 1). */
+				: sprintf( __( 'Run %1$d has written steps to take back, and this installation of AlphaBridge writes none of their kinds (%2$s), so wp_site_revert plans no way back for it. Renew the licence or activate AlphaBridge Pro, then plan the way back.', 'alphabridge-mcp' ), $id, $reach['kinds'] );
+		}
+		return $page
+			/* translators: 1: run number, 2: the kinds of the steps left out, each with its subtype in brackets where it has one and with the number of its steps, separated by commas (for example: post (wp_block) 2, option (blogdescription) 1). */
+			? sprintf( __( 'The pairs of run %1$d of the kinds this installation of AlphaBridge writes can be taken back below; those of the kinds %2$s are left out. Renew the licence or activate AlphaBridge Pro, then take them back here.', 'alphabridge-mcp' ), $id, $reach['kinds'] )
+			/* translators: 1: run number, 2: the kinds of the steps left out, each with its subtype in brackets where it has one and with the number of its steps, separated by commas (for example: post (wp_block) 2, option (blogdescription) 1). */
+			: sprintf( __( 'wp_site_revert action=plan with run_id %1$d takes back its steps of the kinds this installation of AlphaBridge writes; it leaves out those of the kinds %2$s, and they stay open. Renew the licence or activate AlphaBridge Pro, then plan their way back.', 'alphabridge-mcp' ), $id, $reach['kinds'] );
 	}
 
 	/**

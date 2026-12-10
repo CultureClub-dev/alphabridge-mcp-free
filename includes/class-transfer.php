@@ -244,8 +244,12 @@ final class AB_MCP_Transfer {
 			} else {
 				// Not settled here (status() writes nothing): named as what it is.
 				$out['begun']   = $begun;
-				/* translators: 1: step, 2: run number. */
-				$out['next']    = sprintf( __( 'Step %1$d of run %2$d was begun by a request that ended before it finished (the lock is no longer held): the next call that reads the run with the lock (wp_site_push action=status) marks it interrupted. Then a person closes it as checked on the page AlphaBridge → Staging, or wp_site_revert action=plan with its run_id leads its way back.', 'alphabridge-mcp' ), $begun, (int) $run['run_id'] );
+				$none           = AB_MCP_Sync_Run::no_way_b( $run, $steps );
+				$out['next']    = null === $none
+					/* translators: 1: step, 2: run number. */
+					? sprintf( __( 'Step %1$d of run %2$d was begun by a request that ended before it finished (the lock is no longer held): the next call that reads the run with the lock (wp_site_push action=status) marks it interrupted. Then a person closes it as checked on the page AlphaBridge → Staging, or wp_site_revert action=plan with its run_id leads its way back.', 'alphabridge-mcp' ), $begun, (int) $run['run_id'] )
+					/* translators: 1: step, 2: run number. */
+					: sprintf( __( 'Step %1$d of run %2$d was begun by a request that ended before it finished (the lock is no longer held): the next call that reads the run with the lock (wp_site_push action=status) marks it interrupted. Then a person closes it as checked on the page AlphaBridge → Staging.', 'alphabridge-mcp' ), $begun, (int) $run['run_id'] ) . ' ' . $none;
 				$interrupted    = true;
 			}
 		}
@@ -287,15 +291,22 @@ final class AB_MCP_Transfer {
 	public static function way_without_key( array $run, $interrupted ) {
 		$id = (int) $run['run_id'];
 		if ( $interrupted ) {
+			// Way (b) only where it goes for the run (plan ohne-lizenz-wege,
+			// part 8.1a): the key is one condition, a writer or the
+			// entrance of the code the other.
+			$none = AB_MCP_Sync_Run::no_way_b( $run );
 			/* translators: %d: run number. */
-			return sprintf( __( 'Run %d is interrupted, and no key of the staging site is confirmed here: a person reads its journal and closes it as checked on the page AlphaBridge → Staging (nothing is written). Leading its way back waits until the key is confirmed again there.', 'alphabridge-mcp' ), $id );
+			$what = sprintf( __( 'Run %d is interrupted, and no key of the staging site is confirmed here: a person reads its journal and closes it as checked on the page AlphaBridge → Staging (nothing is written).', 'alphabridge-mcp' ), $id );
+			/* translators: %d: run number. */
+			return null === $none ? sprintf( __( 'Run %d is interrupted, and no key of the staging site is confirmed here: a person reads its journal and closes it as checked on the page AlphaBridge → Staging (nothing is written). Leading its way back waits until the key is confirmed again there.', 'alphabridge-mcp' ), $id ) : $what . ' ' . $none;
 		}
 		if ( 'push' === $run['type'] && 'open' === $run['state'] ) {
 			/* translators: %d: run number. */
 			return sprintf( __( 'Run %d is open, and no key of the staging site is confirmed here, so it takes no step: a person aborts it on the page AlphaBridge → Staging (what its steps wrote stays), or confirms the key again there.', 'alphabridge-mcp' ), $id );
 		}
+		$z2 = AB_MCP_Sync_Run::z2_way( $run );
 		/* translators: %d: run number. */
-		return sprintf( __( 'The way back of run %d waits: no key of the staging site is confirmed here. It goes on once a person confirms the key again on the page AlphaBridge → Staging.', 'alphabridge-mcp' ), $id );
+		return null !== $z2 ? $z2 : sprintf( __( 'The way back of run %d waits: no key of the staging site is confirmed here. It goes on once a person confirms the key again on the page AlphaBridge → Staging.', 'alphabridge-mcp' ), $id );
 	}
 
 	/**
@@ -653,7 +664,25 @@ final class AB_MCP_Transfer {
 			// way back, it is the one way (Codex on 5.2).
 			'go_on'   => null === $checked && 'revert' === $run['type'] && 'open' === $run['state'] && null === AB_MCP_Sync_Run::owner_refusal( $run ) && self::keyed(),
 			'checked' => $checked,
+			// Where the way back of a takeover goes for not every step it
+			// would take now (plan ohne-lizenz-wege, part 8.1a): some or
+			// none (AB_MCP_Sync_Revert::reach()); null otherwise.
+			'left'    => self::left_of( $run, $steps ),
 		);
+	}
+
+	/**
+	 * Whether the way back of a run of the type push goes for not every
+	 * step it would take now (AB_MCP_Sync_Revert::reach()): some, none, or
+	 * null where each goes, none is left or nothing is read.
+	 *
+	 * @param array   $run   The run.
+	 * @param array[] $steps Its steps.
+	 * @return string|null
+	 */
+	private static function left_of( array $run, array $steps ) {
+		$reach = AB_MCP_Sync_Revert::reach( $run, $steps );
+		return null !== $reach && in_array( $reach['back'], array( 'some', 'none' ), true ) ? $reach['back'] : null;
 	}
 
 	/**
@@ -748,6 +777,10 @@ final class AB_MCP_Transfer {
 			$out['no_back'] = $plan->get_error_message();
 			return $out;
 		}
+		// The kinds the plan leaves out, for the line above the pairs (plan
+		// ohne-lizenz-wege, part 8.1a).
+		$reach        = AB_MCP_Sync_Revert::reach( $run, $steps );
+		$out['kinds'] = null !== $reach && 'some' === $reach['back'] ? $reach['kinds'] : null;
 		foreach ( array_slice( $plan['shown'], 0, self::TAKE_BACK ) as $entry ) {
 			$one             = AB_MCP_Sync_Revert::plan_for_person(
 				array(
@@ -879,8 +912,13 @@ final class AB_MCP_Transfer {
 		if ( is_wp_error( $closed ) ) {
 			return $closed;
 		}
-		/* translators: %d: run number. */
-		return sprintf( __( 'Run %d is closed as aborted. What its steps wrote stays as written; its pairs can be taken back one by one below.', 'alphabridge-mcp' ), (int) $run_id );
+		// The way back as it goes for the run (plan ohne-lizenz-wege, part 8.1a).
+		$left = AB_MCP_Sync_Revert::left_text( $closed, AB_MCP_Sync_Revert::reach( $closed ), true );
+		return null === $left
+			/* translators: %d: run number. */
+			? sprintf( __( 'Run %d is closed as aborted. What its steps wrote stays as written; its pairs can be taken back one by one below.', 'alphabridge-mcp' ), (int) $run_id )
+			/* translators: %d: run number. */
+			: sprintf( __( 'Run %d is closed as aborted. What its steps wrote stays as written.', 'alphabridge-mcp' ), (int) $run_id ) . ' ' . $left;
 	}
 
 	/**

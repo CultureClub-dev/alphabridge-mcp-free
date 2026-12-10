@@ -236,8 +236,13 @@ final class AB_MCP_Transfer_View {
 		if ( ! is_array( $open ) || 'interrupted' !== $open['state'] ) {
 			return '';
 		}
-		/* translators: %d: run number. */
-		return '<div class="notice notice-warning inline ab-staging-transfer__alert"><p>' . esc_html( sprintf( __( 'Run %d is interrupted: no step runs and no new run begins until a person closes it as checked or the way back leads it on.', 'alphabridge-mcp' ), (int) $open['run_id'] ) ) . ' <a href="' . esc_url( self::url( array(), AB_MCP_Transfer::ANCHOR ) ) . '">' . esc_html__( 'Read its journal', 'alphabridge-mcp' ) . '</a></p></div>';
+		// Way (b) only where it goes for the run (plan ohne-lizenz-wege, part 8.1a).
+		$line = null === AB_MCP_Sync_Run::no_way_b( $open )
+			/* translators: %d: run number. */
+			? sprintf( __( 'Run %d is interrupted: no step runs and no new run begins until a person closes it as checked or the way back leads it on.', 'alphabridge-mcp' ), (int) $open['run_id'] )
+			/* translators: %d: run number. */
+			: sprintf( __( 'Run %d is interrupted: no step runs and no new run begins until a person closes it as checked.', 'alphabridge-mcp' ), (int) $open['run_id'] );
+		return '<div class="notice notice-warning inline ab-staging-transfer__alert"><p>' . esc_html( $line ) . ' <a href="' . esc_url( self::url( array(), AB_MCP_Transfer::ANCHOR ) ) . '">' . esc_html__( 'Read its journal', 'alphabridge-mcp' ) . '</a></p></div>';
 	}
 
 	/* ---------------------------------------------------------- the parts */
@@ -307,7 +312,9 @@ final class AB_MCP_Transfer_View {
 		$id   = (int) $run['run']['run_id'];
 		/* translators: %d: run number. */
 		$html = '<div class="ab-staging ab-staging-transfer__interrupted"><h3 class="ab-setting__title">' . esc_html( sprintf( __( 'Run %d is interrupted', 'alphabridge-mcp' ), $id ) ) . '</h3>';
-		$html .= '<p class="ab-direct__status">' . esc_html__( 'A step began and the request that ran it ended before it finished. Nothing more is written until a person decides: read the journal below, check the objects it names in wp-admin, then close the run as checked here (nothing is written; the pairs of its steps left begun become unclear), or let the connection that made it lead its way back (wp_site_revert action=plan with this run, confirmed with its token).', 'alphabridge-mcp' ) . '</p>';
+		// Way (b) only where it goes for the run (plan ohne-lizenz-wege, part 8.1a).
+		$none  = AB_MCP_Sync_Run::no_way_b( $run['run'] );
+		$html .= '<p class="ab-direct__status">' . ( null === $none ? esc_html__( 'A step began and the request that ran it ended before it finished. Nothing more is written until a person decides: read the journal below, check the objects it names in wp-admin, then close the run as checked here (nothing is written; the pairs of its steps left begun become unclear), or let the connection that made it lead its way back (wp_site_revert action=plan with this run, confirmed with its token).', 'alphabridge-mcp' ) : esc_html( __( 'A step began and the request that ran it ended before it finished. Nothing more is written until a person decides: read the journal below, check the objects it names in wp-admin, then close the run as checked here (nothing is written; the pairs of its steps left begun become unclear).', 'alphabridge-mcp' ) . ' ' . $none ) ) . '</p>';
 		$html .= self::journal_html( $run );
 		return $html . self::checked_form( $id, (string) $run['print'] ) . '</div>';
 	}
@@ -347,7 +354,11 @@ final class AB_MCP_Transfer_View {
 		}
 		$html .= self::journal_html( $run );
 		if ( array() !== $run['pairs'] ) {
-			$html .= '<h4>' . esc_html__( 'The way back, pair by pair', 'alphabridge-mcp' ) . '</h4><p class="ab-note">' . esc_html__( 'Each pair goes back on its own, byte for byte where a part is still what the run wrote. A part changed here since is left with its value before; an object the run made stays as a rest.', 'alphabridge-mcp' ) . '</p>';
+			$kinds = $run['kinds'] ?? null;
+			$html .= '<h4>' . esc_html__( 'The way back, pair by pair', 'alphabridge-mcp' ) . '</h4><p class="ab-note">' . ( null === $kinds
+				? esc_html__( 'Each pair goes back on its own, byte for byte where a part is still what the run wrote. A part changed here since is left with its value before; an object the run made stays as a rest.', 'alphabridge-mcp' )
+				/* translators: %s: the kinds of the steps left out, each with its subtype in brackets where it has one and with the number of its steps, separated by commas (for example: post (wp_block) 2, option (blogdescription) 1). */
+				: esc_html( sprintf( __( 'Each pair of a kind this installation of AlphaBridge writes goes back on its own, byte for byte where a part is still what the run wrote. A part changed here since is left with its value before; an object the run made stays as a rest. The pairs of the kinds %s are left out: renew the licence or activate AlphaBridge Pro, then take them back here.', 'alphabridge-mcp' ), $kinds ) ) ) . '</p>';
 			$html .= '<div class="ab-table-wrap"><table class="ab-table ab-staging-transfer__back"><thead><tr><th scope="col">' . esc_html__( 'Step', 'alphabridge-mcp' ) . '</th><th scope="col">' . esc_html__( 'Object', 'alphabridge-mcp' ) . '</th><th scope="col">' . esc_html__( 'The way back', 'alphabridge-mcp' ) . '</th><th scope="col"><span class="screen-reader-text">' . esc_html__( 'Actions', 'alphabridge-mcp' ) . '</span></th></tr></thead><tbody>';
 			$will  = array(
 				'back'           => __( 'goes back', 'alphabridge-mcp' ),
@@ -494,7 +505,7 @@ final class AB_MCP_Transfer_View {
 			return $html . '<p class="ab-note">' . esc_html__( 'No run yet. A run takes over what a person approved from a report, one step per call of the assistant (wp_site_push).', 'alphabridge-mcp' ) . '</p></div>';
 		}
 		if ( array() !== $pinned ) {
-			$html .= '<p class="ab-note">' . esc_html__( 'To act on: a run that is not closed, or a takeover whose pairs can still be taken back.', 'alphabridge-mcp' ) . '</p>';
+			$html .= '<p class="ab-note">' . esc_html__( 'To act on: a run that is not closed, or a takeover whose pairs can still be taken back.', 'alphabridge-mcp' ) . ( in_array( 'none', array_column( $pinned, 'left' ), true ) ? ' ' . esc_html__( 'A takeover listed here may have pairs this installation of AlphaBridge cannot take back now (of kinds it does not write, or of plugins or themes without the way back for code): its run names why.', 'alphabridge-mcp' ) : '' ) . '</p>';
 			$html .= self::runs_table( $pinned, 'ab-staging-transfer__pinned' );
 			if ( $more > 0 ) {
 				/* translators: 1: runs listed at most, 2: further runs not looked at. */
@@ -507,7 +518,12 @@ final class AB_MCP_Transfer_View {
 		if ( null !== $next ) {
 			$html .= '<p><a href="' . esc_url( self::url( array( 'runs_after' => (int) $next ), AB_MCP_Transfer::ANCHOR ) ) . '">' . esc_html__( 'Older runs', 'alphabridge-mcp' ) . '</a></p>';
 		}
-		return $html . '<p class="ab-note">' . esc_html__( 'Aborting closes an open run: what its steps wrote stays, and its pairs can be taken back one by one. The backups of the last three completed takeovers are kept without an age; others for the period their close got.', 'alphabridge-mcp' ) . '</p></div>';
+		// Where a listed takeover's way back goes for not every step (plan
+		// ohne-lizenz-wege, part 8.1a), the note promises no way back.
+		$left = array() !== array_filter( array_merge( array_column( $runs, 'left' ), array_column( $pinned, 'left' ) ) );
+		return $html . '<p class="ab-note">' . ( $left
+			? esc_html__( 'Aborting closes an open run: what its steps wrote stays; a pair goes back here where this installation of AlphaBridge has its way back. For a kind it does not write, renew the licence or activate AlphaBridge Pro; a plugin or theme without the way back for code is put back by hand. The backups of the last three completed takeovers are kept without an age; others for the period their close got.', 'alphabridge-mcp' )
+			: esc_html__( 'Aborting closes an open run: what its steps wrote stays, and its pairs can be taken back one by one. The backups of the last three completed takeovers are kept without an age; others for the period their close got.', 'alphabridge-mcp' ) ) . '</p></div>';
 	}
 
 	/**

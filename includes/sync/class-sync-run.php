@@ -1256,6 +1256,10 @@ final class AB_MCP_Sync_Run {
 	 * @return string
 	 */
 	public static function way( array $run ) {
+		$z2 = self::z2_way( $run );
+		if ( null !== $z2 ) {
+			return $z2;
+		}
 		switch ( $run['state'] ) {
 			case 'open':
 				return 'push' === $run['type'] ? __( 'Go on with action=next (one step per call), or action=abort.', 'alphabridge-mcp' ) : __( 'Go on with wp_site_revert action=next.', 'alphabridge-mcp' );
@@ -1264,10 +1268,58 @@ final class AB_MCP_Sync_Run {
 			case 'reverting':
 				return __( 'The way back of this run is running: go on with wp_site_revert action=next.', 'alphabridge-mcp' );
 			default:
-				return 'revert' === $run['type']
-					? __( 'The run of the way back is closed; it is not taken back itself. wp_site_push action=status lists the runs.', 'alphabridge-mcp' )
-					: __( 'The run is closed. wp_site_revert action=plan with this run_id plans the way back for its pairs.', 'alphabridge-mcp' );
+				if ( 'revert' === $run['type'] ) {
+					return __( 'The run of the way back is closed; it is not taken back itself. wp_site_push action=status lists the runs.', 'alphabridge-mcp' );
+				}
+				require_once __DIR__ . '/class-sync-revert.php';
+				$left = AB_MCP_Sync_Revert::left_text( $run, AB_MCP_Sync_Revert::reach( $run ) );
+				return null === $left ? __( 'The run is closed. wp_site_revert action=plan with this run_id plans the way back for its pairs.', 'alphabridge-mcp' ) : __( 'The run is closed.', 'alphabridge-mcp' ) . ' ' . $left;
 		}
+	}
+
+	/**
+	 * The way of a way back of the code that stands still without the
+	 * entrance (z2 of admin_close()): «Close as checked», never action=next
+	 * or action=plan, which refuse it (plan ohne-lizenz-wege, part 8.1a);
+	 * null for any other run, its steps not read where its state is no
+	 * way back.
+	 *
+	 * @param array        $run   The run.
+	 * @param array[]|null $steps Its steps; null to read them.
+	 * @return string|null
+	 */
+	public static function z2_way( array $run, $steps = null ) {
+		if ( ! ( 'reverting' === $run['state'] || ( 'revert' === $run['type'] && 'open' === $run['state'] ) ) ) {
+			return null;
+		}
+		$steps = null === $steps ? self::steps( (int) $run['run_id'] ) : $steps;
+		if ( is_wp_error( $steps ) || 'z2' !== self::admin_close( $run, $steps ) ) {
+			return null;
+		}
+		/* translators: %d: run number. */
+		return sprintf( __( 'Run %d is a way back of plugins or themes that stands still, and this installation of AlphaBridge has no way back for code (its entrance is not loaded), so it takes no step and wp_site_revert refuses it. A person closes it as checked on the page AlphaBridge → Staging («Close as checked»): nothing is swapped or put back, and each of its steps stays as it is.', 'alphabridge-mcp' ), (int) $run['run_id'] );
+	}
+
+	/**
+	 * Whether the way back of an interrupted run that had not begun it
+	 * goes for none of its steps (AB_MCP_Sync_Revert::reach() none: no
+	 * writer of their kinds, or a run of the code without the entrance),
+	 * and then why, for the texts that name only the close as checked
+	 * (plan ohne-lizenz-wege, part 8.1a); null where it goes, or where
+	 * its way back had begun.
+	 *
+	 * @param array                 $run   The run.
+	 * @param array[]|WP_Error|null $steps Its steps; null to read them.
+	 * @return string|null
+	 */
+	public static function no_way_b( array $run, $steps = null ) {
+		$steps = null === $steps ? self::steps( (int) $run['run_id'] ) : $steps;
+		if ( is_wp_error( $steps ) || self::on_way_back( $run, $steps ) ) {
+			return null;
+		}
+		require_once __DIR__ . '/class-sync-revert.php';
+		$reach = AB_MCP_Sync_Revert::reach( $run, $steps );
+		return null !== $reach && 'none' === $reach['back'] ? AB_MCP_Sync_Revert::left_text( $run, $reach ) : null;
 	}
 
 	/**
@@ -1306,9 +1358,12 @@ final class AB_MCP_Sync_Run {
 			/* translators: %d: run number. */
 			$what = sprintf( __( 'Run %d (on its way back) is interrupted: a step of its way back began and the request that put it back ended before it finished (its lock is no longer held).', 'alphabridge-mcp' ), (int) $run['run_id'] );
 		}
+		$none = $back ? null : self::no_way_b( $run, $steps );
 		$ways = $back
 			? __( 'Two ways: a person closes it as checked on the page AlphaBridge → Staging after reading its journal (nothing is written; the pairs of the steps left begun become unclear), or wp_site_revert action=plan with this run_id leads it on (confirmed with its token): the interrupted step stays as it is (unclear, nothing of it is put back again), the steps of the way back still planned go back one by one (action=next), and no step is added.', 'alphabridge-mcp' )
-			: __( 'Two ways: a person closes it as checked on the page AlphaBridge → Staging after reading its journal (nothing is written; pairs with unclear parts become unclear), or wp_site_revert action=plan with this run_id begins its way back (confirmed with its token), which takes its own parts back (a part the interrupted step never read back stays as it is).', 'alphabridge-mcp' );
+			: ( null === $none
+				? __( 'Two ways: a person closes it as checked on the page AlphaBridge → Staging after reading its journal (nothing is written; pairs with unclear parts become unclear), or wp_site_revert action=plan with this run_id begins its way back (confirmed with its token), which takes its own parts back (a part the interrupted step never read back stays as it is).', 'alphabridge-mcp' )
+				: __( 'One way: a person closes it as checked on the page AlphaBridge → Staging after reading its journal (nothing is written; pairs with unclear parts become unclear).', 'alphabridge-mcp' ) . ' ' . $none );
 		return implode(
 			' ',
 			array(
@@ -2058,8 +2113,9 @@ final class AB_MCP_Sync_Run {
 	 * @return WP_Error
 	 */
 	private static function another_open( array $open ) {
-		$way = 'interrupted' === $open['state']
-			? __( 'It was interrupted (a step began and its request ended): a person closes it as checked on the page AlphaBridge → Staging after reading its journal, or wp_site_revert with its run_id takes its own parts back; then a new run can begin.', 'alphabridge-mcp' )
+		$none = 'interrupted' === $open['state'] ? self::no_way_b( $open ) : null;
+		$way  = 'interrupted' === $open['state']
+			? ( null === $none ? __( 'It was interrupted (a step began and its request ended): a person closes it as checked on the page AlphaBridge → Staging after reading its journal, or wp_site_revert with its run_id takes its own parts back; then a new run can begin.', 'alphabridge-mcp' ) : __( 'It was interrupted (a step began and its request ended): a person closes it as checked on the page AlphaBridge → Staging after reading its journal; then a new run can begin.', 'alphabridge-mcp' ) . ' ' . $none )
 			: __( 'Go on with it (wp_site_push action=next or action=status with its run_id), abort it (action=abort), or wait until it is closed; then a new run can begin.', 'alphabridge-mcp' );
 		return new WP_Error(
 			'ab_mcp_sync_run_open',

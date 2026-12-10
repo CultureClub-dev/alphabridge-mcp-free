@@ -235,7 +235,11 @@ final class AB_MCP_Sync_Push {
 			if ( is_wp_error( $shown ) ) {
 				return $shown;
 			}
-			$shown['next'] = __( 'The run is closed as aborted. What its steps wrote stays as written (their pairs have the new bases).', 'alphabridge-mcp' ) . ' wp_site_revert with this run_id takes it back pair by pair.';
+			// The way back as it goes for the run (plan ohne-lizenz-wege,
+			// part 8.1a).
+			require_once __DIR__ . '/class-sync-revert.php';
+			$left          = AB_MCP_Sync_Revert::left_text( $closed, AB_MCP_Sync_Revert::reach( $closed ) );
+			$shown['next'] = __( 'The run is closed as aborted. What its steps wrote stays as written (their pairs have the new bases).', 'alphabridge-mcp' ) . ' ' . ( null === $left ? 'wp_site_revert with this run_id takes it back pair by pair.' : $left );
 			return $shown;
 		}
 		if ( 'interrupted' === $run['state'] ) {
