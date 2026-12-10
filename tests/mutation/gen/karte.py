@@ -213,7 +213,7 @@ e('checked-print', 'close_checked(): on the interruption the page showed (Codex 
   "\t\t$closed = AB_MCP_Sync_Run::close_checked( (int) $run_id, get_current_user_id(), $confirmed, (string) $print );",
   "\t\t$closed = AB_MCP_Sync_Run::close_checked( (int) $run_id, get_current_user_id(), $confirmed );", 'it', IT_PRINT)
 e('form-checked-print', 'the form «Close as checked» carries the print of the interruption', VW,
-  "<input type=\"hidden\" name=\"state\" value=\"' . esc_attr( (string) $run['print'] ) . '\">", "", 'u', U_INT)
+  "<input type=\"hidden\" name=\"state\" value=\"' . esc_attr( (string) $print ) . '\">", "", 'u', U_INT)
 e('go-on-closed', 'go_on(): action=next until the run of the way back is closed', TR,
   "\t\t\tif ( in_array( (string) $answer['state'], AB_MCP_Sync_Schema::CLOSED, true ) ) {\n\t\t\t\tbreak;",
   "\t\t\tif ( false ) {\n\t\t\t\tbreak;", 'it', IT_NORMAL)

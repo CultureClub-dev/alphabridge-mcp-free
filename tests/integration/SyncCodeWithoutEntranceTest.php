@@ -49,16 +49,21 @@ use AB_MCP_Protected_Store;
 use AB_MCP_REST_Controller;
 use AB_MCP_Staging;
 use AB_MCP_Sync_Anchor;
+use AB_MCP_Sync_Canon;
 use AB_MCP_Sync_Engine;
 use AB_MCP_Sync_Guard;
 use AB_MCP_Sync_Import;
+use AB_MCP_Sync_Pairs;
 use AB_MCP_Sync_Pairs_Tool;
 use AB_MCP_Sync_Push;
 use AB_MCP_Sync_Report;
+use AB_MCP_Sync_Revert;
 use AB_MCP_Sync_Run;
 use AB_MCP_Sync_Schema;
 use AB_MCP_Tool_Registry;
 use AB_MCP_Tools_Staging;
+use AB_MCP_Transfer;
+use AB_MCP_Transfer_View;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use ReflectionMethod;
@@ -69,7 +74,10 @@ require_once AB_MCP_DIR . 'includes/sync/class-sync-import.php';
 require_once AB_MCP_DIR . 'includes/sync/class-sync-pairs-tool.php';
 require_once AB_MCP_DIR . 'includes/sync/class-sync-report.php';
 require_once AB_MCP_DIR . 'includes/sync/class-sync-push.php';
+require_once AB_MCP_DIR . 'includes/sync/class-sync-revert.php';
 require_once AB_MCP_DIR . 'includes/tools/class-tools-staging.php';
+require_once AB_MCP_DIR . 'includes/class-transfer.php';
+require_once AB_MCP_DIR . 'includes/class-transfer-view.php';
 
 final class SyncCodeWithoutEntranceTest extends TestCase {
 
@@ -82,11 +90,19 @@ final class SyncCodeWithoutEntranceTest extends TestCase {
 	/** @var array<string,string|null> The place of each entrance before the case, by its class (C2). */
 	private $places = array();
 
+	/** @var array|null The place of the entrance of the way back before the case (C2). */
+	private $way_back = null;
+
 	protected function setUp(): void {
-		$this->places = array(
+		$this->places   = array(
 			AB_MCP_Sync_Engine::class => self::place( AB_MCP_Sync_Engine::class ),
 			AB_MCP_Sync_Push::class   => self::place( AB_MCP_Sync_Push::class ),
 		);
+		$this->way_back = ( new ReflectionProperty( AB_MCP_Sync_Revert::class, 'entrance' ) )->getValue();
+		( new ReflectionProperty( AB_MCP_Sync_Revert::class, 'entrance' ) )->setValue( null, null );
+		AB_MCP_Sync_Run::$clock = static function () {
+			return self::$at ?? time();
+		};
 		AB_MCP_IT_Sites::reset( 'a' );
 		AB_MCP_IT_Sites::reset( 'b' );
 		self::wipe();
@@ -107,6 +123,12 @@ final class SyncCodeWithoutEntranceTest extends TestCase {
 		foreach ( $this->places as $class => $value ) {
 			( new ReflectionProperty( $class, 'code' ) )->setValue( null, $value );
 		}
+		( new ReflectionProperty( AB_MCP_Sync_Revert::class, 'entrance' ) )->setValue( null, $this->way_back );
+		AB_MCP_Sync_Run::$clock         = null;
+		self::$at                       = null;
+		SyncCodeTrialWayBack::$checked = null;
+		SyncCodeTrialWayBack::$backup  = null;
+		SyncCodeTrialWayBack::$asked   = array();
 		if ( null === $this->docroot_before ) {
 			unset( $_SERVER['DOCUMENT_ROOT'] );
 		} else {
@@ -622,6 +644,457 @@ final class SyncCodeWithoutEntranceTest extends TestCase {
 		self::assertStringContainsString( 'Renew the licence or activate AlphaBridge Pro', $says, 'With the way to it.' );
 		self::assertNull( AB_MCP_Sync_Run::open_run(), 'No run is made.' );
 	}
+
+	/* ------------- 5.2: closed as checked without the entrance of the code */
+
+	/** The unit the swaps of the cases of 5.2 put on site A (AB_MCP_IT_Code). */
+	private const UNIT = 'ab-it-inaktiv';
+
+	/** @var int|null The time the clock of the runs gives in a case of 5.2 (null: time()). */
+	private static $at = null;
+
+	/** A run made through create(), of the code where its plan holds the key code: its number. */
+	private static function made( string $type, array $steps, array $reverts = array(), array $plan = array( 'code' => array( 'units' => array( 'plugin:' . self::UNIT ) ) ) ): int {
+		$anchor = AB_MCP_Sync_Anchor::active();
+		$made   = AB_MCP_Sync_Run::create(
+			array(
+				'type'        => $type,
+				'source_id'   => (string) $anchor['source_id'],
+				'key_id'      => (string) $anchor['key_id'],
+				'pair_print'  => (string) AB_MCP_Sync_Anchor::pair_print(),
+				'report_hash' => str_repeat( 'a', 64 ),
+				'plan_hash'   => hash( 'sha256', $type . microtime() . wp_rand() ),
+				'user_id'     => self::admin(),
+				'connection'  => AB_MCP_Sync_Run::connection(),
+				'expires'     => time() + 3600,
+				'budget'      => array( 'bytes' => 0 ),
+				'plan'        => $plan + array(
+					'reverts' => $reverts,
+					'items'   => array(),
+				),
+			),
+			$steps
+		);
+		self::assertIsArray( $made, is_wp_error( $made ) ? $made->get_error_message() : '' );
+		return (int) $made['run_id'];
+	}
+
+	/** A step: a write of the unit with its pair, or (with $of) the way back of step $seq of run $of. */
+	private static function step_of( int $pair_or_seq, int $of = 0 ): array {
+		return array(
+			'op'      => 0 === $of ? 'write' : 'revert',
+			'phase'   => 1,
+			'depends' => array(),
+			'pair_id' => 0 === $of ? $pair_or_seq : null,
+			'parts'   => 0 === $of ? array( 'unit' => array( 'kind' => 'plugin', 'ref' => self::UNIT ) ) : array(
+				'forward_run' => $of,
+				'forward_seq' => $pair_or_seq,
+			),
+		);
+	}
+
+	/** Step $seq of run $run moved through begun to $to. */
+	private static function moved( int $run, int $seq, string $to ): void {
+		self::assertTrue( AB_MCP_Sync_Run::update_step( $run, $seq, array( 'state' => 'begun' ), 'planned' ) );
+		if ( 'begun' !== $to ) {
+			self::assertTrue( AB_MCP_Sync_Run::update_step( $run, $seq, array( 'state' => $to ), 'begun' ) );
+		}
+	}
+
+	/** Each file and folder below a path by its name: folder, or the sha256 of its bytes. */
+	private static function snap( string $path ): array {
+		if ( is_file( $path ) ) {
+			return array( '' => hash_file( 'sha256', $path ) );
+		}
+		$out = array();
+		if ( is_dir( $path ) ) {
+			foreach ( new \RecursiveIteratorIterator( new \RecursiveDirectoryIterator( $path, \FilesystemIterator::SKIP_DOTS ), \RecursiveIteratorIterator::SELF_FIRST ) as $file ) {
+				$out[ substr( $file->getPathname(), strlen( $path ) ) ] = $file->isDir() ? 'folder' : hash_file( 'sha256', $file->getPathname() );
+			}
+		}
+		ksort( $out );
+		return $out;
+	}
+
+	/** The steps of a run by their number. */
+	private static function steps_of( int $run_id ): array {
+		$steps = AB_MCP_Sync_Run::steps( $run_id );
+		self::assertIsArray( $steps );
+		return array_column( $steps, null, 'seq' );
+	}
+
+	/**
+	 * A run of the code on site A with $writes write steps of one pair, the
+	 * first swapping the unit as Pro's swap does: a backup place, the new
+	 * version in stage and the mark, put before the renames. Where $swapped,
+	 * the two renames, the mark closed and every write step done; else the
+	 * first step begun, its mark open. The run stays open.
+	 */
+	private static function forward( bool $swapped, int $writes = 1, array $more = array() ): array {
+		$pair = AB_MCP_Sync_Pairs::create(
+			array(
+				'source_id'    => (string) AB_MCP_Sync_Anchor::active()['source_id'],
+				'kind'         => 'post',
+				'live_ref'     => (string) wp_rand( 1000, 999999 ),
+				'staging_ref'  => (string) wp_rand( 1000, 999999 ),
+				'canon'        => AB_MCP_Sync_Canon::VERSION,
+				'base_live'    => hash( 'sha256', 'live' ),
+				'base_staging' => hash( 'sha256', 'staging' ),
+				'base_origin'  => 'proposal',
+			)
+		);
+		self::assertIsArray( $pair, is_wp_error( $pair ) ? $pair->get_error_message() : '' );
+		$run    = self::made( 'push', array_merge( array_fill( 0, $writes, self::step_of( (int) $pair['id'] ) ), $more ) );
+		$target = AB_MCP_IT_Code::path( 'a', 'plugin', self::UNIT );
+		$stat   = stat( $target );
+		$old    = self::snap( $target );
+		$bgid   = AB_MCP_Protected_Store::open( 'backups', array( 'run_id' => $run ) );
+		$sgid   = AB_MCP_Protected_Store::open( 'stage', array( 'run_id' => $run ) );
+		$new    = AB_MCP_Protected_Store::put_tree( 'stage', (string) $sgid, self::UNIT, $target, AB_MCP_IT_Code::source( 'plugin', self::UNIT, '1.1.0' ) );
+		$place  = AB_MCP_Protected_Store::put_tree( 'backups', (string) $bgid, self::UNIT, $target );
+		self::assertIsArray( $new );
+		self::assertIsArray( $place );
+		$trees = array();
+		foreach ( array( 'backup' => array( $place, $stat ), 'stage' => array( $new, stat( $new['path'] ) ) ) as $role => list( $tree, $at ) ) {
+			$trees[] = array(
+				'role' => $role,
+				'path' => $tree['path'],
+				'form' => 'folder',
+				'dev'  => (int) $at['dev'],
+				'ino'  => (int) $at['ino'],
+				'hash' => $tree['hash'],
+			);
+		}
+		$unit = array(
+			'kind' => 'plugin',
+			'ref'  => self::UNIT,
+		);
+		$mark = AB_MCP_Protected_Store::put_mark( array( 'run_id' => $run, 'seq' => 1, 'op' => 'swap', 'unit' => $unit, 'target' => $target, 'trees' => $trees, 'active' => array() ) );
+		self::assertIsArray( $mark, is_wp_error( $mark ) ? $mark->get_error_message() : '' );
+		self::moved( $run, 1, 'begun' );
+		$out = array(
+			'run'    => $run,
+			'pair'   => (int) $pair['id'],
+			'target' => $target,
+			'gid'    => (string) $bgid,
+			'hash'   => $place['hash'],
+			'place'  => $place['path'],
+			'stage'  => array( (string) $sgid, $new['hash'], $new['path'], self::snap( $new['path'] ) ),
+			'mark'   => $mark,
+			'old'    => $old,
+			'new'    => self::snap( $new['path'] ),
+		);
+		if ( $swapped ) {
+			self::assertTrue( rename( $target, $place['path'] ) && rename( $new['path'], $target ) );
+			self::assertTrue( AB_MCP_Protected_Store::close_mark( $mark['mid'] ) );
+			self::assertTrue( AB_MCP_Sync_Run::update_step( $run, 1, array( 'state' => 'done' ), 'begun' ) );
+			for ( $seq = 2; $seq <= $writes; $seq++ ) {
+				self::moved( $run, $seq, 'done' );
+			}
+		}
+		return $out;
+	}
+
+	/** The row of a run in the list of the page. */
+	private static function row( array $view, int $run_id ): array {
+		foreach ( $view['runs'] as $row ) {
+			if ( $run_id === $row['run_id'] ) {
+				return $row;
+			}
+		}
+		self::fail( "Run $run_id is listed." );
+	}
+
+	/**
+	 * «Close as checked» of the page with the print it shows (the form of
+	 * the interruption, else of the row), and what every administrative
+	 * close holds: closed_checked, not qualified, keep_until the period of a
+	 * close that does not qualify at the time of the clock, each step as it
+	 * was but one begun (unclear, closed_checked_by), each pair as it was
+	 * but that of a begun step (unclear), each run a way back takes back
+	 * kept at least as long.
+	 */
+	private static function closed_on_page( int $run_id, array $pair_ids ): array {
+		$steps = self::steps_of( $run_id );
+		$pairs = array_map( array( AB_MCP_Sync_Pairs::class, 'get' ), $pair_ids );
+		$view  = AB_MCP_Transfer::view();
+		$print = null !== $view['interrupted'] && $run_id === (int) $view['interrupted']['run']['run_id'] ? $view['interrupted']['print'] : self::row( $view, $run_id )['checked'];
+		$says  = AB_MCP_Transfer::close_checked( $run_id, (string) $print, true );
+		self::assertIsString( $says, is_wp_error( $says ) ? $says->get_error_code() . ': ' . $says->get_error_message() : '' );
+		self::assertStringContainsString( 'closed as checked without the way back for code (its entrance is not loaded): nothing was swapped or put back', $says );
+		$run = AB_MCP_Sync_Run::get( $run_id );
+		self::assertSame( 'closed_checked', $run['state'] );
+		self::assertSame( 0, (int) $run['forward_closed_at'], 'Never qualified.' );
+		self::assertSame( AB_MCP_Sync_Schema::keep_until( self::$at, false, AB_MCP_Protected_Store::backup_days() ), (int) $run['keep_until'] );
+		$begun = array();
+		foreach ( self::steps_of( $run_id ) as $seq => $step ) {
+			if ( 'begun' === $steps[ $seq ]['state'] ) {
+				self::assertSame( array( 'unclear', self::admin() ), array( $step['state'], $step['result']['closed_checked_by'] ?? null ), "Step $seq: unclear, by the person." );
+				$begun[] = 'revert' === $step['op'] ? (int) self::steps_of( (int) $step['parts']['forward_run'] )[ (int) $step['parts']['forward_seq'] ]['pair_id'] : (int) $step['pair_id'];
+				continue;
+			}
+			self::assertSame( $steps[ $seq ], $step, "Step $seq stays as it was." );
+		}
+		foreach ( $pair_ids as $i => $id ) {
+			$now = AB_MCP_Sync_Pairs::get( $id );
+			self::assertSame( in_array( $id, $begun, true ) ? 'unclear' : $pairs[ $i ]['state'], $now['state'], "The pair $id." );
+		}
+		foreach ( 'revert' === $run['type'] ? $run['plan']['reverts'] : array() as $of ) {
+			self::assertSame( (int) $run['keep_until'], (int) AB_MCP_Sync_Run::get( $of )['keep_until'], "Run $of, which it takes back, is kept as long." );
+		}
+		return $run;
+	}
+
+	/** wp_site_revert action=plan for a run. */
+	private static function revert_plan( int $run_id ) {
+		return self::gated( 'wp_site_revert', array( 'action' => 'plan', 'run_id' => $run_id ) );
+	}
+
+	/** The place of the entrance of the way back: the trial admitted (true) or empty. */
+	private static function trial( bool $in ): void {
+		( new ReflectionProperty( AB_MCP_Sync_Revert::class, 'entrance' ) )->setValue( null, null );
+		if ( $in ) {
+			AB_MCP_Sync_Revert::admit( array( SyncCodeTrialWayBack::class, 'back' ) );
+		}
+	}
+
+	/**
+	 * OLW-H1 (plan-olw 5.2, Z1).
+	 * Prüft: the place of the entrance empty, «Close as checked» of the page
+	 * closes a way back of the type revert interrupted on its step after a
+	 * swap that ended, and a run of the code interrupted on its write step
+	 * with the mark of its swap open (closed_on_page()); nothing swapped or
+	 * put back: the target, the backup, the stage, the mark and its
+	 * instruction byte for byte, the mark open also after the clean-up
+	 * eight days later; then a run is made. A plan of the run that does not
+	 * read back is refused (ab_mcp_sync_run_unread), nothing written. The
+	 * refusal of the way back names the close before it, not for the closed
+	 * run and not for a run of the code open.
+	 * Sonst: Free stays locked until the licence is renewed.
+	 */
+	public function testWithoutTheEntranceAnInterruptedRunOfTheCodeIsClosedAsCheckedAndNothingIsSwapped(): void {
+		global $wpdb;
+		$t        = time();
+		self::$at = $t - 2 * DAY_IN_SECONDS;
+		$one      = self::forward( true );
+		self::assertTrue( AB_MCP_Sync_Run::set_state( $one['run'], 'open', 'closed_done', true ) );
+		self::$at = $t;
+		$back     = self::made( 'revert', array( self::step_of( 1, $one['run'] ) ), array( $one['run'] ), array() );
+		self::moved( $back, 1, 'begun' );
+		self::closed_on_page( $back, array( $one['pair'] ) );
+		self::assertSame( $one['new'], self::snap( $one['target'] ), 'Nothing put back: the new version stays at the target.' );
+		self::assertIsArray( AB_MCP_Protected_Store::tree( 'backups', $one['gid'], self::UNIT, $one['hash'] ), 'The backup byte for byte.' );
+
+		$three = self::forward( false );
+		$mark  = array( file_get_contents( $three['mark']['mark'] ), file_get_contents( $three['mark']['guide'] ) );
+		self::assertSame( 'interrupted', AB_MCP_Transfer::view()['open']['state'] );
+		$says = self::refused( self::revert_plan( $three['run'] ), 'ab_mcp_sync_revert_code' );
+		self::assertStringContainsString( 'A person can close run ' . $three['run'] . ' as checked on the page AlphaBridge → Staging', $says, 'Before the close the refusal names it.' );
+		$table = AB_MCP_Sync_Schema::table( 'runs' );
+		$plan  = $wpdb->get_var( $wpdb->prepare( "SELECT plan FROM `$table` WHERE run_id = %d", $three['run'] ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$steps = self::steps_of( $three['run'] );
+		$wpdb->update( $table, array( 'plan' => '{"code":' ), array( 'run_id' => $three['run'] ) );
+		self::refused( AB_MCP_Sync_Run::close_checked( $three['run'], self::admin(), true ), 'ab_mcp_sync_run_unread' );
+		self::assertSame( array( 'interrupted', $steps, 'active' ), array( AB_MCP_Sync_Run::get( $three['run'] )['state'], self::steps_of( $three['run'] ), AB_MCP_Sync_Pairs::get( $three['pair'] )['state'] ), 'A plan that does not read back: nothing written.' );
+		$wpdb->update( $table, array( 'plan' => $plan ), array( 'run_id' => $three['run'] ) );
+		self::closed_on_page( $three['run'], array( $three['pair'] ) );
+		AB_MCP_Protected_Store::cleanup( $t + 8 * DAY_IN_SECONDS );
+		self::assertSame( $three['old'], self::snap( $three['target'] ), 'Nothing swapped: the old version stays at the target.' );
+		self::assertSame( array(), self::snap( $three['place'] ), 'Nothing moved into the place of the backup.' );
+		self::assertSame( $three['stage'][3], self::snap( $three['stage'][2] ), 'The new version in stage byte for byte.' );
+		self::assertSame( $mark, array( file_get_contents( $three['mark']['mark'] ), file_get_contents( $three['mark']['guide'] ) ), 'The mark, open, and its instruction byte for byte after the clean-up eight days later.' );
+		self::assertStringNotContainsString( 'as checked on the page', self::refused( self::revert_plan( $three['run'] ), 'ab_mcp_sync_revert_code' ), 'Not for the closed run.' );
+		$five = self::made( 'push', array( self::step_of( $three['pair'] ) ) );
+		self::assertStringNotContainsString( 'as checked on the page', self::refused( self::revert_plan( $five ), 'ab_mcp_sync_revert_code' ), 'Not for a run of the code open: a run is made again.' );
+	}
+
+	/**
+	 * OLW-H2 (plan-olw 5.2, Z2).
+	 * Prüft: the place of the entrance empty, a way back of the code that
+	 * stands still (the type revert open with every step planned or one
+	 * done; a push run reverting with one done; the type revert reverting
+	 * after a continuation with one unclear), begun by another connection:
+	 * its row on the page has the form, the abort names «Close as checked»,
+	 * the close writes no step and no pair (closed_on_page()); after it the
+	 * plan of the run that wrote is refused without the close named, and
+	 * with the trial only the steps still planned come again. With the
+	 * trial admitted, and for a way back of the contents, the close is
+	 * refused (ab_mcp_sync_run_not_interrupted) and the row has no form. A
+	 * step of the way back done since the page was loaded changes the print
+	 * (ab_mcp_sync_run_changed); with none planned the close is refused.
+	 * Sonst: the way back stands still and locks Free, or the close uses it up.
+	 */
+	public function testWithoutTheEntranceAWayBackOfTheCodeThatStandsStillIsClosedAsCheckedWithEachStepAsItWas(): void {
+		global $wpdb;
+		self::$at = time();
+		$table    = AB_MCP_Sync_Schema::table( 'runs' );
+		$cases    = array(
+			'revert open, all planned' => array( 'revert', 'open', null, array( 1 => 2, 2 => 1 ) ),
+			'revert open, one done'    => array( 'revert', 'open', 'done', array( 2 => 1 ) ),
+			'push reverting, one done' => array( 'push', 'reverting', 'done', array( 2 => 1 ) ),
+			'revert reverting, unclear' => array( 'revert', 'reverting', 'unclear', array( 2 => 1 ) ),
+		);
+		foreach ( $cases as $case => list( $type, $state, $first, $planned ) ) {
+			if ( 'push' === $type ) {
+				// Way (b): the way back in the run itself, its steps after the writes.
+				$one = self::forward( true, 2, array( self::step_of( 2, 1 ), self::step_of( 1, 1 ) ) );
+				$way = $one['run'];
+				foreach ( array( 3 => 2, 4 => 1 ) as $seq => $of ) {
+					self::assertTrue( AB_MCP_Sync_Run::update_step( $way, $seq, array( 'parts' => self::step_of( $of, $way )['parts'] ) ) );
+				}
+				$at = 3;
+			} else {
+				$one = self::forward( true, 2 );
+				self::assertTrue( AB_MCP_Sync_Run::set_state( $one['run'], 'open', 'closed_done', true ) );
+				$way = self::made( 'revert', array( self::step_of( 2, $one['run'] ), self::step_of( 1, $one['run'] ) ), array( $one['run'] ), array() );
+				$at  = 1;
+			}
+			if ( 'open' !== $state ) {
+				self::assertTrue( AB_MCP_Sync_Run::set_state( $way, 'open', $state ) );
+			}
+			if ( null !== $first ) {
+				self::moved( $way, $at, $first );
+			}
+			$wpdb->update( $table, array( 'connection' => 'another-connection' ), array( 'run_id' => $way ) );
+			$view = AB_MCP_Transfer::view();
+			self::assertIsString( self::row( $view, $way )['checked'], "$case: the row has the form." );
+			self::assertStringContainsString( 'value="ab_mcp_transfer_checked"><input type="hidden" name="run_id" value="' . $way . '"', AB_MCP_Transfer_View::html( $view ), $case );
+			self::assertStringContainsString( '«Close as checked»', self::refused( AB_MCP_Transfer::abort( $way ), 'ab_mcp_sync_run_state' ), "$case: the abort names the close." );
+			$steps = self::steps_of( $way );
+			self::trial( true );
+			self::refused( AB_MCP_Transfer::close_checked( $way, (string) self::row( $view, $way )['checked'], true ), 'ab_mcp_sync_run_not_interrupted' );
+			self::assertSame( array( $state, $steps, null ), array( AB_MCP_Sync_Run::get( $way )['state'], self::steps_of( $way ), self::row( AB_MCP_Transfer::view(), $way )['checked'] ), "$case: with the entrance loaded nothing is closed, no form." );
+			self::trial( false );
+			self::closed_on_page( $way, array( $one['pair'] ) );
+			self::assertSame( $one['new'], self::snap( $one['target'] ), "$case: nothing put back." );
+			// The run that wrote planned by the connection that made it (way (b): the same run).
+			$wpdb->update( $table, array( 'connection' => AB_MCP_Sync_Run::connection() ), array( 'run_id' => $way ) );
+			self::assertStringNotContainsString( 'as checked on the page', self::refused( self::revert_plan( $one['run'] ), 'ab_mcp_sync_revert_code' ), $case );
+			self::trial( true );
+			$preview = self::revert_plan( $one['run'] );
+			self::trial( false );
+			self::assertIsArray( $preview, is_wp_error( $preview ) ? $preview->get_error_message() : $case );
+			self::assertSame( array_values( $planned ), array_column( $preview['preview']['steps'], 'seq' ), "$case: only the steps still planned come again." );
+		}
+
+		// A way back of the contents: no form, refused.
+		$contents = self::made( 'push', array( self::step_of( $one['pair'] ) ), array(), array() );
+		self::moved( $contents, 1, 'done' );
+		self::assertTrue( AB_MCP_Sync_Run::set_state( $contents, 'open', 'closed_done', true ) );
+		$way = self::made( 'revert', array( self::step_of( 1, $contents ) ), array( $contents ), array() );
+		self::assertNull( self::row( AB_MCP_Transfer::view(), $way )['checked'], 'A way back of the contents has no form.' );
+		self::refused( AB_MCP_Sync_Run::close_checked( $way, self::admin(), true ), 'ab_mcp_sync_run_not_interrupted' );
+		self::assertTrue( AB_MCP_Sync_Run::set_state( $way, 'open', 'closed_reverted' ) );
+
+		// The print holds the state of each step of the way back.
+		$one   = self::forward( true, 2 );
+		self::assertTrue( AB_MCP_Sync_Run::set_state( $one['run'], 'open', 'closed_done', true ) );
+		$way   = self::made( 'revert', array( self::step_of( 2, $one['run'] ), self::step_of( 1, $one['run'] ) ), array( $one['run'] ), array() );
+		$print = (string) self::row( AB_MCP_Transfer::view(), $way )['checked'];
+		self::moved( $way, 1, 'done' );
+		self::refused( AB_MCP_Transfer::close_checked( $way, $print, true ), 'ab_mcp_sync_run_changed' );
+		self::moved( $way, 2, 'done' );
+		self::refused( AB_MCP_Transfer::close_checked( $way, $print, true ), 'ab_mcp_sync_run_not_interrupted' );
+		self::assertSame( 'open', AB_MCP_Sync_Run::get( $way )['state'], 'Nothing closed.' );
+	}
+
+	/**
+	 * OLW-H3.
+	 * Prüft: the place of the entrance taken (the trial, as Pro admits its
+	 * entrance) and its answer for checked exactly ab_mcp_sync_revert_code:
+	 * «Close as checked» of an interrupted run of the code gives that
+	 * refusal back; the run stays interrupted, its steps, its pair, the
+	 * target and the mark as they were.
+	 * Sonst: Free closes what Pro holds open on purpose.
+	 */
+	public function testWithTheEntranceLoadedItsRefusalOfCheckedKeepsTheRunInterrupted(): void {
+		self::$at = time();
+		$run      = self::forward( false );
+		$refusal  = new WP_Error( 'ab_mcp_sync_revert_code', 'The trial holds run ' . $run['run'] . ' open.' );
+		SyncCodeTrialWayBack::$checked = $refusal;
+		self::trial( true );
+		$steps = self::steps_of( $run['run'] );
+		$mark  = file_get_contents( $run['mark']['mark'] );
+		$view  = AB_MCP_Transfer::view();
+		self::assertSame( $refusal, AB_MCP_Transfer::close_checked( $run['run'], (string) $view['interrupted']['print'], true ), 'The refusal of the entrance, as it gave it.' );
+		self::assertSame( array( 'interrupted', $steps, 'active', $run['old'], $mark ), array( AB_MCP_Sync_Run::get( $run['run'] )['state'], self::steps_of( $run['run'] ), AB_MCP_Sync_Pairs::get( $run['pair'] )['state'], self::snap( $run['target'] ), file_get_contents( $run['mark']['mark'] ) ) );
+		self::assertContains( 'checked 1', SyncCodeTrialWayBack::$asked, 'The entrance was asked.' );
+	}
+
+	/**
+	 * OLW-H4 (the backup over the close).
+	 * Prüft: run 1 swapped (its mark closed), closed 40 days ago, its period
+	 * over and not one of the last three; its way back of the type revert
+	 * open with its step planned, closed as checked at T without the
+	 * entrance: run 1 keeps its backups until the period of that close, the
+	 * clean-up a day later leaves its group, and with the entrance back (the
+	 * licence renewed) the way back of run 1 is planned and run, and the
+	 * target holds the old version byte for byte.
+	 * Sonst: the next clean-up takes the old version, and after the renewal
+	 * nothing is left to put back.
+	 */
+	public function testAfterTheCloseWithoutTheEntranceTheBackupStaysUntilTheEntranceIsBack(): void {
+		$t        = time();
+		self::$at = $t - 40 * DAY_IN_SECONDS;
+		$one      = self::forward( true );
+		self::assertTrue( AB_MCP_Sync_Run::set_state( $one['run'], 'open', 'closed_done', true ) );
+		for ( $i = 1; $i <= 3; $i++ ) {
+			self::$at = $t - ( 40 - $i ) * DAY_IN_SECONDS;
+			$newer    = self::made(
+				'push',
+				array(
+					array(
+						'op'      => 'check',
+						'phase'   => 0,
+						'depends' => array(),
+					),
+				),
+				array(),
+				array()
+			);
+			self::assertTrue( AB_MCP_Sync_Run::set_state( $newer, 'open', 'closed_done', true ) );
+		}
+		self::$at = $t;
+		$way      = self::made( 'revert', array( self::step_of( 1, $one['run'] ) ), array( $one['run'] ), array() );
+		self::assertLessThan( $t, (int) AB_MCP_Sync_Run::get( $one['run'] )['keep_until'], 'The period of run 1 is over.' );
+		self::closed_on_page( $way, array( $one['pair'] ) );
+		AB_MCP_Protected_Store::cleanup( $t + DAY_IN_SECONDS );
+		self::assertIsArray( AB_MCP_Protected_Store::tree( 'backups', $one['gid'], self::UNIT, $one['hash'] ), 'The clean-up a day later leaves the backup of run 1.' );
+		SyncCodeTrialWayBack::$backup = array(
+			'target' => $one['target'],
+			'gid'    => $one['gid'],
+			'name'   => self::UNIT,
+			'hash'   => $one['hash'],
+			'slot'   => self::root() . '/ab-mcp-store-olw-slot',
+		);
+		self::trial( true );
+		$begun = self::revert( $one['run'] );
+		$next  = self::gated(
+			'wp_site_revert',
+			array(
+				'action' => 'next',
+				'run_id' => (int) $begun['run_id'],
+			)
+		);
+		self::assertIsArray( $next, is_wp_error( $next ) ? $next->get_error_message() : '' );
+		self::assertSame( $one['old'], self::snap( $one['target'] ), 'The old version is back at the target, byte for byte.' );
+	}
+
+	/** wp_site_revert action=plan, then its confirmation: the answer of the begin. */
+	private static function revert( int $run_id ): array {
+		$preview = self::revert_plan( $run_id );
+		self::assertIsArray( $preview, is_wp_error( $preview ) ? $preview->get_error_message() : '' );
+		$begun = self::gated(
+			'wp_site_revert',
+			array(
+				'action'        => 'plan',
+				'run_id'        => $run_id,
+				'confirm_token' => $preview['confirm_token'],
+			)
+		);
+		self::assertIsArray( $begun, is_wp_error( $begun ) ? $begun->get_error_message() : '' );
+		return $begun;
+	}
 }
 
 /** T8.1-7: a class with counts() alone, which gives no answer. */
@@ -665,5 +1138,66 @@ final class SyncCodeTrialCountsCheck {
 
 	public static function finding( array $one, $unit, $until ) {
 		return null;
+	}
+}
+
+/**
+ * OLW-H: the entrance of the way back of the code as Pro admits it (a static
+ * method of a class, admit()): checked as the case sets it; plan a step of
+ * the code to take back; revert puts the old version back as Pro's swap does
+ * (moved_back(): the backup tree, intact, renamed to the target, what is
+ * there to a slot), the step through begun to done.
+ */
+final class SyncCodeTrialWayBack {
+
+	/** @var WP_Error|null The answer for checked (null: true, the close goes on). */
+	public static $checked = null;
+
+	/** @var array{target:string,gid:string,name:string,hash:string,slot:string}|null The backup revert puts back. */
+	public static $backup = null;
+
+	/** @var string[] Each question: its $at and the number of its step. */
+	public static $asked = array();
+
+	public static function back( $at, array $run, array $step, $forward, $accept ) {
+		unset( $accept );
+		self::$asked[] = $at . ' ' . (int) $step['seq'];
+		if ( 'checked' === $at ) {
+			return null === self::$checked ? true : self::$checked;
+		}
+		if ( 'plan' === $at ) {
+			return array(
+				'object' => null,
+				'shown'  => array(
+					'seq'      => (int) $step['seq'],
+					'state'    => (string) $step['state'],
+					'kind'     => 'plugin',
+					'op'       => 'update',
+					'live_ref' => null,
+					'pair_id'  => $step['pair_id'],
+					'parts'    => array(),
+					'will'     => 'back',
+				),
+				'live'   => array(),
+				'item'   => array(
+					'forward_run' => (int) $forward['run_id'],
+					'forward_seq' => (int) $step['seq'],
+				),
+			);
+		}
+		if ( 'revert' !== $at || null === self::$backup ) {
+			return new WP_Error( 'ab_mcp_sync_revert_code', 'The trial has no way for ' . $at . '.' );
+		}
+		$id    = (int) $run['run_id'];
+		$seq   = (int) $step['seq'];
+		$begun = AB_MCP_Sync_Run::update_step( $id, $seq, array( 'state' => 'begun' ), 'planned' );
+		if ( true !== $begun ) {
+			return $begun;
+		}
+		$b    = self::$backup;
+		$tree = AB_MCP_Protected_Store::tree( 'backups', $b['gid'], $b['name'], $b['hash'] );
+		$back = is_array( $tree ) && rename( $b['target'], $b['slot'] ) && rename( $tree['path'], $b['target'] );
+		$done = AB_MCP_Sync_Run::update_step( $id, $seq, array( 'state' => $back ? 'done' : 'failed', 'result' => array( 'message' => $back ? 'The old version is back.' : 'The backup could not be put back.' ) ), 'begun' );
+		return true === $done ? array( 'next' => 'The trial put the old version back.' ) : $done;
 	}
 }

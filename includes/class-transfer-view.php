@@ -309,10 +309,22 @@ final class AB_MCP_Transfer_View {
 		$html = '<div class="ab-staging ab-staging-transfer__interrupted"><h3 class="ab-setting__title">' . esc_html( sprintf( __( 'Run %d is interrupted', 'alphabridge-mcp' ), $id ) ) . '</h3>';
 		$html .= '<p class="ab-direct__status">' . esc_html__( 'A step began and the request that ran it ended before it finished. Nothing more is written until a person decides: read the journal below, check the objects it names in wp-admin, then close the run as checked here (nothing is written; the pairs of its steps left begun become unclear), or let the connection that made it lead its way back (wp_site_revert action=plan with this run, confirmed with its token).', 'alphabridge-mcp' ) . '</p>';
 		$html .= self::journal_html( $run );
-		$html .= '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">' . wp_nonce_field( 'ab_mcp_transfer_checked_' . $id, '_wpnonce', true, false );
-		$html .= '<input type="hidden" name="action" value="ab_mcp_transfer_checked"><input type="hidden" name="run_id" value="' . esc_attr( (string) $id ) . '"><input type="hidden" name="state" value="' . esc_attr( (string) $run['print'] ) . '">';
-		$html .= '<p><button class="ab-btn">' . esc_html__( 'Close as checked', 'alphabridge-mcp' ) . '</button></p></form>';
-		return $html . '</div>';
+		return $html . self::checked_form( $id, (string) $run['print'] ) . '</div>';
+	}
+
+	/**
+	 * The form «Close as checked» of a run, bound to the print of what the
+	 * page showed: for an interrupted run (interrupted_html()) and for a way
+	 * back of the code that stands still in the list (runs_table()).
+	 *
+	 * @param int    $id    Run.
+	 * @param string $print AB_MCP_Sync_Run::interruption_print().
+	 * @return string
+	 */
+	private static function checked_form( $id, $print ) {
+		$html  = '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">' . wp_nonce_field( 'ab_mcp_transfer_checked_' . $id, '_wpnonce', true, false );
+		$html .= '<input type="hidden" name="action" value="ab_mcp_transfer_checked"><input type="hidden" name="run_id" value="' . esc_attr( (string) $id ) . '"><input type="hidden" name="state" value="' . esc_attr( (string) $print ) . '">';
+		return $html . '<p><button class="ab-btn">' . esc_html__( 'Close as checked', 'alphabridge-mcp' ) . '</button></p></form>';
 	}
 
 	/**
@@ -467,7 +479,8 @@ final class AB_MCP_Transfer_View {
 	 * that is not closed, a run that wrote with a way back still open and
 	 * its backups kept; AB_MCP_Transfer::pinned()), then a page of the list,
 	 * the newest first, with the way to the next page. Each with its state,
-	 * steps, backups, M2, the steps link and «Abort» or «Go on».
+	 * steps, backups, M2, the steps link and «Abort», «Go on» or «Close as
+	 * checked».
 	 *
 	 * @param array[]  $runs   AB_MCP_Transfer::run_row() each, a page of the list.
 	 * @param array[]  $pinned The runs to act on that are not on the page.
@@ -526,6 +539,9 @@ final class AB_MCP_Transfer_View {
 				$html .= '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">' . wp_nonce_field( 'ab_mcp_transfer_go_on_' . $id, '_wpnonce', true, false );
 				$html .= '<input type="hidden" name="action" value="ab_mcp_transfer_go_on"><input type="hidden" name="run_id" value="' . esc_attr( (string) $id ) . '">';
 				$html .= '<button class="ab-btn ab-btn--ghost">' . esc_html__( 'Go on with the way back', 'alphabridge-mcp' ) . '</button></form>';
+			}
+			if ( null !== ( $run['checked'] ?? null ) ) {
+				$html .= self::checked_form( $id, (string) $run['checked'] );
 			}
 			$html .= '</td></tr>';
 		}

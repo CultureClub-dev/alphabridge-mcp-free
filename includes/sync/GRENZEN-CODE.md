@@ -884,6 +884,16 @@ stehen wortgleich in `includes/sync/GRENZEN-CODE.md` von Pro; die übrigen bleib
   - Der Platz des Eingangs ist öffentlich wie jeder Aufruf in PHP: Code im selben Prozess könnte ihn belegen oder
     leeren. Free belegt ihn nur aus der Datei von `AB_MCP_Sync_Code_Ops`; leer lehnen Vorschau, Schritt und
     Fortsetzung eines Laufs mit Code-Schritten ab (`ab_mcp_sync_revert_code`).
+  - Ohne Eingang schliesst Free seit ohne-lizenz-wege 5.2 einen unterbrochenen Lauf des Codes (z1) und einen Rückweg
+    des Codes, der stillsteht (z2: Typ revert `open` oder ein Lauf `reverting`, kein Schritt `begun`, ein Rückschritt
+    `planned`), über «Close as checked» administrativ (`AB_MCP_Sync_Run::admin_close()`, `close_admin()`): kein Tausch,
+    kein Rücktausch, kein Aufruf des Eingangs oder der Ablage; eine offene Marke und ihre Anleitung bleiben, jeder
+    Schritt bleibt, wie er ist (nur ein `begun` wird `unclear`). Die Weiche ist der leere Platz (`loaded()`), nie der
+    Fehlercode. Beim Typ revert hebt derselbe Schluss in einer Transaktion die `keep_until` der Läufe aus
+    `plan['reverts']` auf seine eigene (nie senken), damit die Sicherungen von R1 nach dem Schluss mindestens so lange
+    bleiben; mit einer Verlängerung plant der Rückweg von R1 die geplanten Schritte wieder (`takes_back()`). Mit
+    geladenem Eingang bleibt es beim Weg (a) mit dem Eingang (Pro kann dort seine Marke schliessen und danach doch
+    ablehnen; dazu gibt Free keine Zusage).
   - Die Marke des Tauschs findet der Rückweg über die Liste der Marken (Lauf und Schritt). Ist sie weg (ihr Ordner
     einen Tag nach dem Schliessen) oder kann die Liste nicht gelesen werden, schliesst er keine und belegt allein am
     Ziel; die Marke eines `unclear`-Tauschs bleibt dann offen, und die Antwort sagt nichts über sie.
@@ -1066,6 +1076,9 @@ stehen wortgleich in `includes/sync/GRENZEN-CODE.md` von Pro; die übrigen bleib
       Rückweg-Schritte haben `depends` leer.
   - Ein Fehler der Datenbank beim Lesen des genannten Schritts in `revert_boundary()` ist die Antwort, der Schritt
     bleibt `planned`; nicht getestet (keine Naht für ein scheiterndes `step()` im Integrationslauf).
+  - Der Schluss ohne Eingang (ohne-lizenz-wege 5.2, `AB_MCP_Sync_Run::admin_close()`) liest den Lauf, der schrieb,
+    über denselben Leser: liest er nicht zurück, ist dessen Ablehnung die Antwort, nichts wird geschlossen, und die
+    Seite zeigt kein Formular (`run_row()`), `abort()` lehnt mit ihr ab und `no_code()` nennt den Schluss nicht.
 - **Trifft Normalfall:** nein. Ein Eintrag, ein Plan, ein Ergebnis oder `depends`, das nicht zurückliest, ist ein
   beschädigter Datensatz.
 
@@ -1544,6 +1557,19 @@ stehen wortgleich in `includes/sync/GRENZEN-CODE.md` von Pro; die übrigen bleib
 - **Was:** Auf einem Netz gibt es keine Läufe: `install()` legt keine Tabelle an, `status()` meldet die Tabellen als nicht verfügbar, und `ready()` lässt keinen Lauf beginnen; `set_state()` und `update_step()` schreiben dort nichts. Welche Tabellen die Schreibzugriffe von Lauf und Schritt von einer Unterseite unter der Sperre der Hauptsite treffen würden, ist darum nicht erreicht und durch keinen Test belegt.
 - **Was schützt:** Beide Schreibwege sind auf einem Netz nicht erreichbar. Belegt durch Tests: `SyncSchemaTest::testOnANetworkNothingIsMadeAndNothingAsked()` (`tests/SyncSchemaTest.php:95`) prüft beide Schranken des Schemas (`install()` `:102`, `status()` `:105`) und dass jede Funktion von `AB_MCP_Sync_Pairs` vor jedem Befehl ablehnt (`:108`–`:131`); die Mutationseinträge `sync/multisite-install` (`tests/mutation/lists/sync-pairs.php:58`, Suchtext `:61`) und `sync/multisite-status` (`:67`, Suchtext `:70`) decken die Schranken des Schemas ab.
 - **Trifft Normalfall:** nein: Läufe auf einem Netz lehnt das Produkt ab. Bevor Läufe auf Netzen freigegeben werden, ist zu prüfen und zu belegen, welche Tabellen diese Schreibzugriffe erreichen. Kernzusage nein: Auf einem Netz entsteht weder ein Lauf noch ein Schritt.
+
+### G-5-50 «Platz leer» heisst auch Pro mit Lizenz, aber in dieser Anfrage nicht geladen
+
+- **Fundstelle:** die eine Entscheidung des Schlusses ohne Eingang `AB_MCP_Sync_Run::admin_close()` mit dem Leser
+  `AB_MCP_Sync_Revert::loaded()` (`includes/sync/class-sync-revert.php`, neben `admit()`); der Platz wird nur über
+  `admit()` gesetzt; die Frist des Hooks, in dem Pro ihn belegt (`includes/sync/class-sync-engine.php:4275`–`:4277`).
+- **Quelle:** Bauauftrag `heikel/olw-code-schluss` (ohne-lizenz-wege 5.2), Prüfung vor dem Bau pvb-olw5 NIEDRIG 5.
+- **Was:** Free entscheidet nach dem Platz in dieser Anfrage, nicht nach der Lizenz. Ist Pro mit Lizenz installiert,
+  in dieser Anfrage aber nicht geladen (deaktiviert, von WordPress pausiert, `admit()` ausserhalb des Vertrags, der
+  Hook nach dem ersten Zugriff), ist der Platz leer, und Free schliesst einen unterbrochenen Lauf des Codes oder einen
+  stillstehenden Rückweg des Codes administrativ: nichts getauscht, Marke und Anleitung bleiben, die Sicherungen
+  mindestens bis zur Frist des Schlusses. Pro fragt dann seine Prüfung des Schlusses nicht.
+- **Trifft Normalfall:** nein. Im Normalfall ist Pro mit Lizenz in jeder Anfrage geladen, bevor ein Lauf gelesen wird.
 
 ## Übernommen aus Zweig 2 (`bericht-zweig-2.md`, Abschnitt Grenzkandidaten; G-M9 aus «Behebung 2»)
 

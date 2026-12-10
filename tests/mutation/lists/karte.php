@@ -447,7 +447,7 @@ return array(
 		'id'      => 'karte/form-checked-print',
 		'clause'  => 'the form «Close as checked» carries the print of the interruption',
 		'file'    => $vw,
-		'search'  => "<input type=\"hidden\" name=\"state\" value=\"' . esc_attr( (string) \$run['print'] ) . '\">",
+		'search'  => "<input type=\"hidden\" name=\"state\" value=\"' . esc_attr( (string) \$print ) . '\">",
 		'replace' => "/* removed */",
 		'run'     => $unit( 'StagingTransferTest', 'testAnInterruptedRunComesFirstWithItsJournalItsRestAndCloseAsChecked' ),
 		'expect'  => '/testAnInterruptedRunComesFirstWithItsJournalItsRestAndCloseAsChecked/',

@@ -64,7 +64,10 @@
  * entrance as it is; the entrance takes it into the entry of the step of
  * the way back, or refuses it, and the token binds it with every other
  * argument (Z41). A run closed as checked asks the entrance for each step
- * of the code left begun (way (a), AB_MCP_Sync_Run::close_checked()).
+ * of the code left begun (way (a), AB_MCP_Sync_Run::close_checked()); where
+ * the place is empty, an interrupted run of the code and a way back of the
+ * code that stands still are closed without it, nothing swapped or put back
+ * (AB_MCP_Sync_Run::admin_close(), plan-olw 5.2).
  *
  * Messages are in gettext, in the language of the site as they arise (a
  * refusal, a note of the journal); each names the way. Codes, states,
@@ -132,6 +135,18 @@ final class AB_MCP_Sync_Revert {
 	}
 
 	/**
+	 * Whether the place of the entrance is taken (admit()), read and nothing
+	 * else: the one decision of the close without the entrance asks it first
+	 * (AB_MCP_Sync_Run::admin_close()), by the place, never by a code of an
+	 * error (ab_mcp_sync_revert_code comes with an entrance loaded too).
+	 *
+	 * @return bool
+	 */
+	public static function loaded() {
+		return null !== self::$entrance;
+	}
+
+	/**
 	 * Whether a step is one of the code, and what its entrance answers
 	 * (Z22, N12), in one line as item() of the operations of the code decides it:
 	 * null where the plan of the run that wrote holds no key code (a run of
@@ -160,7 +175,7 @@ final class AB_MCP_Sync_Revert {
 		$id      = $took['run'];
 		$forward = $took['record'];
 		if ( null === self::$entrance ) {
-			return self::no_code( $id );
+			return self::no_code( $id, $run );
 		}
 		$answer = call_user_func( self::$entrance, $at, $run, $step, $forward, $accept );
 		// continue: only an answer continuation() reads goes on, shown with
@@ -168,21 +183,33 @@ final class AB_MCP_Sync_Revert {
 		// entrance, never an error of PHP (Codex round 8.1, 3; its
 		// confirmation, B2).
 		$read = is_wp_error( $answer ) || ( is_array( $answer ) && array_key_exists( 'shown', $answer ) && isset( $answer['live'] ) && is_array( $answer['live'] ) );
-		return 'continue' !== $at || $read ? $answer : self::no_code( $id );
+		return 'continue' !== $at || $read ? $answer : self::no_code( $id, $run );
 	}
 
 	/**
 	 * The refusal of a run of the code where the way back has no entrance
 	 * of the code (code()): none is loaded, or the one there gave an answer
-	 * continuation() cannot read.
+	 * continuation() cannot read. Where the one decision of the close
+	 * without the entrance (AB_MCP_Sync_Run::admin_close()), on the run
+	 * asked and its steps as read now, says the run is closed so (z1, z2),
+	 * the refusal names «Close as checked» as well; on an error of that
+	 * reading, or any other answer, it does not.
 	 *
-	 * @param int $id The run that wrote.
+	 * @param int   $id  The run that wrote.
+	 * @param array $run The run asked.
 	 * @return WP_Error ab_mcp_sync_revert_code.
 	 */
-	private static function no_code( $id ) {
+	private static function no_code( $id, array $run ) {
 		$named = AB_MCP_Protected_Store::named_by_swap();
 		/* translators: 1: run number, 2: the folder of the marks of the protected store (absolute path). */
-		return new WP_Error( 'ab_mcp_sync_revert_code', sprintf( __( 'Run %1$d is a run of plugins or themes, and this installation of AlphaBridge has no way back for code (its entrance is not loaded), so none of its steps is planned or put back, and none left begun is closed as checked. Put the old version back by hand: in a shell on the server with the lines the answer of its swap named (wp_site_push action=status shows the result of that step), or in wp-admin with the version of before. Where the mark of a swap of it is still open in %2$s, its instruction there says how to put the old version back in a shell on the server.', 'alphabridge-mcp' ), $id, is_wp_error( $named ) ? 'the protected store' : $named['marks'] ) );
+		$text  = sprintf( __( 'Run %1$d is a run of plugins or themes, and this installation of AlphaBridge has no way back for code (its entrance is not loaded), so none of its steps is planned or put back. Put the old version back by hand: in a shell on the server with the lines the answer of its swap named (wp_site_push action=status shows the result of that step), or in wp-admin with the version of before. Where the mark of a swap of it is still open in %2$s, its instruction there says how to put the old version back in a shell on the server.', 'alphabridge-mcp' ), $id, is_wp_error( $named ) ? 'the protected store' : $named['marks'] );
+		$steps = AB_MCP_Sync_Run::steps( (int) $run['run_id'] );
+		$close = is_array( $steps ) ? AB_MCP_Sync_Run::admin_close( $run, $steps ) : null;
+		if ( in_array( $close, array( 'z1', 'z2' ), true ) ) {
+			/* translators: %d: run number. */
+			$text .= ' ' . sprintf( __( 'A person can close run %d as checked on the page AlphaBridge → Staging («Close as checked»): nothing is swapped or put back, each of its steps stays as it is, the mark of a swap, where it is still open, and its instruction stay, and so do the backups of the run that wrote until the period of that close; then the site takes a new run again.', 'alphabridge-mcp' ), (int) $run['run_id'] );
+		}
+		return new WP_Error( 'ab_mcp_sync_revert_code', $text );
 	}
 
 	/* ------------------------------------------------- the confirmation */

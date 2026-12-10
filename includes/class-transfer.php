@@ -619,7 +619,9 @@ final class AB_MCP_Transfer {
 
 	/**
 	 * A run in the list: its state, its steps by state, how long its backups
-	 * are kept, M2, and whether a person may abort it here.
+	 * are kept, M2, whether a person may abort it here or go on with it, and
+	 * the print of «Close as checked» for a way back of the code that stands
+	 * still (checked, else null).
 	 *
 	 * @param array           $run  The run.
 	 * @param array|null      $keep AB_MCP_Sync_Schema::backup_rows().
@@ -643,6 +645,11 @@ final class AB_MCP_Transfer {
 			// Going on calls wp_site_revert, which needs the key (Codex round
 			// 2 of branch 12, B).
 			'go_on'   => 'revert' === $run['type'] && 'open' === $run['state'] && null === AB_MCP_Sync_Run::owner_refusal( $run ) && self::keyed(),
+			// «Close as checked» for a way back of the code that stands still
+			// without the entrance (z2 of AB_MCP_Sync_Run::admin_close(), for
+			// whoever began it): the print of the form, from the same reading;
+			// an interrupted run has its form above the list.
+			'checked' => 'z2' === AB_MCP_Sync_Run::admin_close( $run, $steps ) ? AB_MCP_Sync_Run::interruption_print( $run, $steps ) : null,
 		);
 	}
 
@@ -835,7 +842,9 @@ final class AB_MCP_Transfer {
 	/**
 	 * Abort an open run of the type push (decision 15: a person with
 	 * manage_options in wp-admin), through the abort of the tool, under the
-	 * lock of the write boundary (AB_MCP_Sync_Engine::abort()).
+	 * lock of the write boundary (AB_MCP_Sync_Engine::abort()). A way back of
+	 * the code that stands still without the entrance (z2 of
+	 * AB_MCP_Sync_Run::admin_close()) is refused with «Close as checked».
 	 *
 	 * @param int $run_id Run.
 	 * @return string|WP_Error The outcome in words.
@@ -845,6 +854,18 @@ final class AB_MCP_Transfer {
 		$run = AB_MCP_Sync_Run::get( (int) $run_id );
 		if ( ! is_array( $run ) ) {
 			return is_wp_error( $run ) ? $run : AB_MCP_Sync_Run::unknown( (int) $run_id );
+		}
+		// A way back of the code that stands still without the entrance (z2
+		// of AB_MCP_Sync_Run::admin_close()), of either type: closed as
+		// checked, never aborted (Engine::abort() names action=next only).
+		$steps = AB_MCP_Sync_Run::steps( (int) $run_id );
+		$admin = is_wp_error( $steps ) ? $steps : AB_MCP_Sync_Run::admin_close( $run, $steps );
+		if ( is_wp_error( $admin ) ) {
+			return $admin;
+		}
+		if ( 'z2' === $admin ) {
+			/* translators: %d: run number. */
+			return new WP_Error( 'ab_mcp_sync_run_state', sprintf( __( 'Run %d is a way back of plugins or themes, and this installation of AlphaBridge has no way back for code (its entrance is not loaded): it is not aborted. Close it as checked on the page AlphaBridge → Staging («Close as checked»): nothing is swapped or put back, each of its steps stays as it is, and the steps it has not run can be taken back once the way back for code is here again; then the site takes a new run again.', 'alphabridge-mcp' ), (int) $run_id ) );
 		}
 		if ( 'push' !== $run['type'] ) {
 			/* translators: %d: run number. */
@@ -862,7 +883,9 @@ final class AB_MCP_Transfer {
 	 * Close an interrupted run as checked (decision 18, way a), through
 	 * AB_MCP_Sync_Run::close_checked(), under the lock of the write boundary,
 	 * only where it is still the interruption the page showed (its print,
-	 * checked under the lock).
+	 * checked under the lock); also a way back of the code that stands still
+	 * without the entrance. The sentence says what the close left: closed
+	 * without the entrance (admin), nothing swapped or put back.
 	 *
 	 * @param int    $run_id    Run.
 	 * @param string $print     The print of the interruption the page showed.
@@ -874,6 +897,16 @@ final class AB_MCP_Transfer {
 		$closed = AB_MCP_Sync_Run::close_checked( (int) $run_id, get_current_user_id(), $confirmed, (string) $print );
 		if ( is_wp_error( $closed ) ) {
 			return $closed;
+		}
+		// Closed without the entrance of the code (AB_MCP_Sync_Run::
+		// admin_close()): what stays, and the way to the old version.
+		if ( 'z1' === ( $closed['admin'] ?? null ) ) {
+			/* translators: %d: run number. */
+			return sprintf( __( 'Run %d is closed as checked without the way back for code (its entrance is not loaded): nothing was swapped or put back. The mark of its swap, where it is still open, and its instruction stay in the protected store; put the old version back by hand where it should go. The pairs of its steps left begun are unclear until a person aligns them (wp_site_pairs), and the site takes a new run again.', 'alphabridge-mcp' ), (int) $run_id );
+		}
+		if ( 'z2' === ( $closed['admin'] ?? null ) ) {
+			/* translators: %d: run number. */
+			return sprintf( __( 'Run %d is closed as checked without the way back for code (its entrance is not loaded): nothing was swapped or put back, and each of its steps stays as it is. The steps of the way back it had not run can be taken back once the way back for code is here again (wp_site_revert action=plan for the run that wrote), and the site takes a new run again.', 'alphabridge-mcp' ), (int) $run_id );
 		}
 		/* translators: %d: run number. */
 		return sprintf( __( 'Run %d is closed as checked. Nothing was written; the pairs of its steps left begun are unclear until a person aligns them (wp_site_pairs), and the site takes a new run again.', 'alphabridge-mcp' ), (int) $run_id );
