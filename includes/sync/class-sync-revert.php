@@ -207,7 +207,7 @@ final class AB_MCP_Sync_Revert {
 		$close = is_array( $steps ) ? AB_MCP_Sync_Run::admin_close( $run, $steps ) : null;
 		if ( in_array( $close, array( 'z1', 'z2' ), true ) ) {
 			/* translators: %d: run number. */
-			$text .= ' ' . sprintf( __( 'A person can close run %d as checked on the page AlphaBridge → Staging («Close as checked»): nothing is swapped or put back, each of its steps stays as it is, the mark of a swap, where it is still open, and its instruction stay, and so do the backups of the run that wrote until the period of that close; then the site takes a new run again.', 'alphabridge-mcp' ), (int) $run['run_id'] );
+			$text .= ' ' . sprintf( __( 'A person can close run %d as checked on the page AlphaBridge → Staging («Close as checked»): nothing is swapped or put back; each of its steps stays as it is, except that a step left begun becomes unclear, and its pair with it; the mark of a swap, where it is still open, and its instruction stay, and so do the backups of the run that wrote until the period of that close; then the site takes a new run again.', 'alphabridge-mcp' ), (int) $run['run_id'] );
 		}
 		return new WP_Error( 'ab_mcp_sync_revert_code', $text );
 	}

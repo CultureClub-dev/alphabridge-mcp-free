@@ -1374,13 +1374,17 @@ final class AB_MCP_Sync_Run {
 	 * the run wrote unclear without closing the run (closed_checked_by in
 	 * its result), or one unclear whose result does not read back (where
 	 * that mark does not show), is asked as one left begun, with the same
-	 * refusal.
+	 * refusal. The steps, their pairs and the close are written in one
+	 * transaction (unclear_begun(); Codex on 5.2, MITTEL): a write that
+	 * fails is the answer, nothing of them stays, and the run stays
+	 * interrupted.
 	 *
 	 * Administratively ($admin z1 or z2, the one decision of the reading,
 	 * admin_close()): the entrance is not asked. z1 makes each step left
 	 * begun unclear and its pair unclear as above; z2 writes no step and no
 	 * pair; the run goes from the state read to closed_checked, not
-	 * qualified, on its own row (close_admin()).
+	 * qualified, on its own row, in one transaction with those writes
+	 * (close_admin()).
 	 *
 	 * @param array       $run     The run as read.
 	 * @param array[]     $steps   Its steps as read.
@@ -1410,25 +1414,20 @@ final class AB_MCP_Sync_Run {
 			}
 			$pairs[ (int) $step['seq'] ] = $pair;
 		}
-		foreach ( $steps as $step ) {
-			if ( 'begun' !== $step['state'] ) {
-				continue;
-			}
-			// The step stays what it was: unclear, its parts as the journal
-			// has them (a part written but not read back is unclear).
-			self::update_step( $run_id, (int) $step['seq'], array( 'state' => 'unclear', 'result' => array( 'closed_checked_by' => (int) $user_id ) ), 'begun' );
-			$pair_id = $pairs[ (int) $step['seq'] ];
-			if ( null !== $pair_id ) {
-				$pair = AB_MCP_Sync_Pairs::get( $pair_id );
-				if ( is_array( $pair ) && 'active' === $pair['state'] ) {
-					AB_MCP_Sync_Pairs::set_state( (int) $pair['id'], 'unclear', AB_MCP_Sync_Pairs::snapshot_hash( AB_MCP_Sync_Pairs::snapshot( (int) $pair['id'] ) ) );
+		if ( null === $admin ) {
+			// The steps and pairs are written without the own row (way 2); the
+			// close asks for it (Z6): written only while the row of the lock is
+			// this call's own in the same command, and only after every write
+			// before it went through; all of it in one transaction.
+			$moved = self::transaction(
+				static function () use ( $run_id, $steps, $pairs, $user_id ) {
+					$moved = self::unclear_begun( $run_id, $steps, $pairs, (int) $user_id );
+					return true === $moved ? self::set_state( $run_id, 'interrupted', 'closed_checked', false, true ) : $moved;
 				}
-			}
+			);
+		} else {
+			$moved = self::close_admin( $run, $steps, $pairs, (int) $user_id );
 		}
-		// The close asks for the own row (Z6): written only while the row of
-		// the lock is this call's own in the same command; the steps and
-		// pairs above are written without it (way 2).
-		$moved = null === $admin ? self::set_state( $run_id, 'interrupted', 'closed_checked', false, true ) : self::close_admin( $run );
 		if ( is_wp_error( $moved ) ) {
 			return $moved;
 		}
@@ -1437,50 +1436,117 @@ final class AB_MCP_Sync_Run {
 	}
 
 	/**
-	 * The administrative close (close_checked_on() with z1 or z2): the run
-	 * from the state read to closed_checked, not qualified, on its own row
-	 * (Z6). For a run of the type revert in one transaction with it (way
-	 * back without the entrance, EST :381 (2)): the keep_until the closed row
-	 * got, read back, and each run of its plan's reverts raised to it, only
-	 * where its own is smaller and not 0 (a new 0 makes it 0, kept as long as
-	 * its row is there); never lowered. While the way back was not closed,
-	 * rule 4 of the retention kept the backups of those runs; from this
-	 * close on their own keep_until does, at least as long as the period of
-	 * this close. Where anything fails, nothing of it is written.
+	 * Each step left begun unclear, by the person (on its state read,
+	 * begun), its parts as the journal has them (a part written but not
+	 * read back is unclear), and the pair of each, where it is active,
+	 * unclear (close_checked_on()). The first write that fails, or a pair
+	 * that does not read, is the answer, and nothing after it is written:
+	 * a run is never closed as checked after a write of its close failed
+	 * (Codex on 5.2, MITTEL).
 	 *
-	 * @param array $run The run as read.
+	 * @param int     $run_id  Run.
+	 * @param array[] $steps   Its steps as read.
+	 * @param array   $pairs   The pair of each step by its number (null for none), read before.
+	 * @param int     $user_id The person.
 	 * @return true|WP_Error
 	 */
-	private static function close_admin( array $run ) {
+	private static function unclear_begun( $run_id, array $steps, array $pairs, $user_id ) {
+		foreach ( $steps as $step ) {
+			if ( 'begun' !== $step['state'] ) {
+				continue;
+			}
+			$done = self::update_step( $run_id, (int) $step['seq'], array( 'state' => 'unclear', 'result' => array( 'closed_checked_by' => (int) $user_id ) ), 'begun' );
+			if ( is_wp_error( $done ) ) {
+				return $done;
+			}
+			$pair = null === $pairs[ (int) $step['seq'] ] ? null : AB_MCP_Sync_Pairs::get( $pairs[ (int) $step['seq'] ] );
+			if ( is_array( $pair ) && 'active' === $pair['state'] ) {
+				$snapshot = AB_MCP_Sync_Pairs::snapshot( (int) $pair['id'] );
+				$pair     = is_wp_error( $snapshot ) ? $snapshot : AB_MCP_Sync_Pairs::set_state( (int) $pair['id'], 'unclear', AB_MCP_Sync_Pairs::snapshot_hash( $snapshot ) );
+			}
+			if ( is_wp_error( $pair ) ) {
+				return $pair;
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * The administrative close (close_checked_on() with z1 or z2), in this
+	 * order, so that every outcome in part leaves backups kept longer, never
+	 * shorter (Codex on 5.2, HOCH: a connection lost after START
+	 * TRANSACTION, and WordPress sends the close alone again on a new one,
+	 * where the clean-up sees it at once). For a run of the type revert
+	 * first, before anything else is written and on their own (committed),
+	 * the runs of its plan's reverts kept until the keep_until this close
+	 * stores (keep_reverts(); harmless alone: while the way back is not
+	 * closed, rule 4 of the retention keeps their backups anyway). Then in
+	 * one transaction (way back without the entrance, EST :381 (2)): each
+	 * step left begun unclear and its pair (z1, unclear_begun()), the run
+	 * from the state read to closed_checked, not qualified, on its own row
+	 * (Z6), and for the type revert those runs kept again until the
+	 * keep_until the closed row got, read back (where the clock went on in
+	 * between). From this close on their own keep_until keeps their backups,
+	 * at least as long as the period of this close. Where anything in the
+	 * transaction fails, nothing of it is written, and its error is the
+	 * answer; the raise before it stays.
+	 *
+	 * @param array   $run     The run as read.
+	 * @param array[] $steps   Its steps as read (none for z2).
+	 * @param array   $pairs   The pair of each step by its number, read before.
+	 * @param int     $user_id The person.
+	 * @return true|WP_Error
+	 */
+	private static function close_admin( array $run, array $steps, array $pairs, $user_id ) {
 		$run_id = (int) $run['run_id'];
-		if ( 'revert' !== $run['type'] ) {
-			return self::set_state( $run_id, $run['state'], 'closed_checked', false, true );
+		$revert = 'revert' === $run['type'];
+		if ( $revert ) {
+			// The period set_state() stores for this close, as it stores it.
+			$raised = self::keep_reverts( $run, AB_MCP_Sync_Schema::keep_until( self::now(), false, AB_MCP_Protected_Store::backup_days() ) );
+			if ( is_wp_error( $raised ) ) {
+				return $raised;
+			}
 		}
 		return self::transaction(
-			static function () use ( $run, $run_id ) {
-				$moved = self::set_state( $run_id, $run['state'], 'closed_checked', false, true );
-				if ( is_wp_error( $moved ) ) {
+			static function () use ( $run, $run_id, $steps, $pairs, $user_id, $revert ) {
+				$moved = self::unclear_begun( $run_id, $steps, $pairs, $user_id );
+				$moved = true === $moved ? self::set_state( $run_id, $run['state'], 'closed_checked', false, true ) : $moved;
+				if ( is_wp_error( $moved ) || ! $revert ) {
 					return $moved;
 				}
 				$closed = self::get( $run_id );
 				if ( ! is_array( $closed ) ) {
 					return is_wp_error( $closed ) ? $closed : self::unknown( $run_id );
 				}
-				$until = (int) $closed['keep_until'];
-				global $wpdb;
-				foreach ( (array) $run['plan']['reverts'] as $back ) {
-					if ( ! is_int( $back ) || $back < 1 ) {
-						continue;
-					}
-					// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- the table name is ours.
-					$done = $wpdb->query( $wpdb->prepare( 'UPDATE `' . AB_MCP_Sync_Schema::table( 'runs' ) . '` SET keep_until = %d WHERE run_id = %d AND keep_until <> 0 AND ( %d = 0 OR keep_until < %d )', $until, $back, $until, $until ) );
-					if ( false === $done || '' !== (string) $wpdb->last_error ) {
-						return self::db_error();
-					}
-				}
-				return true;
+				return self::keep_reverts( $run, (int) $closed['keep_until'] );
 			}
 		);
+	}
+
+	/**
+	 * Each run of the plan's reverts of a way back kept at least until
+	 * $until (close_admin()): its keep_until raised to $until only where its
+	 * own is smaller and not 0 (a new 0 makes it 0, kept as long as its row
+	 * is there); never lowered. The first write the database refuses is the
+	 * answer.
+	 *
+	 * @param array $run   The way back as read.
+	 * @param int   $until The keep_until of its close.
+	 * @return true|WP_Error
+	 */
+	private static function keep_reverts( array $run, $until ) {
+		global $wpdb;
+		foreach ( (array) $run['plan']['reverts'] as $back ) {
+			if ( ! is_int( $back ) || $back < 1 ) {
+				continue;
+			}
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- the table name is ours.
+			$done = $wpdb->query( $wpdb->prepare( 'UPDATE `' . AB_MCP_Sync_Schema::table( 'runs' ) . '` SET keep_until = %d WHERE run_id = %d AND keep_until <> 0 AND ( %d = 0 OR keep_until < %d )', $until, $back, $until, $until ) );
+			if ( false === $done || '' !== (string) $wpdb->last_error ) {
+				return self::db_error();
+			}
+		}
+		return true;
 	}
 
 	/**

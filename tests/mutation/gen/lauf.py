@@ -810,7 +810,7 @@ OLW_H1 = 'testWithoutTheEntranceAnInterruptedRunOfTheCodeIsClosedAsCheckedAndNot
 OLW_H2 = 'testWithoutTheEntranceAWayBackOfTheCodeThatStandsStillIsClosedAsCheckedWithEachStepAsItWas'
 OLW_H3 = 'testWithTheEntranceLoadedItsRefusalOfCheckedKeepsTheRunInterrupted'
 OLW_H4 = 'testAfterTheCloseWithoutTheEntranceTheBackupStaysUntilTheEntranceIsBack'
-ADMIN_HEAD = "\tprivate static function close_admin( array $run ) {\n\t\t$run_id = (int) $run['run_id'];\n"
+ADMIN_HEAD = "\tprivate static function close_admin( array $run, array $steps, array $pairs, $user_id ) {\n\t\t$run_id = (int) $run['run_id'];\n"
 e('olw-weiche-fehlercode', 'close_checked_on(): a refusal ab_mcp_sync_revert_code of a loaded entrance stops the close; the switch is the place, never the code of an error (MUT-1)', RU,
   "\t\t\tif ( is_wp_error( $code ) || is_wp_error( $pair ) ) {", "\t\t\tif ( ( is_wp_error( $code ) && 'ab_mcp_sync_revert_code' !== $code->get_error_code() ) || is_wp_error( $pair ) ) {", 'olw', OLW_H3)
 e('olw-marke-zu', 'close_admin(): the administrative close leaves the mark of the run open (MUT-2)', RU,
@@ -823,8 +823,8 @@ e('olw-ohne-platz', 'admin_close(): the place of the entrance taken, no administ
   "\t\tif ( AB_MCP_Sync_Revert::loaded() ) {", "\t\tif ( false ) {", 'olw', OLW_H2)
 e('olw-zusatz-ohne-entscheid', 'no_code(): «Close as checked» named only where the one decision says z1 or z2 for the run asked (MUT-6)', RV,
   "\t\tif ( in_array( $close, array( 'z1', 'z2' ), true ) ) {", "\t\tif ( true ) {", 'olw', OLW_H1)
-e('olw-ohne-hebung', 'close_admin(): the runs a way back of the type revert takes back are kept until the period of its close (MUT-7)', RU,
-  "\t\t\t\tforeach ( (array) $run['plan']['reverts'] as $back ) {", "\t\t\t\tforeach ( array() as $back ) {", 'olw', OLW_H4)
+e('olw-ohne-hebung', 'keep_reverts(): the runs a way back of the type revert takes back are kept until the period of its close, raised before the close and with it (MUT-7)', RU,
+  "\t\tforeach ( (array) $run['plan']['reverts'] as $back ) {", "\t\tforeach ( array() as $back ) {", 'olw', OLW_H4)
 e('olw-abdruck-ohne-rueckschritte', 'interruption_print(): the print holds the state of each step of the way back (MUT-8)', RU,
   "\t\t\t\t\t'reverts' => $reverts,\n", '', 'olw', OLW_H2)
 

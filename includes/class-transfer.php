@@ -621,7 +621,8 @@ final class AB_MCP_Transfer {
 	 * A run in the list: its state, its steps by state, how long its backups
 	 * are kept, M2, whether a person may abort it here or go on with it, and
 	 * the print of «Close as checked» for a way back of the code that stands
-	 * still (checked, else null).
+	 * still (checked, else null; such a way back is not gone on with here,
+	 * it has no entrance to go on with, Codex on 5.2).
 	 *
 	 * @param array           $run  The run.
 	 * @param array|null      $keep AB_MCP_Sync_Schema::backup_rows().
@@ -631,6 +632,11 @@ final class AB_MCP_Transfer {
 	public static function run_row( array $run, $keep, $now = null ) {
 		$steps = AB_MCP_Sync_Run::steps( (int) $run['run_id'] );
 		$steps = is_wp_error( $steps ) ? array() : $steps;
+		// «Close as checked» for a way back of the code that stands still
+		// without the entrance (z2 of AB_MCP_Sync_Run::admin_close(), for
+		// whoever began it): the print of the form, from the same reading;
+		// an interrupted run has its form above the list.
+		$checked = 'z2' === AB_MCP_Sync_Run::admin_close( $run, $steps ) ? AB_MCP_Sync_Run::interruption_print( $run, $steps ) : null;
 		return array(
 			'run_id'  => (int) $run['run_id'],
 			'type'    => (string) $run['type'],
@@ -643,13 +649,10 @@ final class AB_MCP_Transfer {
 			'm2'      => AB_MCP_Transfer_Moments::m2( $run, count( $steps ) ),
 			'abort'   => 'push' === $run['type'] && 'open' === $run['state'],
 			// Going on calls wp_site_revert, which needs the key (Codex round
-			// 2 of branch 12, B).
-			'go_on'   => 'revert' === $run['type'] && 'open' === $run['state'] && null === AB_MCP_Sync_Run::owner_refusal( $run ) && self::keyed(),
-			// «Close as checked» for a way back of the code that stands still
-			// without the entrance (z2 of AB_MCP_Sync_Run::admin_close(), for
-			// whoever began it): the print of the form, from the same reading;
-			// an interrupted run has its form above the list.
-			'checked' => 'z2' === AB_MCP_Sync_Run::admin_close( $run, $steps ) ? AB_MCP_Sync_Run::interruption_print( $run, $steps ) : null,
+			// 2 of branch 12, B); where «Close as checked» is offered for the
+			// way back, it is the one way (Codex on 5.2).
+			'go_on'   => null === $checked && 'revert' === $run['type'] && 'open' === $run['state'] && null === AB_MCP_Sync_Run::owner_refusal( $run ) && self::keyed(),
+			'checked' => $checked,
 		);
 	}
 
@@ -864,8 +867,9 @@ final class AB_MCP_Transfer {
 			return $admin;
 		}
 		if ( 'z2' === $admin ) {
-			/* translators: %d: run number. */
-			return new WP_Error( 'ab_mcp_sync_run_state', sprintf( __( 'Run %d is a way back of plugins or themes, and this installation of AlphaBridge has no way back for code (its entrance is not loaded): it is not aborted. Close it as checked on the page AlphaBridge → Staging («Close as checked»): nothing is swapped or put back, each of its steps stays as it is, and the steps it has not run can be taken back once the way back for code is here again; then the site takes a new run again.', 'alphabridge-mcp' ), (int) $run_id ) );
+			$days = self::kept_days();
+			/* translators: 1: run number, 2: days the backups are kept at least after the close. */
+			return new WP_Error( 'ab_mcp_sync_run_state', sprintf( _n( 'Run %1$d is a way back of plugins or themes, and this installation of AlphaBridge has no way back for code (its entrance is not loaded): it is not aborted. Close it as checked on the page AlphaBridge → Staging («Close as checked»): nothing is swapped or put back, each of its steps stays as it is, and the site takes a new run again. The backups of the run that wrote are kept at least %2$d day after that close. The steps the way back has not run can be taken back once the way back for code is here again, and only while those backups are still in the protected store: after that day the clean-up may remove them, and then nothing is left to put back.', 'Run %1$d is a way back of plugins or themes, and this installation of AlphaBridge has no way back for code (its entrance is not loaded): it is not aborted. Close it as checked on the page AlphaBridge → Staging («Close as checked»): nothing is swapped or put back, each of its steps stays as it is, and the site takes a new run again. The backups of the run that wrote are kept at least %2$d days after that close. The steps the way back has not run can be taken back once the way back for code is here again, and only while those backups are still in the protected store: after those days the clean-up may remove them, and then nothing is left to put back.', $days, 'alphabridge-mcp' ), (int) $run_id, $days ) );
 		}
 		if ( 'push' !== $run['type'] ) {
 			/* translators: %d: run number. */
@@ -905,11 +909,30 @@ final class AB_MCP_Transfer {
 			return sprintf( __( 'Run %d is closed as checked without the way back for code (its entrance is not loaded): nothing was swapped or put back. The mark of its swap, where it is still open, and its instruction stay in the protected store; put the old version back by hand where it should go. The pairs of its steps left begun are unclear until a person aligns them (wp_site_pairs), and the site takes a new run again.', 'alphabridge-mcp' ), (int) $run_id );
 		}
 		if ( 'z2' === ( $closed['admin'] ?? null ) ) {
-			/* translators: %d: run number. */
-			return sprintf( __( 'Run %d is closed as checked without the way back for code (its entrance is not loaded): nothing was swapped or put back, and each of its steps stays as it is. The steps of the way back it had not run can be taken back once the way back for code is here again (wp_site_revert action=plan for the run that wrote), and the site takes a new run again.', 'alphabridge-mcp' ), (int) $run_id );
+			$days = self::kept_days();
+			/* translators: 1: run number, 2: days the backups are kept at least after the close. */
+			return sprintf( _n( 'Run %1$d is closed as checked without the way back for code (its entrance is not loaded): nothing was swapped or put back, each of its steps stays as it is, and the site takes a new run again. The backups of the run that wrote are kept at least %2$d day after this close. The steps of the way back it had not run can be taken back once the way back for code is here again (wp_site_revert action=plan for the run that wrote), and only while those backups are still in the protected store: after that day the clean-up may remove them, and then nothing is left to put back.', 'Run %1$d is closed as checked without the way back for code (its entrance is not loaded): nothing was swapped or put back, each of its steps stays as it is, and the site takes a new run again. The backups of the run that wrote are kept at least %2$d days after this close. The steps of the way back it had not run can be taken back once the way back for code is here again (wp_site_revert action=plan for the run that wrote), and only while those backups are still in the protected store: after those days the clean-up may remove them, and then nothing is left to put back.', $days, 'alphabridge-mcp' ), (int) $run_id, $days );
 		}
 		/* translators: %d: run number. */
 		return sprintf( __( 'Run %d is closed as checked. Nothing was written; the pairs of its steps left begun are unclear until a person aligns them (wp_site_pairs), and the site takes a new run again.', 'alphabridge-mcp' ), (int) $run_id );
+	}
+
+	/**
+	 * The days a close as checked of a way back of the code that stands
+	 * still without the entrance (z2) keeps the backups of the run that
+	 * wrote at least, as the texts of abort() and close_checked() say it
+	 * (Codex on 5.2): the period of a close that does not qualify
+	 * (AB_MCP_Sync_Schema::keep_until(), UNQUALIFIED_DAYS or the days of the
+	 * filter where more), which the close stores for the run that wrote, or
+	 * raises it to (AB_MCP_Sync_Run::close_admin()). Where those days are
+	 * not known the close stores no period, the backups are kept as long as
+	 * the row of the run is there, and the least is said.
+	 *
+	 * @return int
+	 */
+	private static function kept_days() {
+		$keep = AB_MCP_Protected_Store::keep( 'backups' );
+		return null === $keep ? AB_MCP_Sync_Schema::UNQUALIFIED_DAYS : intdiv( (int) $keep, DAY_IN_SECONDS );
 	}
 
 	/**

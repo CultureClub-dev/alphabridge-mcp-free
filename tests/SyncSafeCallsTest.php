@@ -285,7 +285,7 @@ final class SyncSafeCallsTest extends TestCase {
 			'AB_MCP_Change_Lock::taken_over_at' => array( 2, 'time_of_day(): the time a lock left behind is taken over at, by the one rule of AB_MCP_Change_Lock (C1), from the value of its row as lock_since() read it, else from the clock; a calculation, no stored value read.' ),
 			'AB_MCP_Staging_Gate::connection' => array( 1, 'connection(): the connection of the call, which a run is bound to (decision 15).' ),
 			'get_option'                      => array( 1, 'lock_since(): the row of the lock of AB_MCP_Change_Lock, a time this plugin writes itself (decision 18); no value the takeover compares.' ),
-			'AB_MCP_Protected_Store::backup_days' => array( 1, 'set_state(): the days a close keeps its backups (the filter of Pro), stored as keep_until at the close (decision 20; A7).' ),
+			'AB_MCP_Protected_Store::backup_days' => array( 2, 'set_state(): the days a close keeps its backups (the filter of Pro), stored as keep_until at the close (decision 20; A7); close_admin(): the same days for the keep_until that close will store, to which the runs a way back takes back are raised before it is written (Codex on 5.2 of ohne-lizenz-wege, HOCH).' ),
 		),
 		'class-sync-guard.php'  => array(
 			'__' => array( 2, 'the refusals and errors the tools wp_site_* pass on, in the language of the site as they are made; the locale of the site and its bundled translation are read, no value the takeover compares or hashes; checked_before() alone reads a placeholder of a value not shown, and a credential it finds there hides that value in the answer, never a write (branch 13 text/z8, Codex rounds 1 and 2).' ),

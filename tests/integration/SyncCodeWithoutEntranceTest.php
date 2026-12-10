@@ -1080,6 +1080,110 @@ final class SyncCodeWithoutEntranceTest extends TestCase {
 		self::assertSame( $one['old'], self::snap( $one['target'] ), 'The old version is back at the target, byte for byte.' );
 	}
 
+	/**
+	 * What $fn gives while the database refuses each command that begins
+	 * with $start (sent to a table that is not there, its error not shown);
+	 * at least one such command was sent.
+	 */
+	private static function refusing( string $start, callable $fn ) {
+		global $wpdb;
+		$hits   = 0;
+		$refuse = static function ( $query ) use ( $start, &$hits ) {
+			if ( 0 !== strpos( (string) $query, $start ) ) {
+				return $query;
+			}
+			++$hits;
+			return 'UPDATE `ab_it_refused` SET refused = 1';
+		};
+		$quiet = $wpdb->suppress_errors( true );
+		add_filter( 'query', $refuse );
+		try {
+			$out = $fn();
+		} finally {
+			remove_filter( 'query', $refuse );
+			$wpdb->suppress_errors( $quiet );
+		}
+		self::assertGreaterThan( 0, $hits, 'The database was asked: ' . $start );
+		return $out;
+	}
+
+	/**
+	 * OLW-H5 (Codex on 5.2, HOCH: the backups kept longer before the close).
+	 * Prüft: run 1 swapped, closed 40 days ago, its period over; its way back
+	 * of the type revert open with its step planned (z2). The database
+	 * refuses the close of the way back (its UPDATE to closed_checked): the
+	 * page gets the error, the way back stays open with its step planned,
+	 * and run 1 is kept until the period of that close already, written
+	 * before the close and on its own. Its row offers «Close as checked»
+	 * only, not «Go on with the way back» (with the entrance loaded it
+	 * offers going on). Then the close goes through (closed_on_page()).
+	 * Sonst: a close seen before the raise, alone after a lost connection,
+	 * lets the clean-up take the backup of run 1.
+	 */
+	public function testWithoutTheEntranceTheRunsAWayBackTakesBackAreKeptLongerBeforeItIsClosed(): void {
+		$t        = time();
+		self::$at = $t - 40 * DAY_IN_SECONDS;
+		$one      = self::forward( true );
+		self::assertTrue( AB_MCP_Sync_Run::set_state( $one['run'], 'open', 'closed_done', true ) );
+		self::$at = $t;
+		$way      = self::made( 'revert', array( self::step_of( 1, $one['run'] ) ), array( $one['run'] ), array() );
+		self::assertLessThan( $t, (int) AB_MCP_Sync_Run::get( $one['run'] )['keep_until'], 'The period of run 1 is over.' );
+		$row   = self::row( AB_MCP_Transfer::view(), $way );
+		$steps = self::steps_of( $way );
+		$close = 'UPDATE `' . AB_MCP_Sync_Schema::table( 'runs' ) . "` SET `state` = 'closed_checked'";
+		self::refused(
+			self::refusing(
+				$close,
+				static function () use ( $way, $row ) {
+					return AB_MCP_Transfer::close_checked( $way, (string) $row['checked'], true );
+				}
+			),
+			'ab_mcp_sync_run_db'
+		);
+		self::assertSame( array( 'open', $steps ), array( AB_MCP_Sync_Run::get( $way )['state'], self::steps_of( $way ) ), 'The way back stays open, its step planned.' );
+		self::assertSame( AB_MCP_Sync_Schema::keep_until( $t, false, AB_MCP_Protected_Store::backup_days() ), (int) AB_MCP_Sync_Run::get( $one['run'] )['keep_until'], 'Run 1 is kept until the period of the close before the close is written.' );
+		self::assertSame( array( false, true ), array( $row['go_on'], is_string( $row['checked'] ) ), '«Close as checked» only.' );
+		self::trial( true );
+		self::assertSame( array( true, null ), array( self::row( AB_MCP_Transfer::view(), $way )['go_on'], self::row( AB_MCP_Transfer::view(), $way )['checked'] ), 'With the entrance going on.' );
+		self::trial( false );
+		self::closed_on_page( $way, array( $one['pair'] ) );
+	}
+
+	/**
+	 * OLW-H6 (Codex on 5.2, MITTEL: a write of the close that fails).
+	 * Prüft: the place of the entrance empty, a run of the code interrupted
+	 * on its write step (z1). The database refuses in turn the write of the
+	 * step to unclear, the write of its pair and the close of the run: each
+	 * time the page gets that error, the run stays interrupted, its step
+	 * begun and its pair active (what was written before the refused write
+	 * taken back with it). Then the close goes through (closed_on_page()).
+	 * Sonst: the run is reported closed as checked with a step left begun.
+	 */
+	public function testWithoutTheEntranceAWriteOfTheCloseTheDatabaseRefusesLeavesTheRunAsItWas(): void {
+		self::$at = time();
+		$run      = self::forward( false );
+		$print    = (string) AB_MCP_Transfer::view()['interrupted']['print'];
+		$steps    = self::steps_of( $run['run'] );
+		$writes   = array(
+			'UPDATE `' . AB_MCP_Sync_Schema::table( 'steps' ) . '` SET' => 'ab_mcp_sync_run_db',
+			'UPDATE ' . AB_MCP_Sync_Schema::table( 'pairs' ) . ' SET'   => 'ab_mcp_staging_db_error',
+			'UPDATE `' . AB_MCP_Sync_Schema::table( 'runs' ) . "` SET `state` = 'closed_checked'" => 'ab_mcp_sync_run_db',
+		);
+		foreach ( $writes as $start => $code ) {
+			self::refused(
+				self::refusing(
+					$start,
+					static function () use ( $run, $print ) {
+						return AB_MCP_Transfer::close_checked( $run['run'], $print, true );
+					}
+				),
+				$code
+			);
+			self::assertSame( array( 'interrupted', $steps, 'active' ), array( AB_MCP_Sync_Run::get( $run['run'] )['state'], self::steps_of( $run['run'] ), AB_MCP_Sync_Pairs::get( $run['pair'] )['state'] ), "Refused at $start: nothing written." );
+		}
+		self::closed_on_page( $run['run'], array( $run['pair'] ) );
+	}
+
 	/** wp_site_revert action=plan, then its confirmation: the answer of the begin. */
 	private static function revert( int $run_id ): array {
 		$preview = self::revert_plan( $run_id );

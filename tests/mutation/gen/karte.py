@@ -347,10 +347,10 @@ e('discard-row-condition', 'discard_row(): one row deleted, else changed', PR,
   "\t\treturn 1 === (int) $done ? true : self::changed();\n\t}\n\n\t/**\n\t * The rows of a page",
   "\t\treturn true;\n\t}\n\n\t/**\n\t * The rows of a page", 'it', IT_ROW_PRINT)
 e('row-go-on', 'run_row(): go on with an open run of the way back of this person, with the key', TR,
-  "\t\t\t'go_on'   => 'revert' === $run['type'] && 'open' === $run['state'] && null === AB_MCP_Sync_Run::owner_refusal( $run ) && self::keyed(),",
-  "\t\t\t'go_on'   => 'revert' === $run['type'] && 'open' === $run['state'] && null === AB_MCP_Sync_Run::owner_refusal( $run ),", 'it', IT_GO_ON_KEY)
+  "\t\t\t'go_on'   => null === $checked && 'revert' === $run['type'] && 'open' === $run['state'] && null === AB_MCP_Sync_Run::owner_refusal( $run ) && self::keyed(),",
+  "\t\t\t'go_on'   => null === $checked && 'revert' === $run['type'] && 'open' === $run['state'] && null === AB_MCP_Sync_Run::owner_refusal( $run ),", 'it', IT_GO_ON_KEY)
 e('row-go-on-any', 'run_row(): go on only with an open run of the way back', TR,
-  "\t\t\t'go_on'   => 'revert' === $run['type'] && 'open' === $run['state'] && null === AB_MCP_Sync_Run::owner_refusal( $run ) && self::keyed(),",
+  "\t\t\t'go_on'   => null === $checked && 'revert' === $run['type'] && 'open' === $run['state'] && null === AB_MCP_Sync_Run::owner_refusal( $run ) && self::keyed(),",
   "\t\t\t'go_on'   => false,", 'it', IT_NORMAL)
 e('next-without-key', 'run_status(): without the key no way that needs it', TR,
   "\t\tif ( ! self::keyed() ) {\n\t\t\t// The ways of the tools need the key", "\t\tif ( false ) {\n\t\t\t// The ways of the tools need the key", 'it', IT_GO_ON_KEY)

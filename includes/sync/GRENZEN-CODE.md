@@ -889,9 +889,13 @@ stehen wortgleich in `includes/sync/GRENZEN-CODE.md` von Pro; die übrigen bleib
     `planned`), über «Close as checked» administrativ (`AB_MCP_Sync_Run::admin_close()`, `close_admin()`): kein Tausch,
     kein Rücktausch, kein Aufruf des Eingangs oder der Ablage; eine offene Marke und ihre Anleitung bleiben, jeder
     Schritt bleibt, wie er ist (nur ein `begun` wird `unclear`). Die Weiche ist der leere Platz (`loaded()`), nie der
-    Fehlercode. Beim Typ revert hebt derselbe Schluss in einer Transaktion die `keep_until` der Läufe aus
-    `plan['reverts']` auf seine eigene (nie senken), damit die Sicherungen von R1 nach dem Schluss mindestens so lange
-    bleiben; mit einer Verlängerung plant der Rückweg von R1 die geplanten Schritte wieder (`takes_back()`). Mit
+    Fehlercode. Beim Typ revert hebt der Schluss zuerst, für sich und vor jedem anderen Schreiben, die `keep_until`
+    der Läufe aus `plan['reverts']` auf die Frist, die er speichern wird (nie senken; `keep_reverts()`), dann schreibt
+    er in einer Transaktion Schritte, Paare und den Schluss und hebt dort noch einmal auf die zurückgelesene eigene
+    (Codex zu 5.2, HOCH: so lässt jeder Teilausgang, auch ein allein wiederholtes Schliess-UPDATE nach einem
+    Verbindungsabbruch, die Sicherungen von R1 länger, nie kürzer geschützt). Ein Schreibfehler in der Transaktion ist
+    die Antwort, nichts davon bleibt, der Lauf bleibt offen (MITTEL). Mit einer Verlängerung plant der Rückweg von R1
+    die geplanten Schritte wieder (`takes_back()`), solange seine Sicherungen noch in der Ablage sind. Mit
     geladenem Eingang bleibt es beim Weg (a) mit dem Eingang (Pro kann dort seine Marke schliessen und danach doch
     ablehnen; dazu gibt Free keine Zusage).
   - Die Marke des Tauschs findet der Rückweg über die Liste der Marken (Lauf und Schritt). Ist sie weg (ihr Ordner
