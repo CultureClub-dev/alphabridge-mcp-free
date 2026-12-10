@@ -222,6 +222,11 @@ AlphaBridge MCP sends no telemetry and calls no outside service on its own. Four
 
 == Changelog ==
 
+= 4.20.0 =
+* **Close a stuck run of plugins or themes as checked.** Where the way back for code is not loaded (without AlphaBridge MCP Pro, or with Pro without a valid licence), an interrupted run of plugins or themes, or a way back of one that stands still, held every further takeover until the licence was renewed. «Close as checked» on AlphaBridge → Staging now closes it: nothing is swapped or put back, each step stays as it is, the mark of an open swap and its instruction stay in the protected store, and the site takes a new run again.
+* **Only ways that go.** For a run with kinds this installation does not write, or a run of plugins or themes without the way back for code, the page and the tools of the takeover name only what can be done there, such as closing it as checked or putting the old version back by hand, and no longer point to a plan that would be refused.
+* **How long the backups stay.** Before «Abort» or «Close as checked», and after the close, the page says how long the backups for the way back of the run are kept. A close without the way back for code keeps the backups of the runs it takes back at least that long and never shortens their period.
+
 = 4.19.0 =
 * **AlphaBridge MCP Pro writes its own kinds.** In a takeover from a staging site the free plugin writes posts and pages with their fields and meta, and media with their files. Terms, templates, template parts, global styles, navigations and reusable blocks, menus, widget areas, Additional CSS and core options are written by AlphaBridge MCP Pro, which registers its writers on the action `ab_mcp_sync_writers`; the free plugin no longer carries writers for them.
 * **Update Pro along with it.** Under an AlphaBridge MCP Pro from before this version, Pro's tools stay, and `wp_site_push` holds the objects of Pro's kinds as locked until AlphaBridge MCP Pro 4.19.0 or later is active with a valid licence.
@@ -537,6 +542,9 @@ AlphaBridge MCP sends no telemetry and calls no outside service on its own. Four
 * Initial development line: MCP endpoint, token auth, tool groups, security hardening (SSRF guards, path traversal guards, capability checks, rate limiting, audit log), 26 bundled translations.
 
 == Upgrade Notice ==
+
+= 4.20.0 =
+A stuck run of plugins or themes no longer holds every takeover without the way back for code (no Pro or no valid licence): close it as checked on AlphaBridge → Staging. The page and the tools name only ways that go, and how long the close keeps the backups.
 
 = 4.19.0 =
 Pro now takes over terms, templates, menus, widgets, Additional CSS and core options; the free plugin takes over posts, pages and media. Update Pro along with it: under an older Pro its tools stay, but wp_site_push holds its kinds as locked until Pro 4.19.0 or later is active with a valid licence.
