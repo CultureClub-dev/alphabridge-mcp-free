@@ -3488,12 +3488,13 @@ final class AB_MCP_Sync_Engine {
 	 * swap, the way back led on), and a step that failed leaves its pair as
 	 * it was (G2, the steering 16.11. 23:26).
 	 *
-	 * @param array $run The run as closed.
+	 * @param array $run       The run as closed.
+	 * @param bool  $kept_only Only the sentences of its steps closed without their writer, which stay open (the page, AB_MCP_Transfer::go_on()).
 	 * @return string
 	 */
-	private static function closed_note( array $run ) {
+	public static function closed_note( array $run, $kept_only = false ) {
 		if ( 'closed_reverted' === $run['state'] ) {
-			return __( 'Every step of the way back ran and went back whole; the run is closed as reverted.', 'alphabridge-mcp' );
+			return $kept_only ? '' : __( 'Every step of the way back ran and went back whole; the run is closed as reverted.', 'alphabridge-mcp' );
 		}
 		$stayed = array();
 		$kept   = array();
@@ -3515,6 +3516,9 @@ final class AB_MCP_Sync_Engine {
 			if ( is_array( $step['result'] ) && isset( $step['result']['rest'] ) ) {
 				++$rests;
 			}
+		}
+		if ( $kept_only ) {
+			return implode( ' ', $kept );
 		}
 		$out = array( __( 'Every step of the way back ran; the run is closed with findings.', 'alphabridge-mcp' ) );
 		$out = array_merge( $out, array() === $stayed && array() === $kept ? array( __( 'No step of the way back stayed as it is.', 'alphabridge-mcp' ) ) : array_merge( $stayed, $kept ) );

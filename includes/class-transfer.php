@@ -912,7 +912,8 @@ final class AB_MCP_Transfer {
 	 * account over wp-admin): action=next of the tool until it is closed, at
 	 * most NEXT_CALLS calls. A way back that left steps out closes with
 	 * findings, and the sentence ends with the steps it left out and the
-	 * way on (AB_MCP_Sync_Engine::left_out_note(); T4-9, P1 of the steering).
+	 * way on (AB_MCP_Sync_Engine::left_out_note(); T4-9, P1 of the steering),
+	 * after those it closed without their writer, open (closed_note()).
 	 *
 	 * @param int $run_id The run of the way back.
 	 * @return string|WP_Error
@@ -944,7 +945,7 @@ final class AB_MCP_Transfer {
 			return sprintf( __( 'Taken back (run %d of the way back): the pair is as it was before the run.', 'alphabridge-mcp' ), (int) $run_id );
 		}
 		$closed = AB_MCP_Sync_Run::get( (int) $run_id );
-		$open   = is_array( $closed ) ? AB_MCP_Sync_Engine::left_out_note( $closed ) : '';
+		$open   = is_array( $closed ) ? trim( AB_MCP_Sync_Engine::closed_note( $closed, true ) . ' ' . AB_MCP_Sync_Engine::left_out_note( $closed ) ) : '';
 		if ( $rests > 0 ) {
 			/* translators: 1: run number of the way back, 2: objects left as a rest. */
 			return sprintf( _n( 'The way back (run %1$d) is closed with findings: %2$d object the run made stays as a rest; remove it by hand in wp-admin where it should go. Its steps below say what was left and why.', 'The way back (run %1$d) is closed with findings: %2$d objects the run made stay as a rest; remove them by hand in wp-admin where they should go. Its steps below say what was left and why.', $rests, 'alphabridge-mcp' ), (int) $run_id, $rests ) . ( '' === $open ? '' : ' ' . $open );
