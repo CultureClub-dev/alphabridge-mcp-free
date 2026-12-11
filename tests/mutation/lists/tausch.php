@@ -30,6 +30,7 @@ $st = 'includes/sync/class-sync-code-stage.php';
 $ps = 'includes/class-protected-store.php';
 $rv = 'includes/sync/class-sync-revert.php';
 $ru = 'includes/sync/class-sync-run.php';
+$fk = 'includes/sync/class-sync-file-kind.php';
 
 return array(
 	array(
@@ -99,19 +100,73 @@ return array(
 		'id'      => 'tausch/unit-new-create',
 		'clause'  => 'unit_new(): a plugin or theme only on staging is made here by the swap (F5)',
 		'file'    => $de,
-		'search'  => "\t\treturn in_array( \$kind, self::SWAPPED, true ) ? 'create' : 'locked';",
+		'search'  => "\t\treturn in_array( \$kind, self::SWAPPED, true ) || in_array( \$kind, self::FILES, true ) ? 'create' : 'locked';",
 		'replace' => "\t\treturn 'locked';",
 		'run'     => $unit( 'SyncEnvTest', 'testAUnitOnOneSideOnly' ),
 		'expect'  => '/testAUnitOnOneSideOnly/',
 	),
 	array(
 		'id'      => 'tausch/unit-new-swapped-only',
-		'clause'  => 'unit_new(): a unit of another kind only on staging stays locked',
+		'clause'  => 'unit_new(): a unit of another kind (a font) only on staging stays locked',
 		'file'    => $de,
-		'search'  => "\t\treturn in_array( \$kind, self::SWAPPED, true ) ? 'create' : 'locked';",
+		'search'  => "\t\treturn in_array( \$kind, self::SWAPPED, true ) || in_array( \$kind, self::FILES, true ) ? 'create' : 'locked';",
 		'replace' => "\t\treturn 'create';",
 		'run'     => $unit( 'SyncEnvTest', 'testAUnitOnOneSideOnly' ),
 		'expect'  => '/testAUnitOnOneSideOnly/',
+	),
+	array(
+		'id'      => 'tausch/files-new',
+		'clause'  => 'unit_new(): a file of the site only on staging is made here as well (FILES)',
+		'file'    => $de,
+		'search'  => "\t\treturn in_array( \$kind, self::SWAPPED, true ) || in_array( \$kind, self::FILES, true ) ? 'create' : 'locked';",
+		'replace' => "\t\treturn in_array( \$kind, self::SWAPPED, true ) ? 'create' : 'locked';",
+		'run'     => $unit( 'SyncEnvTest', 'testAUnitOnOneSideOnly' ),
+		'expect'  => '/testAUnitOnOneSideOnly/',
+	),
+	array(
+		'id'      => 'tausch/files-takes',
+		'clause'  => 'unit_way(): a file of the site changed on staging and unchanged here is taken over (FILES)',
+		'file'    => $de,
+		'search'  => "\t\t\$swapped = in_array( \$kind, self::SWAPPED, true ) || in_array( \$kind, self::FILES, true );",
+		'replace' => "\t\t\$swapped = in_array( \$kind, self::SWAPPED, true );",
+		'run'     => $unit( 'SyncEnvTest', 'testAFileOfTheSiteIsOfferedChangedMadeOrLockedAndOneOnlyHereIsKept' ),
+		'expect'  => '/testAFileOfTheSiteIsOfferedChangedMadeOrLockedAndOneOnlyHereIsKept/',
+	),
+	array(
+		'id'      => 'tausch/files-gone',
+		'clause'  => 'unit_gone(): a file of the site removed on staging and unchanged here is removed as well (FILES)',
+		'file'    => $de,
+		'search'  => "\t\treturn in_array( \$kind, self::SWAPPED, true ) || in_array( \$kind, self::FILES, true ) ? 'remove' : 'locked';",
+		'replace' => "\t\treturn in_array( \$kind, self::SWAPPED, true ) ? 'remove' : 'locked';",
+		'run'     => $unit( 'SyncEnvTest', 'testAUnitRemovedOnStagingAndUnchangedHereIsOfferedForRemovalAndOneOnlyHereNever' ),
+		'expect'  => '/testAUnitRemovedOnStagingAndUnchangedHereIsOfferedForRemovalAndOneOnlyHereNever/',
+	),
+	array(
+		'id'      => 'tausch/files-only-live-keep',
+		'clause'  => 'unit_item(): a unit only on this site without a pair is kept, never made or touched (G1)',
+		'file'    => $de,
+		'search'  => "\t\t\t\t\$entry['action'] = null === \$s ? 'keep' : self::unit_new( \$kind );",
+		'replace' => "\t\t\t\t\$entry['action'] = self::unit_new( \$kind );",
+		'run'     => $unit( 'SyncEnvTest', 'testAFileOfTheSiteIsOfferedChangedMadeOrLockedAndOneOnlyHereIsKept' ),
+		'expect'  => '/testAFileOfTheSiteIsOfferedChangedMadeOrLockedAndOneOnlyHereIsKept/',
+	),
+	array(
+		'id'      => 'tausch/files-type-rule',
+		'clause'  => 'unit_entry(): a name the type rule refuses is locked with its way where a takeover would write (L2)',
+		'file'    => $de,
+		'search'  => "\t\tif ( in_array( \$entry['subtype'], self::FILES, true ) && in_array( \$entry['result'], self::FILE_RULED, true ) ) {",
+		'replace' => "\t\tif ( false ) {",
+		'run'     => $unit( 'SyncEnvTest', 'testTheTypeRuleByNameLocksCodeInTheUploadsWithItsWay' ),
+		'expect'  => '/testTheTypeRuleByNameLocksCodeInTheUploadsWithItsWay/',
+	),
+	array(
+		'id'      => 'tausch/files-php-in',
+		'clause'  => 'admit(): an extension PHP runs in any part of the name of a file of the uploads is refused, x.php.jpg as well (G2)',
+		'file'    => $fk,
+		'search'  => 'in_array( $name, self::SERVER_FILES, true ) || self::php_in( $name ) )',
+		'replace' => 'in_array( $name, self::SERVER_FILES, true ) )',
+		'run'     => $unit( 'SyncEnvTest', 'testTheTypeRuleByNameLocksCodeInTheUploadsWithItsWay' ),
+		'expect'  => '/testTheTypeRuleByNameLocksCodeInTheUploadsWithItsWay/',
 	),
 	array(
 		'id'      => 'tausch/z30-unit-no-content-step',

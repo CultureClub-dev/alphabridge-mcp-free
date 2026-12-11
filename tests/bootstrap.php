@@ -481,6 +481,87 @@ function current_user_can( $cap, ...$args ) {
 	return is_callable( $decide ) ? (bool) $decide( (string) $cap, $args ) : false;
 }
 
+/**
+ * The types of files of WordPress (wp-includes/functions.php), a part of its
+ * list with its keys as WordPress writes them: those the tests of the type
+ * rule of the files of the site name (Z8b branch 7, AB_MCP_Sync_File_Kind).
+ */
+function wp_get_mime_types() {
+	return array(
+		'jpg|jpeg|jpe'       => 'image/jpeg',
+		'gif'                => 'image/gif',
+		'png'                => 'image/png',
+		'webp'               => 'image/webp',
+		'txt|asc|c|cc|h|srt' => 'text/plain',
+		'csv'                => 'text/csv',
+		'htm|html'           => 'text/html',
+		'js'                 => 'application/javascript',
+		'pdf'                => 'application/pdf',
+		'swf'                => 'application/x-shockwave-flash',
+		'exe'                => 'application/x-msdownload',
+		'zip'                => 'application/zip',
+		'mp4|m4v'            => 'video/mp4',
+	);
+}
+
+/**
+ * As WordPress: without swf and exe, html and js only for an account with
+ * unfiltered_html (WordPress asks user_can() of the account it is given,
+ * here the current one, the only account the code gives), then the filter
+ * upload_mimes. unfiltered_upload is never asked here, as in WordPress.
+ */
+function get_allowed_mime_types( $user = null ) {
+	$t = wp_get_mime_types();
+	unset( $t['swf'], $t['exe'] );
+	if ( ! current_user_can( 'unfiltered_html' ) ) {
+		unset( $t['htm|html'], $t['js'] );
+	}
+	return apply_filters( 'upload_mimes', $t, $user );
+}
+
+/** As WordPress: the type by the end of the name, each key a pattern of endings. */
+function wp_check_filetype( $filename, $mimes = null ) {
+	if ( empty( $mimes ) ) {
+		$mimes = get_allowed_mime_types();
+	}
+	$type = false;
+	$ext  = false;
+	foreach ( $mimes as $ext_preg => $mime_match ) {
+		if ( preg_match( '!\.(' . $ext_preg . ')$!i', (string) $filename, $ext_matches ) ) {
+			$type = $mime_match;
+			$ext  = $ext_matches[1];
+			break;
+		}
+	}
+	return compact( 'ext', 'type' );
+}
+
+/**
+ * WordPress's check by the content, its last rule only: where the file is
+ * there and its type by its content (fileinfo) is not the type of its name,
+ * neither type nor ending; then the type must be one the account may upload.
+ * The exceptions of WordPress (images renamed, text/plain, csv, rtf, binary
+ * types) are left out: no test names one.
+ */
+function wp_check_filetype_and_ext( $file, $filename, $mimes = null ) {
+	$check           = wp_check_filetype( $filename, $mimes );
+	$ext             = $check['ext'];
+	$type            = $check['type'];
+	$proper_filename = false;
+	if ( $type && is_file( (string) $file ) ) {
+		$real = ( new finfo( FILEINFO_MIME_TYPE ) )->file( (string) $file );
+		if ( $real !== $type ) {
+			$type = false;
+			$ext  = false;
+		}
+	}
+	if ( $type && ! in_array( $type, get_allowed_mime_types(), true ) ) {
+		$type = false;
+		$ext  = false;
+	}
+	return compact( 'ext', 'type', 'proper_filename' );
+}
+
 function is_multisite() {
 	return (bool) $GLOBALS['ab_test_multisite'];
 }

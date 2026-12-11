@@ -20,7 +20,8 @@ ST = 'includes/sync/class-sync-code-stage.php'
 PS = 'includes/class-protected-store.php'
 RV = 'includes/sync/class-sync-revert.php'
 RU = 'includes/sync/class-sync-run.php'
-VAR = {DE: '$de', PU: '$pu', EN: '$en', ST: '$st', PS: '$ps', RV: '$rv', RU: '$ru'}
+FK = 'includes/sync/class-sync-file-kind.php'
+VAR = {DE: '$de', PU: '$pu', EN: '$en', ST: '$st', PS: '$ps', RV: '$rv', RU: '$ru', FK: '$fk'}
 CLASSES = {'kind': ('unit', 'SyncCodeKindTest'), 'env': ('unit', 'SyncEnvTest'), 'run': ('unit', 'SyncRunTest'),
            'ops': ('unit', 'SyncCodeOpsTest'), 'coderun': ('it', 'SyncCodeRunTest'), 'store': ('it', 'ProtectedStoreTest'),
            'storeunit': ('unit', 'ProtectedStoreTest'), 'guard': ('unit', 'StoreRemoverGuardTest'), 'swapunit': ('unit', 'SyncCodeSwapTest'),
@@ -56,10 +57,27 @@ e('unit-takes-no-lock', 'unit_way(): what the swap takes over carries no lock of
   "( ! $takes && in_array( $entry['result'], array( 'changed_on_staging', 'conflict' ), true ) )", "( in_array( $entry['result'], array( 'changed_on_staging', 'conflict' ), true ) )", 'env', PARTS)
 e('unit-differs-no-stage', 'unit_way(): a plugin or theme that differs without a pair waits for its pair, with no lock of a stage', DE,
   "\t\t$waits = null === $switch && ( $swapped ? (", "\t\t$waits = null === $switch && ( false ? (", 'env', DIFFERS)
+UNIT_NEW = "\t\treturn in_array( $kind, self::SWAPPED, true ) || in_array( $kind, self::FILES, true ) ? 'create' : 'locked';"
 e('unit-new-create', 'unit_new(): a plugin or theme only on staging is made here by the swap (F5)', DE,
-  "\t\treturn in_array( $kind, self::SWAPPED, true ) ? 'create' : 'locked';", "\t\treturn 'locked';", 'env', ONE)
-e('unit-new-swapped-only', 'unit_new(): a unit of another kind only on staging stays locked', DE,
-  "\t\treturn in_array( $kind, self::SWAPPED, true ) ? 'create' : 'locked';", "\t\treturn 'create';", 'env', ONE)
+  UNIT_NEW, "\t\treturn 'locked';", 'env', ONE)
+e('unit-new-swapped-only', 'unit_new(): a unit of another kind (a font) only on staging stays locked', DE,
+  UNIT_NEW, "\t\treturn 'create';", 'env', ONE)
+
+# ------------------------------------------- the report: the files of the site (Z8b branch 7, F2)
+FILES1 = 'testAFileOfTheSiteIsOfferedChangedMadeOrLockedAndOneOnlyHereIsKept'
+RULE = 'testTheTypeRuleByNameLocksCodeInTheUploadsWithItsWay'
+e('files-new', 'unit_new(): a file of the site only on staging is made here as well (FILES)', DE,
+  UNIT_NEW, "\t\treturn in_array( $kind, self::SWAPPED, true ) ? 'create' : 'locked';", 'env', ONE)
+e('files-takes', 'unit_way(): a file of the site changed on staging and unchanged here is taken over (FILES)', DE,
+  "\t\t$swapped = in_array( $kind, self::SWAPPED, true ) || in_array( $kind, self::FILES, true );", "\t\t$swapped = in_array( $kind, self::SWAPPED, true );", 'env', FILES1)
+e('files-gone', 'unit_gone(): a file of the site removed on staging and unchanged here is removed as well (FILES)', DE,
+  "\t\treturn in_array( $kind, self::SWAPPED, true ) || in_array( $kind, self::FILES, true ) ? 'remove' : 'locked';", "\t\treturn in_array( $kind, self::SWAPPED, true ) ? 'remove' : 'locked';", 'env', 'testAUnitRemovedOnStagingAndUnchangedHereIsOfferedForRemovalAndOneOnlyHereNever')
+e('files-only-live-keep', 'unit_item(): a unit only on this site without a pair is kept, never made or touched (G1)', DE,
+  "\t\t\t\t$entry['action'] = null === $s ? 'keep' : self::unit_new( $kind );", "\t\t\t\t$entry['action'] = self::unit_new( $kind );", 'env', FILES1)
+e('files-type-rule', 'unit_entry(): a name the type rule refuses is locked with its way where a takeover would write (L2)', DE,
+  "\t\tif ( in_array( $entry['subtype'], self::FILES, true ) && in_array( $entry['result'], self::FILE_RULED, true ) ) {", "\t\tif ( false ) {", 'env', RULE)
+e('files-php-in', 'admit(): an extension PHP runs in any part of the name of a file of the uploads is refused, x.php.jpg as well (G2)', FK,
+  "in_array( $name, self::SERVER_FILES, true ) || self::php_in( $name ) )", "in_array( $name, self::SERVER_FILES, true ) )", 'env', RULE)
 
 # ------------------------------------------- the plan: a unit of code is no step of the contents (E19, Z30)
 VERDICT = 'testWhichEntryOfAReportIsAStepLockedOrNothing'

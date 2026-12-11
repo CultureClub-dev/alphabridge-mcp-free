@@ -574,7 +574,9 @@ final class SyncEnvTest extends TestCase {
 		self::assertSame( array(), array_intersect( array( 'held', 'hash', 'sha256', 'mtime' ), array_keys( $e['staging'] ) ), 'No held in a side, no hash.' );
 		self::assertSame( 3, $e['staging']['bytes'] );
 		$e = self::one( $held, self::held_mu( $name, 'b' ) );
-		self::assertSame( array( 'differs', 'locked' ), array( $e['result'], $e['action'] ), 'Its file compared by its SHA-256 still.' );
+		// Its action as of any must-use file without a pair: none since Z8b
+		// branch 7 (FILES, F2), locked by its kind before.
+		self::assertSame( array( 'differs', 'none' ), array( $e['result'], $e['action'] ), 'Its file compared by its SHA-256 still.' );
 
 		// One site holds it by its rules, the other not: one entry, by its SHA-256.
 		$plain = array( 'ref' => $name ) + $held;
@@ -1034,8 +1036,11 @@ final class SyncEnvTest extends TestCase {
 		$e = self::one( self::unit( 'theme', 't' ), null );
 		self::assertSame( array( 'only_staging', 'create' ), array( $e['result'], $e['action'] ), 'A theme as well.' );
 		$e = self::one( self::file_unit( 'mu_plugin', 'a.php' ), null );
+		self::assertSame( array( 'only_staging', 'create' ), array( $e['result'], $e['action'] ), 'Z8b branch 7: a must-use file only the staging site has is made here as well (FILES, F2).' );
+		self::assertArrayNotHasKey( 'locks', $e );
+		$e = self::one( self::file_unit( 'font', 'inter/inter.woff2' ), null );
 		self::assertSame( array( 'only_staging', 'locked' ), array( $e['result'], $e['action'] ), 'No other kind of unit is made in this version.' );
-		self::assertSame( array( 'env:mu_plugin', 'Z8b' ), self::lock_of( $e ) );
+		self::assertSame( array( 'env:fonts', 'Z8b' ), self::lock_of( $e ) );
 		$e = self::one( null, self::plugin( '2.0' ) );
 		self::assertSame( array( 'only_live', 'keep', null ), array( $e['result'], $e['action'], $e['staging'] ) );
 		self::assertArrayNotHasKey( 'locks', $e );
@@ -1456,12 +1461,18 @@ final class SyncEnvTest extends TestCase {
 		$e = AB_MCP_Sync_Env::compare( array( self::plugin( '2.1', true, 'b' ), self::whole() ), array( self::plugin( '2.0', false ), self::whole() ), array( $conflict ) )['entries'][0];
 		self::assertSame( array( 'files' => 'changed_on_staging', 'activation' => 'conflict' ), $e['parts'] );
 		self::assertSame( array( 'conflict', 'locked', array( 'env:plugin', 'Z8b' ) ), array( $e['result'], $e['action'], self::lock_of( $e ) ) );
-		// A unit of another kind whose files changed on staging: no step of
-		// this version writes it, it waits with the lock of its kind.
+		// A must-use file whose files changed on staging: taken over as a
+		// plugin is since Z8b branch 7 (FILES, F2); a file of the font
+		// library, a kind no step of this version writes, waits with the
+		// lock of its kind.
 		$mu = array( 'id' => 8, 'kind' => 'mu_plugin', 'staging_ref' => 'a.php', 'live_ref' => 'a.php', 'base_live' => str_repeat( 'b', 64 ), 'base_staging' => str_repeat( 'b', 64 ), 'base_extra' => null ) + $pair;
 		$e  = AB_MCP_Sync_Env::compare( array( self::file_unit( 'mu_plugin', 'a.php', 'c' ), self::whole() ), array( self::file_unit( 'mu_plugin', 'a.php' ), self::whole() ), array( $mu ) )['entries'][0];
 		self::assertSame( array( 'files' => 'changed_on_staging' ), $e['parts'] );
-		self::assertSame( array( 'changed_on_staging', 'locked', array( 'env:mu_plugin', 'Z8b' ) ), array( $e['result'], $e['action'], self::lock_of( $e ) ) );
+		self::assertSame( array( 'changed_on_staging', 'take_over' ), array( $e['result'], $e['action'] ) );
+		self::assertArrayNotHasKey( 'locks', $e );
+		$font = array( 'kind' => 'font', 'staging_ref' => 'inter/inter.woff2', 'live_ref' => 'inter/inter.woff2' ) + $mu;
+		$e    = AB_MCP_Sync_Env::compare( array( self::file_unit( 'font', 'inter/inter.woff2', 'c' ), self::whole() ), array( self::file_unit( 'font', 'inter/inter.woff2' ), self::whole() ), array( $font ) )['entries'][0];
+		self::assertSame( array( 'changed_on_staging', 'locked', array( 'env:fonts', 'Z8b' ) ), array( $e['result'], $e['action'], self::lock_of( $e ) ) );
 		// A theme has its files only: changed on staging, taken over.
 		$theme = array( 'id' => 9, 'kind' => 'theme', 'staging_ref' => 't', 'live_ref' => 't', 'base_extra' => null ) + $pair;
 		$e     = AB_MCP_Sync_Env::compare( array( self::unit( 'theme', 't', array( 'hash' => str_repeat( 'b', 64 ) ) ), self::whole() ), array( self::unit( 'theme', 't' ), self::whole() ), array( $theme ) )['entries'][0];
@@ -1640,7 +1651,11 @@ final class SyncEnvTest extends TestCase {
 		self::assertSame( array( 'deleted_on_staging', 'keep' ), array( $e['result'], $e['action'] ), 'Its files kept apart by a person, unchanged here: kept, never removed.' );
 		$mu = array( 'id' => 8, 'kind' => 'mu_plugin', 'staging_ref' => 'a.php', 'live_ref' => 'a.php', 'base_live' => str_repeat( 'b', 64 ), 'base_staging' => str_repeat( 'b', 64 ), 'base_extra' => null ) + self::shop_pair();
 		$e  = self::judged( array(), array( self::file_unit( 'mu_plugin', 'a.php' ) ), array( $mu ) )['mu_plugin:a.php'];
-		self::assertSame( array( 'deleted_on_staging', 'locked', array( 'env:mu_plugin', 'Z8b' ) ), array( $e['result'], $e['action'], self::lock_of( $e ) ), 'No other kind is removed.' );
+		self::assertSame( array( 'deleted_on_staging', 'remove' ), array( $e['result'], $e['action'] ), 'Z8b branch 7: a must-use file is removed as well (FILES, F2).' );
+		self::assertArrayNotHasKey( 'locks', $e );
+		$font = array( 'kind' => 'font', 'staging_ref' => 'inter/inter.woff2', 'live_ref' => 'inter/inter.woff2' ) + $mu;
+		$e    = self::judged( array(), array( self::file_unit( 'font', 'inter/inter.woff2' ) ), array( $font ) )['font:inter/inter.woff2'];
+		self::assertSame( array( 'deleted_on_staging', 'locked', array( 'env:fonts', 'Z8b' ) ), array( $e['result'], $e['action'], self::lock_of( $e ) ), 'No other kind is removed.' );
 		foreach ( array( 'without a pair' => array(), 'its pair unclear' => array( array( 'state' => 'unclear' ) + self::shop_pair() ) ) as $case => $pairs ) {
 			$e = self::judged( array(), array( self::plugin( '2.0' ) ), $pairs )['plugin:shop'];
 			self::assertSame( array( 'only_live', 'keep' ), array( $e['result'], $e['action'] ), "Only here, $case: never removed (G2)." );
@@ -1714,11 +1729,14 @@ final class SyncEnvTest extends TestCase {
 		self::assertSame( array( 'equal', 'none' ), array( $e['result'], $e['action'] ) );
 		self::assertArrayNotHasKey( 'locks', $e );
 		$e = self::one( $mu, self::file_unit( 'mu_plugin', 'site.php', 'b' ) );
-		self::assertSame( array( 'differs', array( 'files' ), 'locked' ), array( $e['result'], $e['differs'], $e['action'] ) );
-		self::assertSame( array( 'env:mu_plugin', 'Z8b' ), self::lock_of( $e ) );
+		// Z8b branch 7 (FILES, F2): as a plugin, without a pair nothing says
+		// which side changed; no lock of a stage, the way is the pair.
+		self::assertSame( array( 'differs', array( 'files' ), 'none' ), array( $e['result'], $e['differs'], $e['action'] ) );
+		self::assertArrayNotHasKey( 'locks', $e );
+		self::assertStringContainsString( 'until a person confirms a common base for its pair', $e['words'] );
 		self::assertSame( 3, $e['staging']['bytes'] );
 		$e = self::one( $mu, null );
-		self::assertSame( array( 'only_staging', 'locked' ), array( $e['result'], $e['action'] ) );
+		self::assertSame( array( 'only_staging', 'create' ), array( $e['result'], $e['action'] ) );
 	}
 
 	public function testADropInIsEqualOrDiffersAndIsChangedAtTheHost(): void {
@@ -1801,8 +1819,9 @@ final class SyncEnvTest extends TestCase {
 	public function testARootOfTheSameCountIsCountedNeverEqual(): void {
 		$f = array( 'attached' => 0, 'bytes' => 10, 'complete' => true, 'env' => 'files', 'files' => 2, 'ref' => 'uploads', 'skipped' => 0, 'why' => null );
 		$e = self::one( $f, $f );
-		self::assertSame( array( 'counted', 'locked', 'Z8b' ), array( $e['result'], $e['action'], $e['stage'] ) );
-		self::assertSame( array( 'env:uploads', 'Z8b' ), self::lock_of( $e ) );
+		// Z8b branch 7 (Ü5): not classified, no stage compares them (Z8).
+		self::assertSame( array( 'counted', 'locked', 'Z8' ), array( $e['result'], $e['action'], $e['stage'] ) );
+		self::assertSame( array( 'env:uploads', 'Z8' ), self::lock_of( $e ) );
 		self::assertArrayNotHasKey( 'why', $e['staging'] );
 		$e = self::one( $f, array( 'files' => 3 ) + $f );
 		self::assertSame( array( 'differs', array( 'files' ) ), array( $e['result'], $e['differs'] ) );
@@ -1847,17 +1866,19 @@ final class SyncEnvTest extends TestCase {
 			'font'          => array( 'env:fonts', 'A20', 'Z8b' ),
 			'upload'        => array( 'env:upload_files', 'A22', 'Z8b' ),
 			'table'         => array( 'env:table', 'A16', 'Z8d' ),
-			'files:uploads' => array( 'env:uploads', 'A22', 'Z8b' ),
+			'files:uploads' => array( 'env:uploads', 'A22', 'Z8' ),
 		);
 		foreach ( $cases as $key => $line ) {
 			$lock = AB_MCP_Sync_Env::LOCKS[ $key ];
 			self::assertSame( $want[ $key ], array( $lock['key'], $lock['art'], $lock['stage'] ), $key );
 			self::assertNotSame( '', $lock['reason'] );
 			$out = AB_MCP_Sync_Env::compare( array( $line, $tables[0] ), $tables );
-			if ( in_array( $key, \AB_MCP_Sync_Decision::SWAPPED, true ) ) {
+			if ( in_array( $key, \AB_MCP_Sync_Decision::SWAPPED, true ) || in_array( $key, \AB_MCP_Sync_Decision::FILES, true ) ) {
 				// Z8b branch 5: a plugin or theme only on staging is made here
-				// by the swap of the code; the lock of the kind stays for what
-				// of it this version does not take over (testThePartsOfAUnit…).
+				// by the swap of the code, and since Z8b branch 7 a file of the
+				// site whose name the type rule admits (FILES); the lock of the
+				// kind stays for what of it this version does not take over
+				// (testThePartsOfAUnit…).
 				self::assertSame( array( 'only_staging', 'create' ), array( $out['entries'][0]['result'], $out['entries'][0]['action'] ), $key );
 				self::assertArrayNotHasKey( 'locks', $out['entries'][0], $key );
 				self::assertSame( array(), $out['blocked'], $key );
@@ -1867,7 +1888,7 @@ final class SyncEnvTest extends TestCase {
 			self::assertSame( array( array( 'key' => $lock['key'], 'stage' => $lock['stage'], 'reason' => $lock['reason'] ) ), $out['entries'][0]['locks'], $key );
 			self::assertSame( array( array( 'key' => $lock['key'], 'stage' => $lock['stage'], 'reason' => $lock['reason'], 'entries' => 1 ) ), $out['blocked'], $key . ': blocked, with how many entries.' );
 		}
-		self::assertSame( array( 'code:live_extra', 'code:link', 'code:theme_root', 'code:own', 'code:live_changed' ), array_keys( AB_MCP_Sync_Env::CODE_LOCKS ) );
+		self::assertSame( array( 'code:live_extra', 'code:link', 'code:theme_root', 'code:own', 'code:live_changed', 'files:code_in_uploads', 'files:language_type' ), array_keys( AB_MCP_Sync_Env::CODE_LOCKS ), 'Z8b branch 7: the two locks of the type rule (AB_MCP_Sync_File_Kind::admit()).' );
 		foreach ( AB_MCP_Sync_Env::CODE_LOCKS as $key => $lock ) {
 			self::assertSame( 'Z8', $lock['stage'], $key . ': no stage lifts it, a person resolves it.' );
 			self::assertStringContainsString( 'new report', $lock['reason'] . ( 'code:theme_root' === $key ? ' new report' : '' ), $key . ': with its way.' );
@@ -1969,7 +1990,8 @@ final class SyncEnvTest extends TestCase {
 
 	public function testOnlyAUnitOfAKindTheSwapWritesIsTakenOverEvenWhereItsKindHasNoLock(): void {
 		// unit_way(): the takeover is the swap of the code, which writes a
-		// plugin or a theme only (SWAPPED). A unit of another kind is never
+		// plugin or a theme (SWAPPED) and the files of the site (FILES). A
+		// unit of another kind is never
 		// taken over, also where no lock of its kind would hold it (every
 		// kind of UNIT_KINDS has one today; the clause holds without it).
 		$way   = new \ReflectionMethod( \AB_MCP_Sync_Decision::class, 'unit_way' );
@@ -1978,12 +2000,241 @@ final class SyncEnvTest extends TestCase {
 			'result'  => 'changed_on_staging',
 			'action'  => 'none',
 		);
-		foreach ( array( 'mu_plugin', 'language', 'font', 'upload', 'theme_choice', 'dropin' ) as $kind ) {
+		// Since Z8b branch 7 the files of the site are taken over as well
+		// (FILES, F2): the kinds no step writes are the font, the theme
+		// that runs (its own step, switch_theme) and what is no unit.
+		foreach ( array( 'font', 'theme_choice', 'dropin' ) as $kind ) {
 			list( $got, $locks ) = $way->invoke( null, array( 'subtype' => $kind ) + $entry, $kind, array( 'files' => 'changed_on_staging' ), null );
 			self::assertNotSame( 'take_over', $got['action'], $kind );
 			self::assertSame( array(), $locks, $kind );
 		}
-		list( $got ) = $way->invoke( null, array( 'subtype' => 'plugin' ) + $entry, 'plugin', array( 'files' => 'changed_on_staging' ), null );
-		self::assertSame( 'take_over', $got['action'], 'A plugin is taken over.' );
+		foreach ( array( 'plugin', 'mu_plugin', 'language', 'upload' ) as $kind ) {
+			list( $got ) = $way->invoke( null, array( 'subtype' => $kind ) + $entry, $kind, array( 'files' => 'changed_on_staging' ), null );
+			self::assertSame( 'take_over', $got['action'], $kind . ' is taken over.' );
+		}
+	}
+
+	/* ------------------------------------- the files of the site (Z8b branch 7) */
+
+	/** A must-use file, a language file and a file of the uploads, by kind. */
+	private const SITE_FILES = array(
+		'mu_plugin' => 'site.php',
+		'language'  => 'plugins/shop-de_CH.mo',
+		'upload'    => '2026/11/list.pdf',
+	);
+
+	/** The pair of a file of the site, active, its files by the base $base on both sides. */
+	private static function site_file_pair( string $kind, string $ref, int $id, string $base = 'b' ): array {
+		return array(
+			'id'           => $id,
+			'kind'         => $kind,
+			'staging_ref'  => $ref,
+			'live_ref'     => $ref,
+			'state'        => 'active',
+			'canon'        => \AB_MCP_Sync_Canon::VERSION,
+			'base_live'    => str_repeat( $base, 64 ),
+			'base_staging' => str_repeat( $base, 64 ),
+			'base_extra'   => null,
+		);
+	}
+
+	/**
+	 * Prüft: T7-F2-1 (Z8b branch 7, F2; G1, Ü3). A must-use file, a language
+	 * file .mo and a PDF in uploads/2026/11/, each with its pair and base:
+	 * changed on staging, offered (take_over); only on staging, made
+	 * (create); changed on both sides, locked (code:live_changed), nothing
+	 * offered; only on this site, kept (keep), never touched, also where the
+	 * type rule would refuse its name; removed on staging and changed here
+	 * since, kept.
+	 * Sonst: the files stay «locked», or a file only on this site is touched.
+	 * Rotbeleg G1: with «null === $s ? 'keep' :» taken out of unit_item()
+	 * (a unit on one side, without a pair), «only here» is red.
+	 */
+	public function testAFileOfTheSiteIsOfferedChangedMadeOrLockedAndOneOnlyHereIsKept(): void {
+		$id = 20;
+		foreach ( self::SITE_FILES as $kind => $ref ) {
+			$pair = array( self::site_file_pair( $kind, $ref, ++$id ) );
+			$key  = $kind . ':' . $ref;
+			$e    = self::judged( array( self::file_unit( $kind, $ref, 'c' ) ), array( self::file_unit( $kind, $ref ) ), $pair )[ $key ];
+			self::assertSame( array( 'changed_on_staging', 'take_over' ), array( $e['result'], $e['action'] ), "$kind: changed on staging, offered." );
+			self::assertArrayNotHasKey( 'locks', $e, $kind );
+			$e = self::judged( array( self::file_unit( $kind, $ref, 'c' ) ), array() )[ $key ];
+			self::assertSame( array( 'only_staging', 'create' ), array( $e['result'], $e['action'] ), "$kind: only on staging, made." );
+			self::assertArrayNotHasKey( 'locks', $e, $kind );
+			$e = self::judged( array( self::file_unit( $kind, $ref, 'c' ) ), array( self::file_unit( $kind, $ref, 'd' ) ), $pair )[ $key ];
+			self::assertSame( array( 'conflict', 'locked', 'code:live_changed' ), array( $e['result'], $e['action'], $e['locks'][0]['key'] ), "$kind: changed on both sides, nothing offered." );
+			self::assertArrayNotHasKey( 'choices', $e, $kind );
+			$e = self::judged( array(), array( self::file_unit( $kind, $ref ) ) )[ $key ];
+			self::assertSame( array( 'only_live', 'keep' ), array( $e['result'], $e['action'] ), "$kind: only on this site, kept (G1)." );
+			self::assertArrayNotHasKey( 'locks', $e, $kind );
+			$e = self::judged( array(), array( self::file_unit( $kind, $ref, 'd' ) ), $pair )[ $key ];
+			self::assertSame( array( 'deleted_against_changed_live', 'keep' ), array( $e['result'], $e['action'] ), "$kind: removed on staging, changed here since: kept." );
+		}
+		foreach ( array( 'upload' => '2026/11/x.php', 'language' => 'de_DE.php' ) as $kind => $ref ) {
+			$e = self::judged( array(), array( self::file_unit( $kind, $ref ) ) )[ $kind . ':' . $ref ];
+			self::assertSame( array( 'only_live', 'keep' ), array( $e['result'], $e['action'] ), "$ref: only on this site, kept, never locked." );
+			self::assertArrayNotHasKey( 'locks', $e, $ref );
+		}
+	}
+
+	/**
+	 * Prüft: T7-F2-2 (Z8b branch 7, F2; G2). The type rule by name in the
+	 * uploads (AB_MCP_Sync_File_Kind::admit()): x.php, x.phtml, x.php.jpg,
+	 * .htaccess, .user.ini, web.config, a file without an ending and a type
+	 * the account may not upload are refused (files:code_in_uploads), also
+	 * for an account with unfiltered_upload or every right; a PDF and a JPG
+	 * are free. In the report such a name is locked with its way where a
+	 * takeover would write, with or without a pair; a held name as well, as
+	 * the report does not know it. With the path of the file its content too.
+	 * Sonst: PHP would come onto the live site over the uploads, with mere
+	 * rights to upload.
+	 * Rotbeleg G2: with «|| self::php_in( $name )» taken out of admit(),
+	 * x.php.jpg is admitted (red).
+	 */
+	public function testTheTypeRuleByNameLocksCodeInTheUploadsWithItsWay(): void {
+		$always  = array( '2026/11/x.php', '2026/11/x.phtml', '2026/11/x.php.jpg', '2026/11/X.PHP.JPG', '2026/11/x.php.', '2026/11/x.pht.png', '2026/11/x.phar', '.htaccess', '2026/11/.htaccess', '2026/11/.htpasswd', '2026/11/.user.ini', '2026/11/php.ini', 'web.config', '2026/11/README', '2026/11/x.svg', '2026/11/x.exe' );
+		$account = array( '2026/11/x.html', '2026/11/x.js' );
+		$free    = array( '2026/11/list.pdf', '2026/11/photo.jpg', '2026/11/Photo.JPEG' );
+		$cases   = array(
+			'no right'          => array( null, true ),
+			'unfiltered_upload' => array( static fn( string $cap ): bool => in_array( $cap, array( 'upload_files', 'unfiltered_upload' ), true ), true ),
+			// unfiltered_html lets WordPress upload html and js (get_allowed_mime_types()).
+			'every right'       => array( static fn(): bool => true, false ),
+		);
+		foreach ( $cases as $case => list( $can, $html_refused ) ) {
+			$GLOBALS['ab_test_can'] = $can;
+			foreach ( $always as $ref ) {
+				self::assertSame( 'files:code_in_uploads', \AB_MCP_Sync_File_Kind::admit( 'upload', $ref ), "$ref, $case." );
+			}
+			foreach ( $account as $ref ) {
+				self::assertSame( $html_refused ? 'files:code_in_uploads' : null, \AB_MCP_Sync_File_Kind::admit( 'upload', $ref ), "$ref, $case." );
+			}
+			foreach ( $free as $ref ) {
+				self::assertNull( \AB_MCP_Sync_File_Kind::admit( 'upload', $ref ), "$ref, $case." );
+			}
+		}
+		$GLOBALS['ab_test_can'] = null;
+		add_filter( 'upload_mimes', static fn( array $t ): array => array_diff_key( $t, array( 'pdf' => 1 ) ) );
+		self::assertSame( 'files:code_in_uploads', \AB_MCP_Sync_File_Kind::admit( 'upload', '2026/11/list.pdf' ), 'A type this account may not upload (upload_mimes).' );
+		unset( $GLOBALS['ab_test_filters']['upload_mimes'] );
+
+		// In the report: locked with its way, where a takeover would write.
+		$e = self::one( self::file_unit( 'upload', '2026/11/x.php.jpg' ), null );
+		self::assertSame( array( 'only_staging', 'locked', array( 'files:code_in_uploads', 'Z8' ) ), array( $e['result'], $e['action'], self::lock_of( $e ) ) );
+		self::assertStringContainsString( 'by hand (SFTP)', $e['locks'][0]['reason'], 'With its way.' );
+		self::assertStringContainsString( 'unfiltered_upload lifts none of it', $e['locks'][0]['reason'] );
+		self::assertStringContainsString( 'new report', $e['locks'][0]['reason'] );
+		$pair = array( self::site_file_pair( 'upload', '2026/11/x.php.jpg', 30 ) );
+		$e    = self::judged( array( self::file_unit( 'upload', '2026/11/x.php.jpg', 'c' ) ), array( self::file_unit( 'upload', '2026/11/x.php.jpg' ) ), $pair )['upload:2026/11/x.php.jpg'];
+		self::assertSame( array( 'changed_on_staging', 'locked', array( 'files:code_in_uploads' ) ), array( $e['result'], $e['action'], array_column( $e['locks'], 'key' ) ), 'With a pair as well: never offered.' );
+		$e = self::judged( array(), array( self::file_unit( 'upload', '2026/11/x.php.jpg' ) ), $pair )['upload:2026/11/x.php.jpg'];
+		self::assertSame( array( 'deleted_on_staging', 'locked' ), array( $e['result'], $e['action'] ), 'Nor removed.' );
+		$e = self::one( self::file_unit( 'upload', '2026/11/x.php.jpg' ), self::file_unit( 'upload', '2026/11/x.php.jpg' ) );
+		self::assertSame( array( 'equal', 'none' ), array( $e['result'], $e['action'] ), 'Equal: nothing is written, nothing to lock.' );
+		$held = array( 'held' => 'credential_field' ) + self::file_unit( 'upload', AB_MCP_Sync_Env::hashed( '2026/11/password=EXAMPLE.php' ) );
+		ksort( $held );
+		$e = self::one( $held, null );
+		self::assertSame( array( 'only_staging', 'locked', 'files:code_in_uploads' ), array( $e['result'], $e['action'], $e['locks'][0]['key'] ), 'A held name: the report does not know it, so the rule cannot admit it.' );
+
+		// With the path of the file (the stage of Pro): its content as well.
+		$this->file( 'x.jpg', "<?php echo 1;\n" );
+		$this->file( 'photo.jpg', "\xFF\xD8\xFF\xE0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00" );
+		$this->file( 'list.pdf', "%PDF-1.4\n%\xe2\xe3\xcf\xd3\n1 0 obj\n<<>>\nendobj\n" );
+		self::assertSame( 'files:code_in_uploads', \AB_MCP_Sync_File_Kind::admit( 'upload', '2026/11/x.jpg', $this->dir . '/x.jpg' ), 'PHP in x.jpg.' );
+		self::assertNull( \AB_MCP_Sync_File_Kind::admit( 'upload', '2026/11/photo.jpg', $this->dir . '/photo.jpg' ) );
+		self::assertNull( \AB_MCP_Sync_File_Kind::admit( 'upload', '2026/11/list.pdf', $this->dir . '/list.pdf' ) );
+	}
+
+	/**
+	 * Prüft: T7-F2-4 (Z8b branch 7, F2; Ü4, Ü5). A folder at the top of the
+	 * uploads other than the year folders (uploads/wpforms/): counted and
+	 * locked «not classified» with its reason and way (by hand, SFTP), of no
+	 * stage (Z8), never offered; uploads moved by code (a filter, a network
+	 * of sites): no unit of the uploads is read, and a file the other side
+	 * has is not compared, so no file unit is offered.
+	 * Sonst: the working data of a plugin of forms would be overwritten.
+	 */
+	public function testTheFoldersOfTheUploadsAreNotClassifiedAndUploadsMovedByCodeOfferNoFile(): void {
+		$f = array( 'attached' => 0, 'bytes' => 10, 'complete' => true, 'env' => 'files', 'files' => 2, 'ref' => 'uploads', 'skipped' => 0, 'why' => null );
+		foreach ( array( 'the same' => $f, 'other files' => array( 'files' => 3, 'bytes' => 99 ) + $f ) as $case => $live ) {
+			$e = self::one( $f, $live );
+			self::assertSame( array( 'locked', array( 'env:uploads', 'Z8' ) ), array( $e['action'], self::lock_of( $e ) ), $case );
+			self::assertStringContainsString( 'are not classified', $e['locks'][0]['reason'], $case );
+			self::assertStringContainsString( 'by hand (SFTP)', $e['locks'][0]['reason'], $case . ': with its way.' );
+			self::assertStringNotContainsString( 'compared from', $e['words'], $case . ': no stage compares them.' );
+			self::assertArrayNotHasKey( 'choices', $e, $case );
+		}
+		$GLOBALS['ab_test_multisite'] = true;
+		self::assertSame( array( 'dir' => '', 'why' => 'by_code' ), AB_MCP_Sync_Env::unit_base( 'upload' ), 'Uploads moved by code: no unit of them is read.' );
+		$GLOBALS['ab_test_multisite'] = false;
+		$root = self::unit( 'upload', '*', array( 'form' => 'root', 'complete' => false, 'hash' => null, 'files' => 0, 'bytes' => 0, 'cause' => 'by_code' ) );
+		$all  = self::judged( array( self::file_unit( 'upload', '2026/11/list.pdf' ) ), array( $root ) );
+		self::assertSame( array( 'not_compared', 'none' ), array( $all['upload:2026/11/list.pdf']['result'], $all['upload:2026/11/list.pdf']['action'] ), 'Not offered.' );
+		self::assertStringContainsString( 'code decides', $all['upload:2026/11/list.pdf']['why'] );
+	}
+
+	/**
+	 * Prüft: T7-F2-5 (Z8b branch 7, F2; Fable 5). A must-use file, a language
+	 * file and a file of the uploads are proposed for a pair
+	 * (AB_MCP_Sync_Unit_Proposal::KINDS): equal as active, differing with the
+	 * modes of their part files; the confirmation takes the base of the part
+	 * files from each line (set_unit_base(), by unit_part()); with that pair
+	 * the report offers a file changed on staging (take_over) and one removed
+	 * on staging and unchanged here (remove), and does not propose it again.
+	 * A name the type rule refuses is not paired, its lock beside it.
+	 * Sonst: changed and removed files are never offered, only made.
+	 */
+	public function testAFileOfTheSiteIsProposedForAPairAndWithItsBaseOfferedForTakeoverAndRemoval(): void {
+		require_once dirname( __DIR__ ) . '/includes/sync/class-sync-unit-proposal.php';
+		$part = new \ReflectionMethod( \AB_MCP_Sync_Pairs::class, 'unit_part' );
+		$id   = 40;
+		foreach ( self::SITE_FILES as $kind => $ref ) {
+			$line = self::file_unit( $kind, $ref );
+			$out  = \AB_MCP_Sync_Unit_Proposal::entries( array( $line, self::whole() ), array( $line, self::whole() ), array() );
+			self::assertCount( 1, $out['entries'], $kind );
+			$one = $out['entries'][0];
+			self::assertSame( array( 'equal', $kind, $ref, true, 'active', array( 'files' => 'equal' ) ), array( $one['category'], $one['kind'], $one['ref'], $one['unit'], $one['confirm'], $one['parts'] ), $kind );
+			$one = \AB_MCP_Sync_Unit_Proposal::entries( array( self::file_unit( $kind, $ref, 'c' ), self::whole() ), array( $line, self::whole() ), array() )['entries'][0];
+			self::assertSame( array( 'differs', 'modes', array( 'files' => 'differs' ) ), array( $one['category'], $one['confirm'], $one['parts'] ), $kind );
+			self::assertSame( str_repeat( 'b', 64 ), $part->invoke( null, $kind, 'files', $line ), $kind . ': the base the confirmation sets.' );
+			$pair = array( self::site_file_pair( $kind, $ref, ++$id ) );
+			self::assertSame( 'take_over', self::judged( array( self::file_unit( $kind, $ref, 'c' ) ), array( $line ), $pair )[ $kind . ':' . $ref ]['action'], $kind );
+			$e = self::judged( array(), array( $line ), $pair )[ $kind . ':' . $ref ];
+			self::assertSame( array( 'deleted_on_staging', 'remove' ), array( $e['result'], $e['action'] ), $kind );
+			$out = \AB_MCP_Sync_Unit_Proposal::entries( array( $line, self::whole() ), array( $line, self::whole() ), $pair );
+			self::assertSame( array( array(), 1 ), array( $out['entries'], $out['paired'] ), $kind . ': paired, not proposed again.' );
+		}
+		$one = \AB_MCP_Sync_Unit_Proposal::entries( array( self::file_unit( 'upload', '2026/11/x.php', 'c' ), self::whole() ), array( self::file_unit( 'upload', '2026/11/x.php' ), self::whole() ), array() )['entries'][0];
+		self::assertSame( array( 'not_compared', array( 'files:code_in_uploads' ) ), array( $one['category'], array_column( $one['locks'], 'key' ) ) );
+	}
+
+	/**
+	 * Prüft: T7-F2-6 (Z8b branch 7, F2; Fable HOCH). In the folder of the
+	 * languages only the language files of WordPress: .mo, .po, .json and
+	 * .l10n.php are admitted; de_DE.php, x.php, x.phtml and any other file
+	 * are refused (files:language_type) with its way. .l10n.php and every
+	 * must-use file run (runs()), so a run releases them only by their
+	 * number in accept (Pro); no other file of the site runs.
+	 * Sonst: PHP would come onto the live site over the folder of the
+	 * languages without a release.
+	 */
+	public function testInTheFolderOfTheLanguagesOnlyTheLanguageFilesOfWordPressAreAdmitted(): void {
+		foreach ( array( 'de_DE.php', 'x.php', 'x.phtml', 'plugins/x.php', 'de_DE.mo.php', 'x.php.mo', 'x.phtml.po', 'x.txt', 'readme', '.mo', 'x.l10n.php.php', 'x.php.l10n.php' ) as $ref ) {
+			self::assertSame( 'files:language_type', \AB_MCP_Sync_File_Kind::admit( 'language', $ref ), $ref );
+		}
+		foreach ( array( 'de_DE.mo', 'DE_DE.MO', 'plugins/akismet-de_CH.po', 'themes/x-de_CH.json', 'de_DE-0d1e2f.json', 'admin-de_CH.l10n.php', 'plugins/shop-de_CH.l10n.php' ) as $ref ) {
+			self::assertNull( \AB_MCP_Sync_File_Kind::admit( 'language', $ref ), $ref );
+		}
+		self::assertNull( \AB_MCP_Sync_File_Kind::admit( 'mu_plugin', 'loader/x.php' ), 'A must-use file has no rule of its type: it runs.' );
+		foreach ( array( array( 'mu_plugin', 'site.php' ), array( 'mu_plugin', 'loader' ), array( 'language', 'admin-de_CH.l10n.php' ), array( 'language', 'PLUGINS/X.L10N.PHP' ) ) as list( $kind, $ref ) ) {
+			self::assertTrue( \AB_MCP_Sync_File_Kind::runs( $kind, $ref ), "$kind $ref" );
+		}
+		foreach ( array( array( 'language', 'de_DE.mo' ), array( 'language', 'de_DE.json' ), array( 'upload', '2026/11/x.l10n.php' ), array( 'font', 'x.woff2' ) ) as list( $kind, $ref ) ) {
+			self::assertFalse( \AB_MCP_Sync_File_Kind::runs( $kind, $ref ), "$kind $ref" );
+		}
+		$e = self::one( self::file_unit( 'language', 'de_DE.php' ), null );
+		self::assertSame( array( 'only_staging', 'locked', array( 'files:language_type', 'Z8' ) ), array( $e['result'], $e['action'], self::lock_of( $e ) ) );
+		self::assertStringContainsString( 'by hand (SFTP)', $e['locks'][0]['reason'], 'With its way.' );
+		self::assertSame( array( 'only_staging', 'create' ), array_values( array_intersect_key( self::one( self::file_unit( 'language', 'de_DE.mo' ), null ), array_flip( array( 'result', 'action' ) ) ) ) );
 	}
 }

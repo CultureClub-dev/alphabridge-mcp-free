@@ -444,8 +444,8 @@ final class AB_MCP_Sync_Env {
 		'files:uploads'   => array(
 			'key'    => 'env:uploads',
 			'art'    => 'A22',
-			'stage'  => 'Z8b',
-			'reason' => 'The folders at the top of uploads other than the year folders (outside the file lists of attachments) are counted and summed, their contents not compared; they are classified with the files of the site.',
+			'stage'  => 'Z8',
+			'reason' => 'The folders at the top of uploads other than the year folders (outside the file lists of attachments) are not classified: counted and summed, their contents not compared and never taken over, as they often hold the working data of a plugin (forms, caches, backups). Copy what is needed on this site by hand (SFTP), then make a new report.',
 		),
 	);
 
@@ -473,6 +473,16 @@ final class AB_MCP_Sync_Env {
 		'code:live_changed' => array(
 			'stage'  => 'Z8',
 			'reason' => 'The files of the unit changed on this site since the base of its pair, and on the staging site as well: the files written on this site would leave their folder, so there is no choice «staging wins». Bring both sides to the same version (the same files), then make a new report. A plugin that keeps writing into its own folder (logs, caches, backups) changes again after every write: update it by hand in wp-admin (Plugins → Update) instead.',
+		),
+		// The type rule of the files of the site (Z8b branch 7, L2;
+		// AB_MCP_Sync_File_Kind::admit()).
+		'files:code_in_uploads' => array(
+			'stage'  => 'Z8',
+			'reason' => 'A file of the uploads is taken over only where it is of a type this account may upload, by its name and by its content: no part of its name is an extension PHP runs (also x.php.jpg), it is no file of the server (.htaccess, .user.ini, web.config), and its type is one WordPress lets this account upload; unfiltered_upload lifts none of it. Code does not belong in the uploads: put it into a plugin or theme; copy any other file by hand (SFTP) if it is needed on this site, then make a new report.',
+		),
+		'files:language_type' => array(
+			'stage'  => 'Z8',
+			'reason' => 'In the folder of the languages only the language files of WordPress are taken over: .mo, .po, .json and .l10n.php (this one only by its number in accept, as WordPress runs it). Any other file there, above all a PHP file (WordPress loads languages/<locale>.php on every request), is never taken over: copy it by hand (SFTP) if it is needed on this site, then make a new report.',
 		),
 	);
 
@@ -3169,7 +3179,9 @@ final class AB_MCP_Sync_Env {
 			if ( 'counted' === $result ) {
 				$entry['contents'] = 'not compared';
 				$entry['stage']    = $lock['stage'];
-				$words            .= sprintf( ' Their contents are compared from %s.', $lock['stage'] );
+				// Not classified (Z8, Ü5 of branch 7): no stage compares them,
+				// the reason says the way.
+				$words            .= 'Z8' === $lock['stage'] ? '' : sprintf( ' Their contents are compared from %s.', $lock['stage'] );
 			}
 		}
 		if ( null !== $held ) {

@@ -225,6 +225,7 @@ AlphaBridge MCP sends no telemetry and calls no outside service on its own. Four
 = 4.22.0 =
 * **Must-use files, language files and files of the uploads in a run.** A run of the code can name a must-use file or folder by its name, and a language file or a file of the uploads by its path below its folder; a name that would reach outside that folder is not read. They are a kind of their own beside plugins and themes, so an AlphaBridge MCP Pro of an earlier version keeps taking over plugins and themes as before.
 * **Their bytes from the staging site.** A package of code (wp_site_export with purpose=code) can carry such files where AlphaBridge MCP Pro takes them over; the must-use loader and the folders of AlphaBridge are never packed.
+* **Changed, new and removed files in the report.** The report of a takeover (wp_site_diff) offers a must-use file, a language file or a file of the uploads that changed on staging, is new there or was removed there, as it does a plugin, where its pair has bases (wp_site_pairs now proposes pairs for them); a file only on this site is kept. Code in the uploads (an extension PHP runs in any part of the name, .htaccess, .user.ini, web.config, a type the account may not upload) and any file other than .mo, .po, .json and .l10n.php in the folder of the languages stay locked, with the reason and the way by hand. The other folders at the top of the uploads are shown as not classified, with that way.
 
 = 4.21.0 =
 * **Activation, the theme that runs and removal in the report.** In the report of a takeover from a staging site (wp_site_diff), a plugin activated or deactivated on staging, another theme that runs on staging, and a plugin or theme removed on staging are no longer locked where their pair has bases and this site left them unchanged since: each carries an action of its own (switch, switch_theme, remove) for a run of plugins and themes. Changed on both sides, they stay a conflict and nothing is offered; a plugin or theme only on this site is never offered for removal.
@@ -552,7 +553,7 @@ AlphaBridge MCP sends no telemetry and calls no outside service on its own. Four
 == Upgrade Notice ==
 
 = 4.22.0 =
-A run of the code can name must-use files, language files and files of the uploads, and a package of code can carry them where AlphaBridge MCP Pro takes them over; plugins and themes are taken over as before.
+A run of the code can name must-use files, language files and files of the uploads, a package of code can carry them, and the report offers them where AlphaBridge MCP Pro takes them over; code in the uploads stays locked; plugins and themes are taken over as before.
 
 = 4.21.0 =
 The report offers a plugin activated on staging, another theme that runs and a plugin or theme removed on staging for a run of plugins and themes, where their pair has bases and this site left them unchanged; a change on both sides stays a conflict.
