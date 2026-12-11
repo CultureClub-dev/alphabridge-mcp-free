@@ -1351,6 +1351,7 @@ final class AB_MCP_Sync_Decision {
 				}
 				$states  = array();
 				$changed = false;
+				$apart   = false;
 				foreach ( AB_MCP_Sync_Pairs::PARTS[ $kind ] as $part ) {
 					$have = self::part_hash( $kind, $part, $there );
 					$base = AB_MCP_Sync_Pairs::part_bases( $pair, $part );
@@ -1362,14 +1363,17 @@ final class AB_MCP_Sync_Decision {
 					}
 					$moved            = ! hash_equals( (string) $base[ null === $s ? 'live' : 'staging' ], $have );
 					$changed          = $changed || $moved;
+					$apart            = $apart || ( 'files' === $part && ! hash_equals( (string) $base['staging'], (string) $base['live'] ) );
 					$states[ $part ]  = self::TABLE[ null === $s ? ( $moved ? 7 : 3 ) : ( $moved ? 9 : 8 ) ][2];
 				}
 				$entry['parts']  = $states;
 				$entry['result'] = self::TABLE[ null === $s ? ( $changed ? 7 : 3 ) : ( $changed ? 9 : 8 ) ][2];
 				// Removed on staging, each part here unchanged since its
 				// base: a plugin or theme is removed here as well (Z8b
-				// branch 6); changed here since, it is kept.
-				$entry['action'] = null === $s ? ( $changed ? 'keep' : self::unit_gone( $kind ) ) : ( $changed ? 'keep' : 'none' );
+				// branch 6); changed here since, or its files kept apart
+				// by a person (bases of the sides that differ: the files
+				// were never the same), it is kept.
+				$entry['action'] = null === $s ? ( $changed || $apart ? 'keep' : self::unit_gone( $kind ) ) : ( $changed ? 'keep' : 'none' );
 			} else {
 				$entry['result'] = null === $s ? 'only_live' : 'only_staging';
 				$entry['action'] = null === $s ? 'keep' : self::unit_new( $kind );
@@ -1521,7 +1525,8 @@ final class AB_MCP_Sync_Decision {
 	 * made whose every part is unchanged here since its base (TABLE, row 3):
 	 * removed here as well where it is a plugin or theme (SWAPPED; Z8b branch
 	 * 6), else locked with the lock of its kind. Never for a unit only this
-	 * site has without that pair (only_live, kept; G2).
+	 * site has without that pair (only_live, kept; G2), nor for one whose
+	 * files a person kept apart (kept; its caller).
 	 *
 	 * @param string $kind A kind of UNIT_KINDS.
 	 * @return string remove or locked.
@@ -1586,7 +1591,9 @@ final class AB_MCP_Sync_Decision {
 		if ( isset( $entry['differs'] ) ) {
 			$words .= ' ' . self::DIFFERS_IN[ implode( ' ', $entry['differs'] ) ];
 		}
-		if ( ! empty( $entry['paths']['only_live'] ) ) {
+		// A switch switches only what runs (Z8b branch 6): the files stay as
+		// they are, and no path leaves its place.
+		if ( ! empty( $entry['paths']['only_live'] ) && 'switch' !== ( $entry['action'] ?? null ) ) {
 			$words .= ' A path only on this site is not in the version of the staging site: a takeover puts the old folder whole into the backup, so the path leaves its place and comes back only through the way back.';
 		}
 		if ( 'locked' === $entry['action'] ) {

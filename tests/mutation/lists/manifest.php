@@ -837,7 +837,7 @@ return array(
 		'id'      => 'manifest/removed-action',
 		'clause'  => 'unit_item(): a removal against a change is kept, not locked or nothing to do',
 		'file'    => $de,
-		'search'  => "\t\t\t\t\$entry['action'] = null === \$s ? ( \$changed ? 'keep' : self::unit_gone( \$kind ) ) : ( \$changed ? 'keep' : 'none' );",
+		'search'  => "\t\t\t\t\$entry['action'] = null === \$s ? ( \$changed || \$apart ? 'keep' : self::unit_gone( \$kind ) ) : ( \$changed ? 'keep' : 'none' );",
 		'replace' => "\t\t\t\t\$entry['action'] = null === \$s ? 'locked' : 'none';",
 		'run'     => $unit( 'SyncEnvTest', 'testAUnitRemovedOnOneSideAndChangedOnTheOtherIsAConflictWithTheRemoval' ),
 		'expect'  => '/testAUnitRemovedOnOneSideAndChangedOnTheOtherIsAConflictWithTheRemoval/',

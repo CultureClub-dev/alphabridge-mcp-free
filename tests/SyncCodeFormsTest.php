@@ -4,7 +4,10 @@
  * (T6-F1-1): a step of a plan of the code names its operation, besides
  * stage and swap activate, deactivate, theme_choice and remove, and the
  * journal of a rename names swap or remove, with no old version where the
- * unit is made new and no new one where it is removed; the journal of a
+ * unit is made new and no new one where it is removed, never without the
+ * side its operation moves; a step names the version of the staging site
+ * by its hash where it brings one over (stage, swap), and may name none
+ * where it does not (a unit removed on staging); the journal of a
  * switch names the main files of a plugin activated or deactivated and
  * what ran at its begin, the journal of a theme choice the theme that ran
  * and the one chosen, each with its parent. A value no form
@@ -64,6 +67,24 @@ final class SyncCodeFormsTest extends TestCase {
 			'env'      => array( self::GID ),
 			'packages' => array(),
 			'units'    => array( $unit ),
+		);
+	}
+
+	/** What a swap is asked with (swap.prepare), for one unit. */
+	private static function prepare( array $unit ): array {
+		return array(
+			'run_id' => 5,
+			'unit'   => $unit,
+			'env'    => array( self::GID ),
+			'stage'  => array(
+				'gid'    => self::GID,
+				'name'   => 'ab-it-routinen',
+				'hash'   => self::HASH,
+				'source' => 'packages',
+				'files'  => 3,
+				'bytes'  => 120,
+			),
+			'until'  => 1800000030,
 		);
 	}
 
@@ -156,6 +177,13 @@ final class SyncCodeFormsTest extends TestCase {
 		$out['plan: an unknown unit_op']     = array( 'plan.code', self::plan( self::unit( array( 'unit_op' => 'delete' ) ) ), false );
 		$out['plan: a field the form lacks'] = array( 'plan.code', self::plan( self::unit( array( 'uninstall' => true ) ) ), false );
 		$out['plan: no op']                  = array( 'plan.code', self::plan( array_diff_key( self::unit(), array( 'op' => 0 ) ) ), false );
+		// The version of the staging site by its hash: none where a step
+		// brings none over, as for a unit removed on staging; a stage or
+		// swap without it is unknown (SIGNED_STEPS).
+		$out['plan: remove, no version on staging'] = array( 'plan.code', self::plan( self::unit( array( 'op' => 'remove', 'unit_op' => 'remove', 'staging_hash' => null ) ) ), true );
+		$out['plan: a swap without its hash']       = array( 'plan.code', self::plan( self::unit( array( 'staging_hash' => null ) ) ), false );
+		$out['prepare: a swap']                     = array( 'swap.prepare', self::prepare( self::unit() ), true );
+		$out['prepare: a swap without its hash']    = array( 'swap.prepare', self::prepare( self::unit( array( 'staging_hash' => null ) ) ), false );
 
 		$out['journal: swap, both versions']           = array( 'step.swap', self::journal( 'swap', $old, $new ), true );
 		$out['journal: swap of a unit made new']       = array( 'step.swap', self::journal( 'swap', null, $new ), true );
@@ -168,6 +196,12 @@ final class SyncCodeFormsTest extends TestCase {
 		$out['journal: new missing, not null']         = array( 'step.swap', array_diff_key( self::journal( 'remove', $old, null ), array( 'new' => 0 ) ), false );
 		$out['journal: old empty, not null']           = array( 'step.swap', self::journal( 'swap', array(), $new ), false );
 		$out['journal: new of a wrong form']           = array( 'step.swap', self::journal( 'remove', $old, array( 'path' => '' ) + $new ), false );
+		// Each operation with its side (RENAME_SIDES): a swap has its new
+		// version, a remove its old one and no new one.
+		$out['journal: a swap without its new version']  = array( 'step.swap', self::journal( 'swap', $old, null ), false );
+		$out['journal: made new, neither version']       = array( 'step.swap', self::journal( 'swap', null, null ), false );
+		$out['journal: a remove without its old version'] = array( 'step.swap', self::journal( 'remove', null, null ), false );
+		$out['journal: a remove with a new version']     = array( 'step.swap', self::journal( 'remove', $old, $new ), false );
 
 		$plugin = self::switched( 'activate' )['unit'];
 		$theme  = self::chosen()['unit'];

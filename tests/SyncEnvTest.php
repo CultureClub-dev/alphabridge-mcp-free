@@ -1539,7 +1539,8 @@ final class SyncEnvTest extends TestCase {
 	 * inactive here, its pair with bases of both parts and this site
 	 * unchanged since, is offered: its part activation changed_on_staging,
 	 * the action switch, no lock. So is a plugin deactivated on staging; its
-	 * files stay with their own part (kept apart, changed here or alike).
+	 * files stay with their own part (kept apart, changed here or alike), and
+ * a path only here is not said to leave its place.
 	 * Files changed on staging as well are the swap's (take_over); a part
 	 * in conflict or without a base stays locked, and without a pair nothing
 	 * says which side changed.
@@ -1560,6 +1561,15 @@ final class SyncEnvTest extends TestCase {
 			$e = self::paired( self::plugin( '2.0', true, $s ), self::plugin( '2.0', false, $l ), $pair );
 			self::assertSame( array( array( 'files' => $files, 'activation' => 'changed_on_staging' ), 'switch' ), array( $e['parts'], $e['action'] ), "Files $files." );
 		}
+		// A file only here, its files changed here: the switch leaves the
+		// files as they are, so no word of a path leaving its place.
+		$c       = str_repeat( 'c', 64 );
+		$of      = static fn( array $list ): array => array( 'entries' => $list, 'env' => 'entries', 'ref' => 'plugin:shop#1', 'seq' => 1, 'unit' => 'plugin:shop' );
+		$s       = array( 'files' => 1 ) + self::plugin( '2.0', true );
+		$l       = array( 'files' => 2 ) + self::plugin( '2.0', false, 'b' );
+		$e       = AB_MCP_Sync_Env::compare( array( $s, $of( array( array( 'main.php', 3, $c, 1 ) ) ), self::whole() ), array( $l, $of( array( array( 'data/export.csv', 3, $c, 9 ), array( 'main.php', 3, $c, 1 ) ) ), self::whole() ), array( self::shop_off() ) )['entries'][0];
+		self::assertSame( array( 'switch', array( 'data/export.csv' ) ), array( $e['action'], $e['paths']['only_live'] ) );
+		self::assertStringNotContainsString( 'leaves its place', $e['words'], 'A switch moves no file.' );
 		$e = self::paired( self::plugin( '2.1', true, 'b' ), self::plugin( '2.0', false ), self::shop_off() );
 		self::assertSame( array( array( 'files' => 'changed_on_staging', 'activation' => 'changed_on_staging' ), 'take_over' ), array( $e['parts'], $e['action'] ), 'The files changed on staging as well: one entry, the swap.' );
 		$conflict                                     = self::shop_off();
@@ -1609,7 +1619,8 @@ final class SyncEnvTest extends TestCase {
 	/**
 	 * Prüft: T6-F2-3 (Z8b branch 6, F2). A plugin or theme removed on
 	 * staging since its pair was made and unchanged here is offered for
-	 * removal (remove, no lock); changed here since, it is kept; a unit of
+	 * removal (remove, no lock); changed here since, or its files kept apart
+ * by a person (bases of the sides that differ), it is kept; a unit of
 	 * another kind stays locked; a plugin only here without a pair, or
 	 * whose pair is not active, is kept and never offered for removal (G2).
 	 * Sonst: a plugin installed only on this site would be offered for
@@ -1624,6 +1635,9 @@ final class SyncEnvTest extends TestCase {
 		self::assertSame( 'remove', self::judged( array(), array( self::unit( 'theme', 't' ) ), array( $theme ) )['theme:t']['action'], 'A theme as well.' );
 		$e = self::judged( array(), array( self::plugin( '2.1', true, 'b' ) ), $pair )['plugin:shop'];
 		self::assertSame( array( 'deleted_against_changed_live', 'keep' ), array( $e['result'], $e['action'] ), 'Changed here since: kept.' );
+		$apart = array( 'base_staging' => str_repeat( 'c', 64 ) ) + self::shop_pair();
+		$e     = self::judged( array(), array( self::plugin( '2.0' ) ), array( $apart ) )['plugin:shop'];
+		self::assertSame( array( 'deleted_on_staging', 'keep' ), array( $e['result'], $e['action'] ), 'Its files kept apart by a person, unchanged here: kept, never removed.' );
 		$mu = array( 'id' => 8, 'kind' => 'mu_plugin', 'staging_ref' => 'a.php', 'live_ref' => 'a.php', 'base_live' => str_repeat( 'b', 64 ), 'base_staging' => str_repeat( 'b', 64 ), 'base_extra' => null ) + self::shop_pair();
 		$e  = self::judged( array(), array( self::file_unit( 'mu_plugin', 'a.php' ) ), array( $mu ) )['mu_plugin:a.php'];
 		self::assertSame( array( 'deleted_on_staging', 'locked', array( 'env:mu_plugin', 'Z8b' ) ), array( $e['result'], $e['action'], self::lock_of( $e ) ), 'No other kind is removed.' );

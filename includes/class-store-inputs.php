@@ -6,7 +6,8 @@
  * budgets and the clocks. Each row names its source, the field it reads, its
  * form (AB_MCP_Shape) and what its consumer does where the value is not of
  * the form. Every one of these reads goes through read(): the value in its
- * form, or null, which each consumer takes as unknown:
+ * form (with the fields its operation needs, bound()), or null, which each
+ * consumer takes as unknown:
  *
  * - retention: the group stays, and the clean-up counts it as unknown
  *   (AB_MCP_Protected_Store::kept() null, the contract of Behebung 3);
@@ -134,6 +135,30 @@ final class AB_MCP_Store_Inputs {
 	const RENAME_OPS = array( 'swap', 'remove' );
 
 	/**
+	 * The side each operation of a rename moves (step.swap; Z8b branch 6),
+	 * by side: true where the journal has that version, false where it is
+	 * null. A swap has its new version (the old one null where the unit is
+	 * made new), a remove its old one and no new one. A journal whose
+	 * operation lacks its side names no rename and reads as unknown (bound()).
+	 */
+	const RENAME_SIDES = array(
+		'swap'   => array( 'new' => true ),
+		'remove' => array(
+			'old' => true,
+			'new' => false,
+		),
+	);
+
+	/**
+	 * The steps of a plan of the code that bring a version of the staging
+	 * site over, and so name it by its hash (staging_hash of CODE_UNIT; Z8b
+	 * branch 6): stage and swap. The other steps may have none (a unit
+	 * removed on staging has no version there); a stage or swap without it
+	 * reads as unknown (bound()).
+	 */
+	const SIGNED_STEPS = array( 'stage', 'swap' );
+
+	/**
 	 * The operations a journal of a switch of a plugin names (step.activation;
 	 * Z8b branch 6): its main files activated or deactivated.
 	 */
@@ -169,7 +194,9 @@ final class AB_MCP_Store_Inputs {
 	 * unit_op names that operation of the unit: besides stage and swap
 	 * (made, replaced or edited), a plugin activated or deactivated, the
 	 * theme chosen, or a unit removed into the backup of the run (Z8b
-	 * branch 6); any other value is no step.
+	 * branch 6); any other value is no step. staging_hash is null only
+	 * where the step brings no version of the staging site over
+	 * (SIGNED_STEPS).
 	 */
 	const CODE_UNIT = array(
 		'type'   => 'record',
@@ -193,7 +220,7 @@ final class AB_MCP_Store_Inputs {
 			),
 			'pair_id'      => array( 'nullable' => true ) + self::RUN,
 			'pair_hash'    => array( 'nullable' => true ) + self::SHA256,
-			'staging_hash' => self::SHA256,
+			'staging_hash' => array( 'nullable' => true ) + self::SHA256,
 			'version'      => array(
 				'type'   => 'record',
 				'fields' => array(
@@ -1301,6 +1328,40 @@ final class AB_MCP_Store_Inputs {
 	 * @return mixed|null
 	 */
 	public static function read( $id, $value, $deadline = null ) {
-		return is_string( $id ) && isset( self::TABLE[ $id ] ) ? AB_MCP_Shape::read( $value, self::TABLE[ $id ]['form'], $deadline ) : null;
+		if ( ! is_string( $id ) || ! isset( self::TABLE[ $id ] ) ) {
+			return null;
+		}
+		$read = AB_MCP_Shape::read( $value, self::TABLE[ $id ]['form'], $deadline );
+		return null !== $read && self::bound( $id, $read ) ? $read : null;
+	}
+
+	/**
+	 * Whether a value of the form of its row has, for its operation, the
+	 * fields that operation needs, where a form alone binds no field to
+	 * another (Z8b branch 6): a journal of a rename the side it moves
+	 * (RENAME_SIDES), a unit of a plan of the code the hash of the version
+	 * of the staging site its stage or swap brings over (SIGNED_STEPS).
+	 * Any other row: true.
+	 *
+	 * @param string $id   Row.
+	 * @param mixed  $read The value in the form of the row.
+	 * @return bool
+	 */
+	private static function bound( $id, $read ) {
+		if ( 'step.swap' === $id ) {
+			foreach ( self::RENAME_SIDES[ $read['unit']['op'] ] as $side => $there ) {
+				if ( $there === ( null === $read[ $side ] ) ) {
+					return false;
+				}
+			}
+			return true;
+		}
+		$units = 'plan.code' === $id ? $read['units'] : ( 'swap.prepare' === $id ? array( $read['unit'] ) : array() );
+		foreach ( $units as $unit ) {
+			if ( null === $unit['staging_hash'] && in_array( $unit['op'], self::SIGNED_STEPS, true ) ) {
+				return false;
+			}
+		}
+		return true;
 	}
 }
