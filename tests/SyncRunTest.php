@@ -2515,6 +2515,40 @@ final class SyncRunTest extends TestCase {
 		self::assertSame( 'Z8b', self::verdict( self::entry( array( 'kind' => 'environment', 'subtype' => 'plugin', 'ref' => 'shop', 'action' => 'locked', 'locks' => array( array( 'key' => 'env:plugin', 'stage' => 'Z8b', 'reason' => 'A plugin is code.' ) ) ) ) )['locked']['stage'] );
 	}
 
+	/**
+	 * Prüft: T6-F2-4, the plan (Z8b branch 6, F2; L11 = A). Free alone: an
+	 * entry of a plugin switched, of the theme that runs or of a unit
+	 * removed is no step of the contents, with all=true (named, never
+	 * refused: the plan of the contents goes on) and chosen by its number
+	 * (locked with the way: a run of the code of its own); the contents next
+	 * to it stay an item. accept with the theme that runs chosen and no
+	 * planning of the code names that planning, not a selection without a
+	 * plugin or theme.
+	 * With Pro fef708e2 (read, not run here: Free holds no copy of it, and
+	 * Free filters nothing at the seam): all=true and a selection without a
+	 * plugin or theme stay plannable as above (its of() gives null); a
+	 * selection of contents with a plugin entry, or of a swapped plugin with
+	 * the theme that runs, is refused whole with ab_mcp_sync_push_code_mix
+	 * before its gate of actions (PLAN :135–:140), as with Free 4.20.0, and
+	 * nothing is written; a plugin entry chosen alone is locked by that gate
+	 * («The report says switch for this entry», PLAN :289–:295), which the
+	 * actions of their own of SyncEnvTest hold.
+	 * Sonst: after an update of Free the plan of the contents breaks off.
+	 */
+	public function testAPlanOfTheContentsNextToTheStepsOfTheUnitsWritesNothingForThemAndGoesOn(): void {
+		foreach ( array( 'switch' => 'plugin', 'switch_theme' => 'theme_choice', 'remove' => 'plugin' ) as $action => $subtype ) {
+			foreach ( array( false, true ) as $all ) {
+				$unit = self::verdict( self::entry( array( 'kind' => 'environment', 'subtype' => $subtype, 'ref' => 'shop', 'action' => $action ) ), null, false, $all );
+				self::assertArrayNotHasKey( 'item', (array) $unit, $action );
+				self::assertStringContainsString( 'a run of the code of its own', $unit['locked']['reason'], $action );
+				self::assertNull( $unit['locked']['stage'], 'No lock of a stage.' );
+			}
+		}
+		self::assertSame( 'update', self::verdict( self::entry(), null, false, true )['item']['op'], 'The contents next to them: an item.' );
+		$refused = ( new ReflectionMethod( AB_MCP_Sync_Push::class, 'accept_refused' ) )->invoke( null, array( 2 ), array( 2 => self::entry( array( 'n' => 2, 'kind' => 'environment', 'subtype' => 'theme_choice', 'ref' => 'theme_choice', 'action' => 'switch_theme' ) ) ) );
+		self::assertStringStartsWith( 'accept names entries and select names a plugin or a theme, but this installation of AlphaBridge plans no run of plugins or themes', $refused->get_error_message() );
+	}
+
 	public function testTheOrderOfTheGraphPutsATargetBeforeWhatRefersToItAndLocksACycle(): void {
 		$m     = new ReflectionMethod( AB_MCP_Sync_Push::class, 'order' );
 		$items = array(

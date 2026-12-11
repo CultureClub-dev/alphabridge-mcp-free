@@ -1101,7 +1101,7 @@ final class SyncEnvTest extends TestCase {
 		self::assertSame( array( 'deleted_against_changed_live', 'keep', array( 'files' => 'deleted_on_staging', 'activation' => 'deleted_against_changed_live' ) ), array( $e['result'], $e['action'], $e['parts'] ), 'Removed on staging, deactivated here (row 7).' );
 		self::assertArrayNotHasKey( 'locks', $e );
 		$e = self::judged( array(), array( self::plugin( '2.0' ) ), $pair )['plugin:shop'];
-		self::assertSame( array( 'deleted_on_staging', 'locked', array( 'env:plugin' ) ), array( $e['result'], $e['action'], array_column( $e['locks'], 'key' ) ), 'Removed on staging, unchanged here (row 3).' );
+		self::assertSame( array( 'deleted_on_staging', 'remove', array() ), array( $e['result'], $e['action'], array_column( $e['locks'] ?? array(), 'key' ) ), 'Removed on staging, unchanged here (row 3): removed here as well (Z8b branch 6, T6-F2-3).' );
 		$e = self::judged( array( self::plugin( '2.0' ) ), array(), $pair )['plugin:shop'];
 		self::assertSame( array( 'deleted_live', 'none' ), array( $e['result'], $e['action'] ), 'Removed here, unchanged on staging (row 8).' );
 		// Each side against the base of that side: bases that differ by side.
@@ -1443,11 +1443,12 @@ final class SyncEnvTest extends TestCase {
 		self::assertSame( array( 'files' => 'changed_on_staging', 'activation' => 'changed_live' ), $e['parts'], 'Each part against its own base (E2, F51).' );
 		self::assertSame( array( 'changed_on_staging', 'take_over' ), array( $e['result'], $e['action'] ), 'The files go over; which main files run stays as this site has it.' );
 		self::assertArrayNotHasKey( 'locks', $e, 'No conflict of the files: no code:live_changed, and no lock of the kind.' );
-		// Only which main files run changed on staging: no step of this
-		// version takes that over, it waits with the lock of its kind.
+		// Only which main files run changed on staging: a step of its own,
+		// switch (Z8b branch 6, T6-F2-1).
 		$e = $judge( self::plugin( '2.0', false ), self::plugin( '2.0' ) );
 		self::assertSame( array( 'files' => 'equal', 'activation' => 'changed_on_staging' ), $e['parts'] );
-		self::assertSame( array( 'changed_on_staging', 'locked', array( 'env:plugin', 'Z8b' ) ), array( $e['result'], $e['action'], self::lock_of( $e ) ) );
+		self::assertSame( array( 'changed_on_staging', 'switch' ), array( $e['result'], $e['action'] ) );
+		self::assertArrayNotHasKey( 'locks', $e );
 		// The files changed on staging, the main files running in conflict:
 		// nothing of the unit is taken over while a part of it is in conflict.
 		$conflict                                     = $pair;
@@ -1516,6 +1517,153 @@ final class SyncEnvTest extends TestCase {
 		self::assertSame( array( 'differs', array( 'activation' ), 'locked', array( 'env:theme_choice', 'Z8b' ) ), array( $e['result'], $e['differs'], $e['action'], self::lock_of( $e ) ) );
 		$e = self::one( $choice, array( 'template' => null ) + $choice );
 		self::assertSame( 'not_compared', $e['result'] );
+	}
+
+	/** The entry of a unit of a comparison of one line on each side with its pair, the lists of tables whole on both. */
+	private static function paired( array $s, array $l, array $pair ): array {
+		return AB_MCP_Sync_Env::compare( array( $s, self::whole() ), array( $l, self::whole() ), array( $pair ) )['entries'][0];
+	}
+
+	/** The pair of the plugin shop, active, its files by the bases $live and $staging, its main file running by neither base. */
+	private static function shop_off( string $live = 'a', string $staging = 'a' ): array {
+		$off = \AB_MCP_Sync_Decision::part_hash( 'plugin', 'activation', self::plugin( '2.0', false ) );
+		return array(
+			'base_live'    => str_repeat( $live, 64 ),
+			'base_staging' => str_repeat( $staging, 64 ),
+			'base_extra'   => array( 'parts' => array( 'activation' => array( 'live' => $off, 'staging' => $off ) ) ),
+		) + self::shop_pair();
+	}
+
+	/**
+	 * Prüft: T6-F2-1 (Z8b branch 6, F2). A plugin active on staging and
+	 * inactive here, its pair with bases of both parts and this site
+	 * unchanged since, is offered: its part activation changed_on_staging,
+	 * the action switch, no lock. So is a plugin deactivated on staging; its
+	 * files stay with their own part (kept apart, changed here or alike).
+	 * Files changed on staging as well are the swap's (take_over); a part
+	 * in conflict or without a base stays locked, and without a pair nothing
+	 * says which side changed.
+	 * Sonst: the activation stays locked (env:plugin), and the report offers
+	 * nothing of it.
+	 */
+	public function testAPluginActivatedOnStagingIsOfferedWhereItsPairHasBases(): void {
+		$e = self::paired( self::plugin( '2.0', true ), self::plugin( '2.0', false ), self::shop_off() );
+		self::assertSame( array( 'changed_on_staging', array( 'files' => 'equal', 'activation' => 'changed_on_staging' ), 'switch' ), array( $e['result'], $e['parts'], $e['action'] ) );
+		self::assertArrayNotHasKey( 'locks', $e );
+		self::assertStringNotContainsString( 'Nothing of it is taken over', $e['words'] );
+		self::assertSame( 'switch', self::paired( self::plugin( '2.0', false ), self::plugin( '2.0', true ), self::shop_pair() )['action'], 'Deactivated on staging.' );
+		foreach ( array(
+			'kept_apart'    => array( self::shop_off( 'c' ), 'a', 'c' ),
+			'changed_live'  => array( self::shop_off(), 'a', 'b' ),
+			'changed_alike' => array( self::shop_off(), 'b', 'b' ),
+		) as $files => list( $pair, $s, $l ) ) {
+			$e = self::paired( self::plugin( '2.0', true, $s ), self::plugin( '2.0', false, $l ), $pair );
+			self::assertSame( array( array( 'files' => $files, 'activation' => 'changed_on_staging' ), 'switch' ), array( $e['parts'], $e['action'] ), "Files $files." );
+		}
+		$e = self::paired( self::plugin( '2.1', true, 'b' ), self::plugin( '2.0', false ), self::shop_off() );
+		self::assertSame( array( array( 'files' => 'changed_on_staging', 'activation' => 'changed_on_staging' ), 'take_over' ), array( $e['parts'], $e['action'] ), 'The files changed on staging as well: one entry, the swap.' );
+		$conflict                                     = self::shop_off();
+		$conflict['base_extra']['parts']['activation'] = array( 'live' => str_repeat( 'e', 64 ), 'staging' => str_repeat( 'f', 64 ) );
+		$e = self::paired( self::plugin( '2.0', true ), self::plugin( '2.0', false ), $conflict );
+		self::assertSame( array( 'conflict', 'locked', array( 'env:plugin', 'Z8b' ) ), array( $e['result'], $e['action'], self::lock_of( $e ) ), 'Changed on both sides, differently.' );
+		$open = array( 'base_live' => null, 'base_staging' => null ) + self::shop_off();
+		$e    = self::paired( self::plugin( '2.0', true ), self::plugin( '2.0', false ), $open );
+		self::assertSame( array( array( 'files' => 'open', 'activation' => 'changed_on_staging' ), 'locked', array( 'env:plugin', 'Z8b' ) ), array( $e['parts'], $e['action'], self::lock_of( $e ) ), 'The files without a base.' );
+		$e = self::one( self::plugin( '2.0', true ), self::plugin( '2.0', false ) );
+		self::assertSame( array( 'differs', 'none' ), array( $e['result'], $e['action'] ), 'Without a pair: the way is the pair.' );
+	}
+
+	/**
+	 * Prüft: T6-F2-2 (Z8b branch 6, F2). The theme that runs, changed on
+	 * staging since the base of its pair and unchanged here, is offered
+	 * (switch_theme, no lock); changed on both sides differently it is a
+	 * conflict, locked, and nothing is offered; changed only here it is
+	 * kept; without a pair it stays locked.
+	 * Sonst: a switch of the theme on this site would be written over by
+	 * the theme of staging.
+	 */
+	public function testTheThemeThatRunsChangedOnStagingIsOfferedAndAConflictIsNot(): void {
+		$choice = array( 'env' => 'theme_choice', 'ref' => 'theme_choice', 'stylesheet' => 'child', 'template' => 'parent' );
+		$other  = array( 'stylesheet' => 'other', 'template' => 'other' ) + $choice;
+		$third  = array( 'stylesheet' => 'third', 'template' => 'third' ) + $choice;
+		$base   = \AB_MCP_Sync_Decision::part_hash( 'theme_choice', 'activation', $choice );
+		$pair   = array(
+			'id'           => 12,
+			'kind'         => 'theme_choice',
+			'staging_ref'  => 'theme_choice',
+			'live_ref'     => 'theme_choice',
+			'base_live'    => $base,
+			'base_staging' => $base,
+			'base_extra'   => null,
+		) + self::shop_pair();
+		$e = self::paired( $other, $choice, $pair );
+		self::assertSame( array( 'theme_choice', 'changed_on_staging', 'switch_theme' ), array( $e['subtype'], $e['result'], $e['action'] ) );
+		self::assertArrayNotHasKey( 'locks', $e );
+		$e = self::paired( $other, $third, $pair );
+		self::assertSame( array( 'conflict', 'locked', array( 'env:theme_choice', 'Z8b' ) ), array( $e['result'], $e['action'], self::lock_of( $e ) ), 'Changed on both sides, differently: nothing is offered.' );
+		self::assertSame( array( 'changed_live', 'keep' ), array_values( array_intersect_key( self::paired( $choice, $other, $pair ), array_flip( array( 'result', 'action' ) ) ) ), 'Changed here only: kept.' );
+		self::assertSame( 'none', self::paired( $other, $other, $pair )['action'], 'Changed alike.' );
+		self::assertSame( 'locked', self::one( $other, $choice )['action'], 'Without a pair.' );
+	}
+
+	/**
+	 * Prüft: T6-F2-3 (Z8b branch 6, F2). A plugin or theme removed on
+	 * staging since its pair was made and unchanged here is offered for
+	 * removal (remove, no lock); changed here since, it is kept; a unit of
+	 * another kind stays locked; a plugin only here without a pair, or
+	 * whose pair is not active, is kept and never offered for removal (G2).
+	 * Sonst: a plugin installed only on this site would be offered for
+	 * removal.
+	 */
+	public function testAUnitRemovedOnStagingAndUnchangedHereIsOfferedForRemovalAndOneOnlyHereNever(): void {
+		$pair = array( self::shop_pair() );
+		$e    = self::judged( array(), array( self::plugin( '2.0' ) ), $pair )['plugin:shop'];
+		self::assertSame( array( 'deleted_on_staging', array( 'files' => 'deleted_on_staging', 'activation' => 'deleted_on_staging' ), 'remove' ), array( $e['result'], $e['parts'], $e['action'] ) );
+		self::assertArrayNotHasKey( 'locks', $e );
+		$theme = array( 'id' => 9, 'kind' => 'theme', 'staging_ref' => 't', 'live_ref' => 't', 'base_extra' => null ) + self::shop_pair();
+		self::assertSame( 'remove', self::judged( array(), array( self::unit( 'theme', 't' ) ), array( $theme ) )['theme:t']['action'], 'A theme as well.' );
+		$e = self::judged( array(), array( self::plugin( '2.1', true, 'b' ) ), $pair )['plugin:shop'];
+		self::assertSame( array( 'deleted_against_changed_live', 'keep' ), array( $e['result'], $e['action'] ), 'Changed here since: kept.' );
+		$mu = array( 'id' => 8, 'kind' => 'mu_plugin', 'staging_ref' => 'a.php', 'live_ref' => 'a.php', 'base_live' => str_repeat( 'b', 64 ), 'base_staging' => str_repeat( 'b', 64 ), 'base_extra' => null ) + self::shop_pair();
+		$e  = self::judged( array(), array( self::file_unit( 'mu_plugin', 'a.php' ) ), array( $mu ) )['mu_plugin:a.php'];
+		self::assertSame( array( 'deleted_on_staging', 'locked', array( 'env:mu_plugin', 'Z8b' ) ), array( $e['result'], $e['action'], self::lock_of( $e ) ), 'No other kind is removed.' );
+		foreach ( array( 'without a pair' => array(), 'its pair unclear' => array( array( 'state' => 'unclear' ) + self::shop_pair() ) ) as $case => $pairs ) {
+			$e = self::judged( array(), array( self::plugin( '2.0' ) ), $pairs )['plugin:shop'];
+			self::assertSame( array( 'only_live', 'keep' ), array( $e['result'], $e['action'] ), "Only here, $case: never removed (G2)." );
+		}
+	}
+
+	/**
+	 * Prüft: T6-F2-4, the report (Z8b branch 6, F2; L11 = A). The three
+	 * operations of a unit besides its files are entries of their own,
+	 * counted each under its action; each action has its place in
+	 * ACTION_ORDER and none is take_over or create, so that a planning of the
+	 * code that knows only the swap (Pro fef708e2, PLAN :289–:295) locks the
+	 * entry by the action it reads and never swaps for it.
+	 * Sonst: a planning of the code of an older Pro runs an activation, a
+	 * theme or a removal as a swap of files, or the report counts it nowhere.
+	 */
+	public function testTheStepsOfTheUnitsAreActionsOfTheirOwnCountedEach(): void {
+		$choice = array( 'env' => 'theme_choice', 'ref' => 'theme_choice', 'stylesheet' => 'child', 'template' => 'parent' );
+		$base   = \AB_MCP_Sync_Decision::part_hash( 'theme_choice', 'activation', $choice );
+		$pairs  = array(
+			self::shop_off(),
+			array( 'id' => 9, 'kind' => 'theme', 'staging_ref' => 't', 'live_ref' => 't', 'base_extra' => null ) + self::shop_pair(),
+			array( 'id' => 12, 'kind' => 'theme_choice', 'staging_ref' => 'theme_choice', 'live_ref' => 'theme_choice', 'base_live' => $base, 'base_staging' => $base, 'base_extra' => null ) + self::shop_pair(),
+		);
+		$out    = AB_MCP_Sync_Env::compare(
+			array( self::plugin( '2.0', true ), array( 'stylesheet' => 'other' ) + $choice, self::whole() ),
+			array( self::plugin( '2.0', false ), self::unit( 'theme', 't' ), $choice, self::whole() ),
+			$pairs
+		);
+		$actions = array();
+		foreach ( $out['entries'] as $entry ) {
+			$actions[ $entry['subtype'] . ':' . $entry['ref'] ] = $entry['action'];
+		}
+		self::assertSame( array( 'switch', 'remove', 'switch_theme' ), array( $actions['plugin:shop'], $actions['theme:t'], $actions['theme_choice:theme_choice'] ) );
+		self::assertSame( array( 1, 1, 1 ), array( $out['counts']['actions']['switch'], $out['counts']['actions']['remove'], $out['counts']['actions']['switch_theme'] ), 'Each counted under its action.' );
+		self::assertSame( array(), array_diff( \AB_MCP_Sync_Decision::UNIT_STEPS, \AB_MCP_Sync_Decision::ACTION_ORDER ), 'Each has its place in the order and in the counts of the report.' );
+		self::assertSame( array(), array_intersect( \AB_MCP_Sync_Decision::UNIT_STEPS, array( 'take_over', 'create' ) ), 'Never an action a planning of the swap takes.' );
 	}
 
 	public function testWordPressAndTheLanguageAreShownOnlyAndTheCoreFilesComparedByTheirChecksums(): void {

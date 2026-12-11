@@ -117,7 +117,7 @@ return array(
 		'id'      => 'tausch/z30-unit-no-content-step',
 		'clause'  => 'verdict(): a unit of code the swap takes over or makes is never an item of a run of the contents (Z30)',
 		'file'    => $pu,
-		'search'  => "\t\tif ( 'environment' === \$entry['kind'] && in_array( \$action, array( 'take_over', 'create' ), true ) ) {",
+		'search'  => "\t\tif ( 'environment' === \$entry['kind'] && in_array( \$action, array_merge( array( 'take_over', 'create' ), AB_MCP_Sync_Decision::UNIT_STEPS ), true ) ) {",
 		'replace' => "\t\tif ( false ) {",
 		'run'     => $unit( 'SyncRunTest', 'testWhichEntryOfAReportIsAStepLockedOrNothing' ),
 		'expect'  => '/testWhichEntryOfAReportIsAStepLockedOrNothing/',

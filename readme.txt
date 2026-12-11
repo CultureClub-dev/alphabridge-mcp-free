@@ -222,6 +222,10 @@ AlphaBridge MCP sends no telemetry and calls no outside service on its own. Four
 
 == Changelog ==
 
+= 4.21.0 =
+* **Activation, the theme that runs and removal in the report.** In the report of a takeover from a staging site (wp_site_diff), a plugin activated or deactivated on staging, another theme that runs on staging, and a plugin or theme removed on staging are no longer locked where their pair has bases and this site left them unchanged since: each carries an action of its own (switch, switch_theme, remove) for a run of plugins and themes. Changed on both sides, they stay a conflict and nothing is offered; a plugin or theme only on this site is never offered for removal.
+* **Contents stay plannable.** A plan of posts, pages and media with all=true leaves these entries out and names them; chosen by number, each is named with its reason, and the contents are planned as before.
+
 = 4.20.0 =
 * **Close a stuck run of plugins or themes as checked.** Where the way back for code is not loaded (without AlphaBridge MCP Pro, or with Pro without a valid licence), an interrupted run of plugins or themes, or a way back of one that stands still, held every further takeover until the licence was renewed. «Close as checked» on AlphaBridge → Staging now closes it: nothing is swapped or put back, each step stays as it is, the mark of an open swap and its instruction stay in the protected store, and the site takes a new run again.
 * **Only ways that go.** For a run with kinds this installation does not write, or a run of plugins or themes without the way back for code, the page and the tools of the takeover name only what can be done there, such as closing it as checked or putting the old version back by hand, and no longer point to a plan that would be refused.
@@ -542,6 +546,9 @@ AlphaBridge MCP sends no telemetry and calls no outside service on its own. Four
 * Initial development line: MCP endpoint, token auth, tool groups, security hardening (SSRF guards, path traversal guards, capability checks, rate limiting, audit log), 26 bundled translations.
 
 == Upgrade Notice ==
+
+= 4.21.0 =
+The report offers a plugin activated on staging, another theme that runs and a plugin or theme removed on staging for a run of plugins and themes, where their pair has bases and this site left them unchanged; a change on both sides stays a conflict.
 
 = 4.20.0 =
 A stuck run of plugins or themes no longer holds every takeover without the way back for code (no Pro or no valid licence): close it as checked on AlphaBridge → Staging. The page and the tools name only ways that go, and how long the close keeps the backups.

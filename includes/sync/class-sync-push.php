@@ -857,10 +857,11 @@ final class AB_MCP_Sync_Push {
 				),
 			);
 		};
-		// A unit of code the swap takes over or makes (Z8b branch 5) is never
-		// a step of the contents: it has a run of its own (E19, Z30;
-		// the plan of the code in Pro), and all=true leaves it out.
-		if ( 'environment' === $entry['kind'] && in_array( $action, array( 'take_over', 'create' ), true ) ) {
+		// A unit of code the swap takes over or makes (Z8b branch 5), or a
+		// plugin switched, the theme that runs or a unit removed (Z8b branch
+		// 6), is never a step of the contents: it has a run of its own (E19,
+		// Z30; the plan of the code in Pro), and all=true leaves it out.
+		if ( 'environment' === $entry['kind'] && in_array( $action, array_merge( array( 'take_over', 'create' ), AB_MCP_Sync_Decision::UNIT_STEPS ), true ) ) {
 			return $lock( __( 'A plugin or theme is taken over by a run of the code of its own, which holds no step of the contents: plan it without the entries of the contents, by its number in select (and in accept where its code runs on this site). all=true leaves it out.', 'alphabridge-mcp' ) );
 		}
 		if ( 'choose' === $action ) {
@@ -1640,9 +1641,10 @@ final class AB_MCP_Sync_Push {
 	/**
 	 * The refusal of accept where no plan of the code is made (plan(), the
 	 * place of the planning of the code empty): where select names a plugin
-	 * or a theme, the planning of the code that is not here is its reason
-	 * (BA8 G11 (f); confirmation of Codex round 8.1, B3); else, as before
-	 * the move, that the selection names none (Codex round 8.1, 5).
+	 * or a theme, or the theme that runs with its step (Z8b branch 6), the
+	 * planning of the code that is not here is its reason (BA8 G11 (f);
+	 * confirmation of Codex round 8.1, B3); else, as before the move, that
+	 * the selection names none (Codex round 8.1, 5).
 	 *
 	 * @param int[] $select  The entry numbers in select.
 	 * @param array $entries The entries chosen, by their number.
@@ -1650,7 +1652,7 @@ final class AB_MCP_Sync_Push {
 	 */
 	private static function accept_refused( array $select, array $entries ) {
 		foreach ( $select as $n ) {
-			if ( isset( $entries[ $n ] ) && 'environment' === $entries[ $n ]['kind'] && in_array( $entries[ $n ]['subtype'], AB_MCP_Sync_Decision::SWAPPED, true ) ) {
+			if ( isset( $entries[ $n ] ) && 'environment' === $entries[ $n ]['kind'] && ( in_array( $entries[ $n ]['subtype'], AB_MCP_Sync_Decision::SWAPPED, true ) || in_array( $entries[ $n ]['action'] ?? null, AB_MCP_Sync_Decision::UNIT_STEPS, true ) ) ) {
 				return new WP_Error( 'ab_mcp_sync_push_selection', __( 'accept names entries and select names a plugin or a theme, but this installation of AlphaBridge plans no run of plugins or themes (its planning of the code is not loaded), so no swap is released. Renew the licence or activate AlphaBridge Pro, then plan again.', 'alphabridge-mcp' ) );
 			}
 		}

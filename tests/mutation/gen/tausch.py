@@ -64,7 +64,7 @@ e('unit-new-swapped-only', 'unit_new(): a unit of another kind only on staging s
 # ------------------------------------------- the plan: a unit of code is no step of the contents (E19, Z30)
 VERDICT = 'testWhichEntryOfAReportIsAStepLockedOrNothing'
 e('z30-unit-no-content-step', 'verdict(): a unit of code the swap takes over or makes is never an item of a run of the contents (Z30)', PU,
-  "\t\tif ( 'environment' === $entry['kind'] && in_array( $action, array( 'take_over', 'create' ), true ) ) {", "\t\tif ( false ) {", 'run', VERDICT)
+  "\t\tif ( 'environment' === $entry['kind'] && in_array( $action, array_merge( array( 'take_over', 'create' ), AB_MCP_Sync_Decision::UNIT_STEPS ), true ) ) {", "\t\tif ( false ) {", 'run', VERDICT)
 
 PKG = 'testAUnitFromAPackageOfCodePassesTheCheckOfTheRunAndIsStagedFromIt'
 WRIT = 'testAStepOfARunWhosePlanDoesNotReadBackIsJudgedAsNeitherCodeNorObject'
