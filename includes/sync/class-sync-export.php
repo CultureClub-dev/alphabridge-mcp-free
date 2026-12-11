@@ -876,9 +876,12 @@ final class AB_MCP_Sync_Export {
 
 	/**
 	 * The units a package of code is asked for, checked: a list of 1 to
-	 * MAX_REFS, each kind (plugin or theme) and ref (the name of the unit,
-	 * unit_ok() of the packer of code), with paths a list of paths of the
-	 * unit (path_ok() of the packer) or left out (every file), each unit once.
+	 * MAX_REFS, each kind and ref (a plugin or theme by the name of its
+	 * folder or file; of Z8b branch 7 a must-use file or folder by its
+	 * name, a language file or a file of the uploads by its path below the
+	 * folder of its kind; unit_ok() of the packer of code, which says which
+	 * of them it packs), with paths a list of paths of the unit (path_ok()
+	 * of the packer) or left out (every file), each unit once.
 	 *
 	 * @param string $packer The packer of code.
 	 * @param mixed  $refs   refs.
@@ -887,7 +890,7 @@ final class AB_MCP_Sync_Export {
 	private static function code_refs( $packer, $refs ) {
 		if ( ! is_array( $refs ) || ! array_is_list( $refs ) || array() === $refs || count( $refs ) > self::MAX_REFS ) {
 			/* translators: %d: the most units one package takes. */
-			return new WP_Error( 'ab_mcp_sync_export_refs', sprintf( __( 'A package of code takes refs: a list of 1 to %d plugins and themes of this staging site, each with kind (plugin or theme), ref (its folder or file, as the report names the staging side) and, if wanted, paths (the files the production site asked for). Pass that list.', 'alphabridge-mcp' ), self::MAX_REFS ) );
+			return new WP_Error( 'ab_mcp_sync_export_refs', sprintf( __( 'A package of code takes refs: a list of 1 to %d units of code of this staging site, each with kind (plugin or theme; mu_plugin, language or upload where AlphaBridge MCP Pro takes those files over), ref (its folder or file as the report names the staging side, a language file or a file of the uploads by its path below the folder of its kind) and, if wanted, paths (the files the production site asked for). Pass that list.', 'alphabridge-mcp' ), self::MAX_REFS ) );
 		}
 		$out  = array();
 		$seen = array();
@@ -903,7 +906,7 @@ final class AB_MCP_Sync_Export {
 			$ok = $ok && ! isset( $seen[ $one['kind'] . "\0" . $one['ref'] ] ) && ( null === $paths || ( is_array( $paths ) && array_is_list( $paths ) && array() !== $paths ) );
 			if ( ! $ok ) {
 				/* translators: %d: position in the list refs. */
-				return new WP_Error( 'ab_mcp_sync_export_refs', sprintf( __( 'refs[%d] is not a plugin or theme of this staging site as a package of code takes it: kind plugin or theme, ref the name of its folder or file, each unit once, paths (if given) a list of paths in it. Pass the units as the report names them.', 'alphabridge-mcp' ), (int) $i ) );
+				return new WP_Error( 'ab_mcp_sync_export_refs', sprintf( __( 'refs[%d] is not a unit of code of this staging site as a package of code takes it: kind plugin or theme (mu_plugin, language or upload where AlphaBridge MCP Pro takes those files over), ref the name of its folder or file (a language file or a file of the uploads by its path below the folder of its kind), each unit once, paths (if given) a list of paths in it. Pass the units as the report names them.', 'alphabridge-mcp' ), (int) $i ) );
 			}
 			$seen[ $one['kind'] . "\0" . $one['ref'] ] = true;
 			$out[] = array(
@@ -918,17 +921,27 @@ final class AB_MCP_Sync_Export {
 	/**
 	 * A unit of code of this site read whole for a package (make_code()): its
 	 * files to pack, or why not (a code of the manifest, or own, missing_path,
-	 * held_path).
+	 * held_path). It lies below the folder of its kind as the report reads it
+	 * (AB_MCP_Sync_Env::unit_base(), Z8b branch 7): the plugins, the root of
+	 * the themes, the must-use folder, the languages, the uploads. What the
+	 * report never reads as a unit because it is AlphaBridge's own (the
+	 * must-use loader, the folders of AlphaBridge in the uploads) is own.
 	 *
 	 * @param array $one code_refs(): kind, ref, paths.
 	 * @return array|string kind, ref, form, path, files (path, size, sha256); or why not.
 	 */
 	private static function code_unit( array $one ) {
-		$base = 'theme' === $one['kind'] ? AB_MCP_Sync_File_Manifest::theme_root() : ( defined( 'WP_PLUGIN_DIR' ) && is_string( WP_PLUGIN_DIR ) ? rtrim( WP_PLUGIN_DIR, '/' ) : null );
-		if ( null === $base ) {
+		$base = AB_MCP_Sync_Env::unit_base( $one['kind'] );
+		if ( '' !== $base['why'] || '' === $base['dir'] ) {
 			return 'unreadable';
 		}
+		$base = $base['dir'];
 		$path = $base . '/' . $one['ref'];
+		$top  = explode( '/', $one['ref'], 2 )[0];
+		if ( ( 'mu_plugin' === $one['kind'] && AB_MCP_Sync_Env::LOADER === $one['ref'] )
+			|| ( 'upload' === $one['kind'] && ( in_array( $top, AB_MCP_Sync_Env::OWN_UPLOADS, true ) || 0 === strpos( $top, AB_MCP_Sync_Env::OWN_UPLOADS_PREFIX ) ) ) ) {
+			return 'own';
+		}
 		require_once dirname( __DIR__ ) . '/lifecycle/class-own-files.php';
 		if ( is_wp_error( AB_MCP_Own_Files::own_file_refusal( $path ) ) ) {
 			return 'own';

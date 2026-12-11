@@ -240,12 +240,12 @@ return array(
 			'plan' => 'Z8b Arbeitsplan Fassung 4h: E2, E18, 3.1 Z35 und Z38',
 		),
 		'part:mu_plugin:files' => array(
-			'why'  => 'Must-use files are taken over with the files of the site (branch 7); until then no kind moves their base on.',
+			'why'  => 'Must-use files are taken over with the files of the site (branch 7, L1): the kind file, beside code, writes them and alone moves their base on.',
 			'plugin' => array( array( 'includes/sync/class-sync-pairs.php', 387, "'mu_plugin'    => array( 'files' )," ) ),
 			'plan' => 'Z8b Arbeitsplan Fassung 4h: E2, E18, 3.1 Z35 und Z38',
 		),
 		'part:language:files' => array(
-			'why'  => 'Language files are taken over with the files of the site (branch 7).',
+			'why'  => 'Language files are taken over with the files of the site (branch 7, L1): the kind file writes them.',
 			'plugin' => array( array( 'includes/sync/class-sync-pairs.php', 388, "'language'     => array( 'files' )," ) ),
 			'plan' => 'Z8b Arbeitsplan Fassung 4h: E2, E18, 3.1 Z35 und Z38',
 		),
@@ -255,7 +255,7 @@ return array(
 			'plan' => 'Z8b Arbeitsplan Fassung 4h: E2, E18, 3.1 Z35 und Z38',
 		),
 		'part:upload:files' => array(
-			'why'  => 'Files of the uploads outside the attachments are taken over with the files of the site (branch 7).',
+			'why'  => 'Files of the uploads outside the attachments are taken over with the files of the site (branch 7, L1): the kind file writes them.',
 			'plugin' => array( array( 'includes/sync/class-sync-pairs.php', 390, "'upload'       => array( 'files' )," ) ),
 			'plan' => 'Z8b Arbeitsplan Fassung 4h: E2, E18, 3.1 Z35 und Z38',
 		),

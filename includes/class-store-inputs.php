@@ -96,13 +96,41 @@ final class AB_MCP_Store_Inputs {
 		'pattern'   => '#^[^/\\\\\x00-\x1F\x7F]+\z#',
 	);
 
-	/** The kind of a unit of code the swap takes over. */
+	/**
+	 * The ref of a unit of code a run names (Z8b branch 7): the name of its
+	 * folder or file below the folder of its kind, or for a language file
+	 * and a file of the uploads its path there (NESTED_KINDS; as
+	 * AB_MCP_Sync_Env::nested() names them): relative, its parts neither
+	 * empty nor «.» or «..», no backslash, no control character (as
+	 * path_ok() of the packer of code), at most the bytes of the 191
+	 * characters of a ref of a pair (AB_MCP_Sync_Pairs::MAX_REF). Which kind
+	 * may have a path, bound() says.
+	 */
+	const UNIT_REF = array(
+		'type'      => 'string',
+		'empty'     => false,
+		'max_bytes' => 764,
+		'pattern'   => '#^(?!(?:[^/]*/)*\.\.?(?:/|\z))(?:[^/\\\\\x00-\x1F\x7F]+/)*[^/\\\\\x00-\x1F\x7F]+\z#',
+	);
+
+	/**
+	 * The kind of a unit of code a run takes over: a plugin and a theme (the
+	 * swap, Z8b branch 5), and of Z8b branch 7 a must-use file or folder, a
+	 * language file and a file of the uploads.
+	 */
 	const UNIT_KIND = array(
 		'type'      => 'string',
 		'empty'     => false,
 		'max_bytes' => null,
-		'in'        => array( 'plugin', 'theme' ),
+		'in'        => array( 'plugin', 'theme', 'mu_plugin', 'language', 'upload' ),
 	);
+
+	/**
+	 * The kinds of units named by their path below the folder of their kind
+	 * (Z8b branch 7; AB_MCP_Sync_Env::nested()): a language file, a file of
+	 * the uploads. Any other kind is named by one name (UNIT_NAME).
+	 */
+	const NESTED_KINDS = array( 'language', 'upload' );
 
 	/** A step of a run after its check (the first step): its number. */
 	const STEP = array(
@@ -211,7 +239,7 @@ final class AB_MCP_Store_Inputs {
 			'stage_seq'    => array( 'nullable' => true ) + self::STEP,
 			'n'            => self::RUN,
 			'kind'         => self::UNIT_KIND,
-			'ref'          => self::UNIT_NAME,
+			'ref'          => self::UNIT_REF,
 			'unit_op'      => array(
 				'type'      => 'string',
 				'empty'     => false,
@@ -1048,7 +1076,7 @@ final class AB_MCP_Store_Inputs {
 						'type'   => 'record',
 						'fields' => array(
 							'kind' => self::UNIT_KIND,
-							'ref'  => self::UNIT_NAME,
+							'ref'  => self::UNIT_REF,
 							'op'   => array(
 								'type'      => 'string',
 								'empty'     => false,
@@ -1074,7 +1102,7 @@ final class AB_MCP_Store_Inputs {
 						'type'   => 'record',
 						'fields' => array(
 							'kind' => self::UNIT_KIND,
-							'ref'  => self::UNIT_NAME,
+							'ref'  => self::UNIT_REF,
 							'op'   => array(
 								'type'      => 'string',
 								'empty'     => false,
@@ -1340,7 +1368,8 @@ final class AB_MCP_Store_Inputs {
 	 * fields that operation needs, where a form alone binds no field to
 	 * another (Z8b branch 6): a journal of a rename the side it moves
 	 * (RENAME_SIDES), a unit of a plan of the code the hash of the version
-	 * of the staging site its stage or swap brings over (SIGNED_STEPS).
+	 * of the staging site its stage or swap brings over (SIGNED_STEPS); and
+	 * of Z8b branch 7 every unit of the code a ref of its kind (named()).
 	 * Any other row: true.
 	 *
 	 * @param string $id   Row.
@@ -1348,6 +1377,9 @@ final class AB_MCP_Store_Inputs {
 	 * @return bool
 	 */
 	private static function bound( $id, $read ) {
+		if ( in_array( $id, array( 'step.stage', 'step.swap' ), true ) && ! self::named( $read['unit'] ) ) {
+			return false;
+		}
 		if ( 'step.swap' === $id ) {
 			foreach ( self::RENAME_SIDES[ $read['unit']['op'] ] as $side => $there ) {
 				if ( $there === ( null === $read[ $side ] ) ) {
@@ -1358,10 +1390,23 @@ final class AB_MCP_Store_Inputs {
 		}
 		$units = 'plan.code' === $id ? $read['units'] : ( 'swap.prepare' === $id ? array( $read['unit'] ) : array() );
 		foreach ( $units as $unit ) {
-			if ( null === $unit['staging_hash'] && in_array( $unit['op'], self::SIGNED_STEPS, true ) ) {
+			if ( ! self::named( $unit ) || ( null === $unit['staging_hash'] && in_array( $unit['op'], self::SIGNED_STEPS, true ) ) ) {
 				return false;
 			}
 		}
 		return true;
+	}
+
+	/**
+	 * Whether a unit of the code has a ref of its kind (Z8b branch 7): a
+	 * language file and a file of the uploads their path below the folder
+	 * of their kind (NESTED_KINDS, UNIT_REF), any other kind one name
+	 * (UNIT_NAME), never a path.
+	 *
+	 * @param array $unit kind and ref, in their forms.
+	 * @return bool
+	 */
+	private static function named( array $unit ) {
+		return in_array( $unit['kind'], self::NESTED_KINDS, true ) || null !== AB_MCP_Shape::read( $unit['ref'], self::UNIT_NAME );
 	}
 }
