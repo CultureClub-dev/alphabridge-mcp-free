@@ -738,21 +738,36 @@ final class AB_MCP_Sync_Push {
 	 * a run of the code, where they may be none: lines_of() asks for those of
 	 * the contents). accept, the entries of units of code whose code runs
 	 * here that the person releases (Z8b branch 5; E8, Z24), is part of it
-	 * where it names an entry, so that a plan without it is spelt as before.
+	 * where it names an entry, so that a plan without it is spelt as before;
+	 * so is uninstall, the entries of plugins removed whose uninstall
+	 * routine the person chooses (Z8b branch 6, L3): a field of its own,
+	 * each of its numbers in accept as well, else the selection is refused.
 	 *
 	 * @param array $a Arguments.
-	 * @return array|WP_Error all, as_draft, choices, packages, select; accept where it names an entry.
+	 * @return array|WP_Error all, as_draft, choices, packages, select; accept and uninstall where they name an entry.
 	 */
 	private static function selection_of( array $a ) {
 		$select = self::numbers( isset( $a['select'] ) ? $a['select'] : array() );
 		$drafts = self::numbers( isset( $a['as_draft'] ) ? $a['as_draft'] : array() );
 		$accept = self::numbers( isset( $a['accept'] ) ? $a['accept'] : array() );
+		$remove = self::numbers( isset( $a['uninstall'] ) ? $a['uninstall'] : array() );
 		$all    = isset( $a['all'] ) && ( true === $a['all'] || 'true' === $a['all'] || 1 === $a['all'] );
 		if ( null === $select || null === $drafts ) {
 			return self::selection( __( 'select and as_draft are lists of entry numbers of the report.', 'alphabridge-mcp' ) );
 		}
 		if ( null === $accept ) {
 			return self::selection( __( 'accept is a list of entry numbers of the report: the plugins and themes chosen in select whose code runs on this site and whose swap the person releases.', 'alphabridge-mcp' ) );
+		}
+		if ( null === $remove ) {
+			return self::selection( __( 'uninstall is a list of entry numbers of the report: of those in accept, the plugins removed from this site whose uninstall routine the person chooses to run.', 'alphabridge-mcp' ) );
+		}
+		// The uninstall routine of a plugin runs only where its removal is
+		// released as well: a number in uninstall alone releases nothing.
+		foreach ( $remove as $n ) {
+			if ( ! in_array( $n, $accept, true ) ) {
+				/* translators: %d: entry number of the report. */
+				return self::selection( sprintf( __( 'Entry %d is in uninstall but not in accept: the uninstall routine of a plugin runs only where its removal is released as well, by its number in accept.', 'alphabridge-mcp' ), $n ) );
+			}
 		}
 		$choices = array();
 		foreach ( isset( $a['choices'] ) && is_array( $a['choices'] ) ? $a['choices'] : array() as $choice ) {
@@ -771,6 +786,7 @@ final class AB_MCP_Sync_Push {
 		sort( $select );
 		sort( $drafts );
 		sort( $accept );
+		sort( $remove );
 		ksort( $choices );
 		$selection = array(
 			'all'      => $all,
@@ -780,7 +796,8 @@ final class AB_MCP_Sync_Push {
 			'select'   => $select,
 		);
 		sort( $selection['packages'] );
-		return array() === $accept ? $selection : $selection + array( 'accept' => $accept );
+		$selection += array() === $accept ? array() : array( 'accept' => $accept );
+		return array() === $remove ? $selection : $selection + array( 'uninstall' => $remove );
 	}
 
 	/**

@@ -60,8 +60,10 @@
  * nor run back, and the refusal names the way by hand; nor is a run whose
  * record does not read back, as whether it is one of the code is not
  * known (fail closed). accept (the seqs of
- * swap steps whose plugin the way back activates again, Z25) goes to the
- * entrance as it is; the entrance takes it into the entry of the step of
+ * swap steps whose plugin the way back activates again, Z25) is read as a
+ * list of seqs or refused (way_back(); VB-4 of Z8b branch 6), and goes to
+ * the entrance as whether the step is in it; the entrance takes it into
+ * the entry of the step of
  * the way back, or refuses it, and the token binds it with every other
  * argument (Z41). A run closed as checked asks the entrance for each step
  * of the code left begun (way (a), AB_MCP_Sync_Run::close_checked()); where
@@ -565,6 +567,15 @@ final class AB_MCP_Sync_Revert {
 			return new WP_Error( 'ab_mcp_sync_revert_steps', __( 'steps is a list of the seqs of the write steps of the run to take back; without it, every step that wrote. Use action=status to list them.', 'alphabridge-mcp' ) );
 		}
 		$wanted = null === $wanted ? null : array_map( 'intval', $wanted );
+		// accept (Z25) read as strictly: a list of seqs, each a whole number
+		// of 1 or more or its decimal digits, else refused before any step is
+		// planned; never cast into a seq it does not name ("7x" or 7.5 as
+		// step 7, true as step 1: VB-4 of Z8b branch 6).
+		$accept = isset( $a['accept'] ) ? $a['accept'] : array();
+		if ( ! is_array( $accept ) || ! array_is_list( $accept ) || array() !== array_filter( $accept, static fn( $s ) => ! ( is_int( $s ) && $s > 0 ) && ! ( is_string( $s ) && 1 === preg_match( '/^[1-9][0-9]*\z/', $s ) ) ) ) {
+			return new WP_Error( 'ab_mcp_sync_revert_accept', __( 'accept is a list of the seqs of the swap steps whose plugin the way back activates again, each a whole number of 1 or more; nothing was planned. Use action=status to list the steps, then call again with accept as such a list, or without it.', 'alphabridge-mcp' ) );
+		}
+		$accept = array_map( 'intval', $accept );
 		// A step goes back at most once: every step of the way back that
 		// names it counts, whatever its state (but one that put nothing back:
 		// takes_back()), in this run (the
@@ -598,7 +609,7 @@ final class AB_MCP_Sync_Revert {
 				/* translators: %d: step number. */
 				return 'ab_mcp_sync_revert_unread' === $took->get_error_code() ? new WP_Error( 'ab_mcp_sync_revert_unread', $took->get_error_message() . ' ' . sprintf( __( 'To plan the way back of the other steps that wrote, pass steps without %d.', 'alphabridge-mcp' ), (int) $step['seq'] ) ) : $took;
 			}
-			$one = self::one( $run, $step, $a );
+			$one = self::one( $run, $step, $accept );
 			if ( is_wp_error( $one ) ) {
 				return $one;
 			}
@@ -921,13 +932,13 @@ final class AB_MCP_Sync_Revert {
 	 * its row now, by its key, for the token, and the entry of its step of
 	 * the way back.
 	 *
-	 * @param array $run  The run.
-	 * @param array $step A write step of it.
-	 * @param array $a    The arguments of the plan (accept).
+	 * @param array $run    The run.
+	 * @param array $step   A write step of it.
+	 * @param int[] $accept The seqs in accept, as way_back() read them.
 	 * @return array{object:array|null,shown:array,live:array,item:array}|null|WP_Error
 	 */
-	private static function one( array $run, array $step, array $a ) {
-		$code = self::code( 'plan', $run, $step, in_array( (int) $step['seq'], array_map( 'intval', (array) ( $a['accept'] ?? array() ) ), true ) );
+	private static function one( array $run, array $step, array $accept ) {
+		$code = self::code( 'plan', $run, $step, in_array( (int) $step['seq'], $accept, true ) );
 		if ( null !== $code ) {
 			return $code;
 		}

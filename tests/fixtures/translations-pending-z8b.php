@@ -1,6 +1,6 @@
 <?php
 /**
- * The texts of Z8b branches 2, 2b, 3, 4, 5 and 5b that wait for their translation: the order of
+ * The texts of Z8b branches 2, 2b, 3, 4, 5, 5b and 6 that wait for their translation: the order of
  * Z8b says «Texte englisch mit Textdomain; Übersetzungen erst mit
  * text/z8b». BundledTranslationsTest leaves these keys out of its check
  * of the nine languages and checks the list itself instead: every key is
@@ -363,4 +363,8 @@ return array(
 	'wp_site_revert action=plan with run_id %d, the run that wrote, plans the way back of its steps not yet taken back.',
 	// includes/class-transfer.php (R3 round 2 of text/olw-wege-texte: a plain close of a way back of its own names no period).
 	'The backups for its way back belong to the run that wrote: this close sets no period for them.',
+	// includes/sync/class-sync-push.php and class-sync-revert.php (part F1 of Z8b branch 6: the choice of the uninstall routine, T6-F1-3; accept of the way back read strictly, VB-4).
+	'uninstall is a list of entry numbers of the report: of those in accept, the plugins removed from this site whose uninstall routine the person chooses to run.',
+	'Entry %d is in uninstall but not in accept: the uninstall routine of a plugin runs only where its removal is released as well, by its number in accept.',
+	'accept is a list of the seqs of the swap steps whose plugin the way back activates again, each a whole number of 1 or more; nothing was planned. Use action=status to list the steps, then call again with accept as such a list, or without it.',
 );
