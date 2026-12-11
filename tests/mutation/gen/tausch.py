@@ -55,7 +55,7 @@ e('unit-takes-action', 'unit_way(): what the swap takes over says take_over', DE
 e('unit-takes-no-lock', 'unit_way(): what the swap takes over carries no lock of its kind', DE,
   "( ! $takes && in_array( $entry['result'], array( 'changed_on_staging', 'conflict' ), true ) )", "( in_array( $entry['result'], array( 'changed_on_staging', 'conflict' ), true ) )", 'env', PARTS)
 e('unit-differs-no-stage', 'unit_way(): a plugin or theme that differs without a pair waits for its pair, with no lock of a stage', DE,
-  "\t\t$waits = $swapped ? (", "\t\t$waits = false ? (", 'env', DIFFERS)
+  "\t\t$waits = null === $switch && ( $swapped ? (", "\t\t$waits = null === $switch && ( false ? (", 'env', DIFFERS)
 e('unit-new-create', 'unit_new(): a plugin or theme only on staging is made here by the swap (F5)', DE,
   "\t\treturn in_array( $kind, self::SWAPPED, true ) ? 'create' : 'locked';", "\t\treturn 'locked';", 'env', ONE)
 e('unit-new-swapped-only', 'unit_new(): a unit of another kind only on staging stays locked', DE,
