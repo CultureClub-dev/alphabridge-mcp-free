@@ -197,7 +197,7 @@ e('removed-changed', 'unit_item(): removed on one side, the other side against i
 e('removed-side', 'unit_item(): removed on one side, the base of the side that has it', DE,
   "\t\t\t\t\t$moved            = ! hash_equals( (string) $base[ null === $s ? 'live' : 'staging' ], $have );", "\t\t\t\t\t$moved            = ! hash_equals( (string) $base[ null === $s ? 'staging' : 'live' ], $have );", 'env', 'testAUnitRemovedOnOneSideAndChangedOnTheOtherIsAConflictWithTheRemoval')
 e('removed-action', 'unit_item(): a removal against a change is kept, not locked or nothing to do', DE,
-  "\t\t\t\t$entry['action'] = null === $s ? ( $changed ? 'keep' : 'locked' ) : ( $changed ? 'keep' : 'none' );", "\t\t\t\t$entry['action'] = null === $s ? 'locked' : 'none';", 'env', 'testAUnitRemovedOnOneSideAndChangedOnTheOtherIsAConflictWithTheRemoval')
+  "\t\t\t\t$entry['action'] = null === $s ? ( $changed || $apart ? 'keep' : self::unit_gone( $kind ) ) : ( $changed ? 'keep' : 'none' );", "\t\t\t\t$entry['action'] = null === $s ? 'locked' : 'none';", 'env', 'testAUnitRemovedOnOneSideAndChangedOnTheOtherIsAConflictWithTheRemoval')
 e('removed-canon', 'unit_item(): removed on one side, bases of another version: not compared', DE,
   "\t\t\t\tif ( $pair['canon'] !== AB_MCP_Sync_Canon::VERSION ) {\n\t\t\t\t\treturn self::unit_entry( $entry, array(), sprintf( 'The bases of its pair", "\t\t\t\tif ( false ) {\n\t\t\t\t\treturn self::unit_entry( $entry, array(), sprintf( 'The bases of its pair", 'env', 'testAUnitRemovedOnOneSideAndChangedOnTheOtherIsAConflictWithTheRemoval')
 e('removed-no-base', 'unit_item(): removed on one side, a part without its base: not compared', DE,

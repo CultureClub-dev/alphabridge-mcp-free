@@ -738,21 +738,36 @@ final class AB_MCP_Sync_Push {
 	 * a run of the code, where they may be none: lines_of() asks for those of
 	 * the contents). accept, the entries of units of code whose code runs
 	 * here that the person releases (Z8b branch 5; E8, Z24), is part of it
-	 * where it names an entry, so that a plan without it is spelt as before.
+	 * where it names an entry, so that a plan without it is spelt as before;
+	 * so is uninstall, the entries of plugins removed whose uninstall
+	 * routine the person chooses (Z8b branch 6, L3): a field of its own,
+	 * each of its numbers in accept as well, else the selection is refused.
 	 *
 	 * @param array $a Arguments.
-	 * @return array|WP_Error all, as_draft, choices, packages, select; accept where it names an entry.
+	 * @return array|WP_Error all, as_draft, choices, packages, select; accept and uninstall where they name an entry.
 	 */
 	private static function selection_of( array $a ) {
 		$select = self::numbers( isset( $a['select'] ) ? $a['select'] : array() );
 		$drafts = self::numbers( isset( $a['as_draft'] ) ? $a['as_draft'] : array() );
 		$accept = self::numbers( isset( $a['accept'] ) ? $a['accept'] : array() );
+		$remove = self::numbers( isset( $a['uninstall'] ) ? $a['uninstall'] : array() );
 		$all    = isset( $a['all'] ) && ( true === $a['all'] || 'true' === $a['all'] || 1 === $a['all'] );
 		if ( null === $select || null === $drafts ) {
 			return self::selection( __( 'select and as_draft are lists of entry numbers of the report.', 'alphabridge-mcp' ) );
 		}
 		if ( null === $accept ) {
 			return self::selection( __( 'accept is a list of entry numbers of the report: the plugins and themes chosen in select whose code runs on this site and whose swap the person releases.', 'alphabridge-mcp' ) );
+		}
+		if ( null === $remove ) {
+			return self::selection( __( 'uninstall is a list of entry numbers of the report: of those in accept, the plugins removed from this site whose uninstall routine the person chooses to run.', 'alphabridge-mcp' ) );
+		}
+		// The uninstall routine of a plugin runs only where its removal is
+		// released as well: a number in uninstall alone releases nothing.
+		foreach ( $remove as $n ) {
+			if ( ! in_array( $n, $accept, true ) ) {
+				/* translators: %d: entry number of the report. */
+				return self::selection( sprintf( __( 'Entry %d is in uninstall but not in accept: the uninstall routine of a plugin runs only where its removal is released as well, by its number in accept.', 'alphabridge-mcp' ), $n ) );
+			}
 		}
 		$choices = array();
 		foreach ( isset( $a['choices'] ) && is_array( $a['choices'] ) ? $a['choices'] : array() as $choice ) {
@@ -771,6 +786,7 @@ final class AB_MCP_Sync_Push {
 		sort( $select );
 		sort( $drafts );
 		sort( $accept );
+		sort( $remove );
 		ksort( $choices );
 		$selection = array(
 			'all'      => $all,
@@ -780,7 +796,8 @@ final class AB_MCP_Sync_Push {
 			'select'   => $select,
 		);
 		sort( $selection['packages'] );
-		return array() === $accept ? $selection : $selection + array( 'accept' => $accept );
+		$selection += array() === $accept ? array() : array( 'accept' => $accept );
+		return array() === $remove ? $selection : $selection + array( 'uninstall' => $remove );
 	}
 
 	/**
@@ -840,10 +857,11 @@ final class AB_MCP_Sync_Push {
 				),
 			);
 		};
-		// A unit of code the swap takes over or makes (Z8b branch 5) is never
-		// a step of the contents: it has a run of its own (E19, Z30;
-		// the plan of the code in Pro), and all=true leaves it out.
-		if ( 'environment' === $entry['kind'] && in_array( $action, array( 'take_over', 'create' ), true ) ) {
+		// A unit of code the swap takes over or makes (Z8b branch 5), or a
+		// plugin switched, the theme that runs or a unit removed (Z8b branch
+		// 6), is never a step of the contents: it has a run of its own (E19,
+		// Z30; the plan of the code in Pro), and all=true leaves it out.
+		if ( 'environment' === $entry['kind'] && in_array( $action, array_merge( array( 'take_over', 'create' ), AB_MCP_Sync_Decision::UNIT_STEPS ), true ) ) {
 			return $lock( __( 'A plugin or theme is taken over by a run of the code of its own, which holds no step of the contents: plan it without the entries of the contents, by its number in select (and in accept where its code runs on this site). all=true leaves it out.', 'alphabridge-mcp' ) );
 		}
 		if ( 'choose' === $action ) {
@@ -1623,9 +1641,10 @@ final class AB_MCP_Sync_Push {
 	/**
 	 * The refusal of accept where no plan of the code is made (plan(), the
 	 * place of the planning of the code empty): where select names a plugin
-	 * or a theme, the planning of the code that is not here is its reason
-	 * (BA8 G11 (f); confirmation of Codex round 8.1, B3); else, as before
-	 * the move, that the selection names none (Codex round 8.1, 5).
+	 * or a theme, or the theme that runs with its step (Z8b branch 6), the
+	 * planning of the code that is not here is its reason (BA8 G11 (f);
+	 * confirmation of Codex round 8.1, B3); else, as before the move, that
+	 * the selection names none (Codex round 8.1, 5).
 	 *
 	 * @param int[] $select  The entry numbers in select.
 	 * @param array $entries The entries chosen, by their number.
@@ -1633,7 +1652,7 @@ final class AB_MCP_Sync_Push {
 	 */
 	private static function accept_refused( array $select, array $entries ) {
 		foreach ( $select as $n ) {
-			if ( isset( $entries[ $n ] ) && 'environment' === $entries[ $n ]['kind'] && in_array( $entries[ $n ]['subtype'], AB_MCP_Sync_Decision::SWAPPED, true ) ) {
+			if ( isset( $entries[ $n ] ) && 'environment' === $entries[ $n ]['kind'] && ( in_array( $entries[ $n ]['subtype'], AB_MCP_Sync_Decision::SWAPPED, true ) || in_array( $entries[ $n ]['action'] ?? null, AB_MCP_Sync_Decision::UNIT_STEPS, true ) ) ) {
 				return new WP_Error( 'ab_mcp_sync_push_selection', __( 'accept names entries and select names a plugin or a theme, but this installation of AlphaBridge plans no run of plugins or themes (its planning of the code is not loaded), so no swap is released. Renew the licence or activate AlphaBridge Pro, then plan again.', 'alphabridge-mcp' ) );
 			}
 		}

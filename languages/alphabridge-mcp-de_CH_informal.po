@@ -3828,8 +3828,8 @@ msgid "Check the connection"
 msgstr "Verbindung prüfen"
 
 #, php-format
-msgid "Not activated: %s is not active after WordPress was asked to activate it, and WordPress gave no reason. Nothing was changed. Activate it in wp-admin under Plugins to see what WordPress says there."
-msgstr "Nicht aktiviert: %s ist nicht aktiv, nachdem WordPress es aktivieren sollte, und WordPress hat keinen Grund genannt. Nichts wurde geändert. Es in wp-admin unter Plugins aktivieren, um zu sehen, was WordPress dort meldet."
+msgid "Not activated: %s is not active after WordPress was asked to activate it, and WordPress gave no reason. Its activation routine may have run in this call; what it wrote to the database stays. Activate it in wp-admin under Plugins to see what WordPress says there."
+msgstr "Nicht aktiviert: %s ist nicht aktiv, nachdem WordPress es aktivieren sollte, und WordPress hat keinen Grund genannt. Seine Aktivierungsroutine kann in diesem Aufruf gelaufen sein; was sie in die Datenbank geschrieben hat, bleibt. Es in wp-admin unter Plugins aktivieren, um zu sehen, was WordPress dort meldet."
 
 #, php-format
 msgid "%1$s in %2$s on line %3$d"

@@ -84,9 +84,11 @@ final class StoreInputsTest extends TestCase {
 	/**
 	 * The rows whose consumer is the stage, the operations or the swap of the
 	 * code: driven in Pro with every wrong form at their consumer there (part
-	 * 8.3b of the move), so not here.
+	 * 8.3b of the move), so not here; so are the journals of a switch of a
+	 * plugin and of a theme choice, whose consumer Pro brings with Z8b
+	 * branch 6 (their forms: SyncCodeFormsTest).
 	 */
-	private const PRO = array( 'plan.code', 'stage.head', 'stage.update_uri', 'stage.version', 'step.swap', 'swap.opcache', 'swap.prepare', 'swap.probe' );
+	private const PRO = array( 'plan.code', 'stage.head', 'stage.update_uri', 'stage.version', 'step.activation', 'step.swap', 'step.theme_choice', 'swap.opcache', 'swap.prepare', 'swap.probe' );
 
 	/** @var mixed */
 	private $wpdb_before;

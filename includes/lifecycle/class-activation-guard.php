@@ -399,7 +399,7 @@ class AB_MCP_Activation_Guard extends AB_MCP_Update_Guard {
 			return is_wp_error( $said ) ? self::not_switched_on( $job, $said ) : new WP_Error(
 				'ab_mcp_activation_failed',
 				/* translators: %s: plugin or theme */
-				sprintf( __( 'Not activated: %s is not active after WordPress was asked to activate it, and WordPress gave no reason. Nothing was changed. Activate it in wp-admin under Plugins to see what WordPress says there.', 'alphabridge-mcp' ), self::named( $job ) )
+				sprintf( __( 'Not activated: %s is not active after WordPress was asked to activate it, and WordPress gave no reason. Its activation routine may have run in this call; what it wrote to the database stays. Activate it in wp-admin under Plugins to see what WordPress says there.', 'alphabridge-mcp' ), self::named( $job ) )
 			);
 		}
 		$out             = static::check_after( $job, $check );

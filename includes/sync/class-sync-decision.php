@@ -148,8 +148,23 @@ final class AB_MCP_Sync_Decision {
 		'in_trash'                     => 'In the trash on its site, without a pair: not taken over.',
 	);
 
-	/** The order of the entries by what a takeover does, then by result. */
-	const ACTION_ORDER = array( 'choose', 'take_over', 'create', 'waits', 'locked', 'pair', 'keep', 'none' );
+	/**
+	 * The order of the entries by what a takeover does, then by result; with
+	 * the actions of units of UNIT_STEPS, so that each has its place and its
+	 * count.
+	 */
+	const ACTION_ORDER = array( 'choose', 'take_over', 'create', 'switch', 'switch_theme', 'remove', 'waits', 'locked', 'pair', 'keep', 'none' );
+
+	/**
+	 * What a run of plugins and themes does with a unit besides its files
+	 * (Z8b branch 6), each an action of its own: switch, which main files of
+	 * a plugin run, activated or deactivated as on staging; switch_theme, the
+	 * theme that runs; remove, a plugin or theme removed on staging since its
+	 * pair was made and unchanged here, moved whole into the backup of the
+	 * run. Never take_over: a planning of the code that knows only the swap
+	 * locks such an entry by the action it reads (L11).
+	 */
+	const UNIT_STEPS = array( 'switch', 'switch_theme', 'remove' );
 
 	/** The pair kinds whose objects are in the ID space of posts, and of terms. */
 	const SPACES = AB_MCP_Sync_Proposal::SPACES;
@@ -1336,6 +1351,7 @@ final class AB_MCP_Sync_Decision {
 				}
 				$states  = array();
 				$changed = false;
+				$apart   = false;
 				foreach ( AB_MCP_Sync_Pairs::PARTS[ $kind ] as $part ) {
 					$have = self::part_hash( $kind, $part, $there );
 					$base = AB_MCP_Sync_Pairs::part_bases( $pair, $part );
@@ -1347,11 +1363,17 @@ final class AB_MCP_Sync_Decision {
 					}
 					$moved            = ! hash_equals( (string) $base[ null === $s ? 'live' : 'staging' ], $have );
 					$changed          = $changed || $moved;
+					$apart            = $apart || ( 'files' === $part && ! hash_equals( (string) $base['staging'], (string) $base['live'] ) );
 					$states[ $part ]  = self::TABLE[ null === $s ? ( $moved ? 7 : 3 ) : ( $moved ? 9 : 8 ) ][2];
 				}
 				$entry['parts']  = $states;
 				$entry['result'] = self::TABLE[ null === $s ? ( $changed ? 7 : 3 ) : ( $changed ? 9 : 8 ) ][2];
-				$entry['action'] = null === $s ? ( $changed ? 'keep' : 'locked' ) : ( $changed ? 'keep' : 'none' );
+				// Removed on staging, each part here unchanged since its
+				// base: a plugin or theme is removed here as well (Z8b
+				// branch 6); changed here since, or its files kept apart
+				// by a person (bases of the sides that differ: the files
+				// were never the same), it is kept.
+				$entry['action'] = null === $s ? ( $changed || $apart ? 'keep' : self::unit_gone( $kind ) ) : ( $changed ? 'keep' : 'none' );
 			} else {
 				$entry['result'] = null === $s ? 'only_live' : 'only_staging';
 				$entry['action'] = null === $s ? 'keep' : self::unit_new( $kind );
@@ -1444,10 +1466,13 @@ final class AB_MCP_Sync_Decision {
 	 * files of a plugin or theme (SWAPPED) changed on staging and are
 	 * unchanged here, and no part of it is in conflict (Z8b branch 5: the swap
 	 * of the code in Pro takes the files; which main files
-	 * run stays with its own part and its own step); kept where only this
-	 * site changed; else locked with the lock of its kind where the sides
-	 * differ in what this version does not take over (a unit of another
-	 * kind; of a plugin, which of its main files run).
+	 * run stays with its own part and its own step); switched where only
+	 * which main files of a plugin run, or which theme runs, changed on
+	 * staging since the base of its pair (switch, switch_theme; Z8b branch
+	 * 6); kept where only this site changed; else locked with the lock of
+	 * its kind where the sides differ in what this version does not take
+	 * over (a unit of another kind; a part in conflict or without a base;
+	 * a unit without a pair).
 	 *
 	 * @param array       $entry  The entry so far (result, parts).
 	 * @param string      $kind   A kind of UNIT_KINDS.
@@ -1463,9 +1488,10 @@ final class AB_MCP_Sync_Decision {
 		}
 		$swapped = in_array( $kind, self::SWAPPED, true );
 		$takes   = $swapped && 'changed_on_staging' === $files && 'changed_on_staging' === $entry['result'];
+		$switch  = self::unit_switch( $kind, $states, $entry['result'] );
 		// Without a pair nothing says which side changed: no lock of a
 		// stage for a kind the swap takes, the way is the pair (its words).
-		$waits = $swapped ? ( ! $takes && in_array( $entry['result'], array( 'changed_on_staging', 'conflict' ), true ) ) : in_array( $entry['result'], array( 'differs', 'changed_on_staging', 'conflict' ), true );
+		$waits = null === $switch && ( $swapped ? ( ! $takes && in_array( $entry['result'], array( 'changed_on_staging', 'conflict' ), true ) ) : in_array( $entry['result'], array( 'differs', 'changed_on_staging', 'conflict' ), true ) );
 		if ( $waits && null !== $lock ) {
 			$locks[] = $lock;
 		}
@@ -1473,6 +1499,8 @@ final class AB_MCP_Sync_Decision {
 			$entry['action'] = 'locked';
 		} elseif ( $takes ) {
 			$entry['action'] = 'take_over';
+		} elseif ( null !== $switch ) {
+			$entry['action'] = $switch;
 		} elseif ( 'changed_live' === $entry['result'] ) {
 			$entry['action'] = 'keep';
 		}
@@ -1490,6 +1518,45 @@ final class AB_MCP_Sync_Decision {
 	 */
 	private static function unit_new( $kind ) {
 		return in_array( $kind, self::SWAPPED, true ) ? 'create' : 'locked';
+	}
+
+	/**
+	 * What a takeover does with a unit removed on staging since its pair was
+	 * made whose every part is unchanged here since its base (TABLE, row 3):
+	 * removed here as well where it is a plugin or theme (SWAPPED; Z8b branch
+	 * 6), else locked with the lock of its kind. Never for a unit only this
+	 * site has without that pair (only_live, kept; G2), nor for one whose
+	 * files a person kept apart (kept; its caller).
+	 *
+	 * @param string $kind A kind of UNIT_KINDS.
+	 * @return string remove or locked.
+	 */
+	private static function unit_gone( $kind ) {
+		return in_array( $kind, self::SWAPPED, true ) ? 'remove' : 'locked';
+	}
+
+	/**
+	 * The step of its own for a unit whose part activation alone changed on
+	 * staging since the base of its pair (Z8b branch 6): of the theme that
+	 * runs, switch_theme; of a plugin, switch, where its files are not in
+	 * question (the same on both sides, kept apart, or changed only here or
+	 * alike: their own part stays as this site has it). Null otherwise: a
+	 * part in conflict or without a base, files that changed on staging as
+	 * well (the swap takes them, take_over), or no active pair.
+	 *
+	 * @param string     $kind   A kind of UNIT_KINDS.
+	 * @param array|null $states The state of each part against its base; null without an active pair.
+	 * @param string     $result The result of the unit.
+	 * @return string|null switch, switch_theme or null.
+	 */
+	private static function unit_switch( $kind, $states, $result ) {
+		if ( ! is_array( $states ) || 'changed_on_staging' !== $result || 'changed_on_staging' !== ( $states['activation'] ?? null ) ) {
+			return null;
+		}
+		if ( 'theme_choice' === $kind ) {
+			return 'switch_theme';
+		}
+		return 'plugin' === $kind && in_array( $states['files'] ?? null, array( 'equal', 'kept_apart', 'changed_live', 'changed_alike' ), true ) ? 'switch' : null;
 	}
 
 	/**
@@ -1524,7 +1591,9 @@ final class AB_MCP_Sync_Decision {
 		if ( isset( $entry['differs'] ) ) {
 			$words .= ' ' . self::DIFFERS_IN[ implode( ' ', $entry['differs'] ) ];
 		}
-		if ( ! empty( $entry['paths']['only_live'] ) ) {
+		// A switch switches only what runs (Z8b branch 6): the files stay as
+		// they are, and no path leaves its place.
+		if ( ! empty( $entry['paths']['only_live'] ) && 'switch' !== ( $entry['action'] ?? null ) ) {
 			$words .= ' A path only on this site is not in the version of the staging site: a takeover puts the old folder whole into the backup, so the path leaves its place and comes back only through the way back.';
 		}
 		if ( 'locked' === $entry['action'] ) {

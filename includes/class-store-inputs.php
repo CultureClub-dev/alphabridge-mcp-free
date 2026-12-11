@@ -6,7 +6,8 @@
  * budgets and the clocks. Each row names its source, the field it reads, its
  * form (AB_MCP_Shape) and what its consumer does where the value is not of
  * the form. Every one of these reads goes through read(): the value in its
- * form, or null, which each consumer takes as unknown:
+ * form (with the fields its operation needs, bound()), or null, which each
+ * consumer takes as unknown:
  *
  * - retention: the group stays, and the clean-up counts it as unknown
  *   (AB_MCP_Protected_Store::kept() null, the contract of Behebung 3);
@@ -112,10 +113,90 @@ final class AB_MCP_Store_Inputs {
 	);
 
 	/**
+	 * The operations a step of a plan of the code is (op of CODE_UNIT):
+	 * stage, swap (the rename of a version made, replaced or edited), and of
+	 * Z8b branch 6 activate and deactivate (main files of a plugin),
+	 * theme_choice (the theme that runs) and remove (a unit moved whole into
+	 * the backup of the run, nothing deleted).
+	 */
+	const CODE_STEPS = array( 'stage', 'swap', 'activate', 'deactivate', 'theme_choice', 'remove' );
+
+	/**
+	 * What a step does to its unit (unit_op of CODE_UNIT), by which its
+	 * rights are asked: made, replaced, edited, and of Z8b branch 6
+	 * activated, deactivated, chosen as the theme that runs, removed.
+	 */
+	const CODE_UNIT_OPS = array( 'create', 'update', 'edit', 'activate', 'deactivate', 'theme_choice', 'remove' );
+
+	/**
+	 * The operations a journal of a rename names (step.swap; the mark of
+	 * the store takes any word): swap, and remove (Z8b branch 6).
+	 */
+	const RENAME_OPS = array( 'swap', 'remove' );
+
+	/**
+	 * The side each operation of a rename moves (step.swap; Z8b branch 6),
+	 * by side: true where the journal has that version, false where it is
+	 * null. A swap has its new version (the old one null where the unit is
+	 * made new), a remove its old one and no new one. A journal whose
+	 * operation lacks its side names no rename and reads as unknown (bound()).
+	 */
+	const RENAME_SIDES = array(
+		'swap'   => array( 'new' => true ),
+		'remove' => array(
+			'old' => true,
+			'new' => false,
+		),
+	);
+
+	/**
+	 * The steps of a plan of the code that bring a version of the staging
+	 * site over, and so name it by its hash (staging_hash of CODE_UNIT; Z8b
+	 * branch 6): stage and swap. The other steps may have none (a unit
+	 * removed on staging has no version there); a stage or swap without it
+	 * reads as unknown (bound()).
+	 */
+	const SIGNED_STEPS = array( 'stage', 'swap' );
+
+	/**
+	 * The operations a journal of a switch of a plugin names (step.activation;
+	 * Z8b branch 6): its main files activated or deactivated.
+	 */
+	const SWITCH_OPS = array( 'activate', 'deactivate' );
+
+	/**
+	 * The theme that runs, as the options stylesheet and template name it
+	 * (the theme and its parent, the same where it has none): a side of the
+	 * journal of a theme choice (step.theme_choice; Z8b branch 6).
+	 */
+	const THEME_PAIR = array(
+		'type'   => 'record',
+		'fields' => array(
+			'stylesheet' => array(
+				'type'      => 'string',
+				'empty'     => false,
+				'max_bytes' => 1024,
+			),
+			'template'   => array(
+				'type'      => 'string',
+				'empty'     => false,
+				'max_bytes' => 1024,
+			),
+		),
+		'extra'  => false,
+	);
+
+	/**
 	 * A unit of a plan of the code: which unit, staged or swapped, made or
 	 * replaced, its pair as planned, the unit of the staging site by its
 	 * hash, whether its code runs here and whether the person released it
-	 * (rows plan.code and swap.prepare).
+	 * (rows plan.code and swap.prepare). A step of it is one operation, and
+	 * unit_op names that operation of the unit: besides stage and swap
+	 * (made, replaced or edited), a plugin activated or deactivated, the
+	 * theme chosen, or a unit removed into the backup of the run (Z8b
+	 * branch 6); any other value is no step. staging_hash is null only
+	 * where the step brings no version of the staging site over
+	 * (SIGNED_STEPS).
 	 */
 	const CODE_UNIT = array(
 		'type'   => 'record',
@@ -125,7 +206,7 @@ final class AB_MCP_Store_Inputs {
 				'type'      => 'string',
 				'empty'     => false,
 				'max_bytes' => null,
-				'in'        => array( 'stage', 'swap' ),
+				'in'        => self::CODE_STEPS,
 			),
 			'stage_seq'    => array( 'nullable' => true ) + self::STEP,
 			'n'            => self::RUN,
@@ -135,11 +216,11 @@ final class AB_MCP_Store_Inputs {
 				'type'      => 'string',
 				'empty'     => false,
 				'max_bytes' => null,
-				'in'        => array( 'create', 'update', 'edit' ),
+				'in'        => self::CODE_UNIT_OPS,
 			),
 			'pair_id'      => array( 'nullable' => true ) + self::RUN,
 			'pair_hash'    => array( 'nullable' => true ) + self::SHA256,
-			'staging_hash' => self::SHA256,
+			'staging_hash' => array( 'nullable' => true ) + self::SHA256,
 			'version'      => array(
 				'type'   => 'record',
 				'fields' => array(
@@ -985,7 +1066,7 @@ final class AB_MCP_Store_Inputs {
 		'step.swap'                => array(
 			'consumer' => 'code',
 			'source'   => 'journal_of() of the swap of the code (Pro; for back() and finding() of the operations of the code), from the journal of a swap step (steps.parts), as rename_marked() wrote it',
-			'field'    => 'the swap a step names: its unit, when it began, its target, the old and the new version, and the main files that ran at its begin; what its way back moves',
+			'field'    => 'the rename a step names: its unit and its operation (swap, or remove), when it began, its target, the old version (null where the unit is made new) and the new one (null where it is removed), and the main files that ran at its begin; what its way back moves',
 			'form'     => array(
 				'type'   => 'record',
 				'fields' => array(
@@ -998,7 +1079,7 @@ final class AB_MCP_Store_Inputs {
 								'type'      => 'string',
 								'empty'     => false,
 								'max_bytes' => null,
-								'in'        => array( 'swap' ),
+								'in'        => self::RENAME_OPS,
 							),
 						),
 						'extra'  => false,
@@ -1009,8 +1090,8 @@ final class AB_MCP_Store_Inputs {
 						'empty'     => false,
 						'max_bytes' => null,
 					),
-					'old'    => self::SWAP_TREE,
-					'new'    => self::SWAP_TREE,
+					'old'    => array( 'nullable' => true ) + self::SWAP_TREE,
+					'new'    => array( 'nullable' => true ) + self::SWAP_TREE,
 					'active' => array(
 						'type'      => 'list',
 						'empty'     => true,
@@ -1022,6 +1103,92 @@ final class AB_MCP_Store_Inputs {
 						'unique'    => true,
 						'max_items' => null,
 					),
+				),
+				'extra'  => false,
+			),
+		),
+		'step.activation'          => array(
+			'consumer' => 'code',
+			'source'   => 'the journal of a step that activates or deactivates a plugin (Pro, Z8b branch 6; steps.parts), written before WordPress is asked to switch it; for the way back and the finding of the step',
+			'field'    => 'the switch a step names: its unit and its operation (activate or deactivate), when it began, the main files it switches, and the main files that ran at its begin as read under the lock; what its way back switches again',
+			'form'     => array(
+				'type'   => 'record',
+				'fields' => array(
+					'unit'   => array(
+						'type'   => 'record',
+						'fields' => array(
+							'kind' => array(
+								'type'      => 'string',
+								'empty'     => false,
+								'max_bytes' => null,
+								'in'        => array( 'plugin' ),
+							),
+							'ref'  => self::UNIT_NAME,
+							'op'   => array(
+								'type'      => 'string',
+								'empty'     => false,
+								'max_bytes' => null,
+								'in'        => self::SWITCH_OPS,
+							),
+						),
+						'extra'  => false,
+					),
+					'since'  => self::COUNT,
+					'mains'  => array(
+						'type'      => 'list',
+						'empty'     => false,
+						'item'      => array(
+							'type'      => 'string',
+							'empty'     => false,
+							'max_bytes' => null,
+						),
+						'unique'    => true,
+						'max_items' => null,
+					),
+					'active' => array(
+						'type'      => 'list',
+						'empty'     => true,
+						'item'      => array(
+							'type'      => 'string',
+							'empty'     => false,
+							'max_bytes' => null,
+						),
+						'unique'    => true,
+						'max_items' => null,
+					),
+				),
+				'extra'  => false,
+			),
+		),
+		'step.theme_choice'        => array(
+			'consumer' => 'code',
+			'source'   => 'the journal of a step that chooses the theme that runs (Pro, Z8b branch 6; steps.parts), written before the theme is switched; for the way back and the finding of the step',
+			'field'    => 'the choice a step names: its unit and its operation (theme_choice), when it began, the theme that ran at its begin with its parent (what its way back chooses again) and the theme it chooses with its parent',
+			'form'     => array(
+				'type'   => 'record',
+				'fields' => array(
+					'unit'  => array(
+						'type'   => 'record',
+						'fields' => array(
+							'kind' => array(
+								'type'      => 'string',
+								'empty'     => false,
+								'max_bytes' => null,
+								'in'        => array( 'theme' ),
+							),
+							'ref'  => self::UNIT_NAME,
+							'op'   => array(
+								'type'      => 'string',
+								'empty'     => false,
+								'max_bytes' => null,
+								'in'        => array( 'theme_choice' ),
+							),
+						),
+						'extra'  => false,
+					),
+					'since' => self::COUNT,
+					'old'   => self::THEME_PAIR,
+					'new'   => self::THEME_PAIR,
 				),
 				'extra'  => false,
 			),
@@ -1161,6 +1328,40 @@ final class AB_MCP_Store_Inputs {
 	 * @return mixed|null
 	 */
 	public static function read( $id, $value, $deadline = null ) {
-		return is_string( $id ) && isset( self::TABLE[ $id ] ) ? AB_MCP_Shape::read( $value, self::TABLE[ $id ]['form'], $deadline ) : null;
+		if ( ! is_string( $id ) || ! isset( self::TABLE[ $id ] ) ) {
+			return null;
+		}
+		$read = AB_MCP_Shape::read( $value, self::TABLE[ $id ]['form'], $deadline );
+		return null !== $read && self::bound( $id, $read ) ? $read : null;
+	}
+
+	/**
+	 * Whether a value of the form of its row has, for its operation, the
+	 * fields that operation needs, where a form alone binds no field to
+	 * another (Z8b branch 6): a journal of a rename the side it moves
+	 * (RENAME_SIDES), a unit of a plan of the code the hash of the version
+	 * of the staging site its stage or swap brings over (SIGNED_STEPS).
+	 * Any other row: true.
+	 *
+	 * @param string $id   Row.
+	 * @param mixed  $read The value in the form of the row.
+	 * @return bool
+	 */
+	private static function bound( $id, $read ) {
+		if ( 'step.swap' === $id ) {
+			foreach ( self::RENAME_SIDES[ $read['unit']['op'] ] as $side => $there ) {
+				if ( $there === ( null === $read[ $side ] ) ) {
+					return false;
+				}
+			}
+			return true;
+		}
+		$units = 'plan.code' === $id ? $read['units'] : ( 'swap.prepare' === $id ? array( $read['unit'] ) : array() );
+		foreach ( $units as $unit ) {
+			if ( null === $unit['staging_hash'] && in_array( $unit['op'], self::SIGNED_STEPS, true ) ) {
+				return false;
+			}
+		}
+		return true;
 	}
 }

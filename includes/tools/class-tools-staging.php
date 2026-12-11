@@ -441,6 +441,11 @@ class AB_MCP_Tools_Staging extends AB_MCP_Tools_Base {
 							'items'       => array( 'type' => 'integer' ),
 							'description' => 'plan: of the plugins and themes chosen in select, the numbers of those whose code runs on this site (an active plugin, the theme that runs or its parent) and whose swap the person releases: code of the unit, its new version too, runs in the swap. Without its number here such an entry is not taken over; all=true never takes it.',
 						),
+						'uninstall' => array(
+							'type'        => 'array',
+							'items'       => array( 'type' => 'integer' ),
+							'description' => 'plan: of the numbers in accept, those of plugins removed from this site whose uninstall routine the person chooses to run once, before the plugin is moved into the backup of the run: what the routine deletes from the database does not come back, neither through the way back nor with the plugin. Without its number here no uninstall routine runs; a number that is not in accept as well is refused.',
+						),
 						'packages'  => array(
 							'type'        => 'array',
 							'items'       => array( 'type' => 'string' ),
