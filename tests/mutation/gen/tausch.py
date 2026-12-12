@@ -80,7 +80,8 @@ e('files-only-live-keep', 'unit_item(): a unit only on this site without a pair 
 e('files-type-rule', 'unit_entry(): a name the type rule refuses is locked with its way where a takeover would write (L2)', DE,
   "\t\tif ( in_array( $entry['subtype'], self::FILES, true ) && in_array( $entry['result'], self::FILE_RULED, true ) ) {", "\t\tif ( false ) {", 'env', RULE)
 e('files-php-in', 'admit(): an extension PHP runs in any part of the name of a file of the uploads is refused, x.php.jpg as well (G2)', FK,
-  "in_array( $name, self::SERVER_FILES, true ) || self::php_in( $name ) )", "in_array( $name, self::SERVER_FILES, true ) )", 'env', RULE)
+  "in_array( $name, self::SERVER_FILES, true ) || self::php_in( $name ) ) {\n\t\t\treturn 'files:code_in_uploads';",
+  "in_array( $name, self::SERVER_FILES, true ) ) {\n\t\t\treturn 'files:code_in_uploads';", 'env', RULE)
 
 # ------------------------------------------- the fix of the Free part of branch 7 (Codex HOCH 1 and 2, Fable M1, M2, M4, P1)
 MEDIA = 'testAFileOfTheUploadsThatMayBeAFileOfAnAttachmentOnOneSideIsNeitherMadeNorRemoved'
