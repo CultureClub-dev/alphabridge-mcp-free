@@ -509,7 +509,7 @@ final class AB_MCP_Sync_Env {
 		),
 		'font:no_remove' => array(
 			'stage'  => 'Z8',
-			'reason' => 'A font file removed on the staging site is never removed here: a font face of this site may still name it, and its font would go. Where the font is no longer wanted here, remove it by hand in the font library of this site (Appearance → Editor → Styles → Typography), then make a new report.',
+			'reason' => 'A font file removed on the staging site is never removed here: a font face of this site may still name it, and its font would go. Leave it here, or remove it by hand over SFTP once the font library of this site (Appearance → Editor → Styles → Typography) shows no font that uses it; delete no font face for it, as the font library deletes the files a face names with the face, also a file another face names. Then make a new report.',
 		),
 		// A file of the uploads that is, or may be, a file of an attachment
 		// on one site (Z8b branch 7, M2; compare()).
