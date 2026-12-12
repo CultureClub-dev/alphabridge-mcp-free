@@ -861,9 +861,12 @@ final class AB_MCP_Sync_Push {
 		// plugin switched, the theme that runs or a unit removed (Z8b branch
 		// 6), is never a step of the contents: it has a run of its own (E19,
 		// Z30; the plan of the code in Pro), and all=true leaves it out; a
-		// font file as well, before its family and faces (Z8b branch 8).
+		// font file as well, before its family and faces (Z8b branch 8). A
+		// font file chosen comes here only where no plan of the code takes it
+		// (AlphaBridge Pro without the fonts, or not active with its licence):
+		// its way names Pro, not select again (the round after branch 8).
 		if ( 'environment' === $entry['kind'] && in_array( $action, array_merge( array( 'take_over', 'create' ), AB_MCP_Sync_Decision::UNIT_STEPS ), true ) ) {
-			return $lock( __( 'A plugin, a theme, a file of the site (must-use, language, uploads) or a font file is taken over by a run of the code of its own, which holds no step of the contents: plan it without the entries of the contents, by its number in select (and in accept where its code runs on this site); the family and faces of a font follow in a run of the contents after a new report. all=true leaves it out.', 'alphabridge-mcp' ) );
+			return $lock( __( 'A plugin, a theme, a file of the site (must-use, language, uploads) or a font file is taken over by a run of the code of its own, which holds no step of the contents: plan it without the entries of the contents, by its number in select (and in accept where its code runs on this site); the family and faces of a font follow in a run of the contents after a new report. all=true leaves it out.', 'alphabridge-mcp' ) . ( 'font' === $entry['subtype'] && ! $all ? ' ' . __( 'No plan of the code on this site takes a font file: AlphaBridge Pro is not active with its licence here, or its version takes no font files over yet. Update AlphaBridge Pro (or activate it with its licence), then plan the font file again.', 'alphabridge-mcp' ) : '' ) );
 		}
 		if ( 'choose' === $action ) {
 			if ( null === $choice ) {

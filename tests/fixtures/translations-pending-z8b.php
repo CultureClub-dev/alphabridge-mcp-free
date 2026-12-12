@@ -263,6 +263,8 @@ return array(
 	'The parts of the %1$s %2$s were put back as far as they say (see parts), but its pair could not be read, so nothing of the pair was written and this step is not done: the pair keeps the bases the run gave it. List the pairs (wp_site_pairs action=list); once the pair reads again, align it anew (wp_site_pairs action=propose, then confirm) before the next takeover of this object. %3$s',
 	// includes/sync/class-sync-push.php (Z8b branch 5: a unit of code is no step of the contents, E19)
 	'A plugin, a theme, a file of the site (must-use, language, uploads) or a font file is taken over by a run of the code of its own, which holds no step of the contents: plan it without the entries of the contents, by its number in select (and in accept where its code runs on this site); the family and faces of a font follow in a run of the contents after a new report. all=true leaves it out.',
+	// includes/sync/class-sync-push.php (the round after Z8b branch 8: a font file no plan of the code takes names AlphaBridge Pro as its way)
+	'No plan of the code on this site takes a font file: AlphaBridge Pro is not active with its licence here, or its version takes no font files over yet. Update AlphaBridge Pro (or activate it with its licence), then plan the font file again.',
 	// includes/sync/class-sync-push.php (Z8b branch 5: accept, a run of the code closed at once, the description of the run)
 	'accept is a list of entry numbers of the report: the plugins and themes chosen in select whose code runs on this site and whose swap the person releases.',
 	'%1$s Run %2$d was made for this plan and closed again as aborted at once: nothing was staged or written. Call wp_site_push action=plan again once the packages are there.',
