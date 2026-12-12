@@ -28,8 +28,9 @@
  * not read whole, a lock of what no manifest shows or of a further root of
  * themes, Z2, AlphaBridge itself, a name a pair cannot hold, with why); held
  * (a name a credential holds, by its SHA-256 only). Any other unit with an
- * active pair is not proposed again. Only plugin, theme and theme_choice are
- * proposed; the further kinds of units get their pairs with their branches.
+ * active pair is not proposed again. Proposed are plugin, theme,
+ * theme_choice and, since Z8b branch 7, mu_plugin, language and upload; the
+ * fonts get their pairs with their branch.
  *
  * Each entry keeps the lines of both sides (lines, never shown), from which
  * the confirmation sets the bases (AB_MCP_Sync_Pairs::set_unit_base()), and
@@ -51,8 +52,13 @@ require_once __DIR__ . '/class-sync-pairs.php';
  */
 final class AB_MCP_Sync_Unit_Proposal {
 
-	/** The kinds of units a proposal pairs (Z8b branch 2b). */
-	const KINDS = array( 'plugin', 'theme', 'theme_choice' );
+	/**
+	 * The kinds of units a proposal pairs (Z8b branch 2b), with the files of
+	 * the site (Z8b branch 7, Fable 5: a must-use file or folder, a language
+	 * file, a file of the uploads, each with the base of its part files), so
+	 * that a file changed or removed on staging is offered, not only made.
+	 */
+	const KINDS = array( 'plugin', 'theme', 'theme_choice', 'mu_plugin', 'language', 'upload' );
 
 	/** Paths of an entry shown at most per list. */
 	const PATHS = 10;

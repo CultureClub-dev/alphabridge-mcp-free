@@ -314,6 +314,37 @@ final class SyncFileManifestTest extends TestCase {
 		self::assertSame( 'code:live_extra', $this->read()['lock'], 'A link to a folder.' );
 	}
 
+	/**
+	 * Prüft: (b) of the fix of branch 7 (Codex HOCH 2, Fable M4): a language
+	 * file or a file of the uploads named by its path below the folder of
+	 * its kind (what the package of code reads, AB_MCP_Sync_Export::
+	 * code_unit()) is read only where every folder on its way is a folder
+	 * and none a link: a link above it (uploads/2026 a link out of the
+	 * uploads), at the top or further down, locks it without a hash and
+	 * nothing behind the link is read; a file below real folders is read as
+	 * before; a file on the way is no folder (not read).
+	 * Sonst: lstat() of the whole path follows a link above it, and the
+	 * package of a file of the uploads reads outside the folder.
+	 */
+	public function testAPathBelowTheFolderOfItsKindIsReadOnlyWhereNoFolderOnItsWayIsALink(): void {
+		$this->file( 'outside/11/secret.txt', 'secret' );
+		$this->file( 'uploads/2025/11/list.pdf', '%PDF' );
+		symlink( $this->dir . '/outside', $this->dir . '/uploads/2026' );
+		symlink( $this->dir . '/outside/11', $this->dir . '/uploads/2025/12' );
+		$uploads = $this->dir . '/uploads';
+		foreach ( array( '2026/11/secret.txt', '2026/11', '2025/12/secret.txt' ) as $name ) {
+			foreach ( array( 'staging' => 'code:link', 'live' => 'code:live_extra' ) as $side => $lock ) {
+				$read = AB_MCP_Sync_File_Manifest::unit( $uploads, $name, $side, INF, true, 'upload' );
+				self::assertSame( array( $lock, 'link', null, array(), 0 ), array( $read['lock'], $read['cause'], $read['hash'], $read['entries'], $read['files'] ), "$name, $side: a link on the way, nothing behind it read." );
+			}
+		}
+		$read = AB_MCP_Sync_File_Manifest::unit( $uploads, '2025/11/list.pdf', 'staging', INF, true, 'upload' );
+		self::assertSame( array( 'file', true, null, 1 ), array( $read['form'], $read['complete'], $read['lock'], $read['files'] ), 'Below real folders: read as before.' );
+		self::assertIsString( $read['hash'] );
+		$read = AB_MCP_Sync_File_Manifest::unit( $uploads, '2025/11/list.pdf/x', 'staging', INF, true, 'upload' );
+		self::assertSame( array( false, 'unreadable', null ), array( $read['complete'], $read['cause'], $read['hash'] ), 'A file on the way is no folder.' );
+	}
+
 	public function testSomethingThatIsNoRegularFileLocksIt(): void {
 		if ( ! function_exists( 'posix_mkfifo' ) ) {
 			self::markTestSkipped( 'posix_mkfifo() is not there.' );

@@ -381,7 +381,7 @@ final class SyncEnvTest extends TestCase {
 		self::assertSame( array( 'same_value', 'none', null ), self::said( $env['core:locale'] ), 'The language shown, never equal.' );
 
 		self::assertSame( array( 'equal', 'none', null ), self::said( $env['mu_plugin:ab-it-env-same.php'] ), 'Read by its contents: equal.' );
-		self::assertSame( array( 'differs', 'locked', 'Z8b' ), self::said( $env['mu_plugin:ab-it-env-differs.php'] ) );
+		self::assertSame( array( 'differs', 'none', null ), self::said( $env['mu_plugin:ab-it-env-differs.php'] ), 'Z8b branch 7: a must-use file that differs without a pair is locked by no stage; the way is its pair, as for a plugin.' );
 		self::assertSame( array( 'files' ), $env['mu_plugin:ab-it-env-differs.php']['differs'] );
 		self::assertSame( array( 'equal', 'none', null ), self::said( $env['mu_plugin:ab-it-env-dir'] ), 'A folder of the must-use folder: a unit.' );
 		self::assertSame( array( 'differs', 'host', null ), self::said( $env['dropin:db-error.php'] ), 'A drop-in with another hash: changed at the host.' );
@@ -392,7 +392,7 @@ final class SyncEnvTest extends TestCase {
 		foreach ( array( 'files:languages', 'files:mu-plugins', 'files:fonts' ) as $gone ) {
 			self::assertArrayNotHasKey( $gone, $env, $gone . ': no root counted any more, its files are units.' );
 		}
-		self::assertSame( array( 'differs', 'locked', 'Z8b' ), self::said( $env['files:uploads'] ), 'A file in a folder of the uploads that is no year folder, only on staging.' );
+		self::assertSame( array( 'differs', 'locked', 'Z8' ), self::said( $env['files:uploads'] ), 'A file in a folder of the uploads that is no year folder, only on staging: not classified, never taken over (Z8b branch 7).' );
 		self::assertSame( array( 1, 0 ), array( $env['files:uploads']['staging']['files'], $env['files:uploads']['live']['files'] ) );
 
 		self::assertSame( array( 'counted', 'locked', 'Z8d' ), self::said( $env['table:abenv_same'] ), 'The same rows and schema: counted, never equal.' );
@@ -740,7 +740,7 @@ final class SyncEnvTest extends TestCase {
 		self::assertSame( array( 'equal', 'none', null, 'credential_field' ), array_merge( self::said( $env[ $file ] ), array( $env[ $file ]['held'] ) ), 'Held on both sites, compared by the SHA-256 of its file still.' );
 		$table = 'table:' . AB_MCP_Sync_Env::hashed( 'abenv_password:' . $secret );
 		self::assertSame( array( 'counted', 'locked', 'Z8d', 'credential_field' ), array_merge( self::said( $env[ $table ] ), array( $env[ $table ]['held'] ) ) );
-		self::assertSame( array( 'counted', 'locked', 'Z8b' ), self::said( $env['files:uploads'] ), 'The uploads counted to their end over parts on both sites.' );
+		self::assertSame( array( 'counted', 'locked', 'Z8' ), self::said( $env['files:uploads'] ), 'The uploads counted to their end over parts on both sites.' );
 		foreach ( array( 'mu_plugin:reset-password.php', 'table:abenv_woocommerce_api_keys', 'table:abenv_zz', 'table:abenv_a' ) as $plain ) {
 			self::assertArrayHasKey( $plain, $env, 'An ordinary name as it is.' );
 			self::assertArrayNotHasKey( 'held', $env[ $plain ] );
@@ -1250,6 +1250,90 @@ final class SyncEnvTest extends TestCase {
 		self::assertIsArray( $read );
 		self::assertSame( array( 'page', 'font' ), array_column( $read['lines'], 'env' ), 'The font file (the first unit of a call is read to its end), then the part ends.' );
 		self::assertSame( 'upload', AB_MCP_Sync_Env::STEPS[ $read['state']['step'] ] );
+	}
+
+	/**
+	 * Prüft: the third fix of branch 7 (GitHub Codex on 3d0ad26f, P1; the
+	 * Steuerung). A file of an attachment whose _wp_attached_file is stored
+	 * absolute under the uploads (AB_MCP_Sync_Media::unsure(): the core finds
+	 * it there) is left out of the walk of the uploads on each site, as the
+	 * other files of the file lists of the attachments: with the attachment
+	 * and its file on both sites, the files apart and a pair of the file
+	 * whose base is the file of this site, it is no unit of the uploads on
+	 * either site, so no takeover is offered.
+	 * Sonst: both sites list the file as a unit of the uploads, the guard of
+	 * the attachments is asked only for a file one side has, and the report
+	 * offers take_over over a file of an attachment.
+	 */
+	public function testAFileOfAnAttachmentStoredAbsoluteOnBothSitesIsNoUnitOfTheUploadsAndNeverOffered(): void {
+		self::pair();
+		$ref = '2026/11/alt.jpg';
+		$key = 'upload:' . $ref;
+		self::write( 'a', 'uploads/' . $ref, 'jpeg of the production site' );
+		// The base of the pair: the file of this site as a unit of the
+		// uploads, before it is a file of an attachment.
+		$read = AB_MCP_Sync_Env::read( null, 60, 4000, 'live' );
+		self::assertIsArray( $read );
+		$here = array_column( array_filter( $read['lines'], static fn( $l ) => 'upload' === $l['env'] ), null, 'ref' );
+		self::assertArrayHasKey( $ref, $here, 'Before the attachment: a unit of the uploads.' );
+		$pair = \AB_MCP_IT_Pair_Rows::put(
+			array(
+				'source_id'    => AB_MCP_Sync_Anchor::active()['source_id'],
+				'kind'         => 'upload',
+				'live_ref'     => $ref,
+				'staging_ref'  => $ref,
+				'state'        => 'active',
+				'canon'        => \AB_MCP_Sync_Canon::VERSION,
+				'base_live'    => $here[ $ref ]['hash'],
+				'base_staging' => $here[ $ref ]['hash'],
+				'base_origin'  => 'proposal',
+				'base_extra'   => null,
+			)
+		);
+		self::assertIsArray( $pair, is_wp_error( $pair ) ? $pair->get_error_message() : '' );
+		// The attachment on both sites, its _wp_attached_file absolute under
+		// the uploads of the site; the files apart.
+		$id = wp_insert_attachment(
+			array(
+				'post_title'     => 'Alt',
+				'post_mime_type' => 'image/jpeg',
+				'post_status'    => 'inherit',
+			)
+		);
+		self::assertIsInt( $id );
+		update_post_meta( $id, '_wp_attached_file', self::content( 'a' ) . '/uploads/' . $ref );
+		self::write( 'b', 'uploads/' . $ref, 'jpeg of the staging site' );
+		self::b(
+			array(
+				array(
+					'op'   => 'insert_post',
+					'args' => array(
+						'post_type'      => 'attachment',
+						'post_title'     => 'Alt',
+						'post_mime_type' => 'image/jpeg',
+						'post_status'    => 'inherit',
+					),
+					'as'   => 'alt',
+				),
+				array(
+					'op'    => 'add_meta',
+					'post'  => '$alt',
+					'key'   => '_wp_attached_file',
+					'value' => self::content( 'b' ) . '/uploads/' . $ref,
+				),
+			)
+		);
+		self::assertSame( array( $ref ), \AB_MCP_Sync_Media::reverse( 0, 100 )['unsure'], 'This site finds the file where the core does, its path not mapped safely.' );
+		$env = self::env(
+			self::report(
+				array(
+					'packages'    => self::staged( 'inventory' ),
+					'environment' => self::staged( 'env' ),
+				)
+			)['all']
+		);
+		self::assertNotSame( 'take_over', $env[ $key ]['action'] ?? null, 'Never offered over a file of an attachment.' );
+		self::assertArrayNotHasKey( $key, $env, 'On neither site a unit of the uploads.' );
 	}
 
 	public function testTheDropInsAndTheTablesAreThoseOfWordPress(): void {

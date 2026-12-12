@@ -88,6 +88,7 @@
 defined( 'ABSPATH' ) || exit;
 
 require_once __DIR__ . '/class-sync-proposal.php';
+require_once __DIR__ . '/class-sync-file-kind.php';
 
 /**
  * Class AB_MCP_Sync_Decision
@@ -178,6 +179,19 @@ final class AB_MCP_Sync_Decision {
 	 * in this version.
 	 */
 	const SWAPPED = array( 'plugin', 'theme' );
+
+	/**
+	 * The kinds of unit whose files a run of the files of the site takes over
+	 * (Z8b branch 7, L1): a must-use file or folder, a language file, a file
+	 * of the uploads outside the file lists of attachments, each by its path,
+	 * changed, made or removed as a plugin is, where its name passes the type
+	 * rule (AB_MCP_Sync_File_Kind::admit()). A list of its own beside
+	 * SWAPPED, which a Pro of branch 6 reads as the units it swaps.
+	 */
+	const FILES = AB_MCP_Sync_File_Kind::KINDS;
+
+	/** The results of a unit of FILES at which its name is asked against the type rule: where a takeover would write, or the sides differ. */
+	const FILE_RULED = array( 'differs', 'only_staging', 'changed_on_staging', 'conflict', 'open', 'deleted_on_staging' );
 
 	/** The results of a unit, by its parts and its pair (Z8b, E1, E2), and what each says. */
 	const UNIT_WORDS = array(
@@ -1272,8 +1286,9 @@ final class AB_MCP_Sync_Decision {
 	 * that side read it whole and holds no lock, and where the other side
 	 * listed the folder it would lie in whole ($unread); else it is not
 	 * compared, or locked by its lock. The files of a plugin or theme are
-	 * taken over (unit_way(), unit_new()); the rest is locked with the lock
-	 * of its kind (AB_MCP_Sync_Env::LOCKS).
+	 * taken over (unit_way(), unit_new()), and since Z8b branch 7 the files
+	 * of the site whose name the type rule admits (FILES, unit_entry()); the
+	 * rest is locked with the lock of its kind (AB_MCP_Sync_Env::LOCKS).
 	 * Where the files differ and both sides read them whole, the paths: only
 	 * on staging, only here, other contents (never by mtime), every one of
 	 * them with their counts (paged() shows MAX_PATHS a list in the entry and
@@ -1286,9 +1301,10 @@ final class AB_MCP_Sync_Decision {
 	 * @param array|null $pair  Its pair (by kind and staging_ref), or null.
 	 * @param array      $files 's' and 'l': the entries of each side (AB_MCP_Sync_Env::entries_of()), or null.
 	 * @param array      $unread 's' and 'l': for the side without a line, why the folder it would lie in was not listed whole there (a code of AB_MCP_Sync_Env::UNIT_WHY), or null.
+	 * @param bool       $media  A file of the uploads only one side has that may be a file of an attachment on the other (AB_MCP_Sync_Env::compare()): never made nor removed.
 	 * @return array An entry of the environment.
 	 */
-	public static function unit_item( $kind, $ref, $s, $l, $pair, array $files, array $unread = array() ) {
+	public static function unit_item( $kind, $ref, $s, $l, $pair, array $files, array $unread = array(), $media = false ) {
 		$entry = array(
 			'kind'    => 'environment',
 			'subtype' => (string) $kind,
@@ -1381,6 +1397,13 @@ final class AB_MCP_Sync_Decision {
 			if ( 'locked' === $entry['action'] && null !== $lock ) {
 				$locks[] = $lock;
 			}
+			// A file of an attachment on the other side, or maybe (its walk
+			// leaves those out): never made nor removed, locked with its way
+			// (M2 of Z8b branch 7).
+			if ( $media && in_array( $entry['action'], array( 'create', 'remove' ), true ) ) {
+				$entry['action'] = 'locked';
+				$locks[]         = self::code_lock( 'files:media_file' );
+			}
 			return self::unit_entry( $entry, $locks, $why, $held );
 		}
 		// A line locked by what it holds: never compared by its files.
@@ -1463,9 +1486,10 @@ final class AB_MCP_Sync_Decision {
 	 * What a takeover does with a unit both sides have (unit_item(), its
 	 * last part): locked where its files changed on both sides
 	 * (code:live_changed, no choice «staging wins»; E1); taken over where the
-	 * files of a plugin or theme (SWAPPED) changed on staging and are
-	 * unchanged here, and no part of it is in conflict (Z8b branch 5: the swap
-	 * of the code in Pro takes the files; which main files
+	 * files of a plugin or theme (SWAPPED), or of a file of the site (FILES,
+	 * Z8b branch 7), changed on staging and are unchanged here, and no part
+	 * of it is in conflict (Z8b branch 5: the swap of the code in Pro takes
+	 * the files; which main files
 	 * run stays with its own part and its own step); switched where only
 	 * which main files of a plugin run, or which theme runs, changed on
 	 * staging since the base of its pair (switch, switch_theme; Z8b branch
@@ -1486,7 +1510,7 @@ final class AB_MCP_Sync_Decision {
 		if ( 'conflict' === $files ) {
 			$locks[] = self::code_lock( 'code:live_changed' );
 		}
-		$swapped = in_array( $kind, self::SWAPPED, true );
+		$swapped = in_array( $kind, self::SWAPPED, true ) || in_array( $kind, self::FILES, true );
 		$takes   = $swapped && 'changed_on_staging' === $files && 'changed_on_staging' === $entry['result'];
 		$switch  = self::unit_switch( $kind, $states, $entry['result'] );
 		// Without a pair nothing says which side changed: no lock of a
@@ -1510,21 +1534,22 @@ final class AB_MCP_Sync_Decision {
 	/**
 	 * What a takeover does with a unit only the staging site has, read whole
 	 * there and without a pair: made here where the swap of the code makes
-	 * such a unit (SWAPPED; Z8b branch 5, F5), else locked with the lock of
-	 * its kind.
+	 * such a unit (SWAPPED; Z8b branch 5, F5) or a file of the site (FILES;
+	 * Z8b branch 7), else locked with the lock of its kind.
 	 *
 	 * @param string $kind A kind of UNIT_KINDS.
 	 * @return string create or locked.
 	 */
 	private static function unit_new( $kind ) {
-		return in_array( $kind, self::SWAPPED, true ) ? 'create' : 'locked';
+		return in_array( $kind, self::SWAPPED, true ) || in_array( $kind, self::FILES, true ) ? 'create' : 'locked';
 	}
 
 	/**
 	 * What a takeover does with a unit removed on staging since its pair was
 	 * made whose every part is unchanged here since its base (TABLE, row 3):
 	 * removed here as well where it is a plugin or theme (SWAPPED; Z8b branch
-	 * 6), else locked with the lock of its kind. Never for a unit only this
+	 * 6) or a file of the site (FILES; Z8b branch 7), else locked with the
+	 * lock of its kind. Never for a unit only this
 	 * site has without that pair (only_live, kept; G2), nor for one whose
 	 * files a person kept apart (kept; its caller).
 	 *
@@ -1532,7 +1557,7 @@ final class AB_MCP_Sync_Decision {
 	 * @return string remove or locked.
 	 */
 	private static function unit_gone( $kind ) {
-		return in_array( $kind, self::SWAPPED, true ) ? 'remove' : 'locked';
+		return in_array( $kind, self::SWAPPED, true ) || in_array( $kind, self::FILES, true ) ? 'remove' : 'locked';
 	}
 
 	/**
@@ -1569,6 +1594,19 @@ final class AB_MCP_Sync_Decision {
 	 * @return array
 	 */
 	private static function unit_entry( array $entry, array $locks, $why, $held ) {
+		// The type rule of the files of the site (Z8b branch 7, L2): a name
+		// it refuses is locked with its way wherever a takeover would write
+		// or the sides differ, never offered, also with a pair. A held name
+		// is asked by its ref, its SHA-256: no type is read from it, so a
+		// language file or a file of the uploads is refused (the name of a
+		// must-use file is never asked).
+		if ( in_array( $entry['subtype'], self::FILES, true ) && in_array( $entry['result'], self::FILE_RULED, true ) ) {
+			$refused = AB_MCP_Sync_File_Kind::admit( $entry['subtype'], $entry['ref'] );
+			if ( null !== $refused ) {
+				$locks[]         = self::code_lock( $refused );
+				$entry['action'] = 'locked';
+			}
+		}
 		$keyed = array();
 		foreach ( $locks as $lock ) {
 			$keyed[ $lock['key'] ] = array(

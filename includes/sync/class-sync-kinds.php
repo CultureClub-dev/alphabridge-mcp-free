@@ -178,35 +178,24 @@ final class AB_MCP_Sync_Kinds {
 
 		// The parts of the pair of a unit (Z8b, E2, Z38): which kind moves
 		// the base of a part on (AB_MCP_Sync_Pairs::rebase()). Those without
-		// a kind wait for the stage of their kind.
+		// a kind wait for the stage of their kind. The files of the site
+		// (must-use, languages, uploads; Z8b branch 7, L1) are a kind of
+		// their own beside code: a kind registers for exactly the parts this
+		// table gives it, so the engine code of a Pro of branch 6 still
+		// registers with its two.
 		'part:plugin:files'             => array( 'kind' => 'code', 'art' => 'A11' ),
 		'part:plugin:activation'        => array( 'kind' => 'activation', 'art' => 'A11' ),
 		'part:theme:files'              => array( 'kind' => 'code', 'art' => 'A11' ),
 		'part:theme_choice:activation'  => array( 'kind' => 'theme_choice', 'art' => 'A9' ),
-		'part:mu_plugin:files'          => array(
-			'kind'   => null,
-			'art'    => 'A21',
-			'stage'  => 'Z8b',
-			'reason' => 'A must-use file or folder is taken over with the files of the site.',
-		),
-		'part:language:files'           => array(
-			'kind'   => null,
-			'art'    => 'A21',
-			'stage'  => 'Z8b',
-			'reason' => 'A language file is taken over with the files of the site.',
-		),
+		'part:mu_plugin:files'          => array( 'kind' => 'file', 'art' => 'A21' ),
+		'part:language:files'           => array( 'kind' => 'file', 'art' => 'A21' ),
 		'part:font:files'               => array(
 			'kind'   => null,
 			'art'    => 'A20',
 			'stage'  => 'Z8b',
 			'reason' => 'A file of the font library comes with the fonts of the font library.',
 		),
-		'part:upload:files'             => array(
-			'kind'   => null,
-			'art'    => 'A22',
-			'stage'  => 'Z8b',
-			'reason' => 'A file of the uploads outside the file lists of attachments is taken over with the files of the site.',
-		),
+		'part:upload:files'             => array( 'kind' => 'file', 'art' => 'A22' ),
 		'part:*'                        => array(
 			'kind'   => null,
 			'art'    => 'A11',

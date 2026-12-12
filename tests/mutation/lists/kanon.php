@@ -1369,15 +1369,7 @@ return array(
 		'run'     => $it_safe,
 		'expect'  => '/testNoStoredObjectWakesAnywhereAndEachLocks|testWhereCodeDecidesTheUploadsFolderTheAttachmentsLock/',
 	),
-	array(
-		'id'      => 'kanon/media-reverse-uploads',
-		'clause'  => 'reverse(): without a folder the map is incomplete',
-		'file'    => $m,
-		'search'  => "\t\t\tif ( '' !== \$uploads['problem'] ) {",
-		'replace' => "\t\t\tif ( false ) {",
-		'run'     => $it_safe,
-		'expect'  => '/testWhereCodeDecidesTheUploadsFolderTheAttachmentsLock|testNoStoredObjectWakesAnywhereAndEachLocks/',
-	),
+	// kanon/media-reverse-uploads (reverse(): without a folder the map is incomplete) removed: covered since 3d0ad26f by the invariant of the attachment lists (attached); the clause stays and locks when in doubt.
 	array(
 		'id'      => 'kanon/media-note-uploads-by-code',
 		'clause'  => 'note(): code that decides the folder is its own lock',

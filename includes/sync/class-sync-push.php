@@ -862,7 +862,7 @@ final class AB_MCP_Sync_Push {
 		// 6), is never a step of the contents: it has a run of its own (E19,
 		// Z30; the plan of the code in Pro), and all=true leaves it out.
 		if ( 'environment' === $entry['kind'] && in_array( $action, array_merge( array( 'take_over', 'create' ), AB_MCP_Sync_Decision::UNIT_STEPS ), true ) ) {
-			return $lock( __( 'A plugin or theme is taken over by a run of the code of its own, which holds no step of the contents: plan it without the entries of the contents, by its number in select (and in accept where its code runs on this site). all=true leaves it out.', 'alphabridge-mcp' ) );
+			return $lock( __( 'A plugin, a theme or a file of the site (must-use, language, uploads) is taken over by a run of the code of its own, which holds no step of the contents: plan it without the entries of the contents, by its number in select (and in accept where its code runs on this site). all=true leaves it out.', 'alphabridge-mcp' ) );
 		}
 		if ( 'choose' === $action ) {
 			if ( null === $choice ) {
@@ -1652,8 +1652,8 @@ final class AB_MCP_Sync_Push {
 	 */
 	private static function accept_refused( array $select, array $entries ) {
 		foreach ( $select as $n ) {
-			if ( isset( $entries[ $n ] ) && 'environment' === $entries[ $n ]['kind'] && ( in_array( $entries[ $n ]['subtype'], AB_MCP_Sync_Decision::SWAPPED, true ) || in_array( $entries[ $n ]['action'] ?? null, AB_MCP_Sync_Decision::UNIT_STEPS, true ) ) ) {
-				return new WP_Error( 'ab_mcp_sync_push_selection', __( 'accept names entries and select names a plugin or a theme, but this installation of AlphaBridge plans no run of plugins or themes (its planning of the code is not loaded), so no swap is released. Renew the licence or activate AlphaBridge Pro, then plan again.', 'alphabridge-mcp' ) );
+			if ( isset( $entries[ $n ] ) && 'environment' === $entries[ $n ]['kind'] && ( in_array( $entries[ $n ]['subtype'], AB_MCP_Sync_Decision::SWAPPED, true ) || in_array( $entries[ $n ]['subtype'], AB_MCP_Sync_Decision::FILES, true ) || in_array( $entries[ $n ]['action'] ?? null, AB_MCP_Sync_Decision::UNIT_STEPS, true ) ) ) {
+				return new WP_Error( 'ab_mcp_sync_push_selection', __( 'accept names entries and select names a plugin, a theme or a file of the site, but this installation of AlphaBridge plans no run of the code (its planning of the code is not loaded, or it plans no files of the site), so nothing is released. Renew the licence or activate AlphaBridge Pro, then plan again.', 'alphabridge-mcp' ) );
 			}
 		}
 		return self::selection( __( 'accept names entries, but the selection names no plugin and no theme: accept releases the swap of a unit of code whose code runs on this site, by the number of its entry in select. Leave accept out, or select the unit.', 'alphabridge-mcp' ) );

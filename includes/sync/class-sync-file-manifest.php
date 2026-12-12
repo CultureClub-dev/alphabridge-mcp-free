@@ -293,6 +293,29 @@ final class AB_MCP_Sync_File_Manifest {
 				$acc['complete'] = true;
 				return $acc;
 			}
+			// A name with folders above it (a language file, a file of the
+			// uploads, Z8b branch 7): each of them a folder and none a link,
+			// as lstat() of the whole path follows a link above it; a link
+			// on the way locks the unit, nothing behind it is read (Codex
+			// HOCH 2 of branch 7, Fable M4).
+			$way = rtrim( (string) $base, '/' );
+			foreach ( array_slice( explode( '/', (string) $name ), 0, -1 ) as $part ) {
+				if ( ! self::left( $acc ) ) {
+					return $acc;
+				}
+				$way .= '/' . $part;
+				$up   = self::calls()->lstat( $way );
+				if ( false === $up ) {
+					return self::ended( $acc, 'unreadable' );
+				}
+				if ( 0120000 === ( (int) $up['mode'] & 0170000 ) ) {
+					self::locked( $acc, $side, 'link' );
+					return $acc;
+				}
+				if ( 0040000 !== ( (int) $up['mode'] & 0170000 ) ) {
+					return self::ended( $acc, 'unreadable' );
+				}
+			}
 			if ( ! self::left( $acc ) ) {
 				return $acc;
 			}

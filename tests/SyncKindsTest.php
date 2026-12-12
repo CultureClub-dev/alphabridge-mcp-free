@@ -123,6 +123,10 @@ final class SyncKindsTest extends TestCase {
 		// Z8b branch 5: the engine of the files of a plugin and of a theme
 		// (the kind of the code, which Pro holds, with its test).
 		'code'        => array( 'part:plugin:files', 'part:theme:files' ),
+		// Z8b branch 7: the engine of the files of the site (must-use,
+		// languages, uploads), a kind of its own beside code (L1), which Pro
+		// holds.
+		'file'        => array( 'part:language:files', 'part:mu_plugin:files', 'part:upload:files' ),
 	);
 
 	protected function setUp(): void {
@@ -203,10 +207,10 @@ final class SyncKindsTest extends TestCase {
 			'part:plugin:activation'         => array( 'part', 'plugin:activation', 'z8', 'activation', null ),
 			'part:theme:files'               => array( 'part', 'theme:files', 'z8', 'code', null ),
 			'part:theme_choice:activation'   => array( 'part', 'theme_choice:activation', 'z8', 'theme_choice', null ),
-			'part:mu_plugin:files'           => array( 'part', 'mu_plugin:files', 'locked', null, 'Z8b' ),
-			'part:language:files'            => array( 'part', 'language:files', 'locked', null, 'Z8b' ),
+			'part:mu_plugin:files'           => array( 'part', 'mu_plugin:files', 'z8', 'file', null ),
+			'part:language:files'            => array( 'part', 'language:files', 'z8', 'file', null ),
 			'part:font:files'                => array( 'part', 'font:files', 'locked', null, 'Z8b' ),
-			'part:upload:files'              => array( 'part', 'upload:files', 'locked', null, 'Z8b' ),
+			'part:upload:files'              => array( 'part', 'upload:files', 'z8', 'file', null ),
 			'part:*'                         => array( 'part', 'theme:activation', 'locked', null, 'Z8b' ),
 			'core:*'                         => array( 'core', 'files', 'locked', null, 'Z8' ),
 		);
@@ -533,6 +537,49 @@ final class SyncKindsTest extends TestCase {
 			self::assertSame( $owns, $keys, $kind );
 		}
 		self::assertSame( array_keys( self::OWNS ), array_keys( array_intersect_key( self::OWNS, $table ) ) );
+	}
+
+	/**
+	 * T7-F1-2 (Z8b branch 7, L1): the files of the site are a kind of their
+	 * own. The kind code keeps exactly its two parts, so the engine code of
+	 * a Pro of branch 6, which claims those two, still registers; the parts
+	 * of must-use files, language files and files of the uploads belong to
+	 * the kind file, never to code; the files of the font library stay
+	 * locked (branch 8).
+	 *
+	 * Sonst: with a new Free a Pro of branch 6 no longer registers its code,
+	 * and no plugin is swapped any more.
+	 */
+	public function testTheFilesOfTheSiteAreAKindOfTheirOwnAndCodeKeepsItsTwoParts(): void {
+		$code  = array( 'part:plugin:files', 'part:theme:files' );
+		$files = array( 'part:language:files', 'part:mu_plugin:files', 'part:upload:files' );
+		self::assertTrue( AB_MCP_Sync_Kinds::register( new FakeSyncKind( 'code', 2, $code ) ), 'The code of a Pro of branch 6.' );
+		self::assertTrue( AB_MCP_Sync_Kinds::register( new FakeSyncKind( 'file', 2, array_reverse( $files ) ) ) );
+		self::assertSame( array( 'code', 'file' ), array_map( static fn( $k ) => $k->kind(), AB_MCP_Sync_Kinds::all() ) );
+		foreach ( array( 'plugin' => 'code', 'theme' => 'code', 'mu_plugin' => 'file', 'language' => 'file', 'upload' => 'file' ) as $pair_kind => $kind ) {
+			$answer = AB_MCP_Sync_Kinds::part( $pair_kind . ':files' );
+			self::assertSame( array( 'z8', $kind, null ), array( $answer['status'], $answer['kind'], $answer['stage'] ), $pair_kind );
+		}
+
+		// Code that claims a file of the site as well is refused, with the
+		// two parts it owns.
+		AB_MCP_Sync_Kinds::reset();
+		foreach ( $files as $part ) {
+			$answer = AB_MCP_Sync_Kinds::register( new FakeSyncKind( 'code', 2, array_merge( $code, array( $part ) ) ) );
+			self::assertInstanceOf( WP_Error::class, $answer, $part );
+			self::assertSame( 'ab_mcp_sync_kind_responsibility', $answer->get_error_code(), $part );
+			self::assertSame( $code, $answer->get_error_data()['owned'], $part );
+		}
+
+		// The files of the font library: locked until their stage, no part
+		// of the kind file.
+		$font = AB_MCP_Sync_Kinds::part( 'font:files' );
+		self::assertSame( array( 'part:font:files', 'locked', null, 'Z8b' ), array( $font['key'], $font['status'], $font['kind'], $font['stage'] ) );
+		$answer = AB_MCP_Sync_Kinds::register( new FakeSyncKind( 'file', 2, array_merge( $files, array( 'part:font:files' ) ) ) );
+		self::assertInstanceOf( WP_Error::class, $answer );
+		self::assertSame( 'ab_mcp_sync_kind_responsibility', $answer->get_error_code() );
+		self::assertSame( $files, $answer->get_error_data()['owned'] );
+		self::assertSame( array(), AB_MCP_Sync_Kinds::all() );
 	}
 
 	public function testASecondKindOfTheSameNameIsRefused(): void {

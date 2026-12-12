@@ -640,7 +640,7 @@ final class SyncCodeWithoutEntranceTest extends TestCase {
 		$args = self::changed();
 		AB_MCP_Sync_Push::admit_code( null );
 		$says = self::refused( AB_MCP_Sync_Push::plan( $args + array( 'accept' => $args['select'] ) ), 'ab_mcp_sync_push_selection' );
-		self::assertStringStartsWith( 'accept names entries and select names a plugin or a theme, but this installation of AlphaBridge plans no run of plugins or themes (its planning of the code is not loaded)', $says, 'The reason is the planning of the code that is not here.' );
+		self::assertStringStartsWith( 'accept names entries and select names a plugin, a theme or a file of the site, but this installation of AlphaBridge plans no run of the code (its planning of the code is not loaded, or it plans no files of the site)', $says, 'The reason is the planning of the code that is not here.' );
 		self::assertStringContainsString( 'Renew the licence or activate AlphaBridge Pro', $says, 'With the way to it.' );
 		self::assertNull( AB_MCP_Sync_Run::open_run(), 'No run is made.' );
 	}

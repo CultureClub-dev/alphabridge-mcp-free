@@ -2546,7 +2546,46 @@ final class SyncRunTest extends TestCase {
 		}
 		self::assertSame( 'update', self::verdict( self::entry(), null, false, true )['item']['op'], 'The contents next to them: an item.' );
 		$refused = ( new ReflectionMethod( AB_MCP_Sync_Push::class, 'accept_refused' ) )->invoke( null, array( 2 ), array( 2 => self::entry( array( 'n' => 2, 'kind' => 'environment', 'subtype' => 'theme_choice', 'ref' => 'theme_choice', 'action' => 'switch_theme' ) ) ) );
-		self::assertStringStartsWith( 'accept names entries and select names a plugin or a theme, but this installation of AlphaBridge plans no run of plugins or themes', $refused->get_error_message() );
+		// The words since Z8b branch 7 name the files of the site as well (F2).
+		self::assertStringStartsWith( 'accept names entries and select names a plugin, a theme or a file of the site, but this installation of AlphaBridge plans no run of the code', $refused->get_error_message() );
+	}
+
+	/**
+	 * Prüft: T7-F2-3 (Z8b branch 7, F2). Free alone: an entry of a file of
+	 * the site (must-use, language, uploads) taken over, made or removed is
+	 * no step of the contents, with all=true (named, never refused: the plan
+	 * of the contents goes on) and chosen by its number (locked with the way:
+	 * a run of the code of its own); what the report keeps stays as it says;
+	 * the contents next to it stay an item. accept with such an entry chosen
+	 * and no planning of the code names that planning, not a selection
+	 * without a plugin or theme.
+	 * With Pro 7f85c0d6 (Z8b branch 6; read through git show, not run here):
+	 * its of() takes as units of the code only SWAPPED and the theme that
+	 * runs (CODE_PLAN :130–:135), so file entries alone give null (:137–:138) and the plan
+	 * of Free above locks them, as with all=true; a file entry beside a
+	 * plugin is one of its «others», refused whole with
+	 * ab_mcp_sync_push_code_mix before anything is written (:140–:142); accept
+	 * with file entries alone is refused in its own words (:137–:138).
+	 * Sonst: after an update of Free the plan of the contents breaks off, or
+	 * a file is written by a plan of the contents.
+	 */
+	public function testAFileOfTheSiteChosenOrWithAllWritesNothingAndThePlanOfTheContentsGoesOn(): void {
+		foreach ( array( 'mu_plugin' => 'site.php', 'language' => 'plugins/shop-de_CH.mo', 'upload' => '2026/11/list.pdf' ) as $subtype => $ref ) {
+			foreach ( array( 'take_over', 'create', 'remove' ) as $action ) {
+				foreach ( array( false, true ) as $all ) {
+					$unit = self::verdict( self::entry( array( 'kind' => 'environment', 'subtype' => $subtype, 'ref' => $ref, 'action' => $action ) ), null, false, $all );
+					self::assertArrayNotHasKey( 'item', (array) $unit, "$subtype $action" );
+					self::assertStringContainsString( 'a run of the code of its own', $unit['locked']['reason'], "$subtype $action" );
+					self::assertStringContainsString( 'a file of the site (must-use, language, uploads)', $unit['locked']['reason'], 'Its words name the files.' );
+					self::assertNull( $unit['locked']['stage'], 'No lock of a stage.' );
+				}
+			}
+			self::assertNull( self::verdict( self::entry( array( 'kind' => 'environment', 'subtype' => $subtype, 'ref' => $ref, 'action' => 'keep' ) ), null, false, true ), "$subtype: what the report keeps stays as it says." );
+			$refused = ( new ReflectionMethod( AB_MCP_Sync_Push::class, 'accept_refused' ) )->invoke( null, array( 2 ), array( 2 => self::entry( array( 'n' => 2, 'kind' => 'environment', 'subtype' => $subtype, 'ref' => $ref, 'action' => 'create' ) ) ) );
+			self::assertSame( 'ab_mcp_sync_push_selection', $refused->get_error_code(), $subtype );
+			self::assertStringStartsWith( 'accept names entries and select names a plugin, a theme or a file of the site, but this installation of AlphaBridge plans no run of the code', $refused->get_error_message(), $subtype );
+		}
+		self::assertSame( 'update', self::verdict( self::entry(), null, false, true )['item']['op'], 'The contents next to them: an item.' );
 	}
 
 	public function testTheOrderOfTheGraphPutsATargetBeforeWhatRefersToItAndLocksACycle(): void {

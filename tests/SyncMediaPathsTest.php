@@ -141,6 +141,37 @@ final class SyncMediaPathsTest extends TestCase {
 		self::assertSame( array( array( 'path' => '/srv/site/wp-content/uploads/a.jpg', 'role' => 'file', 'problem' => 'unsafe' ) ), $out['problems'] );
 	}
 
+	/**
+	 * Prüft: (a') of the second fix of branch 7 (Codex, astra round of
+	 * branch 7, point 1). A path of a list stored absolute under the uploads
+	 * (an import of old) does not map safely: paths() lists none of its
+	 * files, and unsure() names each where the core finds it (the file, its
+	 * sizes beside it; the backups beside an absolute metadata.file), so the
+	 * list of their folder is not complete. A path the core maps under the
+	 * uploads not even so (outside them, a name that is not plain) leaves no
+	 * folder known (null). A list without such a path and an attachment
+	 * without a file and backups name none.
+	 * Sonst: the reverse map calls a list complete while it leaves out a file
+	 * of an attachment, and the report offers to remove that file.
+	 */
+	public function testAPathThatDoesNotMapSafelyUnderTheUploadsLeavesItsFolderUnsure(): void {
+		$meta = array(
+			'file'  => self::BASE . '/2026/11/alt.jpg',
+			'sizes' => array( 'thumbnail' => array( 'file' => 'alt-150x150.jpg' ) ),
+		);
+		self::assertSame( array(), AB_MCP_Sync_Media::paths( self::BASE . '/2026/11/alt.jpg', $meta, '', self::BASE )['files'], 'None of them in the list.' );
+		$open = AB_MCP_Sync_Media::unsure( self::BASE . '/2026/11/alt.jpg', $meta, '', self::BASE );
+		sort( $open );
+		self::assertSame( array( '2026/11/alt-150x150.jpg', '2026/11/alt.jpg' ), $open, 'Stored absolute under the uploads: each file where the core finds it.' );
+		$backup = array( 'full-1' => array( 'file' => 'alt-e1.jpg' ) );
+		self::assertSame( array( '2026/11/alt-e1.jpg' ), AB_MCP_Sync_Media::unsure( '2026/11/alt.jpg', array( 'file' => self::BASE . '/2026/11/alt.jpg' ), $backup, self::BASE ), 'The backups beside an absolute metadata.file.' );
+		self::assertNull( AB_MCP_Sync_Media::unsure( '/srv/other/alt.jpg', array(), '', self::BASE ), 'Outside the uploads: no folder known.' );
+		self::assertNull( AB_MCP_Sync_Media::unsure( '2026/11/alt.jpg', array( 'sizes' => array( 'thumbnail' => array( 'file' => '../../alt.jpg' ) ) ), '', self::BASE ), 'A name that is not plain: no folder known.' );
+		self::assertNull( AB_MCP_Sync_Media::unsure( '', array( 'file' => '2026/11/alt.jpg' ), $backup, self::BASE ), 'Without a file, with backups: not known.' );
+		self::assertSame( array(), AB_MCP_Sync_Media::unsure( '2026/11/alt.jpg', array( 'sizes' => $meta['sizes'] ), '', self::BASE ), 'Every path relative: none.' );
+		self::assertSame( array(), AB_MCP_Sync_Media::unsure( '', $meta, '', self::BASE ), 'Without a file and backups: the core deletes none.' );
+	}
+
 	public function testThePathRules(): void {
 		foreach ( array( '2026/11/a.jpg', 'a.jpg', 'ä ö.jpg' ) as $ok ) {
 			self::assertTrue( AB_MCP_Sync_Media::safe_path( $ok ), $ok );
