@@ -321,11 +321,13 @@ final class AB_MCP_Sync_Env {
 		),
 		// The file lists of the attachments by folder (attached_line(); Z8b
 		// branch 7, M2): each the SHA-256 of the folder, a colon, the SHA-256
-		// of its paths.
+		// of its paths; unsure the SHA-256 of each folder whose list holds a
+		// path that does not map safely under the uploads (not complete).
 		'attached'  => array(
 			'cause'    => 'text?',
 			'complete' => 'bool',
 			'groups'   => 'list?',
+			'unsure'   => 'list?',
 		),
 	);
 
@@ -499,7 +501,7 @@ final class AB_MCP_Sync_Env {
 		// on one site (Z8b branch 7, M2; compare()).
 		'files:media_file' => array(
 			'stage'  => 'Z8',
-			'reason' => 'The file is in the file list of an attachment on one site, or may be: the file lists of the attachments in its folder differ between the sites, or were not read whole on one of them. A file of an attachment comes with its attachment, so this file is neither made nor removed here. Take the attachments of that folder over first (their entries in this report), then make a new report; where the lists stay apart, copy or remove the file by hand (SFTP).',
+			'reason' => 'The file is in the file list of an attachment on one site, or may be: the file lists of the attachments in its folder differ between the sites, were not read whole on one of them, or were not sent by the staging site. A file of an attachment comes with its attachment, so this file is neither made nor removed here. Take the attachments of that folder over first (their entries in this report), then make a new report; where the lists stay apart, copy or remove the file by hand (SFTP). The staging site sends its file lists only when asked: where both sites run AlphaBridge MCP 4.22.0 or later, export the environment on the staging site again with wp_site_export, purpose=env and attachment_lists=true, then make a new report with that package.',
 		),
 	);
 
@@ -537,9 +539,17 @@ final class AB_MCP_Sync_Env {
 	 * @param string     $side   live (this is the production site: wp_site_diff)
 	 *                           or staging (wp_site_export): which lock a unit
 	 *                           that holds what no manifest holds gets (E1).
+	 * @param bool       $attached Whether the line attached is read (its step):
+	 *                           always on this site for its own report; for
+	 *                           a package only where wp_site_export asks for
+	 *                           it (attachment_lists), since a production site
+	 *                           before 4.22.0 refuses a package with a kind of
+	 *                           line it does not know (shaped()). Without it,
+	 *                           the production site locks every file of the
+	 *                           uploads only one side has (media_maybe()).
 	 * @return array{lines:array[],state:array|null}|WP_Error state null: done.
 	 */
-	public static function read( $state, $budget, $max = 4000, $side = 'live' ) {
+	public static function read( $state, $budget, $max = 4000, $side = 'live', $attached = true ) {
 		if ( null === $state ) {
 			try {
 				$walk = bin2hex( random_bytes( 16 ) );
@@ -582,8 +592,10 @@ final class AB_MCP_Sync_Env {
 				}
 				$state = self::next( $state );
 			} elseif ( 'attached' === $step ) {
-				$lines[] = self::attached_line( $deadline );
-				$state   = self::next( $state );
+				if ( $attached ) {
+					$lines[] = self::attached_line( $deadline );
+				}
+				$state = self::next( $state );
 			} elseif ( in_array( $step, self::UNITS, true ) || 'theme_root' === $step ) {
 				$read  = self::unit_step( $step, $state['after'], $deadline, $max - 1 - count( $lines ), $side, $first, array() === $lines );
 				$lines = array_merge( $lines, $read['lines'] );
@@ -2230,10 +2242,15 @@ final class AB_MCP_Sync_Env {
 	 * could not be read whole, attachments_too_many past MAX_ATTACHED or
 	 * where reading them takes more than half of what is left of the budget.
 	 *
-	 * @param float $deadline Until when.
+	 * @param float              $deadline Until when.
+	 * @param array<string,true> $unsure   Set to the paths of files of a list
+	 *                                     that do not map safely under the
+	 *                                     uploads (AB_MCP_Sync_Media::unsure()).
 	 * @return array<string,true>|string
 	 */
-	private static function attached( $deadline ) {
+	private static function attached( $deadline, &$unsure = array() ) {
+		$unsure = array();
+
 		$start = self::now();
 		$half  = $start + max( 0.0, ( $deadline - $start ) / 2 );
 		$paths = array();
@@ -2245,6 +2262,9 @@ final class AB_MCP_Sync_Env {
 			}
 			foreach ( array_keys( $page['paths'] ) as $path ) {
 				$paths[ (string) $path ] = true;
+			}
+			foreach ( $page['unsure'] ?? array() as $path ) {
+				$unsure[ (string) $path ] = true;
 			}
 			if ( count( $paths ) > self::MAX_ATTACHED || ( null !== $page['cursor'] && self::now() >= $half ) ) {
 				return 'attachments_too_many';
@@ -2261,27 +2281,27 @@ final class AB_MCP_Sync_Env {
 	 * M2 of Z8b branch 7). Each folder a file may be a unit in (the top, a
 	 * year folder and its first folder: attached_group()) by its SHA-256,
 	 * with the SHA-256 of its paths; complete false with why where they are
-	 * not read whole or are more than MAX_GROUPS.
+	 * not read whole or are more than MAX_GROUPS. A folder that holds a path
+	 * of a list that does not map safely under the uploads is unsure: its
+	 * list is not complete (Codex, astra round of branch 7, point 1).
 	 *
 	 * @param float $deadline Until when.
 	 * @return array
 	 */
 	private static function attached_line( $deadline ) {
-		$known = self::attached( $deadline );
-		$by    = array();
-		foreach ( is_array( $known ) ? array_keys( $known ) : array() as $path ) {
-			$parts = explode( '/', (string) $path );
-			if ( 1 === count( $parts ) || 1 === preg_match( '/^[0-9]{4}\z/', $parts[0] ) ) {
-				$by[ self::attached_group( (string) $path ) ][] = (string) $path;
-			}
-		}
-		$why = is_string( $known ) ? $known : ( count( $by ) > self::MAX_GROUPS ? 'attachments_too_many' : null );
+		$unsure = array();
+		$known  = self::attached( $deadline, $unsure );
+		$by     = self::attached_groups( is_array( $known ) ? array_keys( $known ) : array() );
+		$open   = self::attached_groups( array_keys( $unsure ) );
+		$why    = is_string( $known ) ? $known : ( count( $by + $open ) > self::MAX_GROUPS ? 'attachments_too_many' : null );
 		$groups = array();
 		foreach ( null === $why ? $by : array() as $group => $paths ) {
 			sort( $paths, SORT_STRING );
 			$groups[] = hash( 'sha256', (string) $group ) . ':' . hash( 'sha256', implode( "\0", $paths ) );
 		}
 		sort( $groups, SORT_STRING );
+		$folders = array_map( static fn( $group ) => hash( 'sha256', (string) $group ), array_keys( $open ) );
+		sort( $folders, SORT_STRING );
 		return self::line(
 			'attached',
 			'uploads',
@@ -2289,8 +2309,28 @@ final class AB_MCP_Sync_Env {
 				'cause'    => $why,
 				'complete' => null === $why,
 				'groups'   => null === $why ? $groups : null,
+				'unsure'   => null === $why ? $folders : null,
 			)
 		);
+	}
+
+	/**
+	 * The paths of the uploads a file may be a unit beside (candidates(): at
+	 * the top and below a year folder) by the folder they are summed in
+	 * (attached_group()).
+	 *
+	 * @param string[] $paths Paths below the uploads.
+	 * @return array<string,string[]>
+	 */
+	private static function attached_groups( array $paths ) {
+		$by = array();
+		foreach ( $paths as $path ) {
+			$parts = explode( '/', (string) $path );
+			if ( 1 === count( $parts ) || 1 === preg_match( '/^[0-9]{4}\z/', $parts[0] ) ) {
+				$by[ self::attached_group( (string) $path ) ][] = (string) $path;
+			}
+		}
+		return $by;
 	}
 
 	/**
@@ -2850,11 +2890,16 @@ final class AB_MCP_Sync_Env {
 			case 'files':
 				return in_array( $ref, self::ROOTS, true ) && ( null === $line['why'] ) === $line['complete'];
 			case 'attached':
-				if ( 'uploads' !== $ref || ( null === $line['cause'] ) !== $line['complete'] || ( null === $line['groups'] ) === $line['complete'] || ( null !== $line['cause'] && ! in_array( $line['cause'], self::UNIT_WHY, true ) ) ) {
+				if ( 'uploads' !== $ref || ( null === $line['cause'] ) !== $line['complete'] || ( null === $line['groups'] ) === $line['complete'] || ( null === $line['unsure'] ) === $line['complete'] || ( null !== $line['cause'] && ! in_array( $line['cause'], self::UNIT_WHY, true ) ) ) {
 					return false;
 				}
 				foreach ( (array) $line['groups'] as $group ) {
 					if ( 1 !== preg_match( '/^[0-9a-f]{64}:[0-9a-f]{64}\z/', $group ) ) {
+						return false;
+					}
+				}
+				foreach ( (array) $line['unsure'] as $folder ) {
+					if ( 1 !== preg_match( '/^[0-9a-f]{64}\z/', $folder ) ) {
 						return false;
 					}
 				}
@@ -3057,8 +3102,9 @@ final class AB_MCP_Sync_Env {
 
 	/**
 	 * The file lists of the attachments of a side by folder (attached_line()):
-	 * the SHA-256 of the folder => the SHA-256 of its paths; null where its
-	 * line is not there or not complete.
+	 * the SHA-256 of the folder => the SHA-256 of its paths, false for a
+	 * folder whose list is unsure; null where its line is not there or not
+	 * complete.
 	 *
 	 * @param array<string,array<string,array>> $by Lines of a side by kind and ref (by_ref()).
 	 * @return array<string,string>|null
@@ -3072,6 +3118,9 @@ final class AB_MCP_Sync_Env {
 		foreach ( $line['groups'] as $group ) {
 			$out[ substr( (string) $group, 0, 64 ) ] = substr( (string) $group, 65 );
 		}
+		foreach ( (array) ( $line['unsure'] ?? array() ) as $folder ) {
+			$out[ (string) $folder ] = false;
+		}
 		return $out;
 	}
 
@@ -3080,7 +3129,8 @@ final class AB_MCP_Sync_Env {
 	 * attachment on the other: unless the file lists of the attachments in
 	 * its folder are the same on both sides (the side that has it holds it
 	 * outside them, so the other does too), and both were read whole; a
-	 * held name has no folder known (fail closed).
+	 * held name has no folder known, and an unsure list of its folder on a
+	 * side is not read whole (fail closed).
 	 *
 	 * @param array  $media 's' and 'l': groups_of().
 	 * @param string $ref   The file.
@@ -3091,6 +3141,9 @@ final class AB_MCP_Sync_Env {
 			return true;
 		}
 		$group = hash( 'sha256', self::attached_group( (string) $ref ) );
+		if ( false === ( $media['s'][ $group ] ?? null ) || false === ( $media['l'][ $group ] ?? null ) ) {
+			return true;
+		}
 		return ( $media['s'][ $group ] ?? null ) !== ( $media['l'][ $group ] ?? null );
 	}
 

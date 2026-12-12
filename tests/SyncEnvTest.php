@@ -394,22 +394,24 @@ final class SyncEnvTest extends TestCase {
 			'files'        => array( 'attached' => 2, 'bytes' => 10, 'complete' => true, 'env' => 'files', 'files' => 1, 'ref' => 'uploads', 'skipped' => 0, 'why' => null ),
 			'unfinished'   => array( 'attached' => 0, 'bytes' => 0, 'complete' => false, 'env' => 'files', 'files' => 0, 'ref' => 'uploads', 'skipped' => 0, 'why' => 'by_code' ),
 			'attached'     => self::media( array( '2026/11' => array( '2026/11/photo.jpg' ) ) ),
-			'not attached' => array( 'cause' => 'attachments_too_many', 'complete' => false, 'env' => 'attached', 'groups' => null, 'ref' => 'uploads' ),
+			'not attached' => array( 'cause' => 'attachments_too_many', 'complete' => false, 'env' => 'attached', 'groups' => null, 'ref' => 'uploads', 'unsure' => null ),
 		);
 	}
 
 	/**
 	 * The line of the file lists of the attachments by folder (attached_line()),
-	 * read whole: folder => its paths.
+	 * read whole: folder => its paths; the folders whose list is unsure.
 	 */
-	private static function media( array $folders ): array {
+	private static function media( array $folders, array $unsure = array() ): array {
 		$groups = array();
 		foreach ( $folders as $folder => $paths ) {
 			sort( $paths, SORT_STRING );
 			$groups[] = hash( 'sha256', (string) $folder ) . ':' . hash( 'sha256', implode( "\0", $paths ) );
 		}
 		sort( $groups, SORT_STRING );
-		return array( 'cause' => null, 'complete' => true, 'env' => 'attached', 'groups' => $groups, 'ref' => 'uploads' );
+		$open = array_map( static fn( string $folder ): string => hash( 'sha256', $folder ), $unsure );
+		sort( $open, SORT_STRING );
+		return array( 'cause' => null, 'complete' => true, 'env' => 'attached', 'groups' => $groups, 'ref' => 'uploads', 'unsure' => $open );
 	}
 
 	public function testALineOfEachKindHasItsShape(): void {
@@ -2288,7 +2290,7 @@ final class SyncEnvTest extends TestCase {
 		self::assertStringContainsString( 'by hand (SFTP)', $e['locks'][0]['reason'], 'With its way.' );
 		$e = self::judged( array( $here, self::file_unit( 'upload', $ref ) ), array( $with ) )[ $key ];
 		self::assertSame( array( 'only_staging', 'locked', 'files:media_file' ), array( $e['result'], $e['action'], $e['locks'][0]['key'] ), 'A file of an attachment here: never made over it.' );
-		$unread = array( 'cause' => 'attachments_unreadable', 'complete' => false, 'env' => 'attached', 'groups' => null, 'ref' => 'uploads' );
+		$unread = array( 'cause' => 'attachments_unreadable', 'complete' => false, 'env' => 'attached', 'groups' => null, 'ref' => 'uploads', 'unsure' => null );
 		foreach ( array( 'not read whole' => array( $unread ), 'not sent' => array() ) as $case => $staging ) {
 			$all = AB_MCP_Sync_Env::compare( array_merge( $staging, array( self::whole() ) ), array( $here, self::file_unit( 'upload', $ref ), self::whole() ), $pair )['entries'];
 			self::assertSame( array( 'locked', 'files:media_file' ), array( $all[0]['action'], $all[0]['locks'][0]['key'] ), "The file lists of staging $case: not removed." );
@@ -2340,5 +2342,97 @@ final class SyncEnvTest extends TestCase {
 		$e    = self::judged( $root, array( self::unit( 'theme', 't' ) ), array( $pair ) )['theme:t'];
 		self::assertSame( array( 'not_compared', 'none' ), array( $e['result'], $e['action'] ), 'Paired and unchanged here: not removed.' );
 		self::assertSame( 'remove', self::judged( array(), array( self::unit( 'theme', 't' ) ), array( $pair ) )['theme:t']['action'], 'Absent where read whole: removed as before (Z8b branch 6).' );
+	}
+
+	/** The line attached as attached_line() writes it from one page of the reverse map (AB_MCP_Sync_Media::reverse()). */
+	private static function attached_of( array $page ): array {
+		\AB_MCP_Test_Seam::install( AB_MCP_Sync_Env::class, 'naht_sync_env', \AB_MCP_Sync_Env_Calls::class, array( array( 'method' => 'attached', 'kind' => 'return', 'value' => $page ) ) );
+		try {
+			return ( new \ReflectionMethod( AB_MCP_Sync_Env::class, 'attached_line' ) )->invoke( null, INF );
+		} finally {
+			\AB_MCP_Test_Seam::restore_all();
+		}
+	}
+
+	/**
+	 * Prüft: (a') of the second fix of branch 7 (Codex, astra round of
+	 * branch 7, point 1; the lead decided on an invariant, not a way). A path
+	 * of a list of this site that does not map safely to a path under the
+	 * uploads (here _wp_attached_file stored absolute) makes the list of its
+	 * folder not complete (unsure in the line attached): a file of that
+	 * folder this site has and staging lacks, with its pair, is not removed
+	 * but locked (files:media_file) with its reason; one only on staging is
+	 * not made; unsure on both sides, still locked. Another folder unsure
+	 * leaves a file of a folder whose lists are alike removed as before.
+	 * Sonst: the line calls the list complete while it leaves out a file of
+	 * an attachment, and the report offers to remove that file here.
+	 */
+	public function testAPathOfAnAttachmentThatDoesNotMapSafelyLeavesTheListOfItsFolderNotComplete(): void {
+		$base = '/srv/site/wp-content/uploads';
+		$ref  = '2026/11/alt.jpg';
+		$open = \AB_MCP_Sync_Media::unsure( $base . '/' . $ref, array( 'file' => $base . '/' . $ref ), '', $base );
+		self::assertSame( array( $ref ), $open );
+		$line = self::attached_of( array( 'paths' => array( '2026/11/photo.jpg' => array( 4 ) ), 'cursor' => null, 'complete' => true, 'unreadable' => array(), 'unsure' => $open ) );
+		self::assertSame( self::media( array( '2026/11' => array( '2026/11/photo.jpg' ) ), array( '2026/11' ) ), $line, 'Its folder unsure; its list the paths that map.' );
+		self::assertTrue( AB_MCP_Sync_Env::shaped( $line ) );
+		$key  = 'upload:' . $ref;
+		$pair = array( self::site_file_pair( 'upload', $ref, 41 ) );
+		$here = self::media( array( '2026/11' => array( '2026/11/photo.jpg' ) ) );
+		$e    = self::judged( array( $here ), array( $line, self::file_unit( 'upload', $ref ) ), $pair )[ $key ];
+		self::assertSame( array( 'deleted_on_staging', 'locked', array( 'files:media_file' ) ), array( $e['result'], $e['action'], array_column( $e['locks'], 'key' ) ), 'Not mapped here, gone on staging: never removed here.' );
+		self::assertStringContainsString( 'neither made nor removed', $e['locks'][0]['reason'] );
+		$e = self::judged( array( $line, self::file_unit( 'upload', $ref ) ), array( $here ) )[ $key ];
+		self::assertSame( array( 'only_staging', 'locked', 'files:media_file' ), array( $e['result'], $e['action'], $e['locks'][0]['key'] ), 'Not mapped on staging: never made here.' );
+		$e = self::judged( array( $line ), array( $line, self::file_unit( 'upload', $ref ) ), $pair )[ $key ];
+		self::assertSame( array( 'locked', 'files:media_file' ), array( $e['action'], $e['locks'][0]['key'] ), 'Unsure on both sides: still locked.' );
+		$other = self::media( array( '2026/11' => array( '2026/11/photo.jpg' ) ), array( '2026/12' ) );
+		$e     = self::judged( array( $here ), array( $other, self::file_unit( 'upload', $ref ) ), $pair )[ $key ];
+		self::assertSame( array( 'deleted_on_staging', 'remove' ), array( $e['result'], $e['action'] ), 'Another folder unsure, its own alike: removed as before.' );
+		self::assertArrayNotHasKey( 'locks', $e );
+	}
+
+	/**
+	 * Prüft: (e) of the second fix of branch 7. The line attached is read
+	 * only where it is asked for (read() with $attached, which wp_site_export
+	 * takes from attachment_lists, default false): without it a part holds
+	 * no kind of line a production site with 4.21.0 does not know (its
+	 * LINES), each line in its shape, and the reading goes on with the next
+	 * step; there a file of the uploads only staging has is locked with the
+	 * way that names the parameter. With it the line is there, and a
+	 * production site of this version with the same lists offers the file
+	 * (create, no files:media_file).
+	 * Sonst: a production site with 4.20.0 or 4.21.0 refuses every package
+	 * of the environment of a staging site of this version, or the lock
+	 * names no way to the lists.
+	 */
+	public function testTheFileListsOfTheAttachmentsAreReadOnlyWhereAskedFor(): void {
+		$page = array( 'paths' => array( '2026/11/photo.jpg' => array( 4 ) ), 'cursor' => null, 'complete' => true, 'unreadable' => array(), 'unsure' => array() );
+		\AB_MCP_Test_Seam::install( AB_MCP_Sync_Env::class, 'naht_sync_env', \AB_MCP_Sync_Env_Calls::class, array( array( 'method' => 'attached', 'kind' => 'return', 'value' => $page ) ) );
+		AB_MCP_Sync_Env::$clock = static fn(): float => 1000.0;
+		$step    = array_search( 'attached', AB_MCP_Sync_Env::STEPS, true );
+		$state   = array( 'after' => null, 'attached' => 0, 'bytes' => 0, 'files' => 0, 'seq' => 1, 'skipped' => 0, 'step' => $step, 'walk' => str_repeat( 'ab', 16 ) );
+		$without = AB_MCP_Sync_Env::read( $state, 0, 4000, 'staging', false );
+		$with    = AB_MCP_Sync_Env::read( $state, 0, 4000, 'staging', true );
+		\AB_MCP_Test_Seam::restore_all();
+		// The kinds of lines of 4.21.0 (LINES at 1e1a527e); only attached is new since, the fields of the others are the same.
+		$known = array( 'page', 'core', 'core_files', 'plugin', 'theme', 'mu_plugin', 'language', 'font', 'upload', 'entries', 'theme_choice', 'dropin', 'host', 'table', 'tables', 'files' );
+		self::assertSame( array( 'attached' ), array_values( array_diff( array_keys( AB_MCP_Sync_Env::LINES ), $known ) ) );
+		self::assertSame( array( 'page' ), array_column( $without['lines'], 'env' ), 'Not asked for: no line attached.' );
+		foreach ( $without['lines'] as $line ) {
+			self::assertContains( $line['env'], $known );
+			self::assertTrue( AB_MCP_Sync_Env::shaped( $line ) );
+		}
+		self::assertSame( $step + 1, $without['state']['step'], 'The step passed, the reading goes on.' );
+		self::assertSame( array( 'page', 'attached' ), array_column( $with['lines'], 'env' ), 'Asked for: the line attached.' );
+		$lists = self::media( array( '2026/11' => array( '2026/11/photo.jpg' ) ) );
+		self::assertSame( $lists, $with['lines'][1] );
+		$ref = '2026/11/neu.pdf';
+		$all = AB_MCP_Sync_Env::compare( array( self::file_unit( 'upload', $ref ), self::whole() ), array( $lists, self::whole() ) )['entries'];
+		self::assertSame( array( 'only_staging', 'locked', 'files:media_file' ), array( $all[0]['result'], $all[0]['action'], $all[0]['locks'][0]['key'] ), 'Not sent: not made.' );
+		self::assertStringContainsString( 'wp_site_export, purpose=env and attachment_lists=true', $all[0]['locks'][0]['reason'], 'With the way to the lists, the parameter by its name.' );
+		self::assertStringContainsString( '4.22.0 or later', $all[0]['locks'][0]['reason'] );
+		$e = self::judged( array( $with['lines'][1], self::file_unit( 'upload', $ref ) ), array( $lists ) )[ 'upload:' . $ref ];
+		self::assertSame( array( 'only_staging', 'create' ), array( $e['result'], $e['action'] ), 'Sent, the same lists: made.' );
+		self::assertArrayNotHasKey( 'locks', $e );
 	}
 }

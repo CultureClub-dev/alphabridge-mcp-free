@@ -144,9 +144,9 @@ final class AB_MCP_Sync_Media {
 	 *                         folder of metadata.file for the backups): the
 	 *                         file at its path relative to them. Only for the
 	 *                         reverse map of this site's own attachments
-	 *                         (named_by()); the canonical form keeps such a path
-	 *                         a problem, since it names a place of the site that
-	 *                         stored it, never one of another site.
+	 *                         (named_by(), unsure()); the canonical form keeps
+	 *                         such a path a problem, since it names a place of
+	 *                         the site that stored it, never one of another site.
 	 * @return array{files:array<int,array{path:string,roles:string[]}>,problems:array}
 	 */
 	public static function paths( $attached, $meta, $backup, $basedir, $as_core = false ) {
@@ -437,10 +437,14 @@ final class AB_MCP_Sync_Media {
 	 *
 	 * @param int $after Attachment id the page before ended with.
 	 * @param int $limit Attachments at most (AB_MCP_Sync_Rows::page_size()).
-	 * @return array{paths:array<string,int[]>,cursor:int|null,complete:bool,unreadable:int[]}|null
+	 * @return array{paths:array<string,int[]>,cursor:int|null,complete:bool,unreadable:int[],unsure:string[]}|null
 	 *         complete is false when a list could not be read in full (an
 	 *         object, a value that does not unpack, the uploads folder not
-	 *         known): those attachments are in unreadable and name no path.
+	 *         known, a path that maps under the uploads not even as the core
+	 *         reads it: unsure()): those attachments are in unreadable and
+	 *         name no path. unsure: the paths of files of a list that do not
+	 *         map safely to a path under the uploads (unsure()), so the file
+	 *         lists of their folders are not complete.
 	 */
 	public static function reverse( $after, $limit ) {
 		$limit = AB_MCP_Sync_Rows::page_size( $limit );
@@ -452,6 +456,7 @@ final class AB_MCP_Sync_Media {
 		$basedir    = $uploads['dir'];
 		$paths      = array();
 		$unreadable = array();
+		$unsure     = array();
 		$last       = null;
 		foreach ( $ids as $row ) {
 			$last = $row['ID'];
@@ -475,6 +480,17 @@ final class AB_MCP_Sync_Media {
 				$unreadable[] = $row['ID'];
 				continue;
 			}
+			// Never complete with a path left out (Codex, astra round of Z8b
+			// branch 7, point 1): a path that does not map safely makes the
+			// list of its folder not complete, one without a folder the map.
+			$open = self::unsure( $raw['_wp_attached_file'], $meta['value'], $backup['value'], $basedir );
+			if ( null === $open ) {
+				$unreadable[] = $row['ID'];
+				continue;
+			}
+			foreach ( $open as $path ) {
+				$unsure[] = $path;
+			}
 			$list = self::paths( $raw['_wp_attached_file'], $meta['value'], $backup['value'], $basedir );
 			foreach ( $list['files'] as $entry ) {
 				$paths[ $entry['path'] ][] = $row['ID'];
@@ -485,7 +501,41 @@ final class AB_MCP_Sync_Media {
 			'cursor'     => count( $ids ) < $limit ? null : $last,
 			'complete'   => array() === $unreadable,
 			'unreadable' => $unreadable,
+			'unsure'     => array_values( array_unique( $unsure ) ),
 		);
+	}
+
+	/**
+	 * The paths of the files of an attachment that its list names but that
+	 * do not map safely to a path under the uploads: a path stored absolute
+	 * under them (an import of old keeps _wp_attached_file or metadata.file
+	 * so). paths() lists none of those files; the core finds them where
+	 * paths() reads such a path as the core does ($as_core), so a folder of
+	 * them holds a file of an attachment the reverse map does not name, and
+	 * its file list is not complete (AB_MCP_Sync_Env::attached_line()). An
+	 * attachment without a file (_wp_attached_file empty, no backups) names
+	 * none, as the core deletes none.
+	 *
+	 * @param string $attached _wp_attached_file as stored.
+	 * @param mixed  $meta     _wp_attachment_metadata unpacked.
+	 * @param mixed  $backup   _wp_attachment_backup_sizes unpacked.
+	 * @param string $basedir  The uploads folder (wp_get_upload_dir()).
+	 * @return string[]|null Paths relative to the uploads; null where a path
+	 *                       maps under the uploads not even as the core reads
+	 *                       it (outside them, a scheme, "..", a name that is
+	 *                       not plain): no folder is known, so no list is
+	 *                       complete.
+	 */
+	public static function unsure( $attached, $meta, $backup, $basedir ) {
+		$plain = self::paths( $attached, $meta, $backup, $basedir );
+		if ( array() === $plain['problems'] || ( '' === (string) $attached && ( ! is_array( $backup ) || array() === $backup ) ) ) {
+			return array();
+		}
+		$core = self::paths( $attached, $meta, $backup, $basedir, true );
+		if ( array() !== $core['problems'] ) {
+			return null;
+		}
+		return array_values( array_diff( array_column( $core['files'], 'path' ), array_column( $plain['files'], 'path' ) ) );
 	}
 
 	/**

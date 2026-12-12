@@ -160,7 +160,9 @@ final class AB_MCP_Sync_Export {
 	 * @param array|null $for     For purpose objects: report_hash (the report
 	 *                            the objects are for) and refs (the objects:
 	 *                            kind and ref on this site, as the report
-	 *                            names the staging side).
+	 *                            names the staging side). For purpose env:
+	 *                            attachment_lists, true for the line attached
+	 *                            (AB_MCP_Sync_Env::read()); without it none.
 	 * @return array|WP_Error The package (answer()).
 	 */
 	public static function make( $purpose, $cursor = null, $objects = null, $for = null ) {
@@ -181,7 +183,7 @@ final class AB_MCP_Sync_Export {
 			return self::make_code( $packer, is_array( $for ) ? $for : array() );
 		}
 		if ( 'env' === $purpose ) {
-			return self::make_env( $cursor, null === $objects ? self::OBJECTS : (int) $objects );
+			return self::make_env( $cursor, null === $objects ? self::OBJECTS : (int) $objects, is_array( $for ) && true === ( $for['attachment_lists'] ?? null ) );
 		}
 		if ( 'objects' === $purpose ) {
 			return self::make_objects( is_array( $for ) ? $for : array() );
@@ -258,11 +260,16 @@ final class AB_MCP_Sync_Export {
 	 * (AB_MCP_Sync_Env::held()), and no name at all in the cursor, only the
 	 * SHA-256 of where the reading stopped (AB_MCP_Sync_Env::place()).
 	 *
-	 * @param mixed $cursor The cursor of the answer before, or null.
-	 * @param int   $lines  Lines one package holds at most.
+	 * @param mixed $cursor   The cursor of the answer before, or null.
+	 * @param int   $lines    Lines one package holds at most.
+	 * @param bool  $attached Whether the package holds the line attached (the
+	 *                        file lists of the attachments by folder): only
+	 *                        where asked for (attachment_lists of
+	 *                        wp_site_export), since a production site before
+	 *                        4.22.0 refuses a package with it.
 	 * @return array|WP_Error The package (answer()).
 	 */
-	private static function make_env( $cursor, $lines ) {
+	private static function make_env( $cursor, $lines, $attached = false ) {
 		$state = null;
 		try {
 			$series = bin2hex( random_bytes( 16 ) );
@@ -277,7 +284,7 @@ final class AB_MCP_Sync_Export {
 			$state  = $follows[0]['inner'];
 			$series = $follows[1];
 		}
-		$read = AB_MCP_Sync_Env::read( $state, AB_MCP_Sync_Inventory::BUDGET, $lines, 'staging' );
+		$read = AB_MCP_Sync_Env::read( $state, AB_MCP_Sync_Inventory::BUDGET, $lines, 'staging', $attached );
 		if ( is_wp_error( $read ) ) {
 			return $read;
 		}
