@@ -873,7 +873,7 @@ final class SyncMediaTest extends TestCase {
 		// counts the page as one the run creates). Beside it on this site an
 		// attachment whose name holds the logo's name: the prefilter of the
 		// reverse map finds it, its list names none of the logo's files
-		// (named_by(), path for path in any case), so nothing is shared.
+		// (named_by(), path for path, A to Z in any case), so nothing is shared.
 		self::pair();
 		$bytes = self::jpeg( 800, 600, array( 200, 80, 40 ) );
 		$a     = self::upload_a( 'logo.jpg', 'image/jpeg', $bytes, array( 'post_title' => 'Logo', 'post_content' => 'Das alte Logo.' ), 'Logo' );

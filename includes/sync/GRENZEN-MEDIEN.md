@@ -120,22 +120,38 @@ entsteht, nennt ihre Meldung den Weg.
   letzten Segment des Pfads und danach der Liste jedes Kandidaten wie der
   Kern sie rechnet (`AB_MCP_Sync_Media::named_by()`). Der Vorfilter ist eine
   Obermenge: der Name jeder Datei einer Liste steht unverändert in einem
-  der drei Schlüssel. Verglichen wird ohne Gross- und Kleinschreibung
-  (GD-7-13): nennt ein Anhang `2026/11/Bild.JPG`, nennt er auch
-  `2026/11/bild.jpg`, denn auf einem Host, dessen Dateisystem Gross- und
-  Kleinschreibung nicht unterscheidet, ist das dieselbe Datei. Gefaltet
-  wird gröber als jedes solche Dateisystem, ohne mbstring und gleich in
-  jeder Fassung von Unicode: ASCII-Buchstaben klein, İ ı ſ K als i, i, s,
-  k, ß ẞ als ss, jedes andere Zeichen ausserhalb von ASCII als ein und
-  dasselbe Zeichen. Lieber ein Anhang zu viel als einer übersehen: selten
-  sperren so auch Namen, die sich in mehr unterscheiden (`Müller.jpg` und
-  `Möller.jpg` im selben Ordner). Nicht gefaltet: Ligaturen (`ﬁ`) und die
-  Normalformen von Unicode (`ä` als `a` mit Trema). Der Vorfilter
-  vergleicht mit `LOWER()` und lässt aus, was `LOWER()` nicht in jeder
-  Sortierung so zurückgibt (i, k, s und jedes Zeichen ausserhalb von
-  ASCII); so bleibt er auch bei binärer Sortierung eine Obermenge.
-  Prüffall
-  `SyncMediaPathsTest::testAnAttachmentNamingAPathInAnotherCaseIsNamedForItEvenUnderABinaryCollation`.
+  der drei Schlüssel. Verglichen werden die Buchstaben A bis Z ohne
+  Unterschied der Schreibweise (GD-7-13): nennt ein Anhang
+  `2026/11/Bild.JPG`, nennt er auch `2026/11/bild.jpg`, denn auf einem
+  Host, dessen Dateisystem Gross- und Kleinschreibung nicht unterscheidet,
+  ist das dieselbe Datei. Jedes andere Byte vergleicht `named_by()` genau:
+  `Müller.jpg` und `Möller.jpg` bleiben zwei Dateien. Der Vorfilter nimmt
+  einen Kandidaten, dessen Zeilen den Namen wie gefragt enthalten oder,
+  Zeilen und Name mit `LOWER()` klein geschrieben, in anderer Schreibweise
+  von A bis Z; vorher schreibt `REPLACE()` ein I als i, weil `LOWER()` es
+  in einer türkischen Sortierung als ı schreibt. So bleibt er auch bei
+  binärer Sortierung eine Obermenge, und ohne Platzhalter nimmt ein kurzer
+  Name wie `ski.jpg` nicht jeden Anhang seines Typs auf (über 20 000
+  Kandidaten sperrten sonst einen unbeteiligten Schritt). Prüffälle
+  `SyncMediaPathsTest::testAnAttachmentNamingAPathInAnotherCaseIsNamedForItEvenUnderABinaryCollation`
+  und `SyncMediaPathsTest::testAShortNameTakesNoOtherFileIntoThePrefilter`.
+  Grenze (GD-7-13): Pfade, die sich nur in der Schreibweise eines
+  Buchstabens ausserhalb von ASCII unterscheiden (`Übersicht.jpg`,
+  `übersicht.jpg`) oder nur in der Normalform von Unicode (`ä` als ein
+  Zeichen, NFC, oder als `a` und Trema, NFD), nimmt `named_by()` als
+  verschiedene Pfade.
+  Das zählt nur auf einem Host, dessen Dateisystem solche Namen
+  gleichsetzt (Windows, macOS; Linux unterscheidet sie in der Regel), und
+  nur, wenn dort keine andere Datei liegt (eine andere sperrt mit
+  `attachment:replace_file`): dann nennen zwei Anhänge eine Datei, ohne
+  dass `attachment:shared_path` sperrt, und das Löschen des einen nimmt
+  dem anderen die Datei. Handweg: auf einem solchen Host vor der Übernahme
+  im Ordner des Pfads unter den Uploads nachsehen, ob dort eine Datei
+  desselben Namens in anderer Schreibweise oder Normalform liegt; wenn ja,
+  den Anhang auf Staging unter anderem Namen hochladen. Grund: genau faltet
+  das nur eine Tabelle von Unicode, die je Fassung und Dateisystem anders
+  ist und ohne mbstring fehlt; eine grobe Faltung sperrte unbeteiligte
+  Pfade (`Möller.jpg` für `Müller.jpg`, jeder JPEG-Anhang für `ski.jpg`).
   Die Dateien eines Kandidaten liest `named_by()` wie der Kern
   (`get_attached_file()`, `wp_delete_attachment_files()`): ein absoluter
   Pfad unter den Uploads nennt die Datei an seinem Pfad relativ zu ihnen,
@@ -433,6 +449,11 @@ entsteht, nennt ihre Meldung den Weg.
   `restore_files()` prüft die ganze Liste, jedes Glied der Gruppe bekommt
   an seiner Stelle dieselbe Verweigerung; geführt ist die Gruppe über ein
   Glied, das der Rückweg nach seiner Regel stehen lässt).
+- Nach GD-7-13 nicht geführt: im Vorfilter von `named_by()` der Name wie
+  gefragt neben dem klein geschriebenen (gleichwertig, wo Zeilen und Name
+  mit derselben Tabelle von `LOWER()` klein werden, wie in der Attrappe des
+  Prüffalls; die Mutation überlebte. Er hält die Treffer des Stands vor
+  GD-7-13, wo Spalte und Verbindung verschiedene Tabellen haben).
 
 - Ersetzen vorhandener Mediendateien, Aufräumen eigener Dateien, Rückweg
   neu angelegter Attachments mit Verweisgraphen: Z8b (Plan, «Folgen für

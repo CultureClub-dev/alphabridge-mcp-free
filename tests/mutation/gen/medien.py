@@ -71,6 +71,7 @@ U_LINES = 'testTheLinesOfAFileAreItsPiecesInTheirOrderReadAgainstItsList'
 U_BIG = 'testALargeFileIsSplitIntoPiecesOfThePieceSize'
 U_STATE = 'testWhatLiesAtThePathOfAFileToLay'
 U_CASE = 'testAnAttachmentNamingAPathInAnotherCaseIsNamedForItEvenUnderABinaryCollation'
+U_SHORT = 'testAShortNameTakesNoOtherFileIntoThePrefilter'
 U_OWN = 'testTheFilesTheRunLaidAreItsOwnAndAFileThereAlreadyIsNot'
 U_ROW = 'testTheFileOfANewAttachmentGoesWithItsRowAndThatOfOneHereByItsOwnCall'
 U_RIGHTS = 'testTheOwnKeysOfAnAttachmentAskTheRightToItAndToUploadForwardAndBack'
@@ -319,7 +320,7 @@ e('media-named-problems', 'named_by(): a candidate whose list does not read whol
 e('writer-shared-except', 'named_by(): the attachment written is no other', ME,
   " AND pm.post_id != %d AND pm.post_id > %d ORDER BY pm.post_id ASC LIMIT %d', array_merge( $args, array( (int) $except, ",
   " AND pm.post_id != %d AND pm.post_id > %d ORDER BY pm.post_id ASC LIMIT %d', array_merge( $args, array( 0, ", 'it', CHANGED)
-e('writer-shared-exact', 'named_by(): a candidate names a path it lists, in any case, and no other', ME,
+e('writer-shared-exact', 'named_by(): a candidate names a path it lists, A to Z in any case, and no other', ME,
   "\t\t\t\t\tforeach ( $want[ self::fold( $entry['path'] ) ] ?? array() as $path ) {",
   "\t\t\t\t\tforeach ( $paths as $path ) {", 'it', CHANGED)
 e('media-named-fold', 'named_by(): a candidate names a path it lists in another case (GD-7-13)', ME,
@@ -328,19 +329,21 @@ e('media-named-once', 'named_by(): an attachment once for a path, though its lis
   "\t\t\t\t\t\tif ( ! in_array( (int) $id, $out[ $path ] ?? array(), true ) ) {", "\t\t\t\t\t\tif ( true ) {", 'paths', U_CASE)
 e('media-named-every-asked', 'named_by(): every path asked keeps its key, though two fold alike (GD-7-13)', ME,
   "$want[ self::fold( $path ) ][] = $path;", "$want[ self::fold( $path ) ] = array( $path );", 'paths', U_CASE)
-e('media-named-lower', 'named_by(): the prefilter compares in lower case, with a binary collation too (GD-7-13)', ME,
-  "'LOWER( pm.meta_value ) LIKE %s'", "'pm.meta_value LIKE %s'", 'paths', U_CASE)
-e('media-named-pieces-iks', 'named_by(): the prefilter leaves out an i, k or s, which may be stored as İ ı ſ K ß ẞ (GD-7-13)', ME,
-  "preg_split( '/[iks\\x80]+/'", "preg_split( '/[\\x80]+/'", 'paths', U_CASE)
-e('media-named-pieces-mark', 'named_by(): the prefilter leaves out a character beyond ASCII, in another case in other bytes (GD-7-13)', ME,
-  "preg_split( '/[iks\\x80]+/'", "preg_split( '/[iks]+/'", 'paths', U_CASE)
-e('media-fold-table', 'fold(): the letters beyond ASCII whose other case is ASCII, and ß as ss (GD-7-13)', ME,
-  "strtr( strtr( (string) $path, self::FOLD ), ", "strtr( (string) $path, ", 'paths', U_CASE)
-e('media-fold-ascii', 'fold(): ASCII letters in lower case (GD-7-13)', ME,
-  "), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz' );\n\t\treturn (string) preg_replace(",
-  "), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ' );\n\t\treturn (string) preg_replace(", 'paths', U_CASE)
-e('media-fold-mark', 'fold(): every other character beyond ASCII as one mark (GD-7-13)', ME,
-  "\t\treturn (string) preg_replace( '/[\\xC0-\\xFF][\\x80-\\xBF]*|[\\x80-\\xBF]/', \"\\x80\", $path );", "\t\treturn $path;", 'paths', U_CASE)
+e('media-named-lower', 'named_by(): the prefilter compares the rows in lower case, with a binary collation too (GD-7-13)', ME,
+  "LOWER( REPLACE( pm.meta_value, 'I', 'i' ) ) LIKE", "pm.meta_value LIKE", 'paths', U_CASE)
+e('media-named-turkish', 'named_by(): the prefilter writes an I as i before LOWER(), which writes it as ı in a Turkish collation (GD-7-13)', ME,
+  "LOWER( REPLACE( pm.meta_value, 'I', 'i' ) )", "LOWER( pm.meta_value )", 'paths', U_CASE)
+e('media-named-lower-name', 'named_by(): the prefilter lowers the name as it lowers the rows, beyond ASCII too (GD-7-13)', ME,
+  "LIKE LOWER( %s ) )", "LIKE %s )", 'paths', U_CASE)
+e('media-named-whole', 'named_by(): the prefilter asks the name whole, without a placeholder (GD-7-13: ski.jpg takes no other JPEG)', ME,
+  "$args[]  = '%' . $wpdb->esc_like( self::fold( $name ) ) . '%';",
+  "$args[]  = '%' . implode( '%', array_map( array( $wpdb, 'esc_like' ), (array) preg_split( '/[iks]+/', self::fold( $name ) ) ) ) . '%';", 'paths', U_SHORT)
+e('media-fold-ascii', 'fold(): the letters A to Z in lower case (GD-7-13)', ME,
+  "\t\treturn strtr( (string) $path, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz' );",
+  "\t\treturn (string) $path;", 'paths', U_CASE)
+e('media-fold-bytes', 'fold(): every other byte as it is, Ä and ä two (GD-7-13)', ME,
+  "\t\treturn strtr( (string) $path, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz' );",
+  "\t\treturn (string) preg_replace( '/[\\xC0-\\xFF][\\x80-\\xBF]*|[\\x80-\\xBF]/', \"\\x80\", strtr( (string) $path, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz' ) );", 'paths', U_CASE)
 e('writer-provide-name', 'provide(): a content of another type than its name refuses', AW,
   "\t\t\tif ( ! empty( $check['proper_filename'] ) ) {",
   "\t\t\tif ( false ) {", 'it', RACE)
