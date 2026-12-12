@@ -625,16 +625,20 @@ final class AB_MCP_Sync_Media {
 	 * of these paths (decision 26, the reverse map for the paths of one
 	 * step; Befund R3-4): a prefilter in SQL by the last segment of each path
 	 * (the name of every file of a list is stored as it is in one of the
-	 * three keys, so an attachment whose rows do not hold it names no such
-	 * path), then the list of each candidate worked out as the core does
-	 * (paths()) from its rows and compared byte for byte, a page of
-	 * candidates at a time. A candidate whose list cannot be read whole, more
-	 * candidates than $max, or rows that cannot be read: null (fail closed).
+	 * three keys, so an attachment whose rows do not hold it, its letters A
+	 * to Z in any case, names no such path), then the list of each candidate
+	 * worked out as the core does (paths()) from its rows and compared with
+	 * the letters A to Z in any case and every other byte as it is (fold(),
+	 * GD-7-13: on a host whose file system does not tell upper from lower
+	 * case Bild.JPG and bild.jpg are one file), a page of candidates at a
+	 * time. A candidate whose list cannot be read whole, more candidates
+	 * than $max, or rows that cannot be read: null (fail closed).
 	 *
 	 * @param string[] $paths  Paths relative to the uploads.
 	 * @param int      $except The attachment written (0 for a new one).
 	 * @param int      $max    Candidates read at most.
-	 * @return array<string,int[]>|null Path => the attachments naming it.
+	 * @return array<string,int[]>|null Path as asked => the attachments
+	 *         naming it, A to Z in any case, each once.
 	 */
 	public static function named_by( array $paths, $except, $max ) {
 		global $wpdb;
@@ -648,13 +652,22 @@ final class AB_MCP_Sync_Media {
 		}
 		$likes = array();
 		$args  = array();
+		$want  = array();
 		foreach ( $paths as $path ) {
-			$at      = strrpos( $path, '/' );
-			$likes[] = 'pm.meta_value LIKE %s';
-			$args[]  = '%' . $wpdb->esc_like( false === $at ? $path : (string) substr( $path, $at + 1 ) ) . '%';
+			$at                            = strrpos( $path, '/' );
+			$name                          = false === $at ? $path : (string) substr( $path, $at + 1 );
+			$want[ self::fold( $path ) ][] = $path;
+			// The name as asked, byte for byte as before, or the rows and
+			// the name both in lower case (GD-7-13), so with any collation,
+			// a binary one too: REPLACE() writes an I as i first, as LOWER()
+			// writes it ı in a Turkish one, and LOWER() of the name lowers
+			// what LOWER() of the rows lowers beyond ASCII (Übersicht). The
+			// name whole, no placeholder: ski.jpg takes no other JPEG.
+			$likes[] = "( pm.meta_value LIKE %s OR LOWER( REPLACE( pm.meta_value, 'I', 'i' ) ) LIKE LOWER( %s ) )";
+			$args[]  = '%' . $wpdb->esc_like( $name ) . '%';
+			$args[]  = '%' . $wpdb->esc_like( self::fold( $name ) ) . '%';
 		}
 		$keys  = "'" . implode( "', '", self::META_KEYS ) . "'";
-		$want  = array_flip( $paths );
 		$out   = array();
 		$after = 0;
 		$seen  = 0;
@@ -713,8 +726,10 @@ final class AB_MCP_Sync_Media {
 					return null;
 				}
 				foreach ( $list['files'] as $entry ) {
-					if ( isset( $want[ $entry['path'] ] ) ) {
-						$out[ $entry['path'] ][] = (int) $id;
+					foreach ( $want[ self::fold( $entry['path'] ) ] ?? array() as $path ) {
+						if ( ! in_array( (int) $id, $out[ $path ] ?? array(), true ) ) {
+							$out[ $path ][] = (int) $id;
+						}
 					}
 				}
 			}
@@ -765,6 +780,22 @@ final class AB_MCP_Sync_Media {
 			return (string) substr( $path, strlen( $under ) );
 		}
 		return $path;
+	}
+
+	/**
+	 * A path as named_by() compares it (GD-7-13): the letters A to Z in lower
+	 * case, every other byte as it is. On a host whose file system does not
+	 * tell upper from lower case Bild.JPG and bild.jpg are one file;
+	 * Müller.jpg and Möller.jpg stay two. Not folded, a limit
+	 * GRENZEN-MEDIEN.md names: a letter beyond ASCII in another case (Ü ü),
+	 * and the normal forms of Unicode (ä as one character or as a and a
+	 * combining mark).
+	 *
+	 * @param string $path Path.
+	 * @return string
+	 */
+	private static function fold( $path ) {
+		return strtr( (string) $path, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz' );
 	}
 
 	/**
