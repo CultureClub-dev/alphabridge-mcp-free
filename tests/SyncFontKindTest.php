@@ -23,6 +23,13 @@ use WP_Error;
 require_once __DIR__ . '/SyncKindsTest.php';
 require_once __DIR__ . '/integration/support/class-test-seam.php';
 require_once __DIR__ . '/../includes/sync/class-sync-file-kind.php';
+require_once __DIR__ . '/../includes/sync/class-sync-post-writer.php';
+
+/** A writer of a subclass that names the file of a face in its code (Z8b branch 8, P2: the writer of the fonts in Pro). */
+final class FontFaceWriterOfTheCase extends \AB_MCP_Sync_Post_Writer {
+	const TYPES           = array( 'wp_font_face' );
+	const POST_RIGHT_META = array( '_wp_font_face_file' );
+}
 
 final class SyncFontKindTest extends TestCase {
 
@@ -138,5 +145,21 @@ final class SyncFontKindTest extends TestCase {
 			$post = AB_MCP_Sync_Kinds::post_type( $type );
 			self::assertSame( array( 'z8', 'post', 'A20', null ), array( $post['status'], $post['kind'], $post['art'], $post['stage'] ), $type );
 		}
+	}
+
+	/**
+	 * T8-P2-F1 (Z8b branch 8, P2; Naht der Steuerung 12.12., Option A). Prüft: Free allein
+	 * sperrt die Datei eines Face (_wp_font_face_file, geschützt) für ein neues Face weiter
+	 * (POST_RIGHT_META leer); nur eine Unterklasse, die den Schlüssel in ihrem Code nennt, gibt
+	 * ihm das Recht am Post, und einen anderen geschützten Schlüssel nicht.
+	 * Sonst: ein Free ohne Pro schriebe die Datei eines Face, die WordPress beim Löschen des
+	 * Face mitlöscht, ohne die Prüfung des Schreibers der Schriften.
+	 */
+	public function testFreeAloneKeepsTheFileOfAFaceLockedAndOnlyASubclassNamesItsKeyInItsCode(): void {
+		self::assertSame( array(), \AB_MCP_Sync_Post_Writer::POST_RIGHT_META );
+		self::assertFalse( \AB_MCP_Sync_Post_Writer::new_meta_allowed( '_wp_font_face_file', 'wp_font_face' ), 'Free alone: protected, locked.' );
+		self::assertTrue( FontFaceWriterOfTheCase::new_meta_allowed( '_wp_font_face_file', 'wp_font_face' ), 'The key a subclass names in its code.' );
+		self::assertFalse( FontFaceWriterOfTheCase::new_meta_allowed( '_wp_font_face_other', 'wp_font_face' ), 'No other protected key.' );
+		self::assertTrue( FontFaceWriterOfTheCase::new_meta_allowed( '_thumbnail_id', 'wp_font_face' ), 'The core keys as before.' );
 	}
 }
