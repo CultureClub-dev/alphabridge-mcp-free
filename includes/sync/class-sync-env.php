@@ -1536,8 +1536,13 @@ final class AB_MCP_Sync_Env {
 			);
 		}
 		if ( 'upload' === $kind ) {
-			$known = self::attached( $deadline );
-			return is_string( $known ) ? $known : array( 'attached' => $known );
+			// A path of a list that does not map safely, where the core finds
+			// the file (AB_MCP_Sync_Media::unsure()), is a file of an
+			// attachment as well: never a unit of the uploads, on one side or
+			// on both (GitHub Codex on 3d0ad26f, P1).
+			$unsure = array();
+			$known  = self::attached( $deadline, $unsure );
+			return is_string( $known ) ? $known : array( 'attached' => $known + $unsure );
 		}
 		return array();
 	}

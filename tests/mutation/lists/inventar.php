@@ -2010,6 +2010,15 @@ return array(
 		'expect'  => '/testTheUploadsAreCountedOverPartsOutsideTheFileListsOfAttachments/',
 	),
 	array(
+		'id'      => 'inventar/upload-unsure-skip',
+		'clause'  => 'unit_context(): a path of a list that does not map safely, where the core finds the file, is no unit of the uploads (GitHub Codex on 3d0ad26f, P1)',
+		'file'    => $en,
+		'search'  => "\t\t\treturn is_string( \$known ) ? \$known : array( 'attached' => \$known + \$unsure );",
+		'replace' => "\t\t\treturn is_string( \$known ) ? \$known : array( 'attached' => \$known );",
+		'run'     => $it( 'SyncEnvTest', 'testAFileOfAnAttachmentStoredAbsoluteOnBothSitesIsNoUnitOfTheUploadsAndNeverOffered' ),
+		'expect'  => '/testAFileOfAnAttachmentStoredAbsoluteOnBothSitesIsNoUnitOfTheUploadsAndNeverOffered/',
+	),
+	array(
 		'id'      => 'inventar/dropin-there',
 		'clause'  => 'site_lines(): a drop-in that is there only',
 		'file'    => $en,
