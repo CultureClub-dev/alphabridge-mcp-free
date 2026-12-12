@@ -381,7 +381,7 @@ final class SyncEnvTest extends TestCase {
 		self::assertSame( array( 'same_value', 'none', null ), self::said( $env['core:locale'] ), 'The language shown, never equal.' );
 
 		self::assertSame( array( 'equal', 'none', null ), self::said( $env['mu_plugin:ab-it-env-same.php'] ), 'Read by its contents: equal.' );
-		self::assertSame( array( 'differs', 'locked', 'Z8b' ), self::said( $env['mu_plugin:ab-it-env-differs.php'] ) );
+		self::assertSame( array( 'differs', 'none', null ), self::said( $env['mu_plugin:ab-it-env-differs.php'] ), 'Z8b branch 7: a must-use file that differs without a pair is locked by no stage; the way is its pair, as for a plugin.' );
 		self::assertSame( array( 'files' ), $env['mu_plugin:ab-it-env-differs.php']['differs'] );
 		self::assertSame( array( 'equal', 'none', null ), self::said( $env['mu_plugin:ab-it-env-dir'] ), 'A folder of the must-use folder: a unit.' );
 		self::assertSame( array( 'differs', 'host', null ), self::said( $env['dropin:db-error.php'] ), 'A drop-in with another hash: changed at the host.' );
@@ -392,7 +392,7 @@ final class SyncEnvTest extends TestCase {
 		foreach ( array( 'files:languages', 'files:mu-plugins', 'files:fonts' ) as $gone ) {
 			self::assertArrayNotHasKey( $gone, $env, $gone . ': no root counted any more, its files are units.' );
 		}
-		self::assertSame( array( 'differs', 'locked', 'Z8b' ), self::said( $env['files:uploads'] ), 'A file in a folder of the uploads that is no year folder, only on staging.' );
+		self::assertSame( array( 'differs', 'locked', 'Z8' ), self::said( $env['files:uploads'] ), 'A file in a folder of the uploads that is no year folder, only on staging: not classified, never taken over (Z8b branch 7).' );
 		self::assertSame( array( 1, 0 ), array( $env['files:uploads']['staging']['files'], $env['files:uploads']['live']['files'] ) );
 
 		self::assertSame( array( 'counted', 'locked', 'Z8d' ), self::said( $env['table:abenv_same'] ), 'The same rows and schema: counted, never equal.' );
@@ -740,7 +740,7 @@ final class SyncEnvTest extends TestCase {
 		self::assertSame( array( 'equal', 'none', null, 'credential_field' ), array_merge( self::said( $env[ $file ] ), array( $env[ $file ]['held'] ) ), 'Held on both sites, compared by the SHA-256 of its file still.' );
 		$table = 'table:' . AB_MCP_Sync_Env::hashed( 'abenv_password:' . $secret );
 		self::assertSame( array( 'counted', 'locked', 'Z8d', 'credential_field' ), array_merge( self::said( $env[ $table ] ), array( $env[ $table ]['held'] ) ) );
-		self::assertSame( array( 'counted', 'locked', 'Z8b' ), self::said( $env['files:uploads'] ), 'The uploads counted to their end over parts on both sites.' );
+		self::assertSame( array( 'counted', 'locked', 'Z8' ), self::said( $env['files:uploads'] ), 'The uploads counted to their end over parts on both sites.' );
 		foreach ( array( 'mu_plugin:reset-password.php', 'table:abenv_woocommerce_api_keys', 'table:abenv_zz', 'table:abenv_a' ) as $plain ) {
 			self::assertArrayHasKey( $plain, $env, 'An ordinary name as it is.' );
 			self::assertArrayNotHasKey( 'held', $env[ $plain ] );

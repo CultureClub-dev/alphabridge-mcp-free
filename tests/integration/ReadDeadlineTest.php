@@ -269,7 +269,7 @@ final class ReadDeadlineTest extends TestCase {
 			'AB_MCP_Shape::decoded#1'              => 1,
 			'AB_MCP_Shape::decoded#2'              => 1,
 			'AB_MCP_Protected_Store::tree#2'       => 1,
-			'AB_MCP_Sync_File_Manifest::whole#1'   => 1,
+			'AB_MCP_Sync_File_Manifest::whole#2'   => 1,
 			'AB_MCP_Sync_File_Manifest::folder#1'  => 2,
 			'AB_MCP_Sync_File_Manifest::folder#2'  => 4,
 			'AB_MCP_Sync_File_Manifest::file#1'    => 3,
@@ -282,7 +282,7 @@ final class ReadDeadlineTest extends TestCase {
 			'AB_MCP_Sync_Canon::prepared#3'        => 3,
 			'AB_MCP_Sync_Canon::prepared#2'        => 12,
 			'AB_MCP_Sync_Canon::encode#1'          => 1,
-			'AB_MCP_Sync_File_Manifest::whole#2'   => 1,
+			'AB_MCP_Sync_File_Manifest::whole#3'   => 1,
 			'AB_MCP_Protected_Store::tree#3'       => 1,
 		),
 		'bigtree' => array(
@@ -298,7 +298,7 @@ final class ReadDeadlineTest extends TestCase {
 			'AB_MCP_Shape::decoded#1'              => 1,
 			'AB_MCP_Shape::decoded#2'              => 1,
 			'AB_MCP_Protected_Store::tree#2'       => 1,
-			'AB_MCP_Sync_File_Manifest::whole#1'   => 1,
+			'AB_MCP_Sync_File_Manifest::whole#2'   => 1,
 			'AB_MCP_Sync_File_Manifest::folder#1'  => 3,
 			'AB_MCP_Sync_File_Manifest::folder#2'  => 5,
 			'AB_MCP_Sync_File_Manifest::file#1'    => 3,
@@ -312,11 +312,11 @@ final class ReadDeadlineTest extends TestCase {
 			'AB_MCP_Sync_Canon::prepared#3'        => 3,
 			'AB_MCP_Sync_Canon::prepared#2'        => 12,
 			'AB_MCP_Sync_Canon::encode#1'          => 1,
-			'AB_MCP_Sync_File_Manifest::whole#2'   => 1,
+			'AB_MCP_Sync_File_Manifest::whole#3'   => 1,
 			'AB_MCP_Protected_Store::tree#3'       => 1,
 		),
 		'unit'    => array(
-			'AB_MCP_Sync_File_Manifest::whole#1'  => 1,
+			'AB_MCP_Sync_File_Manifest::whole#2'  => 1,
 			'AB_MCP_Sync_File_Manifest::folder#1' => 3,
 			'AB_MCP_Sync_File_Manifest::folder#2' => 5,
 			'AB_MCP_Sync_File_Manifest::file#1'   => 3,
@@ -330,7 +330,7 @@ final class ReadDeadlineTest extends TestCase {
 			'AB_MCP_Sync_Canon::prepared#3'       => 3,
 			'AB_MCP_Sync_Canon::prepared#2'       => 12,
 			'AB_MCP_Sync_Canon::encode#1'         => 1,
-			'AB_MCP_Sync_File_Manifest::whole#2'  => 1,
+			'AB_MCP_Sync_File_Manifest::whole#3'  => 1,
 		),
 		'headread'  => array(
 			'AB_MCP_Sync_Env::head_read#1'   => 1,
@@ -344,9 +344,9 @@ final class ReadDeadlineTest extends TestCase {
 
 	/** The SHA-256 of the gates of each reading of R12 part 2 in time, as ORDER. */
 	const PART_2_ORDER = array(
-		'tree'    => '70a2fc8fde067daba764b5e8793fec36d85b8515d0deccae4c5ea978b6b4df3d',
-		'bigtree' => '18f481c2665b8d93891270d2d76ec6a79251f15e85efde28a612bbf32a2b95f3',
-		'unit'    => '6cea781d3d194e09327b54aa5da05ffad0345ea0de18a1064881fe93c0dfbaf5',
+		'tree'    => 'd5ef37ce2aa8d721742496c0088dcf3b700c4e46ca937595c8c1adad7575982b',
+		'bigtree' => '298d4081f6a97978d4abb3262918a610e7b0fcbe2c47df40b7a8719c0ec1571e',
+		'unit'    => '3093229af23f4e1b3b13f0ad224c1968360e41e0b789e17ef5a1d29bd69df4b3',
 		'headread'  => 'd03b07c38ae38e358fceba1ee72df72cb4713955283246866f9292183d4fa65a',
 	);
 
@@ -1407,15 +1407,15 @@ final class ReadDeadlineTest extends TestCase {
 	 */
 	public static function tree_translations(): array {
 		return array(
-			'tree(): the tree read from its first gate, never changed' => array( 'tree', 'AB_MCP_Sync_File_Manifest::whole#1', 0 ),
+			'tree(): the tree read from its first gate, never changed' => array( 'tree', 'AB_MCP_Sync_File_Manifest::whole#2', 0 ),
 			'tree(): the text of its manifest, never changed'          => array( 'tree', 'AB_MCP_Sync_File_Manifest::text#1', 0 ),
-			'tree(): the hash about to be given, never changed'        => array( 'tree', 'AB_MCP_Sync_File_Manifest::whole#2', 0 ),
+			'tree(): the hash about to be given, never changed'        => array( 'tree', 'AB_MCP_Sync_File_Manifest::whole#3', 0 ),
 			'tree(): the place of the tree, never missing or unsafe'   => array( 'tree', 'AB_MCP_Protected_Store::tree#2', 0 ),
 			'whole(): the text begun, never unreadable'                => array( 'unit', 'AB_MCP_Sync_File_Manifest::text#1', 0 ),
 			'whole(): the text encoded, never unreadable'              => array( 'unit', 'AB_MCP_Sync_Canon::encode#1', 0 ),
-			'left(): the unit not asked, never too large'              => array( 'unit', 'AB_MCP_Sync_File_Manifest::whole#1', 0 ),
+			'left(): the unit not asked, never too large'              => array( 'unit', 'AB_MCP_Sync_File_Manifest::whole#2', 0 ),
 			'due(): after a part with more to come, never too large'   => array( 'unit', 'AB_MCP_Sync_File_Manifest::file#4', 0 ),
-			'due(): before the hash is given, never too large'         => array( 'unit', 'AB_MCP_Sync_File_Manifest::whole#2', 0 ),
+			'due(): before the hash is given, never too large'         => array( 'unit', 'AB_MCP_Sync_File_Manifest::whole#3', 0 ),
 			'file(): the read after a part with more to come'          => array( 'bigtree', 'AB_MCP_Sync_File_Manifest::file#3', 3 ),
 			'file(): the read that finds the end of the large file'    => array( 'bigtree', 'AB_MCP_Sync_File_Manifest::file#3', 4 ),
 		);
@@ -1492,7 +1492,7 @@ final class ReadDeadlineTest extends TestCase {
 	}
 
 	public function testAnotherHashIsAChangedTreeInTimeAndTheStopWhenLateAtTheLastGateOfItsReading(): void {
-		$this->refusedInTimeAndStoppedWhenLate( 'tree_other', 'ab_mcp_store_tree_changed', 'could not be confirmed against the hash it was asked with', 'AB_MCP_Sync_File_Manifest::whole#2' );
+		$this->refusedInTimeAndStoppedWhenLate( 'tree_other', 'ab_mcp_store_tree_changed', 'could not be confirmed against the hash it was asked with', 'AB_MCP_Sync_File_Manifest::whole#3' );
 	}
 
 	public function testATreeNotThereIsMissingInTimeAndTheStopWhenLateAtItsPlace(): void {
