@@ -925,7 +925,9 @@ final class AB_MCP_Sync_Export {
 	 * (AB_MCP_Sync_Env::unit_base(), Z8b branch 7): the plugins, the root of
 	 * the themes, the must-use folder, the languages, the uploads. What the
 	 * report never reads as a unit because it is AlphaBridge's own (the
-	 * must-use loader, the folders of AlphaBridge in the uploads) is own.
+	 * must-use loader, the folders of AlphaBridge in the uploads) is own. A
+	 * link on the way to it below that folder is never followed: the
+	 * manifest locks the unit (link), so nothing outside is packed.
 	 *
 	 * @param array $one code_refs(): kind, ref, paths.
 	 * @return array|string kind, ref, form, path, files (path, size, sha256); or why not.

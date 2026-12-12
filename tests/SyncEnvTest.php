@@ -42,6 +42,8 @@ require_once __DIR__ . '/sync-stubs.php';
 require_once __DIR__ . '/../includes/sync/class-sync-env.php';
 require_once __DIR__ . '/../includes/sync/class-sync-decision.php';
 require_once __DIR__ . '/../includes/class-preview-protection.php';
+require_once __DIR__ . '/integration/support/class-test-abort.php';
+require_once __DIR__ . '/integration/support/class-test-seam.php';
 
 final class SyncEnvTest extends TestCase {
 
@@ -55,6 +57,7 @@ final class SyncEnvTest extends TestCase {
 	}
 
 	protected function tearDown(): void {
+		\AB_MCP_Test_Seam::restore_all();
 		AB_MCP_Sync_Env::$clock = null;
 		unset( $GLOBALS['ab_test_filters']['ab_mcp_redact_keys'] );
 		if ( '' !== $this->dir && is_dir( $this->dir ) ) {
@@ -390,7 +393,23 @@ final class SyncEnvTest extends TestCase {
 			'tables'       => array( 'complete' => true, 'count' => 1, 'env' => 'tables', 'ref' => 'tables' ),
 			'files'        => array( 'attached' => 2, 'bytes' => 10, 'complete' => true, 'env' => 'files', 'files' => 1, 'ref' => 'uploads', 'skipped' => 0, 'why' => null ),
 			'unfinished'   => array( 'attached' => 0, 'bytes' => 0, 'complete' => false, 'env' => 'files', 'files' => 0, 'ref' => 'uploads', 'skipped' => 0, 'why' => 'by_code' ),
+			'attached'     => self::media( array( '2026/11' => array( '2026/11/photo.jpg' ) ) ),
+			'not attached' => array( 'cause' => 'attachments_too_many', 'complete' => false, 'env' => 'attached', 'groups' => null, 'ref' => 'uploads' ),
 		);
+	}
+
+	/**
+	 * The line of the file lists of the attachments by folder (attached_line()),
+	 * read whole: folder => its paths.
+	 */
+	private static function media( array $folders ): array {
+		$groups = array();
+		foreach ( $folders as $folder => $paths ) {
+			sort( $paths, SORT_STRING );
+			$groups[] = hash( 'sha256', (string) $folder ) . ':' . hash( 'sha256', implode( "\0", $paths ) );
+		}
+		sort( $groups, SORT_STRING );
+		return array( 'cause' => null, 'complete' => true, 'env' => 'attached', 'groups' => $groups, 'ref' => 'uploads' );
 	}
 
 	public function testALineOfEachKindHasItsShape(): void {
@@ -982,8 +1001,10 @@ final class SyncEnvTest extends TestCase {
 	/** One entry of a comparison of one line on each side (null: none), the lists of tables whole on both. */
 	private static function one( ?array $s, ?array $l, array $more_s = array(), array $more_l = array() ): array {
 		$whole   = array( array( 'complete' => true, 'count' => 0, 'env' => 'tables', 'ref' => 'tables' ) );
-		$staging = array_merge( null === $s ? array() : array( $s ), $whole, $more_s );
-		$live    = array_merge( null === $l ? array() : array( $l ), $whole, $more_l );
+		// The file lists of the attachments read whole on both sides, none in
+		// a folder of a unit (a line of $more_* takes its place).
+		$staging = array_merge( array( self::media( array() ) ), null === $s ? array() : array( $s ), $whole, $more_s );
+		$live    = array_merge( array( self::media( array() ) ), null === $l ? array() : array( $l ), $whole, $more_l );
 		$out     = AB_MCP_Sync_Env::compare( $staging, $live );
 		self::assertCount( 1, $out['entries'], json_encode( $out['entries'] ) );
 		return $out['entries'][0];
@@ -1065,7 +1086,8 @@ final class SyncEnvTest extends TestCase {
 	/** The entries of a comparison by subtype:ref, the lists of tables whole on both sides. */
 	private static function judged( array $staging, array $live, array $pairs = array() ): array {
 		$out = array();
-		foreach ( AB_MCP_Sync_Env::compare( array_merge( $staging, array( self::whole() ) ), array_merge( $live, array( self::whole() ) ), $pairs )['entries'] as $entry ) {
+		// The file lists of the attachments as in one(), a line of the case first.
+		foreach ( AB_MCP_Sync_Env::compare( array_merge( array( self::media( array() ) ), $staging, array( self::whole() ) ), array_merge( array( self::media( array() ) ), $live, array( self::whole() ) ), $pairs )['entries'] as $entry ) {
 			$out[ $entry['subtype'] . ':' . $entry['ref'] ] = $entry;
 		}
 		return $out;
@@ -1872,7 +1894,8 @@ final class SyncEnvTest extends TestCase {
 			$lock = AB_MCP_Sync_Env::LOCKS[ $key ];
 			self::assertSame( $want[ $key ], array( $lock['key'], $lock['art'], $lock['stage'] ), $key );
 			self::assertNotSame( '', $lock['reason'] );
-			$out = AB_MCP_Sync_Env::compare( array( $line, $tables[0] ), $tables );
+			// The file lists of the attachments read whole on both sides (M2 of branch 7).
+			$out = AB_MCP_Sync_Env::compare( array( self::media( array() ), $line, $tables[0] ), array_merge( array( self::media( array() ) ), $tables ) );
 			if ( in_array( $key, \AB_MCP_Sync_Decision::SWAPPED, true ) || in_array( $key, \AB_MCP_Sync_Decision::FILES, true ) ) {
 				// Z8b branch 5: a plugin or theme only on staging is made here
 				// by the swap of the code, and since Z8b branch 7 a file of the
@@ -1888,7 +1911,7 @@ final class SyncEnvTest extends TestCase {
 			self::assertSame( array( array( 'key' => $lock['key'], 'stage' => $lock['stage'], 'reason' => $lock['reason'] ) ), $out['entries'][0]['locks'], $key );
 			self::assertSame( array( array( 'key' => $lock['key'], 'stage' => $lock['stage'], 'reason' => $lock['reason'], 'entries' => 1 ) ), $out['blocked'], $key . ': blocked, with how many entries.' );
 		}
-		self::assertSame( array( 'code:live_extra', 'code:link', 'code:theme_root', 'code:own', 'code:live_changed', 'files:code_in_uploads', 'files:language_type' ), array_keys( AB_MCP_Sync_Env::CODE_LOCKS ), 'Z8b branch 7: the two locks of the type rule (AB_MCP_Sync_File_Kind::admit()).' );
+		self::assertSame( array( 'code:live_extra', 'code:link', 'code:theme_root', 'code:own', 'code:live_changed', 'files:code_in_uploads', 'files:language_type', 'files:media_file' ), array_keys( AB_MCP_Sync_Env::CODE_LOCKS ), 'Z8b branch 7: the two locks of the type rule (AB_MCP_Sync_File_Kind::admit()), and a file of an attachment on one side (M2).' );
 		foreach ( AB_MCP_Sync_Env::CODE_LOCKS as $key => $lock ) {
 			self::assertSame( 'Z8', $lock['stage'], $key . ': no stage lifts it, a person resolves it.' );
 			self::assertStringContainsString( 'new report', $lock['reason'] . ( 'code:theme_root' === $key ? ' new report' : '' ), $key . ': with its way.' );
@@ -2236,5 +2259,86 @@ final class SyncEnvTest extends TestCase {
 		self::assertSame( array( 'only_staging', 'locked', array( 'files:language_type', 'Z8' ) ), array( $e['result'], $e['action'], self::lock_of( $e ) ) );
 		self::assertStringContainsString( 'by hand (SFTP)', $e['locks'][0]['reason'], 'With its way.' );
 		self::assertSame( array( 'only_staging', 'create' ), array_values( array_intersect_key( self::one( self::file_unit( 'language', 'de_DE.mo' ), null ), array_flip( array( 'result', 'action' ) ) ) ) );
+	}
+
+	/**
+	 * Prüft: (a) of the fix of branch 7 (Codex HOCH 1, Fable M2). A file of
+	 * the uploads is a unit only outside the file lists of the attachments,
+	 * so the side without its line may hold it as a file of an attachment:
+	 * with its pair, removed on staging where staging now lists it in an
+	 * attachment, and only on staging where this site lists it in one, it
+	 * is neither removed nor made but locked (files:media_file, Z8) with its
+	 * reason and way; the same where the file lists of a side were not read
+	 * whole or not sent (a staging site of an earlier version). Where the
+	 * file lists of its folder are the same on both sides it is removed or
+	 * made as before, also beside another folder whose lists differ; a file
+	 * only on this site is kept, never locked.
+	 * Sonst: the report offers to remove here a file staging still has, or
+	 * to make here a file over a file of an attachment.
+	 */
+	public function testAFileOfTheUploadsThatMayBeAFileOfAnAttachmentOnOneSideIsNeitherMadeNorRemoved(): void {
+		$ref  = '2026/11/list.pdf';
+		$key  = 'upload:' . $ref;
+		$pair = array( self::site_file_pair( 'upload', $ref, 40 ) );
+		$here = self::media( array( '2026/11' => array( '2026/11/photo.jpg' ) ) );
+		$with = self::media( array( '2026/11' => array( '2026/11/photo.jpg', $ref ) ) );
+		$e    = self::judged( array( $with ), array( $here, self::file_unit( 'upload', $ref ) ), $pair )[ $key ];
+		self::assertSame( array( 'deleted_on_staging', 'locked', array( array( 'files:media_file', 'Z8' ) ) ), array( $e['result'], $e['action'], array_map( static fn( array $l ): array => array( $l['key'], $l['stage'] ), $e['locks'] ) ), 'A file of an attachment on staging now: never removed here.' );
+		self::assertStringContainsString( 'neither made nor removed', $e['locks'][0]['reason'] );
+		self::assertStringContainsString( 'by hand (SFTP)', $e['locks'][0]['reason'], 'With its way.' );
+		$e = self::judged( array( $here, self::file_unit( 'upload', $ref ) ), array( $with ) )[ $key ];
+		self::assertSame( array( 'only_staging', 'locked', 'files:media_file' ), array( $e['result'], $e['action'], $e['locks'][0]['key'] ), 'A file of an attachment here: never made over it.' );
+		$unread = array( 'cause' => 'attachments_unreadable', 'complete' => false, 'env' => 'attached', 'groups' => null, 'ref' => 'uploads' );
+		foreach ( array( 'not read whole' => array( $unread ), 'not sent' => array() ) as $case => $staging ) {
+			$all = AB_MCP_Sync_Env::compare( array_merge( $staging, array( self::whole() ) ), array( $here, self::file_unit( 'upload', $ref ), self::whole() ), $pair )['entries'];
+			self::assertSame( array( 'locked', 'files:media_file' ), array( $all[0]['action'], $all[0]['locks'][0]['key'] ), "The file lists of staging $case: not removed." );
+		}
+		// The same file lists in its folder: removed or made as before.
+		$other = self::media( array( '2026/11' => array( '2026/11/photo.jpg' ), '2026/12' => array( '2026/12/new.jpg' ) ) );
+		$e     = self::judged( array( $other ), array( $here, self::file_unit( 'upload', $ref ) ), $pair )[ $key ];
+		self::assertSame( array( 'deleted_on_staging', 'remove' ), array( $e['result'], $e['action'] ), 'Its folder alike, another folder apart: removed.' );
+		self::assertArrayNotHasKey( 'locks', $e );
+		$e = self::judged( array( $here, self::file_unit( 'upload', $ref ) ), array( $here ) )[ $key ];
+		self::assertSame( array( 'only_staging', 'create' ), array( $e['result'], $e['action'] ), 'Made.' );
+		$e = self::judged( array( $with ), array( $here, self::file_unit( 'upload', $ref ) ) )[ $key ];
+		self::assertSame( array( 'only_live', 'keep' ), array( $e['result'], $e['action'] ), 'Only here: kept, never locked.' );
+		self::assertArrayNotHasKey( 'locks', $e );
+	}
+
+	/**
+	 * Prüft: (c) of the fix of branch 7 (Fable M1, second part): the folder
+	 * of a kind of units that cannot be addressed on a site (is_dir() and
+	 * file_exists() false: rights, open_basedir) is not read (its line of
+	 * form root, unreadable), never empty; only where a folder above it
+	 * lists without the way to it is the kind absent (no units, as a site
+	 * without a must-use folder). A unit paired and unchanged on the other
+	 * side is then not compared, neither removed nor made.
+	 * Sonst: every paired unit of the kind shows as removed on staging, and
+	 * the report offers to remove it here.
+	 */
+	public function testAFolderOfAKindThatCannotBeAddressedIsNotReadNeverEmpty(): void {
+		if ( 0 === posix_geteuid() ) {
+			self::markTestSkipped( 'root reads every folder.' );
+		}
+		$step  = new \ReflectionMethod( AB_MCP_Sync_Env::class, 'unit_step' );
+		$lines = static function ( string $root ) use ( $step ): array {
+			\AB_MCP_Test_Seam::install( \AB_MCP_Sync_File_Manifest::class, 'naht_sync_file_manifest', \AB_MCP_Sync_File_Manifest_Calls::class, array( array( 'method' => 'theme_root', 'kind' => 'return', 'value' => $root ) ) );
+			$first = true;
+			try {
+				return $step->invokeArgs( null, array( 'theme', null, INF, 100, 'staging', &$first, true ) )['lines'];
+			} finally {
+				\AB_MCP_Test_Seam::restore_all();
+			}
+		};
+		mkdir( $this->dir . '/shut' );
+		chmod( $this->dir . '/shut', 0000 );
+		$root = $lines( $this->dir . '/shut/themes' );
+		self::assertSame( array( array( 'theme', '*', 'root', 'unreadable' ) ), array_map( static fn( array $l ): array => array( $l['env'], $l['ref'], $l['form'], $l['cause'] ), $root ), 'Not to be addressed: not read.' );
+		self::assertSame( array(), $lines( $this->dir . '/themes' ), 'The folder above lists without it: absent.' );
+		self::assertSame( array(), $lines( $this->dir . '/none/themes' ), 'A folder further up lists without the way to it: absent.' );
+		$pair = array( 'id' => 9, 'kind' => 'theme', 'staging_ref' => 't', 'live_ref' => 't', 'state' => 'active', 'canon' => \AB_MCP_Sync_Canon::VERSION, 'base_live' => str_repeat( 'a', 64 ), 'base_staging' => str_repeat( 'a', 64 ), 'base_extra' => null );
+		$e    = self::judged( $root, array( self::unit( 'theme', 't' ) ), array( $pair ) )['theme:t'];
+		self::assertSame( array( 'not_compared', 'none' ), array( $e['result'], $e['action'] ), 'Paired and unchanged here: not removed.' );
+		self::assertSame( 'remove', self::judged( array(), array( self::unit( 'theme', 't' ) ), array( $pair ) )['theme:t']['action'], 'Absent where read whole: removed as before (Z8b branch 6).' );
 	}
 }

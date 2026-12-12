@@ -31,6 +31,9 @@ $ps = 'includes/class-protected-store.php';
 $rv = 'includes/sync/class-sync-revert.php';
 $ru = 'includes/sync/class-sync-run.php';
 $fk = 'includes/sync/class-sync-file-kind.php';
+$ev = 'includes/sync/class-sync-env.php';
+$fm = 'includes/sync/class-sync-file-manifest.php';
+$si = 'includes/class-store-inputs.php';
 
 return array(
 	array(
@@ -167,6 +170,87 @@ return array(
 		'replace' => 'in_array( $name, self::SERVER_FILES, true ) )',
 		'run'     => $unit( 'SyncEnvTest', 'testTheTypeRuleByNameLocksCodeInTheUploadsWithItsWay' ),
 		'expect'  => '/testTheTypeRuleByNameLocksCodeInTheUploadsWithItsWay/',
+	),
+	array(
+		'id'      => 'tausch/files-media-lock',
+		'clause'  => 'unit_item(): a file of the uploads that may be a file of an attachment on the other side is neither made nor removed (M2)',
+		'file'    => $de,
+		'search'  => "\t\t\tif ( \$media && in_array( \$entry['action'], array( 'create', 'remove' ), true ) ) {",
+		'replace' => "\t\t\tif ( false ) {",
+		'run'     => $unit( 'SyncEnvTest', 'testAFileOfTheUploadsThatMayBeAFileOfAnAttachmentOnOneSideIsNeitherMadeNorRemoved' ),
+		'expect'  => '/testAFileOfTheUploadsThatMayBeAFileOfAnAttachmentOnOneSideIsNeitherMadeNorRemoved/',
+	),
+	array(
+		'id'      => 'tausch/files-media-differ',
+		'clause'  => 'media_maybe(): the file lists of the attachments in its folder differ between the sides: it may be one (M2)',
+		'file'    => $ev,
+		'search'  => "\t\treturn ( \$media['s'][ \$group ] ?? null ) !== ( \$media['l'][ \$group ] ?? null );",
+		'replace' => "\t\treturn false;",
+		'run'     => $unit( 'SyncEnvTest', 'testAFileOfTheUploadsThatMayBeAFileOfAnAttachmentOnOneSideIsNeitherMadeNorRemoved' ),
+		'expect'  => '/testAFileOfTheUploadsThatMayBeAFileOfAnAttachmentOnOneSideIsNeitherMadeNorRemoved/',
+	),
+	array(
+		'id'      => 'tausch/files-media-same',
+		'clause'  => 'media_maybe(): the same file lists in its folder: it is no file of an attachment there, made or removed as before',
+		'file'    => $ev,
+		'search'  => "\t\treturn ( \$media['s'][ \$group ] ?? null ) !== ( \$media['l'][ \$group ] ?? null );",
+		'replace' => "\t\treturn true;",
+		'run'     => $unit( 'SyncEnvTest', 'testAFileOfTheUploadsThatMayBeAFileOfAnAttachmentOnOneSideIsNeitherMadeNorRemoved' ),
+		'expect'  => '/testAFileOfTheUploadsThatMayBeAFileOfAnAttachmentOnOneSideIsNeitherMadeNorRemoved/',
+	),
+	array(
+		'id'      => 'tausch/kind-folder-unread',
+		'clause'  => 'unit_step(): the folder of a kind that cannot be addressed is not read, never empty (M1)',
+		'file'    => $ev,
+		'search'  => "\t\t\treturn self::units_done( self::absent( \$dir ) ? array() : array( self::root_unit( \$kind, 'unreadable' ) ) );",
+		'replace' => "\t\t\treturn self::units_done( array() );",
+		'run'     => $unit( 'SyncEnvTest', 'testAFolderOfAKindThatCannotBeAddressedIsNotReadNeverEmpty' ),
+		'expect'  => '/testAFolderOfAKindThatCannotBeAddressedIsNotReadNeverEmpty/',
+	),
+	array(
+		'id'      => 'tausch/kind-folder-absent',
+		'clause'  => 'unit_step(): absent only where a folder above lists without the way to it',
+		'file'    => $ev,
+		'search'  => "\t\t\treturn self::units_done( self::absent( \$dir ) ? array() : array( self::root_unit( \$kind, 'unreadable' ) ) );",
+		'replace' => "\t\t\treturn self::units_done( array( self::root_unit( \$kind, 'unreadable' ) ) );",
+		'run'     => $unit( 'SyncEnvTest', 'testAFolderOfAKindThatCannotBeAddressedIsNotReadNeverEmpty' ),
+		'expect'  => '/testAFolderOfAKindThatCannotBeAddressedIsNotReadNeverEmpty/',
+	),
+	array(
+		'id'      => 'tausch/manifest-way',
+		'clause'  => 'whole(): every folder on the way to a unit named by its path is asked by lstat() (M4)',
+		'file'    => $fm,
+		'search'  => "\t\t\tforeach ( array_slice( explode( '/', (string) \$name ), 0, -1 ) as \$part ) {",
+		'replace' => "\t\t\tforeach ( array() as \$part ) {",
+		'run'     => $unit( 'SyncFileManifestTest', 'testAPathBelowTheFolderOfItsKindIsReadOnlyWhereNoFolderOnItsWayIsALink' ),
+		'expect'  => '/testAPathBelowTheFolderOfItsKindIsReadOnlyWhereNoFolderOnItsWayIsALink/',
+	),
+	array(
+		'id'      => 'tausch/manifest-way-link',
+		'clause'  => 'whole(): a link on the way locks the unit, nothing behind it is read (Codex HOCH 2)',
+		'file'    => $fm,
+		'search'  => "\t\t\t\tif ( 0120000 === ( (int) \$up['mode'] & 0170000 ) ) {",
+		'replace' => "\t\t\t\tif ( false ) {",
+		'run'     => $unit( 'SyncFileManifestTest', 'testAPathBelowTheFolderOfItsKindIsReadOnlyWhereNoFolderOnItsWayIsALink' ),
+		'expect'  => '/testAPathBelowTheFolderOfItsKindIsReadOnlyWhereNoFolderOnItsWayIsALink/',
+	),
+	array(
+		'id'      => 'tausch/forms-index-kind',
+		'clause'  => 'code.index: the kind of a file of a package is a kind of the run (P1)',
+		'file'    => $si,
+		'search'  => "\t\t\t\t\t\t\t\t\t// The kinds of a run (Z8b branch 7, P1).\n\t\t\t\t\t\t\t\t\t'kind'   => self::UNIT_KIND,",
+		'replace' => "\t\t\t\t\t\t\t\t\t'kind'   => array( 'type' => 'string', 'empty' => false, 'max_bytes' => null, 'in' => array( 'plugin', 'theme' ) ),",
+		'run'     => $unit( 'SyncFileFormsTest', 'testTheIndexOfAPackageOfCodeNamesTheKindsOfTheRun' ),
+		'expect'  => '/testTheIndexOfAPackageOfCodeNamesTheKindsOfTheRun/',
+	),
+	array(
+		'id'      => 'tausch/forms-state-kind',
+		'clause'  => 'stage.state: the kind of the unit of a stage is a kind of the run (P1)',
+		'file'    => $si,
+		'search'  => "\t\t\t\t\t\t\t\t// The kinds of a run (Z8b branch 7, P1).\n\t\t\t\t\t\t\t\t'kind' => self::UNIT_KIND,",
+		'replace' => "\t\t\t\t\t\t\t\t'kind' => array( 'type' => 'string', 'empty' => false, 'max_bytes' => null, 'in' => array( 'plugin', 'theme' ) ),",
+		'run'     => $unit( 'SyncFileFormsTest', 'testTheStateOfAStageNamesTheKindsOfTheRun' ),
+		'expect'  => '/testTheStateOfAStageNamesTheKindsOfTheRun/',
 	),
 	array(
 		'id'      => 'tausch/z30-unit-no-content-step',

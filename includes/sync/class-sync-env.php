@@ -203,7 +203,7 @@ final class AB_MCP_Sync_Env {
 	}
 
 	/** The steps of a reading, in order. */
-	const STEPS = array( 'site', 'core', 'tables', 'plugin', 'theme', 'theme_root', 'mu_plugin', 'language', 'font', 'upload', 'uploads' );
+	const STEPS = array( 'site', 'core', 'tables', 'plugin', 'theme', 'theme_root', 'mu_plugin', 'language', 'font', 'upload', 'attached', 'uploads' );
 
 	/** The roots of files, counted and summed. */
 	const ROOTS = array( 'uploads' );
@@ -319,6 +319,14 @@ final class AB_MCP_Sync_Env {
 			'skipped'  => 'count',
 			'why'      => 'text?',
 		),
+		// The file lists of the attachments by folder (attached_line(); Z8b
+		// branch 7, M2): each the SHA-256 of the folder, a colon, the SHA-256
+		// of its paths.
+		'attached'  => array(
+			'cause'    => 'text?',
+			'complete' => 'bool',
+			'groups'   => 'list?',
+		),
 	);
 
 	/** The refs of core. */
@@ -379,6 +387,9 @@ final class AB_MCP_Sync_Env {
 
 	/** Paths of the file lists of attachments held at most to count the uploads. */
 	const MAX_ATTACHED = 500000;
+
+	/** Folders of the file lists of the attachments in the line attached at most (attached_line()). */
+	const MAX_GROUPS = 500;
 
 	/** Characters of a text in a line at most (a version, a value). */
 	const MAX_TEXT = 1024;
@@ -484,6 +495,12 @@ final class AB_MCP_Sync_Env {
 			'stage'  => 'Z8',
 			'reason' => 'In the folder of the languages only the language files of WordPress are taken over: .mo, .po, .json and .l10n.php (this one only by its number in accept, as WordPress runs it). Any other file there, above all a PHP file (WordPress loads languages/<locale>.php on every request), is never taken over: copy it by hand (SFTP) if it is needed on this site, then make a new report.',
 		),
+		// A file of the uploads that is, or may be, a file of an attachment
+		// on one site (Z8b branch 7, M2; compare()).
+		'files:media_file' => array(
+			'stage'  => 'Z8',
+			'reason' => 'The file is in the file list of an attachment on one site, or may be: the file lists of the attachments in its folder differ between the sites, or were not read whole on one of them. A file of an attachment comes with its attachment, so this file is neither made nor removed here. Take the attachments of that folder over first (their entries in this report), then make a new report; where the lists stay apart, copy or remove the file by hand (SFTP).',
+		),
 	);
 
 	/** What each result says. */
@@ -564,6 +581,9 @@ final class AB_MCP_Sync_Env {
 					break;
 				}
 				$state = self::next( $state );
+			} elseif ( 'attached' === $step ) {
+				$lines[] = self::attached_line( $deadline );
+				$state   = self::next( $state );
 			} elseif ( in_array( $step, self::UNITS, true ) || 'theme_root' === $step ) {
 				$read  = self::unit_step( $step, $state['after'], $deadline, $max - 1 - count( $lines ), $side, $first, array() === $lines );
 				$lines = array_merge( $lines, $read['lines'] );
@@ -1319,8 +1339,13 @@ final class AB_MCP_Sync_Env {
 		$dir = $base['dir'];
 		if ( ! is_dir( $dir ) ) {
 			// No folder of this kind on this site: no units (a site without a
-			// must-use folder), or its place is no folder.
-			return self::units_done( file_exists( $dir ) || is_link( $dir ) ? array( self::root_unit( $kind, 'not_a_folder' ) ) : array() );
+			// must-use folder) where the folder above lists without it; its
+			// place no folder, or not to be addressed (rights, open_basedir),
+			// its line says so: not read is not absent (Fable M1, branch 7).
+			if ( file_exists( $dir ) || is_link( $dir ) ) {
+				return self::units_done( array( self::root_unit( $kind, 'not_a_folder' ) ) );
+			}
+			return self::units_done( self::absent( $dir ) ? array() : array( self::root_unit( $kind, 'unreadable' ) ) );
 		}
 		$after = null === $place ? null : self::found(
 			$place,
@@ -1386,6 +1411,31 @@ final class AB_MCP_Sync_Env {
 			$walk['until'] = (float) $deadline;
 		}
 		return self::units_done( $lines );
+	}
+
+	/**
+	 * Whether the folder of a kind that is no folder here is absent for
+	 * sure: a folder above it lists without the way to it. A place not to
+	 * be addressed (is_dir() and file_exists() false through rights or
+	 * open_basedir) is not absent but not read (Fable M1 of branch 7).
+	 *
+	 * @param string $dir The folder of the kind.
+	 * @return bool
+	 */
+	private static function absent( $dir ) {
+		$child = rtrim( (string) $dir, '/' );
+		while ( '' !== $child && dirname( $child ) !== $child ) {
+			$parent = dirname( $child );
+			$names  = self::names( $parent );
+			if ( null !== $names ) {
+				return ! in_array( basename( $child ), $names, true );
+			}
+			if ( file_exists( $parent ) || is_link( $parent ) ) {
+				return false;
+			}
+			$child = $parent;
+		}
+		return false;
 	}
 
 	/**
@@ -2205,6 +2255,58 @@ final class AB_MCP_Sync_Env {
 	}
 
 	/**
+	 * The line of the file lists of the attachments by folder: a file of the
+	 * uploads is a unit only outside them (candidates()), so the side
+	 * without its line may hold it as a file of an attachment (compare(),
+	 * M2 of Z8b branch 7). Each folder a file may be a unit in (the top, a
+	 * year folder and its first folder: attached_group()) by its SHA-256,
+	 * with the SHA-256 of its paths; complete false with why where they are
+	 * not read whole or are more than MAX_GROUPS.
+	 *
+	 * @param float $deadline Until when.
+	 * @return array
+	 */
+	private static function attached_line( $deadline ) {
+		$known = self::attached( $deadline );
+		$by    = array();
+		foreach ( is_array( $known ) ? array_keys( $known ) : array() as $path ) {
+			$parts = explode( '/', (string) $path );
+			if ( 1 === count( $parts ) || 1 === preg_match( '/^[0-9]{4}\z/', $parts[0] ) ) {
+				$by[ self::attached_group( (string) $path ) ][] = (string) $path;
+			}
+		}
+		$why = is_string( $known ) ? $known : ( count( $by ) > self::MAX_GROUPS ? 'attachments_too_many' : null );
+		$groups = array();
+		foreach ( null === $why ? $by : array() as $group => $paths ) {
+			sort( $paths, SORT_STRING );
+			$groups[] = hash( 'sha256', (string) $group ) . ':' . hash( 'sha256', implode( "\0", $paths ) );
+		}
+		sort( $groups, SORT_STRING );
+		return self::line(
+			'attached',
+			'uploads',
+			array(
+				'cause'    => $why,
+				'complete' => null === $why,
+				'groups'   => null === $why ? $groups : null,
+			)
+		);
+	}
+
+	/**
+	 * The folder a path of the uploads is summed in with the file lists of
+	 * the attachments (attached_line()): its first two folders, '' at the top.
+	 *
+	 * @param string $path A path below the uploads.
+	 * @return string
+	 */
+	private static function attached_group( $path ) {
+		$parts = explode( '/', (string) $path );
+		array_pop( $parts );
+		return implode( '/', array_slice( $parts, 0, 2 ) );
+	}
+
+	/**
 	 * Count the files under a folder, depth first in order(), after a path,
 	 * until the clock says stop: each regular file (one of $known counted as
 	 * attached instead), each link (not followed) and anything else as
@@ -2747,6 +2849,16 @@ final class AB_MCP_Sync_Env {
 				return in_array( $ref, self::DROPINS, true );
 			case 'files':
 				return in_array( $ref, self::ROOTS, true ) && ( null === $line['why'] ) === $line['complete'];
+			case 'attached':
+				if ( 'uploads' !== $ref || ( null === $line['cause'] ) !== $line['complete'] || ( null === $line['groups'] ) === $line['complete'] || ( null !== $line['cause'] && ! in_array( $line['cause'], self::UNIT_WHY, true ) ) ) {
+					return false;
+				}
+				foreach ( (array) $line['groups'] as $group ) {
+					if ( 1 !== preg_match( '/^[0-9a-f]{64}:[0-9a-f]{64}\z/', $group ) ) {
+						return false;
+					}
+				}
+				return true;
 			case 'host':
 				$constant = 0 === strpos( $ref, 'constant:' ) ? substr( $ref, 9 ) : null;
 				return null === $constant ? in_array( $ref, self::HOST, true ) && true === $line['defined'] : in_array( $constant, self::CONSTANTS, true ) && ( $line['defined'] || null === $line['value'] );
@@ -2862,6 +2974,13 @@ final class AB_MCP_Sync_Env {
 			's' => self::unread( $s ),
 			'l' => self::unread( $l ),
 		);
+		// The file lists of the attachments of each side by folder: a file of
+		// the uploads one side lacks may be a file of an attachment there,
+		// which its walk leaves out (M2 of Z8b branch 7).
+		$media   = array(
+			's' => self::groups_of( $s ),
+			'l' => self::groups_of( $l ),
+		);
 		$by_pair = array();
 		foreach ( $pairs as $pair ) {
 			if ( in_array( $pair['kind'], AB_MCP_Sync_Decision::UNIT_KINDS, true ) ) {
@@ -2896,7 +3015,8 @@ final class AB_MCP_Sync_Env {
 						array(
 							's' => isset( $s[ $env ][ $ref ] ) ? null : self::unread_at( $unread['s'][ $env ] ?? array(), $ref ),
 							'l' => isset( $l[ $env ][ $ref ] ) ? null : self::unread_at( $unread['l'][ $env ] ?? array(), $ref ),
-						)
+						),
+						'upload' === $env && isset( $s[ $env ][ $ref ] ) !== isset( $l[ $env ][ $ref ] ) && self::media_maybe( $media, $ref )
 					);
 					foreach ( AB_MCP_Sync_Decision::paged( $item ) as $one ) {
 						$entries[] = $one;
@@ -2933,6 +3053,45 @@ final class AB_MCP_Sync_Env {
 			}
 		}
 		return $out;
+	}
+
+	/**
+	 * The file lists of the attachments of a side by folder (attached_line()):
+	 * the SHA-256 of the folder => the SHA-256 of its paths; null where its
+	 * line is not there or not complete.
+	 *
+	 * @param array<string,array<string,array>> $by Lines of a side by kind and ref (by_ref()).
+	 * @return array<string,string>|null
+	 */
+	private static function groups_of( array $by ) {
+		$line = $by['attached']['uploads'] ?? null;
+		if ( ! is_array( $line ) || true !== ( $line['complete'] ?? null ) || ! is_array( $line['groups'] ?? null ) ) {
+			return null;
+		}
+		$out = array();
+		foreach ( $line['groups'] as $group ) {
+			$out[ substr( (string) $group, 0, 64 ) ] = substr( (string) $group, 65 );
+		}
+		return $out;
+	}
+
+	/**
+	 * Whether a file of the uploads only one side has may be a file of an
+	 * attachment on the other: unless the file lists of the attachments in
+	 * its folder are the same on both sides (the side that has it holds it
+	 * outside them, so the other does too), and both were read whole; a
+	 * held name has no folder known (fail closed).
+	 *
+	 * @param array  $media 's' and 'l': groups_of().
+	 * @param string $ref   The file.
+	 * @return bool
+	 */
+	private static function media_maybe( array $media, $ref ) {
+		if ( null === $media['s'] || null === $media['l'] || 1 === preg_match( self::HASHED, (string) $ref ) ) {
+			return true;
+		}
+		$group = hash( 'sha256', self::attached_group( (string) $ref ) );
+		return ( $media['s'][ $group ] ?? null ) !== ( $media['l'][ $group ] ?? null );
 	}
 
 	/**

@@ -1301,9 +1301,10 @@ final class AB_MCP_Sync_Decision {
 	 * @param array|null $pair  Its pair (by kind and staging_ref), or null.
 	 * @param array      $files 's' and 'l': the entries of each side (AB_MCP_Sync_Env::entries_of()), or null.
 	 * @param array      $unread 's' and 'l': for the side without a line, why the folder it would lie in was not listed whole there (a code of AB_MCP_Sync_Env::UNIT_WHY), or null.
+	 * @param bool       $media  A file of the uploads only one side has that may be a file of an attachment on the other (AB_MCP_Sync_Env::compare()): never made nor removed.
 	 * @return array An entry of the environment.
 	 */
-	public static function unit_item( $kind, $ref, $s, $l, $pair, array $files, array $unread = array() ) {
+	public static function unit_item( $kind, $ref, $s, $l, $pair, array $files, array $unread = array(), $media = false ) {
 		$entry = array(
 			'kind'    => 'environment',
 			'subtype' => (string) $kind,
@@ -1395,6 +1396,13 @@ final class AB_MCP_Sync_Decision {
 			}
 			if ( 'locked' === $entry['action'] && null !== $lock ) {
 				$locks[] = $lock;
+			}
+			// A file of an attachment on the other side, or maybe (its walk
+			// leaves those out): never made nor removed, locked with its way
+			// (M2 of Z8b branch 7).
+			if ( $media && in_array( $entry['action'], array( 'create', 'remove' ), true ) ) {
+				$entry['action'] = 'locked';
+				$locks[]         = self::code_lock( 'files:media_file' );
 			}
 			return self::unit_entry( $entry, $locks, $why, $held );
 		}

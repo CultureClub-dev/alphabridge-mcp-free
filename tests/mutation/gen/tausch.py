@@ -21,11 +21,14 @@ PS = 'includes/class-protected-store.php'
 RV = 'includes/sync/class-sync-revert.php'
 RU = 'includes/sync/class-sync-run.php'
 FK = 'includes/sync/class-sync-file-kind.php'
-VAR = {DE: '$de', PU: '$pu', EN: '$en', ST: '$st', PS: '$ps', RV: '$rv', RU: '$ru', FK: '$fk'}
+EV = 'includes/sync/class-sync-env.php'
+FM = 'includes/sync/class-sync-file-manifest.php'
+SI = 'includes/class-store-inputs.php'
+VAR = {DE: '$de', PU: '$pu', EN: '$en', ST: '$st', PS: '$ps', RV: '$rv', RU: '$ru', FK: '$fk', EV: '$ev', FM: '$fm', SI: '$si'}
 CLASSES = {'kind': ('unit', 'SyncCodeKindTest'), 'env': ('unit', 'SyncEnvTest'), 'run': ('unit', 'SyncRunTest'),
            'ops': ('unit', 'SyncCodeOpsTest'), 'coderun': ('it', 'SyncCodeRunTest'), 'store': ('it', 'ProtectedStoreTest'),
            'storeunit': ('unit', 'ProtectedStoreTest'), 'guard': ('unit', 'StoreRemoverGuardTest'), 'swapunit': ('unit', 'SyncCodeSwapTest'),
-           'inputs': ('unit', 'StoreInputsTest')}
+           'inputs': ('unit', 'StoreInputsTest'), 'manifest': ('unit', 'SyncFileManifestTest'), 'forms': ('unit', 'SyncFileFormsTest')}
 entries = []
 
 
@@ -78,6 +81,32 @@ e('files-type-rule', 'unit_entry(): a name the type rule refuses is locked with 
   "\t\tif ( in_array( $entry['subtype'], self::FILES, true ) && in_array( $entry['result'], self::FILE_RULED, true ) ) {", "\t\tif ( false ) {", 'env', RULE)
 e('files-php-in', 'admit(): an extension PHP runs in any part of the name of a file of the uploads is refused, x.php.jpg as well (G2)', FK,
   "in_array( $name, self::SERVER_FILES, true ) || self::php_in( $name ) )", "in_array( $name, self::SERVER_FILES, true ) )", 'env', RULE)
+
+# ------------------------------------------- the fix of the Free part of branch 7 (Codex HOCH 1 and 2, Fable M1, M2, M4, P1)
+MEDIA = 'testAFileOfTheUploadsThatMayBeAFileOfAnAttachmentOnOneSideIsNeitherMadeNorRemoved'
+MAYBE = "\t\treturn ( $media['s'][ $group ] ?? null ) !== ( $media['l'][ $group ] ?? null );"
+e('files-media-lock', 'unit_item(): a file of the uploads that may be a file of an attachment on the other side is neither made nor removed (M2)', DE,
+  "\t\t\tif ( $media && in_array( $entry['action'], array( 'create', 'remove' ), true ) ) {", "\t\t\tif ( false ) {", 'env', MEDIA)
+e('files-media-differ', 'media_maybe(): the file lists of the attachments in its folder differ between the sides: it may be one (M2)', EV,
+  MAYBE, "\t\treturn false;", 'env', MEDIA)
+e('files-media-same', 'media_maybe(): the same file lists in its folder: it is no file of an attachment there, made or removed as before', EV,
+  MAYBE, "\t\treturn true;", 'env', MEDIA)
+FOLDER = 'testAFolderOfAKindThatCannotBeAddressedIsNotReadNeverEmpty'
+ABSENT = "\t\t\treturn self::units_done( self::absent( $dir ) ? array() : array( self::root_unit( $kind, 'unreadable' ) ) );"
+e('kind-folder-unread', 'unit_step(): the folder of a kind that cannot be addressed is not read, never empty (M1)', EV,
+  ABSENT, "\t\t\treturn self::units_done( array() );", 'env', FOLDER)
+e('kind-folder-absent', 'unit_step(): absent only where a folder above lists without the way to it', EV,
+  ABSENT, "\t\t\treturn self::units_done( array( self::root_unit( $kind, 'unreadable' ) ) );", 'env', FOLDER)
+WAY = 'testAPathBelowTheFolderOfItsKindIsReadOnlyWhereNoFolderOnItsWayIsALink'
+e('manifest-way', 'whole(): every folder on the way to a unit named by its path is asked by lstat() (M4)', FM,
+  "\t\t\tforeach ( array_slice( explode( '/', (string) $name ), 0, -1 ) as $part ) {", "\t\t\tforeach ( array() as $part ) {", 'manifest', WAY)
+e('manifest-way-link', 'whole(): a link on the way locks the unit, nothing behind it is read (Codex HOCH 2)', FM,
+  "\t\t\t\tif ( 0120000 === ( (int) $up['mode'] & 0170000 ) ) {", "\t\t\t\tif ( false ) {", 'manifest', WAY)
+KIND_OLD = "array( 'type' => 'string', 'empty' => false, 'max_bytes' => null, 'in' => array( 'plugin', 'theme' ) ),"
+e('forms-index-kind', 'code.index: the kind of a file of a package is a kind of the run (P1)', SI,
+  "\t\t\t\t\t\t\t\t\t// The kinds of a run (Z8b branch 7, P1).\n\t\t\t\t\t\t\t\t\t'kind'   => self::UNIT_KIND,", "\t\t\t\t\t\t\t\t\t'kind'   => " + KIND_OLD, 'forms', 'testTheIndexOfAPackageOfCodeNamesTheKindsOfTheRun')
+e('forms-state-kind', 'stage.state: the kind of the unit of a stage is a kind of the run (P1)', SI,
+  "\t\t\t\t\t\t\t\t// The kinds of a run (Z8b branch 7, P1).\n\t\t\t\t\t\t\t\t'kind' => self::UNIT_KIND,", "\t\t\t\t\t\t\t\t'kind' => " + KIND_OLD, 'forms', 'testTheStateOfAStageNamesTheKindsOfTheRun')
 
 # ------------------------------------------- the plan: a unit of code is no step of the contents (E19, Z30)
 VERDICT = 'testWhichEntryOfAReportIsAStepLockedOrNothing'

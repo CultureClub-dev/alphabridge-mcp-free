@@ -26,6 +26,7 @@ use PHPUnit\Framework\TestCase;
 require_once __DIR__ . '/sync-stubs.php';
 require_once __DIR__ . '/../includes/class-shape.php';
 require_once __DIR__ . '/../includes/class-store-inputs.php';
+require_once __DIR__ . '/../includes/sync/class-sync-canon.php';
 
 final class SyncFileFormsTest extends TestCase {
 
@@ -202,6 +203,86 @@ final class SyncFileFormsTest extends TestCase {
 		self::assertSame( $file, AB_MCP_Store_Inputs::read( 'swap.prepare', $file ) );
 		self::assertNull( AB_MCP_Store_Inputs::read( 'swap.prepare', $prepare( 'upload', '2026/../../wp-config.php' ) ) );
 		self::assertNull( AB_MCP_Store_Inputs::read( 'swap.prepare', $prepare( 'mu_plugin', 'ab-it-mu/ab-it-mu.php' ) ) );
+	}
+
+	/**
+	 * Prüft: (d) of the fix of branch 7, P1: the index of a package of code
+	 * (code.index, index() and taken() of the packer of Pro) names the kind
+	 * of each file as a run does (UNIT_KIND): a must-use file, a language
+	 * file and a file of the uploads besides a plugin and a theme; a kind no
+	 * run names is unknown.
+	 * Sonst: the index of a package of a file of the site never reads, and
+	 * no file of the site is staged from a package.
+	 */
+	public function testTheIndexOfAPackageOfCodeNamesTheKindsOfTheRun(): void {
+		$index = static function ( string $kind, string $ref ): string {
+			return \AB_MCP_Sync_Canon::encode(
+				array(
+					'files'  => array(
+						array(
+							'chunks' => array( 0 ),
+							'kind'   => $kind,
+							'path'   => $ref,
+							'pieces' => 1,
+							'ref'    => $ref,
+							'sha256' => self::HASH,
+							'size'   => 120,
+						),
+					),
+					'format' => 'ab-sync-code/1',
+				)
+			);
+		};
+		foreach ( array( 'plugin' => 'ab-it-routinen', 'theme' => 'ab-it-child', 'mu_plugin' => 'ab-it-mu.php', 'language' => 'plugins/ab-it-routinen-de_DE.mo', 'upload' => '2026/11/ab-it-preisliste.pdf' ) as $kind => $ref ) {
+			$read = AB_MCP_Store_Inputs::read( 'code.index', $index( $kind, $ref ) );
+			self::assertIsArray( $read, $kind );
+			self::assertSame( $kind, $read['files'][0]['kind'], $kind );
+		}
+		foreach ( array( 'font', 'theme_choice', 'MU_PLUGIN' ) as $kind ) {
+			self::assertNull( AB_MCP_Store_Inputs::read( 'code.index', $index( $kind, 'ab-it-x' ) ), $kind );
+		}
+	}
+
+	/**
+	 * Prüft: (d) of the fix of branch 7, P1: the state of a stage
+	 * (stage.state, state_of() of the stage of Pro) names the kind of its
+	 * unit as a run does (UNIT_KIND); a kind no run names is unknown.
+	 * Sonst: the state of the stage of a file of the site never reads
+	 * (code:stage_unknown), so the swap never takes it.
+	 */
+	public function testTheStateOfAStageNamesTheKindsOfTheRun(): void {
+		$state = static function ( string $kind, string $ref ): string {
+			return \AB_MCP_Sync_Canon::encode(
+				array(
+					'done'    => 0,
+					'format'  => 'ab-code-stage/1',
+					'lint'    => false,
+					'notes'   => array(),
+					'refusal' => null,
+					'seq'     => 2,
+					'signed'  => self::HASH,
+					'source'  => 'packages',
+					'state'   => 'ready',
+					'todo'    => array(),
+					'tree'    => array(
+						'hash' => self::HASH,
+						'name' => self::leaf( $ref ),
+					),
+					'unit'    => array(
+						'kind' => $kind,
+						'ref'  => $ref,
+					),
+				)
+			);
+		};
+		foreach ( array( 'plugin' => 'ab-it-routinen', 'theme' => 'ab-it-child', 'mu_plugin' => 'ab-it-mu.php', 'language' => 'plugins/ab-it-routinen-de_DE.mo', 'upload' => '2026/11/ab-it-preisliste.pdf' ) as $kind => $ref ) {
+			$read = AB_MCP_Store_Inputs::read( 'stage.state', $state( $kind, $ref ) );
+			self::assertIsArray( $read, $kind );
+			self::assertSame( array( 'kind' => $kind, 'ref' => $ref ), $read['unit'], $kind );
+		}
+		foreach ( array( 'font', 'theme_choice', 'MU_PLUGIN' ) as $kind ) {
+			self::assertNull( AB_MCP_Store_Inputs::read( 'stage.state', $state( $kind, 'ab-it-x' ) ), $kind );
+		}
 	}
 
 	public function testTheKindsOfTheFormsAreThoseOfTheRun(): void {

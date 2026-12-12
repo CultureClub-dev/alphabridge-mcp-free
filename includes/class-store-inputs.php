@@ -688,12 +688,8 @@ final class AB_MCP_Store_Inputs {
 										'unique'    => true,
 										'max_items' => null,
 									),
-									'kind'   => array(
-										'type'      => 'string',
-										'empty'     => false,
-										'max_bytes' => null,
-										'in'        => array( 'plugin', 'theme' ),
-									),
+									// The kinds of a run (Z8b branch 7, P1).
+									'kind'   => self::UNIT_KIND,
 									'path'   => array(
 										'type'      => 'string',
 										'empty'     => false,
@@ -895,12 +891,8 @@ final class AB_MCP_Store_Inputs {
 						'unit'    => array(
 							'type'   => 'record',
 							'fields' => array(
-								'kind' => array(
-									'type'      => 'string',
-									'empty'     => false,
-									'max_bytes' => null,
-									'in'        => array( 'plugin', 'theme' ),
-								),
+								// The kinds of a run (Z8b branch 7, P1).
+								'kind' => self::UNIT_KIND,
 								'ref'  => array(
 									'type'      => 'string',
 									'empty'     => false,
