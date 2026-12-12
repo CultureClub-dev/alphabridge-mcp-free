@@ -37,6 +37,110 @@ final class SyncMediaProbeStream {
 	}
 }
 
+/**
+ * A $wpdb with a binary collation for named_by() (GD-7-13): it answers the
+ * row of upload_path (none) and the two queries of named_by() from the meta
+ * rows a test sets. LIKE compares byte for byte, a "_" matches one byte, and
+ * LOWER() turns only A to Z into a to z: no more than a database with a
+ * binary collation does (latin1_bin, utf8mb4_bin, UTF-8 kept as bytes). It
+ * reads the conditions out of the prepared query and nothing else; that the
+ * SQL runs is shown against MariaDB by the integration tests of named_by()
+ * (SyncMediaTest).
+ */
+final class SyncMediaBinaryWpdb {
+	public $options     = 'wp_options';
+	public $posts       = 'wp_posts';
+	public $postmeta    = 'wp_postmeta';
+	public $last_error  = '';
+	public $last_result = array();
+	/** @var array<int,array{0:int,1:string,2:string}> In meta_id order: post_id, meta_key, meta_value. */
+	public $meta = array();
+
+	public function esc_like( $text ) {
+		return addcslashes( (string) $text, '_%\\' );
+	}
+
+	/** One pass, so a value put in is never read as a placeholder. */
+	public function prepare( $query, ...$args ) {
+		if ( 1 === count( $args ) && is_array( $args[0] ) ) {
+			$args = $args[0];
+		}
+		$at = 0;
+		return (string) preg_replace_callback(
+			'/%[sd]/',
+			static function ( $m ) use ( $args, &$at ) {
+				$arg = $args[ $at++ ];
+				return '%d' === $m[0] ? (string) (int) $arg : "'" . addslashes( (string) $arg ) . "'";
+			},
+			(string) $query
+		);
+	}
+
+	/** The row of upload_path: none, so the uploads are WP_CONTENT_DIR/uploads. */
+	public function query( $sql ) {
+		$this->last_result = array();
+		return 0;
+	}
+
+	/** The candidates: DISTINCT post_id of the rows one LIKE matches, beside except, after the cursor, ascending, up to the limit. */
+	public function get_col( $sql ) {
+		if ( 1 !== preg_match( '/ AND pm\.post_id != (\d+) AND pm\.post_id > (\d+) ORDER BY pm\.post_id ASC LIMIT (\d+)$/', (string) $sql, $page ) ) {
+			return null;
+		}
+		preg_match_all( '/(LOWER\( pm\.meta_value \)|pm\.meta_value) LIKE \'((?:[^\'\\\\]|\\\\.)*)\'/', (string) $sql, $likes, PREG_SET_ORDER );
+		$ids = array();
+		foreach ( $this->meta as $row ) {
+			if ( $row[0] === (int) $page[1] || $row[0] <= (int) $page[2] ) {
+				continue;
+			}
+			foreach ( $likes as $like ) {
+				$text = 'pm.meta_value' === $like[1] ? $row[2] : strtr( $row[2], 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz' );
+				if ( 1 === preg_match( self::like( stripslashes( $like[2] ) ), $text ) ) {
+					$ids[ $row[0] ] = (string) $row[0];
+					break;
+				}
+			}
+		}
+		ksort( $ids );
+		return array_slice( array_values( $ids ), 0, (int) $page[3] );
+	}
+
+	/** The rows of the candidates, in meta_id order. */
+	public function get_results( $sql, $output = null ) {
+		preg_match( '/WHERE post_id IN \( ([0-9, ]+) \)/', (string) $sql, $in );
+		$want = array_map( 'intval', explode( ',', $in[1] ?? '' ) );
+		$out  = array();
+		foreach ( $this->meta as $row ) {
+			if ( in_array( $row[0], $want, true ) ) {
+				$out[] = array(
+					'post_id'    => (string) $row[0],
+					'meta_key'   => $row[1], // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- a row of the stand-in.
+					'meta_value' => $row[2], // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- a row of the stand-in.
+				);
+			}
+		}
+		return $out;
+	}
+
+	/** A pattern of LIKE as a regular expression over bytes. */
+	private static function like( string $pattern ): string {
+		$out = '';
+		for ( $i = 0, $n = strlen( $pattern ); $i < $n; $i++ ) {
+			$c = $pattern[ $i ];
+			if ( '\\' === $c && $i + 1 < $n ) {
+				$out .= preg_quote( $pattern[ ++$i ], '/' );
+			} elseif ( '%' === $c ) {
+				$out .= '.*';
+			} elseif ( '_' === $c ) {
+				$out .= '.';
+			} else {
+				$out .= preg_quote( $c, '/' );
+			}
+		}
+		return '/^' . $out . '$/s';
+	}
+}
+
 final class SyncMediaPathsTest extends TestCase {
 
 	private const BASE = '/srv/site/wp-content/uploads';
@@ -294,5 +398,51 @@ final class SyncMediaPathsTest extends TestCase {
 		AB_MCP_Sync_Media::note_shared( $acc, 3, array( 'files' => array( array( 'path' => 'a/t.jpg' ), array( 'path' => 'a/x.jpg' ) ) ), array( 'a/t.jpg' => array( 3, 7 ), 'a/x.jpg' => array( 3 ) ) );
 		self::assertSame( array( 'attachment:shared_path' ), array_column( $acc['locks'], 'key' ) );
 		self::assertSame( 'file:a/t.jpg', $acc['locks'][0]['at'] );
+	}
+
+	/**
+	 * GD-7-13: on a host whose file system does not tell upper from lower
+	 * case, 2026/11/Bild.JPG and 2026/11/bild.jpg are one file. named_by()
+	 * names an attachment for every path its list names in another case,
+	 * beyond ASCII as well (Ü ü, ı I, ß SS), under its key as asked, each
+	 * attachment once; the prefilter keeps such a name with a binary
+	 * collation, which compares bytes (the stand-in above). The folder
+	 * still counts, and a path in its own case is named as before.
+	 */
+	public function testAnAttachmentNamingAPathInAnotherCaseIsNamedForItEvenUnderABinaryCollation(): void {
+		ab_test_reset();
+		if ( ! defined( 'WP_CONTENT_DIR' ) ) {
+			define( 'WP_CONTENT_DIR', sys_get_temp_dir() . '/ab-mcp-test-content-' . getmypid() );
+		}
+		$db       = new SyncMediaBinaryWpdb();
+		$attached = static function ( int $id, string $file, array $meta = array() ) use ( $db ): void {
+			$db->meta[] = array( $id, '_wp_attached_file', $file );
+			$db->meta[] = array( $id, '_wp_attachment_metadata', serialize( array( 'file' => $file ) + $meta ) );
+		};
+		$attached( 11, '2026/11/Bild.JPG', array( 'sizes' => array( 'thumbnail' => array( 'file' => 'Bild-150x150.JPG' ) ), 'original_image' => 'BILD.jpg' ) );
+		$attached( 12, "2026/11/\u{00DC}bersicht.jpg" );
+		$attached( 13, "2026/11/\u{0131}\u{015F}\u{0131}k.png" );
+		$attached( 14, "2026/11/Stra\u{00DF}e.jpg" );
+		$attached( 15, '2026/10/Bild.jpg' );
+		$attached( 16, '2026/11/Plan.pdf' );
+		$before = $GLOBALS['wpdb'] ?? null;
+		try {
+			$GLOBALS['wpdb'] = $db;
+			$named           = AB_MCP_Sync_Media::named_by( array( '2026/11/bild.jpg', '2026/11/BILD.JPG', "2026/11/\u{00FC}BERSICHT.JPG", "2026/11/I\u{015E}IK.png", '2026/11/STRASSE.JPG', '2026/11/Plan.pdf' ), 0, 100 );
+		} finally {
+			$GLOBALS['wpdb'] = $before;
+		}
+		self::assertSame(
+			array(
+				'2026/11/bild.jpg'             => array( 11 ),
+				'2026/11/BILD.JPG'             => array( 11 ),
+				"2026/11/\u{00FC}BERSICHT.JPG" => array( 12 ),
+				"2026/11/I\u{015E}IK.png"      => array( 13 ),
+				'2026/11/STRASSE.JPG'          => array( 14 ),
+				'2026/11/Plan.pdf'             => array( 16 ),
+			),
+			$named,
+			'Each path asked with the attachments that name it in any case, once each; 2026/10/Bild.jpg lies in another folder.'
+		);
 	}
 }

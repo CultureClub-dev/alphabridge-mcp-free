@@ -120,7 +120,23 @@ entsteht, nennt ihre Meldung den Weg.
   letzten Segment des Pfads und danach der Liste jedes Kandidaten wie der
   Kern sie rechnet (`AB_MCP_Sync_Media::named_by()`). Der Vorfilter ist eine
   Obermenge: der Name jeder Datei einer Liste steht unverändert in einem
-  der drei Schlüssel. Die Dateien eines Kandidaten liest sie wie der Kern
+  der drei Schlüssel. Verglichen wird ohne Gross- und Kleinschreibung
+  (GD-7-13): nennt ein Anhang `2026/11/Bild.JPG`, nennt er auch
+  `2026/11/bild.jpg`, denn auf einem Host, dessen Dateisystem Gross- und
+  Kleinschreibung nicht unterscheidet, ist das dieselbe Datei. Gefaltet
+  wird gröber als jedes solche Dateisystem, ohne mbstring und gleich in
+  jeder Fassung von Unicode: ASCII-Buchstaben klein, İ ı ſ K als i, i, s,
+  k, ß ẞ als ss, jedes andere Zeichen ausserhalb von ASCII als ein und
+  dasselbe Zeichen. Lieber ein Anhang zu viel als einer übersehen: selten
+  sperren so auch Namen, die sich in mehr unterscheiden (`Müller.jpg` und
+  `Möller.jpg` im selben Ordner). Nicht gefaltet: Ligaturen (`ﬁ`) und die
+  Normalformen von Unicode (`ä` als `a` mit Trema). Der Vorfilter
+  vergleicht mit `LOWER()` und lässt aus, was `LOWER()` nicht in jeder
+  Sortierung so zurückgibt (i, k, s und jedes Zeichen ausserhalb von
+  ASCII); so bleibt er auch bei binärer Sortierung eine Obermenge.
+  Prüffall
+  `SyncMediaPathsTest::testAnAttachmentNamingAPathInAnotherCaseIsNamedForItEvenUnderABinaryCollation`.
+  Die Dateien eines Kandidaten liest `named_by()` wie der Kern
   (`get_attached_file()`, `wp_delete_attachment_files()`): ein absoluter
   Pfad unter den Uploads nennt die Datei an seinem Pfad relativ zu ihnen,
   wie `_wp_relative_upload_path()` ihn speichert, für `_wp_attached_file`

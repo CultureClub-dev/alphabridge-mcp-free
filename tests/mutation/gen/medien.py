@@ -40,6 +40,7 @@ FILEVAR = {AW: '$aw', MP: '$mp', ME: '$me', EN: '$en', PU: '$pu', DE: '$de', IM:
 
 RUNS = {
     'pkg': ('unit', 'SyncMediaPackageTest'),
+    'paths': ('unit', 'SyncMediaPathsTest'),
     'report': ('unit', 'SyncReportTest'),
     'run': ('unit', 'SyncRunTest'),
     'kinds': ('unit', 'SyncDbKindsTest'),
@@ -69,6 +70,7 @@ U_BAD = 'testALineThatIsNotOneAsTheStagingSiteWritesItIsNone'
 U_LINES = 'testTheLinesOfAFileAreItsPiecesInTheirOrderReadAgainstItsList'
 U_BIG = 'testALargeFileIsSplitIntoPiecesOfThePieceSize'
 U_STATE = 'testWhatLiesAtThePathOfAFileToLay'
+U_CASE = 'testAnAttachmentNamingAPathInAnotherCaseIsNamedForItEvenUnderABinaryCollation'
 U_OWN = 'testTheFilesTheRunLaidAreItsOwnAndAFileThereAlreadyIsNot'
 U_ROW = 'testTheFileOfANewAttachmentGoesWithItsRowAndThatOfOneHereByItsOwnCall'
 U_RIGHTS = 'testTheOwnKeysOfAnAttachmentAskTheRightToItAndToUploadForwardAndBack'
@@ -317,9 +319,28 @@ e('media-named-problems', 'named_by(): a candidate whose list does not read whol
 e('writer-shared-except', 'named_by(): the attachment written is no other', ME,
   " AND pm.post_id != %d AND pm.post_id > %d ORDER BY pm.post_id ASC LIMIT %d', array_merge( $args, array( (int) $except, ",
   " AND pm.post_id != %d AND pm.post_id > %d ORDER BY pm.post_id ASC LIMIT %d', array_merge( $args, array( 0, ", 'it', CHANGED)
-e('writer-shared-exact', 'named_by(): a candidate names the path byte for byte', ME,
-  "\t\t\t\t\tif ( isset( $want[ $entry['path'] ] ) ) {\n\t\t\t\t\t\t$out[ $entry['path'] ][] = (int) $id;",
-  "\t\t\t\t\tif ( true ) {\n\t\t\t\t\t\t$out[ $entry['path'] ][] = (int) $id;", 'it', CHANGED)
+e('writer-shared-exact', 'named_by(): a candidate names a path it lists, in any case, and no other', ME,
+  "\t\t\t\t\tforeach ( $want[ self::fold( $entry['path'] ) ] ?? array() as $path ) {",
+  "\t\t\t\t\tforeach ( $paths as $path ) {", 'it', CHANGED)
+e('media-named-fold', 'named_by(): a candidate names a path it lists in another case (GD-7-13)', ME,
+  "$want[ self::fold( $entry['path'] ) ] ?? array()", "$want[ $entry['path'] ] ?? array()", 'paths', U_CASE)
+e('media-named-once', 'named_by(): an attachment once for a path, though its list names it in two cases (GD-7-13)', ME,
+  "\t\t\t\t\t\tif ( ! in_array( (int) $id, $out[ $path ] ?? array(), true ) ) {", "\t\t\t\t\t\tif ( true ) {", 'paths', U_CASE)
+e('media-named-every-asked', 'named_by(): every path asked keeps its key, though two fold alike (GD-7-13)', ME,
+  "$want[ self::fold( $path ) ][] = $path;", "$want[ self::fold( $path ) ] = array( $path );", 'paths', U_CASE)
+e('media-named-lower', 'named_by(): the prefilter compares in lower case, with a binary collation too (GD-7-13)', ME,
+  "'LOWER( pm.meta_value ) LIKE %s'", "'pm.meta_value LIKE %s'", 'paths', U_CASE)
+e('media-named-pieces-iks', 'named_by(): the prefilter leaves out an i, k or s, which may be stored as İ ı ſ K ß ẞ (GD-7-13)', ME,
+  "preg_split( '/[iks\\x80]+/'", "preg_split( '/[\\x80]+/'", 'paths', U_CASE)
+e('media-named-pieces-mark', 'named_by(): the prefilter leaves out a character beyond ASCII, in another case in other bytes (GD-7-13)', ME,
+  "preg_split( '/[iks\\x80]+/'", "preg_split( '/[iks]+/'", 'paths', U_CASE)
+e('media-fold-table', 'fold(): the letters beyond ASCII whose other case is ASCII, and ß as ss (GD-7-13)', ME,
+  "strtr( strtr( (string) $path, self::FOLD ), ", "strtr( (string) $path, ", 'paths', U_CASE)
+e('media-fold-ascii', 'fold(): ASCII letters in lower case (GD-7-13)', ME,
+  "), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz' );\n\t\treturn (string) preg_replace(",
+  "), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ' );\n\t\treturn (string) preg_replace(", 'paths', U_CASE)
+e('media-fold-mark', 'fold(): every other character beyond ASCII as one mark (GD-7-13)', ME,
+  "\t\treturn (string) preg_replace( '/[\\xC0-\\xFF][\\x80-\\xBF]*|[\\x80-\\xBF]/', \"\\x80\", $path );", "\t\treturn $path;", 'paths', U_CASE)
 e('writer-provide-name', 'provide(): a content of another type than its name refuses', AW,
   "\t\t\tif ( ! empty( $check['proper_filename'] ) ) {",
   "\t\t\tif ( false ) {", 'it', RACE)
@@ -465,7 +486,8 @@ out.append('''<?php
  *
  * Held by the integration suite (SyncMediaTest, SyncPackageTest; the sites
  * running, AB_IT_ROOT set) and the unit suite (SyncMediaPackageTest,
- * SyncReportTest, SyncRunTest, SyncDbKindsTest, SyncWritersTest). Not
+ * SyncReportTest, SyncRunTest, SyncDbKindsTest, SyncWritersTest,
+ * SyncMediaPathsTest). Not
  * listed: the texts of refusals, and what GRENZEN-MEDIEN.md names as not
  * listed.
  *

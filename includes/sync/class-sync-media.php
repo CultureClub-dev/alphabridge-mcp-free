@@ -59,6 +59,19 @@ final class AB_MCP_Sync_Media {
 	const NAMED_PAGE = 200;
 
 	/**
+	 * The letters beyond ASCII whose other case is an ASCII letter (İ ı ſ K
+	 * for i, i, s, k), and ß ẞ for ss: as fold() writes them.
+	 */
+	const FOLD = array(
+		"\u{0130}" => 'i',
+		"\u{0131}" => 'i',
+		"\u{017F}" => 's',
+		"\u{212A}" => 'k',
+		"\u{00DF}" => 'ss',
+		"\u{1E9E}" => 'ss',
+	);
+
+	/**
 	 * The hooks through which code changes the basedir of wp_upload_dir():
 	 * its filter, and the filters get_option() and wp_load_alloptions() run
 	 * on the option upload_path (wp-includes/option.php).
@@ -625,16 +638,19 @@ final class AB_MCP_Sync_Media {
 	 * of these paths (decision 26, the reverse map for the paths of one
 	 * step; Befund R3-4): a prefilter in SQL by the last segment of each path
 	 * (the name of every file of a list is stored as it is in one of the
-	 * three keys, so an attachment whose rows do not hold it names no such
-	 * path), then the list of each candidate worked out as the core does
-	 * (paths()) from its rows and compared byte for byte, a page of
+	 * three keys, so an attachment whose rows do not hold it in any case
+	 * names no such path), then the list of each candidate worked out as the
+	 * core does (paths()) from its rows and compared as a file system that
+	 * does not tell upper from lower case may take a path (fold(), GD-7-13:
+	 * on such a host Bild.JPG and bild.jpg are one file), a page of
 	 * candidates at a time. A candidate whose list cannot be read whole, more
 	 * candidates than $max, or rows that cannot be read: null (fail closed).
 	 *
 	 * @param string[] $paths  Paths relative to the uploads.
 	 * @param int      $except The attachment written (0 for a new one).
 	 * @param int      $max    Candidates read at most.
-	 * @return array<string,int[]>|null Path => the attachments naming it.
+	 * @return array<string,int[]>|null Path as asked => the attachments
+	 *         naming it in any case, each once.
 	 */
 	public static function named_by( array $paths, $except, $max ) {
 		global $wpdb;
@@ -648,13 +664,20 @@ final class AB_MCP_Sync_Media {
 		}
 		$likes = array();
 		$args  = array();
+		$want  = array();
 		foreach ( $paths as $path ) {
-			$at      = strrpos( $path, '/' );
-			$likes[] = 'pm.meta_value LIKE %s';
-			$args[]  = '%' . $wpdb->esc_like( false === $at ? $path : (string) substr( $path, $at + 1 ) ) . '%';
+			$at                            = strrpos( $path, '/' );
+			$want[ self::fold( $path ) ][] = $path;
+			// The pieces of the folded name in their order, between what
+			// LOWER() may not give back as fold() writes it, with any
+			// collation, a binary one too (GD-7-13): an i, k or s may be
+			// stored as İ ı ſ K ß ẞ, a character beyond ASCII in another
+			// case and other bytes; % stands for them.
+			$pieces  = (array) preg_split( '/[iks\x80]+/', self::fold( false === $at ? $path : (string) substr( $path, $at + 1 ) ) );
+			$likes[] = 'LOWER( pm.meta_value ) LIKE %s';
+			$args[]  = '%' . implode( '%', array_map( array( $wpdb, 'esc_like' ), $pieces ) ) . '%';
 		}
 		$keys  = "'" . implode( "', '", self::META_KEYS ) . "'";
-		$want  = array_flip( $paths );
 		$out   = array();
 		$after = 0;
 		$seen  = 0;
@@ -713,8 +736,10 @@ final class AB_MCP_Sync_Media {
 					return null;
 				}
 				foreach ( $list['files'] as $entry ) {
-					if ( isset( $want[ $entry['path'] ] ) ) {
-						$out[ $entry['path'] ][] = (int) $id;
+					foreach ( $want[ self::fold( $entry['path'] ) ] ?? array() as $path ) {
+						if ( ! in_array( (int) $id, $out[ $path ] ?? array(), true ) ) {
+							$out[ $path ][] = (int) $id;
+						}
 					}
 				}
 			}
@@ -765,6 +790,26 @@ final class AB_MCP_Sync_Media {
 			return (string) substr( $path, strlen( $under ) );
 		}
 		return $path;
+	}
+
+	/**
+	 * A path as a file system that does not tell upper from lower case may
+	 * take it (GD-7-13), coarser than any: ASCII letters in lower case, the
+	 * letters of FOLD as it writes them, and every other character beyond
+	 * ASCII (a byte that starts none as well) as one and the same mark. So
+	 * two paths that differ in case alone fold alike (Ä ä, Σ σ ς, I ı, SS ß),
+	 * in any version of Unicode and without mbstring; a few that differ in
+	 * more do as well (Müller, Möller): named_by() rather names an attachment
+	 * too many than misses one. Not folded: a letter a full case folding
+	 * writes as two others (ﬁ as fi), and the normal forms of Unicode (ä as
+	 * a and a combining mark).
+	 *
+	 * @param string $path Path.
+	 * @return string
+	 */
+	private static function fold( $path ) {
+		$path = strtr( strtr( (string) $path, self::FOLD ), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz' );
+		return (string) preg_replace( '/[\xC0-\xFF][\x80-\xBF]*|[\x80-\xBF]/', "\x80", $path );
 	}
 
 	/**
