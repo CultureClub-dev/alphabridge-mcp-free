@@ -113,7 +113,7 @@ final class SyncKindsTest extends TestCase {
 
 	/** What each kind of Z8 owns, as the table must give it. */
 	private const OWNS = array(
-		'post'        => array( 'post_type:page', 'post_type:post', 'post_type:wp_block', 'post_type:wp_global_styles', 'post_type:wp_navigation', 'post_type:wp_template', 'post_type:wp_template_part', 'taxonomy:post_format', 'taxonomy:wp_template_part_area', 'taxonomy:wp_theme' ),
+		'post'        => array( 'post_type:page', 'post_type:post', 'post_type:wp_block', 'post_type:wp_font_face', 'post_type:wp_font_family', 'post_type:wp_global_styles', 'post_type:wp_navigation', 'post_type:wp_template', 'post_type:wp_template_part', 'taxonomy:post_format', 'taxonomy:wp_template_part_area', 'taxonomy:wp_theme' ),
 		'attachment'  => array( 'files:attachment', 'post_type:attachment' ),
 		'term'        => array( 'taxonomy:category', 'taxonomy:post_tag', 'taxonomy:wp_pattern_category' ),
 		'menu'        => array( 'post_type:nav_menu_item', 'taxonomy:nav_menu', 'theme_mod:nav_menu_locations' ),
@@ -127,6 +127,7 @@ final class SyncKindsTest extends TestCase {
 		// languages, uploads), a kind of its own beside code (L1), which Pro
 		// holds.
 		'file'        => array( 'part:language:files', 'part:mu_plugin:files', 'part:upload:files' ),
+		'font'        => array( 'part:font:files' ),
 	);
 
 	protected function setUp(): void {
@@ -169,8 +170,8 @@ final class SyncKindsTest extends TestCase {
 			'post_type:wp_template_part'     => array( 'post_type', 'wp_template_part', 'z8', 'post', null ),
 			'post_type:wp_global_styles'     => array( 'post_type', 'wp_global_styles', 'z8', 'post', null ),
 			'post_type:wp_navigation'        => array( 'post_type', 'wp_navigation', 'z8', 'post', null ),
-			'post_type:wp_font_family'       => array( 'post_type', 'wp_font_family', 'locked', null, 'Z8b' ),
-			'post_type:wp_font_face'         => array( 'post_type', 'wp_font_face', 'locked', null, 'Z8b' ),
+			'post_type:wp_font_family'       => array( 'post_type', 'wp_font_family', 'z8', 'post', null ),
+			'post_type:wp_font_face'         => array( 'post_type', 'wp_font_face', 'z8', 'post', null ),
 			'post_type:*'                    => array( 'post_type', 'product', 'locked', null, 'Z8d' ),
 			// The taxonomies of WordPress 7.1.3.
 			'taxonomy:category'              => array( 'taxonomy', 'category', 'z8', 'term', null ),
@@ -209,7 +210,7 @@ final class SyncKindsTest extends TestCase {
 			'part:theme_choice:activation'   => array( 'part', 'theme_choice:activation', 'z8', 'theme_choice', null ),
 			'part:mu_plugin:files'           => array( 'part', 'mu_plugin:files', 'z8', 'file', null ),
 			'part:language:files'            => array( 'part', 'language:files', 'z8', 'file', null ),
-			'part:font:files'                => array( 'part', 'font:files', 'locked', null, 'Z8b' ),
+			'part:font:files'                => array( 'part', 'font:files', 'z8', 'font', null ),
 			'part:upload:files'              => array( 'part', 'upload:files', 'z8', 'file', null ),
 			'part:*'                         => array( 'part', 'theme:activation', 'locked', null, 'Z8b' ),
 			'core:*'                         => array( 'core', 'files', 'locked', null, 'Z8' ),
@@ -544,8 +545,8 @@ final class SyncKindsTest extends TestCase {
 	 * own. The kind code keeps exactly its two parts, so the engine code of
 	 * a Pro of branch 6, which claims those two, still registers; the parts
 	 * of must-use files, language files and files of the uploads belong to
-	 * the kind file, never to code; the files of the font library stay
-	 * locked (branch 8).
+	 * the kind file, never to code; the files of the font library are the
+	 * kind font of branch 8 (SyncFontKindTest, T8-P1-8).
 	 *
 	 * Sonst: with a new Free a Pro of branch 6 no longer registers its code,
 	 * and no plugin is swapped any more.
@@ -571,10 +572,10 @@ final class SyncKindsTest extends TestCase {
 			self::assertSame( $code, $answer->get_error_data()['owned'], $part );
 		}
 
-		// The files of the font library: locked until their stage, no part
+		// The files of the font library: the kind font (Z8b branch 8), no part
 		// of the kind file.
 		$font = AB_MCP_Sync_Kinds::part( 'font:files' );
-		self::assertSame( array( 'part:font:files', 'locked', null, 'Z8b' ), array( $font['key'], $font['status'], $font['kind'], $font['stage'] ) );
+		self::assertSame( array( 'part:font:files', 'z8', 'font', null ), array( $font['key'], $font['status'], $font['kind'], $font['stage'] ) );
 		$answer = AB_MCP_Sync_Kinds::register( new FakeSyncKind( 'file', 2, array_merge( $files, array( 'part:font:files' ) ) ) );
 		self::assertInstanceOf( WP_Error::class, $answer );
 		self::assertSame( 'ab_mcp_sync_kind_responsibility', $answer->get_error_code() );

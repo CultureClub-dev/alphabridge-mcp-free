@@ -71,18 +71,12 @@ final class AB_MCP_Sync_Kinds {
 		'post_type:wp_template_part'    => array( 'kind' => 'post', 'art' => 'A10' ),
 		'post_type:wp_global_styles'    => array( 'kind' => 'post', 'art' => 'A10' ),
 		'post_type:wp_navigation'       => array( 'kind' => 'post', 'art' => 'A6' ),
-		'post_type:wp_font_family'      => array(
-			'kind'   => null,
-			'art'    => 'A20',
-			'stage'  => 'Z8b',
-			'reason' => 'A font of the font library comes with its files under uploads/fonts, which are not attachments.',
-		),
-		'post_type:wp_font_face'        => array(
-			'kind'   => null,
-			'art'    => 'A20',
-			'stage'  => 'Z8b',
-			'reason' => 'A font of the font library comes with its files under uploads/fonts, which are not attachments.',
-		),
+		// The fonts of the font library (Z8b branch 8, E14): posts of the kind
+		// post without a stage, so only a writer registered for their types
+		// writes them (in Pro, after its files came in a run of the code);
+		// without one they are locked as every type without a writer.
+		'post_type:wp_font_family'      => array( 'kind' => 'post', 'art' => 'A20' ),
+		'post_type:wp_font_face'        => array( 'kind' => 'post', 'art' => 'A20' ),
 		'post_type:*'                   => array(
 			'kind'   => null,
 			'art'    => 'A1',
@@ -189,12 +183,10 @@ final class AB_MCP_Sync_Kinds {
 		'part:theme_choice:activation'  => array( 'kind' => 'theme_choice', 'art' => 'A9' ),
 		'part:mu_plugin:files'          => array( 'kind' => 'file', 'art' => 'A21' ),
 		'part:language:files'           => array( 'kind' => 'file', 'art' => 'A21' ),
-		'part:font:files'               => array(
-			'kind'   => null,
-			'art'    => 'A20',
-			'stage'  => 'Z8b',
-			'reason' => 'A file of the font library comes with the fonts of the font library.',
-		),
+		// The files of the font library (Z8b branch 8): a kind of their own,
+		// not a fourth part of file, which a Pro of branch 7 registers with
+		// its three.
+		'part:font:files'               => array( 'kind' => 'font', 'art' => 'A20' ),
 		'part:upload:files'             => array( 'kind' => 'file', 'art' => 'A22' ),
 		'part:*'                        => array(
 			'kind'   => null,

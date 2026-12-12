@@ -30,7 +30,7 @@
  * (a name a credential holds, by its SHA-256 only). Any other unit with an
  * active pair is not proposed again. Proposed are plugin, theme,
  * theme_choice and, since Z8b branch 7, mu_plugin, language and upload; the
- * fonts get their pairs with their branch.
+ * font files since their branch (Z8b branch 8).
  *
  * Each entry keeps the lines of both sides (lines, never shown), from which
  * the confirmation sets the bases (AB_MCP_Sync_Pairs::set_unit_base()), and
@@ -56,9 +56,10 @@ final class AB_MCP_Sync_Unit_Proposal {
 	 * The kinds of units a proposal pairs (Z8b branch 2b), with the files of
 	 * the site (Z8b branch 7, Fable 5: a must-use file or folder, a language
 	 * file, a file of the uploads, each with the base of its part files), so
-	 * that a file changed or removed on staging is offered, not only made.
+	 * that a file changed or removed on staging is offered, not only made;
+	 * a font file as well (Z8b branch 8).
 	 */
-	const KINDS = array( 'plugin', 'theme', 'theme_choice', 'mu_plugin', 'language', 'upload' );
+	const KINDS = array( 'plugin', 'theme', 'theme_choice', 'mu_plugin', 'language', 'upload', 'font' );
 
 	/** Paths of an entry shown at most per list. */
 	const PATHS = 10;

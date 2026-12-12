@@ -1,4 +1,4 @@
-# Grenzen: Dateien der Site (Z8b, Zweig 7)
+# Grenzen: Dateien der Site (Z8b, Zweig 7 und 8)
 
 Benannte Grenzen des Abgleichs der Dateien der Site (Must-use-Dateien, Sprachdateien, Dateien der Uploads), angelegt
 mit der zweiten Behebung des Free-Teils von Zweig 7 (`heikel/z8b-dateien`) nach dem Muster von
@@ -46,3 +46,27 @@ die dauerhafte Angabe), Quelle, «trifft Normalfall» und Begründung.
   Lücke schlösse.
 - **Trifft Normalfall:** nein. Das Fenster ist eng (zwischen zwei Systemaufrufen desselben Lesens), und den Ordner zu
   tauschen braucht Schreibrecht auf die Dateien der Site; wer es hat, kann die Datei selbst ändern.
+
+### G-8-1 Die Prüfung einer Schriftdatei belegt einen Schriftkopf, nicht, dass nichts anderes in der Datei steckt
+
+- **Fundstelle:** `AB_MCP_Sync_File_Kind::font()` (`includes/sync/class-sync-file-kind.php:177`), `FONT_SIGNATURES`
+  (:76); der Sperrgrund `font:file_type` in `CODE_LOCKS`.
+- **Quelle:** Plan E14 «Dateitypen» (Grenze, benannt); Zweig 8, P1 (`heikel/z8b-schriften`).
+- **Was:** Eine Schriftdatei geht nur mit einer der vier Endungen (`otf`, `ttf`, `woff`, `woff2`), ohne PHP-Teil im
+  Namen, mit dem Typ nach Inhalt, den die Prüfung des Kerns findet, und mit der Signatur ihres Formats in den ersten vier
+  Bytes. Was nach dem Kopf in der Datei steht, prüft niemand: Eine Datei mit gültigem Schriftkopf kann weitere Bytes
+  tragen, auch Text in der Form von Code.
+- **Trifft Normalfall:** nein. Dass solche Bytes nicht als Code laufen, sichert die Endung (Punkt 1 von E14): Der
+  Webserver führt `.woff2` und die anderen drei nicht aus, wie bei jedem Schrift-Upload des Kerns in die Schriftbibliothek.
+
+### G-8-2 Schriftbytes nur nach Signatur: Länge und Tabellenverzeichnis werden nicht geprüft
+
+- **Fundstelle:** `AB_MCP_Sync_File_Kind::font()` (`includes/sync/class-sync-file-kind.php:177`), `FONT_SIGNATURES`
+  (:76).
+- **Quelle:** Festlegung der Lead zu Zweig 8 (plan-8-pro.md, Abschnitt 3 Punkt 2) gegen E14 Punkt 3.
+- **Was:** Geprüft wird die Signatur (wOF2, wOFF, OTTO, 0x00010000 oder «true») passend zur Endung. Nicht geprüft
+  werden das Feld `length` von WOFF und WOFF2 gegen die Dateigrösse, `numTables` und das Tabellenverzeichnis von OTF und
+  TTF (Lage jedes Eintrags in der Datei). Eine beschädigte oder abgeschnittene Schrift mit richtiger Signatur geht
+  durch.
+- **Trifft Normalfall:** nein. Sie fällt live aus wie auf Staging (der Browser verwirft die Schrift und nimmt die
+  Ersatzschrift); kein Datenverlust, kein Code: Endung und Prüfung des Kerns bleiben.

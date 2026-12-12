@@ -190,6 +190,13 @@ final class AB_MCP_Sync_Decision {
 	 */
 	const FILES = AB_MCP_Sync_File_Kind::KINDS;
 
+	/**
+	 * Said in the entry of a font file a run of the code takes over or makes
+	 * (Z8b branch 8; Z30: the code and the contents never in one run): the
+	 * order of the two runs.
+	 */
+	const FONT_ORDER = 'A font file comes in a run of the code of its own; its font family and faces come after it: once that run is done, make a new report (wp_site_diff) and take them over in a run of the contents.';
+
 	/** The results of a unit of FILES at which its name is asked against the type rule: where a takeover would write, or the sides differ. */
 	const FILE_RULED = array( 'differs', 'only_staging', 'changed_on_staging', 'conflict', 'open', 'deleted_on_staging' );
 
@@ -1395,7 +1402,7 @@ final class AB_MCP_Sync_Decision {
 				$entry['action'] = null === $s ? 'keep' : self::unit_new( $kind );
 			}
 			if ( 'locked' === $entry['action'] && null !== $lock ) {
-				$locks[] = $lock;
+				$locks[] = self::gone_lock( $kind, $lock );
 			}
 			// A file of an attachment on the other side, or maybe (its walk
 			// leaves those out): never made nor removed, locked with its way
@@ -1549,7 +1556,9 @@ final class AB_MCP_Sync_Decision {
 	 * made whose every part is unchanged here since its base (TABLE, row 3):
 	 * removed here as well where it is a plugin or theme (SWAPPED; Z8b branch
 	 * 6) or a file of the site (FILES; Z8b branch 7), else locked with the
-	 * lock of its kind. Never for a unit only this
+	 * lock of its kind. A font file never (Z8b branch 8): a face of this
+	 * site may still name it, locked with font:no_remove (its caller). Never
+	 * for a unit only this
 	 * site has without that pair (only_live, kept; G2), nor for one whose
 	 * files a person kept apart (kept; its caller).
 	 *
@@ -1557,7 +1566,24 @@ final class AB_MCP_Sync_Decision {
 	 * @return string remove or locked.
 	 */
 	private static function unit_gone( $kind ) {
+		if ( 'font' === $kind ) {
+			return 'locked';
+		}
 		return in_array( $kind, self::SWAPPED, true ) || in_array( $kind, self::FILES, true ) ? 'remove' : 'locked';
+	}
+
+	/**
+	 * The lock of a unit on one side only that the report locks (unit_item()):
+	 * a font file there is one removed on staging (unit_gone(); one only on
+	 * staging is made, unit_new()), locked with font:no_remove and its way
+	 * (Z8b branch 8); any other unit with the lock of its kind.
+	 *
+	 * @param string $kind A kind of UNIT_KINDS.
+	 * @param array  $lock The lock of the kind (AB_MCP_Sync_Env::LOCKS).
+	 * @return array
+	 */
+	private static function gone_lock( $kind, array $lock ) {
+		return 'font' === $kind ? self::code_lock( 'font:no_remove' ) : $lock;
 	}
 
 	/**
@@ -1636,6 +1662,9 @@ final class AB_MCP_Sync_Decision {
 		}
 		if ( 'locked' === $entry['action'] ) {
 			$words .= ' Nothing of it is taken over in this version.';
+		}
+		if ( 'font' === $entry['subtype'] && in_array( $entry['action'], array( 'create', 'take_over' ), true ) ) {
+			$words .= ' ' . self::FONT_ORDER;
 		}
 		if ( null !== $held ) {
 			$words .= sprintf( ' Its name holds a credential by the rules of a site (held: %s), so it is shown by its SHA-256 only.', $held );

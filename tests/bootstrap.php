@@ -562,6 +562,20 @@ function wp_check_filetype_and_ext( $file, $filename, $mimes = null ) {
 	return compact( 'ext', 'type', 'proper_filename' );
 }
 
+/** As WordPress 7.1.3 (wp-includes/fonts/class-wp-font-utils.php): the types of the fonts the font library uploads. */
+if ( ! class_exists( 'WP_Font_Utils', false ) ) {
+	final class WP_Font_Utils {
+		public static function get_allowed_font_mime_types() {
+			return array(
+				'otf'   => 'application/vnd.ms-opentype',
+				'ttf'   => 'font/sfnt',
+				'woff'  => 'font/woff',
+				'woff2' => 'font/woff2',
+			);
+		}
+	}
+}
+
 function is_multisite() {
 	return (bool) $GLOBALS['ab_test_multisite'];
 }

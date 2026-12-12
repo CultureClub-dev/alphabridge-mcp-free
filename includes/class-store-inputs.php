@@ -116,13 +116,13 @@ final class AB_MCP_Store_Inputs {
 	/**
 	 * The kind of a unit of code a run takes over: a plugin and a theme (the
 	 * swap, Z8b branch 5), and of Z8b branch 7 a must-use file or folder, a
-	 * language file and a file of the uploads.
+	 * language file and a file of the uploads; of Z8b branch 8 a font file.
 	 */
 	const UNIT_KIND = array(
 		'type'      => 'string',
 		'empty'     => false,
 		'max_bytes' => null,
-		'in'        => array( 'plugin', 'theme', 'mu_plugin', 'language', 'upload' ),
+		'in'        => array( 'plugin', 'theme', 'mu_plugin', 'language', 'upload', 'font' ),
 	);
 
 	/**

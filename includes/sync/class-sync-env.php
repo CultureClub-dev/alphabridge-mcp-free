@@ -497,6 +497,20 @@ final class AB_MCP_Sync_Env {
 			'stage'  => 'Z8',
 			'reason' => 'In the folder of the languages only the language files of WordPress are taken over: .mo, .po, .json and .l10n.php (this one only by its number in accept, as WordPress runs it). Any other file there, above all a PHP file (WordPress loads languages/<locale>.php on every request), is never taken over: copy it by hand (SFTP) if it is needed on this site, then make a new report.',
 		),
+		// The type rule of the font files and their removal (Z8b branch 8;
+		// AB_MCP_Sync_File_Kind::admit(), AB_MCP_Sync_Decision::unit_gone()).
+		'font:file_type' => array(
+			'stage'  => 'Z8',
+			'reason' => 'A font file is taken over only where it is of one of the four types WordPress lets the font library upload (otf, ttf, woff, woff2), by its name and by its content: one name without a folder, no part of it an extension PHP runs, no file of the server, its content of the type of its name, and its first bytes the signature of that format. Check the file on the staging site; where it is a font, install it here by hand in the font library (Appearance → Editor → Styles → Typography), then make a new report.',
+		),
+		'font:no_fileinfo' => array(
+			'stage'  => 'Z8',
+			'reason' => 'This site cannot read the type of a file by its content (the PHP extension fileinfo is not loaded), and without it the check of WordPress reads only the name, so no font file is taken over here. Ask the host to activate the PHP extension fileinfo, or install the font here by hand in the font library (Appearance → Editor → Styles → Typography), then make a new report.',
+		),
+		'font:no_remove' => array(
+			'stage'  => 'Z8',
+			'reason' => 'A font file removed on the staging site is never removed here: a font face of this site may still name it, and its font would go. Where the font is no longer wanted here, remove it by hand in the font library of this site (Appearance → Editor → Styles → Typography), then make a new report.',
+		),
 		// A file of the uploads that is, or may be, a file of an attachment
 		// on one site (Z8b branch 7, M2; compare()).
 		'files:media_file' => array(
