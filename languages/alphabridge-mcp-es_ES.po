@@ -10298,3 +10298,427 @@ msgstr "Sus instrucciones (WIEDERHERSTELLEN.txt en la carpeta marks del almacén
 #, php-format
 msgid "The way back of run %1$d is confirmed and not closed, so it goes on as the run says: %2$s Where it cannot go on, put the old state back by hand with the instruction %3$s, in a shell on the server."
 msgstr "La vuelta atrás de la ejecución %1$d está confirmada y no cerrada, así que continúa como dice la ejecución: %2$s Donde no pueda continuar, restaura a mano el estado anterior con las instrucciones %3$s, en una shell en el servidor."
+
+msgid "The answer of api.wordpress.org holds an entry that is no path with its md5. Try again later: make the report again (wp_site_diff)."
+msgstr "La respuesta de api.wordpress.org contiene un elemento que no es una ruta con su md5. Vuelve a intentarlo más tarde: haz de nuevo el informe (wp_site_diff)."
+
+msgid "The answer of api.wordpress.org holds no checksums. Try again later: make the report again (wp_site_diff)."
+msgstr "La respuesta de api.wordpress.org no contiene sumas de comprobación. Vuelve a intentarlo más tarde: haz de nuevo el informe (wp_site_diff)."
+
+msgid "api.wordpress.org did not answer with the checksums. Try again later: make the report again (wp_site_diff)."
+msgstr "api.wordpress.org no ha respondido con las sumas de comprobación. Vuelve a intentarlo más tarde: haz de nuevo el informe (wp_site_diff)."
+
+msgid "api.wordpress.org knows no checksums of this version and language. Update WordPress to a released version (wp_update_core), then make the report again (wp_site_diff)."
+msgstr "api.wordpress.org no conoce sumas de comprobación de esta versión e idioma. Actualiza WordPress a una versión publicada (wp_update_core) y después haz de nuevo el informe (wp_site_diff)."
+
+msgid "api.wordpress.org was not reached. Check that the host lets this site ask api.wordpress.org over https, then make the report again (wp_site_diff)."
+msgstr "No se ha podido contactar con api.wordpress.org. Comprueba que el alojamiento permite a este sitio consultar api.wordpress.org por https y después haz de nuevo el informe (wp_site_diff)."
+
+#, php-format
+msgid "Only the step that wrote and checked the part %1$s of a pair of kind %2$s moves its bases on: the kind responsible for it by AB_MCP_Sync_Kinds::OWNERSHIP, registered as such. Nothing was written. Pass the kind registered for the part, and call again."
+msgstr "Solo el paso que escribió y comprobó la parte %1$s de un par de tipo %2$s hace avanzar sus bases: el tipo responsable de ella según AB_MCP_Sync_Kinds::OWNERSHIP, registrado como tal. No se ha escrito nada. Indica el tipo registrado para la parte y vuelve a llamar."
+
+msgid "The field base_extra of the pair is not stored JSON of a pair."
+msgstr "El campo base_extra del par no es JSON guardado de un par."
+
+#, php-format
+msgid "The pair of kind %2$s has no part %1$s whose bases could be moved on: a unit takes new bases part by part (files, activation), an object of the takeover without a part. Nothing was written. Pass a part of the pair (AB_MCP_Sync_Pairs::PARTS), or none for an object, and call again."
+msgstr "El par de tipo %2$s no tiene ninguna parte %1$s cuyas bases puedan avanzar: una unidad recibe bases nuevas parte por parte (archivos, activación), un objeto del traspaso sin parte. No se ha escrito nada. Indica una parte del par (AB_MCP_Sync_Pairs::PARTS), o ninguna para un objeto, y vuelve a llamar."
+
+msgid "A base with the origin push is set only for a unit a step of a run made on this site, without a pair before, once the step wrote and checked its files."
+msgstr "Una base con el origen push solo se fija para una unidad que un paso de una ejecución creó en este sitio, sin un par antes, una vez que el paso escribió y comprobó sus archivos."
+
+msgid "Each side needs its line of the environment, of this unit by its name: a unit on one side only gets no pair, and no base is made up for the side it is missing on."
+msgstr "Cada lado necesita su línea del entorno, de esta unidad por su nombre: una unidad que está en un solo lado no recibe un par, y no se inventa ninguna base para el lado en el que falta."
+
+msgid "Nothing was written. Check the operation against AB_MCP_Sync_Pairs::set_unit_base() (or confirm the unit anew through wp_site_pairs) and call again."
+msgstr "No se ha escrito nada. Comprueba la operación frente a AB_MCP_Sync_Pairs::set_unit_base() (o confirma de nuevo la unidad mediante wp_site_pairs) y vuelve a llamar."
+
+#, php-format
+msgid "Pair %d is not the pair of this unit (another source, kind or name)."
+msgstr "El par %d no es el par de esta unidad (otro origen, tipo o nombre)."
+
+msgid "The base of a unit is set only with what confirms it: the confirmation of a person with the token of wp_site_pairs that holds this very operation, or the step of a run that made the unit on this site."
+msgstr "La base de una unidad solo se fija con lo que la confirma: la confirmación de una persona con el token de wp_site_pairs que contiene exactamente esta operación, o el paso de una ejecución que creó la unidad en este sitio."
+
+msgid "The bases of the pair of a unit (a plugin, a theme, the theme that runs, …) are set only by set_unit_base(): part by part from the lines of both sides read whole, with the confirmation of a person (wp_site_pairs confirm) or as a step of a run wrote and checked them. Nothing was written."
+msgstr "Las bases del par de una unidad (un plugin, un tema, el tema activo, …) solo las fija set_unit_base(): parte por parte a partir de las líneas de ambos lados leídas por completo, con la confirmación de una persona (wp_site_pairs confirm) o cuando un paso de una ejecución las escribió y comprobó. No se ha escrito nada."
+
+msgid "The name of this unit cannot be held by a pair (longer than 191 characters, a control character, not UTF-8, or named by its SHA-256 only, because a credential holds it or it is no text a line holds), so it gets no pair. Take it over by hand, or rename it on both sites."
+msgstr "El nombre de esta unidad no puede figurar en un par (más de 191 caracteres, un carácter de control, no UTF-8, o indicado solo por su SHA-256 porque contiene una credencial o no es un texto que contenga una línea), así que no recibe un par. Traspásala a mano o cámbiale el nombre en ambos sitios."
+
+#, php-format
+msgid "The part %s is not read whole on both sides (its manifest not read to its end, a lock, a name held, AlphaBridge itself, or which main files run or which theme runs not read), so it takes no base."
+msgstr "La parte %s no está leída por completo en ambos lados (su manifiesto no se leyó hasta el final, un bloqueo, un nombre retenido, el propio AlphaBridge, o no se leyó qué archivos principales se ejecutan o qué tema está activo), así que no recibe una base."
+
+#, php-format
+msgid "The values of the part %s are not the ones the lines of both sides give in its mode: the confirmation binds them."
+msgstr "Los valores de la parte %s no son los que dan las líneas de ambos lados en su modo: la confirmación los vincula."
+
+#, php-format
+msgid "There is no unit of the kind %s: set_unit_base() sets the bases of the pairs of units only (a plugin, a theme, the theme that runs, and the further kinds of AB_MCP_Sync_Pairs::PARTS)."
+msgstr "No hay ninguna unidad del tipo %s: set_unit_base() solo fija las bases de los pares de unidades (un plugin, un tema, el tema activo y los demás tipos de AB_MCP_Sync_Pairs::PARTS)."
+
+#, php-format
+msgid "The part %1$s of this pair of kind %2$s has no base yet, so no step moves it on: its first base comes from a confirmation of a person (wp_site_pairs confirm with units). Nothing was written."
+msgstr "La parte %1$s de este par de tipo %2$s aún no tiene base, así que ningún paso la hace avanzar: su primera base viene de una confirmación de una persona (wp_site_pairs confirm con units). No se ha escrito nada."
+
+#, php-format
+msgid "A unit takes a base for one or more of its parts (%s), each once with its mode, and for no other part."
+msgstr "Una unidad recibe una base para una o varias de sus partes (%s), cada una una vez con su modo, y para ninguna otra parte."
+
+#, php-format
+msgid "The part %s has no mode of this origin: a person confirms equal, live_base or keep_apart, a step of a run sets written or live_after_write."
+msgstr "La parte %s no tiene ningún modo de este origen: una persona confirma equal, live_base o keep_apart, un paso de una ejecución fija written o live_after_write."
+
+msgid "The confirmation does not hold this operation as it is for this source (the unit, a part, its mode or its values differ from what the person confirmed), so no base is set."
+msgstr "La confirmación no contiene esta operación tal como es para este origen (la unidad, una parte, su modo o sus valores difieren de lo que la persona confirmó), así que no se fija ninguna base."
+
+#, php-format
+msgid "The part %1$s does not fit the mode %2$s: equal is for a part that is the same on both sides now, live_base and keep_apart for one that differs, written for a part this site has as staging has it once the step wrote it."
+msgstr "La parte %1$s no encaja con el modo %2$s: equal es para una parte que ahora es igual en ambos lados, live_base y keep_apart para una que difiere, written para una parte que este sitio tiene como la tiene staging una vez que el paso la escribió."
+
+#, php-format
+msgid "The journal of the step does not hold the part %s of this unit of this source as the operation names it (written and checked, or left as this site has it after the write, with this hash), so no base is set."
+msgstr "El registro del paso no contiene la parte %s de esta unidad de este origen tal como la nombra la operación (escrita y comprobada, o dejada como la tiene este sitio después de la escritura, con este hash), así que no se fija ninguna base."
+
+#, php-format
+msgid "Pair %1$d is %2$s: only an active or unclear pair or a rest is aligned anew."
+msgstr "El par %1$d está %2$s: solo un par activo o incierto o un residual se ajusta de nuevo."
+
+msgid "The pair of a unit goes back only to the state its journal names as the one before the step of this pair (the run and the step that wrote it), never to another snapshot of it."
+msgstr "El par de una unidad solo vuelve al estado que su registro nombra como el anterior al paso de este par (la ejecución y el paso que lo escribió), nunca a otra instantánea."
+
+msgid "Nothing was changed: confirm and discard run only right after the token of their preview was checked in the same call (wp_site_pairs with the same arguments and confirm_token)."
+msgstr "No se ha cambiado nada: confirm y discard solo se ejecutan justo después de comprobar el token de su vista previa en la misma llamada (wp_site_pairs con los mismos argumentos y confirm_token)."
+
+msgid "live_base: the state of this site of that part now, read whole, is the common base of both sides, so the difference counts as a change on staging. This does not prove that the two sites ever had this version in common, and which side changed it before can no longer be told from these bases. What this site holds in the folder of the plugin or theme belongs to this base: a takeover may put it into the backup with the old folder or replace it with what staging has, as an update in wp-admin does. A later change on this site still locks a takeover (code:live_changed), no older version replaces a newer one, and every other condition of a takeover holds."
+msgstr "live_base: el estado actual de esa parte en este sitio, leído por completo, es la base común de ambos lados, así que la diferencia cuenta como un cambio en staging. Esto no demuestra que los dos sitios hayan tenido nunca esta versión en común, y qué lado la cambió antes ya no se puede saber a partir de estas bases. Lo que este sitio tiene en la carpeta del plugin o del tema pertenece a esta base: un traspaso puede ponerlo en la copia de seguridad con la carpeta antigua o sustituirlo por lo que tiene staging, como hace una actualización en wp-admin. Un cambio posterior en este sitio sigue bloqueando un traspaso (code:live_changed), ninguna versión más antigua sustituye a una más reciente, y se mantiene cualquier otra condición de un traspaso."
+
+msgid "A unit (a plugin, a theme, the theme that runs) takes a base for each part chosen, from what the proposal read of both sites whole: equal where the part is the same on both sides, else the mode the person chose for it (live_base or keep_apart, see the effect of the unit). A part not chosen stays as it is (open: without a base where it has none; unchanged: the base it has). No file and no plugin changes."
+msgstr "Una unidad (un plugin, un tema, el tema activo) recibe una base para cada parte elegida, a partir de lo que la propuesta leyó por completo en ambos sitios: equal donde la parte es igual en ambos lados, si no, el modo que la persona eligió para ella (live_base o keep_apart, consulta el efecto de la unidad). Una parte no elegida se queda como está (abierta: sin base donde no la tiene; sin cambios: la base que tiene). No cambia ningún archivo ni ningún plugin."
+
+msgid "units is a list of entry, part and mode: for a part of a unit that differs, the mode a person chose for that part (live_base or keep_apart), each part of an entry once."
+msgstr "units es una lista de entry, part y mode: para una parte de una unidad que difiere, el modo que una persona eligió para esa parte (live_base o keep_apart), cada parte de un elemento una sola vez."
+
+#, php-format
+msgid "Entry %1$d has no part select confirms (its parts that differ: %2$s). Name in units the mode a person chose for a part that differs: live_base (the state of this site now is the base of both sides, so the difference is a change on staging) or keep_apart (the difference is kept as it is now; a later change counts again). A part not named stays as it is."
+msgstr "El elemento %1$d no tiene ninguna parte que select confirme (sus partes que difieren: %2$s). Indica en units el modo que una persona eligió para una parte que difiere: live_base (el estado actual de este sitio es la base de ambos lados, así que la diferencia es un cambio en staging) o keep_apart (la diferencia se mantiene como está ahora; un cambio posterior vuelve a contar). Una parte no indicada se queda como está."
+
+#, php-format
+msgid "Entry %d is no unit that can be paired, so it takes no mode in units."
+msgstr "El elemento %d no es una unidad que se pueda emparejar, así que no recibe ningún modo en units."
+
+#, php-format
+msgid "Entry %1$d: the mode %3$s does not fit the part %2$s. live_base and keep_apart are for a part of the unit that differs now; a part that is the same is confirmed by select."
+msgstr "Elemento %1$d: el modo %3$s no encaja con la parte %2$s. live_base y keep_apart son para una parte de la unidad que ahora difiere; una parte igual se confirma con select."
+
+#, php-format
+msgid "A unit whose parts differ (%s) is confirmed only by entry: select for the parts that are the same, units for the mode a person chose for a part that differs; a part not chosen stays as it is."
+msgstr "Una unidad cuyas partes difieren (%s) solo se confirma mediante su elemento: select para las partes iguales, units para el modo que una persona eligió para una parte que difiere; una parte no elegida se queda como está."
+
+msgid "keep_apart: the state of each side of that part now is its own base, so the difference as it is now is kept and not taken over: the report shows it as kept apart. A later change on either side counts again by the table of states (changed on staging, changed here, a conflict). To decide the part anew, confirm it again through wp_site_pairs (units); the other parts stay as they are."
+msgstr "keep_apart: el estado actual de cada lado de esa parte es su propia base, así que la diferencia tal como está ahora se mantiene y no se traspasa: el informe la muestra como mantenida separada. Un cambio posterior en cualquiera de los dos lados vuelve a contar según la tabla de estados (cambiada en staging, cambiada aquí, un conflicto). Para decidir de nuevo sobre la parte, confírmala otra vez mediante wp_site_pairs (units); las demás partes se quedan como están."
+
+msgid "A file of the uploads outside the file lists of attachments is taken over with the files of the site."
+msgstr "Un archivo de uploads fuera de las listas de archivos de los adjuntos se traspasa con los archivos del sitio."
+
+msgid "A language file is taken over with the files of the site."
+msgstr "Un archivo de idioma se traspasa con los archivos del sitio."
+
+msgid "A must-use file or folder is taken over with the files of the site."
+msgstr "Un archivo o carpeta must-use se traspasa con los archivos del sitio."
+
+msgid "A part of a unit that no kind of the code takes over in this version."
+msgstr "Una parte de una unidad que ningún tipo del código traspasa en esta versión."
+
+msgid "WordPress itself is never taken over: its files are compared with the checksums of api.wordpress.org, and it is installed anew at the host or in wp-admin."
+msgstr "WordPress en sí nunca se traspasa: sus archivos se comparan con las sumas de comprobación de api.wordpress.org, y se reinstala en el alojamiento o en wp-admin."
+
+msgid "A file of the font library is compared by its contents; it comes with the fonts of the font library."
+msgstr "Un archivo de la biblioteca de fuentes se compara por su contenido; llega con las fuentes de la biblioteca de fuentes."
+
+msgid "A file of the uploads outside the file lists of attachments is compared by its contents and taken over with the files of the site."
+msgstr "Un archivo de uploads fuera de las listas de archivos de los adjuntos se compara por su contenido y se traspasa con los archivos del sitio."
+
+msgid "A language file is compared by its contents and taken over with the files of the site."
+msgstr "Un archivo de idioma se compara por su contenido y se traspasa con los archivos del sitio."
+
+msgid "A must-use file or folder is compared by the contents of its files and taken over with the files of the site."
+msgstr "Un archivo o carpeta must-use se compara por el contenido de sus archivos y se traspasa con los archivos del sitio."
+
+msgid "A path only on this site is not in the version of the staging site: a takeover puts the old folder whole into the backup, so the path leaves its place and comes back only through the way back."
+msgstr "Una ruta que solo está en este sitio no está en la versión del sitio de staging: un traspaso pone la carpeta antigua entera en la copia de seguridad, así que la ruta deja su sitio y solo vuelve mediante la vuelta atrás."
+
+msgid "A plugin is code: its files are compared by their contents and whether it runs by its main files; it is taken over with the code of the site."
+msgstr "Un plugin es código: sus archivos se comparan por su contenido, y si se ejecuta, por sus archivos principales; se traspasa con el código del sitio."
+
+msgid "A theme is code: its files are compared by their contents; it is taken over with the code of the site."
+msgstr "Un tema es código: sus archivos se comparan por su contenido; se traspasa con el código del sitio."
+
+msgid "AlphaBridge itself is shown, never taken over: bring both sites to the same version of AlphaBridge (wp-admin, Plugins → Update), then make a new report."
+msgstr "El propio AlphaBridge se muestra, nunca se traspasa: lleva ambos sitios a la misma versión de AlphaBridge (wp-admin, Plugins → Actualizar) y después haz un informe nuevo."
+
+msgid "AlphaBridge itself, in another version on each side: shown by its version only, never taken over."
+msgstr "El propio AlphaBridge, en una versión distinta en cada lado: se muestra solo por su versión, nunca se traspasa."
+
+msgid "AlphaBridge itself, the same version on both sides: shown by its version only, never taken over."
+msgstr "El propio AlphaBridge, en la misma versión en ambos lados: se muestra solo por su versión, nunca se traspasa."
+
+msgid "Changed on both sides alike since the base of its pair: nothing to take over."
+msgstr "Cambiado igual en ambos lados desde la base de su par: nada que traspasar."
+
+msgid "Changed on both sides since the base of its pair, differently."
+msgstr "Cambiado en ambos lados desde la base de su par, de forma distinta."
+
+msgid "Changed on staging since the base of its pair, unchanged on this site."
+msgstr "Cambiado en staging desde la base de su par, sin cambios en este sitio."
+
+msgid "Changed on this site since the base of its pair, unchanged on staging: kept and shown."
+msgstr "Cambiado en este sitio desde la base de su par, sin cambios en staging: se mantiene y se muestra."
+
+msgid "Differs between the sides, and it has no pair: which side changed is not known until a person confirms a common base for its pair."
+msgstr "Difiere entre los lados y no tiene par: no se sabe qué lado cambió hasta que una persona confirme una base común para su par."
+
+msgid "Differs: core files of a site are not those api.wordpress.org gives for its version and language. WordPress itself is never taken over: install it anew at the host or in wp-admin (Dashboard → Updates → Re-install)."
+msgstr "Difiere: los archivos del núcleo de un sitio no son los que api.wordpress.org indica para su versión e idioma. WordPress en sí nunca se traspasa: reinstálalo en el alojamiento o en wp-admin (Escritorio → Actualizaciones → Reinstalar)."
+
+msgid "Each list of paths shows its first 100 here; the others follow, in their order, in the entries right after this one (result more_paths)."
+msgstr "Cada lista de rutas muestra aquí sus primeras 100; las demás siguen, en su orden, en los elementos justo después de este (resultado more_paths)."
+
+msgid "Equal on both sides: the core files of each site are those api.wordpress.org gives for its version and language."
+msgstr "Igual en ambos lados: los archivos del núcleo de cada sitio son los que api.wordpress.org indica para su versión e idioma."
+
+msgid "Equal on both sides: the same files by their contents, and for a plugin the same main files running."
+msgstr "Igual en ambos lados: los mismos archivos por su contenido y, en un plugin, los mismos archivos principales en ejecución."
+
+msgid "Further paths of the unit of the entry before: the list they belong to (only_staging, only_live or differs), the number of the first of them in that list, and up to 100 paths in their order."
+msgstr "Más rutas de la unidad del elemento anterior: la lista a la que pertenecen (only_staging, only_live o differs), el número de la primera de ellas en esa lista y hasta 100 rutas en su orden."
+
+#, php-format
+msgid "It could not be read whole on %1$s (%2$s)."
+msgstr "No se ha podido leer por completo en %1$s (%2$s)."
+
+msgid "It differs in its files and in which of its main files run."
+msgstr "Difiere en sus archivos y en cuáles de sus archivos principales se ejecutan."
+
+msgid "It differs in its files."
+msgstr "Difiere en sus archivos."
+
+msgid "It differs in which of its main files run, or in which theme runs."
+msgstr "Difiere en cuáles de sus archivos principales se ejecutan, o en qué tema está activo."
+
+#, php-format
+msgid "Its pair holds no base of the part %s."
+msgstr "Su par no contiene ninguna base de la parte %s."
+
+#, php-format
+msgid "Its pair is %s: a person confirms a new alignment first (wp_site_pairs)."
+msgstr "Su par está %s: una persona confirma primero un nuevo ajuste (wp_site_pairs)."
+
+msgid "Not compared: see why."
+msgstr "No comparado: consulta el motivo."
+
+msgid "Nothing of it is taken over in this version."
+msgstr "Nada de ello se traspasa en esta versión."
+
+msgid "Removed on staging since its pair was made, and changed on this site since its base: a conflict, kept on this site."
+msgstr "Eliminado en staging desde que se creó su par, y cambiado en este sitio desde su base: un conflicto, se mantiene en este sitio."
+
+msgid "Removed on staging since its pair was made."
+msgstr "Eliminado en staging desde que se creó su par."
+
+msgid "Removed on this site since its pair was made, and changed on staging since its base: a conflict, the removal holds here; nothing of staging is brought back in this version."
+msgstr "Eliminado en este sitio desde que se creó su par, y cambiado en staging desde su base: un conflicto, aquí vale la eliminación; nada de staging se recupera en esta versión."
+
+msgid "Removed on this site since its pair was made: nothing to do."
+msgstr "Eliminado en este sitio desde que se creó su par: nada que hacer."
+
+msgid "Shown only: the language is the option WPLANG, compared with the options; its files are compared under languages."
+msgstr "Solo se muestra: el idioma es la opción WPLANG, comparada con las opciones; sus archivos se comparan en languages."
+
+#, php-format
+msgid "The bases of its pair are of the version %1$s of the comparison data, this site reads %2$s."
+msgstr "Las bases de su par son de la versión %1$s de los datos de comparación, este sitio lee %2$s."
+
+#, php-format
+msgid "The core files could not be checked on the staging site (%s)."
+msgstr "No se han podido comprobar los archivos del núcleo en el sitio de staging (%s)."
+
+#, php-format
+msgid "The core files could not be checked on this site (%s)."
+msgstr "No se han podido comprobar los archivos del núcleo en este sitio (%s)."
+
+msgid "The files of the unit changed on this site since the base of its pair, and on the staging site as well: the files written on this site would leave their folder, so there is no choice «staging wins». Bring both sides to the same version (the same files), then make a new report. A plugin that keeps writing into its own folder (logs, caches, backups) changes again after every write: update it by hand in wp-admin (Plugins → Update) instead."
+msgstr "Los archivos de la unidad han cambiado en este sitio desde la base de su par, y también en el sitio de staging: los archivos escritos en este sitio saldrían de su carpeta, así que no hay la opción «gana staging». Lleva ambos lados a la misma versión (los mismos archivos) y después haz un informe nuevo. Un plugin que escribe continuamente en su propia carpeta (registros, cachés, copias de seguridad) vuelve a cambiar después de cada escritura: actualízalo en su lugar a mano en wp-admin (Plugins → Actualizar)."
+
+msgid "The folders at the top of uploads other than the year folders (outside the file lists of attachments) are counted and summed, their contents not compared; they are classified with the files of the site."
+msgstr "Las carpetas del nivel superior de uploads distintas de las carpetas de los años (fuera de las listas de archivos de los adjuntos) se cuentan y se suman sus bytes, su contenido no se compara; se clasifican con los archivos del sitio."
+
+msgid "The theme lies in a further root of themes (register_theme_directory()), not in the folder of the themes: it is never taken over. Take it over by hand."
+msgstr "El tema está en una raíz de temas adicional (register_theme_directory()), no en la carpeta de los temas: nunca se traspasa. Traspásalo a mano."
+
+msgid "The theme that runs could not be read on the staging site."
+msgstr "No se ha podido leer el tema activo en el sitio de staging."
+
+msgid "The theme that runs could not be read on this site."
+msgstr "No se ha podido leer el tema activo en este sitio."
+
+msgid "The unit holds on the staging site what no manifest holds (a folder .git, .svn or .hg, a symbolic link, or something that is no regular file): it is never taken over. Remove it on the staging site (or take the unit over by hand), then make a new report."
+msgstr "La unidad contiene en el sitio de staging lo que ningún manifiesto contiene (una carpeta .git, .svn o .hg, un enlace simbólico o algo que no es un archivo normal): nunca se traspasa. Elimínalo en el sitio de staging (o traspasa la unidad a mano) y después haz un informe nuevo."
+
+msgid "The unit holds on this site what no manifest holds (a folder .git, .svn or .hg, a symbolic link, or something that is no regular file): it is never taken over. Remove it on this site (or take the unit over by hand), then make a new report."
+msgstr "La unidad contiene en este sitio lo que ningún manifiesto contiene (una carpeta .git, .svn o .hg, un enlace simbólico o algo que no es un archivo normal): nunca se traspasa. Elimínalo en este sitio (o traspasa la unidad a mano) y después haz un informe nuevo."
+
+#, php-format
+msgid "The version of AlphaBridge itself could not be read on %s: it is not compared, and never taken over."
+msgstr "No se ha podido leer la versión del propio AlphaBridge en %s: no se compara, y nunca se traspasa."
+
+msgid "Unchanged on both sides since the bases of its pair, which differ: the sides differ now as they did then, kept so; nothing to take over."
+msgstr "Sin cambios en ambos lados desde las bases de su par, que difieren: los lados difieren ahora como entonces, y se mantienen así; nada que traspasar."
+
+#, php-format
+msgid "Whether it is on %1$s is not known: the folder it would lie in could not be read whole there (%2$s)."
+msgstr "No se sabe si está en %1$s: la carpeta en la que estaría no se ha podido leer allí por completo (%2$s)."
+
+msgid "Which main files run could not be read on the staging site."
+msgstr "No se ha podido leer en el sitio de staging qué archivos principales se ejecutan."
+
+msgid "Which main files run could not be read on this site."
+msgstr "No se ha podido leer en este sitio qué archivos principales se ejecutan."
+
+msgid "Which theme runs is a phase of the code: it is taken over with the code of the site."
+msgstr "Qué tema está activo es una fase del código: se traspasa con el código del sitio."
+
+msgid "WordPress itself is never taken over: where staging is newer, this site is updated first (wp_update_core)."
+msgstr "WordPress en sí nunca se traspasa: donde staging es más reciente, primero se actualiza este sitio (wp_update_core)."
+
+msgid "a file of it changed while it was read"
+msgstr "uno de sus archivos cambió mientras se leía"
+
+msgid "a folder or file of it could not be read"
+msgstr "una carpeta o un archivo suyo no se ha podido leer"
+
+msgid "api.wordpress.org knows no checksums of its version and language"
+msgstr "api.wordpress.org no conoce sumas de comprobación de su versión e idioma"
+
+msgid "api.wordpress.org was not reached"
+msgstr "no se ha podido contactar con api.wordpress.org"
+
+msgid "it could not be hashed within one call"
+msgstr "no se ha podido calcular su hash en una sola llamada"
+
+msgid "it holds more files and folders than one manifest holds"
+msgstr "contiene más archivos y carpetas de los que contiene un manifiesto"
+
+msgid "its files do not fit into one package"
+msgstr "sus archivos no caben en un solo paquete"
+
+msgid "its version of WordPress could not be read"
+msgstr "no se ha podido leer su versión de WordPress"
+
+msgid "the answer of api.wordpress.org held no checksums"
+msgstr "la respuesta de api.wordpress.org no contenía sumas de comprobación"
+
+msgid "the staging site"
+msgstr "el sitio de staging"
+
+msgid "the unit the call before stopped at (kept by its SHA-256 only) is gone since"
+msgstr "la unidad en la que se detuvo la llamada anterior (guardada solo por su SHA-256) ya no está"
+
+msgid "they could not all be checked within the time of one call; check them at the host (wp core verify-checksums), or make the report again (wp_site_diff)"
+msgstr "no se han podido comprobar todos dentro del tiempo de una llamada; compruébalos en el alojamiento (wp core verify-checksums) o haz de nuevo el informe (wp_site_diff)"
+
+msgid "this site"
+msgstr "este sitio"
+
+msgid "A name of this unit holds a credential by the rules of a site, so it is shown by its SHA-256 only and gets no pair. Take it over by hand, or rename it on both sites."
+msgstr "Un nombre de esta unidad contiene una credencial según las reglas de un sitio, así que se muestra solo por su SHA-256 y no recibe un par. Traspásala a mano o cámbiale el nombre en ambos sitios."
+
+msgid "A new alignment needs both sides of the unit read whole, each part of it. To end the pair, call wp_site_pairs with action=discard and its pair id."
+msgstr "Un nuevo ajuste necesita ambos lados de la unidad leídos por completo, cada una de sus partes. Para terminar el par, llama a wp_site_pairs con action=discard y el ID de su par."
+
+msgid "AlphaBridge itself is never paired: it is shown by its version only and never taken over."
+msgstr "El propio AlphaBridge nunca se empareja: se muestra solo por su versión y nunca se traspasa."
+
+msgid "It is locked by what it holds or where it lies (see locks), so it is not paired."
+msgstr "Está bloqueado por lo que contiene o por dónde está (consulta locks), así que no se empareja."
+
+msgid "The unit is on neither site any more. To end the pair, call wp_site_pairs with action=discard and its pair id."
+msgstr "La unidad ya no está en ninguno de los dos sitios. Para terminar el par, llama a wp_site_pairs con action=discard y el ID de su par."
+
+msgid "A part that differs is confirmed only with the mode a person chooses for it (wp_site_pairs action=confirm with units), part by part or together: live_base makes the state of this site of that part now the base of both sides, so the difference counts as a change on staging; keep_apart keeps the difference as it is now, and a later change counts again. A part not chosen stays as it is, without a base where it has none (unclear)."
+msgstr "Una parte que difiere solo se confirma con el modo que una persona elige para ella (wp_site_pairs action=confirm con units), parte por parte o juntas: live_base hace del estado actual de esa parte en este sitio la base de ambos lados, así que la diferencia cuenta como un cambio en staging; keep_apart mantiene la diferencia como está ahora, y un cambio posterior vuelve a contar. Una parte no elegida se queda como está, sin base donde no la tiene (incierta)."
+
+msgid "Each list of paths shows its first 10 here, with how many it holds; the report (wp_site_diff with environment) shows every path."
+msgstr "Cada lista de rutas muestra aquí sus primeras 10, con cuántas contiene; el informe (wp_site_diff con environment) muestra todas las rutas."
+
+msgid "A part of its pair has no base yet: which side changed it is not known until a person confirms that part (wp_site_pairs, units); nothing of it is taken over."
+msgstr "Una parte de su par aún no tiene base: no se sabe qué lado la cambió hasta que una persona confirme esa parte (wp_site_pairs, units); nada de ello se traspasa."
+
+msgid "A file of this proposal could not be written into the protected store, so nothing of it is kept as done. Call wp_site_pairs with action=propose and this proposal_id again; if it keeps failing, check the protected store on the page AlphaBridge → Staging."
+msgstr "No se ha podido escribir un archivo de esta propuesta en el almacén protegido, así que nada de ella se guarda como hecho. Llama de nuevo a wp_site_pairs con action=propose y este proposal_id; si sigue fallando, comprueba el almacén protegido en la página AlphaBridge → Staging."
+
+#, php-format
+msgid "The objects of this site are read; its environment (plugins, themes, the theme that runs) is read as far as one call reaches (%d part so far)."
+msgid_plural "The objects of this site are read; its environment (plugins, themes, the theme that runs) is read as far as one call reaches (%d parts so far)."
+msgstr[0] "Los objetos de este sitio están leídos; su entorno (plugins, temas, el tema activo) se lee hasta donde llega una llamada (%d parte hasta ahora)."
+msgstr[1] "Los objetos de este sitio están leídos; su entorno (plugins, temas, el tema activo) se lee hasta donde llega una llamada (%d partes hasta ahora)."
+
+#, php-format
+msgid "environment names the package_ids of the environment of the staging site this site took over completely (wp_site_export with purpose=env there, wp_site_import_chunk with purpose=env here), each once, at most %d, in the order of their series, and none of the packages of the inventory. Pass them to propose the pairs of plugins and themes as well, or leave environment out."
+msgstr "environment nombra los package_ids del entorno del sitio de staging que este sitio ha traspasado por completo (allí wp_site_export con purpose=env, aquí wp_site_import_chunk con purpose=env), cada uno una vez, como mucho %d, en el orden de su serie, y ninguno de los paquetes del inventario. Indícalos para proponer también los pares de plugins y temas, u omite environment."
+
+msgid "This site has no proposal of that id that can be read here: no id was passed or it is not one, a newer proposal of the same connection took its place, it was removed, it was never made whole, or it cannot be read here. Use a newer proposal from this connection if it is still valid here and covers the inventory and environment you need (starting another proposal on this connection replaces it). Review its entries before confirming a selection. Otherwise propose again: call wp_site_pairs with action=propose and the packages of an inventory of the staging site that this site has taken over and that is still good, and, if the proposal had an environment, the packages of an environment that is still good in environment. If the inventory or the environment has expired, make it anew there with wp_site_export (purpose=inventory, purpose=env) and take it over here with wp_site_import_chunk first."
+msgstr "Este sitio no tiene ninguna propuesta con ese ID que se pueda leer aquí: no se ha indicado ningún ID o no lo es, una propuesta más reciente de la misma conexión ha ocupado su lugar, se eliminó, nunca se completó o no se puede leer aquí. Usa una propuesta más reciente de esta conexión si sigue siendo válida aquí y cubre el inventario y el entorno que necesitas (iniciar otra propuesta en esta conexión la sustituye). Revisa sus elementos antes de confirmar una selección. Si no, vuelve a proponer: llama a wp_site_pairs con action=propose y los paquetes de un inventario del sitio de staging que este sitio ha traspasado y que sigue siendo válido y, si la propuesta tenía un entorno, los paquetes de un entorno que siga siendo válido en environment. Si el inventario o el entorno ha caducado, créalo de nuevo allí con wp_site_export (purpose=inventory, purpose=env) y traspásalo primero aquí con wp_site_import_chunk."
+
+msgid "This proposal expired: it holds as long as the packages it was made from (a day at most). Propose again: on the staging site export the inventory anew (wp_site_export with purpose=inventory), and the environment with purpose=env if the proposal had one; take each package over here (wp_site_import_chunk); then call wp_site_pairs with action=propose, the new packages and, if there are any, the new packages of the environment in environment."
+msgstr "Esta propuesta ha caducado: es válida mientras lo sean los paquetes a partir de los que se hizo (como mucho un día). Vuelve a proponer: en el sitio de staging exporta de nuevo el inventario (wp_site_export con purpose=inventory), y el entorno con purpose=env si la propuesta tenía uno; traspasa aquí cada paquete (wp_site_import_chunk); después llama a wp_site_pairs con action=propose, los paquetes nuevos y, si los hay, los paquetes nuevos del entorno en environment."
+
+msgid "This answer paired nothing."
+msgstr "Esta respuesta no ha emparejado nada."
+
+msgid "This site has no report of that id that can be read here: no id was passed or it is not one, a newer report of the same connection took its place, it was removed, it was never made whole, or it cannot be read here. Use a newer report from this connection if it is still valid here and covers the inventory and environment you need (starting another report on this connection replaces it). Otherwise make a report: call wp_site_diff with the packages of an inventory of the staging site that this site has taken over and that is still good, and, if the report had an environment, the packages of an environment that is still good in environment; if the inventory or the environment has expired, make it anew there with wp_site_export (purpose=inventory, purpose=env) and take it over here with wp_site_import_chunk first. While wp_site_diff answers done false, call it again with the report_id. When it answers done true, review the entries. If there are entries you can and want to select, call wp_site_push with action=plan, that report_id, your selection from that report and the packages required for that selection. Packages of objects and media taken over for an earlier report fit only a report with the same report_hash."
+msgstr "Este sitio no tiene ningún informe con ese ID que se pueda leer aquí: no se ha indicado ningún ID o no lo es, un informe más reciente de la misma conexión ha ocupado su lugar, se eliminó, nunca se completó o no se puede leer aquí. Usa un informe más reciente de esta conexión si sigue siendo válido aquí y cubre el inventario y el entorno que necesitas (iniciar otro informe en esta conexión lo sustituye). Si no, haz un informe: llama a wp_site_diff con los paquetes de un inventario del sitio de staging que este sitio ha traspasado y que sigue siendo válido y, si el informe tenía un entorno, los paquetes de un entorno que siga siendo válido en environment; si el inventario o el entorno ha caducado, créalo de nuevo allí con wp_site_export (purpose=inventory, purpose=env) y traspásalo primero aquí con wp_site_import_chunk. Mientras wp_site_diff responda done false, vuelve a llamarlo con el report_id. Cuando responda done true, revisa los elementos. Si hay elementos que puedes y quieres seleccionar, llama a wp_site_push con action=plan, ese report_id, tu selección de ese informe y los paquetes que requiere esa selección. Los paquetes de objetos y medios traspasados para un informe anterior solo sirven para un informe con el mismo report_hash."
+
+msgid "This report expired: it holds as long as the packages it was made from (a day at most). On the staging site export the inventory anew (wp_site_export with purpose=inventory), and the environment with purpose=env if the report had one; take each package over here (wp_site_import_chunk); then call wp_site_diff with the new packages and, if there are any, the new packages of the environment in environment. While wp_site_diff answers done false, call it again with the new report_id. When wp_site_diff answers done true, review the entries. If there are entries you can and want to select, call wp_site_push with action=plan, that report_id, your selection from that report and the packages required for that selection."
+msgstr "Este informe ha caducado: es válido mientras lo sean los paquetes a partir de los que se hizo (como mucho un día). En el sitio de staging exporta de nuevo el inventario (wp_site_export con purpose=inventory), y el entorno con purpose=env si el informe tenía uno; traspasa aquí cada paquete (wp_site_import_chunk); después llama a wp_site_diff con los paquetes nuevos y, si los hay, los paquetes nuevos del entorno en environment. Mientras wp_site_diff responda done false, vuelve a llamarlo con el nuevo report_id. Cuando wp_site_diff responda done true, revisa los elementos. Si hay elementos que puedes y quieres seleccionar, llama a wp_site_push con action=plan, ese report_id, tu selección de ese informe y los paquetes que requiere esa selección."
+
+msgid "The clock of this site gives no time (a whole number of seconds), so no package is signed or read: whether a package is still valid is decided by its time only. Try again; if it keeps failing, ask the host to check the clock of the server."
+msgstr "El reloj de este sitio no da una hora (un número entero de segundos), así que no se firma ni se lee ningún paquete: si un paquete sigue siendo válido se decide solo por su hora. Vuelve a intentarlo; si sigue fallando, pide al alojamiento que compruebe el reloj del servidor."
+
+msgid "A file of the uploads is taken over only where it is of a type this account may upload, by its name and by its content: no part of its name is an extension PHP runs (also x.php.jpg), it is no file of the server (.htaccess, .user.ini, web.config), and its type is one WordPress lets this account upload; unfiltered_upload lifts none of it. Code does not belong in the uploads: put it into a plugin or theme; copy any other file by hand (SFTP) if it is needed on this site, then make a new report."
+msgstr "Un archivo de uploads solo se traspasa si es de un tipo que esta cuenta puede subir, por su nombre y por su contenido: ninguna parte de su nombre es una extensión que PHP ejecuta (también x.php.jpg), no es un archivo del servidor (.htaccess, .user.ini, web.config), y su tipo es uno que WordPress permite subir a esta cuenta; unfiltered_upload no levanta nada de esto. El código no va en uploads: ponlo en un plugin o tema; copia a mano (SFTP) cualquier otro archivo si se necesita en este sitio y después haz un informe nuevo."
+
+msgid "In the folder of the languages only the language files of WordPress are taken over: .mo, .po, .json and .l10n.php (this one only by its number in accept, as WordPress runs it). Any other file there, above all a PHP file (WordPress loads languages/<locale>.php on every request), is never taken over: copy it by hand (SFTP) if it is needed on this site, then make a new report."
+msgstr "En la carpeta de idiomas solo se traspasan los archivos de idioma de WordPress: .mo, .po, .json y .l10n.php (este solo por su número en accept, ya que WordPress lo ejecuta). Cualquier otro archivo allí, sobre todo un archivo PHP (WordPress carga languages/<locale>.php en cada petición), nunca se traspasa: cópialo a mano (SFTP) si se necesita en este sitio y después haz un informe nuevo."
+
+msgid "The folders at the top of uploads other than the year folders (outside the file lists of attachments) are not classified: counted and summed, their contents not compared and never taken over, as they often hold the working data of a plugin (forms, caches, backups). Copy what is needed on this site by hand (SFTP), then make a new report."
+msgstr "Las carpetas del nivel superior de uploads distintas de las carpetas de los años (fuera de las listas de archivos de los adjuntos) no se clasifican: se cuentan y se suman sus bytes, su contenido no se compara y nunca se traspasa, ya que a menudo contienen los datos de trabajo de un plugin (formularios, cachés, copias de seguridad). Copia a mano (SFTP) lo que se necesite en este sitio y después haz un informe nuevo."
+
+msgid "The file is in the file list of an attachment on one site, or may be: the file lists of the attachments in its folder differ between the sites, were not read whole on one of them, or were not sent by the staging site. A file of an attachment comes with its attachment, so this file is neither made nor removed here. Take the attachments of that folder over first (their entries in this report), then make a new report; where the lists stay apart, copy or remove the file by hand (SFTP). The staging site sends its file lists only when asked: where both sites run AlphaBridge MCP 4.22.0 or later, export the environment on the staging site again with wp_site_export, purpose=env and attachment_lists=true, then make a new report with that package."
+msgstr "El archivo está en la lista de archivos de un adjunto en un sitio, o puede estarlo: las listas de archivos de los adjuntos de su carpeta difieren entre los sitios, no se leyeron por completo en uno de ellos o el sitio de staging no las envió. Un archivo de un adjunto llega con su adjunto, así que este archivo aquí ni se crea ni se elimina. Traspasa primero los adjuntos de esa carpeta (sus elementos en este informe) y después haz un informe nuevo; donde las listas sigan siendo distintas, copia o elimina el archivo a mano (SFTP). El sitio de staging solo envía sus listas de archivos cuando se le piden: donde ambos sitios usen AlphaBridge MCP 4.22.0 o posterior, exporta de nuevo el entorno en el sitio de staging con wp_site_export, purpose=env y attachment_lists=true, y después haz un informe nuevo con ese paquete."
+
+msgid "A font file is taken over only where it is of one of the four types WordPress lets the font library upload (otf, ttf, woff, woff2), by its name and by its content: one name without a folder, no part of it an extension PHP runs, no file of the server, its content of the type of its name, and its first bytes the signature of that format. Check the file on the staging site; where it is a font, install it here by hand in the font library (Appearance → Editor → Styles → Typography), then make a new report."
+msgstr "Un archivo de fuente solo se traspasa si es de uno de los cuatro tipos que WordPress permite subir a la biblioteca de fuentes (otf, ttf, woff, woff2), por su nombre y por su contenido: un nombre sin carpeta, ninguna parte de él una extensión que PHP ejecuta, ningún archivo del servidor, su contenido del tipo de su nombre y sus primeros bytes la firma de ese formato. Comprueba el archivo en el sitio de staging; si es una fuente, instálala aquí a mano en la biblioteca de fuentes (Apariencia → Editor → Estilos → Tipografía) y después haz un informe nuevo."
+
+msgid "This site cannot read the type of a file by its content (the PHP extension fileinfo is not loaded), and without it the check of WordPress reads only the name, so no font file is taken over here. Ask the host to activate the PHP extension fileinfo, or install the font here by hand in the font library (Appearance → Editor → Styles → Typography), then make a new report."
+msgstr "Este sitio no puede leer el tipo de un archivo por su contenido (la extensión PHP fileinfo no está cargada), y sin ella la comprobación de WordPress solo lee el nombre, así que aquí no se traspasa ningún archivo de fuente. Pide al alojamiento que active la extensión PHP fileinfo, o instala la fuente aquí a mano en la biblioteca de fuentes (Apariencia → Editor → Estilos → Tipografía), y después haz un informe nuevo."
+
+msgid "A font file removed on the staging site is never removed here: a font face of this site may still name it, and its font would go. Leave it here, or remove it by hand over SFTP once the font library of this site (Appearance → Editor → Styles → Typography) shows no font that uses it; delete no font face for it, as the font library deletes the files a face names with the face, also a file another face names. Then make a new report."
+msgstr "Un archivo de fuente eliminado en el sitio de staging nunca se elimina aquí: una variante de fuente de este sitio puede nombrarlo todavía, y su fuente desaparecería. Déjalo aquí, o elimínalo a mano por SFTP cuando la biblioteca de fuentes de este sitio (Apariencia → Editor → Estilos → Tipografía) ya no muestre ninguna fuente que lo use; no borres ninguna variante por ello, ya que la biblioteca de fuentes borra con una variante los archivos que esta nombra, también un archivo que nombra otra variante. Después haz un informe nuevo."
+
+msgid "A font file comes in a run of the code of its own; its font family and faces come after it: once that run is done, make a new report (wp_site_diff) and take them over in a run of the contents."
+msgstr "Un archivo de fuente llega en una ejecución propia del código; su familia de fuentes y sus variantes llegan después: cuando esa ejecución haya terminado, haz un informe nuevo (wp_site_diff) y traspásalas en una ejecución de los contenidos."
+
+msgid "A different file at the path on the live site would be replaced. It is replaced only where it is a plain file the file list of the attachment here names already (its old version goes into a backup first). Replace the file by hand in the media library of this site, then make a new report (wp_site_diff) and plan again."
+msgstr "Se sustituiría un archivo distinto en la ruta del sitio de producción. Solo se sustituye si es un archivo simple que la lista de archivos del adjunto ya nombra aquí (su versión antigua va antes a una copia de seguridad). Sustituye el archivo a mano en la biblioteca de medios de este sitio y después haz un informe nuevo (wp_site_diff) y planifica de nuevo."
+
+msgid "A file of the attachment's file list is not there. Upload the attachment anew by hand in the media library of the site that lacks the file, or check its folder in the uploads (SFTP), then make a new report."
+msgstr "Falta un archivo de la lista de archivos del adjunto. Sube de nuevo el adjunto a mano en la biblioteca de medios del sitio al que le falta el archivo, o comprueba su carpeta en uploads (SFTP), y después haz un informe nuevo."
+
+msgid "Code decides where the uploads lie (a filter on upload_dir or on the option upload_path, as offload plugins add, or a network of sites): the files are neither compared nor taken over. Use the media library of this site to upload the attachment by hand."
+msgstr "El código decide dónde está uploads (un filtro en upload_dir o en la opción upload_path, como los que añaden los plugins de descarga, o una red de sitios): los archivos ni se comparan ni se traspasan. Usa la biblioteca de medios de este sitio para subir el adjunto a mano."
+
+msgid "A path of the attachment's file list is not a plain relative path under the uploads, or a link or no regular file lies on the way. Check the folders of the uploads by hand (SFTP), or use the media library of this site to upload the attachment anew."
+msgstr "Una ruta de la lista de archivos del adjunto no es una ruta relativa simple bajo uploads, o en el camino hay un enlace o algo que no es un archivo normal. Comprueba a mano las carpetas de uploads (SFTP), o usa la biblioteca de medios de este sitio para subir de nuevo el adjunto."
