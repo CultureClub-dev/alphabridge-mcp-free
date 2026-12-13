@@ -539,8 +539,12 @@ Was sie liest, steht in der Klasse; hier, was sie nicht leistet und warum.
 
 ### Was verglichen heisst
 
-- «equal» oder «differs» nach Inhalt gibt es nur für Must-Use-Plugins und
-  Drop-ins (SHA-256 der Datei). Die Werte von Gruppe U (Versionen von PHP
+- Nach Inhalt verglichen werden die Einheiten (Plugins, Themes, Must-use-,
+  Sprach-, Schrift- und Upload-Dateien: Hash ihrer Dateiliste, Ergebnis
+  nach der Entscheidungstabelle, etwa «equal» oder «changed_on_staging»,
+  `AB_MCP_Sync_Decision::unit_item()`), die Drop-ins («equal» oder
+  «differs» nach dem SHA-256 der Datei) und die Kerndateien («equal» oder
+  «differs» gegen api.wordpress.org). Die Werte von Gruppe U (Versionen von PHP
   und Datenbank, Objekt-Cache, `.htaccess`-Block und Must-Use-Lader als
   SHA-256, Konstanten) und die Sprache zeigen beide Seiten: «same_value»,
   wo der Wert auf beiden gleich ist, sonst «differs» (Codex-Runde 1, B4).
@@ -548,10 +552,13 @@ Was sie liest, steht in der Klasse; hier, was sie nicht leistet und warum.
   Einstellungen des Hosters); der Bericht behauptet nur, was er gelesen hat,
   den Wert. «same_value» steht neben «counted» (gezählt, Inhalt nicht
   verglichen) und hat keine Etappe: diese Werte übernimmt keine Etappe,
-  sie ändert der Hoster. Plugins, Themes und WordPress mit gleicher Version, Tabellen
-  mit gleichen Zeilen und gleichem Schema, Wurzeln mit gleicher Zahl und
-  Grösse heissen «counted», mit `contents: not compared` und der Etappe des
-  Inhaltsvergleichs (Z8b für Dateien und Code, Z8d für Tabellen). Grund:
+  sie ändert der Hoster. Tabellen mit gleichen Zeilen und gleichem Schema
+  und die Wurzel der Uploads (ihre Ordner oben ausser den Jahresordnern) mit
+  gleicher Zahl und Grösse heissen «counted», mit `contents: not compared`
+  (Tabellen mit der Etappe Z8d, die Wurzel mit Z8: Weg von Hand). Plugins,
+  Themes, Must-use-, Sprach-, Schrift- und Upload-Dateien sind seit Z8b
+  Einheiten, ganz gelesen und nach Inhalt verglichen (`AB_MCP_Sync_Env`,
+  `UNITS`; Beschreibung von `wp_site_diff`, Z8b Zweig 11). Grund:
   gleiche Version oder Zahl sagt nichts über veränderte Dateien oder Zeilen
   (Befund R2-18). Eine abweichende Zahl oder Version heisst «differs»: sie
   belegt einen Unterschied.

@@ -4,8 +4,8 @@
  * gettext with the text domain (Z8b branch 3, Behebung 1, B4): every
  * message of a WP_Error in the files of the store is a gettext call, or
  * one of the texts the store had before branch 3, unchanged (OLD: the list
- * only shrinks; a text that is changed or new is translated, and waits in
- * tests/fixtures/translations-pending-z8b.php for text/z8b). Read from the
+ * only shrinks; a text that is changed or new is translated in the nine
+ * languages, which BundledTranslationsTest checks). Read from the
  * source, so a new message without gettext fails without a case of its
  * own. That each refusal names a way is AnswerWayTest's.
  *
