@@ -515,6 +515,20 @@ bleiben. Das Aufräumen eigener Dateien (GM-9-8 bis GM-9-13) bleibt in Pro.
   Ziel eine Datei `.ab-mcp-replace-<hex>` liegen; das Ziel selbst ist unverändert, das Journal nennt den Stand.
 - **Handweg:** die Datei über SFTP löschen.
 
+### GM-9-15 Ein vor dem Update übersprungener Rückwegschritt ersetzter Dateien heisst «Art nicht geschrieben»
+- **Was und wann:** Ein Rückweg, der über das Update offen blieb und einen Schritt schon übersprang, weil dessen
+  Dateien ersetzt waren und der Ersetzer hier fehlte (`unwritten.replaced`, Fassung mit `admit()`), nennt ihn im
+  Abschluss (`closed_note()`) mit dem Satz, diese Installation schreibe seine Art (attachment) nicht. Der Schritt
+  bleibt offen und ist jetzt planbar.
+- **Handweg:** den Rückweg neu planen (`wp_site_revert`); der Ersetzer nimmt die Dateien zurück.
+
+### GM-9-16 Die Meldungen des Ersetzers sind bis zum Textzweig englisch
+- **Was und wann:** Die 21 Meldungen des Ersetzers (mit U1 aus Pro gewandert) stehen in Free auf der Warteliste
+  (`tests/fixtures/translations-pending-z8b.php`) bis zum Textzweig; bis dahin englisch, auch für Kunden von
+  AlphaBridge Pro, dessen deutsche Sprachvarianten sie vorher übersetzten (etwa die fehlgeschlagene Sicherung, der
+  unvollständige Rückweg).
+- **Handweg:** keiner; die Wege in den Meldungen gelten. Übersetzt wird im Textzweig.
+
 ### GD-8-16 Rechte, die sich mitten im Rückweg ersetzter Mediendateien ändern, werden je Datei nicht erneut geprüft
 - **Fundstelle:** `class-sync-media-replace.php` (`back_one()`); der Schreiber fragt die Rechte der Gruppe einmal vor
   dem Ersetzer (`class-sync-attachment-writer.php`, `files_back()`).

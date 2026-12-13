@@ -17,6 +17,9 @@
  * - T9-U1-4: a run confirmed without the file in replaces (by a version
  *   that did not replace, its space not booked) replaces nothing: the check
  *   before the first write refuses it, with the way.
+ * - T9-U1-5: the token of a preview without the file in replaces (by a
+ *   version that did not replace) confirms no plan that replaces it: the
+ *   token is stale, no run begins, the way is a new preview.
  *
  * @package AlphaBridge_MCP
  */
@@ -25,8 +28,11 @@ declare( strict_types = 1 );
 
 namespace AlphaBridge\Tests\Integration;
 
+use AB_MCP_Confirm_Token;
 use AB_MCP_Protected_Store;
+use AB_MCP_Sync_Push;
 use AB_MCP_Sync_Run;
+use WP_Error;
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/support/trait-sync-media-helpers.php';
@@ -276,5 +282,38 @@ final class SyncMediaReplaceSeamTest extends TestCase {
 		self::assertSame( hash( 'sha256', $made['old'] ), self::uploads_of( 'a' )['2026/10/logo.jpg'] );
 		self::assertSame( array(), self::media_groups(), 'Nothing backed up.' );
 		self::assertSame( array(), $this->deletions );
+	}
+
+	/**
+	 * T9-U1-5 (Codex am Ende des Umbaus, MITTEL). Prüft: das Token einer
+	 *         Vorschau, die eine Fassung ohne Ersetzer gab (über den Zustand
+	 *         des Plans allein, wie state() ihn vor U1 gab: ohne replaces, ohne
+	 *         den gebuchten Platz der Datei), bestätigt den Plan dieser Fassung
+	 *         nicht, der die Datei ersetzt: ab_mcp_confirm_mismatch mit dem Weg
+	 *         zur neuen Vorschau, kein Lauf, die Dateien live bytegleich; ein
+	 *         Token über den Zustand, den diese Fassung bindet, bestätigt ihn.
+	 * Sonst: Nach dem Update gäbe eine alte Vorschau eine Ersetzung frei, die
+	 *        sie nicht zeigte.
+	 */
+	public function testATokenOfAPreviewWithoutTheFileInReplacesConfirmsNoPlanThatReplacesIt(): void {
+		self::bytes_changed();
+		$files   = self::uploads_of( 'a' );
+		$args    = self::planned( array( 'attachment:2026/10/logo.jpg' ) )['args'];
+		$preview = self::gated( 'wp_site_push', $args );
+		self::assertIsArray( $preview, is_wp_error( $preview ) ? $preview->get_error_message() : '' );
+		$named = array_merge( ...array_map( static fn( $s ) => $s['object']['replaces'] ?? array(), $preview['preview']['steps'] ) );
+		self::assertSame( array( '2026/10/logo.jpg' ), $named, 'The preview of this version names the file in replaces.' );
+		$plan = AB_MCP_Sync_Push::plan( $args );
+		self::assertIsArray( $plan );
+		$old    = AB_MCP_Confirm_Token::issue( 'wp_site_push', $args, $plan['state'], time() );
+		$answer = self::gated( 'wp_site_push', $args + array( 'confirm_token' => $old ) );
+		self::assertInstanceOf( WP_Error::class, $answer, 'A run began: ' . json_encode( $answer ) );
+		self::assertSame( 'ab_mcp_confirm_mismatch', $answer->get_error_code() );
+		self::assertStringContainsString( 'Leave out confirm_token in the next call for a fresh preview', $answer->get_error_message() );
+		self::assertSame( $files, self::uploads_of( 'a' ), 'Every file keeps its bytes.' );
+		$now = AB_MCP_Confirm_Token::issue( 'wp_site_push', $args, AB_MCP_Sync_Push::state( $args ), time() );
+		$run = self::gated( 'wp_site_push', $args + array( 'confirm_token' => $now ) );
+		self::assertIsArray( $run, is_wp_error( $run ) ? $run->get_error_message() : '' );
+		self::assertSame( 'open', $run['state'] );
 	}
 }
