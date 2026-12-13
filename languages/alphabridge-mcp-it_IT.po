@@ -10722,3 +10722,267 @@ msgstr "Il codice decide dove si trova la cartella uploads (un filtro su upload_
 
 msgid "A path of the attachment's file list is not a plain relative path under the uploads, or a link or no regular file lies on the way. Check the folders of the uploads by hand (SFTP), or use the media library of this site to upload the attachment anew."
 msgstr "Un percorso dell'elenco di file dell'allegato non è un semplice percorso relativo sotto uploads, oppure lungo il percorso c'è un link o qualcosa che non è un file regolare. Controlla a mano le cartelle di uploads (SFTP), o usa la libreria media di questo sito per caricare di nuovo l'allegato."
+
+msgid "The backup of this object cannot be written as JSON (a value in it is nested too deep or is no value JSON holds), so its size is not known and nothing is written for the object. Check the object in wp-admin; leave it out of the run if it keeps failing."
+msgstr "Il backup di questo oggetto non può essere scritto come JSON (un valore al suo interno è annidato troppo in profondità o non è un valore che JSON contiene), quindi la sua dimensione non è nota e per l'oggetto non viene scritto nulla. Controlla l'oggetto in wp-admin; lascialo fuori dall'esecuzione se continua a non riuscire."
+
+msgid "The clock of the takeover gives no time (a whole number of seconds), so nothing of the run was written. Try again; if it keeps failing, check the code that sets the clock of AB_MCP_Sync_Run."
+msgstr "L'orologio del trasferimento non fornisce un'ora (un numero intero di secondi), quindi non è stato scritto nulla dell'esecuzione. Riprova; se continua a non riuscire, controlla il codice che imposta l'orologio di AB_MCP_Sync_Run."
+
+msgid "A package is fetched only over https, with a limit of its size."
+msgstr "Un pacchetto viene scaricato solo tramite https, con un limite alla sua dimensione."
+
+#, php-format
+msgid "The package could not be fetched from wordpress.org (%s). Try again later; if it fails again, ask the host whether this server can reach downloads.wordpress.org over https."
+msgstr "Non è stato possibile scaricare il pacchetto da wordpress.org (%s). Riprova più tardi; se non riesce di nuovo, chiedi al provider di hosting se questo server può raggiungere downloads.wordpress.org tramite https."
+
+#, php-format
+msgid "wordpress.org answered %s for the package in this version (it does not keep it, or it redirects). Use a version that wordpress.org keeps for this plugin or theme."
+msgstr "wordpress.org ha risposto %s per il pacchetto in questa versione (non la conserva, oppure reindirizza). Usa una versione che wordpress.org conserva per questo plugin o tema."
+
+#, php-format
+msgid "The package is empty or larger than %d bytes, so it is not used. Update the plugin or theme by hand in wp-admin."
+msgstr "Il pacchetto è vuoto o più grande di %d byte, quindi non viene usato. Aggiorna il plugin o il tema a mano in wp-admin."
+
+msgid "The answer is no ZIP archive, so it is not used. Try again later; if it happens again, install or update the plugin or theme by hand in wp-admin."
+msgstr "La risposta non è un archivio ZIP, quindi non viene usata. Riprova più tardi; se succede di nuovo, installa o aggiorna il plugin o il tema a mano in wp-admin."
+
+msgid "A package of code is made for one report: pass report_hash, the 64 hex characters wp_site_diff gave on the production site, so the package is read for that report only."
+msgstr "Un pacchetto di codice è fatto per un rapporto: passa report_hash, i 64 caratteri esadecimali che wp_site_diff ha dato sul sito di produzione, così il pacchetto viene letto solo per quel rapporto."
+
+msgid "No file from the requested units and paths could be packed. A unit may be unreadable, be AlphaBridge itself, lack a requested path, contain a requested path withheld by the credential check, or have no requested file that fits in one package. This message does not say which applies to which unit. Check those plugins and themes on this site. AlphaBridge itself is never packed, and a unit whose files are too large for a package is updated by hand on the production site. Or pass others in refs."
+msgstr "Nessun file delle unità e dei percorsi richiesti ha potuto essere impacchettato. Un'unità può essere illeggibile, essere AlphaBridge stesso, non avere un percorso richiesto, contenere un percorso richiesto trattenuto dal controllo delle credenziali, o non avere alcun file richiesto che stia in un pacchetto. Questo messaggio non dice cosa vale per quale unità. Controlla questi plugin e temi su questo sito. AlphaBridge stesso non viene mai impacchettato, e un'unità i cui file sono troppo grandi per un pacchetto si aggiorna a mano sul sito di produzione. Oppure passane altre in refs."
+
+msgid "Files in left did not fit this package: export them in another one (wp_site_export with purpose=code and their unit with these paths). A file in too_large is more than a package carries: update that plugin or theme by hand. A unit in unread was not packed: it does not read whole on this site, is AlphaBridge itself, misses a path asked for, or holds a path whose name a credential holds; check it here."
+msgstr "I file in left non sono entrati in questo pacchetto: esportali in un altro (wp_site_export con purpose=code e la loro unità con questi percorsi). Un file in too_large supera ciò che un pacchetto porta: aggiorna quel plugin o tema a mano. Un'unità in unread non è stata impacchettata: non si legge per intero su questo sito, è AlphaBridge stesso, non ha un percorso richiesto, o contiene un percorso il cui nome contiene credenziali; controllala qui."
+
+#, php-format
+msgid "A package of code takes refs: a list of 1 to %d units of code of this staging site, each with kind (plugin or theme; mu_plugin, language or upload where AlphaBridge MCP Pro takes those files over), ref (its folder or file as the report names the staging side, a language file or a file of the uploads by its path below the folder of its kind) and, if wanted, paths (the files the production site asked for). Pass that list."
+msgstr "Un pacchetto di codice prende refs: un elenco da 1 a %d unità di codice di questo sito di staging, ciascuna con kind (plugin o theme; mu_plugin, language o upload dove AlphaBridge MCP Pro trasferisce quei file), ref (la sua cartella o il suo file come il rapporto li nomina sul lato staging, un file di lingua o un file della cartella uploads tramite il suo percorso sotto la cartella del suo tipo) e, se vuoi, paths (i file che il sito di produzione ha richiesto). Passa quell'elenco."
+
+#, php-format
+msgid "refs[%d] is not a unit of code of this staging site as a package of code takes it: kind plugin or theme (mu_plugin, language or upload where AlphaBridge MCP Pro takes those files over), ref the name of its folder or file (a language file or a file of the uploads by its path below the folder of its kind), each unit once, paths (if given) a list of paths in it. Pass the units as the report names them."
+msgstr "refs[%d] non è un'unità di codice di questo sito di staging come la prende un pacchetto di codice: kind plugin o theme (mu_plugin, language o upload dove AlphaBridge MCP Pro trasferisce quei file), ref il nome della sua cartella o del suo file (un file di lingua o un file della cartella uploads tramite il suo percorso sotto la cartella del suo tipo), ogni unità una sola volta, paths (se indicato) un elenco di percorsi al suo interno. Passa le unità come le nomina il rapporto."
+
+msgid "This account can read no package of that id on this site. The reason can be that this site did not give out the id, that another account made the package (each account reads only its own), that the package is not finished, that it cannot be read here, that it was removed, or that it has expired: a package is good for a day after it was made and can be removed sooner. For an inventory package, call wp_site_export with purpose=inventory and no cursor. For an environment package, use purpose=env and no cursor. In either case, follow the new cursors to the package you need, including when an earlier package of the old series is unavailable. For a package for a report, call wp_site_export with that purpose, the report_hash and the refs for the work you need. If another account made a package that is still available, that account can request it by ID."
+msgstr "Questo account non può leggere alcun pacchetto con quell'id su questo sito. Il motivo può essere che questo sito non ha dato l'id, che un altro account ha fatto il pacchetto (ogni account legge solo i propri), che il pacchetto non è finito, che non può essere letto qui, che è stato rimosso o che è scaduto: un pacchetto vale per un giorno dopo essere stato fatto e può essere rimosso prima. Per un pacchetto dell'inventario, chiama wp_site_export con purpose=inventory e senza cursor. Per un pacchetto dell'ambiente, usa purpose=env e nessun cursor. In entrambi i casi, segui i nuovi cursori fino al pacchetto che ti serve, anche quando un pacchetto precedente della vecchia serie non è disponibile. Per un pacchetto per un rapporto, chiama wp_site_export con quel purpose, il report_hash e i refs per il lavoro che ti serve. Se un altro account ha fatto un pacchetto ancora disponibile, quell'account può richiederlo tramite il suo ID."
+
+msgid "The index of the identities this series of packages began with could not be read from the protected store of this site: it is gone, it cannot be read there, or the store cannot be reached now. So the series does not go on. Begin the series anew: call wp_site_export with purpose=inventory and no cursor. If the protected store refuses that call as well, follow the way its message names."
+msgstr "L'indice delle identità con cui è iniziata questa serie di pacchetti non ha potuto essere letto dall'archivio protetto di questo sito: non c'è più, non può esservi letto, o l'archivio non è raggiungibile ora. Quindi la serie non prosegue. Ricomincia la serie: chiama wp_site_export con purpose=inventory e senza cursor. Se l'archivio protetto rifiuta anche quella chiamata, segui la via che il suo messaggio indica."
+
+msgid "No file of the attachments named could be packed: each was withheld (for example, this account may not read it, or it is no longer there), has a file list that does not read whole on this site (a file missing, a link, a path out of the uploads), or is more than one package carries. This message does not say which applies to which attachment. Check those attachments in the media library of this site. If this account lacks permission, retry with an account that may read the attachment. Its files must also be readable and fit in one package. For an attachment that exceeds the package limit, use the media library on the production site. Or pass others in refs."
+msgstr "Nessun file degli allegati indicati ha potuto essere impacchettato: ciascuno è stato trattenuto (per esempio, questo account potrebbe non poterlo leggere, o non c'è più), ha un elenco di file che non si legge per intero su questo sito (un file mancante, un link, un percorso fuori dalla cartella uploads), o supera ciò che un pacchetto porta. Questo messaggio non dice cosa vale per quale allegato. Controlla questi allegati nella libreria media di questo sito. Se a questo account manca il permesso, riprova con un account che può leggere l'allegato. Anche i suoi file devono essere leggibili e stare in un pacchetto. Per un allegato che supera il limite del pacchetto, usa la libreria media sul sito di produzione. Oppure passane altri in refs."
+
+#, php-format
+msgid "This account can read no package %s taken over here over this connection. The reason can be that this account did not take it over here over this connection (a package belongs to the account and connection that began its takeover), that its takeover broke off at its beginning, that it was removed, or that it cannot be read here. Take it over: on the staging site, call wp_site_export with this package_id while that site still gives it, or make a new package there; then call wp_site_import_chunk here with the package_id, manifest and purpose that call gave, with the report_hash the package was made for where it was made for a report, and pass the chunks (fetch, or chunk and data from wp_site_export_chunk) until complete is true. A new package has a new id: a report, proposal or run that names the old id does not take the new one, so make that anew with the new id. If the missing package belongs to an environment series and staging can no longer return it by ID, export the environment again from its first package. Take over every package of that new series in order and use the complete new list in environment when rebuilding the proposal or report."
+msgstr "Questo account non può leggere alcun pacchetto %s trasferito qui tramite questa connessione. Il motivo può essere che questo account non l'ha trasferito qui tramite questa connessione (un pacchetto appartiene all'account e alla connessione che hanno iniziato il suo trasferimento), che il suo trasferimento si è interrotto all'inizio, che è stato rimosso, o che non può essere letto qui. Trasferiscilo: sul sito di staging, chiama wp_site_export con questo package_id finché quel sito lo dà ancora, oppure fai lì un nuovo pacchetto; poi chiama qui wp_site_import_chunk con il package_id, il manifest e il purpose che quella chiamata ha dato, con il report_hash per cui il pacchetto è stato fatto dove è stato fatto per un rapporto, e passa le parti (fetch, oppure chunk e data da wp_site_export_chunk) finché complete è true. Un nuovo pacchetto ha un nuovo id: un rapporto, una proposta o un'esecuzione che nomina il vecchio id non prende il nuovo, quindi rifallo con il nuovo id. Se il pacchetto mancante appartiene a una serie dell'ambiente e lo staging non può più restituirlo tramite il suo ID, esporta di nuovo l'ambiente dal suo primo pacchetto. Trasferisci in ordine ogni pacchetto di quella nuova serie e usa il nuovo elenco completo in environment quando rifai la proposta o il rapporto."
+
+msgid "This account has no package of that id begun here over this connection that can be read, so this call has nothing to go on with: the first call of a takeover brings the manifest. Pass package_id, manifest and purpose as wp_site_export gave them on the staging site, with the report_hash the package was made for where it was made for a report, then pass the chunks until complete is true. If the manifest has expired (a day after the export), make the package anew there with wp_site_export and take over its new package_id."
+msgstr "Questo account non ha alcun pacchetto leggibile con quell'id iniziato qui tramite questa connessione, quindi questa chiamata non ha nulla da cui proseguire: la prima chiamata di un trasferimento porta il manifest. Passa package_id, manifest e purpose come li ha dati wp_site_export sul sito di staging, con il report_hash per cui il pacchetto è stato fatto dove è stato fatto per un rapporto, poi passa le parti finché complete è true. Se il manifest è scaduto (un giorno dopo l'esportazione), rifai lì il pacchetto con wp_site_export e trasferisci il suo nuovo package_id."
+
+#, php-format
+msgid "A chunk of the package %s does not unpack as it did when it was taken over (the server could not inflate it now), so the package is not read. Try again; if it keeps failing, take the package over anew: call wp_site_export on the staging site, then wp_site_import_chunk here."
+msgstr "Una parte del pacchetto %s non si decomprime come quando è stato trasferito (il server non è riuscito a decomprimerla ora), quindi il pacchetto non viene letto. Riprova; se continua a non riuscire, trasferisci di nuovo il pacchetto: chiama wp_site_export sul sito di staging, poi wp_site_import_chunk qui."
+
+#, php-format
+msgid "The %1$s %2$s went back to its state before the run: every part the run wrote was still its own and was put back, and every part reads as the backup after that. Its pair was discarded since the run, so no bases were put back: the object has no pair now. Pair it anew before the next takeover of it (wp_site_pairs action=propose, then confirm)."
+msgstr "L'oggetto %1$s %2$s è tornato al suo stato di prima dell'esecuzione: ogni parte che l'esecuzione ha scritto era ancora la sua ed è stata rimessa, e dopo ogni parte si legge come il backup. La sua coppia è stata scartata dopo l'esecuzione, quindi non sono state rimesse basi: ora l'oggetto non ha una coppia. Abbinalo di nuovo prima del suo prossimo trasferimento (wp_site_pairs action=propose, poi confirm)."
+
+#, php-format
+msgid "The %1$s %2$s went back only in part: the object deviated within its step and is left whole, or a part was changed since the run wrote it, was never read back, or needs a check, and is left as it is, or reads other than the backup after the parts went back (see parts; a part left names its value before). Its pair was discarded since the run, so no bases were put back and there is no pair to mark unclear: check the object in wp-admin, then pair it anew (wp_site_pairs action=propose, then confirm)."
+msgstr "L'oggetto %1$s %2$s è tornato solo in parte: l'oggetto ha deviato all'interno del suo passaggio e resta intatto, oppure una parte è stata modificata da quando l'esecuzione l'ha scritta, non è mai stata riletta o ha bisogno di un controllo, e resta com'è, oppure si legge in modo diverso dal backup dopo che le parti sono tornate (vedi parts; una parte lasciata indica il suo valore di prima). La sua coppia è stata scartata dopo l'esecuzione, quindi non sono state rimesse basi e non c'è una coppia da segnare come incerta: controlla l'oggetto in wp-admin, poi abbinalo di nuovo (wp_site_pairs action=propose, poi confirm)."
+
+#, php-format
+msgid "The parts of the %1$s %2$s were put back as far as they say (see parts), but its pair could not be read, so nothing of the pair was written and this step is not done: the pair keeps the bases the run gave it. List the pairs (wp_site_pairs action=list); once the pair reads again, align it anew (wp_site_pairs action=propose, then confirm) before the next takeover of this object. %3$s"
+msgstr "Le parti dell'oggetto %1$s %2$s sono state rimesse nella misura che indicano (vedi parts), ma la sua coppia non ha potuto essere letta, quindi non è stato scritto nulla della coppia e questo passaggio non è concluso: la coppia mantiene le basi che l'esecuzione le ha dato. Elenca le coppie (wp_site_pairs action=list); appena la coppia si legge di nuovo, allineala di nuovo (wp_site_pairs action=propose, poi confirm) prima del prossimo trasferimento di questo oggetto. %3$s"
+
+msgid "A plugin, a theme, a file of the site (must-use, language, uploads) or a font file is taken over by a run of the code of its own, which holds no step of the contents: plan it without the entries of the contents, by its number in select (and in accept where its code runs on this site); the family and faces of a font follow in a run of the contents after a new report. all=true leaves it out."
+msgstr "Un plugin, un tema, un file del sito (must-use, lingua, uploads) o un file di font viene trasferito da un'esecuzione del codice a sé, che non contiene alcun passaggio dei contenuti: pianificala senza le voci dei contenuti, tramite il suo numero in select (e in accept dove il suo codice viene eseguito su questo sito); la famiglia di font e le varianti del font di un font seguono in un'esecuzione dei contenuti dopo un nuovo rapporto. all=true lo lascia fuori."
+
+msgid "No plan of the code on this site takes a font file: AlphaBridge Pro is not active with its licence here, or its version takes no font files over yet. Update AlphaBridge Pro (or activate it with its licence), then plan the font file again."
+msgstr "Nessun piano del codice su questo sito prende un file di font: AlphaBridge Pro non è attivo qui con la sua licenza, oppure la sua versione non trasferisce ancora file di font. Aggiorna AlphaBridge Pro (o attivalo con la sua licenza), poi pianifica di nuovo il file di font."
+
+msgid "accept is a list of entry numbers of the report: the plugins and themes chosen in select whose code runs on this site and whose swap the person releases."
+msgstr "accept è un elenco di numeri di voci del rapporto: i plugin e i temi scelti in select il cui codice viene eseguito su questo sito e il cui scambio la persona autorizza."
+
+#, php-format
+msgid "%1$s Run %2$d was made for this plan and closed again as aborted at once: nothing was staged or written. Call wp_site_push action=plan again once the packages are there."
+msgstr "%1$s L'esecuzione %2$d è stata creata per questo piano e subito chiusa di nuovo come abbandonata: nulla è stato preparato o scritto. Chiama di nuovo wp_site_push action=plan appena ci sono i pacchetti."
+
+msgid "Makes a run of the code: each plugin or theme named is staged in the protected store first (nothing of this site changes), then swapped in one call under the lock of AlphaBridge, with a probe of the site before and the old version kept whole in the backup. A plugin or theme new on this site is refused at its swap in this version (code:create_not_built). The run holds no step of the contents: make a new report (wp_site_diff) after it. Nothing is written by this call; the confirmed call makes the run."
+msgstr "Crea un'esecuzione del codice: ogni plugin o tema indicato viene prima preparato nell'archivio protetto (nulla di questo sito cambia), poi scambiato in una chiamata sotto il blocco di AlphaBridge, con una sonda del sito prima e la vecchia versione conservata intera nel backup. Un plugin o tema nuovo su questo sito viene rifiutato al suo scambio in questa versione (code:create_not_built). L'esecuzione non contiene alcun passaggio dei contenuti: dopo fai un nuovo rapporto (wp_site_diff). Questa chiamata non scrive nulla; la chiamata confermata crea l'esecuzione."
+
+msgid "accept names entries, but the selection names no plugin and no theme: accept releases the swap of a unit of code whose code runs on this site, by the number of its entry in select. Leave accept out, or select the unit."
+msgstr "accept indica delle voci, ma la selezione non indica alcun plugin e alcun tema: accept autorizza lo scambio di un'unità di codice il cui codice viene eseguito su questo sito, tramite il numero della sua voce in select. Lascia fuori accept, oppure seleziona l'unità."
+
+msgid "accept names entries and select names a plugin, a theme or a file of the site, but this installation of AlphaBridge plans no run of the code (its planning of the code is not loaded, or it plans no files of the site), so nothing is released. Renew the licence or activate AlphaBridge Pro, then plan again."
+msgstr "accept indica delle voci e select indica un plugin, un tema o un file del sito, ma questa installazione di AlphaBridge non pianifica alcuna esecuzione del codice (la sua pianificazione del codice non è caricata, oppure non pianifica file del sito), quindi nulla viene autorizzato. Rinnova la licenza o attiva AlphaBridge Pro, poi pianifica di nuovo."
+
+#, php-format
+msgid "The plan of this run does not read back, so step %d is judged neither as a step of the code nor as an object, and nothing of it counts as taken over. Check the site as it is in wp-admin; where the run is still open, abort it (wp_site_push action=abort)."
+msgstr "Il piano di questa esecuzione non si rilegge, quindi il passaggio %d non viene giudicato né come passaggio del codice né come oggetto, e nulla di esso conta come trasferito. Controlla il sito com'è in wp-admin; dove l'esecuzione è ancora aperta, abbandonala (wp_site_push action=abort)."
+
+msgid "The time this call had for its reading ran out before the reading was done, so the reading stopped before its next step and what it read is not used. Call again; where it keeps failing, ask the host for a longer time limit of PHP (max_execution_time)."
+msgstr "Il tempo che questa chiamata aveva per la sua lettura è scaduto prima che la lettura fosse finita, quindi la lettura si è fermata prima del suo passaggio successivo e ciò che ha letto non viene usato. Chiama di nuovo; se continua a non riuscire, chiedi al provider di hosting un limite di tempo di PHP più lungo (max_execution_time)."
+
+msgid "The time of this call could not be measured during its reading, so the reading stopped before its next step and what it read is not used. Call again."
+msgstr "Il tempo di questa chiamata non ha potuto essere misurato durante la sua lettura, quindi la lettura si è fermata prima del suo passaggio successivo e ciò che ha letto non viene usato. Chiama di nuovo."
+
+msgid "The time limit this reading was given is not a time (a finite number of seconds), so nothing was read. This is a fault of the code that asked for the reading, not of the site: call again, and where it keeps failing, update AlphaBridge MCP or report it to its makers."
+msgstr "Il limite di tempo dato a questa lettura non è un tempo (un numero finito di secondi), quindi non è stato letto nulla. È un errore del codice che ha chiesto la lettura, non del sito: chiama di nuovo e, se continua a non riuscire, aggiorna AlphaBridge MCP o segnalalo ai suoi autori."
+
+msgid "Then clear OPcache of this site, or have PHP restarted (at the host: PHP-FPM or the web server): where PHP does not check its files for changes (opcache.validate_timestamps=0), it can still run the code it read before."
+msgstr "Poi svuota l'OPcache di questo sito, oppure fai riavviare PHP (presso il provider di hosting: PHP-FPM o il server web): dove PHP non controlla se i suoi file sono cambiati (opcache.validate_timestamps=0), può ancora eseguire il codice che ha letto prima."
+
+msgid "First see which command fits. The next line only reads: for the target and for each place of the store named below it shows the inode of what is there (the first number of its line), or says that nothing is there:"
+msgstr "Prima vedi quale comando è adatto. La riga seguente legge soltanto: per la destinazione e per ogni posto dell'archivio indicato sotto mostra l'inode di ciò che c'è (il primo numero della sua riga), oppure dice che lì non c'è nulla:"
+
+#, php-format
+msgid "To plan the way back of the other steps that wrote, pass steps without %d."
+msgstr "Per pianificare la via del ritorno degli altri passaggi che hanno scritto, passa steps senza %d."
+
+#, php-format
+msgid "The record of run %1$d (%2$s) does not read back as it was written, so nothing is decided on it: no way back that rests on it is planned, put back or closed as checked. Ask the host to check the table of the runs; where it swapped a plugin or theme, put the old version back by hand in wp-admin with the version of before."
+msgstr "Il record dell'esecuzione %1$d (%2$s) non si rilegge come è stato scritto, quindi non si decide nulla in base a esso: nessuna via del ritorno che ne dipende viene pianificata, rimessa o chiusa come verificata. Chiedi al provider di hosting di controllare la tabella delle esecuzioni; dove ha scambiato un plugin o un tema, rimetti a mano la vecchia versione in wp-admin con la versione di prima."
+
+#, php-format
+msgid "The record of step %1$d of run %2$d (%3$s) does not read back as it was written, so nothing is decided on it: no way back that rests on it is planned or put back. Ask the host to check the table of the steps, and check its object by hand in wp-admin."
+msgstr "Il record del passaggio %1$d dell'esecuzione %2$d (%3$s) non si rilegge come è stato scritto, quindi non si decide nulla in base a esso: nessuna via del ritorno che ne dipende viene pianificata o rimessa. Chiedi al provider di hosting di controllare la tabella dei passaggi, e controlla a mano il suo oggetto in wp-admin."
+
+msgid "Check those objects in wp-admin (each part left names its value before); remove a rest by hand where it should go."
+msgstr "Controlla questi oggetti in wp-admin (ogni parte lasciata indica il suo valore di prima); rimuovi a mano un residuo dove deve sparire."
+
+#, php-format
+msgid "Run %1$d is not changed: its record (%2$s) does not read back as it was written (a marker of its bytes that does not hold), so nothing of the run is decided on it. Ask the host to check the table of the runs."
+msgstr "L'esecuzione %1$d non viene modificata: il suo record (%2$s) non si rilegge come è stato scritto (un segno dei suoi byte che non regge), quindi nulla dell'esecuzione viene deciso in base a esso. Chiedi al provider di hosting di controllare la tabella delle esecuzioni."
+
+msgid "(cut: an answer carries at most 16384 bytes of values before)"
+msgstr "(troncato: una risposta porta al massimo 16384 byte di valori di prima)"
+
+msgid "(composed by an earlier build, not shown)"
+msgstr "(composto da una build precedente, non mostrato)"
+
+#, php-format
+msgid "%d byte (no revision of the post holds it; the backup of the step does, while the backups of the run are kept)"
+msgid_plural "%d bytes (no revision of the post holds it; the backup of the step does, while the backups of the run are kept)"
+msgstr[0] "%d byte (nessuna revisione dell'articolo lo contiene; lo contiene il backup del passaggio, finché i backup dell'esecuzione sono conservati)"
+msgstr[1] "%d byte (nessuna revisione dell'articolo li contiene; li contiene il backup del passaggio, finché i backup dell'esecuzione sono conservati)"
+
+msgid "Interrupted: the request that put this step back ended before it finished; whatever it reached stays as it is, nothing of it is put back again (no put back is repeated). Check the object in wp-admin; the backup of the step that wrote holds its state before the run, while the backups of the run are kept."
+msgstr "Interrotto: la richiesta che rimetteva questo passaggio è terminata prima di finire; ciò che ha raggiunto resta com'è, nulla di esso viene rimesso di nuovo (nessuna rimessa viene ripetuta). Controlla l'oggetto in wp-admin; il backup del passaggio che ha scritto contiene il suo stato di prima dell'esecuzione, finché i backup dell'esecuzione sono conservati."
+
+#, php-format
+msgid "Checked: %d unit swapped by this run hashes to the version its swap wrote (read whole now), and the PHP probe passed. The run is closed as done."
+msgid_plural "Checked: %d units swapped by this run hash to the versions their swaps wrote (read whole now), and the PHP probe passed. The run is closed as done."
+msgstr[0] "Verificato: %d unità scambiata da questa esecuzione ha l'hash della versione che il suo scambio ha scritto (letta per intero ora), e la sonda PHP è stata superata. L'esecuzione è chiusa come conclusa."
+msgstr[1] "Verificato: %d unità scambiate da questa esecuzione hanno l'hash delle versioni che i loro scambi hanno scritto (lette per intero ora), e la sonda PHP è stata superata. L'esecuzione è chiusa come conclusa."
+
+#, php-format
+msgid "Step %1$d of run %2$d is not written: the call asked to write it only on its own row of AlphaBridge's lock for changes, but named no state it read the step in, and such a write is not made. No UPDATE of the step was sent to the database. Ask for the status of the run (wp_site_push action=status) and go on from there."
+msgstr "Il passaggio %1$d dell'esecuzione %2$d non viene scritto: la chiamata chiedeva di scriverlo solo sulla propria riga del blocco delle modifiche di AlphaBridge, ma non ha indicato alcuno stato in cui ha letto il passaggio, e una scrittura del genere non viene fatta. Nessun UPDATE del passaggio è stato inviato al database. Chiedi lo stato dell'esecuzione (wp_site_push action=status) e prosegui da lì."
+
+#, php-format
+msgid "Step %1$d of run %2$d is not written: when it was to be written, the row of AlphaBridge's lock for changes was not this call's own, and who holds the lock cannot be told here. Ask for the status of the run (wp_site_push action=status): where it shows the run interrupted, wp_site_revert action=plan with this run_id goes on from there, or a person closes it as checked on the page AlphaBridge → Staging."
+msgstr "Il passaggio %1$d dell'esecuzione %2$d non viene scritto: quando doveva essere scritto, la riga del blocco delle modifiche di AlphaBridge non era quella di questa chiamata, e chi detiene il blocco non si può dire qui. Chiedi lo stato dell'esecuzione (wp_site_push action=status): dove mostra l'esecuzione interrotta, wp_site_revert action=plan con questo run_id prosegue da lì, oppure una persona la chiude come verificata nella pagina AlphaBridge → Staging."
+
+#, php-format
+msgid "The run %d is not moved to its new state: when it was to be written, the row of AlphaBridge's lock for changes was not this call's own, and who holds the lock cannot be told here. Ask for the status of the run (wp_site_push action=status): where it shows the run interrupted, wp_site_revert action=plan with this run_id goes on from there, or a person closes it as checked on the page AlphaBridge → Staging."
+msgstr "L'esecuzione %d non passa al suo nuovo stato: quando doveva essere scritta, la riga del blocco delle modifiche di AlphaBridge non era quella di questa chiamata, e chi detiene il blocco non si può dire qui. Chiedi lo stato dell'esecuzione (wp_site_push action=status): dove mostra l'esecuzione interrotta, wp_site_revert action=plan con questo run_id prosegue da lì, oppure una persona la chiude come verificata nella pagina AlphaBridge → Staging."
+
+#, php-format
+msgid "Step %1$d of run %2$d is not written: the call asked to write it only on its own row of AlphaBridge's lock for changes, but requested no change from the state it read. No UPDATE of the step was sent to the database. Ask for the status of the run (wp_site_push action=status) and go on from there."
+msgstr "Il passaggio %1$d dell'esecuzione %2$d non viene scritto: la chiamata chiedeva di scriverlo solo sulla propria riga del blocco delle modifiche di AlphaBridge, ma non ha richiesto alcuna modifica rispetto allo stato che ha letto. Nessun UPDATE del passaggio è stato inviato al database. Chiedi lo stato dell'esecuzione (wp_site_push action=status) e prosegui da lì."
+
+#, php-format
+msgid "Step %1$d is of the kind %2$s, and this installation of AlphaBridge does not write that kind: no way back is planned, and the step does not count as taken back. Renew the licence or activate AlphaBridge Pro, then plan the way back again; or choose other steps, or leave steps out."
+msgstr "Il passaggio %1$d è del tipo %2$s, e questa installazione di AlphaBridge non scrive quel tipo: nessuna via del ritorno viene pianificata, e il passaggio non conta come annullato. Rinnova la licenza o attiva AlphaBridge Pro, poi pianifica di nuovo la via del ritorno; oppure scegli altri passaggi, o lascia fuori steps."
+
+#, php-format
+msgid "Run %1$d has written steps to take back, and this installation of AlphaBridge writes none of their kinds (%2$s): no way back is planned, and no step counts as taken back. Renew the licence or activate AlphaBridge Pro, then plan the way back again."
+msgstr "L'esecuzione %1$d ha passaggi scritti da annullare, e questa installazione di AlphaBridge non scrive nessuno dei loro tipi (%2$s): nessuna via del ritorno viene pianificata, e nessun passaggio conta come annullato. Rinnova la licenza o attiva AlphaBridge Pro, poi pianifica di nuovo la via del ritorno."
+
+msgid "left out (this installation of AlphaBridge does not write its kind): renew the licence or activate AlphaBridge Pro, then take this pair back here"
+msgstr "lasciata fuori (questa installazione di AlphaBridge non scrive il suo tipo): rinnova la licenza o attiva AlphaBridge Pro, poi annulla qui questa coppia"
+
+#, php-format
+msgid "The plan left %1$d step out: this installation of AlphaBridge does not write its kind (%2$s). It is not taken back and does not count as taken back; renew the licence or activate AlphaBridge Pro, and once this run is closed, plan the way back again."
+msgid_plural "The plan left %1$d steps out: this installation of AlphaBridge does not write their kinds (%2$s). They are not taken back and do not count as taken back; renew the licence or activate AlphaBridge Pro, and once this run is closed, plan the way back again."
+msgstr[0] "Il piano ha lasciato fuori %1$d passaggio: questa installazione di AlphaBridge non scrive il suo tipo (%2$s). Non viene annullato e non conta come annullato; rinnova la licenza o attiva AlphaBridge Pro e, una volta chiusa questa esecuzione, pianifica di nuovo la via del ritorno."
+msgstr[1] "Il piano ha lasciato fuori %1$d passaggi: questa installazione di AlphaBridge non scrive i loro tipi (%2$s). Non vengono annullati e non contano come annullati; rinnova la licenza o attiva AlphaBridge Pro e, una volta chiusa questa esecuzione, pianifica di nuovo la via del ritorno."
+
+#, php-format
+msgid "The way back of run %d is not planned, and no step counts as taken back: whether the backups of the run are still in the protected store could not be read, so nothing is said about them here. Plan the way back again once the store can be read (wp_site_revert action=plan)."
+msgstr "La via del ritorno dell'esecuzione %d non è pianificata, e nessun passaggio conta come annullato: non si è potuto leggere se i backup dell'esecuzione sono ancora nell'archivio protetto, quindi qui non si dice nulla su di essi. Pianifica di nuovo la via del ritorno appena l'archivio si può leggere (wp_site_revert action=plan)."
+
+#, php-format
+msgid "The backups of run %d are no longer in the protected store, so no way back is planned, and no step counts as taken back. The backups of the last three completed takeovers are kept without an age, others for the period their close got. Use wp_site_push action=status to see the steps of the run; what should go back is put back by hand in wp-admin."
+msgstr "I backup dell'esecuzione %d non sono più nell'archivio protetto, quindi non viene pianificata alcuna via del ritorno, e nessun passaggio conta come annullato. I backup degli ultimi tre trasferimenti completati sono conservati senza limite di età, gli altri per il periodo che la loro chiusura ha ricevuto. Usa wp_site_push action=status per vedere i passaggi dell'esecuzione; ciò che deve tornare indietro si rimette a mano in wp-admin."
+
+#, php-format
+msgid "The way back left %1$d step of run %2$d out (step %3$s: %4$s): this installation of AlphaBridge does not write its kind. It is not taken back and stays open; renew the licence or activate AlphaBridge Pro, then plan its way back again."
+msgid_plural "The way back left %1$d steps of run %2$d out (steps %3$s: %4$s): this installation of AlphaBridge does not write their kinds. They are not taken back and stay open; renew the licence or activate AlphaBridge Pro, then plan their way back again."
+msgstr[0] "La via del ritorno ha lasciato fuori %1$d passaggio dell'esecuzione %2$d (passaggio %3$s: %4$s): questa installazione di AlphaBridge non scrive il suo tipo. Non viene annullato e resta aperto; rinnova la licenza o attiva AlphaBridge Pro, poi pianifica di nuovo la sua via del ritorno."
+msgstr[1] "La via del ritorno ha lasciato fuori %1$d passaggi dell'esecuzione %2$d (passaggi %3$s: %4$s): questa installazione di AlphaBridge non scrive i loro tipi. Non vengono annullati e restano aperti; rinnova la licenza o attiva AlphaBridge Pro, poi pianifica di nuovo la loro via del ritorno."
+
+#, php-format
+msgid "Phase 7 skipped %d written object whose writer is not active on this site; its kind, subtype and reference are in the result. Check that the plugin that writes this kind is active before the next push."
+msgid_plural "Phase 7 skipped %d written objects whose writer is not active on this site; their kind, subtype and reference are in the result. Check that the plugin that writes these kinds is active before the next push."
+msgstr[0] "La fase 7 ha saltato %d oggetto scritto il cui modulo di scrittura non è attivo su questo sito; il suo tipo, sottotipo e riferimento sono nel risultato. Prima del prossimo push controlla che il plugin che scrive questo tipo sia attivo."
+msgstr[1] "La fase 7 ha saltato %d oggetti scritti il cui modulo di scrittura non è attivo su questo sito; il loro tipo, sottotipo e riferimento sono nel risultato. Prima del prossimo push controlla che il plugin che scrive questi tipi sia attivo."
+
+#, php-format
+msgid "The way back (run %d) is closed with findings. Its steps below say what was left and why."
+msgstr "La via del ritorno (esecuzione %d) è chiusa con rilievi. I suoi passaggi qui sotto dicono cosa è stato lasciato e perché."
+
+#, php-format
+msgid "This site makes and takes no packages of %s, so nothing of this package was made or taken. Pass purpose=inventory, purpose=env, purpose=objects or purpose=media."
+msgstr "Questo sito non fa né prende pacchetti di %s, quindi nulla di questo pacchetto è stato fatto o preso. Passa purpose=inventory, purpose=env, purpose=objects o purpose=media."
+
+#, php-format
+msgid "The packer of packages of %1$s answered %2$s outside its contract, so nothing of this package was made or taken. Ask the maker of the plugin that brings the packer for a version that keeps the contract, then call again."
+msgstr "Il modulo di impacchettamento dei pacchetti di %1$s ha risposto %2$s fuori dal suo contratto, quindi nulla di questo pacchetto è stato fatto o preso. Chiedi all'autore del plugin che porta quel modulo una versione che rispetti il contratto, poi chiama di nuovo."
+
+#, php-format
+msgid "Step %1$d of the way back put nothing back: this installation of AlphaBridge does not write its kind (%2$s). The step it was to take back does not count as taken back and stays open; plan the way back again once this installation writes that kind."
+msgstr "Il passaggio %1$d della via del ritorno non ha rimesso nulla: questa installazione di AlphaBridge non scrive il suo tipo (%2$s). Il passaggio che doveva annullare non conta come annullato e resta aperto; pianifica di nuovo la via del ritorno appena questa installazione scrive quel tipo."
+
+msgid "No package was made: this site makes packages of the inventory and of the environment of the staging site, packages of objects for a report and packages of the files of its attachments, and purpose is missing or names none of them. Pass purpose=inventory, purpose=env, purpose=objects or purpose=media."
+msgstr "Nessun pacchetto è stato fatto: questo sito fa pacchetti dell'inventario e dell'ambiente del sito di staging, pacchetti di oggetti per un rapporto e pacchetti dei file dei suoi allegati, e purpose manca o non ne indica nessuno. Passa purpose=inventory, purpose=env, purpose=objects o purpose=media."
+
+msgid "This site held the package for a purpose it does not take (it takes purpose=inventory, purpose=env, purpose=objects and purpose=media), so what arrived of it was removed. Call again with the manifest and purpose as wp_site_export gave them on the staging site."
+msgstr "Questo sito conservava il pacchetto per uno scopo che non prende (prende purpose=inventory, purpose=env, purpose=objects e purpose=media), quindi ciò che ne era arrivato è stato rimosso. Chiama di nuovo con il manifest e il purpose come li ha dati wp_site_export sul sito di staging."
+
+msgid "Nothing was taken: this site takes packages of the inventory and of the environment of the staging site, packages of objects for a report and packages of the files of its attachments (purpose says what a package is read for), and purpose is missing or names none of them. Pass purpose=inventory, purpose=env, purpose=objects or purpose=media with the manifest, as wp_site_export gave it."
+msgstr "Non è stato preso nulla: questo sito prende pacchetti dell'inventario e dell'ambiente del sito di staging, pacchetti di oggetti per un rapporto e pacchetti dei file dei suoi allegati (purpose dice per cosa viene letto un pacchetto), e purpose manca o non ne indica nessuno. Passa purpose=inventory, purpose=env, purpose=objects o purpose=media con il manifest, come l'ha dato wp_site_export."
+
+msgid "This package is read for one report, and this call passes no report_hash of 64 hex characters, so nothing was taken. Pass report_hash with the manifest: the 64 hex characters wp_site_diff gave for the report the objects are for (the same the staging site made the package for)."
+msgstr "Questo pacchetto viene letto per un rapporto, e questa chiamata non passa alcun report_hash di 64 caratteri esadecimali, quindi non è stato preso nulla. Passa report_hash con il manifest: i 64 caratteri esadecimali che wp_site_diff ha dato per il rapporto a cui sono destinati gli oggetti (lo stesso per cui il sito di staging ha fatto il pacchetto)."
+
+msgid "Nothing of the selection is written in this version: no entry a takeover writes was chosen. Choose entries the report marks take_over or create of a kind this site writes; the preview names every other entry as locked, with its reason."
+msgstr "Nulla della selezione viene scritto in questa versione: non è stata scelta alcuna voce che un trasferimento scrive. Scegli voci che il rapporto segna come take_over o create, di un tipo che questo sito scrive; l'anteprima indica ogni altra voce come bloccata, con il suo motivo."
+
+#, php-format
+msgid "Nothing of the selection is written in this version: %s Choose entries the report marks take_over or create of a kind this site writes; the preview names every other entry as locked, with its reason."
+msgstr "Nulla della selezione viene scritto in questa versione: %s Scegli voci che il rapporto segna come take_over o create, di un tipo che questo sito scrive; l'anteprima indica ogni altra voce come bloccata, con il suo motivo."
+
+#, php-format
+msgid "The close as checked of run %d is not surely written: the connection to the database changed within it, or the run and its steps do not read back as closed. Ask for the status of the run (wp_site_push action=status) and, where it is not closed, close it as checked again."
+msgstr "La chiusura come verificata dell'esecuzione %d non è scritta con certezza: la connessione al database è cambiata nel frattempo, oppure l'esecuzione e i suoi passaggi non si rileggono come chiusi. Chiedi lo stato dell'esecuzione (wp_site_push action=status) e, dove non è chiusa, chiudila di nuovo come verificata."
+
+#, php-format
+msgid "No step of run %d swapped a plugin or theme, so it has nothing to take back."
+msgstr "Nessun passaggio dell'esecuzione %d ha scambiato un plugin o un tema, quindi non ha nulla da annullare."
+
+#, php-format
+msgid "wp_site_revert action=plan with run_id %d, the run that wrote, plans the way back of its steps not yet taken back."
+msgstr "wp_site_revert action=plan con run_id %d, l'esecuzione che ha scritto, pianifica la via del ritorno dei suoi passaggi non ancora annullati."
+
+msgid "uninstall is a list of entry numbers of the report: of those in accept, the plugins removed from this site whose uninstall routine the person chooses to run."
+msgstr "uninstall è un elenco di numeri di voci del rapporto: tra quelle in accept, i plugin rimossi da questo sito di cui la persona sceglie di eseguire la routine di disinstallazione."
+
+#, php-format
+msgid "Entry %d is in uninstall but not in accept: the uninstall routine of a plugin runs only where its removal is released as well, by its number in accept."
+msgstr "La voce %d è in uninstall ma non in accept: la routine di disinstallazione di un plugin viene eseguita solo dove anche la sua rimozione è autorizzata, tramite il suo numero in accept."
+
+msgid "accept is a list of the seqs of the swap steps whose plugin the way back activates again, each a whole number of 1 or more; nothing was planned. Use action=status to list the steps, then call again with accept as such a list, or without it."
+msgstr "accept è un elenco dei seqs dei passaggi di scambio il cui plugin la via del ritorno riattiva, ciascuno un numero intero pari a 1 o più; non è stato pianificato nulla. Usa action=status per elencare i passaggi, poi chiama di nuovo con accept come un elenco del genere, oppure senza."
