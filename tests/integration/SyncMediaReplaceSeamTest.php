@@ -1,25 +1,22 @@
 <?php
 /**
- * Z8b branch 9, P1 (T9-P1-6): the seam of the replacer of media files in
- * Free, on two WordPress sites, with the helpers of SyncMediaTest. The
- * replacer itself is AlphaBridge Pro's; here the entrance of the check
- * (support/class-test-media-entrance.php) stands in for it where a case
- * needs one.
+ * Z8b branch 9, U1 (T9-U1-2, T9-U1-4): where the writer of attachments
+ * calls the replacer of media files of Free, on two WordPress sites, with
+ * the helpers of SyncMediaTest and the real replacer
+ * (AB_MCP_Sync_Media_Replace; before U1 a stand-in behind the entrance
+ * admit(), which is gone).
  *
- * - Without the entrance a file of the attachment's own list with other
- *   bytes on this site locks it (attachment:replace_file, from Z8, with the
- *   way); nothing is written over.
- * - With the entrance a further path the new list of an attachment here
- *   names, where this site has a file of no list of it, stays locked.
- * - A step whose files were replaced goes back only through the entrance:
- *   without it skipped, unwritten, not counted as taken back; with it
- *   planned again.
+ * - A further path the new list of an attachment here names, where this
+ *   site has a file of no list of it, stays locked (attachment:replace_file).
+ * - A step whose object deviated (the preview says stays) puts no file back.
  * - The way back asks the rights of every member of the group that names
- *   files before the entrance: without upload_files back is never called,
- *   nothing goes back, and the answer names the right.
+ *   files before the replacer: without upload_files nothing goes back, and
+ *   the answer names the right and the place of the backup.
  * - Forward, an account without upload_files replaces no file (the rights
  *   right before the file, as for a file laid).
- * - A step whose object deviated (the preview says stays) puts no file back.
+ * - T9-U1-4: a run confirmed without the file in replaces (by a version
+ *   that did not replace, its space not booked) replaces nothing: the check
+ *   before the first write refuses it, with the way.
  *
  * @package AlphaBridge_MCP
  */
@@ -28,31 +25,15 @@ declare( strict_types = 1 );
 
 namespace AlphaBridge\Tests\Integration;
 
-use AB_MCP_IT_Sites;
-use AB_MCP_Test_Media_Entrance;
+use AB_MCP_Protected_Store;
+use AB_MCP_Sync_Run;
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/support/trait-sync-media-helpers.php';
-require_once __DIR__ . '/support/class-test-media-entrance.php';
 
 final class SyncMediaReplaceSeamTest extends TestCase {
 
-	use SyncMediaHelpers {
-		setUp as private media_setUp;
-		tearDown as private media_tearDown;
-	}
-
-	protected function setUp(): void {
-		$this->media_setUp();
-		AB_MCP_Test_Media_Entrance::reset( (string) AB_MCP_IT_Sites::state()['root'] . '/test-media-entrance' );
-	}
-
-	protected function tearDown(): void {
-		AB_MCP_Test_Media_Entrance::reset( AB_MCP_Test_Media_Entrance::$root );
-		$root = (string) AB_MCP_IT_Sites::state()['root'];
-		self::remove_tree( $root . '/test-media-entrance', $root );
-		$this->media_tearDown();
-	}
+	use SyncMediaHelpers;
 
 	/**
 	 * The logo both sites have, paired; then its main file gets other bytes
@@ -77,12 +58,11 @@ final class SyncMediaReplaceSeamTest extends TestCase {
 		);
 	}
 
-	/** The bytes changed, then taken over with the entrance: the run, its step and the files of A after it. */
+	/** The bytes changed, then taken over through the replacer: the run, the place of its backup and the files of A after it. */
 	private static function replaced(): array {
 		$made    = self::bytes_changed();
 		$planned = self::planned( array( 'attachment:2026/10/logo.jpg' ) );
 		self::assertSame( 'take_over', self::entry( $planned['report']['all'], 'attachment:2026/10/logo.jpg' )['action'] );
-		AB_MCP_Test_Media_Entrance::admit();
 		$run    = self::begun( $planned['args'] );
 		$closed = self::finish( (int) $run['run_id'] );
 		$status = self::run_status( (int) $run['run_id'] );
@@ -91,11 +71,12 @@ final class SyncMediaReplaceSeamTest extends TestCase {
 		$state = array_column( $step['parts']['files'], 'state', 'path' );
 		self::assertSame( 'replaced', $state['2026/10/logo.jpg'], json_encode( $step['parts']['files'] ) );
 		self::assertSame( hash( 'sha256', $made['new'] ), self::uploads_of( 'a' )['2026/10/logo.jpg'], 'The new bytes on this site.' );
-		self::assertSame( 1, AB_MCP_Test_Media_Entrance::count( 'backup' ) );
-		self::assertSame( 1, AB_MCP_Test_Media_Entrance::count( 'put' ) );
+		$raw = AB_MCP_Sync_Run::step( (int) $run['run_id'], (int) $step['seq'] );
+		self::assertIsArray( $raw );
 		return $made + array(
 			'run'   => (int) $run['run_id'],
 			'files' => self::uploads_of( 'a' ),
+			'kept'  => (string) ( $raw['parts']['kept'] ?? '' ),
 		);
 	}
 
@@ -110,26 +91,21 @@ final class SyncMediaReplaceSeamTest extends TestCase {
 		return $parts;
 	}
 
-	public function testWithoutTheEntranceAFileOfItsOwnListWithOtherBytesLocksWithTheWay(): void {
-		$made    = self::bytes_changed();
-		$files   = self::uploads_of( 'a' );
-		$planned = self::planned( array( 'attachment:2026/10/logo.jpg' ) );
-		$this->watch_deletions();
-		$run    = self::begun( $planned['args'] );
-		$closed = self::finish( (int) $run['run_id'] );
-		self::assertSame( 'closed_aborted', $closed['state'] );
-		$found = self::findings( self::run_status( (int) $run['run_id'] ) );
-		$said  = $found[ (string) $made['b'] ] ?? '';
-		self::assertStringContainsString( 'attachment:replace_file, from Z8)', $said, json_encode( $found ) );
-		self::assertStringContainsString( 'renew the licence or activate AlphaBridge Pro', $said );
-		self::assertStringContainsString( 'Replace the file by hand in the media library of this site', $said );
-		self::assertSame( $files, self::uploads_of( 'a' ), 'Nothing written over.' );
-		self::assertSame( hash( 'sha256', $made['old'] ), self::uploads_of( 'a' )['2026/10/logo.jpg'] );
-		self::assertSame( 0, array_sum( AB_MCP_Test_Media_Entrance::$calls ) );
-		self::assertSame( array(), $this->deletions );
+	/** The labels of the groups of the replacer in the area backups (media-<run>-<seq>). */
+	private static function media_groups(): array {
+		$groups = AB_MCP_Protected_Store::groups( 'backups' );
+		self::assertIsArray( $groups );
+		return array_values( array_filter( array_column( $groups, 'label' ), static fn( $label ) => 0 === strpos( (string) $label, \AB_MCP_Sync_Media_Replace::LABEL ) ) );
 	}
 
-	public function testWithTheEntranceAFurtherPathOfTheNewListWithAForeignFileStaysLocked(): void {
+	/**
+	 * T9-U1-2 (1), G1. Prüft: die neue Liste nennt einen weiteren Pfad, an dem
+	 *         diese Site eine Datei keiner Liste hat: attachment:replace_file,
+	 *         nichts überschrieben, nichts gelöscht.
+	 * Sonst: Der Ersetzer überschriebe eine fremde Datei ausserhalb der eigenen
+	 *        Liste.
+	 */
+	public function testAFurtherPathOfTheNewListWithAForeignFileStaysLocked(): void {
 		// G1: only a path the list of the attachment here names already is
 		// replaced; the new list names a size whose path holds a file of no
 		// list of this site (left over).
@@ -155,7 +131,6 @@ final class SyncMediaReplaceSeamTest extends TestCase {
 		file_put_contents( self::uploads_root( 'a' ) . '/2026/10/logo-extra.jpg', 'a file of this site no list names' );
 		$files   = self::uploads_of( 'a' );
 		$planned = self::planned( array( 'attachment:2026/10/logo.jpg' ) );
-		AB_MCP_Test_Media_Entrance::admit();
 		$this->watch_deletions();
 		$run    = self::begun( $planned['args'] );
 		$closed = self::finish( (int) $run['run_id'] );
@@ -163,62 +138,23 @@ final class SyncMediaReplaceSeamTest extends TestCase {
 		$found = self::findings( self::run_status( (int) $run['run_id'] ) );
 		self::assertStringContainsString( 'attachment:replace_file', $found[ (string) $b ] ?? '', json_encode( $found ) );
 		self::assertStringContainsString( '2026/10/logo-extra.jpg', $found[ (string) $b ] ?? '' );
+		self::assertStringContainsString( 'Replace the file by hand in the media library of this site, then make a new report (wp_site_diff) and plan again', $found[ (string) $b ] ?? '' );
 		self::assertSame( $files, self::uploads_of( 'a' ), 'Nothing written over.' );
-		self::assertSame( 0, AB_MCP_Test_Media_Entrance::count( 'put' ) );
+		self::assertSame( array(), self::media_groups(), 'Nothing backed up.' );
 		self::assertSame( array(), $this->deletions );
 	}
 
-	public function testWithoutTheEntranceTheWayBackOfReplacedFilesIsSkippedCountsNotAndWithItIsPlannedAgain(): void {
-		$done = self::replaced();
-		\AB_MCP_Sync_Attachment_Writer::admit( null );
-		$back = self::back( $done['run'] );
-		$step = $back['steps'][ array_key_last( $back['steps'] ) ];
-		self::assertSame( 'skipped', $step['state'], json_encode( $back['steps'] ) );
-		self::assertSame( 'attachment', $step['result']['unwritten']['kind'] ?? null );
-		self::assertStringContainsString( 'Renew the licence or activate AlphaBridge Pro, then plan the way back again', (string) $step['result']['message'] );
-		// The close names AlphaBridge Pro as the way, not a kind this installation does not write (the round over branch 9).
-		$note = \AB_MCP_Sync_Engine::closed_note( \AB_MCP_Sync_Run::get( (int) $back['run_id'] ) );
-		self::assertStringContainsString( 'replaced files of an attachment, and their way back needs AlphaBridge Pro active with its licence here', $note );
-		self::assertStringNotContainsString( 'does not write its kind', $note );
-		self::assertSame( $done['files'], self::uploads_of( 'a' ), 'Nothing read or written.' );
-		self::assertSame( 0, AB_MCP_Test_Media_Entrance::count( 'back' ) );
-		// With the entrance the step is planned again (it did not count as
-		// taken back); the entrance answers no, so nothing goes back.
-		AB_MCP_Test_Media_Entrance::admit();
-		$preview = self::gated(
-			'wp_site_revert',
-			array(
-				'action' => 'plan',
-				'run_id' => $done['run'],
-			)
-		);
-		self::assertIsArray( $preview, is_wp_error( $preview ) ? $preview->get_error_message() : '' );
-		self::assertCount( 1, $preview['preview']['steps'] ?? null, (string) json_encode( $preview ) );
-		$again = self::back( $done['run'] );
-		self::assertSame( 1, AB_MCP_Test_Media_Entrance::count( 'back' ) );
-		$step = $again['steps'][ array_key_last( $again['steps'] ) ];
-		self::assertSame( 'unclear', $step['state'], json_encode( $again['steps'] ) );
-		foreach ( self::back_parts( $again ) as $name => $part ) {
-			self::assertSame( 'left', $part['state'], $name );
-			self::assertStringContainsString( 'Not every file the step replaced goes back, and so the attachment does not go back', (string) $part['note'], $name );
-			// This way back counts as taken: the way by hand, never a plan again (the round over branch 9).
-			self::assertStringContainsString( 'This way back counts as taken and is not planned again', (string) $part['note'], $name );
-			self::assertStringNotContainsString( 'plan the way back again', (string) $part['note'], $name );
-		}
-		self::assertSame( $done['files'], self::uploads_of( 'a' ), 'Nothing went back.' );
-	}
-
 	/**
-	 * Codex round over P1 and P2 of branch 9 (d): a hook of this site changes
-	 * the row as the step writes it, so the object deviated and the preview
-	 * says stays: the way back puts no file back (the entrance is not asked
-	 * back), every part is left with the reason.
+	 * T9-U1-2 (2), Codex-Runde über P1 und P2 (d). Prüft: ein Hook ändert die
+	 *         Zeile, während der Schritt sie schreibt; das Objekt wich ab, die
+	 *         Vorschau sagt «bleibt»: der Rückweg legt keine Datei zurück, jeder
+	 *         Teil bleibt mit dem Grund.
+	 * Sonst: Der Rückweg legte Dateien eines abgewichenen Objekts zurück.
 	 */
 	public function testTheWayBackOfAStepThatDeviatedPutsNoFileBack(): void {
 		$made    = self::bytes_changed();
 		$planned = self::planned( array( 'attachment:2026/10/logo.jpg' ) );
-		AB_MCP_Test_Media_Entrance::admit();
-		$hook = static function ( $id ) use ( $made ) {
+		$hook    = static function ( $id ) use ( $made ) {
 			global $wpdb;
 			if ( (int) $id === $made['a'] ) {
 				$wpdb->update( $wpdb->posts, array( 'post_excerpt' => 'Set by a hook' ), array( 'ID' => (int) $id ) );
@@ -232,11 +168,10 @@ final class SyncMediaReplaceSeamTest extends TestCase {
 		$step = self::writes( self::run_status( (int) $run['run_id'] ) )[0];
 		self::assertSame( 'unclear', $step['state'], json_encode( $step['result'] ) );
 		self::assertSame( 'replaced', array_column( $step['parts']['files'], 'state', 'path' )['2026/10/logo.jpg'] );
-		$files                            = self::uploads_of( 'a' );
-		AB_MCP_Test_Media_Entrance::$back = true;
-		$back                             = self::back( (int) $run['run_id'] );
-		self::assertSame( 0, AB_MCP_Test_Media_Entrance::count( 'back' ), 'The entrance is not asked back: ' . json_encode( $back['steps'] ) );
-		self::assertSame( $files, self::uploads_of( 'a' ), 'No file back.' );
+		$files = self::uploads_of( 'a' );
+		self::assertSame( hash( 'sha256', $made['new'] ), $files['2026/10/logo.jpg'] );
+		$back = self::back( (int) $run['run_id'] );
+		self::assertSame( $files, self::uploads_of( 'a' ), 'No file back: ' . json_encode( $back['steps'] ) );
 		self::assertNotSame( array(), self::back_parts( $back ) );
 		foreach ( self::back_parts( $back ) as $name => $part ) {
 			self::assertSame( 'left', $part['state'], $name );
@@ -244,8 +179,15 @@ final class SyncMediaReplaceSeamTest extends TestCase {
 		}
 	}
 
-	public function testTheWayBackOfReplacedFilesAsksTheRightsOfTheGroupBeforeTheEntrance(): void {
-		$done      = self::replaced();
+	/**
+	 * T9-U1-2 (3). Prüft: der Rückweg fragt die Rechte jedes Glieds der Gruppe,
+	 *         das Dateien nennt, vor dem Ersetzer: ohne upload_files geht nichts
+	 *         zurück, die Antwort nennt das Recht und den Ort der Sicherung.
+	 * Sonst: Ein Konto ohne das Recht legte Dateien zurück.
+	 */
+	public function testTheWayBackOfReplacedFilesAsksTheRightsOfTheGroupBeforeTheReplacer(): void {
+		$done = self::replaced();
+		self::assertNotSame( '', $done['kept'], 'The journal names the place of the backup.' );
 		$no_upload = static function ( $allcaps ) {
 			$allcaps['upload_files'] = false;
 			return $allcaps;
@@ -254,21 +196,25 @@ final class SyncMediaReplaceSeamTest extends TestCase {
 		add_filter( 'user_has_cap', $no_upload );
 		$back  = self::back( $done['run'] );
 		$parts = self::back_parts( $back );
-		self::assertSame( 0, AB_MCP_Test_Media_Entrance::count( 'back' ), 'The entrance is not asked without the rights.' );
 		self::assertNotSame( array(), $parts );
 		foreach ( $parts as $name => $part ) {
 			self::assertSame( 'left', $part['state'], $name . ': ' . json_encode( $parts ) );
 			self::assertStringContainsString( 'upload_files', (string) $part['note'], $name );
-			self::assertStringContainsString( AB_MCP_Test_Media_Entrance::$root, (string) $part['note'], 'The place of the backup: ' . $name );
+			self::assertStringContainsString( $done['kept'], (string) $part['note'], 'The place of the backup: ' . $name );
 		}
 		self::assertSame( $done['files'], self::uploads_of( 'a' ), 'Nothing went back.' );
 	}
 
+	/**
+	 * T9-U1-2 (4). Prüft: vorwärts ersetzt ein Konto ohne upload_files keine
+	 *         Datei (die Rechte unmittelbar vor der Datei, wie für eine gelegte):
+	 *         Schritt failed, jede Datei behält ihre Bytes.
+	 * Sonst: Ein Konto ohne das Recht überschriebe eine Datei.
+	 */
 	public function testWithoutTheRightToUploadNoFileIsReplaced(): void {
-		$made    = self::bytes_changed();
-		$files   = self::uploads_of( 'a' );
-		$planned = self::planned( array( 'attachment:2026/10/logo.jpg' ) );
-		AB_MCP_Test_Media_Entrance::admit();
+		$made      = self::bytes_changed();
+		$files     = self::uploads_of( 'a' );
+		$planned   = self::planned( array( 'attachment:2026/10/logo.jpg' ) );
 		$no_upload = static function ( $allcaps ) {
 			$allcaps['upload_files'] = false;
 			return $allcaps;
@@ -284,9 +230,51 @@ final class SyncMediaReplaceSeamTest extends TestCase {
 		self::assertSame( 'failed', $writes[0]['state'], json_encode( $writes[0]['result'] ) );
 		self::assertStringContainsString( 'edit_post, upload_files', (string) $writes[0]['result']['message'] );
 		self::assertStringContainsString( 'Nothing was written over', (string) $writes[0]['result']['message'] );
-		self::assertSame( 0, AB_MCP_Test_Media_Entrance::count( 'put' ) );
 		self::assertSame( $files, self::uploads_of( 'a' ), 'Every file keeps its bytes.' );
 		self::assertSame( hash( 'sha256', $made['old'] ), self::uploads_of( 'a' )['2026/10/logo.jpg'] );
+		self::assertSame( array(), $this->deletions );
+	}
+
+	/**
+	 * T9-U1-4 (R4 über U1). Prüft: ein Lauf mit einem auf Staging ersetzten Bild,
+	 *         bestätigt, bevor Free ersetzte (ohne Eingang: die Vorschau nannte
+	 *         die Datei nicht in replaces, der Plan buchte ihren Platz nicht):
+	 *         action=next lehnt die Ersetzung vor dem Schreiben ab (der Schritt
+	 *         der Prüfung failed, der Lauf geschlossen), die Dateien live
+	 *         bytegleich, nichts gesichert, der Satz nennt den Weg «plan again».
+	 * Sonst: Nach dem Update ersetzte ein alter Lauf eine Datei, die niemand in
+	 *        der Vorschau sah und deren Platz er nicht buchte.
+	 */
+	public function testARunConfirmedWithoutTheFileInReplacesRefusesItsReplacementBeforeAnyWrite(): void {
+		$made    = self::bytes_changed();
+		$files   = self::uploads_of( 'a' );
+		$planned = self::planned( array( 'attachment:2026/10/logo.jpg' ) );
+		$run     = self::begun( $planned['args'] );
+		$run_id  = (int) $run['run_id'];
+		// The plan as a version without the replacer confirmed it: the file
+		// in no replaces of its object.
+		$plan  = AB_MCP_Sync_Run::get( $run_id )['plan'];
+		$named = array();
+		foreach ( $plan['objects'] as $k => $item ) {
+			$named = array_merge( $named, (array) ( $item['replaces'] ?? array() ) );
+			unset( $plan['objects'][ $k ]['replaces'] );
+		}
+		self::assertSame( array( '2026/10/logo.jpg' ), $named, 'This version names the file in replaces.' );
+		self::assertTrue( AB_MCP_Sync_Run::set_plan( $run_id, $plan ) );
+		$this->watch_deletions();
+		$closed = self::finish( $run_id );
+		$status = self::run_status( $run_id );
+		self::assertSame( 'closed_aborted', $closed['state'], json_encode( $closed ) . self::check_message( $status ) );
+		$checks = array_values( array_filter( $status['steps'], static fn( $s ) => 'check' === $s['op'] ) );
+		self::assertSame( 'failed', $checks[0]['state'] ?? null, json_encode( $status['steps'] ) );
+		self::assertSame( array(), array_filter( self::writes( $status ), static fn( $s ) => 'planned' !== $s['state'] ), 'No write step began.' );
+		$said = self::findings( $status )[ (string) $made['b'] ] ?? '';
+		self::assertStringContainsString( 'media:not_planned', $said, json_encode( self::findings( $status ) ) );
+		self::assertStringContainsString( 'the file 2026/10/logo.jpg of this site would be replaced, but the confirmed plan of this run does not name it in replaces', $said );
+		self::assertStringContainsString( 'Make a new report (wp_site_diff) and plan again.', $said );
+		self::assertSame( $files, self::uploads_of( 'a' ), 'Every file keeps its bytes.' );
+		self::assertSame( hash( 'sha256', $made['old'] ), self::uploads_of( 'a' )['2026/10/logo.jpg'] );
+		self::assertSame( array(), self::media_groups(), 'Nothing backed up.' );
 		self::assertSame( array(), $this->deletions );
 	}
 }

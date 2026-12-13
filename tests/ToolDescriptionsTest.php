@@ -203,15 +203,15 @@ final class ToolDescriptionsTest extends TestCase {
 	 * Z8b branch 9, the round over the branch. Prüft: the description of
 	 * wp_site_push no longer says without exception that no file is ever
 	 * overwritten; it names the file of an attachment the replacer of media
-	 * files replaces (AlphaBridge Pro; no edition in the text, SyncRunTest),
+	 * files replaces (in Free since U1; no edition in the text, SyncRunTest),
 	 * with a backup and a way back, and where the preview names it.
 	 * Sonst: the assistant promises that a run never writes a file over, while
-	 * Pro replaces one.
+	 * the replacer replaces one.
 	 */
 	public function testThePushNamesTheMediaFileTheReplacerReplaces(): void {
 		$push = $this->tools()['wp_site_push']['description'];
 		self::assertStringNotContainsString( 'also not one the run laid, and the files', $push );
-		self::assertStringContainsString( 'except a file the attachment here names already that the replacer of media files replaces where this installation has one, with a backup and a way back (the preview names it in replaces of the object)', $push );
+		self::assertStringContainsString( 'except a file the attachment here names already that the replacer of media files replaces, with a backup and a way back (the preview names it in replaces of the object)', $push );
 	}
 
 	public function testTheModerationEnumIsWhatTheHandlerAccepts(): void {

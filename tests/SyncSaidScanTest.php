@@ -85,7 +85,7 @@ final class SyncSaidScanTest extends TestCase {
 	const UNSEEN = array(
 		'class-sync-attachment-writer.php: $made -> get_error_message ( )'  => 'A note of the journal: the message of a WP_Error of WordPress or of a gettext call, in the language of the site.',
 		'class-sync-attachment-writer.php: $dir -> get_error_message ( )'   => 'As above.',
-		'class-sync-attachment-writer.php: $put -> get_error_message ( )'   => 'put() (Z8b branch 9): the message of the WP_Error of the entrance of the replacer (AlphaBridge Pro, gettext texts) or of enter(), a gettext text.',
+		'class-sync-attachment-writer.php: $put -> get_error_message ( )'   => 'put() (Z8b branch 9): the message of the WP_Error of the replacer of media files (AB_MCP_Sync_Media_Replace, gettext texts) or of enter(), a gettext text.',
 		'class-sync-attachment-writer.php: $may'                            => 'put() (Z8b branch 9): the answer of may_lay(), a gettext text.',
 		'class-sync-attachment-writer.php: $why'                            => 'one_failed() (Z8b branch 9, the answer of lay_one() and kept_saved()): every call gives a gettext text, the answer of may_lay() or kept() (gettext texts, or the message of a WP_Error as above), a note of lay() or the message of a WP_Error of folder(), or the empty text where done.',
 		'class-sync-engine.php: $put -> get_error_message ( )'              => 'As above.',

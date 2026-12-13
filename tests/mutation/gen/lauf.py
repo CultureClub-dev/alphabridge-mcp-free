@@ -318,7 +318,7 @@ e('engine-deviated-left-state', 'deviated(): a part not as the backup is left', 
 e('engine-deviated-value-before', 'deviated(): a part left names its value before, from the backup (mit altem Wert)', EN,
   "\t\t\t$journal['parts'][ $k ]['value_before'] = $w::before_value( (string) $part['part'], $backup, $state, $live_id );\n", '', 'it', B8)
 e('engine-deviated-nothing-left', 'deviated(): where no part differs from the backup the step is failed, not unclear (the row call refused before it wrote)', EN,
-  "\t\tif ( 0 === $left ) {", "\t\tif ( false ) {", 'it', 'testARowCallRefusedBeforeItWroteFailsTheStepAndNothingIsLeft')
+  "\t\tif ( 0 === $left && null === $files ) {", "\t\tif ( false ) {", 'it', 'testARowCallRefusedBeforeItWroteFailsTheStepAndNothingIsLeft')
 e('engine-decide-deviated', 'decide(): a part of a deviated object is left, whatever it holds (boundary C)', EN,
   "\t\tif ( ! empty( $part['deviated'] ) ) {", "\t\tif ( false ) {", 'unit', MATRIX)
 e('engine-decide-deviated-it', 'decide() on the way back: the row of a deviated object is left though it still holds what the step read back', EN,

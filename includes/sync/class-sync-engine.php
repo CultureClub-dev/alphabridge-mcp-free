@@ -3268,33 +3268,19 @@ final class AB_MCP_Sync_Engine {
 	/**
 	 * Why a step of the way back is closed as skipped before it begins
 	 * (revert_boundary()): no writer of this installation writes its kind
-	 * (planned while its writer was there; Z4), or its files were replaced
-	 * (an attachment, Z8b branch 9) and they go back only through the
-	 * entrance of the replacer, which is not there (back_shut()). Its kind
-	 * and subtype stand beside it (unwritten), so it does not count as taken
-	 * back; for replaced files with replaced, so closed_note() names
-	 * AlphaBridge Pro as the way, not the kind.
+	 * (planned while its writer was there; Z4). Its kind and subtype stand
+	 * beside it (unwritten), so it does not count as taken back.
 	 *
 	 * @param array $journal Journal of the step that wrote.
-	 * @param array $object  The object of the journal.
 	 * @return array{message:string,unwritten:array}|null The result of the step, null where it goes back.
 	 */
-	private static function skipped_of( array $journal, array $object ) {
+	private static function skipped_of( array $journal ) {
 		$none = self::unwritten( $journal );
 		if ( null !== $none ) {
 			/* translators: %s: kind of the object, as the tools name it (post, term, …). */
 			return array( 'message' => sprintf( __( 'No step of this version writes the kind %s; nothing is put back.', 'alphabridge-mcp' ), $none['kind'] ), 'unwritten' => $none );
 		}
-		$w    = self::writer_of( $journal );
-		$shut = method_exists( $w, 'back_shut' ) ? $w::back_shut( $journal ) : null;
-		return null === $shut ? null : array(
-			'message'   => $shut,
-			'unwritten' => array(
-				'kind'     => (string) ( $object['kind'] ?? 'post' ),
-				'subtype'  => self::subtype_in( $journal ),
-				'replaced' => true,
-			),
-		);
+		return null;
 	}
 
 	/**
@@ -3322,13 +3308,12 @@ final class AB_MCP_Sync_Engine {
 		}
 		$journal = $forward['parts'];
 		$object  = $journal['object'];
-		// A step no writer of this installation writes, or whose files were
-		// replaced and that has no entrance to go back through (skipped_of()):
-		// closed from planned as skipped, before begun and before the branch
-		// create, nothing read or written, its kind and subtype marked in its
-		// result, so taken_back() of the way back does not count it and a way
-		// back with the writer (or the entrance) plans it again (Z4).
-		$skip = self::skipped_of( $journal, $object );
+		// A step no writer of this installation writes (skipped_of()): closed
+		// from planned as skipped, before begun and before the branch create,
+		// nothing read or written, its kind and subtype marked in its result,
+		// so taken_back() of the way back does not count it and a way back
+		// with the writer plans it again (Z4).
+		$skip = self::skipped_of( $journal );
 		if ( null !== $skip ) {
 			$closed = AB_MCP_Sync_Run::update_step( $run_id, $seq, array( 'state' => 'skipped', 'result' => $skip ), 'planned' );
 			if ( is_wp_error( $closed ) ) {
@@ -3684,11 +3669,7 @@ final class AB_MCP_Sync_Engine {
 				$stayed[] = sprintf( __( 'Step %1$d of the way back stayed as it is (%2$s).', 'alphabridge-mcp' ), (int) $step['seq'], (string) $step['state'] );
 			}
 			$none = 'skipped' === $step['state'] && is_array( $step['result']['unwritten'] ?? null ) ? $step['result']['unwritten'] + array( 'kind' => '', 'subtype' => '' ) : null;
-			if ( null !== $none && ! empty( $none['replaced'] ) ) {
-				// Files the step replaced, without the replacer here (skipped_of()).
-				/* translators: %d: step number. */
-				$kept[] = sprintf( __( 'Step %d of the way back put nothing back: the step it was to take back replaced files of an attachment, and their way back needs AlphaBridge Pro active with its licence here. The step it was to take back does not count as taken back and stays open; renew the licence or activate AlphaBridge Pro, then plan the way back again, or put the old files back by hand from the backup of the run (its answer names the place).', 'alphabridge-mcp' ), (int) $step['seq'] );
-			} elseif ( null !== $none ) {
+			if ( null !== $none ) {
 				/* translators: 1: step number, 2: the kind of its object, with its subtype in brackets where it has one, as the tools name them (for example: term (category)). */
 				$kept[] = sprintf( __( 'Step %1$d of the way back put nothing back: this installation of AlphaBridge does not write its kind (%2$s). The step it was to take back does not count as taken back and stays open; plan the way back again once this installation writes that kind.', 'alphabridge-mcp' ), (int) $step['seq'], $none['kind'] . ( '' === $none['subtype'] ? '' : ' (' . $none['subtype'] . ')' ) );
 			}

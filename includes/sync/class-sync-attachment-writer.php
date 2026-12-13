@@ -72,6 +72,7 @@ defined( 'ABSPATH' ) || exit;
 require_once __DIR__ . '/class-sync-post-writer.php';
 require_once __DIR__ . '/class-sync-media.php';
 require_once __DIR__ . '/class-sync-media-package.php';
+require_once __DIR__ . '/class-sync-media-replace.php';
 require_once __DIR__ . '/class-sync-run.php';
 
 /**
@@ -109,32 +110,6 @@ final class AB_MCP_Sync_Attachment_Writer {
 
 	/** Called right before a file is opened to be laid (open) and right after its bytes are written (written): callable( string $full, string $when ): void. Set by tests only (another hand between the check and the open, or as the file is written). */
 	public static $probe = null;
-
-	/**
-	 * The one entrance of the replacer of media files (Z8b branch 9; plan
-	 * E15, Z33): the callable AlphaBridge Pro puts here (admit()); no file of
-	 * Free fills it, and Free writes no file over by itself. Without it a
-	 * file this site has at a path of the list other than the target locks
-	 * the attachment (attachment:replace_file), and the way back of a step
-	 * whose files were replaced is skipped (back_shut()).
-	 */
-	private static $entrance = null;
-
-	/**
-	 * Put the entrance of the replacer, or take it away (null): only a call
-	 * of a loaded class and a public static method of it (array( class,
-	 * method )) takes the place, as AB_MCP_Sync_Revert::admit(); anything
-	 * else leaves it empty. It is called as callable( string $at, array $in ):
-	 * plan (true or WP_Error), backup (where and files, or WP_Error), put
-	 * (true or WP_Error; data written false where nothing was written at the
-	 * target) and back (true or WP_Error).
-	 *
-	 * @param array|null $entrance The entrance.
-	 */
-	public static function admit( $entrance ) {
-		$call           = is_array( $entrance ) && array( 0, 1 ) === array_keys( $entrance ) && is_string( $entrance[0] ) && is_string( $entrance[1] );
-		self::$entrance = $call && method_exists( $entrance[0], $entrance[1] ) && is_callable( $entrance ) ? $entrance : null;
-	}
 
 	/* ------------------------------------------------------------ prepare */
 
@@ -179,7 +154,7 @@ final class AB_MCP_Sync_Attachment_Writer {
 				$item['files'][] = $file['path'];
 				if ( null === $listed || ! in_array( $file['path'], $listed, true ) ) {
 					$item['size'] += (int) $file['size'];
-				} elseif ( null !== self::$entrance ) {
+				} else {
 					// A file the list here names that the replacer may replace
 					// (Z8b branch 9): where its size or SHA-256 here is not the
 					// target's, read as files_plan() reads it (one that does not
@@ -551,17 +526,20 @@ final class AB_MCP_Sync_Attachment_Writer {
 	/**
 	 * The hash of the attachment here the plan holds, and the source of the
 	 * canonical form (target_of(); Z8b branch 9): lay_files() reads the
-	 * files to replace as live_hash() reads them, against this hash.
+	 * files to replace as live_hash() reads them, against this hash. And the
+	 * paths the confirmed plan names in replaces (plan_item()), the only
+	 * files state_here() lets be replaced.
 	 *
 	 * @param bool  $create Whether the step makes the attachment.
 	 * @param array $item   The item of the plan.
 	 * @param array $ctx    The context of the plan.
-	 * @return array{live_hash:string|null,source:array}
+	 * @return array{live_hash:string|null,source:array,replaces:string[]}
 	 */
 	private static function live_of_plan( $create, array $item, array $ctx ) {
 		return array(
 			'live_hash' => ! $create && isset( $item['live_hash'] ) ? (string) $item['live_hash'] : null,
 			'source'    => isset( $ctx['source'] ) && is_array( $ctx['source'] ) ? $ctx['source'] : array(),
+			'replaces'  => ! $create && isset( $item['replaces'] ) && is_array( $item['replaces'] ) ? array_map( 'strval', $item['replaces'] ) : array(),
 		);
 	}
 
@@ -704,22 +682,33 @@ final class AB_MCP_Sync_Attachment_Writer {
 	 * The state of one file of the target list on this site (files_plan()):
 	 * present (the same bytes), absent, unsafe (a link or no folder on the
 	 * way), or replace: another plain file at a path the list of this
-	 * attachment here names already, only with the entrance of the replacer
-	 * (admit(); Z8b branch 9). Any other file there (another plain file
-	 * without it or outside the list, a link, a folder) locks
+	 * attachment here names already, which the replacer of media files
+	 * replaces (Z8b branch 9), only where the confirmed plan names it in
+	 * replaces (else refused, nothing written over: a run confirmed by a
+	 * version that did not replace, without its booking). Any other file
+	 * there (another plain file outside the list, a link, a folder) locks
 	 * (attachment:replace_file).
 	 *
-	 * @param string $root The resolved uploads.
-	 * @param array  $file The file of the target list: path, sha256, size.
-	 * @param array  $own  The paths the list of this attachment here names, as keys.
+	 * @param string   $root     The resolved uploads.
+	 * @param array    $file     The file of the target list: path, sha256, size.
+	 * @param array    $own      The paths the list of this attachment here names, as keys.
+	 * @param string[] $replaces The paths the confirmed plan names in replaces (live_of_plan()).
 	 * @return string|WP_Error
 	 */
-	private static function state_here( $root, array $file, array $own ) {
+	private static function state_here( $root, array $file, array $own, array $replaces ) {
 		$state = AB_MCP_Sync_Media::target_state( $root, $file['path'] );
 		if ( 'file' === $state ) {
 			$sha   = @hash_file( 'sha256', $root . '/' . $file['path'] ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- a failed read is answered.
 			$state = is_string( $sha ) && hash_equals( (string) $file['sha256'], $sha ) && (int) @filesize( $root . '/' . $file['path'] ) === (int) $file['size'] ? 'present' : 'other'; // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
-			$state = 'other' === $state && null !== self::$entrance && isset( $own[ $file['path'] ] ) ? 'replace' : $state;
+			$state = 'other' === $state && isset( $own[ $file['path'] ] ) ? 'replace' : $state;
+		}
+		if ( 'replace' === $state && ! in_array( $file['path'], $replaces, true ) ) {
+			// A file the preview of the confirmed plan did not name in replaces
+			// (and whose space it did not book): never replaced (R4 on U1 of
+			// Z8b branch 9, T9-U1-4); one that changed since the plan, the
+			// check of live_hash() refuses as well.
+			/* translators: %s: the path of a file under the uploads. */
+			return new WP_Error( 'ab_mcp_sync_media_unplanned', sprintf( __( 'Not written (media:not_planned): the file %s of this site would be replaced, but the confirmed plan of this run does not name it in replaces (the file changed since the plan, or the plan was made by a version of AlphaBridge that did not replace media files), so nothing of the attachment was written over. Make a new report (wp_site_diff) and plan again.', 'alphabridge-mcp' ), $file['path'] ) );
 		}
 		if ( 'other' === $state ) {
 			/* translators: %s: the path of a file under the uploads. */
@@ -738,9 +727,10 @@ final class AB_MCP_Sync_Attachment_Writer {
 	 * (attachment:file_too_large), a file of a type this account may not
 	 * upload by its name, or a main file of another type than the attachment
 	 * says (attachment:file_type; by its content as it is laid, lay_files()),
-	 * a file to lay that no package of media of the run carries. With the
-	 * entrance of the replacer (admit(); Z8b branch 9) another plain file at
-	 * a path the list of this attachment here names already is replace: as a
+	 * a file to lay that no package of media of the run carries. Another
+	 * plain file at a path the list of this attachment here names already,
+	 * which the confirmed plan names in replaces, is replace (the replacer of
+	 * media files; Z8b branch 9): as a
 	 * file to lay (its type, the bytes of a package, provide()), only its
 	 * state; what it is before (was) only lay_files() fixes. Never for a new
 	 * attachment, a link, a folder or a path outside its own list.
@@ -776,7 +766,7 @@ final class AB_MCP_Sync_Attachment_Writer {
 		$own   = null === $live_id ? array() : AB_MCP_Sync_Media::paths_of( (int) $live_id );
 		$own   = is_array( $own ) ? array_flip( array_map( 'strval', $own ) ) : array();
 		foreach ( $prepared['files'] as $file ) {
-			$state = self::state_here( $root, $file, $own );
+			$state = self::state_here( $root, $file, $own, $prepared['replaces'] );
 			if ( 'unsafe' === $state ) {
 				/* translators: %s: the path of a file under the uploads. */
 				return AB_MCP_Sync_Post_Writer::locked( 'attachment:unsafe_path', sprintf( __( 'A link or no folder lies on the way to the file %s on this site.', 'alphabridge-mcp' ), $file['path'] ) );
@@ -1710,20 +1700,21 @@ final class AB_MCP_Sync_Attachment_Writer {
 	}
 
 	/**
-	 * The entrance called: its answer where it is one this version reads
-	 * (true or a WP_Error; for backup the place and the references), else a
-	 * refusal, also where no entrance is there.
+	 * The replacer of media files called (AB_MCP_Sync_Media_Replace::enter(),
+	 * the entrance of the files a step replaces): its answer where it is one
+	 * this version reads (true or a WP_Error; for backup the place and the
+	 * references), else a refusal (fail closed).
 	 *
 	 * @param string $at plan, backup, put or back.
 	 * @param array  $in What it is given.
 	 * @return true|array|WP_Error
 	 */
 	private static function enter( $at, array $in ) {
-		$answer = null === self::$entrance ? null : call_user_func( self::$entrance, (string) $at, $in );
+		$answer = AB_MCP_Sync_Media_Replace::enter( (string) $at, $in );
 		if ( true === $answer || is_wp_error( $answer ) || ( 'backup' === $at && is_array( $answer ) && isset( $answer['where'], $answer['files'] ) && is_string( $answer['where'] ) && is_array( $answer['files'] ) ) ) {
 			return $answer;
 		}
-		return new WP_Error( 'ab_mcp_sync_media_entrance', __( 'Not written (media:no_entrance): the replacer of media files is not loaded here, or gave an answer this version of AlphaBridge does not read, so nothing of the attachment was replaced or put back. Renew the licence or activate AlphaBridge Pro (a version of it that replaces media files), then plan again.', 'alphabridge-mcp' ) );
+		return new WP_Error( 'ab_mcp_sync_media_entrance', __( 'Not written (media:no_entrance): the replacer of media files gave an answer this version of AlphaBridge does not read, so nothing of the attachment was replaced or put back. Check that AlphaBridge MCP is up to date in wp-admin (Plugins), update it where it is not, then plan again.', 'alphabridge-mcp' ) );
 	}
 
 	/**
@@ -1797,7 +1788,7 @@ final class AB_MCP_Sync_Attachment_Writer {
 	/**
 	 * The files of a journal the step replaced or was replacing (replaced,
 	 * replacing): the trigger of the way back through the entrance
-	 * (files_back(), back_shut()) and of the word of the engine on a step
+	 * (files_back()) and of the word of the engine on a step
 	 * that deviated (replaced_note()); never a part, never files_seen.
 	 *
 	 * @param array $journal Journal.
@@ -1843,25 +1834,6 @@ final class AB_MCP_Sync_Attachment_Writer {
 	}
 
 	/**
-	 * Why the way back of a step whose files were replaced does not run
-	 * here (AB_MCP_Sync_Engine::revert_boundary(), before begun): the
-	 * entrance is not there, so the step is closed as skipped, unwritten,
-	 * and counts as not taken back; null where the step replaced none or
-	 * the entrance is there.
-	 *
-	 * @param array $journal Journal.
-	 * @return string|null
-	 */
-	public static function back_shut( array $journal ) {
-		$n = count( self::replaced( $journal ) );
-		if ( 0 === $n || null !== self::$entrance ) {
-			return null;
-		}
-		/* translators: 1: number of files, 2: attachment id on this site, 3: the place of the backup (a folder of the protected store). */
-		return sprintf( _n( 'The step replaced %1$d file of the attachment %2$d, and this installation of AlphaBridge has no way back for a replaced file (AlphaBridge Pro is not active with its licence here), so nothing of the attachment is put back now and the step does not count as taken back. Renew the licence or activate AlphaBridge Pro, then plan the way back again; or put the old file back by hand from the backup of the run (%3$s).', 'The step replaced %1$d files of the attachment %2$d, and this installation of AlphaBridge has no way back for a replaced file (AlphaBridge Pro is not active with its licence here), so nothing of the attachment is put back now and the step does not count as taken back. Renew the licence or activate AlphaBridge Pro, then plan the way back again; or put the old files back by hand from the backup of the run (%3$s).', $n, 'alphabridge-mcp' ), $n, (int) ( $journal['object']['live_ref'] ?? 0 ), self::kept_where( $journal ) );
-	}
-
-	/**
 	 * The rule of the seam for the way back of a step whose files were
 	 * replaced (AB_MCP_Sync_Engine::put_back(), after its checks and before
 	 * the first part; Z8b branch 9, plan E15, Z33): first the rights,
@@ -1900,9 +1872,6 @@ final class AB_MCP_Sync_Attachment_Writer {
 					return sprintf( $text, (string) $may, $where );
 				}
 			}
-		}
-		if ( null === self::$entrance ) {
-			return (string) self::back_shut( $journal );
 		}
 		$uploads = AB_MCP_Sync_Media::uploads();
 		$back    = self::enter(

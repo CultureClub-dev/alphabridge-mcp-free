@@ -260,7 +260,7 @@ final class AB_MCP_Sync_Kinds {
 		),
 		'attachment:replace_file'      => array(
 			'stage'  => 'Z8',
-			'reason' => 'A different file at the path on the live site would be replaced. It is replaced only where it is a plain file the file list of the attachment here names already, and only with AlphaBridge Pro active with its licence (its old version goes into a backup first). Replace the file by hand in the media library of this site, or renew the licence or activate AlphaBridge Pro, then plan again.',
+			'reason' => 'A different file at the path on the live site would be replaced. It is replaced only where it is a plain file the file list of the attachment here names already (its old version goes into a backup first). Replace the file by hand in the media library of this site, then make a new report (wp_site_diff) and plan again.',
 		),
 		'attachment:shared_path'       => array(
 			'stage'  => 'Z11c',

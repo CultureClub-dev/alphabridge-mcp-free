@@ -260,7 +260,7 @@ final class SyncKindsTest extends TestCase {
 			'post:builder'                 => array( array( 'post' ), 'builder', 'Z8c' ),
 			'post:builder_unknown'         => array( array( 'post' ), 'builder_unknown', 'Z8c' ),
 			// Z8b branch 9: the media locks name the stage that keeps them
-			// (Z8, the way by hand or with AlphaBridge Pro; Z11c for a path two
+			// (Z8, the way by hand; Z11c for a path two
 			// attachments share), never Z8b (testNoMediaLockNamesZ8b()).
 			'attachment:replace_file'      => array( array( 'attachment' ), 'replace_file', 'Z8' ),
 			'attachment:shared_path'       => array( array( 'attachment' ), 'shared_path', 'Z11c' ),
@@ -350,7 +350,7 @@ final class SyncKindsTest extends TestCase {
 
 	/**
 	 * Z8b branch 9 (P1): no lock of the kind attachment names Z8b, the
-	 * stage that replaces media files with AlphaBridge Pro; each names the
+	 * stage that replaces media files; each names the
 	 * stage that keeps it and its way.
 	 */
 	public function testNoMediaLockNamesZ8b(): void {

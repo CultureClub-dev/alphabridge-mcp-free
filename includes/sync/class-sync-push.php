@@ -1474,7 +1474,7 @@ final class AB_MCP_Sync_Push {
 						'choice'      => $item['choice'],
 					);
 					if ( ! empty( $item['replaces'] ) ) {
-						// The files of this site AlphaBridge Pro replaces, their old versions backed up first (Z8b branch 9).
+						// The files of this site the replacer of media files replaces, their old versions backed up first (Z8b branch 9).
 						$shown['object']['replaces'] = $item['replaces'];
 					}
 				}

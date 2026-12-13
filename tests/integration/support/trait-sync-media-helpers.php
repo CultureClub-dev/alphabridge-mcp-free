@@ -8,8 +8,9 @@
  * through the gate of the plugin, rows of A read past every cache, the files
  * of the uploads of a site with their SHA-256, and the filters that record
  * every deletion. In a file of their own so that another class that runs
- * cases of the kind attachment (the replacer of media files, in Free and in
- * Pro) uses the same ones from this stand.
+ * cases of the kind attachment (the replacer of media files and its seam,
+ * SyncMediaReplaceTest and SyncMediaReplaceSeamTest) uses the same ones;
+ * logo() and bytes_b() came with the replacer from Pro (U1 of branch 9).
  *
  * The class that uses the trait extends PHPUnit\Framework\TestCase (the
  * helpers call self::assert...() and self::fail()) and runs in the
@@ -667,5 +668,30 @@ trait SyncMediaHelpers {
 			}
 		}
 		return $out;
+	}
+
+	/** The logo, the same bytes on both sites, paired: the attachments and the paths of its list (from Pro's SyncMediaReplaceTest, U1 of Z8b branch 9). */
+	private static function logo(): array {
+		self::pair();
+		$bytes = self::jpeg( 400, 300, array( 200, 80, 40 ) );
+		$a     = self::upload_a( 'logo.jpg', 'image/jpeg', $bytes, array( 'post_title' => 'Logo' ) );
+		$b     = self::upload_b( 'logo.jpg', 'image/jpeg', $bytes, array( 'post_title' => 'Logo' ) );
+		self::assertSame( self::uploads_of( 'a' ), self::uploads_of( 'b' ), 'The same files on both sites.' );
+		self::assertArrayHasKey( '2026/10/logo-150x150.jpg', self::uploads_of( 'a' ) );
+		self::paired( self::staged() );
+		return array( $a, $b );
+	}
+
+	/** Other bytes at paths of the logo on staging (its meta as it was; from Pro's SyncMediaReplaceTest). */
+	private static function bytes_b( array $paths ): void {
+		$steps = array();
+		foreach ( $paths as $n => $path ) {
+			$steps[] = array(
+				'op'    => 'put_file',
+				'path'  => $path,
+				'bytes' => base64_encode( self::jpeg( 400, 300, array( 40 + $n, 80, 200 ) ) ),
+			);
+		}
+		self::b( $steps );
 	}
 }

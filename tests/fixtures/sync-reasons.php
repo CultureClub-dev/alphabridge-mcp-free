@@ -317,7 +317,7 @@ return array(
 			'plan' => 'Entscheid 31; Entscheid 11',
 		),
 		'attachment:replace_file'      => array(
-			'why'  => 'Free overwrites no file; another file at the path locks the attachment, unless AlphaBridge Pro replaces it through the one entrance (a plain file the list of the attachment here names, its old version backed up first; Z8b branch 9).',
+			'why'  => 'No file is overwritten but by the replacer of media files (a plain file the list of the attachment here names, which the confirmed plan names in replaces, its old version backed up first; Z8b branch 9); any other file at the path locks the attachment.',
 			'plan' => 'Entscheid 26; Z8b E15, Z33',
 		),
 		'attachment:shared_path'       => array(

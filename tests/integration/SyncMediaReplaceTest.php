@@ -1,0 +1,982 @@
+<?php
+/**
+ * Z8b branch 9, U1 (T9-U1-1): the replacer of media files of Free
+ * (AB_MCP_Sync_Media_Replace, loaded and called by
+ * AB_MCP_Sync_Attachment_Writer), end to end on two sites with the helpers
+ * of SyncMediaTest (SyncMediaHelpers). The 23 cases of Pro's
+ * SyncMediaReplaceTest (T9-P1-1 to -5, T9-P2-1 to -5 and the Codex round
+ * over P1 and P2), moved with the replacer, unchanged in content; T9-P1-7
+ * (an undo point of the file from before, Pro's undo) stays a test of Pro.
+ * P1: an image whose files changed on staging taken over, live byte for
+ * byte as staging, the old bytes in the backup, the booking of the plan;
+ * and what holds every file of this site where it is: a path another
+ * attachment names since the report (only in the old list), a file another
+ * hand changed (since the plan, before its rename(), before the files are
+ * laid), a backup that does not read back; an abort after the first file
+ * replaced and a hook that changes the file after the step. P2: the way
+ * back of the set from the backup, all or nothing before the first file; a
+ * file another hand changed since, a path another attachment names since,
+ * way (b) after an abort, a rename that fails on the way back. The Codex
+ * round over P1 and P2: a path another attachment names right before a
+ * rename() (forward and back), a size found as its target and changed
+ * since an abort, a backup that does not read back on the way back, the
+ * pair and the note of the replacement (T9-P1-1 finds it through the
+ * reader, AB_MCP_Update_Log::replaced_at()).
+ *
+ * Before each case, assertPreConditions() holds that this process (site A)
+ * has Free's replacer, from the file of this stand, and that the writer
+ * has no entrance to fill (the seam admit() is gone).
+ *
+ * @package AlphaBridge_MCP
+ */
+
+declare( strict_types = 1 );
+
+namespace AlphaBridge\Tests\Integration;
+
+use AB_MCP_Change_Lock;
+use AB_MCP_IT_Process;
+use AB_MCP_Protected_Store;
+use AB_MCP_Sync_Pairs;
+use AB_MCP_Sync_Run;
+use AB_MCP_Sync_Schema;
+use AB_MCP_Test_Seam;
+use AB_MCP_Update_Log;
+use PHPUnit\Framework\TestCase;
+
+require_once __DIR__ . '/support/trait-sync-media-helpers.php';
+require_once __DIR__ . '/support/class-test-seam.php';
+
+final class SyncMediaReplaceTest extends TestCase {
+
+	use SyncMediaHelpers {
+		tearDown as private media_tearDown;
+	}
+
+	protected function tearDown(): void {
+		AB_MCP_Test_Seam::restore_all();
+		remove_all_actions( 'edit_attachment' );
+		remove_all_filters( 'query' );
+		$this->media_tearDown();
+	}
+
+	/**
+	 * Before each case: Free's replacer in this process (site A), from the
+	 * file of this stand, and no entrance in the writer (the seam admit() is
+	 * gone with U1).
+	 */
+	protected function assertPreConditions(): void {
+		self::assertSame( realpath( AB_MCP_DIR . 'includes/sync/class-sync-media-replace.php' ), realpath( (string) ( new \ReflectionClass( 'AB_MCP_Sync_Media_Replace' ) )->getFileName() ), 'Free\'s replacer, from this stand.' );
+		self::assertFalse( property_exists( \AB_MCP_Sync_Attachment_Writer::class, 'entrance' ), 'No entrance in the writer.' );
+		self::assertFalse( method_exists( \AB_MCP_Sync_Attachment_Writer::class, 'admit' ), 'No admit() in the writer.' );
+	}
+
+	/* ------------------------------------------------------------ helpers */
+
+	/** The run of a plan begun and its check step done: the run id. */
+	private static function checked( array $args ): int {
+		$run    = self::begun( $args );
+		$answer = self::gated(
+			'wp_site_push',
+			array(
+				'action' => 'next',
+				'run_id' => (int) $run['run_id'],
+			)
+		);
+		self::assertIsArray( $answer, is_wp_error( $answer ) ? $answer->get_error_message() : '' );
+		return (int) $run['run_id'];
+	}
+
+	/** The write step of a run, as its status shows it. */
+	private static function step( int $run_id ): array {
+		return self::writes( self::run_status( $run_id ) )[0];
+	}
+
+	/** The journal of a step as stored (the status shows a part of it: no was, no kept). */
+	private static function journal( int $run_id, array $step ): array {
+		$raw = AB_MCP_Sync_Run::step( $run_id, (int) $step['seq'] );
+		self::assertIsArray( $raw );
+		return (array) $raw['parts'];
+	}
+
+	/** The states of the files of a journal by their paths. */
+	private static function states( array $step ): array {
+		return array_column( $step['parts']['files'] ?? array(), 'state', 'path' );
+	}
+
+	/** Whether the area backups holds a group of the replacer for a step. */
+	private static function backed_up( int $run_id, int $seq ): bool {
+		$groups = AB_MCP_Protected_Store::groups( 'backups' );
+		self::assertIsArray( $groups );
+		return in_array( \AB_MCP_Sync_Media_Replace::LABEL . $run_id . '-' . $seq, array_column( $groups, 'label' ), true );
+	}
+
+	/** The copy of a file in the backup of its step, by the journal: its full path. */
+	private static function kept( array $journal, string $path ): string {
+		$where = (string) ( $journal['kept'] ?? '' );
+		self::assertNotSame( '', $where, 'The journal names the place of the backup.' );
+		return ( '/' === $where[0] ? $where : ABSPATH . $where ) . '/' . basename( $path );
+	}
+
+	/** The keys of the meta that name the files of an attachment of A, as stored. */
+	private static function file_metas( int $id ): array {
+		$out = array();
+		foreach ( \AB_MCP_Sync_Attachment_Writer::FILE_META as $key ) {
+			$out[ $key ] = self::meta_a( $id, $key );
+		}
+		return $out;
+	}
+
+	/** Another attachment of A names a file of the folder 2026/10 (a size of its meta). */
+	private static function names( int $other, string $file ): void {
+		$meta                     = wp_get_attachment_metadata( $other );
+		$meta['sizes']['geteilt'] = array(
+			'file'      => $file,
+			'width'     => 150,
+			'height'    => 150,
+			'mime-type' => 'image/jpeg',
+		);
+		wp_update_attachment_metadata( $other, $meta );
+	}
+
+	/** The seam of the replacer with one call of $method that runs $before first. */
+	private static function before_call( string $method, int $nth, callable $before ): void {
+		AB_MCP_Test_Seam::install(
+			\AB_MCP_Sync_Media_Replace::class,
+			'naht_sync_media_replace',
+			new \AB_MCP_Sync_Media_Replace_Calls(),
+			array(
+				array(
+					'method' => $method,
+					'nth'    => $nth,
+					'kind'   => 'before',
+					'before' => $before,
+				),
+			)
+		);
+	}
+
+	/** The state of the pair of an attachment of A. */
+	private static function pair_state( int $id ): ?string {
+		return AB_MCP_Sync_Pairs::find_live( \AB_MCP_Sync_Anchor::active()['source_id'], 'attachment', (string) $id )['state'] ?? null;
+	}
+
+	/** The one step of the way back of a status, with the states of the files its journal holds (files_back). */
+	private static function reverted( array $back ): array {
+		$steps = array_values( array_filter( $back['steps'], static fn( $s ) => 'revert' === $s['op'] ) );
+		self::assertCount( 1, $steps, (string) json_encode( $back['steps'] ) );
+		$raw = AB_MCP_Sync_Run::step( (int) $back['run_id'], (int) $steps[0]['seq'] );
+		self::assertIsArray( $raw );
+		return $steps[0] + array( 'files_back' => array_column( (array) ( $raw['parts']['files'] ?? array() ), 'state', 'path' ) );
+	}
+
+	/** What the result of a step says, for a search in it. */
+	private static function said( array $step ): string {
+		return (string) json_encode( $step['result'] ?? null, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE );
+	}
+
+	/**
+	 * The logo of T9-P1-1 (A) taken over (its main file 0640): the
+	 * attachment, the run, the files and the meta of the files of A before
+	 * the run, the bytes of the size of a new name.
+	 */
+	private static function replaced_a(): array {
+		list( $a, $b ) = self::logo();
+		chmod( self::uploads_root( 'a' ) . '/2026/10/logo.jpg', 0640 );
+		$old   = self::uploads_of( 'a' );
+		$metas = self::file_metas( $a );
+		self::bytes_b( array( '2026/10/logo.jpg', '2026/10/logo-150x150.jpg' ) );
+		$neu  = self::jpeg( 80, 60, array( 9, 99, 9 ) );
+		$meta = wp_get_attachment_metadata( $a );
+		$meta['sizes']['neu'] = array(
+			'file'      => 'logo-neu-80x60.jpg',
+			'width'     => 80,
+			'height'    => 60,
+			'mime-type' => 'image/jpeg',
+		);
+		self::b(
+			array(
+				array( 'op' => 'put_file', 'path' => '2026/10/logo-neu-80x60.jpg', 'bytes' => base64_encode( $neu ) ),
+				array( 'op' => 'update_meta', 'post' => $b, 'key' => '_wp_attachment_metadata', 'value' => $meta ),
+				array( 'op' => 'update_post', 'args' => array( 'ID' => $b, 'post_title' => 'Logo 2026' ) ),
+			)
+		);
+		$run    = self::begun( self::planned( array( 'attachment:2026/10/logo.jpg' ) )['args'] );
+		$closed = self::finish( (int) $run['run_id'] );
+		self::assertSame( 'closed_done', $closed['state'], (string) json_encode( $closed ) );
+		return array( $a, (int) $run['run_id'], $old, $metas, $neu );
+	}
+
+	/* ---------------------------------------------- T9-P1-1: taken over */
+
+	/**
+	 * T9-P1-1 (A). Prüft: ein Bild, dessen Hauptdatei und eine Grösse gleichen
+	 *         Namens auf Staging neue Bytes haben, dazu eine Grösse neuen Namens
+	 *         und ein neuer Titel: live danach bytegleich Staging, Meta nach den
+	 *         Dateien, die alten Bytes in der Sicherung, der Modus der ersetzten
+	 *         Datei wie vorher, der Ersatzvermerk je Pfad, und der Plan bucht je
+	 *         ersetzter Datei das Grössere von neuer und alter Grösse doppelt.
+	 * Sonst: Das ersetzte Bild käme nicht an, oder der Plan buchte zu wenig.
+	 */
+	public function testAnImageWhoseFilesChangedOnStagingIsReplacedWithItsBackupAndBooking(): void {
+		list( $a, $b ) = self::logo();
+		$old           = self::uploads_of( 'a' );
+		$main          = self::uploads_root( 'a' ) . '/2026/10/logo.jpg';
+		chmod( $main, 0640 );
+		self::bytes_b( array( '2026/10/logo.jpg', '2026/10/logo-150x150.jpg' ) );
+		$neu  = self::jpeg( 80, 60, array( 9, 99, 9 ) );
+		$meta = wp_get_attachment_metadata( $a );
+		$meta['sizes']['neu'] = array(
+			'file'      => 'logo-neu-80x60.jpg',
+			'width'     => 80,
+			'height'    => 60,
+			'mime-type' => 'image/jpeg',
+		);
+		self::b(
+			array(
+				array( 'op' => 'put_file', 'path' => '2026/10/logo-neu-80x60.jpg', 'bytes' => base64_encode( $neu ) ),
+				array( 'op' => 'update_meta', 'post' => $b, 'key' => '_wp_attachment_metadata', 'value' => $meta ),
+				array( 'op' => 'update_post', 'args' => array( 'ID' => $b, 'post_title' => 'Logo 2026' ) ),
+			)
+		);
+		$staging = self::uploads_of( 'b' );
+		$planned = self::planned( array( 'attachment:2026/10/logo.jpg' ) );
+		// The preview names the files of this site the step replaces (the round over branch 9).
+		$preview  = self::gated( 'wp_site_push', $planned['args'] );
+		self::assertIsArray( $preview, is_wp_error( $preview ) ? $preview->get_error_message() : '' );
+		$replaces = array_values( array_filter( array_map( static fn( $s ) => $s['object']['replaces'] ?? null, $preview['preview']['steps'] ?? array() ) ) );
+		self::assertCount( 1, $replaces, (string) json_encode( $preview ) );
+		sort( $replaces[0] );
+		self::assertSame( array( '2026/10/logo-150x150.jpg', '2026/10/logo.jpg' ), $replaces[0] );
+		$booked  = 0;
+		foreach ( array( '2026/10/logo.jpg', '2026/10/logo-150x150.jpg' ) as $path ) {
+			$booked += max( filesize( self::uploads_root( 'b' ) . '/' . $path ), filesize( self::uploads_root( 'a' ) . '/' . $path ) );
+		}
+		$booked += strlen( $neu );
+		$before  = \AB_MCP_Sync_Backup::size_of( \AB_MCP_Sync_Attachment_Writer::current( $a ) );
+		$run     = self::begun( $planned['args'] );
+		self::assertGreaterThanOrEqual( 2 * $booked + \AB_MCP_Sync_Push::JOURNAL_BYTES + $before, (int) AB_MCP_Sync_Run::get( (int) $run['run_id'] )['budget']['bytes'], 'Each file replaced books the larger of its sizes, twice.' );
+		$closed = self::finish( (int) $run['run_id'] );
+		$status = self::run_status( (int) $run['run_id'] );
+		self::assertSame( 'closed_done', $closed['state'], json_encode( $closed ) . self::check_message( $status ) );
+		$step = self::writes( $status )[0];
+		self::assertSame(
+			array(
+				'2026/10/logo-150x150.jpg'   => 'replaced',
+				'2026/10/logo-300x225.jpg'   => 'present',
+				'2026/10/logo-neu-80x60.jpg' => 'laid',
+				'2026/10/logo.jpg'           => 'replaced',
+			),
+			( static function ( array $s ): array {
+				ksort( $s );
+				return $s;
+			} )( self::states( $step ) )
+		);
+		self::assertSame( $staging, self::uploads_of( 'a' ), 'Live byte for byte as staging.' );
+		self::assertSame( 'Logo 2026', self::row_a( $a )['post_title'] );
+		self::assertArrayHasKey( 'neu', unserialize( self::meta_a( $a, '_wp_attachment_metadata' )[0] )['sizes'], 'The meta after the files.' ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_unserialize
+		foreach ( array( '2026/10/logo.jpg', '2026/10/logo-150x150.jpg' ) as $path ) {
+			self::assertSame( $old[ $path ], hash_file( 'sha256', self::kept( self::journal( (int) $run['run_id'], $step ), $path ) ), "The old bytes of $path in the backup." );
+			self::assertGreaterThan( 0, AB_MCP_Update_Log::replaced_at( 'upload', $path ), "The note of the replacement of $path." );
+		}
+		clearstatcache();
+		self::assertSame( 0640, fileperms( $main ) & 0777, 'The mode of the file it replaces.' );
+	}
+
+	/**
+	 * T9-P1-1 (B). Prüft: nur die Bytes der Hauptdatei anders, Datei-Meta gleich
+	 *         (kein Meta-Teil): ersetzt, live bytegleich, alt gesichert, gebucht.
+	 * Sonst: Ein reiner Bytewechsel käme nie an.
+	 */
+	public function testOnlyTheBytesOfTheMainFileDifferAndItIsReplaced(): void {
+		list( $a ) = self::logo();
+		$old       = self::uploads_of( 'a' );
+		self::bytes_b( array( '2026/10/logo.jpg' ) );
+		$staging = self::uploads_of( 'b' );
+		$planned = self::planned( array( 'attachment:2026/10/logo.jpg' ) );
+		$booked  = max( filesize( self::uploads_root( 'b' ) . '/2026/10/logo.jpg' ), filesize( self::uploads_root( 'a' ) . '/2026/10/logo.jpg' ) );
+		$before  = \AB_MCP_Sync_Backup::size_of( \AB_MCP_Sync_Attachment_Writer::current( $a ) );
+		$run     = self::begun( $planned['args'] );
+		self::assertGreaterThanOrEqual( 2 * $booked + \AB_MCP_Sync_Push::JOURNAL_BYTES + $before, (int) AB_MCP_Sync_Run::get( (int) $run['run_id'] )['budget']['bytes'] );
+		$closed = self::finish( (int) $run['run_id'] );
+		$status = self::run_status( (int) $run['run_id'] );
+		self::assertSame( 'closed_done', $closed['state'], json_encode( $closed ) . self::check_message( $status ) );
+		$step = self::writes( $status )[0];
+		self::assertSame( 'replaced', self::states( $step )['2026/10/logo.jpg'] );
+		self::assertSame( array( 'row' ), array_column( $step['parts']['parts'], 'part' ), 'No part of the meta.' );
+		self::assertSame( $staging, self::uploads_of( 'a' ) );
+		self::assertSame( $old['2026/10/logo.jpg'], hash_file( 'sha256', self::kept( self::journal( (int) $run['run_id'], $step ), '2026/10/logo.jpg' ) ) );
+	}
+
+	/* ------------------------------------------ T9-P1-2: a path shared */
+
+	/**
+	 * T9-P1-2 (Z33 a). Prüft: seit dem Bericht nennt ein zweiter Live-Anhang einen
+	 *         Pfad, den nur die alte Liste nennt: attachment:shared_path, nichts
+	 *         gesichert, nichts geschrieben.
+	 * Sonst: Ersetzt würde ein Satz, dessen Rückweg schon gesperrt ist.
+	 */
+	public function testAPathOnlyTheOldListNamesThatAnotherAttachmentNamesSinceTheReportLocks(): void {
+		list( $a, $b ) = self::logo();
+		$meta          = wp_get_attachment_metadata( $a );
+		unset( $meta['sizes']['thumbnail'] );
+		self::bytes_b( array( '2026/10/logo.jpg' ) );
+		self::b( array( array( 'op' => 'update_meta', 'post' => $b, 'key' => '_wp_attachment_metadata', 'value' => $meta ) ) );
+		$planned = self::planned( array( 'attachment:2026/10/logo.jpg' ) );
+		$other   = self::upload_a( 'anders.jpg', 'image/jpeg', self::jpeg( 120, 90, array( 1, 2, 3 ) ) );
+		$names   = wp_get_attachment_metadata( $other );
+		$names['sizes']['geteilt'] = array(
+			'file'      => 'logo-150x150.jpg',
+			'width'     => 150,
+			'height'    => 150,
+			'mime-type' => 'image/jpeg',
+		);
+		wp_update_attachment_metadata( $other, $names );
+		$files  = self::uploads_of( 'a' );
+		$run_id = self::checked( $planned['args'] );
+		self::finish( $run_id );
+		$step = self::step( $run_id );
+		self::assertSame( 'failed', $step['state'], (string) json_encode( $step['result'] ) );
+		self::assertStringContainsString( 'attachment:shared_path', (string) $step['result']['message'] );
+		self::assertStringContainsString( 'The attachment ' . $other . ' of this site names the file 2026/10/logo-150x150.jpg', (string) $step['result']['message'] );
+		self::assertFalse( self::backed_up( $run_id, (int) $step['seq'] ), 'Nothing backed up.' );
+		self::assertSame( $files, self::uploads_of( 'a' ), 'Nothing written.' );
+	}
+
+	/* ------------------------------------ T9-P1-3: another hand's change */
+
+	/**
+	 * T9-P1-3 (a). Prüft: die Live-Datei seit dem Plan von anderer Hand
+	 *         geändert: der Schritt verweigert, sie behält ihre Bytes.
+	 * Sonst: Eine live nachbearbeitete Datei ginge verloren.
+	 */
+	public function testAFileChangedSinceThePlanRefusesTheStep(): void {
+		self::logo();
+		self::bytes_b( array( '2026/10/logo.jpg' ) );
+		$planned = self::planned( array( 'attachment:2026/10/logo.jpg' ) );
+		$run_id  = self::checked( $planned['args'] );
+		file_put_contents( self::uploads_root( 'a' ) . '/2026/10/logo.jpg', 'edited by another hand' );
+		$files = self::uploads_of( 'a' );
+		self::finish( $run_id );
+		$step = self::step( $run_id );
+		self::assertSame( 'failed', $step['state'], (string) json_encode( $step['result'] ) );
+		self::assertStringContainsString( 'changed since the plan', (string) $step['result']['message'] );
+		self::assertSame( $files, self::uploads_of( 'a' ), 'It keeps its bytes.' );
+		self::assertFalse( self::backed_up( $run_id, (int) $step['seq'] ) );
+	}
+
+	/**
+	 * The logo with two files of other bytes on staging, its run checked, and
+	 * another hand that writes the target of the $nth file the replacer checks
+	 * right before its rename() (the seam): the write step and the file.
+	 */
+	private static function changed_before_rename( int $nth ): array {
+		list( $a ) = self::logo();
+		self::bytes_b( array( '2026/10/logo.jpg', '2026/10/logo-150x150.jpg' ) );
+		$planned = self::planned( array( 'attachment:2026/10/logo.jpg' ) );
+		$run_id  = self::checked( $planned['args'] );
+		$touched = '';
+		AB_MCP_Test_Seam::install(
+			\AB_MCP_Sync_Media_Replace::class,
+			'naht_sync_media_replace',
+			new \AB_MCP_Sync_Media_Replace_Calls(),
+			array(
+				array(
+					'method' => 'plain',
+					'nth'    => $nth,
+					'kind'   => 'before',
+					'before' => static function ( $method, $args ) use ( &$touched ) {
+						$touched = (string) $args[0];
+						file_put_contents( $touched, 'edited by another hand' );
+					},
+				),
+			)
+		);
+		self::finish( $run_id );
+		AB_MCP_Test_Seam::restore_all();
+		$step = self::step( $run_id );
+		self::assertStringContainsString( 'media:changed', (string) $step['result']['message'] );
+		clearstatcache();
+		self::assertSame( 'edited by another hand', file_get_contents( $touched ), 'It keeps the bytes of the other hand.' );
+		return $step + array(
+			'journal' => self::journal( $run_id, $step ),
+			'a'       => $a,
+			'touched' => substr( $touched, strlen( self::uploads_root( 'a' ) ) + 1 ),
+		);
+	}
+
+	/**
+	 * T9-P1-3 (b), erste Datei. Prüft: über die Testnaht nach der Sicherung, vor
+	 *         ihrem rename() von anderer Hand geändert, noch nichts ersetzt:
+	 *         media:changed, sie behält ihre Bytes, Schritt failed mit «Nothing
+	 *         was written».
+	 * Sonst: Eine live nachbearbeitete Datei ginge verloren.
+	 */
+	public function testTheFirstFileChangedRightBeforeItsRenameKeepsItsBytesAndTheStepFails(): void {
+		$step    = self::changed_before_rename( 1 );
+		$message = (string) $step['result']['message'];
+		self::assertSame( 'failed', $step['state'], $message );
+		self::assertStringContainsString( 'Nothing was written', $message );
+		self::assertNotContains( 'replaced', self::states( $step ) );
+		self::assertSame( 0, AB_MCP_Update_Log::replaced_at( 'upload', $step['touched'] ), 'No note of a replacement for a file that keeps its bytes (Codex round over P1 and P2, g).' );
+	}
+
+	/**
+	 * T9-P1-3 (b), zweite Datei. Prüft: nach einer ersetzten Datei die zweite vor
+	 *         ihrem rename() geändert: media:changed, sie behält ihre Bytes,
+	 *         Schritt unclear, die Meldung nennt die ersetzte Datei und die
+	 *         Sicherung, nie «Nothing was written».
+	 * Sonst: Eine live nachbearbeitete Datei ginge verloren, oder ein halb
+	 *        ersetztes Bild hiesse «nichts geschrieben».
+	 */
+	public function testTheSecondFileChangedRightBeforeItsRenameKeepsItsBytesAndTheStepIsUnclear(): void {
+		$step    = self::changed_before_rename( 2 );
+		$message = (string) $step['result']['message'];
+		self::assertSame( 'unclear', $step['state'], $message );
+		self::assertStringNotContainsString( 'Nothing was written', $message );
+		self::assertStringContainsString( 'The step replaced 1 file of the attachment', $message );
+		self::assertNotSame( '', (string) ( $step['journal']['kept'] ?? '' ) );
+		self::assertStringContainsString( (string) $step['journal']['kept'], $message, 'The place of the backup.' );
+		self::assertSame( 'unclear', self::pair_state( $step['a'] ), 'The pair unclear as well (Codex round over P1 and P2, a).' );
+	}
+
+	/**
+	 * Codex-Runde über P1 und P2 (HOCH), vorwärts. Prüft: nach Sicherung und
+	 *         Standprüfung, unmittelbar vor dem rename() der ersten Datei, nennt
+	 *         ein zweiter Anhang ihren Pfad: attachment:shared_path, die Datei
+	 *         behält ihre Bytes, Schritt failed, nichts ersetzt, kein Vermerk.
+	 * Sonst: Das Bild des anderen Anhangs würde überschrieben.
+	 */
+	public function testAPathAnotherAttachmentNamesRightBeforeItsRenameKeepsItsBytes(): void {
+		self::logo();
+		self::bytes_b( array( '2026/10/logo.jpg', '2026/10/logo-150x150.jpg' ) );
+		$planned = self::planned( array( 'attachment:2026/10/logo.jpg' ) );
+		$other   = self::upload_a( 'anders.jpg', 'image/jpeg', self::jpeg( 120, 90, array( 1, 2, 3 ) ) );
+		$run_id  = self::checked( $planned['args'] );
+		$files   = self::uploads_of( 'a' );
+		$named   = '';
+		self::before_call(
+			'plain',
+			1,
+			static function ( $method, $args ) use ( $other, &$named ) {
+				$named = basename( (string) $args[0] );
+				self::names( $other, $named );
+			}
+		);
+		self::finish( $run_id );
+		AB_MCP_Test_Seam::restore_all();
+		$step    = self::step( $run_id );
+		$message = (string) $step['result']['message'];
+		self::assertSame( 'failed', $step['state'], $message );
+		self::assertStringContainsString( 'attachment:shared_path', $message );
+		self::assertStringContainsString( 'The attachment ' . $other . ' of this site names the file 2026/10/' . $named . ' since the check of the set', $message );
+		self::assertSame( $files, self::uploads_of( 'a' ), 'Every file keeps its bytes, no temporary file left.' );
+		self::assertSame( 0, AB_MCP_Update_Log::replaced_at( 'upload', '2026/10/' . $named ) );
+	}
+
+	/**
+	 * T9-P1-3 (c). Prüft: nach der Live-Prüfung des Schritts, vor dem Legen der
+	 *         Dateien (am Journal voraus) von anderer Hand geändert: media:changed,
+	 *         Schritt failed, nichts gesichert, die Bytes bleiben.
+	 * Sonst: Die fremde Änderung würde zum neuen was und ginge verloren.
+	 */
+	public function testAFileChangedAfterTheCheckOfTheStepAndBeforeItsFilesKeepsItsBytes(): void {
+		self::logo();
+		self::bytes_b( array( '2026/10/logo.jpg' ) );
+		$planned = self::planned( array( 'attachment:2026/10/logo.jpg' ) );
+		$run_id  = self::checked( $planned['args'] );
+		$main    = self::uploads_root( 'a' ) . '/2026/10/logo.jpg';
+		$steps   = AB_MCP_Sync_Schema::table( 'steps' );
+		$done    = false;
+		add_filter(
+			'query',
+			static function ( $query ) use ( &$done, $main, $steps ) {
+				if ( ! $done && 0 === stripos( ltrim( (string) $query ), 'UPDATE' ) && false !== strpos( (string) $query, $steps ) && false !== strpos( (string) $query, 'step-0' ) ) {
+					$done = true;
+					file_put_contents( $main, 'edited by another hand' );
+				}
+				return $query;
+			}
+		);
+		self::finish( $run_id );
+		remove_all_filters( 'query' );
+		self::assertTrue( $done, 'The other hand wrote as the journal went ahead.' );
+		$step = self::step( $run_id );
+		self::assertSame( 'failed', $step['state'], (string) json_encode( $step['result'] ) );
+		self::assertStringContainsString( 'media:changed', (string) $step['result']['message'] );
+		self::assertFalse( self::backed_up( $run_id, (int) $step['seq'] ), 'Nothing backed up.' );
+		clearstatcache();
+		self::assertSame( 'edited by another hand', file_get_contents( $main ) );
+	}
+
+	/* ------------------------------ T9-P1-4: a backup that does not read */
+
+	/**
+	 * T9-P1-4 (Z33 c, Naht). Prüft: die Sicherung liest nicht zurück: nichts
+	 *         ersetzt, media:no_backup.
+	 * Sonst: Überschrieben ohne Rückweg.
+	 */
+	public function testABackupThatDoesNotReadBackReplacesNothing(): void {
+		self::logo();
+		self::bytes_b( array( '2026/10/logo.jpg' ) );
+		$planned = self::planned( array( 'attachment:2026/10/logo.jpg' ) );
+		$files   = self::uploads_of( 'a' );
+		$run_id  = self::checked( $planned['args'] );
+		AB_MCP_Test_Seam::install(
+			\AB_MCP_Sync_Media_Replace::class,
+			'naht_sync_media_replace',
+			new \AB_MCP_Sync_Media_Replace_Calls(),
+			array(
+				array(
+					'method' => 'hash_file',
+					'nth'    => 1,
+					'kind'   => 'return',
+					'value'  => false,
+				),
+			)
+		);
+		self::finish( $run_id );
+		$step = self::step( $run_id );
+		self::assertSame( 'failed', $step['state'], (string) json_encode( $step['result'] ) );
+		self::assertStringContainsString( 'media:no_backup', (string) $step['result']['message'] );
+		self::assertNotContains( 'replaced', self::states( $step ) );
+		self::assertSame( $files, self::uploads_of( 'a' ), 'Nothing replaced.' );
+	}
+
+	/* -------------------------------------- T9-P1-5: stopped, then changed */
+
+	/**
+	 * T9-P1-5 (a). Prüft: Abbruch nach der zweiten ersetzten Datei (rename, hart):
+	 *         der Lauf unterbrochen, das Journal nennt je Datei replaced, replacing
+	 *         und planned und die Sicherung, keine Meta geschrieben (der Rückweg
+	 *         danach: T9-P2-4).
+	 * Sonst: Ein halb ersetztes Bild bliebe unbenannt.
+	 */
+	public function testAnAbortAfterAFileReplacedLeavesTheJournal(): void {
+		self::aborted();
+	}
+
+	/**
+	 * The logo with three files of other bytes on staging, its run aborted
+	 * after the second file replaced (rename, hard), the journal checked: the
+	 * attachment, the run, the paths, the files and the meta of the files of
+	 * A and the state of its pair before the run.
+	 */
+	private static function aborted( array $paths = array( '2026/10/logo-150x150.jpg', '2026/10/logo-300x225.jpg', '2026/10/logo.jpg' ), array $states = array( 'replaced', 'replacing', 'planned' ), array $drop = array() ): array {
+		list( $a, $b ) = self::logo();
+		$old           = self::uploads_of( 'a' );
+		$metas         = self::file_metas( $a );
+		$pair          = self::pair_state( $a );
+		if ( array() !== $drop ) {
+			// Sizes only the old list of A names: the meta of B without them.
+			$meta = wp_get_attachment_metadata( $a );
+			foreach ( $drop as $size ) {
+				unset( $meta['sizes'][ $size ] );
+			}
+			self::b( array( array( 'op' => 'update_meta', 'post' => $b, 'key' => '_wp_attachment_metadata', 'value' => $meta ) ) );
+		}
+		self::bytes_b( $paths );
+		$planned = self::planned( array( 'attachment:2026/10/logo.jpg' ) );
+		$run_id  = self::checked( $planned['args'] );
+		$abort   = AB_MCP_IT_Process::abort(
+			'a',
+			array(
+				'require' => array( AB_MCP_DIR . 'includes/sync/class-sync-push.php' ),
+				'seams'   => array(
+					array(
+						'owner'    => 'AB_MCP_Sync_Media_Replace',
+						'property' => 'naht_sync_media_replace',
+						'real'     => 'AB_MCP_Sync_Media_Replace_Calls',
+						'faults'   => array(
+							array(
+								'method' => 'rename',
+								'nth'    => 2,
+								'kind'   => 'abort',
+								'when'   => 'after',
+								'point'  => 'R2',
+								'mode'   => 'no_shutdown',
+							),
+						),
+					),
+				),
+				'calls'   => array(
+					array(
+						'call'   => 'AB_MCP_Sync_Run::get',
+						'args'   => array( $run_id ),
+						'as'     => 'run',
+						'expect' => 'result',
+					),
+					array(
+						'call' => 'AB_MCP_Sync_Engine::next',
+						'args' => array( '$run' ),
+					),
+				),
+			)
+		);
+		self::assertSame( array( 'R2', 9 ), array( $abort['point'], $abort['run']['signal'] ) );
+		update_option( AB_MCP_Change_Lock::OPTION, (string) ( time() - AB_MCP_Change_Lock::TIMEOUT - 1 ) );
+		self::assertSame( 'interrupted', self::run_status( $run_id )['state'] );
+		$step    = self::step( $run_id );
+		$journal = self::journal( $run_id, $step );
+		self::assertSame( $states, array_values( array_intersect_key( array_column( $journal['files'], 'state', 'path' ), array_flip( $paths ) ) ), (string) json_encode( $journal['files'] ) );
+		self::assertNotSame( '', (string) ( $journal['kept'] ?? '' ), 'The journal names the backup.' );
+		self::assertSame( array( 'planned' ), array_values( array_unique( array_column( $step['parts']['parts'], 'state' ) ) ), 'No meta written.' );
+		return array( $a, $run_id, $paths, $old, $metas, $pair );
+	}
+
+	/**
+	 * T9-P1-5 (b). Prüft: Fall B ganz ersetzt, dann ändert ein Hook am Zeilenaufruf
+	 *         (edit_attachment, wie ein Bildoptimierer) die Hauptdatei nochmals:
+	 *         Schritt und Paar unclear, nie failed; die Meldung nennt die ersetzte
+	 *         Datei und die Sicherung, nicht «Nothing was written».
+	 * Sonst: Ein ersetztes Bild hiesse «nichts geschrieben».
+	 */
+	public function testAHookThatChangesTheReplacedFileAtTheRowLeavesTheStepUnclear(): void {
+		list( $a ) = self::logo();
+		self::bytes_b( array( '2026/10/logo.jpg' ) );
+		$planned = self::planned( array( 'attachment:2026/10/logo.jpg' ) );
+		$run_id  = self::checked( $planned['args'] );
+		$main    = self::uploads_root( 'a' ) . '/2026/10/logo.jpg';
+		add_action(
+			'edit_attachment',
+			static function () use ( $main ) {
+				file_put_contents( $main, 'optimised', FILE_APPEND );
+			}
+		);
+		self::finish( $run_id );
+		remove_all_actions( 'edit_attachment' );
+		$step    = self::step( $run_id );
+		$message = (string) $step['result']['message'];
+		self::assertSame( 'unclear', $step['state'], $message );
+		self::assertStringContainsString( 'The step replaced 1 file of the attachment', $message );
+		$kept    = (string) ( self::journal( $run_id, $step )['kept'] ?? '' );
+		self::assertNotSame( '', $kept );
+		self::assertStringContainsString( $kept, $message );
+		self::assertStringNotContainsString( 'Nothing was written', $message );
+		self::assertSame( 'unclear', AB_MCP_Sync_Pairs::find_live( \AB_MCP_Sync_Anchor::active()['source_id'], 'attachment', (string) $a )['state'] ?? null );
+	}
+
+	/* ---------------------------------- T9-P2-1: the way back of the set */
+
+	/**
+	 * T9-P2-1 (A). Prüft: wp_site_revert legt Hauptdatei, Variante und die drei
+	 *         Meta bytegleich wie vor dem Lauf hin, den Modus wie vorher; die neu
+	 *         gelegte Variante bleibt und steht als eigene Datei in der Antwort;
+	 *         das Journal des Rückwegs nennt jede Datei back.
+	 * Sonst: Das alte Bild käme nicht zurück.
+	 */
+	public function testTheWayBackPutsTheReplacedFilesAndTheirMetaBackAsBeforeTheRun(): void {
+		list( $a, $run_id, $old, $metas, $neu ) = self::replaced_a();
+		$back = self::reverted( self::back( $run_id ) );
+		self::assertSame( 'done', $back['state'], self::said( $back ) );
+		$files = $old + array( '2026/10/logo-neu-80x60.jpg' => hash( 'sha256', $neu ) );
+		ksort( $files );
+		self::assertSame( $files, self::uploads_of( 'a' ), 'Main file and size as before the run, the new size stays.' );
+		self::assertSame( $metas, self::file_metas( $a ), 'The three meta as before the run.' );
+		self::assertSame( 'Logo', self::row_a( $a )['post_title'] );
+		self::assertContains( '2026/10/logo-neu-80x60.jpg', array_column( $back['result']['files'] ?? array(), 'path' ), 'The new size named as a file of its own.' );
+		self::assertSame(
+			array(
+				'2026/10/logo-150x150.jpg' => 'back',
+				'2026/10/logo.jpg'         => 'back',
+			),
+			$back['files_back']
+		);
+		clearstatcache();
+		self::assertSame( 0640, fileperms( self::uploads_root( 'a' ) . '/2026/10/logo.jpg' ) & 0777, 'The mode as before.' );
+	}
+
+	/**
+	 * T9-P2-1 (B). Prüft: nur die Bytes der Hauptdatei anders: der Rückweg legt sie
+	 *         bytegleich zurück, ohne Meta-Glied.
+	 * Sonst: Ein reiner Bytewechsel käme nie zurück.
+	 */
+	public function testTheWayBackPutsTheMainFileBackWhereOnlyItsBytesDiffered(): void {
+		list( $a ) = self::logo();
+		$old       = self::uploads_of( 'a' );
+		$metas     = self::file_metas( $a );
+		self::bytes_b( array( '2026/10/logo.jpg' ) );
+		$run = self::begun( self::planned( array( 'attachment:2026/10/logo.jpg' ) )['args'] );
+		self::assertSame( 'closed_done', self::finish( (int) $run['run_id'] )['state'] );
+		$back = self::reverted( self::back( (int) $run['run_id'] ) );
+		self::assertSame( 'done', $back['state'], self::said( $back ) );
+		self::assertSame( $old, self::uploads_of( 'a' ) );
+		self::assertSame( $metas, self::file_metas( $a ) );
+		self::assertSame( array( 'row' ), array_column( $back['result']['parts'] ?? array(), 'part' ), 'No part of the meta.' );
+		self::assertSame( array( '2026/10/logo.jpg' => 'back' ), $back['files_back'] );
+	}
+
+	/* ---------------------------------- T9-P2-2: changed since the run */
+
+	/**
+	 * T9-P2-2 (F42). Prüft: eine ersetzte Variante seither von anderer Hand
+	 *         geändert: keine Datei und keine Meta zurück, Paar ungeklärt,
+	 *         benannt.
+	 * Sonst: Die spätere Änderung würde überschrieben.
+	 */
+	public function testAReplacedSizeAnotherHandChangedSinceTheRunKeepsEveryFileAndMeta(): void {
+		list( $a, $run_id ) = self::replaced_a();
+		file_put_contents( self::uploads_root( 'a' ) . '/2026/10/logo-150x150.jpg', self::jpeg( 150, 150, array( 7, 7, 7 ) ) );
+		$files = self::uploads_of( 'a' );
+		$metas = self::file_metas( $a );
+		$back  = self::reverted( self::back( $run_id ) );
+		$said  = self::said( $back );
+		self::assertSame( 'unclear', $back['state'], $said );
+		self::assertSame( $files, self::uploads_of( 'a' ), 'No file back, the change of the other hand kept.' );
+		self::assertSame( $metas, self::file_metas( $a ), 'No meta back.' );
+		self::assertStringContainsString( '2026/10/logo-150x150.jpg', $said );
+		self::assertSame( 'unclear', self::pair_state( $a ) );
+	}
+
+	/* -------------------------------- T9-P2-3: a path named since the run */
+
+	/**
+	 * T9-P2-3 (F42). Prüft: ein zweiter Anhang nennt seither einen Pfad des Satzes:
+	 *         nichts zurück, der Anhang benannt, Paar ungeklärt (die Rechte der
+	 *         Gruppe in Free fragen vor dem Eingang; named_by() in back danach).
+	 * Sonst: Sein Bild würde durch das alte ersetzt.
+	 */
+	public function testAPathAnotherAttachmentNamesSinceTheRunKeepsEveryFileAndMeta(): void {
+		list( $a, $run_id ) = self::replaced_a();
+		$other              = self::upload_a( 'anders.jpg', 'image/jpeg', self::jpeg( 120, 90, array( 1, 2, 3 ) ) );
+		$names              = wp_get_attachment_metadata( $other );
+		$names['sizes']['geteilt'] = array(
+			'file'      => 'logo-150x150.jpg',
+			'width'     => 150,
+			'height'    => 150,
+			'mime-type' => 'image/jpeg',
+		);
+		wp_update_attachment_metadata( $other, $names );
+		$files = self::uploads_of( 'a' );
+		$metas = self::file_metas( $a );
+		$back  = self::reverted( self::back( $run_id ) );
+		$said  = self::said( $back );
+		self::assertSame( 'unclear', $back['state'], $said );
+		self::assertStringContainsString( 'The file 2026/10/logo-150x150.jpg cannot be named again: the attachment ' . $other . ' of this site names it as well', $said );
+		self::assertSame( $files, self::uploads_of( 'a' ), 'Nothing back.' );
+		self::assertSame( $metas, self::file_metas( $a ) );
+		self::assertSame( 'unclear', self::pair_state( $a ) );
+	}
+
+	/**
+	 * Codex-Runde über P1 und P2 (HOCH), Rückweg. Prüft: nach der Prüfung des
+	 *         Satzes, vor dem ersten rename() des Rückwegs, nennt ein zweiter
+	 *         Anhang den Pfad: wie ein Nein, nichts zurück, keine temporäre Datei,
+	 *         jede Datei written.
+	 * Sonst: Das Bild des anderen Anhangs würde durch das alte ersetzt.
+	 */
+	public function testAPathAnotherAttachmentNamesRightBeforeTheRenameOfTheWayBackKeepsEveryFile(): void {
+		list( $a, $run_id ) = self::replaced_a();
+		$other              = self::upload_a( 'anders.jpg', 'image/jpeg', self::jpeg( 120, 90, array( 1, 2, 3 ) ) );
+		$files              = self::uploads_of( 'a' );
+		$metas              = self::file_metas( $a );
+		self::before_call(
+			'step',
+			1,
+			static function () use ( $other ) {
+				self::names( $other, 'logo-150x150.jpg' );
+			}
+		);
+		$back = self::reverted( self::back( $run_id ) );
+		AB_MCP_Test_Seam::restore_all();
+		$said = self::said( $back );
+		self::assertSame( 'unclear', $back['state'], $said );
+		self::assertStringContainsString( 'The attachment ' . $other . ' of this site names the file 2026/10/logo-150x150.jpg since the check of the set', $said );
+		self::assertSame( $files, self::uploads_of( 'a' ), 'Nothing back, no temporary file left.' );
+		self::assertSame( $metas, self::file_metas( $a ) );
+		self::assertSame(
+			array(
+				'2026/10/logo-150x150.jpg' => 'written',
+				'2026/10/logo.jpg'         => 'written',
+			),
+			$back['files_back']
+		);
+	}
+
+	/**
+	 * Codex-Runde über P1 und P2 (niedrig). Prüft: die Sicherung der zweiten
+	 *         Datei liest auf dem Rückweg nicht als was: nichts zurück, und die
+	 *         schon bereitgestellte temporäre Kopie der ersten Datei ist weg.
+	 * Sonst: Eine temporäre Datei bliebe im Upload-Ordner liegen.
+	 */
+	public function testABackupThatDoesNotReadBackOnTheWayBackLeavesNoTemporaryFile(): void {
+		list( , $run_id ) = self::replaced_a();
+		file_put_contents( self::kept( self::journal( $run_id, self::step( $run_id ) ), '2026/10/logo.jpg' ), 'not the old version' );
+		$files = self::uploads_of( 'a' );
+		$back  = self::reverted( self::back( $run_id ) );
+		$said  = self::said( $back );
+		self::assertSame( 'unclear', $back['state'], $said );
+		self::assertStringContainsString( 'media:no_backup', $said );
+		self::assertSame( $files, self::uploads_of( 'a' ), 'Nothing back, no temporary file left.' );
+	}
+
+	/* ------------------------------------ T9-P2-4: way (b) after an abort */
+
+	/**
+	 * T9-P2-4 (a). Prüft: nach dem Abbruch aus T9-P1-5 legt Weg (b) die ersetzten
+	 *         Dateien zurück, alles bytegleich wie vor dem Lauf, Paar auf dem
+	 *         Stand von vorher.
+	 * Sonst: Kein Weg zurück nach einem Abbruch mitten im Satz.
+	 */
+	public function testTheWayBackOfAnAbortedRunPutsTheReplacedFilesBack(): void {
+		list( $a, $run_id, , $old, $metas, $pair ) = self::aborted();
+		$back = self::reverted( self::back( $run_id ) );
+		self::assertSame( 'done', $back['state'], self::said( $back ) );
+		self::assertSame( $old, self::uploads_of( 'a' ), 'Every file as before the run.' );
+		self::assertSame( $metas, self::file_metas( $a ) );
+		self::assertSame(
+			array(
+				'2026/10/logo-150x150.jpg' => 'back',
+				'2026/10/logo-300x225.jpg' => 'back',
+			),
+			$back['files_back']
+		);
+		self::assertSame( $pair, self::pair_state( $a ), 'The pair as before the run.' );
+	}
+
+	/**
+	 * T9-P2-4 (b). Prüft: die ersetzte Datei seit dem Abbruch von anderer Hand
+	 *         geändert (ein gültiges Bild, so prüft nur der Ersetzer den
+	 *         geschriebenen Stand): nichts überschrieben, nichts zurück, ungeklärt,
+	 *         kein Paarstand zurück.
+	 * Sonst: Die spätere Änderung ginge verloren.
+	 */
+	public function testAFileAnotherHandChangedSinceTheAbortKeepsEveryFile(): void {
+		list( $a, $run_id, $paths ) = self::aborted();
+		file_put_contents( self::uploads_root( 'a' ) . '/' . $paths[0], self::jpeg( 150, 150, array( 7, 7, 7 ) ) );
+		$files = self::uploads_of( 'a' );
+		$back  = self::reverted( self::back( $run_id ) );
+		$said  = self::said( $back );
+		self::assertSame( 'unclear', $back['state'], $said );
+		self::assertSame( $files, self::uploads_of( 'a' ), 'Nothing written over, nothing put back.' );
+		self::assertStringContainsString( 'media:changed', $said );
+		self::assertStringContainsString( $paths[0], $said );
+		self::assertSame( 'unclear', self::pair_state( $a ), 'No state of the pair put back.' );
+	}
+
+	/**
+	 * Codex-Runde über P1 und P2 (c). Prüft: nach einem Abbruch vor files_seen
+	 *         ersetzt eine andere Hand eine Grösse, die vor dem Lauf gleich war
+	 *         (present), durch ein gültiges Bild: nichts überschrieben, nichts
+	 *         zurück, ungeklärt, benannt.
+	 * Sonst: Der Rückweg meldete done, und die Änderung bliebe ungeprüft.
+	 */
+	public function testASizeTheRunFoundAsItsTargetAndAnotherHandReplacedSinceTheAbortKeepsEveryFile(): void {
+		list( $a, $run_id ) = self::aborted( array( '2026/10/logo-150x150.jpg', '2026/10/logo.jpg' ), array( 'replaced', 'replacing' ) );
+		file_put_contents( self::uploads_root( 'a' ) . '/2026/10/logo-300x225.jpg', self::jpeg( 300, 225, array( 7, 7, 7 ) ) );
+		$files = self::uploads_of( 'a' );
+		$back  = self::reverted( self::back( $run_id ) );
+		$said  = self::said( $back );
+		self::assertSame( 'unclear', $back['state'], $said );
+		self::assertStringContainsString( 'media:changed', $said );
+		self::assertStringContainsString( '2026/10/logo-300x225.jpg', $said );
+		self::assertSame( $files, self::uploads_of( 'a' ), 'Nothing written over, nothing put back.' );
+		self::assertSame( 'unclear', self::pair_state( $a ) );
+	}
+
+	/**
+	 * Runde über Zweig 9 (zweiter MITTEL-Befund). Prüft: nennt allein die alte
+	 *         Liste eine Grösse, hat sie ihren Stand im Dateijournal; ersetzt
+	 *         eine andere Hand sie nach einem Abbruch vor files_seen durch ein
+	 *         gültiges Bild: nichts überschrieben, nichts zurück, ungeklärt,
+	 *         benannt, kein Paarstand zurück.
+	 * Sonst: Der Rückweg meldete done und nennte die geänderte Datei wieder.
+	 */
+	public function testASizeOnlyTheOldListNamesThatAnotherHandReplacedSinceTheAbortKeepsEveryFile(): void {
+		list( $a, $run_id ) = self::aborted( array( '2026/10/logo-300x225.jpg', '2026/10/logo.jpg' ), array( 'replaced', 'replacing' ), array( 'thumbnail' ) );
+		$journal = self::journal( $run_id, self::step( $run_id ) );
+		self::assertSame( 'present', array_column( $journal['files'], 'state', 'path' )['2026/10/logo-150x150.jpg'] ?? null, (string) json_encode( $journal['files'] ) );
+		file_put_contents( self::uploads_root( 'a' ) . '/2026/10/logo-150x150.jpg', self::jpeg( 150, 150, array( 7, 7, 7 ) ) );
+		$files = self::uploads_of( 'a' );
+		$back  = self::reverted( self::back( $run_id ) );
+		$said  = self::said( $back );
+		self::assertSame( 'unclear', $back['state'], $said );
+		self::assertStringContainsString( 'media:changed', $said );
+		self::assertStringContainsString( '2026/10/logo-150x150.jpg', $said );
+		self::assertSame( $files, self::uploads_of( 'a' ), 'Nothing written over, nothing put back.' );
+		self::assertSame( 'unclear', self::pair_state( $a ) );
+	}
+
+	/* ------------------------------ T9-P2-5: a rename of the way back fails */
+
+	/**
+	 * T9-P2-5 (Testnaht). Prüft: rename() der zweiten Datei scheitert auf dem
+	 *         Rückweg: nichts Weiteres, Journal Datei 1 back, Datei 2 written,
+	 *         keine Meta zurück, keine temporäre Datei liegen geblieben, Paar
+	 *         ungeklärt mit dem Ort der Sicherung.
+	 * Sonst: Ein halb zurückgelegtes Bild gälte als zurück.
+	 */
+	public function testARenameThatFailsOnTheWayBackStopsThereAndNoMetaGoesBack(): void {
+		list( $a, $run_id, $old ) = self::replaced_a();
+		$metas = self::file_metas( $a );
+		$files = self::uploads_of( 'a' );
+		AB_MCP_Test_Seam::install(
+			\AB_MCP_Sync_Media_Replace::class,
+			'naht_sync_media_replace',
+			new \AB_MCP_Sync_Media_Replace_Calls(),
+			array(
+				array(
+					'method' => 'rename',
+					'nth'    => 2,
+					'kind'   => 'return',
+					'value'  => false,
+				),
+			)
+		);
+		$back = self::reverted( self::back( $run_id ) );
+		AB_MCP_Test_Seam::restore_all();
+		$said = self::said( $back );
+		self::assertSame( 'unclear', $back['state'], $said );
+		self::assertSame(
+			array(
+				'2026/10/logo-150x150.jpg' => 'back',
+				'2026/10/logo.jpg'         => 'written',
+			),
+			$back['files_back']
+		);
+		$files['2026/10/logo-150x150.jpg'] = $old['2026/10/logo-150x150.jpg'];
+		self::assertSame( $files, self::uploads_of( 'a' ), 'The first file back, the second as the run wrote it, no temporary file left.' );
+		self::assertSame( $metas, self::file_metas( $a ), 'No part of the meta back.' );
+		self::assertSame( 'unclear', self::pair_state( $a ) );
+		$kept = (string) ( self::journal( $run_id, self::step( $run_id ) )['kept'] ?? '' );
+		self::assertNotSame( '', $kept );
+		self::assertStringContainsString( $kept, $said, 'The place of the backup.' );
+		self::assertStringNotContainsString( 'plan the way back again', $said, 'This way back counts as taken (the round over branch 9).' );
+	}
+
+	/**
+	 * Runde über Zweig 9 (dritter MITTEL-Befund). Prüft: die erste Datei geht
+	 *         zurück und liest zurück, das Speichern von back scheitert: die
+	 *         Meldung nennt sie als zurückgelegt und das Journal als nicht
+	 *         nachgeführt, nie «not put back»; die zweite Datei bleibt, wie der
+	 *         Lauf sie schrieb.
+	 * Sonst: Die Antwort nennte eine zurückgelegte Datei als nicht zurückgelegt.
+	 */
+	public function testAJournalThatIsNotSavedAfterAFileWentBackNamesTheFileAsBack(): void {
+		list( $a, $run_id, $old ) = self::replaced_a();
+		$files = self::uploads_of( 'a' );
+		AB_MCP_Test_Seam::install(
+			\AB_MCP_Sync_Media_Replace::class,
+			'naht_sync_media_replace',
+			new \AB_MCP_Sync_Media_Replace_Calls(),
+			array(
+				array(
+					'method' => 'journal',
+					'nth'    => 3,
+					'kind'   => 'return',
+					'value'  => false,
+				),
+			)
+		);
+		$back = self::reverted( self::back( $run_id ) );
+		AB_MCP_Test_Seam::restore_all();
+		$said = self::said( $back );
+		self::assertSame( 'unclear', $back['state'], $said );
+		self::assertStringContainsString( 'The old version of the file 2026/10/logo-150x150.jpg is back in its place and reads as before the run, but the journal of the step of the way back could not be saved with that', $said );
+		self::assertStringNotContainsString( 'so it and the files after it are not put back', $said );
+		self::assertStringNotContainsString( 'plan the way back again', $said );
+		$files['2026/10/logo-150x150.jpg'] = $old['2026/10/logo-150x150.jpg'];
+		self::assertSame( $files, self::uploads_of( 'a' ), 'The first file back, the second as the run wrote it, no temporary file left.' );
+		self::assertSame( 'unclear', self::pair_state( $a ) );
+	}
+}
