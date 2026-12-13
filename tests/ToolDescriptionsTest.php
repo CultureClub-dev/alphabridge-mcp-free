@@ -26,6 +26,11 @@ use AB_MCP_Tool_Registry;
 use AB_MCP_Tools_Taxonomy_Comments;
 use PHPUnit\Framework\TestCase;
 
+// The constants T11-P1-2 and T11-P1-3 compare the texts with.
+require_once __DIR__ . '/../includes/sync/class-sync-unit-proposal.php';
+require_once __DIR__ . '/../includes/sync/class-sync-run.php';
+require_once __DIR__ . '/../includes/sync/class-sync-push.php';
+
 final class ToolDescriptionsTest extends TestCase {
 
 	/**
@@ -254,6 +259,61 @@ final class ToolDescriptionsTest extends TestCase {
 		foreach ( \AB_MCP_Sync_Unit_Proposal::KINDS as $kind ) {
 			self::assertMatchesRegularExpression( '/[ (]' . preg_quote( $kind, '/' ) . '[,)]/', $kinds, $kind );
 		}
+	}
+
+	/**
+	 * T11-P1-1 (Z8b branch 11, P1b; both cases as T9.5-2). Prüft: without a
+	 * plugin that registers a packer of code, no text of wp_site_push and
+	 * wp_site_revert promises a swap, a release, an uninstall routine or an
+	 * activation again; with one, they name the source, the release rule
+	 * (must-use, .l10n.php, fonts never, uninstall on its own), the backup
+	 * and the way back, for the single swap no check, no swap back by itself
+	 * and no maintenance mode, and for the close of the run the check with
+	 * the PHP probe, without a swap back.
+	 * Sonst: the assistant promises a swap back that does not exist, keeps
+	 * the check at the end quiet, or offers on Free alone a release that is
+	 * refused.
+	 */
+	public function testT11P11TheWayOfTheCodeIsSaidOnlyWhereARunOfTheCodeIsThere(): void {
+		$tools = $this->tools();
+		foreach ( array( 'wp_site_push', 'wp_site_revert' ) as $name ) {
+			self::assertDoesNotMatchRegularExpression( '/\bswaps?\b|swapped|whose swap|released by|uninstall routine (?:the person chooses|runs)|activate[sd]? again/', implode( ' ', $this->texts( $tools[ $name ] ) ), $name );
+		}
+		self::assertStringContainsString( 'a plan with numbers in accept or uninstall is refused', $tools['wp_site_push']['description'] );
+		self::assertStringContainsString( 'the refusal names the way by hand', $tools['wp_site_revert']['description'] );
+		add_action( 'ab_mcp_sync_packers', static fn() => null );
+		$with  = $this->tools();
+		$push  = $with['wp_site_push']['description'];
+		$props = $with['wp_site_push']['inputSchema']['properties'];
+		foreach ( array( 'from wordpress.org', 'checked against the manifest of its unit', 'code:syntax_unchecked', 'php -l', 'into the backup of the run', 'wp_site_revert', 'does not check the site after the renames and does not put the old version back by itself', 'sets no maintenance mode', 'runs the PHP probe', 'swaps nothing back' ) as $says ) {
+			self::assertStringContainsString( $says, $push, $says );
+		}
+		self::assertStringContainsString( 'every must-use file or folder and a language file .l10n.php', $props['accept']['description'] );
+		self::assertStringContainsString( 'A font file and a file of the uploads run no code', $props['accept']['description'] );
+		self::assertStringContainsString( 'does not come back', $props['uninstall']['description'] );
+		self::assertStringContainsString( 'goes back as a whole', $with['wp_site_revert']['description'] );
+		self::assertStringNotContainsString( 'A step that is no such swap is refused', $with['wp_site_revert']['inputSchema']['properties']['accept']['description'] );
+		self::assertDoesNotMatchRegularExpression( '/\bPro\b|Agency|licen[cs]e/', $push );
+	}
+
+	/**
+	 * T11-P1-3 (Z8b branch 11, P1b). Prüft: all names attachments and the
+	 * files the replacer replaces, and that the token releases every step;
+	 * the number of steps the preview names is AB_MCP_Sync_Push::NAMED, the
+	 * token releases the whole plan, and a longer plan goes in parts.
+	 * Sonst: the person releases with one token steps the preview did not
+	 * show.
+	 */
+	public function testT11P13ATokenReleasesTheWholePlanAndALongPlanGoesInParts(): void {
+		$tools = $this->tools();
+		$push  = $tools['wp_site_push']['description'];
+		$all   = $tools['wp_site_push']['inputSchema']['properties']['all']['description'];
+		self::assertStringContainsString( 'attachments with their files, also where the replacer of media files replaces a file of this site', $all );
+		self::assertStringContainsString( 'a conflict without a choice and an entry the report keeps are left out', $all );
+		self::assertStringContainsString( sprintf( 'beyond the %d the preview names', \AB_MCP_Sync_Push::NAMED ), $all );
+		self::assertStringContainsString( sprintf( 'The preview names at most %d steps', \AB_MCP_Sync_Push::NAMED ), $push );
+		self::assertStringContainsString( 'the token releases the whole plan, every step and every file it replaces, also those the preview does not name', $push );
+		self::assertStringContainsString( sprintf( 'a plan of more than %d steps goes in parts', \AB_MCP_Sync_Push::NAMED ), $push );
 	}
 
 	public function testTheModerationEnumIsWhatTheHandlerAccepts(): void {
