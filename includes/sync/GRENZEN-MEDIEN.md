@@ -522,12 +522,11 @@ bleiben. Das Aufräumen eigener Dateien (GM-9-8 bis GM-9-13) bleibt in Pro.
   bleibt offen und ist jetzt planbar.
 - **Handweg:** den Rückweg neu planen (`wp_site_revert`); der Ersetzer nimmt die Dateien zurück.
 
-### GM-9-16 Die Meldungen des Ersetzers sind bis zum Textzweig englisch
-- **Was und wann:** Die 21 Meldungen des Ersetzers (mit U1 aus Pro gewandert) stehen in Free auf der Warteliste
-  (`tests/fixtures/translations-pending-z8b.php`) bis zum Textzweig; bis dahin englisch, auch für Kunden von
-  AlphaBridge Pro, dessen deutsche Sprachvarianten sie vorher übersetzten (etwa die fehlgeschlagene Sicherung, der
-  unvollständige Rückweg).
-- **Handweg:** keiner; die Wege in den Meldungen gelten. Übersetzt wird im Textzweig.
+### GM-9-16 Die Meldungen des Ersetzers waren bis zum Textzweig englisch
+- **Was und wann:** Die 21 Meldungen des Ersetzers (mit U1 aus Pro gewandert) standen in Free bis zum Textzweig
+  (Z8b Zweig 11, `text/z8b`) auf einer Warteliste und waren bis dahin englisch. Der Textzweig hat sie in die neun
+  Sprachen übersetzt und die Warteliste entfernt; die gettext-Prüfung deckt sie seither wie jeden anderen Text.
+- **Handweg:** keiner mehr nötig.
 
 ### GD-8-16 Rechte, die sich mitten im Rückweg ersetzter Mediendateien ändern, werden je Datei nicht erneut geprüft
 - **Fundstelle:** `class-sync-media-replace.php` (`back_one()`); der Schreiber fragt die Rechte der Gruppe einmal vor
