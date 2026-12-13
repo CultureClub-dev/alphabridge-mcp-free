@@ -1028,7 +1028,7 @@ return array(
 		'id'      => 'lauf/engine-deviated-nothing-left',
 		'clause'  => 'deviated(): where no part differs from the backup the step is failed, not unclear (the row call refused before it wrote)',
 		'file'    => $en,
-		'search'  => "\t\tif ( 0 === \$left ) {",
+		'search'  => "\t\tif ( 0 === \$left && null === \$files ) {",
 		'replace' => "\t\tif ( false ) {",
 		'run'     => $it( 'SyncRunTest', 'testARowCallRefusedBeforeItWroteFailsTheStepAndNothingIsLeft' ),
 		'expect'  => '/testARowCallRefusedBeforeItWroteFailsTheStepAndNothingIsLeft/',

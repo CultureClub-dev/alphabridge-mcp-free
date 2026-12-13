@@ -72,6 +72,7 @@ defined( 'ABSPATH' ) || exit;
 require_once __DIR__ . '/class-sync-post-writer.php';
 require_once __DIR__ . '/class-sync-media.php';
 require_once __DIR__ . '/class-sync-media-package.php';
+require_once __DIR__ . '/class-sync-media-replace.php';
 require_once __DIR__ . '/class-sync-run.php';
 
 /**
@@ -153,6 +154,19 @@ final class AB_MCP_Sync_Attachment_Writer {
 				$item['files'][] = $file['path'];
 				if ( null === $listed || ! in_array( $file['path'], $listed, true ) ) {
 					$item['size'] += (int) $file['size'];
+				} else {
+					// A file the list here names that the replacer may replace
+					// (Z8b branch 9): where its size or SHA-256 here is not the
+					// target's, read as files_plan() reads it (one that does not
+					// read counts), the larger of the new and the old size; the
+					// plan books twice the size, the temporary file and the copy
+					// in the backup.
+					// Named in replaces, which the preview shows (AB_MCP_Sync_Push::shown()).
+					$here = self::bytes_here( $file['path'] );
+					if ( null === $here || ! isset( $file['sha256'] ) || ! hash_equals( (string) $file['sha256'], $here['sha256'] ) || (int) $file['size'] !== $here['size'] ) {
+						$item['size']      += max( (int) $file['size'], null === $here ? 0 : $here['size'] );
+						$item['replaces'][] = $file['path'];
+					}
 				}
 			}
 		}
@@ -506,6 +520,26 @@ final class AB_MCP_Sync_Attachment_Writer {
 			'base_staging'     => $staging,
 			'template_pending' => false,
 			'planned'          => array(),
+		) + self::live_of_plan( $create, $item, $ctx );
+	}
+
+	/**
+	 * The hash of the attachment here the plan holds, and the source of the
+	 * canonical form (target_of(); Z8b branch 9): lay_files() reads the
+	 * files to replace as live_hash() reads them, against this hash. And the
+	 * paths the confirmed plan names in replaces (plan_item()), the only
+	 * files state_here() lets be replaced.
+	 *
+	 * @param bool  $create Whether the step makes the attachment.
+	 * @param array $item   The item of the plan.
+	 * @param array $ctx    The context of the plan.
+	 * @return array{live_hash:string|null,source:array,replaces:string[]}
+	 */
+	private static function live_of_plan( $create, array $item, array $ctx ) {
+		return array(
+			'live_hash' => ! $create && isset( $item['live_hash'] ) ? (string) $item['live_hash'] : null,
+			'source'    => isset( $ctx['source'] ) && is_array( $ctx['source'] ) ? $ctx['source'] : array(),
+			'replaces'  => ! $create && isset( $item['replaces'] ) && is_array( $item['replaces'] ) ? array_map( 'strval', $item['replaces'] ) : array(),
 		);
 	}
 
@@ -645,6 +679,45 @@ final class AB_MCP_Sync_Attachment_Writer {
 	/* -------------------------------------------------------------- files */
 
 	/**
+	 * The state of one file of the target list on this site (files_plan()):
+	 * present (the same bytes), absent, unsafe (a link or no folder on the
+	 * way), or replace: another plain file at a path the list of this
+	 * attachment here names already, which the replacer of media files
+	 * replaces (Z8b branch 9), only where the confirmed plan names it in
+	 * replaces (else refused, nothing written over: a run confirmed by a
+	 * version that did not replace, without its booking). Any other file
+	 * there (another plain file outside the list, a link, a folder) locks
+	 * (attachment:replace_file).
+	 *
+	 * @param string   $root     The resolved uploads.
+	 * @param array    $file     The file of the target list: path, sha256, size.
+	 * @param array    $own      The paths the list of this attachment here names, as keys.
+	 * @param string[] $replaces The paths the confirmed plan names in replaces (live_of_plan()).
+	 * @return string|WP_Error
+	 */
+	private static function state_here( $root, array $file, array $own, array $replaces ) {
+		$state = AB_MCP_Sync_Media::target_state( $root, $file['path'] );
+		if ( 'file' === $state ) {
+			$sha   = @hash_file( 'sha256', $root . '/' . $file['path'] ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- a failed read is answered.
+			$state = is_string( $sha ) && hash_equals( (string) $file['sha256'], $sha ) && (int) @filesize( $root . '/' . $file['path'] ) === (int) $file['size'] ? 'present' : 'other'; // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+			$state = 'other' === $state && isset( $own[ $file['path'] ] ) ? 'replace' : $state;
+		}
+		if ( 'replace' === $state && ! in_array( $file['path'], $replaces, true ) ) {
+			// A file the preview of the confirmed plan did not name in replaces
+			// (and whose space it did not book): never replaced (R4 on U1 of
+			// Z8b branch 9, T9-U1-4); one that changed since the plan, the
+			// check of live_hash() refuses as well.
+			/* translators: %s: the path of a file under the uploads. */
+			return new WP_Error( 'ab_mcp_sync_media_unplanned', sprintf( __( 'Not written (media:not_planned): the file %s of this site would be replaced, but the confirmed plan of this run does not name it in replaces (the file changed since the plan, or the plan was made by a version of AlphaBridge that did not replace media files), so nothing of the attachment was written over. Make a new report (wp_site_diff) and plan again.', 'alphabridge-mcp' ), $file['path'] ) );
+		}
+		if ( 'other' === $state ) {
+			/* translators: %s: the path of a file under the uploads. */
+			return AB_MCP_Sync_Post_Writer::locked( 'attachment:replace_file', sprintf( __( 'This site has another file at %s (or a link, or a folder), which is never written over.', 'alphabridge-mcp' ), $file['path'] ) );
+		}
+		return $state;
+	}
+
+	/**
 	 * What the files of the target are on this site (decision 26), each by
 	 * its path: present (the same file byte for byte), absent (to lay), or a
 	 * refusal: another file, a link or anything else at the path or on the
@@ -654,11 +727,17 @@ final class AB_MCP_Sync_Attachment_Writer {
 	 * (attachment:file_too_large), a file of a type this account may not
 	 * upload by its name, or a main file of another type than the attachment
 	 * says (attachment:file_type; by its content as it is laid, lay_files()),
-	 * a file to lay that no package of media of the run carries.
+	 * a file to lay that no package of media of the run carries. Another
+	 * plain file at a path the list of this attachment here names already,
+	 * which the confirmed plan names in replaces, is replace (the replacer of
+	 * media files; Z8b branch 9): as a
+	 * file to lay (its type, the bytes of a package, provide()), only its
+	 * state; what it is before (was) only lay_files() fixes. Never for a new
+	 * attachment, a link, a folder or a path outside its own list.
 	 *
 	 * @param array    $prepared target_of().
 	 * @param int|null $live_id  The attachment here, null for a new one.
-	 * @return array{root:string,files:array[]}|WP_Error files: path, sha256, size, state (present or absent), media (the entry of the index, absent ones).
+	 * @return array{root:string,files:array[]}|WP_Error files: path, sha256, size, state (present, absent or replace), media (the entry of the index, absent and replace ones).
 	 */
 	public static function files_plan( array $prepared, $live_id ) {
 		$uploads = AB_MCP_Sync_Media::uploads();
@@ -684,19 +763,16 @@ final class AB_MCP_Sync_Attachment_Writer {
 		$lay   = 0;
 		$mimes = get_allowed_mime_types( wp_get_current_user() );
 		$free  = current_user_can( 'unfiltered_upload' );
+		$own   = null === $live_id ? array() : AB_MCP_Sync_Media::paths_of( (int) $live_id );
+		$own   = is_array( $own ) ? array_flip( array_map( 'strval', $own ) ) : array();
 		foreach ( $prepared['files'] as $file ) {
-			$state = AB_MCP_Sync_Media::target_state( $root, $file['path'] );
-			if ( 'file' === $state ) {
-				$sha   = @hash_file( 'sha256', $root . '/' . $file['path'] ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- a failed read is answered.
-				$state = is_string( $sha ) && hash_equals( (string) $file['sha256'], $sha ) && (int) @filesize( $root . '/' . $file['path'] ) === (int) $file['size'] ? 'present' : 'other'; // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
-			}
+			$state = self::state_here( $root, $file, $own, $prepared['replaces'] );
 			if ( 'unsafe' === $state ) {
 				/* translators: %s: the path of a file under the uploads. */
 				return AB_MCP_Sync_Post_Writer::locked( 'attachment:unsafe_path', sprintf( __( 'A link or no folder lies on the way to the file %s on this site.', 'alphabridge-mcp' ), $file['path'] ) );
 			}
-			if ( 'other' === $state ) {
-				/* translators: %s: the path of a file under the uploads. */
-				return AB_MCP_Sync_Post_Writer::locked( 'attachment:replace_file', sprintf( __( 'This site has another file at %s (or a link, or a folder), which is never written over.', 'alphabridge-mcp' ), $file['path'] ) );
+			if ( is_wp_error( $state ) ) {
+				return $state;
 			}
 			$entry = array(
 				'path'   => $file['path'],
@@ -704,7 +780,7 @@ final class AB_MCP_Sync_Attachment_Writer {
 				'size'   => $file['size'],
 				'state'  => $state,
 			);
-			if ( 'absent' === $state ) {
+			if ( 'absent' === $state || 'replace' === $state ) {
 				$lay += (int) $file['size'];
 				$type = wp_check_filetype( self::base( $file['path'] ), $mimes );
 				if ( ( empty( $type['type'] ) || empty( $type['ext'] ) ) && ! $free ) {
@@ -734,9 +810,8 @@ final class AB_MCP_Sync_Attachment_Writer {
 		// round 2 of branch 10, B: a size of WebP the media library made locked
 		// a change of a title; and the precision of the lead after it: an
 		// account without unfiltered_upload makes no file of a type it may not
-		// upload its own medium, SVG or HTML left over under the uploads).
-		$own   = null === $live_id ? array() : AB_MCP_Sync_Media::paths_of( (int) $live_id );
-		$own   = is_array( $own ) ? array_flip( array_map( 'strval', $own ) ) : array();
+		// upload its own medium, SVG or HTML left over under the uploads). The
+		// list of this attachment here ($own) is read above.
 		$known = array_merge( wp_get_mime_types(), $mimes );
 		// The main file of the type the attachment says (post_mime_type), by its
 		// name.
@@ -816,6 +891,20 @@ final class AB_MCP_Sync_Attachment_Writer {
 	 * (laid, own). Where anything fails, nothing more is laid, the files laid
 	 * before stay as the run's own, and the step writes no row.
 	 *
+	 * A file to replace (replace, only through the entrance; Z8b branch 9,
+	 * plan E15, Z33): what it is before (was: SHA-256 and size) is what the
+	 * reading of the attachment as live_hash() reads it names for its path,
+	 * and that reading counts only whole and with the hash of the plan
+	 * (media:changed otherwise, nothing backed up or written); was goes into
+	 * the journal ahead. Every file provided and checked, the entrance asked
+	 * (plan: the paths no other attachment names, the store usable), every
+	 * old file backed up through it (backup) and the references saved, then
+	 * each file: the rights (may_lay()), the journal replacing, the entrance
+	 * (put: over a temporary file and rename(), only where the target is
+	 * still a plain file with was), the journal replaced; never own. A
+	 * failure before the first file replaced changes nothing of it (failed);
+	 * after it the step is unclear and nothing more is written.
+	 *
 	 * @param int   $run_id   Run.
 	 * @param int   $seq      Step.
 	 * @param array $journal  Journal (its parts written ahead).
@@ -828,7 +917,7 @@ final class AB_MCP_Sync_Attachment_Writer {
 		$save = static function ( array $journal ) use ( $run_id, $seq ) {
 			return AB_MCP_Sync_Run::update_step( (int) $run_id, (int) $seq, array( 'parts' => $journal ), 'begun' );
 		};
-		$plan = self::files_plan( $prepared, $live_id );
+		$plan = self::with_was( self::files_plan( $prepared, $live_id ), $prepared, $live_id );
 		if ( is_wp_error( $plan ) ) {
 			return self::not_laid( $journal, $plan->get_error_message() );
 		}
@@ -841,7 +930,7 @@ final class AB_MCP_Sync_Attachment_Writer {
 				'size'   => $file['size'],
 				'state'  => 'present' === $file['state'] ? 'present' : 'planned',
 				'own'    => false,
-			);
+			) + array_intersect_key( $file, array( 'was' => true ) );
 			$watch[ (string) $file['path'] ] = true;
 		}
 		// The files the object names before and after the step, read with
@@ -855,6 +944,7 @@ final class AB_MCP_Sync_Attachment_Writer {
 			foreach ( $here as $path ) {
 				$watch[ (string) $path ] = true;
 			}
+			$journal['files'] = array_merge( $journal['files'], self::old_only( $plan['files'], $here ) );
 		}
 		$watch = array_map( 'strval', array_keys( $watch ) );
 		sort( $watch, SORT_STRING );
@@ -864,11 +954,11 @@ final class AB_MCP_Sync_Attachment_Writer {
 		}
 		$temp = array();
 		try {
-			// Provided whole first: every file to lay in a temporary file,
-			// checked against its size, its SHA-256 and its content.
+			// Provided whole first: every file to lay or to replace in a temporary
+			// file, checked against its size, its SHA-256 and its content.
 			$taken = array();
 			foreach ( $plan['files'] as $i => $file ) {
-				if ( 'absent' !== $file['state'] ) {
+				if ( ! in_array( $file['state'], array( 'absent', 'replace' ), true ) ) {
 					continue;
 				}
 				$package = (string) $file['media']['package'];
@@ -887,51 +977,19 @@ final class AB_MCP_Sync_Attachment_Writer {
 				}
 				$temp[ $i ] = $made;
 			}
-			// Then laid, one after the other, each exclusively.
-			foreach ( $plan['files'] as $i => $file ) {
-				if ( 'absent' !== $file['state'] ) {
-					continue;
+			// The files to replace asked for and backed up before the first file
+			// (kept_saved()), then each file laid exclusively (lay_one()).
+			$kept    = self::kept_saved( $run_id, $seq, $journal, $plan, $prepared, $live_id, $save );
+			$journal = $kept['journal'];
+			if ( true !== $kept['ok'] ) {
+				return self::not_laid( $journal, $kept['why'] );
+			}
+			foreach ( array_keys( $plan['files'] ) as $i ) {
+				$one     = self::lay_one( $run_id, $seq, $journal, $plan, $i, $temp, $live_id, $save );
+				$journal = $one['journal'];
+				if ( true !== $one['ok'] ) {
+					return self::not_laid( $journal, $one['why'] );
 				}
-				// Ahead of the folder and the file: whatever this request makes
-				// from here on stands in the journal (creating: unclear until the
-				// file is shown laid, never the run's own by that state alone).
-				// The rights as the check before asked them, again right before
-				// the file (Codex round 1, A5: a filter that ran as the files were
-				// provided may have changed them): nothing is laid without them.
-				$may = self::may_lay( $live_id, $file );
-				if ( true !== $may ) {
-					return self::not_laid( $journal, $may );
-				}
-				$journal['files'][ $i ]['state'] = 'creating';
-				if ( true !== $save( $journal ) ) {
-					$journal['files'][ $i ]['state'] = 'planned';
-					/* translators: %s: the path of a file under the uploads. */
-					return self::not_laid( $journal, sprintf( __( 'The journal of the step could not be saved before the file %s, so it was not laid.', 'alphabridge-mcp' ), $file['path'] ) );
-				}
-				// The folder, then the file, with no save of the journal in
-				// between (Codex round 1, A1).
-				$dir = self::folder( $plan['root'], $file['path'] );
-				if ( is_wp_error( $dir ) ) {
-					$journal['files'][ $i ]['state'] = 'failed';
-					$journal['files'][ $i ]['note']  = $dir->get_error_message();
-					$save( $journal );
-					return self::not_laid( $journal, $dir->get_error_message() );
-				}
-				$laid = self::lay( $plan['root'], $plan['root'] . '/' . $file['path'], $temp[ $i ], $file );
-				$journal['files'][ $i ]['state'] = $laid['state'];
-				$journal['files'][ $i ]['own']   = $laid['own'];
-				if ( '' !== $laid['note'] ) {
-					$journal['files'][ $i ]['note'] = $laid['note'];
-				}
-				$saved = $save( $journal );
-				if ( 'laid' !== $laid['state'] ) {
-					return self::not_laid( $journal, $laid['note'] );
-				}
-				if ( true !== $saved ) {
-					/* translators: %s: the path of a file under the uploads. */
-					return self::not_laid( $journal, sprintf( __( 'The journal of the step could not be saved after the file %s, so no further file was laid.', 'alphabridge-mcp' ), $file['path'] ) );
-				}
-				AB_MCP_Change_Lock::touch();
 			}
 			// The files as they lie now, the first reading the calls of the
 			// step are compared against (files_state()).
@@ -949,6 +1007,88 @@ final class AB_MCP_Sync_Attachment_Writer {
 			'ok'      => true,
 			'journal' => $journal,
 			'message' => '',
+		);
+	}
+
+	/**
+	 * One file of the step laid (lay_files()), each exclusively: a file to
+	 * replace through the entrance (put(); Z8b branch 9), a file absent here
+	 * laid by the step itself; any other file stays as it is.
+	 *
+	 * @param int      $run_id  Run.
+	 * @param int      $seq     Step.
+	 * @param array    $journal Journal.
+	 * @param array    $plan    files_plan(), with was (with_was()).
+	 * @param int      $i       The file, by its place in the plan and the journal.
+	 * @param string[] $temp    The temporary copies (provide()), by that place.
+	 * @param int|null $live_id The attachment here.
+	 * @param callable $save    The save of the journal.
+	 * @return array{ok:bool,journal:array,why:string}
+	 */
+	private static function lay_one( $run_id, $seq, array $journal, array $plan, $i, array $temp, $live_id, callable $save ) {
+		$file = $plan['files'][ $i ];
+		if ( 'replace' === $file['state'] ) {
+			return self::put( $run_id, $seq, $journal, $i, $plan['root'], $temp[ $i ], $live_id, $save );
+		}
+		if ( 'absent' !== $file['state'] ) {
+			return self::one_failed( $journal, '', true );
+		}
+		// Ahead of the folder and the file: whatever this request makes
+		// from here on stands in the journal (creating: unclear until the
+		// file is shown laid, never the run's own by that state alone).
+		// The rights as the check before asked them, again right before
+		// the file (Codex round 1, A5: a filter that ran as the files were
+		// provided may have changed them): nothing is laid without them.
+		$may = self::may_lay( $live_id, $file );
+		if ( true !== $may ) {
+			return self::one_failed( $journal, $may );
+		}
+		$journal['files'][ $i ]['state'] = 'creating';
+		if ( true !== $save( $journal ) ) {
+			$journal['files'][ $i ]['state'] = 'planned';
+			/* translators: %s: the path of a file under the uploads. */
+			return self::one_failed( $journal, sprintf( __( 'The journal of the step could not be saved before the file %s, so it was not laid.', 'alphabridge-mcp' ), $file['path'] ) );
+		}
+		// The folder, then the file, with no save of the journal in
+		// between (Codex round 1, A1).
+		$dir = self::folder( $plan['root'], $file['path'] );
+		if ( is_wp_error( $dir ) ) {
+			$journal['files'][ $i ]['state'] = 'failed';
+			$journal['files'][ $i ]['note']  = $dir->get_error_message();
+			$save( $journal );
+			return self::one_failed( $journal, $dir->get_error_message() );
+		}
+		$laid = self::lay( $plan['root'], $plan['root'] . '/' . $file['path'], $temp[ $i ], $file );
+		$journal['files'][ $i ]['state'] = $laid['state'];
+		$journal['files'][ $i ]['own']   = $laid['own'];
+		if ( '' !== $laid['note'] ) {
+			$journal['files'][ $i ]['note'] = $laid['note'];
+		}
+		$saved = $save( $journal );
+		if ( 'laid' !== $laid['state'] ) {
+			return self::one_failed( $journal, $laid['note'] );
+		}
+		if ( true !== $saved ) {
+			/* translators: %s: the path of a file under the uploads. */
+			return self::one_failed( $journal, sprintf( __( 'The journal of the step could not be saved after the file %s, so no further file was laid.', 'alphabridge-mcp' ), $file['path'] ) );
+		}
+		AB_MCP_Change_Lock::touch();
+		return self::one_failed( $journal, '', true );
+	}
+
+	/**
+	 * The answer of lay_one() and kept_saved() for one file or the backup.
+	 *
+	 * @param array  $journal Journal.
+	 * @param string $why     Why not, as whole sentences; '' where done.
+	 * @param bool   $ok      Whether it is done (or nothing was to do).
+	 * @return array{ok:bool,journal:array,why:string}
+	 */
+	private static function one_failed( array $journal, $why, $ok = false ) {
+		return array(
+			'ok'      => $ok,
+			'journal' => $journal,
+			'why'     => $why,
 		);
 	}
 
@@ -1089,6 +1229,16 @@ final class AB_MCP_Sync_Attachment_Writer {
 		$out = array();
 		foreach ( isset( $journal['files'] ) && is_array( $journal['files'] ) ? $journal['files'] : array() as $file ) {
 			$state = (string) ( $file['state'] ?? '' );
+			if ( 'replacing' === $state ) {
+				// A file the step was replacing as it stopped (Z8b branch 9).
+				$out[] = array(
+					'path'  => (string) $file['path'],
+					'state' => 'unclear',
+					/* translators: 1: the path of a file under the uploads, 2: the place of the backup (a folder of the protected store). */
+					'note'  => trim( (string) ( $file['note'] ?? '' ) . ' ' . sprintf( __( 'The file %1$s was being replaced as the step stopped: whether its old or its new version lies there, only the uploads of this site say; the old version is in the backup of the run (%2$s). Check it by hand.', 'alphabridge-mcp' ), (string) $file['path'], self::kept_where( $journal ) ) ),
+				);
+				continue;
+			}
 			if ( 'creating' === $state || 'unclear' === $state ) {
 				$out[] = array(
 					'path'  => (string) $file['path'],
@@ -1315,25 +1465,454 @@ final class AB_MCP_Sync_Attachment_Writer {
 	 * @return array{ok:bool,journal:array,message:string}
 	 */
 	private static function not_laid( array $journal, $why ) {
-		$own     = self::own_files( $journal );
-		$unclear = self::unclear_files( $journal );
+		$own      = self::own_files( $journal );
+		$unclear  = self::unclear_files( $journal );
+		$replaced = self::replaced( $journal );
 		// Whole sentences one after the other: the files not laid whole, why,
-		// the files the run laid before, the files unclear.
+		// the files the run laid before, the files unclear, the files replaced
+		// (Z8b branch 9) or that none was.
 		$message = trim( __( 'The files of the attachment were not laid whole, and its row was not written.', 'alphabridge-mcp' ) . ' ' . (string) $why );
 		if ( array() !== $own ) {
 			/* translators: %d: number of files the run laid before. */
-			$message .= ' ' . sprintf( _n( 'The %d file the run laid before stays as its own (files, with its path): nothing is deleted, it is tidied with the manifest of the files (Z8b), or by hand.', 'The %d files the run laid before stay as its own (files, with their paths): nothing is deleted, they are tidied with the manifest of the files (Z8b), or by hand.', count( $own ), 'alphabridge-mcp' ), count( $own ) );
+			$message .= ' ' . sprintf( _n( 'The %d file the run laid before stays as its own (files, with its path): nothing is deleted. Where AlphaBridge Pro is active with its licence, a new report names it as a file of the uploads only on this site (wp_site_diff), and a run moves it into its backup with its number in select and in accept (wp_site_push); else delete it by hand over SFTP.', 'The %d files the run laid before stay as their own (files, with their paths): nothing is deleted. Where AlphaBridge Pro is active with its licence, a new report names each as a file of the uploads only on this site (wp_site_diff), and a run moves it into its backup with its number in select and in accept (wp_site_push); else delete them by hand over SFTP.', count( $own ), 'alphabridge-mcp' ), count( $own ) );
 		}
 		if ( array() !== $unclear ) {
 			/* translators: %d: number of files whose state is unclear. */
 			$message .= ' ' . sprintf( _n( '%d file is unclear (files_unclear, with its path): check it by hand.', '%d files are unclear (files_unclear, with their paths): check them by hand.', count( $unclear ), 'alphabridge-mcp' ), count( $unclear ) );
 		}
+		if ( array() !== $replaced ) {
+			$message .= ' ' . self::replaced_note( $journal );
+		} elseif ( in_array( true, array_map( static fn( $file ) => is_array( $file ) && isset( $file['was'] ), isset( $journal['files'] ) && is_array( $journal['files'] ) ? $journal['files'] : array() ), true ) ) {
+			$message .= ' ' . __( 'Nothing was written over: every file of this site the attachment names keeps its bytes.', 'alphabridge-mcp' );
+		}
 		return array(
 			'ok'      => false,
-			'state'   => array() === $unclear ? 'failed' : 'unclear',
+			'state'   => array() === $unclear && array() === $replaced ? 'failed' : 'unclear',
 			'journal' => $journal,
 			'message' => $message,
 		);
+	}
+
+	/* ------------------------------------- the files replaced (Z8b branch 9) */
+
+	/**
+	 * What each file to replace is before (lay_files(); Z8b branch 9, plan
+	 * E15, Z33): from the reading of the attachment as live_hash() reads it,
+	 * whole and with the hash of the plan, never a measure of its own (a
+	 * change by another hand between the check of the engine and this reading
+	 * would else be was). Each file replace of the plan gets was (SHA-256 and
+	 * size); a file the reading does not name, or names with the new bytes,
+	 * refuses the step (media:changed), nothing backed up or written.
+	 *
+	 * @param array|WP_Error $plan     files_plan().
+	 * @param array          $prepared target_of().
+	 * @param int|null       $live_id  The attachment here.
+	 * @return array|WP_Error The plan, its files to replace with was.
+	 */
+	private static function with_was( $plan, array $prepared, $live_id ) {
+		if ( is_wp_error( $plan ) ) {
+			return $plan;
+		}
+		$listed = null;
+		foreach ( $plan['files'] as $i => $file ) {
+			if ( 'replace' !== $file['state'] ) {
+				continue;
+			}
+			if ( null === $listed ) {
+				$read   = null === $live_id ? null : self::live_read( (int) $live_id, is_array( $prepared['source'] ?? null ) ? $prepared['source'] : array() );
+				$listed = array();
+				if ( is_array( $read ) && ! empty( $read['complete'] ) && isset( $read['hash'], $prepared['live_hash'] ) && hash_equals( (string) $prepared['live_hash'], (string) $read['hash'] ) ) {
+					foreach ( isset( $read['form']['files'] ) && is_array( $read['form']['files'] ) ? $read['form']['files'] : array() as $one ) {
+						$listed[ (string) $one['path'] ] = array(
+							'sha256' => (string) $one['sha256'],
+							'size'   => (int) $one['size'],
+						);
+					}
+				}
+			}
+			if ( ! isset( $listed[ $file['path'] ] ) || hash_equals( (string) $file['sha256'], $listed[ $file['path'] ]['sha256'] ) ) {
+				return new WP_Error( 'ab_mcp_sync_media_changed', self::changed_since( $live_id, $file['path'] ) );
+			}
+			$plan['files'][ $i ]['was'] = $listed[ $file['path'] ];
+		}
+		return $plan;
+	}
+
+	/**
+	 * The files to replace before the first file of the step (lay_files();
+	 * Z8b branch 9): the entrance asked for the set (plan), then every old
+	 * file backed up through it (backup, kept()), its references saved in
+	 * the journal. A step that replaces no file asks nothing.
+	 *
+	 * @param int      $run_id   Run.
+	 * @param int      $seq      Step.
+	 * @param array    $journal  Journal, its files with was.
+	 * @param array    $plan     files_plan().
+	 * @param array    $prepared target_of().
+	 * @param int|null $live_id  The attachment here.
+	 * @param callable $save     The save of the journal.
+	 * @return array{ok:bool,journal:array,why:string}
+	 */
+	private static function kept_saved( $run_id, $seq, array $journal, array $plan, array $prepared, $live_id, callable $save ) {
+		if ( ! in_array( 'replace', array_column( $plan['files'], 'state' ), true ) ) {
+			return self::one_failed( $journal, '', true );
+		}
+		$kept = self::kept( $run_id, $seq, $journal, $plan, $prepared, $live_id );
+		if ( ! is_array( $kept ) ) {
+			return self::one_failed( $journal, $kept );
+		}
+		if ( true !== $save( $kept ) ) {
+			return self::one_failed( $kept, __( 'The journal of the step could not be saved after the backup of the files to replace, so none of them was replaced.', 'alphabridge-mcp' ) );
+		}
+		return self::one_failed( $kept, '', true );
+	}
+
+	/**
+	 * The entrance asked for the files a step replaces (lay_files()): plan,
+	 * then backup, and the references of the backup in the journal (kept of
+	 * each file, kept of the journal: the place a person finds them at).
+	 *
+	 * @param int      $run_id   Run.
+	 * @param int      $seq      Step.
+	 * @param array    $journal  Journal, its files with was.
+	 * @param array    $plan     files_plan().
+	 * @param array    $prepared target_of().
+	 * @param int|null $live_id  The attachment here.
+	 * @return array|string The journal, or why not, as whole sentences.
+	 */
+	private static function kept( $run_id, $seq, array $journal, array $plan, array $prepared, $live_id ) {
+		$old = null === $live_id ? null : AB_MCP_Sync_Media::paths_of( (int) $live_id );
+		if ( ! is_array( $old ) ) {
+			return __( 'The file list of the attachment on this site does not read whole, so none of its files was replaced.', 'alphabridge-mcp' );
+		}
+		$in = array(
+			'run_id'  => (int) $run_id,
+			'seq'     => (int) $seq,
+			'live_id' => (int) $live_id,
+			'root'    => (string) $plan['root'],
+			'old'     => array_values( array_map( 'strval', $old ) ),
+			'new'     => array_values( array_map( 'strval', array_column( $prepared['files'], 'path' ) ) ),
+			'files'   => array_values( array_filter( $journal['files'], static fn( $file ) => isset( $file['was'] ) ) ),
+		);
+		$named = self::enter( 'plan', $in );
+		if ( true !== $named ) {
+			return $named->get_error_message();
+		}
+		$made = self::enter( 'backup', $in );
+		if ( is_wp_error( $made ) ) {
+			return $made->get_error_message();
+		}
+		foreach ( $journal['files'] as $k => $file ) {
+			if ( ! isset( $file['was'] ) ) {
+				continue;
+			}
+			if ( ! isset( $made['files'][ $file['path'] ] ) || ! is_array( $made['files'][ $file['path'] ] ) ) {
+				/* translators: %s: the path of a file under the uploads. */
+				return sprintf( __( 'Not written (media:no_backup): the backup of the file %s was not confirmed, so none of the files of the attachment was replaced. Check the protected store on the page AlphaBridge → Staging, then plan again.', 'alphabridge-mcp' ), (string) $file['path'] );
+			}
+			$journal['files'][ $k ]['kept'] = $made['files'][ $file['path'] ];
+		}
+		$journal['kept'] = (string) $made['where'];
+		return $journal;
+	}
+
+	/**
+	 * One file replaced through the entrance (lay_files()): the rights right
+	 * before it (may_lay(), as for a file laid, and handed on, so the
+	 * replacer asks them again right before its rename()), the journal
+	 * replacing, the entrance (put), the journal replaced; a file the
+	 * replacer says it wrote nothing at is failed, any other end stays
+	 * replacing (unclear).
+	 *
+	 * @param int      $run_id  Run.
+	 * @param int      $seq     Step.
+	 * @param array    $journal Journal.
+	 * @param int      $i       The file, by its place in the journal.
+	 * @param string   $root    The resolved uploads.
+	 * @param string   $from    Its temporary copy (provide()).
+	 * @param int|null $live_id The attachment here.
+	 * @param callable $save    The save of the journal.
+	 * @return array{ok:bool,journal:array,why:string}
+	 */
+	private static function put( $run_id, $seq, array $journal, $i, $root, $from, $live_id, callable $save ) {
+		$file = $journal['files'][ $i ];
+		$may  = self::may_lay( $live_id, $file );
+		if ( true !== $may ) {
+			return array(
+				'ok'      => false,
+				'journal' => $journal,
+				'why'     => $may,
+			);
+		}
+		$journal['files'][ $i ]['state'] = 'replacing';
+		if ( true !== $save( $journal ) ) {
+			$journal['files'][ $i ]['state'] = 'planned';
+			return array(
+				'ok'      => false,
+				'journal' => $journal,
+				/* translators: %s: the path of a file under the uploads. */
+				'why'     => sprintf( __( 'The journal of the step could not be saved before the file %s, so it was not replaced.', 'alphabridge-mcp' ), (string) $file['path'] ),
+			);
+		}
+		$put = self::enter(
+			'put',
+			array(
+				'run_id'  => (int) $run_id,
+				'seq'     => (int) $seq,
+				'live_id' => (int) $live_id,
+				'root'    => (string) $root,
+				'from'    => (string) $from,
+				'file'    => $file,
+				'may'     => static fn() => self::may_lay( $live_id, $file ),
+			)
+		);
+		if ( true === $put ) {
+			$journal['files'][ $i ]['state'] = 'replaced';
+		} else {
+			$data = $put->get_error_data();
+			if ( is_array( $data ) && array_key_exists( 'written', $data ) && false === $data['written'] ) {
+				$journal['files'][ $i ]['state'] = 'failed';
+			}
+			$journal['files'][ $i ]['note'] = $put->get_error_message();
+		}
+		$saved = $save( $journal );
+		if ( 'replaced' !== $journal['files'][ $i ]['state'] ) {
+			return array(
+				'ok'      => false,
+				'journal' => $journal,
+				'why'     => $put->get_error_message(),
+			);
+		}
+		if ( true !== $saved ) {
+			return array(
+				'ok'      => false,
+				'journal' => $journal,
+				/* translators: %s: the path of a file under the uploads. */
+				'why'     => sprintf( __( 'The journal of the step could not be saved after the file %s, so no further file was laid or replaced.', 'alphabridge-mcp' ), (string) $file['path'] ),
+			);
+		}
+		AB_MCP_Change_Lock::touch();
+		return array(
+			'ok'      => true,
+			'journal' => $journal,
+			'why'     => '',
+		);
+	}
+
+	/**
+	 * The replacer of media files called (AB_MCP_Sync_Media_Replace::enter(),
+	 * the entrance of the files a step replaces): its answer where it is one
+	 * this version reads (true or a WP_Error; for backup the place and the
+	 * references), else a refusal (fail closed).
+	 *
+	 * @param string $at plan, backup, put or back.
+	 * @param array  $in What it is given.
+	 * @return true|array|WP_Error
+	 */
+	private static function enter( $at, array $in ) {
+		$answer = AB_MCP_Sync_Media_Replace::enter( (string) $at, $in );
+		if ( true === $answer || is_wp_error( $answer ) || ( 'backup' === $at && is_array( $answer ) && isset( $answer['where'], $answer['files'] ) && is_string( $answer['where'] ) && is_array( $answer['files'] ) ) ) {
+			return $answer;
+		}
+		return new WP_Error( 'ab_mcp_sync_media_entrance', __( 'Not written (media:no_entrance): the replacer of media files gave an answer this version of AlphaBridge does not read, so nothing of the attachment was replaced or put back. Check that AlphaBridge MCP is up to date in wp-admin (Plugins), update it where it is not, then plan again.', 'alphabridge-mcp' ) );
+	}
+
+	/**
+	 * The refusal where the attachment here does not read as the plan read it
+	 * as its files are to be replaced (lay_files()).
+	 *
+	 * @param int|null $live_id The attachment here.
+	 * @param string   $path    The file to replace.
+	 * @return string
+	 */
+	private static function changed_since( $live_id, $path ) {
+		/* translators: 1: attachment id on this site, 2: the path of a file under the uploads. */
+		return sprintf( __( 'Not written (media:changed): the attachment %1$d of this site changed since the plan, or does not read whole, as its file %2$s was to be replaced; nothing of it was backed up or written. Make a new report (wp_site_diff) and plan again.', 'alphabridge-mcp' ), (int) $live_id, (string) $path );
+	}
+
+	/**
+	 * The SHA-256 and the size of the plain file this site has at a path of
+	 * the uploads, read as files_plan() reads it; null where it has none or
+	 * it does not read (plan_item(), old_only()).
+	 *
+	 * @param string $path The path under the uploads.
+	 * @return array{sha256:string,size:int}|null
+	 */
+	private static function bytes_here( $path ) {
+		$uploads = AB_MCP_Sync_Media::uploads();
+		$root    = '' === $uploads['problem'] ? realpath( (string) $uploads['dir'] ) : false;
+		if ( false === $root || 'file' !== AB_MCP_Sync_Media::target_state( $root, (string) $path ) ) {
+			return null;
+		}
+		$sha  = @hash_file( 'sha256', $root . '/' . $path ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- a failed read is answered.
+		$size = @filesize( $root . '/' . $path ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+		return is_string( $sha ) && false !== $size ? array(
+			'sha256' => $sha,
+			'size'   => (int) $size,
+		) : null;
+	}
+
+	/**
+	 * The files of a step that replaces files which only the list of the
+	 * attachment here names (an old size the target no longer names), each
+	 * as present with its SHA-256 and size as it lies now, never own, so
+	 * the entrance gets it on the way back with its bytes as was
+	 * (back_files()) and holds the set where another hand changed it since,
+	 * also after an abort before files_seen (Codex round over branch 9).
+	 * None for a step that replaces no file, or a path that does not read.
+	 *
+	 * @param array[]  $files The files of the plan (files_plan()).
+	 * @param string[] $here  The file list of the attachment here.
+	 * @return array[] Entries of the journal.
+	 */
+	private static function old_only( array $files, array $here ) {
+		$out = array();
+		if ( ! in_array( 'replace', array_column( $files, 'state' ), true ) ) {
+			return $out;
+		}
+		foreach ( array_diff( array_map( 'strval', $here ), array_map( 'strval', array_column( $files, 'path' ) ) ) as $path ) {
+			$bytes = self::bytes_here( $path );
+			if ( null !== $bytes ) {
+				$out[] = array(
+					'path'   => $path,
+					'sha256' => $bytes['sha256'],
+					'size'   => $bytes['size'],
+					'state'  => 'present',
+					'own'    => false,
+				);
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * The files of a journal the step replaced or was replacing (replaced,
+	 * replacing): the trigger of the way back through the entrance
+	 * (files_back()) and of the word of the engine on a step
+	 * that deviated (replaced_note()); never a part, never files_seen.
+	 *
+	 * @param array $journal Journal.
+	 * @return array[]
+	 */
+	public static function replaced( array $journal ) {
+		$out = array();
+		foreach ( isset( $journal['files'] ) && is_array( $journal['files'] ) ? $journal['files'] : array() as $file ) {
+			if ( is_array( $file ) && in_array( (string) ( $file['state'] ?? '' ), array( 'replacing', 'replaced' ), true ) ) {
+				$out[] = $file;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * The place of the backup of the files a step replaced, as a person
+	 * finds it (the answer of the entrance), or the words for it.
+	 *
+	 * @param array $journal Journal.
+	 * @return string
+	 */
+	private static function kept_where( array $journal ) {
+		return isset( $journal['kept'] ) && is_string( $journal['kept'] ) && '' !== $journal['kept'] ? $journal['kept'] : __( 'the backups of the run in the protected store', 'alphabridge-mcp' );
+	}
+
+	/**
+	 * What the answer of a step says of the files it replaced: their number
+	 * and the place of their old versions; null where it replaced none (the
+	 * engine adds it where the object deviated, AB_MCP_Sync_Engine::
+	 * deviated(), and not_laid() where a file was not laid).
+	 *
+	 * @param array $journal Journal.
+	 * @return string|null
+	 */
+	public static function replaced_note( array $journal ) {
+		$n = count( self::replaced( $journal ) );
+		if ( 0 === $n ) {
+			return null;
+		}
+		/* translators: 1: number of files, 2: the place of the backup (a folder of the protected store). */
+		return sprintf( _n( 'The step replaced %1$d file of the attachment, or was replacing it (replaced or replacing in its journal; never the run\'s own): its old version is in the backup of the run (%2$s). Check the attachment in the media library; put the old version back by hand from the backup where it is wanted, or through the way back of the run (wp_site_revert) where it takes it.', 'The step replaced %1$d files of the attachment, or was replacing them (replaced or replacing in its journal; never the run\'s own): their old versions are in the backup of the run (%2$s). Check the attachment in the media library; put the old versions back by hand from the backup where they are wanted, or through the way back of the run (wp_site_revert) where it takes them.', $n, 'alphabridge-mcp' ), $n, self::kept_where( $journal ) );
+	}
+
+	/**
+	 * The rule of the seam for the way back of a step whose files were
+	 * replaced (AB_MCP_Sync_Engine::put_back(), after its checks and before
+	 * the first part; Z8b branch 9, plan E15, Z33): first the rights,
+	 * restore_right() for every member of together() (edit_post,
+	 * upload_files, restore_files()), whether the journal holds it as a part
+	 * or not; then the entrance (back), which puts the set back or nothing.
+	 * A refusal of the group (group_refusal(), asked before), of the rights
+	 * or of the entrance holds the object whole.
+	 *
+	 * The entrance gets: run_id and seq of the way back, wrote (the run
+	 * that wrote), live_id, root (the resolved uploads), files (the files
+	 * of the journal with was: path, sha256 and size as written, state, was,
+	 * kept) and kept (the place of the backup); it answers true where every
+	 * file is back as was, or a WP_Error with the place of the backup where
+	 * nothing is back.
+	 *
+	 * @param array       $journal Journal of the step that wrote.
+	 * @param int         $live_id The attachment here.
+	 * @param array       $backup  current() of the backup.
+	 * @param array|null  $seen    current() as read now.
+	 * @param array       $way     run_id and seq of the way back, wrote.
+	 * @param string|null $held    Why the group that goes back only together does not, or null.
+	 * @return true|string Why not, as whole sentences.
+	 */
+	public static function files_back( array $journal, $live_id, array $backup, $seen, array $way, $held = null ) {
+		$where = self::kept_where( $journal );
+		/* translators: 1: why not, one or more whole sentences, 2: the place of the backup (a folder of the protected store). */
+		$text = __( 'Not every file the step replaced goes back, and so the attachment does not go back (its meta stays as it is): %1$s The old versions of the files not put back stay in the backup of the run (%2$s). This way back counts as taken and is not planned again: check the attachment in the media library, and put those old versions back by hand from the backup (SFTP).', 'alphabridge-mcp' );
+		if ( null !== $held ) {
+			return sprintf( $text, (string) $held, $where );
+		}
+		foreach ( self::together() as $members ) {
+			foreach ( $members as $member ) {
+				$may = self::restore_right( (string) $member, $live_id, $backup, is_array( $seen ) ? $seen : array() );
+				if ( true !== $may ) {
+					return sprintf( $text, (string) $may, $where );
+				}
+			}
+		}
+		$uploads = AB_MCP_Sync_Media::uploads();
+		$back    = self::enter(
+			'back',
+			array(
+				'run_id'  => (int) ( $way['run_id'] ?? 0 ),
+				'seq'     => (int) ( $way['seq'] ?? 0 ),
+				'wrote'   => (int) ( $way['wrote'] ?? 0 ),
+				'live_id' => (int) $live_id,
+				'root'    => '' === $uploads['problem'] ? (string) realpath( (string) $uploads['dir'] ) : '',
+				'files'   => self::back_files( $journal ),
+				'kept'    => $where,
+			)
+		);
+		return true === $back ? true : sprintf( $text, $back->get_error_message(), $where );
+	}
+
+	/**
+	 * The files of a journal the entrance gets on the way back (files_back()):
+	 * each with was, and each the step found as the target (present) with
+	 * its bytes as was, so the replacer holds the set where another hand
+	 * changed such a file since, also after an abort before files_seen
+	 * (Codex round over P1 and P2 of branch 9).
+	 *
+	 * @param array $journal Journal.
+	 * @return array[]
+	 */
+	private static function back_files( array $journal ) {
+		$out = array();
+		foreach ( isset( $journal['files'] ) && is_array( $journal['files'] ) ? $journal['files'] : array() as $file ) {
+			if ( is_array( $file ) && ! isset( $file['was'] ) && 'present' === ( $file['state'] ?? null ) && isset( $file['sha256'], $file['size'] ) ) {
+				$file['was'] = array(
+					'sha256' => (string) $file['sha256'],
+					'size'   => (int) $file['size'],
+				);
+			}
+			if ( is_array( $file ) && isset( $file['was'] ) ) {
+				$out[] = $file;
+			}
+		}
+		return $out;
 	}
 
 	/**

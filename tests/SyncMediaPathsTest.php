@@ -406,7 +406,7 @@ final class SyncMediaPathsTest extends TestCase {
 				'problems' => array( array( 'path' => '', 'role' => 'uploads', 'problem' => 'by_code', 'cause' => 'filter:upload_dir' ) ),
 			)
 		);
-		self::assertSame( array( array( 'attachment:uploads_by_code', 'uploads:filter:upload_dir', 'Z8b' ) ), array_map( static fn( $l ) => array( $l['key'], $l['at'], $l['stage'] ), $acc['locks'] ) );
+		self::assertSame( array( array( 'attachment:uploads_by_code', 'uploads:filter:upload_dir', 'Z8' ) ), array_map( static fn( $l ) => array( $l['key'], $l['at'], $l['stage'] ), $acc['locks'] ) );
 	}
 
 	public function testAPathTwoAttachmentsNameIsShared(): void {

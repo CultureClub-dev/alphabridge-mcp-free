@@ -6962,12 +6962,6 @@ msgid "The files of the attachment were not laid whole, and its row was not writ
 msgstr "Os ficheiros do anexo não foram colocados por completo, e a sua linha não foi escrita."
 
 #, php-format
-msgid "The %d file the run laid before stays as its own (files, with its path): nothing is deleted, it is tidied with the manifest of the files (Z8b), or by hand."
-msgid_plural "The %d files the run laid before stay as its own (files, with their paths): nothing is deleted, they are tidied with the manifest of the files (Z8b), or by hand."
-msgstr[0] "%d ficheiro que a execução colocou antes fica como próprio dela (files, com o seu caminho): nada é eliminado; é arrumado com o manifesto dos ficheiros (Z8b) ou manualmente."
-msgstr[1] "%d ficheiros que a execução colocou antes ficam como próprios dela (files, com os seus caminhos): nada é eliminado; são arrumados com o manifesto dos ficheiros (Z8b) ou manualmente."
-
-#, php-format
 msgid "%d file is unclear (files_unclear, with its path): check it by hand."
 msgid_plural "%d files are unclear (files_unclear, with their paths): check them by hand."
 msgstr[0] "%d ficheiro está incerto (files_unclear, com o seu caminho): verifique-o manualmente."
@@ -9163,9 +9157,6 @@ msgstr "Um documento de um construtor de páginas que não seja uma das seis bib
 msgid "A plugin registers a reader for a page builder that has no signature here; which posts it built only that reader's code tells, so no post is taken over while it is registered."
 msgstr "Um plugin regista um leitor para um construtor de páginas que aqui não tem assinatura; só o código desse leitor diz que artigos ele construiu, por isso nenhum artigo é assumido enquanto ele estiver registado."
 
-msgid "A different file at the path on the live site would be replaced."
-msgstr "Um ficheiro diferente nesse caminho no site de produção seria substituído."
-
 msgid "Another attachment of the live site uses a file at this path."
 msgstr "Outro anexo do site de produção usa um ficheiro neste caminho."
 
@@ -9210,15 +9201,6 @@ msgstr "Uma camada do valor guardado (o seu texto descodificado, um endereço da
 
 msgid "A layer of the stored value (its text decoded, a data: address, base64, an image, a script of an image, a dropped value of JSON) holds the name of a credential with a value beside it that the credential check did not name: nothing of it is compared or packed, the object is taken over by hand only."
 msgstr "Uma camada do valor guardado (o seu texto descodificado, um endereço data:, base64, uma imagem, um script de uma imagem, um valor de JSON descartado) contém o nome de uma credencial com um valor ao lado que a verificação de credenciais não indicou: nada dele é comparado nem empacotado, e o objeto só é assumido manualmente."
-
-msgid "A file of the attachment's file list is not there."
-msgstr "Falta um ficheiro da lista de ficheiros do anexo."
-
-msgid "Code decides where the uploads lie (a filter on upload_dir or on the option upload_path, as offload plugins add, or a network of sites): the files are neither compared nor taken over."
-msgstr "É código que decide onde ficam os carregamentos (um filtro em upload_dir ou na opção upload_path, como os que os plugins de offload adicionam, ou uma rede de sites): os ficheiros não são comparados nem assumidos."
-
-msgid "A path of the attachment's file list is not a plain relative path under the uploads, or a link or no regular file lies on the way."
-msgstr "Um caminho da lista de ficheiros do anexo não é um caminho relativo simples dentro dos carregamentos, ou há no caminho uma ligação ou algo que não é um ficheiro normal."
 
 msgid "The stored value of a core option does not keep the rule of its schema."
 msgstr "O valor guardado de uma opção do núcleo não cumpre a regra do seu esquema."

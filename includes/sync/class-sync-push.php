@@ -129,14 +129,33 @@ final class AB_MCP_Sync_Push {
 	}
 
 	/**
-	 * The state a token of plan is bound to.
+	 * The state a token of plan is bound to: the state of the plan, with the
+	 * files of this site each object replaces (replaces, which the preview
+	 * shows) and the bytes the plan books. Both rest on the version of
+	 * AlphaBridge as well (one without the replacer of media files planned
+	 * the same objects without them), so the token of a preview that named
+	 * no replacement does not confirm a plan that makes one: it is stale,
+	 * and a new preview shows the replacement (Z8b branch 9, Codex at the
+	 * end of the rebuild).
 	 *
 	 * @param array $a Arguments.
 	 * @return string|WP_Error
 	 */
 	public static function state( array $a ) {
 		$plan = self::plan( $a );
-		return is_wp_error( $plan ) ? $plan : $plan['state'];
+		if ( is_wp_error( $plan ) ) {
+			return $plan;
+		}
+		return hash(
+			'sha256',
+			AB_MCP_Sync_Canon::encode(
+				array(
+					'state'    => $plan['state'],
+					'replaces' => array_column( $plan['objects'] ?? array(), 'replaces', 'seq' ),
+					'bytes'    => (int) ( $plan['bytes'] ?? 0 ),
+				)
+			)
+		);
 	}
 
 	/**
@@ -1473,6 +1492,10 @@ final class AB_MCP_Sync_Push {
 						'as_draft'    => (bool) $item['as_draft'],
 						'choice'      => $item['choice'],
 					);
+					if ( ! empty( $item['replaces'] ) ) {
+						// The files of this site the replacer of media files replaces, their old versions backed up first (Z8b branch 9).
+						$shown['object']['replaces'] = $item['replaces'];
+					}
 				}
 			}
 			if ( count( $steps ) < self::NAMED ) {

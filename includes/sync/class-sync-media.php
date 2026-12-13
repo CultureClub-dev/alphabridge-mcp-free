@@ -794,7 +794,7 @@ final class AB_MCP_Sync_Media {
 	 * @param string $path Path.
 	 * @return string
 	 */
-	private static function fold( $path ) {
+	public static function fold( $path ) {
 		return strtr( (string) $path, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz' );
 	}
 

@@ -514,12 +514,13 @@ final class StoreRemoverGuardTest extends TestCase {
 				"includes/sync/class-sync-backup.php 'backups'",
 				"includes/sync/class-sync-export.php 'out'",
 				"includes/sync/class-sync-import.php 'in'",
+				"includes/sync/class-sync-media-replace.php 'backups'",
 				'includes/sync/class-sync-proposal.php $area',
 				"includes/sync/class-sync-proposal.php 'reports'",
 				"includes/sync/class-sync-report.php 'reports'",
 			),
 			array_keys( $seen ),
-			'The writers of sidecars: one area each, the proposal through its seam (reports); the stage and the backups of the way back of a swap of the code are written in Pro, which holds the code, and guarded there.'
+			'The writers of sidecars: one area each, the proposal through its seam (reports), the replacer of media files the group of a step in the backups of its run (Z8b branch 9, in Free since U1, with the run); the stage and the backups of the way back of a swap of the code are written in Pro, which holds the code, and guarded there.'
 		);
 	}
 }

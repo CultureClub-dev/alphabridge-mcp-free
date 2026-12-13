@@ -6962,12 +6962,6 @@ msgid "The files of the attachment were not laid whole, and its row was not writ
 msgstr "Les fichiers du fichier joint n’ont pas été déposés en entier, et sa ligne n’a pas été écrite."
 
 #, php-format
-msgid "The %d file the run laid before stays as its own (files, with its path): nothing is deleted, it is tidied with the manifest of the files (Z8b), or by hand."
-msgid_plural "The %d files the run laid before stay as its own (files, with their paths): nothing is deleted, they are tidied with the manifest of the files (Z8b), or by hand."
-msgstr[0] "%d fichier déposé auparavant par l’exécution reste le sien (files, avec son chemin) : rien n’est supprimé, il est nettoyé avec le manifeste des fichiers (Z8b), ou à la main."
-msgstr[1] "%d fichiers déposés auparavant par l’exécution restent les siens (files, avec leurs chemins) : rien n’est supprimé, ils sont nettoyés avec le manifeste des fichiers (Z8b), ou à la main."
-
-#, php-format
 msgid "%d file is unclear (files_unclear, with its path): check it by hand."
 msgid_plural "%d files are unclear (files_unclear, with their paths): check them by hand."
 msgstr[0] "%d fichier est incertain (files_unclear, avec son chemin) : vérifiez-le à la main."
@@ -9163,9 +9157,6 @@ msgstr "Un document d’un constructeur de pages autre que les six bibliothèque
 msgid "A plugin registers a reader for a page builder that has no signature here; which posts it built only that reader's code tells, so no post is taken over while it is registered."
 msgstr "Une extension enregistre un lecteur pour un constructeur de pages qui n’a pas de signature ici ; seul le code de ce lecteur indique quelles publications il a construites, donc aucune publication n’est reprise tant qu’il est enregistré."
 
-msgid "A different file at the path on the live site would be replaced."
-msgstr "Un autre fichier situé à ce chemin sur le site de production serait remplacé."
-
 msgid "Another attachment of the live site uses a file at this path."
 msgstr "Un autre fichier joint du site de production utilise un fichier situé à ce chemin."
 
@@ -9210,15 +9201,6 @@ msgstr "Une couche de la valeur enregistrée (son texte décodé, une adresse da
 
 msgid "A layer of the stored value (its text decoded, a data: address, base64, an image, a script of an image, a dropped value of JSON) holds the name of a credential with a value beside it that the credential check did not name: nothing of it is compared or packed, the object is taken over by hand only."
 msgstr "Une couche de la valeur enregistrée (son texte décodé, une adresse data:, du base64, une image, un script d’une image, une valeur JSON écartée) contient le nom d’un identifiant d’accès accompagné d’une valeur que la vérification des identifiants d’accès n’a pas signalée : rien n’en est comparé ni empaqueté, l’objet n’est repris qu’à la main."
-
-msgid "A file of the attachment's file list is not there."
-msgstr "Un fichier de la liste de fichiers du fichier joint est absent."
-
-msgid "Code decides where the uploads lie (a filter on upload_dir or on the option upload_path, as offload plugins add, or a network of sites): the files are neither compared nor taken over."
-msgstr "Du code décide de l’emplacement des téléversements (un filtre sur upload_dir ou sur l’option upload_path, comme en ajoutent les extensions de délestage, ou un réseau de sites) : les fichiers ne sont ni comparés ni repris."
-
-msgid "A path of the attachment's file list is not a plain relative path under the uploads, or a link or no regular file lies on the way."
-msgstr "Un chemin de la liste de fichiers du fichier joint n’est pas un simple chemin relatif sous les téléversements, ou un lien ou un élément qui n’est pas un fichier ordinaire se trouve sur le chemin."
 
 msgid "The stored value of a core option does not keep the rule of its schema."
 msgstr "La valeur enregistrée d’une option du cœur ne respecte pas la règle de son schéma."

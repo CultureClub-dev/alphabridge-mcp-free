@@ -85,9 +85,13 @@ final class SyncSaidScanTest extends TestCase {
 	const UNSEEN = array(
 		'class-sync-attachment-writer.php: $made -> get_error_message ( )'  => 'A note of the journal: the message of a WP_Error of WordPress or of a gettext call, in the language of the site.',
 		'class-sync-attachment-writer.php: $dir -> get_error_message ( )'   => 'As above.',
+		'class-sync-attachment-writer.php: $put -> get_error_message ( )'   => 'put() (Z8b branch 9): the message of the WP_Error of the replacer of media files (AB_MCP_Sync_Media_Replace, gettext texts) or of enter(), a gettext text.',
+		'class-sync-attachment-writer.php: $may'                            => 'put() (Z8b branch 9): the answer of may_lay(), a gettext text.',
+		'class-sync-attachment-writer.php: $why'                            => 'one_failed() (Z8b branch 9, the answer of lay_one() and kept_saved()): every call gives a gettext text, the answer of may_lay() or kept() (gettext texts, or the message of a WP_Error as above), a note of lay() or the message of a WP_Error of folder(), or the empty text where done.',
 		'class-sync-engine.php: $put -> get_error_message ( )'              => 'As above.',
 		'class-sync-engine.php: (string) $why'                              => 'deviated(): every call gives a gettext text or refusal_why(), which is one.',
 		'class-sync-engine.php: (string) $note'                             => 'shared_back(): the closure $left is given gettext texts.',
+		'class-sync-engine.php: self :: deviated_why ( $name , $part [ \'deviated\' ] )' => 'decide(): deviated_why() gives one of three gettext texts (also to stays_why(); the Codex round over P1 and P2 of branch 9).',
 		'class-sync-decision.php: $state [ 1 ]'                             => 'The why of side_state() (RETURNS), through foreach over both sides.',
 		'class-sync-decision.php: implode ( \', \' , $fields )'            => 'The fields and values of a confirmed target (post_status draft), codes, as the value of the form «Compared against the confirmed target: taken over with %s.».',
 		'class-sync-env.php: $complete ? null : $why'                       => 'files_line(): a code (by_code, …), said by why_files() (RETURNS) in judged().',

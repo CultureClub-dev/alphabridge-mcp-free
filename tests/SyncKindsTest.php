@@ -259,8 +259,11 @@ final class SyncKindsTest extends TestCase {
 			'*:meta_without_rule'          => array( array( 'post', 'term' ), 'meta_without_rule', 'Z8d' ),
 			'post:builder'                 => array( array( 'post' ), 'builder', 'Z8c' ),
 			'post:builder_unknown'         => array( array( 'post' ), 'builder_unknown', 'Z8c' ),
-			'attachment:replace_file'      => array( array( 'attachment' ), 'replace_file', 'Z8b' ),
-			'attachment:shared_path'       => array( array( 'attachment' ), 'shared_path', 'Z8b' ),
+			// Z8b branch 9: the media locks name the stage that keeps them
+			// (Z8, the way by hand; Z11c for a path two
+			// attachments share), never Z8b (testNoMediaLockNamesZ8b()).
+			'attachment:replace_file'      => array( array( 'attachment' ), 'replace_file', 'Z8' ),
+			'attachment:shared_path'       => array( array( 'attachment' ), 'shared_path', 'Z11c' ),
 			// Branch 10: the files of an attachment.
 			'attachment:file_type'         => array( array( 'attachment' ), 'file_type', 'Z8' ),
 			'attachment:file_too_large'    => array( array( 'attachment' ), 'file_too_large', 'Z8' ),
@@ -276,9 +279,9 @@ final class SyncKindsTest extends TestCase {
 			'*:unread_reference'           => array( $all, 'unread_reference', 'Z8d' ),
 			'*:unread_credential'          => array( $all, 'unread_credential', 'Z8d' ),
 			'post:password_protected'      => array( array( 'post' ), 'password_protected', 'Z8d' ),
-			'attachment:missing_file'      => array( array( 'attachment' ), 'missing_file', 'Z8b' ),
-			'attachment:uploads_by_code'   => array( array( 'attachment' ), 'uploads_by_code', 'Z8b' ),
-			'attachment:unsafe_path'       => array( array( 'attachment' ), 'unsafe_path', 'Z8b' ),
+			'attachment:missing_file'      => array( array( 'attachment' ), 'missing_file', 'Z8' ),
+			'attachment:uploads_by_code'   => array( array( 'attachment' ), 'uploads_by_code', 'Z8' ),
+			'attachment:unsafe_path'       => array( array( 'attachment' ), 'unsafe_path', 'Z8' ),
 			'option:off_schema'            => array( array( 'option' ), 'off_schema', 'Z8d' ),
 			// Branches 8, 9 and 9b: the engines of the kinds post and term, and the engines to come.
 			'post:other_kind'              => array( array( 'post' ), 'other_kind', 'Z8' ),
@@ -343,6 +346,19 @@ final class SyncKindsTest extends TestCase {
 			self::assertNotSame( '', $lock['reason'] );
 		}
 		$this->assertReason( 'locks', $key );
+	}
+
+	/**
+	 * Z8b branch 9 (P1): no lock of the kind attachment names Z8b, the
+	 * stage that replaces media files; each names the
+	 * stage that keeps it and its way.
+	 */
+	public function testNoMediaLockNamesZ8b(): void {
+		$media = array_filter( AB_MCP_Sync_Kinds::LOCKS, static fn( $key ) => 0 === strpos( (string) $key, 'attachment:' ), ARRAY_FILTER_USE_KEY );
+		self::assertCount( 7, $media, (string) json_encode( array_keys( $media ) ) );
+		foreach ( $media as $key => $lock ) {
+			self::assertNotSame( 'Z8b', $lock['stage'], (string) $key );
+		}
 	}
 
 	public function testWhatIsNotLockedHasNoLock(): void {

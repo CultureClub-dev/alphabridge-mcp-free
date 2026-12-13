@@ -592,6 +592,19 @@ final class AnswerWayTest extends TestCase {
 		// with wp_site_push); the test of the kind of the code checks it at their end.
 		'Not taken over: this account may not change the files of the theme %1$s on this site in this way (%2$s; with DISALLOW_FILE_EDIT nobody has edit_themes, which the same version with other files takes).',
 		'Not taken over: this account may not change the files of the plugin %1$s on this site in this way (%2$s; with DISALLOW_FILE_EDIT nobody has edit_plugins, which the same version with other files takes).',
+		// Z8b branch 9, U1: the replacer of media files, moved from Pro with
+		// its texts unchanged (wanderung-9.py). Its refusals of the way back
+		// reach the customer only through files_back() of the writer, which
+		// wraps them with the place of the backup and the way by hand (check
+		// the attachment, put the old versions back from the backup); the note
+		// not read back after a rename() only through the unclear end of the
+		// step, whose replaced_note() names the backup and the way.
+		'The file %s moved into its place, but the note that it is replaced (it tells an undo point of before from one of after) did not read back as written, so an undo point of the file from before may still be taken, and no further file of the attachment moves.',
+		'Not put back (media:no_backup): the copy of the file %s in the backup of the run does not read back as the file was before the run, so no file of the attachment is put back.',
+		'The old version of the file %s could not be moved into its place (rename() failed), so it stays as the run wrote it.',
+		'The old version of the file %s was moved into its place but does not read back as it was before the run, so which version lies there is not proved.',
+		'%1$s The way back of the files stopped there: the files %2$s lie as before the run, the others as the run wrote them (the journal of the step of the way back names each, back or written), and the attachment is put back only in part.',
+		'Not put back (media:changed): the file %s of this site is not the version the step left there (another hand changed it since), so it keeps its bytes and no further file of the attachment is put back.',
 	);
 
 	/**

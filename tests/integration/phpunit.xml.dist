@@ -40,12 +40,14 @@
             <file>SyncEnvTest.php</file>
             <file>SyncContentTest.php</file>
             <file>SyncMediaTest.php</file>
+            <file>SyncMediaReplaceTest.php</file>
             <file>SyncUnitPairsTest.php</file>
             <file>SyncPackageTest.php</file>
             <file>StagingTransferTest.php</file>
             <file>StagingWaysWithoutWriterTest.php</file>
             <file>SyncReportTest.php</file>
             <file>SyncManifestTest.php</file>
+            <file>SyncMediaReplaceSeamTest.php</file>
             <file>SyncWayBackWithoutWriterTest.php</file>
             <file>SyncPlanWithoutWriterTest.php</file>
             <file>SyncLocksTest.php</file>

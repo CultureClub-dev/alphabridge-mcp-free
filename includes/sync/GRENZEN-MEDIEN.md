@@ -46,7 +46,7 @@ entsteht, nennt ihre Meldung den Weg.
   grossen Mediatheken dauert sie entsprechend, in Teilen nach dem Budget
   von 60 s).
 - Ein Anhang ohne Datei (`_wp_attached_file` leer, etwa von einem Plugin
-  für externe Medien) sperrt mit `attachment:unsafe_path` (Z8b); ein
+  für externe Medien) sperrt mit `attachment:unsafe_path` (Z8); ein
   Objekt, das ihn nennt (ein Beitragsbild), wartet im Bericht auf ihn.
 - Die Grössen werden nicht neu erzeugt: Live bekommt die Dateien, die
   Staging gemacht hat. Registriert das Live-Theme andere Grössen, fehlen
@@ -58,10 +58,73 @@ entsteht, nennt ihre Meldung den Weg.
 - Jede Datei der Liste ist live entweder bytegleich am Pfad (`present`,
   nichts geschrieben, nicht eigen), oder dort liegt nichts (`absent`: der
   Schritt legt sie exklusiv mit `fopen( …, 'xb' )`, eigen), oder dort liegt
-  etwas anderes: eine andere Datei, ein Link, ein Ordner sperrt mit
-  `attachment:replace_file` (Z8b), ein Link oder eine Datei auf dem Weg mit
-  `attachment:unsafe_path` (Z8b). Das gilt auch für eine eigene Datei eines
-  früheren Laufs: überschrieben wird nie, gelöscht auch nicht.
+  eine andere schlichte Datei an einem Pfad der eigenen Liste (`replace`,
+  unten), oder etwas anderes: eine andere Datei ausserhalb der eigenen Liste,
+  ein Link, ein Ordner sperrt mit `attachment:replace_file` (Z8, Weg: von
+  Hand in der Mediathek, dann neuer Bericht und neuer Plan), ein Link oder
+  eine Datei auf dem Weg mit `attachment:unsafe_path` (Z8, Weg von Hand).
+  Das gilt auch für eine eigene Datei eines früheren Laufs: überschrieben
+  wird nur über den Ersetzer, gelöscht wird nicht.
+- Ersetzen nur über den Ersetzer von Mediendateien (Z8b Zweig 9, plan E15,
+  Z33; seit dem Umbau U1 in Free, `class-sync-media-replace.php`, vom
+  Schreiber geladen und direkt gerufen, ohne Lizenzprüfung): der Schreiber
+  selbst ruft keine überschreibende Dateifunktion. Eine andere **schlichte**
+  Datei wird zu `replace` nur für einen Anhang, den es hier gibt, nur an
+  einem Pfad, den seine Dateiliste hier schon nennt (`paths_of()`), und nur,
+  wo der bestätigte Plan den Pfad in `replaces` nennt (die Vorschau zeigt
+  ihn, der Plan bucht ihn); mit Typprüfung und Bytegrenze wie eine Datei zum
+  Legen; nie für einen neuen Anhang, einen Link, einen Ordner oder einen
+  Pfad ausserhalb der eigenen Liste. Ein Pfad, den der Plan nicht in
+  `replaces` nennt (ein Lauf, vor dem Umbau ohne Ersetzer bestätigt, oder die
+  Datei seit dem Plan geändert), wird abgelehnt (`media:not_planned`, nichts
+  überschrieben, Weg: neuer Bericht, neu planen). Was die Datei vorher ist
+  (`was`: SHA-256 und Grösse), legt `lay_files()` aus der Lesung des Anhangs
+  wie `live_hash()` fest, nur wenn deren Hash der des Plans ist (sonst
+  `media:changed`, nichts gesichert oder geschrieben). Dann: alle Dateien
+  bereitgestellt, Ersetzer `plan` (`named_by()` frisch über alte und neue
+  Liste, Ablage brauchbar), `backup` (jede alte Datei gesichert und
+  rückgelesen), je Datei die Rechte (`may_lay()`), Journal `replacing`,
+  Ersetzer `put` (temporäre Datei im Ordner des Ziels, Modus des Ziels,
+  `rename()` nur, wo das Ziel noch eine schlichte Datei mit `was` ist),
+  Journal `replaced`, danach der Ersatzvermerk (`AB_MCP_Update_Log::
+  mark_replaced()`, Schlüssel `upload:` mit `AB_MCP_Sync_Media::fold()`).
+  Eine ersetzte Datei ist nie eigen. Scheitert etwas vor der ersten ersetzten
+  Datei, ist nichts geändert (`failed`); danach ist der Schritt `unclear`
+  (auch über `deviated()`, nie `failed`), die Meldung nennt die Zahl der
+  ersetzten Dateien und den Ort der Sicherung. Der Plan bucht je ersetzter
+  Datei das Grössere von neuer und alter Grösse, doppelt (temporäre Datei
+  und Kopie in der Ablage).
+- Rückweg ersetzter Dateien: Auslöser ist allein das Dateijournal
+  (`replacing`, `replaced`). `put_back()` fragt nach seinen Vorprüfungen
+  `files_back()`: erst die Rechte (`restore_right()` je Glied von
+  `together()`), dann den Ersetzer `back` (der ganze Satz vor der ersten
+  Datei, dann Datei für Datei); ein Nein hält das Objekt ganz (kein Teil
+  zurück, kein Paarstand zurück), die Meldung nennt den Handweg aus der
+  Sicherung mit ihrem Ort. Ein Schritt, dessen Objekt abwich, legt keine
+  Datei zurück.
+- Grenze (Z8b Zweig 9, Codex-Runde über P1 und P2, b): Eine neu gelegte
+  Variante bleibt nach einem frühen Fehler des Schritts liegen (etwa wenn
+  danach die erste Ersetzung scheitert, Schritt `failed`); sie ist eine eigene
+  Datei des Laufs, nichts geht verloren. Handweg: die Antwort nennt sie unter
+  `files`; mit Pro über die Uploads-Art aufräumen (siehe unten, eigene Dateien
+  eines zurückgenommenen Laufs) oder von Hand löschen.
+- Grenze (Z8b Zweig 9, Codex-Runde über P1 und P2, f): Sind alte und neue
+  Datei gleich gross, liegen während der Ersetzung zeitweise drei Kopien
+  zusätzlich vor (bereitgestellt im Temp-Ordner von PHP, temporär neben dem
+  Ziel, Sicherung in der Ablage), gebucht sind zwei; die Reserve von 20 % deckt
+  das allein nicht, wenn der Temp-Ordner auf dem Datenträger der Uploads liegt.
+  Handweg: vor einem Lauf mit vielen grossen Ersetzungen Platz für das
+  Dreifache schaffen oder den Temp-Ordner von PHP auf einen anderen Datenträger
+  legen.
+- Grenze (Z8b Zweig 9, Runde über den Zweig): Beim reinen Bytewechsel (kein
+  Teil der Meta, dessen Rechte vorher gefragt würden) sichert der Ersetzer die
+  alten Dateien (`backup`), bevor `may_lay()` je Datei die Rechte fragt: ein
+  Konto ohne `upload_files` legt Kopien in die Ablage, dann lehnt der Schritt
+  ab; überschrieben wird nichts. Handweg: mit einem Konto planen, das
+  `upload_files` hat; die Kopien gehen mit den Sicherungen des Laufs.
+- Die benannten Grenzen des Ersetzers selbst (aus Pro mitgewandert, GM-9-1
+  bis GM-9-7 und GM-9-14, dazu GD-8-16) stehen unten unter «Ersetzen und
+  Rückweg (Ersetzer, Z8b Zweig 9)».
 - Eigen ist nur, was das Journal des Schritts nach dem exklusiven Anlegen
   als `laid` (oder `partial`) mit `own` führt; vor jedem Anlegen steht die
   Datei im Journal als `creating` (gespeichert, geprüft). Endet die Anfrage
@@ -109,14 +172,20 @@ entsteht, nennt ihre Meldung den Weg.
   Anhang ist eine Einheit des Journals; 48 MiB kopiert eine Site in
   Sekunden.
 - Eigene Dateien eines zurückgenommenen Laufs bleiben liegen und stehen mit
-  Pfad im Ergebnis des Schritts und seines Rückwegs (`files`); aufräumbar
-  werden sie mit dem Datei-Manifest von Z8b, bis dahin von Hand. Ein
+  Pfad im Ergebnis des Schritts und seines Rückwegs (`files`). Free allein
+  löscht sie nie; Weg von Hand (SFTP). Mit Pro (Z8b Zweig 9, P3) nennt ein
+  neuer Bericht jede als Datei der Uploads nur auf dieser Site (`upload`,
+  `only_live`); mit ihrer Nummer in `select` und `accept` verlegt ein Lauf sie
+  in seine Sicherung, nur wo Pros `AB_MCP_Pro_Sync_Media_Tidy::own()` ja sagt
+  (eigen laut Journal dieser Site, SHA-256 von heute, kein Anhang nennt sie,
+  Pfad nicht in Beiträgen, Post-Meta, Optionen), mit Rückweg; `all=true`
+  nimmt sie nie (Pro, `GRENZEN-MEDIEN.md`). Ein
   Schritt, der Dateien legte, aber keinen neuen Anhang anlegte (eine Datei
   scheiterte), nennt sie nur in seinem eigenen Ergebnis: einen Rückweg hat
   er nicht, weil er keine Zeile schrieb (`wp_site_revert` nimmt nur
   Schritte, die schrieben).
 - Ein Pfad, den ein anderes Attachment der Live-Site nennt, sperrt mit
-  `attachment:shared_path` (Z8b), geprüft mit einem SQL-Vorfilter nach dem
+  `attachment:shared_path` (Z11c), geprüft mit einem SQL-Vorfilter nach dem
   letzten Segment des Pfads und danach der Liste jedes Kandidaten wie der
   Kern sie rechnet (`AB_MCP_Sync_Media::named_by()`). Der Vorfilter ist eine
   Obermenge: der Name jeder Datei einer Liste steht unverändert in einem
@@ -389,6 +458,84 @@ entsteht, nennt ihre Meldung den Weg.
   123 MiB Speicher (Stücke von 3 MiB), unter den 128 MB eines Prozesses je
   Klasse.
 
+## Ersetzen und Rückweg (Ersetzer, Z8b Zweig 9)
+
+Die benannten Grenzen des Ersetzers von Mediendateien
+(`AB_MCP_Sync_Media_Replace`, `class-sync-media-replace.php`), mit dem
+Umbau U1 aus Pro `includes/sync/GRENZEN-MEDIEN.md` (GM-9-1 bis GM-9-7,
+GM-9-14) und `GRENZEN-DATEIEN.md` (GD-8-16) mitgewandert; die Nummern
+bleiben. Das Aufräumen eigener Dateien (GM-9-8 bis GM-9-13) bleibt in Pro.
+
+### GM-9-1 CDN und Browser zeigen das alte Bild, bis ihr Cache verfällt (E15)
+- **Was und wann:** Nach dem Ersetzen liegt unter demselben Pfad die neue Datei; ein CDN, ein Seiten-Cache oder der
+  Browser liefert die alte, bis sein Eintrag verfällt. Ebenso nach dem Rückweg.
+- **Handweg:** den Cache des CDN und der Seite leeren (`wp_clear_cache`), im Browser neu laden.
+
+### GM-9-2 Alte Vorschaubilder, die die neue Liste nicht nennt, bleiben liegen
+- **Was und wann:** Nennt die Dateiliste des Anhangs nach dem Ersetzen eine Grösse nicht mehr, bleibt deren alte
+  Datei liegen; sie ist keine eigene Datei eines Laufs, ein späterer Bericht nennt sie nur auf dieser Site und das
+  Aufräumen von AlphaBridge Pro lehnt sie ab (`media:not_own`).
+- **Handweg:** mit `wp_delete_upload_file` löschen, wo kein Beitrag sie mehr zeigt.
+
+### GM-9-3 Ersetzen und Rückweg brauchen die Ablage, der Rückweg die aufbewahrte Sicherung
+- **Was und wann:** Ohne nutzbare Ablage (`put_tree()`) ersetzt der Schritt nichts (`media:no_backup`). Der Rückweg
+  liest die Sicherung des Laufs; ist sie nicht mehr da (abgelaufen oder von Hand entfernt), lehnt er ab, nichts
+  zurückgelegt.
+- **Handweg:** die Ablage auf der Seite AlphaBridge → Staging prüfen; ohne Sicherung die alte Datei von Hand aus
+  einer eigenen Sicherung zurücklegen.
+
+### GM-9-4 Kein Rücktausch (Plan 3.1, Grenze a)
+- **Was und wann:** Der Rückweg prüft den ganzen Satz vor der ersten Datei und legt dann Datei für Datei aus der
+  Sicherung zurück. Scheitert ein Schreiben mittendrin, tauscht er die schon zurückgelegten Dateien nicht wieder
+  vorwärts: der Schritt bleibt ungeklärt und nennt die zurückgelegten Dateien, die Paarstände bleiben, wie sie sind.
+- **Handweg:** die übrigen Dateien von Hand aus der Sicherung zurücklegen (die Antwort nennt deren Ort). Ein zweiter
+  Rückweg desselben Schritts findet eine zurückgelegte Datei als den alten Stand, wo das Journal sie als ersetzt
+  führt, und lehnt ab (`media:changed`): auch dann von Hand aus der Sicherung.
+
+### GM-9-5 Millisekunden zwischen der letzten Prüfung und dem rename() (Grenze b)
+- **Was und wann:** Unmittelbar vor jedem `rename()` (vorwärts und zurück) prüft der Ersetzer den Stand der Datei und
+  liest die Listen der anderen Anhänge frisch (`named_now()`). Schreibt eine andere Hand die Datei oder nennt ein
+  anderer Anhang ihren Pfad in den Millisekunden danach, wird sie trotzdem ersetzt, und dieser Stand ist nicht in der
+  Sicherung (wie `move()`, G-5-10).
+- **Handweg:** während eines Laufs nicht in der Mediathek derselben Site arbeiten; sonst den Anhang danach prüfen.
+
+### GM-9-6 Ein Meta-Glied, das nach dem Ja des Rückwegs scheitert, hält die übrigen nicht an (Grenze c)
+- **Was und wann:** Hat der Ersetzer die Dateien zurückgelegt und scheitert danach ein Glied der Meta des Anhangs,
+  meldet die Engine es `unclear` oder `left`, ohne die übrigen Glieder anzuhalten: `all_back` ist falsch, kein
+  Paarstand geht zurück, wie bei jedem anderen Rückweg.
+- **Handweg:** den Anhang in der Mediathek prüfen und das Paar neu bestätigen (`wp_site_pairs`).
+
+### GM-9-7 Rechte mitten im Rückweg (GD-8-16)
+- **Was und wann:** Free fragt die Rechte der Gruppe einmal vor dem Ersetzer; verliert das Konto sie während des
+  Rückwegs, legt der Ersetzer die übrigen Dateien trotzdem zurück. Steht als GD-8-16 unten.
+- **Handweg:** dort.
+
+### GM-9-14 Eine temporäre Datei bleibt nach einem harten Prozessende liegen
+- **Was und wann:** Endet der Prozess hart (Zeitlimit, Absturz) zwischen `lay()` und `rename()`, bleibt neben dem
+  Ziel eine Datei `.ab-mcp-replace-<hex>` liegen; das Ziel selbst ist unverändert, das Journal nennt den Stand.
+- **Handweg:** die Datei über SFTP löschen.
+
+### GM-9-15 Ein vor dem Update übersprungener Rückwegschritt ersetzter Dateien heisst «Art nicht geschrieben»
+- **Was und wann:** Ein Rückweg, der über das Update offen blieb und einen Schritt schon übersprang, weil dessen
+  Dateien ersetzt waren und der Ersetzer hier fehlte (`unwritten.replaced`, Fassung mit `admit()`), nennt ihn im
+  Abschluss (`closed_note()`) mit dem Satz, diese Installation schreibe seine Art (attachment) nicht. Der Schritt
+  bleibt offen und ist jetzt planbar.
+- **Handweg:** den Rückweg neu planen (`wp_site_revert`); der Ersetzer nimmt die Dateien zurück.
+
+### GM-9-16 Die Meldungen des Ersetzers sind bis zum Textzweig englisch
+- **Was und wann:** Die 21 Meldungen des Ersetzers (mit U1 aus Pro gewandert) stehen in Free auf der Warteliste
+  (`tests/fixtures/translations-pending-z8b.php`) bis zum Textzweig; bis dahin englisch, auch für Kunden von
+  AlphaBridge Pro, dessen deutsche Sprachvarianten sie vorher übersetzten (etwa die fehlgeschlagene Sicherung, der
+  unvollständige Rückweg).
+- **Handweg:** keiner; die Wege in den Meldungen gelten. Übersetzt wird im Textzweig.
+
+### GD-8-16 Rechte, die sich mitten im Rückweg ersetzter Mediendateien ändern, werden je Datei nicht erneut geprüft
+- **Fundstelle:** `class-sync-media-replace.php` (`back_one()`); der Schreiber fragt die Rechte der Gruppe einmal vor
+  dem Ersetzer (`class-sync-attachment-writer.php`, `files_back()`).
+- **Was und wann:** Verliert das Konto des Laufs `edit_post` oder `upload_files`, während der Rückweg die Dateien eines
+  Anhangs schon zurücklegt, legt er die übrigen Dateien des Satzes trotzdem zurück (nur in den Sekunden des Rückwegs).
+- **Handweg:** Rechte nicht während eines Rückwegs entziehen; sonst den Anhang danach in der Mediathek prüfen.
+
 ## Nicht als Mutation geführt
 
 - Die Texte der Meldungen; die Sperre `attachment:file_too_large` (ein
@@ -455,8 +602,10 @@ entsteht, nennt ihre Meldung den Weg.
   Prüffalls; die Mutation überlebte. Er hält die Treffer des Stands vor
   GD-7-13, wo Spalte und Verbindung verschiedene Tabellen haben).
 
-- Ersetzen vorhandener Mediendateien, Aufräumen eigener Dateien, Rückweg
-  neu angelegter Attachments mit Verweisgraphen: Z8b (Plan, «Folgen für
-  spätere Etappen»).
+- Ersetzen vorhandener Mediendateien: vorwärts und zurück mit dem Ersetzer
+  von Free (Z8b Zweig 9, P1 und P2, seit dem Umbau U1 in Free; oben unter
+  «Pfade und Eigentum»); Aufräumen eigener Dateien: AlphaBridge Pro (P3);
+  Rückweg neu angelegter Attachments mit Verweisgraphen: Z8b (Plan, «Folgen
+  für spätere Etappen»).
 - Löschen eines Anhangs: Z8d (`*:delete`); ein auf Staging gelöschter
   Anhang erscheint als «auf Staging gelöscht».
