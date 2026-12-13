@@ -250,7 +250,8 @@ final class AB_MCP_Transfer_View {
 	 * (AB_MCP_Transfer::swaps_shown(), Z8b branch 10, P4), below the section
 	 * «Takeover»: '' for null; else each open swap with its unit, run and
 	 * step, where its versions are (the case of the head of its instruction),
-	 * its target, the place of its backup, its instruction and the way, and
+	 * its target, the place of its backup, its instruction (where it reads)
+	 * and the way, and
 	 * the sentence where the marks are not read or some do not read. Reads
 	 * only: no form, no button; no id, as the parts of the section «Takeover»
 	 * (every id stays on the page whatever the state, AB_MCP_Guidance::
@@ -279,8 +280,10 @@ final class AB_MCP_Transfer_View {
 				/* translators: %s: absolute path. */
 				$lines[] = sprintf( __( 'Place of the backup: %s', 'alphabridge-mcp' ), $swap['old'] ?? $swap['old_planned'] );
 			}
-			/* translators: %s: absolute path. */
-			$lines[] = sprintf( __( 'Instruction: %s', 'alphabridge-mcp' ), $swap['guide'] );
+			if ( isset( $swap['guide'] ) ) {
+				/* translators: %s: absolute path. */
+				$lines[] = sprintf( __( 'Instruction: %s', 'alphabridge-mcp' ), $swap['guide'] );
+			}
 			$lines[] = $swap['way'];
 			$html   .= '<ul class="ab-staging-transfer__swap"><li>' . implode( '</li><li>', array_map( 'esc_html', $lines ) ) . '</li></ul>';
 		}

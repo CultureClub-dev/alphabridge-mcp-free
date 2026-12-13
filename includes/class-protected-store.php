@@ -2844,12 +2844,16 @@ final class AB_MCP_Protected_Store {
 	/**
 	 * The open marks of the place the table records (Z8b branch 10, P1),
 	 * where its folder is this installation's (owns()), also where the proof
-	 * is older than a day. Reads only (lstat, scandir, the files of the
-	 * marks). Each open mark with its fields, the absolute places of the old
-	 * version (old: the tree of the backup), of the new one (new: the tree of
-	 * the stage) and of its instruction (guide), case: the section of the
-	 * instruction that the state on the disk is surely the one of
-	 * (mark_case()), or null, and says: the case of the head of the
+	 * is older than a day, and of every other folder of this installation
+	 * (own_folders()): where decide() bound another place, a mark left open
+	 * in the one before is still named (the fix after the Codex round at the
+	 * end of branch 10); each mark once, the place recorded first. Reads only
+	 * (lstat, scandir, the files of the marks). Each open mark with its
+	 * fields, the absolute places of the old version (old: the tree of the
+	 * backup), of the new one (new: the tree of the stage) and of its
+	 * instruction (guide, null where that file does not read), case: the
+	 * section of the instruction that the state on the disk is surely the one
+	 * of (mark_case()), or null, and says: the case of the head of the
 	 * instruction that names it (head_cases()), or null.
 	 *
 	 * @return array{recorded:bool,open:array[],unreadable:string[]}|WP_Error
@@ -2868,12 +2872,47 @@ final class AB_MCP_Protected_Store {
 		if ( null === $root ) {
 			return $out;
 		}
-		$dir = $root['dir'];
-		if ( ! self::owns( $dir, $root['id'] ) ) {
+		if ( ! self::owns( $root['dir'], $root['id'] ) ) {
 			return new WP_Error( 'ab_mcp_store_mark_read', __( 'The folder of the protected store recorded for this site is not there, cannot be read, or is not this installation\'s, so its marks were not read. Ask the host to check that the folder and its file owner.json can be read; the page AlphaBridge → Staging checks the store anew.', 'alphabridge-mcp' ) );
 		}
 		$out['recorded'] = true;
-		if ( false === self::calls()->lstat( $dir . '/' . self::MARKS ) ) {
+		$seen            = array();
+		foreach ( array_unique( array_merge( array( $root['dir'] ), self::own_folders( $root['id'] ) ) ) as $dir ) {
+			$read = self::open_in( $dir );
+			if ( is_wp_error( $read ) ) {
+				return $read;
+			}
+			foreach ( $read['open'] as $mark ) {
+				if ( ! isset( $seen[ $mark['mid'] ] ) ) {
+					$seen[ $mark['mid'] ] = true;
+					$out['open'][]        = $mark;
+				}
+			}
+			foreach ( $read['unreadable'] as $mid ) {
+				if ( ! isset( $seen[ $mid ] ) ) {
+					$seen[ $mid ]        = true;
+					$out['unreadable'][] = $mid;
+				}
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * The open marks of one folder of the store, with their places
+	 * (mark_places()), and the ids of its marks that do not read: none where
+	 * its folder marks is surely not there (a store of before the marks,
+	 * absent()); the refusal of marks_in() where it does not read.
+	 *
+	 * @param string $dir Folder of the store.
+	 * @return array{open:array[],unreadable:string[]}|WP_Error
+	 */
+	private static function open_in( $dir ) {
+		$out = array(
+			'open'       => array(),
+			'unreadable' => array(),
+		);
+		if ( false === self::calls()->lstat( $dir . '/' . self::MARKS ) && self::absent( $dir . '/' . self::MARKS ) ) {
 			return $out;
 		}
 		$read = self::marks_in( $dir );
@@ -2887,6 +2926,21 @@ final class AB_MCP_Protected_Store {
 			}
 		}
 		return $out;
+	}
+
+	/**
+	 * Whether a path lstat() found nothing at is surely absent: the folder
+	 * above it lists, without its name. lstat() says false as well where a
+	 * folder on the way cannot be read; that is never an absence (the fix
+	 * after the Codex round at the end of branch 10).
+	 *
+	 * @param string $path Path, absolute.
+	 * @return bool
+	 */
+	private static function absent( $path ) {
+		$cut   = strrpos( (string) $path, '/' );
+		$names = false === $cut ? false : self::calls()->scandir( substr( $path, 0, $cut ) );
+		return false !== $names && ! in_array( substr( $path, $cut + 1 ), $names, true );
 	}
 
 	/**
@@ -2930,6 +2984,7 @@ final class AB_MCP_Protected_Store {
 		$mark['old']   = null === $trees['backup'] ? null : $root . '/' . $trees['backup']['path'];
 		$mark['new']   = null === $trees['stage'] ? null : $root . '/' . $trees['stage']['path'];
 		$mark['guide'] = $root . '/' . self::MARKS . '/' . $mark['mid'] . '/' . self::GUIDE_FILE;
+		$mark['guide'] = is_readable( $mark['guide'] ) ? $mark['guide'] : null;
 		$mark['case']  = self::mark_case( (string) $mark['target'], $root, $trees['backup'], $trees['stage'] );
 		$mark['says']  = null === $mark['case'] ? null : self::head_cases( $trees['backup'], $trees['stage'] )[ $mark['case'] ];
 		return $mark;
@@ -2939,7 +2994,8 @@ final class AB_MCP_Protected_Store {
 	 * The section of the instruction of a mark that the state on the disk is
 	 * surely the one of, by the cases guide_head() names (each entry read
 	 * with lstat(): its form, device and inode against the trees of the
-	 * mark); null where none of them is true.
+	 * mark; nothing there only where the folder above it lists without it,
+	 * absent()); null where none of them is true.
 	 *
 	 * @param string     $target The target (absolute path).
 	 * @param string     $root   Folder of the store.
@@ -2949,11 +3005,12 @@ final class AB_MCP_Protected_Store {
 	 */
 	private static function mark_case( $target, $root, $old, $new ) {
 		$calls = self::calls();
-		// What is at a path: 'none', the tree it is ('old', 'new'), or 'other'.
+		// What is at a path: 'none', the tree it is ('old', 'new'), 'other',
+		// or 'unknown' where lstat() says nothing and no absence is proved.
 		$what   = static function ( $path ) use ( $calls, $old, $new ) {
 			$stat = $calls->lstat( $path );
 			if ( ! is_array( $stat ) ) {
-				return 'none';
+				return self::absent( $path ) ? 'none' : 'unknown';
 			}
 			$type = (int) $stat['mode'] & 0170000;
 			$form = 0040000 === $type ? 'folder' : ( 0100000 === $type ? 'file' : '' );

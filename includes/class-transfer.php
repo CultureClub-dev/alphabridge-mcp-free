@@ -339,12 +339,13 @@ final class AB_MCP_Transfer {
 
 	/**
 	 * An open mark as Free names it (swaps()), in the fields the entrance of
-	 * Pro gives them: its unit, run, step, target, beginning, instruction and
-	 * section (empty where none is surely the state); old where the old
-	 * version lies in the backup, old_planned where it is still at the target
-	 * (section vor-den-umbenennungen), neither for a unit made new; says, the
-	 * case of the head of its instruction (AB_MCP_Protected_Store::
-	 * head_cases()), and the way, in the order of the three cases.
+	 * Pro gives them: its unit, run, step, target, beginning, instruction
+	 * (left out where it does not read) and section (empty where none is
+	 * surely the state); old where the section proves the old version in the
+	 * backup, old_planned where it is still at the target (section
+	 * vor-den-umbenennungen), neither for a unit made new or where no section
+	 * holds; says, the case of the head of its instruction
+	 * (AB_MCP_Protected_Store::head_cases()), and the way (swap_way()).
 	 *
 	 * @param array $mark   An open mark (marks_recorded()).
 	 * @param bool  $loaded Whether the entrance of the way back is here.
@@ -352,34 +353,85 @@ final class AB_MCP_Transfer {
 	 * @return array
 	 */
 	private static function swap( array $mark, $loaded, $keyed ) {
-		$run   = (int) $mark['run_id'];
-		$guide = (string) $mark['guide'];
 		$entry = array(
 			'kind'    => (string) $mark['unit']['kind'],
 			'ref'     => (string) $mark['unit']['ref'],
 			'op'      => (string) $mark['op'],
-			'run_id'  => $run,
+			'run_id'  => (int) $mark['run_id'],
 			'seq'     => (int) $mark['seq'],
 			'target'  => (string) $mark['target'],
 			'begun'   => (int) $mark['begun'],
-			'guide'   => $guide,
+			'guide'   => (string) $mark['guide'],
 			'section' => is_string( $mark['case'] ) ? $mark['case'] : '',
 		);
-		if ( null !== $mark['old'] ) {
+		if ( null === $mark['guide'] ) {
+			unset( $entry['guide'] );
+		}
+		if ( null !== $mark['old'] && '' !== $entry['section'] ) {
 			$entry[ 'vor-den-umbenennungen' === $entry['section'] ? 'old_planned' : 'old' ] = (string) $mark['old'];
 		}
 		$entry['says'] = $mark['says'] ?? __( 'None of the cases its instruction names is true of what is on the disk now: run no command of it. Use the way of this entry instead.', 'alphabridge-mcp' );
+		$entry['way']  = self::swap_way( $mark, $loaded, $keyed );
+		return $entry;
+	}
+
+	/**
+	 * The way of an open swap (swap()), in the order of the three cases, so
+	 * that it never contradicts next: where its instruction does not read,
+	 * the places to check by hand and no command; where the way back of its
+	 * run is confirmed and not closed, what the run says (way_back_next()),
+	 * never action=plan, which refuses a way back that runs.
+	 *
+	 * @param array $mark   An open mark (marks_recorded()).
+	 * @param bool  $loaded Whether the entrance of the way back is here.
+	 * @param bool  $keyed  Whether a key of the staging site is confirmed.
+	 * @return string
+	 */
+	private static function swap_way( array $mark, $loaded, $keyed ) {
+		$run   = (int) $mark['run_id'];
+		$guide = (string) $mark['guide'];
+		if ( null === $mark['guide'] ) {
+			/* translators: 1: target (path), 2: place in the protected store (path), 3: run number. */
+			return sprintf( __( 'Its instruction (WIEDERHERSTELLEN.txt in the folder marks of the protected store) does not read, so no command of it is named here. Check over SFTP where its versions are before moving anything: its target is %1$s, and the place of its other version in the protected store is %2$s (the backup of the old version, or the stage of a unit made new). The way back of run %3$d through AlphaBridge, where it goes, is the one the page AlphaBridge → Staging names with the run.', 'alphabridge-mcp' ), (string) $mark['target'], (string) ( $mark['old'] ?? $mark['new'] ), $run );
+		}
 		if ( ! $loaded ) {
 			/* translators: 1: the instruction (path), 2: run number. */
-			$entry['way'] = sprintf( __( 'Put the old state back by hand with its instruction %1$s: its first lines only read and check which of its commands fits, to run in a shell on the server; where none fits, run none and put the version of before back in wp-admin. This installation of AlphaBridge has no way back for code (its entrance is not loaded), so run %2$d is not put back through AlphaBridge.', 'alphabridge-mcp' ), $guide, $run );
-		} elseif ( ! $keyed ) {
-			/* translators: 1: the instruction (path), 2: run number. */
-			$entry['way'] = sprintf( __( 'Put the old state back by hand with the instruction %1$s, in a shell on the server; the way back of run %2$d waits until a person confirms the key of the staging site again on the page AlphaBridge → Staging.', 'alphabridge-mcp' ), $guide, $run );
-		} else {
-			/* translators: 1: run number, 2: the instruction (path). */
-			$entry['way'] = sprintf( __( 'Take the way back of run %1$d (wp_site_revert action=plan with run_id %1$d), or put the old state back by hand with the instruction %2$s, in a shell on the server.', 'alphabridge-mcp' ), $run, $guide );
+			return sprintf( __( 'Put the old state back by hand with its instruction %1$s: its first lines only read and check which of its commands fits, to run in a shell on the server; where none fits, run none and put the version of before back in wp-admin. This installation of AlphaBridge has no way back for code (its entrance is not loaded), so run %2$d is not put back through AlphaBridge.', 'alphabridge-mcp' ), $guide, $run );
 		}
-		return $entry;
+		if ( ! $keyed ) {
+			/* translators: 1: the instruction (path), 2: run number. */
+			return sprintf( __( 'Put the old state back by hand with the instruction %1$s, in a shell on the server; the way back of run %2$d waits until a person confirms the key of the staging site again on the page AlphaBridge → Staging.', 'alphabridge-mcp' ), $guide, $run );
+		}
+		$next = self::way_back_next( $run );
+		if ( null !== $next ) {
+			/* translators: 1: run number, 2: what the run says to do (its next), 3: the instruction (path). */
+			return sprintf( __( 'The way back of run %1$d is confirmed and not closed, so it goes on as the run says: %2$s Where it cannot go on, put the old state back by hand with the instruction %3$s, in a shell on the server.', 'alphabridge-mcp' ), $run, $next, $guide );
+		}
+		/* translators: 1: run number, 2: the instruction (path). */
+		return sprintf( __( 'Take the way back of run %1$d (wp_site_revert action=plan with run_id %1$d), or put the old state back by hand with the instruction %2$s, in a shell on the server.', 'alphabridge-mcp' ), $run, $guide );
+	}
+
+	/**
+	 * What the run not closed of this site says to do (next of
+	 * run_status()), where it is the way back of a run, confirmed and not
+	 * closed (the fix after the Codex round at the end of branch 10): that
+	 * run itself in its way back (reverting), or a run of the way back made
+	 * for it (type revert, its plan names it under reverts); null otherwise.
+	 * Read as status() reads it (open_or_null(), run_status()), never
+	 * settled. The swaps of that run name it (Free swap_way(), Pro's
+	 * AB_MCP_Pro_Sync_Code_View), as transfer.next does.
+	 *
+	 * @param int $run_id The run of a swap.
+	 * @return string|null
+	 */
+	public static function way_back_next( $run_id ) {
+		$open = self::open_or_null();
+		if ( null === $open ) {
+			return null;
+		}
+		$own = (int) $run_id === (int) $open['run_id'] && 'reverting' === $open['state'];
+		$for = 'revert' === $open['type'] && (int) $run_id === (int) ( $open['plan']['reverts'][0] ?? 0 );
+		return $own || $for ? self::run_status( $open )['next'] : null;
 	}
 
 	/**

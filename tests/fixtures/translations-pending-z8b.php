@@ -437,4 +437,7 @@ return array(
 	'A run of the takeover began to swap each unit below and did not finish. This page only reads where its versions are now; it moves nothing.',
 	'Place of the backup: %s',
 	'Instruction: %s',
+	// includes/class-transfer.php (the fix after the Codex round at the end of Z8b branch 10: the way of an open swap whose instruction does not read, and of one whose way back is confirmed and not closed)
+	'Its instruction (WIEDERHERSTELLEN.txt in the folder marks of the protected store) does not read, so no command of it is named here. Check over SFTP where its versions are before moving anything: its target is %1$s, and the place of its other version in the protected store is %2$s (the backup of the old version, or the stage of a unit made new). The way back of run %3$d through AlphaBridge, where it goes, is the one the page AlphaBridge → Staging names with the run.',
+	'The way back of run %1$d is confirmed and not closed, so it goes on as the run says: %2$s Where it cannot go on, put the old state back by hand with the instruction %3$s, in a shell on the server.',
 );

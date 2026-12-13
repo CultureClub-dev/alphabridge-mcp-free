@@ -28,6 +28,9 @@
  *   wp_staging_status and the block of the page «Staging» name each open
  *   swap Free reads itself, where its versions are and the way by hand, and
  *   read only.
+ * - (m) T10-P4-3 and T10-P4-4 (the fix after the Codex round at the end of
+ *   branch 10): a mark left open in an earlier own store is still named,
+ *   once; a target in a folder that does not read is never named empty.
  *
  * After each case both places hold again what they held before it (C2).
  *
@@ -1286,10 +1289,12 @@ final class SyncCodeWithoutEntranceTest extends TestCase {
 				sprintf( 'Run %1$d, step %2$d, begun %3$s UTC.', $swap['run_id'], $swap['seq'], gmdate( 'Y-m-d H:i:s', $swap['begun'] ) ),
 				$swap['says'],
 				'Target (the folder of the unit in the site): ' . $swap['target'],
-				'Place of the backup: ' . ( $swap['old'] ?? $swap['old_planned'] ),
-				'Instruction: ' . $swap['guide'],
-				$swap['way'],
 			);
+			if ( isset( $swap['old'] ) || isset( $swap['old_planned'] ) ) {
+				$lines[] = 'Place of the backup: ' . ( $swap['old'] ?? $swap['old_planned'] );
+			}
+			$lines[] = 'Instruction: ' . $swap['guide'];
+			$lines[] = $swap['way'];
 			foreach ( $lines as $line ) {
 				self::assertStringContainsString( esc_html( $line ), $html );
 			}
@@ -1306,7 +1311,9 @@ final class SyncCodeWithoutEntranceTest extends TestCase {
 	 *        einem Eintrag (Einheit, Lauf, Schritt, Ziel, section vor-den-umbenennungen,
 	 *        old_planned und kein old, guide liegt dort, says wortgleich mit der Zeile dieses Falls
 	 *        in der Datei, way mit dem Pfad der Datei und ohne wp_site_revert); (B) danach das Ziel
-	 *        an den Ort der Ablage umbenannt: zwischen-den-umbenennungen, old (dort liegt sie); (C)
+	 *        an den Ort der Ablage umbenannt: zwischen-den-umbenennungen, old (dort liegt sie); (B2)
+	 *        die Sicherung von Hand weggenommen, das Ziel leer: Lage unbestimmt, weder old noch
+	 *        old_planned (Behebung nach der Codex-Runde am Zweigende, MITTEL); (C)
 	 *        mark.json gekürzt: unreadable 1 und der Satz dazu, nie eine leere Antwort. In (A) bis
 	 *        (C) nennt der Block dieselben Werte wie das Werkzeug; in jedem Zustand lassen Werkzeug
 	 *        und Block jede Option ab_mcp%, active_plugins, die Ablage und das Ziel, wie sie waren,
@@ -1352,6 +1359,15 @@ final class SyncCodeWithoutEntranceTest extends TestCase {
 		self::assertSame( $one['old'], self::snap( $entry['old'] ), 'The old version lies where old names it.' );
 		self::assertContains( '- ' . $entry['says'], explode( "\n", (string) file_get_contents( $entry['guide'] ) ), 'says word for word the line of this case.' );
 		self::shown_as( $html, $code );
+		// (B2) The backup taken away by hand, nothing at the target: where the
+		// versions are is not determined, and no place is named as the backup.
+		self::assertTrue( rename( $one['place'], $one['place'] . '-by-hand' ) );
+		list( $code, $html ) = self::read_only( $one );
+		$entry               = $code['open'][0];
+		self::assertSame( array( 'read', 0, '' ), array( $code['state'], $code['unreadable'], $entry['section'] ) );
+		self::assertSame( array(), array_values( array_intersect( array( 'old', 'old_planned' ), array_keys( $entry ) ) ), 'No place named where nothing is proved to lie.' );
+		self::assertSame( 'None of the cases its instruction names is true of what is on the disk now: run no command of it. Use the way of this entry instead.', $entry['says'] );
+		self::shown_as( $html, $code );
 		// (C) The file of the mark cut short.
 		$file = (string) $one['mark']['mark'];
 		self::assertNotFalse( file_put_contents( $file, substr( (string) file_get_contents( $file ), 0, 20 ) ) );
@@ -1359,6 +1375,86 @@ final class SyncCodeWithoutEntranceTest extends TestCase {
 		self::assertSame( array( 'read', array(), 1 ), array( $code['state'], $code['open'], $code['unreadable'] ), 'The mark that does not read is counted, never nothing open.' );
 		self::assertSame( '1 mark of a swap does not read: whether its swap is open is not known. Ask the host to check the rights of the folder marks of the protected store.', $code['message'] ?? null );
 		self::shown_as( $html, $code );
+	}
+
+	/**
+	 * T10-P4-3 (Behebung nach der Codex-Runde am Ende von Zweig 10, HOCH).
+	 * Prüft: eine Marke offen in der verzeichneten Ablage; dann verzeichnet der Nachweis die
+	 *        andere eigene Ablage dieser Installation (wie nach einem Wechsel in decide(); die
+	 *        frühere bleibt da): transfer.code und der Block nennen die Marke weiter, genau einmal,
+	 *        mit ihrer Anleitung in der früheren Ablage; Werkzeug und Block schreiben nichts.
+	 * Sonst: nach einem Wechsel der Ablage meldet Free «kein Tausch offen», während die alte
+	 *        Fassung in der früheren Ablage liegt.
+	 */
+	public function testT10P4AMarkLeftOpenInAnEarlierOwnStoreIsStillNamedOnce(): void {
+		$one   = self::forward( false );
+		$id    = AB_MCP_Protected_Store::install_id( false );
+		wp_cache_flush();
+		$was = get_option( AB_MCP_Protected_Store::OPTION_PROOF );
+		self::assertIsArray( $was );
+		$other = 'outside' === $was['bound'] ? 'uploads' : 'outside';
+		$dir   = ( new ReflectionMethod( AB_MCP_Protected_Store::class, 'candidates' ) )->invoke( null, $id )[ $other ];
+		$made  = ! is_dir( dirname( $dir ) );
+		$proof = $was;
+		$proof['bound']                  = $other;
+		$proof['seen'][ $other ]['ok']   = array(
+			'start'  => time() - 2,
+			'end'    => time() - 1,
+			'detail' => array( 'php' => true ),
+		);
+		$proof['seen'][ $other ]['fail'] = null;
+		self::assertTrue( mkdir( $dir, 0700, true ) );
+		try {
+			self::assertNotFalse( file_put_contents( $dir . '/owner.json', (string) wp_json_encode( AB_MCP_Protected_Store::identity( $id ) ) ) );
+			self::assertTrue( update_option( AB_MCP_Protected_Store::OPTION_PROOF, $proof, false ) );
+			self::assertSame( $other, AB_MCP_Protected_Store::recorded()['where'], 'The other own store is the one recorded now.' );
+			list( $code, $html ) = self::read_only( $one );
+			self::assertSame( array( 'read', 0 ), array( $code['state'], $code['unreadable'] ), (string) wp_json_encode( $code ) );
+			self::assertCount( 1, $code['open'], 'The mark of the earlier store, once.' );
+			self::assertSame( array( $one['run'], $one['mark']['guide'] ), array( $code['open'][0]['run_id'], $code['open'][0]['guide'] ) );
+			self::shown_as( $html, $code );
+		} finally {
+			wp_cache_flush();
+			update_option( AB_MCP_Protected_Store::OPTION_PROOF, $was, false );
+			unlink( $dir . '/owner.json' );
+			rmdir( $dir );
+			if ( $made ) {
+				rmdir( dirname( $dir ) );
+			}
+		}
+	}
+
+	/**
+	 * T10-P4-4 (Behebung nach der Codex-Runde am Ende von Zweig 10, MITTEL).
+	 * Prüft: eine Marke offen, die alte Fassung in der Ablage, am Ziel ein anderer Eintrag
+	 *        (zwischen-den-umbenennungen-ziel-belegt); liest dann der Ordner über dem Ziel nicht
+	 *        (ohne Rechte), heisst das Ziel nie leer: section leer, kein old, der Satz der
+	 *        unbestimmten Lage.
+	 * Sonst: ein Lesefehler gälte als «Ziel leer», und der Kunde folgte dem Abschnitt für ein
+	 *        leeres Ziel, wo ein anderer Eintrag liegt.
+	 */
+	public function testT10P4ATargetInAFolderThatDoesNotReadIsNeverNamedEmpty(): void {
+		$one = self::forward( false );
+		self::assertTrue( rename( $one['target'], $one['place'] ) && mkdir( $one['target'] ) );
+		$swaps = AB_MCP_Transfer::swaps();
+		self::assertSame( 'zwischen-den-umbenennungen-ziel-belegt', $swaps['open'][0]['section'] ?? null, 'Readable: another entry at the target.' );
+		$up   = dirname( $one['target'] );
+		$mode = fileperms( $up ) & 0777;
+		self::assertTrue( chmod( $up, 0 ) );
+		try {
+			clearstatcache();
+			self::assertFalse( @scandir( $up ), 'The folder above the target does not read.' );
+			$swaps = AB_MCP_Transfer::swaps();
+		} finally {
+			chmod( $up, $mode );
+			clearstatcache();
+		}
+		self::assertSame( array( 'read', 0 ), array( $swaps['state'], $swaps['unreadable'] ), (string) wp_json_encode( $swaps ) );
+		self::assertCount( 1, $swaps['open'] );
+		$entry = $swaps['open'][0];
+		self::assertSame( '', $entry['section'], 'A target that does not read is no empty target.' );
+		self::assertArrayNotHasKey( 'old', $entry );
+		self::assertSame( 'None of the cases its instruction names is true of what is on the disk now: run no command of it. Use the way of this entry instead.', $entry['says'] );
 	}
 }
 
