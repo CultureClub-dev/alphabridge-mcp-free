@@ -1470,8 +1470,9 @@ class AB_MCP_Admin {
 	 * WordPress puts admin notices after, the notice of a form, the line of
 	 * an interrupted run (Z8), the card «Staging» as it stood on the
 	 * settings page (it folds per user here too), the section «Takeover»
-	 * (Z8, decision 35; AB_MCP_Transfer, AB_MCP_Transfer_View), and the
-	 * boxes add-ons hang below them. One column, no side column.
+	 * (Z8, decision 35; AB_MCP_Transfer, AB_MCP_Transfer_View), the open
+	 * swaps of plugins and themes where no add-on names them (Z8b branch 10),
+	 * and the boxes add-ons hang below them. One column, no side column.
 	 */
 	public function render_staging() {
 		$this->guard();
@@ -1496,6 +1497,7 @@ class AB_MCP_Admin {
 		echo '<div class="ab-main">';
 		echo $this->staging_card_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside staging_card_html().
 		echo AB_MCP_Transfer_View::html( $transfer ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside AB_MCP_Transfer_View::html().
+		echo AB_MCP_Transfer_View::swaps_html( AB_MCP_Transfer::swaps_shown() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside AB_MCP_Transfer_View::swaps_html().
 
 		/**
 		 * Add-ons render boxes on the page «Staging» here, below the card

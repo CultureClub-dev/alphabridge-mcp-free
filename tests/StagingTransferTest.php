@@ -65,6 +65,7 @@ require_once __DIR__ . '/../includes/class-preview-protection.php';
 require_once __DIR__ . '/../includes/tools/class-tools-staging.php';
 require_once __DIR__ . '/sync-run-stubs.php';
 require_once __DIR__ . '/SyncTrustSites.php';
+require_once __DIR__ . '/sync-stubs.php';
 
 final class StagingTransferTest extends TestCase {
 
@@ -75,6 +76,8 @@ final class StagingTransferTest extends TestCase {
 
 	protected function setUp(): void {
 		ab_test_reset();
+		// The options table, which wp_staging_status reads the store from (Z8b branch 10).
+		$GLOBALS['wpdb'] = new \AbTestSyncWpdb();
 		ab_test_add_user( 3 );
 		$GLOBALS['ab_test_current_user'] = 3;
 		$GLOBALS['ab_test_can']          = static fn(): bool => true;
@@ -86,6 +89,10 @@ final class StagingTransferTest extends TestCase {
 	}
 
 	protected function tearDown(): void {
+		unset( $GLOBALS['wpdb'] );
+		if ( class_exists( \AB_MCP_Protected_Store::class, false ) ) {
+			\AB_MCP_Protected_Store::forget();
+		}
 		$_GET     = array();
 		$_POST    = array();
 		$_REQUEST = array();

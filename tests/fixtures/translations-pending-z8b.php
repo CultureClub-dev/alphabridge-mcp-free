@@ -423,4 +423,21 @@ return array(
 	'Not written (media:changed): the file %s of this site changed since the step read it, so it keeps its bytes and no further file of the attachment is replaced. Make a new report (wp_site_diff) and plan again.',
 	'Not written: the new version of the file %s could not be laid beside it, checked and moved into its place, so it keeps its bytes and no further file of the attachment is replaced. Check that the folder of the file in the uploads is writable (SFTP), then plan again.',
 	'Not written (media:no_backup): the old version of the file %1$s could not be put into the protected store (%2$s), so no file of the attachment was replaced. Check the protected store on the page AlphaBridge → Staging, then plan again.',
+	// includes/class-protected-store.php, includes/class-transfer.php (Z8b branch 10, P1: the store as recorded, its open marks read only, and the open swaps of code in wp_staging_status)
+	'The folder of the protected store recorded for this site is not there, cannot be read, or is not this installation\'s, so its marks were not read. Ask the host to check that the folder and its file owner.json can be read; the page AlphaBridge → Staging checks the store anew.',
+	'The open swaps of code could not be read here. Check them on the page AlphaBridge → Staging of this site, which names each open swap with where its old version is and the way back.',
+	// includes/class-transfer.php, includes/class-transfer-view.php (Z8b branch 10, P4: Free names the open swaps itself where no entrance is here, in wp_staging_status and on the page «Staging»)
+	'Whether a swap of plugins or themes is open is not known: %s Nothing counts as closed until it is read; where it stays so, ask the host to check the rights of the folder of the protected store.',
+	"%d mark of a swap does not read: whether its swap is open is not known. Ask the host to check the rights of the folder marks of the protected store.\0%d marks of swaps do not read: whether their swaps are open is not known. Ask the host to check the rights of the folder marks of the protected store.",
+	'None of the cases its instruction names is true of what is on the disk now: run no command of it. Use the way of this entry instead.',
+	'Put the old state back by hand with its instruction %1$s: its first lines only read and check which of its commands fits, to run in a shell on the server; where none fits, run none and put the version of before back in wp-admin. This installation of AlphaBridge has no way back for code (its entrance is not loaded), so run %2$d is not put back through AlphaBridge.',
+	'Put the old state back by hand with the instruction %1$s, in a shell on the server; the way back of run %2$d waits until a person confirms the key of the staging site again on the page AlphaBridge → Staging.',
+	'Take the way back of run %1$d (wp_site_revert action=plan with run_id %1$d), or put the old state back by hand with the instruction %2$s, in a shell on the server.',
+	'Open swaps of plugins and themes',
+	'A run of the takeover began to swap each unit below and did not finish. This page only reads where its versions are now; it moves nothing.',
+	'Place of the backup: %s',
+	'Instruction: %s',
+	// includes/class-transfer.php (the fix after the Codex round at the end of Z8b branch 10: the way of an open swap whose instruction does not read, and of one whose way back is confirmed and not closed)
+	'Its instruction (WIEDERHERSTELLEN.txt in the folder marks of the protected store) does not read, so no command of it is named here. Check over SFTP where its versions are before moving anything: its target is %1$s, and the place of its other version in the protected store is %2$s (the backup of the old version, or the stage of a unit made new). The way back of run %3$d through AlphaBridge, where it goes, is the one the page AlphaBridge → Staging names with the run.',
+	'The way back of run %1$d is confirmed and not closed, so it goes on as the run says: %2$s Where it cannot go on, put the old state back by hand with the instruction %3$s, in a shell on the server.',
 );

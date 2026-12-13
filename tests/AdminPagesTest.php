@@ -272,8 +272,11 @@ final class AdminPagesTest extends TestCase {
 		// The section «Takeover» since Z8 (decision 35, branch 12): below the
 		// card, above the boxes of add-ons (AB_MCP_Transfer_View).
 		self::assertSame( 'ab-staging-transfer', $main->item( 1 )->getAttribute( 'id' ), 'Then the section «Takeover».' );
-		self::assertSame( 'addon-staging', $main->item( 2 )->getAttribute( 'id' ), 'Then the boxes of add-ons.' );
-		self::assertSame( 3, $main->length );
+		// Then the open swaps Free reads itself (Z8b branch 10, P4), where no
+		// add-on names them: here not known, as this suite has no database.
+		self::assertSame( 'ab-staging ab-staging-transfer__swaps', $main->item( 2 )->getAttribute( 'class' ), 'Then the open swaps of plugins and themes.' );
+		self::assertSame( 'addon-staging', $main->item( 3 )->getAttribute( 'id' ), 'Then the boxes of add-ons.' );
+		self::assertSame( 4, $main->length );
 		self::assertSame( 1, $x->query( '//section[@id="ab-staging-card"]//details[contains(@class, "ab-staging-card__fold")]' )->length, 'The card folds here too.' );
 
 		foreach ( array( 'addon-old-main', 'addon-connection', 'addon-side', 'ab-mode', 'ab-connect', 'ab-fine', 'ab-caps', 'ab-connections', 'ab-log', 'ab-doctor' ) as $id ) {

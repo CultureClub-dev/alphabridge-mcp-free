@@ -214,6 +214,21 @@ final class ToolDescriptionsTest extends TestCase {
 		self::assertStringContainsString( 'except a file the attachment here names already that the replacer of media files replaces, with a backup and a way back (the preview names it in replaces of the object)', $push );
 	}
 
+	/**
+	 * Z8b branch 10, P1. Prüft: the description of wp_staging_status names
+	 * transfer.store (the store as recorded, not checked anew) and
+	 * transfer.code (the open swaps of code, or unknown with the way), and
+	 * no edition.
+	 * Sonst: the assistant does not know where to read an open swap, or reads
+	 * an edition in a tool of Free.
+	 */
+	public function testTheStatusNamesTheStoreAsRecordedAndTheOpenSwapsOfCode(): void {
+		$status = $this->tools()['wp_staging_status']['description'];
+		self::assertStringContainsString( 'transfer.store is the protected store as its record holds it, not checked anew', $status );
+		self::assertStringContainsString( 'transfer.code names each open swap with its unit, run, step, target, where its old version is, its instruction and the way back', $status );
+		self::assertDoesNotMatchRegularExpression( '/\bPro\b|Agency|licen[cs]e/', $status );
+	}
+
 	public function testTheModerationEnumIsWhatTheHandlerAccepts(): void {
 		// The handler is asked about every candidate, independently of the
 		// schema; the values it takes have to be exactly the enum. A value

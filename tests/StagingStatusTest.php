@@ -83,6 +83,26 @@ use WP_REST_Response;
 require_once __DIR__ . '/../includes/class-page-cache.php';
 require_once __DIR__ . '/../includes/class-preview-protection.php';
 require_once __DIR__ . '/../includes/tools/class-tools-staging.php';
+require_once __DIR__ . '/uninstall-stubs.php';
+require_once __DIR__ . '/sync-stubs.php';
+
+/** A stand-in for the entrance of the open swaps of code (AB_MCP_Transfer::admit(), Z8b branch 10): its answer, or a throw, and how often it was called. */
+final class StagingStatusCodeEntrance {
+	/** @var mixed */
+	public static $answer = null;
+	/** @var bool */
+	public static $throw = false;
+	/** @var int */
+	public static $calls = 0;
+
+	public static function answer() {
+		++self::$calls;
+		if ( self::$throw ) {
+			throw new \RuntimeException( 'the entrance broke' );
+		}
+		return self::$answer;
+	}
+}
 
 final class StagingStatusTest extends TestCase {
 
@@ -99,6 +119,8 @@ final class StagingStatusTest extends TestCase {
 
 	protected function setUp(): void {
 		ab_test_reset();
+		// The options table, which wp_staging_status reads the store from (Z8b branch 10).
+		$GLOBALS['wpdb'] = new \AbTestSyncWpdb();
 		ab_test_add_user( 7 );
 		$GLOBALS['ab_test_current_user']           = 7;
 		$GLOBALS['ab_test_home']                   = 'https://example.com';
@@ -117,6 +139,10 @@ final class StagingStatusTest extends TestCase {
 	}
 
 	protected function tearDown(): void {
+		unset( $GLOBALS['wpdb'] );
+		if ( class_exists( \AB_MCP_Protected_Store::class, false ) ) {
+			\AB_MCP_Protected_Store::forget();
+		}
 		$_GET     = array();
 		$_POST    = array();
 		$_REQUEST = array();
@@ -1876,5 +1902,269 @@ final class StagingStatusTest extends TestCase {
 		self::confirm( 'production', self::STAGING );
 		self::assertArrayHasKey( AB_MCP_Staging::KEY, $GLOBALS['ab_test_options'][ AB_MCP_Settings::OPT_OPTIONS ] );
 		self::assertStringContainsString( "'" . AB_MCP_Settings::OPT_OPTIONS . "',", (string) file_get_contents( dirname( __DIR__ ) . '/uninstall.php' ) );
+	}
+	/* ------------------------------------- Z8b branch 10, P1: the store and the open swaps */
+
+	/** The calls to the store a reader never makes: every write, removal and request of the self-check. */
+	private const STORE_WRITES = array( 'mkdir', 'rmdir', 'unlink', 'rename', 'chmod', 'create', 'put', 'copy_into', 'ask' );
+
+	/**
+	 * A database of the options that holds the id and the proof of the store
+	 * as given, and records every statement; and the seam of the store, which
+	 * records every call and makes it real.
+	 *
+	 * @return array{0:object,1:object} The database and the seam.
+	 */
+	private static function recorded_store( array $proof ): array {
+		require_once dirname( __DIR__ ) . '/includes/class-transfer.php';
+		\AB_MCP_Transfer::load();
+		$GLOBALS['ab_test_upload_basedir'] = sys_get_temp_dir() . '/ab-mcp-uploads-t10-' . getmypid();
+		$db                                = new class() {
+			public $options = 'wp_options';
+			public $prefix  = 'wp_';
+			public $queries = array();
+			public $rows    = array();
+			public function prepare( $query, ...$args ) {
+				foreach ( $args as $arg ) {
+					$query = (string) preg_replace( '/%[sd]/', "'" . addslashes( (string) $arg ) . "'", $query, 1 );
+				}
+				return $query;
+			}
+			public function esc_like( $text ) {
+				return (string) $text;
+			}
+			public function suppress_errors( $on = true ) {
+				return false;
+			}
+			public function get_var( $query ) {
+				$this->queries[] = (string) $query;
+				return preg_match( "/WHERE option_name = '([a-z_]+)'/", (string) $query, $m ) ? ( $this->rows[ $m[1] ] ?? null ) : null;
+			}
+			public function get_row( $query, $output = null ) {
+				$this->queries[] = (string) $query;
+				return null;
+			}
+			public function get_col( $query, $x = 0 ) {
+				$this->queries[] = (string) $query;
+				return array();
+			}
+			public function get_results( $query, $output = null ) {
+				$this->queries[] = (string) $query;
+				return array();
+			}
+			public function query( $query ) {
+				$this->queries[] = (string) $query;
+				return 0;
+			}
+		};
+		$db->rows        = array(
+			\AB_MCP_Protected_Store::OPTION_ID    => str_repeat( 'ab', 16 ),
+			\AB_MCP_Protected_Store::OPTION_PROOF => serialize( $proof ),
+		);
+		$GLOBALS['wpdb'] = $db;
+		$seam            = new class() {
+			public $calls = array();
+			public function __call( $method, array $args ) {
+				$this->calls[] = $method;
+				return ( new \AB_MCP_Protected_Store_Calls() )->$method( ...$args );
+			}
+		};
+		( new ReflectionProperty( \AB_MCP_Protected_Store::class, 'naht_protected_store' ) )->setValue( null, $seam );
+		\AB_MCP_Protected_Store::forget();
+		return array( $db, $seam );
+	}
+
+	/** The proof of a store in the uploads whose check ended at $end, with the PHP check failed. */
+	private static function uploads_proof( int $end ): array {
+		return array(
+			'id'    => str_repeat( 'ab', 16 ),
+			'rev'   => 3,
+			'bound' => 'uploads',
+			'seen'  => array(
+				'uploads' => array(
+					'ok' => array(
+						'start'  => $end - 2,
+						'end'    => $end,
+						'detail' => array( 'php' => false ),
+					),
+				),
+			),
+		);
+	}
+
+	private static function leave_store(): void {
+		require_once dirname( __DIR__ ) . '/includes/class-transfer.php';
+		\AB_MCP_Transfer::admit( null );
+		\AB_MCP_Protected_Store::real_calls();
+		\AB_MCP_Protected_Store::forget();
+		unset( $GLOBALS['wpdb'], $GLOBALS['ab_test_upload_basedir'] );
+		StagingStatusCodeEntrance::$answer = null;
+		StagingStatusCodeEntrance::$throw  = false;
+		StagingStatusCodeEntrance::$calls  = 0;
+	}
+
+	/**
+	 * T10-P1-1 (1). Prüft: ohne Eingang nennt transfer von wp_staging_status unter store den
+	 *         verzeichneten Ort, die Prüfzeit, ob der Nachweis noch gilt, und code (in den Uploads
+	 *         mit gescheiterter PHP-Prüfung false), unter code die eigene Lesung von Free (P4: der
+	 *         Ordner fehlt, also unknown mit dem Satz der Ablage; ohne ID no_store); alles Übrige
+	 *         wie status(); die Naht der Ablage zählt keinen schreibenden Aufruf und keinen Abruf,
+	 *         die Datenbank nur SELECT (und SHOW), keine Option wird geschrieben.
+	 * Sonst: das Werkzeug, das vor jeder Änderung gerufen wird, legte beim Nachsehen ID, Ordner
+	 *        und Prüfdateien an oder riefe sie ab, oder ein Fehler im Zusatz nähme es mit.
+	 */
+	public function testT10P1ToolNamesTheStoreAsRecordedAndReadsOnly(): void {
+		$end = time() - 60;
+		list( $db, $seam ) = self::recorded_store( self::uploads_proof( $end ) );
+		try {
+			$writes   = $GLOBALS['ab_test_writes'];
+			$options  = $GLOBALS['ab_test_options'];
+			$transfer = AB_MCP_Tools_Staging::staging_status( array() )['transfer'];
+			self::assertSame(
+				array(
+					'recorded' => true,
+					'where'    => 'uploads',
+					'checked'  => $end,
+					'proved'   => true,
+					'code'     => false,
+				),
+				$transfer['store'] ?? null,
+				'The store as its record holds it.'
+			);
+			self::assertSame( array( 'state', 'message' ), array_keys( $transfer['code'] ?? array() ), 'No entrance: Free reads itself.' );
+			self::assertSame( 'unknown', $transfer['code']['state'] );
+			self::assertStringStartsWith( 'Whether a swap of plugins or themes is open is not known: The folder of the protected store recorded for this site is not there,', $transfer['code']['message'], 'The folder is not there: unknown with the sentence of the store.' );
+			$status = \AB_MCP_Transfer::status();
+			unset( $transfer['store'], $transfer['code'] );
+			self::assertSame( $status, $transfer, 'Everything else as status() gives it.' );
+			self::assertSame( array(), array_values( array_intersect( $seam->calls, self::STORE_WRITES ) ), 'Not one write or request through the seam of the store.' );
+			self::assertSame( array(), array_values( preg_grep( '/^\s*(SELECT|SHOW)\s/i', $db->queries, PREG_GREP_INVERT ) ), 'The database only read.' );
+			self::assertSame( array( $writes, $options ), array( $GLOBALS['ab_test_writes'], $GLOBALS['ab_test_options'] ), 'No option written.' );
+			$db->rows = array();
+			\AB_MCP_Protected_Store::forget();
+			$transfer = AB_MCP_Tools_Staging::staging_status( array() )['transfer'];
+			self::assertSame( array( false, null ), array( $transfer['store']['recorded'], $db->rows[ \AB_MCP_Protected_Store::OPTION_ID ] ?? null ), 'No id: nothing recorded, and no id made.' );
+			self::assertSame(
+				array(
+					'state'      => 'no_store',
+					'open'       => array(),
+					'unreadable' => 0,
+				),
+				$transfer['code'],
+				'No id: no_store.'
+			);
+			self::assertSame( array(), array_values( array_intersect( $seam->calls, self::STORE_WRITES ) ), 'Not one write or request through the seam of the store, also without an id.' );
+			self::assertSame( array(), array_values( preg_grep( '/^\s*(SELECT|SHOW)\s/i', $db->queries, PREG_GREP_INVERT ) ), 'The database only read, also without an id.' );
+		} finally {
+			self::leave_store();
+		}
+	}
+
+	/**
+	 * T10-P1-1 (2). Prüft: mit einem Eingang steht seine Antwort, in der Form gelesen, unter
+	 *         transfer.code; transfer.next ist wortgleich wie ohne ihn.
+	 * Sonst: der Zusatz änderte den Weg, den Free nennt, oder die Antwort ginge verloren.
+	 */
+	public function testT10P1AnEntranceAnswersUnderCodeAndNextStaysAsItWas(): void {
+		self::recorded_store( self::uploads_proof( time() - 60 ) );
+		try {
+			$without = AB_MCP_Tools_Staging::staging_status( array() )['transfer'];
+			$answer  = array(
+				'state'      => 'read',
+				'open'       => array(
+					array(
+						'unit'     => 'plugin',
+						'ref'      => 'ab-it-aktiv',
+						'run_id'   => 4,
+						'seq'      => 3,
+						'old_here' => true,
+						'way'      => 'wp_site_revert action=plan with run_id 4',
+						'inactive' => array( 'ab-it-aktiv/ab-it-aktiv.php' ),
+					),
+				),
+				'unreadable' => 1,
+			);
+			StagingStatusCodeEntrance::$answer = $answer;
+			\AB_MCP_Transfer::admit( array( StagingStatusCodeEntrance::class, 'answer' ) );
+			$with = AB_MCP_Tools_Staging::staging_status( array() )['transfer'];
+			self::assertSame( $answer, $with['code'] ?? null, 'The answer of the entrance under code.' );
+			self::assertSame( $without['next'], $with['next'], 'next word for word as without it.' );
+			unset( $without['code'], $with['code'] );
+			self::assertSame( $without, $with, 'The rest as without it.' );
+		} finally {
+			self::leave_store();
+		}
+	}
+
+	/** Answers of an entrance not in their form. */
+	public static function answersNotInForm(): array {
+		$entry = array(
+			'ref'    => 'x',
+			'run_id' => 1,
+		);
+		return array(
+			'none'                    => array( null ),
+			'another state'           => array( array( 'state' => 'unknown', 'open' => array(), 'unreadable' => 0 ) ),
+			'a key more'              => array( array( 'state' => 'read', 'open' => array(), 'unreadable' => 0, 'more' => 1 ) ),
+			'unreadable as text'      => array( array( 'state' => 'read', 'open' => array(), 'unreadable' => '0' ) ),
+			'open not a list'         => array( array( 'state' => 'read', 'open' => array( 'a' => $entry ), 'unreadable' => 0 ) ),
+			'an entry with an object' => array( array( 'state' => 'read', 'open' => array( array( 'ref' => new \stdClass() ) ), 'unreadable' => 0 ) ),
+			'an entry nested deeper'  => array( array( 'state' => 'read', 'open' => array( array( 'list' => array( array( 'x' ) ) ) ), 'unreadable' => 0 ) ),
+			'an entry with null'      => array( array( 'state' => 'read', 'open' => array( array( 'old' => null ) ), 'unreadable' => 0 ) ),
+			'the entrance throws'     => array( 'throw' ),
+		);
+	}
+
+	/**
+	 * T10-P1-1 (3). Prüft: eine Antwort nicht in der Form, oder ein Eingang, der wirft: code.state
+	 *         unknown mit Satz und Weg (Seite «Staging»), der Rest steht wie ohne Eingang.
+	 * Sonst: ein Fehler im Zusatz nähme das Werkzeug mit, oder es stünde «nichts offen», wo nur
+	 *        nicht gelesen wurde.
+	 */
+	#[DataProvider( 'answersNotInForm' )]
+	public function testT10P1AnAnswerNotInItsFormOrAThrowIsUnknownWithItsWay( $answer ): void {
+		self::recorded_store( self::uploads_proof( time() - 60 ) );
+		try {
+			$without = AB_MCP_Tools_Staging::staging_status( array() )['transfer'];
+			StagingStatusCodeEntrance::$answer = $answer;
+			StagingStatusCodeEntrance::$throw  = 'throw' === $answer;
+			\AB_MCP_Transfer::admit( array( StagingStatusCodeEntrance::class, 'answer' ) );
+			$with = AB_MCP_Tools_Staging::staging_status( array() )['transfer'];
+			self::assertSame( 1, StagingStatusCodeEntrance::$calls );
+			self::assertSame( array( 'state', 'message' ), array_keys( $with['code'] ?? array() ) );
+			self::assertSame( 'unknown', $with['code']['state'] );
+			self::assertStringContainsString( 'AlphaBridge → Staging', $with['code']['message'], 'The sentence names the way.' );
+			unset( $without['code'], $with['code'] );
+			self::assertSame( $without, $with, 'The rest stands.' );
+		} finally {
+			self::leave_store();
+		}
+	}
+
+	/**
+	 * T10-P1-1 (4). Prüft: status() (die Seite, AJAX über report()) und view() rufen den Eingang
+	 *         nie (Zähler 0), und mit besetztem Eingang ist swaps_shown() null (P4: kein Block von
+	 *         Free); auf der Seite des Staging-Systems hängt das Werkzeug nichts an.
+	 * Sonst: der Zusatz änderte die Seite «Staging» oder ihre AJAX-Antwort.
+	 */
+	public function testT10P1ThePageAndItsAjaxNeverCallTheEntrance(): void {
+		self::recorded_store( self::uploads_proof( time() - 60 ) );
+		try {
+			StagingStatusCodeEntrance::$answer = array( 'state' => 'no_store', 'open' => array(), 'unreadable' => 0 );
+			\AB_MCP_Transfer::admit( array( StagingStatusCodeEntrance::class, 'answer' ) );
+			\AB_MCP_Transfer::status();
+			AB_MCP_Staging::report( false );
+			\AB_MCP_Transfer::view();
+			self::assertNull( \AB_MCP_Transfer::swaps_shown(), 'With the entrance here Free shows no block.' );
+			self::assertSame( 0, StagingStatusCodeEntrance::$calls, 'Neither status(), report(), view() nor swaps_shown() calls it.' );
+			self::assertArrayNotHasKey( 'store', AB_MCP_Staging::report( false )['transfer'], 'report() as before.' );
+			$GLOBALS['ab_test_home'] = 'https://staging.example.com';
+			self::confirm( 'staging', 'https://example.com' );
+			$staging = AB_MCP_Tools_Staging::staging_status( array() )['transfer'];
+			self::assertSame( array( 'side', 'key', 'next' ), array_keys( $staging ), 'Nothing added on the staging site.' );
+			self::assertSame( 0, StagingStatusCodeEntrance::$calls );
+		} finally {
+			self::leave_store();
+		}
 	}
 }

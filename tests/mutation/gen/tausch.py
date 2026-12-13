@@ -136,8 +136,8 @@ e('k4d-group-folder', 'group(): a group whose folder is not there is refused wit
 # ------------------------------------------- Teil D3b-1, point 0: the head of the instruction in a function of its own
 HEAD = 'testTheHeadOfTheInstructionNamesForEachFormOfAMarkOnlyTheCasesItsCommandsCheck'
 e('d3b-head-new-at-target', 'guide_head(): the case of the new version at the target only where the mark names a stage, so the head of a mark with the old version only sends no state to a case it cannot check (Codex on 3014d8b, finding 2; Teil D3b-1, point 0)', PS,
-  "\t\t\tif ( null !== $new ) {\n\t\t\t\t/* translators: %s: the name of a section of this file (not translated). */\n\t\t\t\t$cases[] = sprintf( __( 'The new version is at the target, the old version is at the place of the backup",
-  "\t\t\tif ( true ) {\n\t\t\t\t/* translators: %s: the name of a section of this file (not translated). */\n\t\t\t\t$cases[] = sprintf( __( 'The new version is at the target, the old version is at the place of the backup", 'storeunit', HEAD)
+  "\t\t\tif ( null !== $new ) {\n\t\t\t\t/* translators: %s: the name of a section of this file (not translated). */\n\t\t\t\t$cases['nach-den-umbenennungen'] = __( 'The new version is at the target, the old version is at the place of the backup",
+  "\t\t\tif ( true ) {\n\t\t\t\t/* translators: %s: the name of a section of this file (not translated). */\n\t\t\t\t$cases['nach-den-umbenennungen'] = __( 'The new version is at the target, the old version is at the place of the backup", 'storeunit', HEAD)
 
 # ------------------------------------------- the reader of the way back (review before H, section 1): AB_MCP_Sync_Run::wrote()
 L_RD = 'testTheReaderOfTheWayBackRefusesWhatDoesNotReadBackAndNeverReadsItAsEmpty'
