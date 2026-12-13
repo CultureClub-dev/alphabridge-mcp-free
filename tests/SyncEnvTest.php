@@ -1064,6 +1064,9 @@ final class SyncEnvTest extends TestCase {
 		$e = self::one( self::file_unit( 'font', 'inter.woff2' ), null );
 		self::assertSame( array( 'only_staging', 'create' ), array( $e['result'], $e['action'] ), 'Z8b branch 8: a font file only the staging site has is made here as well, its words name the order of the two runs.' );
 		self::assertStringContainsString( \AB_MCP_Sync_Decision::FONT_ORDER, $e['words'] );
+		$choice = array( 'env' => 'theme_choice', 'ref' => 'theme_choice', 'stylesheet' => 'child', 'template' => 'parent' );
+		$e      = self::one( $choice, null );
+		self::assertSame( array( 'only_staging', 'locked', array( 'env:theme_choice', 'Z8b' ) ), array( $e['result'], $e['action'], self::lock_of( $e ) ), 'A unit of another kind (neither SWAPPED nor FILES), the theme that runs, only on staging stays locked with the lock of its kind.' );
 		$e = self::one( null, self::plugin( '2.0' ) );
 		self::assertSame( array( 'only_live', 'keep', null ), array( $e['result'], $e['action'], $e['staging'] ) );
 		self::assertArrayNotHasKey( 'locks', $e );

@@ -63,7 +63,7 @@ e('unit-differs-no-stage', 'unit_way(): a plugin or theme that differs without a
 UNIT_NEW = "\t\treturn in_array( $kind, self::SWAPPED, true ) || in_array( $kind, self::FILES, true ) ? 'create' : 'locked';"
 e('unit-new-create', 'unit_new(): a plugin or theme only on staging is made here by the swap (F5)', DE,
   UNIT_NEW, "\t\treturn 'locked';", 'env', ONE)
-e('unit-new-swapped-only', 'unit_new(): a unit of another kind (a font) only on staging stays locked', DE,
+e('unit-new-swapped-only', 'unit_new(): a unit of another kind (the theme choice) only on staging stays locked', DE,
   UNIT_NEW, "\t\treturn 'create';", 'env', ONE)
 
 # ------------------------------------------- the report: the files of the site (Z8b branch 7, F2)

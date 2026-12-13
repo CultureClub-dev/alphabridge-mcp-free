@@ -110,7 +110,7 @@ return array(
 	),
 	array(
 		'id'      => 'tausch/unit-new-swapped-only',
-		'clause'  => 'unit_new(): a unit of another kind (a font) only on staging stays locked',
+		'clause'  => 'unit_new(): a unit of another kind (the theme choice) only on staging stays locked',
 		'file'    => $de,
 		'search'  => "\t\treturn in_array( \$kind, self::SWAPPED, true ) || in_array( \$kind, self::FILES, true ) ? 'create' : 'locked';",
 		'replace' => "\t\treturn 'create';",
