@@ -539,8 +539,12 @@ Was sie liest, steht in der Klasse; hier, was sie nicht leistet und warum.
 
 ### Was verglichen heisst
 
-- «equal» oder «differs» nach Inhalt gibt es nur für Must-Use-Plugins und
-  Drop-ins (SHA-256 der Datei). Die Werte von Gruppe U (Versionen von PHP
+- Nach Inhalt verglichen werden die Einheiten (Plugins, Themes, Must-use-,
+  Sprach-, Schrift- und Upload-Dateien: Hash ihrer Dateiliste, Ergebnis
+  nach der Entscheidungstabelle, etwa «equal» oder «changed_on_staging»,
+  `AB_MCP_Sync_Decision::unit_item()`), die Drop-ins («equal» oder
+  «differs» nach dem SHA-256 der Datei) und die Kerndateien («equal» oder
+  «differs» gegen api.wordpress.org). Die Werte von Gruppe U (Versionen von PHP
   und Datenbank, Objekt-Cache, `.htaccess`-Block und Must-Use-Lader als
   SHA-256, Konstanten) und die Sprache zeigen beide Seiten: «same_value»,
   wo der Wert auf beiden gleich ist, sonst «differs» (Codex-Runde 1, B4).
