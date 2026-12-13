@@ -6962,12 +6962,6 @@ msgid "The files of the attachment were not laid whole, and its row was not writ
 msgstr "Die Dateien des Anhangs wurden nicht vollständig abgelegt, und seine Zeile wurde nicht geschrieben."
 
 #, php-format
-msgid "The %d file the run laid before stays as its own (files, with its path): nothing is deleted, it is tidied with the manifest of the files (Z8b), or by hand."
-msgid_plural "The %d files the run laid before stay as its own (files, with their paths): nothing is deleted, they are tidied with the manifest of the files (Z8b), or by hand."
-msgstr[0] "Die %d Datei, die der Lauf zuvor abgelegt hat, bleibt ihm zugerechnet (files, mit ihrem Pfad): Nichts wird gelöscht; sie wird mit dem Manifest der Dateien (Z8b) oder von Hand aufgeräumt."
-msgstr[1] "Die %d Dateien, die der Lauf zuvor abgelegt hat, bleiben ihm zugerechnet (files, mit ihren Pfaden): Nichts wird gelöscht; sie werden mit dem Manifest der Dateien (Z8b) oder von Hand aufgeräumt."
-
-#, php-format
 msgid "%d file is unclear (files_unclear, with its path): check it by hand."
 msgid_plural "%d files are unclear (files_unclear, with their paths): check them by hand."
 msgstr[0] "%d Datei ist unklar (files_unclear, mit ihrem Pfad): sie von Hand prüfen."
@@ -9163,9 +9157,6 @@ msgstr "Ein Dokument eines Page-Builders ausser den sechs freigegebenen Blockbib
 msgid "A plugin registers a reader for a page builder that has no signature here; which posts it built only that reader's code tells, so no post is taken over while it is registered."
 msgstr "Ein Plugin registriert einen Leser für einen Page-Builder, der hier keine Signatur hat; welche Beiträge er gebaut hat, sagt nur der Code dieses Lesers, darum wird kein Beitrag übernommen, solange er registriert ist."
 
-msgid "A different file at the path on the live site would be replaced."
-msgstr "Eine andere Datei unter dem Pfad auf der Live-Website würde ersetzt."
-
 msgid "Another attachment of the live site uses a file at this path."
 msgstr "Ein anderer Anhang der Live-Website verwendet eine Datei unter diesem Pfad."
 
@@ -9210,15 +9201,6 @@ msgstr "Eine Schicht des gespeicherten Werts (sein dekodierter Text, eine data:-
 
 msgid "A layer of the stored value (its text decoded, a data: address, base64, an image, a script of an image, a dropped value of JSON) holds the name of a credential with a value beside it that the credential check did not name: nothing of it is compared or packed, the object is taken over by hand only."
 msgstr "Eine Schicht des gespeicherten Werts (sein dekodierter Text, eine data:-Adresse, Base64, ein Bild, ein Skript eines Bildes, ein verworfener JSON-Wert) enthält den Namen von Zugangsdaten mit einem Wert daneben, den die Zugangsdaten-Prüfung nicht genannt hat: Nichts davon wird verglichen oder gepackt, das Objekt wird nur von Hand übernommen."
-
-msgid "A file of the attachment's file list is not there."
-msgstr "Eine Datei aus der Dateiliste des Anhangs ist nicht vorhanden."
-
-msgid "Code decides where the uploads lie (a filter on upload_dir or on the option upload_path, as offload plugins add, or a network of sites): the files are neither compared nor taken over."
-msgstr "Code bestimmt, wo die Uploads liegen (ein Filter auf upload_dir oder auf die Option upload_path, wie Offload-Plugins ihn hinzufügen, oder ein Netzwerk von Websites): Die Dateien werden weder verglichen noch übernommen."
-
-msgid "A path of the attachment's file list is not a plain relative path under the uploads, or a link or no regular file lies on the way."
-msgstr "Ein Pfad aus der Dateiliste des Anhangs ist kein einfacher relativer Pfad unterhalb der Uploads, oder auf dem Weg liegt ein Link oder keine reguläre Datei."
 
 msgid "The stored value of a core option does not keep the rule of its schema."
 msgstr "Der gespeicherte Wert einer Core-Option hält die Regel ihres Schemas nicht ein."

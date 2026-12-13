@@ -46,7 +46,7 @@ entsteht, nennt ihre Meldung den Weg.
   grossen Mediatheken dauert sie entsprechend, in Teilen nach dem Budget
   von 60 s).
 - Ein Anhang ohne Datei (`_wp_attached_file` leer, etwa von einem Plugin
-  für externe Medien) sperrt mit `attachment:unsafe_path` (Z8b); ein
+  für externe Medien) sperrt mit `attachment:unsafe_path` (Z8); ein
   Objekt, das ihn nennt (ein Beitragsbild), wartet im Bericht auf ihn.
 - Die Grössen werden nicht neu erzeugt: Live bekommt die Dateien, die
   Staging gemacht hat. Registriert das Live-Theme andere Grössen, fehlen
@@ -59,9 +59,66 @@ entsteht, nennt ihre Meldung den Weg.
   nichts geschrieben, nicht eigen), oder dort liegt nichts (`absent`: der
   Schritt legt sie exklusiv mit `fopen( …, 'xb' )`, eigen), oder dort liegt
   etwas anderes: eine andere Datei, ein Link, ein Ordner sperrt mit
-  `attachment:replace_file` (Z8b), ein Link oder eine Datei auf dem Weg mit
-  `attachment:unsafe_path` (Z8b). Das gilt auch für eine eigene Datei eines
-  früheren Laufs: überschrieben wird nie, gelöscht auch nicht.
+  `attachment:replace_file` (Z8, Weg: von Hand in der Mediathek, oder mit
+  AlphaBridge Pro), ein Link oder eine Datei auf dem Weg mit
+  `attachment:unsafe_path` (Z8, Weg von Hand). Das gilt auch für eine eigene
+  Datei eines früheren Laufs: Free überschreibt nie, gelöscht wird auch nicht.
+- Ersetzen nur über den einen Eingang (Z8b Zweig 9, plan E15, Z33):
+  `AB_MCP_Sync_Attachment_Writer::admit()` nimmt den Ersetzer von AlphaBridge
+  Pro auf (mit Lizenz); Free ruft selbst keine überschreibende Dateifunktion.
+  Mit Eingang wird eine andere **schlichte** Datei zu `replace`, nur für einen
+  Anhang, den es hier gibt, und nur an einem Pfad, den seine Dateiliste hier
+  schon nennt (`paths_of()`), mit Typprüfung und Bytegrenze wie eine Datei zum
+  Legen; nie für einen neuen Anhang, einen Link, einen Ordner oder einen Pfad
+  ausserhalb der eigenen Liste. Was die Datei vorher ist (`was`: SHA-256 und
+  Grösse), legt `lay_files()` aus der Lesung des Anhangs wie `live_hash()`
+  fest, nur wenn deren Hash der des Plans ist (sonst `media:changed`, nichts
+  gesichert oder geschrieben). Dann: alle Dateien bereitgestellt, Eingang
+  `plan` (`named_by()` frisch über alte und neue Liste, Ablage brauchbar),
+  `backup` (jede alte Datei gesichert und rückgelesen), je Datei die Rechte
+  (`may_lay()`), Journal `replacing`, Eingang `put` (temporäre Datei im Ordner
+  des Ziels, Modus des Ziels, `rename()` nur, wo das Ziel noch eine schlichte
+  Datei mit `was` ist), Journal `replaced`. Eine ersetzte Datei ist nie eigen.
+  Scheitert etwas vor der ersten ersetzten Datei, ist nichts geändert
+  (`failed`); danach ist der Schritt `unclear` (auch über `deviated()`, nie
+  `failed`), die Meldung nennt die Zahl der ersetzten Dateien und den Ort der
+  Sicherung. Der Plan bucht je ersetzter Datei das Grössere von neuer und alter
+  Grösse, doppelt (temporäre Datei und Kopie in der Ablage).
+- Rückweg ersetzter Dateien: Auslöser ist allein das Dateijournal
+  (`replacing`, `replaced`). Ohne Eingang wird der Schritt `skipped` mit
+  `unwritten` (zählt nicht als genommen, mit Pro wieder planbar). Mit Eingang
+  fragt `put_back()` nach seinen Vorprüfungen `files_back()`: erst die Rechte
+  (`restore_right()` je Glied von `together()`), dann den Eingang `back`; ein
+  Nein hält das Objekt ganz (kein Teil zurück, kein Paarstand zurück). In
+  dieser Fassung antwortet der Ersetzer von Pro auf `back` immer Nein (der
+  Rückweg des Satzes folgt mit P2): die alten Dateien bleiben in der Sicherung
+  des Laufs.
+- Grenze (Z8b Zweig 9, Codex-Runde über P1 und P2, b): Eine neu gelegte
+  Variante bleibt nach einem frühen Fehler des Schritts liegen (etwa wenn
+  danach die erste Ersetzung scheitert, Schritt `failed`); sie ist eine eigene
+  Datei des Laufs, nichts geht verloren. Handweg: die Antwort nennt sie unter
+  `files`; mit Pro über die Uploads-Art aufräumen (siehe unten, eigene Dateien
+  eines zurückgenommenen Laufs) oder von Hand löschen.
+- Grenze (Z8b Zweig 9, Codex-Runde über P1 und P2, f): Sind alte und neue
+  Datei gleich gross, liegen während der Ersetzung zeitweise drei Kopien
+  zusätzlich vor (bereitgestellt im Temp-Ordner von PHP, temporär neben dem
+  Ziel, Sicherung in der Ablage), gebucht sind zwei; die Reserve von 20 % deckt
+  das allein nicht, wenn der Temp-Ordner auf dem Datenträger der Uploads liegt.
+  Handweg: vor einem Lauf mit vielen grossen Ersetzungen Platz für das
+  Dreifache schaffen oder den Temp-Ordner von PHP auf einen anderen Datenträger
+  legen.
+- Grenze (Z8b Zweig 9, Runde über den Zweig): Beim reinen Bytewechsel (kein
+  Teil der Meta, dessen Rechte vorher gefragt würden) sichert der Eingang die
+  alten Dateien (`backup`), bevor `may_lay()` je Datei die Rechte fragt: ein
+  Konto ohne `upload_files` legt Kopien in die Ablage, dann lehnt der Schritt
+  ab; überschrieben wird nichts. Handweg: mit einem Konto planen, das
+  `upload_files` hat; die Kopien gehen mit den Sicherungen des Laufs.
+- Grenze (Z8b Zweig 9, Runde über den Zweig): Free nennt AlphaBridge Pro als
+  Weg (`attachment:replace_file`, `back_shut()`, `closed_note()`) auch neben
+  einem Pro ohne den Ersetzer (vor Zweig 9): Free sieht nur, dass kein Eingang
+  da ist. Handweg: Pro auf eine Fassung mit dem Ersetzer aktualisieren; sonst
+  die Datei von Hand in der Mediathek oder über SFTP ersetzen bzw. aus der
+  Sicherung zurücklegen.
 - Eigen ist nur, was das Journal des Schritts nach dem exklusiven Anlegen
   als `laid` (oder `partial`) mit `own` führt; vor jedem Anlegen steht die
   Datei im Journal als `creating` (gespeichert, geprüft). Endet die Anfrage
@@ -109,14 +166,20 @@ entsteht, nennt ihre Meldung den Weg.
   Anhang ist eine Einheit des Journals; 48 MiB kopiert eine Site in
   Sekunden.
 - Eigene Dateien eines zurückgenommenen Laufs bleiben liegen und stehen mit
-  Pfad im Ergebnis des Schritts und seines Rückwegs (`files`); aufräumbar
-  werden sie mit dem Datei-Manifest von Z8b, bis dahin von Hand. Ein
+  Pfad im Ergebnis des Schritts und seines Rückwegs (`files`). Free allein
+  löscht sie nie; Weg von Hand (SFTP). Mit Pro (Z8b Zweig 9, P3) nennt ein
+  neuer Bericht jede als Datei der Uploads nur auf dieser Site (`upload`,
+  `only_live`); mit ihrer Nummer in `select` und `accept` verlegt ein Lauf sie
+  in seine Sicherung, nur wo Pros `AB_MCP_Pro_Sync_Media_Tidy::own()` ja sagt
+  (eigen laut Journal dieser Site, SHA-256 von heute, kein Anhang nennt sie,
+  Pfad nicht in Beiträgen, Post-Meta, Optionen), mit Rückweg; `all=true`
+  nimmt sie nie (Pro, `GRENZEN-MEDIEN.md`). Ein
   Schritt, der Dateien legte, aber keinen neuen Anhang anlegte (eine Datei
   scheiterte), nennt sie nur in seinem eigenen Ergebnis: einen Rückweg hat
   er nicht, weil er keine Zeile schrieb (`wp_site_revert` nimmt nur
   Schritte, die schrieben).
 - Ein Pfad, den ein anderes Attachment der Live-Site nennt, sperrt mit
-  `attachment:shared_path` (Z8b), geprüft mit einem SQL-Vorfilter nach dem
+  `attachment:shared_path` (Z11c), geprüft mit einem SQL-Vorfilter nach dem
   letzten Segment des Pfads und danach der Liste jedes Kandidaten wie der
   Kern sie rechnet (`AB_MCP_Sync_Media::named_by()`). Der Vorfilter ist eine
   Obermenge: der Name jeder Datei einer Liste steht unverändert in einem
@@ -455,8 +518,9 @@ entsteht, nennt ihre Meldung den Weg.
   Prüffalls; die Mutation überlebte. Er hält die Treffer des Stands vor
   GD-7-13, wo Spalte und Verbindung verschiedene Tabellen haben).
 
-- Ersetzen vorhandener Mediendateien, Aufräumen eigener Dateien, Rückweg
-  neu angelegter Attachments mit Verweisgraphen: Z8b (Plan, «Folgen für
-  spätere Etappen»).
+- Ersetzen vorhandener Mediendateien: vorwärts mit AlphaBridge Pro (Z8b
+  Zweig 9, P1, oben unter «Pfade und Eigentum»); der Rückweg des ersetzten
+  Satzes, Aufräumen eigener Dateien, Rückweg neu angelegter Attachments mit
+  Verweisgraphen: Z8b (Plan, «Folgen für spätere Etappen»).
 - Löschen eines Anhangs: Z8d (`*:delete`); ein auf Staging gelöschter
   Anhang erscheint als «auf Staging gelöscht».

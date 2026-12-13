@@ -274,11 +274,11 @@ e('writer-own-meta-rule', 'precheck(): the own keys are no keys of map_meta_cap'
 e('writer-files-plan', 'precheck(): the files of the target checked', AW,
   "\t\t$plan = self::files_plan( $prepared, $live_id );\n\t\treturn is_wp_error( $plan ) ? $plan : true;",
   "\t\treturn true;", 'it', LOCKS)
-e('writer-replace', 'files_plan(): another file at a path locks, never written over', AW,
-  "\t\t\tif ( 'other' === $state ) {", "\t\t\tif ( false ) {", 'it', LOCKS)
-e('writer-same-bytes', 'files_plan(): a file at the path is the same only byte for byte', AW,
-  "\t\t\t\t$state = is_string( $sha ) && hash_equals( (string) $file['sha256'], $sha ) && (int) @filesize( $root . '/' . $file['path'] ) === (int) $file['size'] ? 'present' : 'other';",
-  "\t\t\t\t$state = 'present';", 'it', LOCKS)
+e('writer-replace', 'state_here() of files_plan(): another file at a path locks, never written over', AW,
+  "\t\tif ( 'other' === $state ) {\n\t\t\t/* translators", "\t\tif ( false ) {\n\t\t\t/* translators", 'it', LOCKS)
+e('writer-same-bytes', 'state_here() of files_plan(): a file at the path is the same only byte for byte', AW,
+  "\t\t\t$state = is_string( $sha ) && hash_equals( (string) $file['sha256'], $sha ) && (int) @filesize( $root . '/' . $file['path'] ) === (int) $file['size'] ? 'present' : 'other';",
+  "\t\t\t$state = 'present';", 'it', LOCKS)
 e('writer-unsafe', 'files_plan(): a link on the way locks', AW,
   "\t\t\tif ( 'unsafe' === $state ) {", "\t\t\tif ( false ) {", 'it', LOCKS)
 e('writer-type-name', 'files_plan(): a type this account may not upload by its name locks', AW,
@@ -351,9 +351,9 @@ e('writer-provide-first', 'lay_files(): every file provided before the first is 
   "\t\t\t\t$made = self::provide( $taken[ $package ], $file, $prepared );", "\t\t\t\t$made = $file['path'];", 'it', RACE)
 e('writer-lay-exclusive', 'lay(): a file laid exclusively (fopen xb)', AW,
   "\t\t$out = @fopen( (string) $full, 'xb' );", "\t\t$out = @fopen( (string) $full, 'wb' );", 'it', RACE)
-e('writer-lay-stop', 'lay_files(): a file not laid stops the files after it', AW,
-  "\t\t\t\tif ( 'laid' !== $laid['state'] ) {\n\t\t\t\t\treturn self::not_laid( $journal, $laid['note'] );",
-  "\t\t\t\tif ( false ) {\n\t\t\t\t\treturn self::not_laid( $journal, $laid['note'] );", 'it', RACE)
+e('writer-lay-stop', 'lay_one() of lay_files(): a file not laid stops the files after it', AW,
+  "\t\tif ( 'laid' !== $laid['state'] ) {\n\t\t\treturn self::one_failed( $journal, $laid['note'] );",
+  "\t\tif ( false ) {\n\t\t\treturn self::one_failed( $journal, $laid['note'] );", 'it', RACE)
 e('writer-lay-own', 'lay(): a file laid is the run\'s own', AW,
   "\t\t\t'state' => 'laid',\n\t\t\t'own'   => true,", "\t\t\t'state' => 'laid',\n\t\t\t'own'   => false,", 'it', NORMAL)
 e('writer-folder', 'folder(): the missing folders made under the uploads, one level at a time', AW,
@@ -376,9 +376,9 @@ e('engine-lay-unclear', 'boundary(): a step with a file not shown at its path en
   "'state' => isset( $laid['state'] ) && 'unclear' === $laid['state'] ? 'unclear' : 'failed',", "'state' => 'failed',", 'it', RACE)
 e('engine-files-unclear', 'with_files(): the files whose state is unclear named in the result (Codex round 1, A2)', EN,
   "\t\tif ( method_exists( $w, 'unclear_files' ) ) {", "\t\tif ( false ) {", 'it', RACE)
-e('writer-may-lay', 'lay_files(): the rights asked again right before a file is laid (Codex round 1, A5)', AW,
-  "\t\t\t\tif ( true !== $may ) {\n\t\t\t\t\treturn self::not_laid( $journal, $may );",
-  "\t\t\t\tif ( false ) {\n\t\t\t\t\treturn self::not_laid( $journal, $may );", 'it', FLAT)
+e('writer-may-lay', 'lay_one() of lay_files(): the rights asked again right before a file is laid (Codex round 1, A5)', AW,
+  "\t\tif ( true !== $may ) {\n\t\t\treturn self::one_failed( $journal, $may );",
+  "\t\tif ( false ) {\n\t\t\treturn self::one_failed( $journal, $may );", 'it', FLAT)
 e('writer-may-lay-upload', 'may_lay(): upload_files (create_posts of the type) for a new attachment', AW,
   "\t\tif ( null === $live_id ? ! current_user_can( (string) $pto->cap->create_posts ) : ( ! current_user_can( 'edit_post', (int) $live_id ) || ! current_user_can( 'upload_files' ) ) ) {",
   "\t\tif ( null === $live_id ? false : ( ! current_user_can( 'edit_post', (int) $live_id ) || ! current_user_can( 'upload_files' ) ) ) {", 'it', FLAT)

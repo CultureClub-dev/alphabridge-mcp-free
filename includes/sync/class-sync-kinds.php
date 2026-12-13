@@ -259,11 +259,11 @@ final class AB_MCP_Sync_Kinds {
 			'reason' => 'A plugin registers a reader for a page builder that has no signature here; which posts it built only that reader\'s code tells, so no post is taken over while it is registered.',
 		),
 		'attachment:replace_file'      => array(
-			'stage'  => 'Z8b',
-			'reason' => 'A different file at the path on the live site would be replaced.',
+			'stage'  => 'Z8',
+			'reason' => 'A different file at the path on the live site would be replaced. It is replaced only where it is a plain file the file list of the attachment here names already, and only with AlphaBridge Pro active with its licence (its old version goes into a backup first). Replace the file by hand in the media library of this site, or renew the licence or activate AlphaBridge Pro, then plan again.',
 		),
 		'attachment:shared_path'       => array(
-			'stage'  => 'Z8b',
+			'stage'  => 'Z11c',
 			'reason' => 'Another attachment of the live site uses a file at this path.',
 		),
 		'attachment:file_type'         => array(
@@ -324,16 +324,16 @@ final class AB_MCP_Sync_Kinds {
 			'reason' => 'A layer of the stored value (its text decoded, a data: address, base64, an image, a script of an image, a dropped value of JSON) holds the name of a credential with a value beside it that the credential check did not name: nothing of it is compared or packed, the object is taken over by hand only.',
 		),
 		'attachment:missing_file'      => array(
-			'stage'  => 'Z8b',
-			'reason' => 'A file of the attachment\'s file list is not there.',
+			'stage'  => 'Z8',
+			'reason' => 'A file of the attachment\'s file list is not there. Upload the attachment anew by hand in the media library of the site that lacks the file, or check its folder in the uploads (SFTP), then make a new report.',
 		),
 		'attachment:uploads_by_code'   => array(
-			'stage'  => 'Z8b',
-			'reason' => 'Code decides where the uploads lie (a filter on upload_dir or on the option upload_path, as offload plugins add, or a network of sites): the files are neither compared nor taken over.',
+			'stage'  => 'Z8',
+			'reason' => 'Code decides where the uploads lie (a filter on upload_dir or on the option upload_path, as offload plugins add, or a network of sites): the files are neither compared nor taken over. Use the media library of this site to upload the attachment by hand.',
 		),
 		'attachment:unsafe_path'       => array(
-			'stage'  => 'Z8b',
-			'reason' => 'A path of the attachment\'s file list is not a plain relative path under the uploads, or a link or no regular file lies on the way.',
+			'stage'  => 'Z8',
+			'reason' => 'A path of the attachment\'s file list is not a plain relative path under the uploads, or a link or no regular file lies on the way. Check the folders of the uploads by hand (SFTP), or use the media library of this site to upload the attachment anew.',
 		),
 		'option:off_schema'            => array(
 			'stage'  => 'Z8d',

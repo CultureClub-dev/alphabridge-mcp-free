@@ -1319,13 +1319,7 @@ final class AB_MCP_Sync_Engine {
 			$laid    = $w::lay_files( $run_id, $seq, $journal, $prepared, $lines, $live_id );
 			$journal = $laid['journal'];
 			if ( true !== $laid['ok'] ) {
-				$result = array(
-					'message'  => $laid['message'],
-					'live_ref' => null === $live_id ? null : (string) $live_id,
-				);
-				$result = self::with_files( $result, $journal, $w );
-				$ended  = self::end_step( $run_id, $seq, array( 'state' => isset( $laid['state'] ) && 'unclear' === $laid['state'] ? 'unclear' : 'failed', 'parts' => self::settled( $journal ), 'result' => $result ) );
-				return is_wp_error( $ended ) ? $ended : array( 'next' => $laid['message'] . ' ' . __( 'The steps that depend on this object are skipped.', 'alphabridge-mcp' ) . ' The run goes on with the next step (action=next).' );
+				return self::files_ended( $run_id, $seq, $item, $laid, $live_id, $w );
 			}
 		}
 		// The writes, part by part, each read back under the lock.
@@ -2017,7 +2011,12 @@ final class AB_MCP_Sync_Engine {
 			$journal['parts'][ $k ]['note']         = self::noted( $journal['parts'][ $k ], __( 'Left as it is: the object deviated within the step, so nothing of it is put back by itself; check it by hand, its value before stands in value_before.', 'alphabridge-mcp' ) );
 			++$left;
 		}
-		if ( 0 === $left ) {
+		// The files the step replaced or was replacing (an attachment, Z8b
+		// branch 9; replacing or replaced in its journal) count as parts that
+		// differ: the step is unclear, never failed, also where no part
+		// differs from the backup (only the bytes of a file changed).
+		$files = method_exists( $w, 'replaced_note' ) ? $w::replaced_note( $journal ) : null;
+		if ( 0 === $left && null === $files ) {
 			// Nothing differs from the backup: the step is failed, the object
 			// keeps its mark all the same (a part owned before stays never put
 			// back, Codex round 9); the preview of a way back says nothing is
@@ -2025,8 +2024,12 @@ final class AB_MCP_Sync_Engine {
 			/* translators: %s: why, one or more whole sentences. */
 			return self::outcome( 'failed', sprintf( __( 'Nothing was written. %s The object is as before the step.', 'alphabridge-mcp' ), $why ), $journal, $live_id );
 		}
+		if ( 0 === $left ) {
+			/* translators: 1: why, one or more whole sentences, 2: the files the step replaced, with the place of their backup, one or more whole sentences. */
+			return self::outcome( 'unclear', sprintf( __( 'The object deviated within the step. %1$s %2$s Nothing of it is put back by itself (the one boundary, GRENZEN-LAUF.md), and the object is unclear. Check it in wp-admin and align the pair (wp_site_pairs).', 'alphabridge-mcp' ), $why, $files ), $journal, $live_id );
+		}
 		/* translators: 1: why, one or more whole sentences, 2: number of parts left as they are. */
-		return self::outcome( 'unclear', sprintf( _n( 'The object deviated within the step. %1$s Nothing of it is put back by itself (the one boundary, GRENZEN-LAUF.md): %2$d part stays as it is (left, with its value before in the journal), and the object is unclear. Check it in wp-admin and align the pair (wp_site_pairs).', 'The object deviated within the step. %1$s Nothing of it is put back by itself (the one boundary, GRENZEN-LAUF.md): %2$d parts stay as they are (left, each with its value before in the journal), and the object is unclear. Check it in wp-admin and align the pair (wp_site_pairs).', $left, 'alphabridge-mcp' ), $why, $left ), $journal, $live_id );
+		return self::outcome( 'unclear', sprintf( _n( 'The object deviated within the step. %1$s Nothing of it is put back by itself (the one boundary, GRENZEN-LAUF.md): %2$d part stays as it is (left, with its value before in the journal), and the object is unclear. Check it in wp-admin and align the pair (wp_site_pairs).', 'The object deviated within the step. %1$s Nothing of it is put back by itself (the one boundary, GRENZEN-LAUF.md): %2$d parts stay as they are (left, each with its value before in the journal), and the object is unclear. Check it in wp-admin and align the pair (wp_site_pairs).', $left, 'alphabridge-mcp' ), $why, $left ) . ( null === $files ? '' : ' ' . $files ), $journal, $live_id );
 	}
 
 	/**
@@ -2246,14 +2249,7 @@ final class AB_MCP_Sync_Engine {
 		if ( ! empty( $part['deviated'] ) ) {
 			return array(
 				'state' => 'left',
-				'why'   => 'earlier_build' === $part['deviated']
-					/* translators: %s: name of the part, as the tools name it (row, meta:…, terms:…). */
-					? sprintf( __( 'The journal of this step is of an earlier build and does not say whether the object deviated within the step, so nothing of it goes back by itself: the part %s is left as it is; check it by hand, its value before stands beside it (value_before).', 'alphabridge-mcp' ), $name )
-					: ( 'foreign_mark' === $part['deviated']
-						/* translators: %s: name of the part, as the tools name it (row, meta:…, terms:…). */
-						? sprintf( __( 'The journal marks a part of this object as changed by another hand within its step, so nothing of it goes back by itself: the part %s is left as it is; check it by hand, its value before stands beside it (value_before).', 'alphabridge-mcp' ), $name )
-						/* translators: %s: name of the part, as the tools name it (row, meta:…, terms:…). */
-						: sprintf( __( 'The object deviated within its step, so nothing of it goes back by itself: the part %s is left as it is; check it by hand, its value before stands beside it (value_before).', 'alphabridge-mcp' ), $name ) ),
+				'why'   => self::deviated_why( $name, $part['deviated'] ),
 			);
 		}
 		if ( $own ) {
@@ -2274,6 +2270,46 @@ final class AB_MCP_Sync_Engine {
 			'state' => 'left',
 			'why'   => self::not_own_why( $part ),
 		);
+	}
+
+	/**
+	 * Why nothing of an object that deviated goes back by itself (decide(),
+	 * stays_why()), by the mark of its part: earlier_build, foreign_mark,
+	 * else the deviation within the step.
+	 *
+	 * @param string      $name Name of the part, as the tools name it.
+	 * @param string|bool $mark The mark deviated.
+	 * @return string
+	 */
+	private static function deviated_why( $name, $mark ) {
+		return 'earlier_build' === $mark
+			/* translators: %s: name of the part, as the tools name it (row, meta:…, terms:…). */
+			? sprintf( __( 'The journal of this step is of an earlier build and does not say whether the object deviated within the step, so nothing of it goes back by itself: the part %s is left as it is; check it by hand, its value before stands beside it (value_before).', 'alphabridge-mcp' ), $name )
+			: ( 'foreign_mark' === $mark
+				/* translators: %s: name of the part, as the tools name it (row, meta:…, terms:…). */
+				? sprintf( __( 'The journal marks a part of this object as changed by another hand within its step, so nothing of it goes back by itself: the part %s is left as it is; check it by hand, its value before stands beside it (value_before).', 'alphabridge-mcp' ), $name )
+				/* translators: %s: name of the part, as the tools name it (row, meta:…, terms:…). */
+				: sprintf( __( 'The object deviated within its step, so nothing of it goes back by itself: the part %s is left as it is; check it by hand, its value before stands beside it (value_before).', 'alphabridge-mcp' ), $name ) );
+	}
+
+	/**
+	 * Why the files of an object whose preview says stays do not go back
+	 * (files_held(); Codex round over P1 and P2 of branch 9): the object
+	 * deviated within its step, or its journal is of an earlier build or
+	 * marks a part foreign (revert_boundary() marks every part then); null
+	 * where it did not.
+	 *
+	 * @param array $journal Journal of the step that wrote, its parts marked.
+	 * @return string|null
+	 */
+	private static function stays_why( array $journal ) {
+		foreach ( $journal['parts'] as $part ) {
+			$mark = empty( $part['deviated'] ) ? ! empty( $journal['object']['deviated'] ) : $part['deviated'];
+			if ( false !== $mark ) {
+				return self::deviated_why( (string) $part['part'], $mark );
+			}
+		}
+		return null;
 	}
 
 	/**
@@ -2368,9 +2404,108 @@ final class AB_MCP_Sync_Engine {
 		return $out;
 	}
 
-	private static function put_back( array $journal, $live_id, array $backup ) {
+	/**
+	 * A part of no known name gets its outcome as well (put_back()): left,
+	 * never put back (every part of the journal has one; GitHub Codex round 8
+	 * on free#137, P2: a name read as the marker of its bytes was left out,
+	 * and the way back of the step ended on a TypeError).
+	 *
+	 * @param array $parts The parts of the journal.
+	 * @param int[] $order The parts of a known name, in their order.
+	 * @return array The outcomes of the others, by their place.
+	 */
+	private static function unknown_parts( array $parts, array $order ) {
+		$out = array();
+		foreach ( $parts as $i => $part ) {
+			if ( ! in_array( $i, $order, true ) ) {
+				$out[ $i ] = array(
+					'state' => 'left',
+					'note'  => __( 'A part of a name this version does not know: left as it is, check the object by hand.', 'alphabridge-mcp' ),
+				);
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * The files the step replaced (an attachment, Z8b branch 9; put_back(),
+	 * after its checks, before the first part): only the journal of its
+	 * files says so (replacing, replaced; never a part, never files_seen).
+	 * The group that goes back only together asked whole first
+	 * (group_refusal(), as its first member asks it in put_back()), then the
+	 * writer (files_back(): the rights of every member of the group, then the
+	 * entrance of the replacer). A no holds the object whole: every part left
+	 * with the reason (also a part as the backup, which would else say
+	 * nothing of it; a pure change of the bytes of a file has no other part),
+	 * all_back false, no state of the pair put back. A yes reads the files
+	 * anew. Without $way (shared_back()) the writer is never asked.
+	 *
+	 * @param array       $journal    Journal of the step that wrote.
+	 * @param int|string  $live_id    The object.
+	 * @param array       $backup     current() of the backup.
+	 * @param array|null  $way        run_id, seq, wrote; null for none.
+	 * @param string|null $stopped    Why the way back stopped already, null for not.
+	 * @param array       $groups     The parts that go back only together (together()).
+	 * @param int[]       $order      The parts in their order.
+	 * @param array       $out        The outcomes so far.
+	 * @param array|null  $seen       current() of the object.
+	 * @param array       $group_why  The refusals of the groups, filled here.
+	 * @param array|null  $files_seen The files as last read, read anew after a yes.
+	 * @return array|null The answer of put_back() where held, null to go on.
+	 */
+	private static function files_held( array $journal, $live_id, array $backup, $way, $stopped, array $groups, array $order, array $out, $seen, array &$group_why, &$files_seen ) {
+		$w = self::writer_of( $journal );
+		if ( ! is_array( $way ) || null !== $stopped || ! method_exists( $w, 'files_back' ) || array() === $w::replaced( $journal ) ) {
+			return null;
+		}
 		$parts = $journal['parts'];
-		$out   = array();
+		$held  = null;
+		foreach ( $groups as $g => $members ) {
+			$group_why[ $g ] = self::group_refusal( $parts, $members, $seen, $backup, $live_id, $w );
+			$held            = $held ?? $group_why[ $g ];
+		}
+		$back = $w::files_back( $journal, $live_id, $backup, $seen, $way, $held ?? self::stays_why( $journal ) );
+		if ( true !== $back ) {
+			foreach ( $order as $i ) {
+				$name      = (string) $parts[ $i ]['part'];
+				$out[ $i ] = array(
+					'state'        => 'left',
+					/* translators: %s: why the way back stopped, one or more whole sentences. */
+					'note'         => sprintf( __( 'The way back stopped for this object. %s', 'alphabridge-mcp' ), (string) $back ),
+					'value_before' => $w::before_value( $name, $backup, $seen, $live_id ),
+					'value_rules'  => $w::VALUE_RULES,
+				);
+			}
+			return array(
+				'all_back' => false,
+				'parts'    => $out,
+			);
+		}
+		if ( is_array( $files_seen ) ) {
+			$files_seen = $w::files_state( $journal );
+			$files_seen = is_array( $files_seen ) ? $files_seen : array();
+		}
+		return null;
+	}
+
+	/**
+	 * Put the parts of a step back (decision 23): each decided right before
+	 * its turn (decide()), the row first, a halt of the object ($stopped)
+	 * leaving every part after it. $way (the one call from revert_boundary();
+	 * shared_back() leaves it out, and without it the writer is never asked
+	 * files_back()): run_id and seq of the way back, wrote; where the journal
+	 * names files the step replaced (Z8b branch 9), the writer's files_back()
+	 * decides after the checks of the files and of the group and before the
+	 * first part, and a no holds the object whole.
+	 *
+	 * @param array      $journal Journal of the step that wrote.
+	 * @param int|string $live_id The object.
+	 * @param array      $backup  current() of the backup.
+	 * @param array|null $way     run_id, seq, wrote; null for none.
+	 * @return array{all_back:bool,parts:array}
+	 */
+	private static function put_back( array $journal, $live_id, array $backup, $way = null ) {
+		$parts = $journal['parts'];
 		$w     = self::writer_of( $journal );
 		// The row first, then the meta, then the terms; a kind whose parts
 		// have other names says their order (PART_ORDER; branch 11).
@@ -2382,18 +2517,7 @@ final class AB_MCP_Sync_Engine {
 				}
 			}
 		}
-		// A part of no known name gets its outcome as well: left, never put
-		// back (every part of the journal has one; GitHub Codex round 8 on
-		// free#137, P2: a name read as the marker of its bytes was left out,
-		// and the way back of the step ended on a TypeError).
-		foreach ( $parts as $i => $part ) {
-			if ( ! in_array( $i, $order, true ) ) {
-				$out[ $i ] = array(
-					'state' => 'left',
-					'note'  => __( 'A part of a name this version does not know: left as it is, check the object by hand.', 'alphabridge-mcp' ),
-				);
-			}
-		}
+		$out = self::unknown_parts( $parts, $order );
 		$w       = self::writer_of( $journal );
 		$seen    = $w::current( $live_id );
 		$seen    = is_array( $seen ) ? $seen : null;
@@ -2449,6 +2573,10 @@ final class AB_MCP_Sync_Engine {
 					$stopped = sprintf( __( 'The part %s, which names files of the attachment, changed since the step left it (another hand changed the object).', 'alphabridge-mcp' ), (string) $member );
 				}
 			}
+		}
+		$held = self::files_held( $journal, $live_id, $backup, $way, $stopped, $groups, $order, $out, $seen, $group_why, $files_seen );
+		if ( null !== $held ) {
+			return $held;
 		}
 		foreach ( $order as $i ) {
 			$name    = (string) $parts[ $i ]['part'];
@@ -3138,6 +3266,38 @@ final class AB_MCP_Sync_Engine {
 	}
 
 	/**
+	 * Why a step of the way back is closed as skipped before it begins
+	 * (revert_boundary()): no writer of this installation writes its kind
+	 * (planned while its writer was there; Z4), or its files were replaced
+	 * (an attachment, Z8b branch 9) and they go back only through the
+	 * entrance of the replacer, which is not there (back_shut()). Its kind
+	 * and subtype stand beside it (unwritten), so it does not count as taken
+	 * back; for replaced files with replaced, so closed_note() names
+	 * AlphaBridge Pro as the way, not the kind.
+	 *
+	 * @param array $journal Journal of the step that wrote.
+	 * @param array $object  The object of the journal.
+	 * @return array{message:string,unwritten:array}|null The result of the step, null where it goes back.
+	 */
+	private static function skipped_of( array $journal, array $object ) {
+		$none = self::unwritten( $journal );
+		if ( null !== $none ) {
+			/* translators: %s: kind of the object, as the tools name it (post, term, …). */
+			return array( 'message' => sprintf( __( 'No step of this version writes the kind %s; nothing is put back.', 'alphabridge-mcp' ), $none['kind'] ), 'unwritten' => $none );
+		}
+		$w    = self::writer_of( $journal );
+		$shut = method_exists( $w, 'back_shut' ) ? $w::back_shut( $journal ) : null;
+		return null === $shut ? null : array(
+			'message'   => $shut,
+			'unwritten' => array(
+				'kind'     => (string) ( $object['kind'] ?? 'post' ),
+				'subtype'  => self::subtype_in( $journal ),
+				'replaced' => true,
+			),
+		);
+	}
+
+	/**
 	 * The step of the way back of a run of the contents (run_revert()). The
 	 * step it takes back, and the run that wrote it, come from the one reader
 	 * of the way back (AB_MCP_Sync_Run::wrote(); belege/z5r-leser-zettel.md,
@@ -3162,21 +3322,20 @@ final class AB_MCP_Sync_Engine {
 		}
 		$journal = $forward['parts'];
 		$object  = $journal['object'];
-		// A step no writer of this installation writes (planned while its
-		// writer was there): closed from planned as skipped, before begun and
-		// before the branch create, nothing read or written, its kind and
-		// subtype marked in its result, so taken_back() of the way back does
-		// not count it and a way back with the writer plans it again (Z4).
-		$none = self::unwritten( $journal );
-		if ( null !== $none ) {
-			/* translators: %s: kind of the object, as the tools name it (post, term, …). */
-			$message = sprintf( __( 'No step of this version writes the kind %s; nothing is put back.', 'alphabridge-mcp' ), $none['kind'] );
-			$closed  = AB_MCP_Sync_Run::update_step( $run_id, $seq, array( 'state' => 'skipped', 'result' => array( 'message' => $message, 'unwritten' => $none ) ), 'planned' );
+		// A step no writer of this installation writes, or whose files were
+		// replaced and that has no entrance to go back through (skipped_of()):
+		// closed from planned as skipped, before begun and before the branch
+		// create, nothing read or written, its kind and subtype marked in its
+		// result, so taken_back() of the way back does not count it and a way
+		// back with the writer (or the entrance) plans it again (Z4).
+		$skip = self::skipped_of( $journal, $object );
+		if ( null !== $skip ) {
+			$closed = AB_MCP_Sync_Run::update_step( $run_id, $seq, array( 'state' => 'skipped', 'result' => $skip ), 'planned' );
 			if ( is_wp_error( $closed ) ) {
 				return $closed;
 			}
 			AB_MCP_Sync_Run::touch( $run_id );
-			return array( 'next' => $message . ' The run goes on with the next step (action=next).' );
+			return array( 'next' => $skip['message'] . ' The run goes on with the next step (action=next).' );
 		}
 		$live_id = isset( $object['live_ref'] ) ? self::live_of( self::writer_of( $journal ), $object['live_ref'] ) : 0;
 		$begun   = AB_MCP_Sync_Run::update_step( $run_id, $seq, array( 'state' => 'begun' ), 'planned' );
@@ -3270,7 +3429,7 @@ final class AB_MCP_Sync_Engine {
 		// one place of the rule; decision 23), the row first, then every part
 		// read again. A part of an object that deviated, and a part never read
 		// back (an interrupted step), is left with its value before.
-		$put      = self::put_back( $journal, $live_id, $backup );
+		$put      = self::put_back( $journal, $live_id, $backup, array( 'run_id' => $run_id, 'seq' => $seq, 'wrote' => (int) $took['run'] ) );
 		$outcomes = array();
 		foreach ( $journal['parts'] as $i => $part ) {
 			$outcomes[] = array( 'part' => $part['part'] ) + $put['parts'][ $i ];
@@ -3525,7 +3684,11 @@ final class AB_MCP_Sync_Engine {
 				$stayed[] = sprintf( __( 'Step %1$d of the way back stayed as it is (%2$s).', 'alphabridge-mcp' ), (int) $step['seq'], (string) $step['state'] );
 			}
 			$none = 'skipped' === $step['state'] && is_array( $step['result']['unwritten'] ?? null ) ? $step['result']['unwritten'] + array( 'kind' => '', 'subtype' => '' ) : null;
-			if ( null !== $none ) {
+			if ( null !== $none && ! empty( $none['replaced'] ) ) {
+				// Files the step replaced, without the replacer here (skipped_of()).
+				/* translators: %d: step number. */
+				$kept[] = sprintf( __( 'Step %d of the way back put nothing back: the step it was to take back replaced files of an attachment, and their way back needs AlphaBridge Pro active with its licence here. The step it was to take back does not count as taken back and stays open; renew the licence or activate AlphaBridge Pro, then plan the way back again, or put the old files back by hand from the backup of the run (its answer names the place).', 'alphabridge-mcp' ), (int) $step['seq'] );
+			} elseif ( null !== $none ) {
 				/* translators: 1: step number, 2: the kind of its object, with its subtype in brackets where it has one, as the tools name them (for example: term (category)). */
 				$kept[] = sprintf( __( 'Step %1$d of the way back put nothing back: this installation of AlphaBridge does not write its kind (%2$s). The step it was to take back does not count as taken back and stays open; plan the way back again once this installation writes that kind.', 'alphabridge-mcp' ), (int) $step['seq'], $none['kind'] . ( '' === $none['subtype'] ? '' : ' (' . $none['subtype'] . ')' ) );
 			}
@@ -3620,6 +3783,34 @@ final class AB_MCP_Sync_Engine {
 		$item['live_hash'] = (string) $made['parts']['object']['target'];
 		$item['pair_hash'] = AB_MCP_Sync_Pairs::snapshot_hash( AB_MCP_Sync_Pairs::snapshot( (int) $made['result']['pair_id'] ) );
 		return $item;
+	}
+
+	/**
+	 * The end of a step whose files were not laid whole (boundary(), after
+	 * lay_files()): failed, or unclear where a file is unclear or was
+	 * replaced (Z8b branch 9); an unclear step makes the pair of an object
+	 * here unclear as well, as after write_parts() (Codex round over P1 and
+	 * P2 of branch 9), a failed one leaves it as it was.
+	 *
+	 * @param int      $run_id  Run.
+	 * @param int      $seq     Step.
+	 * @param array    $item    The item of the step (pair_id).
+	 * @param array    $laid    The answer of lay_files().
+	 * @param int|null $live_id The attachment here, null for a new one.
+	 * @param string   $w       The write side of the kind (writer()).
+	 * @return array|WP_Error The answer of boundary().
+	 */
+	private static function files_ended( $run_id, $seq, array $item, array $laid, $live_id, $w ) {
+		$result = array(
+			'message'  => $laid['message'],
+			'live_ref' => null === $live_id ? null : (string) $live_id,
+		);
+		$set    = array( 'state' => isset( $laid['state'] ) && 'unclear' === $laid['state'] ? 'unclear' : 'failed', 'parts' => self::settled( $laid['journal'] ), 'result' => self::with_files( $result, $laid['journal'], $w ) );
+		if ( 'unclear' === $set['state'] && isset( $item['pair_id'] ) ) {
+			AB_MCP_Sync_Pairs::set_state( (int) $item['pair_id'], 'unclear', AB_MCP_Sync_Pairs::snapshot_hash( AB_MCP_Sync_Pairs::snapshot( (int) $item['pair_id'] ) ) );
+		}
+		$ended = self::end_step( $run_id, $seq, $set );
+		return is_wp_error( $ended ) ? $ended : array( 'next' => $laid['message'] . ' ' . __( 'The steps that depend on this object are skipped.', 'alphabridge-mcp' ) . ' The run goes on with the next step (action=next).' );
 	}
 
 	/**

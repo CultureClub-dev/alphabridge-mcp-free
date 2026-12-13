@@ -1473,6 +1473,10 @@ final class AB_MCP_Sync_Push {
 						'as_draft'    => (bool) $item['as_draft'],
 						'choice'      => $item['choice'],
 					);
+					if ( ! empty( $item['replaces'] ) ) {
+						// The files of this site AlphaBridge Pro replaces, their old versions backed up first (Z8b branch 9).
+						$shown['object']['replaces'] = $item['replaces'];
+					}
 				}
 			}
 			if ( count( $steps ) < self::NAMED ) {
