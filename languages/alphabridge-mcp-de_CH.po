@@ -9935,3 +9935,366 @@ msgstr "Die Sicherungen für seinen Rückweg werden bis %s aufbewahrt."
 
 msgid "No period is stored for the backups for its way back: the clean-up keeps them as long as the run that wrote is there."
 msgstr "Für die Sicherungen für seinen Rückweg ist keine Frist gespeichert: Die Bereinigung behält sie, solange der schreibende Lauf da ist."
+
+msgid "A request to the page Plugins at the same time can still deactivate the plugin after the swap; the next report shows it then."
+msgstr "Eine gleichzeitige Anfrage an die Seite Plugins kann das Plugin nach dem Tausch noch deaktivieren; der nächste Bericht zeigt es dann."
+
+msgid "A tree lies in the area stage or backups of the protected store. Use one of them."
+msgstr "Ein Baum liegt im Bereich stage oder backups der geschützten Ablage. Einen davon verwenden."
+
+msgid "A tree names the folder of its unit and its source by an absolute path without \".\" or \"..\" in it. Pass such a path."
+msgstr "Ein Baum nennt den Ordner seiner Einheit und seine Quelle mit einem absoluten Pfad ohne «.» oder «..» darin. Einen solchen Pfad übergeben."
+
+msgid "A tree of one file is named as the file of its unit (the last part of its path in the site). Pass that name."
+msgstr "Ein Baum aus einer Datei heisst wie die Datei seiner Einheit (der letzte Teil ihres Pfads in der Website). Diesen Namen übergeben."
+
+msgid "After the activation: as after the renames. Swap back and check it:"
+msgstr "Nach der Aktivierung: wie nach den Umbenennungen. Zurücktauschen und prüfen:"
+
+msgid "AlphaBridge MCP: how to put the old state back by hand, without WordPress"
+msgstr "AlphaBridge MCP: wie der alte Stand von Hand zurückgelegt wird, ohne WordPress"
+
+#, php-format
+msgid "Backup (the old version): %1$s (device %2$d, inode %3$d, hash %4$s)"
+msgstr "Sicherung (die alte Version): %1$s (Gerät %2$d, Inode %3$d, Hash %4$s)"
+
+msgid "Before the first rename nothing was moved. Check that the target is the old version:"
+msgstr "Vor der ersten Umbenennung wurde nichts verschoben. Prüfen, dass am Ziel die alte Version liegt:"
+
+#, php-format
+msgid "Run %1$d, step %2$d, begun %3$s UTC."
+msgstr "Lauf %1$d, Schritt %2$d, begonnen %3$s UTC."
+
+msgid "In a shell, run only the command of the section that the true case above names. The command contains checks; where it does not print OK, stop and ask before anything else is moved."
+msgstr "In einer Shell nur den Befehl des Abschnitts ausführen, den der zutreffende Fall oben nennt. Der Befehl enthält Prüfungen; wo er nicht OK ausgibt, anhalten und nachfragen, bevor noch etwas verschoben wird."
+
+#, php-format
+msgid "Stage (the new version): %1$s (device %2$d, inode %3$d, hash %4$s)"
+msgstr "Bereitstellung (die neue Version): %1$s (Gerät %2$d, Inode %3$d, Hash %4$s)"
+
+#, php-format
+msgid "Target (the folder of the unit in the site): %s"
+msgstr "Ziel (der Ordner der Einheit in der Website): %s"
+
+msgid "The copy in the protected store could not be confirmed as what was read from the source before it: it differs, or it could not be read back whole. So the call does not take it and tried to remove it; whether all of it is gone was not checked. Check that nothing writes into the source right now; if it keeps happening, ask the host whether the disk of the store is slow or something else writes into its folder. Then put the tree anew. If part of the copy remains, use a new group (for a unit of wp_site_push, start a new run)."
+msgstr "Die Kopie in der geschützten Ablage liess sich nicht als das bestätigen, was zuvor aus der Quelle gelesen wurde: Die Kopie weicht ab, oder sie liess sich nicht vollständig zurücklesen. Darum übernimmt der Aufruf sie nicht und hat versucht, sie zu entfernen; ob sie ganz weg ist, wurde nicht geprüft. Prüfen, dass gerade nichts in die Quelle schreibt; geschieht es wieder, den Hoster fragen, ob der Datenträger der Ablage langsam ist oder etwas anderes in ihren Ordner schreibt. Dann den Baum neu ablegen. Bleibt ein Teil der Kopie zurück, eine neue Gruppe verwenden (für eine Einheit von wp_site_push einen neuen Lauf beginnen)."
+
+#, php-format
+msgid "The folder %s of the protected store lies on another device (file system) than its folder tmp, or the device of one of them could not be read, so the file was not written: a rename between them would copy and delete instead of replacing it in one step. Ask the host to keep the folder of the store on one file system, then try again."
+msgstr "Der Ordner %s der geschützten Ablage liegt auf einem anderen Gerät (Dateisystem) als ihr Ordner tmp, oder das Gerät eines der beiden liess sich nicht lesen; darum wurde die Datei nicht geschrieben: Eine Umbenennung zwischen ihnen würde kopieren und löschen, statt die Datei in einem Schritt zu ersetzen. Den Hoster bitten, den Ordner der Ablage auf einem einzigen Dateisystem zu halten, dann erneut versuchen."
+
+#, php-format
+msgid "The folder or file for the tree could not be read whole (%s), so nothing of it went into the protected store. Check that it holds only plain files and folders (no link, no .git) and that nothing writes into it right now, then try again."
+msgstr "Der Ordner oder die Datei für den Baum liess sich nicht vollständig lesen (%s); darum kam nichts davon in die geschützte Ablage. Prüfen, dass darin nur gewöhnliche Dateien und Ordner liegen (kein Link, kein .git) und gerade nichts hineinschreibt, dann erneut versuchen."
+
+msgid "The hash is the one of the manifest of the unit as AlphaBridge reads it; in a shell the inode tells the right folder from another of the same name (ls -di shows it)."
+msgstr "Der Hash ist der des Manifests der Einheit, wie AlphaBridge es liest; in einer Shell unterscheidet der Inode den richtigen Ordner von einem anderen gleichen Namens (ls -di zeigt ihn)."
+
+msgid "The new version is at the target, the old one in the backup. Swap back and check it:"
+msgstr "Die neue Version liegt am Ziel, die alte in der Sicherung. Zurücktauschen und prüfen:"
+
+#, php-format
+msgid "The plugin %s was active when the swap began. Where it is inactive afterwards: Plugins → Activate in wp-admin by hand."
+msgstr "Das Plugin %s war aktiv, als der Tausch begann. Wo es danach inaktiv ist: in wp-admin von Hand Plugins → Aktivieren."
+
+msgid "The protected store is in the uploads folder. On this access, the store could not confirm that the web server returns 403 or 404 for a PHP file beneath both stage and backups without running it. Try again. If PHP protection still cannot be confirmed, ask the host to verify that every request beneath the ab-mcp-store-… folder in uploads is denied, including requests for PHP files. On a later access, the store repeats the self-check when it is due. With the same store location and all guard files in place, the usual interval is 15 minutes after a failed store self-check and one day after a successful one. Once the PHP check passes, the store takes units that also meet its other requirements. Until then, update the plugin or theme by hand in wp-admin."
+msgstr "Die geschützte Ablage liegt im Upload-Ordner. Bei diesem Zugriff konnte die Ablage nicht bestätigen, dass der Webserver für eine PHP-Datei unterhalb von stage und backups 403 oder 404 zurückgibt, ohne sie auszuführen. Erneut versuchen. Lässt sich der PHP-Schutz weiterhin nicht bestätigen, den Hoster bitten zu prüfen, dass jede Anfrage unterhalb des Ordners ab-mcp-store-… in uploads abgelehnt wird, auch Anfragen nach PHP-Dateien. Bei einem späteren Zugriff wiederholt die Ablage die Selbstprüfung, wenn sie fällig ist. Bei gleichem Ort der Ablage und vorhandenen Schutzdateien beträgt der übliche Abstand 15 Minuten nach einer fehlgeschlagenen Selbstprüfung der Ablage und einen Tag nach einer erfolgreichen. Sobald die PHP-Prüfung besteht, nimmt die Ablage Einheiten an, die auch ihre übrigen Anforderungen erfüllen. Bis dahin das Plugin oder Theme von Hand in wp-admin aktualisieren."
+
+#, php-format
+msgid "The protected store lies on another device (file system) than the folder %s, or the device of one of them could not be read, so nothing of this unit goes into the store: a rename between two devices copies and deletes instead of moving in one step. Ask the host to put the folder ab-mcp-store beside WordPress (or the uploads folder) on the file system of wp-content, then try again; until then, update the plugin or theme by hand in wp-admin."
+msgstr "Die geschützte Ablage liegt auf einem anderen Gerät (Dateisystem) als der Ordner %s, oder das Gerät eines der beiden liess sich nicht lesen; darum kommt nichts von dieser Einheit in die Ablage: Eine Umbenennung zwischen zwei Geräten kopiert und löscht, statt in einem Schritt zu verschieben. Den Hoster bitten, den Ordner ab-mcp-store neben WordPress (oder den Upload-Ordner) auf das Dateisystem von wp-content zu legen, dann erneut versuchen; bis dahin das Plugin oder Theme von Hand in wp-admin aktualisieren."
+
+msgid "The swap back stopped: the target holds the new version or is missing. Finish it and check it:"
+msgstr "Der Rücktausch hat angehalten: Am Ziel liegt die neue Version, oder es fehlt. Den Rücktausch zu Ende führen und prüfen:"
+
+msgid "The target is missing; the old version lies whole in the backup. Put it back and check it:"
+msgstr "Das Ziel fehlt; die alte Version liegt vollständig in der Sicherung. Die alte Version zurücklegen und prüfen:"
+
+msgid "The tree in the protected store could not be confirmed against the hash it was asked with: its manifest differs, or it could not be read whole (as when the time of the call runs out). So it is not given out. Try again; if it keeps failing, ask the host whether something else writes into the folder of the store or whether its disk is slow."
+msgstr "Der Baum in der geschützten Ablage liess sich nicht gegen den Hash bestätigen, mit dem er angefragt wurde: Sein Manifest weicht ab, oder er liess sich nicht vollständig lesen (etwa wenn die Zeit des Aufrufs abläuft). Darum wird er nicht herausgegeben. Erneut versuchen; schlägt es weiter fehl, den Hoster fragen, ob etwas anderes in den Ordner der Ablage schreibt oder ob ihr Datenträger langsam ist."
+
+msgid "The tree is not in its group of the protected store: it was never put there, or its group was removed after its time. Use put_tree() to put it there again."
+msgstr "Der Baum ist nicht in seiner Gruppe der geschützten Ablage: Er wurde nie dort abgelegt, oder seine Gruppe wurde nach ihrer Frist entfernt. Den Baum mit put_tree() erneut dort ablegen."
+
+#, php-format
+msgid "The unit holds a file that configures the web server or PHP (%s), and the protected store of this site lies in the uploads folder, where such a file could open its folder to the web; so it does not go into the store while the store lies there. Ask the person to update the plugin or theme by hand in wp-admin."
+msgstr "Die Einheit enthält eine Datei, die den Webserver oder PHP konfiguriert (%s), und die geschützte Ablage dieser Website liegt im Upload-Ordner, wo eine solche Datei ihren Ordner für das Web öffnen könnte; darum kommt die Einheit nicht in die Ablage, solange die Ablage dort liegt. Die Person bitten, das Plugin oder Theme von Hand in wp-admin zu aktualisieren."
+
+msgid "This group holds a tree or file of that name already, and a tree is never put over another. Use a new group for the tree."
+msgstr "Diese Gruppe enthält bereits einen Baum oder eine Datei dieses Namens, und ein Baum wird nie über einen anderen gelegt. Für den Baum eine neue Gruppe verwenden."
+
+#, php-format
+msgid "Unit: %1$s %2$s"
+msgstr "Einheit: %1$s %2$s"
+
+msgid "A file of the protected store is written only below its folder, by a plain path. Pass such a path."
+msgstr "Eine Datei der geschützten Ablage wird nur unterhalb ihres Ordners geschrieben, über einen einfachen Pfad. Einen solchen Pfad übergeben."
+
+msgid "A file of the source of the tree could not be read. Check its rights, then try again."
+msgstr "Eine Datei der Quelle des Baums liess sich nicht lesen. Die Rechte der Datei prüfen, dann erneut versuchen."
+
+msgid "A folder of the source of the tree could not be read. Check its rights, then try again."
+msgstr "Ein Ordner der Quelle des Baums liess sich nicht lesen. Seine Rechte prüfen, dann erneut versuchen."
+
+msgid "A folder of the tree could not be made in the protected store. Ask the host to check that the folder is writable and the disk has free space, then try again."
+msgstr "Ein Ordner des Baums liess sich in der geschützten Ablage nicht anlegen. Den Hoster bitten zu prüfen, dass der Ordner beschreibbar ist und der Datenträger freien Platz hat, dann erneut versuchen."
+
+msgid "A mark of the protected store is named by the 32 hex characters put_mark() returned. Pass that id."
+msgstr "Eine Markierung der geschützten Ablage wird mit den 32 Hex-Zeichen benannt, die put_mark() zurückgegeben hat. Diese ID übergeben."
+
+msgid "A temp file could not be made in the protected store. Ask the host to check that the folder is writable and the disk has free space, then try again."
+msgstr "Eine temporäre Datei liess sich in der geschützten Ablage nicht anlegen. Den Hoster bitten zu prüfen, dass der Ordner beschreibbar ist und der Datenträger freien Platz hat, dann erneut versuchen."
+
+msgid "A tree is named as the folder or file of its unit in the site: not empty, not \".\" or \"..\", of 255 bytes at most, without a slash, a backslash or a control character. Pass the name the unit has in the site."
+msgstr "Ein Baum heisst wie der Ordner oder die Datei seiner Einheit in der Website: nicht leer, nicht «.» oder «..», höchstens 255 Bytes lang, ohne Schrägstrich, Backslash oder Steuerzeichen. Den Namen übergeben, den die Einheit in der Website hat."
+
+msgid "A tree of the protected store is never changed: a file of a group or a tree in stage and backups is written once, and into a tree only while it is put there. Use put_tree() for a new tree instead."
+msgstr "Ein Baum der geschützten Ablage wird nie geändert: Eine Datei einer Gruppe oder ein Baum in stage und backups wird einmal geschrieben, und in einen Baum nur, während er abgelegt wird. Stattdessen put_tree() für einen neuen Baum verwenden."
+
+msgid "After the activation: as after the renames. What the activation routine wrote stays; moving the files back does not take it back."
+msgstr "Nach der Aktivierung: wie nach den Umbenennungen. Was die Aktivierungsroutine geschrieben hat, bleibt; das Zurückverschieben der Dateien nimmt es nicht zurück."
+
+msgid "The closed mark did not read back as written. Ask the host whether something else writes into the folder of the protected store, then try again."
+msgstr "Die geschlossene Markierung liess sich nicht so zurücklesen, wie sie geschrieben wurde. Den Hoster fragen, ob etwas anderes in den Ordner der geschützten Ablage schreibt, dann erneut versuchen."
+
+msgid "The folder tmp of the protected store is missing or is a link, so nothing is written there. Ask the host to check the folder of the store, then try again."
+msgstr "Der Ordner tmp der geschützten Ablage fehlt oder ist ein Link; darum wird dort nichts geschrieben. Den Hoster bitten, den Ordner der Ablage zu prüfen, dann erneut versuchen."
+
+msgid "The mark could not be read: its folder or its file cannot be read, or the file is not a mark of this id and form. Whether the mark is open or closed is not known, and it was not closed now. Ask the host to check that the folder of the protected store and the files in it can be read, then try again. If the folder and file are readable and this message returns, ask the host to check that mark.json contains a mark with the expected ID and format."
+msgstr "Die Markierung liess sich nicht lesen: Der Ordner oder die Datei der Markierung lässt sich nicht lesen, oder die Datei ist keine Markierung dieser ID und Form. Ob die Markierung offen oder geschlossen ist, ist nicht bekannt, und sie wurde jetzt nicht geschlossen. Den Hoster bitten zu prüfen, dass der Ordner der geschützten Ablage und die Dateien darin lesbar sind, dann erneut versuchen. Sind Ordner und Datei lesbar und kommt diese Meldung wieder, den Hoster bitten zu prüfen, dass mark.json eine Markierung mit der erwarteten ID und dem erwarteten Format enthält."
+
+msgid "The mark could not be written to the protected store. Ask the host to check that the folder is writable and the disk has free space, then try again."
+msgstr "Die Markierung liess sich nicht in die geschützte Ablage schreiben. Den Hoster bitten zu prüfen, dass der Ordner beschreibbar ist und der Datenträger freien Platz hat, dann erneut versuchen."
+
+#, php-format
+msgid "The mark is not written: %s. Pass the fields as put_mark() names them."
+msgstr "Die Markierung wird nicht geschrieben: %s. Die Felder so übergeben, wie put_mark() sie nennt."
+
+msgid "The mark or its instruction did not read back as written, so the swap must not begin. Ask the host whether something else writes into the folder of the protected store, then try again."
+msgstr "Die Markierung oder ihre Anleitung liess sich nicht so zurücklesen, wie sie geschrieben wurde; darum darf der Tausch nicht beginnen. Den Hoster fragen, ob etwas anderes in den Ordner der geschützten Ablage schreibt, dann erneut versuchen."
+
+msgid "The marks of the protected store could not be read. Ask the host to check the rights of the folder of the store, then try again."
+msgstr "Die Markierungen der geschützten Ablage liessen sich nicht lesen. Den Hoster bitten, die Rechte des Ordners der Ablage zu prüfen, dann erneut versuchen."
+
+msgid "The mode of a folder of the tree could not be set in the protected store. Ask the host to check the rights of the folder, then try again."
+msgstr "Der Modus eines Ordners des Baums liess sich in der geschützten Ablage nicht setzen. Den Hoster bitten, die Rechte des Ordners zu prüfen, dann erneut versuchen."
+
+msgid "The new unit is in the site. Take it out again into its place in the store and check that the target is missing:"
+msgstr "Die neue Einheit liegt in der Website. Die Einheit wieder an ihren Platz in der Ablage herausnehmen und prüfen, dass das Ziel fehlt:"
+
+msgid "The protected store has the areas out, in, reports, backups and stage. Use one of them."
+msgstr "Die geschützte Ablage hat die Bereiche out, in, reports, backups und stage. Einen davon verwenden."
+
+msgid "The request of the self-check failed. Call it again."
+msgstr "Die Anfrage der Selbstprüfung ist fehlgeschlagen. Erneut aufrufen."
+
+msgid "The source of the tree is gone. Check that nothing removes it right now, then try again."
+msgstr "Die Quelle des Baums ist weg. Prüfen, dass gerade nichts sie entfernt, dann erneut versuchen."
+
+msgid "The tree could not be written to the protected store. Ask the host to check that the folder is writable and the disk has free space, then try again."
+msgstr "Der Baum liess sich nicht in die geschützte Ablage schreiben. Den Hoster bitten zu prüfen, dass der Ordner beschreibbar ist und der Datenträger freien Platz hat, dann erneut versuchen."
+
+msgid "The unit was not in the site before. Where the new version is at the target, it goes back into the store; check that the target is missing then:"
+msgstr "Die Einheit war vorher nicht in der Website. Wo die neue Version am Ziel liegt, kommt sie zurück in die Ablage; danach prüfen, dass das Ziel fehlt:"
+
+msgid "The unit was not in the site before; nothing was moved yet. Check that the target is missing and the new version lies in the store:"
+msgstr "Die Einheit war vorher nicht in der Website; noch wurde nichts verschoben. Prüfen, dass das Ziel fehlt und die neue Version in der Ablage liegt:"
+
+msgid "The way back stopped. Where the new version is still at the target, it goes back into the store; check that the target is missing then:"
+msgstr "Der Rückweg hat angehalten. Wo die neue Version noch am Ziel liegt, kommt sie zurück in die Ablage; danach prüfen, dass das Ziel fehlt:"
+
+msgid "There is a file of that name in the protected store already, and it is written once. Use another name for it."
+msgstr "In der geschützten Ablage gibt es bereits eine Datei dieses Namens, und sie wird nur einmal geschrieben. Einen anderen Namen dafür verwenden."
+
+msgid "There is no such mark in the protected store. Pass the id put_mark() returned."
+msgstr "In der geschützten Ablage gibt es keine solche Markierung. Die ID übergeben, die put_mark() zurückgegeben hat."
+
+msgid "active is a list of main files"
+msgstr "active ist eine Liste von Hauptdateien"
+
+msgid "each tree names its role (backup or stage, once each), its form, device and inode, a hash or none, and its place in stage or backups of the store"
+msgstr "jeder Baum nennt seine Rolle (backup oder stage, je einmal), seine Form, Gerät und Inode, einen Hash oder keinen und seinen Platz in stage oder backups der Ablage"
+
+msgid "note is a text of 1000 bytes at most"
+msgstr "note ist ein Text von höchstens 1000 Bytes"
+
+msgid "op is a word of a-z and \"_\""
+msgstr "op ist ein Wort aus a-z und «_»"
+
+msgid "run_id and seq are whole numbers of 0 or more"
+msgstr "run_id und seq sind ganze Zahlen ab 0"
+
+msgid "target is the absolute path of the unit"
+msgstr "target ist der absolute Pfad der Einheit"
+
+msgid "trees names one or two trees"
+msgstr "trees nennt einen oder zwei Bäume"
+
+msgid "unit names its kind and its name"
+msgstr "unit nennt ihre Art und ihren Namen"
+
+msgid "The bookings of the protected store (the file bookings.json in its folder) could not be read, so no run books its space or gives it back, and nothing was written. Ask the host to check that file: its rights, or whether something else wrote into it; then try again."
+msgstr "Die Reservierungen der geschützten Ablage (die Datei bookings.json in ihrem Ordner) liessen sich nicht lesen; darum reserviert kein Lauf seinen Platz oder gibt ihn zurück, und nichts wurde geschrieben. Den Hoster bitten, diese Datei zu prüfen: ihre Rechte, oder ob etwas anderes hineingeschrieben hat; dann erneut versuchen."
+
+#, php-format
+msgid "The export quota check returned %1$d against this account’s current limit of %2$d: the number of this account’s open exports, or 0 for another package of an already counted series. A limit of 0 prevents even that package from being opened. An export counts until it is removed, normally a day after it was made, sooner in some cases; the packages of one series count as one export. Unless the limit is 0, try again later. If you have the package_id of an export this account made within the past day, try wp_site_export with that package_id. It can return the package without opening another export if the package is still stored, readable, unexpired and bound to this site’s current pairing. An administrator sets the number with the filter ab_mcp_store_max_exports; at 0, no export can be made."
+msgstr "Die Prüfung des Export-Kontingents ergab %1$d gegenüber dem aktuellen Limit dieses Kontos von %2$d: die Zahl der offenen Exporte dieses Kontos, oder 0 für ein weiteres Paket einer bereits gezählten Serie. Ein Limit von 0 verhindert, dass auch nur dieses Paket geöffnet wird. Ein Export zählt, bis er entfernt ist, normalerweise einen Tag nach seiner Erstellung, in manchen Fällen früher; die Pakete einer Serie zählen als ein Export. Ausser bei einem Limit von 0 später erneut versuchen. Liegt die package_id eines Exports vor, den dieses Konto innerhalb des letzten Tages erstellt hat, wp_site_export mit dieser package_id versuchen. Es kann das Paket zurückgeben, ohne einen weiteren Export zu öffnen, wenn das Paket noch gespeichert, lesbar, nicht abgelaufen und an die aktuelle Kopplung dieser Website gebunden ist. Ein Administrator setzt die Zahl mit dem Filter ab_mcp_store_max_exports; bei 0 lässt sich kein Export erstellen."
+
+#, php-format
+msgid "The package quota check returned %1$d against this site’s current limit of %2$d: the number of packages that count toward the limit, or 0 for another export package of an already counted series. A limit of 0 prevents even that package from being opened. A package counts until it is removed or, for a package this site takes over, until it has arrived whole; the exports of one series count as one package. Packages are removed over time: normally a day after this site opened them, sooner in some cases, later while a run that is not closed still uses them. An incomplete import counts while it is open under the binding being counted. If this account began one over this connection and its manifest is still valid, finish that import with wp_site_import_chunk. An import begun by another account or connection must be finished by that account over that connection. If the package limit is 0, ask an administrator to raise ab_mcp_store_max_packages before retrying. If the limit is above 0, wait for room or ask an administrator to review the limit. An administrator sets the number with the filter ab_mcp_store_max_packages; at 0, this site opens no package."
+msgstr "Die Prüfung des Paket-Kontingents ergab %1$d gegenüber dem aktuellen Limit dieser Website von %2$d: die Zahl der Pakete, die auf das Limit angerechnet werden, oder 0 für ein weiteres Exportpaket einer bereits gezählten Serie. Ein Limit von 0 verhindert, dass auch nur dieses Paket geöffnet wird. Ein Paket zählt, bis es entfernt ist, oder bei einem Paket, das diese Website übernimmt, bis es vollständig angekommen ist; die Exporte einer Serie zählen als ein Paket. Pakete werden mit der Zeit entfernt: normalerweise einen Tag, nachdem diese Website sie geöffnet hat, in manchen Fällen früher, später, solange ein nicht abgeschlossener Lauf sie noch verwendet. Ein unvollständiger Import zählt, solange er unter der gezählten Bindung offen ist. Hat dieses Konto einen Import über diese Verbindung begonnen und ist sein Manifest noch gültig, diesen Import mit wp_site_import_chunk abschliessen. Einen Import, den ein anderes Konto oder eine andere Verbindung begonnen hat, muss dieses Konto über diese Verbindung abschliessen. Ist das Paket-Limit 0, vor einem neuen Versuch einen Administrator bitten, ab_mcp_store_max_packages anzuheben. Ist das Limit über 0, auf Platz warten oder einen Administrator bitten, das Limit zu prüfen. Ein Administrator setzt die Zahl mit dem Filter ab_mcp_store_max_packages; bei 0 öffnet diese Website kein Paket."
+
+#, php-format
+msgid "This package needs %1$d bytes, and the packages this site keeps take %3$d bytes already, each counted with the size declared when it was opened, closed ones included; together that passes the limit of %2$d bytes. Packages are removed over time: normally a day after this site opened them, sooner in some cases, later while a run that is not closed still uses them; if this package alone fits the limit, try again later. For objects and media, make a new export with fewer refs on the site that makes the package, if there is more than one. For code, that export can also request fewer paths within the same plugin or theme. A package of the inventory or of the environment cannot be made smaller. The new package and the packages already stored must fit the byte limit together. An administrator sets the limit with the filter ab_mcp_store_max_bytes; at 0, this site takes no package."
+msgstr "Dieses Paket braucht %1$d Bytes, und die Pakete, die diese Website aufbewahrt, belegen bereits %3$d Bytes, jedes mit der beim Öffnen angegebenen Grösse gezählt, geschlossene eingeschlossen; zusammen überschreitet das das Limit von %2$d Bytes. Pakete werden mit der Zeit entfernt: normalerweise einen Tag, nachdem diese Website sie geöffnet hat, in manchen Fällen früher, später, solange ein nicht abgeschlossener Lauf sie noch verwendet; passt dieses Paket allein in das Limit, später erneut versuchen. Für Objekte und Medien auf der Website, die das Paket erstellt, einen neuen Export mit weniger refs erstellen, sofern es mehr als eine sind. Für Code kann dieser Export auch weniger Pfade innerhalb desselben Plugins oder Themes anfordern. Ein Paket des Bestands oder der Umgebung lässt sich nicht verkleinern. Das neue Paket und die bereits gespeicherten Pakete müssen zusammen in das Byte-Limit passen. Ein Administrator setzt das Limit mit dem Filter ab_mcp_store_max_bytes; bei 0 nimmt diese Website kein Paket an."
+
+#, php-format
+msgid "No space was booked for this run: it needs %1$d bytes, other runs have booked %2$d, and %3$d must stay free, but the disk of the protected store has %4$d bytes free. No booking was written. Ask the host for more disk space, or wait until packages and reports this site keeps are removed. Once enough space is free, plan again with wp_site_push and action=plan. If the report or its packages expired or were removed while you waited, make a fresh report and take over the packages needed for its selection before planning."
+msgstr "Für diesen Lauf wurde kein Platz reserviert: Er braucht %1$d Bytes, andere Läufe haben %2$d reserviert, und %3$d müssen frei bleiben, aber der Datenträger der geschützten Ablage hat %4$d Bytes frei. Es wurde keine Reservierung geschrieben. Den Hoster um mehr Speicherplatz bitten oder warten, bis Pakete und Berichte, die diese Website aufbewahrt, entfernt sind. Sobald genug Platz frei ist, erneut mit wp_site_push und action=plan planen. Sind der Bericht oder seine Pakete in der Wartezeit abgelaufen oder entfernt worden, vor dem Planen einen neuen Bericht erstellen und die Pakete übernehmen, die seine Auswahl braucht."
+
+msgid "The run of a group of the protected store is a whole number: 1 or more for the run it belongs to, or 0 for none, which only groups of out, in and reports may have; a group of backups or stage always belongs to its run. Nothing was written. Pass such a run_id."
+msgstr "Der Lauf einer Gruppe der geschützten Ablage ist eine ganze Zahl: 1 oder mehr für den Lauf, zu dem sie gehört, oder 0 für keinen, was nur Gruppen von out, in und reports haben dürfen; eine Gruppe von backups oder stage gehört immer zu ihrem Lauf. Nichts wurde geschrieben. Eine solche run_id übergeben."
+
+#, php-format
+msgid "The area %s of the protected store could not be listed, so none of its groups is read and nothing was changed. Ask the host to check the rights of the folder of the store, then try again."
+msgstr "Der Bereich %s der geschützten Ablage liess sich nicht auflisten; darum wird keine seiner Gruppen gelesen, und nichts wurde geändert. Den Hoster bitten, die Rechte des Ordners der Ablage zu prüfen, dann erneut versuchen."
+
+#, php-format
+msgid "The area %s of the protected store could not be read whole (it cannot be listed, or the sidecar of a group in it cannot be read), so what its groups hold is not known and nothing is counted against a budget or written. Ask the host to check the rights of the folder of the store and whether something else writes into it; the daily clean-up leaves such a group as it is."
+msgstr "Der Bereich %s der geschützten Ablage liess sich nicht vollständig lesen (er lässt sich nicht auflisten, oder die Begleitdatei einer Gruppe darin lässt sich nicht lesen); darum ist nicht bekannt, was seine Gruppen enthalten, und nichts wird auf ein Budget angerechnet oder geschrieben. Den Hoster bitten, die Rechte des Ordners der Ablage zu prüfen und ob etwas anderes hineinschreibt; die tägliche Bereinigung lässt eine solche Gruppe, wie sie ist."
+
+msgid "The bytes a group declares are a whole number of 0 or more. Pass them so, or none."
+msgstr "Die Bytes, die eine Gruppe angibt, sind eine ganze Zahl ab 0. Die Bytes so übergeben oder gar nicht."
+
+#, php-format
+msgid "The limit of the filter %1$s is not a whole number of 0 or more, so it is not known and no package is opened. Check the code that hooks %1$s: it returns such a number."
+msgstr "Das Limit des Filters %1$s ist keine ganze Zahl ab 0; darum ist es nicht bekannt, und kein Paket wird geöffnet. Den Code prüfen, der sich an %1$s hängt: Er muss eine solche Zahl zurückgeben."
+
+msgid "The files the group holds in the protected store could not all be counted (its folder could not be listed, or the size of a file in it could not be read), so what it holds is not known and nothing was written. Ask the host to check the rights of the folder of the store, then try again."
+msgstr "Die Dateien, die die Gruppe in der geschützten Ablage enthält, liessen sich nicht alle zählen (ihr Ordner liess sich nicht auflisten, oder die Grösse einer Datei darin liess sich nicht lesen); darum ist nicht bekannt, was sie enthält, und nichts wurde geschrieben. Den Hoster bitten, die Rechte des Ordners der Ablage zu prüfen, dann erneut versuchen."
+
+msgid "The clock of the plugin gives no time (a whole number of seconds), so no group of the protected store was made. Try again; if it keeps failing, check the code that sets the clock of AB_MCP_Sync_Run."
+msgstr "Die Uhr des Plugins gibt keine Zeit (eine ganze Zahl von Sekunden); darum wurde keine Gruppe der geschützten Ablage angelegt. Erneut versuchen; schlägt es weiter fehl, den Code prüfen, der die Uhr von AB_MCP_Sync_Run setzt."
+
+msgid "A building folder could not be made in the protected store. Ask the host to check that the folder is writable and the disk has free space, then try again."
+msgstr "Ein Bauordner liess sich in der geschützten Ablage nicht anlegen. Den Hoster bitten zu prüfen, dass der Ordner beschreibbar ist und der Datenträger freien Platz hat, dann erneut versuchen."
+
+msgid "The entry of the group could not be read whole in the protected store (its sidecar cannot be read, is not there, or is not of its form), so what the group is bound to is not known. Try again; if it keeps failing, ask the host to check the rights of the folder."
+msgstr "Der Eintrag der Gruppe liess sich in der geschützten Ablage nicht vollständig lesen (ihre Begleitdatei lässt sich nicht lesen, ist nicht da oder hat nicht ihre Form); darum ist nicht bekannt, woran die Gruppe gebunden ist. Erneut versuchen; schlägt es weiter fehl, den Hoster bitten, die Rechte des Ordners zu prüfen."
+
+msgid "The group could not be read in the protected store, and the store does not tell which of these is why. It is not there: it was never opened here (a group belongs to the area it was opened in), or it was removed. Or it is still there, but its entry (its sidecar) is missing, is no plain file, cannot be read, is not of its form or names another group, or its folder is missing or cannot be reached. Where it is gone, open a new one with open(). Where it should still be there, try again; if it keeps failing, ask the host to check the folder of the protected store and the rights on it."
+msgstr "Die Gruppe liess sich in der geschützten Ablage nicht lesen, und die Ablage sagt nicht, welcher der folgenden Gründe zutrifft. Die Gruppe ist nicht da: Hier wurde sie nie geöffnet (eine Gruppe gehört zu dem Bereich, in dem sie geöffnet wurde), oder sie wurde entfernt. Oder die Gruppe ist noch da, aber ihr Eintrag (ihre Begleitdatei) fehlt, ist keine gewöhnliche Datei, lässt sich nicht lesen, hat nicht seine Form oder nennt eine andere Gruppe, oder ihr Ordner fehlt oder ist nicht erreichbar. Wo sie weg ist, mit open() eine neue öffnen. Wo sie noch da sein sollte, erneut versuchen; schlägt es weiter fehl, den Hoster bitten, den Ordner der geschützten Ablage und die Rechte darauf zu prüfen."
+
+msgid "The file was not found in its group of the protected store, or it could not be inspected there; the store does not tell which. Where it belongs to a package or a report whose source is still there, make that anew. A backup of what a run already replaced cannot be made anew: check the object in wp-admin, or ask the host whether a backup of the site holds it. Where the file should still be there, ask the host to check the folder of the protected store and the rights on it."
+msgstr "Die Datei wurde in ihrer Gruppe der geschützten Ablage nicht gefunden, oder sie liess sich dort nicht untersuchen; die Ablage sagt nicht, was davon zutrifft. Gehört sie zu einem Paket oder Bericht, dessen Quelle noch da ist, dieses neu erstellen. Eine Sicherung dessen, was ein Lauf bereits ersetzt hat, lässt sich nicht neu erstellen: das Objekt in wp-admin prüfen oder den Hoster fragen, ob ein Backup der Website es enthält. Wo die Datei noch da sein sollte, den Hoster bitten, den Ordner der geschützten Ablage und die Rechte darauf zu prüfen."
+
+#, php-format
+msgid "Not started: AlphaBridge's lock for changes of the code this site runs is held, and who holds it cannot be told here. Every change through AlphaBridge that takes this lock waits for it, so that the way back of one cannot undo the other. It is taken, for example, by an activation, an update, a deploy, a swap of a plugin or theme from the staging site, a PHP file or snippet written or undone, a call of wp_site_push on its run (a step, an abort, a reading of its state) and the closing of a journal of the site address; a request that ended early can have left it behind. Nothing was changed; call again in a few minutes. Once its time is %d minutes old, the next call takes it over."
+msgstr "Nicht gestartet: Die Sperre von AlphaBridge für Änderungen am Code, den diese Website ausführt, ist belegt, und wer sie hält, lässt sich hier nicht sagen. Jede Änderung über AlphaBridge, die diese Sperre nimmt, wartet auf sie, damit der Rückweg der einen die andere nicht rückgängig machen kann. Genommen wird sie etwa von einer Aktivierung, einem Update, einem Deploy, einem Tausch eines Plugins oder Themes von der Staging-Website, einer geschriebenen oder rückgängig gemachten PHP-Datei oder einem solchen Snippet, einem Aufruf von wp_site_push zu seinem Lauf (ein Schritt, ein Abbruch, ein Lesen seines Zustands) und dem Abschluss eines Journals der Website-Adresse; eine vorzeitig beendete Anfrage kann sie zurückgelassen haben. Nichts wurde geändert. In ein paar Minuten erneut aufrufen. Sobald ihre Zeit %d Minuten alt ist, übernimmt sie der nächste Aufruf."
+
+#, php-format
+msgid "Its time was written at %s UTC."
+msgstr "Die Zeit der Sperre wurde um %s UTC geschrieben."
+
+msgid "Not started: the database refused a read or write of AlphaBridge's lock for changes of the code this site runs, so whether another request holds it could not be told. Nothing of the site was changed; call again in a moment. If it keeps failing, the database error log names the cause."
+msgstr "Nicht gestartet: Die Datenbank hat ein Lesen oder Schreiben der Sperre von AlphaBridge für Änderungen am Code, den diese Website ausführt, abgelehnt; darum liess sich nicht sagen, ob eine andere Anfrage sie hält. Nichts an der Website wurde geändert. Gleich erneut aufrufen. Schlägt es weiter fehl, nennt das Fehlerprotokoll der Datenbank die Ursache."
+
+#, php-format
+msgid "The row this call wrote for the lock could not be removed either; it holds the lock until it is taken over at %s UTC."
+msgstr "Die Zeile, die dieser Aufruf für die Sperre geschrieben hat, liess sich ebenfalls nicht entfernen; sie hält die Sperre, bis sie um %s UTC übernommen wird."
+
+msgid "Not started: AlphaBridge's lock for changes of the code this site runs could not be taken for this call, and no row of another request holds it now. Nothing of the site was changed; call again in a moment."
+msgstr "Nicht gestartet: Die Sperre von AlphaBridge für Änderungen am Code, den diese Website ausführt, liess sich für diesen Aufruf nicht nehmen, und keine Zeile einer anderen Anfrage hält sie jetzt. Nichts an der Website wurde geändert. Gleich erneut aufrufen."
+
+msgid "Where the protected store is was not decided yet in this request, and this reading has a time limit, so it does not decide it now (its check can take longer than the time left) and reads nothing of the store. Call again; where it keeps failing, report it to the makers of AlphaBridge MCP: the caller decides the store before such a reading."
+msgstr "Wo die geschützte Ablage liegt, wurde in dieser Anfrage noch nicht entschieden, und dieses Lesen hat ein Zeitlimit; darum entscheidet es das jetzt nicht (die Prüfung kann länger dauern als die verbleibende Zeit) und liest nichts aus der Ablage. Erneut aufrufen; schlägt es weiter fehl, es den Machern von AlphaBridge MCP melden: Der Aufrufer entscheidet die Ablage vor einem solchen Lesen."
+
+msgid "The target is taken by another entry; the old version lies whole in the backup. Only after that entry is moved away, put the old version back and check it:"
+msgstr "Das Ziel ist von einem anderen Eintrag belegt; die alte Version liegt vollständig in der Sicherung. Erst wenn dieser Eintrag weggeschoben ist, die alte Version zurücklegen und prüfen:"
+
+msgid "Then take the case below that is true of what it showed, and run the command of the section it names. An entry is the old version where it has the inode named below for the backup, the new version where it has the inode named below for the stage, and another entry where it has neither."
+msgstr "Dann den Fall unten nehmen, der auf das Gezeigte zutrifft, und den Befehl des Abschnitts ausführen, den er nennt. Ein Eintrag ist die alte Version, wo er den unten für die Sicherung genannten Inode hat, die neue Version, wo er den unten für die Bereitstellung genannten Inode hat, und ein anderer Eintrag, wo er keinen davon hat."
+
+#, php-format
+msgid "The old version is at the target: section [%s]. Its command only checks."
+msgstr "Die alte Version liegt am Ziel: Abschnitt [%s]. Sein Befehl prüft nur."
+
+#, php-format
+msgid "Nothing is at the target, and the old version is at the place of the backup: section [%s]."
+msgstr "Am Ziel liegt nichts, und die alte Version liegt am Platz der Sicherung: Abschnitt [%s]."
+
+#, php-format
+msgid "Another entry is at the target, and the old version is at the place of the backup: section [%s]."
+msgstr "Am Ziel liegt ein anderer Eintrag, und die alte Version liegt am Platz der Sicherung: Abschnitt [%s]."
+
+#, php-format
+msgid "The new version is at the target, the old version is at the place of the backup, and nothing is at the place of the stage: section [%s]."
+msgstr "Die neue Version liegt am Ziel, die alte Version am Platz der Sicherung, und am Platz der Bereitstellung liegt nichts: Abschnitt [%s]."
+
+#, php-format
+msgid "Nothing is at the target, and the new version is at the place of the stage: section [%s]. Its command only checks."
+msgstr "Am Ziel liegt nichts, und die neue Version liegt am Platz der Bereitstellung: Abschnitt [%s]. Sein Befehl prüft nur."
+
+#, php-format
+msgid "The new version is at the target, and nothing is at the place of the stage: section [%s]."
+msgstr "Die neue Version liegt am Ziel, und am Platz der Bereitstellung liegt nichts: Abschnitt [%s]."
+
+#, php-format
+msgid "Where none of them is true (another inode, or none, where a case names a version; or an entry where a case says that nothing is there), run no command of this file. Stop, and take the way back of the run as soon as the site answers again: wp_site_revert action=plan with run_id %d; where it refuses it (it says why), put the version of before back in wp-admin by hand."
+msgstr "Wo keiner davon zutrifft (ein anderer Inode oder keiner, wo ein Fall eine Version nennt; oder ein Eintrag, wo ein Fall sagt, dass nichts da ist), keinen Befehl dieser Datei ausführen. Anhalten und den Rückweg des Laufs nehmen, sobald die Website wieder antwortet: wp_site_revert action=plan mit run_id %d; wo es ihn ablehnt (es sagt, warum), die vorherige Version von Hand in wp-admin zurücklegen."
+
+msgid "The backups for its way back belong to the run that wrote: this close sets no period for them."
+msgstr "Die Sicherungen für seinen Rückweg gehören zum schreibenden Lauf: Dieser Abschluss setzt keine Frist für sie."
+
+msgid "The folder of the protected store recorded for this site is not there, cannot be read, or is not this installation's, so its marks were not read. Ask the host to check that the folder and its file owner.json can be read; the page AlphaBridge → Staging checks the store anew."
+msgstr "Der für diese Website erfasste Ordner der geschützten Ablage ist nicht da, lässt sich nicht lesen oder gehört nicht zu dieser Installation; darum wurden seine Markierungen nicht gelesen. Den Hoster bitten zu prüfen, dass der Ordner und seine Datei owner.json lesbar sind; die Seite AlphaBridge → Staging prüft die Ablage neu."
+
+msgid "The open swaps of code could not be read here. Check them on the page AlphaBridge → Staging of this site, which names each open swap with where its old version is and the way back."
+msgstr "Die offenen Tausche von Code liessen sich hier nicht lesen. Die offenen Tausche auf der Seite AlphaBridge → Staging dieser Website prüfen, die jeden offenen Tausch mit dem Ort seiner alten Version und dem Rückweg nennt."
+
+#, php-format
+msgid "Whether a swap of plugins or themes is open is not known: %s Nothing counts as closed until it is read; where it stays so, ask the host to check the rights of the folder of the protected store."
+msgstr "Ob ein Tausch von Plugins oder Themes offen ist, ist nicht bekannt: %s Nichts gilt als geschlossen, bevor es gelesen ist; bleibt es so, den Hoster bitten, die Rechte des Ordners der geschützten Ablage zu prüfen."
+
+#, php-format
+msgid "%d mark of a swap does not read: whether its swap is open is not known. Ask the host to check the rights of the folder marks of the protected store."
+msgid_plural "%d marks of swaps do not read: whether their swaps are open is not known. Ask the host to check the rights of the folder marks of the protected store."
+msgstr[0] "%d Markierung eines Tauschs lässt sich nicht lesen: Ob ihr Tausch offen ist, ist nicht bekannt. Den Hoster bitten, die Rechte des Ordners marks der geschützten Ablage zu prüfen."
+msgstr[1] "%d Markierungen von Tauschen lassen sich nicht lesen: Ob ihre Tausche offen sind, ist nicht bekannt. Den Hoster bitten, die Rechte des Ordners marks der geschützten Ablage zu prüfen."
+
+msgid "None of the cases its instruction names is true of what is on the disk now: run no command of it. Use the way of this entry instead."
+msgstr "Keiner der Fälle, die seine Anleitung nennt, trifft auf das zu, was jetzt auf dem Datenträger liegt: keinen ihrer Befehle ausführen. Stattdessen den Weg dieses Eintrags nehmen."
+
+#, php-format
+msgid "Put the old state back by hand with its instruction %1$s: its first lines only read and check which of its commands fits, to run in a shell on the server; where none fits, run none and put the version of before back in wp-admin. This installation of AlphaBridge has no way back for code (its entrance is not loaded), so run %2$d is not put back through AlphaBridge."
+msgstr "Den alten Stand von Hand mit seiner Anleitung %1$s zurücklegen, in einer Shell auf dem Server: Die ersten Zeilen der Anleitung lesen nur und prüfen, welcher ihrer Befehle passt; wo keiner passt, keinen ausführen und die vorherige Version in wp-admin zurücklegen. Diese Installation von AlphaBridge hat keinen Rückweg für Code (sein Eingang ist nicht geladen); darum wird Lauf %2$d nicht über AlphaBridge zurückgelegt."
+
+#, php-format
+msgid "Put the old state back by hand with the instruction %1$s, in a shell on the server; the way back of run %2$d waits until a person confirms the key of the staging site again on the page AlphaBridge → Staging."
+msgstr "Den alten Stand von Hand mit der Anleitung %1$s zurücklegen, in einer Shell auf dem Server; der Rückweg von Lauf %2$d wartet, bis eine Person den Schlüssel der Staging-Website auf der Seite AlphaBridge → Staging erneut bestätigt."
+
+#, php-format
+msgid "Take the way back of run %1$d (wp_site_revert action=plan with run_id %1$d), or put the old state back by hand with the instruction %2$s, in a shell on the server."
+msgstr "Den Rückweg von Lauf %1$d nehmen (wp_site_revert action=plan mit run_id %1$d) oder den alten Stand von Hand mit der Anleitung %2$s zurücklegen, in einer Shell auf dem Server."
+
+msgid "Open swaps of plugins and themes"
+msgstr "Offene Tausche von Plugins und Themes"
+
+msgid "A run of the takeover began to swap each unit below and did not finish. This page only reads where its versions are now; it moves nothing."
+msgstr "Ein Lauf der Übernahme hat begonnen, jede Einheit unten zu tauschen, und ist nicht fertig geworden. Diese Seite liest nur, wo ihre Versionen jetzt liegen; sie verschiebt nichts."
+
+#, php-format
+msgid "Place of the backup: %s"
+msgstr "Platz der Sicherung: %s"
+
+#, php-format
+msgid "Instruction: %s"
+msgstr "Anleitung: %s"
+
+#, php-format
+msgid "Its instruction (WIEDERHERSTELLEN.txt in the folder marks of the protected store) does not read, so no command of it is named here. Check over SFTP where its versions are before moving anything: its target is %1$s, and the place of its other version in the protected store is %2$s (the backup of the old version, or the stage of a unit made new). The way back of run %3$d through AlphaBridge, where it goes, is the one the page AlphaBridge → Staging names with the run."
+msgstr "Seine Anleitung (WIEDERHERSTELLEN.txt im Ordner marks der geschützten Ablage) lässt sich nicht lesen; darum wird hier kein Befehl daraus genannt. Vor jedem Verschieben über SFTP prüfen, wo seine Versionen liegen: Sein Ziel ist %1$s, und der Platz seiner anderen Version in der geschützten Ablage ist %2$s (die Sicherung der alten Version oder die Bereitstellung einer neu angelegten Einheit). Der Rückweg von Lauf %3$d über AlphaBridge, wo er möglich ist, ist der, den die Seite AlphaBridge → Staging beim Lauf nennt."
+
+#, php-format
+msgid "The way back of run %1$d is confirmed and not closed, so it goes on as the run says: %2$s Where it cannot go on, put the old state back by hand with the instruction %3$s, in a shell on the server."
+msgstr "Der Rückweg von Lauf %1$d ist bestätigt und nicht abgeschlossen; darum geht er weiter, wie der Lauf sagt: %2$s Wo er nicht weitergehen kann, den alten Stand von Hand mit der Anleitung %3$s zurücklegen, in einer Shell auf dem Server."

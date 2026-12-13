@@ -134,95 +134,10 @@ return array(
 	'A file of this proposal could not be written into the protected store, so nothing of it is kept as done. Call wp_site_pairs with action=propose and this proposal_id again; if it keeps failing, check the protected store on the page AlphaBridge → Staging.',
 	"The objects of this site are read; its environment (plugins, themes, the theme that runs) is read as far as one call reaches (%d part so far).\0The objects of this site are read; its environment (plugins, themes, the theme that runs) is read as far as one call reaches (%d parts so far).",
 	'environment names the package_ids of the environment of the staging site this site took over completely (wp_site_export with purpose=env there, wp_site_import_chunk with purpose=env here), each once, at most %d, in the order of their series, and none of the packages of the inventory. Pass them to propose the pairs of plugins and themes as well, or leave environment out.',
-	// includes/class-protected-store.php (Z8b branch 3: trees, their place, the instruction of a mark)
-	'A request to the page Plugins at the same time can still deactivate the plugin after the swap; the next report shows it then.',
-	'A tree lies in the area stage or backups of the protected store. Use one of them.',
-	'A tree names the folder of its unit and its source by an absolute path without "." or ".." in it. Pass such a path.',
-	'A tree of one file is named as the file of its unit (the last part of its path in the site). Pass that name.',
-	'After the activation: as after the renames. Swap back and check it:',
-	'AlphaBridge MCP: how to put the old state back by hand, without WordPress',
-	'Backup (the old version): %1$s (device %2$d, inode %3$d, hash %4$s)',
-	'Before the first rename nothing was moved. Check that the target is the old version:',
-	'Run %1$d, step %2$d, begun %3$s UTC.',
-	'In a shell, run only the command of the section that the true case above names. The command contains checks; where it does not print OK, stop and ask before anything else is moved.',
-	'Stage (the new version): %1$s (device %2$d, inode %3$d, hash %4$s)',
-	'Target (the folder of the unit in the site): %s',
-	'The copy in the protected store could not be confirmed as what was read from the source before it: it differs, or it could not be read back whole. So the call does not take it and tried to remove it; whether all of it is gone was not checked. Check that nothing writes into the source right now; if it keeps happening, ask the host whether the disk of the store is slow or something else writes into its folder. Then put the tree anew. If part of the copy remains, use a new group (for a unit of wp_site_push, start a new run).',
-	'The folder %s of the protected store lies on another device (file system) than its folder tmp, or the device of one of them could not be read, so the file was not written: a rename between them would copy and delete instead of replacing it in one step. Ask the host to keep the folder of the store on one file system, then try again.',
-	'The folder or file for the tree could not be read whole (%s), so nothing of it went into the protected store. Check that it holds only plain files and folders (no link, no .git) and that nothing writes into it right now, then try again.',
-	'The hash is the one of the manifest of the unit as AlphaBridge reads it; in a shell the inode tells the right folder from another of the same name (ls -di shows it).',
-	'The new version is at the target, the old one in the backup. Swap back and check it:',
-	'The plugin %s was active when the swap began. Where it is inactive afterwards: Plugins → Activate in wp-admin by hand.',
-	'The protected store is in the uploads folder. On this access, the store could not confirm that the web server returns 403 or 404 for a PHP file beneath both stage and backups without running it. Try again. If PHP protection still cannot be confirmed, ask the host to verify that every request beneath the ab-mcp-store-… folder in uploads is denied, including requests for PHP files. On a later access, the store repeats the self-check when it is due. With the same store location and all guard files in place, the usual interval is 15 minutes after a failed store self-check and one day after a successful one. Once the PHP check passes, the store takes units that also meet its other requirements. Until then, update the plugin or theme by hand in wp-admin.',
-	'The protected store lies on another device (file system) than the folder %s, or the device of one of them could not be read, so nothing of this unit goes into the store: a rename between two devices copies and deletes instead of moving in one step. Ask the host to put the folder ab-mcp-store beside WordPress (or the uploads folder) on the file system of wp-content, then try again; until then, update the plugin or theme by hand in wp-admin.',
-	'The swap back stopped: the target holds the new version or is missing. Finish it and check it:',
-	'The target is missing; the old version lies whole in the backup. Put it back and check it:',
-	'The tree in the protected store could not be confirmed against the hash it was asked with: its manifest differs, or it could not be read whole (as when the time of the call runs out). So it is not given out. Try again; if it keeps failing, ask the host whether something else writes into the folder of the store or whether its disk is slow.',
-	'The tree is not in its group of the protected store: it was never put there, or its group was removed after its time. Use put_tree() to put it there again.',
-	'The unit holds a file that configures the web server or PHP (%s), and the protected store of this site lies in the uploads folder, where such a file could open its folder to the web; so it does not go into the store while the store lies there. Ask the person to update the plugin or theme by hand in wp-admin.',
-	'This group holds a tree or file of that name already, and a tree is never put over another. Use a new group for the tree.',
-	'Unit: %1$s %2$s',
-	// includes/class-protected-store.php (Z8b branch 3, Behebung 1: the instruction of a new unit (A3), the names of trees (B1), the texts of the store that reach an answer (B4))
-	'A file of the protected store is written only below its folder, by a plain path. Pass such a path.',
-	'A file of the source of the tree could not be read. Check its rights, then try again.',
-	'A folder of the source of the tree could not be read. Check its rights, then try again.',
-	'A folder of the tree could not be made in the protected store. Ask the host to check that the folder is writable and the disk has free space, then try again.',
-	'A mark of the protected store is named by the 32 hex characters put_mark() returned. Pass that id.',
-	'A temp file could not be made in the protected store. Ask the host to check that the folder is writable and the disk has free space, then try again.',
-	'A tree is named as the folder or file of its unit in the site: not empty, not "." or "..", of 255 bytes at most, without a slash, a backslash or a control character. Pass the name the unit has in the site.',
-	'A tree of the protected store is never changed: a file of a group or a tree in stage and backups is written once, and into a tree only while it is put there. Use put_tree() for a new tree instead.',
-	'After the activation: as after the renames. What the activation routine wrote stays; moving the files back does not take it back.',
-	'The closed mark did not read back as written. Ask the host whether something else writes into the folder of the protected store, then try again.',
-	'The folder tmp of the protected store is missing or is a link, so nothing is written there. Ask the host to check the folder of the store, then try again.',
-	'The mark could not be read: its folder or its file cannot be read, or the file is not a mark of this id and form. Whether the mark is open or closed is not known, and it was not closed now. Ask the host to check that the folder of the protected store and the files in it can be read, then try again. If the folder and file are readable and this message returns, ask the host to check that mark.json contains a mark with the expected ID and format.',
-	'The mark could not be written to the protected store. Ask the host to check that the folder is writable and the disk has free space, then try again.',
-	'The mark is not written: %s. Pass the fields as put_mark() names them.',
-	'The mark or its instruction did not read back as written, so the swap must not begin. Ask the host whether something else writes into the folder of the protected store, then try again.',
-	'The marks of the protected store could not be read. Ask the host to check the rights of the folder of the store, then try again.',
-	'The mode of a folder of the tree could not be set in the protected store. Ask the host to check the rights of the folder, then try again.',
-	'The new unit is in the site. Take it out again into its place in the store and check that the target is missing:',
-	'The protected store has the areas out, in, reports, backups and stage. Use one of them.',
-	'The request of the self-check failed. Call it again.',
-	'The source of the tree is gone. Check that nothing removes it right now, then try again.',
-	'The tree could not be written to the protected store. Ask the host to check that the folder is writable and the disk has free space, then try again.',
-	'The unit was not in the site before. Where the new version is at the target, it goes back into the store; check that the target is missing then:',
-	'The unit was not in the site before; nothing was moved yet. Check that the target is missing and the new version lies in the store:',
-	'The way back stopped. Where the new version is still at the target, it goes back into the store; check that the target is missing then:',
-	'There is a file of that name in the protected store already, and it is written once. Use another name for it.',
-	'There is no such mark in the protected store. Pass the id put_mark() returned.',
-	'active is a list of main files',
-	'each tree names its role (backup or stage, once each), its form, device and inode, a hash or none, and its place in stage or backups of the store',
-	'note is a text of 1000 bytes at most',
-	'op is a word of a-z and "_"',
-	'run_id and seq are whole numbers of 0 or more',
-	'target is the absolute path of the unit',
-	'trees names one or two trees',
-	'unit names its kind and its name',
-	// includes/class-store-budget.php (Z8b branch 3, Behebung 1, B2: bookings that cannot be read)
-	'The bookings of the protected store (the file bookings.json in its folder) could not be read, so no run books its space or gives it back, and nothing was written. Ask the host to check that file: its rights, or whether something else wrote into it; then try again.',
-	// includes/class-store-budget.php (Z8b branch 5b, part 1, A3–A6)
-	'The export quota check returned %1$d against this account’s current limit of %2$d: the number of this account’s open exports, or 0 for another package of an already counted series. A limit of 0 prevents even that package from being opened. An export counts until it is removed, normally a day after it was made, sooner in some cases; the packages of one series count as one export. Unless the limit is 0, try again later. If you have the package_id of an export this account made within the past day, try wp_site_export with that package_id. It can return the package without opening another export if the package is still stored, readable, unexpired and bound to this site’s current pairing. An administrator sets the number with the filter ab_mcp_store_max_exports; at 0, no export can be made.',
-	'The package quota check returned %1$d against this site’s current limit of %2$d: the number of packages that count toward the limit, or 0 for another export package of an already counted series. A limit of 0 prevents even that package from being opened. A package counts until it is removed or, for a package this site takes over, until it has arrived whole; the exports of one series count as one package. Packages are removed over time: normally a day after this site opened them, sooner in some cases, later while a run that is not closed still uses them. An incomplete import counts while it is open under the binding being counted. If this account began one over this connection and its manifest is still valid, finish that import with wp_site_import_chunk. An import begun by another account or connection must be finished by that account over that connection. If the package limit is 0, ask an administrator to raise ab_mcp_store_max_packages before retrying. If the limit is above 0, wait for room or ask an administrator to review the limit. An administrator sets the number with the filter ab_mcp_store_max_packages; at 0, this site opens no package.',
-	'This package needs %1$d bytes, and the packages this site keeps take %3$d bytes already, each counted with the size declared when it was opened, closed ones included; together that passes the limit of %2$d bytes. Packages are removed over time: normally a day after this site opened them, sooner in some cases, later while a run that is not closed still uses them; if this package alone fits the limit, try again later. For objects and media, make a new export with fewer refs on the site that makes the package, if there is more than one. For code, that export can also request fewer paths within the same plugin or theme. A package of the inventory or of the environment cannot be made smaller. The new package and the packages already stored must fit the byte limit together. An administrator sets the limit with the filter ab_mcp_store_max_bytes; at 0, this site takes no package.',
-	'No space was booked for this run: it needs %1$d bytes, other runs have booked %2$d, and %3$d must stay free, but the disk of the protected store has %4$d bytes free. No booking was written. Ask the host for more disk space, or wait until packages and reports this site keeps are removed. Once enough space is free, plan again with wp_site_push and action=plan. If the report or its packages expired or were removed while you waited, make a fresh report and take over the packages needed for its selection before planning.',
-	// includes/class-protected-store.php (Z8b branch 3, Behebung 2, A1: a run the table of the sidecar does not hold)
-	'The run of a group of the protected store is a whole number: 1 or more for the run it belongs to, or 0 for none, which only groups of out, in and reports may have; a group of backups or stage always belongs to its run. Nothing was written. Pass such a run_id.',
-	// includes/class-protected-store.php (Z8b branch 3, Behebung 4: an area that cannot be listed, a stock not read whole for a budget)
-	'The area %s of the protected store could not be listed, so none of its groups is read and nothing was changed. Ask the host to check the rights of the folder of the store, then try again.',
-	'The area %s of the protected store could not be read whole (it cannot be listed, or the sidecar of a group in it cannot be read), so what its groups hold is not known and nothing is counted against a budget or written. Ask the host to check the rights of the folder of the store and whether something else writes into it; the daily clean-up leaves such a group as it is.',
-	// includes/class-protected-store.php, includes/class-store-budget.php (Z8b branch 3, Behebung 4: a declared size that is no whole number, a limit of a filter not known)
-	'The bytes a group declares are a whole number of 0 or more. Pass them so, or none.',
-	'The limit of the filter %1$s is not a whole number of 0 or more, so it is not known and no package is opened. Check the code that hooks %1$s: it returns such a number.',
-	// includes/class-protected-store.php (Z8b branch 3, Behebung 4: the files of a group that cannot all be counted)
-	'The files the group holds in the protected store could not all be counted (its folder could not be listed, or the size of a file in it could not be read), so what it holds is not known and nothing was written. Ask the host to check the rights of the folder of the store, then try again.',
 	// includes/sync/class-sync-backup.php (Z8b branch 3, Behebung 4: a backup whose size is not known)
 	'The backup of this object cannot be written as JSON (a value in it is nested too deep or is no value JSON holds), so its size is not known and nothing is written for the object. Check the object in wp-admin; leave it out of the run if it keeps failing.',
-	// includes/class-protected-store.php (Z8b branch 3, Behebung 5b: the clock of the plugin gives no time for a new group)
-	'The clock of the plugin gives no time (a whole number of seconds), so no group of the protected store was made. Try again; if it keeps failing, check the code that sets the clock of AB_MCP_Sync_Run.',
 	// includes/sync/class-sync-run.php (Z8b branch 3, Behebung 4, B2/B3: a clock that gives no time)
 	'The clock of the takeover gives no time (a whole number of seconds), so nothing of the run was written. Try again; if it keeps failing, check the code that sets the clock of AB_MCP_Sync_Run.',
-	// includes/class-protected-store.php (Z8b branch 4, D4: a building folder that cannot be made)
-	'A building folder could not be made in the protected store. Ask the host to check that the folder is writable and the disk has free space, then try again.',
 	// includes/sync/class-sync-code-stage.php (Z8b branch 4: the stage of code, from_org(), from_packages(), complete() and its checks, php -l)
 	'A package is fetched only over https, with a limit of its size.',
 	'The package could not be fetched from wordpress.org (%s). Try again later; if it fails again, ask the host whether this server can reach downloads.wordpress.org over https.',
@@ -275,41 +190,14 @@ return array(
 	'accept names entries and select names a plugin, a theme or a file of the site, but this installation of AlphaBridge plans no run of the code (its planning of the code is not loaded, or it plans no files of the site), so nothing is released. Renew the licence or activate AlphaBridge Pro, then plan again.',
 	// includes/sync/class-sync-code-plan.php, includes/sync/class-sync-engine.php (Z8b branch 5, 1a-3: a pair not named in its form, a plan of a run that does not read back in its check)
 	'The plan of this run does not read back, so step %d is judged neither as a step of the code nor as an object, and nothing of it counts as taken over. Check the site as it is in wp-admin; where the run is still open, abort it (wp_site_push action=abort).',
-	// includes/class-protected-store.php (Z8b branch 5, K2: the entry of a group read by its id, AB_MCP_Protected_Store::entry()).
-	'The entry of the group could not be read whole in the protected store (its sidecar cannot be read, is not there, or is not of its form), so what the group is bound to is not known. Try again; if it keeps failing, ask the host to check the rights of the folder.',
-	// includes/class-protected-store.php (Z8b branch 5, K4d: a group that group() does not give, gone or there and not read, one text for both, AB_MCP_Protected_Store::no_group(); it replaces the text of K4. K4e: without the sentence on what the call changed. K4f: without the periods groups are kept).
-	'The group could not be read in the protected store, and the store does not tell which of these is why. It is not there: it was never opened here (a group belongs to the area it was opened in), or it was removed. Or it is still there, but its entry (its sidecar) is missing, is no plain file, cannot be read, is not of its form or names another group, or its folder is missing or cannot be reached. Where it is gone, open a new one with open(). Where it should still be there, try again; if it keeps failing, ask the host to check the folder of the protected store and the rights on it.',
-	// includes/class-protected-store.php (Z8b branch 5, K4f and K4g: a file not found or not inspected in its group, AB_MCP_Protected_Store::get(); one text for every area, with no cause claimed as the only one and the way of each case; it replaces the text of K4f).
-	'The file was not found in its group of the protected store, or it could not be inspected there; the store does not tell which. Where it belongs to a package or a report whose source is still there, make that anew. A backup of what a run already replaced cannot be made anew: check the object in wp-admin, or ask the host whether a backup of the site holds it. Where the file should still be there, ask the host to check the folder of the protected store and the rights on it.',
-	// includes/lifecycle/class-change-lock.php (Z8b branch 5, part 2a, the lead after the Codex round on the order of the Behebung: the lock for changes held, its holders as examples, no change and nothing running claimed; it replaces the text with the swap among the changes).
-	'Not started: AlphaBridge\'s lock for changes of the code this site runs is held, and who holds it cannot be told here. Every change through AlphaBridge that takes this lock waits for it, so that the way back of one cannot undo the other. It is taken, for example, by an activation, an update, a deploy, a swap of a plugin or theme from the staging site, a PHP file or snippet written or undone, a call of wp_site_push on its run (a step, an abort, a reading of its state) and the closing of a journal of the site address; a request that ended early can have left it behind. Nothing was changed; call again in a few minutes. Once its time is %d minutes old, the next call takes it over.',
-	'Its time was written at %s UTC.',
-	// includes/lifecycle/class-change-lock.php (Z8b branch 5, the lock for changes, part 2a: a read or write of the lock's row the database refused in claim(), AB_MCP_Change_Lock::failed()).
-	'Not started: the database refused a read or write of AlphaBridge\'s lock for changes of the code this site runs, so whether another request holds it could not be told. Nothing of the site was changed; call again in a moment. If it keeps failing, the database error log names the cause.',
-	'The row this call wrote for the lock could not be removed either; it holds the lock until it is taken over at %s UTC.',
-	// includes/lifecycle/class-change-lock.php (Z8b branch 5, K1a, B1 A15: no row read again, AB_MCP_Change_Lock::held_elsewhere()).
-	'Not started: AlphaBridge\'s lock for changes of the code this site runs could not be taken for this call, and no row of another request holds it now. Nothing of the site was changed; call again in a moment.',
 	// includes/sync/class-sync-deadline.php (Z8b branch 5, R12 part 1: the deadline of the readings of a swap; its end, its clock unknown, a deadline that is none).
 	'The time this call had for its reading ran out before the reading was done, so the reading stopped before its next step and what it read is not used. Call again; where it keeps failing, ask the host for a longer time limit of PHP (max_execution_time).',
 	'The time of this call could not be measured during its reading, so the reading stopped before its next step and what it read is not used. Call again.',
 	'The time limit this reading was given is not a time (a finite number of seconds), so nothing was read. This is a fault of the code that asked for the reading, not of the site: call again, and where it keeps failing, update AlphaBridge MCP or report it to its makers.',
-	// includes/class-protected-store.php (Z8b branch 5, R12 part 1: a reader under a deadline in a request that has not decided the store).
-	'Where the protected store is was not decided yet in this request, and this reading has a time limit, so it does not decide it now (its check can take longer than the time left) and reads nothing of the store. Call again; where it keeps failing, report it to the makers of AlphaBridge MCP: the caller decides the store before such a reading.',
 	// includes/sync/class-sync-code-swap.php and includes/class-protected-store.php (Z8b branch 5, the Behebung of part D1 after the Codex round on 2b28314: the rights of the site, the state of the mark and of the backup in an unclear end, OPcache in the way by hand; round 2: the reservation of the place gone, the backup proved only by in_backup()).
 	'Then clear OPcache of this site, or have PHP restarted (at the host: PHP-FPM or the web server): where PHP does not check its files for changes (opcache.validate_timestamps=0), it can still run the code it read before.',
-	// includes/class-protected-store.php and includes/sync/class-sync-code-swap.php (Z8b branch 5, the Behebung of Codex D3: what the answer says after a fault).
-	'The target is taken by another entry; the old version lies whole in the backup. Only after that entry is moved away, put the old version back and check it:',
 	// includes/sync/class-sync-code-swap.php and includes/class-protected-store.php (Z8b branch 5, option B after the stop «what the answer says of the state after a failure», Thomas 16.11.2026: the answer says of the disk only what close() proved in the call. The end between the renames as what the call did (1 text for the 2 that named the unit not at its place, one of them with another entry at the target); the short answer of an unclear end in five lines (for the 3 ends that named a state of the mark and the one with the backup not proved); the one end with both versions proved and the commands; the end not recorded with the status of the run (1 for 1); two lines at the beginning of the instruction of a mark, which tell the section that fits).
 	'First see which command fits. The next line only reads: for the target and for each place of the store named below it shows the inode of what is there (the first number of its line), or says that nothing is there:',
-	// includes/class-protected-store.php and includes/sync/class-sync-code-swap.php (Z8b branch 5, option B, the Behebung of Codex on 3014d8b: the first lines of the instruction send only a sure state to a section; a mark not read in the words of the swap).
-	'Then take the case below that is true of what it showed, and run the command of the section it names. An entry is the old version where it has the inode named below for the backup, the new version where it has the inode named below for the stage, and another entry where it has neither.',
-	'The old version is at the target: section [%s]. Its command only checks.',
-	'Nothing is at the target, and the old version is at the place of the backup: section [%s].',
-	'Another entry is at the target, and the old version is at the place of the backup: section [%s].',
-	'The new version is at the target, the old version is at the place of the backup, and nothing is at the place of the stage: section [%s].',
-	'Nothing is at the target, and the new version is at the place of the stage: section [%s]. Its command only checks.',
-	'The new version is at the target, and nothing is at the place of the stage: section [%s].',
-	'Where none of them is true (another inode, or none, where a case names a version; or an entry where a case says that nothing is there), run no command of this file. Stop, and take the way back of the run as soon as the site answers again: wp_site_revert action=plan with run_id %d; where it refuses it (it says why), put the version of before back in wp-admin by hand.',
 	// includes/sync/class-sync-code-swap.php and includes/sync/class-sync-revert.php (Z8b branch 5, the Behebung after the skeptic E1 of part E: the way of the other steps only where a plan takes steps (B3), and a run of the code whose record does not read back, fail closed at the one entrance (B4)).
 	'To plan the way back of the other steps that wrote, pass steps without %d.',
 	// includes/sync/class-sync-run.php (Z8b branch 5, the reader of the way back in the review before H: a run and a step whose record does not read back, refused at the one reader AB_MCP_Sync_Run::wrote(); the run replaces the text of B4 one for one, the step the translated text of a journal of a write step that does not read back, which left the language files).
@@ -362,8 +250,6 @@ return array(
 	// includes/sync/class-sync-revert.php and class-sync-push.php (R3 of text/olw-wege-texte: a run of the code with nothing to take back, the abort of a way back of its own names the run that wrote).
 	'No step of run %d swapped a plugin or theme, so it has nothing to take back.',
 	'wp_site_revert action=plan with run_id %d, the run that wrote, plans the way back of its steps not yet taken back.',
-	// includes/class-transfer.php (R3 round 2 of text/olw-wege-texte: a plain close of a way back of its own names no period).
-	'The backups for its way back belong to the run that wrote: this close sets no period for them.',
 	// includes/sync/class-sync-push.php and class-sync-revert.php (part F1 of Z8b branch 6: the choice of the uninstall routine, T6-F1-3; accept of the way back read strictly, VB-4).
 	'uninstall is a list of entry numbers of the report: of those in accept, the plugins removed from this site whose uninstall routine the person chooses to run.',
 	'Entry %d is in uninstall but not in accept: the uninstall routine of a plugin runs only where its removal is released as well, by its number in accept.',
@@ -423,21 +309,4 @@ return array(
 	'Not written (media:changed): the file %s of this site changed since the step read it, so it keeps its bytes and no further file of the attachment is replaced. Make a new report (wp_site_diff) and plan again.',
 	'Not written: the new version of the file %s could not be laid beside it, checked and moved into its place, so it keeps its bytes and no further file of the attachment is replaced. Check that the folder of the file in the uploads is writable (SFTP), then plan again.',
 	'Not written (media:no_backup): the old version of the file %1$s could not be put into the protected store (%2$s), so no file of the attachment was replaced. Check the protected store on the page AlphaBridge → Staging, then plan again.',
-	// includes/class-protected-store.php, includes/class-transfer.php (Z8b branch 10, P1: the store as recorded, its open marks read only, and the open swaps of code in wp_staging_status)
-	'The folder of the protected store recorded for this site is not there, cannot be read, or is not this installation\'s, so its marks were not read. Ask the host to check that the folder and its file owner.json can be read; the page AlphaBridge → Staging checks the store anew.',
-	'The open swaps of code could not be read here. Check them on the page AlphaBridge → Staging of this site, which names each open swap with where its old version is and the way back.',
-	// includes/class-transfer.php, includes/class-transfer-view.php (Z8b branch 10, P4: Free names the open swaps itself where no entrance is here, in wp_staging_status and on the page «Staging»)
-	'Whether a swap of plugins or themes is open is not known: %s Nothing counts as closed until it is read; where it stays so, ask the host to check the rights of the folder of the protected store.',
-	"%d mark of a swap does not read: whether its swap is open is not known. Ask the host to check the rights of the folder marks of the protected store.\0%d marks of swaps do not read: whether their swaps are open is not known. Ask the host to check the rights of the folder marks of the protected store.",
-	'None of the cases its instruction names is true of what is on the disk now: run no command of it. Use the way of this entry instead.',
-	'Put the old state back by hand with its instruction %1$s: its first lines only read and check which of its commands fits, to run in a shell on the server; where none fits, run none and put the version of before back in wp-admin. This installation of AlphaBridge has no way back for code (its entrance is not loaded), so run %2$d is not put back through AlphaBridge.',
-	'Put the old state back by hand with the instruction %1$s, in a shell on the server; the way back of run %2$d waits until a person confirms the key of the staging site again on the page AlphaBridge → Staging.',
-	'Take the way back of run %1$d (wp_site_revert action=plan with run_id %1$d), or put the old state back by hand with the instruction %2$s, in a shell on the server.',
-	'Open swaps of plugins and themes',
-	'A run of the takeover began to swap each unit below and did not finish. This page only reads where its versions are now; it moves nothing.',
-	'Place of the backup: %s',
-	'Instruction: %s',
-	// includes/class-transfer.php (the fix after the Codex round at the end of Z8b branch 10: the way of an open swap whose instruction does not read, and of one whose way back is confirmed and not closed)
-	'Its instruction (WIEDERHERSTELLEN.txt in the folder marks of the protected store) does not read, so no command of it is named here. Check over SFTP where its versions are before moving anything: its target is %1$s, and the place of its other version in the protected store is %2$s (the backup of the old version, or the stage of a unit made new). The way back of run %3$d through AlphaBridge, where it goes, is the one the page AlphaBridge → Staging names with the run.',
-	'The way back of run %1$d is confirmed and not closed, so it goes on as the run says: %2$s Where it cannot go on, put the old state back by hand with the instruction %3$s, in a shell on the server.',
 );
