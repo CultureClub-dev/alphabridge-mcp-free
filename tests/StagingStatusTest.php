@@ -2006,9 +2006,10 @@ final class StagingStatusTest extends TestCase {
 	/**
 	 * T10-P1-1 (1). Prüft: ohne Eingang nennt transfer von wp_staging_status unter store den
 	 *         verzeichneten Ort, die Prüfzeit, ob der Nachweis noch gilt, und code (in den Uploads
-	 *         mit gescheiterter PHP-Prüfung false), kein code; alles Übrige wie status(); die Naht
-	 *         der Ablage zählt keinen schreibenden Aufruf und keinen Abruf, die Datenbank nur
-	 *         SELECT (und SHOW), keine Option wird geschrieben.
+	 *         mit gescheiterter PHP-Prüfung false), unter code die eigene Lesung von Free (P4: der
+	 *         Ordner fehlt, also unknown mit dem Satz der Ablage; ohne ID no_store); alles Übrige
+	 *         wie status(); die Naht der Ablage zählt keinen schreibenden Aufruf und keinen Abruf,
+	 *         die Datenbank nur SELECT (und SHOW), keine Option wird geschrieben.
 	 * Sonst: das Werkzeug, das vor jeder Änderung gerufen wird, legte beim Nachsehen ID, Ordner
 	 *        und Prüfdateien an oder riefe sie ab, oder ein Fehler im Zusatz nähme es mit.
 	 */
@@ -2030,16 +2031,30 @@ final class StagingStatusTest extends TestCase {
 				$transfer['store'] ?? null,
 				'The store as its record holds it.'
 			);
-			self::assertArrayNotHasKey( 'code', $transfer, 'No entrance, no code.' );
+			self::assertSame( array( 'state', 'message' ), array_keys( $transfer['code'] ?? array() ), 'No entrance: Free reads itself.' );
+			self::assertSame( 'unknown', $transfer['code']['state'] );
+			self::assertStringStartsWith( 'Whether a swap of plugins or themes is open is not known: The folder of the protected store recorded for this site is not there,', $transfer['code']['message'], 'The folder is not there: unknown with the sentence of the store.' );
 			$status = \AB_MCP_Transfer::status();
-			unset( $transfer['store'] );
+			unset( $transfer['store'], $transfer['code'] );
 			self::assertSame( $status, $transfer, 'Everything else as status() gives it.' );
 			self::assertSame( array(), array_values( array_intersect( $seam->calls, self::STORE_WRITES ) ), 'Not one write or request through the seam of the store.' );
 			self::assertSame( array(), array_values( preg_grep( '/^\s*(SELECT|SHOW)\s/i', $db->queries, PREG_GREP_INVERT ) ), 'The database only read.' );
 			self::assertSame( array( $writes, $options ), array( $GLOBALS['ab_test_writes'], $GLOBALS['ab_test_options'] ), 'No option written.' );
 			$db->rows = array();
 			\AB_MCP_Protected_Store::forget();
-			self::assertSame( array( false, null ), array( AB_MCP_Tools_Staging::staging_status( array() )['transfer']['store']['recorded'], $db->rows[ \AB_MCP_Protected_Store::OPTION_ID ] ?? null ), 'No id: nothing recorded, and no id made.' );
+			$transfer = AB_MCP_Tools_Staging::staging_status( array() )['transfer'];
+			self::assertSame( array( false, null ), array( $transfer['store']['recorded'], $db->rows[ \AB_MCP_Protected_Store::OPTION_ID ] ?? null ), 'No id: nothing recorded, and no id made.' );
+			self::assertSame(
+				array(
+					'state'      => 'no_store',
+					'open'       => array(),
+					'unreadable' => 0,
+				),
+				$transfer['code'],
+				'No id: no_store.'
+			);
+			self::assertSame( array(), array_values( array_intersect( $seam->calls, self::STORE_WRITES ) ), 'Not one write or request through the seam of the store, also without an id.' );
+			self::assertSame( array(), array_values( preg_grep( '/^\s*(SELECT|SHOW)\s/i', $db->queries, PREG_GREP_INVERT ) ), 'The database only read, also without an id.' );
 		} finally {
 			self::leave_store();
 		}
@@ -2074,7 +2089,7 @@ final class StagingStatusTest extends TestCase {
 			$with = AB_MCP_Tools_Staging::staging_status( array() )['transfer'];
 			self::assertSame( $answer, $with['code'] ?? null, 'The answer of the entrance under code.' );
 			self::assertSame( $without['next'], $with['next'], 'next word for word as without it.' );
-			unset( $with['code'] );
+			unset( $without['code'], $with['code'] );
 			self::assertSame( $without, $with, 'The rest as without it.' );
 		} finally {
 			self::leave_store();
@@ -2119,7 +2134,7 @@ final class StagingStatusTest extends TestCase {
 			self::assertSame( array( 'state', 'message' ), array_keys( $with['code'] ?? array() ) );
 			self::assertSame( 'unknown', $with['code']['state'] );
 			self::assertStringContainsString( 'AlphaBridge → Staging', $with['code']['message'], 'The sentence names the way.' );
-			unset( $with['code'] );
+			unset( $without['code'], $with['code'] );
 			self::assertSame( $without, $with, 'The rest stands.' );
 		} finally {
 			self::leave_store();
@@ -2128,7 +2143,8 @@ final class StagingStatusTest extends TestCase {
 
 	/**
 	 * T10-P1-1 (4). Prüft: status() (die Seite, AJAX über report()) und view() rufen den Eingang
-	 *         nie (Zähler 0); auf der Seite des Staging-Systems hängt das Werkzeug nichts an.
+	 *         nie (Zähler 0), und mit besetztem Eingang ist swaps_shown() null (P4: kein Block von
+	 *         Free); auf der Seite des Staging-Systems hängt das Werkzeug nichts an.
 	 * Sonst: der Zusatz änderte die Seite «Staging» oder ihre AJAX-Antwort.
 	 */
 	public function testT10P1ThePageAndItsAjaxNeverCallTheEntrance(): void {
@@ -2139,7 +2155,8 @@ final class StagingStatusTest extends TestCase {
 			\AB_MCP_Transfer::status();
 			AB_MCP_Staging::report( false );
 			\AB_MCP_Transfer::view();
-			self::assertSame( 0, StagingStatusCodeEntrance::$calls, 'Neither status(), report() nor view() calls it.' );
+			self::assertNull( \AB_MCP_Transfer::swaps_shown(), 'With the entrance here Free shows no block.' );
+			self::assertSame( 0, StagingStatusCodeEntrance::$calls, 'Neither status(), report(), view() nor swaps_shown() calls it.' );
 			self::assertArrayNotHasKey( 'store', AB_MCP_Staging::report( false )['transfer'], 'report() as before.' );
 			$GLOBALS['ab_test_home'] = 'https://staging.example.com';
 			self::confirm( 'staging', 'https://example.com' );

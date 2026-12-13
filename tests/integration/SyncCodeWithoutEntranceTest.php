@@ -24,6 +24,10 @@
  * - (k) T8.1-14: without the entrance of the planning, accept of a plugin
  *   chosen in select is refused with the planning of the code that is not
  *   here as its reason (h to k: confirmation of Codex round 8.1, B1, B3).
+ * - (l) T10-P4-1 (Z8b branch 10, P4): with no entrance of the open swaps,
+ *   wp_staging_status and the block of the page «Staging» name each open
+ *   swap Free reads itself, where its versions are and the way by hand, and
+ *   read only.
  *
  * After each case both places hold again what they held before it (C2).
  *
@@ -1246,6 +1250,115 @@ final class SyncCodeWithoutEntranceTest extends TestCase {
 		);
 		self::assertIsArray( $begun, is_wp_error( $begun ) ? $begun->get_error_message() : '' );
 		return $begun;
+	}
+
+	/* ------------- Z8b branch 10, P4: Free names the open swaps itself (decision 5b) */
+
+	/** What the tool and the block leave as it is: every option ab_mcp% and active_plugins, the store and the target. */
+	private static function kept( string $store, string $target ): array {
+		global $wpdb;
+		clearstatcache();
+		return array(
+			$wpdb->get_results( "SELECT option_name, option_value FROM {$wpdb->options} WHERE option_name LIKE 'ab\\_mcp%' OR option_name = 'active_plugins' ORDER BY option_name", ARRAY_A ),
+			self::snap( $store ),
+			self::snap( $target ),
+		);
+	}
+
+	/** transfer.code of wp_staging_status and the block of the page, measured around the two alone (T10-P4-1). */
+	private static function read_only( array $one ): array {
+		$store  = dirname( (string) $one['mark']['mark'], 3 );
+		$before = self::kept( $store, $one['target'] );
+		$tool   = AB_MCP_Tools_Staging::staging_status( array() )['transfer'];
+		$html   = AB_MCP_Transfer_View::swaps_html( AB_MCP_Transfer::swaps_shown() );
+		self::assertSame( $before, self::kept( $store, $one['target'] ), 'Tool and block leave every option ab_mcp% and active_plugins, the store and the target as they were.' );
+		self::assertSame( AB_MCP_Transfer::status()['next'], $tool['next'], 'transfer.next word for word as status() gives it.' );
+		self::assertDoesNotMatchRegularExpression( '/<(form|button|input|select|textarea)\b/i', $html, 'No form, no button.' );
+		return array( $tool['code'], $html );
+	}
+
+	/** The block names what the tool names. */
+	private static function shown_as( string $html, array $code ): void {
+		self::assertStringContainsString( '<div class="ab-staging ab-staging-transfer__swaps">', $html, 'The block shows.' );
+		foreach ( $code['open'] as $swap ) {
+			$lines = array(
+				sprintf( 'Unit: %1$s %2$s', $swap['kind'], $swap['ref'] ),
+				sprintf( 'Run %1$d, step %2$d, begun %3$s UTC.', $swap['run_id'], $swap['seq'], gmdate( 'Y-m-d H:i:s', $swap['begun'] ) ),
+				$swap['says'],
+				'Target (the folder of the unit in the site): ' . $swap['target'],
+				'Place of the backup: ' . ( $swap['old'] ?? $swap['old_planned'] ),
+				'Instruction: ' . $swap['guide'],
+				$swap['way'],
+			);
+			foreach ( $lines as $line ) {
+				self::assertStringContainsString( esc_html( $line ), $html );
+			}
+		}
+		if ( isset( $code['message'] ) ) {
+			self::assertStringContainsString( esc_html( $code['message'] ), $html );
+		}
+	}
+
+	/**
+	 * T10-P4-1 (Z8b branch 10, P4; Thomas' decision 5b).
+	 * Prüft: kein Eingang besetzt, vier Zustände. (D) Tausch gelungen, Marke geschlossen:
+	 *        transfer.code read, open leer, kein Block. (A) Marke offen, nichts bewegt: read mit
+	 *        einem Eintrag (Einheit, Lauf, Schritt, Ziel, section vor-den-umbenennungen,
+	 *        old_planned und kein old, guide liegt dort, says wortgleich mit der Zeile dieses Falls
+	 *        in der Datei, way mit dem Pfad der Datei und ohne wp_site_revert); (B) danach das Ziel
+	 *        an den Ort der Ablage umbenannt: zwischen-den-umbenennungen, old (dort liegt sie); (C)
+	 *        mark.json gekürzt: unreadable 1 und der Satz dazu, nie eine leere Antwort. In (A) bis
+	 *        (C) nennt der Block dieselben Werte wie das Werkzeug; in jedem Zustand lassen Werkzeug
+	 *        und Block jede Option ab_mcp%, active_plugins, die Ablage und das Ziel, wie sie waren,
+	 *        und transfer.next ist wortgleich mit status().
+	 * Sonst: nach dem Entfernen von Pro findet der Kunde seine alte Fassung nicht, Free nennt einen
+	 *        Ort, an dem nichts liegt, sagt «nichts offen», wo nur nicht gelesen wurde, oder das
+	 *        Nachsehen schreibt.
+	 */
+	public function testT10P4WithoutAnEntranceFreeNamesEachOpenSwapInTheToolAndOnThePage(): void {
+		self::assertNull( ( new ReflectionProperty( AB_MCP_Transfer::class, 'entrance' ) )->getValue(), 'No entrance is here.' );
+		// (D) A swap done: its mark closed.
+		$done                = self::forward( true );
+		list( $code, $html ) = self::read_only( $done );
+		self::assertSame( array( 'read', array(), 0 ), array( $code['state'], $code['open'], $code['unreadable'] ), 'A swap done: nothing open.' );
+		self::assertSame( '', $html, 'No block.' );
+		self::assertTrue( AB_MCP_Sync_Run::set_state( $done['run'], 'open', 'closed_done', true ) );
+		// (A) The mark open, nothing moved.
+		$one                 = self::forward( false );
+		list( $code, $html ) = self::read_only( $one );
+		self::assertSame( array( 'read', 0 ), array( $code['state'], $code['unreadable'] ), (string) wp_json_encode( $code ) );
+		self::assertCount( 1, $code['open'] );
+		$entry = $code['open'][0];
+		self::assertSame( array( 'plugin', self::UNIT, 'swap', $one['run'], 1, $one['target'], 'vor-den-umbenennungen' ), array( $entry['kind'], $entry['ref'], $entry['op'], $entry['run_id'], $entry['seq'], $entry['target'], $entry['section'] ) );
+		self::assertGreaterThan( 0, $entry['begun'], 'When the swap began.' );
+		self::assertArrayNotHasKey( 'old', $entry, 'Nothing named as lying in the backup.' );
+		self::assertSame( $one['place'], $entry['old_planned'] );
+		self::assertSame( array(), self::snap( $entry['old_planned'] ), 'Its place in the backup is only planned: nothing lies there.' );
+		self::assertSame( $one['old'], self::snap( $one['target'] ), 'The old version at the target.' );
+		self::assertSame( $one['mark']['guide'], $entry['guide'] );
+		self::assertFileExists( $entry['guide'], 'The instruction lies where the entry names it.' );
+		self::assertStringContainsString( 'section [vor-den-umbenennungen]', $entry['says'] );
+		self::assertContains( '- ' . $entry['says'], explode( "\n", (string) file_get_contents( $entry['guide'] ) ), 'says word for word the line of this case in the instruction.' );
+		self::assertStringContainsString( $entry['guide'], $entry['way'], 'The way names the instruction.' );
+		self::assertStringNotContainsString( 'wp_site_revert', $entry['way'], 'No way back through AlphaBridge without its entrance.' );
+		self::shown_as( $html, $code );
+		// (B) The target renamed to the place of the backup.
+		self::assertTrue( rename( $one['target'], $one['place'] ) );
+		list( $code, $html ) = self::read_only( $one );
+		$entry               = $code['open'][0];
+		self::assertSame( array( 'read', 0, 'zwischen-den-umbenennungen' ), array( $code['state'], $code['unreadable'], $entry['section'] ) );
+		self::assertArrayNotHasKey( 'old_planned', $entry );
+		self::assertSame( $one['place'], $entry['old'] );
+		self::assertSame( $one['old'], self::snap( $entry['old'] ), 'The old version lies where old names it.' );
+		self::assertContains( '- ' . $entry['says'], explode( "\n", (string) file_get_contents( $entry['guide'] ) ), 'says word for word the line of this case.' );
+		self::shown_as( $html, $code );
+		// (C) The file of the mark cut short.
+		$file = (string) $one['mark']['mark'];
+		self::assertNotFalse( file_put_contents( $file, substr( (string) file_get_contents( $file ), 0, 20 ) ) );
+		list( $code, $html ) = self::read_only( $one );
+		self::assertSame( array( 'read', array(), 1 ), array( $code['state'], $code['open'], $code['unreadable'] ), 'The mark that does not read is counted, never nothing open.' );
+		self::assertSame( '1 mark of a swap does not read: whether its swap is open is not known. Ask the host to check the rights of the folder marks of the protected store.', $code['message'] ?? null );
+		self::shown_as( $html, $code );
 	}
 }
 

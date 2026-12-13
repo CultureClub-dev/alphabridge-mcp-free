@@ -2847,9 +2847,10 @@ final class AB_MCP_Protected_Store {
 	 * is older than a day. Reads only (lstat, scandir, the files of the
 	 * marks). Each open mark with its fields, the absolute places of the old
 	 * version (old: the tree of the backup), of the new one (new: the tree of
-	 * the stage) and of its instruction (guide), and case: the section of the
+	 * the stage) and of its instruction (guide), case: the section of the
 	 * instruction that the state on the disk is surely the one of
-	 * (mark_case()), or null.
+	 * (mark_case()), or null, and says: the case of the head of the
+	 * instruction that names it (head_cases()), or null.
 	 *
 	 * @return array{recorded:bool,open:array[],unreadable:string[]}|WP_Error
 	 *         recorded false, nothing open, where no place is recorded; a
@@ -2910,7 +2911,9 @@ final class AB_MCP_Protected_Store {
 	}
 
 	/**
-	 * An open mark with its places: old, new and guide absolute, and case.
+	 * An open mark with its places: old, new and guide absolute, case, and
+	 * says: the case of the head of its instruction that names that section,
+	 * in the language of the site now (head_cases()), null where case is null.
 	 *
 	 * @param string $root Folder of the store.
 	 * @param array  $mark The mark as read_mark() reads it.
@@ -2928,6 +2931,7 @@ final class AB_MCP_Protected_Store {
 		$mark['new']   = null === $trees['stage'] ? null : $root . '/' . $trees['stage']['path'];
 		$mark['guide'] = $root . '/' . self::MARKS . '/' . $mark['mid'] . '/' . self::GUIDE_FILE;
 		$mark['case']  = self::mark_case( (string) $mark['target'], $root, $trees['backup'], $trees['stage'] );
+		$mark['says']  = null === $mark['case'] ? null : self::head_cases( $trees['backup'], $trees['stage'] )[ $mark['case'] ];
 		return $mark;
 	}
 
@@ -3248,30 +3252,51 @@ final class AB_MCP_Protected_Store {
 		// finding 2: «the first section that fits» led a reader with another
 		// entry at the place of the backup to a command that moved it).
 		$lines[] = __( 'Then take the case below that is true of what it showed, and run the command of the section it names. An entry is the old version where it has the inode named below for the backup, the new version where it has the inode named below for the stage, and another entry where it has neither.', 'alphabridge-mcp' );
-		$cases   = array();
-		if ( null !== $old ) {
-			/* translators: %s: the name of a section of this file (not translated). */
-			$cases[] = sprintf( __( 'The old version is at the target: section [%s]. Its command only checks.', 'alphabridge-mcp' ), 'vor-den-umbenennungen' );
-			/* translators: %s: the name of a section of this file (not translated). */
-			$cases[] = sprintf( __( 'Nothing is at the target, and the old version is at the place of the backup: section [%s].', 'alphabridge-mcp' ), 'zwischen-den-umbenennungen' );
-			/* translators: %s: the name of a section of this file (not translated). */
-			$cases[] = sprintf( __( 'Another entry is at the target, and the old version is at the place of the backup: section [%s].', 'alphabridge-mcp' ), 'zwischen-den-umbenennungen-ziel-belegt' );
-			if ( null !== $new ) {
-				/* translators: %s: the name of a section of this file (not translated). */
-				$cases[] = sprintf( __( 'The new version is at the target, the old version is at the place of the backup, and nothing is at the place of the stage: section [%s].', 'alphabridge-mcp' ), 'nach-den-umbenennungen' );
-			}
-		} elseif ( null !== $new ) {
-			/* translators: %s: the name of a section of this file (not translated). */
-			$cases[] = sprintf( __( 'Nothing is at the target, and the new version is at the place of the stage: section [%s]. Its command only checks.', 'alphabridge-mcp' ), 'vor-den-umbenennungen' );
-			/* translators: %s: the name of a section of this file (not translated). */
-			$cases[] = sprintf( __( 'The new version is at the target, and nothing is at the place of the stage: section [%s].', 'alphabridge-mcp' ), 'nach-den-umbenennungen' );
-		}
-		foreach ( $cases as $case ) {
+		foreach ( self::head_cases( $old, $new ) as $case ) {
 			$lines[] = '- ' . $case;
 		}
 		/* translators: %d: run number. */
 		$lines[] = sprintf( __( 'Where none of them is true (another inode, or none, where a case names a version; or an entry where a case says that nothing is there), run no command of this file. Stop, and take the way back of the run as soon as the site answers again: wp_site_revert action=plan with run_id %d; where it refuses it (it says why), put the version of before back in wp-admin by hand.', 'alphabridge-mcp' ), (int) $run );
 		return $lines;
+	}
+
+	/**
+	 * The cases of the head of the instruction of a mark (guide_head()), each
+	 * by the section it names: the one wording of where the versions of a
+	 * swap are, which the instruction and the open marks as read
+	 * (mark_places(), says) both take (Z8b branch 10, P4).
+	 *
+	 * @param array|null $old The tree of the backup, null where none.
+	 * @param array|null $new The tree of the stage, null where none.
+	 * @return array<string,string> Section => its case, in the order of the instruction.
+	 */
+	private static function head_cases( $old, $new ) {
+		$cases = array();
+		if ( null !== $old ) {
+			$cases = array(
+				/* translators: %s: the name of a section of this file (not translated). */
+				'vor-den-umbenennungen'                  => __( 'The old version is at the target: section [%s]. Its command only checks.', 'alphabridge-mcp' ),
+				/* translators: %s: the name of a section of this file (not translated). */
+				'zwischen-den-umbenennungen'             => __( 'Nothing is at the target, and the old version is at the place of the backup: section [%s].', 'alphabridge-mcp' ),
+				/* translators: %s: the name of a section of this file (not translated). */
+				'zwischen-den-umbenennungen-ziel-belegt' => __( 'Another entry is at the target, and the old version is at the place of the backup: section [%s].', 'alphabridge-mcp' ),
+			);
+			if ( null !== $new ) {
+				/* translators: %s: the name of a section of this file (not translated). */
+				$cases['nach-den-umbenennungen'] = __( 'The new version is at the target, the old version is at the place of the backup, and nothing is at the place of the stage: section [%s].', 'alphabridge-mcp' );
+			}
+		} elseif ( null !== $new ) {
+			$cases = array(
+				/* translators: %s: the name of a section of this file (not translated). */
+				'vor-den-umbenennungen'  => __( 'Nothing is at the target, and the new version is at the place of the stage: section [%s]. Its command only checks.', 'alphabridge-mcp' ),
+				/* translators: %s: the name of a section of this file (not translated). */
+				'nach-den-umbenennungen' => __( 'The new version is at the target, and nothing is at the place of the stage: section [%s].', 'alphabridge-mcp' ),
+			);
+		}
+		foreach ( $cases as $section => $case ) {
+			$cases[ $section ] = sprintf( $case, $section );
+		}
+		return $cases;
 	}
 
 	/**

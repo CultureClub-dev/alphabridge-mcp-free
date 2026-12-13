@@ -245,6 +245,51 @@ final class AB_MCP_Transfer_View {
 		return '<div class="notice notice-warning inline ab-staging-transfer__alert"><p>' . esc_html( $line ) . ' <a href="' . esc_url( self::url( array(), AB_MCP_Transfer::ANCHOR ) ) . '">' . esc_html__( 'Read its journal', 'alphabridge-mcp' ) . '</a></p></div>';
 	}
 
+	/**
+	 * The open swaps of plugins and themes Free reads itself
+	 * (AB_MCP_Transfer::swaps_shown(), Z8b branch 10, P4), below the section
+	 * «Takeover»: '' for null; else each open swap with its unit, run and
+	 * step, where its versions are (the case of the head of its instruction),
+	 * its target, the place of its backup, its instruction and the way, and
+	 * the sentence where the marks are not read or some do not read. Reads
+	 * only: no form, no button; no id, as the parts of the section «Takeover»
+	 * (every id stays on the page whatever the state, AB_MCP_Guidance::
+	 * STAGING_ANCHORS).
+	 *
+	 * @param array|null $swaps AB_MCP_Transfer::swaps_shown().
+	 * @return string
+	 */
+	public static function swaps_html( $swaps ) {
+		if ( ! is_array( $swaps ) ) {
+			return '';
+		}
+		$html  = '<div class="ab-staging ab-staging-transfer__swaps"><h3 class="ab-setting__title">' . esc_html__( 'Open swaps of plugins and themes', 'alphabridge-mcp' ) . '</h3>';
+		$html .= '<p class="ab-note">' . esc_html__( 'A run of the takeover began to swap each unit below and did not finish. This page only reads where its versions are now; it moves nothing.', 'alphabridge-mcp' ) . '</p>';
+		foreach ( $swaps['open'] ?? array() as $swap ) {
+			$lines = array(
+				/* translators: 1: kind of the unit (plugin, theme …), 2: its name. */
+				sprintf( __( 'Unit: %1$s %2$s', 'alphabridge-mcp' ), $swap['kind'], $swap['ref'] ),
+				/* translators: 1: run, 2: step, 3: the time it began (UTC). */
+				sprintf( __( 'Run %1$d, step %2$d, begun %3$s UTC.', 'alphabridge-mcp' ), $swap['run_id'], $swap['seq'], gmdate( 'Y-m-d H:i:s', $swap['begun'] ) ),
+				$swap['says'],
+				/* translators: %s: absolute path. */
+				sprintf( __( 'Target (the folder of the unit in the site): %s', 'alphabridge-mcp' ), $swap['target'] ),
+			);
+			if ( isset( $swap['old'] ) || isset( $swap['old_planned'] ) ) {
+				/* translators: %s: absolute path. */
+				$lines[] = sprintf( __( 'Place of the backup: %s', 'alphabridge-mcp' ), $swap['old'] ?? $swap['old_planned'] );
+			}
+			/* translators: %s: absolute path. */
+			$lines[] = sprintf( __( 'Instruction: %s', 'alphabridge-mcp' ), $swap['guide'] );
+			$lines[] = $swap['way'];
+			$html   .= '<ul class="ab-staging-transfer__swap"><li>' . implode( '</li><li>', array_map( 'esc_html', $lines ) ) . '</li></ul>';
+		}
+		if ( isset( $swaps['message'] ) ) {
+			$html .= '<p class="ab-direct__status">' . esc_html( $swaps['message'] ) . '</p>';
+		}
+		return $html . '</div>';
+	}
+
 	/* ---------------------------------------------------------- the parts */
 
 	/**

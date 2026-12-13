@@ -33,6 +33,14 @@
  * action=discard). A form carries the state the page showed (the state a
  * token binds for the tool), and nothing is done where it changed since.
  *
+ * THE OPEN SWAPS OF PLUGINS AND THEMES (Z8b branch 10): where an add-on
+ * fills the entrance (admit()), wp_staging_status names what it reads
+ * (code()) and its card on the page names them; where none does, Free reads
+ * them itself (swaps(): of the store only AB_MCP_Protected_Store::
+ * marks_recorded()) for wp_staging_status and for a block of the page
+ * (swaps_shown()), never both; each with where its versions are, in the
+ * sentence the head of its instruction gives that case, and the way.
+ *
  * wp_staging_status reads only, as before: status() changes nothing, not
  * even the state of a run, which a reading call of a run settles
  * (AB_MCP_Sync_Run::settle()); a step begun whose request ended is named as
@@ -220,9 +228,10 @@ final class AB_MCP_Transfer {
 	 * (AB_MCP_Tools_Staging::staging_status(); the page and its AJAX keep
 	 * status()): status() as it is, and where this site is not the staging
 	 * site the store as the table records it (store,
-	 * AB_MCP_Protected_Store::recorded()) and, where an entrance is here
-	 * (admit()), the open swaps of code it reads (code()). Reads only; next
-	 * stays as status() gives it.
+	 * AB_MCP_Protected_Store::recorded()) and the open swaps of code (code):
+	 * where an entrance is here (admit()), what it reads (code()), else what
+	 * Free reads itself (swaps(), Z8b branch 10, P4). Reads only; next stays
+	 * as status() gives it.
 	 *
 	 * @param array $transfer status().
 	 * @return array
@@ -232,9 +241,7 @@ final class AB_MCP_Transfer {
 			return $transfer;
 		}
 		$transfer['store'] = AB_MCP_Protected_Store::recorded();
-		if ( null !== self::$entrance ) {
-			$transfer['code'] = self::code();
-		}
+		$transfer['code']  = null === self::$entrance ? self::swaps() : self::code();
 		return $transfer;
 	}
 
@@ -273,6 +280,124 @@ final class AB_MCP_Transfer {
 			'state'   => 'unknown',
 			'message' => __( 'The open swaps of code could not be read here. Check them on the page AlphaBridge → Staging of this site, which names each open swap with where its old version is and the way back.', 'alphabridge-mcp' ),
 		);
+	}
+
+	/**
+	 * The open swaps of plugins and themes as Free reads them itself, where
+	 * no entrance is here (Z8b branch 10, P4; Thomas' decision 5b: with Pro
+	 * switched off or removed after a swap left open): for wp_staging_status
+	 * (for_tool()) and the page «Staging» (swaps_shown()). Of the store only
+	 * marks_recorded(), which reads only; where the way back goes through
+	 * AlphaBridge is read at the same two readers as the entrance reads it, in
+	 * the same order (AB_MCP_Sync_Revert::loaded(), then keyed()), so that no
+	 * way contradicts next. In the form code() takes from an entrance: state
+	 * read with open (an entry per open mark) and unreadable (the number of
+	 * marks that do not read, with message where it is not 0); no_store where
+	 * no store is recorded; unknown with message where the marks are not read.
+	 *
+	 * @return array
+	 */
+	public static function swaps() {
+		try {
+			self::load();
+			require_once __DIR__ . '/class-protected-store.php';
+			$read = AB_MCP_Protected_Store::marks_recorded();
+			$why  = is_wp_error( $read ) ? $read->get_error_message() : null;
+		} catch ( Throwable $e ) {
+			$why = __( 'The marks of the protected store could not be read. Ask the host to check the rights of the folder of the store, then try again.', 'alphabridge-mcp' );
+		}
+		if ( null !== $why ) {
+			return array(
+				'state'   => 'unknown',
+				/* translators: %s: why the marks were not read, with its way. */
+				'message' => sprintf( __( 'Whether a swap of plugins or themes is open is not known: %s Nothing counts as closed until it is read; where it stays so, ask the host to check the rights of the folder of the protected store.', 'alphabridge-mcp' ), $why ),
+			);
+		}
+		if ( true !== $read['recorded'] ) {
+			return array(
+				'state'      => 'no_store',
+				'open'       => array(),
+				'unreadable' => 0,
+			);
+		}
+		$loaded = AB_MCP_Sync_Revert::loaded();
+		$keyed  = $loaded && self::keyed();
+		$out    = array(
+			'state'      => 'read',
+			'open'       => array(),
+			'unreadable' => count( $read['unreadable'] ),
+		);
+		foreach ( $read['open'] as $mark ) {
+			$out['open'][] = self::swap( $mark, $loaded, $keyed );
+		}
+		if ( $out['unreadable'] > 0 ) {
+			/* translators: %d: number of marks. */
+			$out['message'] = sprintf( _n( '%d mark of a swap does not read: whether its swap is open is not known. Ask the host to check the rights of the folder marks of the protected store.', '%d marks of swaps do not read: whether their swaps are open is not known. Ask the host to check the rights of the folder marks of the protected store.', $out['unreadable'], 'alphabridge-mcp' ), $out['unreadable'] );
+		}
+		return $out;
+	}
+
+	/**
+	 * An open mark as Free names it (swaps()), in the fields the entrance of
+	 * Pro gives them: its unit, run, step, target, beginning, instruction and
+	 * section (empty where none is surely the state); old where the old
+	 * version lies in the backup, old_planned where it is still at the target
+	 * (section vor-den-umbenennungen), neither for a unit made new; says, the
+	 * case of the head of its instruction (AB_MCP_Protected_Store::
+	 * head_cases()), and the way, in the order of the three cases.
+	 *
+	 * @param array $mark   An open mark (marks_recorded()).
+	 * @param bool  $loaded Whether the entrance of the way back is here.
+	 * @param bool  $keyed  Whether a key of the staging site is confirmed.
+	 * @return array
+	 */
+	private static function swap( array $mark, $loaded, $keyed ) {
+		$run   = (int) $mark['run_id'];
+		$guide = (string) $mark['guide'];
+		$entry = array(
+			'kind'    => (string) $mark['unit']['kind'],
+			'ref'     => (string) $mark['unit']['ref'],
+			'op'      => (string) $mark['op'],
+			'run_id'  => $run,
+			'seq'     => (int) $mark['seq'],
+			'target'  => (string) $mark['target'],
+			'begun'   => (int) $mark['begun'],
+			'guide'   => $guide,
+			'section' => is_string( $mark['case'] ) ? $mark['case'] : '',
+		);
+		if ( null !== $mark['old'] ) {
+			$entry[ 'vor-den-umbenennungen' === $entry['section'] ? 'old_planned' : 'old' ] = (string) $mark['old'];
+		}
+		$entry['says'] = $mark['says'] ?? __( 'None of the cases its instruction names is true of what is on the disk now: run no command of it. Use the way of this entry instead.', 'alphabridge-mcp' );
+		if ( ! $loaded ) {
+			/* translators: 1: the instruction (path), 2: run number. */
+			$entry['way'] = sprintf( __( 'Put the old state back by hand with its instruction %1$s: its first lines only read and check which of its commands fits, to run in a shell on the server; where none fits, run none and put the version of before back in wp-admin. This installation of AlphaBridge has no way back for code (its entrance is not loaded), so run %2$d is not put back through AlphaBridge.', 'alphabridge-mcp' ), $guide, $run );
+		} elseif ( ! $keyed ) {
+			/* translators: 1: the instruction (path), 2: run number. */
+			$entry['way'] = sprintf( __( 'Put the old state back by hand with the instruction %1$s, in a shell on the server; the way back of run %2$d waits until a person confirms the key of the staging site again on the page AlphaBridge → Staging.', 'alphabridge-mcp' ), $guide, $run );
+		} else {
+			/* translators: 1: run number, 2: the instruction (path). */
+			$entry['way'] = sprintf( __( 'Take the way back of run %1$d (wp_site_revert action=plan with run_id %1$d), or put the old state back by hand with the instruction %2$s, in a shell on the server.', 'alphabridge-mcp' ), $run, $guide );
+		}
+		return $entry;
+	}
+
+	/**
+	 * The open swaps for the page «Staging» (AB_MCP_Transfer_View::
+	 * swaps_html(), Z8b branch 10, P4): null where an entrance is here (it
+	 * is not called; the card of the add-on names them), where this site is
+	 * the confirmed staging site, or where there is nothing to name (read or
+	 * no_store with nothing open and no mark that does not read); else
+	 * swaps(). Reads only.
+	 *
+	 * @return array|null
+	 */
+	public static function swaps_shown() {
+		if ( null !== self::$entrance || AB_MCP_Staging::ROLE_STAGING === AB_MCP_Staging::role() ) {
+			return null;
+		}
+		$swaps = self::swaps();
+		return 'unknown' !== $swaps['state'] && array() === $swaps['open'] && 0 === $swaps['unreadable'] ? null : $swaps;
 	}
 
 	/**
