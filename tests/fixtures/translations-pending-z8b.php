@@ -423,4 +423,7 @@ return array(
 	'Not written (media:changed): the file %s of this site changed since the step read it, so it keeps its bytes and no further file of the attachment is replaced. Make a new report (wp_site_diff) and plan again.',
 	'Not written: the new version of the file %s could not be laid beside it, checked and moved into its place, so it keeps its bytes and no further file of the attachment is replaced. Check that the folder of the file in the uploads is writable (SFTP), then plan again.',
 	'Not written (media:no_backup): the old version of the file %1$s could not be put into the protected store (%2$s), so no file of the attachment was replaced. Check the protected store on the page AlphaBridge → Staging, then plan again.',
+	// includes/class-protected-store.php, includes/class-transfer.php (Z8b branch 10, P1: the store as recorded, its open marks read only, and the open swaps of code in wp_staging_status)
+	'The folder of the protected store recorded for this site is not there, cannot be read, or is not this installation\'s, so its marks were not read. Ask the host to check that the folder and its file owner.json can be read; the page AlphaBridge → Staging checks the store anew.',
+	'The open swaps of code could not be read here. Check them on the page AlphaBridge → Staging of this site, which names each open swap with where its old version is and the way back.',
 );

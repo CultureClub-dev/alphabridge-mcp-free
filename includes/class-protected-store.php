@@ -2774,6 +2774,17 @@ final class AB_MCP_Protected_Store {
 		if ( true !== $admitted ) {
 			return $admitted;
 		}
+		return self::marks_in( $root );
+	}
+
+	/**
+	 * The marks of a folder of the store, read: the one reader of marks() and
+	 * marks_recorded() (Z8b branch 10).
+	 *
+	 * @param string $root Folder of the store.
+	 * @return array{marks:array[],unreadable:string[]}|WP_Error
+	 */
+	private static function marks_in( $root ) {
 		$out   = array(
 			'marks'      => array(),
 			'unreadable' => array(),
@@ -2794,6 +2805,183 @@ final class AB_MCP_Protected_Store {
 			}
 		}
 		return $out;
+	}
+
+	/**
+	 * The store as the table records it (Z8b branch 10, P1): the proof the
+	 * option holds for this installation, read and not checked anew. Reads
+	 * only: no id is made, no folder made or asked over the web, no proof
+	 * renewed (that stays with proof(), which the page «Staging» calls).
+	 *
+	 * @return array{recorded:bool,where:string|null,checked:int,proved:bool,code:bool}
+	 *         recorded: a place is recorded for this installation; where:
+	 *         outside or uploads; checked: when its last check ended (0 for
+	 *         none); proved: whether that proof still holds (valid()); code:
+	 *         whether plugins and themes go into the store there (beside
+	 *         WordPress, or in the uploads with the PHP check passed).
+	 */
+	public static function recorded() {
+		$root = self::recorded_root();
+		if ( null === $root ) {
+			return array(
+				'recorded' => false,
+				'where'    => null,
+				'checked'  => 0,
+				'proved'   => false,
+				'code'     => false,
+			);
+		}
+		$ok = $root['state']['seen'][ $root['where'] ]['ok'];
+		return array(
+			'recorded' => true,
+			'where'    => $root['where'],
+			'checked'  => null === $ok ? 0 : (int) $ok['end'],
+			'proved'   => self::valid( $root['state'], time() ),
+			'code'     => 'outside' === $root['where'] || true === self::php_of( $root['where'], $ok ),
+		);
+	}
+
+	/**
+	 * The open marks of the place the table records (Z8b branch 10, P1),
+	 * where its folder is this installation's (owns()), also where the proof
+	 * is older than a day. Reads only (lstat, scandir, the files of the
+	 * marks). Each open mark with its fields, the absolute places of the old
+	 * version (old: the tree of the backup), of the new one (new: the tree of
+	 * the stage) and of its instruction (guide), and case: the section of the
+	 * instruction that the state on the disk is surely the one of
+	 * (mark_case()), or null.
+	 *
+	 * @return array{recorded:bool,open:array[],unreadable:string[]}|WP_Error
+	 *         recorded false, nothing open, where no place is recorded; a
+	 *         store of before the marks (no folder marks) has none open. The
+	 *         refusal where the folder is not this installation's or the
+	 *         marks cannot be read.
+	 */
+	public static function marks_recorded() {
+		$out  = array(
+			'recorded'   => false,
+			'open'       => array(),
+			'unreadable' => array(),
+		);
+		$root = self::recorded_root();
+		if ( null === $root ) {
+			return $out;
+		}
+		$dir = $root['dir'];
+		if ( ! self::owns( $dir, $root['id'] ) ) {
+			return new WP_Error( 'ab_mcp_store_mark_read', __( 'The folder of the protected store recorded for this site is not there, cannot be read, or is not this installation\'s, so its marks were not read. Ask the host to check that the folder and its file owner.json can be read; the page AlphaBridge → Staging checks the store anew.', 'alphabridge-mcp' ) );
+		}
+		$out['recorded'] = true;
+		if ( false === self::calls()->lstat( $dir . '/' . self::MARKS ) ) {
+			return $out;
+		}
+		$read = self::marks_in( $dir );
+		if ( is_wp_error( $read ) ) {
+			return $read;
+		}
+		$out['unreadable'] = $read['unreadable'];
+		foreach ( $read['marks'] as $mark ) {
+			if ( 'open' === $mark['state'] ) {
+				$out['open'][] = self::mark_places( $dir, $mark );
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * The place the table records for this installation, read only
+	 * (install_id( false ), stored(), state()); null where none is.
+	 *
+	 * @return array{id:string,where:string,dir:string,state:array}|null
+	 */
+	private static function recorded_root() {
+		$id    = self::install_id( false );
+		$state = self::state( self::stored()['rec'], $id );
+		$paths = '' === $id ? array() : self::candidates( $id );
+		if ( null === $state['bound'] || ! isset( $paths[ $state['bound'] ] ) ) {
+			return null;
+		}
+		return array(
+			'id'    => $id,
+			'where' => $state['bound'],
+			'dir'   => $paths[ $state['bound'] ],
+			'state' => $state,
+		);
+	}
+
+	/**
+	 * An open mark with its places: old, new and guide absolute, and case.
+	 *
+	 * @param string $root Folder of the store.
+	 * @param array  $mark The mark as read_mark() reads it.
+	 * @return array
+	 */
+	private static function mark_places( $root, array $mark ) {
+		$trees = array(
+			'backup' => null,
+			'stage'  => null,
+		);
+		foreach ( $mark['trees'] as $tree ) {
+			$trees[ $tree['role'] ] = $tree;
+		}
+		$mark['old']   = null === $trees['backup'] ? null : $root . '/' . $trees['backup']['path'];
+		$mark['new']   = null === $trees['stage'] ? null : $root . '/' . $trees['stage']['path'];
+		$mark['guide'] = $root . '/' . self::MARKS . '/' . $mark['mid'] . '/' . self::GUIDE_FILE;
+		$mark['case']  = self::mark_case( (string) $mark['target'], $root, $trees['backup'], $trees['stage'] );
+		return $mark;
+	}
+
+	/**
+	 * The section of the instruction of a mark that the state on the disk is
+	 * surely the one of, by the cases guide_head() names (each entry read
+	 * with lstat(): its form, device and inode against the trees of the
+	 * mark); null where none of them is true.
+	 *
+	 * @param string     $target The target (absolute path).
+	 * @param string     $root   Folder of the store.
+	 * @param array|null $old    The tree of the backup, null where none.
+	 * @param array|null $new    The tree of the stage, null where none.
+	 * @return string|null
+	 */
+	private static function mark_case( $target, $root, $old, $new ) {
+		$calls = self::calls();
+		// What is at a path: 'none', the tree it is ('old', 'new'), or 'other'.
+		$what   = static function ( $path ) use ( $calls, $old, $new ) {
+			$stat = $calls->lstat( $path );
+			if ( ! is_array( $stat ) ) {
+				return 'none';
+			}
+			$type = (int) $stat['mode'] & 0170000;
+			$form = 0040000 === $type ? 'folder' : ( 0100000 === $type ? 'file' : '' );
+			foreach ( array(
+				'old' => $old,
+				'new' => $new,
+			) as $name => $tree ) {
+				if ( null !== $tree && $form === $tree['form'] && (int) $stat['dev'] === $tree['dev'] && (int) $stat['ino'] === $tree['ino'] ) {
+					return $name;
+				}
+			}
+			return 'other';
+		};
+		$at     = $what( $target );
+		$backup = null === $old ? null : $what( $root . '/' . $old['path'] );
+		$stage  = null === $new ? null : $what( $root . '/' . $new['path'] );
+		if ( null !== $old ) {
+			if ( 'old' === $at ) {
+				return 'vor-den-umbenennungen';
+			}
+			if ( 'old' === $backup && in_array( $at, array( 'none', 'other' ), true ) ) {
+				return 'none' === $at ? 'zwischen-den-umbenennungen' : 'zwischen-den-umbenennungen-ziel-belegt';
+			}
+			return null !== $new && 'old' === $backup && 'new' === $at && 'none' === $stage ? 'nach-den-umbenennungen' : null;
+		}
+		if ( null === $new ) {
+			return null;
+		}
+		if ( 'none' === $at && 'new' === $stage ) {
+			return 'vor-den-umbenennungen';
+		}
+		return 'new' === $at && 'none' === $stage ? 'nach-den-umbenennungen' : null;
 	}
 
 	/**

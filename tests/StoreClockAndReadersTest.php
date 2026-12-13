@@ -55,6 +55,7 @@ final class StoreClockAndReadersTest extends TestCase {
 		),
 		'includes/class-protected-store.php' => array(
 			'AB_MCP_Protected_Store::admitted'   => 'the self-check of the place (valid()): whether the store takes files, with microtime() in the same check; decides no removal, retention or budget',
+			'AB_MCP_Protected_Store::recorded'   => 'whether the proof the table records still holds (valid()), only shown by wp_staging_status; decides no removal, retention or budget, and nothing is written',
 			'AB_MCP_Protected_Store::php_proved' => 'the self-check of the place (valid()): whether a tree may go into it; decides no removal, retention or budget',
 			'AB_MCP_Protected_Store::observe'    => 'the self-check of the place (needs_check()): when the place is checked again; decides no removal, retention or budget',
 			'AB_MCP_Protected_Store::put_mark'   => 'begun of a mark: for its instruction only; guard() and sweep() do not read it (mark.json has no row for it)',

@@ -103,6 +103,14 @@ final class AB_MCP_Transfer {
 	const OUTCOME_TTL = 300;
 
 	/**
+	 * The entrance of the open swaps of code (admit(), Z8b branch 10): a
+	 * callable of a loaded class, or null. No file of Free fills it.
+	 *
+	 * @var array|null
+	 */
+	private static $entrance = null;
+
+	/**
 	 * The classes of the takeover, loaded where they are needed (as the
 	 * tools load them).
 	 */
@@ -191,6 +199,80 @@ final class AB_MCP_Transfer {
 		$out['run']  = self::run_status( $open );
 		$out['next'] = $out['run']['next'];
 		return $out;
+	}
+
+	/**
+	 * Put the entrance of the open swaps of code, or take it away (null)
+	 * (Z8b branch 10, P1): the callable that reads them and answers in the
+	 * form code() takes. As AB_MCP_Sync_Revert::admit(): only a loaded class
+	 * and a method of it, public and static, takes the place; anything else
+	 * leaves it empty. No file of Free fills it.
+	 *
+	 * @param array|null $entrance The entrance.
+	 */
+	public static function admit( $entrance ) {
+		$call           = is_array( $entrance ) && array( 0, 1 ) === array_keys( $entrance ) && is_string( $entrance[0] ) && is_string( $entrance[1] );
+		self::$entrance = $call && method_exists( $entrance[0], $entrance[1] ) && is_callable( $entrance ) ? $entrance : null;
+	}
+
+	/**
+	 * What wp_staging_status reports of the takeover, and only it
+	 * (AB_MCP_Tools_Staging::staging_status(); the page and its AJAX keep
+	 * status()): status() as it is, and where this site is not the staging
+	 * site the store as the table records it (store,
+	 * AB_MCP_Protected_Store::recorded()) and, where an entrance is here
+	 * (admit()), the open swaps of code it reads (code()). Reads only; next
+	 * stays as status() gives it.
+	 *
+	 * @param array $transfer status().
+	 * @return array
+	 */
+	public static function for_tool( array $transfer ) {
+		if ( 'staging' === ( $transfer['side'] ?? '' ) ) {
+			return $transfer;
+		}
+		$transfer['store'] = AB_MCP_Protected_Store::recorded();
+		if ( null !== self::$entrance ) {
+			$transfer['code'] = self::code();
+		}
+		return $transfer;
+	}
+
+	/**
+	 * The answer of the entrance where it reads in its form: state read or
+	 * no_store, open a list of entries of text, numbers, true or false and
+	 * lists of text, unreadable a number; otherwise, and where it throws,
+	 * state unknown with the sentence and the way.
+	 *
+	 * @return array
+	 */
+	private static function code() {
+		try {
+			$answer = call_user_func( self::$entrance );
+		} catch ( Throwable $e ) {
+			$answer = null;
+		}
+		$plain = static function ( $value ) {
+			return is_string( $value ) || is_int( $value ) || is_bool( $value ) || ( is_array( $value ) && array_values( $value ) === $value && count( array_filter( $value, 'is_string' ) ) === count( $value ) );
+		};
+		$form  = is_array( $answer ) && array( 'state', 'open', 'unreadable' ) === array_keys( $answer )
+			&& in_array( $answer['state'], array( 'read', 'no_store' ), true )
+			&& is_int( $answer['unreadable'] ) && $answer['unreadable'] >= 0
+			&& is_array( $answer['open'] ) && array_values( $answer['open'] ) === $answer['open'];
+		foreach ( $form ? $answer['open'] : array() as $entry ) {
+			$keys = is_array( $entry ) ? array_keys( $entry ) : array( 0 );
+			if ( array() === $entry || count( array_filter( $keys, 'is_string' ) ) !== count( $keys ) || count( array_filter( $entry, $plain ) ) !== count( $entry ) ) {
+				$form = false;
+				break;
+			}
+		}
+		if ( $form ) {
+			return $answer;
+		}
+		return array(
+			'state'   => 'unknown',
+			'message' => __( 'The open swaps of code could not be read here. Check them on the page AlphaBridge → Staging of this site, which names each open swap with where its old version is and the way back.', 'alphabridge-mcp' ),
+		);
 	}
 
 	/**
