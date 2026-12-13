@@ -89,6 +89,7 @@ defined( 'ABSPATH' ) || exit;
 
 require_once __DIR__ . '/class-sync-proposal.php';
 require_once __DIR__ . '/class-sync-file-kind.php';
+require_once __DIR__ . '/class-sync-single.php';
 
 /**
  * Class AB_MCP_Sync_Decision
@@ -338,6 +339,9 @@ final class AB_MCP_Sync_Decision {
 		self::operation_locks( $items );
 		self::guard_locks( $items, $guarded );
 		self::graph( $items, $pairs );
+		// The verdict of each item as a piece of its own (the run of one
+		// piece, AB_MCP_Sync_Single), from the places the graph noted.
+		AB_MCP_Sync_Single::pieces( $items, array_map( static fn( $item ) => array() !== self::locks_of( $item ), $items ) );
 		return self::finish( $items, $pairs );
 	}
 
@@ -857,7 +861,9 @@ final class AB_MCP_Sync_Decision {
 	/**
 	 * The necessary references between the entries (decision 16): edges to
 	 * targets created in the same run, waits for targets that cannot be
-	 * named on this site, mutual references locked, waiting passed on.
+	 * named on this site, mutual references locked, waiting passed on. Each
+	 * reference is noted as a place with its case as well (sites, for the
+	 * verdict of the piece, AB_MCP_Sync_Single::pieces()).
 	 *
 	 * @param array[] $items Items (changed in place).
 	 * @param array[] $pairs Pairs.
@@ -906,7 +912,8 @@ final class AB_MCP_Sync_Decision {
 				$id = (string) $ref['id'];
 				$j  = $at_staging[ $space ][ $id ] ?? null;
 				$p  = $paired[ $space ][ $id ] ?? null;
-				$why = self::target( $items, $j, $p, $space, $id );
+				list( $case, $why )     = self::target( $items, $j, $p, $space, $id );
+				$items[ $i ]['sites'][] = AB_MCP_Sync_Single::site( $ref, $j, $p, $case, $why, null === $j ? null : $items[ $j ]['kind'] );
 				if ( true === $why ) {
 					continue;
 				}
@@ -977,47 +984,56 @@ final class AB_MCP_Sync_Decision {
 	}
 
 	/**
-	 * How a necessary reference to a staging object is named on this site:
-	 * true where its pair names it, edge where it is created in the same
-	 * run, else why the entry waits.
+	 * How a necessary reference to a staging object is named on this site,
+	 * with its case of the table of AB_MCP_Sync_Single: true where its pair
+	 * names it (pair), edge where it is created in the same run (0), else why
+	 * the entry waits (1 to 8, 11 a target created in the run of a kind no
+	 * writer of this site writes, 12 the pair of the target the rest of a
+	 * takeover taken back).
 	 *
 	 * @param array[]    $items Items.
 	 * @param int|null   $j     The item of the target on the staging side.
 	 * @param array|null $p     The pair of the target.
 	 * @param string     $space post or term.
 	 * @param string     $id    Its staging id.
-	 * @return true|string
+	 * @return array The case (int, or pair), and true, edge or why.
 	 */
 	private static function target( array $items, $j, $p, $space, $id ) {
 		$what = null === $j ? $space . ' ' . $id : $items[ $j ]['kind'] . ' ' . $id;
 		if ( null !== $p ) {
 			if ( 'unclear' === $p['state'] ) {
-				return sprintf( 'Its target, the %1$s of the staging site, has an unclear pair (pair %2$d): a person confirms which side wins first.', $what, (int) $p['id'] );
+				return array( 1, sprintf( 'Its target, the %1$s of the staging site, has an unclear pair (pair %2$d): a person confirms which side wins first.', $what, (int) $p['id'] ) );
 			}
 			if ( 'deleted' === $p['state'] ) {
-				return sprintf( 'Its target, the %1$s of the staging site, was taken over as deleted (pair %2$d).', $what, (int) $p['id'] );
+				return array( 2, sprintf( 'Its target, the %1$s of the staging site, was taken over as deleted (pair %2$d).', $what, (int) $p['id'] ) );
 			}
 			if ( null === $j ) {
-				return sprintf( 'Its target, the %1$s of its pair %2$d, is not in the inventory of the staging site (deleted there, or not read).', $what, (int) $p['id'] );
+				return array( 3, sprintf( 'Its target, the %1$s of its pair %2$d, is not in the inventory of the staging site (deleted there, or not read).', $what, (int) $p['id'] ) );
 			}
 			if ( 'deleted' === ( $items[ $j ]['sides']['live'] ?? null ) ) {
-				return sprintf( 'Its target, the %1$s of the staging site, is gone on this site (pair %2$d).', $what, (int) $p['id'] );
+				return array( 4, sprintf( 'Its target, the %1$s of the staging site, is gone on this site (pair %2$d).', $what, (int) $p['id'] ) );
 			}
 			if ( 'deleted' === ( $items[ $j ]['sides']['staging'] ?? null ) ) {
-				return sprintf( 'Its target, the %1$s of the staging site, is in the trash there (pair %2$d).', $what, (int) $p['id'] );
+				return array( 5, sprintf( 'Its target, the %1$s of the staging site, is in the trash there (pair %2$d).', $what, (int) $p['id'] ) );
 			}
-			return true;
+			if ( 'residual' === $p['state'] ) {
+				return array( 12, sprintf( 'Its target, the %1$s of the staging site, has a pair that is the rest of a takeover taken back (pair %2$d): remove the object on this site by hand where it should go, discard the pair on the page AlphaBridge → Staging, then make a new report (wp_site_diff).', $what, (int) $p['id'] ) );
+			}
+			return array( 'pair', true );
 		}
 		if ( null === $j ) {
-			return sprintf( 'Its target, the %s of the staging site, is not in its inventory: an object of a type the takeover does not read, or one withheld from the account that made the inventory. Until it is, this object is not taken over.', $what );
+			return array( 6, sprintf( 'Its target, the %s of the staging site, is not in its inventory: an object of a type the takeover does not read, or one withheld from the account that made the inventory. Until it is, this object is not taken over.', $what ) );
 		}
 		if ( 'create' === $items[ $j ]['action'] ) {
-			return 'edge';
+			if ( AB_MCP_Sync_Single::written( $items[ $j ]['kind'], $items[ $j ]['subtype'] ) ) {
+				return array( 0, 'edge' );
+			}
+			return array( 11, sprintf( 'Its target, the %1$s of the staging site, is created in the same run, but no writer of this site writes its kind (%2$s): create it on this site by hand and pair it (wp_site_pairs), then make a new report (wp_site_diff).', $what, trim( $items[ $j ]['kind'] . ' ' . $items[ $j ]['subtype'] ) ) );
 		}
 		if ( 'new_both' === $items[ $j ]['result'] ) {
-			return sprintf( 'Its target, the %s of the staging site, has no pair yet but an object of its identity on this site: pair them first (wp_site_pairs).', $what );
+			return array( 7, sprintf( 'Its target, the %s of the staging site, has no pair yet but an object of its identity on this site: pair them first (wp_site_pairs).', $what ) );
 		}
-		return sprintf( 'Its target, the %1$s of the staging site, has no pair and is not created here (%2$s).', $what, $items[ $j ]['result'] );
+		return array( 8, sprintf( 'Its target, the %1$s of the staging site, has no pair and is not created here (%2$s).', $what, $items[ $j ]['result'] ) );
 	}
 
 	/**
@@ -1245,6 +1261,9 @@ final class AB_MCP_Sync_Decision {
 		}
 		if ( 'choose' === $action ) {
 			$out['choices'] = array( 'staging_wins', 'keep_live', 'leave_open' );
+		}
+		if ( isset( $item['single'] ) ) {
+			$out['single'] = $item['single'];
 		}
 		$one         = null !== $item['s'] ? $item['s'] : $item['l'];
 		$out['sort'] = AB_MCP_Sync_Canon::encode( array( is_array( $one ) && isset( $one['identity'] ) ? $one['identity'] : array(), is_array( $one ) ? ( $one['ref'] ?? ( $one['ref_sha256'] ?? '' ) ) : '', null === $item['pair'] ? 0 : (int) $item['pair']['id'] ) );

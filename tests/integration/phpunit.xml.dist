@@ -46,6 +46,7 @@
             <file>StagingTransferTest.php</file>
             <file>StagingWaysWithoutWriterTest.php</file>
             <file>SyncReportTest.php</file>
+            <file>SyncSinglePieceTest.php</file>
             <file>SyncManifestTest.php</file>
             <file>SyncMediaReplaceSeamTest.php</file>
             <file>SyncWayBackWithoutWriterTest.php</file>

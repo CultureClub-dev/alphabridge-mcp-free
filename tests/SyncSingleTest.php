@@ -1,0 +1,359 @@
+<?php
+/**
+ * T2-2 of the partial takeover (plan-t1t2.md §4, part P1; a table of cases):
+ * the rule of the run of one piece, a table of the places of the references
+ * (AB_MCP_Sync_Single), without a database.
+ *
+ * - the table: the thirteen rows of §3 (cases 0 to 12; 0 by the kind of its
+ *   target, 10 the plan's) at each place (E, I, B, Z, A) against the one
+ *   function that reads it, and the class of each place;
+ * - for each case a piece in a report (AB_MCP_Sync_Decision::report()) and
+ *   in the plan (AB_MCP_Sync_Push::verdict(), in the mode and without it):
+ *   the report and the plan give the piece the same verdict, and without the
+ *   mode the plan locks as before, in the same words;
+ * - the same held image once in the contents and as featured image (locked)
+ *   and once only as featured image (left out), each place with its at.
+ *
+ * Red before the build: the report holds no verdict of the piece, the
+ * passing on knows no place (its at empty, a target named once), and a pair
+ * that is the rest of a takeover taken back names its target (case 12).
+ *
+ * @package AlphaBridge_MCP
+ */
+
+declare( strict_types = 1 );
+
+namespace AlphaBridge\Tests;
+
+use AB_MCP_Sync_Decision;
+use AB_MCP_Sync_Kinds;
+use AB_MCP_Sync_Push;
+use AB_MCP_Sync_Single;
+use AB_MCP_Sync_Writers;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+use ReflectionMethod;
+use ReflectionProperty;
+
+require_once __DIR__ . '/site-info-stubs.php';
+require_once __DIR__ . '/sync-stubs.php';
+require_once dirname( __DIR__ ) . '/includes/sync/class-sync-push.php';
+require_once dirname( __DIR__ ) . '/includes/sync/class-sync-report.php';
+
+/** A class of this test in the place of the term writer, which is in Pro: no rule of the plan. */
+final class SingleTermWriter {
+}
+
+final class SyncSingleTest extends TestCase {
+
+	/** @var array|null The table of the writers as the engine registered it. */
+	private $kept = null;
+
+	protected function setUp(): void {
+		ab_test_reset();
+		AB_MCP_Sync_Kinds::reset();
+		$GLOBALS['ab_test_can'] = static fn(): bool => true;
+		$this->kept             = ( new ReflectionProperty( AB_MCP_Sync_Writers::class, 'writers' ) )->getValue();
+	}
+
+	protected function tearDown(): void {
+		( new ReflectionProperty( AB_MCP_Sync_Writers::class, 'writers' ) )->setValue( null, $this->kept );
+	}
+
+	/* ------------------------------------------------------------ helpers */
+
+	private static function h( string $text ): string {
+		return hash( 'sha256', $text );
+	}
+
+	/** A line as AB_MCP_Sync_Export::line() writes one. */
+	private static function line( string $kind, string $ref, array $identity, string $hash, array $over = array() ): array {
+		return array_merge(
+			array(
+				'kind'     => $kind,
+				'ref'      => $ref,
+				'identity' => $identity,
+				'status'   => 'z8',
+				'locks'    => array(),
+				'canon'    => 'canon/1',
+				'hash'     => $hash,
+				'mapped'   => $hash,
+				'size'     => 10,
+				'complete' => true,
+				'unread'   => array(),
+				'refs'     => array(),
+				'possible' => array(),
+				'b9'       => array(),
+			),
+			$over
+		);
+	}
+
+	private static function page( string $ref, string $name, string $state, array $over = array() ): array {
+		return self::line( 'post', $ref, array( 'post_name' => $name, 'post_type' => 'page', 'theme' => '' ), self::h( $state ), array_merge( array( 'post_status' => 'publish', 'meta' => 0 ), $over ) );
+	}
+
+	private static function image( string $ref, array $over = array() ): array {
+		return self::line( 'attachment', $ref, array( 'file' => '2026/10/i' . $ref . '.jpg', 'post_type' => 'attachment' ), self::h( 'i' . $ref ), array_merge( array( 'post_status' => 'inherit', 'meta' => 0 ), $over ) );
+	}
+
+	private static function term( string $ref ): array {
+		return self::line( 'term', $ref, array( 'slug' => 'neu', 'taxonomy' => 'category' ), self::h( 't' . $ref ), array( 'meta' => 0 ) );
+	}
+
+	/** The piece: page 30, with its references. */
+	private static function piece( array $refs, array $over = array(), string $state = 'a' ): array {
+		return self::page( '30', 'stueck', $state, array_merge( array( 'refs' => $refs ), $over ) );
+	}
+
+	private static function ref( string $space, int $id, string $at = 'post_parent', string $strength = 'strong' ): array {
+		return array(
+			'at'       => $at,
+			'id'       => $id,
+			'space'    => $space,
+			'strength' => $strength,
+		);
+	}
+
+	private static function pair( int $id, string $kind, string $live, string $staging, string $state = 'active' ): array {
+		return array(
+			'id'           => $id,
+			'source_id'    => str_repeat( 'a', 32 ),
+			'kind'         => $kind,
+			'live_ref'     => $live,
+			'staging_ref'  => $staging,
+			'state'        => $state,
+			'override'     => null,
+			'canon'        => 'canon/1',
+			'base_live'    => self::h( 'l0' ),
+			'base_staging' => self::h( 's0' ),
+			'base_extra'   => null,
+			'base_time'    => 100,
+			'base_origin'  => 'proposal',
+			'last_run'     => null,
+			'updated'      => 100,
+		);
+	}
+
+	/** A lock of a line, as the inventory writes one. */
+	private static function locked(): array {
+		return array(
+			'locks' => array(
+				array(
+					'key'    => 'post:builder',
+					'stage'  => 'Z8c',
+					'reason' => AB_MCP_Sync_Kinds::LOCKS['post:builder']['reason'],
+					'at'     => 'type',
+				),
+			),
+		);
+	}
+
+	/** The entries of a report, by number. */
+	private static function report( array $s, array $l, array $pairs ): array {
+		$report = AB_MCP_Sync_Decision::report( $s, $l, $pairs, static fn(): bool => true );
+		return array_column( $report['entries'], null, 'n' );
+	}
+
+	private static function of( array $entries, string $kind, string $ref ): array {
+		foreach ( $entries as $entry ) {
+			if ( $kind === $entry['kind'] && $ref === ( $entry['staging']['ref'] ?? null ) ) {
+				return $entry;
+			}
+		}
+		self::fail( "No entry for $kind $ref: " . json_encode( $entries ) );
+	}
+
+	/** What verdict() makes of an entry, in the mode ($one) or without it. */
+	private static function verdict( array $entry, ?array $one ) {
+		return ( new ReflectionMethod( AB_MCP_Sync_Push::class, 'verdict' ) )->invoke( null, $entry, null, false, false, false, $one );
+	}
+
+	/** The plan in the mode for the piece: the selection the piece and what goes with it. */
+	private static function one( array $entries, array $piece ): array {
+		$select = array( (int) $piece['n'] );
+		foreach ( $piece['single']['with'] ?? array() as $w ) {
+			$select[] = (int) self::of( $entries, $w['kind'], $w['ref'] )['n'];
+		}
+		sort( $select );
+		$one = AB_MCP_Sync_Single::context( (int) $piece['n'], $entries, array( 'all' => false, 'as_draft' => array(), 'choices' => array(), 'packages' => array(), 'select' => $select ) );
+		self::assertIsArray( $one );
+		return $one;
+	}
+
+	/* -------------------------------------------------------------- table */
+
+	/** The table of §3, written out: case => kind of the target => class => verdict; «piece» a place that names the piece itself. */
+	public static function rows(): array {
+		$out   = array( 'E' => 'locked', 'I' => 'locked', 'B' => 'out', 'Z' => 'out', 'A' => 'out' );
+		$waits = array_fill_keys( array( 'E', 'I', 'B', 'Z', 'A' ), 'waits' );
+		$table = array(
+			'0 image'  => array( 0, 'attachment', array( 'E' => 'with', 'I' => 'with', 'B' => 'with', 'Z' => 'out', 'A' => 'out' ) ),
+			'0 page'   => array( 0, 'post', $out ),
+			'0 term'   => array( 0, 'term', $out ),
+			'0 piece'  => array( 0, 'post', array_fill_keys( array( 'E', 'I', 'B', 'Z', 'A' ), 'with' ), true ),
+			'1'        => array( 1, 'post', $waits ),
+			'2'        => array( 2, 'post', $out ),
+			'3'        => array( 3, null, $out ),
+			'4'        => array( 4, 'post', $out ),
+			'5'        => array( 5, 'post', $out ),
+			'6'        => array( 6, null, $out ),
+			'7'        => array( 7, 'post', $waits ),
+			'8'        => array( 8, 'post', $out ),
+			'9'        => array( 9, 'attachment', $out ),
+			'11'       => array( 11, 'term', $out ),
+			'12'       => array( 12, 'post', $waits ),
+			'pair'     => array( 'pair', 'post', array_fill_keys( array( 'E', 'I', 'B', 'Z', 'A' ), 'bound' ) ),
+			'unknown'  => array( 13, 'post', array_fill_keys( array( 'E', 'I', 'B', 'Z', 'A' ), 'locked' ) ),
+		);
+		$rows = array();
+		foreach ( $table as $name => $row ) {
+			foreach ( $row[2] as $class => $verdict ) {
+				$rows[ $name . ' ' . $class ] = array( $row[0], $class, $row[1], $row[3] ?? false, $verdict );
+			}
+		}
+		return $rows;
+	}
+
+	/**
+	 * Prüft: each case at each place of §3 gives the verdict of the table
+	 * through the one function that reads it (10 is the plan's, below).
+	 * Sonst: one place is judged otherwise than the table, a reference in the
+	 * contents left out (another object on the live site), or one that the
+	 * table leaves out holds the piece back.
+	 */
+	#[DataProvider( 'rows' )]
+	public function testTheTableJudgesEachPlaceOfEachCase( $case, string $class, ?string $kind, bool $piece, string $verdict ): void {
+		self::assertSame( $verdict, AB_MCP_Sync_Single::judge( $case, $class, $kind, $piece ) );
+	}
+
+	/**
+	 * Prüft: the class of each place: B only at meta:_thumbnail_id, Z only at
+	 * term:<taxonomy>, E and A only at post_parent (A the weak parent of an
+	 * attachment); any other place, or none, is I.
+	 * Sonst: a number in the contents counts as a featured image or an
+	 * assignment and is left out: on the live site it names another object.
+	 */
+	public function testEachPlaceHasItsClassAndAnUnknownOneIsTheContents(): void {
+		$places = array(
+			array( 'meta:_thumbnail_id', 'strong', 'B' ),
+			array( 'term:category', 'strong', 'Z' ),
+			array( 'term:post_tag', 'strong', 'Z' ),
+			array( 'post_parent', 'strong', 'E' ),
+			array( 'post_parent', 'weak', 'A' ),
+			array( 'post_content:html:wp-image', 'strong', 'I' ),
+			array( 'post_content:query', 'strong', 'I' ),
+			array( 'meta:_thumbnail', 'strong', 'I' ),
+			array( 'meta:thumbnail_id', 'strong', 'I' ),
+			array( 'term:', 'strong', 'I' ),
+			array( 'term:category:x', 'strong', 'I' ),
+			array( 'parent', 'strong', 'I' ),
+			array( '', 'strong', 'I' ),
+		);
+		foreach ( $places as list( $at, $strength, $class ) ) {
+			self::assertSame( $class, AB_MCP_Sync_Single::class_of( $at, $strength ), $at . ' ' . $strength );
+		}
+	}
+
+	/* ------------------------------------------------- report and plan */
+
+	/** A piece for each case: staging, live, pairs, the verdict of the piece, words of the reason, whether a term has a writer. */
+	public static function pieces(): array {
+		$content = 'post_content:html:wp-image';
+		return array(
+			'0 an image in the contents goes with it'  => array( array( self::piece( array( self::ref( 'post', 50, $content ), self::ref( 'post', 50, 'meta:_thumbnail_id' ) ) ), self::image( '50' ) ), array(), array(), 'goes', null ),
+			'0 a new parent page: take it over first'   => array( array( self::piece( array( self::ref( 'post', 40 ) ) ), self::page( '40', 'eltern', 'b' ) ), array(), array(), 'locked', 'take it over first' ),
+			'0 a new term with a writer: left out'      => array( array( self::piece( array( self::ref( 'term', 7, 'term:category' ) ) ), self::term( '7' ) ), array(), array(), 'goes', null, true ),
+			'0 the same in the contents: locked'        => array( array( self::piece( array( self::ref( 'term', 7, 'post_content:query' ) ) ), self::term( '7' ) ), array(), array(), 'locked', 'take it over first', true ),
+			'1 an unclear pair: waits'                  => array( array( self::piece( array( self::ref( 'post', 41 ) ) ), self::page( '41', 'unklar', 's0' ) ), array( self::page( '14', 'unklar', 'l0' ) ), array( self::pair( 1, 'post', '14', '41', 'unclear' ) ), 'waits', 'unclear pair' ),
+			'2 taken over as deleted: locked'           => array( array( self::piece( array( self::ref( 'post', 43 ) ) ) ), array( self::page( '16', 'deleted', 'l0' ) ), array( self::pair( 3, 'post', '16', '43', 'deleted' ) ), 'locked', 'taken over as deleted' ),
+			'3 its pair names no staging object'        => array( array( self::piece( array( self::ref( 'post', 44 ) ) ) ), array( self::page( '18', 'missing', 'l0' ) ), array( self::pair( 4, 'post', '18', '44' ) ), 'locked', 'not in the inventory of the staging site' ),
+			'4 gone on this site: locked'               => array( array( self::piece( array( self::ref( 'post', 42 ) ) ), self::page( '42', 'gone-here', 's0' ) ), array(), array( self::pair( 2, 'post', '15', '42' ) ), 'locked', 'gone on this site' ),
+			'5 in the trash there: locked'              => array( array( self::piece( array( self::ref( 'post', 45 ) ) ), self::page( '45', 'trashed__trashed', 's7', array( 'post_status' => 'trash' ) ) ), array( self::page( '19', 'trashed', 'l0' ) ), array( self::pair( 5, 'post', '19', '45' ) ), 'locked', 'in the trash there' ),
+			'6 not in the inventory: locked'            => array( array( self::piece( array( self::ref( 'post', 99 ) ) ) ), array(), array(), 'locked', 'not in its inventory' ),
+			'6 as featured image only: left out'        => array( array( self::piece( array( self::ref( 'post', 99, 'meta:_thumbnail_id' ) ) ) ), array(), array(), 'goes', 'not in its inventory' ),
+			'7 new on both sides: waits'                => array( array( self::piece( array( self::ref( 'post', 60 ) ) ), self::page( '60', 'twin', 't1' ) ), array( self::page( '70', 'twin', 't3' ) ), array(), 'waits', 'pair them first' ),
+			'8 no pair, not created: locked'            => array( array( self::piece( array( self::ref( 'post', 46 ) ) ), self::page( '46', 'papierkorb__trashed', 't8', array( 'post_status' => 'trash' ) ) ), array(), array(), 'locked', 'has no pair and is not created here' ),
+			'9 a held image in the contents: locked'    => array( array( self::piece( array( self::ref( 'post', 50, $content ) ) ), self::image( '50', self::locked() ) ), array(), array(), 'locked', 'held back itself' ),
+			'9 as featured image only: left out'        => array( array( self::piece( array( self::ref( 'post', 50, 'meta:_thumbnail_id' ) ) ), self::image( '50', self::locked() ) ), array(), array(), 'goes', 'held back itself' ),
+			'10 locked in the report stays locked'      => array( array( self::piece( array(), self::locked() ) ), array(), array(), 'locked', null ),
+			'10 a conflict whose wait is left out'      => array( array( self::piece( array( self::ref( 'term', 7, 'term:category' ) ), array(), 's1' ), self::term( '7' ) ), array( self::page( '12', 'stueck', 'l1' ) ), array( self::pair( 8, 'post', '12', '30' ) ), 'waits', 'changed on both sides' ),
+			'11 a new term without a writer: left out'  => array( array( self::piece( array( self::ref( 'term', 7, 'term:category' ) ) ), self::term( '7' ) ), array(), array(), 'goes', 'no writer of this site writes its kind' ),
+			'11 the same in the contents: locked'       => array( array( self::piece( array( self::ref( 'term', 7, 'post_content:query' ) ) ), self::term( '7' ) ), array(), array(), 'locked', 'no writer of this site writes its kind' ),
+			'12 the rest of a takeover: waits'          => array( array( self::piece( array( self::ref( 'post', 47 ) ) ), self::page( '47', 'rest', 's0' ) ), array( self::page( '17', 'rest', 'l0' ) ), array( self::pair( 6, 'post', '17', '47', 'residual' ) ), 'waits', 'rest of a takeover taken back' ),
+			'a target its pair names: bound'            => array( array( self::piece( array( self::ref( 'post', 48 ) ) ), self::page( '48', 'da', 's0' ) ), array( self::page( '20', 'da', 'l0' ) ), array( self::pair( 7, 'post', '20', '48' ) ), 'goes', null ),
+		);
+	}
+
+	/**
+	 * Prüft: for each case the report and the plan in the mode give the piece
+	 * the same verdict (goes: a step; waits or locked: locked, with the
+	 * words of its reason), and without the mode the plan locks a piece the
+	 * report holds back as before, «Waits in the report» with the words of
+	 * the report.
+	 * Sonst: the page says «goes» and the run aborts, a reference is left
+	 * out that must lock (another object on the live site), or a run of an
+	 * assistant leaves out what only a run of one piece may.
+	 */
+	#[DataProvider( 'pieces' )]
+	public function testTheReportAndThePlanGiveThePieceTheSameVerdict( array $s, array $l, array $pairs, string $expect, ?string $words, bool $terms = false ): void {
+		if ( $terms ) {
+			self::assertTrue( AB_MCP_Sync_Writers::register( 'term', AB_MCP_Sync_Writers::WHOLE, SingleTermWriter::class ) );
+		}
+		$entries = self::report( $s, $l, $pairs );
+		$piece   = self::of( $entries, 'post', '30' );
+		self::assertSame( $expect, $piece['single']['verdict'] ?? null, (string) json_encode( $piece ) );
+		if ( 'changed on both sides' === $words ) {
+			self::assertSame( 'choose', $piece['single']['action'], 'The report keeps the action before the waiting.' );
+		} elseif ( null !== $words ) {
+			self::assertStringContainsString( $words, (string) json_encode( $piece, JSON_UNESCAPED_SLASHES ), 'The report names why.' );
+		}
+		$got = self::verdict( $piece, self::one( $entries, $piece ) );
+		if ( 'goes' === $expect ) {
+			self::assertSame( array( 'post', '30', 'create' === $piece['single']['action'] ? 'create' : 'update' ), array( $got['item']['kind'] ?? null, $got['item']['staging_ref'] ?? null, $got['item']['op'] ?? null ), (string) json_encode( $got ) );
+			self::assertSame( $piece['single']['out'] ?? array(), $got['item']['single']['out'], 'The step leaves out what the report leaves out.' );
+			foreach ( $piece['single']['with'] ?? array() as $w ) {
+				$with = self::verdict( self::of( $entries, $w['kind'], $w['ref'] ), self::one( $entries, $piece ) );
+				self::assertSame( array( $w['kind'], 'create' ), array( $with['item']['kind'] ?? null, $with['item']['op'] ?? null ), 'What goes with it goes. ' . json_encode( $with ) );
+			}
+		} else {
+			self::assertArrayHasKey( 'locked', $got, (string) json_encode( $got ) );
+			if ( null !== $words ) {
+				self::assertStringContainsString( $words, $got['locked']['reason'] );
+			}
+		}
+		// Without the mode: as before.
+		$before = self::verdict( $piece, null );
+		if ( 'waits' === $piece['action'] ) {
+			self::assertStringStartsWith( 'Waits in the report: ', $before['locked']['reason'] ?? '', (string) json_encode( $before ) );
+		} elseif ( 'locked' === $piece['action'] || 'choose' === $piece['action'] ) {
+			self::assertArrayHasKey( 'locked', $before );
+		} else {
+			self::assertSame( 'create', $before['item']['op'] ?? null, (string) json_encode( $before ) );
+		}
+		if ( 'goes' === $expect && array() !== ( $piece['waits_for'] ?? array() ) ) {
+			self::assertArrayHasKey( 'locked', $before, 'A piece that goes only in the mode waits without it.' );
+		}
+	}
+
+	/**
+	 * Prüft: the same held image, in the contents and as featured image,
+	 * locks the piece at the place of the contents and is left out at the
+	 * other, each place with its at and case 9; only as featured image it is
+	 * left out and the piece goes. The waiting of the report stays as before
+	 * (one wait for the target, its at empty).
+	 * Sonst: a featured image that cannot go holds the page back, or an image
+	 * in the contents is left out and the page shows a dead image on the live
+	 * site.
+	 */
+	public function testAHeldImageLocksInTheContentsAndIsLeftOutAsFeaturedImage(): void {
+		$both  = self::of( self::report( array( self::piece( array( self::ref( 'post', 50, 'post_content:html:wp-image' ), self::ref( 'post', 50, 'meta:_thumbnail_id' ) ) ), self::image( '50', self::locked() ) ), array(), array() ), 'post', '30' );
+		$alone = self::of( self::report( array( self::piece( array( self::ref( 'post', 50, 'meta:_thumbnail_id' ) ) ), self::image( '50', self::locked() ) ), array(), array() ), 'post', '30' );
+		self::assertSame( 'locked', $both['single']['verdict'] ?? null, (string) json_encode( $both ) );
+		self::assertSame( array( array( 'post_content:html:wp-image', 9, 'locked' ) ), array_map( static fn( $h ) => array( $h['at'], $h['case'], $h['verdict'] ), $both['single']['held'] ) );
+		self::assertSame( array( array( 'meta:_thumbnail_id', 9 ) ), array_map( static fn( $o ) => array( $o['at'], $o['case'] ), $both['single']['out'] ) );
+		self::assertSame( 'goes', $alone['single']['verdict'] );
+		self::assertSame( array( array( 'meta:_thumbnail_id', 'post', 50, 'attachment', 9 ) ), array_map( static fn( $o ) => array( $o['at'], $o['space'], $o['id'], $o['kind'], $o['case'] ), $alone['single']['out'] ) );
+		self::assertSame( array( array( 'post', 50, '' ) ), array_map( static fn( $w ) => array( $w['space'], $w['id'], $w['at'] ), $both['waits_for'] ), 'The waiting as before.' );
+	}
+}

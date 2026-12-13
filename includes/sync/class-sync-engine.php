@@ -5332,8 +5332,9 @@ final class AB_MCP_Sync_Engine {
 // ab_mcp_sync_writers, at which another plugin registers its writers after
 // these and reads a refusal from the answer of AB_MCP_Sync_Writers::register()
 // or from AB_MCP_Sync_Writers::refused(). The engine loads inside functions
-// (AB_MCP_Transfer::load(), the staging tools, AB_MCP_Sync_Push and
-// AB_MCP_Sync_Revert), after the plugins, so a callback hooked as a plugin
+// (AB_MCP_Transfer::load(), the staging tools, AB_MCP_Sync_Push,
+// AB_MCP_Sync_Revert and, for the report, AB_MCP_Sync_Single::written()),
+// after the plugins, so a callback hooked as a plugin
 // loads is there in time (SyncWritersLoadTimeTest, for each entrance). The
 // first access to the engine is the deadline for the hook of another plugin:
 // a callback hooked later, or after a plugin that asks the engine as it loads

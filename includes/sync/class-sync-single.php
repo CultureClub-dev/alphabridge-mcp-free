@@ -1,0 +1,530 @@
+<?php
+/**
+ * The run of one piece (the partial takeover, T2 of the plan of 13.12.2026,
+ * part P1): one entry of a report with the images that go with it, written
+ * although some of what it names does not come along. The rule is one table
+ * of the places of the references (TABLE, read by judge() alone); the
+ * report, the plan and the writers ask it, none decides on its own.
+ *
+ * THE PLACES. Each reference of an entry has a place (at, as the inventory
+ * writes it) and a class: E the parent of a post or page, I a number in the
+ * contents, the title, the excerpt or a field, B the featured image, Z the
+ * assignment to a term, A the parent of an attachment (weak). An at the
+ * table does not know, or none, is I: a reference in the contents is never
+ * left out, a number left standing would name another object on the live
+ * site (class_of()).
+ *
+ * THE CASES. How the target of a reference is named on this site
+ * (AB_MCP_Sync_Decision::target()): by its pair, created in the same run (0),
+ * or one of the reasons 1 to 8, 11 and 12; 9 where a target that would go
+ * with the piece is held back itself. The verdict of a place: locked (the
+ * piece does not go; the target and the way are named), waits (first the
+ * step of a person), out (left out and named), with (goes in the same run),
+ * bound (named by its pair). For the piece the strictest wins: locked
+ * before waits before out before with. A piece whose action before the
+ * waiting is choose (changed on both sides) waits: a run of one piece makes
+ * no choice. Case 10 (the lock of the plan) is the plan's: locked stays
+ * locked, waits follows this table only where the action before the waiting
+ * was create or take_over (verdict()).
+ *
+ * THE MODE. A plan judges by this table only in the mode of one piece
+ * (MODE, in the selection of the plan, so plan_hash and its state bind it).
+ * It is an argument of AB_MCP_Sync_Push::plan() alone, never of the tool
+ * (AB_MCP_Sync_Push::selection_of() refuses it there): the run of an
+ * assistant is Pro. Without the mode a plan judges as before; only cases 11
+ * and 12 hold an entry back in the report now, where before the check of
+ * the run aborted.
+ *
+ * WHAT P1 IS. The table, the verdict of the piece in each entry of the report
+ * (single: the verdict, the action before the waiting, what goes with it,
+ * what is left out or holds it back with its place, target and case, and the
+ * pair of each reference a pair names), the verdict of the plan in the mode
+ * and the two lists of each step (out; bound, the pairs of the targets named
+ * with their print and live number, bound in the state). The writers do not
+ * read the lists yet (P2): until then a run in the mode is reached through
+ * the test helper only.
+ *
+ * @package AlphaBridge_MCP
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Class AB_MCP_Sync_Single
+ */
+final class AB_MCP_Sync_Single {
+
+	/** The name of the mode in the selection of a plan (never «piece», which a package of media names). */
+	const MODE = 'single_item';
+
+	/**
+	 * The kinds that go with a piece where the same run creates them (case
+	 * 0, with): images. The entry names what goes with it by kind and id, so
+	 * another kind can join here.
+	 */
+	const GOES_WITH = array( 'attachment' );
+
+	/** The verdicts of a place, the strictest first. */
+	const ORDER = array( 'locked', 'waits', 'out', 'with', 'bound' );
+
+	/**
+	 * The table of the cases 1 to 12 (case 0 by the kind of its target,
+	 * judge()): case => class => verdict.
+	 */
+	const TABLE = array(
+		1  => array( 'E' => 'waits', 'I' => 'waits', 'B' => 'waits', 'Z' => 'waits', 'A' => 'waits' ),
+		2  => array( 'E' => 'locked', 'I' => 'locked', 'B' => 'out', 'Z' => 'out', 'A' => 'out' ),
+		3  => array( 'E' => 'locked', 'I' => 'locked', 'B' => 'out', 'Z' => 'out', 'A' => 'out' ),
+		4  => array( 'E' => 'locked', 'I' => 'locked', 'B' => 'out', 'Z' => 'out', 'A' => 'out' ),
+		5  => array( 'E' => 'locked', 'I' => 'locked', 'B' => 'out', 'Z' => 'out', 'A' => 'out' ),
+		6  => array( 'E' => 'locked', 'I' => 'locked', 'B' => 'out', 'Z' => 'out', 'A' => 'out' ),
+		7  => array( 'E' => 'waits', 'I' => 'waits', 'B' => 'waits', 'Z' => 'waits', 'A' => 'waits' ),
+		8  => array( 'E' => 'locked', 'I' => 'locked', 'B' => 'out', 'Z' => 'out', 'A' => 'out' ),
+		9  => array( 'E' => 'locked', 'I' => 'locked', 'B' => 'out', 'Z' => 'out', 'A' => 'out' ),
+		11 => array( 'E' => 'locked', 'I' => 'locked', 'B' => 'out', 'Z' => 'out', 'A' => 'out' ),
+		12 => array( 'E' => 'waits', 'I' => 'waits', 'B' => 'waits', 'Z' => 'waits', 'A' => 'waits' ),
+	);
+
+	/* ------------------------------------------------------------ table */
+
+	/**
+	 * The class of a place: B only at meta:_thumbnail_id, Z only at
+	 * term:<taxonomy>, E and A only at post_parent (A where the reference is
+	 * weak, the parent of an attachment); any other or empty place is I.
+	 *
+	 * @param string $at       The place, as the inventory writes it.
+	 * @param string $strength strong or weak.
+	 * @return string E, I, B, Z or A.
+	 */
+	public static function class_of( $at, $strength ) {
+		$at = (string) $at;
+		if ( 'meta:_thumbnail_id' === $at ) {
+			return 'B';
+		}
+		if ( 1 === preg_match( '/^term:[a-z0-9_-]+\z/', $at ) ) {
+			return 'Z';
+		}
+		if ( 'post_parent' === $at ) {
+			return 'weak' === $strength ? 'A' : 'E';
+		}
+		return 'I';
+	}
+
+	/**
+	 * The verdict of one place: the one function that reads the table.
+	 * Case 0 by the kind of its target: a kind of GOES_WITH goes with the
+	 * piece where it names it as E, I or B; any other target created in the
+	 * same run locks E and I («take it over first») and leaves B, Z and A
+	 * out; a place that names the piece itself goes with it. A case the table
+	 * does not know locks.
+	 *
+	 * @param int|string  $case     The case (0 to 12), or pair.
+	 * @param string      $class    E, I, B, Z or A.
+	 * @param string|null $kind     The kind of the target, where known.
+	 * @param bool        $of_piece Whether the target is the piece itself.
+	 * @return string locked, waits, out, with or bound.
+	 */
+	public static function judge( $case, $class, $kind, $of_piece ) {
+		if ( 'pair' === $case ) {
+			return 'bound';
+		}
+		if ( 0 === $case ) {
+			if ( $of_piece ) {
+				return 'with';
+			}
+			$early = in_array( $kind, self::GOES_WITH, true ) ? array( 'E', 'I', 'B' ) : array();
+			if ( in_array( $class, $early, true ) ) {
+				return 'with';
+			}
+			return in_array( $class, array( 'E', 'I' ), true ) ? 'locked' : 'out';
+		}
+		return self::TABLE[ $case ][ $class ] ?? 'locked';
+	}
+
+	/**
+	 * Whether a run of this installation writes objects of a kind and
+	 * subtype (case 11 where not): the registration of the writers, the
+	 * engine loaded here, as AB_MCP_Transfer::load() loads it, because the
+	 * report alone (wp_site_diff) does not load it.
+	 *
+	 * @param string      $kind    Kind.
+	 * @param string|null $subtype Subtype.
+	 * @return bool
+	 */
+	public static function written( $kind, $subtype ) {
+		require_once __DIR__ . '/class-sync-engine.php';
+		return null !== AB_MCP_Sync_Engine::writer( (string) $kind, (string) $subtype );
+	}
+
+	/* ----------------------------------------------------------- report */
+
+	/**
+	 * A place as the graph of the report notes it (AB_MCP_Sync_Decision::
+	 * graph()): its place, class and target, the item of the target on the
+	 * staging side, its pair, its case and why.
+	 *
+	 * @param array       $ref  The reference (space, id, at, strength).
+	 * @param int|null    $j    The item of the target.
+	 * @param array|null  $p    The pair of the target.
+	 * @param int|string  $case The case of target().
+	 * @param string|true $why  The why of target().
+	 * @param string|null $kind The kind of the target, where it has an item.
+	 * @return array
+	 */
+	public static function site( array $ref, $j, $p, $case, $why, $kind ) {
+		return array(
+			'at'    => (string) ( $ref['at'] ?? '' ),
+			'class' => self::class_of( $ref['at'] ?? '', $ref['strength'] ?? 'strong' ),
+			'space' => (string) $ref['space'],
+			'id'    => (int) $ref['id'],
+			'kind'  => $kind,
+			'j'     => $j,
+			'pair'  => null === $p ? null : (int) $p['id'],
+			'case'  => $case,
+			'why'   => is_string( $why ) ? $why : null,
+		);
+	}
+
+	/**
+	 * The verdict of each item a takeover writes, as a piece of its own
+	 * (single, in its entry; AB_MCP_Sync_Decision::entry()).
+	 *
+	 * @param array[] $items  Items (changed in place), with their places.
+	 * @param bool[]  $locked Whether an item is locked, by item.
+	 */
+	public static function pieces( array &$items, array $locked ) {
+		foreach ( $items as $i => $item ) {
+			if ( in_array( $item['action'], array( 'take_over', 'create', 'choose' ), true ) && null !== $item['s'] ) {
+				$items[ $i ]['single'] = self::piece( $items, $i, $locked );
+			}
+		}
+	}
+
+	/**
+	 * The verdict of one item as the piece: of each place, the strictest;
+	 * what goes with it, through what goes with that.
+	 *
+	 * @param array[] $items  Items.
+	 * @param int     $i      The item.
+	 * @param bool[]  $locked Whether an item is locked, by item.
+	 * @return array verdict, action; with, out, held, bound where not empty.
+	 */
+	private static function piece( array $items, $i, array $locked ) {
+		$memo  = array( $i => true );
+		$lists = array(
+			'with'  => array(),
+			'out'   => array(),
+			'held'  => array(),
+			'bound' => array(),
+		);
+		$worst = 'bound';
+		$queue = array( $i );
+		$went  = array( $i => true );
+		while ( array() !== $queue ) {
+			$x = array_shift( $queue );
+			foreach ( $items[ $x ]['sites'] ?? array() as $site ) {
+				list( $verdict, $case, $why ) = self::place( $items, $site, $i, $locked, $memo );
+				if ( 'with' === $verdict && ! isset( $went[ $site['j'] ] ) ) {
+					$went[ $site['j'] ] = true;
+					$queue[]            = $site['j'];
+					$lists['with'][]    = array(
+						'kind' => (string) $items[ $site['j'] ]['kind'],
+						'ref'  => (string) $items[ $site['j'] ]['s']['ref'],
+					);
+				}
+				if ( $x !== $i ) {
+					// What goes with it goes whole (goes()): its own places are its step's.
+					continue;
+				}
+				$worst = array_search( $verdict, self::ORDER, true ) < array_search( $worst, self::ORDER, true ) ? $verdict : $worst;
+				$named = array(
+					'at'    => $site['at'],
+					'space' => $site['space'],
+					'id'    => $site['id'],
+				) + ( null === $site['kind'] ? array() : array( 'kind' => $site['kind'] ) );
+				if ( 'bound' === $verdict ) {
+					$lists['bound'][] = $named + array( 'pair' => $site['pair'] );
+				} elseif ( 'out' === $verdict ) {
+					$lists['out'][] = $named + array( 'case' => $case );
+				} elseif ( 'with' !== $verdict ) {
+					$lists['held'][] = $named + array(
+						'name'    => self::name_of( $items, $site['j'] ),
+						'case'    => $case,
+						'verdict' => $verdict,
+						'why'     => $why,
+					);
+				}
+			}
+		}
+		$action  = (string) $items[ $i ]['action'];
+		$verdict = in_array( $worst, array( 'locked', 'waits' ), true ) ? $worst : 'goes';
+		if ( $locked[ $i ] ) {
+			$verdict = 'locked';
+		} elseif ( 'choose' === $action && 'locked' !== $verdict ) {
+			$verdict = 'waits';
+		}
+		return array(
+			'verdict' => $verdict,
+			'action'  => $action,
+		) + array_filter( $lists );
+	}
+
+	/**
+	 * The verdict of one place for the piece $piece: the table, and case 9
+	 * where its target would go with the piece but is held back itself.
+	 *
+	 * @param array[] $items  Items.
+	 * @param array   $site   The place (site()).
+	 * @param int     $piece  The item of the piece.
+	 * @param bool[]  $locked Whether an item is locked, by item.
+	 * @param array   $memo   Whether an item goes with the piece, by item.
+	 * @return array verdict, case, why.
+	 */
+	private static function place( array $items, array $site, $piece, array $locked, array &$memo ) {
+		$verdict = self::judge( $site['case'], $site['class'], $site['kind'], $piece === $site['j'] );
+		if ( 'with' === $verdict && $piece !== $site['j'] && ! self::goes( $items, $site['j'], $piece, $locked, $memo ) ) {
+			return array( self::judge( 9, $site['class'], $site['kind'], false ), 9, sprintf( 'It needs the %1$s %2$s of the staging site, which is created in the same run but is held back itself (locked, or waiting for another).', (string) $site['kind'], (string) $site['id'] ) );
+		}
+		if ( 'locked' === $verdict && 0 === $site['case'] ) {
+			return array( $verdict, 0, sprintf( 'Its target, the %1$s %2$s of the staging site, is new and does not go with this piece: take it over first in a run of its own, then make a new report (wp_site_diff).', (string) $site['kind'], (string) $site['id'] ) );
+		}
+		return array( $verdict, $site['case'], $site['why'] );
+	}
+
+	/**
+	 * Whether an item that would go with the piece goes: not locked, and
+	 * none of its places locks or waits (a cycle of strong references is
+	 * locked already, mutual references).
+	 *
+	 * @param array[] $items  Items.
+	 * @param int     $j      The item.
+	 * @param int     $piece  The item of the piece.
+	 * @param bool[]  $locked Whether an item is locked, by item.
+	 * @param array   $memo   Whether an item goes, by item (changed).
+	 * @return bool
+	 */
+	private static function goes( array $items, $j, $piece, array $locked, array &$memo ) {
+		if ( isset( $memo[ $j ] ) ) {
+			return $memo[ $j ];
+		}
+		$memo[ $j ] = ! $locked[ $j ];
+		foreach ( $items[ $j ]['sites'] ?? array() as $site ) {
+			if ( $memo[ $j ] ) {
+				$memo[ $j ] = ! in_array( self::place( $items, $site, $piece, $locked, $memo )[0], array( 'locked', 'waits' ), true );
+			}
+		}
+		return $memo[ $j ];
+	}
+
+	/**
+	 * The target of a place as a message names it: its type and its slug,
+	 * or its file; null where the inventory of the staging site has no item
+	 * of it (the message names its kind and number).
+	 *
+	 * @param array[]  $items Items.
+	 * @param int|null $j     The item of the target.
+	 * @return string|null
+	 */
+	private static function name_of( array $items, $j ) {
+		if ( null === $j ) {
+			return null;
+		}
+		$identity = $items[ $j ]['s']['identity'] ?? array();
+		$type     = '' !== (string) $items[ $j ]['subtype'] ? (string) $items[ $j ]['subtype'] : (string) $items[ $j ]['kind'];
+		foreach ( array( 'post_name', 'slug', 'file' ) as $key ) {
+			if ( isset( $identity[ $key ] ) && is_string( $identity[ $key ] ) && '' !== $identity[ $key ] ) {
+				return $type . ' ' . $identity[ $key ];
+			}
+		}
+		return null;
+	}
+
+	/* ------------------------------------------------------------- plan */
+
+	/**
+	 * What the plan of one piece knows of it (AB_MCP_Sync_Push::plan()): the
+	 * piece, what goes with it, what is chosen. Refused where the selection
+	 * is not the piece with what goes with it.
+	 *
+	 * @param int   $n         The entry of the piece.
+	 * @param array $entries   The entries chosen, by number.
+	 * @param array $selection AB_MCP_Sync_Push::selection_of().
+	 * @return array|WP_Error n, space, ref, with, chosen.
+	 */
+	public static function context( $n, array $entries, array $selection ) {
+		$piece = $entries[ $n ] ?? null;
+		if ( ! is_array( $piece ) || ! in_array( $n, $selection['select'], true ) || ! empty( $selection['all'] ) || array() !== $selection['choices'] || isset( $selection['accept'] ) || 'environment' === $piece['kind'] ) {
+			return new WP_Error( 'ab_mcp_sync_push_selection', __( 'A run of one piece takes the entry of the piece in select, beside it only the entries the report names as going with it, and no all, choices or accept. Choose them so and plan again.', 'alphabridge-mcp' ) );
+		}
+		$chosen = array();
+		foreach ( $selection['select'] as $m ) {
+			if ( isset( $entries[ $m ]['staging']['ref'] ) ) {
+				$chosen[ $entries[ $m ]['kind'] . "\0" . $entries[ $m ]['staging']['ref'] ] = $m;
+			}
+		}
+		$with = array();
+		foreach ( $piece['single']['with'] ?? array() as $w ) {
+			$with[ $w['kind'] . "\0" . $w['ref'] ] = $w;
+		}
+		// Beside the piece only what goes with it: no other entry, so no plan
+		// of the code either (AB_MCP_Sync_Push::code_plan()).
+		foreach ( $selection['select'] as $m ) {
+			if ( $m !== $n && ! isset( $with[ $entries[ $m ]['kind'] . "\0" . ( $entries[ $m ]['staging']['ref'] ?? '' ) ] ) ) {
+				/* translators: %d: entry number of the report. */
+				return new WP_Error( 'ab_mcp_sync_push_selection', sprintf( __( 'In a run of one piece only the piece and what goes with it are taken over, and entry %d is neither. Choose only the piece and the entries the report names as going with it.', 'alphabridge-mcp' ), $m ) );
+			}
+		}
+		return array(
+			'n'      => (int) $n,
+			'space'  => in_array( $piece['kind'], AB_MCP_Sync_Proposal::SPACES['term'], true ) ? 'term' : 'post',
+			'ref'    => (string) ( $piece['staging']['ref'] ?? '' ),
+			'with'   => $with,
+			'chosen' => $chosen,
+		);
+	}
+
+	/**
+	 * The verdict of the plan for an entry in the mode of one piece
+	 * (AB_MCP_Sync_Push::verdict()): locked through $lock; the action before
+	 * the waiting and the lists of its step where it goes; null where the
+	 * plan judges it as without the mode (locked in the report, or no action
+	 * a takeover writes). An entry that is neither the piece nor goes with it
+	 * context() refuses already; it is locked here as well.
+	 *
+	 * @param array    $entry The entry.
+	 * @param array    $one   context().
+	 * @param callable $lock  The lock of verdict(): function( string $reason ).
+	 * @return array|null
+	 */
+	public static function verdict( array $entry, array $one, callable $lock ) {
+		$s     = $entry['single'] ?? null;
+		$piece = (int) $entry['n'] === $one['n'];
+		if ( ! in_array( $entry['action'], array( 'take_over', 'create', 'choose', 'waits' ), true ) ) {
+			return null;
+		}
+		if ( ! $piece && ! isset( $one['with'][ $entry['kind'] . "\0" . ( $entry['staging']['ref'] ?? '' ) ] ) ) {
+			/* translators: %d: entry number of the report. */
+			return $lock( sprintf( __( 'In a run of one piece only the piece and what goes with it are taken over, and entry %d is neither. Choose only the piece and the entries the report names as going with it.', 'alphabridge-mcp' ), (int) $entry['n'] ) );
+		}
+		if ( ! is_array( $s ) || ! isset( $s['verdict'], $s['action'] ) ) {
+			return $lock( __( 'The report does not judge this entry as a piece of its own (an older version made it): make a new report (wp_site_diff) and plan again.', 'alphabridge-mcp' ) );
+		}
+		if ( 'choose' === $s['action'] ) {
+			return $lock( __( 'The object is changed on both sides (a conflict, or an unclear pair), and a run of one piece makes no choice: decide it with choices in a run of wp_site_push, or change one side so that it is no conflict, then make a new report (wp_site_diff).', 'alphabridge-mcp' ) );
+		}
+		if ( ! in_array( $s['action'], array( 'create', 'take_over' ), true ) ) {
+			return null;
+		}
+		$held = array();
+		$out  = array();
+		foreach ( array_merge( $s['held'] ?? array(), $s['out'] ?? array() ) as $site ) {
+			// Of what goes with the piece, a place that names the piece goes with it.
+			if ( ! $piece && $one['space'] === $site['space'] && $one['ref'] === (string) $site['id'] ) {
+				continue;
+			}
+			if ( isset( $site['verdict'] ) ) {
+				$held[] = $site;
+			} else {
+				$out[] = $site;
+			}
+		}
+		if ( array() !== $held || ( $piece && 'goes' !== $s['verdict'] ) ) {
+			return $lock( self::held_reason( $held ) );
+		}
+		$missing = array();
+		foreach ( $piece ? $one['with'] : ( $s['with'] ?? array() ) as $w ) {
+			if ( ! isset( $one['chosen'][ $w['kind'] . "\0" . $w['ref'] ] ) ) {
+				$missing[] = $w['kind'] . ' ' . $w['ref'];
+			}
+		}
+		if ( array() !== $missing ) {
+			/* translators: %s: the objects, each its kind and id (attachment 12), separated by commas. */
+			return $lock( sprintf( __( 'The piece needs %s of the staging site, which go with it in its run: choose their entries of the report as well.', 'alphabridge-mcp' ), implode( ', ', $missing ) ) );
+		}
+		return array(
+			'action' => $s['action'],
+			'lists'  => array(
+				'out'   => $out,
+				'bound' => $s['bound'] ?? array(),
+			),
+		);
+	}
+
+	/**
+	 * The reason of a piece that does not go: each place that holds it
+	 * back (at most three), its target and the way.
+	 *
+	 * @param array[] $held The places that hold it back.
+	 * @return string
+	 */
+	private static function held_reason( array $held ) {
+		$told = array();
+		foreach ( array_slice( $held, 0, 3 ) as $site ) {
+			$name   = isset( $site['name'] ) && is_string( $site['name'] ) ? $site['name'] : $site['space'] . ' ' . $site['id'];
+			$told[] = sprintf(
+				/* translators: 1: the target, its type and slug or file (page about, attachment 2026/10/a.jpg), else its kind and id, 2: where the piece names it (post_parent, post_content:…), 3: why, whole sentences in the language of the site. */
+				__( '%1$s, named at %2$s: %3$s', 'alphabridge-mcp' ),
+				$name,
+				'' === (string) $site['at'] ? '?' : (string) $site['at'],
+				AB_MCP_Sync_Said::text( (string) ( $site['why'] ?? '' ) )
+			);
+		}
+		/* translators: %s: each place that holds the piece back with its target and why, whole sentences in the language of the site. */
+		return sprintf( __( 'This piece does not go on its own. %s Resolve what each names, then make a new report (wp_site_diff) and plan the piece again.', 'alphabridge-mcp' ), implode( ' ', $told ) );
+	}
+
+	/**
+	 * The targets the steps of a piece name by a pair, bound (K6): each pair
+	 * read as the plan reads the pair of an object it writes over (there,
+	 * active, its print) and its object of this site there (live_now());
+	 * each place of a step gets the print and the live number. The state of
+	 * the plan binds them.
+	 *
+	 * @param array[] $items The items of the plan (changed in place).
+	 * @return array|WP_Error pair id => print, kind, live; by id.
+	 */
+	public static function bind( array &$items ) {
+		$state = array();
+		foreach ( $items as $item ) {
+			foreach ( $item['single']['bound'] ?? array() as $site ) {
+				$id = (int) $site['pair'];
+				if ( isset( $state[ $id ] ) ) {
+					continue;
+				}
+				$pair = AB_MCP_Sync_Pairs::get( $id );
+				if ( is_wp_error( $pair ) ) {
+					return $pair;
+				}
+				if ( null === $pair || 'active' !== $pair['state'] ) {
+					/* translators: %d: pair number. */
+					return new WP_Error( 'ab_mcp_sync_push_pair', sprintf( __( 'The pair %d of a target this piece names is gone or no longer active since the report, so the piece is not planned. Make a new report (wp_site_diff) and plan again.', 'alphabridge-mcp' ), $id ) );
+				}
+				$state[ $id ] = array(
+					'print' => AB_MCP_Sync_Pairs::snapshot_hash( AB_MCP_Sync_Pairs::snapshot( $id ) ),
+					'kind'  => (string) $pair['kind'],
+					'live'  => (string) $pair['live_ref'],
+				);
+			}
+		}
+		$now = array() === $state ? array() : AB_MCP_Sync_Proposal::live_now( array_map( static fn( $b ) => array( 'kind' => $b['kind'], 'ref' => $b['live'] ), array_values( $state ) ) );
+		if ( is_wp_error( $now ) ) {
+			return $now;
+		}
+		foreach ( $state as $id => $b ) {
+			if ( 'gone' === ( $now[ $b['kind'] . "\0" . $b['live'] ] ?? 'gone' ) ) {
+				/* translators: 1: kind of the object, as the tools name it (post, term, …), 2: its reference on this site, 3: pair number. */
+				return new WP_Error( 'ab_mcp_sync_push_gone', sprintf( __( 'The %1$s %2$s of this site, the target of the pair %3$d this piece names, is gone since the report. Make a new report (wp_site_diff) and plan again.', 'alphabridge-mcp' ), $b['kind'], $b['live'], $id ) );
+			}
+		}
+		foreach ( $items as $n => $item ) {
+			foreach ( $item['single']['bound'] ?? array() as $k => $site ) {
+				$items[ $n ]['single']['bound'][ $k ] += array(
+					'print' => $state[ (int) $site['pair'] ]['print'],
+					'live'  => $state[ (int) $site['pair'] ]['live'],
+				);
+			}
+		}
+		ksort( $state );
+		return $state;
+	}
+}

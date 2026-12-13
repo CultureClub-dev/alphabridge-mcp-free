@@ -360,12 +360,16 @@ final class AB_MCP_Sync_Push {
 	/**
 	 * The plan, read fresh: the report, the entries chosen, the objects of
 	 * the staging site, the targets as they are now, the graph, the means,
-	 * the state the token is bound to.
+	 * the state the token is bound to. The mode of one piece (the partial
+	 * takeover, AB_MCP_Sync_Single) comes as $single alone, never in the
+	 * arguments of the tool (selection_of() refuses it there); it is part of
+	 * the selection, so plan_hash and the state bind it.
 	 *
-	 * @param array $a Arguments.
+	 * @param array    $a      Arguments.
+	 * @param int|null $single The entry of the piece in the mode of one piece, or null.
 	 * @return array|WP_Error
 	 */
-	public static function plan( array $a ) {
+	public static function plan( array $a, $single = null ) {
 		$action = isset( $a['action'] ) ? $a['action'] : null;
 		if ( 'plan' !== $action ) {
 			return new WP_Error( 'ab_mcp_sync_push_action', __( 'wp_site_push takes action=plan (with report_id and the selection; the token in the same call), next, step (with run_id and seq), status or abort (with run_id). Pass one of them.', 'alphabridge-mcp' ) );
@@ -399,6 +403,7 @@ final class AB_MCP_Sync_Push {
 		if ( is_wp_error( $selection ) ) {
 			return $selection;
 		}
+		$selection += null === $single ? array() : array( AB_MCP_Sync_Single::MODE => (int) $single );
 		list( $select, $drafts, $choices, $all ) = array( $selection['select'], $selection['as_draft'], $selection['choices'], $selection['all'] );
 		$plan_hash = hash( 'sha256', AB_MCP_Sync_Canon::encode( array( 'report_hash' => $report_hash ) + $selection ) );
 		// A run that is not closed, asked before the objects are read: the
@@ -454,6 +459,10 @@ final class AB_MCP_Sync_Push {
 				return self::selection( sprintf( __( 'Entry %d is in as_draft but not chosen: name it in select as well.', 'alphabridge-mcp' ), $n ) );
 			}
 		}
+		$one = null === $single ? null : AB_MCP_Sync_Single::context( (int) $single, $entries, $selection );
+		if ( is_wp_error( $one ) ) {
+			return $one;
+		}
 		// A run of the code (Z8b branch 5; E19, Z30): where the selection
 		// names a plugin or a theme, the plan is the one of the code and holds
 		// no step of the contents (of() of the entrance in code_of(); D5).
@@ -493,7 +502,7 @@ final class AB_MCP_Sync_Push {
 			if ( ! $all && ! in_array( $n, $select, true ) && ! isset( $choices[ $n ] ) ) {
 				continue;
 			}
-			$verdict = self::verdict( $entry, isset( $choices[ $n ] ) ? $choices[ $n ] : null, in_array( $n, $drafts, true ), $all, in_array( $n, $select, true ) );
+			$verdict = self::verdict( $entry, isset( $choices[ $n ] ) ? $choices[ $n ] : null, in_array( $n, $drafts, true ), $all, in_array( $n, $select, true ), $one );
 			if ( null === $verdict ) {
 				continue;
 			}
@@ -586,18 +595,13 @@ final class AB_MCP_Sync_Push {
 				}
 			}
 		}
-		$pairs = array();
-		foreach ( $items as $n => $item ) {
-			if ( ! in_array( $item['op'], array( 'update', 'remove' ), true ) ) {
-				continue;
-			}
-			$key   = $item['kind'] . "\0" . $item['live_ref'];
-			$bound = self::bound( $item, $n, $live[ $key ], null === $existing ? (string) ( $compared[ $key ] ?? '' ) : null );
-			if ( is_wp_error( $bound ) ) {
-				return $bound;
-			}
-			$items[ $n ]                     = $bound;
-			$pairs[ (int) $item['pair_id'] ] = $bound['pair_hash'];
+		$pairs = self::pairs_of( $items, $live, $compared, $existing );
+		if ( is_wp_error( $pairs ) ) {
+			return $pairs;
+		}
+		$bound = null === $one ? array() : AB_MCP_Sync_Single::bind( $items );
+		if ( is_wp_error( $bound ) ) {
+			return $bound;
 		}
 		// The depth of each term in the tree the run leaves, for the order.
 		$depths = self::term_depths(
@@ -740,7 +744,7 @@ final class AB_MCP_Sync_Push {
 					'print'       => $print,
 					'report_hash' => $report_hash,
 					'selection'   => $selection,
-				)
+				) + ( array() === $bound ? array() : array( 'bound' => $bound ) )
 			)
 		);
 		$plan = array(
@@ -768,6 +772,34 @@ final class AB_MCP_Sync_Push {
 	}
 
 	/**
+	 * The pairs of the objects a plan writes over or takes out (the loop of
+	 * plan(), moved out as it was): each item update or remove bound to the
+	 * object of this site as it is now and to its pair (bound()).
+	 *
+	 * @param array[]  $items    The items of the plan (changed in place).
+	 * @param array    $live     kind NUL ref => the hash now, or gone (live_now()).
+	 * @param array    $compared kind NUL ref => the hash the report compared.
+	 * @param int|null $existing The run of the same plan that is open, or null.
+	 * @return array|WP_Error pair id => the hash of its snapshot.
+	 */
+	private static function pairs_of( array &$items, array $live, array $compared, $existing ) {
+		$pairs = array();
+		foreach ( $items as $n => $item ) {
+			if ( ! in_array( $item['op'], array( 'update', 'remove' ), true ) ) {
+				continue;
+			}
+			$key   = $item['kind'] . "\0" . $item['live_ref'];
+			$bound = self::bound( $item, $n, $live[ $key ], null === $existing ? (string) ( $compared[ $key ] ?? '' ) : null );
+			if ( is_wp_error( $bound ) ) {
+				return $bound;
+			}
+			$items[ $n ]                     = $bound;
+			$pairs[ (int) $item['pair_id'] ] = $bound['pair_hash'];
+		}
+		return $pairs;
+	}
+
+	/**
 	 * The selection of a plan in its one spelling (plan(); the key of the
 	 * replay of decision 15 is made of it): the entries chosen (select), the
 	 * choices for conflicts, the entries taken over as draft, all, and the
@@ -779,11 +811,16 @@ final class AB_MCP_Sync_Push {
 	 * so is uninstall, the entries of plugins removed whose uninstall
 	 * routine the person chooses (Z8b branch 6, L3): a field of its own,
 	 * each of its numbers in accept as well, else the selection is refused.
+	 * The mode of one piece is no argument of the tool: refused here, so the
+	 * preview, the state of the token and the call refuse it alike.
 	 *
 	 * @param array $a Arguments.
 	 * @return array|WP_Error all, as_draft, choices, packages, select; accept and uninstall where they name an entry.
 	 */
 	private static function selection_of( array $a ) {
+		if ( array_key_exists( AB_MCP_Sync_Single::MODE, $a ) ) {
+			return self::selection( __( 'wp_site_push takes no single_item: the run of one piece is not begun through the tool. Leave it out and choose the entries in select.', 'alphabridge-mcp' ) );
+		}
 		$select = self::numbers( isset( $a['select'] ) ? $a['select'] : array() );
 		$drafts = self::numbers( isset( $a['as_draft'] ) ? $a['as_draft'] : array() );
 		$accept = self::numbers( isset( $a['accept'] ) ? $a['accept'] : array() );
@@ -1097,9 +1134,10 @@ final class AB_MCP_Sync_Push {
 	 * @param bool        $as_draft Whether it is taken over as draft.
 	 * @param bool        $all      Whether the entry comes with all.
 	 * @param bool        $named    Whether select names its number.
-	 * @return array|null item, or locked.
+	 * @param array|null  $single   The run of one piece (AB_MCP_Sync_Single::context()), or null.
+	 * @return array|null item (in the mode with the lists of its step), or locked.
 	 */
-	private static function verdict( array $entry, $choice, $as_draft, $all, $named = false ) {
+	private static function verdict( array $entry, $choice, $as_draft, $all, $named = false, $single = null ) {
 		$n      = (int) $entry['n'];
 		$action = (string) $entry['action'];
 		$lock   = static function ( $reason, $stage = null ) use ( $entry, $n ) {
@@ -1128,6 +1166,13 @@ final class AB_MCP_Sync_Push {
 		if ( 'environment' === $entry['kind'] && ( in_array( $action, array_merge( array( 'take_over', 'create' ), AB_MCP_Sync_Decision::UNIT_STEPS ), true ) || ( 'choose' === $action && 'staging_wins' === $choice ) ) ) {
 			return $lock( self::code_said( $entry, $action, $all ) );
 		}
+		// The run of one piece: the verdict of the piece in the report, the
+		// action before the waiting and the lists of its step (T2, K1 and K5).
+		$one = null === $single ? null : AB_MCP_Sync_Single::verdict( $entry, $single, $lock );
+		if ( isset( $one['locked'] ) ) {
+			return $one;
+		}
+		$action = isset( $one['action'] ) ? $one['action'] : $action;
 		if ( 'choose' === $action ) {
 			if ( null === $choice ) {
 				if ( $all ) {
@@ -1201,7 +1246,7 @@ final class AB_MCP_Sync_Push {
 				'as_draft'    => (bool) $as_draft,
 				'choice'      => $choice,
 				'action'      => $action,
-			),
+			) + ( isset( $one['lists'] ) ? array( 'single' => $one['lists'] ) : array() ),
 		);
 	}
 

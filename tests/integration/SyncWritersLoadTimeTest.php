@@ -6,7 +6,9 @@
  * (includes/sync/class-sync-engine.php) registers the writers of this plugin
  * and fires ab_mcp_sync_writers as it loads; it loads only inside functions
  * (AB_MCP_Transfer::load(), the tools of staging, the push and the way
- * back). If this plugin loaded it as its own file loads, the action would
+ * back, and the report where it asks whether a kind has a writer,
+ * AB_MCP_Sync_Single::written(), case 11 of the partial takeover). If this
+ * plugin loaded it as its own file loads, the action would
  * fire before the plugins loaded after it, and such a plugin would miss it,
  * depending on the entrance.
  *

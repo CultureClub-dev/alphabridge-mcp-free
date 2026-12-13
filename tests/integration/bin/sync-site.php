@@ -35,7 +35,8 @@
  * none), set_term_slugs (post, terms by slug, taxonomy), upload (an attachment as the media
  * library makes it, with its file and sizes: name, mime, bytes or image, time, args, alt,
  * generate), edit_image (post, suffix, image: edited as wp_save_image() saves it), put_file
- * (path, bytes: a file under the uploads past WordPress), files_of (post: its file list), and write_access (the site mode
+ * (path, bytes: a file under the uploads past WordPress), files_of (post: its file list), report (packages:
+ * wp_site_diff to its end, every entry, and whether the engine was loaded before it), and write_access (the site mode
  * Full, as a person switches it on), staging_raw and staging_raw_set
  * (value: the record of role and pair as stored, past save()); for what the
  * route loads: loaded
@@ -533,6 +534,25 @@ foreach ( $ab_it_steps as $ab_it_i => $ab_it_step ) {
 			$ab_it_full = wp_get_upload_dir()['basedir'] . '/' . (string) $ab_it_step['path'];
 			wp_mkdir_p( dirname( $ab_it_full ) );
 			$ab_it_out = false !== file_put_contents( $ab_it_full, base64_decode( (string) $ab_it_step['bytes'] ) );
+			break;
+		case 'report':
+			// wp_site_diff worked out to its end in this process and paged, and
+			// whether the engine was loaded before it (T2-7 of the partial
+			// takeover: the report loads the engine where it asks the writers).
+			require_once AB_MCP_DIR . 'includes/sync/class-sync-report.php';
+			$ab_it_engine = class_exists( 'AB_MCP_Sync_Engine', false );
+			$ab_it_out    = AB_MCP_Sync_Report::call( array( 'packages' => $ab_it_step['packages'] ) );
+			for ( $ab_it_n = 0; is_array( $ab_it_out ) && false === $ab_it_out['done'] && $ab_it_n < 300; $ab_it_n++ ) {
+				$ab_it_out = AB_MCP_Sync_Report::call( array( 'report_id' => $ab_it_out['report_id'] ) );
+			}
+			if ( is_array( $ab_it_out ) ) {
+				$ab_it_out['all'] = $ab_it_out['entries'];
+				for ( $ab_it_page = $ab_it_out; is_array( $ab_it_page ) && null !== $ab_it_page['cursor']; ) {
+					$ab_it_page       = AB_MCP_Sync_Report::call( array( 'report_id' => $ab_it_out['report_id'], 'cursor' => $ab_it_page['cursor'] ) );
+					$ab_it_out['all'] = is_array( $ab_it_page ) ? array_merge( $ab_it_out['all'], $ab_it_page['entries'] ) : $ab_it_out['all'];
+				}
+				$ab_it_out['engine_before'] = $ab_it_engine;
+			}
 			break;
 		case 'files_of':
 			// The file list of an attachment (AB_MCP_Sync_Media::files()).
