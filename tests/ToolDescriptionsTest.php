@@ -229,6 +229,33 @@ final class ToolDescriptionsTest extends TestCase {
 		self::assertDoesNotMatchRegularExpression( '/\bPro\b|Agency|licen[cs]e/', $status );
 	}
 
+	/**
+	 * T11-P1-2 (Z8b branch 11, P1a). Prüft: wp_site_diff no longer says that
+	 * nothing of the environment is taken over nor that Z8b brings files and
+	 * code, names the units read whole and AlphaBridge itself unhashed, and
+	 * names both limits of how long a report is kept (a day at most, ended
+	 * earlier by its packages; replaced by a new report of the connection);
+	 * the kinds the list of wp_site_pairs filters by hold every kind a
+	 * proposal pairs.
+	 * Sonst: the assistant tells the person that plugins and themes are not
+	 * compared, or looks for a report a new one replaced.
+	 */
+	public function testT11P12TheReportSaysWhatItComparesAndHowLongItIsKept(): void {
+		$tools = $this->tools();
+		$diff  = $tools['wp_site_diff']['description'];
+		self::assertStringNotContainsString( 'Nothing of the environment is taken over', $diff );
+		self::assertStringNotContainsString( 'Z8b for files and code', $diff );
+		self::assertStringContainsString( 'each is read whole, every file by its path, size and SHA-256, except AlphaBridge itself, shown by its version only, not hashed', $diff );
+		self::assertStringContainsString( 'at most a day and ends earlier with the earliest end of its packages', $diff );
+		self::assertStringContainsString( 'a new report of the same connection replaces it', $diff );
+		self::assertStringContainsString( 'Each lock names its stage', $diff );
+		self::assertStringContainsString( 'must-use file or folder, language file, font file and file of the uploads at their top level or in a year folder outside the file lists of attachments read whole', $tools['wp_site_export']['description'] );
+		$kinds = $tools['wp_site_pairs']['inputSchema']['properties']['kind']['description'];
+		foreach ( \AB_MCP_Sync_Unit_Proposal::KINDS as $kind ) {
+			self::assertMatchesRegularExpression( '/[ (]' . preg_quote( $kind, '/' ) . '[,)]/', $kinds, $kind );
+		}
+	}
+
 	public function testTheModerationEnumIsWhatTheHandlerAccepts(): void {
 		// The handler is asked about every candidate, independently of the
 		// schema; the values it takes have to be exactly the enum. A value

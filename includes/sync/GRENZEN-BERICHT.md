@@ -548,10 +548,13 @@ Was sie liest, steht in der Klasse; hier, was sie nicht leistet und warum.
   Einstellungen des Hosters); der Bericht behauptet nur, was er gelesen hat,
   den Wert. «same_value» steht neben «counted» (gezählt, Inhalt nicht
   verglichen) und hat keine Etappe: diese Werte übernimmt keine Etappe,
-  sie ändert der Hoster. Plugins, Themes und WordPress mit gleicher Version, Tabellen
-  mit gleichen Zeilen und gleichem Schema, Wurzeln mit gleicher Zahl und
-  Grösse heissen «counted», mit `contents: not compared` und der Etappe des
-  Inhaltsvergleichs (Z8b für Dateien und Code, Z8d für Tabellen). Grund:
+  sie ändert der Hoster. Tabellen mit gleichen Zeilen und gleichem Schema
+  und die Wurzel der Uploads (ihre Ordner oben ausser den Jahresordnern) mit
+  gleicher Zahl und Grösse heissen «counted», mit `contents: not compared`
+  (Tabellen mit der Etappe Z8d, die Wurzel mit Z8: Weg von Hand). Plugins,
+  Themes, Must-use-, Sprach-, Schrift- und Upload-Dateien sind seit Z8b
+  Einheiten, ganz gelesen und nach Inhalt verglichen (`AB_MCP_Sync_Env`,
+  `UNITS`; Beschreibung von `wp_site_diff`, Z8b Zweig 11). Grund:
   gleiche Version oder Zahl sagt nichts über veränderte Dateien oder Zeilen
   (Befund R2-18). Eine abweichende Zahl oder Version heisst «differs»: sie
   belegt einen Unterschied.
