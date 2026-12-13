@@ -10986,3 +10986,143 @@ msgstr "L’entrée %d est dans uninstall mais pas dans accept : la routine de d
 
 msgid "accept is a list of the seqs of the swap steps whose plugin the way back activates again, each a whole number of 1 or more; nothing was planned. Use action=status to list the steps, then call again with accept as such a list, or without it."
 msgstr "accept est une liste des seqs des étapes d’échange dont le retour en arrière réactive l’extension, chacun un nombre entier de 1 ou plus ; rien n’a été planifié. Utilisez action=status pour lister les étapes, puis appelez de nouveau avec accept sous la forme d’une telle liste, ou sans lui."
+
+msgid "The journal of the step could not be saved after the backup of the files to replace, so none of them was replaced."
+msgstr "Le journal de l’étape n’a pas pu être enregistré après la sauvegarde des fichiers à remplacer, aucun d’eux n’a donc été remplacé."
+
+#, php-format
+msgid "The file %1$s was being replaced as the step stopped: whether its old or its new version lies there, only the uploads of this site say; the old version is in the backup of the run (%2$s). Check it by hand."
+msgstr "Le fichier %1$s était en cours de remplacement quand l’étape s’est arrêtée : seuls les téléversements de ce site disent si c’est son ancienne ou sa nouvelle version qui s’y trouve ; l’ancienne version est dans la sauvegarde de l’exécution (%2$s). Vérifiez-le à la main."
+
+msgid "Nothing was written over: every file of this site the attachment names keeps its bytes."
+msgstr "Rien n’a été écrasé : chaque fichier de ce site que le fichier joint nomme garde ses octets."
+
+msgid "The file list of the attachment on this site does not read whole, so none of its files was replaced."
+msgstr "La liste des fichiers du fichier joint sur ce site ne se lit pas entière, aucun de ses fichiers n’a donc été remplacé."
+
+#, php-format
+msgid "Not written (media:no_backup): the backup of the file %s was not confirmed, so none of the files of the attachment was replaced. Check the protected store on the page AlphaBridge → Staging, then plan again."
+msgstr "Non écrit (media:no_backup) : la sauvegarde du fichier %s n’a pas été confirmée, aucun des fichiers du fichier joint n’a donc été remplacé. Vérifiez le dépôt protégé sur la page AlphaBridge → Staging, puis planifiez de nouveau."
+
+#, php-format
+msgid "The journal of the step could not be saved before the file %s, so it was not replaced."
+msgstr "Le journal de l’étape n’a pas pu être enregistré avant le fichier %s, il n’a donc pas été remplacé."
+
+#, php-format
+msgid "The journal of the step could not be saved after the file %s, so no further file was laid or replaced."
+msgstr "Le journal de l’étape n’a pas pu être enregistré après le fichier %s, aucun autre fichier n’a donc été déposé ni remplacé."
+
+msgid "Not written (media:no_entrance): the replacer of media files gave an answer this version of AlphaBridge does not read, so nothing of the attachment was replaced or put back. Check that AlphaBridge MCP is up to date in wp-admin (Plugins), update it where it is not, then plan again."
+msgstr "Non écrit (media:no_entrance) : le module de remplacement des fichiers média a donné une réponse que cette version d’AlphaBridge ne lit pas, rien du fichier joint n’a donc été remplacé ni remis. Vérifiez dans wp-admin (Extensions) qu’AlphaBridge MCP est à jour, mettez-le à jour s’il ne l’est pas, puis planifiez de nouveau."
+
+#, php-format
+msgid "Not written (media:not_planned): the file %s of this site would be replaced, but the confirmed plan of this run does not name it in replaces (the file changed since the plan, or the plan was made by a version of AlphaBridge that did not replace media files), so nothing of the attachment was written over. Make a new report (wp_site_diff) and plan again."
+msgstr "Non écrit (media:not_planned) : le fichier %s de ce site serait remplacé, mais le plan confirmé de cette exécution ne le nomme pas dans replaces (le fichier a changé depuis le plan, ou le plan a été fait par une version d’AlphaBridge qui ne remplaçait pas les fichiers média), rien du fichier joint n’a donc été écrasé. Faites un nouveau rapport (wp_site_diff) et planifiez de nouveau."
+
+#, php-format
+msgid "Not written (media:changed): the attachment %1$d of this site changed since the plan, or does not read whole, as its file %2$s was to be replaced; nothing of it was backed up or written. Make a new report (wp_site_diff) and plan again."
+msgstr "Non écrit (media:changed) : le fichier joint %1$d de ce site a changé depuis le plan, ou ne se lit pas entier, au moment où son fichier %2$s devait être remplacé ; rien de lui n’a été sauvegardé ni écrit. Faites un nouveau rapport (wp_site_diff) et planifiez de nouveau."
+
+msgid "the backups of the run in the protected store"
+msgstr "les sauvegardes de l’exécution dans le dépôt protégé"
+
+#, php-format
+msgid "The step replaced %1$d file of the attachment, or was replacing it (replaced or replacing in its journal; never the run's own): its old version is in the backup of the run (%2$s). Check the attachment in the media library; put the old version back by hand from the backup where it is wanted, or through the way back of the run (wp_site_revert) where it takes it."
+msgid_plural "The step replaced %1$d files of the attachment, or was replacing them (replaced or replacing in its journal; never the run's own): their old versions are in the backup of the run (%2$s). Check the attachment in the media library; put the old versions back by hand from the backup where they are wanted, or through the way back of the run (wp_site_revert) where it takes them."
+msgstr[0] "L’étape a remplacé %1$d fichier du fichier joint, ou était en train de le remplacer (replaced ou replacing dans son journal ; jamais un fichier propre à l’exécution) : son ancienne version est dans la sauvegarde de l’exécution (%2$s). Vérifiez le fichier joint dans la médiathèque ; remettez l’ancienne version à la main depuis la sauvegarde là où elle est souhaitée, ou par le retour en arrière de l’exécution (wp_site_revert) là où il la prend."
+msgstr[1] "L’étape a remplacé %1$d fichiers du fichier joint, ou était en train de les remplacer (replaced ou replacing dans son journal ; jamais un fichier propre à l’exécution) : leurs anciennes versions sont dans la sauvegarde de l’exécution (%2$s). Vérifiez le fichier joint dans la médiathèque ; remettez les anciennes versions à la main depuis la sauvegarde là où elles sont souhaitées, ou par le retour en arrière de l’exécution (wp_site_revert) là où il les prend."
+
+#, php-format
+msgid "Not every file the step replaced goes back, and so the attachment does not go back (its meta stays as it is): %1$s The old versions of the files not put back stay in the backup of the run (%2$s). This way back counts as taken and is not planned again: check the attachment in the media library, and put those old versions back by hand from the backup (SFTP)."
+msgstr "Tous les fichiers que l’étape a remplacés ne reviennent pas, et le fichier joint ne revient donc pas (ses métadonnées restent telles quelles) : %1$s Les anciennes versions des fichiers non remis restent dans la sauvegarde de l’exécution (%2$s). Ce retour en arrière compte comme effectué et n’est pas planifié de nouveau : vérifiez le fichier joint dans la médiathèque, et remettez ces anciennes versions à la main depuis la sauvegarde (SFTP)."
+
+#, php-format
+msgid "The object deviated within the step. %1$s %2$s Nothing of it is put back by itself (the one boundary, GRENZEN-LAUF.md), and the object is unclear. Check it in wp-admin and align the pair (wp_site_pairs)."
+msgstr "L’objet a dévié au cours de l’étape. %1$s %2$s Rien de lui n’est remis de lui-même (la seule limite, GRENZEN-LAUF.md), et l’objet est incertain. Vérifiez-le dans wp-admin et alignez la paire (wp_site_pairs)."
+
+#, php-format
+msgid "The %d file the run laid before stays as its own (files, with its path): nothing is deleted. Where AlphaBridge Pro is active with its licence, a new report names it as a file of the uploads only on this site (wp_site_diff), and a run moves it into its backup with its number in select and in accept (wp_site_push); else delete it by hand over SFTP."
+msgid_plural "The %d files the run laid before stay as their own (files, with their paths): nothing is deleted. Where AlphaBridge Pro is active with its licence, a new report names each as a file of the uploads only on this site (wp_site_diff), and a run moves it into its backup with its number in select and in accept (wp_site_push); else delete them by hand over SFTP."
+msgstr[0] "Le %d fichier que l’exécution a déposé auparavant reste un fichier à part (files, avec son chemin) : rien n’est supprimé. Là où AlphaBridge Pro est actif avec sa licence, un nouveau rapport le nomme comme fichier des téléversements présent uniquement sur ce site (wp_site_diff), et une exécution le déplace dans sa sauvegarde avec son numéro dans select et dans accept (wp_site_push) ; sinon, supprimez-le à la main via SFTP."
+msgstr[1] "Les %d fichiers que l’exécution a déposés auparavant restent des fichiers à part (files, avec leurs chemins) : rien n’est supprimé. Là où AlphaBridge Pro est actif avec sa licence, un nouveau rapport nomme chacun comme fichier des téléversements présent uniquement sur ce site (wp_site_diff), et une exécution le déplace dans sa sauvegarde avec son numéro dans select et dans accept (wp_site_push) ; sinon, supprimez-les à la main via SFTP."
+
+msgid "The replacer of media files was called with something it does not read, so nothing was written. Check that AlphaBridge MCP is up to date in wp-admin (Plugins), update it where it is not, then plan again."
+msgstr "Le module de remplacement des fichiers média a été appelé avec quelque chose qu’il ne lit pas, rien n’a donc été écrit. Vérifiez dans wp-admin (Extensions) qu’AlphaBridge MCP est à jour, mettez-le à jour s’il ne l’est pas, puis planifiez de nouveau."
+
+msgid "The file lists of the other attachments of this site could not be read whole, so no file of the attachment was replaced."
+msgstr "Les listes de fichiers des autres fichiers joints de ce site n’ont pas pu être lues entières, aucun fichier du fichier joint n’a donc été remplacé."
+
+#, php-format
+msgid "The attachment %2$d of this site names the file %1$s, which the attachment names before or after the step, so no file of it was replaced."
+msgstr "Le fichier joint %2$d de ce site nomme le fichier %1$s, que le fichier joint nomme avant ou après l’étape, aucun de ses fichiers n’a donc été remplacé."
+
+#, php-format
+msgid "Not written (media:no_backup): the copy of the file %s in the protected store did not read back, so no file of the attachment was replaced. Check the protected store on the page AlphaBridge → Staging, then plan again."
+msgstr "Non écrit (media:no_backup) : la copie du fichier %s dans le dépôt protégé ne s’est pas relue, aucun fichier du fichier joint n’a donc été remplacé. Vérifiez le dépôt protégé sur la page AlphaBridge → Staging, puis planifiez de nouveau."
+
+#, php-format
+msgid "The file %s was moved into its place but does not read back as the staging site has it, so which version lies there is not proved. Check it in the media library of this site."
+msgstr "Le fichier %s a été déplacé à sa place mais ne se relit pas comme le site de staging l’a, il n’est donc pas établi quelle version s’y trouve. Vérifiez-le dans la médiathèque de ce site."
+
+#, php-format
+msgid "The file lists of the other attachments of this site could not be read whole right before the file %s was to move, so it keeps its bytes and no further file of the attachment moves."
+msgstr "Les listes de fichiers des autres fichiers joints de ce site n’ont pas pu être lues entières juste avant le déplacement du fichier %s, il garde donc ses octets et aucun autre fichier du fichier joint n’est déplacé."
+
+#, php-format
+msgid "The attachment %2$d of this site names the file %1$s since the check of the set, so it keeps its bytes and no further file of the attachment moves."
+msgstr "Le fichier joint %2$d de ce site nomme le fichier %1$s depuis la vérification de l’ensemble, il garde donc ses octets et aucun autre fichier du fichier joint n’est déplacé."
+
+#, php-format
+msgid "The file %s moved into its place, but the note that it is replaced (it tells an undo point of before from one of after) did not read back as written, so an undo point of the file from before may still be taken, and no further file of the attachment moves."
+msgstr "Le fichier %s a été déplacé à sa place, mais la note indiquant qu’il est remplacé (elle distingue un point de restauration d’avant d’un point d’après) ne s’est pas relue telle qu’elle a été écrite, un point de restauration du fichier d’avant peut donc encore être pris, et aucun autre fichier du fichier joint n’est déplacé."
+
+msgid "The file lists of the other attachments of this site could not be read whole, so no file of the attachment is put back."
+msgstr "Les listes de fichiers des autres fichiers joints de ce site n’ont pas pu être lues entières, aucun fichier du fichier joint n’est donc remis."
+
+#, php-format
+msgid "The attachment %2$d of this site names the file %1$s, which the step replaced, so no file of the attachment is put back."
+msgstr "Le fichier joint %2$d de ce site nomme le fichier %1$s, que l’étape a remplacé, aucun fichier du fichier joint n’est donc remis."
+
+#, php-format
+msgid "Not put back (media:no_backup): the copy of the file %s in the backup of the run does not read back as the file was before the run, so no file of the attachment is put back."
+msgstr "Non remis (media:no_backup) : la copie du fichier %s dans la sauvegarde de l’exécution ne se relit pas comme le fichier était avant l’exécution, aucun fichier du fichier joint n’est donc remis."
+
+#, php-format
+msgid "Not put back: the old version of the file %1$s could not be laid beside it and checked, so no file of the attachment is put back. This way back counts as taken: check that the folder of the file in the uploads is writable (SFTP), then put the old versions back by hand from the backup of the run (%2$s)."
+msgstr "Non remis : l’ancienne version du fichier %1$s n’a pas pu être déposée à côté de lui et vérifiée, aucun fichier du fichier joint n’est donc remis. Ce retour en arrière compte comme effectué : vérifiez que le dossier du fichier dans les téléversements est accessible en écriture (SFTP), puis remettez les anciennes versions à la main depuis la sauvegarde de l’exécution (%2$s)."
+
+#, php-format
+msgid "The old version of the file %s could not be moved into its place (rename() failed), so it stays as the run wrote it."
+msgstr "L’ancienne version du fichier %s n’a pas pu être déplacée à sa place (rename() a échoué), il reste donc tel que l’exécution l’a écrit."
+
+#, php-format
+msgid "The old version of the file %s was moved into its place but does not read back as it was before the run, so which version lies there is not proved."
+msgstr "L’ancienne version du fichier %s a été déplacée à sa place mais ne se relit pas comme il était avant l’exécution, il n’est donc pas établi quelle version s’y trouve."
+
+#, php-format
+msgid "The old version of the file %1$s is back in its place and reads as before the run, but the journal of the step of the way back could not be saved with that (it still names the file as backing), so no further file of the attachment is put back. This way back counts as taken: check that the database of this site accepts writes, then put the old versions of the other files back by hand from the backup of the run (%2$s). %3$s"
+msgstr "L’ancienne version du fichier %1$s est revenue à sa place et se lit comme avant l’exécution, mais le journal de l’étape du retour en arrière n’a pas pu être enregistré avec cela (il nomme encore le fichier comme backing), aucun autre fichier du fichier joint n’est donc remis. Ce retour en arrière compte comme effectué : vérifiez que la base de données de ce site accepte les écritures, puis remettez les anciennes versions des autres fichiers à la main depuis la sauvegarde de l’exécution (%2$s). %3$s"
+
+#, php-format
+msgid "%1$s The way back of the files stopped there: the files %2$s lie as before the run, the others as the run wrote them (the journal of the step of the way back names each, back or written), and the attachment is put back only in part."
+msgstr "%1$s Le retour en arrière des fichiers s’est arrêté là : les fichiers %2$s sont comme avant l’exécution, les autres tels que l’exécution les a écrits (le journal de l’étape du retour en arrière nomme chacun, back ou written), et le fichier joint n’est remis qu’en partie."
+
+#, php-format
+msgid "The journal of the step of the way back could not be saved at the file %1$s, so it and the files after it are not put back. This way back counts as taken: check that the database of this site accepts writes, then put the old versions of those files back by hand from the backup of the run (%2$s)."
+msgstr "Le journal de l’étape du retour en arrière n’a pas pu être enregistré au fichier %1$s, celui-ci et les fichiers suivants ne sont donc pas remis. Ce retour en arrière compte comme effectué : vérifiez que la base de données de ce site accepte les écritures, puis remettez les anciennes versions de ces fichiers à la main depuis la sauvegarde de l’exécution (%2$s)."
+
+#, php-format
+msgid "Not put back (media:changed): the file %s of this site is not the version the step left there (another hand changed it since), so it keeps its bytes and no further file of the attachment is put back."
+msgstr "Non remis (media:changed) : le fichier %s de ce site n’est pas la version que l’étape y a laissée (une autre main l’a modifié depuis), il garde donc ses octets et aucun autre fichier du fichier joint n’est remis."
+
+#, php-format
+msgid "Not written (media:changed): the file %s of this site changed since the step read it, so it keeps its bytes and no further file of the attachment is replaced. Make a new report (wp_site_diff) and plan again."
+msgstr "Non écrit (media:changed) : le fichier %s de ce site a changé depuis que l’étape l’a lu, il garde donc ses octets et aucun autre fichier du fichier joint n’est remplacé. Faites un nouveau rapport (wp_site_diff) et planifiez de nouveau."
+
+#, php-format
+msgid "Not written: the new version of the file %s could not be laid beside it, checked and moved into its place, so it keeps its bytes and no further file of the attachment is replaced. Check that the folder of the file in the uploads is writable (SFTP), then plan again."
+msgstr "Non écrit : la nouvelle version du fichier %s n’a pas pu être déposée à côté de lui, vérifiée et déplacée à sa place, il garde donc ses octets et aucun autre fichier du fichier joint n’est remplacé. Vérifiez que le dossier du fichier dans les téléversements est accessible en écriture (SFTP), puis planifiez de nouveau."
+
+#, php-format
+msgid "Not written (media:no_backup): the old version of the file %1$s could not be put into the protected store (%2$s), so no file of the attachment was replaced. Check the protected store on the page AlphaBridge → Staging, then plan again."
+msgstr "Non écrit (media:no_backup) : l’ancienne version du fichier %1$s n’a pas pu être placée dans le dépôt protégé (%2$s), aucun fichier du fichier joint n’a donc été remplacé. Vérifiez le dépôt protégé sur la page AlphaBridge → Staging, puis planifiez de nouveau."
