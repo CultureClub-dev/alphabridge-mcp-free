@@ -760,6 +760,45 @@ final class SyncUnitPairsTest extends TestCase {
 		self::assertSame( 'side', self::why( self::set( $op ) ) );
 	}
 
+	/**
+	 * T8-P1-5 (Z8b branch 8, P1): a font file paired through the proposal
+	 * and then removed on staging stays on this site: the report locks it
+	 * with font:no_remove and its way, never remove.
+	 * Sonst: a face that stays on the live site would lose its file.
+	 */
+	public function testAFontFileRemovedOnStagingIsNeverRemovedHereButLockedWithItsWay(): void {
+		self::pair();
+		$name  = 'ab-it-schrift.woff2';
+		$bytes = 'wOF2' . pack( 'N2', 0x00010000, 48 ) . str_repeat( "\0", 36 );
+		$paths = array();
+		foreach ( array( 'a', 'b' ) as $site ) {
+			$dir  = AB_MCP_IT_Sites::docroot( $site ) . '/wp-content/uploads/fonts';
+			$made = array();
+			for ( $at = $dir; ! is_dir( $at ); $at = dirname( $at ) ) {
+				$made[] = $at;
+			}
+			foreach ( array_reverse( $made ) as $folder ) {
+				self::assertTrue( mkdir( $folder, 0755 ), $folder );
+			}
+			$this->folders  = array_merge( $this->folders, $made );
+			$paths[ $site ] = $dir . '/' . $name;
+			self::assertNotFalse( file_put_contents( $paths[ $site ], $bytes ) );
+			$this->made[] = $paths[ $site ];
+		}
+		$key    = 'font:' . $name;
+		$answer = self::proposal();
+		self::assertSame( 'equal', $answer['units'][ $key ]['category'] ?? null, 'The proposal pairs a font file: ' . json_encode( array_keys( $answer['units'] ) ) );
+		list( , $done ) = self::confirmed( array( 'action' => 'confirm', 'proposal_id' => $answer['proposal_id'], 'select' => array( $answer['units'][ $key ]['n'] ) ) );
+		self::assertIsArray( $done, is_wp_error( $done ) ? $done->get_error_message() : '' );
+		self::assertTrue( unlink( $paths['b'] ) );
+		$env = self::report();
+		self::assertSame( 'deleted_on_staging', $env[ $key ]['result'], (string) json_encode( $env[ $key ] ) );
+		self::assertSame( 'locked', $env[ $key ]['action'], 'Never remove.' );
+		self::assertSame( array( 'font:no_remove' ), array_column( $env[ $key ]['locks'], 'key' ) );
+		self::assertStringContainsString( 'by hand', $env[ $key ]['locks'][0]['reason'], 'With its way.' );
+		self::assertSame( $bytes, file_get_contents( $paths['a'] ), 'The file stays on this site.' );
+	}
+
 	public function testAUnitNotReadWholeLockedHeldOrNamedTooLongIsNotPairedButNamedWithWhy(): void {
 		self::pair();
 		AB_MCP_IT_Code::start();

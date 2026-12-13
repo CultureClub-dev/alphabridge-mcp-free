@@ -164,8 +164,8 @@ final class SyncFileFormsTest extends TestCase {
 			'a theme with a path'                  => array( 'theme', 'ab-it-parent/ab-it-child', false ),
 			'a must-use file in a folder'          => array( 'mu_plugin', 'ab-it-mu/ab-it-mu.php', false ),
 			'a must-use name longer than a name'   => array( 'mu_plugin', str_repeat( 'a', 256 ), false ),
+			'a font file in a folder'              => array( 'font', 'ab-it-sans/ab-it-sans.woff2', false ),
 			// A kind no form names.
-			'a font of the font library'           => array( 'font', 'ab-it-sans/ab-it-sans.woff2', false ),
 			'the theme that runs'                  => array( 'theme_choice', 'ab-it-child', false ),
 			'a drop-in'                            => array( 'dropin', 'object-cache.php', false ),
 			'a kind in capitals'                   => array( 'MU_PLUGIN', 'ab-it-mu.php', false ),
@@ -233,12 +233,12 @@ final class SyncFileFormsTest extends TestCase {
 				)
 			);
 		};
-		foreach ( array( 'plugin' => 'ab-it-routinen', 'theme' => 'ab-it-child', 'mu_plugin' => 'ab-it-mu.php', 'language' => 'plugins/ab-it-routinen-de_DE.mo', 'upload' => '2026/11/ab-it-preisliste.pdf' ) as $kind => $ref ) {
+		foreach ( array( 'plugin' => 'ab-it-routinen', 'theme' => 'ab-it-child', 'mu_plugin' => 'ab-it-mu.php', 'language' => 'plugins/ab-it-routinen-de_DE.mo', 'upload' => '2026/11/ab-it-preisliste.pdf', 'font' => 'ab-it-sans.woff2' ) as $kind => $ref ) {
 			$read = AB_MCP_Store_Inputs::read( 'code.index', $index( $kind, $ref ) );
 			self::assertIsArray( $read, $kind );
 			self::assertSame( $kind, $read['files'][0]['kind'], $kind );
 		}
-		foreach ( array( 'font', 'theme_choice', 'MU_PLUGIN' ) as $kind ) {
+		foreach ( array( 'theme_choice', 'MU_PLUGIN' ) as $kind ) {
 			self::assertNull( AB_MCP_Store_Inputs::read( 'code.index', $index( $kind, 'ab-it-x' ) ), $kind );
 		}
 	}
@@ -275,18 +275,18 @@ final class SyncFileFormsTest extends TestCase {
 				)
 			);
 		};
-		foreach ( array( 'plugin' => 'ab-it-routinen', 'theme' => 'ab-it-child', 'mu_plugin' => 'ab-it-mu.php', 'language' => 'plugins/ab-it-routinen-de_DE.mo', 'upload' => '2026/11/ab-it-preisliste.pdf' ) as $kind => $ref ) {
+		foreach ( array( 'plugin' => 'ab-it-routinen', 'theme' => 'ab-it-child', 'mu_plugin' => 'ab-it-mu.php', 'language' => 'plugins/ab-it-routinen-de_DE.mo', 'upload' => '2026/11/ab-it-preisliste.pdf', 'font' => 'ab-it-sans.woff2' ) as $kind => $ref ) {
 			$read = AB_MCP_Store_Inputs::read( 'stage.state', $state( $kind, $ref ) );
 			self::assertIsArray( $read, $kind );
 			self::assertSame( array( 'kind' => $kind, 'ref' => $ref ), $read['unit'], $kind );
 		}
-		foreach ( array( 'font', 'theme_choice', 'MU_PLUGIN' ) as $kind ) {
+		foreach ( array( 'theme_choice', 'MU_PLUGIN' ) as $kind ) {
 			self::assertNull( AB_MCP_Store_Inputs::read( 'stage.state', $state( $kind, 'ab-it-x' ) ), $kind );
 		}
 	}
 
 	public function testTheKindsOfTheFormsAreThoseOfTheRun(): void {
-		self::assertSame( array( 'plugin', 'theme', 'mu_plugin', 'language', 'upload' ), AB_MCP_Store_Inputs::UNIT_KIND['in'] );
+		self::assertSame( array( 'plugin', 'theme', 'mu_plugin', 'language', 'upload', 'font' ), AB_MCP_Store_Inputs::UNIT_KIND['in'] );
 		self::assertSame( array( 'language', 'upload' ), AB_MCP_Store_Inputs::NESTED_KINDS );
 		foreach ( array( 'plan.code' => AB_MCP_Store_Inputs::CODE_UNIT, 'step.stage' => null, 'step.swap' => null ) as $row => $unit ) {
 			$unit = $unit ?? AB_MCP_Store_Inputs::TABLE[ $row ]['form']['fields']['unit'];

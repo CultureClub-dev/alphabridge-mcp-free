@@ -137,6 +137,17 @@ class AB_MCP_Sync_Post_Writer {
 	const CORE_META = array( '_wp_page_template', '_thumbnail_id' );
 
 	/**
+	 * Meta keys whose right is the right at the post itself, as a subclass
+	 * names them in its code for its types (static::POST_RIGHT_META; Z8b
+	 * branch 8: the file a face of the font library names, a protected key
+	 * the core registers no right for): asked with edit_post, written by the
+	 * meta writer like any other key. Never taken from an input, and none in
+	 * this class, so a protected key stays locked here
+	 * (post:create_with_object_meta, *:meta_without_rule).
+	 */
+	const POST_RIGHT_META = array();
+
+	/**
 	 * The taxonomies whose terms are part of the post that carries them, not
 	 * term objects (AB_MCP_Sync_Kinds::OWNERSHIP, kind post; the canonical
 	 * form names them by slug, AB_MCP_Sync_Db_Kind::terms_form()): compared
@@ -770,7 +781,7 @@ class AB_MCP_Sync_Post_Writer {
 		$keys = is_array( $current ) ? self::differing( $prepared, $current ) : array_keys( $prepared['meta'] );
 		foreach ( $keys as $key ) {
 			$key = (string) $key;
-			if ( in_array( $key, self::CORE_META, true ) ) {
+			if ( self::post_right( $key ) ) {
 				continue;
 			}
 			if ( is_array( $current ) ) {
@@ -1064,8 +1075,9 @@ class AB_MCP_Sync_Post_Writer {
 		}
 		if ( 0 === strpos( $part, 'meta:' ) ) {
 			$key = substr( $part, 5 );
-			if ( in_array( $key, self::CORE_META, true ) ) {
-				// The core key the row writes goes with edit_post, asked above.
+			if ( self::post_right( $key ) ) {
+				// The core key the row writes, and a key of a subclass whose
+				// right is the post's, go with edit_post, asked above.
 				return true;
 			}
 			// A key of a page builder needs unfiltered_html besides, as the
@@ -1355,13 +1367,25 @@ class AB_MCP_Sync_Post_Writer {
 	 */
 	public static function new_meta_allowed( $key, $type ) {
 		$key = (string) $key;
-		if ( in_array( $key, self::CORE_META, true ) ) {
+		if ( self::post_right( $key ) ) {
 			return true;
 		}
 		if ( is_protected_meta( $key, 'post' ) ) {
 			return false;
 		}
 		return self::auth_follows_post( "auth_post_meta_{$key}_for_{$type}" ) && self::auth_follows_post( "auth_post_meta_{$key}" );
+	}
+
+	/**
+	 * Whether a meta key goes with the right at the post itself (edit_post):
+	 * a core key with an API of its own (CORE_META), or a key a subclass
+	 * names in its code (static::POST_RIGHT_META; none in this class).
+	 *
+	 * @param string $key Key.
+	 * @return bool
+	 */
+	protected static function post_right( $key ) {
+		return in_array( (string) $key, self::CORE_META, true ) || in_array( (string) $key, static::POST_RIGHT_META, true );
 	}
 
 	/**
@@ -1774,7 +1798,7 @@ class AB_MCP_Sync_Post_Writer {
 				$live_id,
 				$pre,
 				static function () use ( $live_id, $key, $prepared, $from ) {
-					if ( in_array( $key, self::CORE_META, true ) ) {
+					if ( self::post_right( $key ) ) {
 						return true;
 					}
 					$may = self::meta_right( (int) $live_id, $key, self::targets( $prepared, $key ), $from );

@@ -1061,9 +1061,12 @@ final class SyncEnvTest extends TestCase {
 		$e = self::one( self::file_unit( 'mu_plugin', 'a.php' ), null );
 		self::assertSame( array( 'only_staging', 'create' ), array( $e['result'], $e['action'] ), 'Z8b branch 7: a must-use file only the staging site has is made here as well (FILES, F2).' );
 		self::assertArrayNotHasKey( 'locks', $e );
-		$e = self::one( self::file_unit( 'font', 'inter/inter.woff2' ), null );
-		self::assertSame( array( 'only_staging', 'locked' ), array( $e['result'], $e['action'] ), 'No other kind of unit is made in this version.' );
-		self::assertSame( array( 'env:fonts', 'Z8b' ), self::lock_of( $e ) );
+		$e = self::one( self::file_unit( 'font', 'inter.woff2' ), null );
+		self::assertSame( array( 'only_staging', 'create' ), array( $e['result'], $e['action'] ), 'Z8b branch 8: a font file only the staging site has is made here as well, its words name the order of the two runs.' );
+		self::assertStringContainsString( \AB_MCP_Sync_Decision::FONT_ORDER, $e['words'] );
+		$choice = array( 'env' => 'theme_choice', 'ref' => 'theme_choice', 'stylesheet' => 'child', 'template' => 'parent' );
+		$e      = self::one( $choice, null );
+		self::assertSame( array( 'only_staging', 'locked', array( 'env:theme_choice', 'Z8b' ) ), array( $e['result'], $e['action'], self::lock_of( $e ) ), 'A unit of another kind (neither SWAPPED nor FILES), the theme that runs, only on staging stays locked with the lock of its kind.' );
 		$e = self::one( null, self::plugin( '2.0' ) );
 		self::assertSame( array( 'only_live', 'keep', null ), array( $e['result'], $e['action'], $e['staging'] ) );
 		self::assertArrayNotHasKey( 'locks', $e );
@@ -1486,17 +1489,17 @@ final class SyncEnvTest extends TestCase {
 		self::assertSame( array( 'files' => 'changed_on_staging', 'activation' => 'conflict' ), $e['parts'] );
 		self::assertSame( array( 'conflict', 'locked', array( 'env:plugin', 'Z8b' ) ), array( $e['result'], $e['action'], self::lock_of( $e ) ) );
 		// A must-use file whose files changed on staging: taken over as a
-		// plugin is since Z8b branch 7 (FILES, F2); a file of the font
-		// library, a kind no step of this version writes, waits with the
-		// lock of its kind.
+		// plugin is since Z8b branch 7 (FILES, F2); a font file as well
+		// since Z8b branch 8.
 		$mu = array( 'id' => 8, 'kind' => 'mu_plugin', 'staging_ref' => 'a.php', 'live_ref' => 'a.php', 'base_live' => str_repeat( 'b', 64 ), 'base_staging' => str_repeat( 'b', 64 ), 'base_extra' => null ) + $pair;
 		$e  = AB_MCP_Sync_Env::compare( array( self::file_unit( 'mu_plugin', 'a.php', 'c' ), self::whole() ), array( self::file_unit( 'mu_plugin', 'a.php' ), self::whole() ), array( $mu ) )['entries'][0];
 		self::assertSame( array( 'files' => 'changed_on_staging' ), $e['parts'] );
 		self::assertSame( array( 'changed_on_staging', 'take_over' ), array( $e['result'], $e['action'] ) );
 		self::assertArrayNotHasKey( 'locks', $e );
-		$font = array( 'kind' => 'font', 'staging_ref' => 'inter/inter.woff2', 'live_ref' => 'inter/inter.woff2' ) + $mu;
-		$e    = AB_MCP_Sync_Env::compare( array( self::file_unit( 'font', 'inter/inter.woff2', 'c' ), self::whole() ), array( self::file_unit( 'font', 'inter/inter.woff2' ), self::whole() ), array( $font ) )['entries'][0];
-		self::assertSame( array( 'changed_on_staging', 'locked', array( 'env:fonts', 'Z8b' ) ), array( $e['result'], $e['action'], self::lock_of( $e ) ) );
+		$font = array( 'kind' => 'font', 'staging_ref' => 'inter.woff2', 'live_ref' => 'inter.woff2' ) + $mu;
+		$e    = AB_MCP_Sync_Env::compare( array( self::file_unit( 'font', 'inter.woff2', 'c' ), self::whole() ), array( self::file_unit( 'font', 'inter.woff2' ), self::whole() ), array( $font ) )['entries'][0];
+		self::assertSame( array( 'changed_on_staging', 'take_over' ), array( $e['result'], $e['action'] ) );
+		self::assertArrayNotHasKey( 'locks', $e );
 		// A theme has its files only: changed on staging, taken over.
 		$theme = array( 'id' => 9, 'kind' => 'theme', 'staging_ref' => 't', 'live_ref' => 't', 'base_extra' => null ) + $pair;
 		$e     = AB_MCP_Sync_Env::compare( array( self::unit( 'theme', 't', array( 'hash' => str_repeat( 'b', 64 ) ) ), self::whole() ), array( self::unit( 'theme', 't' ), self::whole() ), array( $theme ) )['entries'][0];
@@ -1677,9 +1680,9 @@ final class SyncEnvTest extends TestCase {
 		$e  = self::judged( array(), array( self::file_unit( 'mu_plugin', 'a.php' ) ), array( $mu ) )['mu_plugin:a.php'];
 		self::assertSame( array( 'deleted_on_staging', 'remove' ), array( $e['result'], $e['action'] ), 'Z8b branch 7: a must-use file is removed as well (FILES, F2).' );
 		self::assertArrayNotHasKey( 'locks', $e );
-		$font = array( 'kind' => 'font', 'staging_ref' => 'inter/inter.woff2', 'live_ref' => 'inter/inter.woff2' ) + $mu;
-		$e    = self::judged( array(), array( self::file_unit( 'font', 'inter/inter.woff2' ) ), array( $font ) )['font:inter/inter.woff2'];
-		self::assertSame( array( 'deleted_on_staging', 'locked', array( 'env:fonts', 'Z8b' ) ), array( $e['result'], $e['action'], self::lock_of( $e ) ), 'No other kind is removed.' );
+		$font = array( 'kind' => 'font', 'staging_ref' => 'inter.woff2', 'live_ref' => 'inter.woff2' ) + $mu;
+		$e    = self::judged( array(), array( self::file_unit( 'font', 'inter.woff2' ) ), array( $font ) )['font:inter.woff2'];
+		self::assertSame( array( 'deleted_on_staging', 'locked', array( 'font:no_remove', 'Z8' ) ), array( $e['result'], $e['action'], self::lock_of( $e ) ), 'Z8b branch 8: a font file is never removed.' );
 		foreach ( array( 'without a pair' => array(), 'its pair unclear' => array( array( 'state' => 'unclear' ) + self::shop_pair() ) ) as $case => $pairs ) {
 			$e = self::judged( array(), array( self::plugin( '2.0' ) ), $pairs )['plugin:shop'];
 			self::assertSame( array( 'only_live', 'keep' ), array( $e['result'], $e['action'] ), "Only here, $case: never removed (G2)." );
@@ -1913,7 +1916,7 @@ final class SyncEnvTest extends TestCase {
 			self::assertSame( array( array( 'key' => $lock['key'], 'stage' => $lock['stage'], 'reason' => $lock['reason'] ) ), $out['entries'][0]['locks'], $key );
 			self::assertSame( array( array( 'key' => $lock['key'], 'stage' => $lock['stage'], 'reason' => $lock['reason'], 'entries' => 1 ) ), $out['blocked'], $key . ': blocked, with how many entries.' );
 		}
-		self::assertSame( array( 'code:live_extra', 'code:link', 'code:theme_root', 'code:own', 'code:live_changed', 'files:code_in_uploads', 'files:language_type', 'files:media_file' ), array_keys( AB_MCP_Sync_Env::CODE_LOCKS ), 'Z8b branch 7: the two locks of the type rule (AB_MCP_Sync_File_Kind::admit()), and a file of an attachment on one side (M2).' );
+		self::assertSame( array( 'code:live_extra', 'code:link', 'code:theme_root', 'code:own', 'code:live_changed', 'files:code_in_uploads', 'files:language_type', 'font:file_type', 'font:no_fileinfo', 'font:no_remove', 'files:media_file' ), array_keys( AB_MCP_Sync_Env::CODE_LOCKS ), 'Z8b branch 7: the two locks of the type rule (AB_MCP_Sync_File_Kind::admit()), and a file of an attachment on one side (M2).' );
 		foreach ( AB_MCP_Sync_Env::CODE_LOCKS as $key => $lock ) {
 			self::assertSame( 'Z8', $lock['stage'], $key . ': no stage lifts it, a person resolves it.' );
 			self::assertStringContainsString( 'new report', $lock['reason'] . ( 'code:theme_root' === $key ? ' new report' : '' ), $key . ': with its way.' );
@@ -2026,14 +2029,15 @@ final class SyncEnvTest extends TestCase {
 			'action'  => 'none',
 		);
 		// Since Z8b branch 7 the files of the site are taken over as well
-		// (FILES, F2): the kinds no step writes are the font, the theme
-		// that runs (its own step, switch_theme) and what is no unit.
-		foreach ( array( 'font', 'theme_choice', 'dropin' ) as $kind ) {
+		// (FILES, F2), and since Z8b branch 8 a font file: the kinds no step
+		// writes are the theme that runs (its own step, switch_theme) and
+		// what is no unit.
+		foreach ( array( 'theme_choice', 'dropin' ) as $kind ) {
 			list( $got, $locks ) = $way->invoke( null, array( 'subtype' => $kind ) + $entry, $kind, array( 'files' => 'changed_on_staging' ), null );
 			self::assertNotSame( 'take_over', $got['action'], $kind );
 			self::assertSame( array(), $locks, $kind );
 		}
-		foreach ( array( 'plugin', 'mu_plugin', 'language', 'upload' ) as $kind ) {
+		foreach ( array( 'plugin', 'mu_plugin', 'language', 'upload', 'font' ) as $kind ) {
 			list( $got ) = $way->invoke( null, array( 'subtype' => $kind ) + $entry, $kind, array( 'files' => 'changed_on_staging' ), null );
 			self::assertSame( 'take_over', $got['action'], $kind . ' is taken over.' );
 		}

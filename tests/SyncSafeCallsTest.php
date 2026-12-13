@@ -302,7 +302,7 @@ final class SyncSafeCallsTest extends TestCase {
 			'update_post_meta'    => array( 1, 'begin(): the edit lock _edit_lock of a covered post, so an editor sees it taken (decision 19); excluded from every comparison.' ),
 		),
 		'class-sync-said.php' => array(
-			'__' => array( 279, 'text(): the reasons of the report, the locks of the environment among them, of the proposal of the pairs, the words and notes of the results and of the environment and the messages of AB_MCP_Outbound, said to a person in the language of the site where they are set into a refusal or a note or the copy of an answer (shown()); the stored English text is only the key, and the locale of the site and its bundled translation are read, no value the takeover compares or hashes (branch 13 text/z8, Codex rounds 2, 3 and 5; SyncSaidScanTest finds every such text).' ),
+			'__' => array( 282, 'text(): the reasons of the report, the locks of the environment among them, of the proposal of the pairs, the words and notes of the results and of the environment and the messages of AB_MCP_Outbound, said to a person in the language of the site where they are set into a refusal or a note or the copy of an answer (shown()); the stored English text is only the key, and the locale of the site and its bundled translation are read, no value the takeover compares or hashes (branch 13 text/z8, Codex rounds 2, 3 and 5; SyncSaidScanTest finds every such text).' ),
 			'_x' => array( 8, 'kind(): the word of a kind of an object in a note of the journal, as the page «Staging» says it; the locale of the site and its bundled translation are read, no value the takeover compares or hashes (branch 13 text/z8, Codex round 2, B1).' ),
 		),
 		'class-sync-resources.php' => array(
@@ -374,7 +374,7 @@ final class SyncSafeCallsTest extends TestCase {
 			'wptexturize'                     => array( 1, 'sample_finding(): the title as a theme shows it texturized (B4); a calculation on the journal\'s title.' ),
 		),
 		'class-sync-push.php'   => array(
-			'__' => array( 56, 'the refusals and the preview of wp_site_push, in the language of the site as they are made; the locale of the site and its bundled translation are read, no value the takeover compares or hashes; checked_before() alone reads a placeholder of a value not shown, and a credential it finds there hides that value in the answer, never a write (branch 13 text/z8, Codex rounds 1 and 2). With part F1 of Z8b branch 6 the two refusals of uninstall (selection_of()).' ),
+			'__' => array( 57, 'the refusals and the preview of wp_site_push, in the language of the site as they are made; the locale of the site and its bundled translation are read, no value the takeover compares or hashes; checked_before() alone reads a placeholder of a value not shown, and a credential it finds there hides that value in the answer, never a write (branch 13 text/z8, Codex rounds 1 and 2). With part F1 of Z8b branch 6 the two refusals of uninstall (selection_of()).' ),
 			'_n' => array( 1, 'plan(): the same texts where a count decides the form, in the language of the site as they are made; the locale of the site and its bundled translation are read, no value the takeover compares or hashes (branch 13 text/z8, Codex round 2, B1).' ),
 			'_x' => array( 1, 'preview(): the word compared for the environment of the report, in the language of the site: the person sees the preview (AB_MCP_Confirm_Token); no value the takeover compares or hashes (branch 13 text/z8, Codex round 2, B1).' ),
 			'AB_MCP_Protected_Store::bind' => array( 1, 'bind_package(): the packages of objects bound to the run, kept while it is not closed.' ),
@@ -407,7 +407,9 @@ final class SyncSafeCallsTest extends TestCase {
 		'class-sync-file-kind.php' => array(
 			'get_allowed_mime_types'    => array( 1, 'admit(): the types this account may upload, asked by the name of a file of the uploads as the media writer asks them for a file it lays (AB_MCP_Sync_Attachment_Writer, decision 26); the list of the core, its filter and the right of the account; a refusal locks the entry, never a value the takeover compares or hashes.' ),
 			'wp_check_filetype'         => array( 1, 'admit(): the type of a file of the uploads by its name against those types; a calculation over the name and the list of types.' ),
-			'wp_check_filetype_and_ext' => array( 1, 'admit() with the path of a file (the stage of Pro): its type by its content, as _wp_handle_upload() checks an upload; the file is read, no stored value of the site.' ),
+			'wp_check_filetype_and_ext' => array( 2, 'admit() with the path of a file (the stage of Pro): its type by its content, as _wp_handle_upload() checks an upload, and of a font file as the REST controller of the font faces checks one (Z8b branch 8); the file is read, no stored value of the site.' ),
+			'remove_filter'             => array( 1, 'font(): the filter of upload_mimes the one check of a font file adds, removed right after it, as the REST controller of the font faces does; no stored value (Z8b branch 8).' ),
+			'WP_Font_Utils::get_allowed_font_mime_types' => array( 1, 'font(): the four types of fonts the core lets the font library upload, a constant list of the core (Z8b branch 8).' ),
 			'wp_get_current_user'       => array( 1, 'admit(): the account the types it may upload are asked for.' ),
 		),
 		'class-sync-grant.php' => array(

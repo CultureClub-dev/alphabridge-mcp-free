@@ -1,6 +1,6 @@
 <?php
 /**
- * The texts of Z8b branches 2, 2b, 3, 4, 5, 5b, 6 and 7 that wait for their translation: the order of
+ * The texts of Z8b branches 2, 2b, 3, 4, 5, 5b, 6, 7 and 8 that wait for their translation: the order of
  * Z8b says «Texte englisch mit Textdomain; Übersetzungen erst mit
  * text/z8b». BundledTranslationsTest leaves these keys out of its check
  * of the nine languages and checks the list itself instead: every key is
@@ -53,7 +53,6 @@ return array(
 	'A unit whose parts differ (%s) is confirmed only by entry: select for the parts that are the same, units for the mode a person chose for a part that differs; a part not chosen stays as it is.',
 	'keep_apart: the state of each side of that part now is its own base, so the difference as it is now is kept and not taken over: the report shows it as kept apart. A later change on either side counts again by the table of states (changed on staging, changed here, a conflict). To decide the part anew, confirm it again through wp_site_pairs (units); the other parts stay as they are.',
 	// includes/sync/class-sync-kinds.php
-	'A file of the font library comes with the fonts of the font library.',
 	'A file of the uploads outside the file lists of attachments is taken over with the files of the site.',
 	'A language file is taken over with the files of the site.',
 	'A must-use file or folder is taken over with the files of the site.',
@@ -263,7 +262,9 @@ return array(
 	'The %1$s %2$s went back only in part: the object deviated within its step and is left whole, or a part was changed since the run wrote it, was never read back, or needs a check, and is left as it is, or reads other than the backup after the parts went back (see parts; a part left names its value before). Its pair was discarded since the run, so no bases were put back and there is no pair to mark unclear: check the object in wp-admin, then pair it anew (wp_site_pairs action=propose, then confirm).',
 	'The parts of the %1$s %2$s were put back as far as they say (see parts), but its pair could not be read, so nothing of the pair was written and this step is not done: the pair keeps the bases the run gave it. List the pairs (wp_site_pairs action=list); once the pair reads again, align it anew (wp_site_pairs action=propose, then confirm) before the next takeover of this object. %3$s',
 	// includes/sync/class-sync-push.php (Z8b branch 5: a unit of code is no step of the contents, E19)
-	'A plugin, a theme or a file of the site (must-use, language, uploads) is taken over by a run of the code of its own, which holds no step of the contents: plan it without the entries of the contents, by its number in select (and in accept where its code runs on this site). all=true leaves it out.',
+	'A plugin, a theme, a file of the site (must-use, language, uploads) or a font file is taken over by a run of the code of its own, which holds no step of the contents: plan it without the entries of the contents, by its number in select (and in accept where its code runs on this site); the family and faces of a font follow in a run of the contents after a new report. all=true leaves it out.',
+	// includes/sync/class-sync-push.php (the round after Z8b branch 8: a font file no plan of the code takes names AlphaBridge Pro as its way)
+	'No plan of the code on this site takes a font file: AlphaBridge Pro is not active with its licence here, or its version takes no font files over yet. Update AlphaBridge Pro (or activate it with its licence), then plan the font file again.',
 	// includes/sync/class-sync-push.php (Z8b branch 5: accept, a run of the code closed at once, the description of the run)
 	'accept is a list of entry numbers of the report: the plugins and themes chosen in select whose code runs on this site and whose swap the person releases.',
 	'%1$s Run %2$d was made for this plan and closed again as aborted at once: nothing was staged or written. Call wp_site_push action=plan again once the packages are there.',
@@ -373,4 +374,9 @@ return array(
 	'The folders at the top of uploads other than the year folders (outside the file lists of attachments) are not classified: counted and summed, their contents not compared and never taken over, as they often hold the working data of a plugin (forms, caches, backups). Copy what is needed on this site by hand (SFTP), then make a new report.',
 	// includes/sync/class-sync-said.php (Z8b branch 7, fix of the Free part: AB_MCP_Sync_Env::CODE_LOCKS files:media_file)
 	'The file is in the file list of an attachment on one site, or may be: the file lists of the attachments in its folder differ between the sites, were not read whole on one of them, or were not sent by the staging site. A file of an attachment comes with its attachment, so this file is neither made nor removed here. Take the attachments of that folder over first (their entries in this report), then make a new report; where the lists stay apart, copy or remove the file by hand (SFTP). The staging site sends its file lists only when asked: where both sites run AlphaBridge MCP 4.22.0 or later, export the environment on the staging site again with wp_site_export, purpose=env and attachment_lists=true, then make a new report with that package.',
+	// includes/sync/class-sync-said.php (Z8b branch 8, P1: AB_MCP_Sync_Env::CODE_LOCKS font:*, AB_MCP_Sync_Decision::FONT_ORDER)
+	'A font file is taken over only where it is of one of the four types WordPress lets the font library upload (otf, ttf, woff, woff2), by its name and by its content: one name without a folder, no part of it an extension PHP runs, no file of the server, its content of the type of its name, and its first bytes the signature of that format. Check the file on the staging site; where it is a font, install it here by hand in the font library (Appearance → Editor → Styles → Typography), then make a new report.',
+	'This site cannot read the type of a file by its content (the PHP extension fileinfo is not loaded), and without it the check of WordPress reads only the name, so no font file is taken over here. Ask the host to activate the PHP extension fileinfo, or install the font here by hand in the font library (Appearance → Editor → Styles → Typography), then make a new report.',
+	'A font file removed on the staging site is never removed here: a font face of this site may still name it, and its font would go. Leave it here, or remove it by hand over SFTP once the font library of this site (Appearance → Editor → Styles → Typography) shows no font that uses it; delete no font face for it, as the font library deletes the files a face names with the face, also a file another face names. Then make a new report.',
+	'A font file comes in a run of the code of its own; its font family and faces come after it: once that run is done, make a new report (wp_site_diff) and take them over in a run of the contents.',
 );

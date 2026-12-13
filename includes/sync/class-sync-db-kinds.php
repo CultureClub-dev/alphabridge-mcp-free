@@ -367,7 +367,7 @@ abstract class AB_MCP_Sync_Db_Kind implements AB_MCP_Sync_Kind {
 }
 
 /**
- * Class AB_MCP_Sync_Kind_Post: posts of the core types (A1, A6, A10).
+ * Class AB_MCP_Sync_Kind_Post: posts of the core types (A1, A6, A10, the fonts A20).
  */
 class AB_MCP_Sync_Kind_Post extends AB_MCP_Sync_Db_Kind {
 
@@ -378,7 +378,7 @@ class AB_MCP_Sync_Kind_Post extends AB_MCP_Sync_Db_Kind {
 
 	/** @return string[] */
 	public function responsibility() {
-		return array( 'post_type:post', 'post_type:page', 'post_type:wp_block', 'post_type:wp_template', 'post_type:wp_template_part', 'post_type:wp_global_styles', 'post_type:wp_navigation', 'taxonomy:post_format', 'taxonomy:wp_theme', 'taxonomy:wp_template_part_area' );
+		return array( 'post_type:post', 'post_type:page', 'post_type:wp_block', 'post_type:wp_template', 'post_type:wp_template_part', 'post_type:wp_global_styles', 'post_type:wp_navigation', 'post_type:wp_font_family', 'post_type:wp_font_face', 'taxonomy:post_format', 'taxonomy:wp_theme', 'taxonomy:wp_template_part_area' );
 	}
 
 	/**
