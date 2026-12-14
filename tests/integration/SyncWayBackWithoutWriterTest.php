@@ -169,6 +169,24 @@ final class SyncWayBackWithoutWriterTestTakeOutWriter extends \AB_MCP_Sync_Post_
  * post removed; laid in again from what it kept, under its own id.
  */
 final class SyncWayBackWithoutWriterTestFontWriter extends \AB_MCP_Sync_Post_Writer {
+	/** @var int|null A post its lock names beside the font family, as a family names its faces. */
+	public static $beside = null;
+
+	/** @var mixed What the journal of the step held under out when the writer was about to remove the family. */
+	public static $noted = null;
+
+	/**
+	 * @param int|null $live_id The font family.
+	 * @param string   $subtype Its post type.
+	 * @return array
+	 */
+	public static function guard_of( $live_id, $subtype ) {
+		$covers = parent::guard_of( $live_id, $subtype );
+		if ( null !== self::$beside ) {
+			$covers['posts'][ self::$beside ] = 'wp_font_face';
+		}
+		return $covers;
+	}
 
 	/**
 	 * @param int      $live_id The font family.
@@ -193,6 +211,10 @@ final class SyncWayBackWithoutWriterTestFontWriter extends \AB_MCP_Sync_Post_Wri
 		if ( is_wp_error( $kept ) ) {
 			return $kept->get_error_message();
 		}
+		// The journal of the step as stored right before the removal.
+		$lock        = \AB_MCP_Sync_Guard::record();
+		$step        = is_array( $lock ) ? \AB_MCP_Sync_Run::step( (int) $lock['run_id'], (int) $lock['seq'] ) : null;
+		self::$noted = is_array( $step ) && is_array( $step['parts'] ) ? ( $step['parts']['out'] ?? null ) : null;
 		return false !== wp_delete_post( (int) $live_id, true ) ? true : new \WP_Error( 'ab_test_take_out', 'wp_delete_post() refused.' );
 	}
 
@@ -894,22 +916,29 @@ final class SyncWayBackWithoutWriterTest extends TestCase {
 				array( 'op' => 'insert_post', 'args' => $page( 'neu-a' ) ),
 				array( 'op' => 'insert_post', 'args' => $page( 'neu-b' ) ),
 				array( 'op' => 'insert_post', 'args' => self::post( 'post', 'neu-c', self::para( 'Neu' ) ) ),
+				array( 'op' => 'insert_post', 'args' => $page( 'neu-d' ) ),
 			)
 		);
 		$report = self::report( self::staged() );
-		$push   = self::forward( self::args( $report, array( self::entry( $report, 'post', 'page', 'neu-a' ), self::entry( $report, 'post', 'page', 'neu-b' ), self::entry( $report, 'post', 'post', 'neu-c' ) ) ) );
-		self::assertSame( 'closed_done', AB_MCP_Sync_Run::get( $push )['state'], 'The run made the three objects.' );
+		$push   = self::forward( self::args( $report, array( self::entry( $report, 'post', 'page', 'neu-a' ), self::entry( $report, 'post', 'page', 'neu-b' ), self::entry( $report, 'post', 'post', 'neu-c' ), self::entry( $report, 'post', 'page', 'neu-d' ) ) ) );
+		self::assertSame( 'closed_done', AB_MCP_Sync_Run::get( $push )['state'], 'The run made the four objects.' );
 		$id = array();
-		foreach ( array( 'neu-a', 'neu-b', 'neu-c' ) as $name ) {
+		foreach ( array( 'neu-a', 'neu-b', 'neu-c', 'neu-d' ) as $name ) {
 			$id[ $name ] = (int) AB_MCP_IT_Sites::rows( 'a', 'posts', array( 'post_name' => $name ) )[0]['ID'];
 		}
 		self::assertSame( array( 'blau' ), get_post_meta( $id['neu-a'], 'farbe' ), 'The run wrote the meta of the page.' );
 		AB_MCP_IT_Sync_Steps::run( 'a', array( array( 'op' => 'raw_post', 'post' => $id['neu-b'], 'set' => array( 'post_content' => self::para( 'Fremd' ) ) ) ) );
+		// neu-d gets meta the comparison does not see (a name of a credential), its hash unchanged.
+		add_post_meta( $id['neu-d'], 'api_key', 'geheim-123' );
 		wp_cache_flush();
 		$plan = self::gated( 'wp_site_revert', array( 'action' => 'plan', 'run_id' => $push ) );
 		self::assertIsArray( $plan, is_wp_error( $plan ) ? $plan->get_error_message() : '' );
 		$will = array_column( $plan['preview']['steps'], 'will', 'live_ref' );
 		self::assertSame( array( 'out where unchanged', 'out where unchanged', 'rest' ), array( $will[ (string) $id['neu-a'] ] ?? null, $will[ (string) $id['neu-b'] ] ?? null, $will[ (string) $id['neu-c'] ] ?? null ), 'The preview names the pages as taken out where unchanged, the post as a rest: ' . json_encode( $will ) );
+		// Without a token that passed for this very plan, nothing begins (Codex on F6/F7, 4).
+		$unconfirmed = \AB_MCP_Sync_Revert::call( array( 'action' => 'plan', 'run_id' => $push ) );
+		self::assertInstanceOf( \WP_Error::class, $unconfirmed, 'A plan that takes a new object out begins only with the token checked for it.' );
+		self::assertSame( 'ab_mcp_confirm_mismatch', $unconfirmed->get_error_code() );
 		$back   = self::back( $push );
 		$result = array();
 		foreach ( self::steps_of( $back, 'revert' ) as $step ) {
@@ -941,6 +970,12 @@ final class SyncWayBackWithoutWriterTest extends TestCase {
 		self::assertCount( 1, AB_MCP_IT_Sites::rows( 'a', 'posts', array( 'ID' => (string) $id['neu-c'] ) ), 'The post stays.' . $zeig );
 		self::assertStringContainsString( 'is not removed by the way back', (string) ( $result[ $id['neu-c'] ]['message'] ?? '' ), 'The rest as before this limit.' . $zeig );
 		self::assertSame( 'residual', $pair( $id['neu-c'] )['state'] ?? null, 'Its pair is residual.' );
+		// neu-d: meta the comparison does not see, a rest with the reason, its writer not asked (Codex on F6/F7, 5).
+		$zeig = ' ' . json_encode( $result[ $id['neu-d'] ] ?? null );
+		self::assertCount( 1, AB_MCP_IT_Sites::rows( 'a', 'posts', array( 'ID' => (string) $id['neu-d'] ) ), 'The page with meta the comparison does not see stays.' . $zeig );
+		self::assertSame( array( 'geheim-123' ), get_post_meta( $id['neu-d'], 'api_key' ), 'Its meta stays.' );
+		self::assertStringContainsString( 'meta the comparison does not see', (string) ( $result[ $id['neu-d'] ]['message'] ?? '' ), 'The rest names why.' . $zeig );
+		self::assertArrayHasKey( 'rest', $result[ $id['neu-d'] ], 'A rest.' . $zeig );
 	}
 
 	/**
@@ -991,6 +1026,13 @@ final class SyncWayBackWithoutWriterTest extends TestCase {
 		$rows = static fn(): array => array( AB_MCP_IT_Sites::rows( 'a', 'posts', array( 'ID' => (string) $a['font'] ) ), array_values( array_filter( AB_MCP_IT_Sites::rows( 'a', 'postmeta', array( 'post_id' => (string) $a['font'] ) ), static fn( array $m ): bool => '_edit_lock' !== $m['meta_key'] ) ) );
 		$before = $rows();
 		self::assertCount( 1, $before[0], 'The font family is here.' );
+		// Its number beside all=true is no choice of its own (Codex on F6/F7, 1): locked.
+		$both           = array( 'all' => true ) + self::args( $report, array( self::entry( $report, 'post', 'page', 'seite' ) ) );
+		$both['select'] = array( (int) $entry['n'] );
+		$preview        = self::gated( 'wp_site_push', $both );
+		self::assertIsArray( $preview, is_wp_error( $preview ) ? $preview->get_error_message() : '' );
+		self::assertNotContains( 'remove', array_column( array_values( array_filter( array_column( $preview['preview']['steps'], 'object' ) ) ), 'op' ), 'Beside all=true no step remove.' );
+		self::assertContains( (int) $entry['n'], array_column( $preview['preview']['locked'], 'n' ), 'It is named as locked: ' . json_encode( $preview['preview']['locked'] ) );
 		// all=true: the page goes over, the font family stays and is named.
 		$all = array( 'all' => true ) + self::args( $report, array( self::entry( $report, 'post', 'page', 'seite' ) ) );
 		unset( $all['select'] );
@@ -1002,11 +1044,29 @@ final class SyncWayBackWithoutWriterTest extends TestCase {
 		wp_cache_flush();
 		self::assertSame( $before, $rows(), 'The font family stays with all=true.' );
 		// By its number, without a package: taken out into the backup.
-		$args    = array(
+		$args = array(
 			'action'    => 'plan',
 			'report_id' => $report['report_id'],
 			'select'    => array( (int) $entry['n'] ),
 		);
+		// Not where the object is not as the base of its pair (Codex on F6/F7, 3).
+		global $wpdb;
+		$pairs = \AB_MCP_Sync_Schema::table( 'pairs' );
+		$base  = (string) $wpdb->get_var( $wpdb->prepare( "SELECT base_live FROM `{$pairs}` WHERE id = %d", (int) $entry['pair']['id'] ) );
+		$wpdb->update( $pairs, array( 'base_live' => str_repeat( 'f', 64 ) ), array( 'id' => (int) $entry['pair']['id'] ) );
+		$refused = self::gated( 'wp_site_push', $args );
+		$wpdb->update( $pairs, array( 'base_live' => $base ), array( 'id' => (int) $entry['pair']['id'] ) );
+		self::assertInstanceOf( \WP_Error::class, $refused, 'Not as the base of its pair: refused.' );
+		self::assertStringContainsString( 'is not as the base of its pair', $refused->get_error_message() );
+		// Not where its writer would take a post with it that was not chosen (Codex on F6/F7, 2).
+		SyncWayBackWithoutWriterTestFontWriter::$beside = (int) $a['page'];
+		$beside = self::forward( $args );
+		SyncWayBackWithoutWriterTestFontWriter::$beside = null;
+		wp_cache_flush();
+		$step = self::steps_of( $beside, 'write' )[0];
+		self::assertSame( 'failed', $step['state'], json_encode( $step ) );
+		self::assertStringContainsString( 'were not chosen one by one', (string) ( $step['result']['message'] ?? '' ) );
+		self::assertSame( $before, $rows(), 'The font family stays.' );
 		$preview = self::gated( 'wp_site_push', $args );
 		self::assertIsArray( $preview, is_wp_error( $preview ) ? $preview->get_error_message() : '' );
 		$object = array_values( array_filter( array_column( $preview['preview']['steps'], 'object' ) ) );
@@ -1018,11 +1078,21 @@ final class SyncWayBackWithoutWriterTest extends TestCase {
 		wp_cache_flush();
 		self::assertSame( array( array(), array() ), array( AB_MCP_IT_Sites::rows( 'a', 'posts', array( 'ID' => (string) $a['font'] ) ), AB_MCP_IT_Sites::rows( 'a', 'postmeta', array( 'post_id' => (string) $a['font'] ) ) ), 'The font family is taken out, its meta with it.' );
 		$result = $steps[0]['result'];
-		self::assertStringContainsString( 'next run of the code', (string) ( $result['message'] ?? '' ), 'The answer names the font file.' );
+		self::assertStringContainsString( 'later run of the code once no font face', (string) ( $result['message'] ?? '' ), 'The answer names the font file and when it goes.' );
 		self::assertCount( 1, $result['backup'] ?? array(), 'One file of the backup, as the writer kept once: ' . json_encode( $result ) );
+		self::assertSame( $result['backup'], SyncWayBackWithoutWriterTestFontWriter::$noted, 'Its reference was in the journal of the step before the removal (Codex on F6/F7, 6).' );
 		$kept = \AB_MCP_Sync_Backup::get( $push, (array) $result['backup'][0] );
 		self::assertIsArray( $kept, is_wp_error( $kept ) ? $kept->get_error_message() : '' );
 		self::assertSame( array( 'inter', array( 'farbe' ) ), array( $kept['row']['post_name'] ?? null, array_values( array_intersect( array( 'farbe' ), array_column( $kept['meta'] ?? array(), 'meta_key' ) ) ) ), 'Its row and meta are in the backup of the step.' );
+		// A way back without a writer that lays it in lays nothing in and
+		// leaves its step open for a later one (Codex on F6/F7, 7).
+		$table['post']['wp_font_family'] = SyncWayBackWithoutWriterTestTakeOutWriter::class;
+		( new ReflectionProperty( AB_MCP_Sync_Writers::class, 'writers' ) )->setValue( null, $table );
+		$none = self::back( $push );
+		$table['post']['wp_font_family'] = SyncWayBackWithoutWriterTestFontWriter::class;
+		( new ReflectionProperty( AB_MCP_Sync_Writers::class, 'writers' ) )->setValue( null, $table );
+		self::assertSame( 'failed', self::steps_of( $none, 'revert' )[0]['state'] ?? null, json_encode( self::steps_of( $none, 'revert' ) ) );
+		self::assertSame( array( array(), array() ), array( AB_MCP_IT_Sites::rows( 'a', 'posts', array( 'ID' => (string) $a['font'] ) ), AB_MCP_IT_Sites::rows( 'a', 'postmeta', array( 'post_id' => (string) $a['font'] ) ) ), 'Nothing laid in, not even an edit lock (Codex on F6/F7, 9).' );
 		// The way back lays it in again.
 		$plan = self::gated( 'wp_site_revert', array( 'action' => 'plan', 'run_id' => $push ) );
 		self::assertIsArray( $plan, is_wp_error( $plan ) ? $plan->get_error_message() : '' );
@@ -1031,6 +1101,7 @@ final class SyncWayBackWithoutWriterTest extends TestCase {
 		wp_cache_flush();
 		self::assertSame( 'done', self::steps_of( $back, 'revert' )[0]['state'] ?? null, json_encode( self::steps_of( $back, 'revert' ) ) );
 		self::assertSame( $before, $rows(), 'The way back lays the font family in again, its row and meta as before the run.' );
+		self::assertSame( array(), AB_MCP_IT_Sites::rows( 'a', 'postmeta', array( 'post_id' => (string) $a['font'], 'meta_key' => '_edit_lock' ) ), 'Its lock wrote no edit lock (Codex on F6/F7, 9).' );
 	}
 
 	/* ----------------------------------------- the types on the way back */

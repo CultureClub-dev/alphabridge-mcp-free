@@ -41,6 +41,7 @@ RUNS = {
     'olw': ('it', 'SyncCodeWithoutEntranceTest'),
     'mrep': ('it', 'SyncMediaReplaceTest'),
     'wbw': ('it', 'SyncWayBackWithoutWriterTest'),
+    'wrt': ('unit', 'SyncWritersTest'),
 }
 
 entries = []
@@ -455,7 +456,7 @@ F2 = 'testTheDefaultCategoryOfTheRowGoingBackDoesNotTakeBackTermsAnotherHandChan
 # row-effects, engine-put-back-any-effects, engine-put-back-row-foreign); F2
 # holds the halt and its wording.
 e('plan-report-live', 'plan(): a target that changed since the report is not written over, whatever the report said of it; the hash the plan binds is the one the report compared (P1)', PU,
-  "\t\t\tif ( null === $existing && ( ! isset( $compared[ $key ] ) || ! hash_equals( $compared[ $key ], $hash ) ) ) {", "\t\t\tif ( false ) {", 'it', 'testATargetThatChangedSinceTheReportIsNotPlannedWhateverTheReportSaid')
+  "\t\tif ( null !== $compared && ! hash_equals( $compared, $hash ) ) {", "\t\tif ( false ) {", 'it', 'testATargetThatChangedSinceTheReportIsNotPlannedWhateverTheReportSaid')
 e('writer-delete-right', 'meta_ops(): a key only this site has, which the step removes, needs the right to remove it (delete_post_meta; decision 28; P2)', PW,
   "\t\tif ( array() !== $from ) {\n\t\t\t$ops[] = 'delete';", "\t\tif ( false ) {\n\t\t\t$ops[] = 'delete';", 'unit', 'testRemovingAMetaKeyOnlyThisSiteHasNeedsTheRightToDeleteIt')
 e('revert-once-across-runs', 'plan(): a step goes back at most once, also across the runs of the way back made for the closed run (P2)', RV,
@@ -846,7 +847,7 @@ e('l15-out-only-unchanged', 'take_out(): a new object changed since its step sta
   "\t\tif ( null === $hash || ! isset( $object['target'] ) || ! hash_equals( (string) $object['target'], $hash ) ) {",
   "\t\tif ( false ) {", 'wbw', L15)
 e('l15-preview-out-with-method', 'new_will(): the preview names a new object out only where its writer takes a new object out (Z8b limit 15)', RV,
-  "\t\treturn 'done' === $step['state'] && null !== $writer && method_exists( $writer, 'take_out' ) ? self::OUT : 'rest';",
+  "\t\treturn 'done' === $step['state'] && AB_MCP_Sync_Engine::seam( $writer, 'take_out' ) ? self::OUT : 'rest';",
   "\t\treturn 'done' === $step['state'] && null !== $writer ? self::OUT : 'rest';", 'wbw', L15)
 # Z8b limit 10 (F7): a font removed on staging is a step remove only by its
 # number in select; with all=true it is named in not_written and stays.
@@ -854,6 +855,34 @@ L10 = 'testAFontRemovedOnStagingIsTakenOutOnlyByItsNumberAndItsWayBackLaysItInAg
 e('l10-out-only-by-number', 'font_out(): a font removed on staging is taken out only where select names its number, never with all=true (Z8b limit 10)', PU,
   "\t\tif ( ! $named ) {",
   "\t\tif ( false ) {", 'wbw', L10)
+# Codex on F6/F7 (the Behebung F67): the new lock points of the seam.
+e('l10-not-beside-all', 'verdict(): the number of a font beside all=true is no choice of its own: locked (Codex on F6/F7, 1)', PU,
+  "\t\t\treturn self::font_out( $entry, $named && ! $all, $lock );",
+  "\t\t\treturn self::font_out( $entry, $named, $lock );", 'wbw', L10)
+e('l10-base-live', 'bound(): a step remove only where the object is as the base of its pair (Codex on F6/F7, 3)', PU,
+  "\t\tif ( 'remove' === $item['op'] && ! hash_equals( (string) $pair['base_live'], (string) $hash ) ) {",
+  "\t\tif ( false ) {", 'wbw', L10)
+e('l10-out-not-beside', 'out_refused(): no post beside the objects the step may take out (Codex on F6/F7, 2)', EN,
+  "\t\tif ( array() !== $beside ) {",
+  "\t\tif ( false ) {", 'wbw', L10)
+e('l10-noted-before-out', 'kept_out(): each file $keep writes is in the journal of the step before the writer removes anything (Codex on F6/F7, 6)', EN,
+  "\t\t\t$noted = AB_MCP_Sync_Run::update_step( $run_id, $seq, array( 'parts' => array( $key => array_merge( $kept, array( $ref ) ) ) + $parts ), 'begun' );",
+  "\t\t\t$noted = true;", 'wbw', L10)
+e('l10-way-back-again', 'takes_back(): a step of a way back that laid nothing in and can go again does not count as taken back (Codex on F6/F7, 7)', RV,
+  " && ! ( 'failed' === $step['state'] && true === ( $step['result']['again'] ?? null ) )",
+  "", 'wbw', L10)
+e('l10-lock-without-meta', 'begin(): the lock of the steps that take out and lay in writes no edit lock (Codex on F6/F7, 9)', GU,
+  "\t\tforeach ( $mark ? array_keys( $record['posts'] ) : array() as $id ) {",
+  "\t\tforeach ( array_keys( $record['posts'] ) as $id ) {", 'wbw', L10)
+e('l15-out-unseen-meta', 'out_refused(): an object with meta the comparison does not see is not taken out (Codex on F6/F7, 5)', EN,
+  "\t\t\tif ( is_array( $row ) && isset( $row['key'] ) && AB_MCP_Sync_Credentials::names_credential( (string) $row['key'], AB_MCP_Redactor::extra_keys() ) ) {",
+  "\t\t\tif ( false ) {", 'wbw', L15)
+e('l15-revert-token-plan', 'confirmed(): a way back that takes a new object out begins only for the plan the token passed for (Codex on F6/F7, 4)', RV,
+  " && ! AB_MCP_Confirm_Token::passed( 'wp_site_revert', $a, (string) $plan['state'] ) ) {",
+  " && false ) {", 'wbw', L15)
+e('seam-static', 'seam(): only a method that can be called statically takes part in the seam (Codex on F6/F7, 8)', EN,
+  "\t\treturn null !== $w && is_callable( array( $w, $method ) );",
+  "\t\treturn null !== $w && method_exists( $w, $method );", 'wrt', 'testAWriterTakesPartInTheSeamOnlyWithMethodsItCanBeCalledWithStatically')
 
 
 def test_of(expect):

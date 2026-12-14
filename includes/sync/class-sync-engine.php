@@ -1047,7 +1047,7 @@ final class AB_MCP_Sync_Engine {
 	 */
 	private static function check_out( array $item, $w, array $ctx ) {
 		$live_id = self::live_of( $w, $item['live_ref'] );
-		if ( ! method_exists( $w, 'take_out' ) || ! method_exists( $w, 'take_in' ) ) {
+		if ( ! self::seam( $w, 'take_out' ) || ! self::seam( $w, 'take_in' ) ) {
 			return self::finding( $item, self::no_out( $item['kind'], $live_id ) );
 		}
 		$hash = $w::live_hash( $live_id, $ctx['source'] );
@@ -1117,6 +1117,22 @@ final class AB_MCP_Sync_Engine {
 	 */
 	private static function has_rule( $w, $rule ) {
 		return null !== $w && method_exists( $w, $rule );
+	}
+
+	/**
+	 * Whether a writer takes part in the seam «take out, lay in» (Z8b
+	 * limits 10 and 15) with $method (take_out, take_in): only where it can
+	 * be called statically from here, public and static, never a method
+	 * that only exists (private, or of an instance: it would pass
+	 * method_exists() and break the step, or its way back, after the object
+	 * is out; Codex on F6/F7, 8).
+	 *
+	 * @param string|null $w      writer().
+	 * @param string      $method take_out or take_in.
+	 * @return bool
+	 */
+	public static function seam( $w, $method ) {
+		return null !== $w && is_callable( array( $w, $method ) );
 	}
 
 	/**
@@ -1660,7 +1676,7 @@ final class AB_MCP_Sync_Engine {
 	 * journal (out) for the way back (revert_out()); failed where its writer
 	 * took nothing out (why); unclear where it did not end. Its pair stays
 	 * as it is: the next report finds the object removed on both sides
-	 * (row 10). The font file goes with the next run of the code.
+	 * (row 10). The font file goes with a later run of the code (font_note()).
 	 *
 	 * @param array $run  Run.
 	 * @param array $step Step.
@@ -1672,7 +1688,7 @@ final class AB_MCP_Sync_Engine {
 		$run_id = (int) $run['run_id'];
 		$seq    = (int) $step['seq'];
 		$w      = self::writer( $item['kind'], $item['subtype'] );
-		if ( null === $w || ! method_exists( $w, 'take_out' ) || ! method_exists( $w, 'take_in' ) ) {
+		if ( ! self::seam( $w, 'take_out' ) || ! self::seam( $w, 'take_in' ) ) {
 			return self::fail_step( $run_id, $seq, 'planned', self::no_out( $item['kind'], $item['live_ref'] ) );
 		}
 		$live_id = self::live_of( $w, $item['live_ref'] );
@@ -1707,7 +1723,7 @@ final class AB_MCP_Sync_Engine {
 		}
 		AB_MCP_Sync_Run::touch( $run_id );
 		$covers  = $w::guard_of( $live_id, (string) $item['subtype'] );
-		$guard   = AB_MCP_Sync_Guard::begin( $run_id, $seq, $covers['posts'], $covers['taxonomies'], isset( $covers['options'] ) ? $covers['options'] : array(), $covers['terms'] );
+		$guard   = AB_MCP_Sync_Guard::begin( $run_id, $seq, $covers['posts'], $covers['taxonomies'], isset( $covers['options'] ) ? $covers['options'] : array(), $covers['terms'], false );
 		$current = is_wp_error( $guard ) ? $guard : $w::current( $live_id );
 		if ( ! is_array( $current ) ) {
 			/* translators: 1: kind of the object, as the tools name it (post, term, …), 2: its reference on this site. */
@@ -1723,8 +1739,15 @@ final class AB_MCP_Sync_Engine {
 		if ( is_wp_error( $backup ) ) {
 			return self::fail_step( $run_id, $seq, 'begun', $backup->get_error_message(), $journal );
 		}
+		// The backup in the journal before anything is taken out, as each
+		// file its writer keeps (kept_out()): a request that ends after the
+		// removal leaves the way back its references (Codex on F6/F7, 6).
 		$journal['backup'] = $backup;
-		$out               = self::kept_out( $run_id, $seq, $live_id, $w, $journal, $current, __( 'Its writer did not end as the step asks: the object is neither gone with what it held kept first, nor left whole.', 'alphabridge-mcp' ) );
+		$noted             = AB_MCP_Sync_Run::update_step( $run_id, $seq, array( 'parts' => $journal ), 'begun' );
+		if ( is_wp_error( $noted ) ) {
+			return self::fail_step( $run_id, $seq, 'begun', $noted->get_error_message(), $journal );
+		}
+		$out = self::kept_out( $run_id, $seq, $live_id, $w, $journal + array( 'takes' => self::takes( $run ) ), $current, __( 'Its writer did not end as the step asks: the object is neither gone with what it held kept first, nor left whole.', 'alphabridge-mcp' ), $covers, $journal, 'out' );
 		if ( is_string( $out ) ) {
 			/* translators: 1: kind of the object, as the tools name it (post, term, …), 2: its reference on this site, 3: why (one or more whole sentences). */
 			return self::fail_step( $run_id, $seq, 'begun', sprintf( __( 'Its writer does not take the %1$s %2$s out: %3$s It stays as it is; check it in wp-admin.', 'alphabridge-mcp' ), $item['kind'], $live_id, $out ), $journal );
@@ -1746,14 +1769,16 @@ final class AB_MCP_Sync_Engine {
 	/**
 	 * The sentence of the answer of a run of the contents that took a font
 	 * family or font face out (the steering 14.12. 08:49, 1): its font file
-	 * goes with the next run of the code, which its next report offers.
+	 * goes with a later run of the code, which a report offers where it
+	 * reads the environment and no font face here names the file any more
+	 * (the steering 08:49, 2; Codex on F6/F7, 15).
 	 *
 	 * @param string $subtype The subtype of the object.
 	 * @return string
 	 */
 	private static function font_note( $subtype ) {
 		require_once __DIR__ . '/class-sync-decision.php';
-		return in_array( $subtype, AB_MCP_Sync_Decision::FONT_POSTS, true ) ? ' ' . __( 'Its font file goes with the next run of the code: the next report (wp_site_diff) offers it for removal by its number, with no step by hand before.', 'alphabridge-mcp' ) : '';
+		return in_array( $subtype, AB_MCP_Sync_Decision::FONT_POSTS, true ) ? ' ' . __( 'Its font file goes with a later run of the code once no font face on this site names it any more: the next report made with the environment of the staging site (wp_site_diff with environment) then offers it for removal by its number, with no step by hand before.', 'alphabridge-mcp' ) : '';
 	}
 
 	/**
@@ -3850,20 +3875,21 @@ final class AB_MCP_Sync_Engine {
 			return self::fail_step( $run_id, $seq, 'begun', sprintf( __( 'Step %d made no object (its row was not written); there is nothing to take back for it.', 'alphabridge-mcp' ), (int) $took['record']['seq'] ) );
 		}
 		$made_by = self::writer_of( $journal );
-		$out     = ! empty( $step['parts']['out'] ) && null !== $made_by && method_exists( $made_by, 'take_out' ) ? self::take_out( $run_id, $seq, $took, $live_id, $made_by, $ctx['source'] ) : null;
+		$out     = ! empty( $step['parts']['out'] ) && self::seam( $made_by, 'take_out' ) ? self::take_out( $run_id, $step, $took, $live_id, $made_by, $ctx['source'] ) : null;
 		$unclear = is_array( $out ) && isset( $out['unclear'] );
 		$state   = $unclear ? 'unclear' : 'done';
 		$failed  = '';
 		if ( is_array( $out ) && ! $unclear ) {
 			// Out: its pair discarded, as before the run, the discard checked
-			// as every save of a pair (C1).
+			// as every save of a pair (C1); the answer says it is discarded
+			// only once it is (Codex on F6/F7, 14).
+			$gone   = self::pair_discarded( $pair_id );
 			$result = array(
-				'message'  => self::new_said( $object, $live_id, $out ),
+				'message'  => self::new_said( $object, $live_id, $out, ! is_wp_error( $gone ) ),
 				'live_ref' => (string) $live_id,
 				'backup'   => $out['backup'],
 				'parts'    => array(),
 			);
-			$gone   = self::pair_discarded( $pair_id );
 			if ( is_wp_error( $gone ) ) {
 				$state  = 'unclear';
 				/* translators: %s: the error of the object pairs (one or more whole sentences). */
@@ -3915,26 +3941,30 @@ final class AB_MCP_Sync_Engine {
 	 * string); or not to be taken out (null: the sentence of decision 23, as
 	 * before Z8b limit 15).
 	 *
-	 * @param array             $object  The object of the journal.
-	 * @param int|string        $live_id The object here.
-	 * @param array|string|null $out     What take_out() answered.
+	 * @param array             $object    The object of the journal.
+	 * @param int|string        $live_id   The object here.
+	 * @param array|string|null $out       What take_out() answered.
+	 * @param bool              $discarded Where it is out: whether its pair is discarded.
 	 * @return string
 	 */
-	private static function new_said( array $object, $live_id, $out ) {
+	private static function new_said( array $object, $live_id, $out, $discarded = true ) {
 		if ( is_array( $out ) && isset( $out['unclear'] ) ) {
 			/* translators: 1: kind of the object, as the tools name it (post, term, …), 2: its reference on this site, 3: what went wrong (one or more whole sentences). */
 			return sprintf( __( 'The way back began to take out the %1$s %2$s, which the run made, and did not end: %3$s What its writer kept of it first is in the backup of this step (backup), if anything; its pair is residual. Check the object in wp-admin.', 'alphabridge-mcp' ), $object['kind'], $live_id, $out['unclear'] );
 		}
 		if ( is_array( $out ) ) {
-			/* translators: 1: kind of the object, as the tools name it (post, term, …), 2: its reference on this site. */
-			return sprintf( __( 'The %1$s %2$s was made by the run and is taken out by the way back: it was as its step left it, what it held went into the backup of this step (backup) and read back before it was removed, and its pair is discarded, as before the run.', 'alphabridge-mcp' ), $object['kind'], $live_id );
+			return $discarded
+				/* translators: 1: kind of the object, as the tools name it (post, term, …), 2: its reference on this site. */
+				? sprintf( __( 'The %1$s %2$s was made by the run and is taken out by the way back: it was as its step left it, what it held went into the backup of this step (backup) and read back before it was removed, and its pair is discarded, as before the run.', 'alphabridge-mcp' ), $object['kind'], $live_id )
+				/* translators: 1: kind of the object, as the tools name it (post, term, …), 2: its reference on this site. */
+				: sprintf( __( 'The %1$s %2$s was made by the run and is taken out by the way back: it was as its step left it, and what it held went into the backup of this step (backup) and read back before it was removed.', 'alphabridge-mcp' ), $object['kind'], $live_id );
 		}
 		if ( is_string( $out ) ) {
 			/* translators: 1: kind of the object, as the tools name it (post, term, …), 2: its reference on this site, 3: why (one or more whole sentences). */
 			return sprintf( __( 'The %1$s %2$s was made by the run and is not taken out by the way back: %3$s It stays as a rest, its pair residual. Check it in wp-admin and remove it by hand where it should go.', 'alphabridge-mcp' ), $object['kind'], $live_id, $out );
 		}
 		/* translators: 1: kind of the object, as the tools name it (post, term, …), 2: its reference on this site. */
-		return sprintf( __( 'The %1$s %2$s was made by the run and is not removed by the way back (nothing is deleted in this version); it stays as a rest, its pair residual. Remove it by hand in wp-admin where it should go.', 'alphabridge-mcp' ), $object['kind'], $live_id );
+		return sprintf( __( 'The %1$s %2$s was made by the run and is not removed by the way back (its preview named it a rest, or no writer here takes it out); it stays as a rest, its pair residual. Remove it by hand in wp-admin where it should go.', 'alphabridge-mcp' ), $object['kind'], $live_id );
 	}
 
 	/**
@@ -3957,10 +3987,22 @@ final class AB_MCP_Sync_Engine {
 	 * such as the faces of a font family in Pro), and keeps the rows and the
 	 * meta first: $keep( $data ) writes them into the backup of this step of
 	 * the way back (AB_MCP_Sync_Backup::put(), read back against its hash;
-	 * a file of its own per call) and answers the reference, or the WP_Error
-	 * of the store. A true counts only where something was kept and the
-	 * object no longer reads (current() null), a string only where the
-	 * object still reads; anything else makes the step unclear.
+	 * a file of its own per call), notes its reference in the journal of
+	 * the step and answers it, or the WP_Error of the store or the journal
+	 * (then the writer removes nothing). A true counts only where something
+	 * was kept and the object no longer reads (current() null), a string
+	 * only where the object still reads; anything else makes the step
+	 * unclear.
+	 *
+	 * $journal['takes'] names the objects the step may take out (their ids
+	 * as strings): the object itself, and for a step remove of a run the
+	 * objects of the other steps remove of its plan, each chosen by its
+	 * number in the confirmed preview. The writer takes nothing out besides
+	 * them (a face of a family that is not among them): it answers a string
+	 * then, nothing taken out, as where a row it would take out holds meta
+	 * the comparison does not see (Codex on F6/F7, 2 and 5). The engine asks
+	 * it only where the lock of the object (guard_of()) names no post beside
+	 * those and the object holds no such meta (out_refused()).
 	 *
 	 * The same writer takes out what a step remove of a run takes out (Z8b
 	 * limit 10, a font removed on staging; boundary_out()): $journal is the
@@ -3977,18 +4019,19 @@ final class AB_MCP_Sync_Engine {
 	 *   it in only where the object then hashes as before the run.
 	 *
 	 * @param int        $run_id  The run of the way back.
-	 * @param int        $seq     This step.
+	 * @param array      $step    This step: its entry in parts (forward_run, forward_seq, out).
 	 * @param array      $took    AB_MCP_Sync_Run::wrote() of this step.
 	 * @param int|string $live_id The object here.
 	 * @param string     $w       The writer of its kind.
 	 * @param array      $source  AB_MCP_Sync_Inventory::source() (context()).
 	 * @return array|string backup (the references of what $keep kept) where it is out, with unclear (what went wrong) where it did not end; why it stays.
 	 */
-	private static function take_out( $run_id, $seq, array $took, $live_id, $w, array $source ) {
+	private static function take_out( $run_id, array $step, array $took, $live_id, $w, array $source ) {
+		$seq     = (int) $step['seq'];
 		$journal = $took['record']['parts'];
 		$object  = $journal['object'];
 		$covers  = $w::guard_of( $live_id, $w::subtype_of( $object ) );
-		$guard   = AB_MCP_Sync_Guard::begin( $run_id, $seq, $covers['posts'], $covers['taxonomies'], isset( $covers['options'] ) ? $covers['options'] : array(), $covers['terms'] );
+		$guard   = AB_MCP_Sync_Guard::begin( $run_id, $seq, $covers['posts'], $covers['taxonomies'], isset( $covers['options'] ) ? $covers['options'] : array(), $covers['terms'], false );
 		$backup  = is_wp_error( $guard ) ? $guard : AB_MCP_Sync_Backup::get( $took['run'], $journal['backup'] );
 		if ( is_wp_error( $backup ) ) {
 			return $backup->get_error_message();
@@ -3998,7 +4041,7 @@ final class AB_MCP_Sync_Engine {
 			/* translators: 1: kind of the object, as the tools name it (post, term, …), 2: its reference on this site, 3: step number. */
 			return sprintf( __( 'The %1$s %2$s no longer hashes to the target of step %3$d (changed since it was written, or not readable whole).', 'alphabridge-mcp' ), $object['kind'], $live_id, (int) $took['record']['seq'] );
 		}
-		return self::kept_out( $run_id, $seq, $live_id, $w, $journal, $backup, __( 'Its writer did not end as the way back asks: the object is neither gone with what it held kept first, nor left whole.', 'alphabridge-mcp' ) );
+		return self::kept_out( $run_id, $seq, $live_id, $w, $journal + array( 'takes' => array( (string) $live_id ) ), $backup, __( 'Its writer did not end as the way back asks: the object is neither gone with what it held kept first, nor left whole.', 'alphabridge-mcp' ), $covers, is_array( $step['parts'] ) ? $step['parts'] : array(), 'kept' );
 	}
 
 	/**
@@ -4014,15 +4057,30 @@ final class AB_MCP_Sync_Engine {
 	 * @param array      $journal The journal the writer is given.
 	 * @param array      $backup  The backup the writer is given.
 	 * @param string     $asks    Why it is unclear where the writer did not end without an error.
+	 * @param array      $covers  guard_of() of the object.
+	 * @param array      $parts   The parts of step $seq as stored, to which $key => the references is added.
+	 * @param string     $key     out (the journal of a step remove) or kept (the entry of a step of the way back).
 	 * @return array|string backup where it is out, with unclear where it did not end; why it stays.
 	 */
-	private static function kept_out( $run_id, $seq, $live_id, $w, array $journal, array $backup, $asks ) {
+	private static function kept_out( $run_id, $seq, $live_id, $w, array $journal, array $backup, $asks, array $covers, array $parts, $key ) {
+		$why = self::out_refused( $live_id, $w, $journal, $covers );
+		if ( null !== $why ) {
+			return $why;
+		}
 		$kept = array();
-		$keep = static function ( array $data ) use ( $run_id, $seq, &$kept ) {
+		$keep = static function ( array $data ) use ( $run_id, $seq, &$kept, $parts, $key ) {
 			$ref = AB_MCP_Sync_Backup::put( $run_id, sprintf( 'step-%04d-out-%d', $seq, count( $kept ) + 1 ), $data );
-			if ( ! is_wp_error( $ref ) ) {
-				$kept[] = $ref;
+			if ( is_wp_error( $ref ) ) {
+				return $ref;
 			}
+			// In the journal of the step before the writer removes anything
+			// (Codex on F6/F7, 6): a request that ends after the removal
+			// leaves the references for the way back.
+			$noted = AB_MCP_Sync_Run::update_step( $run_id, $seq, array( 'parts' => array( $key => array_merge( $kept, array( $ref ) ) ) + $parts ), 'begun' );
+			if ( is_wp_error( $noted ) ) {
+				return $noted;
+			}
+			$kept[] = $ref;
 			return $ref;
 		};
 		$done = $w::take_out( $live_id, $journal, $backup, $keep );
@@ -4037,6 +4095,59 @@ final class AB_MCP_Sync_Engine {
 			'backup'  => $kept,
 			'unclear' => is_wp_error( $done ) ? $done->get_error_message() : $asks,
 		);
+	}
+
+	/**
+	 * Why the writer of an object is not asked to take it out (kept_out()),
+	 * or null: the lock of the object (guard_of()) names a post beside the
+	 * objects the step may take out ($journal['takes']: its writer would
+	 * take it with it, a face of a family not chosen by its number; Codex
+	 * on F6/F7, 2), or the object holds meta the comparison does not see (a
+	 * row whose name this site counts as a credential, left out of the
+	 * canonical form and of its hash: a change of it since would go
+	 * unseen; Codex on F6/F7, 5). The meta WordPress keeps by itself (the
+	 * edit lock and the like) is not read by current() and goes with the
+	 * object.
+	 *
+	 * @param int|string $live_id The object here.
+	 * @param string     $w       The writer of its kind.
+	 * @param array      $journal The journal the writer is given, with takes.
+	 * @param array      $covers  guard_of() of the object.
+	 * @return string|null
+	 */
+	private static function out_refused( $live_id, $w, array $journal, array $covers ) {
+		$takes  = array_merge( array( (string) $live_id ), array_map( 'strval', isset( $journal['takes'] ) && is_array( $journal['takes'] ) ? $journal['takes'] : array() ) );
+		$beside = array_diff( array_map( 'strval', array_keys( isset( $covers['posts'] ) && is_array( $covers['posts'] ) ? $covers['posts'] : array() ) ), $takes );
+		if ( array() !== $beside ) {
+			/* translators: %s: the ids of the posts, separated by commas. */
+			return sprintf( __( 'Taking it out would take the posts %s out with it, which were not chosen one by one for this.', 'alphabridge-mcp' ), implode( ', ', $beside ) );
+		}
+		require_once __DIR__ . '/class-sync-credentials.php';
+		$now = $w::current( $live_id );
+		foreach ( is_array( $now ) && isset( $now['meta'] ) && is_array( $now['meta'] ) ? $now['meta'] : array() as $row ) {
+			if ( is_array( $row ) && isset( $row['key'] ) && AB_MCP_Sync_Credentials::names_credential( (string) $row['key'], AB_MCP_Redactor::extra_keys() ) ) {
+				return __( 'It holds meta the comparison does not see (a name this site counts as a credential), and nothing is taken out that the comparison could not check.', 'alphabridge-mcp' );
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * The objects a step remove of a run may take out (kept_out(), takes):
+	 * those of the steps remove of its plan, each chosen by its number in
+	 * the confirmed preview (AB_MCP_Sync_Push::font_out()).
+	 *
+	 * @param array $run The run.
+	 * @return string[]
+	 */
+	private static function takes( array $run ) {
+		$takes = array();
+		foreach ( isset( $run['plan']['objects'] ) && is_array( $run['plan']['objects'] ) ? $run['plan']['objects'] : array() as $one ) {
+			if ( is_array( $one ) && 'remove' === ( $one['op'] ?? '' ) && isset( $one['live_ref'] ) ) {
+				$takes[] = (string) $one['live_ref'];
+			}
+		}
+		return $takes;
 	}
 
 	/**
@@ -4080,25 +4191,33 @@ final class AB_MCP_Sync_Engine {
 		$from    = (int) $took['record']['seq'];
 		$w       = self::writer_of( $journal );
 		$kept    = isset( $journal['out'] ) && is_array( $journal['out'] ) ? $journal['out'] : array();
-		if ( empty( $step['parts']['in'] ) || array() === $kept || null === $w || ! method_exists( $w, 'take_in' ) ) {
+		if ( array() === $kept ) {
 			/* translators: 1: kind of the object, as the tools name it (post, term, …), 2: its reference on this site, 3: step number. */
 			return self::fail_step( $run_id, $seq, 'begun', sprintf( __( 'The %1$s %2$s, which step %3$d was to take out, is not laid in again: the step did not end done, or no writer here lays it in (the preview did not name it «back in where gone»). Check it in wp-admin; what its writer kept of it is in the backup of that step.', 'alphabridge-mcp' ), $object['kind'], $live_id, $from ) );
 		}
-		$covers = $w::guard_of( $live_id, $w::subtype_of( $object ) );
-		$guard  = AB_MCP_Sync_Guard::begin( $run_id, $seq, $covers['posts'], $covers['taxonomies'], isset( $covers['options'] ) ? $covers['options'] : array(), $covers['terms'] );
-		$now    = is_wp_error( $guard ) ? $guard : $w::current( $live_id );
-		if ( null !== $now ) {
-			/* translators: 1: kind of the object, as the tools name it (post, term, …), 2: its reference on this site. */
-			return self::fail_step( $run_id, $seq, 'begun', is_wp_error( $now ) ? $now->get_error_message() : sprintf( __( 'The %1$s %2$s is there again since the run took it out: nothing is laid over it. Check it in wp-admin.', 'alphabridge-mcp' ), $object['kind'], $live_id ) );
+		// Nothing laid in and nothing read yet where the preview did not name
+		// it or no writer here lays it in, nor where what was kept does not
+		// read back: the step it takes back stays open for a later way back
+		// (again; Codex on F6/F7, 7).
+		if ( empty( $step['parts']['in'] ) || ! self::seam( $w, 'take_in' ) ) {
+			/* translators: 1: kind of the object, as the tools name it (post, term, …), 2: its reference on this site, 3: step number. */
+			return self::fail_step( $run_id, $seq, 'begun', sprintf( __( 'The %1$s %2$s, which step %3$d took out, is not laid in again by this way back: its preview did not name it «back in where gone», or no writer here lays it in (AlphaBridge Pro not active with its licence, or a version that does not lay fonts in). That step stays open: plan the way back again (wp_site_revert action=plan) once a writer here lays it in; what its writer kept of it is in the backup of that step.', 'alphabridge-mcp' ), $object['kind'], $live_id, $from ), null, true );
 		}
 		$data = array();
 		foreach ( $kept as $ref ) {
 			$one = AB_MCP_Sync_Backup::get( $took['run'], $ref );
 			if ( is_wp_error( $one ) ) {
 				/* translators: 1: step number, 2: the error of the protected store (one or more whole sentences). */
-				return self::fail_step( $run_id, $seq, 'begun', sprintf( __( 'What step %1$d kept does not read back from the backup, so nothing is laid in (%2$s) Check the protected store on the page AlphaBridge → Staging, then plan the way back again.', 'alphabridge-mcp' ), $from, $one->get_error_message() ) );
+				return self::fail_step( $run_id, $seq, 'begun', sprintf( __( 'What step %1$d kept does not read back from the backup, so nothing is laid in (%2$s) Check the protected store on the page AlphaBridge → Staging, then plan the way back again.', 'alphabridge-mcp' ), $from, $one->get_error_message() ), null, true );
 			}
 			$data[] = $one;
+		}
+		$covers = $w::guard_of( $live_id, $w::subtype_of( $object ) );
+		$guard  = AB_MCP_Sync_Guard::begin( $run_id, $seq, $covers['posts'], $covers['taxonomies'], isset( $covers['options'] ) ? $covers['options'] : array(), $covers['terms'], false );
+		$now    = is_wp_error( $guard ) ? $guard : $w::current( $live_id );
+		if ( null !== $now ) {
+			/* translators: 1: kind of the object, as the tools name it (post, term, …), 2: its reference on this site, 3: step number. */
+			return self::fail_step( $run_id, $seq, 'begun', is_wp_error( $now ) ? $now->get_error_message() : sprintf( __( 'The %1$s %2$s is there, again since step %3$d took it out, or still where that step did not end: nothing is laid over it. Check it in wp-admin.', 'alphabridge-mcp' ), $object['kind'], $live_id, $from ) );
 		}
 		$done = $w::take_in( $live_id, $journal, $data );
 		$hash = $w::live_hash( $live_id, $ctx['source'] );
@@ -4754,14 +4873,19 @@ final class AB_MCP_Sync_Engine {
 	 *                            language of the site (a diagnosis of the
 	 *                            journal, compared with nothing).
 	 * @param array|null $journal Journal, where there is one.
+	 * @param bool       $again   A step of a way back that laid nothing in
+	 *                            and read nothing it could not read again
+	 *                            (revert_out()): marked again, so the step
+	 *                            it takes back stays open for a later way
+	 *                            back (AB_MCP_Sync_Revert::takes_back()).
 	 * @return array|WP_Error
 	 */
-	private static function fail_step( $run_id, $seq, $from, $message, $journal = null ) {
+	private static function fail_step( $run_id, $seq, $from, $message, $journal = null, $again = false ) {
 		/* translators: %s: why, one or more whole sentences. */
 		$why = sprintf( __( 'Not written: %s', 'alphabridge-mcp' ), $message );
 		$set = array(
 			'state'  => 'failed',
-			'result' => array( 'message' => AB_MCP_Sync_Post_Writer::stored( $why ) ),
+			'result' => array( 'message' => AB_MCP_Sync_Post_Writer::stored( $why ) ) + ( $again ? array( 'again' => true ) : array() ),
 		);
 		if ( null !== $journal ) {
 			$set['parts'] = $journal;

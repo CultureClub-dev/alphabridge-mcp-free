@@ -131,7 +131,12 @@ final class AB_MCP_Sync_Guard {
 
 	/**
 	 * Begin a boundary: the record written, this request its owner, the
-	 * edit lock set on the covered posts.
+	 * edit lock set on the covered posts, unless $mark is false: the steps
+	 * that take an object out or lay it in again (Z8b limits 10 and 15)
+	 * lock without writing meta, so no edit lock is made for an id without
+	 * a post (an object gone, a place still empty) nor written over on an
+	 * id taken since (Codex on F6/F7, 9); the record alone refuses the
+	 * writes of others.
 	 *
 	 * @param int   $run_id     Run.
 	 * @param int   $seq        Step.
@@ -139,9 +144,10 @@ final class AB_MCP_Sync_Guard {
 	 * @param array $taxonomies Taxonomies new terms are refused in.
 	 * @param array $options    Option names the step writes.
 	 * @param array $terms      id => taxonomy of the terms the step writes (branch 9).
+	 * @param bool  $mark       Whether the edit lock of wp-admin is set on the covered posts.
 	 * @return true|WP_Error
 	 */
-	public static function begin( $run_id, $seq, array $posts, array $taxonomies = array(), array $options = array(), array $terms = array() ) {
+	public static function begin( $run_id, $seq, array $posts, array $taxonomies = array(), array $options = array(), array $terms = array(), $mark = true ) {
 		$record = array(
 			'run_id'     => (int) $run_id,
 			'seq'        => (int) $seq,
@@ -166,7 +172,7 @@ final class AB_MCP_Sync_Guard {
 			self::$owner = false;
 			return new WP_Error( self::CODE . '_write', __( 'The lock of the write boundary could not be written to the options of this site, so the step writes nothing. Ask the host to check that the database accepts writes to the options, then call again.', 'alphabridge-mcp' ) );
 		}
-		foreach ( array_keys( $record['posts'] ) as $id ) {
+		foreach ( $mark ? array_keys( $record['posts'] ) : array() as $id ) {
 			// The edit lock of wp-admin: an editor sees the post taken.
 			update_post_meta( (int) $id, '_edit_lock', self::now() . ':' . (int) get_current_user_id() );
 		}

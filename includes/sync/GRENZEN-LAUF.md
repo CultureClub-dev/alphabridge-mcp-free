@@ -1173,6 +1173,17 @@ Ablehnung entsteht, nennt sie den Weg.
   die Fristen nachträgt (Codex-Runde 2, N1). Solche Zeilen gibt es nur auf
   Sites eines Zwischenstands von Zweig 8: main hat Version 1 ohne
   schreibenden Lauf, kein Tag enthält die Sync-Tabellen.
+- Grenze (Z8b, Codex auf F6/F7, Befund 12; nicht behoben): Die Sicherungen,
+  die ein Schreiber beim Herausnehmen über `$keep` schreibt
+  (`step-NNNN-out-N`, `AB_MCP_Sync_Engine::kept_out()`), bucht kein Plan:
+  sie gehen an `AB_MCP_Sync_Backup::fits()` vorbei, und der getrennte Lauf
+  des Rückwegs plant für sie null Bytes. Viele grosse solche Sicherungen
+  könnten die Buchung überschreiten, und ein späterer Schritt fände dann
+  keinen Platz. Kein Gebrauchsfall: herausgenommen werden nur Schriften
+  (Familie und Faces ohne Datei, Grenze 10, wenige Kilobyte) und die neuen
+  Objekte eines Laufs (Grenze 15), deren Grösse dieser Lauf beim Schreiben
+  schon einmal gebucht hat; fehlt einem späteren Schritt der Platz, lehnt
+  `fits()` ihn vor dem ersten Schreiben mit Weg ab, und nichts geht verloren.
 
 ## Prüfung des Laufs (Entscheid 33)
 

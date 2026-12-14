@@ -572,28 +572,13 @@ final class AB_MCP_Sync_Push {
 			if ( ! in_array( $item['op'], array( 'update', 'remove' ), true ) ) {
 				continue;
 			}
-			$key  = $item['kind'] . "\0" . $item['live_ref'];
-			$hash = $live[ $key ];
-			if ( 'gone' === $hash ) {
-				/* translators: 1: kind of the object, as the tools name it (post, term, …), 2: its reference on this site, 3: entry number of the report. */
-				return new WP_Error( 'ab_mcp_sync_push_gone', sprintf( __( 'The %1$s %2$s of this site (entry %3$d) is gone since the report. Make a new report (wp_site_diff) and plan again.', 'alphabridge-mcp' ), $item['kind'], $item['live_ref'], $n ) );
+			$key   = $item['kind'] . "\0" . $item['live_ref'];
+			$bound = self::bound( $item, $n, $live[ $key ], null === $existing ? (string) ( $compared[ $key ] ?? '' ) : null );
+			if ( is_wp_error( $bound ) ) {
+				return $bound;
 			}
-			if ( null === $existing && ( ! isset( $compared[ $key ] ) || ! hash_equals( $compared[ $key ], $hash ) ) ) {
-				/* translators: 1: kind of the object, as the tools name it (post, term, …), 2: its reference on this site, 3: entry number of the report. */
-				return new WP_Error( 'ab_mcp_sync_push_changed', sprintf( __( 'The %1$s %2$s of this site (entry %3$d) changed since the report (or the report did not read it whole), so what the report says of it no longer holds and it is not written over. Make a new report (wp_site_diff), which compares it as it is now, and plan again.', 'alphabridge-mcp' ), $item['kind'], $item['live_ref'], $n ) );
-			}
-			$items[ $n ]['live_hash'] = $hash;
-			$pair                     = AB_MCP_Sync_Pairs::get( (int) $item['pair_id'] );
-			if ( is_wp_error( $pair ) || null === $pair ) {
-				/* translators: 1: pair number, 2: entry number of the report. */
-				return new WP_Error( 'ab_mcp_sync_push_pair', sprintf( __( 'The pair %1$d of entry %2$d is no longer there. Make a new report (wp_site_diff) and plan again.', 'alphabridge-mcp' ), (int) $item['pair_id'], $n ) );
-			}
-			if ( 'active' !== $pair['state'] ) {
-				/* translators: 1: pair number, 2: entry number of the report, 3: the state of the pair, as the tools name it (unclear, residual, …). */
-				return new WP_Error( 'ab_mcp_sync_push_pair', sprintf( __( 'The pair %1$d of entry %2$d is %3$s since the report, and only an active pair is written over. Make a new report (wp_site_diff) and plan again.', 'alphabridge-mcp' ), (int) $item['pair_id'], $n, $pair['state'] ) );
-			}
-			$items[ $n ]['pair_hash']       = AB_MCP_Sync_Pairs::snapshot_hash( AB_MCP_Sync_Pairs::snapshot( (int) $item['pair_id'] ) );
-			$pairs[ (int) $item['pair_id'] ] = $items[ $n ]['pair_hash'];
+			$items[ $n ]                     = $bound;
+			$pairs[ (int) $item['pair_id'] ] = $bound['pair_hash'];
 		}
 		// The depth of each term in the tree the run leaves, for the order.
 		$depths = self::term_depths(
@@ -1059,7 +1044,9 @@ final class AB_MCP_Sync_Push {
 			);
 		}
 		if ( 'remove' === $action && 'post' === $entry['kind'] && in_array( (string) $entry['subtype'], AB_MCP_Sync_Decision::FONT_POSTS, true ) ) {
-			return self::font_out( $entry, $named, $lock );
+			// Chosen by its number in a call without all=true only (Codex on
+			// F6/F7, 1): beside all=true its number is no choice of its own.
+			return self::font_out( $entry, $named && ! $all, $lock );
 		}
 		if ( ! in_array( $action, array( 'take_over', 'create', 'choose' ), true ) ) {
 			if ( $all ) {
@@ -1106,26 +1093,70 @@ final class AB_MCP_Sync_Push {
 	}
 
 	/**
+	 * An item of the plan that writes over or takes out an object of this
+	 * site (update, remove; plan()), bound to the object as it is now and to
+	 * its pair: the object still there and, where the plan is not given
+	 * back, as the report compared it; its pair there and active. A step
+	 * remove besides only where the object is as the base of its pair here
+	 * (base_live): a report older than the last alignment of the pair could
+	 * have compared it in a state the pair no longer holds as its base, and
+	 * taking it out would lose that difference (Codex on F6/F7, 3).
+	 *
+	 * @param array       $item     The item.
+	 * @param int         $n        Its entry number.
+	 * @param string      $hash     The hash of the object now (AB_MCP_Sync_Proposal::live_now()), or gone.
+	 * @param string|null $compared The hash the report compared ('' where it holds none); null for a plan given back.
+	 * @return array|WP_Error The item with live_hash and pair_hash.
+	 */
+	private static function bound( array $item, $n, $hash, $compared ) {
+		if ( 'gone' === $hash ) {
+			/* translators: 1: kind of the object, as the tools name it (post, term, …), 2: its reference on this site, 3: entry number of the report. */
+			return new WP_Error( 'ab_mcp_sync_push_gone', sprintf( __( 'The %1$s %2$s of this site (entry %3$d) is gone since the report. Make a new report (wp_site_diff) and plan again.', 'alphabridge-mcp' ), $item['kind'], $item['live_ref'], $n ) );
+		}
+		if ( null !== $compared && ! hash_equals( $compared, $hash ) ) {
+			/* translators: 1: kind of the object, as the tools name it (post, term, …), 2: its reference on this site, 3: entry number of the report. */
+			return new WP_Error( 'ab_mcp_sync_push_changed', sprintf( __( 'The %1$s %2$s of this site (entry %3$d) changed since the report (or the report did not read it whole), so what the report says of it no longer holds and it is not written over. Make a new report (wp_site_diff), which compares it as it is now, and plan again.', 'alphabridge-mcp' ), $item['kind'], $item['live_ref'], $n ) );
+		}
+		$pair = AB_MCP_Sync_Pairs::get( (int) $item['pair_id'] );
+		if ( is_wp_error( $pair ) || null === $pair ) {
+			/* translators: 1: pair number, 2: entry number of the report. */
+			return new WP_Error( 'ab_mcp_sync_push_pair', sprintf( __( 'The pair %1$d of entry %2$d is no longer there. Make a new report (wp_site_diff) and plan again.', 'alphabridge-mcp' ), (int) $item['pair_id'], $n ) );
+		}
+		if ( 'active' !== $pair['state'] ) {
+			/* translators: 1: pair number, 2: entry number of the report, 3: the state of the pair, as the tools name it (unclear, residual, …). */
+			return new WP_Error( 'ab_mcp_sync_push_pair', sprintf( __( 'The pair %1$d of entry %2$d is %3$s since the report, and only an active pair is written over. Make a new report (wp_site_diff) and plan again.', 'alphabridge-mcp' ), (int) $item['pair_id'], $n, $pair['state'] ) );
+		}
+		if ( 'remove' === $item['op'] && ! hash_equals( (string) $pair['base_live'], (string) $hash ) ) {
+			/* translators: 1: kind of the object, as the tools name it (post, term, …), 2: its reference on this site, 3: entry number of the report, 4: pair number. */
+			return new WP_Error( 'ab_mcp_sync_push_changed', sprintf( __( 'The %1$s %2$s of this site (entry %3$d) is not as the base of its pair %4$d, so it is not taken out: the report compared it before the pair took its present base. Make a new report (wp_site_diff), which compares it with that base, and plan again.', 'alphabridge-mcp' ), $item['kind'], $item['live_ref'], $n, (int) $item['pair_id'] ) );
+		}
+		$item['live_hash'] = $hash;
+		$item['pair_hash'] = AB_MCP_Sync_Pairs::snapshot_hash( AB_MCP_Sync_Pairs::snapshot( (int) $item['pair_id'] ) );
+		return $item;
+	}
+
+	/**
 	 * A font family or font face removed on staging and unchanged here
 	 * (Z8b limit 10, Option A; the report says remove, FONT_GONE): a step
-	 * remove only where select names its number, never with all=true (then
-	 * it is named in not_written), and only where the writer of its subtype
+	 * remove only where select names its number in a call without all=true
+	 * (with all=true it is named in not_written, or refused where select
+	 * names it beside all=true), and only where the writer of its subtype
 	 * takes it out with a backup first and lays it in again on the way back
 	 * (take_out() and take_in(), AlphaBridge Pro). The run of the contents
 	 * takes it out under the lock where it is still as the report compared
 	 * it (AB_MCP_Sync_Engine::boundary_out()); it needs no staging line.
 	 *
 	 * @param array    $entry Entry.
-	 * @param bool     $named Whether select names its number.
+	 * @param bool     $named Whether select names its number, without all=true.
 	 * @param callable $lock  The lock of verdict().
 	 * @return array item, or locked.
 	 */
 	private static function font_out( array $entry, $named, callable $lock ) {
 		if ( ! $named ) {
-			return $lock( __( 'A font removed on staging is taken out of this site only where select names its entry by its number, never with all=true: choose it by its number (its family and its faces), then its font file goes with the next run of the code.', 'alphabridge-mcp' ) );
+			return $lock( __( 'A font removed on staging is taken out of this site only where select names its entry by its number in a call without all=true: choose it by its number (its family and its faces) without all=true. Its font file goes with a later run of the code once no font face here names it, where the report reads the environment of the staging site (wp_site_diff with environment).', 'alphabridge-mcp' ) );
 		}
 		$w = AB_MCP_Sync_Engine::writer( 'post', (string) $entry['subtype'] );
-		if ( null === $w || ! method_exists( $w, 'take_out' ) || ! method_exists( $w, 'take_in' ) ) {
+		if ( ! AB_MCP_Sync_Engine::seam( $w, 'take_out' ) || ! AB_MCP_Sync_Engine::seam( $w, 'take_in' ) ) {
 			return $lock( __( 'No writer on this site takes a font family or font face out with a backup first and lays it in again on the way back: AlphaBridge Pro is not active with its licence here, or its version does not take fonts out yet. Renew the licence or activate AlphaBridge Pro (or update it), then plan the entry again.', 'alphabridge-mcp' ) );
 		}
 		if ( ! isset( $entry['pair']['id'], $entry['live']['ref'] ) ) {
@@ -1860,7 +1891,7 @@ final class AB_MCP_Sync_Push {
 				}
 				// A font removed on staging, chosen by its number (Z8b limit 10).
 				if ( 'remove' === $item['op'] ) {
-					$shown['object']['takes_out'] = __( 'Takes this object out of this site where it is still as the report compared it: its writer keeps its rows and meta (a font family with its faces) in the backup of the step first, read back; the way back lays it in again. Its font file goes with the next run of the code.', 'alphabridge-mcp' );
+					$shown['object']['takes_out'] = __( 'Takes this object out of this site where it is still as the report compared it and as the base of its pair, and holds no meta the comparison does not see: its writer keeps its rows and meta in the backup of the step first, read back, and takes nothing out besides that this plan does not take out by its number (a face of a family); the way back lays it in again. Its font file goes with a later run of the code once no font face here names it, where the report reads the environment of the staging site.', 'alphabridge-mcp' );
 				}
 			}
 		}

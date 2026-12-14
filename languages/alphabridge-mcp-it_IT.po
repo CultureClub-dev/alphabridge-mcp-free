@@ -6222,8 +6222,8 @@ msgstr "Esecuzione %1$d (%2$s): i suoi passaggi"
 msgid "The way back, pair by pair"
 msgstr "La via del ritorno, coppia per coppia"
 
-msgid "Each pair goes back on its own, byte for byte where a part is still what the run wrote. A part changed here since is left with its value before; an object the run made stays as a rest."
-msgstr "Ogni coppia torna indietro per conto suo, byte per byte dove una parte è ancora quella che l'esecuzione ha scritto. Una parte modificata qui nel frattempo resta con il suo valore precedente; un oggetto creato dall'esecuzione resta come residuo."
+msgid "Each pair goes back on its own, byte for byte where a part is still what the run wrote. A part changed here since is left with its value before; an object the run made stays as a rest, except where the table says it is taken out (its writer takes it out where it is unchanged since its step, into the backup first), and an object the run took out (a font) is laid in again where the table says so."
+msgstr "Ogni coppia torna indietro da sola, byte per byte dove una parte è ancora ciò che l'esecuzione ha scritto. Una parte modificata qui da allora resta con il suo valore precedente; un oggetto creato dall'esecuzione resta come residuo, tranne dove la tabella dice che viene rimosso (il suo tipo lo rimuove dove è invariato dal suo passaggio, prima nel backup), e un oggetto che l'esecuzione ha rimosso (un font) viene rimesso dove la tabella lo dice."
 
 msgid "Step"
 msgstr "Passaggio"
@@ -7550,8 +7550,8 @@ msgid "Step %d made no object (its row was not written); there is nothing to tak
 msgstr "Il passaggio %d non ha creato alcun oggetto (la sua riga non è stata scritta); per esso non c'è nulla da riportare indietro."
 
 #, php-format
-msgid "The %1$s %2$s was made by the run and is not removed by the way back (nothing is deleted in this version); it stays as a rest, its pair residual. Remove it by hand in wp-admin where it should go."
-msgstr "L'oggetto %1$s %2$s è stato creato dall'esecuzione e non viene rimosso dalla via del ritorno (in questa versione non viene eliminato nulla); resta come residuo, la sua coppia residua. Rimuovilo a mano in wp-admin dove deve sparire."
+msgid "The %1$s %2$s was made by the run and is not removed by the way back (its preview named it a rest, or no writer here takes it out); it stays as a rest, its pair residual. Remove it by hand in wp-admin where it should go."
+msgstr "L'oggetto %1$s %2$s è stato creato dall'esecuzione e non viene rimosso dalla via del ritorno (la sua anteprima lo ha indicato come residuo, o nessun tipo qui lo rimuove); resta come residuo, la sua coppia residua. Rimuovilo a mano in wp-admin dove deve sparire."
 
 msgid "A field of a row it shares with other objects (a position of a menu) did not go back whole: see parts."
 msgstr "Un campo di una riga che condivide con altri oggetti (una posizione di un menu) non è tornato indietro per intero: vedi parts."
@@ -9850,8 +9850,8 @@ msgid "A step began and the request that ran it ended before it finished. Nothin
 msgstr "Un passaggio è iniziato e la richiesta che lo eseguiva è terminata prima che finisse. Non viene scritto più nulla finché una persona non decide: leggi il registro qui sotto, controlla in wp-admin gli oggetti che indica, poi chiudi qui l'esecuzione come verificata (non viene scritto nulla; le coppie dei suoi passaggi rimasti iniziati diventano incerte)."
 
 #, php-format
-msgid "Each pair of a kind this installation of AlphaBridge writes goes back on its own, byte for byte where a part is still what the run wrote. A part changed here since is left with its value before; an object the run made stays as a rest. The pairs of the kinds %s are left out: renew the licence or activate AlphaBridge Pro, then take them back here."
-msgstr "Ogni coppia di un tipo che questa installazione di AlphaBridge scrive torna indietro per conto suo, byte per byte dove una parte è ancora ciò che l'esecuzione ha scritto. Una parte modificata qui nel frattempo mantiene il suo valore di prima; un oggetto creato dall'esecuzione resta come residuo. Le coppie dei tipi %s sono escluse: rinnova la licenza o attiva AlphaBridge Pro, poi riportale indietro qui."
+msgid "Each pair of a kind this installation of AlphaBridge writes goes back on its own, byte for byte where a part is still what the run wrote. A part changed here since is left with its value before; an object the run made stays as a rest, except where the table says it is taken out (its writer takes it out where it is unchanged since its step, into the backup first), and an object the run took out (a font) is laid in again where the table says so. The pairs of the kinds %s are left out: renew the licence or activate AlphaBridge Pro, then take them back here."
+msgstr "Ogni coppia di un tipo che questa installazione di AlphaBridge scrive torna indietro da sola, byte per byte dove una parte è ancora ciò che l'esecuzione ha scritto. Una parte modificata qui da allora resta con il suo valore precedente; un oggetto creato dall'esecuzione resta come residuo, tranne dove la tabella dice che viene rimosso (il suo tipo lo rimuove dove è invariato dal suo passaggio, prima nel backup), e un oggetto che l'esecuzione ha rimosso (un font) viene rimesso dove la tabella lo dice. Le coppie dei tipi %s sono lasciate fuori: rinnova la licenza o attiva AlphaBridge Pro, poi riportale indietro qui."
 
 msgid "A takeover listed here may have pairs this installation of AlphaBridge cannot take back now (of kinds it does not write, or of plugins or themes without the way back for code): its run names why."
 msgstr "Una ripresa elencata qui può avere coppie che questa installazione di AlphaBridge ora non può riportare indietro (di tipi che non scrive, o di plugin o temi senza la via del ritorno per il codice): la sua esecuzione ne indica il motivo."
@@ -11213,8 +11213,8 @@ msgstr "Il passaggio ha iniziato a rimuovere l'oggetto %1$s %2$s e non ha termin
 msgid "The %1$s %2$s is taken out of this site: it was as the report compared it, what it held went into the backup of this step (backup) and was read back before it was removed; the way back (wp_site_revert) lays it in again."
 msgstr "L'oggetto %1$s %2$s è rimosso da questo sito: era come lo ha confrontato il rapporto, ciò che conteneva è andato nel backup di questo passaggio (backup) ed è stato riletto prima della rimozione; la via del ritorno (wp_site_revert) lo rimette al suo posto."
 
-msgid "Its font file goes with the next run of the code: the next report (wp_site_diff) offers it for removal by its number, with no step by hand before."
-msgstr "Il suo file di font va con la prossima esecuzione del codice: il prossimo rapporto (wp_site_diff) lo offre per la rimozione tramite il suo numero, senza alcun passaggio a mano prima."
+msgid "Its font file goes with a later run of the code once no font face on this site names it any more: the next report made with the environment of the staging site (wp_site_diff with environment) then offers it for removal by its number, with no step by hand before."
+msgstr "Il suo file di font va con un'esecuzione successiva del codice non appena nessuna variante di questo sito lo nomina più: il prossimo rapporto fatto con l'ambiente del sito di staging (wp_site_diff con environment) lo offre allora per la rimozione con il suo numero, senza alcun passaggio a mano prima."
 
 #, php-format
 msgid "The %1$s %2$s, which step %3$d took out, is there again or cannot be read. Check it in wp-admin."
@@ -11225,8 +11225,8 @@ msgid "The %1$s %2$s, which step %3$d was to take out, is not laid in again: the
 msgstr "L'oggetto %1$s %2$s, che il passaggio %3$d doveva rimuovere, non viene rimesso al suo posto: il passaggio non è terminato come fatto, o nessun tipo qui lo rimette (l'anteprima non l'ha nominato «back in where gone»). Controllalo in wp-admin; ciò che il suo tipo ne ha conservato è nel backup di quel passaggio."
 
 #, php-format
-msgid "The %1$s %2$s is there again since the run took it out: nothing is laid over it. Check it in wp-admin."
-msgstr "L'oggetto %1$s %2$s è di nuovo presente da quando l'esecuzione l'ha rimosso: non gli si mette nulla sopra. Controllalo in wp-admin."
+msgid "The %1$s %2$s is there, again since step %3$d took it out, or still where that step did not end: nothing is laid over it. Check it in wp-admin."
+msgstr "L'oggetto %1$s %2$s è lì, di nuovo da quando il passaggio %3$d lo ha rimosso, o ancora dove quel passaggio non è terminato: non viene messo nulla sopra. Verificalo in wp-admin."
 
 #, php-format
 msgid "What step %1$d kept does not read back from the backup, so nothing is laid in (%2$s) Check the protected store on the page AlphaBridge → Staging, then plan the way back again."
@@ -11247,8 +11247,8 @@ msgstr "La via del ritorno ha iniziato a rimettere l'oggetto %1$s %2$s al suo po
 msgid "it does not read as it was before the run."
 msgstr "non si legge com'era prima dell'esecuzione."
 
-msgid "A font removed on staging is taken out of this site only where select names its entry by its number, never with all=true: choose it by its number (its family and its faces), then its font file goes with the next run of the code."
-msgstr "Un font rimosso sullo staging viene rimosso da questo sito solo dove select nomina la sua voce tramite il suo numero, mai con all=true: sceglilo tramite il suo numero (la sua famiglia di font e le sue varianti), poi il suo file di font va con la prossima esecuzione del codice."
+msgid "A font removed on staging is taken out of this site only where select names its entry by its number in a call without all=true: choose it by its number (its family and its faces) without all=true. Its font file goes with a later run of the code once no font face here names it, where the report reads the environment of the staging site (wp_site_diff with environment)."
+msgstr "Un font rimosso sul sito di staging viene rimosso da questo sito solo dove select nomina la sua voce con il suo numero, in una chiamata senza all=true: sceglilo con il suo numero (la sua famiglia e le sue varianti) senza all=true. Il suo file di font va con un'esecuzione successiva del codice non appena nessuna variante qui lo nomina più, dove il rapporto legge l'ambiente del sito di staging (wp_site_diff con environment)."
 
 msgid "No writer on this site takes a font family or font face out with a backup first and lays it in again on the way back: AlphaBridge Pro is not active with its licence here, or its version does not take fonts out yet. Renew the licence or activate AlphaBridge Pro (or update it), then plan the entry again."
 msgstr "Nessun tipo su questo sito rimuove una famiglia di font o una variante di font con un backup prima e la rimette al suo posto nella via del ritorno: AlphaBridge Pro non è attivo qui con la sua licenza, o la sua versione non rimuove ancora i font. Rinnova la licenza o attiva AlphaBridge Pro (o aggiornalo), poi pianifica di nuovo la voce."
@@ -11256,8 +11256,33 @@ msgstr "Nessun tipo su questo sito rimuove una famiglia di font o una variante d
 msgid "The entry names no pair or no object of this site to take out. Make a new report (wp_site_diff) and plan again."
 msgstr "La voce non nomina alcuna coppia o alcun oggetto di questo sito da rimuovere. Crea un nuovo rapporto (wp_site_diff) e pianifica di nuovo."
 
-msgid "Takes this object out of this site where it is still as the report compared it: its writer keeps its rows and meta (a font family with its faces) in the backup of the step first, read back; the way back lays it in again. Its font file goes with the next run of the code."
-msgstr "Rimuove questo oggetto da questo sito dove è ancora come lo ha confrontato il rapporto: il suo tipo conserva prima le sue righe e i meta (una famiglia di font con le sue varianti) nel backup del passaggio, riletti; la via del ritorno lo rimette al suo posto. Il suo file di font va con la prossima esecuzione del codice."
+msgid "Takes this object out of this site where it is still as the report compared it and as the base of its pair, and holds no meta the comparison does not see: its writer keeps its rows and meta in the backup of the step first, read back, and takes nothing out besides that this plan does not take out by its number (a face of a family); the way back lays it in again. Its font file goes with a later run of the code once no font face here names it, where the report reads the environment of the staging site."
+msgstr "Rimuove questo oggetto da questo sito dove è ancora come lo ha confrontato il rapporto e come la base della sua coppia, e non contiene meta che il confronto non vede: il suo tipo conserva prima le sue righe e i meta nel backup del passaggio, riletti, e non rimuove nient'altro che questo piano non rimuova con il suo numero (una variante di una famiglia); la via del ritorno lo rimette al suo posto. Il suo file di font va con un'esecuzione successiva del codice non appena nessuna variante qui lo nomina più, dove il rapporto legge l'ambiente del sito di staging."
 
 msgid "An object the run took out (a font family or font face removed on staging, chosen by its number) is laid in again only where the preview names it with will «back in where gone»: its writer lays it in from the backup of its step where its place is still empty, and it counts as back where it then reads as before the run; otherwise it stays out, its rows in that backup, and the answer says why."
 msgstr "Un oggetto che l'esecuzione ha rimosso (una famiglia di font o una variante di font rimossa sullo staging, scelta tramite il suo numero) viene rimesso al suo posto solo dove l'anteprima lo nomina con will «back in where gone»: il suo tipo lo rimette dal backup del suo passaggio dove il suo posto è ancora vuoto, e conta come tornato dove poi si legge come prima dell'esecuzione; altrimenti resta fuori, le sue righe in quel backup, e la risposta dice perché."
+
+#, php-format
+msgid "The %1$s %2$s of this site (entry %3$d) is not as the base of its pair %4$d, so it is not taken out: the report compared it before the pair took its present base. Make a new report (wp_site_diff), which compares it with that base, and plan again."
+msgstr "L'oggetto %1$s %2$s di questo sito (voce %3$d) non è come la base della sua coppia %4$d, quindi non viene rimosso: il rapporto lo ha confrontato prima che la coppia prendesse la sua base attuale. Crea un nuovo rapporto (wp_site_diff), che lo confronti con quella base, e pianifica di nuovo."
+
+#, php-format
+msgid "Taking it out would take the posts %s out with it, which were not chosen one by one for this."
+msgstr "Rimuoverlo rimuoverebbe anche i post %s, che non sono stati scelti uno per uno per questo."
+
+msgid "It holds meta the comparison does not see (a name this site counts as a credential), and nothing is taken out that the comparison could not check."
+msgstr "Contiene meta che il confronto non vede (un nome che questo sito considera una credenziale), e non si rimuove nulla che il confronto non abbia potuto verificare."
+
+#, php-format
+msgid "The %1$s %2$s was made by the run and is taken out by the way back: it was as its step left it, and what it held went into the backup of this step (backup) and read back before it was removed."
+msgstr "L'oggetto %1$s %2$s è stato creato dall'esecuzione e viene rimosso dalla via del ritorno: era come lo aveva lasciato il suo passaggio, e ciò che conteneva è andato nel backup di questo passaggio (backup) ed è stato riletto prima della rimozione."
+
+#, php-format
+msgid "The %1$s %2$s, which step %3$d took out, is not laid in again by this way back: its preview did not name it «back in where gone», or no writer here lays it in (AlphaBridge Pro not active with its licence, or a version that does not lay fonts in). That step stays open: plan the way back again (wp_site_revert action=plan) once a writer here lays it in; what its writer kept of it is in the backup of that step."
+msgstr "L'oggetto %1$s %2$s, che il passaggio %3$d ha rimosso, non viene rimesso da questa via del ritorno: la sua anteprima non lo ha indicato con «back in where gone», o nessun tipo qui lo rimette (AlphaBridge Pro non attivo con la sua licenza, o una versione che non rimette i font). Quel passaggio resta aperto: pianifica di nuovo la via del ritorno (wp_site_revert action=plan) non appena un tipo qui lo rimette; ciò che il suo tipo ne ha conservato è nel backup di quel passaggio."
+
+msgid "made by the run: taken out where it is unchanged since its step, what it holds into the backup first; else it stays as a rest"
+msgstr "creato dall'esecuzione: rimosso dove è invariato dal suo passaggio, ciò che contiene prima nel backup; altrimenti resta come residuo"
+
+msgid "taken out by the run: laid in again from the backup where its place is still empty"
+msgstr "rimosso dall'esecuzione: rimesso dal backup dove il suo posto è ancora vuoto"

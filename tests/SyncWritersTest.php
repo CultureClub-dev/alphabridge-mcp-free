@@ -35,6 +35,32 @@ use WP_Error;
 require_once dirname( __DIR__ ) . '/includes/sync/class-sync-writers.php';
 require_once dirname( __DIR__ ) . '/includes/sync/class-sync-engine.php';
 
+/** A writer of this test whose take_in() is of an instance and whose take_out() is private (Codex on F6/F7, 8). */
+final class SeamWriterOfTheCasesNotStatic {
+	public function take_in( $live_id, array $journal, array $kept ) {
+		unset( $live_id, $journal, $kept );
+		return true;
+	}
+
+	private static function take_out( $live_id, array $journal, array $backup, callable $keep ) {
+		unset( $live_id, $journal, $backup, $keep );
+		return true;
+	}
+}
+
+/** A writer of this test with both methods of the seam, public and static. */
+final class SeamWriterOfTheCases {
+	public static function take_in( $live_id, array $journal, array $kept ) {
+		unset( $live_id, $journal, $kept );
+		return true;
+	}
+
+	public static function take_out( $live_id, array $journal, array $backup, callable $keep ) {
+		unset( $live_id, $journal, $backup, $keep );
+		return true;
+	}
+}
+
 /** A class of this test in the place of a second writer: the cases register it beside the post writer. */
 final class SecondWriterOfTheCases {
 }
@@ -543,5 +569,36 @@ final class SyncWritersTest extends TestCase {
 		self::assertNull( AB_MCP_Sync_Engine::writer( 'post', 'wp_template' ), 'a type of Pro: no writer of this plugin' );
 		self::assertNull( AB_MCP_Sync_Engine::writer( 'post', '' ), 'no subtype: no whole kind answers' );
 		self::assertNull( AB_MCP_Sync_Writers::whole( 'post' ), 'post is never registered whole' );
+	}
+
+	/**
+	 * Prüft: a writer takes part in the seam «take out, lay in» (Z8b limits
+	 * 10 and 15) only with take_out() and take_in() it can be called with
+	 * statically, public and static (Codex on F6/F7, 8).
+	 * Sonst: a take_in() of an instance or a private take_out() passes
+	 * method_exists(): the object is taken out and its way back breaks.
+	 */
+	public function testAWriterTakesPartInTheSeamOnlyWithMethodsItCanBeCalledWithStatically(): void {
+		self::assertFalse( AB_MCP_Sync_Engine::seam( SeamWriterOfTheCasesNotStatic::class, 'take_in' ), 'take_in() of an instance' );
+		self::assertFalse( AB_MCP_Sync_Engine::seam( SeamWriterOfTheCasesNotStatic::class, 'take_out' ), 'a private take_out()' );
+		self::assertFalse( AB_MCP_Sync_Engine::seam( null, 'take_out' ), 'no writer' );
+		self::assertTrue( AB_MCP_Sync_Engine::seam( SeamWriterOfTheCases::class, 'take_in' ), 'public and static' );
+		self::assertTrue( AB_MCP_Sync_Engine::seam( SeamWriterOfTheCases::class, 'take_out' ), 'public and static' );
+	}
+
+	/**
+	 * Prüft: the answer of a way back that took a new object out says its
+	 * pair is discarded only where the discard succeeded (Codex on F6/F7,
+	 * 14); the rest of a way back without take_out() no longer claims that
+	 * nothing is deleted in this version (13).
+	 * Sonst: a failed discard is said to have succeeded, beside the error.
+	 */
+	public function testTheAnswerOfAWayBackThatTookANewObjectOutSaysItsPairIsDiscardedOnlyWhereItIs(): void {
+		$said   = new \ReflectionMethod( AB_MCP_Sync_Engine::class, 'new_said' );
+		$object = array( 'kind' => 'post' );
+		$out    = array( 'backup' => array( array( 'file' => 'x' ) ) );
+		self::assertStringContainsString( 'its pair is discarded', $said->invoke( null, $object, 7, $out, true ) );
+		self::assertStringNotContainsString( 'discarded', $said->invoke( null, $object, 7, $out, false ), 'The discard failed: no word of it.' );
+		self::assertStringNotContainsString( 'nothing is deleted in this version', $said->invoke( null, $object, 7, null ) );
 	}
 }

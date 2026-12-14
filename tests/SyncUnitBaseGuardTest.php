@@ -152,11 +152,14 @@ final class SyncUnitBaseGuardTest extends TestCase {
 		foreach ( array( 'AB_MCP_Confirm_Token::check(', 'AB_MCP_Confirm_Token::issue(' ) as $call ) {
 			self::assertSame( array(), self::holding( $call ), $call . ' only in gate().' );
 		}
-		// wp_site_push asks it only to refuse a plan the token did not confirm
-		// (Z8b limit 13, after Codex on F2): it makes no proof.
-		$push = 'includes/sync/class-sync-push.php';
-		self::assertSame( array( $pairs => 1, $push => 1 ), self::holding( 'AB_MCP_Confirm_Token::passed(' ) );
+		// wp_site_push and wp_site_revert ask it only to refuse a plan the
+		// token did not confirm (Z8b limit 13, after Codex on F2; limit 15,
+		// after Codex on F6/F7, 4): they make no proof.
+		$push   = 'includes/sync/class-sync-push.php';
+		$revert = 'includes/sync/class-sync-revert.php';
+		self::assertSame( array( $pairs => 1, $push => 1, $revert => 1 ), self::holding( 'AB_MCP_Confirm_Token::passed(' ) );
 		self::assertStringContainsString( 'return AB_MCP_Confirm_Token::mismatch();', self::body( $push, 'confirmed' ), 'In wp_site_push only a refusal follows from it.' );
+		self::assertStringContainsString( 'return AB_MCP_Confirm_Token::mismatch();', self::body( $revert, 'confirmed' ), 'In wp_site_revert only a refusal follows from it.' );
 
 		// The callers: the confirmation with its arguments and the state of
 		// its plan; no step yet (branch 5).

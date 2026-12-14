@@ -406,16 +406,19 @@ final class AB_MCP_Transfer_View {
 		if ( array() !== $run['pairs'] ) {
 			$kinds = $run['kinds'] ?? null;
 			$html .= '<h4>' . esc_html__( 'The way back, pair by pair', 'alphabridge-mcp' ) . '</h4><p class="ab-note">' . ( null === $kinds
-				? esc_html__( 'Each pair goes back on its own, byte for byte where a part is still what the run wrote. A part changed here since is left with its value before; an object the run made stays as a rest.', 'alphabridge-mcp' )
+				? esc_html__( 'Each pair goes back on its own, byte for byte where a part is still what the run wrote. A part changed here since is left with its value before; an object the run made stays as a rest, except where the table says it is taken out (its writer takes it out where it is unchanged since its step, into the backup first), and an object the run took out (a font) is laid in again where the table says so.', 'alphabridge-mcp' )
 				/* translators: %s: the kinds of the steps left out, each with its subtype in brackets where it has one and with the number of its steps, separated by commas (for example: post (wp_block) 2, option (blogdescription) 1). */
-				: esc_html( sprintf( __( 'Each pair of a kind this installation of AlphaBridge writes goes back on its own, byte for byte where a part is still what the run wrote. A part changed here since is left with its value before; an object the run made stays as a rest. The pairs of the kinds %s are left out: renew the licence or activate AlphaBridge Pro, then take them back here.', 'alphabridge-mcp' ), $kinds ) ) ) . '</p>';
+				: esc_html( sprintf( __( 'Each pair of a kind this installation of AlphaBridge writes goes back on its own, byte for byte where a part is still what the run wrote. A part changed here since is left with its value before; an object the run made stays as a rest, except where the table says it is taken out (its writer takes it out where it is unchanged since its step, into the backup first), and an object the run took out (a font) is laid in again where the table says so. The pairs of the kinds %s are left out: renew the licence or activate AlphaBridge Pro, then take them back here.', 'alphabridge-mcp' ), $kinds ) ) ) . '</p>';
 			$html .= '<div class="ab-table-wrap"><table class="ab-table ab-staging-transfer__back"><thead><tr><th scope="col">' . esc_html__( 'Step', 'alphabridge-mcp' ) . '</th><th scope="col">' . esc_html__( 'Object', 'alphabridge-mcp' ) . '</th><th scope="col">' . esc_html__( 'The way back', 'alphabridge-mcp' ) . '</th><th scope="col"><span class="screen-reader-text">' . esc_html__( 'Actions', 'alphabridge-mcp' ) . '</span></th></tr></thead><tbody>';
 			$will  = array(
-				'back'           => __( 'goes back', 'alphabridge-mcp' ),
-				'back where own' => __( 'goes back where a part is still the run\'s', 'alphabridge-mcp' ),
-				'stays'          => __( 'stays as it is (it deviated within its step): check it by hand', 'alphabridge-mcp' ),
-				'rest'           => __( 'made by the run: stays as a rest', 'alphabridge-mcp' ),
-				'left out'       => __( 'left out (this installation of AlphaBridge does not write its kind): renew the licence or activate AlphaBridge Pro, then take this pair back here', 'alphabridge-mcp' ),
+				'back'                => __( 'goes back', 'alphabridge-mcp' ),
+				'back where own'      => __( 'goes back where a part is still the run\'s', 'alphabridge-mcp' ),
+				'stays'               => __( 'stays as it is (it deviated within its step): check it by hand', 'alphabridge-mcp' ),
+				'rest'                => __( 'made by the run: stays as a rest', 'alphabridge-mcp' ),
+				// The two of Z8b limits 15 and 10 (Codex on F6/F7, 10).
+				'out where unchanged' => __( 'made by the run: taken out where it is unchanged since its step, what it holds into the backup first; else it stays as a rest', 'alphabridge-mcp' ),
+				'back in where gone'  => __( 'taken out by the run: laid in again from the backup where its place is still empty', 'alphabridge-mcp' ),
+				'left out'            => __( 'left out (this installation of AlphaBridge does not write its kind): renew the licence or activate AlphaBridge Pro, then take this pair back here', 'alphabridge-mcp' ),
 			);
 			foreach ( $run['pairs'] as $pair ) {
 				$html .= '<tr><td>' . esc_html( (string) $pair['seq'] ) . '</td><td>' . esc_html( self::kind( $pair['kind'] ) . ' ' . ( null !== $pair['live_ref'] ? $pair['live_ref'] : '' ) ) . '</td><td>' . esc_html( $will[ $pair['will'] ] ?? $pair['will'] ) . '</td><td>';

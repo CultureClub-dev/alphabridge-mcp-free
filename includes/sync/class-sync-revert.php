@@ -285,7 +285,7 @@ final class AB_MCP_Sync_Revert {
 		$action = isset( $a['action'] ) ? $a['action'] : null;
 		if ( 'plan' === $action ) {
 			$plan = self::plan( $a );
-			return is_wp_error( $plan ) ? $plan : self::begin( $plan, $a );
+			return is_wp_error( $plan ) ? $plan : self::confirmed( $a, $plan );
 		}
 		if ( ! in_array( $action, self::ACTIONS, true ) ) {
 			return new WP_Error( 'ab_mcp_sync_revert_action', __( 'wp_site_revert takes action=plan (with run_id and steps; the token in the same call), next or status (with run_id). Pass one of them.', 'alphabridge-mcp' ) );
@@ -760,7 +760,10 @@ final class AB_MCP_Sync_Revert {
 	 * Whether a step of a way back counts as taken back (taken_back(); the
 	 * page, AB_MCP_Transfer::way_back_open()): whatever its state, but not
 	 * skipped with its result marked unwritten (closed without its writer by
-	 * AB_MCP_Sync_Engine::revert_boundary()) and not planned in a closed run
+	 * AB_MCP_Sync_Engine::revert_boundary()), not failed with its result
+	 * marked again (it laid nothing in and can go again: no writer here lays
+	 * it in, or what was kept did not read back; revert_out(), Codex on
+	 * F6/F7, 7) and not planned in a closed run
 	 * (aborted or closed as checked before it began); planned in a run that
 	 * is not closed, it holds the step for that run.
 	 *
@@ -769,7 +772,7 @@ final class AB_MCP_Sync_Revert {
 	 * @return bool
 	 */
 	public static function takes_back( array $run, array $step ) {
-		return 'revert' === $step['op'] && ! ( 'skipped' === $step['state'] && is_array( $step['result']['unwritten'] ?? null ) ) && ! ( 'planned' === $step['state'] && in_array( (string) $run['state'], AB_MCP_Sync_Schema::CLOSED, true ) );
+		return 'revert' === $step['op'] && ! ( 'skipped' === $step['state'] && is_array( $step['result']['unwritten'] ?? null ) ) && ! ( 'failed' === $step['state'] && true === ( $step['result']['again'] ?? null ) ) && ! ( 'planned' === $step['state'] && in_array( (string) $run['state'], AB_MCP_Sync_Schema::CLOSED, true ) );
 	}
 
 	/**
@@ -1013,7 +1016,8 @@ final class AB_MCP_Sync_Revert {
 	/**
 	 * What the way back does with the object of a write step (one()): a new
 	 * object by new_will(); one a step remove took out back in where gone
-	 * where that step is done and its writer lays it in (take_in()), else
+	 * where its journal names what its writer kept (done, or not ended) and
+	 * its writer lays it in (take_in()), else
 	 * it stays as it is (Z8b limit 10); any other object stays where it
 	 * deviated within its step, else back (where own, for a step not done).
 	 *
@@ -1027,8 +1031,12 @@ final class AB_MCP_Sync_Revert {
 			return self::new_will( $step, $object );
 		}
 		if ( 'remove' === $object['op'] ) {
+			// Also a step that did not end (unclear, or begun where its request
+			// ended) whose journal names what its writer kept before it removed
+			// anything (Codex on F6/F7, 6): its way back lays in where gone.
 			$writer = AB_MCP_Sync_Engine::writer_of( array( 'object' => $object ) );
-			return 'done' === $step['state'] && null !== $writer && method_exists( $writer, 'take_in' ) ? self::IN : 'stays';
+			$kept   = isset( $step['parts']['out'] ) && is_array( $step['parts']['out'] ) && array() !== $step['parts']['out'];
+			return $kept && in_array( $step['state'], array( 'done', 'unclear', 'begun' ), true ) && AB_MCP_Sync_Engine::seam( $writer, 'take_in' ) ? self::IN : 'stays';
 		}
 		return ! empty( $object['deviated'] ) || ! array_key_exists( 'deviated', $object ) || $foreign ? 'stays' : ( 'done' === $step['state'] ? 'back' : 'back where own' );
 	}
@@ -1046,7 +1054,29 @@ final class AB_MCP_Sync_Revert {
 	 */
 	private static function new_will( array $step, array $object ) {
 		$writer = AB_MCP_Sync_Engine::writer_of( array( 'object' => $object ) );
-		return 'done' === $step['state'] && null !== $writer && method_exists( $writer, 'take_out' ) ? self::OUT : 'rest';
+		return 'done' === $step['state'] && AB_MCP_Sync_Engine::seam( $writer, 'take_out' ) ? self::OUT : 'rest';
+	}
+
+	/**
+	 * What a step of the way back still planned does with its object, as its
+	 * entry names it (continuation()): back in where gone (in), out where
+	 * unchanged (out); else a new object stays a rest and one a step remove
+	 * took out stays out, as revert_new() and revert_out() do without the
+	 * flag (Codex on F6/F7, 11); any other goes back where its own.
+	 *
+	 * @param mixed $entry  The parts of the step of the way back.
+	 * @param array $object The object of the journal of the step it takes back.
+	 * @return string
+	 */
+	private static function will_on( $entry, array $object ) {
+		if ( ! empty( $entry['in'] ) ) {
+			return self::IN;
+		}
+		if ( ! empty( $entry['out'] ) ) {
+			return self::OUT;
+		}
+		$op = (string) ( $object['op'] ?? '' );
+		return 'create' === $op ? 'rest' : ( 'remove' === $op ? 'stays' : 'back where own' );
 	}
 
 	/**
@@ -1154,7 +1184,14 @@ final class AB_MCP_Sync_Revert {
 			if ( 'revert' !== $step['op'] || ! in_array( $step['state'], array( 'planned', 'begun' ), true ) ) {
 				continue;
 			}
-			$state[] = array( (int) $step['seq'], (string) $step['state'] );
+			// What the step does with its object is bound as it is shown (in, out;
+			// Codex on F6/F7, 11).
+			$state[] = array( (int) $step['seq'], (string) $step['state'] ) + array_filter(
+				array(
+					'in'  => ! empty( $step['parts']['in'] ),
+					'out' => ! empty( $step['parts']['out'] ),
+				)
+			);
 			// A step of the way back of the code: as its entrance shows it.
 			$code = self::code( 'continue', $run, $step );
 			if ( null !== $code ) {
@@ -1179,7 +1216,7 @@ final class AB_MCP_Sync_Revert {
 				'forward_seq' => $took['seq'],
 				'kind'        => isset( $object['kind'] ) ? $object['kind'] : null,
 				'live_ref'    => AB_MCP_Sync_Engine::is_ref( $live_id ) ? (string) $live_id : null,
-				'will'        => 'begun' === $step['state'] ? 'stays' : ( empty( $step['parts']['in'] ) ? ( empty( $step['parts']['out'] ) ? 'back where own' : self::OUT ) : self::IN ),
+				'will'        => 'begun' === $step['state'] ? 'stays' : self::will_on( $step['parts'], $object ),
 			);
 			if ( 'planned' === $step['state'] && AB_MCP_Sync_Engine::is_ref( $live_id ) ) {
 				$live[ self::live_key( $object, $live_id ) ] = self::row_now( $object, $live_id );
@@ -1208,6 +1245,30 @@ final class AB_MCP_Sync_Revert {
 				)
 			),
 		);
+	}
+
+	/**
+	 * begin() for the plan of this call of the tool. call() plans anew after
+	 * the gate checked the token; a plan that takes a new object out (an
+	 * entry with out, AB_MCP_Sync_Engine::revert_new()) begins only where
+	 * the token passed its check in this request for this very plan: a
+	 * step a concurrent next ended in between (another create) would else
+	 * be taken out without a preview the person saw, so it is refused as a
+	 * token that does not match, with its way (Codex on F6/F7, 4; as
+	 * AB_MCP_Sync_Push::confirmed() after Codex on F2). begin_locked()
+	 * compares the plan it begins with this one. Any other plan begins as
+	 * before.
+	 *
+	 * @param array $a    Arguments (without the token).
+	 * @param array $plan plan().
+	 * @return array|WP_Error
+	 */
+	private static function confirmed( array $a, array $plan ) {
+		require_once dirname( __DIR__ ) . '/class-confirm-token.php';
+		if ( array() !== array_filter( $plan['items'], static fn( $item ) => ! empty( $item['out'] ) ) && ! AB_MCP_Confirm_Token::passed( 'wp_site_revert', $a, (string) $plan['state'] ) ) {
+			return AB_MCP_Confirm_Token::mismatch();
+		}
+		return self::begin( $plan, $a );
 	}
 
 	/**
