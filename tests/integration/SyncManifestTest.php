@@ -1225,8 +1225,10 @@ final class SyncManifestTest extends TestCase {
 		}
 		$this->made[]  = $tree . '/zz.mo';
 		file_put_contents( end( $this->made ), 'mo' );
-		// And at the top of the uploads many folders that are no year folder
-		// (each skipped: counted with the root, no unit), then a free file.
+		// And at the top of the uploads many folders that are skipped (named
+		// like the protected store, OWN_UPLOADS_PREFIX: since Z8b limit 12 a
+		// folder that is no year folder is gone into, so a skipped one has to
+		// be one of the store's), then a free file.
 		$uploads = AB_MCP_IT_Sites::docroot( 'a' ) . '/wp-content/uploads';
 		if ( ! is_dir( $uploads ) ) {
 			mkdir( $uploads );
@@ -1234,7 +1236,7 @@ final class SyncManifestTest extends TestCase {
 		}
 		$skipped = array();
 		for ( $i = 1; $i <= 150; $i++ ) {
-			$skipped[] = sprintf( '%s/ab-it-cache-%03d', $uploads, $i );
+			$skipped[] = sprintf( '%s/%sab-it-%03d', $uploads, AB_MCP_Sync_Env::OWN_UPLOADS_PREFIX, $i );
 			mkdir( end( $skipped ) );
 		}
 		$this->made[]  = $uploads . '/zz-ab-it-frei.txt';

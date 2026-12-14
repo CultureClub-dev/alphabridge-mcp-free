@@ -1344,7 +1344,7 @@ return array(
 		'id'      => 'lauf/revert-wrote',
 		'clause'  => 'plan(): only a step with a journal and a backup wrote anything (B9)',
 		'file'    => $rv,
-		'search'  => "\t\t\$wrote = null !== \$journal && ! in_array( \$step['state'], array( 'planned', 'skipped' ), true ) && is_array( \$journal['backup'] ) && ( 'create' !== \$journal['object']['op'] || null !== \$journal['object']['live_ref'] );",
+		'search'  => "\t\t\$wrote = null !== \$journal && ! in_array( \$step['state'], array( 'planned', 'skipped' ), true ) && is_array( \$journal['backup'] ) && ( 'create' !== \$journal['object']['op'] || null !== \$journal['object']['live_ref'] ) && ( 'remove' !== \$journal['object']['op'] || 'failed' !== \$step['state'] );",
 		'replace' => "\t\t\$wrote = null !== \$journal && ! in_array( \$step['state'], array( 'planned', 'skipped' ), true );",
 		'run'     => $it( 'SyncRunTest', 'testAStepThatFailedBeforeItsBackupIsNoRestOnTheWayBack' ),
 		'expect'  => '/testAStepThatFailedBeforeItsBackupIsNoRestOnTheWayBack/',
