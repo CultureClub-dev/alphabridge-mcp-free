@@ -498,6 +498,10 @@ bleiben. Das Aufräumen eigener Dateien (GM-9-8 bis GM-9-13) bleibt in Pro.
 - **Handweg:** eine Grösse aus `stays`, die nichts mehr zeigt, von Hand löschen (`wp_delete_upload_file` oder SFTP);
   eine fortgelegte, die doch gebraucht wird und die der Rückweg nicht nimmt, von Hand aus der Sicherung des Laufs
   zurücklegen.
+- **Zeitgrenze der Suche:** Erreicht die Suche nach alten Grössen auf einer sehr grossen Site ihre Zeitgrenze, bleibt der
+  Rest liegen (`stays`). Laufen Vorschau und Bestätigung dabei verschieden weit, nennen sie verschiedene `retires`; die
+  Bestätigung scheitert dann am Token und nichts wird bewegt. Weg: neu planen und bestätigen (kein Datenverlust; nur bei
+  sehr vielen Grössen ein Gebrauchsfall).
 
 ### GM-9-3 Ersetzen und Rückweg brauchen die Ablage, der Rückweg die aufbewahrte Sicherung
 - **Was und wann:** Ohne nutzbare Ablage (`put_tree()`) ersetzt der Schritt nichts (`media:no_backup`). Der Rückweg
