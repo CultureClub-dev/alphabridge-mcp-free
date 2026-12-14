@@ -398,7 +398,7 @@ e('engine-sample-200', 'sample_finding(): 200 (decision 33)', EN,
 e('engine-verify-budget', 'run_verify(): the hashes over calls where the budget runs out (B4)', EN,
   "\t\t\t\t$seen = $worked && $left() <= 0 ? null : self::written(", "\t\t\t\t$seen = self::written(", 'it', 'testTheCheckOfTheRunNeedsTheTitleBesides200AndGoesOnOverCalls')
 e('revert-wrote', 'plan(): only a step with a journal and a backup wrote anything (B9)', RV,
-  "\t\t$wrote = null !== $journal && ! in_array( $step['state'], array( 'planned', 'skipped' ), true ) && is_array( $journal['backup'] ) && ( 'create' !== $journal['object']['op'] || null !== $journal['object']['live_ref'] );",
+  "\t\t$wrote = null !== $journal && ! in_array( $step['state'], array( 'planned', 'skipped' ), true ) && is_array( $journal['backup'] ) && ( 'create' !== $journal['object']['op'] || null !== $journal['object']['live_ref'] ) && ( 'remove' !== $journal['object']['op'] || 'failed' !== $step['state'] );",
   "\t\t$wrote = null !== $journal && ! in_array( $step['state'], array( 'planned', 'skipped' ), true );", 'it', 'testAStepThatFailedBeforeItsBackupIsNoRestOnTheWayBack')
 e('revert-under-lock', 'begin(): a way back for a closed run is made under the lock of the store (decision 20, rule 4; A6)', RV,
   "\t\t\t$now    = AB_MCP_Protected_Store::under_lock(", "\t\t\t$now    = call_user_func(", 'it', 'testAWayBackForAClosedRunIsMadeUnderTheLockOfTheStore')
