@@ -35,6 +35,8 @@ $fk = 'includes/sync/class-sync-file-kind.php';
 $ev = 'includes/sync/class-sync-env.php';
 $fm = 'includes/sync/class-sync-file-manifest.php';
 $si = 'includes/class-store-inputs.php';
+$md = 'includes/sync/class-sync-media.php';
+$aw = 'includes/sync/class-sync-attachment-writer.php';
 
 return array(
 	array(
@@ -279,6 +281,24 @@ return array(
 		'replace' => '\'attachment\' === $item[\'kind\'] && in_array( $item[\'action\'], array( \'create\', \'take_over\', \'choose\' ), true ) && ',
 		'run'     => $unit( 'SyncEnvTest', 'testAnAttachmentInAFolderAFileOfTheServerGuardsOnStagingAndNotHereIsLocked' ),
 		'expect'  => '/testAnAttachmentInAFolderAFileOfTheServerGuardsOnStagingAndNotHereIsLocked/',
+	),
+	array(
+		'id'      => 'tausch/media-guards-held',
+		'clause'  => 'guards_named(): a folder name a credential holds leaves the field guards out whole (media path, limit 12, Nachtrag (1))',
+		'file'    => $md,
+		'search'  => "\t\t\tif ( null !== AB_MCP_Sync_Env::held( (string) \$folder, \$extra ) ) {",
+		'replace' => "\t\t\tif ( false ) {",
+		'run'     => $unit( 'SyncMediaPathsTest', 'testAFolderWhoseNameACredentialHoldsLeavesTheFieldGuardsOutWhole' ),
+		'expect'  => '/testAFolderWhoseNameACredentialHoldsLeavesTheFieldGuardsOutWhole/',
+	),
+	array(
+		'id'      => 'tausch/media-guarded-bytes',
+		'clause'  => 'guarded_write(): a path in the byte form of the canon is read as the writer lays it (media path, limit 12, Nachtrag (2))',
+		'file'    => $aw,
+		'search'  => 'if ( \'\' === $path || ! AB_MCP_Sync_Env::guards_path( $path, $guarded ) ) {',
+		'replace' => 'if ( \'\' === $path || is_array( $file[\'path\'] ) || ! AB_MCP_Sync_Env::guards_path( $path, $guarded ) ) {',
+		'run'     => $unit( 'SyncMediaPackageTest', 'testAPathInTheByteFormInAGuardedFolderLocksAsThePlainOne' ),
+		'expect'  => '/testAPathInTheByteFormInAGuardedFolderLocksAsThePlainOne/',
 	),
 	array(
 		'id'      => 'tausch/files-guarded-anywhere',

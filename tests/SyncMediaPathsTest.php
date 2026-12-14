@@ -19,7 +19,10 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/sync-canon-stubs.php';
+require_once __DIR__ . '/site-info-stubs.php';
+require_once __DIR__ . '/sync-stubs.php';
 require_once __DIR__ . '/../includes/sync/class-sync-media.php';
+require_once __DIR__ . '/../includes/sync/class-sync-env.php';
 
 /**
  * A stream wrapper that counts the questions the file system functions ask it.
@@ -469,6 +472,39 @@ final class SyncMediaPathsTest extends TestCase {
 		}
 		$db->attach( 26, '2026/10/SKI.jpg' );
 		self::assertSame( array(), self::named_by_under( $db, array( '2026/11/ski.jpg', "2026/11/\u{00FC}.jpg" ), 3 ), 'No attachment names these paths, and not more than 3 candidates.' );
+	}
+
+	/**
+	 * Prüft: the field guards of the inventory (guards_field(); Nachtrag am
+	 * Bündelende (1), Steuerung 14.12. 12:43) gives out no name of a folder
+	 * a credential holds (AB_MCP_Sync_Env::held(), as for a name of the
+	 * inventory, AB_MCP_Sync_Env::path_name()): one such folder with a file
+	 * of the server leaves the whole field out, the production site then
+	 * locks as without it; without it the field names its folders.
+	 * Sonst: the name of a folder with a secret in it would leave the staging
+	 * site in the signed manifest (rot: the field with shop/password=geheim/).
+	 */
+	public function testAFolderWhoseNameACredentialHoldsLeavesTheFieldGuardsOutWhole(): void {
+		ab_test_reset();
+		if ( ! defined( 'WP_CONTENT_DIR' ) ) {
+			define( 'WP_CONTENT_DIR', sys_get_temp_dir() . '/ab-mcp-test-content-' . getmypid() );
+		}
+		$root = WP_CONTENT_DIR . '/uploads';
+		self::assertDirectoryDoesNotExist( $root );
+		$this->dir = is_dir( WP_CONTENT_DIR ) ? $root : WP_CONTENT_DIR;
+		mkdir( $root . '/shop/password=geheim', 0777, true );
+		file_put_contents( $root . '/shop/.htaccess', "deny from all\n" );
+		$before = $GLOBALS['wpdb'] ?? null;
+		try {
+			$GLOBALS['wpdb'] = new SyncMediaBinaryWpdb();
+			$plain           = AB_MCP_Sync_Media::guards_field();
+			file_put_contents( $root . '/shop/password=geheim/index.php', "<?php\n" );
+			$held = AB_MCP_Sync_Media::guards_field();
+		} finally {
+			$GLOBALS['wpdb'] = $before;
+		}
+		self::assertSame( array( array( 'shop/', '.htaccess', hash( 'sha256', "deny from all\n" ) ) ), $plain, 'Without it: the folder named.' );
+		self::assertNull( $held, 'A folder a credential holds: the field left out (rot: ' . json_encode( $held ) . ').' );
 	}
 
 	/**

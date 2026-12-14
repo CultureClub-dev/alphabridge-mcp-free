@@ -1115,9 +1115,10 @@ final class AB_MCP_Sync_Media {
 	 * nor what guard_skip() leaves out. No environment is read for it. Null,
 	 * the field left out, where the uploads cannot be used, are not walked
 	 * whole within GUARD_WALK folders and GUARD_SECONDS, a file of the
-	 * server does not read (guard_files()), or the files are more than
-	 * MAX_GUARDS or a folder of one is not plain (guard_folder()): the
-	 * production site then locks as without it.
+	 * server does not read (guard_files()), the files are more than
+	 * MAX_GUARDS, a folder of one is not plain (guard_folder()) or a
+	 * credential holds its name (guards_named()): the production site then
+	 * locks as without it.
 	 *
 	 * @return array<int,array{0:string,1:string,2:string}>|null
 	 */
@@ -1146,6 +1147,27 @@ final class AB_MCP_Sync_Media {
 				if ( '.' !== $name && '..' !== $name && ! self::guard_skip( $rel, (string) $name ) && is_dir( $dir . $name ) && ! is_link( $dir . $name ) ) {
 					$todo[] = $rel . $name . '/';
 				}
+			}
+		}
+		return self::guards_named( $out );
+	}
+
+	/**
+	 * The entries of the field guards in their order (guard_order()), or
+	 * null, the field left out, where a credential holds the name of one of
+	 * their folders (AB_MCP_Sync_Env::held(), as for a name of the
+	 * inventory, AB_MCP_Sync_Env::path_name()): no name of such a folder
+	 * leaves the staging site, the production site then locks as without
+	 * the field (Nachtrag am Bündelende (1), Steuerung 14.12. 12:43).
+	 *
+	 * @param array[] $out The entries (guards_field()).
+	 * @return array[]|null
+	 */
+	private static function guards_named( array $out ) {
+		$extra = AB_MCP_Redactor::extra_keys();
+		foreach ( array_unique( array_column( $out, 0 ) ) as $folder ) {
+			if ( null !== AB_MCP_Sync_Env::held( (string) $folder, $extra ) ) {
+				return null;
 			}
 		}
 		usort( $out, array( __CLASS__, 'guard_order' ) );

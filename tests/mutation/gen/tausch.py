@@ -24,12 +24,15 @@ FK = 'includes/sync/class-sync-file-kind.php'
 EV = 'includes/sync/class-sync-env.php'
 FM = 'includes/sync/class-sync-file-manifest.php'
 SI = 'includes/class-store-inputs.php'
-VAR = {DE: '$de', PU: '$pu', EN: '$en', ST: '$st', PS: '$ps', RV: '$rv', RU: '$ru', FK: '$fk', EV: '$ev', FM: '$fm', SI: '$si'}
+MD = 'includes/sync/class-sync-media.php'
+AW = 'includes/sync/class-sync-attachment-writer.php'
+VAR = {DE: '$de', PU: '$pu', EN: '$en', ST: '$st', PS: '$ps', RV: '$rv', RU: '$ru', FK: '$fk', EV: '$ev', FM: '$fm', SI: '$si', MD: '$md', AW: '$aw'}
 CLASSES = {'kind': ('unit', 'SyncCodeKindTest'), 'env': ('unit', 'SyncEnvTest'), 'run': ('unit', 'SyncRunTest'),
            'ops': ('unit', 'SyncCodeOpsTest'), 'coderun': ('it', 'SyncCodeRunTest'), 'store': ('it', 'ProtectedStoreTest'),
            'storeunit': ('unit', 'ProtectedStoreTest'), 'guard': ('unit', 'StoreRemoverGuardTest'), 'swapunit': ('unit', 'SyncCodeSwapTest'),
            'inputs': ('unit', 'StoreInputsTest'), 'manifest': ('unit', 'SyncFileManifestTest'), 'forms': ('unit', 'SyncFileFormsTest'),
-           'report': ('unit', 'SyncReportTest'), 'nocode': ('it', 'SyncCodeWithoutEntranceTest')}
+           'report': ('unit', 'SyncReportTest'), 'nocode': ('it', 'SyncCodeWithoutEntranceTest'),
+           'mediapaths': ('unit', 'SyncMediaPathsTest'), 'mediapackage': ('unit', 'SyncMediaPackageTest')}
 entries = []
 
 
@@ -118,6 +121,11 @@ e('media-guarded-unknown', 'guards_path(): without an environment a folder other
   "null === $folders ? array( '' ) : $folders", "null === $folders ? array() : $folders", 'env', ATTACHED)
 e('media-guarded-create', 'guard_locks(): in the report only a new attachment, a takeover of a pair may change its rows only (media path, limit 12, bf-schutz-beh (c1))', DE,
   "'attachment' === $item['kind'] && 'create' === $item['action'] && ", "'attachment' === $item['kind'] && in_array( $item['action'], array( 'create', 'take_over', 'choose' ), true ) && ", 'env', ATTACHED)
+# the end of the Free bundle (Nachtrag am Bündelende, Steuerung 14.12. 12:43): no held folder name in the field guards; the byte form of a path
+e('media-guards-held', 'guards_named(): a folder name a credential holds leaves the field guards out whole (media path, limit 12, Nachtrag (1))', MD,
+  "\t\t\tif ( null !== AB_MCP_Sync_Env::held( (string) $folder, $extra ) ) {", "\t\t\tif ( false ) {", 'mediapaths', 'testAFolderWhoseNameACredentialHoldsLeavesTheFieldGuardsOutWhole')
+e('media-guarded-bytes', 'guarded_write(): a path in the byte form of the canon is read as the writer lays it (media path, limit 12, Nachtrag (2))', AW,
+  "if ( '' === $path || ! AB_MCP_Sync_Env::guards_path( $path, $guarded ) ) {", "if ( '' === $path || is_array( $file['path'] ) || ! AB_MCP_Sync_Env::guards_path( $path, $guarded ) ) {", 'mediapackage', 'testAPathInTheByteFormInAGuardedFolderLocksAsThePlainOne')
 e('files-guarded-anywhere', 'guarded(): a file of the server guards its folder also below a year folder (limit 12, Codex on F1)', EV,
   "\t\t\tif ( in_array( strtolower( basename( $ref ) ), self::GUARDS, true ) && ! (", "\t\t\tif ( self::in_folder( $ref ) && in_array( strtolower( basename( $ref ) ), self::GUARDS, true ) && ! (", 'env', GUARDS)
 BOTH = "\t\treturn self::in_folder( $ref ) && self::media_maybe( $media, $ref, true ) ? 'files:media_file' : null;"

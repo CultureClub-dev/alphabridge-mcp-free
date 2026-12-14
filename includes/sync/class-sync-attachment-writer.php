@@ -263,6 +263,8 @@ final class AB_MCP_Sync_Attachment_Writer {
 	 * (Z8b, the media path after limit 12, Steuerung 14.12. 11:15 (a)); a
 	 * change of its rows only, every file there already, never (c1). Rule of
 	 * the seam (D4), asked by AB_MCP_Sync_Push::media_locks(), which locks it.
+	 * A path in the byte form of the canon (~b) is read as files_of() lays it
+	 * (AB_MCP_Sync_Post_Writer::bytes(); Nachtrag am Bündelende (2)).
 	 *
 	 * @param array         $line    Its line of the package of objects (form).
 	 * @param string[]|null $guarded The folders of the report (null: not known).
@@ -270,12 +272,13 @@ final class AB_MCP_Sync_Attachment_Writer {
 	 */
 	public static function guarded_write( array $line, $guarded ) {
 		foreach ( isset( $line['form']['files'] ) && is_array( $line['form']['files'] ) ? $line['form']['files'] : array() as $file ) {
-			if ( ! is_array( $file ) || ! isset( $file['path'] ) || ! is_string( $file['path'] ) || ! AB_MCP_Sync_Env::guards_path( $file['path'], $guarded ) ) {
+			$path = is_array( $file ) && isset( $file['path'] ) ? AB_MCP_Sync_Post_Writer::bytes( $file['path'] ) : '';
+			if ( '' === $path || ! AB_MCP_Sync_Env::guards_path( $path, $guarded ) ) {
 				continue;
 			}
-			$here = self::bytes_here( $file['path'] );
+			$here = self::bytes_here( $path );
 			if ( null === $here || ! isset( $file['sha256'], $file['size'] ) || ! hash_equals( (string) $file['sha256'], $here['sha256'] ) || (int) $file['size'] !== $here['size'] ) {
-				return $file['path'];
+				return $path;
 			}
 		}
 		return null;

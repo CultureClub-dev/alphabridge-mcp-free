@@ -557,6 +557,31 @@ bleiben. Das Aufräumen eigener Dateien (GM-9-8 bis GM-9-13) bleibt in Pro.
   Anhangs schon zurücklegt, legt er die übrigen Dateien des Satzes trotzdem zurück (nur in den Sekunden des Rückwegs).
 - **Handweg:** Rechte nicht während eines Rückwegs entziehen; sonst den Anhang danach in der Mediathek prüfen.
 
+## Geschützte Ordner (Z8b, Medienweg nach Grenze 12)
+
+Ein Anhang, der eine Datei in einen Ordner legen würde, den auf Staging
+eine Schutzdatei (`.htaccess`, `web.config`, `index.php`) schützt und hier
+nicht, wird gesperrt (`attachment:guarded_folder`, mit Weg). Drei Grenzen,
+je mit dem Grund, warum sie kein Gebrauchsfall ist:
+
+- Die Erfassung des Schutzes (Umgebung und Feld `guards` des Inventars)
+  lässt den Ordner `fonts`, die eigenen Ordner von AlphaBridge und die
+  Cache-Ordner der Builder (`AB_MCP_Sync_Env::UPLOAD_CACHES`) aus; eine
+  Schutzdatei dort sperrt keinen Anhang. Kein Gebrauchsfall: Dateien von
+  Anhängen der Mediathek liegen dort nicht.
+- Ein Schutz hier, den der Nutzer zwischen Bericht und Lauf entfernt, wird
+  nicht unmittelbar vor dem Schreiben neu geprüft (geprüft wird im Plan);
+  die Datei wird dann gelegt. Kein Gebrauchsfall: der Nutzer entfernt
+  dabei seinen eigenen Schutz.
+- Liegen auf Staging mehr als 500 Schutzdateien, sind mehr als 20'000
+  Ordner zu gehen, dauert der Gang länger als 5 s oder hält ein Ordnername
+  Zugangsdaten (`AB_MCP_Sync_Env::held()`), fehlt das Feld `guards`; ohne
+  Umgebung bleiben Pfade in Jahresordnern und flache Pfade dann frei wie
+  vor dem Bündel, die übrigen Ordner sperren wie bisher mit Weg. Kein
+  Gebrauchsfall: so viele Schutzdateien und Ordner hat keine Mediathek,
+  ein Ordnername mit Zugangsdaten legt kein Plugin an, und mit der
+  Umgebung des Berichts gilt der Schutz auch dann.
+
 ## Nicht als Mutation geführt
 
 - Die Texte der Meldungen; die Sperre `attachment:file_too_large` (ein
