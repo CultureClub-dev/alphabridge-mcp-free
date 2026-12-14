@@ -1308,10 +1308,10 @@ final class AB_MCP_Sync_Decision {
 	 * @param array|null $pair  Its pair (by kind and staging_ref), or null.
 	 * @param array      $files 's' and 'l': the entries of each side (AB_MCP_Sync_Env::entries_of()), or null.
 	 * @param array      $unread 's' and 'l': for the side without a line, why the folder it would lie in was not listed whole there (a code of AB_MCP_Sync_Env::UNIT_WHY), or null.
-	 * @param bool       $media  A file of the uploads only one side has that may be a file of an attachment on the other (AB_MCP_Sync_Env::compare()): never made nor removed.
+	 * @param string|null $media A lock of a file of the uploads where a takeover would write it (AB_MCP_Sync_Env::upload_lock()): files:media_file for one only one side has that may be a file of an attachment on the other, never made nor removed; files:guarded_folder in a folder a file of the server guards on staging only (Z8b limit 12), never made nor taken over (unit_way()).
 	 * @return array An entry of the environment.
 	 */
-	public static function unit_item( $kind, $ref, $s, $l, $pair, array $files, array $unread = array(), $media = false ) {
+	public static function unit_item( $kind, $ref, $s, $l, $pair, array $files, array $unread = array(), $media = null ) {
 		$entry = array(
 			'kind'    => 'environment',
 			'subtype' => (string) $kind,
@@ -1396,7 +1396,7 @@ final class AB_MCP_Sync_Decision {
 				// branch 6); changed here since, or its files kept apart
 				// by a person (bases of the sides that differ: the files
 				// were never the same), it is kept.
-				$entry['action'] = null === $s ? ( $changed || $apart ? 'keep' : self::unit_gone( $kind ) ) : ( $changed ? 'keep' : 'none' );
+				$entry['action'] = null === $s ? ( $changed || $apart ? 'keep' : self::unit_gone( $kind, $ref ) ) : ( $changed ? 'keep' : 'none' );
 			} else {
 				$entry['result'] = null === $s ? 'only_live' : 'only_staging';
 				$entry['action'] = null === $s ? 'keep' : self::unit_new( $kind );
@@ -1404,12 +1404,12 @@ final class AB_MCP_Sync_Decision {
 			if ( 'locked' === $entry['action'] && null !== $lock ) {
 				$locks[] = self::gone_lock( $kind, $lock );
 			}
-			// A file of an attachment on the other side, or maybe (its walk
-			// leaves those out): never made nor removed, locked with its way
-			// (M2 of Z8b branch 7).
-			if ( $media && in_array( $entry['action'], array( 'create', 'remove' ), true ) ) {
+			// A file of an attachment on the other side, or maybe (M2 of Z8b
+			// branch 7), or in a folder guarded on staging only (Z8b limit
+			// 12): never made nor removed, locked with its way.
+			if ( null !== $media && in_array( $entry['action'], array( 'create', 'remove' ), true ) ) {
 				$entry['action'] = 'locked';
-				$locks[]         = self::code_lock( 'files:media_file' );
+				$locks[]         = self::code_lock( $media );
 			}
 			return self::unit_entry( $entry, $locks, $why, $held );
 		}
@@ -1485,7 +1485,7 @@ final class AB_MCP_Sync_Decision {
 				$entry['paths'] = $paths;
 			}
 		}
-		list( $entry, $locks ) = self::unit_way( $entry, $kind, $states, $lock );
+		list( $entry, $locks ) = self::unit_way( $entry, $kind, $states, $lock, $media );
 		return self::unit_entry( $entry, $locks, null, $held );
 	}
 
@@ -1509,9 +1509,10 @@ final class AB_MCP_Sync_Decision {
 	 * @param string      $kind   A kind of UNIT_KINDS.
 	 * @param array|null  $states The state of each part against its base; null without an active pair.
 	 * @param array|null  $lock   The lock of the kind (AB_MCP_Sync_Env::LOCKS), or null.
+	 * @param string|null $guard  A lock of a file of the uploads that keeps it from being taken over (unit_item(), files:guarded_folder), or null.
 	 * @return array The entry with its action, and its locks.
 	 */
-	private static function unit_way( array $entry, $kind, $states, $lock ) {
+	private static function unit_way( array $entry, $kind, $states, $lock, $guard = null ) {
 		$locks = array();
 		$files = is_array( $states ) && isset( $states['files'] ) ? $states['files'] : null;
 		if ( 'conflict' === $files ) {
@@ -1519,6 +1520,10 @@ final class AB_MCP_Sync_Decision {
 		}
 		$swapped = in_array( $kind, self::SWAPPED, true ) || in_array( $kind, self::FILES, true );
 		$takes   = $swapped && 'changed_on_staging' === $files && 'changed_on_staging' === $entry['result'];
+		if ( null !== $guard && $takes ) {
+			// Its folder guarded on staging only (Z8b limit 12): never taken over open.
+			$locks[] = self::code_lock( $guard );
+		}
 		$switch  = self::unit_switch( $kind, $states, $entry['result'] );
 		// Without a pair nothing says which side changed: no lock of a
 		// stage for a kind the swap takes, the way is the pair (its words).
@@ -1560,14 +1565,20 @@ final class AB_MCP_Sync_Decision {
 	 * site may still name it, locked with font:no_remove (its caller). Never
 	 * for a unit only this
 	 * site has without that pair (only_live, kept; G2), nor for one whose
-	 * files a person kept apart (kept; its caller).
+	 * files a person kept apart (kept; its caller). A file of the uploads in
+	 * a folder other than a year folder is kept (Z8b limit 12): the working
+	 * data of a plugin, which records of this site may still name.
 	 *
 	 * @param string $kind A kind of UNIT_KINDS.
-	 * @return string remove or locked.
+	 * @param string $ref  Its ref.
+	 * @return string remove, keep or locked.
 	 */
-	private static function unit_gone( $kind ) {
+	private static function unit_gone( $kind, $ref = '' ) {
 		if ( 'font' === $kind ) {
 			return 'locked';
+		}
+		if ( 'upload' === $kind && AB_MCP_Sync_Env::in_folder( $ref ) ) {
+			return 'keep';
 		}
 		return in_array( $kind, self::SWAPPED, true ) || in_array( $kind, self::FILES, true ) ? 'remove' : 'locked';
 	}

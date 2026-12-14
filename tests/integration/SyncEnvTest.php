@@ -64,6 +64,7 @@ final class SyncEnvTest extends TestCase {
 		'php-error.php',
 		'languages/ab-it-env.mo',
 		'uploads/ab-it-env/loose.txt',
+		'uploads/elementor/css/post-1.css',
 	);
 
 	/** The refusal of a report whose day is over (AB_MCP_Sync_Report::find()). */
@@ -182,6 +183,7 @@ final class SyncEnvTest extends TestCase {
 			self::write( $site, 'languages/ab-it-env.mo', 'mo' );
 		}
 		self::write( 'b', 'uploads/ab-it-env/loose.txt', 'Only on staging.' );
+		self::write( 'b', 'uploads/elementor/css/post-1.css', 'Only on staging.' );
 		// The must-use loader of AlphaBridge on staging only: group U, no must-use plugin.
 		self::write( 'b', 'mu-plugins/' . AB_MCP_Sync_Env::LOADER, "<?php\n// A loader.\n" );
 		wp_cache_delete( 'plugins', 'plugins' );
@@ -392,8 +394,9 @@ final class SyncEnvTest extends TestCase {
 		foreach ( array( 'files:languages', 'files:mu-plugins', 'files:fonts' ) as $gone ) {
 			self::assertArrayNotHasKey( $gone, $env, $gone . ': no root counted any more, its files are units.' );
 		}
-		self::assertSame( array( 'differs', 'locked', 'Z8' ), self::said( $env['files:uploads'] ), 'A file in a folder of the uploads that is no year folder, only on staging: not classified, never taken over (Z8b branch 7).' );
+		self::assertSame( array( 'differs', 'locked', 'Z8' ), self::said( $env['files:uploads'] ), 'A file of a cache of a builder (elementor/css), only on staging: counted, never taken over (Z8b limit 12).' );
 		self::assertSame( array( 1, 0 ), array( $env['files:uploads']['staging']['files'], $env['files:uploads']['live']['files'] ) );
+		self::assertSame( 'only_staging', $env['upload:ab-it-env/loose.txt']['result'], 'A file in a folder of the uploads that is no year folder: a unit since Z8b limit 12.' );
 
 		self::assertSame( array( 'counted', 'locked', 'Z8d' ), self::said( $env['table:abenv_same'] ), 'The same rows and schema: counted, never equal.' );
 		self::assertSame( array( 'rows' => 2 ), $env['table:abenv_same']['live'] );
@@ -660,9 +663,11 @@ final class SyncEnvTest extends TestCase {
 		self::assertArrayHasKey( 'table:abenv_zz', $env );
 		self::assertArrayNotHasKey( 'held', $env['table:abenv_zz'] );
 
-		// The files of this site, in parts that end in a folder whose name holds it.
+		// The files of this site, in parts that end in a folder whose name
+		// holds it (in a cache of a builder, which the root counts since Z8b
+		// limit 12).
 		for ( $i = 0; $i < 150; $i++ ) {
-			self::write( 'a', sprintf( 'uploads/api_key=%s/%03d.txt', $secret, $i ), 'x' );
+			self::write( 'a', sprintf( 'uploads/elementor/css/api_key=%s/%03d.txt', $secret, $i ), 'x' );
 		}
 		$whole = AB_MCP_Sync_Env::read( null, 60 );
 		self::assertIsArray( $whole );
@@ -681,7 +686,7 @@ final class SyncEnvTest extends TestCase {
 			$states[] = $state;
 		} while ( null !== $state && count( $states ) < 200 );
 		self::assertNull( $state );
-		$inside = array_filter( $states, static fn( $s ) => is_array( $s ) && 'uploads' === AB_MCP_Sync_Env::STEPS[ $s['step'] ] && is_array( $s['after'] ) && hash( 'sha256', 'api_key=' . $secret ) === $s['after'][0] );
+		$inside = array_filter( $states, static fn( $s ) => is_array( $s ) && 'uploads' === AB_MCP_Sync_Env::STEPS[ $s['step'] ] && is_array( $s['after'] ) && hash( 'sha256', 'elementor/css/api_key=' . $secret ) === ( $s['after'][2] ?? null ) );
 		self::assertNotEmpty( $inside, 'Parts that stopped in that folder, kept by its SHA-256.' );
 		$uploads = static fn( array $all ) => array_values( array_filter( $all, static fn( $l ) => 'files' === $l['env'] && 'uploads' === $l['ref'] ) );
 		self::assertSame( $uploads( $whole['lines'] ), $uploads( $lines ), 'Each file counted once, over parts.' );
@@ -701,9 +706,10 @@ final class SyncEnvTest extends TestCase {
 		foreach ( array( 'a', 'b' ) as $site ) {
 			self::write( $site, 'mu-plugins/password:' . $secret . '.php', "<?php\n// The same on both.\n" );
 			self::write( $site, 'mu-plugins/reset-password.php', "<?php\n// An ordinary name.\n" );
-			// Files below a folder whose name holds it, more than one part counts.
+			// Files below a folder whose name holds it (in a cache of a
+			// builder, Z8b limit 12), more than one part counts.
 			for ( $i = 0; $i < 300; $i++ ) {
-				self::write( $site, sprintf( 'uploads/password=/%s/%03d.txt', $secret, $i ), 'x' );
+				self::write( $site, sprintf( 'uploads/elementor/css/password=/%s/%03d.txt', $secret, $i ), 'x' );
 			}
 			self::sql( $site, 'CREATE TABLE `{p}abenv_a` ( id INT )' );
 			self::sql( $site, 'CREATE TABLE `{p}abenv_password:' . $secret . '` ( id INT )' );
@@ -719,7 +725,7 @@ final class SyncEnvTest extends TestCase {
 		$ids     = self::staged( 'env', 2, $answers, array( 'env_clock' => 14 ) );
 		$cursors = array_column( array_filter( $answers, static fn( $a ) => isset( $a['cursor'] ) ), 'cursor' );
 		self::assertNotEmpty( array_filter( $cursors, static fn( $c ) => array( hash( 'sha256', 'abenv_password:' . $secret ) ) === $c['inner']['after'] ), 'A cursor at that table, by the SHA-256 of its name.' );
-		self::assertNotEmpty( array_filter( $cursors, static fn( $c ) => 'uploads' === AB_MCP_Sync_Env::STEPS[ $c['inner']['step'] ] && 3 === count( (array) $c['inner']['after'] ) ), 'A cursor below that folder, by SHA-256 only.' );
+		self::assertNotEmpty( array_filter( $cursors, static fn( $c ) => 'uploads' === AB_MCP_Sync_Env::STEPS[ $c['inner']['step'] ] && 5 === count( (array) $c['inner']['after'] ) ), 'A cursor below that folder, by SHA-256 only.' );
 
 		AB_MCP_Sync_Report::$env_lines = 2;
 		$inventory                     = self::staged( 'inventory' );
@@ -1177,25 +1183,25 @@ final class SyncEnvTest extends TestCase {
 		update_post_meta( $id, '_wp_attachment_metadata', array( 'file' => '2026/10/photo.jpg', 'sizes' => array( 'thumbnail' => array( 'file' => 'photo-150x150.jpg' ) ) ) );
 		$bytes = 0;
 		for ( $i = 0; $i < 150; $i++ ) {
-			self::write( 'a', sprintf( 'uploads/loose/%03d/f.txt', $i ), str_repeat( 'x', $i ) );
+			self::write( 'a', sprintf( 'uploads/elementor/css/loose/%03d/f.txt', $i ), str_repeat( 'x', $i ) );
 			$bytes += $i;
 		}
 		self::write( 'a', 'uploads/fonts/a.woff2', 'font' );
 		self::write( 'a', 'uploads/ab-mcp-undo/x.json', '{}' );
 		self::write( 'a', 'uploads/ab-mcp-store-0123/x', 'x' );
 
-		self::write( 'a', 'uploads/loose-media/scan.jpg', 'scan' );
-		$scan = wp_insert_attachment( array( 'post_title' => 'Scan', 'post_mime_type' => 'image/jpeg', 'post_status' => 'inherit' ), $uploads . '/loose-media/scan.jpg' );
+		self::write( 'a', 'uploads/elementor/css/scan.jpg', 'scan' );
+		$scan = wp_insert_attachment( array( 'post_title' => 'Scan', 'post_mime_type' => 'image/jpeg', 'post_status' => 'inherit' ), $uploads . '/elementor/css/scan.jpg' );
 		self::assertIsInt( $scan );
-		update_post_meta( $scan, '_wp_attachment_metadata', array( 'file' => 'loose-media/scan.jpg' ) );
-		update_post_meta( $scan, '_wp_attached_file', 'loose-media/scan.jpg' );
+		update_post_meta( $scan, '_wp_attachment_metadata', array( 'file' => 'elementor/css/scan.jpg' ) );
+		update_post_meta( $scan, '_wp_attached_file', 'elementor/css/scan.jpg' );
 		self::write( 'a', 'uploads/2026/10/report.pdf', 'pdf' );
 		self::write( 'a', 'uploads/top.txt', 'top' );
 		self::write( 'a', 'uploads/.htaccess', 'deny' );
 
 		// The year folders and the top hold units; the attachments are no unit;
-		// the other folders are counted (Z8b, E1), a file of an attachment
-		// there apart.
+		// the caches of builders are counted (Z8b, E1; limit 12), a file of
+		// an attachment there apart.
 		$want = array( 'attached' => 1, 'bytes' => $bytes, 'complete' => true, 'env' => 'files', 'files' => 150, 'ref' => 'uploads', 'skipped' => 0, 'why' => null );
 		$read = AB_MCP_Sync_Env::read( null, 60 );
 		self::assertIsArray( $read );

@@ -49,15 +49,16 @@
  *    (one line) says whether the list was read whole. Nothing else of a
  *    table is read;
  *  - files: the root of ROOTS, counted and summed (files, bytes), never
- *    read: uploads, what of them is no unit (the folders at their top level
- *    other than the year folders, the files of the attachments counted
+ *    read: uploads, what of them is no unit (since Z8b limit 12 the caches
+ *    of builders, UPLOAD_CACHES; the files of the attachments counted
  *    apart; fonts and the folders of AlphaBridge left out). A link is not
  *    followed and counted as skipped; a folder that cannot be read makes its
  *    root incomplete (fail closed).
  *
  * Left out of the units (E1), as no unit: the .htaccess and .user.ini of the
  * top of the uploads, the fonts (a root of their own), the folders of
- * AlphaBridge in the uploads (the store, undo); everything else under a root
+ * AlphaBridge in the uploads (the store, undo), the caches of builders
+ * (UPLOAD_CACHES, counted in the root); everything else under a root
  * of units is a unit or in one, with no list of names left out within a
  * unit.
  *
@@ -387,6 +388,28 @@ final class AB_MCP_Sync_Env {
 	/** The beginning of the name of the protected store in the uploads (AB_MCP_Protected_Store::UPLOADS_PREFIX). */
 	const OWN_UPLOADS_PREFIX = 'ab-mcp-store-';
 
+	/**
+	 * The caches a page builder writes under the uploads for each post by
+	 * its ID (Z8b limit 12): no unit, counted in the root of the uploads
+	 * only, never taken over, as the same ID may be another post on the
+	 * other site. Each folder with its source; the builder writes them anew.
+	 */
+	const UPLOAD_CACHES = array(
+		'elementor/css'     => 'Elementor: post-<ID>.css per post ID (Tools, Regenerate CSS & Data).',
+		'bb-plugin/cache'   => 'Beaver Builder: <ID>-layout.css and .js per post ID (Settings, Tools, Clear Cache).',
+		'bricks/css'        => 'Bricks: post-<ID>.min.css per post ID with the CSS loading method External files (Settings, Performance, Regenerate CSS files).',
+		'oxygen/css'        => 'Oxygen: the CSS of each post by its ID (Settings, CSS Cache, Regenerate).',
+		'generateblocks'    => 'GenerateBlocks: style-<ID>.css per post ID, written anew when the post is saved.',
+		'uag-plugin/assets' => 'Spectra: uag-css-<ID>.css and uag-js-<ID>.js per post ID (Settings, Asset Generation, Regenerate Assets).',
+	);
+
+	/**
+	 * The files of the server that guard a folder of the uploads from being
+	 * read over the web (Z8b limit 12; the type rule never takes them over,
+	 * AB_MCP_Sync_File_Kind::SERVER_FILES and a PHP file).
+	 */
+	const GUARDS = array( '.htaccess', 'web.config', 'index.php' );
+
 	/** Paths of the file lists of attachments held at most to count the uploads. */
 	const MAX_ATTACHED = 500000;
 
@@ -454,11 +477,13 @@ final class AB_MCP_Sync_Env {
 			'stage'  => 'Z8d',
 			'reason' => 'A table of a plugin without an adapter: shown by its rows and schema, its rows are not read; taken over only through an adapter, or as a whole on a confirmation per table.',
 		),
+		// Since Z8b limit 12 the caches of builders only (UPLOAD_CACHES); the
+		// reason of the key env:uploads stays as it was stored.
 		'files:uploads'   => array(
-			'key'    => 'env:uploads',
+			'key'    => 'env:upload_caches',
 			'art'    => 'A22',
 			'stage'  => 'Z8',
-			'reason' => 'The folders at the top of uploads other than the year folders (outside the file lists of attachments) are not classified: counted and summed, their contents not compared and never taken over, as they often hold the working data of a plugin (forms, caches, backups). Copy what is needed on this site by hand (SFTP), then make a new report.',
+			'reason' => 'The caches a page builder writes under uploads for each post by its ID (such as elementor/css) are counted and summed, never compared nor taken over: a file there belongs to a post by its number, and on this site the same number may be another post. Every other folder of uploads is compared file by file. Check the pages on this site after the run; where one looks wrong, let its builder write its files anew (Elementor: Tools → Regenerate CSS & Data), then make a new report.',
 		),
 	);
 
@@ -516,6 +541,12 @@ final class AB_MCP_Sync_Env {
 		'files:media_file' => array(
 			'stage'  => 'Z8',
 			'reason' => 'The file is in the file list of an attachment on one site, or may be: the file lists of the attachments in its folder differ between the sites, were not read whole on one of them, or were not sent by the staging site. A file of an attachment comes with its attachment, so this file is neither made nor removed here. Take the attachments of that folder over first (their entries in this report), then make a new report; where the lists stay apart, copy or remove the file by hand (SFTP). The staging site sends its file lists only when asked: where both sites run AlphaBridge MCP 4.22.0 or later, export the environment on the staging site again with wp_site_export, purpose=env and attachment_lists=true, then make a new report with that package.',
+		),
+		// A folder of the uploads a file of the server guards on the staging
+		// site and not here (Z8b limit 12; guarded()).
+		'files:guarded_folder' => array(
+			'stage'  => 'Z8',
+			'reason' => 'A file of the server (.htaccess, web.config or index.php) guards this folder of uploads on the staging site, and this site does not hold the same file in it: taken over, its files would lie open here (the downloads of a shop, the entries of forms). Nothing of the folder is taken over. Set up the plugin that owns the folder on this site so that it writes that file here, or copy the file by hand (SFTP); then make a new report.',
 		),
 	);
 
@@ -1607,27 +1638,44 @@ final class AB_MCP_Sync_Env {
 			return;
 		}
 		$pick = static function ( $rel, $name, $full ) use ( $kind, $ctx ) {
-			if ( 'upload' === $kind && '' === $rel ) {
-				if ( in_array( $name, self::UPLOADS_TOP, true ) || 'fonts' === $name || in_array( $name, self::OWN_UPLOADS, true ) || 0 === strpos( $name, self::OWN_UPLOADS_PREFIX ) ) {
-					return 'skip';
-				}
-				if ( is_dir( $full ) && ! is_link( $full ) ) {
-					// The year folders hold units; the other folders are counted (uploads).
-					return 1 === preg_match( '/^[0-9]{4}\z/', $name ) ? 'into' : 'skip';
-				}
-				// A file at the top: a unit only outside the file lists of the
-				// attachments, as below a year folder (a site without year and
-				// month folders; GitHub-Codex on free#147, P2).
-				return isset( $ctx['attached'][ $name ] ) ? 'skip' : 'unit';
+			if ( 'upload' === $kind ) {
+				return self::upload_pick( $rel, $name, $full, $ctx['attached'] );
 			}
 			if ( is_dir( $full ) && ! is_link( $full ) ) {
 				// A folder of version control is a unit, which unit() locks.
 				return in_array( $name, AB_MCP_Sync_File_Manifest::VCS, true ) ? 'unit' : 'into';
 			}
-			$path = '' === $rel ? $name : $rel . '/' . $name;
-			return 'upload' === $kind && isset( $ctx['attached'][ $path ] ) ? 'skip' : 'unit';
+			return 'unit';
 		};
 		yield from self::nested( $dir, '', $after, $pick, $walk );
+	}
+
+	/**
+	 * What candidates() does with an entry of the uploads: unit, into or
+	 * skip. Left out: what E1 leaves out at the top (UPLOADS_TOP, the fonts,
+	 * the folders of AlphaBridge) and a cache of a builder (UPLOAD_CACHES,
+	 * counted in the root; Z8b limit 12). Every other folder is gone into,
+	 * the year folders and since limit 12 the folders of plugins and themes
+	 * as well; a folder of version control is a unit, which unit() locks. A
+	 * file is a unit only outside the file lists of the attachments, at the
+	 * top as well (a site without year and month folders; GitHub-Codex on
+	 * free#147, P2).
+	 *
+	 * @param string             $rel      The folder of the entry ('' the top).
+	 * @param string             $name     Its name.
+	 * @param string             $full     Its path.
+	 * @param array<string,true> $attached The paths of the file lists of the attachments.
+	 * @return string
+	 */
+	private static function upload_pick( $rel, $name, $full, array $attached ) {
+		$path = '' === $rel ? $name : $rel . '/' . $name;
+		if ( isset( self::UPLOAD_CACHES[ $path ] ) || ( '' === $rel && ( in_array( $name, self::UPLOADS_TOP, true ) || 'fonts' === $name || in_array( $name, self::OWN_UPLOADS, true ) || 0 === strpos( $name, self::OWN_UPLOADS_PREFIX ) ) ) ) {
+			return 'skip';
+		}
+		if ( is_dir( $full ) && ! is_link( $full ) ) {
+			return in_array( $name, AB_MCP_Sync_File_Manifest::VCS, true ) ? 'unit' : 'into';
+		}
+		return isset( $attached[ $path ] ) ? 'skip' : 'unit';
 	}
 
 	/**
@@ -2163,7 +2211,7 @@ final class AB_MCP_Sync_Env {
 			);
 		}
 		$state['after'] = $after;
-		$walked         = self::walk( $dir, $after, $state, $deadline, self::skip_of( $root ), $known );
+		$walked         = self::walk( $dir, $after, $state, $deadline, self::skip_of( $root ), $known, true );
 		if ( 'stopped' === $walked ) {
 			$state['after'] = self::place( $state['after'] );
 			return array(
@@ -2233,25 +2281,42 @@ final class AB_MCP_Sync_Env {
 	}
 
 	/**
-	 * What of the top level of a root is not counted in it: in the uploads
-	 * the fonts (a root of their own), the folders of AlphaBridge, and the
-	 * units (each file and link at the top, the year folders) with what E1
-	 * leaves out there (UPLOADS_TOP).
+	 * What of a root is not counted in it (walk() asks it on every level):
+	 * in the uploads everything but the caches of builders (UPLOAD_CACHES,
+	 * Z8b limit 12), which are no unit; the rest is a unit or in one, or
+	 * left out (the fonts, a root of their own; the folders of AlphaBridge;
+	 * what E1 leaves out at the top, UPLOADS_TOP).
 	 *
 	 * @param string $root Root.
-	 * @return callable(string $dir, string $name): bool
+	 * @return callable(string $dir, string $name, string $rel): bool
 	 */
 	private static function skip_of( $root ) {
 		if ( 'uploads' === $root ) {
-			return static function ( $dir, $name ) {
+			return static function ( $dir, $name, $rel = '' ) {
 				$full = $dir . '/' . $name;
-				return 'fonts' === $name || in_array( $name, self::OWN_UPLOADS, true ) || 0 === strpos( $name, self::OWN_UPLOADS_PREFIX )
-					|| is_link( $full ) || ! is_dir( $full ) || 1 === preg_match( '/^[0-9]{4}\z/', $name );
+				return ! self::cache_way( '' === $rel ? $name : $rel . '/' . $name, is_dir( $full ) && ! is_link( $full ) );
 			};
 		}
 		return static function () {
 			return false;
 		};
+	}
+
+	/**
+	 * Whether a path of the uploads is a cache of a builder (UPLOAD_CACHES),
+	 * lies in one, or is a folder on the way to one.
+	 *
+	 * @param string $path   A path below the uploads.
+	 * @param bool   $folder Whether it is a folder (no link).
+	 * @return bool
+	 */
+	private static function cache_way( $path, $folder ) {
+		foreach ( array_keys( self::UPLOAD_CACHES ) as $cache ) {
+			if ( $path === $cache || 0 === strpos( $path, $cache . '/' ) || ( $folder && 0 === strpos( $cache, $path . '/' ) ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -2297,8 +2362,9 @@ final class AB_MCP_Sync_Env {
 	 * The line of the file lists of the attachments by folder: a file of the
 	 * uploads is a unit only outside them (candidates()), so the side
 	 * without its line may hold it as a file of an attachment (compare(),
-	 * M2 of Z8b branch 7). Each folder a file may be a unit in (the top, a
-	 * year folder and its first folder: attached_group()) by its SHA-256,
+	 * M2 of Z8b branch 7). Each folder a file may be a unit in (the top, the
+	 * first two folders of a path, also outside the year folders since Z8b
+	 * limit 12: attached_group()) by its SHA-256,
 	 * with the SHA-256 of its paths; complete false with why where they are
 	 * not read whole or are more than MAX_GROUPS. A folder that holds a path
 	 * of a list that does not map safely under the uploads is unsure: its
@@ -2334,9 +2400,10 @@ final class AB_MCP_Sync_Env {
 	}
 
 	/**
-	 * The paths of the uploads a file may be a unit beside (candidates(): at
-	 * the top and below a year folder) by the folder they are summed in
-	 * (attached_group()).
+	 * The paths of the uploads by the folder they are summed in
+	 * (attached_group()): every path, as a file may be a unit in every
+	 * folder (candidates(); outside the year folders since Z8b limit 12, so
+	 * that a list there is never left out, and two left out never the same).
 	 *
 	 * @param string[] $paths Paths below the uploads.
 	 * @return array<string,string[]>
@@ -2344,10 +2411,7 @@ final class AB_MCP_Sync_Env {
 	private static function attached_groups( array $paths ) {
 		$by = array();
 		foreach ( $paths as $path ) {
-			$parts = explode( '/', (string) $path );
-			if ( 1 === count( $parts ) || 1 === preg_match( '/^[0-9]{4}\z/', $parts[0] ) ) {
-				$by[ self::attached_group( (string) $path ) ][] = (string) $path;
-			}
+			$by[ self::attached_group( (string) $path ) ][] = (string) $path;
 		}
 		return $by;
 	}
@@ -2375,14 +2439,15 @@ final class AB_MCP_Sync_Env {
 	 * @param string|null             $after    The path the part before ended with.
 	 * @param array                   $acc      files, bytes, skipped, attached, after.
 	 * @param float                   $deadline Until when.
-	 * @param callable                $skip     What of the top level not to count.
+	 * @param callable                $skip     What not to count: of the top level, or of every level with $deep.
 	 * @param array<string,true>|null $known    Paths counted as attached.
+	 * @param bool                    $deep     Whether $skip is asked below the top level as well, with the folder of the entry.
 	 * @return string done, stopped or unreadable.
 	 */
-	public static function walk( $base, $after, array &$acc, $deadline, callable $skip, $known = null ) {
+	public static function walk( $base, $after, array &$acc, $deadline, callable $skip, $known = null, $deep = false ) {
 		$tick = 0;
 		$from = null === $after ? null : (string) $after;
-		return self::walk_in( rtrim( (string) $base, '/' ), '', $from, $acc, (float) $deadline, $skip, $known, $tick, $from );
+		return self::walk_in( rtrim( (string) $base, '/' ), '', $from, $acc, (float) $deadline, $skip, $known, $tick, $from, (bool) $deep );
 	}
 
 	/**
@@ -2397,16 +2462,17 @@ final class AB_MCP_Sync_Env {
 	 * @param array<string,true>|null $known    See walk().
 	 * @param int                     $tick     Entries since the clock was asked.
 	 * @param string|null             $from     Where this call began: it stops only once it moved on from there.
+	 * @param bool                    $deep     See walk().
 	 * @return string
 	 */
-	private static function walk_in( $base, $rel, $after, array &$acc, $deadline, callable $skip, $known, &$tick, $from ) {
+	private static function walk_in( $base, $rel, $after, array &$acc, $deadline, callable $skip, $known, &$tick, $from, $deep = false ) {
 		$dir   = '' === $rel ? $base : $base . '/' . $rel;
 		$names = self::names( $dir );
 		if ( null === $names ) {
 			return 'unreadable';
 		}
 		foreach ( $names as $name ) {
-			if ( '' === $rel && $skip( $dir, $name ) ) {
+			if ( ( '' === $rel || $deep ) && $skip( $dir, $name, $rel ) ) {
 				continue;
 			}
 			$path = '' === $rel ? $name : $rel . '/' . $name;
@@ -2433,7 +2499,7 @@ final class AB_MCP_Sync_Env {
 				continue;
 			}
 			if ( is_dir( $full ) ) {
-				$in = self::walk_in( $base, $path, $into, $acc, $deadline, $skip, $known, $tick, $from );
+				$in = self::walk_in( $base, $path, $into, $acc, $deadline, $skip, $known, $tick, $from, $deep );
 				if ( 'done' !== $in ) {
 					return $in;
 				}
@@ -3045,6 +3111,7 @@ final class AB_MCP_Sync_Env {
 			's' => self::groups_of( $s ),
 			'l' => self::groups_of( $l ),
 		);
+		$guarded = self::guarded( $s, $l );
 		$by_pair = array();
 		foreach ( $pairs as $pair ) {
 			if ( in_array( $pair['kind'], AB_MCP_Sync_Decision::UNIT_KINDS, true ) ) {
@@ -3080,7 +3147,7 @@ final class AB_MCP_Sync_Env {
 							's' => isset( $s[ $env ][ $ref ] ) ? null : self::unread_at( $unread['s'][ $env ] ?? array(), $ref ),
 							'l' => isset( $l[ $env ][ $ref ] ) ? null : self::unread_at( $unread['l'][ $env ] ?? array(), $ref ),
 						),
-						'upload' === $env && isset( $s[ $env ][ $ref ] ) !== isset( $l[ $env ][ $ref ] ) && self::media_maybe( $media, $ref )
+						'upload' === $env ? self::upload_lock( $ref, isset( $s[ $env ][ $ref ] ), isset( $l[ $env ][ $ref ] ), $media, $guarded ) : null
 					);
 					foreach ( AB_MCP_Sync_Decision::paged( $item ) as $one ) {
 						$entries[] = $one;
@@ -3144,24 +3211,93 @@ final class AB_MCP_Sync_Env {
 	}
 
 	/**
-	 * Whether a file of the uploads only one side has may be a file of an
-	 * attachment on the other: unless the file lists of the attachments in
-	 * its folder are the same on both sides (the side that has it holds it
-	 * outside them, so the other does too), and both were read whole; a
-	 * held name has no folder known, and an unsure list of its folder on a
-	 * side is not read whole (fail closed).
+	 * The lock of a file of the uploads where a takeover would write it
+	 * (AB_MCP_Sync_Decision::unit_item()), or null: files:guarded_folder in
+	 * a folder a file of the server guards on staging and not here
+	 * (guarded(), Z8b limit 12), on one side or both; files:media_file for
+	 * a file only one side has that may be a file of an attachment on the
+	 * other (media_maybe()).
 	 *
-	 * @param array  $media 's' and 'l': groups_of().
-	 * @param string $ref   The file.
+	 * @param string   $ref     The file.
+	 * @param bool     $s       Whether the staging site has it.
+	 * @param bool     $l       Whether this site has it.
+	 * @param array    $media   's' and 'l': groups_of().
+	 * @param string[] $guarded guarded().
+	 * @return string|null A key of CODE_LOCKS.
+	 */
+	private static function upload_lock( $ref, $s, $l, array $media, array $guarded ) {
+		foreach ( $guarded as $folder ) {
+			if ( 0 === strpos( (string) $ref, $folder ) ) {
+				return 'files:guarded_folder';
+			}
+		}
+		return $s !== $l && self::media_maybe( $media, $ref, $s ) ? 'files:media_file' : null;
+	}
+
+	/**
+	 * The folders of the uploads (other than the year folders, in_folder())
+	 * that a file of the server (GUARDS) guards on the staging site where
+	 * this site does not hold the same file at the same path (missing, or
+	 * other contents, or either not read whole): each with a slash at its
+	 * end, for what lies in it and below (Z8b limit 12, Steuerung 14.12.
+	 * 07:35 (5)). Its files taken over, they would lie open here.
+	 *
+	 * @param array<string,array<string,array>> $s Lines of the staging site by kind and ref (by_ref()).
+	 * @param array<string,array<string,array>> $l Lines of this site by kind and ref.
+	 * @return string[]
+	 */
+	private static function guarded( array $s, array $l ) {
+		$out = array();
+		foreach ( $s['upload'] ?? array() as $ref => $line ) {
+			$ref  = (string) $ref;
+			$here = $l['upload'][ $ref ]['hash'] ?? null;
+			if ( self::in_folder( $ref ) && in_array( strtolower( basename( $ref ) ), self::GUARDS, true ) && ! ( is_string( $line['hash'] ?? null ) && is_string( $here ) && hash_equals( $line['hash'], $here ) ) ) {
+				$out[] = substr( $ref, 0, strrpos( $ref, '/' ) + 1 );
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Whether a file of the uploads lies in a folder at their top other than
+	 * a year folder (Z8b limits 11 and 12: the folders of plugins and
+	 * themes); a held name (its SHA-256, no folder known) never.
+	 *
+	 * @param string $ref A path below the uploads.
 	 * @return bool
 	 */
-	private static function media_maybe( array $media, $ref ) {
+	public static function in_folder( $ref ) {
+		return false !== strpos( (string) $ref, '/' ) && 1 !== preg_match( '/^[0-9]{4}\//', (string) $ref );
+	}
+
+	/**
+	 * Whether a file of the uploads only one side has may be a file of an
+	 * attachment on the other: where the file lists of the attachments in
+	 * its folder were not read whole or not sent on a side (two lists not
+	 * there are never the same), and a held name has no folder known, and
+	 * an unsure list of its folder on a side is not read whole (fail
+	 * closed). A file only on staging is made where both are read whole
+	 * and sure (Z8b limit 11): staging holds it outside its lists, and
+	 * whether a list here names its path the plan of Pro asks (named_by()).
+	 * One removed on staging only where the lists of its folder are the
+	 * same on both sides (this site holds it outside them, so staging does
+	 * too).
+	 *
+	 * @param array  $media  's' and 'l': groups_of().
+	 * @param string $ref    The file.
+	 * @param bool   $create Whether only the staging site has it.
+	 * @return bool
+	 */
+	private static function media_maybe( array $media, $ref, $create = false ) {
 		if ( null === $media['s'] || null === $media['l'] || 1 === preg_match( self::HASHED, (string) $ref ) ) {
 			return true;
 		}
 		$group = hash( 'sha256', self::attached_group( (string) $ref ) );
 		if ( false === ( $media['s'][ $group ] ?? null ) || false === ( $media['l'][ $group ] ?? null ) ) {
 			return true;
+		}
+		if ( $create ) {
+			return false;
 		}
 		return ( $media['s'][ $group ] ?? null ) !== ( $media['l'][ $group ] ?? null );
 	}

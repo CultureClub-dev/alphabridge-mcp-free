@@ -87,11 +87,24 @@ e('files-php-in', 'admit(): an extension PHP runs in any part of the name of a f
 MEDIA = 'testAFileOfTheUploadsThatMayBeAFileOfAnAttachmentOnOneSideIsNeitherMadeNorRemoved'
 MAYBE = "\t\treturn ( $media['s'][ $group ] ?? null ) !== ( $media['l'][ $group ] ?? null );"
 e('files-media-lock', 'unit_item(): a file of the uploads that may be a file of an attachment on the other side is neither made nor removed (M2)', DE,
-  "\t\t\tif ( $media && in_array( $entry['action'], array( 'create', 'remove' ), true ) ) {", "\t\t\tif ( false ) {", 'env', MEDIA)
+  "\t\t\tif ( null !== $media && in_array( $entry['action'], array( 'create', 'remove' ), true ) ) {", "\t\t\tif ( false ) {", 'env', MEDIA)
 e('files-media-differ', 'media_maybe(): the file lists of the attachments in its folder differ between the sides: it may be one (M2)', EV,
   MAYBE, "\t\treturn false;", 'env', MEDIA)
 e('files-media-same', 'media_maybe(): the same file lists in its folder: it is no file of an attachment there, made or removed as before', EV,
   MAYBE, "\t\treturn true;", 'env', MEDIA)
+# ------------------------------------------- limits 11 and 12 of the Free bundle (F1): the uploads in the report
+GUARD = 'testAFolderOfTheUploadsAFileOfTheServerGuardsOnStagingOnlyIsLockedWhole'
+LISTS = 'testInAFolderOfAPluginAFileRemovedOnStagingIsKeptAndOneOnlyThereIsMadeOnlyWithTheListsOfBothSides'
+e('files-media-create', 'media_maybe(): a file only on staging is made where the lists of its folder are read whole and sure on both sides, also apart (limit 11)', EV,
+  "\t\tif ( $create ) {\n\t\t\treturn false;", "\t\tif ( false ) {\n\t\t\treturn false;", 'env', MEDIA)
+e('files-guarded', 'upload_lock(): a file in a folder guarded on staging and not here is locked (limit 12)', EV,
+  "\t\t\t\treturn 'files:guarded_folder';", "\t\t\t\treturn null;", 'env', GUARD)
+e('files-guarded-same', 'guarded(): the same file of the server here guards nothing (limit 12)', EV,
+  "&& ! ( is_string( $line['hash'] ?? null ) && is_string( $here ) && hash_equals( $line['hash'], $here ) ) ) {", ") {", 'env', GUARD)
+e('files-guarded-take', 'unit_way(): a file in a folder guarded on staging only is never taken over (limit 12)', DE,
+  "\t\tif ( null !== $guard && $takes ) {", "\t\tif ( false ) {", 'env', GUARD)
+e('files-folder-keep', 'unit_gone(): a file of the uploads outside the year folders removed on staging is kept, never removed (limit 12)', DE,
+  "\t\tif ( 'upload' === $kind && AB_MCP_Sync_Env::in_folder( $ref ) ) {", "\t\tif ( false ) {", 'env', LISTS)
 FOLDER = 'testAFolderOfAKindThatCannotBeAddressedIsNotReadNeverEmpty'
 ABSENT = "\t\t\treturn self::units_done( self::absent( $dir ) ? array() : array( self::root_unit( $kind, 'unreadable' ) ) );"
 e('kind-folder-unread', 'unit_step(): the folder of a kind that cannot be addressed is not read, never empty (M1)', EV,
