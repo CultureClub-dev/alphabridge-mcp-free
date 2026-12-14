@@ -419,6 +419,14 @@ e('l9-retire-needs-backup', 'kept_saved(): a step that only retires old sizes ba
 e('l9-incoming-named-stays', 'retires_checked(): an old size whose file name a line of an object the plan writes holds stays (limit 9, Codex on F5, 1)', AW,
   "\t\t$named = null === $named || null === $also ? null : array_merge( $named, $also );",
   "\t\t$named = null === $named ? null : $named;", 'itrep', 'testAnOldSizeAPageOfThePlanNamesStays')
+# Prüfstelle 2 at the end of the Free bundle, 1: the search in parts, the time read before each query
+PARTS = 'testTheSearchOfTheOldSizesGoesInPartsAndWhatItsTimeDoesNotReachStays'
+e('l9-rows-in-parts', 'named_in_rows(): the names go in parts of ROWS_PART, the time read between them; what it does not reach stays (Prüfstelle 2 at the end of the Free bundle, 1)', ME,
+  "\t\t$parts = array_chunk( $names, self::ROWS_PART, true );",
+  "\t\t$parts = array( $names );", 'paths', PARTS)
+e('l9-rows-time-before', 'named_in_part(): no query begins once the time of the search is over (Prüfstelle 2 at the end of the Free bundle, 1)', ME,
+  "\t\t\tif ( $left <= 0 ) {\n\t\t\t\treturn false;",
+  "\t\t\tif ( false ) {\n\t\t\t\treturn false;", 'paths', PARTS)
 e('l9-rows-title-guid', 'named_in_rows(): the title and the guid of a post name an old size as well (limit 9, Codex on F5, 6)', ME,
   "\t\t\t$wpdb->posts    => array( array( 'post_content', 'post_excerpt', 'post_content_filtered', 'post_title', 'guid' ), '1 = 1' ),",
   "\t\t\t$wpdb->posts    => array( array( 'post_content', 'post_excerpt', 'post_content_filtered' ), '1 = 1' ),", 'itrep', 'testAnOldSizeAPostOrAMetaValueNamesStaysAndIsNamed')

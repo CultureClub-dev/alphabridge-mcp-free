@@ -1250,6 +1250,34 @@ final class SyncMediaReplaceTest extends TestCase {
 		self::assertArrayNotHasKey( 'stays', $object );
 	}
 
+	/**
+	 * Prüfstelle 2 am Ende des Free-Bündels, 1 (Z8b Grenze 9). Prüft: eine
+	 * Bestätigung plant einmal: die Suche nach den Namen der alten Grössen
+	 * läuft im bestätigten Aufruf einmal (im Zustand des Tors, eine Abfrage
+	 * je Tabelle), call() nimmt dessen Plan, und der Lauf beginnt.
+	 * Sonst: jede Bestätigung sucht zweimal, auf einem grossen Host doppelt
+	 * so lang (rot: 6 Abfragen).
+	 */
+	public function testAConfirmationSearchesTheRowsForTheOldSizesOnce(): void {
+		list( , , $args ) = self::sizes_dropped( false );
+		$preview           = self::gated( 'wp_site_push', $args );
+		self::assertIsArray( $preview, is_wp_error( $preview ) ? $preview->get_error_message() : '' );
+		$searches = new \ArrayObject();
+		add_filter(
+			'query',
+			static function ( $query ) use ( $searches ) {
+				if ( false !== strpos( (string) $query, 'MAX_EXECUTION_TIME' ) ) {
+					$searches->append( 1 );
+				}
+				return $query;
+			}
+		);
+		$run = self::gated( 'wp_site_push', $args + array( 'confirm_token' => $preview['confirm_token'] ) );
+		self::assertIsArray( $run, is_wp_error( $run ) ? $run->get_error_message() : '' );
+		self::assertSame( 'open', $run['state'] );
+		self::assertCount( 3, $searches, 'One search in the confirmed call, one query per table.' );
+	}
+
 	/* ------------------------------ GM-9-1: the page caches of the site */
 
 	/** An attrappe of LiteSpeed's whole purge: the number of its calls, counted from here. */

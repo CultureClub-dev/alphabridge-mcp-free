@@ -65,6 +65,17 @@ final class AB_MCP_Sync_Media {
 	const ROWS_NAMES = 2000;
 
 	/**
+	 * The names one query of named_in_rows() asks at most: the time is read
+	 * before each, so that the search ends near its limit also where the
+	 * database does not end a query at the hint of its time (MariaDB;
+	 * Prüfstelle 2 at the end of the Free bundle, 1).
+	 */
+	const ROWS_PART = 20;
+
+	/** The clock of named_in_rows(); a callable returning seconds, null for microtime(). Set by tests only. */
+	public static $clock = null;
+
+	/**
 	 * The hooks through which code changes the basedir of wp_upload_dir():
 	 * its filter, and the filters get_option() and wp_load_alloptions() run
 	 * on the option upload_path (wp-includes/option.php).
@@ -810,8 +821,12 @@ final class AB_MCP_Sync_Media {
 	 * in a URL or in JSON), in the collation of the table. A name of other
 	 * bytes than A to Z, 0 to 9, dot, dash and underscore (it may be stored
 	 * escaped) counts as named; every path does where more names are asked
-	 * than ROWS_NAMES, a query fails or the search takes longer than
-	 * $seconds (fail closed: null).
+	 * than ROWS_NAMES or a query fails (fail closed: null). The names go in
+	 * parts of ROWS_PART, the time read before and after each query: where
+	 * the search takes longer than $seconds, the names of the part it is in
+	 * and of every part after it count as named, so they stay (Prüfstelle 2
+	 * at the end of the Free bundle, 1: MariaDB reads the hint of the time
+	 * as a comment).
 	 *
 	 * @param string[] $paths   Paths relative to the uploads.
 	 * @param int[]    $except  The attachments whose file list is not searched.
@@ -824,7 +839,7 @@ final class AB_MCP_Sync_Media {
 		if ( count( $names ) > self::ROWS_NAMES || ! is_object( $wpdb ) ) {
 			return null;
 		}
-		$until = microtime( true ) + (float) $seconds;
+		$until = self::now() + (float) $seconds;
 		$keys  = "'" . implode( "', '", self::META_KEYS ) . "'";
 		$own   = implode( ', ', array_map( 'intval', array_merge( array( 0 ), $except ) ) );
 		$where = array(
@@ -832,26 +847,72 @@ final class AB_MCP_Sync_Media {
 			$wpdb->postmeta => array( array( 'meta_value' ), "NOT ( post_id IN ( {$own} ) AND meta_key IN ( {$keys} ) )" ),
 			$wpdb->options  => array( array( 'option_value' ), '1 = 1' ),
 		);
-		foreach ( array() === $names ? array() : $where as $table => $of ) {
-			$left = (int) floor( ( $until - microtime( true ) ) * 1000 );
+		$parts = array_chunk( $names, self::ROWS_PART, true );
+		foreach ( $parts as $at => $part ) {
+			$hit = self::named_in_part( $part, $where, $until );
+			if ( null === $hit ) {
+				return null;
+			}
+			if ( false === $hit ) {
+				// Out of time: this part and the parts after it stay.
+				foreach ( array_slice( $parts, $at ) as $left ) {
+					foreach ( $left as $named ) {
+						$found = array_merge( $found, $named );
+					}
+				}
+				break;
+			}
+			$found = array_merge( $found, $hit );
+		}
+		return array_values( array_unique( $found ) );
+	}
+
+	/**
+	 * One part of the names of named_in_rows(), one query per table: the
+	 * paths named; false where the time is over before or after a query;
+	 * null where a query fails.
+	 *
+	 * @param array<string,string[]> $names The paths by name (names_of()).
+	 * @param array                  $where The tables with their columns and condition.
+	 * @param float                  $until Until when.
+	 * @return string[]|false|null
+	 */
+	private static function named_in_part( array $names, array $where, $until ) {
+		global $wpdb;
+		$found = array();
+		foreach ( $where as $table => $of ) {
+			$left = (int) floor( ( $until - self::now() ) * 1000 );
+			if ( $left <= 0 ) {
+				return false;
+			}
 			$hits = array();
 			$args = array();
 			foreach ( array_keys( $names ) as $i => $name ) {
 				$hits[] = 'MAX( ' . implode( ' OR ', array_map( static fn( $column ) => "{$column} LIKE %s", $of[0] ) ) . " ) AS h{$i}";
 				$args   = array_merge( $args, array_fill( 0, count( $of[0] ), '%' . $wpdb->esc_like( (string) $name ) . '%' ) );
 			}
-			// One query for every name (MAX_EXECUTION_TIME: MySQL ends it at the
-			// time left, MariaDB reads it as a comment; the time is read after it).
+			// One query for the names of the part (MAX_EXECUTION_TIME: MySQL ends
+			// it at the time left, MariaDB reads it as a comment).
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- tables from $wpdb, columns and keys constant, placeholders built above.
-			$row = $left > 0 ? $wpdb->get_row( $wpdb->prepare( "SELECT /*+ MAX_EXECUTION_TIME({$left}) */ " . implode( ', ', $hits ) . " FROM {$table} WHERE {$of[1]}", $args ), ARRAY_N ) : null;
-			if ( '' !== (string) $wpdb->last_error || ! is_array( $row ) || microtime( true ) > $until ) {
+			$row = $wpdb->get_row( $wpdb->prepare( "SELECT /*+ MAX_EXECUTION_TIME({$left}) */ " . implode( ', ', $hits ) . " FROM {$table} WHERE {$of[1]}", $args ), ARRAY_N );
+			if ( '' !== (string) $wpdb->last_error || ! is_array( $row ) ) {
 				return null;
+			}
+			if ( self::now() > $until ) {
+				return false;
 			}
 			foreach ( array_values( $names ) as $i => $named ) {
 				$found = '1' === (string) ( $row[ $i ] ?? '' ) ? array_merge( $found, $named ) : $found;
 			}
 		}
-		return array_values( array_unique( $found ) );
+		return $found;
+	}
+
+	/**
+	 * @return float Seconds (named_in_rows()).
+	 */
+	private static function now() {
+		return null !== self::$clock ? (float) call_user_func( self::$clock ) : microtime( true );
 	}
 
 	/**
@@ -1091,17 +1152,24 @@ final class AB_MCP_Sync_Media {
 	 * inventory (guards_here()), each where given; null where neither is
 	 * (the guards of the staging site not known,
 	 * AB_MCP_Sync_Env::guards_path()). Z8b, the media path after limit 12,
-	 * Steuerung 14.12. 11:15 (c2).
+	 * Steuerung 14.12. 11:15 (c2). An environment of a staging site that
+	 * named no guard outside the year folders (a version before
+	 * AB_MCP_Sync_Env::GUARDS_FORM, $known false) and no field guards: every
+	 * folder other than a year folder as well (''), never one taken as
+	 * unguarded that may hold the downloads of a shop (Codex at the end of
+	 * the Free bundle).
 	 *
 	 * @param string[]|null $env   The folders of compare(), null without an environment.
 	 * @param array[]|null  $field The field guards of the inventory, null without it.
+	 * @param bool          $known guards_known of compare(): the staging site named its guards in every folder.
 	 * @return string[]|null
 	 */
-	public static function guarded_of( $env, $field ) {
+	public static function guarded_of( $env, $field, $known = true ) {
 		if ( null === $env && null === $field ) {
 			return null;
 		}
-		return array_values( array_unique( array_merge( (array) $env, null === $field ? array() : self::guards_here( $field ) ) ) );
+		$unknown = null === $field && ! $known ? array( '' ) : array();
+		return array_values( array_unique( array_merge( (array) $env, null === $field ? $unknown : self::guards_here( $field ) ) ) );
 	}
 
 	/**

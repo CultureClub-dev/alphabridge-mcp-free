@@ -705,12 +705,15 @@ final class SyncCodeWithoutEntranceTest extends TestCase {
 	}
 
 	/**
-	 * Prüft: Z8b limit 13 (Free, after Codex on F2). call() plans anew after
-	 * the gate checked the token: where the plugin wrote into its folder
-	 * between that check and the plan of the call, the plan holds a hash of
-	 * its files the token did not confirm, and no run is made
-	 * (ab_mcp_confirm_mismatch, with its way); with its files as the token
-	 * confirmed them, the run is made.
+	 * Prüft: Z8b limit 13 (Free, after Codex on F2). A call that plans
+	 * anew after the gate checked the token (no plan of the gate bound in
+	 * this request): where the plugin wrote into its folder between that
+	 * check and the plan of the call, the plan holds a hash of its files the
+	 * token did not confirm, and no run is made (ab_mcp_confirm_mismatch,
+	 * with its way). The call of the gate takes the plan it bound (one
+	 * planning, Prüfstelle 2 at the end of the Free bundle, 1): the run is
+	 * made with the hash of the files the token confirmed, and a write
+	 * after it is left to the check at the swap (P3).
 	 * Sonst: staging_wins replaces files written after the preview, which
 	 * no person saw nor confirmed.
 	 */
@@ -730,16 +733,22 @@ final class SyncCodeWithoutEntranceTest extends TestCase {
 			self::assertTrue( AB_MCP_Confirm_Token::check( 'wp_site_push', $args, $state, AB_MCP_Confirm_Token::issue( 'wp_site_push', $args, $state, time() ), time() ) );
 		};
 		AB_MCP_Sync_Push::admit_code( SyncCodeTrialPlan::class );
+		$bound = new \ReflectionProperty( AB_MCP_Sync_Push::class, 'bound' );
 		$confirm();
 		file_put_contents( $dir . '/log.txt', "2\n", FILE_APPEND );
+		$bound->setValue( null, null );
 		$answer = AB_MCP_Sync_Push::call( $args );
 		self::assertSame( 'ab_mcp_confirm_mismatch', is_wp_error( $answer ) ? $answer->get_error_code() : null, 'The plugin wrote between the check of the token and the plan of the call: no run.' );
 		self::assertStringContainsString( 'Leave out confirm_token in the next call for a fresh preview', $answer->get_error_message(), 'With the way: a new preview, confirmed anew.' );
 		self::assertNull( AB_MCP_Sync_Run::open_run(), 'No run is made.' );
 		$confirm();
+		$confirmed = \AB_MCP_Sync_File_Manifest::unit( dirname( $dir ), 'ab-it-inaktiv', 'live', INF, true, 'plugin' )['hash'];
+		file_put_contents( $dir . '/log.txt', "3\n", FILE_APPEND );
 		$answer = AB_MCP_Sync_Push::call( $args );
 		self::assertIsArray( $answer, is_wp_error( $answer ) ? $answer->get_error_message() : '' );
-		self::assertTrue( $answer['created_now'] ?? null, 'Its files as the token confirmed them: the run is made.' );
+		self::assertTrue( $answer['created_now'] ?? null, 'The plan the gate bound: the run is made.' );
+		$chosen = AB_MCP_Sync_Run::get( (int) $answer['run_id'] )['plan']['code_chosen'] ?? array();
+		self::assertSame( array( $confirmed ), array_column( $chosen, 'hash' ), 'With the hash of its files the token confirmed, not the one written after.' );
 	}
 
 	/**

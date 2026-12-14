@@ -613,7 +613,7 @@ final class AB_MCP_Sync_Report {
 		// The folders no file of an attachment is laid in: of the environment
 		// and of the field guards of the inventory (Z8b, the media path after
 		// limit 12, Steuerung 14.12. 11:15 (c2)); kept in the index for the plan.
-		$guarded = AB_MCP_Sync_Media::guarded_of( $environment['guarded'] ?? null, $staging['guards'] );
+		$guarded = AB_MCP_Sync_Media::guarded_of( $environment['guarded'] ?? null, $staging['guards'], ! empty( $environment['guards_known'] ) );
 		$report  = AB_MCP_Sync_Decision::report(
 			$staging['lines'],
 			$live['lines'],

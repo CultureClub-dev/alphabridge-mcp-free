@@ -880,6 +880,16 @@ e('l15-out-unseen-meta', 'out_refused(): an object with meta the comparison does
 e('l15-revert-token-plan', 'confirmed(): a way back that takes a new object out begins only for the plan the token passed for (Codex on F6/F7, 4)', RV,
   " && ! AB_MCP_Confirm_Token::passed( 'wp_site_revert', $a, (string) $plan['state'] ) ) {",
   " && false ) {", 'wbw', L15)
+# Codex and Prüfstelle 2 at the end of the Free bundle, and the Lead's addition after Pro P1: the new lock points.
+e('l10-faces-first', 'faces_first(): the step of a font family the run takes out depends on the steps of its faces (Codex at the end of the Free bundle)', PU,
+  "\t\t\t\t$items[ $families[ $family ] ]['depends_on'][] = $n;",
+  "\t\t\t\t$after[ $families[ $family ] ] = true;", 'wbw', 'testAFontFamilyIsTakenOutAfterItsFacesEachInAStepOfItsOwn')
+e('l8-page-anew', 'page(): a later page of a plan changed since its first page begins anew at the first page (Codex at the end of the Free bundle)', PU,
+  "$anew  = $from > 0 && ! hash_equals(",
+  "$anew  = false && ! hash_equals(", 'unit', 'testZ8bLimit8ThePreviewPagesThroughAPlanAndCountsWhatItDoesNotShow')
+e('l14-files-promised', 'file_step(): steps of files run several in one call only where the entrance of the code promises it (the Lead after Pro P1)', EN,
+  "\t\tif ( ! self::files_promised() || isset( $step['unread'] )",
+  "\t\tif ( null === self::$code || isset( $step['unread'] )", 'it', 'testStepsOfFilesRunSeveralInOneCallOnlyWhereTheEntranceOfTheCodePromisesIt')
 e('seam-static', 'seam(): only a method that can be called statically takes part in the seam (Codex on F6/F7, 8)', EN,
   "\t\treturn null !== $w && is_callable( array( $w, $method ) );",
   "\t\treturn null !== $w && method_exists( $w, $method );", 'wrt', 'testAWriterTakesPartInTheSeamOnlyWithMethodsItCanBeCalledWithStatically')

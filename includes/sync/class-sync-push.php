@@ -116,9 +116,11 @@ final class AB_MCP_Sync_Push {
 
 	/**
 	 * The plan state() bound last, with its arguments: the preview of the
-	 * same call shows it (preview()), so the preview and the token come from
-	 * one planning (Codex on F5, 5: a second planning could find other old
-	 * sizes, retires against stays). Taken once.
+	 * same call shows it, and the confirmed call begins with it (planned()),
+	 * so the preview and the token come from one planning (Codex on F5, 5: a
+	 * second planning could find other old sizes, retires against stays) and
+	 * a confirmation plans once (Prüfstelle 2 at the end of the Free bundle,
+	 * 1). Taken once.
 	 *
 	 * @var array{args:array,plan:array}|null
 	 */
@@ -217,12 +219,28 @@ final class AB_MCP_Sync_Push {
 	 * @return array|WP_Error
 	 */
 	public static function preview( array $a ) {
-		$plan        = null !== self::$bound && self::$bound['args'] === $a ? self::$bound['plan'] : self::plan( $a );
-		self::$bound = null;
+		$plan = self::planned( $a );
 		if ( is_wp_error( $plan ) ) {
 			return $plan;
 		}
 		return self::shown( $plan, $a );
+	}
+
+	/**
+	 * The plan state() bound for the same arguments in this request, taken
+	 * once, else a plan made now: the preview and the confirmed call of the
+	 * gate (which asks state() right before either) plan once, so that the
+	 * search of the old sizes (AB_MCP_Sync_Media::named_in_rows()) runs once
+	 * a request and the run begins with the plan the token was checked
+	 * against (Prüfstelle 2 at the end of the Free bundle, 1).
+	 *
+	 * @param array $a Arguments.
+	 * @return array|WP_Error
+	 */
+	private static function planned( array $a ) {
+		$plan        = null !== self::$bound && self::$bound['args'] === $a ? self::$bound['plan'] : self::plan( $a );
+		self::$bound = null;
+		return $plan;
 	}
 
 	/* ---------------------------------------------------------- the tool */
@@ -236,7 +254,7 @@ final class AB_MCP_Sync_Push {
 	public static function call( array $a ) {
 		$action = isset( $a['action'] ) ? $a['action'] : null;
 		if ( 'plan' === $action ) {
-			$plan = self::plan( $a );
+			$plan = self::planned( $a );
 			return is_wp_error( $plan ) ? $plan : self::confirmed( $a, $plan );
 		}
 		if ( ! in_array( $action, self::ACTIONS, true ) ) {
@@ -597,7 +615,7 @@ final class AB_MCP_Sync_Push {
 		if ( is_wp_error( $ordered ) ) {
 			return $ordered;
 		}
-		$items = $ordered['items'];
+		$items = self::faces_first( $ordered['items'] );
 		foreach ( $ordered['locked'] as $l ) {
 			$locked[] = $l;
 		}
@@ -927,6 +945,26 @@ final class AB_MCP_Sync_Push {
 	}
 
 	/**
+	 * Why an entry of the environment is no step of the contents (verdict()):
+	 * a unit of code goes in a run of the code of its own. A font file
+	 * removed on staging that all=true leaves out is named in not_written
+	 * with FONT_GONE, its family and faces first (Codex at the end of the
+	 * Free bundle); a font file chosen where no plan of the code takes one
+	 * names AlphaBridge Pro.
+	 *
+	 * @param array  $entry  Entry of the environment.
+	 * @param string $action Its action.
+	 * @param bool   $all    Whether it comes with all.
+	 * @return string
+	 */
+	private static function code_said( array $entry, $action, $all ) {
+		if ( 'font' === $entry['subtype'] && 'remove' === $action && $all ) {
+			return AB_MCP_Sync_Said::text( AB_MCP_Sync_Decision::FONT_GONE );
+		}
+		return __( 'A plugin, a theme, a file of the site (must-use, language, uploads) or a font file is taken over by a run of the code of its own, which holds no step of the contents: plan it without the entries of the contents, by its number in select (and in accept where its code runs on this site); the family and faces of a font follow in a run of the contents after a new report. all=true leaves it out.', 'alphabridge-mcp' ) . ( 'font' === $entry['subtype'] && ! $all ? ' ' . __( 'No plan of the code on this site takes a font file: AlphaBridge Pro is not active with its licence here, or its version takes no font files over yet. Update AlphaBridge Pro (or activate it with its licence), then plan the font file again.', 'alphabridge-mcp' ) : '' );
+	}
+
+	/**
 	 * The item of an entry for the plan, from what verdict() gave: bound to
 	 * the staging line the report compared (its hash), with its size, its
 	 * strong references and what its writer adds by the rule plan_item().
@@ -1013,7 +1051,7 @@ final class AB_MCP_Sync_Push {
 		// plugin or theme in conflict chosen with staging_wins as well (Z8b
 		// limit 13): never a step of the contents.
 		if ( 'environment' === $entry['kind'] && ( in_array( $action, array_merge( array( 'take_over', 'create' ), AB_MCP_Sync_Decision::UNIT_STEPS ), true ) || ( 'choose' === $action && 'staging_wins' === $choice ) ) ) {
-			return $lock( __( 'A plugin, a theme, a file of the site (must-use, language, uploads) or a font file is taken over by a run of the code of its own, which holds no step of the contents: plan it without the entries of the contents, by its number in select (and in accept where its code runs on this site); the family and faces of a font follow in a run of the contents after a new report. all=true leaves it out.', 'alphabridge-mcp' ) . ( 'font' === $entry['subtype'] && ! $all ? ' ' . __( 'No plan of the code on this site takes a font file: AlphaBridge Pro is not active with its licence here, or its version takes no font files over yet. Update AlphaBridge Pro (or activate it with its licence), then plan the font file again.', 'alphabridge-mcp' ) : '' ) );
+			return $lock( self::code_said( $entry, $action, $all ) );
 		}
 		if ( 'choose' === $action ) {
 			if ( null === $choice ) {
@@ -1384,6 +1422,43 @@ final class AB_MCP_Sync_Push {
 	}
 
 	/**
+	 * The items of a plan in their order (order()), where a font family the
+	 * run takes out comes after each of its font faces the run takes out as
+	 * well (Z8b limit 10, font_out()): the step of the family depends on
+	 * theirs and comes last, so that each object goes in its own step and
+	 * the step of the family takes no face with it
+	 * (AB_MCP_Sync_Engine::boundary_out(); Codex at the end of the Free
+	 * bundle); a face whose step does not end done leaves its family
+	 * waiting. Nothing of a run waits for an object it takes out. The family
+	 * of a face is its parent on this site.
+	 *
+	 * @param array $items Items by entry number, ordered.
+	 * @return array
+	 */
+	private static function faces_first( array $items ) {
+		$families = array();
+		foreach ( $items as $n => $item ) {
+			if ( 'remove' === $item['op'] && 'wp_font_family' === $item['subtype'] ) {
+				$families[ (int) $item['live_ref'] ] = $n;
+			}
+		}
+		$after = array();
+		foreach ( array() === $families ? array() : $items as $n => $item ) {
+			$family = 'remove' === $item['op'] && 'wp_font_face' === $item['subtype'] ? (int) wp_get_post_parent_id( (int) $item['live_ref'] ) : 0;
+			if ( isset( $families[ $family ] ) ) {
+				$items[ $families[ $family ] ]['depends_on'][] = $n;
+				$after[ $families[ $family ] ]                 = true;
+			}
+		}
+		foreach ( array_keys( $after ) as $n ) {
+			$family = $items[ $n ];
+			unset( $items[ $n ] );
+			$items[ $n ] = $family;
+		}
+		return $items;
+	}
+
+	/**
 	 * The items in the order of their references: a target created in the
 	 * same run comes first (depends_on); a cycle is locked. The rank where
 	 * nothing else orders: what the rule first_by_depth() of the writer of
@@ -1651,8 +1726,9 @@ final class AB_MCP_Sync_Push {
 	/* ----------------------------------------------------------- begin */
 
 	/**
-	 * begin() for the plan of this call. call() plans anew after the gate
-	 * checked the token; a plan that chose staging_wins for a plugin or theme
+	 * begin() for the plan of this call. call() takes the plan state() of
+	 * the gate bound in this request (planned()), else it plans anew; a
+	 * plan that chose staging_wins for a plugin or theme
 	 * in conflict (code_chosen, Z8b limit 13) begins only where the token
 	 * passed its check in this request for this very plan, the hash of its
 	 * files here as the preview showed it: where the plugin wrote into its
@@ -1743,7 +1819,7 @@ final class AB_MCP_Sync_Push {
 		$shown['resources']   = $plan['resources']['level'];
 		/* translators: %d: number of steps of the run. */
 		$shown['next']        = sprintf( _n( 'The run is made with %d step and nothing is written yet.', 'The run is made with %d steps and nothing is written yet.', count( $plan['steps'] ), 'alphabridge-mcp' ), count( $plan['steps'] ) ) . ( isset( $plan['code'] )
-			? ' Call action=next with this run_id: the first step checks the means; then each unit is staged in the protected store (over as many calls as the check of its PHP files takes, nothing of this site changes) and swapped (one call under the lock, with the probe of the site before); then the caches, then the check of the run closes it. Steps of language, font and upload files go several in one call, each a step of its own; a call answers with the result of the last step it ran, and status shows each step and the whole run. A run of the code holds no step of the contents: make a new report (wp_site_diff) after it.'
+			? ' Call action=next with this run_id: the first step checks the means; then each unit is staged in the protected store (over as many calls as the check of its PHP files takes, nothing of this site changes) and swapped (one call under the lock, with the probe of the site before); then the caches, then the check of the run closes it. Steps of language, font and upload files go several in one call where the run of the code here allows it, each a step of its own; a call answers with the result of the last step it ran, and status shows each step and the whole run. A run of the code holds no step of the contents: make a new report (wp_site_diff) after it.'
 			: ' Call action=next with this run_id: the first step checks everything before the first write, each next one writes one object under the lock with its backup and journal, then the caches, then the check of the run closes it. Each step answers with its result; status shows the whole run.' );
 		return $shown;
 	}
@@ -1796,7 +1872,7 @@ final class AB_MCP_Sync_Push {
 			// The person sees the preview (AB_MCP_Confirm_Token): its words in
 			// the language of the site (Codex round 2 of branch 13, B1).
 			'environment'        => $plan['environment'] ? _x( 'compared', 'the environment of the report, in the preview of a takeover', 'alphabridge-mcp' ) : __( 'not compared: the report was made without the packages of the environment; the run writes objects only, which this does not hold back', 'alphabridge-mcp' ),
-			'effect'             => __( 'Makes a run that writes these objects of the staging site onto this site, one per call (action=next; steps of language, font and upload files several in one call), each under the lock of AlphaBridge with a backup and a journal, read back against its target; a new object stays on the way back as a rest, unless the writer of its kind takes it out where it is still as its step left it, with a backup first (the preview of the way back names it); the pairs take new bases. Nothing is deleted, except that an old size of an image the staging site no longer has and nothing on this site names goes into the backup of its step (retires; one still named stays, stays), and the way back puts it back; and a font family or font face removed on staging and chosen by its number in select (never with all=true) is taken out with its rows and meta in the backup of its step (takes_out), and the way back lays it in again. The way back is wp_site_revert, pair by pair, byte for byte conditional. A change of another user or process on a way the lock does not refuse (wp_publish_post() by the cron, terms on the classic way, SQL) between the check and the write can be lost without the read back seeing it.', 'alphabridge-mcp' ),
+			'effect'             => __( 'Makes a run that writes these objects of the staging site onto this site, one per call (action=next; steps of language, font and upload files several in one call where the run of the code here allows it), each under the lock of AlphaBridge with a backup and a journal, read back against its target; a new object stays on the way back as a rest, unless the writer of its kind takes it out where it is still as its step left it, with a backup first (the preview of the way back names it); the pairs take new bases. Nothing is deleted, except that an old size of an image the staging site no longer has and nothing on this site names goes into the backup of its step (retires; one still named stays, stays), and the way back puts it back; and a font family or font face removed on staging and chosen by its number in select (never with all=true) is taken out with its rows and meta in the backup of its step (takes_out), and the way back lays it in again. The way back is wp_site_revert, pair by pair, byte for byte conditional. A change of another user or process on a way the lock does not refuse (wp_publish_post() by the cron, terms on the classic way, SQL) between the check and the write can be lost without the read back seeing it.', 'alphabridge-mcp' ),
 		);
 		if ( isset( $plan['code'] ) ) {
 			// A run of the code (Z8b branch 5, Z42): per unit the operation,
@@ -1816,21 +1892,29 @@ final class AB_MCP_Sync_Push {
 	 * NAMED steps after steps_from (0 where it is no count of steps), the
 	 * files of this site that the steps outside the page replace (counted,
 	 * so a person sees how many the token releases unseen), and the call of
-	 * the next page where steps follow it.
+	 * the next page where steps follow it, with steps_plan, the state of the
+	 * plan of the first page (fingerprint()). A later page whose plan has
+	 * another state (an old size of an image that stayed there and retires
+	 * now, a step more or less) begins anew at the first page, and says so
+	 * (Codex at the end of the Free bundle): its token never releases what
+	 * the first page showed otherwise.
 	 *
 	 * @param array $plan plan().
-	 * @param array $a    Arguments (steps_from).
-	 * @return array steps, from, replaces_not_shown, next (next_page or none).
+	 * @param array $a    Arguments (steps_from, steps_plan).
+	 * @return array steps, from, replaces_not_shown, next (next_page or none, steps_anew where it began anew).
 	 */
 	private static function page( array $plan, array $a ) {
 		$from  = isset( $a['steps_from'] ) && is_numeric( $a['steps_from'] ) ? max( 0, (int) $a['steps_from'] ) : 0;
+		$state = self::fingerprint( $plan );
+		$anew  = $from > 0 && ! hash_equals( $state, isset( $a['steps_plan'] ) && is_string( $a['steps_plan'] ) ? $a['steps_plan'] : '' );
+		$from  = $anew ? 0 : $from;
 		$until = $from + self::NAMED;
 		$total = count( $plan['steps'] );
 		$page  = array(
 			'steps'              => array(),
 			'from'               => $from,
 			'replaces_not_shown' => 0,
-			'next'               => array(),
+			'next'               => $anew ? array( 'steps_anew' => __( 'The plan is no longer the one whose first page was shown (an old size of an image, a file or a step of it changed since), so this is its first page anew: read the pages again from here; the token of a page before releases nothing.', 'alphabridge-mcp' ) ) : array(),
 		);
 		foreach ( array_slice( $plan['steps'], $from, self::NAMED ) as $at => $step ) {
 			$page['steps'][] = self::step_shown( $plan, $from + $at + 1, $step );
@@ -1841,8 +1925,8 @@ final class AB_MCP_Sync_Push {
 			}
 		}
 		if ( $until < $total ) {
-			/* translators: 1: the first step shown, 2: the last step shown, 3: the steps of the plan, 4: steps_from of the next page. */
-			$page['next'] = array( 'next_page' => sprintf( __( 'This page shows steps %1$d to %2$d of %3$d. For the next page, make the same call with steps_from=%4$d and without confirm_token; the token of every page releases the same whole plan.', 'alphabridge-mcp' ), $from + 1, $until, $total, $until ) );
+			/* translators: 1: the first step shown, 2: the last step shown, 3: the steps of the plan, 4: steps_from of the next page, 5: steps_plan, the state of the plan of the first page. */
+			$page['next']['next_page'] = sprintf( __( 'This page shows steps %1$d to %2$d of %3$d. For the next page, make the same call with steps_from=%4$d and steps_plan=%5$s and without confirm_token; the token of every page releases the same whole plan, and a plan changed since begins anew at its first page.', 'alphabridge-mcp' ), $from + 1, $until, $total, $until, $state );
 		}
 		return $page;
 	}

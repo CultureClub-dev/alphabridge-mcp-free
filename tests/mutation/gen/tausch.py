@@ -116,7 +116,9 @@ ATTACHED = 'testAnAttachmentInAFolderAFileOfTheServerGuardsOnStagingAndNotHereIs
 e('media-guarded', 'guard_locks(): an attachment whose folder is guarded on staging and not here is locked (media path, limit 12)', DE,
   "AB_MCP_Sync_Env::guards_path( (string) ( $item['s']['identity']['file'] ?? '' ), $guarded ) ) {", "false ) {", 'env', ATTACHED)
 e('media-guarded-env', 'compare(): the folders guarded for the units are those of the media path (media path, limit 12)', EV,
-  "return self::counted( $entries ) + array( 'guarded' => array_merge( $guarded, array_keys( $unread['s']['upload'] ?? array() ) ) );", "return self::counted( $entries ) + array( 'guarded' => array() );", 'env', ATTACHED)
+  "'guarded'      => array_merge( $guarded, array_keys( $unread['s']['upload'] ?? array() ) ),", "'guarded'      => array(),", 'env', ATTACHED)
+e('media-guarded-older', 'guarded_of(): an older staging without the form of its guards and without the field guards locks every folder other than a year folder (Codex at the end of the Free bundle)', MD,
+  "$unknown = null === $field && ! $known ? array( '' ) : array();", "$unknown = array();", 'mediapaths', 'testAnOlderStagingWithoutTheFormOfItsGuardsAndWithoutTheFieldLocksTheFoldersOtherThanTheYearFolders')
 e('media-guarded-unknown', 'guards_path(): without an environment a folder other than a year folder locks (media path, limit 12)', EV,
   "null === $folders ? array( '' ) : $folders", "null === $folders ? array() : $folders", 'env', ATTACHED)
 e('media-guarded-create', 'guard_locks(): in the report only a new attachment, a takeover of a pair may change its rows only (media path, limit 12, bf-schutz-beh (c1))', DE,
@@ -169,7 +171,7 @@ e('l6-requires-slug', 'requires_of(): a slug only as WordPress takes it (limit 6
 e('l6-requires-unknown', 'unit_requires(): a head of a main file not read leaves requires unknown, never none (limit 6)', EV,
   "\t\t\tif ( null === $slugs ) {\n\t\t\t\treturn null;", "\t\t\tif ( false ) {\n\t\t\t\treturn null;", 'env', REQ)
 e('l6-line-without-requires', 'fields_of(): a line of a unit without requires (a version before) is taken (limit 6)', EV,
-  "\t\tforeach ( in_array( $line['env'], self::UNITS, true ) ? self::UNIT_LATER : array() as $later ) {", "\t\tforeach ( in_array( $line['env'], self::UNITS, true ) ? array( 'update_uri' ) : array() as $later ) {", 'env', REQ)
+  "\t\tforeach ( in_array( $line['env'], self::UNITS, true ) ? self::UNIT_LATER : ( 'files' === $line['env'] ? self::FILES_LATER : array() ) as $later ) {", "\t\tforeach ( in_array( $line['env'], self::UNITS, true ) ? array( 'update_uri' ) : ( 'files' === $line['env'] ? self::FILES_LATER : array() ) as $later ) {", 'env', REQ)
 CHOICE = "\t\treturn ! in_array( 'conflict', $states, true );"
 e('l13-choose', 'unit_choice(): a plugin or theme whose files changed on both sides is a choice of a person (limit 13)', DE,
   CHOICE, "\t\treturn false;", 'env', PARTS)

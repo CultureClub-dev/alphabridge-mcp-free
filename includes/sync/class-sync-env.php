@@ -326,6 +326,7 @@ final class AB_MCP_Sync_Env {
 			'bytes'    => 'count',
 			'complete' => 'bool',
 			'files'    => 'count',
+			'guards'   => 'count',
 			'skipped'  => 'count',
 			'why'      => 'text?',
 		),
@@ -418,6 +419,23 @@ final class AB_MCP_Sync_Env {
 	 * AB_MCP_Sync_File_Kind::SERVER_FILES and a PHP file).
 	 */
 	const GUARDS = array( '.htaccess', 'web.config', 'index.php' );
+
+	/**
+	 * The form of the capture of the guards this version writes into the
+	 * line of the uploads (files_line(), field guards): each file of GUARDS
+	 * a unit, in every folder and at the top (upload_pick(); Z8b limit 12).
+	 * A line without it comes from a version before, which named no guard
+	 * outside the year folders: the report then knows none there
+	 * (guards_of(); Codex at the end of the Free bundle).
+	 */
+	const GUARDS_FORM = 1;
+
+	/**
+	 * The fields of the line of a root of files a version before may lack
+	 * (shaped()): guards before GUARDS_FORM. A line without it is taken,
+	 * the guards outside the year folders not known.
+	 */
+	const FILES_LATER = array( 'guards' );
 
 	/** Paths of the file lists of attachments held at most to count the uploads. */
 	const MAX_ATTACHED = 500000;
@@ -2333,7 +2351,8 @@ final class AB_MCP_Sync_Env {
 	}
 
 	/**
-	 * The line of a root.
+	 * The line of a root, with the form of the capture of the guards
+	 * (GUARDS_FORM).
 	 *
 	 * @param string      $root     Root.
 	 * @param array       $acc      files, bytes, skipped, attached.
@@ -2350,6 +2369,7 @@ final class AB_MCP_Sync_Env {
 				'bytes'    => (int) $acc['bytes'],
 				'complete' => (bool) $complete,
 				'files'    => (int) $acc['files'],
+				'guards'   => self::GUARDS_FORM,
 				'skipped'  => (int) $acc['skipped'],
 				'why'      => $complete ? null : $why,
 			)
@@ -3103,14 +3123,15 @@ final class AB_MCP_Sync_Env {
 	 * The fields a line of its kind has (LINES): the line of a unit of a
 	 * version before Z8b branch 4 has no update_uri, taken, its host unknown
 	 * (D1: no package of wordpress.org for it); one before Z8b limit 6 has
-	 * no requires, taken, the plugins it needs not known (UNIT_LATER).
+	 * no requires, taken, the plugins it needs not known (UNIT_LATER); the
+	 * line of a root of files before GUARDS_FORM has no guards (FILES_LATER).
 	 *
 	 * @param array $line Line, its env a kind of LINES.
 	 * @return array<string,string> Field => type.
 	 */
 	private static function fields_of( array $line ) {
 		$fields = self::LINES[ $line['env'] ];
-		foreach ( in_array( $line['env'], self::UNITS, true ) ? self::UNIT_LATER : array() as $later ) {
+		foreach ( in_array( $line['env'], self::UNITS, true ) ? self::UNIT_LATER : ( 'files' === $line['env'] ? self::FILES_LATER : array() ) as $later ) {
 			if ( ! array_key_exists( $later, $line ) ) {
 				unset( $fields[ $later ] );
 			}
@@ -3203,7 +3224,7 @@ final class AB_MCP_Sync_Env {
 	 * @param array[] $staging The lines of the staging site.
 	 * @param array[] $live    The lines of this site.
 	 * @param array[] $pairs   The pairs of the source (AB_MCP_Sync_Pairs::decode()).
-	 * @return array{entries:array[],counts:array,blocked:array[],guarded:string[]} guarded: the folders of the uploads the media path lays no file of an attachment in (AB_MCP_Sync_Decision::guard_locks(), guards_path()).
+	 * @return array{entries:array[],counts:array,blocked:array[],guarded:string[],guards_known:bool} guarded: the folders of the uploads the media path lays no file of an attachment in (AB_MCP_Sync_Decision::guard_locks(), guards_path()); guards_known: whether staging named its guards in every folder (guards_of()).
 	 */
 	public static function compare( array $staging, array $live, array $pairs = array() ) {
 		$s = self::by_ref( $staging );
@@ -3279,9 +3300,28 @@ final class AB_MCP_Sync_Env {
 				$entries[] = self::entry( $env, $ref, $s[ $env ][ $ref ] ?? null, $l[ $env ][ $ref ] ?? null, $whole );
 			}
 		}
-		// The folders the files of an attachment are not laid in (guards_path()):
-		// those guarded, and those whose units staging did not list whole.
-		return self::counted( $entries ) + array( 'guarded' => array_merge( $guarded, array_keys( $unread['s']['upload'] ?? array() ) ) );
+		return self::counted( $entries ) + self::guards_of( $s, $guarded, $unread );
+	}
+
+	/**
+	 * What compare() gives for the media path (guards_path()): guarded, the
+	 * folders the files of an attachment are not laid in (those guarded,
+	 * and those whose units staging did not list whole), and guards_known,
+	 * whether the staging site named its guards in every folder of the
+	 * uploads (GUARDS_FORM on its line of the uploads; a version before
+	 * named none outside the year folders: AB_MCP_Sync_Media::guarded_of()
+	 * locks those then, Codex at the end of the Free bundle).
+	 *
+	 * @param array<string,array<string,array>> $s       Lines of the staging site by kind and ref (by_ref()).
+	 * @param string[]                          $guarded guarded().
+	 * @param array                             $unread  unread() of both sides.
+	 * @return array{guarded:string[],guards_known:bool}
+	 */
+	private static function guards_of( array $s, array $guarded, array $unread ) {
+		return array(
+			'guarded'      => array_merge( $guarded, array_keys( $unread['s']['upload'] ?? array() ) ),
+			'guards_known' => self::GUARDS_FORM <= (int) ( $s['files']['uploads']['guards'] ?? 0 ),
+		);
 	}
 
 	/**
@@ -3843,6 +3883,8 @@ final class AB_MCP_Sync_Env {
 	 */
 	private static function show( $env, array $line ) {
 		unset( $line['env'], $line['ref'], $line['sha256'], $line['schema'], $line['held'] );
+		// The form of the capture of the guards (files_line()) is no value of the site.
+		unset( $line['guards'] );
 		if ( 'host' === $env && is_string( $line['value'] ) && 1 === preg_match( '/^[0-9a-f]{64}\z/', $line['value'] ) ) {
 			$line['value'] = 'present';
 		}

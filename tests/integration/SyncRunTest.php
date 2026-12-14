@@ -6432,6 +6432,39 @@ final class SyncRunTest extends TestCase {
 	}
 
 	/**
+	 * Z8b limit 14 (the Lead at the end of the Free bundle, after Pro P1): a
+	 * run of the code with five steps of language files, the class of the
+	 * code of this test in the place of the engine, without its promise
+	 * (files_in_one_call() false), then with it.
+	 * Prüft: without the promise each call of action=next runs one step of a
+	 * file, as before limit 14; with it, one call runs the rest.
+	 * Sonst: a version of Pro that expects the swap of a unit in a call
+	 * after its stage (files_ready()) finds both in one call and refuses
+	 * (rot: the five in one call).
+	 */
+	public function testStepsOfFilesRunSeveralInOneCallOnlyWhereTheEntranceOfTheCodePromisesIt(): void {
+		self::pair();
+		$run_id = self::files_run( array_fill( 0, 5, 'language' ) );
+		self::with_files(
+			0.5,
+			0,
+			static function () use ( $run_id ): void {
+				SyncRunTrialFiles::$promise = false;
+				foreach ( array( array( 1 ), array( 1, 2 ) ) as $want ) {
+					$one = AB_MCP_Sync_Engine::next( AB_MCP_Sync_Run::get( $run_id ) );
+					self::assertIsArray( $one, is_wp_error( $one ) ? $one->get_error_message() : '' );
+					self::assertSame( $want, SyncRunTrialFiles::$ran, 'Without the promise: one step a call.' );
+					self::assertStringNotContainsString( 'This call ran', (string) $one['next'] );
+				}
+				SyncRunTrialFiles::$promise = true;
+				$all                        = AB_MCP_Sync_Engine::next( AB_MCP_Sync_Run::get( $run_id ) );
+				self::assertIsArray( $all, is_wp_error( $all ) ? $all->get_error_message() : '' );
+				self::assertSame( range( 1, 5 ), SyncRunTrialFiles::$ran, 'With it: the rest in one call.' );
+			}
+		);
+	}
+
+	/**
 	 * Z8b limit 14 (F3): a run of the code of a language file, a plugin and
 	 * twelve language files, four seconds a step, under a time limit of 60
 	 * seconds.
@@ -6561,6 +6594,7 @@ final class SyncRunTest extends TestCase {
 		$before                        = $place->getValue();
 		SyncRunTrialFiles::$ran        = array();
 		SyncRunTrialFiles::$slow       = array();
+		SyncRunTrialFiles::$promise    = true;
 		SyncRunTrialFiles::$per        = $per;
 		SyncRunTrialFiles::$at         = 1000.0;
 		AB_MCP_Sync_Engine::$clock     = static fn(): float => SyncRunTrialFiles::$at;
@@ -6597,6 +6631,14 @@ final class SyncRunTrialFiles {
 
 	/** @var array<int,float> Seconds reading the unit of a step takes, once (seq => seconds). */
 	public static $slow = array();
+
+	/** @var bool What files_in_one_call() answers: the promise that steps of files may run several in one call. */
+	public static $promise = true;
+
+	/** @return bool The promise of this class (AB_MCP_Sync_Engine::files_promised()). */
+	public static function files_in_one_call() {
+		return self::$promise;
+	}
 
 	/** @return array|null|WP_Error The unit of the step. */
 	public static function item( array $plan, $seq ) {

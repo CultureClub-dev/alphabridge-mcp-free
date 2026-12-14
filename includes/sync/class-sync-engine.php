@@ -455,7 +455,8 @@ final class AB_MCP_Sync_Engine {
 	/**
 	 * Z8b limit 14 (the steering 14.12. 07:35, (3)): after a step of a file
 	 * of the site that is done (file_step(): the stage or swap of a language,
-	 * font or upload file, or its step of the way back), the call runs the
+	 * font or upload file, or its step of the way back, where the entrance
+	 * of the code promises it, files_promised()), the call runs the
 	 * next step that is ready where it is one of a file too, and so on, each
 	 * as a step of its own (run_one(): under the lock of the call, with its
 	 * backup, journal and way back; no step bundles them), at most FILE_STEPS
@@ -512,16 +513,16 @@ final class AB_MCP_Sync_Engine {
 	 * the code, forward or of its way back, whose unit is a language, font or
 	 * upload file (FILE_KINDS), as item() of the operations of the code names
 	 * it, for a step of the way back from the plan of the run that wrote
-	 * (AB_MCP_Sync_Run::wrote()). Without the entrance of the code, for any
-	 * other step and where the run, the step or the unit does not read:
-	 * false, the step runs alone.
+	 * (AB_MCP_Sync_Run::wrote()). Without the entrance of the code or its
+	 * promise (files_promised()), for any other step and where the run, the
+	 * step or the unit does not read: false, the step runs alone.
 	 *
 	 * @param array $run  The run.
 	 * @param array $step The step, as picked.
 	 * @return bool
 	 */
 	private static function file_step( array $run, array $step ) {
-		if ( null === self::$code || isset( $step['unread'] ) || ! in_array( $step['op'], array( 'write', 'revert' ), true ) ) {
+		if ( ! self::files_promised() || isset( $step['unread'] ) || ! in_array( $step['op'], array( 'write', 'revert' ), true ) ) {
 			return false;
 		}
 		$plan = $run['plan'];
@@ -536,6 +537,21 @@ final class AB_MCP_Sync_Engine {
 		}
 		$item = call_user_func( array( self::$code, 'item' ), $plan, $seq );
 		return is_array( $item ) && isset( $item['unit']['kind'] ) && in_array( $item['unit']['kind'], self::FILE_KINDS, true );
+	}
+
+	/**
+	 * Whether the entrance of the code promises that its steps of files of
+	 * the site may run several in one call where the run of the code here allows it (Z8b limit 14; the Lead at the
+	 * end of the Free bundle, after Pro P1): its public static method
+	 * files_in_one_call() answers true, as the other seams are asked
+	 * (seam()). A version of AlphaBridge Pro before that promise expects
+	 * the swap of a unit in a call after its stage (files_ready()); without
+	 * it every step of a file runs alone, one a call, as before limit 14.
+	 *
+	 * @return bool
+	 */
+	private static function files_promised() {
+		return self::seam( self::$code, 'files_in_one_call' ) && true === call_user_func( array( self::$code, 'files_in_one_call' ) );
 	}
 
 	/**
@@ -967,7 +983,7 @@ final class AB_MCP_Sync_Engine {
 		$result['message'] = sprintf( _n( 'Checked %d object: the targets are as planned, the rights and the means suffice, the packages hold what the report compared.', 'Checked %d objects: the targets are as planned, the rights and the means suffice, the packages hold what the report compared.', $count, 'alphabridge-mcp' ), $count );
 		AB_MCP_Sync_Run::update_step( (int) $run['run_id'], (int) $step['seq'], array( 'state' => 'done', 'result' => $result ), 'planned' );
 		AB_MCP_Sync_Run::touch( (int) $run['run_id'] );
-		return array( 'next' => __( 'The check passed.', 'alphabridge-mcp' ) . ' Call action=next for the first write step; each call writes one object, under the lock, with its backup and journal (steps of language, font and upload files: several in one call, each a step of its own; the answer shows the last of them, action=status each).' );
+		return array( 'next' => __( 'The check passed.', 'alphabridge-mcp' ) . ' Call action=next for the first write step; each call writes one object, under the lock, with its backup and journal (steps of language, font and upload files: several in one call where the run of the code here allows it, each a step of its own; the answer shows the last of them, action=status each).' );
 	}
 
 	/**
@@ -1128,7 +1144,7 @@ final class AB_MCP_Sync_Engine {
 	 * is out; Codex on F6/F7, 8).
 	 *
 	 * @param string|null $w      writer().
-	 * @param string      $method take_out or take_in.
+	 * @param string      $method take_out or take_in (or files_in_one_call of the entrance of the code, files_promised()).
 	 * @return bool
 	 */
 	public static function seam( $w, $method ) {
@@ -1670,8 +1686,9 @@ final class AB_MCP_Sync_Engine {
 	 * hash the plan bound (the one the report compared, unchanged there
 	 * since the base of its pair: row 3), kept as it is in the backup of the
 	 * step, read back; then its writer takes it out (kept_out(), the
-	 * contract of take_out()): its rows and meta (a font family with its
-	 * faces) into the backup of the step first, read back, then removed.
+	 * contract of take_out()): its rows and meta into the backup of the step
+	 * first, read back, then removed; the object alone (a font family after
+	 * the steps of its faces, AB_MCP_Sync_Push::faces_first()).
 	 * Done where it is gone and something was kept, the references in the
 	 * journal (out) for the way back (revert_out()); failed where its writer
 	 * took nothing out (why); unclear where it did not end. Its pair stays
@@ -1747,7 +1764,7 @@ final class AB_MCP_Sync_Engine {
 		if ( is_wp_error( $noted ) ) {
 			return self::fail_step( $run_id, $seq, 'begun', $noted->get_error_message(), $journal );
 		}
-		$out = self::kept_out( $run_id, $seq, $live_id, $w, $journal + array( 'takes' => self::takes( $run ) ), $current, __( 'Its writer did not end as the step asks: the object is neither gone with what it held kept first, nor left whole.', 'alphabridge-mcp' ), $covers, $journal, 'out' );
+		$out = self::kept_out( $run_id, $seq, $live_id, $w, $journal + array( 'takes' => array( (string) $live_id ) ), $current, __( 'Its writer did not end as the step asks: the object is neither gone with what it held kept first, nor left whole.', 'alphabridge-mcp' ), $covers, $journal, 'out' );
 		if ( is_string( $out ) ) {
 			/* translators: 1: kind of the object, as the tools name it (post, term, …), 2: its reference on this site, 3: why (one or more whole sentences). */
 			return self::fail_step( $run_id, $seq, 'begun', sprintf( __( 'Its writer does not take the %1$s %2$s out: %3$s It stays as it is; check it in wp-admin.', 'alphabridge-mcp' ), $item['kind'], $live_id, $out ), $journal );
@@ -3995,14 +4012,22 @@ final class AB_MCP_Sync_Engine {
 	 * unclear.
 	 *
 	 * $journal['takes'] names the objects the step may take out (their ids
-	 * as strings): the object itself, and for a step remove of a run the
-	 * objects of the other steps remove of its plan, each chosen by its
-	 * number in the confirmed preview. The writer takes nothing out besides
-	 * them (a face of a family that is not among them): it answers a string
-	 * then, nothing taken out, as where a row it would take out holds meta
-	 * the comparison does not see (Codex on F6/F7, 2 and 5). The engine asks
-	 * it only where the lock of the object (guard_of()) names no post beside
-	 * those and the object holds no such meta (out_refused()).
+	 * as strings): the object itself, nothing else. Each object goes in its
+	 * own step: the plan puts the step of a font family after the steps of
+	 * its faces it takes out (AB_MCP_Sync_Push::faces_first(); Codex at the
+	 * end of the Free bundle), so that the lock of the family names none of
+	 * them any more. The writer takes nothing out besides it (a face of a
+	 * family still there): it answers a string then, nothing taken out, as
+	 * where a row it would take out holds meta the comparison does not see
+	 * (Codex on F6/F7, 2 and 5). The engine asks it only where the lock of
+	 * the object (guard_of()) names no post beside it and the object holds
+	 * no such meta (out_refused()).
+	 *
+	 * A writer that takes out an object with data linked to it that its
+	 * backup does not hold (comments on a post, the items of a menu that
+	 * name it, made since the run) leaves it as a rest and says why: it
+	 * answers a string, nothing taken out, as out_refused() does for a post
+	 * beside it (Prüfstelle 2 at the end of the Free bundle, 2; for T2-P4).
 	 *
 	 * The same writer takes out what a step remove of a run takes out (Z8b
 	 * limit 10, a font removed on staging; boundary_out()): $journal is the
@@ -4101,8 +4126,9 @@ final class AB_MCP_Sync_Engine {
 	 * Why the writer of an object is not asked to take it out (kept_out()),
 	 * or null: the lock of the object (guard_of()) names a post beside the
 	 * objects the step may take out ($journal['takes']: its writer would
-	 * take it with it, a face of a family not chosen by its number; Codex
-	 * on F6/F7, 2), or the object holds meta the comparison does not see (a
+	 * take it with it, a face of a family still there; Codex on F6/F7, 2,
+	 * and at the end of the Free bundle), or the object holds meta the
+	 * comparison does not see (a
 	 * row whose name this site counts as a credential, left out of the
 	 * canonical form and of its hash: a change of it since would go
 	 * unseen; Codex on F6/F7, 5). The meta WordPress keeps by itself (the
@@ -4130,24 +4156,6 @@ final class AB_MCP_Sync_Engine {
 			}
 		}
 		return null;
-	}
-
-	/**
-	 * The objects a step remove of a run may take out (kept_out(), takes):
-	 * those of the steps remove of its plan, each chosen by its number in
-	 * the confirmed preview (AB_MCP_Sync_Push::font_out()).
-	 *
-	 * @param array $run The run.
-	 * @return string[]
-	 */
-	private static function takes( array $run ) {
-		$takes = array();
-		foreach ( isset( $run['plan']['objects'] ) && is_array( $run['plan']['objects'] ) ? $run['plan']['objects'] : array() as $one ) {
-			if ( is_array( $one ) && 'remove' === ( $one['op'] ?? '' ) && isset( $one['live_ref'] ) ) {
-				$takes[] = (string) $one['live_ref'];
-			}
-		}
-		return $takes;
 	}
 
 	/**

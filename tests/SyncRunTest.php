@@ -2432,16 +2432,21 @@ final class SyncRunTest extends TestCase {
 	 * 200 steps 201 to 400, from 400 step 401; each page counts the steps it
 	 * does not show (steps_not_shown) and the files of this site that the
 	 * steps it does not show replace (replaces_not_shown), and names the
-	 * call of the next page where one follows (next_page). An argument that
-	 * is no count of steps shows the first page.
+	 * call of the next page where one follows (next_page), with steps_plan,
+	 * the state of the plan of the first page. An argument that is no count
+	 * of steps shows the first page. A later page whose plan changed since
+	 * the first (an old size that stayed there retires now), or that names
+	 * no steps_plan, begins anew at the first page and says so (Codex at the
+	 * end of the Free bundle; rot: the page asked, with the old size unseen).
 	 * Sonst: a person sees only the first 200 steps of a large run, and the
 	 * token releases steps and replaced files that no page showed, without
-	 * a number of them.
+	 * a number of them, or an old size a first page showed as staying.
 	 */
 	public function testZ8bLimit8ThePreviewPagesThroughAPlanAndCountsWhatItDoesNotShow(): void {
 		$plan  = array(
 			'report_id'   => 'r1',
 			'report_hash' => 'h1',
+			'state'       => 'the state of the plan',
 			'steps'       => array(),
 			'objects'     => array(),
 			'locked'      => array(),
@@ -2471,8 +2476,10 @@ final class SyncRunTest extends TestCase {
 			200 => array( 201, 400, 8, 'steps_from=400' ),
 			400 => array( 401, 401, 10, null ),
 		);
+		$state = static fn( array $page ): string => 1 === preg_match( '/steps_plan=([0-9a-f]{64})/', (string) ( $page['next_page'] ?? '' ), $m ) ? $m[1] : '';
+		$first = $state( AB_MCP_Sync_Push::shown( $plan, array() ) );
 		foreach ( $pages as $from => $want ) {
-			$page = AB_MCP_Sync_Push::shown( $plan, array( 'steps_from' => $from ) );
+			$page = AB_MCP_Sync_Push::shown( $plan, array( 'steps_from' => $from, 'steps_plan' => $first ) );
 			self::assertSame( range( $want[0], $want[1] ), array_column( $page['steps'], 'seq' ), 'page from ' . $from );
 			self::assertSame( 401, $page['steps_total'] );
 			self::assertSame( $from, $page['steps_from'] ?? null );
@@ -2488,8 +2495,19 @@ final class SyncRunTest extends TestCase {
 		foreach ( array( array(), array( 'steps_from' => -5 ), array( 'steps_from' => 'x' ) ) as $a ) {
 			self::assertSame( range( 1, 200 ), array_column( AB_MCP_Sync_Push::shown( $plan, $a )['steps'], 'seq' ), (string) json_encode( $a ) );
 		}
+		// The plan changed since its first page: a later page begins anew.
+		$changed                          = $plan;
+		$changed['objects'][150]['retires'] = array( '2024/05/f151-300x200.jpg' );
+		$anew                             = AB_MCP_Sync_Push::shown( $changed, array( 'steps_from' => 200, 'steps_plan' => $first ) );
+		self::assertSame( range( 1, 200 ), array_column( $anew['steps'], 'seq' ), 'A plan changed since its first page: the first page anew.' );
+		self::assertSame( 0, $anew['steps_from'] );
+		self::assertStringContainsString( 'this is its first page anew', $anew['steps_anew'] ?? '' );
+		self::assertNotSame( $first, $state( $anew ), 'Its next page names the state of the plan now.' );
+		self::assertArrayNotHasKey( 'steps_anew', AB_MCP_Sync_Push::shown( $plan, array( 'steps_from' => 200, 'steps_plan' => $first ) ), 'The same plan: the page asked.' );
+		self::assertSame( 0, AB_MCP_Sync_Push::shown( $plan, array( 'steps_from' => 200 ) )['steps_from'], 'Without steps_plan: the first page.' );
 		$push = self::def( 'wp_site_push' )['inputSchema']['properties'];
 		self::assertSame( 'integer', $push['steps_from']['type'] ?? null );
+		self::assertSame( 'string', $push['steps_plan']['type'] ?? null );
 	}
 
 	/* ------------------------------------------------------- the plan */
@@ -2596,6 +2614,44 @@ final class SyncRunTest extends TestCase {
 		self::assertNull( self::verdict( $chosen, null, false, true ) );
 		self::assertNull( self::verdict( self::entry( array( 'kind' => 'environment', 'subtype' => 'plugin', 'ref' => 'shop', 'action' => 'keep' ) ), null, false, true ) );
 		self::assertSame( 'Z8b', self::verdict( self::entry( array( 'kind' => 'environment', 'subtype' => 'plugin', 'ref' => 'shop', 'action' => 'locked', 'locks' => array( array( 'key' => 'env:plugin', 'stage' => 'Z8b', 'reason' => 'A plugin is code.' ) ) ) ) )['locked']['stage'] );
+	}
+
+	/**
+	 * Prüft: a font file removed on staging that all=true leaves out is
+	 * named in not_written with FONT_GONE (its family and faces first, by
+	 * their numbers, then the file in a run of the code); chosen by its
+	 * number where no plan of the code takes it, it still names Pro.
+	 * Sonst: not_written sends the person to the run of the code first,
+	 * while the faces that name the file still stand (Codex at the end of
+	 * the Free bundle, NIEDRIG; rot: the sentence of the run of the code).
+	 */
+	public function testAFontFileRemovedOnStagingThatAllLeavesOutIsNamedWithTheOrderOfItsRuns(): void {
+		$font = self::entry( array( 'kind' => 'environment', 'subtype' => 'font', 'ref' => 'inter.woff2', 'action' => 'remove', 'result' => 'deleted_on_staging' ) );
+		self::assertSame( \AB_MCP_Sync_Decision::FONT_GONE, self::verdict( $font, null, false, true )['locked']['reason'] ?? null );
+		self::assertStringContainsString( 'No plan of the code on this site takes a font file', self::verdict( $font )['locked']['reason'] ?? '' );
+	}
+
+	/**
+	 * Prüft: the search of the old sizes in the lines of the objects a plan
+	 * writes passes over a step remove, which has no staging line (a font
+	 * removed on staging), and reads the line of every other object.
+	 * Sonst: a font chosen for removal makes the lines unread, and every old
+	 * size of the plan stays (Codex at the end of the Free bundle, NIEDRIG;
+	 * rot: null).
+	 */
+	public function testTheLinesOfAPlanWithAStepRemoveAreReadWithoutIt(): void {
+		$hash  = str_repeat( 'a', 64 );
+		$lines = array(
+			'lines' => array( "post\0" . '12' => array( 'hash' => $hash, 'form' => array( 'post_content' => 'x' ) ) ),
+			'held'  => array(),
+		);
+		$items = array(
+			1 => array( 'kind' => 'post', 'subtype' => 'wp_font_family', 'op' => 'remove', 'staging_ref' => '', 'staging_hash' => '' ),
+			2 => array( 'kind' => 'post', 'subtype' => 'page', 'op' => 'update', 'staging_ref' => '12', 'staging_hash' => $hash ),
+		);
+		$texts = ( new ReflectionMethod( \AB_MCP_Sync_Attachment_Writer::class, 'incoming' ) )->invoke( null, $items, $lines );
+		self::assertIsArray( $texts, 'The lines are read.' );
+		self::assertCount( 1, $texts, 'The line of the page alone.' );
 	}
 
 	/**

@@ -1002,6 +1002,7 @@ Ablehnung entsteht, nennt sie den Weg.
   `failed` und zählte als zurückgenommen. Prüffall
   `StagingTransferTest::testAStepOfTheWayBackClosedWithoutItsWriterLeavesItsWriteStepOpen`;
   geführt in Pro: `naht/n-rueckweg`.
+- **Herausnahme mit verknüpften Daten (Prüfstelle 2 am Ende des Free-Bündels, 2; für T2-P4).** Ein Schreiber, der über `take_out()` ein Objekt herausnimmt, an dem seit dem Lauf Daten hängen, die seine Sicherung nicht hält (Kommentare eines Beitrags, Menüeinträge, die ihn nennen), lässt es als Rest stehen und nennt den Grund, wie `AB_MCP_Sync_Engine::out_refused()` für einen Beitrag daneben; in Free nimmt kein Schreiber so heraus, der Vertrag steht im Docblock von `take_out()`.
 
 ## Lauf und Plan (Entscheide 15, 16, 32)
 

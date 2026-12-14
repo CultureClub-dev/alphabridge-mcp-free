@@ -244,6 +244,11 @@ final class AB_MCP_Sync_Attachment_Writer {
 	private static function incoming( array $items, array $lines ) {
 		$texts = array();
 		foreach ( $items as $item ) {
+			// A step remove writes nothing of the staging site and has no line
+			// (a font removed on staging; Codex at the end of the Free bundle).
+			if ( 'remove' === ( $item['op'] ?? '' ) ) {
+				continue;
+			}
 			$line = AB_MCP_Sync_Engine::line_of( $item, $lines );
 			if ( is_wp_error( $line ) ) {
 				return null;

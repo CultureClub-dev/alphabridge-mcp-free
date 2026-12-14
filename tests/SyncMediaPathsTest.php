@@ -14,6 +14,7 @@ declare( strict_types = 1 );
 
 namespace AlphaBridge\Tests;
 
+use AB_MCP_Sync_Env;
 use AB_MCP_Sync_Media;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -506,6 +507,92 @@ final class SyncMediaPathsTest extends TestCase {
 		self::assertSame( array( array( 'shop/', '.htaccess', hash( 'sha256', "deny from all\n" ) ) ), $plain, 'Without it: the folder named.' );
 		self::assertNull( $held, 'A folder a credential holds: the field left out (rot: ' . json_encode( $held ) . ').' );
 	}
+
+	/**
+	 * Prüft: the environment of a staging site whose line of the uploads
+	 * carries no form of the capture of the guards (a version before limit
+	 * 12, which named no guard outside the year folders), with an inventory
+	 * without the field guards, locks every folder other than a year folder
+	 * for the media path; with the form, or with the field, such a folder
+	 * stays open where nothing guards it on staging; a year folder stays
+	 * open in each case. The line of the uploads reads with the form and
+	 * without it (shaped()).
+	 * Sonst: the empty list of an older staging site counts as whole, and the
+	 * download of a shop lands open here (Codex at the end of the Free
+	 * bundle, HOCH; rot: the shop folder open without form and field).
+	 */
+	public function testAnOlderStagingWithoutTheFormOfItsGuardsAndWithoutTheFieldLocksTheFoldersOtherThanTheYearFolders(): void {
+		$files = array( 'attached' => 0, 'bytes' => 0, 'complete' => true, 'env' => 'files', 'files' => 0, 'ref' => 'uploads', 'skipped' => 0, 'why' => null );
+		$whole = array( 'complete' => true, 'count' => 0, 'env' => 'tables', 'ref' => 'tables' );
+		$form  = $files + array( 'guards' => 1 );
+		$of    = static function ( array $line, ?array $field ) use ( $whole, $form ): ?array {
+			$env = AB_MCP_Sync_Env::compare( array( $line, $whole ), array( $form, $whole ) );
+			return AB_MCP_Sync_Media::guarded_of( $env['guarded'], $field, $env['guards_known'] ?? true );
+		};
+		$shop = 'woocommerce_uploads/2026/12/a.zip';
+		self::assertTrue( AB_MCP_Sync_Env::guards_path( $shop, $of( $files, null ) ), 'Older staging, no field: the shop folder locks.' );
+		self::assertFalse( AB_MCP_Sync_Env::guards_path( '2026/12/a.jpg', $of( $files, null ) ), 'A year folder stays open.' );
+		self::assertFalse( AB_MCP_Sync_Env::guards_path( $shop, $of( $form, null ) ), 'With the form: open where nothing guards it.' );
+		self::assertFalse( AB_MCP_Sync_Env::guards_path( $shop, $of( $files, array() ) ), 'With the field: open where nothing guards it.' );
+		self::assertTrue( AB_MCP_Sync_Env::shaped( $files ) && AB_MCP_Sync_Env::shaped( $form ), 'Both lines read.' );
+		self::assertFalse( AB_MCP_Sync_Env::shaped( array( 'guards' => -1 ) + $files ), 'A form that is no count does not.' );
+	}
+
+	/**
+	 * Prüft: the search of the names of old sizes in the rows goes in parts
+	 * of ROWS_PART names, one query per table each, the time read before
+	 * and after each query: where it is over, the names of the part it is
+	 * in and of the parts after it count as named (they stay), the names of
+	 * the parts searched whole as they were found.
+	 * Sonst: on MariaDB, which reads the hint of the time as a comment, one
+	 * query for every name runs for minutes, and the preview and the
+	 * confirmation of a takeover hang (Prüfstelle 2 at the end of the Free
+	 * bundle, 1; rot: one query of 45 names, none named).
+	 */
+	public function testTheSearchOfTheOldSizesGoesInPartsAndWhatItsTimeDoesNotReachStays(): void {
+		$db     = new class() {
+			public $posts      = 'wp_posts';
+			public $postmeta   = 'wp_postmeta';
+			public $options    = 'wp_options';
+			public $last_error = '';
+			/** @var int[] The names of each query. */
+			public $asked = array();
+			public function esc_like( $text ) {
+				return (string) $text;
+			}
+			public function prepare( $query, $args ) {
+				return (string) $query;
+			}
+			public function get_row( $query, $output ) {
+				$names         = substr_count( (string) $query, ' AS h' );
+				$this->asked[] = $names;
+				SyncMediaPathsTest::$at += 1.0;
+				return array_fill( 0, $names, '0' );
+			}
+		};
+		$paths  = array();
+		for ( $i = 1; $i <= 45; ++$i ) {
+			$paths[] = sprintf( '2026/12/bild-%02d-300x200.jpg', $i );
+		}
+		if ( ! defined( 'ARRAY_N' ) ) {
+			define( 'ARRAY_N', 'ARRAY_N' );
+		}
+		$before               = $GLOBALS['wpdb'] ?? null;
+		self::$at             = 0.0;
+		AB_MCP_Sync_Media::$clock = static fn(): float => self::$at;
+		try {
+			$GLOBALS['wpdb'] = $db;
+			$named           = AB_MCP_Sync_Media::named_in_rows( $paths, array(), 4 );
+		} finally {
+			$GLOBALS['wpdb']          = $before;
+			AB_MCP_Sync_Media::$clock = null;
+		}
+		self::assertSame( array( 20, 20, 20, 20 ), $db->asked, 'Parts of 20 names, one query per table; the time is over after the fourth.' );
+		self::assertSame( array_slice( $paths, 20 ), $named, 'The names of the first part not named; those of the second and third stay.' );
+	}
+
+	/** @var float The clock of named_in_rows() in testTheSearchOfTheOldSizesGoesInPartsAndWhatItsTimeDoesNotReachStays(). */
+	public static $at = 0.0;
 
 	/**
 	 * named_by() against the stand-in, the uploads under WP_CONTENT_DIR.

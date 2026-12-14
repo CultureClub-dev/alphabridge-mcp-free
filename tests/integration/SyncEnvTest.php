@@ -1202,7 +1202,7 @@ final class SyncEnvTest extends TestCase {
 		// The year folders and the top hold units; the attachments are no unit;
 		// the caches of builders are counted (Z8b, E1; limit 12), a file of
 		// an attachment there apart.
-		$want = array( 'attached' => 1, 'bytes' => $bytes, 'complete' => true, 'env' => 'files', 'files' => 150, 'ref' => 'uploads', 'skipped' => 0, 'why' => null );
+		$want = array( 'attached' => 1, 'bytes' => $bytes, 'complete' => true, 'env' => 'files', 'files' => 150, 'guards' => AB_MCP_Sync_Env::GUARDS_FORM, 'ref' => 'uploads', 'skipped' => 0, 'why' => null );
 		$read = AB_MCP_Sync_Env::read( null, 60 );
 		self::assertIsArray( $read );
 		self::assertNull( $read['state'] );

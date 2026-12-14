@@ -175,7 +175,13 @@ final class SyncWayBackWithoutWriterTestFontWriter extends \AB_MCP_Sync_Post_Wri
 	/** @var mixed What the journal of the step held under out when the writer was about to remove the family. */
 	public static $noted = null;
 
+	/** @var array<int,mixed> The objects each call of take_out() was given to take out (takes), by the object. */
+	public static $takes = array();
+
 	/**
+	 * The lock of a font family names its faces here, as the writer of fonts
+	 * of Pro takes them with it.
+	 *
 	 * @param int|null $live_id The font family.
 	 * @param string   $subtype Its post type.
 	 * @return array
@@ -184,6 +190,9 @@ final class SyncWayBackWithoutWriterTestFontWriter extends \AB_MCP_Sync_Post_Wri
 		$covers = parent::guard_of( $live_id, $subtype );
 		if ( null !== self::$beside ) {
 			$covers['posts'][ self::$beside ] = 'wp_font_face';
+		}
+		foreach ( 'wp_font_family' === $subtype && null !== $live_id ? get_children( array( 'post_parent' => (int) $live_id, 'post_type' => 'wp_font_face', 'post_status' => 'any', 'fields' => 'ids' ) ) : array() as $face ) {
+			$covers['posts'][ (int) $face ] = 'wp_font_face';
 		}
 		return $covers;
 	}
@@ -197,6 +206,7 @@ final class SyncWayBackWithoutWriterTestFontWriter extends \AB_MCP_Sync_Post_Wri
 	 */
 	public static function take_out( $live_id, array $journal, array $backup, callable $keep ) {
 		global $wpdb;
+		self::$takes[ (int) $live_id ] = $journal['takes'] ?? null;
 		unset( $journal, $backup );
 		$row = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$wpdb->posts} WHERE ID = %d", (int) $live_id ), ARRAY_A );
 		if ( ! is_array( $row ) ) {
@@ -1102,6 +1112,64 @@ final class SyncWayBackWithoutWriterTest extends TestCase {
 		self::assertSame( 'done', self::steps_of( $back, 'revert' )[0]['state'] ?? null, json_encode( self::steps_of( $back, 'revert' ) ) );
 		self::assertSame( $before, $rows(), 'The way back lays the font family in again, its row and meta as before the run.' );
 		self::assertSame( array(), AB_MCP_IT_Sites::rows( 'a', 'postmeta', array( 'post_id' => (string) $a['font'], 'meta_key' => '_edit_lock' ) ), 'Its lock wrote no edit lock (Codex on F6/F7, 9).' );
+	}
+
+	/**
+	 * Z8b limit 10 (Codex at the end of the Free bundle, MITTEL): a font
+	 * family and its face removed on staging, both chosen by their numbers;
+	 * the lock of the family names its face (as in Pro).
+	 * Prüft: the plan puts the step of the face first and the step of the
+	 * family after it, depending on it; each step takes out its own object
+	 * only (takes names it alone), and both are gone after the run.
+	 * Sonst: the step of the family takes the face with it, and the step of
+	 * the face finds its object gone afterwards (rot: the family first, its
+	 * takes with the face).
+	 */
+	public function testAFontFamilyIsTakenOutAfterItsFacesEachInAStepOfItsOwn(): void {
+		$table                           = AB_MCP_Sync_Writers::all();
+		$table['post']['wp_font_family'] = SyncWayBackWithoutWriterTestFontWriter::class;
+		$table['post']['wp_font_face']   = SyncWayBackWithoutWriterTestFontWriter::class;
+		( new ReflectionProperty( AB_MCP_Sync_Writers::class, 'writers' ) )->setValue( null, $table );
+		self::pair();
+		$made = self::both(
+			array(
+				array( 'op' => 'insert_post', 'args' => self::post( 'wp_font_family', 'inter', '{"fontFamily":"Inter, sans-serif","name":"Inter","slug":"inter"}' ), 'as' => 'font' ),
+				array( 'op' => 'insert_post', 'args' => array( 'post_parent' => '$font' ) + self::post( 'wp_font_face', 'inter-400', '{"fontFamily":"Inter","fontWeight":"400"}' ), 'as' => 'face' ),
+			)
+		);
+		$a = array_map( 'intval', $made['a'] );
+		$b = array_map( 'intval', $made['b'] );
+		self::paired( self::staged() );
+		self::b(
+			array(
+				array( 'op' => 'delete_post', 'post' => $b['face'] ),
+				array( 'op' => 'delete_post', 'post' => $b['font'] ),
+			)
+		);
+		$report = self::report( self::staged() );
+		$n      = array();
+		foreach ( $report['all'] as $one ) {
+			if ( in_array( $one['subtype'], array( 'wp_font_family', 'wp_font_face' ), true ) && 'remove' === $one['action'] ) {
+				$n[ $one['subtype'] ] = (int) $one['n'];
+			}
+		}
+		self::assertCount( 2, $n, 'The report offers the family and its face for removal: ' . json_encode( $report['all'] ) );
+		SyncWayBackWithoutWriterTestFontWriter::$takes = array();
+		$push  = self::forward(
+			array(
+				'action'    => 'plan',
+				'report_id' => $report['report_id'],
+				'select'    => array_values( $n ),
+			)
+		);
+		$seq   = array_column( AB_MCP_Sync_Run::get( $push )['plan']['objects'], 'seq', 'subtype' );
+		$steps = array_column( self::steps_of( $push, 'write' ), null, 'seq' );
+		self::assertGreaterThan( $seq['wp_font_face'], $seq['wp_font_family'], 'The step of the family comes after the step of its face.' );
+		self::assertContains( $seq['wp_font_face'], $steps[ $seq['wp_font_family'] ]['depends'], 'The step of the family depends on the step of its face: ' . json_encode( $steps ) );
+		self::assertSame( array( $a['face'] => array( (string) $a['face'] ), $a['font'] => array( (string) $a['font'] ) ), SyncWayBackWithoutWriterTestFontWriter::$takes, 'Each step takes out its own object only, the face first.' );
+		self::assertSame( array( 'done', 'done' ), array( $steps[ $seq['wp_font_face'] ]['state'], $steps[ $seq['wp_font_family'] ]['state'] ), json_encode( $steps ) );
+		wp_cache_flush();
+		self::assertSame( array( array(), array() ), array( AB_MCP_IT_Sites::rows( 'a', 'posts', array( 'ID' => (string) $a['font'] ) ), AB_MCP_IT_Sites::rows( 'a', 'posts', array( 'ID' => (string) $a['face'] ) ) ), 'Both are taken out.' );
 	}
 
 	/* ----------------------------------------- the types on the way back */
