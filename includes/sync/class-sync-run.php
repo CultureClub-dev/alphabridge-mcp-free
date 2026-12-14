@@ -1262,7 +1262,7 @@ final class AB_MCP_Sync_Run {
 		}
 		switch ( $run['state'] ) {
 			case 'open':
-				return 'push' === $run['type'] ? __( 'Go on with action=next (one step per call, or several steps of files of the site), or action=abort.', 'alphabridge-mcp' ) : __( 'Go on with wp_site_revert action=next.', 'alphabridge-mcp' );
+				return 'push' === $run['type'] ? __( 'Go on with action=next (one step per call, or several steps of language, font and upload files), or action=abort.', 'alphabridge-mcp' ) : __( 'Go on with wp_site_revert action=next.', 'alphabridge-mcp' );
 			case 'interrupted':
 				return self::interrupted_ways( $run, true );
 			case 'reverting':

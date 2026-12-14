@@ -6473,6 +6473,40 @@ final class SyncRunTest extends TestCase {
 	}
 
 	/**
+	 * Z8b limit 14 (Codex on F3): a run of the code of three language files,
+	 * one second a step, under a time limit of 60 seconds, where reading the
+	 * unit of step 2 for the pick takes 25 seconds once.
+	 * Prüft: the rest of the call is checked again right before a further
+	 * step begins: after the pick there are 34 seconds left, under MIN_TIME
+	 * and the reserve, so step 2 does not begin in this call; it stays
+	 * planned, the run open, and the next call runs steps 2 and 3.
+	 * Sonst: a further step, a swap of the way back as well, begun with less
+	 * than the time one step needs, the limit of PHP ends it halfway and the
+	 * step stays begun (a swap of the way back unclear, never repeated).
+	 */
+	public function testAFurtherStepOfFilesDoesNotBeginWhereThePickLeftTooLittleOfTheCall(): void {
+		self::pair();
+		$run_id = self::files_run( array( 'language', 'language', 'language' ) );
+		self::with_files(
+			1.0,
+			60,
+			static function () use ( $run_id ): void {
+				SyncRunTrialFiles::$slow = array( 2 => 25.0 );
+				$one                     = AB_MCP_Sync_Engine::next( AB_MCP_Sync_Run::get( $run_id ) );
+				self::assertIsArray( $one, is_wp_error( $one ) ? $one->get_error_message() : '' );
+				self::assertSame( array(), SyncRunTrialFiles::$slow, 'The unit of step 2 was read for the pick.' );
+				self::assertSame( array( 1 ), SyncRunTrialFiles::$ran, 'Step 2 does not begin with 34 seconds left.' );
+				self::assertSame( 'planned', AB_MCP_Sync_Run::step( $run_id, 2 )['state'] );
+				self::assertSame( 'open', $one['state'] );
+				self::assertSame( 2, $one['remaining']['planned'] );
+				$two = AB_MCP_Sync_Engine::next( AB_MCP_Sync_Run::get( $run_id ) );
+				self::assertIsArray( $two, is_wp_error( $two ) ? $two->get_error_message() : '' );
+				self::assertSame( array( 1, 2, 3 ), SyncRunTrialFiles::$ran, 'The next call goes on.' );
+			}
+		);
+	}
+
+	/**
 	 * A run of the code made through create(), open, with one write step for
 	 * each kind in $kinds (step n the unit n of its plan).
 	 *
@@ -6526,6 +6560,7 @@ final class SyncRunTest extends TestCase {
 		$place                         = new \ReflectionProperty( AB_MCP_Sync_Engine::class, 'code' );
 		$before                        = $place->getValue();
 		SyncRunTrialFiles::$ran        = array();
+		SyncRunTrialFiles::$slow       = array();
 		SyncRunTrialFiles::$per        = $per;
 		SyncRunTrialFiles::$at         = 1000.0;
 		AB_MCP_Sync_Engine::$clock     = static fn(): float => SyncRunTrialFiles::$at;
@@ -6560,10 +6595,17 @@ final class SyncRunTrialFiles {
 	/** @var float Seconds one step takes. */
 	public static $per = 0.0;
 
+	/** @var array<int,float> Seconds reading the unit of a step takes, once (seq => seconds). */
+	public static $slow = array();
+
 	/** @return array|null|WP_Error The unit of the step. */
 	public static function item( array $plan, $seq ) {
 		if ( ! array_key_exists( 'code', $plan ) ) {
 			return null;
+		}
+		if ( isset( self::$slow[ (int) $seq ] ) ) {
+			self::$at += self::$slow[ (int) $seq ];
+			unset( self::$slow[ (int) $seq ] );
 		}
 		foreach ( $plan['code']['units'] as $unit ) {
 			if ( (int) $seq === (int) $unit['seq'] ) {

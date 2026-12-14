@@ -908,6 +908,12 @@ final class SyncRunTest extends TestCase {
 		self::assertSame( array( 'key' => 'post:slug_collision', 'stage' => 'Z8', 'at' => 'slug hello' ), array_intersect_key( $locked->get_error_data()['lock'], array_flip( array( 'key', 'stage', 'at' ) ) ) );
 		self::assertStringContainsString( 'Not written (post:slug_collision): ', $locked->get_error_message() );
 		self::assertStringNotContainsString( 'from Z8', $locked->get_error_message() );
+		// What a step stores keeps the words of before, with the stage; the
+		// answer shows the sentence without (Codex on Z8b F3).
+		$why = 'Not written: ' . $locked->get_error_message();
+		self::assertStringStartsWith( 'Not written: Not written (post:slug_collision, from Z8): ', AB_MCP_Sync_Post_Writer::stored( $why ) );
+		self::assertStringContainsString( 'slug hello Use the editor in wp-admin', AB_MCP_Sync_Post_Writer::stored( $why ) );
+		self::assertSame( 'Another text.', AB_MCP_Sync_Post_Writer::stored( 'Another text.' ) );
 		self::assertStringContainsString( 'wp-admin', $locked->get_error_message() );
 		foreach ( array( 'theme_mismatch', 'navigation_fallback', 'css_markup', 'other_kind', 'in_trash', 'auto_draft', 'status_rule', 'content_missing', 'lock_unread', 'type_unregistered', 'meta_rule', 'taxonomy_rule', 'slug_collision', 'sanitizer', 'menu_automatic', 'author_unknown', 'status_date', 'reference_unmapped', 'page_template', 'thumbnail' ) as $op ) {
 			self::assertIsArray( AB_MCP_Sync_Kinds::lock( 'post', $op ), $op . ' is a lock of the table.' );

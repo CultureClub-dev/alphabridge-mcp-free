@@ -475,7 +475,10 @@ final class AB_MCP_Sync_Engine {
 		while ( $ran < self::FILE_STEPS && is_array( $now ) && ! isset( $now['unread'] ) && $now['state'] === $run['state'] && is_array( $step ) && 'done' === $step['state'] && self::carries_more( $time, $started ) && self::file_step( $now, $of ) ) {
 			$steps = AB_MCP_Sync_Run::steps( (int) $run['run_id'] );
 			$of    = is_array( $steps ) ? self::pick( $now, $steps, null ) : null;
-			if ( ! is_array( $of ) || ! self::file_step( $now, $of ) ) {
+			// The pick and the plan it read took time of their own (Codex on
+			// F3): the rest of the call is checked again right before the
+			// step begins, a step of the way back as well.
+			if ( ! is_array( $of ) || ! self::file_step( $now, $of ) || ! self::carries_more( $time, $started ) ) {
 				break;
 			}
 			$done = self::run_one( $now, $of, $ctx, $started );
@@ -489,8 +492,12 @@ final class AB_MCP_Sync_Engine {
 			$next = (string) $done['next'];
 		}
 		if ( $ran > 1 ) {
-			/* translators: %d: the number of steps the call ran (2 or more). */
-			$next = sprintf( __( 'This call ran %d steps of files of the site one after the other (language, font and upload files), each a step of its own under the lock with its journal and way back; the step shown is the last of them, and action=status shows each.', 'alphabridge-mcp' ), $ran ) . ' ' . $next;
+			// A step of the way back has no way back of its own (Codex on F3).
+			$next = ( 'revert' === $first['op']
+				/* translators: %d: the number of steps of the way back the call ran (2 or more). */
+				? sprintf( __( 'This call ran %d steps of the way back of files of the site one after the other (language, font and upload files), each a step of its own under the lock with its journal; the step shown is the last of them, and action=status shows each.', 'alphabridge-mcp' ), $ran )
+				/* translators: %d: the number of steps the call ran (2 or more). */
+				: sprintf( __( 'This call ran %d steps of files of the site one after the other (language, font and upload files), each a step of its own under the lock with its journal and way back; the step shown is the last of them, and action=status shows each.', 'alphabridge-mcp' ), $ran ) ) . ' ' . $next;
 		}
 		return array( $now, $step, $next );
 	}
@@ -955,7 +962,7 @@ final class AB_MCP_Sync_Engine {
 		$result['message'] = sprintf( _n( 'Checked %d object: the targets are as planned, the rights and the means suffice, the packages hold what the report compared.', 'Checked %d objects: the targets are as planned, the rights and the means suffice, the packages hold what the report compared.', $count, 'alphabridge-mcp' ), $count );
 		AB_MCP_Sync_Run::update_step( (int) $run['run_id'], (int) $step['seq'], array( 'state' => 'done', 'result' => $result ), 'planned' );
 		AB_MCP_Sync_Run::touch( (int) $run['run_id'] );
-		return array( 'next' => __( 'The check passed.', 'alphabridge-mcp' ) . ' Call action=next for the first write step; each call writes one object, under the lock, with its backup and journal.' );
+		return array( 'next' => __( 'The check passed.', 'alphabridge-mcp' ) . ' Call action=next for the first write step; each call writes one object, under the lock, with its backup and journal (steps of language, font and upload files: several in one call, each a step of its own; the answer shows the last of them, action=status each).' );
 	}
 
 	/**
@@ -4213,7 +4220,7 @@ final class AB_MCP_Sync_Engine {
 			'kind'        => (string) $item['kind'],
 			'staging_ref' => (string) $item['staging_ref'],
 			'live_ref'    => isset( $item['live_ref'] ) ? $item['live_ref'] : null,
-			'message'     => (string) $message,
+			'message'     => AB_MCP_Sync_Post_Writer::stored( $message ),
 		);
 	}
 
@@ -4228,7 +4235,7 @@ final class AB_MCP_Sync_Engine {
 	 * @return array|WP_Error
 	 */
 	private static function abort_at( array $run, array $step, $message, array $result ) {
-		$result['message'] = $message;
+		$result['message'] = AB_MCP_Sync_Post_Writer::stored( $message );
 		unset( $result['cursor'] );
 		AB_MCP_Sync_Run::update_step( (int) $run['run_id'], (int) $step['seq'], array( 'state' => 'failed', 'result' => $result ), 'planned' );
 		$moved = AB_MCP_Sync_Run::set_state( (int) $run['run_id'], 'open', 'closed_aborted' );
@@ -4256,7 +4263,7 @@ final class AB_MCP_Sync_Engine {
 		$why = sprintf( __( 'Not written: %s', 'alphabridge-mcp' ), $message );
 		$set = array(
 			'state'  => 'failed',
-			'result' => array( 'message' => $why ),
+			'result' => array( 'message' => AB_MCP_Sync_Post_Writer::stored( $why ) ),
 		);
 		if ( null !== $journal ) {
 			$set['parts'] = $journal;

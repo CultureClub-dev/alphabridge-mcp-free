@@ -8568,6 +8568,9 @@ msgid "%s It carries a lock this version does not read."
 msgstr "%s Tiene un bloqueo que esta versión no lee."
 
 #, php-format
+msgid "Not written (%1$s, from %2$s): %3$s %4$s Use the editor in wp-admin to take this object over by hand, or leave it out of the plan."
+msgstr "No escrito (%1$s, desde %2$s): %3$s %4$s Usa el editor de wp-admin para traspasar este objeto a mano, o déjalo fuera del plan."
+
 msgid "Not written (%1$s): %2$s %3$s Use the editor in wp-admin to take this object over by hand, or leave it out of the plan."
 msgstr "No escrito (%1$s): %2$s %3$s Usa el editor de wp-admin para traspasar este objeto a mano, o déjalo fuera del plan."
 
@@ -8972,11 +8975,14 @@ msgstr "El paso %1$d de la ejecución %2$d ya no está en el estado en que lo le
 msgid "%1$s The lock of the write boundary is held by another request right now (a step of a run being written, or an activation, a deploy or an update of the code of this site through AlphaBridge), and a call that changes a run runs only while no other one does. Nothing was read or changed. Call again when that request has answered; a lock left behind by a request that ended early is taken over from %2$s UTC."
 msgstr "%1$s El bloqueo del límite de escritura lo tiene otra petición en este momento (un paso de una ejecución que se está escribiendo, o una activación, un despliegue o una actualización del código de este sitio a través de AlphaBridge), y una llamada que cambia una ejecución solo se ejecuta mientras no se ejecute ninguna otra. No se ha leído ni cambiado nada. Vuelve a llamar cuando esa petición haya respondido; un bloqueo abandonado por una petición que terminó antes de tiempo se toma a partir de las %2$s UTC."
 
-msgid "Go on with action=next (one step per call, or several steps of files of the site), or action=abort."
-msgstr "Continúa con action=next (un paso por llamada, o varios pasos de archivos del sitio) o con action=abort."
+msgid "Go on with action=next (one step per call, or several steps of language, font and upload files), or action=abort."
+msgstr "Continúa con action=next (un paso por llamada, o varios pasos de archivos de idioma, de fuentes y de subidas) o con action=abort."
 
 msgid "This call ran %d steps of files of the site one after the other (language, font and upload files), each a step of its own under the lock with its journal and way back; the step shown is the last of them, and action=status shows each."
 msgstr "Esta llamada ha ejecutado %d pasos de archivos del sitio uno tras otro (archivos de idioma, de fuentes y de subidas), cada uno como un paso propio bajo el bloqueo, con su registro y su vuelta atrás; el paso mostrado es el último de ellos, y action=status los muestra todos."
+
+msgid "This call ran %d steps of the way back of files of the site one after the other (language, font and upload files), each a step of its own under the lock with its journal; the step shown is the last of them, and action=status shows each."
+msgstr "Esta llamada ha ejecutado %d pasos de la vuelta atrás de archivos del sitio uno tras otro (archivos de idioma, de fuentes y de subidas), cada uno como un paso propio bajo el bloqueo, con su registro; el paso mostrado es el último de ellos, y action=status los muestra todos."
 
 msgid "Go on with wp_site_revert action=next."
 msgstr "Continúa con wp_site_revert action=next."
@@ -9076,8 +9082,8 @@ msgstr "comparado"
 msgid "not compared: the report was made without the packages of the environment; the run writes objects only, which this does not hold back"
 msgstr "sin comparar: el informe se hizo sin los paquetes del entorno; la ejecución solo escribe objetos, y eso no la detiene"
 
-msgid "Makes a run that writes these objects of the staging site onto this site, one per call (action=next), each under the lock of AlphaBridge with a backup and a journal, read back against its target; a new object stays on the way back (a rest); the pairs take new bases. Nothing is deleted. The way back is wp_site_revert, pair by pair, byte for byte conditional. A change of another user or process on a way the lock does not refuse (wp_publish_post() by the cron, terms on the classic way, SQL) between the check and the write can be lost without the read back seeing it."
-msgstr "Crea una ejecución que escribe estos objetos del sitio de staging en este sitio, uno por llamada (action=next), cada uno bajo el bloqueo de AlphaBridge con una copia de seguridad y un registro, y vuelto a leer frente a su objetivo; un objeto nuevo se queda en la vuelta atrás (un resto); los pares reciben bases nuevas. No se borra nada. La vuelta atrás es wp_site_revert, par por par, condicionada byte a byte. Un cambio de otro usuario o proceso por una vía que el bloqueo no rechaza (wp_publish_post() del cron, términos por la vía clásica, SQL) entre la comprobación y la escritura puede perderse sin que la relectura lo detecte."
+msgid "Makes a run that writes these objects of the staging site onto this site, one per call (action=next; steps of language, font and upload files several in one call), each under the lock of AlphaBridge with a backup and a journal, read back against its target; a new object stays on the way back (a rest); the pairs take new bases. Nothing is deleted. The way back is wp_site_revert, pair by pair, byte for byte conditional. A change of another user or process on a way the lock does not refuse (wp_publish_post() by the cron, terms on the classic way, SQL) between the check and the write can be lost without the read back seeing it."
+msgstr "Crea una ejecución que escribe estos objetos del sitio de staging en este sitio, uno por llamada (action=next; pasos de archivos de idioma, de fuentes y de subidas, varios en una llamada), cada uno bajo el bloqueo de AlphaBridge con una copia de seguridad y un registro, y vuelto a leer frente a su objetivo; un objeto nuevo se queda en la vuelta atrás (un resto); los pares reciben bases nuevas. No se borra nada. La vuelta atrás es wp_site_revert, par por par, condicionada byte a byte. Un cambio de otro usuario o proceso por una vía que el bloqueo no rechaza (wp_publish_post() del cron, términos por la vía clásica, SQL) entre la comprobación y la escritura puede perderse sin que la relectura lo detecte."
 
 msgid "A new object the run made is not removed: it stays as a rest, its pair residual; remove it by hand in wp-admin where it should go."
 msgstr "Un objeto nuevo que creó la ejecución no se elimina: se queda como resto, y su par como residual; elimínalo a mano en wp-admin donde corresponda."
@@ -9091,11 +9097,11 @@ msgstr "Un objeto que se desvió dentro de su paso (un hook de este sitio cambi�
 msgid "A backed-up scheduled post whose date has passed is not put back (WordPress would publish it); it is named as «not put back, check needed»: set its date anew in wp-admin."
 msgstr "Una entrada programada con copia de seguridad cuya fecha ya ha pasado no se restaura (WordPress la publicaría); se indica como «no restaurada, revisión necesaria»: vuelve a fijar su fecha en wp-admin."
 
-msgid "Leads this run to reverting and takes its own parts back, one pair per call (action=next), under the lock; then it is closed as reverted, or with findings where rests or unclear parts remain."
-msgstr "Lleva esta ejecución a la reversión y revierte sus propias partes, un par por llamada (action=next), bajo el bloqueo; después se cierra como revertida, o con incidencias donde quedan restos o partes inciertas."
+msgid "Leads this run to reverting and takes its own parts back, one pair per call (action=next; pairs of language, font and upload files several in one call, each a step of its own), under the lock; then it is closed as reverted, or with findings where rests or unclear parts remain."
+msgstr "Lleva esta ejecución a la reversión y revierte sus propias partes, un par por llamada (action=next; pares de archivos de idioma, de fuentes y de subidas, varios en una llamada, cada uno como un paso propio), bajo el bloqueo; después se cierra como revertida, o con incidencias donde quedan restos o partes inciertas."
 
-msgid "Makes a run of the way back for these pairs of the closed run and takes their parts back, one pair per call (action=next), under the lock; then it is closed as reverted, or with findings where rests or unclear parts remain."
-msgstr "Crea una ejecución de vuelta atrás para estos pares de la ejecución cerrada y revierte sus partes, un par por llamada (action=next), bajo el bloqueo; después se cierra como revertida, o con incidencias donde quedan restos o partes inciertas."
+msgid "Makes a run of the way back for these pairs of the closed run and takes their parts back, one pair per call (action=next; pairs of language, font and upload files several in one call, each a step of its own), under the lock; then it is closed as reverted, or with findings where rests or unclear parts remain."
+msgstr "Crea una ejecución de vuelta atrás para estos pares de la ejecución cerrada y revierte sus partes, un par por llamada (action=next; pares de archivos de idioma, de fuentes y de subidas, varios en una llamada, cada uno como un paso propio), bajo el bloqueo; después se cierra como revertida, o con incidencias donde quedan restos o partes inciertas."
 
 msgid "A Customizer changeset runs its settings when it is published, as stored users or with the capability exist; it needs a schema of its own."
 msgstr "Un conjunto de cambios del Personalizador aplica sus ajustes al publicarse, según los usuarios guardados o con la capacidad que existan entonces; necesita un esquema propio."

@@ -172,6 +172,15 @@ class AB_MCP_Sync_Post_Writer {
 	/** The rules a value before is composed by (value_rules); a value of other rules is not shown. */
 	const VALUE_RULES = 2;
 
+	/**
+	 * The refusals of this request (refusal()): the sentence the answer
+	 * shows => the sentence a step stores, with the stage of its lock, as
+	 * results stored it before (stored(); Codex on Z8b F3).
+	 *
+	 * @var array<string,string>
+	 */
+	private static $stored = array();
+
 	/** Characters one value is shown with at most in value_before (before_value()). */
 	const VALUE_CHARS = 80;
 
@@ -3149,15 +3158,29 @@ class AB_MCP_Sync_Post_Writer {
 	 * @return WP_Error
 	 */
 	private static function refusal( array $lock, $detail ) {
-		return new WP_Error(
-			'ab_mcp_sync_locked',
-			// The stage of the lock stays in the data and is no word of the
-			// sentence (the steering 14.12. 07:56); a result a step stored
-			// with the sentence before keeps its words.
-			/* translators: 1: the key of the lock (post:…), 2: its reason, a whole sentence in the language of the site, 3: what was found, a whole sentence in the language of the site (The option blogname is not on this site.). */
-			sprintf( __( 'Not written (%1$s): %2$s %3$s Use the editor in wp-admin to take this object over by hand, or leave it out of the plan.', 'alphabridge-mcp' ), $lock['key'], AB_MCP_Sync_Said::text( $lock['reason'] ), (string) $detail ),
-			array( 'lock' => $lock + array( 'at' => (string) $detail ) )
-		);
+		$reason = AB_MCP_Sync_Said::text( $lock['reason'] );
+		// The stage of the lock stays in the data and is no word of the
+		// sentence the answer shows (the steering 14.12. 07:56); what a step
+		// stores keeps the words results stored before, with the stage
+		// (stored(); Codex on Z8b F3).
+		/* translators: 1: the key of the lock (post:…), 2: its reason, a whole sentence in the language of the site, 3: what was found, a whole sentence in the language of the site (The option blogname is not on this site.). */
+		$shown = sprintf( __( 'Not written (%1$s): %2$s %3$s Use the editor in wp-admin to take this object over by hand, or leave it out of the plan.', 'alphabridge-mcp' ), $lock['key'], $reason, (string) $detail );
+		/* translators: 1: the key of the lock (post:…), 2: the stage that brings it (Z8d, …), 3: its reason, a whole sentence in the language of the site, 4: what was found, a whole sentence in the language of the site (The option blogname is not on this site.). */
+		self::$stored[ $shown ] = sprintf( __( 'Not written (%1$s, from %2$s): %3$s %4$s Use the editor in wp-admin to take this object over by hand, or leave it out of the plan.', 'alphabridge-mcp' ), $lock['key'], $lock['stage'], $reason, (string) $detail );
+		return new WP_Error( 'ab_mcp_sync_locked', $shown, array( 'lock' => $lock + array( 'at' => (string) $detail ) ) );
+	}
+
+	/**
+	 * The words a step stores for a text (the engine: a finding of the
+	 * check, the message of a failed step): each refusal of this request in
+	 * it as results stored it before, with the stage of its lock (Codex on
+	 * Z8b F3); the answer shows the text without (refusal()).
+	 *
+	 * @param string $text The text as the answer shows it.
+	 * @return string
+	 */
+	public static function stored( $text ) {
+		return array() === self::$stored ? (string) $text : strtr( (string) $text, self::$stored );
 	}
 
 	/**
