@@ -11147,3 +11147,7 @@ msgstr "Nicht geschrieben (media:no_backup): Die alte Version der Datei %1$s lie
 
 msgid "Files of the uploads changed in this run: the page caches of the whole site are emptied where a caching plugin is known. Browsers and a CDN show the earlier version of a file until their copy expires: reload the page, and empty the cache of the CDN at the host."
 msgstr "Dateien der Uploads haben sich in diesem Lauf geändert: Die Seiten-Caches der ganzen Website sind geleert, wo ein Caching-Plugin bekannt ist. Browser und ein CDN zeigen die frühere Version einer Datei, bis ihre Kopie verfällt: die Seite neu laden und den Cache des CDN beim Hoster leeren."
+
+#, php-format
+msgid "This page shows steps %1$d to %2$d of %3$d. For the next page, make the same call with steps_from=%4$d and without confirm_token; the token of every page releases the same whole plan."
+msgstr "Diese Seite zeigt die Schritte %1$d bis %2$d von %3$d. Für die nächste Seite denselben Aufruf mit steps_from=%4$d und ohne confirm_token machen; das Token jeder Seite gibt denselben ganzen Plan frei."

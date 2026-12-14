@@ -181,7 +181,8 @@ final class AB_MCP_Sync_Push {
 	}
 
 	/**
-	 * The preview of plan: the steps, what is locked, the means.
+	 * The preview of plan: the page of the steps steps_from names (shown()),
+	 * what is locked, the means.
 	 *
 	 * @param array $a Arguments.
 	 * @return array|WP_Error
@@ -191,7 +192,7 @@ final class AB_MCP_Sync_Push {
 		if ( is_wp_error( $plan ) ) {
 			return $plan;
 		}
-		return self::shown( $plan );
+		return self::shown( $plan, $a );
 	}
 
 	/* ---------------------------------------------------------- the tool */
@@ -1616,62 +1617,34 @@ final class AB_MCP_Sync_Push {
 	/* ------------------------------------------------------------ shown */
 
 	/**
-	 * The preview of a plan.
+	 * The preview of a plan: the page of its steps the arguments name
+	 * (steps_from, Z8b limit 8), with the number of the steps and of the
+	 * replaced files of this site it does not show and the call of the next
+	 * page. The token is the same for every page: state() does not read
+	 * steps_from, so the token of any page releases the whole plan.
 	 *
 	 * @param array $plan plan().
+	 * @param array $a    Arguments (steps_from).
 	 * @return array
 	 */
-	public static function shown( array $plan ) {
-		$steps = array();
-		$seq   = 0;
-		foreach ( $plan['steps'] as $step ) {
-			++$seq;
-			$shown = array(
-				'seq'     => $seq,
-				'op'      => $step['op'],
-				'phase'   => $step['phase'],
-				'depends' => $step['depends'],
-			);
-			$unit = self::code_plan( 'step', array( $plan, $seq ) );
-			if ( null !== $unit ) {
-				$shown['unit'] = $unit;
-			}
-			foreach ( $plan['objects'] as $item ) {
-				if ( (int) $item['seq'] === $seq ) {
-					$shown['object'] = array(
-						'entry'       => (int) $item['n'],
-						'kind'        => $item['kind'],
-						'subtype'     => $item['subtype'],
-						'op'          => $item['op'],
-						'staging_ref' => $item['staging_ref'],
-						'live_ref'    => $item['live_ref'],
-						'pair_id'     => $item['pair_id'],
-						'as_draft'    => (bool) $item['as_draft'],
-						'choice'      => $item['choice'],
-					);
-					if ( ! empty( $item['replaces'] ) ) {
-						// The files of this site the replacer of media files replaces, their old versions backed up first (Z8b branch 9).
-						$shown['object']['replaces'] = $item['replaces'];
-					}
-				}
-			}
-			if ( count( $steps ) < self::NAMED ) {
-				$steps[] = $shown;
-			}
-		}
-		$out = array(
-			'report_id'   => $plan['report_id'],
-			'report_hash' => $plan['report_hash'],
-			'objects'     => count( $plan['objects'] ),
-			'steps'       => $steps,
-			'steps_total' => count( $plan['steps'] ),
-			'locked'      => $plan['locked'],
-			'not_written' => $plan['skipped'],
-			'resources'   => $plan['resources'],
+	public static function shown( array $plan, array $a = array() ) {
+		$page = self::page( $plan, $a );
+		$out  = array(
+			'report_id'          => $plan['report_id'],
+			'report_hash'        => $plan['report_hash'],
+			'objects'            => count( $plan['objects'] ),
+			'steps'              => $page['steps'],
+			'steps_total'        => count( $plan['steps'] ),
+			'steps_from'         => $page['from'],
+			'steps_not_shown'    => count( $plan['steps'] ) - count( $page['steps'] ),
+			'replaces_not_shown' => $page['replaces_not_shown'],
+			'locked'             => $plan['locked'],
+			'not_written'        => $plan['skipped'],
+			'resources'          => $plan['resources'],
 			// The person sees the preview (AB_MCP_Confirm_Token): its words in
 			// the language of the site (Codex round 2 of branch 13, B1).
-			'environment' => $plan['environment'] ? _x( 'compared', 'the environment of the report, in the preview of a takeover', 'alphabridge-mcp' ) : __( 'not compared: the report was made without the packages of the environment; the run writes objects only, which this does not hold back', 'alphabridge-mcp' ),
-			'effect'      => __( 'Makes a run that writes these objects of the staging site onto this site, one per call (action=next), each under the lock of AlphaBridge with a backup and a journal, read back against its target; a new object stays on the way back (a rest); the pairs take new bases. Nothing is deleted. The way back is wp_site_revert, pair by pair, byte for byte conditional. A change of another user or process on a way the lock does not refuse (wp_publish_post() by the cron, terms on the classic way, SQL) between the check and the write can be lost without the read back seeing it.', 'alphabridge-mcp' ),
+			'environment'        => $plan['environment'] ? _x( 'compared', 'the environment of the report, in the preview of a takeover', 'alphabridge-mcp' ) : __( 'not compared: the report was made without the packages of the environment; the run writes objects only, which this does not hold back', 'alphabridge-mcp' ),
+			'effect'             => __( 'Makes a run that writes these objects of the staging site onto this site, one per call (action=next), each under the lock of AlphaBridge with a backup and a journal, read back against its target; a new object stays on the way back (a rest); the pairs take new bases. Nothing is deleted. The way back is wp_site_revert, pair by pair, byte for byte conditional. A change of another user or process on a way the lock does not refuse (wp_publish_post() by the cron, terms on the classic way, SQL) between the check and the write can be lost without the read back seeing it.', 'alphabridge-mcp' ),
 		);
 		if ( isset( $plan['code'] ) ) {
 			// A run of the code (Z8b branch 5, Z42): per unit the operation,
@@ -1683,7 +1656,86 @@ final class AB_MCP_Sync_Push {
 		if ( isset( $plan['existing_run'] ) ) {
 			$out['existing_run'] = (int) $plan['existing_run'];
 		}
-		return $out;
+		return $out + $page['next'];
+	}
+
+	/**
+	 * The page of the steps of a plan a preview names (Z8b limit 8): at most
+	 * NAMED steps after steps_from (0 where it is no count of steps), the
+	 * files of this site that the steps outside the page replace (counted,
+	 * so a person sees how many the token releases unseen), and the call of
+	 * the next page where steps follow it.
+	 *
+	 * @param array $plan plan().
+	 * @param array $a    Arguments (steps_from).
+	 * @return array steps, from, replaces_not_shown, next (next_page or none).
+	 */
+	private static function page( array $plan, array $a ) {
+		$from  = isset( $a['steps_from'] ) && is_numeric( $a['steps_from'] ) ? max( 0, (int) $a['steps_from'] ) : 0;
+		$until = $from + self::NAMED;
+		$total = count( $plan['steps'] );
+		$page  = array(
+			'steps'              => array(),
+			'from'               => $from,
+			'replaces_not_shown' => 0,
+			'next'               => array(),
+		);
+		foreach ( array_slice( $plan['steps'], $from, self::NAMED ) as $at => $step ) {
+			$page['steps'][] = self::step_shown( $plan, $from + $at + 1, $step );
+		}
+		foreach ( $plan['objects'] as $item ) {
+			if ( (int) $item['seq'] <= $from || (int) $item['seq'] > $until ) {
+				$page['replaces_not_shown'] += count( (array) ( $item['replaces'] ?? array() ) );
+			}
+		}
+		if ( $until < $total ) {
+			/* translators: 1: the first step shown, 2: the last step shown, 3: the steps of the plan, 4: steps_from of the next page. */
+			$page['next'] = array( 'next_page' => sprintf( __( 'This page shows steps %1$d to %2$d of %3$d. For the next page, make the same call with steps_from=%4$d and without confirm_token; the token of every page releases the same whole plan.', 'alphabridge-mcp' ), $from + 1, $until, $total, $until ) );
+		}
+		return $page;
+	}
+
+	/**
+	 * One step of a plan as the preview names it: its operation, the unit
+	 * of a run of the code, the object it writes with the files of this
+	 * site it replaces.
+	 *
+	 * @param array $plan plan().
+	 * @param int   $seq  The number of the step.
+	 * @param array $step The step.
+	 * @return array
+	 */
+	private static function step_shown( array $plan, $seq, array $step ) {
+		$shown = array(
+			'seq'     => $seq,
+			'op'      => $step['op'],
+			'phase'   => $step['phase'],
+			'depends' => $step['depends'],
+		);
+		$unit = self::code_plan( 'step', array( $plan, $seq ) );
+		if ( null !== $unit ) {
+			$shown['unit'] = $unit;
+		}
+		foreach ( $plan['objects'] as $item ) {
+			if ( (int) $item['seq'] === $seq ) {
+				$shown['object'] = array(
+					'entry'       => (int) $item['n'],
+					'kind'        => $item['kind'],
+					'subtype'     => $item['subtype'],
+					'op'          => $item['op'],
+					'staging_ref' => $item['staging_ref'],
+					'live_ref'    => $item['live_ref'],
+					'pair_id'     => $item['pair_id'],
+					'as_draft'    => (bool) $item['as_draft'],
+					'choice'      => $item['choice'],
+				);
+				if ( ! empty( $item['replaces'] ) ) {
+					// The files of this site the replacer of media files replaces, their old versions backed up first (Z8b branch 9).
+					$shown['object']['replaces'] = $item['replaces'];
+				}
+			}
+		}
+		return $shown;
 	}
 
 	/**

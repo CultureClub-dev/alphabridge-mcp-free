@@ -300,7 +300,8 @@ final class ToolDescriptionsTest extends TestCase {
 	 * T11-P1-3 (Z8b branch 11, P1b). Prüft: all names attachments and the
 	 * files the replacer replaces, and that the token releases every step;
 	 * the number of steps the preview names is AB_MCP_Sync_Push::NAMED, the
-	 * token releases the whole plan, and a longer plan goes in parts.
+	 * token releases the whole plan, and the preview of a longer plan goes
+	 * in pages that count what they do not show (Z8b limit 8).
 	 * Sonst: the person releases with one token steps the preview did not
 	 * show.
 	 */
@@ -313,7 +314,9 @@ final class ToolDescriptionsTest extends TestCase {
 		self::assertStringContainsString( sprintf( 'beyond the %d the preview names', \AB_MCP_Sync_Push::NAMED ), $all );
 		self::assertStringContainsString( sprintf( 'The preview names at most %d steps', \AB_MCP_Sync_Push::NAMED ), $push );
 		self::assertStringContainsString( 'the token releases the whole plan, every step and every file it replaces, also those the preview does not name', $push );
-		self::assertStringContainsString( sprintf( 'a plan of more than %d steps goes in parts', \AB_MCP_Sync_Push::NAMED ), $push );
+		self::assertStringContainsString( sprintf( 'the preview of a plan of more than %d steps goes in pages', \AB_MCP_Sync_Push::NAMED ), $push );
+		self::assertStringContainsString( 'the token of every page releases the same whole plan', $push );
+		self::assertStringContainsString( 'steps_not_shown', $push );
 	}
 
 	public function testTheModerationEnumIsWhatTheHandlerAccepts(): void {

@@ -2420,6 +2420,72 @@ final class SyncRunTest extends TestCase {
 		self::assertStringContainsString( 'same report_id with the same packages', $refused->get_error_message() );
 	}
 
+	/**
+	 * Prüft: Z8b limit 8 (F4). The preview pages through a plan of 401
+	 * steps by the argument steps_from: from 0 it names steps 1 to 200, from
+	 * 200 steps 201 to 400, from 400 step 401; each page counts the steps it
+	 * does not show (steps_not_shown) and the files of this site that the
+	 * steps it does not show replace (replaces_not_shown), and names the
+	 * call of the next page where one follows (next_page). An argument that
+	 * is no count of steps shows the first page.
+	 * Sonst: a person sees only the first 200 steps of a large run, and the
+	 * token releases steps and replaced files that no page showed, without
+	 * a number of them.
+	 */
+	public function testZ8bLimit8ThePreviewPagesThroughAPlanAndCountsWhatItDoesNotShow(): void {
+		$plan  = array(
+			'report_id'   => 'r1',
+			'report_hash' => 'h1',
+			'steps'       => array(),
+			'objects'     => array(),
+			'locked'      => array(),
+			'skipped'     => array(),
+			'resources'   => array(),
+			'environment' => true,
+		);
+		$files = array( 100 => 1, 200 => 2, 300 => 3, 400 => 4, 401 => 5 );
+		for ( $seq = 1; $seq <= 401; ++$seq ) {
+			$plan['steps'][]   = array( 'op' => 'write', 'phase' => 'objects', 'depends' => array() );
+			$plan['objects'][] = array(
+				'seq'         => $seq,
+				'n'           => $seq,
+				'kind'        => 'post',
+				'subtype'     => 'attachment',
+				'op'          => 'update',
+				'staging_ref' => (string) $seq,
+				'live_ref'    => (string) $seq,
+				'pair_id'     => 'p' . $seq,
+				'as_draft'    => false,
+				'choice'      => null,
+				'replaces'    => isset( $files[ $seq ] ) ? array_fill( 0, $files[ $seq ], '2024/05/f' . $seq . '.jpg' ) : array(),
+			);
+		}
+		$pages = array(
+			0   => array( 1, 200, 12, 'steps_from=200' ),
+			200 => array( 201, 400, 8, 'steps_from=400' ),
+			400 => array( 401, 401, 10, null ),
+		);
+		foreach ( $pages as $from => $want ) {
+			$page = AB_MCP_Sync_Push::shown( $plan, array( 'steps_from' => $from ) );
+			self::assertSame( range( $want[0], $want[1] ), array_column( $page['steps'], 'seq' ), 'page from ' . $from );
+			self::assertSame( 401, $page['steps_total'] );
+			self::assertSame( $from, $page['steps_from'] ?? null );
+			self::assertSame( 401 - count( $page['steps'] ), $page['steps_not_shown'] ?? null, 'page from ' . $from );
+			self::assertSame( $want[2], $page['replaces_not_shown'] ?? null, 'page from ' . $from );
+			if ( null === $want[3] ) {
+				self::assertArrayNotHasKey( 'next_page', $page, 'The last page names no next one.' );
+			} else {
+				self::assertStringContainsString( $want[3], $page['next_page'] ?? '', 'page from ' . $from );
+				self::assertStringContainsString( 'the token of every page releases the same whole plan', $page['next_page'] ?? '' );
+			}
+		}
+		foreach ( array( array(), array( 'steps_from' => -5 ), array( 'steps_from' => 'x' ) ) as $a ) {
+			self::assertSame( range( 1, 200 ), array_column( AB_MCP_Sync_Push::shown( $plan, $a )['steps'], 'seq' ), (string) json_encode( $a ) );
+		}
+		$push = self::def( 'wp_site_push' )['inputSchema']['properties'];
+		self::assertSame( 'integer', $push['steps_from']['type'] ?? null );
+	}
+
 	/* ------------------------------------------------------- the plan */
 
 	private static function verdict( array $entry, ?string $choice = null, bool $draft = false, bool $all = false ) {
