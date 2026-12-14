@@ -467,9 +467,16 @@ GM-9-14) und `GRENZEN-DATEIEN.md` (GD-8-16) mitgewandert; die Nummern
 bleiben. Das Aufräumen eigener Dateien (GM-9-8 bis GM-9-13) bleibt in Pro.
 
 ### GM-9-1 CDN und Browser zeigen das alte Bild, bis ihr Cache verfällt (E15)
-- **Was und wann:** Nach dem Ersetzen liegt unter demselben Pfad die neue Datei; ein CDN, ein Seiten-Cache oder der
-  Browser liefert die alte, bis sein Eintrag verfällt. Ebenso nach dem Rückweg.
-- **Handweg:** den Cache des CDN und der Seite leeren (`wp_clear_cache`), im Browser neu laden.
+- **Was und wann:** Nach dem Ersetzen liegt unter demselben Pfad die neue Datei; ein CDN oder der Browser liefert
+  die alte, bis sein Eintrag verfällt. Ebenso nach dem Rückweg. Die Seiten-Caches der ganzen Site leert AlphaBridge
+  selbst, wo ein Cache-Plugin bekannt ist (`AB_MCP_Page_Cache::purge_site()`): einmal am Ende von Phase 7
+  (`AB_MCP_Sync_Engine::run_post()`), wenn ein Schritt des Laufs Dateien ersetzt hat oder ersetzte, und einmal am Ende
+  des Rückwegs (`close_revert()`), wenn ein Schritt des Rückwegs Dateien zurückgelegt hat (Journal `back` oder
+  `backing`); nie je Schritt (Entscheid der Steuerung 13.12.2026 21:50). Die Meldung von Phase 7 und die Schlussnotiz
+  des Rückwegs sagen es und nennen Browser und CDN. Ein Seiten-Cache, den AlphaBridge nicht kennt (ein Cache des
+  Hosts ohne Hook), bleibt alt.
+- **Handweg:** im Browser neu laden, den Cache des CDN beim Host leeren; einen unbekannten Seiten-Cache von Hand leeren
+  oder über den Filter `ab_mcp_pro_page_cache_purgers` anhängen.
 
 ### GM-9-2 Alte Vorschaubilder, die die neue Liste nicht nennt, bleiben liegen
 - **Was und wann:** Nennt die Dateiliste des Anhangs nach dem Ersetzen eine Grösse nicht mehr, bleibt deren alte

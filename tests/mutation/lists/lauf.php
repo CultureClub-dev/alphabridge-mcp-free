@@ -89,7 +89,8 @@
  * there and run it again.
  *
  * Held by the unit suite (SyncRunTest) and, for what two WordPress sites
- * show, by the integration suite (SyncRunTest, SyncCodeRunTest; the sites
+ * show, by the integration suite (SyncRunTest, SyncCodeRunTest, SyncMediaReplaceTest
+ * for the page caches after files changed; the sites
  * running, AB_IT_ROOT set). Of the guards against a database that refuses
  * a read or a write (db_error()), listed are, where a test makes it refuse
  * a command through the filter query: the reading of the step or of the
@@ -1986,6 +1987,33 @@ return array(
 		'replace' => "\t\t\$count  = count( \$ids );\n\t\tfor ( \$i = 0; \$i < \$count; \$i++ ) {",
 		'run'     => $it( 'SyncRunTest', 'testTheCachesOfPhaseSevenAreEmptiedInPartsWithinTheWorkOfEachCallEachObjectOnce' ),
 		'expect'  => '/testTheCachesOfPhaseSevenAreEmptiedInPartsWithinTheWorkOfEachCallEachObjectOnce/',
+	),
+	array(
+		'id'      => 'lauf/engine-post-files-purge',
+		'clause'  => 'run_post(): the page caches of the whole site emptied once at the end of phase 7 where a step replaced files, said with browsers and the CDN (GM-9-1)',
+		'file'    => $en,
+		'search'  => "\t\t\$result['message'] .= self::files_purged( self::replaced_in( \$steps ) );",
+		'replace' => "/* removed */",
+		'run'     => $it( 'SyncMediaReplaceTest', 'testARunThatReplacesFilesEmptiesThePageCachesOfTheSiteOnceAndNamesBrowsersAndTheCdn' ),
+		'expect'  => '/testARunThatReplacesFilesEmptiesThePageCachesOfTheSiteOnceAndNamesBrowsersAndTheCdn/',
+	),
+	array(
+		'id'      => 'lauf/engine-replaced-in-files',
+		'clause'  => 'replaced_in(): only a step whose journal names files replaced or replacing empties the whole site (GM-9-1)',
+		'file'    => $en,
+		'search'  => "\t\t\tif ( null !== \$w && method_exists( \$w, 'replaced' ) && array() !== \$w::replaced( \$journal ) ) {",
+		'replace' => "\t\t\tif ( null !== \$w ) {",
+		'run'     => $it( 'SyncMediaReplaceTest', 'testARunThatReplacesNoFileLeavesThePageCachesOfTheSite' ),
+		'expect'  => '/testARunThatReplacesNoFileLeavesThePageCachesOfTheSite/',
+	),
+	array(
+		'id'      => 'lauf/engine-close-revert-files-purge',
+		'clause'  => 'close_revert(): the page caches of the whole site emptied once at the end of a way back that put files back (GM-9-1)',
+		'file'    => $en,
+		'search'  => "\t\tself::files_purged( self::back_in( \$steps ) );",
+		'replace' => "/* removed */",
+		'run'     => $it( 'SyncMediaReplaceTest', 'testAWayBackThatPutsFilesBackEmptiesThePageCachesOnceAtItsEnd' ),
+		'expect'  => '/testAWayBackThatPutsFilesBackEmptiesThePageCachesOnceAtItsEnd/',
 	),
 	array(
 		'id'      => 'lauf/writer-meta-spelling-lock',
