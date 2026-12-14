@@ -815,7 +815,8 @@ final class AB_MCP_Sync_Media {
 	 * posts (content, excerpt, filtered content, title and guid; Codex on
 	 * F5, 6), the meta of posts (except
 	 * the keys of the file list of the attachments $except, which name
-	 * their own sizes) and the options, one query per table for every name
+	 * their own sizes), the options and the descriptions and meta of the
+	 * terms (GitHub-Codex on free#179), one query per table for every name
 	 * at once, the name being the last segment of its path, as the
 	 * prefilter of named_by() takes it (so also in a path written with \/,
 	 * in a URL or in JSON), in the collation of the table. A name of other
@@ -847,6 +848,11 @@ final class AB_MCP_Sync_Media {
 			$wpdb->postmeta => array( array( 'meta_value' ), "NOT ( post_id IN ( {$own} ) AND meta_key IN ( {$keys} ) )" ),
 			$wpdb->options  => array( array( 'option_value' ), '1 = 1' ),
 		);
+		// The descriptions and the meta of the terms as well: a term is no part
+		// of a takeover, so no line of a plan names what it shows (GitHub-Codex
+		// on free#179).
+		$where[ $wpdb->term_taxonomy ] = array( array( 'description' ), '1 = 1' );
+		$where[ $wpdb->termmeta ]      = array( array( 'meta_value' ), '1 = 1' );
 		$parts = array_chunk( $names, self::ROWS_PART, true );
 		foreach ( $parts as $at => $part ) {
 			$hit = self::named_in_part( $part, $where, $until );

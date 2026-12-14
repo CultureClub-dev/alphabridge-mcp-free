@@ -1186,6 +1186,15 @@ return array(
 		'expect'  => '/testAnOldSizeAPostOrAMetaValueNamesStaysAndIsNamed/',
 	),
 	array(
+		'id'      => 'medien/l9-rows-terms',
+		'clause'  => 'named_in_rows(): the descriptions and the meta of the terms name an old size as well (limit 9, GitHub-Codex on free#179)',
+		'file'    => $me,
+		'search'  => "\t\t\$where[ \$wpdb->term_taxonomy ] = array( array( 'description' ), '1 = 1' );\n\t\t\$where[ \$wpdb->termmeta ]      = array( array( 'meta_value' ), '1 = 1' );",
+		'replace' => "/* removed */",
+		'run'     => $it( 'SyncMediaReplaceTest', 'testAnOldSizeAPostOrAMetaValueNamesStaysAndIsNamed' ),
+		'expect'  => '/testAnOldSizeAPostOrAMetaValueNamesStaysAndIsNamed/',
+	),
+	array(
 		'id'      => 'medien/l9-retire-bytes-last',
 		'clause'  => 'retire(): the bytes of an old size against was after the rights, right before unlink() (limit 9, Codex on F5, 3)',
 		'file'    => $mr,

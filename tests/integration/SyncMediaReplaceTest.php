@@ -1085,6 +1085,15 @@ final class SyncMediaReplaceTest extends TestCase {
 				'guid'         => 'guid' === $how ? 'https://example.test/wp-content/uploads/' . $medium : '',
 			)
 		);
+		if ( 'term' === $how || 'termmeta' === $how ) {
+			// GitHub-Codex on free#179: a term that is no part of the takeover
+			// names the old size in its description or in its meta.
+			$term = wp_insert_term( 'ab-it-bild-' . $how, 'category', array( 'description' => 'term' === $how ? 'Bild: https://example.test/wp-content/uploads/' . $medium : '' ) );
+			self::assertIsArray( $term );
+			if ( 'termmeta' === $how ) {
+				update_term_meta( (int) $term['term_id'], 'ab_it_bild', 'https://example.test/wp-content/uploads/' . $medium );
+			}
+		}
 		if ( 'elementor' === $how ) {
 			update_post_meta( $post, '_elementor_data', wp_slash( (string) wp_json_encode( array( array( 'url' => 'https://example.test/wp-content/uploads/' . $medium ) ) ) ) );
 			self::assertStringContainsString( '2026\/10\/logo-300x225.jpg', (string) get_post_meta( $post, '_elementor_data', true ) );
@@ -1095,6 +1104,9 @@ final class SyncMediaReplaceTest extends TestCase {
 		$run = self::begun( $args );
 		self::assertSame( 'closed_done', self::finish( (int) $run['run_id'] )['state'] );
 		self::assertSame( $old[ $medium ], self::uploads_of( 'a' )[ $medium ] ?? null, 'B stays where it is.' );
+		if ( isset( $term ) ) {
+			wp_delete_term( (int) $term['term_id'], 'category' );
+		}
 	}
 
 	public static function namedCases(): array {
@@ -1103,6 +1115,8 @@ final class SyncMediaReplaceTest extends TestCase {
 			'_elementor_data' => array( 'elementor' ),
 			'a title'         => array( 'title' ),
 			'a guid'          => array( 'guid' ),
+			'a term'          => array( 'term' ),
+			'a term meta'     => array( 'termmeta' ),
 		);
 	}
 
@@ -1242,7 +1256,7 @@ final class SyncMediaReplaceTest extends TestCase {
 					return $query;
 				}
 				$searches->append( 1 );
-				return count( $searches ) > 3 ? 'SELECT 1 FROM DUAL WHERE 1 = 0' : $query;
+				return count( $searches ) > 5 ? 'SELECT 1 FROM DUAL WHERE 1 = 0' : $query;
 			}
 		);
 		$object = self::shown_object( $args );
@@ -1256,7 +1270,7 @@ final class SyncMediaReplaceTest extends TestCase {
 	 * läuft im bestätigten Aufruf einmal (im Zustand des Tors, eine Abfrage
 	 * je Tabelle), call() nimmt dessen Plan, und der Lauf beginnt.
 	 * Sonst: jede Bestätigung sucht zweimal, auf einem grossen Host doppelt
-	 * so lang (rot: 6 Abfragen).
+	 * so lang (rot: 10 Abfragen).
 	 */
 	public function testAConfirmationSearchesTheRowsForTheOldSizesOnce(): void {
 		list( , , $args ) = self::sizes_dropped( false );
@@ -1275,7 +1289,7 @@ final class SyncMediaReplaceTest extends TestCase {
 		$run = self::gated( 'wp_site_push', $args + array( 'confirm_token' => $preview['confirm_token'] ) );
 		self::assertIsArray( $run, is_wp_error( $run ) ? $run->get_error_message() : '' );
 		self::assertSame( 'open', $run['state'] );
-		self::assertCount( 3, $searches, 'One search in the confirmed call, one query per table.' );
+		self::assertCount( 5, $searches, 'One search in the confirmed call, one query per table (five, with the terms).' );
 	}
 
 	/* ------------------------------ GM-9-1: the page caches of the site */

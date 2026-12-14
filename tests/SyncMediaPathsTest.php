@@ -551,10 +551,12 @@ final class SyncMediaPathsTest extends TestCase {
 	 */
 	public function testTheSearchOfTheOldSizesGoesInPartsAndWhatItsTimeDoesNotReachStays(): void {
 		$db     = new class() {
-			public $posts      = 'wp_posts';
-			public $postmeta   = 'wp_postmeta';
-			public $options    = 'wp_options';
-			public $last_error = '';
+			public $posts         = 'wp_posts';
+			public $postmeta      = 'wp_postmeta';
+			public $options       = 'wp_options';
+			public $term_taxonomy = 'wp_term_taxonomy';
+			public $termmeta      = 'wp_termmeta';
+			public $last_error    = '';
 			/** @var int[] The names of each query. */
 			public $asked = array();
 			public function esc_like( $text ) {
@@ -582,12 +584,12 @@ final class SyncMediaPathsTest extends TestCase {
 		AB_MCP_Sync_Media::$clock = static fn(): float => self::$at;
 		try {
 			$GLOBALS['wpdb'] = $db;
-			$named           = AB_MCP_Sync_Media::named_in_rows( $paths, array(), 4 );
+			$named           = AB_MCP_Sync_Media::named_in_rows( $paths, array(), 6 );
 		} finally {
 			$GLOBALS['wpdb']          = $before;
 			AB_MCP_Sync_Media::$clock = null;
 		}
-		self::assertSame( array( 20, 20, 20, 20 ), $db->asked, 'Parts of 20 names, one query per table; the time is over after the fourth.' );
+		self::assertSame( array( 20, 20, 20, 20, 20, 20 ), $db->asked, 'Parts of 20 names, one query per table (five); the time is over after the sixth.' );
 		self::assertSame( array_slice( $paths, 20 ), $named, 'The names of the first part not named; those of the second and third stay.' );
 	}
 
