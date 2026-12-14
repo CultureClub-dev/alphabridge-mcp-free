@@ -40,9 +40,10 @@
  * what is left out or holds it back with its place, target and case, and the
  * pair of each reference a pair names), the verdict of the plan in the mode
  * and the two lists of each step (out; bound, the pairs of the targets named
- * with their print and live number, bound in the state). The writers do not
- * read the lists yet (P2): until then a run in the mode is reached through
- * the test helper only.
+ * with their print and live number, bound in the state); after every lock of
+ * the plan the piece goes whole or its plan is refused (whole()). The
+ * writers do not read the lists yet (P2): until then a run in the mode is
+ * reached through the test helper only.
  *
  * @package AlphaBridge_MCP
  */
@@ -410,7 +411,7 @@ final class AB_MCP_Sync_Single {
 			return $lock( __( 'The report does not judge this entry as a piece of its own (an older version made it): make a new report (wp_site_diff) and plan again.', 'alphabridge-mcp' ) );
 		}
 		if ( 'choose' === $s['action'] ) {
-			return $lock( __( 'The object is changed on both sides (a conflict, or an unclear pair), and a run of one piece makes no choice: decide it with choices in a run of wp_site_push, or change one side so that it is no conflict, then make a new report (wp_site_diff).', 'alphabridge-mcp' ) );
+			return $lock( __( 'The object is changed on both sides (a conflict, or an unclear pair), and a run of one piece makes no choice: decide a conflict with choices in a run of wp_site_push, or change one side so that it is no conflict; an unclear pair a person confirms first (wp_site_pairs action=propose, then confirm). Then make a new report (wp_site_diff).', 'alphabridge-mcp' ) );
 		}
 		if ( ! in_array( $s['action'], array( 'create', 'take_over' ), true ) ) {
 			return null;
@@ -471,6 +472,40 @@ final class AB_MCP_Sync_Single {
 		}
 		/* translators: %s: each place that holds the piece back with its target and why, whole sentences in the language of the site. */
 		return sprintf( __( 'This piece does not go on its own. %s Resolve what each names, then make a new report (wp_site_diff) and plan the piece again.', 'alphabridge-mcp' ), implode( ' ', $told ) );
+	}
+
+	/**
+	 * The piece whole, after every lock of the plan (those after the verdict
+	 * of the piece as well: a path two images share, the order of the run):
+	 * the piece and each entry that goes with it have their step, else the
+	 * plan of the piece is refused whole, with the number and reason of each
+	 * entry missing (a run of one piece writes it with what goes with it, or
+	 * nothing). Then its targets bound (bind()).
+	 *
+	 * @param array[] $items  The items of the plan by entry number (changed in place).
+	 * @param array   $one    context().
+	 * @param array[] $locked The locks of the plan.
+	 * @return array|WP_Error bind().
+	 */
+	public static function whole( array &$items, array $one, array $locked ) {
+		$lock = array_column( $locked, null, 'n' );
+		$told = array();
+		foreach ( array_merge( array( $one['n'] ), array_values( array_intersect_key( $one['chosen'], $one['with'] ) ) ) as $n ) {
+			if ( ! isset( $items[ $n ] ) ) {
+				$l      = ( $lock[ $n ] ?? array() ) + array(
+					'kind'    => '',
+					'subtype' => '',
+					'reason'  => '',
+				);
+				/* translators: 1: entry number of the report, 2: kind of the object, as the tools name it, 3: its subtype (post type, taxonomy, …), 4: why the entry is locked, a whole sentence. */
+				$told[] = sprintf( __( 'Entry %1$d (%2$s %3$s): %4$s', 'alphabridge-mcp' ), $n, $l['kind'], $l['subtype'], $l['reason'] );
+			}
+		}
+		if ( array() !== $told ) {
+			/* translators: %s: each entry of the piece without a step, with its number, kind, subtype and why it is locked. */
+			return new WP_Error( 'ab_mcp_sync_push_piece', sprintf( __( 'A run of one piece writes the piece with what goes with it, or nothing, and this plan has no step for: %s Resolve what each names, then make a new report (wp_site_diff) and plan the piece again.', 'alphabridge-mcp' ), implode( ' ', $told ) ), array( 'locked' => $locked ) );
+		}
+		return self::bind( $items );
 	}
 
 	/**

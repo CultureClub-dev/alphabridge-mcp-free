@@ -11323,8 +11323,8 @@ msgstr "In einem Lauf eines einzelnen Stücks werden nur das Stück und was mit 
 msgid "The report does not judge this entry as a piece of its own (an older version made it): make a new report (wp_site_diff) and plan again."
 msgstr "Der Bericht beurteilt diesen Eintrag nicht als eigenes Stück (eine ältere Version hat ihn erstellt): einen neuen Bericht erstellen (wp_site_diff) und neu planen."
 
-msgid "The object is changed on both sides (a conflict, or an unclear pair), and a run of one piece makes no choice: decide it with choices in a run of wp_site_push, or change one side so that it is no conflict, then make a new report (wp_site_diff)."
-msgstr "Das Objekt ist auf beiden Seiten geändert (ein Konflikt oder ein unklares Paar), und ein Lauf eines einzelnen Stücks trifft keine Wahl: es mit choices in einem Lauf von wp_site_push entscheiden oder eine Seite so ändern, dass es kein Konflikt ist, dann einen neuen Bericht erstellen (wp_site_diff)."
+msgid "The object is changed on both sides (a conflict, or an unclear pair), and a run of one piece makes no choice: decide a conflict with choices in a run of wp_site_push, or change one side so that it is no conflict; an unclear pair a person confirms first (wp_site_pairs action=propose, then confirm). Then make a new report (wp_site_diff)."
+msgstr "Das Objekt ist auf beiden Seiten geändert (ein Konflikt oder ein unklares Paar), und ein Lauf eines einzelnen Stücks trifft keine Wahl: einen Konflikt mit choices in einem Lauf von wp_site_push entscheiden oder eine Seite so ändern, dass es kein Konflikt ist; ein unklares Paar bestätigt zuerst eine Person (wp_site_pairs action=propose, dann confirm). Dann einen neuen Bericht erstellen (wp_site_diff)."
 
 #, php-format
 msgid "The piece needs %s of the staging site, which go with it in its run: choose their entries of the report as well."
@@ -11337,6 +11337,10 @@ msgstr "%1$s, genannt bei %2$s: %3$s"
 #, php-format
 msgid "This piece does not go on its own. %s Resolve what each names, then make a new report (wp_site_diff) and plan the piece again."
 msgstr "Dieses Stück geht nicht für sich allein. %s Beheben, was jeder Punkt nennt, dann einen neuen Bericht erstellen (wp_site_diff) und das Stück neu planen."
+
+#, php-format
+msgid "A run of one piece writes the piece with what goes with it, or nothing, and this plan has no step for: %s Resolve what each names, then make a new report (wp_site_diff) and plan the piece again."
+msgstr "Ein Lauf eines einzelnen Stücks schreibt das Stück mit allem, was mit ihm geht, oder nichts, und dieser Plan hat keinen Schritt für: %s Beheben, was jeder Punkt nennt, dann einen neuen Bericht erstellen (wp_site_diff) und das Stück neu planen."
 
 #, php-format
 msgid "The pair %d of a target this piece names is gone or no longer active since the report, so the piece is not planned. Make a new report (wp_site_diff) and plan again."

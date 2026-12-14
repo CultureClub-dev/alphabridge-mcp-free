@@ -30,6 +30,11 @@
  *   with that reason, the report made in a process of its own in which
  *   nothing loaded the engine before; the mode as an argument of the tool
  *   is refused (state, preview, the confirmed call).
+ * - The piece whole (the round of Codex on T2-P1, 2 and 3): where a lock of
+ *   the plan leaves the piece or an entry that goes with it without its
+ *   step (two images of the piece naming one file; the piece waiting for its
+ *   parent page while its image would go), the plan of one piece is refused
+ *   whole, naming each entry missing with its number and reason.
  *
  * @package AlphaBridge_MCP
  */
@@ -286,6 +291,79 @@ final class SyncSinglePieceTest extends TestCase {
 		self::assertStringContainsString( 'changed on both sides', $locked[ (int) $entry['n'] ]['reason'] );
 		self::assertStringContainsString( 'wp_site_diff', $locked[ (int) $entry['n'] ]['reason'] );
 		self::assertSame( 'Bericht A', get_post( $on_a )->post_title );
+	}
+
+	/* ----------------------------------------------------- the piece whole */
+
+	/**
+	 * Prüft: a post whose two images in its contents name one file goes as a
+	 * piece in the report, with both images; the plan locks both after the
+	 * verdict of the piece (attachment:shared_path), so the plan of one
+	 * piece is refused whole, naming each image with its number and that
+	 * reason, and the way; the plan without the mode stays as before (the
+	 * post planned, both images locked).
+	 * Sonst: the post is written without its images, and its contents name
+	 * other objects or dead images on this site.
+	 */
+	public function testAPieceWhoseImagesAreLockedAfterItsVerdictIsRefusedWhole(): void {
+		self::pair();
+		self::paired( self::staged() );
+		$eins = self::upload_b( 'eins.jpg', 'image/jpeg', self::jpeg( 120, 90, array( 5, 5, 5 ) ), array(), null );
+		$zwei = self::upload_b( 'zwei.jpg', 'image/jpeg', self::jpeg( 120, 90, array( 6, 6, 6 ) ), array(), null );
+		// The second names the file of the first as its thumb: one path.
+		self::b( array( array( 'op' => 'update_meta', 'post' => $zwei, 'key' => '_wp_attachment_metadata', 'value' => array( 'file' => '2026/10/zwei.jpg', 'width' => 120, 'height' => 90, 'thumb' => 'eins.jpg', 'sizes' => array() ) ) ) );
+		$image = static fn( int $id, string $file ): string => '<!-- wp:image {"id":' . $id . '} -->' . "\n" . '<figure class="wp-block-image"><img src="' . AB_MCP_IT_Sites::url( 'b' ) . '/' . self::UPLOADS . '/2026/10/' . $file . '" alt="" class="wp-image-' . $id . '"/></figure>' . "\n" . '<!-- /wp:image -->';
+		self::on_b( self::args( 'post', 'doppelbild', $image( $eins, 'eins.jpg' ) . "\n\n" . $image( $zwei, 'zwei.jpg' ) ) );
+		$planned = self::planned( array( 'post:doppelbild', 'attachment:2026/10/eins.jpg', 'attachment:2026/10/zwei.jpg' ) );
+		$post    = self::entry( $planned['report']['all'], 'post:doppelbild' );
+		self::assertSame( 'goes', $post['single']['verdict'] ?? null, (string) json_encode( $post ) );
+		self::assertEqualsCanonicalizing( array( (string) $eins, (string) $zwei ), array_column( $post['single']['with'], 'ref' ) );
+		$images = array();
+		foreach ( array( 'eins', 'zwei' ) as $name ) {
+			$images[] = (int) self::entry( $planned['report']['all'], 'attachment:2026/10/' . $name . '.jpg' )['n'];
+		}
+		$plan = AB_MCP_Sync_Push::plan( $planned['args'], (int) $post['n'] );
+		self::assertInstanceOf( \WP_Error::class, $plan, 'The post without its images: ' . json_encode( $plan ) );
+		self::assertSame( 'ab_mcp_sync_push_piece', $plan->get_error_code(), $plan->get_error_message() );
+		foreach ( $images as $n ) {
+			self::assertMatchesRegularExpression( '/Entry ' . $n . ' \(attachment attachment\): [^()]*\(attachment:shared_path\)/', $plan->get_error_message() );
+		}
+		self::assertStringNotContainsString( 'Entry ' . $post['n'] . ' ', $plan->get_error_message(), 'The post itself is not locked.' );
+		self::assertStringContainsString( 'wp_site_diff', $plan->get_error_message() );
+		// Without the mode, as before: the post planned, both images locked.
+		$before = AB_MCP_Sync_Push::plan( $planned['args'] );
+		self::assertIsArray( $before, is_wp_error( $before ) ? $before->get_error_message() : '' );
+		self::assertSame( array( 'post' ), array_column( $before['objects'], 'kind' ) );
+		self::assertEqualsCanonicalizing( $images, array_column( $before['locked'], 'n' ) );
+	}
+
+	/**
+	 * Prüft: a new page that waits for its parent page (new on both sides,
+	 * case 7) with a new image in its contents that hangs under it: the plan
+	 * of one piece of the page and its image is refused whole, naming the
+	 * page with its number and why it waits, and the way; the image is not
+	 * planned alone.
+	 * Sonst: the image is written alone, and its reference to the page the
+	 * plan left out is in neither list of its step.
+	 */
+	public function testAPieceThatWaitsIsRefusedWholeAndItsImageIsNotPlannedAlone(): void {
+		self::pair();
+		self::paired( self::staged() );
+		$twin_b = self::on_b( self::args( 'page', 'eltern-zwilling', 'B' ) );
+		self::on_a( self::args( 'page', 'eltern-zwilling', 'A' ) );
+		$bild   = self::upload_b( 'kindbild.jpg', 'image/jpeg', self::jpeg( 120, 90, array( 7, 7, 7 ) ), array(), null );
+		$page = self::on_b( self::args( 'page', 'kind-seite', '<!-- wp:image {"id":' . $bild . '} -->' . "\n" . '<figure class="wp-block-image"><img src="' . AB_MCP_IT_Sites::url( 'b' ) . '/' . self::UPLOADS . '/2026/10/kindbild.jpg" alt="" class="wp-image-' . $bild . '"/></figure>' . "\n" . '<!-- /wp:image -->', array( 'post_parent' => $twin_b ) ) );
+		self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => $bild, 'post_parent' => $page ) ) ) );
+		$planned = self::planned( array( 'post:kind-seite', 'attachment:2026/10/kindbild.jpg' ) );
+		$entry   = self::entry( $planned['report']['all'], 'post:kind-seite' );
+		self::assertSame( array( 'waits', 'create' ), array( $entry['single']['verdict'] ?? null, $entry['single']['action'] ?? null ), (string) json_encode( $entry ) );
+		self::assertSame( array( array( 'kind' => 'attachment', 'ref' => (string) $bild ) ), $entry['single']['with'] );
+		$plan = AB_MCP_Sync_Push::plan( $planned['args'], (int) $entry['n'] );
+		self::assertInstanceOf( \WP_Error::class, $plan, 'The image alone: ' . json_encode( $plan ) );
+		self::assertSame( 'ab_mcp_sync_push_piece', $plan->get_error_code(), $plan->get_error_message() );
+		self::assertStringContainsString( 'Entry ' . $entry['n'] . ' (post page): This piece does not go on its own.', $plan->get_error_message() );
+		self::assertStringContainsString( 'pair them first (wp_site_pairs)', $plan->get_error_message() );
+		self::assertNull( get_page_by_path( 'kind-seite', OBJECT, 'page' ), 'Nothing written.' );
 	}
 
 	/* -------------------------------------------------------------- T2-7 */

@@ -599,10 +599,6 @@ final class AB_MCP_Sync_Push {
 		if ( is_wp_error( $pairs ) ) {
 			return $pairs;
 		}
-		$bound = null === $one ? array() : AB_MCP_Sync_Single::bind( $items );
-		if ( is_wp_error( $bound ) ) {
-			return $bound;
-		}
 		// The depth of each term in the tree the run leaves, for the order.
 		$depths = self::term_depths(
 			$items,
@@ -629,6 +625,10 @@ final class AB_MCP_Sync_Push {
 			// exchange of positions of menus: Codex round 1 of branch 11, B2).
 			/* translators: %s: the first locked entries, each with its number, kind, subtype and why it is locked. */
 			return new WP_Error( 'ab_mcp_sync_push_nothing', sprintf( __( 'Nothing of the selection is written: the order of the run locks every object chosen. %s Choose objects that do not refer to each other, or follow the way each lock names.', 'alphabridge-mcp' ), self::locked_list( $ordered['locked'] ) ), array( 'locked' => $locked ) );
+		}
+		$bound = null === $one ? array() : AB_MCP_Sync_Single::whole( $items, $one, $locked );
+		if ( is_wp_error( $bound ) ) {
+			return $bound;
 		}
 		// The steps.
 		$bytes = 0;
@@ -1190,7 +1190,12 @@ final class AB_MCP_Sync_Push {
 			/* translators: %d: entry number of the report. */
 			return $lock( sprintf( __( 'Entry %d is no conflict; a choice applies to conflicts only.', 'alphabridge-mcp' ), $n ) );
 		}
-		if ( in_array( $action, array( 'locked', 'waits' ), true ) ) {
+		// The kind as the registration of the writers has it (D4 of the seam):
+		// an entry of a kind no writer here writes keeps that lock and its
+		// stage where it waits as well (resolving the wait would not make it
+		// written); with a writer, the lock its rule plan_lock() gives.
+		$w = AB_MCP_Sync_Engine::writer( (string) $entry['kind'], (string) ( $entry['subtype'] ?? '' ) );
+		if ( 'locked' === $action || ( 'waits' === $action && null !== $w ) ) {
 			$locks = isset( $entry['locks'] ) && is_array( $entry['locks'] ) ? $entry['locks'] : array();
 			$first = array() !== $locks ? $locks[0] : null;
 			return $lock(
@@ -1206,16 +1211,13 @@ final class AB_MCP_Sync_Push {
 			// F6/F7, 1): beside all=true its number is no choice of its own.
 			return self::font_out( $entry, $named && ! $all, $lock );
 		}
-		if ( ! in_array( $action, array( 'take_over', 'create', 'choose' ), true ) ) {
+		if ( ! in_array( $action, array( 'take_over', 'create', 'choose', 'waits' ), true ) ) {
 			if ( $all ) {
 				return null;
 			}
 			/* translators: %s: the action of the entry, as the report names it (keep, …). */
 			return $lock( sprintf( __( 'The report says %s for this entry: a takeover writes nothing for it.', 'alphabridge-mcp' ), $action ) );
 		}
-		// The kind as the registration of the writers has it (D4 of the seam):
-		// without a writer locked; with one, the lock its rule plan_lock() gives.
-		$w = AB_MCP_Sync_Engine::writer( (string) $entry['kind'], (string) ( $entry['subtype'] ?? '' ) );
 		if ( null === $w ) {
 			/* translators: %s: kind of the object, as the tools name it. */
 			return $lock( sprintf( __( 'The kind %s is not written by a run of this version.', 'alphabridge-mcp' ), (string) $entry['kind'] ), 'Z8d' );

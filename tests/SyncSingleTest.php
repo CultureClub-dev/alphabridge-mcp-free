@@ -281,6 +281,7 @@ final class SyncSingleTest extends TestCase {
 			'11 a new term without a writer: left out'  => array( array( self::piece( array( self::ref( 'term', 7, 'term:category' ) ) ), self::term( '7' ) ), array(), array(), 'goes', 'no writer of this site writes its kind' ),
 			'11 the same in the contents: locked'       => array( array( self::piece( array( self::ref( 'term', 7, 'post_content:query' ) ) ), self::term( '7' ) ), array(), array(), 'locked', 'no writer of this site writes its kind' ),
 			'12 the rest of a takeover: waits'          => array( array( self::piece( array( self::ref( 'post', 47 ) ) ), self::page( '47', 'rest', 's0' ) ), array( self::page( '17', 'rest', 'l0' ) ), array( self::pair( 6, 'post', '17', '47', 'residual' ) ), 'waits', 'rest of a takeover taken back' ),
+			'12 the rest in the trash here: its way'    => array( array( self::piece( array( self::ref( 'post', 47 ) ) ), self::page( '47', 'rest', 's0' ) ), array( self::page( '17', 'rest__trashed', 'l0', array( 'post_status' => 'trash' ) ) ), array( self::pair( 6, 'post', '17', '47', 'residual' ) ), 'waits', 'discard the pair' ),
 			'a target its pair names: bound'            => array( array( self::piece( array( self::ref( 'post', 48 ) ) ), self::page( '48', 'da', 's0' ) ), array( self::page( '20', 'da', 'l0' ) ), array( self::pair( 7, 'post', '20', '48' ) ), 'goes', null ),
 		);
 	}

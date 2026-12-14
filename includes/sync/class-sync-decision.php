@@ -1004,6 +1004,11 @@ final class AB_MCP_Sync_Decision {
 			if ( 'unclear' === $p['state'] ) {
 				return array( 1, sprintf( 'Its target, the %1$s of the staging site, has an unclear pair (pair %2$d): a person confirms which side wins first.', $what, (int) $p['id'] ) );
 			}
+			// A rest before what is deleted: in the trash here, or removed by
+			// hand, its way is still to discard the pair (rule 0).
+			if ( 'residual' === $p['state'] ) {
+				return array( 12, sprintf( 'Its target, the %1$s of the staging site, has a pair that is the rest of a takeover taken back (pair %2$d): remove the object on this site by hand where it should go, discard the pair on the page AlphaBridge → Staging, then make a new report (wp_site_diff).', $what, (int) $p['id'] ) );
+			}
 			if ( 'deleted' === $p['state'] ) {
 				return array( 2, sprintf( 'Its target, the %1$s of the staging site, was taken over as deleted (pair %2$d).', $what, (int) $p['id'] ) );
 			}
@@ -1015,9 +1020,6 @@ final class AB_MCP_Sync_Decision {
 			}
 			if ( 'deleted' === ( $items[ $j ]['sides']['staging'] ?? null ) ) {
 				return array( 5, sprintf( 'Its target, the %1$s of the staging site, is in the trash there (pair %2$d).', $what, (int) $p['id'] ) );
-			}
-			if ( 'residual' === $p['state'] ) {
-				return array( 12, sprintf( 'Its target, the %1$s of the staging site, has a pair that is the rest of a takeover taken back (pair %2$d): remove the object on this site by hand where it should go, discard the pair on the page AlphaBridge → Staging, then make a new report (wp_site_diff).', $what, (int) $p['id'] ) );
 			}
 			return array( 'pair', true );
 		}
