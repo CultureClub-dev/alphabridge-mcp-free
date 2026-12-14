@@ -1376,7 +1376,7 @@ class AB_MCP_Staging {
 			return ' This site is the staging site of a pair: make the changes here; the production site takes them over (wp_site_export here gives it the packages, and there come the report, the approval of the person, the takeover, its check and the way back). The prompt staging_workflow has the steps.';
 		}
 		$first = null === AB_MCP_Sync_Anchor::active() ? ' First a person confirms the key of the staging site on the page AlphaBridge → Staging.' : '';
-		return ' This site is the production site of a pair: changes are made on its staging site and carried over here by the takeover: the report (wp_site_diff), the approval of the person, the takeover (wp_site_push, confirmed with its token, one step per call), its check, and the way back pair by pair (wp_site_revert); wp_staging_status reports it under transfer, and the prompt staging_workflow has the steps.' . $first;
+		return ' This site is the production site of a pair: changes are made on its staging site and carried over here by the takeover: the report (wp_site_diff), the approval of the person, the takeover (wp_site_push, confirmed with its token, step by step), its check, and the way back pair by pair (wp_site_revert); wp_staging_status reports it under transfer, and the prompt staging_workflow has the steps.' . $first;
 	}
 
 	/* ------------------------------------------------------- REST route */

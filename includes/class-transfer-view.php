@@ -552,7 +552,7 @@ final class AB_MCP_Transfer_View {
 	private static function runs_html( array $runs, array $pinned = array(), $next = null, $more = 0 ) {
 		$html = '<div class="ab-staging ab-staging-transfer__runs"><h3 class="ab-setting__title">' . esc_html__( 'Runs', 'alphabridge-mcp' ) . '</h3>';
 		if ( array() === $runs && array() === $pinned ) {
-			return $html . '<p class="ab-note">' . esc_html__( 'No run yet. A run takes over what a person approved from a report, one step per call of the assistant (wp_site_push).', 'alphabridge-mcp' ) . '</p></div>';
+			return $html . '<p class="ab-note">' . esc_html__( 'No run yet. A run takes over what a person approved from a report, step by step through calls of the assistant (wp_site_push).', 'alphabridge-mcp' ) . '</p></div>';
 		}
 		if ( array() !== $pinned ) {
 			$html .= '<p class="ab-note">' . esc_html__( 'To act on: a run that is not closed, or a takeover whose pairs can still be taken back.', 'alphabridge-mcp' ) . ( in_array( 'none', array_column( $pinned, 'left' ), true ) ? ' ' . esc_html__( 'A takeover listed here may have pairs this installation of AlphaBridge cannot take back now (of kinds it does not write, or of plugins or themes without the way back for code): its run names why.', 'alphabridge-mcp' ) : '' ) . '</p>';

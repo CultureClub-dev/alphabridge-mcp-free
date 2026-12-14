@@ -89,7 +89,7 @@ final class StagingWorkflowTest extends TestCase {
 		. ' staging now and continue there (prompt staging_workflow). If the person declines, go ahead here with staging_acknowledged true.';
 
 	/** The way of a paired production site (Z8, decision 35; AB_MCP_Staging::paired_way()). */
-	const PAIRED_LIVE = ' This site is the production site of a pair: changes are made on its staging site and carried over here by the takeover: the report (wp_site_diff), the approval of the person, the takeover (wp_site_push, confirmed with its token, one step per call), its check, and the way back pair by pair (wp_site_revert); wp_staging_status reports it under transfer, and the prompt staging_workflow has the steps.';
+	const PAIRED_LIVE = ' This site is the production site of a pair: changes are made on its staging site and carried over here by the takeover: the report (wp_site_diff), the approval of the person, the takeover (wp_site_push, confirmed with its token, step by step), its check, and the way back pair by pair (wp_site_revert); wp_staging_status reports it under transfer, and the prompt staging_workflow has the steps.';
 
 	/** What comes first while no person confirmed the key of the staging site. */
 	const PAIRED_FIRST = ' First a person confirms the key of the staging site on the page AlphaBridge → Staging.';
@@ -373,7 +373,7 @@ final class StagingWorkflowTest extends TestCase {
 			'where the takeover goes'               => 'Where the production site is paired with the staging site and a person confirmed the key of the staging site on the page AlphaBridge → Staging of the production site (wp_staging_status on the production site reports it under transfer), the takeover carries the change over.',
 			'the report'                            => 'The report: on the staging site wp_site_export with purpose=inventory, on the production site wp_site_import_chunk until each package is complete, then wp_site_diff there with the packages (wp_site_pairs first where the report asks for pairs).',
 			'the approval'                          => 'The approval: show the person what the report says will change, and take over only what they approve.',
-			'the takeover'                          => 'then wp_site_push with action=plan on the production site, its preview shown and confirmed with its token in the same call, then action=next, one step per call, until the run is closed.',
+			'the takeover'                          => 'then wp_site_push with action=plan on the production site, its preview shown and confirmed with its token in the same call, then action=next until the run is closed (one step per call; steps of files of the site several in one call).',
 			'the check'                             => 'The check: the last step of the run checks it, and action=status shows its journal, each part with its state.',
 			'the way back'                          => 'The way back: wp_site_revert takes back what a run wrote, pair by pair, and a person can do the same on the page AlphaBridge → Staging of the production site.',
 			'a connection that writes on both'      => 'This needs a connection that can write on both sites; if one is missing or only reads, tell the person how to get it',

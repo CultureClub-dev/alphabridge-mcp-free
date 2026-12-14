@@ -6297,8 +6297,8 @@ msgstr "Creado el %1$s, válido hasta el %2$s: %3$d elementos; %4$d se pueden tr
 msgid "Runs"
 msgstr "Ejecuciones"
 
-msgid "No run yet. A run takes over what a person approved from a report, one step per call of the assistant (wp_site_push)."
-msgstr "Aún no hay ninguna ejecución. Una ejecución traspasa lo que una persona ha aprobado de un informe, un paso por llamada del asistente (wp_site_push)."
+msgid "No run yet. A run takes over what a person approved from a report, step by step through calls of the assistant (wp_site_push)."
+msgstr "Aún no hay ninguna ejecución. Una ejecución traspasa lo que una persona ha aprobado de un informe, paso a paso mediante llamadas del asistente (wp_site_push)."
 
 msgid "To act on: a run that is not closed, or a takeover whose pairs can still be taken back."
 msgstr "Pendientes de actuar: una ejecución que no está cerrada, o un traspaso cuyos pares aún se pueden revertir."
@@ -8568,8 +8568,8 @@ msgid "%s It carries a lock this version does not read."
 msgstr "%s Tiene un bloqueo que esta versión no lee."
 
 #, php-format
-msgid "Not written (%1$s, from %2$s): %3$s %4$s Use the editor in wp-admin to take this object over by hand, or leave it out of the plan."
-msgstr "No escrito (%1$s, desde %2$s): %3$s %4$s Usa el editor de wp-admin para traspasar este objeto a mano, o déjalo fuera del plan."
+msgid "Not written (%1$s): %2$s %3$s Use the editor in wp-admin to take this object over by hand, or leave it out of the plan."
+msgstr "No escrito (%1$s): %2$s %3$s Usa el editor de wp-admin para traspasar este objeto a mano, o déjalo fuera del plan."
 
 #, php-format
 msgid "Not written: %s Connect with an account that may, or leave the object out of the plan."
@@ -8972,8 +8972,11 @@ msgstr "El paso %1$d de la ejecución %2$d ya no está en el estado en que lo le
 msgid "%1$s The lock of the write boundary is held by another request right now (a step of a run being written, or an activation, a deploy or an update of the code of this site through AlphaBridge), and a call that changes a run runs only while no other one does. Nothing was read or changed. Call again when that request has answered; a lock left behind by a request that ended early is taken over from %2$s UTC."
 msgstr "%1$s El bloqueo del límite de escritura lo tiene otra petición en este momento (un paso de una ejecución que se está escribiendo, o una activación, un despliegue o una actualización del código de este sitio a través de AlphaBridge), y una llamada que cambia una ejecución solo se ejecuta mientras no se ejecute ninguna otra. No se ha leído ni cambiado nada. Vuelve a llamar cuando esa petición haya respondido; un bloqueo abandonado por una petición que terminó antes de tiempo se toma a partir de las %2$s UTC."
 
-msgid "Go on with action=next (one step per call), or action=abort."
-msgstr "Continúa con action=next (un paso por llamada) o con action=abort."
+msgid "Go on with action=next (one step per call, or several steps of files of the site), or action=abort."
+msgstr "Continúa con action=next (un paso por llamada, o varios pasos de archivos del sitio) o con action=abort."
+
+msgid "This call ran %d steps of files of the site one after the other (language, font and upload files), each a step of its own under the lock with its journal and way back; the step shown is the last of them, and action=status shows each."
+msgstr "Esta llamada ha ejecutado %d pasos de archivos del sitio uno tras otro (archivos de idioma, de fuentes y de subidas), cada uno como un paso propio bajo el bloqueo, con su registro y su vuelta atrás; el paso mostrado es el último de ellos, y action=status los muestra todos."
 
 msgid "Go on with wp_site_revert action=next."
 msgstr "Continúa con wp_site_revert action=next."

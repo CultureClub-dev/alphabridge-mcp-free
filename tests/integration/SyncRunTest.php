@@ -6394,4 +6394,217 @@ final class SyncRunTest extends TestCase {
 		self::assertSame( 'A story.', $rows[0]['post_content'] );
 	}
 
+	/* ------------------------- Z8b limit 14: steps of files in one call */
+
+	/**
+	 * Z8b limit 14 (F3): a run of the code with thirty-one steps of files of
+	 * the site (language, upload and font files), the class of the code of
+	 * this test in the place of the engine, half a second a step, no limit.
+	 * Prüft: action=step runs the step it names alone; one call of
+	 * action=next then runs the other thirty one after the other, each a
+	 * step of its own, begun and done with its own journal, and the answer
+	 * shows the last and says how many ran.
+	 * Sonst: a hundred language files of a relaunch take two hundred calls
+	 * of the assistant, one for each step.
+	 */
+	public function testThirtyStepsOfFilesRunInOneCallEachWithItsOwnJournalAndANamedStepRunsAlone(): void {
+		self::pair();
+		$run_id = self::files_run( array_merge( array_fill( 0, 11, 'language' ), array_fill( 0, 10, 'upload' ), array_fill( 0, 10, 'font' ) ) );
+		self::with_files(
+			0.5,
+			0,
+			static function () use ( $run_id ): void {
+				$one = AB_MCP_Sync_Engine::next( AB_MCP_Sync_Run::get( $run_id ), 1 );
+				self::assertIsArray( $one, is_wp_error( $one ) ? $one->get_error_message() : '' );
+				self::assertSame( array( 1 ), SyncRunTrialFiles::$ran, 'action=step: the step it names, alone.' );
+				$all = AB_MCP_Sync_Engine::next( AB_MCP_Sync_Run::get( $run_id ) );
+				self::assertIsArray( $all, is_wp_error( $all ) ? $all->get_error_message() : '' );
+				self::assertSame( range( 1, 31 ), SyncRunTrialFiles::$ran, 'One call of next: the other thirty, in their order.' );
+				foreach ( AB_MCP_Sync_Run::steps( $run_id ) as $step ) {
+					self::assertSame( 'done', $step['state'], 'Step ' . $step['seq'] );
+					self::assertSame( 'step ' . $step['seq'], $step['parts']['journal'] ?? null, 'Step ' . $step['seq'] . ': its own journal.' );
+				}
+				self::assertSame( 31, $all['step']['seq'] ?? null, 'The answer shows the last.' );
+				self::assertSame( 0, $all['remaining']['planned'] );
+				self::assertStringContainsString( 'This call ran 30 steps of files of the site one after the other', $all['next'] );
+			}
+		);
+	}
+
+	/**
+	 * Z8b limit 14 (F3): a run of the code of a language file, a plugin and
+	 * twelve language files, four seconds a step, under a time limit of 60
+	 * seconds.
+	 * Prüft: a step of a plugin runs alone, neither after a step of a file
+	 * nor with the files after it; steps of files go on in one call only
+	 * while the limit minus the time the call used still carries MIN_TIME
+	 * and the reserve: there the call ends, the run stays open and the next
+	 * call goes on.
+	 * Sonst: a plugin swapped in the request of files, or a step begun that
+	 * the limit of PHP ends halfway, and the run interrupted.
+	 */
+	public function testAPluginStepRunsAloneAndStepsOfFilesGoOnInTheNextCallWhereTheRestOfTheLimitCarriesNoMore(): void {
+		self::pair();
+		$run_id = self::files_run( array_merge( array( 'language', 'plugin' ), array_fill( 0, 12, 'language' ) ) );
+		self::with_files(
+			4.0,
+			60,
+			static function () use ( $run_id ): void {
+				$next = static function () use ( $run_id ): array {
+					$answer = AB_MCP_Sync_Engine::next( AB_MCP_Sync_Run::get( $run_id ) );
+					self::assertIsArray( $answer, is_wp_error( $answer ) ? $answer->get_error_message() : '' );
+					return $answer;
+				};
+				$next();
+				self::assertSame( array( 1 ), SyncRunTrialFiles::$ran, 'A file whose next step is a plugin: alone.' );
+				$next();
+				self::assertSame( array( 1, 2 ), SyncRunTrialFiles::$ran, 'The plugin: alone, though files follow.' );
+				// One more begins while 60 - used >= MIN_TIME + reserve.
+				$k    = intdiv( 60 - AB_MCP_Sync_Resources::MIN_TIME - AB_MCP_Sync_Engine::FILE_RESERVE, 4 ) + 1;
+				$more = $next();
+				self::assertSame( range( 1, 2 + $k ), SyncRunTrialFiles::$ran, 'Files while the rest of the limit carries one more.' );
+				self::assertSame( 'open', $more['state'] );
+				self::assertSame( 12 - $k, $more['remaining']['planned'], 'The rest stays planned.' );
+				self::assertStringContainsString( 'action=next', $more['next'] );
+				$next();
+				self::assertSame( range( 1, 2 + min( 12, 2 * $k ) ), SyncRunTrialFiles::$ran, 'The next call goes on.' );
+			}
+		);
+	}
+
+	/**
+	 * A run of the code made through create(), open, with one write step for
+	 * each kind in $kinds (step n the unit n of its plan).
+	 *
+	 * @param string[] $kinds The kinds of the units, in their order.
+	 * @return int Its run_id.
+	 */
+	private static function files_run( array $kinds ): int {
+		$units = array();
+		$steps = array();
+		foreach ( array_values( $kinds ) as $i => $kind ) {
+			$units[] = array(
+				'seq'  => $i + 1,
+				'op'   => 'swap',
+				'kind' => $kind,
+				'ref'  => $kind . '-' . ( $i + 1 ),
+			);
+			$steps[] = array(
+				'op'      => 'write',
+				'phase'   => 5,
+				'depends' => array(),
+			);
+		}
+		$anchor = AB_MCP_Sync_Anchor::active();
+		$made   = AB_MCP_Sync_Run::create(
+			array(
+				'type'        => 'push',
+				'source_id'   => (string) $anchor['source_id'],
+				'key_id'      => (string) $anchor['key_id'],
+				'pair_print'  => (string) AB_MCP_Sync_Anchor::pair_print(),
+				'report_hash' => str_repeat( 'a', 64 ),
+				'plan_hash'   => hash( 'sha256', 'files' . microtime() ),
+				'user_id'     => self::admin(),
+				'connection'  => AB_MCP_Sync_Run::connection(),
+				'expires'     => time() + 3600,
+				'budget'      => array( 'bytes' => 0 ),
+				'plan'        => array( 'code' => array( 'units' => $units ) ),
+			),
+			$steps
+		);
+		self::assertIsArray( $made, is_wp_error( $made ) ? $made->get_error_message() : '' );
+		return (int) $made['run_id'];
+	}
+
+	/**
+	 * $case with the class of the code of this test in the place of the
+	 * engine, $per seconds a step on the clock of the engine and a time
+	 * limit of the request of $limit seconds (0 none); the place as before
+	 * afterwards.
+	 */
+	private static function with_files( float $per, int $limit, callable $case ): void {
+		$place                         = new \ReflectionProperty( AB_MCP_Sync_Engine::class, 'code' );
+		$before                        = $place->getValue();
+		SyncRunTrialFiles::$ran        = array();
+		SyncRunTrialFiles::$per        = $per;
+		SyncRunTrialFiles::$at         = 1000.0;
+		AB_MCP_Sync_Engine::$clock     = static fn(): float => SyncRunTrialFiles::$at;
+		AB_MCP_Sync_Resources::$time   = static fn(): array => array(
+			'before' => $limit,
+			'after'  => $limit,
+		);
+		AB_MCP_Sync_Engine::admit_code( SyncRunTrialFiles::class );
+		try {
+			$case();
+		} finally {
+			$place->setValue( null, $before );
+		}
+	}
+}
+
+/**
+ * The class of the code of the cases of Z8b limit 14, in the place of the
+ * engine (AB_MCP_Sync_Engine::admit_code()): item() gives the unit the plan
+ * names for a step; run() runs one step as the operations of the code do,
+ * begun and done under the lock of the call with a journal of its own, and
+ * moves the clock of the engine on by $per seconds.
+ */
+final class SyncRunTrialFiles {
+
+	/** @var int[] The steps run() ran, in their order. */
+	public static $ran = array();
+
+	/** @var float The time of the clock of the engine. */
+	public static $at = 1000.0;
+
+	/** @var float Seconds one step takes. */
+	public static $per = 0.0;
+
+	/** @return array|null|WP_Error The unit of the step. */
+	public static function item( array $plan, $seq ) {
+		if ( ! array_key_exists( 'code', $plan ) ) {
+			return null;
+		}
+		foreach ( $plan['code']['units'] as $unit ) {
+			if ( (int) $seq === (int) $unit['seq'] ) {
+				return array( 'unit' => $unit );
+			}
+		}
+		return new WP_Error( 'ab_test_trial_unit', 'No unit for step ' . (int) $seq . '.' );
+	}
+
+	/** @return bool Whether the check counts the step. */
+	public static function counts( array $run, array $one ): bool {
+		return 'write' === $one['op'];
+	}
+
+	/** @return array|WP_Error next. */
+	public static function run( array $run, array $step, array $item ) {
+		$seq   = (int) $step['seq'];
+		$begun = AB_MCP_Sync_Run::update_step( (int) $run['run_id'], $seq, array( 'state' => 'begun' ), 'planned' );
+		if ( true !== $begun ) {
+			return $begun;
+		}
+		self::$at   += self::$per;
+		self::$ran[] = $seq;
+		$done        = AB_MCP_Sync_Run::update_step(
+			(int) $run['run_id'],
+			$seq,
+			array(
+				'state'  => 'done',
+				'parts'  => array(
+					'unit'    => $item['unit'],
+					'journal' => 'step ' . $seq,
+				),
+				'result' => array( 'message' => 'The file of step ' . $seq . ' was swapped.' ),
+			),
+			'begun'
+		);
+		return true === $done ? array( 'next' => 'The file of step ' . $seq . ' was swapped. Call action=next for the next step.' ) : $done;
+	}
+
+	/** @return null No finding. */
+	public static function finding( ...$args ) {
+		return null;
+	}
 }

@@ -118,6 +118,20 @@ final class AB_MCP_Sync_Engine {
 	const RESERVE = AB_MCP_Sync_Resources::WORK_RESERVE;
 
 	/**
+	 * The kinds of the units of the code whose steps one call of action=next
+	 * runs one after the other (Z8b limit 14, more_files()): the files of the
+	 * site. A step of any other unit (a plugin, a theme, a must-use file)
+	 * runs alone.
+	 */
+	const FILE_KINDS = array( 'language', 'font', 'upload' );
+
+	/** Steps of files of the site one call of action=next runs at most (Z8b limit 14). */
+	const FILE_STEPS = 50;
+
+	/** Seconds a call keeps beyond AB_MCP_Sync_Resources::MIN_TIME before it begins one more step of a file (Z8b limit 14): for its answer and the writes of WordPress it ends with. */
+	const FILE_RESERVE = 10;
+
+	/**
 	 * Seconds of work the call running now does at most: WORK_MAX with no
 	 * time limit of the request, half the limit otherwise
 	 * (AB_MCP_Sync_Resources::time_for_call(), set by next(); GitHub Codex
@@ -273,7 +287,9 @@ final class AB_MCP_Sync_Engine {
 
 	/**
 	 * Run one step of a run: the next one whose dependencies are done, or a
-	 * named one (refused while a dependency is open). The run has to be
+	 * named one (refused while a dependency is open); after a step of a file
+	 * of the site, the next ones of files in the same call (more_files(),
+	 * Z8b limit 14), never for a named one. The run has to be
 	 * open (or reverting for a step of the way back), settled and the
 	 * caller's own. The whole call runs under the lock of the write boundary
 	 * (AB_MCP_Sync_Run::under_lock(): another request holding it refuses the
@@ -382,32 +398,18 @@ final class AB_MCP_Sync_Engine {
 				array( 'time' => $time )
 			);
 		}
-		switch ( $picked['op'] ) {
-			case 'check':
-				$done = self::run_check( $run, $picked, $ctx, $started );
-				break;
-			case 'write':
-				$done = self::run_write( $run, $picked, $ctx );
-				break;
-			case 'post':
-				$done = self::run_post( $run, $picked, $ctx, $started );
-				break;
-			case 'verify':
-				$done = self::run_verify( $run, $picked, $ctx, $started );
-				break;
-			case 'revert':
-				$done = self::run_revert( $run, $picked, $ctx );
-				break;
-			default:
-				/* translators: %d: step number. */
-				return new WP_Error( 'ab_mcp_sync_run_invalid', sprintf( __( 'Step %d has an operation this version does not run. Ask for the status of the run (wp_site_push action=status).', 'alphabridge-mcp' ), (int) $picked['seq'] ) );
-		}
+		$done = self::run_one( $run, $picked, $ctx, $started );
 		if ( is_wp_error( $done ) ) {
 			return $done;
 		}
 		$now  = AB_MCP_Sync_Run::get( (int) $run['run_id'] );
 		$step = AB_MCP_Sync_Run::step( (int) $run['run_id'], (int) $picked['seq'] );
 		$next = (string) $done['next'];
+		// Z8b limit 14: after a step of a file that is done, the next steps
+		// of files in the same call, never for a step named (action=step).
+		if ( null === $named ) {
+			list( $now, $step, $next ) = self::more_files( $run, $picked, $ctx, $started, $time, array( $now, $step, $next ) );
+		}
 		// A run of the way back closes once no step is left.
 		if ( is_array( $now ) && ( 'reverting' === $now['state'] || ( 'revert' === $now['type'] && 'open' === $now['state'] ) ) && null === self::pick( $now, AB_MCP_Sync_Run::steps( (int) $run['run_id'] ), null, true ) ) {
 			$closed = self::close_revert( $now );
@@ -417,6 +419,128 @@ final class AB_MCP_Sync_Engine {
 			}
 		}
 		return self::answer( is_array( $now ) ? $now : $run, is_array( $step ) ? $step : null, $started, $next );
+	}
+
+	/**
+	 * One step of a call, by its operation (step_of_call(), more_files()).
+	 *
+	 * @param array $run     The run, read under the lock.
+	 * @param array $step    The step to run.
+	 * @param array $ctx     context().
+	 * @param float $started When the call began.
+	 * @return array|WP_Error next.
+	 */
+	private static function run_one( array $run, array $step, array $ctx, $started ) {
+		switch ( $step['op'] ) {
+			case 'check':
+				return self::run_check( $run, $step, $ctx, $started );
+			case 'write':
+				return self::run_write( $run, $step, $ctx );
+			case 'post':
+				return self::run_post( $run, $step, $ctx, $started );
+			case 'verify':
+				return self::run_verify( $run, $step, $ctx, $started );
+			case 'revert':
+				return self::run_revert( $run, $step, $ctx );
+		}
+		/* translators: %d: step number. */
+		return new WP_Error( 'ab_mcp_sync_run_invalid', sprintf( __( 'Step %d has an operation this version does not run. Ask for the status of the run (wp_site_push action=status).', 'alphabridge-mcp' ), (int) $step['seq'] ) );
+	}
+
+	/**
+	 * Z8b limit 14 (the steering 14.12. 07:35, (3)): after a step of a file
+	 * of the site that is done (file_step(): the stage or swap of a language,
+	 * font or upload file, or its step of the way back), the call runs the
+	 * next step that is ready where it is one of a file too, and so on, each
+	 * as a step of its own (run_one(): under the lock of the call, with its
+	 * backup, journal and way back; no step bundles them), at most FILE_STEPS
+	 * in a call and only while the time of the call carries one more
+	 * (carries_more()). Any other step ends the series and runs in the next
+	 * call, alone, as does a step after a step that was not done. A further
+	 * step that answers an error ends the call with the answer of the steps
+	 * done and the sentence of that error.
+	 *
+	 * @param array $run     The run as the call read it under the lock.
+	 * @param array $first   The step the call ran first, as it was picked.
+	 * @param array $ctx     context().
+	 * @param float $started When the call began.
+	 * @param array $time    AB_MCP_Sync_Resources::time_for_call().
+	 * @param array $last    The run and the step as read after the first step, and its next.
+	 * @return array The same three after the last step the call ran.
+	 */
+	private static function more_files( array $run, array $first, array $ctx, $started, array $time, array $last ) {
+		list( $now, $step, $next ) = $last;
+		$ran                       = 1;
+		$of                        = $first;
+		while ( $ran < self::FILE_STEPS && is_array( $now ) && ! isset( $now['unread'] ) && $now['state'] === $run['state'] && is_array( $step ) && 'done' === $step['state'] && self::carries_more( $time, $started ) && self::file_step( $now, $of ) ) {
+			$steps = AB_MCP_Sync_Run::steps( (int) $run['run_id'] );
+			$of    = is_array( $steps ) ? self::pick( $now, $steps, null ) : null;
+			if ( ! is_array( $of ) || ! self::file_step( $now, $of ) ) {
+				break;
+			}
+			$done = self::run_one( $now, $of, $ctx, $started );
+			if ( is_wp_error( $done ) ) {
+				$next .= ' ' . $done->get_error_message();
+				break;
+			}
+			++$ran;
+			$now  = AB_MCP_Sync_Run::get( (int) $run['run_id'] );
+			$step = AB_MCP_Sync_Run::step( (int) $run['run_id'], (int) $of['seq'] );
+			$next = (string) $done['next'];
+		}
+		if ( $ran > 1 ) {
+			/* translators: %d: the number of steps the call ran (2 or more). */
+			$next = sprintf( __( 'This call ran %d steps of files of the site one after the other (language, font and upload files), each a step of its own under the lock with its journal and way back; the step shown is the last of them, and action=status shows each.', 'alphabridge-mcp' ), $ran ) . ' ' . $next;
+		}
+		return array( $now, $step, $next );
+	}
+
+	/**
+	 * Whether a step is one of a file of the site (Z8b limit 14): a step of
+	 * the code, forward or of its way back, whose unit is a language, font or
+	 * upload file (FILE_KINDS), as item() of the operations of the code names
+	 * it, for a step of the way back from the plan of the run that wrote
+	 * (AB_MCP_Sync_Run::wrote()). Without the entrance of the code, for any
+	 * other step and where the run, the step or the unit does not read:
+	 * false, the step runs alone.
+	 *
+	 * @param array $run  The run.
+	 * @param array $step The step, as picked.
+	 * @return bool
+	 */
+	private static function file_step( array $run, array $step ) {
+		if ( null === self::$code || isset( $step['unread'] ) || ! in_array( $step['op'], array( 'write', 'revert' ), true ) ) {
+			return false;
+		}
+		$plan = $run['plan'];
+		$seq  = (int) $step['seq'];
+		if ( 'revert' === $step['op'] ) {
+			$took = AB_MCP_Sync_Run::wrote( $run );
+			$plan = is_wp_error( $took ) ? null : $took['record']['plan'];
+			$seq  = is_array( $step['parts'] ) ? (int) ( $step['parts']['forward_seq'] ?? 0 ) : 0;
+		}
+		if ( ! is_array( $plan ) || ! array_key_exists( 'code', $plan ) ) {
+			return false;
+		}
+		$item = call_user_func( array( self::$code, 'item' ), $plan, $seq );
+		return is_array( $item ) && isset( $item['unit']['kind'] ) && in_array( $item['unit']['kind'], self::FILE_KINDS, true );
+	}
+
+	/**
+	 * Whether the time of the call carries one more step of a file (Z8b
+	 * limit 14): the limit of the request, BUDGET where it has none or a
+	 * greater one (a call answers within it), minus the time the call used
+	 * still holds AB_MCP_Sync_Resources::MIN_TIME, the most one step that
+	 * writes needs, and FILE_RESERVE. A limit under that carries none: the
+	 * steps go on in the next call, as before one by one.
+	 *
+	 * @param array $time    AB_MCP_Sync_Resources::time_for_call().
+	 * @param float $started When the call began.
+	 * @return bool
+	 */
+	private static function carries_more( array $time, $started ) {
+		$limit = (int) $time['limit'] > 0 ? min( (int) $time['limit'], self::BUDGET ) : self::BUDGET;
+		return $limit - ( self::now() - $started ) >= AB_MCP_Sync_Resources::MIN_TIME + self::FILE_RESERVE;
 	}
 
 	/**

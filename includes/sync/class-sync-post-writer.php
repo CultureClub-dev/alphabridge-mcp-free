@@ -3151,8 +3151,11 @@ class AB_MCP_Sync_Post_Writer {
 	private static function refusal( array $lock, $detail ) {
 		return new WP_Error(
 			'ab_mcp_sync_locked',
-			/* translators: 1: the key of the lock (post:…), 2: the stage that brings it (Z8d, …), 3: its reason, a whole sentence in the language of the site, 4: what was found, a whole sentence in the language of the site (The option blogname is not on this site.). */
-			sprintf( __( 'Not written (%1$s, from %2$s): %3$s %4$s Use the editor in wp-admin to take this object over by hand, or leave it out of the plan.', 'alphabridge-mcp' ), $lock['key'], $lock['stage'], AB_MCP_Sync_Said::text( $lock['reason'] ), (string) $detail ),
+			// The stage of the lock stays in the data and is no word of the
+			// sentence (the steering 14.12. 07:56); a result a step stored
+			// with the sentence before keeps its words.
+			/* translators: 1: the key of the lock (post:…), 2: its reason, a whole sentence in the language of the site, 3: what was found, a whole sentence in the language of the site (The option blogname is not on this site.). */
+			sprintf( __( 'Not written (%1$s): %2$s %3$s Use the editor in wp-admin to take this object over by hand, or leave it out of the plan.', 'alphabridge-mcp' ), $lock['key'], AB_MCP_Sync_Said::text( $lock['reason'] ), (string) $detail ),
 			array( 'lock' => $lock + array( 'at' => (string) $detail ) )
 		);
 	}

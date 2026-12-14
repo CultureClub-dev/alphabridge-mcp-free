@@ -862,7 +862,7 @@ final class SyncRunTest extends TestCase {
 		self::assertSame( 'post:password_protected', self::lock_of( AB_MCP_Sync_Post_Writer::target_of( self::line( array( 'post_password' => 'x' ) ), self::item(), $ctx ) ) );
 		$trash = AB_MCP_Sync_Post_Writer::target_of( self::line( array( 'post_status' => 'trash' ) ), self::item(), $ctx );
 		self::assertSame( 'post:in_trash', self::lock_of( $trash ), 'The trash is a deletion.' );
-		self::assertStringContainsString( 'from Z8d)', $trash->get_error_message() );
+		self::assertSame( 'Z8d', $trash->get_error_data()['lock']['stage'], 'Its stage in the data, no word of the sentence.' );
 		self::assertSame( 'post:auto_draft', self::lock_of( AB_MCP_Sync_Post_Writer::target_of( self::line( array( 'post_status' => 'auto-draft' ) ), self::item(), $ctx ) ), 'No content, never taken over.' );
 		self::assertSame( 'post:status_rule', self::lock_of( AB_MCP_Sync_Post_Writer::target_of( self::line( array( 'post_status' => 'wc-pending' ) ), self::item(), $ctx ) ), 'A status of a plugin.' );
 		// A type this site does not register: its rights cannot be asked.
@@ -901,11 +901,13 @@ final class SyncRunTest extends TestCase {
 		$filed = AB_MCP_Sync_Post_Writer::target_of( self::line( array(), array(), array( array( 'name' => 'X', 'slug' => 'x', 'taxonomy' => 'post_tag', 'term_id' => 99, 'term_order' => 0 ) ) ), self::item( 'create' ), $ctx + array( 'pending' => array( 'post' => array(), 'term' => array( 99 => true ) ) ) );
 		self::assertIsArray( $filed, is_wp_error( $filed ) ? $filed->get_error_message() : '' );
 		self::assertSame( array( 'post_tag' => array() ), $filed['terms'], 'The taxonomy stays for its right; the term follows with its pair.' );
-		// A lock names its stage and the way.
+		// A lock names its key and the way; its stage stays in the data and
+		// is no word of the sentence (the steering 14.12. 07:56, Z8b F3).
 		$locked = AB_MCP_Sync_Post_Writer::locked( 'post:slug_collision', 'slug hello' );
 		self::assertSame( 'ab_mcp_sync_locked', $locked->get_error_code() );
 		self::assertSame( array( 'key' => 'post:slug_collision', 'stage' => 'Z8', 'at' => 'slug hello' ), array_intersect_key( $locked->get_error_data()['lock'], array_flip( array( 'key', 'stage', 'at' ) ) ) );
-		self::assertStringContainsString( 'Not written (post:slug_collision, from Z8)', $locked->get_error_message() );
+		self::assertStringContainsString( 'Not written (post:slug_collision): ', $locked->get_error_message() );
+		self::assertStringNotContainsString( 'from Z8', $locked->get_error_message() );
 		self::assertStringContainsString( 'wp-admin', $locked->get_error_message() );
 		foreach ( array( 'theme_mismatch', 'navigation_fallback', 'css_markup', 'other_kind', 'in_trash', 'auto_draft', 'status_rule', 'content_missing', 'lock_unread', 'type_unregistered', 'meta_rule', 'taxonomy_rule', 'slug_collision', 'sanitizer', 'menu_automatic', 'author_unknown', 'status_date', 'reference_unmapped', 'page_template', 'thumbnail' ) as $op ) {
 			self::assertIsArray( AB_MCP_Sync_Kinds::lock( 'post', $op ), $op . ' is a lock of the table.' );
@@ -1454,7 +1456,7 @@ final class SyncRunTest extends TestCase {
 		$locked                             = AB_MCP_Sync_Post_Writer::precheck( $prepared, 12, $ctx['now'] );
 		self::assertSame( 'post:term_order', self::lock_of( $locked ) );
 		self::assertStringContainsString( 'The term news of category on the post of this site carries the term_order 3', $locked->get_error_message() );
-		self::assertStringContainsString( 'from Z8d', $locked->get_error_message() );
+		self::assertSame( 'Z8d', $locked->get_error_data()['lock']['stage'], 'Its stage in the data, no word of the sentence.' );
 		// The second check of the kind on the way back (restore_terms()): the
 		// terms read back as the backup by their entries, the order included.
 		// The post here holds News (3) with the order 3; the backup held News
@@ -2737,13 +2739,13 @@ final class SyncRunTest extends TestCase {
 		// A changeset (decision 30): its own lock of the table, with its stage.
 		$changeset = AB_MCP_Sync_Post_Writer::target_of( self::line( array( 'post_type' => 'customize_changeset' ), array(), array(), array( 'identity' => array( 'post_type' => 'customize_changeset', 'post_name' => 'c', 'theme' => '' ) ) ), self::item(), $ctx );
 		self::assertSame( 'post_type:customize_changeset', self::lock_of( $changeset ) );
-		self::assertStringContainsString( 'from Z8d', $changeset->get_error_message() );
+		self::assertSame( 'Z8d', $changeset->get_error_data()['lock']['stage'], 'Its stage in the data, no word of the sentence.' );
 		self::assertSame( 'post_type:*', self::lock_of( AB_MCP_Sync_Post_Writer::target_of( self::line( array( 'post_type' => 'product' ), array(), array(), array( 'identity' => array( 'post_type' => 'product', 'post_name' => 'p', 'theme' => '' ) ) ), self::item(), $ctx ) ), 'A type of a plugin.' );
 		// A page builder that is not released (decision 31), as the canonical form of the staging object found it.
 		$builder = self::line( array(), array(), array(), array( 'locks' => array( array( 'key' => 'post:builder', 'stage' => 'Z8c', 'reason' => 'A document of a page builder.', 'at' => 'builder:wpbakery' ) ) ) );
 		$locked  = AB_MCP_Sync_Post_Writer::target_of( $builder, self::item(), $ctx );
 		self::assertSame( 'post:builder', self::lock_of( $locked ) );
-		self::assertStringContainsString( 'from Z8c', $locked->get_error_message() );
+		self::assertSame( 'Z8c', $locked->get_error_data()['lock']['stage'], 'Its stage in the data, no word of the sentence.' );
 		self::assertSame( 'post:lock_unread', self::lock_of( AB_MCP_Sync_Post_Writer::target_of( self::line( array(), array(), array(), array( 'locks' => array( 'x' ) ) ), self::item(), $ctx ) ), 'A lock this version does not read: fail closed.' );
 		self::assertSame( 'post:lock_unread', self::lock_of( AB_MCP_Sync_Post_Writer::read_lock( array( 'locks' => array( 'x' ) ), 'the post of this site' ) ), 'The same on the side of this site.' );
 		// The same on the side of this site (live_rule()): the canonical form of the post here.
