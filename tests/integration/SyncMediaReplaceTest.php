@@ -57,6 +57,7 @@ final class SyncMediaReplaceTest extends TestCase {
 		AB_MCP_Test_Seam::restore_all();
 		remove_all_actions( 'edit_attachment' );
 		remove_all_filters( 'query' );
+		remove_all_actions( 'litespeed_purge_all' );
 		$this->media_tearDown();
 	}
 
@@ -978,5 +979,78 @@ final class SyncMediaReplaceTest extends TestCase {
 		$files['2026/10/logo-150x150.jpg'] = $old['2026/10/logo-150x150.jpg'];
 		self::assertSame( $files, self::uploads_of( 'a' ), 'The first file back, the second as the run wrote it, no temporary file left.' );
 		self::assertSame( 'unclear', self::pair_state( $a ) );
+	}
+
+	/* ------------------------------ GM-9-1: the page caches of the site */
+
+	/** An attrappe of LiteSpeed's whole purge: the number of its calls, counted from here. */
+	private static function purges_all(): \ArrayObject {
+		$calls = new \ArrayObject();
+		add_action(
+			'litespeed_purge_all',
+			static function () use ( $calls ) {
+				$calls->append( 1 );
+			}
+		);
+		return $calls;
+	}
+
+	/** The message of phase 7 of a run. */
+	private static function post_message( int $run_id ): string {
+		foreach ( self::run_status( $run_id )['steps'] as $step ) {
+			if ( 'post' === $step['op'] ) {
+				return (string) ( $step['result']['message'] ?? '' );
+			}
+		}
+		return '';
+	}
+
+	/**
+	 * GM-9-1 (Lauf). Prüft: ein Lauf, der Dateien eines Anhangs ersetzt, leert
+	 *         die Seiten-Caches der ganzen Site genau einmal (Attrappe an
+	 *         litespeed_purge_all), am Ende von Phase 7, und die Meldung nennt
+	 *         Browser und CDN.
+	 * Sonst: Seiten, die das Bild zeigen, blieben alt, und niemand sagte es.
+	 */
+	public function testARunThatReplacesFilesEmptiesThePageCachesOfTheSiteOnceAndNamesBrowsersAndTheCdn(): void {
+		$calls  = self::purges_all();
+		$run_id = self::replaced_a()[1];
+		self::assertCount( 1, $calls, 'Once, at the end of phase 7.' );
+		$said = self::post_message( $run_id );
+		self::assertStringContainsString( 'the page caches of the whole site are emptied where a caching plugin is known', $said );
+		self::assertStringContainsString( 'Browsers and a CDN show the earlier version of a file until their copy expires', $said );
+	}
+
+	/**
+	 * GM-9-1 (Rückweg). Prüft: ein Rückweg, der die ersetzten Dateien
+	 *         zurücklegt, leert die Seiten-Caches genau einmal, an seinem Ende,
+	 *         und seine Schlussnotiz nennt Browser und CDN.
+	 * Sonst: Nach dem Rückweg zeigten die Seiten das Bild des Laufs.
+	 */
+	public function testAWayBackThatPutsFilesBackEmptiesThePageCachesOnceAtItsEnd(): void {
+		$run_id = self::replaced_a()[1];
+		$calls  = self::purges_all();
+		$last   = null;
+		$back   = self::reverted( self::back( $run_id, $last ) );
+		self::assertSame( 'done', $back['state'], self::said( $back ) );
+		self::assertCount( 1, $calls, 'Once, at the end of the way back.' );
+		self::assertStringContainsString( 'Browsers and a CDN show the earlier version of a file until their copy expires', (string) ( $last['next'] ?? '' ), (string) json_encode( $last ) );
+	}
+
+	/**
+	 * GM-9-1 (ohne Datei). Prüft: ein Lauf, der nur den Titel eines Anhangs
+	 *         schreibt und keine Datei ersetzt, leert die Seiten-Caches der
+	 *         ganzen Site nicht, und die Meldung schweigt von Browser und CDN.
+	 * Sonst: Jeder Lauf leerte die ganze Site.
+	 */
+	public function testARunThatReplacesNoFileLeavesThePageCachesOfTheSite(): void {
+		list( , $b ) = self::logo();
+		self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => $b, 'post_title' => 'Logo 2026' ) ) ) );
+		$calls  = self::purges_all();
+		$run    = self::begun( self::planned( array( 'attachment:2026/10/logo.jpg' ) )['args'] );
+		$closed = self::finish( (int) $run['run_id'] );
+		self::assertSame( 'closed_done', $closed['state'], (string) json_encode( $closed ) );
+		self::assertCount( 0, $calls );
+		self::assertStringNotContainsString( 'CDN', self::post_message( (int) $run['run_id'] ) );
 	}
 }

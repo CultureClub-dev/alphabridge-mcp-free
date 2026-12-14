@@ -508,8 +508,8 @@ trait SyncMediaHelpers {
 		return $status;
 	}
 
-	/** The way back of a run, planned, confirmed and run to its close. */
-	private static function back( int $run_id ): array {
+	/** The way back of a run, planned, confirmed and run to its close; $last the answer that closed it. */
+	private static function back( int $run_id, ?array &$last = null ): array {
 		$args    = array(
 			'action' => 'plan',
 			'run_id' => $run_id,
@@ -523,6 +523,7 @@ trait SyncMediaHelpers {
 			$answer = self::gated( 'wp_site_revert', array( 'action' => 'next', 'run_id' => (int) $begun['run_id'] ) );
 			self::assertIsArray( $answer, is_wp_error( $answer ) ? $answer->get_error_message() : '' );
 			if ( in_array( $answer['state'], AB_MCP_Sync_Schema::CLOSED, true ) ) {
+				$last = $answer;
 				return self::gated( 'wp_site_revert', array( 'action' => 'status', 'run_id' => (int) $begun['run_id'] ) );
 			}
 		}

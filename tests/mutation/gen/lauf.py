@@ -39,6 +39,7 @@ RUNS = {
     'code': ('it', 'SyncCodeRunTest'),
     'canon': ('unit', 'SyncCanonFormTest'),
     'olw': ('it', 'SyncCodeWithoutEntranceTest'),
+    'mrep': ('it', 'SyncMediaReplaceTest'),
 }
 
 entries = []
@@ -623,6 +624,15 @@ e('engine-post-budget', 'run_post(): the caches in parts within the work of the 
   "\t\t\tif ( $i > (int) $result['cursor'] && self::now() - $started > self::$work ) {", "\t\t\tif ( false ) {", 'it', CACHES)
 e('engine-post-cursor', 'run_post(): the next call goes on at the cursor, each object emptied once', EN,
   "\t\t$count  = count( $ids );\n\t\tfor ( $i = (int) $result['cursor']; $i < $count; $i++ ) {", "\t\t$count  = count( $ids );\n\t\tfor ( $i = 0; $i < $count; $i++ ) {", 'it', CACHES)
+# GM-9-1 (the steering 13.12. 21:50): the page caches of the whole site
+# emptied once at the end of phase 7 and of a way back, only where a step
+# changed files of the uploads.
+e('engine-post-files-purge', 'run_post(): the page caches of the whole site emptied once at the end of phase 7 where a step replaced files, said with browsers and the CDN (GM-9-1)', EN,
+  "\t\t$result['message'] .= self::files_purged( self::replaced_in( $steps ) );", '', 'mrep', 'testARunThatReplacesFilesEmptiesThePageCachesOfTheSiteOnceAndNamesBrowsersAndTheCdn')
+e('engine-replaced-in-files', 'replaced_in(): only a step whose journal names files replaced or replacing empties the whole site (GM-9-1)', EN,
+  "\t\t\tif ( null !== $w && method_exists( $w, 'replaced' ) && array() !== $w::replaced( $journal ) ) {", "\t\t\tif ( null !== $w ) {", 'mrep', 'testARunThatReplacesNoFileLeavesThePageCachesOfTheSite')
+e('engine-close-revert-files-purge', 'close_revert(): the page caches of the whole site emptied once at the end of a way back that put files back (GM-9-1)', EN,
+  "\t\tself::files_purged( self::back_in( $steps ) );", '', 'mrep', 'testAWayBackThatPutsFilesBackEmptiesThePageCachesOnceAtItsEnd')
 
 # ------------------------------- GitHub Codex round 6 on free#137 (two P2; the two P1 wait for the steering)
 # Two meta keys the database compares alike lock the post before the first
@@ -965,7 +975,8 @@ out.append('''<?php
  * there and run it again.
  *
  * Held by the unit suite (SyncRunTest) and, for what two WordPress sites
- * show, by the integration suite (SyncRunTest, SyncCodeRunTest; the sites
+ * show, by the integration suite (SyncRunTest, SyncCodeRunTest, SyncMediaReplaceTest
+ * for the page caches after files changed; the sites
  * running, AB_IT_ROOT set). Of the guards against a database that refuses
  * a read or a write (db_error()), listed are, where a test makes it refuse
  * a command through the filter query: the reading of the step or of the

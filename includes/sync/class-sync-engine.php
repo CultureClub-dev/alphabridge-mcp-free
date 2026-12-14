@@ -2751,7 +2751,9 @@ final class AB_MCP_Sync_Engine {
 	/**
 	 * Phase 7: the caches of what the run wrote (decision 33), in parts
 	 * within the work of each call, the cursor kept in the result of the
-	 * step (GitHub Codex round 5 on free#137, P2).
+	 * step (GitHub Codex round 5 on free#137, P2); at its end the page
+	 * caches of the whole site once where a step replaced files of the
+	 * uploads (files_purged()).
 	 *
 	 * @param array $run     Run.
 	 * @param array $step    Step.
@@ -2816,6 +2818,7 @@ final class AB_MCP_Sync_Engine {
 		unset( $result['cursor'] );
 		/* translators: %d: number of written objects. */
 		$result['message'] = sprintf( _n( 'The caches of %d written object were emptied (post, meta and term caches, the builder caches, the page cache where a caching plugin is known).', 'The caches of %d written objects were emptied (post, meta and term caches, the builder caches, the page cache where a caching plugin is known).', count( $result['objects'] ), 'alphabridge-mcp' ), count( $result['objects'] ) ) . self::skipped_note( count( $result['skipped'] ) );
+		$result['message'] .= self::files_purged( self::replaced_in( $steps ) );
 		AB_MCP_Sync_Run::update_step( (int) $run['run_id'], (int) $step['seq'], array( 'state' => 'done', 'result' => $result ), 'planned' );
 		AB_MCP_Sync_Run::touch( (int) $run['run_id'] );
 		return array( 'next' => $result['message'] . ' Call action=next for the check of the run, which closes it.' );
@@ -2862,6 +2865,81 @@ final class AB_MCP_Sync_Engine {
 		}
 		/* translators: %d: number of written objects phase 7 skipped. */
 		return ' ' . sprintf( _n( 'Phase 7 skipped %d written object whose writer is not active on this site; its kind, subtype and reference are in the result. Check that the plugin that writes this kind is active before the next push.', 'Phase 7 skipped %d written objects whose writer is not active on this site; their kind, subtype and reference are in the result. Check that the plugin that writes these kinds is active before the next push.', $n, 'alphabridge-mcp' ), $n );
+	}
+
+	/**
+	 * Whether a write step of a run replaced files of the uploads, or was
+	 * replacing them: the journal of its files says so (the writer's
+	 * replaced(), replaced or replacing), whatever the state of the step.
+	 *
+	 * @param array[] $steps The steps of the run.
+	 * @return bool
+	 */
+	private static function replaced_in( array $steps ) {
+		foreach ( $steps as $one ) {
+			if ( 'write' !== $one['op'] ) {
+				continue;
+			}
+			$journal = is_array( $one['parts'] ?? null ) ? $one['parts'] : array();
+			$w       = self::writer_of( $journal );
+			if ( null !== $w && method_exists( $w, 'replaced' ) && array() !== $w::replaced( $journal ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Whether a step of a way back put files of the uploads back, or was
+	 * putting one back: the journal of its files, which the replacer keeps
+	 * for the step of the way back, names one back or backing (a backing
+	 * file can lie as before the run where the journal was not saved after
+	 * it).
+	 *
+	 * @param array[] $steps The steps of the run of the way back.
+	 * @return bool
+	 */
+	private static function back_in( array $steps ) {
+		foreach ( $steps as $one ) {
+			$files = 'revert' === $one['op'] && isset( $one['parts']['files'] ) && is_array( $one['parts']['files'] ) ? $one['parts']['files'] : array();
+			foreach ( $files as $file ) {
+				if ( is_array( $file ) && in_array( $file['state'] ?? null, array( 'back', 'backing' ), true ) ) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * The page caches of the whole site emptied once at the end of phase 7
+	 * (run_post()) or of a way back (close_revert()) where a step of it
+	 * changed files of the uploads (GM-9-1; the steering 13.12. 21:50: once,
+	 * not by step): the caches of an attachment (post_write()) reach its own
+	 * page only, and every page that shows the file would show it as it
+	 * was. The sentence for the message, with a space before it; '' and
+	 * nothing emptied where no file changed.
+	 *
+	 * @param bool $changed Whether a step changed files of the uploads (replaced_in(), back_in()).
+	 * @return string
+	 */
+	private static function files_purged( $changed ) {
+		if ( ! $changed ) {
+			return '';
+		}
+		if ( class_exists( 'AB_MCP_Page_Cache' ) ) {
+			AB_MCP_Page_Cache::purge_site();
+		}
+		return ' ' . self::files_note();
+	}
+
+	/**
+	 * What the answer says where files of the uploads changed (files_purged()).
+	 *
+	 * @return string
+	 */
+	private static function files_note() {
+		return __( 'Files of the uploads changed in this run: the page caches of the whole site are emptied where a caching plugin is known. Browsers and a CDN show the earlier version of a file until their copy expires: reload the page, and empty the cache of the CDN at the host.', 'alphabridge-mcp' );
 	}
 
 	/**
@@ -3564,6 +3642,8 @@ final class AB_MCP_Sync_Engine {
 		}
 		AB_MCP_Store_Budget::release( (int) $run['run_id'] );
 		AB_MCP_Protected_Store::cleanup();
+		// Once at the end of the way back, its sentence in closed_note().
+		self::files_purged( self::back_in( $steps ) );
 		$closed = AB_MCP_Sync_Run::get( (int) $run['run_id'] );
 		return is_array( $closed ) ? $closed : $run;
 	}
@@ -3646,7 +3726,9 @@ final class AB_MCP_Sync_Engine {
 	 * without the sentence on the objects to check. It says nothing of their pairs: a step that left its
 	 * pair unclear says so in its own answer (pair_back(), restored() of the
 	 * swap, the way back led on), and a step that failed leaves its pair as
-	 * it was (G2, the steering 16.11. 23:26).
+	 * it was (G2, the steering 16.11. 23:26). Where a step of the way back
+	 * put files of the uploads back, it ends with the sentence on the page
+	 * caches (back_note()).
 	 *
 	 * @param array $run       The run as closed.
 	 * @param bool  $kept_only Only the sentences of its steps closed without their writer, which stay open (the page, AB_MCP_Transfer::go_on()).
@@ -3654,7 +3736,7 @@ final class AB_MCP_Sync_Engine {
 	 */
 	public static function closed_note( array $run, $kept_only = false ) {
 		if ( 'closed_reverted' === $run['state'] ) {
-			return $kept_only ? '' : __( 'Every step of the way back ran and went back whole; the run is closed as reverted.', 'alphabridge-mcp' );
+			return $kept_only ? '' : __( 'Every step of the way back ran and went back whole; the run is closed as reverted.', 'alphabridge-mcp' ) . self::back_note( $run );
 		}
 		$stayed = array();
 		$kept   = array();
@@ -3693,7 +3775,20 @@ final class AB_MCP_Sync_Engine {
 		if ( '' !== $open ) {
 			$out[] = $open;
 		}
-		return implode( ' ', $out );
+		return implode( ' ', $out ) . self::back_note( $run );
+	}
+
+	/**
+	 * The sentence of closed_note() where a step of the way back put files of
+	 * the uploads back (back_in(); close_revert() emptied the page caches),
+	 * with a space before it; '' where none did.
+	 *
+	 * @param array $run The run as closed.
+	 * @return string
+	 */
+	private static function back_note( array $run ) {
+		$steps = AB_MCP_Sync_Run::steps( (int) $run['run_id'] );
+		return is_array( $steps ) && self::back_in( $steps ) ? ' ' . self::files_note() : '';
 	}
 
 	/* ------------------------------------------------------------ helpers */

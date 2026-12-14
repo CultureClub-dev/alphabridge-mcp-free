@@ -9115,8 +9115,8 @@ msgstr "El par de ajustes de registro llega junto con la regla para el registro 
 msgid "Which plugins run is the code of the site."
 msgstr "Qué plugins se ejecutan forma parte del código del sitio."
 
-msgid "A change of the theme is a phase of the code."
-msgstr "Un cambio de tema es una fase del código."
+msgid "A change of the theme is a phase of the code: change the theme first in a run of the code (wp_site_push, where this installation runs the code), then report again (wp_site_diff); or activate the theme by hand under Appearance → Themes."
+msgstr "Un cambio de tema es una fase del código: cambia primero el tema en una ejecución del código (wp_site_push, donde esta instalación ejecuta el código) y luego haz un informe nuevo (wp_site_diff); o activa el tema a mano en Apariencia → Temas."
 
 msgid "Whether a menu adds new top-level pages by itself is a field of the menu in a row of all menus; Z8 reads it (decision 21) and does not take it over."
 msgstr "Si un menú añade por sí solo nuevas páginas de nivel superior es un campo del menú en una fila de todos los menús; Z8 lo lee (decisión 21) y no lo traspasa."
@@ -9259,8 +9259,8 @@ msgstr "WordPress guardaría un estado distinto del que tiene el sitio de stagin
 msgid "A reference of the object (its parent, a term, an id in its content, a template part it names by theme and slug) has no counterpart on this site: pair or create the target first."
 msgstr "Una referencia del objeto (su padre, un término, un id en su contenido, una parte de plantilla que nombra por tema y slug) no tiene equivalente en este sitio: empareja o crea primero el destino."
 
-msgid "A template, a template part or the global styles belong to a theme (the term of wp_theme) that is not the active theme of this site by that very name, or to none: WordPress finds them by the name of the active theme only, and a theme is never rewritten into another. Activate the same theme on both sites (a change of the theme is a phase of the code, Z8b), or take the object over by hand in the site editor."
-msgstr "Una plantilla, una parte de plantilla o los estilos globales pertenecen a un tema (el término de wp_theme) que no es, con ese mismo nombre, el tema activo de este sitio, o a ninguno: WordPress solo los encuentra por el nombre del tema activo, y un tema nunca se reescribe en otro. Activa el mismo tema en ambos sitios (un cambio de tema es una fase del código, Z8b), o traspasa el objeto a mano en el editor del sitio."
+msgid "A template, a template part or the global styles belong to a theme (the term of wp_theme) that is not the active theme of this site by that very name, or to none: WordPress finds them by the name of the active theme only, and a theme is never rewritten into another. Bring both sites to the same theme first in a run of the code (wp_site_push, where this installation runs the code), then report again (wp_site_diff); or take the object over by hand in the site editor."
+msgstr "Una plantilla, una parte de plantilla o los estilos globales pertenecen a un tema (el término de wp_theme) que no es, con ese mismo nombre, el tema activo de este sitio, o a ninguno: WordPress solo los encuentra por el nombre del tema activo, y un tema nunca se reescribe en otro. Lleva primero ambos sitios al mismo tema en una ejecución del código (wp_site_push, donde esta instalación ejecuta el código) y luego haz un informe nuevo (wp_site_diff); o traspasa el objeto a mano en el editor del sitio."
 
 msgid "The navigation would change which navigation WordPress shows in a navigation block without a menu of its own (the most recently published one: a new one published after it, a date moved past it, a status that adds or takes away the latest), and a template or a post of this site shows such a block after the run. Give that block its menu (in the site editor, on the staging site as well), or make or publish the navigation by hand in the site editor of this site, where the change shows, or leave it out of the plan."
 msgstr "La navegación cambiaría qué navegación muestra WordPress en un bloque de navegación sin menú propio (la publicada más recientemente: una nueva publicada después, una fecha movida más allá, un estado que añade o quita la más reciente), y una plantilla o una entrada de este sitio muestra un bloque así después de la ejecución. Asigna a ese bloque su menú (en el editor del sitio, también en el sitio de staging), o crea o publica la navegación a mano en el editor del sitio de este sitio, donde se ve el cambio, o déjala fuera del plan."
@@ -9325,8 +9325,8 @@ msgstr "Una instancia del área existía en la base del par, y el par no conoce 
 msgid "A reference in the settings of a widget (a post, a term, a menu, an address with an id) has no counterpart on this site: pair or create the target first."
 msgstr "Una referencia en los ajustes de un widget (una entrada, un término, un menú, una dirección con un id) no tiene equivalente en este sitio: empareja o crea primero el destino."
 
-msgid "The Additional CSS belongs to a theme that is not the active theme of this site, or is active here in another version than on the staging site: the CSS is written only to the same theme in the same version (a change of the theme is a phase of the code). Bring both sites to the same theme and version, or change the CSS by hand in the Customizer."
-msgstr "El CSS adicional pertenece a un tema que no es el tema activo de este sitio, o que aquí está activo en otra versión que en el sitio de staging: el CSS solo se escribe en el mismo tema en la misma versión (un cambio de tema es una fase del código). Lleva ambos sitios al mismo tema y versión, o cambia el CSS a mano en el Personalizador."
+msgid "The Additional CSS belongs to a theme that is not the active theme of this site, or is active here in another version than on the staging site: the CSS is written only to the same theme in the same version. Bring both sites to the same theme and version first in a run of the code (wp_site_push, where this installation runs the code), then report again (wp_site_diff); or change the CSS by hand in the Customizer."
+msgstr "El CSS adicional pertenece a un tema que no es el tema activo de este sitio, o que aquí está activo en otra versión que en el sitio de staging: el CSS solo se escribe en el mismo tema en la misma versión. Lleva primero ambos sitios al mismo tema y versión en una ejecución del código (wp_site_push, donde esta instalación ejecuta el código) y luego haz un informe nuevo (wp_site_diff); o cambia el CSS a mano en el Personalizador."
 
 msgid "The Additional CSS holds a closing tag of STYLE or ends in a part of one (the Customizer refuses to save it, WP_Customize_Custom_CSS_Setting::validate()), or a filter or the sanitizing of a save would change it here: change the CSS on the staging site, or by hand in the Customizer."
 msgstr "El CSS adicional contiene una etiqueta de cierre de STYLE o termina en una parte de una (el Personalizador se niega a guardarlo, WP_Customize_Custom_CSS_Setting::validate()), o un filtro o el saneamiento al guardar lo cambiaría aquí: cambia el CSS en el sitio de staging, o a mano en el Personalizador."
@@ -10587,8 +10587,8 @@ msgstr "No se ha podido leer en el sitio de staging qué archivos principales se
 msgid "Which main files run could not be read on this site."
 msgstr "No se ha podido leer en este sitio qué archivos principales se ejecutan."
 
-msgid "Which theme runs is a phase of the code: it is taken over with the code of the site."
-msgstr "Qué tema está activo es una fase del código: se traspasa con el código del sitio."
+msgid "Which theme runs is a phase of the code: change the theme first in a run of the code (wp_site_push, where this installation runs the code), then report again (wp_site_diff); or activate the theme by hand under Appearance → Themes."
+msgstr "Qué tema está activo es una fase del código: cambia primero el tema en una ejecución del código (wp_site_push, donde esta instalación ejecuta el código) y luego haz un informe nuevo (wp_site_diff); o activa el tema a mano en Apariencia → Temas."
 
 msgid "WordPress itself is never taken over: where staging is newer, this site is updated first (wp_update_core)."
 msgstr "WordPress en sí nunca se traspasa: donde staging es más reciente, primero se actualiza este sitio (wp_update_core)."
@@ -11126,3 +11126,6 @@ msgstr "No escrito: la versión nueva del archivo %s no se ha podido colocar jun
 #, php-format
 msgid "Not written (media:no_backup): the old version of the file %1$s could not be put into the protected store (%2$s), so no file of the attachment was replaced. Check the protected store on the page AlphaBridge → Staging, then plan again."
 msgstr "No escrito (media:no_backup): la versión antigua del archivo %1$s no se ha podido poner en el almacén protegido (%2$s), así que no se ha reemplazado ningún archivo del adjunto. Revisa el almacén protegido en la página AlphaBridge → Staging y luego planifica de nuevo."
+
+msgid "Files of the uploads changed in this run: the page caches of the whole site are emptied where a caching plugin is known. Browsers and a CDN show the earlier version of a file until their copy expires: reload the page, and empty the cache of the CDN at the host."
+msgstr "En esta ejecución han cambiado archivos de uploads: las cachés de páginas de todo el sitio se han vaciado donde se conoce un plugin de caché. Los navegadores y una CDN muestran la versión anterior de un archivo hasta que caduca su copia: recarga la página y vacía la caché de la CDN en el hosting."
