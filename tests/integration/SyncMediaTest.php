@@ -202,6 +202,79 @@ final class SyncMediaTest extends TestCase {
 		self::assertSame( $files_b, self::uploads_of( 'a' ), 'And still nothing deleted.' );
 	}
 
+	/**
+	 * Prüft: the media path after limit 12 of Z8b, the normal case of a shop
+	 * (Steuerung 14.12. 10:03): a download of a product, an attachment in
+	 * woocommerce_uploads/2026/12/, whose folder the .htaccess of
+	 * woocommerce_uploads guards on the staging site. This site without that
+	 * file: the entry is locked with its way (attachment:guarded_folder), a
+	 * plan of it writes nothing, no file is laid. This site with the same
+	 * .htaccess: made, its file laid byte for byte.
+	 * Sonst: the file sold in the shop would lie open here (rot: create).
+	 */
+	public function testADownloadOfAShopInAFolderItsHtaccessGuardsOnStagingGoesOverOnlyWithTheSameHtaccessHere(): void {
+		self::pair();
+		self::paired( self::staged() );
+		$file  = 'woocommerce_uploads/2026/12/x.pdf';
+		$guard = "deny from all\n";
+		self::b(
+			array(
+				array( 'op' => 'put_file', 'path' => 'woocommerce_uploads/.htaccess', 'bytes' => base64_encode( $guard ) ),
+				array( 'op' => 'put_file', 'path' => $file, 'bytes' => base64_encode( self::PDF ) ),
+			)
+		);
+		self::on_b(
+			array(
+				'post_type'      => 'attachment',
+				'post_mime_type' => 'application/pdf',
+				'post_status'    => 'inherit',
+				'post_title'     => 'Buch',
+				'post_author'    => 1,
+				'post_date'      => self::DATE,
+				'post_date_gmt'  => self::DATE,
+				'meta_input'     => array( '_wp_attached_file' => $file ),
+			)
+		);
+		$environment = self::environment_of_b();
+		$name        = 'attachment:' . $file;
+		$first       = self::planned( array( $name ), array(), $environment );
+		$entry       = self::entry( $first['report']['all'], $name );
+		self::assertSame( array( 'locked', array( 'attachment:guarded_folder' ) ), array( $entry['action'], array_column( $entry['locks'] ?? array(), 'key' ) ), 'Guarded on staging, not here: locked (rot: create). ' . json_encode( $entry ) );
+		self::assertStringContainsString( 'wp_site_diff', $entry['locks'][0]['reason'], 'With its way.' );
+		$refused = self::gated( 'wp_site_push', $first['args'] );
+		self::assertTrue( is_wp_error( $refused ) && 'ab_mcp_sync_push_nothing' === $refused->get_error_code(), 'A plan of it writes nothing: ' . ( is_wp_error( $refused ) ? $refused->get_error_message() : (string) json_encode( $refused ) ) );
+		self::assertArrayNotHasKey( $file, self::uploads_of( 'a' ), 'No file laid.' );
+		// The same .htaccess here, as the shop writes it.
+		wp_mkdir_p( self::uploads_root( 'a' ) . '/woocommerce_uploads' );
+		file_put_contents( self::uploads_root( 'a' ) . '/woocommerce_uploads/.htaccess', $guard );
+		$planned = self::planned( array( $name ), array(), $environment );
+		self::assertSame( 'create', self::entry( $planned['report']['all'], $name )['action'], 'The same .htaccess here: made.' );
+		$closed = self::finish( (int) self::begun( $planned['args'] )['run_id'] );
+		self::assertSame( 'closed_done', $closed['state'], (string) json_encode( $closed ) );
+		self::assertSame( hash( 'sha256', self::PDF ), self::uploads_of( 'a' )[ $file ] ?? null, 'Its file laid byte for byte.' );
+	}
+
+	/** B packs its environment (a series) and A takes it over: the package ids. */
+	private static function environment_of_b(): array {
+		self::clear_b();
+		$ids    = array();
+		$cursor = null;
+		do {
+			$step = array(
+				'op'      => 'export',
+				'purpose' => 'env',
+				'as'      => 'package',
+			);
+			if ( null !== $cursor ) {
+				$step['cursor'] = $cursor;
+			}
+			$package = self::b( array( $step ) )['package'];
+			$cursor  = $package['cursor'];
+			$ids[]   = self::import_package( $package, 'env', null );
+		} while ( null !== $cursor && count( $ids ) < 50 );
+		return $ids;
+	}
+
 	public function testANewVideoWithANewPosterImageThatHangsUnderItGoesOverAndBack(): void {
 		// A video uploaded in the media library with a poster image, both new
 		// (GitHub Codex on free#140, P2): the video names the image as its

@@ -99,15 +99,23 @@ LISTS = 'testInAFolderOfAPluginAFileRemovedOnStagingIsKeptAndOneOnlyThereIsMadeO
 e('files-media-create', 'media_maybe(): a file only on staging is made where the lists of its folder are read whole and sure on both sides, also apart (limit 11)', EV,
   "\t\tif ( $create ) {\n\t\t\treturn false;", "\t\tif ( false ) {\n\t\t\treturn false;", 'env', MEDIA)
 e('files-guarded', 'upload_lock(): a file in a folder guarded on staging and not here is locked (limit 12)', EV,
-  "\t\t\t\treturn 'files:guarded_folder';", "\t\t\t\treturn null;", 'env', GUARD)
+  "\t\t\treturn 'files:guarded_folder';", "\t\t\treturn null;", 'env', GUARD)
 e('files-guarded-same', 'guarded(): the same file of the server here guards nothing (limit 12)', EV,
   "&& ! ( is_string( $line['hash'] ?? null ) && is_string( $here ) && hash_equals( $line['hash'], $here ) ) ) {", ") {", 'env', GUARD)
 GUARDS = 'testAFileOfTheServerGuardsItsFolderBelowAYearFolderFromTheTopAndBeforeTheFileLists'
-TOP = "'' === $folder ? self::in_folder( $ref ) : 0 === strpos( (string) $ref, $folder )"
-e('files-guarded-top', 'upload_lock(): the file of the server at the top guards the folders other than the year folders (limit 12, Codex on F1)', EV,
-  TOP, "'' === $folder ? false : 0 === strpos( (string) $ref, $folder )", 'env', GUARDS)
-e('files-guarded-top-folders', 'upload_lock(): the file of the server at the top guards no year folder nor a file at the top (limit 12, Codex on F1)', EV,
-  TOP, "0 === strpos( (string) $ref, $folder )", 'env', GUARDS)
+TOP = "'' === $folder ? self::in_folder( $path ) : 0 === strpos( (string) $path, (string) $folder )"
+e('files-guarded-top', 'guards_path(): the file of the server at the top guards the folders other than the year folders (limit 12, Codex on F1)', EV,
+  TOP, "'' === $folder ? false : 0 === strpos( (string) $path, (string) $folder )", 'env', GUARDS)
+e('files-guarded-top-folders', 'guards_path(): the file of the server at the top guards no year folder nor a file at the top (limit 12, Codex on F1)', EV,
+  TOP, "0 === strpos( (string) $path, (string) $folder )", 'env', GUARDS)
+# ------------------------------------------- the media path after limit 12 (bf-schutz): an attachment in a guarded folder
+ATTACHED = 'testAnAttachmentInAFolderAFileOfTheServerGuardsOnStagingAndNotHereIsLocked'
+e('media-guarded', 'guard_locks(): an attachment whose folder is guarded on staging and not here is locked (media path, limit 12)', DE,
+  "AB_MCP_Sync_Env::guards_path( (string) ( $item['s']['identity']['file'] ?? '' ), $guarded ) ) {", "false ) {", 'env', ATTACHED)
+e('media-guarded-env', 'compare(): the folders guarded for the units are those of the media path (media path, limit 12)', EV,
+  "return self::counted( $entries ) + array( 'guarded' => array_merge( $guarded, array_keys( $unread['s']['upload'] ?? array() ) ) );", "return self::counted( $entries ) + array( 'guarded' => array() );", 'env', ATTACHED)
+e('media-guarded-unknown', 'guards_path(): without an environment a folder other than a year folder locks (media path, limit 12)', EV,
+  "null === $folders ? array( '' ) : $folders", "null === $folders ? array() : $folders", 'env', ATTACHED)
 e('files-guarded-anywhere', 'guarded(): a file of the server guards its folder also below a year folder (limit 12, Codex on F1)', EV,
   "\t\t\tif ( in_array( strtolower( basename( $ref ) ), self::GUARDS, true ) && ! (", "\t\t\tif ( self::in_folder( $ref ) && in_array( strtolower( basename( $ref ) ), self::GUARDS, true ) && ! (", 'env', GUARDS)
 BOTH = "\t\treturn self::in_folder( $ref ) && self::media_maybe( $media, $ref, true ) ? 'files:media_file' : null;"

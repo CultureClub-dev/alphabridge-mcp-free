@@ -2716,6 +2716,53 @@ final class SyncEnvTest extends TestCase {
 	}
 
 	/**
+	 * Prüft: the media path after limit 12 of Z8b (Steuerung 14.12. 10:03). An
+	 * attachment whose files lie in a folder a file of the server guards on
+	 * the staging site, and this site holds that file with other contents or
+	 * not at all, is locked (attachment:guarded_folder) with its way, by the
+	 * folders the comparison of the environment finds for the units
+	 * (compare(), guarded()); the same file here: made. Without an
+	 * environment the guard on staging is not known: a folder other than a
+	 * year folder locks, a year folder stays offered.
+	 * Sonst: its files would lie open here (rot: create).
+	 */
+	public function testAnAttachmentInAFolderAFileOfTheServerGuardsOnStagingAndNotHereIsLocked(): void {
+		$guard   = self::file_unit( 'upload', 'woocommerce_uploads/.htaccess', 'd' );
+		$guarded = static fn( array $here ): ?array => AB_MCP_Sync_Env::compare( array( self::media( array() ), $guard, self::whole() ), array_merge( array( self::media( array() ) ), $here, array( self::whole() ) ) )['guarded'] ?? null;
+		$entry   = static function ( string $file, ?array $folders ): array {
+			$line = array(
+				'kind'     => 'attachment',
+				'ref'      => '50',
+				'identity' => array(
+					'file'      => $file,
+					'post_type' => 'attachment',
+				),
+				'status'   => 'z8',
+				'locks'    => array(),
+				'canon'    => 'canon/1',
+				'hash'     => str_repeat( 'a', 64 ),
+				'mapped'   => str_repeat( 'a', 64 ),
+				'size'     => 10,
+				'complete' => true,
+				'unread'   => array(),
+				'refs'     => array(),
+				'possible' => array(),
+				'b9'       => array(),
+			);
+			return \AB_MCP_Sync_Decision::report( array( $line ), array(), array(), static fn(): bool => true, array(), $folders )['entries'][0];
+		};
+		$file = 'woocommerce_uploads/2026/12/x.pdf';
+		$e    = $entry( $file, $guarded( array( self::file_unit( 'upload', 'woocommerce_uploads/.htaccess', 'e' ) ) ) );
+		self::assertSame( array( 'locked', array( 'attachment:guarded_folder' ) ), array( $e['action'], array_column( $e['locks'] ?? array(), 'key' ) ), 'Other contents here: locked (rot: create).' );
+		self::assertStringContainsString( 'the same file', $e['locks'][0]['reason'], 'With its way: the guard here first.' );
+		self::assertStringContainsString( 'wp_site_diff', $e['locks'][0]['reason'], 'Then a new report.' );
+		self::assertSame( 'locked', $entry( $file, $guarded( array() ) )['action'], 'None here: locked.' );
+		self::assertSame( array( 'create', array() ), array( $entry( $file, $guarded( array( $guard ) ) )['action'], $entry( $file, $guarded( array( $guard ) ) )['locks'] ?? array() ), 'The same file here: made.' );
+		self::assertSame( 'locked', $entry( $file, null )['action'], 'No environment: a folder other than a year folder locks.' );
+		self::assertSame( 'create', $entry( '2026/12/y.pdf', null )['action'], 'A year folder stays offered.' );
+	}
+
+	/**
 	 * Prüft: limit 12 of Z8b, after the Codex round on F1 (point 4). A cache
 	 * of a builder is known in any spelling of its path, as a file system
 	 * that does not tell the cases apart may name it (bb-plugin/Cache,

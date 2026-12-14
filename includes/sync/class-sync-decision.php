@@ -263,9 +263,12 @@ final class AB_MCP_Sync_Decision {
 	 *                           a kind and subtype (null: of every subtype).
 	 * @param array    $b9       kind NUL SHA-256 of the ref => true: objects of
 	 *                           this site whose name holds a credential.
+	 * @param string[]|null $guarded The folders of the uploads the files of an
+	 *                           attachment are not laid in (AB_MCP_Sync_Env::compare()),
+	 *                           null without an environment (guard_locks()).
 	 * @return array entries (numbered), counts, blocked, pairs.
 	 */
-	public static function report( array $staging, array $live, array $pairs, callable $complete, array $b9 = array() ) {
+	public static function report( array $staging, array $live, array $pairs, callable $complete, array $b9 = array(), $guarded = array() ) {
 		$ctx   = self::context( $complete, $b9, $pairs );
 		$by    = array(
 			's' => self::index( $staging ),
@@ -333,6 +336,7 @@ final class AB_MCP_Sync_Decision {
 			$items[] = self::match_item( $entry, $lines );
 		}
 		self::operation_locks( $items );
+		self::guard_locks( $items, $guarded );
 		self::graph( $items, $pairs );
 		return self::finish( $items, $pairs );
 	}
@@ -749,6 +753,26 @@ final class AB_MCP_Sync_Decision {
 			}
 			if ( $hit ) {
 				$items[ $i ]['locks'][] = self::lock( 'menu:remove_item' );
+			}
+		}
+	}
+
+	/**
+	 * The lock of an attachment a takeover would make or write whose files
+	 * lie on the staging site in a folder of the uploads that a file of the
+	 * server guards there and not here, by the folders the comparison of the
+	 * environment finds for the units (AB_MCP_Sync_Env::compare(), guarded());
+	 * without an environment, every folder other than a year folder (Z8b,
+	 * the media path after limit 12, Steuerung 14.12. 10:03). Every file of
+	 * an attachment lies in the folder of its file (AB_MCP_Sync_Media).
+	 *
+	 * @param array[]       $items   Items (changed in place).
+	 * @param string[]|null $guarded The folders (AB_MCP_Sync_Env::guards_path()).
+	 */
+	private static function guard_locks( array &$items, $guarded ) {
+		foreach ( $items as $i => $item ) {
+			if ( 'attachment' === $item['kind'] && in_array( $item['action'], array( 'create', 'take_over', 'choose' ), true ) && AB_MCP_Sync_Env::guards_path( (string) ( $item['s']['identity']['file'] ?? '' ), $guarded ) ) {
+				$items[ $i ]['locks'][] = self::lock( 'attachment:guarded_folder' );
 			}
 		}
 	}

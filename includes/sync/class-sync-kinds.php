@@ -335,6 +335,13 @@ final class AB_MCP_Sync_Kinds {
 			'stage'  => 'Z8',
 			'reason' => 'A path of the attachment\'s file list is not a plain relative path under the uploads, or a link or no regular file lies on the way. Check the folders of the uploads by hand (SFTP), or use the media library of this site to upload the attachment anew.',
 		),
+		// An attachment in a folder a file of the server guards on the staging
+		// site and not here (Z8b, the media path after limit 12;
+		// AB_MCP_Sync_Decision::guard_locks()).
+		'attachment:guarded_folder'    => array(
+			'stage'  => 'Z8',
+			'reason' => 'The folder of the files of the attachment is guarded on the staging site by a file of the server (.htaccess, web.config or index.php), in it, in a folder above it or, for a folder other than a year folder, at the top of uploads, and this site does not hold the same file at that place; or the report cannot tell, as it has no environment of the staging site or that one did not list the folder whole. Taken over, the files of the attachment would lie open here (the downloads of a shop, the entries of forms), so neither the attachment nor its files are taken over. First set up the guard of the folder on this site, the same file at the same place (let the plugin that owns the folder write it, or copy it by hand over SFTP); where the report had no environment, export it on the staging site with wp_site_export and purpose=env and pass it in environment; then make a new report (wp_site_diff).',
+		),
 		'option:off_schema'            => array(
 			'stage'  => 'Z8d',
 			'reason' => 'The stored value of a core option does not keep the rule of its schema.',

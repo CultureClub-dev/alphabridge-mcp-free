@@ -617,7 +617,8 @@ final class AB_MCP_Sync_Report {
 			static function ( $kind, $subtype ) use ( $staging ) {
 				return self::complete( $staging, $kind, $subtype );
 			},
-			$live['b9_refs']
+			$live['b9_refs'],
+			$environment['guarded'] ?? null
 		);
 		unset( $live['lines'] );
 		// The environment after the objects, numbered on (one cursor).

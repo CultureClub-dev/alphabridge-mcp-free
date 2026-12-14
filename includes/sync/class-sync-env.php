@@ -3203,7 +3203,7 @@ final class AB_MCP_Sync_Env {
 	 * @param array[] $staging The lines of the staging site.
 	 * @param array[] $live    The lines of this site.
 	 * @param array[] $pairs   The pairs of the source (AB_MCP_Sync_Pairs::decode()).
-	 * @return array{entries:array[],counts:array,blocked:array[]}
+	 * @return array{entries:array[],counts:array,blocked:array[],guarded:string[]} guarded: the folders of the uploads the media path lays no file of an attachment in (AB_MCP_Sync_Decision::guard_locks(), guards_path()).
 	 */
 	public static function compare( array $staging, array $live, array $pairs = array() ) {
 		$s = self::by_ref( $staging );
@@ -3279,7 +3279,9 @@ final class AB_MCP_Sync_Env {
 				$entries[] = self::entry( $env, $ref, $s[ $env ][ $ref ] ?? null, $l[ $env ][ $ref ] ?? null, $whole );
 			}
 		}
-		return self::counted( $entries );
+		// The folders the files of an attachment are not laid in (guards_path()):
+		// those guarded, and those whose units staging did not list whole.
+		return self::counted( $entries ) + array( 'guarded' => array_merge( $guarded, array_keys( $unread['s']['upload'] ?? array() ) ) );
 	}
 
 	/**
@@ -3350,11 +3352,8 @@ final class AB_MCP_Sync_Env {
 	 * @return string|null A key of CODE_LOCKS.
 	 */
 	private static function upload_lock( $ref, $s, $l, array $media, array $guarded ) {
-		foreach ( $guarded as $folder ) {
-			// '' the top of the uploads: it guards the folders other than the year folders.
-			if ( '' === $folder ? self::in_folder( $ref ) : 0 === strpos( (string) $ref, $folder ) ) {
-				return 'files:guarded_folder';
-			}
+		if ( self::guards_path( $ref, $guarded ) ) {
+			return 'files:guarded_folder';
 		}
 		if ( $s !== $l ) {
 			return self::media_maybe( $media, $ref, $s ) ? 'files:media_file' : null;
@@ -3388,6 +3387,28 @@ final class AB_MCP_Sync_Env {
 			}
 		}
 		return $out;
+	}
+
+	/**
+	 * Whether a path of the uploads lies in one of these folders (guarded(),
+	 * each with a slash at its end, for what lies in it and below); '' the
+	 * top of the uploads, which guards the folders other than the year
+	 * folders; null, no environment of the staging site known, as ''. For a
+	 * unit (upload_lock()) and for the files of an attachment
+	 * (AB_MCP_Sync_Decision::guard_locks(); Z8b, the media path after limit
+	 * 12).
+	 *
+	 * @param string        $path    A path below the uploads.
+	 * @param string[]|null $folders The folders.
+	 * @return bool
+	 */
+	public static function guards_path( $path, $folders ) {
+		foreach ( null === $folders ? array( '' ) : $folders as $folder ) {
+			if ( '' === $folder ? self::in_folder( $path ) : 0 === strpos( (string) $path, (string) $folder ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
