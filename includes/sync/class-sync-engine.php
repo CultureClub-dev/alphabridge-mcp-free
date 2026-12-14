@@ -1445,15 +1445,11 @@ final class AB_MCP_Sync_Engine {
 			/* translators: %s: the error of the database (one or more whole sentences). */
 			return self::fail_step( $run_id, $seq, 'begun', sprintf( __( 'The journal of the step could not be written ahead of its first part, so nothing of the object was written (%s)', 'alphabridge-mcp' ), $ahead->get_error_message() ) );
 		}
-		// The files of an attachment, before its row (decision 26; branch
-		// 10): each laid exclusively, the journal saved before each; where one
-		// fails, the files laid stay as the run's own and no row is written.
-		if ( method_exists( $w, 'lay_files' ) ) {
-			$laid    = $w::lay_files( $run_id, $seq, $journal, $prepared, $lines, $live_id );
-			$journal = $laid['journal'];
-			if ( true !== $laid['ok'] ) {
-				return self::files_ended( $run_id, $seq, $item, $laid, $live_id, $w );
-			}
+		// The files of an attachment, before its row (files_first()).
+		$laid    = self::files_first( $run_id, $seq, $journal, $prepared, $lines, $live_id, $item, $w );
+		$journal = $laid['journal'];
+		if ( isset( $laid['ended'] ) ) {
+			return $laid['ended'];
 		}
 		// The writes, part by part, each read back under the lock.
 		$outcome = self::write_parts( $run_id, $seq, $journal, $prepared, $current, $live_id, $w );
@@ -1592,7 +1588,10 @@ final class AB_MCP_Sync_Engine {
 			'status'   => $prepared['status'],
 			'title'    => $w::title_of( $prepared ),
 		);
-		$result = self::with_files( $result, $journal, $w );
+		// The old sizes of an attachment into its backup only now, every part
+		// written as its target (after_parts(); Z8b limit 9, Codex on F5, 2).
+		list( $journal, $result ) = self::after_parts( $run_id, $seq, $journal, $live_id, $w, $result );
+		$result                   = self::with_files( $result, $journal, $w );
 		$ended = self::end_step( $run_id, $seq, array( 'state' => 'done', 'parts' => $journal, 'result' => $result, 'pair_id' => $pair_id ) );
 		return is_wp_error( $ended ) ? $ended : array( 'next' => $result['message'] . ' Call action=next for the next step.' );
 	}
@@ -4211,6 +4210,56 @@ final class AB_MCP_Sync_Engine {
 			}
 		}
 		return $result;
+	}
+
+	/**
+	 * The files of an attachment, before its row (boundary(); decision 26,
+	 * branch 10): each laid exclusively, the journal saved before each;
+	 * where one fails, the files laid stay as the run's own, no row is
+	 * written and the step ends (ended). Nothing for a kind without files.
+	 *
+	 * @param int      $run_id   Run.
+	 * @param int      $seq      Step.
+	 * @param array    $journal  Journal (its parts written ahead).
+	 * @param array    $prepared The target.
+	 * @param array    $lines    lines() of the run.
+	 * @param int|null $live_id  The object here.
+	 * @param array    $item     The item of the plan.
+	 * @param string   $w        The writer.
+	 * @return array{journal:array,ended?:array|WP_Error}
+	 */
+	private static function files_first( $run_id, $seq, array $journal, array $prepared, array $lines, $live_id, array $item, $w ) {
+		if ( ! method_exists( $w, 'lay_files' ) ) {
+			return array( 'journal' => $journal );
+		}
+		$laid = $w::lay_files( $run_id, $seq, $journal, $prepared, $lines, $live_id );
+		$out  = array( 'journal' => $laid['journal'] );
+		return true === $laid['ok'] ? $out : $out + array( 'ended' => self::files_ended( $run_id, $seq, $item, $laid, $live_id, $w ) );
+	}
+
+	/**
+	 * What the writer of a step does once every part is written as its
+	 * target (boundary(), before the step is done): an attachment moves its
+	 * old sizes into the backup of the step (retire_after(); Z8b limit 9,
+	 * Codex on F5, 2); where one did not go as asked, the answer says why.
+	 *
+	 * @param int      $run_id  Run.
+	 * @param int      $seq     Step.
+	 * @param array    $journal Journal.
+	 * @param int|null $live_id The object here.
+	 * @param string   $w       The writer.
+	 * @param array    $result  The result of the step.
+	 * @return array{0:array,1:array} The journal, the result.
+	 */
+	private static function after_parts( $run_id, $seq, array $journal, $live_id, $w, array $result ) {
+		if ( ! method_exists( $w, 'retire_after' ) ) {
+			return array( $journal, $result );
+		}
+		$after = $w::retire_after( $run_id, $seq, $journal, $live_id );
+		if ( '' !== $after['why'] ) {
+			$result['message'] .= ' ' . $after['why'];
+		}
+		return array( $after['journal'], $result );
 	}
 
 	/**

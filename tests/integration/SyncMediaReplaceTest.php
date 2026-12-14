@@ -991,11 +991,15 @@ final class SyncMediaReplaceTest extends TestCase {
 	 * The logo with its thumbnail (A) and its medium size (B); on staging the
 	 * medium size dropped from its meta, with $changed other bytes for the
 	 * thumbnail and a size of a new name (C): the attachment, the files of A
-	 * before, the arguments of the plan.
+	 * before, the arguments of the plan; with $page a new page of staging in
+	 * the plan as well, whose content shows B.
 	 */
-	private static function sizes_dropped( bool $changed ): array {
+	private static function sizes_dropped( bool $changed, ?string $page = null ): array {
 		list( $a, $b ) = self::logo();
 		$old           = self::uploads_of( 'a' );
+		if ( null !== $page ) {
+			self::on_b( array( 'post_title' => 'Galerie', 'post_name' => $page, 'post_status' => 'publish', 'post_type' => 'page', 'post_content' => '<img src="/wp-content/uploads/2026/10/logo-300x225.jpg">' ) );
+		}
 		$meta          = wp_get_attachment_metadata( $a );
 		unset( $meta['sizes']['medium'] );
 		$steps = array();
@@ -1011,7 +1015,7 @@ final class SyncMediaReplaceTest extends TestCase {
 		}
 		$steps[] = array( 'op' => 'update_meta', 'post' => $b, 'key' => '_wp_attachment_metadata', 'value' => $meta );
 		self::b( $steps );
-		return array( $a, $old, self::planned( array( 'attachment:2026/10/logo.jpg' ) )['args'] );
+		return array( $a, $old, self::planned( array_merge( array( 'attachment:2026/10/logo.jpg' ), null === $page ? array() : array( 'post:' . $page ) ) )['args'] );
 	}
 
 	/** The object of the one write step of a preview. */
@@ -1062,9 +1066,10 @@ final class SyncMediaReplaceTest extends TestCase {
 
 	/**
 	 * Z8b limit 9 (plan §2 Nr. 9; F5 «_elementor_data nennt B als
-	 * 2026\/10\/…»). Prüft: nennt ein Beitrag oder ein Meta-Wert die Grösse B
-	 * (auch als Pfad mit \/ in JSON), bleibt sie liegen: die Vorschau nennt sie
-	 * in stays, nicht in retires, und nach dem Lauf liegt sie bytegleich da.
+	 * 2026\/10\/…»; Codex zu F5, 6: Titel und guid). Prüft: nennt ein Beitrag
+	 * (Inhalt, Titel oder guid) oder ein Meta-Wert die Grösse B (auch als Pfad
+	 * mit \/ in JSON), bleibt sie liegen: die Vorschau nennt sie in stays,
+	 * nicht in retires, und nach dem Lauf liegt sie bytegleich da.
 	 * Sonst: Live fehlte ein Bild, das ein Inhalt noch zeigt.
 	 */
 	#[DataProvider( 'namedCases' )]
@@ -1073,10 +1078,11 @@ final class SyncMediaReplaceTest extends TestCase {
 		$medium                = '2026/10/logo-300x225.jpg';
 		$post                  = wp_insert_post(
 			array(
-				'post_title'   => 'Seite',
+				'post_title'   => 'title' === $how ? basename( $medium ) : 'Seite',
 				'post_status'  => 'publish',
 				'post_type'    => 'page',
 				'post_content' => 'content' === $how ? '<img src="/wp-content/uploads/' . $medium . '">' : '',
+				'guid'         => 'guid' === $how ? 'https://example.test/wp-content/uploads/' . $medium : '',
 			)
 		);
 		if ( 'elementor' === $how ) {
@@ -1095,7 +1101,153 @@ final class SyncMediaReplaceTest extends TestCase {
 		return array(
 			'a post'           => array( 'content' ),
 			'_elementor_data' => array( 'elementor' ),
+			'a title'         => array( 'title' ),
+			'a guid'          => array( 'guid' ),
 		);
+	}
+
+	/** The object of the attachment in the preview of a plan. */
+	private static function shown_attachment( array $args ): array {
+		$preview = self::gated( 'wp_site_push', $args );
+		self::assertIsArray( $preview, is_wp_error( $preview ) ? $preview->get_error_message() : '' );
+		$objects = array_values( array_filter( array_map( static fn( $s ) => $s['object'] ?? null, $preview['preview']['steps'] ?? array() ), static fn( $o ) => 'attachment' === ( $o['kind'] ?? null ) ) );
+		self::assertCount( 1, $objects, (string) json_encode( $preview ) );
+		return $objects[0];
+	}
+
+	/** The states of the files of the write step of a run, by path, as its journal holds them. */
+	private static function file_states( int $run_id ): array {
+		return array_column( self::journal( $run_id, self::step( $run_id ) )['files'], 'state', 'path' );
+	}
+
+	/**
+	 * Codex zu F5, 1 (Z8b Grenze 9). Prüft: nennt eine Seite, die derselbe Plan
+	 * schreibt (eine eingehende Zeile), die Grösse B, bleibt B liegen: die
+	 * Vorschau nennt sie in stays, nicht in retires, und nach dem Lauf liegt sie
+	 * bytegleich da.
+	 * Sonst: Eine Seite, die der Lauf nach dem Anhang schreibt, zeigte ein Bild,
+	 *         das derselbe Lauf eben in die Sicherung gelegt hat.
+	 */
+	public function testAnOldSizeAPageOfThePlanNamesStays(): void {
+		list( , $old, $args ) = self::sizes_dropped( true, 'galerie' );
+		$medium                = '2026/10/logo-300x225.jpg';
+		$object                = self::shown_attachment( $args );
+		self::assertSame( array( $medium ), $object['stays'] ?? null, (string) json_encode( $object ) );
+		self::assertArrayNotHasKey( 'retires', $object );
+		$run = self::begun( $args );
+		self::assertSame( 'closed_done', self::finish( (int) $run['run_id'] )['state'] );
+		self::assertSame( $old[ $medium ], self::uploads_of( 'a' )[ $medium ] ?? null, 'B stays where the page shows it.' );
+	}
+
+	/**
+	 * Codex zu F5, 2 (Z8b Grenze 9). Prüft: schreibt der Schritt die Metadaten
+	 * des Anhangs nicht (ein Filter dieser Site verwirft sie), bleibt B liegen,
+	 * bytegleich, und das Journal nennt sie weder retiring noch retired.
+	 * Sonst: Der Anhang nennte weiter eine Datei, die der Lauf schon in die
+	 *         Sicherung gelegt hat.
+	 */
+	public function testAnOldSizeStaysWhereTheStepDoesNotWriteTheMetaOfTheAttachment(): void {
+		list( , $old, $args ) = self::sizes_dropped( false );
+		$medium                = '2026/10/logo-300x225.jpg';
+		$run                   = self::begun( $args );
+		$drop                  = static fn( $check, $id, $key ) => '_wp_attachment_metadata' === $key ? false : $check;
+		add_filter( 'update_post_metadata', $drop, 10, 3 );
+		try {
+			self::finish( (int) $run['run_id'] );
+		} finally {
+			remove_filter( 'update_post_metadata', $drop, 10 );
+		}
+		$states = self::file_states( (int) $run['run_id'] );
+		self::assertNotContains( $states[ $medium ] ?? null, array( 'retiring', 'retired' ), (string) json_encode( $states ) );
+		self::assertSame( $old[ $medium ], self::uploads_of( 'a' )[ $medium ] ?? null, 'B stays where it is.' );
+	}
+
+	/**
+	 * Codex zu F5, 3 (Z8b Grenze 9). Prüft: tauscht ein Filter der Rechte die
+	 * Datei B aus, während der Ersetzer die Rechte prüft, bleibt die fremde
+	 * Fassung liegen (stays): Pfad und Bytes prüft er erst nach den Rechten,
+	 * unmittelbar vor unlink().
+	 * Sonst: unlink() entfernte eine fremde Fassung, von der keine Sicherung
+	 *         besteht.
+	 */
+	public function testAnOldSizeAFilterOfTheRightsChangesStaysWithItsNewBytes(): void {
+		list( , , $args ) = self::sizes_dropped( false );
+		$medium            = '2026/10/logo-300x225.jpg';
+		$full              = self::uploads_root( 'a' ) . '/' . $medium;
+		$other             = self::jpeg( 300, 225, array( 1, 2, 3 ) );
+		$swap              = static function ( $caps ) use ( $full, $other ) {
+			foreach ( debug_backtrace( DEBUG_BACKTRACE_IGNORE_ARGS ) as $frame ) {
+				if ( 'retire' === $frame['function'] && \AB_MCP_Sync_Media_Replace::class === ( $frame['class'] ?? null ) && is_file( $full ) && hash( 'sha256', $other ) !== hash_file( 'sha256', $full ) ) {
+					file_put_contents( $full, $other ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+				}
+			}
+			return $caps;
+		};
+		$run = self::begun( $args );
+		add_filter( 'user_has_cap', $swap );
+		try {
+			self::finish( (int) $run['run_id'] );
+		} finally {
+			remove_filter( 'user_has_cap', $swap );
+		}
+		self::assertSame( 'stays', self::file_states( (int) $run['run_id'] )[ $medium ] ?? null );
+		self::assertSame( hash( 'sha256', $other ), self::uploads_of( 'a' )[ $medium ] ?? null, 'The other version stays where it is.' );
+	}
+
+	/**
+	 * Codex zu F5, 4 (Z8b Grenze 9). Prüft: entsteht auf dem Rückweg am leeren
+	 * Platz von B eine fremde Datei, während der Ersetzer die Listen der anderen
+	 * Anhänge liest (named_now()), legt er B nicht darüber: die fremde Datei
+	 * bleibt bytegleich, B gilt nicht als zurückgelegt.
+	 * Sonst: rename() überschriebe eine Datei, die erst nach der Prüfung des
+	 *         leeren Platzes entstand.
+	 */
+	public function testTheWayBackLaysAnOldSizeOnlyWhereItsPlaceIsStillEmpty(): void {
+		list( , , $args ) = self::sizes_dropped( false );
+		$medium            = '2026/10/logo-300x225.jpg';
+		$full              = self::uploads_root( 'a' ) . '/' . $medium;
+		$other             = self::jpeg( 300, 225, array( 1, 2, 3 ) );
+		$run               = self::begun( $args );
+		self::assertSame( 'closed_done', self::finish( (int) $run['run_id'] )['state'] );
+		self::assertArrayNotHasKey( $medium, self::uploads_of( 'a' ), 'B is in the backup.' );
+		add_filter(
+			'query',
+			static function ( $query ) use ( $full, $other ) {
+				$at = array_column( debug_backtrace( DEBUG_BACKTRACE_IGNORE_ARGS ), 'function' );
+				if ( in_array( 'back_one', $at, true ) && in_array( 'named_now', $at, true ) && ! file_exists( $full ) ) {
+					file_put_contents( $full, $other ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+				}
+				return $query;
+			}
+		);
+		$back = self::reverted( self::back( (int) $run['run_id'] ) );
+		self::assertSame( hash( 'sha256', $other ), self::uploads_of( 'a' )[ $medium ] ?? null, 'The file that came stays.' );
+		self::assertNotSame( 'back', $back['files_back'][ $medium ] ?? null, (string) json_encode( $back['files_back'] ) );
+	}
+
+	/**
+	 * Codex zu F5, 5 (Z8b Grenze 9). Prüft: Vorschau und Token stammen aus
+	 * derselben Planung: liest jede Suche nach den Zeilen nach der ersten
+	 * Planung (der des Tokens) nichts, nennt die Vorschau B trotzdem in
+	 * retires, wie das Token sie bindet.
+	 * Sonst: Die Vorschau zeigte stays, das Token bestätigte retires.
+	 */
+	public function testThePreviewShowsTheOldSizesOfThePlanningItsTokenBinds(): void {
+		list( , , $args ) = self::sizes_dropped( false );
+		$searches          = new \ArrayObject();
+		add_filter(
+			'query',
+			static function ( $query ) use ( $searches ) {
+				if ( false === strpos( (string) $query, 'MAX_EXECUTION_TIME' ) ) {
+					return $query;
+				}
+				$searches->append( 1 );
+				return count( $searches ) > 3 ? 'SELECT 1 FROM DUAL WHERE 1 = 0' : $query;
+			}
+		);
+		$object = self::shown_object( $args );
+		self::assertSame( array( '2026/10/logo-300x225.jpg' ), $object['retires'] ?? null, (string) json_encode( $object ) );
+		self::assertArrayNotHasKey( 'stays', $object );
 	}
 
 	/* ------------------------------ GM-9-1: the page caches of the site */

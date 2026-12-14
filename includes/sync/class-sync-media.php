@@ -801,7 +801,8 @@ final class AB_MCP_Sync_Media {
 
 	/**
 	 * The paths whose file name a row of this site holds (Z8b limit 9): the
-	 * posts (content, excerpt, filtered content), the meta of posts (except
+	 * posts (content, excerpt, filtered content, title and guid; Codex on
+	 * F5, 6), the meta of posts (except
 	 * the keys of the file list of the attachments $except, which name
 	 * their own sizes) and the options, one query per table for every name
 	 * at once, the name being the last segment of its path, as the
@@ -819,16 +820,7 @@ final class AB_MCP_Sync_Media {
 	 */
 	public static function named_in_rows( array $paths, array $except, $seconds ) {
 		global $wpdb;
-		$names = array();
-		$found = array();
-		foreach ( array_unique( array_map( 'strval', $paths ) ) as $path ) {
-			$name = (string) substr( $path, (int) strrpos( '/' . $path, '/' ) );
-			if ( 1 === preg_match( '/^[A-Za-z0-9._-]+\z/', $name ) ) {
-				$names[ $name ][] = $path;
-			} else {
-				$found[] = $path;
-			}
-		}
+		list( $names, $found ) = self::names_of( $paths );
 		if ( count( $names ) > self::ROWS_NAMES || ! is_object( $wpdb ) ) {
 			return null;
 		}
@@ -836,7 +828,7 @@ final class AB_MCP_Sync_Media {
 		$keys  = "'" . implode( "', '", self::META_KEYS ) . "'";
 		$own   = implode( ', ', array_map( 'intval', array_merge( array( 0 ), $except ) ) );
 		$where = array(
-			$wpdb->posts    => array( array( 'post_content', 'post_excerpt', 'post_content_filtered' ), '1 = 1' ),
+			$wpdb->posts    => array( array( 'post_content', 'post_excerpt', 'post_content_filtered', 'post_title', 'guid' ), '1 = 1' ),
 			$wpdb->postmeta => array( array( 'meta_value' ), "NOT ( post_id IN ( {$own} ) AND meta_key IN ( {$keys} ) )" ),
 			$wpdb->options  => array( array( 'option_value' ), '1 = 1' ),
 		);
@@ -860,6 +852,59 @@ final class AB_MCP_Sync_Media {
 			}
 		}
 		return array_values( array_unique( $found ) );
+	}
+
+	/**
+	 * The paths whose file name a text of $texts holds (Z8b limit 9; Codex
+	 * on F5, 1: the lines of the objects a plan writes, which no row here
+	 * holds yet), the name taken as named_in_rows() takes it, the letters A
+	 * to Z in any case; a name of other bytes counts as named, every path
+	 * does where the search takes longer than $seconds (fail closed: null).
+	 *
+	 * @param string[] $paths   Paths relative to the uploads.
+	 * @param string[] $texts   The texts.
+	 * @param int      $seconds The time the search takes at most.
+	 * @return string[]|null The paths named, each once; null for every one.
+	 */
+	public static function named_in_texts( array $paths, array $texts, $seconds ) {
+		$until                 = microtime( true ) + (float) $seconds;
+		list( $names, $found ) = self::names_of( $paths );
+		foreach ( $texts as $text ) {
+			$text = strtolower( (string) $text );
+			foreach ( $names as $name => $named ) {
+				if ( false !== strpos( $text, strtolower( (string) $name ) ) ) {
+					$found = array_merge( $found, $named );
+					unset( $names[ $name ] );
+				}
+			}
+			if ( microtime( true ) > $until ) {
+				return null;
+			}
+		}
+		return array_values( array_unique( $found ) );
+	}
+
+	/**
+	 * The file names of paths as the searches take them (named_in_rows(),
+	 * named_in_texts()): the last segment of a path, as the prefilter of
+	 * named_by() takes it; a name of other bytes than A to Z, 0 to 9, dot,
+	 * dash and underscore goes with its path into the paths named at once.
+	 *
+	 * @param string[] $paths Paths relative to the uploads.
+	 * @return array{0:array<string,string[]>,1:string[]} The paths by name, the paths named.
+	 */
+	private static function names_of( array $paths ) {
+		$names = array();
+		$found = array();
+		foreach ( array_unique( array_map( 'strval', $paths ) ) as $path ) {
+			$name = (string) substr( $path, (int) strrpos( '/' . $path, '/' ) );
+			if ( 1 === preg_match( '/^[A-Za-z0-9._-]+\z/', $name ) ) {
+				$names[ $name ][] = $path;
+			} else {
+				$found[] = $path;
+			}
+		}
+		return array( $names, $found );
 	}
 
 	/**

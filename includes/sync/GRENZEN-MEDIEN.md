@@ -31,7 +31,9 @@ entsteht, nennt ihre Meldung den Weg.
 - Ein auf Staging bearbeitetes Bild (`wp_save_image()`: neue Datei
   daneben, neue Grössen, das Original in `_wp_attachment_backup_sizes`):
   nur die neuen Dateien werden gelegt, das Original liegt schon da, die
-  alten Grössen bleiben unberührt auf der Platte. Prüffall
+  alten Grössen bleiben unberührt auf der Platte, ausser einer, die die
+  neue Liste nicht mehr nennt und nichts auf dieser Site nennt (sie geht in
+  die Sicherung, GM-9-2). Prüffall
   `testAnImageEditedOnStagingLaysItsNewFilesOnlyWithTheRightToUploadAndTheWayBackAsksTheTypeOfTheFileItNamesAgain`.
 
 ## Dateiliste und Kanon
@@ -64,7 +66,10 @@ entsteht, nennt ihre Meldung den Weg.
   Hand in der Mediathek, dann neuer Bericht und neuer Plan), ein Link oder
   eine Datei auf dem Weg mit `attachment:unsafe_path` (Z8, Weg von Hand).
   Das gilt auch für eine eigene Datei eines früheren Laufs: überschrieben
-  wird nur über den Ersetzer, gelöscht wird nicht.
+  wird nur über den Ersetzer, gelöscht wird nicht. Einzige Ausnahme: eine
+  alte Grösse, die die neue Liste nicht mehr nennt und nichts nennt, legt
+  der Ersetzer in die Sicherung des Schritts (`retires`, sonst `stays`; mit
+  Rückweg, GM-9-2).
 - Ersetzen nur über den Ersetzer von Mediendateien (Z8b Zweig 9, plan E15,
   Z33; seit dem Umbau U1 in Free, `class-sync-media-replace.php`, vom
   Schreiber geladen und direkt gerufen, ohne Lizenzprüfung): der Schreiber
@@ -478,11 +483,21 @@ bleiben. Das Aufräumen eigener Dateien (GM-9-8 bis GM-9-13) bleibt in Pro.
 - **Handweg:** im Browser neu laden, den Cache des CDN beim Host leeren; einen unbekannten Seiten-Cache von Hand leeren
   oder über den Filter `ab_mcp_pro_page_cache_purgers` anhängen.
 
-### GM-9-2 Alte Vorschaubilder, die die neue Liste nicht nennt, bleiben liegen
-- **Was und wann:** Nennt die Dateiliste des Anhangs nach dem Ersetzen eine Grösse nicht mehr, bleibt deren alte
-  Datei liegen; sie ist keine eigene Datei eines Laufs, ein späterer Bericht nennt sie nur auf dieser Site und das
-  Aufräumen von AlphaBridge Pro lehnt sie ab (`media:not_own`).
-- **Handweg:** mit `wp_delete_upload_file` löschen, wo kein Beitrag sie mehr zeigt.
+### GM-9-2 Alte Vorschaubilder, die die neue Liste nicht nennt
+- **Was und wann:** Nennt die Dateiliste des Anhangs nach dem Ersetzen eine Grösse nicht mehr (nur Rolle `size:*`
+  hier, nie Datei, Vorschaubild, Begleiter oder `backup:*`), legt der Lauf ihre Datei in die Sicherung des Schritts,
+  wo nichts sie nennt: kein Beitrag (Inhalt, Auszug, Titel, `guid`), kein Meta-Wert, keine Option dieser Site und
+  keine Zeile, die derselbe Plan schreibt. Die Vorschau nennt sie in `retires`, das Token bindet sie; erst wenn alle
+  Teile des Anhangs geschrieben sind, prüft der Ersetzer die Rechte, Pfad und Bytes und entfernt sie. Was nicht
+  sicher ungenannt ist (Zeitgrenze, Fehler, mehr als `ROWS_NAMES` Namen), bleibt liegen und steht in `stays`. Der
+  Rückweg legt sie aus der Sicherung zurück, nur wo ihr Platz leer ist, exklusiv (nie über eine Datei, die
+  inzwischen dort liegt).
+- **Grenzen:** Ein kodierter Verweis (`logo&#45;300x225.jpg` und ähnliche) und eine andere Schreibweise auf einem
+  Dateisystem ohne Gross/Klein bleiben unerkannt: die Grösse bleibt dann nur liegen, wo der Verweis erkannt wird
+  (beides kein Gebrauchsfall). Eigene Tabellen anderer Plugins durchsucht der Lauf nicht.
+- **Handweg:** eine Grösse aus `stays`, die nichts mehr zeigt, von Hand löschen (`wp_delete_upload_file` oder SFTP);
+  eine fortgelegte, die doch gebraucht wird und die der Rückweg nicht nimmt, von Hand aus der Sicherung des Laufs
+  zurücklegen.
 
 ### GM-9-3 Ersetzen und Rückweg brauchen die Ablage, der Rückweg die aufbewahrte Sicherung
 - **Was und wann:** Ohne nutzbare Ablage (`put_tree()`) ersetzt der Schritt nichts (`media:no_backup`). Der Rückweg

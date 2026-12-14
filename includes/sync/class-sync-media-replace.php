@@ -295,10 +295,12 @@ final class AB_MCP_Sync_Media_Replace {
 	 * Retire: each old size of the set out of the uploads, its copy in the
 	 * backup already (backup), only where right before nothing names it: no
 	 * row of this site its file name (named_in_rows(), read fresh, one
-	 * search for the set, fail closed), the file still a plain file with
-	 * was, no other attachment its path (named_now()), and the rights; then
-	 * unlink() and the file no longer there. Where one does not hold, the
-	 * file stays where it is (stays()), and the others go on.
+	 * search for the set, fail closed), the rights, then no other attachment
+	 * its path (named_now()) and, right before unlink(), the file still a
+	 * plain file with was (Codex on F5, 3: a filter of the rights that
+	 * changes the file is seen); then unlink() and the file no longer there.
+	 * Where one does not hold, the file stays where it is (stays()), and the
+	 * others go on.
 	 *
 	 * @param array $in Input.
 	 * @return array<string,true|WP_Error> By path.
@@ -311,9 +313,9 @@ final class AB_MCP_Sync_Media_Replace {
 			$path = (string) $file['path'];
 			$full = (string) $in['root'] . '/' . $path;
 			$why  = null === $named || in_array( $path, $named, true ) ? 'media:named' : null;
-			$why  = $why ?? ( self::same( self::state_at( $full ), $file['was'] ) ? null : 'media:changed' );
-			$why  = $why ?? ( true === self::named_now( $path, (int) $in['live_id'] ) ? null : 'attachment:shared_path' );
 			$why  = $why ?? ( true === ( $in['may'] )() ? null : 'edit_post, upload_files' );
+			$why  = $why ?? ( true === self::named_now( $path, (int) $in['live_id'] ) ? null : 'attachment:shared_path' );
+			$why  = $why ?? ( self::same( self::state_at( $full ), $file['was'] ) ? null : 'media:changed' );
 			if ( null === $why ) {
 				$calls->unlink( $full );
 				$why = $calls->there( $full ) ? 'media:not_removed' : null;
@@ -493,9 +495,9 @@ final class AB_MCP_Sync_Media_Replace {
 		$done  = self::logged( $log, $path, 'backing' );
 		$done  = true !== $done || self::left( $one['file'], $one['full'], self::state_at( $one['full'] ) ) ? $done : self::back_changed( $path );
 		$done  = true === $done ? self::named_now( $path, $live_id ) : $done;
-		if ( true === $done && true !== $calls->rename( $one['temp'], $one['full'] ) ) {
+		if ( true === $done && true !== self::moved( $calls, $one ) ) {
 			/* translators: %s: the path of a file under the uploads. */
-			$done = new WP_Error( 'ab_mcp_sync_media_not_laid', sprintf( __( 'The old version of the file %s could not be moved into its place (rename() failed), so it stays as the run wrote it.', 'alphabridge-mcp' ), $path ) );
+			$done = ! empty( $one['file']['retire'] ) && $calls->there( $one['full'] ) ? self::back_changed( $path ) : new WP_Error( 'ab_mcp_sync_media_not_laid', sprintf( __( 'The old version of the file %s could not be moved into its place (rename() failed), so it stays as the run wrote it.', 'alphabridge-mcp' ), $path ) );
 		}
 		if ( true !== $done ) {
 			$calls->unlink( $one['temp'] );
@@ -510,6 +512,20 @@ final class AB_MCP_Sync_Media_Replace {
 		$done  = self::noted( $path );
 		$done  = true === $saved ? $done : self::back_unlogged( $path, (string) $log['kept'], $done );
 		return true === $done ? true : self::half_back( $log, $done );
+	}
+
+	/**
+	 * The one move of a file back into its place (back_one()): an old size
+	 * (retire) only into its place still empty (put_new(); Codex on F5, 4: a
+	 * file that came there since the check is never written over), any other
+	 * file over the version the step wrote (rename()).
+	 *
+	 * @param AB_MCP_Sync_Media_Replace_Calls $calls The calls.
+	 * @param array                           $one   The file, its target, its temporary file.
+	 * @return bool
+	 */
+	private static function moved( $calls, array $one ) {
+		return empty( $one['file']['retire'] ) ? $calls->rename( $one['temp'], $one['full'] ) : $calls->put_new( $one['temp'], $one['full'] );
 	}
 
 	/**
@@ -878,6 +894,26 @@ final class AB_MCP_Sync_Media_Replace_Calls {
 	 */
 	public function rename( $from, $to ) {
 		return @rename( $from, $to ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.rename_rename -- a failed move is answered.
+	}
+
+	/**
+	 * Move a file into a place that must be empty (an old size on the way
+	 * back; Codex on F5, 4): link() makes the target only where nothing lies
+	 * there, then the temporary file goes; where link() is not there or not
+	 * possible, the bytes go into a file made exclusively (lay()). Never over
+	 * a file.
+	 *
+	 * @param string $from The temporary file.
+	 * @param string $to   The target.
+	 * @return bool
+	 */
+	public function put_new( $from, $to ) {
+		$laid = function_exists( 'link' ) && @link( $from, $to ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- a taken place is answered.
+		$laid = $laid || ( ! $this->there( $to ) && $this->lay( $to, $from ) );
+		if ( $laid ) {
+			$this->unlink( $from );
+		}
+		return $laid;
 	}
 
 	/**

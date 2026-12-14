@@ -114,6 +114,16 @@ final class AB_MCP_Sync_Push {
 	 */
 	private static $code = null;
 
+	/**
+	 * The plan state() bound last, with its arguments: the preview of the
+	 * same call shows it (preview()), so the preview and the token come from
+	 * one planning (Codex on F5, 5: a second planning could find other old
+	 * sizes, retires against stays). Taken once.
+	 *
+	 * @var array{args:array,plan:array}|null
+	 */
+	private static $bound = null;
+
 	/* ------------------------------------------------- the confirmation */
 
 	/**
@@ -142,7 +152,11 @@ final class AB_MCP_Sync_Push {
 	 * @return string|WP_Error
 	 */
 	public static function state( array $a ) {
-		$plan = self::plan( $a );
+		$plan        = self::plan( $a );
+		self::$bound = is_wp_error( $plan ) ? null : array(
+			'args' => $a,
+			'plan' => $plan,
+		);
 		return is_wp_error( $plan ) ? $plan : self::fingerprint( $plan );
 	}
 
@@ -195,13 +209,16 @@ final class AB_MCP_Sync_Push {
 
 	/**
 	 * The preview of plan: the page of the steps steps_from names (shown()),
-	 * what is locked, the means.
+	 * what is locked, the means; of the plan state() bound for the same
+	 * arguments where it is there (the gate asks state() right before),
+	 * else of a plan made now.
 	 *
 	 * @param array $a Arguments.
 	 * @return array|WP_Error
 	 */
 	public static function preview( array $a ) {
-		$plan = self::plan( $a );
+		$plan        = null !== self::$bound && self::$bound['args'] === $a ? self::$bound['plan'] : self::plan( $a );
+		self::$bound = null;
 		if ( is_wp_error( $plan ) ) {
 			return $plan;
 		}
@@ -1136,9 +1153,10 @@ final class AB_MCP_Sync_Push {
 			}
 		}
 		// The old sizes of the images (Z8b limit 9): one search over the rows
-		// of this site for the whole plan, by the rule retires_checked().
+		// of this site and the lines the plan writes for the whole plan, by
+		// the rule retires_checked().
 		foreach ( array_keys( AB_MCP_Sync_Writers::all()['attachment'] ?? array() ) as $subtype ) {
-			$items = self::writer_rule( array( 'kind' => 'attachment', 'subtype' => $subtype ), 'retires_checked', array( $items ), $items );
+			$items = self::writer_rule( array( 'kind' => 'attachment', 'subtype' => $subtype ), 'retires_checked', array( $items, $lines ), $items );
 		}
 		return array( $items, $locked );
 	}

@@ -191,15 +191,19 @@ final class AB_MCP_Sync_Attachment_Writer {
 	 * AB_MCP_Sync_Push::media_locks() for the whole plan): of the old sizes
 	 * plan_item() found, those whose file name no row of this site holds
 	 * (AB_MCP_Sync_Media::named_in_rows(), one search for all of them, fail
-	 * closed) and that lie here as a plain file go into retires, the bytes
+	 * closed) and no line of an object the plan writes either (incoming(),
+	 * AB_MCP_Sync_Media::named_in_texts(); Codex on F5, 1: a post the run
+	 * writes after the attachment), and that lie here as a plain file go
+	 * into retires, the bytes
 	 * of each booked once (its copy in the backup); a named one stays where
 	 * it is, named in stays. The preview shows both, the token binds
 	 * retires (AB_MCP_Sync_Push::fingerprint()).
 	 *
 	 * @param array[] $items The items of the plan by entry number.
+	 * @param array   $lines The objects of the staging site (AB_MCP_Sync_Push::lines_of()).
 	 * @return array[] The items.
 	 */
-	public static function retires_checked( array $items ) {
+	public static function retires_checked( array $items, array $lines = array() ) {
 		$paths = array();
 		$ids   = array();
 		foreach ( $items as $item ) {
@@ -209,6 +213,9 @@ final class AB_MCP_Sync_Attachment_Writer {
 			}
 		}
 		$named = array() === $paths ? array() : AB_MCP_Sync_Media::named_in_rows( $paths, $ids, AB_MCP_Sync_Media::ROWS_SECONDS );
+		$texts = null === $named || array() === $paths ? array() : self::incoming( $items, $lines );
+		$also  = null === $texts ? null : AB_MCP_Sync_Media::named_in_texts( $paths, $texts, AB_MCP_Sync_Media::ROWS_SECONDS );
+		$named = null === $named || null === $also ? null : array_merge( $named, $also );
 		foreach ( $items as $n => $item ) {
 			foreach ( $item['old_sizes'] ?? array() as $path ) {
 				// A file not there (or no plain file) neither goes nor is named.
@@ -223,6 +230,27 @@ final class AB_MCP_Sync_Attachment_Writer {
 			unset( $items[ $n ]['old_sizes'] );
 		}
 		return $items;
+	}
+
+	/**
+	 * The lines of the objects a plan writes, each as one text (retires_checked();
+	 * Codex on F5, 1): what the staging site sent of each, its content, its
+	 * meta, its option; null where one is not there (fail closed).
+	 *
+	 * @param array[] $items The items of the plan.
+	 * @param array   $lines The objects of the staging site.
+	 * @return string[]|null
+	 */
+	private static function incoming( array $items, array $lines ) {
+		$texts = array();
+		foreach ( $items as $item ) {
+			$line = AB_MCP_Sync_Engine::line_of( $item, $lines );
+			if ( is_wp_error( $line ) ) {
+				return null;
+			}
+			$texts[] = serialize( $line ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- a text to search, never stored.
+		}
+		return $texts;
 	}
 
 	/**
@@ -1068,13 +1096,8 @@ final class AB_MCP_Sync_Attachment_Writer {
 					return self::not_laid( $journal, $one['why'] );
 				}
 			}
-			// The old sizes into the backup, after every file of the step
-			// (retire_saved(); Z8b limit 9).
-			$retired = self::retire_saved( $run_id, $seq, $journal, $plan['root'], $live_id, $save );
-			$journal = $retired['journal'];
-			if ( true !== $retired['ok'] ) {
-				return self::not_laid( $journal, $retired['why'] );
-			}
+			// The old sizes go into the backup only once every part of the
+			// attachment is written (retire_after(); Z8b limit 9, Codex on F5, 2).
 			// The files as they lie now, the first reading the calls of the
 			// step are compared against (files_state()).
 			$journal['files_seen'] = self::files_state( $journal );
@@ -1903,9 +1926,45 @@ final class AB_MCP_Sync_Attachment_Writer {
 	}
 
 	/**
-	 * The old sizes of a step moved into its backup (lay_files(), after its
-	 * files, each only with its copy in the backup confirmed by kept_saved(),
-	 * else it stays planned; Z8b limit
+	 * The old sizes of a step into its backup once every part of the
+	 * attachment is written as its target (AB_MCP_Sync_Engine::boundary(),
+	 * before the step is done; Z8b limit 9, Codex on F5, 2: where its row or
+	 * its meta is not written, the attachment still names them, so each
+	 * stays where it is, planned): retire_saved(), then the files as they
+	 * lie now, the reading the way back compares against (files_seen),
+	 * saved. Nothing for a step that retires none, or where the uploads do
+	 * not resolve.
+	 *
+	 * @param int      $run_id  Run.
+	 * @param int      $seq     Step.
+	 * @param array    $journal Journal.
+	 * @param int|null $live_id The attachment here.
+	 * @return array{journal:array,why:string} The journal; why not every old size went as asked, '' for none.
+	 */
+	public static function retire_after( $run_id, $seq, array $journal, $live_id ) {
+		$uploads = AB_MCP_Sync_Media::uploads();
+		$root    = '' === $uploads['problem'] ? realpath( (string) $uploads['dir'] ) : false;
+		if ( false === $root || array() === array_filter( isset( $journal['files'] ) && is_array( $journal['files'] ) ? $journal['files'] : array(), static fn( $file ) => ! empty( $file['retire'] ) ) ) {
+			return array(
+				'journal' => $journal,
+				'why'     => '',
+			);
+		}
+		$save                  = static fn( array $journal ) => AB_MCP_Sync_Run::update_step( (int) $run_id, (int) $seq, array( 'parts' => $journal ), 'begun' );
+		$retired               = self::retire_saved( $run_id, $seq, $journal, $root, $live_id, $save );
+		$journal               = $retired['journal'];
+		$journal['files_seen'] = self::files_state( $journal );
+		$save( $journal );
+		return array(
+			'journal' => $journal,
+			'why'     => (string) $retired['why'],
+		);
+	}
+
+	/**
+	 * The old sizes of a step moved into its backup (retire_after(), every
+	 * part written, each only with its copy in the backup confirmed by
+	 * kept_saved(), else it stays planned; Z8b limit
 	 * 9): the journal saved with each retiring, the entrance (retire), then
 	 * each retired, or where the entrance leaves it (named since the plan,
 	 * changed, the rights) stays with why; an answer it does not read
@@ -1930,7 +1989,7 @@ final class AB_MCP_Sync_Attachment_Writer {
 			$journal['files'][ $k ]['state'] = 'retiring';
 		}
 		if ( true !== $save( $journal ) ) {
-			return self::one_failed( $planned, __( 'The journal of the step could not be saved before its old sizes, so none of them went into the backup. Check that the database of this site accepts writes, then plan again.', 'alphabridge-mcp' ) );
+			return self::one_failed( $planned, __( 'The journal of the step could not be saved before its old sizes, so none of them was removed: each stays where it is, and its copy in the backup of the run is only a copy. Check that the database of this site accepts writes; where nothing on this site shows an old size any more, remove it by hand (SFTP).', 'alphabridge-mcp' ) );
 		}
 		$out = self::enter(
 			'retire',
@@ -2008,7 +2067,7 @@ final class AB_MCP_Sync_Attachment_Writer {
 		$n   = count( self::replaced( $journal, array( 'replacing', 'replaced' ) ) );
 		$m   = count( self::replaced( $journal, array( 'retiring', 'retired' ) ) );
 		/* translators: 1: number of files, 2: the place of the backup (a folder of the protected store). */
-		$old = 0 === $m ? '' : ' ' . sprintf( _n( 'The step moved %1$d old size of the attachment, which nothing on this site named, into the backup of the run, or was moving it (retired or retiring in its journal): it is there (%2$s), and the way back of the run (wp_site_revert) puts it back where its place is empty.', 'The step moved %1$d old sizes of the attachment, which nothing on this site named, into the backup of the run, or was moving them (retired or retiring in its journal): they are there (%2$s), and the way back of the run (wp_site_revert) puts each back where its place is empty.', $m, 'alphabridge-mcp' ), $m, self::kept_where( $journal ) );
+		$old = 0 === $m ? '' : ' ' . sprintf( _n( 'The step moved %1$d old size of the attachment, which nothing on this site named, out of its place, or was moving it (retired or retiring in its journal); its copy is in the backup of the run (%2$s). The way back of the run (wp_site_revert) puts it back where its place is empty; where it does not, put the copy back by hand from the backup where it is wanted.', 'The step moved %1$d old sizes of the attachment, which nothing on this site named, out of their places, or was moving them (retired or retiring in its journal); their copies are in the backup of the run (%2$s). The way back of the run (wp_site_revert) puts each back where its place is empty; where it does not, put the copies back by hand from the backup where they are wanted.', $m, 'alphabridge-mcp' ), $m, self::kept_where( $journal ) );
 		if ( 0 === $n ) {
 			return '' === $old ? null : trim( $old );
 		}

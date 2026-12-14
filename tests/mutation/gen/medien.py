@@ -36,7 +36,8 @@ EX = 'includes/sync/class-sync-export.php'
 DK = 'includes/sync/class-sync-db-kinds.php'
 ER = 'includes/sync/class-sync-export-rights.php'
 PW = 'includes/sync/class-sync-post-writer.php'
-FILEVAR = {AW: '$aw', MP: '$mp', ME: '$me', EN: '$en', PU: '$pu', DE: '$de', IM: '$im', EX: '$ex', DK: '$dk', ER: '$er', PW: '$pw'}
+MR = 'includes/sync/class-sync-media-replace.php'
+FILEVAR = {AW: '$aw', MP: '$mp', ME: '$me', EN: '$en', PU: '$pu', DE: '$de', IM: '$im', EX: '$ex', DK: '$dk', ER: '$er', PW: '$pw', MR: '$mr'}
 
 RUNS = {
     'pkg': ('unit', 'SyncMediaPackageTest'),
@@ -211,10 +212,10 @@ e('engine-media-report', 'lines(): a package of media of another report is refus
   "\t\t\t\tif ( false ) {", 'it', LOCKS)
 e('engine-attach-item', 'boundary(): the parent step as an update of the attachment its step made', EN,
   "\t\t\t$item = self::attach_item( $run, $item );\n", "", 'it', NORMAL)
-e('engine-lay-files', 'boundary(): the files of an attachment before its row', EN,
-  "\t\tif ( method_exists( $w, 'lay_files' ) ) {", "\t\tif ( false ) {", 'it', NORMAL)
-e('engine-lay-files-stop', 'boundary(): files not laid whole, no row', EN,
-  "\t\t\tif ( true !== $laid['ok'] ) {", "\t\t\tif ( false ) {", 'it', RACE)
+e('engine-lay-files', 'files_first(): the files of an attachment before its row', EN,
+  "\t\tif ( ! method_exists( $w, 'lay_files' ) ) {", "\t\tif ( true ) {", 'it', NORMAL)
+e('engine-lay-files-stop', 'boundary(): files not laid whole, no row (files_first())', EN,
+  "\t\tif ( isset( $laid['ended'] ) ) {", "\t\tif ( false ) {", 'it', RACE)
 e('engine-files-call', 'write_parts(): a call that changed a file of the attachment deviates the object (Codex round 1, A3)', EN,
   "\t\t\t\tif ( null !== $moved ) {\n\t\t\t\t\t/* translators: 1: name of the part, as the tools name it (row, meta:…), 2: path of the file under the uploads. */\n\t\t\t\t\treturn self::deviated( $journal, $i, sprintf( ",
   "\t\t\t\tif ( false ) {\n\t\t\t\t\t/* translators: 1: name of the part, as the tools name it (row, meta:…), 2: path of the file under the uploads. */\n\t\t\t\t\treturn self::deviated( $journal, $i, sprintf( ", 'it', FILEHOOK)
@@ -414,6 +415,19 @@ e('l9-rows-named-stays', 'retires_checked(): an old size whose file name a post,
 e('l9-retire-needs-backup', 'kept_saved(): a step that only retires old sizes backs them up first, and retire_saved() moves only one whose copy the backup confirmed (limit 9)', AW,
   "\t\tif ( ! in_array( 'replace', array_column( $plan['files'], 'state' ), true ) && array() === $plan['retire'] ) {",
   "\t\tif ( ! in_array( 'replace', array_column( $plan['files'], 'state' ), true ) ) {", 'itrep', 'testAnOldSizeNothingNamesGoesIntoTheBackupAndTheWayBackPutsItBack')
+# Codex on F5: a line the plan writes, the title and the guid name an old size; the bytes right before unlink(); back only into an empty place
+e('l9-incoming-named-stays', 'retires_checked(): an old size whose file name a line of an object the plan writes holds stays (limit 9, Codex on F5, 1)', AW,
+  "\t\t$named = null === $named || null === $also ? null : array_merge( $named, $also );",
+  "\t\t$named = null === $named ? null : $named;", 'itrep', 'testAnOldSizeAPageOfThePlanNamesStays')
+e('l9-rows-title-guid', 'named_in_rows(): the title and the guid of a post name an old size as well (limit 9, Codex on F5, 6)', ME,
+  "\t\t\t$wpdb->posts    => array( array( 'post_content', 'post_excerpt', 'post_content_filtered', 'post_title', 'guid' ), '1 = 1' ),",
+  "\t\t\t$wpdb->posts    => array( array( 'post_content', 'post_excerpt', 'post_content_filtered' ), '1 = 1' ),", 'itrep', 'testAnOldSizeAPostOrAMetaValueNamesStaysAndIsNamed')
+e('l9-retire-bytes-last', 'retire(): the bytes of an old size against was after the rights, right before unlink() (limit 9, Codex on F5, 3)', MR,
+  "\t\t\t$why  = $why ?? ( self::same( self::state_at( $full ), $file['was'] ) ? null : 'media:changed' );",
+  "\t\t\t$why  = $why;", 'itrep', 'testAnOldSizeAFilterOfTheRightsChangesStaysWithItsNewBytes')
+e('l9-back-only-empty', 'moved(): an old size goes back only into its place still empty, never over a file (limit 9, Codex on F5, 4)', MR,
+  "\t\treturn empty( $one['file']['retire'] ) ? $calls->rename( $one['temp'], $one['full'] ) : $calls->put_new( $one['temp'], $one['full'] );",
+  "\t\treturn $calls->rename( $one['temp'], $one['full'] );", 'itrep', 'testTheWayBackLaysAnOldSizeOnlyWhereItsPlaceIsStillEmpty')
 e('writer-together', 'together(): the three keys that name files go back only together (Codex round 2, A4)', AW,
   "\t\treturn array( array_map( static fn( $key ) => 'meta:' . $key, self::FILE_META ) );", "\t\treturn array();", 'it', FILEHOOK)
 e('writer-restore-none-all', 'restore_files(): none of the three keys before names no file to check', AW,

@@ -39,6 +39,7 @@ $ex = 'includes/sync/class-sync-export.php';
 $dk = 'includes/sync/class-sync-db-kinds.php';
 $er = 'includes/sync/class-sync-export-rights.php';
 $pw = 'includes/sync/class-sync-post-writer.php';
+$mr = 'includes/sync/class-sync-media-replace.php';
 
 return array(
 	array(
@@ -421,19 +422,19 @@ return array(
 	),
 	array(
 		'id'      => 'medien/engine-lay-files',
-		'clause'  => 'boundary(): the files of an attachment before its row',
+		'clause'  => 'files_first(): the files of an attachment before its row',
 		'file'    => $en,
-		'search'  => "\t\tif ( method_exists( \$w, 'lay_files' ) ) {",
-		'replace' => "\t\tif ( false ) {",
+		'search'  => "\t\tif ( ! method_exists( \$w, 'lay_files' ) ) {",
+		'replace' => "\t\tif ( true ) {",
 		'run'     => $it( 'SyncMediaTest', 'testANewImageWithItsSizesAndANewPdfInANewPageGoOverAndTheWayBackLeavesThemWithTheirFiles' ),
 		'expect'  => '/testANewImageWithItsSizesAndANewPdfInANewPageGoOverAndTheWayBackLeavesThemWithTheirFiles/',
 	),
 	array(
 		'id'      => 'medien/engine-lay-files-stop',
-		'clause'  => 'boundary(): files not laid whole, no row',
+		'clause'  => 'boundary(): files not laid whole, no row (files_first())',
 		'file'    => $en,
-		'search'  => "\t\t\tif ( true !== \$laid['ok'] ) {",
-		'replace' => "\t\t\tif ( false ) {",
+		'search'  => "\t\tif ( isset( \$laid['ended'] ) ) {",
+		'replace' => "\t\tif ( false ) {",
 		'run'     => $it( 'SyncMediaTest', 'testAPathTakenAsTheFilesAreLaidKeepsTheFilesLaidBeforeAsTheRunsOwnAndMakesNoAttachment' ),
 		'expect'  => '/testAPathTakenAsTheFilesAreLaidKeepsTheFilesLaidBeforeAsTheRunsOwnAndMakesNoAttachment/',
 	),
@@ -1147,6 +1148,42 @@ return array(
 		'replace' => "\t\tif ( ! in_array( 'replace', array_column( \$plan['files'], 'state' ), true ) ) {",
 		'run'     => $it( 'SyncMediaReplaceTest', 'testAnOldSizeNothingNamesGoesIntoTheBackupAndTheWayBackPutsItBack' ),
 		'expect'  => '/testAnOldSizeNothingNamesGoesIntoTheBackupAndTheWayBackPutsItBack/',
+	),
+	array(
+		'id'      => 'medien/l9-incoming-named-stays',
+		'clause'  => 'retires_checked(): an old size whose file name a line of an object the plan writes holds stays (limit 9, Codex on F5, 1)',
+		'file'    => $aw,
+		'search'  => "\t\t\$named = null === \$named || null === \$also ? null : array_merge( \$named, \$also );",
+		'replace' => "\t\t\$named = null === \$named ? null : \$named;",
+		'run'     => $it( 'SyncMediaReplaceTest', 'testAnOldSizeAPageOfThePlanNamesStays' ),
+		'expect'  => '/testAnOldSizeAPageOfThePlanNamesStays/',
+	),
+	array(
+		'id'      => 'medien/l9-rows-title-guid',
+		'clause'  => 'named_in_rows(): the title and the guid of a post name an old size as well (limit 9, Codex on F5, 6)',
+		'file'    => $me,
+		'search'  => "\t\t\t\$wpdb->posts    => array( array( 'post_content', 'post_excerpt', 'post_content_filtered', 'post_title', 'guid' ), '1 = 1' ),",
+		'replace' => "\t\t\t\$wpdb->posts    => array( array( 'post_content', 'post_excerpt', 'post_content_filtered' ), '1 = 1' ),",
+		'run'     => $it( 'SyncMediaReplaceTest', 'testAnOldSizeAPostOrAMetaValueNamesStaysAndIsNamed' ),
+		'expect'  => '/testAnOldSizeAPostOrAMetaValueNamesStaysAndIsNamed/',
+	),
+	array(
+		'id'      => 'medien/l9-retire-bytes-last',
+		'clause'  => 'retire(): the bytes of an old size against was after the rights, right before unlink() (limit 9, Codex on F5, 3)',
+		'file'    => $mr,
+		'search'  => "\t\t\t\$why  = \$why ?? ( self::same( self::state_at( \$full ), \$file['was'] ) ? null : 'media:changed' );",
+		'replace' => "\t\t\t\$why  = \$why;",
+		'run'     => $it( 'SyncMediaReplaceTest', 'testAnOldSizeAFilterOfTheRightsChangesStaysWithItsNewBytes' ),
+		'expect'  => '/testAnOldSizeAFilterOfTheRightsChangesStaysWithItsNewBytes/',
+	),
+	array(
+		'id'      => 'medien/l9-back-only-empty',
+		'clause'  => 'moved(): an old size goes back only into its place still empty, never over a file (limit 9, Codex on F5, 4)',
+		'file'    => $mr,
+		'search'  => "\t\treturn empty( \$one['file']['retire'] ) ? \$calls->rename( \$one['temp'], \$one['full'] ) : \$calls->put_new( \$one['temp'], \$one['full'] );",
+		'replace' => "\t\treturn \$calls->rename( \$one['temp'], \$one['full'] );",
+		'run'     => $it( 'SyncMediaReplaceTest', 'testTheWayBackLaysAnOldSizeOnlyWhereItsPlaceIsStillEmpty' ),
+		'expect'  => '/testTheWayBackLaysAnOldSizeOnlyWhereItsPlaceIsStillEmpty/',
 	),
 	array(
 		'id'      => 'medien/writer-together',
