@@ -40,6 +40,7 @@ RUNS = {
     'canon': ('unit', 'SyncCanonFormTest'),
     'olw': ('it', 'SyncCodeWithoutEntranceTest'),
     'mrep': ('it', 'SyncMediaReplaceTest'),
+    'wbw': ('it', 'SyncWayBackWithoutWriterTest'),
 }
 
 entries = []
@@ -404,7 +405,7 @@ e('export-one-reading', 'export(): form and content from the one reading of the 
   "\t\t\t$result['content'] = self::content_of( $rows );", "\t\t\t$result['content'] = self::content( $id );", 'unit', 'testThePackageOfObjectsCarriesTheContentOfTheReadingItsHashCameFrom')
 e('export-term-credentials', 'export(): the names and slugs of the terms through the credential check (A5)', DK,
   "\t\t\t\t\tAB_MCP_Sync_Credentials::note( $acc, 'post', 'term:' . $term['taxonomy'] . ':' . $field, AB_MCP_Sync_Credentials::unit( '', (string) $term[ $field ] ) );", '', 'unit', 'testATermNameWithACredentialHoldsTheObjectOfThePackage')
-e('engine-rest-residual', 'revert_boundary(): a new object stays as a rest, its pair residual (rule 0)', EN,
+e('engine-rest-residual', 'revert_new(): a new object stays as a rest, its pair residual (rule 0)', EN,
   "\t\t\t\t$kept = is_array( $pair ) && 'residual' !== $pair['state'] ? AB_MCP_Sync_Pairs::set_state(",
   "\t\t\t\t$kept = false ? AB_MCP_Sync_Pairs::set_state(", 'it', E2E)
 e('engine-pair-restore', 'pair_back(): the pair goes back to its snapshot before the step (decision 10)', EN,
@@ -837,6 +838,16 @@ e('olw-ohne-hebung', 'keep_reverts(): the runs a way back of the type revert tak
   "\t\tforeach ( (array) $run['plan']['reverts'] as $back ) {", "\t\tforeach ( array() as $back ) {", 'olw', OLW_H4)
 e('olw-abdruck-ohne-rueckschritte', 'interruption_print(): the print holds the state of each step of the way back (MUT-8)', RU,
   "\t\t\t\t\t'reverts' => $reverts,\n", '', 'olw', OLW_H2)
+# Z8b limit 15 (F6), the seam «take a new object out»: only a new object
+# still as its step left it goes (the check under the lock), and the preview
+# names a new object out only where its writer has the method.
+L15 = 'testAWayBackTakesOutANewObjectItsWriterTakesOutWhereItIsUnchangedAndLeavesEveryOtherAsARest'
+e('l15-out-only-unchanged', 'take_out(): a new object changed since its step stays, its writer is not asked (Z8b limit 15)', EN,
+  "\t\tif ( null === $hash || ! isset( $object['target'] ) || ! hash_equals( (string) $object['target'], $hash ) ) {",
+  "\t\tif ( false ) {", 'wbw', L15)
+e('l15-preview-out-with-method', 'new_will(): the preview names a new object out only where its writer takes a new object out (Z8b limit 15)', RV,
+  "\t\treturn 'done' === $step['state'] && null !== $writer && method_exists( $writer, 'take_out' ) ? self::OUT : 'rest';",
+  "\t\treturn 'done' === $step['state'] && null !== $writer ? self::OUT : 'rest';", 'wbw', L15)
 
 
 def test_of(expect):

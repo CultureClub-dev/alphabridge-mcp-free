@@ -128,6 +128,39 @@ final class SyncWayBackWithoutWriterTestNavigationWriter extends \AB_MCP_Sync_Po
 	}
 }
 
+/**
+ * The writer of page in the case of the seam «take a new object out» (Z8b
+ * limit 15, F6): the class of this plugin, which takes no new object out,
+ * with take_out() as a writer of Pro gives it (P5, T2-P4): what the page
+ * holds now into the backup of the step of the way back ($keep, read back),
+ * then the page removed. It notes each page it is asked for.
+ */
+final class SyncWayBackWithoutWriterTestTakeOutWriter extends \AB_MCP_Sync_Post_Writer {
+	/** @var int[] The pages it was asked to take out. */
+	public static $asked = array();
+
+	/**
+	 * @param int      $live_id The page.
+	 * @param array    $journal The journal of the step that made it.
+	 * @param array    $backup  The backup of that step.
+	 * @param callable $keep    Keeps data in the backup of the step of the way back.
+	 * @return true|string|\WP_Error
+	 */
+	public static function take_out( $live_id, array $journal, array $backup, callable $keep ) {
+		unset( $journal, $backup );
+		self::$asked[] = (int) $live_id;
+		$now = self::current( $live_id );
+		if ( ! is_array( $now ) ) {
+			return 'The page could not be read.';
+		}
+		$kept = $keep( $now );
+		if ( is_wp_error( $kept ) ) {
+			return $kept->get_error_message();
+		}
+		return false !== wp_delete_post( (int) $live_id, true ) ? true : new \WP_Error( 'ab_test_take_out', 'wp_delete_post() refused.' );
+	}
+}
+
 final class SyncWayBackWithoutWriterTest extends TestCase {
 
 	/**
@@ -771,6 +804,86 @@ final class SyncWayBackWithoutWriterTest extends TestCase {
 		self::assertSame( 'ab_mcp_sync_revert_backups_gone', is_wp_error( $plan ) ? $plan->get_error_code() : $plan, 'With the registration as the plugin loads it the navigation has no writer: the refusal of the backups comes first, the step is not left out.' );
 		self::assertSame( $was, $made(), 'No run of the way back and no step of it is made, and the run and its steps are as before the previews.' );
 		self::assertFalse( \AB_MCP_Sync_Backup::has( $run ), 'The previews opened no group of run ' . $run . '.' );
+	}
+
+	/**
+	 * Prüft: (Z8b limit 15, the seam «take a new object out», F6) a run makes
+	 * three new objects here: the pages neu-a and neu-b, written by a writer
+	 * of this test that takes a new object out (take_out()), and the post
+	 * neu-c, written by the class of this plugin, which has no such method.
+	 * neu-b changes here after the run. The preview of the way back names
+	 * both pages with will «out where unchanged», the post as a rest. The way
+	 * back, run to its end: neu-a (unchanged) is gone, its row and its meta
+	 * in the backup of its step of the way back (read from the store by the
+	 * reference of the result), its pair discarded; neu-b stays as a rest
+	 * with the reason, checked under the lock (no longer hashes to the target
+	 * of its step), the writer never asked for it, its pair residual; the
+	 * post stays as a rest as before (the sentence of decision 23), its pair
+	 * residual.
+	 * Sonst: every new object stays as a rest though its writer can take it
+	 * out, or nothing of it is kept; one changed since its step, or one whose
+	 * writer has no such method, is taken out.
+	 */
+	public function testAWayBackTakesOutANewObjectItsWriterTakesOutWhereItIsUnchangedAndLeavesEveryOtherAsARest(): void {
+		$table                 = AB_MCP_Sync_Writers::all();
+		$table['post']['page'] = SyncWayBackWithoutWriterTestTakeOutWriter::class;
+		( new ReflectionProperty( AB_MCP_Sync_Writers::class, 'writers' ) )->setValue( null, $table );
+		SyncWayBackWithoutWriterTestTakeOutWriter::$asked = array();
+		self::pair();
+		self::paired( self::staged() );
+		$page = static fn( string $name ): array => self::post( 'page', $name, self::para( 'Neu' ) ) + array( 'meta_input' => array( 'farbe' => 'blau' ) );
+		self::b(
+			array(
+				array( 'op' => 'insert_post', 'args' => $page( 'neu-a' ) ),
+				array( 'op' => 'insert_post', 'args' => $page( 'neu-b' ) ),
+				array( 'op' => 'insert_post', 'args' => self::post( 'post', 'neu-c', self::para( 'Neu' ) ) ),
+			)
+		);
+		$report = self::report( self::staged() );
+		$push   = self::forward( self::args( $report, array( self::entry( $report, 'post', 'page', 'neu-a' ), self::entry( $report, 'post', 'page', 'neu-b' ), self::entry( $report, 'post', 'post', 'neu-c' ) ) ) );
+		self::assertSame( 'closed_done', AB_MCP_Sync_Run::get( $push )['state'], 'The run made the three objects.' );
+		$id = array();
+		foreach ( array( 'neu-a', 'neu-b', 'neu-c' ) as $name ) {
+			$id[ $name ] = (int) AB_MCP_IT_Sites::rows( 'a', 'posts', array( 'post_name' => $name ) )[0]['ID'];
+		}
+		self::assertSame( array( 'blau' ), get_post_meta( $id['neu-a'], 'farbe' ), 'The run wrote the meta of the page.' );
+		AB_MCP_IT_Sync_Steps::run( 'a', array( array( 'op' => 'raw_post', 'post' => $id['neu-b'], 'set' => array( 'post_content' => self::para( 'Fremd' ) ) ) ) );
+		wp_cache_flush();
+		$plan = self::gated( 'wp_site_revert', array( 'action' => 'plan', 'run_id' => $push ) );
+		self::assertIsArray( $plan, is_wp_error( $plan ) ? $plan->get_error_message() : '' );
+		$will = array_column( $plan['preview']['steps'], 'will', 'live_ref' );
+		self::assertSame( array( 'out where unchanged', 'out where unchanged', 'rest' ), array( $will[ (string) $id['neu-a'] ] ?? null, $will[ (string) $id['neu-b'] ] ?? null, $will[ (string) $id['neu-c'] ] ?? null ), 'The preview names the pages as taken out where unchanged, the post as a rest: ' . json_encode( $will ) );
+		$back   = self::back( $push );
+		$result = array();
+		foreach ( self::steps_of( $back, 'revert' ) as $step ) {
+			$result[ (int) ( $step['result']['live_ref'] ?? 0 ) ] = $step['result'];
+		}
+		$source = (string) AB_MCP_Sync_Run::get( $push )['source_id'];
+		$pair   = static fn( int $live ) => \AB_MCP_Sync_Pairs::find_live( $source, 'post', (string) $live );
+		wp_cache_flush();
+		// neu-a: taken out, its rows and meta in the backup of the step.
+		$zeig = ' ' . json_encode( $result[ $id['neu-a'] ] ?? null );
+		self::assertSame( array(), AB_MCP_IT_Sites::rows( 'a', 'posts', array( 'ID' => (string) $id['neu-a'] ) ), 'The unchanged page is gone.' . $zeig );
+		self::assertSame( array(), AB_MCP_IT_Sites::rows( 'a', 'postmeta', array( 'post_id' => (string) $id['neu-a'] ) ), 'Its meta is gone.' );
+		self::assertSame( array( $id['neu-a'] ), SyncWayBackWithoutWriterTestTakeOutWriter::$asked, 'The writer was asked for the unchanged page only.' );
+		self::assertArrayNotHasKey( 'rest', $result[ $id['neu-a'] ], 'No rest.' . $zeig );
+		self::assertCount( 1, $result[ $id['neu-a'] ]['backup'] ?? array(), 'One file of the backup of the step, as the writer kept once.' . $zeig );
+		$kept = \AB_MCP_Sync_Backup::get( $back, (array) $result[ $id['neu-a'] ]['backup'][0] );
+		self::assertIsArray( $kept, is_wp_error( $kept ) ? $kept->get_error_message() : '' );
+		self::assertSame( 'neu-a', $kept['row']['post_name'] ?? null, 'The row of the page is in the backup of the step of the way back.' );
+		self::assertContains( 'farbe', array_column( $kept['meta'] ?? array(), 'key' ), 'Its meta is in the backup.' );
+		self::assertNull( $pair( $id['neu-a'] ), 'Its pair is discarded, as before the run.' );
+		// neu-b: changed since its step, a rest with the reason.
+		$zeig = ' ' . json_encode( $result[ $id['neu-b'] ] ?? null );
+		self::assertCount( 1, AB_MCP_IT_Sites::rows( 'a', 'posts', array( 'ID' => (string) $id['neu-b'] ) ), 'The page changed since its step stays.' . $zeig );
+		self::assertStringContainsString( 'no longer hashes to the target of step', (string) ( $result[ $id['neu-b'] ]['message'] ?? '' ), 'The rest names why.' . $zeig );
+		self::assertArrayHasKey( 'rest', $result[ $id['neu-b'] ], 'A rest.' . $zeig );
+		self::assertSame( 'residual', $pair( $id['neu-b'] )['state'] ?? null, 'Its pair is residual.' );
+		// neu-c: its writer has no take_out(), a rest as before.
+		$zeig = ' ' . json_encode( $result[ $id['neu-c'] ] ?? null );
+		self::assertCount( 1, AB_MCP_IT_Sites::rows( 'a', 'posts', array( 'ID' => (string) $id['neu-c'] ) ), 'The post stays.' . $zeig );
+		self::assertStringContainsString( 'is not removed by the way back', (string) ( $result[ $id['neu-c'] ]['message'] ?? '' ), 'The rest as before this limit.' . $zeig );
+		self::assertSame( 'residual', $pair( $id['neu-c'] )['state'] ?? null, 'Its pair is residual.' );
 	}
 
 	/* ----------------------------------------- the types on the way back */

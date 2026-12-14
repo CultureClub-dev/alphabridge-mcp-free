@@ -327,7 +327,7 @@ final class SyncRunTest extends TestCase {
 		$revert = self::def( 'wp_site_revert' );
 		self::assertSame( AB_MCP_Sync_Revert::ACTIONS, $revert['inputSchema']['properties']['action']['enum'] );
 		self::assertSame( array( AB_MCP_Tools_Staging::class, 'revert_when' ), $revert['confirm']['when'] );
-		foreach ( array( 'byte for byte', 'never removed', 'residual', 'check needed', 'edit_date' ) as $says ) {
+		foreach ( array( 'byte for byte', 'out where unchanged', 'residual', 'check needed', 'edit_date' ) as $says ) {
 			self::assertStringContainsString( $says, $revert['description'] );
 		}
 	}

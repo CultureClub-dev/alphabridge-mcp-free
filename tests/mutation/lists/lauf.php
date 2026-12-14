@@ -1378,7 +1378,7 @@ return array(
 	),
 	array(
 		'id'      => 'lauf/engine-rest-residual',
-		'clause'  => 'revert_boundary(): a new object stays as a rest, its pair residual (rule 0)',
+		'clause'  => 'revert_new(): a new object stays as a rest, its pair residual (rule 0)',
 		'file'    => $en,
 		'search'  => "\t\t\t\t\$kept = is_array( \$pair ) && 'residual' !== \$pair['state'] ? AB_MCP_Sync_Pairs::set_state(",
 		'replace' => "\t\t\t\t\$kept = false ? AB_MCP_Sync_Pairs::set_state(",
@@ -2671,5 +2671,23 @@ return array(
 		'replace' => "/* removed */\n",
 		'run'     => $it( 'SyncCodeWithoutEntranceTest', 'testWithoutTheEntranceAWayBackOfTheCodeThatStandsStillIsClosedAsCheckedWithEachStepAsItWas' ),
 		'expect'  => '/testWithoutTheEntranceAWayBackOfTheCodeThatStandsStillIsClosedAsCheckedWithEachStepAsItWas/',
+	),
+	array(
+		'id'      => 'lauf/l15-out-only-unchanged',
+		'clause'  => 'take_out(): a new object changed since its step stays, its writer is not asked (Z8b limit 15)',
+		'file'    => $en,
+		'search'  => "\t\tif ( null === \$hash || ! isset( \$object['target'] ) || ! hash_equals( (string) \$object['target'], \$hash ) ) {",
+		'replace' => "\t\tif ( false ) {",
+		'run'     => $it( 'SyncWayBackWithoutWriterTest', 'testAWayBackTakesOutANewObjectItsWriterTakesOutWhereItIsUnchangedAndLeavesEveryOtherAsARest' ),
+		'expect'  => '/testAWayBackTakesOutANewObjectItsWriterTakesOutWhereItIsUnchangedAndLeavesEveryOtherAsARest/',
+	),
+	array(
+		'id'      => 'lauf/l15-preview-out-with-method',
+		'clause'  => 'new_will(): the preview names a new object out only where its writer takes a new object out (Z8b limit 15)',
+		'file'    => $rv,
+		'search'  => "\t\treturn 'done' === \$step['state'] && null !== \$writer && method_exists( \$writer, 'take_out' ) ? self::OUT : 'rest';",
+		'replace' => "\t\treturn 'done' === \$step['state'] && null !== \$writer ? self::OUT : 'rest';",
+		'run'     => $it( 'SyncWayBackWithoutWriterTest', 'testAWayBackTakesOutANewObjectItsWriterTakesOutWhereItIsUnchangedAndLeavesEveryOtherAsARest' ),
+		'expect'  => '/testAWayBackTakesOutANewObjectItsWriterTakesOutWhereItIsUnchangedAndLeavesEveryOtherAsARest/',
 	),
 );

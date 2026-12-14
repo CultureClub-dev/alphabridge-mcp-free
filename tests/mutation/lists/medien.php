@@ -529,9 +529,9 @@ return array(
 	),
 	array(
 		'id'      => 'medien/engine-revert-rest-files',
-		'clause'  => 'revert_boundary(): the files of a new attachment named on the way back',
+		'clause'  => 'revert_new(): the files of a new attachment named on the way back',
 		'file'    => $en,
-		'search'  => "\t\t\t\t\$result = self::with_files( \$result, \$journal, \$made_by );",
+		'search'  => "\t\t\t\$result = self::with_files( \$result, \$journal, \$made_by );",
 		'replace' => "/* removed */",
 		'run'     => $it( 'SyncMediaTest', 'testANewImageWithItsSizesAndANewPdfInANewPageGoOverAndTheWayBackLeavesThemWithTheirFiles' ),
 		'expect'  => '/testANewImageWithItsSizesAndANewPdfInANewPageGoOverAndTheWayBackLeavesThemWithTheirFiles/',
