@@ -161,6 +161,63 @@ final class SyncWayBackWithoutWriterTestTakeOutWriter extends \AB_MCP_Sync_Post_
 	}
 }
 
+/**
+ * The writer of a font family in the case of a font removed on staging
+ * (Z8b limit 10, F7): the class of this plugin with take_out() and
+ * take_in() as the writer of fonts of Pro gives them (P5): its row and its
+ * meta as stored into the backup of the step ($keep, read back), then the
+ * post removed; laid in again from what it kept, under its own id.
+ */
+final class SyncWayBackWithoutWriterTestFontWriter extends \AB_MCP_Sync_Post_Writer {
+
+	/**
+	 * @param int      $live_id The font family.
+	 * @param array    $journal The journal of the step.
+	 * @param array    $backup  What the step read of it.
+	 * @param callable $keep    Keeps data in the backup of the step.
+	 * @return true|string|\WP_Error
+	 */
+	public static function take_out( $live_id, array $journal, array $backup, callable $keep ) {
+		global $wpdb;
+		unset( $journal, $backup );
+		$row = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$wpdb->posts} WHERE ID = %d", (int) $live_id ), ARRAY_A );
+		if ( ! is_array( $row ) ) {
+			return 'The font family could not be read.';
+		}
+		$kept = $keep(
+			array(
+				'row'  => $row,
+				'meta' => $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$wpdb->postmeta} WHERE post_id = %d AND meta_key <> '_edit_lock' ORDER BY meta_id", (int) $live_id ), ARRAY_A ),
+			)
+		);
+		if ( is_wp_error( $kept ) ) {
+			return $kept->get_error_message();
+		}
+		return false !== wp_delete_post( (int) $live_id, true ) ? true : new \WP_Error( 'ab_test_take_out', 'wp_delete_post() refused.' );
+	}
+
+	/**
+	 * @param int     $live_id The font family.
+	 * @param array   $journal The journal of the step that took it out.
+	 * @param array[] $kept    What take_out() kept, in its order.
+	 * @return true|string|\WP_Error
+	 */
+	public static function take_in( $live_id, array $journal, array $kept ) {
+		global $wpdb;
+		unset( $journal );
+		foreach ( $kept as $data ) {
+			if ( false === $wpdb->insert( $wpdb->posts, $data['row'] ) ) {
+				return new \WP_Error( 'ab_test_take_in', 'The row was not laid in.' );
+			}
+			foreach ( $data['meta'] as $one ) {
+				$wpdb->insert( $wpdb->postmeta, $one );
+			}
+		}
+		clean_post_cache( (int) $live_id );
+		return true;
+	}
+}
+
 final class SyncWayBackWithoutWriterTest extends TestCase {
 
 	/**
@@ -884,6 +941,96 @@ final class SyncWayBackWithoutWriterTest extends TestCase {
 		self::assertCount( 1, AB_MCP_IT_Sites::rows( 'a', 'posts', array( 'ID' => (string) $id['neu-c'] ) ), 'The post stays.' . $zeig );
 		self::assertStringContainsString( 'is not removed by the way back', (string) ( $result[ $id['neu-c'] ]['message'] ?? '' ), 'The rest as before this limit.' . $zeig );
 		self::assertSame( 'residual', $pair( $id['neu-c'] )['state'] ?? null, 'Its pair is residual.' );
+	}
+
+	/**
+	 * Z8b limit 10 (Option A, F7): a font family removed on staging and
+	 * unchanged here, whose writer takes it out and lays it in again (a
+	 * writer of this test with take_out() and take_in()). With all=true,
+	 * beside a page changed on staging, the run writes the page and leaves
+	 * the font family as it is, named in not_written. Chosen by its number
+	 * in select, without a package, the preview names its step remove with
+	 * takes_out; the run takes it out (its row and meta into the backup of
+	 * the step, read back), and its answer says that the font file goes
+	 * with the next run of the code. The way back, whose preview names it
+	 * with will «back in where gone», lays it in again under its id, its
+	 * row and meta as before the run.
+	 * Prüft: a font removed on staging is taken out only by its number,
+	 * into the backup, and its way back lays it in again.
+	 * Sonst: all=true takes it out or leaves it out unnamed; chosen by its
+	 * number it stays, needs a package, goes without a backup, or does not
+	 * come back on the way back.
+	 */
+	public function testAFontRemovedOnStagingIsTakenOutOnlyByItsNumberAndItsWayBackLaysItInAgain(): void {
+		$table                           = AB_MCP_Sync_Writers::all();
+		$table['post']['wp_font_family'] = SyncWayBackWithoutWriterTestFontWriter::class;
+		( new ReflectionProperty( AB_MCP_Sync_Writers::class, 'writers' ) )->setValue( null, $table );
+		self::pair();
+		$made = self::both(
+			array(
+				array( 'op' => 'insert_post', 'args' => self::post( 'wp_font_family', 'inter', '{"fontFamily":"Inter, sans-serif","name":"Inter","slug":"inter"}' ) + array( 'meta_input' => array( 'farbe' => 'blau' ) ), 'as' => 'font' ),
+				array( 'op' => 'insert_post', 'args' => self::post( 'page', 'seite', self::para( 'Alt' ) ), 'as' => 'page' ),
+			)
+		);
+		$a = array_map( 'intval', $made['a'] );
+		$b = array_map( 'intval', $made['b'] );
+		self::paired( self::staged() );
+		self::b(
+			array(
+				array( 'op' => 'update_post', 'args' => array( 'ID' => $b['page'], 'post_content' => self::para( 'Neu' ) ) ),
+				array( 'op' => 'delete_post', 'post' => $b['font'] ),
+			)
+		);
+		$report = self::report( self::staged() );
+		$entry  = array();
+		foreach ( $report['all'] as $one ) {
+			$entry = 'wp_font_family' === $one['subtype'] ? $one : $entry;
+		}
+		self::assertSame( array( 'deleted_on_staging', 'remove' ), array( $entry['result'] ?? null, $entry['action'] ?? null ), 'The report offers the font family for removal: ' . json_encode( $entry ) );
+		// Its row and meta, without the edit lock the lock of every step sets.
+		$rows = static fn(): array => array( AB_MCP_IT_Sites::rows( 'a', 'posts', array( 'ID' => (string) $a['font'] ) ), array_values( array_filter( AB_MCP_IT_Sites::rows( 'a', 'postmeta', array( 'post_id' => (string) $a['font'] ) ), static fn( array $m ): bool => '_edit_lock' !== $m['meta_key'] ) ) );
+		$before = $rows();
+		self::assertCount( 1, $before[0], 'The font family is here.' );
+		// all=true: the page goes over, the font family stays and is named.
+		$all = array( 'all' => true ) + self::args( $report, array( self::entry( $report, 'post', 'page', 'seite' ) ) );
+		unset( $all['select'] );
+		$preview = self::gated( 'wp_site_push', $all );
+		self::assertIsArray( $preview, is_wp_error( $preview ) ? $preview->get_error_message() : '' );
+		self::assertContains( (int) $entry['n'], array_column( $preview['preview']['not_written'], 'n' ), 'all=true leaves the font family out and names it: ' . json_encode( $preview['preview']['not_written'] ) );
+		self::assertSame( array( 'update' ), array_column( array_values( array_filter( array_column( $preview['preview']['steps'], 'object' ) ) ), 'op' ), 'all=true writes the page alone.' );
+		self::assertSame( 'closed_done', AB_MCP_Sync_Run::get( self::forward( $all ) )['state'], 'The run of all=true closes done.' );
+		wp_cache_flush();
+		self::assertSame( $before, $rows(), 'The font family stays with all=true.' );
+		// By its number, without a package: taken out into the backup.
+		$args    = array(
+			'action'    => 'plan',
+			'report_id' => $report['report_id'],
+			'select'    => array( (int) $entry['n'] ),
+		);
+		$preview = self::gated( 'wp_site_push', $args );
+		self::assertIsArray( $preview, is_wp_error( $preview ) ? $preview->get_error_message() : '' );
+		$object = array_values( array_filter( array_column( $preview['preview']['steps'], 'object' ) ) );
+		self::assertSame( array( 'remove' ), array_column( $object, 'op' ), 'The preview names the step remove: ' . json_encode( $object ) );
+		self::assertNotEmpty( $object[0]['takes_out'] ?? null, 'The preview says what the step takes out.' );
+		$push  = self::forward( $args );
+		$steps = self::steps_of( $push, 'write' );
+		self::assertSame( 'closed_done', AB_MCP_Sync_Run::get( $push )['state'], 'The run closes done: ' . json_encode( $steps ) );
+		wp_cache_flush();
+		self::assertSame( array( array(), array() ), array( AB_MCP_IT_Sites::rows( 'a', 'posts', array( 'ID' => (string) $a['font'] ) ), AB_MCP_IT_Sites::rows( 'a', 'postmeta', array( 'post_id' => (string) $a['font'] ) ) ), 'The font family is taken out, its meta with it.' );
+		$result = $steps[0]['result'];
+		self::assertStringContainsString( 'next run of the code', (string) ( $result['message'] ?? '' ), 'The answer names the font file.' );
+		self::assertCount( 1, $result['backup'] ?? array(), 'One file of the backup, as the writer kept once: ' . json_encode( $result ) );
+		$kept = \AB_MCP_Sync_Backup::get( $push, (array) $result['backup'][0] );
+		self::assertIsArray( $kept, is_wp_error( $kept ) ? $kept->get_error_message() : '' );
+		self::assertSame( array( 'inter', array( 'farbe' ) ), array( $kept['row']['post_name'] ?? null, array_values( array_intersect( array( 'farbe' ), array_column( $kept['meta'] ?? array(), 'meta_key' ) ) ) ), 'Its row and meta are in the backup of the step.' );
+		// The way back lays it in again.
+		$plan = self::gated( 'wp_site_revert', array( 'action' => 'plan', 'run_id' => $push ) );
+		self::assertIsArray( $plan, is_wp_error( $plan ) ? $plan->get_error_message() : '' );
+		self::assertSame( array( 'back in where gone' ), array_column( $plan['preview']['steps'], 'will' ), 'The preview of the way back names it.' );
+		$back = self::back( $push );
+		wp_cache_flush();
+		self::assertSame( 'done', self::steps_of( $back, 'revert' )[0]['state'] ?? null, json_encode( self::steps_of( $back, 'revert' ) ) );
+		self::assertSame( $before, $rows(), 'The way back lays the font family in again, its row and meta as before the run.' );
 	}
 
 	/* ----------------------------------------- the types on the way back */

@@ -380,7 +380,7 @@ final class AB_MCP_Sync_Push {
 		if ( is_wp_error( $selection ) ) {
 			return $selection;
 		}
-		list( $select, $drafts, $choices, $all, $packages ) = array( $selection['select'], $selection['as_draft'], $selection['choices'], $selection['all'], $selection['packages'] );
+		list( $select, $drafts, $choices, $all ) = array( $selection['select'], $selection['as_draft'], $selection['choices'], $selection['all'] );
 		$plan_hash = hash( 'sha256', AB_MCP_Sync_Canon::encode( array( 'report_hash' => $report_hash ) + $selection ) );
 		// A run that is not closed, asked before the objects are read: the
 		// same plan of this account and connection is given back (the replay
@@ -460,7 +460,7 @@ final class AB_MCP_Sync_Push {
 			}
 		}
 		// The objects of the staging site.
-		$lines = self::lines_of( $packages, $report_hash );
+		$lines = self::lines_of( $selection, $report_hash, $entries );
 		if ( is_wp_error( $lines ) ) {
 			return $lines;
 		}
@@ -474,7 +474,7 @@ final class AB_MCP_Sync_Push {
 			if ( ! $all && ! in_array( $n, $select, true ) && ! isset( $choices[ $n ] ) ) {
 				continue;
 			}
-			$verdict = self::verdict( $entry, isset( $choices[ $n ] ) ? $choices[ $n ] : null, in_array( $n, $drafts, true ), $all );
+			$verdict = self::verdict( $entry, isset( $choices[ $n ] ) ? $choices[ $n ] : null, in_array( $n, $drafts, true ), $all, in_array( $n, $select, true ) );
 			if ( null === $verdict ) {
 				continue;
 			}
@@ -487,31 +487,9 @@ final class AB_MCP_Sync_Push {
 				}
 				continue;
 			}
-			$item              = $verdict['item'];
-			$item['source_id'] = $source;
-			$key               = $item['kind'] . "\0" . $item['staging_ref'];
-			if ( ! isset( $hashes[ $key ] ) ) {
-				/* translators: 1: kind of the object, as the tools name it (post, term, …), 2: its reference on the staging site, 3: entry number of the report. */
-				return new WP_Error( 'ab_mcp_sync_push_report', sprintf( __( 'The report holds no staging line for the %1$s %2$s of entry %3$d (its packages of the inventory are gone or changed). Make a new report (wp_site_diff) and plan again.', 'alphabridge-mcp' ), $item['kind'], $item['staging_ref'], $n ) );
-			}
-			$item['staging_hash'] = $hashes[ $key ];
-			$line                 = AB_MCP_Sync_Engine::line_of( $item, $lines );
-			if ( is_wp_error( $line ) ) {
-				return $line;
-			}
-			$item['size'] = isset( $line['size'] ) ? (int) $line['size'] : 0;
-			$item['refs'] = array();
-			// What its writer adds to the item of its kind by the rule
-			// plan_item() (D4 of the seam): an attachment its files, their
-			// bytes and its weak parent (branch 10), a menu the positions it
-			// takes (branch 11), a post the references and the name of its
-			// order (branch 9b).
-			$item = self::writer_rule( $item, 'plan_item', array( $item, $line ), $item );
-			foreach ( isset( $line['refs'] ) && is_array( $line['refs'] ) ? $line['refs'] : array() as $ref ) {
-				if ( is_array( $ref ) && isset( $ref['space'], $ref['id'] ) && in_array( $ref['space'], array( 'post', 'term' ), true ) && 'strong' === ( $ref['strength'] ?? null ) ) {
-					$item['refs'][] = array( (string) $ref['space'], (string) (int) $ref['id'] );
-					$item           = self::writer_rule( $item, 'strong_parent', array( $item, $ref ), $item );
-				}
+			$item = self::item_of( $verdict['item'] + array( 'source_id' => $source ), $n, $hashes, $lines );
+			if ( is_wp_error( $item ) ) {
+				return $item;
 			}
 			$items[ $n ] = $item;
 		}
@@ -556,7 +534,7 @@ final class AB_MCP_Sync_Push {
 		// The objects of this site as they are now, and the pairs.
 		$asked = array();
 		foreach ( $items as $item ) {
-			if ( 'update' === $item['op'] ) {
+			if ( in_array( $item['op'], array( 'update', 'remove' ), true ) ) {
 				$asked[] = array(
 					'kind' => $item['kind'],
 					'ref'  => $item['live_ref'],
@@ -591,7 +569,7 @@ final class AB_MCP_Sync_Push {
 		}
 		$pairs = array();
 		foreach ( $items as $n => $item ) {
-			if ( 'update' !== $item['op'] ) {
+			if ( ! in_array( $item['op'], array( 'update', 'remove' ), true ) ) {
 				continue;
 			}
 			$key  = $item['kind'] . "\0" . $item['live_ref'];
@@ -659,7 +637,7 @@ final class AB_MCP_Sync_Push {
 			// store counts them (AB_MCP_Sync_Backup::size_of(); GitHub Codex
 			// round 6 on free#137, P2). A new object leaves a small mark.
 			$w       = AB_MCP_Sync_Engine::writer( $item['kind'], $item['subtype'] );
-			$live_id = 'update' === $item['op'] && isset( $item['live_ref'] ) ? AB_MCP_Sync_Engine::live_of( $w, $item['live_ref'] ) : 0;
+			$live_id = in_array( $item['op'], array( 'update', 'remove' ), true ) && isset( $item['live_ref'] ) ? AB_MCP_Sync_Engine::live_of( $w, $item['live_ref'] ) : 0;
 			$current = AB_MCP_Sync_Engine::is_ref( $live_id ) && null !== $w ? $w::current( $live_id ) : null;
 			if ( is_wp_error( $current ) ) {
 				return $current;
@@ -857,19 +835,26 @@ final class AB_MCP_Sync_Push {
 
 	/**
 	 * The objects of the staging site a run of the contents writes from, by
-	 * the packages passed: a run of the contents has at least one.
+	 * the packages passed: a run of the contents has at least one, unless
+	 * select names only fonts removed on staging (Z8b limit 10, font_out()),
+	 * whose steps write nothing of the staging site.
 	 *
-	 * @param string[] $packages    The packages of the selection.
-	 * @param string   $report_hash The report.
+	 * @param array  $selection   The selection (selection_of()).
+	 * @param string $report_hash The report.
+	 * @param array  $entries     The entries of the plan by number.
 	 * @return array|WP_Error AB_MCP_Sync_Engine::lines().
 	 */
-	private static function lines_of( array $packages, $report_hash ) {
-		if ( array() === $packages ) {
-			return self::packages_refusal();
+	private static function lines_of( array $selection, $report_hash, array $entries ) {
+		if ( array() === $selection['packages'] ) {
+			$out = ! $selection['all'] && array() === $selection['choices'] && array() !== $selection['select'];
+			foreach ( $selection['select'] as $n ) {
+				$out = $out && isset( $entries[ $n ] ) && 'remove' === $entries[ $n ]['action'] && 'post' === $entries[ $n ]['kind'] && in_array( (string) $entries[ $n ]['subtype'], AB_MCP_Sync_Decision::FONT_POSTS, true );
+			}
+			return $out ? array( 'lines' => array(), 'held' => array(), 'media' => array() ) : self::packages_refusal();
 		}
 		return AB_MCP_Sync_Engine::lines(
 			array(
-				'plan'        => array( 'packages' => $packages ),
+				'plan'        => array( 'packages' => $selection['packages'] ),
 				'report_hash' => $report_hash,
 			)
 		);
@@ -957,17 +942,66 @@ final class AB_MCP_Sync_Push {
 	}
 
 	/**
-	 * What an entry of the report is for the plan: an item (create or
-	 * update), locked (with reason and stage), or nothing (a choice that
-	 * writes nothing).
+	 * The item of an entry for the plan, from what verdict() gave: bound to
+	 * the staging line the report compared (its hash), with its size, its
+	 * strong references and what its writer adds by the rule plan_item().
+	 * A step remove (a font removed on staging, font_out()) writes nothing
+	 * of the staging site and has no staging line.
+	 *
+	 * @param array $item   The item of verdict(), with source_id.
+	 * @param int   $n      Its entry number.
+	 * @param array $hashes The hashes of the staging lines of the report, by kind and ref.
+	 * @param array $lines  The objects of the staging site (lines_of()).
+	 * @return array|WP_Error
+	 */
+	private static function item_of( array $item, $n, array $hashes, array $lines ) {
+		if ( 'remove' === $item['op'] ) {
+			return $item + array(
+				'staging_hash' => '',
+				'size'         => 0,
+				'refs'         => array(),
+			);
+		}
+		$key = $item['kind'] . "\0" . $item['staging_ref'];
+		if ( ! isset( $hashes[ $key ] ) ) {
+			/* translators: 1: kind of the object, as the tools name it (post, term, …), 2: its reference on the staging site, 3: entry number of the report. */
+			return new WP_Error( 'ab_mcp_sync_push_report', sprintf( __( 'The report holds no staging line for the %1$s %2$s of entry %3$d (its packages of the inventory are gone or changed). Make a new report (wp_site_diff) and plan again.', 'alphabridge-mcp' ), $item['kind'], $item['staging_ref'], $n ) );
+		}
+		$item['staging_hash'] = $hashes[ $key ];
+		$line                 = AB_MCP_Sync_Engine::line_of( $item, $lines );
+		if ( is_wp_error( $line ) ) {
+			return $line;
+		}
+		$item['size'] = isset( $line['size'] ) ? (int) $line['size'] : 0;
+		$item['refs'] = array();
+		// What its writer adds to the item of its kind by the rule
+		// plan_item() (D4 of the seam): an attachment its files, their
+		// bytes and its weak parent (branch 10), a menu the positions it
+		// takes (branch 11), a post the references and the name of its
+		// order (branch 9b).
+		$item = self::writer_rule( $item, 'plan_item', array( $item, $line ), $item );
+		foreach ( isset( $line['refs'] ) && is_array( $line['refs'] ) ? $line['refs'] : array() as $ref ) {
+			if ( is_array( $ref ) && isset( $ref['space'], $ref['id'] ) && in_array( $ref['space'], array( 'post', 'term' ), true ) && 'strong' === ( $ref['strength'] ?? null ) ) {
+				$item['refs'][] = array( (string) $ref['space'], (string) (int) $ref['id'] );
+				$item           = self::writer_rule( $item, 'strong_parent', array( $item, $ref ), $item );
+			}
+		}
+		return $item;
+	}
+
+	/**
+	 * What an entry of the report is for the plan: an item (create, update,
+	 * or remove for a font removed on staging, font_out()), locked (with
+	 * reason and stage), or nothing (a choice that writes nothing).
 	 *
 	 * @param array       $entry    Entry.
 	 * @param string|null $choice   The choice for a conflict.
 	 * @param bool        $as_draft Whether it is taken over as draft.
 	 * @param bool        $all      Whether the entry comes with all.
+	 * @param bool        $named    Whether select names its number.
 	 * @return array|null item, or locked.
 	 */
-	private static function verdict( array $entry, $choice, $as_draft, $all ) {
+	private static function verdict( array $entry, $choice, $as_draft, $all, $named = false ) {
 		$n      = (int) $entry['n'];
 		$action = (string) $entry['action'];
 		$lock   = static function ( $reason, $stage = null ) use ( $entry, $n ) {
@@ -1024,6 +1058,9 @@ final class AB_MCP_Sync_Push {
 				null === $first ? null : (string) $first['stage']
 			);
 		}
+		if ( 'remove' === $action && 'post' === $entry['kind'] && in_array( (string) $entry['subtype'], AB_MCP_Sync_Decision::FONT_POSTS, true ) ) {
+			return self::font_out( $entry, $named, $lock );
+		}
 		if ( ! in_array( $action, array( 'take_over', 'create', 'choose' ), true ) ) {
 			if ( $all ) {
 				return null;
@@ -1064,6 +1101,51 @@ final class AB_MCP_Sync_Push {
 				'as_draft'    => (bool) $as_draft,
 				'choice'      => $choice,
 				'action'      => $action,
+			),
+		);
+	}
+
+	/**
+	 * A font family or font face removed on staging and unchanged here
+	 * (Z8b limit 10, Option A; the report says remove, FONT_GONE): a step
+	 * remove only where select names its number, never with all=true (then
+	 * it is named in not_written), and only where the writer of its subtype
+	 * takes it out with a backup first and lays it in again on the way back
+	 * (take_out() and take_in(), AlphaBridge Pro). The run of the contents
+	 * takes it out under the lock where it is still as the report compared
+	 * it (AB_MCP_Sync_Engine::boundary_out()); it needs no staging line.
+	 *
+	 * @param array    $entry Entry.
+	 * @param bool     $named Whether select names its number.
+	 * @param callable $lock  The lock of verdict().
+	 * @return array item, or locked.
+	 */
+	private static function font_out( array $entry, $named, callable $lock ) {
+		if ( ! $named ) {
+			return $lock( __( 'A font removed on staging is taken out of this site only where select names its entry by its number, never with all=true: choose it by its number (its family and its faces), then its font file goes with the next run of the code.', 'alphabridge-mcp' ) );
+		}
+		$w = AB_MCP_Sync_Engine::writer( 'post', (string) $entry['subtype'] );
+		if ( null === $w || ! method_exists( $w, 'take_out' ) || ! method_exists( $w, 'take_in' ) ) {
+			return $lock( __( 'No writer on this site takes a font family or font face out with a backup first and lays it in again on the way back: AlphaBridge Pro is not active with its licence here, or its version does not take fonts out yet. Renew the licence or activate AlphaBridge Pro (or update it), then plan the entry again.', 'alphabridge-mcp' ) );
+		}
+		if ( ! isset( $entry['pair']['id'], $entry['live']['ref'] ) ) {
+			return $lock( __( 'The entry names no pair or no object of this site to take out. Make a new report (wp_site_diff) and plan again.', 'alphabridge-mcp' ) );
+		}
+		return array(
+			'item' => array(
+				'n'           => (int) $entry['n'],
+				'kind'        => 'post',
+				'subtype'     => (string) $entry['subtype'],
+				'op'          => 'remove',
+				'staging_ref' => '',
+				'live_ref'    => (string) $entry['live']['ref'],
+				'pair_id'     => (int) $entry['pair']['id'],
+				'pair_hash'   => null,
+				'live_hash'   => null,
+				'as_draft'    => false,
+				'choice'      => null,
+				'action'      => 'remove',
+				'identity'    => isset( $entry['live']['identity'] ) && is_array( $entry['live']['identity'] ) ? $entry['live']['identity'] : array(),
 			),
 		);
 	}
@@ -1683,7 +1765,7 @@ final class AB_MCP_Sync_Push {
 			// The person sees the preview (AB_MCP_Confirm_Token): its words in
 			// the language of the site (Codex round 2 of branch 13, B1).
 			'environment'        => $plan['environment'] ? _x( 'compared', 'the environment of the report, in the preview of a takeover', 'alphabridge-mcp' ) : __( 'not compared: the report was made without the packages of the environment; the run writes objects only, which this does not hold back', 'alphabridge-mcp' ),
-			'effect'             => __( 'Makes a run that writes these objects of the staging site onto this site, one per call (action=next; steps of language, font and upload files several in one call), each under the lock of AlphaBridge with a backup and a journal, read back against its target; a new object stays on the way back as a rest, unless the writer of its kind takes it out where it is still as its step left it, with a backup first (the preview of the way back names it); the pairs take new bases. Nothing is deleted, except that an old size of an image the staging site no longer has and nothing on this site names goes into the backup of its step (retires; one still named stays, stays), and the way back puts it back. The way back is wp_site_revert, pair by pair, byte for byte conditional. A change of another user or process on a way the lock does not refuse (wp_publish_post() by the cron, terms on the classic way, SQL) between the check and the write can be lost without the read back seeing it.', 'alphabridge-mcp' ),
+			'effect'             => __( 'Makes a run that writes these objects of the staging site onto this site, one per call (action=next; steps of language, font and upload files several in one call), each under the lock of AlphaBridge with a backup and a journal, read back against its target; a new object stays on the way back as a rest, unless the writer of its kind takes it out where it is still as its step left it, with a backup first (the preview of the way back names it); the pairs take new bases. Nothing is deleted, except that an old size of an image the staging site no longer has and nothing on this site names goes into the backup of its step (retires; one still named stays, stays), and the way back puts it back; and a font family or font face removed on staging and chosen by its number in select (never with all=true) is taken out with its rows and meta in the backup of its step (takes_out), and the way back lays it in again. The way back is wp_site_revert, pair by pair, byte for byte conditional. A change of another user or process on a way the lock does not refuse (wp_publish_post() by the cron, terms on the classic way, SQL) between the check and the write can be lost without the read back seeing it.', 'alphabridge-mcp' ),
 		);
 		if ( isset( $plan['code'] ) ) {
 			// A run of the code (Z8b branch 5, Z42): per unit the operation,
@@ -1775,6 +1857,10 @@ final class AB_MCP_Sync_Push {
 					if ( ! empty( $item[ $key ] ) ) {
 						$shown['object'][ $key ] = $item[ $key ];
 					}
+				}
+				// A font removed on staging, chosen by its number (Z8b limit 10).
+				if ( 'remove' === $item['op'] ) {
+					$shown['object']['takes_out'] = __( 'Takes this object out of this site where it is still as the report compared it: its writer keeps its rows and meta (a font family with its faces) in the backup of the step first, read back; the way back lays it in again. Its font file goes with the next run of the code.', 'alphabridge-mcp' );
 				}
 			}
 		}

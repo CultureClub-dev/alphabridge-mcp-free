@@ -2690,4 +2690,13 @@ return array(
 		'run'     => $it( 'SyncWayBackWithoutWriterTest', 'testAWayBackTakesOutANewObjectItsWriterTakesOutWhereItIsUnchangedAndLeavesEveryOtherAsARest' ),
 		'expect'  => '/testAWayBackTakesOutANewObjectItsWriterTakesOutWhereItIsUnchangedAndLeavesEveryOtherAsARest/',
 	),
+	array(
+		'id'      => 'lauf/l10-out-only-by-number',
+		'clause'  => 'font_out(): a font removed on staging is taken out only where select names its number, never with all=true (Z8b limit 10)',
+		'file'    => $pu,
+		'search'  => "\t\tif ( ! \$named ) {",
+		'replace' => "\t\tif ( false ) {",
+		'run'     => $it( 'SyncWayBackWithoutWriterTest', 'testAFontRemovedOnStagingIsTakenOutOnlyByItsNumberAndItsWayBackLaysItInAgain' ),
+		'expect'  => '/testAFontRemovedOnStagingIsTakenOutOnlyByItsNumberAndItsWayBackLaysItInAgain/',
+	),
 );

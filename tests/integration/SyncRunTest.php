@@ -4482,7 +4482,7 @@ final class SyncRunTest extends TestCase {
 		$preview = self::gated( 'wp_site_revert', array( 'action' => 'plan', 'run_id' => (int) $run['run_id'] ) );
 		self::assertIsArray( $preview, is_wp_error( $preview ) ? $preview->get_error_message() : '' );
 		self::assertSame( 'stays', $preview['preview']['steps'][0]['will'] );
-		self::assertCount( 4, $preview['preview']['limits'], 'The limits of the way back name the one boundary.' );
+		self::assertCount( 5, $preview['preview']['limits'], 'The limits of the way back name the one boundary (and, since Z8b limit 10, the font a run took out).' );
 		// The way back: every part of the deviated object is left, the row
 		// though it holds what the step read back.
 		$begun   = self::revert( (int) $run['run_id'] );

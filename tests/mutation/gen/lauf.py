@@ -848,6 +848,12 @@ e('l15-out-only-unchanged', 'take_out(): a new object changed since its step sta
 e('l15-preview-out-with-method', 'new_will(): the preview names a new object out only where its writer takes a new object out (Z8b limit 15)', RV,
   "\t\treturn 'done' === $step['state'] && null !== $writer && method_exists( $writer, 'take_out' ) ? self::OUT : 'rest';",
   "\t\treturn 'done' === $step['state'] && null !== $writer ? self::OUT : 'rest';", 'wbw', L15)
+# Z8b limit 10 (F7): a font removed on staging is a step remove only by its
+# number in select; with all=true it is named in not_written and stays.
+L10 = 'testAFontRemovedOnStagingIsTakenOutOnlyByItsNumberAndItsWayBackLaysItInAgain'
+e('l10-out-only-by-number', 'font_out(): a font removed on staging is taken out only where select names its number, never with all=true (Z8b limit 10)', PU,
+  "\t\tif ( ! $named ) {",
+  "\t\tif ( false ) {", 'wbw', L10)
 
 
 def test_of(expect):

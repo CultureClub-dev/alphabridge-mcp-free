@@ -47,7 +47,10 @@
  * A new object stays as a rest, its pair residual (rule 0), named in the
  * answer, unless its writer takes it out where it is still as its step left
  * it (will «out where unchanged», Z8b limit 15; AB_MCP_Sync_Engine::
- * revert_new()). The row goes back through wp_update_post() with the
+ * revert_new()). An object a step remove took out (a font removed on
+ * staging, Z8b limit 10) is laid in again by its writer from the backup
+ * of that step (will «back in where gone»; AB_MCP_Sync_Engine::
+ * revert_out()). The row goes back through wp_update_post() with the
  * backed-up dates and edit_date after the check of the status WordPress
  * would store now; meta raw and conditional; terms through
  * wp_set_object_terms(). The three limits of the way back (concept section
@@ -100,6 +103,14 @@ final class AB_MCP_Sync_Revert {
 	const OUT = 'out where unchanged';
 
 	/**
+	 * What the way back does with an object a step remove of the run took
+	 * out (Z8b limit 10: a font removed on staging, chosen by its number):
+	 * its writer lays it in again from the backup of that step where its
+	 * place is still empty (AB_MCP_Sync_Engine::revert_out()).
+	 */
+	const IN = 'back in where gone';
+
+	/**
 	 * The one entrance of the way back of the code (Z8b branch 5, part E;
 	 * plan Z22, N12): the callable the operations of the code in Pro put
 	 * here (admit()); no file of Free fills it. The
@@ -119,6 +130,7 @@ final class AB_MCP_Sync_Revert {
 	private static function limits() {
 		return array(
 			__( 'A new object the run made stays as a rest, its pair residual (remove it by hand in wp-admin where it should go), unless the preview names it with will «out where unchanged»: then the way back takes it out where it is still as its step left it, its rows and meta first into the backup of its step, read back, and discards its pair, as before the run; otherwise it stays as a rest and the answer says why.', 'alphabridge-mcp' ),
+			__( 'An object the run took out (a font family or font face removed on staging, chosen by its number) is laid in again only where the preview names it with will «back in where gone»: its writer lays it in from the backup of its step where its place is still empty, and it counts as back where it then reads as before the run; otherwise it stays out, its rows in that backup, and the answer says why.', 'alphabridge-mcp' ),
 			__( 'A part changed on this site since the run wrote it is left as it is and named with its value before; its pair is unclear until a person confirms a new alignment (wp_site_pairs).', 'alphabridge-mcp' ),
 			__( 'An object that deviated within its step (a hook of this site changed a part, a call was refused, a part read back other than written) is never put back by itself: every part of it is left as it is and named with its value before; check it by hand in wp-admin. The same for a part the step never read back (an interrupted step).', 'alphabridge-mcp' ),
 			__( 'A backed-up scheduled post whose date has passed is not put back (WordPress would publish it); it is named as «not put back, check needed»: set its date anew in wp-admin.', 'alphabridge-mcp' ),
@@ -950,8 +962,9 @@ final class AB_MCP_Sync_Revert {
 		$journal = is_array( $step['parts'] ) && isset( $step['parts']['object'] ) ? $step['parts'] : null;
 		// Only a step with a journal and a backup wrote anything (decision
 		// 17: no mutation without a backup); a step that failed before its
-		// backup, or made no object, has nothing to take back (B9).
-		$wrote = null !== $journal && ! in_array( $step['state'], array( 'planned', 'skipped' ), true ) && is_array( $journal['backup'] ) && ( 'create' !== $journal['object']['op'] || null !== $journal['object']['live_ref'] );
+		// backup, or made no object, has nothing to take back (B9), nor a step
+		// remove that failed (its writer took nothing out; Z8b limit 10).
+		$wrote = null !== $journal && ! in_array( $step['state'], array( 'planned', 'skipped' ), true ) && is_array( $journal['backup'] ) && ( 'create' !== $journal['object']['op'] || null !== $journal['object']['live_ref'] ) && ( 'remove' !== $journal['object']['op'] || 'failed' !== $step['state'] );
 		if ( ! $wrote ) {
 			return null;
 		}
@@ -969,7 +982,7 @@ final class AB_MCP_Sync_Revert {
 		// by itself (the decision of 07.11.2026); the preview says so and
 		// claims nothing of what it holds now: the way back names each part
 		// unchanged (as the backup) or left (Codex rounds 8, 10, 11).
-		$will = 'create' === $object['op'] ? self::new_will( $step, $object ) : ( ! empty( $object['deviated'] ) || ! array_key_exists( 'deviated', $object ) || $foreign ? 'stays' : ( 'done' === $step['state'] ? 'back' : 'back where own' ) );
+		$will = self::will_of( $step, $object, $foreign );
 		$live = array();
 		if ( AB_MCP_Sync_Engine::is_ref( $live_id ) ) {
 			$live[ self::live_key( $object, $live_id ) ] = self::row_now( $object, $live_id );
@@ -993,8 +1006,31 @@ final class AB_MCP_Sync_Revert {
 			'item'   => array(
 				'forward_run' => (int) $run['run_id'],
 				'forward_seq' => (int) $step['seq'],
-			) + ( self::OUT === $will ? array( 'out' => true ) : array() ),
+			) + array_filter( array( 'out' => self::OUT === $will, 'in' => self::IN === $will ) ),
 		);
+	}
+
+	/**
+	 * What the way back does with the object of a write step (one()): a new
+	 * object by new_will(); one a step remove took out back in where gone
+	 * where that step is done and its writer lays it in (take_in()), else
+	 * it stays as it is (Z8b limit 10); any other object stays where it
+	 * deviated within its step, else back (where own, for a step not done).
+	 *
+	 * @param array $step    The write step.
+	 * @param array $object  The object of its journal.
+	 * @param bool  $foreign Whether a part of it was changed by another hand within the step.
+	 * @return string
+	 */
+	private static function will_of( array $step, array $object, $foreign ) {
+		if ( 'create' === $object['op'] ) {
+			return self::new_will( $step, $object );
+		}
+		if ( 'remove' === $object['op'] ) {
+			$writer = AB_MCP_Sync_Engine::writer_of( array( 'object' => $object ) );
+			return 'done' === $step['state'] && null !== $writer && method_exists( $writer, 'take_in' ) ? self::IN : 'stays';
+		}
+		return ! empty( $object['deviated'] ) || ! array_key_exists( 'deviated', $object ) || $foreign ? 'stays' : ( 'done' === $step['state'] ? 'back' : 'back where own' );
 	}
 
 	/**
@@ -1143,7 +1179,7 @@ final class AB_MCP_Sync_Revert {
 				'forward_seq' => $took['seq'],
 				'kind'        => isset( $object['kind'] ) ? $object['kind'] : null,
 				'live_ref'    => AB_MCP_Sync_Engine::is_ref( $live_id ) ? (string) $live_id : null,
-				'will'        => 'begun' === $step['state'] ? 'stays' : ( empty( $step['parts']['out'] ) ? 'back where own' : self::OUT ),
+				'will'        => 'begun' === $step['state'] ? 'stays' : ( empty( $step['parts']['in'] ) ? ( empty( $step['parts']['out'] ) ? 'back where own' : self::OUT ) : self::IN ),
 			);
 			if ( 'planned' === $step['state'] && AB_MCP_Sync_Engine::is_ref( $live_id ) ) {
 				$live[ self::live_key( $object, $live_id ) ] = self::row_now( $object, $live_id );

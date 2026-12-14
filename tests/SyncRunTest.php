@@ -321,13 +321,13 @@ final class SyncRunTest extends TestCase {
 		self::assertSame( array( AB_MCP_Tools_Staging::class, 'push_when' ), $push['confirm']['when'] );
 		self::assertSame( array( AB_MCP_Tools_Staging::class, 'push_state' ), $push['confirm']['state'] );
 		self::assertSame( array( AB_MCP_Tools_Staging::class, 'push_preview' ), $push['confirm']['preview'] );
-		foreach ( array( 'No object is deleted', 'wp_site_revert', '60 seconds', 'interrupted', 'wp_publish_post() by the cron', 'as_draft', 'Posts and pages', 'manage_options and the access level Full' ) as $says ) {
+		foreach ( array( 'No object is deleted, except a font family or font face removed on staging', 'never with all=true', 'takes_out', 'wp_site_revert', '60 seconds', 'interrupted', 'wp_publish_post() by the cron', 'as_draft', 'Posts and pages', 'manage_options and the access level Full' ) as $says ) {
 			self::assertStringContainsString( $says, $push['description'] );
 		}
 		$revert = self::def( 'wp_site_revert' );
 		self::assertSame( AB_MCP_Sync_Revert::ACTIONS, $revert['inputSchema']['properties']['action']['enum'] );
 		self::assertSame( array( AB_MCP_Tools_Staging::class, 'revert_when' ), $revert['confirm']['when'] );
-		foreach ( array( 'byte for byte', 'out where unchanged', 'residual', 'check needed', 'edit_date' ) as $says ) {
+		foreach ( array( 'byte for byte', 'out where unchanged', 'back in where gone', 'residual', 'check needed', 'edit_date' ) as $says ) {
 			self::assertStringContainsString( $says, $revert['description'] );
 		}
 	}
