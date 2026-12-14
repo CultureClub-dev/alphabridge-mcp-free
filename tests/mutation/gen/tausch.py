@@ -28,7 +28,8 @@ VAR = {DE: '$de', PU: '$pu', EN: '$en', ST: '$st', PS: '$ps', RV: '$rv', RU: '$r
 CLASSES = {'kind': ('unit', 'SyncCodeKindTest'), 'env': ('unit', 'SyncEnvTest'), 'run': ('unit', 'SyncRunTest'),
            'ops': ('unit', 'SyncCodeOpsTest'), 'coderun': ('it', 'SyncCodeRunTest'), 'store': ('it', 'ProtectedStoreTest'),
            'storeunit': ('unit', 'ProtectedStoreTest'), 'guard': ('unit', 'StoreRemoverGuardTest'), 'swapunit': ('unit', 'SyncCodeSwapTest'),
-           'inputs': ('unit', 'StoreInputsTest'), 'manifest': ('unit', 'SyncFileManifestTest'), 'forms': ('unit', 'SyncFileFormsTest')}
+           'inputs': ('unit', 'StoreInputsTest'), 'manifest': ('unit', 'SyncFileManifestTest'), 'forms': ('unit', 'SyncFileFormsTest'),
+           'report': ('unit', 'SyncReportTest'), 'nocode': ('it', 'SyncCodeWithoutEntranceTest')}
 entries = []
 
 
@@ -137,8 +138,36 @@ e('forms-state-kind', 'stage.state: the kind of the unit of a stage is a kind of
 
 # ------------------------------------------- the plan: a unit of code is no step of the contents (E19, Z30)
 VERDICT = 'testWhichEntryOfAReportIsAStepLockedOrNothing'
+Z30 = "\t\tif ( 'environment' === $entry['kind'] && ( in_array( $action, array_merge( array( 'take_over', 'create' ), AB_MCP_Sync_Decision::UNIT_STEPS ), true ) || ( 'choose' === $action && 'staging_wins' === $choice ) ) ) {"
 e('z30-unit-no-content-step', 'verdict(): a unit of code the swap takes over or makes is never an item of a run of the contents (Z30)', PU,
-  "\t\tif ( 'environment' === $entry['kind'] && in_array( $action, array_merge( array( 'take_over', 'create' ), AB_MCP_Sync_Decision::UNIT_STEPS ), true ) ) {", "\t\tif ( false ) {", 'run', VERDICT)
+  Z30, "\t\tif ( false ) {", 'run', VERDICT)
+e('l13-chosen-no-content-step', 'verdict(): a plugin or theme in conflict chosen with staging_wins is never a step of the contents, locked with the way of a run of the code (limit 13)', PU,
+  " || ( 'choose' === $action && 'staging_wins' === $choice ) ) ) {", " ) ) {", 'run', VERDICT)
+
+# ------------------------------------------- Z8b limits 6, 10 and 13 (F2 of the Free bundle)
+REQ = 'testTheLineOfAPluginCarriesThePluginsItsMainFilesRequire'
+e('l6-requires-slug', 'requires_of(): a slug only as WordPress takes it (limit 6)', EV,
+  "\t\t\t\tif ( 1 === preg_match( '/^[a-z0-9]+(-[a-z0-9]+)*$/', $slug ) ) {", "\t\t\t\tif ( '' !== $slug ) {", 'env', REQ)
+e('l6-requires-unknown', 'unit_requires(): a head of a main file not read leaves requires unknown, never none (limit 6)', EV,
+  "\t\t\tif ( null === $slugs ) {\n\t\t\t\treturn null;", "\t\t\tif ( false ) {\n\t\t\t\treturn null;", 'env', REQ)
+e('l6-line-without-requires', 'fields_of(): a line of a unit without requires (a version before) is taken (limit 6)', EV,
+  "\t\tforeach ( in_array( $line['env'], self::UNITS, true ) ? self::UNIT_LATER : array() as $later ) {", "\t\tforeach ( in_array( $line['env'], self::UNITS, true ) ? array( 'update_uri' ) : array() as $later ) {", 'env', REQ)
+CHOICE = "\t\treturn ! in_array( 'conflict', $states, true );"
+e('l13-choose', 'unit_choice(): a plugin or theme whose files changed on both sides is a choice of a person (limit 13)', DE,
+  CHOICE, "\t\treturn false;", 'env', PARTS)
+e('l13-choose-no-other-conflict', 'unit_choice(): no choice while another part of it is in conflict: locked, code:live_changed (limit 13)', DE,
+  CHOICE, "\t\treturn true;", 'env', PARTS)
+e('l13-choose-swapped-only', 'unit_choice(): only a plugin or theme; the files of the site in conflict stay locked (limit 13)', DE,
+  "\t\tif ( ! in_array( $kind, self::SWAPPED, true ) || ! is_array( $states ) || 'conflict' !== ( $states['files'] ?? null ) ) {", "\t\tif ( ! is_array( $states ) || 'conflict' !== ( $states['files'] ?? null ) ) {", 'env', FILES1)
+CHOSEN = 'testAPluginInConflictChosenWithStagingWinsIsPlannedWithTheHashOfItsFilesHere'
+e('l13-plan-holds-hash', 'code_of(): the plan of the code holds the hash of the files here of a unit chosen with staging_wins (limit 13)', PU,
+  "\t\treturn is_array( $code ) && array() !== $with['chosen'] ? $code + array( 'code_chosen' => $with['chosen'] ) : $code;", "\t\treturn $code;", 'nocode', CHOSEN)
+e('l13-token-binds-hash', 'chosen_state(): the token binds the hash of the files here of a unit chosen with staging_wins (limit 13)', PU,
+  "\t\treturn empty( $plan['code_chosen'] ) ? array() : array( 'chosen' => $plan['code_chosen'] );", "\t\treturn array();", 'nocode', CHOSEN)
+e('l10-font-posts', 'table_result(): a font family or face removed on staging and unchanged here is offered for removal by its number, no *:delete (limit 10)', DE,
+  "\t\tif ( 3 === $row && 'post' === $item['kind'] && in_array( $item['subtype'], self::FONT_POSTS, true ) ) {", "\t\tif ( false ) {", 'report', 'testAFontRemovedOnStagingIsRemovedOnlyByItsNumber')
+e('l10-font-file-way', 'unit_entry(): the entry of a font file offered for removal names the way (limit 10)', DE,
+  "\t\tif ( 'font' === $entry['subtype'] && 'remove' === $entry['action'] ) {", "\t\tif ( false ) {", 'env', 'testAUnitRemovedOnStagingAndUnchangedHereIsOfferedForRemovalAndOneOnlyHereNever')
 
 PKG = 'testAUnitFromAPackageOfCodePassesTheCheckOfTheRunAndIsStagedFromIt'
 WRIT = 'testAStepOfARunWhosePlanDoesNotReadBackIsJudgedAsNeitherCodeNorObject'
@@ -216,8 +245,9 @@ out = ['<?php', '/**', ' * The clauses of the swap of the code of the site (Z8b 
        ' * here, three-valued (part 1).',
        ' * Held by the unit suite (SyncCodeKindTest, SyncEnvTest, SyncRunTest,',
        ' * SyncCodeOpsTest, ProtectedStoreTest, StoreRemoverGuardTest,',
-       ' * SyncCodeSwapTest, StoreInputsTest) and the',
-       ' * integration suite (SyncCodeRunTest, ProtectedStoreTest).', ' *',
+       ' * SyncCodeSwapTest, StoreInputsTest, SyncReportTest) and the',
+       ' * integration suite (SyncCodeRunTest, ProtectedStoreTest,',
+       ' * SyncCodeWithoutEntranceTest).', ' *',
        ' * Not listed, with why (bericht-zweig-5.md), equivalent: in rights() the',
        ' * count of the two halves of a unit beside the kind of unit (a ref without a',
        ' * colon has one half, whose kind is then the whole ref and no kind of UNITS).',

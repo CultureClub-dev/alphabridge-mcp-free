@@ -197,6 +197,16 @@ final class AB_MCP_Sync_Decision {
 	 */
 	const FONT_ORDER = 'A font file comes in a run of the code of its own; its font family and faces come after it: once that run is done, make a new report (wp_site_diff) and take them over in a run of the contents.';
 
+	/**
+	 * Said in the entry of a font file, family or face removed on staging and
+	 * unchanged here (Z8b limit 10, Option A of the Steuerung): removed here
+	 * only on the choice of a person by its number, never by itself.
+	 */
+	const FONT_GONE = 'A font removed on staging is taken out here only where a person chooses its entries by their numbers in select, never with all=true: its family and faces in a run of the contents, their rows and meta into the backup of the step, then its font file in a run of the code, never while a font face of this site still names it; the way back of each run puts them back.';
+
+	/** The types of posts of a font of the font library (Z8b branch 8, E14): removed on staging, offered for removal by number (Z8b limit 10). */
+	const FONT_POSTS = array( 'wp_font_family', 'wp_font_face' );
+
 	/** The results of a unit of FILES at which its name is asked against the type rule: where a takeover would write, or the sides differ. */
 	const FILE_RULED = array( 'differs', 'only_staging', 'changed_on_staging', 'conflict', 'open', 'deleted_on_staging' );
 
@@ -477,6 +487,14 @@ final class AB_MCP_Sync_Decision {
 			$result = 'deleted_both_trash';
 		}
 		$out = self::result( $item, $result, $rule, $row, self::TABLE[ $row ][3], $note );
+		if ( 3 === $row && 'post' === $item['kind'] && in_array( $item['subtype'], self::FONT_POSTS, true ) ) {
+			// Z8b limit 10 (Option A): a font family or face removed on
+			// staging and unchanged here is removed on the choice of a person
+			// by its number (remove), never deleted by itself.
+			$out['action'] = 'remove';
+			$out['words']  = self::UNIT_WORDS['deleted_on_staging'] . ' ' . self::FONT_GONE;
+			return $out;
+		}
 		if ( 3 === $row || 7 === $row ) {
 			$out['locks'][] = self::lock( '*:delete' );
 		}
@@ -1170,7 +1188,8 @@ final class AB_MCP_Sync_Decision {
 				'override' => $item['pair']['override'],
 				'last_run' => $item['pair']['last_run'],
 			),
-			'words'   => self::WORDS[ $item['result'] ],
+			// The words of its result, or its own (a font removed on staging, table_result()).
+			'words'   => $item['words'] ?? self::WORDS[ $item['result'] ],
 		);
 		if ( null !== $item['reason'] ) {
 			$out['reason'] = $item['reason'];
@@ -1402,7 +1421,7 @@ final class AB_MCP_Sync_Decision {
 				$entry['action'] = null === $s ? 'keep' : self::unit_new( $kind );
 			}
 			if ( 'locked' === $entry['action'] && null !== $lock ) {
-				$locks[] = self::gone_lock( $kind, $lock );
+				$locks[] = $lock;
 			}
 			// A file of an attachment on the other side, or maybe (M2 of Z8b
 			// branch 7), or in a folder guarded on staging only (Z8b limit
@@ -1491,8 +1510,11 @@ final class AB_MCP_Sync_Decision {
 
 	/**
 	 * What a takeover does with a unit both sides have (unit_item(), its
-	 * last part): locked where its files changed on both sides
-	 * (code:live_changed, no choice «staging wins»; E1); taken over where the
+	 * last part): a choice of a person for a plugin or theme whose files
+	 * changed on both sides (unit_choice(), Z8b limit 13); locked where the
+	 * files of any other unit changed on both sides, or another part of it is
+	 * in conflict as well (code:live_changed, no choice «staging wins»; E1);
+	 * taken over where the
 	 * files of a plugin or theme (SWAPPED), or of a file of the site (FILES,
 	 * Z8b branch 7), changed on staging and are unchanged here, and no part
 	 * of it is in conflict (Z8b branch 5: the swap of the code in Pro takes
@@ -1515,6 +1537,12 @@ final class AB_MCP_Sync_Decision {
 	private static function unit_way( array $entry, $kind, $states, $lock, $guard = null ) {
 		$locks = array();
 		$files = is_array( $states ) && isset( $states['files'] ) ? $states['files'] : null;
+		if ( self::unit_choice( $kind, $states ) ) {
+			// Z8b limit 13: a person chooses; staging_wins goes into a run of
+			// the code, bound to the files here as they are when it is planned.
+			$entry['action'] = 'choose';
+			return array( $entry, $locks );
+		}
 		if ( 'conflict' === $files ) {
 			$locks[] = self::code_lock( 'code:live_changed' );
 		}
@@ -1544,6 +1572,28 @@ final class AB_MCP_Sync_Decision {
 	}
 
 	/**
+	 * Whether a person chooses for a unit both sides have (Z8b limit 13): a
+	 * plugin or theme (SWAPPED) whose files changed on both sides since the
+	 * base of its active pair (conflict: a pair and a base), and no other
+	 * part of it in conflict. Then staging_wins in choices goes into a run
+	 * of the code, which swaps the version of the staging site in with the
+	 * files here whole in its backup, bound to their hash when the run is
+	 * planned (AB_MCP_Sync_Push::chosen_code()). Any other unit whose files
+	 * are in conflict stays locked (code:live_changed, unit_way()).
+	 *
+	 * @param string     $kind   A kind of UNIT_KINDS.
+	 * @param array|null $states The state of each part against its base; null without an active pair.
+	 * @return bool
+	 */
+	private static function unit_choice( $kind, $states ) {
+		if ( ! in_array( $kind, self::SWAPPED, true ) || ! is_array( $states ) || 'conflict' !== ( $states['files'] ?? null ) ) {
+			return false;
+		}
+		unset( $states['files'] );
+		return ! in_array( 'conflict', $states, true );
+	}
+
+	/**
 	 * What a takeover does with a unit only the staging site has, read whole
 	 * there and without a pair: made here where the swap of the code makes
 	 * such a unit (SWAPPED; Z8b branch 5, F5) or a file of the site (FILES;
@@ -1561,9 +1611,11 @@ final class AB_MCP_Sync_Decision {
 	 * made whose every part is unchanged here since its base (TABLE, row 3):
 	 * removed here as well where it is a plugin or theme (SWAPPED; Z8b branch
 	 * 6) or a file of the site (FILES; Z8b branch 7), else locked with the
-	 * lock of its kind. A font file never (Z8b branch 8): a face of this
-	 * site may still name it, locked with font:no_remove (its caller). Never
-	 * for a unit only this
+	 * lock of its kind. A font file as well since Z8b limit 10 (Option A of
+	 * the Steuerung): offered for removal, which a run takes only by the
+	 * number of its entry in select, never with all=true, after its family
+	 * and faces, and never while a face of this site still names it (the run
+	 * of the code checks it; FONT_GONE says so). Never for a unit only this
 	 * site has without that pair (only_live, kept; G2), nor for one whose
 	 * files a person kept apart (kept; its caller). A file of the uploads in
 	 * a folder other than a year folder is kept (Z8b limit 12): the working
@@ -1574,27 +1626,10 @@ final class AB_MCP_Sync_Decision {
 	 * @return string remove, keep or locked.
 	 */
 	private static function unit_gone( $kind, $ref = '' ) {
-		if ( 'font' === $kind ) {
-			return 'locked';
-		}
 		if ( 'upload' === $kind && AB_MCP_Sync_Env::in_folder( $ref ) ) {
 			return 'keep';
 		}
 		return in_array( $kind, self::SWAPPED, true ) || in_array( $kind, self::FILES, true ) ? 'remove' : 'locked';
-	}
-
-	/**
-	 * The lock of a unit on one side only that the report locks (unit_item()):
-	 * a font file there is one removed on staging (unit_gone(); one only on
-	 * staging is made, unit_new()), locked with font:no_remove and its way
-	 * (Z8b branch 8); any other unit with the lock of its kind.
-	 *
-	 * @param string $kind A kind of UNIT_KINDS.
-	 * @param array  $lock The lock of the kind (AB_MCP_Sync_Env::LOCKS).
-	 * @return array
-	 */
-	private static function gone_lock( $kind, array $lock ) {
-		return 'font' === $kind ? self::code_lock( 'font:no_remove' ) : $lock;
 	}
 
 	/**
@@ -1676,6 +1711,14 @@ final class AB_MCP_Sync_Decision {
 		}
 		if ( 'font' === $entry['subtype'] && in_array( $entry['action'], array( 'create', 'take_over' ), true ) ) {
 			$words .= ' ' . self::FONT_ORDER;
+		}
+		if ( 'font' === $entry['subtype'] && 'remove' === $entry['action'] ) {
+			$words .= ' ' . self::FONT_GONE;
+		}
+		// A plugin or theme in conflict (Z8b limit 13): the choices, as an
+		// object in conflict has them (entry()).
+		if ( 'choose' === $entry['action'] ) {
+			$entry['choices'] = array( 'staging_wins', 'keep_live', 'leave_open' );
 		}
 		if ( null !== $held ) {
 			$words .= sprintf( ' Its name holds a credential by the rules of a site (held: %s), so it is shown by its SHA-256 only.', $held );

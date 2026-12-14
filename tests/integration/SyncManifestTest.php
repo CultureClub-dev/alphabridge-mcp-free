@@ -502,10 +502,11 @@ final class SyncManifestTest extends TestCase {
 
 		$env = self::report();
 		$e   = $env['plugin:ab-it-schreiber'];
-		self::assertSame( array( 'conflict', 'locked', array( 'code:live_changed', 'env:plugin' ) ), self::said( $e ), 'F46: changed on both sides, no choice «staging wins».' );
+		// Turned by Z8b limit 13: with its pair and base, the choice of a
+		// person (staging_wins in a run of the code, bound to its files here).
+		self::assertSame( array( 'conflict', 'choose', array() ), self::said( $e ), 'F46: changed on both sides: the choice «staging wins» (limit 13).' );
 		self::assertSame( 'conflict', $e['parts']['files'] );
-		self::assertArrayNotHasKey( 'choices', $e );
-		self::assertStringContainsString( 'update it by hand in wp-admin', $e['locks'][0]['reason'] );
+		self::assertSame( array( 'staging_wins', 'keep_live', 'leave_open' ), $e['choices'] ?? null );
 		self::assertContains( 'log/zugriffe.log', $e['paths']['differs'], 'The path of its log.' );
 		self::assertSame( (int) $schreiber['id'], $e['pair']['id'] );
 

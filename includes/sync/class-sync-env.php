@@ -229,7 +229,15 @@ final class AB_MCP_Sync_Env {
 		'version'  => 'text?',
 		'cause'    => 'text?',
 		'update_uri' => 'text?',
+		'requires' => 'list?',
 	);
+
+	/**
+	 * The fields of the line of a unit a version before may lack (shaped()):
+	 * update_uri before Z8b branch 4, requires before Z8b limit 6. A line
+	 * without one is taken, the field not known (null).
+	 */
+	const UNIT_LATER = array( 'update_uri', 'requires' );
 
 	/**
 	 * The hosts of «Update URI» that name wordpress.org (the header of a
@@ -934,6 +942,68 @@ final class AB_MCP_Sync_Env {
 	}
 
 	/**
+	 * The plugins each main file names in its head as «Requires Plugins»
+	 * (Z8b limit 6), each slug as WordPress takes it
+	 * (WP_Plugin_Dependencies::sanitize_dependency_slugs(), without its
+	 * filter: lower case letters and digits in words joined by single
+	 * hyphens), each once, sorted; what is no slug is left out. A head that
+	 * does not read whole is unknown (null), never one that names none.
+	 *
+	 * @param string   $dir   The folder the files lie in.
+	 * @param string[] $files The main files, relative to it.
+	 * @return array<string,string[]|null> file => slugs, or null (unknown).
+	 */
+	public static function requires_of( $dir, array $files ) {
+		$out = array();
+		foreach ( $files as $file ) {
+			if ( ! is_string( $dir ) || ! is_string( $file ) ) {
+				continue;
+			}
+			$head = self::head_read( rtrim( $dir, '/' ) . '/' . $file, array( 'Requires Plugins' ) );
+			if ( null === $head ) {
+				$out[ $file ] = null;
+				continue;
+			}
+			$slugs = array();
+			foreach ( explode( ',', $head['Requires Plugins'] ) as $slug ) {
+				$slug = trim( $slug );
+				if ( 1 === preg_match( '/^[a-z0-9]+(-[a-z0-9]+)*$/', $slug ) ) {
+					$slugs[ $slug ] = true;
+				}
+			}
+			$slugs = array_keys( $slugs );
+			sort( $slugs, SORT_STRING );
+			$out[ $file ] = $slugs;
+		}
+		return $out;
+	}
+
+	/**
+	 * The plugins one unit needs (unit_lines()): requires_of() over the heads
+	 * of its main files, each slug once and sorted; null where a head of
+	 * them was not read, or not read whole (unknown).
+	 *
+	 * @param array    $ctx   unit_context().
+	 * @param string[] $files Its main files, as unit_context() names them.
+	 * @return string[]|null
+	 */
+	private static function unit_requires( array $ctx, array $files ) {
+		if ( ! isset( $ctx['requires'] ) || array() !== array_diff_key( array_flip( $files ), $ctx['requires'] ) ) {
+			return null;
+		}
+		$all = array();
+		foreach ( array_intersect_key( $ctx['requires'], array_flip( $files ) ) as $slugs ) {
+			if ( null === $slugs ) {
+				return null;
+			}
+			$all = array_merge( $all, $slugs );
+		}
+		$all = array_values( array_unique( $all ) );
+		sort( $all, SORT_STRING );
+		return $all;
+	}
+
+	/**
 	 * The host a head names for its updates (update_hosts()): the head in the
 	 * form of its row stage.update_head of AB_MCP_Store_Inputs::TABLE, else
 	 * unknown (null); '' where it names none.
@@ -1522,6 +1592,28 @@ final class AB_MCP_Sync_Env {
 	}
 
 	/**
+	 * The hash of the files of a unit of this site, read now and whole as the
+	 * report reads it (AB_MCP_Sync_File_Manifest::unit(), the budget of one
+	 * unit, UNIT_BUDGET): the hash a plan of the code binds for a plugin or
+	 * theme a person chose staging_wins for (Z8b limit 13,
+	 * AB_MCP_Sync_Push::chosen_code()). Null where its folder or the unit is
+	 * not read whole, or it is locked by what it holds.
+	 *
+	 * @param string $kind A kind of UNITS.
+	 * @param string $ref  The unit, below the folder of its kind.
+	 * @return string|null
+	 */
+	public static function unit_hash_now( $kind, $ref ) {
+		$base = in_array( $kind, self::UNITS, true ) ? self::unit_base( $kind ) : array( 'dir' => '', 'why' => 'unknown' );
+		$now  = self::now();
+		if ( '' !== $base['why'] || '' === $base['dir'] || '' === (string) $ref || ! is_finite( $now ) ) {
+			return null;
+		}
+		$read = AB_MCP_Sync_File_Manifest::unit( $base['dir'], (string) $ref, 'live', $now + self::UNIT_BUDGET, true, $kind );
+		return true === $read['complete'] && null === $read['lock'] && is_string( $read['hash'] ) ? $read['hash'] : null;
+	}
+
+	/**
 	 * The folder of a kind of units, or why it is not read: the folder of
 	 * the plugins, the standard root of the themes, the must-use folder, the
 	 * languages, the fonts, the uploads (root_dir()).
@@ -1565,9 +1657,10 @@ final class AB_MCP_Sync_Env {
 		if ( 'plugin' === $kind ) {
 			$mains = self::plugin_files( $dir );
 			return array(
-				'mains'  => $mains,
-				'active' => self::stored_list( 'active_plugins' ),
-				'uris'   => self::update_hosts( $dir, array_keys( $mains ) ),
+				'mains'    => $mains,
+				'active'   => self::stored_list( 'active_plugins' ),
+				'uris'     => self::update_hosts( $dir, array_keys( $mains ) ),
+				'requires' => self::requires_of( $dir, array_keys( $mains ) ),
 			);
 		}
 		if ( 'theme' === $kind ) {
@@ -1858,6 +1951,9 @@ final class AB_MCP_Sync_Env {
 			// 4, D1): '' for none; null where it was not read (no plugin or
 			// theme, or a unit of a further root of themes).
 			'update_uri' => null,
+			// The plugins a plugin needs by its heads (Z8b limit 6): null
+			// where not read, and for any other kind.
+			'requires' => null,
 		);
 		if ( 'plugin' === $kind ) {
 			// Each main file by its name in the unit, with its full reference
@@ -1882,6 +1978,7 @@ final class AB_MCP_Sync_Env {
 			$fields['mains']      = array_map( array( __CLASS__, 'path_name' ), array_map( 'strval', array_keys( $mains ) ) );
 			$fields['version']    = array() === $mains ? null : reset( $mains );
 			$fields['update_uri'] = self::unit_host( $ctx, array_values( $refs ) );
+			$fields['requires']   = self::unit_requires( $ctx, array_values( $refs ) );
 			if ( null !== $ctx['active'] ) {
 				$active = array();
 				foreach ( array_keys( $mains ) as $main ) {
@@ -1952,6 +2049,7 @@ final class AB_MCP_Sync_Env {
 				'version'  => null,
 				'cause'    => (string) $why,
 				'update_uri' => null,
+				'requires' => null,
 			)
 		);
 	}
@@ -2939,13 +3037,7 @@ final class AB_MCP_Sync_Env {
 		if ( ! isset( $line['env'], $line['ref'] ) || ! is_string( $line['env'] ) || ! isset( self::LINES[ $line['env'] ] ) || ! is_string( $line['ref'] ) || '' === $line['ref'] || self::name( $line['ref'] ) !== $line['ref'] ) {
 			return false;
 		}
-		$fields = self::LINES[ $line['env'] ];
-		// The line of a unit of a version before Z8b branch 4 has no
-		// update_uri: taken, and its host is unknown (D1: no package of
-		// wordpress.org for it).
-		if ( in_array( $line['env'], self::UNITS, true ) && ! array_key_exists( 'update_uri', $line ) ) {
-			unset( $fields['update_uri'] );
-		}
+		$fields = self::fields_of( $line );
 		$keys   = array_keys( $line );
 		sort( $keys );
 		// A name held (NAMED): by its SHA-256, with why.
@@ -3005,6 +3097,25 @@ final class AB_MCP_Sync_Env {
 				return null === $constant ? in_array( $ref, self::HOST, true ) && true === $line['defined'] : in_array( $constant, self::CONSTANTS, true ) && ( $line['defined'] || null === $line['value'] );
 		}
 		return true;
+	}
+
+	/**
+	 * The fields a line of its kind has (LINES): the line of a unit of a
+	 * version before Z8b branch 4 has no update_uri, taken, its host unknown
+	 * (D1: no package of wordpress.org for it); one before Z8b limit 6 has
+	 * no requires, taken, the plugins it needs not known (UNIT_LATER).
+	 *
+	 * @param array $line Line, its env a kind of LINES.
+	 * @return array<string,string> Field => type.
+	 */
+	private static function fields_of( array $line ) {
+		$fields = self::LINES[ $line['env'] ];
+		foreach ( in_array( $line['env'], self::UNITS, true ) ? self::UNIT_LATER : array() as $later ) {
+			if ( ! array_key_exists( $later, $line ) ) {
+				unset( $fields[ $later ] );
+			}
+		}
+		return $fields;
 	}
 
 	/**

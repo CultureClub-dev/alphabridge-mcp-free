@@ -985,6 +985,13 @@ stehen wortgleich in `includes/sync/GRENZEN-CODE.md` von Pro; die übrigen bleib
     noch in der Sicherung, wie nach einem Update in wp-admin, und kommen über den Rückweg zurück, solange die
     Sicherung aufbewahrt wird; die Vorschau sagt es je Pfad.
 - **Trifft Normalfall:** nein. Wie viele Plugins laufend in ihren Ordner schreiben, ist nicht gezählt (Plan 5.5).
+- **Seit der Grenze 13 des Z8b-Bündels (Free, F2):** (a) gilt nur noch ohne Wahl: Ein Plugin oder Theme, dessen Dateien
+  seit der Basis seines aktiven Paars auf beiden Seiten geändert sind und bei dem kein anderer Teil im Konflikt steht,
+  bekommt im Bericht `choose` statt `code:live_changed` (`unit_choice()`). Die Wahl `staging_wins` geht in den Plan des
+  Codes, nie als Schritt der Inhalte (`verdict()`), gebunden an den Hash seiner Dateien hier zur Zeit des Plans
+  (`chosen_code()`, `code_chosen`, im Token über `chosen_state()`); ändert er sich bis zum Tausch, sperrt der Schritt
+  mit dem Weg «neu planen und wählen» (Prüfung im Tausch: Pro, P3). Ein Plugin, das zwischen Plan und Tausch wieder
+  schreibt, bleibt also gesperrt; der Weg von Hand bleibt.
 
 ### G-5-22 Reichweite der Wächter
 

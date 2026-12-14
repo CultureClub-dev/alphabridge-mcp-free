@@ -2511,6 +2511,15 @@ final class SyncRunTest extends TestCase {
 				self::assertNull( $unit['locked']['stage'], 'No lock of a stage.' );
 			}
 		}
+		// A plugin in conflict chosen with staging_wins (Z8b limit 13): never
+		// a step of the contents either; keep_live writes nothing, all leaves
+		// it open.
+		$chosen = self::entry( array( 'kind' => 'environment', 'subtype' => 'plugin', 'ref' => 'shop', 'action' => 'choose', 'result' => 'conflict' ) );
+		$unit   = self::verdict( $chosen, 'staging_wins' );
+		self::assertArrayNotHasKey( 'item', (array) $unit, 'staging_wins: no step of the contents.' );
+		self::assertStringContainsString( 'a run of the code of its own', $unit['locked']['reason'], 'staging_wins: the way of a run of the code.' );
+		self::assertNull( self::verdict( $chosen, 'keep_live' ) );
+		self::assertNull( self::verdict( $chosen, null, false, true ) );
 		self::assertNull( self::verdict( self::entry( array( 'kind' => 'environment', 'subtype' => 'plugin', 'ref' => 'shop', 'action' => 'keep' ) ), null, false, true ) );
 		self::assertSame( 'Z8b', self::verdict( self::entry( array( 'kind' => 'environment', 'subtype' => 'plugin', 'ref' => 'shop', 'action' => 'locked', 'locks' => array( array( 'key' => 'env:plugin', 'stage' => 'Z8b', 'reason' => 'A plugin is code.' ) ) ) ) )['locked']['stage'] );
 	}

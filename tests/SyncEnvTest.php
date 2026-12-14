@@ -1360,6 +1360,53 @@ final class SyncEnvTest extends TestCase {
 		self::assertSame( array( 'differs', array( 'activation' ) ), array( $e['result'], $e['differs'] ), 'Running on one site, not on the other: never equal.' );
 	}
 
+	/**
+	 * Prüft: Z8b limit 6 (Free). The line of a plugin carries requires: the
+	 * plugins its main files name in their header Requires Plugins, each
+	 * slug as WordPress takes it (lower case letters and digits in words
+	 * joined by single hyphens), each once and sorted; [] where none names one; null where a head of
+	 * them was not read whole, and in the line of any other kind. A line
+	 * without the field (of a version before) is taken, as one without
+	 * update_uri; the field of another type is no line.
+	 * Sonst: before a run Pro knows the plugins the version of the staging
+	 * site needs only from a package, never for a unit from wordpress.org,
+	 * and activates an extension before its base plugin.
+	 */
+	public function testTheLineOfAPluginCarriesThePluginsItsMainFilesRequire(): void {
+		$this->file( 'plugins/ext/ext.php', "<?php\n/*\n * Plugin Name: Ext\n * Requires Plugins: Basis, woo-commerce , basis, bad slug, -x,\n */\n" );
+		$this->file( 'plugins/ext/more.php', "<?php\n/*\n * Plugin Name: More\n * Requires Plugins: alpha\n */\n" );
+		$this->file( 'plugins/solo.php', "<?php\n/*\n * Plugin Name: Solo\n */\n" );
+		$this->file( 'themes/t/style.css', "/*\nTheme Name: T\nRequires Plugins: basis\n*/" );
+		$dir   = $this->dir . '/plugins';
+		$mains = AB_MCP_Sync_Env::plugin_files( $dir );
+		$ctx   = array(
+			'mains'    => $mains,
+			'active'   => array(),
+			'requires' => AB_MCP_Sync_Env::requires_of( $dir, array_keys( $mains ) ),
+		);
+		$lines = new \ReflectionMethod( AB_MCP_Sync_Env::class, 'unit_lines' );
+		$line  = static function ( string $kind, string $base, string $name, array $ctx ) use ( $lines ): array {
+			$read = array( 'own' => false ) + \AB_MCP_Sync_File_Manifest::unit( $base, $name, 'live', INF, true, $kind );
+			return $lines->invoke( null, $kind, $name, $read, $ctx )[0];
+		};
+		self::assertSame( array( 'alpha', 'basis', 'woo-commerce' ), $line( 'plugin', $dir, 'ext', $ctx )['requires'], 'Every main file, each slug once and sorted; what WordPress takes for no slug left out (Basis, bad slug, -x).' );
+		self::assertSame( array(), $line( 'plugin', $dir, 'solo.php', $ctx )['requires'], 'None named.' );
+		$less                                  = $ctx;
+		$less['requires']['ext/more.php'] = null;
+		self::assertNull( $line( 'plugin', $dir, 'ext', $less )['requires'], 'A head not read whole: not known, never none.' );
+		unset( $less['requires'] );
+		self::assertNull( $line( 'plugin', $dir, 'ext', $less )['requires'], 'Not read at all: not known.' );
+		self::assertNull( $line( 'theme', $this->dir . '/themes', 't', array( 'versions' => array( 't' => null ) ) )['requires'], 'A theme: not read.' );
+		self::assertTrue( AB_MCP_Sync_Env::shaped( $line( 'plugin', $dir, 'ext', $ctx ) + array( 'env' => 'plugin' ) ), 'The line as it is read has its shape.' );
+		$plugin = self::unit( 'plugin', 'ext' );
+		self::assertArrayNotHasKey( 'requires', $plugin );
+		self::assertTrue( AB_MCP_Sync_Env::shaped( $plugin ), 'Without the field (a version before): taken.' );
+		self::assertTrue( AB_MCP_Sync_Env::shaped( array( 'requires' => array( 'basis' ) ) + $plugin ) );
+		self::assertTrue( AB_MCP_Sync_Env::shaped( array( 'requires' => null ) + $plugin ) );
+		self::assertFalse( AB_MCP_Sync_Env::shaped( array( 'requires' => 'basis' ) + $plugin ), 'Of another type: no line.' );
+		self::assertFalse( AB_MCP_Sync_Env::shaped( array( 'requires' => array( '' ) ) + $plugin ) );
+	}
+
 	public function testAFolderReadWholeWithoutAFileShowsTheFilesOfTheOtherSideAsOnlyThere(): void {
 		// GitHub-Codex on f25da74: a must-use folder empty on staging, with
 		// removed.php here: the report names the file, not only «differs».
@@ -1442,6 +1489,14 @@ final class SyncEnvTest extends TestCase {
 		self::assertArrayNotHasKey( 'paths', $out['entries'][0], 'Not every file of a side at hand: no paths (fail closed).' );
 	}
 
+	/**
+	 * Prüft (umgestellt, Z8b limit 13): with a pair and a base of its files,
+	 * a plugin or theme whose files changed on both sides is a choice of a
+	 * person (choose, its choices, no lock); with its main files that run in
+	 * conflict as well, locked with code:live_changed as before; without a
+	 * pair, no choice.
+	 * Sonst: a plugin that writes into its own folder is updated by hand only.
+	 */
 	public function testThePartsOfAUnitWithAPairAreJudgedEachAgainstItsOwnBase(): void {
 		$base  = str_repeat( 'a', 64 );
 		$act   = \AB_MCP_Sync_Decision::part_hash( 'plugin', 'activation', self::plugin( '2.0', true ) );
@@ -1466,11 +1521,12 @@ final class SyncEnvTest extends TestCase {
 		self::assertArrayNotHasKey( 'locks', $e );
 		$e = $judge( self::plugin( '2.0' ), self::plugin( '2.0', true, 'b' ) );
 		self::assertSame( array( 'changed_live', 'keep' ), array( $e['result'], $e['action'] ) );
+		// Z8b limit 13: the files changed on both sides, with a pair and a
+		// base of its files: a person chooses (staging_wins goes into a run
+		// of the code), no code:live_changed.
 		$e = $judge( self::plugin( '2.1', true, 'b' ), self::plugin( '2.0', true, 'c' ) );
-		self::assertSame( array( 'conflict', 'locked' ), array( $e['result'], $e['action'] ) );
-		self::assertSame( array( 'code:live_changed', 'env:plugin' ), array_column( $e['locks'], 'key' ), 'Changed on both sides: no choice «staging wins» (E1).' );
-		self::assertStringContainsString( 'update it by hand in wp-admin', $e['locks'][0]['reason'], 'The way for a plugin that keeps writing into its folder (F46).' );
-		self::assertArrayNotHasKey( 'choices', $e );
+		self::assertSame( array( 'conflict', 'choose', array( 'staging_wins', 'keep_live', 'leave_open' ) ), array( $e['result'], $e['action'], $e['choices'] ?? null ), 'Changed on both sides, with its pair and base: the choice «staging wins» (limit 13).' );
+		self::assertArrayNotHasKey( 'locks', $e, 'No code:live_changed, and no lock of the kind.' );
 		$e = $judge( self::plugin( '2.1', true, 'b' ), self::plugin( '2.0', false ) );
 		self::assertSame( array( 'files' => 'changed_on_staging', 'activation' => 'changed_live' ), $e['parts'], 'Each part against its own base (E2, F51).' );
 		self::assertSame( array( 'changed_on_staging', 'take_over' ), array( $e['result'], $e['action'] ), 'The files go over; which main files run stays as this site has it.' );
@@ -1488,6 +1544,21 @@ final class SyncEnvTest extends TestCase {
 		$e = AB_MCP_Sync_Env::compare( array( self::plugin( '2.1', true, 'b' ), self::whole() ), array( self::plugin( '2.0', false ), self::whole() ), array( $conflict ) )['entries'][0];
 		self::assertSame( array( 'files' => 'changed_on_staging', 'activation' => 'conflict' ), $e['parts'] );
 		self::assertSame( array( 'conflict', 'locked', array( 'env:plugin', 'Z8b' ) ), array( $e['result'], $e['action'], self::lock_of( $e ) ) );
+		// Limit 13: its files in conflict as well, while the main files that
+		// run are in conflict: no choice, locked as before (code:live_changed
+		// with its way); without a pair nothing says which side changed, so
+		// there is no choice either.
+		$e = AB_MCP_Sync_Env::compare( array( self::plugin( '2.1', true, 'b' ), self::whole() ), array( self::plugin( '2.0', false, 'c' ), self::whole() ), array( $conflict ) )['entries'][0];
+		self::assertSame( array( 'files' => 'conflict', 'activation' => 'conflict' ), $e['parts'] );
+		self::assertSame( array( 'conflict', 'locked', array( 'code:live_changed', 'env:plugin' ) ), array( $e['result'], $e['action'], array_column( $e['locks'], 'key' ) ) );
+		self::assertStringContainsString( 'update it by hand in wp-admin', $e['locks'][0]['reason'], 'The way for a plugin that keeps writing into its folder (F46).' );
+		self::assertArrayNotHasKey( 'choices', $e );
+		$e = AB_MCP_Sync_Env::compare( array( self::plugin( '2.1', true, 'b' ), self::whole() ), array( self::plugin( '2.0', true, 'c' ), self::whole() ) )['entries'][0];
+		self::assertSame( array( 'differs', 'none' ), array( $e['result'], $e['action'] ), 'Without a pair: no choice.' );
+		self::assertArrayNotHasKey( 'choices', $e );
+		$theme = array( 'id' => 9, 'kind' => 'theme', 'staging_ref' => 't', 'live_ref' => 't', 'base_extra' => null ) + $pair;
+		$e     = AB_MCP_Sync_Env::compare( array( self::unit( 'theme', 't', array( 'hash' => str_repeat( 'b', 64 ) ) ), self::whole() ), array( self::unit( 'theme', 't', array( 'hash' => str_repeat( 'c', 64 ) ) ), self::whole() ), array( $theme ) )['entries'][0];
+		self::assertSame( array( 'conflict', 'choose' ), array( $e['result'], $e['action'] ), 'A theme as well.' );
 		// A must-use file whose files changed on staging: taken over as a
 		// plugin is since Z8b branch 7 (FILES, F2); a font file as well
 		// since Z8b branch 8.
@@ -1661,8 +1732,11 @@ final class SyncEnvTest extends TestCase {
  * by a person (bases of the sides that differ), it is kept; a unit of
 	 * another kind stays locked; a plugin only here without a pair, or
 	 * whose pair is not active, is kept and never offered for removal (G2).
+	 * Z8b limit 10 (Option A): a font file removed on staging and unchanged
+	 * here is offered for removal as well, its words naming the way (only by
+	 * its number, after its family and faces), never with font:no_remove.
 	 * Sonst: a plugin installed only on this site would be offered for
-	 * removal.
+	 * removal; a font removed on staging stays here for good.
 	 */
 	public function testAUnitRemovedOnStagingAndUnchangedHereIsOfferedForRemovalAndOneOnlyHereNever(): void {
 		$pair = array( self::shop_pair() );
@@ -1682,7 +1756,9 @@ final class SyncEnvTest extends TestCase {
 		self::assertArrayNotHasKey( 'locks', $e );
 		$font = array( 'kind' => 'font', 'staging_ref' => 'inter.woff2', 'live_ref' => 'inter.woff2' ) + $mu;
 		$e    = self::judged( array(), array( self::file_unit( 'font', 'inter.woff2' ) ), array( $font ) )['font:inter.woff2'];
-		self::assertSame( array( 'deleted_on_staging', 'locked', array( 'font:no_remove', 'Z8' ) ), array( $e['result'], $e['action'], self::lock_of( $e ) ), 'Z8b branch 8: a font file is never removed.' );
+		self::assertSame( array( 'deleted_on_staging', 'remove' ), array( $e['result'], $e['action'] ), 'Z8b limit 10: a font file is removed only on the choice of a person by its number (Option A).' );
+		self::assertArrayNotHasKey( 'locks', $e, 'No font:no_remove.' );
+		self::assertStringContainsString( \AB_MCP_Sync_Decision::FONT_GONE, $e['words'], 'The words name the way: its number in select, never all=true, after its family and faces.' );
 		foreach ( array( 'without a pair' => array(), 'its pair unclear' => array( array( 'state' => 'unclear' ) + self::shop_pair() ) ) as $case => $pairs ) {
 			$e = self::judged( array(), array( self::plugin( '2.0' ) ), $pairs )['plugin:shop'];
 			self::assertSame( array( 'only_live', 'keep' ), array( $e['result'], $e['action'] ), "Only here, $case: never removed (G2)." );

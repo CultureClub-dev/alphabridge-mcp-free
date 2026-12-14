@@ -252,6 +252,28 @@ final class SyncReportTest extends TestCase {
 		self::assertSame( array( 'keep', array( '*:delete' ) ), array( $entry['action'], self::keys( $entry ) ) );
 	}
 
+	/**
+	 * Prüft: Z8b limit 10 (Free, the report; Option A of the Steuerung). A
+	 * font family and a font face removed on staging and unchanged here are
+	 * removed only on the choice of a person by their numbers: action remove,
+	 * no *:delete, and their words name that way instead of «nothing is
+	 * deleted»; changed here since, kept with *:delete as any object.
+	 * Sonst: the family and faces stay here and keep naming the font file,
+	 * so a font removed on staging is never removed here.
+	 */
+	public function testAFontRemovedOnStagingIsRemovedOnlyByItsNumber(): void {
+		foreach ( array( 'wp_font_family', 'wp_font_face' ) as $type ) {
+			$font  = static fn( string $state ): array => self::line( 'post', '12', array( 'post_name' => 'inter', 'post_type' => $type, 'theme' => '' ), self::h( $state ), array( 'post_status' => 'publish', 'meta' => 0 ) );
+			$entry = self::decided( array(), array( $font( 'l0' ) ), self::pair( 7, 'post', '12', '34' ) );
+			self::assertSame( array( 'deleted_on_staging', $type, 'remove' ), array( $entry['result'], $entry['subtype'], $entry['action'] ), $type );
+			self::assertSame( array(), self::keys( $entry ), "$type: no *:delete." );
+			self::assertStringContainsString( AB_MCP_Sync_Decision::FONT_GONE, $entry['words'], "$type: the words name the way." );
+			self::assertStringNotContainsString( 'nothing is deleted', $entry['words'], $type );
+			$entry = self::decided( array(), array( $font( 'l1' ) ), self::pair( 7, 'post', '12', '34' ) );
+			self::assertSame( array( 'keep', array( '*:delete' ) ), array( $entry['action'], self::keys( $entry ) ), "$type: changed here since, kept." );
+		}
+	}
+
 	public function testAPairOfAUnitIsNoObjectOfTheReport(): void {
 		// Codex, whole round over 4c66939..f25da74 (A): a pair of a unit is
 		// decided with the environment only; as an object it gave a second

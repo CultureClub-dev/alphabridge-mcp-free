@@ -153,9 +153,23 @@ final class AB_MCP_Sync_Push {
 					'state'    => $plan['state'],
 					'replaces' => array_column( $plan['objects'] ?? array(), 'replaces', 'seq' ),
 					'bytes'    => (int) ( $plan['bytes'] ?? 0 ),
-				)
+				) + self::chosen_state( $plan )
 			)
 		);
+	}
+
+	/**
+	 * What the token binds of the plugins and themes in conflict a person
+	 * chose staging_wins for (Z8b limit 13): each with the hash of its files
+	 * here when the plan was made (code_chosen), so that the token of a
+	 * preview does not confirm a plan whose files here changed since; none
+	 * for any other plan, whose state stays as it was.
+	 *
+	 * @param array $plan plan().
+	 * @return array
+	 */
+	private static function chosen_state( array $plan ) {
+		return empty( $plan['code_chosen'] ) ? array() : array( 'chosen' => $plan['code_chosen'] );
 	}
 
 	/**
@@ -384,8 +398,8 @@ final class AB_MCP_Sync_Push {
 		}
 		// A run of the code (Z8b branch 5; E19, Z30): where the selection
 		// names a plugin or a theme, the plan is the one of the code and holds
-		// no step of the contents (of() of the entrance, asked here alone; D5).
-		$code = self::code_plan( 'of', array( $found, $entries, $selection + array( 'accept' => array() ), compact( 'source', 'anchor', 'print', 'report_hash', 'plan_hash', 'existing' ) ) );
+		// no step of the contents (of() of the entrance in code_of(); D5).
+		$code = self::code_of( $found, $entries, $selection, compact( 'source', 'anchor', 'print', 'report_hash', 'plan_hash', 'existing' ) );
 		if ( null !== $code ) {
 			return $code;
 		}
@@ -850,6 +864,55 @@ final class AB_MCP_Sync_Push {
 	}
 
 	/**
+	 * The plan of the code the entrance makes of the selection (of(), D5),
+	 * or null where it makes none. A plugin or theme in conflict chosen with
+	 * staging_wins goes into it with the hash of its files here as they are
+	 * now (Z8b limit 13, chosen_code()): given to of() as chosen, held by
+	 * the plan (code_chosen), bound by the token (chosen_state()).
+	 *
+	 * @param array $found     The report (AB_MCP_Sync_Report::find()).
+	 * @param array $entries   The entries of the plan by number.
+	 * @param array $selection The selection in its one spelling (selection_of()).
+	 * @param array $with      source, anchor, print, report_hash, plan_hash, existing.
+	 * @return array|null|WP_Error
+	 */
+	private static function code_of( array $found, array $entries, array $selection, array $with ) {
+		$with['chosen'] = null === self::$code ? array() : self::chosen_code( $entries, $selection['choices'] );
+		$code           = self::code_plan( 'of', array( $found, $entries, $selection + array( 'accept' => array() ), $with ) );
+		return is_array( $code ) && array() !== $with['chosen'] ? $code + array( 'code_chosen' => $with['chosen'] ) : $code;
+	}
+
+	/**
+	 * The plugins and themes in conflict a person chose staging_wins for
+	 * (Z8b limit 13), each with the hash of its files on this site read now
+	 * (AB_MCP_Sync_Env::unit_hash_now()): the plan of the code holds them
+	 * (code_chosen) and the token binds them (chosen_state()). Its swap takes
+	 * the version of the staging site only while the files here still have
+	 * that hash, else the step is locked: plan and choose again (Pro). A
+	 * hash not read whole is null, and such a unit is never swapped.
+	 *
+	 * @param array $entries The entries of the plan by number.
+	 * @param array $choices Entry number => choice.
+	 * @return array<int,array{kind:string,ref:string,hash:string|null}>
+	 */
+	private static function chosen_code( array $entries, array $choices ) {
+		$out = array();
+		foreach ( $choices as $n => $choice ) {
+			$entry = $entries[ $n ] ?? null;
+			if ( 'staging_wins' !== $choice || ! is_array( $entry ) || 'environment' !== ( $entry['kind'] ?? null ) || 'choose' !== ( $entry['action'] ?? null ) || ! in_array( $entry['subtype'] ?? null, AB_MCP_Sync_Decision::SWAPPED, true ) ) {
+				continue;
+			}
+			$out[ (int) $n ] = array(
+				'kind' => (string) $entry['subtype'],
+				'ref'  => (string) $entry['ref'],
+				'hash' => AB_MCP_Sync_Env::unit_hash_now( (string) $entry['subtype'], (string) $entry['ref'] ),
+			);
+		}
+		ksort( $out );
+		return $out;
+	}
+
+	/**
 	 * What an entry of the report is for the plan: an item (create or
 	 * update), locked (with reason and stage), or nothing (a choice that
 	 * writes nothing).
@@ -883,8 +946,10 @@ final class AB_MCP_Sync_Push {
 		// font file as well, before its family and faces (Z8b branch 8). A
 		// font file chosen comes here only where no plan of the code takes it
 		// (AlphaBridge Pro without the fonts, or not active with its licence):
-		// its way names Pro, not select again (the round after branch 8).
-		if ( 'environment' === $entry['kind'] && in_array( $action, array_merge( array( 'take_over', 'create' ), AB_MCP_Sync_Decision::UNIT_STEPS ), true ) ) {
+		// its way names Pro, not select again (the round after branch 8). A
+		// plugin or theme in conflict chosen with staging_wins as well (Z8b
+		// limit 13): never a step of the contents.
+		if ( 'environment' === $entry['kind'] && ( in_array( $action, array_merge( array( 'take_over', 'create' ), AB_MCP_Sync_Decision::UNIT_STEPS ), true ) || ( 'choose' === $action && 'staging_wins' === $choice ) ) ) {
 			return $lock( __( 'A plugin, a theme, a file of the site (must-use, language, uploads) or a font file is taken over by a run of the code of its own, which holds no step of the contents: plan it without the entries of the contents, by its number in select (and in accept where its code runs on this site); the family and faces of a font follow in a run of the contents after a new report. all=true leaves it out.', 'alphabridge-mcp' ) . ( 'font' === $entry['subtype'] && ! $all ? ' ' . __( 'No plan of the code on this site takes a font file: AlphaBridge Pro is not active with its licence here, or its version takes no font files over yet. Update AlphaBridge Pro (or activate it with its licence), then plan the font file again.', 'alphabridge-mcp' ) : '' ) );
 		}
 		if ( 'choose' === $action ) {
