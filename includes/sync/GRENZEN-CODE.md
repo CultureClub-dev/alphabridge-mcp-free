@@ -991,7 +991,9 @@ stehen wortgleich in `includes/sync/GRENZEN-CODE.md` von Pro; die übrigen bleib
   Codes, nie als Schritt der Inhalte (`verdict()`), gebunden an den Hash seiner Dateien hier zur Zeit des Plans
   (`chosen_code()`, `code_chosen`, im Token über `chosen_state()`); ändert er sich bis zum Tausch, sperrt der Schritt
   mit dem Weg «neu planen und wählen» (Prüfung im Tausch: Pro, P3). Ein Plugin, das zwischen Plan und Tausch wieder
-  schreibt, bleibt also gesperrt; der Weg von Hand bleibt.
+  schreibt, bleibt also gesperrt; der Weg von Hand bleibt. Nach Codex zu F2: Der Lauf beginnt nur mit dem Plan, dessen
+  Zustand das Token in dieser Anfrage bestätigt hat (`confirmed()`, sonst `ab_mcp_confirm_mismatch`), und ein Hash, der
+  zur Zeit des Plans nicht ganz gelesen ist (`null`), sperrt schon den Plan (`chosen_unread()`, `ab_mcp_sync_push_unread`).
 
 ### G-5-22 Reichweite der Wächter
 

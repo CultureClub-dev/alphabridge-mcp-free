@@ -49,6 +49,7 @@ declare( strict_types = 1 );
 
 namespace AlphaBridge\Tests\Integration;
 
+use AB_MCP_Confirm_Token;
 use AB_MCP_IT_Code;
 use AB_MCP_IT_Sites;
 use AB_MCP_IT_Sync_Steps;
@@ -701,6 +702,79 @@ final class SyncCodeWithoutEntranceTest extends TestCase {
 		self::assertNotSame( $before, AB_MCP_Sync_Push::state( $args ), 'The plugin wrote its log again: the token of the preview no longer confirms the plan.' );
 		unset( $args['choices'] );
 		self::assertArrayNotHasKey( 'code_chosen', AB_MCP_Sync_Push::plan( $args ), 'Without the choice nothing is bound.' );
+	}
+
+	/**
+	 * Prüft: Z8b limit 13 (Free, after Codex on F2). call() plans anew after
+	 * the gate checked the token: where the plugin wrote into its folder
+	 * between that check and the plan of the call, the plan holds a hash of
+	 * its files the token did not confirm, and no run is made
+	 * (ab_mcp_confirm_mismatch, with its way); with its files as the token
+	 * confirmed them, the run is made.
+	 * Sonst: staging_wins replaces files written after the preview, which
+	 * no person saw nor confirmed.
+	 */
+	public function testAChoiceOfStagingWinsBeginsOnlyWithTheHashOfItsFilesTheTokenConfirmed(): void {
+		$dir   = AB_MCP_IT_Code::path( 'a', 'plugin', 'ab-it-inaktiv' );
+		$entry = null;
+		$args  = self::changed(
+			static function () use ( $dir ): void {
+				file_put_contents( $dir . '/log.txt', "1\n" );
+			},
+			$entry
+		);
+		$args   += array( 'choices' => array( array( 'entry' => (int) $entry['n'], 'choice' => 'staging_wins' ) ) );
+		$confirm = static function () use ( $args ): void {
+			$state = AB_MCP_Sync_Push::state( $args );
+			self::assertIsString( $state, is_wp_error( $state ) ? $state->get_error_message() : '' );
+			self::assertTrue( AB_MCP_Confirm_Token::check( 'wp_site_push', $args, $state, AB_MCP_Confirm_Token::issue( 'wp_site_push', $args, $state, time() ), time() ) );
+		};
+		AB_MCP_Sync_Push::admit_code( SyncCodeTrialPlan::class );
+		$confirm();
+		file_put_contents( $dir . '/log.txt', "2\n", FILE_APPEND );
+		$answer = AB_MCP_Sync_Push::call( $args );
+		self::assertSame( 'ab_mcp_confirm_mismatch', is_wp_error( $answer ) ? $answer->get_error_code() : null, 'The plugin wrote between the check of the token and the plan of the call: no run.' );
+		self::assertStringContainsString( 'Leave out confirm_token in the next call for a fresh preview', $answer->get_error_message(), 'With the way: a new preview, confirmed anew.' );
+		self::assertNull( AB_MCP_Sync_Run::open_run(), 'No run is made.' );
+		$confirm();
+		$answer = AB_MCP_Sync_Push::call( $args );
+		self::assertIsArray( $answer, is_wp_error( $answer ) ? $answer->get_error_message() : '' );
+		self::assertTrue( $answer['created_now'] ?? null, 'Its files as the token confirmed them: the run is made.' );
+	}
+
+	/**
+	 * Prüft: Z8b limit 13 (Free, after Codex on F2). Where the files here of
+	 * a plugin chosen with staging_wins are not read whole when the plan is
+	 * made (a folder .git came in after the report: its hash is null), the
+	 * plan locks it before of(): no plan, so no token, with the entry and
+	 * the way (a new report, then plan again).
+	 * Sonst: a token confirms a choice for files no one saw whole, and only
+	 * the swap in Pro would stop it.
+	 */
+	public function testAPluginChosenWithStagingWinsWhoseFilesHereAreNotReadWholeIsLockedByThePlan(): void {
+		$dir   = AB_MCP_IT_Code::path( 'a', 'plugin', 'ab-it-inaktiv' );
+		$entry = null;
+		$args  = self::changed(
+			static function () use ( $dir ): void {
+				file_put_contents( $dir . '/log.txt', "1\n" );
+			},
+			$entry
+		);
+		$n     = (int) $entry['n'];
+		$args += array( 'choices' => array( array( 'entry' => $n, 'choice' => 'staging_wins' ) ) );
+		SyncCodeTrialPlan::$chosen = null;
+		AB_MCP_Sync_Push::admit_code( SyncCodeTrialPlan::class );
+		self::assertTrue( mkdir( $dir . '/.git' ) );
+		try {
+			$plan = AB_MCP_Sync_Push::plan( $args );
+			self::assertSame( 'ab_mcp_sync_push_unread', is_wp_error( $plan ) ? $plan->get_error_code() : null, 'Not read whole now: the plan locks the entry.' );
+			self::assertStringContainsString( '(entry ' . $n . ')', $plan->get_error_message(), 'It names the entry.' );
+			self::assertStringContainsString( 'make a new report (wp_site_diff) and plan again', $plan->get_error_message(), 'With the way.' );
+			self::assertNull( SyncCodeTrialPlan::$chosen, 'Before of(): the planning of the code is not asked.' );
+			self::assertInstanceOf( \WP_Error::class, AB_MCP_Sync_Push::state( $args ), 'No state, so no token.' );
+		} finally {
+			rmdir( $dir . '/.git' );
+		}
 	}
 
 	/* ------------- 5.2: closed as checked without the entrance of the code */
@@ -1615,7 +1689,7 @@ final class SyncCodeTrialWayBack {
 }
 
 /**
- * A planning of the code for limit 13: it plans nothing and keeps what
+ * A planning of the code for limit 13: it plans one step of nothing and keeps what
  * plan() gives it as chosen.
  */
 final class SyncCodeTrialPlan {
@@ -1626,10 +1700,28 @@ final class SyncCodeTrialPlan {
 	public static function of( array $found, array $entries, array $selection, array $with ) {
 		self::$chosen = $with['chosen'] ?? null;
 		return array(
-			'state'   => hash( 'sha256', 'trial' ),
-			'objects' => array(),
-			'bytes'   => 0,
-			'code'    => array(),
+			'state'       => hash( 'sha256', 'trial' ),
+			'objects'     => array(),
+			'bytes'       => 0,
+			'code'        => array(),
+			// What begin() makes a run of: one step, nothing staged.
+			'source_id'   => (string) $with['source'],
+			'key_id'      => (string) $with['anchor']['key_id'],
+			'pair_print'  => (string) $with['print'],
+			'report_hash' => (string) $with['report_hash'],
+			'plan_hash'   => (string) $with['plan_hash'],
+			'steps'       => array(
+				array(
+					'op'      => 'write',
+					'phase'   => 1,
+					'depends' => array(),
+					'pair_id' => null,
+					'parts'   => array(),
+				),
+			),
+			'packages'    => array(),
+			'locked'      => array(),
+			'resources'   => array( 'level' => 'ok' ),
 		);
 	}
 

@@ -249,10 +249,22 @@ final class AB_MCP_Confirm_Token {
 		}
 		$mac = self::mac( $tool, $args, $state, $expires );
 		if ( null === $mac || ! hash_equals( $mac, $m[2] ) ) {
-			return new WP_Error( 'ab_mcp_confirm_mismatch', __( 'Nothing was changed: the confirm_token does not match this call. The arguments differ from the preview, it was issued to another connection, or what it covers has changed since. Leave out confirm_token in the next call for a fresh preview, show it to the person, then confirm with the new token.', 'alphabridge-mcp' ) );
+			return self::mismatch();
 		}
 		self::$passed[ self::passed_key( $tool, $args, $state ) ] = true;
 		return true;
+	}
+
+	/**
+	 * The refusal of a token that does not match the call, with its way: a
+	 * fresh preview, confirmed anew. Also for a tool that finds after the
+	 * check that what it would do is not what the token covers (passed()
+	 * false for its state; wp_site_push, Z8b limit 13).
+	 *
+	 * @return WP_Error
+	 */
+	public static function mismatch() {
+		return new WP_Error( 'ab_mcp_confirm_mismatch', __( 'Nothing was changed: the confirm_token does not match this call. The arguments differ from the preview, it was issued to another connection, or what it covers has changed since. Leave out confirm_token in the next call for a fresh preview, show it to the person, then confirm with the new token.', 'alphabridge-mcp' ) );
 	}
 
 	/**

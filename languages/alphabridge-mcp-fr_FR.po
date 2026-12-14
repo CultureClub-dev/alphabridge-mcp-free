@@ -8669,6 +8669,9 @@ msgstr "La paire %1$d de l’entrée %2$d est %3$s depuis le rapport, et seule u
 msgid "Nothing of the selection is written: the order of the run locks every object chosen. %s Choose objects that do not refer to each other, or follow the way each lock names."
 msgstr "Rien de la sélection n’est écrit : l’ordre de l’exécution verrouille chaque objet choisi. %s Choisissez des objets qui ne se réfèrent pas les uns aux autres, ou suivez le chemin que nomme chaque verrou."
 
+msgid "Nothing is planned: the files on this site of a plugin or theme chosen with staging_wins (entry %s) could not be read whole just now, so the choice would stand for files no preview showed. Try again; where it stays so, make a new report (wp_site_diff) and plan again, or choose keep_live or leave_open for it."
+msgstr "Rien n’est planifié : les fichiers sur ce site d’une extension ou d’un thème choisi avec staging_wins (entrée %s) n’ont pas pu être lus en entier à l’instant, le choix porterait donc sur des fichiers qu’aucun aperçu n’a montrés. Réessayez ; si cela persiste, créez un nouveau rapport (wp_site_diff) et planifiez à nouveau, ou choisissez keep_live ou leave_open pour cet élément."
+
 msgid "A conflict (or an unclear pair): name the choice in choices (staging_wins, keep_live or leave_open)."
 msgstr "Un conflit (ou une paire incertaine) : nommez le choix dans choices (staging_wins, keep_live ou leave_open)."
 

@@ -143,9 +143,17 @@ final class AB_MCP_Sync_Push {
 	 */
 	public static function state( array $a ) {
 		$plan = self::plan( $a );
-		if ( is_wp_error( $plan ) ) {
-			return $plan;
-		}
+		return is_wp_error( $plan ) ? $plan : self::fingerprint( $plan );
+	}
+
+	/**
+	 * The state of a plan a token is bound to (state()): also what call()
+	 * holds the plan it begins against (confirmed()).
+	 *
+	 * @param array $plan plan().
+	 * @return string
+	 */
+	private static function fingerprint( array $plan ) {
 		return hash(
 			'sha256',
 			AB_MCP_Sync_Canon::encode(
@@ -198,7 +206,7 @@ final class AB_MCP_Sync_Push {
 		$action = isset( $a['action'] ) ? $a['action'] : null;
 		if ( 'plan' === $action ) {
 			$plan = self::plan( $a );
-			return is_wp_error( $plan ) ? $plan : self::begin( $plan );
+			return is_wp_error( $plan ) ? $plan : self::confirmed( $a, $plan );
 		}
 		if ( ! in_array( $action, self::ACTIONS, true ) ) {
 			return new WP_Error( 'ab_mcp_sync_push_action', __( 'wp_site_push takes action=plan (with report_id and the selection; the token in the same call), next, step (with run_id and seq), status or abort (with run_id). Pass one of them.', 'alphabridge-mcp' ) );
@@ -878,7 +886,11 @@ final class AB_MCP_Sync_Push {
 	 */
 	private static function code_of( array $found, array $entries, array $selection, array $with ) {
 		$with['chosen'] = null === self::$code ? array() : self::chosen_code( $entries, $selection['choices'] );
-		$code           = self::code_plan( 'of', array( $found, $entries, $selection + array( 'accept' => array() ), $with ) );
+		$unread         = self::chosen_unread( $with['chosen'] );
+		if ( null !== $unread ) {
+			return $unread;
+		}
+		$code = self::code_plan( 'of', array( $found, $entries, $selection + array( 'accept' => array() ), $with ) );
 		return is_array( $code ) && array() !== $with['chosen'] ? $code + array( 'code_chosen' => $with['chosen'] ) : $code;
 	}
 
@@ -889,7 +901,7 @@ final class AB_MCP_Sync_Push {
 	 * (code_chosen) and the token binds them (chosen_state()). Its swap takes
 	 * the version of the staging site only while the files here still have
 	 * that hash, else the step is locked: plan and choose again (Pro). A
-	 * hash not read whole is null, and such a unit is never swapped.
+	 * hash not read whole is null: the plan is refused (chosen_unread()).
 	 *
 	 * @param array $entries The entries of the plan by number.
 	 * @param array $choices Entry number => choice.
@@ -910,6 +922,24 @@ final class AB_MCP_Sync_Push {
 		}
 		ksort( $out );
 		return $out;
+	}
+
+	/**
+	 * The refusal of a plan that chose staging_wins for a plugin or theme
+	 * whose files here could not be read whole just now (chosen_code(): hash
+	 * null): the plan locks it before of(), so no token confirms a choice for
+	 * files no one saw whole (after Codex on F2); none where each was read.
+	 *
+	 * @param array $chosen chosen_code().
+	 * @return WP_Error|null
+	 */
+	private static function chosen_unread( array $chosen ) {
+		$unread = array_keys( array_filter( $chosen, static fn( $unit ) => null === $unit['hash'] ) );
+		if ( array() === $unread ) {
+			return null;
+		}
+		/* translators: %s: the numbers of the entries of the report, separated by commas. */
+		return new WP_Error( 'ab_mcp_sync_push_unread', sprintf( __( 'Nothing is planned: the files on this site of a plugin or theme chosen with staging_wins (entry %s) could not be read whole just now, so the choice would stand for files no preview showed. Try again; where it stays so, make a new report (wp_site_diff) and plan again, or choose keep_live or leave_open for it.', 'alphabridge-mcp' ), implode( ', ', $unread ) ) );
 	}
 
 	/**
@@ -1429,6 +1459,28 @@ final class AB_MCP_Sync_Push {
 	}
 
 	/* ----------------------------------------------------------- begin */
+
+	/**
+	 * begin() for the plan of this call. call() plans anew after the gate
+	 * checked the token; a plan that chose staging_wins for a plugin or theme
+	 * in conflict (code_chosen, Z8b limit 13) begins only where the token
+	 * passed its check in this request for this very plan, the hash of its
+	 * files here as the preview showed it: where the plugin wrote into its
+	 * folder in between, its swap would replace files no person saw, so it
+	 * is refused as a token that does not match, with its way (after Codex
+	 * on F2). Any other plan begins as before.
+	 *
+	 * @param array $a    Arguments (without the token).
+	 * @param array $plan plan().
+	 * @return array|WP_Error
+	 */
+	private static function confirmed( array $a, array $plan ) {
+		require_once dirname( __DIR__ ) . '/class-confirm-token.php';
+		if ( ! empty( $plan['code_chosen'] ) && ! AB_MCP_Confirm_Token::passed( 'wp_site_push', $a, self::fingerprint( $plan ) ) ) {
+			return AB_MCP_Confirm_Token::mismatch();
+		}
+		return self::begin( $plan );
+	}
 
 	/**
 	 * Make the run of a confirmed plan, or give the run of the same plan
