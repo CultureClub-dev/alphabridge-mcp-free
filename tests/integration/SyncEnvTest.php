@@ -1210,7 +1210,7 @@ final class SyncEnvTest extends TestCase {
 		self::assertSame( $want, $lines['uploads'], 'Without fonts, the folders of AlphaBridge and the units.' );
 		self::assertSame( array( 'uploads' ), array_keys( $lines ), 'One root counted.' );
 		$units = array_column( array_filter( $read['lines'], static fn( $l ) => in_array( $l['env'], array( 'upload', 'font' ), true ) ), null, 'ref' );
-		self::assertSame( array( 'a.woff2', '2026/10/report.pdf', 'top.txt' ), array_keys( $units ), 'A unit each: a file of a year folder outside the attachments, a font, a file at the top; not the .htaccess of the top (E1), not the files of the attachment.' );
+		self::assertSame( array( 'a.woff2', '.htaccess', '2026/10/report.pdf', 'top.txt' ), array_keys( $units ), 'A unit each: a file of a year folder outside the attachments, a font, a file at the top, and since Z8b limit 12 the .htaccess of the top (a file of the server that guards; Codex on F1); not the files of the attachment.' );
 		self::assertSame( array( 'upload', 'file', true ), array( $units['top.txt']['env'], $units['top.txt']['form'], $units['top.txt']['complete'] ) );
 		self::assertSame( hash( 'sha256', 'pdf' ), $units['2026/10/report.pdf']['sha256'] );
 

@@ -55,8 +55,9 @@
  *    followed and counted as skipped; a folder that cannot be read makes its
  *    root incomplete (fail closed).
  *
- * Left out of the units (E1), as no unit: the .htaccess and .user.ini of the
- * top of the uploads, the fonts (a root of their own), the folders of
+ * Left out of the units (E1), as no unit: the .user.ini of the top of the
+ * uploads (its .htaccess a unit since Z8b limit 12, a file of the server
+ * that guards, GUARDS), the fonts (a root of their own), the folders of
  * AlphaBridge in the uploads (the store, undo), the caches of builders
  * (UPLOAD_CACHES, counted in the root); everything else under a root
  * of units is a unit or in one, with no list of names left out within a
@@ -256,7 +257,7 @@ final class AB_MCP_Sync_Env {
 	 */
 	const UNIT_BUDGET = 45;
 
-	/** Names at the top of the uploads that are no unit (E1). */
+	/** Names at the top of the uploads that are no unit (E1); a file of the server of GUARDS among them is a unit all the same since Z8b limit 12 (upload_pick()). */
 	const UPLOADS_TOP = array( '.htaccess', '.user.ini' );
 
 	/**
@@ -546,7 +547,7 @@ final class AB_MCP_Sync_Env {
 		// site and not here (Z8b limit 12; guarded()).
 		'files:guarded_folder' => array(
 			'stage'  => 'Z8',
-			'reason' => 'A file of the server (.htaccess, web.config or index.php) guards this folder of uploads on the staging site, and this site does not hold the same file in it: taken over, its files would lie open here (the downloads of a shop, the entries of forms). Nothing of the folder is taken over. Set up the plugin that owns the folder on this site so that it writes that file here, or copy the file by hand (SFTP); then make a new report.',
+			'reason' => 'A file of the server (.htaccess, web.config or index.php) guards this folder of uploads on the staging site, in it, in a folder above it or, for a folder other than a year folder, at the top of uploads, and this site does not hold the same file at that place: taken over, its files would lie open here (the downloads of a shop, the entries of forms). Nothing of the folder is taken over. Set up the plugin that owns the folder on this site so that it writes that file here, or copy the file by hand (SFTP), or remove it on the staging site where the folder needs no guard; then make a new report.',
 		),
 	);
 
@@ -1652,9 +1653,14 @@ final class AB_MCP_Sync_Env {
 
 	/**
 	 * What candidates() does with an entry of the uploads: unit, into or
-	 * skip. Left out: what E1 leaves out at the top (UPLOADS_TOP, the fonts,
-	 * the folders of AlphaBridge) and a cache of a builder (UPLOAD_CACHES,
-	 * counted in the root; Z8b limit 12). Every other folder is gone into,
+	 * skip. A file of the server that guards its folder (GUARDS) is a unit
+	 * first, wherever it lies, also at the top and where a file list of an
+	 * attachment names it, so that the comparison sees it (guarded(); Z8b
+	 * limit 12, Codex on F1). Left out: what E1 leaves out at the top
+	 * (UPLOADS_TOP, the fonts, the folders of AlphaBridge) and a cache of a
+	 * builder (UPLOAD_CACHES in any spelling, as a file system that does not
+	 * tell the cases apart names it; counted in the root; Z8b limit 12).
+	 * Every other folder is gone into,
 	 * the year folders and since limit 12 the folders of plugins and themes
 	 * as well; a folder of version control is a unit, which unit() locks. A
 	 * file is a unit only outside the file lists of the attachments, at the
@@ -1669,7 +1675,10 @@ final class AB_MCP_Sync_Env {
 	 */
 	private static function upload_pick( $rel, $name, $full, array $attached ) {
 		$path = '' === $rel ? $name : $rel . '/' . $name;
-		if ( isset( self::UPLOAD_CACHES[ $path ] ) || ( '' === $rel && ( in_array( $name, self::UPLOADS_TOP, true ) || 'fonts' === $name || in_array( $name, self::OWN_UPLOADS, true ) || 0 === strpos( $name, self::OWN_UPLOADS_PREFIX ) ) ) ) {
+		if ( in_array( strtolower( $name ), self::GUARDS, true ) && ! ( is_dir( $full ) && ! is_link( $full ) ) ) {
+			return 'unit';
+		}
+		if ( isset( self::UPLOAD_CACHES[ strtolower( $path ) ] ) || ( '' === $rel && ( in_array( $name, self::UPLOADS_TOP, true ) || 'fonts' === $name || in_array( $name, self::OWN_UPLOADS, true ) || 0 === strpos( $name, self::OWN_UPLOADS_PREFIX ) ) ) ) {
 			return 'skip';
 		}
 		if ( is_dir( $full ) && ! is_link( $full ) ) {
@@ -2304,13 +2313,15 @@ final class AB_MCP_Sync_Env {
 
 	/**
 	 * Whether a path of the uploads is a cache of a builder (UPLOAD_CACHES),
-	 * lies in one, or is a folder on the way to one.
+	 * lies in one, or is a folder on the way to one, in any spelling.
 	 *
 	 * @param string $path   A path below the uploads.
 	 * @param bool   $folder Whether it is a folder (no link).
 	 * @return bool
 	 */
 	private static function cache_way( $path, $folder ) {
+		// In any spelling, as upload_pick() asks (Codex on F1).
+		$path = strtolower( (string) $path );
 		foreach ( array_keys( self::UPLOAD_CACHES ) as $cache ) {
 			if ( $path === $cache || 0 === strpos( $path, $cache . '/' ) || ( $folder && 0 === strpos( $cache, $path . '/' ) ) ) {
 				return true;
@@ -3216,7 +3227,9 @@ final class AB_MCP_Sync_Env {
 	 * a folder a file of the server guards on staging and not here
 	 * (guarded(), Z8b limit 12), on one side or both; files:media_file for
 	 * a file only one side has that may be a file of an attachment on the
-	 * other (media_maybe()).
+	 * other (media_maybe()), and for one both sides have in a folder other
+	 * than a year folder where the file lists of its folder are not read
+	 * whole, not sent or unsure on a side (never taken over; Codex on F1).
 	 *
 	 * @param string   $ref     The file.
 	 * @param bool     $s       Whether the staging site has it.
@@ -3227,20 +3240,27 @@ final class AB_MCP_Sync_Env {
 	 */
 	private static function upload_lock( $ref, $s, $l, array $media, array $guarded ) {
 		foreach ( $guarded as $folder ) {
-			if ( 0 === strpos( (string) $ref, $folder ) ) {
+			// '' the top of the uploads: it guards the folders other than the year folders.
+			if ( '' === $folder ? self::in_folder( $ref ) : 0 === strpos( (string) $ref, $folder ) ) {
 				return 'files:guarded_folder';
 			}
 		}
-		return $s !== $l && self::media_maybe( $media, $ref, $s ) ? 'files:media_file' : null;
+		if ( $s !== $l ) {
+			return self::media_maybe( $media, $ref, $s ) ? 'files:media_file' : null;
+		}
+		// On both sides: the lists of both read whole and sure, as for a file only on staging.
+		return self::in_folder( $ref ) && self::media_maybe( $media, $ref, true ) ? 'files:media_file' : null;
 	}
 
 	/**
-	 * The folders of the uploads (other than the year folders, in_folder())
-	 * that a file of the server (GUARDS) guards on the staging site where
-	 * this site does not hold the same file at the same path (missing, or
-	 * other contents, or either not read whole): each with a slash at its
-	 * end, for what lies in it and below (Z8b limit 12, Steuerung 14.12.
-	 * 07:35 (5)). Its files taken over, they would lie open here.
+	 * The folders of the uploads that a file of the server (GUARDS) guards
+	 * on the staging site where this site does not hold the same file at
+	 * the same path (missing, or other contents, or either not read whole):
+	 * each with a slash at its end, for what lies in it and below, wherever
+	 * it lies (also below a year folder); '' for one at the top of the
+	 * uploads, which guards every folder other than the year folders
+	 * (upload_lock(); Z8b limit 12, Steuerung 14.12. 07:35 (5), Codex on
+	 * F1). Its files taken over, they would lie open here.
 	 *
 	 * @param array<string,array<string,array>> $s Lines of the staging site by kind and ref (by_ref()).
 	 * @param array<string,array<string,array>> $l Lines of this site by kind and ref.
@@ -3251,8 +3271,9 @@ final class AB_MCP_Sync_Env {
 		foreach ( $s['upload'] ?? array() as $ref => $line ) {
 			$ref  = (string) $ref;
 			$here = $l['upload'][ $ref ]['hash'] ?? null;
-			if ( self::in_folder( $ref ) && in_array( strtolower( basename( $ref ) ), self::GUARDS, true ) && ! ( is_string( $line['hash'] ?? null ) && is_string( $here ) && hash_equals( $line['hash'], $here ) ) ) {
-				$out[] = substr( $ref, 0, strrpos( $ref, '/' ) + 1 );
+			if ( in_array( strtolower( basename( $ref ) ), self::GUARDS, true ) && ! ( is_string( $line['hash'] ?? null ) && is_string( $here ) && hash_equals( $line['hash'], $here ) ) ) {
+				$cut   = strrpos( $ref, '/' );
+				$out[] = false === $cut ? '' : substr( $ref, 0, $cut + 1 );
 			}
 		}
 		return $out;

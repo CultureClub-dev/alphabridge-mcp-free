@@ -59,7 +59,14 @@ e('walk-skip', 'walk(): what a root skips is not counted', EN,
   "\t\t\tif ( ( '' === $rel || $deep ) && $skip( $dir, $name, $rel ) ) {", "\t\t\tif ( false ) {", 'env', 'testAWalkLeavesOutWhatTheRootSkipsAtItsTopLevelOnly')
 CACHES = 'testAFolderAtTheTopOfTheUploadsHoldsUnitsAndACacheOfABuilderIsCountedOnly'
 e('uploads-cache-no-unit', 'upload_pick(): a cache of a builder per post ID is no unit (limit 12)', EN,
-  "\t\tif ( isset( self::UPLOAD_CACHES[ $path ] ) || ", "\t\tif ( ", 'env', CACHES)
+  "\t\tif ( isset( self::UPLOAD_CACHES[ strtolower( $path ) ] ) || ", "\t\tif ( ", 'env', CACHES)
+SPELLING = 'testACacheOfABuilderIsKnownInAnySpellingOfItsPath'
+e('uploads-cache-spelling-pick', 'upload_pick(): a cache of a builder in any spelling is no unit (limit 12, Codex on F1)', EN,
+  "self::UPLOAD_CACHES[ strtolower( $path ) ]", "self::UPLOAD_CACHES[ $path ]", 'env', SPELLING)
+e('uploads-cache-spelling-root', 'cache_way(): the root counts a cache of a builder in any spelling (limit 12, Codex on F1)', EN,
+  "\t\t$path = strtolower( (string) $path );", "\t\t$path = (string) $path;", 'env', SPELLING)
+e('uploads-guard-unit', 'upload_pick(): a file of the server is a unit first, at the top and where a file list names it (limit 12, Codex on F1)', EN,
+  "\t\tif ( in_array( strtolower( $name ), self::GUARDS, true ) && ! ( is_dir( $full ) && ! is_link( $full ) ) ) {", "\t\tif ( false ) {", 'env', 'testAFileOfTheServerGuardsItsFolderBelowAYearFolderFromTheTopAndBeforeTheFileLists')
 e('uploads-folder-into', 'upload_pick(): a folder at the top other than a year folder is gone into (limit 12)', EN,
   "\t\t\treturn in_array( $name, AB_MCP_Sync_File_Manifest::VCS, true ) ? 'unit' : 'into';\n\t\t}\n\t\treturn isset( $attached[ $path ] ) ? 'skip' : 'unit';",
   "\t\t\treturn '' === $rel && 1 !== preg_match( '/^[0-9]{4}\\z/', $name ) ? 'skip' : 'into';\n\t\t}\n\t\treturn isset( $attached[ $path ] ) ? 'skip' : 'unit';", 'env', CACHES)

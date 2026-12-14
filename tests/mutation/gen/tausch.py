@@ -101,6 +101,19 @@ e('files-guarded', 'upload_lock(): a file in a folder guarded on staging and not
   "\t\t\t\treturn 'files:guarded_folder';", "\t\t\t\treturn null;", 'env', GUARD)
 e('files-guarded-same', 'guarded(): the same file of the server here guards nothing (limit 12)', EV,
   "&& ! ( is_string( $line['hash'] ?? null ) && is_string( $here ) && hash_equals( $line['hash'], $here ) ) ) {", ") {", 'env', GUARD)
+GUARDS = 'testAFileOfTheServerGuardsItsFolderBelowAYearFolderFromTheTopAndBeforeTheFileLists'
+TOP = "'' === $folder ? self::in_folder( $ref ) : 0 === strpos( (string) $ref, $folder )"
+e('files-guarded-top', 'upload_lock(): the file of the server at the top guards the folders other than the year folders (limit 12, Codex on F1)', EV,
+  TOP, "'' === $folder ? false : 0 === strpos( (string) $ref, $folder )", 'env', GUARDS)
+e('files-guarded-top-folders', 'upload_lock(): the file of the server at the top guards no year folder nor a file at the top (limit 12, Codex on F1)', EV,
+  TOP, "0 === strpos( (string) $ref, $folder )", 'env', GUARDS)
+e('files-guarded-anywhere', 'guarded(): a file of the server guards its folder also below a year folder (limit 12, Codex on F1)', EV,
+  "\t\t\tif ( in_array( strtolower( basename( $ref ) ), self::GUARDS, true ) && ! (", "\t\t\tif ( self::in_folder( $ref ) && in_array( strtolower( basename( $ref ) ), self::GUARDS, true ) && ! (", 'env', GUARDS)
+BOTH = "\t\treturn self::in_folder( $ref ) && self::media_maybe( $media, $ref, true ) ? 'files:media_file' : null;"
+e('files-media-both', 'upload_lock(): a file on both sides in a folder other than a year folder is not taken over without the lists of both sides (limit 11, Codex on F1)', EV,
+  BOTH, "\t\treturn null;", 'env', 'testInAFolderOfAPluginAFileOnBothSidesIsTakenOverOnlyWithTheListsOfBothSides')
+e('files-media-both-folder', 'upload_lock(): in a year folder a file on both sides is taken over as before (limit 11, Codex on F1)', EV,
+  BOTH, "\t\treturn self::media_maybe( $media, $ref, true ) ? 'files:media_file' : null;", 'env', 'testInAFolderOfAPluginAFileOnBothSidesIsTakenOverOnlyWithTheListsOfBothSides')
 e('files-guarded-take', 'unit_way(): a file in a folder guarded on staging only is never taken over (limit 12)', DE,
   "\t\tif ( null !== $guard && $takes ) {", "\t\tif ( false ) {", 'env', GUARD)
 e('files-folder-keep', 'unit_gone(): a file of the uploads outside the year folders removed on staging is kept, never removed (limit 12)', DE,

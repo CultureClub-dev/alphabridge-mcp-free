@@ -2560,4 +2560,104 @@ final class SyncEnvTest extends TestCase {
 		$e = self::judged( array( self::file_unit( 'upload', $ref ) ), array( self::media( array( 'eigen' => array( 'eigen/logo.png' ) ) ) ) )[ $key ];
 		self::assertSame( array( 'only_staging', 'create' ), array( $e['result'], $e['action'] ), 'Both read whole, apart: made.' );
 	}
+
+	/**
+	 * Prüft: limit 11 of Z8b, Free side, after the Codex round on F1 (point
+	 * 1). In a folder at the top of the uploads other than a year folder
+	 * (eigen/), a file both sides have, changed on staging since its pair,
+	 * is taken over only where the file lists of the attachments of its
+	 * folder are read whole and sure on both sides: not sent by staging, not
+	 * read whole on a side, or unsure on a side, it is locked
+	 * (files:media_file) with its way; in a year folder as before.
+	 * Sonst: the run overwrites here a file of an attachment whose list was
+	 * not read (rot: take_over).
+	 */
+	public function testInAFolderOfAPluginAFileOnBothSidesIsTakenOverOnlyWithTheListsOfBothSides(): void {
+		$ref  = 'eigen/a.pdf';
+		$pair = array( self::site_file_pair( 'upload', $ref, 70 ) );
+		$s    = self::file_unit( 'upload', $ref, 'c' );
+		$l    = self::file_unit( 'upload', $ref );
+		$e    = self::judged( array( $s ), array( $l ), $pair )[ 'upload:' . $ref ];
+		self::assertSame( array( 'changed_on_staging', 'take_over' ), array( $e['result'], $e['action'] ), 'Both lists read whole and sure: taken over.' );
+		$unread = array( 'cause' => 'attachments_unreadable', 'complete' => false, 'env' => 'attached', 'groups' => null, 'ref' => 'uploads', 'unsure' => null );
+		$cases  = array(
+			'not sent by staging'       => array( array(), array( self::media( array() ) ) ),
+			'not read whole on staging' => array( array( $unread ), array( self::media( array() ) ) ),
+			'not read whole here'       => array( array( self::media( array() ) ), array( $unread ) ),
+			'unsure on staging'         => array( array( self::media( array(), array( 'eigen' ) ) ), array( self::media( array() ) ) ),
+			'unsure here'               => array( array( self::media( array() ) ), array( self::media( array(), array( 'eigen' ) ) ) ),
+		);
+		foreach ( $cases as $case => $media ) {
+			$all = AB_MCP_Sync_Env::compare( array_merge( $media[0], array( $s, self::whole() ) ), array_merge( $media[1], array( $l, self::whole() ) ), $pair )['entries'];
+			$e   = array_column( $all, null, 'ref' )[ $ref ];
+			self::assertSame( array( 'changed_on_staging', 'locked', array( 'files:media_file' ) ), array( $e['result'], $e['action'], array_column( $e['locks'] ?? array(), 'key' ) ), $case . ': not taken over (rot: take_over).' );
+			self::assertStringContainsString( 'then make a new report', $e['locks'][0]['reason'], $case . ': with its way.' );
+		}
+		$year = '2026/11/a.pdf';
+		$all  = AB_MCP_Sync_Env::compare( array( self::file_unit( 'upload', $year, 'c' ), self::whole() ), array( self::media( array() ), self::file_unit( 'upload', $year ), self::whole() ), array( self::site_file_pair( 'upload', $year, 71 ) ) )['entries'];
+		self::assertSame( 'take_over', array_column( $all, null, 'ref' )[ $year ]['action'], 'In a year folder as before.' );
+	}
+
+	/**
+	 * Prüft: limit 12 of Z8b, Free side, after the Codex round on F1 (point
+	 * 2). A file of the server guards its folder wherever it lies under the
+	 * uploads: below a year folder (2026/11/privat/.htaccess) its folder is
+	 * locked whole, the month folder beside stays offered; the .htaccess of
+	 * the top of the uploads, a unit now (the type rule locks it), guards
+	 * every folder other than the year folders, not a year folder nor a file
+	 * at the top, and the same one here guards nothing; the reading takes a
+	 * file of the server as a unit before the file lists of the attachments
+	 * (a list that names shop/web.config does not hide it), the .user.ini of
+	 * the top stays left out (E1).
+	 * Sonst: a private folder below a month folder, or every folder of a
+	 * plugin under the .htaccess of the top, lies open here (rot: create), or
+	 * a file list that names the guard hides it (rot: no unit).
+	 */
+	public function testAFileOfTheServerGuardsItsFolderBelowAYearFolderFromTheTopAndBeforeTheFileLists(): void {
+		$all = self::judged( array( self::file_unit( 'upload', '2026/11/privat/.htaccess', 'd' ), self::file_unit( 'upload', '2026/11/privat/x.pdf' ), self::file_unit( 'upload', '2026/11/y.pdf' ) ), array() );
+		$e   = $all['upload:2026/11/privat/x.pdf'];
+		self::assertSame( array( 'only_staging', 'locked', array( 'files:guarded_folder' ) ), array( $e['result'], $e['action'], array_column( $e['locks'] ?? array(), 'key' ) ), 'Below a year folder: locked whole (rot: create).' );
+		self::assertSame( 'create', $all['upload:2026/11/y.pdf']['action'], 'The month folder beside: made.' );
+		$top  = self::file_unit( 'upload', '.htaccess', 'd' );
+		$rest = array( self::file_unit( 'upload', 'eigen/a.pdf' ), self::file_unit( 'upload', 'eigen/sub/b.pdf' ), self::file_unit( 'upload', '2026/11/y.pdf' ), self::file_unit( 'upload', 'top.txt' ) );
+		$all  = self::judged( array_merge( array( $top ), $rest ), array() );
+		foreach ( array( 'eigen/a.pdf', 'eigen/sub/b.pdf' ) as $ref ) {
+			self::assertSame( array( 'locked', array( 'files:guarded_folder' ) ), array( $all[ 'upload:' . $ref ]['action'], array_column( $all[ 'upload:' . $ref ]['locks'] ?? array(), 'key' ) ), $ref . ': guarded by the .htaccess of the top (rot: create).' );
+		}
+		self::assertStringContainsString( 'at the top of uploads', $all['upload:eigen/a.pdf']['locks'][0]['reason'], 'The reason names where the file lies.' );
+		self::assertStringContainsString( 'or remove it on the staging site', $all['upload:eigen/a.pdf']['locks'][0]['reason'], 'With both ways.' );
+		self::assertSame( array( 'create', 'create', 'locked' ), array( $all['upload:2026/11/y.pdf']['action'], $all['upload:top.txt']['action'], $all['upload:.htaccess']['action'] ), 'A year folder and the top as before; the .htaccess itself by the type rule.' );
+		self::assertSame( 'create', self::judged( array_merge( array( $top ), $rest ), array( $top ) )['upload:eigen/a.pdf']['action'], 'The same .htaccess here: made.' );
+		$this->file( '.htaccess', 'deny' );
+		$this->file( '.user.ini', 'x' );
+		$this->file( 'shop/web.config', '<x/>' );
+		$this->file( 'shop/vertrag.pdf', 'pdf' );
+		$this->file( '2026/11/privat/.htaccess', 'deny' );
+		$walk  = array( 'until' => INF, 'visited' => 0, 'last' => null );
+		$args  = array( 'upload', $this->dir, null, array( 'attached' => array( 'shop/web.config' => true, '2026/11/privat/.htaccess' => true ) ), &$walk );
+		$units = iterator_to_array( ( new \ReflectionMethod( AB_MCP_Sync_Env::class, 'candidates' ) )->invokeArgs( null, $args ), false );
+		self::assertSame( array( '.htaccess', '2026/11/privat/.htaccess', 'shop/vertrag.pdf', 'shop/web.config' ), array_column( $units, 0 ), 'Each file of the server a unit, also one a file list names; not the .user.ini of the top (rot: left out).' );
+	}
+
+	/**
+	 * Prüft: limit 12 of Z8b, after the Codex round on F1 (point 4). A cache
+	 * of a builder is known in any spelling of its path, as a file system
+	 * that does not tell the cases apart may name it (bb-plugin/Cache,
+	 * Elementor/CSS): no unit, and the root counts it; both checks alike.
+	 * Sonst: the CSS of a post is a unit and taken over over the CSS of
+	 * another post with the same ID (rot: unit), and counted nowhere.
+	 */
+	public function testACacheOfABuilderIsKnownInAnySpellingOfItsPath(): void {
+		$this->file( 'bb-plugin/Cache/12-layout.css', 'css' );
+		$this->file( 'Elementor/CSS/post-12.css', 'el' );
+		$this->file( 'bb-plugin/icons/x.svg', 'svg' );
+		$walk  = array( 'until' => INF, 'visited' => 0, 'last' => null );
+		$args  = array( 'upload', $this->dir, null, array( 'attached' => array() ), &$walk );
+		$units = iterator_to_array( ( new \ReflectionMethod( AB_MCP_Sync_Env::class, 'candidates' ) )->invokeArgs( null, $args ), false );
+		self::assertSame( array( 'bb-plugin/icons/x.svg' ), array_column( $units, 0 ), 'No unit in a cache (rot: a unit each).' );
+		$skip = ( new \ReflectionMethod( AB_MCP_Sync_Env::class, 'skip_of' ) )->invoke( null, 'uploads' );
+		$acc  = self::acc();
+		self::assertSame( 'done', AB_MCP_Sync_Env::walk( $this->dir, null, $acc, PHP_INT_MAX, $skip, null, true ) );
+		self::assertSame( array( 2, 5 ), array( $acc['files'], $acc['bytes'] ), 'The root counts both caches (rot: none).' );
+	}
 }

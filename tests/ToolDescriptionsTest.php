@@ -339,4 +339,18 @@ final class ToolDescriptionsTest extends TestCase {
 		self::assertEqualsCanonicalizing( $accepted, $enum );
 		self::assertCount( count( $accepted ), $GLOBALS['ab_test_moderated'], 'a refused status changes nothing' );
 	}
+
+	/**
+	 * Prüft: limit 12 of Z8b, after the Codex round on F1 (point 5):
+	 * wp_site_diff names the way out of files:guarded_folder (set up the
+	 * file of the server on this site or remove it on staging, then a new
+	 * report), and that the file of the top of uploads guards the folders
+	 * other than the year folders.
+	 * Sonst: the assistant names the lock without what the person does.
+	 */
+	public function testTheReportNamesTheWayOutOfAGuardedFolder(): void {
+		$diff = $this->tools()['wp_site_diff']['description'];
+		self::assertStringContainsString( 'is locked whole (files:guarded_folder: set up that file on this site, or remove it on staging, then make a new report)', $diff );
+		self::assertStringContainsString( 'in it, in a folder above it or, for a folder other than a year folder, at the top of uploads', $diff );
+	}
 }
