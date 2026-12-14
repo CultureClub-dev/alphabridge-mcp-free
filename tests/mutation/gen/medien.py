@@ -427,12 +427,9 @@ e('l9-rows-in-parts', 'named_in_rows(): the names go in parts of ROWS_PART, the 
 e('l9-rows-time-before', 'named_in_part(): no query begins once the time of the search is over (Prüfstelle 2 at the end of the Free bundle, 1)', ME,
   "\t\t\tif ( $left <= 0 ) {\n\t\t\t\treturn false;",
   "\t\t\tif ( false ) {\n\t\t\t\treturn false;", 'paths', PARTS)
-e('l9-rows-title-guid', 'named_in_rows(): the title and the guid of a post name an old size as well (limit 9, Codex on F5, 6)', ME,
-  "\t\t\t$wpdb->posts    => array( array( 'post_content', 'post_excerpt', 'post_content_filtered', 'post_title', 'guid' ), '1 = 1' ),",
-  "\t\t\t$wpdb->posts    => array( array( 'post_content', 'post_excerpt', 'post_content_filtered' ), '1 = 1' ),", 'itrep', 'testAnOldSizeAPostOrAMetaValueNamesStaysAndIsNamed')
-e('l9-rows-terms', 'named_in_rows(): the descriptions and the meta of the terms name an old size as well (limit 9, GitHub-Codex on free#179)', ME,
-  "\t\t$where[ $wpdb->term_taxonomy ] = array( array( 'description' ), '1 = 1' );\n\t\t$where[ $wpdb->termmeta ]      = array( array( 'meta_value' ), '1 = 1' );",
-  "", 'itrep', 'testAnOldSizeAPostOrAMetaValueNamesStaysAndIsNamed')
+e('l9-rows-all-tables', 'named_in_rows(): every table of the site with a column of text names an old size as well, a table of a plugin, the comments and the terms too (limit 9, the Steuerung on free#179)', ME,
+  "\t\tforeach ( self::text_columns() ?? array() as $table => $columns ) {",
+  "\t\tforeach ( array_intersect_key( self::text_columns() ?? array(), array( $wpdb->posts => 1, $wpdb->postmeta => 1, $wpdb->options => 1 ) ) as $table => $columns ) {", 'itrep', 'testAnOldSizeAPostOrAMetaValueNamesStaysAndIsNamed')
 e('l9-retire-bytes-last', 'retire(): the bytes of an old size against was after the rights, right before unlink() (limit 9, Codex on F5, 3)', MR,
   "\t\t\t$why  = $why ?? ( self::same( self::state_at( $full ), $file['was'] ) ? null : 'media:changed' );",
   "\t\t\t$why  = $why;", 'itrep', 'testAnOldSizeAFilterOfTheRightsChangesStaysWithItsNewBytes')

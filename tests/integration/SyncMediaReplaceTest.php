@@ -1085,6 +1085,22 @@ final class SyncMediaReplaceTest extends TestCase {
 				'guid'         => 'guid' === $how ? 'https://example.test/wp-content/uploads/' . $medium : '',
 			)
 		);
+		if ( 'slider' === $how ) {
+			// A table of a plugin of its own (a slider), its slides as JSON.
+			global $wpdb;
+			$wpdb->query( "CREATE TABLE {$wpdb->prefix}ab_it_slider ( id INT PRIMARY KEY, params LONGTEXT )" ); // phpcs:ignore WordPress.DB
+			$wpdb->insert( $wpdb->prefix . 'ab_it_slider', array( 'id' => 1, 'params' => wp_json_encode( array( 'image' => 'https://example.test/wp-content/uploads/' . $medium ) ) ) ); // phpcs:ignore WordPress.DB
+		}
+		if ( 'comment' === $how ) {
+			wp_insert_comment( array( 'comment_post_ID' => $post, 'comment_content' => 'https://example.test/wp-content/uploads/' . $medium, 'comment_approved' => 1 ) );
+		}
+		if ( 'time' === $how ) {
+			// The search takes longer than its time: what it did not rule out stays.
+			$t                        = 0.0;
+			\AB_MCP_Sync_Media::$clock = static function () use ( &$t ) {
+				return $t += 100.0;
+			};
+		}
 		if ( 'term' === $how || 'termmeta' === $how ) {
 			// GitHub-Codex on free#179: a term that is no part of the takeover
 			// names the old size in its description or in its meta.
@@ -1098,15 +1114,28 @@ final class SyncMediaReplaceTest extends TestCase {
 			update_post_meta( $post, '_elementor_data', wp_slash( (string) wp_json_encode( array( array( 'url' => 'https://example.test/wp-content/uploads/' . $medium ) ) ) ) );
 			self::assertStringContainsString( '2026\/10\/logo-300x225.jpg', (string) get_post_meta( $post, '_elementor_data', true ) );
 		}
-		$object = self::shown_object( $args );
-		self::assertSame( array( $medium ), $object['stays'] ?? null, (string) json_encode( $object ) );
-		self::assertArrayNotHasKey( 'retires', $object );
-		$run = self::begun( $args );
-		self::assertSame( 'closed_done', self::finish( (int) $run['run_id'] )['state'] );
-		self::assertSame( $old[ $medium ], self::uploads_of( 'a' )[ $medium ] ?? null, 'B stays where it is.' );
-		if ( isset( $term ) ) {
-			wp_delete_term( (int) $term['term_id'], 'category' );
+		try {
+			$object = self::shown_object( $args );
+			self::assertSame( array( $medium ), $object['stays'] ?? null, (string) json_encode( $object ) );
+			self::assertArrayNotHasKey( 'retires', $object );
+			$run = self::begun( $args );
+			self::assertSame( 'closed_done', self::finish( (int) $run['run_id'] )['state'] );
+			self::assertSame( $old[ $medium ], self::uploads_of( 'a' )[ $medium ] ?? null, 'B stays where it is.' );
+		} finally {
+			\AB_MCP_Sync_Media::$clock = null;
+			if ( isset( $term ) && is_array( $term ) ) {
+				wp_delete_term( (int) $term['term_id'], 'category' );
+			}
+			if ( 'slider' === $how ) {
+				$wpdb->query( "DROP TABLE IF EXISTS {$wpdb->prefix}ab_it_slider" ); // phpcs:ignore WordPress.DB
+			}
 		}
+	}
+
+	/** The tables of site a with a column of text, as named_in_rows() searches them. */
+	private static function tables_searched(): int {
+		global $wpdb;
+		return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT( DISTINCT TABLE_NAME ) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME LIKE %s AND TABLE_NAME NOT LIKE %s AND DATA_TYPE IN ( 'char', 'varchar', 'tinytext', 'text', 'mediumtext', 'longtext' )", $wpdb->esc_like( $wpdb->prefix ) . '%', $wpdb->esc_like( $wpdb->prefix . 'ab_mcp_staging_' ) . '%' ) ); // phpcs:ignore WordPress.DB
 	}
 
 	public static function namedCases(): array {
@@ -1117,6 +1146,9 @@ final class SyncMediaReplaceTest extends TestCase {
 			'a guid'          => array( 'guid' ),
 			'a term'          => array( 'term' ),
 			'a term meta'     => array( 'termmeta' ),
+			'a slider table'  => array( 'slider' ),
+			'a comment'       => array( 'comment' ),
+			'out of time'     => array( 'time' ),
 		);
 	}
 
@@ -1256,7 +1288,7 @@ final class SyncMediaReplaceTest extends TestCase {
 					return $query;
 				}
 				$searches->append( 1 );
-				return count( $searches ) > 5 ? 'SELECT 1 FROM DUAL WHERE 1 = 0' : $query;
+				return count( $searches ) > self::tables_searched() ? 'SELECT 1 FROM DUAL WHERE 1 = 0' : $query;
 			}
 		);
 		$object = self::shown_object( $args );
@@ -1270,7 +1302,7 @@ final class SyncMediaReplaceTest extends TestCase {
 	 * läuft im bestätigten Aufruf einmal (im Zustand des Tors, eine Abfrage
 	 * je Tabelle), call() nimmt dessen Plan, und der Lauf beginnt.
 	 * Sonst: jede Bestätigung sucht zweimal, auf einem grossen Host doppelt
-	 * so lang (rot: 10 Abfragen).
+	 * so lang (rot: zwei Abfragen je Tabelle).
 	 */
 	public function testAConfirmationSearchesTheRowsForTheOldSizesOnce(): void {
 		list( , , $args ) = self::sizes_dropped( false );
@@ -1289,7 +1321,7 @@ final class SyncMediaReplaceTest extends TestCase {
 		$run = self::gated( 'wp_site_push', $args + array( 'confirm_token' => $preview['confirm_token'] ) );
 		self::assertIsArray( $run, is_wp_error( $run ) ? $run->get_error_message() : '' );
 		self::assertSame( 'open', $run['state'] );
-		self::assertCount( 5, $searches, 'One search in the confirmed call, one query per table (five, with the terms).' );
+		self::assertCount( self::tables_searched(), $searches, 'One search in the confirmed call, one query per table of the site.' );
 	}
 
 	/* ------------------------------ GM-9-1: the page caches of the site */

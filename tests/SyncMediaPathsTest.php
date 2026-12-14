@@ -565,6 +565,10 @@ final class SyncMediaPathsTest extends TestCase {
 			public function prepare( $query, $args ) {
 				return (string) $query;
 			}
+			public $prefix = 'wp_';
+			public function get_results( $query, $output ) {
+				return array_map( static fn( $t ) => array( 't' => $t, 'c' => 'text' ), array( 'wp_posts', 'wp_postmeta', 'wp_options', 'wp_term_taxonomy', 'wp_termmeta' ) );
+			}
 			public function get_row( $query, $output ) {
 				$names         = substr_count( (string) $query, ' AS h' );
 				$this->asked[] = $names;
