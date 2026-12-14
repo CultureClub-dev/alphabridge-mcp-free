@@ -6,7 +6,8 @@
  * WHAT IT SAYS. Every package the staging site makes has one manifest, in
  * the format ab-sync/1, which the staging site signs with its key
  * (AB_MCP_Sync_Key) and the production site checks before it reads one
- * byte of the package (verify()). Its fields, all required, no other:
+ * byte of the package (verify()). Its fields, all required, no other
+ * except guards (OPTIONAL):
  *
  *  - format ab-sync/1; canon, the version of the canonical form (canon/1);
  *  - source_id and key_id of the key that signs;
@@ -25,7 +26,11 @@
  *  - wordpress: the version of WordPress on the staging site, which the
  *    report compares with this site's (decision 14: a staging site with a
  *    newer WordPress is refused, the way is wp_update_core; branch 6,
- *    part 2).
+ *    part 2);
+ *  - guards, only in the first package of a series of the inventory and
+ *    only where the uploads were walked whole: each folder of the uploads
+ *    with a file of the server, with the SHA-256 of those files
+ *    (AB_MCP_Sync_Media::guards_field(); Z8b, the media path after limit 12).
  *
  * Limits (decision 8, contract B): a chunk at most MAX_CHUNK (5 MiB), a
  * package at most MAX_BYTES (64 MiB) in chunks, at most MAX_UNPACKED
@@ -130,6 +135,14 @@ final class AB_MCP_Sync_Manifest {
 	/** The fields the maker of a package names; sign() adds the others. */
 	const PACKAGE_FIELDS = array( 'bytes', 'chunks', 'kinds', 'objects', 'package_id', 'purpose', 'report_hash', 'sha256', 'unpacked' );
 
+	/**
+	 * The fields a manifest may hold besides those: guards, the folders of
+	 * the uploads with a file of the server, in a package of the inventory
+	 * (AB_MCP_Sync_Media::guards_field(); Z8b, the media path after limit 12,
+	 * Steuerung 14.12. 11:15 (c2)). A manifest without it is read as before.
+	 */
+	const OPTIONAL = array( 'guards' );
+
 	/* --------------------------------------------------------------- sign */
 
 	/**
@@ -164,7 +177,7 @@ final class AB_MCP_Sync_Manifest {
 			/* translators: %s: address of the production site. */
 			return new WP_Error( 'ab_mcp_sync_manifest_address', sprintf( __( 'No package is signed: the address of this site or of the production site (%s) cannot be read here, an international domain name this server cannot convert. Store the address in its xn-- form (Punycode) on the page AlphaBridge → Staging, and the address of this site under Settings → General.', 'alphabridge-mcp' ), $pair['partner_url'] ) );
 		}
-		$fields = array_keys( $package );
+		$fields = array_values( array_diff( array_keys( $package ), self::OPTIONAL ) );
 		sort( $fields );
 		if ( self::PACKAGE_FIELDS !== $fields ) {
 			$odd = array_values( array_merge( array_diff( self::PACKAGE_FIELDS, $fields ), array_diff( $fields, self::PACKAGE_FIELDS ) ) );
@@ -450,11 +463,9 @@ final class AB_MCP_Sync_Manifest {
 	 * @return WP_Error|null
 	 */
 	private static function shape( array $m, $deadline = null ) {
-		$fields = array_keys( $m );
-		sort( $fields );
-		if ( self::FIELDS !== $fields ) {
-			$odd = array_values( array_merge( array_diff( self::FIELDS, $fields ), array_diff( $fields, self::FIELDS ) ) );
-			return self::shape_refusal( (string) $odd[0] );
+		$bad = self::fields_refusal( $m );
+		if ( null !== $bad ) {
+			return $bad;
 		}
 		if ( self::FORMAT !== $m['format'] ) {
 			return new WP_Error(
@@ -542,6 +553,29 @@ final class AB_MCP_Sync_Manifest {
 		}
 		if ( ! $count( $m['bytes'], self::MAX_BYTES, 1 ) || $m['bytes'] !== $sum ) {
 			return self::shape_refusal( 'bytes' );
+		}
+		return null;
+	}
+
+	/**
+	 * The refusal of a manifest that holds not every field of FIELDS or
+	 * another beside them than OPTIONAL, naming the first such field; of the
+	 * field guards in a package of another purpose than the inventory, or
+	 * not as AB_MCP_Sync_Media::guards_field() writes it (guards_shaped();
+	 * Z8b, the media path after limit 12); else null.
+	 *
+	 * @param array $m Manifest.
+	 * @return WP_Error|null
+	 */
+	private static function fields_refusal( array $m ) {
+		$fields = array_values( array_diff( array_keys( $m ), self::OPTIONAL ) );
+		sort( $fields );
+		if ( self::FIELDS !== $fields ) {
+			$odd = array_values( array_merge( array_diff( self::FIELDS, $fields ), array_diff( $fields, self::FIELDS ) ) );
+			return self::shape_refusal( (string) $odd[0] );
+		}
+		if ( array_key_exists( 'guards', $m ) && ( 'inventory' !== $m['purpose'] || ! AB_MCP_Sync_Media::guards_shaped( $m['guards'] ) ) ) {
+			return self::shape_refusal( 'guards' );
 		}
 		return null;
 	}

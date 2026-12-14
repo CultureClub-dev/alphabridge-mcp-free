@@ -55,6 +55,7 @@ use AB_MCP_Sync_Resources;
 use AB_MCP_Sync_Schema;
 use AB_MCP_Tool_Registry;
 use AB_MCP_Tools_Staging;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 
@@ -209,10 +210,17 @@ final class SyncMediaTest extends TestCase {
 	 * woocommerce_uploads guards on the staging site. This site without that
 	 * file: the entry is locked with its way (attachment:guarded_folder), a
 	 * plan of it writes nothing, no file is laid. This site with the same
-	 * .htaccess: made, its file laid byte for byte.
-	 * Sonst: the file sold in the shop would lie open here (rot: create).
+	 * .htaccess: made, its file laid byte for byte. The same below a year
+	 * folder (2026/11/.htaccess on staging only): locked. Known by the
+	 * environment, and without it by the field of the inventory alone
+	 * (Steuerung 14.12. 11:15 (c2): the folders with a file of the server,
+	 * each with the hash of those files).
+	 * Sonst: the file sold in the shop would lie open here (rot: create);
+	 * without an environment the shop could never take over a download
+	 * (rot: locked with the same .htaccess here).
 	 */
-	public function testADownloadOfAShopInAFolderItsHtaccessGuardsOnStagingGoesOverOnlyWithTheSameHtaccessHere(): void {
+	#[DataProvider( 'guardsKnown' )]
+	public function testADownloadOfAShopInAFolderItsHtaccessGuardsOnStagingGoesOverOnlyWithTheSameHtaccessHere( bool $env ): void {
 		self::pair();
 		self::paired( self::staged() );
 		$file  = 'woocommerce_uploads/2026/12/x.pdf';
@@ -221,25 +229,31 @@ final class SyncMediaTest extends TestCase {
 			array(
 				array( 'op' => 'put_file', 'path' => 'woocommerce_uploads/.htaccess', 'bytes' => base64_encode( $guard ) ),
 				array( 'op' => 'put_file', 'path' => $file, 'bytes' => base64_encode( self::PDF ) ),
+				array( 'op' => 'put_file', 'path' => '2026/11/.htaccess', 'bytes' => base64_encode( $guard ) ),
+				array( 'op' => 'put_file', 'path' => '2026/11/y.pdf', 'bytes' => base64_encode( self::PDF ) ),
 			)
 		);
-		self::on_b(
-			array(
-				'post_type'      => 'attachment',
-				'post_mime_type' => 'application/pdf',
-				'post_status'    => 'inherit',
-				'post_title'     => 'Buch',
-				'post_author'    => 1,
-				'post_date'      => self::DATE,
-				'post_date_gmt'  => self::DATE,
-				'meta_input'     => array( '_wp_attached_file' => $file ),
-			)
-		);
-		$environment = self::environment_of_b();
+		foreach ( array( 'Buch' => $file, 'Beleg' => '2026/11/y.pdf' ) as $title => $path ) {
+			self::on_b(
+				array(
+					'post_type'      => 'attachment',
+					'post_mime_type' => 'application/pdf',
+					'post_status'    => 'inherit',
+					'post_title'     => $title,
+					'post_author'    => 1,
+					'post_date'      => self::DATE,
+					'post_date_gmt'  => self::DATE,
+					'meta_input'     => array( '_wp_attached_file' => $path ),
+				)
+			);
+		}
+		$environment = $env ? self::environment_of_b() : array();
 		$name        = 'attachment:' . $file;
 		$first       = self::planned( array( $name ), array(), $environment );
 		$entry       = self::entry( $first['report']['all'], $name );
 		self::assertSame( array( 'locked', array( 'attachment:guarded_folder' ) ), array( $entry['action'], array_column( $entry['locks'] ?? array(), 'key' ) ), 'Guarded on staging, not here: locked (rot: create). ' . json_encode( $entry ) );
+		$year = self::entry( $first['report']['all'], 'attachment:2026/11/y.pdf' );
+		self::assertSame( array( 'locked', array( 'attachment:guarded_folder' ) ), array( $year['action'], array_column( $year['locks'] ?? array(), 'key' ) ), 'Below a year folder as well (rot without an environment: create). ' . json_encode( $year ) );
 		self::assertStringContainsString( 'wp_site_diff', $entry['locks'][0]['reason'], 'With its way.' );
 		$refused = self::gated( 'wp_site_push', $first['args'] );
 		self::assertTrue( is_wp_error( $refused ) && 'ab_mcp_sync_push_nothing' === $refused->get_error_code(), 'A plan of it writes nothing: ' . ( is_wp_error( $refused ) ? $refused->get_error_message() : (string) json_encode( $refused ) ) );
@@ -252,6 +266,107 @@ final class SyncMediaTest extends TestCase {
 		$closed = self::finish( (int) self::begun( $planned['args'] )['run_id'] );
 		self::assertSame( 'closed_done', $closed['state'], (string) json_encode( $closed ) );
 		self::assertSame( hash( 'sha256', self::PDF ), self::uploads_of( 'a' )[ $file ] ?? null, 'Its file laid byte for byte.' );
+	}
+
+	/** @return array<string,array{0:bool}> */
+	public static function guardsKnown(): array {
+		return array(
+			'by the environment'            => array( true ),
+			'by the inventory without it'   => array( false ),
+		);
+	}
+
+	/**
+	 * Prüft: the media path after limit 12 of Z8b, (a) of the Steuerung
+	 * 14.12. 11:15: every file the media path lays for an attachment is
+	 * checked, not only its file. An image whose file lies in a year folder
+	 * that nothing guards, whose backup of the original
+	 * (_wp_attachment_backup_sizes, beside the file of its metadata,
+	 * AB_MCP_Sync_Media::paths()) lies in eigen/, which a .htaccess guards
+	 * on the staging site and not here: the report offers it, the plan
+	 * locks it (attachment:guarded_folder with the path of the backup) and
+	 * writes nothing; no file is laid.
+	 * Sonst: the backup would lie open here (rot: planned).
+	 */
+	public function testABackupOfAnImageInAFolderGuardedOnStagingOnlyLocksItsPlan(): void {
+		self::pair();
+		self::paired( self::staged() );
+		$jpeg = self::jpeg( 40, 30, array( 10, 20, 30 ) );
+		self::b(
+			array(
+				array( 'op' => 'put_file', 'path' => 'eigen/.htaccess', 'bytes' => base64_encode( "deny from all\n" ) ),
+				array( 'op' => 'put_file', 'path' => '2026/12/bild.jpg', 'bytes' => base64_encode( $jpeg ) ),
+				array( 'op' => 'put_file', 'path' => 'eigen/bild-e1.jpg', 'bytes' => base64_encode( $jpeg ) ),
+			)
+		);
+		self::on_b(
+			array(
+				'post_type'      => 'attachment',
+				'post_mime_type' => 'image/jpeg',
+				'post_status'    => 'inherit',
+				'post_title'     => 'Bild',
+				'post_author'    => 1,
+				'post_date'      => self::DATE,
+				'post_date_gmt'  => self::DATE,
+				'meta_input'     => array(
+					'_wp_attached_file'           => '2026/12/bild.jpg',
+					'_wp_attachment_metadata'     => array(
+						'width'  => 40,
+						'height' => 30,
+						'file'   => 'eigen/bild.jpg',
+						'sizes'  => array(),
+					),
+					'_wp_attachment_backup_sizes' => array(
+						'full-orig' => array(
+							'width'  => 40,
+							'height' => 30,
+							'file'   => 'bild-e1.jpg',
+						),
+					),
+				),
+			)
+		);
+		$name    = 'attachment:2026/12/bild.jpg';
+		$planned = self::planned( array( $name ) );
+		self::assertSame( 'create', self::entry( $planned['report']['all'], $name )['action'], 'Its file lies in a year folder nothing guards: offered.' );
+		$refused = self::gated( 'wp_site_push', $planned['args'] );
+		self::assertTrue( is_wp_error( $refused ) && 'ab_mcp_sync_push_nothing' === $refused->get_error_code(), 'Locked in the plan (rot: planned): ' . ( is_wp_error( $refused ) ? $refused->get_error_message() : (string) json_encode( $refused ) ) );
+		self::assertStringContainsString( 'attachment:guarded_folder: eigen/bild-e1.jpg', $refused->get_error_message(), 'With the path of the backup.' );
+		self::assertSame( array(), array_intersect_key( self::uploads_of( 'a' ), array_flip( array( '2026/12/bild.jpg', 'eigen/bild-e1.jpg' ) ) ), 'No file laid.' );
+	}
+
+	/**
+	 * Prüft: (c1) of the Steuerung 14.12. 11:15, the media path after limit
+	 * 12 of Z8b: a change that writes no file never locks for a guarded
+	 * folder. The logo both sites have byte for byte in 2026/10/, which a
+	 * .htaccess guards on the staging site and not here (known by the
+	 * environment): a new title on staging is offered (take_over, not
+	 * locked), planned and taken over, its row only, every file there
+	 * already; none laid or written over.
+	 * Sonst: a title, alternative text or meta of an image in such a folder
+	 * could never go over (rot: locked in the report).
+	 */
+	public function testANewTitleOfAnImageInAFolderGuardedOnStagingOnlyGoesOverWithoutAFile(): void {
+		self::pair();
+		$bytes = self::jpeg( 800, 600, array( 200, 80, 40 ) );
+		$a     = self::upload_a( 'logo.jpg', 'image/jpeg', $bytes, array( 'post_title' => 'Logo' ) );
+		$b     = self::upload_b( 'logo.jpg', 'image/jpeg', $bytes, array( 'post_title' => 'Logo' ) );
+		self::paired( self::staged() );
+		self::b(
+			array(
+				array( 'op' => 'put_file', 'path' => '2026/10/.htaccess', 'bytes' => base64_encode( "deny from all\n" ) ),
+				array( 'op' => 'update_post', 'args' => array( 'ID' => $b, 'post_title' => 'Logo 2026' ) ),
+			)
+		);
+		$files   = self::uploads_of( 'a' );
+		$name    = 'attachment:2026/10/logo.jpg';
+		$planned = self::planned( array( $name ), array(), self::environment_of_b() );
+		$entry   = self::entry( $planned['report']['all'], $name );
+		self::assertSame( array( 'take_over', array() ), array( $entry['action'], array_column( $entry['locks'] ?? array(), 'key' ) ), 'Its row only: not locked (rot: locked). ' . json_encode( $entry ) );
+		$closed = self::finish( (int) self::begun( $planned['args'] )['run_id'] );
+		self::assertSame( 'closed_done', $closed['state'], (string) json_encode( $closed ) );
+		self::assertSame( 'Logo 2026', self::row_a( $a )['post_title'] );
+		self::assertSame( $files, self::uploads_of( 'a' ), 'No file laid or written over.' );
 	}
 
 	/** B packs its environment (a series) and A takes it over: the package ids. */

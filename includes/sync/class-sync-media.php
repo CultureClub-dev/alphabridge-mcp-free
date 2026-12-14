@@ -66,6 +66,24 @@ final class AB_MCP_Sync_Media {
 	const UPLOAD_HOOKS = array( 'upload_dir', 'pre_option_upload_path', 'pre_option', 'default_option_upload_path', 'option_upload_path', 'pre_wp_load_alloptions', 'pre_cache_alloptions', 'alloptions' );
 
 	/**
+	 * The field guards of a package of the inventory (guards_field(); Z8b,
+	 * the media path after limit 12, Steuerung 14.12. 11:15 (c2)): files of
+	 * the server at most, bytes of the path of a folder at most, folders
+	 * walked at most and seconds of the walk at most. Past one, the field is
+	 * left out, and the production site locks as without it.
+	 */
+	const MAX_GUARDS = 500;
+
+	/** Bytes of the path of a folder in the field guards at most. */
+	const MAX_GUARD_PATH = 255;
+
+	/** Folders of the uploads guards_field() walks at most. */
+	const GUARD_WALK = 20000;
+
+	/** Seconds guards_field() walks at most. */
+	const GUARD_SECONDS = 5;
+
+	/**
 	 * The uploads folder of this site as wp_upload_dir() gives its basedir,
 	 * worked out from the stored row of upload_path and the constants as
 	 * _wp_upload_dir() of WordPress 7.1.3 does on a single site: an empty
@@ -912,5 +930,190 @@ final class AB_MCP_Sync_Media {
 			return 'link';
 		}
 		return 'file' === filetype( $real ) ? '' : 'not_file';
+	}
+
+	/**
+	 * The folders of the uploads the media path lays no file of an
+	 * attachment in (AB_MCP_Sync_Decision::guard_locks(),
+	 * AB_MCP_Sync_Push::media_locks()): those of the environment
+	 * (AB_MCP_Sync_Env::compare()) and those of the field guards of the
+	 * inventory (guards_here()), each where given; null where neither is
+	 * (the guards of the staging site not known,
+	 * AB_MCP_Sync_Env::guards_path()). Z8b, the media path after limit 12,
+	 * Steuerung 14.12. 11:15 (c2).
+	 *
+	 * @param string[]|null $env   The folders of compare(), null without an environment.
+	 * @param array[]|null  $field The field guards of the inventory, null without it.
+	 * @return string[]|null
+	 */
+	public static function guarded_of( $env, $field ) {
+		if ( null === $env && null === $field ) {
+			return null;
+		}
+		return array_values( array_unique( array_merge( (array) $env, null === $field ? array() : self::guards_here( $field ) ) ) );
+	}
+
+	/**
+	 * The field guards of a package of the inventory of this staging site
+	 * (AB_MCP_Sync_Export::make(), the first package of a series; Z8b, the
+	 * media path after limit 12, Steuerung 14.12. 11:15 (c2)): each file of
+	 * the server in a folder of the uploads (AB_MCP_Sync_Env::GUARDS, a name
+	 * in any case, as AB_MCP_Sync_Env::upload_pick() takes it) as its folder
+	 * ('' the top, else with a slash at its end), its name and the SHA-256
+	 * of its bytes, ascending by folder and name; a link is not gone into,
+	 * nor what guard_skip() leaves out. No environment is read for it. Null,
+	 * the field left out, where the uploads cannot be used, are not walked
+	 * whole within GUARD_WALK folders and GUARD_SECONDS, a file of the
+	 * server does not read (guard_files()), or the files are more than
+	 * MAX_GUARDS or a folder of one is not plain (guard_folder()): the
+	 * production site then locks as without it.
+	 *
+	 * @return array<int,array{0:string,1:string,2:string}>|null
+	 */
+	public static function guards_field() {
+		$uploads = self::uploads();
+		$root    = rtrim( (string) $uploads['dir'], '/' );
+		if ( '' !== $uploads['problem'] || ! is_dir( $root ) ) {
+			// No uploads yet: no folder guarded.
+			return '' === $uploads['problem'] && ! file_exists( $root ) ? array() : null;
+		}
+		$until = microtime( true ) + self::GUARD_SECONDS;
+		$todo  = array( '' );
+		$out   = array();
+		for ( $seen = 1; array() !== $todo; $seen++ ) {
+			$rel   = (string) array_pop( $todo );
+			$dir   = $root . '/' . $rel;
+			$names = $seen <= self::GUARD_WALK && microtime( true ) < $until ? @scandir( $dir ) : false; // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- a folder that does not read ends the walk.
+			$files = false === $names ? false : self::guard_files( $dir, $names );
+			if ( false === $files || ( array() !== $files && ( count( $out ) + count( $files ) > self::MAX_GUARDS || ! self::guard_folder( $rel ) ) ) ) {
+				return null;
+			}
+			foreach ( $files as $file ) {
+				$out[] = array( $rel, $file[0], $file[1] );
+			}
+			foreach ( $names as $name ) {
+				if ( '.' !== $name && '..' !== $name && ! self::guard_skip( $rel, (string) $name ) && is_dir( $dir . $name ) && ! is_link( $dir . $name ) ) {
+					$todo[] = $rel . $name . '/';
+				}
+			}
+		}
+		usort( $out, array( __CLASS__, 'guard_order' ) );
+		return $out;
+	}
+
+	/**
+	 * Whether guards_field() leaves a folder out, as the reading of the
+	 * environment does (AB_MCP_Sync_Env::upload_pick()): at the top the fonts
+	 * and the folders of AlphaBridge (its protected store among them, whose
+	 * name is never given out), and a cache of a builder
+	 * (AB_MCP_Sync_Env::UPLOAD_CACHES, in any spelling).
+	 *
+	 * @param string $rel  The folder it lies in ('' the top, else with a slash at its end).
+	 * @param string $name Its name.
+	 * @return bool
+	 */
+	private static function guard_skip( $rel, $name ) {
+		return isset( AB_MCP_Sync_Env::UPLOAD_CACHES[ strtolower( $rel . $name ) ] ) || ( '' === $rel && ( 'fonts' === $name || in_array( $name, AB_MCP_Sync_Env::OWN_UPLOADS, true ) || 0 === strpos( $name, AB_MCP_Sync_Env::OWN_UPLOADS_PREFIX ) ) );
+	}
+
+	/**
+	 * The folders of the field guards of the staging site (guards_field(),
+	 * AB_MCP_Sync_Proposal::compose()) where this site does not hold a file
+	 * of the server of the field the same at the same place (missing, other
+	 * bytes, a link, or not read): AB_MCP_Sync_Env::guarded() from the
+	 * inventory, a file of the server more here guards no less (Z8b, the
+	 * media path after limit 12, Steuerung 14.12. 11:15 (c2)); every folder
+	 * of the field where the uploads of this site cannot be used.
+	 *
+	 * @param array[] $field The field (guards_shaped()).
+	 * @return string[]
+	 */
+	public static function guards_here( array $field ) {
+		$uploads = self::uploads();
+		$out     = array();
+		foreach ( $field as $entry ) {
+			$full = rtrim( (string) $uploads['dir'], '/' ) . '/' . $entry[0] . $entry[1];
+			$here = '' === $uploads['problem'] && is_file( $full ) && ! is_link( $full ) ? @hash_file( 'sha256', $full ) : false; // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- a file that does not read is not the same.
+			if ( ! is_string( $here ) || ! hash_equals( $entry[2], $here ) ) {
+				$out[] = $entry[0];
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * The files of the server (AB_MCP_Sync_Env::GUARDS, a name in any case)
+	 * in a folder, each as its name and the SHA-256 of its bytes; false
+	 * where one does not read (a link, or no plain file that reads: never
+	 * taken as no guard). A folder of such a name is no file of the server
+	 * (AB_MCP_Sync_Env::upload_pick()).
+	 *
+	 * @param string   $dir   The folder, with a slash at its end.
+	 * @param string[] $names Its entries (scandir()).
+	 * @return array<int,array{0:string,1:string}>|false
+	 */
+	private static function guard_files( $dir, array $names ) {
+		$files = array();
+		foreach ( $names as $name ) {
+			$full = $dir . $name;
+			if ( ! in_array( strtolower( (string) $name ), AB_MCP_Sync_Env::GUARDS, true ) || ( is_dir( $full ) && ! is_link( $full ) ) ) {
+				continue;
+			}
+			$sha = is_link( $full ) || ! is_file( $full ) ? false : @hash_file( 'sha256', $full ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- a file that does not read is answered.
+			if ( ! is_string( $sha ) ) {
+				return false;
+			}
+			$files[] = array( (string) $name, $sha );
+		}
+		return $files;
+	}
+
+	/**
+	 * The order of the field guards: by folder, then by name.
+	 *
+	 * @param array $a An entry.
+	 * @param array $b Another.
+	 * @return int
+	 */
+	private static function guard_order( $a, $b ) {
+		$by = strcmp( $a[0], $b[0] );
+		return 0 !== $by ? $by : strcmp( $a[1], $b[1] );
+	}
+
+	/**
+	 * Whether a value is a field guards as guards_field() writes it: a list
+	 * of at most MAX_GUARDS entries of a plain folder (guard_folder()), a
+	 * name of AB_MCP_Sync_Env::GUARDS in any case and a SHA-256, strictly
+	 * ascending by folder and name (AB_MCP_Sync_Manifest::shape(): signed
+	 * with the package of the inventory).
+	 *
+	 * @param mixed $value The field.
+	 * @return bool
+	 */
+	public static function guards_shaped( $value ) {
+		if ( ! is_array( $value ) || ! array_is_list( $value ) || count( $value ) > self::MAX_GUARDS ) {
+			return false;
+		}
+		$last = null;
+		foreach ( $value as $entry ) {
+			if ( ! is_array( $entry ) || array( 0, 1, 2 ) !== array_keys( $entry ) || ! is_string( $entry[0] ) || ! is_string( $entry[1] ) || ! is_string( $entry[2] ) || ! self::guard_folder( $entry[0] ) || ! in_array( strtolower( $entry[1] ), AB_MCP_Sync_Env::GUARDS, true ) || 1 !== preg_match( '/^[0-9a-f]{64}\z/', $entry[2] ) || ( null !== $last && self::guard_order( $last, $entry ) >= 0 ) ) {
+				return false;
+			}
+			$last = $entry;
+		}
+		return true;
+	}
+
+	/**
+	 * Whether a folder of the uploads is plain for the field guards: '' the
+	 * top, or names in UTF-8, each with a slash at its end, none of them .
+	 * or .., without a backslash or a control character, at most
+	 * MAX_GUARD_PATH bytes.
+	 *
+	 * @param string $folder The folder.
+	 * @return bool
+	 */
+	private static function guard_folder( $folder ) {
+		return '' === $folder || ( strlen( $folder ) <= self::MAX_GUARD_PATH && 1 === preg_match( '//u', $folder ) && 1 === preg_match( '#^(?:(?!\.\.?/)[^/\\\\\x00-\x1F\x7F]+/)+\z#', $folder ) );
 	}
 }

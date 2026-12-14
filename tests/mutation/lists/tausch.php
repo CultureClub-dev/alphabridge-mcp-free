@@ -272,6 +272,15 @@ return array(
 		'expect'  => '/testAnAttachmentInAFolderAFileOfTheServerGuardsOnStagingAndNotHereIsLocked/',
 	),
 	array(
+		'id'      => 'tausch/media-guarded-create',
+		'clause'  => 'guard_locks(): in the report only a new attachment, a takeover of a pair may change its rows only (media path, limit 12, bf-schutz-beh (c1))',
+		'file'    => $de,
+		'search'  => '\'attachment\' === $item[\'kind\'] && \'create\' === $item[\'action\'] && ',
+		'replace' => '\'attachment\' === $item[\'kind\'] && in_array( $item[\'action\'], array( \'create\', \'take_over\', \'choose\' ), true ) && ',
+		'run'     => $unit( 'SyncEnvTest', 'testAnAttachmentInAFolderAFileOfTheServerGuardsOnStagingAndNotHereIsLocked' ),
+		'expect'  => '/testAnAttachmentInAFolderAFileOfTheServerGuardsOnStagingAndNotHereIsLocked/',
+	),
+	array(
 		'id'      => 'tausch/files-guarded-anywhere',
 		'clause'  => 'guarded(): a file of the server guards its folder also below a year folder (limit 12, Codex on F1)',
 		'file'    => $ev,

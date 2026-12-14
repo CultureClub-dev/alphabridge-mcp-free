@@ -180,6 +180,34 @@ final class AB_MCP_Sync_Attachment_Writer {
 	}
 
 	/**
+	 * The first file of the list of the attachment that the run would lay or
+	 * write over (one this site does not hold the same at its path, by size
+	 * and SHA-256, read as plan_item() reads it) in a folder of the uploads
+	 * a file of the server guards on the staging site and not here
+	 * (AB_MCP_Sync_Env::guards_path(), the folders of the report), or null:
+	 * its file, its sizes, its backups and its companions, wherever they lie
+	 * (Z8b, the media path after limit 12, Steuerung 14.12. 11:15 (a)); a
+	 * change of its rows only, every file there already, never (c1). Rule of
+	 * the seam (D4), asked by AB_MCP_Sync_Push::media_locks(), which locks it.
+	 *
+	 * @param array         $line    Its line of the package of objects (form).
+	 * @param string[]|null $guarded The folders of the report (null: not known).
+	 * @return string|null The path.
+	 */
+	public static function guarded_write( array $line, $guarded ) {
+		foreach ( isset( $line['form']['files'] ) && is_array( $line['form']['files'] ) ? $line['form']['files'] : array() as $file ) {
+			if ( ! is_array( $file ) || ! isset( $file['path'] ) || ! is_string( $file['path'] ) || ! AB_MCP_Sync_Env::guards_path( $file['path'], $guarded ) ) {
+				continue;
+			}
+			$here = self::bytes_here( $file['path'] );
+			if ( null === $here || ! isset( $file['sha256'], $file['size'] ) || ! hash_equals( (string) $file['sha256'], $here['sha256'] ) || (int) $file['size'] !== $here['size'] ) {
+				return $file['path'];
+			}
+		}
+		return null;
+	}
+
+	/**
 	 * The paths two attachments of the run name, each with the entry
 	 * numbers of the attachments that name it (rule of the seam, D4, asked
 	 * by AB_MCP_Sync_Push::plan(), which locks them).

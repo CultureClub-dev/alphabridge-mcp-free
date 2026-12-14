@@ -489,26 +489,9 @@ final class AB_MCP_Sync_Push {
 		foreach ( self::writers_rule( $items, 'after_holders', array( $items ) ) as $n => $after ) {
 			$items[ $n ]['menu_after'] = $after;
 		}
-		// A path two attachments of the run name, by the rule shared_paths()
-		// of each writer of the kind (D4 of the seam): both are locked here.
-		foreach ( self::shared_paths( $items ) as $path => $ns ) {
-			$held = AB_MCP_Sync_Kinds::lock( 'attachment', 'shared_path' );
-			foreach ( $ns as $n ) {
-				if ( isset( $items[ $n ] ) ) {
-					$locked[] = array(
-						'n'       => (int) $n,
-						'kind'    => 'attachment',
-						'subtype' => (string) $items[ $n ]['subtype'],
-						'action'  => (string) $items[ $n ]['action'],
-						'result'  => '',
-						/* translators: 1: the reason of the lock, a whole sentence in the language of the site, 2: the path of the file under the uploads. */
-						'reason'  => sprintf( __( '%1$s (attachment:shared_path) The file %2$s is named by another attachment of this plan as well.', 'alphabridge-mcp' ), AB_MCP_Sync_Said::text( (string) $held['reason'] ), (string) $path ),
-						'stage'   => (string) $held['stage'],
-					);
-					unset( $items[ $n ] );
-				}
-			}
-		}
+		// The locks of the media (media_locks()): a path two attachments of
+		// the run name, a file laid or written over in a guarded folder.
+		list( $items, $locked ) = self::media_locks( $items, $locked, $lines, $found['index']['guarded'] ?? null );
 		// The objects of the space of posts the run creates, a parent an
 		// attachment may hang under: a post, and an attachment as well (the
 		// poster image of a new video hangs under the video, which names it
@@ -1082,6 +1065,63 @@ final class AB_MCP_Sync_Push {
 	private static function writer_rule( array $of, $rule, array $args, $none = null ) {
 		$w = AB_MCP_Sync_Engine::writer( (string) $of['kind'], (string) $of['subtype'] );
 		return null !== $w && self::has_rule( $w, $rule ) ? $w::$rule( ...$args ) : $none;
+	}
+
+	/**
+	 * The locks of the media in a plan, by the rules of the writers of the
+	 * kind (D4 of the seam), each entry with its path: a path two
+	 * attachments of the run name (shared_paths(), both locked), and a file
+	 * an attachment would lay or write over in a folder of the uploads that
+	 * a file of the server guards on the staging site and not here
+	 * (guarded_write(), by the folders of the report,
+	 * AB_MCP_Sync_Media::guarded_of(), null for a report without them): its
+	 * file, its sizes and its backups wherever they lie; a change of its
+	 * rows only, every file there already, never (Z8b, the media path after
+	 * limit 12, Steuerung 14.12. 11:15 (a) and (c1)).
+	 *
+	 * @param array[]       $items   The items of the plan by entry number.
+	 * @param array[]       $locked  The entries locked so far.
+	 * @param array         $lines   The objects of the staging site (lines_of()).
+	 * @param string[]|null $guarded The folders of the report.
+	 * @return array{0:array[],1:array[]} The items, the entries locked.
+	 */
+	private static function media_locks( array $items, array $locked, array $lines, $guarded ) {
+		foreach ( self::shared_paths( $items ) as $path => $ns ) {
+			$held = AB_MCP_Sync_Kinds::lock( 'attachment', 'shared_path' );
+			foreach ( $ns as $n ) {
+				if ( isset( $items[ $n ] ) ) {
+					$locked[] = array(
+						'n'       => (int) $n,
+						'kind'    => 'attachment',
+						'subtype' => (string) $items[ $n ]['subtype'],
+						'action'  => (string) $items[ $n ]['action'],
+						'result'  => '',
+						/* translators: 1: the reason of the lock, a whole sentence in the language of the site, 2: the path of the file under the uploads. */
+						'reason'  => sprintf( __( '%1$s (attachment:shared_path) The file %2$s is named by another attachment of this plan as well.', 'alphabridge-mcp' ), AB_MCP_Sync_Said::text( (string) $held['reason'] ), (string) $path ),
+						'stage'   => (string) $held['stage'],
+					);
+					unset( $items[ $n ] );
+				}
+			}
+		}
+		$held = AB_MCP_Sync_Kinds::lock( 'attachment', 'guarded_folder' );
+		foreach ( $items as $n => $item ) {
+			$line = AB_MCP_Sync_Engine::line_of( $item, $lines );
+			$path = is_wp_error( $line ) ? null : self::writer_rule( $item, 'guarded_write', array( $line, $guarded ), null );
+			if ( null !== $path ) {
+				$locked[] = array(
+					'n'       => (int) $n,
+					'kind'    => (string) $item['kind'],
+					'subtype' => (string) $item['subtype'],
+					'action'  => (string) $item['action'],
+					'result'  => '',
+					'reason'  => sprintf( '%1$s (attachment:guarded_folder: %2$s)', AB_MCP_Sync_Said::text( (string) $held['reason'] ), (string) $path ),
+					'stage'   => (string) $held['stage'],
+				);
+				unset( $items[ $n ] );
+			}
+		}
+		return array( $items, $locked );
 	}
 
 	/**

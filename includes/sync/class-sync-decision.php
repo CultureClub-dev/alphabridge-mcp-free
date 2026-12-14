@@ -264,8 +264,8 @@ final class AB_MCP_Sync_Decision {
 	 * @param array    $b9       kind NUL SHA-256 of the ref => true: objects of
 	 *                           this site whose name holds a credential.
 	 * @param string[]|null $guarded The folders of the uploads the files of an
-	 *                           attachment are not laid in (AB_MCP_Sync_Env::compare()),
-	 *                           null without an environment (guard_locks()).
+	 *                           attachment are not laid in (AB_MCP_Sync_Media::guarded_of()),
+	 *                           null without an environment and the field guards (guard_locks()).
 	 * @return array entries (numbered), counts, blocked, pairs.
 	 */
 	public static function report( array $staging, array $live, array $pairs, callable $complete, array $b9 = array(), $guarded = array() ) {
@@ -758,20 +758,23 @@ final class AB_MCP_Sync_Decision {
 	}
 
 	/**
-	 * The lock of an attachment a takeover would make or write whose files
-	 * lie on the staging site in a folder of the uploads that a file of the
-	 * server guards there and not here, by the folders the comparison of the
-	 * environment finds for the units (AB_MCP_Sync_Env::compare(), guarded());
-	 * without an environment, every folder other than a year folder (Z8b,
-	 * the media path after limit 12, Steuerung 14.12. 10:03). Every file of
-	 * an attachment lies in the folder of its file (AB_MCP_Sync_Media).
+	 * The lock of a new attachment whose file lies on the staging site in a
+	 * folder of the uploads that a file of the server guards there and not
+	 * here, by the folders of the environment and of the field guards of the
+	 * inventory (AB_MCP_Sync_Media::guarded_of()); where neither is given,
+	 * every folder other than a year folder (Z8b, the media path after limit
+	 * 12, Steuerung 14.12. 10:03 and 11:15). Only create, which lays its
+	 * file: a takeover of a pair may change its rows only and lay no file
+	 * (11:15 (c1)); every file an attachment would lay or write over, its
+	 * sizes and backups wherever they lie as well, the plan checks
+	 * (AB_MCP_Sync_Push::media_locks(), 11:15 (a)).
 	 *
 	 * @param array[]       $items   Items (changed in place).
 	 * @param string[]|null $guarded The folders (AB_MCP_Sync_Env::guards_path()).
 	 */
 	private static function guard_locks( array &$items, $guarded ) {
 		foreach ( $items as $i => $item ) {
-			if ( 'attachment' === $item['kind'] && in_array( $item['action'], array( 'create', 'take_over', 'choose' ), true ) && AB_MCP_Sync_Env::guards_path( (string) ( $item['s']['identity']['file'] ?? '' ), $guarded ) ) {
+			if ( 'attachment' === $item['kind'] && 'create' === $item['action'] && AB_MCP_Sync_Env::guards_path( (string) ( $item['s']['identity']['file'] ?? '' ), $guarded ) ) {
 				$items[ $i ]['locks'][] = self::lock( 'attachment:guarded_folder' );
 			}
 		}

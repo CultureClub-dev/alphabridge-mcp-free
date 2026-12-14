@@ -610,7 +610,11 @@ final class AB_MCP_Sync_Report {
 		}
 		// The units with their pairs (Z8b, E2).
 		$environment = array() === $ids ? AB_MCP_Sync_Env::without() : AB_MCP_Sync_Env::compare( $env_side['lines'], $env, $pairs );
-		$report = AB_MCP_Sync_Decision::report(
+		// The folders no file of an attachment is laid in: of the environment
+		// and of the field guards of the inventory (Z8b, the media path after
+		// limit 12, Steuerung 14.12. 11:15 (c2)); kept in the index for the plan.
+		$guarded = AB_MCP_Sync_Media::guarded_of( $environment['guarded'] ?? null, $staging['guards'] );
+		$report  = AB_MCP_Sync_Decision::report(
 			$staging['lines'],
 			$live['lines'],
 			$pairs,
@@ -618,7 +622,7 @@ final class AB_MCP_Sync_Report {
 				return self::complete( $staging, $kind, $subtype );
 			},
 			$live['b9_refs'],
-			$environment['guarded'] ?? null
+			$guarded
 		);
 		unset( $live['lines'] );
 		// The environment after the objects, numbered on (one cursor).
@@ -665,6 +669,7 @@ final class AB_MCP_Sync_Report {
 				'counts'   => $environment['counts'],
 			),
 			'format'      => self::FORMAT,
+			'guarded'     => $guarded,
 			'live'        => array(
 				'objects'     => array_sum( array_column( $found['parts'], 'objects' ) ),
 				'credentials' => (int) $live['b9'],

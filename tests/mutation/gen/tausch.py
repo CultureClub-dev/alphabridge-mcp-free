@@ -116,6 +116,8 @@ e('media-guarded-env', 'compare(): the folders guarded for the units are those o
   "return self::counted( $entries ) + array( 'guarded' => array_merge( $guarded, array_keys( $unread['s']['upload'] ?? array() ) ) );", "return self::counted( $entries ) + array( 'guarded' => array() );", 'env', ATTACHED)
 e('media-guarded-unknown', 'guards_path(): without an environment a folder other than a year folder locks (media path, limit 12)', EV,
   "null === $folders ? array( '' ) : $folders", "null === $folders ? array() : $folders", 'env', ATTACHED)
+e('media-guarded-create', 'guard_locks(): in the report only a new attachment, a takeover of a pair may change its rows only (media path, limit 12, bf-schutz-beh (c1))', DE,
+  "'attachment' === $item['kind'] && 'create' === $item['action'] && ", "'attachment' === $item['kind'] && in_array( $item['action'], array( 'create', 'take_over', 'choose' ), true ) && ", 'env', ATTACHED)
 e('files-guarded-anywhere', 'guarded(): a file of the server guards its folder also below a year folder (limit 12, Codex on F1)', EV,
   "\t\t\tif ( in_array( strtolower( basename( $ref ) ), self::GUARDS, true ) && ! (", "\t\t\tif ( self::in_folder( $ref ) && in_array( strtolower( basename( $ref ) ), self::GUARDS, true ) && ! (", 'env', GUARDS)
 BOTH = "\t\treturn self::in_folder( $ref ) && self::media_maybe( $media, $ref, true ) ? 'files:media_file' : null;"
@@ -172,6 +174,11 @@ e('l13-plan-holds-hash', 'code_of(): the plan of the code holds the hash of the 
   "\t\treturn is_array( $code ) && array() !== $with['chosen'] ? $code + array( 'code_chosen' => $with['chosen'] ) : $code;", "\t\treturn $code;", 'nocode', CHOSEN)
 e('l13-token-binds-hash', 'chosen_state(): the token binds the hash of the files here of a unit chosen with staging_wins (limit 13)', PU,
   "\t\treturn empty( $plan['code_chosen'] ) ? array() : array( 'chosen' => $plan['code_chosen'] );", "\t\treturn array();", 'nocode', CHOSEN)
+# after Codex on F2 (entries of bf-beh-F2, taken into the generator by bf-schutz-beh)
+e('l13-begins-only-confirmed', 'confirmed(): a plan that chose staging_wins begins only where the token passed its check against this very plan (limit 13, after Codex on F2)', PU,
+  "\t\tif ( ! empty( $plan['code_chosen'] ) && ! AB_MCP_Confirm_Token::passed( 'wp_site_push', $a, self::fingerprint( $plan ) ) ) {", "\t\tif ( false ) {", 'nocode', 'testAChoiceOfStagingWinsBeginsOnlyWithTheHashOfItsFilesTheTokenConfirmed')
+e('l13-unread-locks-plan', 'chosen_unread(): a unit chosen with staging_wins whose files here are not read whole locks the plan before of() (limit 13, after Codex on F2)', PU,
+  "\t\tif ( array() === $unread ) {", "\t\tif ( true ) {", 'nocode', 'testAPluginChosenWithStagingWinsWhoseFilesHereAreNotReadWholeIsLockedByThePlan')
 e('l10-font-posts', 'table_result(): a font family or face removed on staging and unchanged here is offered for removal by its number, no *:delete (limit 10)', DE,
   "\t\tif ( 3 === $row && 'post' === $item['kind'] && in_array( $item['subtype'], self::FONT_POSTS, true ) ) {", "\t\tif ( false ) {", 'report', 'testAFontRemovedOnStagingIsRemovedOnlyByItsNumber')
 e('l10-font-file-way', 'unit_entry(): the entry of a font file offered for removal names the way (limit 10)', DE,

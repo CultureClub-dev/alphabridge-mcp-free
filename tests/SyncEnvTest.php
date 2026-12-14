@@ -2723,13 +2723,18 @@ final class SyncEnvTest extends TestCase {
 	 * folders the comparison of the environment finds for the units
 	 * (compare(), guarded()); the same file here: made. Without an
 	 * environment the guard on staging is not known: a folder other than a
-	 * year folder locks, a year folder stays offered.
-	 * Sonst: its files would lie open here (rot: create).
+	 * year folder locks, a year folder stays offered. A takeover of a pair,
+	 * which may change its rows only (title, alternative text, meta), is not
+	 * locked in the report: whether a file of it is laid or written over in
+	 * such a folder, the plan checks for every file of the attachment
+	 * (Steuerung 14.12. 11:15 (c1), AB_MCP_Sync_Push::media_locks()).
+	 * Sonst: its files would lie open here (rot: create); a new title of an
+	 * image in such a folder could never go over (rot: locked).
 	 */
 	public function testAnAttachmentInAFolderAFileOfTheServerGuardsOnStagingAndNotHereIsLocked(): void {
 		$guard   = self::file_unit( 'upload', 'woocommerce_uploads/.htaccess', 'd' );
 		$guarded = static fn( array $here ): ?array => AB_MCP_Sync_Env::compare( array( self::media( array() ), $guard, self::whole() ), array_merge( array( self::media( array() ) ), $here, array( self::whole() ) ) )['guarded'] ?? null;
-		$entry   = static function ( string $file, ?array $folders ): array {
+		$entry   = static function ( string $file, ?array $folders, bool $paired = false ): array {
 			$line = array(
 				'kind'     => 'attachment',
 				'ref'      => '50',
@@ -2749,7 +2754,26 @@ final class SyncEnvTest extends TestCase {
 				'possible' => array(),
 				'b9'       => array(),
 			);
-			return \AB_MCP_Sync_Decision::report( array( $line ), array(), array(), static fn(): bool => true, array(), $folders )['entries'][0];
+			// Paired: this site holds it as at the base, staging changed it (take_over).
+			$live = array( array_merge( $line, array( 'ref' => '60', 'hash' => str_repeat( 'b', 64 ), 'mapped' => str_repeat( 'b', 64 ) ) ) );
+			$pair = array(
+				'id'           => 1,
+				'source_id'    => str_repeat( 'a', 32 ),
+				'kind'         => 'attachment',
+				'live_ref'     => '60',
+				'staging_ref'  => '50',
+				'state'        => 'active',
+				'override'     => null,
+				'canon'        => 'canon/1',
+				'base_live'    => str_repeat( 'b', 64 ),
+				'base_staging' => str_repeat( 'c', 64 ),
+				'base_extra'   => null,
+				'base_time'    => 100,
+				'base_origin'  => 'proposal',
+				'last_run'     => null,
+				'updated'      => 100,
+			);
+			return \AB_MCP_Sync_Decision::report( array( $line ), $paired ? $live : array(), $paired ? array( $pair ) : array(), static fn(): bool => true, array(), $folders )['entries'][0];
 		};
 		$file = 'woocommerce_uploads/2026/12/x.pdf';
 		$e    = $entry( $file, $guarded( array( self::file_unit( 'upload', 'woocommerce_uploads/.htaccess', 'e' ) ) ) );
@@ -2760,6 +2784,8 @@ final class SyncEnvTest extends TestCase {
 		self::assertSame( array( 'create', array() ), array( $entry( $file, $guarded( array( $guard ) ) )['action'], $entry( $file, $guarded( array( $guard ) ) )['locks'] ?? array() ), 'The same file here: made.' );
 		self::assertSame( 'locked', $entry( $file, null )['action'], 'No environment: a folder other than a year folder locks.' );
 		self::assertSame( 'create', $entry( '2026/12/y.pdf', null )['action'], 'A year folder stays offered.' );
+		$taken = $entry( $file, $guarded( array() ), true );
+		self::assertSame( array( 'take_over', array() ), array( $taken['action'], $taken['locks'] ?? array() ), 'A takeover of a pair: not locked in the report, the plan checks its files (rot: locked).' );
 	}
 
 	/**
