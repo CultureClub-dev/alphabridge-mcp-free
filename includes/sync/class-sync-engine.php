@@ -2592,7 +2592,7 @@ final class AB_MCP_Sync_Engine {
 		$parts = $journal['parts'];
 		$held  = null;
 		foreach ( $groups as $g => $members ) {
-			$group_why[ $g ] = self::group_refusal( $parts, $members, $seen, $backup, $live_id, $w );
+			$group_why[ $g ] = self::group_refusal( $parts, $members, $seen, $backup, $live_id, $w, $journal );
 			$held            = $held ?? $group_why[ $g ];
 		}
 		$back = $w::files_back( $journal, $live_id, $backup, $seen, $way, $held ?? self::stays_why( $journal ) );
@@ -4375,9 +4375,10 @@ final class AB_MCP_Sync_Engine {
 	 * @param array      $backup  current() of the backup.
 	 * @param int        $live_id The object.
 	 * @param string     $w       The write side of the kind.
+	 * @param array      $journal The journal of the step, where the files go back after this (files_held(); its rule restore_right() reads the files it moved into the backup).
 	 * @return string|null Why not, as one or more whole sentences.
 	 */
-	private static function group_refusal( array $parts, array $members, $seen, array $backup, $live_id, $w ) {
+	private static function group_refusal( array $parts, array $members, $seen, array $backup, $live_id, $w, array $journal = array() ) {
 		foreach ( $parts as $part ) {
 			$member = is_string( $part['part'] ) ? $part['part'] : '';
 			if ( ! in_array( $member, $members, true ) ) {
@@ -4389,7 +4390,7 @@ final class AB_MCP_Sync_Engine {
 				return sprintf( __( 'The part %1$s does not go back. %2$s', 'alphabridge-mcp' ), $member, (string) $decided['why'] );
 			}
 			if ( 'put_back' === $decided['state'] ) {
-				$may = $w::restore_right( $member, $live_id, $backup, is_array( $seen ) ? $seen : array() );
+				$may = $w::restore_right( $member, $live_id, $backup, is_array( $seen ) ? $seen : array(), $journal );
 				if ( true !== $may ) {
 					/* translators: 1: name of the part, as the tools name it (meta:…), 2: what this account may not do, a whole sentence in the language of the site with its capability. */
 					return sprintf( __( 'The part %1$s does not go back. %2$s', 'alphabridge-mcp' ), $member, (string) $may );

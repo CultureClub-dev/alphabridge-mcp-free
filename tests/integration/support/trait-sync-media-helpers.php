@@ -683,6 +683,15 @@ trait SyncMediaHelpers {
 		return array( $a, $b );
 	}
 
+	/**
+	 * A page of A whose content names every file now in its uploads by its
+	 * name: since Z8b limit 9 an old size no row names goes into the backup
+	 * of its step; a case that needs the old sizes where they are names them.
+	 */
+	private static function names_every_file_of_a(): void {
+		self::assertIsInt( wp_insert_post( array( 'post_title' => 'Alle Dateien', 'post_status' => 'publish', 'post_type' => 'page', 'post_content' => implode( ' ', array_map( 'basename', array_keys( self::uploads_of( 'a' ) ) ) ) ) ) );
+	}
+
 	/** Other bytes at paths of the logo on staging (its meta as it was; from Pro's SyncMediaReplaceTest). */
 	private static function bytes_b( array $paths ): void {
 		$steps = array();

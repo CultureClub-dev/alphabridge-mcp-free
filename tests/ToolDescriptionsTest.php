@@ -209,14 +209,18 @@ final class ToolDescriptionsTest extends TestCase {
 	 * wp_site_push no longer says without exception that no file is ever
 	 * overwritten; it names the file of an attachment the replacer of media
 	 * files replaces (in Free since U1; no edition in the text, SyncRunTest),
-	 * with a backup and a way back, and where the preview names it.
+	 * with a backup and a way back, and where the preview names it; and
+	 * (Z8b limit 9) the old size of an image no row names, which goes into
+	 * the backup (retires), and the one that stays (stays).
 	 * Sonst: the assistant promises that a run never writes a file over, while
-	 * the replacer replaces one.
+	 * the replacer replaces one, or never deletes one, while an old size goes.
 	 */
 	public function testThePushNamesTheMediaFileTheReplacerReplaces(): void {
 		$push = $this->tools()['wp_site_push']['description'];
 		self::assertStringNotContainsString( 'also not one the run laid, and the files', $push );
 		self::assertStringContainsString( 'except a file the attachment here names already that the replacer of media files replaces, with a backup and a way back (the preview names it in replaces of the object)', $push );
+		self::assertStringContainsString( 'which goes into the backup of its step and comes back on the way back where its place is empty (the preview names it in retires of the object; one still named, or not ruled out in time, stays where it is and is named in stays)', $push );
+		self::assertStringNotContainsString( 'Nothing is deleted', $push );
 	}
 
 	/**

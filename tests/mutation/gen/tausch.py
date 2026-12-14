@@ -176,7 +176,7 @@ e('l13-token-binds-hash', 'chosen_state(): the token binds the hash of the files
   "\t\treturn empty( $plan['code_chosen'] ) ? array() : array( 'chosen' => $plan['code_chosen'] );", "\t\treturn array();", 'nocode', CHOSEN)
 # after Codex on F2 (entries of bf-beh-F2, taken into the generator by bf-schutz-beh)
 e('l13-begins-only-confirmed', 'confirmed(): a plan that chose staging_wins begins only where the token passed its check against this very plan (limit 13, after Codex on F2)', PU,
-  "\t\tif ( ! empty( $plan['code_chosen'] ) && ! AB_MCP_Confirm_Token::passed( 'wp_site_push', $a, self::fingerprint( $plan ) ) ) {", "\t\tif ( false ) {", 'nocode', 'testAChoiceOfStagingWinsBeginsOnlyWithTheHashOfItsFilesTheTokenConfirmed')
+  "\t\tif ( ( ! empty( $plan['code_chosen'] ) || array() !== self::retires_state( $plan ) ) && ! AB_MCP_Confirm_Token::passed( 'wp_site_push', $a, self::fingerprint( $plan ) ) ) {", "\t\tif ( false ) {", 'nocode', 'testAChoiceOfStagingWinsBeginsOnlyWithTheHashOfItsFilesTheTokenConfirmed')
 e('l13-unread-locks-plan', 'chosen_unread(): a unit chosen with staging_wins whose files here are not read whole locks the plan before of() (limit 13, after Codex on F2)', PU,
   "\t\tif ( array() === $unread ) {", "\t\tif ( true ) {", 'nocode', 'testAPluginChosenWithStagingWinsWhoseFilesHereAreNotReadWholeIsLockedByThePlan')
 e('l10-font-posts', 'table_result(): a font family or face removed on staging and unchanged here is offered for removal by its number, no *:delete (limit 10)', DE,

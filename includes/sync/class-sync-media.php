@@ -58,6 +58,12 @@ final class AB_MCP_Sync_Media {
 	/** Candidates named_by() reads a page at a time. */
 	const NAMED_PAGE = 200;
 
+	/** The seconds the search of the names of old sizes in the rows of this site takes at most (named_in_rows(), Z8b limit 9). */
+	const ROWS_SECONDS = 5;
+
+	/** The names one search in the rows takes at most; with more, every name counts as named (named_in_rows()). */
+	const ROWS_NAMES = 2000;
+
 	/**
 	 * The hooks through which code changes the basedir of wp_upload_dir():
 	 * its filter, and the filters get_option() and wp_load_alloptions() run
@@ -764,6 +770,106 @@ final class AB_MCP_Sync_Media {
 	 * @return string[]|null Null where a row cannot be read or the list not whole.
 	 */
 	public static function paths_of( $id ) {
+		$list = self::list_here( $id );
+		return null === $list ? null : array_column( $list['files'], 'path' );
+	}
+
+	/**
+	 * The old sizes of an attachment of this site that a new list of its
+	 * files no longer names (Z8b limit 9): the files of its list here whose
+	 * every role is a size of its meta (size:*), never its file, its thumb,
+	 * a companion (original_image) or a backup (backup:*), and whose path
+	 * the new list does not name, the letters A to Z in any case (fold()).
+	 * None where the list here does not read whole.
+	 *
+	 * @param int      $id  Attachment.
+	 * @param string[] $new The paths of the new list.
+	 * @return string[] Paths relative to the uploads.
+	 */
+	public static function old_sizes( $id, array $new ) {
+		$list = self::list_here( $id );
+		$new  = array_flip( array_map( array( self::class, 'fold' ), array_map( 'strval', $new ) ) );
+		$out  = array();
+		foreach ( null === $list ? array() : $list['files'] as $entry ) {
+			$sizes = preg_grep( '/^size:/', $entry['roles'] );
+			if ( array() !== $sizes && count( $sizes ) === count( $entry['roles'] ) && ! isset( $new[ self::fold( $entry['path'] ) ] ) ) {
+				$out[] = (string) $entry['path'];
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * The paths whose file name a row of this site holds (Z8b limit 9): the
+	 * posts (content, excerpt, filtered content), the meta of posts (except
+	 * the keys of the file list of the attachments $except, which name
+	 * their own sizes) and the options, one query per table for every name
+	 * at once, the name being the last segment of its path, as the
+	 * prefilter of named_by() takes it (so also in a path written with \/,
+	 * in a URL or in JSON), in the collation of the table. A name of other
+	 * bytes than A to Z, 0 to 9, dot, dash and underscore (it may be stored
+	 * escaped) counts as named; every path does where more names are asked
+	 * than ROWS_NAMES, a query fails or the search takes longer than
+	 * $seconds (fail closed: null).
+	 *
+	 * @param string[] $paths   Paths relative to the uploads.
+	 * @param int[]    $except  The attachments whose file list is not searched.
+	 * @param int      $seconds The time the search takes at most.
+	 * @return string[]|null The paths named, each once; null for every one.
+	 */
+	public static function named_in_rows( array $paths, array $except, $seconds ) {
+		global $wpdb;
+		$names = array();
+		$found = array();
+		foreach ( array_unique( array_map( 'strval', $paths ) ) as $path ) {
+			$name = (string) substr( $path, (int) strrpos( '/' . $path, '/' ) );
+			if ( 1 === preg_match( '/^[A-Za-z0-9._-]+\z/', $name ) ) {
+				$names[ $name ][] = $path;
+			} else {
+				$found[] = $path;
+			}
+		}
+		if ( count( $names ) > self::ROWS_NAMES || ! is_object( $wpdb ) ) {
+			return null;
+		}
+		$until = microtime( true ) + (float) $seconds;
+		$keys  = "'" . implode( "', '", self::META_KEYS ) . "'";
+		$own   = implode( ', ', array_map( 'intval', array_merge( array( 0 ), $except ) ) );
+		$where = array(
+			$wpdb->posts    => array( array( 'post_content', 'post_excerpt', 'post_content_filtered' ), '1 = 1' ),
+			$wpdb->postmeta => array( array( 'meta_value' ), "NOT ( post_id IN ( {$own} ) AND meta_key IN ( {$keys} ) )" ),
+			$wpdb->options  => array( array( 'option_value' ), '1 = 1' ),
+		);
+		foreach ( array() === $names ? array() : $where as $table => $of ) {
+			$left = (int) floor( ( $until - microtime( true ) ) * 1000 );
+			$hits = array();
+			$args = array();
+			foreach ( array_keys( $names ) as $i => $name ) {
+				$hits[] = 'MAX( ' . implode( ' OR ', array_map( static fn( $column ) => "{$column} LIKE %s", $of[0] ) ) . " ) AS h{$i}";
+				$args   = array_merge( $args, array_fill( 0, count( $of[0] ), '%' . $wpdb->esc_like( (string) $name ) . '%' ) );
+			}
+			// One query for every name (MAX_EXECUTION_TIME: MySQL ends it at the
+			// time left, MariaDB reads it as a comment; the time is read after it).
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- tables from $wpdb, columns and keys constant, placeholders built above.
+			$row = $left > 0 ? $wpdb->get_row( $wpdb->prepare( "SELECT /*+ MAX_EXECUTION_TIME({$left}) */ " . implode( ', ', $hits ) . " FROM {$table} WHERE {$of[1]}", $args ), ARRAY_N ) : null;
+			if ( '' !== (string) $wpdb->last_error || ! is_array( $row ) || microtime( true ) > $until ) {
+				return null;
+			}
+			foreach ( array_values( $names ) as $i => $named ) {
+				$found = '1' === (string) ( $row[ $i ] ?? '' ) ? array_merge( $found, $named ) : $found;
+			}
+		}
+		return array_values( array_unique( $found ) );
+	}
+
+	/**
+	 * The file list of an attachment of this site from its rows, as paths()
+	 * works it out, without reading a file (paths_of(), old_sizes()).
+	 *
+	 * @param int $id Attachment.
+	 * @return array{files:array,problems:array}|null Null where a row cannot be read or the list not whole.
+	 */
+	private static function list_here( $id ) {
 		$raw = array();
 		foreach ( self::META_KEYS as $key ) {
 			$values = AB_MCP_Sync_Rows::meta_values( 'post', (int) $id, $key );
@@ -778,7 +884,7 @@ final class AB_MCP_Sync_Media {
 		if ( '' !== $uploads['problem'] || ! $meta['ok'] || ! $backup['ok'] || AB_MCP_Sync_Canon::holds_record( $raw['_wp_attached_file'] ) ) {
 			return null;
 		}
-		return array_column( self::paths( $raw['_wp_attached_file'], $meta['value'], $backup['value'], $uploads['dir'] )['files'], 'path' );
+		return self::paths( $raw['_wp_attached_file'], $meta['value'], $backup['value'], $uploads['dir'] );
 	}
 
 	/* ---------------------------------------------------------- private */

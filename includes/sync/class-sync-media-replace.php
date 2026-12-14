@@ -27,12 +27,19 @@
  *   then the note of the replacement (AB_MCP_Update_Log::mark_replaced(),
  *   upload:<key>, read back; only after the move).
  *   An answer with data written false says nothing changed at the target;
+ * - retire (Z8b limit 9): the old sizes of the step that nothing names,
+ *   each backed up with the set (backup), moved out of the uploads only
+ *   where right before no row of this site names its file name
+ *   (named_in_rows(), read fresh), it is still a plain file with was, no
+ *   other attachment names its path (named_now()) and the rights hold;
+ *   else it stays where it is (written false), and the others go on;
  * - back (P2, plan §3.1): the set put back from the backup, Free having
  *   asked the rights of the group. Before the first file the whole set, by
  *   its journal (never files_seen): a file replaced is the written version
  *   now, one replacing the written version or was, any other was; no other
  *   attachment names a path of it (named_by(), read fresh); the copy of each
- *   file to go back reads back as was; each lies beside its target as a
+ *   file to go back reads back as was (an old size retired: its place
+ *   empty, else media:changed); each lies beside its target as a
  *   temporary file, checked, with the mode of the target. Else no, nothing
  *   written over (Free names the place of the backup). Then file by file:
  *   the journal of the step of the way back (backing), the target still the
@@ -120,6 +127,9 @@ final class AB_MCP_Sync_Media_Replace {
 		}
 		if ( 'back' === $at && self::has( $in, array( 'run_id', 'seq', 'live_id', 'root', 'files', 'kept' ) ) && array() !== $in['files'] && is_string( $in['kept'] ) ) {
 			return self::back( $in );
+		}
+		if ( 'retire' === $at && self::has( $in, array( 'run_id', 'seq', 'live_id', 'root', 'files', 'may' ) ) && array() !== $in['files'] && is_callable( $in['may'] ) ) {
+			return self::retire( $in );
 		}
 		return new WP_Error( 'ab_mcp_sync_media_input', __( 'The replacer of media files was called with something it does not read, so nothing was written. Check that AlphaBridge MCP is up to date in wp-admin (Plugins), update it where it is not, then plan again.', 'alphabridge-mcp' ), array( 'written' => false ) );
 	}
@@ -282,6 +292,50 @@ final class AB_MCP_Sync_Media_Replace {
 	}
 
 	/**
+	 * Retire: each old size of the set out of the uploads, its copy in the
+	 * backup already (backup), only where right before nothing names it: no
+	 * row of this site its file name (named_in_rows(), read fresh, one
+	 * search for the set, fail closed), the file still a plain file with
+	 * was, no other attachment its path (named_now()), and the rights; then
+	 * unlink() and the file no longer there. Where one does not hold, the
+	 * file stays where it is (stays()), and the others go on.
+	 *
+	 * @param array $in Input.
+	 * @return array<string,true|WP_Error> By path.
+	 */
+	private static function retire( array $in ) {
+		$calls = self::calls();
+		$named = $calls->named_in_rows( array_column( $in['files'], 'path' ), (int) $in['live_id'] );
+		$out   = array();
+		foreach ( $in['files'] as $file ) {
+			$path = (string) $file['path'];
+			$full = (string) $in['root'] . '/' . $path;
+			$why  = null === $named || in_array( $path, $named, true ) ? 'media:named' : null;
+			$why  = $why ?? ( self::same( self::state_at( $full ), $file['was'] ) ? null : 'media:changed' );
+			$why  = $why ?? ( true === self::named_now( $path, (int) $in['live_id'] ) ? null : 'attachment:shared_path' );
+			$why  = $why ?? ( true === ( $in['may'] )() ? null : 'edit_post, upload_files' );
+			if ( null === $why ) {
+				$calls->unlink( $full );
+				$why = $calls->there( $full ) ? 'media:not_removed' : null;
+			}
+			$out[ $path ] = null === $why ? true : self::stays( $path, $why );
+		}
+		return $out;
+	}
+
+	/**
+	 * An old size that stays where it is (retire()): nothing written.
+	 *
+	 * @param string $path The path below the uploads.
+	 * @param string $why  Why, as the code names it.
+	 * @return WP_Error
+	 */
+	private static function stays( $path, $why ) {
+		/* translators: 1: the path of a file under the uploads, 2: why, as the code names it (media:named, media:changed, attachment:shared_path, the capabilities it lacks, media:not_removed). */
+		return new WP_Error( 'ab_mcp_sync_media_stays', sprintf( __( 'The old size %1$s stays where it is and is not moved into the backup (%2$s: a post, a meta value, an option or another attachment of this site names it, or that was not ruled out in time; it changed since the plan; this account may no longer change the attachment; or it could not be removed). Check where it is still used before you remove it by hand.', 'alphabridge-mcp' ), $path, $why ), array( 'written' => false ) );
+	}
+
+	/**
 	 * Right before a rename(), forward and on the way back: no other
 	 * attachment of this site names the path (named_by(), read fresh, fail
 	 * closed), so a file another attachment shows since the check of the set
@@ -377,14 +431,15 @@ final class AB_MCP_Sync_Media_Replace {
 		$calls = self::calls();
 		$move  = array();
 		foreach ( $in['files'] as $file ) {
-			$now   = self::state_at( (string) $in['root'] . '/' . (string) $file['path'] );
+			$full  = (string) $in['root'] . '/' . (string) $file['path'];
+			$now   = self::state_at( $full );
 			$state = (string) ( $file['state'] ?? '' );
-			if ( in_array( $state, array( 'replaced', 'replacing' ), true ) && self::is_written( $file, $now ) ) {
+			if ( in_array( $state, array( 'replaced', 'replacing', 'retired', 'retiring' ), true ) && self::left( $file, $full, $now ) ) {
 				$move[] = array(
 					'file' => $file,
-					'full' => (string) $in['root'] . '/' . (string) $file['path'],
+					'full' => $full,
 				);
-			} elseif ( 'replaced' === $state || ! self::same( $now, $file['was'] ) ) {
+			} elseif ( in_array( $state, array( 'replaced', 'retired' ), true ) || ! self::same( $now, $file['was'] ) ) {
 				return self::back_changed( (string) $file['path'] );
 			}
 		}
@@ -436,7 +491,7 @@ final class AB_MCP_Sync_Media_Replace {
 		$calls = self::calls();
 		$path  = (string) $one['file']['path'];
 		$done  = self::logged( $log, $path, 'backing' );
-		$done  = true !== $done || self::is_written( $one['file'], self::state_at( $one['full'] ) ) ? $done : self::back_changed( $path );
+		$done  = true !== $done || self::left( $one['file'], $one['full'], self::state_at( $one['full'] ) ) ? $done : self::back_changed( $path );
 		$done  = true === $done ? self::named_now( $path, $live_id ) : $done;
 		if ( true === $done && true !== $calls->rename( $one['temp'], $one['full'] ) ) {
 			/* translators: %s: the path of a file under the uploads. */
@@ -585,6 +640,21 @@ final class AB_MCP_Sync_Media_Replace {
 	}
 
 	/**
+	 * Whether what lies at the target of a file of the journal is what the
+	 * step left there: the version it wrote (is_written()), or for an old
+	 * size it moved into the backup (retire, Z8b limit 9) nothing at all,
+	 * its place empty.
+	 *
+	 * @param array      $file The entry.
+	 * @param string     $full The target.
+	 * @param array|null $now  What lies there (state_at()).
+	 * @return bool
+	 */
+	private static function left( array $file, $full, $now ) {
+		return empty( $file['retire'] ) ? self::is_written( $file, $now ) : ! self::calls()->there( $full );
+	}
+
+	/**
 	 * A file of the set that is not what the journal says the step left
 	 * there (another hand changed it since).
 	 *
@@ -658,6 +728,28 @@ final class AB_MCP_Sync_Media_Replace_Calls {
 	 */
 	public function named_by( array $paths, $except ) {
 		return AB_MCP_Sync_Media::named_by( $paths, (int) $except, AB_MCP_Sync_Media_Replace::ATTACHED_MAX );
+	}
+
+	/**
+	 * The paths whose file name a row of this site holds (Z8b limit 9).
+	 *
+	 * @param string[] $paths  Paths below the uploads.
+	 * @param int      $except The attachment written.
+	 * @return string[]|null
+	 */
+	public function named_in_rows( array $paths, $except ) {
+		return AB_MCP_Sync_Media::named_in_rows( $paths, array( (int) $except ), AB_MCP_Sync_Media::ROWS_SECONDS );
+	}
+
+	/**
+	 * Whether anything lies at a path (a file, a folder, a link).
+	 *
+	 * @param string $path Path.
+	 * @return bool
+	 */
+	public function there( $path ) {
+		clearstatcache( true, $path );
+		return file_exists( $path ) || is_link( $path );
 	}
 
 	/**

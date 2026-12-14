@@ -47,6 +47,7 @@ RUNS = {
     'writer': ('unit', 'SyncWritersTest'),
     'it': ('it', 'SyncMediaTest'),
     'itpkg': ('it', 'SyncPackageTest'),
+    'itrep': ('it', 'SyncMediaReplaceTest'),
 }
 
 entries = []
@@ -404,8 +405,15 @@ e('writer-restore-edit', 'restore_right(): an own key needs edit_post on the way
   "\t\tif ( ! current_user_can( 'edit_post', $id ) ) {",
   "\t\tif ( false ) {", 'pkg', U_RIGHTS)
 e('writer-restore-files', 'restore_right(): a key that names files goes back only where every file it names may (Codex round 1, A4)', AW,
-  "\t\t\t$why = self::restore_files( $id, $backup );\n\t\t\tif ( null !== $why ) {",
-  "\t\t\t$why = self::restore_files( $id, $backup );\n\t\t\tif ( false ) {", 'it', EDIT)
+  "\t\t\t$why = self::restore_files( $id, $backup, array_column( self::replaced( $journal, array( 'retiring', 'retired' ) ), 'path' ) );\n\t\t\tif ( null !== $why ) {",
+  "\t\t\t$why = self::restore_files( $id, $backup, array_column( self::replaced( $journal, array( 'retiring', 'retired' ) ), 'path' ) );\n\t\t\tif ( false ) {", 'it', EDIT)
+# Z8b limit 9 (F5): the old sizes into the backup only where no row names them, and only with their copy in it
+e('l9-rows-named-stays', 'retires_checked(): an old size whose file name a post, a meta value or an option holds stays and is named in stays (limit 9)', AW,
+  "\t\t\t\t$here = null === $named || in_array( $path, $named, true ) ? 'named' : self::bytes_here( $path );",
+  "\t\t\t\t$here = self::bytes_here( $path );", 'itrep', 'testAnOldSizeAPostOrAMetaValueNamesStaysAndIsNamed')
+e('l9-retire-needs-backup', 'kept_saved(): a step that only retires old sizes backs them up first, and retire_saved() moves only one whose copy the backup confirmed (limit 9)', AW,
+  "\t\tif ( ! in_array( 'replace', array_column( $plan['files'], 'state' ), true ) && array() === $plan['retire'] ) {",
+  "\t\tif ( ! in_array( 'replace', array_column( $plan['files'], 'state' ), true ) ) {", 'itrep', 'testAnOldSizeNothingNamesGoesIntoTheBackupAndTheWayBackPutsItBack')
 e('writer-together', 'together(): the three keys that name files go back only together (Codex round 2, A4)', AW,
   "\t\treturn array( array_map( static fn( $key ) => 'meta:' . $key, self::FILE_META ) );", "\t\treturn array();", 'it', FILEHOOK)
 e('writer-restore-none-all', 'restore_files(): none of the three keys before names no file to check', AW,

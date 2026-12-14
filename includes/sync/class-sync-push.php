@@ -161,9 +161,22 @@ final class AB_MCP_Sync_Push {
 					'state'    => $plan['state'],
 					'replaces' => array_column( $plan['objects'] ?? array(), 'replaces', 'seq' ),
 					'bytes'    => (int) ( $plan['bytes'] ?? 0 ),
-				) + self::chosen_state( $plan )
+				) + self::chosen_state( $plan ) + self::retires_state( $plan )
 			)
 		);
+	}
+
+	/**
+	 * What the token binds of the old sizes of images the plan moves into
+	 * the backup of their steps (retires, Z8b limit 9), by step; none for a
+	 * plan without them, whose state stays as it was.
+	 *
+	 * @param array $plan plan().
+	 * @return array
+	 */
+	private static function retires_state( array $plan ) {
+		$retires = array_filter( array_column( $plan['objects'] ?? array(), 'retires', 'seq' ) );
+		return array() === $retires ? array() : array( 'retires' => $retires );
 	}
 
 	/**
@@ -1122,6 +1135,11 @@ final class AB_MCP_Sync_Push {
 				unset( $items[ $n ] );
 			}
 		}
+		// The old sizes of the images (Z8b limit 9): one search over the rows
+		// of this site for the whole plan, by the rule retires_checked().
+		foreach ( array_keys( AB_MCP_Sync_Writers::all()['attachment'] ?? array() ) as $subtype ) {
+			$items = self::writer_rule( array( 'kind' => 'attachment', 'subtype' => $subtype ), 'retires_checked', array( $items ), $items );
+		}
 		return array( $items, $locked );
 	}
 
@@ -1509,7 +1527,10 @@ final class AB_MCP_Sync_Push {
 	 * files here as the preview showed it: where the plugin wrote into its
 	 * folder in between, its swap would replace files no person saw, so it
 	 * is refused as a token that does not match, with its way (after Codex
-	 * on F2). Any other plan begins as before.
+	 * on F2). So does a plan that moves old sizes into the backup (retires,
+	 * Z8b limit 9): only those the confirmed preview named go, a size no row
+	 * names only since then stays (the token does not match). Any other
+	 * plan begins as before.
 	 *
 	 * @param array $a    Arguments (without the token).
 	 * @param array $plan plan().
@@ -1517,7 +1538,7 @@ final class AB_MCP_Sync_Push {
 	 */
 	private static function confirmed( array $a, array $plan ) {
 		require_once dirname( __DIR__ ) . '/class-confirm-token.php';
-		if ( ! empty( $plan['code_chosen'] ) && ! AB_MCP_Confirm_Token::passed( 'wp_site_push', $a, self::fingerprint( $plan ) ) ) {
+		if ( ( ! empty( $plan['code_chosen'] ) || array() !== self::retires_state( $plan ) ) && ! AB_MCP_Confirm_Token::passed( 'wp_site_push', $a, self::fingerprint( $plan ) ) ) {
 			return AB_MCP_Confirm_Token::mismatch();
 		}
 		return self::begin( $plan );
@@ -1644,7 +1665,7 @@ final class AB_MCP_Sync_Push {
 			// The person sees the preview (AB_MCP_Confirm_Token): its words in
 			// the language of the site (Codex round 2 of branch 13, B1).
 			'environment'        => $plan['environment'] ? _x( 'compared', 'the environment of the report, in the preview of a takeover', 'alphabridge-mcp' ) : __( 'not compared: the report was made without the packages of the environment; the run writes objects only, which this does not hold back', 'alphabridge-mcp' ),
-			'effect'             => __( 'Makes a run that writes these objects of the staging site onto this site, one per call (action=next; steps of language, font and upload files several in one call), each under the lock of AlphaBridge with a backup and a journal, read back against its target; a new object stays on the way back (a rest); the pairs take new bases. Nothing is deleted. The way back is wp_site_revert, pair by pair, byte for byte conditional. A change of another user or process on a way the lock does not refuse (wp_publish_post() by the cron, terms on the classic way, SQL) between the check and the write can be lost without the read back seeing it.', 'alphabridge-mcp' ),
+			'effect'             => __( 'Makes a run that writes these objects of the staging site onto this site, one per call (action=next; steps of language, font and upload files several in one call), each under the lock of AlphaBridge with a backup and a journal, read back against its target; a new object stays on the way back (a rest); the pairs take new bases. Nothing is deleted, except that an old size of an image the staging site no longer has and nothing on this site names goes into the backup of its step (retires; one still named stays, stays), and the way back puts it back. The way back is wp_site_revert, pair by pair, byte for byte conditional. A change of another user or process on a way the lock does not refuse (wp_publish_post() by the cron, terms on the classic way, SQL) between the check and the write can be lost without the read back seeing it.', 'alphabridge-mcp' ),
 		);
 		if ( isset( $plan['code'] ) ) {
 			// A run of the code (Z8b branch 5, Z42): per unit the operation,
@@ -1729,9 +1750,13 @@ final class AB_MCP_Sync_Push {
 					'as_draft'    => (bool) $item['as_draft'],
 					'choice'      => $item['choice'],
 				);
-				if ( ! empty( $item['replaces'] ) ) {
-					// The files of this site the replacer of media files replaces, their old versions backed up first (Z8b branch 9).
-					$shown['object']['replaces'] = $item['replaces'];
+				// The files of this site the replacer of media files replaces, their old
+				// versions backed up first (Z8b branch 9); the old sizes it moves into
+				// the backup and those that stay, named (Z8b limit 9).
+				foreach ( array( 'replaces', 'retires', 'stays' ) as $key ) {
+					if ( ! empty( $item[ $key ] ) ) {
+						$shown['object'][ $key ] = $item[ $key ];
+					}
 				}
 			}
 		}

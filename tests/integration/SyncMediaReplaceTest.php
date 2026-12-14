@@ -42,6 +42,7 @@ use AB_MCP_Sync_Run;
 use AB_MCP_Sync_Schema;
 use AB_MCP_Test_Seam;
 use AB_MCP_Update_Log;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/support/trait-sync-media-helpers.php';
@@ -880,13 +881,16 @@ final class SyncMediaReplaceTest extends TestCase {
 	 *         Liste eine Grösse, hat sie ihren Stand im Dateijournal; ersetzt
 	 *         eine andere Hand sie nach einem Abbruch vor files_seen durch ein
 	 *         gültiges Bild: nichts überschrieben, nichts zurück, ungeklärt,
-	 *         benannt, kein Paarstand zurück.
+	 *         benannt, kein Paarstand zurück. Seit Grenze 9 (F5, umgestellt) ist
+	 *         die Grösse, die keine Zeile nennt, im Journal planned für die
+	 *         Sicherung (retire), mit was, statt present; der Abbruch kommt vor
+	 *         ihr, der Rückweg hält den Satz wie vorher.
 	 * Sonst: Der Rückweg meldete done und nennte die geänderte Datei wieder.
 	 */
 	public function testASizeOnlyTheOldListNamesThatAnotherHandReplacedSinceTheAbortKeepsEveryFile(): void {
 		list( $a, $run_id ) = self::aborted( array( '2026/10/logo-300x225.jpg', '2026/10/logo.jpg' ), array( 'replaced', 'replacing' ), array( 'thumbnail' ) );
 		$journal = self::journal( $run_id, self::step( $run_id ) );
-		self::assertSame( 'present', array_column( $journal['files'], 'state', 'path' )['2026/10/logo-150x150.jpg'] ?? null, (string) json_encode( $journal['files'] ) );
+		self::assertSame( 'planned', array_column( $journal['files'], 'state', 'path' )['2026/10/logo-150x150.jpg'] ?? null, (string) json_encode( $journal['files'] ) );
 		file_put_contents( self::uploads_root( 'a' ) . '/2026/10/logo-150x150.jpg', self::jpeg( 150, 150, array( 7, 7, 7 ) ) );
 		$files = self::uploads_of( 'a' );
 		$back  = self::reverted( self::back( $run_id ) );
@@ -979,6 +983,119 @@ final class SyncMediaReplaceTest extends TestCase {
 		$files['2026/10/logo-150x150.jpg'] = $old['2026/10/logo-150x150.jpg'];
 		self::assertSame( $files, self::uploads_of( 'a' ), 'The first file back, the second as the run wrote it, no temporary file left.' );
 		self::assertSame( 'unclear', self::pair_state( $a ) );
+	}
+
+	/* --------------------------- Z8b limit 9: the old sizes into the backup */
+
+	/**
+	 * The logo with its thumbnail (A) and its medium size (B); on staging the
+	 * medium size dropped from its meta, with $changed other bytes for the
+	 * thumbnail and a size of a new name (C): the attachment, the files of A
+	 * before, the arguments of the plan.
+	 */
+	private static function sizes_dropped( bool $changed ): array {
+		list( $a, $b ) = self::logo();
+		$old           = self::uploads_of( 'a' );
+		$meta          = wp_get_attachment_metadata( $a );
+		unset( $meta['sizes']['medium'] );
+		$steps = array();
+		if ( $changed ) {
+			self::bytes_b( array( '2026/10/logo-150x150.jpg' ) );
+			$meta['sizes']['neu'] = array(
+				'file'      => 'logo-neu-80x60.jpg',
+				'width'     => 80,
+				'height'    => 60,
+				'mime-type' => 'image/jpeg',
+			);
+			$steps[] = array( 'op' => 'put_file', 'path' => '2026/10/logo-neu-80x60.jpg', 'bytes' => base64_encode( self::jpeg( 80, 60, array( 9, 99, 9 ) ) ) );
+		}
+		$steps[] = array( 'op' => 'update_meta', 'post' => $b, 'key' => '_wp_attachment_metadata', 'value' => $meta );
+		self::b( $steps );
+		return array( $a, $old, self::planned( array( 'attachment:2026/10/logo.jpg' ) )['args'] );
+	}
+
+	/** The object of the one write step of a preview. */
+	private static function shown_object( array $args ): array {
+		$preview = self::gated( 'wp_site_push', $args );
+		self::assertIsArray( $preview, is_wp_error( $preview ) ? $preview->get_error_message() : '' );
+		$objects = array_values( array_filter( array_map( static fn( $s ) => $s['object'] ?? null, $preview['preview']['steps'] ?? array() ) ) );
+		self::assertCount( 1, $objects, (string) json_encode( $preview ) );
+		return $objects[0];
+	}
+
+	/**
+	 * Z8b limit 9 (plan §2 Nr. 9, $changed true; F5 «A gleich, nur B entfällt»,
+	 * false). Prüft: die Grösse B (medium), die die Liste hier nennt und die von
+	 * Staging nicht mehr, nennt keine Zeile: die Vorschau nennt sie in retires,
+	 * der Lauf legt sie in die Sicherung des Schritts (Kopie bytegleich, unter
+	 * uploads fort, Journal retired), A wird ersetzt bzw. bleibt; der Rückweg
+	 * legt B bytegleich zurück, wo ihr Platz leer ist.
+	 * Sonst: Alte Grössen blieben nach jedem Relaunch verwaist liegen, oder eine
+	 *         Grösse ginge ohne Sicherung und Rückweg.
+	 */
+	#[DataProvider( 'sizeDroppedCases' )]
+	public function testAnOldSizeNothingNamesGoesIntoTheBackupAndTheWayBackPutsItBack( bool $changed ): void {
+		list( , $old, $args ) = self::sizes_dropped( $changed );
+		$medium                = '2026/10/logo-300x225.jpg';
+		self::assertSame( array( $medium ), self::shown_object( $args )['retires'] ?? null, 'The preview names B in retires.' );
+		$run    = self::begun( $args );
+		$closed = self::finish( (int) $run['run_id'] );
+		self::assertSame( 'closed_done', $closed['state'], (string) json_encode( $closed ) );
+		$step    = self::step( (int) $run['run_id'] );
+		$journal = self::journal( (int) $run['run_id'], $step );
+		self::assertSame( 'retired', array_column( $journal['files'], 'state', 'path' )[ $medium ] ?? null, (string) json_encode( $journal['files'] ) );
+		self::assertArrayNotHasKey( $medium, self::uploads_of( 'a' ), 'B is gone from the uploads.' );
+		self::assertSame( $old[ $medium ], hash_file( 'sha256', self::kept( $journal, $medium ) ), 'B in the backup of the step, byte for byte.' );
+		self::assertSame( $changed ? 'replaced' : 'present', array_column( $journal['files'], 'state', 'path' )['2026/10/logo-150x150.jpg'] ?? null );
+		$back = self::reverted( self::back( (int) $run['run_id'] ) );
+		self::assertSame( 'done', $back['state'], self::said( $back ) );
+		self::assertSame( 'back', $back['files_back'][ $medium ] ?? null, (string) json_encode( $back['files_back'] ) );
+		self::assertSame( $old[ $medium ], self::uploads_of( 'a' )[ $medium ] ?? null, 'The way back puts B back, byte for byte.' );
+	}
+
+	public static function sizeDroppedCases(): array {
+		return array(
+			'A replaced, C new' => array( true ),
+			'A the same'        => array( false ),
+		);
+	}
+
+	/**
+	 * Z8b limit 9 (plan §2 Nr. 9; F5 «_elementor_data nennt B als
+	 * 2026\/10\/…»). Prüft: nennt ein Beitrag oder ein Meta-Wert die Grösse B
+	 * (auch als Pfad mit \/ in JSON), bleibt sie liegen: die Vorschau nennt sie
+	 * in stays, nicht in retires, und nach dem Lauf liegt sie bytegleich da.
+	 * Sonst: Live fehlte ein Bild, das ein Inhalt noch zeigt.
+	 */
+	#[DataProvider( 'namedCases' )]
+	public function testAnOldSizeAPostOrAMetaValueNamesStaysAndIsNamed( string $how ): void {
+		list( , $old, $args ) = self::sizes_dropped( true );
+		$medium                = '2026/10/logo-300x225.jpg';
+		$post                  = wp_insert_post(
+			array(
+				'post_title'   => 'Seite',
+				'post_status'  => 'publish',
+				'post_type'    => 'page',
+				'post_content' => 'content' === $how ? '<img src="/wp-content/uploads/' . $medium . '">' : '',
+			)
+		);
+		if ( 'elementor' === $how ) {
+			update_post_meta( $post, '_elementor_data', wp_slash( (string) wp_json_encode( array( array( 'url' => 'https://example.test/wp-content/uploads/' . $medium ) ) ) ) );
+			self::assertStringContainsString( '2026\/10\/logo-300x225.jpg', (string) get_post_meta( $post, '_elementor_data', true ) );
+		}
+		$object = self::shown_object( $args );
+		self::assertSame( array( $medium ), $object['stays'] ?? null, (string) json_encode( $object ) );
+		self::assertArrayNotHasKey( 'retires', $object );
+		$run = self::begun( $args );
+		self::assertSame( 'closed_done', self::finish( (int) $run['run_id'] )['state'] );
+		self::assertSame( $old[ $medium ], self::uploads_of( 'a' )[ $medium ] ?? null, 'B stays where it is.' );
+	}
+
+	public static function namedCases(): array {
+		return array(
+			'a post'           => array( 'content' ),
+			'_elementor_data' => array( 'elementor' ),
+		);
 	}
 
 	/* ------------------------------ GM-9-1: the page caches of the site */

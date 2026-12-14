@@ -623,6 +623,9 @@ final class SyncMediaTest extends TestCase {
 				)
 			);
 		}
+		// Since Z8b limit 9 (F5, switched): the old sizes of the edited images
+		// stay where they are only where a row names them; this case needs them.
+		self::names_every_file_of_a();
 		$planned = self::planned( array( 'attachment:2026/10/erstes.jpg', 'attachment:2026/10/zweites.jpg', 'attachment:2026/10/drittes.jpg', 'attachment:2026/10/viertes.jpg', 'attachment:2026/10/fuenftes.jpg', 'attachment:2026/10/sechstes.jpg', 'attachment:2026/09/herbst.jpg', 'attachment:2026/09/winter.jpg' ) );
 		$touch   = null;
 		add_action(
@@ -1339,6 +1342,9 @@ final class SyncMediaTest extends TestCase {
 			)
 		);
 		$neu     = self::upload_b( 'neu.jpg', 'image/jpeg', self::jpeg( 100, 100, array( 1, 1, 1 ) ) );
+		// Since Z8b limit 9 (F5, switched): the old sizes stay on disk only where
+		// a row names them; this case needs them there.
+		self::names_every_file_of_a();
 		$planned = self::planned( array( 'attachment:2026/10/bild.jpg', 'attachment:2026/10/neu.jpg' ) );
 		self::assertSame( 'take_over', self::entry( $planned['report']['all'], 'attachment:2026/10/bild.jpg' )['action'] );
 		$no_upload = static function ( $allcaps ) {

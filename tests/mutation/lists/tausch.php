@@ -473,7 +473,7 @@ return array(
 		'id'      => 'tausch/l13-begins-only-confirmed',
 		'clause'  => 'confirmed(): a plan that chose staging_wins begins only where the token passed its check against this very plan (limit 13, after Codex on F2)',
 		'file'    => $pu,
-		'search'  => "\t\tif ( ! empty( \$plan['code_chosen'] ) && ! AB_MCP_Confirm_Token::passed( 'wp_site_push', \$a, self::fingerprint( \$plan ) ) ) {",
+		'search'  => "\t\tif ( ( ! empty( \$plan['code_chosen'] ) || array() !== self::retires_state( \$plan ) ) && ! AB_MCP_Confirm_Token::passed( 'wp_site_push', \$a, self::fingerprint( \$plan ) ) ) {",
 		'replace' => "\t\tif ( false ) {",
 		'run'     => $it( 'SyncCodeWithoutEntranceTest', 'testAChoiceOfStagingWinsBeginsOnlyWithTheHashOfItsFilesTheTokenConfirmed' ),
 		'expect'  => '/testAChoiceOfStagingWinsBeginsOnlyWithTheHashOfItsFilesTheTokenConfirmed/',
