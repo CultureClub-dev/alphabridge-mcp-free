@@ -176,7 +176,117 @@ final class AB_MCP_Sync_Attachment_Writer {
 				$item['weak_parent'] = (string) (int) $ref['id'];
 			}
 		}
+		// The old sizes the new list no longer names (Z8b limit 9), searched
+		// for the whole plan by retires_checked().
+		$old = 'update' === $item['op'] && null !== $listed ? AB_MCP_Sync_Media::old_sizes( (int) $item['live_ref'], $item['files'] ) : array();
+		if ( array() !== $old ) {
+			$item['old_sizes'] = $old;
+		}
 		return $item;
+	}
+
+	/**
+	 * The old sizes of the attachments of a plan that go into the backup of
+	 * their step (Z8b limit 9; rule of the seam, D4, asked by
+	 * AB_MCP_Sync_Push::media_locks() for the whole plan): of the old sizes
+	 * plan_item() found, those whose file name no row of this site holds
+	 * (AB_MCP_Sync_Media::named_in_rows(), one search for all of them, fail
+	 * closed) and no line of an object the plan writes either (incoming(),
+	 * AB_MCP_Sync_Media::named_in_texts(); Codex on F5, 1: a post the run
+	 * writes after the attachment), and that lie here as a plain file go
+	 * into retires, the bytes
+	 * of each booked once (its copy in the backup); a named one stays where
+	 * it is, named in stays. The preview shows both, the token binds
+	 * retires (AB_MCP_Sync_Push::fingerprint()).
+	 *
+	 * @param array[] $items The items of the plan by entry number.
+	 * @param array   $lines The objects of the staging site (AB_MCP_Sync_Push::lines_of()).
+	 * @return array[] The items.
+	 */
+	public static function retires_checked( array $items, array $lines = array() ) {
+		$paths = array();
+		$ids   = array();
+		foreach ( $items as $item ) {
+			if ( isset( $item['old_sizes'] ) ) {
+				$paths = array_merge( $paths, $item['old_sizes'] );
+				$ids[] = (int) $item['live_ref'];
+			}
+		}
+		$named = array() === $paths ? array() : AB_MCP_Sync_Media::named_in_rows( $paths, $ids, AB_MCP_Sync_Media::ROWS_SECONDS );
+		$texts = null === $named || array() === $paths ? array() : self::incoming( $items, $lines );
+		$also  = null === $texts ? null : AB_MCP_Sync_Media::named_in_texts( $paths, $texts, AB_MCP_Sync_Media::ROWS_SECONDS );
+		$named = null === $named || null === $also ? null : array_merge( $named, $also );
+		foreach ( $items as $n => $item ) {
+			foreach ( $item['old_sizes'] ?? array() as $path ) {
+				// A file not there (or no plain file) neither goes nor is named.
+				$here = null === $named || in_array( $path, $named, true ) ? 'named' : self::bytes_here( $path );
+				if ( 'named' === $here ) {
+					$items[ $n ]['stays'][] = $path;
+				} elseif ( null !== $here ) {
+					$items[ $n ]['retires'][] = $path;
+					$items[ $n ]['size']     += $here['size'];
+				}
+			}
+			unset( $items[ $n ]['old_sizes'] );
+		}
+		return $items;
+	}
+
+	/**
+	 * The lines of the objects a plan writes, each as one text (retires_checked();
+	 * Codex on F5, 1): what the staging site sent of each, its content, its
+	 * meta, its option; null where one is not there (fail closed).
+	 *
+	 * @param array[] $items The items of the plan.
+	 * @param array   $lines The objects of the staging site.
+	 * @return string[]|null
+	 */
+	private static function incoming( array $items, array $lines ) {
+		$texts = array();
+		foreach ( $items as $item ) {
+			// A step remove writes nothing of the staging site and has no line
+			// (a font removed on staging; Codex at the end of the Free bundle).
+			if ( 'remove' === ( $item['op'] ?? '' ) ) {
+				continue;
+			}
+			$line = AB_MCP_Sync_Engine::line_of( $item, $lines );
+			if ( is_wp_error( $line ) ) {
+				return null;
+			}
+			$texts[] = serialize( $line ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- a text to search, never stored.
+		}
+		return $texts;
+	}
+
+	/**
+	 * The first file of the list of the attachment that the run would lay or
+	 * write over (one this site does not hold the same at its path, by size
+	 * and SHA-256, read as plan_item() reads it) in a folder of the uploads
+	 * a file of the server guards on the staging site and not here
+	 * (AB_MCP_Sync_Env::guards_path(), the folders of the report), or null:
+	 * its file, its sizes, its backups and its companions, wherever they lie
+	 * (Z8b, the media path after limit 12, Steuerung 14.12. 11:15 (a)); a
+	 * change of its rows only, every file there already, never (c1). Rule of
+	 * the seam (D4), asked by AB_MCP_Sync_Push::media_locks(), which locks it.
+	 * A path in the byte form of the canon (~b) is read as files_of() lays it
+	 * (AB_MCP_Sync_Post_Writer::bytes(); Nachtrag am Bündelende (2)).
+	 *
+	 * @param array         $line    Its line of the package of objects (form).
+	 * @param string[]|null $guarded The folders of the report (null: not known).
+	 * @return string|null The path.
+	 */
+	public static function guarded_write( array $line, $guarded ) {
+		foreach ( isset( $line['form']['files'] ) && is_array( $line['form']['files'] ) ? $line['form']['files'] : array() as $file ) {
+			$path = is_array( $file ) && isset( $file['path'] ) ? AB_MCP_Sync_Post_Writer::bytes( $file['path'] ) : '';
+			if ( '' === $path || ! AB_MCP_Sync_Env::guards_path( $path, $guarded ) ) {
+				continue;
+			}
+			$here = self::bytes_here( $path );
+			if ( null === $here || ! isset( $file['sha256'], $file['size'] ) || ! hash_equals( (string) $file['sha256'], $here['sha256'] ) || (int) $file['size'] !== $here['size'] ) {
+				return $path;
+			}
+		}
+		return null;
 	}
 
 	/**
@@ -528,18 +638,21 @@ final class AB_MCP_Sync_Attachment_Writer {
 	 * canonical form (target_of(); Z8b branch 9): lay_files() reads the
 	 * files to replace as live_hash() reads them, against this hash. And the
 	 * paths the confirmed plan names in replaces (plan_item()), the only
-	 * files state_here() lets be replaced.
+	 * files state_here() lets be replaced, and in retires
+	 * (retires_checked()), the only old sizes the step moves into its
+	 * backup (Z8b limit 9).
 	 *
 	 * @param bool  $create Whether the step makes the attachment.
 	 * @param array $item   The item of the plan.
 	 * @param array $ctx    The context of the plan.
-	 * @return array{live_hash:string|null,source:array,replaces:string[]}
+	 * @return array{live_hash:string|null,source:array,replaces:string[],retires:string[]}
 	 */
 	private static function live_of_plan( $create, array $item, array $ctx ) {
 		return array(
 			'live_hash' => ! $create && isset( $item['live_hash'] ) ? (string) $item['live_hash'] : null,
 			'source'    => isset( $ctx['source'] ) && is_array( $ctx['source'] ) ? $ctx['source'] : array(),
 			'replaces'  => ! $create && isset( $item['replaces'] ) && is_array( $item['replaces'] ) ? array_map( 'strval', $item['replaces'] ) : array(),
+			'retires'   => ! $create && isset( $item['retires'] ) && is_array( $item['retires'] ) ? array_map( 'strval', $item['retires'] ) : array(),
 		);
 	}
 
@@ -944,7 +1057,7 @@ final class AB_MCP_Sync_Attachment_Writer {
 			foreach ( $here as $path ) {
 				$watch[ (string) $path ] = true;
 			}
-			$journal['files'] = array_merge( $journal['files'], self::old_only( $plan['files'], $here ) );
+			$journal['files'] = array_merge( $journal['files'], self::old_only( $plan, $here ) );
 		}
 		$watch = array_map( 'strval', array_keys( $watch ) );
 		sort( $watch, SORT_STRING );
@@ -991,6 +1104,8 @@ final class AB_MCP_Sync_Attachment_Writer {
 					return self::not_laid( $journal, $one['why'] );
 				}
 			}
+			// The old sizes go into the backup only once every part of the
+			// attachment is written (retire_after(); Z8b limit 9, Codex on F5, 2).
 			// The files as they lie now, the first reading the calls of the
 			// step are compared against (files_state()).
 			$journal['files_seen'] = self::files_state( $journal );
@@ -1518,31 +1633,53 @@ final class AB_MCP_Sync_Attachment_Writer {
 			if ( 'replace' !== $file['state'] ) {
 				continue;
 			}
-			if ( null === $listed ) {
-				$read   = null === $live_id ? null : self::live_read( (int) $live_id, is_array( $prepared['source'] ?? null ) ? $prepared['source'] : array() );
-				$listed = array();
-				if ( is_array( $read ) && ! empty( $read['complete'] ) && isset( $read['hash'], $prepared['live_hash'] ) && hash_equals( (string) $prepared['live_hash'], (string) $read['hash'] ) ) {
-					foreach ( isset( $read['form']['files'] ) && is_array( $read['form']['files'] ) ? $read['form']['files'] : array() as $one ) {
-						$listed[ (string) $one['path'] ] = array(
-							'sha256' => (string) $one['sha256'],
-							'size'   => (int) $one['size'],
-						);
-					}
-				}
-			}
+			$listed = $listed ?? self::listed_now( $prepared, $live_id );
 			if ( ! isset( $listed[ $file['path'] ] ) || hash_equals( (string) $file['sha256'], $listed[ $file['path'] ]['sha256'] ) ) {
 				return new WP_Error( 'ab_mcp_sync_media_changed', self::changed_since( $live_id, $file['path'] ) );
 			}
 			$plan['files'][ $i ]['was'] = $listed[ $file['path'] ];
 		}
+		// The old sizes the confirmed plan names in retires (Z8b limit 9),
+		// each with was from the same reading; one it does not hold stays.
+		$plan['retire'] = array();
+		foreach ( isset( $prepared['retires'] ) && is_array( $prepared['retires'] ) ? $prepared['retires'] : array() as $path ) {
+			$listed = $listed ?? self::listed_now( $prepared, $live_id );
+			if ( isset( $listed[ $path ] ) ) {
+				$plan['retire'][ (string) $path ] = $listed[ $path ];
+			}
+		}
 		return $plan;
+	}
+
+	/**
+	 * The files of the attachment here by path, each with its SHA-256 and
+	 * size, from a reading as live_hash() reads it, whole and with the hash
+	 * of the plan (with_was()); none where it is not.
+	 *
+	 * @param array    $prepared target_of().
+	 * @param int|null $live_id  The attachment here.
+	 * @return array<string,array{sha256:string,size:int}>
+	 */
+	private static function listed_now( array $prepared, $live_id ) {
+		$read   = null === $live_id ? null : self::live_read( (int) $live_id, is_array( $prepared['source'] ?? null ) ? $prepared['source'] : array() );
+		$listed = array();
+		if ( is_array( $read ) && ! empty( $read['complete'] ) && isset( $read['hash'], $prepared['live_hash'] ) && hash_equals( (string) $prepared['live_hash'], (string) $read['hash'] ) ) {
+			foreach ( isset( $read['form']['files'] ) && is_array( $read['form']['files'] ) ? $read['form']['files'] : array() as $one ) {
+				$listed[ (string) $one['path'] ] = array(
+					'sha256' => (string) $one['sha256'],
+					'size'   => (int) $one['size'],
+				);
+			}
+		}
+		return $listed;
 	}
 
 	/**
 	 * The files to replace before the first file of the step (lay_files();
 	 * Z8b branch 9): the entrance asked for the set (plan), then every old
 	 * file backed up through it (backup, kept()), its references saved in
-	 * the journal. A step that replaces no file asks nothing.
+	 * the journal. A step that replaces no file and moves no old size into
+	 * its backup (retire, Z8b limit 9) asks nothing.
 	 *
 	 * @param int      $run_id   Run.
 	 * @param int      $seq      Step.
@@ -1554,7 +1691,7 @@ final class AB_MCP_Sync_Attachment_Writer {
 	 * @return array{ok:bool,journal:array,why:string}
 	 */
 	private static function kept_saved( $run_id, $seq, array $journal, array $plan, array $prepared, $live_id, callable $save ) {
-		if ( ! in_array( 'replace', array_column( $plan['files'], 'state' ), true ) ) {
+		if ( ! in_array( 'replace', array_column( $plan['files'], 'state' ), true ) && array() === $plan['retire'] ) {
 			return self::one_failed( $journal, '', true );
 		}
 		$kept = self::kept( $run_id, $seq, $journal, $plan, $prepared, $live_id );
@@ -1714,6 +1851,10 @@ final class AB_MCP_Sync_Attachment_Writer {
 		if ( true === $answer || is_wp_error( $answer ) || ( 'backup' === $at && is_array( $answer ) && isset( $answer['where'], $answer['files'] ) && is_string( $answer['where'] ) && is_array( $answer['files'] ) ) ) {
 			return $answer;
 		}
+		if ( 'retire' === $at && is_array( $answer ) && array() === array_filter( $answer, static fn( $one ) => true !== $one && ! is_wp_error( $one ) ) ) {
+			// The old sizes (Z8b limit 9): by path, true or why it stays.
+			return $answer;
+		}
 		return new WP_Error( 'ab_mcp_sync_media_entrance', __( 'Not written (media:no_entrance): the replacer of media files gave an answer this version of AlphaBridge does not read, so nothing of the attachment was replaced or put back. Check that AlphaBridge MCP is up to date in wp-admin (Plugins), update it where it is not, then plan again.', 'alphabridge-mcp' ) );
 	}
 
@@ -1759,45 +1900,151 @@ final class AB_MCP_Sync_Attachment_Writer {
 	 * the entrance gets it on the way back with its bytes as was
 	 * (back_files()) and holds the set where another hand changed it since,
 	 * also after an abort before files_seen (Codex round over branch 9).
-	 * None for a step that replaces no file, or a path that does not read.
+	 * An old size the confirmed plan names in retires (with_was(); Z8b
+	 * limit 9) is planned instead, with was and retire, for retire_saved().
+	 * None for a step that replaces no file and retires none, or a path
+	 * that does not read.
 	 *
-	 * @param array[]  $files The files of the plan (files_plan()).
-	 * @param string[] $here  The file list of the attachment here.
+	 * @param array    $plan files_plan() with was and retire (with_was()).
+	 * @param string[] $here The file list of the attachment here.
 	 * @return array[] Entries of the journal.
 	 */
-	private static function old_only( array $files, array $here ) {
-		$out = array();
-		if ( ! in_array( 'replace', array_column( $files, 'state' ), true ) ) {
+	private static function old_only( array $plan, array $here ) {
+		$out    = array();
+		$retire = $plan['retire'];
+		if ( ! in_array( 'replace', array_column( $plan['files'], 'state' ), true ) && array() === $retire ) {
 			return $out;
 		}
-		foreach ( array_diff( array_map( 'strval', $here ), array_map( 'strval', array_column( $files, 'path' ) ) ) as $path ) {
-			$bytes = self::bytes_here( $path );
+		foreach ( array_diff( array_map( 'strval', $here ), array_map( 'strval', array_column( $plan['files'], 'path' ) ) ) as $path ) {
+			$bytes = $retire[ $path ] ?? self::bytes_here( $path );
 			if ( null !== $bytes ) {
 				$out[] = array(
 					'path'   => $path,
 					'sha256' => $bytes['sha256'],
 					'size'   => $bytes['size'],
-					'state'  => 'present',
+					'state'  => isset( $retire[ $path ] ) ? 'planned' : 'present',
 					'own'    => false,
-				);
+				) + ( isset( $retire[ $path ] ) ? array(
+					'was'    => $bytes,
+					'retire' => true,
+				) : array() );
 			}
 		}
 		return $out;
 	}
 
 	/**
+	 * The old sizes of a step into its backup once every part of the
+	 * attachment is written as its target (AB_MCP_Sync_Engine::boundary(),
+	 * before the step is done; Z8b limit 9, Codex on F5, 2: where its row or
+	 * its meta is not written, the attachment still names them, so each
+	 * stays where it is, planned): retire_saved(), then the files as they
+	 * lie now, the reading the way back compares against (files_seen),
+	 * saved. Nothing for a step that retires none, or where the uploads do
+	 * not resolve.
+	 *
+	 * @param int      $run_id  Run.
+	 * @param int      $seq     Step.
+	 * @param array    $journal Journal.
+	 * @param int|null $live_id The attachment here.
+	 * @return array{journal:array,why:string} The journal; why not every old size went as asked, '' for none.
+	 */
+	public static function retire_after( $run_id, $seq, array $journal, $live_id ) {
+		$uploads = AB_MCP_Sync_Media::uploads();
+		$root    = '' === $uploads['problem'] ? realpath( (string) $uploads['dir'] ) : false;
+		if ( false === $root || array() === array_filter( isset( $journal['files'] ) && is_array( $journal['files'] ) ? $journal['files'] : array(), static fn( $file ) => ! empty( $file['retire'] ) ) ) {
+			return array(
+				'journal' => $journal,
+				'why'     => '',
+			);
+		}
+		$save                  = static fn( array $journal ) => AB_MCP_Sync_Run::update_step( (int) $run_id, (int) $seq, array( 'parts' => $journal ), 'begun' );
+		$retired               = self::retire_saved( $run_id, $seq, $journal, $root, $live_id, $save );
+		$journal               = $retired['journal'];
+		$journal['files_seen'] = self::files_state( $journal );
+		$save( $journal );
+		return array(
+			'journal' => $journal,
+			'why'     => (string) $retired['why'],
+		);
+	}
+
+	/**
+	 * The old sizes of a step moved into its backup (retire_after(), every
+	 * part written, each only with its copy in the backup confirmed by
+	 * kept_saved(), else it stays planned; Z8b limit
+	 * 9): the journal saved with each retiring, the entrance (retire), then
+	 * each retired, or where the entrance leaves it (named since the plan,
+	 * changed, the rights) stays with why; an answer it does not read
+	 * leaves them retiring (unclear).
+	 *
+	 * @param int      $run_id  Run.
+	 * @param int      $seq     Step.
+	 * @param array    $journal Journal.
+	 * @param string   $root    The resolved uploads.
+	 * @param int|null $live_id The attachment here.
+	 * @param callable $save    The save of the journal.
+	 * @return array{ok:bool,journal:array,why:string}
+	 */
+	private static function retire_saved( $run_id, $seq, array $journal, $root, $live_id, callable $save ) {
+		// Only an old size whose copy the backup confirmed (kept, kept()).
+		$at = array_keys( array_filter( $journal['files'], static fn( $file ) => ! empty( $file['retire'] ) && 'planned' === $file['state'] && isset( $file['kept'] ) ) );
+		if ( array() === $at ) {
+			return self::one_failed( $journal, '', true );
+		}
+		$planned = $journal;
+		foreach ( $at as $k ) {
+			$journal['files'][ $k ]['state'] = 'retiring';
+		}
+		if ( true !== $save( $journal ) ) {
+			return self::one_failed( $planned, __( 'The journal of the step could not be saved before its old sizes, so none of them was removed: each stays where it is, and its copy in the backup of the run is only a copy. Check that the database of this site accepts writes; where nothing on this site shows an old size any more, remove it by hand (SFTP).', 'alphabridge-mcp' ) );
+		}
+		$out = self::enter(
+			'retire',
+			array(
+				'run_id'  => (int) $run_id,
+				'seq'     => (int) $seq,
+				'live_id' => (int) $live_id,
+				'root'    => (string) $root,
+				'files'   => array_values( array_intersect_key( $journal['files'], array_flip( $at ) ) ),
+				'may'     => static fn() => current_user_can( 'edit_post', (int) $live_id ) && current_user_can( 'upload_files' ),
+			)
+		);
+		$why = is_wp_error( $out ) ? $out->get_error_message() : '';
+		foreach ( is_array( $out ) ? $at : array() as $k ) {
+			$one  = $out[ (string) $journal['files'][ $k ]['path'] ] ?? null;
+			$data = is_wp_error( $one ) ? $one->get_error_data() : null;
+			if ( true === $one ) {
+				$journal['files'][ $k ]['state'] = 'retired';
+			} elseif ( is_array( $data ) && false === ( $data['written'] ?? null ) ) {
+				$journal['files'][ $k ]['state'] = 'stays';
+				$journal['files'][ $k ]['note']  = $one->get_error_message();
+			} else {
+				$why = '' === $why && is_wp_error( $one ) ? $one->get_error_message() : $why;
+			}
+		}
+		if ( true !== $save( $journal ) && '' === $why ) {
+			/* translators: %s: the path of a file under the uploads. */
+			$why = sprintf( __( 'The journal of the step could not be saved after the file %s, so no further file was laid or replaced.', 'alphabridge-mcp' ), (string) $journal['files'][ $at[0] ]['path'] );
+		}
+		return self::one_failed( $journal, $why, '' === $why );
+	}
+
+	/**
 	 * The files of a journal the step replaced or was replacing (replaced,
-	 * replacing): the trigger of the way back through the entrance
-	 * (files_back()) and of the word of the engine on a step
+	 * replacing), or moved into its backup or was moving (retired,
+	 * retiring; Z8b limit 9): the trigger of the way back through the
+	 * entrance (files_back()) and of the word of the engine on a step
 	 * that deviated (replaced_note()); never a part, never files_seen.
 	 *
-	 * @param array $journal Journal.
+	 * @param array    $journal Journal.
+	 * @param string[] $states  The states asked.
 	 * @return array[]
 	 */
-	public static function replaced( array $journal ) {
+	public static function replaced( array $journal, array $states = array( 'replacing', 'replaced', 'retiring', 'retired' ) ) {
 		$out = array();
 		foreach ( isset( $journal['files'] ) && is_array( $journal['files'] ) ? $journal['files'] : array() as $file ) {
-			if ( is_array( $file ) && in_array( (string) ( $file['state'] ?? '' ), array( 'replacing', 'replaced' ), true ) ) {
+			if ( is_array( $file ) && in_array( (string) ( $file['state'] ?? '' ), $states, true ) ) {
 				$out[] = $file;
 			}
 		}
@@ -1825,12 +2072,15 @@ final class AB_MCP_Sync_Attachment_Writer {
 	 * @return string|null
 	 */
 	public static function replaced_note( array $journal ) {
-		$n = count( self::replaced( $journal ) );
+		$n   = count( self::replaced( $journal, array( 'replacing', 'replaced' ) ) );
+		$m   = count( self::replaced( $journal, array( 'retiring', 'retired' ) ) );
+		/* translators: 1: number of files, 2: the place of the backup (a folder of the protected store). */
+		$old = 0 === $m ? '' : ' ' . sprintf( _n( 'The step moved %1$d old size of the attachment, which nothing on this site named, out of its place, or was moving it (retired or retiring in its journal); its copy is in the backup of the run (%2$s). The way back of the run (wp_site_revert) puts it back where its place is empty; where it does not, put the copy back by hand from the backup where it is wanted.', 'The step moved %1$d old sizes of the attachment, which nothing on this site named, out of their places, or was moving them (retired or retiring in its journal); their copies are in the backup of the run (%2$s). The way back of the run (wp_site_revert) puts each back where its place is empty; where it does not, put the copies back by hand from the backup where they are wanted.', $m, 'alphabridge-mcp' ), $m, self::kept_where( $journal ) );
 		if ( 0 === $n ) {
-			return null;
+			return '' === $old ? null : trim( $old );
 		}
 		/* translators: 1: number of files, 2: the place of the backup (a folder of the protected store). */
-		return sprintf( _n( 'The step replaced %1$d file of the attachment, or was replacing it (replaced or replacing in its journal; never the run\'s own): its old version is in the backup of the run (%2$s). Check the attachment in the media library; put the old version back by hand from the backup where it is wanted, or through the way back of the run (wp_site_revert) where it takes it.', 'The step replaced %1$d files of the attachment, or was replacing them (replaced or replacing in its journal; never the run\'s own): their old versions are in the backup of the run (%2$s). Check the attachment in the media library; put the old versions back by hand from the backup where they are wanted, or through the way back of the run (wp_site_revert) where it takes them.', $n, 'alphabridge-mcp' ), $n, self::kept_where( $journal ) );
+		return sprintf( _n( 'The step replaced %1$d file of the attachment, or was replacing it (replaced or replacing in its journal; never the run\'s own): its old version is in the backup of the run (%2$s). Check the attachment in the media library; put the old version back by hand from the backup where it is wanted, or through the way back of the run (wp_site_revert) where it takes it.', 'The step replaced %1$d files of the attachment, or was replacing them (replaced or replacing in its journal; never the run\'s own): their old versions are in the backup of the run (%2$s). Check the attachment in the media library; put the old versions back by hand from the backup where they are wanted, or through the way back of the run (wp_site_revert) where it takes them.', $n, 'alphabridge-mcp' ), $n, self::kept_where( $journal ) ) . $old;
 	}
 
 	/**
@@ -1867,7 +2117,7 @@ final class AB_MCP_Sync_Attachment_Writer {
 		}
 		foreach ( self::together() as $members ) {
 			foreach ( $members as $member ) {
-				$may = self::restore_right( (string) $member, $live_id, $backup, is_array( $seen ) ? $seen : array() );
+				$may = self::restore_right( (string) $member, $live_id, $backup, is_array( $seen ) ? $seen : array(), $journal );
 				if ( true !== $may ) {
 					return sprintf( $text, (string) $may, $where );
 				}
@@ -2000,15 +2250,19 @@ final class AB_MCP_Sync_Attachment_Writer {
 	 * for a post (AB_MCP_Sync_Post_Writer::restore_right()); an own key with
 	 * edit_post, one that names files with upload_files as well, and the file
 	 * the backed-up _wp_attached_file names of a type this account may upload
-	 * by its content, there on this site (nothing is laid on the way back).
+	 * by its content, there on this site (nothing is laid on the way back
+	 * but the old sizes the step moved into its backup, which the entrance
+	 * puts back before the parts: with the journal of the step, asked before
+	 * the files go back, such a path may be empty; Z8b limit 9).
 	 *
 	 * @param string $part    Part.
 	 * @param int    $live_id Attachment.
 	 * @param array  $backup  current() of the backup.
 	 * @param array  $now     current() as read right before the part's turn.
+	 * @param array  $journal The journal of the step, before the files go back; none after.
 	 * @return true|string
 	 */
-	public static function restore_right( $part, $live_id, array $backup, array $now ) {
+	public static function restore_right( $part, $live_id, array $backup, array $now, array $journal = array() ) {
 		$part = (string) $part;
 		$key  = 0 === strpos( $part, 'meta:' ) ? substr( $part, 5 ) : null;
 		if ( null === $key || ! in_array( $key, self::OWN_META, true ) ) {
@@ -2024,7 +2278,7 @@ final class AB_MCP_Sync_Attachment_Writer {
 			return sprintf( __( 'This account may not change the files of the attachment %1$d (upload_files, for the part %2$s).', 'alphabridge-mcp' ), $id, $part );
 		}
 		if ( in_array( $key, self::FILE_META, true ) ) {
-			$why = self::restore_files( $id, $backup );
+			$why = self::restore_files( $id, $backup, array_column( self::replaced( $journal, array( 'retiring', 'retired' ) ), 'path' ) );
 			if ( null !== $why ) {
 				return $why;
 			}
@@ -2045,11 +2299,12 @@ final class AB_MCP_Sync_Attachment_Writer {
 	 * nothing is laid on the way back), the main file of the type the
 	 * attachment says.
 	 *
-	 * @param int   $live_id Attachment.
-	 * @param array $backup  current() of the backup.
+	 * @param int      $live_id Attachment.
+	 * @param array    $backup  current() of the backup.
+	 * @param string[] $back    The old sizes the step moved into its backup, which the entrance puts back first: empty at their paths, asked for no content (Z8b limit 9).
 	 * @return string|null Why not, as a whole sentence; null where they may.
 	 */
-	private static function restore_files( $live_id, array $backup ) {
+	private static function restore_files( $live_id, array $backup, array $back = array() ) {
 		$raw = array();
 		foreach ( self::FILE_META as $one ) {
 			$values      = AB_MCP_Sync_Post_Writer::meta_values( $backup, $one );
@@ -2084,6 +2339,10 @@ final class AB_MCP_Sync_Attachment_Writer {
 		$paths = array();
 		foreach ( $list['files'] as $entry ) {
 			$file = (string) $entry['path'];
+			if ( in_array( $file, $back, true ) && 'absent' === AB_MCP_Sync_Media::target_state( $root, $file ) ) {
+				$paths[] = $file;
+				continue;
+			}
 			if ( 'file' !== AB_MCP_Sync_Media::target_state( $root, $file ) ) {
 				/* translators: %s: the path of a file under the uploads. */
 				return sprintf( __( 'The file %s cannot be named again: it is not a plain file under the uploads of this site any more.', 'alphabridge-mcp' ), $file );

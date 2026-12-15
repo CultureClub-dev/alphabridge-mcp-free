@@ -397,6 +397,10 @@ return array(
 			'why'  => 'Only relative paths under the uploads, without links on the way, to regular files.',
 			'plan' => 'Entscheid 26 (Pfade)',
 		),
+		'attachment:guarded_folder'    => array(
+			'why'  => 'The files of an attachment are never laid in a folder a file of the server guards on the staging site and not here: they would lie open.',
+			'plan' => 'Z8b Grenze 12, Medienweg (Steuerung 14.12. 10:03)',
+		),
 		'option:off_schema'            => array(
 			'why'  => 'A core option whose value breaks its rule (sanitize_option() writes another) is not written as it is.',
 			'core' => array( array( 'wp-includes/formatting.php', 4923, 'function sanitize_option( $option, $value ) {' ) ),

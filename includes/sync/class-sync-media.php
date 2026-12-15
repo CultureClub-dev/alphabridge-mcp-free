@@ -58,12 +58,47 @@ final class AB_MCP_Sync_Media {
 	/** Candidates named_by() reads a page at a time. */
 	const NAMED_PAGE = 200;
 
+	/** The seconds the search of the names of old sizes in the rows of this site takes at most (named_in_rows(), Z8b limit 9). */
+	const ROWS_SECONDS = 5;
+
+	/** The names one search in the rows takes at most; with more, every name counts as named (named_in_rows()). */
+	const ROWS_NAMES = 2000;
+
+	/**
+	 * The names one query of named_in_rows() asks at most: the time is read
+	 * before each, so that the search ends near its limit also where the
+	 * database does not end a query at the hint of its time (MariaDB;
+	 * Prüfstelle 2 at the end of the Free bundle, 1).
+	 */
+	const ROWS_PART = 20;
+
+	/** The clock of named_in_rows(); a callable returning seconds, null for microtime(). Set by tests only. */
+	public static $clock = null;
+
 	/**
 	 * The hooks through which code changes the basedir of wp_upload_dir():
 	 * its filter, and the filters get_option() and wp_load_alloptions() run
 	 * on the option upload_path (wp-includes/option.php).
 	 */
 	const UPLOAD_HOOKS = array( 'upload_dir', 'pre_option_upload_path', 'pre_option', 'default_option_upload_path', 'option_upload_path', 'pre_wp_load_alloptions', 'pre_cache_alloptions', 'alloptions' );
+
+	/**
+	 * The field guards of a package of the inventory (guards_field(); Z8b,
+	 * the media path after limit 12, Steuerung 14.12. 11:15 (c2)): files of
+	 * the server at most, bytes of the path of a folder at most, folders
+	 * walked at most and seconds of the walk at most. Past one, the field is
+	 * left out, and the production site locks as without it.
+	 */
+	const MAX_GUARDS = 500;
+
+	/** Bytes of the path of a folder in the field guards at most. */
+	const MAX_GUARD_PATH = 255;
+
+	/** Folders of the uploads guards_field() walks at most. */
+	const GUARD_WALK = 20000;
+
+	/** Seconds guards_field() walks at most. */
+	const GUARD_SECONDS = 5;
 
 	/**
 	 * The uploads folder of this site as wp_upload_dir() gives its basedir,
@@ -746,6 +781,235 @@ final class AB_MCP_Sync_Media {
 	 * @return string[]|null Null where a row cannot be read or the list not whole.
 	 */
 	public static function paths_of( $id ) {
+		$list = self::list_here( $id );
+		return null === $list ? null : array_column( $list['files'], 'path' );
+	}
+
+	/**
+	 * The old sizes of an attachment of this site that a new list of its
+	 * files no longer names (Z8b limit 9): the files of its list here whose
+	 * every role is a size of its meta (size:*), never its file, its thumb,
+	 * a companion (original_image) or a backup (backup:*), and whose path
+	 * the new list does not name, the letters A to Z in any case (fold()).
+	 * None where the list here does not read whole.
+	 *
+	 * @param int      $id  Attachment.
+	 * @param string[] $new The paths of the new list.
+	 * @return string[] Paths relative to the uploads.
+	 */
+	public static function old_sizes( $id, array $new ) {
+		$list = self::list_here( $id );
+		$new  = array_flip( array_map( array( self::class, 'fold' ), array_map( 'strval', $new ) ) );
+		$out  = array();
+		foreach ( null === $list ? array() : $list['files'] as $entry ) {
+			$sizes = preg_grep( '/^size:/', $entry['roles'] );
+			if ( array() !== $sizes && count( $sizes ) === count( $entry['roles'] ) && ! isset( $new[ self::fold( $entry['path'] ) ] ) ) {
+				$out[] = (string) $entry['path'];
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * The paths whose file name a row of this site holds (Z8b limit 9): the
+	 * posts (content, excerpt, filtered content, title and guid; Codex on
+	 * F5, 6), the meta of posts (except
+	 * the keys of the file list of the attachments $except, which name
+	 * their own sizes), and every other column of text of every table of
+	 * this site (text_columns(); the Steuerung on free#179), one query per table for every name
+	 * at once, the name being the last segment of its path, as the
+	 * prefilter of named_by() takes it (so also in a path written with \/,
+	 * in a URL or in JSON), in the collation of the table. A name of other
+	 * bytes than A to Z, 0 to 9, dot, dash and underscore (it may be stored
+	 * escaped) counts as named; every path does where more names are asked
+	 * than ROWS_NAMES or a query fails (fail closed: null). The names go in
+	 * parts of ROWS_PART, the time read before and after each query: where
+	 * the search takes longer than $seconds, the names of the part it is in
+	 * and of every part after it count as named, so they stay (Prüfstelle 2
+	 * at the end of the Free bundle, 1: MariaDB reads the hint of the time
+	 * as a comment).
+	 *
+	 * @param string[] $paths   Paths relative to the uploads.
+	 * @param int[]    $except  The attachments whose file list is not searched.
+	 * @param int      $seconds The time the search takes at most.
+	 * @return string[]|null The paths named, each once; null for every one.
+	 */
+	public static function named_in_rows( array $paths, array $except, $seconds ) {
+		global $wpdb;
+		list( $names, $found ) = self::names_of( $paths );
+		if ( count( $names ) > self::ROWS_NAMES || ! is_object( $wpdb ) ) {
+			return null;
+		}
+		$until = self::now() + (float) $seconds;
+		$keys  = "'" . implode( "', '", self::META_KEYS ) . "'";
+		$own   = implode( ', ', array_map( 'intval', array_merge( array( 0 ), $except ) ) );
+		// Every table of this site, every column of text: a list of the tables
+		// that name images is never whole (sliders, forms and builders keep
+		// their own; the Steuerung on free#179). Only the file lists of the
+		// attachments ($except) and the tables of the takeover itself, whose
+		// journal names the paths, are left out.
+		$where = array();
+		foreach ( self::text_columns() ?? array() as $table => $columns ) {
+			$where[ $table ] = array( $columns, $wpdb->postmeta === $table ? "NOT ( post_id IN ( {$own} ) AND meta_key IN ( {$keys} ) )" : '1 = 1' );
+		}
+		if ( ! isset( $where[ $wpdb->posts ], $where[ $wpdb->postmeta ], $where[ $wpdb->options ] ) ) {
+			return null;
+		}
+		$parts = array_chunk( $names, self::ROWS_PART, true );
+		foreach ( $parts as $at => $part ) {
+			$hit = self::named_in_part( $part, $where, $until );
+			if ( null === $hit ) {
+				return null;
+			}
+			if ( false === $hit ) {
+				// Out of time: this part and the parts after it stay.
+				foreach ( array_slice( $parts, $at ) as $left ) {
+					foreach ( $left as $named ) {
+						$found = array_merge( $found, $named );
+					}
+				}
+				break;
+			}
+			$found = array_merge( $found, $hit );
+		}
+		return array_values( array_unique( $found ) );
+	}
+
+	/**
+	 * One part of the names of named_in_rows(), one query per table: the
+	 * paths named; false where the time is over before or after a query;
+	 * null where a query fails.
+	 *
+	 * @param array<string,string[]> $names The paths by name (names_of()).
+	 * @param array                  $where The tables with their columns and condition.
+	 * @param float                  $until Until when.
+	 * @return string[]|false|null
+	 */
+	private static function named_in_part( array $names, array $where, $until ) {
+		global $wpdb;
+		$found = array();
+		foreach ( $where as $table => $of ) {
+			$left = (int) floor( ( $until - self::now() ) * 1000 );
+			if ( $left <= 0 ) {
+				return false;
+			}
+			$hits = array();
+			$args = array();
+			foreach ( array_keys( $names ) as $i => $name ) {
+				$hits[] = 'MAX( ' . implode( ' OR ', array_map( static fn( $column ) => '`' . str_replace( '`', '``', $column ) . '` LIKE %s', $of[0] ) ) . " ) AS h{$i}";
+				$args   = array_merge( $args, array_fill( 0, count( $of[0] ), '%' . $wpdb->esc_like( (string) $name ) . '%' ) );
+			}
+			// One query for the names of the part (MAX_EXECUTION_TIME: MySQL ends
+			// it at the time left, MariaDB reads it as a comment).
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- tables from $wpdb, columns and keys constant, placeholders built above.
+			$row = $wpdb->get_row( $wpdb->prepare( "SELECT /*+ MAX_EXECUTION_TIME({$left}) */ " . implode( ', ', $hits ) . ' FROM `' . str_replace( '`', '``', $table ) . "` WHERE {$of[1]}", $args ), ARRAY_N );
+			if ( '' !== (string) $wpdb->last_error || ! is_array( $row ) ) {
+				return null;
+			}
+			if ( self::now() > $until ) {
+				return false;
+			}
+			foreach ( array_values( $names ) as $i => $named ) {
+				$found = '1' === (string) ( $row[ $i ] ?? '' ) ? array_merge( $found, $named ) : $found;
+			}
+		}
+		return $found;
+	}
+
+	/**
+	 * The columns of text of every table of this site (named_in_rows()):
+	 * the tables whose name begins with the prefix of the site, without the
+	 * tables of the takeover (AB_MCP_Sync_Schema::TABLES), each with its
+	 * columns of type char, varchar and text of any size, as the schema of
+	 * the database names them.
+	 *
+	 * @return array<string,string[]>|null By table; null where the schema does not read.
+	 */
+	private static function text_columns() {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- the schema of this database, read each search.
+		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT TABLE_NAME AS t, COLUMN_NAME AS c FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME LIKE %s AND DATA_TYPE IN ( 'char', 'varchar', 'tinytext', 'text', 'mediumtext', 'longtext' ) ORDER BY TABLE_NAME, ORDINAL_POSITION", $wpdb->esc_like( (string) $wpdb->prefix ) . '%' ), ARRAY_A );
+		if ( '' !== (string) $wpdb->last_error || ! is_array( $rows ) ) {
+			return null;
+		}
+		$own = array_map( static fn( $name ) => $wpdb->prefix . $name, array_values( AB_MCP_Sync_Schema::TABLES ) );
+		$out = array();
+		foreach ( $rows as $row ) {
+			if ( ! in_array( (string) $row['t'], $own, true ) ) {
+				$out[ (string) $row['t'] ][] = (string) $row['c'];
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * @return float Seconds (named_in_rows()).
+	 */
+	private static function now() {
+		return null !== self::$clock ? (float) call_user_func( self::$clock ) : microtime( true );
+	}
+
+	/**
+	 * The paths whose file name a text of $texts holds (Z8b limit 9; Codex
+	 * on F5, 1: the lines of the objects a plan writes, which no row here
+	 * holds yet), the name taken as named_in_rows() takes it, the letters A
+	 * to Z in any case; a name of other bytes counts as named, every path
+	 * does where the search takes longer than $seconds (fail closed: null).
+	 *
+	 * @param string[] $paths   Paths relative to the uploads.
+	 * @param string[] $texts   The texts.
+	 * @param int      $seconds The time the search takes at most.
+	 * @return string[]|null The paths named, each once; null for every one.
+	 */
+	public static function named_in_texts( array $paths, array $texts, $seconds ) {
+		$until                 = microtime( true ) + (float) $seconds;
+		list( $names, $found ) = self::names_of( $paths );
+		foreach ( $texts as $text ) {
+			$text = strtolower( (string) $text );
+			foreach ( $names as $name => $named ) {
+				if ( false !== strpos( $text, strtolower( (string) $name ) ) ) {
+					$found = array_merge( $found, $named );
+					unset( $names[ $name ] );
+				}
+			}
+			if ( microtime( true ) > $until ) {
+				return null;
+			}
+		}
+		return array_values( array_unique( $found ) );
+	}
+
+	/**
+	 * The file names of paths as the searches take them (named_in_rows(),
+	 * named_in_texts()): the last segment of a path, as the prefilter of
+	 * named_by() takes it; a name of other bytes than A to Z, 0 to 9, dot,
+	 * dash and underscore goes with its path into the paths named at once.
+	 *
+	 * @param string[] $paths Paths relative to the uploads.
+	 * @return array{0:array<string,string[]>,1:string[]} The paths by name, the paths named.
+	 */
+	private static function names_of( array $paths ) {
+		$names = array();
+		$found = array();
+		foreach ( array_unique( array_map( 'strval', $paths ) ) as $path ) {
+			$name = (string) substr( $path, (int) strrpos( '/' . $path, '/' ) );
+			if ( 1 === preg_match( '/^[A-Za-z0-9._-]+\z/', $name ) ) {
+				$names[ $name ][] = $path;
+			} else {
+				$found[] = $path;
+			}
+		}
+		return array( $names, $found );
+	}
+
+	/**
+	 * The file list of an attachment of this site from its rows, as paths()
+	 * works it out, without reading a file (paths_of(), old_sizes()).
+	 *
+	 * @param int $id Attachment.
+	 * @return array{files:array,problems:array}|null Null where a row cannot be read or the list not whole.
+	 */
+	private static function list_here( $id ) {
 		$raw = array();
 		foreach ( self::META_KEYS as $key ) {
 			$values = AB_MCP_Sync_Rows::meta_values( 'post', (int) $id, $key );
@@ -760,7 +1024,7 @@ final class AB_MCP_Sync_Media {
 		if ( '' !== $uploads['problem'] || ! $meta['ok'] || ! $backup['ok'] || AB_MCP_Sync_Canon::holds_record( $raw['_wp_attached_file'] ) ) {
 			return null;
 		}
-		return array_column( self::paths( $raw['_wp_attached_file'], $meta['value'], $backup['value'], $uploads['dir'] )['files'], 'path' );
+		return self::paths( $raw['_wp_attached_file'], $meta['value'], $backup['value'], $uploads['dir'] );
 	}
 
 	/* ---------------------------------------------------------- private */
@@ -912,5 +1176,219 @@ final class AB_MCP_Sync_Media {
 			return 'link';
 		}
 		return 'file' === filetype( $real ) ? '' : 'not_file';
+	}
+
+	/**
+	 * The folders of the uploads the media path lays no file of an
+	 * attachment in (AB_MCP_Sync_Decision::guard_locks(),
+	 * AB_MCP_Sync_Push::media_locks()): those of the environment
+	 * (AB_MCP_Sync_Env::compare()) and those of the field guards of the
+	 * inventory (guards_here()), each where given; null where neither is
+	 * (the guards of the staging site not known,
+	 * AB_MCP_Sync_Env::guards_path()). Z8b, the media path after limit 12,
+	 * Steuerung 14.12. 11:15 (c2). An environment of a staging site that
+	 * named no guard outside the year folders (a version before
+	 * AB_MCP_Sync_Env::GUARDS_FORM, $known false) and no field guards: every
+	 * folder other than a year folder as well (''), never one taken as
+	 * unguarded that may hold the downloads of a shop (Codex at the end of
+	 * the Free bundle).
+	 *
+	 * @param string[]|null $env   The folders of compare(), null without an environment.
+	 * @param array[]|null  $field The field guards of the inventory, null without it.
+	 * @param bool          $known guards_known of compare(): the staging site named its guards in every folder.
+	 * @return string[]|null
+	 */
+	public static function guarded_of( $env, $field, $known = true ) {
+		if ( null === $env && null === $field ) {
+			return null;
+		}
+		$unknown = null === $field && ! $known ? array( '' ) : array();
+		return array_values( array_unique( array_merge( (array) $env, null === $field ? $unknown : self::guards_here( $field ) ) ) );
+	}
+
+	/**
+	 * The field guards of a package of the inventory of this staging site
+	 * (AB_MCP_Sync_Export::make(), the first package of a series; Z8b, the
+	 * media path after limit 12, Steuerung 14.12. 11:15 (c2)): each file of
+	 * the server in a folder of the uploads (AB_MCP_Sync_Env::GUARDS, a name
+	 * in any case, as AB_MCP_Sync_Env::upload_pick() takes it) as its folder
+	 * ('' the top, else with a slash at its end), its name and the SHA-256
+	 * of its bytes, ascending by folder and name; a link is not gone into,
+	 * nor what guard_skip() leaves out. No environment is read for it. Null,
+	 * the field left out, where the uploads cannot be used, are not walked
+	 * whole within GUARD_WALK folders and GUARD_SECONDS, a file of the
+	 * server does not read (guard_files()), the files are more than
+	 * MAX_GUARDS, a folder of one is not plain (guard_folder()) or a
+	 * credential holds its name (guards_named()): the production site then
+	 * locks as without it.
+	 *
+	 * @return array<int,array{0:string,1:string,2:string}>|null
+	 */
+	public static function guards_field() {
+		$uploads = self::uploads();
+		$root    = rtrim( (string) $uploads['dir'], '/' );
+		if ( '' !== $uploads['problem'] || ! is_dir( $root ) ) {
+			// No uploads yet: no folder guarded.
+			return '' === $uploads['problem'] && ! file_exists( $root ) ? array() : null;
+		}
+		$until = microtime( true ) + self::GUARD_SECONDS;
+		$todo  = array( '' );
+		$out   = array();
+		for ( $seen = 1; array() !== $todo; $seen++ ) {
+			$rel   = (string) array_pop( $todo );
+			$dir   = $root . '/' . $rel;
+			$names = $seen <= self::GUARD_WALK && microtime( true ) < $until ? @scandir( $dir ) : false; // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- a folder that does not read ends the walk.
+			$files = false === $names ? false : self::guard_files( $dir, $names );
+			if ( false === $files || ( array() !== $files && ( count( $out ) + count( $files ) > self::MAX_GUARDS || ! self::guard_folder( $rel ) ) ) ) {
+				return null;
+			}
+			foreach ( $files as $file ) {
+				$out[] = array( $rel, $file[0], $file[1] );
+			}
+			foreach ( $names as $name ) {
+				if ( '.' !== $name && '..' !== $name && ! self::guard_skip( $rel, (string) $name ) && is_dir( $dir . $name ) && ! is_link( $dir . $name ) ) {
+					$todo[] = $rel . $name . '/';
+				}
+			}
+		}
+		return self::guards_named( $out );
+	}
+
+	/**
+	 * The entries of the field guards in their order (guard_order()), or
+	 * null, the field left out, where a credential holds the name of one of
+	 * their folders (AB_MCP_Sync_Env::held(), as for a name of the
+	 * inventory, AB_MCP_Sync_Env::path_name()): no name of such a folder
+	 * leaves the staging site, the production site then locks as without
+	 * the field (Nachtrag am Bündelende (1), Steuerung 14.12. 12:43).
+	 *
+	 * @param array[] $out The entries (guards_field()).
+	 * @return array[]|null
+	 */
+	private static function guards_named( array $out ) {
+		$extra = AB_MCP_Redactor::extra_keys();
+		foreach ( array_unique( array_column( $out, 0 ) ) as $folder ) {
+			if ( null !== AB_MCP_Sync_Env::held( (string) $folder, $extra ) ) {
+				return null;
+			}
+		}
+		usort( $out, array( __CLASS__, 'guard_order' ) );
+		return $out;
+	}
+
+	/**
+	 * Whether guards_field() leaves a folder out, as the reading of the
+	 * environment does (AB_MCP_Sync_Env::upload_pick()): at the top the fonts
+	 * and the folders of AlphaBridge (its protected store among them, whose
+	 * name is never given out), and a cache of a builder
+	 * (AB_MCP_Sync_Env::UPLOAD_CACHES, in any spelling).
+	 *
+	 * @param string $rel  The folder it lies in ('' the top, else with a slash at its end).
+	 * @param string $name Its name.
+	 * @return bool
+	 */
+	private static function guard_skip( $rel, $name ) {
+		return isset( AB_MCP_Sync_Env::UPLOAD_CACHES[ strtolower( $rel . $name ) ] ) || ( '' === $rel && ( 'fonts' === $name || in_array( $name, AB_MCP_Sync_Env::OWN_UPLOADS, true ) || 0 === strpos( $name, AB_MCP_Sync_Env::OWN_UPLOADS_PREFIX ) ) );
+	}
+
+	/**
+	 * The folders of the field guards of the staging site (guards_field(),
+	 * AB_MCP_Sync_Proposal::compose()) where this site does not hold a file
+	 * of the server of the field the same at the same place (missing, other
+	 * bytes, a link, or not read): AB_MCP_Sync_Env::guarded() from the
+	 * inventory, a file of the server more here guards no less (Z8b, the
+	 * media path after limit 12, Steuerung 14.12. 11:15 (c2)); every folder
+	 * of the field where the uploads of this site cannot be used.
+	 *
+	 * @param array[] $field The field (guards_shaped()).
+	 * @return string[]
+	 */
+	public static function guards_here( array $field ) {
+		$uploads = self::uploads();
+		$out     = array();
+		foreach ( $field as $entry ) {
+			$full = rtrim( (string) $uploads['dir'], '/' ) . '/' . $entry[0] . $entry[1];
+			$here = '' === $uploads['problem'] && is_file( $full ) && ! is_link( $full ) ? @hash_file( 'sha256', $full ) : false; // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- a file that does not read is not the same.
+			if ( ! is_string( $here ) || ! hash_equals( $entry[2], $here ) ) {
+				$out[] = $entry[0];
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * The files of the server (AB_MCP_Sync_Env::GUARDS, a name in any case)
+	 * in a folder, each as its name and the SHA-256 of its bytes; false
+	 * where one does not read (a link, or no plain file that reads: never
+	 * taken as no guard). A folder of such a name is no file of the server
+	 * (AB_MCP_Sync_Env::upload_pick()).
+	 *
+	 * @param string   $dir   The folder, with a slash at its end.
+	 * @param string[] $names Its entries (scandir()).
+	 * @return array<int,array{0:string,1:string}>|false
+	 */
+	private static function guard_files( $dir, array $names ) {
+		$files = array();
+		foreach ( $names as $name ) {
+			$full = $dir . $name;
+			if ( ! in_array( strtolower( (string) $name ), AB_MCP_Sync_Env::GUARDS, true ) || ( is_dir( $full ) && ! is_link( $full ) ) ) {
+				continue;
+			}
+			$sha = is_link( $full ) || ! is_file( $full ) ? false : @hash_file( 'sha256', $full ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- a file that does not read is answered.
+			if ( ! is_string( $sha ) ) {
+				return false;
+			}
+			$files[] = array( (string) $name, $sha );
+		}
+		return $files;
+	}
+
+	/**
+	 * The order of the field guards: by folder, then by name.
+	 *
+	 * @param array $a An entry.
+	 * @param array $b Another.
+	 * @return int
+	 */
+	private static function guard_order( $a, $b ) {
+		$by = strcmp( $a[0], $b[0] );
+		return 0 !== $by ? $by : strcmp( $a[1], $b[1] );
+	}
+
+	/**
+	 * Whether a value is a field guards as guards_field() writes it: a list
+	 * of at most MAX_GUARDS entries of a plain folder (guard_folder()), a
+	 * name of AB_MCP_Sync_Env::GUARDS in any case and a SHA-256, strictly
+	 * ascending by folder and name (AB_MCP_Sync_Manifest::shape(): signed
+	 * with the package of the inventory).
+	 *
+	 * @param mixed $value The field.
+	 * @return bool
+	 */
+	public static function guards_shaped( $value ) {
+		if ( ! is_array( $value ) || ! array_is_list( $value ) || count( $value ) > self::MAX_GUARDS ) {
+			return false;
+		}
+		$last = null;
+		foreach ( $value as $entry ) {
+			if ( ! is_array( $entry ) || array( 0, 1, 2 ) !== array_keys( $entry ) || ! is_string( $entry[0] ) || ! is_string( $entry[1] ) || ! is_string( $entry[2] ) || ! self::guard_folder( $entry[0] ) || ! in_array( strtolower( $entry[1] ), AB_MCP_Sync_Env::GUARDS, true ) || 1 !== preg_match( '/^[0-9a-f]{64}\z/', $entry[2] ) || ( null !== $last && self::guard_order( $last, $entry ) >= 0 ) ) {
+				return false;
+			}
+			$last = $entry;
+		}
+		return true;
+	}
+
+	/**
+	 * Whether a folder of the uploads is plain for the field guards: '' the
+	 * top, or names in UTF-8, each with a slash at its end, none of them .
+	 * or .., without a backslash or a control character, at most
+	 * MAX_GUARD_PATH bytes.
+	 *
+	 * @param string $folder The folder.
+	 * @return bool
+	 */
+	private static function guard_folder( $folder ) {
+		return '' === $folder || ( strlen( $folder ) <= self::MAX_GUARD_PATH && 1 === preg_match( '//u', $folder ) && 1 === preg_match( '#^(?:(?!\.\.?/)[^/\\\\\x00-\x1F\x7F]+/)+\z#', $folder ) );
 	}
 }

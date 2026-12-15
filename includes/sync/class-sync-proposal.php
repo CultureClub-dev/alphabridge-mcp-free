@@ -613,7 +613,8 @@ final class AB_MCP_Sync_Proposal {
 	 *
 	 * @param string[] $packages Package ids.
 	 * @return array|WP_Error lines, complete (kind NUL subtype => true), whole
-	 *                        (db kind => true), objects, held, expires.
+	 *                        (db kind => true), objects, held, expires, guards
+	 *                        (guards_of()).
 	 */
 	public static function staging( array $packages ) {
 		$taken = array();
@@ -689,7 +690,28 @@ final class AB_MCP_Sync_Proposal {
 			'objects'  => count( $lines ),
 			'held'     => $held,
 			'expires'  => PHP_INT_MAX === $expires ? time() : $expires,
+			'guards'   => self::guards_of( $taken ),
 		);
+	}
+
+	/**
+	 * The field guards of a series (AB_MCP_Sync_Media::guards_field(), in the
+	 * manifest of its first package; Z8b, the media path after limit 12,
+	 * Steuerung 14.12. 11:15 (c2)), or null where no package carries it (a
+	 * staging site of a version before it, or uploads not walked whole) or
+	 * more than one does.
+	 *
+	 * @param array[] $taken AB_MCP_Sync_Import::taken() of each package.
+	 * @return array[]|null
+	 */
+	private static function guards_of( array $taken ) {
+		$found = array();
+		foreach ( $taken as $one ) {
+			if ( isset( $one['manifest']['guards'] ) ) {
+				$found[] = $one['manifest']['guards'];
+			}
+		}
+		return 1 === count( $found ) ? $found[0] : null;
 	}
 
 	/**

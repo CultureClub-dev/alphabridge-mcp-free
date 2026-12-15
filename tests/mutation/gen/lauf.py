@@ -40,6 +40,8 @@ RUNS = {
     'canon': ('unit', 'SyncCanonFormTest'),
     'olw': ('it', 'SyncCodeWithoutEntranceTest'),
     'mrep': ('it', 'SyncMediaReplaceTest'),
+    'wbw': ('it', 'SyncWayBackWithoutWriterTest'),
+    'wrt': ('unit', 'SyncWritersTest'),
 }
 
 entries = []
@@ -396,7 +398,7 @@ e('engine-sample-200', 'sample_finding(): 200 (decision 33)', EN,
 e('engine-verify-budget', 'run_verify(): the hashes over calls where the budget runs out (B4)', EN,
   "\t\t\t\t$seen = $worked && $left() <= 0 ? null : self::written(", "\t\t\t\t$seen = self::written(", 'it', 'testTheCheckOfTheRunNeedsTheTitleBesides200AndGoesOnOverCalls')
 e('revert-wrote', 'plan(): only a step with a journal and a backup wrote anything (B9)', RV,
-  "\t\t$wrote = null !== $journal && ! in_array( $step['state'], array( 'planned', 'skipped' ), true ) && is_array( $journal['backup'] ) && ( 'create' !== $journal['object']['op'] || null !== $journal['object']['live_ref'] );",
+  "\t\t$wrote = null !== $journal && ! in_array( $step['state'], array( 'planned', 'skipped' ), true ) && is_array( $journal['backup'] ) && ( 'create' !== $journal['object']['op'] || null !== $journal['object']['live_ref'] ) && ( 'remove' !== $journal['object']['op'] || 'failed' !== $step['state'] );",
   "\t\t$wrote = null !== $journal && ! in_array( $step['state'], array( 'planned', 'skipped' ), true );", 'it', 'testAStepThatFailedBeforeItsBackupIsNoRestOnTheWayBack')
 e('revert-under-lock', 'begin(): a way back for a closed run is made under the lock of the store (decision 20, rule 4; A6)', RV,
   "\t\t\t$now    = AB_MCP_Protected_Store::under_lock(", "\t\t\t$now    = call_user_func(", 'it', 'testAWayBackForAClosedRunIsMadeUnderTheLockOfTheStore')
@@ -404,7 +406,7 @@ e('export-one-reading', 'export(): form and content from the one reading of the 
   "\t\t\t$result['content'] = self::content_of( $rows );", "\t\t\t$result['content'] = self::content( $id );", 'unit', 'testThePackageOfObjectsCarriesTheContentOfTheReadingItsHashCameFrom')
 e('export-term-credentials', 'export(): the names and slugs of the terms through the credential check (A5)', DK,
   "\t\t\t\t\tAB_MCP_Sync_Credentials::note( $acc, 'post', 'term:' . $term['taxonomy'] . ':' . $field, AB_MCP_Sync_Credentials::unit( '', (string) $term[ $field ] ) );", '', 'unit', 'testATermNameWithACredentialHoldsTheObjectOfThePackage')
-e('engine-rest-residual', 'revert_boundary(): a new object stays as a rest, its pair residual (rule 0)', EN,
+e('engine-rest-residual', 'revert_new(): a new object stays as a rest, its pair residual (rule 0)', EN,
   "\t\t\t\t$kept = is_array( $pair ) && 'residual' !== $pair['state'] ? AB_MCP_Sync_Pairs::set_state(",
   "\t\t\t\t$kept = false ? AB_MCP_Sync_Pairs::set_state(", 'it', E2E)
 e('engine-pair-restore', 'pair_back(): the pair goes back to its snapshot before the step (decision 10)', EN,
@@ -454,7 +456,7 @@ F2 = 'testTheDefaultCategoryOfTheRowGoingBackDoesNotTakeBackTermsAnotherHandChan
 # row-effects, engine-put-back-any-effects, engine-put-back-row-foreign); F2
 # holds the halt and its wording.
 e('plan-report-live', 'plan(): a target that changed since the report is not written over, whatever the report said of it; the hash the plan binds is the one the report compared (P1)', PU,
-  "\t\t\tif ( null === $existing && ( ! isset( $compared[ $key ] ) || ! hash_equals( $compared[ $key ], $hash ) ) ) {", "\t\t\tif ( false ) {", 'it', 'testATargetThatChangedSinceTheReportIsNotPlannedWhateverTheReportSaid')
+  "\t\tif ( null !== $compared && ! hash_equals( $compared, $hash ) ) {", "\t\tif ( false ) {", 'it', 'testATargetThatChangedSinceTheReportIsNotPlannedWhateverTheReportSaid')
 e('writer-delete-right', 'meta_ops(): a key only this site has, which the step removes, needs the right to remove it (delete_post_meta; decision 28; P2)', PW,
   "\t\tif ( array() !== $from ) {\n\t\t\t$ops[] = 'delete';", "\t\tif ( false ) {\n\t\t\t$ops[] = 'delete';", 'unit', 'testRemovingAMetaKeyOnlyThisSiteHasNeedsTheRightToDeleteIt')
 e('revert-once-across-runs', 'plan(): a step goes back at most once, also across the runs of the way back made for the closed run (P2)', RV,
@@ -837,6 +839,60 @@ e('olw-ohne-hebung', 'keep_reverts(): the runs a way back of the type revert tak
   "\t\tforeach ( (array) $run['plan']['reverts'] as $back ) {", "\t\tforeach ( array() as $back ) {", 'olw', OLW_H4)
 e('olw-abdruck-ohne-rueckschritte', 'interruption_print(): the print holds the state of each step of the way back (MUT-8)', RU,
   "\t\t\t\t\t'reverts' => $reverts,\n", '', 'olw', OLW_H2)
+# Z8b limit 15 (F6), the seam «take a new object out»: only a new object
+# still as its step left it goes (the check under the lock), and the preview
+# names a new object out only where its writer has the method.
+L15 = 'testAWayBackTakesOutANewObjectItsWriterTakesOutWhereItIsUnchangedAndLeavesEveryOtherAsARest'
+e('l15-out-only-unchanged', 'take_out(): a new object changed since its step stays, its writer is not asked (Z8b limit 15)', EN,
+  "\t\tif ( null === $hash || ! isset( $object['target'] ) || ! hash_equals( (string) $object['target'], $hash ) ) {",
+  "\t\tif ( false ) {", 'wbw', L15)
+e('l15-preview-out-with-method', 'new_will(): the preview names a new object out only where its writer takes a new object out (Z8b limit 15)', RV,
+  "\t\treturn 'done' === $step['state'] && AB_MCP_Sync_Engine::seam( $writer, 'take_out' ) ? self::OUT : 'rest';",
+  "\t\treturn 'done' === $step['state'] && null !== $writer ? self::OUT : 'rest';", 'wbw', L15)
+# Z8b limit 10 (F7): a font removed on staging is a step remove only by its
+# number in select; with all=true it is named in not_written and stays.
+L10 = 'testAFontRemovedOnStagingIsTakenOutOnlyByItsNumberAndItsWayBackLaysItInAgain'
+e('l10-out-only-by-number', 'font_out(): a font removed on staging is taken out only where select names its number, never with all=true (Z8b limit 10)', PU,
+  "\t\tif ( ! $named ) {",
+  "\t\tif ( false ) {", 'wbw', L10)
+# Codex on F6/F7 (the Behebung F67): the new lock points of the seam.
+e('l10-not-beside-all', 'verdict(): the number of a font beside all=true is no choice of its own: locked (Codex on F6/F7, 1)', PU,
+  "\t\t\treturn self::font_out( $entry, $named && ! $all, $lock );",
+  "\t\t\treturn self::font_out( $entry, $named, $lock );", 'wbw', L10)
+e('l10-base-live', 'bound(): a step remove only where the object is as the base of its pair (Codex on F6/F7, 3)', PU,
+  "\t\tif ( 'remove' === $item['op'] && ! hash_equals( (string) $pair['base_live'], (string) $hash ) ) {",
+  "\t\tif ( false ) {", 'wbw', L10)
+e('l10-out-not-beside', 'out_refused(): no post beside the objects the step may take out (Codex on F6/F7, 2)', EN,
+  "\t\tif ( array() !== $beside ) {",
+  "\t\tif ( false ) {", 'wbw', L10)
+e('l10-noted-before-out', 'kept_out(): each file $keep writes is in the journal of the step before the writer removes anything (Codex on F6/F7, 6)', EN,
+  "\t\t\t$noted = AB_MCP_Sync_Run::update_step( $run_id, $seq, array( 'parts' => array( $key => array_merge( $kept, array( $ref ) ) ) + $parts ), 'begun' );",
+  "\t\t\t$noted = true;", 'wbw', L10)
+e('l10-way-back-again', 'takes_back(): a step of a way back that laid nothing in and can go again does not count as taken back (Codex on F6/F7, 7)', RV,
+  " && ! ( 'failed' === $step['state'] && true === ( $step['result']['again'] ?? null ) )",
+  "", 'wbw', L10)
+e('l10-lock-without-meta', 'begin(): the lock of the steps that take out and lay in writes no edit lock (Codex on F6/F7, 9)', GU,
+  "\t\tforeach ( $mark ? array_keys( $record['posts'] ) : array() as $id ) {",
+  "\t\tforeach ( array_keys( $record['posts'] ) as $id ) {", 'wbw', L10)
+e('l15-out-unseen-meta', 'out_refused(): an object with meta the comparison does not see is not taken out (Codex on F6/F7, 5)', EN,
+  "\t\t\tif ( is_array( $row ) && isset( $row['key'] ) && AB_MCP_Sync_Credentials::names_credential( (string) $row['key'], AB_MCP_Redactor::extra_keys() ) ) {",
+  "\t\t\tif ( false ) {", 'wbw', L15)
+e('l15-revert-token-plan', 'confirmed(): a way back that takes a new object out begins only for the plan the token passed for (Codex on F6/F7, 4)', RV,
+  " && ! AB_MCP_Confirm_Token::passed( 'wp_site_revert', $a, (string) $plan['state'] ) ) {",
+  " && false ) {", 'wbw', L15)
+# Codex and Prüfstelle 2 at the end of the Free bundle, and the Lead's addition after Pro P1: the new lock points.
+e('l10-faces-first', 'faces_first(): the step of a font family the run takes out depends on the steps of its faces (Codex at the end of the Free bundle)', PU,
+  "\t\t\t\t$items[ $families[ $family ] ]['depends_on'][] = $n;",
+  "\t\t\t\t$after[ $families[ $family ] ] = true;", 'wbw', 'testAFontFamilyIsTakenOutAfterItsFacesEachInAStepOfItsOwn')
+e('l8-page-anew', 'page(): a later page of a plan changed since its first page begins anew at the first page (Codex at the end of the Free bundle)', PU,
+  "$anew  = $from > 0 && ! hash_equals(",
+  "$anew  = false && ! hash_equals(", 'unit', 'testZ8bLimit8ThePreviewPagesThroughAPlanAndCountsWhatItDoesNotShow')
+e('l14-files-promised', 'file_step(): steps of files run several in one call only where the entrance of the code promises it (the Lead after Pro P1)', EN,
+  "\t\tif ( ! self::files_promised() || isset( $step['unread'] )",
+  "\t\tif ( null === self::$code || isset( $step['unread'] )", 'it', 'testStepsOfFilesRunSeveralInOneCallOnlyWhereTheEntranceOfTheCodePromisesIt')
+e('seam-static', 'seam(): only a method that can be called statically takes part in the seam (Codex on F6/F7, 8)', EN,
+  "\t\treturn null !== $w && is_callable( array( $w, $method ) );",
+  "\t\treturn null !== $w && method_exists( $w, $method );", 'wrt', 'testAWriterTakesPartInTheSeamOnlyWithMethodsItCanBeCalledWithStatically')
 
 
 def test_of(expect):

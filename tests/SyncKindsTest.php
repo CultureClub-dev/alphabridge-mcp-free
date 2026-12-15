@@ -282,6 +282,7 @@ final class SyncKindsTest extends TestCase {
 			'attachment:missing_file'      => array( array( 'attachment' ), 'missing_file', 'Z8' ),
 			'attachment:uploads_by_code'   => array( array( 'attachment' ), 'uploads_by_code', 'Z8' ),
 			'attachment:unsafe_path'       => array( array( 'attachment' ), 'unsafe_path', 'Z8' ),
+			'attachment:guarded_folder'    => array( array( 'attachment' ), 'guarded_folder', 'Z8' ),
 			'option:off_schema'            => array( array( 'option' ), 'off_schema', 'Z8d' ),
 			// Branches 8, 9 and 9b: the engines of the kinds post and term, and the engines to come.
 			'post:other_kind'              => array( array( 'post' ), 'other_kind', 'Z8' ),
@@ -355,7 +356,7 @@ final class SyncKindsTest extends TestCase {
 	 */
 	public function testNoMediaLockNamesZ8b(): void {
 		$media = array_filter( AB_MCP_Sync_Kinds::LOCKS, static fn( $key ) => 0 === strpos( (string) $key, 'attachment:' ), ARRAY_FILTER_USE_KEY );
-		self::assertCount( 7, $media, (string) json_encode( array_keys( $media ) ) );
+		self::assertCount( 8, $media, (string) json_encode( array_keys( $media ) ) );
 		foreach ( $media as $key => $lock ) {
 			self::assertNotSame( 'Z8b', $lock['stage'], (string) $key );
 		}

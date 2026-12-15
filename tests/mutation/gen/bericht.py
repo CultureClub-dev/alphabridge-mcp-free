@@ -1068,7 +1068,7 @@ e('rep-hash', 'finish(): the report_hash', R,
 e('rep-hash-head', 'report_hash(): not the connection, the time it was made or its expiry', R,
   "\t\tunset( $index['report_hash'], $head['connection'], $head['created'], $head['expires'] );", "\t\tunset( $index['report_hash'] );", 'rep', 'testTheReportHashBindsTheHeadAndTheEntriesNotTheConnection')
 e('rep-b9', 'finish(): the objects here whose name holds a credential', R,
-  "\t\t\t$live['b9_refs']\n", "\t\t\tarray()\n", 'itrep', IT_B9)
+  "\t\t\t$live['b9_refs'],\n", "\t\t\tarray(),\n", 'itrep', IT_B9)
 e('rep-page-cursor', 'page(): the cursor of the next page', R,
   "\t\t\t'cursor'      => $more ? $last : null,", "\t\t\t'cursor'      => null,", 'itrep', IT_MCP)
 e('rep-page-after', 'page(): the entries after the cursor', R,

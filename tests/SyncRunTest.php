@@ -321,13 +321,13 @@ final class SyncRunTest extends TestCase {
 		self::assertSame( array( AB_MCP_Tools_Staging::class, 'push_when' ), $push['confirm']['when'] );
 		self::assertSame( array( AB_MCP_Tools_Staging::class, 'push_state' ), $push['confirm']['state'] );
 		self::assertSame( array( AB_MCP_Tools_Staging::class, 'push_preview' ), $push['confirm']['preview'] );
-		foreach ( array( 'Nothing is deleted', 'wp_site_revert', '60 seconds', 'interrupted', 'wp_publish_post() by the cron', 'as_draft', 'Posts and pages', 'manage_options and the access level Full' ) as $says ) {
+		foreach ( array( 'No object is deleted, except a font family or font face removed on staging', 'never with all=true', 'takes_out', 'wp_site_revert', '60 seconds', 'interrupted', 'wp_publish_post() by the cron', 'as_draft', 'Posts and pages', 'manage_options and the access level Full' ) as $says ) {
 			self::assertStringContainsString( $says, $push['description'] );
 		}
 		$revert = self::def( 'wp_site_revert' );
 		self::assertSame( AB_MCP_Sync_Revert::ACTIONS, $revert['inputSchema']['properties']['action']['enum'] );
 		self::assertSame( array( AB_MCP_Tools_Staging::class, 'revert_when' ), $revert['confirm']['when'] );
-		foreach ( array( 'byte for byte', 'never removed', 'residual', 'check needed', 'edit_date' ) as $says ) {
+		foreach ( array( 'byte for byte', 'out where unchanged', 'back in where gone', 'residual', 'check needed', 'edit_date' ) as $says ) {
 			self::assertStringContainsString( $says, $revert['description'] );
 		}
 	}
@@ -862,7 +862,7 @@ final class SyncRunTest extends TestCase {
 		self::assertSame( 'post:password_protected', self::lock_of( AB_MCP_Sync_Post_Writer::target_of( self::line( array( 'post_password' => 'x' ) ), self::item(), $ctx ) ) );
 		$trash = AB_MCP_Sync_Post_Writer::target_of( self::line( array( 'post_status' => 'trash' ) ), self::item(), $ctx );
 		self::assertSame( 'post:in_trash', self::lock_of( $trash ), 'The trash is a deletion.' );
-		self::assertStringContainsString( 'from Z8d)', $trash->get_error_message() );
+		self::assertSame( 'Z8d', $trash->get_error_data()['lock']['stage'], 'Its stage in the data, no word of the sentence.' );
 		self::assertSame( 'post:auto_draft', self::lock_of( AB_MCP_Sync_Post_Writer::target_of( self::line( array( 'post_status' => 'auto-draft' ) ), self::item(), $ctx ) ), 'No content, never taken over.' );
 		self::assertSame( 'post:status_rule', self::lock_of( AB_MCP_Sync_Post_Writer::target_of( self::line( array( 'post_status' => 'wc-pending' ) ), self::item(), $ctx ) ), 'A status of a plugin.' );
 		// A type this site does not register: its rights cannot be asked.
@@ -901,11 +901,19 @@ final class SyncRunTest extends TestCase {
 		$filed = AB_MCP_Sync_Post_Writer::target_of( self::line( array(), array(), array( array( 'name' => 'X', 'slug' => 'x', 'taxonomy' => 'post_tag', 'term_id' => 99, 'term_order' => 0 ) ) ), self::item( 'create' ), $ctx + array( 'pending' => array( 'post' => array(), 'term' => array( 99 => true ) ) ) );
 		self::assertIsArray( $filed, is_wp_error( $filed ) ? $filed->get_error_message() : '' );
 		self::assertSame( array( 'post_tag' => array() ), $filed['terms'], 'The taxonomy stays for its right; the term follows with its pair.' );
-		// A lock names its stage and the way.
+		// A lock names its key and the way; its stage stays in the data and
+		// is no word of the sentence (the steering 14.12. 07:56, Z8b F3).
 		$locked = AB_MCP_Sync_Post_Writer::locked( 'post:slug_collision', 'slug hello' );
 		self::assertSame( 'ab_mcp_sync_locked', $locked->get_error_code() );
 		self::assertSame( array( 'key' => 'post:slug_collision', 'stage' => 'Z8', 'at' => 'slug hello' ), array_intersect_key( $locked->get_error_data()['lock'], array_flip( array( 'key', 'stage', 'at' ) ) ) );
-		self::assertStringContainsString( 'Not written (post:slug_collision, from Z8)', $locked->get_error_message() );
+		self::assertStringContainsString( 'Not written (post:slug_collision): ', $locked->get_error_message() );
+		self::assertStringNotContainsString( 'from Z8', $locked->get_error_message() );
+		// What a step stores keeps the words of before, with the stage; the
+		// answer shows the sentence without (Codex on Z8b F3).
+		$why = 'Not written: ' . $locked->get_error_message();
+		self::assertStringStartsWith( 'Not written: Not written (post:slug_collision, from Z8): ', AB_MCP_Sync_Post_Writer::stored( $why ) );
+		self::assertStringContainsString( 'slug hello Use the editor in wp-admin', AB_MCP_Sync_Post_Writer::stored( $why ) );
+		self::assertSame( 'Another text.', AB_MCP_Sync_Post_Writer::stored( 'Another text.' ) );
 		self::assertStringContainsString( 'wp-admin', $locked->get_error_message() );
 		foreach ( array( 'theme_mismatch', 'navigation_fallback', 'css_markup', 'other_kind', 'in_trash', 'auto_draft', 'status_rule', 'content_missing', 'lock_unread', 'type_unregistered', 'meta_rule', 'taxonomy_rule', 'slug_collision', 'sanitizer', 'menu_automatic', 'author_unknown', 'status_date', 'reference_unmapped', 'page_template', 'thumbnail' ) as $op ) {
 			self::assertIsArray( AB_MCP_Sync_Kinds::lock( 'post', $op ), $op . ' is a lock of the table.' );
@@ -1454,7 +1462,7 @@ final class SyncRunTest extends TestCase {
 		$locked                             = AB_MCP_Sync_Post_Writer::precheck( $prepared, 12, $ctx['now'] );
 		self::assertSame( 'post:term_order', self::lock_of( $locked ) );
 		self::assertStringContainsString( 'The term news of category on the post of this site carries the term_order 3', $locked->get_error_message() );
-		self::assertStringContainsString( 'from Z8d', $locked->get_error_message() );
+		self::assertSame( 'Z8d', $locked->get_error_data()['lock']['stage'], 'Its stage in the data, no word of the sentence.' );
 		// The second check of the kind on the way back (restore_terms()): the
 		// terms read back as the backup by their entries, the order included.
 		// The post here holds News (3) with the order 3; the backup held News
@@ -2418,6 +2426,90 @@ final class SyncRunTest extends TestCase {
 		self::assertStringContainsString( 'same report_id with the same packages', $refused->get_error_message() );
 	}
 
+	/**
+	 * Prüft: Z8b limit 8 (F4). The preview pages through a plan of 401
+	 * steps by the argument steps_from: from 0 it names steps 1 to 200, from
+	 * 200 steps 201 to 400, from 400 step 401; each page counts the steps it
+	 * does not show (steps_not_shown) and the files of this site that the
+	 * steps it does not show replace (replaces_not_shown), and names the
+	 * call of the next page where one follows (next_page), with steps_plan,
+	 * the state of the plan of the first page. An argument that is no count
+	 * of steps shows the first page. A later page whose plan changed since
+	 * the first (an old size that stayed there retires now), or that names
+	 * no steps_plan, begins anew at the first page and says so (Codex at the
+	 * end of the Free bundle; rot: the page asked, with the old size unseen).
+	 * Sonst: a person sees only the first 200 steps of a large run, and the
+	 * token releases steps and replaced files that no page showed, without
+	 * a number of them, or an old size a first page showed as staying.
+	 */
+	public function testZ8bLimit8ThePreviewPagesThroughAPlanAndCountsWhatItDoesNotShow(): void {
+		$plan  = array(
+			'report_id'   => 'r1',
+			'report_hash' => 'h1',
+			'state'       => 'the state of the plan',
+			'steps'       => array(),
+			'objects'     => array(),
+			'locked'      => array(),
+			'skipped'     => array(),
+			'resources'   => array(),
+			'environment' => true,
+		);
+		$files = array( 100 => 1, 200 => 2, 300 => 3, 400 => 4, 401 => 5 );
+		for ( $seq = 1; $seq <= 401; ++$seq ) {
+			$plan['steps'][]   = array( 'op' => 'write', 'phase' => 'objects', 'depends' => array() );
+			$plan['objects'][] = array(
+				'seq'         => $seq,
+				'n'           => $seq,
+				'kind'        => 'post',
+				'subtype'     => 'attachment',
+				'op'          => 'update',
+				'staging_ref' => (string) $seq,
+				'live_ref'    => (string) $seq,
+				'pair_id'     => 'p' . $seq,
+				'as_draft'    => false,
+				'choice'      => null,
+				'replaces'    => isset( $files[ $seq ] ) ? array_fill( 0, $files[ $seq ], '2024/05/f' . $seq . '.jpg' ) : array(),
+			);
+		}
+		$pages = array(
+			0   => array( 1, 200, 12, 'steps_from=200' ),
+			200 => array( 201, 400, 8, 'steps_from=400' ),
+			400 => array( 401, 401, 10, null ),
+		);
+		$state = static fn( array $page ): string => 1 === preg_match( '/steps_plan=([0-9a-f]{64})/', (string) ( $page['next_page'] ?? '' ), $m ) ? $m[1] : '';
+		$first = $state( AB_MCP_Sync_Push::shown( $plan, array() ) );
+		foreach ( $pages as $from => $want ) {
+			$page = AB_MCP_Sync_Push::shown( $plan, array( 'steps_from' => $from, 'steps_plan' => $first ) );
+			self::assertSame( range( $want[0], $want[1] ), array_column( $page['steps'], 'seq' ), 'page from ' . $from );
+			self::assertSame( 401, $page['steps_total'] );
+			self::assertSame( $from, $page['steps_from'] ?? null );
+			self::assertSame( 401 - count( $page['steps'] ), $page['steps_not_shown'] ?? null, 'page from ' . $from );
+			self::assertSame( $want[2], $page['replaces_not_shown'] ?? null, 'page from ' . $from );
+			if ( null === $want[3] ) {
+				self::assertArrayNotHasKey( 'next_page', $page, 'The last page names no next one.' );
+			} else {
+				self::assertStringContainsString( $want[3], $page['next_page'] ?? '', 'page from ' . $from );
+				self::assertStringContainsString( 'the token of every page releases the same whole plan', $page['next_page'] ?? '' );
+			}
+		}
+		foreach ( array( array(), array( 'steps_from' => -5 ), array( 'steps_from' => 'x' ) ) as $a ) {
+			self::assertSame( range( 1, 200 ), array_column( AB_MCP_Sync_Push::shown( $plan, $a )['steps'], 'seq' ), (string) json_encode( $a ) );
+		}
+		// The plan changed since its first page: a later page begins anew.
+		$changed                          = $plan;
+		$changed['objects'][150]['retires'] = array( '2024/05/f151-300x200.jpg' );
+		$anew                             = AB_MCP_Sync_Push::shown( $changed, array( 'steps_from' => 200, 'steps_plan' => $first ) );
+		self::assertSame( range( 1, 200 ), array_column( $anew['steps'], 'seq' ), 'A plan changed since its first page: the first page anew.' );
+		self::assertSame( 0, $anew['steps_from'] );
+		self::assertStringContainsString( 'this is its first page anew', $anew['steps_anew'] ?? '' );
+		self::assertNotSame( $first, $state( $anew ), 'Its next page names the state of the plan now.' );
+		self::assertArrayNotHasKey( 'steps_anew', AB_MCP_Sync_Push::shown( $plan, array( 'steps_from' => 200, 'steps_plan' => $first ) ), 'The same plan: the page asked.' );
+		self::assertSame( 0, AB_MCP_Sync_Push::shown( $plan, array( 'steps_from' => 200 ) )['steps_from'], 'Without steps_plan: the first page.' );
+		$push = self::def( 'wp_site_push' )['inputSchema']['properties'];
+		self::assertSame( 'integer', $push['steps_from']['type'] ?? null );
+		self::assertSame( 'string', $push['steps_plan']['type'] ?? null );
+	}
+
 	/* ------------------------------------------------------- the plan */
 
 	private static function verdict( array $entry, ?string $choice = null, bool $draft = false, bool $all = false ) {
@@ -2511,8 +2603,55 @@ final class SyncRunTest extends TestCase {
 				self::assertNull( $unit['locked']['stage'], 'No lock of a stage.' );
 			}
 		}
+		// A plugin in conflict chosen with staging_wins (Z8b limit 13): never
+		// a step of the contents either; keep_live writes nothing, all leaves
+		// it open.
+		$chosen = self::entry( array( 'kind' => 'environment', 'subtype' => 'plugin', 'ref' => 'shop', 'action' => 'choose', 'result' => 'conflict' ) );
+		$unit   = self::verdict( $chosen, 'staging_wins' );
+		self::assertArrayNotHasKey( 'item', (array) $unit, 'staging_wins: no step of the contents.' );
+		self::assertStringContainsString( 'a run of the code of its own', $unit['locked']['reason'], 'staging_wins: the way of a run of the code.' );
+		self::assertNull( self::verdict( $chosen, 'keep_live' ) );
+		self::assertNull( self::verdict( $chosen, null, false, true ) );
 		self::assertNull( self::verdict( self::entry( array( 'kind' => 'environment', 'subtype' => 'plugin', 'ref' => 'shop', 'action' => 'keep' ) ), null, false, true ) );
 		self::assertSame( 'Z8b', self::verdict( self::entry( array( 'kind' => 'environment', 'subtype' => 'plugin', 'ref' => 'shop', 'action' => 'locked', 'locks' => array( array( 'key' => 'env:plugin', 'stage' => 'Z8b', 'reason' => 'A plugin is code.' ) ) ) ) )['locked']['stage'] );
+	}
+
+	/**
+	 * Prüft: a font file removed on staging that all=true leaves out is
+	 * named in not_written with FONT_GONE (its family and faces first, by
+	 * their numbers, then the file in a run of the code); chosen by its
+	 * number where no plan of the code takes it, it still names Pro.
+	 * Sonst: not_written sends the person to the run of the code first,
+	 * while the faces that name the file still stand (Codex at the end of
+	 * the Free bundle, NIEDRIG; rot: the sentence of the run of the code).
+	 */
+	public function testAFontFileRemovedOnStagingThatAllLeavesOutIsNamedWithTheOrderOfItsRuns(): void {
+		$font = self::entry( array( 'kind' => 'environment', 'subtype' => 'font', 'ref' => 'inter.woff2', 'action' => 'remove', 'result' => 'deleted_on_staging' ) );
+		self::assertSame( \AB_MCP_Sync_Decision::FONT_GONE, self::verdict( $font, null, false, true )['locked']['reason'] ?? null );
+		self::assertStringContainsString( 'No plan of the code on this site takes a font file', self::verdict( $font )['locked']['reason'] ?? '' );
+	}
+
+	/**
+	 * Prüft: the search of the old sizes in the lines of the objects a plan
+	 * writes passes over a step remove, which has no staging line (a font
+	 * removed on staging), and reads the line of every other object.
+	 * Sonst: a font chosen for removal makes the lines unread, and every old
+	 * size of the plan stays (Codex at the end of the Free bundle, NIEDRIG;
+	 * rot: null).
+	 */
+	public function testTheLinesOfAPlanWithAStepRemoveAreReadWithoutIt(): void {
+		$hash  = str_repeat( 'a', 64 );
+		$lines = array(
+			'lines' => array( "post\0" . '12' => array( 'hash' => $hash, 'form' => array( 'post_content' => 'x' ) ) ),
+			'held'  => array(),
+		);
+		$items = array(
+			1 => array( 'kind' => 'post', 'subtype' => 'wp_font_family', 'op' => 'remove', 'staging_ref' => '', 'staging_hash' => '' ),
+			2 => array( 'kind' => 'post', 'subtype' => 'page', 'op' => 'update', 'staging_ref' => '12', 'staging_hash' => $hash ),
+		);
+		$texts = ( new ReflectionMethod( \AB_MCP_Sync_Attachment_Writer::class, 'incoming' ) )->invoke( null, $items, $lines );
+		self::assertIsArray( $texts, 'The lines are read.' );
+		self::assertCount( 1, $texts, 'The line of the page alone.' );
 	}
 
 	/**
@@ -2728,13 +2867,13 @@ final class SyncRunTest extends TestCase {
 		// A changeset (decision 30): its own lock of the table, with its stage.
 		$changeset = AB_MCP_Sync_Post_Writer::target_of( self::line( array( 'post_type' => 'customize_changeset' ), array(), array(), array( 'identity' => array( 'post_type' => 'customize_changeset', 'post_name' => 'c', 'theme' => '' ) ) ), self::item(), $ctx );
 		self::assertSame( 'post_type:customize_changeset', self::lock_of( $changeset ) );
-		self::assertStringContainsString( 'from Z8d', $changeset->get_error_message() );
+		self::assertSame( 'Z8d', $changeset->get_error_data()['lock']['stage'], 'Its stage in the data, no word of the sentence.' );
 		self::assertSame( 'post_type:*', self::lock_of( AB_MCP_Sync_Post_Writer::target_of( self::line( array( 'post_type' => 'product' ), array(), array(), array( 'identity' => array( 'post_type' => 'product', 'post_name' => 'p', 'theme' => '' ) ) ), self::item(), $ctx ) ), 'A type of a plugin.' );
 		// A page builder that is not released (decision 31), as the canonical form of the staging object found it.
 		$builder = self::line( array(), array(), array(), array( 'locks' => array( array( 'key' => 'post:builder', 'stage' => 'Z8c', 'reason' => 'A document of a page builder.', 'at' => 'builder:wpbakery' ) ) ) );
 		$locked  = AB_MCP_Sync_Post_Writer::target_of( $builder, self::item(), $ctx );
 		self::assertSame( 'post:builder', self::lock_of( $locked ) );
-		self::assertStringContainsString( 'from Z8c', $locked->get_error_message() );
+		self::assertSame( 'Z8c', $locked->get_error_data()['lock']['stage'], 'Its stage in the data, no word of the sentence.' );
 		self::assertSame( 'post:lock_unread', self::lock_of( AB_MCP_Sync_Post_Writer::target_of( self::line( array(), array(), array(), array( 'locks' => array( 'x' ) ) ), self::item(), $ctx ) ), 'A lock this version does not read: fail closed.' );
 		self::assertSame( 'post:lock_unread', self::lock_of( AB_MCP_Sync_Post_Writer::read_lock( array( 'locks' => array( 'x' ) ), 'the post of this site' ) ), 'The same on the side of this site.' );
 		// The same on the side of this site (live_rule()): the canonical form of the post here.

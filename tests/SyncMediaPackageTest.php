@@ -344,6 +344,34 @@ final class SyncMediaPackageTest extends TestCase {
 		self::assertSame( $bytes, file_get_contents( $this->dir . '/umgezogen/e.jpg' ) );
 	}
 
+	/**
+	 * Prüft: guarded_write() reads a path of the list of the attachment in
+	 * the byte form of the canon (~b) as the writer lays it (files_of(),
+	 * AB_MCP_Sync_Post_Writer::bytes(); Nachtrag am Bündelende (2),
+	 * Steuerung 14.12. 12:43): such a file in a folder guarded on the
+	 * staging site and not here locks with its path as it lies, as the plain
+	 * form does; outside the guarded folders it does not.
+	 * Sonst: a file whose name is no UTF-8 would be laid open in a guarded
+	 * folder (rot: null for the byte form).
+	 */
+	public function testAPathInTheByteFormInAGuardedFolderLocksAsThePlainOne(): void {
+		$path  = "eigen/bild-\xE9.jpg";
+		$line  = static fn( $p ): array => array( 'form' => array( 'files' => array( array( 'path' => $p, 'sha256' => str_repeat( 'a', 64 ), 'size' => 3 ) ) ) );
+		$before = $GLOBALS['wpdb'] ?? null;
+		try {
+			// No uploads that read: nothing lies here the same.
+			$GLOBALS['wpdb'] = null;
+			$plain           = AB_MCP_Sync_Attachment_Writer::guarded_write( $line( 'eigen/bild.jpg' ), array( 'eigen/' ) );
+			$bytes           = AB_MCP_Sync_Attachment_Writer::guarded_write( $line( array( '~b' => base64_encode( $path ) ) ), array( 'eigen/' ) );
+			$outside         = AB_MCP_Sync_Attachment_Writer::guarded_write( $line( array( '~b' => base64_encode( "2026/10/bild-\xE9.jpg" ) ) ), array( 'eigen/' ) );
+		} finally {
+			$GLOBALS['wpdb'] = $before;
+		}
+		self::assertSame( 'eigen/bild.jpg', $plain, 'The plain form locks.' );
+		self::assertSame( $path, $bytes, 'The byte form as well, with its path as it lies (rot: null).' );
+		self::assertNull( $outside, 'Outside the guarded folders: no lock.' );
+	}
+
 	public function testTheFileOfANewAttachmentGoesWithItsRowAndThatOfOneHereByItsOwnCall(): void {
 		$new = array(
 			'op'      => 'create',

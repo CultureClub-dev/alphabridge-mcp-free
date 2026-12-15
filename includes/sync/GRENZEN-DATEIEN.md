@@ -31,6 +31,13 @@ die dauerhafte Angabe), Quelle, «trifft Normalfall» und Begründung.
   anderen Seite einem Anhang gehört; ein Anlegen überschriebe dort dessen Datei, ein Entfernen nähme sie ihm. Der Weg
   steht im Sperrgrund: zuerst die Anhänge des Ordners übernehmen und neu berichten; bleiben die Listen verschieden,
   die Datei von Hand (SFTP) kopieren oder entfernen.
+- **Seit den Grenzen 11 und 12 des Z8b-Bündels (Free, F1):** Eine Datei nur auf Staging wird angelegt, wo die Listen
+  ihres Ordners auf beiden Seiten ganz gelesen, gesendet und sicher sind, auch wenn sie verschieden sind (ob eine Liste
+  hier ihren Pfad nennt, prüft Pro im Plan mit `named_by()`); das Entfernen bleibt wie oben. Die Ordner oben ausserhalb
+  der Jahresordner halten Einheiten wie ein Jahresordner (`upload_pick()`), ausser den Caches der Builder je
+  Beitrags-ID (`UPLOAD_CACHES`, nur gezählt); `attached_groups()` summiert jeden Ordner. Dort wird eine auf Staging
+  entfernte Datei behalten (`unit_gone()`), und ein Ordner, den auf Staging eine Datei des Servers schützt und hier
+  nicht dieselbe, ist ganz gesperrt (`files:guarded_folder`, `guarded()`).
 
 ### G-7-2 Ein Zwischenordner, der zwischen der Link-Prüfung und dem Öffnen gegen einen Link getauscht wird
 

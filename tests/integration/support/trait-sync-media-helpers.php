@@ -404,9 +404,9 @@ trait SyncMediaHelpers {
 		self::assertIsArray( $done, is_wp_error( $done ) ? $done->get_error_message() : '' );
 	}
 
-	/** wp_site_diff in this process, worked out to its end and paged: every entry. */
-	private static function report( array $ids ): array {
-		$answer = AB_MCP_Sync_Report::call( array( 'packages' => $ids ) );
+	/** wp_site_diff in this process, worked out to its end and paged: every entry; with the packages of an environment where given. */
+	private static function report( array $ids, array $environment = array() ): array {
+		$answer = AB_MCP_Sync_Report::call( array( 'packages' => $ids ) + ( array() === $environment ? array() : array( 'environment' => $environment ) ) );
 		$calls  = 1;
 		while ( is_array( $answer ) && false === $answer['done'] ) {
 			$answer = AB_MCP_Sync_Report::call( array( 'report_id' => $answer['report_id'] ) );
@@ -439,9 +439,9 @@ trait SyncMediaHelpers {
 		self::fail( "No entry for $name: " . json_encode( array_map( static fn( $e ) => array( $e['kind'], $e['result'], $e['staging']['identity'] ?? null ), $entries ) ) );
 	}
 
-	/** The report, the packages and the arguments of a plan for these entries. */
-	private static function planned( array $names, array $extra = array() ): array {
-		$report = self::report( self::staged() );
+	/** The report (with the packages of an environment where given), the packages and the arguments of a plan for these entries. */
+	private static function planned( array $names, array $extra = array(), array $environment = array() ): array {
+		$report = self::report( self::staged(), $environment );
 		$select = array();
 		$refs   = array();
 		$media  = array();
@@ -681,6 +681,15 @@ trait SyncMediaHelpers {
 		self::assertArrayHasKey( '2026/10/logo-150x150.jpg', self::uploads_of( 'a' ) );
 		self::paired( self::staged() );
 		return array( $a, $b );
+	}
+
+	/**
+	 * A page of A whose content names every file now in its uploads by its
+	 * name: since Z8b limit 9 an old size no row names goes into the backup
+	 * of its step; a case that needs the old sizes where they are names them.
+	 */
+	private static function names_every_file_of_a(): void {
+		self::assertIsInt( wp_insert_post( array( 'post_title' => 'Alle Dateien', 'post_status' => 'publish', 'post_type' => 'page', 'post_content' => implode( ' ', array_map( 'basename', array_keys( self::uploads_of( 'a' ) ) ) ) ) ) );
 	}
 
 	/** Other bytes at paths of the logo on staging (its meta as it was; from Pro's SyncMediaReplaceTest). */

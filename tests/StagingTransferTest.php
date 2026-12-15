@@ -690,6 +690,37 @@ final class StagingTransferTest extends TestCase {
 		self::assertStringNotContainsString( '<b>x</b>', $html, 'Escaped.' );
 	}
 
+	/**
+	 * Prüft: the way back pair by pair names in words a new object its
+	 * writer takes out where unchanged and an object the run took out that
+	 * goes back in, and its note names that exception to «stays as a rest»
+	 * (Z8b limits 15 and 10; Codex on F6/F7, 10).
+	 * Sonst: the page shows the bare values of will, and promises before the
+	 * confirmation that every new object stays as a rest.
+	 */
+	public function testTheWayBackOfThePageNamesAnObjectTakenOutAndOneLaidInAgainInWords(): void {
+		$closed = self::a_run( 7, 'closed_done', array( 'forward_closed_at' => 1762681380 ) );
+		$view   = self::view(
+			'production',
+			array(
+				'run' => self::run_view(
+					$closed,
+					array(
+						'pairs' => array(
+							array( 'seq' => 3, 'kind' => 'post', 'op' => 'create', 'live_ref' => '40', 'will' => 'out where unchanged', 'plan_state' => str_repeat( 'c', 64 ) ),
+							array( 'seq' => 4, 'kind' => 'post', 'op' => 'remove', 'live_ref' => '41', 'will' => 'back in where gone', 'plan_state' => str_repeat( 'd', 64 ) ),
+						),
+					)
+				),
+			)
+		);
+		$text = self::text( AB_MCP_Transfer_View::html( $view ) );
+		self::assertStringContainsString( 'made by the run: taken out where it is unchanged since its step', $text );
+		self::assertStringContainsString( 'taken out by the run: laid in again from the backup where its place is still empty', $text );
+		self::assertStringContainsString( 'except where the table says it is taken out', $text, 'The note names the exception.' );
+		self::assertStringNotContainsString( 'out where unchanged', $text, 'No bare value of will.' );
+	}
+
 	public function testEveryFormPostsToItsActionWithANonceBoundToItsObjectAndTheStateThePageShowed(): void {
 		$closed = self::a_run( 7, 'closed_done', array( 'forward_closed_at' => 1762681380 ) );
 		$view   = self::view(

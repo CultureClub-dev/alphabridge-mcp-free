@@ -128,6 +128,128 @@ final class SyncWayBackWithoutWriterTestNavigationWriter extends \AB_MCP_Sync_Po
 	}
 }
 
+/**
+ * The writer of page in the case of the seam «take a new object out» (Z8b
+ * limit 15, F6): the class of this plugin, which takes no new object out,
+ * with take_out() as a writer of Pro gives it (P5, T2-P4): what the page
+ * holds now into the backup of the step of the way back ($keep, read back),
+ * then the page removed. It notes each page it is asked for.
+ */
+final class SyncWayBackWithoutWriterTestTakeOutWriter extends \AB_MCP_Sync_Post_Writer {
+	/** @var int[] The pages it was asked to take out. */
+	public static $asked = array();
+
+	/**
+	 * @param int      $live_id The page.
+	 * @param array    $journal The journal of the step that made it.
+	 * @param array    $backup  The backup of that step.
+	 * @param callable $keep    Keeps data in the backup of the step of the way back.
+	 * @return true|string|\WP_Error
+	 */
+	public static function take_out( $live_id, array $journal, array $backup, callable $keep ) {
+		unset( $journal, $backup );
+		self::$asked[] = (int) $live_id;
+		$now = self::current( $live_id );
+		if ( ! is_array( $now ) ) {
+			return 'The page could not be read.';
+		}
+		$kept = $keep( $now );
+		if ( is_wp_error( $kept ) ) {
+			return $kept->get_error_message();
+		}
+		return false !== wp_delete_post( (int) $live_id, true ) ? true : new \WP_Error( 'ab_test_take_out', 'wp_delete_post() refused.' );
+	}
+}
+
+/**
+ * The writer of a font family in the case of a font removed on staging
+ * (Z8b limit 10, F7): the class of this plugin with take_out() and
+ * take_in() as the writer of fonts of Pro gives them (P5): its row and its
+ * meta as stored into the backup of the step ($keep, read back), then the
+ * post removed; laid in again from what it kept, under its own id.
+ */
+final class SyncWayBackWithoutWriterTestFontWriter extends \AB_MCP_Sync_Post_Writer {
+	/** @var int|null A post its lock names beside the font family, as a family names its faces. */
+	public static $beside = null;
+
+	/** @var mixed What the journal of the step held under out when the writer was about to remove the family. */
+	public static $noted = null;
+
+	/** @var array<int,mixed> The objects each call of take_out() was given to take out (takes), by the object. */
+	public static $takes = array();
+
+	/**
+	 * The lock of a font family names its faces here, as the writer of fonts
+	 * of Pro takes them with it.
+	 *
+	 * @param int|null $live_id The font family.
+	 * @param string   $subtype Its post type.
+	 * @return array
+	 */
+	public static function guard_of( $live_id, $subtype ) {
+		$covers = parent::guard_of( $live_id, $subtype );
+		if ( null !== self::$beside ) {
+			$covers['posts'][ self::$beside ] = 'wp_font_face';
+		}
+		foreach ( 'wp_font_family' === $subtype && null !== $live_id ? get_children( array( 'post_parent' => (int) $live_id, 'post_type' => 'wp_font_face', 'post_status' => 'any', 'fields' => 'ids' ) ) : array() as $face ) {
+			$covers['posts'][ (int) $face ] = 'wp_font_face';
+		}
+		return $covers;
+	}
+
+	/**
+	 * @param int      $live_id The font family.
+	 * @param array    $journal The journal of the step.
+	 * @param array    $backup  What the step read of it.
+	 * @param callable $keep    Keeps data in the backup of the step.
+	 * @return true|string|\WP_Error
+	 */
+	public static function take_out( $live_id, array $journal, array $backup, callable $keep ) {
+		global $wpdb;
+		self::$takes[ (int) $live_id ] = $journal['takes'] ?? null;
+		unset( $journal, $backup );
+		$row = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$wpdb->posts} WHERE ID = %d", (int) $live_id ), ARRAY_A );
+		if ( ! is_array( $row ) ) {
+			return 'The font family could not be read.';
+		}
+		$kept = $keep(
+			array(
+				'row'  => $row,
+				'meta' => $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$wpdb->postmeta} WHERE post_id = %d AND meta_key <> '_edit_lock' ORDER BY meta_id", (int) $live_id ), ARRAY_A ),
+			)
+		);
+		if ( is_wp_error( $kept ) ) {
+			return $kept->get_error_message();
+		}
+		// The journal of the step as stored right before the removal.
+		$lock        = \AB_MCP_Sync_Guard::record();
+		$step        = is_array( $lock ) ? \AB_MCP_Sync_Run::step( (int) $lock['run_id'], (int) $lock['seq'] ) : null;
+		self::$noted = is_array( $step ) && is_array( $step['parts'] ) ? ( $step['parts']['out'] ?? null ) : null;
+		return false !== wp_delete_post( (int) $live_id, true ) ? true : new \WP_Error( 'ab_test_take_out', 'wp_delete_post() refused.' );
+	}
+
+	/**
+	 * @param int     $live_id The font family.
+	 * @param array   $journal The journal of the step that took it out.
+	 * @param array[] $kept    What take_out() kept, in its order.
+	 * @return true|string|\WP_Error
+	 */
+	public static function take_in( $live_id, array $journal, array $kept ) {
+		global $wpdb;
+		unset( $journal );
+		foreach ( $kept as $data ) {
+			if ( false === $wpdb->insert( $wpdb->posts, $data['row'] ) ) {
+				return new \WP_Error( 'ab_test_take_in', 'The row was not laid in.' );
+			}
+			foreach ( $data['meta'] as $one ) {
+				$wpdb->insert( $wpdb->postmeta, $one );
+			}
+		}
+		clean_post_cache( (int) $live_id );
+		return true;
+	}
+}
+
 final class SyncWayBackWithoutWriterTest extends TestCase {
 
 	/**
@@ -771,6 +893,283 @@ final class SyncWayBackWithoutWriterTest extends TestCase {
 		self::assertSame( 'ab_mcp_sync_revert_backups_gone', is_wp_error( $plan ) ? $plan->get_error_code() : $plan, 'With the registration as the plugin loads it the navigation has no writer: the refusal of the backups comes first, the step is not left out.' );
 		self::assertSame( $was, $made(), 'No run of the way back and no step of it is made, and the run and its steps are as before the previews.' );
 		self::assertFalse( \AB_MCP_Sync_Backup::has( $run ), 'The previews opened no group of run ' . $run . '.' );
+	}
+
+	/**
+	 * Prüft: (Z8b limit 15, the seam «take a new object out», F6) a run makes
+	 * three new objects here: the pages neu-a and neu-b, written by a writer
+	 * of this test that takes a new object out (take_out()), and the post
+	 * neu-c, written by the class of this plugin, which has no such method.
+	 * neu-b changes here after the run. The preview of the way back names
+	 * both pages with will «out where unchanged», the post as a rest. The way
+	 * back, run to its end: neu-a (unchanged) is gone, its row and its meta
+	 * in the backup of its step of the way back (read from the store by the
+	 * reference of the result), its pair discarded; neu-b stays as a rest
+	 * with the reason, checked under the lock (no longer hashes to the target
+	 * of its step), the writer never asked for it, its pair residual; the
+	 * post stays as a rest as before (the sentence of decision 23), its pair
+	 * residual.
+	 * Sonst: every new object stays as a rest though its writer can take it
+	 * out, or nothing of it is kept; one changed since its step, or one whose
+	 * writer has no such method, is taken out.
+	 */
+	public function testAWayBackTakesOutANewObjectItsWriterTakesOutWhereItIsUnchangedAndLeavesEveryOtherAsARest(): void {
+		$table                 = AB_MCP_Sync_Writers::all();
+		$table['post']['page'] = SyncWayBackWithoutWriterTestTakeOutWriter::class;
+		( new ReflectionProperty( AB_MCP_Sync_Writers::class, 'writers' ) )->setValue( null, $table );
+		SyncWayBackWithoutWriterTestTakeOutWriter::$asked = array();
+		self::pair();
+		self::paired( self::staged() );
+		$page = static fn( string $name ): array => self::post( 'page', $name, self::para( 'Neu' ) ) + array( 'meta_input' => array( 'farbe' => 'blau' ) );
+		self::b(
+			array(
+				array( 'op' => 'insert_post', 'args' => $page( 'neu-a' ) ),
+				array( 'op' => 'insert_post', 'args' => $page( 'neu-b' ) ),
+				array( 'op' => 'insert_post', 'args' => self::post( 'post', 'neu-c', self::para( 'Neu' ) ) ),
+				array( 'op' => 'insert_post', 'args' => $page( 'neu-d' ) ),
+			)
+		);
+		$report = self::report( self::staged() );
+		$push   = self::forward( self::args( $report, array( self::entry( $report, 'post', 'page', 'neu-a' ), self::entry( $report, 'post', 'page', 'neu-b' ), self::entry( $report, 'post', 'post', 'neu-c' ), self::entry( $report, 'post', 'page', 'neu-d' ) ) ) );
+		self::assertSame( 'closed_done', AB_MCP_Sync_Run::get( $push )['state'], 'The run made the four objects.' );
+		$id = array();
+		foreach ( array( 'neu-a', 'neu-b', 'neu-c', 'neu-d' ) as $name ) {
+			$id[ $name ] = (int) AB_MCP_IT_Sites::rows( 'a', 'posts', array( 'post_name' => $name ) )[0]['ID'];
+		}
+		self::assertSame( array( 'blau' ), get_post_meta( $id['neu-a'], 'farbe' ), 'The run wrote the meta of the page.' );
+		AB_MCP_IT_Sync_Steps::run( 'a', array( array( 'op' => 'raw_post', 'post' => $id['neu-b'], 'set' => array( 'post_content' => self::para( 'Fremd' ) ) ) ) );
+		// neu-d gets meta the comparison does not see (a name of a credential), its hash unchanged.
+		add_post_meta( $id['neu-d'], 'api_key', 'geheim-123' );
+		wp_cache_flush();
+		$plan = self::gated( 'wp_site_revert', array( 'action' => 'plan', 'run_id' => $push ) );
+		self::assertIsArray( $plan, is_wp_error( $plan ) ? $plan->get_error_message() : '' );
+		$will = array_column( $plan['preview']['steps'], 'will', 'live_ref' );
+		self::assertSame( array( 'out where unchanged', 'out where unchanged', 'rest' ), array( $will[ (string) $id['neu-a'] ] ?? null, $will[ (string) $id['neu-b'] ] ?? null, $will[ (string) $id['neu-c'] ] ?? null ), 'The preview names the pages as taken out where unchanged, the post as a rest: ' . json_encode( $will ) );
+		// Without a token that passed for this very plan, nothing begins (Codex on F6/F7, 4).
+		$unconfirmed = \AB_MCP_Sync_Revert::call( array( 'action' => 'plan', 'run_id' => $push ) );
+		self::assertInstanceOf( \WP_Error::class, $unconfirmed, 'A plan that takes a new object out begins only with the token checked for it.' );
+		self::assertSame( 'ab_mcp_confirm_mismatch', $unconfirmed->get_error_code() );
+		$back   = self::back( $push );
+		$result = array();
+		foreach ( self::steps_of( $back, 'revert' ) as $step ) {
+			$result[ (int) ( $step['result']['live_ref'] ?? 0 ) ] = $step['result'];
+		}
+		$source = (string) AB_MCP_Sync_Run::get( $push )['source_id'];
+		$pair   = static fn( int $live ) => \AB_MCP_Sync_Pairs::find_live( $source, 'post', (string) $live );
+		wp_cache_flush();
+		// neu-a: taken out, its rows and meta in the backup of the step.
+		$zeig = ' ' . json_encode( $result[ $id['neu-a'] ] ?? null );
+		self::assertSame( array(), AB_MCP_IT_Sites::rows( 'a', 'posts', array( 'ID' => (string) $id['neu-a'] ) ), 'The unchanged page is gone.' . $zeig );
+		self::assertSame( array(), AB_MCP_IT_Sites::rows( 'a', 'postmeta', array( 'post_id' => (string) $id['neu-a'] ) ), 'Its meta is gone.' );
+		self::assertSame( array( $id['neu-a'] ), SyncWayBackWithoutWriterTestTakeOutWriter::$asked, 'The writer was asked for the unchanged page only.' );
+		self::assertArrayNotHasKey( 'rest', $result[ $id['neu-a'] ], 'No rest.' . $zeig );
+		self::assertCount( 1, $result[ $id['neu-a'] ]['backup'] ?? array(), 'One file of the backup of the step, as the writer kept once.' . $zeig );
+		$kept = \AB_MCP_Sync_Backup::get( $back, (array) $result[ $id['neu-a'] ]['backup'][0] );
+		self::assertIsArray( $kept, is_wp_error( $kept ) ? $kept->get_error_message() : '' );
+		self::assertSame( 'neu-a', $kept['row']['post_name'] ?? null, 'The row of the page is in the backup of the step of the way back.' );
+		self::assertContains( 'farbe', array_column( $kept['meta'] ?? array(), 'key' ), 'Its meta is in the backup.' );
+		self::assertNull( $pair( $id['neu-a'] ), 'Its pair is discarded, as before the run.' );
+		// neu-b: changed since its step, a rest with the reason.
+		$zeig = ' ' . json_encode( $result[ $id['neu-b'] ] ?? null );
+		self::assertCount( 1, AB_MCP_IT_Sites::rows( 'a', 'posts', array( 'ID' => (string) $id['neu-b'] ) ), 'The page changed since its step stays.' . $zeig );
+		self::assertStringContainsString( 'no longer hashes to the target of step', (string) ( $result[ $id['neu-b'] ]['message'] ?? '' ), 'The rest names why.' . $zeig );
+		self::assertArrayHasKey( 'rest', $result[ $id['neu-b'] ], 'A rest.' . $zeig );
+		self::assertSame( 'residual', $pair( $id['neu-b'] )['state'] ?? null, 'Its pair is residual.' );
+		// neu-c: its writer has no take_out(), a rest as before.
+		$zeig = ' ' . json_encode( $result[ $id['neu-c'] ] ?? null );
+		self::assertCount( 1, AB_MCP_IT_Sites::rows( 'a', 'posts', array( 'ID' => (string) $id['neu-c'] ) ), 'The post stays.' . $zeig );
+		self::assertStringContainsString( 'is not removed by the way back', (string) ( $result[ $id['neu-c'] ]['message'] ?? '' ), 'The rest as before this limit.' . $zeig );
+		self::assertSame( 'residual', $pair( $id['neu-c'] )['state'] ?? null, 'Its pair is residual.' );
+		// neu-d: meta the comparison does not see, a rest with the reason, its writer not asked (Codex on F6/F7, 5).
+		$zeig = ' ' . json_encode( $result[ $id['neu-d'] ] ?? null );
+		self::assertCount( 1, AB_MCP_IT_Sites::rows( 'a', 'posts', array( 'ID' => (string) $id['neu-d'] ) ), 'The page with meta the comparison does not see stays.' . $zeig );
+		self::assertSame( array( 'geheim-123' ), get_post_meta( $id['neu-d'], 'api_key' ), 'Its meta stays.' );
+		self::assertStringContainsString( 'meta the comparison does not see', (string) ( $result[ $id['neu-d'] ]['message'] ?? '' ), 'The rest names why.' . $zeig );
+		self::assertArrayHasKey( 'rest', $result[ $id['neu-d'] ], 'A rest.' . $zeig );
+	}
+
+	/**
+	 * Z8b limit 10 (Option A, F7): a font family removed on staging and
+	 * unchanged here, whose writer takes it out and lays it in again (a
+	 * writer of this test with take_out() and take_in()). With all=true,
+	 * beside a page changed on staging, the run writes the page and leaves
+	 * the font family as it is, named in not_written. Chosen by its number
+	 * in select, without a package, the preview names its step remove with
+	 * takes_out; the run takes it out (its row and meta into the backup of
+	 * the step, read back), and its answer says that the font file goes
+	 * with the next run of the code. The way back, whose preview names it
+	 * with will «back in where gone», lays it in again under its id, its
+	 * row and meta as before the run.
+	 * Prüft: a font removed on staging is taken out only by its number,
+	 * into the backup, and its way back lays it in again.
+	 * Sonst: all=true takes it out or leaves it out unnamed; chosen by its
+	 * number it stays, needs a package, goes without a backup, or does not
+	 * come back on the way back.
+	 */
+	public function testAFontRemovedOnStagingIsTakenOutOnlyByItsNumberAndItsWayBackLaysItInAgain(): void {
+		$table                           = AB_MCP_Sync_Writers::all();
+		$table['post']['wp_font_family'] = SyncWayBackWithoutWriterTestFontWriter::class;
+		( new ReflectionProperty( AB_MCP_Sync_Writers::class, 'writers' ) )->setValue( null, $table );
+		self::pair();
+		$made = self::both(
+			array(
+				array( 'op' => 'insert_post', 'args' => self::post( 'wp_font_family', 'inter', '{"fontFamily":"Inter, sans-serif","name":"Inter","slug":"inter"}' ) + array( 'meta_input' => array( 'farbe' => 'blau' ) ), 'as' => 'font' ),
+				array( 'op' => 'insert_post', 'args' => self::post( 'page', 'seite', self::para( 'Alt' ) ), 'as' => 'page' ),
+			)
+		);
+		$a = array_map( 'intval', $made['a'] );
+		$b = array_map( 'intval', $made['b'] );
+		self::paired( self::staged() );
+		self::b(
+			array(
+				array( 'op' => 'update_post', 'args' => array( 'ID' => $b['page'], 'post_content' => self::para( 'Neu' ) ) ),
+				array( 'op' => 'delete_post', 'post' => $b['font'] ),
+			)
+		);
+		$report = self::report( self::staged() );
+		$entry  = array();
+		foreach ( $report['all'] as $one ) {
+			$entry = 'wp_font_family' === $one['subtype'] ? $one : $entry;
+		}
+		self::assertSame( array( 'deleted_on_staging', 'remove' ), array( $entry['result'] ?? null, $entry['action'] ?? null ), 'The report offers the font family for removal: ' . json_encode( $entry ) );
+		// Its row and meta, without the edit lock the lock of every step sets.
+		$rows = static fn(): array => array( AB_MCP_IT_Sites::rows( 'a', 'posts', array( 'ID' => (string) $a['font'] ) ), array_values( array_filter( AB_MCP_IT_Sites::rows( 'a', 'postmeta', array( 'post_id' => (string) $a['font'] ) ), static fn( array $m ): bool => '_edit_lock' !== $m['meta_key'] ) ) );
+		$before = $rows();
+		self::assertCount( 1, $before[0], 'The font family is here.' );
+		// Its number beside all=true is no choice of its own (Codex on F6/F7, 1): locked.
+		$both           = array( 'all' => true ) + self::args( $report, array( self::entry( $report, 'post', 'page', 'seite' ) ) );
+		$both['select'] = array( (int) $entry['n'] );
+		$preview        = self::gated( 'wp_site_push', $both );
+		self::assertIsArray( $preview, is_wp_error( $preview ) ? $preview->get_error_message() : '' );
+		self::assertNotContains( 'remove', array_column( array_values( array_filter( array_column( $preview['preview']['steps'], 'object' ) ) ), 'op' ), 'Beside all=true no step remove.' );
+		self::assertContains( (int) $entry['n'], array_column( $preview['preview']['locked'], 'n' ), 'It is named as locked: ' . json_encode( $preview['preview']['locked'] ) );
+		// all=true: the page goes over, the font family stays and is named.
+		$all = array( 'all' => true ) + self::args( $report, array( self::entry( $report, 'post', 'page', 'seite' ) ) );
+		unset( $all['select'] );
+		$preview = self::gated( 'wp_site_push', $all );
+		self::assertIsArray( $preview, is_wp_error( $preview ) ? $preview->get_error_message() : '' );
+		self::assertContains( (int) $entry['n'], array_column( $preview['preview']['not_written'], 'n' ), 'all=true leaves the font family out and names it: ' . json_encode( $preview['preview']['not_written'] ) );
+		self::assertSame( array( 'update' ), array_column( array_values( array_filter( array_column( $preview['preview']['steps'], 'object' ) ) ), 'op' ), 'all=true writes the page alone.' );
+		self::assertSame( 'closed_done', AB_MCP_Sync_Run::get( self::forward( $all ) )['state'], 'The run of all=true closes done.' );
+		wp_cache_flush();
+		self::assertSame( $before, $rows(), 'The font family stays with all=true.' );
+		// By its number, without a package: taken out into the backup.
+		$args = array(
+			'action'    => 'plan',
+			'report_id' => $report['report_id'],
+			'select'    => array( (int) $entry['n'] ),
+		);
+		// Not where the object is not as the base of its pair (Codex on F6/F7, 3).
+		global $wpdb;
+		$pairs = \AB_MCP_Sync_Schema::table( 'pairs' );
+		$base  = (string) $wpdb->get_var( $wpdb->prepare( "SELECT base_live FROM `{$pairs}` WHERE id = %d", (int) $entry['pair']['id'] ) );
+		$wpdb->update( $pairs, array( 'base_live' => str_repeat( 'f', 64 ) ), array( 'id' => (int) $entry['pair']['id'] ) );
+		$refused = self::gated( 'wp_site_push', $args );
+		$wpdb->update( $pairs, array( 'base_live' => $base ), array( 'id' => (int) $entry['pair']['id'] ) );
+		self::assertInstanceOf( \WP_Error::class, $refused, 'Not as the base of its pair: refused.' );
+		self::assertStringContainsString( 'is not as the base of its pair', $refused->get_error_message() );
+		// Not where its writer would take a post with it that was not chosen (Codex on F6/F7, 2).
+		SyncWayBackWithoutWriterTestFontWriter::$beside = (int) $a['page'];
+		$beside = self::forward( $args );
+		SyncWayBackWithoutWriterTestFontWriter::$beside = null;
+		wp_cache_flush();
+		$step = self::steps_of( $beside, 'write' )[0];
+		self::assertSame( 'failed', $step['state'], json_encode( $step ) );
+		self::assertStringContainsString( 'were not chosen one by one', (string) ( $step['result']['message'] ?? '' ) );
+		self::assertSame( $before, $rows(), 'The font family stays.' );
+		$preview = self::gated( 'wp_site_push', $args );
+		self::assertIsArray( $preview, is_wp_error( $preview ) ? $preview->get_error_message() : '' );
+		$object = array_values( array_filter( array_column( $preview['preview']['steps'], 'object' ) ) );
+		self::assertSame( array( 'remove' ), array_column( $object, 'op' ), 'The preview names the step remove: ' . json_encode( $object ) );
+		self::assertNotEmpty( $object[0]['takes_out'] ?? null, 'The preview says what the step takes out.' );
+		$push  = self::forward( $args );
+		$steps = self::steps_of( $push, 'write' );
+		self::assertSame( 'closed_done', AB_MCP_Sync_Run::get( $push )['state'], 'The run closes done: ' . json_encode( $steps ) );
+		wp_cache_flush();
+		self::assertSame( array( array(), array() ), array( AB_MCP_IT_Sites::rows( 'a', 'posts', array( 'ID' => (string) $a['font'] ) ), AB_MCP_IT_Sites::rows( 'a', 'postmeta', array( 'post_id' => (string) $a['font'] ) ) ), 'The font family is taken out, its meta with it.' );
+		$result = $steps[0]['result'];
+		self::assertStringContainsString( 'later run of the code once no font face', (string) ( $result['message'] ?? '' ), 'The answer names the font file and when it goes.' );
+		self::assertCount( 1, $result['backup'] ?? array(), 'One file of the backup, as the writer kept once: ' . json_encode( $result ) );
+		self::assertSame( $result['backup'], SyncWayBackWithoutWriterTestFontWriter::$noted, 'Its reference was in the journal of the step before the removal (Codex on F6/F7, 6).' );
+		$kept = \AB_MCP_Sync_Backup::get( $push, (array) $result['backup'][0] );
+		self::assertIsArray( $kept, is_wp_error( $kept ) ? $kept->get_error_message() : '' );
+		self::assertSame( array( 'inter', array( 'farbe' ) ), array( $kept['row']['post_name'] ?? null, array_values( array_intersect( array( 'farbe' ), array_column( $kept['meta'] ?? array(), 'meta_key' ) ) ) ), 'Its row and meta are in the backup of the step.' );
+		// A way back without a writer that lays it in lays nothing in and
+		// leaves its step open for a later one (Codex on F6/F7, 7).
+		$table['post']['wp_font_family'] = SyncWayBackWithoutWriterTestTakeOutWriter::class;
+		( new ReflectionProperty( AB_MCP_Sync_Writers::class, 'writers' ) )->setValue( null, $table );
+		$none = self::back( $push );
+		$table['post']['wp_font_family'] = SyncWayBackWithoutWriterTestFontWriter::class;
+		( new ReflectionProperty( AB_MCP_Sync_Writers::class, 'writers' ) )->setValue( null, $table );
+		self::assertSame( 'failed', self::steps_of( $none, 'revert' )[0]['state'] ?? null, json_encode( self::steps_of( $none, 'revert' ) ) );
+		self::assertSame( array( array(), array() ), array( AB_MCP_IT_Sites::rows( 'a', 'posts', array( 'ID' => (string) $a['font'] ) ), AB_MCP_IT_Sites::rows( 'a', 'postmeta', array( 'post_id' => (string) $a['font'] ) ) ), 'Nothing laid in, not even an edit lock (Codex on F6/F7, 9).' );
+		// The way back lays it in again.
+		$plan = self::gated( 'wp_site_revert', array( 'action' => 'plan', 'run_id' => $push ) );
+		self::assertIsArray( $plan, is_wp_error( $plan ) ? $plan->get_error_message() : '' );
+		self::assertSame( array( 'back in where gone' ), array_column( $plan['preview']['steps'], 'will' ), 'The preview of the way back names it.' );
+		$back = self::back( $push );
+		wp_cache_flush();
+		self::assertSame( 'done', self::steps_of( $back, 'revert' )[0]['state'] ?? null, json_encode( self::steps_of( $back, 'revert' ) ) );
+		self::assertSame( $before, $rows(), 'The way back lays the font family in again, its row and meta as before the run.' );
+		self::assertSame( array(), AB_MCP_IT_Sites::rows( 'a', 'postmeta', array( 'post_id' => (string) $a['font'], 'meta_key' => '_edit_lock' ) ), 'Its lock wrote no edit lock (Codex on F6/F7, 9).' );
+	}
+
+	/**
+	 * Z8b limit 10 (Codex at the end of the Free bundle, MITTEL): a font
+	 * family and its face removed on staging, both chosen by their numbers;
+	 * the lock of the family names its face (as in Pro).
+	 * Prüft: the plan puts the step of the face first and the step of the
+	 * family after it, depending on it; each step takes out its own object
+	 * only (takes names it alone), and both are gone after the run.
+	 * Sonst: the step of the family takes the face with it, and the step of
+	 * the face finds its object gone afterwards (rot: the family first, its
+	 * takes with the face).
+	 */
+	public function testAFontFamilyIsTakenOutAfterItsFacesEachInAStepOfItsOwn(): void {
+		$table                           = AB_MCP_Sync_Writers::all();
+		$table['post']['wp_font_family'] = SyncWayBackWithoutWriterTestFontWriter::class;
+		$table['post']['wp_font_face']   = SyncWayBackWithoutWriterTestFontWriter::class;
+		( new ReflectionProperty( AB_MCP_Sync_Writers::class, 'writers' ) )->setValue( null, $table );
+		self::pair();
+		$made = self::both(
+			array(
+				array( 'op' => 'insert_post', 'args' => self::post( 'wp_font_family', 'inter', '{"fontFamily":"Inter, sans-serif","name":"Inter","slug":"inter"}' ), 'as' => 'font' ),
+				array( 'op' => 'insert_post', 'args' => array( 'post_parent' => '$font' ) + self::post( 'wp_font_face', 'inter-400', '{"fontFamily":"Inter","fontWeight":"400"}' ), 'as' => 'face' ),
+			)
+		);
+		$a = array_map( 'intval', $made['a'] );
+		$b = array_map( 'intval', $made['b'] );
+		self::paired( self::staged() );
+		self::b(
+			array(
+				array( 'op' => 'delete_post', 'post' => $b['face'] ),
+				array( 'op' => 'delete_post', 'post' => $b['font'] ),
+			)
+		);
+		$report = self::report( self::staged() );
+		$n      = array();
+		foreach ( $report['all'] as $one ) {
+			if ( in_array( $one['subtype'], array( 'wp_font_family', 'wp_font_face' ), true ) && 'remove' === $one['action'] ) {
+				$n[ $one['subtype'] ] = (int) $one['n'];
+			}
+		}
+		self::assertCount( 2, $n, 'The report offers the family and its face for removal: ' . json_encode( $report['all'] ) );
+		SyncWayBackWithoutWriterTestFontWriter::$takes = array();
+		$push  = self::forward(
+			array(
+				'action'    => 'plan',
+				'report_id' => $report['report_id'],
+				'select'    => array_values( $n ),
+			)
+		);
+		$seq   = array_column( AB_MCP_Sync_Run::get( $push )['plan']['objects'], 'seq', 'subtype' );
+		$steps = array_column( self::steps_of( $push, 'write' ), null, 'seq' );
+		self::assertGreaterThan( $seq['wp_font_face'], $seq['wp_font_family'], 'The step of the family comes after the step of its face.' );
+		self::assertContains( $seq['wp_font_face'], $steps[ $seq['wp_font_family'] ]['depends'], 'The step of the family depends on the step of its face: ' . json_encode( $steps ) );
+		self::assertSame( array( $a['face'] => array( (string) $a['face'] ), $a['font'] => array( (string) $a['font'] ) ), SyncWayBackWithoutWriterTestFontWriter::$takes, 'Each step takes out its own object only, the face first.' );
+		self::assertSame( array( 'done', 'done' ), array( $steps[ $seq['wp_font_face'] ]['state'], $steps[ $seq['wp_font_family'] ]['state'] ), json_encode( $steps ) );
+		wp_cache_flush();
+		self::assertSame( array( array(), array() ), array( AB_MCP_IT_Sites::rows( 'a', 'posts', array( 'ID' => (string) $a['font'] ) ), AB_MCP_IT_Sites::rows( 'a', 'posts', array( 'ID' => (string) $a['face'] ) ) ), 'Both are taken out.' );
 	}
 
 	/* ----------------------------------------- the types on the way back */

@@ -635,6 +635,12 @@ BAD = 'testEveryFieldIsAsTheFormatHasItWhateverTheSignature with data set "%s"'
 LIM = 'testTheLimitsThemselvesAreRead with data set "%s"'
 e('paket/shape-fields', 'shape(): exactly the fields of the format', M,
   "\t\tif ( self::FIELDS !== $fields ) {", "\t\tif ( false ) {", 'manifest', BAD % 'a field more')
+# the field guards of the inventory (the media path after limit 12, bf-schutz-beh (c2))
+GUARDS_IN = "( 'inventory' !== $m['purpose'] || ! AB_MCP_Sync_Media::guards_shaped( $m['guards'] ) )"
+e('paket/shape-guards-purpose', 'fields_refusal(): the field guards only in a package of the inventory (media path, limit 12)', M,
+  GUARDS_IN, "( ! AB_MCP_Sync_Media::guards_shaped( $m['guards'] ) )", 'manifest', 'testTheFoldersWithAFileOfTheServerGoInTheManifestOfAPackageOfTheInventoryOnly')
+e('paket/shape-guards-shaped', 'fields_refusal(): the field guards as guards_field() writes it, plain folders below the uploads (media path, limit 12)', M,
+  GUARDS_IN, "( 'inventory' !== $m['purpose'] )", 'manifest', 'testTheFoldersWithAFileOfTheServerGoInTheManifestOfAPackageOfTheInventoryOnly')
 e('paket/shape-format', 'shape(): the format ab-sync/1', M,
   "\t\tif ( self::FORMAT !== $m['format'] ) {", "\t\tif ( false ) {", 'manifest', BAD % 'another format')
 CANON = "\t\t\t'canon'      => is_string( $m['canon'] ) && 1 === preg_match( '/^canon\\/[1-9][0-9]{0,5}\\z/', $m['canon'] ),"

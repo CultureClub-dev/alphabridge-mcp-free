@@ -583,6 +583,50 @@ final class SyncManifestTest extends TestCase {
 		}
 	}
 
+	/**
+	 * Prüft: the field guards of a package of the inventory (Z8b, the media
+	 * path after limit 12, Steuerung 14.12. 11:15 (c2)): each file of the
+	 * server in a folder of the uploads by its folder, name and SHA-256,
+	 * signed and read back as they are; a package without it is read as
+	 * before. Refused (the field guards): in a package of another purpose, a
+	 * folder that is no plain folder below the uploads with a slash at its end
+	 * (.., a leading slash), a name that is no file of the server, the
+	 * entries not ascending, a hash that is none.
+	 * Sonst: the production site could not tell the guarded folders from the
+	 * inventory, or would look at a folder outside the uploads (rot: refused
+	 * as a field more).
+	 */
+	public function testTheFoldersWithAFileOfTheServerGoInTheManifestOfAPackageOfTheInventoryOnly(): void {
+		$this->paired();
+		$this->anchored();
+		$inventory = array(
+			'purpose'     => 'inventory',
+			'report_hash' => null,
+		);
+		$guards    = array( array( '', '.htaccess', str_repeat( 'a', 64 ) ), array( 'woocommerce_uploads/', '.htaccess', str_repeat( 'b', 64 ) ), array( 'woocommerce_uploads/', 'index.php', str_repeat( 'c', 64 ) ) );
+		$read      = $this->verify( $this->signed( $inventory + array( 'guards' => $guards ) ), array( 'purpose' => 'inventory' ) );
+		self::assertIsArray( $read, is_object( $read ) ? $read->get_error_message() : '' );
+		self::assertSame( $guards, $read['manifest']['guards'], 'Read back as signed (rot: a field more).' );
+		$plain = $this->verify( $this->signed( $inventory ), array( 'purpose' => 'inventory' ) );
+		self::assertIsArray( $plain, is_object( $plain ) ? $plain->get_error_message() : '' );
+		self::assertArrayNotHasKey( 'guards', $plain['manifest'], 'Without it: read as before.' );
+		$m   = self::data( $this->signed( $inventory ) );
+		$bad = array(
+			'another purpose' => array( array_merge( self::data( $this->signed() ), array( 'guards' => $guards ) ), array( 'purpose' => 'objects', 'report_hash' => self::REPORT ) ),
+			'..'              => array( $m + array( 'guards' => array( array( '../', '.htaccess', str_repeat( 'a', 64 ) ) ) ), array( 'purpose' => 'inventory' ) ),
+			'a leading slash' => array( $m + array( 'guards' => array( array( '/etc/', '.htaccess', str_repeat( 'a', 64 ) ) ) ), array( 'purpose' => 'inventory' ) ),
+			'no slash at end' => array( $m + array( 'guards' => array( array( 'shop', '.htaccess', str_repeat( 'a', 64 ) ) ) ), array( 'purpose' => 'inventory' ) ),
+			'another name'    => array( $m + array( 'guards' => array( array( 'shop/', '../wp-config.php', str_repeat( 'a', 64 ) ) ) ), array( 'purpose' => 'inventory' ) ),
+			'not ascending'   => array( $m + array( 'guards' => array_reverse( $guards ) ), array( 'purpose' => 'inventory' ) ),
+			'no hash'         => array( $m + array( 'guards' => array( array( 'shop/', '.htaccess', 'x' ) ) ), array( 'purpose' => 'inventory' ) ),
+		);
+		foreach ( $bad as $why => $case ) {
+			$refused = $this->verify( $this->resigned( AB_MCP_Sync_Canon::encode( $case[0] ) ), $case[1] );
+			self::assertInstanceOf( WP_Error::class, $refused, $why );
+			self::assertSame( array( 'ab_mcp_sync_manifest_shape', 'guards' ), array( $refused->get_error_code(), $refused->get_error_data()['field'] ?? null ), $why . ': ' . $refused->get_error_message() );
+		}
+	}
+
 	#[DataProvider( 'badFields' )]
 	public function testEveryFieldIsAsTheFormatHasItWhateverTheSignature( callable $change, string $code, ?string $field ): void {
 		$this->paired();

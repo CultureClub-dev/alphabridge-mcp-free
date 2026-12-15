@@ -209,14 +209,18 @@ final class ToolDescriptionsTest extends TestCase {
 	 * wp_site_push no longer says without exception that no file is ever
 	 * overwritten; it names the file of an attachment the replacer of media
 	 * files replaces (in Free since U1; no edition in the text, SyncRunTest),
-	 * with a backup and a way back, and where the preview names it.
+	 * with a backup and a way back, and where the preview names it; and
+	 * (Z8b limit 9) the old size of an image no row names, which goes into
+	 * the backup (retires), and the one that stays (stays).
 	 * Sonst: the assistant promises that a run never writes a file over, while
-	 * the replacer replaces one.
+	 * the replacer replaces one, or never deletes one, while an old size goes.
 	 */
 	public function testThePushNamesTheMediaFileTheReplacerReplaces(): void {
 		$push = $this->tools()['wp_site_push']['description'];
 		self::assertStringNotContainsString( 'also not one the run laid, and the files', $push );
 		self::assertStringContainsString( 'except a file the attachment here names already that the replacer of media files replaces, with a backup and a way back (the preview names it in replaces of the object)', $push );
+		self::assertStringContainsString( 'which goes into the backup of its step and comes back on the way back where its place is empty (the preview names it in retires of the object; one still named, or not ruled out in time, stays where it is and is named in stays)', $push );
+		self::assertStringNotContainsString( 'Nothing is deleted', $push );
 	}
 
 	/**
@@ -300,7 +304,8 @@ final class ToolDescriptionsTest extends TestCase {
 	 * T11-P1-3 (Z8b branch 11, P1b). Prüft: all names attachments and the
 	 * files the replacer replaces, and that the token releases every step;
 	 * the number of steps the preview names is AB_MCP_Sync_Push::NAMED, the
-	 * token releases the whole plan, and a longer plan goes in parts.
+	 * token releases the whole plan, and the preview of a longer plan goes
+	 * in pages that count what they do not show (Z8b limit 8).
 	 * Sonst: the person releases with one token steps the preview did not
 	 * show.
 	 */
@@ -313,7 +318,9 @@ final class ToolDescriptionsTest extends TestCase {
 		self::assertStringContainsString( sprintf( 'beyond the %d the preview names', \AB_MCP_Sync_Push::NAMED ), $all );
 		self::assertStringContainsString( sprintf( 'The preview names at most %d steps', \AB_MCP_Sync_Push::NAMED ), $push );
 		self::assertStringContainsString( 'the token releases the whole plan, every step and every file it replaces, also those the preview does not name', $push );
-		self::assertStringContainsString( sprintf( 'a plan of more than %d steps goes in parts', \AB_MCP_Sync_Push::NAMED ), $push );
+		self::assertStringContainsString( sprintf( 'the preview of a plan of more than %d steps goes in pages', \AB_MCP_Sync_Push::NAMED ), $push );
+		self::assertStringContainsString( 'the token of every page releases the same whole plan', $push );
+		self::assertStringContainsString( 'steps_not_shown', $push );
 	}
 
 	public function testTheModerationEnumIsWhatTheHandlerAccepts(): void {
@@ -338,5 +345,19 @@ final class ToolDescriptionsTest extends TestCase {
 		}
 		self::assertEqualsCanonicalizing( $accepted, $enum );
 		self::assertCount( count( $accepted ), $GLOBALS['ab_test_moderated'], 'a refused status changes nothing' );
+	}
+
+	/**
+	 * Prüft: limit 12 of Z8b, after the Codex round on F1 (point 5):
+	 * wp_site_diff names the way out of files:guarded_folder (set up the
+	 * file of the server on this site or remove it on staging, then a new
+	 * report), and that the file of the top of uploads guards the folders
+	 * other than the year folders.
+	 * Sonst: the assistant names the lock without what the person does.
+	 */
+	public function testTheReportNamesTheWayOutOfAGuardedFolder(): void {
+		$diff = $this->tools()['wp_site_diff']['description'];
+		self::assertStringContainsString( 'is locked whole (files:guarded_folder: set up that file on this site, or remove it on staging, then make a new report)', $diff );
+		self::assertStringContainsString( 'in it, in a folder above it or, for a folder other than a year folder, at the top of uploads', $diff );
 	}
 }

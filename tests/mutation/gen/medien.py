@@ -36,7 +36,8 @@ EX = 'includes/sync/class-sync-export.php'
 DK = 'includes/sync/class-sync-db-kinds.php'
 ER = 'includes/sync/class-sync-export-rights.php'
 PW = 'includes/sync/class-sync-post-writer.php'
-FILEVAR = {AW: '$aw', MP: '$mp', ME: '$me', EN: '$en', PU: '$pu', DE: '$de', IM: '$im', EX: '$ex', DK: '$dk', ER: '$er', PW: '$pw'}
+MR = 'includes/sync/class-sync-media-replace.php'
+FILEVAR = {AW: '$aw', MP: '$mp', ME: '$me', EN: '$en', PU: '$pu', DE: '$de', IM: '$im', EX: '$ex', DK: '$dk', ER: '$er', PW: '$pw', MR: '$mr'}
 
 RUNS = {
     'pkg': ('unit', 'SyncMediaPackageTest'),
@@ -47,6 +48,7 @@ RUNS = {
     'writer': ('unit', 'SyncWritersTest'),
     'it': ('it', 'SyncMediaTest'),
     'itpkg': ('it', 'SyncPackageTest'),
+    'itrep': ('it', 'SyncMediaReplaceTest'),
 }
 
 entries = []
@@ -210,10 +212,10 @@ e('engine-media-report', 'lines(): a package of media of another report is refus
   "\t\t\t\tif ( false ) {", 'it', LOCKS)
 e('engine-attach-item', 'boundary(): the parent step as an update of the attachment its step made', EN,
   "\t\t\t$item = self::attach_item( $run, $item );\n", "", 'it', NORMAL)
-e('engine-lay-files', 'boundary(): the files of an attachment before its row', EN,
-  "\t\tif ( method_exists( $w, 'lay_files' ) ) {", "\t\tif ( false ) {", 'it', NORMAL)
-e('engine-lay-files-stop', 'boundary(): files not laid whole, no row', EN,
-  "\t\t\tif ( true !== $laid['ok'] ) {", "\t\t\tif ( false ) {", 'it', RACE)
+e('engine-lay-files', 'files_first(): the files of an attachment before its row', EN,
+  "\t\tif ( ! method_exists( $w, 'lay_files' ) ) {", "\t\tif ( true ) {", 'it', NORMAL)
+e('engine-lay-files-stop', 'boundary(): files not laid whole, no row (files_first())', EN,
+  "\t\tif ( isset( $laid['ended'] ) ) {", "\t\tif ( false ) {", 'it', RACE)
 e('engine-files-call', 'write_parts(): a call that changed a file of the attachment deviates the object (Codex round 1, A3)', EN,
   "\t\t\t\tif ( null !== $moved ) {\n\t\t\t\t\t/* translators: 1: name of the part, as the tools name it (row, meta:…), 2: path of the file under the uploads. */\n\t\t\t\t\treturn self::deviated( $journal, $i, sprintf( ",
   "\t\t\t\tif ( false ) {\n\t\t\t\t\t/* translators: 1: name of the part, as the tools name it (row, meta:…), 2: path of the file under the uploads. */\n\t\t\t\t\treturn self::deviated( $journal, $i, sprintf( ", 'it', FILEHOOK)
@@ -241,8 +243,8 @@ e('engine-pair-staging-base', 'pair_for_new(): an attachment made unattached tak
 e('engine-verify-last', 'written() of run_verify(): only the last step that wrote an object holds its target', EN,
   "\t\t$later   = ( $last[ ( $one['parts']['object']['kind'] ?? 'post' ) . ':' . (string) $live_id ] ?? (int) $one['seq'] ) !== (int) $one['seq'];",
   "\t\t$later   = false;", 'it', NORMAL)
-e('engine-revert-rest-files', 'revert_boundary(): the files of a new attachment named on the way back', EN,
-  "\t\t\t\t$result = self::with_files( $result, $journal, $made_by );", "", 'it', NORMAL)
+e('engine-revert-rest-files', 'revert_new(): the files of a new attachment named on the way back', EN,
+  "\t\t\t$result = self::with_files( $result, $journal, $made_by );", "", 'it', NORMAL)
 e('engine-revert-files', 'revert_boundary(): the files of a step of an attachment here named on the way back', EN,
   "\t\t$result = self::with_files( $result, $journal, $w );\n\t\t$ended  = self::end_step( $run_id, $seq, array( 'state' => $all_back ? 'done' : 'unclear'",
   "\t\t$ended  = self::end_step( $run_id, $seq, array( 'state' => $all_back ? 'done' : 'unclear'", 'it', EDIT)
@@ -404,8 +406,36 @@ e('writer-restore-edit', 'restore_right(): an own key needs edit_post on the way
   "\t\tif ( ! current_user_can( 'edit_post', $id ) ) {",
   "\t\tif ( false ) {", 'pkg', U_RIGHTS)
 e('writer-restore-files', 'restore_right(): a key that names files goes back only where every file it names may (Codex round 1, A4)', AW,
-  "\t\t\t$why = self::restore_files( $id, $backup );\n\t\t\tif ( null !== $why ) {",
-  "\t\t\t$why = self::restore_files( $id, $backup );\n\t\t\tif ( false ) {", 'it', EDIT)
+  "\t\t\t$why = self::restore_files( $id, $backup, array_column( self::replaced( $journal, array( 'retiring', 'retired' ) ), 'path' ) );\n\t\t\tif ( null !== $why ) {",
+  "\t\t\t$why = self::restore_files( $id, $backup, array_column( self::replaced( $journal, array( 'retiring', 'retired' ) ), 'path' ) );\n\t\t\tif ( false ) {", 'it', EDIT)
+# Z8b limit 9 (F5): the old sizes into the backup only where no row names them, and only with their copy in it
+e('l9-rows-named-stays', 'retires_checked(): an old size whose file name a post, a meta value or an option holds stays and is named in stays (limit 9)', AW,
+  "\t\t\t\t$here = null === $named || in_array( $path, $named, true ) ? 'named' : self::bytes_here( $path );",
+  "\t\t\t\t$here = self::bytes_here( $path );", 'itrep', 'testAnOldSizeAPostOrAMetaValueNamesStaysAndIsNamed')
+e('l9-retire-needs-backup', 'kept_saved(): a step that only retires old sizes backs them up first, and retire_saved() moves only one whose copy the backup confirmed (limit 9)', AW,
+  "\t\tif ( ! in_array( 'replace', array_column( $plan['files'], 'state' ), true ) && array() === $plan['retire'] ) {",
+  "\t\tif ( ! in_array( 'replace', array_column( $plan['files'], 'state' ), true ) ) {", 'itrep', 'testAnOldSizeNothingNamesGoesIntoTheBackupAndTheWayBackPutsItBack')
+# Codex on F5: a line the plan writes, the title and the guid name an old size; the bytes right before unlink(); back only into an empty place
+e('l9-incoming-named-stays', 'retires_checked(): an old size whose file name a line of an object the plan writes holds stays (limit 9, Codex on F5, 1)', AW,
+  "\t\t$named = null === $named || null === $also ? null : array_merge( $named, $also );",
+  "\t\t$named = null === $named ? null : $named;", 'itrep', 'testAnOldSizeAPageOfThePlanNamesStays')
+# Prüfstelle 2 at the end of the Free bundle, 1: the search in parts, the time read before each query
+PARTS = 'testTheSearchOfTheOldSizesGoesInPartsAndWhatItsTimeDoesNotReachStays'
+e('l9-rows-in-parts', 'named_in_rows(): the names go in parts of ROWS_PART, the time read between them; what it does not reach stays (Prüfstelle 2 at the end of the Free bundle, 1)', ME,
+  "\t\t$parts = array_chunk( $names, self::ROWS_PART, true );",
+  "\t\t$parts = array( $names );", 'paths', PARTS)
+e('l9-rows-time-before', 'named_in_part(): no query begins once the time of the search is over (Prüfstelle 2 at the end of the Free bundle, 1)', ME,
+  "\t\t\tif ( $left <= 0 ) {\n\t\t\t\treturn false;",
+  "\t\t\tif ( false ) {\n\t\t\t\treturn false;", 'paths', PARTS)
+e('l9-rows-all-tables', 'named_in_rows(): every table of the site with a column of text names an old size as well, a table of a plugin, the comments and the terms too (limit 9, the Steuerung on free#179)', ME,
+  "\t\tforeach ( self::text_columns() ?? array() as $table => $columns ) {",
+  "\t\tforeach ( array_intersect_key( self::text_columns() ?? array(), array( $wpdb->posts => 1, $wpdb->postmeta => 1, $wpdb->options => 1 ) ) as $table => $columns ) {", 'itrep', 'testAnOldSizeAPostOrAMetaValueNamesStaysAndIsNamed')
+e('l9-retire-bytes-last', 'retire(): the bytes of an old size against was after the rights, right before unlink() (limit 9, Codex on F5, 3)', MR,
+  "\t\t\t$why  = $why ?? ( self::same( self::state_at( $full ), $file['was'] ) ? null : 'media:changed' );",
+  "\t\t\t$why  = $why;", 'itrep', 'testAnOldSizeAFilterOfTheRightsChangesStaysWithItsNewBytes')
+e('l9-back-only-empty', 'moved(): an old size goes back only into its place still empty, never over a file (limit 9, Codex on F5, 4)', MR,
+  "\t\treturn empty( $one['file']['retire'] ) ? $calls->rename( $one['temp'], $one['full'] ) : $calls->put_new( $one['temp'], $one['full'] );",
+  "\t\treturn $calls->rename( $one['temp'], $one['full'] );", 'itrep', 'testTheWayBackLaysAnOldSizeOnlyWhereItsPlaceIsStillEmpty')
 e('writer-together', 'together(): the three keys that name files go back only together (Codex round 2, A4)', AW,
   "\t\treturn array( array_map( static fn( $key ) => 'meta:' . $key, self::FILE_META ) );", "\t\treturn array();", 'it', FILEHOOK)
 e('writer-restore-none-all', 'restore_files(): none of the three keys before names no file to check', AW,

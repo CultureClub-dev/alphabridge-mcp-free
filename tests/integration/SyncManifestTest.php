@@ -502,10 +502,11 @@ final class SyncManifestTest extends TestCase {
 
 		$env = self::report();
 		$e   = $env['plugin:ab-it-schreiber'];
-		self::assertSame( array( 'conflict', 'locked', array( 'code:live_changed', 'env:plugin' ) ), self::said( $e ), 'F46: changed on both sides, no choice «staging wins».' );
+		// Turned by Z8b limit 13: with its pair and base, the choice of a
+		// person (staging_wins in a run of the code, bound to its files here).
+		self::assertSame( array( 'conflict', 'choose', array() ), self::said( $e ), 'F46: changed on both sides: the choice «staging wins» (limit 13).' );
 		self::assertSame( 'conflict', $e['parts']['files'] );
-		self::assertArrayNotHasKey( 'choices', $e );
-		self::assertStringContainsString( 'update it by hand in wp-admin', $e['locks'][0]['reason'] );
+		self::assertSame( array( 'staging_wins', 'keep_live', 'leave_open' ), $e['choices'] ?? null );
 		self::assertContains( 'log/zugriffe.log', $e['paths']['differs'], 'The path of its log.' );
 		self::assertSame( (int) $schreiber['id'], $e['pair']['id'] );
 
@@ -1224,8 +1225,10 @@ final class SyncManifestTest extends TestCase {
 		}
 		$this->made[]  = $tree . '/zz.mo';
 		file_put_contents( end( $this->made ), 'mo' );
-		// And at the top of the uploads many folders that are no year folder
-		// (each skipped: counted with the root, no unit), then a free file.
+		// And at the top of the uploads many folders that are skipped (named
+		// like the protected store, OWN_UPLOADS_PREFIX: since Z8b limit 12 a
+		// folder that is no year folder is gone into, so a skipped one has to
+		// be one of the store's), then a free file.
 		$uploads = AB_MCP_IT_Sites::docroot( 'a' ) . '/wp-content/uploads';
 		if ( ! is_dir( $uploads ) ) {
 			mkdir( $uploads );
@@ -1233,7 +1236,7 @@ final class SyncManifestTest extends TestCase {
 		}
 		$skipped = array();
 		for ( $i = 1; $i <= 150; $i++ ) {
-			$skipped[] = sprintf( '%s/ab-it-cache-%03d', $uploads, $i );
+			$skipped[] = sprintf( '%s/%sab-it-%03d', $uploads, AB_MCP_Sync_Env::OWN_UPLOADS_PREFIX, $i );
 			mkdir( end( $skipped ) );
 		}
 		$this->made[]  = $uploads . '/zz-ab-it-frei.txt';

@@ -610,14 +610,19 @@ final class AB_MCP_Sync_Report {
 		}
 		// The units with their pairs (Z8b, E2).
 		$environment = array() === $ids ? AB_MCP_Sync_Env::without() : AB_MCP_Sync_Env::compare( $env_side['lines'], $env, $pairs );
-		$report = AB_MCP_Sync_Decision::report(
+		// The folders no file of an attachment is laid in: of the environment
+		// and of the field guards of the inventory (Z8b, the media path after
+		// limit 12, Steuerung 14.12. 11:15 (c2)); kept in the index for the plan.
+		$guarded = AB_MCP_Sync_Media::guarded_of( $environment['guarded'] ?? null, $staging['guards'], ! empty( $environment['guards_known'] ) );
+		$report  = AB_MCP_Sync_Decision::report(
 			$staging['lines'],
 			$live['lines'],
 			$pairs,
 			static function ( $kind, $subtype ) use ( $staging ) {
 				return self::complete( $staging, $kind, $subtype );
 			},
-			$live['b9_refs']
+			$live['b9_refs'],
+			$guarded
 		);
 		unset( $live['lines'] );
 		// The environment after the objects, numbered on (one cursor).
@@ -664,6 +669,7 @@ final class AB_MCP_Sync_Report {
 				'counts'   => $environment['counts'],
 			),
 			'format'      => self::FORMAT,
+			'guarded'     => $guarded,
 			'live'        => array(
 				'objects'     => array_sum( array_column( $found['parts'], 'objects' ) ),
 				'credentials' => (int) $live['b9'],
@@ -815,7 +821,7 @@ final class AB_MCP_Sync_Report {
 			'total'       => $index['total'],
 			'entries'     => $entries,
 			'cursor'      => $more ? $last : null,
-			'next'        => __( 'Nothing was written on either site.', 'alphabridge-mcp' ) . ' Show the report to the person. Each entry says what differs (result, sides) and what a takeover would do (action): take_over and create are written by a run, switch (which main files of a plugin run), switch_theme (the theme that runs) and remove (a plugin or theme removed on staging and unchanged here, moved into the backup of the run) are steps of a run of plugins and themes, choose waits for the choice of a person, waits and locked are held back (waits_for and locks name why, each lock with the stage that brings it), pair asks for wp_site_pairs first, keep and none leave the object as it is. The entries of kind environment come after the objects: plugins, themes, must-use plugins, drop-ins, tables, files and the host; equal or differs only for what was read by its SHA-256 (must-use plugins, drop-ins), same_value or differs for the values of the host and the language (shown only, what lies behind a value not compared), counted for what was only counted or summed (contents not compared; stage says from when they are), host for what is changed at the host (the drop-ins and the host, whatever the result); a name held (held) is shown by its SHA-256 only; of the environment only plugins, themes, the theme that runs, the files of the site (must-use, language and upload files) and the font files are taken over, by a run of the code of their own.' . ( $more ? ' More entries: call wp_site_diff again with this report_id and cursor=' . $last . '.' : '' ),
+			'next'        => __( 'Nothing was written on either site.', 'alphabridge-mcp' ) . ' Show the report to the person. Each entry says what differs (result, sides) and what a takeover would do (action): take_over and create are written by a run, switch (which main files of a plugin run), switch_theme (the theme that runs) and remove (a plugin or theme removed on staging and unchanged here, moved into the backup of the run) are steps of a run of plugins and themes, remove of a font removed on staging is taken only by its numbers in select, never with all=true (its family and faces in a run of the contents, then its font file in a run of the code), choose waits for the choice of a person (of a plugin or theme: staging_wins in a run of the code), waits and locked are held back (waits_for and locks name why, each lock with the stage that brings it), pair asks for wp_site_pairs first, keep and none leave the object as it is. The entries of kind environment come after the objects: plugins, themes, must-use plugins, drop-ins, tables, files and the host; equal or differs only for what was read by its SHA-256 (must-use plugins, drop-ins), same_value or differs for the values of the host and the language (shown only, what lies behind a value not compared), counted for what was only counted or summed (contents not compared; stage says from when they are), host for what is changed at the host (the drop-ins and the host, whatever the result); a name held (held) is shown by its SHA-256 only; of the environment only plugins, themes, the theme that runs, the files of the site (must-use, language and upload files) and the font files are taken over, by a run of the code of their own.' . ( $more ? ' More entries: call wp_site_diff again with this report_id and cursor=' . $last . '.' : '' ),
 		);
 	}
 

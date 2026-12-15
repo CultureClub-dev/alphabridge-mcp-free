@@ -119,8 +119,8 @@ e('z2-vcs-self', 'Z2 unit(): the folder of the unit itself of version control lo
 for vcs in ('.git', '.svn', '.hg'):
     e('z2-vcs-self' + vcs.replace('.', '-'), 'Z2 unit(): the folder of the unit itself named ' + vcs + ' locks it (A1)', FM,
       VCS_SELF, VCS_SELF.replace('in_array( basename( (string) $name ), self::VCS, true )', "in_array( basename( (string) $name ), array_diff( self::VCS, array( '" + vcs + "' ) ), true )"), 'man', 'testTheFolderOfTheUnitItselfOfVersionControlLocksIt')
-e('z2-vcs-nested', 'Z2 candidates(): a folder of version control below a root of files is a unit, which unit() locks (A1)', EN,
-  "\t\t\t\treturn in_array( $name, AB_MCP_Sync_File_Manifest::VCS, true ) ? 'unit' : 'into';", "\t\t\t\treturn 'into';", 'it', 'testTheRowsOfTheSeriesThatFailOrChangeWhileReadAreNeverComparedHalf')
+e('z2-vcs-nested', 'Z2 upload_pick(): a folder of version control below the uploads is a unit, which unit() locks (A1; since Z8b limit 12 the uploads have their own pick)', EN,
+  "\t\t\treturn in_array( $name, AB_MCP_Sync_File_Manifest::VCS, true ) ? 'unit' : 'into';\n\t\t}\n\t\treturn isset( $attached[ $path ] )", "\t\t\treturn 'into';\n\t\t}\n\t\treturn isset( $attached[ $path ] )", 'it', 'testTheRowsOfTheSeriesThatFailOrChangeWhileReadAreNeverComparedHalf')
 e('z2-theme-root', 'Z2 unit(): a theme only from the folder of the themes, else code:theme_root and not read (Codex round 1, B1)', FM,
   "\t\t\tif ( 'theme' === $kind && ( null === self::theme_root() || rtrim( (string) $base, '/' ) !== rtrim( (string) self::theme_root(), '/' ) ) ) {", "\t\t\tif ( false ) {", 'man', 'testAThemeIsReadOnlyFromTheFolderOfTheThemes')
 e('z2-theme-root-kind', 'Z2 theme_roots(): the themes of a further root go through unit() as themes (B1)', EN,
@@ -191,13 +191,13 @@ e('theme-roots-page', 'unit_step(): the themes of further roots end a part where
 e('theme-roots-after', 'unit_step(): the themes of further roots after the one the part before ended with', EN,
   "\t\t\t\tif ( null !== $after && strcmp( (string) $name, $after ) <= 0 ) {", "\t\t\t\tif ( false ) {", 'it', 'testTheThemesOfAFurtherRootAreReadPageByPageNoneLeftOut')
 e('upload-top-attached', 'candidates(): a file at the top of the uploads in a file list of an attachment is no unit (GitHub-Codex P2)', EN,
-  "\t\t\t\treturn isset( $ctx['attached'][ $name ] ) ? 'skip' : 'unit';", "\t\t\t\treturn 'unit';", 'it', 'testAFileOfAnAttachmentAtTheTopOfTheUploadsIsNoUnit')
+  "\t\treturn isset( $attached[ $path ] ) ? 'skip' : 'unit';", "\t\treturn 'unit';", 'it', 'testAFileOfAnAttachmentAtTheTopOfTheUploadsIsNoUnit')
 e('removed-changed', 'unit_item(): removed on one side, the other side against its base (TABLE rows 7 and 9; GitHub-Codex P2)', DE,
   "\t\t\t\t\t$moved            = ! hash_equals( (string) $base[ null === $s ? 'live' : 'staging' ], $have );", "\t\t\t\t\t$moved            = false;", 'env', 'testAUnitRemovedOnOneSideAndChangedOnTheOtherIsAConflictWithTheRemoval')
 e('removed-side', 'unit_item(): removed on one side, the base of the side that has it', DE,
   "\t\t\t\t\t$moved            = ! hash_equals( (string) $base[ null === $s ? 'live' : 'staging' ], $have );", "\t\t\t\t\t$moved            = ! hash_equals( (string) $base[ null === $s ? 'staging' : 'live' ], $have );", 'env', 'testAUnitRemovedOnOneSideAndChangedOnTheOtherIsAConflictWithTheRemoval')
 e('removed-action', 'unit_item(): a removal against a change is kept, not locked or nothing to do', DE,
-  "\t\t\t\t$entry['action'] = null === $s ? ( $changed || $apart ? 'keep' : self::unit_gone( $kind ) ) : ( $changed ? 'keep' : 'none' );", "\t\t\t\t$entry['action'] = null === $s ? 'locked' : 'none';", 'env', 'testAUnitRemovedOnOneSideAndChangedOnTheOtherIsAConflictWithTheRemoval')
+  "\t\t\t\t$entry['action'] = null === $s ? ( $changed || $apart ? 'keep' : self::unit_gone( $kind, $ref ) ) : ( $changed ? 'keep' : 'none' );", "\t\t\t\t$entry['action'] = null === $s ? 'locked' : 'none';", 'env', 'testAUnitRemovedOnOneSideAndChangedOnTheOtherIsAConflictWithTheRemoval')
 e('removed-canon', 'unit_item(): removed on one side, bases of another version: not compared', DE,
   "\t\t\t\tif ( $pair['canon'] !== AB_MCP_Sync_Canon::VERSION ) {\n\t\t\t\t\treturn self::unit_entry( $entry, array(), sprintf( 'The bases of its pair", "\t\t\t\tif ( false ) {\n\t\t\t\t\treturn self::unit_entry( $entry, array(), sprintf( 'The bases of its pair", 'env', 'testAUnitRemovedOnOneSideAndChangedOnTheOtherIsAConflictWithTheRemoval')
 e('removed-no-base', 'unit_item(): removed on one side, a part without its base: not compared', DE,

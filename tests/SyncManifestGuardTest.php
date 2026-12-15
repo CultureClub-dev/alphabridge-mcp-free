@@ -88,8 +88,8 @@ final class SyncManifestGuardTest extends TestCase {
 			self::assertSame( 1, substr_count( self::shipped()['includes/sync/class-sync-env.php'], "'$lock'" ), $lock . ': in the environment the key of CODE_LOCKS only, never set on a line.' );
 		}
 		$env = self::shipped()['includes/sync/class-sync-env.php'];
-		self::assertSame( 2, substr_count( $env, 'AB_MCP_Sync_File_Manifest::unit(' ), 'The units and the themes of a further root, both through unit().' );
-		self::assertSame( 2, preg_match_all( "/AB_MCP_Sync_File_Manifest::unit\\([^;]*,\\s*(\\\$kind|'theme')\\s*\\)/", $env ), 'Each call tells unit() the kind.' );
+		self::assertSame( 3, substr_count( $env, 'AB_MCP_Sync_File_Manifest::unit(' ), 'The units, the themes of a further root and the hash a plan of the code binds for a plugin or theme chosen with staging_wins (unit_hash_now(), Z8b limit 13), each through unit().' );
+		self::assertSame( 3, preg_match_all( "/AB_MCP_Sync_File_Manifest::unit\\([^;]*,\\s*(\\\$kind|'theme')\\s*\\)/", $env ), 'Each call tells unit() the kind.' );
 		self::assertSame( 1, preg_match_all( "/'lock'\\s*=>\\s*\\\$read\\['lock'\\]/", $env ), 'The line of a unit takes the lock unit() gave.' );
 		$manifest_code = self::shipped()['includes/sync/class-sync-file-manifest.php'];
 		self::assertSame( 1, preg_match( "/if \\( 'theme' === \\\$kind && \\( null === self::theme_root\\(\\)/", $manifest_code ), 'unit() takes a theme from the folder of the themes only.' );

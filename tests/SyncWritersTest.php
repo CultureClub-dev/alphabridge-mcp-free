@@ -35,6 +35,32 @@ use WP_Error;
 require_once dirname( __DIR__ ) . '/includes/sync/class-sync-writers.php';
 require_once dirname( __DIR__ ) . '/includes/sync/class-sync-engine.php';
 
+/** A writer of this test whose take_in() is of an instance and whose take_out() is private (Codex on F6/F7, 8). */
+final class SeamWriterOfTheCasesNotStatic {
+	public function take_in( $live_id, array $journal, array $kept ) {
+		unset( $live_id, $journal, $kept );
+		return true;
+	}
+
+	private static function take_out( $live_id, array $journal, array $backup, callable $keep ) {
+		unset( $live_id, $journal, $backup, $keep );
+		return true;
+	}
+}
+
+/** A writer of this test with both methods of the seam, public and static. */
+final class SeamWriterOfTheCases {
+	public static function take_in( $live_id, array $journal, array $kept ) {
+		unset( $live_id, $journal, $kept );
+		return true;
+	}
+
+	public static function take_out( $live_id, array $journal, array $backup, callable $keep ) {
+		unset( $live_id, $journal, $backup, $keep );
+		return true;
+	}
+}
+
 /** A class of this test in the place of a second writer: the cases register it beside the post writer. */
 final class SecondWriterOfTheCases {
 }
@@ -367,8 +393,9 @@ final class SyncWritersTest extends TestCase {
 	 * Prüft: (the counted list, T7) every call of
 	 * AB_MCP_Sync_Engine::writer() in the files of includes/sync, read
 	 * token by token, by its file, the function it stands in and its second
-	 * argument, the subtype (tokens without white space): the twelve of this
-	 * list and no other. Four give a substitute where the line names no
+	 * argument, the subtype (tokens without white space): the fourteen of
+	 * this list and no other (a step remove, Z8b limit 10: boundary_out()
+	 * and font_out() with the subtype of the entry). Four give a substitute where the line names no
 	 * subtype: writer_of() through subtype_in() (''), check_item() and
 	 * planned_parents() (null), verdict() (''). '' and null answer from the
 	 * whole kind where a kind is registered whole, and give no writer where
@@ -391,15 +418,17 @@ final class SyncWritersTest extends TestCase {
 				array( 'class-sync-engine.php', 'pending_named', "(string)\$one['subtype']" ),
 				array( 'class-sync-engine.php', 'planned_by_rule', "(string)\$one['subtype']" ),
 				array( 'class-sync-engine.php', 'boundary', "\$item['subtype']" ),
+				array( 'class-sync-engine.php', 'boundary_out', "\$item['subtype']" ),
 				array( 'class-sync-engine.php', 'run_post', '$subtype' ),
 				array( 'class-sync-engine.php', 'pair_for_new', "\$item['subtype']" ),
 				array( 'class-sync-push.php', 'plan', "\$item['subtype']" ),
 				array( 'class-sync-push.php', 'verdict', "(string)(\$entry['subtype']??'')" ),
+				array( 'class-sync-push.php', 'font_out', "(string)\$entry['subtype']" ),
 				array( 'class-sync-push.php', 'writer_rule', "(string)\$of['subtype']" ),
 				array( 'class-sync-push.php', 'writers_rule', "(string)\$item['subtype']" ),
 			),
 			$calls,
-			'the twelve calls, each in its function with the subtype it asks' . $hint
+			'the fourteen calls, each in its function with the subtype it asks' . $hint
 		);
 		$substitute = array_values( array_filter( $calls, static fn( array $call ): bool => false !== strpos( $call[2], '??' ) || 0 === strpos( $call[2], 'self::subtype_in(' ) ) );
 		self::assertSame( array( 'writer_of', 'check_item', 'planned_parents', 'verdict' ), array_column( $substitute, 1 ), 'four calls give a substitute for a missing subtype' . $hint );
@@ -540,5 +569,36 @@ final class SyncWritersTest extends TestCase {
 		self::assertNull( AB_MCP_Sync_Engine::writer( 'post', 'wp_template' ), 'a type of Pro: no writer of this plugin' );
 		self::assertNull( AB_MCP_Sync_Engine::writer( 'post', '' ), 'no subtype: no whole kind answers' );
 		self::assertNull( AB_MCP_Sync_Writers::whole( 'post' ), 'post is never registered whole' );
+	}
+
+	/**
+	 * Prüft: a writer takes part in the seam «take out, lay in» (Z8b limits
+	 * 10 and 15) only with take_out() and take_in() it can be called with
+	 * statically, public and static (Codex on F6/F7, 8).
+	 * Sonst: a take_in() of an instance or a private take_out() passes
+	 * method_exists(): the object is taken out and its way back breaks.
+	 */
+	public function testAWriterTakesPartInTheSeamOnlyWithMethodsItCanBeCalledWithStatically(): void {
+		self::assertFalse( AB_MCP_Sync_Engine::seam( SeamWriterOfTheCasesNotStatic::class, 'take_in' ), 'take_in() of an instance' );
+		self::assertFalse( AB_MCP_Sync_Engine::seam( SeamWriterOfTheCasesNotStatic::class, 'take_out' ), 'a private take_out()' );
+		self::assertFalse( AB_MCP_Sync_Engine::seam( null, 'take_out' ), 'no writer' );
+		self::assertTrue( AB_MCP_Sync_Engine::seam( SeamWriterOfTheCases::class, 'take_in' ), 'public and static' );
+		self::assertTrue( AB_MCP_Sync_Engine::seam( SeamWriterOfTheCases::class, 'take_out' ), 'public and static' );
+	}
+
+	/**
+	 * Prüft: the answer of a way back that took a new object out says its
+	 * pair is discarded only where the discard succeeded (Codex on F6/F7,
+	 * 14); the rest of a way back without take_out() no longer claims that
+	 * nothing is deleted in this version (13).
+	 * Sonst: a failed discard is said to have succeeded, beside the error.
+	 */
+	public function testTheAnswerOfAWayBackThatTookANewObjectOutSaysItsPairIsDiscardedOnlyWhereItIs(): void {
+		$said   = new \ReflectionMethod( AB_MCP_Sync_Engine::class, 'new_said' );
+		$object = array( 'kind' => 'post' );
+		$out    = array( 'backup' => array( array( 'file' => 'x' ) ) );
+		self::assertStringContainsString( 'its pair is discarded', $said->invoke( null, $object, 7, $out, true ) );
+		self::assertStringNotContainsString( 'discarded', $said->invoke( null, $object, 7, $out, false ), 'The discard failed: no word of it.' );
+		self::assertStringNotContainsString( 'nothing is deleted in this version', $said->invoke( null, $object, 7, null ) );
 	}
 }

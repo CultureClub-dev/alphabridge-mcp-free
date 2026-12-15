@@ -114,6 +114,18 @@ final class AB_MCP_Sync_Push {
 	 */
 	private static $code = null;
 
+	/**
+	 * The plan state() bound last, with its arguments: the preview of the
+	 * same call shows it, and the confirmed call begins with it (planned()),
+	 * so the preview and the token come from one planning (Codex on F5, 5: a
+	 * second planning could find other old sizes, retires against stays) and
+	 * a confirmation plans once (Prüfstelle 2 at the end of the Free bundle,
+	 * 1). Taken once.
+	 *
+	 * @var array{args:array,plan:array}|null
+	 */
+	private static $bound = null;
+
 	/* ------------------------------------------------- the confirmation */
 
 	/**
@@ -142,10 +154,22 @@ final class AB_MCP_Sync_Push {
 	 * @return string|WP_Error
 	 */
 	public static function state( array $a ) {
-		$plan = self::plan( $a );
-		if ( is_wp_error( $plan ) ) {
-			return $plan;
-		}
+		$plan        = self::plan( $a );
+		self::$bound = is_wp_error( $plan ) ? null : array(
+			'args' => $a,
+			'plan' => $plan,
+		);
+		return is_wp_error( $plan ) ? $plan : self::fingerprint( $plan );
+	}
+
+	/**
+	 * The state of a plan a token is bound to (state()): also what call()
+	 * holds the plan it begins against (confirmed()).
+	 *
+	 * @param array $plan plan().
+	 * @return string
+	 */
+	private static function fingerprint( array $plan ) {
 		return hash(
 			'sha256',
 			AB_MCP_Sync_Canon::encode(
@@ -153,23 +177,70 @@ final class AB_MCP_Sync_Push {
 					'state'    => $plan['state'],
 					'replaces' => array_column( $plan['objects'] ?? array(), 'replaces', 'seq' ),
 					'bytes'    => (int) ( $plan['bytes'] ?? 0 ),
-				)
+				) + self::chosen_state( $plan ) + self::retires_state( $plan )
 			)
 		);
 	}
 
 	/**
-	 * The preview of plan: the steps, what is locked, the means.
+	 * What the token binds of the old sizes of images the plan moves into
+	 * the backup of their steps (retires, Z8b limit 9), by step; none for a
+	 * plan without them, whose state stays as it was.
+	 *
+	 * @param array $plan plan().
+	 * @return array
+	 */
+	private static function retires_state( array $plan ) {
+		$retires = array_filter( array_column( $plan['objects'] ?? array(), 'retires', 'seq' ) );
+		return array() === $retires ? array() : array( 'retires' => $retires );
+	}
+
+	/**
+	 * What the token binds of the plugins and themes in conflict a person
+	 * chose staging_wins for (Z8b limit 13): each with the hash of its files
+	 * here when the plan was made (code_chosen), so that the token of a
+	 * preview does not confirm a plan whose files here changed since; none
+	 * for any other plan, whose state stays as it was.
+	 *
+	 * @param array $plan plan().
+	 * @return array
+	 */
+	private static function chosen_state( array $plan ) {
+		return empty( $plan['code_chosen'] ) ? array() : array( 'chosen' => $plan['code_chosen'] );
+	}
+
+	/**
+	 * The preview of plan: the page of the steps steps_from names (shown()),
+	 * what is locked, the means; of the plan state() bound for the same
+	 * arguments where it is there (the gate asks state() right before),
+	 * else of a plan made now.
 	 *
 	 * @param array $a Arguments.
 	 * @return array|WP_Error
 	 */
 	public static function preview( array $a ) {
-		$plan = self::plan( $a );
+		$plan = self::planned( $a );
 		if ( is_wp_error( $plan ) ) {
 			return $plan;
 		}
-		return self::shown( $plan );
+		return self::shown( $plan, $a );
+	}
+
+	/**
+	 * The plan state() bound for the same arguments in this request, taken
+	 * once, else a plan made now: the preview and the confirmed call of the
+	 * gate (which asks state() right before either) plan once, so that the
+	 * search of the old sizes (AB_MCP_Sync_Media::named_in_rows()) runs once
+	 * a request and the run begins with the plan the token was checked
+	 * against (Prüfstelle 2 at the end of the Free bundle, 1).
+	 *
+	 * @param array $a Arguments.
+	 * @return array|WP_Error
+	 */
+	private static function planned( array $a ) {
+		$plan        = null !== self::$bound && self::$bound['args'] === $a ? self::$bound['plan'] : self::plan( $a );
+		self::$bound = null;
+		return $plan;
 	}
 
 	/* ---------------------------------------------------------- the tool */
@@ -183,8 +254,8 @@ final class AB_MCP_Sync_Push {
 	public static function call( array $a ) {
 		$action = isset( $a['action'] ) ? $a['action'] : null;
 		if ( 'plan' === $action ) {
-			$plan = self::plan( $a );
-			return is_wp_error( $plan ) ? $plan : self::begin( $plan );
+			$plan = self::planned( $a );
+			return is_wp_error( $plan ) ? $plan : self::confirmed( $a, $plan );
 		}
 		if ( ! in_array( $action, self::ACTIONS, true ) ) {
 			return new WP_Error( 'ab_mcp_sync_push_action', __( 'wp_site_push takes action=plan (with report_id and the selection; the token in the same call), next, step (with run_id and seq), status or abort (with run_id). Pass one of them.', 'alphabridge-mcp' ) );
@@ -327,7 +398,7 @@ final class AB_MCP_Sync_Push {
 		if ( is_wp_error( $selection ) ) {
 			return $selection;
 		}
-		list( $select, $drafts, $choices, $all, $packages ) = array( $selection['select'], $selection['as_draft'], $selection['choices'], $selection['all'], $selection['packages'] );
+		list( $select, $drafts, $choices, $all ) = array( $selection['select'], $selection['as_draft'], $selection['choices'], $selection['all'] );
 		$plan_hash = hash( 'sha256', AB_MCP_Sync_Canon::encode( array( 'report_hash' => $report_hash ) + $selection ) );
 		// A run that is not closed, asked before the objects are read: the
 		// same plan of this account and connection is given back (the replay
@@ -384,8 +455,8 @@ final class AB_MCP_Sync_Push {
 		}
 		// A run of the code (Z8b branch 5; E19, Z30): where the selection
 		// names a plugin or a theme, the plan is the one of the code and holds
-		// no step of the contents (of() of the entrance, asked here alone; D5).
-		$code = self::code_plan( 'of', array( $found, $entries, $selection + array( 'accept' => array() ), compact( 'source', 'anchor', 'print', 'report_hash', 'plan_hash', 'existing' ) ) );
+		// no step of the contents (of() of the entrance in code_of(); D5).
+		$code = self::code_of( $found, $entries, $selection, compact( 'source', 'anchor', 'print', 'report_hash', 'plan_hash', 'existing' ) );
 		if ( null !== $code ) {
 			return $code;
 		}
@@ -407,7 +478,7 @@ final class AB_MCP_Sync_Push {
 			}
 		}
 		// The objects of the staging site.
-		$lines = self::lines_of( $packages, $report_hash );
+		$lines = self::lines_of( $selection, $report_hash, $entries );
 		if ( is_wp_error( $lines ) ) {
 			return $lines;
 		}
@@ -421,7 +492,7 @@ final class AB_MCP_Sync_Push {
 			if ( ! $all && ! in_array( $n, $select, true ) && ! isset( $choices[ $n ] ) ) {
 				continue;
 			}
-			$verdict = self::verdict( $entry, isset( $choices[ $n ] ) ? $choices[ $n ] : null, in_array( $n, $drafts, true ), $all );
+			$verdict = self::verdict( $entry, isset( $choices[ $n ] ) ? $choices[ $n ] : null, in_array( $n, $drafts, true ), $all, in_array( $n, $select, true ) );
 			if ( null === $verdict ) {
 				continue;
 			}
@@ -434,31 +505,9 @@ final class AB_MCP_Sync_Push {
 				}
 				continue;
 			}
-			$item              = $verdict['item'];
-			$item['source_id'] = $source;
-			$key               = $item['kind'] . "\0" . $item['staging_ref'];
-			if ( ! isset( $hashes[ $key ] ) ) {
-				/* translators: 1: kind of the object, as the tools name it (post, term, …), 2: its reference on the staging site, 3: entry number of the report. */
-				return new WP_Error( 'ab_mcp_sync_push_report', sprintf( __( 'The report holds no staging line for the %1$s %2$s of entry %3$d (its packages of the inventory are gone or changed). Make a new report (wp_site_diff) and plan again.', 'alphabridge-mcp' ), $item['kind'], $item['staging_ref'], $n ) );
-			}
-			$item['staging_hash'] = $hashes[ $key ];
-			$line                 = AB_MCP_Sync_Engine::line_of( $item, $lines );
-			if ( is_wp_error( $line ) ) {
-				return $line;
-			}
-			$item['size'] = isset( $line['size'] ) ? (int) $line['size'] : 0;
-			$item['refs'] = array();
-			// What its writer adds to the item of its kind by the rule
-			// plan_item() (D4 of the seam): an attachment its files, their
-			// bytes and its weak parent (branch 10), a menu the positions it
-			// takes (branch 11), a post the references and the name of its
-			// order (branch 9b).
-			$item = self::writer_rule( $item, 'plan_item', array( $item, $line ), $item );
-			foreach ( isset( $line['refs'] ) && is_array( $line['refs'] ) ? $line['refs'] : array() as $ref ) {
-				if ( is_array( $ref ) && isset( $ref['space'], $ref['id'] ) && in_array( $ref['space'], array( 'post', 'term' ), true ) && 'strong' === ( $ref['strength'] ?? null ) ) {
-					$item['refs'][] = array( (string) $ref['space'], (string) (int) $ref['id'] );
-					$item           = self::writer_rule( $item, 'strong_parent', array( $item, $ref ), $item );
-				}
+			$item = self::item_of( $verdict['item'] + array( 'source_id' => $source ), $n, $hashes, $lines );
+			if ( is_wp_error( $item ) ) {
+				return $item;
 			}
 			$items[ $n ] = $item;
 		}
@@ -467,26 +516,9 @@ final class AB_MCP_Sync_Push {
 		foreach ( self::writers_rule( $items, 'after_holders', array( $items ) ) as $n => $after ) {
 			$items[ $n ]['menu_after'] = $after;
 		}
-		// A path two attachments of the run name, by the rule shared_paths()
-		// of each writer of the kind (D4 of the seam): both are locked here.
-		foreach ( self::shared_paths( $items ) as $path => $ns ) {
-			$held = AB_MCP_Sync_Kinds::lock( 'attachment', 'shared_path' );
-			foreach ( $ns as $n ) {
-				if ( isset( $items[ $n ] ) ) {
-					$locked[] = array(
-						'n'       => (int) $n,
-						'kind'    => 'attachment',
-						'subtype' => (string) $items[ $n ]['subtype'],
-						'action'  => (string) $items[ $n ]['action'],
-						'result'  => '',
-						/* translators: 1: the reason of the lock, a whole sentence in the language of the site, 2: the path of the file under the uploads. */
-						'reason'  => sprintf( __( '%1$s (attachment:shared_path) The file %2$s is named by another attachment of this plan as well.', 'alphabridge-mcp' ), AB_MCP_Sync_Said::text( (string) $held['reason'] ), (string) $path ),
-						'stage'   => (string) $held['stage'],
-					);
-					unset( $items[ $n ] );
-				}
-			}
-		}
+		// The locks of the media (media_locks()): a path two attachments of
+		// the run name, a file laid or written over in a guarded folder.
+		list( $items, $locked ) = self::media_locks( $items, $locked, $lines, $found['index']['guarded'] ?? null );
 		// The objects of the space of posts the run creates, a parent an
 		// attachment may hang under: a post, and an attachment as well (the
 		// poster image of a new video hangs under the video, which names it
@@ -520,7 +552,7 @@ final class AB_MCP_Sync_Push {
 		// The objects of this site as they are now, and the pairs.
 		$asked = array();
 		foreach ( $items as $item ) {
-			if ( 'update' === $item['op'] ) {
+			if ( in_array( $item['op'], array( 'update', 'remove' ), true ) ) {
 				$asked[] = array(
 					'kind' => $item['kind'],
 					'ref'  => $item['live_ref'],
@@ -555,31 +587,16 @@ final class AB_MCP_Sync_Push {
 		}
 		$pairs = array();
 		foreach ( $items as $n => $item ) {
-			if ( 'update' !== $item['op'] ) {
+			if ( ! in_array( $item['op'], array( 'update', 'remove' ), true ) ) {
 				continue;
 			}
-			$key  = $item['kind'] . "\0" . $item['live_ref'];
-			$hash = $live[ $key ];
-			if ( 'gone' === $hash ) {
-				/* translators: 1: kind of the object, as the tools name it (post, term, …), 2: its reference on this site, 3: entry number of the report. */
-				return new WP_Error( 'ab_mcp_sync_push_gone', sprintf( __( 'The %1$s %2$s of this site (entry %3$d) is gone since the report. Make a new report (wp_site_diff) and plan again.', 'alphabridge-mcp' ), $item['kind'], $item['live_ref'], $n ) );
+			$key   = $item['kind'] . "\0" . $item['live_ref'];
+			$bound = self::bound( $item, $n, $live[ $key ], null === $existing ? (string) ( $compared[ $key ] ?? '' ) : null );
+			if ( is_wp_error( $bound ) ) {
+				return $bound;
 			}
-			if ( null === $existing && ( ! isset( $compared[ $key ] ) || ! hash_equals( $compared[ $key ], $hash ) ) ) {
-				/* translators: 1: kind of the object, as the tools name it (post, term, …), 2: its reference on this site, 3: entry number of the report. */
-				return new WP_Error( 'ab_mcp_sync_push_changed', sprintf( __( 'The %1$s %2$s of this site (entry %3$d) changed since the report (or the report did not read it whole), so what the report says of it no longer holds and it is not written over. Make a new report (wp_site_diff), which compares it as it is now, and plan again.', 'alphabridge-mcp' ), $item['kind'], $item['live_ref'], $n ) );
-			}
-			$items[ $n ]['live_hash'] = $hash;
-			$pair                     = AB_MCP_Sync_Pairs::get( (int) $item['pair_id'] );
-			if ( is_wp_error( $pair ) || null === $pair ) {
-				/* translators: 1: pair number, 2: entry number of the report. */
-				return new WP_Error( 'ab_mcp_sync_push_pair', sprintf( __( 'The pair %1$d of entry %2$d is no longer there. Make a new report (wp_site_diff) and plan again.', 'alphabridge-mcp' ), (int) $item['pair_id'], $n ) );
-			}
-			if ( 'active' !== $pair['state'] ) {
-				/* translators: 1: pair number, 2: entry number of the report, 3: the state of the pair, as the tools name it (unclear, residual, …). */
-				return new WP_Error( 'ab_mcp_sync_push_pair', sprintf( __( 'The pair %1$d of entry %2$d is %3$s since the report, and only an active pair is written over. Make a new report (wp_site_diff) and plan again.', 'alphabridge-mcp' ), (int) $item['pair_id'], $n, $pair['state'] ) );
-			}
-			$items[ $n ]['pair_hash']       = AB_MCP_Sync_Pairs::snapshot_hash( AB_MCP_Sync_Pairs::snapshot( (int) $item['pair_id'] ) );
-			$pairs[ (int) $item['pair_id'] ] = $items[ $n ]['pair_hash'];
+			$items[ $n ]                     = $bound;
+			$pairs[ (int) $item['pair_id'] ] = $bound['pair_hash'];
 		}
 		// The depth of each term in the tree the run leaves, for the order.
 		$depths = self::term_depths(
@@ -598,7 +615,7 @@ final class AB_MCP_Sync_Push {
 		if ( is_wp_error( $ordered ) ) {
 			return $ordered;
 		}
-		$items = $ordered['items'];
+		$items = self::faces_first( $ordered['items'] );
 		foreach ( $ordered['locked'] as $l ) {
 			$locked[] = $l;
 		}
@@ -623,7 +640,7 @@ final class AB_MCP_Sync_Push {
 			// store counts them (AB_MCP_Sync_Backup::size_of(); GitHub Codex
 			// round 6 on free#137, P2). A new object leaves a small mark.
 			$w       = AB_MCP_Sync_Engine::writer( $item['kind'], $item['subtype'] );
-			$live_id = 'update' === $item['op'] && isset( $item['live_ref'] ) ? AB_MCP_Sync_Engine::live_of( $w, $item['live_ref'] ) : 0;
+			$live_id = in_array( $item['op'], array( 'update', 'remove' ), true ) && isset( $item['live_ref'] ) ? AB_MCP_Sync_Engine::live_of( $w, $item['live_ref'] ) : 0;
 			$current = AB_MCP_Sync_Engine::is_ref( $live_id ) && null !== $w ? $w::current( $live_id ) : null;
 			if ( is_wp_error( $current ) ) {
 				return $current;
@@ -821,19 +838,26 @@ final class AB_MCP_Sync_Push {
 
 	/**
 	 * The objects of the staging site a run of the contents writes from, by
-	 * the packages passed: a run of the contents has at least one.
+	 * the packages passed: a run of the contents has at least one, unless
+	 * select names only fonts removed on staging (Z8b limit 10, font_out()),
+	 * whose steps write nothing of the staging site.
 	 *
-	 * @param string[] $packages    The packages of the selection.
-	 * @param string   $report_hash The report.
+	 * @param array  $selection   The selection (selection_of()).
+	 * @param string $report_hash The report.
+	 * @param array  $entries     The entries of the plan by number.
 	 * @return array|WP_Error AB_MCP_Sync_Engine::lines().
 	 */
-	private static function lines_of( array $packages, $report_hash ) {
-		if ( array() === $packages ) {
-			return self::packages_refusal();
+	private static function lines_of( array $selection, $report_hash, array $entries ) {
+		if ( array() === $selection['packages'] ) {
+			$out = ! $selection['all'] && array() === $selection['choices'] && array() !== $selection['select'];
+			foreach ( $selection['select'] as $n ) {
+				$out = $out && isset( $entries[ $n ] ) && 'remove' === $entries[ $n ]['action'] && 'post' === $entries[ $n ]['kind'] && in_array( (string) $entries[ $n ]['subtype'], AB_MCP_Sync_Decision::FONT_POSTS, true );
+			}
+			return $out ? array( 'lines' => array(), 'held' => array(), 'media' => array() ) : self::packages_refusal();
 		}
 		return AB_MCP_Sync_Engine::lines(
 			array(
-				'plan'        => array( 'packages' => $packages ),
+				'plan'        => array( 'packages' => $selection['packages'] ),
 				'report_hash' => $report_hash,
 			)
 		);
@@ -850,17 +874,157 @@ final class AB_MCP_Sync_Push {
 	}
 
 	/**
-	 * What an entry of the report is for the plan: an item (create or
-	 * update), locked (with reason and stage), or nothing (a choice that
-	 * writes nothing).
+	 * The plan of the code the entrance makes of the selection (of(), D5),
+	 * or null where it makes none. A plugin or theme in conflict chosen with
+	 * staging_wins goes into it with the hash of its files here as they are
+	 * now (Z8b limit 13, chosen_code()): given to of() as chosen, held by
+	 * the plan (code_chosen), bound by the token (chosen_state()).
+	 *
+	 * @param array $found     The report (AB_MCP_Sync_Report::find()).
+	 * @param array $entries   The entries of the plan by number.
+	 * @param array $selection The selection in its one spelling (selection_of()).
+	 * @param array $with      source, anchor, print, report_hash, plan_hash, existing.
+	 * @return array|null|WP_Error
+	 */
+	private static function code_of( array $found, array $entries, array $selection, array $with ) {
+		$with['chosen'] = null === self::$code ? array() : self::chosen_code( $entries, $selection['choices'] );
+		$unread         = self::chosen_unread( $with['chosen'] );
+		if ( null !== $unread ) {
+			return $unread;
+		}
+		$code = self::code_plan( 'of', array( $found, $entries, $selection + array( 'accept' => array() ), $with ) );
+		return is_array( $code ) && array() !== $with['chosen'] ? $code + array( 'code_chosen' => $with['chosen'] ) : $code;
+	}
+
+	/**
+	 * The plugins and themes in conflict a person chose staging_wins for
+	 * (Z8b limit 13), each with the hash of its files on this site read now
+	 * (AB_MCP_Sync_Env::unit_hash_now()): the plan of the code holds them
+	 * (code_chosen) and the token binds them (chosen_state()). Its swap takes
+	 * the version of the staging site only while the files here still have
+	 * that hash, else the step is locked: plan and choose again (Pro). A
+	 * hash not read whole is null: the plan is refused (chosen_unread()).
+	 *
+	 * @param array $entries The entries of the plan by number.
+	 * @param array $choices Entry number => choice.
+	 * @return array<int,array{kind:string,ref:string,hash:string|null}>
+	 */
+	private static function chosen_code( array $entries, array $choices ) {
+		$out = array();
+		foreach ( $choices as $n => $choice ) {
+			$entry = $entries[ $n ] ?? null;
+			if ( 'staging_wins' !== $choice || ! is_array( $entry ) || 'environment' !== ( $entry['kind'] ?? null ) || 'choose' !== ( $entry['action'] ?? null ) || ! in_array( $entry['subtype'] ?? null, AB_MCP_Sync_Decision::SWAPPED, true ) ) {
+				continue;
+			}
+			$out[ (int) $n ] = array(
+				'kind' => (string) $entry['subtype'],
+				'ref'  => (string) $entry['ref'],
+				'hash' => AB_MCP_Sync_Env::unit_hash_now( (string) $entry['subtype'], (string) $entry['ref'] ),
+			);
+		}
+		ksort( $out );
+		return $out;
+	}
+
+	/**
+	 * The refusal of a plan that chose staging_wins for a plugin or theme
+	 * whose files here could not be read whole just now (chosen_code(): hash
+	 * null): the plan locks it before of(), so no token confirms a choice for
+	 * files no one saw whole (after Codex on F2); none where each was read.
+	 *
+	 * @param array $chosen chosen_code().
+	 * @return WP_Error|null
+	 */
+	private static function chosen_unread( array $chosen ) {
+		$unread = array_keys( array_filter( $chosen, static fn( $unit ) => null === $unit['hash'] ) );
+		if ( array() === $unread ) {
+			return null;
+		}
+		/* translators: %s: the numbers of the entries of the report, separated by commas. */
+		return new WP_Error( 'ab_mcp_sync_push_unread', sprintf( __( 'Nothing is planned: the files on this site of a plugin or theme chosen with staging_wins (entry %s) could not be read whole just now, so the choice would stand for files no preview showed. Try again; where it stays so, make a new report (wp_site_diff) and plan again, or choose keep_live or leave_open for it.', 'alphabridge-mcp' ), implode( ', ', $unread ) ) );
+	}
+
+	/**
+	 * Why an entry of the environment is no step of the contents (verdict()):
+	 * a unit of code goes in a run of the code of its own. A font file
+	 * removed on staging that all=true leaves out is named in not_written
+	 * with FONT_GONE, its family and faces first (Codex at the end of the
+	 * Free bundle); a font file chosen where no plan of the code takes one
+	 * names AlphaBridge Pro.
+	 *
+	 * @param array  $entry  Entry of the environment.
+	 * @param string $action Its action.
+	 * @param bool   $all    Whether it comes with all.
+	 * @return string
+	 */
+	private static function code_said( array $entry, $action, $all ) {
+		if ( 'font' === $entry['subtype'] && 'remove' === $action && $all ) {
+			return AB_MCP_Sync_Said::text( AB_MCP_Sync_Decision::FONT_GONE );
+		}
+		return __( 'A plugin, a theme, a file of the site (must-use, language, uploads) or a font file is taken over by a run of the code of its own, which holds no step of the contents: plan it without the entries of the contents, by its number in select (and in accept where its code runs on this site); the family and faces of a font follow in a run of the contents after a new report. all=true leaves it out.', 'alphabridge-mcp' ) . ( 'font' === $entry['subtype'] && ! $all ? ' ' . __( 'No plan of the code on this site takes a font file: AlphaBridge Pro is not active with its licence here, or its version takes no font files over yet. Update AlphaBridge Pro (or activate it with its licence), then plan the font file again.', 'alphabridge-mcp' ) : '' );
+	}
+
+	/**
+	 * The item of an entry for the plan, from what verdict() gave: bound to
+	 * the staging line the report compared (its hash), with its size, its
+	 * strong references and what its writer adds by the rule plan_item().
+	 * A step remove (a font removed on staging, font_out()) writes nothing
+	 * of the staging site and has no staging line.
+	 *
+	 * @param array $item   The item of verdict(), with source_id.
+	 * @param int   $n      Its entry number.
+	 * @param array $hashes The hashes of the staging lines of the report, by kind and ref.
+	 * @param array $lines  The objects of the staging site (lines_of()).
+	 * @return array|WP_Error
+	 */
+	private static function item_of( array $item, $n, array $hashes, array $lines ) {
+		if ( 'remove' === $item['op'] ) {
+			return $item + array(
+				'staging_hash' => '',
+				'size'         => 0,
+				'refs'         => array(),
+			);
+		}
+		$key = $item['kind'] . "\0" . $item['staging_ref'];
+		if ( ! isset( $hashes[ $key ] ) ) {
+			/* translators: 1: kind of the object, as the tools name it (post, term, …), 2: its reference on the staging site, 3: entry number of the report. */
+			return new WP_Error( 'ab_mcp_sync_push_report', sprintf( __( 'The report holds no staging line for the %1$s %2$s of entry %3$d (its packages of the inventory are gone or changed). Make a new report (wp_site_diff) and plan again.', 'alphabridge-mcp' ), $item['kind'], $item['staging_ref'], $n ) );
+		}
+		$item['staging_hash'] = $hashes[ $key ];
+		$line                 = AB_MCP_Sync_Engine::line_of( $item, $lines );
+		if ( is_wp_error( $line ) ) {
+			return $line;
+		}
+		$item['size'] = isset( $line['size'] ) ? (int) $line['size'] : 0;
+		$item['refs'] = array();
+		// What its writer adds to the item of its kind by the rule
+		// plan_item() (D4 of the seam): an attachment its files, their
+		// bytes and its weak parent (branch 10), a menu the positions it
+		// takes (branch 11), a post the references and the name of its
+		// order (branch 9b).
+		$item = self::writer_rule( $item, 'plan_item', array( $item, $line ), $item );
+		foreach ( isset( $line['refs'] ) && is_array( $line['refs'] ) ? $line['refs'] : array() as $ref ) {
+			if ( is_array( $ref ) && isset( $ref['space'], $ref['id'] ) && in_array( $ref['space'], array( 'post', 'term' ), true ) && 'strong' === ( $ref['strength'] ?? null ) ) {
+				$item['refs'][] = array( (string) $ref['space'], (string) (int) $ref['id'] );
+				$item           = self::writer_rule( $item, 'strong_parent', array( $item, $ref ), $item );
+			}
+		}
+		return $item;
+	}
+
+	/**
+	 * What an entry of the report is for the plan: an item (create, update,
+	 * or remove for a font removed on staging, font_out()), locked (with
+	 * reason and stage), or nothing (a choice that writes nothing).
 	 *
 	 * @param array       $entry    Entry.
 	 * @param string|null $choice   The choice for a conflict.
 	 * @param bool        $as_draft Whether it is taken over as draft.
 	 * @param bool        $all      Whether the entry comes with all.
+	 * @param bool        $named    Whether select names its number.
 	 * @return array|null item, or locked.
 	 */
-	private static function verdict( array $entry, $choice, $as_draft, $all ) {
+	private static function verdict( array $entry, $choice, $as_draft, $all, $named = false ) {
 		$n      = (int) $entry['n'];
 		$action = (string) $entry['action'];
 		$lock   = static function ( $reason, $stage = null ) use ( $entry, $n ) {
@@ -883,9 +1047,11 @@ final class AB_MCP_Sync_Push {
 		// font file as well, before its family and faces (Z8b branch 8). A
 		// font file chosen comes here only where no plan of the code takes it
 		// (AlphaBridge Pro without the fonts, or not active with its licence):
-		// its way names Pro, not select again (the round after branch 8).
-		if ( 'environment' === $entry['kind'] && in_array( $action, array_merge( array( 'take_over', 'create' ), AB_MCP_Sync_Decision::UNIT_STEPS ), true ) ) {
-			return $lock( __( 'A plugin, a theme, a file of the site (must-use, language, uploads) or a font file is taken over by a run of the code of its own, which holds no step of the contents: plan it without the entries of the contents, by its number in select (and in accept where its code runs on this site); the family and faces of a font follow in a run of the contents after a new report. all=true leaves it out.', 'alphabridge-mcp' ) . ( 'font' === $entry['subtype'] && ! $all ? ' ' . __( 'No plan of the code on this site takes a font file: AlphaBridge Pro is not active with its licence here, or its version takes no font files over yet. Update AlphaBridge Pro (or activate it with its licence), then plan the font file again.', 'alphabridge-mcp' ) : '' ) );
+		// its way names Pro, not select again (the round after branch 8). A
+		// plugin or theme in conflict chosen with staging_wins as well (Z8b
+		// limit 13): never a step of the contents.
+		if ( 'environment' === $entry['kind'] && ( in_array( $action, array_merge( array( 'take_over', 'create' ), AB_MCP_Sync_Decision::UNIT_STEPS ), true ) || ( 'choose' === $action && 'staging_wins' === $choice ) ) ) {
+			return $lock( self::code_said( $entry, $action, $all ) );
 		}
 		if ( 'choose' === $action ) {
 			if ( null === $choice ) {
@@ -914,6 +1080,11 @@ final class AB_MCP_Sync_Push {
 					: sprintf( __( 'Waits in the report: %s', 'alphabridge-mcp' ), implode( ' ', array_map( static fn( $w ) => AB_MCP_Sync_Said::text( (string) ( $w['why'] ?? '' ) ), isset( $entry['waits_for'] ) && is_array( $entry['waits_for'] ) ? array_slice( $entry['waits_for'], 0, 3 ) : array() ) ) ),
 				null === $first ? null : (string) $first['stage']
 			);
+		}
+		if ( 'remove' === $action && 'post' === $entry['kind'] && in_array( (string) $entry['subtype'], AB_MCP_Sync_Decision::FONT_POSTS, true ) ) {
+			// Chosen by its number in a call without all=true only (Codex on
+			// F6/F7, 1): beside all=true its number is no choice of its own.
+			return self::font_out( $entry, $named && ! $all, $lock );
 		}
 		if ( ! in_array( $action, array( 'take_over', 'create', 'choose' ), true ) ) {
 			if ( $all ) {
@@ -960,6 +1131,95 @@ final class AB_MCP_Sync_Push {
 	}
 
 	/**
+	 * An item of the plan that writes over or takes out an object of this
+	 * site (update, remove; plan()), bound to the object as it is now and to
+	 * its pair: the object still there and, where the plan is not given
+	 * back, as the report compared it; its pair there and active. A step
+	 * remove besides only where the object is as the base of its pair here
+	 * (base_live): a report older than the last alignment of the pair could
+	 * have compared it in a state the pair no longer holds as its base, and
+	 * taking it out would lose that difference (Codex on F6/F7, 3).
+	 *
+	 * @param array       $item     The item.
+	 * @param int         $n        Its entry number.
+	 * @param string      $hash     The hash of the object now (AB_MCP_Sync_Proposal::live_now()), or gone.
+	 * @param string|null $compared The hash the report compared ('' where it holds none); null for a plan given back.
+	 * @return array|WP_Error The item with live_hash and pair_hash.
+	 */
+	private static function bound( array $item, $n, $hash, $compared ) {
+		if ( 'gone' === $hash ) {
+			/* translators: 1: kind of the object, as the tools name it (post, term, …), 2: its reference on this site, 3: entry number of the report. */
+			return new WP_Error( 'ab_mcp_sync_push_gone', sprintf( __( 'The %1$s %2$s of this site (entry %3$d) is gone since the report. Make a new report (wp_site_diff) and plan again.', 'alphabridge-mcp' ), $item['kind'], $item['live_ref'], $n ) );
+		}
+		if ( null !== $compared && ! hash_equals( $compared, $hash ) ) {
+			/* translators: 1: kind of the object, as the tools name it (post, term, …), 2: its reference on this site, 3: entry number of the report. */
+			return new WP_Error( 'ab_mcp_sync_push_changed', sprintf( __( 'The %1$s %2$s of this site (entry %3$d) changed since the report (or the report did not read it whole), so what the report says of it no longer holds and it is not written over. Make a new report (wp_site_diff), which compares it as it is now, and plan again.', 'alphabridge-mcp' ), $item['kind'], $item['live_ref'], $n ) );
+		}
+		$pair = AB_MCP_Sync_Pairs::get( (int) $item['pair_id'] );
+		if ( is_wp_error( $pair ) || null === $pair ) {
+			/* translators: 1: pair number, 2: entry number of the report. */
+			return new WP_Error( 'ab_mcp_sync_push_pair', sprintf( __( 'The pair %1$d of entry %2$d is no longer there. Make a new report (wp_site_diff) and plan again.', 'alphabridge-mcp' ), (int) $item['pair_id'], $n ) );
+		}
+		if ( 'active' !== $pair['state'] ) {
+			/* translators: 1: pair number, 2: entry number of the report, 3: the state of the pair, as the tools name it (unclear, residual, …). */
+			return new WP_Error( 'ab_mcp_sync_push_pair', sprintf( __( 'The pair %1$d of entry %2$d is %3$s since the report, and only an active pair is written over. Make a new report (wp_site_diff) and plan again.', 'alphabridge-mcp' ), (int) $item['pair_id'], $n, $pair['state'] ) );
+		}
+		if ( 'remove' === $item['op'] && ! hash_equals( (string) $pair['base_live'], (string) $hash ) ) {
+			/* translators: 1: kind of the object, as the tools name it (post, term, …), 2: its reference on this site, 3: entry number of the report, 4: pair number. */
+			return new WP_Error( 'ab_mcp_sync_push_changed', sprintf( __( 'The %1$s %2$s of this site (entry %3$d) is not as the base of its pair %4$d, so it is not taken out: the report compared it before the pair took its present base. Make a new report (wp_site_diff), which compares it with that base, and plan again.', 'alphabridge-mcp' ), $item['kind'], $item['live_ref'], $n, (int) $item['pair_id'] ) );
+		}
+		$item['live_hash'] = $hash;
+		$item['pair_hash'] = AB_MCP_Sync_Pairs::snapshot_hash( AB_MCP_Sync_Pairs::snapshot( (int) $item['pair_id'] ) );
+		return $item;
+	}
+
+	/**
+	 * A font family or font face removed on staging and unchanged here
+	 * (Z8b limit 10, Option A; the report says remove, FONT_GONE): a step
+	 * remove only where select names its number in a call without all=true
+	 * (with all=true it is named in not_written, or refused where select
+	 * names it beside all=true), and only where the writer of its subtype
+	 * takes it out with a backup first and lays it in again on the way back
+	 * (take_out() and take_in(), AlphaBridge Pro). The run of the contents
+	 * takes it out under the lock where it is still as the report compared
+	 * it (AB_MCP_Sync_Engine::boundary_out()); it needs no staging line.
+	 *
+	 * @param array    $entry Entry.
+	 * @param bool     $named Whether select names its number, without all=true.
+	 * @param callable $lock  The lock of verdict().
+	 * @return array item, or locked.
+	 */
+	private static function font_out( array $entry, $named, callable $lock ) {
+		if ( ! $named ) {
+			return $lock( __( 'A font removed on staging is taken out of this site only where select names its entry by its number in a call without all=true: choose it by its number (its family and its faces) without all=true. Its font file goes with a later run of the code once no font face here names it, where the report reads the environment of the staging site (wp_site_diff with environment).', 'alphabridge-mcp' ) );
+		}
+		$w = AB_MCP_Sync_Engine::writer( 'post', (string) $entry['subtype'] );
+		if ( ! AB_MCP_Sync_Engine::seam( $w, 'take_out' ) || ! AB_MCP_Sync_Engine::seam( $w, 'take_in' ) ) {
+			return $lock( __( 'No writer on this site takes a font family or font face out with a backup first and lays it in again on the way back: AlphaBridge Pro is not active with its licence here, or its version does not take fonts out yet. Renew the licence or activate AlphaBridge Pro (or update it), then plan the entry again.', 'alphabridge-mcp' ) );
+		}
+		if ( ! isset( $entry['pair']['id'], $entry['live']['ref'] ) ) {
+			return $lock( __( 'The entry names no pair or no object of this site to take out. Make a new report (wp_site_diff) and plan again.', 'alphabridge-mcp' ) );
+		}
+		return array(
+			'item' => array(
+				'n'           => (int) $entry['n'],
+				'kind'        => 'post',
+				'subtype'     => (string) $entry['subtype'],
+				'op'          => 'remove',
+				'staging_ref' => '',
+				'live_ref'    => (string) $entry['live']['ref'],
+				'pair_id'     => (int) $entry['pair']['id'],
+				'pair_hash'   => null,
+				'live_hash'   => null,
+				'as_draft'    => false,
+				'choice'      => null,
+				'action'      => 'remove',
+				'identity'    => isset( $entry['live']['identity'] ) && is_array( $entry['live']['identity'] ) ? $entry['live']['identity'] : array(),
+			),
+		);
+	}
+
+	/**
 	 * Whether the writer of a kind has the rule $rule for the plan (D4 of
 	 * the seam), as AB_MCP_Sync_Engine::has_rule() for the engine.
 	 *
@@ -987,6 +1247,69 @@ final class AB_MCP_Sync_Push {
 	private static function writer_rule( array $of, $rule, array $args, $none = null ) {
 		$w = AB_MCP_Sync_Engine::writer( (string) $of['kind'], (string) $of['subtype'] );
 		return null !== $w && self::has_rule( $w, $rule ) ? $w::$rule( ...$args ) : $none;
+	}
+
+	/**
+	 * The locks of the media in a plan, by the rules of the writers of the
+	 * kind (D4 of the seam), each entry with its path: a path two
+	 * attachments of the run name (shared_paths(), both locked), and a file
+	 * an attachment would lay or write over in a folder of the uploads that
+	 * a file of the server guards on the staging site and not here
+	 * (guarded_write(), by the folders of the report,
+	 * AB_MCP_Sync_Media::guarded_of(), null for a report without them): its
+	 * file, its sizes and its backups wherever they lie; a change of its
+	 * rows only, every file there already, never (Z8b, the media path after
+	 * limit 12, Steuerung 14.12. 11:15 (a) and (c1)).
+	 *
+	 * @param array[]       $items   The items of the plan by entry number.
+	 * @param array[]       $locked  The entries locked so far.
+	 * @param array         $lines   The objects of the staging site (lines_of()).
+	 * @param string[]|null $guarded The folders of the report.
+	 * @return array{0:array[],1:array[]} The items, the entries locked.
+	 */
+	private static function media_locks( array $items, array $locked, array $lines, $guarded ) {
+		foreach ( self::shared_paths( $items ) as $path => $ns ) {
+			$held = AB_MCP_Sync_Kinds::lock( 'attachment', 'shared_path' );
+			foreach ( $ns as $n ) {
+				if ( isset( $items[ $n ] ) ) {
+					$locked[] = array(
+						'n'       => (int) $n,
+						'kind'    => 'attachment',
+						'subtype' => (string) $items[ $n ]['subtype'],
+						'action'  => (string) $items[ $n ]['action'],
+						'result'  => '',
+						/* translators: 1: the reason of the lock, a whole sentence in the language of the site, 2: the path of the file under the uploads. */
+						'reason'  => sprintf( __( '%1$s (attachment:shared_path) The file %2$s is named by another attachment of this plan as well.', 'alphabridge-mcp' ), AB_MCP_Sync_Said::text( (string) $held['reason'] ), (string) $path ),
+						'stage'   => (string) $held['stage'],
+					);
+					unset( $items[ $n ] );
+				}
+			}
+		}
+		$held = AB_MCP_Sync_Kinds::lock( 'attachment', 'guarded_folder' );
+		foreach ( $items as $n => $item ) {
+			$line = AB_MCP_Sync_Engine::line_of( $item, $lines );
+			$path = is_wp_error( $line ) ? null : self::writer_rule( $item, 'guarded_write', array( $line, $guarded ), null );
+			if ( null !== $path ) {
+				$locked[] = array(
+					'n'       => (int) $n,
+					'kind'    => (string) $item['kind'],
+					'subtype' => (string) $item['subtype'],
+					'action'  => (string) $item['action'],
+					'result'  => '',
+					'reason'  => sprintf( '%1$s (attachment:guarded_folder: %2$s)', AB_MCP_Sync_Said::text( (string) $held['reason'] ), (string) $path ),
+					'stage'   => (string) $held['stage'],
+				);
+				unset( $items[ $n ] );
+			}
+		}
+		// The old sizes of the images (Z8b limit 9): one search over the rows
+		// of this site and the lines the plan writes for the whole plan, by
+		// the rule retires_checked().
+		foreach ( array_keys( AB_MCP_Sync_Writers::all()['attachment'] ?? array() ) as $subtype ) {
+			$items = self::writer_rule( array( 'kind' => 'attachment', 'subtype' => $subtype ), 'retires_checked', array( $items, $lines ), $items );
+		}
+		return array( $items, $locked );
 	}
 
 	/**
@@ -1096,6 +1419,43 @@ final class AB_MCP_Sync_Push {
 	 */
 	private static function absent_identity( array $item ) {
 		return self::writer_rule( $item, 'absent_identity', array( $item ), array( 'post_type' => (string) ( $item['subtype'] ?? '' ), 'post_name' => (string) $item['staging_ref'], 'theme' => '' ) );
+	}
+
+	/**
+	 * The items of a plan in their order (order()), where a font family the
+	 * run takes out comes after each of its font faces the run takes out as
+	 * well (Z8b limit 10, font_out()): the step of the family depends on
+	 * theirs and comes last, so that each object goes in its own step and
+	 * the step of the family takes no face with it
+	 * (AB_MCP_Sync_Engine::boundary_out(); Codex at the end of the Free
+	 * bundle); a face whose step does not end done leaves its family
+	 * waiting. Nothing of a run waits for an object it takes out. The family
+	 * of a face is its parent on this site.
+	 *
+	 * @param array $items Items by entry number, ordered.
+	 * @return array
+	 */
+	private static function faces_first( array $items ) {
+		$families = array();
+		foreach ( $items as $n => $item ) {
+			if ( 'remove' === $item['op'] && 'wp_font_family' === $item['subtype'] ) {
+				$families[ (int) $item['live_ref'] ] = $n;
+			}
+		}
+		$after = array();
+		foreach ( array() === $families ? array() : $items as $n => $item ) {
+			$family = 'remove' === $item['op'] && 'wp_font_face' === $item['subtype'] ? (int) wp_get_post_parent_id( (int) $item['live_ref'] ) : 0;
+			if ( isset( $families[ $family ] ) ) {
+				$items[ $families[ $family ] ]['depends_on'][] = $n;
+				$after[ $families[ $family ] ]                 = true;
+			}
+		}
+		foreach ( array_keys( $after ) as $n ) {
+			$family = $items[ $n ];
+			unset( $items[ $n ] );
+			$items[ $n ] = $family;
+		}
+		return $items;
 	}
 
 	/**
@@ -1366,6 +1726,32 @@ final class AB_MCP_Sync_Push {
 	/* ----------------------------------------------------------- begin */
 
 	/**
+	 * begin() for the plan of this call. call() takes the plan state() of
+	 * the gate bound in this request (planned()), else it plans anew; a
+	 * plan that chose staging_wins for a plugin or theme
+	 * in conflict (code_chosen, Z8b limit 13) begins only where the token
+	 * passed its check in this request for this very plan, the hash of its
+	 * files here as the preview showed it: where the plugin wrote into its
+	 * folder in between, its swap would replace files no person saw, so it
+	 * is refused as a token that does not match, with its way (after Codex
+	 * on F2). So does a plan that moves old sizes into the backup (retires,
+	 * Z8b limit 9): only those the confirmed preview named go, a size no row
+	 * names only since then stays (the token does not match). Any other
+	 * plan begins as before.
+	 *
+	 * @param array $a    Arguments (without the token).
+	 * @param array $plan plan().
+	 * @return array|WP_Error
+	 */
+	private static function confirmed( array $a, array $plan ) {
+		require_once dirname( __DIR__ ) . '/class-confirm-token.php';
+		if ( ( ! empty( $plan['code_chosen'] ) || array() !== self::retires_state( $plan ) ) && ! AB_MCP_Confirm_Token::passed( 'wp_site_push', $a, self::fingerprint( $plan ) ) ) {
+			return AB_MCP_Confirm_Token::mismatch();
+		}
+		return self::begin( $plan );
+	}
+
+	/**
 	 * Make the run of a confirmed plan, or give the run of the same plan
 	 * back (the replay).
 	 *
@@ -1433,7 +1819,7 @@ final class AB_MCP_Sync_Push {
 		$shown['resources']   = $plan['resources']['level'];
 		/* translators: %d: number of steps of the run. */
 		$shown['next']        = sprintf( _n( 'The run is made with %d step and nothing is written yet.', 'The run is made with %d steps and nothing is written yet.', count( $plan['steps'] ), 'alphabridge-mcp' ), count( $plan['steps'] ) ) . ( isset( $plan['code'] )
-			? ' Call action=next with this run_id: the first step checks the means; then each unit is staged in the protected store (over as many calls as the check of its PHP files takes, nothing of this site changes) and swapped (one call under the lock, with the probe of the site before); then the caches, then the check of the run closes it. Each step answers with its result; status shows the whole run. A run of the code holds no step of the contents: make a new report (wp_site_diff) after it.'
+			? ' Call action=next with this run_id: the first step checks the means; then each unit is staged in the protected store (over as many calls as the check of its PHP files takes, nothing of this site changes) and swapped (one call under the lock, with the probe of the site before); then the caches, then the check of the run closes it. Steps of language, font and upload files go several in one call where the run of the code here allows it, each a step of its own; a call answers with the result of the last step it ran, and status shows each step and the whole run. A run of the code holds no step of the contents: make a new report (wp_site_diff) after it.'
 			: ' Call action=next with this run_id: the first step checks everything before the first write, each next one writes one object under the lock with its backup and journal, then the caches, then the check of the run closes it. Each step answers with its result; status shows the whole run.' );
 		return $shown;
 	}
@@ -1459,62 +1845,34 @@ final class AB_MCP_Sync_Push {
 	/* ------------------------------------------------------------ shown */
 
 	/**
-	 * The preview of a plan.
+	 * The preview of a plan: the page of its steps the arguments name
+	 * (steps_from, Z8b limit 8), with the number of the steps and of the
+	 * replaced files of this site it does not show and the call of the next
+	 * page. The token is the same for every page: state() does not read
+	 * steps_from, so the token of any page releases the whole plan.
 	 *
 	 * @param array $plan plan().
+	 * @param array $a    Arguments (steps_from).
 	 * @return array
 	 */
-	public static function shown( array $plan ) {
-		$steps = array();
-		$seq   = 0;
-		foreach ( $plan['steps'] as $step ) {
-			++$seq;
-			$shown = array(
-				'seq'     => $seq,
-				'op'      => $step['op'],
-				'phase'   => $step['phase'],
-				'depends' => $step['depends'],
-			);
-			$unit = self::code_plan( 'step', array( $plan, $seq ) );
-			if ( null !== $unit ) {
-				$shown['unit'] = $unit;
-			}
-			foreach ( $plan['objects'] as $item ) {
-				if ( (int) $item['seq'] === $seq ) {
-					$shown['object'] = array(
-						'entry'       => (int) $item['n'],
-						'kind'        => $item['kind'],
-						'subtype'     => $item['subtype'],
-						'op'          => $item['op'],
-						'staging_ref' => $item['staging_ref'],
-						'live_ref'    => $item['live_ref'],
-						'pair_id'     => $item['pair_id'],
-						'as_draft'    => (bool) $item['as_draft'],
-						'choice'      => $item['choice'],
-					);
-					if ( ! empty( $item['replaces'] ) ) {
-						// The files of this site the replacer of media files replaces, their old versions backed up first (Z8b branch 9).
-						$shown['object']['replaces'] = $item['replaces'];
-					}
-				}
-			}
-			if ( count( $steps ) < self::NAMED ) {
-				$steps[] = $shown;
-			}
-		}
-		$out = array(
-			'report_id'   => $plan['report_id'],
-			'report_hash' => $plan['report_hash'],
-			'objects'     => count( $plan['objects'] ),
-			'steps'       => $steps,
-			'steps_total' => count( $plan['steps'] ),
-			'locked'      => $plan['locked'],
-			'not_written' => $plan['skipped'],
-			'resources'   => $plan['resources'],
+	public static function shown( array $plan, array $a = array() ) {
+		$page = self::page( $plan, $a );
+		$out  = array(
+			'report_id'          => $plan['report_id'],
+			'report_hash'        => $plan['report_hash'],
+			'objects'            => count( $plan['objects'] ),
+			'steps'              => $page['steps'],
+			'steps_total'        => count( $plan['steps'] ),
+			'steps_from'         => $page['from'],
+			'steps_not_shown'    => count( $plan['steps'] ) - count( $page['steps'] ),
+			'replaces_not_shown' => $page['replaces_not_shown'],
+			'locked'             => $plan['locked'],
+			'not_written'        => $plan['skipped'],
+			'resources'          => $plan['resources'],
 			// The person sees the preview (AB_MCP_Confirm_Token): its words in
 			// the language of the site (Codex round 2 of branch 13, B1).
-			'environment' => $plan['environment'] ? _x( 'compared', 'the environment of the report, in the preview of a takeover', 'alphabridge-mcp' ) : __( 'not compared: the report was made without the packages of the environment; the run writes objects only, which this does not hold back', 'alphabridge-mcp' ),
-			'effect'      => __( 'Makes a run that writes these objects of the staging site onto this site, one per call (action=next), each under the lock of AlphaBridge with a backup and a journal, read back against its target; a new object stays on the way back (a rest); the pairs take new bases. Nothing is deleted. The way back is wp_site_revert, pair by pair, byte for byte conditional. A change of another user or process on a way the lock does not refuse (wp_publish_post() by the cron, terms on the classic way, SQL) between the check and the write can be lost without the read back seeing it.', 'alphabridge-mcp' ),
+			'environment'        => $plan['environment'] ? _x( 'compared', 'the environment of the report, in the preview of a takeover', 'alphabridge-mcp' ) : __( 'not compared: the report was made without the packages of the environment; the run writes objects only, which this does not hold back', 'alphabridge-mcp' ),
+			'effect'             => __( 'Makes a run that writes these objects of the staging site onto this site, one per call (action=next; steps of language, font and upload files several in one call where the run of the code here allows it), each under the lock of AlphaBridge with a backup and a journal, read back against its target; a new object stays on the way back as a rest, unless the writer of its kind takes it out where it is still as its step left it, with a backup first (the preview of the way back names it); the pairs take new bases. Nothing is deleted, except that an old size of an image the staging site no longer has and nothing on this site names goes into the backup of its step (retires; one still named stays, stays), and the way back puts it back; and a font family or font face removed on staging and chosen by its number in select (never with all=true) is taken out with its rows and meta in the backup of its step (takes_out), and the way back lays it in again. The way back is wp_site_revert, pair by pair, byte for byte conditional. A change of another user or process on a way the lock does not refuse (wp_publish_post() by the cron, terms on the classic way, SQL) between the check and the write can be lost without the read back seeing it.', 'alphabridge-mcp' ),
 		);
 		if ( isset( $plan['code'] ) ) {
 			// A run of the code (Z8b branch 5, Z42): per unit the operation,
@@ -1526,7 +1884,102 @@ final class AB_MCP_Sync_Push {
 		if ( isset( $plan['existing_run'] ) ) {
 			$out['existing_run'] = (int) $plan['existing_run'];
 		}
-		return $out;
+		return $out + $page['next'];
+	}
+
+	/**
+	 * The page of the steps of a plan a preview names (Z8b limit 8): at most
+	 * NAMED steps after steps_from (0 where it is no count of steps), the
+	 * files of this site that the steps outside the page replace (counted,
+	 * so a person sees how many the token releases unseen), and the call of
+	 * the next page where steps follow it, with steps_plan, the state of the
+	 * plan of the first page (fingerprint()). A later page whose plan has
+	 * another state (an old size of an image that stayed there and retires
+	 * now, a step more or less) begins anew at the first page, and says so
+	 * (Codex at the end of the Free bundle): its token never releases what
+	 * the first page showed otherwise.
+	 *
+	 * @param array $plan plan().
+	 * @param array $a    Arguments (steps_from, steps_plan).
+	 * @return array steps, from, replaces_not_shown, next (next_page or none, steps_anew where it began anew).
+	 */
+	private static function page( array $plan, array $a ) {
+		$from  = isset( $a['steps_from'] ) && is_numeric( $a['steps_from'] ) ? max( 0, (int) $a['steps_from'] ) : 0;
+		$state = self::fingerprint( $plan );
+		$anew  = $from > 0 && ! hash_equals( $state, isset( $a['steps_plan'] ) && is_string( $a['steps_plan'] ) ? $a['steps_plan'] : '' );
+		$from  = $anew ? 0 : $from;
+		$until = $from + self::NAMED;
+		$total = count( $plan['steps'] );
+		$page  = array(
+			'steps'              => array(),
+			'from'               => $from,
+			'replaces_not_shown' => 0,
+			'next'               => $anew ? array( 'steps_anew' => __( 'The plan is no longer the one whose first page was shown (an old size of an image, a file or a step of it changed since), so this is its first page anew: read the pages again from here; the token of a page before releases nothing.', 'alphabridge-mcp' ) ) : array(),
+		);
+		foreach ( array_slice( $plan['steps'], $from, self::NAMED ) as $at => $step ) {
+			$page['steps'][] = self::step_shown( $plan, $from + $at + 1, $step );
+		}
+		foreach ( $plan['objects'] as $item ) {
+			if ( (int) $item['seq'] <= $from || (int) $item['seq'] > $until ) {
+				$page['replaces_not_shown'] += count( (array) ( $item['replaces'] ?? array() ) );
+			}
+		}
+		if ( $until < $total ) {
+			/* translators: 1: the first step shown, 2: the last step shown, 3: the steps of the plan, 4: steps_from of the next page, 5: steps_plan, the state of the plan of the first page. */
+			$page['next']['next_page'] = sprintf( __( 'This page shows steps %1$d to %2$d of %3$d. For the next page, make the same call with steps_from=%4$d and steps_plan=%5$s and without confirm_token; the token of every page releases the same whole plan, and a plan changed since begins anew at its first page.', 'alphabridge-mcp' ), $from + 1, $until, $total, $until, $state );
+		}
+		return $page;
+	}
+
+	/**
+	 * One step of a plan as the preview names it: its operation, the unit
+	 * of a run of the code, the object it writes with the files of this
+	 * site it replaces.
+	 *
+	 * @param array $plan plan().
+	 * @param int   $seq  The number of the step.
+	 * @param array $step The step.
+	 * @return array
+	 */
+	private static function step_shown( array $plan, $seq, array $step ) {
+		$shown = array(
+			'seq'     => $seq,
+			'op'      => $step['op'],
+			'phase'   => $step['phase'],
+			'depends' => $step['depends'],
+		);
+		$unit = self::code_plan( 'step', array( $plan, $seq ) );
+		if ( null !== $unit ) {
+			$shown['unit'] = $unit;
+		}
+		foreach ( $plan['objects'] as $item ) {
+			if ( (int) $item['seq'] === $seq ) {
+				$shown['object'] = array(
+					'entry'       => (int) $item['n'],
+					'kind'        => $item['kind'],
+					'subtype'     => $item['subtype'],
+					'op'          => $item['op'],
+					'staging_ref' => $item['staging_ref'],
+					'live_ref'    => $item['live_ref'],
+					'pair_id'     => $item['pair_id'],
+					'as_draft'    => (bool) $item['as_draft'],
+					'choice'      => $item['choice'],
+				);
+				// The files of this site the replacer of media files replaces, their old
+				// versions backed up first (Z8b branch 9); the old sizes it moves into
+				// the backup and those that stay, named (Z8b limit 9).
+				foreach ( array( 'replaces', 'retires', 'stays' ) as $key ) {
+					if ( ! empty( $item[ $key ] ) ) {
+						$shown['object'][ $key ] = $item[ $key ];
+					}
+				}
+				// A font removed on staging, chosen by its number (Z8b limit 10).
+				if ( 'remove' === $item['op'] ) {
+					$shown['object']['takes_out'] = __( 'Takes this object out of this site where it is still as the report compared it and as the base of its pair, and holds no meta the comparison does not see: its writer keeps its rows and meta in the backup of the step first, read back, and takes nothing out besides that this plan does not take out by its number (a face of a family); the way back lays it in again. Its font file goes with a later run of the code once no font face here names it, where the report reads the environment of the staging site.', 'alphabridge-mcp' );
+				}
+			}
+		}
+		return $shown;
 	}
 
 	/**

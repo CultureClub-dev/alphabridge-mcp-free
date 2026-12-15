@@ -31,7 +31,9 @@ entsteht, nennt ihre Meldung den Weg.
 - Ein auf Staging bearbeitetes Bild (`wp_save_image()`: neue Datei
   daneben, neue Grössen, das Original in `_wp_attachment_backup_sizes`):
   nur die neuen Dateien werden gelegt, das Original liegt schon da, die
-  alten Grössen bleiben unberührt auf der Platte. Prüffall
+  alten Grössen bleiben unberührt auf der Platte, ausser einer, die die
+  neue Liste nicht mehr nennt und nichts auf dieser Site nennt (sie geht in
+  die Sicherung, GM-9-2). Prüffall
   `testAnImageEditedOnStagingLaysItsNewFilesOnlyWithTheRightToUploadAndTheWayBackAsksTheTypeOfTheFileItNamesAgain`.
 
 ## Dateiliste und Kanon
@@ -64,7 +66,10 @@ entsteht, nennt ihre Meldung den Weg.
   Hand in der Mediathek, dann neuer Bericht und neuer Plan), ein Link oder
   eine Datei auf dem Weg mit `attachment:unsafe_path` (Z8, Weg von Hand).
   Das gilt auch für eine eigene Datei eines früheren Laufs: überschrieben
-  wird nur über den Ersetzer, gelöscht wird nicht.
+  wird nur über den Ersetzer, gelöscht wird nicht. Einzige Ausnahme: eine
+  alte Grösse, die die neue Liste nicht mehr nennt und nichts nennt, legt
+  der Ersetzer in die Sicherung des Schritts (`retires`, sonst `stays`; mit
+  Rückweg, GM-9-2).
 - Ersetzen nur über den Ersetzer von Mediendateien (Z8b Zweig 9, plan E15,
   Z33; seit dem Umbau U1 in Free, `class-sync-media-replace.php`, vom
   Schreiber geladen und direkt gerufen, ohne Lizenzprüfung): der Schreiber
@@ -478,11 +483,25 @@ bleiben. Das Aufräumen eigener Dateien (GM-9-8 bis GM-9-13) bleibt in Pro.
 - **Handweg:** im Browser neu laden, den Cache des CDN beim Host leeren; einen unbekannten Seiten-Cache von Hand leeren
   oder über den Filter `ab_mcp_pro_page_cache_purgers` anhängen.
 
-### GM-9-2 Alte Vorschaubilder, die die neue Liste nicht nennt, bleiben liegen
-- **Was und wann:** Nennt die Dateiliste des Anhangs nach dem Ersetzen eine Grösse nicht mehr, bleibt deren alte
-  Datei liegen; sie ist keine eigene Datei eines Laufs, ein späterer Bericht nennt sie nur auf dieser Site und das
-  Aufräumen von AlphaBridge Pro lehnt sie ab (`media:not_own`).
-- **Handweg:** mit `wp_delete_upload_file` löschen, wo kein Beitrag sie mehr zeigt.
+### GM-9-2 Alte Vorschaubilder, die die neue Liste nicht nennt
+- **Was und wann:** Nennt die Dateiliste des Anhangs nach dem Ersetzen eine Grösse nicht mehr (nur Rolle `size:*`
+  hier, nie Datei, Vorschaubild, Begleiter oder `backup:*`), legt der Lauf ihre Datei in die Sicherung des Schritts,
+  wo nichts sie nennt: kein Beitrag (Inhalt, Auszug, Titel, `guid`), kein Meta-Wert, keine Option dieser Site und
+  keine Zeile, die derselbe Plan schreibt. Die Vorschau nennt sie in `retires`, das Token bindet sie; erst wenn alle
+  Teile des Anhangs geschrieben sind, prüft der Ersetzer die Rechte, Pfad und Bytes und entfernt sie. Was nicht
+  sicher ungenannt ist (Zeitgrenze, Fehler, mehr als `ROWS_NAMES` Namen), bleibt liegen und steht in `stays`. Der
+  Rückweg legt sie aus der Sicherung zurück, nur wo ihr Platz leer ist, exklusiv (nie über eine Datei, die
+  inzwischen dort liegt).
+- **Grenzen:** Ein kodierter Verweis (`logo&#45;300x225.jpg` und ähnliche) und eine andere Schreibweise auf einem
+  Dateisystem ohne Gross/Klein bleiben unerkannt: die Grösse bleibt dann nur liegen, wo der Verweis erkannt wird
+  (beides kein Gebrauchsfall). Eigene Tabellen anderer Plugins durchsucht der Lauf nicht.
+- **Handweg:** eine Grösse aus `stays`, die nichts mehr zeigt, von Hand löschen (`wp_delete_upload_file` oder SFTP);
+  eine fortgelegte, die doch gebraucht wird und die der Rückweg nicht nimmt, von Hand aus der Sicherung des Laufs
+  zurücklegen.
+- **Zeitgrenze der Suche:** Erreicht die Suche nach alten Grössen auf einer sehr grossen Site ihre Zeitgrenze, bleibt der
+  Rest liegen (`stays`). Laufen Vorschau und Bestätigung dabei verschieden weit, nennen sie verschiedene `retires`; die
+  Bestätigung scheitert dann am Token und nichts wird bewegt. Weg: neu planen und bestätigen (kein Datenverlust; nur bei
+  sehr vielen Grössen ein Gebrauchsfall).
 
 ### GM-9-3 Ersetzen und Rückweg brauchen die Ablage, der Rückweg die aufbewahrte Sicherung
 - **Was und wann:** Ohne nutzbare Ablage (`put_tree()`) ersetzt der Schritt nichts (`media:no_backup`). Der Rückweg
@@ -541,6 +560,31 @@ bleiben. Das Aufräumen eigener Dateien (GM-9-8 bis GM-9-13) bleibt in Pro.
 - **Was und wann:** Verliert das Konto des Laufs `edit_post` oder `upload_files`, während der Rückweg die Dateien eines
   Anhangs schon zurücklegt, legt er die übrigen Dateien des Satzes trotzdem zurück (nur in den Sekunden des Rückwegs).
 - **Handweg:** Rechte nicht während eines Rückwegs entziehen; sonst den Anhang danach in der Mediathek prüfen.
+
+## Geschützte Ordner (Z8b, Medienweg nach Grenze 12)
+
+Ein Anhang, der eine Datei in einen Ordner legen würde, den auf Staging
+eine Schutzdatei (`.htaccess`, `web.config`, `index.php`) schützt und hier
+nicht, wird gesperrt (`attachment:guarded_folder`, mit Weg). Drei Grenzen,
+je mit dem Grund, warum sie kein Gebrauchsfall ist:
+
+- Die Erfassung des Schutzes (Umgebung und Feld `guards` des Inventars)
+  lässt den Ordner `fonts`, die eigenen Ordner von AlphaBridge und die
+  Cache-Ordner der Builder (`AB_MCP_Sync_Env::UPLOAD_CACHES`) aus; eine
+  Schutzdatei dort sperrt keinen Anhang. Kein Gebrauchsfall: Dateien von
+  Anhängen der Mediathek liegen dort nicht.
+- Ein Schutz hier, den der Nutzer zwischen Bericht und Lauf entfernt, wird
+  nicht unmittelbar vor dem Schreiben neu geprüft (geprüft wird im Plan);
+  die Datei wird dann gelegt. Kein Gebrauchsfall: der Nutzer entfernt
+  dabei seinen eigenen Schutz.
+- Liegen auf Staging mehr als 500 Schutzdateien, sind mehr als 20'000
+  Ordner zu gehen, dauert der Gang länger als 5 s oder hält ein Ordnername
+  Zugangsdaten (`AB_MCP_Sync_Env::held()`), fehlt das Feld `guards`; ohne
+  Umgebung bleiben Pfade in Jahresordnern und flache Pfade dann frei wie
+  vor dem Bündel, die übrigen Ordner sperren wie bisher mit Weg. Kein
+  Gebrauchsfall: so viele Schutzdateien und Ordner hat keine Mediathek,
+  ein Ordnername mit Zugangsdaten legt kein Plugin an, und mit der
+  Umgebung des Berichts gilt der Schutz auch dann.
 
 ## Nicht als Mutation geführt
 

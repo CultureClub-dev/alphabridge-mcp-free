@@ -625,7 +625,7 @@ final class SyncPlanLockTest extends TestCase {
 			$got = self::verdict( array() );
 			self::assertIsArray( $got, 'An answer of the plan: ' . gettype( $got ) );
 			self::assertArrayHasKey( 'locked', $got, 'Locked, not planned: ' . json_encode( $got ) );
-			self::assertStringContainsString( '(post:lock_unread, from ', (string) $got['locked']['reason'] );
+			self::assertStringContainsString( '(post:lock_unread): ', (string) $got['locked']['reason'] );
 			self::assertStringContainsString( 'The object of the staging site carries a lock this version does not read.', (string) $got['locked']['reason'] );
 			self::assertSame( array( 'name' => 'type_plan_lock', 'answer' => 'boolean' ), $got['locked']['hook'] ?? null, 'The hook and the type of its answer.' );
 			// The sentence of the types names the types of the subclass.
@@ -885,7 +885,7 @@ final class SyncPlanLockTest extends TestCase {
 		self::assertIsArray( $got, 'An answer of the plan: ' . gettype( $got ) );
 		self::assertSame( array( 'locked' ), array_keys( $got ), 'Locked, and nothing beside: ' . json_encode( $got ) );
 		self::assertSame( array( 1, 'post', 'page', 'take_over', 'changed_on_staging' ), array( $got['locked']['n'] ?? null, $got['locked']['kind'] ?? null, $got['locked']['subtype'] ?? null, $got['locked']['action'] ?? null, $got['locked']['result'] ?? null ), 'The lock of this entry: ' . json_encode( $got ) );
-		self::assertStringContainsString( '(post:lock_unread, from ', (string) ( $got['locked']['reason'] ?? '' ) );
+		self::assertStringContainsString( '(post:lock_unread): ', (string) ( $got['locked']['reason'] ?? '' ) );
 		self::assertStringContainsString( 'The object of the staging site carries a lock this version does not read.', (string) ( $got['locked']['reason'] ?? '' ) );
 		self::assertSame( AB_MCP_Sync_Kinds::lock( 'post', 'lock_unread' )['stage'], $got['locked']['stage'] ?? null, 'The stage of post:lock_unread.' );
 		self::assertSame( array( 'name' => 'type_plan_lock', 'answer' => $type ), $got['locked']['hook'] ?? null, 'The hook and the type of its answer.' );

@@ -761,12 +761,15 @@ final class SyncUnitPairsTest extends TestCase {
 	}
 
 	/**
-	 * T8-P1-5 (Z8b branch 8, P1): a font file paired through the proposal
-	 * and then removed on staging stays on this site: the report locks it
-	 * with font:no_remove and its way, never remove.
-	 * Sonst: a face that stays on the live site would lose its file.
+	 * T8-P1-5 (Z8b branch 8, P1), turned by Z8b limit 10 (Option A): a font
+	 * file paired through the proposal and then removed on staging is offered
+	 * for removal (remove) with the way in its words (only by its number,
+	 * after its family and faces, never while a face here names it); the
+	 * report removes nothing.
+	 * Sonst: a font removed on staging stays here for good, or the report
+	 * moves the file.
 	 */
-	public function testAFontFileRemovedOnStagingIsNeverRemovedHereButLockedWithItsWay(): void {
+	public function testAFontFileRemovedOnStagingIsOfferedForRemovalByItsNumberWithItsWay(): void {
 		self::pair();
 		$name  = 'ab-it-schrift.woff2';
 		$bytes = 'wOF2' . pack( 'N2', 0x00010000, 48 ) . str_repeat( "\0", 36 );
@@ -793,10 +796,10 @@ final class SyncUnitPairsTest extends TestCase {
 		self::assertTrue( unlink( $paths['b'] ) );
 		$env = self::report();
 		self::assertSame( 'deleted_on_staging', $env[ $key ]['result'], (string) json_encode( $env[ $key ] ) );
-		self::assertSame( 'locked', $env[ $key ]['action'], 'Never remove.' );
-		self::assertSame( array( 'font:no_remove' ), array_column( $env[ $key ]['locks'], 'key' ) );
-		self::assertStringContainsString( 'by hand', $env[ $key ]['locks'][0]['reason'], 'With its way.' );
-		self::assertSame( $bytes, file_get_contents( $paths['a'] ), 'The file stays on this site.' );
+		self::assertSame( 'remove', $env[ $key ]['action'], 'Offered for removal (limit 10).' );
+		self::assertArrayNotHasKey( 'locks', $env[ $key ] );
+		self::assertStringContainsString( 'by their numbers in select, never with all=true', $env[ $key ]['words'], 'With its way.' );
+		self::assertSame( $bytes, file_get_contents( $paths['a'] ), 'The file stays on this site: the report removes nothing.' );
 	}
 
 	public function testAUnitNotReadWholeLockedHeldOrNamedTooLongIsNotPairedButNamedWithWhy(): void {
@@ -1880,7 +1883,8 @@ final class SyncUnitPairsTest extends TestCase {
 		$wpdb->delete( AB_MCP_Sync_Schema::table( 'pairs' ), array( 'id' => (int) $other['id'] ) ); // phpcs:ignore WordPress.DB
 		// This site changes the unit after the proposal (an update here): the
 		// token still holds the values the proposal read whole; the report then
-		// shows the change here and locks the takeover (Z3).
+		// shows the change here (Z3), and since Z8b limit 13 asks for a choice
+		// instead of locking the takeover.
 		AB_MCP_IT_Code::put( 'a', 'plugin', 'ab-it-inaktiv', '1.1.0' );
 		AB_MCP_IT_Code::put( 'a', 'plugin', 'ab-it-inaktiv', '1.0.0' );
 		file_put_contents( AB_MCP_IT_Code::path( 'a', 'plugin', 'ab-it-inaktiv' ) . '/neu.php', '<?php // here' );
@@ -1890,8 +1894,9 @@ final class SyncUnitPairsTest extends TestCase {
 		$pair = self::pairs()['plugin:ab-it-inaktiv'];
 		self::assertNotSame( $base_live, $pair['base_live'] );
 		$env = self::report();
-		self::assertSame( 'conflict', $env['plugin:ab-it-inaktiv']['parts']['files'], 'Changed here since the base, and on staging: locked.' );
-		self::assertContains( 'code:live_changed', array_column( $env['plugin:ab-it-inaktiv']['locks'], 'key' ) );
+		self::assertSame( 'conflict', $env['plugin:ab-it-inaktiv']['parts']['files'], 'Changed here since the base, and on staging.' );
+		self::assertSame( 'choose', $env['plugin:ab-it-inaktiv']['action'], 'A choice of a person (limit 13), no code:live_changed.' );
+		self::assertArrayNotHasKey( 'locks', $env['plugin:ab-it-inaktiv'] );
 	}
 
 	/* -------------------------------- a new alignment through the proposal */

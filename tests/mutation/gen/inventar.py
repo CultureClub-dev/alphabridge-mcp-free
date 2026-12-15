@@ -54,9 +54,24 @@ e('order-folder-first', 'order(): a folder before what is in it', EN,
 e('walk-link', 'walk(): a link is not followed, counted as skipped', EN,
   "\t\t\tif ( is_link( $full ) ) {", "\t\t\tif ( false ) {", 'env', 'testAWalkFollowsNoLinkAndCountsItAsSkipped')
 e('walk-skip-top', 'walk(): what a root skips, at its top level only', EN,
-  "\t\t\tif ( '' === $rel && $skip( $dir, $name ) ) {", "\t\t\tif ( $skip( $dir, $name ) ) {", 'env', 'testAWalkLeavesOutWhatTheRootSkipsAtItsTopLevelOnly')
+  "\t\t\tif ( ( '' === $rel || $deep ) && $skip( $dir, $name, $rel ) ) {", "\t\t\tif ( $skip( $dir, $name, $rel ) ) {", 'env', 'testAWalkLeavesOutWhatTheRootSkipsAtItsTopLevelOnly')
 e('walk-skip', 'walk(): what a root skips is not counted', EN,
-  "\t\t\tif ( '' === $rel && $skip( $dir, $name ) ) {", "\t\t\tif ( false ) {", 'env', 'testAWalkLeavesOutWhatTheRootSkipsAtItsTopLevelOnly')
+  "\t\t\tif ( ( '' === $rel || $deep ) && $skip( $dir, $name, $rel ) ) {", "\t\t\tif ( false ) {", 'env', 'testAWalkLeavesOutWhatTheRootSkipsAtItsTopLevelOnly')
+CACHES = 'testAFolderAtTheTopOfTheUploadsHoldsUnitsAndACacheOfABuilderIsCountedOnly'
+e('uploads-cache-no-unit', 'upload_pick(): a cache of a builder per post ID is no unit (limit 12)', EN,
+  "\t\tif ( isset( self::UPLOAD_CACHES[ strtolower( $path ) ] ) || ", "\t\tif ( ", 'env', CACHES)
+SPELLING = 'testACacheOfABuilderIsKnownInAnySpellingOfItsPath'
+e('uploads-cache-spelling-pick', 'upload_pick(): a cache of a builder in any spelling is no unit (limit 12, Codex on F1)', EN,
+  "self::UPLOAD_CACHES[ strtolower( $path ) ]", "self::UPLOAD_CACHES[ $path ]", 'env', SPELLING)
+e('uploads-cache-spelling-root', 'cache_way(): the root counts a cache of a builder in any spelling (limit 12, Codex on F1)', EN,
+  "\t\t$path = strtolower( (string) $path );", "\t\t$path = (string) $path;", 'env', SPELLING)
+e('uploads-guard-unit', 'upload_pick(): a file of the server is a unit first, at the top and where a file list names it (limit 12, Codex on F1)', EN,
+  "\t\tif ( in_array( strtolower( $name ), self::GUARDS, true ) && ! ( is_dir( $full ) && ! is_link( $full ) ) ) {", "\t\tif ( false ) {", 'env', 'testAFileOfTheServerGuardsItsFolderBelowAYearFolderFromTheTopAndBeforeTheFileLists')
+e('uploads-folder-into', 'upload_pick(): a folder at the top other than a year folder is gone into (limit 12)', EN,
+  "\t\t\treturn in_array( $name, AB_MCP_Sync_File_Manifest::VCS, true ) ? 'unit' : 'into';\n\t\t}\n\t\treturn isset( $attached[ $path ] ) ? 'skip' : 'unit';",
+  "\t\t\treturn '' === $rel && 1 !== preg_match( '/^[0-9]{4}\\z/', $name ) ? 'skip' : 'into';\n\t\t}\n\t\treturn isset( $attached[ $path ] ) ? 'skip' : 'unit';", 'env', CACHES)
+e('uploads-root-caches', 'skip_of(): the root of the uploads counts the caches of builders and nothing else (limit 12)', EN,
+  "\t\t\t\treturn ! self::cache_way( '' === $rel ? $name : $rel . '/' . $name, is_dir( $full ) && ! is_link( $full ) );", "\t\t\t\treturn false;", 'env', CACHES)
 e('walk-attached', 'walk(): a path of a file list of an attachment counted apart', EN,
   "\t\t\t\tif ( null !== $known && isset( $known[ $path ] ) ) {", "\t\t\t\tif ( false ) {", 'env', 'testAWalkCountsTheAttachedPathsApart')
 e('walk-bytes', 'walk(): the sizes summed', EN,
@@ -526,8 +541,8 @@ e('tables-prefix', 'tables(): the name without the prefix', EN,
 MAIN = 'testTheEnvironmentOfBothSitesIsReadAndComparedNeverEqualWhereOnlyCounted'
 e('rows', 'table_lines(): the rows of a table', EN,
   "\t\t\t$rows    = '' === (string) $wpdb->last_error && is_numeric( $rows ) ? (int) $rows : null;", "\t\t\t$rows    = 0;", 'it', MAIN)
-e('uploads-skip', 'skip_of(): the uploads without fonts and the folders of AlphaBridge', EN,
-  "\t\t\t\treturn 'fonts' === $name || in_array( $name, self::OWN_UPLOADS, true ) || 0 === strpos( $name, self::OWN_UPLOADS_PREFIX )\n", "\t\t\t\treturn 'fonts' === $name\n", 'it', UP)
+e('uploads-skip', 'skip_of(): the uploads without fonts and the folders of AlphaBridge (since limit 12: without all but the caches of builders)', EN,
+  "\t\t\t\treturn ! self::cache_way( '' === $rel ? $name : $rel . '/' . $name, is_dir( $full ) && ! is_link( $full ) );", "\t\t\t\treturn 'fonts' === $name;", 'it', UP)
 e('uploads-attached', 'root(): the uploads against the file lists of the attachments', EN,
   "\t\tif ( 'uploads' === $root ) {\n\t\t\t$known = self::attached( $deadline );", "\t\tif ( false ) {\n\t\t\t$known = self::attached( $deadline );", 'it', UP)
 e('dropin-there', 'site_lines(): a drop-in that is there only', EN,
