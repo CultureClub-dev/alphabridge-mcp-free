@@ -1033,6 +1033,12 @@ final class AB_MCP_Sync_Engine {
 				return self::finding( $item, sprintf( __( 'The %1$s %2$s of the staging site has a pair here since the plan (pair %3$d), so it is not created anew.', 'alphabridge-mcp' ), $item['kind'], $item['staging_ref'], (int) $pair['id'] ) );
 			}
 		}
+		// The targets a step of one piece names by a pair, as the plan bound
+		// them (K6; the boundary asks the same).
+		$bound = AB_MCP_Sync_Single::unbound( $item, $ctx['map'] );
+		if ( null !== $bound ) {
+			return self::finding( $item, $bound->get_error_message() );
+		}
 		$prepared = $w::target_of( $line, $item, $ctx );
 		if ( is_wp_error( $prepared ) ) {
 			return self::finding( $item, $prepared->get_error_message() );
@@ -1427,20 +1433,16 @@ final class AB_MCP_Sync_Engine {
 		}
 		// The files of the packages of media of the run (branch 10).
 		$ctx['media'] = $lines['media'];
-		// For a navigation, the objects of the run by the state of their
-		// steps (the rule planned() of the writer of the subtype; Codex round 2
-		// of branch 9b, 1): a step that ended before this one leaves this site.
-		$ctx['planned'] = array();
-		if ( self::has_rule( $w, 'planned' ) ) {
-			$steps = AB_MCP_Sync_Run::steps( $run_id );
-			if ( is_wp_error( $steps ) ) {
-				return self::fail_step( $run_id, $seq, 'begun', $steps->get_error_message(), $journal );
-			}
-			$states = array();
-			foreach ( $steps as $one ) {
-				$states[ (int) $one['seq'] ] = (string) $one['state'];
-			}
-			$ctx['planned'] = $w::planned( isset( $run['plan']['objects'] ) && is_array( $run['plan']['objects'] ) ? $run['plan']['objects'] : array(), $lines, $states );
+		// For a navigation, the objects of the run by the state of their steps.
+		$ctx['planned'] = self::planned_of( $run, $w, $lines );
+		if ( is_wp_error( $ctx['planned'] ) ) {
+			return self::fail_step( $run_id, $seq, 'begun', $ctx['planned']->get_error_message(), $journal );
+		}
+		// The targets a step of one piece names by a pair, read again under
+		// the lock (K6, as the check before the first write).
+		$bound = AB_MCP_Sync_Single::unbound( $item, $ctx['map'] );
+		if ( null !== $bound ) {
+			return self::fail_step( $run_id, $seq, 'begun', $bound->get_error_message(), $journal );
 		}
 		$prepared = $w::target_of( $line, $item, $ctx );
 		if ( is_wp_error( $prepared ) ) {
@@ -1668,7 +1670,7 @@ final class AB_MCP_Sync_Engine {
 			'pair_id'  => $pair_id,
 			'status'   => $prepared['status'],
 			'title'    => $w::title_of( $prepared ),
-		);
+		) + self::left_of( $prepared );
 		// The old sizes of an attachment into its backup only now, every part
 		// written as its target (after_parts(); Z8b limit 9, Codex on F5, 2).
 		list( $journal, $result ) = self::after_parts( $run_id, $seq, $journal, $live_id, $w, $result );
@@ -4667,6 +4669,47 @@ final class AB_MCP_Sync_Engine {
 	}
 
 	/**
+	 * For a navigation, the objects of the run by the state of their steps
+	 * (boundary(); the rule planned() of the writer of the subtype; Codex
+	 * round 2 of branch 9b, 1): a step that ended before this one leaves
+	 * this site. Nothing for a writer without the rule.
+	 *
+	 * @param array  $run   Run.
+	 * @param string $w     The writer of the step.
+	 * @param array  $lines lines().
+	 * @return array|WP_Error
+	 */
+	private static function planned_of( array $run, $w, array $lines ) {
+		if ( ! self::has_rule( $w, 'planned' ) ) {
+			return array();
+		}
+		$steps = AB_MCP_Sync_Run::steps( (int) $run['run_id'] );
+		if ( is_wp_error( $steps ) ) {
+			return $steps;
+		}
+		$states = array();
+		foreach ( $steps as $one ) {
+			$states[ (int) $one['seq'] ] = (string) $one['state'];
+		}
+		return $w::planned( isset( $run['plan']['objects'] ) && is_array( $run['plan']['objects'] ) ? $run['plan']['objects'] : array(), $lines, $states );
+	}
+
+	/**
+	 * What the step of a run of one piece left out (T2-P2a; the writer's
+	 * target_of(), left_out): each place with its target on the staging
+	 * site (space, id, kind where known), its case and what this site keeps
+	 * there (kept: the ids of terms or the values of a meta key, or the
+	 * default category a new post got with its row), for the result of the
+	 * step done. Nothing for a step that left nothing out.
+	 *
+	 * @param array $prepared target_of().
+	 * @return array left_out, or nothing.
+	 */
+	private static function left_of( array $prepared ) {
+		return empty( $prepared['left_out'] ) || ! is_array( $prepared['left_out'] ) ? array() : array( 'left_out' => array_values( $prepared['left_out'] ) );
+	}
+
+	/**
 	 * What the writer of a step does once every part is written as its
 	 * target (boundary(), before the step is done): an attachment moves its
 	 * old sizes into the backup of the step (retire_after(); Z8b limit 9,
@@ -5332,8 +5375,9 @@ final class AB_MCP_Sync_Engine {
 // ab_mcp_sync_writers, at which another plugin registers its writers after
 // these and reads a refusal from the answer of AB_MCP_Sync_Writers::register()
 // or from AB_MCP_Sync_Writers::refused(). The engine loads inside functions
-// (AB_MCP_Transfer::load(), the staging tools, AB_MCP_Sync_Push and
-// AB_MCP_Sync_Revert), after the plugins, so a callback hooked as a plugin
+// (AB_MCP_Transfer::load(), the staging tools, AB_MCP_Sync_Push,
+// AB_MCP_Sync_Revert and, for the report, AB_MCP_Sync_Single::written()),
+// after the plugins, so a callback hooked as a plugin
 // loads is there in time (SyncWritersLoadTimeTest, for each entrance). The
 // first access to the engine is the deadline for the hook of another plugin:
 // a callback hooked later, or after a plugin that asks the engine as it loads

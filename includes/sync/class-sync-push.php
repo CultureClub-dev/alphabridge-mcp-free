@@ -360,12 +360,16 @@ final class AB_MCP_Sync_Push {
 	/**
 	 * The plan, read fresh: the report, the entries chosen, the objects of
 	 * the staging site, the targets as they are now, the graph, the means,
-	 * the state the token is bound to.
+	 * the state the token is bound to. The mode of one piece (the partial
+	 * takeover, AB_MCP_Sync_Single) comes as $single alone, never in the
+	 * arguments of the tool (selection_of() refuses it there); it is part of
+	 * the selection, so plan_hash and the state bind it.
 	 *
-	 * @param array $a Arguments.
+	 * @param array    $a      Arguments.
+	 * @param int|null $single The entry of the piece in the mode of one piece, or null.
 	 * @return array|WP_Error
 	 */
-	public static function plan( array $a ) {
+	public static function plan( array $a, $single = null ) {
 		$action = isset( $a['action'] ) ? $a['action'] : null;
 		if ( 'plan' !== $action ) {
 			return new WP_Error( 'ab_mcp_sync_push_action', __( 'wp_site_push takes action=plan (with report_id and the selection; the token in the same call), next, step (with run_id and seq), status or abort (with run_id). Pass one of them.', 'alphabridge-mcp' ) );
@@ -399,6 +403,7 @@ final class AB_MCP_Sync_Push {
 		if ( is_wp_error( $selection ) ) {
 			return $selection;
 		}
+		$selection += null === $single ? array() : array( AB_MCP_Sync_Single::MODE => (int) $single );
 		list( $select, $drafts, $choices, $all ) = array( $selection['select'], $selection['as_draft'], $selection['choices'], $selection['all'] );
 		$plan_hash = hash( 'sha256', AB_MCP_Sync_Canon::encode( array( 'report_hash' => $report_hash ) + $selection ) );
 		// A run that is not closed, asked before the objects are read: the
@@ -454,6 +459,10 @@ final class AB_MCP_Sync_Push {
 				return self::selection( sprintf( __( 'Entry %d is in as_draft but not chosen: name it in select as well.', 'alphabridge-mcp' ), $n ) );
 			}
 		}
+		$one = null === $single ? null : AB_MCP_Sync_Single::context( (int) $single, $entries, $selection );
+		if ( is_wp_error( $one ) ) {
+			return $one;
+		}
 		// A run of the code (Z8b branch 5; E19, Z30): where the selection
 		// names a plugin or a theme, the plan is the one of the code and holds
 		// no step of the contents (of() of the entrance in code_of(); D5).
@@ -493,7 +502,7 @@ final class AB_MCP_Sync_Push {
 			if ( ! $all && ! in_array( $n, $select, true ) && ! isset( $choices[ $n ] ) ) {
 				continue;
 			}
-			$verdict = self::verdict( $entry, isset( $choices[ $n ] ) ? $choices[ $n ] : null, in_array( $n, $drafts, true ), $all, in_array( $n, $select, true ) );
+			$verdict = self::verdict( $entry, isset( $choices[ $n ] ) ? $choices[ $n ] : null, in_array( $n, $drafts, true ), $all, in_array( $n, $select, true ), $one );
 			if ( null === $verdict ) {
 				continue;
 			}
@@ -519,7 +528,7 @@ final class AB_MCP_Sync_Push {
 		}
 		// The locks of the media (media_locks()): a path two attachments of
 		// the run name, a file laid or written over in a guarded folder.
-		list( $items, $locked ) = self::media_locks( $items, $locked, $lines, $found['index']['guarded'] ?? null );
+		list( $items, $locked, $one ) = self::media_locks( $items, $locked, $lines, $found['index']['guarded'] ?? null, $one );
 		// The objects of the space of posts the run creates, a parent an
 		// attachment may hang under: a post, and an attachment as well (the
 		// poster image of a new video hangs under the video, which names it
@@ -586,18 +595,9 @@ final class AB_MCP_Sync_Push {
 				}
 			}
 		}
-		$pairs = array();
-		foreach ( $items as $n => $item ) {
-			if ( ! in_array( $item['op'], array( 'update', 'remove' ), true ) ) {
-				continue;
-			}
-			$key   = $item['kind'] . "\0" . $item['live_ref'];
-			$bound = self::bound( $item, $n, $live[ $key ], null === $existing ? (string) ( $compared[ $key ] ?? '' ) : null );
-			if ( is_wp_error( $bound ) ) {
-				return $bound;
-			}
-			$items[ $n ]                     = $bound;
-			$pairs[ (int) $item['pair_id'] ] = $bound['pair_hash'];
+		$pairs = self::pairs_of( $items, $live, $compared, $existing );
+		if ( is_wp_error( $pairs ) ) {
+			return $pairs;
 		}
 		// The depth of each term in the tree the run leaves, for the order.
 		$depths = self::term_depths(
@@ -625,6 +625,10 @@ final class AB_MCP_Sync_Push {
 			// exchange of positions of menus: Codex round 1 of branch 11, B2).
 			/* translators: %s: the first locked entries, each with its number, kind, subtype and why it is locked. */
 			return new WP_Error( 'ab_mcp_sync_push_nothing', sprintf( __( 'Nothing of the selection is written: the order of the run locks every object chosen. %s Choose objects that do not refer to each other, or follow the way each lock names.', 'alphabridge-mcp' ), self::locked_list( $ordered['locked'] ) ), array( 'locked' => $locked ) );
+		}
+		$bound = null === $one ? array() : AB_MCP_Sync_Single::whole( $items, $one, $locked );
+		if ( is_wp_error( $bound ) ) {
+			return $bound;
 		}
 		// The steps.
 		$bytes = 0;
@@ -676,26 +680,8 @@ final class AB_MCP_Sync_Push {
 				continue;
 			}
 			++$seq;
-			$depends = array( 1, $by_n[ $n ], $by_n[ $m ] );
-			$items[ 'p' . $n ] = array(
-				'n'            => (int) $items[ $n ]['n'],
-				'kind'         => 'attachment',
-				'subtype'      => (string) $items[ $n ]['subtype'],
-				'op'           => 'attach',
-				'staging_ref'  => (string) $items[ $n ]['staging_ref'],
-				'live_ref'     => null,
-				'pair_id'      => null,
-				'pair_hash'    => null,
-				'live_hash'    => null,
-				'as_draft'     => false,
-				'choice'       => null,
-				'action'       => (string) $items[ $n ]['action'],
-				'source_id'    => $source,
-				'staging_hash' => (string) $items[ $n ]['staging_hash'],
-				'size'         => 0,
-				'attach_of'    => $by_n[ $n ],
-				'seq'          => $seq,
-			);
+			$depends                = array( 1, $by_n[ $n ], $by_n[ $m ] );
+			$items[ 'p' . $n ]      = self::attach_step( $items[ $n ], $by_n[ $n ], $seq, $source );
 			$depends_of[ 'p' . $n ] = $depends;
 			$bytes                += self::JOURNAL_BYTES;
 			$steps[]               = array(
@@ -740,7 +726,7 @@ final class AB_MCP_Sync_Push {
 					'print'       => $print,
 					'report_hash' => $report_hash,
 					'selection'   => $selection,
-				)
+				) + ( array() === $bound ? array() : array( 'bound' => $bound ) )
 			)
 		);
 		$plan = array(
@@ -768,6 +754,34 @@ final class AB_MCP_Sync_Push {
 	}
 
 	/**
+	 * The pairs of the objects a plan writes over or takes out (the loop of
+	 * plan(), moved out as it was): each item update or remove bound to the
+	 * object of this site as it is now and to its pair (bound()).
+	 *
+	 * @param array[]  $items    The items of the plan (changed in place).
+	 * @param array    $live     kind NUL ref => the hash now, or gone (live_now()).
+	 * @param array    $compared kind NUL ref => the hash the report compared.
+	 * @param int|null $existing The run of the same plan that is open, or null.
+	 * @return array|WP_Error pair id => the hash of its snapshot.
+	 */
+	private static function pairs_of( array &$items, array $live, array $compared, $existing ) {
+		$pairs = array();
+		foreach ( $items as $n => $item ) {
+			if ( ! in_array( $item['op'], array( 'update', 'remove' ), true ) ) {
+				continue;
+			}
+			$key   = $item['kind'] . "\0" . $item['live_ref'];
+			$bound = self::bound( $item, $n, $live[ $key ], null === $existing ? (string) ( $compared[ $key ] ?? '' ) : null );
+			if ( is_wp_error( $bound ) ) {
+				return $bound;
+			}
+			$items[ $n ]                     = $bound;
+			$pairs[ (int) $item['pair_id'] ] = $bound['pair_hash'];
+		}
+		return $pairs;
+	}
+
+	/**
 	 * The selection of a plan in its one spelling (plan(); the key of the
 	 * replay of decision 15 is made of it): the entries chosen (select), the
 	 * choices for conflicts, the entries taken over as draft, all, and the
@@ -779,11 +793,16 @@ final class AB_MCP_Sync_Push {
 	 * so is uninstall, the entries of plugins removed whose uninstall
 	 * routine the person chooses (Z8b branch 6, L3): a field of its own,
 	 * each of its numbers in accept as well, else the selection is refused.
+	 * The mode of one piece is no argument of the tool: refused here, so the
+	 * preview, the state of the token and the call refuse it alike.
 	 *
 	 * @param array $a Arguments.
 	 * @return array|WP_Error all, as_draft, choices, packages, select; accept and uninstall where they name an entry.
 	 */
 	private static function selection_of( array $a ) {
+		if ( array_key_exists( AB_MCP_Sync_Single::MODE, $a ) ) {
+			return self::selection( __( 'wp_site_push takes no single_item: the run of one piece is not begun through the tool. Leave it out and choose the entries in select.', 'alphabridge-mcp' ) );
+		}
 		$select = self::numbers( isset( $a['select'] ) ? $a['select'] : array() );
 		$drafts = self::numbers( isset( $a['as_draft'] ) ? $a['as_draft'] : array() );
 		$accept = self::numbers( isset( $a['accept'] ) ? $a['accept'] : array() );
@@ -1088,6 +1107,41 @@ final class AB_MCP_Sync_Push {
 	}
 
 	/**
+	 * The parent step of an attachment the run creates (branch 10; plan()):
+	 * an update of the attachment its step made, after it and its post. In
+	 * a run of one piece it carries the lists of the step of its attachment
+	 * (T2-P2b): it writes the attachment again, and a reference left out
+	 * there asks no number here either, a bound target is read again.
+	 *
+	 * @param array  $item   The item of the attachment.
+	 * @param int    $of     The step that creates it.
+	 * @param int    $seq    The number of this step.
+	 * @param string $source The source of the run.
+	 * @return array
+	 */
+	private static function attach_step( array $item, $of, $seq, $source ) {
+		return array(
+			'n'            => (int) $item['n'],
+			'kind'         => 'attachment',
+			'subtype'      => (string) $item['subtype'],
+			'op'           => 'attach',
+			'staging_ref'  => (string) $item['staging_ref'],
+			'live_ref'     => null,
+			'pair_id'      => null,
+			'pair_hash'    => null,
+			'live_hash'    => null,
+			'as_draft'     => false,
+			'choice'       => null,
+			'action'       => (string) $item['action'],
+			'source_id'    => $source,
+			'staging_hash' => (string) $item['staging_hash'],
+			'size'         => 0,
+			'attach_of'    => $of,
+			'seq'          => $seq,
+		) + ( isset( $item['single'] ) ? array( 'single' => $item['single'] ) : array() );
+	}
+
+	/**
 	 * What an entry of the report is for the plan: an item (create, update,
 	 * or remove for a font removed on staging, font_out()), locked (with
 	 * reason and stage), or nothing (a choice that writes nothing).
@@ -1097,9 +1151,10 @@ final class AB_MCP_Sync_Push {
 	 * @param bool        $as_draft Whether it is taken over as draft.
 	 * @param bool        $all      Whether the entry comes with all.
 	 * @param bool        $named    Whether select names its number.
-	 * @return array|null item, or locked.
+	 * @param array|null  $single   The run of one piece (AB_MCP_Sync_Single::context()), or null.
+	 * @return array|null item (in the mode with the lists of its step), or locked.
 	 */
-	private static function verdict( array $entry, $choice, $as_draft, $all, $named = false ) {
+	private static function verdict( array $entry, $choice, $as_draft, $all, $named = false, $single = null ) {
 		$n      = (int) $entry['n'];
 		$action = (string) $entry['action'];
 		$lock   = static function ( $reason, $stage = null ) use ( $entry, $n ) {
@@ -1128,6 +1183,13 @@ final class AB_MCP_Sync_Push {
 		if ( 'environment' === $entry['kind'] && ( in_array( $action, array_merge( array( 'take_over', 'create' ), AB_MCP_Sync_Decision::UNIT_STEPS ), true ) || ( 'choose' === $action && 'staging_wins' === $choice ) ) ) {
 			return $lock( self::code_said( $entry, $action, $all ) );
 		}
+		// The run of one piece: the verdict of the piece in the report, the
+		// action before the waiting and the lists of its step (T2, K1 and K5).
+		$one = null === $single ? null : AB_MCP_Sync_Single::verdict( $entry, $single, $lock );
+		if ( isset( $one['locked'] ) ) {
+			return $one;
+		}
+		$action = isset( $one['action'] ) ? $one['action'] : $action;
 		if ( 'choose' === $action ) {
 			if ( null === $choice ) {
 				if ( $all ) {
@@ -1145,7 +1207,12 @@ final class AB_MCP_Sync_Push {
 			/* translators: %d: entry number of the report. */
 			return $lock( sprintf( __( 'Entry %d is no conflict; a choice applies to conflicts only.', 'alphabridge-mcp' ), $n ) );
 		}
-		if ( in_array( $action, array( 'locked', 'waits' ), true ) ) {
+		// The kind as the registration of the writers has it (D4 of the seam):
+		// an entry of a kind no writer here writes keeps that lock and its
+		// stage where it waits as well (resolving the wait would not make it
+		// written); with a writer, the lock its rule plan_lock() gives.
+		$w = AB_MCP_Sync_Engine::writer( (string) $entry['kind'], (string) ( $entry['subtype'] ?? '' ) );
+		if ( 'locked' === $action || ( 'waits' === $action && null !== $w ) ) {
 			$locks = isset( $entry['locks'] ) && is_array( $entry['locks'] ) ? $entry['locks'] : array();
 			$first = array() !== $locks ? $locks[0] : null;
 			return $lock(
@@ -1161,16 +1228,13 @@ final class AB_MCP_Sync_Push {
 			// F6/F7, 1): beside all=true its number is no choice of its own.
 			return self::font_out( $entry, $named && ! $all, $lock );
 		}
-		if ( ! in_array( $action, array( 'take_over', 'create', 'choose' ), true ) ) {
+		if ( ! in_array( $action, array( 'take_over', 'create', 'choose', 'waits' ), true ) ) {
 			if ( $all ) {
 				return null;
 			}
 			/* translators: %s: the action of the entry, as the report names it (keep, …). */
 			return $lock( sprintf( __( 'The report says %s for this entry: a takeover writes nothing for it.', 'alphabridge-mcp' ), $action ) );
 		}
-		// The kind as the registration of the writers has it (D4 of the seam):
-		// without a writer locked; with one, the lock its rule plan_lock() gives.
-		$w = AB_MCP_Sync_Engine::writer( (string) $entry['kind'], (string) ( $entry['subtype'] ?? '' ) );
 		if ( null === $w ) {
 			/* translators: %s: kind of the object, as the tools name it. */
 			return $lock( sprintf( __( 'The kind %s is not written by a run of this version.', 'alphabridge-mcp' ), (string) $entry['kind'] ), 'Z8d' );
@@ -1201,7 +1265,7 @@ final class AB_MCP_Sync_Push {
 				'as_draft'    => (bool) $as_draft,
 				'choice'      => $choice,
 				'action'      => $action,
-			),
+			) + ( isset( $one['lists'] ) ? array( 'single' => $one['lists'] ) : array() ),
 		);
 	}
 
@@ -1334,15 +1398,17 @@ final class AB_MCP_Sync_Push {
 	 * AB_MCP_Sync_Media::guarded_of(), null for a report without them): its
 	 * file, its sizes and its backups wherever they lie; a change of its
 	 * rows only, every file there already, never (Z8b, the media path after
-	 * limit 12, Steuerung 14.12. 11:15 (a) and (c1)).
+	 * limit 12, Steuerung 14.12. 11:15 (a) and (c1)). In the run of one
+	 * piece, then the files of the images that go with it (piece_media()).
 	 *
 	 * @param array[]       $items   The items of the plan by entry number.
 	 * @param array[]       $locked  The entries locked so far.
 	 * @param array         $lines   The objects of the staging site (lines_of()).
 	 * @param string[]|null $guarded The folders of the report.
-	 * @return array{0:array[],1:array[]} The items, the entries locked.
+	 * @param array|null    $one     AB_MCP_Sync_Single::context(), or null without the mode.
+	 * @return array{0:array[],1:array[],2:array|null} The items, the entries locked, $one.
 	 */
-	private static function media_locks( array $items, array $locked, array $lines, $guarded ) {
+	private static function media_locks( array $items, array $locked, array $lines, $guarded, $one = null ) {
 		foreach ( self::shared_paths( $items ) as $path => $ns ) {
 			$held = AB_MCP_Sync_Kinds::lock( 'attachment', 'shared_path' );
 			foreach ( $ns as $n ) {
@@ -1384,7 +1450,70 @@ final class AB_MCP_Sync_Push {
 		foreach ( array_keys( AB_MCP_Sync_Writers::all()['attachment'] ?? array() ) as $subtype ) {
 			$items = self::writer_rule( array( 'kind' => 'attachment', 'subtype' => $subtype ), 'retires_checked', array( $items, $lines ), $items );
 		}
-		return array( $items, $locked );
+		return null === $one ? array( $items, $locked, null ) : self::piece_media( $items, $locked, $one, $lines );
+	}
+
+	/**
+	 * The files of the images that go with a piece (T2-P2c; plan() in the
+	 * mode of one piece, at the end of media_locks()): an image a file of which the
+	 * run would lay and no package of media of the run carries (the rule
+	 * media_missing() of its writer, what the check would refuse) is locked
+	 * with that reason and the way. Where the piece names it only as its
+	 * featured image, it falls out of the run, and the piece leaves that
+	 * place out (single.out, case file, with the image by its file and why):
+	 * its writer keeps what this site has there (AB_MCP_Sync_Post_Writer::
+	 * left_out()). Anywhere else (its contents, also where it is its
+	 * featured image as well: the place follows the contents) it stays with
+	 * the piece, and whole() refuses the plan, naming it.
+	 *
+	 * @param array[] $items  The items of the plan by entry number.
+	 * @param array[] $locked The entries locked so far.
+	 * @param array   $one    AB_MCP_Sync_Single::context().
+	 * @param array   $lines  The objects of the staging site (lines_of()).
+	 * @return array{0:array[],1:array[],2:array} The items, the entries locked, $one.
+	 */
+	private static function piece_media( array $items, array $locked, array $one, array $lines ) {
+		$line = isset( $items[ $one['n'] ] ) ? AB_MCP_Sync_Engine::line_of( $items[ $one['n'] ], $lines ) : null;
+		$refs = is_array( $line ) && isset( $line['refs'] ) && is_array( $line['refs'] ) ? $line['refs'] : array();
+		foreach ( array_intersect_key( $one['chosen'], $one['with'] ) as $key => $n ) {
+			$image = isset( $items[ $n ] ) ? AB_MCP_Sync_Engine::line_of( $items[ $n ], $lines ) : null;
+			$path  = is_array( $image ) ? self::writer_rule( $items[ $n ], 'media_missing', array( $image, $items[ $n ], $lines['media'] ?? array() ), null ) : null;
+			if ( null === $path ) {
+				continue;
+			}
+			$id = (string) $items[ $n ]['staging_ref'];
+			/* translators: 1: the path of a file under the uploads, 2: attachment id on the staging site. */
+			$why      = sprintf( __( 'The packages of media of this run hold no file %1$s of the attachment %2$s of the staging site as the report compared it, and this site does not have it. Export the files there (wp_site_export with purpose=media, the report_hash and this attachment), take the package over here (wp_site_import_chunk with purpose=media) and plan again with it in packages.', 'alphabridge-mcp' ), $path, $id );
+			$locked[] = array(
+				'n'       => (int) $n,
+				'kind'    => (string) $items[ $n ]['kind'],
+				'subtype' => (string) $items[ $n ]['subtype'],
+				'action'  => (string) $items[ $n ]['action'],
+				'result'  => '',
+				'reason'  => $why,
+				'stage'   => null,
+			);
+			$at = array();
+			foreach ( $refs as $ref ) {
+				if ( is_array( $ref ) && 'post' === ( $ref['space'] ?? null ) && $id === (string) (int) ( $ref['id'] ?? 0 ) ) {
+					$at[] = AB_MCP_Sync_Single::class_of( $ref['at'] ?? '', $ref['strength'] ?? 'strong' );
+				}
+			}
+			if ( array( 'B' ) === array_values( array_unique( $at ) ) ) {
+				unset( $one['with'][ $key ] );
+				$items[ $one['n'] ]['single']['out'][] = array(
+					'at'    => 'meta:_thumbnail_id',
+					'space' => 'post',
+					'id'    => (int) $id,
+					'kind'  => (string) $items[ $n ]['kind'],
+					'case'  => 'file',
+					'name'  => $items[ $n ]['kind'] . ' ' . (string) ( $image['identity']['file'] ?? $id ),
+					'why'   => $why,
+				);
+			}
+			unset( $items[ $n ] );
+		}
+		return array( $items, $locked, $one );
 	}
 
 	/**

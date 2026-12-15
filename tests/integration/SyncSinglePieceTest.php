@@ -1,0 +1,733 @@
+<?php
+/**
+ * The run of one piece (the partial takeover, T2 of plan-t1t2.md, part P1)
+ * on two WordPress sites, as tests/integration/SyncMediaTest.php (B the
+ * staging site, A this process, SyncMediaHelpers). The mode of one piece is
+ * an argument of AB_MCP_Sync_Push::plan() alone; T1 builds its entrance, so
+ * the cases here plan through that function, and the run of T2-1 begins
+ * through its begin() (reflection).
+ *
+ * - T2-1 (the red case of T0, as a test that stays): a post with a new
+ *   image in its contents and as featured image, and with a new category;
+ *   the piece is the post with its image. The report (goes, the image with
+ *   it, the category left out) and the plan (accepted, three steps that
+ *   write, nothing locked, the category named as left out) judge alike. The
+ *   run (the check without a deviation, closed without findings, the post on
+ *   this site with its image and files, new in the default category, the
+ *   category named as left out in the result of its step) is a method of
+ *   its own (P2a: before it, its check aborted on the category, T0 (4)).
+ * - T2-5 (P2a, «leaving out takes nothing away»): a paired post written
+ *   over keeps the categories this site gives it where the piece leaves one
+ *   out (a new one, or one whose pair names a term gone here), with no
+ *   default category, reads back as its target and has its backup.
+ * - T2-4 (P2c, «an image cannot come along»): the package of media lacks
+ *   the file of a new image of the piece: (a) in its contents (and as
+ *   featured image) the plan of one piece is refused, naming the image with
+ *   its file and the way; (b) only as featured image it falls out of the
+ *   run, the post goes, its featured image here stays (a new post has
+ *   none), and its step names the image with why and the way.
+ * - T2-9 (P2b, K6): a target the piece names by a pair (its parent page, a
+ *   category) whose pair is set anew after the plan, before the check or
+ *   between the check and the step: nothing written, the message names it;
+ *   the same where an image the contents name by its pair is deleted here
+ *   after the plan (the round of Codex on P2).
+ * - T2-3: a piece that cannot go, the same verdict in report and plan, the
+ *   message with the kind and identifier of the target and the way, nothing
+ *   written: (a) its parent page is new; (b) its contents name a new page by
+ *   number; (c) after question 1 A, a block names by number a synced
+ *   pattern, a type this plugin does not write; (d) a post paired and
+ *   changed on both sides whose only wait is a new category waits as a
+ *   conflict.
+ * - T2-7 (the core promise K3): without the mode a plan locks as before:
+ *   case 7 in the same words; case 11 (a new category, no writer of its
+ *   kind) and case 12 (the pair of the target the rest of a takeover taken
+ *   back) hold the piece back in the report now and lock it in the plan
+ *   with that reason, the report made in a process of its own in which
+ *   nothing loaded the engine before; the mode as an argument of the tool
+ *   is refused (state, preview, the confirmed call).
+ * - The piece whole (the round of Codex on T2-P1, 2 and 3): where a lock of
+ *   the plan leaves the piece or an entry that goes with it without its
+ *   step (two images of the piece naming one file; the piece waiting for its
+ *   parent page while its image would go), the plan of one piece is refused
+ *   whole, naming each entry missing with its number and reason.
+ *
+ * @package AlphaBridge_MCP
+ */
+
+declare( strict_types = 1 );
+
+namespace AlphaBridge\Tests\Integration;
+
+use AB_MCP_IT_Sites;
+use AB_MCP_IT_Sync_Steps;
+use AB_MCP_Sync_Pairs;
+use AB_MCP_Sync_Push;
+use AB_MCP_Sync_Run;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+use ReflectionMethod;
+
+require_once __DIR__ . '/support/trait-sync-media-helpers.php';
+
+final class SyncSinglePieceTest extends TestCase {
+
+	use SyncMediaHelpers;
+
+	/** The arguments of a post or page, the same on both sites but for $over. */
+	private static function args( string $type, string $name, string $content, array $over = array() ): array {
+		return array_merge(
+			array(
+				'post_type'     => $type,
+				'post_status'   => 'publish',
+				'post_title'    => ucfirst( $name ),
+				'post_name'     => $name,
+				'post_content'  => $content,
+				'post_author'   => 1,
+				'post_date'     => self::DATE,
+				'post_date_gmt' => self::DATE,
+			),
+			$over
+		);
+	}
+
+	/** A post or page of A, in this process. */
+	private static function on_a( array $args ): int {
+		$id = wp_insert_post( wp_slash( $args ), true );
+		self::assertIsInt( $id, is_wp_error( $id ) ? $id->get_error_message() : '' );
+		return $id;
+	}
+
+	/** The post of T2-1 on B: a new image in its contents and as featured image, under it; a new category. Their ids. */
+	private static function herbstfest(): array {
+		$image = self::upload_b( 'herbst.jpg', 'image/jpeg', self::jpeg( 1200, 800, array( 200, 120, 40 ) ), array( 'post_title' => 'Herbst' ), 'Laub im Herbst' );
+		$term  = (int) self::b( array( array( 'op' => 'insert_term', 'name' => 'Neuigkeiten', 'taxonomy' => 'category', 'as' => 't' ) ) )['t'];
+		$url   = AB_MCP_IT_Sites::url( 'b' ) . '/' . self::UPLOADS . '/2026/10/';
+		$post  = self::on_b(
+			self::args(
+				'post',
+				'herbstfest',
+				'<!-- wp:paragraph --><p>Das Fest.</p><!-- /wp:paragraph -->' . "\n\n" . '<!-- wp:image {"id":' . $image . ',"sizeSlug":"large"} -->' . "\n" . '<figure class="wp-block-image size-large"><img src="' . $url . 'herbst-1024x683.jpg" alt="Laub im Herbst" class="wp-image-' . $image . '"/></figure>' . "\n" . '<!-- /wp:image -->',
+				array( 'meta_input' => array( '_thumbnail_id' => $image ) )
+			)
+		);
+		self::b(
+			array(
+				array( 'op' => 'set_terms', 'post' => $post, 'terms' => array( $term ), 'taxonomy' => 'category' ),
+				array( 'op' => 'update_post', 'args' => array( 'ID' => $image, 'post_parent' => $post ) ),
+			)
+		);
+		return array(
+			'image' => $image,
+			'term'  => $term,
+			'post'  => $post,
+		);
+	}
+
+	/** The arguments of a plan of the entries $names of a report made elsewhere, with their packages. */
+	private static function plan_args( array $report, array $names ): array {
+		$select = array();
+		$refs   = array();
+		$media  = array();
+		foreach ( $names as $name ) {
+			$entry    = self::entry( $report['all'], $name );
+			$select[] = (int) $entry['n'];
+			$refs[]   = array( 'kind' => $entry['kind'], 'ref' => (string) $entry['staging']['ref'] );
+			if ( 'attachment' === $entry['kind'] ) {
+				$media[] = array( 'kind' => 'attachment', 'ref' => (string) $entry['staging']['ref'] );
+			}
+		}
+		self::clear_b();
+		$packages = array( self::packed( 'objects', $report['report_hash'], $refs ) );
+		if ( array() !== $media ) {
+			$packages[] = self::packed( 'media', $report['report_hash'], $media );
+		}
+		return array(
+			'action'    => 'plan',
+			'report_id' => $report['report_id'],
+			'select'    => $select,
+			'packages'  => $packages,
+		);
+	}
+
+	/** The locked entries of a plan that writes nothing, by number. */
+	private static function nothing( $plan ): array {
+		self::assertInstanceOf( \WP_Error::class, $plan, (string) json_encode( $plan ) );
+		self::assertSame( 'ab_mcp_sync_push_nothing', $plan->get_error_code(), $plan->get_error_message() );
+		return array_column( $plan->get_error_data()['locked'], null, 'n' );
+	}
+
+	/* -------------------------------------------------------------- T2-1 */
+
+	/**
+	 * T2-1, report and plan. Prüft: the post with a new image and a new
+	 * category goes as a piece: the report gives it «goes», the image with
+	 * it, the category left out (its place, target and case 11); the plan in
+	 * the mode accepts it with three steps that write (the image, the post,
+	 * the parent of the image), nothing locked, the category named as left
+	 * out at the step of the post; the mode is part of its selection.
+	 * Sonst: the page says «goes» and the run aborts (T0 (4)), or the
+	 * category holds the post back although only a run of one piece may
+	 * leave it out.
+	 */
+	public function testAPostWithANewImageAndANewCategoryGoesAsAPieceUpToThePlan(): void {
+		self::pair();
+		self::paired( self::staged() );
+		$b       = self::herbstfest();
+		$planned = self::planned( array( 'post:herbstfest', 'attachment:2026/10/herbst.jpg' ) );
+		$post    = self::entry( $planned['report']['all'], 'post:herbstfest' );
+		self::assertSame( array( 'goes', 'create' ), array( $post['single']['verdict'] ?? null, $post['single']['action'] ?? null ), (string) json_encode( $post ) );
+		self::assertSame( array( array( 'kind' => 'attachment', 'ref' => (string) $b['image'] ) ), $post['single']['with'] );
+		self::assertEquals(
+			array(
+				array(
+					'at'    => 'term:category',
+					'space' => 'term',
+					'id'    => $b['term'],
+					'kind'  => 'term',
+					'case'  => 11,
+				),
+			),
+			$post['single']['out']
+		);
+		self::assertArrayNotHasKey( 'held', $post['single'] );
+		$plan = AB_MCP_Sync_Push::plan( $planned['args'], (int) $post['n'] );
+		self::assertIsArray( $plan, is_wp_error( $plan ) ? $plan->get_error_message() . ' ' . json_encode( $plan->get_error_data() ) : '' );
+		self::assertSame( array(), $plan['locked'] );
+		self::assertSame( (int) $post['n'], $plan['selection']['single_item'] ?? null, 'The mode is part of the selection.' );
+		$writes = array_values( array_filter( $plan['steps'], static fn( $s ) => 'write' === $s['op'] ) );
+		self::assertCount( 3, $writes );
+		$objects = array_map( static fn( $o ) => $o['kind'] . ' ' . $o['op'], $plan['objects'] );
+		sort( $objects );
+		self::assertSame( array( 'attachment attach', 'attachment create', 'post create' ), $objects );
+		$step = array_values( array_filter( $plan['objects'], static fn( $o ) => 'post' === $o['kind'] ) )[0];
+		self::assertSame( $post['single']['out'], $step['single']['out'] ?? null, 'The category is named as left out, at the step of the post.' );
+	}
+
+	/**
+	 * T2-1, the run. Prüft: the run of the piece checks without a deviation,
+	 * closes without findings, and the post is on this site with its image
+	 * (in its contents and as featured image) and its files, new in the
+	 * default category of this site; the step names the category as left
+	 * out, with its case, and the default category as what it has there.
+	 * Sonst: the page says «goes», the run aborts, nothing arrives.
+	 */
+	public function testTheRunOfThePieceWritesThePostWithItsImageAndFiles(): void {
+		self::pair();
+		self::paired( self::staged() );
+		$b    = self::herbstfest();
+		$step = self::ran( 'herbstfest', array( 'attachment:2026/10/herbst.jpg' ) );
+		$live = get_page_by_path( 'herbstfest', OBJECT, 'post' );
+		self::assertIsObject( $live );
+		$image = self::attachment_a( '2026/10/herbst.jpg' );
+		self::assertSame( (string) $image, (string) get_post_meta( (int) $live->ID, '_thumbnail_id', true ) );
+		self::assertStringContainsString( 'wp-image-' . $image, $live->post_content );
+		self::assertArrayHasKey( '2026/10/herbst.jpg', self::uploads_of( 'a' ) );
+		$default = (int) get_option( 'default_category' );
+		self::assertSame( array( $default ), array_map( 'intval', wp_get_post_categories( (int) $live->ID ) ) );
+		self::assertSame( array( array( 'term:category', 'term', $b['term'], 11, array( $default ) ) ), self::left( $step ), 'The step names the category as left out.' );
+	}
+
+	/* -------------------------------------------------------------- T2-5 */
+
+	/** The cases of T2-5: the categories of the post on the staging site (g paired, d paired, x paired and gone here, neu new). */
+	public static function overwrites(): array {
+		return array(
+			'(a) a paired and a new one' => array( array( 'g', 'neu' ), 'neu', 11 ),
+			'(b) only the new one'       => array( array( 'neu' ), 'neu', 11 ),
+			'(c) one whose pair is gone' => array( array( 'g', 'x' ), 'x', 4 ),
+		);
+	}
+
+	/**
+	 * T2-5. Prüft: a post paired, on both sites in the categories g and d,
+	 * changed on the staging site, its categories there (a) g and a new one,
+	 * (b) only the new one, (c) g and x, whose pair is active but whose term
+	 * is gone here (case 4): the run of the piece writes its text over, sets
+	 * g, leaves the new one or x out and names it with its case and what the
+	 * post keeps here (g and d); the categories of the post here are g and d
+	 * (no default category), the number of x is never written, the post
+	 * reads back as its target (closed without a deviation), and the step
+	 * has its backup for the way back.
+	 * Sonst: categories of the live site are lost, or every partial takeover
+	 * ends as a deviation and is put back.
+	 */
+	#[DataProvider( 'overwrites' )]
+	public function testAPostWrittenOverKeepsWhatThePieceLeavesOutAsThisSiteHasIt( array $staging, string $out, int $case ): void {
+		self::pair();
+		$a = array();
+		$b = array();
+		foreach ( array( 'g' => 'Gepaart', 'd' => 'Drei', 'x' => 'Weg' ) as $k => $name ) {
+			$made = wp_insert_term( $name, 'category' );
+			self::assertIsArray( $made );
+			$a[ $k ] = (int) $made['term_id'];
+			$b[ $k ] = (int) self::b( array( array( 'op' => 'insert_term', 'name' => $name, 'taxonomy' => 'category', 'as' => 't' ) ) )['t'];
+		}
+		$args      = self::args( 'post', 'bericht', '<!-- wp:paragraph --><p>Eins</p><!-- /wp:paragraph -->' );
+		$a['post'] = self::on_a( $args );
+		self::assertIsArray( wp_set_object_terms( $a['post'], array( $a['g'], $a['d'] ), 'category' ) );
+		$b['post'] = self::on_b( $args );
+		self::b( array( array( 'op' => 'set_terms', 'post' => $b['post'], 'terms' => array( $b['g'], $b['d'] ), 'taxonomy' => 'category' ) ) );
+		self::paired( self::staged() );
+		self::assertTrue( (bool) wp_delete_term( $a['x'], 'category' ), 'The term x is gone here, its pair stays.' );
+		$b['neu'] = (int) self::b( array( array( 'op' => 'insert_term', 'name' => 'Neu', 'taxonomy' => 'category', 'as' => 't' ) ) )['t'];
+		self::b(
+			array(
+				array( 'op' => 'update_post', 'args' => array( 'ID' => $b['post'], 'post_content' => '<!-- wp:paragraph --><p>Zwei</p><!-- /wp:paragraph -->' ) ),
+				array( 'op' => 'set_terms', 'post' => $b['post'], 'terms' => array_map( static fn( $k ) => $b[ $k ], $staging ), 'taxonomy' => 'category' ),
+			)
+		);
+		$step = self::ran( 'bericht' );
+		self::assertSame( (string) $a['post'], (string) $step['result']['live_ref'] );
+		self::assertStringContainsString( 'Zwei', get_post( $a['post'] )->post_content );
+		$kept = array( $a['g'], $a['d'] );
+		sort( $kept );
+		$now = array_map( 'intval', wp_get_post_categories( $a['post'] ) );
+		sort( $now );
+		self::assertSame( $kept, $now, 'g and d stay, no default category, x not written.' );
+		self::assertSame( array( array( 'term:category', 'term', $b[ $out ], $case, $kept ) ), self::left( $step ) );
+		self::assertNotNull( $step['parts']['backup'] ?? null, 'The backup for the way back.' );
+	}
+
+	/* -------------------------------------------------------------- T2-4 */
+
+	/**
+	 * T2-4 (a). Prüft: the post of T2-1 (its new image in its contents and
+	 * as featured image) planned as a piece without the package of media of
+	 * its image: the plan of one piece is refused already, naming the image
+	 * with its number and its file, and the way (the media exported and
+	 * taken over); no run, nothing written.
+	 * Sonst: the plan says «goes», and only the check of the run closes it,
+	 * or a dead image is on the public page.
+	 */
+	public function testAPieceWhoseImageInItsContentsHasNoFileIsLockedInThePlan(): void {
+		self::pair();
+		self::paired( self::staged() );
+		self::herbstfest();
+		$planned = self::planned( array( 'post:herbstfest', 'attachment:2026/10/herbst.jpg' ) );
+		$planned['args']['packages'] = array_slice( $planned['args']['packages'], 0, 1 );
+		$image   = (int) self::entry( $planned['report']['all'], 'attachment:2026/10/herbst.jpg' )['n'];
+		$plan    = AB_MCP_Sync_Push::plan( $planned['args'], (int) self::entry( $planned['report']['all'], 'post:herbstfest' )['n'] );
+		self::assertInstanceOf( \WP_Error::class, $plan, 'Planned although its image has no file: ' . json_encode( $plan ) );
+		self::assertSame( 'ab_mcp_sync_push_piece', $plan->get_error_code(), $plan->get_error_message() );
+		self::assertMatchesRegularExpression( '/Entry ' . $image . ' \(attachment attachment\): The packages of media of this run hold no file 2026\/10\/herbst[^ ]*\.jpg of the attachment /', $plan->get_error_message() );
+		self::assertStringContainsString( 'wp_site_export with purpose=media', $plan->get_error_message() );
+		self::assertNull( AB_MCP_Sync_Run::open_run(), 'No run.' );
+		self::assertNull( get_page_by_path( 'herbstfest', OBJECT, 'post' ), 'Nothing written.' );
+		self::assertArrayNotHasKey( '2026/10/herbst.jpg', self::uploads_of( 'a' ) );
+	}
+
+	/** The cases of T2-4 (b): whether the post is paired and has a featured image here (else it is new). */
+	public static function featured(): array {
+		return array(
+			'(b) written over, its featured image here stays' => array( true ),
+			'(b) new, without a featured image'               => array( false ),
+		);
+	}
+
+	/**
+	 * T2-4 (b). Prüft: a post whose new image is only its featured image,
+	 * planned as a piece with the image but without its package of media:
+	 * the image falls out of the run (no attachment, no file here), the post
+	 * goes (its text written, closed without a deviation); written over, it
+	 * keeps the featured image it has here, new, it has none; its step names
+	 * the featured image as left out, with the image and its file, why and
+	 * the way, and what this site keeps there.
+	 * Sonst: a post waits for its featured image, or this site loses its
+	 * featured image.
+	 */
+	#[DataProvider( 'featured' )]
+	public function testAnImageOnlyAsFeaturedImageWithoutItsFileIsLeftOutAndThePostGoes( bool $paired ): void {
+		self::pair();
+		$args = self::args( 'post', 'titelbild', '<!-- wp:paragraph --><p>Eins</p><!-- /wp:paragraph -->' );
+		$here = '';
+		if ( $paired ) {
+			$bytes = self::jpeg( 300, 200, array( 20, 90, 160 ) );
+			$here  = (string) self::upload_a( 'alt.jpg', 'image/jpeg', $bytes );
+			$post  = self::on_b( $args + array( 'meta_input' => array( '_thumbnail_id' => self::upload_b( 'alt.jpg', 'image/jpeg', $bytes ) ) ) );
+			self::on_a( $args + array( 'meta_input' => array( '_thumbnail_id' => (int) $here ) ) );
+			self::paired( self::staged() );
+		} else {
+			self::paired( self::staged() );
+			$post = self::on_b( $args );
+		}
+		$image = self::upload_b( 'neu.jpg', 'image/jpeg', self::jpeg( 400, 300, array( 160, 40, 90 ) ) );
+		self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => $post, 'post_content' => '<!-- wp:paragraph --><p>Zwei</p><!-- /wp:paragraph -->', 'meta_input' => array( '_thumbnail_id' => $image ) ) ) ) );
+		$step = self::ran( 'titelbild', array( 'attachment:2026/10/neu.jpg' ), false );
+		$live = (int) $step['result']['live_ref'];
+		self::assertStringContainsString( 'Zwei', get_post( $live )->post_content );
+		self::assertSame( $here, (string) get_post_meta( $live, '_thumbnail_id', true ), 'The featured image of this site stays; a new post has none.' );
+		self::assertArrayNotHasKey( '2026/10/neu.jpg', self::uploads_of( 'a' ), 'The image fell out of the run.' );
+		self::assertSame( array( array( 'meta:_thumbnail_id', 'post', $image, 'file', '' === $here ? array() : array( $here ) ) ), self::left( $step ) );
+		$left = $step['result']['left_out'][0];
+		self::assertSame( 'attachment 2026/10/neu.jpg', $left['name'] ?? null );
+		self::assertStringContainsString( 'The packages of media of this run hold no file 2026/10/neu', $left['why'] ?? '' );
+		self::assertStringContainsString( 'wp_site_export with purpose=media', $left['why'] ?? '' );
+	}
+
+	/** The run of the piece post:$name (with the entries $with, and their package of media unless $media is false) planned in the mode and run to its close: the write step of the post. */
+	private static function ran( string $name, array $with = array(), bool $media = true ): array {
+		$planned = self::planned( array_merge( array( 'post:' . $name ), $with ) );
+		if ( ! $media ) {
+			$planned['args']['packages'] = array_slice( $planned['args']['packages'], 0, 1 );
+		}
+		$plan    = AB_MCP_Sync_Push::plan( $planned['args'], (int) self::entry( $planned['report']['all'], 'post:' . $name )['n'] );
+		self::assertIsArray( $plan, is_wp_error( $plan ) ? $plan->get_error_message() . ' ' . json_encode( $plan->get_error_data() ) : '' );
+		$run = ( new ReflectionMethod( AB_MCP_Sync_Push::class, 'begin' ) )->invoke( null, $plan );
+		self::assertIsArray( $run, is_wp_error( $run ) ? $run->get_error_message() : '' );
+		$closed = self::finish( (int) $run['run_id'], 20 );
+		$status = self::run_status( (int) $run['run_id'] );
+		self::assertSame( 'closed_done', $closed['state'], json_encode( $closed ) . self::check_message( $status ) );
+		foreach ( self::writes( $status ) as $step ) {
+			if ( isset( $step['result']['live_ref'] ) && 'post' === get_post_type( (int) $step['result']['live_ref'] ) ) {
+				return $step;
+			}
+		}
+		self::fail( 'No step wrote the post: ' . json_encode( $status ) );
+	}
+
+	/** What a step names as left out: place, space, number of the staging site, case, what this site keeps there. */
+	private static function left( array $step ): array {
+		return array_map( static fn( $o ) => array( $o['at'], $o['space'], $o['id'], $o['case'], $o['kept'] ), $step['result']['left_out'] ?? array() );
+	}
+
+	/* -------------------------------------------------------------- T2-9 */
+
+	/** The cases of T2-9: the target whose pair is set anew, and whether between the check and the step (else before the check). */
+	public static function rebound(): array {
+		return array(
+			'the parent page, before the check'               => array( 'parent', false ),
+			'the parent page, between the check and the step' => array( 'parent', true ),
+			'a category, before the check'                    => array( 'category', false ),
+			'a category, between the check and the step'      => array( 'category', true ),
+		);
+	}
+
+	/**
+	 * T2-9 (K6). Prüft: a new page under a paired parent page, or a new
+	 * post in a paired category, planned as a piece; after the plan the
+	 * pair of the parent page or of the category is discarded and set anew
+	 * to another object of this site (the seam of the test), before the
+	 * check or between the check and the step: nothing is written (no page
+	 * or post of that name here), the check closes the run or the step
+	 * fails, and its message names the target (its type and slug) and the
+	 * place, with the way.
+	 * Sonst: the page hangs under another parent page, or the post sits in
+	 * another category, than the page named.
+	 */
+	#[DataProvider( 'rebound' )]
+	public function testATargetWhosePairIsSetAnewAfterThePlanStopsThePieceBeforeAnythingIsWritten( string $target, bool $between ): void {
+		self::pair();
+		if ( 'parent' === $target ) {
+			$args  = self::args( 'page', 'eltern', '' );
+			$named = self::on_b( $args );
+			self::on_a( $args );
+			$other = self::on_a( self::args( 'page', 'andere', '' ) );
+			$piece = array( 'kind', 'page', 'post', 'The target page eltern this piece names at post_parent is no longer bound' );
+		} else {
+			$named = (int) self::b( array( array( 'op' => 'insert_term', 'name' => 'Gepaart', 'taxonomy' => 'category', 'as' => 't' ) ) )['t'];
+			self::assertIsArray( wp_insert_term( 'Gepaart', 'category' ) );
+			$made = wp_insert_term( 'Andere', 'category' );
+			self::assertIsArray( $made );
+			$other = (int) $made['term_id'];
+			$piece = array( 'meldung', 'post', 'term', 'The target category gepaart this piece names at term:category is no longer bound' );
+		}
+		self::paired( self::staged() );
+		$new = self::on_b( self::args( $piece[1], $piece[0], '', 'parent' === $target ? array( 'post_parent' => $named ) : array() ) );
+		if ( 'category' === $target ) {
+			self::b( array( array( 'op' => 'set_terms', 'post' => $new, 'terms' => array( $named ), 'taxonomy' => 'category' ) ) );
+		}
+		$planned = self::planned( array( 'post:' . $piece[0] ) );
+		$plan    = AB_MCP_Sync_Push::plan( $planned['args'], (int) self::entry( $planned['report']['all'], 'post:' . $piece[0] )['n'] );
+		self::assertIsArray( $plan, is_wp_error( $plan ) ? $plan->get_error_message() . ' ' . json_encode( $plan->get_error_data() ) : '' );
+		$run = ( new ReflectionMethod( AB_MCP_Sync_Push::class, 'begin' ) )->invoke( null, $plan );
+		self::assertIsArray( $run, is_wp_error( $run ) ? $run->get_error_message() : '' );
+		if ( $between ) {
+			$checked = self::gated( 'wp_site_push', array( 'action' => 'next', 'run_id' => (int) $run['run_id'] ) );
+			self::assertIsArray( $checked );
+			self::assertSame( 'open', $checked['state'], 'The check passed: ' . json_encode( $checked ) );
+		}
+		// The seam of the test: the pair discarded, its object of the staging site paired with another one here.
+		$source = \AB_MCP_Sync_Anchor::active()['source_id'];
+		$pair   = AB_MCP_Sync_Pairs::find_staging( $source, $piece[2], (string) $named );
+		self::assertIsArray( $pair );
+		self::assertTrue( AB_MCP_Sync_Pairs::discard( (int) $pair['id'], AB_MCP_Sync_Pairs::snapshot_hash( AB_MCP_Sync_Pairs::snapshot( (int) $pair['id'] ) ) ) );
+		$anew = AB_MCP_Sync_Pairs::create( array( 'live_ref' => (string) $other ) + array_intersect_key( $pair, array_flip( array( 'source_id', 'kind', 'staging_ref', 'canon', 'base_live', 'base_staging', 'base_origin' ) ) ) );
+		self::assertIsArray( $anew, is_wp_error( $anew ) ? $anew->get_error_message() : '' );
+		$closed = self::finish( (int) $run['run_id'], 20 );
+		$status = self::run_status( (int) $run['run_id'] );
+		self::assertNull( get_page_by_path( $piece[0], OBJECT, $piece[1] ), 'Nothing written: ' . json_encode( $status ) );
+		if ( $between ) {
+			$step = self::writes( $status )[0];
+			self::assertSame( 'failed', $step['state'], (string) json_encode( $step ) );
+			$said = (string) $step['result']['message'];
+		} else {
+			self::assertSame( 'closed_aborted', $closed['state'], (string) json_encode( $closed ) );
+			$said = self::check_message( $status );
+		}
+		self::assertStringContainsString( $piece[3], $said );
+		self::assertStringContainsString( 'wp_site_diff', $said );
+	}
+
+	/**
+	 * T2-9 (K6, the round of Codex on P2). Prüft: a new post whose contents
+	 * name a paired image of this site, planned as a piece; after the plan
+	 * that image is deleted here (its pair stays active): the check closes
+	 * the run, nothing is written (no post of that name here), and its
+	 * message names the image (its file) and the place, with the way.
+	 * Sonst: the post goes and shows a dead image on the live site.
+	 */
+	public function testAnImageOfTheContentsDeletedHereAfterThePlanStopsThePieceBeforeAnythingIsWritten(): void {
+		self::pair();
+		$bytes = self::jpeg( 300, 200, array( 20, 90, 160 ) );
+		$here  = self::upload_a( 'bild.jpg', 'image/jpeg', $bytes );
+		$image = self::upload_b( 'bild.jpg', 'image/jpeg', $bytes );
+		self::paired( self::staged() );
+		$url = AB_MCP_IT_Sites::url( 'b' ) . '/' . self::UPLOADS . '/2026/10/';
+		self::on_b( self::args( 'post', 'bildtext', '<!-- wp:image {"id":' . $image . '} -->' . "\n" . '<figure class="wp-block-image"><img src="' . $url . 'bild.jpg" alt="" class="wp-image-' . $image . '"/></figure>' . "\n" . '<!-- /wp:image -->' ) );
+		$planned = self::planned( array( 'post:bildtext' ) );
+		$plan    = AB_MCP_Sync_Push::plan( $planned['args'], (int) self::entry( $planned['report']['all'], 'post:bildtext' )['n'] );
+		self::assertIsArray( $plan, is_wp_error( $plan ) ? $plan->get_error_message() . ' ' . json_encode( $plan->get_error_data() ) : '' );
+		$run = ( new ReflectionMethod( AB_MCP_Sync_Push::class, 'begin' ) )->invoke( null, $plan );
+		self::assertIsArray( $run, is_wp_error( $run ) ? $run->get_error_message() : '' );
+		// The seam of the test: the image of this site deleted after the plan.
+		self::assertInstanceOf( \WP_Post::class, wp_delete_attachment( $here, true ) );
+		$closed = self::finish( (int) $run['run_id'], 20 );
+		$status = self::run_status( (int) $run['run_id'] );
+		self::assertNull( get_page_by_path( 'bildtext', OBJECT, 'post' ), 'Nothing written: ' . json_encode( $status ) );
+		self::assertSame( 'closed_aborted', $closed['state'], (string) json_encode( $closed ) );
+		$said = str_replace( '\/', '/', self::check_message( $status ) );
+		self::assertStringContainsString( 'The target attachment 2026/10/bild.jpg this piece names at post_content', $said );
+		self::assertStringContainsString( 'is gone on this site since the plan', $said );
+		self::assertStringContainsString( 'wp_site_diff', $said );
+	}
+
+	/* -------------------------------------------------------------- T2-3 */
+
+	/**
+	 * T2-3 (a) to (c). Prüft: a page whose parent page is new, a page whose
+	 * contents name a new page by number, and a page with a block that names
+	 * a new synced pattern by number (a type this plugin does not write) are
+	 * each locked: in the report and in the plan of one piece alike, the
+	 * message names the kind and identifier of the target and the way, and
+	 * nothing is written.
+	 * Sonst: the page hangs on the live site under no parent or the wrong
+	 * one, or a block shows another object of that number.
+	 */
+	public function testAPieceWhoseTargetCannotComeAlongIsLockedWithItsNameAndTheWay(): void {
+		self::pair();
+		self::paired( self::staged() );
+		$parent  = self::on_b( self::args( 'page', 'eltern', '' ) );
+		$linked  = self::on_b( self::args( 'page', 'ziel', '' ) );
+		$pattern = self::on_b( self::args( 'wp_block', 'muster', '<!-- wp:paragraph --><p>Muster</p><!-- /wp:paragraph -->' ) );
+		self::on_b( self::args( 'page', 'kind', '', array( 'post_parent' => $parent ) ) );
+		self::on_b( self::args( 'page', 'liste', '<!-- wp:page-list {"parentPageID":' . $linked . '} /-->' ) );
+		self::on_b( self::args( 'page', 'mit-muster', '<!-- wp:block {"ref":' . $pattern . '} /-->' ) );
+		$planned = self::planned( array( 'post:kind', 'post:liste', 'post:mit-muster' ) );
+		$cases   = array(
+			'post:kind'       => array( 'page eltern', 0, 'post_parent' ),
+			'post:liste'      => array( 'page ziel', 0, 'post_content' ),
+			'post:mit-muster' => array( 'wp_block muster', 11, 'post_content' ),
+		);
+		foreach ( $cases as $name => list( $target, $case, $at ) ) {
+			$entry = self::entry( $planned['report']['all'], $name );
+			self::assertSame( 'locked', $entry['single']['verdict'] ?? null, $name . ': ' . json_encode( $entry ) );
+			$held = $entry['single']['held'][0];
+			self::assertSame( array( $target, $case, 'locked' ), array( $held['name'], $held['case'], $held['verdict'] ), $name );
+			self::assertStringStartsWith( $at, $held['at'], $name );
+			$args           = $planned['args'];
+			$args['select'] = array( (int) $entry['n'] );
+			$locked         = self::nothing( AB_MCP_Sync_Push::plan( $args, (int) $entry['n'] ) );
+			$reason         = $locked[ (int) $entry['n'] ]['reason'];
+			self::assertStringContainsString( $target . ', named at ' . $held['at'], $reason, $name );
+			self::assertStringContainsString( 'wp_site_diff', $reason, $name . ': the way.' );
+		}
+		foreach ( array( 'kind', 'liste', 'mit-muster' ) as $slug ) {
+			self::assertNull( get_page_by_path( $slug, OBJECT, 'page' ), $slug . ': nothing written.' );
+		}
+	}
+
+	/**
+	 * T2-3 (d). Prüft: a post paired and changed on both sides, whose only
+	 * wait is a new category (which the mode would leave out), waits as a
+	 * conflict: the report keeps the action before the waiting (choose), the
+	 * plan of one piece locks it as changed on both sides with the way, and
+	 * the post of this site keeps its title.
+	 * Sonst: a change on the live site is written over without a choice.
+	 */
+	public function testAPostChangedOnBothSidesWaitsAsAConflictAlthoughItsWaitIsLeftOut(): void {
+		self::pair();
+		$args = self::args( 'post', 'bericht', '<!-- wp:paragraph --><p>Eins</p><!-- /wp:paragraph -->' );
+		$on_b = self::on_b( $args );
+		$on_a = self::on_a( $args );
+		self::paired( self::staged() );
+		$term = (int) self::b( array( array( 'op' => 'insert_term', 'name' => 'Neu', 'taxonomy' => 'category', 'as' => 't' ) ) )['t'];
+		self::b(
+			array(
+				array( 'op' => 'update_post', 'args' => array( 'ID' => $on_b, 'post_title' => 'Bericht B' ) ),
+				array( 'op' => 'set_terms', 'post' => $on_b, 'terms' => array( $term ), 'taxonomy' => 'category' ),
+			)
+		);
+		self::assertSame( $on_a, wp_update_post( wp_slash( array( 'ID' => $on_a, 'post_title' => 'Bericht A' ) ) ) );
+		$planned = self::planned( array( 'post:bericht' ) );
+		$entry   = self::entry( $planned['report']['all'], 'post:bericht' );
+		self::assertSame( array( 'waits', 'waits', 'choose' ), array( $entry['action'], $entry['single']['verdict'] ?? null, $entry['single']['action'] ?? null ), (string) json_encode( $entry ) );
+		self::assertSame( array( 'term:category' ), array_column( $entry['single']['out'], 'at' ), 'Its only wait the mode would leave out.' );
+		$locked = self::nothing( AB_MCP_Sync_Push::plan( $planned['args'], (int) $entry['n'] ) );
+		self::assertStringContainsString( 'changed on both sides', $locked[ (int) $entry['n'] ]['reason'] );
+		self::assertStringContainsString( 'wp_site_diff', $locked[ (int) $entry['n'] ]['reason'] );
+		self::assertSame( 'Bericht A', get_post( $on_a )->post_title );
+	}
+
+	/* ----------------------------------------------------- the piece whole */
+
+	/**
+	 * Prüft: a post whose two images in its contents name one file goes as a
+	 * piece in the report, with both images; the plan locks both after the
+	 * verdict of the piece (attachment:shared_path), so the plan of one
+	 * piece is refused whole, naming each image with its number and that
+	 * reason, and the way; the plan without the mode stays as before (the
+	 * post planned, both images locked).
+	 * Sonst: the post is written without its images, and its contents name
+	 * other objects or dead images on this site.
+	 */
+	public function testAPieceWhoseImagesAreLockedAfterItsVerdictIsRefusedWhole(): void {
+		self::pair();
+		self::paired( self::staged() );
+		$eins = self::upload_b( 'eins.jpg', 'image/jpeg', self::jpeg( 120, 90, array( 5, 5, 5 ) ), array(), null );
+		$zwei = self::upload_b( 'zwei.jpg', 'image/jpeg', self::jpeg( 120, 90, array( 6, 6, 6 ) ), array(), null );
+		// The second names the file of the first as its thumb: one path.
+		self::b( array( array( 'op' => 'update_meta', 'post' => $zwei, 'key' => '_wp_attachment_metadata', 'value' => array( 'file' => '2026/10/zwei.jpg', 'width' => 120, 'height' => 90, 'thumb' => 'eins.jpg', 'sizes' => array() ) ) ) );
+		$image = static fn( int $id, string $file ): string => '<!-- wp:image {"id":' . $id . '} -->' . "\n" . '<figure class="wp-block-image"><img src="' . AB_MCP_IT_Sites::url( 'b' ) . '/' . self::UPLOADS . '/2026/10/' . $file . '" alt="" class="wp-image-' . $id . '"/></figure>' . "\n" . '<!-- /wp:image -->';
+		self::on_b( self::args( 'post', 'doppelbild', $image( $eins, 'eins.jpg' ) . "\n\n" . $image( $zwei, 'zwei.jpg' ) ) );
+		$planned = self::planned( array( 'post:doppelbild', 'attachment:2026/10/eins.jpg', 'attachment:2026/10/zwei.jpg' ) );
+		$post    = self::entry( $planned['report']['all'], 'post:doppelbild' );
+		self::assertSame( 'goes', $post['single']['verdict'] ?? null, (string) json_encode( $post ) );
+		self::assertEqualsCanonicalizing( array( (string) $eins, (string) $zwei ), array_column( $post['single']['with'], 'ref' ) );
+		$images = array();
+		foreach ( array( 'eins', 'zwei' ) as $name ) {
+			$images[] = (int) self::entry( $planned['report']['all'], 'attachment:2026/10/' . $name . '.jpg' )['n'];
+		}
+		$plan = AB_MCP_Sync_Push::plan( $planned['args'], (int) $post['n'] );
+		self::assertInstanceOf( \WP_Error::class, $plan, 'The post without its images: ' . json_encode( $plan ) );
+		self::assertSame( 'ab_mcp_sync_push_piece', $plan->get_error_code(), $plan->get_error_message() );
+		foreach ( $images as $n ) {
+			self::assertMatchesRegularExpression( '/Entry ' . $n . ' \(attachment attachment\): [^()]*\(attachment:shared_path\)/', $plan->get_error_message() );
+		}
+		self::assertStringNotContainsString( 'Entry ' . $post['n'] . ' ', $plan->get_error_message(), 'The post itself is not locked.' );
+		self::assertStringContainsString( 'wp_site_diff', $plan->get_error_message() );
+		// Without the mode, as before: the post planned, both images locked.
+		$before = AB_MCP_Sync_Push::plan( $planned['args'] );
+		self::assertIsArray( $before, is_wp_error( $before ) ? $before->get_error_message() : '' );
+		self::assertSame( array( 'post' ), array_column( $before['objects'], 'kind' ) );
+		self::assertEqualsCanonicalizing( $images, array_column( $before['locked'], 'n' ) );
+	}
+
+	/**
+	 * Prüft: a new page that waits for its parent page (new on both sides,
+	 * case 7) with a new image in its contents that hangs under it: the plan
+	 * of one piece of the page and its image is refused whole, naming the
+	 * page with its number and why it waits, and the way; the image is not
+	 * planned alone.
+	 * Sonst: the image is written alone, and its reference to the page the
+	 * plan left out is in neither list of its step.
+	 */
+	public function testAPieceThatWaitsIsRefusedWholeAndItsImageIsNotPlannedAlone(): void {
+		self::pair();
+		self::paired( self::staged() );
+		$twin_b = self::on_b( self::args( 'page', 'eltern-zwilling', 'B' ) );
+		self::on_a( self::args( 'page', 'eltern-zwilling', 'A' ) );
+		$bild   = self::upload_b( 'kindbild.jpg', 'image/jpeg', self::jpeg( 120, 90, array( 7, 7, 7 ) ), array(), null );
+		$page = self::on_b( self::args( 'page', 'kind-seite', '<!-- wp:image {"id":' . $bild . '} -->' . "\n" . '<figure class="wp-block-image"><img src="' . AB_MCP_IT_Sites::url( 'b' ) . '/' . self::UPLOADS . '/2026/10/kindbild.jpg" alt="" class="wp-image-' . $bild . '"/></figure>' . "\n" . '<!-- /wp:image -->', array( 'post_parent' => $twin_b ) ) );
+		self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => $bild, 'post_parent' => $page ) ) ) );
+		$planned = self::planned( array( 'post:kind-seite', 'attachment:2026/10/kindbild.jpg' ) );
+		$entry   = self::entry( $planned['report']['all'], 'post:kind-seite' );
+		self::assertSame( array( 'waits', 'create' ), array( $entry['single']['verdict'] ?? null, $entry['single']['action'] ?? null ), (string) json_encode( $entry ) );
+		self::assertSame( array( array( 'kind' => 'attachment', 'ref' => (string) $bild ) ), $entry['single']['with'] );
+		$plan = AB_MCP_Sync_Push::plan( $planned['args'], (int) $entry['n'] );
+		self::assertInstanceOf( \WP_Error::class, $plan, 'The image alone: ' . json_encode( $plan ) );
+		self::assertSame( 'ab_mcp_sync_push_piece', $plan->get_error_code(), $plan->get_error_message() );
+		self::assertStringContainsString( 'Entry ' . $entry['n'] . ' (post page): This piece does not go on its own.', $plan->get_error_message() );
+		self::assertStringContainsString( 'pair them first (wp_site_pairs)', $plan->get_error_message() );
+		self::assertNull( get_page_by_path( 'kind-seite', OBJECT, 'page' ), 'Nothing written.' );
+	}
+
+	/* -------------------------------------------------------------- T2-7 */
+
+	/**
+	 * T2-7. Prüft: without the mode a plan judges as before: case 7 locked in
+	 * the same words; case 11 (a new category, no writer of the term) holds
+	 * the post back in a report made in a process of its own in which nothing
+	 * loaded the engine before (its image not: it has a writer), and the plan
+	 * locks the post with that reason, its image after it; case 12 (the pair
+	 * of the parent the rest of a takeover taken back) holds the page back
+	 * with its way, and the plan locks it.
+	 * Sonst: runs of an assistant and of Pro leave references out silently,
+	 * or the check of the run aborts where the plan said «goes».
+	 */
+	public function testWithoutTheModeAPlanLocksAsBeforeAndCasesElevenAndTwelveAreHeldBackInTheReport(): void {
+		self::pair();
+		$rest_args = self::args( 'page', 'rest', '' );
+		$rest_b    = self::on_b( $rest_args );
+		self::on_a( $rest_args );
+		self::paired( self::staged() );
+		$source = \AB_MCP_Sync_Anchor::active()['source_id'];
+		$pair   = AB_MCP_Sync_Pairs::find_staging( $source, 'post', (string) $rest_b );
+		self::assertIsArray( $pair, 'The page rest is paired.' );
+		self::assertIsArray( AB_MCP_Sync_Pairs::set_state( (int) $pair['id'], 'residual', AB_MCP_Sync_Pairs::snapshot_hash( AB_MCP_Sync_Pairs::snapshot( (int) $pair['id'] ) ) ) );
+		$b      = self::herbstfest();
+		$twin_b = self::on_b( self::args( 'page', 'zwilling', 'B' ) );
+		self::on_a( self::args( 'page', 'zwilling', 'A' ) );
+		self::on_b( self::args( 'page', 'unter-zwilling', '', array( 'post_parent' => $twin_b ) ) );
+		self::on_b( self::args( 'page', 'unter-rest', '', array( 'post_parent' => $rest_b ) ) );
+		$report = AB_MCP_IT_Sync_Steps::run( 'a', array( array( 'op' => 'report', 'packages' => self::staged(), 'as' => 'r' ) ) )['r'];
+		self::assertFalse( $report['engine_before'], 'Nothing loaded the engine before the report.' );
+		// Case 11: the post waits for its category alone.
+		$post = self::entry( $report['all'], 'post:herbstfest' );
+		self::assertSame( 'waits', $post['action'], (string) json_encode( $post ) );
+		$eleven = array_values( array_filter( $post['waits_for'], static fn( $w ) => false !== strpos( $w['why'], 'no writer of this site' ) ) );
+		self::assertSame( array( array( 'term', $b['term'], 'term:category' ) ), array_map( static fn( $w ) => array( $w['space'], $w['id'], $w['at'] ), $eleven ), 'Its image has a writer: case 11 for the category alone.' );
+		$why11 = 'Its target, the term ' . $b['term'] . ' of the staging site, is created in the same run, but no writer of this site writes its kind (term category): create it on this site by hand and pair it (wp_site_pairs), then make a new report (wp_site_diff).';
+		self::assertSame( $why11, $eleven[0]['why'] );
+		// Case 12 and case 7.
+		$under_rest = self::entry( $report['all'], 'post:unter-rest' );
+		$why12      = 'Its target, the post ' . $rest_b . ' of the staging site, has a pair that is the rest of a takeover taken back (pair ' . $pair['id'] . '): remove the object on this site by hand where it should go, discard the pair on the page AlphaBridge → Staging, then make a new report (wp_site_diff).';
+		self::assertSame( array( 'waits', $why12 ), array( $under_rest['action'], $under_rest['waits_for'][0]['why'] ?? null ), (string) json_encode( $under_rest ) );
+		$under_twin = self::entry( $report['all'], 'post:unter-zwilling' );
+		$why7       = 'Its target, the post ' . $twin_b . ' of the staging site, has no pair yet but an object of its identity on this site: pair them first (wp_site_pairs).';
+		self::assertSame( array( 'waits', $why7 ), array( $under_twin['action'], $under_twin['waits_for'][0]['why'] ?? null ) );
+		// The plan without the mode, here: each locked with the words of the report.
+		$locked = self::nothing( AB_MCP_Sync_Push::plan( self::plan_args( $report, array( 'post:herbstfest', 'attachment:2026/10/herbst.jpg', 'post:unter-rest', 'post:unter-zwilling' ) ) ) );
+		self::assertStringStartsWith( 'Waits in the report: ' . $why11, $locked[ (int) $post['n'] ]['reason'] );
+		self::assertSame( 'Waits in the report: It needs the post ' . $b['post'] . ' of the staging site, which is created in the same run but is held back itself (locked, or waiting for another).', $locked[ (int) self::entry( $report['all'], 'attachment:2026/10/herbst.jpg' )['n'] ]['reason'] );
+		self::assertSame( 'Waits in the report: ' . $why12, $locked[ (int) $under_rest['n'] ]['reason'] );
+		self::assertSame( 'Waits in the report: ' . $why7, $locked[ (int) $under_twin['n'] ]['reason'] );
+	}
+
+	/**
+	 * T2-7, the argument. Prüft: wp_site_push takes no mode of one piece:
+	 * state(), preview() and call() refuse single_item in the arguments, and
+	 * the tool refuses it at the preview and at the confirmed call with the
+	 * token of a preview without it; no run begins.
+	 * Sonst: an assistant plans and runs a piece with the references the
+	 * mode leaves out, which only a person may.
+	 */
+	public function testTheToolTakesNoModeOfOnePieceAsAnArgument(): void {
+		self::pair();
+		self::paired( self::staged() );
+		self::on_b( self::args( 'page', 'einfach', '' ) );
+		$planned = self::planned( array( 'post:einfach' ) );
+		$mode    = array( 'single_item' => (int) self::entry( $planned['report']['all'], 'post:einfach' )['n'] );
+		foreach ( array( 'state', 'preview', 'call' ) as $fn ) {
+			$got = AB_MCP_Sync_Push::$fn( $planned['args'] + $mode );
+			self::assertInstanceOf( \WP_Error::class, $got, $fn . ': ' . json_encode( $got ) );
+			self::assertSame( 'ab_mcp_sync_push_selection', $got->get_error_code(), $fn );
+			self::assertStringContainsString( 'single_item', $got->get_error_message(), $fn );
+		}
+		self::assertInstanceOf( \WP_Error::class, self::gated( 'wp_site_push', $planned['args'] + $mode ), 'The preview through the tool.' );
+		$preview = self::gated( 'wp_site_push', $planned['args'] );
+		self::assertIsArray( $preview, is_wp_error( $preview ) ? $preview->get_error_message() : '' );
+		self::assertInstanceOf( \WP_Error::class, self::gated( 'wp_site_push', $planned['args'] + $mode + array( 'confirm_token' => $preview['confirm_token'] ) ), 'The confirmed call through the tool.' );
+		self::assertNull( AB_MCP_Sync_Run::open_run(), 'No run began.' );
+		self::assertNull( get_page_by_path( 'einfach', OBJECT, 'page' ) );
+	}
+}

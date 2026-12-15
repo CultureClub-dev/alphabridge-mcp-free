@@ -393,9 +393,12 @@ final class SyncWritersTest extends TestCase {
 	 * Prüft: (the counted list, T7) every call of
 	 * AB_MCP_Sync_Engine::writer() in the files of includes/sync, read
 	 * token by token, by its file, the function it stands in and its second
-	 * argument, the subtype (tokens without white space): the fourteen of
+	 * argument, the subtype (tokens without white space): the fifteen of
 	 * this list and no other (a step remove, Z8b limit 10: boundary_out()
-	 * and font_out() with the subtype of the entry). Four give a substitute where the line names no
+	 * and font_out() with the subtype of the entry; written() asks for case
+	 * 11 of the partial takeover whether a target created in the run has a
+	 * writer; a line without a subtype answers as the others, and where it
+	 * gets no writer the reference holds the entry back). Four give a substitute where the line names no
 	 * subtype: writer_of() through subtype_in() (''), check_item() and
 	 * planned_parents() (null), verdict() (''). '' and null answer from the
 	 * whole kind where a kind is registered whole, and give no writer where
@@ -426,9 +429,10 @@ final class SyncWritersTest extends TestCase {
 				array( 'class-sync-push.php', 'font_out', "(string)\$entry['subtype']" ),
 				array( 'class-sync-push.php', 'writer_rule', "(string)\$of['subtype']" ),
 				array( 'class-sync-push.php', 'writers_rule', "(string)\$item['subtype']" ),
+				array( 'class-sync-single.php', 'written', '(string)$subtype' ),
 			),
 			$calls,
-			'the fourteen calls, each in its function with the subtype it asks' . $hint
+			'the fifteen calls, each in its function with the subtype it asks' . $hint
 		);
 		$substitute = array_values( array_filter( $calls, static fn( array $call ): bool => false !== strpos( $call[2], '??' ) || 0 === strpos( $call[2], 'self::subtype_in(' ) ) );
 		self::assertSame( array( 'writer_of', 'check_item', 'planned_parents', 'verdict' ), array_column( $substitute, 1 ), 'four calls give a substitute for a missing subtype' . $hint );

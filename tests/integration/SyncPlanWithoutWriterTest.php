@@ -494,7 +494,19 @@ final class SyncPlanWithoutWriterTest extends TestCase {
 	/** The entries of the report of another kind or type that a takeover writes (take_over or create). */
 	private static function others( array $report ): array {
 		$other = static fn( array $e ): bool => in_array( $e['kind'], self::OTHER_KINDS, true ) || ( 'post' === $e['kind'] && in_array( $e['subtype'], self::OTHER_TYPES, true ) );
-		return array_values( array_filter( $report['all'], static fn( $e ) => $other( $e ) && in_array( $e['action'], array( 'take_over', 'create' ), true ) ) );
+		// A menu item waits for its new menu since case 11 of the partial
+		// takeover (the report knows no writer of menu here): chosen all the
+		// same, and locked as a kind without a writer.
+		return array_values( array_filter( $report['all'], static fn( $e ) => $other( $e ) && ( in_array( $e['action'], array( 'take_over', 'create' ), true ) || ( 'menu_item' === $e['kind'] && 'waits' === $e['action'] ) ) ) );
+	}
+
+	/** The why of the one wait of the entry of a kind, case 11: its new target has no writer here. */
+	private static function waits_of( array $report, string $kind ): string {
+		$entries = array_values( array_filter( $report['all'], static fn( $e ) => $kind === $e['kind'] && 'waits' === $e['action'] ) );
+		self::assertCount( 1, $entries, $kind );
+		self::assertCount( 1, $entries[0]['waits_for'], (string) json_encode( $entries[0] ) );
+		self::assertStringContainsString( 'no writer of this site writes its kind', $entries[0]['waits_for'][0]['why'] );
+		return $entries[0]['waits_for'][0]['why'];
 	}
 
 	/** The objects of a plan as kind:staging_ref, in the order of its steps. */
@@ -572,7 +584,9 @@ final class SyncPlanWithoutWriterTest extends TestCase {
 	/**
 	 * Prüft: (e) with post alone registered, by its subtypes post and page,
 	 * plan() locks one entry of each other kind and of each other type of
-	 * post with the sentence of verdict() and the stage Z8d, these twelve
+	 * post with the sentence of verdict() and the stage Z8d (the menu item
+	 * as well, which waits for its new menu, case 11 of the report: resolving
+	 * its wait would not make it written), these twelve
 	 * and no other entry (the message names each entry missing or too
 	 * many); the post alone is planned, so no object of those kinds and
 	 * types is in the plan, and none is written. plan() and the preview give
@@ -588,6 +602,7 @@ final class SyncPlanWithoutWriterTest extends TestCase {
 		$report = self::report( self::staged() );
 		$tips   = self::entry( $report, 'post', 'post', 'tips' );
 		$args   = self::args( $report, array_merge( self::others( $report ), array( $tips ) ) );
+		self::waits_of( $report, 'menu_item' );
 		self::only_post();
 		$plan = AB_MCP_Sync_Push::plan( $args );
 		self::assertIsArray( $plan, is_wp_error( $plan ) ? $plan->get_error_message() : '' );

@@ -971,15 +971,15 @@ e('target-unclear', 'target(): an unclear pair waits', D,
 e('target-deleted-pair', 'target(): a pair taken over as deleted waits', D,
   "\t\t\tif ( 'deleted' === $p['state'] ) {", "\t\t\tif ( false ) {", 'rep', WAIT)
 e('target-pair-missing', 'target(): a pair whose staging object is missing waits', D,
-  "\t\t\tif ( null === $j ) {\n\t\t\t\treturn sprintf( 'Its target, the %1$s of its pair", "\t\t\tif ( false ) {\n\t\t\t\treturn sprintf( 'Its target, the %1$s of its pair", 'rep', WAIT)
+  "\t\t\tif ( null === $j ) {\n\t\t\t\treturn array( 3, sprintf( 'Its target, the %1$s of its pair", "\t\t\tif ( false ) {\n\t\t\t\treturn array( 3, sprintf( 'Its target, the %1$s of its pair", 'rep', WAIT)
 e('target-gone-here', 'target(): a pair whose object is gone here waits', D,
   "\t\t\tif ( 'deleted' === ( $items[ $j ]['sides']['live'] ?? null ) ) {", "\t\t\tif ( false ) {", 'rep', WAIT)
 e('target-trash-there', 'target(): a pair whose staging object is in the trash waits', D,
   "\t\t\tif ( 'deleted' === ( $items[ $j ]['sides']['staging'] ?? null ) ) {", "\t\t\tif ( false ) {", 'rep', WAIT)
 e('target-unknown', 'target(): a target not in the inventory of the staging site waits', D,
-  "\t\tif ( null === $j ) {\n\t\t\treturn sprintf( 'Its target, the %s of the staging site, is not in its inventory", "\t\tif ( false ) {\n\t\t\treturn sprintf( 'Its target, the %s of the staging site, is not in its inventory", 'rep', WAIT)
+  "\t\tif ( null === $j ) {\n\t\t\treturn array( 6, sprintf( 'Its target, the %s of the staging site, is not in its inventory", "\t\tif ( false ) {\n\t\t\treturn array( 6, sprintf( 'Its target, the %s of the staging site, is not in its inventory", 'rep', WAIT)
 e('target-create', 'target(): a target created in the run is an edge', D,
-  "\t\tif ( 'create' === $items[ $j ]['action'] ) {\n\t\t\treturn 'edge';", "\t\tif ( false ) {\n\t\t\treturn 'edge';", 'rep', EDGE)
+  "\t\tif ( 'create' === $items[ $j ]['action'] ) {\n\t\t\tif ( AB_MCP_Sync_Single::written(", "\t\tif ( false ) {\n\t\t\tif ( AB_MCP_Sync_Single::written(", 'rep', EDGE)
 e('target-pair-first', 'target(): a target new on both sides is paired first', D,
   "\t\tif ( 'new_both' === $items[ $j ]['result'] ) {", "\t\tif ( false ) {", 'rep', WAIT)
 CY = "\t\t\t\t\tif ( count( $group ) > 1 || isset( $edges[ $v ][ $v ] ) ) {"

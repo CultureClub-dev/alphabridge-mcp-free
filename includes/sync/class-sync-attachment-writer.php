@@ -290,6 +290,35 @@ final class AB_MCP_Sync_Attachment_Writer {
 	}
 
 	/**
+	 * The first file of the list of the attachment that the run would lay
+	 * (this site does not hold the same at its path, by size and SHA-256,
+	 * read as files_plan() reads it) and that no package of media of the run
+	 * carries as the report compared it, or null: what files_plan() refuses
+	 * at the check (ab_mcp_sync_media_missing), known to the plan of one
+	 * piece before its steps (T2-P2c). Rule of the seam (D4), asked by
+	 * AB_MCP_Sync_Push::piece_media().
+	 *
+	 * @param array $line  Its line of the package of objects (form).
+	 * @param array $item  Its item of the plan (staging_ref).
+	 * @param array $media The index of the packages of media (AB_MCP_Sync_Engine::lines()).
+	 * @return string|null The path.
+	 */
+	public static function media_missing( array $line, array $item, array $media ) {
+		foreach ( isset( $line['form']['files'] ) && is_array( $line['form']['files'] ) ? $line['form']['files'] : array() as $file ) {
+			$path = is_array( $file ) && isset( $file['path'] ) ? AB_MCP_Sync_Post_Writer::bytes( $file['path'] ) : '';
+			if ( '' === $path || ! isset( $file['sha256'], $file['size'] ) ) {
+				continue;
+			}
+			$here = self::bytes_here( $path );
+			$in   = $media[ (string) $item['staging_ref'] . "\0" . $path ] ?? null;
+			if ( ( null === $here || ! hash_equals( (string) $file['sha256'], $here['sha256'] ) || (int) $file['size'] !== $here['size'] ) && ( null === $in || ! hash_equals( (string) $file['sha256'], (string) $in['sha256'] ) || (int) $file['size'] !== (int) $in['size'] ) ) {
+				return $path;
+			}
+		}
+		return null;
+	}
+
+	/**
 	 * The paths two attachments of the run name, each with the entry
 	 * numbers of the attachments that name it (rule of the seam, D4, asked
 	 * by AB_MCP_Sync_Push::plan(), which locks them).
@@ -365,10 +394,14 @@ final class AB_MCP_Sync_Attachment_Writer {
 	 * objects and the item of the plan (see AB_MCP_Sync_Post_Writer::
 	 * target_of() for the fields): the row, the meta by key, the terms, the
 	 * file list (files: path, sha256, size) and the media of the run that
-	 * carry it (media), the target and its hash.
+	 * carry it (media), the target and its hash. In a run of one piece
+	 * (T2-P2b) a parent, an image or a term its step leaves out asks no
+	 * pair, and where the step writes over, the attachment keeps the value
+	 * of this site there, in the target form as well (as the writer of
+	 * posts: single_of(), left_out(), piece_form()); the places in left_out.
 	 *
 	 * @param array $line The line of the package (content, form, identity, refs).
-	 * @param array $item The item of the plan (op, live_ref, parent_later).
+	 * @param array $item The item of the plan (op, live_ref, parent_later; single).
 	 * @param array $ctx  As for the kind post; media: the files of the packages of media of the run (AB_MCP_Sync_Engine::lines()).
 	 * @return array|WP_Error
 	 */
@@ -413,30 +446,17 @@ final class AB_MCP_Sync_Attachment_Writer {
 		$plan    = AB_MCP_Sync_Refs::plan( $ctx['map'], $ctx['addresses'], isset( $ctx['routes'] ) ? $ctx['routes'] : null );
 		$changed = false;
 		$pending = isset( $ctx['pending'] ) && is_array( $ctx['pending'] ) ? $ctx['pending'] : array();
-
-		// The parent, a weak reference (decision 16): by its pair; one the run
-		// creates is set by the parent step after it (parent_later: the
-		// attachment is made unattached first).
-		$parent = (int) $row['post_parent'];
-		$later  = false;
-		if ( $parent > 0 ) {
-			$mapped = AB_MCP_Sync_Refs::mapped_id( $plan, 'post', $parent );
-			$plan['missing'] = array();
-			if ( $create && ! empty( $item['parent_later'] ) ) {
-				$later  = true;
-				$mapped = 0;
-			} elseif ( null === $mapped && isset( $pending['post'][ $parent ] ) ) {
-				// The check before the first write: the run creates it.
-				$later  = true;
-				$mapped = 0;
-			}
-			if ( null === $mapped ) {
-				/* translators: %d: post id on the staging site. */
-				return AB_MCP_Sync_Post_Writer::locked( 'post:reference_unmapped', sprintf( __( 'The attachment hangs under the post %d of the staging site (post_parent), which has no counterpart on this site: pair it, or take it over in the same run.', 'alphabridge-mcp' ), $parent ) );
-			}
-			$parent = (int) $mapped;
+		// What a run of one piece leaves out, with the values of this site.
+		$single = AB_MCP_Sync_Post_Writer::single_of( $item, $ctx, self::TYPE );
+		if ( is_wp_error( $single ) ) {
+			return $single;
 		}
-		$author = 0;
+		$parent = self::parent_of( (int) $row['post_parent'], $item, $plan, $pending, $single );
+		if ( is_wp_error( $parent ) ) {
+			return $parent;
+		}
+		list( $parent, $later ) = $parent;
+		$author                 = 0;
 		if ( (int) $row['post_author'] > 0 ) {
 			$login = AB_MCP_Sync_Post_Writer::login_of( $line, 'post_author' );
 			$user  = null === $login ? null : AB_MCP_Sync_Post_Writer::user_by_login( $login, $ctx );
@@ -486,6 +506,10 @@ final class AB_MCP_Sync_Attachment_Writer {
 				return AB_MCP_Sync_Post_Writer::locked( 'post:meta_rule', sprintf( __( 'The meta key %s of the attachment has more than one row.', 'alphabridge-mcp' ), $key ) );
 			}
 			if ( '_thumbnail_id' === $key ) {
+				// One a run of one piece leaves out asks no pair: the value of this site stays.
+				if ( AB_MCP_Sync_Post_Writer::left_out( $single, 'meta:' . $key, 'post', $value, $meta, $key ) ) {
+					continue;
+				}
 				$mapped          = 1 === preg_match( '/^[1-9][0-9]*\z/', $value ) ? AB_MCP_Sync_Refs::mapped_id( $plan, 'post', (int) $value ) : null;
 				$plan['missing'] = array();
 				if ( null === $mapped && isset( $pending['post'][ (int) $value ] ) ) {
@@ -509,31 +533,9 @@ final class AB_MCP_Sync_Attachment_Writer {
 			}
 			$meta[ $key ][] = $written;
 		}
-		$terms = array();
-		foreach ( $line['content']['terms'] as $term ) {
-			$taxonomy = AB_MCP_Sync_Post_Writer::bytes( $term['taxonomy'] );
-			if ( ! in_array( $taxonomy, self::TAXONOMIES, true ) ) {
-				/* translators: %s: a taxonomy, as WordPress names it. */
-				return AB_MCP_Sync_Post_Writer::locked( 'post:taxonomy_rule', sprintf( __( 'The attachment of the staging site carries a term of the taxonomy %s.', 'alphabridge-mcp' ), $taxonomy ) );
-			}
-			if ( isset( $term['term_order'] ) && 0 !== (int) $term['term_order'] ) {
-				/* translators: 1: the slug of a term, 2: its taxonomy, 3: the value of term_order. */
-				return AB_MCP_Sync_Post_Writer::locked( 'post:term_order', sprintf( __( 'The term %1$s of %2$s on the attachment of the staging site carries the term_order %3$d.', 'alphabridge-mcp' ), AB_MCP_Sync_Post_Writer::bytes( $term['slug'] ), $taxonomy, (int) $term['term_order'] ) );
-			}
-			$mapped = AB_MCP_Sync_Refs::mapped_id( $plan, 'term', (int) $term['term_id'] );
-			if ( null === $mapped && isset( $pending['term'][ (int) $term['term_id'] ] ) ) {
-				$plan['missing']    = array();
-				$terms[ $taxonomy ] = isset( $terms[ $taxonomy ] ) ? $terms[ $taxonomy ] : array();
-				continue;
-			}
-			if ( null === $mapped ) {
-				/* translators: 1: term id on the staging site, 2: its taxonomy, as WordPress names it. */
-				return AB_MCP_Sync_Post_Writer::locked( 'post:reference_unmapped', sprintf( __( 'The term %1$d of the taxonomy %2$s of the staging site has no counterpart on this site.', 'alphabridge-mcp' ), (int) $term['term_id'], $taxonomy ) );
-			}
-			$terms[ $taxonomy ][] = (int) $mapped;
-		}
-		foreach ( $terms as $taxonomy => $list ) {
-			sort( $terms[ $taxonomy ] );
+		$terms = self::terms_of( $line, $plan, $pending, $single );
+		if ( is_wp_error( $terms ) ) {
+			return $terms;
 		}
 		// The file list of the target: as the line names it, and as the core
 		// works it out of the target's meta here (paths()): both the same, or
@@ -598,7 +600,8 @@ final class AB_MCP_Sync_Attachment_Writer {
 		$columns['post_author'] = (string) $columns['post_author'];
 		$columns['post_parent'] = (string) $columns['post_parent'];
 		$columns['menu_order']  = (string) $columns['menu_order'];
-		$target                 = AB_MCP_Sync_Canon::mapped( $line['form'], $ctx['map'] );
+		// At a place a run of one piece leaves out, the form of this site there.
+		list( $target, $left )  = AB_MCP_Sync_Post_Writer::piece_form( $line['form'], $ctx['map'], $single, $terms, self::TYPE );
 		$staging                = null;
 		if ( $later && isset( $target['row'] ) && is_array( $target['row'] ) ) {
 			// Unattached until the parent step: the target of this step, and
@@ -630,7 +633,96 @@ final class AB_MCP_Sync_Attachment_Writer {
 			'base_staging'     => $staging,
 			'template_pending' => false,
 			'planned'          => array(),
+			'left_out'         => $left,
 		) + self::live_of_plan( $create, $item, $ctx );
+	}
+
+	/**
+	 * The parent of an attachment for its step (target_of()), a weak
+	 * reference (decision 16): by its pair; one the run creates is set by
+	 * the parent step after it (parent_later: the attachment is made
+	 * unattached first). One a run of one piece leaves out (A) asks no
+	 * pair: where the step writes over, the parent of this site stays, a
+	 * new attachment hangs under none (left_out()).
+	 *
+	 * @param int   $parent  post_parent of the staging site.
+	 * @param array $item    The item of the plan.
+	 * @param array $plan    AB_MCP_Sync_Refs::plan().
+	 * @param array $pending space => staging id => true.
+	 * @param array $single  single_of() (changed: what is left out).
+	 * @return array|WP_Error The parent here and whether its step sets it later.
+	 */
+	private static function parent_of( $parent, array $item, array $plan, array $pending, array &$single ) {
+		$create = 'create' === ( $item['op'] ?? '' );
+		$later  = false;
+		$kept   = array();
+		if ( $parent > 0 && AB_MCP_Sync_Post_Writer::left_out( $single, 'post_parent', 'post', $parent, $kept, 'post_parent' ) ) {
+			return array( (int) ( $kept['post_parent'][0] ?? 0 ), false );
+		}
+		if ( $parent > 0 ) {
+			$mapped = AB_MCP_Sync_Refs::mapped_id( $plan, 'post', $parent );
+			$plan['missing'] = array();
+			if ( $create && ! empty( $item['parent_later'] ) ) {
+				$later  = true;
+				$mapped = 0;
+			} elseif ( null === $mapped && isset( $pending['post'][ $parent ] ) ) {
+				// The check before the first write: the run creates it.
+				$later  = true;
+				$mapped = 0;
+			}
+			if ( null === $mapped ) {
+				/* translators: %d: post id on the staging site. */
+				return AB_MCP_Sync_Post_Writer::locked( 'post:reference_unmapped', sprintf( __( 'The attachment hangs under the post %d of the staging site (post_parent), which has no counterpart on this site: pair it, or take it over in the same run.', 'alphabridge-mcp' ), $parent ) );
+			}
+			$parent = (int) $mapped;
+		}
+		return array( $parent, $later );
+	}
+
+	/**
+	 * The terms of an attachment for its step (target_of()), by pair,
+	 * sorted. One a run of one piece leaves out (Z) asks no pair; where the
+	 * step writes over, its taxonomy gets the terms the attachment has here
+	 * beside those taken over (left_out(), as the writer of posts).
+	 *
+	 * @param array $line    The line of the package.
+	 * @param array $plan    AB_MCP_Sync_Refs::plan().
+	 * @param array $pending space => staging id => true.
+	 * @param array $single  single_of() (changed: what is left out).
+	 * @return array|WP_Error taxonomy => ids.
+	 */
+	private static function terms_of( array $line, array $plan, array $pending, array &$single ) {
+		$terms = array();
+		foreach ( $line['content']['terms'] as $term ) {
+			$taxonomy = AB_MCP_Sync_Post_Writer::bytes( $term['taxonomy'] );
+			if ( ! in_array( $taxonomy, self::TAXONOMIES, true ) ) {
+				/* translators: %s: a taxonomy, as WordPress names it. */
+				return AB_MCP_Sync_Post_Writer::locked( 'post:taxonomy_rule', sprintf( __( 'The attachment of the staging site carries a term of the taxonomy %s.', 'alphabridge-mcp' ), $taxonomy ) );
+			}
+			if ( isset( $term['term_order'] ) && 0 !== (int) $term['term_order'] ) {
+				/* translators: 1: the slug of a term, 2: its taxonomy, 3: the value of term_order. */
+				return AB_MCP_Sync_Post_Writer::locked( 'post:term_order', sprintf( __( 'The term %1$s of %2$s on the attachment of the staging site carries the term_order %3$d.', 'alphabridge-mcp' ), AB_MCP_Sync_Post_Writer::bytes( $term['slug'] ), $taxonomy, (int) $term['term_order'] ) );
+			}
+			if ( AB_MCP_Sync_Post_Writer::left_out( $single, 'term:' . $taxonomy, 'term', $term['term_id'], $terms, $taxonomy ) ) {
+				continue;
+			}
+			$mapped = AB_MCP_Sync_Refs::mapped_id( $plan, 'term', (int) $term['term_id'] );
+			if ( null === $mapped && isset( $pending['term'][ (int) $term['term_id'] ] ) ) {
+				$plan['missing']    = array();
+				$terms[ $taxonomy ] = isset( $terms[ $taxonomy ] ) ? $terms[ $taxonomy ] : array();
+				continue;
+			}
+			if ( null === $mapped ) {
+				/* translators: 1: term id on the staging site, 2: its taxonomy, as WordPress names it. */
+				return AB_MCP_Sync_Post_Writer::locked( 'post:reference_unmapped', sprintf( __( 'The term %1$d of the taxonomy %2$s of the staging site has no counterpart on this site.', 'alphabridge-mcp' ), (int) $term['term_id'], $taxonomy ) );
+			}
+			$terms[ $taxonomy ][] = (int) $mapped;
+		}
+		foreach ( $terms as $taxonomy => $list ) {
+			$terms[ $taxonomy ] = array_values( array_unique( $list ) );
+			sort( $terms[ $taxonomy ] );
+		}
+		return $terms;
 	}
 
 	/**

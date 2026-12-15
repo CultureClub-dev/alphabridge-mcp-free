@@ -11297,3 +11297,66 @@ msgstr "rimosso dall'esecuzione: rimesso dal backup dove il suo posto è ancora 
 
 msgid "The plan is no longer the one whose first page was shown (an old size of an image, a file or a step of it changed since), so this is its first page anew: read the pages again from here; the token of a page before releases nothing."
 msgstr "Il piano non è più quello di cui è stata mostrata la prima pagina (una vecchia dimensione di un'immagine, un file o un suo passaggio è cambiato nel frattempo), quindi questa è di nuovo la sua prima pagina: rileggi le pagine da qui; il token di una pagina precedente non autorizza nulla."
+
+msgid "wp_site_push takes no single_item: the run of one piece is not begun through the tool. Leave it out and choose the entries in select."
+msgstr "wp_site_push non accetta single_item: l'esecuzione di un singolo pezzo non si avvia tramite lo strumento. Omettilo e scegli le voci in select."
+
+#, php-format
+msgid "Its target, the %1$s of the staging site, is created in the same run, but no writer of this site writes its kind (%2$s): create it on this site by hand and pair it (wp_site_pairs), then make a new report (wp_site_diff)."
+msgstr "La sua destinazione, l'oggetto %1$s del sito di staging, viene creata nella stessa esecuzione, ma nessuno scrittore di questo sito scrive il suo tipo (%2$s): creala a mano su questo sito e abbinala (wp_site_pairs), poi crea un nuovo rapporto (wp_site_diff)."
+
+#, php-format
+msgid "Its target, the %1$s of the staging site, has a pair that is the rest of a takeover taken back (pair %2$d): remove the object on this site by hand where it should go, discard the pair on the page AlphaBridge → Staging, then make a new report (wp_site_diff)."
+msgstr "La sua destinazione, l'oggetto %1$s del sito di staging, ha una coppia che è il resto di un trasferimento annullato (coppia %2$d): rimuovi a mano l'oggetto su questo sito dove deve andare via, scarta la coppia nella pagina AlphaBridge → Staging, poi crea un nuovo rapporto (wp_site_diff)."
+
+#, php-format
+msgid "Its target, the %1$s %2$s of the staging site, is new and does not go with this piece: take it over first in a run of its own, then make a new report (wp_site_diff)."
+msgstr "La sua destinazione, l'oggetto %1$s %2$s del sito di staging, è nuova e non va con questo pezzo: trasferiscila prima in un'esecuzione a sé, poi crea un nuovo rapporto (wp_site_diff)."
+
+msgid "A run of one piece takes the entry of the piece in select, beside it only the entries the report names as going with it, and no all, choices or accept. Choose them so and plan again."
+msgstr "L'esecuzione di un singolo pezzo prende la voce del pezzo in select, accanto solo le voci che il rapporto indica come accompagnanti, e nessun all, choices o accept. Scegli così e pianifica di nuovo."
+
+#, php-format
+msgid "In a run of one piece only the piece and what goes with it are taken over, and entry %d is neither. Choose only the piece and the entries the report names as going with it."
+msgstr "Nell'esecuzione di un singolo pezzo si trasferiscono solo il pezzo e ciò che va con esso, e la voce %d non è né l'uno né l'altro. Scegli solo il pezzo e le voci che il rapporto indica come accompagnanti."
+
+msgid "The report does not judge this entry as a piece of its own (an older version made it): make a new report (wp_site_diff) and plan again."
+msgstr "Il rapporto non valuta questa voce come pezzo a sé (l'ha creato una versione più vecchia): crea un nuovo rapporto (wp_site_diff) e pianifica di nuovo."
+
+msgid "The object is changed on both sides (a conflict, or an unclear pair), and a run of one piece makes no choice: decide a conflict with choices in a run of wp_site_push, or change one side so that it is no conflict; an unclear pair a person confirms first (wp_site_pairs action=propose, then confirm). Then make a new report (wp_site_diff)."
+msgstr "L'oggetto è modificato su entrambi i lati (un conflitto o una coppia incerta) e l'esecuzione di un singolo pezzo non fa scelte: decidi un conflitto con choices in un'esecuzione di wp_site_push, oppure modifica un lato in modo che non sia un conflitto; una coppia incerta la conferma prima una persona (wp_site_pairs action=propose, poi confirm). Poi crea un nuovo rapporto (wp_site_diff)."
+
+#, php-format
+msgid "The piece needs %s of the staging site, which go with it in its run: choose their entries of the report as well."
+msgstr "Il pezzo ha bisogno di %s del sito di staging, che vanno con esso nella sua esecuzione: scegli anche le loro voci del rapporto."
+
+#, php-format
+msgid "%1$s, named at %2$s: %3$s"
+msgstr "%1$s, indicato in %2$s: %3$s"
+
+#, php-format
+msgid "This piece does not go on its own. %s Resolve what each names, then make a new report (wp_site_diff) and plan the piece again."
+msgstr "Questo pezzo non va da solo. %s Risolvi ciò che ciascuno indica, poi crea un nuovo rapporto (wp_site_diff) e pianifica di nuovo il pezzo."
+
+#, php-format
+msgid "A run of one piece writes the piece with what goes with it, or nothing, and this plan has no step for: %s Resolve what each names, then make a new report (wp_site_diff) and plan the piece again."
+msgstr "L'esecuzione di un singolo pezzo scrive il pezzo con ciò che va con esso, oppure niente, e questo piano non ha alcun passo per: %s Risolvi ciò che ciascuno indica, poi crea un nuovo rapporto (wp_site_diff) e pianifica di nuovo il pezzo."
+
+#, php-format
+msgid "The pair %d of a target this piece names is gone or no longer active since the report, so the piece is not planned. Make a new report (wp_site_diff) and plan again."
+msgstr "La coppia %d di una destinazione che questo pezzo indica è sparita o non è più attiva dal rapporto, quindi il pezzo non viene pianificato. Crea un nuovo rapporto (wp_site_diff) e pianifica di nuovo."
+
+#, php-format
+msgid "The %1$s %2$s of this site, the target of the pair %3$d this piece names, is gone since the report. Make a new report (wp_site_diff) and plan again."
+msgstr "L'oggetto %1$s %2$s di questo sito, la destinazione della coppia %3$d che questo pezzo indica, è sparito dal rapporto. Crea un nuovo rapporto (wp_site_diff) e pianifica di nuovo."
+
+msgid "A run of one piece takes nothing out of this site. A font removed on staging is taken out another way: its family and faces in a run of the contents (wp_site_push action=plan, their entries by their numbers in select, without all=true, with AlphaBridge Pro active), and only then its font file in a run of the code."
+msgstr "L'esecuzione di un singolo pezzo non toglie nulla da questo sito. Un font rimosso sullo staging viene tolto per un'altra via: la sua famiglia di font e le sue varianti in un'esecuzione dei contenuti (wp_site_push action=plan, le loro voci tramite i loro numeri in select, senza all=true, con AlphaBridge Pro attivo), e solo dopo il suo file di font in un'esecuzione del codice."
+
+#, php-format
+msgid "The target %1$s this piece names at %2$s is no longer bound as the plan bound it (the pair %3$d to the %4$s %5$s of this site): the pair is gone, no longer active or changed, or another object of this site stands for it now. Make a new report (wp_site_diff) and plan the piece again."
+msgstr "La destinazione %1$s che questo pezzo indica in %2$s non è più legata come il piano l'ha legata (la coppia %3$d all'oggetto %4$s %5$s di questo sito): la coppia è sparita, non è più attiva o è cambiata, oppure ora la rappresenta un altro oggetto di questo sito. Crea un nuovo rapporto (wp_site_diff) e pianifica di nuovo il pezzo."
+
+#, php-format
+msgid "The target %1$s this piece names at %2$s is gone on this site since the plan (the %3$s %4$s, pair %5$d). Make a new report (wp_site_diff) and plan the piece again."
+msgstr "La destinazione %1$s che questo pezzo indica in %2$s è sparita da questo sito dopo il piano (l'oggetto %3$s %4$s, coppia %5$d). Crea un nuovo rapporto (wp_site_diff) e pianifica di nuovo il pezzo."
