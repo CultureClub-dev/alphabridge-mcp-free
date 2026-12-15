@@ -399,10 +399,13 @@ final class TestAbortTest extends TestCase {
 	}
 
 	public function testTheMarkerIsRemovedAfterwards(): void {
-		$before = (array) glob( sys_get_temp_dir() . '/ab-it-*' );
+		// The folders of this process only (temp_dir() names its PID): another
+		// suite running beside it makes and removes its own (it wobbled).
+		$own    = sys_get_temp_dir() . '/ab-it-run-' . getmypid() . '-*';
+		$before = (array) glob( $own );
 		$abort  = AB_MCP_IT_Process::abort( null, $this->plan( self::between( 'no_shutdown' ) ) );
 		self::assertDirectoryDoesNotExist( $abort['run']['tmp'], 'The folder of the run with the marker in it.' );
-		self::assertSame( $before, (array) glob( sys_get_temp_dir() . '/ab-it-*' ) );
+		self::assertSame( $before, (array) glob( $own ) );
 	}
 
 	/* ------------------------------------------------ the process itself */

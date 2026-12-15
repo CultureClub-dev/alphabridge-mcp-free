@@ -601,6 +601,88 @@ final class SyncMediaPathsTest extends TestCase {
 	public static $at = 0.0;
 
 	/**
+	 * named_in_rows() against a stand-in of $wpdb that records each query
+	 * and its arguments; with quote_identifier() where $ids (WordPress 6.2).
+	 *
+	 * @param bool $ids Whether the stand-in knows %i.
+	 * @return object The stand-in after the search (schema, asked).
+	 */
+	private static function searched( bool $ids ): object {
+		$plain = new class() {
+			public $posts      = 'wp_posts';
+			public $postmeta   = 'wp_postmeta';
+			public $options    = 'wp_options';
+			public $prefix     = 'wp_';
+			public $last_error = '';
+			public $schema     = '';
+			public $asked      = array();
+			public function esc_like( $text ) {
+				return (string) $text;
+			}
+			public function prepare( $query, $args ) {
+				$this->asked[] = array( (string) $query, $args );
+				return (string) $query;
+			}
+			public function get_results( $query, $output ) {
+				$this->schema = (string) $this->asked[ count( $this->asked ) - 1 ][0];
+				return array_map( static fn( $t ) => array( 't' => $t, 'c' => 'feld%sname' ), array( 'wp_posts', 'wp_postmeta', 'wp_options' ) );
+			}
+			public function get_row( $query, $output ) {
+				return array( '0' );
+			}
+		};
+		$db     = $ids ? new class( $plain ) {
+			public function __construct( private object $inner ) {}
+			public function __get( $name ) {
+				return $this->inner->$name;
+			}
+			public function quote_identifier( $name ) {
+				return '`' . $name . '`';
+			}
+			public function __call( $name, $args ) {
+				return $this->inner->$name( ...$args );
+			}
+		} : $plain;
+		if ( ! defined( 'ARRAY_N' ) ) {
+			define( 'ARRAY_N', 'ARRAY_N' );
+		}
+		$before = $GLOBALS['wpdb'] ?? null;
+		try {
+			$GLOBALS['wpdb'] = $db;
+			self::assertSame( array(), AB_MCP_Sync_Media::named_in_rows( array( '2026/12/bild-300x200.jpg' ), array(), 6 ) );
+		} finally {
+			$GLOBALS['wpdb'] = $before;
+		}
+		return $plain;
+	}
+
+	/**
+	 * Prüft: the search of the old sizes reads the columns of type json
+	 * (MySQL) beside char, varchar and text (Codex on the tables of free#179).
+	 * Sonst: an old size a plugin names only in a column of json is moved
+	 * into the backup while it is still shown.
+	 */
+	public function testTheSearchOfTheOldSizesReadsColumnsOfJson(): void {
+		self::assertStringContainsString( "'longtext', 'json' )", self::searched( false )->schema );
+	}
+
+	/**
+	 * Prüft: where WordPress knows %i, every table and column of the search
+	 * goes to prepare() as an identifier, none in the query itself; without
+	 * it in backticks as before.
+	 * Sonst: a name with %s in it is read by prepare() as a placeholder and
+	 * the query of its table fails or searches something else.
+	 */
+	public function testTablesAndColumnsOfTheSearchGoToPrepareAsIdentifiers(): void {
+		$asked = array_slice( self::searched( true )->asked, 1 );
+		self::assertCount( 3, $asked, 'One query per table.' );
+		self::assertSame( array( 'MAX( %i LIKE %s ) AS h0 FROM %i WHERE 1 = 1', array( 'feld%sname', '%bild-300x200.jpg%', 'wp_posts' ) ), array( substr( $asked[0][0], strpos( $asked[0][0], 'MAX(' ) ), $asked[0][1] ), 'The column and the table as %i, each with its argument.' );
+		self::assertStringNotContainsString( '`', implode( "\n", array_column( $asked, 0 ) ), 'No name in backticks.' );
+		$plain = array_slice( self::searched( false )->asked, 1 );
+		self::assertSame( array( 'MAX( `feld%sname` LIKE %s ) AS h0 FROM `wp_posts` WHERE 1 = 1', array( '%bild-300x200.jpg%' ) ), array( substr( $plain[0][0], strpos( $plain[0][0], 'MAX(' ) ), $plain[0][1] ), 'Without %i: in backticks as before.' );
+	}
+
+	/**
 	 * named_by() against the stand-in, the uploads under WP_CONTENT_DIR.
 	 *
 	 * @param string[] $paths Paths.

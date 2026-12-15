@@ -1186,6 +1186,15 @@ return array(
 		'expect'  => '/testAnOldSizeAPostOrAMetaValueNamesStaysAndIsNamed/',
 	),
 	array(
+		'id'      => 'medien/l9-rows-json',
+		'clause'  => 'text_columns(): the columns of type json (MySQL) are searched as text as well (Codex on the tables of free#179)',
+		'file'    => $me,
+		'search'  => "'mediumtext', 'longtext', 'json' ) ORDER BY",
+		'replace' => "'mediumtext', 'longtext' ) ORDER BY",
+		'run'     => $unit( 'SyncMediaPathsTest', 'testTheSearchOfTheOldSizesReadsColumnsOfJson' ),
+		'expect'  => '/testTheSearchOfTheOldSizesReadsColumnsOfJson/',
+	),
+	array(
 		'id'      => 'medien/l9-retire-bytes-last',
 		'clause'  => 'retire(): the bytes of an old size against was after the rights, right before unlink() (limit 9, Codex on F5, 3)',
 		'file'    => $mr,

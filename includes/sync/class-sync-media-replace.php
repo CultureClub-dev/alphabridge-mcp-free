@@ -334,7 +334,7 @@ final class AB_MCP_Sync_Media_Replace {
 	 */
 	private static function stays( $path, $why ) {
 		/* translators: 1: the path of a file under the uploads, 2: why, as the code names it (media:named, media:changed, attachment:shared_path, the capabilities it lacks, media:not_removed). */
-		return new WP_Error( 'ab_mcp_sync_media_stays', sprintf( __( 'The old size %1$s stays where it is and is not moved into the backup (%2$s: a post, a meta value, an option or another attachment of this site names it, or that was not ruled out in time; it changed since the plan; this account may no longer change the attachment; or it could not be removed). Check where it is still used before you remove it by hand.', 'alphabridge-mcp' ), $path, $why ), array( 'written' => false ) );
+		return new WP_Error( 'ab_mcp_sync_media_stays', sprintf( __( 'The old size %1$s stays where it is and is not moved into the backup (%2$s: a row of this site or another attachment names it, or that was not ruled out in time; it changed since the plan; this account may no longer change the attachment; or it could not be removed). Check where it is still used before you remove it by hand.', 'alphabridge-mcp' ), $path, $why ), array( 'written' => false ) );
 	}
 
 	/**

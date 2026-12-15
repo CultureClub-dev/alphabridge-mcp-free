@@ -1135,7 +1135,7 @@ final class SyncMediaReplaceTest extends TestCase {
 	/** The tables of site a with a column of text, as named_in_rows() searches them. */
 	private static function tables_searched(): int {
 		global $wpdb;
-		return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT( DISTINCT TABLE_NAME ) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME LIKE %s AND TABLE_NAME NOT LIKE %s AND DATA_TYPE IN ( 'char', 'varchar', 'tinytext', 'text', 'mediumtext', 'longtext' )", $wpdb->esc_like( $wpdb->prefix ) . '%', $wpdb->esc_like( $wpdb->prefix . 'ab_mcp_staging_' ) . '%' ) ); // phpcs:ignore WordPress.DB
+		return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT( DISTINCT TABLE_NAME ) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME LIKE %s AND TABLE_NAME NOT LIKE %s AND DATA_TYPE IN ( 'char', 'varchar', 'tinytext', 'text', 'mediumtext', 'longtext', 'json' )", $wpdb->esc_like( $wpdb->prefix ) . '%', $wpdb->esc_like( $wpdb->prefix . 'ab_mcp_staging_' ) . '%' ) ); // phpcs:ignore WordPress.DB
 	}
 
 	public static function namedCases(): array {

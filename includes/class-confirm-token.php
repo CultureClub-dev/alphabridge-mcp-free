@@ -31,6 +31,12 @@
  *            tool would change. WP_Error stops the call before any preview.
  *  - preview callable( array $args ): array|WP_Error    What would happen, in
  *            words and figures, shown with the token.
+ *  - mismatch callable( array $args ): WP_Error|null  Why a token that does
+ *            not match does not match, where the tool can tell (wp_site_push:
+ *            a plugin chosen with staging_wins that wrote into its folder
+ *            since the preview): its refusal in place of mismatch(); null
+ *            keeps mismatch(). Asked only after `state` for a token whose
+ *            MAC does not match.
  *  - note    string  One sentence the registry adds to the description
  *            (since 4.17.0): for a tool with `when` in place of the sentence
  *            «Runs in two steps…», which would claim two steps for every call,
@@ -191,7 +197,15 @@ final class AB_MCP_Confirm_Token {
 		$state = (string) $state;
 
 		if ( isset( $args[ self::PARAM ] ) && '' !== (string) $args[ self::PARAM ] ) {
-			return self::check( $tool, $args, $state, (string) $args[ self::PARAM ], $now );
+			$checked = self::check( $tool, $args, $state, (string) $args[ self::PARAM ], $now );
+			// A tool that can tell why its token does not match (mismatch:
+			// wp_site_push, a plugin chosen with staging_wins that wrote into
+			// its folder since the preview) refuses with its own words and way.
+			if ( is_wp_error( $checked ) && 'ab_mcp_confirm_mismatch' === $checked->get_error_code() && isset( $def['confirm']['mismatch'] ) && is_callable( $def['confirm']['mismatch'] ) ) {
+				$own = call_user_func( $def['confirm']['mismatch'], self::without_token( $args ) );
+				return is_wp_error( $own ) ? $own : $checked;
+			}
+			return $checked;
 		}
 
 		$preview = null;

@@ -178,6 +178,22 @@ final class SyncWayBackWithoutWriterTestFontWriter extends \AB_MCP_Sync_Post_Wri
 	/** @var array<int,mixed> The objects each call of take_out() was given to take out (takes), by the object. */
 	public static $takes = array();
 
+	/** @var string[] What missing_files() names: the files of the font not at their place (Prüfstelle 2 Pro, 1). */
+	public static $missing = array();
+
+	/**
+	 * The files the font laid in again names that are not at their place, as
+	 * the writer of fonts of Pro names those a run of the code took.
+	 *
+	 * @param int   $live_id The font family.
+	 * @param array $journal The journal of the step that took it out.
+	 * @return string[]
+	 */
+	public static function missing_files( $live_id, array $journal ) {
+		unset( $live_id, $journal );
+		return self::$missing;
+	}
+
 	/**
 	 * The lock of a font family names its faces here, as the writer of fonts
 	 * of Pro takes them with it.
@@ -1112,6 +1128,48 @@ final class SyncWayBackWithoutWriterTest extends TestCase {
 		self::assertSame( 'done', self::steps_of( $back, 'revert' )[0]['state'] ?? null, json_encode( self::steps_of( $back, 'revert' ) ) );
 		self::assertSame( $before, $rows(), 'The way back lays the font family in again, its row and meta as before the run.' );
 		self::assertSame( array(), AB_MCP_IT_Sites::rows( 'a', 'postmeta', array( 'post_id' => (string) $a['font'], 'meta_key' => '_edit_lock' ) ), 'Its lock wrote no edit lock (Codex on F6/F7, 9).' );
+	}
+
+	/**
+	 * Prüft: Prüfstelle 2 Pro, 1. The way back of a font taken out by its
+	 * number lays it in again; where its writer names files of it that are
+	 * not at their place (missing_files(): a run of the code took them into
+	 * its backup after this run), the step names them in files_missing and
+	 * its answer the way back of that run, not «as it was before the run».
+	 * Sonst: the answer says as before the run while the font loads into
+	 * nothing on the site, and no sentence names where its file is.
+	 */
+	public function testTheWayBackOfAFontWhoseFilesAreNotThereNamesThemAndTheWayBackOfTheRunOfTheCode(): void {
+		$table                           = AB_MCP_Sync_Writers::all();
+		$table['post']['wp_font_family'] = SyncWayBackWithoutWriterTestFontWriter::class;
+		( new ReflectionProperty( AB_MCP_Sync_Writers::class, 'writers' ) )->setValue( null, $table );
+		self::pair();
+		$made = self::both( array( array( 'op' => 'insert_post', 'args' => self::post( 'wp_font_family', 'inter', '{"fontFamily":"Inter, sans-serif","name":"Inter","slug":"inter"}' ), 'as' => 'font' ) ) );
+		self::paired( self::staged() );
+		self::b( array( array( 'op' => 'delete_post', 'post' => (int) $made['b']['font'] ) ) );
+		$report = self::report( self::staged() );
+		$entry  = array_values( array_filter( $report['all'], static fn( array $one ): bool => 'wp_font_family' === $one['subtype'] ) );
+		self::assertSame( 'remove', $entry[0]['action'] ?? null, json_encode( $entry ) );
+		$push = self::forward(
+			array(
+				'action'    => 'plan',
+				'report_id' => $report['report_id'],
+				'select'    => array( (int) $entry[0]['n'] ),
+			)
+		);
+		self::assertSame( 'closed_done', AB_MCP_Sync_Run::get( $push )['state'] );
+		SyncWayBackWithoutWriterTestFontWriter::$missing = array( 'fonts/inter-normal-400.woff2' );
+		try {
+			$back = self::back( $push );
+		} finally {
+			SyncWayBackWithoutWriterTestFontWriter::$missing = array();
+		}
+		$step = self::steps_of( $back, 'revert' )[0] ?? array();
+		self::assertSame( 'done', $step['state'] ?? null, 'Laid in again: ' . json_encode( $step ) );
+		self::assertSame( array( 'fonts/inter-normal-400.woff2' ), $step['result']['files_missing'] ?? null, 'The files not at their place are named.' );
+		$says = (string) ( $step['result']['message'] ?? '' );
+		self::assertStringContainsString( 'its way back lays them back: wp_site_revert action=plan with the run_id of that run', $says, 'With the way back of the run of the code.' );
+		self::assertStringNotContainsString( 'as it was before the run', $says );
 	}
 
 	/**
