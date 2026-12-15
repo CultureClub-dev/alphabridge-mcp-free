@@ -192,6 +192,14 @@ class AB_MCP_Staging_Gate {
 	const CARRY_OVER = array( 'wp_site_push', 'wp_site_sync', 'wp_site_export', 'wp_site_export_chunk', 'wp_site_import_chunk', 'wp_site_pairs' );
 
 	/**
+	 * The account the switch of the person is open for (as_person()), 0
+	 * while it is closed.
+	 *
+	 * @var int
+	 */
+	private static $person = 0;
+
+	/**
 	 * The tools the gate never holds: the three groups, and what the filter
 	 * FILTER adds. The filter can add names; it cannot take WAYS_BACK away.
 	 *
@@ -435,9 +443,11 @@ class AB_MCP_Staging_Gate {
 
 	/**
 	 * The connection of the current call: the token entry's hash, or the
-	 * account of a call without a token (the abilities adapter).
+	 * account of a call without a token (the abilities adapter); person
+	 * for that account while the switch of the person is open for it
+	 * (as_person()).
 	 *
-	 * @return array{kind:string,id:string} kind 'token' or 'user'.
+	 * @return array{kind:string,id:string} kind 'token', 'user' or 'person'.
 	 */
 	public static function connection() {
 		$hash = AB_MCP_Auth::current_token_hash();
@@ -447,10 +457,42 @@ class AB_MCP_Staging_Gate {
 				'id'   => $hash,
 			);
 		}
+		$id = (int) get_current_user_id();
 		return array(
-			'kind' => 'user',
-			'id'   => (string) (int) get_current_user_id(),
+			'kind' => $id > 0 && self::$person === $id ? 'person' : 'user',
+			'id'   => (string) $id,
 		);
+	}
+
+	/**
+	 * Run a function with the switch of the person open (the partial
+	 * takeover, T1 of plan-t1t2.md): while it runs, a call of this account
+	 * without a token is the connection person (connection()), not user, so
+	 * that the report, the packages and the run of the entrance in wp-admin
+	 * are bound to it (the three bindings hash connection()), and the same
+	 * account over the tool or the WordPress adapter (user) reads and runs
+	 * none of them, nor the entrance theirs. It opens only for a call without
+	 * a token of an account with manage_options; it is closed again in any
+	 * case (finally), and a switch opened inside it leaves it as it was. Its
+	 * callers are the entrance of the person (AB_MCP_Transfer) and the
+	 * helpers of the tests; the gate runs through the tool alone, never in
+	 * it.
+	 *
+	 * @param callable $run The function.
+	 * @return mixed|WP_Error What it returns; WP_Error where the switch does not open.
+	 */
+	public static function as_person( callable $run ) {
+		$id = (int) get_current_user_id();
+		if ( '' !== AB_MCP_Auth::current_token_hash() || $id < 1 || ! current_user_can( 'manage_options' ) ) {
+			return new WP_Error( 'ab_mcp_staging_person', __( 'Nothing was changed: the forms of the takeover work only from their buttons on the page AlphaBridge → Staging. Open that page and click it there.', 'alphabridge-mcp' ) );
+		}
+		$before       = self::$person;
+		self::$person = $id;
+		try {
+			return $run();
+		} finally {
+			self::$person = $before;
+		}
 	}
 
 	/**

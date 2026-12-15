@@ -11,6 +11,9 @@
  * cases of the kind attachment (the replacer of media files and its seam,
  * SyncMediaReplaceTest and SyncMediaReplaceSeamTest) uses the same ones;
  * logo() and bytes_b() came with the replacer from Pro (U1 of branch 9).
+ * args(), herbstfest() and piece() came unchanged from
+ * SyncSinglePieceTest (T2 of the partial takeover), for the entrance of the
+ * person too (SyncPieceEntranceTest, T1).
  *
  * The class that uses the trait extends PHPUnit\Framework\TestCase (the
  * helpers call self::assert...() and self::fail()) and runs in the
@@ -33,11 +36,13 @@ use AB_MCP_Sync_Engine;
 use AB_MCP_Sync_Exclusions;
 use AB_MCP_Sync_Guard;
 use AB_MCP_Sync_Import;
+use AB_MCP_Sync_Push;
 use AB_MCP_Sync_Report;
 use AB_MCP_Sync_Resources;
 use AB_MCP_Sync_Schema;
 use AB_MCP_Tool_Registry;
 use AB_MCP_Tools_Staging;
+use ReflectionMethod;
 use RuntimeException;
 
 require_once AB_MCP_DIR . 'includes/sync/class-sync-import.php';
@@ -485,6 +490,62 @@ trait SyncMediaHelpers {
 		$run = self::gated( 'wp_site_push', $args + array( 'confirm_token' => $preview['confirm_token'] ) );
 		self::assertIsArray( $run, is_wp_error( $run ) ? $run->get_error_message() : '' );
 		self::assertSame( 'open', $run['state'] );
+		return $run;
+	}
+
+	/** The arguments of a post or page, the same on both sites but for $over. */
+	private static function args( string $type, string $name, string $content, array $over = array() ): array {
+		return array_merge(
+			array(
+				'post_type'     => $type,
+				'post_status'   => 'publish',
+				'post_title'    => ucfirst( $name ),
+				'post_name'     => $name,
+				'post_content'  => $content,
+				'post_author'   => 1,
+				'post_date'     => self::DATE,
+				'post_date_gmt' => self::DATE,
+			),
+			$over
+		);
+	}
+
+	/** The post of T2-1 on B: a new image in its contents and as featured image, under it; a new category. Their ids. */
+	private static function herbstfest(): array {
+		$image = self::upload_b( 'herbst.jpg', 'image/jpeg', self::jpeg( 1200, 800, array( 200, 120, 40 ) ), array( 'post_title' => 'Herbst' ), 'Laub im Herbst' );
+		$term  = (int) self::b( array( array( 'op' => 'insert_term', 'name' => 'Neuigkeiten', 'taxonomy' => 'category', 'as' => 't' ) ) )['t'];
+		$url   = AB_MCP_IT_Sites::url( 'b' ) . '/' . self::UPLOADS . '/2026/10/';
+		$post  = self::on_b(
+			self::args(
+				'post',
+				'herbstfest',
+				'<!-- wp:paragraph --><p>Das Fest.</p><!-- /wp:paragraph -->' . "\n\n" . '<!-- wp:image {"id":' . $image . ',"sizeSlug":"large"} -->' . "\n" . '<figure class="wp-block-image size-large"><img src="' . $url . 'herbst-1024x683.jpg" alt="Laub im Herbst" class="wp-image-' . $image . '"/></figure>' . "\n" . '<!-- /wp:image -->',
+				array( 'meta_input' => array( '_thumbnail_id' => $image ) )
+			)
+		);
+		self::b(
+			array(
+				array( 'op' => 'set_terms', 'post' => $post, 'terms' => array( $term ), 'taxonomy' => 'category' ),
+				array( 'op' => 'update_post', 'args' => array( 'ID' => $image, 'post_parent' => $post ) ),
+			)
+		);
+		return array(
+			'image' => $image,
+			'term'  => $term,
+			'post'  => $post,
+		);
+	}
+
+	/** The run of the piece post:$name (as ran()) planned in the mode and begun, no step run: the run. */
+	private static function piece( string $name, array $with = array(), bool $media = true ): array {
+		$planned = self::planned( array_merge( array( 'post:' . $name ), $with ) );
+		if ( ! $media ) {
+			$planned['args']['packages'] = array_slice( $planned['args']['packages'], 0, 1 );
+		}
+		$plan = AB_MCP_Sync_Push::plan( $planned['args'], (int) self::entry( $planned['report']['all'], 'post:' . $name )['n'] );
+		self::assertIsArray( $plan, is_wp_error( $plan ) ? $plan->get_error_message() . ' ' . json_encode( $plan->get_error_data() ) : '' );
+		$run = ( new ReflectionMethod( AB_MCP_Sync_Push::class, 'begin' ) )->invoke( null, $plan );
+		self::assertIsArray( $run, is_wp_error( $run ) ? $run->get_error_message() : '' );
 		return $run;
 	}
 
