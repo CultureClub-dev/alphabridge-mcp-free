@@ -179,6 +179,14 @@ e('l13-choose-no-other-conflict', 'unit_choice(): no choice while another part o
   CHOICE, "\t\treturn true;", 'env', PARTS)
 e('l13-choose-swapped-only', 'unit_choice(): only a plugin or theme; the files of the site in conflict stay locked (limit 13)', DE,
   "\t\tif ( ! in_array( $kind, self::SWAPPED, true ) || ! is_array( $states ) || 'conflict' !== ( $states['files'] ?? null ) ) {", "\t\tif ( ! is_array( $states ) || 'conflict' !== ( $states['files'] ?? null ) ) {", 'env', FILES1)
+# staging_wins only with the entrance of the code (Z8b limit 13, free-sw-eingang)
+NOENTRANCE = 'testWithoutTheEntranceOfTheCodeAUnitChangedOnBothSidesIsLockedWithTheWayByHand'
+e('l13-choose-only-with-entrance', 'unit_way(): the choice only where the entrance of the planning of the code is here, else locked as before limit 13 (code:live_changed)', DE,
+  "\t\tif ( $choice && AB_MCP_Sync_Push::chooses_code() ) {", "\t\tif ( $choice ) {", 'env', NOENTRANCE)
+e('l13-entrance-asked', 'chooses_code(): an entrance of the planning of the code that is here lets the report offer the choice (limit 13)', PU,
+  "\t\treturn null !== self::$code;", "\t\treturn false;", 'env', PARTS)
+e('l13-entrance-pro-sentence', 'unit_way(): without the entrance, the lock of a plugin or theme that is a choice in Pro says so (CHOICE_IN_PRO, limit 13)', DE,
+  "\t\t\t\t$live['reason'] .= ' ' . self::CHOICE_IN_PRO;", "\t\t\t\t$live['reason'] .= '';", 'env', NOENTRANCE)
 CHOSEN = 'testAPluginInConflictChosenWithStagingWinsIsPlannedWithTheHashOfItsFilesHere'
 e('l13-plan-holds-hash', 'code_of(): the plan of the code holds the hash of the files here of a unit chosen with staging_wins (limit 13)', PU,
   "\t\treturn is_array( $code ) && array() !== $with['chosen'] ? $code + array( 'code_chosen' => $with['chosen'] ) : $code;", "\t\treturn $code;", 'nocode', CHOSEN)

@@ -205,6 +205,14 @@ final class AB_MCP_Sync_Decision {
 	 */
 	const FONT_GONE = 'A font removed on staging is taken out here only where a person chooses its entries by their numbers in select, never with all=true: its family and faces in a run of the contents, their rows and meta into the backup of the step, then its font file in a run of the code, never while a font face of this site still names it; the way back of each run puts them back.';
 
+	/**
+	 * Said after the lock code:live_changed of a plugin or theme whose files
+	 * alone changed on both sides where no entrance of the planning of the
+	 * code is here (unit_way(), AB_MCP_Sync_Push::chooses_code()): what
+	 * AlphaBridge Pro does with it (Z8b limit 13), a hint, no lock of its own.
+	 */
+	const CHOICE_IN_PRO = 'Where AlphaBridge Pro plans the run of the code (active with its licence), the report offers a choice for such a plugin or theme instead: staging_wins takes the version of the staging site over in a run of the code, bound to its files here as they are when that run is planned.';
+
 	/** The types of posts of a font of the font library (Z8b branch 8, E14): removed on staging, offered for removal by number (Z8b limit 10). */
 	const FONT_POSTS = array( 'wp_font_family', 'wp_font_face' );
 
@@ -1581,7 +1589,10 @@ final class AB_MCP_Sync_Decision {
 	/**
 	 * What a takeover does with a unit both sides have (unit_item(), its
 	 * last part): a choice of a person for a plugin or theme whose files
-	 * changed on both sides (unit_choice(), Z8b limit 13); locked where the
+	 * changed on both sides (unit_choice(), Z8b limit 13) where the entrance
+	 * of the planning of the code is here (AB_MCP_Sync_Push::chooses_code()),
+	 * without it locked as before (code:live_changed, with the way by hand
+	 * and CHOICE_IN_PRO); locked where the
 	 * files of any other unit changed on both sides, or another part of it is
 	 * in conflict as well (code:live_changed, no choice «staging wins»; E1);
 	 * taken over where the
@@ -1605,16 +1616,30 @@ final class AB_MCP_Sync_Decision {
 	 * @return array The entry with its action, and its locks.
 	 */
 	private static function unit_way( array $entry, $kind, $states, $lock, $guard = null ) {
-		$locks = array();
-		$files = is_array( $states ) && isset( $states['files'] ) ? $states['files'] : null;
-		if ( self::unit_choice( $kind, $states ) ) {
+		$locks  = array();
+		$files  = is_array( $states ) && isset( $states['files'] ) ? $states['files'] : null;
+		$choice = self::unit_choice( $kind, $states );
+		if ( $choice ) {
+			// A report loads Push (and with it the engine, whose action
+			// ab_mcp_sync_writers another plugin may put its entrances at)
+			// only here, where it asks for the entrance.
+			require_once __DIR__ . '/class-sync-push.php';
+		}
+		if ( $choice && AB_MCP_Sync_Push::chooses_code() ) {
 			// Z8b limit 13: a person chooses; staging_wins goes into a run of
 			// the code, bound to the files here as they are when it is planned.
 			$entry['action'] = 'choose';
 			return array( $entry, $locks );
 		}
 		if ( 'conflict' === $files ) {
-			$locks[] = self::code_lock( 'code:live_changed' );
+			// Without the entrance of the planning of the code no run takes
+			// the choice: locked as before limit 13, with its way by hand,
+			// and the sentence on what AlphaBridge Pro does here.
+			$live = self::code_lock( 'code:live_changed' );
+			if ( $choice ) {
+				$live['reason'] .= ' ' . self::CHOICE_IN_PRO;
+			}
+			$locks[] = $live;
 		}
 		$swapped = in_array( $kind, self::SWAPPED, true ) || in_array( $kind, self::FILES, true );
 		$takes   = $swapped && 'changed_on_staging' === $files && 'changed_on_staging' === $entry['result'];

@@ -58,6 +58,9 @@ final class SyncEnvTest extends TestCase {
 
 	protected function tearDown(): void {
 		\AB_MCP_Test_Seam::restore_all();
+		if ( class_exists( 'AB_MCP_Sync_Push', false ) ) {
+			\AB_MCP_Sync_Push::admit_code( null );
+		}
 		AB_MCP_Sync_Env::$clock = null;
 		unset( $GLOBALS['ab_test_filters']['ab_mcp_redact_keys'] );
 		if ( '' !== $this->dir && is_dir( $this->dir ) ) {
@@ -1492,12 +1495,15 @@ final class SyncEnvTest extends TestCase {
 	/**
 	 * Prüft (umgestellt, Z8b limit 13): with a pair and a base of its files,
 	 * a plugin or theme whose files changed on both sides is a choice of a
-	 * person (choose, its choices, no lock); with its main files that run in
+	 * person (choose, its choices, no lock) where the entrance of the
+	 * planning of the code is here; with its main files that run in
 	 * conflict as well, locked with code:live_changed as before; without a
 	 * pair, no choice.
 	 * Sonst: a plugin that writes into its own folder is updated by hand only.
 	 */
 	public function testThePartsOfAUnitWithAPairAreJudgedEachAgainstItsOwnBase(): void {
+		require_once dirname( __DIR__ ) . '/includes/sync/class-sync-push.php';
+		\AB_MCP_Sync_Push::admit_code( SyncEnvTrialPlan::class );
 		$base  = str_repeat( 'a', 64 );
 		$act   = \AB_MCP_Sync_Decision::part_hash( 'plugin', 'activation', self::plugin( '2.0', true ) );
 		$pair  = array(
@@ -1583,6 +1589,53 @@ final class SyncEnvTest extends TestCase {
 		self::assertSame( 'not_compared', $e['result'] );
 		self::assertStringContainsString( 'wp_site_pairs', $e['why'] );
 		self::assertSame( 'equal', $unclear['result'] );
+	}
+
+	/**
+	 * Prüft (Z8b limit 13, staging_wins only with the entrance of the code):
+	 * without the entrance of the planning of the code (Free alone, or a Pro
+	 * that puts none), a plugin or theme whose files alone changed on both
+	 * sides since the base of its pair is offered no choice: it is locked as
+	 * before limit 13 (code:live_changed with the way «update it by hand in
+	 * wp-admin», and the lock of its kind), and the reason says what
+	 * AlphaBridge Pro does with it.
+	 * Sonst: the report offers staging_wins, which wp_site_push locks with a
+	 * way (select) that leads into the same lock again.
+	 */
+	public function testWithoutTheEntranceOfTheCodeAUnitChangedOnBothSidesIsLockedWithTheWayByHand(): void {
+		require_once dirname( __DIR__ ) . '/includes/sync/class-sync-push.php';
+		\AB_MCP_Sync_Push::admit_code( null );
+		$base = str_repeat( 'a', 64 );
+		$act  = \AB_MCP_Sync_Decision::part_hash( 'plugin', 'activation', self::plugin( '2.0', true ) );
+		$pair = array(
+			'id'           => 7,
+			'kind'         => 'plugin',
+			'staging_ref'  => 'shop',
+			'live_ref'     => 'shop',
+			'state'        => 'active',
+			'canon'        => \AB_MCP_Sync_Canon::VERSION,
+			'base_live'    => $base,
+			'base_staging' => $base,
+			'base_extra'   => array( 'parts' => array( 'activation' => array( 'live' => $act, 'staging' => $act ) ) ),
+		);
+		$theme = array( 'id' => 9, 'kind' => 'theme', 'staging_ref' => 't', 'live_ref' => 't', 'base_extra' => null ) + $pair;
+		$cases = array(
+			'plugin' => array( array( self::plugin( '2.1', true, 'b' ), self::plugin( '2.0', true, 'c' ) ), $pair, 'env:plugin' ),
+			'theme'  => array( array( self::unit( 'theme', 't', array( 'hash' => str_repeat( 'b', 64 ) ) ), self::unit( 'theme', 't', array( 'hash' => str_repeat( 'c', 64 ) ) ) ), $theme, 'env:theme' ),
+		);
+		foreach ( $cases as $kind => list( $sides, $its, $lock ) ) {
+			$e = AB_MCP_Sync_Env::compare( array( $sides[0], self::whole() ), array( $sides[1], self::whole() ), array( $its ) )['entries'][0];
+			self::assertSame( array( 'conflict', 'locked', array( 'code:live_changed', $lock ) ), array( $e['result'], $e['action'], array_column( $e['locks'] ?? array(), 'key' ) ), "$kind: locked as before limit 13." );
+			self::assertArrayNotHasKey( 'choices', $e, "$kind: no choice without the entrance of the code." );
+			self::assertSame( AB_MCP_Sync_Env::CODE_LOCKS['code:live_changed']['reason'] . ' ' . \AB_MCP_Sync_Decision::CHOICE_IN_PRO, $e['locks'][0]['reason'], "$kind: the reason as before, and the sentence on AlphaBridge Pro." );
+			self::assertStringContainsString( 'update it by hand in wp-admin', $e['locks'][0]['reason'], "$kind: the way by hand (F46)." );
+		}
+		// With its main files that run in conflict as well: no choice in Pro
+		// either, so the lock as before without the sentence on Pro.
+		$conflict                                     = $pair;
+		$conflict['base_extra']['parts']['activation'] = array( 'live' => str_repeat( 'e', 64 ), 'staging' => str_repeat( 'f', 64 ) );
+		$e = AB_MCP_Sync_Env::compare( array( self::plugin( '2.1', true, 'b' ), self::whole() ), array( self::plugin( '2.0', false, 'c' ), self::whole() ), array( $conflict ) )['entries'][0];
+		self::assertSame( AB_MCP_Sync_Env::CODE_LOCKS['code:live_changed']['reason'], $e['locks'][0]['reason'] );
 	}
 
 	public function testAUnitUnchangedOnBothSidesSinceBasesThatDifferIsNeverEqual(): void {
@@ -2156,6 +2209,11 @@ final class SyncEnvTest extends TestCase {
 	 * (a unit on one side, without a pair), «only here» is red.
 	 */
 	public function testAFileOfTheSiteIsOfferedChangedMadeOrLockedAndOneOnlyHereIsKept(): void {
+		// With the entrance of the code here, so that the choice of limit 13
+		// is open at all: a file of the site in conflict stays locked all the
+		// same (only a plugin or theme is offered a choice).
+		require_once dirname( __DIR__ ) . '/includes/sync/class-sync-push.php';
+		\AB_MCP_Sync_Push::admit_code( SyncEnvTrialPlan::class );
 		$id = 20;
 		foreach ( self::SITE_FILES as $kind => $ref ) {
 			$pair = array( self::site_file_pair( $kind, $ref, ++$id ) );
@@ -2808,5 +2866,30 @@ final class SyncEnvTest extends TestCase {
 		$acc  = self::acc();
 		self::assertSame( 'done', AB_MCP_Sync_Env::walk( $this->dir, null, $acc, PHP_INT_MAX, $skip, null, true ) );
 		self::assertSame( array( 2, 5 ), array( $acc['files'], $acc['bytes'] ), 'The root counts both caches (rot: none).' );
+	}
+}
+
+/**
+ * An entrance of the planning of the code for the report alone
+ * (AB_MCP_Sync_Push::admit_code() takes it whole): the report asks only
+ * whether one is here (AB_MCP_Sync_Push::chooses_code()), none of its
+ * methods is called.
+ */
+final class SyncEnvTrialPlan {
+
+	public static function of() {
+		return null;
+	}
+
+	public static function step() {
+		return null;
+	}
+
+	public static function shown() {
+		return array();
+	}
+
+	public static function bind() {
+		return null;
 	}
 }
