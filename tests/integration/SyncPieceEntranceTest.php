@@ -349,8 +349,10 @@ final class SyncPieceEntranceTest extends TestCase {
 	 * page and the click (c) the image gets a pair here, (b) the person
 	 * fetches the report anew, (d) the pair of the category is set anew to
 	 * another category here, (a) the post here changes: each click begins
-	 * no run and writes nothing. The click on the form of (c) once the pair
-	 * of the image is gone again begins the run of the person.
+	 * no run and writes nothing; with the pair of (c) the page loaded again
+	 * shows no form either, only the refusal naming the piece and the way.
+	 * The click on the form of (c) once the pair of the image is gone again
+	 * begins the run of the person.
 	 * Sonst: the click writes over a change the person did not see, or
 	 * writes a reference the page did not show.
 	 */
@@ -397,9 +399,17 @@ final class SyncPieceEntranceTest extends TestCase {
 			)
 		);
 		self::assertIsArray( $pair, is_wp_error( $pair ) ? $pair->get_error_message() : '' );
+		// The page loaded again shows no form for it, and the click on the
+		// form it showed before begins nothing: the same refusal, naming the
+		// piece and the way (Codex T1-P1, MITTEL).
+		$page    = AB_MCP_Staging_Gate::as_person( static fn() => AB_MCP_Sync_Push::plan_for_person( array( 'report_id' => (string) $made['report']['report_id'], 'entry' => $made['n'] ) ) );
 		$refused = AB_MCP_Transfer::take_over( (string) $made['report']['report_id'], $made['n'], $state, true );
-		self::assertSame( 'ab_mcp_sync_push_shown', is_wp_error( $refused ) ? $refused->get_error_code() : json_encode( $refused ) );
-		self::assertStringContainsString( 'Nothing was written. Load the page AlphaBridge → Staging again', $refused->get_error_message() );
+		foreach ( array( 'page' => $page, 'click' => $refused ) as $where => $said ) {
+			self::assertSame( 'ab_mcp_sync_push_pair', is_wp_error( $said ) ? $said->get_error_code() : json_encode( $said ), $where );
+			self::assertStringContainsString( sprintf( 'The takeover of entry %d does not begin: the attachment %d of the staging site', $made['n'], $image ), $said->get_error_message(), $where );
+			self::assertStringContainsString( sprintf( '(pair %d)', (int) $pair['id'] ), $said->get_error_message(), $where );
+			self::assertStringContainsString( 'Nothing was written. Make a new report (wp_site_diff)', $said->get_error_message(), $where );
+		}
 		$nothing( '(c)' );
 		// Its pair gone again: the same form begins the run of the person.
 		self::assertTrue( AB_MCP_Sync_Pairs::discard( (int) $pair['id'], AB_MCP_Sync_Pairs::snapshot_hash( AB_MCP_Sync_Pairs::snapshot( (int) $pair['id'] ) ) ) );

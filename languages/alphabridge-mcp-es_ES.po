@@ -11441,3 +11441,7 @@ msgstr "Esta cuenta no puede eliminarlo (delete_post), así que no se pone en la
 #, php-format
 msgid "The takeover of entry %d does not begin: the report, the entry or an object of this site changed since the page was loaded, so what it showed is not the plan as it is now. Nothing was written. Load the page AlphaBridge → Staging again and look at the entry once more."
 msgstr "El traspaso del elemento %d no empieza: el informe, el elemento o un objeto de este sitio ha cambiado desde que se cargó la página, así que lo que mostraba no es el plan tal como está ahora. No se ha escrito nada. Vuelve a cargar la página AlphaBridge → Staging y mira el elemento otra vez."
+
+#, php-format
+msgid "The takeover of entry %1$d does not begin: the %2$s %3$s of the staging site, which it creates here, has a pair here since the report (pair %4$d), so it is not created anew. Nothing was written. Make a new report (wp_site_diff), which compares it with its pair, and look at the entry once more."
+msgstr "El traspaso del elemento %1$d no empieza: el objeto %2$s %3$s del sitio de staging, que crea aquí, tiene un par aquí desde el informe (par %4$d), así que no se vuelve a crear. No se ha escrito nada. Haz un nuevo informe (wp_site_diff), que lo compara con su par, y mira el elemento otra vez."

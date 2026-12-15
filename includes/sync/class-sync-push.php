@@ -2122,7 +2122,11 @@ final class AB_MCP_Sync_Push {
 			// a plugin or theme as the piece).
 			return new WP_Error( 'ab_mcp_sync_push_nothing', __( 'Nothing of the selection is written in this version: no entry a takeover writes was chosen. Choose entries the report marks take_over or create of a kind this site writes; the preview names every other entry as locked, with its reason.', 'alphabridge-mcp' ) );
 		}
-		$plan['form'] = self::form_state( $plan );
+		$form = self::form_state( $plan, $n );
+		if ( is_wp_error( $form ) ) {
+			return $form;
+		}
+		$plan['form'] = $form;
 		return $plan;
 	}
 
@@ -2160,31 +2164,32 @@ final class AB_MCP_Sync_Push {
 	 * The state of the form of one piece the page shows: what the token of
 	 * the tool binds of the plan (fingerprint(): the report, the selection
 	 * with the entry, the print of the pair of sites, the bound targets,
-	 * replaces, retires) and, for each step that creates an object, the
-	 * pair its object of the staging site has here (none, as the page
-	 * showed it: plan() asks no pair for create, the check before the first
-	 * write does, AB_MCP_Sync_Engine).
+	 * replaces, retires). Only where no step that creates an object has a
+	 * pair here for its object of the staging site: plan() asks no pair for
+	 * create, the check before the first write does (AB_MCP_Sync_Engine),
+	 * so such a run would begin only to fail there; the page shows the
+	 * refusal instead, and the click computes it again (begin_for_person()).
+	 * A pair that cannot be read is no «none» either.
 	 *
 	 * @param array $plan plan().
-	 * @return string
+	 * @param int   $n    The entry of the piece.
+	 * @return string|WP_Error
 	 */
-	private static function form_state( array $plan ) {
-		$made = array();
+	private static function form_state( array $plan, $n ) {
 		foreach ( $plan['objects'] as $item ) {
-			if ( 'create' === ( $item['op'] ?? null ) ) {
-				$pair                       = AB_MCP_Sync_Pairs::find_staging( (string) $plan['source_id'], (string) $item['kind'], (string) $item['staging_ref'] );
-				$made[ (int) $item['seq'] ] = is_array( $pair ) ? (int) $pair['id'] : 0;
+			if ( 'create' !== ( $item['op'] ?? null ) ) {
+				continue;
+			}
+			$pair = AB_MCP_Sync_Pairs::find_staging( (string) $plan['source_id'], (string) $item['kind'], (string) $item['staging_ref'] );
+			if ( is_wp_error( $pair ) ) {
+				return $pair;
+			}
+			if ( null !== $pair ) {
+				/* translators: 1: entry number of the report, 2: kind of the object, as the tools name it (post, term, …), 3: its reference on the staging site, 4: number of the pair. */
+				return new WP_Error( 'ab_mcp_sync_push_pair', sprintf( __( 'The takeover of entry %1$d does not begin: the %2$s %3$s of the staging site, which it creates here, has a pair here since the report (pair %4$d), so it is not created anew. Nothing was written. Make a new report (wp_site_diff), which compares it with its pair, and look at the entry once more.', 'alphabridge-mcp' ), (int) $n, $item['kind'], $item['staging_ref'], (int) ( $pair['id'] ?? 0 ) ) );
 			}
 		}
-		return hash(
-			'sha256',
-			AB_MCP_Sync_Canon::encode(
-				array(
-					'made' => $made,
-					'plan' => self::fingerprint( $plan ),
-				)
-			)
-		);
+		return self::fingerprint( $plan );
 	}
 
 	/**
