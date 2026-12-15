@@ -1227,12 +1227,7 @@ final class AB_MCP_Sync_Decision {
 			'sides'   => $item['sides'],
 			'staging' => self::show( $item, 's' ),
 			'live'    => self::show( $item, 'l' ),
-			'pair'    => null === $item['pair'] ? null : array(
-				'id'       => (int) $item['pair']['id'],
-				'state'    => $item['pair']['state'],
-				'override' => $item['pair']['override'],
-				'last_run' => $item['pair']['last_run'],
-			),
+			'pair'    => self::pair_shown( $item['pair'] ),
 			// The words of its result, or its own (a font removed on staging, table_result()).
 			'words'   => $item['words'] ?? self::WORDS[ $item['result'] ],
 		);
@@ -1269,6 +1264,33 @@ final class AB_MCP_Sync_Decision {
 		}
 		$one         = null !== $item['s'] ? $item['s'] : $item['l'];
 		$out['sort'] = AB_MCP_Sync_Canon::encode( array( is_array( $one ) && isset( $one['identity'] ) ? $one['identity'] : array(), is_array( $one ) ? ( $one['ref'] ?? ( $one['ref_sha256'] ?? '' ) ) : '', null === $item['pair'] ? 0 : (int) $item['pair']['id'] ) );
+		return $out;
+	}
+
+	/**
+	 * The pair of an entry as shown: its number, state, override and last
+	 * run; an active one with what the step of a piece that wrote it last
+	 * left out (base_extra left_out, T2-P3), as the pair holds it: places,
+	 * targets, cases and what this site keeps there, by numbers. The pair
+	 * of an entry without a list as before.
+	 *
+	 * @param array|null $pair The pair of the item.
+	 * @return array|null
+	 */
+	private static function pair_shown( $pair ) {
+		if ( null === $pair ) {
+			return null;
+		}
+		$out  = array(
+			'id'       => (int) $pair['id'],
+			'state'    => $pair['state'],
+			'override' => $pair['override'],
+			'last_run' => $pair['last_run'],
+		);
+		$list = $pair['base_extra']['left_out'] ?? null;
+		if ( 'active' === $pair['state'] && is_array( $list ) && array() !== $list ) {
+			$out['left_out'] = $list;
+		}
 		return $out;
 	}
 
