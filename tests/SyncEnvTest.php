@@ -2209,6 +2209,11 @@ final class SyncEnvTest extends TestCase {
 	 * (a unit on one side, without a pair), «only here» is red.
 	 */
 	public function testAFileOfTheSiteIsOfferedChangedMadeOrLockedAndOneOnlyHereIsKept(): void {
+		// With the entrance of the code here, so that the choice of limit 13
+		// is open at all: a file of the site in conflict stays locked all the
+		// same (only a plugin or theme is offered a choice).
+		require_once dirname( __DIR__ ) . '/includes/sync/class-sync-push.php';
+		\AB_MCP_Sync_Push::admit_code( SyncEnvTrialPlan::class );
 		$id = 20;
 		foreach ( self::SITE_FILES as $kind => $ref ) {
 			$pair = array( self::site_file_pair( $kind, $ref, ++$id ) );
