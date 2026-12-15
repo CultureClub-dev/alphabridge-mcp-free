@@ -11363,3 +11363,30 @@ msgstr "Das Ziel %1$s, das dieses Stück an %2$s nennt, ist nicht mehr so gebund
 #, php-format
 msgid "The target %1$s this piece names at %2$s is gone on this site since the plan (the %3$s %4$s, pair %5$d). Make a new report (wp_site_diff) and plan the piece again."
 msgstr "Das Ziel %1$s, das dieses Stück an %2$s nennt, ist seit dem Plan auf dieser Website weg (das Objekt %3$s %4$s, Paar %5$d). Einen neuen Bericht erstellen (wp_site_diff) und das Stück neu planen."
+
+#, php-format
+msgid "The %1$s %2$s was made by the run and is laid into the trash of this site by the way back: it was as its step left it, what it held went into the backup of this step (backup) and read back first, and its pair is discarded, as before the run. Restore it from the trash in wp-admin where it should stay (WordPress brings it back as a draft)."
+msgstr "Das Objekt %1$s %2$s wurde vom Lauf angelegt und vom Rückweg in den Papierkorb dieser Website gelegt: Es war so, wie sein Schritt es hinterliess; was es enthielt, ging in die Sicherung dieses Schritts (backup) und wurde zuvor zurückgelesen, und sein Paar ist verworfen, wie vor dem Lauf. Es in wp-admin aus dem Papierkorb wiederherstellen, wo es bleiben soll (WordPress holt es als Entwurf zurück)."
+
+#, php-format
+msgid "The %1$s %2$s was made by the run and is laid into the trash of this site by the way back: it was as its step left it, and what it held went into the backup of this step (backup) and read back first. Restore it from the trash in wp-admin where it should stay (WordPress brings it back as a draft)."
+msgstr "Das Objekt %1$s %2$s wurde vom Lauf angelegt und vom Rückweg in den Papierkorb dieser Website gelegt: Es war so, wie sein Schritt es hinterliess, und was es enthielt, ging in die Sicherung dieses Schritts (backup) und wurde zuvor zurückgelesen. Es in wp-admin aus dem Papierkorb wiederherstellen, wo es bleiben soll (WordPress holt es als Entwurf zurück)."
+
+msgid "Its writer did not end as the way back asks: the object is neither in the trash with what it held kept first, nor left whole outside it."
+msgstr "Seine Art hat nicht so geendet, wie der Rückweg es verlangt: Das Objekt liegt weder im Papierkorb, nachdem zuerst gesichert wurde, was es enthielt, noch ist es ganz geblieben, wo es war."
+
+msgid "It does not read whole as a post or a page outside the trash, so it is not laid into the trash."
+msgstr "Es lässt sich nicht ganz als Beitrag oder Seite lesen, die nicht im Papierkorb liegt, darum wird es nicht in den Papierkorb gelegt."
+
+msgid "This site keeps no trash (EMPTY_TRASH_DAYS is 0), where WordPress would delete it for good, so it is not laid into the trash."
+msgstr "Diese Website führt keinen Papierkorb (EMPTY_TRASH_DAYS ist 0), womit WordPress es endgültig löschen würde, darum wird es nicht in den Papierkorb gelegt."
+
+msgid "WordPress did not lay it into the trash (another plugin may refuse it), and it is as it was."
+msgstr "WordPress hat es nicht in den Papierkorb gelegt (ein anderes Plugin kann das ablehnen), und es ist so, wie es war."
+
+msgid "WordPress did not lay it into the trash as asked, and it no longer reads as it was. Check it in wp-admin."
+msgstr "WordPress hat es nicht wie verlangt in den Papierkorb gelegt, und es liest sich nicht mehr so, wie es war. Es in wp-admin prüfen."
+
+#, php-format
+msgid "Taken back (run %d of the way back): the pair is as it was before the run, and the post or page the run made is in the trash of this site. Restore it from there in wp-admin where it should stay (WordPress brings it back as a draft)."
+msgstr "Zurückgenommen (Lauf %d des Rückwegs): Das Paar ist so, wie es vor dem Lauf war, und der Beitrag oder die Seite, die der Lauf angelegt hat, liegt im Papierkorb dieser Website. Von dort in wp-admin wiederherstellen, wo es bleiben soll (WordPress holt es als Entwurf zurück)."

@@ -11363,3 +11363,30 @@ msgstr "El destino %1$s que esta pieza nombra en %2$s ya no está vinculado como
 #, php-format
 msgid "The target %1$s this piece names at %2$s is gone on this site since the plan (the %3$s %4$s, pair %5$d). Make a new report (wp_site_diff) and plan the piece again."
 msgstr "El destino %1$s que esta pieza nombra en %2$s ha desaparecido de este sitio desde el plan (el objeto %3$s %4$s, par %5$d). Haz un nuevo informe (wp_site_diff) y planifica de nuevo la pieza."
+
+#, php-format
+msgid "The %1$s %2$s was made by the run and is laid into the trash of this site by the way back: it was as its step left it, what it held went into the backup of this step (backup) and read back first, and its pair is discarded, as before the run. Restore it from the trash in wp-admin where it should stay (WordPress brings it back as a draft)."
+msgstr "El objeto %1$s %2$s lo creó la ejecución y la vuelta atrás lo pone en la papelera de este sitio: seguía como lo dejó su paso, lo que contenía pasó a la copia de seguridad de este paso (backup) y se volvió a leer antes, y su par se descarta, como antes de la ejecución. Restaurarlo desde la papelera en wp-admin si debe quedarse (WordPress lo recupera como borrador)."
+
+#, php-format
+msgid "The %1$s %2$s was made by the run and is laid into the trash of this site by the way back: it was as its step left it, and what it held went into the backup of this step (backup) and read back first. Restore it from the trash in wp-admin where it should stay (WordPress brings it back as a draft)."
+msgstr "El objeto %1$s %2$s lo creó la ejecución y la vuelta atrás lo pone en la papelera de este sitio: seguía como lo dejó su paso, y lo que contenía pasó a la copia de seguridad de este paso (backup) y se volvió a leer antes. Restaurarlo desde la papelera en wp-admin si debe quedarse (WordPress lo recupera como borrador)."
+
+msgid "Its writer did not end as the way back asks: the object is neither in the trash with what it held kept first, nor left whole outside it."
+msgstr "Su tipo no terminó como exige la vuelta atrás: el objeto ni está en la papelera tras guardar antes lo que contenía, ni se ha quedado entero fuera de ella."
+
+msgid "It does not read whole as a post or a page outside the trash, so it is not laid into the trash."
+msgstr "No se lee entero como entrada o página fuera de la papelera, así que no se pone en la papelera."
+
+msgid "This site keeps no trash (EMPTY_TRASH_DAYS is 0), where WordPress would delete it for good, so it is not laid into the trash."
+msgstr "Este sitio no tiene papelera (EMPTY_TRASH_DAYS es 0), así que WordPress lo eliminaría para siempre: no se pone en la papelera."
+
+msgid "WordPress did not lay it into the trash (another plugin may refuse it), and it is as it was."
+msgstr "WordPress no lo puso en la papelera (otro plugin puede rechazarlo), y está como estaba."
+
+msgid "WordPress did not lay it into the trash as asked, and it no longer reads as it was. Check it in wp-admin."
+msgstr "WordPress no lo puso en la papelera como se pidió, y ya no se lee como estaba. Revisarlo en wp-admin."
+
+#, php-format
+msgid "Taken back (run %d of the way back): the pair is as it was before the run, and the post or page the run made is in the trash of this site. Restore it from there in wp-admin where it should stay (WordPress brings it back as a draft)."
+msgstr "Revertido (ejecución %d de la vuelta atrás): el par está como estaba antes de la ejecución, y la entrada o página que creó la ejecución está en la papelera de este sitio. Restaurarla desde allí en wp-admin si debe quedarse (WordPress la recupera como borrador)."

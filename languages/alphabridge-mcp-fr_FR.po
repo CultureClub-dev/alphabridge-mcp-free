@@ -11363,3 +11363,30 @@ msgstr "La cible %1$s que cet élément nomme à %2$s n’est plus liée comme l
 #, php-format
 msgid "The target %1$s this piece names at %2$s is gone on this site since the plan (the %3$s %4$s, pair %5$d). Make a new report (wp_site_diff) and plan the piece again."
 msgstr "La cible %1$s que cet élément nomme à %2$s a disparu de ce site depuis le plan (l’objet %3$s %4$s, paire %5$d). Faites un nouveau rapport (wp_site_diff) et planifiez à nouveau l’élément."
+
+#, php-format
+msgid "The %1$s %2$s was made by the run and is laid into the trash of this site by the way back: it was as its step left it, what it held went into the backup of this step (backup) and read back first, and its pair is discarded, as before the run. Restore it from the trash in wp-admin where it should stay (WordPress brings it back as a draft)."
+msgstr "L’objet %1$s %2$s a été créé par l’exécution et est mis dans la corbeille de ce site par le retour en arrière : il était tel que son étape l’a laissé, ce qu’il contenait est allé dans la sauvegarde de cette étape (backup) et a été relu auparavant, et sa paire est supprimée, comme avant l’exécution. Le restaurer depuis la corbeille dans wp-admin s’il doit rester (WordPress le rétablit comme brouillon)."
+
+#, php-format
+msgid "The %1$s %2$s was made by the run and is laid into the trash of this site by the way back: it was as its step left it, and what it held went into the backup of this step (backup) and read back first. Restore it from the trash in wp-admin where it should stay (WordPress brings it back as a draft)."
+msgstr "L’objet %1$s %2$s a été créé par l’exécution et est mis dans la corbeille de ce site par le retour en arrière : il était tel que son étape l’a laissé, et ce qu’il contenait est allé dans la sauvegarde de cette étape (backup) et a été relu auparavant. Le restaurer depuis la corbeille dans wp-admin s’il doit rester (WordPress le rétablit comme brouillon)."
+
+msgid "Its writer did not end as the way back asks: the object is neither in the trash with what it held kept first, nor left whole outside it."
+msgstr "Son type n’a pas terminé comme le retour en arrière l’exige : l’objet n’est ni dans la corbeille après la sauvegarde préalable de ce qu’il contenait, ni laissé entier hors de celle-ci."
+
+msgid "It does not read whole as a post or a page outside the trash, so it is not laid into the trash."
+msgstr "Il ne se lit pas entièrement comme un article ou une page hors de la corbeille, il n’est donc pas mis dans la corbeille."
+
+msgid "This site keeps no trash (EMPTY_TRASH_DAYS is 0), where WordPress would delete it for good, so it is not laid into the trash."
+msgstr "Ce site n’a pas de corbeille (EMPTY_TRASH_DAYS vaut 0), WordPress le supprimerait donc définitivement : il n’est pas mis dans la corbeille."
+
+msgid "WordPress did not lay it into the trash (another plugin may refuse it), and it is as it was."
+msgstr "WordPress ne l’a pas mis dans la corbeille (une autre extension peut le refuser), et il est tel qu’il était."
+
+msgid "WordPress did not lay it into the trash as asked, and it no longer reads as it was. Check it in wp-admin."
+msgstr "WordPress ne l’a pas mis dans la corbeille comme demandé, et il ne se lit plus tel qu’il était. Le vérifier dans wp-admin."
+
+#, php-format
+msgid "Taken back (run %d of the way back): the pair is as it was before the run, and the post or page the run made is in the trash of this site. Restore it from there in wp-admin where it should stay (WordPress brings it back as a draft)."
+msgstr "Annulée (exécution %d du retour en arrière) : la paire est telle qu’elle était avant l’exécution, et l’article ou la page créé par l’exécution est dans la corbeille de ce site. Le restaurer depuis là dans wp-admin s’il doit rester (WordPress le rétablit comme brouillon)."

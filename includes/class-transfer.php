@@ -1360,6 +1360,24 @@ final class AB_MCP_Transfer {
 	}
 
 	/**
+	 * Whether a step of a way back laid a new post or page into the trash
+	 * of this site (its result with trash; AB_MCP_Sync_Engine::revert_new(),
+	 * T2-P4), for the sentence of go_on(). A run that does not read is none.
+	 *
+	 * @param int $run_id The run of the way back.
+	 * @return bool
+	 */
+	private static function trashed( $run_id ) {
+		$steps = AB_MCP_Sync_Run::steps( (int) $run_id );
+		foreach ( is_array( $steps ) ? $steps : array() as $step ) {
+			if ( 'revert' === $step['op'] && 'done' === $step['state'] && is_array( $step['result'] ) && ! empty( $step['result']['trash'] ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * Go on with a way back this person began here (its run belongs to their
 	 * account over wp-admin): action=next of the tool until it is closed, at
 	 * most NEXT_CALLS calls. A way back that left steps out closes with
@@ -1393,8 +1411,11 @@ final class AB_MCP_Transfer {
 		}
 		$rests = isset( $answer['rests'] ) && is_array( $answer['rests'] ) ? count( $answer['rests'] ) : 0;
 		if ( 'closed_reverted' === $answer['state'] ) {
-			/* translators: %d: run number of the way back. */
-			return sprintf( __( 'Taken back (run %d of the way back): the pair is as it was before the run.', 'alphabridge-mcp' ), (int) $run_id );
+			return self::trashed( (int) $run_id )
+				/* translators: %d: run number of the way back. */
+				? sprintf( __( 'Taken back (run %d of the way back): the pair is as it was before the run, and the post or page the run made is in the trash of this site. Restore it from there in wp-admin where it should stay (WordPress brings it back as a draft).', 'alphabridge-mcp' ), (int) $run_id )
+				/* translators: %d: run number of the way back. */
+				: sprintf( __( 'Taken back (run %d of the way back): the pair is as it was before the run.', 'alphabridge-mcp' ), (int) $run_id );
 		}
 		$closed = AB_MCP_Sync_Run::get( (int) $run_id );
 		$open   = is_array( $closed ) ? trim( AB_MCP_Sync_Engine::closed_note( $closed, true ) . ' ' . AB_MCP_Sync_Engine::left_out_note( $closed ) ) : '';

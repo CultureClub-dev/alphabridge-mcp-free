@@ -94,9 +94,43 @@ require_once __DIR__ . '/class-sync-db-kinds.php';
 require_once __DIR__ . '/class-sync-identity.php';
 require_once __DIR__ . '/class-sync-credentials.php';
 require_once __DIR__ . '/class-sync-write.php';
+require_once __DIR__ . '/class-sync-single.php';
 require_once dirname( __DIR__ ) . '/tools/class-tools-content.php';
 require_once dirname( __DIR__ ) . '/builders/class-builders.php';
 require_once dirname( __DIR__ ) . '/class-redactor.php';
+
+/**
+ * The calls to WordPress of the way into the trash (T2-P4, decision 3C of
+ * Thomas, 13.12.2026; AB_MCP_Sync_Post_Writer::trashes() and trash_out()):
+ * whether this site keeps a trash, and wp_trash_post(). Only the tests put
+ * another object in their place (the seam): a site without a trash is a
+ * constant fixed for the whole process.
+ */
+final class AB_MCP_Sync_Post_Trash_Calls {
+
+	/**
+	 * Whether this site keeps a trash: EMPTY_TRASH_DAYS defined and true, as
+	 * wp_trash_post() asks it; without it wp_trash_post() deletes a post for
+	 * good (wp_delete_post( $post_id, true )).
+	 *
+	 * @return bool
+	 */
+	public function has_trash() {
+		return defined( 'EMPTY_TRASH_DAYS' ) && (bool) EMPTY_TRASH_DAYS;
+	}
+
+	/**
+	 * wp_trash_post(): the post into the trash of this site, with the hooks
+	 * of WordPress (pre_trash_post may refuse it). Its answer does not
+	 * count; the caller reads the status back.
+	 *
+	 * @param int $post_id Post.
+	 * @return mixed
+	 */
+	public function trash( $post_id ) {
+		return wp_trash_post( (int) $post_id );
+	}
+}
 
 /**
  * Class AB_MCP_Sync_Post_Writer: open for a subclass that writes the
@@ -111,6 +145,9 @@ class AB_MCP_Sync_Post_Writer {
 	 * the types of the class the core asks (static::TYPES).
 	 */
 	const TYPES = array( 'post', 'page' );
+
+	/** The calls of the way into the trash (the seam of T2-P4); only the tests put another object here. */
+	private static $naht_sync_post_trash = null;
 
 	/**
 	 * The taxonomies this class writes the terms of: those of posts
@@ -1879,6 +1916,93 @@ class AB_MCP_Sync_Post_Writer {
 	 */
 	public static function title_of( array $prepared ) {
 		return (string) $prepared['postarr']['post_title'];
+	}
+
+	/* ------------------------------------------- the trash (T2-P4, 3C) */
+
+	/**
+	 * The calls object of the way into the trash: the stand-in of a test,
+	 * else the real calls.
+	 *
+	 * @return AB_MCP_Sync_Post_Trash_Calls
+	 */
+	private static function trash_calls() {
+		return self::$naht_sync_post_trash ?? new AB_MCP_Sync_Post_Trash_Calls();
+	}
+
+	/**
+	 * Whether the way back lays a new object of a run into the trash of this
+	 * site instead of leaving it as a rest (decision 3C of Thomas, 13.12.2026;
+	 * AB_MCP_Sync_Revert::new_will()): only a post or a page (the types of
+	 * this class, self::TYPES, never those of a subclass), only for a run
+	 * forward of one piece (of_one_piece()), and only on a site that keeps
+	 * a trash.
+	 * Anything that does not read so answers false: a rest.
+	 *
+	 * @param array $run    The run that wrote the step, as read.
+	 * @param array $object The object of the journal of the step.
+	 * @return bool
+	 */
+	public static function trashes( array $run, array $object ) {
+		$type = isset( $object['identity']['post_type'] ) ? (string) $object['identity']['post_type'] : '';
+		return self::of_one_piece( $run ) && 'post' === ( $object['kind'] ?? '' ) && in_array( $type, self::TYPES, true ) && self::trash_calls()->has_trash();
+	}
+
+	/**
+	 * The one place of the condition «a run forward of one piece» of
+	 * trashes(): the mode in the selection of its plan
+	 * (AB_MCP_Sync_Single::MODE). A way back of a run of the AI leaves its
+	 * new objects as a rest here.
+	 *
+	 * @param array $run The run that wrote the step, as read.
+	 * @return bool
+	 */
+	private static function of_one_piece( array $run ) {
+		$selection = isset( $run['plan']['selection'] ) && is_array( $run['plan']['selection'] ) ? $run['plan']['selection'] : array();
+		return 'push' === ( $run['type'] ?? '' ) && array_key_exists( AB_MCP_Sync_Single::MODE, $selection );
+	}
+
+	/**
+	 * A new post or page of a run of one piece into the trash of this site
+	 * (T2-P4; AB_MCP_Sync_Engine::take_out() asks it under the lock of the
+	 * step, the post checked against the target of its step right before,
+	 * by the contract of take_out() there): what it holds (current(): its
+	 * row, its meta, its terms) kept first ($keep, read back), then, right
+	 * after this site is asked again whether it keeps a trash (without one
+	 * wp_trash_post() deletes for good: nothing is laid then),
+	 * wp_trash_post(); true only where the post then reads with the status
+	 * trash. Never wp_delete_post(). Not take_out(): a subclass (another
+	 * type of the kind post, in Pro) inherits nothing that takes out, and a
+	 * step remove of a post stays refused.
+	 *
+	 * @param int|string $live_id The post here.
+	 * @param array      $journal The journal of the step that made it.
+	 * @param array      $backup  Its backup.
+	 * @param callable   $keep    Writes what it is given into the backup of the step of the way back.
+	 * @return true|string|WP_Error True where it is in the trash; why nothing was laid there; a WP_Error where it did not end.
+	 */
+	public static function trash_out( $live_id, array $journal, array $backup, callable $keep ) {
+		unset( $journal, $backup );
+		$now = self::current( $live_id );
+		if ( ! is_array( $now ) || ! in_array( $now['row']['post_type'], self::TYPES, true ) || 'trash' === $now['row']['post_status'] ) {
+			return __( 'It does not read whole as a post or a page outside the trash, so it is not laid into the trash.', 'alphabridge-mcp' );
+		}
+		$kept = $keep( $now );
+		if ( is_wp_error( $kept ) ) {
+			return $kept->get_error_message();
+		}
+		$calls = self::trash_calls();
+		if ( ! $calls->has_trash() ) {
+			return __( 'This site keeps no trash (EMPTY_TRASH_DAYS is 0), where WordPress would delete it for good, so it is not laid into the trash.', 'alphabridge-mcp' );
+		}
+		$calls->trash( (int) $live_id );
+		$read = self::current( $live_id );
+		if ( is_array( $read ) && 'trash' === $read['row']['post_status'] ) {
+			return true;
+		}
+		return $read === $now
+			? __( 'WordPress did not lay it into the trash (another plugin may refuse it), and it is as it was.', 'alphabridge-mcp' )
+			: new WP_Error( 'ab_mcp_sync_trash_unclear', __( 'WordPress did not lay it into the trash as asked, and it no longer reads as it was. Check it in wp-admin.', 'alphabridge-mcp' ) );
 	}
 
 	/* ---------------------------------------------------------- reading */
