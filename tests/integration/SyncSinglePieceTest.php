@@ -20,6 +20,9 @@
  *   over keeps the categories this site gives it where the piece leaves one
  *   out (a new one, or one whose pair names a term gone here), with no
  *   default category, reads back as its target and has its backup.
+ * - T2-9 (P2b, K6): a target the piece names by a pair (its parent page, a
+ *   category) whose pair is set anew after the plan, before the check or
+ *   between the check and the step: nothing written, the message names it.
  * - T2-3: a piece that cannot go, the same verdict in report and plan, the
  *   message with the kind and identifier of the target and the way, nothing
  *   written: (a) its parent page is new; (b) its contents name a new page by
@@ -298,6 +301,84 @@ final class SyncSinglePieceTest extends TestCase {
 	/** What a step names as left out: place, space, number of the staging site, case, what this site keeps there. */
 	private static function left( array $step ): array {
 		return array_map( static fn( $o ) => array( $o['at'], $o['space'], $o['id'], $o['case'], $o['kept'] ), $step['result']['left_out'] ?? array() );
+	}
+
+	/* -------------------------------------------------------------- T2-9 */
+
+	/** The cases of T2-9: the target whose pair is set anew, and whether between the check and the step (else before the check). */
+	public static function rebound(): array {
+		return array(
+			'the parent page, before the check'               => array( 'parent', false ),
+			'the parent page, between the check and the step' => array( 'parent', true ),
+			'a category, before the check'                    => array( 'category', false ),
+			'a category, between the check and the step'      => array( 'category', true ),
+		);
+	}
+
+	/**
+	 * T2-9 (K6). Prüft: a new page under a paired parent page, or a new
+	 * post in a paired category, planned as a piece; after the plan the
+	 * pair of the parent page or of the category is discarded and set anew
+	 * to another object of this site (the seam of the test), before the
+	 * check or between the check and the step: nothing is written (no page
+	 * or post of that name here), the check closes the run or the step
+	 * fails, and its message names the target (its type and slug) and the
+	 * place, with the way.
+	 * Sonst: the page hangs under another parent page, or the post sits in
+	 * another category, than the page named.
+	 */
+	#[DataProvider( 'rebound' )]
+	public function testATargetWhosePairIsSetAnewAfterThePlanStopsThePieceBeforeAnythingIsWritten( string $target, bool $between ): void {
+		self::pair();
+		if ( 'parent' === $target ) {
+			$args  = self::args( 'page', 'eltern', '' );
+			$named = self::on_b( $args );
+			self::on_a( $args );
+			$other = self::on_a( self::args( 'page', 'andere', '' ) );
+			$piece = array( 'kind', 'page', 'post', 'The target page eltern this piece names at post_parent is no longer bound' );
+		} else {
+			$named = (int) self::b( array( array( 'op' => 'insert_term', 'name' => 'Gepaart', 'taxonomy' => 'category', 'as' => 't' ) ) )['t'];
+			self::assertIsArray( wp_insert_term( 'Gepaart', 'category' ) );
+			$made = wp_insert_term( 'Andere', 'category' );
+			self::assertIsArray( $made );
+			$other = (int) $made['term_id'];
+			$piece = array( 'meldung', 'post', 'term', 'The target category gepaart this piece names at term:category is no longer bound' );
+		}
+		self::paired( self::staged() );
+		$new = self::on_b( self::args( $piece[1], $piece[0], '', 'parent' === $target ? array( 'post_parent' => $named ) : array() ) );
+		if ( 'category' === $target ) {
+			self::b( array( array( 'op' => 'set_terms', 'post' => $new, 'terms' => array( $named ), 'taxonomy' => 'category' ) ) );
+		}
+		$planned = self::planned( array( 'post:' . $piece[0] ) );
+		$plan    = AB_MCP_Sync_Push::plan( $planned['args'], (int) self::entry( $planned['report']['all'], 'post:' . $piece[0] )['n'] );
+		self::assertIsArray( $plan, is_wp_error( $plan ) ? $plan->get_error_message() . ' ' . json_encode( $plan->get_error_data() ) : '' );
+		$run = ( new ReflectionMethod( AB_MCP_Sync_Push::class, 'begin' ) )->invoke( null, $plan );
+		self::assertIsArray( $run, is_wp_error( $run ) ? $run->get_error_message() : '' );
+		if ( $between ) {
+			$checked = self::gated( 'wp_site_push', array( 'action' => 'next', 'run_id' => (int) $run['run_id'] ) );
+			self::assertIsArray( $checked );
+			self::assertSame( 'open', $checked['state'], 'The check passed: ' . json_encode( $checked ) );
+		}
+		// The seam of the test: the pair discarded, its object of the staging site paired with another one here.
+		$source = \AB_MCP_Sync_Anchor::active()['source_id'];
+		$pair   = AB_MCP_Sync_Pairs::find_staging( $source, $piece[2], (string) $named );
+		self::assertIsArray( $pair );
+		self::assertTrue( AB_MCP_Sync_Pairs::discard( (int) $pair['id'], AB_MCP_Sync_Pairs::snapshot_hash( AB_MCP_Sync_Pairs::snapshot( (int) $pair['id'] ) ) ) );
+		$anew = AB_MCP_Sync_Pairs::create( array( 'live_ref' => (string) $other ) + array_intersect_key( $pair, array_flip( array( 'source_id', 'kind', 'staging_ref', 'canon', 'base_live', 'base_staging', 'base_origin' ) ) ) );
+		self::assertIsArray( $anew, is_wp_error( $anew ) ? $anew->get_error_message() : '' );
+		$closed = self::finish( (int) $run['run_id'], 20 );
+		$status = self::run_status( (int) $run['run_id'] );
+		self::assertNull( get_page_by_path( $piece[0], OBJECT, $piece[1] ), 'Nothing written: ' . json_encode( $status ) );
+		if ( $between ) {
+			$step = self::writes( $status )[0];
+			self::assertSame( 'failed', $step['state'], (string) json_encode( $step ) );
+			$said = (string) $step['result']['message'];
+		} else {
+			self::assertSame( 'closed_aborted', $closed['state'], (string) json_encode( $closed ) );
+			$said = self::check_message( $status );
+		}
+		self::assertStringContainsString( $piece[3], $said );
+		self::assertStringContainsString( 'wp_site_diff', $said );
 	}
 
 	/* -------------------------------------------------------------- T2-3 */

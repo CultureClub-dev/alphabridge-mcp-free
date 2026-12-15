@@ -11352,3 +11352,7 @@ msgstr "El objeto %1$s %2$s de este sitio, el destino del par %3$d que nombra es
 
 msgid "A run of one piece takes nothing out of this site. A font removed on staging is taken out another way: its family and faces in a run of the contents (wp_site_push action=plan, their entries by their numbers in select, without all=true, with AlphaBridge Pro active), and only then its font file in a run of the code."
 msgstr "La ejecución de una sola pieza no retira nada de este sitio. Una fuente eliminada en staging se retira por otro camino: su familia de fuentes y sus variantes en una ejecución de los contenidos (wp_site_push action=plan, sus entradas por sus números en select, sin all=true, con AlphaBridge Pro activo), y solo después su archivo de fuente en una ejecución del código."
+
+#, php-format
+msgid "The target %1$s this piece names at %2$s is no longer bound as the plan bound it (the pair %3$d to the %4$s %5$s of this site): the pair is gone, no longer active or changed, or another object of this site stands for it now. Make a new report (wp_site_diff) and plan the piece again."
+msgstr "El destino %1$s que esta pieza nombra en %2$s ya no está vinculado como lo vinculó el plan (el par %3$d con el objeto %4$s %5$s de este sitio): el par ha desaparecido, ya no está activo o ha cambiado, o ahora otro objeto de este sitio lo representa. Haz un nuevo informe (wp_site_diff) y planifica de nuevo la pieza."

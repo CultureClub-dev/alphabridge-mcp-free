@@ -11352,3 +11352,7 @@ msgstr "Das Objekt %1$s %2$s dieser Website, das Ziel des Paars %3$d, das dieses
 
 msgid "A run of one piece takes nothing out of this site. A font removed on staging is taken out another way: its family and faces in a run of the contents (wp_site_push action=plan, their entries by their numbers in select, without all=true, with AlphaBridge Pro active), and only then its font file in a run of the code."
 msgstr "Ein Lauf eines einzelnen Stücks nimmt nichts aus dieser Website heraus. Eine auf der Staging-Website entfernte Schrift wird auf einem anderen Weg herausgenommen: ihre Schriftfamilie und Schriftschnitte in einem Lauf der Inhalte (wp_site_push action=plan, ihre Einträge mit ihren Nummern in select, ohne all=true, mit aktivem AlphaBridge Pro), und erst danach ihre Schriftdatei in einem Lauf des Codes."
+
+#, php-format
+msgid "The target %1$s this piece names at %2$s is no longer bound as the plan bound it (the pair %3$d to the %4$s %5$s of this site): the pair is gone, no longer active or changed, or another object of this site stands for it now. Make a new report (wp_site_diff) and plan the piece again."
+msgstr "Das Ziel %1$s, das dieses Stück an %2$s nennt, ist nicht mehr so gebunden, wie der Plan es gebunden hat (das Paar %3$d an das Objekt %4$s %5$s dieser Website): Das Paar ist weg, nicht mehr aktiv oder geändert, oder ein anderes Objekt dieser Website steht jetzt dafür. Einen neuen Bericht erstellen (wp_site_diff) und das Stück neu planen."

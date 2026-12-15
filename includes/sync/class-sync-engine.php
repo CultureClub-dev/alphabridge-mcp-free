@@ -1033,6 +1033,12 @@ final class AB_MCP_Sync_Engine {
 				return self::finding( $item, sprintf( __( 'The %1$s %2$s of the staging site has a pair here since the plan (pair %3$d), so it is not created anew.', 'alphabridge-mcp' ), $item['kind'], $item['staging_ref'], (int) $pair['id'] ) );
 			}
 		}
+		// The targets a step of one piece names by a pair, as the plan bound
+		// them (K6; the boundary asks the same).
+		$bound = AB_MCP_Sync_Single::unbound( $item, $ctx['map'] );
+		if ( null !== $bound ) {
+			return self::finding( $item, $bound->get_error_message() );
+		}
 		$prepared = $w::target_of( $line, $item, $ctx );
 		if ( is_wp_error( $prepared ) ) {
 			return self::finding( $item, $prepared->get_error_message() );
@@ -1427,20 +1433,16 @@ final class AB_MCP_Sync_Engine {
 		}
 		// The files of the packages of media of the run (branch 10).
 		$ctx['media'] = $lines['media'];
-		// For a navigation, the objects of the run by the state of their
-		// steps (the rule planned() of the writer of the subtype; Codex round 2
-		// of branch 9b, 1): a step that ended before this one leaves this site.
-		$ctx['planned'] = array();
-		if ( self::has_rule( $w, 'planned' ) ) {
-			$steps = AB_MCP_Sync_Run::steps( $run_id );
-			if ( is_wp_error( $steps ) ) {
-				return self::fail_step( $run_id, $seq, 'begun', $steps->get_error_message(), $journal );
-			}
-			$states = array();
-			foreach ( $steps as $one ) {
-				$states[ (int) $one['seq'] ] = (string) $one['state'];
-			}
-			$ctx['planned'] = $w::planned( isset( $run['plan']['objects'] ) && is_array( $run['plan']['objects'] ) ? $run['plan']['objects'] : array(), $lines, $states );
+		// For a navigation, the objects of the run by the state of their steps.
+		$ctx['planned'] = self::planned_of( $run, $w, $lines );
+		if ( is_wp_error( $ctx['planned'] ) ) {
+			return self::fail_step( $run_id, $seq, 'begun', $ctx['planned']->get_error_message(), $journal );
+		}
+		// The targets a step of one piece names by a pair, read again under
+		// the lock (K6, as the check before the first write).
+		$bound = AB_MCP_Sync_Single::unbound( $item, $ctx['map'] );
+		if ( null !== $bound ) {
+			return self::fail_step( $run_id, $seq, 'begun', $bound->get_error_message(), $journal );
 		}
 		$prepared = $w::target_of( $line, $item, $ctx );
 		if ( is_wp_error( $prepared ) ) {
@@ -4664,6 +4666,32 @@ final class AB_MCP_Sync_Engine {
 		$laid = $w::lay_files( $run_id, $seq, $journal, $prepared, $lines, $live_id );
 		$out  = array( 'journal' => $laid['journal'] );
 		return true === $laid['ok'] ? $out : $out + array( 'ended' => self::files_ended( $run_id, $seq, $item, $laid, $live_id, $w ) );
+	}
+
+	/**
+	 * For a navigation, the objects of the run by the state of their steps
+	 * (boundary(); the rule planned() of the writer of the subtype; Codex
+	 * round 2 of branch 9b, 1): a step that ended before this one leaves
+	 * this site. Nothing for a writer without the rule.
+	 *
+	 * @param array  $run   Run.
+	 * @param string $w     The writer of the step.
+	 * @param array  $lines lines().
+	 * @return array|WP_Error
+	 */
+	private static function planned_of( array $run, $w, array $lines ) {
+		if ( ! self::has_rule( $w, 'planned' ) ) {
+			return array();
+		}
+		$steps = AB_MCP_Sync_Run::steps( (int) $run['run_id'] );
+		if ( is_wp_error( $steps ) ) {
+			return $steps;
+		}
+		$states = array();
+		foreach ( $steps as $one ) {
+			$states[ (int) $one['seq'] ] = (string) $one['state'];
+		}
+		return $w::planned( isset( $run['plan']['objects'] ) && is_array( $run['plan']['objects'] ) ? $run['plan']['objects'] : array(), $lines, $states );
 	}
 
 	/**

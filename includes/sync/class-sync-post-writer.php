@@ -2130,15 +2130,16 @@ class AB_MCP_Sync_Post_Writer {
 	/**
 	 * The canonical form of a post here, read as the inventory reads it.
 	 *
-	 * @param int   $live_id Post.
-	 * @param array $source  AB_MCP_Sync_Inventory::source().
+	 * @param int    $live_id Post.
+	 * @param array  $source  AB_MCP_Sync_Inventory::source().
+	 * @param string $of      The kind (post; attachment for single_of()).
 	 * @return array|null
 	 */
-	private static function live_read( $live_id, array $source ) {
-		$kind = AB_MCP_Sync_Db_Kinds::for_pair( 'post' );
+	private static function live_read( $live_id, array $source, $of = 'post' ) {
+		$kind = AB_MCP_Sync_Db_Kinds::for_pair( $of );
 		$read = null === $kind ? null : $kind->canonical(
 			array(
-				'kind'   => 'post',
+				'kind'   => $of,
 				'ref'    => (string) (int) $live_id,
 				'source' => $source,
 			)
@@ -3118,13 +3119,16 @@ class AB_MCP_Sync_Post_Writer {
 	 * check before the first write right after the hash of the plan was
 	 * compared, at the boundary under the takeover lock, before the same
 	 * hash is compared again (AB_MCP_Sync_Engine). Nothing without the mode
-	 * (K3), nothing for a new post (a place left out stays empty).
+	 * (K3), nothing for a new post (a place left out stays empty). The
+	 * writer of attachments asks it as well (T2-P2b; the parent of an
+	 * attachment kept as its number here, none for 0).
 	 *
-	 * @param array $item The item of the plan.
-	 * @param array $ctx  The context of the run (source).
+	 * @param array  $item The item of the plan.
+	 * @param array  $ctx  The context of the run (source).
+	 * @param string $kind The kind whose form is read (post, attachment).
 	 * @return array|WP_Error out, create, kept (place => values), form (null for a new post), left.
 	 */
-	public static function single_of( array $item, array $ctx ) {
+	public static function single_of( array $item, array $ctx, $kind = 'post' ) {
 		$single = array(
 			'out'    => isset( $item['single']['out'] ) && is_array( $item['single']['out'] ) ? $item['single']['out'] : array(),
 			'create' => 'create' === $item['op'],
@@ -3142,7 +3146,7 @@ class AB_MCP_Sync_Post_Writer {
 			// post refuses before anything is written (precheck()).
 			return null === $current ? $single : $current;
 		}
-		$read = self::live_read( $live_id, isset( $ctx['source'] ) && is_array( $ctx['source'] ) ? $ctx['source'] : array() );
+		$read = self::live_read( $live_id, isset( $ctx['source'] ) && is_array( $ctx['source'] ) ? $ctx['source'] : array(), $kind );
 		if ( ! is_array( $read ) || empty( $read['complete'] ) || ! isset( $read['form'] ) || ! is_array( $read['form'] ) ) {
 			/* translators: %d: post ID. */
 			return new WP_Error( 'ab_mcp_sync_rows_unread', sprintf( __( 'A row of the post %d could not be read, so nothing is written for it. Try again; if it keeps failing, the database error log names the cause.', 'alphabridge-mcp' ), $live_id ) );
@@ -3150,6 +3154,9 @@ class AB_MCP_Sync_Post_Writer {
 		foreach ( $single['out'] as $site ) {
 			$at   = (string) $site['at'];
 			$kept = 0 === strpos( $at, 'term:' ) ? self::term_keys( $current, substr( $at, 5 ) ) : self::meta_values( $current, substr( $at, 5 ) );
+			if ( 'post_parent' === $at ) {
+				$kept = array_filter( array( (int) $current['row']['post_parent'] ) );
+			}
 			sort( $kept );
 			$single['kept'][ $at ] = $kept;
 		}
@@ -3167,7 +3174,7 @@ class AB_MCP_Sync_Post_Writer {
 	 * does not leave out (the contents, the parent, AB_MCP_Sync_Single).
 	 *
 	 * @param array      $single single_of() (changed: left).
-	 * @param string     $at     The place (meta:_thumbnail_id, term:<taxonomy>).
+	 * @param string     $at     The place (meta:_thumbnail_id, term:<taxonomy>, post_parent).
 	 * @param string     $space  post or term.
 	 * @param int|string $id     The id of the staging site there.
 	 * @param array      $into   What the step writes, by key (changed).
@@ -3212,7 +3219,7 @@ class AB_MCP_Sync_Post_Writer {
 	 * @param string $type   The post type.
 	 * @return array The target form, and the places left out.
 	 */
-	private static function piece_form( array $form, array $map, array $single, array $terms, $type ) {
+	public static function piece_form( array $form, array $map, array $single, array $terms, $type ) {
 		$left = $single['left'];
 		$ats  = array_values( array_unique( array_column( $left, 'at' ) ) );
 		foreach ( $left as $site ) {
@@ -3236,16 +3243,20 @@ class AB_MCP_Sync_Post_Writer {
 	 * One place of a form (piece_form()): with $space and $id, the node that
 	 * names that reference taken out; with $from, the nodes of that form at
 	 * the place put in (meta at the position of its key, terms into the set,
-	 * each once).
+	 * each once; the parent of an attachment, none taken out).
 	 *
 	 * @param array       $form  A form.
-	 * @param string      $at    meta:<key> or term:<taxonomy>.
+	 * @param string      $at    meta:<key>, term:<taxonomy> or post_parent.
 	 * @param string|null $space The space of the reference to take out.
 	 * @param int|null    $id    Its id.
 	 * @param array|null  $from  The form whose nodes are put in.
 	 * @return array
 	 */
 	private static function form_place( array $form, $at, $space, $id, $from ) {
+		if ( 'post_parent' === (string) $at ) {
+			$form['row']['post_parent'] = null === $from ? '0' : ( $from['row']['post_parent'] ?? '0' );
+			return $form;
+		}
 		$name  = substr( (string) $at, 5 );
 		$terms = 0 === strpos( (string) $at, 'term:' );
 		$of    = static function ( $node ) use ( $terms, $name ) {

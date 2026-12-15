@@ -48,8 +48,13 @@
  * asks no number, and where the step writes over, the place keeps the
  * values of this site (in the target form as well); the step names what it
  * left out in its result. A run of one piece takes nothing out (verdict()).
- * The attachments and the bound targets follow (P2b); until T1 a run in the
- * mode is reached through the test helper only.
+ * P2b: the writer of attachments does the same at the parent (A), the
+ * image (B) and the terms (Z) of an attachment, the parent step of a new
+ * attachment carries the lists of its attachment, and the check before the
+ * first write and the boundary of each step read every bound target again
+ * (unbound()): its pair there and active, its print, and the number of this
+ * site the map of the run gives it, or nothing is written. Until T1 a run in
+ * the mode is reached through the test helper only.
  *
  * @package AlphaBridge_MCP
  */
@@ -250,7 +255,10 @@ final class AB_MCP_Sync_Single {
 					'id'    => $site['id'],
 				) + ( null === $site['kind'] ? array() : array( 'kind' => $site['kind'] ) );
 				if ( 'bound' === $verdict ) {
-					$lists['bound'][] = $named + array( 'pair' => $site['pair'] );
+					$lists['bound'][] = $named + array(
+						'pair' => $site['pair'],
+						'name' => self::name_of( $items, $site['j'] ),
+					);
 				} elseif ( 'out' === $verdict ) {
 					$lists['out'][] = $named + array( 'case' => $case );
 				} elseif ( 'with' !== $verdict ) {
@@ -573,5 +581,36 @@ final class AB_MCP_Sync_Single {
 		}
 		ksort( $state );
 		return $state;
+	}
+
+	/**
+	 * The first target a step names by a pair that is no longer bound as
+	 * the plan bound it (K6; bind()): its pair gone, no longer active, or
+	 * changed since (its print), or the map of the run gives the place
+	 * another object of this site than the plan bound. The one function the
+	 * check before the first write and the boundary of each step ask
+	 * (AB_MCP_Sync_Engine), before the writer's target_of(): where it
+	 * answers, nothing is written for the step. Nothing without the mode.
+	 *
+	 * @param array $item The item of the plan (single.bound).
+	 * @param array $map  The map of the run: space => staging id => live id.
+	 * @return WP_Error|null
+	 */
+	public static function unbound( array $item, array $map ) {
+		foreach ( $item['single']['bound'] ?? array() as $site ) {
+			$id   = (int) $site['pair'];
+			$pair = AB_MCP_Sync_Pairs::get( $id );
+			if ( is_wp_error( $pair ) ) {
+				return $pair;
+			}
+			$live = $map[ (string) $site['space'] ][ (int) $site['id'] ] ?? null;
+			if ( is_array( $pair ) && 'active' === $pair['state'] && hash_equals( (string) ( $site['print'] ?? '' ), AB_MCP_Sync_Pairs::snapshot_hash( AB_MCP_Sync_Pairs::snapshot( $id ) ) ) && (string) $live === (string) ( $site['live'] ?? '' ) ) {
+				continue;
+			}
+			$name = isset( $site['name'] ) && is_string( $site['name'] ) ? $site['name'] : ( $site['kind'] ?? $site['space'] ) . ' ' . $site['id'];
+			/* translators: 1: the target, its type and slug or file (page about, category news), else its kind and id on the staging site, 2: where the piece names it (post_parent, term:category, …), 3: pair number, 4: kind of the object, as the tools name it (post, term, …), 5: its reference on this site the plan bound. */
+			return new WP_Error( 'ab_mcp_sync_bound', sprintf( __( 'The target %1$s this piece names at %2$s is no longer bound as the plan bound it (the pair %3$d to the %4$s %5$s of this site): the pair is gone, no longer active or changed, or another object of this site stands for it now. Make a new report (wp_site_diff) and plan the piece again.', 'alphabridge-mcp' ), $name, (string) $site['at'], $id, (string) ( $site['kind'] ?? $site['space'] ), (string) ( $site['live'] ?? '?' ) ) );
+		}
+		return null;
 	}
 }

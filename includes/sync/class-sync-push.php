@@ -680,26 +680,8 @@ final class AB_MCP_Sync_Push {
 				continue;
 			}
 			++$seq;
-			$depends = array( 1, $by_n[ $n ], $by_n[ $m ] );
-			$items[ 'p' . $n ] = array(
-				'n'            => (int) $items[ $n ]['n'],
-				'kind'         => 'attachment',
-				'subtype'      => (string) $items[ $n ]['subtype'],
-				'op'           => 'attach',
-				'staging_ref'  => (string) $items[ $n ]['staging_ref'],
-				'live_ref'     => null,
-				'pair_id'      => null,
-				'pair_hash'    => null,
-				'live_hash'    => null,
-				'as_draft'     => false,
-				'choice'       => null,
-				'action'       => (string) $items[ $n ]['action'],
-				'source_id'    => $source,
-				'staging_hash' => (string) $items[ $n ]['staging_hash'],
-				'size'         => 0,
-				'attach_of'    => $by_n[ $n ],
-				'seq'          => $seq,
-			);
+			$depends                = array( 1, $by_n[ $n ], $by_n[ $m ] );
+			$items[ 'p' . $n ]      = self::attach_step( $items[ $n ], $by_n[ $n ], $seq, $source );
 			$depends_of[ 'p' . $n ] = $depends;
 			$bytes                += self::JOURNAL_BYTES;
 			$steps[]               = array(
@@ -1122,6 +1104,41 @@ final class AB_MCP_Sync_Push {
 			}
 		}
 		return $item;
+	}
+
+	/**
+	 * The parent step of an attachment the run creates (branch 10; plan()):
+	 * an update of the attachment its step made, after it and its post. In
+	 * a run of one piece it carries the lists of the step of its attachment
+	 * (T2-P2b): it writes the attachment again, and a reference left out
+	 * there asks no number here either, a bound target is read again.
+	 *
+	 * @param array  $item   The item of the attachment.
+	 * @param int    $of     The step that creates it.
+	 * @param int    $seq    The number of this step.
+	 * @param string $source The source of the run.
+	 * @return array
+	 */
+	private static function attach_step( array $item, $of, $seq, $source ) {
+		return array(
+			'n'            => (int) $item['n'],
+			'kind'         => 'attachment',
+			'subtype'      => (string) $item['subtype'],
+			'op'           => 'attach',
+			'staging_ref'  => (string) $item['staging_ref'],
+			'live_ref'     => null,
+			'pair_id'      => null,
+			'pair_hash'    => null,
+			'live_hash'    => null,
+			'as_draft'     => false,
+			'choice'       => null,
+			'action'       => (string) $item['action'],
+			'source_id'    => $source,
+			'staging_hash' => (string) $item['staging_hash'],
+			'size'         => 0,
+			'attach_of'    => $of,
+			'seq'          => $seq,
+		) + ( isset( $item['single'] ) ? array( 'single' => $item['single'] ) : array() );
 	}
 
 	/**
