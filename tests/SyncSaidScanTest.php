@@ -102,6 +102,7 @@ final class SyncSaidScanTest extends TestCase {
 		'class-sync-post-writer.php: $foreign'                              => 'type_refusal() (R3-1): the sentence of the types of plan_lock(), a gettext text, given back by its closure $lock.',
 		'class-sync-proposal.php: null !== $doubt ? $doubt : \'The same slug on another path of parents (another parent, or a parent of another type, theme or language): another object, or one that moved. It is paired only by the choice of a person.\'' => 'The why of doubt() (RETURNS), through $item[\'doubt\']; the literal beside it is found and known.',
 		'class-sync-push.php: (string) $reason'                             => 'verdict(): the closure $lock is given AB_MCP_Sync_Said::text() or gettext texts.',
+		'class-sync-single.php: implode ( \' \' , array_unique ( array_filter ( $why ) ) )' => 'place(): case 9, the form «It needs the %1$s %2$s of the staging site, …» (known), then the reason of each lock of its target as locks_of() of AB_MCP_Sync_Decision gives it, each a reason of the tables (known), whole sentences (the round of Codex on T2-P2).',
 		'class-sync-single.php: is_string ( $why ) ? $why : null'           => 'site(): the why of target() (RETURNS, its second value), which graph() passes as it is (the partial takeover, T2).',
 		'class-sync-write.php: $note'                                       => 'From the arguments $changed and $whole, which the writers give as gettext texts, or a gettext text.',
 	);

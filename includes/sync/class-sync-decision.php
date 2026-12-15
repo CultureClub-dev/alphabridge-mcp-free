@@ -341,7 +341,7 @@ final class AB_MCP_Sync_Decision {
 		self::graph( $items, $pairs );
 		// The verdict of each item as a piece of its own (the run of one
 		// piece, AB_MCP_Sync_Single), from the places the graph noted.
-		AB_MCP_Sync_Single::pieces( $items, array_map( static fn( $item ) => array() !== self::locks_of( $item ), $items ) );
+		AB_MCP_Sync_Single::pieces( $items, array_map( static fn( $item ) => self::locks_of( $item ), $items ) );
 		return self::finish( $items, $pairs );
 	}
 

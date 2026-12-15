@@ -11356,3 +11356,7 @@ msgstr "Ein Lauf eines einzelnen Stücks nimmt nichts aus dieser Website heraus.
 #, php-format
 msgid "The target %1$s this piece names at %2$s is no longer bound as the plan bound it (the pair %3$d to the %4$s %5$s of this site): the pair is gone, no longer active or changed, or another object of this site stands for it now. Make a new report (wp_site_diff) and plan the piece again."
 msgstr "Das Ziel %1$s, das dieses Stück an %2$s nennt, ist nicht mehr so gebunden, wie der Plan es gebunden hat (das Paar %3$d an das Objekt %4$s %5$s dieser Website): Das Paar ist weg, nicht mehr aktiv oder geändert, oder ein anderes Objekt dieser Website steht jetzt dafür. Einen neuen Bericht erstellen (wp_site_diff) und das Stück neu planen."
+
+#, php-format
+msgid "The target %1$s this piece names at %2$s is gone on this site since the plan (the %3$s %4$s, pair %5$d). Make a new report (wp_site_diff) and plan the piece again."
+msgstr "Das Ziel %1$s, das dieses Stück an %2$s nennt, ist seit dem Plan auf dieser Website weg (das Objekt %3$s %4$s, Paar %5$d). Einen neuen Bericht erstellen (wp_site_diff) und das Stück neu planen."

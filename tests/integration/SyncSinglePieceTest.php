@@ -28,7 +28,9 @@
  *   none), and its step names the image with why and the way.
  * - T2-9 (P2b, K6): a target the piece names by a pair (its parent page, a
  *   category) whose pair is set anew after the plan, before the check or
- *   between the check and the step: nothing written, the message names it.
+ *   between the check and the step: nothing written, the message names it;
+ *   the same where an image the contents name by its pair is deleted here
+ *   after the plan (the round of Codex on P2).
  * - T2-3: a piece that cannot go, the same verdict in report and plan, the
  *   message with the kind and identifier of the target and the way, nothing
  *   written: (a) its parent page is new; (b) its contents name a new page by
@@ -463,6 +465,39 @@ final class SyncSinglePieceTest extends TestCase {
 			$said = self::check_message( $status );
 		}
 		self::assertStringContainsString( $piece[3], $said );
+		self::assertStringContainsString( 'wp_site_diff', $said );
+	}
+
+	/**
+	 * T2-9 (K6, the round of Codex on P2). Prüft: a new post whose contents
+	 * name a paired image of this site, planned as a piece; after the plan
+	 * that image is deleted here (its pair stays active): the check closes
+	 * the run, nothing is written (no post of that name here), and its
+	 * message names the image (its file) and the place, with the way.
+	 * Sonst: the post goes and shows a dead image on the live site.
+	 */
+	public function testAnImageOfTheContentsDeletedHereAfterThePlanStopsThePieceBeforeAnythingIsWritten(): void {
+		self::pair();
+		$bytes = self::jpeg( 300, 200, array( 20, 90, 160 ) );
+		$here  = self::upload_a( 'bild.jpg', 'image/jpeg', $bytes );
+		$image = self::upload_b( 'bild.jpg', 'image/jpeg', $bytes );
+		self::paired( self::staged() );
+		$url = AB_MCP_IT_Sites::url( 'b' ) . '/' . self::UPLOADS . '/2026/10/';
+		self::on_b( self::args( 'post', 'bildtext', '<!-- wp:image {"id":' . $image . '} -->' . "\n" . '<figure class="wp-block-image"><img src="' . $url . 'bild.jpg" alt="" class="wp-image-' . $image . '"/></figure>' . "\n" . '<!-- /wp:image -->' ) );
+		$planned = self::planned( array( 'post:bildtext' ) );
+		$plan    = AB_MCP_Sync_Push::plan( $planned['args'], (int) self::entry( $planned['report']['all'], 'post:bildtext' )['n'] );
+		self::assertIsArray( $plan, is_wp_error( $plan ) ? $plan->get_error_message() . ' ' . json_encode( $plan->get_error_data() ) : '' );
+		$run = ( new ReflectionMethod( AB_MCP_Sync_Push::class, 'begin' ) )->invoke( null, $plan );
+		self::assertIsArray( $run, is_wp_error( $run ) ? $run->get_error_message() : '' );
+		// The seam of the test: the image of this site deleted after the plan.
+		self::assertInstanceOf( \WP_Post::class, wp_delete_attachment( $here, true ) );
+		$closed = self::finish( (int) $run['run_id'], 20 );
+		$status = self::run_status( (int) $run['run_id'] );
+		self::assertNull( get_page_by_path( 'bildtext', OBJECT, 'post' ), 'Nothing written: ' . json_encode( $status ) );
+		self::assertSame( 'closed_aborted', $closed['state'], (string) json_encode( $closed ) );
+		$said = str_replace( '\/', '/', self::check_message( $status ) );
+		self::assertStringContainsString( 'The target attachment 2026/10/bild.jpg this piece names at post_content', $said );
+		self::assertStringContainsString( 'is gone on this site since the plan', $said );
 		self::assertStringContainsString( 'wp_site_diff', $said );
 	}
 

@@ -341,20 +341,41 @@ final class SyncSingleTest extends TestCase {
 	 * Prüft: the same held image, in the contents and as featured image,
 	 * locks the piece at the place of the contents and is left out at the
 	 * other, each place with its at and case 9; only as featured image it is
-	 * left out and the piece goes. The waiting of the report stays as before
-	 * (one wait for the target, its at empty).
+	 * left out and the piece goes. Held back for a file of it lacking on the
+	 * staging site (a size), both places name the image by its file and give
+	 * the reason of its lock with the way (the round of Codex on T2-P2): the
+	 * place left out in the report and in the step of the plan, the place
+	 * of the contents in the reason the plan locks the piece with. The
+	 * waiting of the report stays as before (one wait for the target, its at
+	 * empty).
 	 * Sonst: a featured image that cannot go holds the page back, or an image
 	 * in the contents is left out and the page shows a dead image on the live
-	 * site.
+	 * site, or the message says only «held back itself» and not what to do.
 	 */
 	public function testAHeldImageLocksInTheContentsAndIsLeftOutAsFeaturedImage(): void {
-		$both  = self::of( self::report( array( self::piece( array( self::ref( 'post', 50, 'post_content:html:wp-image' ), self::ref( 'post', 50, 'meta:_thumbnail_id' ) ) ), self::image( '50', self::locked() ) ), array(), array() ), 'post', '30' );
-		$alone = self::of( self::report( array( self::piece( array( self::ref( 'post', 50, 'meta:_thumbnail_id' ) ) ), self::image( '50', self::locked() ) ), array(), array() ), 'post', '30' );
+		$lacks   = array(
+			'locks' => array(
+				array(
+					'key'    => 'attachment:missing_file',
+					'stage'  => 'Z8',
+					'reason' => AB_MCP_Sync_Kinds::LOCKS['attachment:missing_file']['reason'],
+					'at'     => 'file:2026/10/i50-150x150.jpg',
+				),
+			),
+		);
+		$way     = 'Upload the attachment anew by hand in the media library of the site that lacks the file';
+		$entries = self::report( array( self::piece( array( self::ref( 'post', 50, 'post_content:html:wp-image' ), self::ref( 'post', 50, 'meta:_thumbnail_id' ) ) ), self::image( '50', $lacks ) ), array(), array() );
+		$both    = self::of( $entries, 'post', '30' );
+		$alone   = self::of( self::report( array( self::piece( array( self::ref( 'post', 50, 'meta:_thumbnail_id' ) ) ), self::image( '50', $lacks ) ), array(), array() ), 'post', '30' );
 		self::assertSame( 'locked', $both['single']['verdict'] ?? null, (string) json_encode( $both ) );
-		self::assertSame( array( array( 'post_content:html:wp-image', 9, 'locked' ) ), array_map( static fn( $h ) => array( $h['at'], $h['case'], $h['verdict'] ), $both['single']['held'] ) );
+		self::assertSame( array( array( 'post_content:html:wp-image', 9, 'locked', 'attachment 2026/10/i50.jpg' ) ), array_map( static fn( $h ) => array( $h['at'], $h['case'], $h['verdict'], $h['name'] ), $both['single']['held'] ) );
+		self::assertStringContainsString( $way, $both['single']['held'][0]['why'] );
+		self::assertStringContainsString( $way, self::verdict( $both, self::one( $entries, $both ) )['locked']['reason'] ?? '', 'The plan names the way.' );
 		self::assertSame( array( array( 'meta:_thumbnail_id', 9 ) ), array_map( static fn( $o ) => array( $o['at'], $o['case'] ), $both['single']['out'] ) );
 		self::assertSame( 'goes', $alone['single']['verdict'] );
-		self::assertSame( array( array( 'meta:_thumbnail_id', 'post', 50, 'attachment', 9 ) ), array_map( static fn( $o ) => array( $o['at'], $o['space'], $o['id'], $o['kind'], $o['case'] ), $alone['single']['out'] ) );
+		self::assertSame( array( array( 'meta:_thumbnail_id', 'post', 50, 'attachment', 9, 'attachment 2026/10/i50.jpg' ) ), array_map( static fn( $o ) => array( $o['at'], $o['space'], $o['id'], $o['kind'], $o['case'], $o['name'] ?? null ), $alone['single']['out'] ) );
+		self::assertStringContainsString( 'held back itself', $alone['single']['out'][0]['why'] ?? '' );
+		self::assertStringContainsString( $way, $alone['single']['out'][0]['why'] ?? '' );
 		self::assertSame( array( array( 'post', 50, '' ) ), array_map( static fn( $w ) => array( $w['space'], $w['id'], $w['at'] ), $both['waits_for'] ), 'The waiting as before.' );
 	}
 }

@@ -52,9 +52,10 @@
  * image (B) and the terms (Z) of an attachment, the parent step of a new
  * attachment carries the lists of its attachment, and the check before the
  * first write and the boundary of each step read every bound target again
- * (unbound()): its pair there and active, its print, and the number of this
- * site the map of the run gives it, or nothing is written. Until T1 a run in
- * the mode is reached through the test helper only.
+ * (unbound()): its pair there and active, its print, the number of this
+ * site the map of the run gives it, and its object here, or nothing is
+ * written. Until T1 a run in the mode is reached through the test helper
+ * only.
  *
  * @package AlphaBridge_MCP
  */
@@ -202,7 +203,7 @@ final class AB_MCP_Sync_Single {
 	 * (single, in its entry; AB_MCP_Sync_Decision::entry()).
 	 *
 	 * @param array[] $items  Items (changed in place), with their places.
-	 * @param bool[]  $locked Whether an item is locked, by item.
+	 * @param array[] $locked The locks of each item, by item (none: not locked).
 	 */
 	public static function pieces( array &$items, array $locked ) {
 		foreach ( $items as $i => $item ) {
@@ -218,7 +219,7 @@ final class AB_MCP_Sync_Single {
 	 *
 	 * @param array[] $items  Items.
 	 * @param int     $i      The item.
-	 * @param bool[]  $locked Whether an item is locked, by item.
+	 * @param array[] $locked The locks of each item, by item (none: not locked).
 	 * @return array verdict, action; with, out, held, bound where not empty.
 	 */
 	private static function piece( array $items, $i, array $locked ) {
@@ -260,7 +261,14 @@ final class AB_MCP_Sync_Single {
 						'name' => self::name_of( $items, $site['j'] ),
 					);
 				} elseif ( 'out' === $verdict ) {
-					$lists['out'][] = $named + array( 'case' => $case );
+					// Case 9 names its image and why, with the reason of its lock (T2-P2, Codex).
+					$lists['out'][] = $named + array( 'case' => $case ) + ( 9 === $case ? array_filter(
+						array(
+							'name' => self::name_of( $items, $site['j'] ),
+							'why'  => $why,
+						),
+						'is_string'
+					) : array() );
 				} elseif ( 'with' !== $verdict ) {
 					$lists['held'][] = $named + array(
 						'name'    => self::name_of( $items, $site['j'] ),
@@ -273,7 +281,7 @@ final class AB_MCP_Sync_Single {
 		}
 		$action  = (string) $items[ $i ]['action'];
 		$verdict = in_array( $worst, array( 'locked', 'waits' ), true ) ? $worst : 'goes';
-		if ( $locked[ $i ] ) {
+		if ( array() !== $locked[ $i ] ) {
 			$verdict = 'locked';
 		} elseif ( 'choose' === $action && 'locked' !== $verdict ) {
 			$verdict = 'waits';
@@ -286,19 +294,26 @@ final class AB_MCP_Sync_Single {
 
 	/**
 	 * The verdict of one place for the piece $piece: the table, and case 9
-	 * where its target would go with the piece but is held back itself.
+	 * where its target would go with the piece but is held back itself;
+	 * where it is locked itself, why gives the reason of each of its locks
+	 * after it, with the way (a file of an image lacking on the staging
+	 * site, the round of Codex on T2-P2).
 	 *
 	 * @param array[] $items  Items.
 	 * @param array   $site   The place (site()).
 	 * @param int     $piece  The item of the piece.
-	 * @param bool[]  $locked Whether an item is locked, by item.
+	 * @param array[] $locked The locks of each item, by item (none: not locked).
 	 * @param array   $memo   Whether an item goes with the piece, by item.
 	 * @return array verdict, case, why.
 	 */
 	private static function place( array $items, array $site, $piece, array $locked, array &$memo ) {
 		$verdict = self::judge( $site['case'], $site['class'], $site['kind'], $piece === $site['j'] );
 		if ( 'with' === $verdict && $piece !== $site['j'] && ! self::goes( $items, $site['j'], $piece, $locked, $memo ) ) {
-			return array( self::judge( 9, $site['class'], $site['kind'], false ), 9, sprintf( 'It needs the %1$s %2$s of the staging site, which is created in the same run but is held back itself (locked, or waiting for another).', (string) $site['kind'], (string) $site['id'] ) );
+			$why = array( sprintf( 'It needs the %1$s %2$s of the staging site, which is created in the same run but is held back itself (locked, or waiting for another).', (string) $site['kind'], (string) $site['id'] ) );
+			foreach ( $locked[ $site['j'] ] as $lock ) {
+				$why[] = is_string( $lock['reason'] ?? null ) ? $lock['reason'] : '';
+			}
+			return array( self::judge( 9, $site['class'], $site['kind'], false ), 9, implode( ' ', array_unique( array_filter( $why ) ) ) );
 		}
 		if ( 'locked' === $verdict && 0 === $site['case'] ) {
 			return array( $verdict, 0, sprintf( 'Its target, the %1$s %2$s of the staging site, is new and does not go with this piece: take it over first in a run of its own, then make a new report (wp_site_diff).', (string) $site['kind'], (string) $site['id'] ) );
@@ -314,7 +329,7 @@ final class AB_MCP_Sync_Single {
 	 * @param array[] $items  Items.
 	 * @param int     $j      The item.
 	 * @param int     $piece  The item of the piece.
-	 * @param bool[]  $locked Whether an item is locked, by item.
+	 * @param array[] $locked The locks of each item, by item (none: not locked).
 	 * @param array   $memo   Whether an item goes, by item (changed).
 	 * @return bool
 	 */
@@ -322,7 +337,7 @@ final class AB_MCP_Sync_Single {
 		if ( isset( $memo[ $j ] ) ) {
 			return $memo[ $j ];
 		}
-		$memo[ $j ] = ! $locked[ $j ];
+		$memo[ $j ] = array() === $locked[ $j ];
 		foreach ( $items[ $j ]['sites'] ?? array() as $site ) {
 			if ( $memo[ $j ] ) {
 				$memo[ $j ] = ! in_array( self::place( $items, $site, $piece, $locked, $memo )[0], array( 'locked', 'waits' ), true );
@@ -587,16 +602,19 @@ final class AB_MCP_Sync_Single {
 	 * The first target a step names by a pair that is no longer bound as
 	 * the plan bound it (K6; bind()): its pair gone, no longer active, or
 	 * changed since (its print), or the map of the run gives the place
-	 * another object of this site than the plan bound. The one function the
-	 * check before the first write and the boundary of each step ask
-	 * (AB_MCP_Sync_Engine), before the writer's target_of(): where it
-	 * answers, nothing is written for the step. Nothing without the mode.
+	 * another object of this site than the plan bound; or, bound so, its
+	 * object of this site is gone since (gone(), as bind() reads it: an
+	 * image only in the contents would leave a dead reference). The one
+	 * function the check before the first write and the boundary of each
+	 * step ask (AB_MCP_Sync_Engine), before the writer's target_of(): where
+	 * it answers, nothing is written for the step. Nothing without the mode.
 	 *
 	 * @param array $item The item of the plan (single.bound).
 	 * @param array $map  The map of the run: space => staging id => live id.
 	 * @return WP_Error|null
 	 */
 	public static function unbound( array $item, array $map ) {
+		$kept = array();
 		foreach ( $item['single']['bound'] ?? array() as $site ) {
 			$id   = (int) $site['pair'];
 			$pair = AB_MCP_Sync_Pairs::get( $id );
@@ -605,12 +623,47 @@ final class AB_MCP_Sync_Single {
 			}
 			$live = $map[ (string) $site['space'] ][ (int) $site['id'] ] ?? null;
 			if ( is_array( $pair ) && 'active' === $pair['state'] && hash_equals( (string) ( $site['print'] ?? '' ), AB_MCP_Sync_Pairs::snapshot_hash( AB_MCP_Sync_Pairs::snapshot( $id ) ) ) && (string) $live === (string) ( $site['live'] ?? '' ) ) {
+				$kept[] = $site + array( 'live_kind' => (string) $pair['kind'] );
 				continue;
 			}
-			$name = isset( $site['name'] ) && is_string( $site['name'] ) ? $site['name'] : ( $site['kind'] ?? $site['space'] ) . ' ' . $site['id'];
 			/* translators: 1: the target, its type and slug or file (page about, category news), else its kind and id on the staging site, 2: where the piece names it (post_parent, term:category, …), 3: pair number, 4: kind of the object, as the tools name it (post, term, …), 5: its reference on this site the plan bound. */
-			return new WP_Error( 'ab_mcp_sync_bound', sprintf( __( 'The target %1$s this piece names at %2$s is no longer bound as the plan bound it (the pair %3$d to the %4$s %5$s of this site): the pair is gone, no longer active or changed, or another object of this site stands for it now. Make a new report (wp_site_diff) and plan the piece again.', 'alphabridge-mcp' ), $name, (string) $site['at'], $id, (string) ( $site['kind'] ?? $site['space'] ), (string) ( $site['live'] ?? '?' ) ) );
+			return new WP_Error( 'ab_mcp_sync_bound', sprintf( __( 'The target %1$s this piece names at %2$s is no longer bound as the plan bound it (the pair %3$d to the %4$s %5$s of this site): the pair is gone, no longer active or changed, or another object of this site stands for it now. Make a new report (wp_site_diff) and plan the piece again.', 'alphabridge-mcp' ), self::bound_name( $site ), (string) $site['at'], $id, (string) ( $site['kind'] ?? $site['space'] ), (string) ( $site['live'] ?? '?' ) ) );
+		}
+		return self::gone( $kept );
+	}
+
+	/**
+	 * The first target still bound as the plan bound it whose object of
+	 * this site is gone since (unbound(); read fresh, as bind() reads it).
+	 *
+	 * @param array[] $kept The places of unbound() whose pair holds, each with the kind of its pair (live_kind).
+	 * @return WP_Error|null
+	 */
+	private static function gone( array $kept ) {
+		if ( array() === $kept ) {
+			return null;
+		}
+		$now = AB_MCP_Sync_Proposal::live_now( array_map( static fn( $site ) => array( 'kind' => $site['live_kind'], 'ref' => (string) $site['live'] ), $kept ) );
+		if ( is_wp_error( $now ) ) {
+			return $now;
+		}
+		foreach ( $kept as $site ) {
+			if ( 'gone' === ( $now[ $site['live_kind'] . "\0" . $site['live'] ] ?? 'gone' ) ) {
+				/* translators: 1: the target, its type and slug or file (attachment 2026/10/a.jpg, page about), else its kind and id on the staging site, 2: where the piece names it (post_content:…, post_parent, …), 3: kind of the object, as the tools name it (post, term, …), 4: its reference on this site the plan bound, 5: pair number. */
+				return new WP_Error( 'ab_mcp_sync_bound', sprintf( __( 'The target %1$s this piece names at %2$s is gone on this site since the plan (the %3$s %4$s, pair %5$d). Make a new report (wp_site_diff) and plan the piece again.', 'alphabridge-mcp' ), self::bound_name( $site ), (string) $site['at'], $site['live_kind'], (string) $site['live'], (int) $site['pair'] ) );
+			}
 		}
 		return null;
+	}
+
+	/**
+	 * The name of a target a step names by a pair: its type and slug or
+	 * file where the report gave them, else its kind and id there.
+	 *
+	 * @param array $site The place (single.bound).
+	 * @return string
+	 */
+	private static function bound_name( array $site ) {
+		return isset( $site['name'] ) && is_string( $site['name'] ) ? $site['name'] : ( $site['kind'] ?? $site['space'] ) . ' ' . $site['id'];
 	}
 }

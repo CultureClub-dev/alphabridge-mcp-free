@@ -11356,3 +11356,7 @@ msgstr "L’exécution d’un seul élément ne retire rien de ce site. Une poli
 #, php-format
 msgid "The target %1$s this piece names at %2$s is no longer bound as the plan bound it (the pair %3$d to the %4$s %5$s of this site): the pair is gone, no longer active or changed, or another object of this site stands for it now. Make a new report (wp_site_diff) and plan the piece again."
 msgstr "La cible %1$s que cet élément nomme à %2$s n’est plus liée comme le plan l’a liée (la paire %3$d à l’objet %4$s %5$s de ce site) : la paire a disparu, n’est plus active ou a changé, ou un autre objet de ce site la représente désormais. Faites un nouveau rapport (wp_site_diff) et planifiez à nouveau l’élément."
+
+#, php-format
+msgid "The target %1$s this piece names at %2$s is gone on this site since the plan (the %3$s %4$s, pair %5$d). Make a new report (wp_site_diff) and plan the piece again."
+msgstr "La cible %1$s que cet élément nomme à %2$s a disparu de ce site depuis le plan (l’objet %3$s %4$s, paire %5$d). Faites un nouveau rapport (wp_site_diff) et planifiez à nouveau l’élément."
