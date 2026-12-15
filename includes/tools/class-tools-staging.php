@@ -478,10 +478,11 @@ class AB_MCP_Tools_Staging extends AB_MCP_Tools_Base {
 					'required'   => array( 'action' ),
 				),
 				'confirm'     => array(
-					'when'    => array( __CLASS__, 'push_when' ),
-					'state'   => array( __CLASS__, 'push_state' ),
-					'preview' => array( __CLASS__, 'push_preview' ),
-					'note'    => 'action=plan runs in two steps: without confirm_token the call changes nothing and returns the preview of the run with a confirm_token, and the same call with that token makes the run; next, step, status and abort run at once. The token holds for this account and connection, while the report, the selection and the objects of this site it covers are unchanged. This guards against a call nobody meant; it does not make the change reversible: the way back is wp_site_revert.',
+					'when'     => array( __CLASS__, 'push_when' ),
+					'state'    => array( __CLASS__, 'push_state' ),
+					'preview'  => array( __CLASS__, 'push_preview' ),
+					'mismatch' => array( __CLASS__, 'push_mismatch' ),
+					'note'     => 'action=plan runs in two steps: without confirm_token the call changes nothing and returns the preview of the run with a confirm_token, and the same call with that token makes the run; next, step, status and abort run at once. The token holds for this account and connection, while the report, the selection and the objects of this site it covers are unchanged. This guards against a call nobody meant; it does not make the change reversible: the way back is wp_site_revert.',
 				),
 				'callback'    => array( __CLASS__, 'site_push' ),
 			)
@@ -708,6 +709,19 @@ class AB_MCP_Tools_Staging extends AB_MCP_Tools_Base {
 	public static function push_state( array $a ) {
 		require_once dirname( __DIR__ ) . '/sync/class-sync-push.php';
 		return AB_MCP_Sync_Push::state( $a );
+	}
+
+	/**
+	 * Why a token of wp_site_push does not match, where it can tell: a plugin
+	 * or theme chosen with staging_wins whose files here changed since the
+	 * preview (AB_MCP_Sync_Push::mismatched()); null otherwise.
+	 *
+	 * @param array $a Arguments.
+	 * @return WP_Error|null
+	 */
+	public static function push_mismatch( array $a ) {
+		require_once dirname( __DIR__ ) . '/sync/class-sync-push.php';
+		return AB_MCP_Sync_Push::mismatched( $a );
 	}
 
 	/**

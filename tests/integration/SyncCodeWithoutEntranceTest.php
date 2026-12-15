@@ -752,6 +752,43 @@ final class SyncCodeWithoutEntranceTest extends TestCase {
 	}
 
 	/**
+	 * Prüft: Z8b limit 13 (Free part of Behebung P5, 7). A plugin chosen
+	 * with staging_wins that writes into its folder between the preview and
+	 * the confirmation: the gate refuses the token with its own refusal
+	 * (ab_mcp_sync_push_chosen_changed), the plugin and its entry by name and
+	 * the way by hand (wp-admin, or plan without it), no run made; where
+	 * nothing wrote, the same token makes the run.
+	 * Sonst: the general refusal of a token that does not match sends the
+	 * person to a fresh preview, which the plugin outruns again and again.
+	 */
+	public function testATokenOfAPluginThatWroteIntoItsFolderSinceThePreviewIsRefusedWithThePluginByName(): void {
+		$dir   = AB_MCP_IT_Code::path( 'a', 'plugin', 'ab-it-inaktiv' );
+		$entry = null;
+		$args  = self::changed(
+			static function () use ( $dir ): void {
+				file_put_contents( $dir . '/log.txt', "1\n" );
+			},
+			$entry
+		);
+		$n     = (int) $entry['n'];
+		$args += array( 'choices' => array( array( 'entry' => $n, 'choice' => 'staging_wins' ) ) );
+		AB_MCP_Sync_Push::admit_code( SyncCodeTrialPlan::class );
+		$preview = self::gated( 'wp_site_push', $args );
+		self::assertIsArray( $preview, is_wp_error( $preview ) ? $preview->get_error_code() . ': ' . $preview->get_error_message() : '' );
+		file_put_contents( $dir . '/log.txt', "2\n", FILE_APPEND );
+		$says = self::refused( self::gated( 'wp_site_push', $args + array( 'confirm_token' => $preview['confirm_token'] ) ), 'ab_mcp_sync_push_chosen_changed' );
+		self::assertStringContainsString( "plugin ab-it-inaktiv (entry {$n})", $says, 'The plugin and its entry by name.' );
+		self::assertStringContainsString( 'Update it in wp-admin by hand', $says, 'With the way by hand.' );
+		self::assertStringContainsString( 'keep_live or leave_open for its entry', $says, 'Or without it.' );
+		self::assertNull( AB_MCP_Sync_Run::open_run(), 'No run is made.' );
+		$preview = self::gated( 'wp_site_push', $args );
+		self::assertIsArray( $preview, is_wp_error( $preview ) ? $preview->get_error_message() : '' );
+		$run = self::gated( 'wp_site_push', $args + array( 'confirm_token' => $preview['confirm_token'] ) );
+		self::assertIsArray( $run, is_wp_error( $run ) ? $run->get_error_code() . ': ' . $run->get_error_message() : '' );
+		self::assertTrue( $run['created_now'] ?? null, 'Nothing wrote since the preview: the run is made.' );
+	}
+
+	/**
 	 * Prüft: Z8b limit 13 (Free, after Codex on F2). Where the files here of
 	 * a plugin chosen with staging_wins are not read whole when the plan is
 	 * made (a folder .git came in after the report: its hash is null), the
@@ -1731,6 +1768,10 @@ final class SyncCodeTrialPlan {
 			'packages'    => array(),
 			'locked'      => array(),
 			'resources'   => array( 'level' => 'ok' ),
+			// What the preview of the gate shows besides (shown()).
+			'report_id'   => '',
+			'skipped'     => array(),
+			'environment' => true,
 		);
 	}
 

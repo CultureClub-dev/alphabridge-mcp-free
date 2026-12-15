@@ -994,6 +994,10 @@ stehen wortgleich in `includes/sync/GRENZEN-CODE.md` von Pro; die übrigen bleib
   schreibt, bleibt also gesperrt; der Weg von Hand bleibt. Nach Codex zu F2: Der Lauf beginnt nur mit dem Plan, dessen
   Zustand das Token in dieser Anfrage bestätigt hat (`confirmed()`, sonst `ab_mcp_confirm_mismatch`), und ein Hash, der
   zur Zeit des Plans nicht ganz gelesen ist (`null`), sperrt schon den Plan (`chosen_unread()`, `ab_mcp_sync_push_unread`).
+  Seit der Free-Folge zu free#179: Hat ein solches Plugin oder Theme zwischen Vorschau und Bestätigung geschrieben, sagt
+  die Absage `ab_mcp_sync_push_chosen_changed` statt `ab_mcp_confirm_mismatch` die Einheit mit Eintrag und den Weg von
+  Hand (in wp-admin aktualisieren, oder ohne sie planen). Verglichen wird mit den Hashes, die die Vorschau zehn Minuten
+  als Transient hält (`keep_shown()`, `chosen_changed()`); fehlt er, bleibt die allgemeine Absage.
 
 ### G-5-22 Reichweite der Wächter
 

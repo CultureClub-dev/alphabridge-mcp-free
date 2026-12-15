@@ -517,6 +517,15 @@ return array(
 		'expect'  => '/testAPluginChosenWithStagingWinsWhoseFilesHereAreNotReadWholeIsLockedByThePlan/',
 	),
 	array(
+		'id'      => 'tausch/l13-chosen-changed-named',
+		'clause'  => 'chosen_changed(): a token refused because the files here of a unit chosen with staging_wins changed since the preview names the unit and the way by hand (limit 13, Free part of Behebung P5, 7)',
+		'file'    => $pu,
+		'search'  => '&& ( $was[\'hash\'] ?? null ) !== $unit[\'hash\'] ) {',
+		'replace' => '&& false ) {',
+		'run'     => $it( 'SyncCodeWithoutEntranceTest', 'testATokenOfAPluginThatWroteIntoItsFolderSinceThePreviewIsRefusedWithThePluginByName' ),
+		'expect'  => '/testATokenOfAPluginThatWroteIntoItsFolderSinceThePreviewIsRefusedWithThePluginByName/',
+	),
+	array(
 		'id'      => 'tausch/l10-font-posts',
 		'clause'  => 'table_result(): a font family or face removed on staging and unchanged here is offered for removal by its number, no *:delete (limit 10)',
 		'file'    => $de,

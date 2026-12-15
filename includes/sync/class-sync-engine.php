@@ -4181,7 +4181,10 @@ final class AB_MCP_Sync_Engine {
 	 * the lock of the object, its place still empty, what its writer kept of
 	 * it read back from the backup of that step, then laid in again by its
 	 * writer (take_in(), the contract of take_out()); done only where it then
-	 * hashes as before the run. Its pair stayed as it was. Otherwise nothing
+	 * hashes as before the run. Files it names that are not at their place
+	 * (missing_files( $live_id, $journal ) of its writer, the paths) go into
+	 * the result as files_missing, the answer naming the way back of the run
+	 * of the code that took them. Its pair stayed as it was. Otherwise nothing
 	 * is laid in: failed with why where nothing was laid, unclear where its
 	 * writer did not end or the object reads otherwise.
 	 *
@@ -4233,16 +4236,31 @@ final class AB_MCP_Sync_Engine {
 			/* translators: 1: kind of the object, as the tools name it (post, term, …), 2: its reference on this site, 3: why (one or more whole sentences). */
 			return self::fail_step( $run_id, $seq, 'begun', sprintf( __( 'Its writer does not lay the %1$s %2$s in again: %3$s Check it in wp-admin; what its writer kept of it is in the backup of the step that took it out.', 'alphabridge-mcp' ), $object['kind'], $live_id, $done ) );
 		}
-		$in     = true === $done && null !== $hash && hash_equals( (string) ( $object['before'] ?? '' ), $hash );
+		$in = true === $done && null !== $hash && hash_equals( (string) ( $object['before'] ?? '' ), $hash );
+		// The files the object names that are not at their place (a font face
+		// whose file a run of the code took into its backup after this run;
+		// Prüfstelle 2 Pro, 1): named with the way back of that run, as
+		// revert_new() names the files of a step (with_files()), never «as it
+		// was before the run»; none where its writer does not tell them.
+		$missing = $in && self::seam( $w, 'missing_files' ) ? array_values( array_map( 'strval', (array) $w::missing_files( $live_id, $journal ) ) ) : array();
+		if ( ! $in ) {
+			/* translators: 1: kind of the object, as the tools name it (post, term, …), 2: its reference on this site, 3: what went wrong (one or more whole sentences). */
+			$said = sprintf( __( 'The way back began to lay the %1$s %2$s in again and did not end as it was before the run: %3$s Check it in wp-admin; what its writer kept of it is in the backup of the step that took it out.', 'alphabridge-mcp' ), $object['kind'], $live_id, is_wp_error( $done ) ? $done->get_error_message() : __( 'it does not read as it was before the run.', 'alphabridge-mcp' ) );
+		} elseif ( array() === $missing ) {
+			/* translators: 1: kind of the object, as the tools name it (post, term, …), 2: its reference on this site, 3: step number. */
+			$said = sprintf( __( 'The %1$s %2$s, which step %3$d took out, is laid in again from the backup of that step, as it was before the run.', 'alphabridge-mcp' ), $object['kind'], $live_id, $from );
+		} else {
+			/* translators: 1: kind of the object, as the tools name it (post, term, …), 2: its reference on this site, 3: step number. */
+			$said = sprintf( __( 'The %1$s %2$s, which step %3$d took out, is laid in again from the backup of that step, but files it names are not at their place (files_missing). Where a run of the code took them out after this run, they are in the backup of that run, and its way back lays them back: wp_site_revert action=plan with the run_id of that run.', 'alphabridge-mcp' ), $object['kind'], $live_id, $from );
+		}
 		$result = array(
-			'message'  => $in
-				/* translators: 1: kind of the object, as the tools name it (post, term, …), 2: its reference on this site, 3: step number. */
-				? sprintf( __( 'The %1$s %2$s, which step %3$d took out, is laid in again from the backup of that step, as it was before the run.', 'alphabridge-mcp' ), $object['kind'], $live_id, $from )
-				/* translators: 1: kind of the object, as the tools name it (post, term, …), 2: its reference on this site, 3: what went wrong (one or more whole sentences). */
-				: sprintf( __( 'The way back began to lay the %1$s %2$s in again and did not end as it was before the run: %3$s Check it in wp-admin; what its writer kept of it is in the backup of the step that took it out.', 'alphabridge-mcp' ), $object['kind'], $live_id, is_wp_error( $done ) ? $done->get_error_message() : __( 'it does not read as it was before the run.', 'alphabridge-mcp' ) ),
+			'message'  => $said,
 			'live_ref' => (string) $live_id,
 			'parts'    => array(),
 		);
+		if ( array() !== $missing ) {
+			$result['files_missing'] = $missing;
+		}
 		$ended  = self::end_step( $run_id, $seq, array( 'state' => $in ? 'done' : 'unclear', 'result' => $result ) );
 		return is_wp_error( $ended ) ? $ended : array( 'next' => $result['message'] );
 	}

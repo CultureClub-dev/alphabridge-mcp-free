@@ -430,6 +430,8 @@ e('l9-rows-time-before', 'named_in_part(): no query begins once the time of the 
 e('l9-rows-all-tables', 'named_in_rows(): every table of the site with a column of text names an old size as well, a table of a plugin, the comments and the terms too (limit 9, the Steuerung on free#179)', ME,
   "\t\tforeach ( self::text_columns() ?? array() as $table => $columns ) {",
   "\t\tforeach ( array_intersect_key( self::text_columns() ?? array(), array( $wpdb->posts => 1, $wpdb->postmeta => 1, $wpdb->options => 1 ) ) as $table => $columns ) {", 'itrep', 'testAnOldSizeAPostOrAMetaValueNamesStaysAndIsNamed')
+e('l9-rows-json', 'text_columns(): the columns of type json (MySQL) are searched as text as well (Codex on the tables of free#179)', ME,
+  "'mediumtext', 'longtext', 'json' ) ORDER BY", "'mediumtext', 'longtext' ) ORDER BY", 'paths', 'testTheSearchOfTheOldSizesReadsColumnsOfJson')
 e('l9-retire-bytes-last', 'retire(): the bytes of an old size against was after the rights, right before unlink() (limit 9, Codex on F5, 3)', MR,
   "\t\t\t$why  = $why ?? ( self::same( self::state_at( $full ), $file['was'] ) ? null : 'media:changed' );",
   "\t\t\t$why  = $why;", 'itrep', 'testAnOldSizeAFilterOfTheRightsChangesStaysWithItsNewBytes')

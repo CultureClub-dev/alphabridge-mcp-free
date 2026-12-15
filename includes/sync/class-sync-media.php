@@ -893,16 +893,24 @@ final class AB_MCP_Sync_Media {
 			if ( $left <= 0 ) {
 				return false;
 			}
-			$hits = array();
-			$args = array();
+			// Tables and columns as identifiers of prepare() (%i, WordPress 6.2)
+			// where this WordPress knows them, so a name with a % in it is no
+			// placeholder (Codex on the tables of free#179); else in backticks.
+			$by_id = method_exists( $wpdb, 'quote_identifier' );
+			$ident = static fn( $name ) => $by_id ? '%i' : '`' . str_replace( '`', '``', $name ) . '`';
+			$hits  = array();
+			$args  = array();
 			foreach ( array_keys( $names ) as $i => $name ) {
-				$hits[] = 'MAX( ' . implode( ' OR ', array_map( static fn( $column ) => '`' . str_replace( '`', '``', $column ) . '` LIKE %s', $of[0] ) ) . " ) AS h{$i}";
-				$args   = array_merge( $args, array_fill( 0, count( $of[0] ), '%' . $wpdb->esc_like( (string) $name ) . '%' ) );
+				$hits[] = 'MAX( ' . implode( ' OR ', array_map( static fn( $column ) => $ident( $column ) . ' LIKE %s', $of[0] ) ) . " ) AS h{$i}";
+				foreach ( $of[0] as $column ) {
+					$args = array_merge( $args, $by_id ? array( $column ) : array(), array( '%' . $wpdb->esc_like( (string) $name ) . '%' ) );
+				}
 			}
+			$args = $by_id ? array_merge( $args, array( $table ) ) : $args;
 			// One query for the names of the part (MAX_EXECUTION_TIME: MySQL ends
 			// it at the time left, MariaDB reads it as a comment).
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- tables from $wpdb, columns and keys constant, placeholders built above.
-			$row = $wpdb->get_row( $wpdb->prepare( "SELECT /*+ MAX_EXECUTION_TIME({$left}) */ " . implode( ', ', $hits ) . ' FROM `' . str_replace( '`', '``', $table ) . "` WHERE {$of[1]}", $args ), ARRAY_N );
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- tables and columns as %i or in backticks, keys constant, placeholders built above.
+			$row = $wpdb->get_row( $wpdb->prepare( "SELECT /*+ MAX_EXECUTION_TIME({$left}) */ " . implode( ', ', $hits ) . ' FROM ' . $ident( $table ) . " WHERE {$of[1]}", $args ), ARRAY_N );
 			if ( '' !== (string) $wpdb->last_error || ! is_array( $row ) ) {
 				return null;
 			}
@@ -920,15 +928,15 @@ final class AB_MCP_Sync_Media {
 	 * The columns of text of every table of this site (named_in_rows()):
 	 * the tables whose name begins with the prefix of the site, without the
 	 * tables of the takeover (AB_MCP_Sync_Schema::TABLES), each with its
-	 * columns of type char, varchar and text of any size, as the schema of
-	 * the database names them.
+	 * columns of type char, varchar, text of any size and json (MySQL; in
+	 * MariaDB json is longtext), as the schema of the database names them.
 	 *
 	 * @return array<string,string[]>|null By table; null where the schema does not read.
 	 */
 	private static function text_columns() {
 		global $wpdb;
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- the schema of this database, read each search.
-		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT TABLE_NAME AS t, COLUMN_NAME AS c FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME LIKE %s AND DATA_TYPE IN ( 'char', 'varchar', 'tinytext', 'text', 'mediumtext', 'longtext' ) ORDER BY TABLE_NAME, ORDINAL_POSITION", $wpdb->esc_like( (string) $wpdb->prefix ) . '%' ), ARRAY_A );
+		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT TABLE_NAME AS t, COLUMN_NAME AS c FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME LIKE %s AND DATA_TYPE IN ( 'char', 'varchar', 'tinytext', 'text', 'mediumtext', 'longtext', 'json' ) ORDER BY TABLE_NAME, ORDINAL_POSITION", $wpdb->esc_like( (string) $wpdb->prefix ) . '%' ), ARRAY_A );
 		if ( '' !== (string) $wpdb->last_error || ! is_array( $rows ) ) {
 			return null;
 		}

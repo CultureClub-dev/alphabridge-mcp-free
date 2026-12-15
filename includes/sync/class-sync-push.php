@@ -223,6 +223,7 @@ final class AB_MCP_Sync_Push {
 		if ( is_wp_error( $plan ) ) {
 			return $plan;
 		}
+		self::keep_shown( $a, $plan );
 		return self::shown( $plan, $a );
 	}
 
@@ -942,6 +943,80 @@ final class AB_MCP_Sync_Push {
 		}
 		/* translators: %s: the numbers of the entries of the report, separated by commas. */
 		return new WP_Error( 'ab_mcp_sync_push_unread', sprintf( __( 'Nothing is planned: the files on this site of a plugin or theme chosen with staging_wins (entry %s) could not be read whole just now, so the choice would stand for files no preview showed. Try again; where it stays so, make a new report (wp_site_diff) and plan again, or choose keep_live or leave_open for it.', 'alphabridge-mcp' ), implode( ', ', $unread ) ) );
+	}
+
+	/**
+	 * Keep for ten minutes, the life of a token, the hashes of the files here
+	 * of the plugins and themes a preview showed chosen with staging_wins
+	 * (code_chosen), for this user and these arguments: what mismatched()
+	 * compares at the confirmation; nothing for any other plan.
+	 *
+	 * @param array $a    Arguments (without the token).
+	 * @param array $plan plan().
+	 */
+	private static function keep_shown( array $a, array $plan ) {
+		if ( ! empty( $plan['code_chosen'] ) ) {
+			set_transient( self::shown_key( $a ), $plan['code_chosen'], 600 );
+		}
+	}
+
+	/**
+	 * The key of keep_shown(): user and arguments, without the token and the
+	 * page of the preview (one plan, every page releases it).
+	 *
+	 * @param array $a Arguments.
+	 * @return string
+	 */
+	private static function shown_key( array $a ) {
+		unset( $a['confirm_token'], $a['steps_from'], $a['steps_plan'] );
+		return 'ab_mcp_push_chosen_' . hash( 'sha256', get_current_user_id() . "\n" . AB_MCP_Sync_Canon::encode( $a ) );
+	}
+
+	/**
+	 * The refusal of a confirm_token that does not match (the gate, the tool's
+	 * own mismatch; confirmed()) where the files here of a plugin or theme
+	 * chosen with staging_wins changed since the preview (Z8b limit 13, the
+	 * Free part of Behebung P5, 7): it names the unit and the way by hand,
+	 * for a plugin that writes into its own folder meets a fresh preview the
+	 * same. Null where none of them changed, or no preview was kept: the
+	 * refusal of a token that does not match stands.
+	 *
+	 * @param array $a Arguments (without the token).
+	 * @return WP_Error|null
+	 */
+	public static function mismatched( array $a ) {
+		$plan        = null !== self::$bound && self::$bound['args'] === $a ? self::$bound['plan'] : null;
+		self::$bound = null;
+		return is_array( $plan ) ? self::chosen_changed( $a, $plan ) : null;
+	}
+
+	/**
+	 * mismatched() for a plan: the units of code_chosen whose hash differs
+	 * from the one the preview showed (keep_shown()).
+	 *
+	 * @param array $a    Arguments (without the token).
+	 * @param array $plan plan().
+	 * @return WP_Error|null
+	 */
+	private static function chosen_changed( array $a, array $plan ) {
+		$shown = empty( $plan['code_chosen'] ) ? null : get_transient( self::shown_key( $a ) );
+		if ( ! is_array( $shown ) ) {
+			return null;
+		}
+		$units   = array();
+		$entries = array();
+		foreach ( $plan['code_chosen'] as $n => $unit ) {
+			$was = $shown[ $n ] ?? null;
+			if ( is_array( $was ) && ( $was['kind'] ?? null ) === $unit['kind'] && ( $was['ref'] ?? null ) === $unit['ref'] && ( $was['hash'] ?? null ) !== $unit['hash'] ) {
+				$units[]   = $unit['kind'] . ' ' . $unit['ref'];
+				$entries[] = (int) $n;
+			}
+		}
+		if ( array() === $units ) {
+			return null;
+		}
+		/* translators: 1: the plugins and themes, each as its kind and name (plugin akismet), separated by commas, 2: the numbers of their entries of the report, separated by commas. */
+		return new WP_Error( 'ab_mcp_sync_push_chosen_changed', sprintf( __( 'Nothing was changed: the files on this site of the %1$s (entry %2$s), chosen with staging_wins, changed between the preview and this confirmation, so the confirm_token does not cover them. A plugin or theme that writes into its own folder (a log, a cache) changes them again before every confirmation, and a fresh preview meets the same. Update it in wp-admin by hand (Plugins, or Appearance → Themes) to its version on the staging site, or plan without it: choose keep_live or leave_open for its entry, then a fresh preview.', 'alphabridge-mcp' ), implode( ', ', $units ), implode( ', ', $entries ) ) );
 	}
 
 	/**
@@ -1733,7 +1808,8 @@ final class AB_MCP_Sync_Push {
 	 * passed its check in this request for this very plan, the hash of its
 	 * files here as the preview showed it: where the plugin wrote into its
 	 * folder in between, its swap would replace files no person saw, so it
-	 * is refused as a token that does not match, with its way (after Codex
+	 * is refused, the unit named with the way by hand (chosen_changed()),
+	 * else as a token that does not match, with its way (after Codex
 	 * on F2). So does a plan that moves old sizes into the backup (retires,
 	 * Z8b limit 9): only those the confirmed preview named go, a size no row
 	 * names only since then stays (the token does not match). Any other
@@ -1746,6 +1822,10 @@ final class AB_MCP_Sync_Push {
 	private static function confirmed( array $a, array $plan ) {
 		require_once dirname( __DIR__ ) . '/class-confirm-token.php';
 		if ( ( ! empty( $plan['code_chosen'] ) || array() !== self::retires_state( $plan ) ) && ! AB_MCP_Confirm_Token::passed( 'wp_site_push', $a, self::fingerprint( $plan ) ) ) {
+			$changed = self::chosen_changed( $a, $plan );
+			if ( null !== $changed ) {
+				return $changed;
+			}
 			return AB_MCP_Confirm_Token::mismatch();
 		}
 		return self::begin( $plan );

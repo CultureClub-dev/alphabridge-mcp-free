@@ -189,6 +189,8 @@ e('l13-begins-only-confirmed', 'confirmed(): a plan that chose staging_wins begi
   "\t\tif ( ( ! empty( $plan['code_chosen'] ) || array() !== self::retires_state( $plan ) ) && ! AB_MCP_Confirm_Token::passed( 'wp_site_push', $a, self::fingerprint( $plan ) ) ) {", "\t\tif ( false ) {", 'nocode', 'testAChoiceOfStagingWinsBeginsOnlyWithTheHashOfItsFilesTheTokenConfirmed')
 e('l13-unread-locks-plan', 'chosen_unread(): a unit chosen with staging_wins whose files here are not read whole locks the plan before of() (limit 13, after Codex on F2)', PU,
   "\t\tif ( array() === $unread ) {", "\t\tif ( true ) {", 'nocode', 'testAPluginChosenWithStagingWinsWhoseFilesHereAreNotReadWholeIsLockedByThePlan')
+e('l13-chosen-changed-named', 'chosen_changed(): a token refused because the files here of a unit chosen with staging_wins changed since the preview names the unit and the way by hand (limit 13, Free part of Behebung P5, 7)', PU,
+  "&& ( $was['hash'] ?? null ) !== $unit['hash'] ) {", "&& false ) {", 'nocode', 'testATokenOfAPluginThatWroteIntoItsFolderSinceThePreviewIsRefusedWithThePluginByName')
 e('l10-font-posts', 'table_result(): a font family or face removed on staging and unchanged here is offered for removal by its number, no *:delete (limit 10)', DE,
   "\t\tif ( 3 === $row && 'post' === $item['kind'] && in_array( $item['subtype'], self::FONT_POSTS, true ) ) {", "\t\tif ( false ) {", 'report', 'testAFontRemovedOnStagingIsRemovedOnlyByItsNumber')
 e('l10-font-file-way', 'unit_entry(): the entry of a font file offered for removal names the way (limit 10)', DE,
