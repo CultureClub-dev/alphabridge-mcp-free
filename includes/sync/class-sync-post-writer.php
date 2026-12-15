@@ -2036,11 +2036,11 @@ class AB_MCP_Sync_Post_Writer {
 	 * not hold, or that the trash would change with it. Comments on it
 	 * (wp_trash_post() lays them into the trash with it), menu items that
 	 * name it (they would point into the trash), posts under it other than
-	 * attachments and revisions (the trash changes its slug, and with it
-	 * their addresses), navigation menus of the block editor that name it
-	 * (Codex on T2-P4, 1), the front page or the page of posts of this site
-	 * (_reset_front_page_settings_for_post() resets them at wp_trash_post),
-	 * and a sticky post (the same function unsticks it, and
+	 * attachments and revisions and outside the trash (the trash changes its
+	 * slug, and with it their addresses), navigation menus of the block
+	 * editor that name it (Codex on T2-P4, 1), the front page or the page of
+	 * posts of this site (_reset_front_page_settings_for_post() resets them
+	 * at wp_trash_post), and a sticky post (the same function unsticks it, and
 	 * wp_untrash_post() does not stick it again; Codex on T2-P4, 2). Why, as
 	 * one sentence; null where nothing holds it. What does not read holds it
 	 * as well.

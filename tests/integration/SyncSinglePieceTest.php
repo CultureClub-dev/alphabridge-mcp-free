@@ -76,7 +76,8 @@
  *   with a page under it, one the front page: the preview of the tool names
  *   each «trash where unchanged», the way back leaves each published, a
  *   rest with its reason and the way, its pair residual, and what hangs on
- *   it in place.
+ *   it in place. A new page and a new page under it, both unchanged, both
+ *   end in the trash (N2 of Prüfstelle 2).
  * - The piece whole (the round of Codex on T2-P1, 2 and 3): where a lock of
  *   the plan leaves the piece or an entry that goes with it without its
  *   step (two images of the piece naming one file; the piece waiting for its
@@ -532,6 +533,39 @@ final class SyncSinglePieceTest extends TestCase {
 		self::assertStringContainsString( '"id":' . $id['im-blockmenue'] . ',', get_post( $nav )->post_content, 'The block menu still links to it.' );
 		self::assertTrue( is_sticky( $id['angeheftet'] ), 'It stays sticky.' );
 		self::assertStringContainsString( AB_MCP_IT_Sites::url( 'b', '/ziel/' ), get_post( $id['link-geaendert'] )->post_content, 'The changed link stays.' );
+	}
+
+	/**
+	 * T2-12, N2 of Prüfstelle 2 (Free). Prüft: a run of the AI makes a new
+	 * page and a new page under it here, both unchanged since; the way back
+	 * of the run goes from its last step to its first, so the page under it
+	 * is in the trash before the page above it is asked, and both end in the
+	 * trash, the way back closed reverted.
+	 * Sonst: the page under it, already in the trash, still holds the page
+	 * above it, which stays published as a rest with the wrong reason that
+	 * addresses would change.
+	 */
+	public function testANewPageAndANewPageUnderItBothUnchangedGoIntoTheTrash(): void {
+		self::pair();
+		self::paired( self::staged() );
+		$top = self::on_b( self::args( 'page', 'oben', '<!-- wp:paragraph --><p>Oben.</p><!-- /wp:paragraph -->' ) );
+		self::on_b( self::args( 'page', 'unten', '<!-- wp:paragraph --><p>Unten.</p><!-- /wp:paragraph -->', array( 'post_parent' => $top ) ) );
+		$push   = self::begun( self::planned( array( 'post:oben', 'post:unten' ) )['args'] );
+		$closed = self::finish( (int) $push['run_id'] );
+		self::assertSame( 'closed_done', $closed['state'], (string) json_encode( $closed ) );
+		$above = (int) get_page_by_path( 'oben', OBJECT, 'page' )->ID;
+		$under = (int) get_page_by_path( 'oben/unten', OBJECT, 'page' )->ID;
+		self::assertSame( $above, (int) get_post( $under )->post_parent, 'The run made the one page under the other.' );
+		$back   = self::back( (int) $push['run_id'] );
+		$result = array();
+		foreach ( $back['steps'] as $step ) {
+			if ( 'revert' === $step['op'] ) {
+				$result[ (string) ( $step['result']['live_ref'] ?? '' ) ] = $step['result'];
+			}
+		}
+		wp_cache_flush();
+		self::assertSame( array( 'trash', 'trash' ), array( get_post_status( $under ), get_post_status( $above ) ), (string) json_encode( $result ) );
+		self::assertSame( 'closed_reverted', $back['state'], (string) json_encode( $result ) );
 	}
 
 	/* -------------------------------------------------------------- T2-5 */

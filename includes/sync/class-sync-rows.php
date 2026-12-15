@@ -628,8 +628,10 @@ final class AB_MCP_Sync_Rows {
 	 * post_type), of the navigation menus of the block editor
 	 * (wp_navigation) whose blocks navigation-link or navigation-submenu
 	 * name it (navigation_names(); Codex on T2-P4, 1), and of the posts
-	 * under it other than attachments and revisions; at most ten of each,
-	 * in that order. Null where a table could not be read.
+	 * under it other than attachments and revisions and outside the trash
+	 * (one the way back laid there before it, its steps from the last to
+	 * the first, holds it no longer; N2 of Prüfstelle 2); at most ten of
+	 * each, in that order. Null where a table could not be read.
 	 *
 	 * @param int $id Post.
 	 * @return array{comments:int[],items:int[],navigations:int[],under:int[]}|null
@@ -644,7 +646,7 @@ final class AB_MCP_Sync_Rows {
 			'comments'    => self::select( $wpdb->prepare( "SELECT comment_ID AS id FROM {$wpdb->comments} WHERE comment_post_ID = %d ORDER BY comment_ID ASC LIMIT 10", $id ) ), // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table from $wpdb.
 			'items'       => self::select( $wpdb->prepare( "SELECT p.ID AS id FROM {$wpdb->posts} AS p INNER JOIN {$wpdb->postmeta} AS o ON o.post_id = p.ID AND o.meta_key = '_menu_item_object_id' INNER JOIN {$wpdb->postmeta} AS t ON t.post_id = p.ID AND t.meta_key = '_menu_item_type' WHERE p.post_type = 'nav_menu_item' AND o.meta_value = %s AND t.meta_value = 'post_type' ORDER BY p.ID ASC LIMIT 10", (string) $id ) ), // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- tables from $wpdb.
 			'navigations' => self::select( $wpdb->prepare( "SELECT ID AS id, post_content FROM {$wpdb->posts} WHERE post_type = 'wp_navigation' AND ( post_content LIKE %s OR post_content LIKE %s ) ORDER BY ID ASC", '%navigation-link%', '%navigation-submenu%' ) ), // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table from $wpdb.
-			'under'       => self::select( $wpdb->prepare( "SELECT ID AS id FROM {$wpdb->posts} WHERE post_parent = %d AND post_type NOT IN ( 'attachment', 'revision' ) ORDER BY ID ASC LIMIT 10", $id ) ), // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table from $wpdb.
+			'under'       => self::select( $wpdb->prepare( "SELECT ID AS id FROM {$wpdb->posts} WHERE post_parent = %d AND post_type NOT IN ( 'attachment', 'revision' ) AND post_status <> 'trash' ORDER BY ID ASC LIMIT 10", $id ) ), // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table from $wpdb.
 		);
 		if ( in_array( null, $out, true ) ) {
 			return null;
