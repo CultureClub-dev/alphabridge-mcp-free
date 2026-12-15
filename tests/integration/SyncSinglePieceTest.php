@@ -418,13 +418,19 @@ final class SyncSinglePieceTest extends TestCase {
 	 * or that something hangs on»; Thomas' word «a»: the way back of every
 	 * run). Prüft: a run of the AI makes five new posts and pages here; then
 	 * (a) one is changed here, (b) a menu item names one, (c) one gets a
-	 * comment, (d) a page is made under one, (e) one becomes the front page.
+	 * comment, (d) a page is made under one, (e) one becomes the front page;
+	 * after the Codex round on T2-P4: (f) a navigation menu of the block
+	 * editor links to one in a submenu, (g) one becomes sticky, (h) a link in
+	 * one is changed here to the address of the staging site with the same
+	 * path (the canonical hash reads both addresses as one).
 	 * The preview of the tool names each «trash where unchanged»; the way
 	 * back leaves each published as it was, a rest with its reason and the
 	 * way, its pair residual, and what hangs on it in place: the change, the
-	 * menu item, the comment, the page under it, the front page.
+	 * menu item, the comment, the page under it, the front page, the block
+	 * menu, the sticky post, the changed link.
 	 * Sonst: a change or a menu item of the person (a comment, a page under
-	 * it, the front page) vanishes from the public site with the trash.
+	 * it, the front page, a link of a block menu, the sticky post, a changed
+	 * link) vanishes from the public site with the trash.
 	 */
 	public function testANewPostChangedOrHeldByWhatHangsOnItStaysOutOfTheTrash(): void {
 		global $wpdb;
@@ -436,10 +442,14 @@ final class SyncSinglePieceTest extends TestCase {
 			'mit-kommentar'  => 'post',
 			'mit-unterseite' => 'page',
 			'startseite'     => 'page',
+			'im-blockmenue'  => 'page',
+			'angeheftet'     => 'post',
+			'link-geaendert' => 'post',
 		);
 		$b = array();
 		foreach ( $names as $name => $type ) {
-			$b[ $name ] = self::on_b( self::args( $type, $name, '<!-- wp:paragraph --><p>Neu.</p><!-- /wp:paragraph -->' ) );
+			$link       = 'link-geaendert' === $name ? '<a href="' . AB_MCP_IT_Sites::url( 'b', '/ziel/' ) . '">Ziel</a> ' : '';
+			$b[ $name ] = self::on_b( self::args( $type, $name, '<!-- wp:paragraph --><p>' . $link . 'Neu.</p><!-- /wp:paragraph -->' ) );
 		}
 		$push   = self::begun( self::planned( array_map( static fn( $n ) => 'post:' . $n, array_keys( $names ) ) )['args'] );
 		$closed = self::finish( (int) $push['run_id'], 30 );
@@ -471,6 +481,13 @@ final class SyncSinglePieceTest extends TestCase {
 		$child   = self::on_a( self::args( 'page', 'darunter', '<!-- wp:paragraph --><p>Kind.</p><!-- /wp:paragraph -->', array( 'post_parent' => $id['mit-unterseite'] ) ) );
 		update_option( 'show_on_front', 'page' );
 		update_option( 'page_on_front', $id['startseite'] );
+		// (f) a link of a block menu in a submenu, (g) sticky, (h) the link to the address of the staging site.
+		$nav = self::on_a( self::args( 'wp_navigation', 'blockmenue', '<!-- wp:navigation-submenu {"label":"Mehr","type":"custom","url":"#","kind":"custom"} --><!-- wp:navigation-link {"label":"Im Blockmenue","type":"page","id":' . $id['im-blockmenue'] . ',"url":"' . get_permalink( $id['im-blockmenue'] ) . '","kind":"post-type"} /--><!-- /wp:navigation-submenu -->' ) );
+		stick_post( $id['angeheftet'] );
+		$live = get_post( $id['link-geaendert'] )->post_content;
+		self::assertStringContainsString( AB_MCP_IT_Sites::url( 'a', '/ziel/' ), $live, 'The run wrote the link with the address of this site.' );
+		$wpdb->update( $wpdb->posts, array( 'post_content' => str_replace( AB_MCP_IT_Sites::url( 'a', '/ziel/' ), AB_MCP_IT_Sites::url( 'b', '/ziel/' ), $live ) ), array( 'ID' => $id['link-geaendert'] ) );
+		clean_post_cache( $id['link-geaendert'] );
 		self::assertIsInt( $item );
 		self::assertIsInt( $comment );
 		$plan = self::gated( 'wp_site_revert', array( 'action' => 'plan', 'run_id' => (int) $push['run_id'] ) );
@@ -493,6 +510,9 @@ final class SyncSinglePieceTest extends TestCase {
 			'mit-kommentar'  => 'It has comments (' . $comment . ')',
 			'mit-unterseite' => 'The posts ' . $child . ' hang under it',
 			'startseite'     => 'It is the front page or the page of posts of this site',
+			'im-blockmenue'  => 'Navigation menus of the block editor link to it (' . $nav . ')',
+			'angeheftet'     => 'It is a sticky post of this site',
+			'link-geaendert' => 'Its part row no longer reads as its step wrote it',
 		);
 		$source = \AB_MCP_Sync_Anchor::active()['source_id'];
 		wp_cache_flush();
@@ -509,6 +529,9 @@ final class SyncSinglePieceTest extends TestCase {
 		self::assertSame( 'approved', wp_get_comment_status( $comment ), 'The comment stays approved.' );
 		self::assertSame( array( 'publish', $id['mit-unterseite'] ), array( get_post_status( $child ), (int) get_post( $child )->post_parent ), 'The page under it stays.' );
 		self::assertSame( array( 'page', (string) $id['startseite'] ), array( get_option( 'show_on_front' ), (string) get_option( 'page_on_front' ) ), 'The front page stays.' );
+		self::assertStringContainsString( '"id":' . $id['im-blockmenue'] . ',', get_post( $nav )->post_content, 'The block menu still links to it.' );
+		self::assertTrue( is_sticky( $id['angeheftet'] ), 'It stays sticky.' );
+		self::assertStringContainsString( AB_MCP_IT_Sites::url( 'b', '/ziel/' ), get_post( $id['link-geaendert'] )->post_content, 'The changed link stays.' );
 	}
 
 	/* -------------------------------------------------------------- T2-5 */

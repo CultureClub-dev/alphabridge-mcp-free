@@ -11417,3 +11417,20 @@ msgstr "vom Lauf angelegt: in den Papierkorb dieser Website, wo es seit seinem S
 
 msgid "A new post or page the run made goes into the trash of this site where the preview names it with will «trash where unchanged»: where it is still as its step left it and nothing hangs on it that its backup does not hold (comments, menu items that name it, posts under it, the front page or the page of posts), what it holds first into the backup of its step, read back, and its pair is discarded; restore it from the trash in wp-admin where it should stay (WordPress brings it back as a draft). Otherwise, and where this site keeps no trash, it stays as a rest and the answer says why. Images and every other kind stay as a rest."
 msgstr "Ein neuer Beitrag oder eine neue Seite, die der Lauf angelegt hat, geht in den Papierkorb dieser Website, wo die Vorschau es mit will «trash where unchanged» nennt: wo es noch so ist, wie sein Schritt es hinterliess, und nichts an ihm hängt, das seine Sicherung nicht enthält (Kommentare, Menüeinträge, die es nennen, Beiträge darunter, die Startseite oder die Beitragsseite), was es enthält, zuerst in die Sicherung seines Schritts, zurückgelesen, und sein Paar wird verworfen; es in wp-admin aus dem Papierkorb wiederherstellen, wo es bleiben soll (WordPress holt es als Entwurf zurück). Sonst, und wo diese Website keinen Papierkorb führt, bleibt es als Rest, und die Antwort nennt den Grund. Bilder und alle anderen Arten bleiben als Rest."
+
+msgid "The journal of its step names none of its parts with the hash it was written with, so it is not laid into the trash."
+msgstr "Das Journal seines Schritts nennt keinen seiner Teile mit dem Hash, mit dem er geschrieben wurde, darum wird es nicht in den Papierkorb gelegt."
+
+#, php-format
+msgid "Its part %s no longer reads as its step wrote it (a link that names the other site now, for one), so it is not laid into the trash."
+msgstr "Sein Teil %s liest sich nicht mehr so, wie sein Schritt ihn geschrieben hat (etwa ein Link, der jetzt die andere Website nennt), darum wird es nicht in den Papierkorb gelegt."
+
+#, php-format
+msgid "Navigation menus of the block editor link to it (%s), which the backup of its step does not hold, so it is not laid into the trash."
+msgstr "Navigationsmenüs des Block-Editors verlinken es (%s), die die Sicherung seines Schritts nicht enthält, darum wird es nicht in den Papierkorb gelegt."
+
+msgid "Whether it is a sticky post of this site (the option sticky_posts) could not be read, so it is not laid into the trash."
+msgstr "Ob es ein oben gehaltener Beitrag dieser Website ist (die Option sticky_posts), konnte nicht gelesen werden, darum wird es nicht in den Papierkorb gelegt."
+
+msgid "It is a sticky post of this site, which WordPress unsticks when it lays it into the trash and does not stick again when it comes back, so it is not laid into the trash."
+msgstr "Es ist ein oben gehaltener Beitrag dieser Website; WordPress hebt das auf, wenn es ihn in den Papierkorb legt, und stellt es beim Zurückholen nicht wieder her, darum wird es nicht in den Papierkorb gelegt."

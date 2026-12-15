@@ -754,9 +754,12 @@ Ablehnung entsteht, nennt sie den Weg.
   Rückweg jedes Laufs): Ein neuer Beitrag oder eine neue Seite (`post`,
   `page`) geht in den Papierkorb dieser Website, wo die Vorschau ihn mit
   «trash where unchanged» nennt, er seit seinem Schritt unverändert ist
-  (Hash unter der Sperre), nichts an ihm hängt, das die Sicherung nicht hält
-  (Kommentare, Menüeinträge, die ihn nennen, Unterseiten ausser Anhängen und
-  Revisionen, Startseite oder Beitragsseite), und die Website einen
+  (Hash unter der Sperre, dazu jeder Teil gegen seinen Hash im Journal: der
+  kanonische Hash liest die Adressen beider Websites als eine), nichts an
+  ihm hängt, das die Sicherung nicht hält (Kommentare, Menüeinträge und
+  Navigationsmenüs des Block-Editors, die ihn nennen, Unterseiten ausser
+  Anhängen und Revisionen, Startseite oder Beitragsseite, oben gehalten),
+  und die Website einen
   Papierkorb führt (`EMPTY_TRASH_DAYS` unmittelbar vor `wp_trash_post()`
   geprüft). Was er hielt, steht vorher in der Sicherung des Rückwegs; sein
   Paar endet, eine neue Übernahme legt ihn wieder an. Sonst bleibt er Rest
@@ -1014,7 +1017,7 @@ Ablehnung entsteht, nennt sie den Weg.
   `failed` und zählte als zurückgenommen. Prüffall
   `StagingTransferTest::testAStepOfTheWayBackClosedWithoutItsWriterLeavesItsWriteStepOpen`;
   geführt in Pro: `naht/n-rueckweg`.
-- **Herausnahme mit verknüpften Daten (Prüfstelle 2 am Ende des Free-Bündels, 2; für T2-P4).** Ein Schreiber, der über `take_out()` ein Objekt herausnimmt, an dem seit dem Lauf Daten hängen, die seine Sicherung nicht hält (Kommentare eines Beitrags, Menüeinträge, die ihn nennen), lässt es als Rest stehen und nennt den Grund, wie `AB_MCP_Sync_Engine::out_refused()` für einen Beitrag daneben; der Vertrag steht im Docblock von `take_out()`. In Free hält sich `trash_out()` des Beitragsschreibers daran (T2-P4, `held()`): Kommentare, Menüeinträge, Unterseiten, Startseite oder Beitragsseite halten Beitrag und Seite ausserhalb des Papierkorbs. Prüffall `SyncSinglePieceTest::testANewPostChangedOrHeldByWhatHangsOnItStaysOutOfTheTrash`.
+- **Herausnahme mit verknüpften Daten (Prüfstelle 2 am Ende des Free-Bündels, 2; für T2-P4).** Ein Schreiber, der über `take_out()` ein Objekt herausnimmt, an dem seit dem Lauf Daten hängen, die seine Sicherung nicht hält (Kommentare eines Beitrags, Menüeinträge, die ihn nennen), lässt es als Rest stehen und nennt den Grund, wie `AB_MCP_Sync_Engine::out_refused()` für einen Beitrag daneben; der Vertrag steht im Docblock von `take_out()`. In Free hält sich `trash_out()` des Beitragsschreibers daran (T2-P4, `held()`): Kommentare, Menüeinträge, Navigationsmenüs des Block-Editors (`wp_navigation` mit `navigation-link` oder `navigation-submenu`), Unterseiten, Startseite oder Beitragsseite und «oben gehalten» (`sticky_posts`) halten Beitrag und Seite ausserhalb des Papierkorbs; ein Teil, der nicht mehr so liest, wie sein Schritt ihn schrieb (`moved()`), ebenso. Prüffall `SyncSinglePieceTest::testANewPostChangedOrHeldByWhatHangsOnItStaysOutOfTheTrash`.
 
 ## Lauf und Plan (Entscheide 15, 16, 32)
 

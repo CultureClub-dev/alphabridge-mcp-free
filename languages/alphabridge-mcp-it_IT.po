@@ -11417,3 +11417,20 @@ msgstr "creato dall'esecuzione: nel cestino di questo sito dove è invariato dal
 
 msgid "A new post or page the run made goes into the trash of this site where the preview names it with will «trash where unchanged»: where it is still as its step left it and nothing hangs on it that its backup does not hold (comments, menu items that name it, posts under it, the front page or the page of posts), what it holds first into the backup of its step, read back, and its pair is discarded; restore it from the trash in wp-admin where it should stay (WordPress brings it back as a draft). Otherwise, and where this site keeps no trash, it stays as a rest and the answer says why. Images and every other kind stay as a rest."
 msgstr "Un nuovo articolo o una nuova pagina creati dall'esecuzione vanno nel cestino di questo sito dove l'anteprima li nomina con will «trash where unchanged»: dove sono ancora come li ha lasciati il loro passaggio e nulla dipende da essi che il loro backup non contenga (commenti, voci di menu che li nominano, articoli sotto di essi, la pagina iniziale o la pagina degli articoli), ciò che contengono prima nel backup del loro passaggio, riletto, e la loro coppia viene scartata; ripristinarli dal cestino in wp-admin se devono restare (WordPress li riporta come bozza). Altrimenti, e dove questo sito non ha un cestino, restano come residuo e la risposta dice perché. Le immagini e ogni altro tipo restano come residuo."
+
+msgid "The journal of its step names none of its parts with the hash it was written with, so it is not laid into the trash."
+msgstr "Il registro del suo passaggio non nomina nessuna delle sue parti con l’hash con cui è stata scritta, quindi non viene messo nel cestino."
+
+#, php-format
+msgid "Its part %s no longer reads as its step wrote it (a link that names the other site now, for one), so it is not laid into the trash."
+msgstr "La sua parte %s non si legge più come l’ha scritta il suo passaggio (per esempio un link che ora nomina l’altro sito), quindi non viene messo nel cestino."
+
+#, php-format
+msgid "Navigation menus of the block editor link to it (%s), which the backup of its step does not hold, so it is not laid into the trash."
+msgstr "Menu di navigazione dell’editor a blocchi vi rimandano (%s), che il backup del suo passaggio non contiene, quindi non viene messo nel cestino."
+
+msgid "Whether it is a sticky post of this site (the option sticky_posts) could not be read, so it is not laid into the trash."
+msgstr "Non si è potuto leggere se è un articolo in evidenza di questo sito (l’opzione sticky_posts), quindi non viene messo nel cestino."
+
+msgid "It is a sticky post of this site, which WordPress unsticks when it lays it into the trash and does not stick again when it comes back, so it is not laid into the trash."
+msgstr "È un articolo in evidenza di questo sito, che WordPress toglie dall’evidenza quando lo mette nel cestino e non rimette in evidenza quando torna, quindi non viene messo nel cestino."

@@ -11417,3 +11417,20 @@ msgstr "creado por la ejecución: a la papelera de este sitio donde no ha cambia
 
 msgid "A new post or page the run made goes into the trash of this site where the preview names it with will «trash where unchanged»: where it is still as its step left it and nothing hangs on it that its backup does not hold (comments, menu items that name it, posts under it, the front page or the page of posts), what it holds first into the backup of its step, read back, and its pair is discarded; restore it from the trash in wp-admin where it should stay (WordPress brings it back as a draft). Otherwise, and where this site keeps no trash, it stays as a rest and the answer says why. Images and every other kind stay as a rest."
 msgstr "Una entrada o página nueva que creó la ejecución va a la papelera de este sitio donde la vista previa la nombra con will «trash where unchanged»: donde sigue como la dejó su paso y nada depende de ella que su copia de seguridad no contenga (comentarios, elementos de menú que la nombran, entradas por debajo, la página de inicio o la página de entradas), con lo que contiene antes en la copia de seguridad de su paso, vuelta a leer, y su par se descarta; restaurarla desde la papelera en wp-admin si debe quedarse (WordPress la recupera como borrador). Si no, y donde este sitio no tiene papelera, se queda como resto y la respuesta dice por qué. Las imágenes y todos los demás tipos se quedan como resto."
+
+msgid "The journal of its step names none of its parts with the hash it was written with, so it is not laid into the trash."
+msgstr "El registro de su paso no nombra ninguna de sus partes con el hash con el que se escribió, así que no se pone en la papelera."
+
+#, php-format
+msgid "Its part %s no longer reads as its step wrote it (a link that names the other site now, for one), so it is not laid into the trash."
+msgstr "Su parte %s ya no se lee como la escribió su paso (por ejemplo, un enlace que ahora nombra el otro sitio), así que no se pone en la papelera."
+
+#, php-format
+msgid "Navigation menus of the block editor link to it (%s), which the backup of its step does not hold, so it is not laid into the trash."
+msgstr "Hay menús de navegación del editor de bloques que enlazan a él (%s), que la copia de seguridad de su paso no contiene, así que no se pone en la papelera."
+
+msgid "Whether it is a sticky post of this site (the option sticky_posts) could not be read, so it is not laid into the trash."
+msgstr "No se ha podido leer si es una entrada fijada de este sitio (la opción sticky_posts), así que no se pone en la papelera."
+
+msgid "It is a sticky post of this site, which WordPress unsticks when it lays it into the trash and does not stick again when it comes back, so it is not laid into the trash."
+msgstr "Es una entrada fijada de este sitio, que WordPress deja de fijar cuando la pone en la papelera y no vuelve a fijar cuando vuelve, así que no se pone en la papelera."
