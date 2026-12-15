@@ -20,6 +20,12 @@
  *   over keeps the categories this site gives it where the piece leaves one
  *   out (a new one, or one whose pair names a term gone here), with no
  *   default category, reads back as its target and has its backup.
+ * - T2-4 (P2c, «an image cannot come along»): the package of media lacks
+ *   the file of a new image of the piece: (a) in its contents (and as
+ *   featured image) the plan of one piece is refused, naming the image with
+ *   its file and the way; (b) only as featured image it falls out of the
+ *   run, the post goes, its featured image here stays (a new post has
+ *   none), and its step names the image with why and the way.
  * - T2-9 (P2b, K6): a target the piece names by a pair (its parent page, a
  *   category) whose pair is set anew after the plan, before the check or
  *   between the check and the step: nothing written, the message names it.
@@ -280,9 +286,88 @@ final class SyncSinglePieceTest extends TestCase {
 		self::assertNotNull( $step['parts']['backup'] ?? null, 'The backup for the way back.' );
 	}
 
-	/** The run of the piece post:$name (with the entries $with) planned in the mode and run to its close: the write step of the post. */
-	private static function ran( string $name, array $with = array() ): array {
+	/* -------------------------------------------------------------- T2-4 */
+
+	/**
+	 * T2-4 (a). Prüft: the post of T2-1 (its new image in its contents and
+	 * as featured image) planned as a piece without the package of media of
+	 * its image: the plan of one piece is refused already, naming the image
+	 * with its number and its file, and the way (the media exported and
+	 * taken over); no run, nothing written.
+	 * Sonst: the plan says «goes», and only the check of the run closes it,
+	 * or a dead image is on the public page.
+	 */
+	public function testAPieceWhoseImageInItsContentsHasNoFileIsLockedInThePlan(): void {
+		self::pair();
+		self::paired( self::staged() );
+		self::herbstfest();
+		$planned = self::planned( array( 'post:herbstfest', 'attachment:2026/10/herbst.jpg' ) );
+		$planned['args']['packages'] = array_slice( $planned['args']['packages'], 0, 1 );
+		$image   = (int) self::entry( $planned['report']['all'], 'attachment:2026/10/herbst.jpg' )['n'];
+		$plan    = AB_MCP_Sync_Push::plan( $planned['args'], (int) self::entry( $planned['report']['all'], 'post:herbstfest' )['n'] );
+		self::assertInstanceOf( \WP_Error::class, $plan, 'Planned although its image has no file: ' . json_encode( $plan ) );
+		self::assertSame( 'ab_mcp_sync_push_piece', $plan->get_error_code(), $plan->get_error_message() );
+		self::assertMatchesRegularExpression( '/Entry ' . $image . ' \(attachment attachment\): The packages of media of this run hold no file 2026\/10\/herbst[^ ]*\.jpg of the attachment /', $plan->get_error_message() );
+		self::assertStringContainsString( 'wp_site_export with purpose=media', $plan->get_error_message() );
+		self::assertNull( AB_MCP_Sync_Run::open_run(), 'No run.' );
+		self::assertNull( get_page_by_path( 'herbstfest', OBJECT, 'post' ), 'Nothing written.' );
+		self::assertArrayNotHasKey( '2026/10/herbst.jpg', self::uploads_of( 'a' ) );
+	}
+
+	/** The cases of T2-4 (b): whether the post is paired and has a featured image here (else it is new). */
+	public static function featured(): array {
+		return array(
+			'(b) written over, its featured image here stays' => array( true ),
+			'(b) new, without a featured image'               => array( false ),
+		);
+	}
+
+	/**
+	 * T2-4 (b). Prüft: a post whose new image is only its featured image,
+	 * planned as a piece with the image but without its package of media:
+	 * the image falls out of the run (no attachment, no file here), the post
+	 * goes (its text written, closed without a deviation); written over, it
+	 * keeps the featured image it has here, new, it has none; its step names
+	 * the featured image as left out, with the image and its file, why and
+	 * the way, and what this site keeps there.
+	 * Sonst: a post waits for its featured image, or this site loses its
+	 * featured image.
+	 */
+	#[DataProvider( 'featured' )]
+	public function testAnImageOnlyAsFeaturedImageWithoutItsFileIsLeftOutAndThePostGoes( bool $paired ): void {
+		self::pair();
+		$args = self::args( 'post', 'titelbild', '<!-- wp:paragraph --><p>Eins</p><!-- /wp:paragraph -->' );
+		$here = '';
+		if ( $paired ) {
+			$bytes = self::jpeg( 300, 200, array( 20, 90, 160 ) );
+			$here  = (string) self::upload_a( 'alt.jpg', 'image/jpeg', $bytes );
+			$post  = self::on_b( $args + array( 'meta_input' => array( '_thumbnail_id' => self::upload_b( 'alt.jpg', 'image/jpeg', $bytes ) ) ) );
+			self::on_a( $args + array( 'meta_input' => array( '_thumbnail_id' => (int) $here ) ) );
+			self::paired( self::staged() );
+		} else {
+			self::paired( self::staged() );
+			$post = self::on_b( $args );
+		}
+		$image = self::upload_b( 'neu.jpg', 'image/jpeg', self::jpeg( 400, 300, array( 160, 40, 90 ) ) );
+		self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => $post, 'post_content' => '<!-- wp:paragraph --><p>Zwei</p><!-- /wp:paragraph -->', 'meta_input' => array( '_thumbnail_id' => $image ) ) ) ) );
+		$step = self::ran( 'titelbild', array( 'attachment:2026/10/neu.jpg' ), false );
+		$live = (int) $step['result']['live_ref'];
+		self::assertStringContainsString( 'Zwei', get_post( $live )->post_content );
+		self::assertSame( $here, (string) get_post_meta( $live, '_thumbnail_id', true ), 'The featured image of this site stays; a new post has none.' );
+		self::assertArrayNotHasKey( '2026/10/neu.jpg', self::uploads_of( 'a' ), 'The image fell out of the run.' );
+		self::assertSame( array( array( 'meta:_thumbnail_id', 'post', $image, 'file', '' === $here ? array() : array( $here ) ) ), self::left( $step ) );
+		$left = $step['result']['left_out'][0];
+		self::assertSame( 'attachment 2026/10/neu.jpg', $left['name'] ?? null );
+		self::assertStringContainsString( 'The packages of media of this run hold no file 2026/10/neu', $left['why'] ?? '' );
+		self::assertStringContainsString( 'wp_site_export with purpose=media', $left['why'] ?? '' );
+	}
+
+	/** The run of the piece post:$name (with the entries $with, and their package of media unless $media is false) planned in the mode and run to its close: the write step of the post. */
+	private static function ran( string $name, array $with = array(), bool $media = true ): array {
 		$planned = self::planned( array_merge( array( 'post:' . $name ), $with ) );
+		if ( ! $media ) {
+			$planned['args']['packages'] = array_slice( $planned['args']['packages'], 0, 1 );
+		}
 		$plan    = AB_MCP_Sync_Push::plan( $planned['args'], (int) self::entry( $planned['report']['all'], 'post:' . $name )['n'] );
 		self::assertIsArray( $plan, is_wp_error( $plan ) ? $plan->get_error_message() . ' ' . json_encode( $plan->get_error_data() ) : '' );
 		$run = ( new ReflectionMethod( AB_MCP_Sync_Push::class, 'begin' ) )->invoke( null, $plan );

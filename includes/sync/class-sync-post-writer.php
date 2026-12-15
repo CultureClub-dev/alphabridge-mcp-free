@@ -3170,7 +3170,8 @@ class AB_MCP_Sync_Post_Writer {
 	 * is asked; where the step writes over, the values of this site at the
 	 * place go into what the step writes there ($into[ $key ], K4); and the
 	 * place is noted with its target, its case and those values (left), in
-	 * one go. Never true without the mode (K3), never for a place the table
+	 * one go; with the name of its target and why, where the plan gave them
+	 * (an image that falls out of the run, case file, T2-P2c). Never true without the mode (K3), never for a place the table
 	 * does not leave out (the contents, the parent, AB_MCP_Sync_Single).
 	 *
 	 * @param array      $single single_of() (changed: left).
@@ -3194,9 +3195,9 @@ class AB_MCP_Sync_Post_Writer {
 				'at'    => (string) $at,
 				'space' => (string) $space,
 				'id'    => (int) $id,
-				'case'  => (int) $site['case'],
+				'case'  => is_numeric( $site['case'] ) ? (int) $site['case'] : (string) $site['case'],
 				'kept'  => $kept,
-			) + ( isset( $site['kind'] ) ? array( 'kind' => (string) $site['kind'] ) : array() );
+			) + ( isset( $site['kind'] ) ? array( 'kind' => (string) $site['kind'] ) : array() ) + array_intersect_key( $site, array_flip( array( 'name', 'why' ) ) );
 			return true;
 		}
 		return false;

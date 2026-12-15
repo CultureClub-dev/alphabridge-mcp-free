@@ -528,7 +528,7 @@ final class AB_MCP_Sync_Push {
 		}
 		// The locks of the media (media_locks()): a path two attachments of
 		// the run name, a file laid or written over in a guarded folder.
-		list( $items, $locked ) = self::media_locks( $items, $locked, $lines, $found['index']['guarded'] ?? null );
+		list( $items, $locked, $one ) = self::media_locks( $items, $locked, $lines, $found['index']['guarded'] ?? null, $one );
 		// The objects of the space of posts the run creates, a parent an
 		// attachment may hang under: a post, and an attachment as well (the
 		// poster image of a new video hangs under the video, which names it
@@ -1398,15 +1398,17 @@ final class AB_MCP_Sync_Push {
 	 * AB_MCP_Sync_Media::guarded_of(), null for a report without them): its
 	 * file, its sizes and its backups wherever they lie; a change of its
 	 * rows only, every file there already, never (Z8b, the media path after
-	 * limit 12, Steuerung 14.12. 11:15 (a) and (c1)).
+	 * limit 12, Steuerung 14.12. 11:15 (a) and (c1)). In the run of one
+	 * piece, then the files of the images that go with it (piece_media()).
 	 *
 	 * @param array[]       $items   The items of the plan by entry number.
 	 * @param array[]       $locked  The entries locked so far.
 	 * @param array         $lines   The objects of the staging site (lines_of()).
 	 * @param string[]|null $guarded The folders of the report.
-	 * @return array{0:array[],1:array[]} The items, the entries locked.
+	 * @param array|null    $one     AB_MCP_Sync_Single::context(), or null without the mode.
+	 * @return array{0:array[],1:array[],2:array|null} The items, the entries locked, $one.
 	 */
-	private static function media_locks( array $items, array $locked, array $lines, $guarded ) {
+	private static function media_locks( array $items, array $locked, array $lines, $guarded, $one = null ) {
 		foreach ( self::shared_paths( $items ) as $path => $ns ) {
 			$held = AB_MCP_Sync_Kinds::lock( 'attachment', 'shared_path' );
 			foreach ( $ns as $n ) {
@@ -1448,7 +1450,70 @@ final class AB_MCP_Sync_Push {
 		foreach ( array_keys( AB_MCP_Sync_Writers::all()['attachment'] ?? array() ) as $subtype ) {
 			$items = self::writer_rule( array( 'kind' => 'attachment', 'subtype' => $subtype ), 'retires_checked', array( $items, $lines ), $items );
 		}
-		return array( $items, $locked );
+		return null === $one ? array( $items, $locked, null ) : self::piece_media( $items, $locked, $one, $lines );
+	}
+
+	/**
+	 * The files of the images that go with a piece (T2-P2c; plan() in the
+	 * mode of one piece, at the end of media_locks()): an image a file of which the
+	 * run would lay and no package of media of the run carries (the rule
+	 * media_missing() of its writer, what the check would refuse) is locked
+	 * with that reason and the way. Where the piece names it only as its
+	 * featured image, it falls out of the run, and the piece leaves that
+	 * place out (single.out, case file, with the image by its file and why):
+	 * its writer keeps what this site has there (AB_MCP_Sync_Post_Writer::
+	 * left_out()). Anywhere else (its contents, also where it is its
+	 * featured image as well: the place follows the contents) it stays with
+	 * the piece, and whole() refuses the plan, naming it.
+	 *
+	 * @param array[] $items  The items of the plan by entry number.
+	 * @param array[] $locked The entries locked so far.
+	 * @param array   $one    AB_MCP_Sync_Single::context().
+	 * @param array   $lines  The objects of the staging site (lines_of()).
+	 * @return array{0:array[],1:array[],2:array} The items, the entries locked, $one.
+	 */
+	private static function piece_media( array $items, array $locked, array $one, array $lines ) {
+		$line = isset( $items[ $one['n'] ] ) ? AB_MCP_Sync_Engine::line_of( $items[ $one['n'] ], $lines ) : null;
+		$refs = is_array( $line ) && isset( $line['refs'] ) && is_array( $line['refs'] ) ? $line['refs'] : array();
+		foreach ( array_intersect_key( $one['chosen'], $one['with'] ) as $key => $n ) {
+			$image = isset( $items[ $n ] ) ? AB_MCP_Sync_Engine::line_of( $items[ $n ], $lines ) : null;
+			$path  = is_array( $image ) ? self::writer_rule( $items[ $n ], 'media_missing', array( $image, $items[ $n ], $lines['media'] ?? array() ), null ) : null;
+			if ( null === $path ) {
+				continue;
+			}
+			$id = (string) $items[ $n ]['staging_ref'];
+			/* translators: 1: the path of a file under the uploads, 2: attachment id on the staging site. */
+			$why      = sprintf( __( 'The packages of media of this run hold no file %1$s of the attachment %2$s of the staging site as the report compared it, and this site does not have it. Export the files there (wp_site_export with purpose=media, the report_hash and this attachment), take the package over here (wp_site_import_chunk with purpose=media) and plan again with it in packages.', 'alphabridge-mcp' ), $path, $id );
+			$locked[] = array(
+				'n'       => (int) $n,
+				'kind'    => (string) $items[ $n ]['kind'],
+				'subtype' => (string) $items[ $n ]['subtype'],
+				'action'  => (string) $items[ $n ]['action'],
+				'result'  => '',
+				'reason'  => $why,
+				'stage'   => null,
+			);
+			$at = array();
+			foreach ( $refs as $ref ) {
+				if ( is_array( $ref ) && 'post' === ( $ref['space'] ?? null ) && $id === (string) (int) ( $ref['id'] ?? 0 ) ) {
+					$at[] = AB_MCP_Sync_Single::class_of( $ref['at'] ?? '', $ref['strength'] ?? 'strong' );
+				}
+			}
+			if ( array( 'B' ) === array_values( array_unique( $at ) ) ) {
+				unset( $one['with'][ $key ] );
+				$items[ $one['n'] ]['single']['out'][] = array(
+					'at'    => 'meta:_thumbnail_id',
+					'space' => 'post',
+					'id'    => (int) $id,
+					'kind'  => (string) $items[ $n ]['kind'],
+					'case'  => 'file',
+					'name'  => $items[ $n ]['kind'] . ' ' . (string) ( $image['identity']['file'] ?? $id ),
+					'why'   => $why,
+				);
+			}
+			unset( $items[ $n ] );
+		}
+		return array( $items, $locked, $one );
 	}
 
 	/**

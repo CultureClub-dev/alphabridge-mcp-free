@@ -290,6 +290,35 @@ final class AB_MCP_Sync_Attachment_Writer {
 	}
 
 	/**
+	 * The first file of the list of the attachment that the run would lay
+	 * (this site does not hold the same at its path, by size and SHA-256,
+	 * read as files_plan() reads it) and that no package of media of the run
+	 * carries as the report compared it, or null: what files_plan() refuses
+	 * at the check (ab_mcp_sync_media_missing), known to the plan of one
+	 * piece before its steps (T2-P2c). Rule of the seam (D4), asked by
+	 * AB_MCP_Sync_Push::piece_media().
+	 *
+	 * @param array $line  Its line of the package of objects (form).
+	 * @param array $item  Its item of the plan (staging_ref).
+	 * @param array $media The index of the packages of media (AB_MCP_Sync_Engine::lines()).
+	 * @return string|null The path.
+	 */
+	public static function media_missing( array $line, array $item, array $media ) {
+		foreach ( isset( $line['form']['files'] ) && is_array( $line['form']['files'] ) ? $line['form']['files'] : array() as $file ) {
+			$path = is_array( $file ) && isset( $file['path'] ) ? AB_MCP_Sync_Post_Writer::bytes( $file['path'] ) : '';
+			if ( '' === $path || ! isset( $file['sha256'], $file['size'] ) ) {
+				continue;
+			}
+			$here = self::bytes_here( $path );
+			$in   = $media[ (string) $item['staging_ref'] . "\0" . $path ] ?? null;
+			if ( ( null === $here || ! hash_equals( (string) $file['sha256'], $here['sha256'] ) || (int) $file['size'] !== $here['size'] ) && ( null === $in || ! hash_equals( (string) $file['sha256'], (string) $in['sha256'] ) || (int) $file['size'] !== (int) $in['size'] ) ) {
+				return $path;
+			}
+		}
+		return null;
+	}
+
+	/**
 	 * The paths two attachments of the run name, each with the entry
 	 * numbers of the attachments that name it (rule of the seam, D4, asked
 	 * by AB_MCP_Sync_Push::plan(), which locks them).
