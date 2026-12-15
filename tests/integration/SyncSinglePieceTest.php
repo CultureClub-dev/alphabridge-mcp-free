@@ -20,6 +20,14 @@
  *   over keeps the categories this site gives it where the piece leaves one
  *   out (a new one, or one whose pair names a term gone here), with no
  *   default category, reads back as its target and has its backup.
+ * - T2-6 (P3): what the step of a piece left out stands alike in its
+ *   result, its journal and at the pair of the post (base_extra), the post
+ *   created (after T2-1) or written over (after T2-5 (a)); the next report
+ *   gives it as equal (action none) and names the list at its pair.
+ * - T2-8 (a) (P3): the post of T2-5 (a) with a new image, the run aborted by
+ *   a person after the step of the image: the post and its pair as before
+ *   (no list), the image on this site, named in the view of the run, the
+ *   step of the post in its rest.
  * - T2-4 (P2c, «an image cannot come along»): the package of media lacks
  *   the file of a new image of the piece: (a) in its contents (and as
  *   featured image) the plan of one piece is refused, naming the image with
@@ -229,6 +237,38 @@ final class SyncSinglePieceTest extends TestCase {
 
 	/* -------------------------------------------------------------- T2-5 */
 
+	/**
+	 * The post of T2-5, the sites paired: on both in the categories g and d,
+	 * the term x gone here (its pair stays), a new category on the staging
+	 * site; there the post then in the categories $staging with the contents
+	 * $content. Its ids and those of the terms on A and on B.
+	 */
+	private static function bericht( array $staging, string $content = '<!-- wp:paragraph --><p>Zwei</p><!-- /wp:paragraph -->' ): array {
+		$a = array();
+		$b = array();
+		foreach ( array( 'g' => 'Gepaart', 'd' => 'Drei', 'x' => 'Weg' ) as $k => $name ) {
+			$made = wp_insert_term( $name, 'category' );
+			self::assertIsArray( $made );
+			$a[ $k ] = (int) $made['term_id'];
+			$b[ $k ] = (int) self::b( array( array( 'op' => 'insert_term', 'name' => $name, 'taxonomy' => 'category', 'as' => 't' ) ) )['t'];
+		}
+		$args      = self::args( 'post', 'bericht', '<!-- wp:paragraph --><p>Eins</p><!-- /wp:paragraph -->' );
+		$a['post'] = self::on_a( $args );
+		self::assertIsArray( wp_set_object_terms( $a['post'], array( $a['g'], $a['d'] ), 'category' ) );
+		$b['post'] = self::on_b( $args );
+		self::b( array( array( 'op' => 'set_terms', 'post' => $b['post'], 'terms' => array( $b['g'], $b['d'] ), 'taxonomy' => 'category' ) ) );
+		self::paired( self::staged() );
+		self::assertTrue( (bool) wp_delete_term( $a['x'], 'category' ), 'The term x is gone here, its pair stays.' );
+		$b['neu'] = (int) self::b( array( array( 'op' => 'insert_term', 'name' => 'Neu', 'taxonomy' => 'category', 'as' => 't' ) ) )['t'];
+		self::b(
+			array(
+				array( 'op' => 'update_post', 'args' => array( 'ID' => $b['post'], 'post_content' => $content ) ),
+				array( 'op' => 'set_terms', 'post' => $b['post'], 'terms' => array_map( static fn( $k ) => $b[ $k ], $staging ), 'taxonomy' => 'category' ),
+			)
+		);
+		return array( $a, $b );
+	}
+
 	/** The cases of T2-5: the categories of the post on the staging site (g paired, d paired, x paired and gone here, neu new). */
 	public static function overwrites(): array {
 		return array(
@@ -254,29 +294,8 @@ final class SyncSinglePieceTest extends TestCase {
 	#[DataProvider( 'overwrites' )]
 	public function testAPostWrittenOverKeepsWhatThePieceLeavesOutAsThisSiteHasIt( array $staging, string $out, int $case ): void {
 		self::pair();
-		$a = array();
-		$b = array();
-		foreach ( array( 'g' => 'Gepaart', 'd' => 'Drei', 'x' => 'Weg' ) as $k => $name ) {
-			$made = wp_insert_term( $name, 'category' );
-			self::assertIsArray( $made );
-			$a[ $k ] = (int) $made['term_id'];
-			$b[ $k ] = (int) self::b( array( array( 'op' => 'insert_term', 'name' => $name, 'taxonomy' => 'category', 'as' => 't' ) ) )['t'];
-		}
-		$args      = self::args( 'post', 'bericht', '<!-- wp:paragraph --><p>Eins</p><!-- /wp:paragraph -->' );
-		$a['post'] = self::on_a( $args );
-		self::assertIsArray( wp_set_object_terms( $a['post'], array( $a['g'], $a['d'] ), 'category' ) );
-		$b['post'] = self::on_b( $args );
-		self::b( array( array( 'op' => 'set_terms', 'post' => $b['post'], 'terms' => array( $b['g'], $b['d'] ), 'taxonomy' => 'category' ) ) );
-		self::paired( self::staged() );
-		self::assertTrue( (bool) wp_delete_term( $a['x'], 'category' ), 'The term x is gone here, its pair stays.' );
-		$b['neu'] = (int) self::b( array( array( 'op' => 'insert_term', 'name' => 'Neu', 'taxonomy' => 'category', 'as' => 't' ) ) )['t'];
-		self::b(
-			array(
-				array( 'op' => 'update_post', 'args' => array( 'ID' => $b['post'], 'post_content' => '<!-- wp:paragraph --><p>Zwei</p><!-- /wp:paragraph -->' ) ),
-				array( 'op' => 'set_terms', 'post' => $b['post'], 'terms' => array_map( static fn( $k ) => $b[ $k ], $staging ), 'taxonomy' => 'category' ),
-			)
-		);
-		$step = self::ran( 'bericht' );
+		list( $a, $b ) = self::bericht( $staging );
+		$step          = self::ran( 'bericht' );
 		self::assertSame( (string) $a['post'], (string) $step['result']['live_ref'] );
 		self::assertStringContainsString( 'Zwei', get_post( $a['post'] )->post_content );
 		$kept = array( $a['g'], $a['d'] );
@@ -286,6 +305,111 @@ final class SyncSinglePieceTest extends TestCase {
 		self::assertSame( $kept, $now, 'g and d stay, no default category, x not written.' );
 		self::assertSame( array( array( 'term:category', 'term', $b[ $out ], $case, $kept ) ), self::left( $step ) );
 		self::assertNotNull( $step['parts']['backup'] ?? null, 'The backup for the way back.' );
+	}
+
+	/* -------------------------------------------------------------- T2-6 */
+
+	/** The cases of T2-6: the post of T2-1 created, the post of T2-5 (a) written over. */
+	public static function recorded(): array {
+		return array(
+			'(a) created, after T2-1'          => array( false ),
+			'(b) written over, after T2-5 (a)' => array( true ),
+		);
+	}
+
+	/**
+	 * T2-6. Prüft: what the step of a piece left out stands alike in its
+	 * result, in its journal beside the target (parts.object.left_out) and at
+	 * the pair of the post (base_extra.left_out), the category with its place,
+	 * target and case: (a) the post of T2-1 created, (b) the post of T2-5 (a)
+	 * written over (g and d kept). A new report with nothing changed since
+	 * gives the post neither «changed» nor a conflict (equal, action none)
+	 * and names the list at its pair.
+	 * Sonst: every piece taken over in part stands in the next report as a
+	 * change again, or nobody knows later what is missing.
+	 */
+	#[DataProvider( 'recorded' )]
+	public function testWhatThePieceLeftOutStandsInTheJournalAtThePairAndInTheNextReport( bool $over ): void {
+		self::pair();
+		if ( $over ) {
+			$b    = self::bericht( array( 'g', 'neu' ) )[1];
+			$step = self::ran( 'bericht' );
+			$name = 'post:bericht';
+			$term = $b['neu'];
+		} else {
+			self::paired( self::staged() );
+			$b    = self::herbstfest();
+			$step = self::ran( 'herbstfest', array( 'attachment:2026/10/herbst.jpg' ) );
+			$name = 'post:herbstfest';
+			$term = $b['term'];
+		}
+		$keyed = static function ( $list ) {
+			foreach ( is_array( $list ) ? $list : array() as $n => $one ) {
+				ksort( $one );
+				$list[ $n ] = $one;
+			}
+			return $list;
+		};
+		$list  = $keyed( $step['result']['left_out'] ?? null );
+		self::assertSame( array( array( 'term:category', 'term', $term, 11 ) ), array_map( static fn( $o ) => array( $o['at'], $o['space'], $o['id'], $o['case'] ), $list ), 'The step names the category.' );
+		self::assertSame( $list, $keyed( $step['parts']['object']['left_out'] ?? null ), 'The journal names it beside the target.' );
+		$pair = AB_MCP_Sync_Pairs::get( (int) $step['result']['pair_id'] );
+		self::assertSame( 'active', $pair['state'] );
+		self::assertSame( $list, $keyed( $pair['base_extra']['left_out'] ?? null ), 'The pair holds it in base_extra.' );
+		$entry = self::entry( self::report( self::staged() )['all'], $name );
+		self::assertSame( array( 'equal', 'none' ), array( $entry['result'], $entry['action'] ), (string) json_encode( $entry ) );
+		self::assertSame( $list, $keyed( $entry['pair']['left_out'] ?? null ), 'The next report names the list at the pair.' );
+	}
+
+	/* -------------------------------------------------------------- T2-8 */
+
+	/**
+	 * T2-8 (a). Prüft: the paired post of T2-5 (a) with a new image in its
+	 * contents; the run ends after the step of the image, before that of the
+	 * post (their order read from the plan): the run is open, not
+	 * interrupted; the abort of a person (AB_MCP_Transfer::abort()) closes it
+	 * as aborted; the post is untouched and its pair as before the run (the
+	 * hash of its snapshot, no list in base_extra); the image stays on this
+	 * site and the view of the run names it (its step with created and
+	 * live_ref) and the step of the post in its rest.
+	 * Sonst: the pair claims a takeover that never was.
+	 */
+	public function testAnAbortAfterTheImageLeavesThePairOfThePostWithoutAList(): void {
+		self::pair();
+		$image   = self::upload_b( 'see.jpg', 'image/jpeg', self::jpeg( 800, 600, array( 40, 90, 160 ) ), array( 'post_title' => 'See' ), 'Der See' );
+		$url     = AB_MCP_IT_Sites::url( 'b' ) . '/' . self::UPLOADS . '/2026/10/';
+		$content = '<!-- wp:paragraph --><p>Zwei</p><!-- /wp:paragraph -->' . "\n\n" . '<!-- wp:image {"id":' . $image . ',"sizeSlug":"full"} -->' . "\n" . '<figure class="wp-block-image size-full"><img src="' . $url . 'see.jpg" alt="Der See" class="wp-image-' . $image . '"/></figure>' . "\n" . '<!-- /wp:image -->';
+		$a       = self::bericht( array( 'g', 'neu' ), $content )[0];
+		$source  = \AB_MCP_Sync_Anchor::active()['source_id'];
+		$pair    = AB_MCP_Sync_Pairs::find_live( $source, 'post', (string) $a['post'] );
+		self::assertIsArray( $pair, 'The post is paired.' );
+		$hash   = AB_MCP_Sync_Pairs::snapshot_hash( AB_MCP_Sync_Pairs::snapshot( (int) $pair['id'] ) );
+		$run_id = (int) self::piece( 'bericht', array( 'attachment:2026/10/see.jpg' ) )['run_id'];
+		$seq    = array();
+		foreach ( AB_MCP_Sync_Run::get( $run_id )['plan']['objects'] as $item ) {
+			$seq[ $item['kind'] . ' ' . $item['op'] ] = (int) $item['seq'];
+		}
+		self::assertLessThan( $seq['post update'] ?? 0, $seq['attachment create'] ?? PHP_INT_MAX, 'The image goes before the post: ' . json_encode( $seq ) );
+		$states = array();
+		for ( $i = 0; $i < 6 && 'done' !== ( $states[ $seq['attachment create'] ] ?? null ); $i++ ) {
+			$answer = self::gated( 'wp_site_push', array( 'action' => 'next', 'run_id' => $run_id ) );
+			self::assertIsArray( $answer, is_wp_error( $answer ) ? $answer->get_error_message() : '' );
+			$states = array_column( self::run_status( $run_id )['steps'], 'state', 'seq' );
+		}
+		self::assertSame( array( 'done', 'planned' ), array( $states[ $seq['attachment create'] ] ?? null, $states[ $seq['post update'] ] ?? null ), (string) json_encode( $states ) );
+		self::assertSame( 'open', AB_MCP_Sync_Run::get( $run_id )['state'], 'Open, not interrupted.' );
+		$done = \AB_MCP_Transfer::abort( $run_id );
+		self::assertIsString( $done, is_wp_error( $done ) ? $done->get_error_message() : '' );
+		$run = AB_MCP_Sync_Run::get( $run_id );
+		self::assertSame( 'closed_aborted', $run['state'] );
+		self::assertStringContainsString( 'Eins', get_post( $a['post'] )->post_content, 'The post is untouched.' );
+		self::assertSame( $hash, AB_MCP_Sync_Pairs::snapshot_hash( AB_MCP_Sync_Pairs::snapshot( (int) $pair['id'] ) ), 'Its pair is as before the run.' );
+		self::assertArrayNotHasKey( 'left_out', (array) AB_MCP_Sync_Pairs::get( (int) $pair['id'] )['base_extra'] );
+		$here = self::attachment_a( '2026/10/see.jpg' );
+		$view = \AB_MCP_Transfer::run_view( $run );
+		$made = array_values( array_filter( $view['shown']['steps'], static fn( $s ) => $seq['attachment create'] === (int) $s['seq'] ) )[0];
+		self::assertSame( array( true, (string) $here ), array( $made['result']['created'] ?? null, (string) ( $made['result']['live_ref'] ?? '' ) ), 'The view names the image made.' );
+		self::assertSame( array( 'post', 'update', (string) $a['post'] ), array_values( array_intersect_key( array_column( $view['rest'], 'object', 'seq' )[ $seq['post update'] ] ?? array(), array_flip( array( 'kind', 'op', 'live_ref' ) ) ) ), 'The step of the post is in the rest.' );
 	}
 
 	/* -------------------------------------------------------------- T2-4 */
@@ -366,14 +490,7 @@ final class SyncSinglePieceTest extends TestCase {
 
 	/** The run of the piece post:$name (with the entries $with, and their package of media unless $media is false) planned in the mode and run to its close: the write step of the post. */
 	private static function ran( string $name, array $with = array(), bool $media = true ): array {
-		$planned = self::planned( array_merge( array( 'post:' . $name ), $with ) );
-		if ( ! $media ) {
-			$planned['args']['packages'] = array_slice( $planned['args']['packages'], 0, 1 );
-		}
-		$plan    = AB_MCP_Sync_Push::plan( $planned['args'], (int) self::entry( $planned['report']['all'], 'post:' . $name )['n'] );
-		self::assertIsArray( $plan, is_wp_error( $plan ) ? $plan->get_error_message() . ' ' . json_encode( $plan->get_error_data() ) : '' );
-		$run = ( new ReflectionMethod( AB_MCP_Sync_Push::class, 'begin' ) )->invoke( null, $plan );
-		self::assertIsArray( $run, is_wp_error( $run ) ? $run->get_error_message() : '' );
+		$run    = self::piece( $name, $with, $media );
 		$closed = self::finish( (int) $run['run_id'], 20 );
 		$status = self::run_status( (int) $run['run_id'] );
 		self::assertSame( 'closed_done', $closed['state'], json_encode( $closed ) . self::check_message( $status ) );
@@ -383,6 +500,19 @@ final class SyncSinglePieceTest extends TestCase {
 			}
 		}
 		self::fail( 'No step wrote the post: ' . json_encode( $status ) );
+	}
+
+	/** The run of the piece post:$name (as ran()) planned in the mode and begun, no step run: the run. */
+	private static function piece( string $name, array $with = array(), bool $media = true ): array {
+		$planned = self::planned( array_merge( array( 'post:' . $name ), $with ) );
+		if ( ! $media ) {
+			$planned['args']['packages'] = array_slice( $planned['args']['packages'], 0, 1 );
+		}
+		$plan = AB_MCP_Sync_Push::plan( $planned['args'], (int) self::entry( $planned['report']['all'], 'post:' . $name )['n'] );
+		self::assertIsArray( $plan, is_wp_error( $plan ) ? $plan->get_error_message() . ' ' . json_encode( $plan->get_error_data() ) : '' );
+		$run = ( new ReflectionMethod( AB_MCP_Sync_Push::class, 'begin' ) )->invoke( null, $plan );
+		self::assertIsArray( $run, is_wp_error( $run ) ? $run->get_error_message() : '' );
+		return $run;
 	}
 
 	/** What a step names as left out: place, space, number of the staging site, case, what this site keeps there. */

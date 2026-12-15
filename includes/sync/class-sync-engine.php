@@ -1474,8 +1474,7 @@ final class AB_MCP_Sync_Engine {
 			/* translators: 1: kind of the object, as the tools name it (post, term, …), 2: its reference on the staging site. */
 			return self::fail_step( $run_id, $seq, 'begun', sprintf( __( 'The %1$s %2$s of the staging site has a pair here since the plan; it is not created anew.', 'alphabridge-mcp' ), $item['kind'], $item['staging_ref'] ), $journal );
 		}
-		$journal['object']['target']   = $prepared['target_hash'];
-		$journal['object']['identity'] = $prepared['identity'];
+		$journal['object'] = self::aimed( $journal['object'], $prepared );
 		// (5) The backup, checked by its hash; without it no mutation. First
 		// whether it fits what the run booked beside the backups it holds
 		// (AB_MCP_Sync_Backup::fits(); GitHub Codex round 6 on free#137, P2:
@@ -1640,7 +1639,7 @@ final class AB_MCP_Sync_Engine {
 					'base_origin'  => 'push',
 					'override'     => $prepared['as_draft'] ? array( 'post_status' => 'draft' ) : null,
 					'last_run'     => $run_id,
-				) + ( isset( $prepared['base_extra'] ) && is_array( $prepared['base_extra'] ) ? array( 'base_extra' => $prepared['base_extra'] ) : array() ),
+				) + self::extra_of( $prepared, $before ),
 				AB_MCP_Sync_Pairs::snapshot_hash( $before )
 			);
 			if ( is_wp_error( $rebased ) ) {
@@ -4520,7 +4519,9 @@ final class AB_MCP_Sync_Engine {
 	/* ------------------------------------------------------------ helpers */
 
 	/**
-	 * The pair of a new object the run made.
+	 * The pair of a new object the run made; an active one with what its
+	 * step left out in base_extra (left_of(), T2-P3), a residual one (the
+	 * step did not end done) without.
 	 *
 	 * @param array  $run      Run.
 	 * @param array  $item     Item.
@@ -4532,6 +4533,7 @@ final class AB_MCP_Sync_Engine {
 	private static function pair_for_new( array $run, array $item, $live_id, array $prepared, $state ) {
 		$w    = self::writer( $item['kind'], $item['subtype'] );
 		$hash = null === $w ? null : $w::live_hash( $live_id, self::context( $run )['source'] );
+		$list = 'active' === $state ? self::left_of( $prepared ) : array();
 		$made = AB_MCP_Sync_Pairs::create(
 			array(
 				'source_id'    => (string) $run['source_id'],
@@ -4547,7 +4549,7 @@ final class AB_MCP_Sync_Engine {
 				'base_origin'  => 'push',
 				'override'     => ! empty( $prepared['as_draft'] ) ? array( 'post_status' => 'draft' ) : null,
 				'last_run'     => (int) $run['run_id'],
-			)
+			) + ( array() === $list ? array() : array( 'base_extra' => $list ) )
 		);
 		if ( is_array( $made ) && 'residual' === $state ) {
 			AB_MCP_Sync_Pairs::set_state( (int) $made['id'], 'residual', AB_MCP_Sync_Pairs::snapshot_hash( AB_MCP_Sync_Pairs::snapshot( (int) $made['id'] ) ) );
@@ -4707,6 +4709,53 @@ final class AB_MCP_Sync_Engine {
 	 */
 	private static function left_of( array $prepared ) {
 		return empty( $prepared['left_out'] ) || ! is_array( $prepared['left_out'] ) ? array() : array( 'left_out' => array_values( $prepared['left_out'] ) );
+	}
+
+	/**
+	 * The object of the journal of a step with its target (boundary(), once
+	 * checked): the hash and identity of the target, and beside them what
+	 * the step leaves out (left_of(), T2-P3), only where it leaves something
+	 * out. Not the left_out of a plan (left_out_of(): the steps a way back
+	 * leaves out).
+	 *
+	 * @param array $object   The object of the journal.
+	 * @param array $prepared target_of().
+	 * @return array
+	 */
+	private static function aimed( array $object, array $prepared ) {
+		$object['target']   = $prepared['target_hash'];
+		$object['identity'] = $prepared['identity'];
+		return $object + self::left_of( $prepared );
+	}
+
+	/**
+	 * base_extra for the pair of an object a step wrote over and read back
+	 * as its target (boundary(), rebase() in the way «Done»). A writer that
+	 * gives one (none in Free): it, with the list of what the step left out
+	 * (left_of(), T2-P3). Else, where the step left something out: the
+	 * other keys of the pair as the step read it ($before) with the list;
+	 * where it left nothing out but the pair holds a list: those keys
+	 * without it (the object is written whole, the old list no longer
+	 * true). Nothing where neither has a list, or where the base_extra of
+	 * the pair cannot be read: the pair keeps it byte for byte (K3).
+	 *
+	 * @param array       $prepared target_of().
+	 * @param string|null $before   The snapshot of the pair before the step.
+	 * @return array base_extra for rebase(), or nothing.
+	 */
+	private static function extra_of( array $prepared, $before ) {
+		$list = self::left_of( $prepared );
+		if ( isset( $prepared['base_extra'] ) && is_array( $prepared['base_extra'] ) ) {
+			return array( 'base_extra' => $list + $prepared['base_extra'] );
+		}
+		$snap = json_decode( (string) $before, true );
+		$held = is_string( $snap['columns']['base_extra'] ?? null ) ? json_decode( $snap['columns']['base_extra'], true ) : array();
+		if ( ! is_array( $held ) || ( array() === $list && ! array_key_exists( 'left_out', $held ) ) ) {
+			return array();
+		}
+		unset( $held['left_out'] );
+		$extra = $list + $held;
+		return array( 'base_extra' => array() === $extra ? null : $extra );
 	}
 
 	/**
