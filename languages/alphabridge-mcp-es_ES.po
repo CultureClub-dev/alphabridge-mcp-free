@@ -11437,3 +11437,7 @@ msgstr "Es una entrada fijada de este sitio, que WordPress deja de fijar cuando 
 
 msgid "This account may not delete it (delete_post), so it is not laid into the trash. Ask an account that may delete it to lay it into the trash in wp-admin."
 msgstr "Esta cuenta no puede eliminarlo (delete_post), así que no se pone en la papelera. Pedir a una cuenta que pueda eliminarlo que lo ponga en la papelera en wp-admin."
+
+#, php-format
+msgid "The takeover of entry %d does not begin: the report, the entry or an object of this site changed since the page was loaded, so what it showed is not the plan as it is now. Nothing was written. Load the page AlphaBridge → Staging again and look at the entry once more."
+msgstr "El traspaso del elemento %d no empieza: el informe, el elemento o un objeto de este sitio ha cambiado desde que se cargó la página, así que lo que mostraba no es el plan tal como está ahora. No se ha escrito nada. Vuelve a cargar la página AlphaBridge → Staging y mira el elemento otra vez."

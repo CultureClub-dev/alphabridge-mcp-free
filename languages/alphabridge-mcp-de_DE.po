@@ -11437,3 +11437,7 @@ msgstr "Es ist ein oben gehaltener Beitrag dieser Website; WordPress hebt das au
 
 msgid "This account may not delete it (delete_post), so it is not laid into the trash. Ask an account that may delete it to lay it into the trash in wp-admin."
 msgstr "Dieses Konto darf es nicht löschen (delete_post), darum wird es nicht in den Papierkorb gelegt. Ein Konto, das es löschen darf, darum bitten, es in wp-admin in den Papierkorb zu legen."
+
+#, php-format
+msgid "The takeover of entry %d does not begin: the report, the entry or an object of this site changed since the page was loaded, so what it showed is not the plan as it is now. Nothing was written. Load the page AlphaBridge → Staging again and look at the entry once more."
+msgstr "Die Übernahme von Eintrag %d beginnt nicht: Der Bericht, der Eintrag oder ein Objekt dieser Website hat sich geändert, seit die Seite geladen wurde; was sie zeigte, ist also nicht der Plan, wie er jetzt ist. Nichts wurde geschrieben. Die Seite AlphaBridge → Staging neu laden und den Eintrag noch einmal ansehen."

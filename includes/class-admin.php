@@ -215,6 +215,7 @@ class AB_MCP_Admin {
 		add_action( 'admin_post_ab_mcp_transfer_checked', array( $this, 'handle_transfer_checked' ) );
 		add_action( 'admin_post_ab_mcp_transfer_back', array( $this, 'handle_transfer_back' ) );
 		add_action( 'admin_post_ab_mcp_transfer_go_on', array( $this, 'handle_transfer_go_on' ) );
+		add_action( 'admin_post_ab_mcp_transfer_take', array( $this, 'handle_transfer_take' ) );
 		add_action( 'admin_post_ab_mcp_transfer_discard', array( $this, 'handle_transfer_discard' ) );
 		add_action( 'admin_post_ab_mcp_transfer_notes', array( $this, 'handle_transfer_notes' ) );
 		// The card «Staging» folded or unfolded: the details element folds
@@ -1093,6 +1094,22 @@ class AB_MCP_Admin {
 		check_admin_referer( 'ab_mcp_transfer_back_' . $run_id . '_' . $seq );
 		$state = isset( $_POST['state'] ) ? sanitize_text_field( wp_unslash( $_POST['state'] ) ) : '';
 		$this->transfer_done( AB_MCP_Transfer::take_back( $run_id, $seq, $state, true ), $run_id );
+	}
+
+	/**
+	 * Take one piece over (the partial takeover, T1 of plan-t1t2.md), on the
+	 * plan the page showed, through AB_MCP_Transfer::take_over(): only with
+	 * manage_options, as a POST, with the nonce bound to the report and the
+	 * entry.
+	 */
+	public function handle_transfer_take() {
+		$this->guard();
+		$this->transfer_post_only();
+		$report_id = isset( $_POST['report_id'] ) ? sanitize_key( wp_unslash( $_POST['report_id'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- the nonce is bound to it and checked right below.
+		$entry     = isset( $_POST['entry'] ) ? absint( wp_unslash( $_POST['entry'] ) ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- the nonce is bound to it and checked right below.
+		check_admin_referer( 'ab_mcp_transfer_take_' . $report_id . '_' . $entry );
+		$state = isset( $_POST['state'] ) ? sanitize_text_field( wp_unslash( $_POST['state'] ) ) : '';
+		$this->transfer_done( AB_MCP_Transfer::take_over( $report_id, $entry, $state, true ) );
 	}
 
 	/**

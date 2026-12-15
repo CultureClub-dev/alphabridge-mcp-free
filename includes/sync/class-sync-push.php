@@ -2066,6 +2066,182 @@ final class AB_MCP_Sync_Push {
 		}
 	}
 
+	/* -------------------------------------------- a person in wp-admin */
+
+	/**
+	 * The plan of one piece as a person takes it over on the page «Staging»
+	 * (the partial takeover, T1 of plan-t1t2.md): the report of the person
+	 * (find(), their own), the entry of the piece with the entries the
+	 * report names as going with it (single.with), the packages of objects
+	 * and media of the person for that report (AB_MCP_Sync_Import::
+	 * own_for()), planned in the mode of one piece; with the state of the
+	 * form the page shows (form_state(), in form). Only with the switch of
+	 * the person open (AB_MCP_Staging_Gate::as_person()): the same account
+	 * without it, over the tool or the WordPress adapter, plans nothing
+	 * here.
+	 *
+	 * @param array $a report_id; entry, the number of the piece.
+	 * @return array|WP_Error As plan() returns it, with form.
+	 */
+	public static function plan_for_person( array $a ) {
+		if ( 'person' !== AB_MCP_Staging_Gate::connection()['kind'] ) {
+			return self::person_only();
+		}
+		$n      = isset( $a['entry'] ) && is_numeric( $a['entry'] ) ? (int) $a['entry'] : 0;
+		$source = AB_MCP_Sync_Proposal::source_id();
+		if ( is_wp_error( $source ) ) {
+			return $source;
+		}
+		$found = AB_MCP_Sync_Report::find( isset( $a['report_id'] ) ? $a['report_id'] : null, $source );
+		if ( is_wp_error( $found ) ) {
+			return $found;
+		}
+		$select = self::with_of( $found, $n );
+		if ( is_wp_error( $select ) ) {
+			return $select;
+		}
+		$packages = null === $found['index'] ? array() : AB_MCP_Sync_Import::own_for( (string) $found['index']['report_hash'] );
+		if ( is_wp_error( $packages ) ) {
+			return $packages;
+		}
+		$plan = self::plan(
+			array(
+				'action'    => 'plan',
+				'report_id' => $found['gid'],
+				'select'    => $select,
+				'packages'  => $packages,
+			),
+			$n
+		);
+		if ( is_wp_error( $plan ) ) {
+			return $plan;
+		}
+		if ( isset( $plan['code'] ) ) {
+			// A piece of the contents only (limit e of plan-t1t2.md): the
+			// entrance of the person begins no run of the code (Pro's plan of
+			// a plugin or theme as the piece).
+			return new WP_Error( 'ab_mcp_sync_push_nothing', __( 'Nothing of the selection is written in this version: no entry a takeover writes was chosen. Choose entries the report marks take_over or create of a kind this site writes; the preview names every other entry as locked, with its reason.', 'alphabridge-mcp' ) );
+		}
+		$plan['form'] = self::form_state( $plan );
+		return $plan;
+	}
+
+	/**
+	 * Begin the run of one piece a person confirmed on the page «Staging»:
+	 * only for a request whose nonce was checked there (true, nothing else)
+	 * and with the switch of the person open; the plan computed again
+	 * (plan_for_person()) and compared with the state of the form the page
+	 * showed, else nothing begins; then begin(), the same as the tool's.
+	 * The run belongs to the person (their account, the connection person),
+	 * and at most one run is open on the site (plan(), another_open()).
+	 *
+	 * @param array  $a         report_id, entry.
+	 * @param string $state     The state of the form the page showed.
+	 * @param bool   $confirmed True only after the nonce of the form was checked in wp-admin.
+	 * @return array|WP_Error As begin() returns it.
+	 */
+	public static function begin_for_person( array $a, $state, $confirmed ) {
+		if ( true !== $confirmed ) {
+			return self::person_only();
+		}
+		$plan = self::plan_for_person( $a );
+		if ( is_wp_error( $plan ) ) {
+			return $plan;
+		}
+		if ( ! is_string( $state ) || ! hash_equals( (string) $plan['form'], $state ) ) {
+			/* translators: %d: entry number of the report. */
+			return new WP_Error( 'ab_mcp_sync_push_shown', sprintf( __( 'The takeover of entry %d does not begin: the report, the entry or an object of this site changed since the page was loaded, so what it showed is not the plan as it is now. Nothing was written. Load the page AlphaBridge → Staging again and look at the entry once more.', 'alphabridge-mcp' ), isset( $a['entry'] ) && is_numeric( $a['entry'] ) ? (int) $a['entry'] : 0 ) );
+		}
+		unset( $plan['form'] );
+		return self::begin( $plan );
+	}
+
+	/**
+	 * The state of the form of one piece the page shows: what the token of
+	 * the tool binds of the plan (fingerprint(): the report, the selection
+	 * with the entry, the print of the pair of sites, the bound targets,
+	 * replaces, retires) and, for each step that creates an object, the
+	 * pair its object of the staging site has here (none, as the page
+	 * showed it: plan() asks no pair for create, the check before the first
+	 * write does, AB_MCP_Sync_Engine).
+	 *
+	 * @param array $plan plan().
+	 * @return string
+	 */
+	private static function form_state( array $plan ) {
+		$made = array();
+		foreach ( $plan['objects'] as $item ) {
+			if ( 'create' === ( $item['op'] ?? null ) ) {
+				$pair                       = AB_MCP_Sync_Pairs::find_staging( (string) $plan['source_id'], (string) $item['kind'], (string) $item['staging_ref'] );
+				$made[ (int) $item['seq'] ] = is_array( $pair ) ? (int) $pair['id'] : 0;
+			}
+		}
+		return hash(
+			'sha256',
+			AB_MCP_Sync_Canon::encode(
+				array(
+					'made' => $made,
+					'plan' => self::fingerprint( $plan ),
+				)
+			)
+		);
+	}
+
+	/**
+	 * The selection of one piece: its entry and the entries of the report
+	 * that go with it (single.with, by kind and reference on the staging
+	 * site), sorted; the entry alone where the report is not done, has no
+	 * such entry or names nothing going with it (plan() then refuses or
+	 * locks it with the reason).
+	 *
+	 * @param array $found AB_MCP_Sync_Report::find().
+	 * @param int   $n     The entry of the piece.
+	 * @return int[]|WP_Error
+	 */
+	private static function with_of( array $found, $n ) {
+		if ( null === $found['index'] || $n < 1 ) {
+			return array( max( 1, $n ) );
+		}
+		$entry = AB_MCP_Sync_Proposal::entries( $found, array( $n ) );
+		if ( is_wp_error( $entry ) ) {
+			return $entry;
+		}
+		$want = array();
+		foreach ( $entry[ $n ]['single']['with'] ?? array() as $w ) {
+			$want[ $w['kind'] . "\0" . $w['ref'] ] = true;
+		}
+		$select = array( $n );
+		foreach ( array() === $want ? array() : $found['index']['parts'] as $part ) {
+			$list = AB_MCP_Sync_Proposal::read_part( $found['gid'], $part, AB_MCP_Sync_Report::concurrent() );
+			if ( is_wp_error( $list ) ) {
+				return $list;
+			}
+			foreach ( $list as $one ) {
+				$key = is_array( $one ) && isset( $one['n'], $one['kind'], $one['staging']['ref'] ) ? $one['kind'] . "\0" . $one['staging']['ref'] : null;
+				if ( null !== $key && isset( $want[ $key ] ) ) {
+					$select[] = (int) $one['n'];
+					unset( $want[ $key ] );
+				}
+			}
+			if ( array() === $want ) {
+				break;
+			}
+		}
+		sort( $select );
+		return array_values( array_unique( $select ) );
+	}
+
+	/**
+	 * The refusal of the entrance of the person where the request is not
+	 * one of its forms (the nonce not checked) or the switch of the person
+	 * is not open.
+	 *
+	 * @return WP_Error
+	 */
+	private static function person_only() {
+		return new WP_Error( 'ab_mcp_sync_push_person', __( 'Nothing was changed: the forms of the takeover work only from their buttons on the page AlphaBridge → Staging. Open that page and click it there.', 'alphabridge-mcp' ) );
+	}
+
 	/* ------------------------------------------------------------ shown */
 
 	/**

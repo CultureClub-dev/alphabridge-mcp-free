@@ -11437,3 +11437,7 @@ msgstr "È un articolo in evidenza di questo sito, che WordPress toglie dall’e
 
 msgid "This account may not delete it (delete_post), so it is not laid into the trash. Ask an account that may delete it to lay it into the trash in wp-admin."
 msgstr "Questo account non può eliminarlo (delete_post), quindi non viene messo nel cestino. Chiedere a un account che può eliminarlo di metterlo nel cestino in wp-admin."
+
+#, php-format
+msgid "The takeover of entry %d does not begin: the report, the entry or an object of this site changed since the page was loaded, so what it showed is not the plan as it is now. Nothing was written. Load the page AlphaBridge → Staging again and look at the entry once more."
+msgstr "Il trasferimento della voce %d non inizia: il rapporto, la voce o un oggetto di questo sito è cambiato da quando la pagina è stata caricata, quindi ciò che mostrava non è il piano com'è ora. Non è stato scritto nulla. Ricarica la pagina AlphaBridge → Staging e guarda di nuovo la voce."

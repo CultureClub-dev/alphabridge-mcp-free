@@ -11437,3 +11437,7 @@ msgstr "C’est un article épinglé de ce site, que WordPress désépingle lors
 
 msgid "This account may not delete it (delete_post), so it is not laid into the trash. Ask an account that may delete it to lay it into the trash in wp-admin."
 msgstr "Ce compte ne peut pas le supprimer (delete_post), il n’est donc pas mis dans la corbeille. Demander à un compte qui peut le supprimer de le mettre dans la corbeille dans wp-admin."
+
+#, php-format
+msgid "The takeover of entry %d does not begin: the report, the entry or an object of this site changed since the page was loaded, so what it showed is not the plan as it is now. Nothing was written. Load the page AlphaBridge → Staging again and look at the entry once more."
+msgstr "La reprise de l’entrée %d ne commence pas : le rapport, l’entrée ou un objet de ce site a changé depuis le chargement de la page ; ce qu’elle montrait n’est donc pas le plan tel qu’il est maintenant. Rien n’a été écrit. Rechargez la page AlphaBridge → Staging et examinez l’entrée une nouvelle fois."

@@ -739,6 +739,48 @@ final class AB_MCP_Sync_Import {
 	}
 
 	/**
+	 * The packages of objects and of media this account took over here over
+	 * this connection for a report, complete, by id, sorted (the entrance of
+	 * the person plans a piece with them; T1 of plan-t1t2.md). Reads only
+	 * what find() gives out: the groups of this account whose record keeps
+	 * this connection; their manifests and chunks are read and checked when
+	 * a run reads them (taken()).
+	 *
+	 * @param string $report_hash The report.
+	 * @return string[]|WP_Error
+	 */
+	public static function own_for( $report_hash ) {
+		$groups = AB_MCP_Protected_Store::groups( 'in' );
+		if ( is_wp_error( $groups ) ) {
+			return $groups;
+		}
+		$out = array();
+		foreach ( $groups as $group ) {
+			if ( 0 !== strpos( (string) $group['label'], self::LABEL ) || (int) get_current_user_id() !== (int) $group['user_id'] ) {
+				continue;
+			}
+			$found = self::record( $group );
+			if ( is_wp_error( $found ) ) {
+				return $found;
+			}
+			$expect = null === $found ? null : $found['expect'];
+			if ( ! is_array( $expect ) || ! self::connected( $found ) || ! in_array( $expect['purpose'] ?? null, array( 'objects', 'media' ), true ) || self::LABEL . ( $expect['package_id'] ?? '' ) !== (string) $group['label'] || ! hash_equals( (string) $report_hash, (string) ( $expect['report_hash'] ?? '' ) ) ) {
+				continue;
+			}
+			$files = AB_MCP_Protected_Store::files( 'in', $group['gid'] );
+			if ( is_wp_error( $files ) ) {
+				return $files;
+			}
+			if ( isset( $files[ self::COMPLETE ] ) ) {
+				$out[] = (string) $expect['package_id'];
+			}
+		}
+		$out = array_values( array_unique( $out ) );
+		sort( $out );
+		return $out;
+	}
+
+	/**
 	 * Whether a package was begun over the connection of this call: the
 	 * connection its record keeps is this one (a record without one, of a
 	 * version before, is of none).

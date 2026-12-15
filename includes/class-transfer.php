@@ -1378,6 +1378,45 @@ final class AB_MCP_Transfer {
 	}
 
 	/**
+	 * Take one piece over as the page showed it (the partial takeover, T1 of
+	 * plan-t1t2.md): its run begun with the switch of the person open
+	 * (AB_MCP_Staging_Gate::as_person()), so that it belongs to the person
+	 * and no AI with the same account runs it, on the plan computed again
+	 * and compared with the state of the form (AB_MCP_Sync_Push::
+	 * begin_for_person()). It begins only; nothing is written yet.
+	 *
+	 * @param string $report_id The report the page showed.
+	 * @param int    $entry     The entry of the piece.
+	 * @param string $state     The state of the form the page showed.
+	 * @param bool   $confirmed True only after the nonce of the form was checked.
+	 * @return string|WP_Error
+	 */
+	public static function take_over( $report_id, $entry, $state, $confirmed ) {
+		self::load();
+		$begun = AB_MCP_Staging_Gate::as_person(
+			static function () use ( $report_id, $entry, $state, $confirmed ) {
+				return AB_MCP_Sync_Push::begin_for_person(
+					array(
+						'report_id' => (string) $report_id,
+						'entry'     => (int) $entry,
+					),
+					$state,
+					$confirmed
+				);
+			}
+		);
+		if ( is_wp_error( $begun ) ) {
+			return $begun;
+		}
+		if ( empty( $begun['created_now'] ) ) {
+			return __( 'This plan has its run already (the same report, selection, account and connection).', 'alphabridge-mcp' );
+		}
+		$steps = count( $begun['steps'] );
+		/* translators: %d: number of steps of the run. */
+		return sprintf( _n( 'The run is made with %d step and nothing is written yet.', 'The run is made with %d steps and nothing is written yet.', $steps, 'alphabridge-mcp' ), $steps );
+	}
+
+	/**
 	 * Go on with a way back this person began here (its run belongs to their
 	 * account over wp-admin): action=next of the tool until it is closed, at
 	 * most NEXT_CALLS calls. A way back that left steps out closes with
