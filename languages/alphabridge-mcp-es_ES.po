@@ -11349,3 +11349,6 @@ msgstr "El par %d de un destino que nombra esta pieza ha desaparecido o ya no es
 #, php-format
 msgid "The %1$s %2$s of this site, the target of the pair %3$d this piece names, is gone since the report. Make a new report (wp_site_diff) and plan again."
 msgstr "El objeto %1$s %2$s de este sitio, el destino del par %3$d que nombra esta pieza, ha desaparecido desde el informe. Haz un nuevo informe (wp_site_diff) y planifica de nuevo."
+
+msgid "A run of one piece takes nothing out of this site. A font removed on staging is taken out another way: its family and faces in a run of the contents (wp_site_push action=plan, their entries by their numbers in select, without all=true, with AlphaBridge Pro active), and only then its font file in a run of the code."
+msgstr "La ejecución de una sola pieza no retira nada de este sitio. Una fuente eliminada en staging se retira por otro camino: su familia de fuentes y sus variantes en una ejecución de los contenidos (wp_site_push action=plan, sus entradas por sus números en select, sin all=true, con AlphaBridge Pro activo), y solo después su archivo de fuente en una ejecución del código."

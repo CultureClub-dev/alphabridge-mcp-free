@@ -414,10 +414,14 @@ class AB_MCP_Sync_Post_Writer {
 	 * What a step writes for one object, from its line of the package of
 	 * objects and the item of the plan: the post row for wp_insert_post(),
 	 * the columns as they should be stored, the meta by key, the terms by
-	 * taxonomy, the target form and its hash. A refusal names its lock.
+	 * taxonomy, the target form and its hash. A refusal names its lock. In
+	 * a run of one piece (T2-P2a) a reference its step leaves out is never
+	 * mapped, and where the step writes over, the place keeps the values of
+	 * this site, in the target form as well (left_out(), piece_form()); the
+	 * places left out in left_out.
 	 *
 	 * @param array $line The line of the package (content, form, identity, refs).
-	 * @param array $item The item of the plan (op, live_ref, as_draft).
+	 * @param array $item The item of the plan (op, live_ref, as_draft; single, the lists of a run of one piece).
 	 * @param array $ctx  map (space => staging id => live id), addresses
 	 *                    (staging home => live home), routes (this site's),
 	 *                    now (time), users (login => id, cached); pending
@@ -495,6 +499,11 @@ class AB_MCP_Sync_Post_Writer {
 		$plan    = AB_MCP_Sync_Refs::plan( $ctx['map'], $ctx['addresses'], isset( $ctx['routes'] ) ? $ctx['routes'] : null );
 		$changed = false;
 		$pending = isset( $ctx['pending'] ) && is_array( $ctx['pending'] ) ? $ctx['pending'] : array();
+		// What a run of one piece leaves out, with the values of this site.
+		$single = self::single_of( $item, $ctx );
+		if ( is_wp_error( $single ) ) {
+			return $single;
+		}
 
 		// The parent by its pair; one the run creates before this object is
 		// pending: mapped once its step ran (the check only).
@@ -573,7 +582,11 @@ class AB_MCP_Sync_Post_Writer {
 				// The featured image: the attachment by its pair (decision 25);
 				// one the same run creates before this post is pending (branch
 				// 10): the check before the first write takes it as mapped, the
-				// boundary maps it by the pair its step made.
+				// boundary maps it by the pair its step made. One a run of one
+				// piece leaves out asks no pair: the value of this site stays.
+				if ( self::left_out( $single, 'meta:' . $key, 'post', $value, $meta, $key ) ) {
+					continue;
+				}
 				$mapped = 1 === preg_match( '/^[1-9][0-9]*\z/', $value ) ? AB_MCP_Sync_Refs::mapped_id( $plan, 'post', (int) $value ) : null;
 				$plan['missing'] = array();
 				if ( null === $mapped && 1 === preg_match( '/^[1-9][0-9]*\z/', $value ) && isset( $pending['post'][ (int) $value ] ) ) {
@@ -597,56 +610,10 @@ class AB_MCP_Sync_Post_Writer {
 			}
 			$meta[ $key ][] = $written;
 		}
-		// The terms: by pair for the taxonomies of the term kind, by slug for
-		// those that are part of the identity (post_format).
-		$terms = array();
-		foreach ( $line['content']['terms'] as $term ) {
-			$taxonomy = self::bytes( $term['taxonomy'] );
-			if ( ! in_array( $taxonomy, static::TAXONOMIES, true ) ) {
-				/* translators: %s: a taxonomy. */
-				return self::locked( 'post:taxonomy_rule', sprintf( __( 'Taxonomy %s.', 'alphabridge-mcp' ), $taxonomy ) );
-			}
-			// A relationship of the staging post with a term_order other than
-			// 0: the target carries the order (its canonical form, the hash
-			// of its terms), wp_set_object_terms() writes every relationship
-			// with 0, so the object would deviate after its parts were
-			// written. Locked before anything is written, as a relationship
-			// of the post here (precheck(); GitHub Codex round 7 on free#137,
-			// P2: before, the order was dropped here, the step wrote and the
-			// object deviated by its hash).
-			if ( isset( $term['term_order'] ) && 0 !== (int) $term['term_order'] ) {
-				/* translators: 1: term slug, 2: taxonomy, 3: the number term_order holds. */
-				return self::locked( 'post:term_order', sprintf( __( 'The term %1$s of %2$s on the post of the staging site carries the term_order %3$d.', 'alphabridge-mcp' ), self::bytes( $term['slug'] ), $taxonomy, (int) $term['term_order'] ) );
-			}
-			if ( in_array( $taxonomy, static::IDENTITY_TAXONOMIES, true ) ) {
-				// The theme and the area are read by the name of their term
-				// (NAMED_TAXONOMIES) and written by its slug: a term whose name
-				// is not its slug would read back as another theme or area here.
-				if ( in_array( $taxonomy, static::NAMED_TAXONOMIES, true ) && ( ! isset( $term['name'] ) || self::bytes( $term['name'] ) !== self::bytes( $term['slug'] ) ) ) {
-					/* translators: 1: term slug, 2: taxonomy, 3: term name. */
-					return self::locked( 'post:taxonomy_rule', sprintf( __( 'The term %1$s of %2$s on the post of the staging site is named %3$s, and WordPress reads it by its name.', 'alphabridge-mcp' ), self::bytes( $term['slug'] ), $taxonomy, isset( $term['name'] ) ? self::bytes( $term['name'] ) : '(none)' ) );
-				}
-				$terms[ $taxonomy ][] = self::bytes( $term['slug'] );
-				continue;
-			}
-			$mapped = AB_MCP_Sync_Refs::mapped_id( $plan, 'term', (int) $term['term_id'] );
-			if ( null === $mapped && isset( $pending['term'][ (int) $term['term_id'] ] ) ) {
-				// A term the same run creates before this post (a new post in a
-				// new category, branch 9): pending for the check before the
-				// first write, which asks the right of its taxonomy; the
-				// boundary maps it by the pair its step made.
-				$plan['missing']       = array();
-				$terms[ $taxonomy ]    = isset( $terms[ $taxonomy ] ) ? $terms[ $taxonomy ] : array();
-				continue;
-			}
-			if ( null === $mapped ) {
-				/* translators: 1: term ID on the staging site, 2: taxonomy. */
-				return self::locked( 'post:reference_unmapped', sprintf( __( 'Term %1$d of the taxonomy %2$s of the staging site.', 'alphabridge-mcp' ), (int) $term['term_id'], $taxonomy ) );
-			}
-			$terms[ $taxonomy ][] = (int) $mapped;
-		}
-		foreach ( $terms as $taxonomy => $list ) {
-			sort( $terms[ $taxonomy ] );
+		// The terms (terms_of()).
+		$terms = self::terms_of( $line, $plan, $pending, $single );
+		if ( is_wp_error( $terms ) ) {
+			return $terms;
 		}
 		$postarr = array(
 			'post_author'           => $author,
@@ -687,8 +654,9 @@ class AB_MCP_Sync_Post_Writer {
 		$columns['post_author'] = (string) $columns['post_author'];
 		$columns['post_parent'] = (string) $columns['post_parent'];
 		$columns['menu_order']  = (string) $columns['menu_order'];
-		// The target: the staging form in this site's ID space, with the choice.
-		$target = AB_MCP_Sync_Canon::mapped( $line['form'], $ctx['map'] );
+		// The target: the staging form in this site's ID space, with the choice;
+		// at a place a run of one piece leaves out, the form of this site there.
+		list( $target, $left ) = self::piece_form( $line['form'], $ctx['map'], $single, $terms, $type );
 		if ( ! empty( $item['as_draft'] ) && isset( $target['row'] ) && is_array( $target['row'] ) ) {
 			$target['row']['post_status'] = 'draft';
 		}
@@ -712,6 +680,7 @@ class AB_MCP_Sync_Post_Writer {
 			// The objects of the run, for a navigation: where the run leaves a
 			// navigation block without a menu of its own (fallback_shown()).
 			'planned'          => 'wp_navigation' === $type && isset( $ctx['planned'] ) && is_array( $ctx['planned'] ) ? $ctx['planned'] : array(),
+			'left_out'         => $left,
 		);
 	}
 
@@ -3064,6 +3033,257 @@ class AB_MCP_Sync_Post_Writer {
 			}
 		}
 		return $out;
+	}
+
+	/**
+	 * The terms of a post for its step (target_of()): by pair for the
+	 * taxonomies of the term kind, by slug for those that are part of the
+	 * identity (post_format), sorted. In a run of one piece a term its step
+	 * leaves out is never mapped; where the step writes over, its taxonomy
+	 * gets the terms the post has here beside those taken over (left_out(),
+	 * §3 of plan-t1t2.md: a taxonomy without a term left out is set as on
+	 * the staging site).
+	 *
+	 * @param array $line    The line of the package.
+	 * @param array $plan    AB_MCP_Sync_Refs::plan().
+	 * @param array $pending space => staging id => true (target_of()).
+	 * @param array $single  single_of() (changed: what is left out).
+	 * @return array|WP_Error taxonomy => ids or slugs.
+	 */
+	protected static function terms_of( array $line, array $plan, array $pending, array &$single ) {
+		$terms = array();
+		foreach ( $line['content']['terms'] as $term ) {
+			$taxonomy = self::bytes( $term['taxonomy'] );
+			if ( ! in_array( $taxonomy, static::TAXONOMIES, true ) ) {
+				/* translators: %s: a taxonomy. */
+				return self::locked( 'post:taxonomy_rule', sprintf( __( 'Taxonomy %s.', 'alphabridge-mcp' ), $taxonomy ) );
+			}
+			// A relationship of the staging post with a term_order other than
+			// 0: the target carries the order (its canonical form, the hash
+			// of its terms), wp_set_object_terms() writes every relationship
+			// with 0, so the object would deviate after its parts were
+			// written. Locked before anything is written, as a relationship
+			// of the post here (precheck(); GitHub Codex round 7 on free#137,
+			// P2: before, the order was dropped here, the step wrote and the
+			// object deviated by its hash).
+			if ( isset( $term['term_order'] ) && 0 !== (int) $term['term_order'] ) {
+				/* translators: 1: term slug, 2: taxonomy, 3: the number term_order holds. */
+				return self::locked( 'post:term_order', sprintf( __( 'The term %1$s of %2$s on the post of the staging site carries the term_order %3$d.', 'alphabridge-mcp' ), self::bytes( $term['slug'] ), $taxonomy, (int) $term['term_order'] ) );
+			}
+			if ( in_array( $taxonomy, static::IDENTITY_TAXONOMIES, true ) ) {
+				// The theme and the area are read by the name of their term
+				// (NAMED_TAXONOMIES) and written by its slug: a term whose name
+				// is not its slug would read back as another theme or area here.
+				if ( in_array( $taxonomy, static::NAMED_TAXONOMIES, true ) && ( ! isset( $term['name'] ) || self::bytes( $term['name'] ) !== self::bytes( $term['slug'] ) ) ) {
+					/* translators: 1: term slug, 2: taxonomy, 3: term name. */
+					return self::locked( 'post:taxonomy_rule', sprintf( __( 'The term %1$s of %2$s on the post of the staging site is named %3$s, and WordPress reads it by its name.', 'alphabridge-mcp' ), self::bytes( $term['slug'] ), $taxonomy, isset( $term['name'] ) ? self::bytes( $term['name'] ) : '(none)' ) );
+				}
+				$terms[ $taxonomy ][] = self::bytes( $term['slug'] );
+				continue;
+			}
+			// A term a run of one piece leaves out asks no pair (K2); where the
+			// step writes over, the taxonomy keeps the terms of this site (K4).
+			if ( self::left_out( $single, 'term:' . $taxonomy, 'term', $term['term_id'], $terms, $taxonomy ) ) {
+				continue;
+			}
+			$mapped = AB_MCP_Sync_Refs::mapped_id( $plan, 'term', (int) $term['term_id'] );
+			if ( null === $mapped && isset( $pending['term'][ (int) $term['term_id'] ] ) ) {
+				// A term the same run creates before this post (a new post in a
+				// new category, branch 9): pending for the check before the
+				// first write, which asks the right of its taxonomy; the
+				// boundary maps it by the pair its step made.
+				$plan['missing']       = array();
+				$terms[ $taxonomy ]    = isset( $terms[ $taxonomy ] ) ? $terms[ $taxonomy ] : array();
+				continue;
+			}
+			if ( null === $mapped ) {
+				/* translators: 1: term ID on the staging site, 2: taxonomy. */
+				return self::locked( 'post:reference_unmapped', sprintf( __( 'Term %1$d of the taxonomy %2$s of the staging site.', 'alphabridge-mcp' ), (int) $term['term_id'], $taxonomy ) );
+			}
+			$terms[ $taxonomy ][] = (int) $mapped;
+		}
+		foreach ( $terms as $taxonomy => $list ) {
+			$terms[ $taxonomy ] = array_values( array_unique( $list ) );
+			sort( $terms[ $taxonomy ] );
+		}
+		return $terms;
+	}
+
+	/**
+	 * What the run of one piece leaves out at the step of this item (T2,
+	 * K2 and K4; the list out of the step, AB_MCP_Sync_Single::verdict()):
+	 * where the step writes over, the values the post has here at each such
+	 * place (kept: ids of terms, values of a meta key) and its form as
+	 * live_hash() reads it. Read once, before any number is asked: at the
+	 * check before the first write right after the hash of the plan was
+	 * compared, at the boundary under the takeover lock, before the same
+	 * hash is compared again (AB_MCP_Sync_Engine). Nothing without the mode
+	 * (K3), nothing for a new post (a place left out stays empty).
+	 *
+	 * @param array $item The item of the plan.
+	 * @param array $ctx  The context of the run (source).
+	 * @return array|WP_Error out, create, kept (place => values), form (null for a new post), left.
+	 */
+	public static function single_of( array $item, array $ctx ) {
+		$single = array(
+			'out'    => isset( $item['single']['out'] ) && is_array( $item['single']['out'] ) ? $item['single']['out'] : array(),
+			'create' => 'create' === $item['op'],
+			'kept'   => array(),
+			'form'   => null,
+			'left'   => array(),
+		);
+		if ( array() === $single['out'] || 'update' !== $item['op'] ) {
+			return $single;
+		}
+		$live_id = (int) $item['live_ref'];
+		$current = self::current( $live_id );
+		if ( ! is_array( $current ) ) {
+			// Not read: nothing is written (its error); gone: the check of the
+			// post refuses before anything is written (precheck()).
+			return null === $current ? $single : $current;
+		}
+		$read = self::live_read( $live_id, isset( $ctx['source'] ) && is_array( $ctx['source'] ) ? $ctx['source'] : array() );
+		if ( ! is_array( $read ) || empty( $read['complete'] ) || ! isset( $read['form'] ) || ! is_array( $read['form'] ) ) {
+			/* translators: %d: post ID. */
+			return new WP_Error( 'ab_mcp_sync_rows_unread', sprintf( __( 'A row of the post %d could not be read, so nothing is written for it. Try again; if it keeps failing, the database error log names the cause.', 'alphabridge-mcp' ), $live_id ) );
+		}
+		foreach ( $single['out'] as $site ) {
+			$at   = (string) $site['at'];
+			$kept = 0 === strpos( $at, 'term:' ) ? self::term_keys( $current, substr( $at, 5 ) ) : self::meta_values( $current, substr( $at, 5 ) );
+			sort( $kept );
+			$single['kept'][ $at ] = $kept;
+		}
+		$single['form'] = $read['form'];
+		return $single;
+	}
+
+	/**
+	 * Whether the reference at $at to $space $id is one the run of one piece
+	 * leaves out (single_of(); K2), asked before its number: then no number
+	 * is asked; where the step writes over, the values of this site at the
+	 * place go into what the step writes there ($into[ $key ], K4); and the
+	 * place is noted with its target, its case and those values (left), in
+	 * one go. Never true without the mode (K3), never for a place the table
+	 * does not leave out (the contents, the parent, AB_MCP_Sync_Single).
+	 *
+	 * @param array      $single single_of() (changed: left).
+	 * @param string     $at     The place (meta:_thumbnail_id, term:<taxonomy>).
+	 * @param string     $space  post or term.
+	 * @param int|string $id     The id of the staging site there.
+	 * @param array      $into   What the step writes, by key (changed).
+	 * @param string     $key    The key of the place in $into.
+	 * @return bool
+	 */
+	public static function left_out( array &$single, $at, $space, $id, array &$into, $key ) {
+		foreach ( $single['out'] as $site ) {
+			if ( (string) $site['at'] !== (string) $at || (string) $site['space'] !== (string) $space || (int) $site['id'] !== (int) $id ) {
+				continue;
+			}
+			$kept = isset( $single['kept'][ $at ] ) ? $single['kept'][ $at ] : array();
+			if ( array() !== $kept ) {
+				$into[ $key ] = array_values( array_unique( array_merge( isset( $into[ $key ] ) ? $into[ $key ] : array(), $kept ) ) );
+			}
+			$single['left'][] = array(
+				'at'    => (string) $at,
+				'space' => (string) $space,
+				'id'    => (int) $id,
+				'case'  => (int) $site['case'],
+				'kept'  => $kept,
+			) + ( isset( $site['kind'] ) ? array( 'kind' => (string) $site['kind'] ) : array() );
+			return true;
+		}
+		return false;
+	}
+
+	/**
+	 * The target form of a step (target_of()): the staging form in this
+	 * site's ID space; in a run of one piece without the node of each
+	 * reference its step left out, and at each such place the nodes of the
+	 * form of this site there, as live_hash() reads them (the step writes
+	 * the values of this site there, left_out()). A new post keeps such a
+	 * place empty; where it is a post left without a category, the core
+	 * gives it the default category of this site with its row (with_row()),
+	 * which its form then carries and the place names as kept.
+	 *
+	 * @param array  $form   The form of the line.
+	 * @param array  $map    space => staging id => live id.
+	 * @param array  $single single_of(), after the places were asked.
+	 * @param array  $terms  The terms the step writes (terms_of()).
+	 * @param string $type   The post type.
+	 * @return array The target form, and the places left out.
+	 */
+	private static function piece_form( array $form, array $map, array $single, array $terms, $type ) {
+		$left = $single['left'];
+		$ats  = array_values( array_unique( array_column( $left, 'at' ) ) );
+		foreach ( $left as $site ) {
+			$form = self::form_place( $form, $site['at'], $site['space'], $site['id'], null );
+		}
+		$target = AB_MCP_Sync_Canon::mapped( $form, $map );
+		foreach ( is_array( $single['form'] ) ? $ats : array() as $at ) {
+			$target = self::form_place( $target, $at, null, null, $single['form'] );
+		}
+		if ( $single['create'] && 'post' === (string) $type && in_array( 'term:category', $ats, true ) && empty( $terms['category'] ) ) {
+			$default = (int) get_option( 'default_category' );
+			$target  = self::form_place( $target, 'term:category', null, null, array( 'terms' => AB_MCP_Sync_Canon::set( array( array( 't' => 'category', 'r' => AB_MCP_Sync_Canon::ref( 'term', $default ), 'o' => 0 ) ) ) ) );
+			foreach ( $left as $k => $site ) {
+				$left[ $k ]['kept'] = 'term:category' === $site['at'] ? array( $default ) : $site['kept'];
+			}
+		}
+		return array( $target, $left );
+	}
+
+	/**
+	 * One place of a form (piece_form()): with $space and $id, the node that
+	 * names that reference taken out; with $from, the nodes of that form at
+	 * the place put in (meta at the position of its key, terms into the set,
+	 * each once).
+	 *
+	 * @param array       $form  A form.
+	 * @param string      $at    meta:<key> or term:<taxonomy>.
+	 * @param string|null $space The space of the reference to take out.
+	 * @param int|null    $id    Its id.
+	 * @param array|null  $from  The form whose nodes are put in.
+	 * @return array
+	 */
+	private static function form_place( array $form, $at, $space, $id, $from ) {
+		$name  = substr( (string) $at, 5 );
+		$terms = 0 === strpos( (string) $at, 'term:' );
+		$of    = static function ( $node ) use ( $terms, $name ) {
+			return is_array( $node ) && ( $terms ? isset( $node['t'] ) && $node['t'] === $name : isset( $node[0] ) && $node[0] === $name );
+		};
+		$names = static function ( $node ) use ( $terms, $space, $id ) {
+			$ref = $terms ? ( $node['r'] ?? null ) : ( $node[1] ?? null );
+			return is_array( $ref ) && ( $ref['~ref'] ?? null ) === $space && (int) ( $ref['id'] ?? 0 ) === (int) $id;
+		};
+		$list = $terms ? ( $form['terms']['~set'] ?? array() ) : ( $form['meta'] ?? array() );
+		$add  = null === $from ? array() : array_values( array_filter( $terms ? ( $from['terms']['~set'] ?? array() ) : ( $from['meta'] ?? array() ), $of ) );
+		if ( null === $from ) {
+			$list = array_values( array_filter( $list, static fn( $node ) => ! ( $of( $node ) && $names( $node ) ) ) );
+		} elseif ( $terms ) {
+			// A set: each relationship once (one taken over and kept here alike).
+			$once = array();
+			foreach ( array_merge( $list, $add ) as $node ) {
+				$once[ AB_MCP_Sync_Canon::encode( $node ) ] = $node;
+			}
+			$list = array_values( $once );
+		} else {
+			// The meta in the order of their keys, as the form of a post has them.
+			$out = array();
+			foreach ( $list as $node ) {
+				if ( array() !== $add && isset( $node[0] ) && is_string( $node[0] ) && strcmp( $node[0], $name ) > 0 ) {
+					$out = array_merge( $out, $add );
+					$add = array();
+				}
+				$out[] = $node;
+			}
+			$list = array_merge( $out, $add );
+		}
+		if ( $terms ) {
+			$form['terms'] = AB_MCP_Sync_Canon::set( $list );
+		} else {
+			$form['meta'] = $list;
+		}
+		return $form;
 	}
 
 	/**

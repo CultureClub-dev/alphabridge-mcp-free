@@ -1668,7 +1668,7 @@ final class AB_MCP_Sync_Engine {
 			'pair_id'  => $pair_id,
 			'status'   => $prepared['status'],
 			'title'    => $w::title_of( $prepared ),
-		);
+		) + self::left_of( $prepared );
 		// The old sizes of an attachment into its backup only now, every part
 		// written as its target (after_parts(); Z8b limit 9, Codex on F5, 2).
 		list( $journal, $result ) = self::after_parts( $run_id, $seq, $journal, $live_id, $w, $result );
@@ -4664,6 +4664,21 @@ final class AB_MCP_Sync_Engine {
 		$laid = $w::lay_files( $run_id, $seq, $journal, $prepared, $lines, $live_id );
 		$out  = array( 'journal' => $laid['journal'] );
 		return true === $laid['ok'] ? $out : $out + array( 'ended' => self::files_ended( $run_id, $seq, $item, $laid, $live_id, $w ) );
+	}
+
+	/**
+	 * What the step of a run of one piece left out (T2-P2a; the writer's
+	 * target_of(), left_out): each place with its target on the staging
+	 * site (space, id, kind where known), its case and what this site keeps
+	 * there (kept: the ids of terms or the values of a meta key, or the
+	 * default category a new post got with its row), for the result of the
+	 * step done. Nothing for a step that left nothing out.
+	 *
+	 * @param array $prepared target_of().
+	 * @return array left_out, or nothing.
+	 */
+	private static function left_of( array $prepared ) {
+		return empty( $prepared['left_out'] ) || ! is_array( $prepared['left_out'] ) ? array() : array( 'left_out' => array_values( $prepared['left_out'] ) );
 	}
 
 	/**

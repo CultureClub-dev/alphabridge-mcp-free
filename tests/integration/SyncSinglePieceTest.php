@@ -13,9 +13,13 @@
  *   it, the category left out) and the plan (accepted, three steps that
  *   write, nothing locked, the category named as left out) judge alike. The
  *   run (the check without a deviation, closed without findings, the post on
- *   this site with its image and files, new in the default category) is a
- *   method of its own, incomplete until P2: the writers do not leave out
- *   yet, and its check aborts on the category (T0 (4)).
+ *   this site with its image and files, new in the default category, the
+ *   category named as left out in the result of its step) is a method of
+ *   its own (P2a: before it, its check aborted on the category, T0 (4)).
+ * - T2-5 (P2a, «leaving out takes nothing away»): a paired post written
+ *   over keeps the categories this site gives it where the piece leaves one
+ *   out (a new one, or one whose pair names a term gone here), with no
+ *   default category, reads back as its target and has its backup.
  * - T2-3: a piece that cannot go, the same verdict in report and plan, the
  *   message with the kind and identifier of the target and the way, nothing
  *   written: (a) its parent page is new; (b) its contents name a new page by
@@ -48,6 +52,7 @@ use AB_MCP_IT_Sync_Steps;
 use AB_MCP_Sync_Pairs;
 use AB_MCP_Sync_Push;
 use AB_MCP_Sync_Run;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use ReflectionMethod;
 
@@ -191,29 +196,108 @@ final class SyncSinglePieceTest extends TestCase {
 	 * T2-1, the run. Prüft: the run of the piece checks without a deviation,
 	 * closes without findings, and the post is on this site with its image
 	 * (in its contents and as featured image) and its files, new in the
-	 * default category of this site.
+	 * default category of this site; the step names the category as left
+	 * out, with its case, and the default category as what it has there.
 	 * Sonst: the page says «goes», the run aborts, nothing arrives.
 	 */
 	public function testTheRunOfThePieceWritesThePostWithItsImageAndFiles(): void {
-		self::markTestIncomplete( 'The run of the piece comes with T2-P2 (plan-t1t2.md §4 P2: the writers leave out before the number and keep the values of this site); until then its check aborts on the category, as T0 (4) measured.' );
 		self::pair();
 		self::paired( self::staged() );
-		self::herbstfest();
-		$planned = self::planned( array( 'post:herbstfest', 'attachment:2026/10/herbst.jpg' ) );
-		$plan    = AB_MCP_Sync_Push::plan( $planned['args'], (int) self::entry( $planned['report']['all'], 'post:herbstfest' )['n'] );
-		self::assertIsArray( $plan, is_wp_error( $plan ) ? $plan->get_error_message() : '' );
-		$run = ( new ReflectionMethod( AB_MCP_Sync_Push::class, 'begin' ) )->invoke( null, $plan );
-		self::assertIsArray( $run, is_wp_error( $run ) ? $run->get_error_message() : '' );
-		$closed = self::finish( (int) $run['run_id'], 20 );
-		$status = self::run_status( (int) $run['run_id'] );
-		self::assertSame( 'closed_done', $closed['state'], json_encode( $closed ) . self::check_message( $status ) );
+		$b    = self::herbstfest();
+		$step = self::ran( 'herbstfest', array( 'attachment:2026/10/herbst.jpg' ) );
 		$live = get_page_by_path( 'herbstfest', OBJECT, 'post' );
 		self::assertIsObject( $live );
 		$image = self::attachment_a( '2026/10/herbst.jpg' );
 		self::assertSame( (string) $image, (string) get_post_meta( (int) $live->ID, '_thumbnail_id', true ) );
 		self::assertStringContainsString( 'wp-image-' . $image, $live->post_content );
 		self::assertArrayHasKey( '2026/10/herbst.jpg', self::uploads_of( 'a' ) );
-		self::assertSame( array( (int) get_option( 'default_category' ) ), array_map( 'intval', wp_get_post_categories( (int) $live->ID ) ) );
+		$default = (int) get_option( 'default_category' );
+		self::assertSame( array( $default ), array_map( 'intval', wp_get_post_categories( (int) $live->ID ) ) );
+		self::assertSame( array( array( 'term:category', 'term', $b['term'], 11, array( $default ) ) ), self::left( $step ), 'The step names the category as left out.' );
+	}
+
+	/* -------------------------------------------------------------- T2-5 */
+
+	/** The cases of T2-5: the categories of the post on the staging site (g paired, d paired, x paired and gone here, neu new). */
+	public static function overwrites(): array {
+		return array(
+			'(a) a paired and a new one' => array( array( 'g', 'neu' ), 'neu', 11 ),
+			'(b) only the new one'       => array( array( 'neu' ), 'neu', 11 ),
+			'(c) one whose pair is gone' => array( array( 'g', 'x' ), 'x', 4 ),
+		);
+	}
+
+	/**
+	 * T2-5. Prüft: a post paired, on both sites in the categories g and d,
+	 * changed on the staging site, its categories there (a) g and a new one,
+	 * (b) only the new one, (c) g and x, whose pair is active but whose term
+	 * is gone here (case 4): the run of the piece writes its text over, sets
+	 * g, leaves the new one or x out and names it with its case and what the
+	 * post keeps here (g and d); the categories of the post here are g and d
+	 * (no default category), the number of x is never written, the post
+	 * reads back as its target (closed without a deviation), and the step
+	 * has its backup for the way back.
+	 * Sonst: categories of the live site are lost, or every partial takeover
+	 * ends as a deviation and is put back.
+	 */
+	#[DataProvider( 'overwrites' )]
+	public function testAPostWrittenOverKeepsWhatThePieceLeavesOutAsThisSiteHasIt( array $staging, string $out, int $case ): void {
+		self::pair();
+		$a = array();
+		$b = array();
+		foreach ( array( 'g' => 'Gepaart', 'd' => 'Drei', 'x' => 'Weg' ) as $k => $name ) {
+			$made = wp_insert_term( $name, 'category' );
+			self::assertIsArray( $made );
+			$a[ $k ] = (int) $made['term_id'];
+			$b[ $k ] = (int) self::b( array( array( 'op' => 'insert_term', 'name' => $name, 'taxonomy' => 'category', 'as' => 't' ) ) )['t'];
+		}
+		$args      = self::args( 'post', 'bericht', '<!-- wp:paragraph --><p>Eins</p><!-- /wp:paragraph -->' );
+		$a['post'] = self::on_a( $args );
+		self::assertIsArray( wp_set_object_terms( $a['post'], array( $a['g'], $a['d'] ), 'category' ) );
+		$b['post'] = self::on_b( $args );
+		self::b( array( array( 'op' => 'set_terms', 'post' => $b['post'], 'terms' => array( $b['g'], $b['d'] ), 'taxonomy' => 'category' ) ) );
+		self::paired( self::staged() );
+		self::assertTrue( (bool) wp_delete_term( $a['x'], 'category' ), 'The term x is gone here, its pair stays.' );
+		$b['neu'] = (int) self::b( array( array( 'op' => 'insert_term', 'name' => 'Neu', 'taxonomy' => 'category', 'as' => 't' ) ) )['t'];
+		self::b(
+			array(
+				array( 'op' => 'update_post', 'args' => array( 'ID' => $b['post'], 'post_content' => '<!-- wp:paragraph --><p>Zwei</p><!-- /wp:paragraph -->' ) ),
+				array( 'op' => 'set_terms', 'post' => $b['post'], 'terms' => array_map( static fn( $k ) => $b[ $k ], $staging ), 'taxonomy' => 'category' ),
+			)
+		);
+		$step = self::ran( 'bericht' );
+		self::assertSame( (string) $a['post'], (string) $step['result']['live_ref'] );
+		self::assertStringContainsString( 'Zwei', get_post( $a['post'] )->post_content );
+		$kept = array( $a['g'], $a['d'] );
+		sort( $kept );
+		$now = array_map( 'intval', wp_get_post_categories( $a['post'] ) );
+		sort( $now );
+		self::assertSame( $kept, $now, 'g and d stay, no default category, x not written.' );
+		self::assertSame( array( array( 'term:category', 'term', $b[ $out ], $case, $kept ) ), self::left( $step ) );
+		self::assertNotNull( $step['parts']['backup'] ?? null, 'The backup for the way back.' );
+	}
+
+	/** The run of the piece post:$name (with the entries $with) planned in the mode and run to its close: the write step of the post. */
+	private static function ran( string $name, array $with = array() ): array {
+		$planned = self::planned( array_merge( array( 'post:' . $name ), $with ) );
+		$plan    = AB_MCP_Sync_Push::plan( $planned['args'], (int) self::entry( $planned['report']['all'], 'post:' . $name )['n'] );
+		self::assertIsArray( $plan, is_wp_error( $plan ) ? $plan->get_error_message() . ' ' . json_encode( $plan->get_error_data() ) : '' );
+		$run = ( new ReflectionMethod( AB_MCP_Sync_Push::class, 'begin' ) )->invoke( null, $plan );
+		self::assertIsArray( $run, is_wp_error( $run ) ? $run->get_error_message() : '' );
+		$closed = self::finish( (int) $run['run_id'], 20 );
+		$status = self::run_status( (int) $run['run_id'] );
+		self::assertSame( 'closed_done', $closed['state'], json_encode( $closed ) . self::check_message( $status ) );
+		foreach ( self::writes( $status ) as $step ) {
+			if ( isset( $step['result']['live_ref'] ) && 'post' === get_post_type( (int) $step['result']['live_ref'] ) ) {
+				return $step;
+			}
+		}
+		self::fail( 'No step wrote the post: ' . json_encode( $status ) );
+	}
+
+	/** What a step names as left out: place, space, number of the staging site, case, what this site keeps there. */
+	private static function left( array $step ): array {
+		return array_map( static fn( $o ) => array( $o['at'], $o['space'], $o['id'], $o['case'], $o['kept'] ), $step['result']['left_out'] ?? array() );
 	}
 
 	/* -------------------------------------------------------------- T2-3 */

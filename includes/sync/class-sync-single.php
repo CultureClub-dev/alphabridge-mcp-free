@@ -41,9 +41,15 @@
  * pair of each reference a pair names), the verdict of the plan in the mode
  * and the two lists of each step (out; bound, the pairs of the targets named
  * with their print and live number, bound in the state); after every lock of
- * the plan the piece goes whole or its plan is refused (whole()). The
- * writers do not read the lists yet (P2): until then a run in the mode is
- * reached through the test helper only.
+ * the plan the piece goes whole or its plan is refused (whole()).
+ *
+ * WHAT P2 IS. P2a: the writer of posts reads the list out of its step
+ * (AB_MCP_Sync_Post_Writer::single_of(), left_out()): a reference left out
+ * asks no number, and where the step writes over, the place keeps the
+ * values of this site (in the target form as well); the step names what it
+ * left out in its result. A run of one piece takes nothing out (verdict()).
+ * The attachments and the bound targets follow (P2b); until T1 a run in the
+ * mode is reached through the test helper only.
  *
  * @package AlphaBridge_MCP
  */
@@ -386,10 +392,11 @@ final class AB_MCP_Sync_Single {
 
 	/**
 	 * The verdict of the plan for an entry in the mode of one piece
-	 * (AB_MCP_Sync_Push::verdict()): locked through $lock; the action before
-	 * the waiting and the lists of its step where it goes; null where the
-	 * plan judges it as without the mode (locked in the report, or no action
-	 * a takeover writes). An entry that is neither the piece nor goes with it
+	 * (AB_MCP_Sync_Push::verdict()): locked through $lock (a removal as
+	 * well: the run of one piece takes nothing out); the action before the
+	 * waiting and the lists of its step where it goes; null where the plan
+	 * judges it as without the mode (locked in the report, or no action a
+	 * takeover writes). An entry that is neither the piece nor goes with it
 	 * context() refuses already; it is locked here as well.
 	 *
 	 * @param array    $entry The entry.
@@ -400,6 +407,11 @@ final class AB_MCP_Sync_Single {
 	public static function verdict( array $entry, array $one, callable $lock ) {
 		$s     = $entry['single'] ?? null;
 		$piece = (int) $entry['n'] === $one['n'];
+		if ( 'remove' === $entry['action'] ) {
+			// A run of one piece takes nothing out of this site (T2-P2a; before,
+			// the plan took a font out as without the mode, font_out()).
+			return $lock( __( 'A run of one piece takes nothing out of this site. A font removed on staging is taken out another way: its family and faces in a run of the contents (wp_site_push action=plan, their entries by their numbers in select, without all=true, with AlphaBridge Pro active), and only then its font file in a run of the code.', 'alphabridge-mcp' ) );
+		}
 		if ( ! in_array( $entry['action'], array( 'take_over', 'create', 'choose', 'waits' ), true ) ) {
 			return null;
 		}

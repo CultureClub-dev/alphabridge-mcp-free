@@ -11349,3 +11349,6 @@ msgstr "O par %d de um alvo que esta peça indica desapareceu ou já não está 
 #, php-format
 msgid "The %1$s %2$s of this site, the target of the pair %3$d this piece names, is gone since the report. Make a new report (wp_site_diff) and plan again."
 msgstr "O objeto %1$s %2$s deste site, o alvo do par %3$d que esta peça indica, desapareceu desde o relatório. Faça um novo relatório (wp_site_diff) e planeie de novo."
+
+msgid "A run of one piece takes nothing out of this site. A font removed on staging is taken out another way: its family and faces in a run of the contents (wp_site_push action=plan, their entries by their numbers in select, without all=true, with AlphaBridge Pro active), and only then its font file in a run of the code."
+msgstr "A execução de uma única peça não retira nada deste site. Um tipo de letra removido no staging é retirado por outro caminho: a sua família de tipos de letra e as suas variantes numa execução dos conteúdos (wp_site_push action=plan, as suas entradas pelos seus números em select, sem all=true, com o AlphaBridge Pro ativo), e só depois o seu ficheiro de tipo de letra numa execução do código."

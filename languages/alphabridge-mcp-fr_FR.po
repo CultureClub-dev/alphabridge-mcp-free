@@ -11349,3 +11349,6 @@ msgstr "La paire %d d’une cible que cet élément nomme a disparu ou n’est p
 #, php-format
 msgid "The %1$s %2$s of this site, the target of the pair %3$d this piece names, is gone since the report. Make a new report (wp_site_diff) and plan again."
 msgstr "L’objet %1$s %2$s de ce site, la cible de la paire %3$d que cet élément nomme, a disparu depuis le rapport. Faites un nouveau rapport (wp_site_diff) et planifiez à nouveau."
+
+msgid "A run of one piece takes nothing out of this site. A font removed on staging is taken out another way: its family and faces in a run of the contents (wp_site_push action=plan, their entries by their numbers in select, without all=true, with AlphaBridge Pro active), and only then its font file in a run of the code."
+msgstr "L’exécution d’un seul élément ne retire rien de ce site. Une police supprimée sur le site de staging est retirée par un autre chemin : sa famille de polices et ses variantes dans une exécution des contenus (wp_site_push action=plan, leurs entrées par leurs numéros dans select, sans all=true, avec AlphaBridge Pro actif), et seulement ensuite son fichier de police dans une exécution du code."

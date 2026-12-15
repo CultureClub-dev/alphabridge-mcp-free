@@ -11349,3 +11349,6 @@ msgstr "Das Paar %d eines Ziels, das dieses Stück nennt, ist seit dem Bericht w
 #, php-format
 msgid "The %1$s %2$s of this site, the target of the pair %3$d this piece names, is gone since the report. Make a new report (wp_site_diff) and plan again."
 msgstr "Das Objekt %1$s %2$s dieser Website, das Ziel des Paars %3$d, das dieses Stück nennt, ist seit dem Bericht weg. Einen neuen Bericht erstellen (wp_site_diff) und neu planen."
+
+msgid "A run of one piece takes nothing out of this site. A font removed on staging is taken out another way: its family and faces in a run of the contents (wp_site_push action=plan, their entries by their numbers in select, without all=true, with AlphaBridge Pro active), and only then its font file in a run of the code."
+msgstr "Ein Lauf eines einzelnen Stücks nimmt nichts aus dieser Website heraus. Eine auf der Staging-Website entfernte Schrift wird auf einem anderen Weg herausgenommen: ihre Schriftfamilie und Schriftschnitte in einem Lauf der Inhalte (wp_site_push action=plan, ihre Einträge mit ihren Nummern in select, ohne all=true, mit aktivem AlphaBridge Pro), und erst danach ihre Schriftdatei in einem Lauf des Codes."
