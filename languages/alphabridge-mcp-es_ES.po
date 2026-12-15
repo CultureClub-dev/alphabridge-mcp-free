@@ -11390,3 +11390,30 @@ msgstr "WordPress no lo puso en la papelera como se pidió, y ya no se lee como 
 #, php-format
 msgid "Taken back (run %d of the way back): the pair is as it was before the run, and the post or page the run made is in the trash of this site. Restore it from there in wp-admin where it should stay (WordPress brings it back as a draft)."
 msgstr "Revertido (ejecución %d de la vuelta atrás): el par está como estaba antes de la ejecución, y la entrada o página que creó la ejecución está en la papelera de este sitio. Restaurarla desde allí en wp-admin si debe quedarse (WordPress la recupera como borrador)."
+
+msgid "What hangs on it (comments, menu items, posts under it, the front page) could not be read whole, so it is not laid into the trash."
+msgstr "Lo que depende de él (comentarios, elementos de menú, entradas por debajo, la página de inicio) no se pudo leer entero, así que no se pone en la papelera."
+
+#, php-format
+msgid "It has comments (%s), which the backup of its step does not hold, so it is not laid into the trash."
+msgstr "Tiene comentarios (%s), que la copia de seguridad de su paso no contiene, así que no se pone en la papelera."
+
+#, php-format
+msgid "Menu items name it (%s), which the backup of its step does not hold, so it is not laid into the trash."
+msgstr "Hay elementos de menú que lo nombran (%s), que la copia de seguridad de su paso no contiene, así que no se pone en la papelera."
+
+#, php-format
+msgid "The posts %s hang under it, and their addresses would change with it in the trash, so it is not laid into the trash."
+msgstr "Las entradas %s dependen de él, y sus direcciones cambiarían con él en la papelera, así que no se pone en la papelera."
+
+msgid "It is the front page or the page of posts of this site (Settings → Reading), which WordPress resets when it lays it into the trash, so it is not laid into the trash."
+msgstr "Es la página de inicio o la página de entradas de este sitio (Ajustes → Lectura), que WordPress restablece cuando la pone en la papelera, así que no se pone en la papelera."
+
+msgid "A post or a page the run made goes into the trash of this site where the table says so; restore it from there in wp-admin where it should stay (WordPress brings it back as a draft). Images stay as a rest."
+msgstr "Una entrada o página que creó la ejecución va a la papelera de este sitio donde lo dice la tabla; restaurarla desde allí en wp-admin si debe quedarse (WordPress la recupera como borrador). Las imágenes se quedan como resto."
+
+msgid "made by the run: into the trash of this site where it is unchanged since its step and nothing hangs on it (comments, menu items, pages under it, the front page), what it holds into the backup first; else it stays as a rest"
+msgstr "creado por la ejecución: a la papelera de este sitio donde no ha cambiado desde su paso y nada depende de él (comentarios, elementos de menú, páginas por debajo, la página de inicio), lo que contiene primero a la copia de seguridad; si no, se queda como resto"
+
+msgid "A new post or page the run made goes into the trash of this site where the preview names it with will «trash where unchanged»: where it is still as its step left it and nothing hangs on it that its backup does not hold (comments, menu items that name it, posts under it, the front page or the page of posts), what it holds first into the backup of its step, read back, and its pair is discarded; restore it from the trash in wp-admin where it should stay (WordPress brings it back as a draft). Otherwise, and where this site keeps no trash, it stays as a rest and the answer says why. Images and every other kind stay as a rest."
+msgstr "Una entrada o página nueva que creó la ejecución va a la papelera de este sitio donde la vista previa la nombra con will «trash where unchanged»: donde sigue como la dejó su paso y nada depende de ella que su copia de seguridad no contenga (comentarios, elementos de menú que la nombran, entradas por debajo, la página de inicio o la página de entradas), con lo que contiene antes en la copia de seguridad de su paso, vuelta a leer, y su par se descarta; restaurarla desde la papelera en wp-admin si debe quedarse (WordPress la recupera como borrador). Si no, y donde este sitio no tiene papelera, se queda como resto y la respuesta dice por qué. Las imágenes y todos los demás tipos se quedan como resto."

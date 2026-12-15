@@ -11390,3 +11390,30 @@ msgstr "WordPress ne l’a pas mis dans la corbeille comme demandé, et il ne se
 #, php-format
 msgid "Taken back (run %d of the way back): the pair is as it was before the run, and the post or page the run made is in the trash of this site. Restore it from there in wp-admin where it should stay (WordPress brings it back as a draft)."
 msgstr "Annulée (exécution %d du retour en arrière) : la paire est telle qu’elle était avant l’exécution, et l’article ou la page créé par l’exécution est dans la corbeille de ce site. Le restaurer depuis là dans wp-admin s’il doit rester (WordPress le rétablit comme brouillon)."
+
+msgid "What hangs on it (comments, menu items, posts under it, the front page) could not be read whole, so it is not laid into the trash."
+msgstr "Ce qui en dépend (commentaires, éléments de menu, publications en dessous, la page d’accueil) n’a pas pu être lu en entier, il n’est donc pas mis dans la corbeille."
+
+#, php-format
+msgid "It has comments (%s), which the backup of its step does not hold, so it is not laid into the trash."
+msgstr "Il a des commentaires (%s), que la sauvegarde de son étape ne contient pas, il n’est donc pas mis dans la corbeille."
+
+#, php-format
+msgid "Menu items name it (%s), which the backup of its step does not hold, so it is not laid into the trash."
+msgstr "Des éléments de menu le nomment (%s), que la sauvegarde de son étape ne contient pas, il n’est donc pas mis dans la corbeille."
+
+#, php-format
+msgid "The posts %s hang under it, and their addresses would change with it in the trash, so it is not laid into the trash."
+msgstr "Les publications %s en dépendent, et leurs adresses changeraient avec lui dans la corbeille, il n’est donc pas mis dans la corbeille."
+
+msgid "It is the front page or the page of posts of this site (Settings → Reading), which WordPress resets when it lays it into the trash, so it is not laid into the trash."
+msgstr "C’est la page d’accueil ou la page des articles de ce site (Réglages → Lecture), que WordPress réinitialise lorsqu’il la met dans la corbeille, il n’est donc pas mis dans la corbeille."
+
+msgid "A post or a page the run made goes into the trash of this site where the table says so; restore it from there in wp-admin where it should stay (WordPress brings it back as a draft). Images stay as a rest."
+msgstr "Un article ou une page créé par l’exécution va dans la corbeille de ce site là où le tableau le dit ; le restaurer depuis là dans wp-admin s’il doit rester (WordPress le rétablit comme brouillon). Les images restent comme résidu."
+
+msgid "made by the run: into the trash of this site where it is unchanged since its step and nothing hangs on it (comments, menu items, pages under it, the front page), what it holds into the backup first; else it stays as a rest"
+msgstr "créé par l’exécution : dans la corbeille de ce site là où il est inchangé depuis son étape et où rien n’en dépend (commentaires, éléments de menu, pages en dessous, la page d’accueil), ce qu’il contient d’abord dans la sauvegarde ; sinon il reste comme résidu"
+
+msgid "A new post or page the run made goes into the trash of this site where the preview names it with will «trash where unchanged»: where it is still as its step left it and nothing hangs on it that its backup does not hold (comments, menu items that name it, posts under it, the front page or the page of posts), what it holds first into the backup of its step, read back, and its pair is discarded; restore it from the trash in wp-admin where it should stay (WordPress brings it back as a draft). Otherwise, and where this site keeps no trash, it stays as a rest and the answer says why. Images and every other kind stay as a rest."
+msgstr "Un nouvel article ou une nouvelle page créé par l’exécution va dans la corbeille de ce site là où l’aperçu le nomme avec will «trash where unchanged» : là où il est encore tel que son étape l’a laissé et où rien n’en dépend que sa sauvegarde ne contienne pas (commentaires, éléments de menu qui le nomment, publications en dessous, la page d’accueil ou la page des articles), ce qu’il contient d’abord dans la sauvegarde de son étape, relue, et sa paire est supprimée ; le restaurer depuis la corbeille dans wp-admin s’il doit rester (WordPress le rétablit comme brouillon). Sinon, et là où ce site n’a pas de corbeille, il reste comme résidu et la réponse dit pourquoi. Les images et tous les autres types restent comme résidu."

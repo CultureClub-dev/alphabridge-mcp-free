@@ -68,6 +68,15 @@
  *   the seam says at the step that this site keeps no trash (the preview
  *   said trash): the post stays published and unchanged, a rest with why
  *   and the way, its pair residual, wp_trash_post() never called.
+ * - T2-12 (P4b, the core promise «takes nothing away that was changed
+ *   since or that something hangs on»; Thomas' word «a» of 15.12.2026: the
+ *   way back of every run lays its new posts and pages into the trash, also
+ *   that of a run of the AI): five new posts and pages of a run of the AI,
+ *   one changed here, one named by a menu item, one with a comment, one
+ *   with a page under it, one the front page: the preview of the tool names
+ *   each «trash where unchanged», the way back leaves each published, a
+ *   rest with its reason and the way, its pair residual, and what hangs on
+ *   it in place.
  * - The piece whole (the round of Codex on T2-P1, 2 and 3): where a lock of
  *   the plan leaves the piece or an entry that goes with it without its
  *   step (two images of the piece naming one file; the piece waiting for its
@@ -400,6 +409,106 @@ final class SyncSinglePieceTest extends TestCase {
 		self::assertStringContainsString( 'remove it by hand where it should go', $step['result']['message'] );
 		self::assertSame( 'residual', AB_MCP_Sync_Pairs::find_staging( \AB_MCP_Sync_Anchor::active()['source_id'], 'post', (string) $b )['state'] ?? null );
 		self::assertSame( 'closed_findings', AB_MCP_Sync_Run::get( $back )['state'] );
+	}
+
+	/* -------------------------------------------------------------- T2-12 */
+
+	/**
+	 * T2-12 (P4b, the core promise «takes nothing away that was changed since
+	 * or that something hangs on»; Thomas' word «a»: the way back of every
+	 * run). Prüft: a run of the AI makes five new posts and pages here; then
+	 * (a) one is changed here, (b) a menu item names one, (c) one gets a
+	 * comment, (d) a page is made under one, (e) one becomes the front page.
+	 * The preview of the tool names each «trash where unchanged»; the way
+	 * back leaves each published as it was, a rest with its reason and the
+	 * way, its pair residual, and what hangs on it in place: the change, the
+	 * menu item, the comment, the page under it, the front page.
+	 * Sonst: a change or a menu item of the person (a comment, a page under
+	 * it, the front page) vanishes from the public site with the trash.
+	 */
+	public function testANewPostChangedOrHeldByWhatHangsOnItStaysOutOfTheTrash(): void {
+		global $wpdb;
+		self::pair();
+		self::paired( self::staged() );
+		$names = array(
+			'geaendert'      => 'post',
+			'im-menue'       => 'page',
+			'mit-kommentar'  => 'post',
+			'mit-unterseite' => 'page',
+			'startseite'     => 'page',
+		);
+		$b = array();
+		foreach ( $names as $name => $type ) {
+			$b[ $name ] = self::on_b( self::args( $type, $name, '<!-- wp:paragraph --><p>Neu.</p><!-- /wp:paragraph -->' ) );
+		}
+		$push   = self::begun( self::planned( array_map( static fn( $n ) => 'post:' . $n, array_keys( $names ) ) )['args'] );
+		$closed = self::finish( (int) $push['run_id'], 30 );
+		self::assertSame( 'closed_done', $closed['state'], (string) json_encode( $closed ) );
+		$id = array();
+		foreach ( $names as $name => $type ) {
+			$id[ $name ] = (int) get_page_by_path( $name, OBJECT, $type )->ID;
+		}
+		// (a) changed here, (b) named by a menu item, (c) a comment, (d) a page under it, (e) the front page.
+		$wpdb->update( $wpdb->posts, array( 'post_content' => '<!-- wp:paragraph --><p>Hier.</p><!-- /wp:paragraph -->' ), array( 'ID' => $id['geaendert'] ) );
+		clean_post_cache( $id['geaendert'] );
+		$item    = wp_update_nav_menu_item(
+			wp_create_nav_menu( 'Haupt' ),
+			0,
+			array(
+				'menu-item-object-id' => $id['im-menue'],
+				'menu-item-object'    => 'page',
+				'menu-item-type'      => 'post_type',
+				'menu-item-status'    => 'publish',
+			)
+		);
+		$comment = wp_insert_comment(
+			array(
+				'comment_post_ID'  => $id['mit-kommentar'],
+				'comment_content'  => 'Schoen.',
+				'comment_approved' => 1,
+			)
+		);
+		$child   = self::on_a( self::args( 'page', 'darunter', '<!-- wp:paragraph --><p>Kind.</p><!-- /wp:paragraph -->', array( 'post_parent' => $id['mit-unterseite'] ) ) );
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_on_front', $id['startseite'] );
+		self::assertIsInt( $item );
+		self::assertIsInt( $comment );
+		$plan = self::gated( 'wp_site_revert', array( 'action' => 'plan', 'run_id' => (int) $push['run_id'] ) );
+		self::assertIsArray( $plan, is_wp_error( $plan ) ? $plan->get_error_message() : '' );
+		$will = array_column( $plan['preview']['steps'], 'will', 'live_ref' );
+		foreach ( $id as $name => $live ) {
+			self::assertSame( 'trash where unchanged', $will[ (string) $live ] ?? null, "$name: the preview of the tool names the trash: " . json_encode( $will ) );
+		}
+		$back   = self::back( (int) $push['run_id'] );
+		$result = array();
+		foreach ( $back['steps'] as $step ) {
+			if ( 'revert' === $step['op'] ) {
+				$result[ (string) ( $step['result']['live_ref'] ?? '' ) ] = $step['result'];
+			}
+		}
+		self::assertSame( 'closed_findings', $back['state'], (string) json_encode( $result ) );
+		$why    = array(
+			'geaendert'      => 'no longer hashes to the target of step',
+			'im-menue'       => 'Menu items name it (' . $item . ')',
+			'mit-kommentar'  => 'It has comments (' . $comment . ')',
+			'mit-unterseite' => 'The posts ' . $child . ' hang under it',
+			'startseite'     => 'It is the front page or the page of posts of this site',
+		);
+		$source = \AB_MCP_Sync_Anchor::active()['source_id'];
+		wp_cache_flush();
+		foreach ( $id as $name => $live ) {
+			$said = (string) ( $result[ (string) $live ]['message'] ?? '' );
+			self::assertSame( 'publish', get_post_status( $live ), "$name stays published: $said" );
+			self::assertArrayHasKey( 'rest', $result[ (string) $live ] ?? array(), "$name: a rest. $said" );
+			self::assertStringContainsString( $why[ $name ], $said, "$name: the reason." );
+			self::assertStringContainsString( 'remove it by hand where it should go', $said, "$name: the way." );
+			self::assertSame( 'residual', AB_MCP_Sync_Pairs::find_staging( $source, 'post', (string) $b[ $name ] )['state'] ?? null, "$name: its pair residual." );
+		}
+		self::assertStringContainsString( 'Hier.', get_post( $id['geaendert'] )->post_content, 'The change stays.' );
+		self::assertSame( 'publish', get_post_status( $item ), 'The menu item stays.' );
+		self::assertSame( 'approved', wp_get_comment_status( $comment ), 'The comment stays approved.' );
+		self::assertSame( array( 'publish', $id['mit-unterseite'] ), array( get_post_status( $child ), (int) get_post( $child )->post_parent ), 'The page under it stays.' );
+		self::assertSame( array( 'page', (string) $id['startseite'] ), array( get_option( 'show_on_front' ), (string) get_option( 'page_on_front' ) ), 'The front page stays.' );
 	}
 
 	/* -------------------------------------------------------------- T2-5 */

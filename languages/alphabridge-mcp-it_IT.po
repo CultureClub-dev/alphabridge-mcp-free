@@ -11390,3 +11390,30 @@ msgstr "WordPress non lo ha messo nel cestino come richiesto, e non si legge pi�
 #, php-format
 msgid "Taken back (run %d of the way back): the pair is as it was before the run, and the post or page the run made is in the trash of this site. Restore it from there in wp-admin where it should stay (WordPress brings it back as a draft)."
 msgstr "Riportata indietro (esecuzione %d della via del ritorno): la coppia è com'era prima dell'esecuzione, e l'articolo o la pagina creati dall'esecuzione sono nel cestino di questo sito. Ripristinarli da lì in wp-admin se devono restare (WordPress li riporta come bozza)."
+
+msgid "What hangs on it (comments, menu items, posts under it, the front page) could not be read whole, so it is not laid into the trash."
+msgstr "Ciò che dipende da esso (commenti, voci di menu, articoli sotto di esso, la pagina iniziale) non si è potuto leggere per intero, quindi non viene messo nel cestino."
+
+#, php-format
+msgid "It has comments (%s), which the backup of its step does not hold, so it is not laid into the trash."
+msgstr "Ha commenti (%s), che il backup del suo passaggio non contiene, quindi non viene messo nel cestino."
+
+#, php-format
+msgid "Menu items name it (%s), which the backup of its step does not hold, so it is not laid into the trash."
+msgstr "Voci di menu lo nominano (%s), che il backup del suo passaggio non contiene, quindi non viene messo nel cestino."
+
+#, php-format
+msgid "The posts %s hang under it, and their addresses would change with it in the trash, so it is not laid into the trash."
+msgstr "Gli articoli %s stanno sotto di esso, e i loro indirizzi cambierebbero con esso nel cestino, quindi non viene messo nel cestino."
+
+msgid "It is the front page or the page of posts of this site (Settings → Reading), which WordPress resets when it lays it into the trash, so it is not laid into the trash."
+msgstr "È la pagina iniziale o la pagina degli articoli di questo sito (Impostazioni → Lettura), che WordPress reimposta quando la mette nel cestino, quindi non viene messo nel cestino."
+
+msgid "A post or a page the run made goes into the trash of this site where the table says so; restore it from there in wp-admin where it should stay (WordPress brings it back as a draft). Images stay as a rest."
+msgstr "Un articolo o una pagina creati dall'esecuzione vanno nel cestino di questo sito dove la tabella lo dice; ripristinarli da lì in wp-admin se devono restare (WordPress li riporta come bozza). Le immagini restano come residuo."
+
+msgid "made by the run: into the trash of this site where it is unchanged since its step and nothing hangs on it (comments, menu items, pages under it, the front page), what it holds into the backup first; else it stays as a rest"
+msgstr "creato dall'esecuzione: nel cestino di questo sito dove è invariato dal suo passaggio e nulla dipende da esso (commenti, voci di menu, pagine sotto di esso, la pagina iniziale), ciò che contiene prima nel backup; altrimenti resta come residuo"
+
+msgid "A new post or page the run made goes into the trash of this site where the preview names it with will «trash where unchanged»: where it is still as its step left it and nothing hangs on it that its backup does not hold (comments, menu items that name it, posts under it, the front page or the page of posts), what it holds first into the backup of its step, read back, and its pair is discarded; restore it from the trash in wp-admin where it should stay (WordPress brings it back as a draft). Otherwise, and where this site keeps no trash, it stays as a rest and the answer says why. Images and every other kind stay as a rest."
+msgstr "Un nuovo articolo o una nuova pagina creati dall'esecuzione vanno nel cestino di questo sito dove l'anteprima li nomina con will «trash where unchanged»: dove sono ancora come li ha lasciati il loro passaggio e nulla dipende da essi che il loro backup non contenga (commenti, voci di menu che li nominano, articoli sotto di essi, la pagina iniziale o la pagina degli articoli), ciò che contengono prima nel backup del loro passaggio, riletto, e la loro coppia viene scartata; ripristinarli dal cestino in wp-admin se devono restare (WordPress li riporta come bozza). Altrimenti, e dove questo sito non ha un cestino, restano come residuo e la risposta dice perché. Le immagini e ogni altro tipo restano come residuo."

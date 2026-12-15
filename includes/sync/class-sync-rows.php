@@ -622,6 +622,37 @@ final class AB_MCP_Sync_Rows {
 	}
 
 	/**
+	 * What hangs on a post here beside its own rows (the way into the trash,
+	 * AB_MCP_Sync_Post_Writer::trash_out(); T2-P4): the numbers of its
+	 * comments, of the menu items that name it as a post (_menu_item_type
+	 * post_type), and of the posts under it other than attachments and
+	 * revisions; at most ten of each, in that order. Null where a table
+	 * could not be read.
+	 *
+	 * @param int $id Post.
+	 * @return array{comments:int[],items:int[],under:int[]}|null
+	 */
+	public static function hanging( $id ) {
+		global $wpdb;
+		if ( ! self::has( array( 'posts', 'postmeta', 'comments' ) ) ) {
+			return null;
+		}
+		$id  = (int) $id;
+		$out = array(
+			'comments' => self::select( $wpdb->prepare( "SELECT comment_ID AS id FROM {$wpdb->comments} WHERE comment_post_ID = %d ORDER BY comment_ID ASC LIMIT 10", $id ) ), // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table from $wpdb.
+			'items'    => self::select( $wpdb->prepare( "SELECT p.ID AS id FROM {$wpdb->posts} AS p INNER JOIN {$wpdb->postmeta} AS o ON o.post_id = p.ID AND o.meta_key = '_menu_item_object_id' INNER JOIN {$wpdb->postmeta} AS t ON t.post_id = p.ID AND t.meta_key = '_menu_item_type' WHERE p.post_type = 'nav_menu_item' AND o.meta_value = %s AND t.meta_value = 'post_type' ORDER BY p.ID ASC LIMIT 10", (string) $id ) ), // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- tables from $wpdb.
+			'under'    => self::select( $wpdb->prepare( "SELECT ID AS id FROM {$wpdb->posts} WHERE post_parent = %d AND post_type NOT IN ( 'attachment', 'revision' ) ORDER BY ID ASC LIMIT 10", $id ) ), // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table from $wpdb.
+		);
+		if ( in_array( null, $out, true ) ) {
+			return null;
+		}
+		foreach ( $out as $key => $rows ) {
+			$out[ $key ] = array_map( 'intval', array_column( $rows, 'id' ) );
+		}
+		return $out;
+	}
+
+	/**
 	 * The assignments to the terms of one taxonomy (the themes of the
 	 * templates, the menus of the menu items, the languages of Polylang)
 	 * after an object and term_taxonomy_id, in that order: object,

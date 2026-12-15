@@ -1932,41 +1932,28 @@ class AB_MCP_Sync_Post_Writer {
 
 	/**
 	 * Whether the way back lays a new object of a run into the trash of this
-	 * site instead of leaving it as a rest (decision 3C of Thomas, 13.12.2026;
+	 * site instead of leaving it as a rest (decision 3C of Thomas, 13.12.2026,
+	 * for the way back of every run: his word «a», 15.12.2026;
 	 * AB_MCP_Sync_Revert::new_will()): only a post or a page (the types of
-	 * this class, self::TYPES, never those of a subclass), only for a run
-	 * forward of one piece (of_one_piece()), and only on a site that keeps
-	 * a trash.
+	 * this class, self::TYPES, never those of a subclass), and only on a site
+	 * that keeps a trash.
 	 * Anything that does not read so answers false: a rest.
 	 *
-	 * @param array $run    The run that wrote the step, as read.
 	 * @param array $object The object of the journal of the step.
 	 * @return bool
 	 */
-	public static function trashes( array $run, array $object ) {
+	public static function trashes( array $object ) {
 		$type = isset( $object['identity']['post_type'] ) ? (string) $object['identity']['post_type'] : '';
-		return self::of_one_piece( $run ) && 'post' === ( $object['kind'] ?? '' ) && in_array( $type, self::TYPES, true ) && self::trash_calls()->has_trash();
+		return 'post' === ( $object['kind'] ?? '' ) && in_array( $type, self::TYPES, true ) && self::trash_calls()->has_trash();
 	}
 
 	/**
-	 * The one place of the condition «a run forward of one piece» of
-	 * trashes(): the mode in the selection of its plan
-	 * (AB_MCP_Sync_Single::MODE). A way back of a run of the AI leaves its
-	 * new objects as a rest here.
-	 *
-	 * @param array $run The run that wrote the step, as read.
-	 * @return bool
-	 */
-	private static function of_one_piece( array $run ) {
-		$selection = isset( $run['plan']['selection'] ) && is_array( $run['plan']['selection'] ) ? $run['plan']['selection'] : array();
-		return 'push' === ( $run['type'] ?? '' ) && array_key_exists( AB_MCP_Sync_Single::MODE, $selection );
-	}
-
-	/**
-	 * A new post or page of a run of one piece into the trash of this site
+	 * A new post or page of a run into the trash of this site
 	 * (T2-P4; AB_MCP_Sync_Engine::take_out() asks it under the lock of the
 	 * step, the post checked against the target of its step right before,
-	 * by the contract of take_out() there): what it holds (current(): its
+	 * by the contract of take_out() there): nothing where something hangs
+	 * on it that its backup does not hold (held(): the contract of linked
+	 * data there); else what it holds (current(): its
 	 * row, its meta, its terms) kept first ($keep, read back), then, right
 	 * after this site is asked again whether it keeps a trash (without one
 	 * wp_trash_post() deletes for good: nothing is laid then),
@@ -1987,6 +1974,10 @@ class AB_MCP_Sync_Post_Writer {
 		if ( ! is_array( $now ) || ! in_array( $now['row']['post_type'], self::TYPES, true ) || 'trash' === $now['row']['post_status'] ) {
 			return __( 'It does not read whole as a post or a page outside the trash, so it is not laid into the trash.', 'alphabridge-mcp' );
 		}
+		$held = self::held( (int) $live_id );
+		if ( null !== $held ) {
+			return $held;
+		}
 		$kept = $keep( $now );
 		if ( is_wp_error( $kept ) ) {
 			return $kept->get_error_message();
@@ -2003,6 +1994,48 @@ class AB_MCP_Sync_Post_Writer {
 		return $read === $now
 			? __( 'WordPress did not lay it into the trash (another plugin may refuse it), and it is as it was.', 'alphabridge-mcp' )
 			: new WP_Error( 'ab_mcp_sync_trash_unclear', __( 'WordPress did not lay it into the trash as asked, and it no longer reads as it was. Check it in wp-admin.', 'alphabridge-mcp' ) );
+	}
+
+	/**
+	 * What holds a new post or page out of the trash (trash_out(); T2-P4,
+	 * the contract of linked data at AB_MCP_Sync_Engine::take_out(); the
+	 * steering 15.12.2026): data that hangs on it and that its backup does
+	 * not hold, or that the trash would change with it. Comments on it
+	 * (wp_trash_post() lays them into the trash with it), menu items that
+	 * name it (they would point into the trash), posts under it other than
+	 * attachments and revisions (the trash changes its slug, and with it
+	 * their addresses), and the front page or the page of posts of this site
+	 * (_reset_front_page_settings_for_post() resets them at wp_trash_post).
+	 * Why, as one sentence; null where nothing holds it. What does not read
+	 * holds it as well.
+	 *
+	 * @param int $live_id The post here.
+	 * @return string|null
+	 */
+	private static function held( $live_id ) {
+		$on    = AB_MCP_Sync_Rows::hanging( $live_id );
+		$front = array( AB_MCP_Sync_Rows::option( 'page_on_front' ), AB_MCP_Sync_Rows::option( 'page_for_posts' ) );
+		if ( null === $on || in_array( null, $front, true ) ) {
+			return __( 'What hangs on it (comments, menu items, posts under it, the front page) could not be read whole, so it is not laid into the trash.', 'alphabridge-mcp' );
+		}
+		if ( array() !== $on['comments'] ) {
+			/* translators: %s: the numbers of the comments, separated by commas. */
+			return sprintf( __( 'It has comments (%s), which the backup of its step does not hold, so it is not laid into the trash.', 'alphabridge-mcp' ), implode( ', ', $on['comments'] ) );
+		}
+		if ( array() !== $on['items'] ) {
+			/* translators: %s: the numbers of the menu items, separated by commas. */
+			return sprintf( __( 'Menu items name it (%s), which the backup of its step does not hold, so it is not laid into the trash.', 'alphabridge-mcp' ), implode( ', ', $on['items'] ) );
+		}
+		if ( array() !== $on['under'] ) {
+			/* translators: %s: the numbers of the posts, separated by commas. */
+			return sprintf( __( 'The posts %s hang under it, and their addresses would change with it in the trash, so it is not laid into the trash.', 'alphabridge-mcp' ), implode( ', ', $on['under'] ) );
+		}
+		foreach ( $front as $row ) {
+			if ( is_array( $row ) && (string) (int) $live_id === trim( (string) $row['value'] ) ) {
+				return __( 'It is the front page or the page of posts of this site (Settings → Reading), which WordPress resets when it lays it into the trash, so it is not laid into the trash.', 'alphabridge-mcp' );
+			}
+		}
+		return null;
 	}
 
 	/* ---------------------------------------------------------- reading */

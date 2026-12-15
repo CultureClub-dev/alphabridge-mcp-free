@@ -3871,7 +3871,7 @@ final class AB_MCP_Sync_Engine {
 	 * object out (take_out(), the seam of Z8b limit 15): then it is gone,
 	 * what it held is in the backup of this step, and its pair is discarded,
 	 * as before the run. With will «trash where unchanged» (trash in the
-	 * entry; a post or a page of a run of one piece, T2-P4) the writer of
+	 * entry; a new post or page, T2-P4) the writer of
 	 * posts lays it into the trash of this site on the same way (out_of(),
 	 * trash_out()): its row stays there, restorable, and its pair is
 	 * discarded as well. A writer without the method leaves the rest as
@@ -4014,7 +4014,7 @@ final class AB_MCP_Sync_Engine {
 	/**
 	 * How the way back takes a new object out where its preview named it so
 	 * (revert_new()): with trash in its entry (will «trash where unchanged»,
-	 * a post or a page of a run of one piece, T2-P4) by trash_out() of its
+	 * a new post or page, T2-P4) by trash_out() of its
 	 * writer, into the trash of this site; with out (Z8b limit 15) by
 	 * take_out(); both on the one way under the lock of the step
 	 * (take_out()). Null where the entry names neither or its writer does
@@ -4036,7 +4036,7 @@ final class AB_MCP_Sync_Engine {
 	/**
 	 * The seam «take a new object out» (Z8b limit 15; the steering 14.12.
 	 * 08:36: it lies in this plugin, the writers of Pro plug in their kind;
-	 * a post or a page of a run of one piece goes into the trash on the same
+	 * a new post or page goes into the trash on the same
 	 * way, by trash_out() of the writer of posts, T2-P4, never by take_out(),
 	 * so no subclass inherits a method that takes out). Under the lock of
 	 * the step, as the branch update of revert_boundary() takes it, the
@@ -4082,7 +4082,10 @@ final class AB_MCP_Sync_Engine {
 	 * backup does not hold (comments on a post, the items of a menu that
 	 * name it, made since the run) leaves it as a rest and says why: it
 	 * answers a string, nothing taken out, as out_refused() does for a post
-	 * beside it (Prüfstelle 2 at the end of the Free bundle, 2; for T2-P4).
+	 * beside it (Prüfstelle 2 at the end of the Free bundle, 2). trash_out()
+	 * of the writer of posts does so (T2-P4): comments, menu items that name
+	 * it, posts under it, the front page or the page of posts hold a post in
+	 * place (AB_MCP_Sync_Post_Writer::held()).
 	 *
 	 * The same writer takes out what a step remove of a run takes out (Z8b
 	 * limit 10, a font removed on staging; boundary_out()): $journal is the

@@ -11390,3 +11390,30 @@ msgstr "WordPress hat es nicht wie verlangt in den Papierkorb gelegt, und es lie
 #, php-format
 msgid "Taken back (run %d of the way back): the pair is as it was before the run, and the post or page the run made is in the trash of this site. Restore it from there in wp-admin where it should stay (WordPress brings it back as a draft)."
 msgstr "Zurückgenommen (Lauf %d des Rückwegs): Das Paar ist so, wie es vor dem Lauf war, und der Beitrag oder die Seite, die der Lauf angelegt hat, liegt im Papierkorb dieser Website. Von dort in wp-admin wiederherstellen, wo es bleiben soll (WordPress holt es als Entwurf zurück)."
+
+msgid "What hangs on it (comments, menu items, posts under it, the front page) could not be read whole, so it is not laid into the trash."
+msgstr "Was an ihm hängt (Kommentare, Menüeinträge, Beiträge darunter, die Startseite), konnte nicht ganz gelesen werden, darum wird es nicht in den Papierkorb gelegt."
+
+#, php-format
+msgid "It has comments (%s), which the backup of its step does not hold, so it is not laid into the trash."
+msgstr "Es hat Kommentare (%s), die die Sicherung seines Schritts nicht enthält, darum wird es nicht in den Papierkorb gelegt."
+
+#, php-format
+msgid "Menu items name it (%s), which the backup of its step does not hold, so it is not laid into the trash."
+msgstr "Menüeinträge nennen es (%s), die die Sicherung seines Schritts nicht enthält, darum wird es nicht in den Papierkorb gelegt."
+
+#, php-format
+msgid "The posts %s hang under it, and their addresses would change with it in the trash, so it is not laid into the trash."
+msgstr "Die Beiträge %s hängen darunter, und ihre Adressen würden sich mit ihm im Papierkorb ändern, darum wird es nicht in den Papierkorb gelegt."
+
+msgid "It is the front page or the page of posts of this site (Settings → Reading), which WordPress resets when it lays it into the trash, so it is not laid into the trash."
+msgstr "Es ist die Startseite oder die Beitragsseite dieser Website (Einstellungen → Lesen), die WordPress zurücksetzt, wenn es sie in den Papierkorb legt, darum wird es nicht in den Papierkorb gelegt."
+
+msgid "A post or a page the run made goes into the trash of this site where the table says so; restore it from there in wp-admin where it should stay (WordPress brings it back as a draft). Images stay as a rest."
+msgstr "Ein Beitrag oder eine Seite, die der Lauf angelegt hat, geht in den Papierkorb dieser Website, wo die Tabelle es sagt; von dort in wp-admin wiederherstellen, wo es bleiben soll (WordPress holt es als Entwurf zurück). Bilder bleiben als Rest."
+
+msgid "made by the run: into the trash of this site where it is unchanged since its step and nothing hangs on it (comments, menu items, pages under it, the front page), what it holds into the backup first; else it stays as a rest"
+msgstr "vom Lauf angelegt: in den Papierkorb dieser Website, wo es seit seinem Schritt unverändert ist und nichts an ihm hängt (Kommentare, Menüeinträge, Seiten darunter, die Startseite), was es enthält, zuerst in die Sicherung; sonst bleibt es als Rest"
+
+msgid "A new post or page the run made goes into the trash of this site where the preview names it with will «trash where unchanged»: where it is still as its step left it and nothing hangs on it that its backup does not hold (comments, menu items that name it, posts under it, the front page or the page of posts), what it holds first into the backup of its step, read back, and its pair is discarded; restore it from the trash in wp-admin where it should stay (WordPress brings it back as a draft). Otherwise, and where this site keeps no trash, it stays as a rest and the answer says why. Images and every other kind stay as a rest."
+msgstr "Ein neuer Beitrag oder eine neue Seite, die der Lauf angelegt hat, geht in den Papierkorb dieser Website, wo die Vorschau es mit will «trash where unchanged» nennt: wo es noch so ist, wie sein Schritt es hinterliess, und nichts an ihm hängt, das seine Sicherung nicht enthält (Kommentare, Menüeinträge, die es nennen, Beiträge darunter, die Startseite oder die Beitragsseite), was es enthält, zuerst in die Sicherung seines Schritts, zurückgelesen, und sein Paar wird verworfen; es in wp-admin aus dem Papierkorb wiederherstellen, wo es bleiben soll (WordPress holt es als Entwurf zurück). Sonst, und wo diese Website keinen Papierkorb führt, bleibt es als Rest, und die Antwort nennt den Grund. Bilder und alle anderen Arten bleiben als Rest."

@@ -103,9 +103,10 @@ final class AB_MCP_Sync_Revert {
 	const OUT = 'out where unchanged';
 
 	/**
-	 * The will of a new post or page of a run of one piece its writer lays
-	 * into the trash of this site where it is still as its step left it
-	 * (new_will(), AB_MCP_Sync_Post_Writer::trashes(); T2-P4, decision 3C).
+	 * The will of a new post or page of a run its writer lays into the
+	 * trash of this site where it is still as its step left it and nothing
+	 * hangs on it (new_will(), AB_MCP_Sync_Post_Writer::trashes(); T2-P4,
+	 * decision 3C, for every run: Thomas' word «a», 15.12.2026).
 	 */
 	const TRASH = 'trash where unchanged';
 
@@ -137,6 +138,7 @@ final class AB_MCP_Sync_Revert {
 	private static function limits() {
 		return array(
 			__( 'A new object the run made stays as a rest, its pair residual (remove it by hand in wp-admin where it should go), unless the preview names it with will «out where unchanged»: then the way back takes it out where it is still as its step left it, its rows and meta first into the backup of its step, read back, and discards its pair, as before the run; otherwise it stays as a rest and the answer says why.', 'alphabridge-mcp' ),
+			__( 'A new post or page the run made goes into the trash of this site where the preview names it with will «trash where unchanged»: where it is still as its step left it and nothing hangs on it that its backup does not hold (comments, menu items that name it, posts under it, the front page or the page of posts), what it holds first into the backup of its step, read back, and its pair is discarded; restore it from the trash in wp-admin where it should stay (WordPress brings it back as a draft). Otherwise, and where this site keeps no trash, it stays as a rest and the answer says why. Images and every other kind stay as a rest.', 'alphabridge-mcp' ),
 			__( 'An object the run took out (a font family or font face removed on staging, chosen by its number) is laid in again only where the preview names it with will «back in where gone»: its writer lays it in from the backup of its step where its place is still empty, and it counts as back where it then reads as before the run; otherwise it stays out, its rows in that backup, and the answer says why.', 'alphabridge-mcp' ),
 			__( 'A part changed on this site since the run wrote it is left as it is and named with its value before; its pair is unclear until a person confirms a new alignment (wp_site_pairs).', 'alphabridge-mcp' ),
 			__( 'An object that deviated within its step (a hook of this site changed a part, a call was refused, a part read back other than written) is never put back by itself: every part of it is left as it is and named with its value before; check it by hand in wp-admin. The same for a part the step never read back (an interrupted step).', 'alphabridge-mcp' ),
@@ -992,7 +994,7 @@ final class AB_MCP_Sync_Revert {
 		// by itself (the decision of 07.11.2026); the preview says so and
 		// claims nothing of what it holds now: the way back names each part
 		// unchanged (as the backup) or left (Codex rounds 8, 10, 11).
-		$will = self::will_of( $step, $object, $foreign, $run );
+		$will = self::will_of( $step, $object, $foreign );
 		$live = array();
 		if ( AB_MCP_Sync_Engine::is_ref( $live_id ) ) {
 			$live[ self::live_key( $object, $live_id ) ] = self::row_now( $object, $live_id );
@@ -1031,12 +1033,11 @@ final class AB_MCP_Sync_Revert {
 	 * @param array $step    The write step.
 	 * @param array $object  The object of its journal.
 	 * @param bool  $foreign Whether a part of it was changed by another hand within the step.
-	 * @param array $run     The run that wrote the step (new_will()).
 	 * @return string
 	 */
-	private static function will_of( array $step, array $object, $foreign, array $run ) {
+	private static function will_of( array $step, array $object, $foreign ) {
 		if ( 'create' === $object['op'] ) {
-			return self::new_will( $step, $object, $run );
+			return self::new_will( $step, $object );
 		}
 		if ( 'remove' === $object['op'] ) {
 			// Also a step that did not end (unclear, or begun where its request
@@ -1054,21 +1055,19 @@ final class AB_MCP_Sync_Revert {
 	 * where unchanged where the step is done (it did not deviate) and the
 	 * writer of its kind takes a new object out (take_out(), the seam of Z8b
 	 * limit 15; AB_MCP_Sync_Engine::revert_new() checks under the lock that
-	 * it is still as the step left it); trash where unchanged where the step
-	 * is done, its writer lays it into the trash (trash_out()) and the rule
-	 * of the writer of posts says so (AB_MCP_Sync_Post_Writer::trashes(): a
-	 * post or a page of a run of one piece on a site that keeps a trash;
-	 * T2-P4); a rest otherwise
-	 * (decision 23).
+	 * it is still as the step left it); else trash where unchanged where the
+	 * step is done, its writer lays it into the trash (trash_out()) and the
+	 * rule of the writer of posts says so (AB_MCP_Sync_Post_Writer::trashes():
+	 * a post or a page on a site that keeps a trash; T2-P4, for every run:
+	 * Thomas' word «a», 15.12.2026); a rest otherwise (decision 23).
 	 *
 	 * @param array $step   The write step.
 	 * @param array $object The object of its journal.
-	 * @param array $run    The run that wrote the step.
 	 * @return string
 	 */
-	private static function new_will( array $step, array $object, array $run ) {
+	private static function new_will( array $step, array $object ) {
 		$writer = AB_MCP_Sync_Engine::writer_of( array( 'object' => $object ) );
-		if ( 'done' === $step['state'] && AB_MCP_Sync_Engine::seam( $writer, 'trash_out' ) && AB_MCP_Sync_Post_Writer::trashes( $run, $object ) ) {
+		if ( 'done' === $step['state'] && ! AB_MCP_Sync_Engine::seam( $writer, 'take_out' ) && AB_MCP_Sync_Engine::seam( $writer, 'trash_out' ) && AB_MCP_Sync_Post_Writer::trashes( $object ) ) {
 			return self::TRASH;
 		}
 		return 'done' === $step['state'] && AB_MCP_Sync_Engine::seam( $writer, 'take_out' ) ? self::OUT : 'rest';
