@@ -998,6 +998,10 @@ stehen wortgleich in `includes/sync/GRENZEN-CODE.md` von Pro; die übrigen bleib
   die Absage `ab_mcp_sync_push_chosen_changed` statt `ab_mcp_confirm_mismatch` die Einheit mit Eintrag und den Weg von
   Hand (in wp-admin aktualisieren, oder ohne sie planen). Verglichen wird mit den Hashes, die die Vorschau zehn Minuten
   als Transient hält (`keep_shown()`, `chosen_changed()`); fehlt er, bleibt die allgemeine Absage.
+  Seit 15.12. (free-sw-eingang): Die Wahl gibt es nur, wo ein Eingang der Planung des Codes angemeldet ist
+  (`AB_MCP_Sync_Push::chooses_code()`, Weiche allein in `unit_way()`). Ohne ihn (Free allein, Pro 4.18) gilt (a) wie vor
+  der Grenze 13: `code:live_changed` mit dem Weg von Hand, dazu ein Satz, dass AlphaBridge Pro hier eine Wahl anbietet
+  (`CHOICE_IN_PRO`); sonst führte die Wahl in die Sperre von `verdict()`, deren Weg wieder dorthin zeigt.
 
 ### G-5-22 Reichweite der Wächter
 

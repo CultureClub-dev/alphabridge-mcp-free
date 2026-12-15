@@ -12,7 +12,8 @@
  *   folder .git live and a link on staging as code:live_extra and
  *   code:link (F22); the sites live in other folders (F41);
  * - with pairs: a plugin that writes into its folder on both sites and a
- *   new version on staging as code:live_changed without a choice, with the
+ *   new version on staging as code:live_changed without a choice where no
+ *   entrance of the code is here (else a choice, limit 13), with the
  *   way «update by hand» and the path of its log (F22, F46); a path the new
  *   version no longer has as a path only on this site, with the sentence of
  *   the backup (F47); the activation changed here and the files on staging,
@@ -502,11 +503,16 @@ final class SyncManifestTest extends TestCase {
 
 		$env = self::report();
 		$e   = $env['plugin:ab-it-schreiber'];
-		// Turned by Z8b limit 13: with its pair and base, the choice of a
-		// person (staging_wins in a run of the code, bound to its files here).
-		self::assertSame( array( 'conflict', 'choose', array() ), self::said( $e ), 'F46: changed on both sides: the choice «staging wins» (limit 13).' );
+		// Z8b limit 13: with its pair and base, a choice of a person only
+		// where the entrance of the planning of the code is here (Pro;
+		// SyncCodeWithoutEntranceTest). Without it, as here (Free alone):
+		// locked as before, with the way by hand and the sentence on what
+		// AlphaBridge Pro does here.
+		self::assertSame( array( 'conflict', 'locked', array( 'code:live_changed', 'env:plugin' ) ), self::said( $e ), 'F46 without the entrance of the code: no choice.' );
 		self::assertSame( 'conflict', $e['parts']['files'] );
-		self::assertSame( array( 'staging_wins', 'keep_live', 'leave_open' ), $e['choices'] ?? null );
+		self::assertArrayNotHasKey( 'choices', $e );
+		self::assertStringContainsString( 'update it by hand in wp-admin', $e['locks'][0]['reason'], 'F46: the way by hand.' );
+		self::assertStringEndsWith( AB_MCP_Sync_Decision::CHOICE_IN_PRO, $e['locks'][0]['reason'], 'And the sentence on AlphaBridge Pro.' );
 		self::assertContains( 'log/zugriffe.log', $e['paths']['differs'], 'The path of its log.' );
 		self::assertSame( (int) $schreiber['id'], $e['pair']['id'] );
 

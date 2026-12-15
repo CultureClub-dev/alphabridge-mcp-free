@@ -678,6 +678,8 @@ final class SyncCodeWithoutEntranceTest extends TestCase {
 	public function testAPluginInConflictChosenWithStagingWinsIsPlannedWithTheHashOfItsFilesHere(): void {
 		$dir   = AB_MCP_IT_Code::path( 'a', 'plugin', 'ab-it-inaktiv' );
 		$entry = null;
+		// The report offers the choice only with the entrance of the code.
+		AB_MCP_Sync_Push::admit_code( SyncCodeTrialPlan::class );
 		$args  = self::changed(
 			static function () use ( $dir ): void {
 				file_put_contents( $dir . '/log.txt', "1\n" );
@@ -688,7 +690,6 @@ final class SyncCodeWithoutEntranceTest extends TestCase {
 		$n     = (int) $entry['n'];
 		$args += array( 'choices' => array( array( 'entry' => $n, 'choice' => 'staging_wins' ) ) );
 		SyncCodeTrialPlan::$chosen = null;
-		AB_MCP_Sync_Push::admit_code( SyncCodeTrialPlan::class );
 		$plan = AB_MCP_Sync_Push::plan( $args );
 		self::assertIsArray( $plan, is_wp_error( $plan ) ? $plan->get_error_message() : '' );
 		$here = \AB_MCP_Sync_File_Manifest::unit( dirname( $dir ), 'ab-it-inaktiv', 'live', INF, true, 'plugin' )['hash'];
@@ -720,6 +721,8 @@ final class SyncCodeWithoutEntranceTest extends TestCase {
 	public function testAChoiceOfStagingWinsBeginsOnlyWithTheHashOfItsFilesTheTokenConfirmed(): void {
 		$dir   = AB_MCP_IT_Code::path( 'a', 'plugin', 'ab-it-inaktiv' );
 		$entry = null;
+		// The report offers the choice only with the entrance of the code.
+		AB_MCP_Sync_Push::admit_code( SyncCodeTrialPlan::class );
 		$args  = self::changed(
 			static function () use ( $dir ): void {
 				file_put_contents( $dir . '/log.txt', "1\n" );
@@ -732,7 +735,6 @@ final class SyncCodeWithoutEntranceTest extends TestCase {
 			self::assertIsString( $state, is_wp_error( $state ) ? $state->get_error_message() : '' );
 			self::assertTrue( AB_MCP_Confirm_Token::check( 'wp_site_push', $args, $state, AB_MCP_Confirm_Token::issue( 'wp_site_push', $args, $state, time() ), time() ) );
 		};
-		AB_MCP_Sync_Push::admit_code( SyncCodeTrialPlan::class );
 		$bound = new \ReflectionProperty( AB_MCP_Sync_Push::class, 'bound' );
 		$confirm();
 		file_put_contents( $dir . '/log.txt', "2\n", FILE_APPEND );
@@ -764,6 +766,8 @@ final class SyncCodeWithoutEntranceTest extends TestCase {
 	public function testATokenOfAPluginThatWroteIntoItsFolderSinceThePreviewIsRefusedWithThePluginByName(): void {
 		$dir   = AB_MCP_IT_Code::path( 'a', 'plugin', 'ab-it-inaktiv' );
 		$entry = null;
+		// The report offers the choice only with the entrance of the code.
+		AB_MCP_Sync_Push::admit_code( SyncCodeTrialPlan::class );
 		$args  = self::changed(
 			static function () use ( $dir ): void {
 				file_put_contents( $dir . '/log.txt', "1\n" );
@@ -772,7 +776,6 @@ final class SyncCodeWithoutEntranceTest extends TestCase {
 		);
 		$n     = (int) $entry['n'];
 		$args += array( 'choices' => array( array( 'entry' => $n, 'choice' => 'staging_wins' ) ) );
-		AB_MCP_Sync_Push::admit_code( SyncCodeTrialPlan::class );
 		$preview = self::gated( 'wp_site_push', $args );
 		self::assertIsArray( $preview, is_wp_error( $preview ) ? $preview->get_error_code() . ': ' . $preview->get_error_message() : '' );
 		file_put_contents( $dir . '/log.txt', "2\n", FILE_APPEND );
@@ -800,6 +803,8 @@ final class SyncCodeWithoutEntranceTest extends TestCase {
 	public function testAPluginChosenWithStagingWinsWhoseFilesHereAreNotReadWholeIsLockedByThePlan(): void {
 		$dir   = AB_MCP_IT_Code::path( 'a', 'plugin', 'ab-it-inaktiv' );
 		$entry = null;
+		// The report offers the choice only with the entrance of the code.
+		AB_MCP_Sync_Push::admit_code( SyncCodeTrialPlan::class );
 		$args  = self::changed(
 			static function () use ( $dir ): void {
 				file_put_contents( $dir . '/log.txt', "1\n" );
@@ -809,7 +814,6 @@ final class SyncCodeWithoutEntranceTest extends TestCase {
 		$n     = (int) $entry['n'];
 		$args += array( 'choices' => array( array( 'entry' => $n, 'choice' => 'staging_wins' ) ) );
 		SyncCodeTrialPlan::$chosen = null;
-		AB_MCP_Sync_Push::admit_code( SyncCodeTrialPlan::class );
 		self::assertTrue( mkdir( $dir . '/.git' ) );
 		try {
 			$plan = AB_MCP_Sync_Push::plan( $args );

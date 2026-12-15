@@ -1883,8 +1883,9 @@ final class SyncUnitPairsTest extends TestCase {
 		$wpdb->delete( AB_MCP_Sync_Schema::table( 'pairs' ), array( 'id' => (int) $other['id'] ) ); // phpcs:ignore WordPress.DB
 		// This site changes the unit after the proposal (an update here): the
 		// token still holds the values the proposal read whole; the report then
-		// shows the change here (Z3), and since Z8b limit 13 asks for a choice
-		// instead of locking the takeover.
+		// shows the change here (Z3); since Z8b limit 13 it asks for a choice
+		// where the entrance of the code is here, and without it (Free alone,
+		// as here) locks the takeover as before.
 		AB_MCP_IT_Code::put( 'a', 'plugin', 'ab-it-inaktiv', '1.1.0' );
 		AB_MCP_IT_Code::put( 'a', 'plugin', 'ab-it-inaktiv', '1.0.0' );
 		file_put_contents( AB_MCP_IT_Code::path( 'a', 'plugin', 'ab-it-inaktiv' ) . '/neu.php', '<?php // here' );
@@ -1895,8 +1896,8 @@ final class SyncUnitPairsTest extends TestCase {
 		self::assertNotSame( $base_live, $pair['base_live'] );
 		$env = self::report();
 		self::assertSame( 'conflict', $env['plugin:ab-it-inaktiv']['parts']['files'], 'Changed here since the base, and on staging.' );
-		self::assertSame( 'choose', $env['plugin:ab-it-inaktiv']['action'], 'A choice of a person (limit 13), no code:live_changed.' );
-		self::assertArrayNotHasKey( 'locks', $env['plugin:ab-it-inaktiv'] );
+		self::assertSame( array( 'locked', 'code:live_changed' ), array( $env['plugin:ab-it-inaktiv']['action'], $env['plugin:ab-it-inaktiv']['locks'][0]['key'] ?? null ), 'Without the entrance of the code no choice (limit 13): code:live_changed with its way by hand.' );
+		self::assertArrayNotHasKey( 'choices', $env['plugin:ab-it-inaktiv'] );
 	}
 
 	/* -------------------------------- a new alignment through the proposal */

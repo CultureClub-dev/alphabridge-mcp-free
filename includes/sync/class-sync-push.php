@@ -1534,6 +1534,21 @@ final class AB_MCP_Sync_Push {
 	}
 
 	/**
+	 * Whether a choice of staging_wins for a plugin or theme in conflict has
+	 * its way on this installation (Z8b limit 13): only where the entrance of
+	 * the planning of the code is here (admit_code()), whose run takes the
+	 * choice bound to the hash of its files here (chosen_code()). Without it
+	 * verdict() locks such a choice with code_said(), whose way leads into
+	 * the same lock again, so the report offers no choice and locks the unit
+	 * as before, with its way by hand (AB_MCP_Sync_Decision::unit_way()).
+	 *
+	 * @return bool
+	 */
+	public static function chooses_code() {
+		return null !== self::$code;
+	}
+
+	/**
 	 * What the method $method of the entrance of the planning of the code
 	 * gives (D5 of the seam): its answer to $args where the entrance is here,
 	 * else $none, what the core holds without it; a Closure there is called
