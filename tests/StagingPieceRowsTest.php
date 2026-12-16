@@ -316,6 +316,19 @@ final class StagingPieceRowsTest extends TestCase {
 		self::assertStringContainsString( 'lost.jpg', $row );
 		self::assertMatchesRegularExpression( '/image file .*lost\.jpg.* did not come along/', $row );
 		self::assertStringContainsString( 'stays as it is on the live site', $row );
+
+		// Behebung K4: only a size of the image here written over says so; its image file, the file.
+		$GLOBALS['ab_test_meta'][30]['_wp_attached_file'] = array( '2026/10/Logo.jpg' );
+		$image = array( 'seq' => 2, 'n' => 5, 'kind' => 'attachment', 'subtype' => 'image/jpeg', 'staging_ref' => '7', 'live_ref' => '30', 'op' => 'update' );
+		foreach ( array( 'a size' => array( '2026/10/logo-300x225.jpg' ), 'the file' => array( '2026/10/logo.jpg', '2026/10/logo-300x225.jpg' ) ) as $case => $replaces ) {
+			$plan['objects'][1] = $image + array( 'replaces' => $replaces );
+			$shown              = AB_MCP_Transfer::plan_shown( $plan, 4 );
+			$row                = self::row( AB_MCP_Transfer_View::html( self::view( self::entrance( array( self::piece( 4, array( 'form' => $plan['form'], 'plan' => $shown ) ) ) ) ) ), 4 );
+			self::assertSame( 'the file' === $case, $shown['replaces'], $case );
+			self::assertSame( 'a size' === $case, $shown['sizes'], $case );
+			self::assertSame( 'the file' === $case, str_contains( $row, 'Its image file on the live site is replaced' ), $case . ': ' . $row );
+			self::assertSame( 'a size' === $case, str_contains( $row, 'the image file itself stays' ), $case . ': ' . $row );
+		}
 	}
 
 	/* ---------------------------------------------------------------- B-3 */
@@ -397,6 +410,8 @@ final class StagingPieceRowsTest extends TestCase {
 		}
 		self::assertArrayHasKey( 'See it on the live site', $links, implode( ', ', array_keys( $links ) ) );
 		self::assertStringEndsWith( 'run=7#' . AB_MCP_Transfer::ANCHOR, $links['Way back'] ?? '', 'The way back of its run, while its backups are kept.' );
+		self::assertStringContainsString( 'one pair at a time', $row, 'What its button takes back (Behebung K4).' );
+		self::assertStringContainsString( 'made new stay on the live site as a rest', $row, 'And what stays.' );
 
 		list( $run, $steps ) = self::taken( 'closed_findings' );
 		$piece               = self::piece( 4, array( 'title' => 'About us', 'result' => AB_MCP_Transfer::result_of( $run, $steps, array(), true ) ) );
@@ -689,6 +704,8 @@ final class StagingPieceRowsTest extends TestCase {
 		$row  = self::row( $html, 60 );
 		self::assertStringNotContainsString( 'Fetch the state from staging above first', $row );
 		self::assertStringContainsString( 'first page', $row );
+		self::assertStringContainsString( 'each fetch brings the contents of the next 50', $row, 'Behebung K4.' );
+		self::assertStringNotContainsString( 'content of this page', $row, 'No promise for a later page (Behebung K4).' );
 		self::assertStringNotContainsString( 'not on this site yet: use Fetch', self::text( $html ) );
 		self::assertStringContainsString( 'Take over the pages on the first page, then fetch again', self::text( $html ) );
 		$links = array();
@@ -711,13 +728,17 @@ final class StagingPieceRowsTest extends TestCase {
 		list( $run, $steps ) = self::taken( 'closed_findings' );
 		$steps[1]['state']   = 'failed';
 		$steps[1]['result']  = null;
-		foreach ( array( 'pair not noted' => array(), 'a rest' => array( 'rest' => array( 'kind' => 'post', 'live_ref' => '40' ) ) ) as $case => $more ) {
+		foreach ( array( 'pair not noted' => array(), 'a rest' => array( 'rest' => array( 'kind' => 'post', 'live_ref' => '40' ) ), 'a filter' => array() ) as $case => $more ) {
 			$steps[2]['state']  = 'unclear';
+			$steps[2]['parts']  = 'a filter' === $case ? array( 'object' => array( 'deviated' => array( 'part' => 'row', 'why' => 'A filter of this site changed it.' ) ) ) : null;
 			$steps[2]['result'] = array(
 				'message'  => 'The object was written as its target, but its pair could not be made.',
 				'live_ref' => '40',
 			) + $more;
 			$row = self::row( AB_MCP_Transfer_View::html( self::view( self::entrance( array( self::piece( 4, array( 'result' => AB_MCP_Transfer::result_of( $run, $steps, array(), true ) ) ) ) ) ) ), 4 );
+			// Behebung K4: over a pair a deviation differs from the plan; the pair is not what failed.
+			self::assertSame( 'a filter' === $case, str_contains( $row, 'differs from what was planned' ), $case . ': ' . $row );
+			self::assertSame( 'pair not noted' === $case, str_contains( $row, 'could not be noted' ), $case . ': ' . $row );
 			self::assertStringNotContainsString( 'wrote nothing', $row, $case );
 			self::assertStringNotContainsString( 'Taken back', $row, $case );
 			self::assertStringContainsString( 'about', $row, $case . ': the piece by name.' );
@@ -816,5 +837,96 @@ final class StagingPieceRowsTest extends TestCase {
 		self::assertDoesNotMatchRegularExpression( self::NOT_FOR_A_PERSON, $row );
 		$lines['media'] = array( "7\0" . '2026/10/team.jpg' => array( 'sha256' => str_repeat( 'a', 64 ), 'size' => 10 ) );
 		self::assertSame( str_repeat( 'f', 64 ), AB_MCP_Transfer::without_files( array( $image ), $lines )[0]['form'], 'Its file in the packages: the button stays.' );
+	}
+
+	/* ------------------------------------------------ Behebung K1 to K4 */
+
+	/** The values of the buttons of the fetching in $html. */
+	private static function pickup_buttons( string $html ): array {
+		return array_map( static fn( $b ) => $b->getAttribute( 'value' ), iterator_to_array( self::xpath( $html )->query( '//button[@name="pickup"]' ) ) );
+	}
+
+	/**
+	 * Behebung K1. Prüft: a refusal of the fetching whose code asks for a
+	 * new beginning (a package of the inventory expired or removed, the
+	 * report expired or unknown) stands with exactly «Fetch the state from
+	 * staging», its sentence for a person with the way; a refusal that may
+	 * pass on a second try keeps exactly «Continue fetching».
+	 * Sonst: «Continue fetching» asks the report again with the same
+	 * packages that are gone, a loop without a way.
+	 */
+	public function testARefusalThatAsksForANewBeginningHasOnlyTheButtonToBeginAnew(): void {
+		$plain = new \ReflectionMethod( \AB_MCP_Sync_Pickup::class, 'plain' );
+		$goes  = array(
+			'stage'    => 'report',
+			'packages' => 3,
+			'notes'    => array(),
+		);
+		foreach ( array( 'ab_mcp_sync_import_unknown', 'ab_mcp_sync_report_expired', 'ab_mcp_sync_report_unknown' ) as $code ) {
+			$said         = $plain->invoke( null, new \WP_Error( $code, 'Call wp_site_export on the staging site (entry 4).' ), 'report' );
+			list( $html ) = self::pickup( array( 'code' => $said->get_error_code(), 'way' => $said->get_error_message() ) + $goes );
+			self::assertSame( array( 'begin' ), self::pickup_buttons( $html ), $code . ': only the new beginning.' );
+			self::assertMatchesRegularExpression( self::WAY, self::text( $html ), $code );
+			self::assertDoesNotMatchRegularExpression( self::NOT_FOR_A_PERSON, self::text( $html ), $code );
+		}
+		$said         = $plain->invoke( null, new \WP_Error( 'ab_mcp_sync_report_parts', 'A part of the report did not read.' ), 'report' );
+		list( $html ) = self::pickup( array( 'code' => $said->get_error_code(), 'way' => $said->get_error_message() ) + $goes );
+		self::assertSame( array( 'go_on' ), self::pickup_buttons( $html ), 'One more try may pass: only «Continue fetching».' );
+	}
+
+	/**
+	 * Behebung K2. Prüft: a way back refused before it begins because
+	 * another run is open speaks to a person with the way to the row of the
+	 * open run, no tool and no run number, its code kept; a report that only
+	 * expired says so and does not say it changed.
+	 * Sonst: «run 3, push, state open … wp_site_push action=status» on the
+	 * page, and «changed since» for a state that only aged.
+	 */
+	public function testARefusalOfTheWayBackAndAnExpiredReportSpeakToAPerson(): void {
+		$open   = new \WP_Error( 'ab_mcp_sync_run_open', 'This site has a run that is not closed (run 3, push, state open), and at most one run per site is open at a time, so no way back for the closed run 7 begins. Ask for its status (wp_site_push action=status).', array( 'run_id' => 3 ) );
+		$person = AB_MCP_Transfer::refusal_of_back( $open );
+		self::assertSame( array( 'ab_mcp_sync_run_open', array( 'run_id' => 3 ) ), array( $person->get_error_code(), $person->get_error_data() ) );
+		self::assertDoesNotMatchRegularExpression( self::NOT_FOR_A_PERSON, $person->get_error_message() );
+		self::assertMatchesRegularExpression( self::WAY, $person->get_error_message() );
+		self::assertStringContainsString( 'not taken back', $person->get_error_message() );
+		self::assertStringContainsString( 'in its row', $person->get_error_message() );
+		$other = new \WP_Error( 'ab_mcp_sync_revert_changed', 'The plan changed.' );
+		self::assertSame( $other, AB_MCP_Transfer::refusal_of_back( $other ), 'Any other refusal as it is.' );
+
+		$aged = AB_MCP_Transfer::refusal_for_person( new \WP_Error( 'ab_mcp_sync_report_expired', 'This report expired (wp_site_diff).' ) );
+		self::assertStringContainsString( 'older than a day', $aged->get_error_message() );
+		self::assertStringNotContainsString( 'changed since', $aged->get_error_message() );
+		self::assertMatchesRegularExpression( self::WAY, $aged->get_error_message() );
+	}
+
+	/**
+	 * Behebung K3. Prüft: a piece that hangs on an entry new on both sites
+	 * without a pair whose proposal is equal (counted as the same, not
+	 * listed under «On both sites») names that entry itself in its row,
+	 * with the way, and points to no list that does not show it.
+	 * Sonst: the row sends the person to a list without the entry.
+	 */
+	public function testAPieceThatHangsOnAnEqualEntryNamesItInItsRow(): void {
+		$held = self::piece(
+			4,
+			array(
+				'title'   => 'About us',
+				'verdict' => 'waits',
+				'held'    => array( array( 'at' => 'meta:_thumbnail_id', 'space' => 'post', 'id' => 7, 'kind' => 'attachment', 'subtype' => 'image/jpeg', 'class' => 'E', 'name' => 'image/jpeg team-photo', 'case' => 7, 'verdict' => 'waits', 'why' => 'New on both sites without a pair (case 7).' ) ),
+			)
+		);
+		$both = array(
+			'same'  => 1,
+			'live'  => 0,
+			'count' => 0,
+			'rows'  => array(),
+		);
+		$html = AB_MCP_Transfer_View::html( self::view( self::entrance( array( $held ), array( 'unpaired' => $both ) ) ) );
+		$row  = self::row( $html, 4 );
+		self::assertStringContainsString( 'team-photo', $row, 'The entry by name.' );
+		self::assertStringContainsString( 'needs pairing first', $row );
+		self::assertStringNotContainsString( 'below', $row, 'No list that does not show it: ' . $row );
+		self::assertMatchesRegularExpression( self::WAY, $row );
+		self::assertDoesNotMatchRegularExpression( self::NOT_FOR_A_PERSON, $row );
 	}
 }

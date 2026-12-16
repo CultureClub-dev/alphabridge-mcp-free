@@ -36,7 +36,7 @@ defined( 'ABSPATH' ) || exit;
 final class AB_MCP_Transfer_View {
 
 	/** Codes of the fetching whose way begins it anew: no «Continue fetching» then. */
-	const PICKUP_ANEW = array( 'ab_mcp_sync_pickup_unknown', 'ab_mcp_sync_pickup_nothing' );
+	const PICKUP_ANEW = array( 'ab_mcp_sync_pickup_unknown', 'ab_mcp_sync_pickup_nothing', 'ab_mcp_sync_pickup_gone' );
 
 	/** Seconds after its last sign of life a run still counts as moved, for the page to go on by itself. */
 	const AUTO_FRESH = 600;
@@ -406,7 +406,7 @@ final class AB_MCP_Transfer_View {
 		$html .= '' === $rows ? ( '' === $both ? '<p class="ab-direct__status">' . esc_html__( 'No page, post or image waits to be taken over.', 'alphabridge-mcp' ) . '</p>' : '' ) : '<ul class="ab-staging-transfer__list-of-pieces">' . $rows . '</ul>';
 		$next = null === $in['next'] ? '' : ' <a href="' . esc_url( self::url( array( 'pieces_after' => (int) $in['next'] ), AB_MCP_Transfer::ANCHOR ) ) . '">' . esc_html__( 'Next 50', 'alphabridge-mcp' ) . '</a>';
 		if ( $later ) {
-			$html .= '<p>' . esc_html__( 'Take over the pages on the first page, then fetch again with Fetch the state from staging above: that brings the contents of the next ones.', 'alphabridge-mcp' ) . ' <a href="' . esc_url( self::url( array(), AB_MCP_Transfer::ANCHOR ) ) . '">' . esc_html__( 'First page', 'alphabridge-mcp' ) . '</a>' . $next . '</p>';
+			$html .= '<p>' . esc_html__( 'Take over the pages on the first page, then fetch again with Fetch the state from staging above: each fetch brings the contents of the next 50 pages, posts and images.', 'alphabridge-mcp' ) . ' <a href="' . esc_url( self::url( array(), AB_MCP_Transfer::ANCHOR ) ) . '">' . esc_html__( 'First page', 'alphabridge-mcp' ) . '</a>' . $next . '</p>';
 		} elseif ( '' !== $next ) {
 			// Those taken over drop out of the next state, so it brings the next ones (Behebung L2).
 			$html .= '<p>' . esc_html( $takes ? __( 'Take over the pages above first; fetching the state again then brings the next ones.', 'alphabridge-mcp' ) : ( $taken ? __( 'Use Fetch the state from staging above again: it brings the next ones in place of those taken over.', 'alphabridge-mcp' ) : __( 'Nothing above can be taken over yet, so fetching again brings no next ones: first use the way in each row above.', 'alphabridge-mcp' ) ) ) . $next . '</p>';
@@ -608,6 +608,11 @@ final class AB_MCP_Transfer_View {
 			/* translators: %s: what is on the live site without its pair, by name, separated by commas. */
 			$lines[] = sprintf( __( '%s is on the live site, but its pair could not be noted: your AI assistant can pair it.', 'alphabridge-mcp' ), implode( ', ', $result['unclear'] ) );
 		}
+		if ( array() !== ( $result['differs'] ?? array() ) ) {
+			// Written over a pair, then read back otherwise (a filter): not a pair that failed (Behebung K4).
+			/* translators: %s: what is on the live site other than planned, by name, separated by commas. */
+			$lines[] = sprintf( __( '%s is on the live site, but the result differs from what was planned (perhaps a filter of this site changed it): check it on the live site.', 'alphabridge-mcp' ), implode( ', ', $result['differs'] ) );
+		}
 		if ( 'done' === $result['state'] && array() !== $result['with'] ) {
 			/* translators: %s: what came along with the piece, by name, separated by commas. */
 			$lines[] = sprintf( __( 'New on the live site with it: %s.', 'alphabridge-mcp' ), implode( ', ', $result['with'] ) );
@@ -625,9 +630,10 @@ final class AB_MCP_Transfer_View {
 		}
 		$links = null !== $result['link'] && 'back' !== $result['state'] ? array( '<a href="' . esc_url( $result['link'] ) . '">' . esc_html__( 'See it on the live site', 'alphabridge-mcp' ) . '</a>' ) : array();
 		if ( $result['way_back'] ) {
-			// What it takes back: the whole run, the piece and what went with it (Behebung L11).
+			// What its button takes back, one pair, and what stays: the
+			// images it made new (Behebung L11, K4).
 			/* translators: %s: what the takeover wrote, by name, separated by commas. */
-			$lines[] = sprintf( __( 'Way back takes back what this takeover wrote: %s.', 'alphabridge-mcp' ), implode( ', ', $result['written'] ) );
+			$lines[] = sprintf( __( 'Way back takes back one pair at a time, each with its button «Take this pair back»: %s. Images this takeover made new stay on the live site as a rest.', 'alphabridge-mcp' ), implode( ', ', $result['written'] ) );
 			$links[] = '<a href="' . esc_url( self::url( array( 'run' => (int) $result['run_id'] ), AB_MCP_Transfer::ANCHOR ) ) . '">' . esc_html__( 'Way back', 'alphabridge-mcp' ) . '</a>';
 		}
 		return '<p class="ab-direct__status">' . esc_html( implode( ' ', $lines ) ) . '</p>' . ( array() === $links ? '' : '<p>' . implode( ' · ', $links ) . '</p>' );
@@ -694,6 +700,9 @@ final class AB_MCP_Transfer_View {
 		}
 		if ( $plan['replaces'] ) {
 			$lines[] = __( 'Its image file on the live site is replaced; the old file and its sizes go into the backup.', 'alphabridge-mcp' );
+		} elseif ( ! empty( $plan['sizes'] ) ) {
+			// Only sizes of it are written over, the image file stays (Behebung K4).
+			$lines[] = __( 'Sizes of its image file on the live site are replaced, the image file itself stays; the old sizes go into the backup.', 'alphabridge-mcp' );
 		} elseif ( $plan['retires'] ) {
 			// Only an old size goes, the file stays (Behebung L10).
 			$lines[] = __( 'Old sizes of its image file on the live site go into the backup.', 'alphabridge-mcp' );
@@ -740,8 +749,9 @@ final class AB_MCP_Transfer_View {
 		$refused = $piece['refused'];
 		if ( is_array( $refused ) && null !== ( $refused['way'] ?? null ) ) {
 			// After the first page fetching brings nothing of it (Behebung L2).
+			// Each fetch brings the next 50, no promise for this page (Behebung K4).
 			return ! empty( $piece['later'] )
-				? __( 'Take over the pages on the first page first, then fetch again: that brings the content of this page.', 'alphabridge-mcp' )
+				? __( 'Take over the pages on the first page first, then fetch again: each fetch brings the contents of the next 50 pages, posts and images.', 'alphabridge-mcp' )
 				: __( 'Use Fetch the state from staging above first: the content of this page is not on this site yet, or it changed on staging since.', 'alphabridge-mcp' );
 		}
 		if ( is_array( $refused ) && is_string( $refused['file'] ?? null ) ) {
@@ -764,8 +774,10 @@ final class AB_MCP_Transfer_View {
 			$pair = 7 === ( $site['case'] ?? null ) ? array_merge( $pair, array( self::place( (array) $site ) ) ) : $pair;
 		}
 		if ( array() !== $pair ) {
+			// By name in the row itself: one with the proposal equal is only
+			// counted under «On both sites», never listed (Behebung K3).
 			/* translators: %s: what it needs first, by name, separated by commas. */
-			return sprintf( __( '%s is on both sites and needs pairing first: your AI assistant can pair it (On both sites below lists the pages, posts and images that need it). Then use Fetch the state from staging above.', 'alphabridge-mcp' ), implode( ', ', array_unique( $pair ) ) );
+			return sprintf( __( '%s is on both sites and needs pairing first: your AI assistant can pair it. Then use Fetch the state from staging above.', 'alphabridge-mcp' ), implode( ', ', array_unique( $pair ) ) );
 		}
 		if ( array() === $names ) {
 			return __( 'This page holds something a click does not take over. Ask your AI assistant what it is, or take it over by hand.', 'alphabridge-mcp' );

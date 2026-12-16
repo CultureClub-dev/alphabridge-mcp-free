@@ -1006,27 +1006,37 @@ final class AB_MCP_Transfer {
 	 * it writes once (kind, subtype, op; an image whose file did not come
 	 * along is not among them); out, the places of the piece it leaves out
 	 * (an image without its file as case file, by name); replaces, whether
-	 * a file of this site is written over; retires, whether old sizes of an
-	 * image go into the backup. Reads only.
+	 * the image file of an attachment of this site is written over, sizes,
+	 * whether only other files of it are (its sizes; Behebung K4); retires,
+	 * whether old sizes of an image go into the backup. Reads only.
 	 *
 	 * @param array $plan AB_MCP_Sync_Push::plan_for_person().
 	 * @param int   $n    The entry of the piece.
-	 * @return array{with:array[],out:array[],replaces:bool,retires:bool}
+	 * @return array{with:array[],out:array[],replaces:bool,sizes:bool,retires:bool}
 	 */
 	public static function plan_shown( array $plan, $n ) {
 		$out = array(
 			'with'     => array(),
 			'out'      => array(),
 			'replaces' => false,
+			'sizes'    => false,
 			'retires'  => false,
 		);
 		foreach ( (array) ( $plan['objects'] ?? array() ) as $object ) {
 			if ( ! is_array( $object ) ) {
 				continue;
 			}
-			$out['replaces'] = $out['replaces'] || array() !== array_filter( (array) ( $object['replaces'] ?? array() ) );
-			$out['retires']  = $out['retires'] || array() !== array_filter( (array) ( $object['retires'] ?? array() ) );
-			$m               = (int) ( $object['n'] ?? 0 );
+			$paths = array_map( 'strval', array_filter( (array) ( $object['replaces'] ?? array() ) ) );
+			if ( array() !== $paths ) {
+				// Its image file (as WordPress names it here), or only its
+				// sizes; where its name does not read, the image file.
+				$main            = (int) ( $object['live_ref'] ?? 0 ) > 0 ? (string) get_post_meta( (int) $object['live_ref'], '_wp_attached_file', true ) : '';
+				$own             = '' === $main || in_array( AB_MCP_Sync_Media::fold( $main ), array_map( array( 'AB_MCP_Sync_Media', 'fold' ), $paths ), true );
+				$out['replaces'] = $out['replaces'] || $own;
+				$out['sizes']    = $out['sizes'] || ! $own;
+			}
+			$out['retires'] = $out['retires'] || array() !== array_filter( (array) ( $object['retires'] ?? array() ) );
+			$m              = (int) ( $object['n'] ?? 0 );
 			if ( (int) $n === $m ) {
 				$out['out'] = array_values( (array) ( $object['single']['out'] ?? $out['out'] ) );
 				continue;
@@ -1394,7 +1404,8 @@ final class AB_MCP_Transfer {
 	 * on this site where it was written and is there; with, what it made new
 	 * besides the piece, by name; written, each object written and not taken
 	 * back, by name, also one whose step is unclear after it was written,
-	 * and unclear those (their pair not noted; Behebung L3), or a rest where
+	 * and unclear those (their pair not noted; Behebung L3), differs those
+	 * that deviated from their target over their pair (K4), or a rest where
 	 * that step names one; stays, the places the steps of the object of the
 	 * row left out (result left_out); back, the objects taken back, part,
 	 * those that went back only in part (the step of their way back
@@ -1431,6 +1442,7 @@ final class AB_MCP_Transfer {
 			'part'     => array(),
 			'rest'     => array(),
 			'unclear'  => array(),
+			'differs'  => array(),
 			'way_back' => false,
 			'along'    => null,
 		);
@@ -1449,8 +1461,8 @@ final class AB_MCP_Transfer {
 			}
 			$went           = $went || isset( $back[ (int) $step['seq'] ] );
 			$out[ $as ][]   = $name;
-			$out['written'] = 'unclear' === $as ? array_merge( $out['written'], array( $name ) ) : $out['written'];
-			if ( ! in_array( $as, array( 'written', 'unclear' ), true ) ) {
+			$out['written'] = in_array( $as, array( 'unclear', 'differs' ), true ) ? array_merge( $out['written'], array( $name ) ) : $out['written'];
+			if ( ! in_array( $as, array( 'written', 'unclear', 'differs' ), true ) ) {
 				continue;
 			}
 			$out['along']     = $piece === (int) ( $object['n'] ?? 0 ) && $mine !== $piece ? $name : $out['along'];
@@ -1491,11 +1503,12 @@ final class AB_MCP_Transfer {
 	 * none (no write, or not written); as its way back took it (backs());
 	 * written once done; unclear after it was written (its pair not made,
 	 * it is on this site; Behebung L3), as a rest where its result names
-	 * one.
+	 * one, differs where it deviated from its target over its pair (a
+	 * filter; its journal marks it deviated; Behebung K4).
 	 *
 	 * @param array             $step The step.
 	 * @param array<int,string> $back backs().
-	 * @return string|null back, part, rest, written, unclear.
+	 * @return string|null back, part, rest, written, unclear, differs.
 	 */
 	private static function written_as( array $step, array $back ) {
 		$state = $step['state'] ?? null;
@@ -1505,7 +1518,10 @@ final class AB_MCP_Transfer {
 		if ( isset( $back[ (int) ( $step['seq'] ?? 0 ) ] ) ) {
 			return $back[ (int) $step['seq'] ];
 		}
-		return 'done' === $state ? 'written' : ( isset( $step['result']['rest'] ) ? 'rest' : 'unclear' );
+		if ( 'done' === $state ) {
+			return 'written';
+		}
+		return isset( $step['result']['rest'] ) ? 'rest' : ( isset( $step['parts']['object']['deviated'] ) ? 'differs' : 'unclear' );
 	}
 
 	/**
@@ -2152,9 +2168,25 @@ final class AB_MCP_Transfer {
 			$confirmed
 		);
 		if ( is_wp_error( $begun ) ) {
-			return $begun;
+			return self::refusal_of_back( $begun );
 		}
 		return self::go_on( (int) $begun['run_id'] );
+	}
+
+	/**
+	 * A way back refused before it begins because another run is open, in
+	 * a sentence for a person (Behebung K2): no tool, no run number, the way
+	 * to the row of the open run. Its code and its data stay; any other
+	 * refusal as it is.
+	 *
+	 * @param WP_Error $refused The refusal of begin_for_person().
+	 * @return WP_Error
+	 */
+	public static function refusal_of_back( WP_Error $refused ) {
+		if ( 'ab_mcp_sync_run_open' !== $refused->get_error_code() ) {
+			return $refused;
+		}
+		return new WP_Error( 'ab_mcp_sync_run_open', __( 'Another takeover or way back is still open, so this pair was not taken back and nothing was written. Go on with it or abort it in its row or in the list of the runs below, then use Take this pair back again.', 'alphabridge-mcp' ), $refused->get_error_data() );
 	}
 
 	/**
@@ -2217,9 +2249,10 @@ final class AB_MCP_Transfer {
 	/**
 	 * A refusal before the run of a piece begins, in a sentence for a person
 	 * (Behebung L5): no tool, no entry or run number; another open: go on
-	 * with it or abort it; busy: wait; the state
-	 * or the contents changed since or not here: fetch again; any other: the
-	 * way and the AI assistant to ask why. Its code and its data stay.
+	 * with it or abort it; busy: wait; the state only older than a day:
+	 * fetch again (Behebung K2); the state or the contents changed since or
+	 * not here: fetch again; any other: the way and the AI assistant to ask
+	 * why. Its code and its data stay.
 	 *
 	 * @param WP_Error $refused The refusal of begin_for_person().
 	 * @return WP_Error
@@ -2230,6 +2263,8 @@ final class AB_MCP_Transfer {
 			$text = __( 'Another takeover is still open, so this page was not taken over. Go on with it or abort it in its row or in the list of the runs below, then use Take over again.', 'alphabridge-mcp' );
 		} elseif ( in_array( $code, array( 'ab_mcp_sync_run_busy', 'ab_mcp_sync_order_lock', 'ab_mcp_sync_pickup_lock' ), true ) ) {
 			$text = __( 'Another takeover runs right now, so this page was not taken over. Wait until it is done, then use Take over again.', 'alphabridge-mcp' );
+		} elseif ( 'ab_mcp_sync_report_expired' === $code ) {
+			$text = __( 'This page was not taken over and nothing was written: the fetched state is older than a day. Use Fetch the state from staging above, then take it over.', 'alphabridge-mcp' );
 		} elseif ( in_array( $code, array_merge( AB_MCP_Sync_Pickup::NO_REPORT, AB_MCP_Sync_Pickup::NO_CONTENTS, array( 'ab_mcp_sync_objects_changed', 'ab_mcp_sync_push_changed', 'ab_mcp_sync_push_gone', 'ab_mcp_sync_push_pair', 'ab_mcp_sync_push_shown' ) ), true ) ) {
 			$text = __( 'This page was not taken over and nothing was written: it or its contents changed since the state was fetched. Use Fetch the state from staging above, then take it over.', 'alphabridge-mcp' );
 		} else {
