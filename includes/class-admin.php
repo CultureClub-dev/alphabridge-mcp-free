@@ -223,6 +223,7 @@ class AB_MCP_Admin {
 		add_action( 'admin_post_ab_mcp_transfer_back', array( $this, 'handle_transfer_back' ) );
 		add_action( 'admin_post_ab_mcp_transfer_go_on', array( $this, 'handle_transfer_go_on' ) );
 		add_action( 'admin_post_ab_mcp_transfer_take', array( $this, 'handle_transfer_take' ) );
+		add_action( 'admin_post_ab_mcp_transfer_pickup', array( $this, 'handle_transfer_pickup' ) );
 		add_action( 'admin_post_ab_mcp_transfer_discard', array( $this, 'handle_transfer_discard' ) );
 		add_action( 'admin_post_ab_mcp_transfer_notes', array( $this, 'handle_transfer_notes' ) );
 		// The card «Staging» folded or unfolded: the details element folds
@@ -1137,6 +1138,21 @@ class AB_MCP_Admin {
 		$run_id = 0;
 		$taken  = AB_MCP_Transfer::take_over( $report_id, $entry, $state, true, $run_id );
 		$this->transfer_done( $taken, $run_id );
+	}
+
+	/**
+	 * Fetch the state of the staging site (the pickup, T5): one click
+	 * begins it, «Continue fetching» goes on with it, through
+	 * AB_MCP_Sync_Pickup::begin() and go_on(): only with manage_options, as
+	 * a POST, with the nonce of the form; the order to the staging site
+	 * only after these checks.
+	 */
+	public function handle_transfer_pickup() {
+		$this->guard();
+		$this->transfer_post_only();
+		check_admin_referer( 'ab_mcp_transfer_pickup' );
+		$go_on = isset( $_POST['pickup'] ) && 'go_on' === (string) wp_unslash( $_POST['pickup'] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- compared exactly with 'go_on'.
+		$this->transfer_done( $go_on ? AB_MCP_Sync_Pickup::go_on() : AB_MCP_Sync_Pickup::begin( true ) );
 	}
 
 	/**

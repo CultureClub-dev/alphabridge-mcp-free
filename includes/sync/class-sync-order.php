@@ -709,12 +709,12 @@ final class AB_MCP_Sync_Order {
 
 	/**
 	 * The value of a row of the options table, past every cache; null where
-	 * there is none.
+	 * there is none. Also for the open order of AB_MCP_Sync_Pickup.
 	 *
 	 * @param string $name Option name.
 	 * @return string|null
 	 */
-	private static function row( $name ) {
+	public static function row( $name ) {
 		global $wpdb;
 		if ( ! ( $wpdb instanceof wpdb ) ) {
 			$value = get_option( $name, null ); // Without a database (the unit tests).
@@ -731,7 +731,7 @@ final class AB_MCP_Sync_Order {
 	 * @param string $value Value.
 	 * @return bool
 	 */
-	private static function put_row( $name, $value ) {
+	public static function put_row( $name, $value ) {
 		global $wpdb;
 		if ( ! ( $wpdb instanceof wpdb ) ) {
 			return update_option( $name, $value, false ) || get_option( $name, null ) === $value;
@@ -743,6 +743,33 @@ final class AB_MCP_Sync_Order {
 	}
 
 	/**
+	 * Change a row only where it still holds the value read: to $new, or
+	 * gone where $new is null (each order once, AB_MCP_Sync_Pickup).
+	 *
+	 * @param string      $name Option name.
+	 * @param string      $old  The value read.
+	 * @param string|null $new  The new value; null removes the row.
+	 * @return bool Whether this call changed it.
+	 */
+	public static function swap( $name, $old, $new ) {
+		global $wpdb;
+		if ( ! ( $wpdb instanceof wpdb ) ) {
+			// Without a database (the unit tests).
+			if ( get_option( $name, null ) !== $old ) {
+				return false;
+			}
+			return null === $new ? delete_option( $name ) : update_option( $name, $new, false );
+		}
+		$suppress = $wpdb->suppress_errors( true );
+		$done     = null === $new
+			? $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name = %s AND option_value = %s", $name, $old ) ) // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- past the options cache on purpose; table name from $wpdb.
+			: $wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = %s AND option_value = %s", $new, $name, $old ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- past the options cache on purpose; table name from $wpdb.
+		$wpdb->suppress_errors( $suppress );
+		wp_cache_delete( $name, 'options' );
+		return 1 === $done;
+	}
+
+	/**
 	 * Take a lock: a row «until:token» added with INSERT IGNORE (atomic over
 	 * the unique name); an expired one taken over only by a conditional
 	 * UPDATE of the value read (B3).
@@ -751,7 +778,7 @@ final class AB_MCP_Sync_Order {
 	 * @param int    $ttl  Seconds.
 	 * @return string|null The value to free it with; null where another holds it or the database refuses.
 	 */
-	private static function lock( $name, $ttl ) {
+	public static function lock( $name, $ttl ) {
 		global $wpdb;
 		try {
 			$value = ( time() + (int) $ttl ) . ':' . bin2hex( random_bytes( 16 ) );
@@ -785,7 +812,7 @@ final class AB_MCP_Sync_Order {
 	 * @param string $name  Option name.
 	 * @param string $value The value lock() gave.
 	 */
-	private static function unlock( $name, $value ) {
+	public static function unlock( $name, $value ) {
 		global $wpdb;
 		if ( ! ( $wpdb instanceof wpdb ) ) {
 			if ( get_option( $name, null ) === $value ) {

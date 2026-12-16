@@ -576,21 +576,32 @@ foreach ( $ab_it_steps as $ab_it_i => $ab_it_step ) {
 			// The route of the orders (T5) asked through the REST server of
 			// this process, as a request without an account: the question
 			// back answered by a stand-in (status, headers, body of the
-			// step, or error), which counts its calls. Without the class the
-			// request is dispatched as it is.
-			$ab_it_stub = new class( isset( $ab_it_step['answer'] ) ? (array) $ab_it_step['answer'] : array() ) {
+			// step, or error), which counts its calls; with "ask" the
+			// question back goes to the integration site A itself (its
+			// route of the order sheet, T5 P2) through the test fetcher.
+			// Without the class the request is dispatched as it is.
+			if ( ! empty( $ab_it_step['ask'] ) ) {
+				require_once dirname( __DIR__ ) . '/support/class-test-sync-fetcher.php';
+			}
+			$ab_it_stub = new class( isset( $ab_it_step['answer'] ) ? (array) $ab_it_step['answer'] : array(), empty( $ab_it_step['ask'] ) ? null : AB_MCP_Test_Sync_Fetcher::for_sites() ) {
 				/** @var array[] Every call: url, args. */
 				public $calls = array();
 				/** @var array The answer of the step. */
 				private $answer;
-				public function __construct( array $answer ) {
+				/** @var object|null The fetcher that asks A itself. */
+				private $ask;
+				public function __construct( array $answer, $ask ) {
 					$this->answer = $answer;
+					$this->ask    = $ask;
 				}
 				public function get( $url, array $args = array() ) {
 					$this->calls[] = array(
 						'url'  => (string) $url,
 						'args' => $args,
 					);
+					if ( null !== $this->ask ) {
+						return $this->ask->get( $url, $args );
+					}
 					if ( isset( $this->answer['error'] ) ) {
 						return new WP_Error( 'ab_it_order_stub', (string) $this->answer['error'] );
 					}
