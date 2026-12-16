@@ -1050,7 +1050,7 @@ class AB_MCP_Admin {
 		$this->transfer_post_only();
 		check_admin_referer( 'ab_mcp_staging_pickup' );
 		$allow = isset( $_POST['pickup'] ) && 'allow' === sanitize_key( wp_unslash( $_POST['pickup'] ) );
-		$done  = $allow ? AB_MCP_Sync_Order::allow() : AB_MCP_Sync_Order::forbid( get_current_user_id() );
+		$done  = $allow ? AB_MCP_Sync_Order::allow( get_current_user_id() ) : AB_MCP_Sync_Order::forbid( get_current_user_id() );
 		if ( is_wp_error( $done ) ) {
 			$this->redirect( self::trust_notice( $done ), self::STAGING_TRUST );
 		}

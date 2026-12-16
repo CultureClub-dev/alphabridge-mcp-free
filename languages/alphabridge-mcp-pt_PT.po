@@ -11511,8 +11511,8 @@ msgstr "Nada foi alterado: a obtenção só se ativa ou desativa num site de sta
 msgid "Fetching may not be switched off in full: the database refused the write, or a fetched package could not be removed. Ask the host to check that the database accepts writes to the options of this site, then switch fetching off again."
 msgstr "A obtenção pode não estar totalmente desativada: a base de dados recusou a escrita, ou não foi possível remover um pacote obtido. Peça ao fornecedor de alojamento que verifique se a base de dados aceita escritas nas opções deste site e depois desative novamente a obtenção."
 
-msgid "The state of the staging site is here: its report is ready, and its pieces are listed on the page AlphaBridge → Staging."
-msgstr "O estado do site de staging já está aqui: o seu relatório está pronto e os seus elementos estão listados na página AlphaBridge → Staging."
+msgid "The state of the staging site is here: its report is ready for the takeover on the page AlphaBridge → Staging."
+msgstr "O estado do site de staging já está aqui: o seu relatório está pronto para a transferência na página AlphaBridge → Staging."
 
 #, php-format
 msgid "Fetching goes on: %d package of the staging site is here so far. Use Continue fetching to go on."
@@ -11520,11 +11520,32 @@ msgid_plural "Fetching goes on: %d packages of the staging site are here so far.
 msgstr[0] "A obtenção continua: até agora chegou %d pacote do site de staging. Use Continuar a obtenção para prosseguir."
 msgstr[1] "A obtenção continua: até agora chegaram %d pacotes do site de staging. Use Continuar a obtenção para prosseguir."
 
+#, php-format
+msgid "%d file of the staging site did not come along: it is too large for fetching, cannot be read there, or the administrator fetching works with may not read it. Take it over through the AI connection, or fix it on the staging site and use Fetch the state from staging again."
+msgid_plural "%d files of the staging site did not come along: they are too large for fetching, cannot be read there, or the administrator fetching works with may not read them. Take them over through the AI connection, or fix them on the staging site and use Fetch the state from staging again."
+msgstr[0] "%d ficheiro do site de staging não veio: é demasiado grande para a obtenção, não pode ser lido lá ou o administrador com que a obtenção trabalha não o pode ler. Transfira-o pela ligação de IA, ou corrija-o no site de staging e use de novo Obter o estado do staging."
+msgstr[1] "%d ficheiros do site de staging não vieram: são demasiado grandes para a obtenção, não podem ser lidos lá ou o administrador com que a obtenção trabalha não os pode ler. Transfira-os pela ligação de IA, ou corrija-os no site de staging e use de novo Obter o estado do staging."
+
+msgid "The staging site keeps as many packages as it may (normally 5, or 512 MiB in all): wait until older packages are removed there, normally a day after they were made, then try again."
+msgstr "O site de staging já guarda tantos pacotes quantos pode (normalmente 5, ou 512 MiB no total): aguarde que lá sejam removidos pacotes mais antigos, normalmente um dia depois de criados, e tente novamente."
+
+msgid "The administrator fetching works with on the staging site may not read these files: on the staging site under AlphaBridge → Staging, switch fetching off and on again as an administrator who may read them, then use Continue fetching; or take the files over through the AI connection."
+msgstr "O administrador com que a obtenção trabalha no site de staging não pode ler estes ficheiros: no site de staging em AlphaBridge → Staging, desative e volte a ativar a obtenção como um administrador que os possa ler e use Continuar a obtenção; ou transfira os ficheiros pela ligação de IA."
+
+msgid "This site could not take over a package of the staging site: use Continue fetching to try once more; if it stays so, begin again with Fetch the state from staging on the page AlphaBridge → Staging."
+msgstr "Este site não conseguiu receber um pacote do site de staging: use Continuar a obtenção para tentar mais uma vez; se continuar assim, recomece com Obter o estado do staging na página AlphaBridge → Staging."
+
+msgid "This site could not reckon the state of the staging site from its packages: use Continue fetching to try once more; if it stays so, begin again with Fetch the state from staging on the page AlphaBridge → Staging."
+msgstr "Este site não conseguiu calcular o estado do site de staging a partir dos seus pacotes: use Continuar a obtenção para tentar mais uma vez; se continuar assim, recomece com Obter o estado do staging na página AlphaBridge → Staging."
+
+msgid "The storage of this site is full or cannot be written: wait until older packages are removed (normally a day after they arrived), or ask the host to check the free space; then use Continue fetching."
+msgstr "O armazenamento deste site está cheio ou não permite escrita: aguarde que sejam removidos pacotes mais antigos (normalmente um dia depois de chegarem) ou peça ao alojamento que verifique o espaço livre; depois use Continuar a obtenção."
+
 msgid "The staging site did not answer in time, or it sent this site elsewhere: check its address and https on the page AlphaBridge → Staging, then try again."
 msgstr "O site de staging não respondeu a tempo ou reencaminhou este site para outro lado: verifique o seu endereço e https na página AlphaBridge → Staging e tente novamente."
 
-msgid "The staging site did not confirm the order: it is busy, cannot reach this site, or runs an older version of AlphaBridge. Try again in a minute; if it stays so, update AlphaBridge on the staging site, check its address and https (the staging site must reach this site), or fetch the state over the AI connection."
-msgstr "O site de staging não confirmou a encomenda: está ocupado, não consegue chegar a este site ou usa uma versão anterior do AlphaBridge. Tente novamente dentro de um minuto; se continuar assim, atualize o AlphaBridge no site de staging, verifique o seu endereço e https (o site de staging tem de chegar a este site) ou obtenha o estado pela ligação de IA."
+msgid "The staging site did not confirm the order: it is busy, cannot reach this site, runs an older version of AlphaBridge, or lost its role, its pair or its key. Wait a minute, then use Continue fetching; if it stays so, check the pair on the page AlphaBridge → Staging of the staging site, update AlphaBridge there, check its address and https (the staging site must reach this site), or fetch the state over the AI connection."
+msgstr "O site de staging não confirmou a encomenda: está ocupado, não consegue chegar a este site, usa uma versão anterior do AlphaBridge ou perdeu a sua função, o seu par ou a sua chave. Aguarde um minuto e use Continuar a obtenção; se continuar assim, verifique o par na página AlphaBridge → Staging do site de staging, atualize lá o AlphaBridge, verifique o seu endereço e https (o site de staging tem de chegar a este site) ou obtenha o estado pela ligação de IA."
 
 msgid "The staging site did not take the confirmed order (the secret did not arrive, the address does not match, or the clocks of both sites differ): try again; if it stays so, check the time of both sites and that the server of the staging site passes on its own request headers."
 msgstr "O site de staging não aceitou a encomenda confirmada (o segredo não chegou, o endereço não corresponde ou os relógios dos dois sites divergem): tente novamente; se continuar assim, verifique a hora dos dois sites e se o servidor do site de staging transmite os seus próprios cabeçalhos de pedido."
@@ -11534,8 +11555,8 @@ msgid "Fetching is switched off on the staging site: switch it on again on its p
 msgstr "A obtenção está desativada no site de staging: ative-a novamente na página AlphaBridge → Staging desse site (%s) e tente novamente."
 
 #, php-format
-msgid "The administrator who confirmed the pair on the staging site is gone there or no administrator any more: confirm the pair once again on its page AlphaBridge → Staging (%s), then try again."
-msgstr "O administrador que confirmou o par no site de staging já não existe lá ou já não é administrador: confirme o par novamente na página AlphaBridge → Staging desse site (%s) e tente novamente."
+msgid "The administrator that fetching works with on the staging site is gone there or no administrator any more: on the staging site under AlphaBridge → Staging (%s), switch fetching off and on again, then try again."
+msgstr "O administrador com que a obtenção trabalha no site de staging já não existe lá ou já não é administrador: no site de staging, em AlphaBridge → Staging (%s), desative e volte a ativar a obtenção e tente novamente."
 
 msgid "The staging site is not set to full access: switch it to full access in AlphaBridge on the staging site, then try again."
 msgstr "O site de staging não está definido com acesso total: mude-o para acesso total no AlphaBridge do site de staging e tente novamente."
@@ -11546,8 +11567,8 @@ msgstr "A chave do site de staging não é a que este site confirmou: confirme a
 msgid "The staging site is already making a package for this site: wait a minute, then try again."
 msgstr "O site de staging já está a preparar um pacote para este site: aguarde um minuto e tente novamente."
 
-msgid "On the staging site three exports of this account are open already (also from the AI connection): try again tomorrow, or confirm the pair there with another administrator."
-msgstr "No site de staging já estão abertas três exportações desta conta (também da ligação de IA): tente novamente amanhã ou confirme lá o par com outro administrador."
+msgid "On the staging site three exports of the administrator fetching works with are open already (also from the AI connection): try again tomorrow, or on the staging site under AlphaBridge → Staging switch fetching off and on again as another administrator."
+msgstr "No site de staging já estão abertas três exportações do administrador com que a obtenção trabalha (também da ligação de IA): tente novamente amanhã ou, no site de staging em AlphaBridge → Staging, desative e volte a ativar a obtenção como outro administrador."
 
 msgid "The storage on the staging site is full or cannot be written: check it there, then try again."
 msgstr "O armazenamento do site de staging está cheio ou não permite escrita: verifique-o lá e tente novamente."

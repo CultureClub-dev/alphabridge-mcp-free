@@ -505,14 +505,20 @@ Thomas' Wahl A, das bestätigte Paar gilt als Erlaubnis):
   Bestätigers auf Staging lesen darf, auch Entwürfe; Ausweg: auf Staging
   «Abholen ausschalten» oder das Paar neu bestätigen.
 - Ein Fremder kann das Abholen stören, solange er Anfragen an Staging
-  schickt: die Sperre (eine Rückfrage zugleich, sechs je Minute) gilt für
-  alle, und Live sagt dann «nicht bestätigt: in einer Minute neu holen».
-  Ausweg: den Stand über die KI-Verbindung holen.
+  schickt: die Sperre (eine Rückfrage zugleich, sechs Rückfragen ohne
+  gültigen Schein je Minute; eine von Live bestätigte Bestellung zählt
+  nicht) gilt für alle, und Live sagt dann «nicht bestätigt: in einer
+  Minute weiter holen». Ausweg: den Stand über die KI-Verbindung holen.
+- Ein Paar, das der Hub mit dem Token einer Person schreibt, gilt wie das
+  Formular als Erlaubnis zum Abholen, mit dem Konto dieser Person.
 - Im Paket ist nur, was das Konto der Erlaubnis lesen darf; Zugangsdaten
   bleiben zurück wie in jedem Paket. Die Erlaubnis gilt, bis ein Mensch sie
-  auf Staging ausschaltet oder Rolle oder Paar neu bestätigt werden; ohne
-  `manage_options` des Bestätigers sagt Live den Weg «das Paar neu
-  bestätigen».
+  auf Staging ausschaltet oder Rolle oder Paar neu bestätigt werden. Konto
+  der Erlaubnis ist, wer das Abholen für dieses Paar zuletzt eingeschaltet
+  hat, sonst der Bestätiger, je solange es besteht und `manage_options`
+  hat; sonst sagt Live den Weg «auf Staging das Abholen aus- und wieder
+  einschalten». Nicht mitgekommene Dateien (zu gross, nicht lesbar, für
+  dieses Konto nicht lesbar) zählt der Schlusssatz mit Weg.
 - Die Umgebung wird nicht verglichen; Pakete des Codes gehen nicht über
   diesen Weg.
 - Je Holen die Inhalte der Stücke der ersten Seite (50) und dessen, was mit

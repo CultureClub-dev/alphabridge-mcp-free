@@ -385,26 +385,34 @@ final class SyncPickupTest extends TestCase {
 				)
 			)
 		);
-		self::assertSame(
-			$said['store'],
-			self::refused(
-				'store',
-				new SyncPickupCannedFetcher(
-					409,
-					array(
-						'refused'   => 'media_none',
-						'too_large' => array(),
-						'unread'    => array(),
-						'withheld'  => 2,
-					)
+		// All files withheld: their reason with its way, not the store of B (Codex F6, F7).
+		$said['media_withheld'] = self::refused(
+			'media_withheld',
+			new SyncPickupCannedFetcher(
+				409,
+				array(
+					'refused'   => 'media_none',
+					'too_large' => array(),
+					'unread'    => array(),
+					'withheld'  => 2,
 				)
-			),
-			'All files withheld: the store of B, with its way.'
+			)
+		);
+		// The limit of the site (packages, bytes) is not the one of the account.
+		$said['quota_site'] = self::refused(
+			'quota_site',
+			new SyncPickupCannedFetcher(
+				409,
+				array(
+					'refused' => 'quota',
+					'limit'   => 'site',
+				)
+			)
 		);
 		// A code this version does not know, or a 200 without a package: not confirmed.
 		self::refused( 'not_confirmed', new SyncPickupCannedFetcher( 409, array( 'refused' => 'refs' ) ) );
 		self::refused( 'not_confirmed', new SyncPickupCannedFetcher( 200, array( 'package_id' => 'x' ) ) );
-		self::assertCount( 6, array_unique( $said ), 'Each code its own sentence.' );
+		self::assertCount( 8, array_unique( $said ), 'Each code its own sentence.' );
 	}
 
 	/* ------------------------------------------------------------ helpers */

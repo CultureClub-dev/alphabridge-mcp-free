@@ -13,8 +13,9 @@
  * without a body, the one parameter order (rest_route aside, which routed
  * it), the header, the confirmed role staging site with a pair and a key;
  * then, under a lock of the database (one at a time), an order never seen
- * before (SHA-256 of the last ones, SEEN_TTL) and at most RATE questions in
- * RATE_WINDOW; then the question back to the address stored in the pair,
+ * before (SHA-256 of the last ones, SEEN_TTL) and at most RATE questions
+ * without a valid sheet in RATE_WINDOW (an order the production site
+ * confirmed does not count); then the question back to the address stored in the pair,
  * GET <live>/?rest_route=/alphabridge/v1/staging-order-of&order=… (TIMEOUT,
  * MAX_BYTES, no redirect followed, AB_MCP_Outbound::get_partner()). The
  * production site gives its order sheet (FORMAT) once: exactly the fields
@@ -27,7 +28,9 @@
  * confirmed it on this site (its user_id in the record of the pair), while
  * the pair stands and while that account exists and has manage_options at
  * that moment. A person can switch fetching off (forbid(): OPTION_OFF,
- * bound to the value AB_MCP_Staging::bind() has now) and on again (allow()).
+ * bound to the value AB_MCP_Staging::bind() has now) and on again (allow():
+ * OPTION_ON, the same binding; from then on with the account of that person
+ * while it has manage_options).
  *
  * After the question back only a code of CODES, with 409 (decision A5): the
  * production site never shows text of the staging site. Then the package:
@@ -36,9 +39,11 @@
  * Each package this route made is marked (OPTION_MADE); the export quota
  * (three open exports of an account) is made room for by removing marked
  * packages only, never the one a cursor of this order continues, never a
- * package of an AI connection; switching off, a new pair or a new role
- * removes every marked package (AB_MCP_Protected_Store::remove()). After
- * make() the permission is read again; gone, the package goes too.
+ * package of an AI connection; switching off removes every marked package,
+ * a new pair or a new role every one marked for another bind()
+ * (AB_MCP_Protected_Store::remove()). After make() the package is marked,
+ * then the switch and bind() are read again past every cache; switched off
+ * or another pair, the package goes too.
  *
  * Locks, seen orders, rate and marks are rows of the options table read and
  * written through $wpdb only, never through the options API (no object
@@ -71,13 +76,16 @@ final class AB_MCP_Sync_Order {
 	/** Fetching switched off by a person: bind, at, user_id; no autoload. */
 	const OPTION_OFF = 'ab_mcp_sync_order_off';
 
-	/** The packages this route made: a JSON list of package and series. */
+	/** Fetching switched on by a person: bind, user_id, at; no autoload (the account of the permission, account()). */
+	const OPTION_ON = 'ab_mcp_sync_order_on';
+
+	/** The packages this route made: a JSON list of package, series and the bind() they were made for. */
 	const OPTION_MADE = 'ab_mcp_sync_order_made';
 
 	/** The orders seen: a JSON object SHA-256 => time. */
 	const OPTION_SEEN = 'ab_mcp_sync_order_seen';
 
-	/** The rate: «start:count». */
+	/** The rate of the questions back without a valid sheet: «start:count». */
 	const OPTION_RATE = 'ab_mcp_sync_order_rate';
 
 	/** The lock of the question back: «until:token». */
@@ -110,7 +118,7 @@ final class AB_MCP_Sync_Order {
 	/** Orders kept seen at most. */
 	const SEEN_MAX = 64;
 
-	/** Questions back in RATE_WINDOW at most. */
+	/** Questions back without a valid sheet in RATE_WINDOW at most. */
 	const RATE = 6;
 
 	/** Seconds of the rate. */
@@ -223,7 +231,7 @@ final class AB_MCP_Sync_Order {
 		}
 		try {
 			// The counter only under the lock, so in turn (B3).
-			if ( ! self::unseen( $query['order'] ) || ! self::counted() ) {
+			if ( ! self::unseen( $query['order'] ) || ! self::rate( false ) ) {
 				return null;
 			}
 			$answer = $fetcher->get(
@@ -235,10 +243,21 @@ final class AB_MCP_Sync_Order {
 					'headers'             => array( 'Accept' => 'application/json' ),
 				)
 			);
+			// A question back longer than the lock lost it to another
+			// request: nothing more is done (read past every cache).
+			if ( $lock !== self::row( self::OPTION_LOCK ) ) {
+				return null;
+			}
+			$sheet = self::sheet( $answer, $query['order'], $secret, $live );
+			// Only a question back without a valid sheet counts: an order
+			// the production site confirmed is a click of a person there.
+			if ( null === $sheet ) {
+				self::rate( true );
+			}
 		} finally {
 			self::unlock( self::OPTION_LOCK, $lock );
 		}
-		return self::sheet( $answer, $query['order'], $secret, $live );
+		return $sheet;
 	}
 
 	/**
@@ -331,7 +350,7 @@ final class AB_MCP_Sync_Order {
 	 *
 	 * @param array       $order   The order sheet.
 	 * @param int         $user_id The account of the permission.
-	 * @param string|null $bind    AB_MCP_Staging::bind() before.
+	 * @param string|null $bind    AB_MCP_Staging::bind() before (null for a pair of an older version).
 	 * @return WP_REST_Response
 	 */
 	private static function make( array $order, $user_id, $bind ) {
@@ -354,8 +373,8 @@ final class AB_MCP_Sync_Order {
 		}
 		// The switch on the account of the permission around make() alone.
 		$before = get_current_user_id();
-		wp_set_current_user( $user_id );
 		try {
+			wp_set_current_user( $user_id );
 			$made = 'inventory' === $order['purpose']
 				? AB_MCP_Sync_Export::make( 'inventory', $order['cursor'], self::OBJECTS )
 				: AB_MCP_Sync_Export::make(
@@ -374,12 +393,16 @@ final class AB_MCP_Sync_Order {
 			return self::refusal( $made );
 		}
 		$package = (string) $made['package_id'];
-		if ( ! self::mark( $package, null === $series ? $package : $series ) ) {
+		// A pair of an older version had no bind(): the one make() stored
+		// for it (AB_MCP_Sync_Export::binding()) is the one to hold to.
+		$bind = null === $bind ? self::bound() : $bind;
+		if ( ! self::mark( $package, null === $series ? $package : $series, $bind ) ) {
 			AB_MCP_Protected_Store::remove( 'out', $package );
 			return self::refused( 'store' );
 		}
-		// Switched off, another pair or another account meanwhile (B4).
-		if ( AB_MCP_Staging::bind() !== $bind || self::off() || self::account() !== $user_id ) {
+		// Switched off, another pair or another account meanwhile (B4):
+		// marked first, then read past every cache.
+		if ( self::bound() !== $bind || self::off( true ) || self::account() !== $user_id ) {
 			self::remove_marked( array( array( 'package' => $package ) ) );
 			return self::refused( 'no_permit' );
 		}
@@ -436,7 +459,9 @@ final class AB_MCP_Sync_Order {
 			);
 		}
 		if ( 'ab_mcp_store_quota' === $code ) {
-			return self::refused( 'quota' );
+			// The limit of the account (open exports) or of the site (packages, bytes).
+			$data = $error->get_error_data();
+			return self::refused( 'quota', array( 'limit' => is_array( $data ) && 'exports' === ( $data['quota'] ?? null ) ? 'account' : 'site' ) );
 		}
 		if ( 0 === strpos( $code, 'ab_mcp_store_' ) ) {
 			return self::refused( 'store' );
@@ -457,7 +482,7 @@ final class AB_MCP_Sync_Order {
 	 * A code of CODES, with 409 and no-store.
 	 *
 	 * @param string $code Code.
-	 * @param array  $more The lists of media_none.
+	 * @param array  $more The lists of media_none; the limit of quota.
 	 * @return WP_REST_Response
 	 */
 	private static function refused( $code, array $more = array() ) {
@@ -490,15 +515,34 @@ final class AB_MCP_Sync_Order {
 	}
 
 	/**
-	 * Switch fetching on again (a person, on the page AlphaBridge → Staging).
+	 * Switch fetching on again (a person, on the page AlphaBridge → Staging):
+	 * from now on it works with the account of that person, while it has
+	 * manage_options (account()), bound to the pair as it is now.
 	 *
+	 * Where no bind() can be had or the database refuses the write, the
+	 * account that confirmed the pair stays the one.
+	 *
+	 * @param int $user_id Who switched it on.
 	 * @return true|WP_Error ab_mcp_sync_order_role on a site that is not the
 	 *                       confirmed staging site with a pair; the page
 	 *                       says it (AB_MCP_Admin::trust_notices()).
 	 */
-	public static function allow() {
+	public static function allow( $user_id ) {
 		if ( null === self::permit() ) {
 			return new WP_Error( 'ab_mcp_sync_order_role' );
+		}
+		$bind = AB_MCP_Staging::bind();
+		$bind = null === $bind ? AB_MCP_Staging::new_bind() : $bind;
+		if ( null !== $bind ) {
+			update_option(
+				self::OPTION_ON,
+				array(
+					'bind'    => $bind,
+					'user_id' => (int) $user_id,
+					'at'      => time(),
+				),
+				false
+			);
 		}
 		delete_option( self::OPTION_OFF );
 		return true;
@@ -539,20 +583,36 @@ final class AB_MCP_Sync_Order {
 
 	/**
 	 * A new pair or a new role (AB_MCP_Staging::save(), remove_pair()): the
-	 * packages of the old permission go, and an old switch with them; with a
-	 * new pair fetching is on again, for the account that confirmed it.
+	 * packages of the old permission go, and an old switch with them (and
+	 * the account that switched it on); with a new pair fetching is on
+	 * again, for the account that confirmed it. Only what is bound to
+	 * another bind() than the one stored now goes: where the record was not
+	 * stored, everything stays as it was, and a switch or a package of the
+	 * new pair stays.
 	 *
-	 * @return bool Whether every marked package is gone.
+	 * @return bool Whether every marked package of another bind() is gone.
 	 */
 	public static function forget() {
-		delete_option( self::OPTION_OFF );
-		return self::remove_marked( self::marks() );
+		$bind = self::bound();
+		foreach ( array( self::OPTION_OFF, self::OPTION_ON ) as $name ) {
+			$was = self::stored( $name );
+			if ( null !== $was && ( null === $bind || ! is_array( $was ) || ! isset( $was['bind'] ) || $bind !== $was['bind'] ) ) {
+				delete_option( $name );
+			}
+		}
+		$old = array();
+		foreach ( self::marks() as $mark ) {
+			if ( null === $bind || $bind !== $mark['bind'] ) {
+				$old[] = $mark;
+			}
+		}
+		return self::remove_marked( $old );
 	}
 
 	/**
 	 * The packages this route made, as marked.
 	 *
-	 * @return array<int,array{package:string,series:string}>
+	 * @return array<int,array{package:string,series:string,bind:string|null}>
 	 */
 	public static function made() {
 		return self::marks();
@@ -561,21 +621,56 @@ final class AB_MCP_Sync_Order {
 	/**
 	 * Whether fetching is switched off for the pair as it is now.
 	 *
+	 * @param bool $past_cache Read the switch and bind() past every cache.
 	 * @return bool
 	 */
-	private static function off() {
-		$off  = get_option( self::OPTION_OFF, null );
-		$bind = AB_MCP_Staging::bind();
+	private static function off( $past_cache = false ) {
+		$off  = $past_cache ? self::stored( self::OPTION_OFF ) : get_option( self::OPTION_OFF, null );
+		$bind = $past_cache ? self::bound() : AB_MCP_Staging::bind();
 		return is_array( $off ) && isset( $off['bind'] ) && is_string( $off['bind'] ) && null !== $bind && $bind === $off['bind'];
 	}
 
 	/**
-	 * The account of the permission: the one that confirmed the pair on this
-	 * site, while it exists and has manage_options; else 0.
+	 * The value of an option as stored, past every cache; null for none.
+	 *
+	 * @param string $name Option name.
+	 * @return mixed
+	 */
+	private static function stored( $name ) {
+		global $wpdb;
+		if ( ! ( $wpdb instanceof wpdb ) ) {
+			return get_option( $name, null ); // Without a database (the unit tests).
+		}
+		$row = self::row( $name );
+		return null === $row ? null : maybe_unserialize( $row );
+	}
+
+	/**
+	 * AB_MCP_Staging::bind() as stored now, past every cache.
+	 *
+	 * @return string|null
+	 */
+	private static function bound() {
+		$options = self::stored( AB_MCP_Settings::OPT_OPTIONS );
+		return AB_MCP_Staging::bind( is_array( $options ) && isset( $options[ AB_MCP_Staging::KEY ] ) && is_array( $options[ AB_MCP_Staging::KEY ] ) ? $options[ AB_MCP_Staging::KEY ] : array() );
+	}
+
+	/**
+	 * The account of the permission: the one that switched fetching on for
+	 * the pair as it is now (allow()), else the one that confirmed the pair
+	 * on this site; each while it exists and has manage_options; else 0.
 	 *
 	 * @return int
 	 */
 	private static function account() {
+		$on   = get_option( self::OPTION_ON, null );
+		$bind = AB_MCP_Staging::bind();
+		if ( is_array( $on ) && isset( $on['bind'], $on['user_id'] ) && null !== $bind && $bind === $on['bind'] ) {
+			$user = get_userdata( (int) $on['user_id'] );
+			if ( $user instanceof WP_User && user_can( $user, 'manage_options' ) ) {
+				return (int) $user->ID;
+			}
+		}
 		$pair = AB_MCP_Staging::record()['pair'];
 		if ( null === $pair || $pair['user_id'] < 1 ) {
 			return 0;
@@ -589,7 +684,7 @@ final class AB_MCP_Sync_Order {
 	/**
 	 * The marks as stored; a row that does not read as a list of them is none.
 	 *
-	 * @return array<int,array{package:string,series:string}>
+	 * @return array<int,array{package:string,series:string,bind:string|null}>
 	 */
 	private static function marks() {
 		$list  = json_decode( (string) self::row( self::OPTION_MADE ), true );
@@ -599,6 +694,7 @@ final class AB_MCP_Sync_Order {
 				$marks[] = array(
 					'package' => $mark['package'],
 					'series'  => $mark['series'],
+					'bind'    => isset( $mark['bind'] ) && is_string( $mark['bind'] ) ? $mark['bind'] : null,
 				);
 			}
 		}
@@ -608,15 +704,17 @@ final class AB_MCP_Sync_Order {
 	/**
 	 * Mark a package this route made.
 	 *
-	 * @param string $package Package.
-	 * @param string $series  The first package of its series.
+	 * @param string      $package Package.
+	 * @param string      $series  The first package of its series.
+	 * @param string|null $bind    The bind() it was made for.
 	 * @return bool Whether the mark reads back.
 	 */
-	private static function mark( $package, $series ) {
+	private static function mark( $package, $series, $bind ) {
 		$marks   = self::marks();
 		$marks[] = array(
 			'package' => $package,
 			'series'  => $series,
+			'bind'    => $bind,
 		);
 		self::put_row( self::OPTION_MADE, (string) wp_json_encode( $marks ) );
 		return in_array( $package, array_column( self::marks(), 'package' ), true );
@@ -686,11 +784,13 @@ final class AB_MCP_Sync_Order {
 	}
 
 	/**
-	 * Whether one more question back fits the rate; counted. Under the lock.
+	 * Whether one more question back fits the rate; with $count, one more
+	 * that brought no valid sheet is counted. Under the lock.
 	 *
-	 * @return bool
+	 * @param bool $count Count one.
+	 * @return bool Whether it fits; with $count, whether it was counted.
 	 */
-	private static function counted() {
+	private static function rate( $count ) {
 		$now  = time();
 		$rate = explode( ':', (string) self::row( self::OPTION_RATE ) );
 		$from = isset( $rate[0] ) ? (int) $rate[0] : 0;
@@ -699,8 +799,8 @@ final class AB_MCP_Sync_Order {
 			$from = $now;
 			$done = 0;
 		}
-		if ( $done >= self::RATE ) {
-			return false;
+		if ( ! $count ) {
+			return $done < self::RATE;
 		}
 		return self::put_row( self::OPTION_RATE, $from . ':' . ( $done + 1 ) );
 	}

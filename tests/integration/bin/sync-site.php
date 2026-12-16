@@ -684,10 +684,15 @@ foreach ( $ab_it_steps as $ab_it_i => $ab_it_step ) {
 			wp_set_current_user( $ab_it_admin );
 			break;
 		case 'order_allow':
-			$ab_it_out = AB_MCP_Sync_Order::allow();
+			$ab_it_out = AB_MCP_Sync_Order::allow( get_current_user_id() );
 			break;
 		case 'order_forbid':
 			$ab_it_out = AB_MCP_Sync_Order::forbid( get_current_user_id() );
+			break;
+		case 'order_forget':
+			// As save() calls it after the record: here with bind() unchanged,
+			// as where the new record was not stored.
+			$ab_it_out = AB_MCP_Sync_Order::forget();
 			break;
 		case 'order_permit':
 			$ab_it_out = AB_MCP_Sync_Order::permit();

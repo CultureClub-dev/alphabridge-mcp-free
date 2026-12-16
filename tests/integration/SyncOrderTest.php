@@ -110,21 +110,27 @@ final class SyncOrderTest extends TestCase {
 		for ( $i = 1; $i <= 4; $i++ ) {
 			$steps[] = self::step( self::sheet(), 'never' . $i, array( 'answer' => array( 'status' => 404 ) ) );
 		}
-		$steps[] = self::step( self::sheet(), 'sixth' );
+		// Orders A confirmed do not count (a click of a person there, Codex F5).
+		for ( $i = 1; $i <= 7; $i++ ) {
+			$steps[] = self::step( self::sheet(), 'ok' . $i );
+		}
+		$steps[] = self::step( self::sheet(), 'sixth', array( 'answer' => array( 'status' => 404 ) ) );
 		$steps[] = self::step( self::sheet(), 'over' );
 		$steps[] = array(
 			'op' => 'order_made',
 			'as' => 'made',
 		);
 		$got = self::b( $steps );
-		self::assertSame( 200, $got['sixth']['status'], 'The sixth question back in the minute is answered. ' . wp_json_encode( $got['sixth']['data'] ) );
+		for ( $i = 1; $i <= 7; $i++ ) {
+			self::assertSame( 200, $got[ 'ok' . $i ]['status'], 'More than six confirmed orders in the minute are answered: ' . $i . ' ' . wp_json_encode( $got[ 'ok' . $i ]['data'] ) );
+		}
 		$no = self::no_route();
-		foreach ( array( 'wrong' => 1, 'never1' => 1, 'never4' => 1, 'over' => 0 ) as $case => $calls ) {
+		foreach ( array( 'wrong' => 1, 'never1' => 1, 'never4' => 1, 'sixth' => 1, 'over' => 0 ) as $case => $calls ) {
 			self::assertSame( 404, $got[ $case ]['status'], $case );
 			self::assertSame( $no, $got[ $case ]['data'], $case );
-			self::assertCount( $calls, $got[ $case ]['calls'], $case . ': questions back (over the rate: none).' );
+			self::assertCount( $calls, $got[ $case ]['calls'], $case . ': questions back (over the rate of six unconfirmed: none).' );
 		}
-		self::assertSame( array( $got['sixth']['data']['package_id'] ), array_column( $got['made'], 'package' ) );
+		self::assertContains( $got['ok7']['data']['package_id'], array_column( $got['made'], 'package' ) );
 	}
 
 	public function testAfterTheQuestionBackARefusalIsACodeAndNoPackage(): void {
@@ -179,7 +185,8 @@ final class SyncOrderTest extends TestCase {
 		self::assertTrue( $got['off'] );
 		foreach ( array( 'no_permit', 'mode', 'key', 'busy', 'quota' ) as $code ) {
 			self::assertSame( 409, $got[ $code ]['status'], $code . ' (before the route: rest_no_route). ' . wp_json_encode( $got[ $code ]['data'] ) );
-			self::assertSame( array( 'refused' => $code ), $got[ $code ]['data'], $code );
+			// Three exports of the account: the limit of the account, not of the site.
+			self::assertSame( array( 'refused' => $code ) + ( 'quota' === $code ? array( 'limit' => 'account' ) : array() ), $got[ $code ]['data'], $code );
 			self::assertSame( 'no-store', $got[ $code ]['headers']['Cache-Control'] ?? null, $code );
 			self::assertCount( 1, $got[ $code ]['calls'], $code );
 			self::assertSame( 0, $got[ $code ]['user'], $code );
@@ -233,6 +240,57 @@ final class SyncOrderTest extends TestCase {
 		self::assertSame( 200, $got['after']['status'], 'The next valid order is made: the locks are free. ' . wp_json_encode( $got['after']['data'] ) );
 		self::assertSame( 0, $got['after']['user'] );
 		self::assertSame( array( $got['after']['data']['package_id'] ), array_column( $got['made'], 'package' ) );
+	}
+
+	public function testWithoutANewBindForgetKeepsTheSwitchAndThePackagesAndAPairWithoutBindIsServed(): void {
+		self::pair();
+		$got = self::b(
+			array(
+				self::step( self::sheet(), 'first' ),
+				// As after a save() whose record was not stored (Codex F7, F4).
+				array(
+					'op' => 'order_forget',
+					'as' => 'forgot',
+				),
+				array(
+					'op' => 'order_made',
+					'as' => 'made',
+				),
+				array(
+					'op' => 'order_forbid',
+					'as' => 'off',
+				),
+				array( 'op' => 'order_forget' ),
+				self::step( self::sheet(), 'still_off' ),
+				array( 'op' => 'order_allow' ),
+				array(
+					'op' => 'staging_raw',
+					'as' => 'raw',
+				),
+			)
+		);
+		self::assertSame( 200, $got['first']['status'], wp_json_encode( $got['first']['data'] ) );
+		self::assertTrue( $got['forgot'] );
+		self::assertSame( array( $got['first']['data']['package_id'] ), array_column( $got['made'], 'package' ), 'The same bind(): the package stays.' );
+		self::assertTrue( $got['off'] );
+		self::assertSame( 409, $got['still_off']['status'], 'The same bind(): the switch stays. ' . wp_json_encode( $got['still_off']['data'] ) );
+		self::assertSame( array( 'refused' => 'no_permit' ), $got['still_off']['data'] );
+
+		// A pair stored by an older version: no bind() before make(); the one
+		// make() stored holds, no no_permit at the first fetch (Codex F7).
+		$raw = $got['raw'];
+		self::assertIsString( $raw['bind'] ?? null, wp_json_encode( $raw ) );
+		unset( $raw['bind'] );
+		$old = self::b(
+			array(
+				array(
+					'op'    => 'staging_raw_set',
+					'value' => $raw,
+				),
+				self::step( self::sheet(), 'older' ),
+			)
+		);
+		self::assertSame( 200, $old['older']['status'], wp_json_encode( $old['older']['data'] ) );
 	}
 
 	public function testSwitchingOffRemovesThePackagesAndANewPairHoldsWithItsAccount(): void {
@@ -374,6 +432,27 @@ final class SyncOrderTest extends TestCase {
 		self::assertIsString( $last['other']['code'] ?? null, 'Another administrator of B does not get it. ' . wp_json_encode( $last['other'] ) );
 		self::assertSame( 409, $last['editor']['status'] );
 		self::assertSame( array( 'refused' => 'permit_account' ), $last['editor']['data'], 'Without manage_options nothing is made.' );
+
+		// The way of permit_account: another administrator switches fetching
+		// off and on again, and it works with that account (Codex F6).
+		$admin = (int) AB_MCP_IT_Sites::site( 'b' )['admin']['user_id'];
+		$back  = self::b(
+			array(
+				array(
+					'op'   => 'as_user',
+					'user' => $admin,
+				),
+				array( 'op' => 'order_forbid' ),
+				array( 'op' => 'order_allow' ),
+				array(
+					'op' => 'order_permit',
+					'as' => 'permit',
+				),
+				self::step( self::sheet(), 'back' ),
+			)
+		);
+		self::assertSame( $admin, $back['permit']['user_id'], 'The account that switched fetching on.' );
+		self::assertSame( 200, $back['back']['status'], 'Switched off and on again: made. ' . wp_json_encode( $back['back']['data'] ) );
 	}
 
 	/* ------------------------------------------------------------ helpers */

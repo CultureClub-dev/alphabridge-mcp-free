@@ -199,7 +199,11 @@ final class AB_MCP_Sync_Pickup {
 		return self::locked(
 			static function () use ( $fetcher ) {
 				$state = self::mine();
-				return null === $state || 'done' === $state['stage'] ? self::said( 'nothing' ) : self::run( $state, $fetcher );
+				if ( null === $state || 'done' === $state['stage'] ) {
+					return self::said( 'nothing' );
+				}
+				// An open takeover keeps the report it works with (as fresh()).
+				return self::run_open() ? self::said( 'run' ) : self::run( $state, $fetcher );
 			}
 		);
 	}
@@ -279,8 +283,7 @@ final class AB_MCP_Sync_Pickup {
 		if ( null === $print ) {
 			return self::said( 'anchor' );
 		}
-		self::load();
-		if ( AB_MCP_Sync_Schema::available() && is_array( AB_MCP_Sync_Run::open_run() ) ) {
+		if ( self::run_open() ) {
 			return self::said( 'run' );
 		}
 		delete_option( self::OPTION_ORDER );
@@ -299,7 +302,18 @@ final class AB_MCP_Sync_Pickup {
 			'contents'  => array(),
 			'renewed'   => false,
 			'notes'     => array(),
+			'missed'    => 0,
 		);
+	}
+
+	/**
+	 * Whether a takeover is open on this site (its report is not replaced).
+	 *
+	 * @return bool
+	 */
+	private static function run_open() {
+		self::load();
+		return AB_MCP_Sync_Schema::available() && is_array( AB_MCP_Sync_Run::open_run() );
 	}
 
 	/**
@@ -346,13 +360,15 @@ final class AB_MCP_Sync_Pickup {
 		$fetcher = null === $fetcher ? new AB_MCP_Sync_Fetcher() : $fetcher;
 		$until   = self::now() + self::BUDGET;
 		do {
-			if ( 'report' === $state['stage'] ) {
+			$stage = $state['stage'];
+			if ( 'report' === $stage ) {
 				$step = self::report_step( $state );
-			} elseif ( 'objects' === $state['stage'] || 'media' === $state['stage'] ) {
+			} elseif ( 'objects' === $stage || 'media' === $stage ) {
 				$step = self::contents_step( $state, $fetcher );
 			} else {
 				$step = self::inventory_step( $state, $fetcher );
 			}
+			$step          = is_wp_error( $step ) ? self::plain( $step, $stage ) : $step;
 			$state['code'] = is_wp_error( $step ) ? (string) $step->get_error_code() : '';
 			self::keep( $state );
 			if ( is_wp_error( $step ) ) {
@@ -360,9 +376,33 @@ final class AB_MCP_Sync_Pickup {
 			}
 		} while ( 'done' !== $state['stage'] && self::now() < $until );
 		if ( 'done' === $state['stage'] ) {
-			return __( 'The state of the staging site is here: its report is ready, and its pieces are listed on the page AlphaBridge → Staging.', 'alphabridge-mcp' );
+			$done   = __( 'The state of the staging site is here: its report is ready for the takeover on the page AlphaBridge → Staging.', 'alphabridge-mcp' );
+			$missed = (int) ( $state['missed'] ?? 0 );
+			/* translators: %d: the files of the staging site that did not come along. */
+			return 0 === $missed ? $done : $done . ' ' . sprintf( _n( '%d file of the staging site did not come along: it is too large for fetching, cannot be read there, or the administrator fetching works with may not read it. Take it over through the AI connection, or fix it on the staging site and use Fetch the state from staging again.', '%d files of the staging site did not come along: they are too large for fetching, cannot be read there, or the administrator fetching works with may not read them. Take them over through the AI connection, or fix them on the staging site and use Fetch the state from staging again.', $missed, 'alphabridge-mcp' ), $missed );
 		}
 		return self::goes_on( self::count_of( $state ) );
+	}
+
+	/**
+	 * A refusal of a step in the words of this page (no names of tools): its
+	 * own, one of the fetcher and one of the pair as they are; one of the
+	 * storage of this site, of the report or of the import as a plain
+	 * sentence with its way.
+	 *
+	 * @param WP_Error $error The refusal.
+	 * @param string   $stage The stage the step was in.
+	 * @return WP_Error
+	 */
+	private static function plain( WP_Error $error, $stage ) {
+		$code = (string) $error->get_error_code();
+		if ( 0 === strpos( $code, 'ab_mcp_sync_pickup_' ) || 0 === strpos( $code, 'ab_mcp_sync_anchor_' ) || in_array( $code, self::FETCHER_SAID, true ) ) {
+			return $error;
+		}
+		if ( 0 === strpos( $code, 'ab_mcp_store_' ) ) {
+			return self::said( 'store_here' );
+		}
+		return self::said( 'report' === $stage ? 'report' : 'import' );
 	}
 
 	/**
@@ -490,6 +530,8 @@ final class AB_MCP_Sync_Pickup {
 			$state['current'] = array(
 				'package_id' => $package['package_id'],
 				'fetch'      => $package['fetch'],
+				// The files of it that do not come along: too large, unread, withheld.
+				'missed'     => 'media' === $purpose ? count( (array) ( $media['too_large'] ?? array() ) ) + count( (array) ( $media['unread'] ?? array() ) ) + (int) ( $package['withheld']['count'] ?? 0 ) : 0,
 				'rest'       => array_merge(
 					array_values( array_filter( $refs, static fn( array $one ): bool => in_array( $one['ref'], $left, true ) ) ),
 					array_slice( $state[ $purpose ], count( $refs ) )
@@ -513,6 +555,7 @@ final class AB_MCP_Sync_Pickup {
 			return $taken;
 		}
 		$state['contents'][] = (string) $state['current']['package_id'];
+		$state['missed']     = (int) ( $state['missed'] ?? 0 ) + (int) ( $state['current']['missed'] ?? 0 );
 		$state[ $purpose ]   = $state['current']['rest'];
 		$state['current']    = null;
 		if ( array() === $state[ $purpose ] ) {
@@ -691,7 +734,13 @@ final class AB_MCP_Sync_Pickup {
 			if ( ! empty( $data['too_large'] ) ) {
 				return self::said( 'media_too_large' );
 			}
-			return self::said( empty( $data['unread'] ) ? 'store' : 'media_unread' );
+			if ( ! empty( $data['unread'] ) ) {
+				return self::said( 'media_unread' );
+			}
+			return self::said( empty( $data['withheld'] ) ? 'store' : 'media_withheld' );
+		}
+		if ( 'quota' === $code && 'site' === ( $data['limit'] ?? null ) ) {
+			return self::said( 'quota_site' );
 		}
 		return self::said( $code );
 	}
@@ -781,7 +830,7 @@ final class AB_MCP_Sync_Pickup {
 				$text = __( 'The staging site did not answer in time, or it sent this site elsewhere: check its address and https on the page AlphaBridge → Staging, then try again.', 'alphabridge-mcp' );
 				break;
 			case 'not_confirmed':
-				$text = __( 'The staging site did not confirm the order: it is busy, cannot reach this site, or runs an older version of AlphaBridge. Try again in a minute; if it stays so, update AlphaBridge on the staging site, check its address and https (the staging site must reach this site), or fetch the state over the AI connection.', 'alphabridge-mcp' );
+				$text = __( 'The staging site did not confirm the order: it is busy, cannot reach this site, runs an older version of AlphaBridge, or lost its role, its pair or its key. Wait a minute, then use Continue fetching; if it stays so, check the pair on the page AlphaBridge → Staging of the staging site, update AlphaBridge there, check its address and https (the staging site must reach this site), or fetch the state over the AI connection.', 'alphabridge-mcp' );
 				break;
 			case 'not_taken':
 				$text = __( 'The staging site did not take the confirmed order (the secret did not arrive, the address does not match, or the clocks of both sites differ): try again; if it stays so, check the time of both sites and that the server of the staging site passes on its own request headers.', 'alphabridge-mcp' );
@@ -792,7 +841,7 @@ final class AB_MCP_Sync_Pickup {
 				break;
 			case 'permit_account':
 				/* translators: %s: the page AlphaBridge → Staging of the staging site. */
-				$text = sprintf( __( 'The administrator who confirmed the pair on the staging site is gone there or no administrator any more: confirm the pair once again on its page AlphaBridge → Staging (%s), then try again.', 'alphabridge-mcp' ), self::staging_page() );
+				$text = sprintf( __( 'The administrator that fetching works with on the staging site is gone there or no administrator any more: on the staging site under AlphaBridge → Staging (%s), switch fetching off and on again, then try again.', 'alphabridge-mcp' ), self::staging_page() );
 				break;
 			case 'mode':
 				$text = __( 'The staging site is not set to full access: switch it to full access in AlphaBridge on the staging site, then try again.', 'alphabridge-mcp' );
@@ -804,7 +853,10 @@ final class AB_MCP_Sync_Pickup {
 				$text = __( 'The staging site is already making a package for this site: wait a minute, then try again.', 'alphabridge-mcp' );
 				break;
 			case 'quota':
-				$text = __( 'On the staging site three exports of this account are open already (also from the AI connection): try again tomorrow, or confirm the pair there with another administrator.', 'alphabridge-mcp' );
+				$text = __( 'On the staging site three exports of the administrator fetching works with are open already (also from the AI connection): try again tomorrow, or on the staging site under AlphaBridge → Staging switch fetching off and on again as another administrator.', 'alphabridge-mcp' );
+				break;
+			case 'quota_site':
+				$text = __( 'The staging site keeps as many packages as it may (normally 5, or 512 MiB in all): wait until older packages are removed there, normally a day after they were made, then try again.', 'alphabridge-mcp' );
 				break;
 			case 'store':
 				$text = __( 'The storage on the staging site is full or cannot be written: check it there, then try again.', 'alphabridge-mcp' );
@@ -817,6 +869,18 @@ final class AB_MCP_Sync_Pickup {
 				break;
 			case 'media_unread':
 				$text = __( 'A file on the staging site cannot be read: check it there, then try again.', 'alphabridge-mcp' );
+				break;
+			case 'media_withheld':
+				$text = __( 'The administrator fetching works with on the staging site may not read these files: on the staging site under AlphaBridge → Staging, switch fetching off and on again as an administrator who may read them, then use Continue fetching; or take the files over through the AI connection.', 'alphabridge-mcp' );
+				break;
+			case 'import':
+				$text = __( 'This site could not take over a package of the staging site: use Continue fetching to try once more; if it stays so, begin again with Fetch the state from staging on the page AlphaBridge → Staging.', 'alphabridge-mcp' );
+				break;
+			case 'report':
+				$text = __( 'This site could not reckon the state of the staging site from its packages: use Continue fetching to try once more; if it stays so, begin again with Fetch the state from staging on the page AlphaBridge → Staging.', 'alphabridge-mcp' );
+				break;
+			case 'store_here':
+				$text = __( 'The storage of this site is full or cannot be written: wait until older packages are removed (normally a day after they arrived), or ask the host to check the free space; then use Continue fetching.', 'alphabridge-mcp' );
 				break;
 			case 'chunks':
 				$text = __( 'Part of the package did not arrive from the staging site: try again; if it stays so, check its address and https on the page AlphaBridge → Staging.', 'alphabridge-mcp' );

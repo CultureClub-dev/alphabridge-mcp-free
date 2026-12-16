@@ -80,9 +80,10 @@ $ab_mcp_options = array(
 	'ab_mcp_sync_boundary',
 	'ab_mcp_sync_guard',
 	// The fetching by the production site (AB_MCP_Sync_Order): the switch
-	// «off», the packages it made, the orders seen, the rate, the lock and
-	// the mark of a package being made.
+	// «off», the account that switched it on, the packages it made, the
+	// orders seen, the rate, the lock and the mark of a package being made.
 	'ab_mcp_sync_order_off',
+	'ab_mcp_sync_order_on',
 	'ab_mcp_sync_order_made',
 	'ab_mcp_sync_order_seen',
 	'ab_mcp_sync_order_rate',

@@ -181,10 +181,12 @@ class AB_MCP_Staging {
 	 * within the same second is no longer the pair it was. Null where none
 	 * is stored as rebind() writes it.
 	 *
+	 * @param array|null $raw The record as read past every cache
+	 *                        (AB_MCP_Sync_Order::bound()); null reads it.
 	 * @return string|null 32 hex digits.
 	 */
-	public static function bind() {
-		$raw = AB_MCP_Settings::get( self::KEY, array() );
+	public static function bind( $raw = null ) {
+		$raw = null === $raw ? AB_MCP_Settings::get( self::KEY, array() ) : $raw;
 		return is_array( $raw ) && isset( $raw['bind'] ) && is_string( $raw['bind'] ) && 1 === preg_match( '/^[0-9a-f]{32}\z/', $raw['bind'] ) ? $raw['bind'] : null;
 	}
 
@@ -484,7 +486,9 @@ class AB_MCP_Staging {
 
 		if ( $role_changed || $pair_changed || $confirmed ) {
 			AB_MCP_Settings::set( self::KEY, self::rebind( $raw ) );
-			// The packages fetched for the old pair go, and a switch with them.
+			// The packages fetched for the old pair go, and a switch with them
+			// (bound to another bind() than the one stored now: where the
+			// record was not stored, everything stays as it was).
 			if ( class_exists( 'AB_MCP_Sync_Order' ) ) {
 				AB_MCP_Sync_Order::forget();
 			}
