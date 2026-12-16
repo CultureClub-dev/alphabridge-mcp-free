@@ -874,7 +874,8 @@ final class AB_MCP_Transfer {
 	 * The pieces with the title and the status each has on the staging site,
 	 * read from the packages of objects the person fetched for the report
 	 * (one reading for the page; AB_MCP_Sync_Engine::lines()): title and
-	 * status null where its object is not in them. Reads only.
+	 * status null where its object is not in them; an image offered on its
+	 * own without its file loses its form (without_files()). Reads only.
 	 *
 	 * @param array   $found  AB_MCP_Sync_Report::find(), done.
 	 * @param array[] $pieces piece_shown() each.
@@ -894,6 +895,36 @@ final class AB_MCP_Transfer {
 			$pieces[ $i ]['title']  = is_array( $row ) && isset( $row['post_title'] ) ? AB_MCP_Sync_Post_Writer::bytes( $row['post_title'] ) : null;
 			$pieces[ $i ]['status'] = is_array( $row ) && isset( $row['post_status'] ) ? AB_MCP_Sync_Post_Writer::bytes( $row['post_status'] ) : null;
 		}
+		return is_array( $lines ) && array() !== $lines ? self::without_files( $pieces, $lines ) : $pieces;
+	}
+
+	/**
+	 * An image offered on its own with its form whose file the run would lay
+	 * and no package of media of the person carries loses its form, refused
+	 * with that file by name (Behebung L6): the same check the plan makes
+	 * for an image that goes with a piece (AB_MCP_Sync_Attachment_Writer::
+	 * media_missing(), asked by AB_MCP_Sync_Push::piece_media()), which
+	 * its run would refuse at its check. Reads only.
+	 *
+	 * @param array[] $pieces piece_shown() each.
+	 * @param array   $lines  AB_MCP_Sync_Engine::lines() of the packages of the person.
+	 * @return array[]
+	 */
+	public static function without_files( array $pieces, array $lines ) {
+		foreach ( $pieces as $i => $piece ) {
+			$line = 'attachment' === $piece['kind'] && null !== $piece['form'] ? ( $lines['lines'][ "attachment\0" . $piece['ref'] ] ?? null ) : null;
+			$path = is_array( $line ) ? AB_MCP_Sync_Attachment_Writer::media_missing( $line, array( 'staging_ref' => (string) $piece['ref'] ), (array) ( $lines['media'] ?? array() ) ) : null;
+			if ( null !== $path ) {
+				$pieces[ $i ]['form']    = null;
+				$pieces[ $i ]['plan']    = null;
+				$pieces[ $i ]['refused'] = array(
+					'code'  => 'ab_mcp_sync_media_missing',
+					'text'  => '',
+					'image' => true,
+					'file'  => substr( (string) strrchr( '/' . $path, '/' ), 1 ),
+				);
+			}
+		}
 		return $pieces;
 	}
 
@@ -904,8 +935,9 @@ final class AB_MCP_Transfer {
 	 * same, how many are new on both sites with the same contents (action
 	 * pair, proposal equal); rows, at most PIECES of those new on both with
 	 * other contents or perhaps the same (pair, differs or uncertain) or
-	 * changed on both (choose), each with its entry, kind, subtype, identity
-	 * and why (differs, uncertain, choose), and count, all of them; live, how
+	 * changed on both (choose) or new on both with a proposal not known here
+	 * (other; Behebung L8), each with its entry, kind, subtype, identity
+	 * (identity_of()) and why, and count, all of them; live, how
 	 * many are new or changed only on this site (keep). Null where a part
 	 * does not read. The seam of the part «pairing», which adds its button
 	 * to these rows. Reads only.
@@ -928,20 +960,44 @@ final class AB_MCP_Transfer {
 			foreach ( $list as $entry ) {
 				$action = is_array( $entry ) && AB_MCP_Sync_Push::own_piece( $entry ) ? (string) ( $entry['action'] ?? '' ) : '';
 				$why    = 'pair' === $action ? (string) ( $entry['proposal'] ?? '' ) : $action;
+				// A pair with a proposal not known here counts as well (Behebung L8).
+				$why = 'pair' === $action && ! in_array( $why, array( 'equal', 'differs', 'uncertain' ), true ) ? 'other' : $why;
 				if ( 'keep' === $action || 'equal' === $why ) {
 					++$out[ 'keep' === $action ? 'live' : 'same' ];
-				} elseif ( in_array( $why, array( 'differs', 'uncertain', 'choose' ), true ) && ++$out['count'] <= self::PIECES ) {
+				} elseif ( in_array( $why, array( 'differs', 'uncertain', 'choose', 'other' ), true ) && ++$out['count'] <= self::PIECES ) {
 					$out['rows'][] = array(
 						'n'        => (int) $entry['n'],
 						'kind'     => (string) $entry['kind'],
 						'subtype'  => (string) ( $entry['subtype'] ?? '' ),
-						'identity' => (array) ( $entry['staging']['identity'] ?? array() ),
+						'identity' => self::identity_of( $entry ),
 						'why'      => $why,
 					);
 				}
 			}
 		}
 		return $out;
+	}
+
+	/**
+	 * The identity of an entry on the staging site (unpaired()): its own,
+	 * else that of the first of its candidates there with one, else on the
+	 * live site (an entry uncertain names them so; Behebung L8).
+	 *
+	 * @param array $entry The entry.
+	 * @return array
+	 */
+	private static function identity_of( array $entry ) {
+		if ( is_array( $entry['staging']['identity'] ?? null ) ) {
+			return $entry['staging']['identity'];
+		}
+		foreach ( array( 'staging', 'live' ) as $side ) {
+			foreach ( (array) ( $entry['candidates'][ $side ] ?? array() ) as $one ) {
+				if ( is_array( $one['identity'] ?? null ) ) {
+					return $one['identity'];
+				}
+			}
+		}
+		return array();
 	}
 
 	/**
@@ -1337,13 +1393,16 @@ final class AB_MCP_Transfer {
 	 * (each object it wrote is taken back) or partly (some); link, the piece
 	 * on this site where it was written and is there; with, what it made new
 	 * besides the piece, by name; written, each object written and not taken
-	 * back, by name; stays, the places the steps of the object of the row
-	 * left out (result left_out); back, the objects taken back, and rest, those its way back
-	 * left as a rest (its result names one), by name; way_back, whether the
-	 * way back of its run goes (its backups kept, an object not taken back);
-	 * along, for the row of an entry that went with the piece ($n), the
-	 * piece by name, else null. A step of the way back counts once it is
-	 * done.
+	 * back, by name, also one whose step is unclear after it was written,
+	 * and unclear those (their pair not noted; Behebung L3), or a rest where
+	 * that step names one; stays, the places the steps of the object of the
+	 * row left out (result left_out); back, the objects taken back, part,
+	 * those that went back only in part (the step of their way back
+	 * unclear, L4), and rest, those its way back left as a rest (its result
+	 * names one), by name; way_back, whether the way back of its run goes
+	 * (its backups kept, an object not taken back); along, for the row of
+	 * an entry that went with the piece ($n), the piece by name, else null.
+	 * A step of the way back counts once it is done or unclear.
 	 *
 	 * @param array   $run     The run as closed.
 	 * @param array[] $steps   Its steps.
@@ -1359,12 +1418,7 @@ final class AB_MCP_Transfer {
 				$objects[ (int) $object['seq'] ] = $object;
 			}
 		}
-		$back = array();
-		foreach ( $reverts as $step ) {
-			if ( 'revert' === ( $step['op'] ?? null ) && 'done' === ( $step['state'] ?? null ) && isset( $step['parts']['forward_seq'] ) && (int) ( $step['parts']['forward_run'] ?? $run['run_id'] ) === (int) $run['run_id'] ) {
-				$back[ (int) $step['parts']['forward_seq'] ] = isset( $step['result']['rest'] );
-			}
-		}
+		$back  = self::backs( $run, $reverts );
 		$piece = (int) ( $run['plan']['selection']['single_item'] ?? 0 );
 		$out   = array(
 			'state'    => 'closed_done' === $run['state'] ? 'done' : 'closed',
@@ -1374,14 +1428,18 @@ final class AB_MCP_Transfer {
 			'written'  => array(),
 			'stays'    => array(),
 			'back'     => array(),
+			'part'     => array(),
 			'rest'     => array(),
+			'unclear'  => array(),
 			'way_back' => false,
 			'along'    => null,
 		);
 		$mine = $n > 0 ? (int) $n : $piece;
+		$went = false;
 		foreach ( $steps as $step ) {
 			$object = $objects[ (int) ( $step['seq'] ?? 0 ) ] ?? null;
-			if ( null === $object || 'write' !== ( $step['op'] ?? null ) || 'done' !== ( $step['state'] ?? null ) ) {
+			$as     = null === $object ? null : self::written_as( $step, $back );
+			if ( null === $as ) {
 				continue;
 			}
 			$live = (int) ( $step['result']['live_ref'] ?? 0 );
@@ -1389,11 +1447,12 @@ final class AB_MCP_Transfer {
 			foreach ( $mine === (int) ( $object['n'] ?? 0 ) ? (array) ( $step['result']['left_out'] ?? array() ) : array() as $site ) {
 				$out['stays'][] = (array) $site;
 			}
-			if ( isset( $back[ (int) $step['seq'] ] ) ) {
-				$out[ $back[ (int) $step['seq'] ] ? 'rest' : 'back' ][] = $name;
+			$went           = $went || isset( $back[ (int) $step['seq'] ] );
+			$out[ $as ][]   = $name;
+			$out['written'] = 'unclear' === $as ? array_merge( $out['written'], array( $name ) ) : $out['written'];
+			if ( ! in_array( $as, array( 'written', 'unclear' ), true ) ) {
 				continue;
 			}
-			$out['written'][] = $name;
 			$out['along']     = $piece === (int) ( $object['n'] ?? 0 ) && $mine !== $piece ? $name : $out['along'];
 			if ( $mine === (int) ( $object['n'] ?? 0 ) ) {
 				$out['link'] = $out['link'] ?? self::live_link( (string) $object['kind'], $live );
@@ -1401,11 +1460,52 @@ final class AB_MCP_Transfer {
 				$out['with'][] = $name;
 			}
 		}
-		if ( array() !== $out['back'] || array() !== $out['rest'] ) {
-			$out['state'] = array() === $out['written'] ? 'back' : 'partly';
+		if ( $went ) {
+			$out['state'] = array() === $out['written'] && array() === $out['part'] ? 'back' : 'partly';
 		}
 		$out['way_back'] = $kept && array() !== $out['written'];
 		return $out;
+	}
+
+	/**
+	 * The steps of the ways back of a run (result_of()), each done or
+	 * unclear: by the step it took back, back, rest where its result names
+	 * one, part where it is unclear (it went back only in part; Behebung L4).
+	 *
+	 * @param array   $run     The run.
+	 * @param array[] $reverts The steps of its ways back.
+	 * @return array<int,string>
+	 */
+	private static function backs( array $run, array $reverts ) {
+		$back = array();
+		foreach ( $reverts as $step ) {
+			if ( 'revert' === ( $step['op'] ?? null ) && in_array( $step['state'] ?? null, array( 'done', 'unclear' ), true ) && isset( $step['parts']['forward_seq'] ) && (int) ( $step['parts']['forward_run'] ?? $run['run_id'] ) === (int) $run['run_id'] ) {
+				$back[ (int) $step['parts']['forward_seq'] ] = 'unclear' === $step['state'] ? 'part' : ( isset( $step['result']['rest'] ) ? 'rest' : 'back' );
+			}
+		}
+		return $back;
+	}
+
+	/**
+	 * Where a step of a run counts in its result (result_of()): null for
+	 * none (no write, or not written); as its way back took it (backs());
+	 * written once done; unclear after it was written (its pair not made,
+	 * it is on this site; Behebung L3), as a rest where its result names
+	 * one.
+	 *
+	 * @param array             $step The step.
+	 * @param array<int,string> $back backs().
+	 * @return string|null back, part, rest, written, unclear.
+	 */
+	private static function written_as( array $step, array $back ) {
+		$state = $step['state'] ?? null;
+		if ( 'write' !== ( $step['op'] ?? null ) || ! ( 'done' === $state || ( 'unclear' === $state && (int) ( $step['result']['live_ref'] ?? 0 ) > 0 ) ) ) {
+			return null;
+		}
+		if ( isset( $back[ (int) ( $step['seq'] ?? 0 ) ] ) ) {
+			return $back[ (int) $step['seq'] ];
+		}
+		return 'done' === $state ? 'written' : ( isset( $step['result']['rest'] ) ? 'rest' : 'unclear' );
 	}
 
 	/**
@@ -2108,10 +2208,34 @@ final class AB_MCP_Transfer {
 			}
 		);
 		if ( is_wp_error( $begun ) ) {
-			return $begun;
+			return self::refusal_for_person( $begun );
 		}
 		$run_id = (int) $begun['run_id'];
 		return self::go_on( $run_id );
+	}
+
+	/**
+	 * A refusal before the run of a piece begins, in a sentence for a person
+	 * (Behebung L5): no tool, no entry or run number; another open: go on
+	 * with it or abort it; busy: wait; the state
+	 * or the contents changed since or not here: fetch again; any other: the
+	 * way and the AI assistant to ask why. Its code and its data stay.
+	 *
+	 * @param WP_Error $refused The refusal of begin_for_person().
+	 * @return WP_Error
+	 */
+	public static function refusal_for_person( WP_Error $refused ) {
+		$code = (string) $refused->get_error_code();
+		if ( 'ab_mcp_sync_run_open' === $code ) {
+			$text = __( 'Another takeover is still open, so this page was not taken over. Go on with it or abort it in its row or in the list of the runs below, then use Take over again.', 'alphabridge-mcp' );
+		} elseif ( in_array( $code, array( 'ab_mcp_sync_run_busy', 'ab_mcp_sync_order_lock', 'ab_mcp_sync_pickup_lock' ), true ) ) {
+			$text = __( 'Another takeover runs right now, so this page was not taken over. Wait until it is done, then use Take over again.', 'alphabridge-mcp' );
+		} elseif ( in_array( $code, array_merge( AB_MCP_Sync_Pickup::NO_REPORT, AB_MCP_Sync_Pickup::NO_CONTENTS, array( 'ab_mcp_sync_objects_changed', 'ab_mcp_sync_push_changed', 'ab_mcp_sync_push_gone', 'ab_mcp_sync_push_pair', 'ab_mcp_sync_push_shown' ) ), true ) ) {
+			$text = __( 'This page was not taken over and nothing was written: it or its contents changed since the state was fetched. Use Fetch the state from staging above, then take it over.', 'alphabridge-mcp' );
+		} else {
+			$text = __( 'This page was not taken over. Use Fetch the state from staging above, then take it over; if it is refused again, ask your AI assistant why.', 'alphabridge-mcp' );
+		}
+		return new WP_Error( $code, $text, $refused->get_error_data() );
 	}
 
 	/**

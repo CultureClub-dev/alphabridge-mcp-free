@@ -11863,3 +11863,64 @@ msgstr "Os passos desta assunção não podem ser lidos agora: recarregue a pág
 #, php-format
 msgid "%1$s %2$s: the takeover goes on; its row below shows how far."
 msgstr "%1$s %2$s: a assunção continua; a sua linha abaixo mostra até onde chegou."
+
+msgid "Use Fetch the state from staging above again: it brings the next ones in place of those taken over."
+msgstr "Use de novo Obter o estado do staging acima: traz as seguintes no lugar das assumidas."
+
+msgid "Take over the pages on the first page, then fetch again with Fetch the state from staging above: that brings the contents of the next ones."
+msgstr "Assuma as páginas da primeira página e depois obtenha de novo com Obter o estado do staging acima: isso traz o conteúdo das seguintes."
+
+msgid "First page"
+msgstr "Primeira página"
+
+msgid "Take over the pages on the first page first, then fetch again: that brings the content of this page."
+msgstr "Assuma primeiro as páginas da primeira página e depois obtenha de novo: isso traz o conteúdo desta página."
+
+#, php-format
+msgid "The file %s of this image did not come along, so it cannot be taken over yet. Use Fetch the state from staging above; if it is still missing then, check the file on the staging site."
+msgstr "O ficheiro %s desta imagem não veio, por isso ainda não pode ser assumida. Use Obter o estado do staging acima; se ainda faltar, verifique o ficheiro no site de staging."
+
+#, php-format
+msgid "%s is on both sites and needs pairing first: your AI assistant can pair it (On both sites below lists the pages, posts and images that need it). Then use Fetch the state from staging above."
+msgstr "%s está nos dois sites e precisa primeiro de um par: o assistente de IA pode emparelhá-lo (Nos dois sites, abaixo, lista as páginas, artigos e imagens que precisam disso). Depois use Obter o estado do staging acima."
+
+#, php-format
+msgid "%1$s %2$s: its row below says what is taken back and what stays."
+msgstr "%1$s %2$s: a sua linha abaixo diz o que foi revertido e o que fica."
+
+msgid "This takeover stopped before its end."
+msgstr "Esta assunção parou antes do fim."
+
+#, php-format
+msgid "%s stays as taken over."
+msgstr "%s fica como foi assumido."
+
+#, php-format
+msgid "%s went back only in part: what changed on the live site since the takeover stays as it is. Check it on the live site; your AI assistant can pair it again."
+msgstr "%s só foi revertido em parte: o que mudou no site de produção desde a assunção fica como está. Verifique-o no site de produção; o assistente de IA pode emparelhá-lo de novo."
+
+#, php-format
+msgid "%s is on the live site, but its pair could not be noted: your AI assistant can pair it."
+msgstr "%s está no site de produção, mas o seu par não pôde ser registado: o assistente de IA pode emparelhá-lo."
+
+#, php-format
+msgid "Way back takes back what this takeover wrote: %s."
+msgstr "Caminho de volta reverte o que esta assunção escreveu: %s."
+
+msgid "Old sizes of its image file on the live site go into the backup."
+msgstr "Os tamanhos antigos do seu ficheiro de imagem no site de produção vão para a cópia de segurança."
+
+msgid "On both sites, not paired yet: your AI assistant can check it and pair it. Then use Fetch the state from staging above."
+msgstr "Nos dois sites, ainda sem par: o assistente de IA pode verificá-lo e emparelhá-lo. Depois use Obter o estado do staging acima."
+
+msgid "Another takeover is still open, so this page was not taken over. Go on with it or abort it in its row or in the list of the runs below, then use Take over again."
+msgstr "Outra assunção ainda está aberta, por isso esta página não foi assumida. Prossiga com ela ou cancele-a na sua linha ou na lista de execuções abaixo e depois use Assumir de novo."
+
+msgid "Another takeover runs right now, so this page was not taken over. Wait until it is done, then use Take over again."
+msgstr "Neste momento decorre outra assunção, por isso esta página não foi assumida. Aguarde até terminar e depois use Assumir de novo."
+
+msgid "This page was not taken over and nothing was written: it or its contents changed since the state was fetched. Use Fetch the state from staging above, then take it over."
+msgstr "Esta página não foi assumida e nada foi escrito: ela ou o seu conteúdo mudou desde que o estado foi obtido. Use Obter o estado do staging acima e depois assuma-a."
+
+msgid "This page was not taken over. Use Fetch the state from staging above, then take it over; if it is refused again, ask your AI assistant why."
+msgstr "Esta página não foi assumida. Use Obter o estado do staging acima e depois assuma-a; se for recusada de novo, pergunte o motivo ao assistente de IA."

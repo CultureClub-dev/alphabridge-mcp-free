@@ -11863,3 +11863,64 @@ msgstr "Die Schritte dieser Übernahme lassen sich gerade nicht lesen: Seite in 
 #, php-format
 msgid "%1$s %2$s: the takeover goes on; its row below shows how far."
 msgstr "%1$s %2$s: Die Übernahme läuft weiter; ihre Zeile unten zeigt, wie weit sie ist."
+
+msgid "Use Fetch the state from staging above again: it brings the next ones in place of those taken over."
+msgstr "Oben erneut Stand von Staging holen klicken: Das bringt anstelle der übernommenen die nächsten."
+
+msgid "Take over the pages on the first page, then fetch again with Fetch the state from staging above: that brings the contents of the next ones."
+msgstr "Die Seiten auf der ersten Seite übernehmen, dann oben erneut Stand von Staging holen klicken: Das bringt die Inhalte der nächsten."
+
+msgid "First page"
+msgstr "Erste Seite"
+
+msgid "Take over the pages on the first page first, then fetch again: that brings the content of this page."
+msgstr "Zuerst die Seiten auf der ersten Seite übernehmen, dann erneut abholen: Das bringt den Inhalt dieser Seite."
+
+#, php-format
+msgid "The file %s of this image did not come along, so it cannot be taken over yet. Use Fetch the state from staging above; if it is still missing then, check the file on the staging site."
+msgstr "Die Datei %s dieses Bildes ist nicht mitgekommen, deshalb lässt es sich noch nicht übernehmen. Oben Stand von Staging holen klicken; fehlt sie dann noch, die Datei auf Staging prüfen."
+
+#, php-format
+msgid "%s is on both sites and needs pairing first: your AI assistant can pair it (On both sites below lists the pages, posts and images that need it). Then use Fetch the state from staging above."
+msgstr "%s ist auf beiden Websites und braucht zuerst ein Paar: Der KI-Assistent kann es zu einem Paar verbinden (Auf beiden Websites unten nennt die Seiten, Beiträge und Bilder, die das brauchen). Danach oben Stand von Staging holen klicken."
+
+#, php-format
+msgid "%1$s %2$s: its row below says what is taken back and what stays."
+msgstr "%1$s %2$s: Die Zeile unten sagt, was zurückgenommen ist und was bleibt."
+
+msgid "This takeover stopped before its end."
+msgstr "Diese Übernahme hat vor dem Ende angehalten."
+
+#, php-format
+msgid "%s stays as taken over."
+msgstr "%s bleibt wie übernommen."
+
+#, php-format
+msgid "%s went back only in part: what changed on the live site since the takeover stays as it is. Check it on the live site; your AI assistant can pair it again."
+msgstr "%s ist nur teilweise zurückgegangen: Was sich seit der Übernahme auf der Live-Website geändert hat, bleibt, wie es ist. Auf der Live-Website prüfen; der KI-Assistent kann es wieder zu einem Paar verbinden."
+
+#, php-format
+msgid "%s is on the live site, but its pair could not be noted: your AI assistant can pair it."
+msgstr "%s steht auf der Live-Website, aber sein Paar konnte nicht vermerkt werden: Der KI-Assistent kann es zu einem Paar verbinden."
+
+#, php-format
+msgid "Way back takes back what this takeover wrote: %s."
+msgstr "Der Rückweg nimmt zurück, was diese Übernahme geschrieben hat: %s."
+
+msgid "Old sizes of its image file on the live site go into the backup."
+msgstr "Alte Grössen seiner Bilddatei auf der Live-Website kommen in die Sicherung."
+
+msgid "On both sites, not paired yet: your AI assistant can check it and pair it. Then use Fetch the state from staging above."
+msgstr "Auf beiden Websites, noch kein Paar: Der KI-Assistent kann es prüfen und zu einem Paar verbinden. Danach oben Stand von Staging holen klicken."
+
+msgid "Another takeover is still open, so this page was not taken over. Go on with it or abort it in its row or in the list of the runs below, then use Take over again."
+msgstr "Eine andere Übernahme ist noch offen, deshalb wurde diese Seite nicht übernommen. Die offene Übernahme in ihrer Zeile oder in der Liste der Läufe unten fortsetzen oder abbrechen, danach erneut Übernehmen klicken."
+
+msgid "Another takeover runs right now, so this page was not taken over. Wait until it is done, then use Take over again."
+msgstr "Gerade läuft eine andere Übernahme, deshalb wurde diese Seite nicht übernommen. Warten, bis sie fertig ist, danach erneut Übernehmen klicken."
+
+msgid "This page was not taken over and nothing was written: it or its contents changed since the state was fetched. Use Fetch the state from staging above, then take it over."
+msgstr "Diese Seite wurde nicht übernommen, und nichts wurde geschrieben: Die Seite oder ihre Inhalte haben sich seit dem Abholen des Stands geändert. Oben Stand von Staging holen klicken, danach übernehmen."
+
+msgid "This page was not taken over. Use Fetch the state from staging above, then take it over; if it is refused again, ask your AI assistant why."
+msgstr "Diese Seite wurde nicht übernommen. Oben Stand von Staging holen klicken, danach übernehmen; wird es wieder abgelehnt, den KI-Assistenten nach dem Grund fragen."

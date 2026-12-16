@@ -11863,3 +11863,64 @@ msgstr "Los pasos de este traspaso no se pueden leer ahora: vuelve a cargar la p
 #, php-format
 msgid "%1$s %2$s: the takeover goes on; its row below shows how far."
 msgstr "%1$s %2$s: el traspaso sigue; su fila de abajo muestra hasta dónde ha llegado."
+
+msgid "Use Fetch the state from staging above again: it brings the next ones in place of those taken over."
+msgstr "Usa de nuevo Traer el estado de staging arriba: trae las siguientes en lugar de las traspasadas."
+
+msgid "Take over the pages on the first page, then fetch again with Fetch the state from staging above: that brings the contents of the next ones."
+msgstr "Traspasa las páginas de la primera página y luego trae de nuevo con Traer el estado de staging arriba: eso trae el contenido de las siguientes."
+
+msgid "First page"
+msgstr "Primera página"
+
+msgid "Take over the pages on the first page first, then fetch again: that brings the content of this page."
+msgstr "Traspasa primero las páginas de la primera página y luego trae de nuevo: eso trae el contenido de esta página."
+
+#, php-format
+msgid "The file %s of this image did not come along, so it cannot be taken over yet. Use Fetch the state from staging above; if it is still missing then, check the file on the staging site."
+msgstr "El archivo %s de esta imagen no llegó, así que aún no se puede traspasar. Usa Traer el estado de staging arriba; si sigue faltando, revisa el archivo en el sitio de staging."
+
+#, php-format
+msgid "%s is on both sites and needs pairing first: your AI assistant can pair it (On both sites below lists the pages, posts and images that need it). Then use Fetch the state from staging above."
+msgstr "%s está en ambos sitios y primero necesita emparejarse: tu asistente de IA puede emparejarlo (En ambos sitios, abajo, lista las páginas, entradas e imágenes que lo necesitan). Luego usa Traer el estado de staging arriba."
+
+#, php-format
+msgid "%1$s %2$s: its row below says what is taken back and what stays."
+msgstr "%1$s %2$s: su fila de abajo dice qué se ha revertido y qué se queda."
+
+msgid "This takeover stopped before its end."
+msgstr "Este traspaso se detuvo antes de terminar."
+
+#, php-format
+msgid "%s stays as taken over."
+msgstr "%s se queda como se traspasó."
+
+#, php-format
+msgid "%s went back only in part: what changed on the live site since the takeover stays as it is. Check it on the live site; your AI assistant can pair it again."
+msgstr "%s solo se revirtió en parte: lo que cambió en el sitio de producción desde el traspaso se queda como está. Revísalo en el sitio de producción; tu asistente de IA puede emparejarlo de nuevo."
+
+#, php-format
+msgid "%s is on the live site, but its pair could not be noted: your AI assistant can pair it."
+msgstr "%s está en el sitio de producción, pero no se pudo anotar su pareja: tu asistente de IA puede emparejarlo."
+
+#, php-format
+msgid "Way back takes back what this takeover wrote: %s."
+msgstr "Vuelta atrás revierte lo que escribió este traspaso: %s."
+
+msgid "Old sizes of its image file on the live site go into the backup."
+msgstr "Los tamaños antiguos de su archivo de imagen en el sitio de producción van a la copia de seguridad."
+
+msgid "On both sites, not paired yet: your AI assistant can check it and pair it. Then use Fetch the state from staging above."
+msgstr "En ambos sitios, aún sin emparejar: tu asistente de IA puede revisarlo y emparejarlo. Luego usa Traer el estado de staging arriba."
+
+msgid "Another takeover is still open, so this page was not taken over. Go on with it or abort it in its row or in the list of the runs below, then use Take over again."
+msgstr "Otro traspaso sigue abierto, así que esta página no se traspasó. Continúalo o cancélalo en su fila o en la lista de ejecuciones de abajo y luego usa Traspasar de nuevo."
+
+msgid "Another takeover runs right now, so this page was not taken over. Wait until it is done, then use Take over again."
+msgstr "Ahora mismo se ejecuta otro traspaso, así que esta página no se traspasó. Espera a que termine y luego usa Traspasar de nuevo."
+
+msgid "This page was not taken over and nothing was written: it or its contents changed since the state was fetched. Use Fetch the state from staging above, then take it over."
+msgstr "Esta página no se traspasó y no se escribió nada: ella o su contenido cambió desde que se trajo el estado. Usa Traer el estado de staging arriba y luego traspásala."
+
+msgid "This page was not taken over. Use Fetch the state from staging above, then take it over; if it is refused again, ask your AI assistant why."
+msgstr "Esta página no se traspasó. Usa Traer el estado de staging arriba y luego traspásala; si se rechaza de nuevo, pregunta el motivo a tu asistente de IA."

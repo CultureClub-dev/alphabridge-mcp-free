@@ -497,7 +497,7 @@ final class StagingPieceRowsTest extends TestCase {
 		list( $html ) = self::pickup( array( 'code' => 'ab_mcp_sync_pickup_busy', 'way' => 'The staging site is already making a package for this site: wait a minute, then try again.' ) + $goes );
 		self::assertSame( array(), self::marked_forms( $html ) );
 		self::assertStringContainsString( 'already making a package', self::text( $html ) );
-		self::assertSame( array( 'Continue fetching', 'Fetch the state from staging' ), array_map( static fn( $b ) => trim( $b->textContent ), iterator_to_array( self::xpath( $html )->query( '//button[@name="pickup"]' ) ) ) );
+		self::assertSame( array( 'Continue fetching' ), array_map( static fn( $b ) => trim( $b->textContent ), iterator_to_array( self::xpath( $html )->query( '//button[@name="pickup"]' ) ) ), 'With a code one button, the one of its way (Behebung L12).' );
 		list( $html ) = self::pickup( array( 'code' => 'ab_mcp_sync_pickup_unknown', 'way' => 'The staging site no longer knows this fetch: begin again with Fetch the state from staging on the page AlphaBridge → Staging.' ) + $goes );
 		self::assertSame( array(), self::marked_forms( $html ) );
 		self::assertSame( array( 'begin' ), array_map( static fn( $b ) => $b->getAttribute( 'value' ), iterator_to_array( self::xpath( $html )->query( '//button[@name="pickup"]' ) ) ), 'An unknown fetch begins anew: no «Continue fetching».' );
@@ -611,5 +611,210 @@ final class StagingPieceRowsTest extends TestCase {
 		$arrived = new \ReflectionMethod( \AB_MCP_Sync_Pickup::class, 'arrived' );
 		self::assertSame( 0, $arrived->invoke( null, array( 'current' => null ) + $state ), 'No package goes on: nothing is read.' );
 		self::assertSame( -1, $arrived->invoke( null, $state ), 'The store cannot be read here: not known, not 0.' );
+	}
+
+	/* ------------------------------------------------ Behebung L1 to L7 */
+
+	/** A result as result_of() gives it, with $over. */
+	private static function shown_result( string $state, array $over = array() ): array {
+		return array_replace(
+			array(
+				'state'    => $state,
+				'run_id'   => 7,
+				'link'     => null,
+				'with'     => array(),
+				'written'  => array( 'About us' ),
+				'stays'    => array(),
+				'back'     => array(),
+				'rest'     => array(),
+				'way_back' => false,
+				'along'    => null,
+			),
+			$over
+		);
+	}
+
+	/** A piece refused for want of its contents, with the way of the fetching (AB_MCP_Sync_Pickup::with_ways()). */
+	private static function waits( int $n ): array {
+		return self::piece( $n, array( 'refused' => array( 'code' => 'ab_mcp_sync_push_packages', 'text' => 'The packages …', 'way' => 'The contents of the pieces are not on this site yet: use Fetch the state from staging on the page AlphaBridge → Staging.' ) ) );
+	}
+
+	/** The packages of the person missing (AB_MCP_Transfer::packages_said()). */
+	const NO_PACKAGES = array(
+		'state'      => 'none',
+		'package_id' => null,
+		'code'       => 'ab_mcp_sync_push_packages',
+		'text'       => 'The packages …',
+		'way'        => 'The contents of the pieces are not on this site yet: use Fetch the state from staging on the page AlphaBridge → Staging.',
+	);
+
+	/**
+	 * Behebung L1 (B-1). Prüft: «The contents of these pages are not on this
+	 * site yet» stands only where a row of the first page waits for its
+	 * contents; not where nothing goes, all is taken over or all is locked,
+	 * although no package of objects is there for the report then.
+	 * Sonst: the sentence sends the person to fetch again in a circle.
+	 */
+	public function testTheSentenceOfTheContentsStandsOnlyWhereARowWaitsForThem(): void {
+		$said  = 'The contents of these pages are not on this site yet';
+		$cases = array(
+			'nothing goes' => array(),
+			'all taken'    => array( self::piece( 4, array( 'result' => self::shown_result( 'done' ) ) ) ),
+			'all locked'   => array( self::piece( 9, array( 'verdict' => 'locked' ) ) ),
+		);
+		foreach ( $cases as $case => $pieces ) {
+			$html = AB_MCP_Transfer_View::html( self::view( self::entrance( $pieces, array( 'packages' => self::NO_PACKAGES ) ) ) );
+			self::assertStringNotContainsString( $said, self::text( $html ), $case );
+		}
+		$html = AB_MCP_Transfer_View::html( self::view( self::entrance( array( self::waits( 4 ) ), array( 'packages' => self::NO_PACKAGES ) ) ) );
+		self::assertStringContainsString( $said, self::text( $html ), 'A row waits for its contents: the sentence stands.' );
+	}
+
+	/**
+	 * Behebung L2. Prüft: with the first 50 taken over, the page says that
+	 * fetching again brings the next ones, with the button; on the second
+	 * page no row says «Fetch first» (fetching brings the contents of the
+	 * first page only), and a sentence says to take over the first page and
+	 * fetch again, with the link to it.
+	 * Sonst: «fetching again brings no next ones» after all is taken over,
+	 * and a fetching in a circle on the second page.
+	 */
+	public function testAfterTheFirstFiftyFetchingBringsTheNextAndThePageAfterPointsToTheFirst(): void {
+		$html = AB_MCP_Transfer_View::html( self::view( self::entrance( array( self::piece( 4, array( 'result' => self::shown_result( 'done' ) ) ) ), array( 'next' => 4 ) ) ) );
+		$text = self::text( $html );
+		self::assertStringNotContainsString( 'brings no next ones', $text );
+		self::assertMatchesRegularExpression( '/Fetch the state from staging above[^.]*next ones/', $text );
+
+		$html = AB_MCP_Transfer_View::html( self::view( self::entrance( array( self::waits( 60 ) ), array( 'after' => 50, 'packages' => self::NO_PACKAGES ) ) ) );
+		$row  = self::row( $html, 60 );
+		self::assertStringNotContainsString( 'Fetch the state from staging above first', $row );
+		self::assertStringContainsString( 'first page', $row );
+		self::assertStringNotContainsString( 'not on this site yet: use Fetch', self::text( $html ) );
+		self::assertStringContainsString( 'Take over the pages on the first page, then fetch again', self::text( $html ) );
+		$links = array();
+		foreach ( self::xpath( $html )->query( '//a' ) as $a ) {
+			$links[ trim( $a->textContent ) ] = $a->getAttribute( 'href' );
+		}
+		self::assertArrayHasKey( 'First page', $links, implode( ', ', array_keys( $links ) ) );
+		self::assertStringNotContainsString( 'pieces_after', $links['First page'] );
+	}
+
+	/**
+	 * Behebung L3. Prüft: a step unclear after the object was written (its
+	 * pair could not be made) counts: the row names the piece on the live
+	 * site with the way, as a rest where its step says so; never «wrote
+	 * nothing», never «Taken back».
+	 * Sonst: «it wrote nothing on the live site» while the page stands there.
+	 */
+	public function testAStepUnclearAfterWritingCountsInTheResult(): void {
+		ab_test_add_post( 40, array( 'post_type' => 'page' ) );
+		list( $run, $steps ) = self::taken( 'closed_findings' );
+		$steps[1]['state']   = 'failed';
+		$steps[1]['result']  = null;
+		foreach ( array( 'pair not noted' => array(), 'a rest' => array( 'rest' => array( 'kind' => 'post', 'live_ref' => '40' ) ) ) as $case => $more ) {
+			$steps[2]['state']  = 'unclear';
+			$steps[2]['result'] = array(
+				'message'  => 'The object was written as its target, but its pair could not be made.',
+				'live_ref' => '40',
+			) + $more;
+			$row = self::row( AB_MCP_Transfer_View::html( self::view( self::entrance( array( self::piece( 4, array( 'result' => AB_MCP_Transfer::result_of( $run, $steps, array(), true ) ) ) ) ) ) ), 4 );
+			self::assertStringNotContainsString( 'wrote nothing', $row, $case );
+			self::assertStringNotContainsString( 'Taken back', $row, $case );
+			self::assertStringContainsString( 'about', $row, $case . ': the piece by name.' );
+			self::assertMatchesRegularExpression( self::WAY, $row, $case . ': and the way.' );
+			self::assertDoesNotMatchRegularExpression( self::NOT_FOR_A_PERSON, $row, $case );
+		}
+	}
+
+	/**
+	 * Behebung L4. Prüft: a way back whose step is unclear (the object went
+	 * back only in part) goes into the result: the row says so with the
+	 * way, never «Taken over.».
+	 * Sonst: the row says the piece is taken over whole while a part of it
+	 * went back.
+	 */
+	public function testAWayBackUnclearInPartGoesIntoTheResult(): void {
+		ab_test_add_post( 40, array( 'post_type' => 'page' ) );
+		list( $run, $steps ) = self::taken( 'closed_done' );
+		$reverts             = array(
+			array( 'seq' => 1, 'op' => 'check', 'state' => 'done', 'parts' => null, 'result' => null ),
+			array( 'seq' => 2, 'op' => 'revert', 'state' => 'unclear', 'parts' => array( 'forward_run' => 7, 'forward_seq' => 3 ), 'result' => array( 'live_ref' => '40', 'message' => 'The post 40 went back only in part.' ) ),
+		);
+		$result = AB_MCP_Transfer::result_of( $run, $steps, $reverts, true );
+		$row    = self::row( AB_MCP_Transfer_View::html( self::view( self::entrance( array( self::piece( 4, array( 'result' => $result ) ) ) ) ) ), 4 );
+		self::assertStringNotContainsString( 'Taken over.', $row );
+		self::assertStringContainsString( 'only in part', $row );
+		self::assertMatchesRegularExpression( self::WAY, $row, 'And the way.' );
+		self::assertDoesNotMatchRegularExpression( self::NOT_FOR_A_PERSON, $row );
+	}
+
+	/**
+	 * Behebung L5 and L7. Prüft: with a refusal (ok false) the message above
+	 * the list is the refusal with its reason, never «goes on» or a
+	 * success; after a whole way back it says taken back, not «stopped
+	 * before its end»; a refusal before the run begins speaks to a person,
+	 * no tool, no entry number, with the way, its code kept.
+	 * Sonst: «the takeover goes on» after «another takeover runs», and
+	 * wp_site_diff on the page.
+	 */
+	public function testARefusalShowsItsReasonAndTheSummaryFollowsTheResult(): void {
+		$said = new \ReflectionMethod( AB_MCP_Transfer_View::class, 'said_html' );
+		$run  = array(
+			'run_id' => 7,
+			'state'  => 'open',
+			'plan'   => array( 'report_id' => 'r1', 'selection' => array( 'single_item' => 4 ) ),
+		);
+		$in   = self::entrance( array( self::piece( 4, array( 'title' => 'About us', 'form' => str_repeat( 'f', 64 ) ) ) ) );
+		$text = self::text( $said->invoke( null, self::view( $in, array( 'run' => array( 'run' => $run ), 'outcome' => array( 'ok' => false, 'text' => 'Another takeover runs right now. Wait until it is done.' ) ) ), $in ) );
+		self::assertStringContainsString( 'Another takeover runs right now', $text );
+		self::assertStringNotContainsString( 'goes on', $text );
+
+		ab_test_add_post( 40, array( 'post_type' => 'page' ) );
+		list( $closed, $steps ) = self::taken( 'closed_done' );
+		$reverts                = array();
+		foreach ( array( 2, 3 ) as $seq ) {
+			$reverts[] = array( 'seq' => $seq, 'op' => 'revert', 'state' => 'done', 'parts' => array( 'forward_run' => 7, 'forward_seq' => $seq ), 'result' => array( 'live_ref' => '40' ) );
+		}
+		$in   = self::entrance( array( self::piece( 4, array( 'title' => 'About us', 'result' => AB_MCP_Transfer::result_of( $closed, $steps, $reverts, true ) ) ) ) );
+		$text = self::text( $said->invoke( null, self::view( $in, array( 'run' => array( 'run' => $run ), 'outcome' => array( 'ok' => true, 'text' => 'Taken back.' ) ) ), $in ) );
+		self::assertStringNotContainsString( 'stopped before its end', $text );
+		self::assertStringContainsString( 'taken back', $text );
+
+		$cases = array(
+			'ab_mcp_sync_push_shown' => 'The takeover of entry 4 does not begin: the report changed. Nothing was written. Load the page AlphaBridge → Staging again.',
+			'ab_mcp_sync_run_busy'   => 'Run 3 is busy (wp_site_push).',
+			'ab_mcp_sync_run_db'     => 'The table wp_site_runs did not answer (entry 4).',
+		);
+		foreach ( $cases as $code => $words ) {
+			$person = AB_MCP_Transfer::refusal_for_person( new \WP_Error( $code, $words ) );
+			self::assertSame( $code, $person->get_error_code() );
+			self::assertDoesNotMatchRegularExpression( self::NOT_FOR_A_PERSON, $person->get_error_message(), $code );
+			self::assertMatchesRegularExpression( self::WAY, $person->get_error_message(), $code );
+		}
+	}
+
+	/**
+	 * Behebung L6. Prüft: an image offered on its own whose file is not in
+	 * the packages of media (the check the plan makes for an image that
+	 * goes with a piece, AB_MCP_Sync_Attachment_Writer::media_missing()) has
+	 * no «Take over»; its row says the file is missing, by name, and the way.
+	 * Sonst: a button whose run stops at its check.
+	 */
+	public function testAnImageWithoutItsFileHasNoButtonButItsReasonAndTheWay(): void {
+		$image = self::piece( 6, array( 'kind' => 'attachment', 'subtype' => 'image/jpeg', 'identity' => array( 'file' => '2026/10/team.jpg' ), 'ref' => '7', 'form' => str_repeat( 'f', 64 ) ) );
+		$lines = array(
+			'lines' => array( "attachment\0" . '7' => array( 'form' => array( 'files' => array( array( 'path' => '2026/10/team.jpg', 'sha256' => str_repeat( 'a', 64 ), 'size' => 10 ) ) ) ) ),
+			'media' => array(),
+		);
+		$shown = AB_MCP_Transfer::without_files( array( $image ), $lines );
+		self::assertNull( $shown[0]['form'] );
+		$html = AB_MCP_Transfer_View::html( self::view( self::entrance( $shown ) ) );
+		self::assertSame( array(), self::forms( $html ), 'No «Take over».' );
+		$row = self::row( $html, 6 );
+		self::assertStringContainsString( 'team.jpg', $row );
+		self::assertMatchesRegularExpression( self::WAY, $row, 'And the way.' );
+		self::assertDoesNotMatchRegularExpression( self::NOT_FOR_A_PERSON, $row );
+		$lines['media'] = array( "7\0" . '2026/10/team.jpg' => array( 'sha256' => str_repeat( 'a', 64 ), 'size' => 10 ) );
+		self::assertSame( str_repeat( 'f', 64 ), AB_MCP_Transfer::without_files( array( $image ), $lines )[0]['form'], 'Its file in the packages: the button stays.' );
 	}
 }
