@@ -750,6 +750,21 @@ Ablehnung entsteht, nennt sie den Weg.
   nennt den Rest mit dem Weg «von Hand entfernen». Ein zweiter Lauf schreibt
   den Rest nicht (Regel 0 des Berichts), bis `wp_site_pairs` ihn bestätigt
   oder verwirft.
+- Ausnahme Papierkorb (T2-P4, Entscheid 3C; Thomas «a» am 15.12.2026: beim
+  Rückweg jedes Laufs): Ein neuer Beitrag oder eine neue Seite (`post`,
+  `page`) geht in den Papierkorb dieser Website, wo die Vorschau ihn mit
+  «trash where unchanged» nennt, er seit seinem Schritt unverändert ist
+  (Hash unter der Sperre, dazu jeder Teil gegen seinen Hash im Journal: der
+  kanonische Hash liest die Adressen beider Websites als eine), nichts an
+  ihm hängt, das die Sicherung nicht hält (Kommentare, Menüeinträge und
+  Navigationsmenüs des Block-Editors, die ihn nennen, Unterseiten ausser
+  Anhängen und Revisionen, Startseite oder Beitragsseite, oben gehalten),
+  und die Website einen
+  Papierkorb führt (`EMPTY_TRASH_DAYS` unmittelbar vor `wp_trash_post()`
+  geprüft). Was er hielt, steht vorher in der Sicherung des Rückwegs; sein
+  Paar endet, eine neue Übernahme legt ihn wieder an. Sonst bleibt er Rest
+  mit Grund. Bilder und alle anderen Arten bleiben Rest. Nie
+  `wp_delete_post()` (`AB_MCP_Sync_Post_Writer::trash_out()`, `held()`).
 - Eine Zeile `future`, deren Termin abgelaufen oder näher als 300 s ist,
   wird nicht zurückgesetzt («Prüfung nötig: Planungstermin abgelaufen»):
   `wp_update_post()` machte sofort `publish` daraus. Das Paar wird
@@ -1002,7 +1017,8 @@ Ablehnung entsteht, nennt sie den Weg.
   `failed` und zählte als zurückgenommen. Prüffall
   `StagingTransferTest::testAStepOfTheWayBackClosedWithoutItsWriterLeavesItsWriteStepOpen`;
   geführt in Pro: `naht/n-rueckweg`.
-- **Herausnahme mit verknüpften Daten (Prüfstelle 2 am Ende des Free-Bündels, 2; für T2-P4).** Ein Schreiber, der über `take_out()` ein Objekt herausnimmt, an dem seit dem Lauf Daten hängen, die seine Sicherung nicht hält (Kommentare eines Beitrags, Menüeinträge, die ihn nennen), lässt es als Rest stehen und nennt den Grund, wie `AB_MCP_Sync_Engine::out_refused()` für einen Beitrag daneben; in Free nimmt kein Schreiber so heraus, der Vertrag steht im Docblock von `take_out()`.
+- **Herausnahme mit verknüpften Daten (Prüfstelle 2 am Ende des Free-Bündels, 2; für T2-P4).** Ein Schreiber, der über `take_out()` ein Objekt herausnimmt, an dem seit dem Lauf Daten hängen, die seine Sicherung nicht hält (Kommentare eines Beitrags, Menüeinträge, die ihn nennen), lässt es als Rest stehen und nennt den Grund, wie `AB_MCP_Sync_Engine::out_refused()` für einen Beitrag daneben; der Vertrag steht im Docblock von `take_out()`. In Free hält sich `trash_out()` des Beitragsschreibers daran (T2-P4, `held()`): Kommentare, Menüeinträge, Navigationsmenüs des Block-Editors (`wp_navigation` mit `navigation-link` oder `navigation-submenu`), Unterseiten, Startseite oder Beitragsseite und «oben gehalten» (`sticky_posts`) halten Beitrag und Seite ausserhalb des Papierkorbs; ein Teil, der nicht mehr so liest, wie sein Schritt ihn schrieb (`moved()`), ebenso. Prüffall `SyncSinglePieceTest::testANewPostChangedOrHeldByWhatHangsOnItStaysOutOfTheTrash`.
+- **Papierkorb des Rückwegs: Verweise ausserhalb der zwei Menüstrukturen (GitHub Codex an free#184, P2-a; Nachtentscheid 4 der Steuerung des M1, 16.12.2026; T2-P4).** `held()` hält einen neuen Beitrag oder eine neue Seite, wo der Papierkorb selbst etwas mit ihm verändert (Kommentare, Unterseiten, Startseite oder Beitragsseite, «oben gehalten») und wo die zwei Menüstrukturen des Kerns ihn mit seiner Nummer nennen (`nav_menu_item`, `wp_navigation`); weitere Fundorte von Verweisen (Navigation-Blöcke mit eingebettetem `navigation-link` oder `navigation-submenu` in Vorlagen, Vorlagenteilen oder Inhalt, Seitenersteller) prüft der Rückweg nicht, wie der Papierkorb des Kerns sie nicht prüft. Nichts geht verloren: Der Beitrag liegt wiederherstellbar im Papierkorb, was er hielt, in der Sicherung des Rückwegs, und die Vorschau nennt den Papierkorb («trash where unchanged»).
 
 ## Lauf und Plan (Entscheide 15, 16, 32)
 

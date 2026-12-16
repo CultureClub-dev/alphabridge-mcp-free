@@ -41,6 +41,7 @@ RUNS = {
     'olw': ('it', 'SyncCodeWithoutEntranceTest'),
     'mrep': ('it', 'SyncMediaReplaceTest'),
     'wbw': ('it', 'SyncWayBackWithoutWriterTest'),
+    'ssp': ('it', 'SyncSinglePieceTest'),
     'wrt': ('unit', 'SyncWritersTest'),
 }
 
@@ -406,9 +407,11 @@ e('export-one-reading', 'export(): form and content from the one reading of the 
   "\t\t\t$result['content'] = self::content_of( $rows );", "\t\t\t$result['content'] = self::content( $id );", 'unit', 'testThePackageOfObjectsCarriesTheContentOfTheReadingItsHashCameFrom')
 e('export-term-credentials', 'export(): the names and slugs of the terms through the credential check (A5)', DK,
   "\t\t\t\t\tAB_MCP_Sync_Credentials::note( $acc, 'post', 'term:' . $term['taxonomy'] . ':' . $field, AB_MCP_Sync_Credentials::unit( '', (string) $term[ $field ] ) );", '', 'unit', 'testATermNameWithACredentialHoldsTheObjectOfThePackage')
+# Since T2-P4b the new page of E2E goes into the trash: the new image of
+# T2-10 (a) stays as the rest whose pair is residual.
 e('engine-rest-residual', 'revert_new(): a new object stays as a rest, its pair residual (rule 0)', EN,
   "\t\t\t\t$kept = is_array( $pair ) && 'residual' !== $pair['state'] ? AB_MCP_Sync_Pairs::set_state(",
-  "\t\t\t\t$kept = false ? AB_MCP_Sync_Pairs::set_state(", 'it', E2E)
+  "\t\t\t\t$kept = false ? AB_MCP_Sync_Pairs::set_state(", 'ssp', 'testTakingBackARunOfOnePieceLaysItsNewPostIntoTheTrashAndLeavesItsImageAsARest')
 e('engine-pair-restore', 'pair_back(): the pair goes back to its snapshot before the step (decision 10)', EN,
   "\t\t$restored = AB_MCP_Sync_Pairs::restore( $pair_id, (string) $forward['pair_before'], $now_hash );", "\t\t$restored = true;", 'it', E2E)
 # The pre-check of Z8b branch 5, V12 (it meets the ordinary case: a takeover,
@@ -846,9 +849,11 @@ L15 = 'testAWayBackTakesOutANewObjectItsWriterTakesOutWhereItIsUnchangedAndLeave
 e('l15-out-only-unchanged', 'take_out(): a new object changed since its step stays, its writer is not asked (Z8b limit 15)', EN,
   "\t\tif ( null === $hash || ! isset( $object['target'] ) || ! hash_equals( (string) $object['target'], $hash ) ) {",
   "\t\tif ( false ) {", 'wbw', L15)
+# Since T2-P4b (Thomas' word «a») a new post goes into the trash before
+# this line: the image of T2-10 (a), whose writer has no take_out(), holds it.
 e('l15-preview-out-with-method', 'new_will(): the preview names a new object out only where its writer takes a new object out (Z8b limit 15)', RV,
   "\t\treturn 'done' === $step['state'] && AB_MCP_Sync_Engine::seam( $writer, 'take_out' ) ? self::OUT : 'rest';",
-  "\t\treturn 'done' === $step['state'] && null !== $writer ? self::OUT : 'rest';", 'wbw', L15)
+  "\t\treturn 'done' === $step['state'] && null !== $writer ? self::OUT : 'rest';", 'ssp', 'testTakingBackARunOfOnePieceLaysItsNewPostIntoTheTrashAndLeavesItsImageAsARest')
 # Z8b limit 10 (F7): a font removed on staging is a step remove only by its
 # number in select; with all=true it is named in not_written and stays.
 L10 = 'testAFontRemovedOnStagingIsTakenOutOnlyByItsNumberAndItsWayBackLaysItInAgain'

@@ -11363,3 +11363,77 @@ msgstr "La cible %1$s que cet élément nomme à %2$s n’est plus liée comme l
 #, php-format
 msgid "The target %1$s this piece names at %2$s is gone on this site since the plan (the %3$s %4$s, pair %5$d). Make a new report (wp_site_diff) and plan the piece again."
 msgstr "La cible %1$s que cet élément nomme à %2$s a disparu de ce site depuis le plan (l’objet %3$s %4$s, paire %5$d). Faites un nouveau rapport (wp_site_diff) et planifiez à nouveau l’élément."
+
+#, php-format
+msgid "The %1$s %2$s was made by the run and is laid into the trash of this site by the way back: it was as its step left it, what it held went into the backup of this step (backup) and read back first, and its pair is discarded, as before the run. Restore it from the trash in wp-admin where it should stay (WordPress brings it back as a draft)."
+msgstr "L’objet %1$s %2$s a été créé par l’exécution et est mis dans la corbeille de ce site par le retour en arrière : il était tel que son étape l’a laissé, ce qu’il contenait est allé dans la sauvegarde de cette étape (backup) et a été relu auparavant, et sa paire est supprimée, comme avant l’exécution. Le restaurer depuis la corbeille dans wp-admin s’il doit rester (WordPress le rétablit comme brouillon)."
+
+#, php-format
+msgid "The %1$s %2$s was made by the run and is laid into the trash of this site by the way back: it was as its step left it, and what it held went into the backup of this step (backup) and read back first. Restore it from the trash in wp-admin where it should stay (WordPress brings it back as a draft)."
+msgstr "L’objet %1$s %2$s a été créé par l’exécution et est mis dans la corbeille de ce site par le retour en arrière : il était tel que son étape l’a laissé, et ce qu’il contenait est allé dans la sauvegarde de cette étape (backup) et a été relu auparavant. Le restaurer depuis la corbeille dans wp-admin s’il doit rester (WordPress le rétablit comme brouillon)."
+
+msgid "Its writer did not end as the way back asks: the object is neither in the trash with what it held kept first, nor left whole outside it."
+msgstr "Son type n’a pas terminé comme le retour en arrière l’exige : l’objet n’est ni dans la corbeille après la sauvegarde préalable de ce qu’il contenait, ni laissé entier hors de celle-ci."
+
+msgid "It does not read whole as a post or a page outside the trash, so it is not laid into the trash."
+msgstr "Il ne se lit pas entièrement comme un article ou une page hors de la corbeille, il n’est donc pas mis dans la corbeille."
+
+msgid "This site keeps no trash (EMPTY_TRASH_DAYS is 0), where WordPress would delete it for good, so it is not laid into the trash."
+msgstr "Ce site n’a pas de corbeille (EMPTY_TRASH_DAYS vaut 0), WordPress le supprimerait donc définitivement : il n’est pas mis dans la corbeille."
+
+msgid "WordPress did not lay it into the trash (another plugin may refuse it), and it is as it was."
+msgstr "WordPress ne l’a pas mis dans la corbeille (une autre extension peut le refuser), et il est tel qu’il était."
+
+msgid "WordPress did not lay it into the trash as asked, and it no longer reads as it was. Check it in wp-admin."
+msgstr "WordPress ne l’a pas mis dans la corbeille comme demandé, et il ne se lit plus tel qu’il était. Le vérifier dans wp-admin."
+
+#, php-format
+msgid "Taken back (run %d of the way back): the pair is as it was before the run, and the post or page the run made is in the trash of this site. Restore it from there in wp-admin where it should stay (WordPress brings it back as a draft)."
+msgstr "Annulée (exécution %d du retour en arrière) : la paire est telle qu’elle était avant l’exécution, et l’article ou la page créé par l’exécution est dans la corbeille de ce site. Le restaurer depuis là dans wp-admin s’il doit rester (WordPress le rétablit comme brouillon)."
+
+msgid "What hangs on it (comments, menu items, posts under it, the front page) could not be read whole, so it is not laid into the trash."
+msgstr "Ce qui en dépend (commentaires, éléments de menu, publications en dessous, la page d’accueil) n’a pas pu être lu en entier, il n’est donc pas mis dans la corbeille."
+
+#, php-format
+msgid "It has comments (%s), which the backup of its step does not hold, so it is not laid into the trash."
+msgstr "Il a des commentaires (%s), que la sauvegarde de son étape ne contient pas, il n’est donc pas mis dans la corbeille."
+
+#, php-format
+msgid "Menu items name it (%s), which the backup of its step does not hold, so it is not laid into the trash."
+msgstr "Des éléments de menu le nomment (%s), que la sauvegarde de son étape ne contient pas, il n’est donc pas mis dans la corbeille."
+
+#, php-format
+msgid "The posts %s hang under it, and their addresses would change with it in the trash, so it is not laid into the trash."
+msgstr "Les publications %s en dépendent, et leurs adresses changeraient avec lui dans la corbeille, il n’est donc pas mis dans la corbeille."
+
+msgid "It is the front page or the page of posts of this site (Settings → Reading), which WordPress resets when it lays it into the trash, so it is not laid into the trash."
+msgstr "C’est la page d’accueil ou la page des articles de ce site (Réglages → Lecture), que WordPress réinitialise lorsqu’il la met dans la corbeille, il n’est donc pas mis dans la corbeille."
+
+msgid "A post or a page the run made goes into the trash of this site where the table says so; restore it from there in wp-admin where it should stay (WordPress brings it back as a draft). Images stay as a rest."
+msgstr "Un article ou une page créé par l’exécution va dans la corbeille de ce site là où le tableau le dit ; le restaurer depuis là dans wp-admin s’il doit rester (WordPress le rétablit comme brouillon). Les images restent comme résidu."
+
+msgid "made by the run: into the trash of this site where it is unchanged since its step and nothing hangs on it (comments, menu items, pages under it, the front page), what it holds into the backup first; else it stays as a rest"
+msgstr "créé par l’exécution : dans la corbeille de ce site là où il est inchangé depuis son étape et où rien n’en dépend (commentaires, éléments de menu, pages en dessous, la page d’accueil), ce qu’il contient d’abord dans la sauvegarde ; sinon il reste comme résidu"
+
+msgid "A new post or page the run made goes into the trash of this site where the preview names it with will «trash where unchanged»: where it is still as its step left it and nothing hangs on it that its backup does not hold (comments, menu items that name it, posts under it, the front page or the page of posts), what it holds first into the backup of its step, read back, and its pair is discarded; restore it from the trash in wp-admin where it should stay (WordPress brings it back as a draft). Otherwise, and where this site keeps no trash, it stays as a rest and the answer says why. Images and every other kind stay as a rest."
+msgstr "Un nouvel article ou une nouvelle page créé par l’exécution va dans la corbeille de ce site là où l’aperçu le nomme avec will «trash where unchanged» : là où il est encore tel que son étape l’a laissé et où rien n’en dépend que sa sauvegarde ne contienne pas (commentaires, éléments de menu qui le nomment, publications en dessous, la page d’accueil ou la page des articles), ce qu’il contient d’abord dans la sauvegarde de son étape, relue, et sa paire est supprimée ; le restaurer depuis la corbeille dans wp-admin s’il doit rester (WordPress le rétablit comme brouillon). Sinon, et là où ce site n’a pas de corbeille, il reste comme résidu et la réponse dit pourquoi. Les images et tous les autres types restent comme résidu."
+
+msgid "The journal of its step names none of its parts with the hash it was written with, so it is not laid into the trash."
+msgstr "Le journal de son étape ne nomme aucune de ses parties avec le hachage avec lequel elle a été écrite, il n’est donc pas mis dans la corbeille."
+
+#, php-format
+msgid "Its part %s no longer reads as its step wrote it (a link that names the other site now, for one), so it is not laid into the trash."
+msgstr "Sa partie %s ne se lit plus comme son étape l’a écrite (un lien qui désigne maintenant l’autre site, par exemple), il n’est donc pas mis dans la corbeille."
+
+#, php-format
+msgid "Navigation menus of the block editor link to it (%s), which the backup of its step does not hold, so it is not laid into the trash."
+msgstr "Des menus de navigation de l’éditeur de blocs y renvoient (%s), que la sauvegarde de son étape ne contient pas, il n’est donc pas mis dans la corbeille."
+
+msgid "Whether it is a sticky post of this site (the option sticky_posts) could not be read, so it is not laid into the trash."
+msgstr "Impossible de lire s’il est un article épinglé de ce site (l’option sticky_posts), il n’est donc pas mis dans la corbeille."
+
+msgid "It is a sticky post of this site, which WordPress unsticks when it lays it into the trash and does not stick again when it comes back, so it is not laid into the trash."
+msgstr "C’est un article épinglé de ce site, que WordPress désépingle lorsqu’il le met dans la corbeille et ne réépingle pas lorsqu’il en revient, il n’est donc pas mis dans la corbeille."
+
+msgid "This account may not delete it (delete_post), so it is not laid into the trash. Ask an account that may delete it to lay it into the trash in wp-admin."
+msgstr "Ce compte ne peut pas le supprimer (delete_post), il n’est donc pas mis dans la corbeille. Demander à un compte qui peut le supprimer de le mettre dans la corbeille dans wp-admin."

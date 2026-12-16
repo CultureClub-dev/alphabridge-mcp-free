@@ -53,6 +53,33 @@
  *   with that reason, the report made in a process of its own in which
  *   nothing loaded the engine before; the mode as an argument of the tool
  *   is refused (state, preview, the confirmed call).
+ * - T2-10 (P4a, the normal case of decision 3C): a person takes a run of
+ *   one piece back (plan_for_person(), begin_for_person(), go_on()): (a)
+ *   the post of T2-1 with its new image: the preview names the post
+ *   «trash where unchanged» and the image a rest; then the post is in the
+ *   trash of this site with its contents, meta and terms as its step left
+ *   them, restorable, what it held in the backup of the way back, its
+ *   pair gone, its step done without a rest; the image with its files
+ *   stays as a rest with its way, its pair residual, the way back closed
+ *   with findings. (b) a new page without an image: in the trash, the way
+ *   back closed reverted, its sentence names the trash, and a new report
+ *   gives the page as create without a wait.
+ * - T2-11 (P4a, the core promise «never deletes on this site for good»):
+ *   the seam says at the step that this site keeps no trash (the preview
+ *   said trash): the post stays published and unchanged, a rest with why
+ *   and the way, its pair residual, wp_trash_post() never called. The same
+ *   for a new page this account may not delete (delete_post; GitHub Codex
+ *   on free#184, P2), with no backup taken.
+ * - T2-12 (P4b, the core promise «takes nothing away that was changed
+ *   since or that something hangs on»; Thomas' word «a» of 15.12.2026: the
+ *   way back of every run lays its new posts and pages into the trash, also
+ *   that of a run of the AI): five new posts and pages of a run of the AI,
+ *   one changed here, one named by a menu item, one with a comment, one
+ *   with a page under it, one the front page: the preview of the tool names
+ *   each «trash where unchanged», the way back leaves each published, a
+ *   rest with its reason and the way, its pair residual, and what hangs on
+ *   it in place. A new page and a new page under it, both unchanged, both
+ *   end in the trash (N2 of Prüfstelle 2).
  * - The piece whole (the round of Codex on T2-P1, 2 and 3): where a lock of
  *   the plan leaves the piece or an entry that goes with it without its
  *   step (two images of the piece naming one file; the piece waiting for its
@@ -76,6 +103,7 @@ use PHPUnit\Framework\TestCase;
 use ReflectionMethod;
 
 require_once __DIR__ . '/support/trait-sync-media-helpers.php';
+require_once __DIR__ . '/support/class-test-seam.php';
 
 final class SyncSinglePieceTest extends TestCase {
 
@@ -233,6 +261,357 @@ final class SyncSinglePieceTest extends TestCase {
 		$default = (int) get_option( 'default_category' );
 		self::assertSame( array( $default ), array_map( 'intval', wp_get_post_categories( (int) $live->ID ) ) );
 		self::assertSame( array( array( 'term:category', 'term', $b['term'], 11, array( $default ) ) ), self::left( $step ), 'The step names the category as left out.' );
+	}
+
+	/* ------------------------------------------------------ T2-10, T2-11 */
+
+	/** The run of the piece post:$name (with $with) planned in the mode and closed done: its number. */
+	private static function done_piece( string $name, array $with = array() ): int {
+		$run    = self::piece( $name, $with );
+		$closed = self::finish( (int) $run['run_id'], 20 );
+		self::assertSame( 'closed_done', $closed['state'], (string) json_encode( $closed ) );
+		return (int) $run['run_id'];
+	}
+
+	/** The way back of run $push as a person takes it on the page (plan_for_person(), begin_for_person()): the preview by kind and op, and the run of the way back. */
+	private static function person_back( int $push ): array {
+		$plan = \AB_MCP_Sync_Revert::plan_for_person( array( 'run_id' => $push ) );
+		self::assertIsArray( $plan, is_wp_error( $plan ) ? $plan->get_error_message() : '' );
+		$wills = array();
+		foreach ( $plan['shown'] as $shown ) {
+			$wills[ $shown['kind'] . ' ' . $shown['op'] ] = $shown['will'];
+		}
+		$begun = \AB_MCP_Sync_Revert::begin_for_person( array( 'run_id' => $push ), $plan['state'], true );
+		self::assertIsArray( $begun, is_wp_error( $begun ) ? $begun->get_error_message() : '' );
+		return array( $wills, (int) $begun['run_id'] );
+	}
+
+	/** The step of the way back $back that took back the object $live_id. */
+	private static function back_step( int $back, int $live_id ): array {
+		foreach ( AB_MCP_Sync_Run::steps( $back ) as $step ) {
+			if ( 'revert' === $step['op'] && (string) $live_id === (string) ( $step['result']['live_ref'] ?? '' ) ) {
+				return $step;
+			}
+		}
+		self::fail( "No step of the way back $back took back $live_id." );
+	}
+
+	/** What current() reads of a post, without what WordPress changes as it lays it into the trash (status, slug, the meta of the trash). */
+	private static function held( int $id ): array {
+		$now = \AB_MCP_Sync_Post_Writer::current( $id );
+		self::assertIsArray( $now );
+		unset( $now['row']['post_status'], $now['row']['post_name'] );
+		$now['meta'] = array_values( array_filter( $now['meta'], static fn( $m ) => ! in_array( $m['key'], array( '_wp_trash_meta_status', '_wp_trash_meta_time', '_wp_desired_post_slug' ), true ) ) );
+		return $now;
+	}
+
+	/**
+	 * T2-10 (a). Prüft: the post of T2-1 (a new image in its contents and as
+	 * featured image), its run of one piece taken back by a person: the
+	 * preview names the post «trash where unchanged» and the image a rest;
+	 * then the post is in the trash (_wp_trash_meta_status publish), its
+	 * contents, meta and terms as its step left them, wp_untrash_post()
+	 * brings it back; what it held is in the backup of the way back and
+	 * reads; its pair is gone, its step done with trash and without a rest;
+	 * the image with its files stays, its pair residual, named as a rest
+	 * with its way; the way back closed with findings.
+	 * Sonst: «Zurück» leaves the new post public.
+	 */
+	public function testTakingBackARunOfOnePieceLaysItsNewPostIntoTheTrashAndLeavesItsImageAsARest(): void {
+		self::pair();
+		self::paired( self::staged() );
+		$b    = self::herbstfest();
+		$push = self::done_piece( 'herbstfest', array( 'attachment:2026/10/herbst.jpg' ) );
+		$post = (int) get_page_by_path( 'herbstfest', OBJECT, 'post' )->ID;
+		$was  = self::held( $post );
+		list( $wills, $back ) = self::person_back( $push );
+		self::assertSame( array( 'trash where unchanged', 'rest' ), array( $wills['post create'] ?? null, $wills['attachment create'] ?? null ), (string) json_encode( $wills ) );
+		$said = \AB_MCP_Transfer::go_on( $back );
+		self::assertIsString( $said, is_wp_error( $said ) ? $said->get_error_message() : '' );
+		self::assertSame( 'closed_findings', AB_MCP_Sync_Run::get( $back )['state'], $said );
+		self::assertSame( 'trash', get_post_status( $post ), $said );
+		self::assertSame( 'publish', get_post_meta( $post, '_wp_trash_meta_status', true ) );
+		self::assertEquals( $was, self::held( $post ), 'Contents, meta and terms as its step left them.' );
+		$step = self::back_step( $back, $post );
+		self::assertSame( 'done', $step['state'], (string) json_encode( $step ) );
+		self::assertTrue( $step['result']['trash'] ?? null );
+		self::assertArrayNotHasKey( 'rest', $step['result'] );
+		self::assertStringContainsString( 'is laid into the trash of this site by the way back', $step['result']['message'] );
+		$kept = \AB_MCP_Sync_Backup::get( $back, $step['result']['backup'][0] );
+		self::assertIsArray( $kept, is_wp_error( $kept ) ? $kept->get_error_message() : '' );
+		self::assertSame( 'Herbstfest', $kept['row']['post_title'] ?? null, 'The backup of the way back reads.' );
+		$source = \AB_MCP_Sync_Anchor::active()['source_id'];
+		self::assertNull( AB_MCP_Sync_Pairs::find_staging( $source, 'post', (string) $b['post'] ), 'Its pair is gone.' );
+		$image = self::attachment_a( '2026/10/herbst.jpg' );
+		self::assertSame( 'inherit', get_post( $image )->post_status ?? null, 'The image stays on this site.' );
+		self::assertArrayHasKey( '2026/10/herbst.jpg', self::uploads_of( 'a' ) );
+		self::assertSame( 'residual', AB_MCP_Sync_Pairs::find_staging( $source, 'attachment', (string) $b['image'] )['state'] ?? null );
+		self::assertCount( 1, array_filter( AB_MCP_Sync_Run::steps( $back ), static fn( $s ) => 'revert' === $s['op'] && (string) $image === (string) ( $s['result']['live_ref'] ?? '' ) && isset( $s['result']['rest'] ) ), 'The image is named as a rest.' );
+		self::assertStringContainsString( 'remove it by hand in wp-admin', $said );
+		self::assertNotFalse( wp_untrash_post( $post ) );
+		self::assertNotSame( 'trash', get_post_status( $post ), 'Restorable from the trash.' );
+	}
+
+	/**
+	 * T2-10 (b). Prüft: a new page without an image, its run of one piece
+	 * taken back by a person: in the trash, the way back closed reverted, its
+	 * sentence names the trash; a new report gives the page as create, goes,
+	 * without a wait.
+	 * Sonst: «Zurück» leaves the new page public, or it cannot go again.
+	 */
+	public function testTakingBackANewPageLaysItIntoTheTrashAndTheNextReportCreatesItAgain(): void {
+		self::pair();
+		self::paired( self::staged() );
+		self::on_b( self::args( 'page', 'ueber-uns', '<!-- wp:paragraph --><p>Wir.</p><!-- /wp:paragraph -->' ) );
+		$push = self::done_piece( 'ueber-uns' );
+		$page = (int) get_page_by_path( 'ueber-uns', OBJECT, 'page' )->ID;
+		list( $wills, $back ) = self::person_back( $push );
+		self::assertSame( array( 'post create' => 'trash where unchanged' ), $wills );
+		$said = \AB_MCP_Transfer::go_on( $back );
+		self::assertIsString( $said, is_wp_error( $said ) ? $said->get_error_message() : '' );
+		self::assertSame( 'closed_reverted', AB_MCP_Sync_Run::get( $back )['state'], $said );
+		self::assertSame( 'trash', get_post_status( $page ) );
+		self::assertStringContainsString( 'is in the trash of this site', $said );
+		$entry = self::entry( self::report( self::staged() )['all'], 'post:ueber-uns' );
+		self::assertSame( array( 'goes', 'create' ), array( $entry['single']['verdict'] ?? null, $entry['single']['action'] ?? null ), (string) json_encode( $entry ) );
+		self::assertArrayNotHasKey( 'held', $entry['single'] );
+	}
+
+	/**
+	 * T2-11 (the core promise «never deletes on this site for good»). Prüft:
+	 * the preview named the post «trash where unchanged», then the seam says
+	 * at the step that this site keeps no trash (EMPTY_TRASH_DAYS 0): the
+	 * post stays published and unchanged, a rest with why and the way, its
+	 * pair residual, wp_trash_post() never called.
+	 * Sonst: with EMPTY_TRASH_DAYS 0 wp_trash_post() deletes it for good: data
+	 * lost on this site.
+	 */
+	public function testWithoutATrashAtTheStepThePostStaysPublishedAsARest(): void {
+		self::pair();
+		self::paired( self::staged() );
+		$b    = self::on_b( self::args( 'post', 'ohne-korb', '<!-- wp:paragraph --><p>Bleibt.</p><!-- /wp:paragraph -->' ) );
+		$push = self::done_piece( 'ohne-korb' );
+		$post = (int) get_page_by_path( 'ohne-korb', OBJECT, 'post' )->ID;
+		$was  = \AB_MCP_Sync_Post_Writer::current( $post );
+		list( $wills, $back ) = self::person_back( $push );
+		self::assertSame( array( 'post create' => 'trash where unchanged' ), $wills );
+		$seam = \AB_MCP_Test_Seam::install( \AB_MCP_Sync_Post_Writer::class, 'naht_sync_post_trash', new \AB_MCP_Sync_Post_Trash_Calls(), array( array( 'method' => 'has_trash', 'kind' => 'return', 'value' => false ) ) );
+		try {
+			$said = \AB_MCP_Transfer::go_on( $back );
+			$asked = array_column( $seam->calls, 'method' );
+		} finally {
+			\AB_MCP_Test_Seam::restore_all();
+		}
+		self::assertIsString( $said, is_wp_error( $said ) ? $said->get_error_message() : '' );
+		self::assertSame( array( 'has_trash' ), $asked, 'Asked right before, never laid.' );
+		self::assertSame( 'publish', get_post_status( $post ), $said );
+		self::assertSame( $was, \AB_MCP_Sync_Post_Writer::current( $post ), 'Unchanged.' );
+		$step = self::back_step( $back, $post );
+		self::assertArrayHasKey( 'rest', $step['result'] );
+		self::assertStringContainsString( 'This site keeps no trash (EMPTY_TRASH_DAYS is 0)', $step['result']['message'] );
+		self::assertStringContainsString( 'remove it by hand where it should go', $step['result']['message'] );
+		self::assertSame( 'residual', AB_MCP_Sync_Pairs::find_staging( \AB_MCP_Sync_Anchor::active()['source_id'], 'post', (string) $b )['state'] ?? null );
+		self::assertSame( 'closed_findings', AB_MCP_Sync_Run::get( $back )['state'] );
+	}
+
+	/**
+	 * T2-11, the right (GitHub Codex on free#184, P2). Prüft: the preview
+	 * named the new page «trash where unchanged»; at the step the account
+	 * of the way back has manage_options but not delete_post for this page
+	 * (a rule of the site, through map_meta_cap): the page stays published
+	 * and unchanged, a rest with why and the way, its pair residual, and no
+	 * backup is taken for it.
+	 * Sonst: wp_trash_post(), which asks no right, lays a page into the
+	 * trash that this account may not delete.
+	 */
+	public function testWithoutTheRightToDeleteItThePageStaysPublishedAsARest(): void {
+		self::pair();
+		self::paired( self::staged() );
+		$b    = self::on_b( self::args( 'page', 'ohne-recht', '<!-- wp:paragraph --><p>Bleibt.</p><!-- /wp:paragraph -->' ) );
+		$push = self::done_piece( 'ohne-recht' );
+		$page = (int) get_page_by_path( 'ohne-recht', OBJECT, 'page' )->ID;
+		$was  = \AB_MCP_Sync_Post_Writer::current( $page );
+		list( $wills, $back ) = self::person_back( $push );
+		self::assertSame( array( 'post create' => 'trash where unchanged' ), $wills );
+		$deny = static function ( $caps, $cap, $user_id, $args ) use ( $page ) {
+			return 'delete_post' === $cap && isset( $args[0] ) && (int) $args[0] === $page ? array( 'do_not_allow' ) : $caps;
+		};
+		add_filter( 'map_meta_cap', $deny, 10, 4 );
+		try {
+			self::assertTrue( current_user_can( 'manage_options' ) );
+			self::assertFalse( current_user_can( 'delete_post', $page ) );
+			$said = \AB_MCP_Transfer::go_on( $back );
+		} finally {
+			remove_filter( 'map_meta_cap', $deny, 10 );
+		}
+		self::assertIsString( $said, is_wp_error( $said ) ? $said->get_error_message() : '' );
+		wp_cache_flush();
+		self::assertSame( 'publish', get_post_status( $page ), $said );
+		self::assertSame( $was, \AB_MCP_Sync_Post_Writer::current( $page ), 'Unchanged.' );
+		$step = self::back_step( $back, $page );
+		self::assertArrayHasKey( 'rest', $step['result'] );
+		self::assertStringContainsString( 'This account may not delete it (delete_post), so it is not laid into the trash.', $step['result']['message'] );
+		self::assertStringContainsString( 'Ask an account that may delete it to lay it into the trash in wp-admin.', $step['result']['message'] );
+		self::assertArrayNotHasKey( 'backup', $step['result'], 'No backup taken.' );
+		self::assertArrayNotHasKey( 'kept', is_array( $step['parts'] ) ? $step['parts'] : array(), 'No backup noted in the journal of the step.' );
+		self::assertSame( 'residual', AB_MCP_Sync_Pairs::find_staging( \AB_MCP_Sync_Anchor::active()['source_id'], 'post', (string) $b )['state'] ?? null );
+		self::assertSame( 'closed_findings', AB_MCP_Sync_Run::get( $back )['state'] );
+	}
+
+	/* -------------------------------------------------------------- T2-12 */
+
+	/**
+	 * T2-12 (P4b, the core promise «takes nothing away that was changed since
+	 * or that something hangs on»; Thomas' word «a»: the way back of every
+	 * run). Prüft: a run of the AI makes five new posts and pages here; then
+	 * (a) one is changed here, (b) a menu item names one, (c) one gets a
+	 * comment, (d) a page is made under one, (e) one becomes the front page;
+	 * after the Codex round on T2-P4: (f) a navigation menu of the block
+	 * editor links to one in a submenu, (g) one becomes sticky, (h) a link in
+	 * one is changed here to the address of the staging site with the same
+	 * path (the canonical hash reads both addresses as one).
+	 * The preview of the tool names each «trash where unchanged»; the way
+	 * back leaves each published as it was, a rest with its reason and the
+	 * way, its pair residual, and what hangs on it in place: the change, the
+	 * menu item, the comment, the page under it, the front page, the block
+	 * menu, the sticky post, the changed link.
+	 * Sonst: a change or a menu item of the person (a comment, a page under
+	 * it, the front page, a link of a block menu, the sticky post, a changed
+	 * link) vanishes from the public site with the trash.
+	 */
+	public function testANewPostChangedOrHeldByWhatHangsOnItStaysOutOfTheTrash(): void {
+		global $wpdb;
+		self::pair();
+		self::paired( self::staged() );
+		$names = array(
+			'geaendert'      => 'post',
+			'im-menue'       => 'page',
+			'mit-kommentar'  => 'post',
+			'mit-unterseite' => 'page',
+			'startseite'     => 'page',
+			'im-blockmenue'  => 'page',
+			'angeheftet'     => 'post',
+			'link-geaendert' => 'post',
+		);
+		$b = array();
+		foreach ( $names as $name => $type ) {
+			$link       = 'link-geaendert' === $name ? '<a href="' . AB_MCP_IT_Sites::url( 'b', '/ziel/' ) . '">Ziel</a> ' : '';
+			$b[ $name ] = self::on_b( self::args( $type, $name, '<!-- wp:paragraph --><p>' . $link . 'Neu.</p><!-- /wp:paragraph -->' ) );
+		}
+		$push   = self::begun( self::planned( array_map( static fn( $n ) => 'post:' . $n, array_keys( $names ) ) )['args'] );
+		$closed = self::finish( (int) $push['run_id'], 30 );
+		self::assertSame( 'closed_done', $closed['state'], (string) json_encode( $closed ) );
+		$id = array();
+		foreach ( $names as $name => $type ) {
+			$id[ $name ] = (int) get_page_by_path( $name, OBJECT, $type )->ID;
+		}
+		// (a) changed here, (b) named by a menu item, (c) a comment, (d) a page under it, (e) the front page.
+		$wpdb->update( $wpdb->posts, array( 'post_content' => '<!-- wp:paragraph --><p>Hier.</p><!-- /wp:paragraph -->' ), array( 'ID' => $id['geaendert'] ) );
+		clean_post_cache( $id['geaendert'] );
+		$item    = wp_update_nav_menu_item(
+			wp_create_nav_menu( 'Haupt' ),
+			0,
+			array(
+				'menu-item-object-id' => $id['im-menue'],
+				'menu-item-object'    => 'page',
+				'menu-item-type'      => 'post_type',
+				'menu-item-status'    => 'publish',
+			)
+		);
+		$comment = wp_insert_comment(
+			array(
+				'comment_post_ID'  => $id['mit-kommentar'],
+				'comment_content'  => 'Schoen.',
+				'comment_approved' => 1,
+			)
+		);
+		$child   = self::on_a( self::args( 'page', 'darunter', '<!-- wp:paragraph --><p>Kind.</p><!-- /wp:paragraph -->', array( 'post_parent' => $id['mit-unterseite'] ) ) );
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_on_front', $id['startseite'] );
+		// (f) a link of a block menu in a submenu, (g) sticky, (h) the link to the address of the staging site.
+		$nav = self::on_a( self::args( 'wp_navigation', 'blockmenue', '<!-- wp:navigation-submenu {"label":"Mehr","type":"custom","url":"#","kind":"custom"} --><!-- wp:navigation-link {"label":"Im Blockmenue","type":"page","id":' . $id['im-blockmenue'] . ',"url":"' . get_permalink( $id['im-blockmenue'] ) . '","kind":"post-type"} /--><!-- /wp:navigation-submenu -->' ) );
+		stick_post( $id['angeheftet'] );
+		$live = get_post( $id['link-geaendert'] )->post_content;
+		self::assertStringContainsString( AB_MCP_IT_Sites::url( 'a', '/ziel/' ), $live, 'The run wrote the link with the address of this site.' );
+		$wpdb->update( $wpdb->posts, array( 'post_content' => str_replace( AB_MCP_IT_Sites::url( 'a', '/ziel/' ), AB_MCP_IT_Sites::url( 'b', '/ziel/' ), $live ) ), array( 'ID' => $id['link-geaendert'] ) );
+		clean_post_cache( $id['link-geaendert'] );
+		self::assertIsInt( $item );
+		self::assertIsInt( $comment );
+		$plan = self::gated( 'wp_site_revert', array( 'action' => 'plan', 'run_id' => (int) $push['run_id'] ) );
+		self::assertIsArray( $plan, is_wp_error( $plan ) ? $plan->get_error_message() : '' );
+		$will = array_column( $plan['preview']['steps'], 'will', 'live_ref' );
+		foreach ( $id as $name => $live ) {
+			self::assertSame( 'trash where unchanged', $will[ (string) $live ] ?? null, "$name: the preview of the tool names the trash: " . json_encode( $will ) );
+		}
+		$back   = self::back( (int) $push['run_id'] );
+		$result = array();
+		foreach ( $back['steps'] as $step ) {
+			if ( 'revert' === $step['op'] ) {
+				$result[ (string) ( $step['result']['live_ref'] ?? '' ) ] = $step['result'];
+			}
+		}
+		self::assertSame( 'closed_findings', $back['state'], (string) json_encode( $result ) );
+		$why    = array(
+			'geaendert'      => 'no longer hashes to the target of step',
+			'im-menue'       => 'Menu items name it (' . $item . ')',
+			'mit-kommentar'  => 'It has comments (' . $comment . ')',
+			'mit-unterseite' => 'The posts ' . $child . ' hang under it',
+			'startseite'     => 'It is the front page or the page of posts of this site',
+			'im-blockmenue'  => 'Navigation menus of the block editor link to it (' . $nav . ')',
+			'angeheftet'     => 'It is a sticky post of this site',
+			'link-geaendert' => 'Its part row no longer reads as its step wrote it',
+		);
+		$source = \AB_MCP_Sync_Anchor::active()['source_id'];
+		wp_cache_flush();
+		foreach ( $id as $name => $live ) {
+			$said = (string) ( $result[ (string) $live ]['message'] ?? '' );
+			self::assertSame( 'publish', get_post_status( $live ), "$name stays published: $said" );
+			self::assertArrayHasKey( 'rest', $result[ (string) $live ] ?? array(), "$name: a rest. $said" );
+			self::assertStringContainsString( $why[ $name ], $said, "$name: the reason." );
+			self::assertStringContainsString( 'remove it by hand where it should go', $said, "$name: the way." );
+			self::assertSame( 'residual', AB_MCP_Sync_Pairs::find_staging( $source, 'post', (string) $b[ $name ] )['state'] ?? null, "$name: its pair residual." );
+		}
+		self::assertStringContainsString( 'Hier.', get_post( $id['geaendert'] )->post_content, 'The change stays.' );
+		self::assertSame( 'publish', get_post_status( $item ), 'The menu item stays.' );
+		self::assertSame( 'approved', wp_get_comment_status( $comment ), 'The comment stays approved.' );
+		self::assertSame( array( 'publish', $id['mit-unterseite'] ), array( get_post_status( $child ), (int) get_post( $child )->post_parent ), 'The page under it stays.' );
+		self::assertSame( array( 'page', (string) $id['startseite'] ), array( get_option( 'show_on_front' ), (string) get_option( 'page_on_front' ) ), 'The front page stays.' );
+		self::assertStringContainsString( '"id":' . $id['im-blockmenue'] . ',', get_post( $nav )->post_content, 'The block menu still links to it.' );
+		self::assertTrue( is_sticky( $id['angeheftet'] ), 'It stays sticky.' );
+		self::assertStringContainsString( AB_MCP_IT_Sites::url( 'b', '/ziel/' ), get_post( $id['link-geaendert'] )->post_content, 'The changed link stays.' );
+	}
+
+	/**
+	 * T2-12, N2 of Prüfstelle 2 (Free). Prüft: a run of the AI makes a new
+	 * page and a new page under it here, both unchanged since; the way back
+	 * of the run goes from its last step to its first, so the page under it
+	 * is in the trash before the page above it is asked, and both end in the
+	 * trash, the way back closed reverted.
+	 * Sonst: the page under it, already in the trash, still holds the page
+	 * above it, which stays published as a rest with the wrong reason that
+	 * addresses would change.
+	 */
+	public function testANewPageAndANewPageUnderItBothUnchangedGoIntoTheTrash(): void {
+		self::pair();
+		self::paired( self::staged() );
+		$top = self::on_b( self::args( 'page', 'oben', '<!-- wp:paragraph --><p>Oben.</p><!-- /wp:paragraph -->' ) );
+		self::on_b( self::args( 'page', 'unten', '<!-- wp:paragraph --><p>Unten.</p><!-- /wp:paragraph -->', array( 'post_parent' => $top ) ) );
+		$push   = self::begun( self::planned( array( 'post:oben', 'post:unten' ) )['args'] );
+		$closed = self::finish( (int) $push['run_id'] );
+		self::assertSame( 'closed_done', $closed['state'], (string) json_encode( $closed ) );
+		$above = (int) get_page_by_path( 'oben', OBJECT, 'page' )->ID;
+		$under = (int) get_page_by_path( 'oben/unten', OBJECT, 'page' )->ID;
+		self::assertSame( $above, (int) get_post( $under )->post_parent, 'The run made the one page under the other.' );
+		$back   = self::back( (int) $push['run_id'] );
+		$result = array();
+		foreach ( $back['steps'] as $step ) {
+			if ( 'revert' === $step['op'] ) {
+				$result[ (string) ( $step['result']['live_ref'] ?? '' ) ] = $step['result'];
+			}
+		}
+		wp_cache_flush();
+		self::assertSame( array( 'trash', 'trash' ), array( get_post_status( $under ), get_post_status( $above ) ), (string) json_encode( $result ) );
+		self::assertSame( 'closed_reverted', $back['state'], (string) json_encode( $result ) );
 	}
 
 	/* -------------------------------------------------------------- T2-5 */

@@ -11363,3 +11363,77 @@ msgstr "O alvo %1$s que esta peça indica em %2$s já não está ligado como o p
 #, php-format
 msgid "The target %1$s this piece names at %2$s is gone on this site since the plan (the %3$s %4$s, pair %5$d). Make a new report (wp_site_diff) and plan the piece again."
 msgstr "O alvo %1$s que esta peça indica em %2$s desapareceu deste site desde o plano (o objeto %3$s %4$s, par %5$d). Faça um novo relatório (wp_site_diff) e planeie de novo a peça."
+
+#, php-format
+msgid "The %1$s %2$s was made by the run and is laid into the trash of this site by the way back: it was as its step left it, what it held went into the backup of this step (backup) and read back first, and its pair is discarded, as before the run. Restore it from the trash in wp-admin where it should stay (WordPress brings it back as a draft)."
+msgstr "O objeto %1$s %2$s foi criado pela execução e é posto no lixo deste site pelo caminho de volta: estava como o seu passo o deixou, o que continha foi para a cópia de segurança deste passo (backup) e foi relido antes, e o seu par é descartado, como antes da execução. Restaurá-lo a partir do lixo em wp-admin se deve ficar (o WordPress recupera-o como rascunho)."
+
+#, php-format
+msgid "The %1$s %2$s was made by the run and is laid into the trash of this site by the way back: it was as its step left it, and what it held went into the backup of this step (backup) and read back first. Restore it from the trash in wp-admin where it should stay (WordPress brings it back as a draft)."
+msgstr "O objeto %1$s %2$s foi criado pela execução e é posto no lixo deste site pelo caminho de volta: estava como o seu passo o deixou, e o que continha foi para a cópia de segurança deste passo (backup) e foi relido antes. Restaurá-lo a partir do lixo em wp-admin se deve ficar (o WordPress recupera-o como rascunho)."
+
+msgid "Its writer did not end as the way back asks: the object is neither in the trash with what it held kept first, nor left whole outside it."
+msgstr "O seu tipo não terminou como o caminho de volta exige: o objeto nem está no lixo depois de guardado primeiro o que continha, nem ficou inteiro fora dele."
+
+msgid "It does not read whole as a post or a page outside the trash, so it is not laid into the trash."
+msgstr "Não se lê por inteiro como artigo ou página fora do lixo, por isso não é posto no lixo."
+
+msgid "This site keeps no trash (EMPTY_TRASH_DAYS is 0), where WordPress would delete it for good, so it is not laid into the trash."
+msgstr "Este site não tem lixo (EMPTY_TRASH_DAYS é 0), pelo que o WordPress o eliminaria definitivamente: não é posto no lixo."
+
+msgid "WordPress did not lay it into the trash (another plugin may refuse it), and it is as it was."
+msgstr "O WordPress não o pôs no lixo (outro plugin pode recusá-lo), e está como estava."
+
+msgid "WordPress did not lay it into the trash as asked, and it no longer reads as it was. Check it in wp-admin."
+msgstr "O WordPress não o pôs no lixo como pedido, e já não se lê como estava. Verificá-lo em wp-admin."
+
+#, php-format
+msgid "Taken back (run %d of the way back): the pair is as it was before the run, and the post or page the run made is in the trash of this site. Restore it from there in wp-admin where it should stay (WordPress brings it back as a draft)."
+msgstr "Revertido (execução %d do caminho de volta): o par está como estava antes da execução, e o artigo ou página que a execução criou está no lixo deste site. Restaurá-lo a partir daí em wp-admin se deve ficar (o WordPress recupera-o como rascunho)."
+
+msgid "What hangs on it (comments, menu items, posts under it, the front page) could not be read whole, so it is not laid into the trash."
+msgstr "O que depende dele (comentários, itens de menu, artigos por baixo, a página inicial) não pôde ser lido por inteiro, por isso não é posto no lixo."
+
+#, php-format
+msgid "It has comments (%s), which the backup of its step does not hold, so it is not laid into the trash."
+msgstr "Tem comentários (%s), que a cópia de segurança do seu passo não contém, por isso não é posto no lixo."
+
+#, php-format
+msgid "Menu items name it (%s), which the backup of its step does not hold, so it is not laid into the trash."
+msgstr "Há itens de menu que o nomeiam (%s), que a cópia de segurança do seu passo não contém, por isso não é posto no lixo."
+
+#, php-format
+msgid "The posts %s hang under it, and their addresses would change with it in the trash, so it is not laid into the trash."
+msgstr "Os artigos %s estão por baixo dele, e os seus endereços mudariam com ele no lixo, por isso não é posto no lixo."
+
+msgid "It is the front page or the page of posts of this site (Settings → Reading), which WordPress resets when it lays it into the trash, so it is not laid into the trash."
+msgstr "É a página inicial ou a página de artigos deste site (Definições → Leitura), que o WordPress repõe quando a põe no lixo, por isso não é posto no lixo."
+
+msgid "A post or a page the run made goes into the trash of this site where the table says so; restore it from there in wp-admin where it should stay (WordPress brings it back as a draft). Images stay as a rest."
+msgstr "Um artigo ou página que a execução criou vai para o lixo deste site onde a tabela o diz; restaurá-lo a partir daí em wp-admin se deve ficar (o WordPress recupera-o como rascunho). As imagens ficam como resto."
+
+msgid "made by the run: into the trash of this site where it is unchanged since its step and nothing hangs on it (comments, menu items, pages under it, the front page), what it holds into the backup first; else it stays as a rest"
+msgstr "criado pela execução: para o lixo deste site onde está inalterado desde o seu passo e nada depende dele (comentários, itens de menu, páginas por baixo, a página inicial), o que contém primeiro para a cópia de segurança; caso contrário fica como resto"
+
+msgid "A new post or page the run made goes into the trash of this site where the preview names it with will «trash where unchanged»: where it is still as its step left it and nothing hangs on it that its backup does not hold (comments, menu items that name it, posts under it, the front page or the page of posts), what it holds first into the backup of its step, read back, and its pair is discarded; restore it from the trash in wp-admin where it should stay (WordPress brings it back as a draft). Otherwise, and where this site keeps no trash, it stays as a rest and the answer says why. Images and every other kind stay as a rest."
+msgstr "Um artigo ou página nova que a execução criou vai para o lixo deste site onde a pré-visualização o indica com will «trash where unchanged»: onde ainda está como o seu passo o deixou e nada depende dele que a sua cópia de segurança não contenha (comentários, itens de menu que o nomeiam, artigos por baixo, a página inicial ou a página de artigos), com o que contém primeiro na cópia de segurança do seu passo, relida, e o seu par é descartado; restaurá-lo a partir do lixo em wp-admin se deve ficar (o WordPress recupera-o como rascunho). Caso contrário, e onde este site não tem lixo, fica como resto e a resposta diz porquê. As imagens e todos os outros tipos ficam como resto."
+
+msgid "The journal of its step names none of its parts with the hash it was written with, so it is not laid into the trash."
+msgstr "O diário do seu passo não nomeia nenhuma das suas partes com o hash com que foi escrita, por isso não é posto no lixo."
+
+#, php-format
+msgid "Its part %s no longer reads as its step wrote it (a link that names the other site now, for one), so it is not laid into the trash."
+msgstr "A sua parte %s já não se lê como o seu passo a escreveu (por exemplo, uma ligação que agora nomeia o outro site), por isso não é posto no lixo."
+
+#, php-format
+msgid "Navigation menus of the block editor link to it (%s), which the backup of its step does not hold, so it is not laid into the trash."
+msgstr "Há menus de navegação do editor de blocos que ligam para ele (%s), que a cópia de segurança do seu passo não contém, por isso não é posto no lixo."
+
+msgid "Whether it is a sticky post of this site (the option sticky_posts) could not be read, so it is not laid into the trash."
+msgstr "Não foi possível ler se é um artigo fixo deste site (a opção sticky_posts), por isso não é posto no lixo."
+
+msgid "It is a sticky post of this site, which WordPress unsticks when it lays it into the trash and does not stick again when it comes back, so it is not laid into the trash."
+msgstr "É um artigo fixo deste site, que o WordPress deixa de fixar quando o põe no lixo e não volta a fixar quando regressa, por isso não é posto no lixo."
+
+msgid "This account may not delete it (delete_post), so it is not laid into the trash. Ask an account that may delete it to lay it into the trash in wp-admin."
+msgstr "Esta conta não o pode eliminar (delete_post), por isso não é posto no lixo. Pedir a uma conta que o possa eliminar que o ponha no lixo em wp-admin."

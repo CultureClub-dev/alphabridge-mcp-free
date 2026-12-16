@@ -11363,3 +11363,77 @@ msgstr "Das Ziel %1$s, das dieses Stück an %2$s nennt, ist nicht mehr so gebund
 #, php-format
 msgid "The target %1$s this piece names at %2$s is gone on this site since the plan (the %3$s %4$s, pair %5$d). Make a new report (wp_site_diff) and plan the piece again."
 msgstr "Das Ziel %1$s, das dieses Stück an %2$s nennt, ist seit dem Plan auf dieser Website weg (das Objekt %3$s %4$s, Paar %5$d). Einen neuen Bericht erstellen (wp_site_diff) und das Stück neu planen."
+
+#, php-format
+msgid "The %1$s %2$s was made by the run and is laid into the trash of this site by the way back: it was as its step left it, what it held went into the backup of this step (backup) and read back first, and its pair is discarded, as before the run. Restore it from the trash in wp-admin where it should stay (WordPress brings it back as a draft)."
+msgstr "Das Objekt %1$s %2$s wurde vom Lauf angelegt und vom Rückweg in den Papierkorb dieser Website gelegt: Es war so, wie sein Schritt es hinterliess; was es enthielt, ging in die Sicherung dieses Schritts (backup) und wurde zuvor zurückgelesen, und sein Paar ist verworfen, wie vor dem Lauf. Es in wp-admin aus dem Papierkorb wiederherstellen, wo es bleiben soll (WordPress holt es als Entwurf zurück)."
+
+#, php-format
+msgid "The %1$s %2$s was made by the run and is laid into the trash of this site by the way back: it was as its step left it, and what it held went into the backup of this step (backup) and read back first. Restore it from the trash in wp-admin where it should stay (WordPress brings it back as a draft)."
+msgstr "Das Objekt %1$s %2$s wurde vom Lauf angelegt und vom Rückweg in den Papierkorb dieser Website gelegt: Es war so, wie sein Schritt es hinterliess, und was es enthielt, ging in die Sicherung dieses Schritts (backup) und wurde zuvor zurückgelesen. Es in wp-admin aus dem Papierkorb wiederherstellen, wo es bleiben soll (WordPress holt es als Entwurf zurück)."
+
+msgid "Its writer did not end as the way back asks: the object is neither in the trash with what it held kept first, nor left whole outside it."
+msgstr "Seine Art hat nicht so geendet, wie der Rückweg es verlangt: Das Objekt liegt weder im Papierkorb, nachdem zuerst gesichert wurde, was es enthielt, noch ist es ganz geblieben, wo es war."
+
+msgid "It does not read whole as a post or a page outside the trash, so it is not laid into the trash."
+msgstr "Es lässt sich nicht ganz als Beitrag oder Seite lesen, die nicht im Papierkorb liegt, darum wird es nicht in den Papierkorb gelegt."
+
+msgid "This site keeps no trash (EMPTY_TRASH_DAYS is 0), where WordPress would delete it for good, so it is not laid into the trash."
+msgstr "Diese Website führt keinen Papierkorb (EMPTY_TRASH_DAYS ist 0), womit WordPress es endgültig löschen würde, darum wird es nicht in den Papierkorb gelegt."
+
+msgid "WordPress did not lay it into the trash (another plugin may refuse it), and it is as it was."
+msgstr "WordPress hat es nicht in den Papierkorb gelegt (ein anderes Plugin kann das ablehnen), und es ist so, wie es war."
+
+msgid "WordPress did not lay it into the trash as asked, and it no longer reads as it was. Check it in wp-admin."
+msgstr "WordPress hat es nicht wie verlangt in den Papierkorb gelegt, und es liest sich nicht mehr so, wie es war. Es in wp-admin prüfen."
+
+#, php-format
+msgid "Taken back (run %d of the way back): the pair is as it was before the run, and the post or page the run made is in the trash of this site. Restore it from there in wp-admin where it should stay (WordPress brings it back as a draft)."
+msgstr "Zurückgenommen (Lauf %d des Rückwegs): Das Paar ist so, wie es vor dem Lauf war, und der Beitrag oder die Seite, die der Lauf angelegt hat, liegt im Papierkorb dieser Website. Von dort in wp-admin wiederherstellen, wo es bleiben soll (WordPress holt es als Entwurf zurück)."
+
+msgid "What hangs on it (comments, menu items, posts under it, the front page) could not be read whole, so it is not laid into the trash."
+msgstr "Was an ihm hängt (Kommentare, Menüeinträge, Beiträge darunter, die Startseite), konnte nicht ganz gelesen werden, darum wird es nicht in den Papierkorb gelegt."
+
+#, php-format
+msgid "It has comments (%s), which the backup of its step does not hold, so it is not laid into the trash."
+msgstr "Es hat Kommentare (%s), die die Sicherung seines Schritts nicht enthält, darum wird es nicht in den Papierkorb gelegt."
+
+#, php-format
+msgid "Menu items name it (%s), which the backup of its step does not hold, so it is not laid into the trash."
+msgstr "Menüeinträge nennen es (%s), die die Sicherung seines Schritts nicht enthält, darum wird es nicht in den Papierkorb gelegt."
+
+#, php-format
+msgid "The posts %s hang under it, and their addresses would change with it in the trash, so it is not laid into the trash."
+msgstr "Die Beiträge %s hängen darunter, und ihre Adressen würden sich mit ihm im Papierkorb ändern, darum wird es nicht in den Papierkorb gelegt."
+
+msgid "It is the front page or the page of posts of this site (Settings → Reading), which WordPress resets when it lays it into the trash, so it is not laid into the trash."
+msgstr "Es ist die Startseite oder die Beitragsseite dieser Website (Einstellungen → Lesen), die WordPress zurücksetzt, wenn es sie in den Papierkorb legt, darum wird es nicht in den Papierkorb gelegt."
+
+msgid "A post or a page the run made goes into the trash of this site where the table says so; restore it from there in wp-admin where it should stay (WordPress brings it back as a draft). Images stay as a rest."
+msgstr "Ein Beitrag oder eine Seite, die der Lauf angelegt hat, geht in den Papierkorb dieser Website, wo die Tabelle es sagt; von dort in wp-admin wiederherstellen, wo es bleiben soll (WordPress holt es als Entwurf zurück). Bilder bleiben als Rest."
+
+msgid "made by the run: into the trash of this site where it is unchanged since its step and nothing hangs on it (comments, menu items, pages under it, the front page), what it holds into the backup first; else it stays as a rest"
+msgstr "vom Lauf angelegt: in den Papierkorb dieser Website, wo es seit seinem Schritt unverändert ist und nichts an ihm hängt (Kommentare, Menüeinträge, Seiten darunter, die Startseite), was es enthält, zuerst in die Sicherung; sonst bleibt es als Rest"
+
+msgid "A new post or page the run made goes into the trash of this site where the preview names it with will «trash where unchanged»: where it is still as its step left it and nothing hangs on it that its backup does not hold (comments, menu items that name it, posts under it, the front page or the page of posts), what it holds first into the backup of its step, read back, and its pair is discarded; restore it from the trash in wp-admin where it should stay (WordPress brings it back as a draft). Otherwise, and where this site keeps no trash, it stays as a rest and the answer says why. Images and every other kind stay as a rest."
+msgstr "Ein neuer Beitrag oder eine neue Seite, die der Lauf angelegt hat, geht in den Papierkorb dieser Website, wo die Vorschau es mit will «trash where unchanged» nennt: wo es noch so ist, wie sein Schritt es hinterliess, und nichts an ihm hängt, das seine Sicherung nicht enthält (Kommentare, Menüeinträge, die es nennen, Beiträge darunter, die Startseite oder die Beitragsseite), was es enthält, zuerst in die Sicherung seines Schritts, zurückgelesen, und sein Paar wird verworfen; es in wp-admin aus dem Papierkorb wiederherstellen, wo es bleiben soll (WordPress holt es als Entwurf zurück). Sonst, und wo diese Website keinen Papierkorb führt, bleibt es als Rest, und die Antwort nennt den Grund. Bilder und alle anderen Arten bleiben als Rest."
+
+msgid "The journal of its step names none of its parts with the hash it was written with, so it is not laid into the trash."
+msgstr "Das Journal seines Schritts nennt keinen seiner Teile mit dem Hash, mit dem er geschrieben wurde, darum wird es nicht in den Papierkorb gelegt."
+
+#, php-format
+msgid "Its part %s no longer reads as its step wrote it (a link that names the other site now, for one), so it is not laid into the trash."
+msgstr "Sein Teil %s liest sich nicht mehr so, wie sein Schritt ihn geschrieben hat (etwa ein Link, der jetzt die andere Website nennt), darum wird es nicht in den Papierkorb gelegt."
+
+#, php-format
+msgid "Navigation menus of the block editor link to it (%s), which the backup of its step does not hold, so it is not laid into the trash."
+msgstr "Navigationsmenüs des Block-Editors verlinken es (%s), die die Sicherung seines Schritts nicht enthält, darum wird es nicht in den Papierkorb gelegt."
+
+msgid "Whether it is a sticky post of this site (the option sticky_posts) could not be read, so it is not laid into the trash."
+msgstr "Ob es ein oben gehaltener Beitrag dieser Website ist (die Option sticky_posts), konnte nicht gelesen werden, darum wird es nicht in den Papierkorb gelegt."
+
+msgid "It is a sticky post of this site, which WordPress unsticks when it lays it into the trash and does not stick again when it comes back, so it is not laid into the trash."
+msgstr "Es ist ein oben gehaltener Beitrag dieser Website; WordPress hebt das auf, wenn es ihn in den Papierkorb legt, und stellt es beim Zurückholen nicht wieder her, darum wird es nicht in den Papierkorb gelegt."
+
+msgid "This account may not delete it (delete_post), so it is not laid into the trash. Ask an account that may delete it to lay it into the trash in wp-admin."
+msgstr "Dieses Konto darf es nicht löschen (delete_post), darum wird es nicht in den Papierkorb gelegt. Ein Konto, das es löschen darf, darum bitten, es in wp-admin in den Papierkorb zu legen."

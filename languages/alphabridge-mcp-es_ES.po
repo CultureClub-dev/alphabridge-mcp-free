@@ -11363,3 +11363,77 @@ msgstr "El destino %1$s que esta pieza nombra en %2$s ya no está vinculado como
 #, php-format
 msgid "The target %1$s this piece names at %2$s is gone on this site since the plan (the %3$s %4$s, pair %5$d). Make a new report (wp_site_diff) and plan the piece again."
 msgstr "El destino %1$s que esta pieza nombra en %2$s ha desaparecido de este sitio desde el plan (el objeto %3$s %4$s, par %5$d). Haz un nuevo informe (wp_site_diff) y planifica de nuevo la pieza."
+
+#, php-format
+msgid "The %1$s %2$s was made by the run and is laid into the trash of this site by the way back: it was as its step left it, what it held went into the backup of this step (backup) and read back first, and its pair is discarded, as before the run. Restore it from the trash in wp-admin where it should stay (WordPress brings it back as a draft)."
+msgstr "El objeto %1$s %2$s lo creó la ejecución y la vuelta atrás lo pone en la papelera de este sitio: seguía como lo dejó su paso, lo que contenía pasó a la copia de seguridad de este paso (backup) y se volvió a leer antes, y su par se descarta, como antes de la ejecución. Restaurarlo desde la papelera en wp-admin si debe quedarse (WordPress lo recupera como borrador)."
+
+#, php-format
+msgid "The %1$s %2$s was made by the run and is laid into the trash of this site by the way back: it was as its step left it, and what it held went into the backup of this step (backup) and read back first. Restore it from the trash in wp-admin where it should stay (WordPress brings it back as a draft)."
+msgstr "El objeto %1$s %2$s lo creó la ejecución y la vuelta atrás lo pone en la papelera de este sitio: seguía como lo dejó su paso, y lo que contenía pasó a la copia de seguridad de este paso (backup) y se volvió a leer antes. Restaurarlo desde la papelera en wp-admin si debe quedarse (WordPress lo recupera como borrador)."
+
+msgid "Its writer did not end as the way back asks: the object is neither in the trash with what it held kept first, nor left whole outside it."
+msgstr "Su tipo no terminó como exige la vuelta atrás: el objeto ni está en la papelera tras guardar antes lo que contenía, ni se ha quedado entero fuera de ella."
+
+msgid "It does not read whole as a post or a page outside the trash, so it is not laid into the trash."
+msgstr "No se lee entero como entrada o página fuera de la papelera, así que no se pone en la papelera."
+
+msgid "This site keeps no trash (EMPTY_TRASH_DAYS is 0), where WordPress would delete it for good, so it is not laid into the trash."
+msgstr "Este sitio no tiene papelera (EMPTY_TRASH_DAYS es 0), así que WordPress lo eliminaría para siempre: no se pone en la papelera."
+
+msgid "WordPress did not lay it into the trash (another plugin may refuse it), and it is as it was."
+msgstr "WordPress no lo puso en la papelera (otro plugin puede rechazarlo), y está como estaba."
+
+msgid "WordPress did not lay it into the trash as asked, and it no longer reads as it was. Check it in wp-admin."
+msgstr "WordPress no lo puso en la papelera como se pidió, y ya no se lee como estaba. Revisarlo en wp-admin."
+
+#, php-format
+msgid "Taken back (run %d of the way back): the pair is as it was before the run, and the post or page the run made is in the trash of this site. Restore it from there in wp-admin where it should stay (WordPress brings it back as a draft)."
+msgstr "Revertido (ejecución %d de la vuelta atrás): el par está como estaba antes de la ejecución, y la entrada o página que creó la ejecución está en la papelera de este sitio. Restaurarla desde allí en wp-admin si debe quedarse (WordPress la recupera como borrador)."
+
+msgid "What hangs on it (comments, menu items, posts under it, the front page) could not be read whole, so it is not laid into the trash."
+msgstr "Lo que depende de él (comentarios, elementos de menú, entradas por debajo, la página de inicio) no se pudo leer entero, así que no se pone en la papelera."
+
+#, php-format
+msgid "It has comments (%s), which the backup of its step does not hold, so it is not laid into the trash."
+msgstr "Tiene comentarios (%s), que la copia de seguridad de su paso no contiene, así que no se pone en la papelera."
+
+#, php-format
+msgid "Menu items name it (%s), which the backup of its step does not hold, so it is not laid into the trash."
+msgstr "Hay elementos de menú que lo nombran (%s), que la copia de seguridad de su paso no contiene, así que no se pone en la papelera."
+
+#, php-format
+msgid "The posts %s hang under it, and their addresses would change with it in the trash, so it is not laid into the trash."
+msgstr "Las entradas %s dependen de él, y sus direcciones cambiarían con él en la papelera, así que no se pone en la papelera."
+
+msgid "It is the front page or the page of posts of this site (Settings → Reading), which WordPress resets when it lays it into the trash, so it is not laid into the trash."
+msgstr "Es la página de inicio o la página de entradas de este sitio (Ajustes → Lectura), que WordPress restablece cuando la pone en la papelera, así que no se pone en la papelera."
+
+msgid "A post or a page the run made goes into the trash of this site where the table says so; restore it from there in wp-admin where it should stay (WordPress brings it back as a draft). Images stay as a rest."
+msgstr "Una entrada o página que creó la ejecución va a la papelera de este sitio donde lo dice la tabla; restaurarla desde allí en wp-admin si debe quedarse (WordPress la recupera como borrador). Las imágenes se quedan como resto."
+
+msgid "made by the run: into the trash of this site where it is unchanged since its step and nothing hangs on it (comments, menu items, pages under it, the front page), what it holds into the backup first; else it stays as a rest"
+msgstr "creado por la ejecución: a la papelera de este sitio donde no ha cambiado desde su paso y nada depende de él (comentarios, elementos de menú, páginas por debajo, la página de inicio), lo que contiene primero a la copia de seguridad; si no, se queda como resto"
+
+msgid "A new post or page the run made goes into the trash of this site where the preview names it with will «trash where unchanged»: where it is still as its step left it and nothing hangs on it that its backup does not hold (comments, menu items that name it, posts under it, the front page or the page of posts), what it holds first into the backup of its step, read back, and its pair is discarded; restore it from the trash in wp-admin where it should stay (WordPress brings it back as a draft). Otherwise, and where this site keeps no trash, it stays as a rest and the answer says why. Images and every other kind stay as a rest."
+msgstr "Una entrada o página nueva que creó la ejecución va a la papelera de este sitio donde la vista previa la nombra con will «trash where unchanged»: donde sigue como la dejó su paso y nada depende de ella que su copia de seguridad no contenga (comentarios, elementos de menú que la nombran, entradas por debajo, la página de inicio o la página de entradas), con lo que contiene antes en la copia de seguridad de su paso, vuelta a leer, y su par se descarta; restaurarla desde la papelera en wp-admin si debe quedarse (WordPress la recupera como borrador). Si no, y donde este sitio no tiene papelera, se queda como resto y la respuesta dice por qué. Las imágenes y todos los demás tipos se quedan como resto."
+
+msgid "The journal of its step names none of its parts with the hash it was written with, so it is not laid into the trash."
+msgstr "El registro de su paso no nombra ninguna de sus partes con el hash con el que se escribió, así que no se pone en la papelera."
+
+#, php-format
+msgid "Its part %s no longer reads as its step wrote it (a link that names the other site now, for one), so it is not laid into the trash."
+msgstr "Su parte %s ya no se lee como la escribió su paso (por ejemplo, un enlace que ahora nombra el otro sitio), así que no se pone en la papelera."
+
+#, php-format
+msgid "Navigation menus of the block editor link to it (%s), which the backup of its step does not hold, so it is not laid into the trash."
+msgstr "Hay menús de navegación del editor de bloques que enlazan a él (%s), que la copia de seguridad de su paso no contiene, así que no se pone en la papelera."
+
+msgid "Whether it is a sticky post of this site (the option sticky_posts) could not be read, so it is not laid into the trash."
+msgstr "No se ha podido leer si es una entrada fijada de este sitio (la opción sticky_posts), así que no se pone en la papelera."
+
+msgid "It is a sticky post of this site, which WordPress unsticks when it lays it into the trash and does not stick again when it comes back, so it is not laid into the trash."
+msgstr "Es una entrada fijada de este sitio, que WordPress deja de fijar cuando la pone en la papelera y no vuelve a fijar cuando vuelve, así que no se pone en la papelera."
+
+msgid "This account may not delete it (delete_post), so it is not laid into the trash. Ask an account that may delete it to lay it into the trash in wp-admin."
+msgstr "Esta cuenta no puede eliminarlo (delete_post), así que no se pone en la papelera. Pedir a una cuenta que pueda eliminarlo que lo ponga en la papelera en wp-admin."

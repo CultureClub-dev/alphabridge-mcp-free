@@ -174,7 +174,9 @@ final class SyncMediaTest extends TestCase {
 		foreach ( array( 'attachment:2026/10/garten.jpg', 'attachment:2026/10/flyer.pdf', 'post:galerie' ) as $name ) {
 			self::assertSame( 'equal', self::entry( $again['all'], $name )['result'], $name );
 		}
-		// The way back: the three new objects stay as rests, their files too.
+		// The way back: the two new attachments stay as rests, their files too;
+		// the new page goes into the trash (Thomas' word «a», 15.12.2026: the
+		// way back of every run, T2-P4b; before, a rest as well).
 		$back = self::back( (int) $run['run_id'] );
 		self::assertSame( 'closed_findings', $back['state'], json_encode( $back ) );
 		self::assertSame( $files_b, self::uploads_of( 'a' ), 'No file is deleted, not even one the run laid.' );
@@ -190,11 +192,12 @@ final class SyncMediaTest extends TestCase {
 		}
 		sort( $rests );
 		sort( $named );
-		self::assertSame( array( 'attachment', 'attachment', 'post' ), $rests );
+		self::assertSame( array( 'attachment', 'attachment' ), $rests );
+		self::assertSame( 'trash', get_post_status( (int) $page_a->ID ), 'The new page is in the trash.' );
 		self::assertSame( array_keys( $files_b ), $named, 'The way back names every file the run laid.' );
 		self::assertSame( '0', self::row_a( $image_a )['post_parent'], 'The parent step went back: the image hangs under no post.' );
 		self::assertSame( 'residual', AB_MCP_Sync_Pairs::find_live( $source, 'attachment', (string) $image_a )['state'] );
-		self::assertSame( array(), $this->deletions, 'Nothing was deleted, forward or back.' );
+		self::assertSame( array( array( 'trash_post', (int) $page_a->ID ) ), $this->deletions, 'Nothing was deleted, forward or back; the new page went into the trash.' );
 		// The file list of the form is what wp_delete_attachment_files()
 		// would delete (decision 26, Befund R2-14): measured through its filter,
 		// which here deletes nothing (after the watch, which would count it).
@@ -478,14 +481,16 @@ final class SyncMediaTest extends TestCase {
 		self::assertSame( (string) get_page_by_path( 'verein' )->ID, self::row_a( $a )['post_parent'], 'The logo hangs under the new page.' );
 		self::assertSame( array( 'Das Logo des Vereins' ), self::meta_a( $a, '_wp_attachment_image_alt' ) );
 		self::assertSame( $files, self::uploads_of( 'a' ), 'No file changed.' );
-		$back = self::back( (int) $run['run_id'] );
-		self::assertSame( 'closed_findings', $back['state'], 'The page stays as a rest: ' . json_encode( $back ) );
+		$verein = (int) get_page_by_path( 'verein' )->ID;
+		$back   = self::back( (int) $run['run_id'] );
+		self::assertSame( 'closed_reverted', $back['state'], 'The new page goes into the trash (Thomas\' word «a», 15.12.2026; before, a rest): ' . json_encode( $back ) );
 		$row_now = self::row_a( $a );
 		unset( $row_now['post_modified'], $row_now['post_modified_gmt'], $row_before['post_modified'], $row_before['post_modified_gmt'] );
 		self::assertSame( $row_before, $row_now, 'The row byte for byte as before.' );
 		self::assertSame( $alt_before, self::meta_a( $a, '_wp_attachment_image_alt' ) );
 		self::assertSame( $files, self::uploads_of( 'a' ) );
-		self::assertSame( array(), $this->deletions );
+		self::assertSame( 'trash', get_post_status( $verein ), 'The new page is in the trash.' );
+		self::assertSame( array( array( 'trash_post', $verein ) ), $this->deletions, 'Nothing deleted; the new page into the trash.' );
 	}
 
 	public function testTheFirstFilesOfASiteWithoutMonthFoldersGoIntoItsUploadsAndOnlyWithTheRightToUploadAsTheyAreLaid(): void {

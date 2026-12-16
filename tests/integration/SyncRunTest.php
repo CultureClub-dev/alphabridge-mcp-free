@@ -9,8 +9,9 @@
  * - End to end: report → plan (preview and token in the same call) → run
  *   → one step per call (the check, a changed page, a new page, the caches,
  *   the check of the run) → the pairs with new bases → wp_site_revert: the
- *   changed page back byte for byte, the new page left as a rest with its
- *   pair residual, the run closed with findings; a second confirmed plan
+ *   changed page back byte for byte, the new page into the trash of this
+ *   site with its pair discarded (Thomas' word «a», 15.12.2026; before, a
+ *   rest with its pair residual), the way back closed reverted; a second confirmed plan
  *   gives the same run_id; a second plan while a run is open is refused;
  *   another connection is refused; the backups of the run lie in the
  *   protected store; a qualified close marks forward_closed_at.
@@ -703,26 +704,27 @@ final class SyncRunTest extends TestCase {
 		self::assertCount( 1, $groups );
 		self::assertSame( array( 'step-0002', 'step-0003' ), array_keys( AB_MCP_Protected_Store::files( 'backups', $groups[0]['gid'] ) ) );
 
-		// The way back: the changed page back byte for byte, the new page a rest.
+		// The way back: the changed page back byte for byte, the new page
+		// into the trash of this site (Thomas' word «a», 15.12.2026: the way
+		// back of every run, T2-P4b; before, a rest with its pair residual).
 		$begun = self::revert( $run_id );
 		self::assertFalse( $begun['same_run'] );
 		self::assertSame( 'revert', $begun['type'] );
 		$back = self::revert_all( (int) $begun['run_id'] );
-		self::assertSame( 'closed_findings', $back['state'], 'A rest remains.' );
+		self::assertSame( 'closed_reverted', $back['state'], 'No rest remains: ' . json_encode( $back ) );
 		self::assertSame( $before, self::row_a( (int) $a['contact'] ), 'The row is byte for byte what it was.' );
 		self::assertSame( array( 'abc' ), self::meta_a( (int) $a['contact'], 'note' ) );
-		self::assertSame( 'staging-new', self::row_a( $new_id )['post_name'], 'The new page stays.' );
-		self::assertCount( 1, $back['rests'] );
-		self::assertSame( (string) $new_id, $back['rests'][0]['live_ref'] );
-		self::assertSame( 'residual', AB_MCP_Sync_Pairs::get( (int) $pair['id'] )['state'] );
+		self::assertSame( 'trash', self::row_a( $new_id )['post_status'], 'The new page is in the trash.' );
+		self::assertSame( array(), $back['rests'] );
+		self::assertNull( AB_MCP_Sync_Pairs::get( (int) $pair['id'] ), 'Its pair is discarded.' );
 		$contact = AB_MCP_Sync_Pairs::find_live( AB_MCP_Sync_Anchor::active()['source_id'], 'post', (string) $a['contact'] );
 		self::assertSame( 'active', $contact['state'] );
 		self::assertSame( 'proposal', $contact['base_origin'], 'The pair went back to its snapshot before the step.' );
 		// A run of the way back is no qualified close.
 		self::assertSame( 0, AB_MCP_Sync_Run::get( (int) $begun['run_id'] )['forward_closed_at'] );
-		// The next report: the rest is named, nothing taken over for it.
+		// The next report: the new page is only on staging again.
 		$report = self::report( self::staged() );
-		self::assertSame( 'residual', self::post_entry( $report['all'], 'staging-new' )['result'] );
+		self::assertSame( 'only_staging', self::post_entry( $report['all'], 'staging-new' )['result'] );
 		self::assertSame( 'changed_on_staging', self::post_entry( $report['all'], 'contact' )['result'] );
 	}
 
@@ -4482,7 +4484,7 @@ final class SyncRunTest extends TestCase {
 		$preview = self::gated( 'wp_site_revert', array( 'action' => 'plan', 'run_id' => (int) $run['run_id'] ) );
 		self::assertIsArray( $preview, is_wp_error( $preview ) ? $preview->get_error_message() : '' );
 		self::assertSame( 'stays', $preview['preview']['steps'][0]['will'] );
-		self::assertCount( 5, $preview['preview']['limits'], 'The limits of the way back name the one boundary (and, since Z8b limit 10, the font a run took out).' );
+		self::assertCount( 6, $preview['preview']['limits'], 'The limits of the way back name the one boundary (and, since Z8b limit 10, the font a run took out; since T2-P4b, the trash).' );
 		// The way back: every part of the deviated object is left, the row
 		// though it holds what the step read back.
 		$begun   = self::revert( (int) $run['run_id'] );

@@ -3870,7 +3870,11 @@ final class AB_MCP_Sync_Engine {
 	 * AB_MCP_Sync_Revert::one()) and the writer of its kind takes a new
 	 * object out (take_out(), the seam of Z8b limit 15): then it is gone,
 	 * what it held is in the backup of this step, and its pair is discarded,
-	 * as before the run. A writer without the method leaves the rest as
+	 * as before the run. With will «trash where unchanged» (trash in the
+	 * entry; a new post or page, T2-P4) the writer of
+	 * posts lays it into the trash of this site on the same way (out_of(),
+	 * trash_out()): its row stays there, restorable, and its pair is
+	 * discarded as well. A writer without the method leaves the rest as
 	 * before (decision 23 for every other kind); an object changed since its
 	 * step, or one its writer does not take out, stays with the reason. The
 	 * files the run laid stay (decision 26), and the fields of a shared row
@@ -3893,7 +3897,7 @@ final class AB_MCP_Sync_Engine {
 			return self::fail_step( $run_id, $seq, 'begun', sprintf( __( 'Step %d made no object (its row was not written); there is nothing to take back for it.', 'alphabridge-mcp' ), (int) $took['record']['seq'] ) );
 		}
 		$made_by = self::writer_of( $journal );
-		$out     = ! empty( $step['parts']['out'] ) && self::seam( $made_by, 'take_out' ) ? self::take_out( $run_id, $step, $took, $live_id, $made_by, $ctx['source'] ) : null;
+		$out     = self::out_of( $run_id, $step, $took, $live_id, $made_by, $ctx['source'] );
 		$unclear = is_array( $out ) && isset( $out['unclear'] );
 		$state   = $unclear ? 'unclear' : 'done';
 		$failed  = '';
@@ -3907,7 +3911,7 @@ final class AB_MCP_Sync_Engine {
 				'live_ref' => (string) $live_id,
 				'backup'   => $out['backup'],
 				'parts'    => array(),
-			);
+			) + array_intersect_key( $out, array( 'trash' => true ) );
 			if ( is_wp_error( $gone ) ) {
 				$state  = 'unclear';
 				/* translators: %s: the error of the object pairs (one or more whole sentences). */
@@ -3970,6 +3974,9 @@ final class AB_MCP_Sync_Engine {
 			/* translators: 1: kind of the object, as the tools name it (post, term, …), 2: its reference on this site, 3: what went wrong (one or more whole sentences). */
 			return sprintf( __( 'The way back began to take out the %1$s %2$s, which the run made, and did not end: %3$s What its writer kept of it first is in the backup of this step (backup), if anything; its pair is residual. Check the object in wp-admin.', 'alphabridge-mcp' ), $object['kind'], $live_id, $out['unclear'] );
 		}
+		if ( is_array( $out ) && ! empty( $out['trash'] ) ) {
+			return self::trash_said( $object, $live_id, $discarded );
+		}
 		if ( is_array( $out ) ) {
 			return $discarded
 				/* translators: 1: kind of the object, as the tools name it (post, term, …), 2: its reference on this site. */
@@ -3986,10 +3993,54 @@ final class AB_MCP_Sync_Engine {
 	}
 
 	/**
+	 * What a step of the way back says of a new post or page its writer laid
+	 * into the trash of this site (new_said(); T2-P4): it is there, restorable
+	 * (WordPress brings it back as a draft), and its pair is discarded where
+	 * it is.
+	 *
+	 * @param array      $object    The object of the journal.
+	 * @param int|string $live_id   The object here.
+	 * @param bool       $discarded Whether its pair is discarded.
+	 * @return string
+	 */
+	private static function trash_said( array $object, $live_id, $discarded ) {
+		return $discarded
+			/* translators: 1: kind of the object, as the tools name it (post, term, …), 2: its reference on this site. */
+			? sprintf( __( 'The %1$s %2$s was made by the run and is laid into the trash of this site by the way back: it was as its step left it, what it held went into the backup of this step (backup) and read back first, and its pair is discarded, as before the run. Restore it from the trash in wp-admin where it should stay (WordPress brings it back as a draft).', 'alphabridge-mcp' ), $object['kind'], $live_id )
+			/* translators: 1: kind of the object, as the tools name it (post, term, …), 2: its reference on this site. */
+			: sprintf( __( 'The %1$s %2$s was made by the run and is laid into the trash of this site by the way back: it was as its step left it, and what it held went into the backup of this step (backup) and read back first. Restore it from the trash in wp-admin where it should stay (WordPress brings it back as a draft).', 'alphabridge-mcp' ), $object['kind'], $live_id );
+	}
+
+	/**
+	 * How the way back takes a new object out where its preview named it so
+	 * (revert_new()): with trash in its entry (will «trash where unchanged»,
+	 * a new post or page, T2-P4) by trash_out() of its
+	 * writer, into the trash of this site; with out (Z8b limit 15) by
+	 * take_out(); both on the one way under the lock of the step
+	 * (take_out()). Null where the entry names neither or its writer does
+	 * not have the method: a rest (decision 23).
+	 *
+	 * @param int        $run_id  The run of the way back.
+	 * @param array      $step    This step: its entry in parts (forward_run, forward_seq, out or trash).
+	 * @param array      $took    AB_MCP_Sync_Run::wrote() of this step.
+	 * @param int|string $live_id The object here.
+	 * @param string     $w       The writer of its kind.
+	 * @param array      $source  AB_MCP_Sync_Inventory::source() (context()).
+	 * @return array|string|null As take_out() answers; null for a rest.
+	 */
+	private static function out_of( $run_id, array $step, array $took, $live_id, $w, array $source ) {
+		$how = ! empty( $step['parts']['trash'] ) ? 'trash_out' : ( ! empty( $step['parts']['out'] ) ? 'take_out' : null );
+		return null !== $how && self::seam( $w, $how ) ? self::take_out( $run_id, $step, $took, $live_id, $w, $source, $how ) : null;
+	}
+
+	/**
 	 * The seam «take a new object out» (Z8b limit 15; the steering 14.12.
-	 * 08:36: it lies in this plugin, the writers of Pro and T2-P4 plug in
-	 * their kind). Under the lock of the step, as the branch update of
-	 * revert_boundary() takes it, the backup of the step that made the object
+	 * 08:36: it lies in this plugin, the writers of Pro plug in their kind;
+	 * a new post or page goes into the trash on the same
+	 * way, by trash_out() of the writer of posts, T2-P4, never by take_out(),
+	 * so no subclass inherits a method that takes out). Under the lock of
+	 * the step, as the branch update of revert_boundary() takes it, the
+	 * backup of the step that made the object
 	 * is read and the object checked against the target of that step
 	 * (live_hash(), as run_verify() checks a written object): changed since,
 	 * or not readable whole, and it stays. Then the writer of its kind is
@@ -4010,7 +4061,10 @@ final class AB_MCP_Sync_Engine {
 	 * (then the writer removes nothing). A true counts only where something
 	 * was kept and the object no longer reads (current() null), a string
 	 * only where the object still reads; anything else makes the step
-	 * unclear.
+	 * unclear. trash_out() (T2-P4) answers by the same contract; its true
+	 * counts only where something was kept and the post reads in the trash
+	 * of this site, its string only where the post reads outside it
+	 * (out_read()).
 	 *
 	 * $journal['takes'] names the objects the step may take out (their ids
 	 * as strings): the object itself, nothing else. Each object goes in its
@@ -4028,7 +4082,10 @@ final class AB_MCP_Sync_Engine {
 	 * backup does not hold (comments on a post, the items of a menu that
 	 * name it, made since the run) leaves it as a rest and says why: it
 	 * answers a string, nothing taken out, as out_refused() does for a post
-	 * beside it (Prüfstelle 2 at the end of the Free bundle, 2; for T2-P4).
+	 * beside it (Prüfstelle 2 at the end of the Free bundle, 2). trash_out()
+	 * of the writer of posts does so (T2-P4): comments, menu items that name
+	 * it, posts under it, the front page or the page of posts hold a post in
+	 * place (AB_MCP_Sync_Post_Writer::held()).
 	 *
 	 * The same writer takes out what a step remove of a run takes out (Z8b
 	 * limit 10, a font removed on staging; boundary_out()): $journal is the
@@ -4050,9 +4107,10 @@ final class AB_MCP_Sync_Engine {
 	 * @param int|string $live_id The object here.
 	 * @param string     $w       The writer of its kind.
 	 * @param array      $source  AB_MCP_Sync_Inventory::source() (context()).
+	 * @param string     $how     The method of the writer: take_out, or trash_out (out_of()).
 	 * @return array|string backup (the references of what $keep kept) where it is out, with unclear (what went wrong) where it did not end; why it stays.
 	 */
-	private static function take_out( $run_id, array $step, array $took, $live_id, $w, array $source ) {
+	private static function take_out( $run_id, array $step, array $took, $live_id, $w, array $source, $how = 'take_out' ) {
 		$seq     = (int) $step['seq'];
 		$journal = $took['record']['parts'];
 		$object  = $journal['object'];
@@ -4067,7 +4125,8 @@ final class AB_MCP_Sync_Engine {
 			/* translators: 1: kind of the object, as the tools name it (post, term, …), 2: its reference on this site, 3: step number. */
 			return sprintf( __( 'The %1$s %2$s no longer hashes to the target of step %3$d (changed since it was written, or not readable whole).', 'alphabridge-mcp' ), $object['kind'], $live_id, (int) $took['record']['seq'] );
 		}
-		return self::kept_out( $run_id, $seq, $live_id, $w, $journal + array( 'takes' => array( (string) $live_id ) ), $backup, __( 'Its writer did not end as the way back asks: the object is neither gone with what it held kept first, nor left whole.', 'alphabridge-mcp' ), $covers, is_array( $step['parts'] ) ? $step['parts'] : array(), 'kept' );
+		$asks = 'trash_out' === $how ? __( 'Its writer did not end as the way back asks: the object is neither in the trash with what it held kept first, nor left whole outside it.', 'alphabridge-mcp' ) : __( 'Its writer did not end as the way back asks: the object is neither gone with what it held kept first, nor left whole.', 'alphabridge-mcp' );
+		return self::kept_out( $run_id, $seq, $live_id, $w, $journal + array( 'takes' => array( (string) $live_id ) ), $backup, $asks, $covers, is_array( $step['parts'] ) ? $step['parts'] : array(), 'kept', $how );
 	}
 
 	/**
@@ -4086,9 +4145,10 @@ final class AB_MCP_Sync_Engine {
 	 * @param array      $covers  guard_of() of the object.
 	 * @param array      $parts   The parts of step $seq as stored, to which $key => the references is added.
 	 * @param string     $key     out (the journal of a step remove) or kept (the entry of a step of the way back).
-	 * @return array|string backup where it is out, with unclear where it did not end; why it stays.
+	 * @param string     $how     The method of the writer: take_out, or trash_out (out_of(); T2-P4).
+	 * @return array|string backup where it is out (with trash true where it is in the trash), with unclear where it did not end; why it stays.
 	 */
-	private static function kept_out( $run_id, $seq, $live_id, $w, array $journal, array $backup, $asks, array $covers, array $parts, $key ) {
+	private static function kept_out( $run_id, $seq, $live_id, $w, array $journal, array $backup, $asks, array $covers, array $parts, $key, $how = 'take_out' ) {
 		$why = self::out_refused( $live_id, $w, $journal, $covers );
 		if ( null !== $why ) {
 			return $why;
@@ -4109,12 +4169,34 @@ final class AB_MCP_Sync_Engine {
 			$kept[] = $ref;
 			return $ref;
 		};
-		$done = $w::take_out( $live_id, $journal, $backup, $keep );
-		$now  = $w::current( $live_id );
-		if ( true === $done && array() !== $kept && null === $now ) {
-			return array( 'backup' => $kept );
+		$done = 'trash_out' === $how ? $w::trash_out( $live_id, $journal, $backup, $keep ) : $w::take_out( $live_id, $journal, $backup, $keep );
+		return self::out_read( $w, $live_id, $done, $kept, $asks, 'trash_out' === $how );
+	}
+
+	/**
+	 * What kept_out() answers once the writer answered, by what the object
+	 * reads now (the contract of take_out()): out where something was kept
+	 * and the object no longer reads, or, for trash_out() (T2-P4), reads in
+	 * the trash of this site (its row stays there: current() is not null;
+	 * the answer of wp_trash_post() does not count, only the status read
+	 * back), with trash true; the writer's why only where the object still
+	 * reads, for trash_out() outside the trash; else not ended.
+	 *
+	 * @param string           $w       The writer of its kind.
+	 * @param int|string       $live_id The object here.
+	 * @param mixed            $done    What the writer answered.
+	 * @param string[]         $kept    The references of what $keep kept.
+	 * @param string           $asks    Why it is unclear where the writer did not end without an error.
+	 * @param bool             $trash   Whether the writer was asked to lay it into the trash (trash_out()).
+	 * @return array|string
+	 */
+	private static function out_read( $w, $live_id, $done, array $kept, $asks, $trash ) {
+		$now = $w::current( $live_id );
+		$in  = is_array( $now ) && isset( $now['row']['post_status'] ) && 'trash' === $now['row']['post_status'];
+		if ( true === $done && array() !== $kept && ( $trash ? $in : null === $now ) ) {
+			return array( 'backup' => $kept ) + ( $trash ? array( 'trash' => true ) : array() );
 		}
-		if ( is_string( $done ) && is_array( $now ) ) {
+		if ( is_string( $done ) && is_array( $now ) && ! ( $trash && $in ) ) {
 			return $done;
 		}
 		return array(
