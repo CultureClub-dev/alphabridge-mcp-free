@@ -1987,14 +1987,7 @@ final class AB_MCP_Sync_Push {
 		if ( isset( $plan['existing_run'] ) ) {
 			$run = AB_MCP_Sync_Run::get( (int) $plan['existing_run'] );
 			if ( is_array( $run ) ) {
-				AB_MCP_Sync_Run::touch( (int) $run['run_id'], true );
-				$shown = AB_MCP_Sync_Run::shown( $run );
-				if ( is_wp_error( $shown ) ) {
-					return $shown;
-				}
-				$shown['created_now'] = false;
-				$shown['next']        = __( 'This plan has its run already (the same report, selection, account and connection).', 'alphabridge-mcp' ) . ' Go on with it: action=next with this run_id.';
-				return $shown;
+				return self::replay( $run );
 			}
 		}
 		$stored = $plan;
@@ -2046,6 +2039,24 @@ final class AB_MCP_Sync_Push {
 		$shown['next']        = sprintf( _n( 'The run is made with %d step and nothing is written yet.', 'The run is made with %d steps and nothing is written yet.', count( $plan['steps'] ), 'alphabridge-mcp' ), count( $plan['steps'] ) ) . ( isset( $plan['code'] )
 			? ' Call action=next with this run_id: the first step checks the means; then each unit is staged in the protected store (over as many calls as the check of its PHP files takes, nothing of this site changes) and swapped (one call under the lock, with the probe of the site before); then the caches, then the check of the run closes it. Steps of language, font and upload files go several in one call where the run of the code here allows it, each a step of its own; a call answers with the result of the last step it ran, and status shows each step and the whole run. A run of the code holds no step of the contents: make a new report (wp_site_diff) after it.'
 			: ' Call action=next with this run_id: the first step checks everything before the first write, each next one writes one object under the lock with its backup and journal, then the caches, then the check of the run closes it. Each step answers with its result; status shows the whole run.' );
+		return $shown;
+	}
+
+	/**
+	 * The run of the same plan given back (the replay of decision 15): a
+	 * call counted on it, created_now false.
+	 *
+	 * @param array $run The run, as AB_MCP_Sync_Run::get() read it.
+	 * @return array|WP_Error
+	 */
+	private static function replay( array $run ) {
+		AB_MCP_Sync_Run::touch( (int) $run['run_id'], true );
+		$shown = AB_MCP_Sync_Run::shown( $run );
+		if ( is_wp_error( $shown ) ) {
+			return $shown;
+		}
+		$shown['created_now'] = false;
+		$shown['next']        = __( 'This plan has its run already (the same report, selection, account and connection).', 'alphabridge-mcp' ) . ' Go on with it: action=next with this run_id.';
 		return $shown;
 	}
 
@@ -2184,10 +2195,10 @@ final class AB_MCP_Sync_Push {
 	 * (person_plan()) and compared with the state of the form the page
 	 * showed (form_state()), else nothing begins; then begin(), the same as
 	 * the tool's. A plan whose run is open already (the same form clicked
-	 * again, also after the run wrote) goes to begin() without the
-	 * comparison, which gives that run back. The run belongs to the person
-	 * (their account, the connection person), and at most one run is open
-	 * on the site (plan(), another_open()).
+	 * again, also after the run wrote) goes on with that run without the
+	 * comparison (goes_on_with()), and never begins another. The run
+	 * belongs to the person (their account, the connection person), and at
+	 * most one run is open on the site (plan(), another_open()).
 	 *
 	 * @param array  $a         report_id, entry.
 	 * @param string $state     The state of the form the page showed.
@@ -2202,19 +2213,53 @@ final class AB_MCP_Sync_Push {
 		if ( is_wp_error( $plan ) ) {
 			return $plan;
 		}
+		$n = isset( $a['entry'] ) && is_numeric( $a['entry'] ) ? (int) $a['entry'] : 0;
 		if ( isset( $plan['existing_run'] ) ) {
-			return self::begin( $plan );
+			return self::goes_on_with( (int) $plan['existing_run'], $n );
 		}
-		$n    = isset( $a['entry'] ) && is_numeric( $a['entry'] ) ? (int) $a['entry'] : 0;
 		$form = self::form_state( $plan, $n );
 		if ( is_wp_error( $form ) ) {
 			return $form;
 		}
 		if ( ! is_string( $state ) || ! hash_equals( $form, $state ) ) {
-			/* translators: %d: entry number of the report. */
-			return new WP_Error( 'ab_mcp_sync_push_shown', sprintf( __( 'The takeover of entry %d does not begin: the report, the entry or an object of this site changed since the page was loaded, so what it showed is not the plan as it is now. Nothing was written. Load the page AlphaBridge → Staging again and look at the entry once more.', 'alphabridge-mcp' ), $n ) );
+			return self::not_shown( $n );
 		}
 		return self::begin( $plan );
+	}
+
+	/**
+	 * The click on a form whose plan has its run already (plan(),
+	 * existing_run): that run, read here once and given back as begin()
+	 * gives it (replay()). A run that cannot be read refuses with the error
+	 * of the read; one that is gone or closed since the plan read it
+	 * refuses as a plan that changed since the page was loaded (not_shown());
+	 * no run begins (begin() would make one without the comparison with the
+	 * form: F4 a of the review at the end of T1).
+	 *
+	 * @param int $run_id The run of the plan.
+	 * @param int $n      The entry of the piece.
+	 * @return array|WP_Error
+	 */
+	private static function goes_on_with( $run_id, $n ) {
+		$run = AB_MCP_Sync_Run::get( (int) $run_id );
+		if ( is_wp_error( $run ) ) {
+			return $run;
+		}
+		if ( ! is_array( $run ) || in_array( (string) $run['state'], AB_MCP_Sync_Schema::CLOSED, true ) ) {
+			return self::not_shown( $n );
+		}
+		return self::replay( $run );
+	}
+
+	/**
+	 * The refusal of a click whose plan is not the one the page showed.
+	 *
+	 * @param int $n The entry of the piece.
+	 * @return WP_Error
+	 */
+	private static function not_shown( $n ) {
+		/* translators: %d: entry number of the report. */
+		return new WP_Error( 'ab_mcp_sync_push_shown', sprintf( __( 'The takeover of entry %d does not begin: the report, the entry or an object of this site changed since the page was loaded, so what it showed is not the plan as it is now. Nothing was written. Load the page AlphaBridge → Staging again and look at the entry once more.', 'alphabridge-mcp' ), (int) $n ) );
 	}
 
 	/**

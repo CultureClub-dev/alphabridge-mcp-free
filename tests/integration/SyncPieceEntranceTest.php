@@ -56,6 +56,9 @@
  * - T1-9 (closing fix of T1): while the run of a piece is open, the page
  *   offers no form for that piece but names the run and the way on; the
  *   same form clicked again, after the run wrote, goes on with that run.
+ * - T1-10 (F4 a of the review at the end of T1): the form of a piece
+ *   clicked again while its run is closed or gone after the plan of the
+ *   click named it begins no run and writes nothing.
  *
  * @package AlphaBridge_MCP
  */
@@ -1114,5 +1117,46 @@ final class SyncPieceEntranceTest extends TestCase {
 		self::assertStringStartsWith( sprintf( 'The takeover (run %d) is done', $run_id ), $kept['text'] );
 		self::assertSame( array( 1, 'closed_done' ), array( self::runs(), AB_MCP_Sync_Run::get( $run_id )['state'] ), 'No run begun beside it.' );
 		self::assertIsObject( get_page_by_path( 'herbstfest', OBJECT, 'post' ) );
+	}
+
+	/**
+	 * T1-10. Prüft: the form of a changed paired page clicked again while
+	 * its run is open (after the check, as in T1-9), that run closed as
+	 * aborted or gone once the plan of the click named it (the seam of the
+	 * pairs, before the pair of the page that plan reads), is refused as a
+	 * plan that changed since the page was loaded: no run begins, nothing
+	 * is written.
+	 * Sonst: a run gone there gives way to a new run begun without the
+	 * comparison with the form; a closed one is given back as if open.
+	 */
+	public function testTheSameFormWhoseRunClosedOrWentAfterItsPlanNamedItBeginsNoRun(): void {
+		list( $here, $there ) = self::paired_page( 'kontakt' );
+		self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => $there, 'post_content' => '<!-- wp:paragraph --><p>Zwei</p><!-- /wp:paragraph -->' ) ) ) );
+		$made      = self::fetched( array( 'post:kontakt' ) );
+		$report_id = (string) $made['report']['report_id'];
+		$n         = $made['n'];
+		$state     = self::shown( $report_id, $n );
+		AB_MCP_Sync_Resources::$time = static fn(): array => array( 'before' => 40, 'after' => 40 );
+		$meanwhile = array(
+			'closed' => static fn( int $run_id ) => self::assertSame( 'closed_aborted', AB_MCP_Sync_Engine::abort( AB_MCP_Sync_Run::get( $run_id ) )['state'] ),
+			'gone'   => static fn( int $run_id ) => self::assertSame( 1, $GLOBALS['wpdb']->delete( AB_MCP_Sync_Schema::table( 'runs' ), array( 'run_id' => $run_id ) ) ),
+		);
+		foreach ( $meanwhile as $case => $then ) {
+			$said = AB_MCP_Transfer::take_over( $report_id, $n, $state, true );
+			self::assertIsString( $said, $case . ': ' . ( is_wp_error( $said ) ? $said->get_error_message() : '' ) );
+			$run_id = (int) AB_MCP_Sync_Run::open_run()['run_id'];
+			\AB_MCP_Test_Seam::install( AB_MCP_Sync_Pairs::class, 'naht_sync_pairs', \AB_MCP_Sync_Pairs_Calls::class, array( array( 'method' => 'row', 'nth' => 1, 'kind' => 'before', 'before' => static fn() => $then( $run_id ) ) ) );
+			try {
+				$again = AB_MCP_Transfer::take_over( $report_id, $n, $state, true );
+			} finally {
+				\AB_MCP_Test_Seam::restore_all();
+			}
+			self::assertInstanceOf( \WP_Error::class, $again, $case . ': ' . (string) json_encode( $again ) );
+			self::assertSame( 'ab_mcp_sync_push_shown', $again->get_error_code(), $case . ': ' . $again->get_error_message() );
+			self::assertNull( AB_MCP_Sync_Run::open_run(), $case . ': no run open.' );
+			self::assertLessThanOrEqual( $run_id, (int) self::last_run()['run_id'], $case . ': no run begun.' );
+		}
+		clean_post_cache( $here );
+		self::assertStringContainsString( 'Eins', get_post( $here )->post_content, 'Nothing was written.' );
 	}
 }
