@@ -224,8 +224,8 @@ e('checked-print', 'close_checked(): on the interruption the page showed (Codex 
 e('form-checked-print', 'the form «Close as checked» carries the print of the interruption', VW,
   "<input type=\"hidden\" name=\"state\" value=\"' . esc_attr( (string) $print ) . '\">", "", 'u', U_INT)
 e('go-on-closed', 'go_on(): action=next until the run of the way back is closed', TR,
-  "\t\t\tif ( in_array( (string) $answer['state'], AB_MCP_Sync_Schema::CLOSED, true ) ) {\n\t\t\t\tbreak;",
-  "\t\t\tif ( false ) {\n\t\t\t\tbreak;", 'it', IT_NORMAL)
+  "\t\t\tif ( in_array( (string) $answer['state'], AB_MCP_Sync_Schema::CLOSED, true ) ) {\n\t\t\t\tbreak;\n\t\t\t}\n\t\t}\n\t\tif ( ! is_array( $answer )",
+  "\t\t\tif ( false ) {\n\t\t\t\tbreak;\n\t\t\t}\n\t\t}\n\t\tif ( ! is_array( $answer )", 'it', IT_NORMAL)
 e('view-without-key', 'view(): the runs without the key of the staging site', TR,
   "\t\t$view['anchored'] = $anchored;\n", "\t\t$view['anchored'] = $anchored;\n\t\tif ( ! $anchored ) {\n\t\t\treturn $view;\n\t\t}\n", 'it', IT_NOKEY)
 e('status-run-without-key', 'status(): the run without the key', TR,
@@ -355,11 +355,11 @@ e('pairs-row-print', 'view(): the print of the form of a pair from the row shown
 e('discard-row-condition', 'discard_row(): one row deleted, else changed', PR,
   "\t\treturn 1 === (int) $done ? true : self::changed();\n\t}\n\n\t/**\n\t * The rows of a page",
   "\t\treturn true;\n\t}\n\n\t/**\n\t * The rows of a page", 'it', IT_ROW_PRINT)
-e('row-go-on', 'run_row(): go on with an open run of the way back of this person, with the key', TR,
-  "\t\t\t'go_on'   => null === $checked && 'revert' === $run['type'] && 'open' === $run['state'] && null === AB_MCP_Sync_Run::owner_refusal( $run ) && self::keyed(),",
-  "\t\t\t'go_on'   => null === $checked && 'revert' === $run['type'] && 'open' === $run['state'] && null === AB_MCP_Sync_Run::owner_refusal( $run ),", 'it', IT_GO_ON_KEY)
-e('row-go-on-any', 'run_row(): go on only with an open run of the way back', TR,
-  "\t\t\t'go_on'   => null === $checked && 'revert' === $run['type'] && 'open' === $run['state'] && null === AB_MCP_Sync_Run::owner_refusal( $run ) && self::keyed(),",
+e('row-go-on', 'goes_on(): go on with an open run of this person, with the key', TR,
+  "\t\tif ( null !== $checked || 'open' !== $run['state'] || ! self::keyed() ) {",
+  "\t\tif ( null !== $checked || 'open' !== $run['state'] ) {", 'it', IT_GO_ON_KEY)
+e('row-go-on-any', 'run_row(): go on only with an open run of the way back or of a piece of this person', TR,
+  "\t\t\t'go_on'   => self::goes_on( $run, $checked ),",
   "\t\t\t'go_on'   => false,", 'it', IT_NORMAL)
 e('next-without-key', 'run_status(): without the key no way that needs it', TR,
   "\t\tif ( ! self::keyed() ) {\n\t\t\t// The ways of the tools need the key", "\t\tif ( false ) {\n\t\t\t// The ways of the tools need the key", 'it', IT_GO_ON_KEY)

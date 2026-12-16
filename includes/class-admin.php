@@ -1113,8 +1113,8 @@ class AB_MCP_Admin {
 	}
 
 	/**
-	 * Go on with a way back this person began here, through
-	 * AB_MCP_Transfer::go_on().
+	 * Go on with a way back or the takeover of one piece this person began
+	 * here, through AB_MCP_Transfer::go_on().
 	 */
 	public function handle_transfer_go_on() {
 		$run_id = $this->transfer_guard( 'go_on', 'run_id' );

@@ -919,10 +919,9 @@ final class AB_MCP_Transfer {
 			'backups' => self::backups( $run, $keep, $now ),
 			'm2'      => AB_MCP_Transfer_Moments::m2( $run, count( $steps ) ),
 			'abort'   => 'push' === $run['type'] && 'open' === $run['state'],
-			// Going on calls wp_site_revert, which needs the key (Codex round
-			// 2 of branch 12, B); where «Close as checked» is offered for the
-			// way back, it is the one way (Codex on 5.2).
-			'go_on'   => null === $checked && 'revert' === $run['type'] && 'open' === $run['state'] && null === AB_MCP_Sync_Run::owner_refusal( $run ) && self::keyed(),
+			// A way back of this person, or the takeover of one piece of this
+			// person (goes_on()).
+			'go_on'   => self::goes_on( $run, $checked ),
 			'checked' => $checked,
 			// Where the way back of a takeover goes for not every step it
 			// would take now (plan ohne-lizenz-wege, part 8.1a): some or
@@ -932,6 +931,39 @@ final class AB_MCP_Transfer {
 			// stores (plan ohne-lizenz-wege, part 8.1b).
 			'period'  => ( 'push' === $run['type'] && 'open' === $run['state'] ) || null !== $checked ? self::ahead( $run ) : null,
 		);
+	}
+
+	/**
+	 * Whether the list offers «Go on» for a run that is open: a way back of
+	 * this person (its owner as wp_site_revert checks it, the switch
+	 * closed), or the takeover of one piece of this person (its owner
+	 * checked with the switch of the person open, as go_on() runs it). Going
+	 * on needs the key (Codex round 2 of branch 12, B); where «Close as
+	 * checked» is offered for a way back, it is the one way (Codex on 5.2).
+	 *
+	 * @param array       $run     The run.
+	 * @param string|null $checked The print of «Close as checked», or null.
+	 * @return bool
+	 */
+	private static function goes_on( array $run, $checked ) {
+		if ( null !== $checked || 'open' !== $run['state'] || ! self::keyed() ) {
+			return false;
+		}
+		if ( self::piece( $run ) ) {
+			return null === AB_MCP_Staging_Gate::as_person( static fn() => AB_MCP_Sync_Run::owner_refusal( $run ) );
+		}
+		return 'revert' === $run['type'] && null === AB_MCP_Sync_Run::owner_refusal( $run );
+	}
+
+	/**
+	 * Whether a run is the takeover of one piece (its plan in the mode of
+	 * one piece, AB_MCP_Sync_Push::plan() with single_item).
+	 *
+	 * @param array $run The run.
+	 * @return bool
+	 */
+	private static function piece( array $run ) {
+		return 'push' === $run['type'] && isset( $run['plan']['selection']['single_item'] );
 	}
 
 	/**
@@ -1383,7 +1415,9 @@ final class AB_MCP_Transfer {
 	 * (AB_MCP_Staging_Gate::as_person()), so that it belongs to the person
 	 * and no AI with the same account runs it, on the plan computed again
 	 * and compared with the state of the form (AB_MCP_Sync_Push::
-	 * begin_for_person()). It begins only; nothing is written yet.
+	 * begin_for_person()), then gone on with as go_on() does, also where the
+	 * plan has its run already (the same form clicked again): another
+	 * request on it answers busy.
 	 *
 	 * @param string $report_id The report the page showed.
 	 * @param int    $entry     The entry of the piece.
@@ -1408,27 +1442,27 @@ final class AB_MCP_Transfer {
 		if ( is_wp_error( $begun ) ) {
 			return $begun;
 		}
-		if ( empty( $begun['created_now'] ) ) {
-			return __( 'This plan has its run already (the same report, selection, account and connection).', 'alphabridge-mcp' );
-		}
-		$steps = count( $begun['steps'] );
-		/* translators: %d: number of steps of the run. */
-		return sprintf( _n( 'The run is made with %d step and nothing is written yet.', 'The run is made with %d steps and nothing is written yet.', $steps, 'alphabridge-mcp' ), $steps );
+		return self::go_on( (int) $begun['run_id'] );
 	}
 
 	/**
-	 * Go on with a way back this person began here (its run belongs to their
-	 * account over wp-admin): action=next of the tool until it is closed, at
-	 * most NEXT_CALLS calls. A way back that left steps out closes with
+	 * Go on with a run this person began here: the takeover of one piece
+	 * (go_on_piece()), or a way back (its run belongs to their account over
+	 * wp-admin): action=next of the tool until it is closed, at most
+	 * NEXT_CALLS calls. A way back that left steps out closes with
 	 * findings, and the sentence ends with the steps it left out and the
 	 * way on (AB_MCP_Sync_Engine::left_out_note(); T4-9, P1 of the steering),
 	 * after those it closed without their writer, open (closed_note()).
 	 *
-	 * @param int $run_id The run of the way back.
+	 * @param int $run_id The run.
 	 * @return string|WP_Error
 	 */
 	public static function go_on( $run_id ) {
 		self::load();
+		$run = AB_MCP_Sync_Run::get( (int) $run_id );
+		if ( is_array( $run ) && self::piece( $run ) ) {
+			return self::go_on_piece( (int) $run_id );
+		}
 		$answer = null;
 		for ( $i = 0; $i < self::NEXT_CALLS; $i++ ) {
 			$answer = AB_MCP_Sync_Revert::call(
@@ -1468,6 +1502,108 @@ final class AB_MCP_Transfer {
 		}
 		/* translators: %d: run number of the way back. */
 		return sprintf( __( 'The way back (run %d) is closed with findings: a part changed here since the run wrote it, or did not read back, was left with its value before. Its steps below say what was left and why.', 'alphabridge-mcp' ), (int) $run_id );
+	}
+
+	/**
+	 * Go on with the takeover of one piece of this person: action=next of
+	 * wp_site_push with the switch of the person open (the run, its report
+	 * and packages belong to the connection person), at most NEXT_CALLS
+	 * calls, a further one only while the time of this request carries a
+	 * step (carries_step()). Not closed: it goes on, with the way. Closed:
+	 * what it did (piece_said()).
+	 *
+	 * @param int $run_id The run.
+	 * @return string|WP_Error
+	 */
+	private static function go_on_piece( $run_id ) {
+		$time    = AB_MCP_Sync_Resources::time_for_call();
+		$started = AB_MCP_Sync_Engine::now();
+		$answer  = null;
+		for ( $i = 0; $i < self::NEXT_CALLS && ( 0 === $i || self::carries_step( $time, $started ) ); $i++ ) {
+			$answer = AB_MCP_Staging_Gate::as_person(
+				static function () use ( $run_id ) {
+					return AB_MCP_Sync_Push::call(
+						array(
+							'action' => 'next',
+							'run_id' => (int) $run_id,
+						)
+					);
+				}
+			);
+			if ( is_wp_error( $answer ) ) {
+				return $answer;
+			}
+			if ( in_array( (string) $answer['state'], AB_MCP_Sync_Schema::CLOSED, true ) ) {
+				break;
+			}
+		}
+		$run = AB_MCP_Sync_Run::get( (int) $run_id );
+		if ( ! is_array( $run ) ) {
+			return is_wp_error( $run ) ? $run : AB_MCP_Sync_Run::unknown( (int) $run_id );
+		}
+		if ( ! in_array( (string) $run['state'], AB_MCP_Sync_Schema::CLOSED, true ) ) {
+			$steps  = AB_MCP_Sync_Run::steps( (int) $run_id );
+			$steps  = is_array( $steps ) ? $steps : array();
+			/* translators: 1: run number, 2: steps done, 3: steps of the run. */
+			return sprintf( __( 'The takeover (run %1$d) goes on: %2$d of %3$d steps are done. Go on with it in the list of the runs («Go on with the takeover»).', 'alphabridge-mcp' ), (int) $run_id, self::counts( $steps )['done'], count( $steps ) );
+		}
+		return self::piece_said( $run );
+	}
+
+	/**
+	 * Whether the time of this request carries one more call of a step: the
+	 * measure of AB_MCP_Sync_Engine (its limit, BUDGET where it has none or
+	 * a greater one, less the time used, still holds MIN_TIME, the most one
+	 * step that writes needs, and FILE_RESERVE).
+	 *
+	 * @param array $time    AB_MCP_Sync_Resources::time_for_call().
+	 * @param float $started When the request began to go on.
+	 * @return bool
+	 */
+	private static function carries_step( array $time, $started ) {
+		$limit = (int) $time['limit'] > 0 ? min( (int) $time['limit'], AB_MCP_Sync_Engine::BUDGET ) : AB_MCP_Sync_Engine::BUDGET;
+		return $limit - ( AB_MCP_Sync_Engine::now() - $started ) >= AB_MCP_Sync_Resources::MIN_TIME + AB_MCP_Sync_Engine::FILE_RESERVE;
+	}
+
+	/**
+	 * What a closed takeover of one piece did: done (the piece on this
+	 * site), or closed otherwise with what its steps wrote staying; then
+	 * what its steps left out (result left_out of each write step: the
+	 * target of the staging site, its place, its case) and what this site
+	 * keeps at that place.
+	 *
+	 * @param array $run The run as closed.
+	 * @return string
+	 */
+	private static function piece_said( array $run ) {
+		$id   = (int) $run['run_id'];
+		$said = 'closed_done' === $run['state']
+			/* translators: %d: run number. */
+			? sprintf( __( 'The takeover (run %d) is done: the piece is on this site.', 'alphabridge-mcp' ), $id )
+			/* translators: 1: run number, 2: its state, as the tools name it (closed_aborted, closed_findings). */
+			: sprintf( __( 'The takeover (run %1$d) is closed (%2$s): what its steps wrote stays as written. Its steps below say what was done and why.', 'alphabridge-mcp' ), $id, (string) $run['state'] );
+		$left  = array();
+		$steps = AB_MCP_Sync_Run::steps( $id );
+		foreach ( is_array( $steps ) ? $steps : array() as $step ) {
+			$outs = 'write' === $step['op'] && is_array( $step['result'] ) && is_array( $step['result']['left_out'] ?? null ) ? $step['result']['left_out'] : array();
+			foreach ( $outs as $out ) {
+				$kept   = array_map( 'intval', (array) ( $out['kept'] ?? array() ) );
+				$left[] = sprintf(
+					/* translators: 1: the kind of the target left out (term, attachment, page), 2: its id on the staging site, 3: the place (term:category, meta:_thumbnail_id), 4: its case of the table, 5: what this site keeps there (kind and ids), or «nothing». */
+					__( '%1$s %2$d of the staging site at %3$s (case %4$s), this site keeps %5$s there', 'alphabridge-mcp' ),
+					(string) ( $out['kind'] ?? $out['space'] ),
+					(int) $out['id'],
+					(string) $out['at'],
+					(string) $out['case'],
+					array() === $kept ? __( 'nothing', 'alphabridge-mcp' ) : $out['space'] . ' ' . implode( ', ', $kept )
+				);
+			}
+		}
+		if ( array() === $left ) {
+			return $said;
+		}
+		/* translators: %s: what the steps left out, separated by semicolons. */
+		return $said . ' ' . sprintf( __( 'Left out, as the page showed: %s. It stays out until a piece of its own takes it over; its pair and the next report name it.', 'alphabridge-mcp' ), implode( '; ', $left ) );
 	}
 
 	/**

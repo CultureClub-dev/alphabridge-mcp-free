@@ -609,7 +609,7 @@ final class AB_MCP_Transfer_View {
 			if ( $run['go_on'] ) {
 				$html .= '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">' . wp_nonce_field( 'ab_mcp_transfer_go_on_' . $id, '_wpnonce', true, false );
 				$html .= '<input type="hidden" name="action" value="ab_mcp_transfer_go_on"><input type="hidden" name="run_id" value="' . esc_attr( (string) $id ) . '">';
-				$html .= '<button class="ab-btn ab-btn--ghost">' . esc_html__( 'Go on with the way back', 'alphabridge-mcp' ) . '</button></form>';
+				$html .= '<button class="ab-btn ab-btn--ghost">' . esc_html( 'revert' === $run['type'] ? __( 'Go on with the way back', 'alphabridge-mcp' ) : __( 'Go on with the takeover', 'alphabridge-mcp' ) ) . '</button></form>';
 			}
 			if ( null !== ( $run['checked'] ?? null ) ) {
 				$html .= self::checked_form( $id, (string) $run['checked'] );

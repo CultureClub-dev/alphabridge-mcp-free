@@ -11445,3 +11445,26 @@ msgstr "A assunção da entrada %d não começa: o relatório, a entrada ou um o
 #, php-format
 msgid "The takeover of entry %1$d does not begin: the %2$s %3$s of the staging site, which it creates here, has a pair here since the report (pair %4$d), so it is not created anew. Nothing was written. Make a new report (wp_site_diff), which compares it with its pair, and look at the entry once more."
 msgstr "A assunção da entrada %1$d não começa: o objeto %2$s %3$s do site de staging, que ela cria aqui, tem um par aqui desde o relatório (par %4$d), por isso não é criado de novo. Nada foi escrito. Faça um novo relatório (wp_site_diff), que o compara com o seu par, e veja a entrada mais uma vez."
+
+#, php-format
+msgid "The takeover (run %1$d) goes on: %2$d of %3$d steps are done. Go on with it in the list of the runs («Go on with the takeover»)."
+msgstr "A assunção (execução %1$d) prossegue: %2$d de %3$d passos estão concluídos. Prossiga com ela na lista das execuções («Prosseguir com a assunção»)."
+
+msgid "Go on with the takeover"
+msgstr "Prosseguir com a assunção"
+
+#, php-format
+msgid "The takeover (run %d) is done: the piece is on this site."
+msgstr "A assunção (execução %d) está concluída: a peça está neste site."
+
+#, php-format
+msgid "The takeover (run %1$d) is closed (%2$s): what its steps wrote stays as written. Its steps below say what was done and why."
+msgstr "A assunção (execução %1$d) está fechada (%2$s): o que os seus passos escreveram mantém-se como foi escrito. Os seus passos abaixo dizem o que foi feito e porquê."
+
+#, php-format
+msgid "%1$s %2$d of the staging site at %3$s (case %4$s), this site keeps %5$s there"
+msgstr "%1$s %2$d do site de staging em %3$s (caso %4$s), este site mantém aí %5$s"
+
+#, php-format
+msgid "Left out, as the page showed: %s. It stays out until a piece of its own takes it over; its pair and the next report name it."
+msgstr "Deixado de fora, como a página mostrava: %s. Fica de fora até que uma peça própria o assuma; o seu par e o próximo relatório nomeiam-no."
