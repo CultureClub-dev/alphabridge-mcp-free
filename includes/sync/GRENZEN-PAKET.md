@@ -525,7 +525,9 @@ Thomas' Wahl A, das bestätigte Paar gilt als Erlaubnis):
   ihnen geht; Medien in Bestellungen zu 20 Anhängen, was ein Paket nicht
   trägt, in der nächsten. Eine Datei, die für ein Paket zu gross oder auf
   Staging nicht lesbar ist, nennt Live mit Weg (KI-Verbindung oder auf
-  Staging prüfen). Die Budgets des Speichers gelten und melden sich mit
+  Staging prüfen). Kommt aus einer Bestellung keine Datei mit, notiert
+  Live den Grund und geht zu den nächsten Anhängen weiter; der Schlusssatz
+  zählt sie mit. Die Budgets des Speichers gelten und melden sich mit
   ihrem Weg.
 - Bestellung 120 Sekunden, Abrufadresse zehn Minuten, Bericht und Paket ein
   Tag. Eine abgelaufene Abrufadresse wird nicht erneuert: Live bestellt das

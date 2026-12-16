@@ -506,7 +506,9 @@ final class AB_MCP_Sync_Pickup {
 	 * One step of the contents: order the next package of objects (or of
 	 * media) for the refs not yet taken over, or take the package of the
 	 * last order further. What a package of media leaves out (left) goes
-	 * into the next order; files too large or unread are noted.
+	 * into the next order; files too large or unread are noted. An order of
+	 * media of which no file comes along (media_none) is noted the same way
+	 * and passed: the next order is for the attachments after it.
 	 *
 	 * @param array  $state   State (changed).
 	 * @param object $fetcher Fetcher.
@@ -517,16 +519,25 @@ final class AB_MCP_Sync_Pickup {
 		if ( null === $state['current'] ) {
 			$refs    = array_slice( $state[ $purpose ], 0, 'media' === $purpose ? AB_MCP_Sync_Order::MAX_MEDIA : AB_MCP_Sync_Order::MAX_REFS );
 			$package = self::order( $purpose, null, $fetcher, $state['hash'], $refs );
+			$none    = 'media' === $purpose && is_wp_error( $package ) ? $package->get_error_data() : null;
+			if ( is_array( $none ) && isset( $none['media_none'] ) && is_array( $none['media_none'] ) ) {
+				// No file of these attachments came along: noted and counted
+				// as the files a package leaves out, then on to the next ones;
+				// no click orders the same again.
+				self::noted( $state, $none['media_none'] );
+				$state['missed'] = (int) ( $state['missed'] ?? 0 ) + count( $refs );
+				$state['media']  = array_slice( $state['media'], count( $refs ) );
+				if ( array() === $state['media'] ) {
+					$state['stage'] = 'done';
+				}
+				return null;
+			}
 			if ( is_wp_error( $package ) ) {
 				return $package;
 			}
 			$media = 'media' === $purpose && isset( $package['media'] ) && is_array( $package['media'] ) ? $package['media'] : array();
 			$left  = isset( $media['left'] ) && is_array( $media['left'] ) ? array_map( 'strval', $media['left'] ) : array();
-			foreach ( array( 'too_large', 'unread' ) as $list ) {
-				if ( ! empty( $media[ $list ] ) && ! in_array( 'media_' . $list, $state['notes'], true ) ) {
-					$state['notes'][] = 'media_' . $list;
-				}
-			}
+			self::noted( $state, $media );
 			$state['current'] = array(
 				'package_id' => $package['package_id'],
 				'fetch'      => $package['fetch'],
@@ -564,6 +575,22 @@ final class AB_MCP_Sync_Pickup {
 			return self::said( 'failed' );
 		}
 		return null;
+	}
+
+	/**
+	 * Note the reasons of files of an order of media that do not come along
+	 * (too large, unread), each once.
+	 *
+	 * @param array $state State (changed).
+	 * @param array $media The lists of the order: too_large, unread.
+	 * @return void
+	 */
+	private static function noted( array &$state, array $media ) {
+		foreach ( array( 'too_large', 'unread' ) as $list ) {
+			if ( ! empty( $media[ $list ] ) && ! in_array( 'media_' . $list, $state['notes'], true ) ) {
+				$state['notes'][] = 'media_' . $list;
+			}
+		}
 	}
 
 	/**
@@ -723,7 +750,8 @@ final class AB_MCP_Sync_Pickup {
 	}
 
 	/**
-	 * The sentence for a code of the staging site.
+	 * The sentence for a code of the staging site; for media_none with its
+	 * lists too_large and unread as data (media_none).
 	 *
 	 * @param array $data The answer: refused, and the lists of media_none.
 	 * @return WP_Error
@@ -732,12 +760,23 @@ final class AB_MCP_Sync_Pickup {
 		$code = (string) $data['refused'];
 		if ( 'media_none' === $code ) {
 			if ( ! empty( $data['too_large'] ) ) {
-				return self::said( 'media_too_large' );
+				$said = self::said( 'media_too_large' );
+			} elseif ( ! empty( $data['unread'] ) ) {
+				$said = self::said( 'media_unread' );
+			} else {
+				$said = self::said( empty( $data['withheld'] ) ? 'store' : 'media_withheld' );
 			}
-			if ( ! empty( $data['unread'] ) ) {
-				return self::said( 'media_unread' );
-			}
-			return self::said( empty( $data['withheld'] ) ? 'store' : 'media_withheld' );
+			// The lists, for the stage of media: it notes them and goes on.
+			return new WP_Error(
+				$said->get_error_code(),
+				$said->get_error_message(),
+				array(
+					'media_none' => array(
+						'too_large' => (array) ( $data['too_large'] ?? array() ),
+						'unread'    => (array) ( $data['unread'] ?? array() ),
+					),
+				)
+			);
 		}
 		if ( 'quota' === $code && 'site' === ( $data['limit'] ?? null ) ) {
 			return self::said( 'quota_site' );

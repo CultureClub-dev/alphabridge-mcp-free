@@ -236,4 +236,69 @@ final class SyncPickupContentsTest extends TestCase {
 		self::assertNull( $piece['refused'], (string) wp_json_encode( $piece['refused'] ) );
 		self::assertMatchesRegularExpression( '/^[0-9a-f]{64}$/', (string) $piece['form'] );
 	}
+
+	/* ------------------------------------------------------- media none */
+
+	/**
+	 * Nachtrag T5 (GitHub-Codex 4945711182). Prüft: more attachments than
+	 * one order of media names (21), the files of 20 no longer read on B
+	 * once their objects are here: the order of which no file comes along
+	 * (media_none) is noted with its reason and passed, no click orders it
+	 * again, the order after it brings the file that reads, the run closes
+	 * done, and its last sentence counts the 20 files that did not come
+	 * along with their way. Sonst: every Continue fetching orders the same
+	 * attachments again and the later ones never come.
+	 */
+	public function testAnOrderOfMediaOfWhichNoFileComesAlongIsPassedAndTheLaterMediaCome(): void {
+		self::pair();
+		$steps = array();
+		for ( $i = 1; $i <= 21; $i++ ) {
+			$steps[] = array(
+				'op'    => 'upload',
+				'name'  => sprintf( 'bild-%02d.jpg', $i ),
+				'mime'  => 'image/jpeg',
+				'bytes' => base64_encode( self::jpeg( 16, 16, array( 10 * $i, 90, 160 ) ) ),
+				'args'  => array( 'post_title' => 'Bild ' . $i ),
+				'as'    => 'id' . $i,
+			);
+		}
+		$ids = self::b( $steps );
+		AB_MCP_Transfer::load();
+		self::step_by_step();
+		$fetcher = new SyncPickupTestFetcher();
+		$said    = AB_MCP_Sync_Pickup::begin( true, $fetcher );
+		while ( is_string( $said ) && 'media' !== AB_MCP_Sync_Pickup::state()['stage'] ) {
+			$said = AB_MCP_Sync_Pickup::go_on( $fetcher );
+		}
+		self::assertIsString( $said, is_wp_error( $said ) ? $said->get_error_message() : '' );
+
+		// The files of 20 attachments no longer read on B.
+		for ( $i = 1; $i <= 20; $i++ ) {
+			$file = self::uploads_root( 'b' ) . sprintf( '/2026/10/bild-%02d.jpg', $i );
+			self::assertFileExists( $file );
+			unlink( $file );
+		}
+		$clicks = 0;
+		while ( 'done' !== AB_MCP_Sync_Pickup::state()['stage'] && $clicks < 6 ) {
+			$said = AB_MCP_Sync_Pickup::go_on( $fetcher );
+			++$clicks;
+		}
+		$purposes = self::purposes( $fetcher );
+		$told     = (string) wp_json_encode( $purposes );
+		self::assertIsString( $said, ( is_wp_error( $said ) ? $said->get_error_code() : '' ) . ' ' . $told );
+		self::assertSame( 'done', AB_MCP_Sync_Pickup::state()['stage'], $told );
+		self::assertCount( 1, array_keys( $purposes, 'media_none', true ), 'No click orders the same attachments again: ' . $told );
+		$came = array();
+		foreach ( $fetcher->orders as $order ) {
+			if ( 200 === (int) $order['status'] && 'media' === ( $order['data']['purpose'] ?? null ) ) {
+				$came = array_merge( $came, array_map( 'strval', (array) ( $order['data']['media']['packed'] ?? array() ) ) );
+			}
+		}
+		self::assertSame( array( (string) $ids['id21'] ), $came, 'The file that reads comes: ' . $told );
+		self::assertStringContainsString( '20 files of the staging site did not come along', $said );
+		self::assertStringContainsString( 'Take them over through the AI connection, or fix them on the staging site and use Fetch the state from staging again.', $said );
+		$pickup = self::entrance()['pickup'];
+		self::assertSame( array( AB_MCP_Sync_Pickup::said( 'media_unread' )->get_error_message() ), $pickup['notes'], 'The reason is noted.' );
+		self::assertNull( $pickup['way'], 'Done: no way to name.' );
+	}
 }
