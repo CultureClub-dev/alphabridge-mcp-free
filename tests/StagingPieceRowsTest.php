@@ -862,7 +862,7 @@ final class StagingPieceRowsTest extends TestCase {
 			'packages' => 3,
 			'notes'    => array(),
 		);
-		foreach ( array( 'ab_mcp_sync_import_unknown', 'ab_mcp_sync_report_expired', 'ab_mcp_sync_report_unknown' ) as $code ) {
+		foreach ( array( 'ab_mcp_sync_import_unknown', 'ab_mcp_sync_manifest_expired', 'ab_mcp_sync_report_expired', 'ab_mcp_sync_report_unknown' ) as $code ) {
 			$said         = $plain->invoke( null, new \WP_Error( $code, 'Call wp_site_export on the staging site (entry 4).' ), 'report' );
 			list( $html ) = self::pickup( array( 'code' => $said->get_error_code(), 'way' => $said->get_error_message() ) + $goes );
 			self::assertSame( array( 'begin' ), self::pickup_buttons( $html ), $code . ': only the new beginning.' );

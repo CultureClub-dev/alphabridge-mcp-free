@@ -90,7 +90,7 @@ final class AB_MCP_Sync_Pickup {
 	const NO_REPORT = array( 'ab_mcp_sync_report_unknown', 'ab_mcp_sync_report_expired', 'ab_mcp_sync_report_stale', 'ab_mcp_sync_report_foreign' );
 
 	/** The codes of a package of this fetching that is gone (removed after a day, or the pair changed since): a new beginning, never a second try (Behebung K1). */
-	const GONE = array( 'ab_mcp_sync_import_unknown', 'ab_mcp_sync_import_pair_changed' );
+	const GONE = array( 'ab_mcp_sync_import_unknown', 'ab_mcp_sync_import_pair_changed', 'ab_mcp_sync_manifest_expired' );
 
 	/** The codes of the plan of a piece whose contents are not here, or of an earlier fetch. */
 	const NO_CONTENTS = array( 'ab_mcp_sync_push_packages', 'ab_mcp_sync_objects_missing', 'ab_mcp_sync_objects_report' );
