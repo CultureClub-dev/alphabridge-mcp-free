@@ -1,0 +1,245 @@
+<?php
+/**
+ * The orders of the pickup on the staging site (T5, part P1): the route
+ * alphabridge/v1/staging-order of B (AB_MCP_Sync_Order), asked in a process
+ * of B as a request without an account (op order of bin/sync-site.php). The
+ * question back to A is answered by a stand-in of that op, which counts its
+ * calls (the route of the order sheet on A comes with part P2); A builds the
+ * sheet here as P2 will give it, and takes the package over through
+ * AB_MCP_Sync_Import against the anchor of B's key.
+ *
+ * T5-1: an order of the inventory is made on B and taken whole on A.
+ * T5-2 (A1, A5): before the question back every other request is answered
+ * as WordPress answers a route it does not know, word for word, and no
+ * package is made; after it only a code; the valid order beside each is the
+ * evidence that the route is there at all. At most RATE questions back in a
+ * case (the rate of B is per minute; setUp resets B).
+ * T5-3 (A2): what the account may not read is withheld and counted; after
+ * the route no account is logged in, also where make() throws; switching
+ * off removes the packages at once, a new pair removes them and holds with
+ * the account that confirmed it, an account without manage_options gives
+ * permit_account.
+ *
+ * @package AlphaBridge_MCP
+ */
+
+declare( strict_types = 1 );
+
+namespace AlphaBridge\Tests\Integration;
+
+use AB_MCP_IT_Sites;
+use AB_MCP_Sync_Key;
+use PHPUnit\Framework\TestCase;
+
+final class SyncOrderTest extends TestCase {
+	use SyncMediaHelpers;
+
+	/* ------------------------------------------------------------ T5-1 */
+
+	public function testAnOrderOfTheInventoryIsMadeOnBAndTakenWholeOnA(): void {
+		self::pair();
+		$o   = self::sheet();
+		$got = self::b( array( self::step( $o, 'r' ) ) )['r'];
+		self::assertSame( 200, $got['status'], 'B made the package of the order (before the route: rest_no_route). ' . wp_json_encode( $got['data'] ) );
+		self::assertSame( 'no-store', $got['headers']['Cache-Control'] ?? null );
+		self::assertSame( 0, $got['user'], 'After the route no account is logged in.' );
+		self::assertCount( 1, $got['calls'] );
+		self::assertSame( AB_MCP_Sync_Key::site_form( AB_MCP_IT_Sites::url( 'a' ) ) . '/?rest_route=/alphabridge/v1/staging-order-of&order=' . $o['order'], $got['calls'][0]['url'] );
+		self::assertSame( 10, $got['calls'][0]['args']['timeout'] );
+		self::assertSame( 262144, $got['calls'][0]['args']['limit_response_size'] );
+		self::assertSame( 0, $got['calls'][0]['args']['redirection'] );
+		self::assertSame( 'inventory', $got['data']['purpose'] );
+		// A checks it against the anchor of B's key and has it whole.
+		$id = self::import_package( $got['data'], 'inventory', null );
+		self::assertSame( array( $id ), array_column( self::b( array( array( 'op' => 'order_made', 'as' => 'm' ) ) )['m'], 'package' ) );
+	}
+
+	/* ------------------------------------------------------------ T5-2 */
+
+	public function testBeforeTheQuestionBackEveryOtherRequestIsAnUnknownRoute(): void {
+		self::pair();
+		$ok      = self::sheet();
+		$never   = self::sheet();
+		$moved   = self::sheet();
+		$other   = self::sheet( 'inventory', array( 'live' => 'https://andere-site.example' ) );
+		$expired = self::sheet( 'inventory', array( 'expires' => time() - 1 ) );
+		$got     = self::b(
+			array(
+				self::step( $ok, 'post', array( 'method' => 'POST' ) ),
+				self::step( $ok, 'more', array( 'query' => array( 'order' => $ok['order'], 'x' => '1' ) ) ),
+				self::step( $ok, 'bare', array( 'headers' => array() ) ),
+				self::step( $never, 'never', array( 'answer' => array( 'status' => 404, 'body' => '{"code":"rest_no_route"}' ) ) ),
+				self::step(
+					$moved,
+					'moved',
+					array(
+						'answer' => array(
+							'status'  => 302,
+							'headers' => array( 'location' => AB_MCP_IT_Sites::url( 'a' ) . '/anderswo' ),
+							'body'    => wp_json_encode( $moved['sheet'] ),
+						),
+					)
+				),
+				self::step( $other, 'other' ),
+				self::step( $expired, 'expired' ),
+				self::step( $ok, 'ok' ),
+				self::step( $ok, 'twice' ),
+				array(
+					'op' => 'order_made',
+					'as' => 'made',
+				),
+			)
+		);
+		// The valid order is answered with its package: the route is there.
+		self::assertSame( 200, $got['ok']['status'], wp_json_encode( $got['ok']['data'] ) );
+		$no = self::no_route();
+		foreach ( array( 'post' => 0, 'more' => 0, 'bare' => 0, 'never' => 1, 'moved' => 1, 'other' => 1, 'expired' => 1, 'twice' => 0 ) as $case => $calls ) {
+			self::assertSame( 404, $got[ $case ]['status'], $case );
+			self::assertSame( $no, $got[ $case ]['data'], $case . ': word for word as a route WordPress does not know.' );
+			self::assertCount( $calls, $got[ $case ]['calls'], $case . ': questions back.' );
+			self::assertSame( 0, $got[ $case ]['user'], $case );
+		}
+		self::assertSame( array( $got['ok']['data']['package_id'] ), array_column( $got['made'], 'package' ), 'No other package.' );
+	}
+
+	public function testTheSecretMustMatchAndAboveTheRateNoQuestionIsAsked(): void {
+		self::pair();
+		$wrong           = self::sheet();
+		$wrong['secret'] = bin2hex( random_bytes( 32 ) );
+		$steps           = array( self::step( $wrong, 'wrong' ) );
+		for ( $i = 1; $i <= 4; $i++ ) {
+			$steps[] = self::step( self::sheet(), 'never' . $i, array( 'answer' => array( 'status' => 404 ) ) );
+		}
+		$steps[] = self::step( self::sheet(), 'sixth' );
+		$steps[] = self::step( self::sheet(), 'over' );
+		$steps[] = array(
+			'op' => 'order_made',
+			'as' => 'made',
+		);
+		$got = self::b( $steps );
+		self::assertSame( 200, $got['sixth']['status'], 'The sixth question back in the minute is answered. ' . wp_json_encode( $got['sixth']['data'] ) );
+		$no = self::no_route();
+		foreach ( array( 'wrong' => 1, 'never1' => 1, 'never4' => 1, 'over' => 0 ) as $case => $calls ) {
+			self::assertSame( 404, $got[ $case ]['status'], $case );
+			self::assertSame( $no, $got[ $case ]['data'], $case );
+			self::assertCount( $calls, $got[ $case ]['calls'], $case . ': questions back (over the rate: none).' );
+		}
+		self::assertSame( array( $got['sixth']['data']['package_id'] ), array_column( $got['made'], 'package' ) );
+	}
+
+	public function testAfterTheQuestionBackARefusalIsACodeAndNoPackage(): void {
+		self::pair();
+		$got = self::b(
+			array(
+				array(
+					'op' => 'order_forbid',
+					'as' => 'off',
+				),
+				self::step( self::sheet(), 'no_permit' ),
+				array(
+					'op' => 'order_allow',
+					'as' => 'on',
+				),
+				array(
+					'op'  => 'write_access',
+					'off' => true,
+				),
+				self::step( self::sheet(), 'mode' ),
+				array( 'op' => 'write_access' ),
+				self::step( self::sheet( 'inventory', array( 'key_id' => str_repeat( 'ab', 16 ) ) ), 'key' ),
+				array(
+					'op'    => 'raw_option',
+					'name'  => 'ab_mcp_sync_order_making',
+					'value' => ( time() + 120 ) . ':' . str_repeat( 'c', 32 ),
+				),
+				self::step( self::sheet(), 'busy' ),
+				array(
+					'op'   => 'delete_option',
+					'name' => 'ab_mcp_sync_order_making',
+				),
+				array(
+					'op'      => 'export',
+					'purpose' => 'inventory',
+				),
+				array(
+					'op'      => 'export',
+					'purpose' => 'inventory',
+				),
+				array(
+					'op'      => 'export',
+					'purpose' => 'inventory',
+				),
+				self::step( self::sheet(), 'quota' ),
+				array(
+					'op' => 'order_made',
+					'as' => 'made',
+				),
+			)
+		);
+		self::assertTrue( $got['off'] );
+		foreach ( array( 'no_permit', 'mode', 'key', 'busy', 'quota' ) as $code ) {
+			self::assertSame( 409, $got[ $code ]['status'], $code . ' (before the route: rest_no_route). ' . wp_json_encode( $got[ $code ]['data'] ) );
+			self::assertSame( array( 'refused' => $code ), $got[ $code ]['data'], $code );
+			self::assertSame( 'no-store', $got[ $code ]['headers']['Cache-Control'] ?? null, $code );
+			self::assertCount( 1, $got[ $code ]['calls'], $code );
+			self::assertSame( 0, $got[ $code ]['user'], $code );
+		}
+		self::assertSame( array(), $got['made'], 'No package of the route.' );
+	}
+
+	/* ------------------------------------------------------------ helpers */
+
+	/** A new order of A: its id, its secret and the sheet A gives for it (as P2 will). */
+	private static function sheet( string $purpose = 'inventory', array $over = array() ): array {
+		$secret = bin2hex( random_bytes( 32 ) );
+		$order  = bin2hex( random_bytes( 16 ) );
+		return array(
+			'order'  => $order,
+			'secret' => $secret,
+			'sheet'  => array_merge(
+				array(
+					'format'      => 'ab-sync-order/1',
+					'order'       => $order,
+					'purpose'     => $purpose,
+					'cursor'      => null,
+					'report_hash' => null,
+					'refs'        => array(),
+					'live'        => AB_MCP_Sync_Key::site_form( AB_MCP_IT_Sites::url( 'a' ) ),
+					'staging'     => AB_MCP_Sync_Key::site_form( AB_MCP_IT_Sites::url( 'b' ) ),
+					'key_id'      => self::key_of_b(),
+					'expires'     => time() + 120,
+					'secret'      => hash( 'sha256', $secret ),
+				),
+				$over
+			),
+		);
+	}
+
+	/** The step of op order: GET with the order and its secret, the sheet as A's answer. */
+	private static function step( array $o, string $as, array $over = array() ): array {
+		return array_merge(
+			array(
+				'op'      => 'order',
+				'as'      => $as,
+				'query'   => array( 'order' => $o['order'] ),
+				'headers' => array( 'X-AlphaBridge-Order-Secret' => $o['secret'] ),
+				'answer'  => array(
+					'status' => 200,
+					'body'   => wp_json_encode( $o['sheet'] ),
+				),
+			),
+			$over
+		);
+	}
+
+	/** The key id of B, as A confirmed it in pair(). */
+	private static function key_of_b(): string {
+		return (string) \AB_MCP_Sync_Anchor::active()['key_id'];
+	}
+
+	/** What WordPress answers for a route it does not know, read on A. */
+	private static function no_route(): array {
+		$response = rest_do_request( new \WP_REST_Request( 'GET', '/alphabridge/v1/staging-nowhere' ) );
+		return rest_get_server()->response_to_data( $response, false );
+	}
+}

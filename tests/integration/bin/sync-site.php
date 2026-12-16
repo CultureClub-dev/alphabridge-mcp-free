@@ -44,7 +44,12 @@
  * (whether export, inventory and kinds are loaded), menu_css_mods (a menu
  * with an item, the additional CSS and two theme mods), nav_menu (name) and
  * nav_menu_item (menu, args of wp_update_nav_menu_item()), serve (query: the route
- * of the chunks asked through the REST server of this process, its status). The process
+ * of the chunks asked through the REST server of this process, its status); for the
+ * orders of the pickup (T5): order (method, query, headers, body; answer: status, headers,
+ * body or error of the question back, given by a stand-in that counts its calls; deny: a post
+ * the account may not read; throw: make() throws; its status, data, headers, the calls, the
+ * account after it and what it threw), order_allow, order_forbid, order_permit, order_made,
+ * user_role (user, role) and write_access with off (the site mode Read). The process
  * loads only what WordPress and the plugin load and what an op needs. A step with "expect": "error"
  * gives { code, message } of its WP_Error instead of ending the steps.
  * Prints { name: result, … } as JSON.
@@ -413,7 +418,7 @@ foreach ( $ab_it_steps as $ab_it_i => $ab_it_step ) {
 			);
 			break;
 		case 'write_access':
-			AB_MCP_Settings::set( AB_MCP_Site_Mode::KEY, AB_MCP_Site_Mode::FULL );
+			AB_MCP_Settings::set( AB_MCP_Site_Mode::KEY, empty( $ab_it_step['off'] ) ? AB_MCP_Site_Mode::FULL : AB_MCP_Site_Mode::READ );
 			$ab_it_out = AB_MCP_Site_Mode::get();
 			break;
 		case 'delete_post':
@@ -566,6 +571,123 @@ foreach ( $ab_it_steps as $ab_it_i => $ab_it_step ) {
 			// The file list of an attachment (AB_MCP_Sync_Media::files()).
 			require_once AB_MCP_DIR . 'includes/sync/class-sync-media.php';
 			$ab_it_out = AB_MCP_Sync_Media::files( (int) $ab_it_step['post'] );
+			break;
+		case 'order':
+			// The route of the orders (T5) asked through the REST server of
+			// this process, as a request without an account: the question
+			// back answered by a stand-in (status, headers, body of the
+			// step, or error), which counts its calls. Without the class the
+			// request is dispatched as it is.
+			$ab_it_stub = new class( isset( $ab_it_step['answer'] ) ? (array) $ab_it_step['answer'] : array() ) {
+				/** @var array[] Every call: url, args. */
+				public $calls = array();
+				/** @var array The answer of the step. */
+				private $answer;
+				public function __construct( array $answer ) {
+					$this->answer = $answer;
+				}
+				public function get( $url, array $args = array() ) {
+					$this->calls[] = array(
+						'url'  => (string) $url,
+						'args' => $args,
+					);
+					if ( isset( $this->answer['error'] ) ) {
+						return new WP_Error( 'ab_it_order_stub', (string) $this->answer['error'] );
+					}
+					return array(
+						'response' => array(
+							'code'    => isset( $this->answer['status'] ) ? (int) $this->answer['status'] : 200,
+							'message' => '',
+						),
+						'headers'  => isset( $this->answer['headers'] ) ? (array) $this->answer['headers'] : array(),
+						'body'     => isset( $this->answer['body'] ) ? (string) $this->answer['body'] : '',
+						'cookies'  => array(),
+					);
+				}
+			};
+			$ab_it_filters = array();
+			if ( isset( $ab_it_step['deny'] ) ) {
+				// The account may not read this post (A2).
+				$ab_it_deny      = (int) $ab_it_step['deny'];
+				$ab_it_filters[] = array(
+					'map_meta_cap',
+					static function ( $caps, $cap, $user_id, $args ) use ( $ab_it_deny ) {
+						unset( $user_id );
+						return in_array( $cap, array( 'read_post', 'edit_post' ), true ) && isset( $args[0] ) && (int) $args[0] === $ab_it_deny ? array( 'do_not_allow' ) : $caps;
+					},
+					4,
+				);
+			}
+			if ( ! empty( $ab_it_step['throw'] ) ) {
+				// make() throws inside the inventory.
+				require_once AB_MCP_DIR . 'includes/sync/class-sync-export.php';
+				AB_MCP_Sync_Inventory::$clock = static function () {
+					throw new RuntimeException( 'The clock of the inventory threw (test).' );
+				};
+			}
+			if ( class_exists( 'AB_MCP_Sync_Order', false ) ) {
+				remove_filter( 'rest_pre_dispatch', array( 'AB_MCP_Sync_Order', 'serve' ), 10 );
+				$ab_it_filters[] = array(
+					'rest_pre_dispatch',
+					static function ( $result, $server, $request ) use ( $ab_it_stub ) {
+						unset( $server );
+						return AB_MCP_Sync_Order::respond( $result, $request, $ab_it_stub );
+					},
+					3,
+				);
+			}
+			foreach ( $ab_it_filters as $ab_it_filter ) {
+				add_filter( $ab_it_filter[0], $ab_it_filter[1], 10, $ab_it_filter[2] );
+			}
+			$ab_it_request = new WP_REST_Request( isset( $ab_it_step['method'] ) ? (string) $ab_it_step['method'] : 'GET', '/' . AB_MCP_REST_NAMESPACE . '/staging-order' );
+			$ab_it_request->set_query_params( isset( $ab_it_step['query'] ) ? (array) $ab_it_step['query'] : array() );
+			foreach ( isset( $ab_it_step['headers'] ) ? (array) $ab_it_step['headers'] : array() as $ab_it_name => $ab_it_value ) {
+				$ab_it_request->set_header( $ab_it_name, $ab_it_value );
+			}
+			if ( isset( $ab_it_step['body'] ) ) {
+				$ab_it_request->set_body( (string) $ab_it_step['body'] );
+			}
+			$ab_it_admin    = get_current_user_id();
+			$ab_it_thrown   = null;
+			$ab_it_response = null;
+			wp_set_current_user( 0 );
+			try {
+				$ab_it_response = rest_do_request( $ab_it_request );
+			} catch ( Throwable $ab_it_e ) {
+				$ab_it_thrown = get_class( $ab_it_e ) . ': ' . $ab_it_e->getMessage();
+			}
+			$ab_it_out = array(
+				'status'  => null === $ab_it_response ? null : $ab_it_response->get_status(),
+				'data'    => null === $ab_it_response ? null : rest_get_server()->response_to_data( $ab_it_response, false ),
+				'headers' => null === $ab_it_response ? array() : $ab_it_response->get_headers(),
+				'calls'   => $ab_it_stub->calls,
+				'user'    => get_current_user_id(),
+				'thrown'  => $ab_it_thrown,
+			);
+			foreach ( $ab_it_filters as $ab_it_filter ) {
+				remove_filter( $ab_it_filter[0], $ab_it_filter[1], 10 );
+			}
+			if ( class_exists( 'AB_MCP_Sync_Inventory', false ) ) {
+				AB_MCP_Sync_Inventory::$clock = null;
+			}
+			wp_set_current_user( $ab_it_admin );
+			break;
+		case 'order_allow':
+			$ab_it_out = AB_MCP_Sync_Order::allow();
+			break;
+		case 'order_forbid':
+			$ab_it_out = AB_MCP_Sync_Order::forbid( get_current_user_id() );
+			break;
+		case 'order_permit':
+			$ab_it_out = AB_MCP_Sync_Order::permit();
+			break;
+		case 'order_made':
+			$ab_it_out = AB_MCP_Sync_Order::made();
+			break;
+		case 'user_role':
+			$ab_it_user = new WP_User( (int) $ab_it_step['user'] );
+			$ab_it_user->set_role( (string) $ab_it_step['role'] );
+			$ab_it_out = $ab_it_user->roles;
 			break;
 		default:
 			fwrite( STDERR, "Unknown op {$ab_it_step['op']}.\n" );
