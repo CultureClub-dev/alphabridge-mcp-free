@@ -223,6 +223,7 @@ class AB_MCP_Admin {
 		add_action( 'admin_post_ab_mcp_transfer_back', array( $this, 'handle_transfer_back' ) );
 		add_action( 'admin_post_ab_mcp_transfer_go_on', array( $this, 'handle_transfer_go_on' ) );
 		add_action( 'admin_post_ab_mcp_transfer_take', array( $this, 'handle_transfer_take' ) );
+		add_action( 'admin_post_ab_mcp_transfer_decide', array( $this, 'handle_transfer_decide' ) );
 		add_action( 'admin_post_ab_mcp_transfer_pickup', array( $this, 'handle_transfer_pickup' ) );
 		add_action( 'admin_post_ab_mcp_transfer_discard', array( $this, 'handle_transfer_discard' ) );
 		add_action( 'admin_post_ab_mcp_transfer_notes', array( $this, 'handle_transfer_notes' ) );
@@ -1138,6 +1139,26 @@ class AB_MCP_Admin {
 		$run_id = 0;
 		$taken  = AB_MCP_Transfer::take_over( $report_id, $entry, $state, true, $run_id );
 		$this->transfer_done( $taken, $run_id );
+	}
+
+	/**
+	 * Decide a page, post or image on both sites for the staging version and
+	 * take it over in one click (P2b of «Paaren»), on the plan the page
+	 * showed, through AB_MCP_Transfer::decide(): only with manage_options,
+	 * as a POST, with the nonce bound to the report, the entry and the
+	 * choice. Back to the page with its run, as Take over.
+	 */
+	public function handle_transfer_decide() {
+		$this->guard();
+		$this->transfer_post_only();
+		$report_id = isset( $_POST['report_id'] ) ? sanitize_key( wp_unslash( $_POST['report_id'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- the nonce is bound to it and checked right below.
+		$entry     = isset( $_POST['entry'] ) ? absint( wp_unslash( $_POST['entry'] ) ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- the nonce is bound to it and checked right below.
+		$choice    = isset( $_POST['choice'] ) ? sanitize_key( wp_unslash( $_POST['choice'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- the nonce is bound to it and checked right below.
+		check_admin_referer( 'ab_mcp_transfer_decide_' . $report_id . '_' . $entry . '_' . $choice );
+		$state   = isset( $_POST['state'] ) ? sanitize_text_field( wp_unslash( $_POST['state'] ) ) : '';
+		$run_id  = 0;
+		$decided = AB_MCP_Transfer::decide( $report_id, $entry, $choice, $state, true, $run_id );
+		$this->transfer_done( $decided, $run_id );
 	}
 
 	/**

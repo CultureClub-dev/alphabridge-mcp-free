@@ -93,6 +93,9 @@ final class AB_MCP_Sync_Pickup {
 	/** At most this many entries the stage pairs takes in one step (P1 of «Paaren»); a test sets it smaller. */
 	public static $pairs_step = 200;
 
+	/** The value of the lock while this request decides under it (idle_for()); null otherwise. */
+	private static $idle = null;
+
 	/**
 	 * The pairs a person discarded on the page (W3 of «Paaren»,
 	 * AB_MCP_Transfer::discard()): the SHA-256 of each (apart_key()), at most
@@ -423,6 +426,60 @@ final class AB_MCP_Sync_Pickup {
 				}
 			}
 		);
+	}
+
+	/**
+	 * Run the decision of a person (P2b of «Paaren», E) while the pickup
+	 * stands still: under the lock of the pickup, so no fetching begins
+	 * during it (the run it opens holds every later one, fresh()), and only
+	 * where the pickup of this person is done with this very report; else
+	 * the sentence with the way (not_idle()), also where the lock is held. A run begins under it all the same (fetching()).
+	 *
+	 * @param string   $report_id The report the page showed.
+	 * @param callable $fn        The decision.
+	 * @return mixed|WP_Error What $fn returns.
+	 */
+	public static function idle_for( $report_id, callable $fn ) {
+		$lock = AB_MCP_Sync_Order::lock( self::OPTION_LOCK, self::LOCK_TTL );
+		if ( null === $lock ) {
+			return self::not_idle();
+		}
+		try {
+			$state = self::mine();
+			if ( null === $state || 'done' !== $state['stage'] || ! is_string( $state['report_id'] ?? null ) || ! hash_equals( (string) $state['report_id'], (string) $report_id ) ) {
+				return self::not_idle();
+			}
+			self::$idle = $lock;
+			return $fn();
+		} finally {
+			self::$idle = null;
+			AB_MCP_Sync_Order::unlock( self::OPTION_LOCK, $lock );
+		}
+	}
+
+	/**
+	 * The refusal of a decision while the pickup does not stand still with
+	 * the report the page showed (idle_for()); no case of the fetching
+	 * itself (its form keeps its own state).
+	 *
+	 * @return WP_Error
+	 */
+	private static function not_idle() {
+		return new WP_Error( 'ab_mcp_sync_decide_idle', __( 'This page was not taken over and nothing was written: the state of the staging site is being fetched right now, or another state was fetched since the page was loaded. Wait until the fetching is done, load the page AlphaBridge → Staging again, then use the button of the page.', 'alphabridge-mcp' ) );
+	}
+
+	/**
+	 * Whether a fetching holds its lock now: held (AB_MCP_Sync_Order::held(),
+	 * one that cannot be read counts as held) and not by the decision of this
+	 * very request (idle_for()), read past every cache. Reads only.
+	 *
+	 * @return bool
+	 */
+	public static function fetching() {
+		if ( ! AB_MCP_Sync_Order::held( self::OPTION_LOCK ) ) {
+			return false;
+		}
+		return null === self::$idle || self::$idle !== AB_MCP_Sync_Order::row( self::OPTION_LOCK );
 	}
 
 	/**

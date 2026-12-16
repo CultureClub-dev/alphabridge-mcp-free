@@ -447,8 +447,9 @@ final class AB_MCP_Sync_Run {
 		}
 		// A fetching that holds its lock replaces the report of its person at
 		// its end: no run begins beside it (H1, the order after R4 (2)). Only
-		// a refusal; it frees nothing.
-		if ( class_exists( 'AB_MCP_Sync_Order' ) && class_exists( 'AB_MCP_Sync_Pickup' ) && AB_MCP_Sync_Order::held( AB_MCP_Sync_Pickup::OPTION_LOCK ) ) {
+		// a refusal; it frees nothing. The decision of a person holds that lock
+		// itself and begins its run under it (AB_MCP_Sync_Pickup::idle_for()).
+		if ( class_exists( 'AB_MCP_Sync_Order' ) && class_exists( 'AB_MCP_Sync_Pickup' ) && AB_MCP_Sync_Pickup::fetching() ) {
 			return new WP_Error( 'ab_mcp_sync_pickup_lock', __( 'The state of the staging site is being fetched on this site right now, so nothing was begun and nothing was written. Wait until the fetching is done, then try again.', 'alphabridge-mcp' ) );
 		}
 		// This site has a run from here on: the filters of the takeover lock
