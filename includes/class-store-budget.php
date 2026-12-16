@@ -161,6 +161,7 @@ final class AB_MCP_Store_Budget {
 					array(
 						'open'  => $exports,
 						'limit' => $max_exports,
+						'quota' => 'exports',
 					)
 				);
 			}
@@ -177,6 +178,7 @@ final class AB_MCP_Store_Budget {
 				array(
 					'open'  => $open,
 					'limit' => $max_packages,
+					'quota' => 'packages',
 				)
 			);
 		}
@@ -193,6 +195,7 @@ final class AB_MCP_Store_Budget {
 					'declared' => $declared,
 					'open'     => $bytes,
 					'limit'    => $max_bytes,
+					'quota'    => 'bytes',
 				)
 			);
 		}

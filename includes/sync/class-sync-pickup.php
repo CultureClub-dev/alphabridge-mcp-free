@@ -1,0 +1,958 @@
+<?php
+/**
+ * The pickup on the production site (T5, part P2): a person in wp-admin
+ * fetches the state of the staging site of the pair without an AI
+ * connection, with one click and «Continue» while it goes on.
+ *
+ * The way (AB_MCP_Sync_Order is the side of the staging site). begin() and
+ * go_on() run only for a person (AB_MCP_Staging_Gate::as_person():
+ * manage_options, no token), the click checked before (POST, nonce: the
+ * handler), and never twice at once (a lock of the database). A step opens
+ * an order: 32 hex, once, ORDER_TTL seconds, kept as its SHA-256 with the
+ * SHA-256 of a secret of 32 bytes (OPTION_ORDER, a row of the options table
+ * read past every cache, because the question back of the staging site
+ * arrives in another request); the order goes to GET
+ * <staging>/staging-order?order=… with the secret in the header
+ * AB_MCP_Sync_Order::HEADER, through the fetcher handed in (that of
+ * production, AB_MCP_Sync_Fetcher, when none). serve() gives the order
+ * sheet of an open order once, before its time is up, at the route
+ * alphabridge/v1/staging-order-of; every other request there is answered
+ * as WordPress answers a route it does not know (rest_no_route). The
+ * answer of the staging site is the package that AB_MCP_Sync_Export::make()
+ * gave, or a code of AB_MCP_Sync_Order::CODES; this site never shows text
+ * of the staging site, only its own sentence for the code (said()).
+ *
+ * The package is taken over with AB_MCP_Sync_Import::call() (manifest,
+ * purpose, fetch) until it is complete; the next order continues the
+ * series with the cursor the package named. After the last package
+ * AB_MCP_Sync_Report::call() reckons the report of the person with the
+ * packages of the series, and goes on with its report_id until it is done.
+ * The same click then brings the contents of the pieces of the first page
+ * of the report (P3, AB_MCP_Transfer::piece_refs(): each piece that goes
+ * and what goes with it): orders of objects, then of media (MAX_MEDIA
+ * attachments each; what a package of media leaves out is in the next
+ * order), each taken over with the report_hash, so the form of a piece is
+ * there without a further click. A fetch address that does not answer (it
+ * expired) is not renewed on the staging site: the package is ordered anew,
+ * once in the same click.
+ * All under the switch of the person: what the person fetched is hers, not
+ * that of the same account over a tool. Each request works BUDGET seconds,
+ * then the page says that it goes on.
+ *
+ * Nothing beside an open run: a new report removes the earlier report of
+ * the person (AB_MCP_Sync_Report::replace_own()), which an open run of a
+ * piece still reads.
+ *
+ * @package AlphaBridge_MCP
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Class AB_MCP_Sync_Pickup
+ */
+final class AB_MCP_Sync_Pickup {
+
+	/** The route of the order sheet on the production site. */
+	const ROUTE = '/staging-order-of';
+
+	/** The state of the pickup (one at a time on this site). */
+	const OPTION = 'ab_mcp_sync_pickup';
+
+	/** The open order: SHA-256 of the order and of its secret, its time, its sheet, whether it was given. */
+	const OPTION_ORDER = 'ab_mcp_sync_pickup_order';
+
+	/** The lock: one pickup request at a time. */
+	const OPTION_LOCK = 'ab_mcp_sync_pickup_lock';
+
+	/** Seconds an order is open. */
+	const ORDER_TTL = 120;
+
+	/** Seconds of the lock; longer than one request may take. */
+	const LOCK_TTL = 300;
+
+	/** Seconds one request works before the page says that it goes on. */
+	const BUDGET = 20;
+
+	/** Seconds the staging site may take for an order (question back and make()). */
+	const TIMEOUT = 45;
+
+	/** Bytes of the answer to an order at most (the package without its chunks). */
+	const MAX_BYTES = 1048576;
+
+	/** The clock of the budget; a callable returning seconds, null for microtime(). Set by tests only. */
+	public static $clock = null;
+
+	/** The fetcher codes whose own sentence names the way (AB_MCP_Sync_Fetcher::get()). */
+	const FETCHER_SAID = array( 'ab_mcp_sync_not_https', 'ab_mcp_sync_not_partner', 'ab_mcp_sync_dot_segment' );
+
+	/** The codes of find() for no report of the person, or one outdated. */
+	const NO_REPORT = array( 'ab_mcp_sync_report_unknown', 'ab_mcp_sync_report_expired', 'ab_mcp_sync_report_stale', 'ab_mcp_sync_report_foreign' );
+
+	/** The codes of the plan of a piece whose contents are not here, or of an earlier fetch. */
+	const NO_CONTENTS = array( 'ab_mcp_sync_push_packages', 'ab_mcp_sync_objects_missing', 'ab_mcp_sync_objects_report' );
+
+	/* ------------------------------------------------------- order sheet */
+
+	/**
+	 * The route of the order sheet, on rest_pre_dispatch: the sheet of the
+	 * open order once (200, no-store); every other request goes on to
+	 * WordPress, which answers rest_no_route.
+	 *
+	 * @param mixed           $result  What another filter chose, or null.
+	 * @param WP_REST_Server  $server  Server (unused).
+	 * @param WP_REST_Request $request Request.
+	 * @return mixed
+	 */
+	public static function serve( $result, $server, $request ) {
+		unset( $server );
+		if ( ! empty( $result ) || ! $request instanceof WP_REST_Request || '/' . AB_MCP_REST_NAMESPACE . self::ROUTE !== $request->get_route() ) {
+			return $result;
+		}
+		$sheet = self::sheet( $request );
+		if ( null === $sheet ) {
+			return $result;
+		}
+		$response = new WP_REST_Response( $sheet, 200 );
+		$response->header( 'Cache-Control', 'no-store' );
+		return $response;
+	}
+
+	/**
+	 * The sheet of the open order this request names, given once; null for
+	 * every other request.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return array|null
+	 */
+	private static function sheet( WP_REST_Request $request ) {
+		if ( 'GET' !== $request->get_method() || '' !== (string) $request->get_body() ) {
+			return null;
+		}
+		$query = $request->get_query_params();
+		unset( $query['rest_route'] );
+		if ( array( 'order' ) !== array_keys( $query ) || ! is_string( $query['order'] ) || 1 !== preg_match( '/^[0-9a-f]{32}\z/', $query['order'] ) ) {
+			return null;
+		}
+		$old  = AB_MCP_Sync_Order::row( self::OPTION_ORDER );
+		$open = is_string( $old ) ? json_decode( $old, true ) : null;
+		if ( ! is_array( $open ) || ! isset( $open['hash'], $open['expires'], $open['pair'] ) || ! is_string( $open['hash'] ) || ! hash_equals( $open['hash'], hash( 'sha256', $query['order'] ) ) ) {
+			return null;
+		}
+		if ( false !== ( $open['given'] ?? null ) || (int) $open['expires'] <= time() ) {
+			return null;
+		}
+		$active  = AB_MCP_Sync_Anchor::active();
+		$partner = AB_MCP_Sync_Anchor::partner();
+		if ( null === $active || is_wp_error( $partner ) || ! hash_equals( (string) $open['pair'], (string) AB_MCP_Sync_Anchor::pair_print() ) ) {
+			return null;
+		}
+		// Once: only the request that turns this very row to given.
+		$open['given'] = true;
+		if ( ! AB_MCP_Sync_Order::swap( self::OPTION_ORDER, $old, (string) wp_json_encode( $open ) ) ) {
+			return null;
+		}
+		return array(
+			'format'      => AB_MCP_Sync_Order::FORMAT,
+			'order'       => $query['order'],
+			'purpose'     => (string) $open['purpose'],
+			'cursor'      => $open['cursor'],
+			'report_hash' => $open['report_hash'],
+			'refs'        => $open['refs'],
+			'live'        => AB_MCP_Sync_Key::site_form( home_url() ),
+			'staging'     => AB_MCP_Sync_Key::site_form( $partner ),
+			'key_id'      => (string) $active['key_id'],
+			'expires'     => (int) $open['expires'],
+			'secret'      => (string) $open['secret'],
+		);
+	}
+
+	/* ---------------------------------------------------- begin, go on */
+
+	/**
+	 * Begin a pickup: the click of a person (POST and nonce checked by the
+	 * handler, $confirmed true then). A pickup begun before is replaced.
+	 *
+	 * @param bool        $confirmed True only after the nonce was checked.
+	 * @param object|null $fetcher   An object with get( $url, $args ), as AB_MCP_Sync_Fetcher; that one when null.
+	 * @return string|WP_Error What the page says.
+	 */
+	public static function begin( $confirmed, $fetcher = null ) {
+		if ( true !== $confirmed ) {
+			return new WP_Error( 'ab_mcp_staging_person', __( 'Nothing was changed: the forms of the takeover work only from their buttons on the page AlphaBridge → Staging. Open that page and click it there.', 'alphabridge-mcp' ) );
+		}
+		return self::locked(
+			static function () use ( $fetcher ) {
+				$state = self::fresh();
+				return is_wp_error( $state ) ? $state : self::run( $state, $fetcher );
+			}
+		);
+	}
+
+	/**
+	 * Go on with the pickup of this person, where it stood.
+	 *
+	 * @param object|null $fetcher See begin().
+	 * @return string|WP_Error What the page says.
+	 */
+	public static function go_on( $fetcher = null ) {
+		return self::locked(
+			static function () use ( $fetcher ) {
+				$state = self::mine();
+				if ( null === $state || 'done' === $state['stage'] ) {
+					return self::said( 'nothing' );
+				}
+				// An open takeover keeps the report it works with (as fresh()).
+				return self::run_open() ? self::said( 'run' ) : self::run( $state, $fetcher );
+			}
+		);
+	}
+
+	/**
+	 * Forget the pickup and its open order (the packages and the report
+	 * the person has stay hers).
+	 */
+	public static function cancel() {
+		delete_option( self::OPTION );
+		delete_option( self::OPTION_ORDER );
+	}
+
+	/**
+	 * The pickup of this person as the page shows it: its stage (inventory,
+	 * report, objects, media, done), the packages taken over, the code of
+	 * the last refusal ('' for none), the codes of files a package of media
+	 * left out (media_too_large, media_unread); null where there is none
+	 * for this person and pair.
+	 *
+	 * @return array{stage:string,packages:int,code:string,notes:string[]}|null
+	 */
+	public static function state() {
+		$state = self::mine();
+		return null === $state ? null : array(
+			'stage'    => $state['stage'],
+			'packages' => self::count_of( $state ),
+			'code'     => $state['code'],
+			'notes'    => array_values( (array) ( $state['notes'] ?? array() ) ),
+		);
+	}
+
+	/**
+	 * The packages of the staging site taken over so far: those of the
+	 * inventory and those of the contents.
+	 *
+	 * @param array $state State.
+	 * @return int
+	 */
+	private static function count_of( array $state ) {
+		return count( $state['packages'] ) + count( (array) ( $state['contents'] ?? array() ) );
+	}
+
+	/**
+	 * Run a function of the pickup for a person, under the lock.
+	 *
+	 * @param callable $run The function.
+	 * @return string|WP_Error
+	 */
+	private static function locked( callable $run ) {
+		return AB_MCP_Staging_Gate::as_person(
+			static function () use ( $run ) {
+				$lock = AB_MCP_Sync_Order::lock( self::OPTION_LOCK, self::LOCK_TTL );
+				if ( null === $lock ) {
+					return self::said( 'running' );
+				}
+				try {
+					return $run();
+				} finally {
+					AB_MCP_Sync_Order::unlock( self::OPTION_LOCK, $lock );
+				}
+			}
+		);
+	}
+
+	/**
+	 * A new state for this person and the pair as it is, or why none.
+	 *
+	 * @return array|WP_Error
+	 */
+	private static function fresh() {
+		$partner = AB_MCP_Sync_Anchor::partner();
+		if ( is_wp_error( $partner ) ) {
+			return $partner;
+		}
+		$print = AB_MCP_Sync_Anchor::pair_print();
+		if ( null === $print ) {
+			return self::said( 'anchor' );
+		}
+		if ( self::run_open() ) {
+			return self::said( 'run' );
+		}
+		delete_option( self::OPTION_ORDER );
+		return array(
+			'user'      => get_current_user_id(),
+			'pair'      => $print,
+			'stage'     => 'inventory',
+			'cursor'    => null,
+			'current'   => null,
+			'packages'  => array(),
+			'report_id' => null,
+			'code'      => '',
+			'hash'      => null,
+			'objects'   => array(),
+			'media'     => array(),
+			'contents'  => array(),
+			'renewed'   => false,
+			'notes'     => array(),
+			'missed'    => 0,
+		);
+	}
+
+	/**
+	 * Whether a takeover is open on this site (its report is not replaced).
+	 *
+	 * @return bool
+	 */
+	private static function run_open() {
+		self::load();
+		return AB_MCP_Sync_Schema::available() && is_array( AB_MCP_Sync_Run::open_run() );
+	}
+
+	/**
+	 * The state of this person for the pair as it is; null for none.
+	 *
+	 * @return array|null
+	 */
+	private static function mine() {
+		$state = get_option( self::OPTION, null );
+		if ( ! is_array( $state ) || ! isset( $state['user'], $state['pair'], $state['stage'], $state['packages'], $state['code'] ) ) {
+			return null;
+		}
+		$print = AB_MCP_Sync_Anchor::pair_print();
+		return (int) $state['user'] === get_current_user_id() && null !== $print && hash_equals( (string) $state['pair'], $print ) ? $state : null;
+	}
+
+	/**
+	 * Keep the state (no autoload).
+	 *
+	 * @param array $state State.
+	 */
+	private static function keep( array $state ) {
+		update_option( self::OPTION, $state, false );
+	}
+
+	/**
+	 * The classes of the import and the report.
+	 */
+	private static function load() {
+		require_once __DIR__ . '/class-sync-export.php';
+		require_once dirname( __DIR__ ) . '/class-transfer.php';
+		AB_MCP_Transfer::load();
+	}
+
+	/**
+	 * Steps of the pickup for BUDGET seconds.
+	 *
+	 * @param array       $state   State.
+	 * @param object|null $fetcher See begin().
+	 * @return string|WP_Error
+	 */
+	private static function run( array $state, $fetcher ) {
+		self::load();
+		$fetcher = null === $fetcher ? new AB_MCP_Sync_Fetcher() : $fetcher;
+		$until   = self::now() + self::BUDGET;
+		do {
+			$stage = $state['stage'];
+			if ( 'report' === $stage ) {
+				$step = self::report_step( $state );
+			} elseif ( 'objects' === $stage || 'media' === $stage ) {
+				$step = self::contents_step( $state, $fetcher );
+			} else {
+				$step = self::inventory_step( $state, $fetcher );
+			}
+			$step          = is_wp_error( $step ) ? self::plain( $step, $stage ) : $step;
+			$state['code'] = is_wp_error( $step ) ? (string) $step->get_error_code() : '';
+			self::keep( $state );
+			if ( is_wp_error( $step ) ) {
+				return $step;
+			}
+		} while ( 'done' !== $state['stage'] && self::now() < $until );
+		if ( 'done' === $state['stage'] ) {
+			$done   = __( 'The state of the staging site is here: its report is ready for the takeover on the page AlphaBridge → Staging.', 'alphabridge-mcp' );
+			$missed = (int) ( $state['missed'] ?? 0 );
+			/* translators: %d: the files of the staging site that did not come along. */
+			return 0 === $missed ? $done : $done . ' ' . sprintf( _n( '%d file of the staging site did not come along: it is too large for fetching, cannot be read there, or the administrator fetching works with may not read it. Take it over through the AI connection, or fix it on the staging site and use Fetch the state from staging again.', '%d files of the staging site did not come along: they are too large for fetching, cannot be read there, or the administrator fetching works with may not read them. Take them over through the AI connection, or fix them on the staging site and use Fetch the state from staging again.', $missed, 'alphabridge-mcp' ), $missed );
+		}
+		return self::goes_on( self::count_of( $state ) );
+	}
+
+	/**
+	 * A refusal of a step in the words of this page (no names of tools): its
+	 * own, one of the fetcher and one of the pair as they are; one of the
+	 * storage of this site, of the report or of the import as a plain
+	 * sentence with its way.
+	 *
+	 * @param WP_Error $error The refusal.
+	 * @param string   $stage The stage the step was in.
+	 * @return WP_Error
+	 */
+	private static function plain( WP_Error $error, $stage ) {
+		$code = (string) $error->get_error_code();
+		if ( 0 === strpos( $code, 'ab_mcp_sync_pickup_' ) || 0 === strpos( $code, 'ab_mcp_sync_anchor_' ) || in_array( $code, self::FETCHER_SAID, true ) ) {
+			return $error;
+		}
+		if ( 0 === strpos( $code, 'ab_mcp_store_' ) ) {
+			return self::said( 'store_here' );
+		}
+		return self::said( 'report' === $stage ? 'report' : 'import' );
+	}
+
+	/**
+	 * The sentence while fetching goes on.
+	 *
+	 * @param int $packages The packages taken over so far.
+	 * @return string
+	 */
+	public static function goes_on( $packages ) {
+		/* translators: %d: the packages of the staging site taken over so far. */
+		return sprintf( _n( 'Fetching goes on: %d package of the staging site is here so far. Use Continue fetching to go on.', 'Fetching goes on: %d packages of the staging site are here so far. Use Continue fetching to go on.', $packages, 'alphabridge-mcp' ), $packages );
+	}
+
+	/**
+	 * Seconds, from the clock of the budget.
+	 *
+	 * @return float
+	 */
+	private static function now() {
+		return null === self::$clock ? microtime( true ) : (float) call_user_func( self::$clock );
+	}
+
+	/**
+	 * One step of the inventory: order the next package of the series, or
+	 * take the package of the last order further.
+	 *
+	 * @param array  $state   State (changed).
+	 * @param object $fetcher Fetcher.
+	 * @return null|WP_Error
+	 */
+	private static function inventory_step( array &$state, $fetcher ) {
+		if ( null === $state['current'] ) {
+			$package = self::order( 'inventory', $state['cursor'], $fetcher );
+			if ( is_wp_error( $package ) ) {
+				return $package;
+			}
+			$state['current'] = array(
+				'package_id' => $package['package_id'],
+				'fetch'      => $package['fetch'],
+				'cursor'     => $package['cursor'],
+			);
+			$args             = array(
+				'package_id' => $package['package_id'],
+				'manifest'   => $package['manifest'],
+				'purpose'    => 'inventory',
+				'fetch'      => $package['fetch'],
+			);
+		} else {
+			$args = array(
+				'package_id' => $state['current']['package_id'],
+				'fetch'      => $state['current']['fetch'],
+			);
+		}
+		$taken = self::imported( $state, $args, $fetcher );
+		if ( true !== $taken ) {
+			return $taken;
+		}
+		$state['packages'][] = (string) $state['current']['package_id'];
+		$state['cursor']     = $state['current']['cursor'];
+		$state['current']    = null;
+		if ( null === $state['cursor'] ) {
+			$state['stage'] = 'report';
+		} elseif ( count( $state['packages'] ) >= AB_MCP_Sync_Proposal::MAX_PACKAGES ) {
+			return self::said( 'failed' );
+		}
+		return null;
+	}
+
+	/**
+	 * One step of the report of the person: begun with the packages of the
+	 * series, gone on with its report_id.
+	 *
+	 * @param array $state State (changed).
+	 * @return null|WP_Error
+	 */
+	private static function report_step( array &$state ) {
+		$answer = null === $state['report_id']
+			? AB_MCP_Sync_Report::call( array( 'packages' => $state['packages'] ) )
+			: AB_MCP_Sync_Report::call( array( 'report_id' => $state['report_id'] ) );
+		if ( is_wp_error( $answer ) ) {
+			$state['report_id'] = null;
+			return $answer;
+		}
+		$state['report_id'] = (string) $answer['report_id'];
+		if ( empty( $answer['done'] ) ) {
+			return null;
+		}
+		// The same click goes on with the contents of the first page of pieces.
+		$refs = AB_MCP_Transfer::piece_refs( $state['report_id'] );
+		if ( is_wp_error( $refs ) ) {
+			return $refs;
+		}
+		$state['hash']    = (string) $answer['report_hash'];
+		$state['objects'] = $refs['objects'];
+		$state['media']   = $refs['media'];
+		$state['stage']   = array() === $refs['objects'] ? 'done' : 'objects';
+		return null;
+	}
+
+	/**
+	 * One step of the contents: order the next package of objects (or of
+	 * media) for the refs not yet taken over, or take the package of the
+	 * last order further. What a package of media leaves out (left) goes
+	 * into the next order; files too large or unread are noted. An order of
+	 * media of which no file comes along (media_none) is noted the same way
+	 * and passed: the next order is for the attachments after it.
+	 *
+	 * @param array  $state   State (changed).
+	 * @param object $fetcher Fetcher.
+	 * @return null|WP_Error
+	 */
+	private static function contents_step( array &$state, $fetcher ) {
+		$purpose = $state['stage'];
+		if ( null === $state['current'] ) {
+			$refs    = array_slice( $state[ $purpose ], 0, 'media' === $purpose ? AB_MCP_Sync_Order::MAX_MEDIA : AB_MCP_Sync_Order::MAX_REFS );
+			$package = self::order( $purpose, null, $fetcher, $state['hash'], $refs );
+			$none    = 'media' === $purpose && is_wp_error( $package ) ? $package->get_error_data() : null;
+			if ( is_array( $none ) && isset( $none['media_none'] ) && is_array( $none['media_none'] ) ) {
+				// No file of these attachments came along: noted and counted
+				// as the files a package leaves out, then on to the next ones;
+				// no click orders the same again.
+				self::noted( $state, $none['media_none'] );
+				$state['missed'] = (int) ( $state['missed'] ?? 0 ) + count( $refs );
+				$state['media']  = array_slice( $state['media'], count( $refs ) );
+				if ( array() === $state['media'] ) {
+					$state['stage'] = 'done';
+				}
+				return null;
+			}
+			if ( is_wp_error( $package ) ) {
+				return $package;
+			}
+			$media = 'media' === $purpose && isset( $package['media'] ) && is_array( $package['media'] ) ? $package['media'] : array();
+			$left  = isset( $media['left'] ) && is_array( $media['left'] ) ? array_map( 'strval', $media['left'] ) : array();
+			self::noted( $state, $media );
+			$state['current'] = array(
+				'package_id' => $package['package_id'],
+				'fetch'      => $package['fetch'],
+				// The files of it that do not come along: too large, unread, withheld.
+				'missed'     => 'media' === $purpose ? count( (array) ( $media['too_large'] ?? array() ) ) + count( (array) ( $media['unread'] ?? array() ) ) + (int) ( $package['withheld']['count'] ?? 0 ) : 0,
+				'rest'       => array_merge(
+					array_values( array_filter( $refs, static fn( array $one ): bool => in_array( $one['ref'], $left, true ) ) ),
+					array_slice( $state[ $purpose ], count( $refs ) )
+				),
+			);
+			$args             = array(
+				'package_id'  => $package['package_id'],
+				'manifest'    => $package['manifest'],
+				'purpose'     => $purpose,
+				'report_hash' => $state['hash'],
+				'fetch'       => $package['fetch'],
+			);
+		} else {
+			$args = array(
+				'package_id' => $state['current']['package_id'],
+				'fetch'      => $state['current']['fetch'],
+			);
+		}
+		$taken = self::imported( $state, $args, $fetcher );
+		if ( true !== $taken ) {
+			return $taken;
+		}
+		$state['contents'][] = (string) $state['current']['package_id'];
+		$state['missed']     = (int) ( $state['missed'] ?? 0 ) + (int) ( $state['current']['missed'] ?? 0 );
+		$state[ $purpose ]   = $state['current']['rest'];
+		$state['current']    = null;
+		if ( array() === $state[ $purpose ] ) {
+			$state['stage'] = 'objects' === $purpose && array() !== $state['media'] ? 'media' : 'done';
+		} elseif ( count( $state['contents'] ) >= AB_MCP_Sync_Proposal::MAX_PACKAGES ) {
+			return self::said( 'failed' );
+		}
+		return null;
+	}
+
+	/**
+	 * Note the reasons of files of an order of media that do not come along
+	 * (too large, unread), each once.
+	 *
+	 * @param array $state State (changed).
+	 * @param array $media The lists of the order: too_large, unread.
+	 * @return void
+	 */
+	private static function noted( array &$state, array $media ) {
+		foreach ( array( 'too_large', 'unread' ) as $list ) {
+			if ( ! empty( $media[ $list ] ) && ! in_array( 'media_' . $list, $state['notes'], true ) ) {
+				$state['notes'][] = 'media_' . $list;
+			}
+		}
+	}
+
+	/**
+	 * Take the package of the last order further: true once it is complete,
+	 * null while it goes on. A part that did not arrive (a fetch address
+	 * that expired) orders the package anew, once in the same click; after
+	 * that, and on every other refusal, the next click orders it.
+	 *
+	 * @param array  $state   State (changed).
+	 * @param array  $args    The arguments of AB_MCP_Sync_Import::call().
+	 * @param object $fetcher Fetcher.
+	 * @return true|null|WP_Error
+	 */
+	private static function imported( array &$state, array $args, $fetcher ) {
+		$taken = AB_MCP_Sync_Import::call( $args, $fetcher );
+		$cut   = ! is_wp_error( $taken ) && empty( $taken['complete'] ) && ! empty( $taken['failed'] );
+		if ( is_wp_error( $taken ) || $cut ) {
+			$state['current'] = null;
+			if ( $cut && empty( $state['renewed'] ) ) {
+				$state['renewed'] = true;
+				return null;
+			}
+			$state['renewed'] = false;
+			return is_wp_error( $taken ) ? $taken : self::said( 'chunks' );
+		}
+		if ( empty( $taken['complete'] ) ) {
+			return null;
+		}
+		$state['renewed'] = false;
+		return true;
+	}
+
+	/* ------------------------------------------------------------ order */
+
+	/**
+	 * Order a package of the staging site: the package the staging site
+	 * made, or why there is none (said()).
+	 *
+	 * @param string      $purpose     inventory, objects, media.
+	 * @param array|null  $cursor      The cursor of the series, null for its first package (and for objects, media).
+	 * @param object      $fetcher     Fetcher.
+	 * @param string|null $report_hash The report the objects or media are for.
+	 * @param array[]     $refs        Their refs: kind, ref.
+	 * @return array|WP_Error
+	 */
+	private static function order( $purpose, $cursor, $fetcher, $report_hash = null, array $refs = array() ) {
+		$partner = AB_MCP_Sync_Anchor::partner();
+		if ( is_wp_error( $partner ) ) {
+			return $partner;
+		}
+		try {
+			$order  = bin2hex( random_bytes( 16 ) );
+			$secret = bin2hex( random_bytes( 32 ) );
+		} catch ( Throwable $e ) {
+			return self::said( 'failed' );
+		}
+		$open = array(
+			'hash'        => hash( 'sha256', $order ),
+			'secret'      => hash( 'sha256', $secret ),
+			'expires'     => time() + self::ORDER_TTL,
+			'purpose'     => $purpose,
+			'cursor'      => $cursor,
+			'report_hash' => $report_hash,
+			'refs'        => $refs,
+			'pair'        => (string) AB_MCP_Sync_Anchor::pair_print(),
+			'given'       => false,
+		);
+		if ( ! AB_MCP_Sync_Order::put_row( self::OPTION_ORDER, (string) wp_json_encode( $open ) ) ) {
+			return self::said( 'failed' );
+		}
+		$answer = null;
+		try {
+			$answer = $fetcher->get(
+				AB_MCP_Sync_Key::site_form( $partner ) . '/?rest_route=/' . AB_MCP_REST_NAMESPACE . AB_MCP_Sync_Order::ROUTE . '&order=' . $order,
+				array(
+					'timeout'             => self::TIMEOUT,
+					'limit_response_size' => self::MAX_BYTES,
+					'redirection'         => 0,
+					'headers'             => array(
+						'Accept'                  => 'application/json',
+						AB_MCP_Sync_Order::HEADER => $secret,
+					),
+				)
+			);
+		} finally {
+			$given = self::closed( $open['hash'] );
+		}
+		return self::answered( $answer, $purpose, $given );
+	}
+
+	/**
+	 * Close the open order (each order once): whether its sheet was given.
+	 *
+	 * @param string $hash The SHA-256 of the order.
+	 * @return bool
+	 */
+	private static function closed( $hash ) {
+		for ( $try = 0; $try < 2; $try++ ) {
+			$old = AB_MCP_Sync_Order::row( self::OPTION_ORDER );
+			if ( null === $old ) {
+				return false;
+			}
+			$open  = json_decode( $old, true );
+			$given = is_array( $open ) && isset( $open['hash'] ) && hash_equals( $hash, (string) $open['hash'] ) && true === ( $open['given'] ?? null );
+			if ( AB_MCP_Sync_Order::swap( self::OPTION_ORDER, $old, null ) ) {
+				return $given;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * The package in the answer of the staging site, or the sentence for
+	 * what came instead.
+	 *
+	 * @param mixed  $answer  The answer of the fetcher.
+	 * @param string $purpose The purpose ordered.
+	 * @param bool   $given   Whether this site gave the order sheet.
+	 * @return array|WP_Error
+	 */
+	private static function answered( $answer, $purpose, $given ) {
+		if ( is_wp_error( $answer ) ) {
+			if ( in_array( $answer->get_error_code(), self::FETCHER_SAID, true ) ) {
+				return $answer;
+			}
+			return self::said( $given ? 'not_taken' : 'no_connection' );
+		}
+		$status = (int) wp_remote_retrieve_response_code( $answer );
+		if ( $status >= 300 && $status < 400 ) {
+			return self::said( 'no_connection' );
+		}
+		$data = json_decode( (string) wp_remote_retrieve_body( $answer ), true );
+		if ( 409 === $status && is_array( $data ) && isset( $data['refused'] ) && in_array( $data['refused'], AB_MCP_Sync_Order::CODES, true ) ) {
+			return self::refused( $data );
+		}
+		if ( 200 === $status && self::shaped( $data, $purpose ) ) {
+			return $data;
+		}
+		return self::said( $given ? 'not_taken' : 'not_confirmed' );
+	}
+
+	/**
+	 * Whether an answer of 200 is a package of this purpose with what the
+	 * import needs (the import checks the manifest itself).
+	 *
+	 * @param mixed  $data    The answer.
+	 * @param string $purpose The purpose ordered.
+	 * @return bool
+	 */
+	private static function shaped( $data, $purpose ) {
+		return is_array( $data )
+			&& isset( $data['package_id'], $data['manifest'], $data['fetch'] )
+			&& is_string( $data['package_id'] ) && 1 === preg_match( AB_MCP_Sync_Key::ID, $data['package_id'] )
+			&& $purpose === ( $data['purpose'] ?? null )
+			&& is_array( $data['manifest'] ) && is_array( $data['fetch'] ) && array_is_list( $data['fetch'] )
+			&& array_key_exists( 'cursor', $data ) && ( null === $data['cursor'] || is_array( $data['cursor'] ) );
+	}
+
+	/**
+	 * The sentence for a code of the staging site; for media_none with its
+	 * lists too_large and unread as data (media_none).
+	 *
+	 * @param array $data The answer: refused, and the lists of media_none.
+	 * @return WP_Error
+	 */
+	private static function refused( array $data ) {
+		$code = (string) $data['refused'];
+		if ( 'media_none' === $code ) {
+			if ( ! empty( $data['too_large'] ) ) {
+				$said = self::said( 'media_too_large' );
+			} elseif ( ! empty( $data['unread'] ) ) {
+				$said = self::said( 'media_unread' );
+			} else {
+				$said = self::said( empty( $data['withheld'] ) ? 'store' : 'media_withheld' );
+			}
+			// The lists, for the stage of media: it notes them and goes on.
+			return new WP_Error(
+				$said->get_error_code(),
+				$said->get_error_message(),
+				array(
+					'media_none' => array(
+						'too_large' => (array) ( $data['too_large'] ?? array() ),
+						'unread'    => (array) ( $data['unread'] ?? array() ),
+					),
+				)
+			);
+		}
+		if ( 'quota' === $code && 'site' === ( $data['limit'] ?? null ) ) {
+			return self::said( 'quota_site' );
+		}
+		return self::said( $code );
+	}
+
+	/* --------------------------------------------------------- entrance */
+
+	/**
+	 * The entrance of the person (AB_MCP_Transfer::entrance()) with the
+	 * state of the pickup and, for each case, the way of the person beside
+	 * the words of the tools (way; the fields of T1 stay as they are):
+	 * pickup, its stage, packages and code, with way the sentence of its
+	 * refusal or that it goes on (null when done) and notes the sentences
+	 * of files a package of media left out (null without a pickup); said,
+	 * no report of the person or one outdated: fetch; packages, none, of an
+	 * earlier fetch or incomplete: fetch again; each piece refused for want
+	 * of its contents (fetch again), or because its content on the staging
+	 * site changed since it was fetched (ab_mcp_sync_objects_changed, found
+	 * here: fetch again). Way null where the words of the tools stand alone.
+	 *
+	 * @param array $out The entrance.
+	 * @return array
+	 */
+	public static function with_ways( array $out ) {
+		$state         = self::state();
+		$out['pickup'] = null === $state ? null : array(
+			'stage'    => $state['stage'],
+			'packages' => $state['packages'],
+			'code'     => $state['code'],
+			'way'      => '' !== $state['code'] ? self::way_of( $state['code'] ) : ( 'done' === $state['stage'] ? null : self::goes_on( $state['packages'] ) ),
+			'notes'    => array_map( static fn( $code ) => self::said( $code )->get_error_message(), $state['notes'] ),
+		);
+		if ( is_array( $out['said'] ) ) {
+			$out['said']['way'] = in_array( $out['said']['code'], self::NO_REPORT, true ) ? __( 'No current state of the staging site is on this site: use Fetch the state from staging on the page AlphaBridge → Staging.', 'alphabridge-mcp' ) : null;
+		}
+		if ( is_array( $out['packages'] ) ) {
+			$out['packages']['way'] = self::contents_way( 'ab_mcp_sync_push_packages' );
+		}
+		foreach ( $out['pieces'] as $i => $piece ) {
+			if ( is_array( $piece['refused'] ) ) {
+				$out['pieces'][ $i ]['refused']['way'] = self::contents_way( $piece['refused']['code'] );
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * The way of the person for a refusal of the plan of a piece about its
+	 * contents; null for any other.
+	 *
+	 * @param string $code The code.
+	 * @return string|null
+	 */
+	private static function contents_way( $code ) {
+		if ( 'ab_mcp_sync_objects_changed' === $code ) {
+			return __( 'Content on the staging site changed since it was fetched: use Fetch the state from staging on the page AlphaBridge → Staging to fetch it again.', 'alphabridge-mcp' );
+		}
+		return in_array( $code, self::NO_CONTENTS, true ) ? __( 'The contents of the pieces are not on this site yet, or they are from an earlier fetch: use Fetch the state from staging on the page AlphaBridge → Staging.', 'alphabridge-mcp' ) : null;
+	}
+
+	/**
+	 * The sentence of the code a step of the pickup ended with: its own,
+	 * the one for no connection for a fetcher code, else failed.
+	 *
+	 * @param string $code The code.
+	 * @return string
+	 */
+	private static function way_of( $code ) {
+		$prefix = 'ab_mcp_sync_pickup_';
+		if ( 0 === strpos( $code, $prefix ) ) {
+			return self::said( substr( $code, strlen( $prefix ) ) )->get_error_message();
+		}
+		return self::said( in_array( $code, self::FETCHER_SAID, true ) ? 'no_connection' : 'failed' )->get_error_message();
+	}
+
+	/* ------------------------------------------------------------ words */
+
+	/**
+	 * The refusal of a case of the pickup, in this site's words, each with
+	 * its way (plan-t5 §3 and the decisions after it).
+	 *
+	 * @param string $code The case.
+	 * @return WP_Error
+	 */
+	public static function said( $code ) {
+		switch ( $code ) {
+			case 'no_connection':
+				$text = __( 'The staging site did not answer in time, or it sent this site elsewhere: check its address and https on the page AlphaBridge → Staging, then try again.', 'alphabridge-mcp' );
+				break;
+			case 'not_confirmed':
+				$text = __( 'The staging site did not confirm the order: it is busy, cannot reach this site, runs an older version of AlphaBridge, or lost its role, its pair or its key. Wait a minute, then use Continue fetching; if it stays so, check the pair on the page AlphaBridge → Staging of the staging site, update AlphaBridge there, check its address and https (the staging site must reach this site), or fetch the state over the AI connection.', 'alphabridge-mcp' );
+				break;
+			case 'not_taken':
+				$text = __( 'The staging site did not take the confirmed order (the secret did not arrive, the address does not match, or the clocks of both sites differ): try again; if it stays so, check the time of both sites and that the server of the staging site passes on its own request headers.', 'alphabridge-mcp' );
+				break;
+			case 'no_permit':
+				/* translators: %s: the page AlphaBridge → Staging of the staging site. */
+				$text = sprintf( __( 'Fetching is switched off on the staging site: switch it on again on its page AlphaBridge → Staging (%s), then try again.', 'alphabridge-mcp' ), self::staging_page() );
+				break;
+			case 'permit_account':
+				/* translators: %s: the page AlphaBridge → Staging of the staging site. */
+				$text = sprintf( __( 'The administrator that fetching works with on the staging site is gone there or no administrator any more: on the staging site under AlphaBridge → Staging (%s), switch fetching off and on again, then try again.', 'alphabridge-mcp' ), self::staging_page() );
+				break;
+			case 'mode':
+				$text = __( 'The staging site is not set to full access: switch it to full access in AlphaBridge on the staging site, then try again.', 'alphabridge-mcp' );
+				break;
+			case 'key':
+				$text = __( 'The key of the staging site is not the one this site confirmed: confirm its current key on the page AlphaBridge → Staging of this site, then try again.', 'alphabridge-mcp' );
+				break;
+			case 'busy':
+				$text = __( 'The staging site is already making a package for this site: wait a minute, then try again.', 'alphabridge-mcp' );
+				break;
+			case 'quota':
+				$text = __( 'On the staging site three exports of the administrator fetching works with are open already (also from the AI connection): try again tomorrow, or on the staging site under AlphaBridge → Staging switch fetching off and on again as another administrator.', 'alphabridge-mcp' );
+				break;
+			case 'quota_site':
+				$text = __( 'The staging site keeps as many packages as it may (normally 5, or 512 MiB in all): wait until older packages are removed there, normally a day after they were made, then try again.', 'alphabridge-mcp' );
+				break;
+			case 'store':
+				$text = __( 'The storage on the staging site is full or cannot be written: check it there, then try again.', 'alphabridge-mcp' );
+				break;
+			case 'unknown':
+				$text = __( 'The staging site no longer knows this fetch: begin again with Fetch the state from staging on the page AlphaBridge → Staging.', 'alphabridge-mcp' );
+				break;
+			case 'media_too_large':
+				$text = __( 'A file is too large for fetching: take it over through the AI connection, or make the file smaller on the staging site and try again.', 'alphabridge-mcp' );
+				break;
+			case 'media_unread':
+				$text = __( 'A file on the staging site cannot be read: check it there, then try again.', 'alphabridge-mcp' );
+				break;
+			case 'media_withheld':
+				$text = __( 'The administrator fetching works with on the staging site may not read these files: on the staging site under AlphaBridge → Staging, switch fetching off and on again as an administrator who may read them, then use Continue fetching; or take the files over through the AI connection.', 'alphabridge-mcp' );
+				break;
+			case 'import':
+				$text = __( 'This site could not take over a package of the staging site: use Continue fetching to try once more; if it stays so, begin again with Fetch the state from staging on the page AlphaBridge → Staging.', 'alphabridge-mcp' );
+				break;
+			case 'report':
+				$text = __( 'This site could not reckon the state of the staging site from its packages: use Continue fetching to try once more; if it stays so, begin again with Fetch the state from staging on the page AlphaBridge → Staging.', 'alphabridge-mcp' );
+				break;
+			case 'store_here':
+				$text = __( 'The storage of this site is full or cannot be written: wait until older packages are removed (normally a day after they arrived), or ask the host to check the free space; then use Continue fetching.', 'alphabridge-mcp' );
+				break;
+			case 'chunks':
+				$text = __( 'Part of the package did not arrive from the staging site: try again; if it stays so, check its address and https on the page AlphaBridge → Staging.', 'alphabridge-mcp' );
+				break;
+			case 'anchor':
+				$text = __( 'This site has not confirmed the key of its staging site: confirm it on the page AlphaBridge → Staging first, then try again.', 'alphabridge-mcp' );
+				break;
+			case 'run':
+				$text = __( 'A takeover is still open on this site: finish or abort it on the page AlphaBridge → Staging, then try again.', 'alphabridge-mcp' );
+				break;
+			case 'running':
+				$text = __( 'A fetch is already running on this site: wait a minute, then use Continue fetching.', 'alphabridge-mcp' );
+				break;
+			case 'nothing':
+				$text = __( 'There is nothing to continue: use Fetch the state from staging on the page AlphaBridge → Staging.', 'alphabridge-mcp' );
+				break;
+			default:
+				$code = 'failed';
+				$text = __( 'The staging site could not make the package: try again; if it stays so, check the page AlphaBridge → Staging on both sites.', 'alphabridge-mcp' );
+		}
+		return new WP_Error( 'ab_mcp_sync_pickup_' . $code, $text );
+	}
+
+	/**
+	 * The page AlphaBridge → Staging of the staging site, built from its
+	 * stored address.
+	 *
+	 * @return string
+	 */
+	private static function staging_page() {
+		$partner = AB_MCP_Sync_Anchor::partner();
+		$base    = is_wp_error( $partner ) ? '' : AB_MCP_Sync_Key::site_form( $partner );
+		$here    = AB_MCP_Guidance::settings_url( '', 'staging' );
+		return $base . '/wp-admin/' . ltrim( substr( $here, strlen( admin_url() ) ), '/' );
+	}
+}

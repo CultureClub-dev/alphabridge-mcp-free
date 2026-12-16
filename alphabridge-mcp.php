@@ -152,6 +152,17 @@ require_once AB_MCP_DIR . 'includes/class-staging.php';
 require_once AB_MCP_DIR . 'includes/sync/class-sync-key.php';
 require_once AB_MCP_DIR . 'includes/sync/class-sync-anchor.php';
 require_once AB_MCP_DIR . 'includes/sync/class-sync-grant.php';
+// The orders of the production site (T5, the pickup): a confirmed staging
+// site makes a package for an order its production site confirms, under the
+// account that confirmed the pair; every other request is answered as for
+// a route WordPress does not know (AB_MCP_Sync_Order::serve()).
+require_once AB_MCP_DIR . 'includes/sync/class-sync-order.php';
+add_filter( 'rest_pre_dispatch', array( 'AB_MCP_Sync_Order', 'serve' ), 10, 3 );
+// The pickup of the production site (T5): a person fetches the state of the
+// staging site with one click; the order sheet goes out once, to the
+// staging site that asks back (AB_MCP_Sync_Pickup::serve()).
+require_once AB_MCP_DIR . 'includes/sync/class-sync-pickup.php';
+add_filter( 'rest_pre_dispatch', array( 'AB_MCP_Sync_Pickup', 'serve' ), 10, 3 );
 // «Staging first» (free since 4.15.0): the pre-check of a write on a site
 // that counts as the production site, in run_tool(), and its setting.
 require_once AB_MCP_DIR . 'includes/class-staging-gate.php';

@@ -79,6 +79,20 @@ $ab_mcp_options = array(
 	// and the mark of a site that has had a run (AB_MCP_Sync_Guard::MARK).
 	'ab_mcp_sync_boundary',
 	'ab_mcp_sync_guard',
+	// The fetching by the production site (AB_MCP_Sync_Order): the switch
+	// «off», the account that switched it on, the packages it made, the
+	// orders seen, the rate, the lock and the mark of a package being made.
+	'ab_mcp_sync_order_off',
+	'ab_mcp_sync_order_on',
+	'ab_mcp_sync_order_made',
+	'ab_mcp_sync_order_seen',
+	'ab_mcp_sync_order_rate',
+	'ab_mcp_sync_order_lock',
+	'ab_mcp_sync_order_making',
+	// The pickup of the production site (T5): its state, its open order, its lock.
+	'ab_mcp_sync_pickup',
+	'ab_mcp_sync_pickup_order',
+	'ab_mcp_sync_pickup_lock',
 	// The moments of the takeover on the page «Staging» (Z8, branch 12;
 	// AB_MCP_Transfer_Moments::OPTION): which notice showed, the switch
 	// «Hide edition notes», the first report seen.

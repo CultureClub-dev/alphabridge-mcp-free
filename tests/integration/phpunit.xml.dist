@@ -55,6 +55,9 @@
             <file>SyncLocksTest.php</file>
             <file>SyncPackageSeriesTest.php</file>
             <file>SyncTrustTest.php</file>
+            <file>SyncOrderTest.php</file>
+            <file>SyncPickupTest.php</file>
+            <file>SyncPickupContentsTest.php</file>
             <file>SyncCoreReadsTest.php</file>
             <file>SyncCanonTest.php</file>
             <file>SyncMediaListTest.php</file>

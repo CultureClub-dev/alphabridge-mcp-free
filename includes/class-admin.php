@@ -84,6 +84,10 @@ class AB_MCP_Admin {
 			'staging_key_renewed'                      => array( 'success', __( 'The key of this staging site was renewed: packages and fetch addresses of the old key are given out no more. 1. On the production site, open AlphaBridge → Staging. 2. Enter the new pairing code shown below, or fetch the key again. 3. Compare the fingerprint with the one below and confirm it there. Copies of packages delivered before stay readable there for up to 24 hours while the old key is confirmed there; confirming the new key, or removing the pair there, ends that.', 'alphabridge-mcp' ) ),
 			'staging_anchor_prepared'                  => array( 'success', __( 'The key of the staging site is prepared, not confirmed. Compare its fingerprint below with the one the staging site shows on its page AlphaBridge → Staging, and confirm it only if the two are the same.', 'alphabridge-mcp' ) ),
 			'staging_anchor_confirmed'                 => array( 'success', __( 'The key of the staging site is confirmed: this site reads the packages signed with it.', 'alphabridge-mcp' ) ),
+			'staging_pickup_allowed'                   => array( 'success', __( 'Fetching is switched on: the live site fetches its changes from here again. Switch it off here at any time.', 'alphabridge-mcp' ) ),
+			'staging_pickup_forbidden'                 => array( 'success', __( 'Fetching is switched off: the live site fetches nothing from here, and the packages it fetched are removed. Switch fetching on here to let it fetch again.', 'alphabridge-mcp' ) ),
+			'staging_trust_sync_order_role'            => array( 'error', __( 'Nothing was changed: fetching is switched on or off only on a confirmed staging site with its live site paired. Check the role and the pair above, then try again.', 'alphabridge-mcp' ) ),
+			'staging_trust_sync_order_store'           => array( 'error', __( 'Fetching may not be switched off in full: the database refused the write, or a fetched package could not be removed. Ask the host to check that the database accepts writes to the options of this site, then switch fetching off again.', 'alphabridge-mcp' ) ),
 			'staging_anchor_unknown'                   => array( 'error', __( 'Nothing was changed: the action was not to fetch the key, to enter a pairing code or to confirm the key.', 'alphabridge-mcp' ) ),
 			'staging_trust_sync_key_role'              => array( 'error', __( 'Nothing was made: only a confirmed staging site has a key. Confirm the role staging site above first.', 'alphabridge-mcp' ) ),
 			'staging_trust_sync_key_failed'            => array( 'error', __( 'Nothing was saved: the new key of this staging site could not be made or did not read back from the database, and the old key was removed, so this site signs nothing. Ask the host to enable the sodium extension of PHP and to check that the database accepts writes to the options, then confirm the role or make the key again.', 'alphabridge-mcp' ) ),
@@ -209,6 +213,9 @@ class AB_MCP_Admin {
 		add_action( 'admin_post_ab_mcp_staging_key', array( $this, 'handle_staging_key' ) );
 		add_action( 'admin_post_ab_mcp_staging_key_renew', array( $this, 'handle_staging_key_renew' ) );
 		add_action( 'admin_post_ab_mcp_staging_anchor', array( $this, 'handle_staging_anchor' ) );
+		// The production site fetches the changes of its staging site there
+		// (AB_MCP_Sync_Order); a person switches that off and on here.
+		add_action( 'admin_post_ab_mcp_staging_pickup', array( $this, 'handle_staging_pickup' ) );
 		// The section «Takeover» (Z8, decision 35, branch 12): each form a
 		// handler of its own, each with its nonce bound to its object.
 		add_action( 'admin_post_ab_mcp_transfer_abort', array( $this, 'handle_transfer_abort' ) );
@@ -216,6 +223,7 @@ class AB_MCP_Admin {
 		add_action( 'admin_post_ab_mcp_transfer_back', array( $this, 'handle_transfer_back' ) );
 		add_action( 'admin_post_ab_mcp_transfer_go_on', array( $this, 'handle_transfer_go_on' ) );
 		add_action( 'admin_post_ab_mcp_transfer_take', array( $this, 'handle_transfer_take' ) );
+		add_action( 'admin_post_ab_mcp_transfer_pickup', array( $this, 'handle_transfer_pickup' ) );
 		add_action( 'admin_post_ab_mcp_transfer_discard', array( $this, 'handle_transfer_discard' ) );
 		add_action( 'admin_post_ab_mcp_transfer_notes', array( $this, 'handle_transfer_notes' ) );
 		// The card «Staging» folded or unfolded: the details element folds
@@ -1033,6 +1041,23 @@ class AB_MCP_Admin {
 	}
 
 	/**
+	 * Fetching by the production site switched on or off by a person
+	 * (AB_MCP_Sync_Order::allow(), forbid()); off removes the packages it
+	 * fetched at once.
+	 */
+	public function handle_staging_pickup() {
+		$this->guard();
+		$this->transfer_post_only();
+		check_admin_referer( 'ab_mcp_staging_pickup' );
+		$allow = isset( $_POST['pickup'] ) && 'allow' === sanitize_key( wp_unslash( $_POST['pickup'] ) );
+		$done  = $allow ? AB_MCP_Sync_Order::allow( get_current_user_id() ) : AB_MCP_Sync_Order::forbid( get_current_user_id() );
+		if ( is_wp_error( $done ) ) {
+			$this->redirect( self::trust_notice( $done ), self::STAGING_TRUST );
+		}
+		$this->redirect( $allow ? 'staging_pickup_allowed' : 'staging_pickup_forbidden', self::STAGING_TRUST );
+	}
+
+	/**
 	 * The anchor of the key of the staging site, on the production site
 	 * (AB_MCP_Sync_Anchor, Z8, decision 4): fetch the key over https and
 	 * prepare it, prepare it from the pairing code a person entered, or
@@ -1113,6 +1138,21 @@ class AB_MCP_Admin {
 		$run_id = 0;
 		$taken  = AB_MCP_Transfer::take_over( $report_id, $entry, $state, true, $run_id );
 		$this->transfer_done( $taken, $run_id );
+	}
+
+	/**
+	 * Fetch the state of the staging site (the pickup, T5): one click
+	 * begins it, «Continue fetching» goes on with it, through
+	 * AB_MCP_Sync_Pickup::begin() and go_on(): only with manage_options, as
+	 * a POST, with the nonce of the form; the order to the staging site
+	 * only after these checks.
+	 */
+	public function handle_transfer_pickup() {
+		$this->guard();
+		$this->transfer_post_only();
+		check_admin_referer( 'ab_mcp_transfer_pickup' );
+		$go_on = isset( $_POST['pickup'] ) && 'go_on' === (string) wp_unslash( $_POST['pickup'] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- compared exactly with 'go_on'.
+		$this->transfer_done( $go_on ? AB_MCP_Sync_Pickup::go_on() : AB_MCP_Sync_Pickup::begin( true ) );
 	}
 
 	/**
@@ -1516,6 +1556,7 @@ class AB_MCP_Admin {
 		echo AB_MCP_Transfer_View::interrupted_line( $transfer['open'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside interrupted_line().
 		echo '<div class="ab-main">';
 		echo $this->staging_card_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside staging_card_html().
+		echo $this->transfer_pickup_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside transfer_pickup_html().
 		echo AB_MCP_Transfer_View::html( $transfer ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside AB_MCP_Transfer_View::html().
 		echo AB_MCP_Transfer_View::swaps_html( AB_MCP_Transfer::swaps_shown() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside AB_MCP_Transfer_View::swaps_html().
 
@@ -2315,7 +2356,58 @@ class AB_MCP_Admin {
 		$html .= '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">' . wp_nonce_field( 'ab_mcp_staging_key_renew', '_wpnonce', true, false );
 		$html .= '<input type="hidden" name="action" value="ab_mcp_staging_key_renew">';
 		$html .= '<p><button class="ab-btn ab-btn--ghost">' . esc_html__( 'Renew the key', 'alphabridge-mcp' ) . '</button></p></form>';
+		return $html . $this->staging_pickup_html();
+	}
+
+	/**
+	 * Whether the production site fetches from here, with the one switch
+	 * (staging_key_html()); empty where it has nothing to fetch from.
+	 *
+	 * @return string HTML, escaped.
+	 */
+	private function staging_pickup_html() {
+		$permit = class_exists( 'AB_MCP_Sync_Order' ) ? AB_MCP_Sync_Order::permit() : null;
+		if ( null === $permit ) {
+			return '';
+		}
+		$html  = '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">' . wp_nonce_field( 'ab_mcp_staging_pickup', '_wpnonce', true, false );
+		$html .= '<input type="hidden" name="action" value="ab_mcp_staging_pickup">';
+		if ( $permit['off'] ) {
+			/* translators: %s: address of the live site. */
+			$html .= '<p class="ab-direct__status">' . esc_html( sprintf( __( 'Fetching is switched off: the live site %s fetches nothing from here. Switch fetching on to let it fetch again.', 'alphabridge-mcp' ), $permit['live'] ) ) . '</p>';
+			$html .= '<input type="hidden" name="pickup" value="allow">';
+			$html .= '<p><button class="ab-btn">' . esc_html__( 'Switch fetching on', 'alphabridge-mcp' ) . '</button></p></form>';
+			return $html;
+		}
+		/* translators: %s: address of the live site. */
+		$html .= '<p class="ab-direct__status">' . esc_html( sprintf( __( 'The live site %s fetches its changes from here by itself. Switch fetching off if it should not.', 'alphabridge-mcp' ), $permit['live'] ) ) . '</p>';
+		$html .= '<input type="hidden" name="pickup" value="forbid">';
+		$html .= '<p><button class="ab-btn ab-btn--ghost">' . esc_html__( 'Switch fetching off', 'alphabridge-mcp' ) . '</button></p></form>';
 		return $html;
+	}
+
+	/**
+	 * The smallest form of the pickup on the production site (T5): «Fetch
+	 * the state from staging», and «Continue fetching» while a pickup of
+	 * this person goes on; empty without a confirmed key of the staging
+	 * site.
+	 *
+	 * @return string HTML, escaped.
+	 */
+	private function transfer_pickup_html() {
+		if ( ! class_exists( 'AB_MCP_Sync_Pickup' ) || ! class_exists( 'AB_MCP_Sync_Anchor' ) || null === AB_MCP_Sync_Anchor::pair_print() ) {
+			return '';
+		}
+		$state = AB_MCP_Sync_Pickup::state();
+		$html  = '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="ab-staging-pickup">' . wp_nonce_field( 'ab_mcp_transfer_pickup', '_wpnonce', true, false );
+		$html .= '<input type="hidden" name="action" value="ab_mcp_transfer_pickup"><p>';
+		if ( null !== $state && 'done' !== $state['stage'] ) {
+			$html .= '<button class="ab-btn" name="pickup" value="go_on">' . esc_html__( 'Continue fetching', 'alphabridge-mcp' ) . '</button> ';
+			$html .= '<button class="ab-btn ab-btn--ghost" name="pickup" value="begin">' . esc_html__( 'Fetch the state from staging', 'alphabridge-mcp' ) . '</button>';
+		} else {
+			$html .= '<button class="ab-btn" name="pickup" value="begin">' . esc_html__( 'Fetch the state from staging', 'alphabridge-mcp' ) . '</button>';
+		}
+		return $html . '</p></form>';
 	}
 
 	/**

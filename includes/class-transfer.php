@@ -803,8 +803,9 @@ final class AB_MCP_Transfer {
 	 * there; pieces, a page of its entries a takeover writes as a piece
 	 * (pieces()), with next and after; run, the progress of the open run of
 	 * one piece of the person (progress()). latest() stays the last report
-	 * of the page. The words are those of the tools; the words for the
-	 * person and the way of fetching (T5) come with the screen. Null without
+	 * of the page. The words are those of the tools; beside them pickup,
+	 * the state of fetching, and way, the way of the person for each case
+	 * (AB_MCP_Sync_Pickup::with_ways(), T5). Null without
 	 * the confirmed key, or where the switch does not open (no
 	 * manage_options, a token). Reads only.
 	 *
@@ -816,7 +817,7 @@ final class AB_MCP_Transfer {
 		if ( '' === $source ) {
 			return null;
 		}
-		$read = AB_MCP_Staging_Gate::as_person( static fn() => self::entrance_read( $source, $args ) );
+		$read = AB_MCP_Staging_Gate::as_person( static fn() => AB_MCP_Sync_Pickup::with_ways( self::entrance_read( $source, $args ) ) );
 		return is_wp_error( $read ) ? null : $read;
 	}
 
@@ -953,6 +954,55 @@ final class AB_MCP_Transfer {
 			}
 		}
 		return $out;
+	}
+
+	/**
+	 * The refs the contents of the first page of pieces need (T5, the
+	 * pickup): kind and staging ref of each piece of that page (as pieces()
+	 * lists them) that goes, and of everything that goes with it
+	 * (single.with: images, terms, patterns); the attachments among them
+	 * once more for the media. Reads only; with the switch of the person
+	 * open, as the entrance.
+	 *
+	 * @param string $report_id The report of the person, done.
+	 * @return array{objects:array[],media:array[]}|WP_Error
+	 */
+	public static function piece_refs( $report_id ) {
+		$anchor = AB_MCP_Sync_Anchor::active();
+		$found  = AB_MCP_Sync_Report::find( $report_id, null === $anchor ? '' : (string) $anchor['source_id'] );
+		if ( is_wp_error( $found ) ) {
+			return $found;
+		}
+		$refs   = array();
+		$listed = 0;
+		foreach ( null === $found['index'] ? array() : $found['index']['parts'] as $part ) {
+			$list = AB_MCP_Sync_Proposal::read_part( $found['gid'], $part, AB_MCP_Sync_Report::concurrent() );
+			if ( is_wp_error( $list ) ) {
+				return $list;
+			}
+			foreach ( $list as $entry ) {
+				if ( ! is_array( $entry ) || ! in_array( $entry['single']['action'] ?? null, self::TAKEABLE, true ) || ! AB_MCP_Sync_Push::own_piece( $entry ) ) {
+					continue;
+				}
+				if ( ++$listed > self::PIECES ) {
+					break 2;
+				}
+				if ( 'goes' !== ( $entry['single']['verdict'] ?? null ) || ! isset( $entry['staging']['ref'] ) ) {
+					continue;
+				}
+				foreach ( array_merge( array( array( 'kind' => $entry['kind'], 'ref' => $entry['staging']['ref'] ) ), $entry['single']['with'] ?? array() ) as $one ) {
+					$refs[ $one['kind'] . "\0" . $one['ref'] ] = array(
+						'kind' => (string) $one['kind'],
+						'ref'  => (string) $one['ref'],
+					);
+				}
+			}
+		}
+		$refs = array_values( $refs );
+		return array(
+			'objects' => $refs,
+			'media'   => array_values( array_filter( $refs, static fn( array $one ): bool => 'attachment' === $one['kind'] ) ),
+		);
 	}
 
 	/**

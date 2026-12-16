@@ -487,6 +487,59 @@ mit Beispiel und Grund; wo eine Ablehnung entsteht, nennt sie den Weg.
   alten Datensatz, die Rolle beim alten, vorher bestätigten Stand; die
   Person sieht die Ablehnung mit Weg (Codex-Runden 1 und 2).
 
+## Abholweg
+
+Die Live-Site holt den Stand ihrer Staging-Site ohne KI-Verbindung mit
+einem Klick «Fetch the state from staging» (T5: `AB_MCP_Sync_Pickup` auf
+Live, `AB_MCP_Sync_Order` auf Staging); derselbe Klick bringt Bericht und
+die Inhalte der Stücke der ersten Seite. Benannte Grenzen (plan-t5 §5 und
+Thomas' Wahl A, das bestätigte Paar gilt als Erlaubnis):
+
+- Beide Sites öffentlich über https, und Staging muss Live erreichen: die
+  Rückfrage geht nur an die im Paar gespeicherte Adresse, ohne
+  Weiterleitung. Lokale Paare und ein Live hinter Passwortschutz holen
+  weiter über die KI-Verbindung; die Seite sagt es mit diesem Weg.
+- Als Live gilt, wer unter der gespeicherten https-Adresse antwortet (TLS
+  und DNS), wie die zehn Minuten der Abrufadresse eine benannte Grenze. Wer
+  die Domain von Live übernimmt, könnte darum abholen, was das Konto des
+  Bestätigers auf Staging lesen darf, auch Entwürfe; Ausweg: auf Staging
+  «Abholen ausschalten» oder das Paar neu bestätigen.
+- Ein Fremder kann das Abholen stören, solange er Anfragen an Staging
+  schickt: die Sperre (eine Rückfrage zugleich, sechs Rückfragen ohne
+  gültigen Schein je Minute; eine von Live bestätigte Bestellung zählt
+  nicht) gilt für alle, und Live sagt dann «nicht bestätigt: in einer
+  Minute weiter holen». Ausweg: den Stand über die KI-Verbindung holen.
+- Ein Paar, das der Hub mit dem Token einer Person schreibt, gilt wie das
+  Formular als Erlaubnis zum Abholen, mit dem Konto dieser Person.
+- Im Paket ist nur, was das Konto der Erlaubnis lesen darf; Zugangsdaten
+  bleiben zurück wie in jedem Paket. Die Erlaubnis gilt, bis ein Mensch sie
+  auf Staging ausschaltet oder Rolle oder Paar neu bestätigt werden. Konto
+  der Erlaubnis ist, wer das Abholen für dieses Paar zuletzt eingeschaltet
+  hat, sonst der Bestätiger, je solange es besteht und `manage_options`
+  hat; sonst sagt Live den Weg «auf Staging das Abholen aus- und wieder
+  einschalten». Nicht mitgekommene Dateien (zu gross, nicht lesbar, für
+  dieses Konto nicht lesbar) zählt der Schlusssatz mit Weg.
+- Die Umgebung wird nicht verglichen; Pakete des Codes gehen nicht über
+  diesen Weg.
+- Je Holen die Inhalte der Stücke der ersten Seite (50) und dessen, was mit
+  ihnen geht; Medien in Bestellungen zu 20 Anhängen, was ein Paket nicht
+  trägt, in der nächsten. Eine Datei, die für ein Paket zu gross oder auf
+  Staging nicht lesbar ist, nennt Live mit Weg (KI-Verbindung oder auf
+  Staging prüfen). Kommt aus einer Bestellung keine Datei mit, notiert
+  Live den Grund und geht zu den nächsten Anhängen weiter; der Schlusssatz
+  zählt sie mit. Die Budgets des Speichers gelten und melden sich mit
+  ihrem Weg.
+- Bestellung 120 Sekunden, Abrufadresse zehn Minuten, Bericht und Paket ein
+  Tag. Eine abgelaufene Abrufadresse wird nicht erneuert: Live bestellt das
+  Paket neu, einmal im selben Klick; ein dabei liegengebliebenes
+  unvollständiges Paket nennt die Seite bis zum nächsten Holen als
+  unvollständig.
+- Inhalt, der sich auf Staging nach dem Holen ändert, erkennt Live am Plan
+  (`ab_mcp_sync_objects_changed`) und sagt «seit dem Holen geändert: neu
+  holen»; Staging selbst erkennt Änderungen seit dem Bericht nicht.
+- Ein Abholen zugleich, keines neben einem offenen Lauf; Paare für
+  Bestehendes entstehen nicht durch das Holen; kein Multisite.
+
 ## Offen für spätere Zweige
 
 - «Offene Pläne verfallen» (Entscheid 4): mit den Plänen der Zweige 6 und 8
