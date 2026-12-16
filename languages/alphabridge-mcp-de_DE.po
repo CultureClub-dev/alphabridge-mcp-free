@@ -11964,3 +11964,15 @@ msgstr "Eine andere Übernahme oder ein anderer Rückweg ist noch offen, deshalb
 
 msgid "The state of the staging site is being fetched on this site right now, so nothing was begun and nothing was written. Wait until the fetching is done, then try again."
 msgstr "Auf dieser Website wird gerade der Stand der Staging-Website abgeholt, deshalb wurde nichts begonnen und nichts geschrieben. Warten, bis das Abholen fertig ist, dann erneut versuchen."
+
+msgid "This site could not mark the pages, posts, images and categories that are the same on both sites as one and the same: use Continue fetching to try once more; if it stays so, fetching goes on without it."
+msgstr "Diese Website konnte die Seiten, Beiträge, Bilder und Kategorien, die auf beiden Websites gleich sind, nicht als ein und dasselbe kennzeichnen: Weiter abholen klicken, um es noch einmal zu versuchen; bleibt es so, geht das Abholen ohne dies weiter."
+
+msgid "The pages, posts, images and categories that are the same on both sites could not be marked as one and the same this time, so fetching went on without it: use Fetch the state from staging again later to try once more."
+msgstr "Die Seiten, Beiträge, Bilder und Kategorien, die auf beiden Websites gleich sind, konnten diesmal nicht als ein und dasselbe gekennzeichnet werden, deshalb ging das Abholen ohne dies weiter: später erneut Stand von Staging holen klicken, um es noch einmal zu versuchen."
+
+#, php-format
+msgid "%d page, post, image or category is the same on both sites. AlphaBridge treats it as one and the same from now on."
+msgid_plural "%d pages, posts, images and categories are the same on both sites. AlphaBridge treats each as one and the same from now on."
+msgstr[0] "%d Seite, Beitrag, Bild oder Kategorie ist auf beiden Websites gleich. AlphaBridge behandelt sie ab jetzt als ein und dasselbe."
+msgstr[1] "%d Seiten, Beiträge, Bilder und Kategorien sind auf beiden Websites gleich. AlphaBridge behandelt jede davon ab jetzt als ein und dasselbe."

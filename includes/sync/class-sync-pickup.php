@@ -27,7 +27,11 @@
  * series with the cursor the package named. After the last package
  * AB_MCP_Sync_Report::call() reckons the report of the person with the
  * packages of the series, and goes on with its report_id until it is done.
- * The same click then brings the contents of the pieces of the first page
+ * Where that first report has entries to pair, the stage pairs comes next
+ * (P1 of «Paaren»): what is the same on both sites gets its pair without a
+ * click (same()), in parts of $pairs_step entries, each in one transaction
+ * of the pairs; then the report is made once more, once. The same click then
+ * brings the contents of the pieces of the first page
  * of the report (P3, AB_MCP_Transfer::piece_refs(): each piece that goes
  * and what goes with it): orders of objects, then of media (MAX_MEDIA
  * attachments each; what a package of media leaves out is in the next
@@ -85,6 +89,25 @@ final class AB_MCP_Sync_Pickup {
 
 	/** The clock of the budget; a callable returning seconds, null for microtime(). Set by tests only. */
 	public static $clock = null;
+
+	/** At most this many entries the stage pairs takes in one step (P1 of «Paaren»); a test sets it smaller. */
+	public static $pairs_step = 200;
+
+	/**
+	 * The pairs a person discarded on the page (W3 of «Paaren»,
+	 * AB_MCP_Transfer::discard()): the SHA-256 of each (apart_key()), at most
+	 * APART_MAX, the oldest first; the stage pairs gives them no pair again.
+	 */
+	const OPTION_APART = 'ab_mcp_sync_pairs_apart';
+
+	/** At most this many pairs discarded on the page are kept apart. */
+	const APART_MAX = 2000;
+
+	/** The kinds of terms the stage pairs gives a pair (B of «Paaren»). */
+	const PAIRS_TERMS = array( 'category', 'post_tag' );
+
+	/** The lines of both sites of the report the stage pairs works with, once per request: report_id, s, l. */
+	private static $pairs_lines = null;
 
 	/** The fetcher codes whose own sentence names the way (AB_MCP_Sync_Fetcher::get()). */
 	const FETCHER_SAID = array( 'ab_mcp_sync_not_https', 'ab_mcp_sync_not_partner', 'ab_mcp_sync_dot_segment' );
@@ -227,12 +250,14 @@ final class AB_MCP_Sync_Pickup {
 
 	/**
 	 * The pickup of this person as the page shows it: its stage (inventory,
-	 * report, objects, media, done), the packages taken over, the code of
-	 * the last refusal ('' for none), the codes of files a package of media
-	 * left out (media_too_large, media_unread); null where there is none
-	 * for this person and pair.
+	 * report, pairs, objects, media, done), the packages taken over, the code
+	 * of the last refusal ('' for none), the codes of files a package of
+	 * media left out (media_too_large, media_unread) and of the stage pairs
+	 * left (pairs_skipped), how many the stage pairs paired as the same
+	 * (same) and as waiting for a click (open); null where there is none for
+	 * this person and pair.
 	 *
-	 * @return array{stage:string,packages:int,code:string,notes:string[]}|null
+	 * @return array{stage:string,packages:int,code:string,notes:string[],same:int,open:int}|null
 	 */
 	public static function state() {
 		$state = self::mine();
@@ -241,6 +266,8 @@ final class AB_MCP_Sync_Pickup {
 			'packages' => self::count_of( $state ),
 			'code'     => $state['code'],
 			'notes'    => array_values( (array) ( $state['notes'] ?? array() ) ),
+			'same'     => (int) ( $state['same'] ?? 0 ),
+			'open'     => (int) ( $state['open'] ?? 0 ),
 		);
 	}
 
@@ -436,6 +463,10 @@ final class AB_MCP_Sync_Pickup {
 			'renewed'   => false,
 			'notes'     => array(),
 			'missed'    => 0,
+			// The stage pairs: '' not yet, its part as it goes, 'done'; how many it paired active and unclear.
+			'paired'    => '',
+			'same'      => 0,
+			'open'      => 0,
 		);
 	}
 
@@ -504,6 +535,8 @@ final class AB_MCP_Sync_Pickup {
 			$stage = $state['stage'];
 			if ( 'report' === $stage ) {
 				$step = self::report_step( $state );
+			} elseif ( 'pairs' === $stage ) {
+				$step = self::pairs_step( $state );
 			} elseif ( 'objects' === $stage || 'media' === $stage ) {
 				$step = self::contents_step( $state, $fetcher );
 			} else {
@@ -550,6 +583,9 @@ final class AB_MCP_Sync_Pickup {
 		}
 		if ( 0 === strpos( $code, 'ab_mcp_store_' ) ) {
 			return self::said( 'store_here' );
+		}
+		if ( 'pairs' === $stage ) {
+			return self::said( 'pairs' );
 		}
 		return self::said( 'report' === $stage ? 'report' : 'import' );
 	}
@@ -639,16 +675,417 @@ final class AB_MCP_Sync_Pickup {
 		if ( empty( $answer['done'] ) ) {
 			return null;
 		}
-		// The same click goes on with the contents of the first page of pieces.
+		$state['hash'] = (string) $answer['report_hash'];
+		// The first report of a fetching with entries to pair: the stage
+		// pairs, once (a state of before it has none: '').
+		if ( '' === ( $state['paired'] ?? '' ) && (int) ( $answer['counts']['actions']['pair'] ?? 0 ) > 0 ) {
+			$state['paired'] = array(
+				'report' => $state['report_id'],
+				'after'  => 0,
+				'begun'  => false,
+				'again'  => false,
+			);
+			$state['stage']  = 'pairs';
+			return null;
+		}
+		$state['paired'] = 'done';
+		return self::contents_of( $state );
+	}
+
+	/**
+	 * The same click goes on with the contents of the first page of pieces
+	 * of the report of the person.
+	 *
+	 * @param array $state State (changed).
+	 * @return null|WP_Error
+	 */
+	private static function contents_of( array &$state ) {
 		$refs = AB_MCP_Transfer::piece_refs( $state['report_id'] );
 		if ( is_wp_error( $refs ) ) {
 			return $refs;
 		}
-		$state['hash']    = (string) $answer['report_hash'];
 		$state['objects'] = $refs['objects'];
 		$state['media']   = $refs['media'];
 		$state['stage']   = array() === $refs['objects'] ? 'done' : 'objects';
 		return null;
+	}
+
+	/* ------------------------------------------------------------ pairs */
+
+	/**
+	 * One step of the stage pairs (P1 of «Paaren»): the next part of the
+	 * entries of the first report (at most $pairs_step that pairable() lets
+	 * through, after the last one), their lines of both sites as the report
+	 * compared them (A of «Paaren»), the live objects read fresh once; then
+	 * under the lock of the write boundary, while no run is open, the pairs
+	 * of the source read once (places, H1), and in one transaction of the
+	 * pairs each entry as same() says: a pair active or unclear from the
+	 * clone, with the hashes of the lines as its bases. A pair there already
+	 * with exactly these objects, bases and origin counts (a part made once
+	 * more); where one of the objects has another pair, none is made; a pair
+	 * create() refuses for itself stays out (P1-B2 a); any other failure
+	 * takes the whole part back. Before the part a mark is kept: a step that
+	 * finds it (the request ended between the commit and the state kept, or
+	 * the part failed) makes the part once more and counts what it made;
+	 * the second time the stage is left with a note, and fetching goes on
+	 * (P1-B2 b). When the entries are through, the report is made once more
+	 * where a pair was made, else the contents come.
+	 *
+	 * @param array $state State (changed).
+	 * @return null|WP_Error
+	 */
+	private static function pairs_step( array &$state ) {
+		$paired = $state['paired'] ?? 'done';
+		if ( ! is_array( $paired ) ) {
+			return self::pairs_end( $state );
+		}
+		$before = $paired;
+		if ( ! empty( $paired['begun'] ) ) {
+			if ( ! empty( $paired['again'] ) ) {
+				return self::pairs_left( $state );
+			}
+			$paired['again'] = true;
+		}
+		$paired['begun']  = true;
+		$state['paired'] = $paired;
+		self::keep( $state );
+		$anchor = AB_MCP_Sync_Anchor::active();
+		$source = null === $anchor ? '' : (string) $anchor['source_id'];
+		$found  = AB_MCP_Sync_Report::find( (string) $paired['report'], $source );
+		if ( is_wp_error( $found ) ) {
+			return $found;
+		}
+		$part = self::pairs_part( $found, (int) $paired['after'] );
+		if ( is_wp_error( $part ) ) {
+			return $part;
+		}
+		$lines = self::pairs_lines( $found );
+		if ( is_wp_error( $lines ) ) {
+			return $lines;
+		}
+		$objects = array();
+		foreach ( $part['entries'] as $entry ) {
+			$objects[] = array(
+				'kind' => (string) $entry['kind'],
+				'ref'  => (string) $entry['live']['ref'],
+			);
+		}
+		$now = array() === $objects ? array() : AB_MCP_Sync_Proposal::live_lines_now( $objects );
+		if ( is_wp_error( $now ) ) {
+			return $now;
+		}
+		$apart = array_fill_keys( array_map( 'strval', (array) get_option( self::OPTION_APART, array() ) ), true );
+		$made  = array() === $part['entries'] ? array(
+			'same' => 0,
+			'open' => 0,
+		) : AB_MCP_Sync_Run::under_lock(
+			static function () use ( $part, $lines, $now, $apart, $source ) {
+				$open = AB_MCP_Sync_Run::open_run();
+				if ( is_array( $open ) || is_wp_error( $open ) ) {
+					return self::said( 'run' );
+				}
+				$pairs = array();
+				$after = 0;
+				do {
+					$page = AB_MCP_Sync_Pairs::page_source( $source, $after );
+					if ( is_wp_error( $page ) ) {
+						return $page;
+					}
+					$pairs = array_merge( $pairs, $page['pairs'] );
+					$after = $page['next'];
+				} while ( null !== $after );
+				$by = AB_MCP_Sync_Proposal::paired( $pairs );
+				return AB_MCP_Sync_Pairs::transaction(
+					static function () use ( $part, $lines, $now, $apart, $source, $by ) {
+						return self::pairs_made( $part['entries'], $lines, $now, $apart, $source, $by );
+					}
+				);
+			},
+			self::said( 'pairs' )->get_error_message()
+		);
+		if ( is_wp_error( $made ) ) {
+			$code = (string) $made->get_error_code();
+			if ( 'ab_mcp_staging_pairs_engine' === $code ) {
+				// The table keeps no transactions: no stage, fetching goes on as before.
+				return self::pairs_left( $state );
+			}
+			if ( in_array( $code, array( 'ab_mcp_sync_pickup_run', 'ab_mcp_sync_run_busy' ), true ) ) {
+				// Nothing was tried: the mark as it was.
+				$state['paired'] = $before;
+			}
+			return $made;
+		}
+		$state['same'] = (int) ( $state['same'] ?? 0 ) + $made['same'];
+		$state['open'] = (int) ( $state['open'] ?? 0 ) + $made['open'];
+		if ( null !== $part['next'] ) {
+			$state['paired'] = array(
+				'report' => $paired['report'],
+				'after'  => $part['next'],
+				'begun'  => false,
+				'again'  => false,
+			);
+			return null;
+		}
+		return self::pairs_end( $state );
+	}
+
+	/**
+	 * The pairs of one part, inside the transaction of the pairs: how many
+	 * were made (or stood there from this part made once before) active
+	 * (same) and unclear (open).
+	 *
+	 * @param array[] $entries The entries of the part.
+	 * @param array   $lines   pairs_lines().
+	 * @param array   $now     AB_MCP_Sync_Proposal::live_lines_now() of their live objects.
+	 * @param array   $apart   apart_key() => true of the pairs discarded on the page.
+	 * @param string  $source  The source of the confirmed key.
+	 * @param array   $by      AB_MCP_Sync_Proposal::paired() of every pair of the source.
+	 * @return array{same:int,open:int}|WP_Error
+	 */
+	private static function pairs_made( array $entries, array $lines, array $now, array $apart, $source, array $by ) {
+		$count = array(
+			'same' => 0,
+			'open' => 0,
+		);
+		foreach ( $entries as $entry ) {
+			$kind = (string) $entry['kind'];
+			$sref = (string) $entry['staging']['ref'];
+			$lref = (string) $entry['live']['ref'];
+			$s    = $lines['s'][ $kind . "\0" . $sref ] ?? null;
+			$l    = $lines['l'][ $kind . "\0" . $lref ] ?? null;
+			if ( is_array( $s ) && is_array( $l ) ) {
+				$s['places'] = AB_MCP_Sync_Proposal::places( $s, $by['s'] );
+				$l['places'] = AB_MCP_Sync_Proposal::places( $l, $by['l'] );
+			}
+			$how = self::same( $entry, $s, $l, $now[ $kind . "\0" . $lref ] ?? null, isset( $apart[ self::apart_key( $source, $kind, $sref, $lref ) ] ) );
+			if ( null === $how ) {
+				continue;
+			}
+			$on_s = AB_MCP_Sync_Pairs::find_staging( $source, $kind, $sref );
+			$on_l = AB_MCP_Sync_Pairs::find_live( $source, $kind, $lref );
+			if ( is_wp_error( $on_s ) || is_wp_error( $on_l ) ) {
+				return is_wp_error( $on_s ) ? $on_s : $on_l;
+			}
+			if ( null !== $on_s || null !== $on_l ) {
+				// This part made once before: exactly this pair counts; another one keeps its objects.
+				if ( is_array( $on_s ) && is_array( $on_l ) && (string) $on_s['id'] === (string) $on_l['id'] && 'clone' === $on_s['base_origin'] && $s['hash'] === $on_s['base_staging'] && $l['hash'] === $on_s['base_live'] ) {
+					++$count[ 'active' === $on_s['state'] ? 'same' : 'open' ];
+				}
+				continue;
+			}
+			$pair = AB_MCP_Sync_Pairs::create(
+				array(
+					'source_id'    => $source,
+					'kind'         => $kind,
+					'live_ref'     => $lref,
+					'staging_ref'  => $sref,
+					'canon'        => AB_MCP_Sync_Canon::VERSION,
+					'base_live'    => $l['hash'],
+					'base_staging' => $s['hash'],
+					'base_origin'  => 'clone',
+					'state'        => $how,
+				)
+			);
+			if ( is_wp_error( $pair ) ) {
+				// Refused for itself (another request paired one of them in between): only it stays without a pair.
+				if ( in_array( $pair->get_error_code(), array( 'ab_mcp_staging_pair_conflict', 'ab_mcp_staging_pair_invalid' ), true ) ) {
+					continue;
+				}
+				return $pair;
+			}
+			++$count[ 'active' === $how ? 'same' : 'open' ];
+		}
+		return $count;
+	}
+
+	/**
+	 * The next part of the stage pairs: the entries of the report after the
+	 * entry $after that pairable() lets through, at most $pairs_step; next,
+	 * the last of them where the part is full (more may follow), else null.
+	 *
+	 * @param array $found AB_MCP_Sync_Report::find(), done.
+	 * @param int   $after The last entry of the part before.
+	 * @return array{entries:array[],next:int|null}|WP_Error
+	 */
+	private static function pairs_part( array $found, $after ) {
+		$out  = array(
+			'entries' => array(),
+			'next'    => null,
+		);
+		$step = max( 1, (int) self::$pairs_step );
+		foreach ( null === $found['index'] ? array() : $found['index']['parts'] as $part ) {
+			if ( (int) $part['first'] + (int) $part['count'] - 1 <= $after ) {
+				continue;
+			}
+			$list = AB_MCP_Sync_Proposal::read_part( $found['gid'], $part, AB_MCP_Sync_Report::concurrent() );
+			if ( is_wp_error( $list ) ) {
+				return $list;
+			}
+			foreach ( $list as $entry ) {
+				if ( ! is_array( $entry ) || (int) ( $entry['n'] ?? 0 ) <= $after || ! self::pairable( $entry ) ) {
+					continue;
+				}
+				if ( count( $out['entries'] ) >= $step ) {
+					$out['next'] = (int) end( $out['entries'] )['n'];
+					return $out;
+				}
+				$out['entries'][] = $entry;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * The lines of both sites as the report compared them (A of «Paaren»):
+	 * staging from the packages of the report, live from its inventory;
+	 * each side by kind NUL ref. Read once per request and report.
+	 *
+	 * @param array $found AB_MCP_Sync_Report::find(), done.
+	 * @return array{s:array,l:array}|WP_Error
+	 */
+	private static function pairs_lines( array $found ) {
+		if ( null !== self::$pairs_lines && self::$pairs_lines['report'] === (string) $found['gid'] ) {
+			return self::$pairs_lines;
+		}
+		$staging = AB_MCP_Sync_Report::packages( $found['head']['packages'] );
+		if ( is_wp_error( $staging ) ) {
+			return $staging;
+		}
+		$live = AB_MCP_Sync_Proposal::live( $found, AB_MCP_Sync_Report::concurrent() );
+		if ( is_wp_error( $live ) ) {
+			return $live;
+		}
+		$out = array(
+			'report' => (string) $found['gid'],
+			's'      => array(),
+			'l'      => array(),
+		);
+		foreach ( array( 's' => $staging['lines'], 'l' => $live['lines'] ) as $side => $list ) {
+			foreach ( $list as $line ) {
+				if ( is_array( $line ) && isset( $line['kind'], $line['ref'] ) ) {
+					$out[ $side ][ (string) $line['kind'] . "\0" . AB_MCP_Sync_Post_Writer::bytes( $line['ref'] ) ] = $line;
+				}
+			}
+		}
+		self::$pairs_lines = $out;
+		return $out;
+	}
+
+	/**
+	 * The end of the stage pairs: where it paired, the report once more (a
+	 * report that fails then is made again, never a second stage); else the
+	 * contents.
+	 *
+	 * @param array $state State (changed).
+	 * @return null|WP_Error
+	 */
+	private static function pairs_end( array &$state ) {
+		$state['paired'] = 'done';
+		self::$pairs_lines = null;
+		if ( (int) ( $state['same'] ?? 0 ) + (int) ( $state['open'] ?? 0 ) > 0 ) {
+			$state['report_id'] = null;
+			$state['stage']     = 'report';
+			return null;
+		}
+		return self::contents_of( $state );
+	}
+
+	/**
+	 * The stage pairs left with a note (P1-B2 b, or a table without
+	 * transactions): fetching goes on as it would without it.
+	 *
+	 * @param array $state State (changed).
+	 * @return null|WP_Error
+	 */
+	private static function pairs_left( array &$state ) {
+		if ( ! in_array( 'pairs_skipped', $state['notes'], true ) ) {
+			$state['notes'][] = 'pairs_skipped';
+		}
+		return self::pairs_end( $state );
+	}
+
+	/**
+	 * Whether a pair of the report may get a pair by the stage pairs, by the
+	 * entry alone (B of «Paaren»): action pair with the proposal equal or
+	 * differs, no candidates, no locks, no pair, both sides with their ref
+	 * and none held; a page or post, an image, a category or a tag.
+	 *
+	 * @param array $entry The entry.
+	 * @return bool
+	 */
+	private static function pairable( array $entry ) {
+		if ( 'pair' !== ( $entry['action'] ?? null ) || ! in_array( $entry['proposal'] ?? null, array( 'equal', 'differs' ), true ) || isset( $entry['candidates'] ) || ! empty( $entry['locks'] ) || null !== ( $entry['pair'] ?? null ) ) {
+			return false;
+		}
+		foreach ( array( 'staging', 'live' ) as $side ) {
+			if ( ! is_array( $entry[ $side ] ?? null ) || isset( $entry[ $side ]['held'] ) || ! is_string( $entry[ $side ]['ref'] ?? null ) ) {
+				return false;
+			}
+		}
+		$kind = (string) ( $entry['kind'] ?? '' );
+		$type = (string) ( $entry['subtype'] ?? '' );
+		return 'attachment' === $kind || ( 'post' === $kind && in_array( $type, AB_MCP_Sync_Post_Writer::TYPES, true ) ) || ( 'term' === $kind && in_array( $type, self::PAIRS_TERMS, true ) );
+	}
+
+	/**
+	 * Whether an entry of the report is the same on both sites (B of
+	 * «Paaren»), the one rule of the stage pairs; reads and writes nothing.
+	 * Every one of these, else null (no pair, as before): the entry
+	 * pairable(); both lines there, each with its hash, read whole, without
+	 * locks, without twins, of the canon of now, in no language «?» (more
+	 * than one), a post neither in the trash nor an auto-draft; the live
+	 * object read now there, with the hash and the identity (its language
+	 * with it) of the live line, not in the trash; not discarded on the page
+	 * ($apart). Then active where the proposal is equal, both lines have the
+	 * same mapped form and AB_MCP_Sync_Proposal::alike() holds (their places
+	 * as the pairs of now name them); else unclear for a page, a post or an
+	 * image (it waits for the click), null for a term.
+	 *
+	 * @param array      $entry The entry of the report.
+	 * @param array|null $s     Its staging line, with its places.
+	 * @param array|null $l     Its live line, with its places.
+	 * @param array|null $now   The live object now (AB_MCP_Sync_Proposal::live_lines_now()).
+	 * @param bool       $apart Whether the person discarded its pair on the page.
+	 * @return string|null active, unclear or null.
+	 */
+	public static function same( array $entry, $s, $l, $now, $apart ) {
+		if ( false !== $apart || ! self::pairable( $entry ) || ! is_array( $s ) || ! is_array( $l ) || ! is_array( $now ) ) {
+			return null;
+		}
+		foreach ( array( $s, $l, $now ) as $line ) {
+			if ( ! is_string( $line['hash'] ?? null ) || ! is_array( $line['identity'] ?? null ) || '?' === ( $line['identity']['language'] ?? '' ) ) {
+				return null;
+			}
+		}
+		foreach ( array( $s, $l ) as $line ) {
+			if ( true !== ( $line['complete'] ?? null ) || array() !== ( $line['locks'] ?? null ) || isset( $line['twin'] ) || AB_MCP_Sync_Canon::VERSION !== ( $line['canon'] ?? null ) || in_array( $line['post_status'] ?? '', array( 'trash', 'auto-draft' ), true ) ) {
+				return null;
+			}
+		}
+		if ( AB_MCP_Sync_Post_Writer::bytes( $s['ref'] ?? '' ) !== (string) $entry['staging']['ref'] || AB_MCP_Sync_Post_Writer::bytes( $l['ref'] ?? '' ) !== (string) $entry['live']['ref'] ) {
+			return null;
+		}
+		if ( ! hash_equals( $l['hash'], $now['hash'] ) || AB_MCP_Sync_Canon::encode( $now['identity'] ) !== AB_MCP_Sync_Canon::encode( $l['identity'] ) || 'trash' === ( $now['status'] ?? '' ) ) {
+			return null;
+		}
+		if ( 'equal' === $entry['proposal'] && is_string( $s['mapped'] ?? null ) && is_string( $l['mapped'] ?? null ) && hash_equals( $s['mapped'], $l['mapped'] ) && AB_MCP_Sync_Proposal::alike( $s, $l ) ) {
+			return 'active';
+		}
+		return AB_MCP_Sync_Push::own_piece( $entry ) ? 'unclear' : null;
+	}
+
+	/**
+	 * The key of a pair discarded on the page (W3 of «Paaren»): the SHA-256
+	 * of its source, kind and both refs.
+	 *
+	 * @param string $source      Source.
+	 * @param string $kind        Pair kind.
+	 * @param string $staging_ref Ref on the staging site.
+	 * @param string $live_ref    Ref on the live site.
+	 * @return string
+	 */
+	public static function apart_key( $source, $kind, $staging_ref, $live_ref ) {
+		return hash( 'sha256', AB_MCP_Sync_Canon::encode( array( (string) $source, (string) $kind, (string) $staging_ref, (string) $live_ref ) ) );
 	}
 
 	/**
@@ -962,6 +1399,8 @@ final class AB_MCP_Sync_Pickup {
 			'code'     => $state['code'],
 			'way'      => '' !== $state['code'] ? self::way_of( $state['code'] ) : ( 'done' === $state['stage'] ? null : self::goes_on( $state['packages'] ) ),
 			'notes'    => array_map( static fn( $code ) => self::said( $code )->get_error_message(), $state['notes'] ),
+			'same'     => $state['same'],
+			'open'     => $state['open'],
 		);
 		$left                = self::other();
 		$out['another']      = null !== $left;
@@ -1099,6 +1538,12 @@ final class AB_MCP_Sync_Pickup {
 				break;
 			case 'wordpress':
 				$text = __( 'WordPress on the staging site is newer than on this site (or the version of one of them cannot be read), and nothing made with a newer WordPress is taken over onto an older one: update WordPress on this site under Dashboard → Updates (and AlphaBridge on both sites to the same version), then use Fetch the state from staging again.', 'alphabridge-mcp' );
+				break;
+			case 'pairs':
+				$text = __( 'This site could not mark the pages, posts, images and categories that are the same on both sites as one and the same: use Continue fetching to try once more; if it stays so, fetching goes on without it.', 'alphabridge-mcp' );
+				break;
+			case 'pairs_skipped':
+				$text = __( 'The pages, posts, images and categories that are the same on both sites could not be marked as one and the same this time, so fetching went on without it: use Fetch the state from staging again later to try once more.', 'alphabridge-mcp' );
 				break;
 			default:
 				$code = 'failed';

@@ -58,6 +58,7 @@
             <file>SyncOrderTest.php</file>
             <file>SyncPickupTest.php</file>
             <file>SyncPickupContentsTest.php</file>
+            <file>SyncPickupPairsTest.php</file>
             <file>SyncCoreReadsTest.php</file>
             <file>SyncCanonTest.php</file>
             <file>SyncMediaListTest.php</file>

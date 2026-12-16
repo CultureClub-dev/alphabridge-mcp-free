@@ -71,6 +71,8 @@ final class AB_MCP_Transfer_View {
 		'store_here'      => array( 'self', 2, 1 ),
 		'failed'          => array( 'self', 2, 1 ),
 		'report'          => array( 'self', 2, 1 ),
+		// The stage pairs (P1 of «Paaren»): the part goes back whole; the second failure leaves the stage with a note.
+		'pairs'           => array( 'self', 2, 1 ),
 		'nothing'         => array( 'reload', 0, 0 ),
 		'run'             => array( 'run', 0, 0 ),
 		'another'         => array( 'look', 0, 0 ),
@@ -87,6 +89,7 @@ final class AB_MCP_Transfer_View {
 		'media_too_large' => array( 'person', 0, 0 ),
 		'media_unread'    => array( 'person', 0, 0 ),
 		'media_withheld'  => array( 'person', 0, 0 ),
+		'pairs_skipped'   => array( 'person', 0, 0 ),
 		'not_https'       => array( 'person', 0, 0 ),
 		'not_partner'     => array( 'person', 0, 0 ),
 		'dot_segment'     => array( 'person', 0, 0 ),
@@ -674,6 +677,12 @@ final class AB_MCP_Transfer_View {
 		}
 		/* translators: 1: date and time the state was fetched, 2: date and time it holds until. */
 		$html .= '<p class="ab-note">' . esc_html( sprintf( __( 'State of the staging site from %1$s, valid until %2$s.', 'alphabridge-mcp' ), self::when( $report['created'] ), self::when( $report['expires'] ) ) ) . '</p>';
+		// What the fetching paired as the same (P1 of «Paaren»), above the list.
+		$same = is_array( $pickup ) ? (int) ( $pickup['same'] ?? 0 ) : 0;
+		if ( $same > 0 ) {
+			/* translators: %d: how many. */
+			$html .= '<p class="ab-note">' . esc_html( sprintf( _n( '%d page, post, image or category is the same on both sites. AlphaBridge treats it as one and the same from now on.', '%d pages, posts, images and categories are the same on both sites. AlphaBridge treats each as one and the same from now on.', $same, 'alphabridge-mcp' ), $same ) ) . '</p>';
+		}
 		// Fetching brings the contents of the first page only (piece_refs()):
 		// after it the rows say the way (Behebung L2).
 		$later = (int) ( $in['after'] ?? 0 ) > 0;
@@ -698,7 +707,7 @@ final class AB_MCP_Transfer_View {
 			$shown = $shown || ( is_array( $run ) && (int) $run['entry'] === (int) $piece['n'] );
 		}
 		$html .= $shown ? '' : self::run_line( $in['run'] );
-		$both  = self::unpaired_html( $in['unpaired'] ?? null );
+		$both  = self::unpaired_html( $in['unpaired'] ?? null, $same > 0 );
 		$html .= '' === $rows ? ( '' === $both ? '<p class="ab-direct__status">' . esc_html__( 'No page, post or image waits to be taken over.', 'alphabridge-mcp' ) . '</p>' : '' ) : '<ul class="ab-staging-transfer__list-of-pieces">' . $rows . '</ul>';
 		$next = null === $in['next'] ? '' : ' <a href="' . esc_url( self::url( array( 'pieces_after' => (int) $in['next'] ), AB_MCP_Transfer::ANCHOR ) ) . '">' . esc_html__( 'Next 50', 'alphabridge-mcp' ) . '</a>';
 		if ( $later ) {
@@ -723,15 +732,16 @@ final class AB_MCP_Transfer_View {
 	 * (the AI assistant pairs them or decides which version counts; the
 	 * part «pairing» adds its button here). '' where there is none.
 	 *
-	 * @param array|null $both The reading.
+	 * @param array|null $both   The reading.
+	 * @param bool       $paired Whether the fetching paired what is the same (its sentence stands above the list).
 	 * @return string HTML, escaped.
 	 */
-	private static function unpaired_html( $both ) {
+	private static function unpaired_html( $both, $paired = false ) {
 		if ( ! is_array( $both ) ) {
 			return '';
 		}
 		$html = '';
-		if ( $both['same'] > 0 ) {
+		if ( $both['same'] > 0 && ! $paired ) {
 			/* translators: %d: how many. */
 			$html .= '<p class="ab-note">' . esc_html( sprintf( _n( '%d page, post or image is the same on both sites.', '%d pages, posts and images are the same on both sites.', $both['same'], 'alphabridge-mcp' ), $both['same'] ) ) . '</p>';
 		}

@@ -2522,6 +2522,14 @@ final class AB_MCP_Transfer {
 	 */
 	public static function discard( $pair_id, $state ) {
 		self::load();
+		// Kept apart from now on (W3 of «Paaren»): the fetching gives these
+		// two objects no pair again; taken out again where the discard fails.
+		$pair = AB_MCP_Sync_Pairs::get( (int) $pair_id );
+		$key  = is_array( $pair ) ? AB_MCP_Sync_Pickup::apart_key( $pair['source_id'], $pair['kind'], $pair['staging_ref'], $pair['live_ref'] ) : null;
+		$kept = array_values( array_map( 'strval', (array) get_option( AB_MCP_Sync_Pickup::OPTION_APART, array() ) ) );
+		if ( null !== $key && ! in_array( $key, $kept, true ) ) {
+			update_option( AB_MCP_Sync_Pickup::OPTION_APART, array_slice( array_merge( $kept, array( $key ) ), -AB_MCP_Sync_Pickup::APART_MAX ), false );
+		}
 		$done = AB_MCP_Sync_Pairs_Tool::discard_as_shown(
 			array(
 				'action'   => 'discard',
@@ -2530,6 +2538,9 @@ final class AB_MCP_Transfer {
 			$state
 		);
 		if ( is_wp_error( $done ) ) {
+			if ( null !== $key && ! in_array( $key, $kept, true ) ) {
+				update_option( AB_MCP_Sync_Pickup::OPTION_APART, array_values( array_diff( array_map( 'strval', (array) get_option( AB_MCP_Sync_Pickup::OPTION_APART, array() ) ), array( $key ) ) ), false );
+			}
 			return $done;
 		}
 		/* translators: %d: pair. */

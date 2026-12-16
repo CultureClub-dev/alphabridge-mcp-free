@@ -11964,3 +11964,15 @@ msgstr "Un altro trasferimento o un’altra via del ritorno è ancora aperto, qu
 
 msgid "The state of the staging site is being fetched on this site right now, so nothing was begun and nothing was written. Wait until the fetching is done, then try again."
 msgstr "Su questo sito si sta recuperando proprio ora lo stato del sito di staging, quindi non è stato avviato né scritto nulla. Attendi che il recupero sia concluso, poi riprova."
+
+msgid "This site could not mark the pages, posts, images and categories that are the same on both sites as one and the same: use Continue fetching to try once more; if it stays so, fetching goes on without it."
+msgstr "Questo sito non ha potuto segnare come una sola cosa le pagine, gli articoli, le immagini e le categorie uguali sui due siti: usa Continua il recupero per riprovare una volta; se resta così, il recupero continua senza."
+
+msgid "The pages, posts, images and categories that are the same on both sites could not be marked as one and the same this time, so fetching went on without it: use Fetch the state from staging again later to try once more."
+msgstr "Le pagine, gli articoli, le immagini e le categorie uguali sui due siti non hanno potuto essere segnati come una sola cosa questa volta, quindi il recupero è continuato senza: usa più tardi Recupera lo stato dallo staging per riprovare."
+
+#, php-format
+msgid "%d page, post, image or category is the same on both sites. AlphaBridge treats it as one and the same from now on."
+msgid_plural "%d pages, posts, images and categories are the same on both sites. AlphaBridge treats each as one and the same from now on."
+msgstr[0] "%d pagina, articolo, immagine o categoria è uguale sui due siti. Da ora AlphaBridge la tratta come una cosa sola."
+msgstr[1] "%d pagine, articoli, immagini e categorie sono uguali sui due siti. Da ora AlphaBridge tratta ciascuno come una cosa sola."
