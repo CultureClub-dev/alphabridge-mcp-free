@@ -153,14 +153,26 @@ final class AB_MCP_Sync_Single {
 			if ( $of_piece ) {
 				return 'with';
 			}
-			$list  = self::GOES_WITH[ (string) $kind ] ?? false;
-			$early = true === $list || ( is_array( $list ) && in_array( (string) $subtype, $list, true ) ) ? array( 'E', 'I', 'B', 'Z' ) : array();
+			$early = self::listed( $kind, $subtype ) ? array( 'E', 'I', 'B', 'Z' ) : array();
 			if ( in_array( $class, $early, true ) ) {
 				return 'with';
 			}
 			return in_array( $class, array( 'E', 'I' ), true ) ? 'locked' : 'out';
 		}
 		return self::TABLE[ $case ][ $class ] ?? 'locked';
+	}
+
+	/**
+	 * Whether a kind and subtype is one of GOES_WITH: an object of it goes
+	 * with the piece where it is new on the staging site.
+	 *
+	 * @param string|null $kind    Kind.
+	 * @param string|null $subtype Subtype.
+	 * @return bool
+	 */
+	public static function listed( $kind, $subtype ) {
+		$list = self::GOES_WITH[ (string) $kind ] ?? false;
+		return true === $list || ( is_array( $list ) && in_array( (string) $subtype, $list, true ) );
 	}
 
 	/**
@@ -395,6 +407,18 @@ final class AB_MCP_Sync_Single {
 		}
 		$identity = $items[ $j ]['s']['identity'] ?? array();
 		$type     = '' !== (string) $items[ $j ]['subtype'] ? (string) $items[ $j ]['subtype'] : (string) $items[ $j ]['kind'];
+		return self::label( $type, is_array( $identity ) ? $identity : array() );
+	}
+
+	/**
+	 * An object by its type and name: its type with its slug, post name or
+	 * file; null where its identity has none.
+	 *
+	 * @param string $type     Its subtype, or its kind.
+	 * @param array  $identity Its identity.
+	 * @return string|null
+	 */
+	public static function label( $type, array $identity ) {
 		foreach ( array( 'post_name', 'slug', 'file' ) as $key ) {
 			if ( isset( $identity[ $key ] ) && is_string( $identity[ $key ] ) && '' !== $identity[ $key ] ) {
 				return $type . ' ' . $identity[ $key ];

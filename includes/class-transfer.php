@@ -942,14 +942,14 @@ final class AB_MCP_Transfer {
 				return $list;
 			}
 			foreach ( $list as $entry ) {
-				if ( ! is_array( $entry ) || (int) ( $entry['n'] ?? 0 ) <= $after || ! in_array( $entry['single']['action'] ?? null, self::TAKEABLE, true ) ) {
+				if ( ! is_array( $entry ) || (int) ( $entry['n'] ?? 0 ) <= $after || ! in_array( $entry['single']['action'] ?? null, self::TAKEABLE, true ) || ! AB_MCP_Sync_Push::own_piece( $entry ) ) {
 					continue;
 				}
 				if ( count( $out['pieces'] ) >= self::PIECES ) {
 					$out['next'] = (int) end( $out['pieces'] )['n'];
 					return $out;
 				}
-				$out['pieces'][] = self::piece_shown( (string) $found['gid'], $entry );
+				$out['pieces'][] = self::piece_shown( $found, $entry );
 			}
 		}
 		return $out;
@@ -965,14 +965,19 @@ final class AB_MCP_Transfer {
 	 * or, where that plan refuses it (an image of its contents without its
 	 * file, a pair since the report), that refusal and no form. A piece
 	 * held back in the report is held back in the plan as well, so no plan
-	 * is made for it here.
+	 * is made for it here; where the report alone refuses it now (an object
+	 * it keeps apart is written by this site since the report,
+	 * AB_MCP_Sync_Push::since_report()), that refusal. A place left out or
+	 * holding it back for want of a writer (case 11) whose object would go
+	 * with the piece where written is marked goes_with_writer.
 	 *
-	 * @param string $report_id The report of the person.
-	 * @param array  $entry     Its entry.
+	 * @param array $found AB_MCP_Sync_Report::find(), done.
+	 * @param array $entry Its entry.
 	 * @return array
 	 */
-	private static function piece_shown( $report_id, array $entry ) {
-		$single = $entry['single'];
+	private static function piece_shown( array $found, array $entry ) {
+		$report_id = (string) $found['gid'];
+		$single    = $entry['single'];
 		$row    = array(
 			'n'        => (int) $entry['n'],
 			'kind'     => (string) $entry['kind'],
@@ -982,12 +987,16 @@ final class AB_MCP_Transfer {
 			'action'   => (string) $single['action'],
 			'verdict'  => (string) $single['verdict'],
 			'with'     => $single['with'] ?? array(),
-			'out'      => $single['out'] ?? array(),
-			'held'     => $single['held'] ?? array(),
+			'out'      => self::marked( $single['out'] ?? array() ),
+			'held'     => self::marked( $single['held'] ?? array() ),
 			'form'     => null,
 			'refused'  => null,
 		);
 		if ( 'goes' !== $row['verdict'] ) {
+			$refused = AB_MCP_Sync_Push::since_report( $found, $row['n'] );
+			if ( is_wp_error( $refused ) ) {
+				$row['refused'] = self::said( $refused );
+			}
 			return $row;
 		}
 		$plan = AB_MCP_Sync_Push::plan_for_person(
@@ -1002,6 +1011,23 @@ final class AB_MCP_Transfer {
 			$row['form'] = (string) $plan['form'];
 		}
 		return $row;
+	}
+
+	/**
+	 * The places of a piece as the report lists them (out, held), each that
+	 * waits for a writer (case 11) of a kind that goes with the piece
+	 * (AB_MCP_Sync_Single::listed()) marked goes_with_writer.
+	 *
+	 * @param array[] $sites The places.
+	 * @return array[]
+	 */
+	private static function marked( array $sites ) {
+		foreach ( $sites as $i => $site ) {
+			if ( is_array( $site ) && 11 === ( $site['case'] ?? null ) && isset( $site['kind'] ) && AB_MCP_Sync_Single::listed( $site['kind'], $site['subtype'] ?? null ) ) {
+				$sites[ $i ] += array( 'goes_with_writer' => true );
+			}
+		}
+		return $sites;
 	}
 
 	/**
