@@ -885,11 +885,12 @@ final class AB_MCP_Sync_Push {
 
 	/**
 	 * The refusal of packages that are no list of ids of packages, or none
-	 * where a run of the contents is planned.
+	 * where a run of the contents is planned; the page of the person names
+	 * it where the person has no packages for the report (AB_MCP_Transfer).
 	 *
 	 * @return WP_Error
 	 */
-	private static function packages_refusal() {
+	public static function packages_refusal() {
 		return new WP_Error( 'ab_mcp_sync_push_packages', __( 'A run writes from packages of objects of the staging site: pass packages, the package_ids (32 hex each) this site took over with wp_site_import_chunk (purpose=objects, with this report_hash), made on the staging site with wp_site_export (purpose=objects, report_hash and the refs of the entries).', 'alphabridge-mcp' ) );
 	}
 

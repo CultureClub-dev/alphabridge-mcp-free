@@ -92,6 +92,9 @@ final class AB_MCP_Transfer {
 	/** Pairs one page of the list shows. */
 	const PAIRS = 50;
 
+	/** Pieces one page of the entrance of the person shows (entrance(), as PAIRS). */
+	const PIECES = 50;
+
 	/** Write steps of a run with a form of their own to take them back at most. */
 	const TAKE_BACK = 50;
 
@@ -638,8 +641,10 @@ final class AB_MCP_Transfer {
 	 * What the section «Takeover» shows, read fresh for the page. The run
 	 * that is not closed is settled here, as the status of the tool does
 	 * (decision 18: the page shows an interrupted run with its journal).
+	 * With the confirmed key and the tables, entrance: what the entrance of
+	 * the person reads with the switch of the person open (entrance()).
 	 *
-	 * @param array $args run (the run whose steps to show), pairs_after (the page of the pairs).
+	 * @param array $args run (the run whose steps to show), pairs_after (the page of the pairs), pieces_after (the page of the pieces of the entrance).
 	 * @return array
 	 */
 	public static function view( array $args = array() ) {
@@ -780,7 +785,247 @@ final class AB_MCP_Transfer {
 				'edition' => AB_MCP_Transfer_Moments::edition( $notice, 'm1' === $notice ? (int) $view['report']['takeable'] : 0 ),
 			);
 		}
-		return $view;
+		return $view + array( 'entrance' => self::entrance( $source, $args ) );
+	}
+
+	/* -------------------------------------------- the entrance of a person */
+
+	/**
+	 * What the page shows for the entrance of the person (the partial
+	 * takeover, T1 of plan-t1t2.md, P3), read with the switch of the person
+	 * open (AB_MCP_Staging_Gate::as_person()), so that it reads the report,
+	 * the packages and the run of the person and nothing the tool made with
+	 * the same account: report, the report of the person
+	 * (AB_MCP_Sync_Report::mine(), checked by find(): its id, when, until
+	 * when, whether it is done), else said, the refusal of find() with its
+	 * code and words (none, foreign, stale, expired); packages, why the
+	 * person has no packages for it (packages_said()), null where they are
+	 * there; pieces, a page of its entries a takeover writes as a piece
+	 * (pieces()), with next and after; run, the progress of the open run of
+	 * one piece of the person (progress()). latest() stays the last report
+	 * of the page. The words are those of the tools; the words for the
+	 * person and the way of fetching (T5) come with the screen. Null without
+	 * the confirmed key, or where the switch does not open (no
+	 * manage_options, a token). Reads only.
+	 *
+	 * @param string $source The source of the confirmed key, '' for none.
+	 * @param array  $args   pieces_after (the page of the pieces).
+	 * @return array|null
+	 */
+	public static function entrance( $source, array $args = array() ) {
+		if ( '' === $source ) {
+			return null;
+		}
+		$read = AB_MCP_Staging_Gate::as_person( static fn() => self::entrance_read( $source, $args ) );
+		return is_wp_error( $read ) ? null : $read;
+	}
+
+	/**
+	 * The entrance of the person, the switch open (entrance()).
+	 *
+	 * @param string $source The source of the confirmed key.
+	 * @param array  $args   pieces_after.
+	 * @return array
+	 */
+	private static function entrance_read( $source, array $args ) {
+		$after = isset( $args['pieces_after'] ) ? max( 0, (int) $args['pieces_after'] ) : 0;
+		$out   = array(
+			'report'   => null,
+			'said'     => null,
+			'packages' => null,
+			'pieces'   => array(),
+			'next'     => null,
+			'after'    => $after,
+			'run'      => self::progress(),
+		);
+		$mine  = AB_MCP_Sync_Report::mine();
+		$found = is_wp_error( $mine ) ? $mine : AB_MCP_Sync_Report::find( $mine, $source );
+		if ( is_wp_error( $found ) ) {
+			$out['said'] = self::said( $found );
+			return $out;
+		}
+		$out['report'] = array(
+			'report_id' => (string) $found['gid'],
+			'created'   => (int) $found['head']['created'],
+			'expires'   => (int) $found['head']['expires'],
+			'done'      => null !== $found['index'],
+		);
+		if ( null === $found['index'] ) {
+			return $out;
+		}
+		$out['packages'] = self::packages_said( (string) $found['index']['report_hash'] );
+		$page            = self::pieces( $found, $after );
+		if ( is_wp_error( $page ) ) {
+			$out['said'] = self::said( $page );
+			return $out;
+		}
+		$out['pieces'] = $page['pieces'];
+		$out['next']   = $page['next'];
+		return $out;
+	}
+
+	/**
+	 * A refusal as the page names it: its code and its words.
+	 *
+	 * @param WP_Error $error The refusal.
+	 * @return array{code:string,text:string}
+	 */
+	private static function said( WP_Error $error ) {
+		return array(
+			'code' => (string) $error->get_error_code(),
+			'text' => $error->get_error_message(),
+		);
+	}
+
+	/**
+	 * Why the person has no packages for the report (AB_MCP_Sync_Import::
+	 * own_unready()), with the refusal the plan of a piece gives for it, in
+	 * its words: incomplete (AB_MCP_Sync_Import::taken() of that package),
+	 * for another report (AB_MCP_Sync_Engine::lines() with that package),
+	 * none (the packages of another account or connection the same as no
+	 * package: AB_MCP_Sync_Push::packages_refusal()). Null where they are
+	 * there.
+	 *
+	 * @param string $report_hash The report.
+	 * @return array|null state, package_id, code, text.
+	 */
+	private static function packages_said( $report_hash ) {
+		$unready = AB_MCP_Sync_Import::own_unready( $report_hash );
+		if ( null === $unready ) {
+			return null;
+		}
+		if ( is_wp_error( $unready ) ) {
+			return array( 'state' => 'unread', 'package_id' => null ) + self::said( $unready );
+		}
+		if ( 'incomplete' === $unready['state'] ) {
+			$said = AB_MCP_Sync_Import::taken( $unready['package_id'], $unready['purpose'] );
+		} elseif ( 'other' === $unready['state'] ) {
+			$said = AB_MCP_Sync_Engine::lines(
+				array(
+					'plan'        => array( 'packages' => array( $unready['package_id'] ) ),
+					'report_hash' => $report_hash,
+				)
+			);
+		} else {
+			$said = AB_MCP_Sync_Push::packages_refusal();
+		}
+		$out = array(
+			'state'      => $unready['state'],
+			'package_id' => $unready['package_id'],
+			'code'       => '',
+			'text'       => '',
+		);
+		return is_wp_error( $said ) ? array_merge( $out, self::said( $said ) ) : $out;
+	}
+
+	/**
+	 * A page of the entries of the report of the person a takeover writes
+	 * as a piece (single.action take_over or create, TAKEABLE), after the
+	 * entry $after, at most PIECES, each as piece_shown() gives it; next,
+	 * the last entry of the page where more follow.
+	 *
+	 * @param array $found AB_MCP_Sync_Report::find(), done.
+	 * @param int   $after The last entry of the page before.
+	 * @return array{pieces:array[],next:int|null}|WP_Error
+	 */
+	private static function pieces( array $found, $after ) {
+		$out = array(
+			'pieces' => array(),
+			'next'   => null,
+		);
+		foreach ( $found['index']['parts'] as $part ) {
+			if ( (int) $part['first'] + (int) $part['count'] - 1 <= $after ) {
+				continue;
+			}
+			$list = AB_MCP_Sync_Proposal::read_part( $found['gid'], $part, AB_MCP_Sync_Report::concurrent() );
+			if ( is_wp_error( $list ) ) {
+				return $list;
+			}
+			foreach ( $list as $entry ) {
+				if ( ! is_array( $entry ) || (int) ( $entry['n'] ?? 0 ) <= $after || ! in_array( $entry['single']['action'] ?? null, self::TAKEABLE, true ) ) {
+					continue;
+				}
+				if ( count( $out['pieces'] ) >= self::PIECES ) {
+					$out['next'] = (int) end( $out['pieces'] )['n'];
+					return $out;
+				}
+				$out['pieces'][] = self::piece_shown( (string) $found['gid'], $entry );
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * One piece as the page names it before the click: its entry, kind and
+	 * identity on the staging site, its verdict as the report gives it
+	 * (single: goes, locked, waits), what goes with it (with), what it
+	 * leaves out (out), what holds it back with the way (held); for one
+	 * that goes, the state of the form the click is compared with
+	 * (AB_MCP_Sync_Push::plan_for_person(): what begin_for_person() checks),
+	 * or, where that plan refuses it (an image of its contents without its
+	 * file, a pair since the report), that refusal and no form. A piece
+	 * held back in the report is held back in the plan as well, so no plan
+	 * is made for it here.
+	 *
+	 * @param string $report_id The report of the person.
+	 * @param array  $entry     Its entry.
+	 * @return array
+	 */
+	private static function piece_shown( $report_id, array $entry ) {
+		$single = $entry['single'];
+		$row    = array(
+			'n'        => (int) $entry['n'],
+			'kind'     => (string) $entry['kind'],
+			'subtype'  => (string) ( $entry['subtype'] ?? '' ),
+			'ref'      => (string) ( $entry['staging']['ref'] ?? '' ),
+			'identity' => $entry['staging']['identity'] ?? array(),
+			'action'   => (string) $single['action'],
+			'verdict'  => (string) $single['verdict'],
+			'with'     => $single['with'] ?? array(),
+			'out'      => $single['out'] ?? array(),
+			'held'     => $single['held'] ?? array(),
+			'form'     => null,
+			'refused'  => null,
+		);
+		if ( 'goes' !== $row['verdict'] ) {
+			return $row;
+		}
+		$plan = AB_MCP_Sync_Push::plan_for_person(
+			array(
+				'report_id' => $report_id,
+				'entry'     => $row['n'],
+			)
+		);
+		if ( is_wp_error( $plan ) ) {
+			$row['refused'] = self::said( $plan );
+		} else {
+			$row['form'] = (string) $plan['form'];
+		}
+		return $row;
+	}
+
+	/**
+	 * The progress of the open run of one piece of the person (its owner
+	 * checked with the switch open): run, entry, report, steps done and all
+	 * of them; null where none is open.
+	 *
+	 * @return array|null
+	 */
+	private static function progress() {
+		$open = AB_MCP_Sync_Run::open_run();
+		if ( ! is_array( $open ) || ! self::piece( $open ) || null !== AB_MCP_Sync_Run::owner_refusal( $open ) ) {
+			return null;
+		}
+		$steps = AB_MCP_Sync_Run::steps( (int) $open['run_id'] );
+		$steps = is_wp_error( $steps ) ? array() : $steps;
+		return array(
+			'run_id'    => (int) $open['run_id'],
+			'state'     => (string) $open['state'],
+			'entry'     => (int) $open['plan']['selection']['single_item'],
+			'report_id' => (string) ( $open['plan']['report_id'] ?? '' ),
+			'done'      => self::counts( $steps )['done'] ?? 0,
+			'steps'     => count( $steps ),
+		);
 	}
 
 	/**

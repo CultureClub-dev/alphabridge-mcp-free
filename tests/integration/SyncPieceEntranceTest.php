@@ -36,6 +36,20 @@
  *   holds the lock, a second click and «Go on» are busy; a request that ends
  *   inside the write step leaves the run interrupted on the page with its
  *   journal, closed as checked there, and its step taken back.
+ * - T1-6 (P3): the entrance reads the report of the person, with the switch
+ *   open: none, one of another connection (the AI, another account, the
+ *   same account over the tool), a stale and an expired one of the person
+ *   each give the refusal of find() and never a run; a report of the person
+ *   stays its report where one of the tool is younger (the last report of
+ *   the page); packages of another connection and none give the same
+ *   refusal, an incomplete one and one for another report each their own.
+ * - T1-7 (P3): what the entrance names for a piece is what the click checks
+ *   and the run does: the piece of T2-1 without the file of its image is
+ *   refused as the click refuses it, the page under a new parent page is
+ *   held back with its name and the click refuses it so; nothing is
+ *   written and wp_staging_status stays as it was; with the file the form
+ *   is the state the click takes, its image goes with it and the run
+ *   leaves out what the page named.
  *
  * @package AlphaBridge_MCP
  */
@@ -53,8 +67,11 @@ use AB_MCP_Protected_Store;
 use AB_MCP_Staging_Gate;
 use AB_MCP_Sync_Anchor;
 use AB_MCP_Sync_Canon;
+use AB_MCP_Sync_Import;
 use AB_MCP_Sync_Pairs;
+use AB_MCP_Sync_Proposal;
 use AB_MCP_Sync_Push;
+use AB_MCP_Sync_Report;
 use AB_MCP_Sync_Resources;
 use AB_MCP_Sync_Revert;
 use AB_MCP_Sync_Run;
@@ -760,5 +777,240 @@ final class SyncPieceEntranceTest extends TestCase {
 		// with the way, and the way back closes with that finding.
 		self::assertSame( 'closed_findings', AB_MCP_Sync_Run::reverts_of( $run_id )[0]['state'] ?? null, $back );
 		self::assertStringContainsString( 'was left with its value before. Its steps below say what was left and why.', $back );
+	}
+
+	/* ------------------------------------------------------- T1-6, T1-7 */
+
+	/** What the entrance of the person reads on the page. */
+	private static function entrance(): array {
+		$entrance = AB_MCP_Transfer::view()['entrance'] ?? null;
+		self::assertIsArray( $entrance, 'The page reads the entrance of the person.' );
+		return $entrance;
+	}
+
+	/** The piece of entry $n the entrance names. */
+	private static function piece_of( array $entrance, int $n ): array {
+		foreach ( $entrance['pieces'] as $piece ) {
+			if ( $n === $piece['n'] ) {
+				return $piece;
+			}
+		}
+		self::fail( "No piece $n: " . json_encode( $entrance ) );
+	}
+
+	/** A report of the area reports with a head of its own (as SyncReportTest), not worked out: its id. */
+	private static function head( array $over ): string {
+		$gid = AB_MCP_Protected_Store::open( 'reports', array( 'label' => 'report' ) );
+		self::assertIsString( $gid );
+		$text = AB_MCP_Sync_Canon::encode(
+			array_merge(
+				array(
+					'canon'      => AB_MCP_Sync_Canon::VERSION,
+					'connection' => AB_MCP_Sync_Proposal::connection(),
+					'created'    => time(),
+					'expires'    => time() + 3600,
+					'format'     => AB_MCP_Sync_Report::FORMAT,
+					'packages'   => array( str_repeat( 'a', 32 ) ),
+					'print'      => (string) AB_MCP_Sync_Anchor::pair_print(),
+					'source_id'  => AB_MCP_Sync_Anchor::active()['source_id'],
+					'wordpress'  => array( 'live' => '7.1.3', 'staging' => '7.1.3' ),
+				),
+				$over
+			)
+		);
+		$put = AB_MCP_Protected_Store::put( 'reports', $gid, AB_MCP_Sync_Proposal::name( 'h', null, hash( 'sha256', $text ) ), $text );
+		self::assertIsArray( $put, is_wp_error( $put ) ? $put->get_error_message() : '' );
+		return $gid;
+	}
+
+	/** A package of objects of B for a report, begun here and no chunk handed over: its id. */
+	private static function begun_package( string $report_hash, array $refs ): string {
+		$package = self::b( array( array( 'op' => 'export', 'purpose' => 'objects', 'report_hash' => $report_hash, 'refs' => $refs, 'as' => 'package' ) ) )['package'];
+		$state   = AB_MCP_Sync_Import::call( array( 'package_id' => $package['package_id'], 'manifest' => $package['manifest'], 'purpose' => 'objects', 'report_hash' => $report_hash ) );
+		self::assertIsArray( $state, is_wp_error( $state ) ? $state->get_error_message() : '' );
+		self::assertFalse( $state['complete'] );
+		return (string) $package['package_id'];
+	}
+
+	/**
+	 * T1-6. Prüft: with the switch open the entrance reads the report of the
+	 * person: none, one of another connection (the AI, another account, the
+	 * same account over the tool), a stale and an expired one of the person
+	 * each give the refusal of find() with its code and the way, no report
+	 * and no piece, and never a run. For a report of the person, packages of
+	 * the same account over the tool and none give the same refusal (none),
+	 * a package of the person not complete its own (incomplete), packages of
+	 * the person for another report their own (other). A report of the
+	 * person with its packages stays its report where a report of the tool
+	 * is younger and the last report of the page (latest()): its pieces with
+	 * their forms.
+	 * Sonst: a button without effect and without a reason, or a person
+	 * learns of the contents of another connection.
+	 */
+	public function testTheEntranceReadsTheReportOfThePersonAndNamesWhyThereIsNone(): void {
+		self::pair();
+		self::paired( self::staged() );
+		self::herbstfest();
+		$never = static function ( string $case, string $code ): void {
+			$entrance = self::entrance();
+			self::assertSame( $code, $entrance['said']['code'] ?? null, $case . ': ' . json_encode( $entrance['said'] ) );
+			self::assertStringContainsString( 'wp_site_diff', $entrance['said']['text'], $case . ': the way.' );
+			self::assertSame( array( null, array() ), array( $entrance['report'], $entrance['pieces'] ), $case );
+			self::assertSame( 0, self::runs(), $case . ': never a run.' );
+		};
+		$never( 'none', 'ab_mcp_sync_report_unknown' );
+
+		// Of another connection: the AI, another account, the same account over the tool.
+		$token = new ReflectionProperty( AB_MCP_Auth::class, 'current_token_hash' );
+		$token->setValue( null, str_repeat( 'b', 64 ) );
+		try {
+			$ai = AB_MCP_Sync_Proposal::connection();
+		} finally {
+			$token->setValue( null, '' );
+		}
+		$admin = get_current_user_id();
+		$other = wp_insert_user(
+			array(
+				'user_login' => 'zweite-admin',
+				'user_pass'  => wp_generate_password(),
+				'role'       => 'administrator',
+			)
+		);
+		self::assertIsInt( $other );
+		wp_set_current_user( $other );
+		try {
+			$another = self::as_person( static fn() => AB_MCP_Sync_Proposal::connection() );
+		} finally {
+			wp_set_current_user( $admin );
+		}
+		$person = self::as_person( static fn() => AB_MCP_Sync_Proposal::connection() );
+		$heads  = array(
+			'the AI'                 => array( 'ab_mcp_sync_report_foreign', array( 'connection' => $ai ) ),
+			'another account'        => array( 'ab_mcp_sync_report_foreign', array( 'connection' => $another ) ),
+			'the account as user'    => array( 'ab_mcp_sync_report_foreign', array() ),
+			'stale, of the person'   => array( 'ab_mcp_sync_report_stale', array( 'connection' => $person, 'print' => hash( 'sha256', 'another pair' ) ) ),
+			'expired, of the person' => array( 'ab_mcp_sync_report_expired', array( 'connection' => $person, 'expires' => time() - 1 ) ),
+		);
+		foreach ( $heads as $case => list( $code, $over ) ) {
+			$gid = self::head( $over );
+			$never( $case, $code );
+			AB_MCP_Protected_Store::remove( 'reports', $gid );
+		}
+
+		// The packages of a report of the person.
+		$first = self::as_person( static fn(): array => self::report( self::staged() ) );
+		$entry = self::entry( $first['all'], 'post:herbstfest' );
+		$refs  = array( array( 'kind' => 'post', 'ref' => (string) $entry['staging']['ref'] ) );
+		$none  = self::entrance()['packages'];
+		self::assertSame( array( 'none', null, 'ab_mcp_sync_push_packages' ), array( $none['state'] ?? null, $none['package_id'], $none['code'] ?? null ), (string) json_encode( $none ) );
+		self::clear_b();
+		self::packed( 'objects', $first['report_hash'], $refs );
+		self::assertSame( $none, self::entrance()['packages'], 'Packages of the account over the tool: the same as none.' );
+		$begun = self::as_person( static fn(): string => self::begun_package( $first['report_hash'], $refs ) );
+		$said  = self::entrance()['packages'];
+		self::assertSame( array( 'incomplete', $begun, 'ab_mcp_sync_import_incomplete' ), array( $said['state'], $said['package_id'], $said['code'] ), (string) json_encode( $said ) );
+		self::clear_b();
+		self::as_person( static fn(): string => self::packed( 'objects', $first['report_hash'], $refs ) );
+		self::as_person( static fn(): array => self::report( self::staged() ) );
+		$said = self::entrance()['packages'];
+		self::assertSame( array( 'other', 'ab_mcp_sync_objects_report' ), array( $said['state'], $said['code'] ), (string) json_encode( $said ) );
+		self::assertStringContainsString( 'was made for another report than the one of this run', $said['text'] );
+
+		// A report of the person with its packages, one of the tool younger.
+		$made    = self::fetched( array( 'post:herbstfest', 'attachment:2026/10/herbst.jpg' ) );
+		$younger = self::head( array( 'created' => time() + 60 ) );
+		$view    = AB_MCP_Transfer::view();
+		self::assertSame( $younger, $view['report']['report_id'] ?? null, 'The last report of the page: the younger one of the tool.' );
+		$entrance = $view['entrance'];
+		self::assertSame( (string) $made['report']['report_id'], $entrance['report']['report_id'] ?? null, (string) json_encode( $entrance['said'] ) );
+		self::assertSame( array( null, null, true ), array( $entrance['said'], $entrance['packages'], $entrance['report']['done'] ) );
+		self::assertSame( self::shown( (string) $made['report']['report_id'], $made['n'] ), self::piece_of( $entrance, $made['n'] )['form'] );
+		self::assertSame( 0, self::runs() );
+	}
+
+	/**
+	 * T1-7. Prüft: what the entrance names for a piece is what the click
+	 * checks (begin_for_person()) and the run does. The report of the person
+	 * with the post of T2-1 and a page under a new parent page (T2-3), the
+	 * package of objects without the media of the image (T2-4): the post
+	 * goes in the report, but the entrance names no form and the refusal the
+	 * click gives, naming the file; the page is held back with the name of
+	 * its parent page, no form, and the click refuses it with that name;
+	 * nothing is written, and wp_staging_status stays as it was. With the
+	 * media of the image, the form of the post is the state the click is
+	 * compared with, the image goes with it (with, the selection of the
+	 * plan), and the run closes done, leaving out what the entrance named
+	 * (place, target, case).
+	 * Sonst: the page says «goes» and the run locks (the finding of T0).
+	 */
+	public function testWhatTheEntranceNamesForAPieceIsWhatTheClickChecksAndTheRunDoes(): void {
+		self::pair();
+		self::paired( self::staged() );
+		$b      = self::herbstfest();
+		$parent = self::on_b( self::args( 'page', 'eltern', '' ) );
+		self::on_b( self::args( 'page', 'kind', '', array( 'post_parent' => $parent ) ) );
+		$report    = self::as_person( static fn(): array => self::report( self::staged() ) );
+		$report_id = (string) $report['report_id'];
+		$post      = self::entry( $report['all'], 'post:herbstfest' );
+		$image     = self::entry( $report['all'], 'attachment:2026/10/herbst.jpg' );
+		$page      = self::entry( $report['all'], 'post:kind' );
+		$refs      = array_map( static fn( array $e ): array => array( 'kind' => $e['kind'], 'ref' => (string) $e['staging']['ref'] ), array( $post, $image, $page ) );
+		self::clear_b();
+		self::as_person( static fn(): string => self::packed( 'objects', $report['report_hash'], $refs ) );
+		$status = AB_MCP_Transfer::status();
+		$stores = array( AB_MCP_Protected_Store::groups( 'reports' ), AB_MCP_Protected_Store::groups( 'in' ) );
+		$files  = self::uploads_of( 'a' );
+		$entrance = self::entrance();
+
+		// The post, without the file of its image.
+		$row = self::piece_of( $entrance, (int) $post['n'] );
+		self::assertSame( array( 'goes', 'create', null ), array( $row['verdict'], $row['action'], $row['form'] ), (string) json_encode( $row ) );
+		self::assertSame( 'ab_mcp_sync_push_piece', $row['refused']['code'] ?? null, (string) json_encode( $row ) );
+		self::assertStringContainsString( 'hold no file 2026/10/herbst', $row['refused']['text'] );
+		$click = AB_MCP_Transfer::take_over( $report_id, (int) $post['n'], '', true );
+		self::assertInstanceOf( \WP_Error::class, $click );
+		self::assertSame( array( $row['refused']['code'], $row['refused']['text'] ), array( $click->get_error_code(), $click->get_error_message() ), 'The click refuses it in the same words.' );
+
+		// The page under a new parent page.
+		$row = self::piece_of( $entrance, (int) $page['n'] );
+		self::assertSame( array( 'locked', null, null ), array( $row['verdict'], $row['form'], $row['refused'] ), (string) json_encode( $row ) );
+		self::assertSame( 'page eltern', $row['held'][0]['name'] ?? null );
+		$click = AB_MCP_Transfer::take_over( $report_id, (int) $page['n'], '', true );
+		self::assertSame( 'ab_mcp_sync_push_nothing', is_wp_error( $click ) ? $click->get_error_code() : json_encode( $click ) );
+		$locked = array_column( $click->get_error_data()['locked'], 'reason', 'n' );
+		self::assertStringContainsString( 'page eltern, named at ' . $row['held'][0]['at'], (string) ( $locked[ (int) $page['n'] ] ?? '' ) );
+
+		// Nothing written, wp_staging_status as it was.
+		self::assertSame( 0, self::runs() );
+		self::assertSame( $status, AB_MCP_Transfer::status() );
+		self::assertArrayNotHasKey( 'entrance', $status );
+		self::assertSame( $stores, array( AB_MCP_Protected_Store::groups( 'reports' ), AB_MCP_Protected_Store::groups( 'in' ) ) );
+		self::assertSame( $files, self::uploads_of( 'a' ) );
+		self::assertNull( get_page_by_path( 'herbstfest', OBJECT, 'post' ) );
+
+		// With the file of its image: the form, and the run does what the page named.
+		self::clear_b();
+		self::as_person( static fn(): string => self::packed( 'media', $report['report_hash'], array( array( 'kind' => 'attachment', 'ref' => (string) $image['staging']['ref'] ) ) ) );
+		$row = self::piece_of( self::entrance(), (int) $post['n'] );
+		self::assertSame( self::shown( $report_id, (int) $post['n'] ), $row['form'], (string) json_encode( $row ) );
+		self::assertNull( $row['refused'] );
+		self::assertSame( array( array( 'kind' => 'attachment', 'ref' => (string) $b['image'] ) ), $row['with'] );
+		self::assertSame( $post['single']['out'], $row['out'] );
+		$plan    = self::as_person( static fn() => AB_MCP_Sync_Push::plan_for_person( array( 'report_id' => $report_id, 'entry' => (int) $post['n'] ) ) );
+		$pieces  = array( (int) $post['n'], (int) $image['n'] );
+		sort( $pieces );
+		self::assertSame( $pieces, $plan['selection']['select'], 'The image goes with it.' );
+		$said = AB_MCP_Transfer::take_over( $report_id, (int) $post['n'], $row['form'], true );
+		self::assertIsString( $said, is_wp_error( $said ) ? $said->get_error_message() : '' );
+		$run = self::last_run();
+		self::assertSame( 'closed_done', $run['state'], $said );
+		$steps = self::as_person( static fn() => AB_MCP_Sync_Push::call( array( 'action' => 'status', 'run_id' => (int) $run['run_id'] ) ) );
+		$left  = array();
+		foreach ( self::writes( $steps ) as $step ) {
+			foreach ( $step['result']['left_out'] ?? array() as $one ) {
+				$left[] = array( $one['at'], $one['id'], $one['case'] );
+			}
+		}
+		self::assertSame( array_map( static fn( array $o ): array => array( $o['at'], $o['id'], $o['case'] ), $row['out'] ), $left, 'The run leaves out what the page named.' );
 	}
 }

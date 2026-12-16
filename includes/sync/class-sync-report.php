@@ -940,6 +940,43 @@ final class AB_MCP_Sync_Report {
 	}
 
 	/**
+	 * The report the entrance of a person reads (the partial takeover, T1 of
+	 * plan-t1t2.md, P3), for find() to check: the youngest of this
+	 * connection (the comparison of find()), whether it still holds or not,
+	 * so that find() names why not (stale, expired); where this connection
+	 * has none, the youngest of another, so that find() names it foreign;
+	 * null where this site has none, so that find() names none. latest(),
+	 * of whichever connection, can be younger and hide it; it stays the last
+	 * report of the page. Reads the heads only, as latest() does.
+	 *
+	 * @return string|null|WP_Error The id of the report.
+	 */
+	public static function mine() {
+		$groups = AB_MCP_Protected_Store::groups( 'reports' );
+		if ( is_wp_error( $groups ) ) {
+			return $groups;
+		}
+		$mine = AB_MCP_Sync_Proposal::connection();
+		$best = array();
+		foreach ( $groups as $group ) {
+			if ( self::LABEL !== $group['label'] ) {
+				continue;
+			}
+			$files = AB_MCP_Protected_Store::files( 'reports', $group['gid'] );
+			$head  = is_wp_error( $files ) ? null : AB_MCP_Sync_Proposal::read_one( $group['gid'], $files, 'h', self::concurrent() );
+			if ( ! is_array( $head ) || self::FORMAT !== ( $head['format'] ?? null ) ) {
+				continue;
+			}
+			$side = hash_equals( (string) ( $head['connection'] ?? '' ), $mine ) ? 'own' : 'other';
+			if ( ! isset( $best[ $side ] ) || (int) ( $head['created'] ?? 0 ) > $best[ $side ][0] ) {
+				$best[ $side ] = array( (int) ( $head['created'] ?? 0 ), (string) $group['gid'] );
+			}
+		}
+		$pick = $best['own'] ?? ( $best['other'] ?? null );
+		return null === $pick ? null : $pick[1];
+	}
+
+	/**
 	 * A connection works on one report: a new one removes the earlier ones
 	 * of this connection from the store (those of other connections stay).
 	 *
