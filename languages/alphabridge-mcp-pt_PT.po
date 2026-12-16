@@ -11931,12 +11931,36 @@ msgstr "Tamanhos do seu ficheiro de imagem no site de produção são substituí
 msgid "Way back takes back one pair at a time, each with its button «Take this pair back»: %s. Images this takeover made new stay on the live site as a rest."
 msgstr "Caminho de volta reverte um par de cada vez, cada um com o seu botão «Reverter este par»: %s. As imagens que esta assunção criou ficam como resto no site de produção."
 
-msgid "Take over the pages on the first page first, then fetch again: each fetch brings the contents of the next 50 pages, posts and images."
-msgstr "Assuma primeiro as páginas da primeira página e depois obtenha de novo: cada obtenção traz o conteúdo das 50 páginas, artigos e imagens seguintes."
+msgid "Take over the pages on the first page first, then fetch again: each fetch brings the contents of the next pages, posts and images."
+msgstr "Assuma primeiro as páginas da primeira página e depois obtenha de novo: cada obtenção traz o conteúdo das páginas, artigos e imagens seguintes."
 
-msgid "Take over the pages on the first page, then fetch again with Fetch the state from staging above: each fetch brings the contents of the next 50 pages, posts and images."
-msgstr "Assuma as páginas da primeira página e depois obtenha de novo com Obter o estado do staging acima: cada obtenção traz o conteúdo das 50 páginas, artigos e imagens seguintes."
+msgid "Take over the pages on the first page, then fetch again with Fetch the state from staging above: each fetch brings the contents of the next pages, posts and images."
+msgstr "Assuma as páginas da primeira página e depois obtenha de novo com Obter o estado do staging acima: cada obtenção traz o conteúdo das páginas, artigos e imagens seguintes."
 
 #, php-format
 msgid "%s is on the live site, but the result differs from what was planned (perhaps a filter of this site changed it): check it on the live site."
 msgstr "%s está no site de produção, mas o resultado difere do que estava previsto (talvez um filtro deste site o tenha alterado): verifique-o no site de produção."
+
+msgid "A takeover is open on this site: fetching goes on by itself once it is done."
+msgstr "Há uma assunção aberta neste site: a obtenção continua sozinha assim que ela terminar."
+
+msgid "A takeover is still open on this site, so fetching waits: go on with it or abort it in its row or in the list of the runs below, then use Continue fetching."
+msgstr "Ainda há uma assunção aberta neste site, por isso a obtenção aguarda: prossiga com ela ou cancele-a na sua linha ou na lista de execuções abaixo e depois use Continuar a obtenção."
+
+msgid "Fetching did not go through this time: this page tries again by itself in a few minutes."
+msgstr "A obtenção não foi concluída desta vez: esta página tenta de novo sozinha dentro de alguns minutos."
+
+msgid "Someone else is fetching the state of the staging site right now: wait here, this page reloads by itself when it is done."
+msgstr "Outra pessoa está a obter neste momento o estado do site de staging: aguarde aqui, esta página recarrega sozinha quando terminar."
+
+msgid "WordPress on the staging site is newer than on this site (or the version of one of them cannot be read), and nothing made with a newer WordPress is taken over onto an older one: update WordPress on this site under Dashboard → Updates (and AlphaBridge on both sites to the same version), then use Fetch the state from staging again."
+msgstr "O WordPress no site de staging é mais recente do que neste site (ou a versão de um deles não pode ser lida), e nada do que foi feito com um WordPress mais recente é transferido para um mais antigo: atualize o WordPress neste site em «Painel → Atualizações» (e o AlphaBridge em ambos os sites para a mesma versão) e depois use novamente Obter o estado do staging."
+
+msgid "Paused: use Fetch the state from staging when you are ready."
+msgstr "Em pausa: use Obter o estado do staging quando estiver pronto."
+
+msgid "Another takeover or way back is still open, so the pairs of this run cannot be taken back now. Go on with it or abort it in its row or in the list of the runs below; then its pairs show here."
+msgstr "Outra assunção ou caminho de volta ainda está aberto, por isso os pares desta execução não podem ser revertidos agora. Prossiga com ele ou cancele-o na sua linha ou na lista de execuções abaixo; depois os seus pares aparecem aqui."
+
+msgid "The state of the staging site is being fetched on this site right now, so nothing was begun and nothing was written. Wait until the fetching is done, then try again."
+msgstr "O estado do site de staging está a ser obtido neste site neste momento, por isso nada foi iniciado nem escrito. Aguarde até a obtenção terminar e depois tente de novo."

@@ -1851,7 +1851,10 @@ final class AB_MCP_Transfer {
 		}
 		$plan = AB_MCP_Sync_Revert::plan_for_person( array( 'run_id' => (int) $run['run_id'] ) );
 		if ( is_wp_error( $plan ) ) {
-			$out['no_back'] = $plan->get_error_message();
+			// Another run open: a sentence for a person, not the words of the tool with its number (H1).
+			$out['no_back'] = 'ab_mcp_sync_run_open' === $plan->get_error_code()
+				? __( 'Another takeover or way back is still open, so the pairs of this run cannot be taken back now. Go on with it or abort it in its row or in the list of the runs below; then its pairs show here.', 'alphabridge-mcp' )
+				: $plan->get_error_message();
 			return $out;
 		}
 		// The kinds the plan leaves out, for the line above the pairs (plan
@@ -2249,10 +2252,11 @@ final class AB_MCP_Transfer {
 	/**
 	 * A refusal before the run of a piece begins, in a sentence for a person
 	 * (Behebung L5): no tool, no entry or run number; another open: go on
-	 * with it or abort it; busy: wait; the state only older than a day:
-	 * fetch again (Behebung K2); the state or the contents changed since or
-	 * not here: fetch again; any other: the way and the AI assistant to ask
-	 * why. Its code and its data stay.
+	 * with it or abort it; busy: wait; the fetching holds its lock: its own
+	 * sentence (H1); the state only older than a day: fetch again (Behebung
+	 * K2); the state or the contents changed since or not here: fetch
+	 * again; any other: the way and the AI assistant to ask why. Its code
+	 * and its data stay.
 	 *
 	 * @param WP_Error $refused The refusal of begin_for_person().
 	 * @return WP_Error
@@ -2261,7 +2265,10 @@ final class AB_MCP_Transfer {
 		$code = (string) $refused->get_error_code();
 		if ( 'ab_mcp_sync_run_open' === $code ) {
 			$text = __( 'Another takeover is still open, so this page was not taken over. Go on with it or abort it in its row or in the list of the runs below, then use Take over again.', 'alphabridge-mcp' );
-		} elseif ( in_array( $code, array( 'ab_mcp_sync_run_busy', 'ab_mcp_sync_order_lock', 'ab_mcp_sync_pickup_lock' ), true ) ) {
+		} elseif ( 'ab_mcp_sync_pickup_lock' === $code ) {
+			// Its own sentence holds no tool and no number (AB_MCP_Sync_Run::create(), H1).
+			return $refused;
+		} elseif ( in_array( $code, array( 'ab_mcp_sync_run_busy', 'ab_mcp_sync_order_lock' ), true ) ) {
 			$text = __( 'Another takeover runs right now, so this page was not taken over. Wait until it is done, then use Take over again.', 'alphabridge-mcp' );
 		} elseif ( 'ab_mcp_sync_report_expired' === $code ) {
 			$text = __( 'This page was not taken over and nothing was written: the fetched state is older than a day. Use Fetch the state from staging above, then take it over.', 'alphabridge-mcp' );
@@ -2543,15 +2550,17 @@ final class AB_MCP_Transfer {
 			array(
 				'ok'   => ! is_wp_error( $outcome ),
 				'text' => is_wp_error( $outcome ) ? $outcome->get_error_message() : (string) $outcome,
+				// The code of a refusal, so the form of the fetching knows its case (H1, the order after R4 (3)).
+				'code' => is_wp_error( $outcome ) ? (string) $outcome->get_error_code() : '',
 			),
 			self::OUTCOME_TTL
 		);
 	}
 
 	/**
-	 * The outcome kept for this user, once.
+	 * The outcome kept for this user, once, with the code of a refusal ('' for none).
 	 *
-	 * @return array{ok:bool,text:string}|null
+	 * @return array{ok:bool,text:string,code:string}|null
 	 */
 	private static function take_outcome() {
 		$key  = self::OUTCOME . (int) get_current_user_id();
@@ -2563,6 +2572,7 @@ final class AB_MCP_Transfer {
 		return array(
 			'ok'   => ! empty( $kept['ok'] ),
 			'text' => (string) $kept['text'],
+			'code' => (string) ( $kept['code'] ?? '' ),
 		);
 	}
 

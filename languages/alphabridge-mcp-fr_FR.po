@@ -11931,12 +11931,36 @@ msgstr "Des tailles de son fichier image sur le site de production sont remplac�
 msgid "Way back takes back one pair at a time, each with its button «Take this pair back»: %s. Images this takeover made new stay on the live site as a rest."
 msgstr "Retour en arrière annule une paire à la fois, chacune avec son bouton « Annuler cette paire » : %s. Les images que cette reprise a créées restent comme résidu sur le site de production."
 
-msgid "Take over the pages on the first page first, then fetch again: each fetch brings the contents of the next 50 pages, posts and images."
-msgstr "Reprenez d’abord les pages de la première page, puis récupérez à nouveau : chaque récupération apporte le contenu des 50 pages, articles et images suivants."
+msgid "Take over the pages on the first page first, then fetch again: each fetch brings the contents of the next pages, posts and images."
+msgstr "Reprenez d’abord les pages de la première page, puis récupérez à nouveau : chaque récupération apporte le contenu des pages, articles et images suivants."
 
-msgid "Take over the pages on the first page, then fetch again with Fetch the state from staging above: each fetch brings the contents of the next 50 pages, posts and images."
-msgstr "Reprenez les pages de la première page, puis récupérez à nouveau avec Récupérer l’état depuis le staging ci-dessus : chaque récupération apporte le contenu des 50 pages, articles et images suivants."
+msgid "Take over the pages on the first page, then fetch again with Fetch the state from staging above: each fetch brings the contents of the next pages, posts and images."
+msgstr "Reprenez les pages de la première page, puis récupérez à nouveau avec Récupérer l’état depuis le staging ci-dessus : chaque récupération apporte le contenu des pages, articles et images suivants."
 
 #, php-format
 msgid "%s is on the live site, but the result differs from what was planned (perhaps a filter of this site changed it): check it on the live site."
 msgstr "%s est sur le site de production, mais le résultat diffère de ce qui était prévu (un filtre de ce site l’a peut-être modifié) : vérifiez-le sur le site de production."
+
+msgid "A takeover is open on this site: fetching goes on by itself once it is done."
+msgstr "Une reprise est ouverte sur ce site : la récupération continue d’elle-même dès qu’elle est terminée."
+
+msgid "A takeover is still open on this site, so fetching waits: go on with it or abort it in its row or in the list of the runs below, then use Continue fetching."
+msgstr "Une reprise est encore ouverte sur ce site, la récupération attend donc : poursuivez-la ou abandonnez-la dans sa ligne ou dans la liste des exécutions ci-dessous, puis utilisez Continuer la récupération."
+
+msgid "Fetching did not go through this time: this page tries again by itself in a few minutes."
+msgstr "La récupération n’a pas abouti cette fois : cette page réessaie d’elle-même dans quelques minutes."
+
+msgid "Someone else is fetching the state of the staging site right now: wait here, this page reloads by itself when it is done."
+msgstr "Quelqu’un d’autre récupère en ce moment l’état du site de staging : patientez ici, cette page se recharge d’elle-même une fois que c’est terminé."
+
+msgid "WordPress on the staging site is newer than on this site (or the version of one of them cannot be read), and nothing made with a newer WordPress is taken over onto an older one: update WordPress on this site under Dashboard → Updates (and AlphaBridge on both sites to the same version), then use Fetch the state from staging again."
+msgstr "WordPress sur le site de staging est plus récent que sur ce site (ou la version de l’un des deux ne peut pas être lue), et rien de ce qui a été fait avec un WordPress plus récent n’est repris sur un plus ancien : mettez à jour WordPress sur ce site sous Tableau de bord → Mises à jour (et AlphaBridge sur les deux sites à la même version), puis utilisez à nouveau Récupérer l’état depuis le staging."
+
+msgid "Paused: use Fetch the state from staging when you are ready."
+msgstr "En pause : utilisez Récupérer l’état depuis le staging quand vous le souhaitez."
+
+msgid "Another takeover or way back is still open, so the pairs of this run cannot be taken back now. Go on with it or abort it in its row or in the list of the runs below; then its pairs show here."
+msgstr "Une autre reprise ou un autre retour en arrière est encore ouvert, les paires de cette exécution ne peuvent donc pas être annulées maintenant. Poursuivez-le ou abandonnez-le dans sa ligne ou dans la liste des exécutions ci-dessous ; ses paires s’afficheront ensuite ici."
+
+msgid "The state of the staging site is being fetched on this site right now, so nothing was begun and nothing was written. Wait until the fetching is done, then try again."
+msgstr "L’état du site de staging est en cours de récupération sur ce site, rien n’a donc été commencé ni écrit. Attendez la fin de la récupération, puis réessayez."

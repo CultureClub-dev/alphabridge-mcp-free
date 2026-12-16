@@ -44,6 +44,7 @@ require_once __DIR__ . '/sync-stubs.php';
 require_once __DIR__ . '/../includes/sync/class-sync-pickup.php';
 
 final class StagingPieceRowsTest extends TestCase {
+	use SyncTrustSites;
 
 	/** What a sentence for a person never holds: a tool, a case, an entry or run number. */
 	const NOT_FOR_A_PERSON = '/\bwp_[a-z_]+|\bcase\b|\bentry \d|\brun \d|\bab_mcp_/i';
@@ -508,10 +509,10 @@ final class StagingPieceRowsTest extends TestCase {
 		// In the stage of the report the state stands still: only the time counts.
 		list( $html ) = self::pickup( array( 'stage' => 'report' ) + $goes );
 		self::assertSame( 'time', self::marked_forms( $html )[0]['limit'] ?? null );
-		// With a code: no mark, its sentence and the button of its way.
-		list( $html ) = self::pickup( array( 'code' => 'ab_mcp_sync_pickup_busy', 'way' => 'The staging site is already making a package for this site: wait a minute, then try again.' ) + $goes );
+		// With a code only the person can solve: no mark, its sentence and the button of its way (a code the page tries again: H-1).
+		list( $html ) = self::pickup( array( 'code' => 'ab_mcp_sync_pickup_key', 'way' => \AB_MCP_Sync_Pickup::said( 'key' )->get_error_message() ) + $goes );
 		self::assertSame( array(), self::marked_forms( $html ) );
-		self::assertStringContainsString( 'already making a package', self::text( $html ) );
+		self::assertStringContainsString( 'confirm its current key', self::text( $html ) );
 		self::assertSame( array( 'Continue fetching' ), array_map( static fn( $b ) => trim( $b->textContent ), iterator_to_array( self::xpath( $html )->query( '//button[@name="pickup"]' ) ) ), 'With a code one button, the one of its way (Behebung L12).' );
 		list( $html ) = self::pickup( array( 'code' => 'ab_mcp_sync_pickup_unknown', 'way' => 'The staging site no longer knows this fetch: begin again with Fetch the state from staging on the page AlphaBridge → Staging.' ) + $goes );
 		self::assertSame( array(), self::marked_forms( $html ) );
@@ -573,6 +574,310 @@ final class StagingPieceRowsTest extends TestCase {
 		$list = AB_MCP_Transfer_View::html( self::view( self::entrance( array( $take ) ), array( 'runs' => array( array( 'run_id' => 17, 'type' => 'push', 'state' => 'open' ) + $back ) ) ) );
 		$keys = array_map( static fn( $f ) => $f->getAttribute( 'data-ab-auto-key' ), iterator_to_array( self::xpath( $list )->query( '//form[.//input[@name="action"][@value="ab_mcp_transfer_go_on"]]' ) ) );
 		self::assertSame( array( 'run' . AB_MCP_Transfer_View::auto_key( 'run|17' ) ), $keys, self::text( $list ) );
+	}
+
+	/**
+	 * H-1 (H1 of «Holen»). Prüft: a refusal the page can solve itself (busy,
+	 * the lock of the fetching as the answer of the last click) carries the
+	 * mark with the tries of its code and its pause, the line that the page
+	 * tries again by itself, and its sentence with «Continue fetching» for
+	 * the script to hide while it waits; the limits once after 15 minutes;
+	 * a refusal only the person solves (fetching switched off) its sentence
+	 * and exactly one button, no mark; an open takeover of the person that
+	 * goes on by itself: fetching waits for it without a button, the row of
+	 * the run stays visible under the form (Laufzeile zuerst); one that
+	 * stopped: the sentence names its row, one button; another tab finished
+	 * the fetching: no refusal. Every case of said() is in the table.
+	 * Sonst: the self-run stops at every refusal and asks the person.
+	 */
+	public function testARefusalThePageSolvesItselfTriesAgainAndOnlyThePersonsCaseAsksWithOneButton(): void {
+		$goes = array(
+			'stage'    => 'objects',
+			'packages' => 7,
+			'code'     => 'ab_mcp_sync_pickup_busy',
+			'way'      => \AB_MCP_Sync_Pickup::said( 'busy' )->get_error_message(),
+			'notes'    => array(),
+		);
+		$attr = static fn( string $html, string $name ): ?string => self::xpath( $html )->query( '//form[@data-ab-auto]' )->item( 0 )?->getAttribute( $name );
+		list( $html, $view ) = self::pickup( $goes, array( 'outcome' => array( 'ok' => false, 'text' => $goes['way'], 'code' => 'ab_mcp_sync_pickup_busy' ) ) );
+		self::assertSame( 'busy|objects:7:0:f00d', self::marked_forms( $html )[0]['stand'] ?? null, self::text( $html ) );
+		self::assertSame( array( '5', '1', 'busy' ), array( $attr( $html, 'data-ab-auto-retry' ), $attr( $html, 'data-ab-auto-wait' ), $attr( $html, 'data-ab-auto-code' ) ) );
+		self::assertNotNull( $attr( $html, 'data-ab-auto-free' ), 'The fetching writes no content: the ten minutes do not hold it.' );
+		self::assertStringContainsString( 'this page tries again by itself', self::text( $html ) );
+		self::assertSame( 2, self::xpath( $html )->query( '//*[@data-ab-auto-hide]' )->length, 'Its sentence and its button, hidden by the script while it waits.' );
+		self::assertSame( array( 'go_on' ), array_map( static fn( $b ) => $b->getAttribute( 'value' ), iterator_to_array( self::xpath( $html )->query( '//button[@name="pickup"]' ) ) ) );
+		self::assertNull( $view['outcome'], 'The answer stands in the form.' );
+		list( $html ) = self::pickup( array( 'code' => 'ab_mcp_sync_pickup_quota', 'way' => \AB_MCP_Sync_Pickup::said( 'quota' )->get_error_message() ) + $goes );
+		self::assertSame( array( '1', '15' ), array( $attr( $html, 'data-ab-auto-retry' ), $attr( $html, 'data-ab-auto-wait' ) ), 'The limits: once after a long pause.' );
+		// The lock of the fetching, refused before a step was kept (the code of the answer, R4 (3)).
+		$running = \AB_MCP_Sync_Pickup::said( 'running' );
+		list( $html, $view ) = self::pickup( array( 'code' => '' ) + $goes, array( 'outcome' => array( 'ok' => false, 'text' => $running->get_error_message(), 'code' => $running->get_error_code() ) ) );
+		self::assertSame( 'running|objects:7:0:f00d', self::marked_forms( $html )[0]['stand'] ?? null );
+		self::assertStringContainsString( 'A fetch is already running', self::text( $html ) );
+		self::assertNull( $view['outcome'] );
+		// Only the person: its sentence, exactly one button, no mark.
+		$off = \AB_MCP_Sync_Pickup::said( 'no_permit' )->get_error_message();
+		list( $html ) = self::pickup( array( 'code' => 'ab_mcp_sync_pickup_no_permit', 'way' => $off ) + $goes, array( 'outcome' => array( 'ok' => false, 'text' => $off, 'code' => 'ab_mcp_sync_pickup_no_permit' ) ) );
+		self::assertSame( array(), self::marked_forms( $html ) );
+		self::assertStringContainsString( 'Fetching is switched off on the staging site', self::text( $html ) );
+		self::assertSame( 1, self::xpath( $html )->query( '//form//button' )->length, 'Exactly one button.' );
+		self::assertStringNotContainsString( 'tries again by itself', self::text( $html ) );
+		// An open takeover of the person that goes on by itself: fetching waits for it, no button; its row under the form.
+		$run      = self::progress();
+		$open     = array( 'run_id' => 17, 'state' => 'open' );
+		$refused  = \AB_MCP_Sync_Pickup::said( 'run' );
+		$entrance = self::entrance( array(), array( 'run' => $run, 'pickup' => array( 'code' => '' ) + $goes ) );
+		$view     = self::view( $entrance, array( 'open' => $open, 'outcome' => array( 'ok' => false, 'text' => $refused->get_error_message(), 'code' => $refused->get_error_code() ) ) );
+		$html     = AB_MCP_Transfer_View::pickup_html( array( 'code' => '' ) + $goes, $view, 'f00d', 'k1' );
+		self::assertStringContainsString( 'fetching goes on by itself once it is done', self::text( $html ) );
+		self::assertSame( 0, self::xpath( $html )->query( '//button' )->length );
+		$list = AB_MCP_Transfer_View::html( $view );
+		self::assertStringContainsString( 'Taking over: 2 of 5 steps done.', self::text( $list ), 'The row of the open run stays while fetching goes on (Laufzeile zuerst).' );
+		self::assertSame( 'run17:2:5:open', self::marked_forms( $list )[0]['stand'] ?? null, 'Without the refusal the run goes on by itself.' );
+		// One that stopped: the sentence names its row, one button.
+		$view = self::view( self::entrance( array(), array( 'run' => self::progress( array( 'halt' => true ) ) ) ), array( 'open' => $open, 'outcome' => array( 'ok' => false, 'text' => $refused->get_error_message(), 'code' => $refused->get_error_code() ) ) );
+		$html = AB_MCP_Transfer_View::pickup_html( array( 'code' => '' ) + $goes, $view, 'f00d', 'k1' );
+		self::assertStringContainsString( 'in its row or in the list of the runs below, then use Continue fetching', self::text( $html ) );
+		self::assertSame( 1, self::xpath( $html )->query( '//button' )->length );
+		// Another tab finished the fetching: the state, no refusal.
+		$nothing = \AB_MCP_Sync_Pickup::said( 'nothing' );
+		list( , $view ) = self::pickup( array( 'stage' => 'done', 'code' => '' ) + $goes, array( 'outcome' => array( 'ok' => false, 'text' => $nothing->get_error_message(), 'code' => $nothing->get_error_code() ) ) );
+		self::assertNull( $view['outcome'] );
+		// Every case of said() is in the table, and each sentence of the person names a way.
+		preg_match_all( "/case '([a-z_]+)':/", (string) file_get_contents( __DIR__ . '/../includes/sync/class-sync-pickup.php' ), $m );
+		foreach ( array_merge( $m[1], array( 'failed', 'not_https', 'not_partner', 'dot_segment' ) ) as $case ) {
+			self::assertArrayHasKey( $case, AB_MCP_Transfer_View::PICKUP_CARE, $case );
+		}
+		self::assertNull( AB_MCP_Transfer_View::pickup_care( 'ab_mcp_sync_pickup_lock' ), 'The lock of another form is no case of the fetching.' );
+	}
+
+	/**
+	 * R4 (3). Prüft: the answer of the last click keeps the code of its
+	 * refusal, once. Sonst: the page cannot tell a lock from a refusal.
+	 */
+	public function testTheAnswerOfTheLastClickKeepsTheCodeOfItsRefusal(): void {
+		AB_MCP_Transfer::keep_outcome( \AB_MCP_Sync_Pickup::said( 'running' ) );
+		$take = new \ReflectionMethod( AB_MCP_Transfer::class, 'take_outcome' );
+		$kept = $take->invoke( null );
+		self::assertSame( array( false, 'ab_mcp_sync_pickup_running' ), array( $kept['ok'] ?? null, $kept['code'] ?? null ) );
+		self::assertNull( $take->invoke( null ), 'Once.' );
+		AB_MCP_Transfer::keep_outcome( 'Done.' );
+		self::assertSame( '', $take->invoke( null )['code'] ?? null, 'No refusal, no code.' );
+	}
+
+	/* ---------------------------------------------------------------- H-3 */
+
+	/** The form of the fetching of the entrance $in on the page with $over, and the page after it. */
+	private static function opened( array $in, array $over = array() ): array {
+		$view = self::view( $in, $over );
+		$html = AB_MCP_Transfer_View::pickup_html( $view['entrance']['pickup'] ?? null, $view, '', 'k1' );
+		return array( $html, $view );
+	}
+
+	/** The entrance of a person without a valid report: the code find() gave, no fetching of hers. */
+	private static function no_report( string $code, array $over = array() ): array {
+		return self::entrance(
+			array(),
+			array_replace(
+				array(
+					'report' => null,
+					'said'   => array(
+						'code' => 'ab_mcp_sync_report_' . $code,
+						'text' => 'No report.',
+						'way'  => 'No current state of the staging site is on this site: use Fetch the state from staging on the page AlphaBridge → Staging.',
+					),
+					'pickup' => null,
+				),
+				$over
+			)
+		);
+	}
+
+	/**
+	 * H-3 (H2 of «Holen»). Prüft: opening the page, the form of the fetching
+	 * carries the mark that presses «Fetch the state from staging» (begin)
+	 * only where the person has no valid report (none, expired, stale, of
+	 * another connection), also after a fetching done before; not with a
+	 * report younger than a day (the form gives its time to the other tabs),
+	 * not for packages that are missing, not while a takeover is open on the
+	 * site, not while the fetching of another person goes on (its sentence
+	 * with a way, the button hidden while the script looks again), not
+	 * without the confirmed key, not where the reports cannot be read, not
+	 * after a refusal of the last click only the person solves or one of
+	 * another form; after one the page solves itself the mark, its sentence
+	 * and button hidden while it waits.
+	 * Sonst: the person clicks to fetch each time she opens the page, or the
+	 * page begins a fetching over an open takeover, over the fetching of
+	 * another person or a report that holds, and the staging site packs its
+	 * whole inventory again.
+	 */
+	public function testOpeningThePageFetchesByItselfOnlyWhereThePersonHasNoValidReport(): void {
+		$form    = static fn( string $html ): ?\DOMElement => self::xpath( $html )->query( '//form' )->item( 0 );
+		$buttons = static fn( string $html ): array => array_map( static fn( $b ) => $b->getAttribute( 'value' ), iterator_to_array( self::xpath( $html )->query( '//button[@name="pickup"]' ) ) );
+		foreach ( array( 'unknown', 'expired', 'stale', 'foreign' ) as $code ) {
+			list( $html ) = self::opened( self::no_report( $code ) );
+			$marked       = self::marked_forms( $html );
+			self::assertCount( 1, $marked, $code . ': ' . self::text( $html ) );
+			self::assertSame( array( 'begin', 'ab_mcp_transfer_pickup', 'k1', 'time', 'open:' . $code . ':' ), array( $marked[0]['press'], $marked[0]['action'], $marked[0]['key'], $marked[0]['limit'], $marked[0]['stand'] ), $code );
+			self::assertTrue( $form( $html )->hasAttribute( 'data-ab-auto-open' ) && $form( $html )->hasAttribute( 'data-ab-auto-free' ), $code . ': the fetching writes no content, the ten minutes do not hold it.' );
+			self::assertSame( array( 'begin' ), $buttons( $html ), $code . ': the button it presses, the same as before.' );
+		}
+		// A fetching done before, its report expired since: the mark.
+		list( $html ) = self::opened( self::no_report( 'expired', array( 'pickup' => array( 'stage' => 'done', 'packages' => 3, 'code' => '', 'way' => null, 'notes' => array() ) ) ) );
+		self::assertCount( 1, self::marked_forms( $html ), self::text( $html ) );
+		// A report younger than a day: no mark; the form gives its time to the other tabs.
+		list( $html ) = self::opened( self::entrance( array() ) );
+		self::assertSame( array(), self::marked_forms( $html ) );
+		self::assertSame( '1762680000', $form( $html )->getAttribute( 'data-ab-auto-report' ) );
+		self::assertSame( array( 'begin' ), $buttons( $html ) );
+		// Packages missing for a report that holds: no mark (fetching again would pack it all for nothing).
+		list( $html ) = self::opened( self::entrance( array(), array( 'packages' => self::NO_PACKAGES ) ) );
+		self::assertSame( array(), self::marked_forms( $html ) );
+		// A takeover open on the site, of whichever person: no mark.
+		list( $html ) = self::opened( self::no_report( 'unknown' ), array( 'open' => array( 'run_id' => 17, 'state' => 'open' ) ) );
+		self::assertSame( array(), self::marked_forms( $html ) );
+		self::assertFalse( $form( $html )->hasAttribute( 'data-ab-auto-look' ) );
+		// The fetching of another person goes on: no begin; its sentence with a way, the button hidden while the script looks again.
+		list( $html ) = self::opened( self::no_report( 'unknown', array( 'another' => true ) ) );
+		self::assertSame( array(), self::marked_forms( $html ) );
+		self::assertTrue( $form( $html )->hasAttribute( 'data-ab-auto-look' ) );
+		self::assertStringContainsString( 'Someone else is fetching the state of the staging site right now', self::text( $html ) );
+		self::assertMatchesRegularExpression( '/\b[Ww]ait /', self::text( $html ), 'A sentence with its way (AnswerWayTest::WAY).' );
+		self::assertSame( 1, self::xpath( $html )->query( '//*[@data-ab-auto-hide]//button[@value="begin"]' )->length, 'Its button only once the script looked again five times.' );
+		self::assertSame( 0, self::xpath( $html )->query( '//p[contains(@class,"ab-direct__status")][@data-ab-auto-hide]' )->length, 'The sentence stands.' );
+		// The key not confirmed: no entrance, no mark, no sentence.
+		$status       = array_replace( self::view( array() )['status'], array( 'anchor' => array( 'active' => null, 'prepared' => null ) ) );
+		list( $html ) = self::opened( array(), array( 'entrance' => null, 'status' => $status ) );
+		self::assertSame( array(), self::marked_forms( $html ) );
+		self::assertFalse( $form( $html )->hasAttribute( 'data-ab-auto-look' ) );
+		list( $html ) = self::opened( self::no_report( 'unknown' ), array( 'status' => $status ) );
+		self::assertSame( array(), self::marked_forms( $html ), 'Without the confirmed key nothing, whatever the entrance says.' );
+		// The reports cannot be read: no mark.
+		list( $html ) = self::opened( self::entrance( array(), array( 'report' => null, 'said' => array( 'code' => 'ab_mcp_store_read', 'text' => 'The store cannot be read.', 'way' => null ), 'pickup' => null ) ) );
+		self::assertSame( array(), self::marked_forms( $html ) );
+		// After a refusal of the last click the page solves itself: the mark, its sentence and button hidden while it waits.
+		$busy                = \AB_MCP_Sync_Pickup::said( 'busy' );
+		list( $html, $view ) = self::opened( self::no_report( 'unknown' ), array( 'outcome' => array( 'ok' => false, 'text' => $busy->get_error_message(), 'code' => $busy->get_error_code() ) ) );
+		self::assertCount( 1, self::marked_forms( $html ), self::text( $html ) );
+		self::assertSame( 2, self::xpath( $html )->query( '//*[@data-ab-auto-hide]' )->length, 'Its sentence and its button.' );
+		self::assertStringContainsString( 'The staging site is already making a package', self::text( $html ) );
+		self::assertStringContainsString( 'this page tries again by itself', self::text( $html ) );
+		self::assertNull( $view['outcome'], 'The answer stands in the form.' );
+		// After one only the person solves: no mark, the refusal stays for the page.
+		$key                 = \AB_MCP_Sync_Pickup::said( 'key' );
+		list( $html, $view ) = self::opened( self::no_report( 'unknown' ), array( 'outcome' => array( 'ok' => false, 'text' => $key->get_error_message(), 'code' => $key->get_error_code() ) ) );
+		self::assertSame( array(), self::marked_forms( $html ) );
+		self::assertSame( $key->get_error_message(), $view['outcome']['text'] ?? null );
+		// The refusal of another form: no mark.
+		list( $html ) = self::opened( self::no_report( 'unknown' ), array( 'outcome' => array( 'ok' => false, 'text' => 'The takeover was refused.', 'code' => 'ab_mcp_sync_push_changed' ) ) );
+		self::assertSame( array(), self::marked_forms( $html ) );
+	}
+
+	/**
+	 * B1 of the Behebung of «Holen». Prüft: the pickup of another person
+	 * counts as going on only while its state was kept less than ten
+	 * minutes ago (not one kept before the time was kept, not the own one,
+	 * not one done); where it cannot be read it counts as going on (fails
+	 * closed). The page then gives the seconds until it counts as left off,
+	 * so the script looks again right then; one left off: the button and
+	 * the mark of opening the page at once. A begin of the last click it
+	 * refused shows the look and its sentence (the page reloads by itself),
+	 * also where the person has a report; once it is left off, no look.
+	 * Sonst: a tab opened earlier replaces the fetching of another person,
+	 * or a fetching left off holds the page forever.
+	 */
+	public function testThePickupOfAnotherPersonHoldsOnlyWhileItMovedAndFailsClosed(): void {
+		$this->paired();
+		$this->anchored();
+		$this->on( 'live' );
+		$print = \AB_MCP_Sync_Anchor::pair_print();
+		self::assertIsString( $print );
+		$state = static fn( array $over ): array => array_replace(
+			array(
+				'user'     => 4,
+				'pair'     => $print,
+				'stage'    => 'objects',
+				'packages' => array(),
+				'code'     => '',
+				'at'       => time() - 30,
+			),
+			$over
+		);
+		$set   = static function ( $value ): void {
+			$GLOBALS['ab_test_options'][ \AB_MCP_Sync_Pickup::OPTION ] = $value;
+		};
+		$set( $state( array( 'at' => time() - 601 ) ) );
+		self::assertFalse( \AB_MCP_Sync_Pickup::another(), 'Kept more than ten minutes ago: left off.' );
+		$set( $state( array() ) );
+		self::assertTrue( \AB_MCP_Sync_Pickup::another(), 'Kept half a minute ago: it goes on.' );
+		$in = \AB_MCP_Sync_Pickup::with_ways( array( 'said' => null, 'packages' => null, 'pieces' => array() ) );
+		self::assertTrue( $in['another'] );
+		self::assertGreaterThan( 560, $in['another_left'], 'The seconds until it counts as left off.' );
+		self::assertLessThanOrEqual( 570, $in['another_left'] );
+		$set( array_diff_key( $state( array() ), array( 'at' => true ) ) );
+		self::assertFalse( \AB_MCP_Sync_Pickup::another(), 'Kept before the time was kept: left off.' );
+		$set( $state( array( 'user' => 3 ) ) );
+		self::assertFalse( \AB_MCP_Sync_Pickup::another(), 'The own one.' );
+		$set( $state( array( 'stage' => 'done' ) ) );
+		self::assertFalse( \AB_MCP_Sync_Pickup::another(), 'Done.' );
+		$set( 'a:3:{s:4:"user";i:4' );
+		self::assertTrue( \AB_MCP_Sync_Pickup::another(), 'A state that cannot be read: it goes on (fails closed).' );
+		$in = \AB_MCP_Sync_Pickup::with_ways( array( 'said' => null, 'packages' => null, 'pieces' => array() ) );
+		self::assertSame( array( true, 0 ), array( $in['another'], $in['another_left'] ), 'No seconds: the page looks again five times at most.' );
+		unset( $GLOBALS['ab_test_options'][ \AB_MCP_Sync_Pickup::OPTION ] );
+		self::assertFalse( \AB_MCP_Sync_Pickup::another(), 'None.' );
+
+		// The page: the seconds on the look; left off, the mark of opening the page at once.
+		$form         = static fn( string $html ) => self::xpath( $html )->query( '//form' )->item( 0 );
+		list( $html ) = self::opened( self::no_report( 'unknown', array( 'another' => true, 'another_left' => 90 ) ) );
+		self::assertSame( '90', $form( $html )->getAttribute( 'data-ab-auto-look' ) );
+		self::assertStringContainsString( 'this page reloads by itself when it is done', self::text( $html ) );
+		list( $html ) = self::opened( self::no_report( 'unknown', array( 'another' => false, 'another_left' => null ) ) );
+		self::assertFalse( $form( $html )->hasAttribute( 'data-ab-auto-look' ) );
+		self::assertSame( 'begin', self::marked_forms( $html )[0]['press'] ?? null, 'Left off: the button, pressed by itself.' );
+		// The begin of the last click refused for it: the look and its sentence, the answer stands in the form, also with a report.
+		$another             = \AB_MCP_Sync_Pickup::said( 'another' );
+		$refused             = array( 'outcome' => array( 'ok' => false, 'text' => $another->get_error_message(), 'code' => $another->get_error_code() ) );
+		list( $html, $view ) = self::opened( self::entrance( array(), array( 'another' => true, 'another_left' => 300 ) ), $refused );
+		self::assertSame( '300', $form( $html )->getAttribute( 'data-ab-auto-look' ), self::text( $html ) );
+		self::assertSame( array(), self::marked_forms( $html ), 'No begin.' );
+		self::assertStringContainsString( $another->get_error_message(), self::text( $html ) );
+		self::assertMatchesRegularExpression( '/\b[Ww]ait /', $another->get_error_message(), 'A sentence with its way (AnswerWayTest::WAY).' );
+		self::assertNull( $view['outcome'] );
+		// Left off since: no look, the refusal does not stand.
+		list( $html, $view ) = self::opened( self::no_report( 'unknown', array( 'another' => false, 'another_left' => null ) ), $refused );
+		self::assertFalse( $form( $html )->hasAttribute( 'data-ab-auto-look' ) );
+		self::assertSame( 'begin', self::marked_forms( $html )[0]['press'] ?? null );
+		self::assertNull( $view['outcome'] );
+	}
+
+	/**
+	 * B2 of the Behebung of «Holen». Prüft: an open takeover the page does
+	 * not see (closed since, or the runs cannot be read) that refused the
+	 * last click is tried again as a step the page solves itself: the mark
+	 * with five tries, the first pause of a minute and its code, its
+	 * sentence standing while the page waits, «Continue fetching» hidden
+	 * meanwhile; never the mark that goes on after a second.
+	 * Sonst: where the runs cannot be read the page sends «Continue
+	 * fetching» each second without end, and the person never reads why.
+	 */
+	public function testAnOpenTakeoverThePageDoesNotSeeIsTriedAgainWithItsPausesAndItsSentence(): void {
+		$goes    = array(
+			'stage'    => 'report',
+			'packages' => 3,
+			'code'     => '',
+			'way'      => null,
+			'notes'    => array(),
+		);
+		$refused = \AB_MCP_Sync_Pickup::said( 'run' );
+		$attr    = static fn( string $html, string $name ): ?string => self::xpath( $html )->query( '//form[@data-ab-auto]' )->item( 0 )?->getAttribute( $name );
+		list( $html, $view ) = self::pickup( $goes, array( 'outcome' => array( 'ok' => false, 'text' => $refused->get_error_message(), 'code' => $refused->get_error_code() ) ) );
+		self::assertSame( array( '5', '1', 'run' ), array( $attr( $html, 'data-ab-auto-retry' ), $attr( $html, 'data-ab-auto-wait' ), $attr( $html, 'data-ab-auto-code' ) ), self::text( $html ) );
+		self::assertFalse( self::xpath( $html )->query( '//form[@data-ab-auto]' )->item( 0 )->hasAttribute( 'data-ab-auto-limit' ), 'Not the mark that goes on after a second.' );
+		self::assertSame( 1, self::xpath( $html )->query( '//p[contains(@class,"ab-direct__status")][not(@data-ab-auto-hide)]' )->length, 'Its sentence stands while the page waits.' );
+		self::assertStringContainsString( $refused->get_error_message(), self::text( $html ) );
+		self::assertSame( 1, self::xpath( $html )->query( '//*[@data-ab-auto-hide]//button[@value="go_on"]' )->length, '«Continue fetching» hidden while it waits.' );
+		self::assertNull( $view['outcome'] );
 	}
 
 	/**
@@ -704,7 +1009,7 @@ final class StagingPieceRowsTest extends TestCase {
 		$row  = self::row( $html, 60 );
 		self::assertStringNotContainsString( 'Fetch the state from staging above first', $row );
 		self::assertStringContainsString( 'first page', $row );
-		self::assertStringContainsString( 'each fetch brings the contents of the next 50', $row, 'Behebung K4.' );
+		self::assertStringContainsString( 'each fetch brings the contents of the next pages', $row, 'Behebung K4; not «the next 50», as an entry that waits counts among them (H1).' );
 		self::assertStringNotContainsString( 'content of this page', $row, 'No promise for a later page (Behebung K4).' );
 		self::assertStringNotContainsString( 'not on this site yet: use Fetch', self::text( $html ) );
 		self::assertStringContainsString( 'Take over the pages on the first page, then fetch again', self::text( $html ) );
@@ -872,6 +1177,18 @@ final class StagingPieceRowsTest extends TestCase {
 		$said         = $plain->invoke( null, new \WP_Error( 'ab_mcp_sync_report_parts', 'A part of the report did not read.' ), 'report' );
 		list( $html ) = self::pickup( array( 'code' => $said->get_error_code(), 'way' => $said->get_error_message() ) + $goes );
 		self::assertSame( array( 'go_on' ), self::pickup_buttons( $html ), 'One more try may pass: only «Continue fetching».' );
+		// B3 of the Behebung of «Holen»: WordPress on the staging site newer than here keeps its own sentence with its way, the person's, no mark.
+		$said = $plain->invoke( null, new \WP_Error( 'ab_mcp_sync_report_wordpress', 'WordPress on the staging site (6.9) is newer than on this site (6.8). 1. Update WordPress on this site first: wp_update_core.' ), 'report' );
+		self::assertSame( 'ab_mcp_sync_pickup_wordpress', $said->get_error_code() );
+		self::assertSame( 'person', AB_MCP_Transfer_View::pickup_care( $said->get_error_code() )['who'] ?? null );
+		list( $html, $view ) = self::pickup( array( 'code' => $said->get_error_code(), 'way' => $said->get_error_message() ) + $goes, array( 'outcome' => array( 'ok' => false, 'text' => $said->get_error_message(), 'code' => $said->get_error_code() ) ) );
+		self::assertSame( array( 'begin' ), self::pickup_buttons( $html ), 'Only «Fetch the state from staging».' );
+		self::assertSame( array(), self::marked_forms( $html ), 'No mark: the page does not try again by itself.' );
+		self::assertStringNotContainsString( 'tries again by itself', self::text( $html ) );
+		self::assertStringContainsString( 'update WordPress on this site', self::text( $html ) );
+		self::assertMatchesRegularExpression( self::WAY, self::text( $html ) );
+		self::assertDoesNotMatchRegularExpression( self::NOT_FOR_A_PERSON, self::text( $html ) );
+		self::assertNull( $view['outcome'] );
 	}
 
 	/**

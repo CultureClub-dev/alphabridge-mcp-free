@@ -37,6 +37,7 @@ use AB_MCP_Sync_Pickup;
 use AB_MCP_Sync_Report;
 use AB_MCP_Test_Sync_Fetcher;
 use AB_MCP_Transfer;
+use AB_MCP_Transfer_View;
 use PHPUnit\Framework\TestCase;
 use ReflectionProperty;
 use RuntimeException;
@@ -421,7 +422,199 @@ final class SyncPickupTest extends TestCase {
 		self::assertCount( 8, array_unique( $said ), 'Each code its own sentence.' );
 	}
 
+	/* --------------------------------------------- H1 of «Holen» (R4) */
+
+	/**
+	 * H-6, R4 (1) and (2). Prüft: where the runs cannot be read the fetching
+	 * counts a run as open and orders nothing (fails closed); while the
+	 * fetching holds its lock no run begins, with a sentence and its way,
+	 * and nothing is written; once the lock is free the refusal is gone.
+	 * Sonst: a fetching replaces the report an open run reads.
+	 */
+	public function testTheFetchingAndARunNeverOverlapNotWhereTheRunsCannotBeRead(): void {
+		self::pair();
+		$fetcher = new SyncPickupCannedFetcher( 409, array( 'refused' => 'busy' ) );
+		$broken  = static fn( $query ) => false !== strpos( (string) $query, 'WHERE open_one = 1' ) ? 'SELECT * FROM `ab_mcp_no_such_table_h6`' : $query;
+		add_filter( 'query', $broken );
+		try {
+			$said = AB_MCP_Sync_Pickup::begin( true, $fetcher );
+		} finally {
+			remove_filter( 'query', $broken );
+		}
+		self::assertSame( 'ab_mcp_sync_pickup_run', is_wp_error( $said ) ? $said->get_error_code() : wp_json_encode( $said ), 'Fails closed.' );
+		self::assertSame( 0, $fetcher->calls, 'No order to the staging site.' );
+		self::assertNull( AB_MCP_Sync_Pickup::state(), 'No fetching begun.' );
+
+		$lock = \AB_MCP_Sync_Order::lock( AB_MCP_Sync_Pickup::OPTION_LOCK, AB_MCP_Sync_Pickup::LOCK_TTL );
+		self::assertIsString( $lock );
+		$run = array(
+			'type'        => 'push',
+			'source_id'   => 'h6',
+			'key_id'      => 'h6',
+			'pair_print'  => 'h6',
+			'report_hash' => str_repeat( 'a', 64 ),
+			'plan_hash'   => str_repeat( 'b', 64 ),
+			'user_id'     => 1,
+			'connection'  => 'h6',
+		);
+		$step = array(
+			'op'      => 'write',
+			'phase'   => 'pages',
+			'depends' => array(),
+			'pair_id' => null,
+			'parts'   => null,
+			'result'  => null,
+		);
+		try {
+			$made = \AB_MCP_Sync_Run::create( $run, array( $step ) );
+		} finally {
+			\AB_MCP_Sync_Order::unlock( AB_MCP_Sync_Pickup::OPTION_LOCK, $lock );
+		}
+		self::assertSame( 'ab_mcp_sync_pickup_lock', is_wp_error( $made ) ? $made->get_error_code() : wp_json_encode( $made ) );
+		self::assertMatchesRegularExpression( '/\bWait .*try again/', $made->get_error_message(), 'A sentence with its way.' );
+		self::assertNull( \AB_MCP_Sync_Run::open_run(), 'No run was made.' );
+		self::assertSame( $made->get_error_message(), \AB_MCP_Transfer::refusal_for_person( $made )->get_error_message(), 'The person reads the same sentence: no tool, no number.' );
+		self::assertFalse( \AB_MCP_Sync_Order::held( AB_MCP_Sync_Pickup::OPTION_LOCK ), 'The lock is free again.' );
+	}
+
+	/**
+	 * H-5 (H2 of «Holen»), the normal case. Prüft: opening the page without
+	 * a report and without a click before, the form of the fetching carries
+	 * the mark on «Fetch the state from staging»; pressed, the page goes on
+	 * over «Continue fetching» until the fetching is done, each step over
+	 * the button its mark names; then the list of the pieces shows without
+	 * a click, the form gives the time of the report to the other tabs, and
+	 * opening the page again fetches nothing. While the fetching goes on
+	 * the page of another administrator begins none over it (its sentence
+	 * with a way instead).
+	 * Sonst: the person clicks before she sees what changed, or each opening
+	 * of the page packs the whole inventory of the staging site again.
+	 */
+	public function testOpeningThePageFetchesByItselfOnceAndShowsTheListWithoutAClick(): void {
+		self::pair();
+		self::herbstfest();
+		self::b( array( array( 'op' => 'delete_option', 'name' => \AB_MCP_Sync_Order::OPTION_RATE ) ) );
+		$t                         = 0.0;
+		AB_MCP_Sync_Pickup::$clock = static function () use ( &$t ) {
+			return $t += 30.0;
+		};
+		$fetcher      = new SyncPickupTestFetcher();
+		list( $html ) = self::page();
+		self::assertSame( 'begin', self::press( $html ), 'Opening the page: the mark on «Fetch the state from staging». ' . wp_strip_all_tags( $html ) );
+		$said  = AB_MCP_Sync_Pickup::begin( true, $fetcher );
+		$admin = get_current_user_id();
+		$other = username_exists( 'zweite-h5' ) ? (int) username_exists( 'zweite-h5' ) : wp_insert_user(
+			array(
+				'user_login' => 'zweite-h5',
+				'user_pass'  => wp_generate_password(),
+				'role'       => 'administrator',
+			)
+		);
+		self::assertIsInt( $other );
+		wp_set_current_user( $other );
+		try {
+			list( $html ) = self::page();
+		} finally {
+			wp_set_current_user( $admin );
+		}
+		self::assertNull( self::press( $html ), 'Another administrator: no begin over the fetching that goes on.' );
+		self::assertStringContainsString( 'Someone else is fetching the state of the staging site right now: wait here, this page reloads by itself when it is done.', $html );
+		for ( $steps = 1; is_string( $said ) && $steps < 40; $steps++ ) {
+			list( $html ) = self::page();
+			$press        = self::press( $html );
+			if ( null === $press ) {
+				break;
+			}
+			self::assertSame( 'go_on', $press, 'Step ' . $steps . ': over «Continue fetching».' );
+			$said = AB_MCP_Sync_Pickup::go_on( $fetcher );
+		}
+		AB_MCP_Sync_Pickup::$clock = null;
+		self::assertIsString( $said, is_wp_error( $said ) ? $said->get_error_code() . ' ' . wp_json_encode( $fetcher->orders ) : '' );
+		self::assertSame( 'done', AB_MCP_Sync_Pickup::state()['stage'] ?? null );
+		self::assertGreaterThan( 2, $steps, 'At least one «Continue fetching» after the begin.' );
+		list( $html, $view ) = self::page();
+		self::assertNull( self::press( $html ), 'Opening the page again fetches nothing.' );
+		self::assertMatchesRegularExpression( '/data-ab-auto-report="' . (int) $view['entrance']['report']['created'] . '"/', $html, 'The time of the report for the other tabs.' );
+		$list = AB_MCP_Transfer_View::html( $view );
+		self::assertMatchesRegularExpression( '/data-entry="\d+"/', $list, 'The list of the pieces, without a click.' );
+		self::assertStringNotContainsString( 'No current state of the staging site', $list );
+	}
+
+	/**
+	 * B1 of the Behebung of «Holen». Prüft: the first person kept a
+	 * fetching that is not done; the begin of a second person refuses with
+	 * its own code and the sentence of the page (no order to the staging
+	 * site), and the state of the first stays as it was, also where it
+	 * cannot be read; her page looks again with the seconds until it counts
+	 * as left off. Kept more than ten minutes ago: the begin of the second
+	 * person goes through and the fetching is hers.
+	 * Sonst: a tab opened earlier replaces the fetching of another person,
+	 * or one left off holds the page forever.
+	 */
+	public function testTheBeginOfASecondPersonLeavesAFetchingThatGoesOnAndReplacesOneLeftOff(): void {
+		self::pair();
+		$said = AB_MCP_Sync_Pickup::begin( true, new SyncPickupCannedFetcher( 409, array( 'refused' => 'busy' ) ) );
+		self::assertSame( 'ab_mcp_sync_pickup_busy', is_wp_error( $said ) ? $said->get_error_code() : wp_json_encode( $said ) );
+		$kept = get_option( AB_MCP_Sync_Pickup::OPTION );
+		self::assertIsArray( $kept, 'The first person kept a fetching that is not done.' );
+		self::assertNotSame( 'done', $kept['stage'] );
+		$admin = get_current_user_id();
+		$other = username_exists( 'zweite-b1' ) ? (int) username_exists( 'zweite-b1' ) : wp_insert_user(
+			array(
+				'user_login' => 'zweite-b1',
+				'user_pass'  => wp_generate_password(),
+				'role'       => 'administrator',
+			)
+		);
+		self::assertIsInt( $other );
+		wp_set_current_user( $other );
+		try {
+			$second = new SyncPickupCannedFetcher( 409, array( 'refused' => 'busy' ) );
+			$said   = AB_MCP_Sync_Pickup::begin( true, $second );
+			self::assertSame( 'ab_mcp_sync_pickup_another', is_wp_error( $said ) ? $said->get_error_code() : wp_json_encode( $said ) );
+			self::assertSame( AB_MCP_Sync_Pickup::said( 'another' )->get_error_message(), $said->get_error_message() );
+			self::assertSame( 0, $second->calls, 'No order to the staging site.' );
+			self::assertSame( $kept, get_option( AB_MCP_Sync_Pickup::OPTION ), 'The state of the first person stays as it was.' );
+			list( $html ) = self::page();
+			self::assertNull( self::press( $html ), 'No begin by itself.' );
+			self::assertMatchesRegularExpression( '/data-ab-auto-look="(5[6-9]\d|600)"/', $html, 'The page looks again, at the latest when it counts as left off.' );
+			// The state cannot be read: it stays as it is (fails closed).
+			$broken    = static fn( $query ) => false !== strpos( (string) $query, "option_name = '" . AB_MCP_Sync_Pickup::OPTION . "'" ) ? 'SELECT * FROM `ab_mcp_no_such_table_b1`' : $query;
+			$old       = $kept;
+			$old['at'] = time() - 601;
+			update_option( AB_MCP_Sync_Pickup::OPTION, $old, false );
+			add_filter( 'query', $broken );
+			try {
+				$said = AB_MCP_Sync_Pickup::begin( true, $second );
+			} finally {
+				remove_filter( 'query', $broken );
+			}
+			self::assertSame( 'ab_mcp_sync_pickup_another', is_wp_error( $said ) ? $said->get_error_code() : wp_json_encode( $said ), 'Fails closed.' );
+			self::assertSame( 0, $second->calls );
+			self::assertSame( $old, get_option( AB_MCP_Sync_Pickup::OPTION ) );
+			// Kept more than ten minutes ago: left off, the begin goes through.
+			$said = AB_MCP_Sync_Pickup::begin( true, $second );
+			self::assertSame( 'ab_mcp_sync_pickup_busy', is_wp_error( $said ) ? $said->get_error_code() : wp_json_encode( $said ), 'The begin went through to the staging site.' );
+			self::assertSame( 1, $second->calls );
+			self::assertSame( $other, (int) ( get_option( AB_MCP_Sync_Pickup::OPTION )['user'] ?? 0 ), 'The fetching is the second person\'s.' );
+		} finally {
+			wp_set_current_user( $admin );
+		}
+	}
+
 	/* ------------------------------------------------------------ helpers */
+
+	/** The page as it opens: the form of the fetching as the admin draws it (transfer_pickup_html()), and the view after it. */
+	private static function page(): array {
+		$view = AB_MCP_Transfer::view();
+		$html = AB_MCP_Transfer_View::pickup_html( $view['entrance']['pickup'] ?? AB_MCP_Sync_Pickup::state(), $view, AB_MCP_Sync_Pickup::footprint(), AB_MCP_Transfer_View::auto_key( 'pickup|' . (string) AB_MCP_Sync_Anchor::pair_print() ) );
+		return array( $html, $view );
+	}
+
+	/** The button the mark of the form of the fetching presses; null without a mark. */
+	private static function press( string $html ): ?string {
+		return preg_match( '/data-ab-auto-press="([a-z_]+)"/', $html, $m ) ? $m[1] : null;
+	}
 
 	/**
 	 * A click whose order the fetcher refuses: the sentence of $code, and

@@ -71,6 +71,9 @@ final class AB_MCP_Sync_Pickup {
 	/** Seconds of the lock; longer than one request may take. */
 	const LOCK_TTL = 300;
 
+	/** Seconds after the time its state was last kept the pickup of another person counts as left off (B1 of the Behebung of «Holen»). */
+	const LEFT = 600;
+
 	/** Seconds one request works before the page says that it goes on. */
 	const BUDGET = 20;
 
@@ -174,7 +177,9 @@ final class AB_MCP_Sync_Pickup {
 
 	/**
 	 * Begin a pickup: the click of a person (POST and nonce checked by the
-	 * handler, $confirmed true then). A pickup begun before is replaced.
+	 * handler, $confirmed true then). A pickup begun before is replaced: the
+	 * own one, or one of another person left off (LEFT); not one of another
+	 * person that goes on, nor where it cannot be read (fresh()).
 	 *
 	 * @param bool        $confirmed True only after the nonce was checked.
 	 * @param object|null $fetcher   An object with get( $url, $args ), as AB_MCP_Sync_Fetcher; that one when null.
@@ -240,6 +245,70 @@ final class AB_MCP_Sync_Pickup {
 	}
 
 	/**
+	 * Whether the pickup of another person goes on (other()): the page
+	 * begins none over it by itself (H2 of «Holen»), and begin() refuses
+	 * (B1 of the Behebung). Reads only.
+	 *
+	 * @return bool
+	 */
+	public static function another() {
+		return null !== self::other();
+	}
+
+	/**
+	 * The seconds until the pickup of another person for the pair as it is,
+	 * stored and not done, counts as left off (LEFT after the time its
+	 * state was last kept; one kept before that time was kept counts as
+	 * left off); 0 where the state cannot be read (fails closed: the page
+	 * looks again at most five times, then its button stands); null for
+	 * none, the own one or one left off. Reads only.
+	 *
+	 * @return int|null
+	 */
+	private static function other() {
+		$state = self::stored();
+		if ( false === $state ) {
+			return 0;
+		}
+		$print = AB_MCP_Sync_Anchor::pair_print();
+		if ( null === $state || null === $print || (int) $state['user'] === get_current_user_id() || ! hash_equals( (string) $state['pair'], $print ) || 'done' === $state['stage'] ) {
+			return null;
+		}
+		// A time ahead of the clock counts as now.
+		$left = min( self::LEFT, (int) ( $state['at'] ?? 0 ) + self::LEFT - time() );
+		return $left > 0 ? $left : null;
+	}
+
+	/**
+	 * The state of the pickup as it is stored, read past every cache where
+	 * a database answers (begin() asks under the lock): null for none,
+	 * false where it cannot be read (an error of the database, or a value
+	 * that is no state).
+	 *
+	 * @return array|false|null
+	 */
+	private static function stored() {
+		global $wpdb;
+		if ( ! ( $wpdb instanceof wpdb ) ) {
+			// Without a database (the unit tests).
+			$state = get_option( self::OPTION, null );
+		} else {
+			$suppress = $wpdb->suppress_errors( true );
+			$raw      = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", self::OPTION ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name from $wpdb.
+			$failed   = '' !== (string) $wpdb->last_error;
+			$wpdb->suppress_errors( $suppress );
+			if ( $failed ) {
+				return false;
+			}
+			$state = null === $raw ? null : maybe_unserialize( $raw );
+		}
+		if ( null === $state ) {
+			return null;
+		}
+		return is_array( $state ) && isset( $state['user'], $state['pair'], $state['stage'] ) ? $state : false;
+	}
+
+	/**
 	 * A print of the whole state of the pickup of this person as it is
 	 * stored (its order, cursor, report and contents with it) and of the
 	 * files of the package it goes on with that arrived so far (arrived()),
@@ -261,6 +330,8 @@ final class AB_MCP_Sync_Pickup {
 	 * @return string
 	 */
 	private static function print_of( array $state, $arrived ) {
+		// The time it was kept is no progress (B1): a step kept again unchanged leaves the print.
+		unset( $state['at'] );
 		return substr( hash( 'sha256', (string) wp_json_encode( array( $state, (int) $arrived ) ) ), 0, 16 );
 	}
 
@@ -344,6 +415,10 @@ final class AB_MCP_Sync_Pickup {
 		if ( self::run_open() ) {
 			return self::said( 'run' );
 		}
+		// The pickup of another person goes on, or cannot be read: it stays as it is (B1).
+		if ( null !== self::other() ) {
+			return self::said( 'another' );
+		}
 		delete_option( self::OPTION_ORDER );
 		return array(
 			'user'      => get_current_user_id(),
@@ -365,13 +440,19 @@ final class AB_MCP_Sync_Pickup {
 	}
 
 	/**
-	 * Whether a takeover is open on this site (its report is not replaced).
+	 * Whether a takeover is open on this site (its report is not replaced):
+	 * also where the runs cannot be read, so the fetching fails closed (H1,
+	 * the order after R4 (1)).
 	 *
 	 * @return bool
 	 */
 	private static function run_open() {
 		self::load();
-		return AB_MCP_Sync_Schema::available() && is_array( AB_MCP_Sync_Run::open_run() );
+		if ( ! AB_MCP_Sync_Schema::available() ) {
+			return false;
+		}
+		$open = AB_MCP_Sync_Run::open_run();
+		return is_array( $open ) || is_wp_error( $open );
 	}
 
 	/**
@@ -389,11 +470,13 @@ final class AB_MCP_Sync_Pickup {
 	}
 
 	/**
-	 * Keep the state (no autoload).
+	 * Keep the state (no autoload), with the time it was kept: the pickup
+	 * of another person counts as left off LEFT after it (B1).
 	 *
 	 * @param array $state State.
 	 */
 	private static function keep( array $state ) {
+		$state['at'] = time();
 		update_option( self::OPTION, $state, false );
 	}
 
@@ -457,6 +540,10 @@ final class AB_MCP_Sync_Pickup {
 		$code = (string) $error->get_error_code();
 		if ( 0 === strpos( $code, 'ab_mcp_sync_pickup_' ) || 0 === strpos( $code, 'ab_mcp_sync_anchor_' ) || in_array( $code, self::FETCHER_SAID, true ) ) {
 			return $error;
+		}
+		// WordPress on the staging site newer than here (or a version unread): its own way, not a second try (B3).
+		if ( 'ab_mcp_sync_report_wordpress' === $code ) {
+			return self::said( 'wordpress' );
 		}
 		if ( in_array( $code, array_merge( self::NO_REPORT, self::GONE ), true ) ) {
 			return self::said( 'gone' );
@@ -854,7 +941,10 @@ final class AB_MCP_Sync_Pickup {
 	 * the words of the tools (way; the fields of T1 stay as they are):
 	 * pickup, its stage, packages and code, with way the sentence of its
 	 * refusal or that it goes on (null when done) and notes the sentences
-	 * of files a package of media left out (null without a pickup); said,
+	 * of files a package of media left out (null without a pickup);
+	 * another, whether the pickup of another person goes on (another()),
+	 * and another_left, the seconds until it counts as left off (other());
+	 * said,
 	 * no report of the person or one outdated: fetch; packages, none, of an
 	 * earlier fetch or incomplete: fetch again; each piece refused for want
 	 * of its contents (fetch again), or because its content on the staging
@@ -873,6 +963,9 @@ final class AB_MCP_Sync_Pickup {
 			'way'      => '' !== $state['code'] ? self::way_of( $state['code'] ) : ( 'done' === $state['stage'] ? null : self::goes_on( $state['packages'] ) ),
 			'notes'    => array_map( static fn( $code ) => self::said( $code )->get_error_message(), $state['notes'] ),
 		);
+		$left                = self::other();
+		$out['another']      = null !== $left;
+		$out['another_left'] = $left;
 		if ( is_array( $out['said'] ) ) {
 			$out['said']['way'] = in_array( $out['said']['code'], self::NO_REPORT, true ) ? __( 'No current state of the staging site is on this site: use Fetch the state from staging on the page AlphaBridge → Staging.', 'alphabridge-mcp' ) : null;
 		}
@@ -903,7 +996,7 @@ final class AB_MCP_Sync_Pickup {
 
 	/**
 	 * The sentence of the code a step of the pickup ended with: its own,
-	 * the one for no connection for a fetcher code, else failed.
+	 * the own one of the fetcher for a fetcher code (H1), else failed.
 	 *
 	 * @param string $code The code.
 	 * @return string
@@ -913,7 +1006,7 @@ final class AB_MCP_Sync_Pickup {
 		if ( 0 === strpos( $code, $prefix ) ) {
 			return self::said( substr( $code, strlen( $prefix ) ) )->get_error_message();
 		}
-		return self::said( in_array( $code, self::FETCHER_SAID, true ) ? 'no_connection' : 'failed' )->get_error_message();
+		return in_array( $code, self::FETCHER_SAID, true ) ? AB_MCP_Sync_Fetcher::refusal( $code, '' )->get_error_message() : self::said( 'failed' )->get_error_message();
 	}
 
 	/* ------------------------------------------------------------ words */
@@ -1000,6 +1093,12 @@ final class AB_MCP_Sync_Pickup {
 				break;
 			case 'nothing':
 				$text = __( 'There is nothing to continue: use Fetch the state from staging on the page AlphaBridge → Staging.', 'alphabridge-mcp' );
+				break;
+			case 'another':
+				$text = __( 'Someone else is fetching the state of the staging site right now: wait here, this page reloads by itself when it is done.', 'alphabridge-mcp' );
+				break;
+			case 'wordpress':
+				$text = __( 'WordPress on the staging site is newer than on this site (or the version of one of them cannot be read), and nothing made with a newer WordPress is taken over onto an older one: update WordPress on this site under Dashboard → Updates (and AlphaBridge on both sites to the same version), then use Fetch the state from staging again.', 'alphabridge-mcp' );
 				break;
 			default:
 				$code = 'failed';

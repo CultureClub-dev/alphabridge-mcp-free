@@ -907,6 +907,26 @@ final class AB_MCP_Sync_Order {
 	}
 
 	/**
+	 * Whether a lock of lock() is held now (its time is not over), read
+	 * past every cache; one that cannot be read counts as held. Reads only.
+	 *
+	 * @param string $name Option name.
+	 * @return bool
+	 */
+	public static function held( $name ) {
+		global $wpdb;
+		if ( ! ( $wpdb instanceof wpdb ) ) {
+			$old = get_option( $name, null );
+			return is_string( $old ) && (int) $old >= time();
+		}
+		$suppress = $wpdb->suppress_errors( true );
+		$old      = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", $name ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name from $wpdb.
+		$failed   = '' !== (string) $wpdb->last_error;
+		$wpdb->suppress_errors( $suppress );
+		return $failed || ( is_string( $old ) && (int) $old >= time() );
+	}
+
+	/**
 	 * Free a lock: only the row that still holds this value goes.
 	 *
 	 * @param string $name  Option name.
