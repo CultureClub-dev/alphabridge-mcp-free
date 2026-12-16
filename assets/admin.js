@@ -915,7 +915,18 @@
 	 * on, the page reloads. Right before the send each of them is checked
 	 * again. At most one form a load, a run before the fetching. A click of
 	 * the person on such a form starts anew. No fetch, no ajax: the forms
-	 * and their handlers as they are. ---- */
+	 * and their handlers as they are.
+	 * The form of the fetching (data-ab-auto-free, H1 of «Holen») writes no
+	 * content: the ten minutes do not hold it. Where the server marked a
+	 * refused step it tries again by itself (data-ab-auto-retry: the tries
+	 * of its code, data-ab-auto-wait: the first pause in minutes): after a
+	 * pause of 1, 5, then 15 minutes (or always as long as it says), from
+	 * the last send or click of any tab, so it holds over a reload and in
+	 * two tabs; meanwhile the sentence and the button of the step are
+	 * hidden and one line says that it tries again. At most five sends in
+	 * a row, whatever the code, and the tries of the code: then its
+	 * sentence and «Continue fetching» stand again. A stand without a code
+	 * (it moved on) and a click start the count anew. ---- */
 	( function () {
 		var forms = Array.prototype.slice.call( document.querySelectorAll( 'form[data-ab-auto-key]' ) );
 		var store = null;
@@ -944,6 +955,8 @@
 		var SAME  = 5;
 		var FRESH = 600000;
 		var SENT  = 25000;
+		var TRIES = 5;
+		var PAUSE = [ 60000, 300000, 900000 ];
 		var born  = Date.now();
 		var own   = false;
 		var gone  = false;
@@ -963,10 +976,15 @@
 		}
 		function say( form, what ) {
 			var line = form.querySelector( '[data-ab-auto-line]' );
+			// The sentence and the button of a refused step, while the page tries again by itself.
+			var away = null !== form.getAttribute( 'data-ab-auto-retry' ) && ( 'wait' === what || 'goes' === what || 'working' === what );
+			Array.prototype.forEach.call( form.querySelectorAll( '[data-ab-auto-hide]' ), function ( el ) {
+				el.hidden = away;
+			} );
 			if ( ! line ) {
 				return;
 			}
-			line.hidden = false;
+			line.hidden = '' === what;
 			Array.prototype.forEach.call( line.querySelectorAll( '[data-ab-auto-say]' ), function ( el ) {
 				el.hidden = el.getAttribute( 'data-ab-auto-say' ) !== what;
 			} );
@@ -999,20 +1017,36 @@
 			} );
 			return out;
 		}
-		// Why it does not go on now ('' where it goes): paused, the fifth equal
-		// stand, neither moved (the seconds of the ten minutes the server gave
-		// at the load) nor clicked in the last ten minutes, this stand sent by
-		// another tab in the last 25 seconds.
+		// The tries of the code of a refused step (0: none marked).
+		function tries( form ) {
+			return parseInt( form.getAttribute( 'data-ab-auto-retry' ), 10 ) || 0;
+		}
+		// When a refused step may be tried again: its pause after the last
+		// send or click of any tab (or since it was first seen here).
+		function due( form, rec ) {
+			var first = parseInt( form.getAttribute( 'data-ab-auto-wait' ), 10 ) || 1;
+			var pause = first > 1 ? first * 60000 : PAUSE[ Math.min( rec.retries || 0, PAUSE.length - 1 ) ];
+			return Math.max( rec.sent || 0, rec.click || 0, rec.seen || 0 ) + pause;
+		}
+		// Why it does not go on now ('' where it goes): paused; a refused
+		// step: its tries are used (person), else only the pause counts;
+		// the fifth equal stand, neither moved (the seconds of the ten
+		// minutes the server gave at the load) nor clicked in the last ten
+		// minutes (not for the fetching), this stand sent by another tab in
+		// the last 25 seconds.
 		function hold( form, rec, stand, now ) {
 			var left = 1000 * ( parseInt( form.getAttribute( 'data-ab-auto-fresh' ), 10 ) || 0 );
 			var last = lately( rec.sends, now )[ stand ];
 			if ( rec.stop ) {
 				return 'rest';
 			}
+			if ( tries( form ) ) {
+				return ( rec.tries || 0 ) >= TRIES || ( ( rec.codes || {} )[ form.getAttribute( 'data-ab-auto-code' ) ] || 0 ) >= tries( form ) ? 'person' : '';
+			}
 			if ( 'time' !== form.getAttribute( 'data-ab-auto-limit' ) && rec.same >= SAME ) {
 				return 'long';
 			}
-			if ( now - born >= left && now - ( rec.click || 0 ) >= FRESH && now - ( rec.moved || 0 ) >= FRESH ) {
+			if ( null === form.getAttribute( 'data-ab-auto-free' ) && now - born >= left && now - ( rec.click || 0 ) >= FRESH && now - ( rec.moved || 0 ) >= FRESH ) {
 				return 'rest';
 			}
 			return last && ( '' === tab || last.tab !== tab ) ? 'rest' : '';
@@ -1069,16 +1103,31 @@
 				rec.stand = stand;
 				rec.same  = 1;
 			}
+			if ( tries( form ) ) {
+				// A refused step seen first, without a send or click before: its pause from now.
+				rec.seen = rec.sent || rec.click || rec.seen ? rec.seen : now;
+			} else {
+				// It moved on without a refusal: the tries start anew.
+				delete rec.tries;
+				delete rec.retries;
+				delete rec.codes;
+				delete rec.seen;
+			}
 			write( key, rec );
 			if ( armed ) {
 				return;
 			}
 			var why = hold( form, rec, stand, now );
+			if ( 'person' === why ) {
+				// Its sentence and «Continue fetching», as the server drew them.
+				return;
+			}
 			if ( why ) {
 				return say( form, why );
 			}
 			armed = { form: form, key: key, stand: stand, sent: false };
-			say( form, 'goes' );
+			var pause = tries( form ) ? Math.max( WAIT, due( form, rec ) - now ) : WAIT;
+			say( form, pause > WAIT ? 'wait' : 'goes' );
 			timer = setTimeout( function go() {
 				timer   = null;
 				var now = Date.now();
@@ -1090,8 +1139,17 @@
 					return window.location.reload();
 				}
 				var why = hold( form, rec, stand, now );
+				if ( 'person' === why ) {
+					return say( form, '' );
+				}
 				if ( why ) {
 					return say( form, why );
+				}
+				// Another tab tried it again meanwhile: the next pause.
+				if ( tries( form ) && due( form, rec ) > now ) {
+					say( form, 'wait' );
+					timer = setTimeout( go, due( form, rec ) - now );
+					return;
 				}
 				var focus = document.activeElement;
 				if ( focus && /^(INPUT|TEXTAREA|SELECT)$/.test( focus.tagName || '' ) && focus.closest && focus.closest( 'form' ) !== form ) {
@@ -1102,6 +1160,13 @@
 				rec.sentStand      = stand;
 				rec.sends          = lately( rec.sends, now );
 				rec.sends[ stand ] = { at: now, tab: tab };
+				// Each send counts, whatever the code; a refused step also for its code and its pause.
+				rec.tries = ( rec.tries || 0 ) + 1;
+				if ( tries( form ) ) {
+					rec.retries = ( rec.retries || 0 ) + 1;
+					rec.codes   = rec.codes || {};
+					rec.codes[ form.getAttribute( 'data-ab-auto-code' ) ] = ( rec.codes[ form.getAttribute( 'data-ab-auto-code' ) ] || 0 ) + 1;
+				}
 				write( key, rec );
 				armed.sent = true;
 				own        = true;
@@ -1114,7 +1179,7 @@
 					b.disabled = true;
 				} );
 				say( form, 'working' );
-			}, WAIT );
+			}, pause );
 		}
 		// A run before the fetching.
 		forms.filter( function ( f ) {

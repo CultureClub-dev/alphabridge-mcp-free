@@ -42,6 +42,52 @@ final class AB_MCP_Transfer_View {
 	const AUTO_FRESH = 600;
 
 	/**
+	 * Who takes care of a code of the fetching (H1 of «Holen», the order
+	 * after R4): self (the page waits and tries again over «Continue
+	 * fetching»: at most so many times, the first pause in minutes, then
+	 * 5 and 15, or always that long), reload (another tab finished it: the
+	 * page shows the state it reads), run (the open takeover first: the
+	 * page waits while it goes on by itself, else its row), person (its
+	 * sentence with the one button of its way). Keyed by each case of
+	 * AB_MCP_Sync_Pickup::said() and the codes of the fetcher; any other
+	 * code is no case of the fetching and stays as the page showed it.
+	 * Read only: the fetching and its handler stay as they are.
+	 */
+	const PICKUP_CARE = array(
+		'busy'            => array( 'self', 5, 1 ),
+		'running'         => array( 'self', 5, 1 ),
+		'no_connection'   => array( 'self', 5, 1 ),
+		'not_confirmed'   => array( 'self', 5, 1 ),
+		'not_taken'       => array( 'self', 5, 1 ),
+		// The import orders a part anew inside already.
+		'import'          => array( 'self', 2, 1 ),
+		'chunks'          => array( 'self', 2, 1 ),
+		// The limits clear after hours: once after a long pause.
+		'quota'           => array( 'self', 1, 15 ),
+		'quota_site'      => array( 'self', 1, 15 ),
+		'store'           => array( 'self', 2, 1 ),
+		'store_here'      => array( 'self', 2, 1 ),
+		'failed'          => array( 'self', 2, 1 ),
+		'report'          => array( 'self', 2, 1 ),
+		'nothing'         => array( 'reload', 0, 0 ),
+		'run'             => array( 'run', 0, 0 ),
+		'no_permit'       => array( 'person', 0, 0 ),
+		'permit_account'  => array( 'person', 0, 0 ),
+		'mode'            => array( 'person', 0, 0 ),
+		'key'             => array( 'person', 0, 0 ),
+		'anchor'          => array( 'person', 0, 0 ),
+		'unknown'         => array( 'person', 0, 0 ),
+		'gone'            => array( 'person', 0, 0 ),
+		// The rows of the files say why; one that holds the fetching up is the person's.
+		'media_too_large' => array( 'person', 0, 0 ),
+		'media_unread'    => array( 'person', 0, 0 ),
+		'media_withheld'  => array( 'person', 0, 0 ),
+		'not_https'       => array( 'person', 0, 0 ),
+		'not_partner'     => array( 'person', 0, 0 ),
+		'dot_segment'     => array( 'person', 0, 0 ),
+	);
+
+	/**
 	 * The word of the state of a run; an unknown state as it is.
 	 *
 	 * @param string $state The state (AB_MCP_Sync_Run).
@@ -246,15 +292,24 @@ final class AB_MCP_Transfer_View {
 	}
 
 	/**
-	 * The form of the fetching on the production site (T5, and P2 of the
-	 * screen): «Fetch the state from staging»; while a fetching of this
-	 * person goes on «Continue fetching» first with the packages so far,
-	 * and the mark the page goes on by itself with (auto_attrs()), but only
-	 * without a code, without a refusal of the last click and with no run
-	 * open; with a code its sentence and the one button of its way
-	 * («Continue fetching», or from the start where the way begins anew,
-	 * Behebung L12). The answer of the last click that
-	 * says the same as the form leaves $view, so it stands once.
+	 * The form of the fetching on the production site (T5, P2 of the screen,
+	 * H1 of «Holen»): «Fetch the state from staging»; while a fetching of
+	 * this person goes on «Continue fetching» first with the packages so
+	 * far, and the mark the page goes on by itself with (auto_attrs()), only
+	 * with no run open and not after a refusal of another form. With a code
+	 * (kept by the step, or that of the refusal of the last click on this
+	 * form before a step was kept: a lock, nothing to continue, an open run)
+	 * its care (pickup_care()): self, the mark with its tries, its pause and
+	 * the line that the page tries again by itself, its sentence and
+	 * «Continue fetching» for the script to hide while it waits and to show
+	 * once the tries are used; reload, a fetching another tab finished
+	 * stands without the refusal; run, while the open takeover of this
+	 * person goes on by itself a line that fetching waits for it and no
+	 * button, else the sentence that names its row and «Continue fetching»;
+	 * person, its sentence and the one button of its way («Continue
+	 * fetching», or from the start where the way begins anew, Behebung L12).
+	 * The answer of the last click that the form says leaves $view, so it
+	 * stands once.
 	 *
 	 * @param array|null $pickup AB_MCP_Sync_Pickup::state(), with way where the entrance gave it.
 	 * @param array      $view   AB_MCP_Transfer::view(); its outcome may be taken.
@@ -263,26 +318,149 @@ final class AB_MCP_Transfer_View {
 	 * @return string HTML, escaped.
 	 */
 	public static function pickup_html( $pickup, array &$view, $print, $key ) {
-		$goes    = is_array( $pickup ) && 'done' !== $pickup['stage'];
-		$code    = $goes ? (string) $pickup['code'] : '';
-		$outcome = $view['outcome'];
-		$auto    = $goes && '' === $code && ( null === $outcome || $outcome['ok'] ) && null === $view['open'];
-		$html    = '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="ab-staging-pickup" data-ab-auto-key="' . esc_attr( $key ) . '"';
-		$html   .= $auto ? self::auto_attrs( $pickup['stage'] . ':' . (int) $pickup['packages'] . ':' . count( (array) $pickup['notes'] ) . ':' . $print, 0, 'report' === $pickup['stage'] ) : '';
-		$html   .= '>' . wp_nonce_field( 'ab_mcp_transfer_pickup', '_wpnonce', true, false ) . '<input type="hidden" name="action" value="ab_mcp_transfer_pickup">';
+		$goes  = is_array( $pickup ) && 'done' !== $pickup['stage'];
+		$is    = self::pickup_is( $pickup, $view );
+		$stand = $goes ? $pickup['stage'] . ':' . (int) $pickup['packages'] . ':' . count( (array) $pickup['notes'] ) . ':' . $print : '';
+		$html  = '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="ab-staging-pickup" data-ab-auto-key="' . esc_attr( $key ) . '"';
+		if ( $is['retry'] ) {
+			$html .= self::auto_attrs( $is['short'] . '|' . $stand, 0, false ) . ' data-ab-auto-free data-ab-auto-retry="' . (int) $is['care']['tries'] . '" data-ab-auto-wait="' . (int) $is['care']['wait'] . '" data-ab-auto-code="' . esc_attr( $is['short'] ) . '"';
+		} elseif ( $is['auto'] ) {
+			$html .= self::auto_attrs( $stand, 0, 'report' === $pickup['stage'] ) . ' data-ab-auto-free';
+		}
+		$html .= '>' . wp_nonce_field( 'ab_mcp_transfer_pickup', '_wpnonce', true, false ) . '<input type="hidden" name="action" value="ab_mcp_transfer_pickup">';
 		if ( ! $goes ) {
 			return $html . '<p><button class="ab-btn" name="pickup" value="begin">' . esc_html__( 'Fetch the state from staging', 'alphabridge-mcp' ) . '</button></p></form>';
 		}
+		// While the page waits to try again the script hides the sentence and the button.
+		$hide  = $is['retry'] ? ' data-ab-auto-hide' : '';
+		$html .= ( '' === $is['said'] ? '' : '<p class="ab-direct__status"' . $hide . '>' . esc_html( $is['said'] ) . '</p>' ) . self::pickup_buttons( $is['buttons'], $hide );
+		return $html . ( $is['retry'] || $is['auto'] ? self::auto_line( __( 'Paused: fetching rests until you click Continue fetching.', 'alphabridge-mcp' ), $is['retry'] ) : '' ) . '</form>';
+	}
+
+	/**
+	 * What the form of the fetching shows (pickup_html()): the care of its
+	 * code, its case, whether it tries a refused step again (retry) or goes
+	 * on (auto), its sentence and its buttons (both, go_on, begin, '' for
+	 * none); the answer of the last click the form says leaves $view.
+	 *
+	 * @param array|null $pickup AB_MCP_Sync_Pickup::state(), with way.
+	 * @param array      $view   AB_MCP_Transfer::view(); its outcome may be taken.
+	 * @return array{care:array|null,short:string,retry:bool,auto:bool,said:string,buttons:string}
+	 */
+	private static function pickup_is( $pickup, array &$view ) {
+		$goes    = is_array( $pickup ) && 'done' !== $pickup['stage'];
+		$code    = $goes ? (string) $pickup['code'] : '';
+		$outcome = $view['outcome'];
+		// The answer of the last click on this form carries the code of its refusal (the order after R4, (3)).
+		$mine  = null !== $outcome && ! $outcome['ok'] && null !== self::pickup_care( (string) ( $outcome['code'] ?? '' ) );
+		$which = '' !== $code ? $code : ( $mine ? (string) $outcome['code'] : '' );
+		$care  = self::pickup_care( $which );
+		$who   = null === $care ? '' : $care['who'];
+		$free  = ( null === $outcome || $outcome['ok'] || $mine ) && null === $view['open'];
+		$is    = array(
+			'care'    => $care,
+			'short'   => self::pickup_short( $which ),
+			'retry'   => $goes && $free && 'self' === $who,
+			'auto'    => $goes && '' === $code && $free && ( ! $mine || 'run' === $who ),
+			'said'    => '',
+			'buttons' => '' === $code ? 'both' : 'go_on',
+		);
+		if ( ! $goes ) {
+			// Another tab finished the fetching: the page shows its state (H1).
+			$view['outcome'] = 'reload' === $who && is_array( $pickup ) ? null : $view['outcome'];
+			return $is;
+		}
 		/* translators: %d: the packages of the staging site taken over so far. */
-		$said = '' === $code ? sprintf( _n( 'Fetching the state of the staging site: %d package is here so far.', 'Fetching the state of the staging site: %d packages are here so far.', (int) $pickup['packages'], 'alphabridge-mcp' ), (int) $pickup['packages'] ) : (string) ( $pickup['way'] ?? '' );
-		if ( null !== $outcome && ( $said === $outcome['text'] || ( '' === $code && AB_MCP_Sync_Pickup::goes_on( (int) $pickup['packages'] ) === $outcome['text'] ) ) ) {
+		$is['said'] = '' === $code ? sprintf( _n( 'Fetching the state of the staging site: %d package is here so far.', 'Fetching the state of the staging site: %d packages are here so far.', (int) $pickup['packages'], 'alphabridge-mcp' ), (int) $pickup['packages'] ) : (string) ( $pickup['way'] ?? '' );
+		if ( $mine && '' === $code ) {
+			$is = self::pickup_before( $is, $who, (string) $outcome['text'], $view );
+		}
+		if ( $mine || ( null !== $outcome && ( $is['said'] === $outcome['text'] || ( '' === $code && AB_MCP_Sync_Pickup::goes_on( (int) $pickup['packages'] ) === $outcome['text'] ) ) ) ) {
 			$view['outcome'] = null;
 		}
-		$anew  = in_array( $code, self::PICKUP_ANEW, true );
-		$html .= ( '' === $said ? '' : '<p class="ab-direct__status">' . esc_html( $said ) . '</p>' ) . '<p>' . ( $anew ? '' : '<button class="ab-btn" name="pickup" value="go_on">' . esc_html__( 'Continue fetching', 'alphabridge-mcp' ) . '</button> ' );
-		// With a code one button, the one of its way (Behebung L12).
-		$html .= '' !== $code && ! $anew ? '</p>' : '<button class="ab-btn' . ( $anew ? '' : ' ab-btn--ghost' ) . '" name="pickup" value="begin">' . esc_html__( 'Fetch the state from staging', 'alphabridge-mcp' ) . '</button></p>';
-		return $html . ( $auto ? self::auto_line( __( 'Paused: fetching rests until you click Continue fetching.', 'alphabridge-mcp' ) ) : '' ) . '</form>';
+		$is['buttons'] = in_array( $code, self::PICKUP_ANEW, true ) ? 'begin' : $is['buttons'];
+		return $is;
+	}
+
+	/**
+	 * The sentence and buttons of a refusal of the last click before a step
+	 * was kept (pickup_is()): an open takeover first, while that of this
+	 * person goes on by itself a line that fetching waits for it and no
+	 * button, else the sentence that names its row; one closed meanwhile:
+	 * fetching goes on; any other its own sentence and «Continue fetching».
+	 *
+	 * @param array  $is   pickup_is() so far.
+	 * @param string $who  Its care.
+	 * @param string $text The sentence of the refusal.
+	 * @param array  $view AB_MCP_Transfer::view().
+	 * @return array
+	 */
+	private static function pickup_before( array $is, $who, $text, array $view ) {
+		if ( 'run' !== $who ) {
+			return array_replace( $is, array( 'said' => $text, 'buttons' => 'go_on' ) );
+		}
+		if ( null === $view['open'] ) {
+			return $is;
+		}
+		// The takeover that stands open goes on by itself: the one of this person, open, no step that failed.
+		$own = $view['entrance']['run'] ?? null;
+		if ( is_array( $own ) && 'open' === $own['state'] && empty( $own['halt'] ) && empty( $own['unknown'] ) && (int) $own['run_id'] === (int) $view['open']['run_id'] ) {
+			return array_replace( $is, array( 'said' => __( 'A takeover is open on this site: fetching goes on by itself once it is done.', 'alphabridge-mcp' ), 'buttons' => '' ) );
+		}
+		return array_replace( $is, array( 'said' => __( 'A takeover is still open on this site, so fetching waits: go on with it or abort it in its row or in the list of the runs below, then use Continue fetching.', 'alphabridge-mcp' ), 'buttons' => 'go_on' ) );
+	}
+
+	/**
+	 * The buttons of the form of the fetching: «Continue fetching» with
+	 * «Fetch the state from staging» beside it (both), one of them (go_on,
+	 * begin), or none ('').
+	 *
+	 * @param string $buttons Which.
+	 * @param string $hide    The attribute that lets the script hide them, or ''.
+	 * @return string HTML, escaped.
+	 */
+	private static function pickup_buttons( $buttons, $hide ) {
+		if ( '' === $buttons ) {
+			return '';
+		}
+		$go_on = '<button class="ab-btn" name="pickup" value="go_on">' . esc_html__( 'Continue fetching', 'alphabridge-mcp' ) . '</button>';
+		$begin = '<button class="ab-btn' . ( 'both' === $buttons ? ' ab-btn--ghost' : '' ) . '" name="pickup" value="begin">' . esc_html__( 'Fetch the state from staging', 'alphabridge-mcp' ) . '</button>';
+		return '<p' . $hide . '>' . ( 'begin' === $buttons ? $begin : ( 'both' === $buttons ? $go_on . ' ' . $begin : $go_on ) ) . '</p>';
+	}
+
+	/**
+	 * Who takes care of a code of the fetching (PICKUP_CARE): who, the
+	 * tries at most and the first pause in minutes; null for a code that is
+	 * no case of the fetching (the refusal of another form, also one about
+	 * the lock of the fetching, or '').
+	 *
+	 * @param string $code The code as kept or answered (ab_mcp_sync_pickup_…, or one of the fetcher).
+	 * @return array{who:string,tries:int,wait:int}|null
+	 */
+	public static function pickup_care( $code ) {
+		$care = self::PICKUP_CARE[ self::pickup_short( (string) $code ) ] ?? null;
+		if ( null === $care ) {
+			return null;
+		}
+		return array(
+			'who'   => $care[0],
+			'tries' => $care[1],
+			'wait'  => $care[2],
+		);
+	}
+
+	/**
+	 * The case of a code of the fetching: after ab_mcp_sync_pickup_, or the
+	 * code of the fetcher after ab_mcp_sync_; '' for any other.
+	 *
+	 * @param string $code The code.
+	 * @return string
+	 */
+	private static function pickup_short( $code ) {
+		if ( 0 === strpos( $code, 'ab_mcp_sync_pickup_' ) ) {
+			return substr( $code, strlen( 'ab_mcp_sync_pickup_' ) );
+		}
+		return in_array( $code, AB_MCP_Sync_Pickup::FETCHER_SAID, true ) ? substr( $code, strlen( 'ab_mcp_sync_' ) ) : '';
 	}
 
 	/**
@@ -307,14 +485,18 @@ final class AB_MCP_Transfer_View {
 	/**
 	 * The line the script shows in a form with the mark, each sentence
 	 * hidden until it holds: it goes on by itself (with «Pause here»), it
-	 * works, it takes longer than usual, it rests ($rest). Hidden as a whole
-	 * where no script runs, so the page promises nothing it does not do.
+	 * works, it takes longer than usual, it rests ($rest), and where it
+	 * tries a refused step again ($wait) that it waits for that, without a
+	 * button. Hidden as a whole where no script runs, so the page promises
+	 * nothing it does not do.
 	 *
 	 * @param string $rest The sentence while it rests, with the button that goes on.
+	 * @param bool   $wait Whether the page waits to try again (H1).
 	 * @return string HTML, escaped.
 	 */
-	private static function auto_line( $rest ) {
-		return '<p class="ab-note ab-staging-auto" data-ab-auto-line hidden><span data-ab-auto-say="goes" hidden>' . esc_html__( 'This page goes on by itself.', 'alphabridge-mcp' ) . '</span><span data-ab-auto-say="working" hidden>' . esc_html__( 'Working…', 'alphabridge-mcp' ) . '</span><span data-ab-auto-say="long" hidden>' . esc_html__( 'This takes longer than usual. Go on when you are ready.', 'alphabridge-mcp' ) . '</span><span data-ab-auto-say="rest" hidden>' . esc_html( $rest ) . '</span> <button type="button" class="ab-btn ab-btn--ghost ab-btn--sm" data-ab-auto-pause hidden>' . esc_html__( 'Pause here', 'alphabridge-mcp' ) . '</button></p>';
+	private static function auto_line( $rest, $wait = false ) {
+		$waits = $wait ? '<span data-ab-auto-say="wait" hidden>' . esc_html__( 'Fetching did not go through this time: this page tries again by itself in a few minutes.', 'alphabridge-mcp' ) . '</span>' : '';
+		return '<p class="ab-note ab-staging-auto" data-ab-auto-line hidden><span data-ab-auto-say="goes" hidden>' . esc_html__( 'This page goes on by itself.', 'alphabridge-mcp' ) . '</span><span data-ab-auto-say="working" hidden>' . esc_html__( 'Working…', 'alphabridge-mcp' ) . '</span><span data-ab-auto-say="long" hidden>' . esc_html__( 'This takes longer than usual. Go on when you are ready.', 'alphabridge-mcp' ) . '</span><span data-ab-auto-say="rest" hidden>' . esc_html( $rest ) . '</span>' . $waits . ' <button type="button" class="ab-btn ab-btn--ghost ab-btn--sm" data-ab-auto-pause hidden>' . esc_html__( 'Pause here', 'alphabridge-mcp' ) . '</button></p>';
 	}
 
 	/**
@@ -368,8 +550,9 @@ final class AB_MCP_Transfer_View {
 		$html      = '<div class="ab-staging ab-staging-transfer__pieces"><h3 class="ab-setting__title">' . esc_html__( 'Changed on staging', 'alphabridge-mcp' ) . '</h3>' . self::said_html( $view, $in );
 		$pickup    = $in['pickup'] ?? null;
 		if ( is_array( $pickup ) && 'done' !== $pickup['stage'] ) {
-			// Its sentence and its way stand at the form of the fetching (pickup_html()).
-			return $html . '<p class="ab-direct__status">' . esc_html__( 'The list waits until the state of the staging site is fetched: the fetching goes on above.', 'alphabridge-mcp' ) . '</p></div>';
+			// Its sentence and its way stand at the form of the fetching
+			// (pickup_html()); the open takeover of the person keeps its row (H1).
+			return $html . self::run_line( $in['run'] ) . '<p class="ab-direct__status">' . esc_html__( 'The list waits until the state of the staging site is fetched: the fetching goes on above.', 'alphabridge-mcp' ) . '</p></div>';
 		}
 		$report = $in['report'];
 		if ( null === $report || ! $report['done'] ) {
@@ -406,7 +589,7 @@ final class AB_MCP_Transfer_View {
 		$html .= '' === $rows ? ( '' === $both ? '<p class="ab-direct__status">' . esc_html__( 'No page, post or image waits to be taken over.', 'alphabridge-mcp' ) . '</p>' : '' ) : '<ul class="ab-staging-transfer__list-of-pieces">' . $rows . '</ul>';
 		$next = null === $in['next'] ? '' : ' <a href="' . esc_url( self::url( array( 'pieces_after' => (int) $in['next'] ), AB_MCP_Transfer::ANCHOR ) ) . '">' . esc_html__( 'Next 50', 'alphabridge-mcp' ) . '</a>';
 		if ( $later ) {
-			$html .= '<p>' . esc_html__( 'Take over the pages on the first page, then fetch again with Fetch the state from staging above: each fetch brings the contents of the next 50 pages, posts and images.', 'alphabridge-mcp' ) . ' <a href="' . esc_url( self::url( array(), AB_MCP_Transfer::ANCHOR ) ) . '">' . esc_html__( 'First page', 'alphabridge-mcp' ) . '</a>' . $next . '</p>';
+			$html .= '<p>' . esc_html__( 'Take over the pages on the first page, then fetch again with Fetch the state from staging above: each fetch brings the contents of the next pages, posts and images.', 'alphabridge-mcp' ) . ' <a href="' . esc_url( self::url( array(), AB_MCP_Transfer::ANCHOR ) ) . '">' . esc_html__( 'First page', 'alphabridge-mcp' ) . '</a>' . $next . '</p>';
 		} elseif ( '' !== $next ) {
 			// Those taken over drop out of the next state, so it brings the next ones (Behebung L2).
 			$html .= '<p>' . esc_html( $takes ? __( 'Take over the pages above first; fetching the state again then brings the next ones.', 'alphabridge-mcp' ) : ( $taken ? __( 'Use Fetch the state from staging above again: it brings the next ones in place of those taken over.', 'alphabridge-mcp' ) : __( 'Nothing above can be taken over yet, so fetching again brings no next ones: first use the way in each row above.', 'alphabridge-mcp' ) ) ) . $next . '</p>';
@@ -749,9 +932,10 @@ final class AB_MCP_Transfer_View {
 		$refused = $piece['refused'];
 		if ( is_array( $refused ) && null !== ( $refused['way'] ?? null ) ) {
 			// After the first page fetching brings nothing of it (Behebung L2).
-			// Each fetch brings the next 50, no promise for this page (Behebung K4).
+			// Each fetch brings the next ones, no promise for this page (Behebung K4);
+			// not «the next 50»: an entry that waits counts among them (H1).
 			return ! empty( $piece['later'] )
-				? __( 'Take over the pages on the first page first, then fetch again: each fetch brings the contents of the next 50 pages, posts and images.', 'alphabridge-mcp' )
+				? __( 'Take over the pages on the first page first, then fetch again: each fetch brings the contents of the next pages, posts and images.', 'alphabridge-mcp' )
 				: __( 'Use Fetch the state from staging above first: the content of this page is not on this site yet, or it changed on staging since.', 'alphabridge-mcp' );
 		}
 		if ( is_array( $refused ) && is_string( $refused['file'] ?? null ) ) {

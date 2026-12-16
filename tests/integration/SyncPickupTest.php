@@ -421,6 +421,61 @@ final class SyncPickupTest extends TestCase {
 		self::assertCount( 8, array_unique( $said ), 'Each code its own sentence.' );
 	}
 
+	/* --------------------------------------------- H1 of «Holen» (R4) */
+
+	/**
+	 * H-6, R4 (1) and (2). Prüft: where the runs cannot be read the fetching
+	 * counts a run as open and orders nothing (fails closed); while the
+	 * fetching holds its lock no run begins, with a sentence and its way,
+	 * and nothing is written; once the lock is free the refusal is gone.
+	 * Sonst: a fetching replaces the report an open run reads.
+	 */
+	public function testTheFetchingAndARunNeverOverlapNotWhereTheRunsCannotBeRead(): void {
+		self::pair();
+		$fetcher = new SyncPickupCannedFetcher( 409, array( 'refused' => 'busy' ) );
+		$broken  = static fn( $query ) => false !== strpos( (string) $query, 'WHERE open_one = 1' ) ? 'SELECT * FROM `ab_mcp_no_such_table_h6`' : $query;
+		add_filter( 'query', $broken );
+		try {
+			$said = AB_MCP_Sync_Pickup::begin( true, $fetcher );
+		} finally {
+			remove_filter( 'query', $broken );
+		}
+		self::assertSame( 'ab_mcp_sync_pickup_run', is_wp_error( $said ) ? $said->get_error_code() : wp_json_encode( $said ), 'Fails closed.' );
+		self::assertSame( 0, $fetcher->calls, 'No order to the staging site.' );
+		self::assertNull( AB_MCP_Sync_Pickup::state(), 'No fetching begun.' );
+
+		$lock = \AB_MCP_Sync_Order::lock( AB_MCP_Sync_Pickup::OPTION_LOCK, AB_MCP_Sync_Pickup::LOCK_TTL );
+		self::assertIsString( $lock );
+		$run = array(
+			'type'        => 'push',
+			'source_id'   => 'h6',
+			'key_id'      => 'h6',
+			'pair_print'  => 'h6',
+			'report_hash' => str_repeat( 'a', 64 ),
+			'plan_hash'   => str_repeat( 'b', 64 ),
+			'user_id'     => 1,
+			'connection'  => 'h6',
+		);
+		$step = array(
+			'op'      => 'write',
+			'phase'   => 'pages',
+			'depends' => array(),
+			'pair_id' => null,
+			'parts'   => null,
+			'result'  => null,
+		);
+		try {
+			$made = \AB_MCP_Sync_Run::create( $run, array( $step ) );
+		} finally {
+			\AB_MCP_Sync_Order::unlock( AB_MCP_Sync_Pickup::OPTION_LOCK, $lock );
+		}
+		self::assertSame( 'ab_mcp_sync_pickup_lock', is_wp_error( $made ) ? $made->get_error_code() : wp_json_encode( $made ) );
+		self::assertMatchesRegularExpression( '/\bWait .*try again/', $made->get_error_message(), 'A sentence with its way.' );
+		self::assertNull( \AB_MCP_Sync_Run::open_run(), 'No run was made.' );
+		self::assertSame( $made->get_error_message(), \AB_MCP_Transfer::refusal_for_person( $made )->get_error_message(), 'The person reads the same sentence: no tool, no number.' );
+		self::assertFalse( \AB_MCP_Sync_Order::held( AB_MCP_Sync_Pickup::OPTION_LOCK ), 'The lock is free again.' );
+	}
+
 	/* ------------------------------------------------------------ helpers */
 
 	/**

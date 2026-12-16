@@ -929,7 +929,7 @@ final class StagingTransferTest extends TestCase {
 		$this->submit( 'handle_transfer_notes', array( 'hidden' => '0' ), 'nonce-ab_mcp_transfer_notes' );
 		self::assertFalse( Moments::hidden() );
 		$view = AB_MCP_Transfer::view();
-		self::assertSame( array( 'ok' => true, 'text' => 'The edition notes show again on this site.' ), $view['outcome'] );
+		self::assertSame( array( 'ok' => true, 'text' => 'The edition notes show again on this site.', 'code' => '' ), $view['outcome'] );
 		self::assertNull( AB_MCP_Transfer::view()['outcome'], 'Once.' );
 	}
 

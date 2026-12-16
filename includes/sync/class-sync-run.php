@@ -402,7 +402,8 @@ final class AB_MCP_Sync_Run {
 	/**
 	 * Make a run with its steps, open. Refused while another run of this
 	 * site is not closed (the unique key of open_one holds it also against
-	 * a request in between): the answer names that run and the way.
+	 * a request in between): the answer names that run and the way; and
+	 * while a fetching of the state of the staging site holds its lock.
 	 *
 	 * @param array   $run   type, source_id, key_id, pair_print, report_hash,
 	 *                       plan_hash, user_id, connection, expires, budget
@@ -443,6 +444,12 @@ final class AB_MCP_Sync_Run {
 		}
 		if ( null !== $open ) {
 			return self::another_open( $open );
+		}
+		// A fetching that holds its lock replaces the report of its person at
+		// its end: no run begins beside it (H1, the order after R4 (2)). Only
+		// a refusal; it frees nothing.
+		if ( class_exists( 'AB_MCP_Sync_Order' ) && class_exists( 'AB_MCP_Sync_Pickup' ) && AB_MCP_Sync_Order::held( AB_MCP_Sync_Pickup::OPTION_LOCK ) ) {
+			return new WP_Error( 'ab_mcp_sync_pickup_lock', __( 'The state of the staging site is being fetched on this site right now, so nothing was begun and nothing was written. Wait until the fetching is done, then try again.', 'alphabridge-mcp' ) );
 		}
 		// This site has a run from here on: the filters of the takeover lock
 		// are hooked on its requests, before the first boundary can begin

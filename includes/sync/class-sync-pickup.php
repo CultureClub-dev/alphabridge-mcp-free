@@ -365,13 +365,19 @@ final class AB_MCP_Sync_Pickup {
 	}
 
 	/**
-	 * Whether a takeover is open on this site (its report is not replaced).
+	 * Whether a takeover is open on this site (its report is not replaced):
+	 * also where the runs cannot be read, so the fetching fails closed (H1,
+	 * the order after R4 (1)).
 	 *
 	 * @return bool
 	 */
 	private static function run_open() {
 		self::load();
-		return AB_MCP_Sync_Schema::available() && is_array( AB_MCP_Sync_Run::open_run() );
+		if ( ! AB_MCP_Sync_Schema::available() ) {
+			return false;
+		}
+		$open = AB_MCP_Sync_Run::open_run();
+		return is_array( $open ) || is_wp_error( $open );
 	}
 
 	/**
@@ -903,7 +909,7 @@ final class AB_MCP_Sync_Pickup {
 
 	/**
 	 * The sentence of the code a step of the pickup ended with: its own,
-	 * the one for no connection for a fetcher code, else failed.
+	 * the own one of the fetcher for a fetcher code (H1), else failed.
 	 *
 	 * @param string $code The code.
 	 * @return string
@@ -913,7 +919,7 @@ final class AB_MCP_Sync_Pickup {
 		if ( 0 === strpos( $code, $prefix ) ) {
 			return self::said( substr( $code, strlen( $prefix ) ) )->get_error_message();
 		}
-		return self::said( in_array( $code, self::FETCHER_SAID, true ) ? 'no_connection' : 'failed' )->get_error_message();
+		return in_array( $code, self::FETCHER_SAID, true ) ? AB_MCP_Sync_Fetcher::refusal( $code, '' )->get_error_message() : self::said( 'failed' )->get_error_message();
 	}
 
 	/* ------------------------------------------------------------ words */
