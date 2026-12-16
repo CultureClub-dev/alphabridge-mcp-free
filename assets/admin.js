@@ -896,4 +896,244 @@
 			fail();
 		} );
 	} );
+	/* ---- Goes on by itself (Bildschirm P2): a form the server marked
+	 * with data-ab-auto (the fetching of the state of the staging site, «Go
+	 * on» of the open takeover of this person) is sent once, a second after
+	 * the page loads, over its own button (requestSubmit, so the browser
+	 * sends that button and the nonce of the form as a click would); then
+	 * its buttons are locked. The pause, the counter of equal stands, the
+	 * last click of the person and the sends of each stand of the last 25
+	 * seconds live in localStorage under the key of the form (the site, the
+	 * person, the pair or the run), so every tab of the site shares them;
+	 * which tab sent, in sessionStorage. Nothing is sent: without
+	 * localStorage or requestSubmit, after «Pause here», at the fifth equal
+	 * stand (not where only the time counts), when it neither moved nor was
+	 * clicked in the last ten minutes, when another tab sent this stand in
+	 * the last 25 seconds (also where the page shows the answer of a click),
+	 * while the person types in another field, once the person sends any
+	 * form, follows a link or leaves the page; where another tab moved it
+	 * on, the page reloads. Right before the send each of them is checked
+	 * again. At most one form a load, a run before the fetching. A click of
+	 * the person on such a form starts anew. No fetch, no ajax: the forms
+	 * and their handlers as they are. ---- */
+	( function () {
+		var forms = Array.prototype.slice.call( document.querySelectorAll( 'form[data-ab-auto-key]' ) );
+		var store = null;
+		var tab   = '';
+		if ( ! forms.length ) {
+			return;
+		}
+		try {
+			store = window.localStorage;
+			store.setItem( 'ab-auto:probe', '1' );
+			store.removeItem( 'ab-auto:probe' );
+		} catch ( err ) {
+			return;
+		}
+		// This tab: a stand it sent itself goes on with its answer; one of another tab waits 25 seconds.
+		try {
+			tab = window.sessionStorage.getItem( 'ab-auto:tab' ) || '';
+			if ( ! tab ) {
+				tab = Date.now().toString( 36 ) + Math.random().toString( 36 ).slice( 2 );
+				window.sessionStorage.setItem( 'ab-auto:tab', tab );
+			}
+		} catch ( err ) {
+			tab = '';
+		}
+		var WAIT  = 1000;
+		var SAME  = 5;
+		var FRESH = 600000;
+		var SENT  = 25000;
+		var born  = Date.now();
+		var own   = false;
+		var gone  = false;
+		var armed = null;
+		var timer = null;
+		function read( key ) {
+			try {
+				return JSON.parse( store.getItem( 'ab-auto:' + key ) || '{}' ) || {};
+			} catch ( err ) {
+				return {};
+			}
+		}
+		function write( key, rec ) {
+			try {
+				store.setItem( 'ab-auto:' + key, JSON.stringify( rec ) );
+			} catch ( err ) {}
+		}
+		function say( form, what ) {
+			var line = form.querySelector( '[data-ab-auto-line]' );
+			if ( ! line ) {
+				return;
+			}
+			line.hidden = false;
+			Array.prototype.forEach.call( line.querySelectorAll( '[data-ab-auto-say]' ), function ( el ) {
+				el.hidden = el.getAttribute( 'data-ab-auto-say' ) !== what;
+			} );
+			var pause = line.querySelector( '[data-ab-auto-pause]' );
+			if ( pause ) {
+				pause.hidden = 'goes' !== what;
+			}
+		}
+		function stop() {
+			if ( timer ) {
+				clearTimeout( timer );
+				timer = null;
+			}
+		}
+		// The person sends a form, follows a link or leaves the page: nothing goes by itself after it.
+		function leave( rest ) {
+			gone = true;
+			stop();
+			if ( rest && armed && ! armed.sent ) {
+				say( armed.form, 'rest' );
+			}
+		}
+		// The sends of the last 25 seconds, by stand.
+		function lately( sends, now ) {
+			var out = {};
+			Object.keys( sends || {} ).forEach( function ( s ) {
+				if ( sends[ s ] && now - ( sends[ s ].at || 0 ) < SENT ) {
+					out[ s ] = sends[ s ];
+				}
+			} );
+			return out;
+		}
+		// Why it does not go on now ('' where it goes): paused, the fifth equal
+		// stand, neither moved (the seconds of the ten minutes the server gave
+		// at the load) nor clicked in the last ten minutes, this stand sent by
+		// another tab in the last 25 seconds.
+		function hold( form, rec, stand, now ) {
+			var left = 1000 * ( parseInt( form.getAttribute( 'data-ab-auto-fresh' ), 10 ) || 0 );
+			var last = lately( rec.sends, now )[ stand ];
+			if ( rec.stop ) {
+				return 'rest';
+			}
+			if ( 'time' !== form.getAttribute( 'data-ab-auto-limit' ) && rec.same >= SAME ) {
+				return 'long';
+			}
+			if ( now - born >= left && now - ( rec.click || 0 ) >= FRESH && now - ( rec.moved || 0 ) >= FRESH ) {
+				return 'rest';
+			}
+			return last && ( '' === tab || last.tab !== tab ) ? 'rest' : '';
+		}
+		document.addEventListener( 'submit', function ( e ) {
+			var form = e.target;
+			var key  = form && form.getAttribute ? form.getAttribute( 'data-ab-auto-key' ) : null;
+			if ( own ) {
+				return;
+			}
+			leave( null === key );
+			// A click of the person on a button of such a form: pause, counter and sends start anew.
+			if ( null !== key ) {
+				write( key, { click: Date.now() } );
+			}
+		} );
+		document.addEventListener( 'click', function ( e ) {
+			if ( e.target && e.target.closest && e.target.closest( 'a[href]' ) ) {
+				leave( true );
+			}
+		} );
+		window.addEventListener( 'pagehide', function () {
+			leave( false );
+		} );
+		document.addEventListener( 'click', function ( e ) {
+			var btn  = e.target && e.target.closest ? e.target.closest( '[data-ab-auto-pause]' ) : null;
+			var form = btn ? btn.closest( 'form' ) : null;
+			if ( ! form ) {
+				return;
+			}
+			var key = form.getAttribute( 'data-ab-auto-key' );
+			var rec = read( key );
+			rec.stop = true;
+			write( key, rec );
+			stop();
+			say( form, 'rest' );
+		} );
+		function arm( form ) {
+			var key    = form.getAttribute( 'data-ab-auto-key' );
+			var stand  = form.getAttribute( 'data-ab-auto' );
+			var button = form.querySelector( 'button[value="' + form.getAttribute( 'data-ab-auto-press' ) + '"]' );
+			var now    = Date.now();
+			if ( 'function' !== typeof form.requestSubmit || ! button ) {
+				return;
+			}
+			var rec = read( key );
+			if ( rec.stand === stand ) {
+				rec.same = ( rec.same || 0 ) + 1;
+			} else {
+				// Moved after a send of this browser in the last ten minutes: its own progress.
+				if ( undefined !== rec.sentStand && rec.sentStand === rec.stand && now - ( rec.sent || 0 ) < FRESH ) {
+					rec.moved = now;
+				}
+				rec.stand = stand;
+				rec.same  = 1;
+			}
+			write( key, rec );
+			if ( armed ) {
+				return;
+			}
+			var why = hold( form, rec, stand, now );
+			if ( why ) {
+				return say( form, why );
+			}
+			armed = { form: form, key: key, stand: stand, sent: false };
+			say( form, 'goes' );
+			timer = setTimeout( function go() {
+				timer   = null;
+				var now = Date.now();
+				var rec = read( key );
+				if ( gone ) {
+					return;
+				}
+				if ( ! rec.stop && rec.stand !== stand ) {
+					return window.location.reload();
+				}
+				var why = hold( form, rec, stand, now );
+				if ( why ) {
+					return say( form, why );
+				}
+				var focus = document.activeElement;
+				if ( focus && /^(INPUT|TEXTAREA|SELECT)$/.test( focus.tagName || '' ) && focus.closest && focus.closest( 'form' ) !== form ) {
+					timer = setTimeout( go, WAIT );
+					return;
+				}
+				rec.sent           = now;
+				rec.sentStand      = stand;
+				rec.sends          = lately( rec.sends, now );
+				rec.sends[ stand ] = { at: now, tab: tab };
+				write( key, rec );
+				armed.sent = true;
+				own        = true;
+				try {
+					form.requestSubmit( button );
+				} finally {
+					own = false;
+				}
+				Array.prototype.forEach.call( form.querySelectorAll( 'button' ), function ( b ) {
+					b.disabled = true;
+				} );
+				say( form, 'working' );
+			}, WAIT );
+		}
+		// A run before the fetching.
+		forms.filter( function ( f ) {
+			return null !== f.getAttribute( 'data-ab-auto' ) && 0 === f.getAttribute( 'data-ab-auto-key' ).indexOf( 'run' );
+		} ).concat( forms.filter( function ( f ) {
+			return null !== f.getAttribute( 'data-ab-auto' ) && 0 !== f.getAttribute( 'data-ab-auto-key' ).indexOf( 'run' );
+		} ) ).forEach( arm );
+		// Another tab paused it, or moved it on.
+		window.addEventListener( 'storage', function ( e ) {
+			if ( ! armed || armed.sent || e.key !== 'ab-auto:' + armed.key ) {
+				return;
+			}
+			var rec = read( armed.key );
+			if ( rec.stand !== armed.stand ) {
+				window.location.reload();
+			} else if ( rec.stop ) {
+				stop();
+				say( armed.form, 'rest' );
+			}
+		} );
+	}() );
 }() );

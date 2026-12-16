@@ -89,6 +89,9 @@ final class AB_MCP_Sync_Pickup {
 	/** The codes of find() for no report of the person, or one outdated. */
 	const NO_REPORT = array( 'ab_mcp_sync_report_unknown', 'ab_mcp_sync_report_expired', 'ab_mcp_sync_report_stale', 'ab_mcp_sync_report_foreign' );
 
+	/** The codes of a package of this fetching that is gone (removed after a day, or the pair changed since): a new beginning, never a second try (Behebung K1). */
+	const GONE = array( 'ab_mcp_sync_import_unknown', 'ab_mcp_sync_import_pair_changed', 'ab_mcp_sync_manifest_expired' );
+
 	/** The codes of the plan of a piece whose contents are not here, or of an earlier fetch. */
 	const NO_CONTENTS = array( 'ab_mcp_sync_push_packages', 'ab_mcp_sync_objects_missing', 'ab_mcp_sync_objects_report' );
 
@@ -234,6 +237,61 @@ final class AB_MCP_Sync_Pickup {
 			'code'     => $state['code'],
 			'notes'    => array_values( (array) ( $state['notes'] ?? array() ) ),
 		);
+	}
+
+	/**
+	 * A print of the whole state of the pickup of this person as it is
+	 * stored (its order, cursor, report and contents with it) and of the
+	 * files of the package it goes on with that arrived so far (arrived()),
+	 * for the page to see whether a click moved it on; '' where there is
+	 * none. Reads only.
+	 *
+	 * @return string
+	 */
+	public static function footprint() {
+		$state = self::mine();
+		return null === $state ? '' : self::print_of( $state, self::arrived( $state ) );
+	}
+
+	/**
+	 * The print of a state with the files of its package that arrived.
+	 *
+	 * @param array $state   State.
+	 * @param int   $arrived arrived().
+	 * @return string
+	 */
+	private static function print_of( array $state, $arrived ) {
+		return substr( hash( 'sha256', (string) wp_json_encode( array( $state, (int) $arrived ) ) ), 0, 16 );
+	}
+
+	/**
+	 * The files in the protected store of the package the pickup goes on
+	 * with ($state['current']) that arrived so far: a part of a package that
+	 * arrives moves the pickup on, though its state stays the same until the
+	 * package is complete (Behebung S5). 0 where none goes on or none
+	 * arrived, -1 where the store cannot be read. Reads only; the import as
+	 * it is.
+	 *
+	 * @param array $state State.
+	 * @return int
+	 */
+	private static function arrived( array $state ) {
+		$id = is_array( $state['current'] ?? null ) ? (string) ( $state['current']['package_id'] ?? '' ) : '';
+		if ( '' === $id ) {
+			return 0;
+		}
+		self::load();
+		$groups = AB_MCP_Protected_Store::groups( 'in' );
+		if ( is_wp_error( $groups ) ) {
+			return -1;
+		}
+		foreach ( $groups as $group ) {
+			if ( AB_MCP_Sync_Import::LABEL . $id === (string) $group['label'] && (int) $group['user_id'] === get_current_user_id() ) {
+				$files = AB_MCP_Protected_Store::files( 'in', (string) $group['gid'] );
+				return is_wp_error( $files ) ? -1 : count( $files );
+			}
+		}
+		return 0;
 	}
 
 	/**
@@ -388,7 +446,8 @@ final class AB_MCP_Sync_Pickup {
 	 * A refusal of a step in the words of this page (no names of tools): its
 	 * own, one of the fetcher and one of the pair as they are; one of the
 	 * storage of this site, of the report or of the import as a plain
-	 * sentence with its way.
+	 * sentence with its way; a package or report of it that is gone as the
+	 * new beginning (Behebung K1).
 	 *
 	 * @param WP_Error $error The refusal.
 	 * @param string   $stage The stage the step was in.
@@ -398,6 +457,9 @@ final class AB_MCP_Sync_Pickup {
 		$code = (string) $error->get_error_code();
 		if ( 0 === strpos( $code, 'ab_mcp_sync_pickup_' ) || 0 === strpos( $code, 'ab_mcp_sync_anchor_' ) || in_array( $code, self::FETCHER_SAID, true ) ) {
 			return $error;
+		}
+		if ( in_array( $code, array_merge( self::NO_REPORT, self::GONE ), true ) ) {
+			return self::said( 'gone' );
 		}
 		if ( 0 === strpos( $code, 'ab_mcp_store_' ) ) {
 			return self::said( 'store_here' );
@@ -917,6 +979,9 @@ final class AB_MCP_Sync_Pickup {
 				break;
 			case 'report':
 				$text = __( 'This site could not reckon the state of the staging site from its packages: use Continue fetching to try once more; if it stays so, begin again with Fetch the state from staging on the page AlphaBridge → Staging.', 'alphabridge-mcp' );
+				break;
+			case 'gone':
+				$text = __( 'The packages fetched so far or their report are no longer on this site: they are removed a day after they arrived, or the pair of the sites changed since. Begin again with Fetch the state from staging on the page AlphaBridge → Staging.', 'alphabridge-mcp' );
 				break;
 			case 'store_here':
 				$text = __( 'The storage of this site is full or cannot be written: wait until older packages are removed (normally a day after they arrived), or ask the host to check the free space; then use Continue fetching.', 'alphabridge-mcp' );

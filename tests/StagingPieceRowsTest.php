@@ -1,0 +1,932 @@
+<?php
+/**
+ * The list of the pieces on the page «Staging» (Bildschirm, branch A, part
+ * P1): after «Fetch the state from staging» each changed page, post and
+ * image stands in a row with «Take over» or with its reason and the way,
+ * and after the click the row says what arrived on the live site and what
+ * stays.
+ *
+ * - B-1: a row that goes carries the form of the handler of the piece
+ *   (ab_mcp_transfer_take with report_id, entry, state and the nonce bound
+ *   to report and entry), a locked one its reason and the way, no form.
+ * - B-8: a featured image whose file did not come along is not «with» the
+ *   piece (the plan writes it not): the row names it as not come along.
+ * - B-3: the result read from the run and its steps names what came along
+ *   and what stays, by name; closed otherwise, what stays written and the
+ *   way.
+ * - B-5 (P2): the mark that lets the page go on by itself (data-ab-auto,
+ *   assets/admin.js) stands only on the form of a fetching that goes on
+ *   without an error and on «Go on» of the open run of this person; an
+ *   error gives its sentence and the button of its way, done nothing.
+ *
+ * On two WordPress sites with the click: tests/integration/SyncPickupContentsTest.php (B-2).
+ *
+ * @package AlphaBridge_MCP
+ */
+
+declare( strict_types = 1 );
+
+namespace AlphaBridge\Tests;
+
+use AB_MCP_Transfer;
+use AB_MCP_Transfer_Moments as Moments;
+use AB_MCP_Transfer_View;
+use DOMDocument;
+use DOMXPath;
+use PHPUnit\Framework\TestCase;
+
+require_once __DIR__ . '/../includes/class-page-cache.php';
+require_once __DIR__ . '/../includes/class-preview-protection.php';
+require_once __DIR__ . '/../includes/tools/class-tools-staging.php';
+require_once __DIR__ . '/sync-run-stubs.php';
+require_once __DIR__ . '/SyncTrustSites.php';
+require_once __DIR__ . '/sync-stubs.php';
+require_once __DIR__ . '/../includes/sync/class-sync-pickup.php';
+
+final class StagingPieceRowsTest extends TestCase {
+
+	/** What a sentence for a person never holds: a tool, a case, an entry or run number. */
+	const NOT_FOR_A_PERSON = '/\bwp_[a-z_]+|\bcase\b|\bentry \d|\brun \d|\bab_mcp_/i';
+
+	/** AnswerWayTest::WAY, the part a sentence of the page uses. */
+	const WAY = '/\b(AlphaBridge →|[Uu]se |[Aa]sk |[Cc]heck |[Cc]hoose )/';
+
+	protected function setUp(): void {
+		ab_test_reset();
+		$GLOBALS['wpdb'] = new \AbTestSyncWpdb();
+		ab_test_add_user( 3 );
+		$GLOBALS['ab_test_current_user'] = 3;
+		$GLOBALS['ab_test_can']          = static fn(): bool => true;
+		Moments::$published              = null;
+	}
+
+	protected function tearDown(): void {
+		unset( $GLOBALS['wpdb'] );
+		Moments::$published = null;
+	}
+
+	/* ------------------------------------------------------------ helpers */
+
+	private static function xpath( string $html ): DOMXPath {
+		$doc = new DOMDocument();
+		$doc->loadHTML( '<!doctype html><meta charset="utf-8"><body>' . $html, LIBXML_NOERROR | LIBXML_NOWARNING );
+		return new DOMXPath( $doc );
+	}
+
+	private static function text( string $html ): string {
+		return trim( (string) preg_replace( '/\s+/u', ' ', self::xpath( $html )->query( '//body' )->item( 0 )->textContent ) );
+	}
+
+	/** The text of the row of entry $n. */
+	private static function row( string $html, int $n ): string {
+		$row = self::xpath( $html )->query( '//*[@data-entry="' . $n . '"]' )->item( 0 );
+		self::assertNotNull( $row, "A row for entry $n: " . self::text( $html ) );
+		return trim( (string) preg_replace( '/\s+/u', ' ', $row->textContent ) );
+	}
+
+	/** The page as AB_MCP_Transfer::view() gives it on the production site, with the entrance of the person. */
+	private static function view( array $entrance, array $over = array() ): array {
+		return array_replace(
+			array(
+				'side'        => 'production',
+				'status'      => array(
+					'side'   => 'production',
+					'next'   => 'The way on.',
+					'anchor' => array(
+						'active'   => array(
+							'fingerprint'  => 'ABCD EFGH IJKL MNOP QRST UVWX YZ23 4567',
+							'confirmed_at' => '2026-11-09T10:00:00Z',
+						),
+						'prepared' => null,
+					),
+					'tables' => true,
+					'run'    => null,
+				),
+				'store'       => null,
+				'report'      => null,
+				'runs'        => array(),
+				'open'        => null,
+				'interrupted' => null,
+				'run'         => null,
+				'pairs'       => null,
+				'notice'      => null,
+				'notes'       => array(
+					'possible' => false,
+					'hidden'   => false,
+				),
+				'outcome'     => null,
+				'entrance'    => $entrance,
+			),
+			$over
+		);
+	}
+
+	/** The entrance of the person (AB_MCP_Transfer::entrance()) with a done report and its pieces. */
+	private static function entrance( array $pieces, array $over = array() ): array {
+		return array_replace(
+			array(
+				'report'   => array(
+					'report_id' => 'r1',
+					'created'   => 1762680000,
+					'expires'   => 1762766400,
+					'done'      => true,
+				),
+				'said'     => null,
+				'packages' => null,
+				'pieces'   => $pieces,
+				'next'     => null,
+				'after'    => 0,
+				'run'      => null,
+				'pickup'   => array(
+					'stage'    => 'done',
+					'packages' => 3,
+					'code'     => '',
+					'way'      => null,
+					'notes'    => array(),
+				),
+				'unpaired' => null,
+			),
+			$over
+		);
+	}
+
+	/** A piece as piece_shown() gives it, with $over. */
+	private static function piece( int $n, array $over = array() ): array {
+		return array_replace(
+			array(
+				'n'        => $n,
+				'kind'     => 'post',
+				'subtype'  => 'page',
+				'ref'      => (string) ( 100 + $n ),
+				'identity' => array( 'post_name' => 'about' ),
+				'action'   => 'take_over',
+				'verdict'  => 'goes',
+				'with'     => array(),
+				'out'      => array(),
+				'held'     => array(),
+				'form'     => null,
+				'refused'  => null,
+				'plan'     => null,
+				'title'    => null,
+				'status'   => null,
+				'result'   => null,
+			),
+			$over
+		);
+	}
+
+	/** The forms of the HTML: their fields, without the referer. */
+	private static function forms( string $html ): array {
+		$x   = self::xpath( $html );
+		$out = array();
+		foreach ( $x->query( '//form' ) as $form ) {
+			$fields = array();
+			foreach ( $x->query( './/input', $form ) as $input ) {
+				$fields[ $input->getAttribute( 'name' ) ] = $input->getAttribute( 'value' );
+			}
+			unset( $fields['_wp_http_referer'] );
+			$fields['#button'] = trim( (string) $x->query( './/button', $form )->item( 0 )?->textContent );
+			$out[]             = $fields;
+		}
+		return $out;
+	}
+
+	/* ---------------------------------------------------------------- B-1 */
+
+	/**
+	 * B-1. Prüft: a piece that goes has the one form of the page: it posts
+	 * ab_mcp_transfer_take with report_id, entry and the state its plan
+	 * gave, with the nonce bound to report and entry, behind «Take over»;
+	 * the row names it by its title, its kind in words, changed, and what
+	 * the click does (published, with its image). A locked piece has no
+	 * form, but its reason and the way in a sentence for a person.
+	 * Sonst: the click stays out of reach (no form on the page), or a row
+	 * offers a button its handler refuses.
+	 */
+	public function testAPieceThatGoesHasTheFormOfItsHandlerAndALockedOneItsReasonAndTheWay(): void {
+		$form  = str_repeat( 'f', 64 );
+		$goes  = self::piece(
+			4,
+			array(
+				'form'   => $form,
+				'title'  => 'About us',
+				'status' => 'publish',
+				'with'   => array( array( 'kind' => 'attachment', 'ref' => '7', 'subtype' => 'image/jpeg', 'name' => 'attachment 2026/10/team.jpg' ) ),
+				'plan'   => array(
+					'with'     => array( array( 'kind' => 'attachment', 'subtype' => 'image/jpeg', 'op' => 'create' ) ),
+					'out'      => array(),
+					'replaces' => false,
+					'retires'  => false,
+				),
+			)
+		);
+		$held  = self::piece(
+			9,
+			array(
+				'identity' => array( 'post_name' => 'events' ),
+				'verdict'  => 'waits',
+				'held'     => array( array( 'at' => 'post_parent', 'space' => 'post', 'id' => 30, 'kind' => 'post', 'subtype' => 'page', 'name' => 'page parent-page', 'case' => 5, 'verdict' => 'waits', 'why' => 'The parent page waits (case 5).' ) ),
+			)
+		);
+		$html  = AB_MCP_Transfer_View::html( self::view( self::entrance( array( $goes, $held ) ) ) );
+		$forms = self::forms( $html );
+		self::assertSame(
+			array(
+				array(
+					'_wpnonce'  => 'nonce-ab_mcp_transfer_take_r1_4',
+					'action'    => 'ab_mcp_transfer_take',
+					'report_id' => 'r1',
+					'entry'     => '4',
+					'state'     => $form,
+					'#button'   => 'Take over',
+				),
+			),
+			$forms,
+			'One form, the one of the piece that goes: ' . self::text( $html )
+		);
+		$row = self::row( $html, 4 );
+		self::assertStringContainsString( 'About us', $row );
+		self::assertStringContainsString( 'Page', $row );
+		self::assertStringContainsString( 'changed', $row );
+		self::assertStringContainsString( 'will be public', $row, 'What the click does stands before the click.' );
+		self::assertStringContainsString( '1 image', $row );
+		$row = self::row( $html, 9 );
+		self::assertStringContainsString( 'page parent-page', $row, 'The reason by name.' );
+		self::assertMatchesRegularExpression( self::WAY, $row, 'And the way.' );
+		self::assertDoesNotMatchRegularExpression( self::NOT_FOR_A_PERSON, $row );
+		self::assertStringContainsString( 'State of the staging site from', self::text( $html ) );
+
+		// After the clone (x): the same as a number, a conflict in a block of its own with the way, no form.
+		$both = array(
+			'same'  => 312,
+			'live'  => 2,
+			'count' => 1,
+			'rows'  => array( array( 'n' => 11, 'kind' => 'post', 'subtype' => 'page', 'identity' => array( 'post_name' => 'contact' ), 'why' => 'choose' ) ),
+		);
+		$html = AB_MCP_Transfer_View::html( self::view( self::entrance( array( $goes, $held ), array( 'unpaired' => $both ) ) ) );
+		self::assertStringContainsString( '312 pages, posts and images are the same on both sites.', self::text( $html ) );
+		self::assertCount( 1, self::forms( $html ), 'No form in the block.' );
+		$row = self::row( $html, 11 );
+		self::assertStringContainsString( 'decide which version counts', $row );
+		self::assertMatchesRegularExpression( self::WAY, $row, 'And the way.' );
+		self::assertDoesNotMatchRegularExpression( self::NOT_FOR_A_PERSON, $row );
+	}
+
+	/* ---------------------------------------------------------------- B-8 */
+
+	/**
+	 * B-8. Prüft: the plan of a page whose featured image came without its
+	 * file writes the page without the image and leaves the place out (case
+	 * file): the row of the page is there with its form, the image is not
+	 * «with» it although the report names it so, and the row says it did
+	 * not come along and stays as it is on the live site.
+	 * Sonst: the row promises an image the click does not bring.
+	 */
+	public function testAFeaturedImageWithoutItsFileIsNotWithThePieceButDidNotComeAlong(): void {
+		$plan  = array(
+			'objects'  => array(
+				array(
+					'seq'         => 1,
+					'n'           => 4,
+					'kind'        => 'post',
+					'subtype'     => 'post',
+					'staging_ref' => '12',
+					'op'          => 'create',
+					'single'      => array(
+						'out' => array( array( 'at' => 'meta:_thumbnail_id', 'space' => 'post', 'id' => 7, 'kind' => 'attachment', 'case' => 'file', 'name' => 'attachment 2026/10/lost.jpg', 'why' => 'The packages of media hold no file.' ) ),
+					),
+				),
+			),
+			'form'     => str_repeat( 'f', 64 ),
+		);
+		$piece = self::piece(
+			4,
+			array(
+				'subtype' => 'post',
+				'action'  => 'create',
+				'form'    => $plan['form'],
+				'with'    => array( array( 'kind' => 'attachment', 'ref' => '7', 'subtype' => 'image/jpeg', 'name' => 'attachment 2026/10/lost.jpg' ) ),
+				'plan'    => AB_MCP_Transfer::plan_shown( $plan, 4 ),
+			)
+		);
+		$html  = AB_MCP_Transfer_View::html( self::view( self::entrance( array( $piece ) ) ) );
+		$row   = self::row( $html, 4 );
+		self::assertCount( 1, self::forms( $html ), 'The page goes without the image.' );
+		self::assertDoesNotMatchRegularExpression( '/\bWith\b/', $row, 'Not with it: ' . $row );
+		self::assertStringContainsString( 'lost.jpg', $row );
+		self::assertMatchesRegularExpression( '/image file .*lost\.jpg.* did not come along/', $row );
+		self::assertStringContainsString( 'stays as it is on the live site', $row );
+
+		// Behebung K4: only a size of the image here written over says so; its image file, the file.
+		$GLOBALS['ab_test_meta'][30]['_wp_attached_file'] = array( '2026/10/Logo.jpg' );
+		$image = array( 'seq' => 2, 'n' => 5, 'kind' => 'attachment', 'subtype' => 'image/jpeg', 'staging_ref' => '7', 'live_ref' => '30', 'op' => 'update' );
+		foreach ( array( 'a size' => array( '2026/10/logo-300x225.jpg' ), 'the file' => array( '2026/10/logo.jpg', '2026/10/logo-300x225.jpg' ) ) as $case => $replaces ) {
+			$plan['objects'][1] = $image + array( 'replaces' => $replaces );
+			$shown              = AB_MCP_Transfer::plan_shown( $plan, 4 );
+			$row                = self::row( AB_MCP_Transfer_View::html( self::view( self::entrance( array( self::piece( 4, array( 'form' => $plan['form'], 'plan' => $shown ) ) ) ) ) ), 4 );
+			self::assertSame( 'the file' === $case, $shown['replaces'], $case );
+			self::assertSame( 'a size' === $case, $shown['sizes'], $case );
+			self::assertSame( 'the file' === $case, str_contains( $row, 'Its image file on the live site is replaced' ), $case . ': ' . $row );
+			self::assertSame( 'a size' === $case, str_contains( $row, 'the image file itself stays' ), $case . ': ' . $row );
+		}
+	}
+
+	/* ---------------------------------------------------------------- B-3 */
+
+	/** A closed takeover of the page 12 of the staging site (entry 4) with its image made new and its category left out, as the journal keeps it. */
+	private static function taken( string $state ): array {
+		$run   = array(
+			'run_id'  => 7,
+			'type'    => 'push',
+			'state'   => $state,
+			'created' => 1762680000,
+			'closed'  => 1762681380,
+			'plan'    => array(
+				'report_id' => 'r1',
+				'selection' => array( 'single_item' => 4 ),
+				'objects'   => array(
+					array( 'seq' => 2, 'n' => 5, 'kind' => 'attachment', 'subtype' => 'image/jpeg', 'staging_ref' => '7', 'op' => 'create' ),
+					array(
+						'seq'         => 3,
+						'n'           => 4,
+						'kind'        => 'post',
+						'subtype'     => 'page',
+						'staging_ref' => '12',
+						'op'          => 'update',
+						'single'      => array( 'out' => array( array( 'at' => 'term:category', 'space' => 'term', 'id' => 21, 'kind' => 'term', 'subtype' => 'category', 'case' => 11 ) ) ),
+					),
+				),
+			),
+		);
+		$steps = array(
+			array( 'seq' => 1, 'op' => 'check', 'state' => 'done', 'parts' => null, 'result' => null ),
+			array(
+				'seq'    => 2,
+				'op'     => 'write',
+				'state'  => 'done',
+				'parts'  => array( 'object' => array( 'kind' => 'attachment', 'identity' => array( 'file' => '2026/10/team.jpg' ) ) ),
+				'result' => array( 'created' => true, 'live_ref' => 55 ),
+			),
+			array(
+				'seq'    => 3,
+				'op'     => 'write',
+				'state'  => 'closed_done' === $state ? 'done' : 'failed',
+				'parts'  => array( 'object' => array( 'kind' => 'post', 'live_ref' => '40', 'identity' => array( 'post_name' => 'about' ) ) ),
+				'result' => 'closed_done' === $state ? array(
+					'created'  => false,
+					'live_ref' => 40,
+					'left_out' => array( array( 'kind' => 'term', 'space' => 'term', 'id' => 21, 'at' => 'term:category', 'case' => 11, 'kept' => array( 3 ) ) ),
+				) : null,
+			),
+		);
+		return array( $run, $steps );
+	}
+
+	/**
+	 * B-3. Prüft: the result read from the run and its steps as the journal
+	 * keeps them says «Taken over» with the way to the page on the live
+	 * site, what came along (the image, by its name) and what stays as it is
+	 * on the live site (the category), with no case, entry or run number and
+	 * no tool name; closed otherwise, what stays written (the image) and the
+	 * way on.
+	 * Sonst: the row speaks in the words of the tools (case 11, run 7), or a
+	 * takeover that stopped looks as if nothing was written.
+	 */
+	public function testTheResultNamesWhatCameAlongAndWhatStaysAndOtherwiseWhatIsWrittenAndTheWay(): void {
+		ab_test_add_post( 40, array( 'post_type' => 'page' ) );
+		list( $run, $steps ) = self::taken( 'closed_done' );
+		$piece               = self::piece( 4, array( 'title' => 'About us', 'result' => AB_MCP_Transfer::result_of( $run, $steps, array(), true ) ) );
+		$html                = AB_MCP_Transfer_View::html( self::view( self::entrance( array( $piece ) ) ) );
+		$row                 = self::row( $html, 4 );
+		self::assertStringContainsString( 'Taken over', $row );
+		self::assertStringContainsString( 'team.jpg', $row, 'What came along, by name.' );
+		self::assertStringContainsString( 'Stays as it is on the live site: category', $row, 'What stays, by name.' );
+		self::assertDoesNotMatchRegularExpression( self::NOT_FOR_A_PERSON, $row );
+		$x = self::xpath( $html );
+		self::assertSame( 0, $x->query( '//*[@data-entry="4"]//form' )->length, 'No second click on what is taken over.' );
+		$links = array();
+		foreach ( $x->query( '//*[@data-entry="4"]//a' ) as $a ) {
+			$links[ trim( $a->textContent ) ] = $a->getAttribute( 'href' );
+		}
+		self::assertArrayHasKey( 'See it on the live site', $links, implode( ', ', array_keys( $links ) ) );
+		self::assertStringEndsWith( 'run=7#' . AB_MCP_Transfer::ANCHOR, $links['Way back'] ?? '', 'The way back of its run, while its backups are kept.' );
+		self::assertStringContainsString( 'one pair at a time', $row, 'What its button takes back (Behebung K4).' );
+		self::assertStringContainsString( 'made new stay on the live site as a rest', $row, 'And what stays.' );
+
+		list( $run, $steps ) = self::taken( 'closed_findings' );
+		$piece               = self::piece( 4, array( 'title' => 'About us', 'result' => AB_MCP_Transfer::result_of( $run, $steps, array(), true ) ) );
+		$row                 = self::row( AB_MCP_Transfer_View::html( self::view( self::entrance( array( $piece ) ) ) ), 4 );
+		self::assertStringNotContainsString( 'Taken over.', $row );
+		self::assertStringContainsString( 'team.jpg', $row, 'What stays written, by name.' );
+		self::assertMatchesRegularExpression( self::WAY, $row, 'And the way.' );
+		self::assertDoesNotMatchRegularExpression( self::NOT_FOR_A_PERSON, $row );
+	}
+
+	/* ---------------------------------------------------------------- B-5 */
+
+	/** The forms of the HTML that carry the mark: their stand, button and attributes. */
+	private static function marked_forms( string $html ): array {
+		$out = array();
+		foreach ( self::xpath( $html )->query( '//form[@data-ab-auto]' ) as $form ) {
+			$out[] = array(
+				'stand'  => $form->getAttribute( 'data-ab-auto' ),
+				'press'  => $form->getAttribute( 'data-ab-auto-press' ),
+				'fresh'  => $form->getAttribute( 'data-ab-auto-fresh' ),
+				'limit'  => $form->getAttribute( 'data-ab-auto-limit' ),
+				'key'    => $form->getAttribute( 'data-ab-auto-key' ),
+				'action' => self::xpath( $form->ownerDocument->saveHTML( $form ) )->query( '//input[@name="action"]' )->item( 0 )?->getAttribute( 'value' ),
+			);
+		}
+		return $out;
+	}
+
+	/** The form of the fetching for $pickup on $view, and the view after it. */
+	private static function pickup( ?array $pickup, array $view = array() ): array {
+		$view = self::view( array(), $view );
+		$html = AB_MCP_Transfer_View::pickup_html( $pickup, $view, 'f00d', 'k1' );
+		return array( $html, $view );
+	}
+
+	/** The progress of the open run of a piece (AB_MCP_Transfer::progress()), with $over. */
+	private static function progress( array $over = array() ): array {
+		return array_replace(
+			array(
+				'run_id'    => 17,
+				'state'     => 'open',
+				'entry'     => 4,
+				'report_id' => 'r1',
+				'done'      => 2,
+				'steps'     => 5,
+				'halt'      => false,
+				'error'     => null,
+				'moved'     => time() - 30,
+			),
+			$over
+		);
+	}
+
+	/**
+	 * B-5. Prüft: the mark stands on the form of the fetching while it goes
+	 * on without a code, on the button «Continue fetching», with the stand
+	 * of the whole state, a sentence of the packages so far, «This page goes
+	 * on by itself» and «Pause here» for the script; in the stage of the
+	 * report only the time counts. Not with a code (its sentence and the
+	 * button of its way: go on, or from the start for an unknown fetch), not
+	 * after a refusal of the last click (a lock, an open run), not while a
+	 * run is open, not when done. On the open run of this person on «Go on»
+	 * only, fresh while it moved in the last ten minutes; not after a step
+	 * that failed (its finding and «Stopped at step 3 of 5»), not
+	 * interrupted, not on a way back, never on «Abort» or «Take over».
+	 * Sonst: the page sends a click into an error, a lock or a run of
+	 * another person, or it stands still where it says it goes on.
+	 */
+	public function testTheMarkStandsOnlyWhileFetchingOrTheOpenRunOfThisPersonGoesOnWithoutAnError(): void {
+		$goes = array(
+			'stage'    => 'objects',
+			'packages' => 7,
+			'code'     => '',
+			'way'      => \AB_MCP_Sync_Pickup::goes_on( 7 ),
+			'notes'    => array(),
+		);
+		// Fetching goes on: the mark, after the answer of the last click.
+		list( $html, $view ) = self::pickup( $goes, array( 'outcome' => array( 'ok' => true, 'text' => \AB_MCP_Sync_Pickup::goes_on( 7 ) ) ) );
+		$marked              = self::marked_forms( $html );
+		self::assertCount( 1, $marked, self::text( $html ) );
+		self::assertSame( 'go_on', $marked[0]['press'] );
+		self::assertSame( 'ab_mcp_transfer_pickup', $marked[0]['action'] );
+		self::assertSame( 'k1', $marked[0]['key'] );
+		self::assertSame( 'objects:7:0:f00d', $marked[0]['stand'], 'The stand: stage, packages, notes and the print of the whole state.' );
+		self::assertSame( '0', $marked[0]['fresh'], 'The fetching moved, as the server knows it, never: only a click in this browser counts.' );
+		self::assertStringNotContainsString( 'data-ab-auto-answer', $html, 'Whether a stand was sent the script knows by its tab, not by an answer on the page (S2).' );
+		self::assertSame( '', (string) $marked[0]['limit'] );
+		self::assertNotNull( self::xpath( $html )->query( '//button[@name="pickup"][@value="go_on"]' )->item( 0 ), 'The button the script presses.' );
+		self::assertStringContainsString( 'Fetching the state of the staging site: 7 packages are here so far.', self::text( $html ) );
+		self::assertStringContainsString( 'This page goes on by itself.', self::text( $html ) );
+		self::assertStringContainsString( 'Pause here', self::text( $html ) );
+		self::assertStringNotContainsString( 'Use Continue fetching', self::text( $html ), 'Where the page goes on by itself it does not ask for the click.' );
+		self::assertNull( $view['outcome'], 'The answer «Use Continue fetching» is said by the form in its own words.' );
+		// In the stage of the report the state stands still: only the time counts.
+		list( $html ) = self::pickup( array( 'stage' => 'report' ) + $goes );
+		self::assertSame( 'time', self::marked_forms( $html )[0]['limit'] ?? null );
+		// With a code: no mark, its sentence and the button of its way.
+		list( $html ) = self::pickup( array( 'code' => 'ab_mcp_sync_pickup_busy', 'way' => 'The staging site is already making a package for this site: wait a minute, then try again.' ) + $goes );
+		self::assertSame( array(), self::marked_forms( $html ) );
+		self::assertStringContainsString( 'already making a package', self::text( $html ) );
+		self::assertSame( array( 'Continue fetching' ), array_map( static fn( $b ) => trim( $b->textContent ), iterator_to_array( self::xpath( $html )->query( '//button[@name="pickup"]' ) ) ), 'With a code one button, the one of its way (Behebung L12).' );
+		list( $html ) = self::pickup( array( 'code' => 'ab_mcp_sync_pickup_unknown', 'way' => 'The staging site no longer knows this fetch: begin again with Fetch the state from staging on the page AlphaBridge → Staging.' ) + $goes );
+		self::assertSame( array(), self::marked_forms( $html ) );
+		self::assertSame( array( 'begin' ), array_map( static fn( $b ) => $b->getAttribute( 'value' ), iterator_to_array( self::xpath( $html )->query( '//button[@name="pickup"]' ) ) ), 'An unknown fetch begins anew: no «Continue fetching».' );
+		self::assertStringNotContainsString( 'Try again', $html );
+		// A refusal of the last click without a stored code (a lock, an open run): no mark.
+		list( $html ) = self::pickup( $goes, array( 'outcome' => array( 'ok' => false, 'text' => 'A fetch is already running on this site: wait a minute, then use Continue fetching.' ) ) );
+		self::assertSame( array(), self::marked_forms( $html ) );
+		list( $html ) = self::pickup( $goes, array( 'open' => array( 'run_id' => 9, 'state' => 'open' ) ) );
+		self::assertSame( array(), self::marked_forms( $html ), 'While a run is open the fetching does not go on by itself.' );
+		// Done, or none: only «Fetch the state from staging», no mark.
+		foreach ( array( array( 'stage' => 'done' ) + $goes, null ) as $pickup ) {
+			list( $html ) = self::pickup( $pickup );
+			self::assertSame( array(), self::marked_forms( $html ) );
+			self::assertSame( array( 'begin' ), array_map( static fn( $b ) => $b->getAttribute( 'value' ), iterator_to_array( self::xpath( $html )->query( '//button[@name="pickup"]' ) ) ) );
+			self::assertSame( 'k1', self::xpath( $html )->query( '//form' )->item( 0 )->getAttribute( 'data-ab-auto-key' ), 'The click on it is remembered for the time of ten minutes.' );
+		}
+
+		// The open run of this person, in its row: the mark on «Go on» only.
+		$take   = self::piece( 5, array( 'form' => 'p5', 'title' => 'Contact' ) );
+		$on     = static fn( array $run, array $over = array() ): string => AB_MCP_Transfer_View::html( self::view( self::entrance( array( self::piece( 4, array( 'title' => 'About us' ) ), $take ), array( 'run' => $run ) ), $over ) );
+		$html   = $on( self::progress() );
+		$marked = self::marked_forms( $html );
+		self::assertCount( 1, $marked, self::text( $html ) );
+		self::assertSame( 'ab_mcp_transfer_go_on', $marked[0]['action'] );
+		self::assertSame( 'run17:2:5:open', $marked[0]['stand'] );
+		self::assertGreaterThanOrEqual( 565, (int) $marked[0]['fresh'], 'It moved 30 seconds ago: the seconds of the ten minutes left, which the script checks again before it sends.' );
+		self::assertLessThanOrEqual( 570, (int) $marked[0]['fresh'] );
+		self::assertStringStartsWith( 'run', $marked[0]['key'] );
+		self::assertStringContainsString( 'Taking over: 2 of 5 steps done.', self::row( $html, 4 ) );
+		self::assertStringContainsString( 'This page goes on by itself.', self::row( $html, 4 ) );
+		self::assertSame( '0', self::marked_forms( $on( self::progress( array( 'moved' => time() - 1200 ) ) ) )[0]['fresh'] ?? null, 'From the day before only after a click in this browser.' );
+		// A step failed: its finding, «Stopped at step 3 of 5», no mark.
+		$html = $on( self::progress( array( 'halt' => true, 'error' => 'The post changed on this site since the plan.' ) ) );
+		self::assertSame( array(), self::marked_forms( $html ) );
+		self::assertStringContainsString( 'Stopped at step 3 of 5', self::row( $html, 4 ) );
+		self::assertStringContainsString( 'The post changed on this site since the plan.', self::row( $html, 4 ) );
+		self::assertMatchesRegularExpression( '/Go on with the takeover.*Abort/', self::row( $html, 4 ) );
+		$html = $on( self::progress( array( 'halt' => true ) ) );
+		self::assertSame( array(), self::marked_forms( $html ), 'A step begun or unclear: no mark.' );
+		self::assertStringContainsString( 'Stopped at step 3 of 5', self::row( $html, 4 ) );
+		self::assertSame( array(), self::marked_forms( $on( self::progress( array( 'state' => 'interrupted' ) ) ) ), 'Interrupted: no mark.' );
+		self::assertSame( array(), self::marked_forms( $on( self::progress(), array( 'outcome' => array( 'ok' => false, 'text' => 'The change lock is taken.' ) ) ) ), 'After a refusal of the last click: no mark.' );
+		// A way back in the list of the runs: no mark.
+		$back = array(
+			'run_id'  => 18,
+			'type'    => 'revert',
+			'state'   => 'reverting',
+			'created' => 1762680000,
+			'counts'  => array( 'done' => 1 ),
+			'steps'   => 3,
+			'm2'      => null,
+			'backups' => array( 'state' => 'open' ),
+			'abort'   => true,
+			'go_on'   => true,
+		);
+		self::assertSame( array(), self::marked_forms( AB_MCP_Transfer_View::html( self::view( self::entrance( array( $take ) ), array( 'runs' => array( $back ) ) ) ) ) );
+		// S4: «Go on with the takeover» in the list of the runs carries the key of the one in its row: its click starts pause and counter anew.
+		$list = AB_MCP_Transfer_View::html( self::view( self::entrance( array( $take ) ), array( 'runs' => array( array( 'run_id' => 17, 'type' => 'push', 'state' => 'open' ) + $back ) ) ) );
+		$keys = array_map( static fn( $f ) => $f->getAttribute( 'data-ab-auto-key' ), iterator_to_array( self::xpath( $list )->query( '//form[.//input[@name="action"][@value="ab_mcp_transfer_go_on"]]' ) ) );
+		self::assertSame( array( 'run' . AB_MCP_Transfer_View::auto_key( 'run|17' ) ), $keys, self::text( $list ) );
+	}
+
+	/**
+	 * B-5 (Behebung S3). Prüft: where the journal of the open run cannot be
+	 * read, where it stands is not known: no mark, the row says so in a
+	 * sentence with «Go on with the takeover», and «Abort» stays.
+	 * Sonst: the page goes on by itself over a step that failed or is
+	 * unclear, because an empty list of steps looks like a run without an
+	 * error.
+	 */
+	public function testAJournalThatCannotBeReadGivesNoMarkButItsSentenceAndTheButton(): void {
+		$open = array(
+			'run_id'    => 17,
+			'state'     => 'open',
+			'plan'      => array(
+				'selection' => array( 'single_item' => 4 ),
+				'report_id' => 'r1',
+			),
+			'heartbeat' => time() - 30,
+		);
+		$of   = new \ReflectionMethod( AB_MCP_Transfer::class, 'progress_of' );
+		$run  = $of->invoke( null, $open, new \WP_Error( 'ab_mcp_sync_run_db', 'The database refused a read or write of the runs of the takeover.' ) );
+		$html = AB_MCP_Transfer_View::html( self::view( self::entrance( array( self::piece( 4, array( 'title' => 'About us' ) ) ), array( 'run' => $run ) ) ) );
+		self::assertSame( array(), self::marked_forms( $html ), 'Not known where it stands: no mark.' );
+		self::assertStringContainsString( 'The steps of this takeover cannot be read right now: reload the page in a minute, or use Go on with the takeover.', self::row( $html, 4 ) );
+		self::assertMatchesRegularExpression( '/Go on with the takeover.*Abort/', self::row( $html, 4 ) );
+		self::assertStringNotContainsString( 'Taking over: 0 of 0', self::row( $html, 4 ) );
+		self::assertDoesNotMatchRegularExpression( self::NOT_FOR_A_PERSON, self::row( $html, 4 ) );
+		// The same run with its journal read goes on by itself.
+		self::assertCount( 1, self::marked_forms( AB_MCP_Transfer_View::html( self::view( self::entrance( array( self::piece( 4, array( 'title' => 'About us' ) ) ), array( 'run' => $of->invoke( null, $open, array() ) ) ) ) ) ) );
+	}
+
+	/**
+	 * B-5 (Behebung S5). Prüft: the print of the fetching moves with each
+	 * part of a package that arrives, though its stored state stays the same
+	 * until the package is complete; the same state and the same files give
+	 * the same print. Sonst: five parts that arrive look like a fetching that
+	 * stands still («This takes longer than usual»).
+	 */
+	public function testThePrintOfTheFetchingMovesWithEachPartOfAPackageThatArrives(): void {
+		$print = new \ReflectionMethod( \AB_MCP_Sync_Pickup::class, 'print_of' );
+		$state = array(
+			'stage'    => 'objects',
+			'packages' => array( str_repeat( 'a', 32 ) ),
+			'current'  => array( 'package_id' => str_repeat( 'b', 32 ) ),
+			'code'     => '',
+		);
+		self::assertSame( $print->invoke( null, $state, 3 ), $print->invoke( null, $state, 3 ), 'The same state and files: the same print.' );
+		self::assertNotSame( $print->invoke( null, $state, 3 ), $print->invoke( null, $state, 4 ), 'One more part arrived: another print.' );
+		self::assertMatchesRegularExpression( '/^[0-9a-f]{16}$/', $print->invoke( null, $state, 0 ) );
+		$arrived = new \ReflectionMethod( \AB_MCP_Sync_Pickup::class, 'arrived' );
+		self::assertSame( 0, $arrived->invoke( null, array( 'current' => null ) + $state ), 'No package goes on: nothing is read.' );
+		self::assertSame( -1, $arrived->invoke( null, $state ), 'The store cannot be read here: not known, not 0.' );
+	}
+
+	/* ------------------------------------------------ Behebung L1 to L7 */
+
+	/** A result as result_of() gives it, with $over. */
+	private static function shown_result( string $state, array $over = array() ): array {
+		return array_replace(
+			array(
+				'state'    => $state,
+				'run_id'   => 7,
+				'link'     => null,
+				'with'     => array(),
+				'written'  => array( 'About us' ),
+				'stays'    => array(),
+				'back'     => array(),
+				'rest'     => array(),
+				'way_back' => false,
+				'along'    => null,
+			),
+			$over
+		);
+	}
+
+	/** A piece refused for want of its contents, with the way of the fetching (AB_MCP_Sync_Pickup::with_ways()). */
+	private static function waits( int $n ): array {
+		return self::piece( $n, array( 'refused' => array( 'code' => 'ab_mcp_sync_push_packages', 'text' => 'The packages …', 'way' => 'The contents of the pieces are not on this site yet: use Fetch the state from staging on the page AlphaBridge → Staging.' ) ) );
+	}
+
+	/** The packages of the person missing (AB_MCP_Transfer::packages_said()). */
+	const NO_PACKAGES = array(
+		'state'      => 'none',
+		'package_id' => null,
+		'code'       => 'ab_mcp_sync_push_packages',
+		'text'       => 'The packages …',
+		'way'        => 'The contents of the pieces are not on this site yet: use Fetch the state from staging on the page AlphaBridge → Staging.',
+	);
+
+	/**
+	 * Behebung L1 (B-1). Prüft: «The contents of these pages are not on this
+	 * site yet» stands only where a row of the first page waits for its
+	 * contents; not where nothing goes, all is taken over or all is locked,
+	 * although no package of objects is there for the report then.
+	 * Sonst: the sentence sends the person to fetch again in a circle.
+	 */
+	public function testTheSentenceOfTheContentsStandsOnlyWhereARowWaitsForThem(): void {
+		$said  = 'The contents of these pages are not on this site yet';
+		$cases = array(
+			'nothing goes' => array(),
+			'all taken'    => array( self::piece( 4, array( 'result' => self::shown_result( 'done' ) ) ) ),
+			'all locked'   => array( self::piece( 9, array( 'verdict' => 'locked' ) ) ),
+		);
+		foreach ( $cases as $case => $pieces ) {
+			$html = AB_MCP_Transfer_View::html( self::view( self::entrance( $pieces, array( 'packages' => self::NO_PACKAGES ) ) ) );
+			self::assertStringNotContainsString( $said, self::text( $html ), $case );
+		}
+		$html = AB_MCP_Transfer_View::html( self::view( self::entrance( array( self::waits( 4 ) ), array( 'packages' => self::NO_PACKAGES ) ) ) );
+		self::assertStringContainsString( $said, self::text( $html ), 'A row waits for its contents: the sentence stands.' );
+	}
+
+	/**
+	 * Behebung L2. Prüft: with the first 50 taken over, the page says that
+	 * fetching again brings the next ones, with the button; on the second
+	 * page no row says «Fetch first» (fetching brings the contents of the
+	 * first page only), and a sentence says to take over the first page and
+	 * fetch again, with the link to it.
+	 * Sonst: «fetching again brings no next ones» after all is taken over,
+	 * and a fetching in a circle on the second page.
+	 */
+	public function testAfterTheFirstFiftyFetchingBringsTheNextAndThePageAfterPointsToTheFirst(): void {
+		$html = AB_MCP_Transfer_View::html( self::view( self::entrance( array( self::piece( 4, array( 'result' => self::shown_result( 'done' ) ) ) ), array( 'next' => 4 ) ) ) );
+		$text = self::text( $html );
+		self::assertStringNotContainsString( 'brings no next ones', $text );
+		self::assertMatchesRegularExpression( '/Fetch the state from staging above[^.]*next ones/', $text );
+
+		$html = AB_MCP_Transfer_View::html( self::view( self::entrance( array( self::waits( 60 ) ), array( 'after' => 50, 'packages' => self::NO_PACKAGES ) ) ) );
+		$row  = self::row( $html, 60 );
+		self::assertStringNotContainsString( 'Fetch the state from staging above first', $row );
+		self::assertStringContainsString( 'first page', $row );
+		self::assertStringContainsString( 'each fetch brings the contents of the next 50', $row, 'Behebung K4.' );
+		self::assertStringNotContainsString( 'content of this page', $row, 'No promise for a later page (Behebung K4).' );
+		self::assertStringNotContainsString( 'not on this site yet: use Fetch', self::text( $html ) );
+		self::assertStringContainsString( 'Take over the pages on the first page, then fetch again', self::text( $html ) );
+		$links = array();
+		foreach ( self::xpath( $html )->query( '//a' ) as $a ) {
+			$links[ trim( $a->textContent ) ] = $a->getAttribute( 'href' );
+		}
+		self::assertArrayHasKey( 'First page', $links, implode( ', ', array_keys( $links ) ) );
+		self::assertStringNotContainsString( 'pieces_after', $links['First page'] );
+	}
+
+	/**
+	 * Behebung L3. Prüft: a step unclear after the object was written (its
+	 * pair could not be made) counts: the row names the piece on the live
+	 * site with the way, as a rest where its step says so; never «wrote
+	 * nothing», never «Taken back».
+	 * Sonst: «it wrote nothing on the live site» while the page stands there.
+	 */
+	public function testAStepUnclearAfterWritingCountsInTheResult(): void {
+		ab_test_add_post( 40, array( 'post_type' => 'page' ) );
+		list( $run, $steps ) = self::taken( 'closed_findings' );
+		$steps[1]['state']   = 'failed';
+		$steps[1]['result']  = null;
+		foreach ( array( 'pair not noted' => array(), 'a rest' => array( 'rest' => array( 'kind' => 'post', 'live_ref' => '40' ) ), 'a filter' => array() ) as $case => $more ) {
+			$steps[2]['state']  = 'unclear';
+			$steps[2]['parts']  = 'a filter' === $case ? array( 'object' => array( 'deviated' => array( 'part' => 'row', 'why' => 'A filter of this site changed it.' ) ) ) : null;
+			$steps[2]['result'] = array(
+				'message'  => 'The object was written as its target, but its pair could not be made.',
+				'live_ref' => '40',
+			) + $more;
+			$row = self::row( AB_MCP_Transfer_View::html( self::view( self::entrance( array( self::piece( 4, array( 'result' => AB_MCP_Transfer::result_of( $run, $steps, array(), true ) ) ) ) ) ) ), 4 );
+			// Behebung K4: over a pair a deviation differs from the plan; the pair is not what failed.
+			self::assertSame( 'a filter' === $case, str_contains( $row, 'differs from what was planned' ), $case . ': ' . $row );
+			self::assertSame( 'pair not noted' === $case, str_contains( $row, 'could not be noted' ), $case . ': ' . $row );
+			self::assertStringNotContainsString( 'wrote nothing', $row, $case );
+			self::assertStringNotContainsString( 'Taken back', $row, $case );
+			self::assertStringContainsString( 'about', $row, $case . ': the piece by name.' );
+			self::assertMatchesRegularExpression( self::WAY, $row, $case . ': and the way.' );
+			self::assertDoesNotMatchRegularExpression( self::NOT_FOR_A_PERSON, $row, $case );
+		}
+	}
+
+	/**
+	 * Behebung L4. Prüft: a way back whose step is unclear (the object went
+	 * back only in part) goes into the result: the row says so with the
+	 * way, never «Taken over.».
+	 * Sonst: the row says the piece is taken over whole while a part of it
+	 * went back.
+	 */
+	public function testAWayBackUnclearInPartGoesIntoTheResult(): void {
+		ab_test_add_post( 40, array( 'post_type' => 'page' ) );
+		list( $run, $steps ) = self::taken( 'closed_done' );
+		$reverts             = array(
+			array( 'seq' => 1, 'op' => 'check', 'state' => 'done', 'parts' => null, 'result' => null ),
+			array( 'seq' => 2, 'op' => 'revert', 'state' => 'unclear', 'parts' => array( 'forward_run' => 7, 'forward_seq' => 3 ), 'result' => array( 'live_ref' => '40', 'message' => 'The post 40 went back only in part.' ) ),
+		);
+		$result = AB_MCP_Transfer::result_of( $run, $steps, $reverts, true );
+		$row    = self::row( AB_MCP_Transfer_View::html( self::view( self::entrance( array( self::piece( 4, array( 'result' => $result ) ) ) ) ) ), 4 );
+		self::assertStringNotContainsString( 'Taken over.', $row );
+		self::assertStringContainsString( 'only in part', $row );
+		self::assertMatchesRegularExpression( self::WAY, $row, 'And the way.' );
+		self::assertDoesNotMatchRegularExpression( self::NOT_FOR_A_PERSON, $row );
+	}
+
+	/**
+	 * Behebung L5 and L7. Prüft: with a refusal (ok false) the message above
+	 * the list is the refusal with its reason, never «goes on» or a
+	 * success; after a whole way back it says taken back, not «stopped
+	 * before its end»; a refusal before the run begins speaks to a person,
+	 * no tool, no entry number, with the way, its code kept.
+	 * Sonst: «the takeover goes on» after «another takeover runs», and
+	 * wp_site_diff on the page.
+	 */
+	public function testARefusalShowsItsReasonAndTheSummaryFollowsTheResult(): void {
+		$said = new \ReflectionMethod( AB_MCP_Transfer_View::class, 'said_html' );
+		$run  = array(
+			'run_id' => 7,
+			'state'  => 'open',
+			'plan'   => array( 'report_id' => 'r1', 'selection' => array( 'single_item' => 4 ) ),
+		);
+		$in   = self::entrance( array( self::piece( 4, array( 'title' => 'About us', 'form' => str_repeat( 'f', 64 ) ) ) ) );
+		$text = self::text( $said->invoke( null, self::view( $in, array( 'run' => array( 'run' => $run ), 'outcome' => array( 'ok' => false, 'text' => 'Another takeover runs right now. Wait until it is done.' ) ) ), $in ) );
+		self::assertStringContainsString( 'Another takeover runs right now', $text );
+		self::assertStringNotContainsString( 'goes on', $text );
+
+		ab_test_add_post( 40, array( 'post_type' => 'page' ) );
+		list( $closed, $steps ) = self::taken( 'closed_done' );
+		$reverts                = array();
+		foreach ( array( 2, 3 ) as $seq ) {
+			$reverts[] = array( 'seq' => $seq, 'op' => 'revert', 'state' => 'done', 'parts' => array( 'forward_run' => 7, 'forward_seq' => $seq ), 'result' => array( 'live_ref' => '40' ) );
+		}
+		$in   = self::entrance( array( self::piece( 4, array( 'title' => 'About us', 'result' => AB_MCP_Transfer::result_of( $closed, $steps, $reverts, true ) ) ) ) );
+		$text = self::text( $said->invoke( null, self::view( $in, array( 'run' => array( 'run' => $run ), 'outcome' => array( 'ok' => true, 'text' => 'Taken back.' ) ) ), $in ) );
+		self::assertStringNotContainsString( 'stopped before its end', $text );
+		self::assertStringContainsString( 'taken back', $text );
+
+		$cases = array(
+			'ab_mcp_sync_push_shown' => 'The takeover of entry 4 does not begin: the report changed. Nothing was written. Load the page AlphaBridge → Staging again.',
+			'ab_mcp_sync_run_busy'   => 'Run 3 is busy (wp_site_push).',
+			'ab_mcp_sync_run_db'     => 'The table wp_site_runs did not answer (entry 4).',
+		);
+		foreach ( $cases as $code => $words ) {
+			$person = AB_MCP_Transfer::refusal_for_person( new \WP_Error( $code, $words ) );
+			self::assertSame( $code, $person->get_error_code() );
+			self::assertDoesNotMatchRegularExpression( self::NOT_FOR_A_PERSON, $person->get_error_message(), $code );
+			self::assertMatchesRegularExpression( self::WAY, $person->get_error_message(), $code );
+		}
+	}
+
+	/**
+	 * Behebung L6. Prüft: an image offered on its own whose file is not in
+	 * the packages of media (the check the plan makes for an image that
+	 * goes with a piece, AB_MCP_Sync_Attachment_Writer::media_missing()) has
+	 * no «Take over»; its row says the file is missing, by name, and the way.
+	 * Sonst: a button whose run stops at its check.
+	 */
+	public function testAnImageWithoutItsFileHasNoButtonButItsReasonAndTheWay(): void {
+		$image = self::piece( 6, array( 'kind' => 'attachment', 'subtype' => 'image/jpeg', 'identity' => array( 'file' => '2026/10/team.jpg' ), 'ref' => '7', 'form' => str_repeat( 'f', 64 ) ) );
+		$lines = array(
+			'lines' => array( "attachment\0" . '7' => array( 'form' => array( 'files' => array( array( 'path' => '2026/10/team.jpg', 'sha256' => str_repeat( 'a', 64 ), 'size' => 10 ) ) ) ) ),
+			'media' => array(),
+		);
+		$shown = AB_MCP_Transfer::without_files( array( $image ), $lines );
+		self::assertNull( $shown[0]['form'] );
+		$html = AB_MCP_Transfer_View::html( self::view( self::entrance( $shown ) ) );
+		self::assertSame( array(), self::forms( $html ), 'No «Take over».' );
+		$row = self::row( $html, 6 );
+		self::assertStringContainsString( 'team.jpg', $row );
+		self::assertMatchesRegularExpression( self::WAY, $row, 'And the way.' );
+		self::assertDoesNotMatchRegularExpression( self::NOT_FOR_A_PERSON, $row );
+		$lines['media'] = array( "7\0" . '2026/10/team.jpg' => array( 'sha256' => str_repeat( 'a', 64 ), 'size' => 10 ) );
+		self::assertSame( str_repeat( 'f', 64 ), AB_MCP_Transfer::without_files( array( $image ), $lines )[0]['form'], 'Its file in the packages: the button stays.' );
+	}
+
+	/* ------------------------------------------------ Behebung K1 to K4 */
+
+	/** The values of the buttons of the fetching in $html. */
+	private static function pickup_buttons( string $html ): array {
+		return array_map( static fn( $b ) => $b->getAttribute( 'value' ), iterator_to_array( self::xpath( $html )->query( '//button[@name="pickup"]' ) ) );
+	}
+
+	/**
+	 * Behebung K1. Prüft: a refusal of the fetching whose code asks for a
+	 * new beginning (a package of the inventory expired or removed, the
+	 * report expired or unknown) stands with exactly «Fetch the state from
+	 * staging», its sentence for a person with the way; a refusal that may
+	 * pass on a second try keeps exactly «Continue fetching».
+	 * Sonst: «Continue fetching» asks the report again with the same
+	 * packages that are gone, a loop without a way.
+	 */
+	public function testARefusalThatAsksForANewBeginningHasOnlyTheButtonToBeginAnew(): void {
+		$plain = new \ReflectionMethod( \AB_MCP_Sync_Pickup::class, 'plain' );
+		$goes  = array(
+			'stage'    => 'report',
+			'packages' => 3,
+			'notes'    => array(),
+		);
+		foreach ( array( 'ab_mcp_sync_import_unknown', 'ab_mcp_sync_manifest_expired', 'ab_mcp_sync_report_expired', 'ab_mcp_sync_report_unknown' ) as $code ) {
+			$said         = $plain->invoke( null, new \WP_Error( $code, 'Call wp_site_export on the staging site (entry 4).' ), 'report' );
+			list( $html ) = self::pickup( array( 'code' => $said->get_error_code(), 'way' => $said->get_error_message() ) + $goes );
+			self::assertSame( array( 'begin' ), self::pickup_buttons( $html ), $code . ': only the new beginning.' );
+			self::assertMatchesRegularExpression( self::WAY, self::text( $html ), $code );
+			self::assertDoesNotMatchRegularExpression( self::NOT_FOR_A_PERSON, self::text( $html ), $code );
+		}
+		$said         = $plain->invoke( null, new \WP_Error( 'ab_mcp_sync_report_parts', 'A part of the report did not read.' ), 'report' );
+		list( $html ) = self::pickup( array( 'code' => $said->get_error_code(), 'way' => $said->get_error_message() ) + $goes );
+		self::assertSame( array( 'go_on' ), self::pickup_buttons( $html ), 'One more try may pass: only «Continue fetching».' );
+	}
+
+	/**
+	 * Behebung K2. Prüft: a way back refused before it begins because
+	 * another run is open speaks to a person with the way to the row of the
+	 * open run, no tool and no run number, its code kept; a report that only
+	 * expired says so and does not say it changed.
+	 * Sonst: «run 3, push, state open … wp_site_push action=status» on the
+	 * page, and «changed since» for a state that only aged.
+	 */
+	public function testARefusalOfTheWayBackAndAnExpiredReportSpeakToAPerson(): void {
+		$open   = new \WP_Error( 'ab_mcp_sync_run_open', 'This site has a run that is not closed (run 3, push, state open), and at most one run per site is open at a time, so no way back for the closed run 7 begins. Ask for its status (wp_site_push action=status).', array( 'run_id' => 3 ) );
+		$person = AB_MCP_Transfer::refusal_of_back( $open );
+		self::assertSame( array( 'ab_mcp_sync_run_open', array( 'run_id' => 3 ) ), array( $person->get_error_code(), $person->get_error_data() ) );
+		self::assertDoesNotMatchRegularExpression( self::NOT_FOR_A_PERSON, $person->get_error_message() );
+		self::assertMatchesRegularExpression( self::WAY, $person->get_error_message() );
+		self::assertStringContainsString( 'not taken back', $person->get_error_message() );
+		self::assertStringContainsString( 'in its row', $person->get_error_message() );
+		$other = new \WP_Error( 'ab_mcp_sync_revert_changed', 'The plan changed.' );
+		self::assertSame( $other, AB_MCP_Transfer::refusal_of_back( $other ), 'Any other refusal as it is.' );
+
+		$aged = AB_MCP_Transfer::refusal_for_person( new \WP_Error( 'ab_mcp_sync_report_expired', 'This report expired (wp_site_diff).' ) );
+		self::assertStringContainsString( 'older than a day', $aged->get_error_message() );
+		self::assertStringNotContainsString( 'changed since', $aged->get_error_message() );
+		self::assertMatchesRegularExpression( self::WAY, $aged->get_error_message() );
+	}
+
+	/**
+	 * Behebung K3. Prüft: a piece that hangs on an entry new on both sites
+	 * without a pair whose proposal is equal (counted as the same, not
+	 * listed under «On both sites») names that entry itself in its row,
+	 * with the way, and points to no list that does not show it.
+	 * Sonst: the row sends the person to a list without the entry.
+	 */
+	public function testAPieceThatHangsOnAnEqualEntryNamesItInItsRow(): void {
+		$held = self::piece(
+			4,
+			array(
+				'title'   => 'About us',
+				'verdict' => 'waits',
+				'held'    => array( array( 'at' => 'meta:_thumbnail_id', 'space' => 'post', 'id' => 7, 'kind' => 'attachment', 'subtype' => 'image/jpeg', 'class' => 'E', 'name' => 'image/jpeg team-photo', 'case' => 7, 'verdict' => 'waits', 'why' => 'New on both sites without a pair (case 7).' ) ),
+			)
+		);
+		$both = array(
+			'same'  => 1,
+			'live'  => 0,
+			'count' => 0,
+			'rows'  => array(),
+		);
+		$html = AB_MCP_Transfer_View::html( self::view( self::entrance( array( $held ), array( 'unpaired' => $both ) ) ) );
+		$row  = self::row( $html, 4 );
+		self::assertStringContainsString( 'team-photo', $row, 'The entry by name.' );
+		self::assertStringContainsString( 'needs pairing first', $row );
+		self::assertStringNotContainsString( 'below', $row, 'No list that does not show it: ' . $row );
+		self::assertMatchesRegularExpression( self::WAY, $row );
+		self::assertDoesNotMatchRegularExpression( self::NOT_FOR_A_PERSON, $row );
+	}
+}

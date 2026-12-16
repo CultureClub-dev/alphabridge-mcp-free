@@ -12,6 +12,10 @@
  * category; with a writer of terms (as 1E-R2) the category goes with the
  * post into the package and the plan of its form; without it the click
  * takes post and image over.
+ * B-2 (the screen, P1): the same, as a person does it: the page shows the
+ * row of the post with its title and status from the package, its form
+ * goes to the handler, and the page after it shows «Taken over» with the
+ * image in the row.
  * T5-8 (again, outdated, expired): a second fetch the same day goes; while
  * it runs, the entrance names it, and the packages of the earlier fetch
  * say fetch again; content changed on B since the fetch is found here and
@@ -30,9 +34,14 @@ use AB_MCP_Sync_Pickup;
 use AB_MCP_Sync_Push;
 use AB_MCP_Sync_Run;
 use AB_MCP_Sync_Writers;
+use AB_MCP_Admin;
 use AB_MCP_Transfer;
+use AB_MCP_Transfer_View;
+use DOMDocument;
+use DOMXPath;
 use PHPUnit\Framework\TestCase;
 use ReflectionProperty;
+use RuntimeException;
 
 require_once __DIR__ . '/support/class-sync-pickup-test-fetcher.php';
 
@@ -118,6 +127,57 @@ final class SyncPickupContentsTest extends TestCase {
 		self::fail( "No piece post:$slug: " . wp_json_encode( $entrance ) );
 	}
 
+	/** The page «Staging» as the person sees the section «Takeover»: its HTML and its rows by entry. */
+	private static function page( array $args = array() ): array {
+		$html = AB_MCP_Transfer_View::html( AB_MCP_Transfer::view( $args ) );
+		$doc  = new DOMDocument();
+		$doc->loadHTML( '<!doctype html><meta charset="utf-8"><body>' . $html, LIBXML_NOERROR | LIBXML_NOWARNING );
+		$x    = new DOMXPath( $doc );
+		$rows = array();
+		foreach ( $x->query( '//*[@data-entry]' ) as $row ) {
+			$fields = array();
+			foreach ( $x->query( './/form//input', $row ) as $input ) {
+				$fields[ $input->getAttribute( 'name' ) ] = $input->getAttribute( 'value' );
+			}
+			$rows[ (int) $row->getAttribute( 'data-entry' ) ] = array(
+				'text' => trim( (string) preg_replace( '/\s+/u', ' ', $row->textContent ) ),
+				'form' => $fields,
+			);
+		}
+		return array(
+			'text' => trim( (string) preg_replace( '/\s+/u', ' ', $doc->textContent ) ),
+			'rows' => $rows,
+		);
+	}
+
+	/** A form sent to the handler of the piece as admin-post.php does: where it sends the person (its redirect). */
+	private static function sent( array $post ): string {
+		$redirect = static function ( $location ) {
+			throw new RuntimeException( 'redirect:' . (string) $location );
+		};
+		$before = $_SERVER['REQUEST_METHOD'] ?? null;
+		add_filter( 'wp_redirect', $redirect );
+		$_SERVER['REQUEST_METHOD'] = 'POST';
+		$_POST                     = $post;
+		$_REQUEST                  = $post;
+		try {
+			( new AB_MCP_Admin() )->handle_transfer_take();
+		} catch ( RuntimeException $e ) {
+			self::assertStringStartsWith( 'redirect:', $e->getMessage() );
+			return substr( $e->getMessage(), 9 );
+		} finally {
+			remove_filter( 'wp_redirect', $redirect );
+			$_POST    = array();
+			$_REQUEST = array();
+			if ( null === $before ) {
+				unset( $_SERVER['REQUEST_METHOD'] );
+			} else {
+				$_SERVER['REQUEST_METHOD'] = $before;
+			}
+		}
+		self::fail( 'The handler ended without a redirect.' );
+	}
+
 	/** The purposes B made packages for, in the order of the orders. */
 	private static function purposes( SyncPickupTestFetcher $fetcher ): array {
 		return array_map( static fn( array $o ): string => (string) ( $o['data']['purpose'] ?? $o['data']['refused'] ?? $o['status'] ), $fetcher->orders );
@@ -167,15 +227,31 @@ final class SyncPickupContentsTest extends TestCase {
 		$entrance = self::entrance();
 		$piece    = self::piece_named( $entrance, 'herbstfest' );
 		self::assertNull( $piece['refused'], (string) wp_json_encode( $piece['refused'] ) );
-		$took = AB_MCP_Transfer::take_over( (string) $entrance['report']['report_id'], (int) $piece['n'], (string) $piece['form'], true );
-		self::assertIsString( $took, is_wp_error( $took ) ? $took->get_error_message() : '' );
-		self::assertNull( AB_MCP_Sync_Run::open_run(), $took );
+		// B-2: the row as the person sees it, its form to the handler, the page after it.
+		$before = self::page();
+		$row    = $before['rows'][ (int) $piece['n'] ] ?? null;
+		self::assertIsArray( $row, 'A row for the post: ' . $before['text'] );
+		self::assertStringContainsString( 'Herbstfest', $row['text'], 'Its title from the package.' );
+		self::assertStringContainsString( 'Published on staging', $row['text'], 'Its status from the package.' );
+		self::assertSame( 'ab_mcp_transfer_take', $row['form']['action'] ?? null, (string) wp_json_encode( $row ) );
+		$to = self::sent( $row['form'] );
+		self::assertNull( AB_MCP_Sync_Run::open_run(), $to );
 		$live = get_page_by_path( 'herbstfest', OBJECT, 'post' );
-		self::assertIsObject( $live, $took );
+		self::assertIsObject( $live, $to );
 		$image = self::attachment_a( '2026/10/herbst.jpg' );
 		self::assertSame( (string) $image, (string) get_post_meta( (int) $live->ID, '_thumbnail_id', true ) );
 		self::assertArrayHasKey( '2026/10/herbst.jpg', self::uploads_of( 'a' ) );
-		self::assertStringContainsString( 'the piece is on this site', $took );
+		self::assertMatchesRegularExpression( '/[?&]run=(\d+)/', $to );
+		preg_match( '/[?&]run=(\d+)/', $to, $run );
+		$after = self::page( array( 'run' => (int) $run[1] ) );
+		$row   = $after['rows'][ (int) $piece['n'] ]['text'] ?? '';
+		self::assertStringContainsString( 'Post Herbstfest taken over.', $after['text'], 'The short message above the list.' );
+		self::assertStringContainsString( 'Taken over.', $row, $after['text'] );
+		self::assertStringContainsString( 'herbst.jpg', $row, 'The image came along, by name.' );
+		self::assertArrayNotHasKey( 'action', $after['rows'][ (int) $piece['n'] ]['form'], 'No second click.' );
+		$image = array_values( array_filter( $after['rows'], static fn( array $one ): bool => 0 === strpos( $one['text'], 'Herbst Image' ) ) );
+		self::assertCount( 1, $image, $after['text'] );
+		self::assertStringContainsString( 'Taken over with Herbstfest.', $image[0]['text'], 'The image that came along says so in its own row.' );
 	}
 
 	/* ------------------------------------------------------------ T5-8 */

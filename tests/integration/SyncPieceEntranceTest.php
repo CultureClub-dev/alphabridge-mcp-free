@@ -470,10 +470,14 @@ final class SyncPieceEntranceTest extends TestCase {
 		$refused = AB_MCP_Transfer::take_over( (string) $made['report']['report_id'], $made['n'], $state, true );
 		foreach ( array( 'page' => $page, 'click' => $refused ) as $where => $said ) {
 			self::assertSame( 'ab_mcp_sync_push_pair', is_wp_error( $said ) ? $said->get_error_code() : json_encode( $said ), $where );
-			self::assertStringContainsString( sprintf( 'The takeover of entry %d does not begin: the attachment %d of the staging site', $made['n'], $image ), $said->get_error_message(), $where );
-			self::assertStringContainsString( sprintf( '(pair %d)', (int) $pair['id'] ), $said->get_error_message(), $where );
-			self::assertStringContainsString( 'Nothing was written. Make a new report (wp_site_diff)', $said->get_error_message(), $where );
 		}
+		self::assertStringContainsString( sprintf( 'The takeover of entry %d does not begin: the attachment %d of the staging site', $made['n'], $image ), $page->get_error_message() );
+		self::assertStringContainsString( sprintf( '(pair %d)', (int) $pair['id'] ), $page->get_error_message() );
+		self::assertStringContainsString( 'Nothing was written. Make a new report (wp_site_diff)', $page->get_error_message() );
+		// The click says it to a person, with the way, no tool (Behebung L5).
+		self::assertStringContainsString( 'nothing was written', $refused->get_error_message() );
+		self::assertStringContainsString( 'Use Fetch the state from staging above', $refused->get_error_message() );
+		self::assertDoesNotMatchRegularExpression( '/\bwp_[a-z_]+|\bentry \d|\bab_mcp_/', $refused->get_error_message() );
 		$nothing( '(c)' );
 		// Its pair gone again: the same form begins the run of the person
 		// (one call, T1-4: the check, nothing written).
@@ -690,7 +694,7 @@ final class SyncPieceEntranceTest extends TestCase {
 		// A click on another piece meanwhile.
 		$refused = AB_MCP_Transfer::take_over( $report_id, $other, $state_o, true );
 		self::assertSame( 'ab_mcp_sync_run_open', is_wp_error( $refused ) ? $refused->get_error_code() : json_encode( $refused ) );
-		self::assertStringContainsString( sprintf( '(run %d, push, state open)', $run_id ), $refused->get_error_message() );
+		self::assertStringContainsString( 'Another takeover is still open', $refused->get_error_message(), 'In words for a person (Behebung L5).' );
 		self::assertSame( 1, self::runs() );
 		self::assertSame( $steps, self::step_states( $run_id ) );
 
@@ -993,7 +997,7 @@ final class SyncPieceEntranceTest extends TestCase {
 		self::assertStringContainsString( 'hold no file 2026/10/herbst', $row['refused']['text'] );
 		$click = AB_MCP_Transfer::take_over( $report_id, (int) $post['n'], '', true );
 		self::assertInstanceOf( \WP_Error::class, $click );
-		self::assertSame( array( $row['refused']['code'], $row['refused']['text'] ), array( $click->get_error_code(), $click->get_error_message() ), 'The click refuses it in the same words.' );
+		self::assertSame( array( $row['refused']['code'], AB_MCP_Transfer::refusal_for_person( new \WP_Error( $row['refused']['code'], $row['refused']['text'] ) )->get_error_message() ), array( $click->get_error_code(), $click->get_error_message() ), 'The click refuses it with the same code, in words for a person (Behebung L5).' );
 
 		// The page under a new parent page.
 		$row = self::piece_of( $entrance, (int) $page['n'] );
@@ -1261,7 +1265,7 @@ final class SyncPieceEntranceTest extends TestCase {
 				self::assertStringContainsString( 'Nothing was written. Make a new report (wp_site_diff)', $row['refused']['text'] );
 				$click = AB_MCP_Transfer::take_over( $report_id, $n, $state, true );
 				self::assertInstanceOf( \WP_Error::class, $click, (string) json_encode( $click ) );
-				self::assertSame( array( $row['refused']['code'], $row['refused']['text'] ), array( $click->get_error_code(), $click->get_error_message() ), 'The click refuses it in the same words.' );
+				self::assertSame( array( $row['refused']['code'], AB_MCP_Transfer::refusal_for_person( new \WP_Error( $row['refused']['code'], $row['refused']['text'] ) )->get_error_message() ), array( $click->get_error_code(), $click->get_error_message() ), 'The click refuses it with the same code, in words for a person (Behebung L5).' );
 			}
 			self::assertSame( 0, self::runs() );
 
@@ -1299,7 +1303,7 @@ final class SyncPieceEntranceTest extends TestCase {
 			$writers->setValue( null, $kept );
 			$click = AB_MCP_Transfer::take_over( $report_id, (int) $post['n'], $state, true );
 			self::assertSame( 'ab_mcp_sync_push_piece', is_wp_error( $click ) ? $click->get_error_code() : json_encode( $click ) );
-			self::assertStringContainsStringIgnoringCase( 'make a new report (wp_site_diff)', $click->get_error_message() );
+			self::assertStringContainsString( 'Use Fetch the state from staging above', $click->get_error_message(), 'The way, in words for a person (Behebung L5).' );
 			self::assertSame( 0, self::runs() );
 			self::assertNull( AB_MCP_Sync_Run::open_run() );
 			self::assertSame( $files, self::uploads_of( 'a' ), 'No image here.' );
@@ -1497,7 +1501,9 @@ final class SyncPieceEntranceTest extends TestCase {
 			self::assertMatchesRegularExpression( '/^[0-9a-f]{64}$/', (string) $state );
 			$click = AB_MCP_Transfer::take_over( $report_id, (int) $block['n'], (string) $state, true );
 			self::assertSame( 'ab_mcp_sync_push_kind', is_wp_error( $click ) ? $click->get_error_code() : json_encode( $click ) );
-			self::assertSame( sprintf( 'The takeover of entry %d does not begin: one click takes over a post, a page or an image as a piece of its own, and this entry is of the kind post wp_block. Nothing was written. Take it over with the post or page it goes with, or in a run of the AI (wp_site_push).', (int) $block['n'] ), $click->get_error_message() );
+			// In words for a person, with the way, no tool (Behebung L5).
+			self::assertStringContainsString( 'Use Fetch the state from staging above', $click->get_error_message() );
+			self::assertDoesNotMatchRegularExpression( '/\bwp_[a-z_]+|\bentry \d|\bab_mcp_/', $click->get_error_message() );
 			self::assertSame( $runs, self::runs(), 'No run begins.' );
 		} finally {
 			$writers->setValue( null, $kept );

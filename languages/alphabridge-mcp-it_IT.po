@@ -11614,3 +11614,329 @@ msgstr "I contenuti dei pezzi non sono ancora su questo sito o provengono da un 
 
 msgid "Content on the staging site changed since it was fetched: use Fetch the state from staging on the page AlphaBridge → Staging to fetch it again."
 msgstr "Il contenuto del sito di staging è cambiato da quando è stato recuperato: usa Recupera lo stato dallo staging nella pagina AlphaBridge → Staging per recuperarlo di nuovo."
+
+msgid "Changed on staging"
+msgstr "Modificato sullo staging"
+
+msgid "The list waits until the state of the staging site is fetched: the fetching goes on above."
+msgstr "L'elenco attende che lo stato del sito di staging sia recuperato: il recupero prosegue qui sopra."
+
+msgid "No current state of the staging site is on this site. Use Fetch the state from staging above to see what changed there."
+msgstr "Su questo sito non c'è uno stato attuale del sito di staging. Usa Recupera lo stato dallo staging qui sopra per vedere cosa è cambiato lì."
+
+#, php-format
+msgid "State of the staging site from %1$s, valid until %2$s."
+msgstr "Stato del sito di staging del %1$s, valido fino al %2$s."
+
+msgid "The contents of these pages are not on this site yet: use Fetch the state from staging above."
+msgstr "I contenuti di queste pagine non sono ancora su questo sito: usa Recupera lo stato dallo staging qui sopra."
+
+msgctxt "kind of a piece"
+msgid "Image"
+msgstr "Immagine"
+
+msgctxt "kind of a piece"
+msgid "Page"
+msgstr "Pagina"
+
+msgctxt "kind of a piece"
+msgid "Post"
+msgstr "Articolo"
+
+msgctxt "a piece on staging"
+msgid "new"
+msgstr "nuovo"
+
+msgctxt "a piece on staging"
+msgid "changed"
+msgstr "modificato"
+
+msgid "Take over"
+msgstr "Trasferisci"
+
+msgid "Waits until the takeover that runs now is done."
+msgstr "Attende che il trasferimento in corso sia terminato."
+
+msgid "Published on staging: it will be public on the live site at once."
+msgstr "Pubblicato sullo staging: sarà subito pubblico sul sito di produzione."
+
+#, php-format
+msgid "%s on staging: it goes to the live site with this status."
+msgstr "%s sullo staging: passa al sito di produzione con questo stato."
+
+#, php-format
+msgid "%d image"
+msgid_plural "%d images"
+msgstr[0] "%d immagine"
+msgstr[1] "%d immagini"
+
+#, php-format
+msgid "%d category"
+msgid_plural "%d categories"
+msgstr[0] "%d categoria"
+msgstr[1] "%d categorie"
+
+#, php-format
+msgid "%d tag"
+msgid_plural "%d tags"
+msgstr[0] "%d etichetta"
+msgstr[1] "%d etichette"
+
+#, php-format
+msgid "%d other item"
+msgid_plural "%d other items"
+msgstr[0] "%d altro elemento"
+msgstr[1] "%d altri elementi"
+
+#, php-format
+msgid "With %s."
+msgstr "Con %s."
+
+#, php-format
+msgid "Stays as it is on the live site: %s."
+msgstr "Resta com'è sul sito di produzione: %s."
+
+#, php-format
+msgid "The image file %s did not come along; it stays as it is on the live site."
+msgstr "Il file immagine %s non è arrivato; resta com'è sul sito di produzione."
+
+msgid "Its image file on the live site is replaced; the old file and its sizes go into the backup."
+msgstr "Il suo file immagine sul sito di produzione viene sostituito; il vecchio file e le sue dimensioni vanno nel backup."
+
+msgid "featured image"
+msgstr "immagine in evidenza"
+
+msgid "Use Fetch the state from staging above first: the content of this page is not on this site yet, or it changed on staging since."
+msgstr "Usa prima Recupera lo stato dallo staging qui sopra: il contenuto di questa pagina non è ancora su questo sito, oppure da allora è cambiato sullo staging."
+
+msgid "An image of this page did not come along, so the page cannot be taken over yet. Check the image file on the staging site, then use Fetch the state from staging above."
+msgstr "Un'immagine di questa pagina non è arrivata, quindi la pagina non può ancora essere trasferita. Controlla il file immagine sul sito di staging, poi usa Recupera lo stato dallo staging qui sopra."
+
+msgid "This page cannot be taken over from this state. Use Fetch the state from staging above, then take it over."
+msgstr "Questa pagina non può essere trasferita da questo stato. Usa Recupera lo stato dallo staging qui sopra, poi trasferiscila."
+
+msgid "This page holds something a click does not take over. Ask your AI assistant what it is, or take it over by hand."
+msgstr "Questa pagina contiene qualcosa che un clic non trasferisce. Chiedi al tuo assistente IA che cosa sia, oppure trasferiscilo a mano."
+
+#, php-format
+msgid "Take over %s above first, then use Fetch the state from staging above."
+msgstr "Trasferisci prima %s qui sopra, poi usa Recupera lo stato dallo staging qui sopra."
+
+#, php-format
+msgid "It needs %s, which this click does not take over: add it on the live site by hand, then use Fetch the state from staging above."
+msgstr "Ha bisogno di %s, che questo clic non trasferisce: aggiungilo a mano sul sito di produzione, poi usa Recupera lo stato dallo staging qui sopra."
+
+msgid "This takeover was interrupted. Read the line at the top of the page and close it as checked there."
+msgstr "Questo trasferimento è stato interrotto. Leggi la riga in cima alla pagina e chiudilo lì come verificato."
+
+#, php-format
+msgid "Taking over: %1$d of %2$d steps done."
+msgstr "Trasferimento in corso: %1$d di %2$d passi fatti."
+
+msgid "No page, post or image waits to be taken over."
+msgstr "Nessuna pagina, articolo o immagine attende di essere trasferito."
+
+msgid "Next 50"
+msgstr "Successivi 50"
+
+msgid "Take over the pages above first; fetching the state again then brings the next ones."
+msgstr "Trasferisci prima le pagine qui sopra; recuperare di nuovo lo stato porta poi le successive."
+
+#, php-format
+msgid "%1$s %2$s taken over."
+msgstr "Trasferimento fatto: %1$s %2$s."
+
+#, php-format
+msgid "%1$s %2$s: the takeover goes on. Use Go on with the takeover in its row below."
+msgstr "%1$s %2$s: il trasferimento continua. Usa Prosegui il trasferimento nella sua riga qui sotto."
+
+#, php-format
+msgid "%1$s %2$s: the takeover stopped before its end. Its row below says what stays and the way on."
+msgstr "%1$s %2$s: il trasferimento si è fermato prima della fine. La sua riga qui sotto dice che cosa resta e come proseguire."
+
+#, php-format
+msgid "%d page, post or image is new or changed only on the live site; it stays as it is."
+msgid_plural "%d pages, posts and images are new or changed only on the live site; they stay as they are."
+msgstr[0] "%d pagina, articolo o immagine è nuovo o modificato solo sul sito di produzione; resta com'è."
+msgstr[1] "%d pagine, articoli e immagini sono nuovi o modificati solo sul sito di produzione; restano come sono."
+
+#, php-format
+msgid "%d page, post or image is the same on both sites."
+msgid_plural "%d pages, posts and images are the same on both sites."
+msgstr[0] "%d pagina, articolo o immagine è uguale su entrambi i siti."
+msgstr[1] "%d pagine, articoli e immagini sono uguali su entrambi i siti."
+
+msgid "Changed on both sites: your AI assistant can decide which version counts. Then use Fetch the state from staging above."
+msgstr "Modificato su entrambi i siti: il tuo assistente IA può decidere quale versione vale. Poi usa Recupera lo stato dallo staging qui sopra."
+
+msgid "New on both sites with other contents: your AI assistant can pair it. Then use Fetch the state from staging above."
+msgstr "Nuovo su entrambi i siti, con altro contenuto: il tuo assistente IA può accoppiarlo. Poi usa Recupera lo stato dallo staging qui sopra."
+
+msgid "New on both sites, perhaps the same: your AI assistant can pair it. Then use Fetch the state from staging above."
+msgstr "Nuovo su entrambi i siti, forse lo stesso: il tuo assistente IA può accoppiarlo. Poi usa Recupera lo stato dallo staging qui sopra."
+
+#, php-format
+msgid "New on the live site with it: %s."
+msgstr "Insieme, nuovo sul sito di produzione: %s."
+
+msgid "Nothing above can be taken over yet, so fetching again brings no next ones: first use the way in each row above."
+msgstr "Niente qui sopra si può ancora trasferire, quindi recuperare di nuovo non porta le successive: usa prima la via di ogni riga qui sopra."
+
+#, php-format
+msgid "On both sites: %d page, post or image needs a decision first"
+msgid_plural "On both sites: %d pages, posts and images need a decision first"
+msgstr[0] "Su entrambi i siti: %d pagina, articolo o immagine richiede prima una decisione"
+msgstr[1] "Su entrambi i siti: %d pagine, articoli e immagini richiedono prima una decisione"
+
+#, php-format
+msgid "Partly taken back: %1$s as before; %2$s stays as taken over."
+msgstr "Riportato indietro in parte: %1$s come prima; %2$s resta come trasferito."
+
+msgid "See it on the live site"
+msgstr "Vedilo sul sito di produzione"
+
+#, php-format
+msgid "Stays on the live site as a rest: %s. Remove it in wp-admin where it should not stay."
+msgstr "Resta come residuo sul sito di produzione: %s. Rimuovilo in wp-admin dove non deve restare."
+
+msgid "Taken back."
+msgstr "Riportato indietro."
+
+#, php-format
+msgid "Taken over with %s."
+msgstr "Trasferito con %s."
+
+msgid "Taken over."
+msgstr "Trasferito."
+
+#, php-format
+msgid "The first %d are shown; your AI assistant can name the others."
+msgstr "Sono mostrati i primi %d; il tuo assistente IA può nominare gli altri."
+
+msgid "The steps of this takeover"
+msgstr "I passi di questo trasferimento"
+
+msgid "This page was taken over before, but its result cannot be read now. Check the list of the runs below."
+msgstr "Questa pagina è già stata trasferita, ma il suo risultato ora non si può leggere. Controlla l’elenco delle esecuzioni qui sotto."
+
+#, php-format
+msgid "This takeover stopped before its end. What it wrote stays on the live site: %s."
+msgstr "Questo trasferimento si è fermato prima della fine. Ciò che ha scritto resta sul sito di produzione: %s."
+
+msgid "This takeover stopped before its end; it wrote nothing on the live site."
+msgstr "Questo trasferimento si è fermato prima della fine; non ha scritto nulla sul sito di produzione."
+
+msgid "Use Fetch the state from staging above to take it over again."
+msgstr "Usa Recupera lo stato dallo staging qui sopra per trasferirlo di nuovo."
+
+msgid "Way back"
+msgstr "Via del ritorno"
+
+msgid "the page it belongs to"
+msgstr "la pagina a cui appartiene"
+
+#, php-format
+msgid "Fetching the state of the staging site: %d package is here so far."
+msgid_plural "Fetching the state of the staging site: %d packages are here so far."
+msgstr[0] "Recupero dello stato del sito di staging: finora è arrivato %d pacchetto."
+msgstr[1] "Recupero dello stato del sito di staging: finora sono arrivati %d pacchetti."
+
+msgid "Paused: fetching rests until you click Continue fetching."
+msgstr "In pausa: il recupero resta fermo finché non fai clic su Continua il recupero."
+
+msgid "This page goes on by itself."
+msgstr "Questa pagina prosegue da sola."
+
+msgid "This takes longer than usual. Go on when you are ready."
+msgstr "Ci vuole più del solito. Prosegui quando sei pronto."
+
+msgid "Pause here"
+msgstr "Metti in pausa qui"
+
+#, php-format
+msgid "Stopped at step %1$d of %2$d: the takeover rests until you click Go on with the takeover."
+msgstr "Fermo al passo %1$d di %2$d: il trasferimento resta fermo finché non fai clic su Prosegui il trasferimento."
+
+msgid "The steps of this takeover cannot be read right now: reload the page in a minute, or use Go on with the takeover."
+msgstr "I passi di questo trasferimento non si possono leggere ora: ricarica la pagina tra un minuto o usa Prosegui il trasferimento."
+
+#, php-format
+msgid "%1$s %2$s: the takeover goes on; its row below shows how far."
+msgstr "%1$s %2$s: il trasferimento continua; la sua riga qui sotto mostra a che punto è."
+
+msgid "Use Fetch the state from staging above again: it brings the next ones in place of those taken over."
+msgstr "Usa di nuovo Recupera lo stato dallo staging qui sopra: porta le successive al posto di quelle trasferite."
+
+msgid "First page"
+msgstr "Prima pagina"
+
+#, php-format
+msgid "The file %s of this image did not come along, so it cannot be taken over yet. Use Fetch the state from staging above; if it is still missing then, check the file on the staging site."
+msgstr "Il file %s di questa immagine non è arrivato, quindi non può ancora essere trasferita. Usa Recupera lo stato dallo staging qui sopra; se manca ancora, controlla il file sul sito di staging."
+
+#, php-format
+msgid "%1$s %2$s: its row below says what is taken back and what stays."
+msgstr "%1$s %2$s: la sua riga qui sotto dice che cosa è riportato indietro e che cosa resta."
+
+msgid "This takeover stopped before its end."
+msgstr "Questo trasferimento si è fermato prima della fine."
+
+#, php-format
+msgid "%s stays as taken over."
+msgstr "%s resta come trasferito."
+
+#, php-format
+msgid "%s went back only in part: what changed on the live site since the takeover stays as it is. Check it on the live site; your AI assistant can pair it again."
+msgstr "%s è stato riportato indietro solo in parte: ciò che è cambiato sul sito di produzione dopo il trasferimento resta com’è. Controllalo sul sito di produzione; il tuo assistente IA può accoppiarlo di nuovo."
+
+#, php-format
+msgid "%s is on the live site, but its pair could not be noted: your AI assistant can pair it."
+msgstr "%s è sul sito di produzione, ma la sua coppia non è stata annotata: il tuo assistente IA può accoppiarlo."
+
+msgid "Old sizes of its image file on the live site go into the backup."
+msgstr "Le vecchie dimensioni del suo file immagine sul sito di produzione vanno nel backup."
+
+msgid "On both sites, not paired yet: your AI assistant can check it and pair it. Then use Fetch the state from staging above."
+msgstr "Su entrambi i siti, non ancora accoppiato: il tuo assistente IA può controllarlo e accoppiarlo. Poi usa Recupera lo stato dallo staging qui sopra."
+
+msgid "Another takeover is still open, so this page was not taken over. Go on with it or abort it in its row or in the list of the runs below, then use Take over again."
+msgstr "Un altro trasferimento è ancora aperto, quindi questa pagina non è stata trasferita. Proseguilo o abbandonalo nella sua riga o nell’elenco delle esecuzioni qui sotto, poi usa di nuovo Trasferisci."
+
+msgid "Another takeover runs right now, so this page was not taken over. Wait until it is done, then use Take over again."
+msgstr "In questo momento è in corso un altro trasferimento, quindi questa pagina non è stata trasferita. Attendi che finisca, poi usa di nuovo Trasferisci."
+
+msgid "This page was not taken over and nothing was written: it or its contents changed since the state was fetched. Use Fetch the state from staging above, then take it over."
+msgstr "Questa pagina non è stata trasferita e non è stato scritto nulla: essa o il suo contenuto è cambiato da quando lo stato è stato recuperato. Usa Recupera lo stato dallo staging qui sopra, poi trasferiscila."
+
+msgid "This page was not taken over. Use Fetch the state from staging above, then take it over; if it is refused again, ask your AI assistant why."
+msgstr "Questa pagina non è stata trasferita. Usa Recupera lo stato dallo staging qui sopra, poi trasferiscila; se viene rifiutata di nuovo, chiedi il motivo al tuo assistente IA."
+
+msgid "The packages fetched so far or their report are no longer on this site: they are removed a day after they arrived, or the pair of the sites changed since. Begin again with Fetch the state from staging on the page AlphaBridge → Staging."
+msgstr "I pacchetti recuperati finora o il loro rapporto non sono più su questo sito: vengono rimossi un giorno dopo il loro arrivo, oppure la coppia dei siti è cambiata nel frattempo. Ricomincia con Recupera lo stato dallo staging nella pagina AlphaBridge → Staging."
+
+msgid "Another takeover or way back is still open, so this pair was not taken back and nothing was written. Go on with it or abort it in its row or in the list of the runs below, then use Take this pair back again."
+msgstr "Un altro trasferimento o un’altra via del ritorno è ancora aperto, quindi questa coppia non è stata riportata indietro e non è stato scritto nulla. Proseguilo o abbandonalo nella sua riga o nell’elenco delle esecuzioni qui sotto, poi usa di nuovo Riporta indietro questa coppia."
+
+msgid "This page was not taken over and nothing was written: the fetched state is older than a day. Use Fetch the state from staging above, then take it over."
+msgstr "Questa pagina non è stata trasferita e non è stato scritto nulla: lo stato recuperato ha più di un giorno. Usa Recupera lo stato dallo staging qui sopra, poi trasferiscila."
+
+#, php-format
+msgid "%s is on both sites and needs pairing first: your AI assistant can pair it. Then use Fetch the state from staging above."
+msgstr "%s è su entrambi i siti e va prima accoppiato: il tuo assistente IA può accoppiarlo. Poi usa Recupera lo stato dallo staging qui sopra."
+
+msgid "Sizes of its image file on the live site are replaced, the image file itself stays; the old sizes go into the backup."
+msgstr "Alcune dimensioni del suo file immagine sul sito di produzione vengono sostituite, il file immagine stesso resta; le vecchie dimensioni vanno nel backup."
+
+#, php-format
+msgid "Way back takes back one pair at a time, each with its button «Take this pair back»: %s. Images this takeover made new stay on the live site as a rest."
+msgstr "Via del ritorno riporta indietro una coppia alla volta, ciascuna con il suo pulsante «Riporta indietro questa coppia»: %s. Le immagini che questo trasferimento ha creato restano come residuo sul sito di produzione."
+
+msgid "Take over the pages on the first page first, then fetch again: each fetch brings the contents of the next 50 pages, posts and images."
+msgstr "Trasferisci prima le pagine della prima pagina, poi recupera di nuovo: ogni recupero porta il contenuto delle 50 pagine, articoli e immagini successivi."
+
+msgid "Take over the pages on the first page, then fetch again with Fetch the state from staging above: each fetch brings the contents of the next 50 pages, posts and images."
+msgstr "Trasferisci le pagine della prima pagina, poi recupera di nuovo con Recupera lo stato dallo staging qui sopra: ogni recupero porta il contenuto delle 50 pagine, articoli e immagini successivi."
+
+#, php-format
+msgid "%s is on the live site, but the result differs from what was planned (perhaps a filter of this site changed it): check it on the live site."
+msgstr "%s è sul sito di produzione, ma il risultato è diverso da quanto previsto (forse un filtro di questo sito l’ha modificato): controllalo sul sito di produzione."

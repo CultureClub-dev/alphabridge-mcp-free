@@ -103,9 +103,15 @@ final class SyncPickupTest extends TestCase {
 		$fetcher = new SyncPickupTestFetcher();
 		$said    = AB_MCP_Sync_Pickup::begin( true, $fetcher );
 		$clicks  = 1;
+		$prints  = array( AB_MCP_Sync_Pickup::footprint() );
 		while ( is_string( $said ) && 'done' !== ( AB_MCP_Sync_Pickup::state()['stage'] ?? null ) && $clicks < 40 ) {
-			$said = AB_MCP_Sync_Pickup::go_on( $fetcher );
+			$said     = AB_MCP_Sync_Pickup::go_on( $fetcher );
+			$prints[] = AB_MCP_Sync_Pickup::footprint();
 			++$clicks;
+		}
+		// Each click moved the print, a part of a package that arrived as well (Behebung S5): the page never counts it as standing still.
+		foreach ( array_slice( $prints, 1 ) as $i => $print ) {
+			self::assertNotSame( $prints[ $i ], $print, 'Click ' . ( $i + 2 ) . ' moved the print.' );
 		}
 		self::assertIsString( $said, is_wp_error( $said ) ? $said->get_error_code() . ': ' . $said->get_error_message() . ' ' . wp_json_encode( $fetcher->orders ) : '' );
 		self::assertSame( 'done', AB_MCP_Sync_Pickup::state()['stage'] );

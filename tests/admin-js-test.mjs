@@ -468,4 +468,255 @@ async function runStagingPage( { hash = '', open = true } ) {
 	cases++;
 }
 
+/* ---- B-4 (Bildschirm P2): a form with the mark data-ab-auto goes on by
+ * itself once, after a second, over its own button (form.requestSubmit with
+ * «Continue fetching», pickup=go_on in what is sent), never another form;
+ * five times the same stand, «Pause here» (also in a second document of
+ * the same site), a stand from the day before, a send of this stand by
+ * another tab in the last 25 seconds (also with the answer of a click on
+ * the page; the tab that sent it goes on), no requestSubmit or no
+ * localStorage, «Abort» or another form, a link, leaving the page, the ten
+ * minutes over while it waited for the focus: nothing is sent and the
+ * button stays. The elements are the ones AB_MCP_Transfer_View draws
+ * (StagingPieceRowsTest B-5). ---- */
+function runAuto( { store = {}, forms = [ 'pickup' ], noRequestSubmit = false, storageBlocked = false, focus = null, session = null, clock = null, answer = false } ) {
+	const listeners = {};
+	const winListeners = {};
+	const sent = [];
+	const timers = [];
+	const reloads = [];
+	const node = ( tagName, attrs = {}, children = [] ) => {
+		const n = {
+			tagName, attrs, children, parentElement: null, hidden: 'hidden' in attrs, disabled: false, textContent: attrs.text || '',
+			getAttribute( k ) { return k in this.attrs ? this.attrs[ k ] : null; },
+			all() { return this.children.flatMap( ( c ) => [ c, ...c.all() ] ); },
+			matches( sel ) {
+				const m = /^([a-z]+)?(?:\.([\w-]+))?(?:\[([\w-]+)(?:(\^?)="([^"]*)")?\])?$/i.exec( sel );
+				if ( ! m ) { throw new Error( 'selector not supported by the stand-in: ' + sel ); }
+				const value = m[ 3 ] in this.attrs ? String( this.attrs[ m[ 3 ] ] ) : null;
+				return ( ! m[ 1 ] || this.tagName === m[ 1 ].toUpperCase() ) && ( ! m[ 2 ] || ( this.attrs.class || '' ).split( ' ' ).includes( m[ 2 ] ) ) && ( ! m[ 3 ] || ( null !== value && ( undefined === m[ 5 ] || ( m[ 4 ] ? value.startsWith( m[ 5 ] ) : value === m[ 5 ] ) ) ) );
+			},
+			querySelector( sel ) { return this.all().find( ( c ) => c.matches( sel ) ) || null; },
+			querySelectorAll( sel ) { return this.all().filter( ( c ) => c.matches( sel ) ); },
+			closest( sel ) { for ( let c = this; c; c = c.parentElement ) { if ( c.matches && c.matches( sel ) ) { return c; } } return null; },
+		};
+		for ( const c of children ) { c.parentElement = n; }
+		return n;
+	};
+	const line = ( rest ) => node( 'P', { 'data-ab-auto-line': '', hidden: '' }, [
+		node( 'SPAN', { 'data-ab-auto-say': 'goes', hidden: '', text: 'This page goes on by itself.' } ),
+		node( 'SPAN', { 'data-ab-auto-say': 'working', hidden: '', text: 'Working…' } ),
+		node( 'SPAN', { 'data-ab-auto-say': 'long', hidden: '', text: 'This takes longer than usual. Go on when you are ready.' } ),
+		node( 'SPAN', { 'data-ab-auto-say': 'rest', hidden: '', text: rest } ),
+		node( 'BUTTON', { type: 'button', 'data-ab-auto-pause': '', hidden: '' } ),
+	] );
+	const make = {
+		// The form of the fetching (pickup_html()), with the mark.
+		// answer: the attribute the page drew where it showed the answer of the last click (before S2 of the Behebung; the script reads it no more).
+		pickup: () => node( 'FORM', Object.assign( { method: 'post', 'data-ab-auto-key': 'pk', 'data-ab-auto': 'objects:7:0:f00d', 'data-ab-auto-press': 'go_on', 'data-ab-auto-fresh': '0' }, answer ? { 'data-ab-auto-answer': '1' } : {} ), [
+			node( 'INPUT', { type: 'hidden', name: 'action', value: 'ab_mcp_transfer_pickup' } ),
+			node( 'P', {}, [ node( 'BUTTON', { name: 'pickup', value: 'go_on' } ), node( 'BUTTON', { name: 'pickup', value: 'begin' } ) ] ),
+			line( 'Paused: fetching rests until you click Continue fetching.' ),
+		] ),
+		// The same without the mark: done, an error, a refusal.
+		plain: () => node( 'FORM', { method: 'post', 'data-ab-auto-key': 'pk' }, [
+			node( 'INPUT', { type: 'hidden', name: 'action', value: 'ab_mcp_transfer_pickup' } ),
+			node( 'P', {}, [ node( 'BUTTON', { name: 'pickup', value: 'begin' } ) ] ),
+		] ),
+		// «Go on» of the open run of this person (run_line()).
+		run: () => node( 'FORM', { method: 'post', 'data-ab-auto-key': 'run17', 'data-ab-auto': 'run17:2:5:open', 'data-ab-auto-press': 'go_on', 'data-ab-auto-fresh': '600' }, [
+			node( 'INPUT', { type: 'hidden', name: 'action', value: 'ab_mcp_transfer_go_on' } ),
+			node( 'INPUT', { type: 'hidden', name: 'run_id', value: '17' } ),
+			node( 'BUTTON', { value: 'go_on' } ),
+			line( 'Stopped at step 3 of 5: the takeover rests until you click Go on with the takeover.' ),
+		] ),
+		// «Abort» of the open run (run_line()): its own form, without the key.
+		abort: () => node( 'FORM', { method: 'post' }, [ node( 'INPUT', { type: 'hidden', name: 'action', value: 'ab_mcp_transfer_abort' } ), node( 'INPUT', { type: 'hidden', name: 'run_id', value: '17' } ), node( 'BUTTON', {} ) ] ),
+		// Another form of the page (Take over of a piece).
+		other: () => node( 'FORM', { method: 'post' }, [ node( 'INPUT', { type: 'hidden', name: 'action', value: 'ab_mcp_transfer_take' } ), node( 'BUTTON', {} ) ] ),
+	};
+	const built = forms.map( ( f ) => make[ f ]() );
+	const field = node( 'INPUT', { type: 'text', name: 'partner_url' } );
+	const link  = node( 'A', { href: 'https://example.test/wp-admin/admin.php?page=alphabridge-connection' } );
+	const body  = node( 'BODY', {}, [ ...built, node( 'FORM', {}, [ field ] ), link ] );
+	const document = {
+		body,
+		activeElement: 'field' === focus ? field : body,
+		addEventListener( kind, fn ) { ( listeners[ kind ] = listeners[ kind ] || [] ).push( fn ); },
+		querySelector( sel ) { return body.querySelector( sel ); },
+		querySelectorAll( sel ) {
+			if ( 'form[data-ab-auto-key]' === sel ) { return body.all().filter( ( c ) => 'FORM' === c.tagName && 'data-ab-auto-key' in c.attrs ); }
+			return body.querySelectorAll( sel );
+		},
+		getElementById() { return null; },
+	};
+	const submit = ( form, submitter ) => {
+		for ( const fn of listeners.submit || [] ) { fn( { target: form, submitter, preventDefault() {} } ); }
+		const fields = {};
+		for ( const input of form.querySelectorAll( 'input' ) ) { fields[ input.attrs.name ] = input.attrs.value; }
+		if ( submitter && submitter.attrs.name ) { fields[ submitter.attrs.name ] = submitter.attrs.value; }
+		sent.push( { form, fields } );
+	};
+	for ( const form of built ) {
+		if ( ! noRequestSubmit ) {
+			form.requestSubmit = ( submitter ) => submit( form, submitter );
+		}
+	}
+	const window = {
+		abMcpAdmin: { working: 'Working…', screen: 'staging' },
+		location: { hash: '', reload() { reloads.push( true ); } },
+		localStorage: {
+			getItem( k ) { if ( storageBlocked ) { throw new Error( 'blocked' ); } return k in store ? store[ k ] : null; },
+			setItem( k, v ) { if ( storageBlocked ) { throw new Error( 'blocked' ); } store[ k ] = String( v ); },
+			removeItem( k ) { delete store[ k ]; },
+		},
+		addEventListener( kind, fn ) { ( winListeners[ kind ] = winListeners[ kind ] || [] ).push( fn ); },
+	};
+	// The storage of this tab (sessionStorage), where the test gives one.
+	if ( null !== session ) {
+		window.sessionStorage = { getItem( k ) { return k in session ? session[ k ] : null; }, setItem( k, v ) { session[ k ] = String( v ); }, removeItem( k ) { delete session[ k ]; } };
+	}
+	const setTimeout = ( fn, ms ) => { timers.push( { fn, ms } ); return timers.length; };
+	const clearTimeout = ( id ) => { if ( timers[ id - 1 ] ) { timers[ id - 1 ].fn = null; } };
+	vm.runInNewContext( code, Object.assign( { document, window, console, navigator: {}, setTimeout, clearTimeout }, clock ? { Date: { now: () => clock.now } } : {} ) );
+	const tick = () => { const due = timers.splice( 0 ); for ( const t of due ) { if ( t.fn ) { assert.equal( t.ms, 1000, 'after one second' ); t.fn(); } } };
+	const click = ( target ) => { for ( const fn of listeners.click || [] ) { fn( { target, preventDefault() {} } ); } };
+	const said = ( form ) => { const l = form.querySelector( '[data-ab-auto-line]' ); return l && ! l.hidden ? l.children.filter( ( c ) => 'SPAN' === c.tagName && ! c.hidden ).map( ( c ) => c.textContent ).join( '' ) : ''; };
+	const leave = () => { for ( const fn of winListeners.pagehide || [] ) { fn( {} ); } };
+	return { built, sent, tick, click, said, store, session, reloads, submit, winListeners, leave, link, doc: document, pause: ( form ) => form.querySelector( '[data-ab-auto-pause]' ) };
+}
+const recent = () => JSON.stringify( { click: Date.now() - 60000 } );
+{
+	// With the mark, a click of this person a minute ago: one send after a second, over «Continue fetching».
+	const page = runAuto( { store: { 'ab-auto:pk': recent() } } );
+	const form = page.built[ 0 ];
+	assert.equal( page.sent.length, 0, 'nothing at once' );
+	assert.equal( page.said( form ), 'This page goes on by itself.' );
+	assert.equal( page.pause( form ).hidden, false, '«Pause here» shows while it waits' );
+	page.tick();
+	assert.equal( page.sent.length, 1, 'one send' );
+	assert.equal( page.sent[ 0 ].form, form, 'the form with the mark, no other' );
+	assert.deepEqual( page.sent[ 0 ].fields, { action: 'ab_mcp_transfer_pickup', pickup: 'go_on' }, 'over the button with pickup=go_on' );
+	assert.ok( form.querySelectorAll( 'button' ).filter( ( b ) => b.attrs.name ).every( ( b ) => b.disabled ), 'the buttons are locked after the send' );
+	assert.equal( page.said( form ), 'Working…' );
+	page.tick();
+	assert.equal( page.sent.length, 1, 'once only' );
+	cases++;
+}
+{
+	// Without the mark: nothing; without requestSubmit or localStorage: nothing.
+	assert.equal( ( () => { const p = runAuto( { forms: [ 'plain', 'other' ], store: { 'ab-auto:pk': recent() } } ); p.tick(); return p.sent.length; } )(), 0, 'no mark, no send' );
+	assert.equal( ( () => { const p = runAuto( { noRequestSubmit: true, store: { 'ab-auto:pk': recent() } } ); p.tick(); return p.sent.length + ( p.said( p.built[ 0 ] ) ? 1 : 0 ); } )(), 0, 'without requestSubmit nothing is sent and nothing promised' );
+	assert.equal( ( () => { const p = runAuto( { storageBlocked: true } ); p.tick(); return p.sent.length; } )(), 0, 'without localStorage nothing goes on by itself' );
+	cases++;
+}
+{
+	// The counter over two reloads: the fourth equal stand still sends, the fifth not; the button stays.
+	const store = { 'ab-auto:pk': JSON.stringify( { click: Date.now() - 60000, stand: 'objects:7:0:f00d', same: 3 } ) };
+	const first = runAuto( { store } );
+	first.tick();
+	assert.equal( first.sent.length, 1, 'the fourth equal stand sends' );
+	const second = runAuto( { store } );
+	second.tick();
+	assert.equal( second.sent.length, 0, 'the fifth does not' );
+	assert.equal( second.said( second.built[ 0 ] ), 'This takes longer than usual. Go on when you are ready.' );
+	assert.ok( second.built[ 0 ].querySelectorAll( 'button' ).every( ( b ) => ! b.disabled ), 'the button stays' );
+	// A click of the person starts anew.
+	second.submit( second.built[ 0 ], second.built[ 0 ].querySelector( 'button[value="go_on"]' ) );
+	const third = runAuto( { store } );
+	third.tick();
+	assert.equal( third.sent.length, 1, 'after a click it goes on by itself again' );
+	cases++;
+}
+{
+	// «Pause here»: nothing is sent, also not in a second document of the same site.
+	const store = { 'ab-auto:pk': recent() };
+	const page  = runAuto( { store } );
+	page.click( page.pause( page.built[ 0 ] ) );
+	page.tick();
+	assert.equal( page.sent.length, 0, 'paused' );
+	assert.equal( page.said( page.built[ 0 ] ), 'Paused: fetching rests until you click Continue fetching.' );
+	const other = runAuto( { store } );
+	other.tick();
+	assert.equal( other.sent.length, 0, 'the pause holds in another document of the site' );
+	cases++;
+}
+{
+	// A stand from the day before: no click in the last ten minutes, not moved: it rests.
+	const stale = runAuto( { store: { 'ab-auto:pk': JSON.stringify( { click: Date.now() - 86400000 } ) } } );
+	stale.tick();
+	assert.equal( stale.sent.length, 0 );
+	assert.equal( stale.said( stale.built[ 0 ] ), 'Paused: fetching rests until you click Continue fetching.' );
+	// The run moved in the last ten minutes (fresh from the server): it goes on; before the fetching, one form a load.
+	const both = runAuto( { forms: [ 'pickup', 'run' ], store: { 'ab-auto:pk': recent() } } );
+	both.tick();
+	assert.deepEqual( both.sent.map( ( s ) => s.fields.action ), [ 'ab_mcp_transfer_go_on' ], 'the run first, one form a load' );
+	cases++;
+}
+{
+	// Another tab sent from this stand in the last 25 seconds: this one does not; it moved on: this one reloads.
+	const store = { 'ab-auto:pk': recent() };
+	const page  = runAuto( { store } );
+	const rec   = JSON.parse( store[ 'ab-auto:pk' ] );
+	store[ 'ab-auto:pk' ] = JSON.stringify( Object.assign( rec, { sends: { 'objects:7:0:f00d': { at: Date.now() - 2000, tab: 'other' } } } ) );
+	page.tick();
+	assert.equal( page.sent.length, 0, 'a send of another tab is not repeated' );
+	const moved = runAuto( { store: { 'ab-auto:pk': recent() } } );
+	moved.store[ 'ab-auto:pk' ] = JSON.stringify( Object.assign( JSON.parse( moved.store[ 'ab-auto:pk' ] ), { stand: 'objects:9:0:beef' } ) );
+	moved.tick();
+	assert.equal( moved.sent.length, 0 );
+	assert.equal( moved.reloads.length, 1, 'progress of another tab: reload, not send' );
+	// The focus in another field of the page: it waits.
+	const typing = runAuto( { store: { 'ab-auto:pk': recent() }, focus: 'field' } );
+	typing.tick();
+	assert.equal( typing.sent.length, 0, 'not while the person types elsewhere' );
+	cases++;
+}
+
+{
+	// S1 (Behebung, Prüfstelle B1): «Abort» (its own form, without the key), a link or leaving the page in the waiting second: no «Go on» after it.
+	const page  = runAuto( { forms: [ 'run', 'abort' ] } );
+	const abort = page.built[ 1 ];
+	page.submit( abort, abort.querySelector( 'button' ) );
+	page.tick();
+	assert.deepEqual( page.sent.map( ( s ) => s.fields.action ), [ 'ab_mcp_transfer_abort' ], 'only the click of the person, no go_on after «Abort»' );
+	const link = runAuto( { forms: [ 'run' ] } );
+	link.click( link.link );
+	link.tick();
+	assert.equal( link.sent.length, 0, 'a link: nothing after it' );
+	const hide = runAuto( { forms: [ 'run' ] } );
+	hide.leave();
+	hide.tick();
+	assert.equal( hide.sent.length, 0, 'leaving the page: nothing after it' );
+	cases++;
+}
+{
+	// S1: it waits for the focus in another field past the ten minutes: right before the send each condition is checked again, so it rests.
+	const clock = { now: Date.now() };
+	const page  = runAuto( { store: { 'ab-auto:pk': JSON.stringify( { click: clock.now - 60000 } ) }, focus: 'field', clock } );
+	page.tick();
+	assert.equal( page.sent.length, 0, 'not while the person types elsewhere' );
+	clock.now += 600000;
+	page.doc.activeElement = page.doc.body;
+	page.tick();
+	assert.equal( page.sent.length, 0, 'no send after the ten minutes' );
+	assert.equal( page.said( page.built[ 0 ] ), 'Paused: fetching rests until you click Continue fetching.' );
+	cases++;
+}
+{
+	// S2 (Codex F2): a second tab whose page shows the answer of a click does not send a stand another tab sent in the last 25 seconds; the tab that sent it goes on with its answer.
+	const store  = { 'ab-auto:pk': recent() };
+	const first  = runAuto( { store, session: {}, answer: true } );
+	first.tick();
+	assert.equal( first.sent.length, 1, 'the first tab sends' );
+	const second = runAuto( { store, session: {}, answer: true } );
+	second.tick();
+	assert.equal( second.sent.length, 0, 'the second tab does not send the same stand within 25 seconds, also with the answer on its page' );
+	assert.equal( second.said( second.built[ 0 ] ), 'Paused: fetching rests until you click Continue fetching.' );
+	const again  = runAuto( { store, session: first.session, answer: true } );
+	again.tick();
+	assert.equal( again.sent.length, 1, 'the tab that sent goes on with its own answer (the stage of the report stands still)' );
+	cases++;
+}
+
 console.log( `admin-js-test: ${ cases } cases passed` );
