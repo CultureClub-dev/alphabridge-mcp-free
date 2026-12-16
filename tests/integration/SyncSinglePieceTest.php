@@ -16,6 +16,13 @@
  *   this site with its image and files, new in the default category, the
  *   category named as left out in the result of its step) is a method of
  *   its own (P2a: before it, its check aborted on the category, T0 (4)).
+ * - 1E-R2 (P1 of 1E, the rule «with» for three kinds): with a writer of
+ *   terms (one of this test), a new post in a new category under a new
+ *   parent category, with a new tag and a block core/query naming the
+ *   category, goes with the three terms (with: kind, number, subtype,
+ *   name), and the plan of one piece writes the parent, the category and
+ *   the tag before the post, nothing left out; without the writer as
+ *   before (case 11: left out, the block locks).
  * - T2-5 (P2a, «leaving out takes nothing away»): a paired post written
  *   over keeps the categories this site gives it where the piece leaves one
  *   out (a new one, or one whose pair names a term gone here), with no
@@ -105,6 +112,10 @@ use ReflectionMethod;
 require_once __DIR__ . '/support/trait-sync-media-helpers.php';
 require_once __DIR__ . '/support/class-test-seam.php';
 
+/** A writer of terms of this test in the place of the term writer, which is in Pro (as in SyncPlanWithoutWriterTest): no rule of the plan, it writes nothing. */
+final class SyncSinglePieceTestTermWriter {
+}
+
 final class SyncSinglePieceTest extends TestCase {
 
 	use SyncMediaHelpers;
@@ -169,15 +180,17 @@ final class SyncSinglePieceTest extends TestCase {
 		$planned = self::planned( array( 'post:herbstfest', 'attachment:2026/10/herbst.jpg' ) );
 		$post    = self::entry( $planned['report']['all'], 'post:herbstfest' );
 		self::assertSame( array( 'goes', 'create' ), array( $post['single']['verdict'] ?? null, $post['single']['action'] ?? null ), (string) json_encode( $post ) );
-		self::assertSame( array( array( 'kind' => 'attachment', 'ref' => (string) $b['image'] ) ), $post['single']['with'] );
+		self::assertSame( array( array( 'kind' => 'attachment', 'name' => 'attachment 2026/10/herbst.jpg', 'ref' => (string) $b['image'], 'subtype' => 'attachment' ) ), $post['single']['with'] );
 		self::assertEquals(
 			array(
 				array(
-					'at'    => 'term:category',
-					'space' => 'term',
-					'id'    => $b['term'],
-					'kind'  => 'term',
-					'case'  => 11,
+					'at'      => 'term:category',
+					'space'   => 'term',
+					'id'      => $b['term'],
+					'kind'    => 'term',
+					'subtype' => 'category',
+					'class'   => 'Z',
+					'case'    => 11,
 				),
 			),
 			$post['single']['out']
@@ -218,6 +231,104 @@ final class SyncSinglePieceTest extends TestCase {
 		$default = (int) get_option( 'default_category' );
 		self::assertSame( array( $default ), array_map( 'intval', wp_get_post_categories( (int) $live->ID ) ) );
 		self::assertSame( array( array( 'term:category', 'term', $b['term'], 11, array( $default ) ) ), self::left( $step ), 'The step names the category as left out.' );
+	}
+
+	/* -------------------------------------------------------------- 1E-R2 */
+
+	/** The entry of a term by its slug on the staging site. */
+	private static function term_entry( array $entries, string $slug ): array {
+		foreach ( $entries as $entry ) {
+			if ( 'term' === $entry['kind'] && $slug === ( $entry['staging']['identity']['slug'] ?? null ) ) {
+				return $entry;
+			}
+		}
+		self::fail( "No entry for the term $slug." );
+	}
+
+	/** The post of 1E-R2 on B: in a new category under a new parent category, with a new tag and a block core/query that names the category. Their ids. */
+	private static function neuigkeit(): array {
+		$parent = (int) self::b( array( array( 'op' => 'insert_term', 'name' => 'Verein', 'taxonomy' => 'category', 'as' => 't' ) ) )['t'];
+		$child  = (int) self::b( array( array( 'op' => 'insert_term', 'name' => 'Feste', 'taxonomy' => 'category', 'args' => array( 'parent' => $parent ), 'as' => 't' ) ) )['t'];
+		$tag    = (int) self::b( array( array( 'op' => 'insert_term', 'name' => 'Laub', 'taxonomy' => 'post_tag', 'as' => 't' ) ) )['t'];
+		$post   = self::on_b( self::args( 'post', 'neuigkeit', '<!-- wp:paragraph --><p>Neu.</p><!-- /wp:paragraph -->' . "\n\n" . '<!-- wp:query {"query":{"perPage":3,"taxQuery":{"category":[' . $child . ']}}} --><div class="wp-block-query"></div><!-- /wp:query -->' ) );
+		self::b(
+			array(
+				array( 'op' => 'set_terms', 'post' => $post, 'terms' => array( $child ), 'taxonomy' => 'category' ),
+				array( 'op' => 'set_terms', 'post' => $post, 'terms' => array( $tag ), 'taxonomy' => 'post_tag' ),
+			)
+		);
+		return compact( 'parent', 'child', 'tag', 'post' );
+	}
+
+	/**
+	 * 1E-R2 (the rule «with» for three kinds, P1 of 1E). Prüft: with a writer
+	 * of terms here, a new post in a new category under a new parent
+	 * category, with a new tag and a block core/query that names the
+	 * category, goes as a piece: the report gives it «goes», with names the
+	 * three terms (kind, number, subtype, name), nothing left out or held;
+	 * the plan of one piece has the steps of the parent category, the
+	 * category and the tag before the post, and the step of the post leaves
+	 * nothing out. The same staging site without the writer judges as
+	 * before: the category and the tag left out (case 11), the block locks.
+	 * Sonst: with Pro the click does no more than without it, takes along
+	 * what is not decided, writes a term before its parent or the post
+	 * before its terms, or runs without Pro change.
+	 */
+	public function testWithAWriterOfTermsANewCategoryItsParentAndATagGoWithThePost(): void {
+		self::pair();
+		self::paired( self::staged() );
+		$b    = self::neuigkeit();
+		$kept = ( new \ReflectionProperty( \AB_MCP_Sync_Writers::class, 'writers' ) )->getValue();
+		try {
+			self::assertTrue( \AB_MCP_Sync_Writers::register( 'term', \AB_MCP_Sync_Writers::WHOLE, SyncSinglePieceTestTermWriter::class ) );
+			$report = self::report( self::staged() );
+			$post   = self::entry( $report['all'], 'post:neuigkeit' );
+			self::assertSame( array( 'goes', 'create' ), array( $post['single']['verdict'] ?? null, $post['single']['action'] ?? null ), (string) json_encode( $post ) );
+			$with = $post['single']['with'] ?? array();
+			usort( $with, static fn( array $x, array $y ): int => strcmp( (string) $x['name'], (string) $y['name'] ) );
+			self::assertEquals(
+				array(
+					array( 'kind' => 'term', 'ref' => (string) $b['child'], 'subtype' => 'category', 'name' => 'category feste' ),
+					array( 'kind' => 'term', 'ref' => (string) $b['parent'], 'subtype' => 'category', 'name' => 'category verein' ),
+					array( 'kind' => 'term', 'ref' => (string) $b['tag'], 'subtype' => 'post_tag', 'name' => 'post_tag laub' ),
+				),
+				$with
+			);
+			self::assertSame( array(), array_intersect_key( $post['single'], array_flip( array( 'out', 'held' ) ) ), 'Nothing left out or held.' );
+			$entries = array( $post, self::term_entry( $report['all'], 'verein' ), self::term_entry( $report['all'], 'feste' ), self::term_entry( $report['all'], 'laub' ) );
+			$select  = array_map( static fn( array $e ): int => (int) $e['n'], $entries );
+			sort( $select );
+			self::clear_b();
+			$args = array(
+				'action'    => 'plan',
+				'report_id' => $report['report_id'],
+				'select'    => $select,
+				'packages'  => array( self::packed( 'objects', $report['report_hash'], array_map( static fn( array $e ): array => array( 'kind' => $e['kind'], 'ref' => (string) $e['staging']['ref'] ), $entries ) ) ),
+			);
+			$plan = AB_MCP_Sync_Push::plan( $args, (int) $post['n'] );
+			self::assertIsArray( $plan, is_wp_error( $plan ) ? $plan->get_error_message() . ' ' . json_encode( $plan->get_error_data() ) : '' );
+			self::assertSame( array(), $plan['locked'] );
+			$order = array_map( static fn( array $o ): string => $o['kind'] . ' ' . $o['op'] . ' ' . $o['staging_ref'], array_values( array_filter( $plan['objects'], static fn( $o ) => isset( $o['staging_ref'] ) ) ) );
+			$at    = array_flip( $order );
+			foreach ( array( 'parent', 'child', 'tag', 'post' ) as $key ) {
+				self::assertArrayHasKey( ( 'post' === $key ? 'post' : 'term' ) . ' create ' . $b[ $key ], $at, implode( ', ', $order ) );
+			}
+			self::assertCount( 4, $order, implode( ', ', $order ) );
+			self::assertLessThan( $at[ 'term create ' . $b['child'] ], $at[ 'term create ' . $b['parent'] ], 'The parent category before the category: ' . implode( ', ', $order ) );
+			self::assertLessThan( $at[ 'post create ' . $b['post'] ], $at[ 'term create ' . $b['child'] ], 'The category before the post.' );
+			self::assertLessThan( $at[ 'post create ' . $b['post'] ], $at[ 'term create ' . $b['tag'] ], 'The tag before the post.' );
+			$step = array_values( array_filter( $plan['objects'], static fn( $o ) => 'post' === $o['kind'] ) )[0];
+			self::assertSame( array(), $step['single']['out'] ?? null, 'The step of the post leaves nothing out.' );
+		} finally {
+			( new \ReflectionProperty( \AB_MCP_Sync_Writers::class, 'writers' ) )->setValue( null, $kept );
+		}
+		// The same staging site without the writer: as before.
+		$post = self::entry( self::report( self::staged() )['all'], 'post:neuigkeit' );
+		self::assertSame( 'locked', $post['single']['verdict'] ?? null, (string) json_encode( $post ) );
+		self::assertArrayNotHasKey( 'with', $post['single'] );
+		self::assertEqualsCanonicalizing( array( array( 'term:category', $b['child'], 11 ), array( 'term:post_tag', $b['tag'], 11 ) ), array_map( static fn( array $o ): array => array( $o['at'], $o['id'], $o['case'] ), $post['single']['out'] ) );
+		self::assertSame( array( array( $b['child'], 11, 'locked' ) ), array_map( static fn( array $h ): array => array( $h['id'], $h['case'], $h['verdict'] ), $post['single']['held'] ) );
+		self::assertStringStartsWith( 'post_content', $post['single']['held'][0]['at'] );
 	}
 
 	/* ------------------------------------------------------ T2-10, T2-11 */
@@ -1095,7 +1206,7 @@ final class SyncSinglePieceTest extends TestCase {
 		$planned = self::planned( array( 'post:kind-seite', 'attachment:2026/10/kindbild.jpg' ) );
 		$entry   = self::entry( $planned['report']['all'], 'post:kind-seite' );
 		self::assertSame( array( 'waits', 'create' ), array( $entry['single']['verdict'] ?? null, $entry['single']['action'] ?? null ), (string) json_encode( $entry ) );
-		self::assertSame( array( array( 'kind' => 'attachment', 'ref' => (string) $bild ) ), $entry['single']['with'] );
+		self::assertSame( array( array( 'kind' => 'attachment', 'name' => 'attachment 2026/10/kindbild.jpg', 'ref' => (string) $bild, 'subtype' => 'attachment' ) ), $entry['single']['with'] );
 		$plan = AB_MCP_Sync_Push::plan( $planned['args'], (int) $entry['n'] );
 		self::assertInstanceOf( \WP_Error::class, $plan, 'The image alone: ' . json_encode( $plan ) );
 		self::assertSame( 'ab_mcp_sync_push_piece', $plan->get_error_code(), $plan->get_error_message() );

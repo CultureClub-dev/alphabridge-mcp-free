@@ -11468,3 +11468,19 @@ msgstr "%1$s %2$d del sito di staging in %3$s (caso %4$s), questo sito vi mantie
 #, php-format
 msgid "Left out, as the page showed: %s. It stays out until a piece of its own takes it over; its pair and the next report name it."
 msgstr "Lasciato fuori, come la pagina mostrava: %s. Resta fuori finché un pezzo a sé non lo trasferisce; la sua coppia e il prossimo rapporto lo nominano."
+
+#, php-format
+msgid "The takeover of entry %1$d does not begin: the %2$s %3$d of the staging site (%4$s), which the report keeps apart from the piece, is written by this site since the report and would now go with it. Nothing was written. Make a new report (wp_site_diff), which names what goes with the piece now, and look at the entry once more."
+msgstr "Il trasferimento della voce %1$d non inizia: l'oggetto %2$s %3$d del sito di staging (%4$s), che il rapporto tiene separato dal pezzo, è scritto da questo sito dopo il rapporto e ora andrebbe con esso. Non è stato scritto nulla. Crea un nuovo rapporto (wp_site_diff), che nomina ciò che ora va con il pezzo, e guarda di nuovo la voce."
+
+#, php-format
+msgid "The takeover of entry %1$d does not begin: one click takes over a post, a page or an image as a piece of its own, and this entry is of the kind %2$s. Nothing was written. Take it over with the post or page it goes with, or in a run of the AI (wp_site_push)."
+msgstr "Il trasferimento della voce %1$d non inizia: un clic trasferisce un articolo, una pagina o un'immagine come pezzo a sé, e questa voce è del tipo %2$s. Non è stato scritto nulla. Trasferiscila con l'articolo o la pagina con cui va, o in un'esecuzione dell'IA (wp_site_push)."
+
+#, php-format
+msgid "Taken over with it, new on this site: %s."
+msgstr "Trasferito con il pezzo, nuovo su questo sito: %s."
+
+#, php-format
+msgid "Made on this site with the piece before the run closed: %s; they stay there with their pairs. Make a new report (wp_site_diff) and take the piece over again."
+msgstr "Creato su questo sito con il pezzo prima della chiusura dell'esecuzione: %s; resta lì con le sue coppie. Crea un nuovo rapporto (wp_site_diff) e trasferisci di nuovo il pezzo."

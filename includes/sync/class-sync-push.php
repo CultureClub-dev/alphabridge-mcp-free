@@ -2136,6 +2136,10 @@ final class AB_MCP_Sync_Push {
 		if ( is_wp_error( $select ) ) {
 			return $select;
 		}
+		$refused = self::not_for_person( $found, $select, $n );
+		if ( null !== $refused ) {
+			return $refused;
+		}
 		$packages = null === $found['index'] ? array() : AB_MCP_Sync_Import::own_for( (string) $found['index']['report_hash'] );
 		if ( is_wp_error( $packages ) ) {
 			return $packages;
@@ -2336,6 +2340,79 @@ final class AB_MCP_Sync_Push {
 		}
 		sort( $select );
 		return array_values( array_unique( $select ) );
+	}
+
+	/**
+	 * Whether an entry is a piece of its own for one click of the person:
+	 * an image, or a post or page (AB_MCP_Sync_Post_Writer::TYPES).
+	 *
+	 * @param array $entry An entry of the report.
+	 * @return bool
+	 */
+	public static function own_piece( array $entry ) {
+		$kind = (string) ( $entry['kind'] ?? '' );
+		return 'attachment' === $kind || ( 'post' === $kind && in_array( (string) ( $entry['subtype'] ?? '' ), AB_MCP_Sync_Post_Writer::TYPES, true ) );
+	}
+
+	/**
+	 * Why the entrance of the person does not take a piece over, by the
+	 * report alone (the page and the click, person_plan()): its entry is no
+	 * piece of its own (own_piece()), or an object the report keeps apart
+	 * from it for want of a writer (case 11, a place that would go with the
+	 * piece where written, AB_MCP_Sync_Single::goes_once_written(); a weak
+	 * parent does not) is written by this site since the report and would
+	 * now go with it. Null where neither, or where the report names no such
+	 * entry.
+	 *
+	 * @param array $found  AB_MCP_Sync_Report::find().
+	 * @param int[] $select with_of().
+	 * @param int   $n      The entry of the piece.
+	 * @return WP_Error|null
+	 */
+	private static function not_for_person( array $found, array $select, $n ) {
+		if ( null === $found['index'] ) {
+			return null;
+		}
+		$entries = AB_MCP_Sync_Proposal::entries( $found, $select );
+		if ( is_wp_error( $entries ) ) {
+			return $entries;
+		}
+		if ( ! isset( $entries[ $n ] ) || ! is_array( $entries[ $n ] ) ) {
+			return null;
+		}
+		if ( ! self::own_piece( $entries[ $n ] ) ) {
+			$kind = trim( (string) ( $entries[ $n ]['kind'] ?? '' ) . ' ' . (string) ( $entries[ $n ]['subtype'] ?? '' ) );
+			/* translators: 1: entry number of the report, 2: kind and subtype of the entry, as the tools name them (term category, post wp_block, …). */
+			return new WP_Error( 'ab_mcp_sync_push_kind', sprintf( __( 'The takeover of entry %1$d does not begin: one click takes over a post, a page or an image as a piece of its own, and this entry is of the kind %2$s. Nothing was written. Take it over with the post or page it goes with, or in a run of the AI (wp_site_push).', 'alphabridge-mcp' ), (int) $n, $kind ) );
+		}
+		foreach ( $entries as $entry ) {
+			$single = is_array( $entry ) && is_array( $entry['single'] ?? null ) ? $entry['single'] : array();
+			foreach ( array_merge( $single['out'] ?? array(), $single['held'] ?? array() ) as $site ) {
+				if ( ! is_array( $site ) || ! AB_MCP_Sync_Single::goes_once_written( $site ) || ! AB_MCP_Sync_Single::written( $site['kind'], $site['subtype'] ?? null ) ) {
+					continue;
+				}
+				/* translators: 1: entry number of the report, 2: kind of the object, as the tools name it (term, post, …), 3: its number on the staging site, 4: its subtype (category, post_tag, wp_block, …). */
+				return new WP_Error( 'ab_mcp_sync_push_writer', sprintf( __( 'The takeover of entry %1$d does not begin: the %2$s %3$d of the staging site (%4$s), which the report keeps apart from the piece, is written by this site since the report and would now go with it. Nothing was written. Make a new report (wp_site_diff), which names what goes with the piece now, and look at the entry once more.', 'alphabridge-mcp' ), (int) $n, (string) $site['kind'], (int) ( $site['id'] ?? 0 ), (string) ( $site['subtype'] ?? '' ) ) );
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Why the page offers no form for a piece the report holds back, where
+	 * that is so by the report alone (not_for_person()): the refusal, or
+	 * null.
+	 *
+	 * @param array $found AB_MCP_Sync_Report::find().
+	 * @param int   $n     The entry of the piece.
+	 * @return WP_Error|null
+	 */
+	public static function since_report( array $found, $n ) {
+		$select = self::with_of( $found, (int) $n );
+		if ( is_wp_error( $select ) ) {
+			return $select;
+		}
+		return self::not_for_person( $found, $select, (int) $n );
 	}
 
 	/**

@@ -59,6 +59,11 @@
  * - T1-10 (F4 a of the review at the end of T1): the form of a piece
  *   clicked again while its run is closed or gone after the plan of the
  *   click named it begins no run and writes nothing.
+ * - T1-3 (e) to (g) (1E P2): a writer of terms registered since the report
+ *   stops each piece whose category or tag it would now take along, on the
+ *   page and at the click; a new report takes it along.
+ * - T1-7 (b) (1E P2): the page offers posts, pages and images as pieces,
+ *   and what goes with one is what the plan writes.
  *
  * @package AlphaBridge_MCP
  */
@@ -86,11 +91,20 @@ use AB_MCP_Sync_Resources;
 use AB_MCP_Sync_Revert;
 use AB_MCP_Sync_Run;
 use AB_MCP_Sync_Schema;
+use AB_MCP_Sync_Writers;
 use AB_MCP_Transfer;
 use AB_MCP_Transfer_View;
 use PHPUnit\Framework\TestCase;
 use ReflectionProperty;
 use RuntimeException;
+
+/**
+ * A writer of this test in the place of the writers of Pro (term, menu,
+ * option, …): a case registers it after or before the report and restores
+ * the table of the writers. No case here writes with it.
+ */
+final class SyncPieceEntranceTestWriter {
+}
 
 final class SyncPieceEntranceTest extends TestCase {
 
@@ -609,7 +623,7 @@ final class SyncPieceEntranceTest extends TestCase {
 		$run_id = (int) $run['run_id'];
 		self::assertSame( array( 'push', 'closed_done' ), array( $run['type'], $run['state'] ), $said );
 		self::assertSame( self::as_person( static fn() => AB_MCP_Sync_Run::connection() ), $run['connection'], 'The run of the person.' );
-		self::assertSame( sprintf( 'The takeover (run %d) is done: the piece is on this site.', $run_id ), $said, 'Nothing left out.' );
+		self::assertSame( sprintf( 'The takeover (run %d) is done: the piece is on this site. Taken over with it, new on this site: attachment 2026/10/kontakt.jpg.', $run_id ), $said, 'Nothing left out; the image named.' );
 		clean_post_cache( $here );
 		self::assertStringContainsString( 'Zwei', get_post( $here )->post_content );
 		self::assertSame( (string) self::attachment_a( '2026/10/kontakt.jpg' ), (string) get_post_meta( $here, '_thumbnail_id', true ) );
@@ -1004,8 +1018,10 @@ final class SyncPieceEntranceTest extends TestCase {
 		$row = self::piece_of( self::entrance(), (int) $post['n'] );
 		self::assertSame( self::shown( $report_id, (int) $post['n'] ), $row['form'], (string) json_encode( $row ) );
 		self::assertNull( $row['refused'] );
-		self::assertSame( array( array( 'kind' => 'attachment', 'ref' => (string) $b['image'] ) ), $row['with'] );
-		self::assertSame( $post['single']['out'], $row['out'] );
+		self::assertSame( array( array( 'kind' => 'attachment', 'name' => 'attachment 2026/10/herbst.jpg', 'ref' => (string) $b['image'], 'subtype' => 'attachment' ) ), $row['with'] );
+		$marked = array_map( static fn( array $o ): array => $o + ( 11 === $o['case'] && 'term' === $o['kind'] && 'category' === $o['subtype'] ? array( 'goes_with_writer' => true ) : array() ), $post['single']['out'] );
+		self::assertContains( true, array_column( $marked, 'goes_with_writer' ), 'The category waits for a writer.' );
+		self::assertSame( $marked, $row['out'] );
 		$plan    = self::as_person( static fn() => AB_MCP_Sync_Push::plan_for_person( array( 'report_id' => $report_id, 'entry' => (int) $post['n'] ) ) );
 		$pieces  = array( (int) $post['n'], (int) $image['n'] );
 		sort( $pieces );
@@ -1058,6 +1074,9 @@ final class SyncPieceEntranceTest extends TestCase {
 		$kept   = get_transient( AB_MCP_Transfer::OUTCOME . get_current_user_id() );
 		self::assertSame( 'closed_findings', $run['state'], (string) ( $kept['text'] ?? '' ) );
 		self::assertStringStartsWith( sprintf( 'The takeover (run %d) is closed (closed_findings): what its steps wrote stays as written. Its steps below say what was done and why.', $run_id ), (string) $kept['text'] );
+		// The image went with it before the run closed: named, with the way.
+		self::attachment_a( '2026/10/herbst.jpg' );
+		self::assertStringContainsString( ' Made on this site with the piece before the run closed: attachment 2026/10/herbst.jpg; they stay there with their pairs. Make a new report (wp_site_diff) and take the piece over again.', (string) $kept['text'] );
 		parse_str( (string) wp_parse_url( $took[1], PHP_URL_QUERY ), $query );
 		self::assertSame( (string) $run_id, $query['run'] ?? null, 'The address names the run: ' . $took[1] );
 		$view = AB_MCP_Transfer::view( array( 'run' => (int) $query['run'] ) );
@@ -1158,5 +1177,330 @@ final class SyncPieceEntranceTest extends TestCase {
 		}
 		clean_post_cache( $here );
 		self::assertStringContainsString( 'Eins', get_post( $here )->post_content, 'Nothing was written.' );
+	}
+
+	/* -------------------------------------------------- 1E P2: T1-3, T1-7 */
+
+	/** The entry of a term by its slug on the staging site. */
+	private static function term_entry( array $entries, string $slug ): array {
+		foreach ( $entries as $entry ) {
+			if ( 'term' === $entry['kind'] && $slug === ( $entry['staging']['identity']['slug'] ?? null ) ) {
+				return $entry;
+			}
+		}
+		self::fail( "No entry for the term $slug." );
+	}
+
+	/** Place, number and case of each place of a list (out, held). */
+	private static function places( array $sites ): array {
+		return array_map( static fn( array $o ): array => array( $o['at'], $o['id'], $o['case'] ), $sites );
+	}
+
+	/**
+	 * T1-3 (e) to (g) (1E P2, the writer since the report). Prüft: three
+	 * posts of B, f1 in a new category, f2 with a block core/query on it
+	 * alone, f3 with a new image as featured image whose new tag is set on
+	 * the image; the report without a writer of terms leaves the category of
+	 * f1 out (case 11), holds f2 back by it, and the entry of the image
+	 * leaves its tag out (case 11). (f) A writer of terms registered since
+	 * the report: the page offers none of the three a form but the refusal
+	 * naming the term and the way, the click (f2 without a form) refuses it
+	 * in the same words, and no run begins. (g) A new report of the person
+	 * with the writer takes the category along; a pair here for it since
+	 * refuses the page and the click. (e) The writer gone again after the
+	 * page showed the form: the click refuses the piece with the way.
+	 * Sonst: the click takes along a term the page showed as left out, or
+	 * begins a run that a writer of Pro would make write more than it
+	 * showed.
+	 */
+	public function testAWriterOfTermsSinceTheReportStopsEachPieceItWouldNowTakeAlong(): void {
+		self::pair();
+		self::paired( self::staged() );
+		$cat   = (int) self::b( array( array( 'op' => 'insert_term', 'name' => 'Neu', 'taxonomy' => 'category', 'as' => 't' ) ) )['t'];
+		$tag   = (int) self::b( array( array( 'op' => 'insert_term', 'name' => 'Blatt', 'taxonomy' => 'post_tag', 'as' => 't' ) ) )['t'];
+		$f1    = self::on_b( self::args( 'post', 'kategorie', '<!-- wp:paragraph --><p>Eins.</p><!-- /wp:paragraph -->' ) );
+		self::on_b( self::args( 'post', 'abfrage', '<!-- wp:query {"query":{"perPage":3,"taxQuery":{"category":[' . $cat . ']}}} --><div class="wp-block-query"></div><!-- /wp:query -->' ) );
+		$image = self::upload_b( 'blatt.jpg', 'image/jpeg', self::jpeg( 800, 600, array( 40, 160, 80 ) ), array( 'post_title' => 'Blatt' ), 'Ein Blatt' );
+		self::on_b( self::args( 'post', 'bebildert', '<!-- wp:paragraph --><p>Bild.</p><!-- /wp:paragraph -->', array( 'meta_input' => array( '_thumbnail_id' => $image ) ) ) );
+		self::b(
+			array(
+				array( 'op' => 'set_terms', 'post' => $f1, 'terms' => array( $cat ), 'taxonomy' => 'category' ),
+				array( 'op' => 'set_terms', 'post' => $image, 'terms' => array( $tag ), 'taxonomy' => 'post_tag' ),
+			)
+		);
+		$source = (string) AB_MCP_Sync_Anchor::active()['source_id'];
+		$files  = self::uploads_of( 'a' );
+		AB_MCP_Transfer::load();
+		$writers = new ReflectionProperty( AB_MCP_Sync_Writers::class, 'writers' );
+		$kept    = $writers->getValue();
+		try {
+			$made      = self::fetched( array( 'post:kategorie', 'post:abfrage', 'post:bebildert', 'attachment:2026/10/blatt.jpg' ) );
+			$report_id = (string) $made['report']['report_id'];
+			$one       = self::entry( $made['report']['all'], 'post:kategorie' );
+			$two       = self::entry( $made['report']['all'], 'post:abfrage' );
+			$three     = self::entry( $made['report']['all'], 'post:bebildert' );
+			$leaf      = self::entry( $made['report']['all'], 'attachment:2026/10/blatt.jpg' );
+			self::assertSame( array( array( 'term:category', $cat, 11 ) ), self::places( $one['single']['out'] ?? array() ), (string) json_encode( $one['single'] ) );
+			self::assertSame( 'locked', $two['single']['verdict'] ?? null, (string) json_encode( $two['single'] ) );
+			self::assertSame( array( array( $cat, 11 ) ), array_map( static fn( array $h ): array => array( $h['id'], $h['case'] ), $two['single']['held'] ?? array() ) );
+			self::assertContains( array( 'term:post_tag', $tag, 11 ), self::places( $leaf['single']['out'] ?? array() ), 'The tag of the image left out (f3): ' . json_encode( $leaf['single'] ?? null ) );
+			$states = array(
+				(int) $one['n']   => array( self::shown( $report_id, (int) $one['n'] ), sprintf( 'the term %d of the staging site (category)', $cat ) ),
+				(int) $two['n']   => array( '', sprintf( 'the term %d of the staging site (category)', $cat ) ),
+				(int) $three['n'] => array( self::shown( $report_id, (int) $three['n'] ), sprintf( 'the term %d of the staging site (post_tag)', $tag ) ),
+			);
+
+			// (f) A writer of terms since the report.
+			self::assertTrue( AB_MCP_Sync_Writers::register( 'term', AB_MCP_Sync_Writers::WHOLE, SyncPieceEntranceTestWriter::class ) );
+			$entrance = self::entrance();
+			foreach ( $states as $n => list( $state, $term ) ) {
+				$row = self::piece_of( $entrance, $n );
+				self::assertNull( $row['form'], (string) json_encode( $row ) );
+				self::assertSame( 'ab_mcp_sync_push_writer', $row['refused']['code'] ?? null, (string) json_encode( $row ) );
+				self::assertStringContainsString( sprintf( 'The takeover of entry %d does not begin: %s, which the report keeps apart from the piece, is written by this site since the report', $n, $term ), $row['refused']['text'] );
+				self::assertStringContainsString( 'Nothing was written. Make a new report (wp_site_diff)', $row['refused']['text'] );
+				$click = AB_MCP_Transfer::take_over( $report_id, $n, $state, true );
+				self::assertInstanceOf( \WP_Error::class, $click, (string) json_encode( $click ) );
+				self::assertSame( array( $row['refused']['code'], $row['refused']['text'] ), array( $click->get_error_code(), $click->get_error_message() ), 'The click refuses it in the same words.' );
+			}
+			self::assertSame( 0, self::runs() );
+
+			// (g) A new report of the person with the writer takes the category along.
+			$report = self::as_person( static fn(): array => self::report( self::staged() ) );
+			$post   = self::entry( $report['all'], 'post:kategorie' );
+			self::assertSame( 'goes', $post['single']['verdict'] ?? null, (string) json_encode( $post['single'] ) );
+			self::assertSame( array( array( 'term', (string) $cat ) ), array_map( static fn( array $w ): array => array( $w['kind'], $w['ref'] ), $post['single']['with'] ?? array() ) );
+			$refs = array_map( static fn( array $e ): array => array( 'kind' => $e['kind'], 'ref' => (string) $e['staging']['ref'] ), array( $post, self::term_entry( $report['all'], 'neu' ) ) );
+			self::clear_b();
+			self::as_person( static fn(): string => self::packed( 'objects', $report['report_hash'], $refs ) );
+			$report_id = (string) $report['report_id'];
+			$state     = self::shown( $report_id, (int) $post['n'] );
+			$pair      = AB_MCP_Sync_Pairs::create(
+				array(
+					'source_id'    => $source,
+					'kind'         => 'term',
+					'live_ref'     => '999999',
+					'staging_ref'  => (string) $cat,
+					'canon'        => AB_MCP_Sync_Canon::VERSION,
+					'base_live'    => hash( 'sha256', 'live' ),
+					'base_staging' => hash( 'sha256', 'staging' ),
+					'base_origin'  => 'proposal',
+				)
+			);
+			self::assertIsArray( $pair, is_wp_error( $pair ) ? $pair->get_error_message() : '' );
+			$row   = self::piece_of( self::entrance(), (int) $post['n'] );
+			$click = AB_MCP_Transfer::take_over( $report_id, (int) $post['n'], $state, true );
+			self::assertSame( 'ab_mcp_sync_push_pair', $row['refused']['code'] ?? null, (string) json_encode( $row ) );
+			self::assertSame( 'ab_mcp_sync_push_pair', is_wp_error( $click ) ? $click->get_error_code() : json_encode( $click ) );
+			self::assertTrue( AB_MCP_Sync_Pairs::discard( (int) $pair['id'], AB_MCP_Sync_Pairs::snapshot_hash( AB_MCP_Sync_Pairs::snapshot( (int) $pair['id'] ) ) ) );
+
+			// (e) The writer gone again after the page showed the form.
+			$state = self::shown( $report_id, (int) $post['n'] );
+			$writers->setValue( null, $kept );
+			$click = AB_MCP_Transfer::take_over( $report_id, (int) $post['n'], $state, true );
+			self::assertSame( 'ab_mcp_sync_push_piece', is_wp_error( $click ) ? $click->get_error_code() : json_encode( $click ) );
+			self::assertStringContainsStringIgnoringCase( 'make a new report (wp_site_diff)', $click->get_error_message() );
+			self::assertSame( 0, self::runs() );
+			self::assertNull( AB_MCP_Sync_Run::open_run() );
+			self::assertSame( $files, self::uploads_of( 'a' ), 'No image here.' );
+			self::assertNull( get_page_by_path( 'kategorie', OBJECT, 'post' ) );
+			self::assertFalse( get_term_by( 'slug', 'neu', 'category' ), 'No category here.' );
+		} finally {
+			$writers->setValue( null, $kept );
+		}
+	}
+
+	/**
+	 * Codex F6 of 1E. Prüft: an image of B whose parent (post_parent, a weak
+	 * reference) is a new pattern; the report without a writer of patterns
+	 * leaves the pattern out (case 11), and the page does not mark it as
+	 * going with the image. A writer of patterns registered since the
+	 * report: the page still offers the image its form and no refusal, the
+	 * pattern is not under with, and the plan of the person selects the
+	 * image alone.
+	 * Sonst: a weak parent, which never goes with the piece, stops the
+	 * takeover of the image with «make a new report», and the new report
+	 * changes nothing.
+	 */
+	public function testANewPatternAsParentOfAnImageStopsNothingWhenAWriterComesSinceTheReport(): void {
+		self::pair();
+		self::paired( self::staged() );
+		$pattern = self::on_b( self::args( 'wp_block', 'muster', '<!-- wp:paragraph --><p>Muster.</p><!-- /wp:paragraph -->' ) );
+		$image   = self::upload_b( 'muster.jpg', 'image/jpeg', self::jpeg( 640, 480, array( 160, 40, 80 ) ), array( 'post_title' => 'Muster' ) );
+		self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => $image, 'post_parent' => $pattern ) ) ) );
+		AB_MCP_Transfer::load();
+		$writers = new ReflectionProperty( AB_MCP_Sync_Writers::class, 'writers' );
+		$kept    = $writers->getValue();
+		try {
+			$made      = self::fetched( array( 'attachment:2026/10/muster.jpg' ) );
+			$report_id = (string) $made['report']['report_id'];
+			$n         = (int) $made['n'];
+			$leaf      = self::entry( $made['report']['all'], 'attachment:2026/10/muster.jpg' );
+			self::assertSame( 'goes', $leaf['single']['verdict'] ?? null, (string) json_encode( $leaf['single'] ?? null ) );
+			self::assertContains( array( 'post_parent', $pattern, 11 ), self::places( $leaf['single']['out'] ?? array() ), 'The pattern left out: ' . json_encode( $leaf['single'] ) );
+			$state = self::shown( $report_id, $n );
+			self::assertNotContains( true, array_column( self::piece_of( self::entrance(), $n )['out'], 'goes_with_writer' ), 'A weak parent waits for no writer.' );
+
+			self::assertTrue( AB_MCP_Sync_Writers::register( 'post', array( 'wp_block' ), SyncPieceEntranceTestWriter::class ) );
+			$row = self::piece_of( self::entrance(), $n );
+			self::assertNull( $row['refused'], (string) json_encode( $row ) );
+			self::assertSame( $state, $row['form'], (string) json_encode( $row ) );
+			self::assertSame( array(), $row['with'], 'The pattern is not under with.' );
+			self::assertNotContains( true, array_column( $row['out'], 'goes_with_writer' ) );
+			$plan = self::as_person( static fn() => AB_MCP_Sync_Push::plan_for_person( array( 'report_id' => $report_id, 'entry' => $n ) ) );
+			self::assertIsArray( $plan, is_wp_error( $plan ) ? $plan->get_error_code() . ': ' . $plan->get_error_message() : '' );
+			self::assertSame( array( $n ), $plan['selection']['select'], 'The image alone.' );
+			self::assertSame( 0, self::runs() );
+		} finally {
+			$writers->setValue( null, $kept );
+		}
+	}
+
+	/** The post of 1E-R2 on B (as SyncSinglePieceTest): in a new category under a new parent category, with a new tag and a block core/query on the category. Their ids. */
+	private static function neuigkeit(): array {
+		$parent = (int) self::b( array( array( 'op' => 'insert_term', 'name' => 'Verein', 'taxonomy' => 'category', 'as' => 't' ) ) )['t'];
+		$child  = (int) self::b( array( array( 'op' => 'insert_term', 'name' => 'Feste', 'taxonomy' => 'category', 'args' => array( 'parent' => $parent ), 'as' => 't' ) ) )['t'];
+		$tag    = (int) self::b( array( array( 'op' => 'insert_term', 'name' => 'Laub', 'taxonomy' => 'post_tag', 'as' => 't' ) ) )['t'];
+		$post   = self::on_b( self::args( 'post', 'neuigkeit', '<!-- wp:paragraph --><p>Neu.</p><!-- /wp:paragraph -->' . "\n\n" . '<!-- wp:query {"query":{"perPage":3,"taxQuery":{"category":[' . $child . ']}}} --><div class="wp-block-query"></div><!-- /wp:query -->' ) );
+		self::b(
+			array(
+				array( 'op' => 'set_terms', 'post' => $post, 'terms' => array( $child ), 'taxonomy' => 'category' ),
+				array( 'op' => 'set_terms', 'post' => $post, 'terms' => array( $tag ), 'taxonomy' => 'post_tag' ),
+			)
+		);
+		return compact( 'parent', 'child', 'tag', 'post' );
+	}
+
+	/**
+	 * T1-7 (b) (1E P2, the pieces of the page). Prüft: with writers of Pro
+	 * registered (terms, patterns and templates, menus, options, the
+	 * additional CSS), the post of 1E-R2, a new pattern, a menu with a link,
+	 * the template single, a changed description and additional CSS on B:
+	 * the page offers the post with the three terms going with it, by name,
+	 * and those are the objects its plan writes besides it; its form is the
+	 * state the click checks, and the click begins its run. The terms, the
+	 * pattern, the option, the CSS, the menu item and the template are no
+	 * pieces of the page; the pattern clicked with the state of its own plan
+	 * is refused as no piece of its own, and no run begins.
+	 * Sonst: a click takes over a term or a pattern alone, which the way of
+	 * one piece does not check.
+	 */
+	public function testThePageOffersPostsPagesAndImagesAsPiecesWithWhatTheirPlanWrites(): void {
+		self::pair();
+		update_option( 'blogdescription', 'Things' );
+		wp_update_custom_css_post( 'body { color: #111111; }' );
+		self::b(
+			array(
+				array( 'op' => 'update_option', 'name' => 'blogdescription', 'value' => 'Things' ),
+				array( 'op' => 'custom_css', 'css' => 'body { color: #111111; }' ),
+			)
+		);
+		self::paired( self::staged() );
+		AB_MCP_Transfer::load();
+		$writers = new ReflectionProperty( AB_MCP_Sync_Writers::class, 'writers' );
+		$kept    = $writers->getValue();
+		try {
+			foreach ( array( 'term' => AB_MCP_Sync_Writers::WHOLE, 'post' => array( 'wp_block', 'wp_template' ), 'menu' => AB_MCP_Sync_Writers::WHOLE, 'menu_item' => AB_MCP_Sync_Writers::WHOLE, 'option' => AB_MCP_Sync_Writers::WHOLE, 'custom_css' => AB_MCP_Sync_Writers::WHOLE ) as $kind => $subtypes ) {
+				self::assertTrue( AB_MCP_Sync_Writers::register( $kind, $subtypes, SyncPieceEntranceTestWriter::class ), $kind );
+			}
+			$b    = self::neuigkeit();
+			$menu = (int) self::b( array( array( 'op' => 'nav_menu', 'name' => 'Main', 'as' => 'id' ) ) )['id'];
+			self::b(
+				array(
+					array( 'op' => 'update_option', 'name' => 'blogdescription', 'value' => 'Other things' ),
+					array( 'op' => 'custom_css', 'css' => 'body { color: #222222; }' ),
+					array( 'op' => 'nav_menu_item', 'menu' => $menu, 'args' => array( 'menu-item-title' => 'Shop', 'menu-item-url' => 'https://example.test/shop/', 'menu-item-type' => 'custom', 'menu-item-status' => 'publish', 'menu-item-position' => 1 ) ),
+					array( 'op' => 'rest', 'method' => 'POST', 'route' => '/wp/v2/templates/' . get_stylesheet() . '//single', 'body' => array( 'content' => '<!-- wp:paragraph --><p>Neu</p><!-- /wp:paragraph -->' ) ),
+				)
+			);
+			self::on_b( self::args( 'wp_block', 'hinweis', '<!-- wp:paragraph --><p>Hinweis.</p><!-- /wp:paragraph -->' ) );
+			$report    = self::as_person( static fn(): array => self::report( self::staged() ) );
+			$report_id = (string) $report['report_id'];
+			$post      = self::entry( $report['all'], 'post:neuigkeit' );
+			$block     = self::entry( $report['all'], 'post:hinweis' );
+			$terms     = array( self::term_entry( $report['all'], 'verein' ), self::term_entry( $report['all'], 'feste' ), self::term_entry( $report['all'], 'laub' ) );
+			$refs      = array_map( static fn( array $e ): array => array( 'kind' => $e['kind'], 'ref' => (string) $e['staging']['ref'] ), array_merge( array( $post, $block ), $terms ) );
+			self::clear_b();
+			self::as_person( static fn(): string => self::packed( 'objects', $report['report_hash'], $refs ) );
+			$entrance = self::entrance();
+
+			// The post, with the three terms by name: what its plan writes besides it.
+			$row  = self::piece_of( $entrance, (int) $post['n'] );
+			$with = $row['with'];
+			usort( $with, static fn( array $x, array $y ): int => strcmp( (string) $x['name'], (string) $y['name'] ) );
+			self::assertEquals(
+				array(
+					array( 'kind' => 'term', 'ref' => (string) $b['child'], 'subtype' => 'category', 'name' => 'category feste' ),
+					array( 'kind' => 'term', 'ref' => (string) $b['parent'], 'subtype' => 'category', 'name' => 'category verein' ),
+					array( 'kind' => 'term', 'ref' => (string) $b['tag'], 'subtype' => 'post_tag', 'name' => 'post_tag laub' ),
+				),
+				$with,
+				(string) json_encode( $row )
+			);
+			$plan    = self::as_person( static fn() => AB_MCP_Sync_Push::plan_for_person( array( 'report_id' => $report_id, 'entry' => (int) $post['n'] ) ) );
+			$objects = array();
+			foreach ( $plan['objects'] as $o ) {
+				if ( (int) $o['n'] !== (int) $post['n'] ) {
+					$objects[] = array( (string) $o['kind'], (string) $o['staging_ref'], (string) $o['subtype'] );
+				}
+			}
+			$named = array_map( static fn( array $w ): array => array( $w['kind'], (string) $w['ref'], (string) $w['subtype'] ), $with );
+			sort( $objects );
+			sort( $named );
+			self::assertSame( $named, $objects, 'What goes with it is what the plan writes besides it.' );
+			self::assertSame( self::shown( $report_id, (int) $post['n'] ), $row['form'] );
+			$run = self::as_person( static fn() => AB_MCP_Sync_Push::begin_for_person( array( 'report_id' => $report_id, 'entry' => (int) $post['n'] ), (string) $row['form'], true ) );
+			self::assertSame( 'open', $run['state'] ?? null, (string) json_encode( $run ) );
+			$closed = self::as_person( static fn() => AB_MCP_Sync_Push::call( array( 'action' => 'abort', 'run_id' => (int) $run['run_id'] ) ) );
+			self::assertSame( 'closed_aborted', $closed['state'] );
+
+			// No piece of the page but posts, pages and images.
+			$shown  = array_column( $entrance['pieces'], 'n' );
+			$others = array_merge( $terms, array( $block ) );
+			foreach ( $report['all'] as $e ) {
+				if ( in_array( $e['kind'], array( 'option', 'custom_css', 'menu_item' ), true ) || ( 'post' === $e['kind'] && 'wp_template' === $e['subtype'] ) ) {
+					$others[] = $e;
+				}
+			}
+			$template = array_values( array_filter( $others, static fn( array $e ): bool => 'wp_template' === ( $e['subtype'] ?? null ) ) );
+			self::assertNotSame( array(), $template, 'The template single in the report.' );
+			foreach ( array_merge( $terms, array( $block ), $template ) as $e ) {
+				self::assertContains( $e['single']['action'] ?? null, AB_MCP_Transfer::TAKEABLE, 'A piece by its action: ' . json_encode( array( $e['kind'], $e['subtype'], $e['single'] ?? null ) ) );
+			}
+			foreach ( $others as $e ) {
+				self::assertNotContains( (int) $e['n'], $shown, 'No piece of the page: ' . $e['kind'] . ' ' . $e['subtype'] );
+			}
+			foreach ( $entrance['pieces'] as $piece ) {
+				self::assertTrue( 'attachment' === $piece['kind'] || ( 'post' === $piece['kind'] && in_array( $piece['subtype'], array( 'post', 'page' ), true ) ), (string) json_encode( $piece ) );
+			}
+
+			// The pattern clicked with the state of its own plan.
+			$runs  = self::runs();
+			$state = self::as_person(
+				static function () use ( $report, $block ) {
+					$packages = AB_MCP_Sync_Import::own_for( (string) $report['report_hash'] );
+					if ( is_wp_error( $packages ) ) {
+						return $packages;
+					}
+					$plan = AB_MCP_Sync_Push::plan(
+						array(
+							'action'    => 'plan',
+							'report_id' => $report['report_id'],
+							'select'    => array( (int) $block['n'] ),
+							'packages'  => $packages,
+						),
+						(int) $block['n']
+					);
+					return is_wp_error( $plan ) ? $plan : ( new \ReflectionMethod( AB_MCP_Sync_Push::class, 'form_state' ) )->invoke( null, $plan, (int) $block['n'] );
+				}
+			);
+			self::assertMatchesRegularExpression( '/^[0-9a-f]{64}$/', (string) $state );
+			$click = AB_MCP_Transfer::take_over( $report_id, (int) $block['n'], (string) $state, true );
+			self::assertSame( 'ab_mcp_sync_push_kind', is_wp_error( $click ) ? $click->get_error_code() : json_encode( $click ) );
+			self::assertSame( sprintf( 'The takeover of entry %d does not begin: one click takes over a post, a page or an image as a piece of its own, and this entry is of the kind post wp_block. Nothing was written. Take it over with the post or page it goes with, or in a run of the AI (wp_site_push).', (int) $block['n'] ), $click->get_error_message() );
+			self::assertSame( $runs, self::runs(), 'No run begins.' );
+		} finally {
+			$writers->setValue( null, $kept );
+		}
 	}
 }

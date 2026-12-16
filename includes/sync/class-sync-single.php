@@ -17,7 +17,8 @@
  * THE CASES. How the target of a reference is named on this site
  * (AB_MCP_Sync_Decision::target()): by its pair, created in the same run (0),
  * or one of the reasons 1 to 8, 11 and 12; 9 where a target that would go
- * with the piece is held back itself. The verdict of a place: locked (the
+ * with the piece is held back itself, 12 where it waits only for the rest
+ * of a takeover taken back (place()). The verdict of a place: locked (the
  * piece does not go; the target and the way are named), waits (first the
  * step of a person), out (left out and named), with (goes in the same run),
  * bound (named by its pair). For the piece the strictest wins: locked
@@ -72,10 +73,16 @@ final class AB_MCP_Sync_Single {
 
 	/**
 	 * The kinds that go with a piece where the same run creates them (case
-	 * 0, with): images. The entry names what goes with it by kind and id, so
-	 * another kind can join here.
+	 * 0, with), by kind and subtype, a fixed list (1E, Thomas «2a» of
+	 * 13.12.2026): images whole, a category and a tag, a synced pattern;
+	 * none by a filter, and only where a writer of this site writes them
+	 * (case 0 says so). Each other taxonomy or type of post judges as before.
 	 */
-	const GOES_WITH = array( 'attachment' );
+	const GOES_WITH = array(
+		'attachment' => true,
+		'term'       => array( 'category', 'post_tag' ),
+		'post'       => array( 'wp_block' ),
+	);
 
 	/** The verdicts of a place, the strictest first. */
 	const ORDER = array( 'locked', 'waits', 'out', 'with', 'bound' );
@@ -125,19 +132,20 @@ final class AB_MCP_Sync_Single {
 
 	/**
 	 * The verdict of one place: the one function that reads the table.
-	 * Case 0 by the kind of its target: a kind of GOES_WITH goes with the
-	 * piece where it names it as E, I or B; any other target created in the
-	 * same run locks E and I («take it over first») and leaves B, Z and A
-	 * out; a place that names the piece itself goes with it. A case the table
-	 * does not know locks.
+	 * Case 0 by the kind and subtype of its target: one of GOES_WITH goes
+	 * with the piece where it names it as E, I, B or Z; any other target
+	 * created in the same run locks E and I («take it over first») and
+	 * leaves B, Z and A out; a place that names the piece itself goes with
+	 * it. A case the table does not know locks.
 	 *
 	 * @param int|string  $case     The case (0 to 12), or pair.
 	 * @param string      $class    E, I, B, Z or A.
 	 * @param string|null $kind     The kind of the target, where known.
+	 * @param string|null $subtype  Its subtype (post type, taxonomy), where known.
 	 * @param bool        $of_piece Whether the target is the piece itself.
 	 * @return string locked, waits, out, with or bound.
 	 */
-	public static function judge( $case, $class, $kind, $of_piece ) {
+	public static function judge( $case, $class, $kind, $subtype, $of_piece ) {
 		if ( 'pair' === $case ) {
 			return 'bound';
 		}
@@ -145,13 +153,26 @@ final class AB_MCP_Sync_Single {
 			if ( $of_piece ) {
 				return 'with';
 			}
-			$early = in_array( $kind, self::GOES_WITH, true ) ? array( 'E', 'I', 'B' ) : array();
+			$early = self::listed( $kind, $subtype ) ? array( 'E', 'I', 'B', 'Z' ) : array();
 			if ( in_array( $class, $early, true ) ) {
 				return 'with';
 			}
 			return in_array( $class, array( 'E', 'I' ), true ) ? 'locked' : 'out';
 		}
 		return self::TABLE[ $case ][ $class ] ?? 'locked';
+	}
+
+	/**
+	 * Whether a kind and subtype is one of GOES_WITH: an object of it goes
+	 * with the piece where it is new on the staging site.
+	 *
+	 * @param string|null $kind    Kind.
+	 * @param string|null $subtype Subtype.
+	 * @return bool
+	 */
+	public static function listed( $kind, $subtype ) {
+		$list = self::GOES_WITH[ (string) $kind ] ?? false;
+		return true === $list || ( is_array( $list ) && in_array( (string) $subtype, $list, true ) );
 	}
 
 	/**
@@ -169,6 +190,25 @@ final class AB_MCP_Sync_Single {
 		return null !== AB_MCP_Sync_Engine::writer( (string) $kind, (string) $subtype );
 	}
 
+	/**
+	 * Whether a place the report keeps apart from the piece for want of a
+	 * writer (case 11, left out or holding it back) would go with it where
+	 * its kind is written: as judge() of case 0 gives it, its target one of
+	 * GOES_WITH named as E, I, B or Z. A weak parent (A) is left out then as
+	 * well, so it is no target that goes with the piece (1E, Codex F6). A
+	 * place of a report made before it named the class counts as strong.
+	 *
+	 * @param array $site A place of out or held (piece()).
+	 * @return bool
+	 */
+	public static function goes_once_written( array $site ) {
+		if ( 11 !== ( $site['case'] ?? null ) || ! isset( $site['kind'] ) ) {
+			return false;
+		}
+		$class = $site['class'] ?? self::class_of( $site['at'] ?? '', 'strong' );
+		return 'with' === self::judge( 0, $class, $site['kind'], $site['subtype'] ?? null, false );
+	}
+
 	/* ----------------------------------------------------------- report */
 
 	/**
@@ -181,17 +221,19 @@ final class AB_MCP_Sync_Single {
 	 * @param array|null  $p    The pair of the target.
 	 * @param int|string  $case The case of target().
 	 * @param string|true $why  The why of target().
-	 * @param string|null $kind The kind of the target, where it has an item.
+	 * @param string|null $kind    The kind of the target, where it has an item.
+	 * @param string|null $subtype Its subtype (post type, taxonomy), where it has an item.
 	 * @return array
 	 */
-	public static function site( array $ref, $j, $p, $case, $why, $kind ) {
+	public static function site( array $ref, $j, $p, $case, $why, $kind, $subtype ) {
 		return array(
 			'at'    => (string) ( $ref['at'] ?? '' ),
 			'class' => self::class_of( $ref['at'] ?? '', $ref['strength'] ?? 'strong' ),
 			'space' => (string) $ref['space'],
 			'id'    => (int) $ref['id'],
-			'kind'  => $kind,
-			'j'     => $j,
+			'kind'    => $kind,
+			'subtype' => $subtype,
+			'j'       => $j,
 			'pair'  => null === $p ? null : (int) $p['id'],
 			'case'  => $case,
 			'why'   => is_string( $why ) ? $why : null,
@@ -241,8 +283,10 @@ final class AB_MCP_Sync_Single {
 					$went[ $site['j'] ] = true;
 					$queue[]            = $site['j'];
 					$lists['with'][]    = array(
-						'kind' => (string) $items[ $site['j'] ]['kind'],
-						'ref'  => (string) $items[ $site['j'] ]['s']['ref'],
+						'kind'    => (string) $items[ $site['j'] ]['kind'],
+						'ref'     => (string) $items[ $site['j'] ]['s']['ref'],
+						'subtype' => (string) $items[ $site['j'] ]['subtype'],
+						'name'    => self::name_of( $items, $site['j'] ),
 					);
 				}
 				if ( $x !== $i ) {
@@ -255,6 +299,8 @@ final class AB_MCP_Sync_Single {
 					'space' => $site['space'],
 					'id'    => $site['id'],
 				) + ( null === $site['kind'] ? array() : array( 'kind' => $site['kind'] ) );
+				// What is left out or holds it back names its subtype and class as well (1E; goes_once_written()).
+				$typed = $named + ( null === $site['kind'] ? array() : array( 'subtype' => (string) $site['subtype'] ) ) + array( 'class' => $site['class'] );
 				if ( 'bound' === $verdict ) {
 					$lists['bound'][] = $named + array(
 						'pair' => $site['pair'],
@@ -262,7 +308,7 @@ final class AB_MCP_Sync_Single {
 					);
 				} elseif ( 'out' === $verdict ) {
 					// Case 9 names its image and why, with the reason of its lock (T2-P2, Codex).
-					$lists['out'][] = $named + array( 'case' => $case ) + ( 9 === $case ? array_filter(
+					$lists['out'][] = $typed + array( 'case' => $case ) + ( 9 === $case ? array_filter(
 						array(
 							'name' => self::name_of( $items, $site['j'] ),
 							'why'  => $why,
@@ -270,7 +316,7 @@ final class AB_MCP_Sync_Single {
 						'is_string'
 					) : array() );
 				} elseif ( 'with' !== $verdict ) {
-					$lists['held'][] = $named + array(
+					$lists['held'][] = $typed + array(
 						'name'    => self::name_of( $items, $site['j'] ),
 						'case'    => $case,
 						'verdict' => $verdict,
@@ -297,7 +343,13 @@ final class AB_MCP_Sync_Single {
 	 * where its target would go with the piece but is held back itself;
 	 * where it is locked itself, why gives the reason of each of its locks
 	 * after it, with the way (a file of an image lacking on the staging
-	 * site, the round of Codex on T2-P2).
+	 * site, the round of Codex on T2-P2); where a place of its own holds it
+	 * back (its new parent category with meta), the why of that place after
+	 * it, through each one behind it (Prüfstelle 4 of 1E). Where it waits
+	 * only for the rest of a takeover taken back (its parent category still
+	 * paired as such after «back»), the place waits with that case and way
+	 * (12; plan-1e §1: a new takeover of the piece waits for the rests),
+	 * never case 9.
 	 *
 	 * @param array[] $items  Items.
 	 * @param array   $site   The place (site()).
@@ -307,13 +359,19 @@ final class AB_MCP_Sync_Single {
 	 * @return array verdict, case, why.
 	 */
 	private static function place( array $items, array $site, $piece, array $locked, array &$memo ) {
-		$verdict = self::judge( $site['case'], $site['class'], $site['kind'], $piece === $site['j'] );
-		if ( 'with' === $verdict && $piece !== $site['j'] && ! self::goes( $items, $site['j'], $piece, $locked, $memo ) ) {
+		$verdict = self::judge( $site['case'], $site['class'], $site['kind'], $site['subtype'], $piece === $site['j'] );
+		$goes = 'with' === $verdict && $piece !== $site['j'] ? self::goes( $items, $site['j'], $piece, $locked, $memo ) : true;
+		if ( is_string( $goes ) ) {
+			return array( self::judge( 12, $site['class'], $site['kind'], $site['subtype'], false ), 12, $goes );
+		}
+		if ( true !== $goes ) {
 			$why = array( sprintf( 'It needs the %1$s %2$s of the staging site, which is created in the same run but is held back itself (locked, or waiting for another).', (string) $site['kind'], (string) $site['id'] ) );
 			foreach ( $locked[ $site['j'] ] as $lock ) {
 				$why[] = is_string( $lock['reason'] ?? null ) ? $lock['reason'] : '';
 			}
-			return array( self::judge( 9, $site['class'], $site['kind'], false ), 9, implode( ' ', array_unique( array_filter( $why ) ) ) );
+			// Held back by a place of its own (its parent, through each one behind it): that place's why, with the way (1E, Prüfstelle 4).
+			$why[] = is_array( $goes ) ? $goes['why'] : '';
+			return array( self::judge( 9, $site['class'], $site['kind'], $site['subtype'], false ), 9, implode( ' ', array_unique( array_filter( $why ) ) ) );
 		}
 		if ( 'locked' === $verdict && 0 === $site['case'] ) {
 			return array( $verdict, 0, sprintf( 'Its target, the %1$s %2$s of the staging site, is new and does not go with this piece: take it over first in a run of its own, then make a new report (wp_site_diff).', (string) $site['kind'], (string) $site['id'] ) );
@@ -324,24 +382,38 @@ final class AB_MCP_Sync_Single {
 	/**
 	 * Whether an item that would go with the piece goes: not locked, and
 	 * none of its places locks or waits (a cycle of strong references is
-	 * locked already, mutual references).
+	 * locked already, mutual references). Where it is not locked and each
+	 * place that holds it back waits for the rest of a takeover taken back
+	 * (case 12), the why of the first of them: the piece waits for it too.
+	 * Where a place of its own holds it back otherwise, the why of that
+	 * place (which names the item behind it in turn), so the piece names it.
 	 *
 	 * @param array[] $items  Items.
 	 * @param int     $j      The item.
 	 * @param int     $piece  The item of the piece.
 	 * @param array[] $locked The locks of each item, by item (none: not locked).
 	 * @param array   $memo   Whether an item goes, by item (changed).
-	 * @return bool
+	 * @return bool|string|array True where it goes, the why of the rest it waits for, why => the why of the place that holds it back, else false (locked itself).
 	 */
 	private static function goes( array $items, $j, $piece, array $locked, array &$memo ) {
 		if ( isset( $memo[ $j ] ) ) {
 			return $memo[ $j ];
 		}
 		$memo[ $j ] = array() === $locked[ $j ];
+		$rest       = null;
 		foreach ( $items[ $j ]['sites'] ?? array() as $site ) {
-			if ( $memo[ $j ] ) {
-				$memo[ $j ] = ! in_array( self::place( $items, $site, $piece, $locked, $memo )[0], array( 'locked', 'waits' ), true );
+			if ( true !== $memo[ $j ] ) {
+				break;
 			}
+			list( $verdict, $case, $why ) = self::place( $items, $site, $piece, $locked, $memo );
+			if ( 'locked' === $verdict || ( 'waits' === $verdict && 12 !== $case ) ) {
+				$memo[ $j ] = array( 'why' => (string) $why );
+			} elseif ( 'waits' === $verdict && null === $rest ) {
+				$rest = (string) $why;
+			}
+		}
+		if ( true === $memo[ $j ] && null !== $rest ) {
+			$memo[ $j ] = $rest;
 		}
 		return $memo[ $j ];
 	}
@@ -361,6 +433,18 @@ final class AB_MCP_Sync_Single {
 		}
 		$identity = $items[ $j ]['s']['identity'] ?? array();
 		$type     = '' !== (string) $items[ $j ]['subtype'] ? (string) $items[ $j ]['subtype'] : (string) $items[ $j ]['kind'];
+		return self::label( $type, is_array( $identity ) ? $identity : array() );
+	}
+
+	/**
+	 * An object by its type and name: its type with its slug, post name or
+	 * file; null where its identity has none.
+	 *
+	 * @param string $type     Its subtype, or its kind.
+	 * @param array  $identity Its identity.
+	 * @return string|null
+	 */
+	public static function label( $type, array $identity ) {
 		foreach ( array( 'post_name', 'slug', 'file' ) as $key ) {
 			if ( isset( $identity[ $key ] ) && is_string( $identity[ $key ] ) && '' !== $identity[ $key ] ) {
 				return $type . ' ' . $identity[ $key ];

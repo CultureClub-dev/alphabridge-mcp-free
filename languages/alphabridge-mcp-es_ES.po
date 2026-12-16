@@ -11468,3 +11468,19 @@ msgstr "%1$s %2$d del sitio de staging en %3$s (caso %4$s), este sitio mantiene 
 #, php-format
 msgid "Left out, as the page showed: %s. It stays out until a piece of its own takes it over; its pair and the next report name it."
 msgstr "Dejado fuera, como mostraba la página: %s. Se queda fuera hasta que una pieza propia lo traspase; su par y el próximo informe lo nombran."
+
+#, php-format
+msgid "The takeover of entry %1$d does not begin: the %2$s %3$d of the staging site (%4$s), which the report keeps apart from the piece, is written by this site since the report and would now go with it. Nothing was written. Make a new report (wp_site_diff), which names what goes with the piece now, and look at the entry once more."
+msgstr "El traspaso del elemento %1$d no empieza: el objeto %2$s %3$d del sitio de staging (%4$s), que el informe mantiene aparte de la pieza, lo escribe este sitio desde el informe y ahora iría con ella. No se ha escrito nada. Haz un nuevo informe (wp_site_diff), que nombra lo que ahora va con la pieza, y mira el elemento otra vez."
+
+#, php-format
+msgid "The takeover of entry %1$d does not begin: one click takes over a post, a page or an image as a piece of its own, and this entry is of the kind %2$s. Nothing was written. Take it over with the post or page it goes with, or in a run of the AI (wp_site_push)."
+msgstr "El traspaso del elemento %1$d no empieza: un clic traspasa una entrada, una página o una imagen como pieza propia, y este elemento es del tipo %2$s. No se ha escrito nada. Traspásalo con la entrada o la página con la que va, o en una ejecución de la IA (wp_site_push)."
+
+#, php-format
+msgid "Taken over with it, new on this site: %s."
+msgstr "Traspasado con la pieza, nuevo en este sitio: %s."
+
+#, php-format
+msgid "Made on this site with the piece before the run closed: %s; they stay there with their pairs. Make a new report (wp_site_diff) and take the piece over again."
+msgstr "Creado en este sitio con la pieza antes del cierre de la ejecución: %s; se queda ahí con sus pares. Haz un nuevo informe (wp_site_diff) y traspasa la pieza otra vez."

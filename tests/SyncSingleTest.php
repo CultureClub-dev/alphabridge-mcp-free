@@ -12,7 +12,12 @@
  *   the report and the plan give the piece the same verdict, and without the
  *   mode the plan locks as before, in the same words;
  * - the same held image once in the contents and as featured image (locked)
- *   and once only as featured image (left out), each place with its at.
+ *   and once only as featured image (left out), each place with its at;
+ * - 1E-R1 (P1 of 1E): case 0 by kind and subtype, a category, a tag and a
+ *   synced pattern go with the piece at E, I, B and Z, any other taxonomy or
+ *   type of post as before; 1E-R3 (point 5 of the addendum of the Lead): a
+ *   new category whose parent is still the rest of a takeover taken back
+ *   makes the piece wait (case 12), not left out (case 9).
  *
  * Red before the build: the report holds no verdict of the piece, the
  * passing on knows no place (its at empty, a target named once), and a pair
@@ -183,33 +188,41 @@ final class SyncSingleTest extends TestCase {
 
 	/* -------------------------------------------------------------- table */
 
-	/** The table of §3, written out: case => kind of the target => class => verdict; «piece» a place that names the piece itself. */
+	/** The table of §3, written out: case => kind and subtype of the target => class => verdict; «piece» a place that names the piece itself. */
 	public static function rows(): array {
 		$out   = array( 'E' => 'locked', 'I' => 'locked', 'B' => 'out', 'Z' => 'out', 'A' => 'out' );
 		$waits = array_fill_keys( array( 'E', 'I', 'B', 'Z', 'A' ), 'waits' );
+		// 1E-R1: in case 0 a kind of the fixed list goes with the piece at E, I, B and Z.
+		$with  = array( 'E' => 'with', 'I' => 'with', 'B' => 'with', 'Z' => 'with', 'A' => 'out' );
 		$table = array(
-			'0 image'  => array( 0, 'attachment', array( 'E' => 'with', 'I' => 'with', 'B' => 'with', 'Z' => 'out', 'A' => 'out' ) ),
-			'0 page'   => array( 0, 'post', $out ),
-			'0 term'   => array( 0, 'term', $out ),
-			'0 piece'  => array( 0, 'post', array_fill_keys( array( 'E', 'I', 'B', 'Z', 'A' ), 'with' ), true ),
-			'1'        => array( 1, 'post', $waits ),
-			'2'        => array( 2, 'post', $out ),
-			'3'        => array( 3, null, $out ),
-			'4'        => array( 4, 'post', $out ),
-			'5'        => array( 5, 'post', $out ),
-			'6'        => array( 6, null, $out ),
-			'7'        => array( 7, 'post', $waits ),
-			'8'        => array( 8, 'post', $out ),
-			'9'        => array( 9, 'attachment', $out ),
-			'11'       => array( 11, 'term', $out ),
-			'12'       => array( 12, 'post', $waits ),
-			'pair'     => array( 'pair', 'post', array_fill_keys( array( 'E', 'I', 'B', 'Z', 'A' ), 'bound' ) ),
-			'unknown'  => array( 13, 'post', array_fill_keys( array( 'E', 'I', 'B', 'Z', 'A' ), 'locked' ) ),
+			'0 image'               => array( 0, 'attachment', 'attachment', $with ),
+			'0 category'            => array( 0, 'term', 'category', $with ),
+			'0 tag'                 => array( 0, 'term', 'post_tag', $with ),
+			'0 synced pattern'      => array( 0, 'post', 'wp_block', $with ),
+			'0 page'                => array( 0, 'post', 'page', $out ),
+			'0 navigation'          => array( 0, 'post', 'wp_navigation', $out ),
+			'0 pattern category'    => array( 0, 'term', 'wp_pattern_category', $out ),
+			'0 term'                => array( 0, 'term', null, $out ),
+			'0 piece'               => array( 0, 'post', 'post', array_fill_keys( array( 'E', 'I', 'B', 'Z', 'A' ), 'with' ), true ),
+			'1'                     => array( 1, 'post', 'page', $waits ),
+			'2'                     => array( 2, 'post', 'page', $out ),
+			'3'                     => array( 3, null, null, $out ),
+			'4'                     => array( 4, 'post', 'page', $out ),
+			'5'                     => array( 5, 'post', 'page', $out ),
+			'6'                     => array( 6, null, null, $out ),
+			'7'                     => array( 7, 'post', 'page', $waits ),
+			'8'                     => array( 8, 'post', 'page', $out ),
+			'9'                     => array( 9, 'attachment', 'attachment', $out ),
+			'11 category'           => array( 11, 'term', 'category', $out ),
+			'11 synced pattern'     => array( 11, 'post', 'wp_block', $out ),
+			'12'                    => array( 12, 'post', 'page', $waits ),
+			'pair'                  => array( 'pair', 'post', 'page', array_fill_keys( array( 'E', 'I', 'B', 'Z', 'A' ), 'bound' ) ),
+			'unknown'               => array( 13, 'post', 'page', array_fill_keys( array( 'E', 'I', 'B', 'Z', 'A' ), 'locked' ) ),
 		);
 		$rows = array();
 		foreach ( $table as $name => $row ) {
-			foreach ( $row[2] as $class => $verdict ) {
-				$rows[ $name . ' ' . $class ] = array( $row[0], $class, $row[1], $row[3] ?? false, $verdict );
+			foreach ( $row[3] as $class => $verdict ) {
+				$rows[ $name . ' ' . $class ] = array( $row[0], $class, $row[1], $row[2], $row[4] ?? false, $verdict );
 			}
 		}
 		return $rows;
@@ -223,8 +236,8 @@ final class SyncSingleTest extends TestCase {
 	 * table leaves out holds the piece back.
 	 */
 	#[DataProvider( 'rows' )]
-	public function testTheTableJudgesEachPlaceOfEachCase( $case, string $class, ?string $kind, bool $piece, string $verdict ): void {
-		self::assertSame( $verdict, AB_MCP_Sync_Single::judge( $case, $class, $kind, $piece ) );
+	public function testTheTableJudgesEachPlaceOfEachCase( $case, string $class, ?string $kind, ?string $subtype, bool $piece, string $verdict ): void {
+		self::assertSame( $verdict, AB_MCP_Sync_Single::judge( $case, $class, $kind, $subtype, $piece ) );
 	}
 
 	/**
@@ -263,8 +276,8 @@ final class SyncSingleTest extends TestCase {
 		return array(
 			'0 an image in the contents goes with it'  => array( array( self::piece( array( self::ref( 'post', 50, $content ), self::ref( 'post', 50, 'meta:_thumbnail_id' ) ) ), self::image( '50' ) ), array(), array(), 'goes', null ),
 			'0 a new parent page: take it over first'   => array( array( self::piece( array( self::ref( 'post', 40 ) ) ), self::page( '40', 'eltern', 'b' ) ), array(), array(), 'locked', 'take it over first' ),
-			'0 a new term with a writer: left out'      => array( array( self::piece( array( self::ref( 'term', 7, 'term:category' ) ) ), self::term( '7' ) ), array(), array(), 'goes', null, true ),
-			'0 the same in the contents: locked'        => array( array( self::piece( array( self::ref( 'term', 7, 'post_content:query' ) ) ), self::term( '7' ) ), array(), array(), 'locked', 'take it over first', true ),
+			'0 a new category with a writer goes'       => array( array( self::piece( array( self::ref( 'term', 7, 'term:category' ) ) ), self::term( '7' ) ), array(), array(), 'goes', null, true ),
+			'0 the same in the contents goes as well'   => array( array( self::piece( array( self::ref( 'term', 7, 'post_content:query' ) ) ), self::term( '7' ) ), array(), array(), 'goes', null, true ),
 			'1 an unclear pair: waits'                  => array( array( self::piece( array( self::ref( 'post', 41 ) ) ), self::page( '41', 'unklar', 's0' ) ), array( self::page( '14', 'unklar', 'l0' ) ), array( self::pair( 1, 'post', '14', '41', 'unclear' ) ), 'waits', 'unclear pair' ),
 			'2 taken over as deleted: locked'           => array( array( self::piece( array( self::ref( 'post', 43 ) ) ) ), array( self::page( '16', 'deleted', 'l0' ) ), array( self::pair( 3, 'post', '16', '43', 'deleted' ) ), 'locked', 'taken over as deleted' ),
 			'3 its pair names no staging object'        => array( array( self::piece( array( self::ref( 'post', 44 ) ) ) ), array( self::page( '18', 'missing', 'l0' ) ), array( self::pair( 4, 'post', '18', '44' ) ), 'locked', 'not in the inventory of the staging site' ),
@@ -377,5 +390,68 @@ final class SyncSingleTest extends TestCase {
 		self::assertStringContainsString( 'held back itself', $alone['single']['out'][0]['why'] ?? '' );
 		self::assertStringContainsString( $way, $alone['single']['out'][0]['why'] ?? '' );
 		self::assertSame( array( array( 'post', 50, '' ) ), array_map( static fn( $w ) => array( $w['space'], $w['id'], $w['at'] ), $both['waits_for'] ), 'The waiting as before.' );
+	}
+
+	/**
+	 * 1E-R3 (point 5 of the addendum of the Lead to the order of 1E; case 12
+	 * → 9). Prüft: after «back» the new category of a piece was removed here
+	 * by hand and its pair discarded, but the rest of its parent category is
+	 * still paired (residual): with a writer of terms, the piece waits for
+	 * that rest, as assignment and in a block alike (held: the category,
+	 * case 12, the way of the rest), and the plan of one piece locks it with
+	 * that way; without the mode the plan locks it as before.
+	 * Sonst: the post goes without its category (left out as case 9), or its
+	 * block locks without the way, while plan-1e §1 promises that a new
+	 * takeover of the piece waits until the rests are removed.
+	 */
+	public function testAPieceWaitsForTheRestOfTheParentOfItsNewCategory(): void {
+		self::assertTrue( AB_MCP_Sync_Writers::register( 'term', AB_MCP_Sync_Writers::WHOLE, SingleTermWriter::class ) );
+		$category = static fn( string $ref, string $slug, array $refs = array() ): array => self::line( 'term', $ref, array( 'slug' => $slug, 'taxonomy' => 'category' ), self::h( 't' . $ref ), array( 'meta' => 0, 'refs' => $refs ) );
+		$rest     = self::pair( 9, 'term', '16', '6', 'residual' );
+		foreach ( array( 'term:category', 'post_content:core/query.query.taxQuery.category.0' ) as $at ) {
+			$entries = self::report( array( self::piece( array( self::ref( 'term', 7, $at ) ) ), $category( '7', 'feste', array( self::ref( 'term', 6, 'parent' ) ) ), $category( '6', 'verein' ) ), array( $category( '16', 'verein' ) ), array( $rest ) );
+			$piece   = self::of( $entries, 'post', '30' );
+			self::assertSame( 'waits', $piece['single']['verdict'] ?? null, $at . ': ' . json_encode( $piece ) );
+			self::assertSame( array( array( $at, 7, 'category feste', 12, 'waits' ) ), array_map( static fn( $h ) => array( $h['at'], $h['id'], $h['name'], $h['case'], $h['verdict'] ), $piece['single']['held'] ?? array() ), $at );
+			self::assertStringContainsString( 'the term 6 of the staging site, has a pair that is the rest of a takeover taken back (pair 9)', $piece['single']['held'][0]['why'] );
+			self::assertArrayNotHasKey( 'out', $piece['single'], $at . ': nothing left out.' );
+			$got = self::verdict( $piece, self::one( $entries, $piece ) );
+			self::assertStringContainsString( 'discard the pair on the page AlphaBridge → Staging', $got['locked']['reason'] ?? '', $at . ': ' . json_encode( $got ) );
+			self::assertStringStartsWith( 'Waits in the report: ', self::verdict( $piece, null )['locked']['reason'] ?? '', $at . ': as before without the mode.' );
+		}
+	}
+
+	/**
+	 * Prüfstelle 4 of 1E. Prüft: with a writer of terms, a piece in a new
+	 * category whose new parent category is held back (it carries meta, so
+	 * it is locked; or it names a new page that does not go with the piece)
+	 * leaves the category out (case 9), and the why of that place names the
+	 * parent and its reason with the way, through each one behind it.
+	 * Sonst: the piece says only that its category is held back itself
+	 * (locked, or waiting for another), and nobody learns what to do.
+	 */
+	public function testAPieceNamesWhyTheParentOfItsNewCategoryHoldsTheCategoryBack(): void {
+		self::assertTrue( AB_MCP_Sync_Writers::register( 'term', AB_MCP_Sync_Writers::WHOLE, SingleTermWriter::class ) );
+		$category = static fn( string $ref, string $slug, array $over ): array => self::line( 'term', $ref, array( 'slug' => $slug, 'taxonomy' => 'category' ), self::h( 't' . $ref ), $over + array( 'meta' => 0 ) );
+		$cases    = array(
+			'parent with meta' => array(
+				array( $category( '6', 'verein', array( 'meta' => 1 ) ) ),
+				AB_MCP_Sync_Kinds::LOCKS['term:create_with_meta']['reason'],
+			),
+			'parent naming a new page' => array(
+				array( $category( '6', 'verein', array( 'refs' => array( self::ref( 'post', 40, 'meta:seite' ) ) ) ), self::page( '40', 'seite', 's40' ) ),
+				'Its target, the post 40 of the staging site, is new and does not go with this piece: take it over first in a run of its own, then make a new report (wp_site_diff).',
+			),
+		);
+		foreach ( $cases as $name => list( $parent, $reason ) ) {
+			$entries = self::report( array_merge( array( self::piece( array( self::ref( 'term', 7, 'term:category' ) ) ), $category( '7', 'feste', array( 'refs' => array( self::ref( 'term', 6, 'parent' ) ) ) ) ), $parent ), array(), array() );
+			$piece   = self::of( $entries, 'post', '30' );
+			self::assertSame( 'goes', $piece['single']['verdict'] ?? null, $name . ': ' . json_encode( $piece ) );
+			self::assertSame( array( array( 'term:category', 7, 9 ) ), array_map( static fn( $o ) => array( $o['at'], $o['id'], $o['case'] ), $piece['single']['out'] ?? array() ), $name );
+			$why = (string) ( $piece['single']['out'][0]['why'] ?? '' );
+			self::assertStringContainsString( 'It needs the term 7 of the staging site', $why, $name );
+			self::assertStringContainsString( 'It needs the term 6 of the staging site, which is created in the same run but is held back itself', $why, $name . ': the parent.' );
+			self::assertStringContainsString( $reason, $why, $name . ': its reason and way.' );
+		}
 	}
 }
