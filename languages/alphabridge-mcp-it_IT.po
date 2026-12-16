@@ -11834,3 +11834,29 @@ msgstr "Via del ritorno"
 
 msgid "the page it belongs to"
 msgstr "la pagina a cui appartiene"
+
+#, php-format
+msgid "Fetching the state of the staging site: %d package is here so far."
+msgid_plural "Fetching the state of the staging site: %d packages are here so far."
+msgstr[0] "Recupero dello stato del sito di staging: finora è arrivato %d pacchetto."
+msgstr[1] "Recupero dello stato del sito di staging: finora sono arrivati %d pacchetti."
+
+msgid "Paused: fetching rests until you click Continue fetching."
+msgstr "In pausa: il recupero resta fermo finché non fai clic su Continua il recupero."
+
+msgid "This page goes on by itself."
+msgstr "Questa pagina prosegue da sola."
+
+msgid "This takes longer than usual. Go on when you are ready."
+msgstr "Ci vuole più del solito. Prosegui quando sei pronto."
+
+msgid "Pause here"
+msgstr "Metti in pausa qui"
+
+#, php-format
+msgid "Stopped at step %1$d of %2$d: the takeover rests until you click Go on with the takeover."
+msgstr "Fermo al passo %1$d di %2$d: il trasferimento resta fermo finché non fai clic su Prosegui il trasferimento."
+
+#, php-format
+msgid "%1$s %2$s: the takeover goes on; its row below shows how far."
+msgstr "%1$s %2$s: il trasferimento continua; la sua riga qui sotto mostra a che punto è."

@@ -237,6 +237,18 @@ final class AB_MCP_Sync_Pickup {
 	}
 
 	/**
+	 * A print of the whole state of the pickup of this person as it is
+	 * stored (its order, cursor, report and contents with it), for the page
+	 * to see whether a click moved it on; '' where there is none. Reads only.
+	 *
+	 * @return string
+	 */
+	public static function footprint() {
+		$state = self::mine();
+		return null === $state ? '' : substr( hash( 'sha256', (string) wp_json_encode( $state ) ), 0, 16 );
+	}
+
+	/**
 	 * The packages of the staging site taken over so far: those of the
 	 * inventory and those of the contents.
 	 *

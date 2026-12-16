@@ -1557,7 +1557,7 @@ class AB_MCP_Admin {
 		echo AB_MCP_Transfer_View::interrupted_line( $transfer['open'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside interrupted_line().
 		echo '<div class="ab-main">';
 		echo $this->staging_card_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside staging_card_html().
-		echo $this->transfer_pickup_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside transfer_pickup_html().
+		echo $this->transfer_pickup_html( $transfer ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside transfer_pickup_html().
 		echo AB_MCP_Transfer_View::html( $transfer ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside AB_MCP_Transfer_View::html().
 		echo AB_MCP_Transfer_View::swaps_html( AB_MCP_Transfer::swaps_shown() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside AB_MCP_Transfer_View::swaps_html().
 
@@ -2390,25 +2390,20 @@ class AB_MCP_Admin {
 	/**
 	 * The smallest form of the pickup on the production site (T5): «Fetch
 	 * the state from staging», and «Continue fetching» while a pickup of
-	 * this person goes on; empty without a confirmed key of the staging
-	 * site.
+	 * this person goes on, going on by itself where it may
+	 * (AB_MCP_Transfer_View::pickup_html()); empty without a confirmed key
+	 * of the staging site.
 	 *
+	 * @param array $transfer AB_MCP_Transfer::view() of the page; the answer the form says in its own words leaves it.
 	 * @return string HTML, escaped.
 	 */
-	private function transfer_pickup_html() {
-		if ( ! class_exists( 'AB_MCP_Sync_Pickup' ) || ! class_exists( 'AB_MCP_Sync_Anchor' ) || null === AB_MCP_Sync_Anchor::pair_print() ) {
+	private function transfer_pickup_html( array &$transfer ) {
+		$print = class_exists( 'AB_MCP_Sync_Pickup' ) && class_exists( 'AB_MCP_Sync_Anchor' ) ? AB_MCP_Sync_Anchor::pair_print() : null;
+		if ( null === $print ) {
 			return '';
 		}
-		$state = AB_MCP_Sync_Pickup::state();
-		$html  = '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="ab-staging-pickup">' . wp_nonce_field( 'ab_mcp_transfer_pickup', '_wpnonce', true, false );
-		$html .= '<input type="hidden" name="action" value="ab_mcp_transfer_pickup"><p>';
-		if ( null !== $state && 'done' !== $state['stage'] ) {
-			$html .= '<button class="ab-btn" name="pickup" value="go_on">' . esc_html__( 'Continue fetching', 'alphabridge-mcp' ) . '</button> ';
-			$html .= '<button class="ab-btn ab-btn--ghost" name="pickup" value="begin">' . esc_html__( 'Fetch the state from staging', 'alphabridge-mcp' ) . '</button>';
-		} else {
-			$html .= '<button class="ab-btn" name="pickup" value="begin">' . esc_html__( 'Fetch the state from staging', 'alphabridge-mcp' ) . '</button>';
-		}
-		return $html . '</p></form>';
+		$pickup = $transfer['entrance']['pickup'] ?? AB_MCP_Sync_Pickup::state();
+		return AB_MCP_Transfer_View::pickup_html( $pickup, $transfer, AB_MCP_Sync_Pickup::footprint(), AB_MCP_Transfer_View::auto_key( 'pickup|' . $print ) );
 	}
 
 	/**

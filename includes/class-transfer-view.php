@@ -35,6 +35,12 @@ defined( 'ABSPATH' ) || exit;
  */
 final class AB_MCP_Transfer_View {
 
+	/** Codes of the fetching whose way begins it anew: no «Continue fetching» then. */
+	const PICKUP_ANEW = array( 'ab_mcp_sync_pickup_unknown', 'ab_mcp_sync_pickup_nothing' );
+
+	/** Seconds after its last sign of life a run still counts as moved, for the page to go on by itself. */
+	const AUTO_FRESH = 600;
+
 	/**
 	 * The word of the state of a run; an unknown state as it is.
 	 *
@@ -240,6 +246,104 @@ final class AB_MCP_Transfer_View {
 	}
 
 	/**
+	 * The form of the fetching on the production site (T5, and P2 of the
+	 * screen): «Fetch the state from staging»; while a fetching of this
+	 * person goes on «Continue fetching» first with the packages so far,
+	 * and the mark the page goes on by itself with (auto_attrs()), but only
+	 * without a code, without a refusal of the last click and with no run
+	 * open; with a code its sentence and the button of its way (from the
+	 * start where the way begins anew). The answer of the last click that
+	 * says the same as the form leaves $view, so it stands once.
+	 *
+	 * @param array|null $pickup AB_MCP_Sync_Pickup::state(), with way where the entrance gave it.
+	 * @param array      $view   AB_MCP_Transfer::view(); its outcome may be taken.
+	 * @param string     $print  AB_MCP_Sync_Pickup::footprint().
+	 * @param string     $key    auto_key() of the person and the pair.
+	 * @return string HTML, escaped.
+	 */
+	public static function pickup_html( $pickup, array &$view, $print, $key ) {
+		$goes    = is_array( $pickup ) && 'done' !== $pickup['stage'];
+		$code    = $goes ? (string) $pickup['code'] : '';
+		$outcome = $view['outcome'];
+		$auto    = $goes && '' === $code && ( null === $outcome || $outcome['ok'] ) && null === $view['open'];
+		$html    = '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="ab-staging-pickup" data-ab-auto-key="' . esc_attr( $key ) . '"';
+		$html   .= $auto ? self::auto_attrs( $pickup['stage'] . ':' . (int) $pickup['packages'] . ':' . count( (array) $pickup['notes'] ) . ':' . $print, false, null !== $outcome, 'report' === $pickup['stage'] ) : '';
+		$html   .= '>' . wp_nonce_field( 'ab_mcp_transfer_pickup', '_wpnonce', true, false ) . '<input type="hidden" name="action" value="ab_mcp_transfer_pickup">';
+		if ( ! $goes ) {
+			return $html . '<p><button class="ab-btn" name="pickup" value="begin">' . esc_html__( 'Fetch the state from staging', 'alphabridge-mcp' ) . '</button></p></form>';
+		}
+		/* translators: %d: the packages of the staging site taken over so far. */
+		$said = '' === $code ? sprintf( _n( 'Fetching the state of the staging site: %d package is here so far.', 'Fetching the state of the staging site: %d packages are here so far.', (int) $pickup['packages'], 'alphabridge-mcp' ), (int) $pickup['packages'] ) : (string) ( $pickup['way'] ?? '' );
+		if ( null !== $outcome && ( $said === $outcome['text'] || ( '' === $code && AB_MCP_Sync_Pickup::goes_on( (int) $pickup['packages'] ) === $outcome['text'] ) ) ) {
+			$view['outcome'] = null;
+		}
+		$anew  = in_array( $code, self::PICKUP_ANEW, true );
+		$html .= ( '' === $said ? '' : '<p class="ab-direct__status">' . esc_html( $said ) . '</p>' ) . '<p>' . ( $anew ? '' : '<button class="ab-btn" name="pickup" value="go_on">' . esc_html__( 'Continue fetching', 'alphabridge-mcp' ) . '</button> ' );
+		$html .= '<button class="ab-btn' . ( $anew ? '' : ' ab-btn--ghost' ) . '" name="pickup" value="begin">' . esc_html__( 'Fetch the state from staging', 'alphabridge-mcp' ) . '</button></p>';
+		return $html . ( $auto ? self::auto_line( __( 'Paused: fetching rests until you click Continue fetching.', 'alphabridge-mcp' ) ) : '' ) . '</form>';
+	}
+
+	/**
+	 * The mark of a form the page goes on with by itself (assets/admin.js,
+	 * P2 of the screen): the stand (the whole readable state; the same five
+	 * times and the script stops), the button it presses, whether it moved
+	 * in the last ten minutes, whether this page shows the answer of the
+	 * last click, and whether only the time counts (no five).
+	 *
+	 * @param string $stand  The stand.
+	 * @param bool   $fresh  Moved in the last ten minutes.
+	 * @param bool   $answer The page shows the answer of the last click.
+	 * @param bool   $time   Only the time counts.
+	 * @return string Attributes, escaped.
+	 */
+	private static function auto_attrs( $stand, $fresh, $answer, $time ) {
+		return ' data-ab-auto="' . esc_attr( $stand ) . '" data-ab-auto-press="go_on" data-ab-auto-fresh="' . ( $fresh ? '1' : '0' ) . '"' . ( $answer ? ' data-ab-auto-answer="1"' : '' ) . ( $time ? ' data-ab-auto-limit="time"' : '' );
+	}
+
+	/**
+	 * The line the script shows in a form with the mark, each sentence
+	 * hidden until it holds: it goes on by itself (with «Pause here»), it
+	 * works, it takes longer than usual, it rests ($rest). Hidden as a whole
+	 * where no script runs, so the page promises nothing it does not do.
+	 *
+	 * @param string $rest The sentence while it rests, with the button that goes on.
+	 * @return string HTML, escaped.
+	 */
+	private static function auto_line( $rest ) {
+		return '<p class="ab-note ab-staging-auto" data-ab-auto-line hidden><span data-ab-auto-say="goes" hidden>' . esc_html__( 'This page goes on by itself.', 'alphabridge-mcp' ) . '</span><span data-ab-auto-say="working" hidden>' . esc_html__( 'Working…', 'alphabridge-mcp' ) . '</span><span data-ab-auto-say="long" hidden>' . esc_html__( 'This takes longer than usual. Go on when you are ready.', 'alphabridge-mcp' ) . '</span><span data-ab-auto-say="rest" hidden>' . esc_html( $rest ) . '</span> <button type="button" class="ab-btn ab-btn--ghost ab-btn--sm" data-ab-auto-pause hidden>' . esc_html__( 'Pause here', 'alphabridge-mcp' ) . '</button></p>';
+	}
+
+	/**
+	 * The key under which the browser keeps the pause, the counter and the
+	 * last click of a form with the mark: the site, the person and what it
+	 * names (the pair of the fetching, the run), as a hash.
+	 *
+	 * @param string $what What it names.
+	 * @return string
+	 */
+	public static function auto_key( $what ) {
+		return substr( hash( 'sha256', get_current_blog_id() . '|' . get_current_user_id() . '|' . $what ), 0, 20 );
+	}
+
+	/**
+	 * The open run of a piece of the person with whether «Go on» carries the
+	 * mark: open, no step that failed, is unclear or begun, and no refusal of
+	 * the last click on this page; answer, whether the page shows the answer
+	 * of the last click.
+	 *
+	 * @param array|null $run     AB_MCP_Transfer::progress().
+	 * @param array|null $outcome The outcome of the last form.
+	 * @return array|null
+	 */
+	private static function run_auto( $run, $outcome ) {
+		if ( is_array( $run ) ) {
+			$run['auto']   = 'open' === $run['state'] && empty( $run['halt'] ) && ( null === $outcome || $outcome['ok'] );
+			$run['answer'] = null !== $outcome;
+		}
+		return $run;
+	}
+
+	/**
 	 * The list of the pieces of the person (the entrance, AB_MCP_Transfer::
 	 * entrance()), right under the form of the fetching: the outcome of the
 	 * last form; while fetching goes on, a sentence that points to it and
@@ -255,11 +359,12 @@ final class AB_MCP_Transfer_View {
 		if ( ! is_array( $in ) ) {
 			return '';
 		}
-		$html   = '<div class="ab-staging ab-staging-transfer__pieces"><h3 class="ab-setting__title">' . esc_html__( 'Changed on staging', 'alphabridge-mcp' ) . '</h3>' . self::said_html( $view, $in );
-		$pickup = $in['pickup'] ?? null;
+		$in['run'] = self::run_auto( $in['run'] ?? null, $view['outcome'] );
+		$html      = '<div class="ab-staging ab-staging-transfer__pieces"><h3 class="ab-setting__title">' . esc_html__( 'Changed on staging', 'alphabridge-mcp' ) . '</h3>' . self::said_html( $view, $in );
+		$pickup    = $in['pickup'] ?? null;
 		if ( is_array( $pickup ) && 'done' !== $pickup['stage'] ) {
-			$html .= '<p class="ab-direct__status">' . esc_html__( 'The list waits until the state of the staging site is fetched: the fetching goes on above.', 'alphabridge-mcp' ) . '</p>';
-			return $html . ( '' !== (string) $pickup['code'] && null !== $pickup['way'] ? '<p class="ab-direct__status">' . esc_html( $pickup['way'] ) . '</p>' : '' ) . '</div>';
+			// Its sentence and its way stand at the form of the fetching (pickup_html()).
+			return $html . '<p class="ab-direct__status">' . esc_html__( 'The list waits until the state of the staging site is fetched: the fetching goes on above.', 'alphabridge-mcp' ) . '</p></div>';
 		}
 		$report = $in['report'];
 		if ( null === $report || ! $report['done'] ) {
@@ -402,20 +507,24 @@ final class AB_MCP_Transfer_View {
 			$piece = (int) $one['n'] === (int) ( $run['plan']['selection']['single_item'] ?? 0 ) ? $one : $piece;
 		}
 		if ( null === $piece ) {
-			return self::outcome_html( $view, true );
+			// The answer «goes on» of the run that goes on by itself: its line says how far.
+			return is_array( $run ) && ! empty( $in['run']['auto'] ) && (int) $in['run']['run_id'] === (int) $run['run_id'] ? '' : self::outcome_html( $view, true );
 		}
 		list( $type, $name ) = self::piece_name( $piece );
 		$result              = is_array( $piece['result'] ) ? $piece['result'] : null;
 		if ( null !== $result && 'done' === $result['state'] ) {
 			/* translators: 1: the kind of the piece (Page, Post, Image), 2: its name. */
 			$text = esc_html( sprintf( __( '%1$s %2$s taken over.', 'alphabridge-mcp' ), $type, $name ) ) . ( null !== $result['link'] ? ' <a href="' . esc_url( $result['link'] ) . '">' . esc_html__( 'See it on the live site', 'alphabridge-mcp' ) . '</a>' : '' );
+		} elseif ( null !== $result ) {
+			/* translators: 1: the kind of the piece (Page, Post, Image), 2: its name. */
+			$text = esc_html( sprintf( __( '%1$s %2$s: the takeover stopped before its end. Its row below says what stays and the way on.', 'alphabridge-mcp' ), $type, $name ) );
 		} else {
 			$text = esc_html(
-				null !== $result
+				empty( $in['run']['auto'] )
 					/* translators: 1: the kind of the piece (Page, Post, Image), 2: its name. */
-					? sprintf( __( '%1$s %2$s: the takeover stopped before its end. Its row below says what stays and the way on.', 'alphabridge-mcp' ), $type, $name )
+					? sprintf( __( '%1$s %2$s: the takeover goes on. Use Go on with the takeover in its row below.', 'alphabridge-mcp' ), $type, $name )
 					/* translators: 1: the kind of the piece (Page, Post, Image), 2: its name. */
-					: sprintf( __( '%1$s %2$s: the takeover goes on. Use Go on with the takeover in its row below.', 'alphabridge-mcp' ), $type, $name )
+					: sprintf( __( '%1$s %2$s: the takeover goes on; its row below shows how far.', 'alphabridge-mcp' ), $type, $name )
 			);
 		}
 		return '<div class="notice inline notice-' . ( null !== $result && 'done' === $result['state'] ? 'success' : 'warning' ) . ' ab-staging-transfer__outcome"><p>' . $text . '</p></div>';
@@ -601,10 +710,12 @@ final class AB_MCP_Transfer_View {
 	/**
 	 * The open run of a piece of the person: its progress with «Go on with
 	 * the takeover» and «Abort» (the forms of the list of the runs, the
-	 * same nonces), or, interrupted, the way to «Close as checked»; '' for
-	 * none.
+	 * same nonces), «Go on» with the mark where it goes on by itself
+	 * (run_auto()); after a step that failed or is begun where it stopped,
+	 * with the finding of the journal; or, interrupted, the way to «Close
+	 * as checked»; '' for none.
 	 *
-	 * @param array|null $run AB_MCP_Transfer::progress().
+	 * @param array|null $run AB_MCP_Transfer::progress(), with run_auto().
 	 * @return string HTML, escaped.
 	 */
 	private static function run_line( $run ) {
@@ -615,10 +726,15 @@ final class AB_MCP_Transfer_View {
 			return '<p class="ab-direct__status">' . esc_html__( 'This takeover was interrupted. Read the line at the top of the page and close it as checked there.', 'alphabridge-mcp' ) . '</p>';
 		}
 		$id    = (int) $run['run_id'];
+		$auto  = ! empty( $run['auto'] );
+		/* translators: 1: the step the takeover goes on with, 2: steps of the takeover. */
+		$rest  = sprintf( __( 'Stopped at step %1$d of %2$d: the takeover rests until you click Go on with the takeover.', 'alphabridge-mcp' ), min( (int) $run['done'] + 1, max( 1, (int) $run['steps'] ) ), (int) $run['steps'] );
 		/* translators: 1: steps done, 2: steps of the takeover. */
-		$html  = '<p class="ab-direct__status">' . esc_html( sprintf( __( 'Taking over: %1$d of %2$d steps done.', 'alphabridge-mcp' ), (int) $run['done'], (int) $run['steps'] ) ) . '</p><div class="ab-staging-transfer__run-forms">';
-		$html .= '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">' . wp_nonce_field( 'ab_mcp_transfer_go_on_' . $id, '_wpnonce', true, false );
-		$html .= '<input type="hidden" name="action" value="ab_mcp_transfer_go_on"><input type="hidden" name="run_id" value="' . esc_attr( (string) $id ) . '"><button class="ab-btn">' . esc_html__( 'Go on with the takeover', 'alphabridge-mcp' ) . '</button></form> ';
+		$html  = '<p class="ab-direct__status">' . esc_html( empty( $run['halt'] ) ? sprintf( __( 'Taking over: %1$d of %2$d steps done.', 'alphabridge-mcp' ), (int) $run['done'], (int) $run['steps'] ) : $rest ) . '</p>';
+		// A step that failed: its finding from the journal of the run.
+		$html .= ! empty( $run['halt'] ) && null !== ( $run['error'] ?? null ) ? '<p class="ab-note">' . esc_html( (string) $run['error'] ) . '</p>' : '';
+		$html .= '<div class="ab-staging-transfer__run-forms"><form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" data-ab-auto-key="' . esc_attr( 'run' . self::auto_key( 'run|' . $id ) ) . '"' . ( $auto ? self::auto_attrs( 'run' . $id . ':' . (int) $run['done'] . ':' . (int) $run['steps'] . ':' . $run['state'], time() - (int) ( $run['moved'] ?? 0 ) < self::AUTO_FRESH, ! empty( $run['answer'] ), false ) : '' ) . '>' . wp_nonce_field( 'ab_mcp_transfer_go_on_' . $id, '_wpnonce', true, false );
+		$html .= '<input type="hidden" name="action" value="ab_mcp_transfer_go_on"><input type="hidden" name="run_id" value="' . esc_attr( (string) $id ) . '"><button class="ab-btn" value="go_on">' . esc_html__( 'Go on with the takeover', 'alphabridge-mcp' ) . '</button>' . ( $auto ? self::auto_line( $rest ) : '' ) . '</form> ';
 		$html .= '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">' . wp_nonce_field( 'ab_mcp_transfer_abort_' . $id, '_wpnonce', true, false );
 		return $html . '<input type="hidden" name="action" value="ab_mcp_transfer_abort"><input type="hidden" name="run_id" value="' . esc_attr( (string) $id ) . '"><button class="ab-btn ab-btn--ghost">' . esc_html__( 'Abort', 'alphabridge-mcp' ) . '</button></form></div>';
 	}

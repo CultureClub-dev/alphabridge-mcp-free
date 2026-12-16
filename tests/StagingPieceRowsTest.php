@@ -14,6 +14,10 @@
  * - B-3: the result read from the run and its steps names what came along
  *   and what stays, by name; closed otherwise, what stays written and the
  *   way.
+ * - B-5 (P2): the mark that lets the page go on by itself (data-ab-auto,
+ *   assets/admin.js) stands only on the form of a fetching that goes on
+ *   without an error and on «Go on» of the open run of this person; an
+ *   error gives its sentence and the button of its way, done nothing.
  *
  * On two WordPress sites with the click: tests/integration/SyncPickupContentsTest.php (B-2).
  *
@@ -37,6 +41,7 @@ require_once __DIR__ . '/../includes/tools/class-tools-staging.php';
 require_once __DIR__ . '/sync-run-stubs.php';
 require_once __DIR__ . '/SyncTrustSites.php';
 require_once __DIR__ . '/sync-stubs.php';
+require_once __DIR__ . '/../includes/sync/class-sync-pickup.php';
 
 final class StagingPieceRowsTest extends TestCase {
 
@@ -400,5 +405,154 @@ final class StagingPieceRowsTest extends TestCase {
 		self::assertStringContainsString( 'team.jpg', $row, 'What stays written, by name.' );
 		self::assertMatchesRegularExpression( self::WAY, $row, 'And the way.' );
 		self::assertDoesNotMatchRegularExpression( self::NOT_FOR_A_PERSON, $row );
+	}
+
+	/* ---------------------------------------------------------------- B-5 */
+
+	/** The forms of the HTML that carry the mark: their stand, button and attributes. */
+	private static function marked_forms( string $html ): array {
+		$out = array();
+		foreach ( self::xpath( $html )->query( '//form[@data-ab-auto]' ) as $form ) {
+			$out[] = array(
+				'stand'  => $form->getAttribute( 'data-ab-auto' ),
+				'press'  => $form->getAttribute( 'data-ab-auto-press' ),
+				'fresh'  => $form->getAttribute( 'data-ab-auto-fresh' ),
+				'limit'  => $form->getAttribute( 'data-ab-auto-limit' ),
+				'answer' => $form->getAttribute( 'data-ab-auto-answer' ),
+				'key'    => $form->getAttribute( 'data-ab-auto-key' ),
+				'action' => self::xpath( $form->ownerDocument->saveHTML( $form ) )->query( '//input[@name="action"]' )->item( 0 )?->getAttribute( 'value' ),
+			);
+		}
+		return $out;
+	}
+
+	/** The form of the fetching for $pickup on $view, and the view after it. */
+	private static function pickup( ?array $pickup, array $view = array() ): array {
+		$view = self::view( array(), $view );
+		$html = AB_MCP_Transfer_View::pickup_html( $pickup, $view, 'f00d', 'k1' );
+		return array( $html, $view );
+	}
+
+	/** The progress of the open run of a piece (AB_MCP_Transfer::progress()), with $over. */
+	private static function progress( array $over = array() ): array {
+		return array_replace(
+			array(
+				'run_id'    => 17,
+				'state'     => 'open',
+				'entry'     => 4,
+				'report_id' => 'r1',
+				'done'      => 2,
+				'steps'     => 5,
+				'halt'      => false,
+				'error'     => null,
+				'moved'     => time() - 30,
+			),
+			$over
+		);
+	}
+
+	/**
+	 * B-5. Prüft: the mark stands on the form of the fetching while it goes
+	 * on without a code, on the button «Continue fetching», with the stand
+	 * of the whole state, a sentence of the packages so far, «This page goes
+	 * on by itself» and «Pause here» for the script; in the stage of the
+	 * report only the time counts. Not with a code (its sentence and the
+	 * button of its way: go on, or from the start for an unknown fetch), not
+	 * after a refusal of the last click (a lock, an open run), not while a
+	 * run is open, not when done. On the open run of this person on «Go on»
+	 * only, fresh while it moved in the last ten minutes; not after a step
+	 * that failed (its finding and «Stopped at step 3 of 5»), not
+	 * interrupted, not on a way back, never on «Abort» or «Take over».
+	 * Sonst: the page sends a click into an error, a lock or a run of
+	 * another person, or it stands still where it says it goes on.
+	 */
+	public function testTheMarkStandsOnlyWhileFetchingOrTheOpenRunOfThisPersonGoesOnWithoutAnError(): void {
+		$goes = array(
+			'stage'    => 'objects',
+			'packages' => 7,
+			'code'     => '',
+			'way'      => \AB_MCP_Sync_Pickup::goes_on( 7 ),
+			'notes'    => array(),
+		);
+		// Fetching goes on: the mark, after the answer of the last click.
+		list( $html, $view ) = self::pickup( $goes, array( 'outcome' => array( 'ok' => true, 'text' => \AB_MCP_Sync_Pickup::goes_on( 7 ) ) ) );
+		$marked              = self::marked_forms( $html );
+		self::assertCount( 1, $marked, self::text( $html ) );
+		self::assertSame( 'go_on', $marked[0]['press'] );
+		self::assertSame( 'ab_mcp_transfer_pickup', $marked[0]['action'] );
+		self::assertSame( 'k1', $marked[0]['key'] );
+		self::assertSame( 'objects:7:0:f00d', $marked[0]['stand'], 'The stand: stage, packages, notes and the print of the whole state.' );
+		self::assertSame( '1', $marked[0]['answer'], 'This page shows the answer of the last click.' );
+		self::assertSame( '', (string) $marked[0]['limit'] );
+		self::assertNotNull( self::xpath( $html )->query( '//button[@name="pickup"][@value="go_on"]' )->item( 0 ), 'The button the script presses.' );
+		self::assertStringContainsString( 'Fetching the state of the staging site: 7 packages are here so far.', self::text( $html ) );
+		self::assertStringContainsString( 'This page goes on by itself.', self::text( $html ) );
+		self::assertStringContainsString( 'Pause here', self::text( $html ) );
+		self::assertStringNotContainsString( 'Use Continue fetching', self::text( $html ), 'Where the page goes on by itself it does not ask for the click.' );
+		self::assertNull( $view['outcome'], 'The answer «Use Continue fetching» is said by the form in its own words.' );
+		// In the stage of the report the state stands still: only the time counts.
+		list( $html ) = self::pickup( array( 'stage' => 'report' ) + $goes );
+		self::assertSame( 'time', self::marked_forms( $html )[0]['limit'] ?? null );
+		self::assertSame( '', (string) self::marked_forms( $html )[0]['answer'] );
+		// With a code: no mark, its sentence and the button of its way.
+		list( $html ) = self::pickup( array( 'code' => 'ab_mcp_sync_pickup_busy', 'way' => 'The staging site is already making a package for this site: wait a minute, then try again.' ) + $goes );
+		self::assertSame( array(), self::marked_forms( $html ) );
+		self::assertStringContainsString( 'already making a package', self::text( $html ) );
+		self::assertSame( array( 'Continue fetching', 'Fetch the state from staging' ), array_map( static fn( $b ) => trim( $b->textContent ), iterator_to_array( self::xpath( $html )->query( '//button[@name="pickup"]' ) ) ) );
+		list( $html ) = self::pickup( array( 'code' => 'ab_mcp_sync_pickup_unknown', 'way' => 'The staging site no longer knows this fetch: begin again with Fetch the state from staging on the page AlphaBridge → Staging.' ) + $goes );
+		self::assertSame( array(), self::marked_forms( $html ) );
+		self::assertSame( array( 'begin' ), array_map( static fn( $b ) => $b->getAttribute( 'value' ), iterator_to_array( self::xpath( $html )->query( '//button[@name="pickup"]' ) ) ), 'An unknown fetch begins anew: no «Continue fetching».' );
+		self::assertStringNotContainsString( 'Try again', $html );
+		// A refusal of the last click without a stored code (a lock, an open run): no mark.
+		list( $html ) = self::pickup( $goes, array( 'outcome' => array( 'ok' => false, 'text' => 'A fetch is already running on this site: wait a minute, then use Continue fetching.' ) ) );
+		self::assertSame( array(), self::marked_forms( $html ) );
+		list( $html ) = self::pickup( $goes, array( 'open' => array( 'run_id' => 9, 'state' => 'open' ) ) );
+		self::assertSame( array(), self::marked_forms( $html ), 'While a run is open the fetching does not go on by itself.' );
+		// Done, or none: only «Fetch the state from staging», no mark.
+		foreach ( array( array( 'stage' => 'done' ) + $goes, null ) as $pickup ) {
+			list( $html ) = self::pickup( $pickup );
+			self::assertSame( array(), self::marked_forms( $html ) );
+			self::assertSame( array( 'begin' ), array_map( static fn( $b ) => $b->getAttribute( 'value' ), iterator_to_array( self::xpath( $html )->query( '//button[@name="pickup"]' ) ) ) );
+			self::assertSame( 'k1', self::xpath( $html )->query( '//form' )->item( 0 )->getAttribute( 'data-ab-auto-key' ), 'The click on it is remembered for the time of ten minutes.' );
+		}
+
+		// The open run of this person, in its row: the mark on «Go on» only.
+		$take   = self::piece( 5, array( 'form' => 'p5', 'title' => 'Contact' ) );
+		$on     = static fn( array $run, array $over = array() ): string => AB_MCP_Transfer_View::html( self::view( self::entrance( array( self::piece( 4, array( 'title' => 'About us' ) ), $take ), array( 'run' => $run ) ), $over ) );
+		$html   = $on( self::progress() );
+		$marked = self::marked_forms( $html );
+		self::assertCount( 1, $marked, self::text( $html ) );
+		self::assertSame( 'ab_mcp_transfer_go_on', $marked[0]['action'] );
+		self::assertSame( 'run17:2:5:open', $marked[0]['stand'] );
+		self::assertSame( '1', $marked[0]['fresh'], 'It moved in the last ten minutes.' );
+		self::assertStringStartsWith( 'run', $marked[0]['key'] );
+		self::assertStringContainsString( 'Taking over: 2 of 5 steps done.', self::row( $html, 4 ) );
+		self::assertStringContainsString( 'This page goes on by itself.', self::row( $html, 4 ) );
+		self::assertSame( '0', self::marked_forms( $on( self::progress( array( 'moved' => time() - 1200 ) ) ) )[0]['fresh'] ?? null, 'From the day before only after a click in this browser.' );
+		// A step failed: its finding, «Stopped at step 3 of 5», no mark.
+		$html = $on( self::progress( array( 'halt' => true, 'error' => 'The post changed on this site since the plan.' ) ) );
+		self::assertSame( array(), self::marked_forms( $html ) );
+		self::assertStringContainsString( 'Stopped at step 3 of 5', self::row( $html, 4 ) );
+		self::assertStringContainsString( 'The post changed on this site since the plan.', self::row( $html, 4 ) );
+		self::assertMatchesRegularExpression( '/Go on with the takeover.*Abort/', self::row( $html, 4 ) );
+		$html = $on( self::progress( array( 'halt' => true ) ) );
+		self::assertSame( array(), self::marked_forms( $html ), 'A step begun or unclear: no mark.' );
+		self::assertStringContainsString( 'Stopped at step 3 of 5', self::row( $html, 4 ) );
+		self::assertSame( array(), self::marked_forms( $on( self::progress( array( 'state' => 'interrupted' ) ) ) ), 'Interrupted: no mark.' );
+		self::assertSame( array(), self::marked_forms( $on( self::progress(), array( 'outcome' => array( 'ok' => false, 'text' => 'The change lock is taken.' ) ) ) ), 'After a refusal of the last click: no mark.' );
+		// A way back in the list of the runs: no mark.
+		$back = array(
+			'run_id'  => 18,
+			'type'    => 'revert',
+			'state'   => 'reverting',
+			'created' => 1762680000,
+			'counts'  => array( 'done' => 1 ),
+			'steps'   => 3,
+			'm2'      => null,
+			'backups' => array( 'state' => 'open' ),
+			'abort'   => true,
+			'go_on'   => true,
+		);
+		self::assertSame( array(), self::marked_forms( AB_MCP_Transfer_View::html( self::view( self::entrance( array( $take ) ), array( 'runs' => array( $back ) ) ) ) ) );
 	}
 }

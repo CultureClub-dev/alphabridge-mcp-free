@@ -1218,7 +1218,10 @@ final class AB_MCP_Transfer {
 	/**
 	 * The progress of the open run of one piece of the person (its owner
 	 * checked with the switch open): run, entry, report, steps done and all
-	 * of them; null where none is open.
+	 * of them; halt where a step failed, is unclear or is begun (settle()
+	 * says running only for a begun step), with the finding of the step that
+	 * failed where its journal holds one; moved, its last sign of life (the
+	 * heartbeat each step writes). Null where none is open. Reads only.
 	 *
 	 * @return array|null
 	 */
@@ -1227,15 +1230,24 @@ final class AB_MCP_Transfer {
 		if ( ! is_array( $open ) || ! self::piece( $open ) || null !== AB_MCP_Sync_Run::owner_refusal( $open ) ) {
 			return null;
 		}
-		$steps = AB_MCP_Sync_Run::steps( (int) $open['run_id'] );
-		$steps = is_wp_error( $steps ) ? array() : $steps;
+		$steps  = AB_MCP_Sync_Run::steps( (int) $open['run_id'] );
+		$steps  = is_wp_error( $steps ) ? array() : $steps;
+		$counts = self::counts( $steps );
+		$error  = null;
+		foreach ( $steps as $step ) {
+			$found = 'failed' === $step['state'] && is_array( $step['result'] ?? null ) && is_string( $step['result']['message'] ?? null ) ? $step['result']['message'] : '';
+			$error = null === $error && '' !== $found ? $found : $error;
+		}
 		return array(
 			'run_id'    => (int) $open['run_id'],
 			'state'     => (string) $open['state'],
 			'entry'     => (int) $open['plan']['selection']['single_item'],
 			'report_id' => (string) ( $open['plan']['report_id'] ?? '' ),
-			'done'      => self::counts( $steps )['done'] ?? 0,
+			'done'      => $counts['done'] ?? 0,
 			'steps'     => count( $steps ),
+			'halt'      => ( $counts['failed'] ?? 0 ) + ( $counts['unclear'] ?? 0 ) + ( $counts['begun'] ?? 0 ) > 0,
+			'error'     => $error,
+			'moved'     => (int) ( $open['heartbeat'] ?? 0 ),
 		);
 	}
 
