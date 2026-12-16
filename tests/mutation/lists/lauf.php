@@ -813,7 +813,7 @@ return array(
 		'id'      => 'lauf/plan-unclear',
 		'clause'  => 'verdict(): an unclear pair is written over only after a confirmation',
 		'file'    => $pu,
-		'search'  => "\t\t\tif ( 'unclear' === \$entry['result'] ) {",
+		'search'  => "\t\t\tif ( 'unclear' === \$entry['result'] && ! \$chosen ) {",
 		'replace' => "\t\t\tif ( false ) {",
 		'run'     => $unit( 'SyncRunTest', 'testWhichEntryOfAReportIsAStepLockedOrNothing' ),
 		'expect'  => '/testWhichEntryOfAReportIsAStepLockedOrNothing/',

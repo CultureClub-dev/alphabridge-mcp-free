@@ -11976,3 +11976,22 @@ msgid "%d page, post, image or category is the same on both sites. AlphaBridge t
 msgid_plural "%d pages, posts, images and categories are the same on both sites. AlphaBridge treats each as one and the same from now on."
 msgstr[0] "%d page, article, image ou catégorie est identique sur les deux sites. AlphaBridge le traite désormais comme un seul et même élément."
 msgstr[1] "%d pages, articles, images et catégories sont identiques sur les deux sites. AlphaBridge traite désormais chacun comme un seul et même élément."
+
+#, php-format
+msgid "The takeover of entry %d knows one choice only, the staging version. Nothing was written. Load the page AlphaBridge → Staging again and use the button of the entry."
+msgstr "La reprise de l’entrée %d ne connaît qu’un choix, la version du staging. Rien n’a été écrit. Rechargez la page AlphaBridge → Staging et utilisez le bouton de l’entrée."
+
+#, php-format
+msgid "The takeover of entry %d with the staging version does not begin: it is offered only for a page, post or image that is on both sites, differs, was read whole on both and has nothing that holds it back. Nothing was written. Load the page AlphaBridge → Staging again: the row of the entry names what holds it back and the way."
+msgstr "La reprise de l’entrée %d avec la version du staging ne commence pas : elle n’est proposée que pour une page, un article ou une image présent sur les deux sites, différent, lu en entier sur les deux et que rien ne retient. Rien n’a été écrit. Rechargez la page AlphaBridge → Staging : la ligne de l’entrée nomme ce qui la retient et la marche à suivre."
+
+#, php-format
+msgid "The takeover of entry %d with the staging version does not begin: this page, post or image is no longer as the report compared it on both sites (its name, language or status changed since, a site names more than one language for it, or a site read it with another version of AlphaBridge). Nothing was written. Choose «Fetch the state from staging» on the page AlphaBridge → Staging, then look at the entry once more."
+msgstr "La reprise de l’entrée %d avec la version du staging ne commence pas : cette page, cet article ou cette image n’est plus tel que le rapport l’a comparé sur les deux sites (son nom, sa langue ou son statut a changé depuis, un site lui donne plus d’une langue, ou un site l’a lu avec une autre version d’AlphaBridge). Rien n’a été écrit. Choisissez « Récupérer l’état depuis le staging » sur la page AlphaBridge → Staging, puis regardez l’entrée encore une fois."
+
+msgid "Your choice is kept: the staging version counts. Nothing was written. Load the page AlphaBridge → Staging again."
+msgstr "Votre choix est conservé : la version du staging compte. Rien n’a été écrit. Rechargez la page AlphaBridge → Staging."
+
+#, php-format
+msgid "Your choice is kept: the staging version counts. Nothing was written: %s Load the page AlphaBridge → Staging again."
+msgstr "Votre choix est conservé : la version du staging compte. Rien n’a été écrit : %s Rechargez la page AlphaBridge → Staging."

@@ -460,14 +460,20 @@ final class AB_MCP_Sync_Single {
 	 * piece, what goes with it, what is chosen. Refused where the selection
 	 * is not the piece with what goes with it.
 	 *
+	 * The one choice it takes is the one of the person for the piece itself
+	 * (P2a of «Paaren»: staging_wins for the entry of the piece, from
+	 * AB_MCP_Sync_Push::person_plan() alone, never from the tool, which plans
+	 * no run of one piece): then choice is staging_wins, else null.
+	 *
 	 * @param int   $n         The entry of the piece.
 	 * @param array $entries   The entries chosen, by number.
 	 * @param array $selection AB_MCP_Sync_Push::selection_of().
-	 * @return array|WP_Error n, space, ref, with, chosen.
+	 * @return array|WP_Error n, space, ref, with, chosen, choice.
 	 */
 	public static function context( $n, array $entries, array $selection ) {
-		$piece = $entries[ $n ] ?? null;
-		if ( ! is_array( $piece ) || ! in_array( $n, $selection['select'], true ) || ! empty( $selection['all'] ) || array() !== $selection['choices'] || isset( $selection['accept'] ) || 'environment' === $piece['kind'] ) {
+		$piece  = $entries[ $n ] ?? null;
+		$choice = array( (int) $n => 'staging_wins' ) === $selection['choices'] ? 'staging_wins' : null;
+		if ( ! is_array( $piece ) || ! in_array( $n, $selection['select'], true ) || ! empty( $selection['all'] ) || ( array() !== $selection['choices'] && null === $choice ) || isset( $selection['accept'] ) || 'environment' === $piece['kind'] ) {
 			return new WP_Error( 'ab_mcp_sync_push_selection', __( 'A run of one piece takes the entry of the piece in select, beside it only the entries the report names as going with it, and no all, choices or accept. Choose them so and plan again.', 'alphabridge-mcp' ) );
 		}
 		$chosen = array();
@@ -494,6 +500,7 @@ final class AB_MCP_Sync_Single {
 			'ref'    => (string) ( $piece['staging']['ref'] ?? '' ),
 			'with'   => $with,
 			'chosen' => $chosen,
+			'choice' => $choice,
 		);
 	}
 
@@ -529,10 +536,16 @@ final class AB_MCP_Sync_Single {
 		if ( ! is_array( $s ) || ! isset( $s['verdict'], $s['action'] ) ) {
 			return $lock( __( 'The report does not judge this entry as a piece of its own (an older version made it): make a new report (wp_site_diff) and plan again.', 'alphabridge-mcp' ) );
 		}
-		if ( 'choose' === $s['action'] ) {
+		// The choice of the person for the piece itself (P2a of «Paaren», H5):
+		// an unclear pair of the piece that nothing holds back goes as a
+		// takeover would; the action stays choose, so the plan judges it as a
+		// conflict with staging_wins. What goes with it, a conflict, a place
+		// in held and every call of the tool keep the lock.
+		$chosen = $piece && 'staging_wins' === ( $one['choice'] ?? null ) && 'choose' === $s['action'] && 'unclear' === ( $entry['result'] ?? null ) && array() === ( $s['held'] ?? array() );
+		if ( 'choose' === $s['action'] && ! $chosen ) {
 			return $lock( __( 'The object is changed on both sides (a conflict, or an unclear pair), and a run of one piece makes no choice: decide a conflict with choices in a run of wp_site_push, or change one side so that it is no conflict; an unclear pair a person confirms first (wp_site_pairs action=propose, then confirm). Then make a new report (wp_site_diff).', 'alphabridge-mcp' ) );
 		}
-		if ( ! in_array( $s['action'], array( 'create', 'take_over' ), true ) ) {
+		if ( ! $chosen && ! in_array( $s['action'], array( 'create', 'take_over' ), true ) ) {
 			return null;
 		}
 		$held = array();
@@ -548,7 +561,9 @@ final class AB_MCP_Sync_Single {
 				$out[] = $site;
 			}
 		}
-		if ( array() !== $held || ( $piece && 'goes' !== $s['verdict'] ) ) {
+		// The piece of the choice waits for its choice alone (single.php, the
+		// verdict of a piece with choose): that is the choice made here.
+		if ( array() !== $held || ( $piece && 'goes' !== $s['verdict'] && ! ( $chosen && 'waits' === $s['verdict'] ) ) ) {
 			return $lock( self::held_reason( $held ) );
 		}
 		$missing = array();

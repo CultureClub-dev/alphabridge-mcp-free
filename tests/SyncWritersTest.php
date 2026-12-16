@@ -429,10 +429,12 @@ final class SyncWritersTest extends TestCase {
 				array( 'class-sync-push.php', 'font_out', "(string)\$entry['subtype']" ),
 				array( 'class-sync-push.php', 'writer_rule', "(string)\$of['subtype']" ),
 				array( 'class-sync-push.php', 'writers_rule', "(string)\$item['subtype']" ),
+				// What a takeover of the choice writes, before the click (P2a of «Paaren»).
+				array( 'class-sync-push.php', 'effect', "(string)\$item['subtype']" ),
 				array( 'class-sync-single.php', 'written', '(string)$subtype' ),
 			),
 			$calls,
-			'the fifteen calls, each in its function with the subtype it asks' . $hint
+			'the sixteen calls, each in its function with the subtype it asks' . $hint
 		);
 		$substitute = array_values( array_filter( $calls, static fn( array $call ): bool => false !== strpos( $call[2], '??' ) || 0 === strpos( $call[2], 'self::subtype_in(' ) ) );
 		self::assertSame( array( 'writer_of', 'check_item', 'planned_parents', 'verdict' ), array_column( $substitute, 1 ), 'four calls give a substitute for a missing subtype' . $hint );

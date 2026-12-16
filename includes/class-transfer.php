@@ -108,6 +108,12 @@ final class AB_MCP_Transfer {
 	const TAKEABLE = array( 'take_over', 'create' );
 
 	/**
+	 * The rows with the choice of the staging version whose contents come
+	 * with fetching (P2a of «Paaren», plan-paaren §6: the first 20).
+	 */
+	const CHOSEN = 20;
+
+	/**
 	 * The prefix of the transient that holds the outcome of a form of the
 	 * section for its user, for OUTCOME_TTL seconds, until the page shows it.
 	 */
@@ -1162,27 +1168,33 @@ final class AB_MCP_Transfer {
 		}
 		$refs   = array();
 		$listed = 0;
+		$chosen = 0;
 		foreach ( null === $found['index'] ? array() : $found['index']['parts'] as $part ) {
 			$list = AB_MCP_Sync_Proposal::read_part( $found['gid'], $part, AB_MCP_Sync_Report::concurrent() );
 			if ( is_wp_error( $list ) ) {
 				return $list;
 			}
 			foreach ( $list as $entry ) {
+				// The first rows with the choice of the staging version (P2a of
+				// «Paaren», H5): their contents come with fetching as well.
+				if ( is_array( $entry ) && $chosen < self::CHOSEN && AB_MCP_Sync_Push::decidable( $entry ) ) {
+					++$chosen;
+					$refs = self::refs_with( $refs, $entry );
+					continue;
+				}
 				if ( ! is_array( $entry ) || ! in_array( $entry['single']['action'] ?? null, self::TAKEABLE, true ) || ! AB_MCP_Sync_Push::own_piece( $entry ) ) {
 					continue;
 				}
 				if ( ++$listed > self::PIECES ) {
-					break 2;
+					continue;
 				}
 				if ( 'goes' !== ( $entry['single']['verdict'] ?? null ) || ! isset( $entry['staging']['ref'] ) ) {
 					continue;
 				}
-				foreach ( array_merge( array( array( 'kind' => $entry['kind'], 'ref' => $entry['staging']['ref'] ) ), $entry['single']['with'] ?? array() ) as $one ) {
-					$refs[ $one['kind'] . "\0" . $one['ref'] ] = array(
-						'kind' => (string) $one['kind'],
-						'ref'  => (string) $one['ref'],
-					);
-				}
+				$refs = self::refs_with( $refs, $entry );
+			}
+			if ( $listed > self::PIECES && $chosen >= self::CHOSEN ) {
+				break;
 			}
 		}
 		$refs = array_values( $refs );
@@ -1190,6 +1202,24 @@ final class AB_MCP_Transfer {
 			'objects' => $refs,
 			'media'   => array_values( array_filter( $refs, static fn( array $one ): bool => 'attachment' === $one['kind'] ) ),
 		);
+	}
+
+	/**
+	 * The refs with those of one piece: its own and what goes with it
+	 * (single.with), by kind and staging ref (piece_refs()).
+	 *
+	 * @param array $refs  kind NUL ref => kind, ref.
+	 * @param array $entry The entry of the piece.
+	 * @return array
+	 */
+	private static function refs_with( array $refs, array $entry ) {
+		foreach ( array_merge( array( array( 'kind' => $entry['kind'], 'ref' => $entry['staging']['ref'] ) ), $entry['single']['with'] ?? array() ) as $one ) {
+			$refs[ $one['kind'] . "\0" . $one['ref'] ] = array(
+				'kind' => (string) $one['kind'],
+				'ref'  => (string) $one['ref'],
+			);
+		}
+		return $refs;
 	}
 
 	/**
