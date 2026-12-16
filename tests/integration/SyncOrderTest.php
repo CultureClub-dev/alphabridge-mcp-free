@@ -187,6 +187,195 @@ final class SyncOrderTest extends TestCase {
 		self::assertSame( array(), $got['made'], 'No package of the route.' );
 	}
 
+	/* ------------------------------------------------------------ T5-3 */
+
+	public function testWhatTheAccountMayNotReadIsWithheldAndCounted(): void {
+		self::pair();
+		$id  = self::on_b(
+			array(
+				'post_type'    => 'post',
+				'post_status'  => 'publish',
+				'post_title'   => 'Nur für die Redaktion',
+				'post_content' => 'Entwurf der Redaktion.',
+			)
+		);
+		$got = self::b(
+			array(
+				self::step( self::sheet(), 'all' ),
+				self::step( self::sheet(), 'deny', array( 'deny' => $id ) ),
+			)
+		);
+		foreach ( array( 'all', 'deny' ) as $case ) {
+			self::assertSame( 200, $got[ $case ]['status'], $case . ': ' . wp_json_encode( $got[ $case ]['data'] ) );
+			self::assertSame( 0, $got[ $case ]['user'], $case );
+		}
+		self::assertSame( $got['all']['data']['objects'] - 1, $got['deny']['data']['objects'], 'The post the account may not read is not packed.' );
+		self::assertSame( 0, $got['all']['data']['withheld']['count'] );
+		self::assertSame( 1, $got['deny']['data']['withheld']['count'], 'It is counted as withheld.' );
+		self::assertSame( array( 'post', (string) $id ), array( $got['deny']['data']['withheld']['objects'][0]['kind'], $got['deny']['data']['withheld']['objects'][0]['ref'] ), 'And named by its ref.' );
+	}
+
+	public function testWhereMakeThrowsNoAccountStaysLoggedInAndTheLocksAreFree(): void {
+		self::pair();
+		$got = self::b(
+			array(
+				self::step( self::sheet(), 'thrown', array( 'throw' => true ) ),
+				self::step( self::sheet(), 'after' ),
+				array(
+					'op' => 'order_made',
+					'as' => 'made',
+				),
+			)
+		);
+		self::assertIsString( $got['thrown']['thrown'], 'make() threw. ' . wp_json_encode( $got['thrown'] ) );
+		self::assertStringContainsString( 'The clock of the inventory threw', $got['thrown']['thrown'] );
+		self::assertSame( 0, $got['thrown']['user'], 'After the throw no account is logged in.' );
+		self::assertSame( 200, $got['after']['status'], 'The next valid order is made: the locks are free. ' . wp_json_encode( $got['after']['data'] ) );
+		self::assertSame( 0, $got['after']['user'] );
+		self::assertSame( array( $got['after']['data']['package_id'] ), array_column( $got['made'], 'package' ) );
+	}
+
+	public function testSwitchingOffRemovesThePackagesAndANewPairHoldsWithItsAccount(): void {
+		self::pair();
+		$first = self::b( array( self::step( self::sheet(), 'r' ) ) )['r'];
+		self::assertSame( 200, $first['status'], wp_json_encode( $first['data'] ) );
+		$package = (string) $first['data']['package_id'];
+		$query   = array(
+			'package' => $package,
+			'chunk'   => (string) $first['data']['fetch'][0]['chunk'],
+			'expires' => (string) $first['data']['fetch'][0]['expires'],
+			'sig'     => $first['data']['fetch'][0]['signature'],
+		);
+		$got     = self::b(
+			array(
+				array(
+					'op'    => 'serve',
+					'as'    => 'before',
+					'query' => $query,
+				),
+				array(
+					'op' => 'order_forbid',
+					'as' => 'off',
+				),
+				array(
+					'op'    => 'serve',
+					'as'    => 'after',
+					'query' => $query,
+				),
+				array(
+					'op'   => 'store_remove',
+					'as'   => 'removed',
+					'area' => 'out',
+					'gid'  => $package,
+				),
+				array(
+					'op' => 'order_made',
+					'as' => 'made_off',
+				),
+				self::step( self::sheet(), 'no_permit' ),
+				array(
+					'op' => 'order_allow',
+					'as' => 'on',
+				),
+				self::step( self::sheet(), 'again' ),
+			)
+		);
+		self::assertSame( 200, $got['before'], 'The fetch address answers while fetching is on.' );
+		self::assertTrue( $got['off'] );
+		self::assertSame( 404, $got['after'], 'Switched off: the package is gone at once.' );
+		self::assertFalse( $got['removed'], 'Nothing of it is left in the store.' );
+		self::assertSame( array(), $got['made_off'] );
+		self::assertSame( 409, $got['no_permit']['status'] );
+		self::assertSame( array( 'refused' => 'no_permit' ), $got['no_permit']['data'] );
+		self::assertTrue( $got['on'] );
+		self::assertSame( 200, $got['again']['status'], 'Switched on again. ' . wp_json_encode( $got['again']['data'] ) );
+
+		// A new pair, confirmed by another administrator: the packages of
+		// the old one go, and the permission holds with that account.
+		$second = (int) self::b(
+			array(
+				array(
+					'op'    => 'add_admin',
+					'as'    => 'id',
+					'login' => 'zweiter',
+				),
+			)
+		)['id'];
+		self::assertGreaterThan( 0, $second );
+		$pair = self::b(
+			array(
+				array(
+					'op'   => 'as_user',
+					'user' => $second,
+				),
+				array(
+					'op'          => 'staging_save',
+					'as'          => 'unpaired',
+					'role'        => 'staging',
+					'partner_url' => '',
+					'source'      => 'form',
+				),
+				array(
+					'op'          => 'staging_save',
+					'as'          => 'paired',
+					'role'        => 'staging',
+					'partner_url' => AB_MCP_IT_Sites::url( 'a' ),
+					'source'      => 'form',
+				),
+				array(
+					'op' => 'order_made',
+					'as' => 'made',
+				),
+				array(
+					'op' => 'order_permit',
+					'as' => 'permit',
+				),
+				self::step( self::sheet(), 'third' ),
+			)
+		);
+		self::assertIsArray( $pair['unpaired'], wp_json_encode( $pair['unpaired'] ) );
+		self::assertTrue( $pair['paired']['pair_changed'] ?? null, wp_json_encode( $pair['paired'] ) );
+		self::assertSame( array(), $pair['made'], 'A new pair: the packages of the old permission are gone.' );
+		self::assertSame( $second, $pair['permit']['user_id'], 'The account that confirmed the new pair.' );
+		self::assertSame( 200, $pair['third']['status'], wp_json_encode( $pair['third']['data'] ) );
+		$third = (string) $pair['third']['data']['package_id'];
+		$last  = self::b(
+			array(
+				array(
+					'op'   => 'as_user',
+					'user' => $second,
+				),
+				array(
+					'op'         => 'export_chunk',
+					'as'         => 'own',
+					'package_id' => $third,
+					'chunk'      => 0,
+				),
+				array(
+					'op'   => 'as_user',
+					'user' => (int) AB_MCP_IT_Sites::site( 'b' )['admin']['user_id'],
+				),
+				array(
+					'op'         => 'export_chunk',
+					'as'         => 'other',
+					'package_id' => $third,
+					'chunk'      => 0,
+					'expect'     => 'error',
+				),
+				array(
+					'op'   => 'user_role',
+					'user' => $second,
+					'role' => 'editor',
+				),
+				self::step( self::sheet(), 'editor' ),
+			)
+		);
+		self::assertSame( $third, $last['own']['package_id'] ?? null, 'The package is the account\'s of the permission. ' . wp_json_encode( $last['own'] ) );
+		self::assertIsString( $last['other']['code'] ?? null, 'Another administrator of B does not get it. ' . wp_json_encode( $last['other'] ) );
+		self::assertSame( 409, $last['editor']['status'] );
+		self::assertSame( array( 'refused' => 'permit_account' ), $last['editor']['data'], 'Without manage_options nothing is made.' );
+	}
+
 	/* ------------------------------------------------------------ helpers */
 
 	/** A new order of A: its id, its secret and the sheet A gives for it (as P2 will). */

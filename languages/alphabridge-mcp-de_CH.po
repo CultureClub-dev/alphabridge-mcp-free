@@ -11484,3 +11484,29 @@ msgstr "Mit ihm übernommen, neu auf dieser Website: %s."
 #, php-format
 msgid "Made on this site with the piece before the run closed: %s; they stay there with their pairs. Make a new report (wp_site_diff) and take the piece over again."
 msgstr "Mit dem Stück auf dieser Website angelegt, bevor der Lauf schloss: %s; sie bleiben dort mit ihren Paaren. Einen neuen Bericht erstellen (wp_site_diff) und das Stück erneut übernehmen."
+
+#, php-format
+msgid "Fetching is switched off: the live site %s fetches nothing from here. Switch fetching on to let it fetch again."
+msgstr "Das Abholen ist ausgeschaltet: Die Live-Website %s holt hier nichts ab. Das Abholen einschalten, damit sie wieder abholt."
+
+#, php-format
+msgid "The live site %s fetches its changes from here by itself. Switch fetching off if it should not."
+msgstr "Die Live-Website %s holt ihre Änderungen selbst hier ab. Das Abholen ausschalten, wenn sie das nicht soll."
+
+msgid "Switch fetching on"
+msgstr "Abholen einschalten"
+
+msgid "Switch fetching off"
+msgstr "Abholen ausschalten"
+
+msgid "Fetching is switched on: the live site fetches its changes from here again. Switch it off here at any time."
+msgstr "Das Abholen ist eingeschaltet: Die Live-Website holt ihre Änderungen wieder hier ab. Es lässt sich hier jederzeit ausschalten."
+
+msgid "Fetching is switched off: the live site fetches nothing from here, and the packages it fetched are removed. Switch fetching on here to let it fetch again."
+msgstr "Das Abholen ist ausgeschaltet: Die Live-Website holt hier nichts ab, und die Pakete, die sie abgeholt hat, sind entfernt. Das Abholen hier einschalten, damit sie wieder abholt."
+
+msgid "Nothing was changed: fetching is switched on or off only on a confirmed staging site with its live site paired. Check the role and the pair above, then try again."
+msgstr "Nichts wurde geändert: Das Abholen wird nur auf einer bestätigten Staging-Website mit gepaarter Live-Website ein- oder ausgeschaltet. Die Rolle und das Paar oben prüfen, dann erneut versuchen."
+
+msgid "Fetching may not be switched off in full: the database refused the write, or a fetched package could not be removed. Ask the host to check that the database accepts writes to the options of this site, then switch fetching off again."
+msgstr "Das Abholen ist womöglich nicht ganz ausgeschaltet: Die Datenbank hat den Schreibvorgang abgelehnt, oder ein abgeholtes Paket liess sich nicht entfernen. Den Hoster bitten zu prüfen, dass die Datenbank Schreibvorgänge in die Optionen dieser Website annimmt, dann das Abholen erneut ausschalten."

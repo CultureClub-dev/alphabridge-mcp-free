@@ -11484,3 +11484,29 @@ msgstr "Traspasado con la pieza, nuevo en este sitio: %s."
 #, php-format
 msgid "Made on this site with the piece before the run closed: %s; they stay there with their pairs. Make a new report (wp_site_diff) and take the piece over again."
 msgstr "Creado en este sitio con la pieza antes del cierre de la ejecución: %s; se queda ahí con sus pares. Haz un nuevo informe (wp_site_diff) y traspasa la pieza otra vez."
+
+#, php-format
+msgid "Fetching is switched off: the live site %s fetches nothing from here. Switch fetching on to let it fetch again."
+msgstr "La descarga está desactivada: el sitio de producción %s no descarga nada de aquí. Activa la descarga para que vuelva a descargar."
+
+#, php-format
+msgid "The live site %s fetches its changes from here by itself. Switch fetching off if it should not."
+msgstr "El sitio de producción %s descarga por sí mismo sus cambios de aquí. Desactiva la descarga si no debe hacerlo."
+
+msgid "Switch fetching on"
+msgstr "Activar la descarga"
+
+msgid "Switch fetching off"
+msgstr "Desactivar la descarga"
+
+msgid "Fetching is switched on: the live site fetches its changes from here again. Switch it off here at any time."
+msgstr "La descarga está activada: el sitio de producción vuelve a descargar sus cambios de aquí. Puedes desactivarla aquí en cualquier momento."
+
+msgid "Fetching is switched off: the live site fetches nothing from here, and the packages it fetched are removed. Switch fetching on here to let it fetch again."
+msgstr "La descarga está desactivada: el sitio de producción no descarga nada de aquí, y los paquetes que descargó se han eliminado. Activa la descarga aquí para que vuelva a descargar."
+
+msgid "Nothing was changed: fetching is switched on or off only on a confirmed staging site with its live site paired. Check the role and the pair above, then try again."
+msgstr "No se ha cambiado nada: la descarga solo se activa o desactiva en un sitio de staging confirmado con su sitio de producción emparejado. Comprueba el rol y el par de arriba y vuelve a intentarlo."
+
+msgid "Fetching may not be switched off in full: the database refused the write, or a fetched package could not be removed. Ask the host to check that the database accepts writes to the options of this site, then switch fetching off again."
+msgstr "Puede que la descarga no esté desactivada del todo: la base de datos ha rechazado la escritura, o no se ha podido eliminar un paquete descargado. Pide al hosting que compruebe que la base de datos acepta escrituras en las opciones de este sitio y después vuelve a desactivar la descarga."

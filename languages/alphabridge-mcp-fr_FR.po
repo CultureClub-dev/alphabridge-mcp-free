@@ -11484,3 +11484,29 @@ msgstr "Repris avec la pièce, nouveau sur ce site : %s."
 #, php-format
 msgid "Made on this site with the piece before the run closed: %s; they stay there with their pairs. Make a new report (wp_site_diff) and take the piece over again."
 msgstr "Créé sur ce site avec la pièce avant la clôture de l’exécution : %s ; cela y reste avec ses paires. Faites un nouveau rapport (wp_site_diff) et reprenez la pièce une nouvelle fois."
+
+#, php-format
+msgid "Fetching is switched off: the live site %s fetches nothing from here. Switch fetching on to let it fetch again."
+msgstr "La récupération est désactivée : le site de production %s ne récupère rien ici. Activez la récupération pour qu’il récupère à nouveau."
+
+#, php-format
+msgid "The live site %s fetches its changes from here by itself. Switch fetching off if it should not."
+msgstr "Le site de production %s récupère lui-même ses modifications ici. Désactivez la récupération s’il ne doit pas le faire."
+
+msgid "Switch fetching on"
+msgstr "Activer la récupération"
+
+msgid "Switch fetching off"
+msgstr "Désactiver la récupération"
+
+msgid "Fetching is switched on: the live site fetches its changes from here again. Switch it off here at any time."
+msgstr "La récupération est activée : le site de production récupère à nouveau ses modifications ici. Vous pouvez la désactiver ici à tout moment."
+
+msgid "Fetching is switched off: the live site fetches nothing from here, and the packages it fetched are removed. Switch fetching on here to let it fetch again."
+msgstr "La récupération est désactivée : le site de production ne récupère rien ici, et les paquets qu’il a récupérés sont supprimés. Activez la récupération ici pour qu’il récupère à nouveau."
+
+msgid "Nothing was changed: fetching is switched on or off only on a confirmed staging site with its live site paired. Check the role and the pair above, then try again."
+msgstr "Rien n’a été modifié : la récupération ne s’active ou ne se désactive que sur un site de staging confirmé avec son site de production associé. Vérifiez le rôle et la paire ci-dessus, puis réessayez."
+
+msgid "Fetching may not be switched off in full: the database refused the write, or a fetched package could not be removed. Ask the host to check that the database accepts writes to the options of this site, then switch fetching off again."
+msgstr "La récupération n’est peut-être pas entièrement désactivée : la base de données a refusé l’écriture, ou un paquet récupéré n’a pas pu être supprimé. Demandez à l’hébergeur de vérifier que la base de données accepte les écritures dans les options de ce site, puis désactivez à nouveau la récupération."

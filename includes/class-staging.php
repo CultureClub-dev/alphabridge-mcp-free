@@ -484,6 +484,10 @@ class AB_MCP_Staging {
 
 		if ( $role_changed || $pair_changed || $confirmed ) {
 			AB_MCP_Settings::set( self::KEY, self::rebind( $raw ) );
+			// The packages fetched for the old pair go, and a switch with them.
+			if ( class_exists( 'AB_MCP_Sync_Order' ) ) {
+				AB_MCP_Sync_Order::forget();
+			}
 		}
 		// A connection that asked «Staging first» to ask no more said so for
 		// the site as it was; with another role it is asked again.
@@ -1460,6 +1464,9 @@ class AB_MCP_Staging {
 		if ( is_array( $raw ) && array_key_exists( 'pair', $raw ) ) {
 			unset( $raw['pair'] );
 			AB_MCP_Settings::set( self::KEY, self::rebind( $raw ) );
+			if ( class_exists( 'AB_MCP_Sync_Order' ) ) {
+				AB_MCP_Sync_Order::forget();
+			}
 		}
 		return $had;
 	}

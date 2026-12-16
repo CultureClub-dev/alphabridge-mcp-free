@@ -11484,3 +11484,29 @@ msgstr "Assumido com a peça, novo neste site: %s."
 #, php-format
 msgid "Made on this site with the piece before the run closed: %s; they stay there with their pairs. Make a new report (wp_site_diff) and take the piece over again."
 msgstr "Criado neste site com a peça antes do fecho da execução: %s; fica lá com os seus pares. Faça um novo relatório (wp_site_diff) e assuma a peça de novo."
+
+#, php-format
+msgid "Fetching is switched off: the live site %s fetches nothing from here. Switch fetching on to let it fetch again."
+msgstr "A obtenção está desativada: o site de produção %s não obtém nada daqui. Ative a obtenção para que volte a obter."
+
+#, php-format
+msgid "The live site %s fetches its changes from here by itself. Switch fetching off if it should not."
+msgstr "O site de produção %s obtém daqui as suas alterações por si próprio. Desative a obtenção se não o deve fazer."
+
+msgid "Switch fetching on"
+msgstr "Ativar a obtenção"
+
+msgid "Switch fetching off"
+msgstr "Desativar a obtenção"
+
+msgid "Fetching is switched on: the live site fetches its changes from here again. Switch it off here at any time."
+msgstr "A obtenção está ativada: o site de produção volta a obter daqui as suas alterações. Pode desativá-la aqui a qualquer momento."
+
+msgid "Fetching is switched off: the live site fetches nothing from here, and the packages it fetched are removed. Switch fetching on here to let it fetch again."
+msgstr "A obtenção está desativada: o site de produção não obtém nada daqui, e os pacotes que obteve foram removidos. Ative a obtenção aqui para que volte a obter."
+
+msgid "Nothing was changed: fetching is switched on or off only on a confirmed staging site with its live site paired. Check the role and the pair above, then try again."
+msgstr "Nada foi alterado: a obtenção só se ativa ou desativa num site de staging confirmado com o seu site de produção emparelhado. Verifique a função e o par acima e tente novamente."
+
+msgid "Fetching may not be switched off in full: the database refused the write, or a fetched package could not be removed. Ask the host to check that the database accepts writes to the options of this site, then switch fetching off again."
+msgstr "A obtenção pode não estar totalmente desativada: a base de dados recusou a escrita, ou não foi possível remover um pacote obtido. Peça ao fornecedor de alojamento que verifique se a base de dados aceita escritas nas opções deste site e depois desative novamente a obtenção."
