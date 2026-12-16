@@ -11434,3 +11434,6 @@ msgstr "Non si è potuto leggere se è un articolo in evidenza di questo sito (l
 
 msgid "It is a sticky post of this site, which WordPress unsticks when it lays it into the trash and does not stick again when it comes back, so it is not laid into the trash."
 msgstr "È un articolo in evidenza di questo sito, che WordPress toglie dall’evidenza quando lo mette nel cestino e non rimette in evidenza quando torna, quindi non viene messo nel cestino."
+
+msgid "This account may not delete it (delete_post), so it is not laid into the trash. Ask an account that may delete it to lay it into the trash in wp-admin."
+msgstr "Questo account non può eliminarlo (delete_post), quindi non viene messo nel cestino. Chiedere a un account che può eliminarlo di metterlo nel cestino in wp-admin."

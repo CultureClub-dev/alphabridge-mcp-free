@@ -11434,3 +11434,6 @@ msgstr "Impossible de lire s’il est un article épinglé de ce site (l’optio
 
 msgid "It is a sticky post of this site, which WordPress unsticks when it lays it into the trash and does not stick again when it comes back, so it is not laid into the trash."
 msgstr "C’est un article épinglé de ce site, que WordPress désépingle lorsqu’il le met dans la corbeille et ne réépingle pas lorsqu’il en revient, il n’est donc pas mis dans la corbeille."
+
+msgid "This account may not delete it (delete_post), so it is not laid into the trash. Ask an account that may delete it to lay it into the trash in wp-admin."
+msgstr "Ce compte ne peut pas le supprimer (delete_post), il n’est donc pas mis dans la corbeille. Demander à un compte qui peut le supprimer de le mettre dans la corbeille dans wp-admin."

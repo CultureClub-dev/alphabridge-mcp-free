@@ -11434,3 +11434,6 @@ msgstr "Não foi possível ler se é um artigo fixo deste site (a opção sticky
 
 msgid "It is a sticky post of this site, which WordPress unsticks when it lays it into the trash and does not stick again when it comes back, so it is not laid into the trash."
 msgstr "É um artigo fixo deste site, que o WordPress deixa de fixar quando o põe no lixo e não volta a fixar quando regressa, por isso não é posto no lixo."
+
+msgid "This account may not delete it (delete_post), so it is not laid into the trash. Ask an account that may delete it to lay it into the trash in wp-admin."
+msgstr "Esta conta não o pode eliminar (delete_post), por isso não é posto no lixo. Pedir a uma conta que o possa eliminar que o ponha no lixo em wp-admin."

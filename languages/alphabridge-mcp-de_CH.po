@@ -11434,3 +11434,6 @@ msgstr "Ob es ein oben gehaltener Beitrag dieser Website ist (die Option sticky_
 
 msgid "It is a sticky post of this site, which WordPress unsticks when it lays it into the trash and does not stick again when it comes back, so it is not laid into the trash."
 msgstr "Es ist ein oben gehaltener Beitrag dieser Website; WordPress hebt das auf, wenn es ihn in den Papierkorb legt, und stellt es beim Zurückholen nicht wieder her, darum wird es nicht in den Papierkorb gelegt."
+
+msgid "This account may not delete it (delete_post), so it is not laid into the trash. Ask an account that may delete it to lay it into the trash in wp-admin."
+msgstr "Dieses Konto darf es nicht löschen (delete_post), darum wird es nicht in den Papierkorb gelegt. Ein Konto, das es löschen darf, darum bitten, es in wp-admin in den Papierkorb zu legen."

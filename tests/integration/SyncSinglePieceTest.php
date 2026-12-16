@@ -67,7 +67,9 @@
  * - T2-11 (P4a, the core promise «never deletes on this site for good»):
  *   the seam says at the step that this site keeps no trash (the preview
  *   said trash): the post stays published and unchanged, a rest with why
- *   and the way, its pair residual, wp_trash_post() never called.
+ *   and the way, its pair residual, wp_trash_post() never called. The same
+ *   for a new page this account may not delete (delete_post; GitHub Codex
+ *   on free#184, P2), with no backup taken.
  * - T2-12 (P4b, the core promise «takes nothing away that was changed
  *   since or that something hangs on»; Thomas' word «a» of 15.12.2026: the
  *   way back of every run lays its new posts and pages into the trash, also
@@ -408,6 +410,50 @@ final class SyncSinglePieceTest extends TestCase {
 		self::assertArrayHasKey( 'rest', $step['result'] );
 		self::assertStringContainsString( 'This site keeps no trash (EMPTY_TRASH_DAYS is 0)', $step['result']['message'] );
 		self::assertStringContainsString( 'remove it by hand where it should go', $step['result']['message'] );
+		self::assertSame( 'residual', AB_MCP_Sync_Pairs::find_staging( \AB_MCP_Sync_Anchor::active()['source_id'], 'post', (string) $b )['state'] ?? null );
+		self::assertSame( 'closed_findings', AB_MCP_Sync_Run::get( $back )['state'] );
+	}
+
+	/**
+	 * T2-11, the right (GitHub Codex on free#184, P2). Prüft: the preview
+	 * named the new page «trash where unchanged»; at the step the account
+	 * of the way back has manage_options but not delete_post for this page
+	 * (a rule of the site, through map_meta_cap): the page stays published
+	 * and unchanged, a rest with why and the way, its pair residual, and no
+	 * backup is taken for it.
+	 * Sonst: wp_trash_post(), which asks no right, lays a page into the
+	 * trash that this account may not delete.
+	 */
+	public function testWithoutTheRightToDeleteItThePageStaysPublishedAsARest(): void {
+		self::pair();
+		self::paired( self::staged() );
+		$b    = self::on_b( self::args( 'page', 'ohne-recht', '<!-- wp:paragraph --><p>Bleibt.</p><!-- /wp:paragraph -->' ) );
+		$push = self::done_piece( 'ohne-recht' );
+		$page = (int) get_page_by_path( 'ohne-recht', OBJECT, 'page' )->ID;
+		$was  = \AB_MCP_Sync_Post_Writer::current( $page );
+		list( $wills, $back ) = self::person_back( $push );
+		self::assertSame( array( 'post create' => 'trash where unchanged' ), $wills );
+		$deny = static function ( $caps, $cap, $user_id, $args ) use ( $page ) {
+			return 'delete_post' === $cap && isset( $args[0] ) && (int) $args[0] === $page ? array( 'do_not_allow' ) : $caps;
+		};
+		add_filter( 'map_meta_cap', $deny, 10, 4 );
+		try {
+			self::assertTrue( current_user_can( 'manage_options' ) );
+			self::assertFalse( current_user_can( 'delete_post', $page ) );
+			$said = \AB_MCP_Transfer::go_on( $back );
+		} finally {
+			remove_filter( 'map_meta_cap', $deny, 10 );
+		}
+		self::assertIsString( $said, is_wp_error( $said ) ? $said->get_error_message() : '' );
+		wp_cache_flush();
+		self::assertSame( 'publish', get_post_status( $page ), $said );
+		self::assertSame( $was, \AB_MCP_Sync_Post_Writer::current( $page ), 'Unchanged.' );
+		$step = self::back_step( $back, $page );
+		self::assertArrayHasKey( 'rest', $step['result'] );
+		self::assertStringContainsString( 'This account may not delete it (delete_post), so it is not laid into the trash.', $step['result']['message'] );
+		self::assertStringContainsString( 'Ask an account that may delete it to lay it into the trash in wp-admin.', $step['result']['message'] );
+		self::assertArrayNotHasKey( 'backup', $step['result'], 'No backup taken.' );
+		self::assertArrayNotHasKey( 'kept', is_array( $step['parts'] ) ? $step['parts'] : array(), 'No backup noted in the journal of the step.' );
 		self::assertSame( 'residual', AB_MCP_Sync_Pairs::find_staging( \AB_MCP_Sync_Anchor::active()['source_id'], 'post', (string) $b )['state'] ?? null );
 		self::assertSame( 'closed_findings', AB_MCP_Sync_Run::get( $back )['state'] );
 	}

@@ -1951,7 +1951,10 @@ class AB_MCP_Sync_Post_Writer {
 	 * A new post or page of a run into the trash of this site
 	 * (T2-P4; AB_MCP_Sync_Engine::take_out() asks it under the lock of the
 	 * step, the post checked against the target of its step right before,
-	 * by the contract of take_out() there): nothing where a part of it no
+	 * by the contract of take_out() there): nothing where the account of the
+	 * call may not delete it (delete_post, as AB_MCP_Tools_Content::delete_post()
+	 * asks it; wp_trash_post() asks no right; GitHub Codex on free#184, P2),
+	 * nor where a part of it no
 	 * longer reads as its step wrote it (moved(): the canonical hash of the
 	 * engine does not tell the addresses of the two sites apart), nor where
 	 * something hangs on it that its backup does not hold (held(): the
@@ -1975,6 +1978,9 @@ class AB_MCP_Sync_Post_Writer {
 		$now = self::current( $live_id );
 		if ( ! is_array( $now ) || ! in_array( $now['row']['post_type'], self::TYPES, true ) || 'trash' === $now['row']['post_status'] ) {
 			return __( 'It does not read whole as a post or a page outside the trash, so it is not laid into the trash.', 'alphabridge-mcp' );
+		}
+		if ( ! current_user_can( 'delete_post', (int) $live_id ) ) {
+			return __( 'This account may not delete it (delete_post), so it is not laid into the trash. Ask an account that may delete it to lay it into the trash in wp-admin.', 'alphabridge-mcp' );
 		}
 		$held = self::moved( $now, $journal ) ?? self::held( (int) $live_id );
 		if ( null !== $held ) {

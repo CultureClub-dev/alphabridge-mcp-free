@@ -11434,3 +11434,6 @@ msgstr "No se ha podido leer si es una entrada fijada de este sitio (la opción 
 
 msgid "It is a sticky post of this site, which WordPress unsticks when it lays it into the trash and does not stick again when it comes back, so it is not laid into the trash."
 msgstr "Es una entrada fijada de este sitio, que WordPress deja de fijar cuando la pone en la papelera y no vuelve a fijar cuando vuelve, así que no se pone en la papelera."
+
+msgid "This account may not delete it (delete_post), so it is not laid into the trash. Ask an account that may delete it to lay it into the trash in wp-admin."
+msgstr "Esta cuenta no puede eliminarlo (delete_post), así que no se pone en la papelera. Pedir a una cuenta que pueda eliminarlo que lo ponga en la papelera en wp-admin."
