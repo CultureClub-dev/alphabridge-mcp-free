@@ -1004,7 +1004,7 @@ final class SyncPieceEntranceTest extends TestCase {
 		$row = self::piece_of( self::entrance(), (int) $post['n'] );
 		self::assertSame( self::shown( $report_id, (int) $post['n'] ), $row['form'], (string) json_encode( $row ) );
 		self::assertNull( $row['refused'] );
-		self::assertSame( array( array( 'kind' => 'attachment', 'ref' => (string) $b['image'] ) ), $row['with'] );
+		self::assertSame( array( array( 'kind' => 'attachment', 'name' => 'attachment 2026/10/herbst.jpg', 'ref' => (string) $b['image'], 'subtype' => 'attachment' ) ), $row['with'] );
 		self::assertSame( $post['single']['out'], $row['out'] );
 		$plan    = self::as_person( static fn() => AB_MCP_Sync_Push::plan_for_person( array( 'report_id' => $report_id, 'entry' => (int) $post['n'] ) ) );
 		$pieces  = array( (int) $post['n'], (int) $image['n'] );

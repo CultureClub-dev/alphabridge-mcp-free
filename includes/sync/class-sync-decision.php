@@ -921,7 +921,7 @@ final class AB_MCP_Sync_Decision {
 				$j  = $at_staging[ $space ][ $id ] ?? null;
 				$p  = $paired[ $space ][ $id ] ?? null;
 				list( $case, $why )     = self::target( $items, $j, $p, $space, $id );
-				$items[ $i ]['sites'][] = AB_MCP_Sync_Single::site( $ref, $j, $p, $case, $why, null === $j ? null : $items[ $j ]['kind'] );
+				$items[ $i ]['sites'][] = AB_MCP_Sync_Single::site( $ref, $j, $p, $case, $why, null === $j ? null : $items[ $j ]['kind'], null === $j ? null : $items[ $j ]['subtype'] );
 				if ( true === $why ) {
 					continue;
 				}
