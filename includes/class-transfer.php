@@ -1661,16 +1661,18 @@ final class AB_MCP_Transfer {
 	 * and no AI with the same account runs it, on the plan computed again
 	 * and compared with the state of the form (AB_MCP_Sync_Push::
 	 * begin_for_person()), then gone on with as go_on() does, also where the
-	 * plan has its run already (the same form clicked again): another
-	 * request on it answers busy.
+	 * plan has its run already (the same form clicked again, also after its
+	 * steps wrote: begin_for_person() gives that run back without the
+	 * comparison): another request on it answers busy.
 	 *
 	 * @param string $report_id The report the page showed.
 	 * @param int    $entry     The entry of the piece.
 	 * @param string $state     The state of the form the page showed.
 	 * @param bool   $confirmed True only after the nonce of the form was checked.
+	 * @param int    $run_id    Set to the run begun or given back (the page shows its steps); 0 where none.
 	 * @return string|WP_Error
 	 */
-	public static function take_over( $report_id, $entry, $state, $confirmed ) {
+	public static function take_over( $report_id, $entry, $state, $confirmed, &$run_id = 0 ) {
 		self::load();
 		$begun = AB_MCP_Staging_Gate::as_person(
 			static function () use ( $report_id, $entry, $state, $confirmed ) {
@@ -1687,7 +1689,8 @@ final class AB_MCP_Transfer {
 		if ( is_wp_error( $begun ) ) {
 			return $begun;
 		}
-		return self::go_on( (int) $begun['run_id'] );
+		$run_id = (int) $begun['run_id'];
+		return self::go_on( $run_id );
 	}
 
 	/**

@@ -50,6 +50,12 @@
  *   written and wp_staging_status stays as it was; with the file the form
  *   is the state the click takes, its image goes with it and the run
  *   leaves out what the page named.
+ * - T1-8 (closing fix of T1): the click whose run closes with findings in
+ *   its request goes back to the page with that run, and the page shows
+ *   its steps, which the sentence of the outcome points to.
+ * - T1-9 (closing fix of T1): while the run of a piece is open, the page
+ *   offers no form for that piece but names the run and the way on; the
+ *   same form clicked again, after the run wrote, goes on with that run.
  *
  * @package AlphaBridge_MCP
  */
@@ -67,6 +73,7 @@ use AB_MCP_Protected_Store;
 use AB_MCP_Staging_Gate;
 use AB_MCP_Sync_Anchor;
 use AB_MCP_Sync_Canon;
+use AB_MCP_Sync_Engine;
 use AB_MCP_Sync_Import;
 use AB_MCP_Sync_Pairs;
 use AB_MCP_Sync_Proposal;
@@ -1012,5 +1019,100 @@ final class SyncPieceEntranceTest extends TestCase {
 			}
 		}
 		self::assertSame( array_map( static fn( array $o ): array => array( $o['at'], $o['id'], $o['case'] ), $row['out'] ), $left, 'The run leaves out what the page named.' );
+	}
+
+	/* ------------------------------------------------------- T1-8, T1-9 */
+
+	/** The POST of the form of piece $n, as the page sends it with the state $state. */
+	private static function form_of( string $report_id, int $n, string $state ): array {
+		return array(
+			'report_id' => $report_id,
+			'entry'     => (string) $n,
+			'state'     => $state,
+			'_wpnonce'  => wp_create_nonce( 'ab_mcp_transfer_take_' . $report_id . '_' . $n ),
+		);
+	}
+
+	/**
+	 * T1-8. Prüft: the click on the piece of T2-1 through its handler, the
+	 * sample of the check showing an old page from a cache, closes the run
+	 * of the person with findings in the one request, and its sentence says
+	 * its steps below say what was done; the address the handler goes back
+	 * to names that run, and the page loaded from it shows its steps.
+	 * Sonst: the sentence points to steps the page does not show.
+	 */
+	public function testAClickWhoseRunClosesWithFindingsGoesBackToThePageWithItsSteps(): void {
+		self::pair();
+		self::paired( self::staged() );
+		self::herbstfest();
+		$made      = self::fetched( array( 'post:herbstfest', 'attachment:2026/10/herbst.jpg' ) );
+		$report_id = (string) $made['report']['report_id'];
+		AB_MCP_Sync_Engine::$probe = static fn( string $url ): array => array( 'status' => 200, 'body' => '<title>An old page from a cache</title>' );
+		$took = self::took( self::form_of( $report_id, $made['n'], self::shown( $report_id, $made['n'] ) ) );
+		self::assertSame( 'redirect', $took[0], $took[1] );
+		$run    = self::last_run();
+		$run_id = (int) $run['run_id'];
+		$kept   = get_transient( AB_MCP_Transfer::OUTCOME . get_current_user_id() );
+		self::assertSame( 'closed_findings', $run['state'], (string) ( $kept['text'] ?? '' ) );
+		self::assertStringStartsWith( sprintf( 'The takeover (run %d) is closed (closed_findings): what its steps wrote stays as written. Its steps below say what was done and why.', $run_id ), (string) $kept['text'] );
+		parse_str( (string) wp_parse_url( $took[1], PHP_URL_QUERY ), $query );
+		self::assertSame( (string) $run_id, $query['run'] ?? null, 'The address names the run: ' . $took[1] );
+		$view = AB_MCP_Transfer::view( array( 'run' => (int) $query['run'] ) );
+		self::assertSame( $run_id, (int) ( $view['run']['run']['run_id'] ?? 0 ) );
+		self::assertStringContainsString( sprintf( 'Run %d (closed with findings): its steps', $run_id ), AB_MCP_Transfer_View::html( $view ) );
+	}
+
+	/**
+	 * T1-9. Prüft: while the run of the piece of T2-1 is open (the click
+	 * with a time of the request that carries one call, T1-4), the page
+	 * offers no form for that piece: it names the run with the sentence of
+	 * a plan whose run exists, its steps done and the way «Go on with the
+	 * takeover», after the check and after its first write step alike; the
+	 * same form clicked again from the page loaded before, once that step
+	 * wrote, goes on with that run to its end and begins none.
+	 * Sonst: the page offers the form of a piece whose run is open, and its
+	 * click is refused for a pair here or a change since the page was
+	 * loaded, not for the open run.
+	 */
+	public function testWhileItsRunIsOpenThePageNamesTheRunAndTheSameFormGoesOnWithIt(): void {
+		self::pair();
+		self::paired( self::staged() );
+		$b         = self::herbstfest();
+		$made      = self::fetched( array( 'post:herbstfest', 'attachment:2026/10/herbst.jpg' ) );
+		$report_id = (string) $made['report']['report_id'];
+		$n         = $made['n'];
+		$state     = self::shown( $report_id, $n );
+		AB_MCP_Sync_Resources::$time = static fn(): array => array( 'before' => 40, 'after' => 40 );
+		$said = AB_MCP_Transfer::take_over( $report_id, $n, $state, true );
+		self::assertIsString( $said, is_wp_error( $said ) ? $said->get_error_message() : '' );
+		$run = AB_MCP_Sync_Run::open_run();
+		self::assertIsArray( $run, $said );
+		$run_id = (int) $run['run_id'];
+		$steps  = count( self::step_states( $run_id ) );
+		$named  = static function ( int $done ) use ( $n, $run_id, $steps ): void {
+			$piece = self::piece_of( self::entrance(), $n );
+			self::assertNull( $piece['form'], 'No form while its run is open: ' . json_encode( $piece ) );
+			self::assertSame( 'ab_mcp_sync_run_open', $piece['refused']['code'] ?? null, (string) json_encode( $piece ) );
+			self::assertSame( 'This plan has its run already (the same report, selection, account and connection). ' . sprintf( 'The takeover (run %1$d) goes on: %2$d of %3$d steps are done. Go on with it in the list of the runs («Go on with the takeover»).', $run_id, $done, $steps ), $piece['refused']['text'] );
+		};
+		$named( 1 );
+
+		// Its first write step: the image, made here with its pair.
+		$said = AB_MCP_Transfer::go_on( $run_id );
+		self::assertIsString( $said, is_wp_error( $said ) ? $said->get_error_message() : '' );
+		self::assertSame( 'done', self::step_states( $run_id )[2] ?? null, $said );
+		$source = (string) AB_MCP_Sync_Anchor::active()['source_id'];
+		self::assertIsArray( AB_MCP_Sync_Pairs::find_staging( $source, 'attachment', (string) $b['image'] ), 'The step wrote: the image has its pair here.' );
+		$named( 2 );
+
+		// The same form clicked again, from the page loaded before.
+		AB_MCP_Sync_Resources::$time = null;
+		$took = self::took( self::form_of( $report_id, $n, $state ) );
+		self::assertSame( 'redirect', $took[0], $took[1] );
+		$kept = get_transient( AB_MCP_Transfer::OUTCOME . get_current_user_id() );
+		self::assertTrue( $kept['ok'], (string) $kept['text'] );
+		self::assertStringStartsWith( sprintf( 'The takeover (run %d) is done', $run_id ), $kept['text'] );
+		self::assertSame( array( 1, 'closed_done' ), array( self::runs(), AB_MCP_Sync_Run::get( $run_id )['state'] ), 'No run begun beside it.' );
+		self::assertIsObject( get_page_by_path( 'herbstfest', OBJECT, 'post' ) );
 	}
 }

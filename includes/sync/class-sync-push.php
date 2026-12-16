@@ -2079,12 +2079,36 @@ final class AB_MCP_Sync_Push {
 	 * form the page shows (form_state(), in form). Only with the switch of
 	 * the person open (AB_MCP_Staging_Gate::as_person()): the same account
 	 * without it, over the tool or the WordPress adapter, plans nothing
-	 * here.
+	 * here. A plan whose run is open already (plan(), existing_run) has no
+	 * form: the page names that run and the way on (has_its_run()).
 	 *
 	 * @param array $a report_id; entry, the number of the piece.
 	 * @return array|WP_Error As plan() returns it, with form.
 	 */
 	public static function plan_for_person( array $a ) {
+		$plan = self::person_plan( $a );
+		if ( is_wp_error( $plan ) ) {
+			return $plan;
+		}
+		if ( isset( $plan['existing_run'] ) ) {
+			return self::has_its_run( (int) $plan['existing_run'] );
+		}
+		$form = self::form_state( $plan, isset( $a['entry'] ) && is_numeric( $a['entry'] ) ? (int) $a['entry'] : 0 );
+		if ( is_wp_error( $form ) ) {
+			return $form;
+		}
+		$plan['form'] = $form;
+		return $plan;
+	}
+
+	/**
+	 * The plan of one piece of the person, without the state of its form
+	 * (plan_for_person(), begin_for_person()).
+	 *
+	 * @param array $a report_id; entry, the number of the piece.
+	 * @return array|WP_Error As plan() returns it.
+	 */
+	private static function person_plan( array $a ) {
 		if ( 'person' !== AB_MCP_Staging_Gate::connection()['kind'] ) {
 			return self::person_only();
 		}
@@ -2123,22 +2147,47 @@ final class AB_MCP_Sync_Push {
 			// a plugin or theme as the piece).
 			return new WP_Error( 'ab_mcp_sync_push_nothing', __( 'Nothing of the selection is written in this version: no entry a takeover writes was chosen. Choose entries the report marks take_over or create of a kind this site writes; the preview names every other entry as locked, with its reason.', 'alphabridge-mcp' ) );
 		}
-		$form = self::form_state( $plan, $n );
-		if ( is_wp_error( $form ) ) {
-			return $form;
-		}
-		$plan['form'] = $form;
 		return $plan;
+	}
+
+	/**
+	 * Why the page shows no form for a piece whose plan has its run open
+	 * already (the run of the person, plan(): the same report, selection,
+	 * account and connection): that run, its steps done, and the way on
+	 * («Go on with the takeover» in the list of the runs), in the words the
+	 * tool and the page give for it.
+	 *
+	 * @param int $run_id The run of the plan.
+	 * @return WP_Error
+	 */
+	private static function has_its_run( $run_id ) {
+		$steps = AB_MCP_Sync_Run::steps( (int) $run_id );
+		$steps = is_array( $steps ) ? $steps : array();
+		$done  = count( array_filter( $steps, static fn( $step ) => 'done' === $step['state'] ) );
+		$said  = __( 'This plan has its run already (the same report, selection, account and connection).', 'alphabridge-mcp' ) . ' '
+			/* translators: 1: run number, 2: steps done, 3: steps of the run. */
+			. sprintf( __( 'The takeover (run %1$d) goes on: %2$d of %3$d steps are done. Go on with it in the list of the runs («Go on with the takeover»).', 'alphabridge-mcp' ), (int) $run_id, $done, count( $steps ) );
+		return new WP_Error(
+			'ab_mcp_sync_run_open',
+			$said,
+			array(
+				'run_id' => (int) $run_id,
+				'state'  => 'open',
+			)
+		);
 	}
 
 	/**
 	 * Begin the run of one piece a person confirmed on the page «Staging»:
 	 * only for a request whose nonce was checked there (true, nothing else)
 	 * and with the switch of the person open; the plan computed again
-	 * (plan_for_person()) and compared with the state of the form the page
-	 * showed, else nothing begins; then begin(), the same as the tool's.
-	 * The run belongs to the person (their account, the connection person),
-	 * and at most one run is open on the site (plan(), another_open()).
+	 * (person_plan()) and compared with the state of the form the page
+	 * showed (form_state()), else nothing begins; then begin(), the same as
+	 * the tool's. A plan whose run is open already (the same form clicked
+	 * again, also after the run wrote) goes to begin() without the
+	 * comparison, which gives that run back. The run belongs to the person
+	 * (their account, the connection person), and at most one run is open
+	 * on the site (plan(), another_open()).
 	 *
 	 * @param array  $a         report_id, entry.
 	 * @param string $state     The state of the form the page showed.
@@ -2149,15 +2198,22 @@ final class AB_MCP_Sync_Push {
 		if ( true !== $confirmed ) {
 			return self::person_only();
 		}
-		$plan = self::plan_for_person( $a );
+		$plan = self::person_plan( $a );
 		if ( is_wp_error( $plan ) ) {
 			return $plan;
 		}
-		if ( ! is_string( $state ) || ! hash_equals( (string) $plan['form'], $state ) ) {
-			/* translators: %d: entry number of the report. */
-			return new WP_Error( 'ab_mcp_sync_push_shown', sprintf( __( 'The takeover of entry %d does not begin: the report, the entry or an object of this site changed since the page was loaded, so what it showed is not the plan as it is now. Nothing was written. Load the page AlphaBridge → Staging again and look at the entry once more.', 'alphabridge-mcp' ), isset( $a['entry'] ) && is_numeric( $a['entry'] ) ? (int) $a['entry'] : 0 ) );
+		if ( isset( $plan['existing_run'] ) ) {
+			return self::begin( $plan );
 		}
-		unset( $plan['form'] );
+		$n    = isset( $a['entry'] ) && is_numeric( $a['entry'] ) ? (int) $a['entry'] : 0;
+		$form = self::form_state( $plan, $n );
+		if ( is_wp_error( $form ) ) {
+			return $form;
+		}
+		if ( ! is_string( $state ) || ! hash_equals( $form, $state ) ) {
+			/* translators: %d: entry number of the report. */
+			return new WP_Error( 'ab_mcp_sync_push_shown', sprintf( __( 'The takeover of entry %d does not begin: the report, the entry or an object of this site changed since the page was loaded, so what it showed is not the plan as it is now. Nothing was written. Load the page AlphaBridge → Staging again and look at the entry once more.', 'alphabridge-mcp' ), $n ) );
+		}
 		return self::begin( $plan );
 	}
 
