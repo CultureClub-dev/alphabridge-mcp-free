@@ -11468,3 +11468,19 @@ msgstr "%1$s %2$d du site de staging à %3$s (cas %4$s), ce site y garde %5$s"
 #, php-format
 msgid "Left out, as the page showed: %s. It stays out until a piece of its own takes it over; its pair and the next report name it."
 msgstr "Laissé de côté, comme la page le montrait : %s. Cela reste de côté jusqu’à ce qu’une pièce à part le reprenne ; sa paire et le prochain rapport le nomment."
+
+#, php-format
+msgid "The takeover of entry %1$d does not begin: the %2$s %3$d of the staging site (%4$s), which the report keeps apart from the piece, is written by this site since the report and would now go with it. Nothing was written. Make a new report (wp_site_diff), which names what goes with the piece now, and look at the entry once more."
+msgstr "La reprise de l’entrée %1$d ne commence pas : l’objet %2$s %3$d du site de staging (%4$s), que le rapport tient à l’écart de la pièce, est écrit par ce site depuis le rapport et partirait maintenant avec elle. Rien n’a été écrit. Faites un nouveau rapport (wp_site_diff), qui nomme ce qui part maintenant avec la pièce, et examinez l’entrée une nouvelle fois."
+
+#, php-format
+msgid "The takeover of entry %1$d does not begin: one click takes over a post, a page or an image as a piece of its own, and this entry is of the kind %2$s. Nothing was written. Take it over with the post or page it goes with, or in a run of the AI (wp_site_push)."
+msgstr "La reprise de l’entrée %1$d ne commence pas : un clic reprend un article, une page ou une image comme pièce à part, et cette entrée est du type %2$s. Rien n’a été écrit. Reprenez-la avec l’article ou la page avec lequel elle part, ou dans une exécution de l’IA (wp_site_push)."
+
+#, php-format
+msgid "Taken over with it, new on this site: %s."
+msgstr "Repris avec la pièce, nouveau sur ce site : %s."
+
+#, php-format
+msgid "Made on this site with the piece before the run closed: %s; they stay there with their pairs. Make a new report (wp_site_diff) and take the piece over again."
+msgstr "Créé sur ce site avec la pièce avant la clôture de l’exécution : %s ; cela y reste avec ses paires. Faites un nouveau rapport (wp_site_diff) et reprenez la pièce une nouvelle fois."

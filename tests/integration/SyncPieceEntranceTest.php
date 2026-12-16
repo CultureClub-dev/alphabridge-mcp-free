@@ -623,7 +623,7 @@ final class SyncPieceEntranceTest extends TestCase {
 		$run_id = (int) $run['run_id'];
 		self::assertSame( array( 'push', 'closed_done' ), array( $run['type'], $run['state'] ), $said );
 		self::assertSame( self::as_person( static fn() => AB_MCP_Sync_Run::connection() ), $run['connection'], 'The run of the person.' );
-		self::assertSame( sprintf( 'The takeover (run %d) is done: the piece is on this site.', $run_id ), $said, 'Nothing left out.' );
+		self::assertSame( sprintf( 'The takeover (run %d) is done: the piece is on this site. Taken over with it, new on this site: attachment 2026/10/kontakt.jpg.', $run_id ), $said, 'Nothing left out; the image named.' );
 		clean_post_cache( $here );
 		self::assertStringContainsString( 'Zwei', get_post( $here )->post_content );
 		self::assertSame( (string) self::attachment_a( '2026/10/kontakt.jpg' ), (string) get_post_meta( $here, '_thumbnail_id', true ) );
@@ -1074,6 +1074,9 @@ final class SyncPieceEntranceTest extends TestCase {
 		$kept   = get_transient( AB_MCP_Transfer::OUTCOME . get_current_user_id() );
 		self::assertSame( 'closed_findings', $run['state'], (string) ( $kept['text'] ?? '' ) );
 		self::assertStringStartsWith( sprintf( 'The takeover (run %d) is closed (closed_findings): what its steps wrote stays as written. Its steps below say what was done and why.', $run_id ), (string) $kept['text'] );
+		// The image went with it before the run closed: named, with the way.
+		self::attachment_a( '2026/10/herbst.jpg' );
+		self::assertStringContainsString( ' Made on this site with the piece before the run closed: attachment 2026/10/herbst.jpg; they stay there with their pairs. Make a new report (wp_site_diff) and take the piece over again.', (string) $kept['text'] );
 		parse_str( (string) wp_parse_url( $took[1], PHP_URL_QUERY ), $query );
 		self::assertSame( (string) $run_id, $query['run'] ?? null, 'The address names the run: ' . $took[1] );
 		$view = AB_MCP_Transfer::view( array( 'run' => (int) $query['run'] ) );

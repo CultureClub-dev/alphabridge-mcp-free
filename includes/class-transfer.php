@@ -1858,7 +1858,9 @@ final class AB_MCP_Transfer {
 			: sprintf( __( 'The takeover (run %1$d) is closed (%2$s): what its steps wrote stays as written. Its steps below say what was done and why.', 'alphabridge-mcp' ), $id, (string) $run['state'] );
 		$left  = array();
 		$steps = AB_MCP_Sync_Run::steps( $id );
-		foreach ( is_array( $steps ) ? $steps : array() as $step ) {
+		$steps = is_array( $steps ) ? $steps : array();
+		$said .= self::went_with( $run, $steps );
+		foreach ( $steps as $step ) {
 			$outs = 'write' === $step['op'] && is_array( $step['result'] ) && is_array( $step['result']['left_out'] ?? null ) ? $step['result']['left_out'] : array();
 			foreach ( $outs as $out ) {
 				$kept   = array_map( 'intval', (array) ( $out['kept'] ?? array() ) );
@@ -1878,6 +1880,73 @@ final class AB_MCP_Transfer {
 		}
 		/* translators: %s: what the steps left out, separated by semicolons. */
 		return $said . ' ' . sprintf( __( 'Left out, as the page showed: %s. It stays out until a piece of its own takes it over; its pair and the next report name it.', 'alphabridge-mcp' ), implode( '; ', $left ) );
+	}
+
+	/**
+	 * What a closed takeover of one piece made new on this site besides the
+	 * piece (what went with it: each step write done that created its
+	 * object, of another entry than the piece), by name, in the order of the
+	 * steps; '' where none.
+	 *
+	 * @param array   $run   The run as closed.
+	 * @param array[] $steps Its steps (AB_MCP_Sync_Run::steps()).
+	 * @return string
+	 */
+	private static function went_with( array $run, array $steps ) {
+		$objects = array();
+		foreach ( (array) ( $run['plan']['objects'] ?? array() ) as $object ) {
+			if ( is_array( $object ) && isset( $object['seq'] ) ) {
+				$objects[ (int) $object['seq'] ] = $object;
+			}
+		}
+		$piece = (int) ( $run['plan']['selection']['single_item'] ?? 0 );
+		$names = array();
+		foreach ( $steps as $step ) {
+			$object = $objects[ (int) ( $step['seq'] ?? 0 ) ] ?? null;
+			if ( null === $object || 'write' !== ( $step['op'] ?? null ) || 'done' !== ( $step['state'] ?? null ) || true !== ( is_array( $step['result'] ?? null ) ? ( $step['result']['created'] ?? null ) : null ) || $piece === (int) ( $object['n'] ?? 0 ) ) {
+				continue;
+			}
+			$type     = '' !== (string) ( $object['subtype'] ?? '' ) ? (string) $object['subtype'] : (string) $object['kind'];
+			$identity = is_array( $step['parts'] ?? null ) && is_array( $step['parts']['object']['identity'] ?? null ) ? $step['parts']['object']['identity'] : array();
+			$identity = array() !== $identity ? $identity : self::identity_here( (string) $object['kind'], (int) ( $step['result']['live_ref'] ?? 0 ) );
+			$name     = AB_MCP_Sync_Single::label( $type, $identity );
+			$names[]  = null !== $name ? $name : (string) $object['kind'] . ' ' . (string) $object['staging_ref'];
+		}
+		if ( array() === $names ) {
+			return '';
+		}
+		return ' ' . ( 'closed_done' === $run['state']
+			/* translators: %s: the objects made new on this site with the piece, by name (attachment 2026/10/bild.jpg, category news), separated by commas. */
+			? sprintf( __( 'Taken over with it, new on this site: %s.', 'alphabridge-mcp' ), implode( ', ', $names ) )
+			/* translators: %s: the objects made on this site with the piece, by name (attachment 2026/10/bild.jpg, category news), separated by commas. */
+			: sprintf( __( 'Made on this site with the piece before the run closed: %s; they stay there with their pairs. Make a new report (wp_site_diff) and take the piece over again.', 'alphabridge-mcp' ), implode( ', ', $names ) ) );
+	}
+
+	/**
+	 * The name of an object a step created here, as the report names its
+	 * object (the file of an image, the slug of a term, the name of a post),
+	 * read from this site: the journal of a step create keeps no identity.
+	 *
+	 * @param string $kind Its kind.
+	 * @param int    $id   Its number here.
+	 * @return array
+	 */
+	private static function identity_here( $kind, $id ) {
+		if ( $id < 1 ) {
+			return array();
+		}
+		if ( 'attachment' === $kind ) {
+			return array( 'file' => (string) get_post_meta( $id, '_wp_attached_file', true ) );
+		}
+		if ( 'post' === $kind ) {
+			$post = get_post( $id );
+			return $post instanceof WP_Post ? array( 'post_name' => (string) $post->post_name ) : array();
+		}
+		if ( 'term' === $kind ) {
+			$term = get_term( $id );
+			return $term instanceof WP_Term ? array( 'slug' => (string) $term->slug ) : array();
+		}
+		return array();
 	}
 
 	/**

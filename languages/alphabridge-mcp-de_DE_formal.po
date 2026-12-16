@@ -11468,3 +11468,19 @@ msgstr "%1$s %2$d der Staging-Website bei %3$s (Fall %4$s), diese Website behäl
 #, php-format
 msgid "Left out, as the page showed: %s. It stays out until a piece of its own takes it over; its pair and the next report name it."
 msgstr "Ausgelassen, wie die Seite es zeigte: %s. Es bleibt draußen, bis ein eigenes Stück es übernimmt; sein Paar und der nächste Bericht nennen es."
+
+#, php-format
+msgid "The takeover of entry %1$d does not begin: the %2$s %3$d of the staging site (%4$s), which the report keeps apart from the piece, is written by this site since the report and would now go with it. Nothing was written. Make a new report (wp_site_diff), which names what goes with the piece now, and look at the entry once more."
+msgstr "Die Übernahme von Eintrag %1$d beginnt nicht: Das Objekt %2$s %3$d der Staging-Website (%4$s), das der Bericht vom Stück getrennt hält, schreibt diese Website seit dem Bericht, und es ginge jetzt mit. Nichts wurde geschrieben. Einen neuen Bericht erstellen (wp_site_diff), der nennt, was jetzt mit dem Stück geht, und den Eintrag noch einmal ansehen."
+
+#, php-format
+msgid "The takeover of entry %1$d does not begin: one click takes over a post, a page or an image as a piece of its own, and this entry is of the kind %2$s. Nothing was written. Take it over with the post or page it goes with, or in a run of the AI (wp_site_push)."
+msgstr "Die Übernahme von Eintrag %1$d beginnt nicht: Ein Klick übernimmt einen Beitrag, eine Seite oder ein Bild als eigenes Stück, und dieser Eintrag ist von der Art %2$s. Nichts wurde geschrieben. Ihn mit dem Beitrag oder der Seite übernehmen, mit dem er geht, oder in einem Lauf der KI (wp_site_push)."
+
+#, php-format
+msgid "Taken over with it, new on this site: %s."
+msgstr "Mit ihm übernommen, neu auf dieser Website: %s."
+
+#, php-format
+msgid "Made on this site with the piece before the run closed: %s; they stay there with their pairs. Make a new report (wp_site_diff) and take the piece over again."
+msgstr "Mit dem Stück auf dieser Website angelegt, bevor der Lauf schloss: %s; sie bleiben dort mit ihren Paaren. Einen neuen Bericht erstellen (wp_site_diff) und das Stück erneut übernehmen."

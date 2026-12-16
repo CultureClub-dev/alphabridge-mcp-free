@@ -11468,3 +11468,19 @@ msgstr "%1$s %2$d do site de staging em %3$s (caso %4$s), este site mantém aí 
 #, php-format
 msgid "Left out, as the page showed: %s. It stays out until a piece of its own takes it over; its pair and the next report name it."
 msgstr "Deixado de fora, como a página mostrava: %s. Fica de fora até que uma peça própria o assuma; o seu par e o próximo relatório nomeiam-no."
+
+#, php-format
+msgid "The takeover of entry %1$d does not begin: the %2$s %3$d of the staging site (%4$s), which the report keeps apart from the piece, is written by this site since the report and would now go with it. Nothing was written. Make a new report (wp_site_diff), which names what goes with the piece now, and look at the entry once more."
+msgstr "A assunção da entrada %1$d não começa: o objeto %2$s %3$d do site de staging (%4$s), que o relatório mantém à parte da peça, é escrito por este site desde o relatório e agora iria com ela. Nada foi escrito. Faça um novo relatório (wp_site_diff), que nomeia o que agora vai com a peça, e veja a entrada mais uma vez."
+
+#, php-format
+msgid "The takeover of entry %1$d does not begin: one click takes over a post, a page or an image as a piece of its own, and this entry is of the kind %2$s. Nothing was written. Take it over with the post or page it goes with, or in a run of the AI (wp_site_push)."
+msgstr "A assunção da entrada %1$d não começa: um clique assume um artigo, uma página ou uma imagem como peça própria, e esta entrada é do tipo %2$s. Nada foi escrito. Assuma-a com o artigo ou a página com que vai, ou numa execução da IA (wp_site_push)."
+
+#, php-format
+msgid "Taken over with it, new on this site: %s."
+msgstr "Assumido com a peça, novo neste site: %s."
+
+#, php-format
+msgid "Made on this site with the piece before the run closed: %s; they stay there with their pairs. Make a new report (wp_site_diff) and take the piece over again."
+msgstr "Criado neste site com a peça antes do fecho da execução: %s; fica lá com os seus pares. Faça um novo relatório (wp_site_diff) e assuma a peça de novo."
