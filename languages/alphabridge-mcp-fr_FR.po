@@ -11741,3 +11741,96 @@ msgstr "50 suivants"
 
 msgid "Take over the pages above first; fetching the state again then brings the next ones."
 msgstr "Reprenez d’abord les pages ci-dessus ; une nouvelle récupération de l’état apporte ensuite les suivantes."
+
+#, php-format
+msgid "%1$s %2$s taken over."
+msgstr "Reprise faite : %1$s %2$s."
+
+#, php-format
+msgid "%1$s %2$s: the takeover goes on. Use Go on with the takeover in its row below."
+msgstr "%1$s %2$s : la reprise continue. Utilisez Poursuivre la reprise dans sa ligne ci-dessous."
+
+#, php-format
+msgid "%1$s %2$s: the takeover stopped before its end. Its row below says what stays and the way on."
+msgstr "%1$s %2$s : la reprise s’est arrêtée avant la fin. Sa ligne ci-dessous dit ce qui reste et comment continuer."
+
+#, php-format
+msgid "%d page, post or image is new or changed only on the live site; it stays as it is."
+msgid_plural "%d pages, posts and images are new or changed only on the live site; they stay as they are."
+msgstr[0] "%d page, article ou image est nouveau ou modifié seulement sur le site de production ; il reste tel quel."
+msgstr[1] "%d pages, articles et images sont nouveaux ou modifiés seulement sur le site de production ; ils restent tels quels."
+
+#, php-format
+msgid "%d page, post or image is the same on both sites."
+msgid_plural "%d pages, posts and images are the same on both sites."
+msgstr[0] "%d page, article ou image est identique sur les deux sites."
+msgstr[1] "%d pages, articles et images sont identiques sur les deux sites."
+
+msgid "Changed on both sites: your AI assistant can decide which version counts. Then use Fetch the state from staging above."
+msgstr "Modifié sur les deux sites : votre assistant IA peut décider quelle version compte. Utilisez ensuite Récupérer l’état depuis le staging ci-dessus."
+
+msgid "New on both sites with other contents: your AI assistant can pair it. Then use Fetch the state from staging above."
+msgstr "Nouveau sur les deux sites, avec un autre contenu : votre assistant IA peut l’apparier. Utilisez ensuite Récupérer l’état depuis le staging ci-dessus."
+
+msgid "New on both sites, perhaps the same: your AI assistant can pair it. Then use Fetch the state from staging above."
+msgstr "Nouveau sur les deux sites, peut-être le même : votre assistant IA peut l’apparier. Utilisez ensuite Récupérer l’état depuis le staging ci-dessus."
+
+#, php-format
+msgid "New on the live site with it: %s."
+msgstr "Avec cela, nouveau sur le site de production : %s."
+
+msgid "Nothing above can be taken over yet, so fetching again brings no next ones: first use the way in each row above."
+msgstr "Rien ci-dessus ne peut encore être repris, donc une nouvelle récupération n’apporte pas les suivantes : utilisez d’abord le chemin de chaque ligne ci-dessus."
+
+#, php-format
+msgid "On both sites: %d page, post or image needs a decision first"
+msgid_plural "On both sites: %d pages, posts and images need a decision first"
+msgstr[0] "Sur les deux sites : %d page, article ou image demande d’abord une décision"
+msgstr[1] "Sur les deux sites : %d pages, articles et images demandent d’abord une décision"
+
+#, php-format
+msgid "Partly taken back: %1$s as before; %2$s stays as taken over."
+msgstr "Annulé en partie : %1$s comme avant ; %2$s reste tel que repris."
+
+msgid "See it on the live site"
+msgstr "Le voir sur le site de production"
+
+#, php-format
+msgid "Stays on the live site as a rest: %s. Remove it in wp-admin where it should not stay."
+msgstr "Reste comme résidu sur le site de production : %s. Supprimez-le dans wp-admin là où il ne doit pas rester."
+
+msgid "Taken back."
+msgstr "Annulé."
+
+#, php-format
+msgid "Taken over with %s."
+msgstr "Repris avec %s."
+
+msgid "Taken over."
+msgstr "Repris."
+
+#, php-format
+msgid "The first %d are shown; your AI assistant can name the others."
+msgstr "Les %d premiers sont affichés ; votre assistant IA peut nommer les autres."
+
+msgid "The steps of this takeover"
+msgstr "Les étapes de cette reprise"
+
+msgid "This page was taken over before, but its result cannot be read now. Check the list of the runs below."
+msgstr "Cette page a déjà été reprise, mais son résultat ne peut pas être lu maintenant. Vérifiez la liste des exécutions ci-dessous."
+
+#, php-format
+msgid "This takeover stopped before its end. What it wrote stays on the live site: %s."
+msgstr "Cette reprise s’est arrêtée avant la fin. Ce qu’elle a écrit reste sur le site de production : %s."
+
+msgid "This takeover stopped before its end; it wrote nothing on the live site."
+msgstr "Cette reprise s’est arrêtée avant la fin ; elle n’a rien écrit sur le site de production."
+
+msgid "Use Fetch the state from staging above to take it over again."
+msgstr "Utilisez Récupérer l’état depuis le staging ci-dessus pour le reprendre à nouveau."
+
+msgid "Way back"
+msgstr "Retour en arrière"
+
+msgid "the page it belongs to"
+msgstr "la page à laquelle il appartient"

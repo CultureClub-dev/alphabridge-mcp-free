@@ -11741,3 +11741,96 @@ msgstr "Nächste 50"
 
 msgid "Take over the pages above first; fetching the state again then brings the next ones."
 msgstr "Zuerst die Seiten oben übernehmen; erneutes Abholen des Stands bringt dann die nächsten."
+
+#, php-format
+msgid "%1$s %2$s taken over."
+msgstr "%1$s %2$s übernommen."
+
+#, php-format
+msgid "%1$s %2$s: the takeover goes on. Use Go on with the takeover in its row below."
+msgstr "%1$s %2$s: Die Übernahme läuft weiter. In ihrer Zeile unten Übernahme fortsetzen klicken."
+
+#, php-format
+msgid "%1$s %2$s: the takeover stopped before its end. Its row below says what stays and the way on."
+msgstr "%1$s %2$s: Die Übernahme hat vor dem Ende angehalten. Die Zeile unten sagt, was bleibt und wie es weitergeht."
+
+#, php-format
+msgid "%d page, post or image is new or changed only on the live site; it stays as it is."
+msgid_plural "%d pages, posts and images are new or changed only on the live site; they stay as they are."
+msgstr[0] "%d Seite, Beitrag oder Bild ist nur auf der Live-Website neu oder geändert; es bleibt, wie es ist."
+msgstr[1] "%d Seiten, Beiträge und Bilder sind nur auf der Live-Website neu oder geändert; sie bleiben, wie sie sind."
+
+#, php-format
+msgid "%d page, post or image is the same on both sites."
+msgid_plural "%d pages, posts and images are the same on both sites."
+msgstr[0] "%d Seite, Beitrag oder Bild ist auf beiden Websites gleich."
+msgstr[1] "%d Seiten, Beiträge und Bilder sind auf beiden Websites gleich."
+
+msgid "Changed on both sites: your AI assistant can decide which version counts. Then use Fetch the state from staging above."
+msgstr "Auf beiden Websites geändert: Der KI-Assistent kann entscheiden, welche Fassung gilt. Danach oben Stand von Staging holen klicken."
+
+msgid "New on both sites with other contents: your AI assistant can pair it. Then use Fetch the state from staging above."
+msgstr "Auf beiden Websites neu, mit anderem Inhalt: Der KI-Assistent kann es zu einem Paar verbinden. Danach oben Stand von Staging holen klicken."
+
+msgid "New on both sites, perhaps the same: your AI assistant can pair it. Then use Fetch the state from staging above."
+msgstr "Auf beiden Websites neu, vielleicht dasselbe: Der KI-Assistent kann es zu einem Paar verbinden. Danach oben Stand von Staging holen klicken."
+
+#, php-format
+msgid "New on the live site with it: %s."
+msgstr "Damit neu auf der Live-Website: %s."
+
+msgid "Nothing above can be taken over yet, so fetching again brings no next ones: first use the way in each row above."
+msgstr "Oben lässt sich noch nichts übernehmen, darum bringt erneutes Abholen keine nächsten: zuerst den Weg in jeder Zeile oben gehen."
+
+#, php-format
+msgid "On both sites: %d page, post or image needs a decision first"
+msgid_plural "On both sites: %d pages, posts and images need a decision first"
+msgstr[0] "Auf beiden Websites: %d Seite, Beitrag oder Bild braucht zuerst eine Entscheidung"
+msgstr[1] "Auf beiden Websites: %d Seiten, Beiträge und Bilder brauchen zuerst eine Entscheidung"
+
+#, php-format
+msgid "Partly taken back: %1$s as before; %2$s stays as taken over."
+msgstr "Teilweise zurückgenommen: %1$s wie zuvor; %2$s bleibt wie übernommen."
+
+msgid "See it on the live site"
+msgstr "Auf der Live-Website ansehen"
+
+#, php-format
+msgid "Stays on the live site as a rest: %s. Remove it in wp-admin where it should not stay."
+msgstr "Bleibt als Rest auf der Live-Website: %s. In wp-admin entfernen, wo es nicht bleiben soll."
+
+msgid "Taken back."
+msgstr "Zurückgenommen."
+
+#, php-format
+msgid "Taken over with %s."
+msgstr "Mit %s übernommen."
+
+msgid "Taken over."
+msgstr "Übernommen."
+
+#, php-format
+msgid "The first %d are shown; your AI assistant can name the others."
+msgstr "Die ersten %d sind gezeigt; der KI-Assistent kann die übrigen nennen."
+
+msgid "The steps of this takeover"
+msgstr "Die Schritte dieser Übernahme"
+
+msgid "This page was taken over before, but its result cannot be read now. Check the list of the runs below."
+msgstr "Diese Seite wurde schon übernommen, aber ihr Ergebnis lässt sich gerade nicht lesen. Die Liste der Läufe unten prüfen."
+
+#, php-format
+msgid "This takeover stopped before its end. What it wrote stays on the live site: %s."
+msgstr "Diese Übernahme hat vor dem Ende angehalten. Was sie geschrieben hat, bleibt auf der Live-Website: %s."
+
+msgid "This takeover stopped before its end; it wrote nothing on the live site."
+msgstr "Diese Übernahme hat vor dem Ende angehalten; sie hat nichts auf die Live-Website geschrieben."
+
+msgid "Use Fetch the state from staging above to take it over again."
+msgstr "Um es erneut zu übernehmen, oben Stand von Staging holen klicken."
+
+msgid "Way back"
+msgstr "Rückweg"
+
+msgid "the page it belongs to"
+msgstr "die Seite, zu der es gehört"

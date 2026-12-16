@@ -11,6 +11,9 @@
  *   to report and entry), a locked one its reason and the way, no form.
  * - B-8: a featured image whose file did not come along is not «with» the
  *   piece (the plan writes it not): the row names it as not come along.
+ * - B-3: the result read from the run and its steps names what came along
+ *   and what stays, by name; closed otherwise, what stays written and the
+ *   way.
  *
  * On two WordPress sites with the click: tests/integration/SyncPickupContentsTest.php (B-2).
  *
@@ -247,6 +250,21 @@ final class StagingPieceRowsTest extends TestCase {
 		self::assertMatchesRegularExpression( self::WAY, $row, 'And the way.' );
 		self::assertDoesNotMatchRegularExpression( self::NOT_FOR_A_PERSON, $row );
 		self::assertStringContainsString( 'State of the staging site from', self::text( $html ) );
+
+		// After the clone (x): the same as a number, a conflict in a block of its own with the way, no form.
+		$both = array(
+			'same'  => 312,
+			'live'  => 2,
+			'count' => 1,
+			'rows'  => array( array( 'n' => 11, 'kind' => 'post', 'subtype' => 'page', 'identity' => array( 'post_name' => 'contact' ), 'why' => 'choose' ) ),
+		);
+		$html = AB_MCP_Transfer_View::html( self::view( self::entrance( array( $goes, $held ), array( 'unpaired' => $both ) ) ) );
+		self::assertStringContainsString( '312 pages, posts and images are the same on both sites.', self::text( $html ) );
+		self::assertCount( 1, self::forms( $html ), 'No form in the block.' );
+		$row = self::row( $html, 11 );
+		self::assertStringContainsString( 'decide which version counts', $row );
+		self::assertMatchesRegularExpression( self::WAY, $row, 'And the way.' );
+		self::assertDoesNotMatchRegularExpression( self::NOT_FOR_A_PERSON, $row );
 	}
 
 	/* ---------------------------------------------------------------- B-8 */
@@ -293,5 +311,94 @@ final class StagingPieceRowsTest extends TestCase {
 		self::assertStringContainsString( 'lost.jpg', $row );
 		self::assertMatchesRegularExpression( '/image file .*lost\.jpg.* did not come along/', $row );
 		self::assertStringContainsString( 'stays as it is on the live site', $row );
+	}
+
+	/* ---------------------------------------------------------------- B-3 */
+
+	/** A closed takeover of the page 12 of the staging site (entry 4) with its image made new and its category left out, as the journal keeps it. */
+	private static function taken( string $state ): array {
+		$run   = array(
+			'run_id'  => 7,
+			'type'    => 'push',
+			'state'   => $state,
+			'created' => 1762680000,
+			'closed'  => 1762681380,
+			'plan'    => array(
+				'report_id' => 'r1',
+				'selection' => array( 'single_item' => 4 ),
+				'objects'   => array(
+					array( 'seq' => 2, 'n' => 5, 'kind' => 'attachment', 'subtype' => 'image/jpeg', 'staging_ref' => '7', 'op' => 'create' ),
+					array(
+						'seq'         => 3,
+						'n'           => 4,
+						'kind'        => 'post',
+						'subtype'     => 'page',
+						'staging_ref' => '12',
+						'op'          => 'update',
+						'single'      => array( 'out' => array( array( 'at' => 'term:category', 'space' => 'term', 'id' => 21, 'kind' => 'term', 'subtype' => 'category', 'case' => 11 ) ) ),
+					),
+				),
+			),
+		);
+		$steps = array(
+			array( 'seq' => 1, 'op' => 'check', 'state' => 'done', 'parts' => null, 'result' => null ),
+			array(
+				'seq'    => 2,
+				'op'     => 'write',
+				'state'  => 'done',
+				'parts'  => array( 'object' => array( 'kind' => 'attachment', 'identity' => array( 'file' => '2026/10/team.jpg' ) ) ),
+				'result' => array( 'created' => true, 'live_ref' => 55 ),
+			),
+			array(
+				'seq'    => 3,
+				'op'     => 'write',
+				'state'  => 'closed_done' === $state ? 'done' : 'failed',
+				'parts'  => array( 'object' => array( 'kind' => 'post', 'live_ref' => '40', 'identity' => array( 'post_name' => 'about' ) ) ),
+				'result' => 'closed_done' === $state ? array(
+					'created'  => false,
+					'live_ref' => 40,
+					'left_out' => array( array( 'kind' => 'term', 'space' => 'term', 'id' => 21, 'at' => 'term:category', 'case' => 11, 'kept' => array( 3 ) ) ),
+				) : null,
+			),
+		);
+		return array( $run, $steps );
+	}
+
+	/**
+	 * B-3. Prüft: the result read from the run and its steps as the journal
+	 * keeps them says «Taken over» with the way to the page on the live
+	 * site, what came along (the image, by its name) and what stays as it is
+	 * on the live site (the category), with no case, entry or run number and
+	 * no tool name; closed otherwise, what stays written (the image) and the
+	 * way on.
+	 * Sonst: the row speaks in the words of the tools (case 11, run 7), or a
+	 * takeover that stopped looks as if nothing was written.
+	 */
+	public function testTheResultNamesWhatCameAlongAndWhatStaysAndOtherwiseWhatIsWrittenAndTheWay(): void {
+		ab_test_add_post( 40, array( 'post_type' => 'page' ) );
+		list( $run, $steps ) = self::taken( 'closed_done' );
+		$piece               = self::piece( 4, array( 'title' => 'About us', 'result' => AB_MCP_Transfer::result_of( $run, $steps, array(), true ) ) );
+		$html                = AB_MCP_Transfer_View::html( self::view( self::entrance( array( $piece ) ) ) );
+		$row                 = self::row( $html, 4 );
+		self::assertStringContainsString( 'Taken over', $row );
+		self::assertStringContainsString( 'team.jpg', $row, 'What came along, by name.' );
+		self::assertStringContainsString( 'Stays as it is on the live site: category', $row, 'What stays, by name.' );
+		self::assertDoesNotMatchRegularExpression( self::NOT_FOR_A_PERSON, $row );
+		$x = self::xpath( $html );
+		self::assertSame( 0, $x->query( '//*[@data-entry="4"]//form' )->length, 'No second click on what is taken over.' );
+		$links = array();
+		foreach ( $x->query( '//*[@data-entry="4"]//a' ) as $a ) {
+			$links[ trim( $a->textContent ) ] = $a->getAttribute( 'href' );
+		}
+		self::assertArrayHasKey( 'See it on the live site', $links, implode( ', ', array_keys( $links ) ) );
+		self::assertStringEndsWith( 'run=7#' . AB_MCP_Transfer::ANCHOR, $links['Way back'] ?? '', 'The way back of its run, while its backups are kept.' );
+
+		list( $run, $steps ) = self::taken( 'closed_findings' );
+		$piece               = self::piece( 4, array( 'title' => 'About us', 'result' => AB_MCP_Transfer::result_of( $run, $steps, array(), true ) ) );
+		$row                 = self::row( AB_MCP_Transfer_View::html( self::view( self::entrance( array( $piece ) ) ) ), 4 );
+		self::assertStringNotContainsString( 'Taken over.', $row );
+		self::assertStringContainsString( 'team.jpg', $row, 'What stays written, by name.' );
+		self::assertMatchesRegularExpression( self::WAY, $row, 'And the way.' );
+		self::assertDoesNotMatchRegularExpression( self::NOT_FOR_A_PERSON, $row );
 	}
 }

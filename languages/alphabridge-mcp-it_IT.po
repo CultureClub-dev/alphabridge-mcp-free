@@ -11741,3 +11741,96 @@ msgstr "Successivi 50"
 
 msgid "Take over the pages above first; fetching the state again then brings the next ones."
 msgstr "Trasferisci prima le pagine qui sopra; recuperare di nuovo lo stato porta poi le successive."
+
+#, php-format
+msgid "%1$s %2$s taken over."
+msgstr "Trasferimento fatto: %1$s %2$s."
+
+#, php-format
+msgid "%1$s %2$s: the takeover goes on. Use Go on with the takeover in its row below."
+msgstr "%1$s %2$s: il trasferimento continua. Usa Prosegui il trasferimento nella sua riga qui sotto."
+
+#, php-format
+msgid "%1$s %2$s: the takeover stopped before its end. Its row below says what stays and the way on."
+msgstr "%1$s %2$s: il trasferimento si è fermato prima della fine. La sua riga qui sotto dice che cosa resta e come proseguire."
+
+#, php-format
+msgid "%d page, post or image is new or changed only on the live site; it stays as it is."
+msgid_plural "%d pages, posts and images are new or changed only on the live site; they stay as they are."
+msgstr[0] "%d pagina, articolo o immagine è nuovo o modificato solo sul sito di produzione; resta com'è."
+msgstr[1] "%d pagine, articoli e immagini sono nuovi o modificati solo sul sito di produzione; restano come sono."
+
+#, php-format
+msgid "%d page, post or image is the same on both sites."
+msgid_plural "%d pages, posts and images are the same on both sites."
+msgstr[0] "%d pagina, articolo o immagine è uguale su entrambi i siti."
+msgstr[1] "%d pagine, articoli e immagini sono uguali su entrambi i siti."
+
+msgid "Changed on both sites: your AI assistant can decide which version counts. Then use Fetch the state from staging above."
+msgstr "Modificato su entrambi i siti: il tuo assistente IA può decidere quale versione vale. Poi usa Recupera lo stato dallo staging qui sopra."
+
+msgid "New on both sites with other contents: your AI assistant can pair it. Then use Fetch the state from staging above."
+msgstr "Nuovo su entrambi i siti, con altro contenuto: il tuo assistente IA può accoppiarlo. Poi usa Recupera lo stato dallo staging qui sopra."
+
+msgid "New on both sites, perhaps the same: your AI assistant can pair it. Then use Fetch the state from staging above."
+msgstr "Nuovo su entrambi i siti, forse lo stesso: il tuo assistente IA può accoppiarlo. Poi usa Recupera lo stato dallo staging qui sopra."
+
+#, php-format
+msgid "New on the live site with it: %s."
+msgstr "Insieme, nuovo sul sito di produzione: %s."
+
+msgid "Nothing above can be taken over yet, so fetching again brings no next ones: first use the way in each row above."
+msgstr "Niente qui sopra si può ancora trasferire, quindi recuperare di nuovo non porta le successive: usa prima la via di ogni riga qui sopra."
+
+#, php-format
+msgid "On both sites: %d page, post or image needs a decision first"
+msgid_plural "On both sites: %d pages, posts and images need a decision first"
+msgstr[0] "Su entrambi i siti: %d pagina, articolo o immagine richiede prima una decisione"
+msgstr[1] "Su entrambi i siti: %d pagine, articoli e immagini richiedono prima una decisione"
+
+#, php-format
+msgid "Partly taken back: %1$s as before; %2$s stays as taken over."
+msgstr "Riportato indietro in parte: %1$s come prima; %2$s resta come trasferito."
+
+msgid "See it on the live site"
+msgstr "Vedilo sul sito di produzione"
+
+#, php-format
+msgid "Stays on the live site as a rest: %s. Remove it in wp-admin where it should not stay."
+msgstr "Resta come residuo sul sito di produzione: %s. Rimuovilo in wp-admin dove non deve restare."
+
+msgid "Taken back."
+msgstr "Riportato indietro."
+
+#, php-format
+msgid "Taken over with %s."
+msgstr "Trasferito con %s."
+
+msgid "Taken over."
+msgstr "Trasferito."
+
+#, php-format
+msgid "The first %d are shown; your AI assistant can name the others."
+msgstr "Sono mostrati i primi %d; il tuo assistente IA può nominare gli altri."
+
+msgid "The steps of this takeover"
+msgstr "I passi di questo trasferimento"
+
+msgid "This page was taken over before, but its result cannot be read now. Check the list of the runs below."
+msgstr "Questa pagina è già stata trasferita, ma il suo risultato ora non si può leggere. Controlla l’elenco delle esecuzioni qui sotto."
+
+#, php-format
+msgid "This takeover stopped before its end. What it wrote stays on the live site: %s."
+msgstr "Questo trasferimento si è fermato prima della fine. Ciò che ha scritto resta sul sito di produzione: %s."
+
+msgid "This takeover stopped before its end; it wrote nothing on the live site."
+msgstr "Questo trasferimento si è fermato prima della fine; non ha scritto nulla sul sito di produzione."
+
+msgid "Use Fetch the state from staging above to take it over again."
+msgstr "Usa Recupera lo stato dallo staging qui sopra per trasferirlo di nuovo."
+
+msgid "Way back"
+msgstr "Via del ritorno"
+
+msgid "the page it belongs to"
+msgstr "la pagina a cui appartiene"

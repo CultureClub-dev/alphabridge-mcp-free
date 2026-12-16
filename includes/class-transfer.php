@@ -98,6 +98,9 @@ final class AB_MCP_Transfer {
 	/** Write steps of a run with a form of their own to take them back at most. */
 	const TAKE_BACK = 50;
 
+	/** Runs the result of the pieces of the entrance reads at most (taken(), 3 (d) of the order of the screen). */
+	const RESULT_RUNS = 1000;
+
 	/** Calls of action=next one form of the way back makes at most. */
 	const NEXT_CALLS = 20;
 
@@ -838,6 +841,7 @@ final class AB_MCP_Transfer {
 			'next'     => null,
 			'after'    => $after,
 			'run'      => self::progress(),
+			'unpaired' => null,
 		);
 		$mine  = AB_MCP_Sync_Report::mine();
 		$found = is_wp_error( $mine ) ? $mine : AB_MCP_Sync_Report::find( $mine, $source );
@@ -855,13 +859,14 @@ final class AB_MCP_Transfer {
 			return $out;
 		}
 		$out['packages'] = self::packages_said( (string) $found['index']['report_hash'] );
-		$page            = self::pieces( $found, $after );
+		$page            = self::pieces( $found, $after, self::taken( (string) $found['gid'] ) );
 		if ( is_wp_error( $page ) ) {
 			$out['said'] = self::said( $page );
 			return $out;
 		}
-		$out['pieces'] = self::titled( $found, $page['pieces'] );
-		$out['next']   = $page['next'];
+		$out['pieces']   = self::titled( $found, $page['pieces'] );
+		$out['next']     = $page['next'];
+		$out['unpaired'] = self::unpaired( $found );
 		return $out;
 	}
 
@@ -890,6 +895,53 @@ final class AB_MCP_Transfer {
 			$pieces[ $i ]['status'] = is_array( $row ) && isset( $row['post_status'] ) ? AB_MCP_Sync_Post_Writer::bytes( $row['post_status'] ) : null;
 		}
 		return $pieces;
+	}
+
+	/**
+	 * The pages, posts and images of the report of the person
+	 * (AB_MCP_Sync_Push::own_piece()) that a takeover of one piece does not
+	 * take (x and 3 (e) of the order of the screen), their own reading:
+	 * same, how many are new on both sites with the same contents (action
+	 * pair, proposal equal); rows, at most PIECES of those new on both with
+	 * other contents or perhaps the same (pair, differs or uncertain) or
+	 * changed on both (choose), each with its entry, kind, subtype, identity
+	 * and why (differs, uncertain, choose), and count, all of them; live, how
+	 * many are new or changed only on this site (keep). Null where a part
+	 * does not read. The seam of the part «pairing», which adds its button
+	 * to these rows. Reads only.
+	 *
+	 * @param array $found AB_MCP_Sync_Report::find(), done.
+	 * @return array|null
+	 */
+	private static function unpaired( array $found ) {
+		$out = array(
+			'same'  => 0,
+			'live'  => 0,
+			'count' => 0,
+			'rows'  => array(),
+		);
+		foreach ( $found['index']['parts'] as $part ) {
+			$list = AB_MCP_Sync_Proposal::read_part( $found['gid'], $part, AB_MCP_Sync_Report::concurrent() );
+			if ( is_wp_error( $list ) ) {
+				return null;
+			}
+			foreach ( $list as $entry ) {
+				$action = is_array( $entry ) && AB_MCP_Sync_Push::own_piece( $entry ) ? (string) ( $entry['action'] ?? '' ) : '';
+				$why    = 'pair' === $action ? (string) ( $entry['proposal'] ?? '' ) : $action;
+				if ( 'keep' === $action || 'equal' === $why ) {
+					++$out[ 'keep' === $action ? 'live' : 'same' ];
+				} elseif ( in_array( $why, array( 'differs', 'uncertain', 'choose' ), true ) && ++$out['count'] <= self::PIECES ) {
+					$out['rows'][] = array(
+						'n'        => (int) $entry['n'],
+						'kind'     => (string) $entry['kind'],
+						'subtype'  => (string) ( $entry['subtype'] ?? '' ),
+						'identity' => (array) ( $entry['staging']['identity'] ?? array() ),
+						'why'      => $why,
+					);
+				}
+			}
+		}
+		return $out;
 	}
 
 	/**
@@ -993,11 +1045,12 @@ final class AB_MCP_Transfer {
 	 * entry $after, at most PIECES, each as piece_shown() gives it; next,
 	 * the last entry of the page where more follow.
 	 *
-	 * @param array $found AB_MCP_Sync_Report::find(), done.
-	 * @param int   $after The last entry of the page before.
+	 * @param array   $found AB_MCP_Sync_Report::find(), done.
+	 * @param int     $after The last entry of the page before.
+	 * @param array[] $taken The last closed takeover of each piece (taken()).
 	 * @return array{pieces:array[],next:int|null}|WP_Error
 	 */
-	private static function pieces( array $found, $after ) {
+	private static function pieces( array $found, $after, array $taken = array() ) {
 		$out = array(
 			'pieces' => array(),
 			'next'   => null,
@@ -1018,7 +1071,7 @@ final class AB_MCP_Transfer {
 					$out['next'] = (int) end( $out['pieces'] )['n'];
 					return $out;
 				}
-				$out['pieces'][] = self::piece_shown( $found, $entry );
+				$out['pieces'][] = self::piece_shown( $found, $entry, $taken[ (int) $entry['n'] ] ?? null );
 			}
 		}
 		return $out;
@@ -1087,13 +1140,17 @@ final class AB_MCP_Transfer {
 	 * it keeps apart is written by this site since the report,
 	 * AB_MCP_Sync_Push::since_report()), that refusal. A place left out or
 	 * holding it back for want of a writer (case 11) whose object would go
-	 * with the piece where written is marked goes_with_writer.
+	 * with the piece where written is marked goes_with_writer. A piece with
+	 * a closed takeover for this report has its result (result()) and no
+	 * plan: the result goes before a new plan (3 (c) of the order of the
+	 * screen).
 	 *
-	 * @param array $found AB_MCP_Sync_Report::find(), done.
-	 * @param array $entry Its entry.
+	 * @param array      $found AB_MCP_Sync_Report::find(), done.
+	 * @param array      $entry Its entry.
+	 * @param array|null $taken Its last closed takeover (taken()), or null.
 	 * @return array
 	 */
-	private static function piece_shown( array $found, array $entry ) {
+	private static function piece_shown( array $found, array $entry, $taken = null ) {
 		$report_id = (string) $found['gid'];
 		$single    = $entry['single'];
 		$row    = array(
@@ -1110,7 +1167,11 @@ final class AB_MCP_Transfer {
 			'form'     => null,
 			'refused'  => null,
 			'plan'     => null,
+			'result'   => is_array( $taken ) ? self::result( $taken ) : null,
 		);
+		if ( null !== $row['result'] ) {
+			return $row;
+		}
 		if ( 'goes' !== $row['verdict'] ) {
 			$refused = AB_MCP_Sync_Push::since_report( $found, $row['n'] );
 			if ( is_wp_error( $refused ) ) {
@@ -1176,6 +1237,189 @@ final class AB_MCP_Transfer {
 			'done'      => self::counts( $steps )['done'] ?? 0,
 			'steps'     => count( $steps ),
 		);
+	}
+
+	/**
+	 * The last closed takeover of each piece of the person for a report (3
+	 * (b) to (d) of the order of the screen): the runs of this site, newest
+	 * first, a page at a time (AB_MCP_Sync_Run::page()), at most
+	 * RESULT_RUNS; of them each takeover of one piece (piece()) of this
+	 * report that is closed and of this person (its owner checked with the
+	 * switch of the person open, as progress()), the newest for its piece
+	 * and for each entry its plan wrote with it (entry), with kept, whether
+	 * its backups are there (backups()). Reads only.
+	 *
+	 * @param string $report_id The report of the person.
+	 * @return array<int,array> The run by entry.
+	 */
+	private static function taken( $report_id ) {
+		$out   = array();
+		$after = 0;
+		$keep  = false;
+		for ( $read = 0; $read < self::RESULT_RUNS; $read += 200 ) {
+			$page = AB_MCP_Sync_Run::page( $after, 200 );
+			foreach ( is_array( $page ) ? $page['runs'] : array() as $run ) {
+				if ( ! self::piece( $run ) || (string) $report_id !== (string) ( $run['plan']['report_id'] ?? '' ) || ! in_array( (string) $run['state'], AB_MCP_Sync_Schema::CLOSED, true ) || null !== AB_MCP_Sync_Run::owner_refusal( $run ) ) {
+					continue;
+				}
+				$keep = false === $keep ? AB_MCP_Sync_Schema::backup_rows() : $keep;
+				$run += array( 'kept' => 'gone' !== self::backups( $run, $keep )['state'] );
+				foreach ( array_merge( array( $run['plan']['selection']['single_item'] ), array_column( array_filter( (array) ( $run['plan']['objects'] ?? array() ), 'is_array' ), 'n' ) ) as $n ) {
+					$out[ (int) $n ] = $out[ (int) $n ] ?? $run + array( 'entry' => (int) $n );
+				}
+			}
+			if ( ! is_array( $page ) || null === $page['next'] ) {
+				break;
+			}
+			$after = (int) $page['next'];
+		}
+		return $out;
+	}
+
+	/**
+	 * The result of a closed takeover of one piece as its row says it
+	 * (result_of()), read from its steps and the steps of its ways back
+	 * (AB_MCP_Sync_Run::reverts_of()); state unread where they do not read.
+	 *
+	 * @param array $run The run (taken()), with kept.
+	 * @return array
+	 */
+	private static function result( array $run ) {
+		$steps  = AB_MCP_Sync_Run::steps( (int) $run['run_id'] );
+		$others = AB_MCP_Sync_Run::reverts_of( (int) $run['run_id'] );
+		$back   = array();
+		foreach ( is_array( $others ) ? $others : array() as $other ) {
+			$more = AB_MCP_Sync_Run::steps( (int) $other['run_id'] );
+			$back = is_array( $more ) ? array_merge( $back, $more ) : null;
+			if ( null === $back ) {
+				break;
+			}
+		}
+		if ( ! is_array( $steps ) || ! is_array( $others ) || null === $back ) {
+			return array(
+				'state'  => 'unread',
+				'run_id' => (int) $run['run_id'],
+			);
+		}
+		return self::result_of( $run, $steps, $back, ! empty( $run['kept'] ), (int) ( $run['entry'] ?? 0 ) );
+	}
+
+	/**
+	 * What a closed takeover of one piece left on this site, in the words of
+	 * its row: state done (closed done), closed (closed otherwise), back
+	 * (each object it wrote is taken back) or partly (some); link, the piece
+	 * on this site where it was written and is there; with, what it made new
+	 * besides the piece, by name; written, each object written and not taken
+	 * back, by name; stays, the places the steps of the object of the row
+	 * left out (result left_out); back, the objects taken back, and rest, those its way back
+	 * left as a rest (its result names one), by name; way_back, whether the
+	 * way back of its run goes (its backups kept, an object not taken back);
+	 * along, for the row of an entry that went with the piece ($n), the
+	 * piece by name, else null. A step of the way back counts once it is
+	 * done.
+	 *
+	 * @param array   $run     The run as closed.
+	 * @param array[] $steps   Its steps.
+	 * @param array[] $reverts The steps of its ways back.
+	 * @param bool    $kept    Whether its backups are there.
+	 * @param int     $n       The entry of the row; 0 for the piece.
+	 * @return array
+	 */
+	public static function result_of( array $run, array $steps, array $reverts, $kept, $n = 0 ) {
+		$objects = array();
+		foreach ( (array) ( $run['plan']['objects'] ?? array() ) as $object ) {
+			if ( is_array( $object ) && isset( $object['seq'] ) ) {
+				$objects[ (int) $object['seq'] ] = $object;
+			}
+		}
+		$back = array();
+		foreach ( $reverts as $step ) {
+			if ( 'revert' === ( $step['op'] ?? null ) && 'done' === ( $step['state'] ?? null ) && isset( $step['parts']['forward_seq'] ) && (int) ( $step['parts']['forward_run'] ?? $run['run_id'] ) === (int) $run['run_id'] ) {
+				$back[ (int) $step['parts']['forward_seq'] ] = isset( $step['result']['rest'] );
+			}
+		}
+		$piece = (int) ( $run['plan']['selection']['single_item'] ?? 0 );
+		$out   = array(
+			'state'    => 'closed_done' === $run['state'] ? 'done' : 'closed',
+			'run_id'   => (int) $run['run_id'],
+			'link'     => null,
+			'with'     => array(),
+			'written'  => array(),
+			'stays'    => array(),
+			'back'     => array(),
+			'rest'     => array(),
+			'way_back' => false,
+			'along'    => null,
+		);
+		$mine = $n > 0 ? (int) $n : $piece;
+		foreach ( $steps as $step ) {
+			$object = $objects[ (int) ( $step['seq'] ?? 0 ) ] ?? null;
+			if ( null === $object || 'write' !== ( $step['op'] ?? null ) || 'done' !== ( $step['state'] ?? null ) ) {
+				continue;
+			}
+			$live = (int) ( $step['result']['live_ref'] ?? 0 );
+			$name = self::named( $object, $step, $live );
+			foreach ( $mine === (int) ( $object['n'] ?? 0 ) ? (array) ( $step['result']['left_out'] ?? array() ) : array() as $site ) {
+				$out['stays'][] = (array) $site;
+			}
+			if ( isset( $back[ (int) $step['seq'] ] ) ) {
+				$out[ $back[ (int) $step['seq'] ] ? 'rest' : 'back' ][] = $name;
+				continue;
+			}
+			$out['written'][] = $name;
+			$out['along']     = $piece === (int) ( $object['n'] ?? 0 ) && $mine !== $piece ? $name : $out['along'];
+			if ( $mine === (int) ( $object['n'] ?? 0 ) ) {
+				$out['link'] = $out['link'] ?? self::live_link( (string) $object['kind'], $live );
+			} elseif ( $mine === $piece && true === ( $step['result']['created'] ?? null ) ) {
+				$out['with'][] = $name;
+			}
+		}
+		if ( array() !== $out['back'] || array() !== $out['rest'] ) {
+			$out['state'] = array() === $out['written'] ? 'back' : 'partly';
+		}
+		$out['way_back'] = $kept && array() !== $out['written'];
+		return $out;
+	}
+
+	/**
+	 * An object a step wrote by the name a person knows: the title of a
+	 * post here, the file of an image, else the name the report gives it
+	 * (slug, post name), as its journal keeps it or as it is here.
+	 *
+	 * @param array $object Its object in the plan.
+	 * @param array $step   The step.
+	 * @param int   $live   Its number here.
+	 * @return string
+	 */
+	private static function named( array $object, array $step, $live ) {
+		$kind     = (string) ( $object['kind'] ?? '' );
+		$post     = 'post' === $kind && $live > 0 ? get_post( $live ) : null;
+		$identity = is_array( $step['parts']['object']['identity'] ?? null ) ? $step['parts']['object']['identity'] : self::identity_here( $kind, $live );
+		if ( is_object( $post ) && '' !== (string) $post->post_title ) {
+			return (string) $post->post_title;
+		}
+		foreach ( array( 'file', 'post_name', 'slug' ) as $key ) {
+			if ( isset( $identity[ $key ] ) && is_string( $identity[ $key ] ) && '' !== $identity[ $key ] ) {
+				return 'file' === $key ? substr( (string) strrchr( '/' . $identity[ $key ], '/' ), 1 ) : $identity[ $key ];
+			}
+		}
+		return (string) ( $object['staging_ref'] ?? '' );
+	}
+
+	/**
+	 * The address of a piece on this site where it is there and not in the
+	 * trash: the file of an image, the permalink of a post; null otherwise.
+	 *
+	 * @param string $kind Its kind.
+	 * @param int    $id   Its number here.
+	 * @return string|null
+	 */
+	private static function live_link( $kind, $id ) {
+		$post = $id > 0 ? get_post( $id ) : null;
+		if ( ! is_object( $post ) || 'trash' === (string) $post->post_status ) {
+			return null;
+		}
+		return 'attachment' === $kind ? (string) wp_get_attachment_url( $id ) : (string) get_permalink( $post );
 	}
 
 	/**
