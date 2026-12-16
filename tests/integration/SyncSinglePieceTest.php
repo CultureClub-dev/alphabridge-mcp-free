@@ -109,54 +109,11 @@ final class SyncSinglePieceTest extends TestCase {
 
 	use SyncMediaHelpers;
 
-	/** The arguments of a post or page, the same on both sites but for $over. */
-	private static function args( string $type, string $name, string $content, array $over = array() ): array {
-		return array_merge(
-			array(
-				'post_type'     => $type,
-				'post_status'   => 'publish',
-				'post_title'    => ucfirst( $name ),
-				'post_name'     => $name,
-				'post_content'  => $content,
-				'post_author'   => 1,
-				'post_date'     => self::DATE,
-				'post_date_gmt' => self::DATE,
-			),
-			$over
-		);
-	}
-
 	/** A post or page of A, in this process. */
 	private static function on_a( array $args ): int {
 		$id = wp_insert_post( wp_slash( $args ), true );
 		self::assertIsInt( $id, is_wp_error( $id ) ? $id->get_error_message() : '' );
 		return $id;
-	}
-
-	/** The post of T2-1 on B: a new image in its contents and as featured image, under it; a new category. Their ids. */
-	private static function herbstfest(): array {
-		$image = self::upload_b( 'herbst.jpg', 'image/jpeg', self::jpeg( 1200, 800, array( 200, 120, 40 ) ), array( 'post_title' => 'Herbst' ), 'Laub im Herbst' );
-		$term  = (int) self::b( array( array( 'op' => 'insert_term', 'name' => 'Neuigkeiten', 'taxonomy' => 'category', 'as' => 't' ) ) )['t'];
-		$url   = AB_MCP_IT_Sites::url( 'b' ) . '/' . self::UPLOADS . '/2026/10/';
-		$post  = self::on_b(
-			self::args(
-				'post',
-				'herbstfest',
-				'<!-- wp:paragraph --><p>Das Fest.</p><!-- /wp:paragraph -->' . "\n\n" . '<!-- wp:image {"id":' . $image . ',"sizeSlug":"large"} -->' . "\n" . '<figure class="wp-block-image size-large"><img src="' . $url . 'herbst-1024x683.jpg" alt="Laub im Herbst" class="wp-image-' . $image . '"/></figure>' . "\n" . '<!-- /wp:image -->',
-				array( 'meta_input' => array( '_thumbnail_id' => $image ) )
-			)
-		);
-		self::b(
-			array(
-				array( 'op' => 'set_terms', 'post' => $post, 'terms' => array( $term ), 'taxonomy' => 'category' ),
-				array( 'op' => 'update_post', 'args' => array( 'ID' => $image, 'post_parent' => $post ) ),
-			)
-		);
-		return array(
-			'image' => $image,
-			'term'  => $term,
-			'post'  => $post,
-		);
 	}
 
 	/** The arguments of a plan of the entries $names of a report made elsewhere, with their packages. */
@@ -879,19 +836,6 @@ final class SyncSinglePieceTest extends TestCase {
 			}
 		}
 		self::fail( 'No step wrote the post: ' . json_encode( $status ) );
-	}
-
-	/** The run of the piece post:$name (as ran()) planned in the mode and begun, no step run: the run. */
-	private static function piece( string $name, array $with = array(), bool $media = true ): array {
-		$planned = self::planned( array_merge( array( 'post:' . $name ), $with ) );
-		if ( ! $media ) {
-			$planned['args']['packages'] = array_slice( $planned['args']['packages'], 0, 1 );
-		}
-		$plan = AB_MCP_Sync_Push::plan( $planned['args'], (int) self::entry( $planned['report']['all'], 'post:' . $name )['n'] );
-		self::assertIsArray( $plan, is_wp_error( $plan ) ? $plan->get_error_message() . ' ' . json_encode( $plan->get_error_data() ) : '' );
-		$run = ( new ReflectionMethod( AB_MCP_Sync_Push::class, 'begin' ) )->invoke( null, $plan );
-		self::assertIsArray( $run, is_wp_error( $run ) ? $run->get_error_message() : '' );
-		return $run;
 	}
 
 	/** What a step names as left out: place, space, number of the staging site, case, what this site keeps there. */

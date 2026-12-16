@@ -11437,3 +11437,34 @@ msgstr "È un articolo in evidenza di questo sito, che WordPress toglie dall’e
 
 msgid "This account may not delete it (delete_post), so it is not laid into the trash. Ask an account that may delete it to lay it into the trash in wp-admin."
 msgstr "Questo account non può eliminarlo (delete_post), quindi non viene messo nel cestino. Chiedere a un account che può eliminarlo di metterlo nel cestino in wp-admin."
+
+#, php-format
+msgid "The takeover of entry %d does not begin: the report, the entry or an object of this site changed since the page was loaded, so what it showed is not the plan as it is now. Nothing was written. Load the page AlphaBridge → Staging again and look at the entry once more."
+msgstr "Il trasferimento della voce %d non inizia: il rapporto, la voce o un oggetto di questo sito è cambiato da quando la pagina è stata caricata, quindi ciò che mostrava non è il piano com'è ora. Non è stato scritto nulla. Ricarica la pagina AlphaBridge → Staging e guarda di nuovo la voce."
+
+#, php-format
+msgid "The takeover of entry %1$d does not begin: the %2$s %3$s of the staging site, which it creates here, has a pair here since the report (pair %4$d), so it is not created anew. Nothing was written. Make a new report (wp_site_diff), which compares it with its pair, and look at the entry once more."
+msgstr "Il trasferimento della voce %1$d non inizia: l'oggetto %2$s %3$s del sito di staging, che crea qui, ha ottenuto qui una coppia dopo il rapporto (coppia %4$d), quindi non viene creato di nuovo. Non è stato scritto nulla. Crea un nuovo rapporto (wp_site_diff), che lo confronta con la sua coppia, e guarda di nuovo la voce."
+
+#, php-format
+msgid "The takeover (run %1$d) goes on: %2$d of %3$d steps are done. Go on with it in the list of the runs («Go on with the takeover»)."
+msgstr "Il trasferimento (esecuzione %1$d) prosegue: %2$d di %3$d passaggi sono completati. Proseguilo nell'elenco delle esecuzioni («Prosegui il trasferimento»)."
+
+msgid "Go on with the takeover"
+msgstr "Prosegui il trasferimento"
+
+#, php-format
+msgid "The takeover (run %d) is done: the piece is on this site."
+msgstr "Il trasferimento (esecuzione %d) è completato: il pezzo è su questo sito."
+
+#, php-format
+msgid "The takeover (run %1$d) is closed (%2$s): what its steps wrote stays as written. Its steps below say what was done and why."
+msgstr "Il trasferimento (esecuzione %1$d) è chiuso (%2$s): ciò che i suoi passaggi hanno scritto resta com'è stato scritto. I suoi passaggi qui sotto dicono cosa è stato fatto e perché."
+
+#, php-format
+msgid "%1$s %2$d of the staging site at %3$s (case %4$s), this site keeps %5$s there"
+msgstr "%1$s %2$d del sito di staging in %3$s (caso %4$s), questo sito vi mantiene %5$s"
+
+#, php-format
+msgid "Left out, as the page showed: %s. It stays out until a piece of its own takes it over; its pair and the next report name it."
+msgstr "Lasciato fuori, come la pagina mostrava: %s. Resta fuori finché un pezzo a sé non lo trasferisce; la sua coppia e il prossimo rapporto lo nominano."

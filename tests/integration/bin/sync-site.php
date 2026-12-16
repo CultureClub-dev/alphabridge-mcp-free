@@ -26,7 +26,8 @@
  * (post, for good), trash_post (post), add_term_meta and update_term_meta (term, key, value), update_term
  * (term, taxonomy, args of wp_update_term()), push (args of wp_site_push,
  * exit_at: a hook at which the process exits inside a boundary, exit_key: only for this meta key), revert (args of
- * wp_site_revert, exit_at and exit_key as for push; hook_meta: post, key, value a save_post hook writes), raw_post (post, set: columns written
+ * wp_site_revert, exit_at and exit_key as for push; hook_meta: post, key, value a save_post hook writes), go_on (run_id:
+ * AB_MCP_Transfer::go_on() as the form «Go on» runs it, exit_at and exit_key as for push), raw_post (post, set: columns written
  * by SQL), raw_meta (post, key, value: the value of an existing meta row by SQL), raw_option (name, value: the value of an
  * option row by SQL, made where there is none), term_order (post, term, taxonomy, order: the order of that relationship by SQL) and wp_version (version: the
  * $wp_version the steps after it see), rest (method, route, body: a request
@@ -222,12 +223,15 @@ foreach ( $ab_it_steps as $ab_it_i => $ab_it_step ) {
 			break;
 		case 'push':
 		case 'revert':
+		case 'go_on':
 			// wp_site_push or wp_site_revert in a process of its own (Z8
-			// branch 8): a request that ends inside a write boundary or a step
-			// of the way back (exit_at: a hook of WordPress at which the
-			// process exits) leaves the step begun.
+			// branch 8), or «Go on» of the page (T1-5): a request that ends
+			// inside a write boundary or a step of the way back (exit_at: a
+			// hook of WordPress at which the process exits) leaves the step
+			// begun.
 			require_once AB_MCP_DIR . 'includes/sync/class-sync-push.php';
 			require_once AB_MCP_DIR . 'includes/sync/class-sync-revert.php';
+			require_once AB_MCP_DIR . 'includes/class-transfer.php';
 			if ( isset( $ab_it_step['exit_at'] ) ) {
 				// exit_key: only where the third argument of the hook (the meta
 				// key of updated_post_meta, added_post_meta) is this key.
@@ -259,7 +263,11 @@ foreach ( $ab_it_steps as $ab_it_i => $ab_it_step ) {
 				);
 			}
 			$_SERVER['DOCUMENT_ROOT'] = AB_MCP_IT_Sites::docroot( $ab_it_key );
-			$ab_it_out                = 'revert' === $ab_it_step['op'] ? AB_MCP_Sync_Revert::call( $ab_it_step['args'] ) : AB_MCP_Sync_Push::call( $ab_it_step['args'] );
+			if ( 'go_on' === $ab_it_step['op'] ) {
+				$ab_it_out = AB_MCP_Transfer::go_on( (int) $ab_it_step['run_id'] );
+				break;
+			}
+			$ab_it_out = 'revert' === $ab_it_step['op'] ? AB_MCP_Sync_Revert::call( $ab_it_step['args'] ) : AB_MCP_Sync_Push::call( $ab_it_step['args'] );
 			break;
 		case 'term_order':
 			// The order of a relationship as a plugin that sorts the terms

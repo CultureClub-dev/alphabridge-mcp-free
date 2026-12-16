@@ -11437,3 +11437,34 @@ msgstr "C’est un article épinglé de ce site, que WordPress désépingle lors
 
 msgid "This account may not delete it (delete_post), so it is not laid into the trash. Ask an account that may delete it to lay it into the trash in wp-admin."
 msgstr "Ce compte ne peut pas le supprimer (delete_post), il n’est donc pas mis dans la corbeille. Demander à un compte qui peut le supprimer de le mettre dans la corbeille dans wp-admin."
+
+#, php-format
+msgid "The takeover of entry %d does not begin: the report, the entry or an object of this site changed since the page was loaded, so what it showed is not the plan as it is now. Nothing was written. Load the page AlphaBridge → Staging again and look at the entry once more."
+msgstr "La reprise de l’entrée %d ne commence pas : le rapport, l’entrée ou un objet de ce site a changé depuis le chargement de la page ; ce qu’elle montrait n’est donc pas le plan tel qu’il est maintenant. Rien n’a été écrit. Rechargez la page AlphaBridge → Staging et examinez l’entrée une nouvelle fois."
+
+#, php-format
+msgid "The takeover of entry %1$d does not begin: the %2$s %3$s of the staging site, which it creates here, has a pair here since the report (pair %4$d), so it is not created anew. Nothing was written. Make a new report (wp_site_diff), which compares it with its pair, and look at the entry once more."
+msgstr "La reprise de l’entrée %1$d ne commence pas : l’objet %2$s %3$s du site de staging, qu’elle crée ici, a une paire ici depuis le rapport (paire %4$d) ; il n’est donc pas créé à nouveau. Rien n’a été écrit. Faites un nouveau rapport (wp_site_diff), qui le compare avec sa paire, et examinez l’entrée une nouvelle fois."
+
+#, php-format
+msgid "The takeover (run %1$d) goes on: %2$d of %3$d steps are done. Go on with it in the list of the runs («Go on with the takeover»)."
+msgstr "La reprise (exécution %1$d) se poursuit : %2$d étapes sur %3$d sont faites. Poursuivez-la dans la liste des exécutions (« Poursuivre la reprise »)."
+
+msgid "Go on with the takeover"
+msgstr "Poursuivre la reprise"
+
+#, php-format
+msgid "The takeover (run %d) is done: the piece is on this site."
+msgstr "La reprise (exécution %d) est faite : la pièce est sur ce site."
+
+#, php-format
+msgid "The takeover (run %1$d) is closed (%2$s): what its steps wrote stays as written. Its steps below say what was done and why."
+msgstr "La reprise (exécution %1$d) est clôturée (%2$s) : ce que ses étapes ont écrit reste tel quel. Ses étapes ci-dessous disent ce qui a été fait et pourquoi."
+
+#, php-format
+msgid "%1$s %2$d of the staging site at %3$s (case %4$s), this site keeps %5$s there"
+msgstr "%1$s %2$d du site de staging à %3$s (cas %4$s), ce site y garde %5$s"
+
+#, php-format
+msgid "Left out, as the page showed: %s. It stays out until a piece of its own takes it over; its pair and the next report name it."
+msgstr "Laissé de côté, comme la page le montrait : %s. Cela reste de côté jusqu’à ce qu’une pièce à part le reprenne ; sa paire et le prochain rapport le nomment."

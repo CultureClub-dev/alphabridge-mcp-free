@@ -885,11 +885,12 @@ final class AB_MCP_Sync_Push {
 
 	/**
 	 * The refusal of packages that are no list of ids of packages, or none
-	 * where a run of the contents is planned.
+	 * where a run of the contents is planned; the page of the person names
+	 * it where the person has no packages for the report (AB_MCP_Transfer).
 	 *
 	 * @return WP_Error
 	 */
-	private static function packages_refusal() {
+	public static function packages_refusal() {
 		return new WP_Error( 'ab_mcp_sync_push_packages', __( 'A run writes from packages of objects of the staging site: pass packages, the package_ids (32 hex each) this site took over with wp_site_import_chunk (purpose=objects, with this report_hash), made on the staging site with wp_site_export (purpose=objects, report_hash and the refs of the entries).', 'alphabridge-mcp' ) );
 	}
 
@@ -1986,14 +1987,7 @@ final class AB_MCP_Sync_Push {
 		if ( isset( $plan['existing_run'] ) ) {
 			$run = AB_MCP_Sync_Run::get( (int) $plan['existing_run'] );
 			if ( is_array( $run ) ) {
-				AB_MCP_Sync_Run::touch( (int) $run['run_id'], true );
-				$shown = AB_MCP_Sync_Run::shown( $run );
-				if ( is_wp_error( $shown ) ) {
-					return $shown;
-				}
-				$shown['created_now'] = false;
-				$shown['next']        = __( 'This plan has its run already (the same report, selection, account and connection).', 'alphabridge-mcp' ) . ' Go on with it: action=next with this run_id.';
-				return $shown;
+				return self::replay( $run );
 			}
 		}
 		$stored = $plan;
@@ -2049,6 +2043,24 @@ final class AB_MCP_Sync_Push {
 	}
 
 	/**
+	 * The run of the same plan given back (the replay of decision 15): a
+	 * call counted on it, created_now false.
+	 *
+	 * @param array $run The run, as AB_MCP_Sync_Run::get() read it.
+	 * @return array|WP_Error
+	 */
+	private static function replay( array $run ) {
+		AB_MCP_Sync_Run::touch( (int) $run['run_id'], true );
+		$shown = AB_MCP_Sync_Run::shown( $run );
+		if ( is_wp_error( $shown ) ) {
+			return $shown;
+		}
+		$shown['created_now'] = false;
+		$shown['next']        = __( 'This plan has its run already (the same report, selection, account and connection).', 'alphabridge-mcp' ) . ' Go on with it: action=next with this run_id.';
+		return $shown;
+	}
+
+	/**
 	 * Bind the group of a package of objects to the run.
 	 *
 	 * @param string $package_id Package.
@@ -2064,6 +2076,277 @@ final class AB_MCP_Sync_Push {
 				AB_MCP_Protected_Store::bind( 'in', (string) $group['gid'], $run_id );
 			}
 		}
+	}
+
+	/* -------------------------------------------- a person in wp-admin */
+
+	/**
+	 * The plan of one piece as a person takes it over on the page «Staging»
+	 * (the partial takeover, T1 of plan-t1t2.md): the report of the person
+	 * (find(), their own), the entry of the piece with the entries the
+	 * report names as going with it (single.with), the packages of objects
+	 * and media of the person for that report (AB_MCP_Sync_Import::
+	 * own_for()), planned in the mode of one piece; with the state of the
+	 * form the page shows (form_state(), in form). Only with the switch of
+	 * the person open (AB_MCP_Staging_Gate::as_person()): the same account
+	 * without it, over the tool or the WordPress adapter, plans nothing
+	 * here. A plan whose run is open already (plan(), existing_run) has no
+	 * form: the page names that run and the way on (has_its_run()).
+	 *
+	 * @param array $a report_id; entry, the number of the piece.
+	 * @return array|WP_Error As plan() returns it, with form.
+	 */
+	public static function plan_for_person( array $a ) {
+		$plan = self::person_plan( $a );
+		if ( is_wp_error( $plan ) ) {
+			return $plan;
+		}
+		if ( isset( $plan['existing_run'] ) ) {
+			return self::has_its_run( (int) $plan['existing_run'] );
+		}
+		$form = self::form_state( $plan, isset( $a['entry'] ) && is_numeric( $a['entry'] ) ? (int) $a['entry'] : 0 );
+		if ( is_wp_error( $form ) ) {
+			return $form;
+		}
+		$plan['form'] = $form;
+		return $plan;
+	}
+
+	/**
+	 * The plan of one piece of the person, without the state of its form
+	 * (plan_for_person(), begin_for_person()).
+	 *
+	 * @param array $a report_id; entry, the number of the piece.
+	 * @return array|WP_Error As plan() returns it.
+	 */
+	private static function person_plan( array $a ) {
+		if ( 'person' !== AB_MCP_Staging_Gate::connection()['kind'] ) {
+			return self::person_only();
+		}
+		$n      = isset( $a['entry'] ) && is_numeric( $a['entry'] ) ? (int) $a['entry'] : 0;
+		$source = AB_MCP_Sync_Proposal::source_id();
+		if ( is_wp_error( $source ) ) {
+			return $source;
+		}
+		$found = AB_MCP_Sync_Report::find( isset( $a['report_id'] ) ? $a['report_id'] : null, $source );
+		if ( is_wp_error( $found ) ) {
+			return $found;
+		}
+		$select = self::with_of( $found, $n );
+		if ( is_wp_error( $select ) ) {
+			return $select;
+		}
+		$packages = null === $found['index'] ? array() : AB_MCP_Sync_Import::own_for( (string) $found['index']['report_hash'] );
+		if ( is_wp_error( $packages ) ) {
+			return $packages;
+		}
+		$plan = self::plan(
+			array(
+				'action'    => 'plan',
+				'report_id' => $found['gid'],
+				'select'    => $select,
+				'packages'  => $packages,
+			),
+			$n
+		);
+		if ( is_wp_error( $plan ) ) {
+			return $plan;
+		}
+		if ( isset( $plan['code'] ) ) {
+			// A piece of the contents only (limit e of plan-t1t2.md): the
+			// entrance of the person begins no run of the code (Pro's plan of
+			// a plugin or theme as the piece).
+			return new WP_Error( 'ab_mcp_sync_push_nothing', __( 'Nothing of the selection is written in this version: no entry a takeover writes was chosen. Choose entries the report marks take_over or create of a kind this site writes; the preview names every other entry as locked, with its reason.', 'alphabridge-mcp' ) );
+		}
+		return $plan;
+	}
+
+	/**
+	 * Why the page shows no form for a piece whose plan has its run open
+	 * already (the run of the person, plan(): the same report, selection,
+	 * account and connection): that run, its steps done, and the way on
+	 * («Go on with the takeover» in the list of the runs), in the words the
+	 * tool and the page give for it.
+	 *
+	 * @param int $run_id The run of the plan.
+	 * @return WP_Error
+	 */
+	private static function has_its_run( $run_id ) {
+		$steps = AB_MCP_Sync_Run::steps( (int) $run_id );
+		$steps = is_array( $steps ) ? $steps : array();
+		$done  = count( array_filter( $steps, static fn( $step ) => 'done' === $step['state'] ) );
+		$said  = __( 'This plan has its run already (the same report, selection, account and connection).', 'alphabridge-mcp' ) . ' '
+			/* translators: 1: run number, 2: steps done, 3: steps of the run. */
+			. sprintf( __( 'The takeover (run %1$d) goes on: %2$d of %3$d steps are done. Go on with it in the list of the runs («Go on with the takeover»).', 'alphabridge-mcp' ), (int) $run_id, $done, count( $steps ) );
+		return new WP_Error(
+			'ab_mcp_sync_run_open',
+			$said,
+			array(
+				'run_id' => (int) $run_id,
+				'state'  => 'open',
+			)
+		);
+	}
+
+	/**
+	 * Begin the run of one piece a person confirmed on the page «Staging»:
+	 * only for a request whose nonce was checked there (true, nothing else)
+	 * and with the switch of the person open; the plan computed again
+	 * (person_plan()) and compared with the state of the form the page
+	 * showed (form_state()), else nothing begins; then begin(), the same as
+	 * the tool's. A plan whose run is open already (the same form clicked
+	 * again, also after the run wrote) goes on with that run without the
+	 * comparison (goes_on_with()), and never begins another. The run
+	 * belongs to the person (their account, the connection person), and at
+	 * most one run is open on the site (plan(), another_open()).
+	 *
+	 * @param array  $a         report_id, entry.
+	 * @param string $state     The state of the form the page showed.
+	 * @param bool   $confirmed True only after the nonce of the form was checked in wp-admin.
+	 * @return array|WP_Error As begin() returns it.
+	 */
+	public static function begin_for_person( array $a, $state, $confirmed ) {
+		if ( true !== $confirmed ) {
+			return self::person_only();
+		}
+		$plan = self::person_plan( $a );
+		if ( is_wp_error( $plan ) ) {
+			return $plan;
+		}
+		$n = isset( $a['entry'] ) && is_numeric( $a['entry'] ) ? (int) $a['entry'] : 0;
+		if ( isset( $plan['existing_run'] ) ) {
+			return self::goes_on_with( (int) $plan['existing_run'], $n );
+		}
+		$form = self::form_state( $plan, $n );
+		if ( is_wp_error( $form ) ) {
+			return $form;
+		}
+		if ( ! is_string( $state ) || ! hash_equals( $form, $state ) ) {
+			return self::not_shown( $n );
+		}
+		return self::begin( $plan );
+	}
+
+	/**
+	 * The click on a form whose plan has its run already (plan(),
+	 * existing_run): that run, read here once and given back as begin()
+	 * gives it (replay()). A run that cannot be read refuses with the error
+	 * of the read; one that is gone or closed since the plan read it
+	 * refuses as a plan that changed since the page was loaded (not_shown());
+	 * no run begins (begin() would make one without the comparison with the
+	 * form: F4 a of the review at the end of T1).
+	 *
+	 * @param int $run_id The run of the plan.
+	 * @param int $n      The entry of the piece.
+	 * @return array|WP_Error
+	 */
+	private static function goes_on_with( $run_id, $n ) {
+		$run = AB_MCP_Sync_Run::get( (int) $run_id );
+		if ( is_wp_error( $run ) ) {
+			return $run;
+		}
+		if ( ! is_array( $run ) || in_array( (string) $run['state'], AB_MCP_Sync_Schema::CLOSED, true ) ) {
+			return self::not_shown( $n );
+		}
+		return self::replay( $run );
+	}
+
+	/**
+	 * The refusal of a click whose plan is not the one the page showed.
+	 *
+	 * @param int $n The entry of the piece.
+	 * @return WP_Error
+	 */
+	private static function not_shown( $n ) {
+		/* translators: %d: entry number of the report. */
+		return new WP_Error( 'ab_mcp_sync_push_shown', sprintf( __( 'The takeover of entry %d does not begin: the report, the entry or an object of this site changed since the page was loaded, so what it showed is not the plan as it is now. Nothing was written. Load the page AlphaBridge → Staging again and look at the entry once more.', 'alphabridge-mcp' ), (int) $n ) );
+	}
+
+	/**
+	 * The state of the form of one piece the page shows: what the token of
+	 * the tool binds of the plan (fingerprint(): the report, the selection
+	 * with the entry, the print of the pair of sites, the bound targets,
+	 * replaces, retires). Only where no step that creates an object has a
+	 * pair here for its object of the staging site: plan() asks no pair for
+	 * create, the check before the first write does (AB_MCP_Sync_Engine),
+	 * so such a run would begin only to fail there; the page shows the
+	 * refusal instead, and the click computes it again (begin_for_person()).
+	 * A pair that cannot be read is no «none» either.
+	 *
+	 * @param array $plan plan().
+	 * @param int   $n    The entry of the piece.
+	 * @return string|WP_Error
+	 */
+	private static function form_state( array $plan, $n ) {
+		foreach ( $plan['objects'] as $item ) {
+			if ( 'create' !== ( $item['op'] ?? null ) ) {
+				continue;
+			}
+			$pair = AB_MCP_Sync_Pairs::find_staging( (string) $plan['source_id'], (string) $item['kind'], (string) $item['staging_ref'] );
+			if ( is_wp_error( $pair ) ) {
+				return $pair;
+			}
+			if ( null !== $pair ) {
+				/* translators: 1: entry number of the report, 2: kind of the object, as the tools name it (post, term, …), 3: its reference on the staging site, 4: number of the pair. */
+				return new WP_Error( 'ab_mcp_sync_push_pair', sprintf( __( 'The takeover of entry %1$d does not begin: the %2$s %3$s of the staging site, which it creates here, has a pair here since the report (pair %4$d), so it is not created anew. Nothing was written. Make a new report (wp_site_diff), which compares it with its pair, and look at the entry once more.', 'alphabridge-mcp' ), (int) $n, $item['kind'], $item['staging_ref'], (int) ( $pair['id'] ?? 0 ) ) );
+			}
+		}
+		return self::fingerprint( $plan );
+	}
+
+	/**
+	 * The selection of one piece: its entry and the entries of the report
+	 * that go with it (single.with, by kind and reference on the staging
+	 * site), sorted; the entry alone where the report is not done, has no
+	 * such entry or names nothing going with it (plan() then refuses or
+	 * locks it with the reason).
+	 *
+	 * @param array $found AB_MCP_Sync_Report::find().
+	 * @param int   $n     The entry of the piece.
+	 * @return int[]|WP_Error
+	 */
+	private static function with_of( array $found, $n ) {
+		if ( null === $found['index'] || $n < 1 ) {
+			return array( max( 1, $n ) );
+		}
+		$entry = AB_MCP_Sync_Proposal::entries( $found, array( $n ) );
+		if ( is_wp_error( $entry ) ) {
+			return $entry;
+		}
+		$want = array();
+		foreach ( $entry[ $n ]['single']['with'] ?? array() as $w ) {
+			$want[ $w['kind'] . "\0" . $w['ref'] ] = true;
+		}
+		$select = array( $n );
+		foreach ( array() === $want ? array() : $found['index']['parts'] as $part ) {
+			$list = AB_MCP_Sync_Proposal::read_part( $found['gid'], $part, AB_MCP_Sync_Report::concurrent() );
+			if ( is_wp_error( $list ) ) {
+				return $list;
+			}
+			foreach ( $list as $one ) {
+				$key = is_array( $one ) && isset( $one['n'], $one['kind'], $one['staging']['ref'] ) ? $one['kind'] . "\0" . $one['staging']['ref'] : null;
+				if ( null !== $key && isset( $want[ $key ] ) ) {
+					$select[] = (int) $one['n'];
+					unset( $want[ $key ] );
+				}
+			}
+			if ( array() === $want ) {
+				break;
+			}
+		}
+		sort( $select );
+		return array_values( array_unique( $select ) );
+	}
+
+	/**
+	 * The refusal of the entrance of the person where the request is not
+	 * one of its forms (the nonce not checked) or the switch of the person
+	 * is not open.
+	 *
+	 * @return WP_Error
+	 */
+	private static function person_only() {
+		return new WP_Error( 'ab_mcp_sync_push_person', __( 'Nothing was changed: the forms of the takeover work only from their buttons on the page AlphaBridge → Staging. Open that page and click it there.', 'alphabridge-mcp' ) );
 	}
 
 	/* ------------------------------------------------------------ shown */

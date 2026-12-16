@@ -92,6 +92,9 @@ final class AB_MCP_Transfer {
 	/** Pairs one page of the list shows. */
 	const PAIRS = 50;
 
+	/** Pieces one page of the entrance of the person shows (entrance(), as PAIRS). */
+	const PIECES = 50;
+
 	/** Write steps of a run with a form of their own to take them back at most. */
 	const TAKE_BACK = 50;
 
@@ -638,8 +641,10 @@ final class AB_MCP_Transfer {
 	 * What the section «Takeover» shows, read fresh for the page. The run
 	 * that is not closed is settled here, as the status of the tool does
 	 * (decision 18: the page shows an interrupted run with its journal).
+	 * With the confirmed key and the tables, entrance: what the entrance of
+	 * the person reads with the switch of the person open (entrance()).
 	 *
-	 * @param array $args run (the run whose steps to show), pairs_after (the page of the pairs).
+	 * @param array $args run (the run whose steps to show), pairs_after (the page of the pairs), pieces_after (the page of the pieces of the entrance).
 	 * @return array
 	 */
 	public static function view( array $args = array() ) {
@@ -780,7 +785,247 @@ final class AB_MCP_Transfer {
 				'edition' => AB_MCP_Transfer_Moments::edition( $notice, 'm1' === $notice ? (int) $view['report']['takeable'] : 0 ),
 			);
 		}
-		return $view;
+		return $view + array( 'entrance' => self::entrance( $source, $args ) );
+	}
+
+	/* -------------------------------------------- the entrance of a person */
+
+	/**
+	 * What the page shows for the entrance of the person (the partial
+	 * takeover, T1 of plan-t1t2.md, P3), read with the switch of the person
+	 * open (AB_MCP_Staging_Gate::as_person()), so that it reads the report,
+	 * the packages and the run of the person and nothing the tool made with
+	 * the same account: report, the report of the person
+	 * (AB_MCP_Sync_Report::mine(), checked by find(): its id, when, until
+	 * when, whether it is done), else said, the refusal of find() with its
+	 * code and words (none, foreign, stale, expired); packages, why the
+	 * person has no packages for it (packages_said()), null where they are
+	 * there; pieces, a page of its entries a takeover writes as a piece
+	 * (pieces()), with next and after; run, the progress of the open run of
+	 * one piece of the person (progress()). latest() stays the last report
+	 * of the page. The words are those of the tools; the words for the
+	 * person and the way of fetching (T5) come with the screen. Null without
+	 * the confirmed key, or where the switch does not open (no
+	 * manage_options, a token). Reads only.
+	 *
+	 * @param string $source The source of the confirmed key, '' for none.
+	 * @param array  $args   pieces_after (the page of the pieces).
+	 * @return array|null
+	 */
+	public static function entrance( $source, array $args = array() ) {
+		if ( '' === $source ) {
+			return null;
+		}
+		$read = AB_MCP_Staging_Gate::as_person( static fn() => self::entrance_read( $source, $args ) );
+		return is_wp_error( $read ) ? null : $read;
+	}
+
+	/**
+	 * The entrance of the person, the switch open (entrance()).
+	 *
+	 * @param string $source The source of the confirmed key.
+	 * @param array  $args   pieces_after.
+	 * @return array
+	 */
+	private static function entrance_read( $source, array $args ) {
+		$after = isset( $args['pieces_after'] ) ? max( 0, (int) $args['pieces_after'] ) : 0;
+		$out   = array(
+			'report'   => null,
+			'said'     => null,
+			'packages' => null,
+			'pieces'   => array(),
+			'next'     => null,
+			'after'    => $after,
+			'run'      => self::progress(),
+		);
+		$mine  = AB_MCP_Sync_Report::mine();
+		$found = is_wp_error( $mine ) ? $mine : AB_MCP_Sync_Report::find( $mine, $source );
+		if ( is_wp_error( $found ) ) {
+			$out['said'] = self::said( $found );
+			return $out;
+		}
+		$out['report'] = array(
+			'report_id' => (string) $found['gid'],
+			'created'   => (int) $found['head']['created'],
+			'expires'   => (int) $found['head']['expires'],
+			'done'      => null !== $found['index'],
+		);
+		if ( null === $found['index'] ) {
+			return $out;
+		}
+		$out['packages'] = self::packages_said( (string) $found['index']['report_hash'] );
+		$page            = self::pieces( $found, $after );
+		if ( is_wp_error( $page ) ) {
+			$out['said'] = self::said( $page );
+			return $out;
+		}
+		$out['pieces'] = $page['pieces'];
+		$out['next']   = $page['next'];
+		return $out;
+	}
+
+	/**
+	 * A refusal as the page names it: its code and its words.
+	 *
+	 * @param WP_Error $error The refusal.
+	 * @return array{code:string,text:string}
+	 */
+	private static function said( WP_Error $error ) {
+		return array(
+			'code' => (string) $error->get_error_code(),
+			'text' => $error->get_error_message(),
+		);
+	}
+
+	/**
+	 * Why the person has no packages for the report (AB_MCP_Sync_Import::
+	 * own_unready()), with the refusal the plan of a piece gives for it, in
+	 * its words: incomplete (AB_MCP_Sync_Import::taken() of that package),
+	 * for another report (AB_MCP_Sync_Engine::lines() with that package),
+	 * none (the packages of another account or connection the same as no
+	 * package: AB_MCP_Sync_Push::packages_refusal()). Null where they are
+	 * there.
+	 *
+	 * @param string $report_hash The report.
+	 * @return array|null state, package_id, code, text.
+	 */
+	private static function packages_said( $report_hash ) {
+		$unready = AB_MCP_Sync_Import::own_unready( $report_hash );
+		if ( null === $unready ) {
+			return null;
+		}
+		if ( is_wp_error( $unready ) ) {
+			return array( 'state' => 'unread', 'package_id' => null ) + self::said( $unready );
+		}
+		if ( 'incomplete' === $unready['state'] ) {
+			$said = AB_MCP_Sync_Import::taken( $unready['package_id'], $unready['purpose'] );
+		} elseif ( 'other' === $unready['state'] ) {
+			$said = AB_MCP_Sync_Engine::lines(
+				array(
+					'plan'        => array( 'packages' => array( $unready['package_id'] ) ),
+					'report_hash' => $report_hash,
+				)
+			);
+		} else {
+			$said = AB_MCP_Sync_Push::packages_refusal();
+		}
+		$out = array(
+			'state'      => $unready['state'],
+			'package_id' => $unready['package_id'],
+			'code'       => '',
+			'text'       => '',
+		);
+		return is_wp_error( $said ) ? array_merge( $out, self::said( $said ) ) : $out;
+	}
+
+	/**
+	 * A page of the entries of the report of the person a takeover writes
+	 * as a piece (single.action take_over or create, TAKEABLE), after the
+	 * entry $after, at most PIECES, each as piece_shown() gives it; next,
+	 * the last entry of the page where more follow.
+	 *
+	 * @param array $found AB_MCP_Sync_Report::find(), done.
+	 * @param int   $after The last entry of the page before.
+	 * @return array{pieces:array[],next:int|null}|WP_Error
+	 */
+	private static function pieces( array $found, $after ) {
+		$out = array(
+			'pieces' => array(),
+			'next'   => null,
+		);
+		foreach ( $found['index']['parts'] as $part ) {
+			if ( (int) $part['first'] + (int) $part['count'] - 1 <= $after ) {
+				continue;
+			}
+			$list = AB_MCP_Sync_Proposal::read_part( $found['gid'], $part, AB_MCP_Sync_Report::concurrent() );
+			if ( is_wp_error( $list ) ) {
+				return $list;
+			}
+			foreach ( $list as $entry ) {
+				if ( ! is_array( $entry ) || (int) ( $entry['n'] ?? 0 ) <= $after || ! in_array( $entry['single']['action'] ?? null, self::TAKEABLE, true ) ) {
+					continue;
+				}
+				if ( count( $out['pieces'] ) >= self::PIECES ) {
+					$out['next'] = (int) end( $out['pieces'] )['n'];
+					return $out;
+				}
+				$out['pieces'][] = self::piece_shown( (string) $found['gid'], $entry );
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * One piece as the page names it before the click: its entry, kind and
+	 * identity on the staging site, its verdict as the report gives it
+	 * (single: goes, locked, waits), what goes with it (with), what it
+	 * leaves out (out), what holds it back with the way (held); for one
+	 * that goes, the state of the form the click is compared with
+	 * (AB_MCP_Sync_Push::plan_for_person(): what begin_for_person() checks),
+	 * or, where that plan refuses it (an image of its contents without its
+	 * file, a pair since the report), that refusal and no form. A piece
+	 * held back in the report is held back in the plan as well, so no plan
+	 * is made for it here.
+	 *
+	 * @param string $report_id The report of the person.
+	 * @param array  $entry     Its entry.
+	 * @return array
+	 */
+	private static function piece_shown( $report_id, array $entry ) {
+		$single = $entry['single'];
+		$row    = array(
+			'n'        => (int) $entry['n'],
+			'kind'     => (string) $entry['kind'],
+			'subtype'  => (string) ( $entry['subtype'] ?? '' ),
+			'ref'      => (string) ( $entry['staging']['ref'] ?? '' ),
+			'identity' => $entry['staging']['identity'] ?? array(),
+			'action'   => (string) $single['action'],
+			'verdict'  => (string) $single['verdict'],
+			'with'     => $single['with'] ?? array(),
+			'out'      => $single['out'] ?? array(),
+			'held'     => $single['held'] ?? array(),
+			'form'     => null,
+			'refused'  => null,
+		);
+		if ( 'goes' !== $row['verdict'] ) {
+			return $row;
+		}
+		$plan = AB_MCP_Sync_Push::plan_for_person(
+			array(
+				'report_id' => $report_id,
+				'entry'     => $row['n'],
+			)
+		);
+		if ( is_wp_error( $plan ) ) {
+			$row['refused'] = self::said( $plan );
+		} else {
+			$row['form'] = (string) $plan['form'];
+		}
+		return $row;
+	}
+
+	/**
+	 * The progress of the open run of one piece of the person (its owner
+	 * checked with the switch open): run, entry, report, steps done and all
+	 * of them; null where none is open.
+	 *
+	 * @return array|null
+	 */
+	private static function progress() {
+		$open = AB_MCP_Sync_Run::open_run();
+		if ( ! is_array( $open ) || ! self::piece( $open ) || null !== AB_MCP_Sync_Run::owner_refusal( $open ) ) {
+			return null;
+		}
+		$steps = AB_MCP_Sync_Run::steps( (int) $open['run_id'] );
+		$steps = is_wp_error( $steps ) ? array() : $steps;
+		return array(
+			'run_id'    => (int) $open['run_id'],
+			'state'     => (string) $open['state'],
+			'entry'     => (int) $open['plan']['selection']['single_item'],
+			'report_id' => (string) ( $open['plan']['report_id'] ?? '' ),
+			'done'      => self::counts( $steps )['done'] ?? 0,
+			'steps'     => count( $steps ),
+		);
 	}
 
 	/**
@@ -919,10 +1164,9 @@ final class AB_MCP_Transfer {
 			'backups' => self::backups( $run, $keep, $now ),
 			'm2'      => AB_MCP_Transfer_Moments::m2( $run, count( $steps ) ),
 			'abort'   => 'push' === $run['type'] && 'open' === $run['state'],
-			// Going on calls wp_site_revert, which needs the key (Codex round
-			// 2 of branch 12, B); where «Close as checked» is offered for the
-			// way back, it is the one way (Codex on 5.2).
-			'go_on'   => null === $checked && 'revert' === $run['type'] && 'open' === $run['state'] && null === AB_MCP_Sync_Run::owner_refusal( $run ) && self::keyed(),
+			// A way back of this person, or the takeover of one piece of this
+			// person (goes_on()).
+			'go_on'   => self::goes_on( $run, $checked ),
 			'checked' => $checked,
 			// Where the way back of a takeover goes for not every step it
 			// would take now (plan ohne-lizenz-wege, part 8.1a): some or
@@ -932,6 +1176,39 @@ final class AB_MCP_Transfer {
 			// stores (plan ohne-lizenz-wege, part 8.1b).
 			'period'  => ( 'push' === $run['type'] && 'open' === $run['state'] ) || null !== $checked ? self::ahead( $run ) : null,
 		);
+	}
+
+	/**
+	 * Whether the list offers «Go on» for a run that is open: a way back of
+	 * this person (its owner as wp_site_revert checks it, the switch
+	 * closed), or the takeover of one piece of this person (its owner
+	 * checked with the switch of the person open, as go_on() runs it). Going
+	 * on needs the key (Codex round 2 of branch 12, B); where «Close as
+	 * checked» is offered for a way back, it is the one way (Codex on 5.2).
+	 *
+	 * @param array       $run     The run.
+	 * @param string|null $checked The print of «Close as checked», or null.
+	 * @return bool
+	 */
+	private static function goes_on( array $run, $checked ) {
+		if ( null !== $checked || 'open' !== $run['state'] || ! self::keyed() ) {
+			return false;
+		}
+		if ( self::piece( $run ) ) {
+			return null === AB_MCP_Staging_Gate::as_person( static fn() => AB_MCP_Sync_Run::owner_refusal( $run ) );
+		}
+		return 'revert' === $run['type'] && null === AB_MCP_Sync_Run::owner_refusal( $run );
+	}
+
+	/**
+	 * Whether a run is the takeover of one piece (its plan in the mode of
+	 * one piece, AB_MCP_Sync_Push::plan() with single_item).
+	 *
+	 * @param array $run The run.
+	 * @return bool
+	 */
+	private static function piece( array $run ) {
+		return 'push' === $run['type'] && isset( $run['plan']['selection']['single_item'] );
 	}
 
 	/**
@@ -1378,18 +1655,62 @@ final class AB_MCP_Transfer {
 	}
 
 	/**
-	 * Go on with a way back this person began here (its run belongs to their
-	 * account over wp-admin): action=next of the tool until it is closed, at
-	 * most NEXT_CALLS calls. A way back that left steps out closes with
+	 * Take one piece over as the page showed it (the partial takeover, T1 of
+	 * plan-t1t2.md): its run begun with the switch of the person open
+	 * (AB_MCP_Staging_Gate::as_person()), so that it belongs to the person
+	 * and no AI with the same account runs it, on the plan computed again
+	 * and compared with the state of the form (AB_MCP_Sync_Push::
+	 * begin_for_person()), then gone on with as go_on() does, also where the
+	 * plan has its run already (the same form clicked again, also after its
+	 * steps wrote: begin_for_person() gives that run back without the
+	 * comparison): another request on it answers busy.
+	 *
+	 * @param string $report_id The report the page showed.
+	 * @param int    $entry     The entry of the piece.
+	 * @param string $state     The state of the form the page showed.
+	 * @param bool   $confirmed True only after the nonce of the form was checked.
+	 * @param int    $run_id    Set to the run begun or given back (the page shows its steps); 0 where none.
+	 * @return string|WP_Error
+	 */
+	public static function take_over( $report_id, $entry, $state, $confirmed, &$run_id = 0 ) {
+		self::load();
+		$begun = AB_MCP_Staging_Gate::as_person(
+			static function () use ( $report_id, $entry, $state, $confirmed ) {
+				return AB_MCP_Sync_Push::begin_for_person(
+					array(
+						'report_id' => (string) $report_id,
+						'entry'     => (int) $entry,
+					),
+					$state,
+					$confirmed
+				);
+			}
+		);
+		if ( is_wp_error( $begun ) ) {
+			return $begun;
+		}
+		$run_id = (int) $begun['run_id'];
+		return self::go_on( $run_id );
+	}
+
+	/**
+	 * Go on with a run this person began here: the takeover of one piece
+	 * (go_on_piece()), or a way back (its run belongs to their account over
+	 * wp-admin): action=next of the tool until it is closed, at most
+	 * NEXT_CALLS calls. A way back that left steps out closes with
 	 * findings, and the sentence ends with the steps it left out and the
 	 * way on (AB_MCP_Sync_Engine::left_out_note(); T4-9, P1 of the steering),
 	 * after those it closed without their writer, open (closed_note()).
 	 *
-	 * @param int $run_id The run of the way back.
+	 * @param int $run_id The run.
 	 * @return string|WP_Error
 	 */
 	public static function go_on( $run_id ) {
 		self::load();
+		$run = AB_MCP_Sync_Run::get( (int) $run_id );
+		if ( is_array( $run ) && self::piece( $run ) ) {
+			return self::go_on_piece( (int) $run_id );
+		}
 		$answer = null;
 		for ( $i = 0; $i < self::NEXT_CALLS; $i++ ) {
 			$answer = AB_MCP_Sync_Revert::call(
@@ -1429,6 +1750,108 @@ final class AB_MCP_Transfer {
 		}
 		/* translators: %d: run number of the way back. */
 		return sprintf( __( 'The way back (run %d) is closed with findings: a part changed here since the run wrote it, or did not read back, was left with its value before. Its steps below say what was left and why.', 'alphabridge-mcp' ), (int) $run_id );
+	}
+
+	/**
+	 * Go on with the takeover of one piece of this person: action=next of
+	 * wp_site_push with the switch of the person open (the run, its report
+	 * and packages belong to the connection person), at most NEXT_CALLS
+	 * calls, a further one only while the time of this request carries a
+	 * step (carries_step()). Not closed: it goes on, with the way. Closed:
+	 * what it did (piece_said()).
+	 *
+	 * @param int $run_id The run.
+	 * @return string|WP_Error
+	 */
+	private static function go_on_piece( $run_id ) {
+		$time    = AB_MCP_Sync_Resources::time_for_call();
+		$started = AB_MCP_Sync_Engine::now();
+		$answer  = null;
+		for ( $i = 0; $i < self::NEXT_CALLS && ( 0 === $i || self::carries_step( $time, $started ) ); $i++ ) {
+			$answer = AB_MCP_Staging_Gate::as_person(
+				static function () use ( $run_id ) {
+					return AB_MCP_Sync_Push::call(
+						array(
+							'action' => 'next',
+							'run_id' => (int) $run_id,
+						)
+					);
+				}
+			);
+			if ( is_wp_error( $answer ) ) {
+				return $answer;
+			}
+			if ( in_array( (string) $answer['state'], AB_MCP_Sync_Schema::CLOSED, true ) ) {
+				break;
+			}
+		}
+		$run = AB_MCP_Sync_Run::get( (int) $run_id );
+		if ( ! is_array( $run ) ) {
+			return is_wp_error( $run ) ? $run : AB_MCP_Sync_Run::unknown( (int) $run_id );
+		}
+		if ( ! in_array( (string) $run['state'], AB_MCP_Sync_Schema::CLOSED, true ) ) {
+			$steps  = AB_MCP_Sync_Run::steps( (int) $run_id );
+			$steps  = is_array( $steps ) ? $steps : array();
+			/* translators: 1: run number, 2: steps done, 3: steps of the run. */
+			return sprintf( __( 'The takeover (run %1$d) goes on: %2$d of %3$d steps are done. Go on with it in the list of the runs («Go on with the takeover»).', 'alphabridge-mcp' ), (int) $run_id, self::counts( $steps )['done'], count( $steps ) );
+		}
+		return self::piece_said( $run );
+	}
+
+	/**
+	 * Whether the time of this request carries one more call of a step: the
+	 * measure of AB_MCP_Sync_Engine (its limit, BUDGET where it has none or
+	 * a greater one, less the time used, still holds MIN_TIME, the most one
+	 * step that writes needs, and FILE_RESERVE).
+	 *
+	 * @param array $time    AB_MCP_Sync_Resources::time_for_call().
+	 * @param float $started When the request began to go on.
+	 * @return bool
+	 */
+	private static function carries_step( array $time, $started ) {
+		$limit = (int) $time['limit'] > 0 ? min( (int) $time['limit'], AB_MCP_Sync_Engine::BUDGET ) : AB_MCP_Sync_Engine::BUDGET;
+		return $limit - ( AB_MCP_Sync_Engine::now() - $started ) >= AB_MCP_Sync_Resources::MIN_TIME + AB_MCP_Sync_Engine::FILE_RESERVE;
+	}
+
+	/**
+	 * What a closed takeover of one piece did: done (the piece on this
+	 * site), or closed otherwise with what its steps wrote staying; then
+	 * what its steps left out (result left_out of each write step: the
+	 * target of the staging site, its place, its case) and what this site
+	 * keeps at that place.
+	 *
+	 * @param array $run The run as closed.
+	 * @return string
+	 */
+	private static function piece_said( array $run ) {
+		$id   = (int) $run['run_id'];
+		$said = 'closed_done' === $run['state']
+			/* translators: %d: run number. */
+			? sprintf( __( 'The takeover (run %d) is done: the piece is on this site.', 'alphabridge-mcp' ), $id )
+			/* translators: 1: run number, 2: its state, as the tools name it (closed_aborted, closed_findings). */
+			: sprintf( __( 'The takeover (run %1$d) is closed (%2$s): what its steps wrote stays as written. Its steps below say what was done and why.', 'alphabridge-mcp' ), $id, (string) $run['state'] );
+		$left  = array();
+		$steps = AB_MCP_Sync_Run::steps( $id );
+		foreach ( is_array( $steps ) ? $steps : array() as $step ) {
+			$outs = 'write' === $step['op'] && is_array( $step['result'] ) && is_array( $step['result']['left_out'] ?? null ) ? $step['result']['left_out'] : array();
+			foreach ( $outs as $out ) {
+				$kept   = array_map( 'intval', (array) ( $out['kept'] ?? array() ) );
+				$left[] = sprintf(
+					/* translators: 1: the kind of the target left out (term, attachment, page), 2: its id on the staging site, 3: the place (term:category, meta:_thumbnail_id), 4: its case of the table, 5: what this site keeps there (kind and ids), or «nothing». */
+					__( '%1$s %2$d of the staging site at %3$s (case %4$s), this site keeps %5$s there', 'alphabridge-mcp' ),
+					(string) ( $out['kind'] ?? $out['space'] ),
+					(int) $out['id'],
+					(string) $out['at'],
+					(string) $out['case'],
+					array() === $kept ? __( 'nothing', 'alphabridge-mcp' ) : $out['space'] . ' ' . implode( ', ', $kept )
+				);
+			}
+		}
+		if ( array() === $left ) {
+			return $said;
+		}
+		/* translators: %s: what the steps left out, separated by semicolons. */
+		return $said . ' ' . sprintf( __( 'Left out, as the page showed: %s. It stays out until a piece of its own takes it over; its pair and the next report name it.', 'alphabridge-mcp' ), implode( '; ', $left ) );
 	}
 
 	/**

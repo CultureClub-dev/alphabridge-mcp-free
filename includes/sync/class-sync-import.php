@@ -739,6 +739,110 @@ final class AB_MCP_Sync_Import {
 	}
 
 	/**
+	 * The packages of objects and of media this account took over here over
+	 * this connection for a report, complete, by id, sorted (the entrance of
+	 * the person plans a piece with them; T1 of plan-t1t2.md). Reads only
+	 * what find() gives out: the groups of this account whose record keeps
+	 * this connection; their manifests and chunks are read and checked when
+	 * a run reads them (taken()).
+	 *
+	 * @param string $report_hash The report.
+	 * @return string[]|WP_Error
+	 */
+	public static function own_for( $report_hash ) {
+		$groups = AB_MCP_Protected_Store::groups( 'in' );
+		if ( is_wp_error( $groups ) ) {
+			return $groups;
+		}
+		$out = array();
+		foreach ( $groups as $group ) {
+			if ( 0 !== strpos( (string) $group['label'], self::LABEL ) || (int) get_current_user_id() !== (int) $group['user_id'] ) {
+				continue;
+			}
+			$found = self::record( $group );
+			if ( is_wp_error( $found ) ) {
+				return $found;
+			}
+			$expect = null === $found ? null : $found['expect'];
+			if ( ! is_array( $expect ) || ! self::connected( $found ) || ! in_array( $expect['purpose'] ?? null, array( 'objects', 'media' ), true ) || self::LABEL . ( $expect['package_id'] ?? '' ) !== (string) $group['label'] || ! hash_equals( (string) $report_hash, (string) ( $expect['report_hash'] ?? '' ) ) ) {
+				continue;
+			}
+			$files = AB_MCP_Protected_Store::files( 'in', $group['gid'] );
+			if ( is_wp_error( $files ) ) {
+				return $files;
+			}
+			if ( isset( $files[ self::COMPLETE ] ) ) {
+				$out[] = (string) $expect['package_id'];
+			}
+		}
+		$out = array_values( array_unique( $out ) );
+		sort( $out );
+		return $out;
+	}
+
+	/**
+	 * Why this account has no packages over this connection to plan a piece
+	 * of a report with, for the page of the person (T1 of plan-t1t2.md, P3):
+	 * null where its package of objects for that report is complete here
+	 * (own_for() names it) and none of its packages for that report is
+	 * incomplete; else incomplete, the first of its packages of objects or
+	 * media for that report that is not complete; else other, the first of
+	 * them complete for another report; else none. A package of another
+	 * account or connection is none as well: find() does not tell it from
+	 * one that is not there. Reads only what own_for() reads.
+	 *
+	 * @param string $report_hash The report.
+	 * @return array{state:string,package_id:string|null,purpose:string|null}|null|WP_Error
+	 */
+	public static function own_unready( $report_hash ) {
+		$groups = AB_MCP_Protected_Store::groups( 'in' );
+		if ( is_wp_error( $groups ) ) {
+			return $groups;
+		}
+		$seen = array();
+		foreach ( $groups as $group ) {
+			if ( 0 !== strpos( (string) $group['label'], self::LABEL ) || (int) get_current_user_id() !== (int) $group['user_id'] ) {
+				continue;
+			}
+			$found = self::record( $group );
+			if ( is_wp_error( $found ) ) {
+				return $found;
+			}
+			$expect = null === $found ? null : $found['expect'];
+			if ( ! is_array( $expect ) || ! self::connected( $found ) || ! in_array( $expect['purpose'] ?? null, array( 'objects', 'media' ), true ) || self::LABEL . ( $expect['package_id'] ?? '' ) !== (string) $group['label'] ) {
+				continue;
+			}
+			$files = AB_MCP_Protected_Store::files( 'in', $group['gid'] );
+			if ( is_wp_error( $files ) ) {
+				return $files;
+			}
+			$complete = isset( $files[ self::COMPLETE ] );
+			if ( ! hash_equals( (string) $report_hash, (string) ( $expect['report_hash'] ?? '' ) ) ) {
+				$state = $complete ? 'other' : null;
+			} elseif ( ! $complete ) {
+				$state = 'incomplete';
+			} else {
+				$state = 'objects' === $expect['purpose'] ? 'ready' : null;
+			}
+			if ( null !== $state && ! isset( $seen[ $state ] ) ) {
+				$seen[ $state ] = array(
+					'state'      => $state,
+					'package_id' => (string) $expect['package_id'],
+					'purpose'    => (string) $expect['purpose'],
+				);
+			}
+		}
+		if ( isset( $seen['incomplete'] ) || ! isset( $seen['ready'] ) ) {
+			return $seen['incomplete'] ?? ( $seen['other'] ?? array(
+				'state'      => 'none',
+				'package_id' => null,
+				'purpose'    => null,
+			) );
+		}
+		return null;
+	}
+
+	/**
 	 * Whether a package was begun over the connection of this call: the
 	 * connection its record keeps is this one (a record without one, of a
 	 * version before, is of none).
