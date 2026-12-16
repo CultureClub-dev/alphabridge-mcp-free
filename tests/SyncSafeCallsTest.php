@@ -487,6 +487,7 @@ final class SyncSafeCallsTest extends TestCase {
 			'AB_MCP_Guidance::settings_url' => array( 1, 'staging_page(): the page AlphaBridge → Staging, its path put after the stored address of the staging site for the sentence of no_permit and permit_account.' ),
 			'AB_MCP_Staging_Gate::as_person' => array( 1, 'locked(): begin() and go_on() run only for a person (manage_options, no token), so the import and the report are hers.' ),
 			'AB_MCP_Transfer::load'         => array( 1, 'load(): the classes of the report the pickup reckons.' ),
+			'AB_MCP_Transfer::piece_refs'   => array( 1, 'report_step(): the refs of the pieces of the first page of the report of the person and of what goes with them, read only, for the orders of objects and media (P3).' ),
 			'__'                            => array( 21, 'said() and run(): the sentences of each case of the pickup with their way, in the language of the site as they are made; no value the takeover compares or hashes.' ),
 			'_n'                            => array( 1, 'run(): how many packages are here so far, for the page.' ),
 			'admin_url'                     => array( 1, 'staging_page(): the part of the address of the page AlphaBridge → Staging after wp-admin, put after the stored address of the staging site.' ),

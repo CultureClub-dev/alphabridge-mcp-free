@@ -956,6 +956,55 @@ final class AB_MCP_Transfer {
 	}
 
 	/**
+	 * The refs the contents of the first page of pieces need (T5, the
+	 * pickup): kind and staging ref of each piece of that page (as pieces()
+	 * lists them) that goes, and of everything that goes with it
+	 * (single.with: images, terms, patterns); the attachments among them
+	 * once more for the media. Reads only; with the switch of the person
+	 * open, as the entrance.
+	 *
+	 * @param string $report_id The report of the person, done.
+	 * @return array{objects:array[],media:array[]}|WP_Error
+	 */
+	public static function piece_refs( $report_id ) {
+		$anchor = AB_MCP_Sync_Anchor::active();
+		$found  = AB_MCP_Sync_Report::find( $report_id, null === $anchor ? '' : (string) $anchor['source_id'] );
+		if ( is_wp_error( $found ) ) {
+			return $found;
+		}
+		$refs   = array();
+		$listed = 0;
+		foreach ( null === $found['index'] ? array() : $found['index']['parts'] as $part ) {
+			$list = AB_MCP_Sync_Proposal::read_part( $found['gid'], $part, AB_MCP_Sync_Report::concurrent() );
+			if ( is_wp_error( $list ) ) {
+				return $list;
+			}
+			foreach ( $list as $entry ) {
+				if ( ! is_array( $entry ) || ! in_array( $entry['single']['action'] ?? null, self::TAKEABLE, true ) || ! AB_MCP_Sync_Push::own_piece( $entry ) ) {
+					continue;
+				}
+				if ( ++$listed > self::PIECES ) {
+					break 2;
+				}
+				if ( 'goes' !== ( $entry['single']['verdict'] ?? null ) || ! isset( $entry['staging']['ref'] ) ) {
+					continue;
+				}
+				foreach ( array_merge( array( array( 'kind' => $entry['kind'], 'ref' => $entry['staging']['ref'] ) ), $entry['single']['with'] ?? array() ) as $one ) {
+					$refs[ $one['kind'] . "\0" . $one['ref'] ] = array(
+						'kind' => (string) $one['kind'],
+						'ref'  => (string) $one['ref'],
+					);
+				}
+			}
+		}
+		$refs = array_values( $refs );
+		return array(
+			'objects' => $refs,
+			'media'   => array_values( array_filter( $refs, static fn( array $one ): bool => 'attachment' === $one['kind'] ) ),
+		);
+	}
+
+	/**
 	 * One piece as the page names it before the click: its entry, kind and
 	 * identity on the staging site, its verdict as the report gives it
 	 * (single: goes, locked, waits), what goes with it (with), what it

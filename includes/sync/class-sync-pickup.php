@@ -27,7 +27,15 @@
  * series with the cursor the package named. After the last package
  * AB_MCP_Sync_Report::call() reckons the report of the person with the
  * packages of the series, and goes on with its report_id until it is done.
- * Both under the switch of the person: what the person fetched is hers, not
+ * The same click then brings the contents of the pieces of the first page
+ * of the report (P3, AB_MCP_Transfer::piece_refs(): each piece that goes
+ * and what goes with it): orders of objects, then of media (MAX_MEDIA
+ * attachments each; what a package of media leaves out is in the next
+ * order), each taken over with the report_hash, so the form of a piece is
+ * there without a further click. A fetch address that does not answer (it
+ * expired) is not renewed on the staging site: the package is ordered anew,
+ * once in the same click.
+ * All under the switch of the person: what the person fetched is hers, not
  * that of the same account over a tool. Each request works BUDGET seconds,
  * then the page says that it goes on.
  *
@@ -201,18 +209,32 @@ final class AB_MCP_Sync_Pickup {
 
 	/**
 	 * The pickup of this person as the page shows it: its stage (inventory,
-	 * report, done), the packages taken over, the code of the last refusal
-	 * ('' for none); null where there is none for this person and pair.
+	 * report, objects, media, done), the packages taken over, the code of
+	 * the last refusal ('' for none), the codes of files a package of media
+	 * left out (media_too_large, media_unread); null where there is none
+	 * for this person and pair.
 	 *
-	 * @return array{stage:string,packages:int,code:string}|null
+	 * @return array{stage:string,packages:int,code:string,notes:string[]}|null
 	 */
 	public static function state() {
 		$state = self::mine();
 		return null === $state ? null : array(
 			'stage'    => $state['stage'],
-			'packages' => count( $state['packages'] ),
+			'packages' => self::count_of( $state ),
 			'code'     => $state['code'],
+			'notes'    => array_values( (array) ( $state['notes'] ?? array() ) ),
 		);
+	}
+
+	/**
+	 * The packages of the staging site taken over so far: those of the
+	 * inventory and those of the contents.
+	 *
+	 * @param array $state State.
+	 * @return int
+	 */
+	private static function count_of( array $state ) {
+		return count( $state['packages'] ) + count( (array) ( $state['contents'] ?? array() ) );
 	}
 
 	/**
@@ -265,6 +287,12 @@ final class AB_MCP_Sync_Pickup {
 			'packages'  => array(),
 			'report_id' => null,
 			'code'      => '',
+			'hash'      => null,
+			'objects'   => array(),
+			'media'     => array(),
+			'contents'  => array(),
+			'renewed'   => false,
+			'notes'     => array(),
 		);
 	}
 
@@ -312,7 +340,13 @@ final class AB_MCP_Sync_Pickup {
 		$fetcher = null === $fetcher ? new AB_MCP_Sync_Fetcher() : $fetcher;
 		$until   = self::now() + self::BUDGET;
 		do {
-			$step          = 'report' === $state['stage'] ? self::report_step( $state ) : self::inventory_step( $state, $fetcher );
+			if ( 'report' === $state['stage'] ) {
+				$step = self::report_step( $state );
+			} elseif ( 'objects' === $state['stage'] || 'media' === $state['stage'] ) {
+				$step = self::contents_step( $state, $fetcher );
+			} else {
+				$step = self::inventory_step( $state, $fetcher );
+			}
 			$state['code'] = is_wp_error( $step ) ? (string) $step->get_error_code() : '';
 			self::keep( $state );
 			if ( is_wp_error( $step ) ) {
@@ -322,8 +356,18 @@ final class AB_MCP_Sync_Pickup {
 		if ( 'done' === $state['stage'] ) {
 			return __( 'The state of the staging site is here: its report is ready, and its pieces are listed on the page AlphaBridge → Staging.', 'alphabridge-mcp' );
 		}
+		return self::goes_on( self::count_of( $state ) );
+	}
+
+	/**
+	 * The sentence while fetching goes on.
+	 *
+	 * @param int $packages The packages taken over so far.
+	 * @return string
+	 */
+	public static function goes_on( $packages ) {
 		/* translators: %d: the packages of the staging site taken over so far. */
-		return sprintf( _n( 'Fetching goes on: %d package of the staging site is here so far. Use Continue fetching to go on.', 'Fetching goes on: %d packages of the staging site are here so far. Use Continue fetching to go on.', count( $state['packages'] ), 'alphabridge-mcp' ), count( $state['packages'] ) );
+		return sprintf( _n( 'Fetching goes on: %d package of the staging site is here so far. Use Continue fetching to go on.', 'Fetching goes on: %d packages of the staging site are here so far. Use Continue fetching to go on.', $packages, 'alphabridge-mcp' ), $packages );
 	}
 
 	/**
@@ -366,14 +410,9 @@ final class AB_MCP_Sync_Pickup {
 				'fetch'      => $state['current']['fetch'],
 			);
 		}
-		$taken = AB_MCP_Sync_Import::call( $args, $fetcher );
-		if ( is_wp_error( $taken ) || ( empty( $taken['complete'] ) && ! empty( $taken['failed'] ) ) ) {
-			// The next step orders this package again.
-			$state['current'] = null;
-			return is_wp_error( $taken ) ? $taken : self::said( 'chunks' );
-		}
-		if ( empty( $taken['complete'] ) ) {
-			return null;
+		$taken = self::imported( $state, $args, $fetcher );
+		if ( true !== $taken ) {
+			return $taken;
 		}
 		$state['packages'][] = (string) $state['current']['package_id'];
 		$state['cursor']     = $state['current']['cursor'];
@@ -402,10 +441,110 @@ final class AB_MCP_Sync_Pickup {
 			return $answer;
 		}
 		$state['report_id'] = (string) $answer['report_id'];
-		if ( ! empty( $answer['done'] ) ) {
-			$state['stage'] = 'done';
+		if ( empty( $answer['done'] ) ) {
+			return null;
+		}
+		// The same click goes on with the contents of the first page of pieces.
+		$refs = AB_MCP_Transfer::piece_refs( $state['report_id'] );
+		if ( is_wp_error( $refs ) ) {
+			return $refs;
+		}
+		$state['hash']    = (string) $answer['report_hash'];
+		$state['objects'] = $refs['objects'];
+		$state['media']   = $refs['media'];
+		$state['stage']   = array() === $refs['objects'] ? 'done' : 'objects';
+		return null;
+	}
+
+	/**
+	 * One step of the contents: order the next package of objects (or of
+	 * media) for the refs not yet taken over, or take the package of the
+	 * last order further. What a package of media leaves out (left) goes
+	 * into the next order; files too large or unread are noted.
+	 *
+	 * @param array  $state   State (changed).
+	 * @param object $fetcher Fetcher.
+	 * @return null|WP_Error
+	 */
+	private static function contents_step( array &$state, $fetcher ) {
+		$purpose = $state['stage'];
+		if ( null === $state['current'] ) {
+			$refs    = array_slice( $state[ $purpose ], 0, 'media' === $purpose ? AB_MCP_Sync_Order::MAX_MEDIA : AB_MCP_Sync_Order::MAX_REFS );
+			$package = self::order( $purpose, null, $fetcher, $state['hash'], $refs );
+			if ( is_wp_error( $package ) ) {
+				return $package;
+			}
+			$media = 'media' === $purpose && isset( $package['media'] ) && is_array( $package['media'] ) ? $package['media'] : array();
+			$left  = isset( $media['left'] ) && is_array( $media['left'] ) ? array_map( 'strval', $media['left'] ) : array();
+			foreach ( array( 'too_large', 'unread' ) as $list ) {
+				if ( ! empty( $media[ $list ] ) && ! in_array( 'media_' . $list, $state['notes'], true ) ) {
+					$state['notes'][] = 'media_' . $list;
+				}
+			}
+			$state['current'] = array(
+				'package_id' => $package['package_id'],
+				'fetch'      => $package['fetch'],
+				'rest'       => array_merge(
+					array_values( array_filter( $refs, static fn( array $one ): bool => in_array( $one['ref'], $left, true ) ) ),
+					array_slice( $state[ $purpose ], count( $refs ) )
+				),
+			);
+			$args             = array(
+				'package_id'  => $package['package_id'],
+				'manifest'    => $package['manifest'],
+				'purpose'     => $purpose,
+				'report_hash' => $state['hash'],
+				'fetch'       => $package['fetch'],
+			);
+		} else {
+			$args = array(
+				'package_id' => $state['current']['package_id'],
+				'fetch'      => $state['current']['fetch'],
+			);
+		}
+		$taken = self::imported( $state, $args, $fetcher );
+		if ( true !== $taken ) {
+			return $taken;
+		}
+		$state['contents'][] = (string) $state['current']['package_id'];
+		$state[ $purpose ]   = $state['current']['rest'];
+		$state['current']    = null;
+		if ( array() === $state[ $purpose ] ) {
+			$state['stage'] = 'objects' === $purpose && array() !== $state['media'] ? 'media' : 'done';
+		} elseif ( count( $state['contents'] ) >= AB_MCP_Sync_Proposal::MAX_PACKAGES ) {
+			return self::said( 'failed' );
 		}
 		return null;
+	}
+
+	/**
+	 * Take the package of the last order further: true once it is complete,
+	 * null while it goes on. A part that did not arrive (a fetch address
+	 * that expired) orders the package anew, once in the same click; after
+	 * that, and on every other refusal, the next click orders it.
+	 *
+	 * @param array  $state   State (changed).
+	 * @param array  $args    The arguments of AB_MCP_Sync_Import::call().
+	 * @param object $fetcher Fetcher.
+	 * @return true|null|WP_Error
+	 */
+	private static function imported( array &$state, array $args, $fetcher ) {
+		$taken = AB_MCP_Sync_Import::call( $args, $fetcher );
+		$cut   = ! is_wp_error( $taken ) && empty( $taken['complete'] ) && ! empty( $taken['failed'] );
+		if ( is_wp_error( $taken ) || $cut ) {
+			$state['current'] = null;
+			if ( $cut && empty( $state['renewed'] ) ) {
+				$state['renewed'] = true;
+				return null;
+			}
+			$state['renewed'] = false;
+			return is_wp_error( $taken ) ? $taken : self::said( 'chunks' );
+		}
+		if ( empty( $taken['complete'] ) ) {
+			return null;
+		}
+		$state['renewed'] = false;
+		return true;
 	}
 
 	/* ------------------------------------------------------------ order */
@@ -414,12 +553,14 @@ final class AB_MCP_Sync_Pickup {
 	 * Order a package of the staging site: the package the staging site
 	 * made, or why there is none (said()).
 	 *
-	 * @param string     $purpose inventory.
-	 * @param array|null $cursor  The cursor of the series, null for its first package.
-	 * @param object     $fetcher Fetcher.
+	 * @param string      $purpose     inventory, objects, media.
+	 * @param array|null  $cursor      The cursor of the series, null for its first package (and for objects, media).
+	 * @param object      $fetcher     Fetcher.
+	 * @param string|null $report_hash The report the objects or media are for.
+	 * @param array[]     $refs        Their refs: kind, ref.
 	 * @return array|WP_Error
 	 */
-	private static function order( $purpose, $cursor, $fetcher ) {
+	private static function order( $purpose, $cursor, $fetcher, $report_hash = null, array $refs = array() ) {
 		$partner = AB_MCP_Sync_Anchor::partner();
 		if ( is_wp_error( $partner ) ) {
 			return $partner;
@@ -436,8 +577,8 @@ final class AB_MCP_Sync_Pickup {
 			'expires'     => time() + self::ORDER_TTL,
 			'purpose'     => $purpose,
 			'cursor'      => $cursor,
-			'report_hash' => null,
-			'refs'        => array(),
+			'report_hash' => $report_hash,
+			'refs'        => $refs,
 			'pair'        => (string) AB_MCP_Sync_Anchor::pair_print(),
 			'given'       => false,
 		);
