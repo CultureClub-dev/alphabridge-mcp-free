@@ -240,6 +240,22 @@ final class AB_MCP_Sync_Pickup {
 	}
 
 	/**
+	 * Whether the pickup of another person for the pair as it is stands
+	 * stored and not done: the page begins none over it by itself (H2 of
+	 * «Holen»), as each begin replaces it. Reads only.
+	 *
+	 * @return bool
+	 */
+	public static function another() {
+		$state = get_option( self::OPTION, null );
+		$print = AB_MCP_Sync_Anchor::pair_print();
+		if ( ! is_array( $state ) || ! isset( $state['user'], $state['pair'], $state['stage'] ) || null === $print ) {
+			return false;
+		}
+		return (int) $state['user'] !== get_current_user_id() && hash_equals( (string) $state['pair'], $print ) && 'done' !== $state['stage'];
+	}
+
+	/**
 	 * A print of the whole state of the pickup of this person as it is
 	 * stored (its order, cursor, report and contents with it) and of the
 	 * files of the package it goes on with that arrived so far (arrived()),
@@ -860,7 +876,9 @@ final class AB_MCP_Sync_Pickup {
 	 * the words of the tools (way; the fields of T1 stay as they are):
 	 * pickup, its stage, packages and code, with way the sentence of its
 	 * refusal or that it goes on (null when done) and notes the sentences
-	 * of files a package of media left out (null without a pickup); said,
+	 * of files a package of media left out (null without a pickup);
+	 * another, whether the pickup of another person goes on (another());
+	 * said,
 	 * no report of the person or one outdated: fetch; packages, none, of an
 	 * earlier fetch or incomplete: fetch again; each piece refused for want
 	 * of its contents (fetch again), or because its content on the staging
@@ -879,6 +897,7 @@ final class AB_MCP_Sync_Pickup {
 			'way'      => '' !== $state['code'] ? self::way_of( $state['code'] ) : ( 'done' === $state['stage'] ? null : self::goes_on( $state['packages'] ) ),
 			'notes'    => array_map( static fn( $code ) => self::said( $code )->get_error_message(), $state['notes'] ),
 		);
+		$out['another'] = self::another();
 		if ( is_array( $out['said'] ) ) {
 			$out['said']['way'] = in_array( $out['said']['code'], self::NO_REPORT, true ) ? __( 'No current state of the staging site is on this site: use Fetch the state from staging on the page AlphaBridge → Staging.', 'alphabridge-mcp' ) : null;
 		}

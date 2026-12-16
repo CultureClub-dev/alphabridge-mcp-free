@@ -11950,6 +11950,12 @@ msgstr "Su questo sito è ancora aperto un trasferimento, quindi il recupero att
 msgid "Fetching did not go through this time: this page tries again by itself in a few minutes."
 msgstr "Il recupero non è andato a buon fine questa volta: questa pagina riprova da sola tra qualche minuto."
 
+msgid "Someone else is fetching the state of the staging site right now: wait until it is done, then reload this page."
+msgstr "Qualcun altro sta recuperando in questo momento lo stato del sito di staging: attendi che finisca, poi ricarica questa pagina."
+
+msgid "Paused: use Fetch the state from staging when you are ready."
+msgstr "In pausa: usa Recupera lo stato dallo staging quando sei pronto."
+
 msgid "Another takeover or way back is still open, so the pairs of this run cannot be taken back now. Go on with it or abort it in its row or in the list of the runs below; then its pairs show here."
 msgstr "Un altro trasferimento o un’altra via del ritorno è ancora aperto, quindi le coppie di questa esecuzione non possono essere riportate indietro ora. Proseguilo o abbandonalo nella sua riga o nell’elenco delle esecuzioni qui sotto; poi le sue coppie compaiono qui."
 

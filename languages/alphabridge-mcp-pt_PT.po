@@ -11950,6 +11950,12 @@ msgstr "Ainda há uma assunção aberta neste site, por isso a obtenção aguard
 msgid "Fetching did not go through this time: this page tries again by itself in a few minutes."
 msgstr "A obtenção não foi concluída desta vez: esta página tenta de novo sozinha dentro de alguns minutos."
 
+msgid "Someone else is fetching the state of the staging site right now: wait until it is done, then reload this page."
+msgstr "Outra pessoa está a obter neste momento o estado do site de staging: aguarde até terminar e depois recarregue esta página."
+
+msgid "Paused: use Fetch the state from staging when you are ready."
+msgstr "Em pausa: use Obter o estado do staging quando estiver pronto."
+
 msgid "Another takeover or way back is still open, so the pairs of this run cannot be taken back now. Go on with it or abort it in its row or in the list of the runs below; then its pairs show here."
 msgstr "Outra assunção ou caminho de volta ainda está aberto, por isso os pares desta execução não podem ser revertidos agora. Prossiga com ele ou cancele-o na sua linha ou na lista de execuções abaixo; depois os seus pares aparecem aqui."
 

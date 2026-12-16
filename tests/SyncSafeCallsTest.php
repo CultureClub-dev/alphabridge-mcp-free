@@ -493,7 +493,7 @@ final class SyncSafeCallsTest extends TestCase {
 			'_n'                            => array( 2, 'goes_on() and run(): how many packages are here so far, how many files did not come along, for the page.' ),
 			'admin_url'                     => array( 1, 'staging_page(): the part of the address of the page AlphaBridge → Staging after wp-admin, put after the stored address of the staging site.' ),
 			'delete_option'                 => array( 3, 'fresh() and cancel(): the open order and the state of the pickup go; no value of the takeover.' ),
-			'get_option'                    => array( 1, 'mine(): the state of the pickup of this person, read only for the pair it was begun for.' ),
+			'get_option'                    => array( 2, 'mine(): the state of the pickup of this person, read only for the pair it was begun for; another(): whether the pickup of another person for the pair goes on, read only, so the page begins none over it (H2 of «Holen»).' ),
 			'home_url'                      => array( 1, 'sheet(): the address of this production site in the order sheet (AB_MCP_Sync_Key::site_form()), as the staging site compares it with its stored one.' ),
 			'update_option'                 => array( 1, 'keep(): the state of the pickup (no autoload).' ),
 		),

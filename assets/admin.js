@@ -926,7 +926,18 @@
 	 * hidden and one line says that it tries again. At most five sends in
 	 * a row, whatever the code, and the tries of the code: then its
 	 * sentence and «Continue fetching» stand again. A stand without a code
-	 * (it moved on) and a click start the count anew. ---- */
+	 * (it moved on) and a click start the count anew.
+	 * Opening the page (data-ab-auto-open, H2 of «Holen»: the person has no
+	 * valid report) presses «Fetch the state from staging» once; after each
+	 * such send the next waits 1, 5, then 15 minutes from it, at most five
+	 * until a report shows or the person clicks. A tab that shows a report
+	 * (data-ab-auto-report) keeps its time; while it is younger than a day
+	 * a tab with the form of opening reloads instead, once for it. While
+	 * the fetching of another person goes on (data-ab-auto-look) the page
+	 * hides «Fetch the state from staging» and reloads after 1, 5, then 15
+	 * minutes; after five times the button stands. While a field of the
+	 * page is changed and not saved, nothing is sent and nothing reloads.
+	 * ---- */
 	( function () {
 		var forms = Array.prototype.slice.call( document.querySelectorAll( 'form[data-ab-auto-key]' ) );
 		var store = null;
@@ -957,11 +968,13 @@
 		var SENT  = 25000;
 		var TRIES = 5;
 		var PAUSE = [ 60000, 300000, 900000 ];
+		var DAY   = 86400000;
 		var born  = Date.now();
 		var own   = false;
 		var gone  = false;
 		var armed = null;
 		var timer = null;
+		var typed = [];
 		function read( key ) {
 			try {
 				return JSON.parse( store.getItem( 'ab-auto:' + key ) || '{}' ) || {};
@@ -974,10 +987,53 @@
 				store.setItem( 'ab-auto:' + key, JSON.stringify( rec ) );
 			} catch ( err ) {}
 		}
+		// The form of opening the page (H2).
+		function opening( form ) {
+			return null !== form.getAttribute( 'data-ab-auto-open' );
+		}
+		// A field of the page the person changed and has not saved (as it was again: not changed).
+		function edited() {
+			return typed.some( function ( el ) {
+				var type  = String( el.type || '' ).toLowerCase();
+				var first = -1;
+				if ( 'checkbox' === type || 'radio' === type ) {
+					return el.checked !== el.defaultChecked;
+				}
+				if ( el.options ) {
+					Array.prototype.forEach.call( el.options, function ( o, i ) {
+						first = o.defaultSelected && first < 0 ? i : first;
+					} );
+					return el.options.length > 0 && el.selectedIndex !== Math.max( 0, first );
+				}
+				return el.value !== el.defaultValue;
+			} );
+		}
+		function touch( e ) {
+			var el   = e.target;
+			var type = el ? String( el.type || ( el.getAttribute && el.getAttribute( 'type' ) ) || '' ).toLowerCase() : '';
+			if ( ! el || ! /^(INPUT|TEXTAREA|SELECT)$/.test( el.tagName || '' ) || /^(hidden|search|submit|button)$/.test( type ) || ( el.closest && el.closest( 'form[data-ab-auto-key]' ) ) || typed.indexOf( el ) >= 0 ) {
+				return;
+			}
+			typed.push( el );
+		}
+		document.addEventListener( 'input', touch );
+		document.addEventListener( 'change', touch );
+		// Another tab shows a report younger than a day: the form of opening reloads instead of beginning, once for it.
+		function newer( form, key, now ) {
+			var at  = read( key + ':report' ).at || 0;
+			var rec = read( key );
+			if ( ! opening( form ) || ! at || now - at >= DAY || at === rec.reloaded || edited() ) {
+				return false;
+			}
+			rec.reloaded = at;
+			write( key, rec );
+			window.location.reload();
+			return true;
+		}
 		function say( form, what ) {
 			var line = form.querySelector( '[data-ab-auto-line]' );
 			// The sentence and the button of a refused step, while the page tries again by itself.
-			var away = null !== form.getAttribute( 'data-ab-auto-retry' ) && ( 'wait' === what || 'goes' === what || 'working' === what );
+			var away = ( null !== form.getAttribute( 'data-ab-auto-retry' ) || opening( form ) ) && ( 'wait' === what || 'goes' === what || 'working' === what );
 			Array.prototype.forEach.call( form.querySelectorAll( '[data-ab-auto-hide]' ), function ( el ) {
 				el.hidden = away;
 			} );
@@ -1025,6 +1081,10 @@
 		// send or click of any tab (or since it was first seen here).
 		function due( form, rec ) {
 			var first = parseInt( form.getAttribute( 'data-ab-auto-wait' ), 10 ) || 1;
+			// Opening the page: the pause after its last send.
+			if ( opening( form ) ) {
+				return ( rec.opens || 0 ) ? ( rec.opened || 0 ) + PAUSE[ Math.min( rec.opens - 1, PAUSE.length - 1 ) ] : 0;
+			}
 			var pause = first > 1 ? first * 60000 : PAUSE[ Math.min( rec.retries || 0, PAUSE.length - 1 ) ];
 			return Math.max( rec.sent || 0, rec.click || 0, rec.seen || 0 ) + pause;
 		}
@@ -1039,6 +1099,10 @@
 			var last = lately( rec.sends, now )[ stand ];
 			if ( rec.stop ) {
 				return 'rest';
+			}
+			// Opening the page: five sends, then the person; between them only the pause counts.
+			if ( opening( form ) ) {
+				return ( rec.opens || 0 ) >= TRIES ? 'person' : '';
 			}
 			if ( tries( form ) ) {
 				return ( rec.tries || 0 ) >= TRIES || ( ( rec.codes || {} )[ form.getAttribute( 'data-ab-auto-code' ) ] || 0 ) >= tries( form ) ? 'person' : '';
@@ -1114,7 +1178,7 @@
 				delete rec.seen;
 			}
 			write( key, rec );
-			if ( armed ) {
+			if ( armed || newer( form, key, now ) ) {
 				return;
 			}
 			var why = hold( form, rec, stand, now );
@@ -1126,13 +1190,18 @@
 				return say( form, why );
 			}
 			armed = { form: form, key: key, stand: stand, sent: false };
-			var pause = tries( form ) ? Math.max( WAIT, due( form, rec ) - now ) : WAIT;
+			var pause = tries( form ) || opening( form ) ? Math.max( WAIT, due( form, rec ) - now ) : WAIT;
 			say( form, pause > WAIT ? 'wait' : 'goes' );
 			timer = setTimeout( function go() {
 				timer   = null;
 				var now = Date.now();
 				var rec = read( key );
 				if ( gone ) {
+					return;
+				}
+				// A field of the page changed and not saved: neither a reload nor a send.
+				if ( edited() ) {
+					timer = setTimeout( go, WAIT );
 					return;
 				}
 				if ( ! rec.stop && rec.stand !== stand ) {
@@ -1146,9 +1215,12 @@
 					return say( form, why );
 				}
 				// Another tab tried it again meanwhile: the next pause.
-				if ( tries( form ) && due( form, rec ) > now ) {
+				if ( ( tries( form ) || opening( form ) ) && due( form, rec ) > now ) {
 					say( form, 'wait' );
 					timer = setTimeout( go, due( form, rec ) - now );
+					return;
+				}
+				if ( newer( form, key, now ) ) {
 					return;
 				}
 				var focus = document.activeElement;
@@ -1160,8 +1232,12 @@
 				rec.sentStand      = stand;
 				rec.sends          = lately( rec.sends, now );
 				rec.sends[ stand ] = { at: now, tab: tab };
-				// Each send counts, whatever the code; a refused step also for its code and its pause.
+				// Each send counts, whatever the code; a refused step also for its code and its pause; opening the page for its own.
 				rec.tries = ( rec.tries || 0 ) + 1;
+				if ( opening( form ) ) {
+					rec.opens  = ( rec.opens || 0 ) + 1;
+					rec.opened = now;
+				}
 				if ( tries( form ) ) {
 					rec.retries = ( rec.retries || 0 ) + 1;
 					rec.codes   = rec.codes || {};
@@ -1181,20 +1257,83 @@
 				say( form, 'working' );
 			}, pause );
 		}
+		// A report that shows: its time for the other tabs, and the count of opening the page ends. A
+		// form without the fetching of another person: its looks start anew.
+		forms.forEach( function ( f ) {
+			var key = f.getAttribute( 'data-ab-auto-key' );
+			var at  = 1000 * ( parseInt( f.getAttribute( 'data-ab-auto-report' ), 10 ) || 0 );
+			var rec = read( key );
+			var was = JSON.stringify( rec );
+			if ( at && at > ( read( key + ':report' ).at || 0 ) ) {
+				write( key + ':report', { at: at } );
+				delete rec.opens;
+				delete rec.opened;
+			}
+			if ( null === f.getAttribute( 'data-ab-auto-look' ) ) {
+				delete rec.looks;
+				delete rec.looked;
+			}
+			if ( JSON.stringify( rec ) !== was ) {
+				write( key, rec );
+			}
+		} );
+		// The fetching of another person goes on: the button hidden, the page looks again after the pause.
+		function look( form ) {
+			var key  = form.getAttribute( 'data-ab-auto-key' );
+			var rec  = read( key );
+			var hide = function ( away ) {
+				Array.prototype.forEach.call( form.querySelectorAll( '[data-ab-auto-hide]' ), function ( el ) {
+					el.hidden = away;
+				} );
+			};
+			if ( ( rec.looks || 0 ) >= TRIES ) {
+				return hide( false );
+			}
+			hide( true );
+			var at = ( rec.looked || Date.now() ) + PAUSE[ Math.min( rec.looks || 0, PAUSE.length - 1 ) ];
+			timer  = setTimeout( function again() {
+				timer = null;
+				if ( gone ) {
+					return;
+				}
+				if ( edited() ) {
+					timer = setTimeout( again, WAIT );
+					return;
+				}
+				var r    = read( key );
+				r.looks  = ( r.looks || 0 ) + 1;
+				r.looked = Date.now();
+				write( key, r );
+				window.location.reload();
+			}, Math.max( WAIT, at - Date.now() ) );
+		}
 		// A run before the fetching.
 		forms.filter( function ( f ) {
 			return null !== f.getAttribute( 'data-ab-auto' ) && 0 === f.getAttribute( 'data-ab-auto-key' ).indexOf( 'run' );
 		} ).concat( forms.filter( function ( f ) {
 			return null !== f.getAttribute( 'data-ab-auto' ) && 0 !== f.getAttribute( 'data-ab-auto-key' ).indexOf( 'run' );
 		} ) ).forEach( arm );
-		// Another tab paused it, or moved it on.
+		if ( ! armed ) {
+			forms.filter( function ( f ) {
+				return null !== f.getAttribute( 'data-ab-auto-look' );
+			} ).slice( 0, 1 ).forEach( look );
+		}
+		// Another tab paused it, moved it on, or shows a report.
 		window.addEventListener( 'storage', function ( e ) {
-			if ( ! armed || armed.sent || e.key !== 'ab-auto:' + armed.key ) {
+			if ( ! armed || armed.sent ) {
+				return;
+			}
+			if ( e.key === 'ab-auto:' + armed.key + ':report' && newer( armed.form, armed.key, Date.now() ) ) {
+				return stop();
+			}
+			if ( e.key !== 'ab-auto:' + armed.key ) {
 				return;
 			}
 			var rec = read( armed.key );
 			if ( rec.stand !== armed.stand ) {
-				window.location.reload();
+				if ( ! edited() ) {
+					window.location.reload();
+				}
 			} else if ( rec.stop ) {
 				stop();
 				say( armed.form, 'rest' );

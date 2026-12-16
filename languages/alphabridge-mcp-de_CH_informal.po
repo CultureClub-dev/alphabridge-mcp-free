@@ -11950,6 +11950,12 @@ msgstr "Auf dieser Website ist noch eine Übernahme offen, deshalb wartet das Ab
 msgid "Fetching did not go through this time: this page tries again by itself in a few minutes."
 msgstr "Das Abholen ist diesmal nicht durchgegangen: Diese Seite versucht es in wenigen Minuten von selbst erneut."
 
+msgid "Someone else is fetching the state of the staging site right now: wait until it is done, then reload this page."
+msgstr "Gerade holt jemand anderes den Stand der Staging-Website ab: Warten, bis das fertig ist, dann diese Seite neu laden."
+
+msgid "Paused: use Fetch the state from staging when you are ready."
+msgstr "Angehalten: Stand von Staging holen klicken, wenn es passt."
+
 msgid "Another takeover or way back is still open, so the pairs of this run cannot be taken back now. Go on with it or abort it in its row or in the list of the runs below; then its pairs show here."
 msgstr "Eine andere Übernahme oder ein anderer Rückweg ist noch offen, deshalb können die Paare dieses Laufs jetzt nicht zurückgenommen werden. Den offenen Lauf in seiner Zeile oder in der Liste der Läufe unten fortsetzen oder abbrechen; danach erscheinen die Paare hier."
 

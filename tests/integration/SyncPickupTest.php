@@ -37,6 +37,7 @@ use AB_MCP_Sync_Pickup;
 use AB_MCP_Sync_Report;
 use AB_MCP_Test_Sync_Fetcher;
 use AB_MCP_Transfer;
+use AB_MCP_Transfer_View;
 use PHPUnit\Framework\TestCase;
 use ReflectionProperty;
 use RuntimeException;
@@ -476,7 +477,82 @@ final class SyncPickupTest extends TestCase {
 		self::assertFalse( \AB_MCP_Sync_Order::held( AB_MCP_Sync_Pickup::OPTION_LOCK ), 'The lock is free again.' );
 	}
 
+	/**
+	 * H-5 (H2 of «Holen»), the normal case. Prüft: opening the page without
+	 * a report and without a click before, the form of the fetching carries
+	 * the mark on «Fetch the state from staging»; pressed, the page goes on
+	 * over «Continue fetching» until the fetching is done, each step over
+	 * the button its mark names; then the list of the pieces shows without
+	 * a click, the form gives the time of the report to the other tabs, and
+	 * opening the page again fetches nothing. While the fetching goes on
+	 * the page of another administrator begins none over it (its sentence
+	 * with a way instead).
+	 * Sonst: the person clicks before she sees what changed, or each opening
+	 * of the page packs the whole inventory of the staging site again.
+	 */
+	public function testOpeningThePageFetchesByItselfOnceAndShowsTheListWithoutAClick(): void {
+		self::pair();
+		self::herbstfest();
+		self::b( array( array( 'op' => 'delete_option', 'name' => \AB_MCP_Sync_Order::OPTION_RATE ) ) );
+		$t                         = 0.0;
+		AB_MCP_Sync_Pickup::$clock = static function () use ( &$t ) {
+			return $t += 30.0;
+		};
+		$fetcher      = new SyncPickupTestFetcher();
+		list( $html ) = self::page();
+		self::assertSame( 'begin', self::press( $html ), 'Opening the page: the mark on «Fetch the state from staging». ' . wp_strip_all_tags( $html ) );
+		$said  = AB_MCP_Sync_Pickup::begin( true, $fetcher );
+		$admin = get_current_user_id();
+		$other = username_exists( 'zweite-h5' ) ? (int) username_exists( 'zweite-h5' ) : wp_insert_user(
+			array(
+				'user_login' => 'zweite-h5',
+				'user_pass'  => wp_generate_password(),
+				'role'       => 'administrator',
+			)
+		);
+		self::assertIsInt( $other );
+		wp_set_current_user( $other );
+		try {
+			list( $html ) = self::page();
+		} finally {
+			wp_set_current_user( $admin );
+		}
+		self::assertNull( self::press( $html ), 'Another administrator: no begin over the fetching that goes on.' );
+		self::assertStringContainsString( 'Someone else is fetching the state of the staging site right now: wait until it is done', $html );
+		for ( $steps = 1; is_string( $said ) && $steps < 40; $steps++ ) {
+			list( $html ) = self::page();
+			$press        = self::press( $html );
+			if ( null === $press ) {
+				break;
+			}
+			self::assertSame( 'go_on', $press, 'Step ' . $steps . ': over «Continue fetching».' );
+			$said = AB_MCP_Sync_Pickup::go_on( $fetcher );
+		}
+		AB_MCP_Sync_Pickup::$clock = null;
+		self::assertIsString( $said, is_wp_error( $said ) ? $said->get_error_code() . ' ' . wp_json_encode( $fetcher->orders ) : '' );
+		self::assertSame( 'done', AB_MCP_Sync_Pickup::state()['stage'] ?? null );
+		self::assertGreaterThan( 2, $steps, 'At least one «Continue fetching» after the begin.' );
+		list( $html, $view ) = self::page();
+		self::assertNull( self::press( $html ), 'Opening the page again fetches nothing.' );
+		self::assertMatchesRegularExpression( '/data-ab-auto-report="' . (int) $view['entrance']['report']['created'] . '"/', $html, 'The time of the report for the other tabs.' );
+		$list = AB_MCP_Transfer_View::html( $view );
+		self::assertMatchesRegularExpression( '/data-entry="\d+"/', $list, 'The list of the pieces, without a click.' );
+		self::assertStringNotContainsString( 'No current state of the staging site', $list );
+	}
+
 	/* ------------------------------------------------------------ helpers */
+
+	/** The page as it opens: the form of the fetching as the admin draws it (transfer_pickup_html()), and the view after it. */
+	private static function page(): array {
+		$view = AB_MCP_Transfer::view();
+		$html = AB_MCP_Transfer_View::pickup_html( $view['entrance']['pickup'] ?? AB_MCP_Sync_Pickup::state(), $view, AB_MCP_Sync_Pickup::footprint(), AB_MCP_Transfer_View::auto_key( 'pickup|' . (string) AB_MCP_Sync_Anchor::pair_print() ) );
+		return array( $html, $view );
+	}
+
+	/** The button the mark of the form of the fetching presses; null without a mark. */
+	private static function press( string $html ): ?string {
+		return preg_match( '/data-ab-auto-press="([a-z_]+)"/', $html, $m ) ? $m[1] : null;
+	}
 
 	/**
 	 * A click whose order the fetcher refuses: the sentence of $code, and

@@ -664,6 +664,114 @@ final class StagingPieceRowsTest extends TestCase {
 		self::assertSame( '', $take->invoke( null )['code'] ?? null, 'No refusal, no code.' );
 	}
 
+	/* ---------------------------------------------------------------- H-3 */
+
+	/** The form of the fetching of the entrance $in on the page with $over, and the page after it. */
+	private static function opened( array $in, array $over = array() ): array {
+		$view = self::view( $in, $over );
+		$html = AB_MCP_Transfer_View::pickup_html( $view['entrance']['pickup'] ?? null, $view, '', 'k1' );
+		return array( $html, $view );
+	}
+
+	/** The entrance of a person without a valid report: the code find() gave, no fetching of hers. */
+	private static function no_report( string $code, array $over = array() ): array {
+		return self::entrance(
+			array(),
+			array_replace(
+				array(
+					'report' => null,
+					'said'   => array(
+						'code' => 'ab_mcp_sync_report_' . $code,
+						'text' => 'No report.',
+						'way'  => 'No current state of the staging site is on this site: use Fetch the state from staging on the page AlphaBridge → Staging.',
+					),
+					'pickup' => null,
+				),
+				$over
+			)
+		);
+	}
+
+	/**
+	 * H-3 (H2 of «Holen»). Prüft: opening the page, the form of the fetching
+	 * carries the mark that presses «Fetch the state from staging» (begin)
+	 * only where the person has no valid report (none, expired, stale, of
+	 * another connection), also after a fetching done before; not with a
+	 * report younger than a day (the form gives its time to the other tabs),
+	 * not for packages that are missing, not while a takeover is open on the
+	 * site, not while the fetching of another person goes on (its sentence
+	 * with a way, the button hidden while the script looks again), not
+	 * without the confirmed key, not where the reports cannot be read, not
+	 * after a refusal of the last click only the person solves or one of
+	 * another form; after one the page solves itself the mark, its sentence
+	 * and button hidden while it waits.
+	 * Sonst: the person clicks to fetch each time she opens the page, or the
+	 * page begins a fetching over an open takeover, over the fetching of
+	 * another person or a report that holds, and the staging site packs its
+	 * whole inventory again.
+	 */
+	public function testOpeningThePageFetchesByItselfOnlyWhereThePersonHasNoValidReport(): void {
+		$form    = static fn( string $html ): ?\DOMElement => self::xpath( $html )->query( '//form' )->item( 0 );
+		$buttons = static fn( string $html ): array => array_map( static fn( $b ) => $b->getAttribute( 'value' ), iterator_to_array( self::xpath( $html )->query( '//button[@name="pickup"]' ) ) );
+		foreach ( array( 'unknown', 'expired', 'stale', 'foreign' ) as $code ) {
+			list( $html ) = self::opened( self::no_report( $code ) );
+			$marked       = self::marked_forms( $html );
+			self::assertCount( 1, $marked, $code . ': ' . self::text( $html ) );
+			self::assertSame( array( 'begin', 'ab_mcp_transfer_pickup', 'k1', 'time', 'open:' . $code . ':' ), array( $marked[0]['press'], $marked[0]['action'], $marked[0]['key'], $marked[0]['limit'], $marked[0]['stand'] ), $code );
+			self::assertTrue( $form( $html )->hasAttribute( 'data-ab-auto-open' ) && $form( $html )->hasAttribute( 'data-ab-auto-free' ), $code . ': the fetching writes no content, the ten minutes do not hold it.' );
+			self::assertSame( array( 'begin' ), $buttons( $html ), $code . ': the button it presses, the same as before.' );
+		}
+		// A fetching done before, its report expired since: the mark.
+		list( $html ) = self::opened( self::no_report( 'expired', array( 'pickup' => array( 'stage' => 'done', 'packages' => 3, 'code' => '', 'way' => null, 'notes' => array() ) ) ) );
+		self::assertCount( 1, self::marked_forms( $html ), self::text( $html ) );
+		// A report younger than a day: no mark; the form gives its time to the other tabs.
+		list( $html ) = self::opened( self::entrance( array() ) );
+		self::assertSame( array(), self::marked_forms( $html ) );
+		self::assertSame( '1762680000', $form( $html )->getAttribute( 'data-ab-auto-report' ) );
+		self::assertSame( array( 'begin' ), $buttons( $html ) );
+		// Packages missing for a report that holds: no mark (fetching again would pack it all for nothing).
+		list( $html ) = self::opened( self::entrance( array(), array( 'packages' => self::NO_PACKAGES ) ) );
+		self::assertSame( array(), self::marked_forms( $html ) );
+		// A takeover open on the site, of whichever person: no mark.
+		list( $html ) = self::opened( self::no_report( 'unknown' ), array( 'open' => array( 'run_id' => 17, 'state' => 'open' ) ) );
+		self::assertSame( array(), self::marked_forms( $html ) );
+		self::assertFalse( $form( $html )->hasAttribute( 'data-ab-auto-look' ) );
+		// The fetching of another person goes on: no begin; its sentence with a way, the button hidden while the script looks again.
+		list( $html ) = self::opened( self::no_report( 'unknown', array( 'another' => true ) ) );
+		self::assertSame( array(), self::marked_forms( $html ) );
+		self::assertTrue( $form( $html )->hasAttribute( 'data-ab-auto-look' ) );
+		self::assertStringContainsString( 'Someone else is fetching the state of the staging site right now', self::text( $html ) );
+		self::assertMatchesRegularExpression( '/\b[Ww]ait /', self::text( $html ), 'A sentence with its way (AnswerWayTest::WAY).' );
+		self::assertSame( 1, self::xpath( $html )->query( '//*[@data-ab-auto-hide]//button[@value="begin"]' )->length, 'Its button only once the script looked again five times.' );
+		self::assertSame( 0, self::xpath( $html )->query( '//p[contains(@class,"ab-direct__status")][@data-ab-auto-hide]' )->length, 'The sentence stands.' );
+		// The key not confirmed: no entrance, no mark, no sentence.
+		$status       = array_replace( self::view( array() )['status'], array( 'anchor' => array( 'active' => null, 'prepared' => null ) ) );
+		list( $html ) = self::opened( array(), array( 'entrance' => null, 'status' => $status ) );
+		self::assertSame( array(), self::marked_forms( $html ) );
+		self::assertFalse( $form( $html )->hasAttribute( 'data-ab-auto-look' ) );
+		list( $html ) = self::opened( self::no_report( 'unknown' ), array( 'status' => $status ) );
+		self::assertSame( array(), self::marked_forms( $html ), 'Without the confirmed key nothing, whatever the entrance says.' );
+		// The reports cannot be read: no mark.
+		list( $html ) = self::opened( self::entrance( array(), array( 'report' => null, 'said' => array( 'code' => 'ab_mcp_store_read', 'text' => 'The store cannot be read.', 'way' => null ), 'pickup' => null ) ) );
+		self::assertSame( array(), self::marked_forms( $html ) );
+		// After a refusal of the last click the page solves itself: the mark, its sentence and button hidden while it waits.
+		$busy                = \AB_MCP_Sync_Pickup::said( 'busy' );
+		list( $html, $view ) = self::opened( self::no_report( 'unknown' ), array( 'outcome' => array( 'ok' => false, 'text' => $busy->get_error_message(), 'code' => $busy->get_error_code() ) ) );
+		self::assertCount( 1, self::marked_forms( $html ), self::text( $html ) );
+		self::assertSame( 2, self::xpath( $html )->query( '//*[@data-ab-auto-hide]' )->length, 'Its sentence and its button.' );
+		self::assertStringContainsString( 'The staging site is already making a package', self::text( $html ) );
+		self::assertStringContainsString( 'this page tries again by itself', self::text( $html ) );
+		self::assertNull( $view['outcome'], 'The answer stands in the form.' );
+		// After one only the person solves: no mark, the refusal stays for the page.
+		$key                 = \AB_MCP_Sync_Pickup::said( 'key' );
+		list( $html, $view ) = self::opened( self::no_report( 'unknown' ), array( 'outcome' => array( 'ok' => false, 'text' => $key->get_error_message(), 'code' => $key->get_error_code() ) ) );
+		self::assertSame( array(), self::marked_forms( $html ) );
+		self::assertSame( $key->get_error_message(), $view['outcome']['text'] ?? null );
+		// The refusal of another form: no mark.
+		list( $html ) = self::opened( self::no_report( 'unknown' ), array( 'outcome' => array( 'ok' => false, 'text' => 'The takeover was refused.', 'code' => 'ab_mcp_sync_push_changed' ) ) );
+		self::assertSame( array(), self::marked_forms( $html ) );
+	}
+
 	/**
 	 * B-5 (Behebung S3). Prüft: where the journal of the open run cannot be
 	 * read, where it stands is not known: no mark, the row says so in a
