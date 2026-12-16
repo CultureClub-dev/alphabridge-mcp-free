@@ -238,14 +238,57 @@ final class AB_MCP_Sync_Pickup {
 
 	/**
 	 * A print of the whole state of the pickup of this person as it is
-	 * stored (its order, cursor, report and contents with it), for the page
-	 * to see whether a click moved it on; '' where there is none. Reads only.
+	 * stored (its order, cursor, report and contents with it) and of the
+	 * files of the package it goes on with that arrived so far (arrived()),
+	 * for the page to see whether a click moved it on; '' where there is
+	 * none. Reads only.
 	 *
 	 * @return string
 	 */
 	public static function footprint() {
 		$state = self::mine();
-		return null === $state ? '' : substr( hash( 'sha256', (string) wp_json_encode( $state ) ), 0, 16 );
+		return null === $state ? '' : self::print_of( $state, self::arrived( $state ) );
+	}
+
+	/**
+	 * The print of a state with the files of its package that arrived.
+	 *
+	 * @param array $state   State.
+	 * @param int   $arrived arrived().
+	 * @return string
+	 */
+	private static function print_of( array $state, $arrived ) {
+		return substr( hash( 'sha256', (string) wp_json_encode( array( $state, (int) $arrived ) ) ), 0, 16 );
+	}
+
+	/**
+	 * The files in the protected store of the package the pickup goes on
+	 * with ($state['current']) that arrived so far: a part of a package that
+	 * arrives moves the pickup on, though its state stays the same until the
+	 * package is complete (Behebung S5). 0 where none goes on or none
+	 * arrived, -1 where the store cannot be read. Reads only; the import as
+	 * it is.
+	 *
+	 * @param array $state State.
+	 * @return int
+	 */
+	private static function arrived( array $state ) {
+		$id = is_array( $state['current'] ?? null ) ? (string) ( $state['current']['package_id'] ?? '' ) : '';
+		if ( '' === $id ) {
+			return 0;
+		}
+		self::load();
+		$groups = AB_MCP_Protected_Store::groups( 'in' );
+		if ( is_wp_error( $groups ) ) {
+			return -1;
+		}
+		foreach ( $groups as $group ) {
+			if ( AB_MCP_Sync_Import::LABEL . $id === (string) $group['label'] && (int) $group['user_id'] === get_current_user_id() ) {
+				$files = AB_MCP_Protected_Store::files( 'in', (string) $group['gid'] );
+				return is_wp_error( $files ) ? -1 : count( $files );
+			}
+		}
+		return 0;
 	}
 
 	/**

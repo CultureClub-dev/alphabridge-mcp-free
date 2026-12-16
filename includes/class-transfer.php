@@ -1221,7 +1221,9 @@ final class AB_MCP_Transfer {
 	 * of them; halt where a step failed, is unclear or is begun (settle()
 	 * says running only for a begun step), with the finding of the step that
 	 * failed where its journal holds one; moved, its last sign of life (the
-	 * heartbeat each step writes). Null where none is open. Reads only.
+	 * heartbeat each step writes); unknown (with halt) where the journal
+	 * could not be read, so where it stands is not known (Behebung S3).
+	 * Null where none is open. Reads only.
 	 *
 	 * @return array|null
 	 */
@@ -1230,10 +1232,22 @@ final class AB_MCP_Transfer {
 		if ( ! is_array( $open ) || ! self::piece( $open ) || null !== AB_MCP_Sync_Run::owner_refusal( $open ) ) {
 			return null;
 		}
-		$steps  = AB_MCP_Sync_Run::steps( (int) $open['run_id'] );
-		$steps  = is_wp_error( $steps ) ? array() : $steps;
-		$counts = self::counts( $steps );
-		$error  = null;
+		return self::progress_of( $open, AB_MCP_Sync_Run::steps( (int) $open['run_id'] ) );
+	}
+
+	/**
+	 * The progress of the open run $open from its steps as the journal gave
+	 * them (progress()).
+	 *
+	 * @param array          $open  The open run.
+	 * @param array|WP_Error $steps AB_MCP_Sync_Run::steps().
+	 * @return array
+	 */
+	private static function progress_of( array $open, $steps ) {
+		$unknown = is_wp_error( $steps );
+		$steps   = $unknown ? array() : $steps;
+		$counts  = self::counts( $steps );
+		$error   = null;
 		foreach ( $steps as $step ) {
 			$found = 'failed' === $step['state'] && is_array( $step['result'] ?? null ) && is_string( $step['result']['message'] ?? null ) ? $step['result']['message'] : '';
 			$error = null === $error && '' !== $found ? $found : $error;
@@ -1245,7 +1259,8 @@ final class AB_MCP_Transfer {
 			'report_id' => (string) ( $open['plan']['report_id'] ?? '' ),
 			'done'      => $counts['done'] ?? 0,
 			'steps'     => count( $steps ),
-			'halt'      => ( $counts['failed'] ?? 0 ) + ( $counts['unclear'] ?? 0 ) + ( $counts['begun'] ?? 0 ) > 0,
+			'halt'      => $unknown || ( $counts['failed'] ?? 0 ) + ( $counts['unclear'] ?? 0 ) + ( $counts['begun'] ?? 0 ) > 0,
+			'unknown'   => $unknown,
 			'error'     => $error,
 			'moved'     => (int) ( $open['heartbeat'] ?? 0 ),
 		);

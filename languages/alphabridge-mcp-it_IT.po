@@ -11857,6 +11857,9 @@ msgstr "Metti in pausa qui"
 msgid "Stopped at step %1$d of %2$d: the takeover rests until you click Go on with the takeover."
 msgstr "Fermo al passo %1$d di %2$d: il trasferimento resta fermo finché non fai clic su Prosegui il trasferimento."
 
+msgid "The steps of this takeover cannot be read right now: reload the page in a minute, or use Go on with the takeover."
+msgstr "I passi di questo trasferimento non si possono leggere ora: ricarica la pagina tra un minuto o usa Prosegui il trasferimento."
+
 #, php-format
 msgid "%1$s %2$s: the takeover goes on; its row below shows how far."
 msgstr "%1$s %2$s: il trasferimento continua; la sua riga qui sotto mostra a che punto è."

@@ -418,7 +418,6 @@ final class StagingPieceRowsTest extends TestCase {
 				'press'  => $form->getAttribute( 'data-ab-auto-press' ),
 				'fresh'  => $form->getAttribute( 'data-ab-auto-fresh' ),
 				'limit'  => $form->getAttribute( 'data-ab-auto-limit' ),
-				'answer' => $form->getAttribute( 'data-ab-auto-answer' ),
 				'key'    => $form->getAttribute( 'data-ab-auto-key' ),
 				'action' => self::xpath( $form->ownerDocument->saveHTML( $form ) )->query( '//input[@name="action"]' )->item( 0 )?->getAttribute( 'value' ),
 			);
@@ -482,7 +481,8 @@ final class StagingPieceRowsTest extends TestCase {
 		self::assertSame( 'ab_mcp_transfer_pickup', $marked[0]['action'] );
 		self::assertSame( 'k1', $marked[0]['key'] );
 		self::assertSame( 'objects:7:0:f00d', $marked[0]['stand'], 'The stand: stage, packages, notes and the print of the whole state.' );
-		self::assertSame( '1', $marked[0]['answer'], 'This page shows the answer of the last click.' );
+		self::assertSame( '0', $marked[0]['fresh'], 'The fetching moved, as the server knows it, never: only a click in this browser counts.' );
+		self::assertStringNotContainsString( 'data-ab-auto-answer', $html, 'Whether a stand was sent the script knows by its tab, not by an answer on the page (S2).' );
 		self::assertSame( '', (string) $marked[0]['limit'] );
 		self::assertNotNull( self::xpath( $html )->query( '//button[@name="pickup"][@value="go_on"]' )->item( 0 ), 'The button the script presses.' );
 		self::assertStringContainsString( 'Fetching the state of the staging site: 7 packages are here so far.', self::text( $html ) );
@@ -493,7 +493,6 @@ final class StagingPieceRowsTest extends TestCase {
 		// In the stage of the report the state stands still: only the time counts.
 		list( $html ) = self::pickup( array( 'stage' => 'report' ) + $goes );
 		self::assertSame( 'time', self::marked_forms( $html )[0]['limit'] ?? null );
-		self::assertSame( '', (string) self::marked_forms( $html )[0]['answer'] );
 		// With a code: no mark, its sentence and the button of its way.
 		list( $html ) = self::pickup( array( 'code' => 'ab_mcp_sync_pickup_busy', 'way' => 'The staging site is already making a package for this site: wait a minute, then try again.' ) + $goes );
 		self::assertSame( array(), self::marked_forms( $html ) );
@@ -524,7 +523,8 @@ final class StagingPieceRowsTest extends TestCase {
 		self::assertCount( 1, $marked, self::text( $html ) );
 		self::assertSame( 'ab_mcp_transfer_go_on', $marked[0]['action'] );
 		self::assertSame( 'run17:2:5:open', $marked[0]['stand'] );
-		self::assertSame( '1', $marked[0]['fresh'], 'It moved in the last ten minutes.' );
+		self::assertGreaterThanOrEqual( 565, (int) $marked[0]['fresh'], 'It moved 30 seconds ago: the seconds of the ten minutes left, which the script checks again before it sends.' );
+		self::assertLessThanOrEqual( 570, (int) $marked[0]['fresh'] );
 		self::assertStringStartsWith( 'run', $marked[0]['key'] );
 		self::assertStringContainsString( 'Taking over: 2 of 5 steps done.', self::row( $html, 4 ) );
 		self::assertStringContainsString( 'This page goes on by itself.', self::row( $html, 4 ) );
@@ -554,5 +554,62 @@ final class StagingPieceRowsTest extends TestCase {
 			'go_on'   => true,
 		);
 		self::assertSame( array(), self::marked_forms( AB_MCP_Transfer_View::html( self::view( self::entrance( array( $take ) ), array( 'runs' => array( $back ) ) ) ) ) );
+		// S4: «Go on with the takeover» in the list of the runs carries the key of the one in its row: its click starts pause and counter anew.
+		$list = AB_MCP_Transfer_View::html( self::view( self::entrance( array( $take ) ), array( 'runs' => array( array( 'run_id' => 17, 'type' => 'push', 'state' => 'open' ) + $back ) ) ) );
+		$keys = array_map( static fn( $f ) => $f->getAttribute( 'data-ab-auto-key' ), iterator_to_array( self::xpath( $list )->query( '//form[.//input[@name="action"][@value="ab_mcp_transfer_go_on"]]' ) ) );
+		self::assertSame( array( 'run' . AB_MCP_Transfer_View::auto_key( 'run|17' ) ), $keys, self::text( $list ) );
+	}
+
+	/**
+	 * B-5 (Behebung S3). Prüft: where the journal of the open run cannot be
+	 * read, where it stands is not known: no mark, the row says so in a
+	 * sentence with «Go on with the takeover», and «Abort» stays.
+	 * Sonst: the page goes on by itself over a step that failed or is
+	 * unclear, because an empty list of steps looks like a run without an
+	 * error.
+	 */
+	public function testAJournalThatCannotBeReadGivesNoMarkButItsSentenceAndTheButton(): void {
+		$open = array(
+			'run_id'    => 17,
+			'state'     => 'open',
+			'plan'      => array(
+				'selection' => array( 'single_item' => 4 ),
+				'report_id' => 'r1',
+			),
+			'heartbeat' => time() - 30,
+		);
+		$of   = new \ReflectionMethod( AB_MCP_Transfer::class, 'progress_of' );
+		$run  = $of->invoke( null, $open, new \WP_Error( 'ab_mcp_sync_run_db', 'The database refused a read or write of the runs of the takeover.' ) );
+		$html = AB_MCP_Transfer_View::html( self::view( self::entrance( array( self::piece( 4, array( 'title' => 'About us' ) ) ), array( 'run' => $run ) ) ) );
+		self::assertSame( array(), self::marked_forms( $html ), 'Not known where it stands: no mark.' );
+		self::assertStringContainsString( 'The steps of this takeover cannot be read right now: reload the page in a minute, or use Go on with the takeover.', self::row( $html, 4 ) );
+		self::assertMatchesRegularExpression( '/Go on with the takeover.*Abort/', self::row( $html, 4 ) );
+		self::assertStringNotContainsString( 'Taking over: 0 of 0', self::row( $html, 4 ) );
+		self::assertDoesNotMatchRegularExpression( self::NOT_FOR_A_PERSON, self::row( $html, 4 ) );
+		// The same run with its journal read goes on by itself.
+		self::assertCount( 1, self::marked_forms( AB_MCP_Transfer_View::html( self::view( self::entrance( array( self::piece( 4, array( 'title' => 'About us' ) ) ), array( 'run' => $of->invoke( null, $open, array() ) ) ) ) ) ) );
+	}
+
+	/**
+	 * B-5 (Behebung S5). Prüft: the print of the fetching moves with each
+	 * part of a package that arrives, though its stored state stays the same
+	 * until the package is complete; the same state and the same files give
+	 * the same print. Sonst: five parts that arrive look like a fetching that
+	 * stands still («This takes longer than usual»).
+	 */
+	public function testThePrintOfTheFetchingMovesWithEachPartOfAPackageThatArrives(): void {
+		$print = new \ReflectionMethod( \AB_MCP_Sync_Pickup::class, 'print_of' );
+		$state = array(
+			'stage'    => 'objects',
+			'packages' => array( str_repeat( 'a', 32 ) ),
+			'current'  => array( 'package_id' => str_repeat( 'b', 32 ) ),
+			'code'     => '',
+		);
+		self::assertSame( $print->invoke( null, $state, 3 ), $print->invoke( null, $state, 3 ), 'The same state and files: the same print.' );
+		self::assertNotSame( $print->invoke( null, $state, 3 ), $print->invoke( null, $state, 4 ), 'One more part arrived: another print.' );
+		self::assertMatchesRegularExpression( '/^[0-9a-f]{16}$/', $print->invoke( null, $state, 0 ) );
+		$arrived = new \ReflectionMethod( \AB_MCP_Sync_Pickup::class, 'arrived' );
+		self::assertSame( 0, $arrived->invoke( null, array( 'current' => null ) + $state ), 'No package goes on: nothing is read.' );
+		self::assertSame( -1, $arrived->invoke( null, $state ), 'The store cannot be read here: not known, not 0.' );
 	}
 }

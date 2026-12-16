@@ -11857,6 +11857,9 @@ msgstr "Hier anhalten"
 msgid "Stopped at step %1$d of %2$d: the takeover rests until you click Go on with the takeover."
 msgstr "Angehalten bei Schritt %1$d von %2$d: Die Übernahme ruht, bis Übernahme fortsetzen geklickt wird."
 
+msgid "The steps of this takeover cannot be read right now: reload the page in a minute, or use Go on with the takeover."
+msgstr "Die Schritte dieser Übernahme lassen sich gerade nicht lesen: Seite in einer Minute neu laden oder Übernahme fortsetzen klicken."
+
 #, php-format
 msgid "%1$s %2$s: the takeover goes on; its row below shows how far."
 msgstr "%1$s %2$s: Die Übernahme läuft weiter; ihre Zeile unten zeigt, wie weit sie ist."

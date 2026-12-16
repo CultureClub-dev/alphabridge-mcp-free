@@ -267,7 +267,7 @@ final class AB_MCP_Transfer_View {
 		$outcome = $view['outcome'];
 		$auto    = $goes && '' === $code && ( null === $outcome || $outcome['ok'] ) && null === $view['open'];
 		$html    = '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="ab-staging-pickup" data-ab-auto-key="' . esc_attr( $key ) . '"';
-		$html   .= $auto ? self::auto_attrs( $pickup['stage'] . ':' . (int) $pickup['packages'] . ':' . count( (array) $pickup['notes'] ) . ':' . $print, false, null !== $outcome, 'report' === $pickup['stage'] ) : '';
+		$html   .= $auto ? self::auto_attrs( $pickup['stage'] . ':' . (int) $pickup['packages'] . ':' . count( (array) $pickup['notes'] ) . ':' . $print, 0, 'report' === $pickup['stage'] ) : '';
 		$html   .= '>' . wp_nonce_field( 'ab_mcp_transfer_pickup', '_wpnonce', true, false ) . '<input type="hidden" name="action" value="ab_mcp_transfer_pickup">';
 		if ( ! $goes ) {
 			return $html . '<p><button class="ab-btn" name="pickup" value="begin">' . esc_html__( 'Fetch the state from staging', 'alphabridge-mcp' ) . '</button></p></form>';
@@ -286,18 +286,20 @@ final class AB_MCP_Transfer_View {
 	/**
 	 * The mark of a form the page goes on with by itself (assets/admin.js,
 	 * P2 of the screen): the stand (the whole readable state; the same five
-	 * times and the script stops), the button it presses, whether it moved
-	 * in the last ten minutes, whether this page shows the answer of the
-	 * last click, and whether only the time counts (no five).
+	 * times and the script stops), the button it presses, the seconds of
+	 * the ten minutes since it moved that are left (0: it did not move in
+	 * them; the script checks them again right before it sends), and
+	 * whether only the time counts (no five). Whether a stand was sent
+	 * already the script knows by the tab that sent it, not by an answer
+	 * on the page (Behebung S2).
 	 *
-	 * @param string $stand  The stand.
-	 * @param bool   $fresh  Moved in the last ten minutes.
-	 * @param bool   $answer The page shows the answer of the last click.
-	 * @param bool   $time   Only the time counts.
+	 * @param string $stand The stand.
+	 * @param int    $left  Seconds of the ten minutes since it moved that are left.
+	 * @param bool   $time  Only the time counts.
 	 * @return string Attributes, escaped.
 	 */
-	private static function auto_attrs( $stand, $fresh, $answer, $time ) {
-		return ' data-ab-auto="' . esc_attr( $stand ) . '" data-ab-auto-press="go_on" data-ab-auto-fresh="' . ( $fresh ? '1' : '0' ) . '"' . ( $answer ? ' data-ab-auto-answer="1"' : '' ) . ( $time ? ' data-ab-auto-limit="time"' : '' );
+	private static function auto_attrs( $stand, $left, $time ) {
+		return ' data-ab-auto="' . esc_attr( $stand ) . '" data-ab-auto-press="go_on" data-ab-auto-fresh="' . max( 0, (int) $left ) . '"' . ( $time ? ' data-ab-auto-limit="time"' : '' );
 	}
 
 	/**
@@ -328,8 +330,8 @@ final class AB_MCP_Transfer_View {
 	/**
 	 * The open run of a piece of the person with whether «Go on» carries the
 	 * mark: open, no step that failed, is unclear or begun, and no refusal of
-	 * the last click on this page; answer, whether the page shows the answer
-	 * of the last click.
+	 * the last click on this page; not where the journal of the run could
+	 * not be read (unknown, Behebung S3).
 	 *
 	 * @param array|null $run     AB_MCP_Transfer::progress().
 	 * @param array|null $outcome The outcome of the last form.
@@ -337,8 +339,7 @@ final class AB_MCP_Transfer_View {
 	 */
 	private static function run_auto( $run, $outcome ) {
 		if ( is_array( $run ) ) {
-			$run['auto']   = 'open' === $run['state'] && empty( $run['halt'] ) && ( null === $outcome || $outcome['ok'] );
-			$run['answer'] = null !== $outcome;
+			$run['auto'] = 'open' === $run['state'] && empty( $run['halt'] ) && empty( $run['unknown'] ) && ( null === $outcome || $outcome['ok'] );
 		}
 		return $run;
 	}
@@ -730,10 +731,13 @@ final class AB_MCP_Transfer_View {
 		/* translators: 1: the step the takeover goes on with, 2: steps of the takeover. */
 		$rest  = sprintf( __( 'Stopped at step %1$d of %2$d: the takeover rests until you click Go on with the takeover.', 'alphabridge-mcp' ), min( (int) $run['done'] + 1, max( 1, (int) $run['steps'] ) ), (int) $run['steps'] );
 		/* translators: 1: steps done, 2: steps of the takeover. */
-		$html  = '<p class="ab-direct__status">' . esc_html( empty( $run['halt'] ) ? sprintf( __( 'Taking over: %1$d of %2$d steps done.', 'alphabridge-mcp' ), (int) $run['done'], (int) $run['steps'] ) : $rest ) . '</p>';
+		$said  = empty( $run['halt'] ) ? sprintf( __( 'Taking over: %1$d of %2$d steps done.', 'alphabridge-mcp' ), (int) $run['done'], (int) $run['steps'] ) : $rest;
+		// The journal could not be read: where it stands is not known (Behebung S3).
+		$said  = empty( $run['unknown'] ) ? $said : __( 'The steps of this takeover cannot be read right now: reload the page in a minute, or use Go on with the takeover.', 'alphabridge-mcp' );
+		$html  = '<p class="ab-direct__status">' . esc_html( $said ) . '</p>';
 		// A step that failed: its finding from the journal of the run.
 		$html .= ! empty( $run['halt'] ) && null !== ( $run['error'] ?? null ) ? '<p class="ab-note">' . esc_html( (string) $run['error'] ) . '</p>' : '';
-		$html .= '<div class="ab-staging-transfer__run-forms"><form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" data-ab-auto-key="' . esc_attr( 'run' . self::auto_key( 'run|' . $id ) ) . '"' . ( $auto ? self::auto_attrs( 'run' . $id . ':' . (int) $run['done'] . ':' . (int) $run['steps'] . ':' . $run['state'], time() - (int) ( $run['moved'] ?? 0 ) < self::AUTO_FRESH, ! empty( $run['answer'] ), false ) : '' ) . '>' . wp_nonce_field( 'ab_mcp_transfer_go_on_' . $id, '_wpnonce', true, false );
+		$html .= '<div class="ab-staging-transfer__run-forms"><form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" data-ab-auto-key="' . esc_attr( 'run' . self::auto_key( 'run|' . $id ) ) . '"' . ( $auto ? self::auto_attrs( 'run' . $id . ':' . (int) $run['done'] . ':' . (int) $run['steps'] . ':' . $run['state'], self::AUTO_FRESH - ( time() - (int) ( $run['moved'] ?? 0 ) ), false ) : '' ) . '>' . wp_nonce_field( 'ab_mcp_transfer_go_on_' . $id, '_wpnonce', true, false );
 		$html .= '<input type="hidden" name="action" value="ab_mcp_transfer_go_on"><input type="hidden" name="run_id" value="' . esc_attr( (string) $id ) . '"><button class="ab-btn" value="go_on">' . esc_html__( 'Go on with the takeover', 'alphabridge-mcp' ) . '</button>' . ( $auto ? self::auto_line( $rest ) : '' ) . '</form> ';
 		$html .= '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">' . wp_nonce_field( 'ab_mcp_transfer_abort_' . $id, '_wpnonce', true, false );
 		return $html . '<input type="hidden" name="action" value="ab_mcp_transfer_abort"><input type="hidden" name="run_id" value="' . esc_attr( (string) $id ) . '"><button class="ab-btn ab-btn--ghost">' . esc_html__( 'Abort', 'alphabridge-mcp' ) . '</button></form></div>';
@@ -1122,7 +1126,9 @@ final class AB_MCP_Transfer_View {
 				$html .= '<button class="ab-btn ab-btn--ghost">' . esc_html__( 'Abort', 'alphabridge-mcp' ) . '</button></form>';
 			}
 			if ( $run['go_on'] ) {
-				$html .= '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">' . wp_nonce_field( 'ab_mcp_transfer_go_on_' . $id, '_wpnonce', true, false );
+				// A takeover under the key of its «Go on» in its row: the click starts pause and counter anew (Behebung S4).
+				$key   = 'revert' === $run['type'] ? '' : ' data-ab-auto-key="' . esc_attr( 'run' . self::auto_key( 'run|' . $id ) ) . '"';
+				$html .= '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"' . $key . '>' . wp_nonce_field( 'ab_mcp_transfer_go_on_' . $id, '_wpnonce', true, false );
 				$html .= '<input type="hidden" name="action" value="ab_mcp_transfer_go_on"><input type="hidden" name="run_id" value="' . esc_attr( (string) $id ) . '">';
 				$html .= '<button class="ab-btn ab-btn--ghost">' . esc_html( 'revert' === $run['type'] ? __( 'Go on with the way back', 'alphabridge-mcp' ) : __( 'Go on with the takeover', 'alphabridge-mcp' ) ) . '</button></form>';
 			}
