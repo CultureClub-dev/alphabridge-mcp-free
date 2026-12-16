@@ -88,6 +88,10 @@ $ab_mcp_options = array(
 	'ab_mcp_sync_order_rate',
 	'ab_mcp_sync_order_lock',
 	'ab_mcp_sync_order_making',
+	// The pickup of the production site (T5): its state, its open order, its lock.
+	'ab_mcp_sync_pickup',
+	'ab_mcp_sync_pickup_order',
+	'ab_mcp_sync_pickup_lock',
 	// The moments of the takeover on the page «Staging» (Z8, branch 12;
 	// AB_MCP_Transfer_Moments::OPTION): which notice showed, the switch
 	// «Hide edition notes», the first report seen.

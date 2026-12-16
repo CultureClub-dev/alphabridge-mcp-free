@@ -16,6 +16,10 @@
  * second time or after its time: rest_no_route word for word; the right
  * question gives the fixed fields and no content (the evidence that the
  * route is there).
+ * T5-6 (ways of failure): for each case and each code its own sentence with
+ * its way, nothing taken over, and fetching again goes through after it.
+ * At most RATE questions back to B per case (the rate of B is per minute;
+ * setUp resets B).
  *
  * @package AlphaBridge_MCP
  */
@@ -101,6 +105,42 @@ final class SyncPickupTestFetcher {
 			'body'     => (string) wp_json_encode( $got['data'] ),
 			'cookies'  => array(),
 		);
+	}
+}
+
+/**
+ * A fetcher of A that answers an order as the test says, without B (a code
+ * of B, a redirect, an error of the transport).
+ */
+final class SyncPickupCannedFetcher {
+
+	/** @var int Calls. */
+	public $calls = 0;
+
+	/** @var array|\WP_Error The answer. */
+	private $answer;
+
+	/**
+	 * @param int|\WP_Error $status Status of the answer, or the error.
+	 * @param mixed         $data   Its body, as JSON.
+	 */
+	public function __construct( $status, $data = null ) {
+		$this->answer = is_wp_error( $status ) ? $status : array(
+			'response' => array(
+				'code'    => (int) $status,
+				'message' => '',
+			),
+			'headers'  => array(),
+			'body'     => (string) wp_json_encode( $data ),
+			'cookies'  => array(),
+		);
+	}
+
+	/** @return array|\WP_Error */
+	public function get( $url, array $args = array() ) {
+		unset( $url, $args );
+		++$this->calls;
+		return $this->answer;
 	}
 }
 
@@ -286,7 +326,188 @@ final class SyncPickupTest extends TestCase {
 		self::assertNull( \AB_MCP_Sync_Order::row( AB_MCP_Sync_Pickup::OPTION_ORDER ), 'The order is closed.' );
 	}
 
+	/* ------------------------------------------------------------ T5-6 */
+
+	public function testWithoutAConnectionOrAConfirmationEachCaseSaysItsWayAndFetchingAgainGoesThrough(): void {
+		self::pair();
+		self::herbstfest();
+		$said = array();
+		$said['no_connection'] = self::refused( 'no_connection', new SyncPickupCannedFetcher( new \WP_Error( 'http_request_failed', 'cURL error 28 (test)' ) ) );
+		$said['redirect']      = self::refused( 'no_connection', new SyncPickupCannedFetcher( 302 ) );
+		// B refuses before its question back (no secret arrived): not confirmed.
+		$said['not_confirmed'] = self::refused( 'not_confirmed', new SyncPickupTestFetcher( array( 'headers' => array() ) ) );
+		// B asked back and got the sheet, but the secret is another: not taken.
+		$said['not_taken'] = self::refused( 'not_taken', new SyncPickupTestFetcher( array( 'headers' => array( 'X-AlphaBridge-Order-Secret' => str_repeat( 'a', 64 ) ) ) ) );
+		self::assertSame( $said['no_connection'], $said['redirect'], 'A redirect is no connection.' );
+		self::assertCount( 3, array_unique( $said ), 'Each case its own sentence.' );
+		self::fetches_again();
+	}
+
+	public function testEachCodeOfTheStagingSiteAfterItsQuestionBackSaysItsWayAndFetchingAgainGoesThrough(): void {
+		self::pair();
+		self::herbstfest();
+		$confirmer = (int) self::b( array( array( 'op' => 'order_permit', 'as' => 'p' ) ) )['p']['user_id'];
+		$said      = array();
+		self::b( array( array( 'op' => 'order_forbid' ) ) );
+		$said['no_permit'] = self::refused( 'no_permit', new SyncPickupTestFetcher() );
+		self::assertStringContainsString( AB_MCP_Sync_Key::site_form( AB_MCP_IT_Sites::url( 'b' ) ) . '/wp-admin/admin.php?page=', $said['no_permit'], 'The page AlphaBridge → Staging of B, from its stored address.' );
+		self::b(
+			array(
+				array( 'op' => 'order_allow' ),
+				array(
+					'op'  => 'write_access',
+					'off' => true,
+				),
+			)
+		);
+		$said['mode'] = self::refused( 'mode', new SyncPickupTestFetcher() );
+		self::b(
+			array(
+				array( 'op' => 'write_access' ),
+				array(
+					'op'    => 'raw_option',
+					'name'  => 'ab_mcp_sync_order_making',
+					'value' => ( time() + 120 ) . ':' . str_repeat( 'c', 32 ),
+				),
+			)
+		);
+		$said['busy'] = self::refused( 'busy', new SyncPickupTestFetcher() );
+		self::b(
+			array(
+				array(
+					'op'   => 'delete_option',
+					'name' => 'ab_mcp_sync_order_making',
+				),
+				array(
+					'op'   => 'user_role',
+					'user' => $confirmer,
+					'role' => 'editor',
+				),
+			)
+		);
+		$said['permit_account'] = self::refused( 'permit_account', new SyncPickupTestFetcher() );
+		self::assertStringContainsString( AB_MCP_Sync_Key::site_form( AB_MCP_IT_Sites::url( 'b' ) ) . '/wp-admin/admin.php?page=', $said['permit_account'] );
+		self::b(
+			array(
+				array(
+					'op'   => 'user_role',
+					'user' => $confirmer,
+					'role' => 'administrator',
+				),
+			)
+		);
+		// A process of its own: the account read its role at the start.
+		self::b(
+			array(
+				array(
+					'op'      => 'export',
+					'purpose' => 'inventory',
+				),
+				array(
+					'op'      => 'export',
+					'purpose' => 'inventory',
+				),
+				array(
+					'op'      => 'export',
+					'purpose' => 'inventory',
+				),
+			)
+		);
+		$said['quota'] = self::refused( 'quota', new SyncPickupTestFetcher() );
+		self::assertCount( 5, array_unique( $said ), 'Each code its own sentence.' );
+		self::clear_b();
+		self::fetches_again();
+	}
+
+	public function testTheCodesNoQuestionBackCanShowEachSayTheirOwnWay(): void {
+		self::pair();
+		$said = array();
+		foreach ( array( 'key', 'store', 'unknown', 'failed' ) as $code ) {
+			$said[ $code ] = self::refused( $code, new SyncPickupCannedFetcher( 409, array( 'refused' => $code ) ) );
+		}
+		$said['media_too_large'] = self::refused(
+			'media_too_large',
+			new SyncPickupCannedFetcher(
+				409,
+				array(
+					'refused'   => 'media_none',
+					'too_large' => array( 'attachment:2026/10/gross.jpg' ),
+					'unread'    => array(),
+					'withheld'  => 0,
+				)
+			)
+		);
+		$said['media_unread'] = self::refused(
+			'media_unread',
+			new SyncPickupCannedFetcher(
+				409,
+				array(
+					'refused'   => 'media_none',
+					'too_large' => array(),
+					'unread'    => array( 'attachment:2026/10/kaputt.jpg' ),
+					'withheld'  => 0,
+				)
+			)
+		);
+		self::assertSame(
+			$said['store'],
+			self::refused(
+				'store',
+				new SyncPickupCannedFetcher(
+					409,
+					array(
+						'refused'   => 'media_none',
+						'too_large' => array(),
+						'unread'    => array(),
+						'withheld'  => 2,
+					)
+				)
+			),
+			'All files withheld: the store of B, with its way.'
+		);
+		// A code this version does not know, or a 200 without a package: not confirmed.
+		self::refused( 'not_confirmed', new SyncPickupCannedFetcher( 409, array( 'refused' => 'refs' ) ) );
+		self::refused( 'not_confirmed', new SyncPickupCannedFetcher( 200, array( 'package_id' => 'x' ) ) );
+		self::assertCount( 6, array_unique( $said ), 'Each code its own sentence.' );
+	}
+
 	/* ------------------------------------------------------------ helpers */
+
+	/**
+	 * A click whose order the fetcher refuses: the sentence of $code, and
+	 * nothing taken over (no package, no report of the person, the order
+	 * closed). Its text.
+	 */
+	private static function refused( string $code, object $fetcher ): string {
+		$said = AB_MCP_Sync_Pickup::begin( true, $fetcher );
+		self::assertInstanceOf( \WP_Error::class, $said, $code );
+		self::assertSame( 'ab_mcp_sync_pickup_' . $code, $said->get_error_code(), $code . ': ' . $said->get_error_message() . ( $fetcher instanceof SyncPickupTestFetcher ? ' ' . wp_json_encode( $fetcher->orders ) : '' ) );
+		self::assertSame( AB_MCP_Sync_Pickup::said( $code )->get_error_message(), $said->get_error_message(), $code );
+		self::assertSame( 0, AB_MCP_Sync_Pickup::state()['packages'] ?? null, $code . ': nothing taken over.' );
+		self::assertSame( 'ab_mcp_sync_pickup_' . $code, AB_MCP_Sync_Pickup::state()['code'] ?? null, $code . ': the page knows the case.' );
+		self::assertNull( \AB_MCP_Sync_Order::row( AB_MCP_Sync_Pickup::OPTION_ORDER ), $code . ': the order is closed.' );
+		if ( $fetcher instanceof SyncPickupTestFetcher ) {
+			self::assertNotSame( 200, $fetcher->orders[0]['status'] ?? null, $code . ': B made no package.' );
+		}
+		return $said->get_error_message();
+	}
+
+	/** Fetching again goes through to the report of the person, one step per click. */
+	private static function fetches_again(): void {
+		self::assertSame( 'ab_mcp_sync_report_unknown', self::entrance()['said']['code'] ?? null, 'Nothing was taken over before.' );
+		$t                         = 0.0;
+		AB_MCP_Sync_Pickup::$clock = static function () use ( &$t ) {
+			return $t += 30.0;
+		};
+		$fetcher = new SyncPickupTestFetcher();
+		$said    = AB_MCP_Sync_Pickup::begin( true, $fetcher );
+		for ( $clicks = 1; is_string( $said ) && 'done' !== ( AB_MCP_Sync_Pickup::state()['stage'] ?? null ) && $clicks < 40; $clicks++ ) {
+			$said = AB_MCP_Sync_Pickup::go_on( $fetcher );
+		}
+		AB_MCP_Sync_Pickup::$clock = null;
+		self::assertIsString( $said, is_wp_error( $said ) ? $said->get_error_code() . ' ' . wp_json_encode( $fetcher->orders ) : '' );
+		self::assertTrue( self::entrance()['report']['done'] ?? false, 'Fetching again: the report of the person is done.' );
+	}
 
 	/** The entrance of the person, as the page reads it. */
 	private static function entrance(): array {
