@@ -2358,9 +2358,11 @@ final class AB_MCP_Sync_Push {
 	 * Why the entrance of the person does not take a piece over, by the
 	 * report alone (the page and the click, person_plan()): its entry is no
 	 * piece of its own (own_piece()), or an object the report keeps apart
-	 * from it for want of a writer (case 11, of a kind that goes with the
-	 * piece) is written by this site since the report and would now go with
-	 * it. Null where neither, or where the report names no such entry.
+	 * from it for want of a writer (case 11, a place that would go with the
+	 * piece where written, AB_MCP_Sync_Single::goes_once_written(); a weak
+	 * parent does not) is written by this site since the report and would
+	 * now go with it. Null where neither, or where the report names no such
+	 * entry.
 	 *
 	 * @param array $found  AB_MCP_Sync_Report::find().
 	 * @param int[] $select with_of().
@@ -2386,7 +2388,7 @@ final class AB_MCP_Sync_Push {
 		foreach ( $entries as $entry ) {
 			$single = is_array( $entry ) && is_array( $entry['single'] ?? null ) ? $entry['single'] : array();
 			foreach ( array_merge( $single['out'] ?? array(), $single['held'] ?? array() ) as $site ) {
-				if ( 11 !== ( $site['case'] ?? null ) || ! isset( $site['kind'] ) || ! AB_MCP_Sync_Single::listed( $site['kind'], $site['subtype'] ?? null ) || ! AB_MCP_Sync_Single::written( $site['kind'], $site['subtype'] ?? null ) ) {
+				if ( ! is_array( $site ) || ! AB_MCP_Sync_Single::goes_once_written( $site ) || ! AB_MCP_Sync_Single::written( $site['kind'], $site['subtype'] ?? null ) ) {
 					continue;
 				}
 				/* translators: 1: entry number of the report, 2: kind of the object, as the tools name it (term, post, …), 3: its number on the staging site, 4: its subtype (category, post_tag, wp_block, …). */

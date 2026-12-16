@@ -1310,6 +1310,52 @@ final class SyncPieceEntranceTest extends TestCase {
 		}
 	}
 
+	/**
+	 * Codex F6 of 1E. Prüft: an image of B whose parent (post_parent, a weak
+	 * reference) is a new pattern; the report without a writer of patterns
+	 * leaves the pattern out (case 11), and the page does not mark it as
+	 * going with the image. A writer of patterns registered since the
+	 * report: the page still offers the image its form and no refusal, the
+	 * pattern is not under with, and the plan of the person selects the
+	 * image alone.
+	 * Sonst: a weak parent, which never goes with the piece, stops the
+	 * takeover of the image with «make a new report», and the new report
+	 * changes nothing.
+	 */
+	public function testANewPatternAsParentOfAnImageStopsNothingWhenAWriterComesSinceTheReport(): void {
+		self::pair();
+		self::paired( self::staged() );
+		$pattern = self::on_b( self::args( 'wp_block', 'muster', '<!-- wp:paragraph --><p>Muster.</p><!-- /wp:paragraph -->' ) );
+		$image   = self::upload_b( 'muster.jpg', 'image/jpeg', self::jpeg( 640, 480, array( 160, 40, 80 ) ), array( 'post_title' => 'Muster' ) );
+		self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => $image, 'post_parent' => $pattern ) ) ) );
+		AB_MCP_Transfer::load();
+		$writers = new ReflectionProperty( AB_MCP_Sync_Writers::class, 'writers' );
+		$kept    = $writers->getValue();
+		try {
+			$made      = self::fetched( array( 'attachment:2026/10/muster.jpg' ) );
+			$report_id = (string) $made['report']['report_id'];
+			$n         = (int) $made['n'];
+			$leaf      = self::entry( $made['report']['all'], 'attachment:2026/10/muster.jpg' );
+			self::assertSame( 'goes', $leaf['single']['verdict'] ?? null, (string) json_encode( $leaf['single'] ?? null ) );
+			self::assertContains( array( 'post_parent', $pattern, 11 ), self::places( $leaf['single']['out'] ?? array() ), 'The pattern left out: ' . json_encode( $leaf['single'] ) );
+			$state = self::shown( $report_id, $n );
+			self::assertNotContains( true, array_column( self::piece_of( self::entrance(), $n )['out'], 'goes_with_writer' ), 'A weak parent waits for no writer.' );
+
+			self::assertTrue( AB_MCP_Sync_Writers::register( 'post', array( 'wp_block' ), SyncPieceEntranceTestWriter::class ) );
+			$row = self::piece_of( self::entrance(), $n );
+			self::assertNull( $row['refused'], (string) json_encode( $row ) );
+			self::assertSame( $state, $row['form'], (string) json_encode( $row ) );
+			self::assertSame( array(), $row['with'], 'The pattern is not under with.' );
+			self::assertNotContains( true, array_column( $row['out'], 'goes_with_writer' ) );
+			$plan = self::as_person( static fn() => AB_MCP_Sync_Push::plan_for_person( array( 'report_id' => $report_id, 'entry' => $n ) ) );
+			self::assertIsArray( $plan, is_wp_error( $plan ) ? $plan->get_error_code() . ': ' . $plan->get_error_message() : '' );
+			self::assertSame( array( $n ), $plan['selection']['select'], 'The image alone.' );
+			self::assertSame( 0, self::runs() );
+		} finally {
+			$writers->setValue( null, $kept );
+		}
+	}
+
 	/** The post of 1E-R2 on B (as SyncSinglePieceTest): in a new category under a new parent category, with a new tag and a block core/query on the category. Their ids. */
 	private static function neuigkeit(): array {
 		$parent = (int) self::b( array( array( 'op' => 'insert_term', 'name' => 'Verein', 'taxonomy' => 'category', 'as' => 't' ) ) )['t'];

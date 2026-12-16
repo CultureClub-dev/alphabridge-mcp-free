@@ -189,6 +189,7 @@ final class SyncSinglePieceTest extends TestCase {
 					'id'      => $b['term'],
 					'kind'    => 'term',
 					'subtype' => 'category',
+					'class'   => 'Z',
 					'case'    => 11,
 				),
 			),

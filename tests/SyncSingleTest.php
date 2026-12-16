@@ -420,4 +420,38 @@ final class SyncSingleTest extends TestCase {
 			self::assertStringStartsWith( 'Waits in the report: ', self::verdict( $piece, null )['locked']['reason'] ?? '', $at . ': as before without the mode.' );
 		}
 	}
+
+	/**
+	 * Prüfstelle 4 of 1E. Prüft: with a writer of terms, a piece in a new
+	 * category whose new parent category is held back (it carries meta, so
+	 * it is locked; or it names a new page that does not go with the piece)
+	 * leaves the category out (case 9), and the why of that place names the
+	 * parent and its reason with the way, through each one behind it.
+	 * Sonst: the piece says only that its category is held back itself
+	 * (locked, or waiting for another), and nobody learns what to do.
+	 */
+	public function testAPieceNamesWhyTheParentOfItsNewCategoryHoldsTheCategoryBack(): void {
+		self::assertTrue( AB_MCP_Sync_Writers::register( 'term', AB_MCP_Sync_Writers::WHOLE, SingleTermWriter::class ) );
+		$category = static fn( string $ref, string $slug, array $over ): array => self::line( 'term', $ref, array( 'slug' => $slug, 'taxonomy' => 'category' ), self::h( 't' . $ref ), $over + array( 'meta' => 0 ) );
+		$cases    = array(
+			'parent with meta' => array(
+				array( $category( '6', 'verein', array( 'meta' => 1 ) ) ),
+				AB_MCP_Sync_Kinds::LOCKS['term:create_with_meta']['reason'],
+			),
+			'parent naming a new page' => array(
+				array( $category( '6', 'verein', array( 'refs' => array( self::ref( 'post', 40, 'meta:seite' ) ) ) ), self::page( '40', 'seite', 's40' ) ),
+				'Its target, the post 40 of the staging site, is new and does not go with this piece: take it over first in a run of its own, then make a new report (wp_site_diff).',
+			),
+		);
+		foreach ( $cases as $name => list( $parent, $reason ) ) {
+			$entries = self::report( array_merge( array( self::piece( array( self::ref( 'term', 7, 'term:category' ) ) ), $category( '7', 'feste', array( 'refs' => array( self::ref( 'term', 6, 'parent' ) ) ) ) ), $parent ), array(), array() );
+			$piece   = self::of( $entries, 'post', '30' );
+			self::assertSame( 'goes', $piece['single']['verdict'] ?? null, $name . ': ' . json_encode( $piece ) );
+			self::assertSame( array( array( 'term:category', 7, 9 ) ), array_map( static fn( $o ) => array( $o['at'], $o['id'], $o['case'] ), $piece['single']['out'] ?? array() ), $name );
+			$why = (string) ( $piece['single']['out'][0]['why'] ?? '' );
+			self::assertStringContainsString( 'It needs the term 7 of the staging site', $why, $name );
+			self::assertStringContainsString( 'It needs the term 6 of the staging site, which is created in the same run but is held back itself', $why, $name . ': the parent.' );
+			self::assertStringContainsString( $reason, $why, $name . ': its reason and way.' );
+		}
+	}
 }

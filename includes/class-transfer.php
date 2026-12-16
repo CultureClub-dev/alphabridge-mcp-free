@@ -1015,15 +1015,16 @@ final class AB_MCP_Transfer {
 
 	/**
 	 * The places of a piece as the report lists them (out, held), each that
-	 * waits for a writer (case 11) of a kind that goes with the piece
-	 * (AB_MCP_Sync_Single::listed()) marked goes_with_writer.
+	 * waits for a writer (case 11) and would go with the piece where written
+	 * (AB_MCP_Sync_Single::goes_once_written(); a weak parent does not)
+	 * marked goes_with_writer.
 	 *
 	 * @param array[] $sites The places.
 	 * @return array[]
 	 */
 	private static function marked( array $sites ) {
 		foreach ( $sites as $i => $site ) {
-			if ( is_array( $site ) && 11 === ( $site['case'] ?? null ) && isset( $site['kind'] ) && AB_MCP_Sync_Single::listed( $site['kind'], $site['subtype'] ?? null ) ) {
+			if ( is_array( $site ) && AB_MCP_Sync_Single::goes_once_written( $site ) ) {
 				$sites[ $i ] += array( 'goes_with_writer' => true );
 			}
 		}
