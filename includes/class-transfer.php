@@ -860,8 +860,76 @@ final class AB_MCP_Transfer {
 			$out['said'] = self::said( $page );
 			return $out;
 		}
-		$out['pieces'] = $page['pieces'];
+		$out['pieces'] = self::titled( $found, $page['pieces'] );
 		$out['next']   = $page['next'];
+		return $out;
+	}
+
+	/**
+	 * The pieces with the title and the status each has on the staging site,
+	 * read from the packages of objects the person fetched for the report
+	 * (one reading for the page; AB_MCP_Sync_Engine::lines()): title and
+	 * status null where its object is not in them. Reads only.
+	 *
+	 * @param array   $found  AB_MCP_Sync_Report::find(), done.
+	 * @param array[] $pieces piece_shown() each.
+	 * @return array[]
+	 */
+	private static function titled( array $found, array $pieces ) {
+		$hash     = (string) $found['index']['report_hash'];
+		$packages = AB_MCP_Sync_Import::own_for( $hash );
+		$lines    = is_array( $packages ) && array() !== $packages ? AB_MCP_Sync_Engine::lines(
+			array(
+				'plan'        => array( 'packages' => $packages ),
+				'report_hash' => $hash,
+			)
+		) : array();
+		foreach ( $pieces as $i => $piece ) {
+			$row                     = is_array( $lines ) ? ( $lines['lines'][ $piece['kind'] . "\0" . $piece['ref'] ]['content']['row'] ?? null ) : null;
+			$pieces[ $i ]['title']  = is_array( $row ) && isset( $row['post_title'] ) ? AB_MCP_Sync_Post_Writer::bytes( $row['post_title'] ) : null;
+			$pieces[ $i ]['status'] = is_array( $row ) && isset( $row['post_status'] ) ? AB_MCP_Sync_Post_Writer::bytes( $row['post_status'] ) : null;
+		}
+		return $pieces;
+	}
+
+	/**
+	 * What the plan of a piece writes, as its row names it before the click
+	 * (the plan the click checks, not the report): with, each other object
+	 * it writes once (kind, subtype, op; an image whose file did not come
+	 * along is not among them); out, the places of the piece it leaves out
+	 * (an image without its file as case file, by name); replaces, whether
+	 * a file of this site is written over; retires, whether old sizes of an
+	 * image go into the backup. Reads only.
+	 *
+	 * @param array $plan AB_MCP_Sync_Push::plan_for_person().
+	 * @param int   $n    The entry of the piece.
+	 * @return array{with:array[],out:array[],replaces:bool,retires:bool}
+	 */
+	public static function plan_shown( array $plan, $n ) {
+		$out = array(
+			'with'     => array(),
+			'out'      => array(),
+			'replaces' => false,
+			'retires'  => false,
+		);
+		foreach ( (array) ( $plan['objects'] ?? array() ) as $object ) {
+			if ( ! is_array( $object ) ) {
+				continue;
+			}
+			$out['replaces'] = $out['replaces'] || array() !== array_filter( (array) ( $object['replaces'] ?? array() ) );
+			$out['retires']  = $out['retires'] || array() !== array_filter( (array) ( $object['retires'] ?? array() ) );
+			$m               = (int) ( $object['n'] ?? 0 );
+			if ( (int) $n === $m ) {
+				$out['out'] = array_values( (array) ( $object['single']['out'] ?? $out['out'] ) );
+				continue;
+			}
+			$out['with'][ $m ] = $out['with'][ $m ] ?? array(
+				'kind'    => (string) ( $object['kind'] ?? '' ),
+				'subtype' => (string) ( $object['subtype'] ?? '' ),
+				'op'      => (string) ( $object['op'] ?? '' ),
+			);
+		}
+		$out['with'] = array_values( $out['with'] );
 		return $out;
 	}
 
@@ -1041,6 +1109,7 @@ final class AB_MCP_Transfer {
 			'held'     => self::marked( $single['held'] ?? array() ),
 			'form'     => null,
 			'refused'  => null,
+			'plan'     => null,
 		);
 		if ( 'goes' !== $row['verdict'] ) {
 			$refused = AB_MCP_Sync_Push::since_report( $found, $row['n'] );
@@ -1056,9 +1125,13 @@ final class AB_MCP_Transfer {
 			)
 		);
 		if ( is_wp_error( $plan ) ) {
-			$row['refused'] = self::said( $plan );
+			// An image of its contents without its file locks the piece whole
+			// (AB_MCP_Sync_Single::whole()): image says so, for its row.
+			$locked         = (array) ( ( (array) $plan->get_error_data() )['locked'] ?? array() );
+			$row['refused'] = self::said( $plan ) + array( 'image' => 'ab_mcp_sync_push_piece' === $plan->get_error_code() && in_array( 'attachment', array_column( $locked, 'kind' ), true ) );
 		} else {
 			$row['form'] = (string) $plan['form'];
+			$row['plan'] = self::plan_shown( $plan, $row['n'] );
 		}
 		return $row;
 	}
