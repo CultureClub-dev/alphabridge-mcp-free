@@ -803,8 +803,9 @@ final class AB_MCP_Transfer {
 	 * there; pieces, a page of its entries a takeover writes as a piece
 	 * (pieces()), with next and after; run, the progress of the open run of
 	 * one piece of the person (progress()). latest() stays the last report
-	 * of the page. The words are those of the tools; the words for the
-	 * person and the way of fetching (T5) come with the screen. Null without
+	 * of the page. The words are those of the tools; beside them pickup,
+	 * the state of fetching, and way, the way of the person for each case
+	 * (AB_MCP_Sync_Pickup::with_ways(), T5). Null without
 	 * the confirmed key, or where the switch does not open (no
 	 * manage_options, a token). Reads only.
 	 *
@@ -816,7 +817,7 @@ final class AB_MCP_Transfer {
 		if ( '' === $source ) {
 			return null;
 		}
-		$read = AB_MCP_Staging_Gate::as_person( static fn() => self::entrance_read( $source, $args ) );
+		$read = AB_MCP_Staging_Gate::as_person( static fn() => AB_MCP_Sync_Pickup::with_ways( self::entrance_read( $source, $args ) ) );
 		return is_wp_error( $read ) ? null : $read;
 	}
 

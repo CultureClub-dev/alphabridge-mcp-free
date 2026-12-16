@@ -86,6 +86,12 @@ final class AB_MCP_Sync_Pickup {
 	/** The fetcher codes whose own sentence names the way (AB_MCP_Sync_Fetcher::get()). */
 	const FETCHER_SAID = array( 'ab_mcp_sync_not_https', 'ab_mcp_sync_not_partner', 'ab_mcp_sync_dot_segment' );
 
+	/** The codes of find() for no report of the person, or one outdated. */
+	const NO_REPORT = array( 'ab_mcp_sync_report_unknown', 'ab_mcp_sync_report_expired', 'ab_mcp_sync_report_stale', 'ab_mcp_sync_report_foreign' );
+
+	/** The codes of the plan of a piece whose contents are not here, or of an earlier fetch. */
+	const NO_CONTENTS = array( 'ab_mcp_sync_push_packages', 'ab_mcp_sync_objects_missing', 'ab_mcp_sync_objects_report' );
+
 	/* ------------------------------------------------------- order sheet */
 
 	/**
@@ -688,6 +694,76 @@ final class AB_MCP_Sync_Pickup {
 			return self::said( empty( $data['unread'] ) ? 'store' : 'media_unread' );
 		}
 		return self::said( $code );
+	}
+
+	/* --------------------------------------------------------- entrance */
+
+	/**
+	 * The entrance of the person (AB_MCP_Transfer::entrance()) with the
+	 * state of the pickup and, for each case, the way of the person beside
+	 * the words of the tools (way; the fields of T1 stay as they are):
+	 * pickup, its stage, packages and code, with way the sentence of its
+	 * refusal or that it goes on (null when done) and notes the sentences
+	 * of files a package of media left out (null without a pickup); said,
+	 * no report of the person or one outdated: fetch; packages, none, of an
+	 * earlier fetch or incomplete: fetch again; each piece refused for want
+	 * of its contents (fetch again), or because its content on the staging
+	 * site changed since it was fetched (ab_mcp_sync_objects_changed, found
+	 * here: fetch again). Way null where the words of the tools stand alone.
+	 *
+	 * @param array $out The entrance.
+	 * @return array
+	 */
+	public static function with_ways( array $out ) {
+		$state         = self::state();
+		$out['pickup'] = null === $state ? null : array(
+			'stage'    => $state['stage'],
+			'packages' => $state['packages'],
+			'code'     => $state['code'],
+			'way'      => '' !== $state['code'] ? self::way_of( $state['code'] ) : ( 'done' === $state['stage'] ? null : self::goes_on( $state['packages'] ) ),
+			'notes'    => array_map( static fn( $code ) => self::said( $code )->get_error_message(), $state['notes'] ),
+		);
+		if ( is_array( $out['said'] ) ) {
+			$out['said']['way'] = in_array( $out['said']['code'], self::NO_REPORT, true ) ? __( 'No current state of the staging site is on this site: use Fetch the state from staging on the page AlphaBridge → Staging.', 'alphabridge-mcp' ) : null;
+		}
+		if ( is_array( $out['packages'] ) ) {
+			$out['packages']['way'] = self::contents_way( 'ab_mcp_sync_push_packages' );
+		}
+		foreach ( $out['pieces'] as $i => $piece ) {
+			if ( is_array( $piece['refused'] ) ) {
+				$out['pieces'][ $i ]['refused']['way'] = self::contents_way( $piece['refused']['code'] );
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * The way of the person for a refusal of the plan of a piece about its
+	 * contents; null for any other.
+	 *
+	 * @param string $code The code.
+	 * @return string|null
+	 */
+	private static function contents_way( $code ) {
+		if ( 'ab_mcp_sync_objects_changed' === $code ) {
+			return __( 'Content on the staging site changed since it was fetched: use Fetch the state from staging on the page AlphaBridge → Staging to fetch it again.', 'alphabridge-mcp' );
+		}
+		return in_array( $code, self::NO_CONTENTS, true ) ? __( 'The contents of the pieces are not on this site yet, or they are from an earlier fetch: use Fetch the state from staging on the page AlphaBridge → Staging.', 'alphabridge-mcp' ) : null;
+	}
+
+	/**
+	 * The sentence of the code a step of the pickup ended with: its own,
+	 * the one for no connection for a fetcher code, else failed.
+	 *
+	 * @param string $code The code.
+	 * @return string
+	 */
+	private static function way_of( $code ) {
+		$prefix = 'ab_mcp_sync_pickup_';
+		if ( 0 === strpos( $code, $prefix ) ) {
+			return self::said( substr( $code, strlen( $prefix ) ) )->get_error_message();
+		}
+		return self::said( in_array( $code, self::FETCHER_SAID, true ) ? 'no_connection' : 'failed' )->get_error_message();
 	}
 
 	/* ------------------------------------------------------------ words */

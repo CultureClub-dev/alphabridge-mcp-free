@@ -40,6 +40,37 @@ require_once __DIR__ . '/support/class-sync-pickup-test-fetcher.php';
 final class SyncPickupContentsTestTermWriter {
 }
 
+/** A fetcher of A whose first fetch of a chunk does not answer (an expired fetch address); every other call goes on. */
+final class SyncPickupContentsExpiredFetcher {
+
+	/** @var int Fetches of a chunk that did not answer. */
+	public $failed = 0;
+
+	/** @var SyncPickupTestFetcher */
+	public $inner;
+
+	public function __construct() {
+		$this->inner = new SyncPickupTestFetcher();
+	}
+
+	/** @return array|\WP_Error */
+	public function get( $url, array $args = array() ) {
+		if ( 0 === $this->failed && false === strpos( (string) $url, 'rest_route=/alphabridge/v1/staging-order&' ) ) {
+			++$this->failed;
+			return array(
+				'response' => array(
+					'code'    => 404,
+					'message' => '',
+				),
+				'headers'  => array(),
+				'body'     => '{"code":"rest_no_route"}',
+				'cookies'  => array(),
+			);
+		}
+		return $this->inner->get( $url, $args );
+	}
+}
+
 final class SyncPickupContentsTest extends TestCase {
 	use SyncMediaHelpers;
 
@@ -47,6 +78,14 @@ final class SyncPickupContentsTest extends TestCase {
 		AB_MCP_Sync_Pickup::$clock = null;
 		AB_MCP_Sync_Pickup::cancel();
 		parent::tearDown();
+	}
+
+	/** One step per request: the clock jumps past the budget after each. */
+	private static function step_by_step(): void {
+		$t                         = 0.0;
+		AB_MCP_Sync_Pickup::$clock = static function () use ( &$t ) {
+			return $t += 30.0;
+		};
 	}
 
 	/** Continue fetching until the pickup is done: what the page said last. */
@@ -137,5 +176,64 @@ final class SyncPickupContentsTest extends TestCase {
 		self::assertSame( (string) $image, (string) get_post_meta( (int) $live->ID, '_thumbnail_id', true ) );
 		self::assertArrayHasKey( '2026/10/herbst.jpg', self::uploads_of( 'a' ) );
 		self::assertStringContainsString( 'the piece is on this site', $took );
+	}
+
+	/* ------------------------------------------------------------ T5-8 */
+
+	/**
+	 * T5-8. Prüft: a second fetch the same day goes; while it runs, the
+	 * entrance names it with Continue fetching and the packages of the
+	 * first fetch say fetch again; the post changed on B before its
+	 * contents came is found here (ab_mcp_sync_objects_changed) and the
+	 * piece says fetch again; a fetch address that does not answer is
+	 * ordered anew once in the same click, and the form is there. Sonst:
+	 * after the first fetch the way is closed for a day, or an outdated
+	 * piece speaks only in the words of the tools.
+	 */
+	public function testFetchingAgainGoesAndOutdatedOrChangedContentsSayFetchAgain(): void {
+		self::pair();
+		$b = self::herbstfest();
+		AB_MCP_Transfer::load();
+		$fetcher = new SyncPickupTestFetcher();
+		self::until_done( $fetcher, AB_MCP_Sync_Pickup::begin( true, $fetcher ) );
+		self::assertNotNull( self::piece_named( self::entrance(), 'herbstfest' )['form'] );
+
+		// A second fetch, one step per request, until its report is done.
+		self::step_by_step();
+		$second = new SyncPickupTestFetcher();
+		$said   = AB_MCP_Sync_Pickup::begin( true, $second );
+		while ( is_string( $said ) && 'objects' !== AB_MCP_Sync_Pickup::state()['stage'] ) {
+			$said = AB_MCP_Sync_Pickup::go_on( $second );
+		}
+		self::assertIsString( $said, is_wp_error( $said ) ? $said->get_error_message() : '' );
+		$entrance = self::entrance();
+		self::assertSame( 'objects', $entrance['pickup']['stage'] ?? null, (string) wp_json_encode( $entrance['pickup'] ?? null ) );
+		self::assertStringContainsString( 'Use Continue fetching', (string) $entrance['pickup']['way'] );
+		self::assertSame( 'other', $entrance['packages']['state'] ?? null, 'The packages of the first fetch are for the report before.' );
+		self::assertStringContainsString( 'Fetch the state from staging', (string) $entrance['packages']['way'] );
+
+		// The post changes on B before its contents come: found here.
+		self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => $b['post'], 'post_content' => '<!-- wp:paragraph --><p>Das Fest, neu.</p><!-- /wp:paragraph -->' ) ) ) );
+		self::until_done( $second, $said );
+		$piece = self::piece_named( self::entrance(), 'herbstfest' );
+		self::assertNull( $piece['form'] );
+		self::assertSame( 'ab_mcp_sync_objects_changed', $piece['refused']['code'] ?? null, (string) wp_json_encode( $piece ) );
+		self::assertStringContainsString( 'changed since it was fetched', (string) $piece['refused']['way'] );
+
+		// Fetching again; the first fetch address does not answer: ordered
+		// anew once. (B takes six orders a minute: its count starts anew.)
+		AB_MCP_Sync_Pickup::$clock = null;
+		self::b( array( array( 'op' => 'delete_option', 'name' => \AB_MCP_Sync_Order::OPTION_RATE ) ) );
+		$expired                   = new SyncPickupContentsExpiredFetcher();
+		self::until_done( $expired, AB_MCP_Sync_Pickup::begin( true, $expired ) );
+		self::assertSame( 1, $expired->failed );
+		self::assertSame( 'inventory', $expired->inner->orders[0]['data']['purpose'] ?? null );
+		self::assertSame( 'inventory', $expired->inner->orders[1]['data']['purpose'] ?? null, 'The package is ordered anew.' );
+		$entrance = self::entrance();
+		self::assertSame( 'done', $entrance['pickup']['stage'] );
+		self::assertNull( $entrance['pickup']['way'], 'Done: no way to name.' );
+		$piece = self::piece_named( $entrance, 'herbstfest' );
+		self::assertNull( $piece['refused'], (string) wp_json_encode( $piece['refused'] ) );
+		self::assertMatchesRegularExpression( '/^[0-9a-f]{64}$/', (string) $piece['form'] );
 	}
 }

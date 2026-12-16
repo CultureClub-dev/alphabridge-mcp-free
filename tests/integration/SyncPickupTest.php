@@ -431,6 +431,9 @@ final class SyncPickupTest extends TestCase {
 	/** Fetching again goes through to the report of the person, one step per click. */
 	private static function fetches_again(): void {
 		self::assertSame( 'ab_mcp_sync_report_unknown', self::entrance()['said']['code'] ?? null, 'Nothing was taken over before.' );
+		// One click orders inventory, objects and media (P3); B takes six
+		// orders a minute, and the cases before used them: its count starts anew.
+		self::b( array( array( 'op' => 'delete_option', 'name' => \AB_MCP_Sync_Order::OPTION_RATE ) ) );
 		$t                         = 0.0;
 		AB_MCP_Sync_Pickup::$clock = static function () use ( &$t ) {
 			return $t += 30.0;

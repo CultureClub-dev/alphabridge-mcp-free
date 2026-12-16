@@ -11584,3 +11584,12 @@ msgstr "Continuar a obtenção"
 
 msgid "Fetch the state from staging"
 msgstr "Obter o estado do staging"
+
+msgid "No current state of the staging site is on this site: use Fetch the state from staging on the page AlphaBridge → Staging."
+msgstr "Não há neste site um estado atual do site de staging: use Obter o estado do staging na página AlphaBridge → Staging."
+
+msgid "The contents of the pieces are not on this site yet, or they are from an earlier fetch: use Fetch the state from staging on the page AlphaBridge → Staging."
+msgstr "O conteúdo das peças ainda não está neste site ou vem de uma obtenção anterior: use Obter o estado do staging na página AlphaBridge → Staging."
+
+msgid "Content on the staging site changed since it was fetched: use Fetch the state from staging on the page AlphaBridge → Staging to fetch it again."
+msgstr "O conteúdo do site de staging mudou desde que foi obtido: use Obter o estado do staging na página AlphaBridge → Staging para o obter novamente."
