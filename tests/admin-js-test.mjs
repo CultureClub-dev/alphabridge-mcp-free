@@ -479,7 +479,7 @@ async function runStagingPage( { hash = '', open = true } ) {
  * minutes over while it waited for the focus: nothing is sent and the
  * button stays. The elements are the ones AB_MCP_Transfer_View draws
  * (StagingPieceRowsTest B-5). ---- */
-function runAuto( { store = {}, forms = [ 'pickup' ], noRequestSubmit = false, storageBlocked = false, focus = null, session = null, clock = null, answer = false, tries = '5', report = '1762680000' } ) {
+function runAuto( { store = {}, forms = [ 'pickup' ], noRequestSubmit = false, storageBlocked = false, focus = null, session = null, clock = null, answer = false, tries = '5', report = '1762680000', left = '' } ) {
 	const listeners = {};
 	const winListeners = {};
 	const sent = [];
@@ -532,10 +532,19 @@ function runAuto( { store = {}, forms = [ 'pickup' ], noRequestSubmit = false, s
 			node( 'P', {}, [ node( 'BUTTON', { name: 'pickup', value: 'begin' } ) ] ),
 			line( 'Paused: use Fetch the state from staging when you are ready.' ),
 		] ),
-		// H2: the fetching of another person goes on: its sentence, the button to hide while the page looks again.
-		look: () => node( 'FORM', { method: 'post', 'data-ab-auto-key': 'pk', 'data-ab-auto-look': '' }, [
+		// B2 of the Behebung: an open takeover the page does not see refused the last click (pickup_html()): tried again as a
+		// step the page solves itself, its sentence standing, «Continue fetching» to hide.
+		blind: () => node( 'FORM', { method: 'post', 'data-ab-auto-key': 'pk', 'data-ab-auto': 'run|report:3:0:f00d', 'data-ab-auto-press': 'go_on', 'data-ab-auto-fresh': '0', 'data-ab-auto-free': '', 'data-ab-auto-retry': '5', 'data-ab-auto-wait': '1', 'data-ab-auto-code': 'run' }, [
 			node( 'INPUT', { type: 'hidden', name: 'action', value: 'ab_mcp_transfer_pickup' } ),
-			node( 'P', { text: 'Someone else is fetching the state of the staging site right now: wait until it is done, then reload this page.' } ),
+			node( 'P', { text: 'A takeover is still open on this site: finish or abort it on the page AlphaBridge → Staging, then try again.' } ),
+			node( 'P', { 'data-ab-auto-hide': '' }, [ node( 'BUTTON', { name: 'pickup', value: 'go_on' } ) ] ),
+			line( 'Paused: fetching rests until you click Continue fetching.' ),
+		] ),
+		// H2: the fetching of another person goes on: its sentence, the button to hide while the page looks again; B1: the
+		// seconds until it counts as left off.
+		look: () => node( 'FORM', { method: 'post', 'data-ab-auto-key': 'pk', 'data-ab-auto-look': left }, [
+			node( 'INPUT', { type: 'hidden', name: 'action', value: 'ab_mcp_transfer_pickup' } ),
+			node( 'P', { text: 'Someone else is fetching the state of the staging site right now: wait here, this page reloads by itself when it is done.' } ),
 			node( 'P', { 'data-ab-auto-hide': '' }, [ node( 'BUTTON', { name: 'pickup', value: 'begin' } ) ] ),
 		] ),
 		// H2: a report that holds, its time for the other tabs.
@@ -876,6 +885,12 @@ const recent = () => JSON.stringify( { click: Date.now() - 60000 } );
 	const done = runAuto( { forms: [ 'look' ], store, clock, session: {} } );
 	assert.equal( done.timers.length, 0, 'after five looks no more' );
 	assert.ok( done.built[ 0 ].querySelectorAll( '[data-ab-auto-hide]' ).every( ( el ) => ! el.hidden ), 'its button stands' );
+	// B1: the fetching of the other person counts as left off in 90 seconds: the page looks again a second after, not
+	// after its pause of five minutes (then its button stands, the server draws no look for one left off).
+	const soon = runAuto( { forms: [ 'look' ], store: { 'ab-auto:pk': JSON.stringify( { looks: 1, looked: clock.now } ) }, clock, session: {}, left: '90' } );
+	assert.deepEqual( [ soon.wait()[ 0 ], soon.reloads.length ], [ 91000, 1 ], 'right after it counts as left off' );
+	const later = runAuto( { forms: [ 'look' ], store: { 'ab-auto:pk': JSON.stringify( { looks: 0, looked: clock.now } ) }, clock, session: {}, left: '500' } );
+	assert.equal( later.wait()[ 0 ], 60000, 'a pause that ends before: the pause' );
 	const typed = runAuto( { forms: [ 'open' ], store: {}, clock, session: {} } );
 	typed.field.defaultValue = '';
 	typed.field.value        = 'https://staging.example.test';
@@ -885,6 +900,31 @@ const recent = () => JSON.stringify( { click: Date.now() - 60000 } );
 	typed.field.value = '';
 	typed.wait();
 	assert.equal( typed.sent.length, 1, 'as it was again: the send' );
+	cases++;
+}
+
+{
+	// B2 of the Behebung of «Holen»: an open takeover the page does not see refuses each «Continue fetching» (the runs
+	// cannot be read): five sends at most, after 1, 5, then 15 minutes, its sentence standing while the page waits;
+	// then no sixth, its sentence and «Continue fetching» stand.
+	const clock  = { now: Date.now() };
+	const store  = { 'ab-auto:pk': JSON.stringify( { click: clock.now } ) };
+	const pauses = [];
+	for ( let n = 0; n < 5; n++ ) {
+		const page = runAuto( { forms: [ 'blind' ], store, clock, session: {} } );
+		const form = page.built[ 0 ];
+		assert.equal( page.said( form ), 'Fetching did not go through this time: this page tries again by itself in a few minutes.', 'send ' + n + ': it waits' );
+		assert.equal( form.querySelector( 'p' ).hidden, false, 'send ' + n + ': its sentence stands while it waits' );
+		assert.ok( form.querySelectorAll( '[data-ab-auto-hide]' ).every( ( el ) => el.hidden ), '«Continue fetching» hidden meanwhile' );
+		assert.equal( page.timers.length, 1, 'one timer' );
+		pauses.push( page.wait()[ 0 ] );
+		assert.equal( page.sent.length, 1, 'send ' + n );
+	}
+	assert.deepEqual( pauses, [ 60000, 300000, 900000, 900000, 900000 ], 'pauses of 1, 5, then 15 minutes, never a second' );
+	const last = runAuto( { forms: [ 'blind' ], store, clock, session: {} } );
+	last.wait();
+	assert.equal( last.sent.length, 0, 'after five no sixth' );
+	assert.ok( last.built[ 0 ].querySelectorAll( '[data-ab-auto-hide]' ).every( ( el ) => ! el.hidden ), 'its sentence and «Continue fetching» stand' );
 	cases++;
 }
 

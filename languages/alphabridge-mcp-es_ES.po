@@ -11950,8 +11950,11 @@ msgstr "Todavía hay un traspaso abierto en este sitio, así que la descarga esp
 msgid "Fetching did not go through this time: this page tries again by itself in a few minutes."
 msgstr "La descarga no se completó esta vez: esta página lo vuelve a intentar sola en unos minutos."
 
-msgid "Someone else is fetching the state of the staging site right now: wait until it is done, then reload this page."
-msgstr "Otra persona está trayendo ahora mismo el estado del sitio de staging: espera a que termine y luego vuelve a cargar esta página."
+msgid "Someone else is fetching the state of the staging site right now: wait here, this page reloads by itself when it is done."
+msgstr "Otra persona está trayendo ahora mismo el estado del sitio de staging: espera aquí, esta página se vuelve a cargar sola cuando termine."
+
+msgid "WordPress on the staging site is newer than on this site (or the version of one of them cannot be read), and nothing made with a newer WordPress is taken over onto an older one: update WordPress on this site under Dashboard → Updates (and AlphaBridge on both sites to the same version), then use Fetch the state from staging again."
+msgstr "WordPress en el sitio de staging es más reciente que en este sitio (o no se puede leer la versión de uno de los dos), y nada hecho con un WordPress más reciente se pasa a uno más antiguo: actualiza WordPress en este sitio en Escritorio → Actualizaciones (y AlphaBridge en ambos sitios a la misma versión) y luego vuelve a usar Traer el estado de staging."
 
 msgid "Paused: use Fetch the state from staging when you are ready."
 msgstr "En pausa: usa Traer el estado de staging cuando estés listo."

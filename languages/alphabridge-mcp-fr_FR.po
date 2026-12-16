@@ -11950,8 +11950,11 @@ msgstr "Une reprise est encore ouverte sur ce site, la récupération attend don
 msgid "Fetching did not go through this time: this page tries again by itself in a few minutes."
 msgstr "La récupération n’a pas abouti cette fois : cette page réessaie d’elle-même dans quelques minutes."
 
-msgid "Someone else is fetching the state of the staging site right now: wait until it is done, then reload this page."
-msgstr "Quelqu’un d’autre récupère en ce moment l’état du site de staging : attendez que ce soit terminé, puis rechargez cette page."
+msgid "Someone else is fetching the state of the staging site right now: wait here, this page reloads by itself when it is done."
+msgstr "Quelqu’un d’autre récupère en ce moment l’état du site de staging : patientez ici, cette page se recharge d’elle-même une fois que c’est terminé."
+
+msgid "WordPress on the staging site is newer than on this site (or the version of one of them cannot be read), and nothing made with a newer WordPress is taken over onto an older one: update WordPress on this site under Dashboard → Updates (and AlphaBridge on both sites to the same version), then use Fetch the state from staging again."
+msgstr "WordPress sur le site de staging est plus récent que sur ce site (ou la version de l’un des deux ne peut pas être lue), et rien de ce qui a été fait avec un WordPress plus récent n’est repris sur un plus ancien : mettez à jour WordPress sur ce site sous Tableau de bord → Mises à jour (et AlphaBridge sur les deux sites à la même version), puis utilisez à nouveau Récupérer l’état depuis le staging."
 
 msgid "Paused: use Fetch the state from staging when you are ready."
 msgstr "En pause : utilisez Récupérer l’état depuis le staging quand vous le souhaitez."

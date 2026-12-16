@@ -36,7 +36,7 @@ defined( 'ABSPATH' ) || exit;
 final class AB_MCP_Transfer_View {
 
 	/** Codes of the fetching whose way begins it anew: no «Continue fetching» then. */
-	const PICKUP_ANEW = array( 'ab_mcp_sync_pickup_unknown', 'ab_mcp_sync_pickup_nothing', 'ab_mcp_sync_pickup_gone' );
+	const PICKUP_ANEW = array( 'ab_mcp_sync_pickup_unknown', 'ab_mcp_sync_pickup_nothing', 'ab_mcp_sync_pickup_gone', 'ab_mcp_sync_pickup_wordpress' );
 
 	/** Seconds after its last sign of life a run still counts as moved, for the page to go on by itself. */
 	const AUTO_FRESH = 600;
@@ -47,10 +47,12 @@ final class AB_MCP_Transfer_View {
 	 * fetching»: at most so many times, the first pause in minutes, then
 	 * 5 and 15, or always that long), reload (another tab finished it: the
 	 * page shows the state it reads), run (the open takeover first: the
-	 * page waits while it goes on by itself, else its row), person (its
-	 * sentence with the one button of its way). Keyed by each case of
-	 * AB_MCP_Sync_Pickup::said() and the codes of the fetcher; any other
-	 * code is no case of the fetching and stays as the page showed it.
+	 * page waits while it goes on by itself, else its row), look (the
+	 * fetching of another person goes on: the page looks again, B1 of the
+	 * Behebung), person (its sentence with the one button of its way).
+	 * Keyed by each case of AB_MCP_Sync_Pickup::said() and the codes of the
+	 * fetcher; any other code is no case of the fetching and stays as the
+	 * page showed it.
 	 * Read only: the fetching and its handler stay as they are.
 	 */
 	const PICKUP_CARE = array(
@@ -71,6 +73,9 @@ final class AB_MCP_Transfer_View {
 		'report'          => array( 'self', 2, 1 ),
 		'nothing'         => array( 'reload', 0, 0 ),
 		'run'             => array( 'run', 0, 0 ),
+		'another'         => array( 'look', 0, 0 ),
+		// WordPress here older than on the staging site: an update first, then a new beginning (B3).
+		'wordpress'       => array( 'person', 0, 0 ),
 		'no_permit'       => array( 'person', 0, 0 ),
 		'permit_account'  => array( 'person', 0, 0 ),
 		'mode'            => array( 'person', 0, 0 ),
@@ -330,28 +335,33 @@ final class AB_MCP_Transfer_View {
 			// Opening the page without a valid report presses «Fetch the state from staging» (H2).
 			$html .= self::auto_attrs( 'open:' . $is['open'] . ':' . $print, 0, true, 'begin' ) . ' data-ab-auto-free data-ab-auto-open';
 		} elseif ( $is['look'] ) {
-			$html .= ' data-ab-auto-look';
+			// The seconds until the fetching of the other person counts as left off: the page looks again then at the latest.
+			$html .= ' data-ab-auto-look="' . (int) $is['left'] . '"';
 		}
 		$html .= null === $is['report'] ? '' : ' data-ab-auto-report="' . (int) $is['report'] . '"';
 		$html .= '>' . wp_nonce_field( 'ab_mcp_transfer_pickup', '_wpnonce', true, false ) . '<input type="hidden" name="action" value="ab_mcp_transfer_pickup">';
 		if ( ! $goes ) {
 			return $html . self::pickup_start( $is ) . '</form>';
 		}
-		// While the page waits to try again the script hides the sentence and the button.
+		// While the page waits to try again the script hides the sentence (not one that stands, B2) and the button.
 		$hide  = $is['retry'] ? ' data-ab-auto-hide' : '';
-		$html .= ( '' === $is['said'] ? '' : '<p class="ab-direct__status"' . $hide . '>' . esc_html( $is['said'] ) . '</p>' ) . self::pickup_buttons( $is['buttons'], $hide );
+		$html .= ( '' === $is['said'] ? '' : '<p class="ab-direct__status"' . ( $is['stands'] ? '' : $hide ) . '>' . esc_html( $is['said'] ) . '</p>' ) . self::pickup_buttons( $is['buttons'], $hide );
 		return $html . ( $is['retry'] || $is['auto'] ? self::auto_line( __( 'Paused: fetching rests until you click Continue fetching.', 'alphabridge-mcp' ), $is['retry'] ) : '' ) . '</form>';
 	}
 
 	/**
 	 * What the form of the fetching shows (pickup_html()): the care of its
 	 * code, its case, whether it tries a refused step again (retry) or goes
-	 * on (auto), its sentence and its buttons (both, go_on, begin, '' for
-	 * none); the answer of the last click the form says leaves $view.
+	 * on (auto), its sentence, whether that stands while the page waits,
+	 * and its buttons (both, go_on, begin, '' for none); the answer of the
+	 * last click the form says leaves $view. An open takeover the page does
+	 * not see that refused the last click (closed since, or the runs cannot
+	 * be read) is tried again as a step the page solves itself: five tries
+	 * at most, the pauses, its sentence standing (B2 of the Behebung).
 	 *
 	 * @param array|null $pickup AB_MCP_Sync_Pickup::state(), with way.
 	 * @param array      $view   AB_MCP_Transfer::view(); its outcome may be taken.
-	 * @return array{care:array|null,short:string,retry:bool,auto:bool,said:string,buttons:string,open:string,look:bool,report:int|null}
+	 * @return array{care:array|null,short:string,retry:bool,auto:bool,said:string,stands:bool,buttons:string,open:string,look:bool,left:int,report:int|null}
 	 */
 	private static function pickup_is( $pickup, array &$view ) {
 		$goes    = is_array( $pickup ) && 'done' !== $pickup['stage'];
@@ -363,15 +373,26 @@ final class AB_MCP_Transfer_View {
 		$care  = self::pickup_care( $which );
 		$who   = null === $care ? '' : $care['who'];
 		$free  = ( null === $outcome || $outcome['ok'] || $mine ) && null === $view['open'];
-		$is    = array(
+		$blind = $goes && $mine && 'run' === $who && null === $view['open'];
+		if ( $blind ) {
+			$care = array(
+				'who'   => 'self',
+				'tries' => 5,
+				'wait'  => 1,
+			);
+			$who  = 'self';
+		}
+		$is = array(
 			'care'    => $care,
 			'short'   => self::pickup_short( $which ),
 			'retry'   => $goes && $free && 'self' === $who,
 			'auto'    => $goes && '' === $code && $free && ( ! $mine || 'run' === $who ),
 			'said'    => '',
+			'stands'  => $blind,
 			'buttons' => '' === $code ? 'both' : 'go_on',
 			'open'    => '',
 			'look'    => false,
+			'left'    => 0,
 			'report'  => null,
 		);
 		if ( ! $goes ) {
@@ -415,15 +436,44 @@ final class AB_MCP_Transfer_View {
 		$report       = is_array( $in ) ? ( $in['report'] ?? null ) : null;
 		$is['report'] = is_array( $report ) && ! empty( $report['done'] ) ? (int) $report['created'] : null;
 		$code         = is_array( $in ) && null === $report ? (string) ( $in['said']['code'] ?? '' ) : '';
+		if ( $mine && 'look' === $who ) {
+			// The begin of the last click met the fetching of another person (B1): what holds now, the look while it goes on.
+			$view['outcome'] = null;
+			if ( $free && ! empty( $in['another'] ) ) {
+				return self::pickup_look( $is, $in );
+			}
+			$mine = false;
+			$who  = '';
+		}
 		if ( null === ( $view['status']['anchor']['active'] ?? null ) || ! in_array( $code, AB_MCP_Sync_Pickup::NO_REPORT, true ) || ! $free || ( $mine && 'self' !== $who ) ) {
 			return $is;
 		}
 		$said            = $mine ? (string) $view['outcome']['text'] : '';
 		$view['outcome'] = $mine ? null : $view['outcome'];
 		if ( ! empty( $in['another'] ) ) {
-			return array_replace( $is, array( 'look' => true, 'said' => __( 'Someone else is fetching the state of the staging site right now: wait until it is done, then reload this page.', 'alphabridge-mcp' ) ) );
+			return self::pickup_look( $is, $in );
 		}
 		return array_replace( $is, array( 'open' => substr( $code, strlen( 'ab_mcp_sync_report_' ) ), 'said' => $said ) );
+	}
+
+	/**
+	 * The form while the fetching of another person goes on (H2, B1 of the
+	 * Behebung): its sentence, and the page looks again, at the latest when
+	 * that fetching counts as left off (the seconds of the entrance).
+	 *
+	 * @param array      $is pickup_is() so far.
+	 * @param array|null $in The entrance.
+	 * @return array
+	 */
+	private static function pickup_look( array $is, $in ) {
+		return array_replace(
+			$is,
+			array(
+				'look' => true,
+				'left' => (int) ( is_array( $in ) ? ( $in['another_left'] ?? 0 ) : 0 ),
+				'said' => AB_MCP_Sync_Pickup::said( 'another' )->get_error_message(),
+			)
+		);
 	}
 
 	/**

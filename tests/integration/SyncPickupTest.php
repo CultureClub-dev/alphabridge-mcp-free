@@ -518,7 +518,7 @@ final class SyncPickupTest extends TestCase {
 			wp_set_current_user( $admin );
 		}
 		self::assertNull( self::press( $html ), 'Another administrator: no begin over the fetching that goes on.' );
-		self::assertStringContainsString( 'Someone else is fetching the state of the staging site right now: wait until it is done', $html );
+		self::assertStringContainsString( 'Someone else is fetching the state of the staging site right now: wait here, this page reloads by itself when it is done.', $html );
 		for ( $steps = 1; is_string( $said ) && $steps < 40; $steps++ ) {
 			list( $html ) = self::page();
 			$press        = self::press( $html );
@@ -538,6 +538,68 @@ final class SyncPickupTest extends TestCase {
 		$list = AB_MCP_Transfer_View::html( $view );
 		self::assertMatchesRegularExpression( '/data-entry="\d+"/', $list, 'The list of the pieces, without a click.' );
 		self::assertStringNotContainsString( 'No current state of the staging site', $list );
+	}
+
+	/**
+	 * B1 of the Behebung of «Holen». Prüft: the first person kept a
+	 * fetching that is not done; the begin of a second person refuses with
+	 * its own code and the sentence of the page (no order to the staging
+	 * site), and the state of the first stays as it was, also where it
+	 * cannot be read; her page looks again with the seconds until it counts
+	 * as left off. Kept more than ten minutes ago: the begin of the second
+	 * person goes through and the fetching is hers.
+	 * Sonst: a tab opened earlier replaces the fetching of another person,
+	 * or one left off holds the page forever.
+	 */
+	public function testTheBeginOfASecondPersonLeavesAFetchingThatGoesOnAndReplacesOneLeftOff(): void {
+		self::pair();
+		$said = AB_MCP_Sync_Pickup::begin( true, new SyncPickupCannedFetcher( 409, array( 'refused' => 'busy' ) ) );
+		self::assertSame( 'ab_mcp_sync_pickup_busy', is_wp_error( $said ) ? $said->get_error_code() : wp_json_encode( $said ) );
+		$kept = get_option( AB_MCP_Sync_Pickup::OPTION );
+		self::assertIsArray( $kept, 'The first person kept a fetching that is not done.' );
+		self::assertNotSame( 'done', $kept['stage'] );
+		$admin = get_current_user_id();
+		$other = username_exists( 'zweite-b1' ) ? (int) username_exists( 'zweite-b1' ) : wp_insert_user(
+			array(
+				'user_login' => 'zweite-b1',
+				'user_pass'  => wp_generate_password(),
+				'role'       => 'administrator',
+			)
+		);
+		self::assertIsInt( $other );
+		wp_set_current_user( $other );
+		try {
+			$second = new SyncPickupCannedFetcher( 409, array( 'refused' => 'busy' ) );
+			$said   = AB_MCP_Sync_Pickup::begin( true, $second );
+			self::assertSame( 'ab_mcp_sync_pickup_another', is_wp_error( $said ) ? $said->get_error_code() : wp_json_encode( $said ) );
+			self::assertSame( AB_MCP_Sync_Pickup::said( 'another' )->get_error_message(), $said->get_error_message() );
+			self::assertSame( 0, $second->calls, 'No order to the staging site.' );
+			self::assertSame( $kept, get_option( AB_MCP_Sync_Pickup::OPTION ), 'The state of the first person stays as it was.' );
+			list( $html ) = self::page();
+			self::assertNull( self::press( $html ), 'No begin by itself.' );
+			self::assertMatchesRegularExpression( '/data-ab-auto-look="(5[6-9]\d|600)"/', $html, 'The page looks again, at the latest when it counts as left off.' );
+			// The state cannot be read: it stays as it is (fails closed).
+			$broken    = static fn( $query ) => false !== strpos( (string) $query, "option_name = '" . AB_MCP_Sync_Pickup::OPTION . "'" ) ? 'SELECT * FROM `ab_mcp_no_such_table_b1`' : $query;
+			$old       = $kept;
+			$old['at'] = time() - 601;
+			update_option( AB_MCP_Sync_Pickup::OPTION, $old, false );
+			add_filter( 'query', $broken );
+			try {
+				$said = AB_MCP_Sync_Pickup::begin( true, $second );
+			} finally {
+				remove_filter( 'query', $broken );
+			}
+			self::assertSame( 'ab_mcp_sync_pickup_another', is_wp_error( $said ) ? $said->get_error_code() : wp_json_encode( $said ), 'Fails closed.' );
+			self::assertSame( 0, $second->calls );
+			self::assertSame( $old, get_option( AB_MCP_Sync_Pickup::OPTION ) );
+			// Kept more than ten minutes ago: left off, the begin goes through.
+			$said = AB_MCP_Sync_Pickup::begin( true, $second );
+			self::assertSame( 'ab_mcp_sync_pickup_busy', is_wp_error( $said ) ? $said->get_error_code() : wp_json_encode( $said ), 'The begin went through to the staging site.' );
+			self::assertSame( 1, $second->calls );
+			self::assertSame( $other, (int) ( get_option( AB_MCP_Sync_Pickup::OPTION )['user'] ?? 0 ), 'The fetching is the second person\'s.' );
+		} finally {
+			wp_set_current_user( $admin );
+		}
 	}
 
 	/* ------------------------------------------------------------ helpers */

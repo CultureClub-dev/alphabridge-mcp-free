@@ -44,6 +44,7 @@ require_once __DIR__ . '/sync-stubs.php';
 require_once __DIR__ . '/../includes/sync/class-sync-pickup.php';
 
 final class StagingPieceRowsTest extends TestCase {
+	use SyncTrustSites;
 
 	/** What a sentence for a person never holds: a tool, a case, an entry or run number. */
 	const NOT_FOR_A_PERSON = '/\bwp_[a-z_]+|\bcase\b|\bentry \d|\brun \d|\bab_mcp_/i';
@@ -773,6 +774,113 @@ final class StagingPieceRowsTest extends TestCase {
 	}
 
 	/**
+	 * B1 of the Behebung of «Holen». Prüft: the pickup of another person
+	 * counts as going on only while its state was kept less than ten
+	 * minutes ago (not one kept before the time was kept, not the own one,
+	 * not one done); where it cannot be read it counts as going on (fails
+	 * closed). The page then gives the seconds until it counts as left off,
+	 * so the script looks again right then; one left off: the button and
+	 * the mark of opening the page at once. A begin of the last click it
+	 * refused shows the look and its sentence (the page reloads by itself),
+	 * also where the person has a report; once it is left off, no look.
+	 * Sonst: a tab opened earlier replaces the fetching of another person,
+	 * or a fetching left off holds the page forever.
+	 */
+	public function testThePickupOfAnotherPersonHoldsOnlyWhileItMovedAndFailsClosed(): void {
+		$this->paired();
+		$this->anchored();
+		$this->on( 'live' );
+		$print = \AB_MCP_Sync_Anchor::pair_print();
+		self::assertIsString( $print );
+		$state = static fn( array $over ): array => array_replace(
+			array(
+				'user'     => 4,
+				'pair'     => $print,
+				'stage'    => 'objects',
+				'packages' => array(),
+				'code'     => '',
+				'at'       => time() - 30,
+			),
+			$over
+		);
+		$set   = static function ( $value ): void {
+			$GLOBALS['ab_test_options'][ \AB_MCP_Sync_Pickup::OPTION ] = $value;
+		};
+		$set( $state( array( 'at' => time() - 601 ) ) );
+		self::assertFalse( \AB_MCP_Sync_Pickup::another(), 'Kept more than ten minutes ago: left off.' );
+		$set( $state( array() ) );
+		self::assertTrue( \AB_MCP_Sync_Pickup::another(), 'Kept half a minute ago: it goes on.' );
+		$in = \AB_MCP_Sync_Pickup::with_ways( array( 'said' => null, 'packages' => null, 'pieces' => array() ) );
+		self::assertTrue( $in['another'] );
+		self::assertGreaterThan( 560, $in['another_left'], 'The seconds until it counts as left off.' );
+		self::assertLessThanOrEqual( 570, $in['another_left'] );
+		$set( array_diff_key( $state( array() ), array( 'at' => true ) ) );
+		self::assertFalse( \AB_MCP_Sync_Pickup::another(), 'Kept before the time was kept: left off.' );
+		$set( $state( array( 'user' => 3 ) ) );
+		self::assertFalse( \AB_MCP_Sync_Pickup::another(), 'The own one.' );
+		$set( $state( array( 'stage' => 'done' ) ) );
+		self::assertFalse( \AB_MCP_Sync_Pickup::another(), 'Done.' );
+		$set( 'a:3:{s:4:"user";i:4' );
+		self::assertTrue( \AB_MCP_Sync_Pickup::another(), 'A state that cannot be read: it goes on (fails closed).' );
+		$in = \AB_MCP_Sync_Pickup::with_ways( array( 'said' => null, 'packages' => null, 'pieces' => array() ) );
+		self::assertSame( array( true, 0 ), array( $in['another'], $in['another_left'] ), 'No seconds: the page looks again five times at most.' );
+		unset( $GLOBALS['ab_test_options'][ \AB_MCP_Sync_Pickup::OPTION ] );
+		self::assertFalse( \AB_MCP_Sync_Pickup::another(), 'None.' );
+
+		// The page: the seconds on the look; left off, the mark of opening the page at once.
+		$form         = static fn( string $html ) => self::xpath( $html )->query( '//form' )->item( 0 );
+		list( $html ) = self::opened( self::no_report( 'unknown', array( 'another' => true, 'another_left' => 90 ) ) );
+		self::assertSame( '90', $form( $html )->getAttribute( 'data-ab-auto-look' ) );
+		self::assertStringContainsString( 'this page reloads by itself when it is done', self::text( $html ) );
+		list( $html ) = self::opened( self::no_report( 'unknown', array( 'another' => false, 'another_left' => null ) ) );
+		self::assertFalse( $form( $html )->hasAttribute( 'data-ab-auto-look' ) );
+		self::assertSame( 'begin', self::marked_forms( $html )[0]['press'] ?? null, 'Left off: the button, pressed by itself.' );
+		// The begin of the last click refused for it: the look and its sentence, the answer stands in the form, also with a report.
+		$another             = \AB_MCP_Sync_Pickup::said( 'another' );
+		$refused             = array( 'outcome' => array( 'ok' => false, 'text' => $another->get_error_message(), 'code' => $another->get_error_code() ) );
+		list( $html, $view ) = self::opened( self::entrance( array(), array( 'another' => true, 'another_left' => 300 ) ), $refused );
+		self::assertSame( '300', $form( $html )->getAttribute( 'data-ab-auto-look' ), self::text( $html ) );
+		self::assertSame( array(), self::marked_forms( $html ), 'No begin.' );
+		self::assertStringContainsString( $another->get_error_message(), self::text( $html ) );
+		self::assertMatchesRegularExpression( '/\b[Ww]ait /', $another->get_error_message(), 'A sentence with its way (AnswerWayTest::WAY).' );
+		self::assertNull( $view['outcome'] );
+		// Left off since: no look, the refusal does not stand.
+		list( $html, $view ) = self::opened( self::no_report( 'unknown', array( 'another' => false, 'another_left' => null ) ), $refused );
+		self::assertFalse( $form( $html )->hasAttribute( 'data-ab-auto-look' ) );
+		self::assertSame( 'begin', self::marked_forms( $html )[0]['press'] ?? null );
+		self::assertNull( $view['outcome'] );
+	}
+
+	/**
+	 * B2 of the Behebung of «Holen». Prüft: an open takeover the page does
+	 * not see (closed since, or the runs cannot be read) that refused the
+	 * last click is tried again as a step the page solves itself: the mark
+	 * with five tries, the first pause of a minute and its code, its
+	 * sentence standing while the page waits, «Continue fetching» hidden
+	 * meanwhile; never the mark that goes on after a second.
+	 * Sonst: where the runs cannot be read the page sends «Continue
+	 * fetching» each second without end, and the person never reads why.
+	 */
+	public function testAnOpenTakeoverThePageDoesNotSeeIsTriedAgainWithItsPausesAndItsSentence(): void {
+		$goes    = array(
+			'stage'    => 'report',
+			'packages' => 3,
+			'code'     => '',
+			'way'      => null,
+			'notes'    => array(),
+		);
+		$refused = \AB_MCP_Sync_Pickup::said( 'run' );
+		$attr    = static fn( string $html, string $name ): ?string => self::xpath( $html )->query( '//form[@data-ab-auto]' )->item( 0 )?->getAttribute( $name );
+		list( $html, $view ) = self::pickup( $goes, array( 'outcome' => array( 'ok' => false, 'text' => $refused->get_error_message(), 'code' => $refused->get_error_code() ) ) );
+		self::assertSame( array( '5', '1', 'run' ), array( $attr( $html, 'data-ab-auto-retry' ), $attr( $html, 'data-ab-auto-wait' ), $attr( $html, 'data-ab-auto-code' ) ), self::text( $html ) );
+		self::assertFalse( self::xpath( $html )->query( '//form[@data-ab-auto]' )->item( 0 )->hasAttribute( 'data-ab-auto-limit' ), 'Not the mark that goes on after a second.' );
+		self::assertSame( 1, self::xpath( $html )->query( '//p[contains(@class,"ab-direct__status")][not(@data-ab-auto-hide)]' )->length, 'Its sentence stands while the page waits.' );
+		self::assertStringContainsString( $refused->get_error_message(), self::text( $html ) );
+		self::assertSame( 1, self::xpath( $html )->query( '//*[@data-ab-auto-hide]//button[@value="go_on"]' )->length, '«Continue fetching» hidden while it waits.' );
+		self::assertNull( $view['outcome'] );
+	}
+
+	/**
 	 * B-5 (Behebung S3). Prüft: where the journal of the open run cannot be
 	 * read, where it stands is not known: no mark, the row says so in a
 	 * sentence with «Go on with the takeover», and «Abort» stays.
@@ -1069,6 +1177,18 @@ final class StagingPieceRowsTest extends TestCase {
 		$said         = $plain->invoke( null, new \WP_Error( 'ab_mcp_sync_report_parts', 'A part of the report did not read.' ), 'report' );
 		list( $html ) = self::pickup( array( 'code' => $said->get_error_code(), 'way' => $said->get_error_message() ) + $goes );
 		self::assertSame( array( 'go_on' ), self::pickup_buttons( $html ), 'One more try may pass: only «Continue fetching».' );
+		// B3 of the Behebung of «Holen»: WordPress on the staging site newer than here keeps its own sentence with its way, the person's, no mark.
+		$said = $plain->invoke( null, new \WP_Error( 'ab_mcp_sync_report_wordpress', 'WordPress on the staging site (6.9) is newer than on this site (6.8). 1. Update WordPress on this site first: wp_update_core.' ), 'report' );
+		self::assertSame( 'ab_mcp_sync_pickup_wordpress', $said->get_error_code() );
+		self::assertSame( 'person', AB_MCP_Transfer_View::pickup_care( $said->get_error_code() )['who'] ?? null );
+		list( $html, $view ) = self::pickup( array( 'code' => $said->get_error_code(), 'way' => $said->get_error_message() ) + $goes, array( 'outcome' => array( 'ok' => false, 'text' => $said->get_error_message(), 'code' => $said->get_error_code() ) ) );
+		self::assertSame( array( 'begin' ), self::pickup_buttons( $html ), 'Only «Fetch the state from staging».' );
+		self::assertSame( array(), self::marked_forms( $html ), 'No mark: the page does not try again by itself.' );
+		self::assertStringNotContainsString( 'tries again by itself', self::text( $html ) );
+		self::assertStringContainsString( 'update WordPress on this site', self::text( $html ) );
+		self::assertMatchesRegularExpression( self::WAY, self::text( $html ) );
+		self::assertDoesNotMatchRegularExpression( self::NOT_FOR_A_PERSON, self::text( $html ) );
+		self::assertNull( $view['outcome'] );
 	}
 
 	/**

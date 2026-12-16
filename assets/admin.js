@@ -935,8 +935,10 @@
 	 * a tab with the form of opening reloads instead, once for it. While
 	 * the fetching of another person goes on (data-ab-auto-look) the page
 	 * hides «Fetch the state from staging» and reloads after 1, 5, then 15
-	 * minutes; after five times the button stands. While a field of the
-	 * page is changed and not saved, nothing is sent and nothing reloads.
+	 * minutes, at the latest a second after that fetching counts as left
+	 * off (the seconds the mark gives); after five times the button stands.
+	 * While a field of the page is changed and not saved, nothing is sent
+	 * and nothing reloads.
 	 * ---- */
 	( function () {
 		var forms = Array.prototype.slice.call( document.querySelectorAll( 'form[data-ab-auto-key]' ) );
@@ -1290,7 +1292,10 @@
 				return hide( false );
 			}
 			hide( true );
-			var at = ( rec.looked || Date.now() ) + PAUSE[ Math.min( rec.looks || 0, PAUSE.length - 1 ) ];
+			var at   = ( rec.looked || Date.now() ) + PAUSE[ Math.min( rec.looks || 0, PAUSE.length - 1 ) ];
+			var left = 1000 * ( parseInt( form.getAttribute( 'data-ab-auto-look' ), 10 ) || 0 );
+			// The fetching of the other person counts as left off: the page looks again right then, and its button stands (B1).
+			at = left ? Math.min( at, born + left + WAIT ) : at;
 			timer  = setTimeout( function again() {
 				timer = null;
 				if ( gone ) {
