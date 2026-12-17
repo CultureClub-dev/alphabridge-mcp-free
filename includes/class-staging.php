@@ -419,9 +419,29 @@ class AB_MCP_Staging {
 	public static function save( $role, $partner_url, $partner_role, $user_id, $source ) {
 		return self::locked(
 			static function () use ( $role, $partner_url, $partner_role, $user_id, $source ) {
-				return self::save_locked( $role, $partner_url, $partner_role, $user_id, $source );
+				return self::save_and_settle( $role, $partner_url, $partner_role, $user_id, $source );
 			}
 		);
+	}
+
+	/**
+	 * The body of save() under its lock: save_locked(), and where it saved,
+	 * the mark of a staging copy on this site goes (AB_MCP_Sync_Copy::settled(),
+	 * M3 of «Einrichtung»: it stays until role or pair are saved here).
+	 *
+	 * @param string      $role         See save().
+	 * @param string      $partner_url  See save().
+	 * @param string|null $partner_role See save().
+	 * @param int         $user_id      See save().
+	 * @param string      $source       See save().
+	 * @return array{role_changed:bool,pair_changed:bool}|WP_Error See save().
+	 */
+	private static function save_and_settle( $role, $partner_url, $partner_role, $user_id, $source ) {
+		$saved = self::save_locked( $role, $partner_url, $partner_role, $user_id, $source );
+		if ( ! is_wp_error( $saved ) && class_exists( 'AB_MCP_Sync_Copy' ) ) {
+			AB_MCP_Sync_Copy::settled();
+		}
+		return $saved;
 	}
 
 	/**

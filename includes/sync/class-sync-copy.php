@@ -273,8 +273,10 @@ final class AB_MCP_Sync_Copy {
 	 * until), expired (something past its end, removed by this call), none;
 	 * unread where a row does not read. Under the lock, where it is free, it
 	 * first removes a secret beside a receipt (A2) and what is past its end.
+	 * On a copy the place of the copy instead (copy_state(), M3 of part K2b),
+	 * never that of a live site.
 	 *
-	 * @return array{state:string,until:int,address:string}
+	 * @return array{state:string,until:int,address:string,at:int}
 	 */
 	public static function state() {
 		$past = false;
@@ -285,6 +287,10 @@ final class AB_MCP_Sync_Copy {
 			} finally {
 				AB_MCP_Sync_Order::unlock( self::OPTION_LOCK, $lock );
 			}
+		}
+		$copy = self::copy_state();
+		if ( null !== $copy ) {
+			return $copy;
 		}
 		$done = self::receipt();
 		$prep = self::prep();
@@ -301,23 +307,80 @@ final class AB_MCP_Sync_Copy {
 	}
 
 	/**
+	 * The place of a copy (M3 of part K2b), from the rows it has: its mark
+	 * names another origin than this address. With a word (used, or expired:
+	 * past its end; the secret is gone, the mark stays until a person saves
+	 * role or pair here, settled()): copy_used, copy_expired. With the
+	 * secret: copy_trying after a try (at: the time in the row of the try),
+	 * copy_connecting before; without it, or past its end, copy_expired.
+	 * same_db where own() is unclear (a second address on the table of the
+	 * live site, G2). address: the live site. null on a site that is no
+	 * copy: no mark, the mark of this address, a role staging stored.
+	 *
+	 * @return array{state:string,until:int,address:string,at:int}|null
+	 */
+	private static function copy_state() {
+		$mark = self::mark();
+		if ( ! is_array( $mark ) || bin2hex( AB_MCP_Sync_Key::site_form( home_url() ) ) === $mark['origin'] ) {
+			return null;
+		}
+		$live = (string) hex2bin( $mark['origin'] );
+		if ( '' === self::own() ) {
+			return self::lage( 'same_db', $mark['until'], $live );
+		}
+		if ( AB_MCP_Staging::ROLE_STAGING === self::role() ) {
+			return null;
+		}
+		if ( isset( $mark['word'] ) ) {
+			return self::lage( 'used' === $mark['word'] ? 'copy_used' : 'copy_expired', $mark['until'], $live );
+		}
+		$prep = self::prep();
+		$try  = AB_MCP_Sync_Order::row_read( self::OPTION_TRY );
+		if ( false === $prep || false === $try ) {
+			return self::lage( 'unread' );
+		}
+		if ( null === $prep || $prep['origin'] !== $mark['origin'] || $mark['until'] < time() ) {
+			return self::lage( 'copy_expired', $mark['until'], $live );
+		}
+		return is_string( $try ) ? self::lage( 'copy_trying', $mark['until'], $live, (int) $try ) : self::lage( 'copy_connecting', $mark['until'], $live );
+	}
+
+	/**
+	 * The sentence of a place this part makes: copy_trying (M3: the reason,
+	 * the last try, the way) and same_db; '' for every other (part K4).
+	 *
+	 * @param array $lage What state() gave.
+	 * @return string
+	 */
+	public static function line( array $lage ) {
+		if ( 'copy_trying' === $lage['state'] ) {
+			/* translators: 1: address of the live site, 2: date and time of the last try, 3: date and time. */
+			return sprintf( __( 'No confirmation from %1$s yet. Last try: %2$s. It keeps trying until %3$s; or use Other ways.', 'alphabridge-mcp' ), $lage['address'], wp_date( 'Y-m-d H:i', (int) $lage['at'] ), wp_date( 'Y-m-d H:i', (int) $lage['until'] ) );
+		}
+		return 'same_db' === $lage['state'] ? self::said( 'ab_mcp_sync_copy_same_db' ) : '';
+	}
+
+	/**
 	 * @param string $state   The state.
 	 * @param int    $until   Its end, 0 for none.
-	 * @param string $address The address of the copy, '' for none.
-	 * @return array{state:string,until:int,address:string}
+	 * @param string $address The address of the copy (of the live site on a copy), '' for none.
+	 * @param int    $at      The last try of a copy, 0 for none.
+	 * @return array{state:string,until:int,address:string,at:int}
 	 */
-	private static function lage( $state, $until = 0, $address = '' ) {
+	private static function lage( $state, $until = 0, $address = '', $at = 0 ) {
 		return array(
 			'state'   => $state,
 			'until'   => (int) $until,
 			'address' => (string) $address,
+			'at'      => (int) $at,
 		);
 	}
 
 	/**
 	 * Under the lock: a secret beside a receipt goes again (A2, N3); a secret
-	 * and a receipt past their end go, and the mark of this site with them
-	 * (the mark of a copy stays, part K2). A row that does not read stays.
+	 * and a receipt past their end go, and the mark of this site with them;
+	 * the mark of a copy stays, with the word expired (M3 of part K2b). A
+	 * row that does not read stays.
 	 *
 	 * @return bool Whether something past its end was there.
 	 */
@@ -335,8 +398,11 @@ final class AB_MCP_Sync_Copy {
 			self::drop( self::OPTION_SECRET );
 		}
 		$mark = self::mark();
-		if ( is_array( $mark ) && $mark['until'] < $now && bin2hex( self::own() ) === $mark['origin'] ) {
+		$own  = bin2hex( self::own() );
+		if ( is_array( $mark ) && $mark['until'] < $now && $own === $mark['origin'] ) {
 			AB_MCP_Settings::set( self::MARK, null );
+		} elseif ( is_array( $mark ) && $mark['until'] < $now && '' !== $own && ! isset( $mark['word'] ) ) {
+			self::word( $mark, 'expired' );
 		}
 		return $past;
 	}
@@ -394,7 +460,9 @@ final class AB_MCP_Sync_Copy {
 	 * Where the key or the role does not read back, the secret stays: the
 	 * next try names a new key, reads used and ends there (limits (b) and
 	 * (g)). used, with its proof: the mark carries the word used, the secret
-	 * goes, and a site that is no staging site keeps no key (S2).
+	 * goes, and a site that is no staging site keeps no key (S2). Past its
+	 * end the mark carries the word expired and the secret goes, nothing
+	 * else (M3 of part K2b); no request.
 	 *
 	 * @param object|null $fetcher An object with get( $url, $args ) as
 	 *                             AB_MCP_Outbound::get(); anything else for
@@ -435,7 +503,7 @@ final class AB_MCP_Sync_Copy {
 			return 'none';
 		}
 		if ( $mark['until'] < time() || $prep['until'] < time() ) {
-			return 'expired';
+			return self::spent( $mark, 'expired' );
 		}
 		$host = (string) wp_parse_url( $own, PHP_URL_HOST );
 		if ( 0 !== strpos( $own, 'https://' ) || ! is_array( AB_MCP_Outbound::public_addresses( $host ) ) ) {
@@ -595,35 +663,65 @@ final class AB_MCP_Sync_Copy {
 	}
 
 	/**
-	 * After used, under OPTION_LOCK where it is free (else the next try
-	 * does it): the mark carries the word used, the secret goes, and a site
-	 * that is no staging site keeps no key (S2). Role and pair stay.
+	 * After used, or past its end (expired), under OPTION_LOCK where it is
+	 * free (else the next try does it): the mark carries the word, the
+	 * secret goes; after used a site that is no staging site keeps no key
+	 * (S2). Role and pair stay.
 	 *
-	 * @param array $mark The mark as read (mark()).
-	 * @return string used.
+	 * @param array  $mark The mark as read (mark()).
+	 * @param string $word used or expired.
+	 * @return string The word.
 	 */
-	private static function spent( array $mark ) {
+	private static function spent( array $mark, $word = 'used' ) {
 		$lock = AB_MCP_Sync_Order::lock( self::OPTION_LOCK, self::LOCK_TTL );
 		if ( null === $lock ) {
-			return 'used';
+			return $word;
 		}
 		try {
-			AB_MCP_Settings::set(
-				self::MARK,
-				array(
-					'origin' => $mark['origin'],
-					'until'  => $mark['until'],
-					'word'   => 'used',
-				)
-			);
+			self::word( $mark, $word );
 			self::drop( self::OPTION_SECRET );
-			if ( AB_MCP_Staging::ROLE_STAGING !== self::role() ) {
+			if ( 'used' === $word && AB_MCP_Staging::ROLE_STAGING !== self::role() ) {
 				AB_MCP_Sync_Key::forget();
 			}
-			return 'used';
+			return $word;
 		} finally {
 			AB_MCP_Sync_Order::unlock( self::OPTION_LOCK, $lock );
 		}
+	}
+
+	/**
+	 * The mark of a copy with its word (used, expired), origin and end as
+	 * they were: it stays until a person saves role or pair here (M3).
+	 *
+	 * @param array  $mark The mark as read (mark()).
+	 * @param string $word The word.
+	 */
+	private static function word( array $mark, $word ) {
+		AB_MCP_Settings::set(
+			self::MARK,
+			array(
+				'origin' => $mark['origin'],
+				'until'  => $mark['until'],
+				'word'   => $word,
+			)
+		);
+	}
+
+	/**
+	 * A person saved role or pair on this site (AB_MCP_Staging::save(), under
+	 * OPTION_LOCK): the mark of a copy goes, with the secret and the row of
+	 * the try beside it (M3: the mark stays with its word until then). The
+	 * mark of this address and every mark where own() is unclear stay.
+	 */
+	public static function settled() {
+		$mark = self::mark();
+		$own  = self::own();
+		if ( ! is_array( $mark ) || '' === $own || bin2hex( $own ) === $mark['origin'] ) {
+			return;
+		}
+		self::drop( self::OPTION_SECRET );
+		self::drop( self::OPTION_TRY );
+		AB_MCP_Settings::set( self::MARK, null );
 	}
 
 	/**

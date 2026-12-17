@@ -1,0 +1,131 @@
+<?php
+/**
+ * Answers of the live site as a staging copy meets them, for a child
+ * process of SyncCopyTest (T-4, part K2b of «Einrichtung»; the 'require'
+ * of its plan, beside support/copy-site.php). Test code only.
+ *
+ * silent(): the live site does not answer (a transport error, every time).
+ * forged(): an answer with status 200 and the claim of the header, its mac
+ * not made with the secret; the live site is not asked. lossy(): the report
+ * goes to site A (AB_MCP_Test_Sync_Fetcher), the first answer is lost on
+ * the way back (kept in $answers, a transport error for the copy), the
+ * second goes through. breaks(): SAVEQUERIES on, and the DELETE of the row
+ * named fails in the database (its command made invalid before it is
+ * sent), so its message and the logs of wpdb carry the command. trail():
+ * what wpdb logged in this process.
+ *
+ * @package AlphaBridge_MCP
+ */
+
+require_once __DIR__ . '/class-test-sync-fetcher.php';
+
+/**
+ * Class AB_MCP_Test_Copy_Answers
+ */
+final class AB_MCP_Test_Copy_Answers {
+
+	/** The start of a command made invalid (breaks()). */
+	const BROKEN = 'AB_IT_BROKEN ';
+
+	/** @var array<int,array{url:string,header:string}> Every request, in order. */
+	public $calls = array();
+
+	/** @var string[] The bodies the live site gave, a lost one too. */
+	public $answers = array();
+
+	/** @var string silent, forged or lossy. */
+	private $mode;
+
+	/**
+	 * @param string $mode See the head of the file.
+	 */
+	private function __construct( $mode ) {
+		$this->mode = $mode;
+	}
+
+	/** @return self */
+	public static function silent() {
+		return new self( 'silent' );
+	}
+
+	/** @return self */
+	public static function forged() {
+		return new self( 'forged' );
+	}
+
+	/** @return self */
+	public static function lossy() {
+		return new self( 'lossy' );
+	}
+
+	/**
+	 * As AB_MCP_Outbound::get() for AB_MCP_Sync_Copy::claim().
+	 *
+	 * @param string $url  Address.
+	 * @param array  $args Request arguments.
+	 * @return array|WP_Error
+	 */
+	public function get( $url, array $args = array() ) {
+		$header        = isset( $args['headers'][ AB_MCP_Sync_Copy::HEADER ] ) ? (string) $args['headers'][ AB_MCP_Sync_Copy::HEADER ] : '';
+		$this->calls[] = array(
+			'url'    => (string) $url,
+			'header' => $header,
+		);
+		if ( 'silent' === $this->mode ) {
+			return new WP_Error( 'http_request_failed', 'cURL error 28: Operation timed out' );
+		}
+		if ( 'forged' === $this->mode ) {
+			return array(
+				'headers'  => array(),
+				'body'     => (string) wp_json_encode(
+					array(
+						'result' => 'ok',
+						'claim'  => hash( 'sha256', $header ),
+						'mac'    => str_repeat( '0', 64 ),
+					)
+				),
+				'response' => array(
+					'code'    => 200,
+					'message' => 'OK',
+				),
+			);
+		}
+		$response        = AB_MCP_Test_Sync_Fetcher::for_sites()->get( $url, $args );
+		$this->answers[] = is_wp_error( $response ) ? 'wp_error:' . $response->get_error_code() : (string) wp_remote_retrieve_body( $response );
+		return 1 === count( $this->calls ) ? new WP_Error( 'http_request_failed', 'The answer was lost on its way back.' ) : $response;
+	}
+
+	/**
+	 * SAVEQUERIES on, and the DELETE of the option $name fails.
+	 *
+	 * @param string $name Option name.
+	 * @return bool Whether wpdb logs the queries.
+	 */
+	public static function breaks( $name ) {
+		if ( ! defined( 'SAVEQUERIES' ) ) {
+			define( 'SAVEQUERIES', true );
+		}
+		add_filter(
+			'query',
+			static function ( $query ) use ( $name ) {
+				return 0 === strpos( ltrim( $query ), 'DELETE' ) && false !== strpos( $query, "'" . $name . "'" ) ? self::BROKEN . $query : $query;
+			}
+		);
+		return SAVEQUERIES;
+	}
+
+	/**
+	 * What wpdb logged in this process.
+	 *
+	 * @return array{queries:string[],last_query:string,last_error:string,errors:array}
+	 */
+	public static function trail() {
+		global $wpdb;
+		return array(
+			'queries'    => array_map( static fn( $entry ) => (string) $entry[0], is_array( $wpdb->queries ) ? $wpdb->queries : array() ),
+			'last_query' => (string) $wpdb->last_query,
+			'last_error' => (string) $wpdb->last_error,
+			'errors'     => isset( $GLOBALS['EZSQL_ERROR'] ) && is_array( $GLOBALS['EZSQL_ERROR'] ) ? $GLOBALS['EZSQL_ERROR'] : array(),
+		);
+	}
+}

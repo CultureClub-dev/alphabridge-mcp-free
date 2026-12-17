@@ -41,6 +41,21 @@
  * first inventory B packs for its pair holds on A. Red before K2a: B stays
  * production.
  *
+ * T-4 (part K2b): with a key a save by hand left (S2), B reports to a live
+ * site that does not answer and to an answer without a valid mac, twice:
+ * its table as it was but for the time of the try, no file, still
+ * production; the place of B says it waits for A with the last try and the
+ * way (M3), never «by itself» or «Make a staging copy». A second address on
+ * the table of A (same_db): no request, the table byte for byte. The answer
+ * of A lost: the same header once more, the same answer byte for byte, one
+ * pair, one anchor; with SAVEQUERIES and a write that fails in the
+ * database, the secret (raw, hex, base64) is in no log of wpdb, error_log,
+ * address, answer or row of either site. The key stood without its role:
+ * the next try meets used (the secret and the key go). Past its end the
+ * receipt and the secret go with the first request, the mark of B keeps
+ * the word expired until a person saves role or pair there. Red before
+ * K2b: B shows the place of a live site.
+ *
  * @package AlphaBridge_MCP
  */
 
@@ -67,6 +82,9 @@ use RuntimeException;
 final class SyncCopyTest extends TestCase {
 
 	private const SECRET = 'ab_mcp_sync_copy';
+
+	/** The row of the try of a copy (part K2a). */
+	private const TRY = 'ab_mcp_sync_copy_try';
 
 	private const DONE = 'ab_mcp_sync_copy_done';
 
@@ -500,7 +518,370 @@ final class SyncCopyTest extends TestCase {
 		}
 	}
 
+	public function testACopyWritesNothingBeforeAValidAnswerTakesALostAnswerOnceAndKeepsItsSecretOutOfEveryLog(): void {
+		global $wpdb;
+		$admin   = (int) AB_MCP_IT_Sites::site( 'a' )['admin']['user_id'];
+		$answers = array( __DIR__ . '/support/copy-answers.php' );
+		AB_MCP_IT_Sites::reset( 'b' );
+		try {
+			self::assertSame( 'redirect', self::clicked( array( '_wpnonce' => wp_create_nonce( 'ab_mcp_staging_copy' ) ) )[0] );
+			$secret = self::key();
+			$forms  = array(
+				'raw'    => $secret,
+				'hex'    => bin2hex( $secret ),
+				'base64' => base64_encode( $secret ), // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode -- a form of the secret searched for.
+				'b64'    => AB_MCP_Sync_Key::to_base64( $secret ),
+			);
+			self::cloned( self::COPY );
+			// S2: a key a save by hand stored whose role did not arrive (renew() ran, set() not).
+			$made = self::as_copy(
+				array(
+					array(
+						'call' => 'remove_action',
+						'args' => array( 'shutdown', array( 'AB_MCP_Sync_Copy', 'at_shutdown' ) ),
+					),
+					array(
+						'call' => 'AB_MCP_Sync_Key::renew',
+						'as'   => 'key',
+					),
+				)
+			)['key'];
+			self::assertIsString( $made['key_id'] ?? null );
+
+			// The live site does not answer: one header and the same once more.
+			$files = self::files( 'b' );
+			$table = self::table( 'b' );
+			$one   = self::as_copy(
+				array(
+					array(
+						'call' => 'AB_MCP_Test_Copy_Answers::silent',
+						'as'   => 'silent',
+					),
+					array(
+						'call' => 'AB_MCP_Sync_Copy::state',
+						'as'   => 'before',
+					),
+					array(
+						'call' => 'AB_MCP_Sync_Copy::claim',
+						'args' => array( '$silent' ),
+						'as'   => 'word',
+					),
+					array(
+						'call' => 'AB_MCP_Sync_Copy::state',
+						'as'   => 'lage',
+					),
+					array(
+						'call' => 'AB_MCP_Sync_Copy::line',
+						'args' => array( '$lage' ),
+						'as'   => 'line',
+					),
+					array(
+						'call' => 'AB_MCP_Staging::record',
+						'as'   => 'record',
+					),
+					array(
+						'call' => 'AB_MCP_Sync_Key::current',
+						'as'   => 'key',
+					),
+				),
+				$answers
+			);
+			self::assertSame( 'copy_connecting', $one['before']['state'] ?? null, 'Before its first try the copy connects (red before K2b: the place of a live site, waiting).' );
+			self::assertSame( array( 'unreached', 2 ), array( $one['word'], count( $one['silent']['calls'] ) ) );
+			self::assertSame( $one['silent']['calls'][0]['header'], $one['silent']['calls'][1]['header'] );
+			$try = (int) AB_MCP_IT_Sites::option_row( 'b', self::TRY )['option_value'];
+			self::assertSame( array( 'copy_trying', self::live(), $try ), array( $one['lage']['state'], $one['lage']['address'], $one['lage']['at'] ?? null ) );
+			// M3: the sentence with its reason and its way, never «by itself» or «Make a staging copy».
+			self::assertStringStartsWith( 'No confirmation from ' . self::live() . ' yet. Last try: ', $one['line'] );
+			self::assertStringEndsWith( '; or use Other ways.', $one['line'] );
+			self::assertStringNotContainsString( 'by itself', $one['line'] );
+			self::assertStringNotContainsString( 'staging copy', $one['line'] );
+			// S2: that key is no proof; the copy stays production, with it.
+			self::assertSame( array( 'production', $made['key_id'] ), array( $one['record']['role']['value'] ?? null, $one['key']['key_id'] ?? null ) );
+			self::assertSame( self::without_try( $table ), self::without_try( self::table( 'b' ) ), 'Nothing before an answer: the table of B as it was, the time of the try aside.' );
+			self::assertSame( $files, self::files( 'b' ), 'No file.' );
+
+			// An answer without a valid mac, then again within a minute.
+			self::aged();
+			$table = self::table( 'b' );
+			$two   = self::as_copy(
+				array(
+					array(
+						'call' => 'AB_MCP_Test_Copy_Answers::forged',
+						'as'   => 'forged',
+					),
+					array(
+						'call' => 'AB_MCP_Sync_Copy::claim',
+						'args' => array( '$forged' ),
+						'as'   => 'word',
+					),
+					array(
+						'call' => 'AB_MCP_Sync_Copy::claim',
+						'args' => array( '$forged' ),
+						'as'   => 'again',
+					),
+					array(
+						'call' => 'AB_MCP_Staging::record',
+						'as'   => 'record',
+					),
+				),
+				$answers
+			);
+			self::assertSame( array( 'unreached', 'wait', 1, 'production' ), array( $two['word'], $two['again'], count( $two['forged']['calls'] ), $two['record']['role']['value'] ?? null ) );
+			self::assertSame( self::without_try( $table ), self::without_try( self::table( 'b' ) ), 'An answer without a valid mac changes nothing.' );
+			self::assertSame( $files, self::files( 'b' ) );
+
+			// same_db: a second address on the table of A (a filter on home_url), twice.
+			$probe  = new class() {
+				/** @var string[] */
+				public $calls = array();
+				public function get( $url, $args = array() ) {
+					$this->calls[] = (string) $url;
+					return new \WP_Error( 'ab_it_probe', 'No request here.' );
+				}
+			};
+			$second = static fn( $url, $path ) => 'https://zweite.example' . $path;
+			$before = self::table();
+			add_filter( 'home_url', $second, 10, 2 );
+			try {
+				$words = array( AB_MCP_Sync_Copy::claim( $probe ), AB_MCP_Sync_Copy::claim( $probe ), AB_MCP_Sync_Copy::state()['state'] );
+			} finally {
+				remove_filter( 'home_url', $second, 10 );
+			}
+			self::assertSame( array( 'same_db', 'same_db', 'same_db' ), $words );
+			self::assertSame( array(), $probe->calls, 'same_db: no request.' );
+			self::assertSame( $before, self::table(), 'same_db: the table of A byte for byte.' );
+
+			// The answer is lost: the same header once more meets the receipt.
+			// With SAVEQUERIES, and the DELETE of the row of the try failing.
+			self::aged();
+			$kept  = array( AB_MCP_IT_Sites::option_row( 'b', 'ab_mcp_options' ), AB_MCP_IT_Sites::option_row( 'b', self::SECRET ) );
+			$logs  = self::logs();
+			$three = self::as_copy(
+				array(
+					array(
+						'call' => 'AB_MCP_Test_Copy_Answers::breaks',
+						'args' => array( self::TRY ),
+						'as'   => 'saved',
+					),
+					array(
+						'call' => 'AB_MCP_Test_Copy_Answers::lossy',
+						'as'   => 'lossy',
+					),
+					array(
+						'call' => 'AB_MCP_Sync_Copy::claim',
+						'args' => array( '$lossy' ),
+						'as'   => 'word',
+					),
+					array(
+						'call' => 'AB_MCP_Test_Copy_Answers::trail',
+						'as'   => 'trail',
+					),
+					array(
+						'call' => 'AB_MCP_Staging::record',
+						'as'   => 'record',
+					),
+					array(
+						'call' => 'AB_MCP_Sync_Key::current',
+						'as'   => 'key',
+					),
+				),
+				$answers
+			);
+			$calls = $three['lossy']['calls'];
+			self::assertSame( array( true, 'ok', 'staging', 2 ), array( $three['saved'], $three['word'], $three['record']['role']['value'] ?? null, count( $calls ) ) );
+			self::assertSame( $calls[0]['header'], $calls[1]['header'], 'The same header once more.' );
+			self::assertSame( $three['lossy']['answers'][0], $three['lossy']['answers'][1], 'The same answer byte for byte.' );
+			self::assertStringContainsString( '"result":"ok"', $three['lossy']['answers'][1] );
+			$pair = maybe_unserialize( (string) AB_MCP_IT_Sites::option_row( 'a', 'ab_mcp_options' )['option_value'] )[ AB_MCP_Staging::KEY ]['pair'] ?? array();
+			wp_cache_flush();
+			self::assertSame( array( $three['key']['key_id'], self::COPY, self::live() ), array( self::active(), $pair['partner_url'] ?? null, $three['record']['pair']['partner_url'] ?? null ), 'One pair, one anchor: the key of B.' );
+			// Protocol: the secret in no log, address, answer or row of either site.
+			self::assertNotSame( array(), $three['trail']['queries'], 'SAVEQUERIES logged.' );
+			self::assertStringContainsString( 'AB_IT_BROKEN', (string) wp_json_encode( $three['trail']['errors'] ), 'The write failed in the database.' );
+			$seen = array(
+				'the logs of wpdb on B'       => self::flat( $three['trail'] ),
+				'the requests'                => self::flat( $calls ),
+				'the answers'                 => self::flat( $three['lossy']['answers'] ),
+				'error_log of A and B'        => self::logs( $logs ),
+				'the options table of A'      => self::flat( self::table( 'a' ) ),
+				'the options table of B'      => self::flat( self::table( 'b' ) ),
+				'what claim() gave on B'      => self::flat( $three['word'] ),
+			);
+			self::assertStringContainsString( 'AB_IT_BROKEN', $seen['error_log of A and B'], 'error_log took the failed write.' );
+			foreach ( $seen as $where => $text ) {
+				foreach ( $forms as $form => $value ) {
+					self::assertFalse( false !== strpos( $text, $value ), 'The secret (' . $form . ') is not in ' . $where . '.' );
+				}
+			}
+
+			// S2, limit (b): the key stood, the role did not; the next try names
+			// a new key and meets used: the secret and the key go, the mark stays.
+			$wpdb->update( AB_MCP_IT_Sites::prefix( 'b' ) . 'options', array( 'option_value' => $kept[0]['option_value'] ), array( 'option_name' => 'ab_mcp_options' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			$wpdb->insert( AB_MCP_IT_Sites::prefix( 'b' ) . 'options', $kept[1] ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			$wpdb->delete( AB_MCP_IT_Sites::prefix( 'b' ) . 'options', array( 'option_name' => self::TRY ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			$four = self::as_copy(
+				array(
+					array(
+						'call' => 'AB_MCP_Test_Sync_Fetcher::for_sites',
+						'as'   => 'fetcher',
+					),
+					array(
+						'call' => 'AB_MCP_Sync_Copy::claim',
+						'args' => array( '$fetcher' ),
+						'as'   => 'word',
+					),
+					array(
+						'call' => 'AB_MCP_Sync_Copy::state',
+						'as'   => 'lage',
+					),
+					array(
+						'call' => 'AB_MCP_Sync_Key::current',
+						'as'   => 'key',
+					),
+					array(
+						'call' => 'AB_MCP_Staging::record',
+						'as'   => 'record',
+					),
+				)
+			);
+			self::assertSame( array( 'used', 1, 'copy_used', null, 'production' ), array( $four['word'], count( $four['fetcher']['calls'] ), $four['lage']['state'], $four['key'], $four['record']['role']['value'] ?? null ) );
+			self::assertSame( array( null, 'used' ), array( AB_MCP_IT_Sites::option_row( 'b', self::SECRET ), self::mark( 'b' )['word'] ?? null ) );
+
+			// Past its end the receipt of A goes with the first request.
+			self::past( 'a', self::DONE );
+			self::assertSame( 'expired', AB_MCP_Sync_Copy::state()['state'] );
+			self::assertNull( AB_MCP_IT_Sites::option_row( 'a', self::DONE ) );
+
+			// A new copy past its end: the secret goes on A and B with the
+			// first request, the mark of B stays with the word expired, no
+			// request; until a person saves role or pair on B (M3).
+			self::assertSame( 'redirect', self::clicked( array( '_wpnonce' => wp_create_nonce( 'ab_mcp_staging_copy' ) ) )[0] );
+			self::cloned( self::COPY );
+			self::past( 'a', self::SECRET );
+			self::past( 'b', self::SECRET );
+			self::past( 'b', 'ab_mcp_options' );
+			self::assertSame( 'expired', AB_MCP_Sync_Copy::state()['state'] );
+			self::assertNull( AB_MCP_IT_Sites::option_row( 'a', self::SECRET ) );
+			$five = self::as_copy(
+				array(
+					array(
+						'call' => 'AB_MCP_Test_Copy_Answers::silent',
+						'as'   => 'silent',
+					),
+					array(
+						'call' => 'AB_MCP_Sync_Copy::claim',
+						'args' => array( '$silent' ),
+						'as'   => 'word',
+					),
+					array(
+						'call' => 'AB_MCP_Sync_Copy::state',
+						'as'   => 'lage',
+					),
+					array(
+						'call' => 'get_option',
+						'args' => array( self::SECRET ),
+						'as'   => 'secret',
+					),
+					array(
+						'call' => 'AB_MCP_Settings::get',
+						'args' => array( 'staging_copy', null ),
+						'as'   => 'mark',
+					),
+					array(
+						'call' => 'AB_MCP_Staging::save',
+						'args' => array( 'staging', self::live(), null, $admin, 'form' ),
+						'as'   => 'saved',
+					),
+					array(
+						'call' => 'AB_MCP_Sync_Copy::state',
+						'as'   => 'then',
+					),
+				),
+				$answers
+			);
+			self::assertSame( array( 'expired', array(), 'copy_expired', false, 'expired' ), array( $five['word'], $five['silent']['calls'], $five['lage']['state'], $five['secret'], $five['mark']['word'] ?? null ) );
+			self::assertArrayHasKey( 'role_changed', $five['saved'], (string) wp_json_encode( $five['saved'] ) );
+			self::assertSame( array( null, 'none' ), array( self::mark( 'b' ), $five['then']['state'] ), 'Saving role or pair on the copy removes its mark.' );
+		} finally {
+			AB_MCP_IT_Sites::reset( 'b' );
+		}
+	}
+
 	/* ------------------------------------------------------------ helpers */
+
+	/** The rows without the row of the try. */
+	private static function without_try( array $rows ): array {
+		return array_values( array_filter( $rows, static fn( array $row ): bool => self::TRY !== $row[0] ) );
+	}
+
+	/** The files below wp-content/uploads of a site and the files right in wp-content. */
+	private static function files( string $site ): array {
+		$content = AB_MCP_IT_Sites::docroot( $site ) . '/wp-content';
+		$list    = (array) glob( $content . '/*' );
+		if ( is_dir( $content . '/uploads' ) ) {
+			foreach ( new \RecursiveIteratorIterator( new \RecursiveDirectoryIterator( $content . '/uploads', \FilesystemIterator::SKIP_DOTS ) ) as $file ) {
+				$list[] = $file->getPathname() . ':' . $file->getSize();
+			}
+		}
+		sort( $list );
+		return $list;
+	}
+
+	/** The row of the try on B a minute and more ago. */
+	private static function aged(): void {
+		global $wpdb;
+		$wpdb->update( AB_MCP_IT_Sites::prefix( 'b' ) . 'options', array( 'option_value' => (string) ( time() - 120 ) ), array( 'option_name' => self::TRY ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+	}
+
+	/** The row $name of a site past its end: its until, or that of the mark in the settings. */
+	private static function past( string $site, string $name ): void {
+		global $wpdb;
+		$value = maybe_unserialize( (string) AB_MCP_IT_Sites::option_row( $site, $name )['option_value'] );
+		if ( 'ab_mcp_options' === $name ) {
+			$value['staging_copy']['until'] = time() - 1;
+		} else {
+			$value['until'] = time() - 1;
+		}
+		$wpdb->update( AB_MCP_IT_Sites::prefix( $site ) . 'options', array( 'option_value' => maybe_serialize( $value ) ), array( 'option_name' => $name ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+	}
+
+	/** The mark in the stored settings of a site, or null. */
+	private static function mark( string $site ): ?array {
+		$settings = maybe_unserialize( (string) AB_MCP_IT_Sites::option_row( $site, 'ab_mcp_options' )['option_value'] );
+		return $settings['staging_copy'] ?? null;
+	}
+
+	/**
+	 * The debug logs of A and B: their sizes now, or with $since what was
+	 * written to them after it.
+	 *
+	 * @return array|string
+	 */
+	private static function logs( ?array $since = null ) {
+		$out = array();
+		foreach ( array( 'a', 'b' ) as $site ) {
+			$file         = AB_MCP_IT_Sites::site( $site )['debug_log'];
+			$size         = is_file( $file ) ? (int) filesize( $file ) : 0;
+			$out[ $site ] = null === $since ? $size : (string) file_get_contents( $file, false, null, $since[ $site ] ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+		}
+		return null === $since ? $out : implode( "\n", $out );
+	}
+
+	/** Every string in a value, joined. */
+	private static function flat( $value ): string {
+		if ( ! is_array( $value ) ) {
+			return (string) $value;
+		}
+		$out = array();
+		array_walk_recursive(
+			$value,
+			static function ( $item ) use ( &$out ) {
+				$out[] = (string) $item;
+			}
+		);
+		return implode( "\n", $out );
+	}
 
 	/**
 	 * Every table of A becomes the table of B, as the staging tool of a host
@@ -626,10 +1007,11 @@ final class SyncCopyTest extends TestCase {
 		return rest_get_server()->response_to_data( $response, false );
 	}
 
-	/** Every row of the options table of A. */
-	private static function table(): array {
+	/** Every row of the options table of a site. */
+	private static function table( string $site = 'a' ): array {
 		global $wpdb;
-		return $wpdb->get_results( "SELECT option_name, option_value FROM {$wpdb->options} ORDER BY option_name", ARRAY_N ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- the test reads the table.
+		$options = AB_MCP_IT_Sites::prefix( $site ) . 'options';
+		return $wpdb->get_results( "SELECT option_name, option_value FROM `$options` ORDER BY option_name", ARRAY_N ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- the test reads the table.
 	}
 
 	/** Run with the row home of A foreign while home_url() (WP_HOME) still names A. */

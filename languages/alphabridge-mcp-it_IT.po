@@ -12114,3 +12114,7 @@ msgstr "Non è stato preparato nulla: è in corso il salvataggio di un’altra m
 
 msgid "Nothing was changed: the pair or the key of the staging site is being changed on this site at this moment, for example by the report of a staging copy. Wait a minute, then do it again."
 msgstr "Non è stato modificato nulla: la coppia o la chiave del sito di staging è in fase di modifica su questo sito in questo momento, per esempio dalla segnalazione di una copia di staging. Aspetta un minuto, poi riprova."
+
+#, php-format
+msgid "No confirmation from %1$s yet. Last try: %2$s. It keeps trying until %3$s; or use Other ways."
+msgstr "Ancora nessuna conferma da %1$s. Ultimo tentativo: %2$s. La copia riprova fino al %3$s; oppure usa Altri modi."
