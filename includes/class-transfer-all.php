@@ -113,7 +113,9 @@ final class AB_MCP_Transfer_All {
 	 * with its entry and the state of its form, in the order the chain
 	 * takes them: a piece another one brings along comes after it (it then
 	 * arrives with it); a piece that brings something new a piece before it
-	 * brings as well waits (next, M4). counts: goes; public, those published
+	 * brings as well waits (next, M4); along, where a piece brings objects
+	 * past the first 50 along, how many (they go with it, Beh-B B4).
+	 * counts: goes, with those along; public, those published
 	 * on staging; replaces, those that replace a version on the live site
 	 * (take_over); files, those whose image file there is replaced; sizes,
 	 * those where only sizes of it are replaced or old sizes go into the
@@ -145,17 +147,23 @@ final class AB_MCP_Transfer_All {
 		}
 		$goes = array();
 		$seen = array();
+		$page = self::keys( array_merge( $pieces, array_values( (array) ( $entrance['unpaired']['rows'] ?? array() ) ) ) );
+		$past = 0;
 		foreach ( self::in_order( $takes ) as $piece ) {
 			$with = self::keys( (array) ( $piece['with'] ?? array() ) );
 			if ( array() !== array_intersect_key( $with, $seen ) ) {
 				++$waits['next'];
 				continue;
 			}
+			// What it brings along past the first 50 goes with it: counted
+			// here, not among the later ones (Beh-B B4).
+			$along  = count( array_diff_key( $with, $page ) );
+			$past  += $along;
 			$seen  += $with + array( self::key( $piece ) => true );
 			$goes[] = array(
 				'n'     => (int) $piece['n'],
 				'state' => (string) $piece['form'],
-			);
+			) + ( $along > 0 ? array( 'along' => $along ) : array() );
 			$plan = is_array( $piece['plan'] ?? null ) ? $piece['plan'] : array();
 			++$counts['goes'];
 			$counts['public']   += 'publish' === ( $piece['status'] ?? null ) ? 1 : 0;
@@ -163,7 +171,8 @@ final class AB_MCP_Transfer_All {
 			$counts['files']    += empty( $plan['replaces'] ) ? 0 : 1;
 			$counts['sizes']    += empty( $plan['replaces'] ) && ( ! empty( $plan['sizes'] ) || ! empty( $plan['retires'] ) ) ? 1 : 0;
 		}
-		$rows = array_values( (array) ( $both['rows'] ?? array() ) );
+		$counts['goes'] += $past;
+		$rows            = array_values( (array) ( $both['rows'] ?? array() ) );
 		foreach ( $rows as $row ) {
 			$decide = is_array( $row['decide'] ?? null ) ? $row['decide'] : array();
 			$way    = (string) ( $decide['way'] ?? '' );
@@ -176,7 +185,7 @@ final class AB_MCP_Transfer_All {
 			}
 		}
 		$waits['unpaired_later'] = max( 0, (int) ( $both['count'] ?? 0 ) - count( $rows ) );
-		$waits['later']          = max( 0, (int) ( $both['pieces'] ?? 0 ) - count( $pieces ) );
+		$waits['later']          = max( 0, (int) ( $both['pieces'] ?? 0 ) - count( $pieces ) - $past );
 		$out                     = array(
 			'report_id' => (string) $entrance['report']['report_id'],
 			'goes'      => $goes,
@@ -232,8 +241,10 @@ final class AB_MCP_Transfer_All {
 	 * checked and do=go), under the lock of the chains for the whole step;
 	 * without it nothing is read or written and the answer says so.
 	 *
-	 * The first click (no chain of the person with this print and report)
-	 * reads the entrance anew (AB_MCP_Transfer::entrance(), the reading of
+	 * The first click (no open chain of the person with this print and
+	 * report; an ended one with it answers where it stands only where the
+	 * choice changed since, Beh-B B1) reads the entrance anew
+	 * (AB_MCP_Transfer::entrance(), the reading of
 	 * the page) and begins the chain only where its print is the one the
 	 * page showed, and while no other chain is open; its entry is kept
 	 * before the first piece begins. Every POST then takes the next piece
@@ -241,7 +252,8 @@ final class AB_MCP_Transfer_All {
 	 * run; the print is computed over the entry, never over what fetching
 	 * shows now, so what was written stays and a piece that changed since
 	 * waits with the sentence of its refusal. A run begun stands in the
-	 * entry also where going on with it was refused (M1); a refusal that
+	 * entry before its steps write (B2), also where going on with it was
+	 * refused (M1); an open run the chain did not begin ends it (B3); a refusal that
 	 * does not concern the piece, a run that closed otherwise than done or
 	 * that stays open after a refusal ends the chain. A piece another one
 	 * of the chain wrote along arrives with it and begins nothing.
@@ -277,9 +289,15 @@ final class AB_MCP_Transfer_All {
 		$chains = self::chains();
 		$me     = (int) get_current_user_id();
 		$at     = null;
+		$ended  = null;
 		foreach ( $chains as $i => $one ) {
-			if ( null === $at && $me === (int) $one['user'] && $report_id === (string) $one['report_id'] && hash_equals( (string) $one['print'], $state ) ) {
-				$at = $i;
+			if ( null === $at && null === $ended && $me === (int) $one['user'] && $report_id === (string) $one['report_id'] && hash_equals( (string) $one['print'], $state ) ) {
+				// Only an open chain is the one of the click: an ended one
+				// with the same print (no run, a lock, a first request that
+				// died) does not swallow it (Beh-B B1).
+				$chains[ $i ] = self::settle( $one, true );
+				$at           = self::open( $chains[ $i ] ) ? $i : null;
+				$ended        = null === $at ? $i : null;
 			}
 		}
 		if ( null === $at ) {
@@ -295,7 +313,12 @@ final class AB_MCP_Transfer_All {
 			}
 			$chosen = self::chosen_now();
 			if ( ! is_array( $chosen ) || $report_id !== (string) $chosen['report_id'] || ! hash_equals( (string) $chosen['print'], $state ) || array() === $chosen['goes'] ) {
-				return self::changed();
+				if ( null === $ended ) {
+					return self::changed();
+				}
+				// What it takes changed since: the ended chain says where it stands.
+				self::save( $chains );
+				return self::taken( $chains[ $ended ], $me );
 			}
 			$now   = time();
 			$chain = $chosen + array(
@@ -324,13 +347,21 @@ final class AB_MCP_Transfer_All {
 		}
 		$answer = null;
 		if ( self::open( $chain ) ) {
-			list( $chain, $answer ) = self::one( $chain );
+			list( $chain, $answer ) = self::one( $chain, $chains, $at );
 		}
 		$chains[ $at ] = $chain;
 		self::save( $chains );
-		if ( null !== $answer ) {
-			return $answer;
-		}
+		return null !== $answer ? $answer : self::taken( $chain, $me );
+	}
+
+	/**
+	 * The answer of a step that took no piece: where its chain stands.
+	 *
+	 * @param array $chain The chain, settled.
+	 * @param int   $me    The person who clicked.
+	 * @return string
+	 */
+	private static function taken( array $chain, $me ) {
 		$shown = self::status( $chain, $me );
 		/* translators: 1: pieces taken over, 2: pieces of the click. */
 		return sprintf( __( 'Taken over: %1$d of %2$d.', 'alphabridge-mcp' ), $shown['done'], $shown['of'] );
@@ -339,38 +370,56 @@ final class AB_MCP_Transfer_All {
 	/**
 	 * The next piece of an open chain: on with its open run, else its
 	 * takeover with the state the page showed. Its run stands in the entry
-	 * once there is one (M1).
+	 * as soon as it is begun, kept before its steps write (M1, Beh-B B2);
+	 * an open run the chain did not begin ends it, never taken over (B3).
 	 *
-	 * @param array $chain The chain, settled.
+	 * @param array   $chain  The chain, settled.
+	 * @param array[] $chains The chains, to keep the run of the piece.
+	 * @param int     $at     The place of the chain among them.
 	 * @return array{0:array,1:string|WP_Error|null} The chain and the answer of the step.
 	 */
-	private static function one( array $chain ) {
+	private static function one( array $chain, array $chains, $at ) {
 		foreach ( $chain['goes'] as $k => $piece ) {
 			if ( '' !== $piece['is'] ) {
 				continue;
 			}
 			$run_id = (int) $piece['run'];
-			$answer = $run_id > 0 ? AB_MCP_Transfer::go_on( $run_id ) : AB_MCP_Transfer::take_over( (string) $chain['report_id'], (int) $piece['n'], (string) $piece['state'], true, $run_id );
-			$chain['moved'] = time();
-			if ( $run_id > 0 ) {
-				$chain['goes'][ $k ]['run'] = (int) $run_id;
-				$chain                      = self::settle( $chain, true );
-				if ( '' === $chain['goes'][ $k ]['is'] && is_wp_error( $answer ) ) {
-					// Its run stays open after a refusal: the chain ends there (M1).
-					$chain['held'] = $answer->get_error_message();
+			if ( $run_id < 1 ) {
+				$begun          = AB_MCP_Transfer::begin_piece( (string) $chain['report_id'], (int) $piece['n'], (string) $piece['state'], true );
+				$chain['moved'] = time();
+				if ( is_wp_error( $begun ) && in_array( (string) $begun->get_error_code(), self::NOT_THE_PIECE, true ) ) {
+					$chain['held'] = $begun->get_error_message();
+					return array( $chain, $begun );
 				}
-				return array( $chain, $answer );
+				if ( is_wp_error( $begun ) ) {
+					// The piece itself was refused: it waits, the chain goes on (N4).
+					$chain['goes'][ $k ]['is']   = 'waits';
+					$chain['goes'][ $k ]['code'] = (string) $begun->get_error_code();
+					$chain['goes'][ $k ]['said'] = $begun->get_error_message();
+					return array( $chain, $begun->get_error_message() );
+				}
+				if ( empty( $begun['created_now'] ) ) {
+					// An open run the chain did not begin (the row of the piece
+					// in another tab) is never taken over: the chain ends with
+					// the sentence and the way (Beh-B B3).
+					$refused       = AB_MCP_Transfer::refusal_for_person( new WP_Error( 'ab_mcp_sync_run_open', '', array( 'run_id' => (int) $begun['run_id'], 'state' => 'open' ) ) );
+					$chain['held'] = $refused->get_error_message();
+					return array( $chain, $refused );
+				}
+				// Its run stands in the entry before its steps write, so that
+				// a request that ends early never leaves a run of the chain
+				// outside it (Beh-B B2).
+				$run_id                     = (int) $begun['run_id'];
+				$chain['goes'][ $k ]['run'] = $run_id;
+				$chains[ $at ]              = $chain;
+				self::save( $chains );
 			}
-			if ( is_wp_error( $answer ) && in_array( (string) $answer->get_error_code(), self::NOT_THE_PIECE, true ) ) {
+			$answer         = AB_MCP_Transfer::go_on( $run_id );
+			$chain['moved'] = time();
+			$chain          = self::settle( $chain, true );
+			if ( '' === $chain['goes'][ $k ]['is'] && is_wp_error( $answer ) ) {
+				// Its run stays open after a refusal: the chain ends there (M1).
 				$chain['held'] = $answer->get_error_message();
-				return array( $chain, $answer );
-			}
-			if ( is_wp_error( $answer ) ) {
-				// The piece itself was refused: it waits, the chain goes on (N4).
-				$chain['goes'][ $k ]['is']   = 'waits';
-				$chain['goes'][ $k ]['code'] = (string) $answer->get_error_code();
-				$chain['goes'][ $k ]['said'] = $answer->get_error_message();
-				return array( $chain, $answer->get_error_message() );
 			}
 			return array( $chain, $answer );
 		}
@@ -522,7 +571,7 @@ final class AB_MCP_Transfer_All {
 			'mine'      => (int) $me === (int) $chain['user'],
 			'open'      => self::open( $chain ),
 			'done'      => 0,
-			'of'        => count( $chain['goes'] ),
+			'of'        => 0,
 			'left'      => 0,
 			'waits'     => 0,
 			'said'      => array(),
@@ -535,7 +584,9 @@ final class AB_MCP_Transfer_All {
 		);
 		foreach ( $chain['goes'] as $piece ) {
 			$is            = (string) $piece['is'];
-			$out['done']  += in_array( $is, array( 'done', 'arrived' ), true ) ? 1 : 0;
+			$one           = 1 + (int) ( $piece['along'] ?? 0 );
+			$out['of']    += $one;
+			$out['done']  += in_array( $is, array( 'done', 'arrived' ), true ) ? $one : 0;
 			$out['waits'] += 'waits' === $is ? 1 : 0;
 			$out['left']  += '' === $is ? 1 : 0;
 			$out['closed'] = 'closed' === $is ? (int) $piece['run'] : $out['closed'];
@@ -608,7 +659,8 @@ final class AB_MCP_Transfer_All {
 	 * kept, never computed anew. A run whose way back closed with findings
 	 * counts and the chain goes on; a refusal before it begins, or a way
 	 * back that stays open, ends it, with its sentence (held), and the
-	 * block computes the rest anew.
+	 * block computes the rest anew; a click with the print of that ended
+	 * way back reads it anew as well, never only its sentence (Beh-B B1).
 	 *
 	 * @param string $print      The print of the chain of «Take over all».
 	 * @param string $back_print The print of its way back the page showed (back_of()).
@@ -651,7 +703,11 @@ final class AB_MCP_Transfer_All {
 		}
 		$chain = $chains[ $at ];
 		$back  = is_array( $chain['back'] ?? null ) ? $chain['back'] : null;
-		if ( null === $back || ! hash_equals( (string) $back['print'], $back_print ) ) {
+		// Only an open way back is the one of the click: an ended one with
+		// the same print (its first run refused before it began) does not
+		// swallow it, the click reads it anew (Beh-B B1).
+		$ended = null !== $back && hash_equals( (string) $back['print'], $back_print ) && ! self::back_open( $back );
+		if ( null === $back || ! hash_equals( (string) $back['print'], $back_print ) || $ended ) {
 			foreach ( $chains as $one ) {
 				if ( self::open( self::settle( $one ) ) || self::back_open( $one['back'] ?? null ) ) {
 					return self::other_back( self::back_open( $one['back'] ?? null ) ? $one['back'] : $one );
@@ -663,7 +719,7 @@ final class AB_MCP_Transfer_All {
 				return new WP_Error( 'ab_mcp_sync_run_open', sprintf( __( 'Run %d is still open: go on with it or abort it in its row on the page AlphaBridge → Staging first, then use Take all back again.', 'alphabridge-mcp' ), $shown['open'] ) );
 			}
 			if ( array() === $shown['runs'] || ! hash_equals( $shown['print'], $back_print ) ) {
-				return self::back_changed();
+				return $ended ? self::back_answer( $back ) : self::back_changed();
 			}
 			$now  = time();
 			$back = array(
@@ -691,9 +747,17 @@ final class AB_MCP_Transfer_All {
 			$chains[ $at ]         = $chain;
 			self::save( $chains );
 		}
-		if ( is_wp_error( $answer ) ) {
-			return $answer;
-		}
+		return is_wp_error( $answer ) ? $answer : self::back_answer( $back );
+	}
+
+	/**
+	 * The answer of a step of the way back of all: how far it is, or how it
+	 * ended.
+	 *
+	 * @param array $back The way back of the chain.
+	 * @return string
+	 */
+	private static function back_answer( array $back ) {
 		$said = self::back_said( $back );
 		if ( self::back_open( $back ) ) {
 			/* translators: 1: runs taken back, 2: runs of the click. */

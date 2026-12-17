@@ -517,15 +517,21 @@ final class TransferAllTest extends TestCase {
 	 * nonce, nothing is written and no chain kept; (5) while the lock of the
 	 * chains is held a click gets the sentence (ii), runs, steps and chains
 	 * the same; (3) a piece saved on the live site after the page was
-	 * loaded: the first click writes nothing and keeps no entry; (1) one
-	 * click a piece to the end: three runs closed done, each with its backup
-	 * until its seven days, the page «Taken over: 3 of 3.», the rows changed
-	 * on both sites keep their form and their button; (6) an entry without
-	 * the run its piece began (the request ended before it was kept): the
-	 * next click goes on with that run, no second one; (2) the same form
-	 * again after the end writes nothing.
+	 * loaded: the first click writes nothing and keeps no entry; (6) the
+	 * request of the first piece ends after its run closed and before the
+	 * step kept the chain: its run stands in the entry (Beh-B B2); (7) the
+	 * second piece begun by its own row in another tab between two clicks:
+	 * the next click counts the first done, never takes that run over and
+	 * ends with the sentence and the way, the run stays open for its row
+	 * (B3); (1) Take over all again for the rest, one click a piece to the
+	 * end: three runs closed done, each with its backup until its seven
+	 * days, the page «Taken over: 1 of 1.», the rows changed on both sites
+	 * keep their form and their button; (2) the same form again after the
+	 * end writes nothing.
 	 * Sonst: red at 2bc1ae83 (no chain); a click writes past the nonce, the
-	 * lock or a changed page, a piece is taken over twice.
+	 * lock or a changed page, a piece is taken over twice; at 4785d1e2 the
+	 * run of (6) is not in the entry and (7) goes on with the run of the
+	 * other tab.
 	 */
 	public function testTakeOverAllTakesOnePieceAClickToTheEndAndNothingElse(): void {
 		list( $here ) = self::fetched_twice( array( 'eins', 'zwei', 'drei', 'vier' ), array( 'beide' ) );
@@ -602,23 +608,57 @@ final class TransferAllTest extends TestCase {
 		$nothing( 'saved on live' );
 		self::assertSame( 'Auf Live gespeichert.', get_post( $here['vier'] )->post_content );
 
-		// (6) and (1): the request of the first piece ends after its run began
-		// and before the entry kept it; then one piece a click to the end.
+		// (6) The request of the first piece ends after its run closed and
+		// before the step kept the chain (Beh-B B2): its run stands in the
+		// entry already.
 		$all = self::all_now();
 		self::assertCount( 3, $all['goes'], wp_json_encode( $all['goes'] ) );
 		self::assertNotContains( self::n_of( AB_MCP_Transfer::view()['entrance'], 'vier' ), array_column( $all['goes'], 'n' ) );
-		$this->refused_after_begin( $all );
+		$armed = false;
+		$ends  = static function ( $value ) use ( &$armed ) {
+			foreach ( (array) $value as $chain ) {
+				foreach ( (array) ( $chain['goes'] ?? array() ) as $piece ) {
+					$run = (int) ( $piece['run'] ?? 0 ) > 0 ? AB_MCP_Sync_Run::get( (int) $piece['run'] ) : null;
+					if ( ! $armed && is_array( $run ) && 'closed_done' === $run['state'] ) {
+						$armed = true;
+						throw new \RuntimeException( 'The request ended.' );
+					}
+				}
+			}
+			return $value;
+		};
+		add_filter( 'pre_update_option_' . AB_MCP_Transfer_All::OPTION, $ends );
+		try {
+			self::click( $all );
+		} catch ( \RuntimeException $e ) {
+			self::assertSame( 'The request ended.', $e->getMessage() );
+		} finally {
+			remove_filter( 'pre_update_option_' . AB_MCP_Transfer_All::OPTION, $ends );
+		}
+		self::assertTrue( $armed );
 		$first = self::last_run();
-		self::assertSame( 'open', $first['state'] );
-		$chains                      = self::chains();
-		$chains[0]['goes'][0]['run'] = 0;
-		$chains[0]['held']           = '';
-		update_option( AB_MCP_Transfer_All::OPTION, $chains, false );
-		$said = self::click( $all );
-		self::assertSame( 1, self::runs(), '(6) the same run, no second one: ' . ( is_wp_error( $said ) ? $said->get_error_message() : $said ) );
-		self::assertSame( array( (int) $first['run_id'], 'done' ), array( (int) self::chains()[0]['goes'][0]['run'], self::chains()[0]['goes'][0]['is'] ), wp_json_encode( self::chains()[0]['goes'][0] ) );
-		self::assertSame( 'closed_done', AB_MCP_Sync_Run::get( (int) $first['run_id'] )['state'] );
-		self::assertSame( 'Taken over: 3 of 3.', self::to_the_end( $all ) );
+		self::assertSame( array( 1, 'closed_done' ), array( self::runs(), $first['state'] ) );
+		self::assertSame( (int) $first['run_id'], (int) self::chains()[0]['goes'][0]['run'], '(6) its run stands in the entry: ' . wp_json_encode( self::chains()[0]['goes'][0] ) );
+
+		// (7) Between two clicks the second piece is begun by its own row in
+		// another tab (Beh-B B3): the next click counts the first as done,
+		// never takes that run over and ends with the sentence and the way;
+		// the run stays open for its row.
+		$other = self::as_person( static fn() => AB_MCP_Sync_Push::begin_for_person( array( 'report_id' => (string) $all['report_id'], 'entry' => (int) $all['goes'][1]['n'] ), (string) $all['goes'][1]['state'], true ) );
+		$said  = self::click( $all );
+		self::assertInstanceOf( \WP_Error::class, $said, '(7) ' . ( is_string( $said ) ? $said : '' ) );
+		self::assertSame( 'Another takeover is still open, so this page was not taken over. Go on with it or abort it in its row or in the list of the runs below, then use Take over again.', $said->get_error_message() );
+		$chain = self::chains()[0];
+		self::assertSame( array( (int) $first['run_id'], 'done', 0, '', $said->get_error_message() ), array( (int) $chain['goes'][0]['run'], $chain['goes'][0]['is'], (int) $chain['goes'][1]['run'], $chain['goes'][1]['is'], $chain['held'] ), '(7) ' . wp_json_encode( $chain['goes'] ) );
+		self::assertSame( array( 2, 'open' ), array( self::runs(), AB_MCP_Sync_Run::get( (int) $other['run_id'] )['state'] ), '(7) its run stays open for its row.' );
+		self::assertStringContainsString( 'Take over all stopped: ' . $said->get_error_message(), self::text( AB_MCP_Transfer_View::html( AB_MCP_Transfer::view() ) ) );
+		self::assertIsString( AB_MCP_Transfer::go_on( (int) $other['run_id'] ) );
+		self::assertSame( 'closed_done', AB_MCP_Sync_Run::get( (int) $other['run_id'] )['state'] );
+
+		// (1) Take over all again for the rest, one piece a click to the end.
+		$all = self::all_now();
+		self::assertCount( 1, $all['goes'], wp_json_encode( $all['goes'] ) );
+		self::assertSame( 'Taken over: 1 of 1.', self::to_the_end( $all ) );
 		self::assertSame( 3, self::runs() );
 		global $wpdb;
 		foreach ( array_map( 'intval', (array) $wpdb->get_col( 'SELECT run_id FROM `' . AB_MCP_Sync_Schema::table( 'runs' ) . '`' ) ) as $id ) { // phpcs:ignore WordPress.DB
@@ -638,7 +678,7 @@ final class TransferAllTest extends TestCase {
 		}
 		$view = AB_MCP_Transfer::view();
 		$html = AB_MCP_Transfer_View::html( $view );
-		self::assertStringContainsString( 'Taken over: 3 of 3.', self::text( $html ) );
+		self::assertStringContainsString( 'Taken over: 1 of 1.', self::text( $html ) );
 		$after = array_column( $view['entrance']['unpaired']['rows'], null, 'n' )[ self::n_of( $view['entrance'], 'beide' ) ]['decide'] ?? null;
 		// Its way, effect and times stay; the state of its form is computed
 		// anew with each page, as after the takeover of one piece by its row.
@@ -648,7 +688,7 @@ final class TransferAllTest extends TestCase {
 
 		// (2) The same form again.
 		$steps = self::steps();
-		self::assertSame( 'Taken over: 3 of 3.', self::click( $all ) );
+		self::assertSame( 'Taken over: 1 of 1.', self::click( $all ) );
 		self::assertSame( array( 3, $steps ), array( self::runs(), self::steps() ) );
 	}
 
@@ -657,14 +697,30 @@ final class TransferAllTest extends TestCase {
 	 * going on was refused (the right of the person gone right after the
 	 * run was written): its run stands in the entry, the chain holds with
 	 * the refusal as its sentence, the page says «Take over all stopped:»
-	 * with it, and the next click begins no run.
+	 * with it, and the next click begins no run. Before that (Beh-B B1),
+	 * the first piece met the lock of a fetching before its run began: the
+	 * chain ended without a run, and with the lock gone the same form
+	 * begins anew instead of meeting that ended entry.
 	 * Sonst: the run is not in the entry, the chain goes on with the next
-	 * piece and the open run of the first stays without a word.
+	 * piece and the open run of the first stays without a word; at
+	 * 4785d1e2 the click after the lock meets the ended entry and begins
+	 * nothing («Taken over: 0 of 2.»).
 	 */
 	public function testARunBegunAndRefusedStandsInTheEntryAndHoldsTheChain(): void {
 		self::fetched_twice( array( 'eins', 'zwei' ) );
-		$all   = self::all_now();
+		$all      = self::all_now();
+		$fetching = \AB_MCP_Sync_Order::lock( AB_MCP_Sync_Pickup::OPTION_LOCK, AB_MCP_Sync_Pickup::LOCK_TTL );
+		self::assertNotNull( $fetching );
+		try {
+			$held = self::click( $all );
+		} finally {
+			\AB_MCP_Sync_Order::unlock( AB_MCP_Sync_Pickup::OPTION_LOCK, $fetching );
+		}
+		self::assertInstanceOf( \WP_Error::class, $held, is_string( $held ) ? $held : '' );
+		self::assertSame( 'ab_mcp_sync_pickup_lock', $held->get_error_code() );
+		self::assertSame( array( 0, 1, $held->get_error_message() ), array( self::runs(), count( self::chains() ), self::chains()[0]['held'] ), 'B1: ended without a run.' );
 		$said = $this->refused_after_begin( $all );
+		self::assertCount( 2, self::chains(), 'B1: begun anew.' );
 		$run   = self::last_run();
 		$chain = self::chains()[0];
 		self::assertSame( 'open', $run['state'] );
@@ -818,14 +874,18 @@ final class TransferAllTest extends TestCase {
 	 * discarded since goes into the trash in the preview as the way back
 	 * lays it there (Beh-A A1); (7) behind a newer chain of the person
 	 * without a run, the block of this chain keeps its Take all back (Beh-A
-	 * A4). Each run plans every write step it did (measure (e) old).
+	 * A4); (8) a first run refused before its way back began (the lock of a
+	 * fetching) ends the way back of all without one, and the same form
+	 * begins it anew in (1) (Beh-B B1). Each run plans every write step it
+	 * did (measure (e) old).
 	 * Sonst: red at e7d8f8ad (no «Take all back»); with will alone in
 	 * back_of() (2) counts whole; with base_live in as_written() (6) counts
 	 * the page changed and not in the trash; with the state back alone in
 	 * back_said() the run of the new post counts whole beside its rest;
 	 * without the comparison of the print the form of (3) writes; at
 	 * 9e5bb7eb (5) takes the run of the page back and makes its pair
-	 * unclear, (1) says «2 new images stay» and (7) shows no form.
+	 * unclear, (1) says «2 new images stay» and (7) shows no form; at
+	 * 4785d1e2 (1) meets the ended way back of (8) and gives its sentence.
 	 */
 	public function testTakeAllBackTakesEachRunOfTheChainBackTheYoungestFirst(): void {
 		$replaced = array( 'eins', 'zwei', 'drei' );
@@ -969,6 +1029,20 @@ final class TransferAllTest extends TestCase {
 		self::assertStringContainsString( '2 were changed on the live site since: each stays as it is now, whole or in the parts that changed.', $text );
 		self::assertStringContainsString( '1 new image stays on the live site; delete it under Media where it should go.', $text );
 		self::assertStringContainsString( '1 page, post or image is not part of it: a later takeover wrote it again. It stays as it is now; use Way back in the row of that takeover below.', $text, '(5)' );
+
+		// (8) The first run meets the lock of a fetching before its way back
+		// begins (Beh-B B1): the way back of all ends without one; with the
+		// lock gone the same form begins anew in (1).
+		$fetching = \AB_MCP_Sync_Order::lock( AB_MCP_Sync_Pickup::OPTION_LOCK, AB_MCP_Sync_Pickup::LOCK_TTL );
+		self::assertNotNull( $fetching );
+		try {
+			$held = AB_MCP_Transfer_All::back( (string) $all['print'], (string) $now['print'], true );
+		} finally {
+			\AB_MCP_Sync_Order::unlock( AB_MCP_Sync_Pickup::OPTION_LOCK, $fetching );
+		}
+		self::assertInstanceOf( \WP_Error::class, $held, '(8) ' . ( is_string( $held ) ? $held : '' ) );
+		self::assertSame( $held->get_error_message(), self::chains()[0]['back']['held'], '(8)' );
+		self::assertSame( array(), array_filter( array_map( static fn( int $run ): array => (array) AB_MCP_Sync_Run::reverts_of( $run ), $youngest ) ), '(8) no way back began.' );
 
 		// (1) One run a request, the youngest first, to the end.
 		$x_now   = self::as_it_is( $here[ $x ] );

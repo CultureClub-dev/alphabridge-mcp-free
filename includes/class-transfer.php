@@ -2424,6 +2424,28 @@ final class AB_MCP_Transfer {
 	 * @return string|WP_Error
 	 */
 	public static function take_over( $report_id, $entry, $state, $confirmed, &$run_id = 0 ) {
+		$begun = self::begin_piece( $report_id, $entry, $state, $confirmed );
+		if ( is_wp_error( $begun ) ) {
+			return $begun;
+		}
+		$run_id = (int) $begun['run_id'];
+		return self::go_on( $run_id );
+	}
+
+	/**
+	 * The first half of take_over(): the run of one piece begun, or the run
+	 * its plan has already given back (created_now false), nothing gone on
+	 * with yet, so that «Take over all» keeps the run in its chain before
+	 * its steps write (Beh-B B2) and never goes on with a run it did not
+	 * begin (B3).
+	 *
+	 * @param string $report_id The report the page showed.
+	 * @param int    $entry     The entry of the piece.
+	 * @param string $state     The state of the form the page showed.
+	 * @param bool   $confirmed True only after the nonce of the form was checked.
+	 * @return array|WP_Error As AB_MCP_Sync_Push::begin_for_person() gives it (run_id, created_now); its refusal for a person.
+	 */
+	public static function begin_piece( $report_id, $entry, $state, $confirmed ) {
 		self::load();
 		$begun = AB_MCP_Staging_Gate::as_person(
 			static function () use ( $report_id, $entry, $state, $confirmed ) {
@@ -2437,11 +2459,7 @@ final class AB_MCP_Transfer {
 				);
 			}
 		);
-		if ( is_wp_error( $begun ) ) {
-			return self::refusal_for_person( $begun );
-		}
-		$run_id = (int) $begun['run_id'];
-		return self::go_on( $run_id );
+		return is_wp_error( $begun ) ? self::refusal_for_person( $begun ) : $begun;
 	}
 
 	/**
