@@ -1246,4 +1246,56 @@ final class StagingPieceRowsTest extends TestCase {
 		self::assertMatchesRegularExpression( self::WAY, $row );
 		self::assertDoesNotMatchRegularExpression( self::NOT_FOR_A_PERSON, $row );
 	}
+
+	/**
+	 * B4 of the Behebung at the end of «Paaren». Prüft: a page changed only
+	 * on staging gets its pair unclear at the first fetching (its sides then
+	 * unchanged, or changed on staging only); its row says that it differs
+	 * between the two sites and does not say which version is newer; only a
+	 * row whose two sides are both changed says «Changed on both sites».
+	 * Sonst: the row claims a change on the live site that nobody made.
+	 */
+	public function testOnlyARowChangedOnBothSitesSaysSo(): void {
+		$decide = array(
+			'way'    => 'form',
+			'form'   => str_repeat( 'a', 64 ),
+			'effect' => array(
+				'objects' => array(),
+				'images'  => array(),
+				'out'     => array(),
+			),
+			'live'   => 0,
+		);
+		foreach ( array( array( 'changed', 'unchanged' ), array( 'unchanged', 'unchanged' ), array( 'unchanged', 'changed' ), array( 'changed', 'changed' ) ) as $sides ) {
+			$both = array(
+				'same'  => 0,
+				'live'  => 0,
+				'count' => 1,
+				'rows'  => array(
+					array(
+						'n'        => 11,
+						'kind'     => 'post',
+						'subtype'  => 'page',
+						'identity' => array( 'post_name' => 'contact' ),
+						'why'      => 'choose',
+						'sides'    => array(
+							'staging' => $sides[0],
+							'live'    => $sides[1],
+						),
+						'decide'   => $decide,
+					),
+				),
+			);
+			$row  = self::row( AB_MCP_Transfer_View::html( self::view( self::entrance( array(), array( 'unpaired' => $both ) ) ) ), 11 );
+			$said = implode( '/', $sides ) . ': ' . $row;
+			self::assertStringContainsString( 'Take over the staging version', $row, $said );
+			if ( array( 'changed', 'changed' ) === $sides ) {
+				self::assertStringContainsString( 'Changed on both sites', $row, $said );
+				continue;
+			}
+			self::assertStringNotContainsString( 'both', $row, $said );
+			self::assertStringContainsString( 'differs between the two sites', $row, $said );
+			self::assertDoesNotMatchRegularExpression( '/\b(newer|older)\b/i', $row, $said );
+		}
+	}
 }

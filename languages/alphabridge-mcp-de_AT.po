@@ -11964,3 +11964,103 @@ msgstr "Eine andere Übernahme oder ein anderer Rückweg ist noch offen, deshalb
 
 msgid "The state of the staging site is being fetched on this site right now, so nothing was begun and nothing was written. Wait until the fetching is done, then try again."
 msgstr "Auf dieser Website wird gerade der Stand der Staging-Website abgeholt, deshalb wurde nichts begonnen und nichts geschrieben. Warten, bis das Abholen fertig ist, dann erneut versuchen."
+
+msgid "This site could not mark the pages, posts, images and categories that are the same on both sites as one and the same: use Continue fetching to try once more; if it stays so, fetching goes on without it."
+msgstr "Diese Website konnte die Seiten, Beiträge, Bilder und Kategorien, die auf beiden Websites gleich sind, nicht als ein und dasselbe kennzeichnen: Weiter abholen klicken, um es noch einmal zu versuchen; bleibt es so, geht das Abholen ohne dies weiter."
+
+msgid "The pages, posts, images and categories that are the same on both sites could not be marked as one and the same this time, so fetching went on without it: use Fetch the state from staging again later to try once more."
+msgstr "Die Seiten, Beiträge, Bilder und Kategorien, die auf beiden Websites gleich sind, konnten diesmal nicht als ein und dasselbe gekennzeichnet werden, deshalb ging das Abholen ohne dies weiter: später erneut Stand von Staging holen klicken, um es noch einmal zu versuchen."
+
+#, php-format
+msgid "%d page, post, image or category is the same on both sites. AlphaBridge treats it as one and the same from now on."
+msgid_plural "%d pages, posts, images and categories are the same on both sites. AlphaBridge treats each as one and the same from now on."
+msgstr[0] "%d Seite, Beitrag, Bild oder Kategorie ist auf beiden Websites gleich. AlphaBridge behandelt sie ab jetzt als ein und dasselbe."
+msgstr[1] "%d Seiten, Beiträge, Bilder und Kategorien sind auf beiden Websites gleich. AlphaBridge behandelt jede davon ab jetzt als ein und dasselbe."
+
+#, php-format
+msgid "The takeover of entry %d knows one choice only, the staging version. Nothing was written. Load the page AlphaBridge → Staging again and use the button of the entry."
+msgstr "Die Übernahme von Eintrag %d kennt nur eine Wahl, die Fassung von Staging. Es wurde nichts geschrieben. Die Seite AlphaBridge → Staging neu laden und den Knopf des Eintrags verwenden."
+
+#, php-format
+msgid "The takeover of entry %d with the staging version does not begin: it is offered only for a page, post or image that is on both sites, differs, was read whole on both and has nothing that holds it back. Nothing was written. Load the page AlphaBridge → Staging again: the row of the entry names what holds it back and the way."
+msgstr "Die Übernahme von Eintrag %d mit der Fassung von Staging beginnt nicht: Das Angebot gilt nur für eine Seite, einen Beitrag oder ein Bild angeboten, das auf beiden Websites steht, sich unterscheidet, auf beiden ganz gelesen wurde und von nichts zurückgehalten wird. Es wurde nichts geschrieben. Die Seite AlphaBridge → Staging neu laden: Die Zeile des Eintrags nennt, was ihn zurückhält, und den Weg."
+
+#, php-format
+msgid "The takeover of entry %d with the staging version does not begin: this page, post or image is no longer as the report compared it on both sites (its name, language or status changed since, a site names more than one language for it, or a site read it with another version of AlphaBridge). Nothing was written. Choose «Fetch the state from staging» on the page AlphaBridge → Staging, then look at the entry once more."
+msgstr "Die Übernahme von Eintrag %d mit der Fassung von Staging beginnt nicht: Diese Seite, dieser Beitrag oder dieses Bild ist nicht mehr so, wie der Bericht es auf beiden Websites verglichen hat (Name, Sprache oder Status haben sich seither geändert, eine Website nennt mehr als eine Sprache dafür, oder eine Website hat es mit einer anderen Version von AlphaBridge gelesen). Es wurde nichts geschrieben. Auf der Seite AlphaBridge → Staging «Stand von Staging holen» wählen und den Eintrag danach noch einmal ansehen."
+
+msgid "Your choice is kept: the staging version counts. Nothing was written. Load the page AlphaBridge → Staging again."
+msgstr "Deine Wahl bleibt: Die Fassung von Staging gilt. Es wurde nichts geschrieben. Die Seite AlphaBridge → Staging neu laden."
+
+#, php-format
+msgid "Your choice is kept: the staging version counts. Nothing was written: %s Load the page AlphaBridge → Staging again."
+msgstr "Deine Wahl bleibt: Die Fassung von Staging gilt. Es wurde nichts geschrieben: %s Die Seite AlphaBridge → Staging neu laden."
+
+msgid "This page changed since the state was fetched, so it has no button now. Use Fetch the state from staging above again."
+msgstr "Diese Seite hat sich seit dem Abholen des Stands geändert, deshalb hat sie jetzt keinen Knopf. Oben erneut Stand von Staging holen klicken."
+
+msgid "This page is in the trash or deleted on one of the two sites, so the click cannot take it over. Restore it there, then use Fetch the state from staging above again."
+msgstr "Diese Seite liegt auf einer der beiden Websites im Papierkorb oder ist dort gelöscht, deshalb kann der Klick sie nicht übernehmen. Dort wiederherstellen, dann oben erneut Stand von Staging holen klicken."
+
+msgid "Changed on both sites. The button takes the staging version over; on the live site this changes:"
+msgstr "Auf beiden Websites geändert. Der Knopf übernimmt die Fassung von Staging; auf der Live-Website ändert sich damit:"
+
+#, php-format
+msgid "Last changed on the live site: %s."
+msgstr "Zuletzt auf der Live-Website geändert: %s."
+
+msgid "Take over the staging version"
+msgstr "Fassung von Staging übernehmen"
+
+#, php-format
+msgid "Status: %1$s becomes %2$s."
+msgstr "Status: %1$s wird zu %2$s."
+
+msgid "The featured image is removed."
+msgstr "Das Beitragsbild wird entfernt."
+
+#, php-format
+msgid "Removed from: %s."
+msgstr "Entfernt aus: %s."
+
+#, php-format
+msgid "The featured image becomes %s."
+msgstr "Das Beitragsbild wird zu %s."
+
+#, php-format
+msgid "Added to: %s."
+msgstr "Hinzugefügt zu: %s."
+
+#, php-format
+msgid "%d further field changes."
+msgid_plural "%d further fields change."
+msgstr[0] "%d weiteres Feld ändert sich."
+msgstr[1] "%d weitere Felder ändern sich."
+
+#, php-format
+msgid "%d field is removed."
+msgid_plural "%d fields are removed."
+msgstr[0] "%d Feld wird entfernt."
+msgstr[1] "%d Felder werden entfernt."
+
+msgid "This page was not taken over and nothing was written: the state of the staging site is being fetched right now, or another state was fetched since the page was loaded. Wait until the fetching is done, load the page AlphaBridge → Staging again, then use the button of the page."
+msgstr "Diese Seite wurde nicht übernommen, und es wurde nichts geschrieben: Gerade wird der Stand der Staging-Website abgeholt, oder seit dem Laden der Seite wurde ein anderer Stand abgeholt. Warten, bis das Abholen fertig ist, die Seite AlphaBridge → Staging neu laden, dann den Knopf der Seite verwenden."
+
+#, php-format
+msgid "Decide the image \"%s\" first (it is in this list), then fetch the state from staging again."
+msgid_plural "Decide the images %s first (they are in this list), then fetch the state from staging again."
+msgstr[0] "Zuerst das Bild „%s“ entscheiden (es steht in dieser Liste), dann den Stand von Staging erneut holen."
+msgstr[1] "Zuerst die Bilder %s entscheiden (sie stehen in dieser Liste), dann den Stand von Staging erneut holen."
+
+msgid "This page differs between the two sites. The button takes the staging version over; on the live site this changes:"
+msgstr "Diese Seite unterscheidet sich auf den beiden Websites. Der Knopf übernimmt die Fassung von Staging; auf der Live-Website ändert sich damit:"
+
+#, php-format
+msgid "Also adds the image \"%s\" to the live site."
+msgid_plural "Also adds the images %s to the live site."
+msgstr[0] "Fügt außerdem das Bild „%s“ auf der Live-Website hinzu."
+msgstr[1] "Fügt außerdem die Bilder %s auf der Live-Website hinzu."
+
+#, php-format
+msgid "Also adds %s to the live site."
+msgstr "Fügt außerdem %s auf der Live-Website hinzu."

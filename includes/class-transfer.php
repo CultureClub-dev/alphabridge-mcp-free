@@ -108,6 +108,12 @@ final class AB_MCP_Transfer {
 	const TAKEABLE = array( 'take_over', 'create' );
 
 	/**
+	 * The rows with the choice of the staging version whose contents come
+	 * with fetching (P2a of «Paaren», plan-paaren §6: the first 20).
+	 */
+	const CHOSEN = 20;
+
+	/**
 	 * The prefix of the transient that holds the outcome of a form of the
 	 * section for its user, for OUTCOME_TTL seconds, until the page shows it.
 	 */
@@ -859,14 +865,15 @@ final class AB_MCP_Transfer {
 			return $out;
 		}
 		$out['packages'] = self::packages_said( (string) $found['index']['report_hash'] );
-		$page            = self::pieces( $found, $after, self::taken( (string) $found['gid'] ) );
+		$taken           = self::taken( (string) $found['gid'] );
+		$page            = self::pieces( $found, $after, $taken );
 		if ( is_wp_error( $page ) ) {
 			$out['said'] = self::said( $page );
 			return $out;
 		}
 		$out['pieces']   = self::titled( $found, $page['pieces'] );
 		$out['next']     = $page['next'];
-		$out['unpaired'] = self::unpaired( $found );
+		$out['unpaired'] = self::unpaired( $found, $taken, $out['run'] );
 		return $out;
 	}
 
@@ -937,28 +944,35 @@ final class AB_MCP_Transfer {
 	 * other contents or perhaps the same (pair, differs or uncertain) or
 	 * changed on both (choose) or new on both with a proposal not known here
 	 * (other; Behebung L8), each with its entry, kind, subtype, identity
-	 * (identity_of()) and why, and count, all of them; live, how
+	 * (identity_of()), why and sides (B4 of the Behebung at the end of
+	 * «Paaren»), and count, all of them; live, how
 	 * many are new or changed only on this site (keep). Null where a part
-	 * does not read. The seam of the part «pairing», which adds its button
-	 * to these rows. Reads only.
+	 * does not read. A piece is changed on both by its own action (single
+	 * choose; P2b of «Paaren», E: also one that waits outside for an unclear
+	 * pair it refers to), and its row has decide (decision_of()). Reads only.
 	 *
-	 * @param array $found AB_MCP_Sync_Report::find(), done.
+	 * @param array      $found AB_MCP_Sync_Report::find(), done.
+	 * @param array      $taken The last closed takeover by entry (taken()).
+	 * @param array|null $run   The open run of a piece of the person (progress()).
 	 * @return array|null
 	 */
-	private static function unpaired( array $found ) {
-		$out = array(
+	private static function unpaired( array $found, array $taken = array(), $run = null ) {
+		$out    = array(
 			'same'  => 0,
 			'live'  => 0,
 			'count' => 0,
 			'rows'  => array(),
 		);
+		$chosen = 0;
 		foreach ( $found['index']['parts'] as $part ) {
 			$list = AB_MCP_Sync_Proposal::read_part( $found['gid'], $part, AB_MCP_Sync_Report::concurrent() );
 			if ( is_wp_error( $list ) ) {
 				return null;
 			}
 			foreach ( $list as $entry ) {
-				$action = is_array( $entry ) && AB_MCP_Sync_Push::own_piece( $entry ) ? (string) ( $entry['action'] ?? '' ) : '';
+				$own    = is_array( $entry ) && AB_MCP_Sync_Push::own_piece( $entry );
+				$action = $own ? (string) ( $entry['action'] ?? '' ) : '';
+				$action = $own && 'choose' === ( $entry['single']['action'] ?? null ) ? 'choose' : $action;
 				$why    = 'pair' === $action ? (string) ( $entry['proposal'] ?? '' ) : $action;
 				// A pair with a proposal not known here counts as well (Behebung L8).
 				$why = 'pair' === $action && ! in_array( $why, array( 'equal', 'differs', 'uncertain' ), true ) ? 'other' : $why;
@@ -971,11 +985,104 @@ final class AB_MCP_Transfer {
 						'subtype'  => (string) ( $entry['subtype'] ?? '' ),
 						'identity' => self::identity_of( $entry ),
 						'why'      => $why,
+						'sides'    => is_array( $entry['sides'] ?? null ) ? $entry['sides'] : array(),
+						'decide'   => 'choose' === $why ? self::decision_of( $found, $entry, $taken[ (int) $entry['n'] ] ?? null, $run, $chosen ) : null,
 					);
 				}
 			}
 		}
 		return $out;
+	}
+
+	/**
+	 * What the row of a piece changed on both sites offers (P2b of «Paaren»,
+	 * E, H3, B1): null for a conflict of an active pair (the sentence of the
+	 * screen, the way over the AI assistant; «Paaren 2»); else the way, in
+	 * this order: run, the run of this piece is open; result, its last
+	 * takeover for this report wrote and is not wholly taken back (the rows
+	 * of the screen); refused, the piece is not offered with the choice
+	 * (decidable()): what holds it back (held), a site where it is deleted
+	 * or in the trash (gone), else nothing; again, its pair, read fresh, is
+	 * neither unclear nor active with STAGING_COUNTS (gone, residual, other
+	 * bases since); form, the plan of the choice (AB_MCP_Sync_Push::
+	 * plan_for_person() with choice staging) with the state of its form, its
+	 * effect and when the object here last changed (live), only for the
+	 * first CHOSEN such rows, whose contents fetching brings (later for the
+	 * others); refused, the refusal of that plan, with image where an image
+	 * did not come along and way where the contents are not here.
+	 *
+	 * @param array      $found  AB_MCP_Sync_Report::find(), done.
+	 * @param array      $entry  The entry.
+	 * @param array|null $taken  Its last closed takeover (taken()).
+	 * @param array|null $run    The open run of a piece of the person.
+	 * @param int        $chosen The rows with a plan so far (changed in place).
+	 * @return array|null
+	 */
+	private static function decision_of( array $found, array $entry, $taken, $run, &$chosen ) {
+		if ( 'conflict' === ( $entry['result'] ?? null ) ) {
+			return null;
+		}
+		$n = (int) $entry['n'];
+		if ( is_array( $run ) && (int) $run['entry'] === $n && (string) $run['report_id'] === (string) $found['gid'] ) {
+			return array( 'way' => 'run' );
+		}
+		$result = is_array( $taken ) ? self::result( $taken ) : null;
+		if ( is_array( $result ) && ( 'unread' === $result['state'] || array() !== $result['written'] || array() !== $result['part'] ) ) {
+			return array(
+				'way'    => 'result',
+				'result' => $result,
+			);
+		}
+		if ( ! AB_MCP_Sync_Push::decidable( $entry ) ) {
+			$sides = (array) ( $entry['sides'] ?? array() );
+			return array(
+				'way'     => 'refused',
+				'refused' => null,
+				'held'    => self::marked( (array) ( $entry['single']['held'] ?? array() ) ),
+				'gone'    => in_array( 'deleted', array( $sides['staging'] ?? null, $sides['live'] ?? null ), true ),
+			);
+		}
+		$pair = AB_MCP_Sync_Pairs::get( (int) $entry['pair']['id'] );
+		if ( ! is_array( $pair ) || ! ( 'unclear' === $pair['state'] || ( 'active' === $pair['state'] && hash_equals( AB_MCP_Sync_Push::STAGING_COUNTS, (string) $pair['base_staging'] ) ) ) ) {
+			return array( 'way' => 'again' );
+		}
+		if ( ++$chosen > self::CHOSEN ) {
+			return array(
+				'way'     => 'refused',
+				'refused' => array(
+					'code' => 'ab_mcp_sync_push_packages',
+					'text' => '',
+					'way'  => true,
+				),
+				'later'   => true,
+			);
+		}
+		$plan = AB_MCP_Sync_Push::plan_for_person(
+			array(
+				'report_id' => (string) $found['gid'],
+				'entry'     => $n,
+				'choice'    => 'staging',
+			)
+		);
+		if ( is_wp_error( $plan ) ) {
+			$code   = (string) $plan->get_error_code();
+			$locked = (array) ( ( (array) $plan->get_error_data() )['locked'] ?? array() );
+			return array(
+				'way'     => 'refused',
+				'refused' => self::said( $plan ) + array(
+					'image' => 'ab_mcp_sync_push_piece' === $code && in_array( 'attachment', array_column( $locked, 'kind' ), true ),
+					'way'   => in_array( $code, array_merge( AB_MCP_Sync_Pickup::NO_CONTENTS, array( 'ab_mcp_sync_objects_changed' ) ), true ) ? true : null,
+				),
+				'gone'    => 'ab_mcp_sync_push_compared' === $code,
+			);
+		}
+		$live = get_post( (int) $entry['live']['ref'] );
+		return array(
+			'way'    => 'form',
+			'form'   => (string) $plan['form'],
+			'effect' => $plan['effect'],
+			'live'   => $live instanceof WP_Post ? (int) strtotime( $live->post_modified_gmt . ' UTC' ) : 0,
+		);
 	}
 
 	/**
@@ -1162,27 +1269,33 @@ final class AB_MCP_Transfer {
 		}
 		$refs   = array();
 		$listed = 0;
+		$chosen = 0;
 		foreach ( null === $found['index'] ? array() : $found['index']['parts'] as $part ) {
 			$list = AB_MCP_Sync_Proposal::read_part( $found['gid'], $part, AB_MCP_Sync_Report::concurrent() );
 			if ( is_wp_error( $list ) ) {
 				return $list;
 			}
 			foreach ( $list as $entry ) {
+				// The first rows with the choice of the staging version (P2a of
+				// «Paaren», H5): their contents come with fetching as well.
+				if ( is_array( $entry ) && $chosen < self::CHOSEN && AB_MCP_Sync_Push::decidable( $entry ) ) {
+					++$chosen;
+					$refs = self::refs_with( $refs, $entry );
+					continue;
+				}
 				if ( ! is_array( $entry ) || ! in_array( $entry['single']['action'] ?? null, self::TAKEABLE, true ) || ! AB_MCP_Sync_Push::own_piece( $entry ) ) {
 					continue;
 				}
 				if ( ++$listed > self::PIECES ) {
-					break 2;
+					continue;
 				}
 				if ( 'goes' !== ( $entry['single']['verdict'] ?? null ) || ! isset( $entry['staging']['ref'] ) ) {
 					continue;
 				}
-				foreach ( array_merge( array( array( 'kind' => $entry['kind'], 'ref' => $entry['staging']['ref'] ) ), $entry['single']['with'] ?? array() ) as $one ) {
-					$refs[ $one['kind'] . "\0" . $one['ref'] ] = array(
-						'kind' => (string) $one['kind'],
-						'ref'  => (string) $one['ref'],
-					);
-				}
+				$refs = self::refs_with( $refs, $entry );
+			}
+			if ( $listed > self::PIECES && $chosen >= self::CHOSEN ) {
+				break;
 			}
 		}
 		$refs = array_values( $refs );
@@ -1190,6 +1303,24 @@ final class AB_MCP_Transfer {
 			'objects' => $refs,
 			'media'   => array_values( array_filter( $refs, static fn( array $one ): bool => 'attachment' === $one['kind'] ) ),
 		);
+	}
+
+	/**
+	 * The refs with those of one piece: its own and what goes with it
+	 * (single.with), by kind and staging ref (piece_refs()).
+	 *
+	 * @param array $refs  kind NUL ref => kind, ref.
+	 * @param array $entry The entry of the piece.
+	 * @return array
+	 */
+	private static function refs_with( array $refs, array $entry ) {
+		foreach ( array_merge( array( array( 'kind' => $entry['kind'], 'ref' => $entry['staging']['ref'] ) ), $entry['single']['with'] ?? array() ) as $one ) {
+			$refs[ $one['kind'] . "\0" . $one['ref'] ] = array(
+				'kind' => (string) $one['kind'],
+				'ref'  => (string) $one['ref'],
+			);
+		}
+		return $refs;
 	}
 
 	/**
@@ -2250,6 +2381,65 @@ final class AB_MCP_Transfer {
 	}
 
 	/**
+	 * Decide a page, post or image on both sites for the staging version and
+	 * take it over in one click (P2b of «Paaren», E): while the pickup stands
+	 * still with the report the page showed (AB_MCP_Sync_Pickup::idle_for()),
+	 * with the switch of the person open and under the lock of the write
+	 * boundary (AB_MCP_Sync_Run::under_lock()), the plan of the choice is
+	 * computed again and compared with the state of the form, its pair
+	 * confirmed and its run begun (AB_MCP_Sync_Push::begin_for_person() with
+	 * choice); then on with the run as take_over() goes on. The choice is
+	 * staging only; the plan refuses any other.
+	 *
+	 * @param string $report_id The report the page showed.
+	 * @param int    $entry     The entry of the piece.
+	 * @param string $choice    The choice: staging.
+	 * @param string $state     The state of the form the page showed.
+	 * @param bool   $confirmed True only after the nonce of the form was checked.
+	 * @param int    $run_id    Set to the run begun or given back; 0 where none.
+	 * @return string|WP_Error
+	 */
+	public static function decide( $report_id, $entry, $choice, $state, $confirmed, &$run_id = 0 ) {
+		self::load();
+		$begun = AB_MCP_Sync_Pickup::idle_for(
+			(string) $report_id,
+			static function () use ( $report_id, $entry, $choice, $state, $confirmed ) {
+				return AB_MCP_Staging_Gate::as_person(
+					static function () use ( $report_id, $entry, $choice, $state, $confirmed ) {
+						return AB_MCP_Sync_Run::under_lock(
+							static function () use ( $report_id, $entry, $choice, $state, $confirmed ) {
+								return AB_MCP_Sync_Push::begin_for_person(
+									array(
+										'report_id' => (string) $report_id,
+										'entry'     => (int) $entry,
+										'choice'    => (string) $choice,
+									),
+									$state,
+									$confirmed
+								);
+							},
+							// Never shown as it is: refusal_for_person() says busy and a failed lock in its own words.
+							__( 'This page was not taken over. Use Fetch the state from staging above, then take it over; if it is refused again, ask your AI assistant why.', 'alphabridge-mcp' )
+						);
+					}
+				);
+			}
+		);
+		if ( is_wp_error( $begun ) ) {
+			// The refusals of the choice and of the confirmed pair say it
+			// themselves, with nothing written and the way (P2a); the rest as
+			// for Take over.
+			$own = array( 'ab_mcp_sync_push_choice', 'ab_mcp_sync_push_undecidable', 'ab_mcp_sync_push_compared', 'ab_mcp_sync_decide_idle', 'ab_mcp_staging_person' );
+			if ( 'ab_mcp_sync_push_kept' === $begun->get_error_code() ) {
+				return new WP_Error( 'ab_mcp_sync_push_kept', __( 'Your choice is kept: the staging version counts. Nothing was written. Load the page AlphaBridge → Staging again.', 'alphabridge-mcp' ) );
+			}
+			return in_array( $begun->get_error_code(), $own, true ) ? $begun : self::refusal_for_person( $begun );
+		}
+		$run_id = (int) $begun['run_id'];
+		return self::go_on( $run_id );
+	}
+
+	/**
 	 * A refusal before the run of a piece begins, in a sentence for a person
 	 * (Behebung L5): no tool, no entry or run number; another open: go on
 	 * with it or abort it; busy: wait; the fetching holds its lock: its own
@@ -2522,6 +2712,14 @@ final class AB_MCP_Transfer {
 	 */
 	public static function discard( $pair_id, $state ) {
 		self::load();
+		// Kept apart from now on (W3 of «Paaren»): the fetching gives these
+		// two objects no pair again; taken out again where the discard fails.
+		$pair = AB_MCP_Sync_Pairs::get( (int) $pair_id );
+		$key  = is_array( $pair ) ? AB_MCP_Sync_Pickup::apart_key( $pair['source_id'], $pair['kind'], $pair['staging_ref'], $pair['live_ref'] ) : null;
+		$kept = array_values( array_map( 'strval', (array) get_option( AB_MCP_Sync_Pickup::OPTION_APART, array() ) ) );
+		if ( null !== $key && ! in_array( $key, $kept, true ) ) {
+			update_option( AB_MCP_Sync_Pickup::OPTION_APART, array_slice( array_merge( $kept, array( $key ) ), -AB_MCP_Sync_Pickup::APART_MAX ), false );
+		}
 		$done = AB_MCP_Sync_Pairs_Tool::discard_as_shown(
 			array(
 				'action'   => 'discard',
@@ -2530,6 +2728,9 @@ final class AB_MCP_Transfer {
 			$state
 		);
 		if ( is_wp_error( $done ) ) {
+			if ( null !== $key && ! in_array( $key, $kept, true ) ) {
+				update_option( AB_MCP_Sync_Pickup::OPTION_APART, array_values( array_diff( array_map( 'strval', (array) get_option( AB_MCP_Sync_Pickup::OPTION_APART, array() ) ), array( $key ) ) ), false );
+			}
 			return $done;
 		}
 		/* translators: %d: pair. */

@@ -92,6 +92,7 @@ final class AB_MCP_Sync_Single {
 	 * judge()): case => class => verdict.
 	 */
 	const TABLE = array(
+		// Case 1 at A: out where the attachment is on this site already, with where it is new and its parent is the piece itself (place()).
 		1  => array( 'E' => 'waits', 'I' => 'waits', 'B' => 'waits', 'Z' => 'waits', 'A' => 'waits' ),
 		2  => array( 'E' => 'locked', 'I' => 'locked', 'B' => 'out', 'Z' => 'out', 'A' => 'out' ),
 		3  => array( 'E' => 'locked', 'I' => 'locked', 'B' => 'out', 'Z' => 'out', 'A' => 'out' ),
@@ -278,7 +279,7 @@ final class AB_MCP_Sync_Single {
 		while ( array() !== $queue ) {
 			$x = array_shift( $queue );
 			foreach ( $items[ $x ]['sites'] ?? array() as $site ) {
-				list( $verdict, $case, $why ) = self::place( $items, $site, $i, $locked, $memo );
+				list( $verdict, $case, $why ) = self::place( $items, $site, $i, $locked, $memo, $x );
 				if ( 'with' === $verdict && ! isset( $went[ $site['j'] ] ) ) {
 					$went[ $site['j'] ] = true;
 					$queue[]            = $site['j'];
@@ -307,8 +308,8 @@ final class AB_MCP_Sync_Single {
 						'name' => self::name_of( $items, $site['j'] ),
 					);
 				} elseif ( 'out' === $verdict ) {
-					// Case 9 names its image and why, with the reason of its lock (T2-P2, Codex).
-					$lists['out'][] = $typed + array( 'case' => $case ) + ( 9 === $case ? array_filter(
+					// Case 9 names its image and why, with the reason of its lock (T2-P2, Codex); case 1 the parent that stays (B3).
+					$lists['out'][] = $typed + array( 'case' => $case ) + ( in_array( $case, array( 1, 9 ), true ) ? array_filter(
 						array(
 							'name' => self::name_of( $items, $site['j'] ),
 							'why'  => $why,
@@ -356,10 +357,22 @@ final class AB_MCP_Sync_Single {
 	 * @param int     $piece  The item of the piece.
 	 * @param array[] $locked The locks of each item, by item (none: not locked).
 	 * @param array   $memo   Whether an item goes with the piece, by item.
+	 * @param int     $from   The item whose place it is.
 	 * @return array verdict, case, why.
 	 */
-	private static function place( array $items, array $site, $piece, array $locked, array &$memo ) {
+	private static function place( array $items, array $site, $piece, array $locked, array &$memo, $from ) {
 		$verdict = self::judge( $site['case'], $site['class'], $site['kind'], $site['subtype'], $piece === $site['j'] );
+		if ( 1 === $site['case'] && 'A' === $site['class'] ) {
+			// The parent of an attachment whose pair is unclear (B3 of the Behebung at the end of «Paaren», after Codex):
+			// on this site already, its parent here stays as it is (out), so the image never waits for the page that waits for it;
+			// new here, it goes with the choice of its parent where that is the piece (its own step sets the parent after it),
+			// else it waits: created now, it would stand here without its parent, and the choice of the page later never sets it.
+			if ( null !== ( $items[ $from ]['l'] ?? null ) ) {
+				$verdict = 'out';
+			} elseif ( $piece === $site['j'] ) {
+				$verdict = 'with';
+			}
+		}
 		$goes = 'with' === $verdict && $piece !== $site['j'] ? self::goes( $items, $site['j'], $piece, $locked, $memo ) : true;
 		if ( is_string( $goes ) ) {
 			return array( self::judge( 12, $site['class'], $site['kind'], $site['subtype'], false ), 12, $goes );
@@ -405,7 +418,7 @@ final class AB_MCP_Sync_Single {
 			if ( true !== $memo[ $j ] ) {
 				break;
 			}
-			list( $verdict, $case, $why ) = self::place( $items, $site, $piece, $locked, $memo );
+			list( $verdict, $case, $why ) = self::place( $items, $site, $piece, $locked, $memo, $j );
 			if ( 'locked' === $verdict || ( 'waits' === $verdict && 12 !== $case ) ) {
 				$memo[ $j ] = array( 'why' => (string) $why );
 			} elseif ( 'waits' === $verdict && null === $rest ) {
@@ -460,14 +473,20 @@ final class AB_MCP_Sync_Single {
 	 * piece, what goes with it, what is chosen. Refused where the selection
 	 * is not the piece with what goes with it.
 	 *
+	 * The one choice it takes is the one of the person for the piece itself
+	 * (P2a of «Paaren»: staging_wins for the entry of the piece, from
+	 * AB_MCP_Sync_Push::person_plan() alone, never from the tool, which plans
+	 * no run of one piece): then choice is staging_wins, else null.
+	 *
 	 * @param int   $n         The entry of the piece.
 	 * @param array $entries   The entries chosen, by number.
 	 * @param array $selection AB_MCP_Sync_Push::selection_of().
-	 * @return array|WP_Error n, space, ref, with, chosen.
+	 * @return array|WP_Error n, space, ref, with, chosen, choice.
 	 */
 	public static function context( $n, array $entries, array $selection ) {
-		$piece = $entries[ $n ] ?? null;
-		if ( ! is_array( $piece ) || ! in_array( $n, $selection['select'], true ) || ! empty( $selection['all'] ) || array() !== $selection['choices'] || isset( $selection['accept'] ) || 'environment' === $piece['kind'] ) {
+		$piece  = $entries[ $n ] ?? null;
+		$choice = array( (int) $n => 'staging_wins' ) === $selection['choices'] ? 'staging_wins' : null;
+		if ( ! is_array( $piece ) || ! in_array( $n, $selection['select'], true ) || ! empty( $selection['all'] ) || ( array() !== $selection['choices'] && null === $choice ) || isset( $selection['accept'] ) || 'environment' === $piece['kind'] ) {
 			return new WP_Error( 'ab_mcp_sync_push_selection', __( 'A run of one piece takes the entry of the piece in select, beside it only the entries the report names as going with it, and no all, choices or accept. Choose them so and plan again.', 'alphabridge-mcp' ) );
 		}
 		$chosen = array();
@@ -494,6 +513,7 @@ final class AB_MCP_Sync_Single {
 			'ref'    => (string) ( $piece['staging']['ref'] ?? '' ),
 			'with'   => $with,
 			'chosen' => $chosen,
+			'choice' => $choice,
 		);
 	}
 
@@ -529,10 +549,16 @@ final class AB_MCP_Sync_Single {
 		if ( ! is_array( $s ) || ! isset( $s['verdict'], $s['action'] ) ) {
 			return $lock( __( 'The report does not judge this entry as a piece of its own (an older version made it): make a new report (wp_site_diff) and plan again.', 'alphabridge-mcp' ) );
 		}
-		if ( 'choose' === $s['action'] ) {
+		// The choice of the person for the piece itself (P2a of «Paaren», H5):
+		// an unclear pair of the piece that nothing holds back goes as a
+		// takeover would; the action stays choose, so the plan judges it as a
+		// conflict with staging_wins. What goes with it, a conflict, a place
+		// in held and every call of the tool keep the lock.
+		$chosen = $piece && 'staging_wins' === ( $one['choice'] ?? null ) && 'choose' === $s['action'] && 'unclear' === ( $entry['result'] ?? null ) && array() === ( $s['held'] ?? array() );
+		if ( 'choose' === $s['action'] && ! $chosen ) {
 			return $lock( __( 'The object is changed on both sides (a conflict, or an unclear pair), and a run of one piece makes no choice: decide a conflict with choices in a run of wp_site_push, or change one side so that it is no conflict; an unclear pair a person confirms first (wp_site_pairs action=propose, then confirm). Then make a new report (wp_site_diff).', 'alphabridge-mcp' ) );
 		}
-		if ( ! in_array( $s['action'], array( 'create', 'take_over' ), true ) ) {
+		if ( ! $chosen && ! in_array( $s['action'], array( 'create', 'take_over' ), true ) ) {
 			return null;
 		}
 		$held = array();
@@ -548,7 +574,9 @@ final class AB_MCP_Sync_Single {
 				$out[] = $site;
 			}
 		}
-		if ( array() !== $held || ( $piece && 'goes' !== $s['verdict'] ) ) {
+		// The piece of the choice waits for its choice alone (single.php, the
+		// verdict of a piece with choose): that is the choice made here.
+		if ( array() !== $held || ( $piece && 'goes' !== $s['verdict'] && ! ( $chosen && 'waits' === $s['verdict'] ) ) ) {
 			return $lock( self::held_reason( $held ) );
 		}
 		$missing = array();

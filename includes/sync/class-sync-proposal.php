@@ -951,6 +951,40 @@ final class AB_MCP_Sync_Proposal {
 	}
 
 	/**
+	 * The objects of this site as they are now, read fresh from one source
+	 * (P1 of «Paaren»: the stage pairs of the fetching, which pairs only what
+	 * is still as the report compared it): kind NUL ref => its hash, its
+	 * identity and the status of a post ('' for none), or null where it is
+	 * gone or does not read.
+	 *
+	 * @param array[] $objects kind, ref.
+	 * @return array<string,array{hash:string,identity:array,status:string}|null>|WP_Error
+	 */
+	public static function live_lines_now( array $objects ) {
+		$source = self::inventory_source();
+		if ( is_wp_error( $source ) ) {
+			return $source;
+		}
+		$out = array();
+		foreach ( $objects as $object ) {
+			$kind = AB_MCP_Sync_Db_Kinds::for_pair( $object['kind'] );
+			$read = null === $kind ? null : $kind->canonical(
+				array(
+					'kind'   => $object['kind'],
+					'ref'    => $object['ref'],
+					'source' => $source,
+				)
+			);
+			$out[ $object['kind'] . "\0" . $object['ref'] ] = is_array( $read ) && is_string( $read['hash'] ?? null ) ? array(
+				'hash'     => $read['hash'],
+				'identity' => is_array( $read['identity'] ?? null ) ? $read['identity'] : array(),
+				'status'   => (string) ( $read['form']['row']['post_status'] ?? '' ),
+			) : null;
+		}
+		return $out;
+	}
+
+	/**
 	 * Store one part of the production inventory: its lines in files of at
 	 * most SLICE bytes, then the file that closes the part (its cursor, its
 	 * count of credentials with the kind and SHA-256 of the ref of each, the

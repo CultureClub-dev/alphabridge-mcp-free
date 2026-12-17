@@ -11964,3 +11964,103 @@ msgstr "Outra assunção ou caminho de volta ainda está aberto, por isso os par
 
 msgid "The state of the staging site is being fetched on this site right now, so nothing was begun and nothing was written. Wait until the fetching is done, then try again."
 msgstr "O estado do site de staging está a ser obtido neste site neste momento, por isso nada foi iniciado nem escrito. Aguarde até a obtenção terminar e depois tente de novo."
+
+msgid "This site could not mark the pages, posts, images and categories that are the same on both sites as one and the same: use Continue fetching to try once more; if it stays so, fetching goes on without it."
+msgstr "Este site não conseguiu marcar como uma só as páginas, artigos, imagens e categorias que são iguais nos dois sites: use Continuar a obtenção para tentar mais uma vez; se continuar assim, a obtenção prossegue sem isso."
+
+msgid "The pages, posts, images and categories that are the same on both sites could not be marked as one and the same this time, so fetching went on without it: use Fetch the state from staging again later to try once more."
+msgstr "As páginas, artigos, imagens e categorias iguais nos dois sites não puderam ser marcados como um só desta vez, por isso a obtenção prosseguiu sem isso: use Obter o estado do staging mais tarde para tentar mais uma vez."
+
+#, php-format
+msgid "%d page, post, image or category is the same on both sites. AlphaBridge treats it as one and the same from now on."
+msgid_plural "%d pages, posts, images and categories are the same on both sites. AlphaBridge treats each as one and the same from now on."
+msgstr[0] "%d página, artigo, imagem ou categoria é igual nos dois sites. O AlphaBridge trata-o a partir de agora como um só."
+msgstr[1] "%d páginas, artigos, imagens e categorias são iguais nos dois sites. O AlphaBridge trata cada um a partir de agora como um só."
+
+#, php-format
+msgid "The takeover of entry %d knows one choice only, the staging version. Nothing was written. Load the page AlphaBridge → Staging again and use the button of the entry."
+msgstr "A transferência da entrada %d conhece uma única escolha, a versão do staging. Nada foi escrito. Recarregue a página AlphaBridge → Staging e use o botão da entrada."
+
+#, php-format
+msgid "The takeover of entry %d with the staging version does not begin: it is offered only for a page, post or image that is on both sites, differs, was read whole on both and has nothing that holds it back. Nothing was written. Load the page AlphaBridge → Staging again: the row of the entry names what holds it back and the way."
+msgstr "A transferência da entrada %d com a versão do staging não começa: só é oferecida para uma página, artigo ou imagem que está nos dois sites, é diferente, foi lida por inteiro em ambos e nada a retém. Nada foi escrito. Recarregue a página AlphaBridge → Staging: a linha da entrada indica o que a retém e o caminho."
+
+#, php-format
+msgid "The takeover of entry %d with the staging version does not begin: this page, post or image is no longer as the report compared it on both sites (its name, language or status changed since, a site names more than one language for it, or a site read it with another version of AlphaBridge). Nothing was written. Choose «Fetch the state from staging» on the page AlphaBridge → Staging, then look at the entry once more."
+msgstr "A transferência da entrada %d com a versão do staging não começa: esta página, artigo ou imagem já não está como o relatório a comparou nos dois sites (o nome, o idioma ou o estado mudou desde então, um site atribui-lhe mais de um idioma, ou um site leu-a com outra versão do AlphaBridge). Nada foi escrito. Escolha «Obter o estado do staging» na página AlphaBridge → Staging e veja a entrada mais uma vez."
+
+msgid "Your choice is kept: the staging version counts. Nothing was written. Load the page AlphaBridge → Staging again."
+msgstr "A sua escolha mantém-se: conta a versão do staging. Nada foi escrito. Recarregue a página AlphaBridge → Staging."
+
+#, php-format
+msgid "Your choice is kept: the staging version counts. Nothing was written: %s Load the page AlphaBridge → Staging again."
+msgstr "A sua escolha mantém-se: conta a versão do staging. Nada foi escrito: %s Recarregue a página AlphaBridge → Staging."
+
+msgid "This page changed since the state was fetched, so it has no button now. Use Fetch the state from staging above again."
+msgstr "Esta página mudou desde que o estado foi obtido, por isso agora não tem botão. Use de novo Obter o estado do staging acima."
+
+msgid "This page is in the trash or deleted on one of the two sites, so the click cannot take it over. Restore it there, then use Fetch the state from staging above again."
+msgstr "Esta página está no lixo ou eliminada num dos dois sites, por isso o clique não a pode assumir. Restaure-a lá e depois use de novo Obter o estado do staging acima."
+
+msgid "Changed on both sites. The button takes the staging version over; on the live site this changes:"
+msgstr "Alterado nos dois sites. O botão assume a versão do staging; no site de produção isto muda:"
+
+#, php-format
+msgid "Last changed on the live site: %s."
+msgstr "Última alteração no site de produção: %s."
+
+msgid "Take over the staging version"
+msgstr "Assumir a versão do staging"
+
+#, php-format
+msgid "Status: %1$s becomes %2$s."
+msgstr "Estado: %1$s passa a %2$s."
+
+msgid "The featured image is removed."
+msgstr "A imagem de destaque é removida."
+
+#, php-format
+msgid "Removed from: %s."
+msgstr "Removido de: %s."
+
+#, php-format
+msgid "The featured image becomes %s."
+msgstr "A imagem de destaque passa a ser %s."
+
+#, php-format
+msgid "Added to: %s."
+msgstr "Adicionado a: %s."
+
+#, php-format
+msgid "%d further field changes."
+msgid_plural "%d further fields change."
+msgstr[0] "Mais %d campo muda."
+msgstr[1] "Mais %d campos mudam."
+
+#, php-format
+msgid "%d field is removed."
+msgid_plural "%d fields are removed."
+msgstr[0] "%d campo é removido."
+msgstr[1] "%d campos são removidos."
+
+msgid "This page was not taken over and nothing was written: the state of the staging site is being fetched right now, or another state was fetched since the page was loaded. Wait until the fetching is done, load the page AlphaBridge → Staging again, then use the button of the page."
+msgstr "Esta página não foi assumida e nada foi escrito: o estado do site de staging está a ser obtido neste momento, ou foi obtido outro estado desde que a página foi carregada. Aguarde até a obtenção terminar, recarregue a página AlphaBridge → Staging e depois use o botão da página."
+
+#, php-format
+msgid "Decide the image \"%s\" first (it is in this list), then fetch the state from staging again."
+msgid_plural "Decide the images %s first (they are in this list), then fetch the state from staging again."
+msgstr[0] "Decida primeiro a imagem «%s» (está nesta lista) e depois obtenha de novo o estado do staging."
+msgstr[1] "Decida primeiro as imagens %s (estão nesta lista) e depois obtenha de novo o estado do staging."
+
+msgid "This page differs between the two sites. The button takes the staging version over; on the live site this changes:"
+msgstr "Esta página é diferente nos dois sites. O botão assume a versão do staging; no site de produção isto muda:"
+
+#, php-format
+msgid "Also adds the image \"%s\" to the live site."
+msgid_plural "Also adds the images %s to the live site."
+msgstr[0] "Também acrescenta a imagem «%s» ao site de produção."
+msgstr[1] "Também acrescenta as imagens %s ao site de produção."
+
+#, php-format
+msgid "Also adds %s to the live site."
+msgstr "Também acrescenta %s ao site de produção."

@@ -83,6 +83,15 @@ final class AB_MCP_Sync_Push {
 	const CHOICES = array( 'staging_wins', 'keep_live', 'leave_open' );
 
 	/**
+	 * The base of the staging side of a pair a person confirmed with the
+	 * choice of the staging version on the page (P2a of «Paaren»): SHA-256
+	 * of «ab-mcp:pair-staging-counts/1», a hash no line has, so the next
+	 * report reads the staging side as changed and offers the piece as a
+	 * takeover (AB_MCP_Sync_Decision); the base of this site stays its hash.
+	 */
+	const STAGING_COUNTS = '512d0d80c628bee4f4b3b3e1788a4e2814963ae002c7a0a9822bfb8f5fcd5bb5';
+
+	/**
 	 * Objects one plan writes at most: the steps a plan has (AB_MCP_Sync_Run::
 	 * MAX_STEPS, the entries a tool call takes) less the frame of the run
 	 * (AB_MCP_Sync_Run::FRAME): 1996. The way back of the same run (one step
@@ -583,17 +592,9 @@ final class AB_MCP_Sync_Push {
 		// the boundary read it again (decisions 15 and 16). A plan whose run
 		// is open already (the replay, above) is not held against the report:
 		// its run wrote by the hashes the report compared, and is given back.
-		$compared = array();
-		if ( array() !== $asked && null === $existing ) {
-			$read = AB_MCP_Sync_Proposal::live( $found, AB_MCP_Sync_Report::concurrent() );
-			if ( is_wp_error( $read ) ) {
-				return $read;
-			}
-			foreach ( $read['lines'] as $line ) {
-				if ( is_array( $line ) && isset( $line['kind'], $line['ref'], $line['hash'] ) && is_string( $line['hash'] ) ) {
-					$compared[ (string) $line['kind'] . "\0" . AB_MCP_Sync_Post_Writer::bytes( $line['ref'] ) ] = $line['hash'];
-				}
-			}
+		$compared = array() !== $asked && null === $existing ? self::compared( $found, $one, $items, $staging['lines'] ) : array();
+		if ( is_wp_error( $compared ) ) {
+			return $compared;
 		}
 		$pairs = self::pairs_of( $items, $live, $compared, $existing );
 		if ( is_wp_error( $pairs ) ) {
@@ -714,21 +715,17 @@ final class AB_MCP_Sync_Push {
 		foreach ( $items as $n => $item ) {
 			$order[] = array( (int) $item['seq'], (string) $item['kind'], (string) $item['staging_ref'], $depends_of[ $n ] );
 		}
-		$state = hash(
-			'sha256',
-			AB_MCP_Sync_Canon::encode(
-				array(
-					'live'        => $live,
-					'order'       => $order,
-					// The order of the parts of each kind on the way back (C2).
-					'part_order'  => AB_MCP_Sync_Engine::part_orders( array_column( $items, 'kind' ) ),
-					'pairs'       => $pairs,
-					'print'       => $print,
-					'report_hash' => $report_hash,
-					'selection'   => $selection,
-				) + ( array() === $bound ? array() : array( 'bound' => $bound ) )
-			)
-		);
+		$binds = array(
+			'live'        => $live,
+			'order'       => $order,
+			// The order of the parts of each kind on the way back (C2).
+			'part_order'  => AB_MCP_Sync_Engine::part_orders( array_column( $items, 'kind' ) ),
+			'pairs'       => $pairs,
+			'print'       => $print,
+			'report_hash' => $report_hash,
+			'selection'   => $selection,
+		) + ( array() === $bound ? array() : array( 'bound' => $bound ) );
+		$state = hash( 'sha256', AB_MCP_Sync_Canon::encode( $binds ) );
 		$plan = array(
 			'report_id'   => $found['gid'],
 			'report_hash' => $report_hash,
@@ -747,10 +744,60 @@ final class AB_MCP_Sync_Push {
 			'plan_hash'   => $plan_hash,
 			'state'       => $state,
 		);
+		// The choice of the person (P2a of «Paaren»): the state without the
+		// pair of the piece, which the click confirms (begin_for_person()).
+		$plan += array_filter( array( 'state_open' => self::open_state( $binds, $one, $items ) ) );
 		if ( null !== $existing ) {
 			$plan['existing_run'] = $existing;
 		}
 		return $plan;
+	}
+
+	/**
+	 * The hashes of the objects of this site as the report compared them, by
+	 * kind NUL ref (plan()); with the choice of the person for the piece
+	 * (P2a of «Paaren», H4 and H8) the piece checked against both lines of
+	 * the report and read fresh here first (not_as_compared()).
+	 *
+	 * @param array       $found   AB_MCP_Sync_Report::find().
+	 * @param array|null  $one     AB_MCP_Sync_Single::context(), or null.
+	 * @param array[]     $items   The items of the plan by entry.
+	 * @param array       $staging The staging lines of the report.
+	 * @return array|WP_Error
+	 */
+	private static function compared( array $found, $one, array $items, array $staging ) {
+		$read = AB_MCP_Sync_Proposal::live( $found, AB_MCP_Sync_Report::concurrent() );
+		if ( is_wp_error( $read ) ) {
+			return $read;
+		}
+		$refused = isset( $one['choice'], $items[ $one['n'] ] ) ? self::not_as_compared( $items[ $one['n'] ], (int) $one['n'], $staging, $read['lines'] ) : null;
+		if ( null !== $refused ) {
+			return $refused;
+		}
+		$compared = array();
+		foreach ( $read['lines'] as $line ) {
+			if ( is_array( $line ) && isset( $line['kind'], $line['ref'], $line['hash'] ) && is_string( $line['hash'] ) ) {
+				$compared[ (string) $line['kind'] . "\0" . AB_MCP_Sync_Post_Writer::bytes( $line['ref'] ) ] = $line['hash'];
+			}
+		}
+		return $compared;
+	}
+
+	/**
+	 * The state of a plan of the choice without the pair of its piece
+	 * (state_open, P2a of «Paaren»); null without the choice.
+	 *
+	 * @param array      $binds What the state binds (plan()).
+	 * @param array|null $one   AB_MCP_Sync_Single::context(), or null.
+	 * @param array[]    $items The items of the plan by entry.
+	 * @return string|null
+	 */
+	private static function open_state( array $binds, $one, array $items ) {
+		if ( ! isset( $one['choice'], $items[ $one['n'] ]['pair_id'] ) ) {
+			return null;
+		}
+		unset( $binds['pairs'][ (int) $items[ $one['n'] ]['pair_id'] ] );
+		return hash( 'sha256', AB_MCP_Sync_Canon::encode( $binds ) );
 	}
 
 	/**
@@ -1201,7 +1248,11 @@ final class AB_MCP_Sync_Push {
 			if ( 'staging_wins' !== $choice ) {
 				return null;
 			}
-			if ( 'unclear' === $entry['result'] ) {
+			// The choice of the person for the piece itself in its run (P2a of
+			// «Paaren»): the click confirms the pair before the run begins
+			// (begin_for_person()); for every other call the lock stays.
+			$chosen = self::chosen_piece( $n, $single, $one );
+			if ( 'unclear' === $entry['result'] && ! $chosen ) {
 				return $lock( __( 'An unclear pair is written over only after a person confirms its bases (wp_site_pairs action=propose, then confirm).', 'alphabridge-mcp' ) );
 			}
 		} elseif ( null !== $choice ) {
@@ -1271,6 +1322,20 @@ final class AB_MCP_Sync_Push {
 	}
 
 	/**
+	 * Whether an entry is the piece of the choice of the person in its run
+	 * (P2a of «Paaren»): the context of the run names staging_wins, the entry
+	 * is its piece, and AB_MCP_Sync_Single::verdict() let it go.
+	 *
+	 * @param int        $n      The entry.
+	 * @param array|null $single AB_MCP_Sync_Single::context(), or null.
+	 * @param array|null $one    AB_MCP_Sync_Single::verdict(), or null.
+	 * @return bool
+	 */
+	private static function chosen_piece( $n, $single, $one ) {
+		return null !== $single && 'staging_wins' === ( $single['choice'] ?? null ) && (int) $n === (int) $single['n'] && isset( $one['lists'] );
+	}
+
+	/**
 	 * An item of the plan that writes over or takes out an object of this
 	 * site (update, remove; plan()), bound to the object as it is now and to
 	 * its pair: the object still there and, where the plan is not given
@@ -1300,7 +1365,10 @@ final class AB_MCP_Sync_Push {
 			/* translators: 1: pair number, 2: entry number of the report. */
 			return new WP_Error( 'ab_mcp_sync_push_pair', sprintf( __( 'The pair %1$d of entry %2$d is no longer there. Make a new report (wp_site_diff) and plan again.', 'alphabridge-mcp' ), (int) $item['pair_id'], $n ) );
 		}
-		if ( 'active' !== $pair['state'] ) {
+		// The preview of the choice of the person (P2a of «Paaren»): the piece
+		// itself, unclear until the click confirms it (begin_for_person()).
+		$chosen = 'unclear' === $pair['state'] && 'choose' === ( $item['action'] ?? null ) && isset( $item['single'] );
+		if ( 'active' !== $pair['state'] && ! $chosen ) {
 			/* translators: 1: pair number, 2: entry number of the report, 3: the state of the pair, as the tools name it (unclear, residual, …). */
 			return new WP_Error( 'ab_mcp_sync_push_pair', sprintf( __( 'The pair %1$d of entry %2$d is %3$s since the report, and only an active pair is written over. Make a new report (wp_site_diff) and plan again.', 'alphabridge-mcp' ), (int) $item['pair_id'], $n, $pair['state'] ) );
 		}
@@ -1476,24 +1544,24 @@ final class AB_MCP_Sync_Push {
 	private static function piece_media( array $items, array $locked, array $one, array $lines ) {
 		$line = isset( $items[ $one['n'] ] ) ? AB_MCP_Sync_Engine::line_of( $items[ $one['n'] ], $lines ) : null;
 		$refs = is_array( $line ) && isset( $line['refs'] ) && is_array( $line['refs'] ) ? $line['refs'] : array();
+		// The image that is the piece itself (P2a of «Paaren», H7): without
+		// its file it has no step, and whole() refuses the plan before any
+		// pair of it is confirmed.
+		$self = is_array( $line ) && 'attachment' === $items[ $one['n'] ]['kind'] ? self::writer_rule( $items[ $one['n'] ], 'media_missing', array( $line, $items[ $one['n'] ], $lines['media'] ?? array() ), null ) : null;
+		if ( null !== $self ) {
+			$locked[] = self::no_file( $items[ $one['n'] ], (int) $one['n'], (string) $self );
+			unset( $items[ $one['n'] ] );
+			return array( $items, $locked, $one );
+		}
 		foreach ( array_intersect_key( $one['chosen'], $one['with'] ) as $key => $n ) {
 			$image = isset( $items[ $n ] ) ? AB_MCP_Sync_Engine::line_of( $items[ $n ], $lines ) : null;
 			$path  = is_array( $image ) ? self::writer_rule( $items[ $n ], 'media_missing', array( $image, $items[ $n ], $lines['media'] ?? array() ), null ) : null;
 			if ( null === $path ) {
 				continue;
 			}
-			$id = (string) $items[ $n ]['staging_ref'];
-			/* translators: 1: the path of a file under the uploads, 2: attachment id on the staging site. */
-			$why      = sprintf( __( 'The packages of media of this run hold no file %1$s of the attachment %2$s of the staging site as the report compared it, and this site does not have it. Export the files there (wp_site_export with purpose=media, the report_hash and this attachment), take the package over here (wp_site_import_chunk with purpose=media) and plan again with it in packages.', 'alphabridge-mcp' ), $path, $id );
-			$locked[] = array(
-				'n'       => (int) $n,
-				'kind'    => (string) $items[ $n ]['kind'],
-				'subtype' => (string) $items[ $n ]['subtype'],
-				'action'  => (string) $items[ $n ]['action'],
-				'result'  => '',
-				'reason'  => $why,
-				'stage'   => null,
-			);
+			$id       = (string) $items[ $n ]['staging_ref'];
+			$locked[] = self::no_file( $items[ $n ], (int) $n, (string) $path );
+			$why      = $locked[ count( $locked ) - 1 ]['reason'];
 			$at = array();
 			foreach ( $refs as $ref ) {
 				if ( is_array( $ref ) && 'post' === ( $ref['space'] ?? null ) && $id === (string) (int) ( $ref['id'] ?? 0 ) ) {
@@ -1515,6 +1583,28 @@ final class AB_MCP_Sync_Push {
 			unset( $items[ $n ] );
 		}
 		return array( $items, $locked, $one );
+	}
+
+	/**
+	 * The lock of an image of a run of one piece whose file no package of
+	 * media of the run carries and this site does not have (piece_media()).
+	 *
+	 * @param array  $item The item of the image.
+	 * @param int    $n    Its entry.
+	 * @param string $path The path of the file under the uploads.
+	 * @return array The lock, with the reason and the way.
+	 */
+	private static function no_file( array $item, $n, $path ) {
+		return array(
+			'n'       => (int) $n,
+			'kind'    => (string) $item['kind'],
+			'subtype' => (string) $item['subtype'],
+			'action'  => (string) $item['action'],
+			'result'  => '',
+			/* translators: 1: the path of a file under the uploads, 2: attachment id on the staging site. */
+			'reason'  => sprintf( __( 'The packages of media of this run hold no file %1$s of the attachment %2$s of the staging site as the report compared it, and this site does not have it. Export the files there (wp_site_export with purpose=media, the report_hash and this attachment), take the package over here (wp_site_import_chunk with purpose=media) and plan again with it in packages.', 'alphabridge-mcp' ), $path, (string) $item['staging_ref'] ),
+			'stage'   => null,
+		);
 	}
 
 	/**
@@ -2093,8 +2183,13 @@ final class AB_MCP_Sync_Push {
 	 * here. A plan whose run is open already (plan(), existing_run) has no
 	 * form: the page names that run and the way on (has_its_run()).
 	 *
-	 * @param array $a report_id; entry, the number of the piece.
-	 * @return array|WP_Error As plan() returns it, with form.
+	 * With choice staging (P2a of «Paaren»): the plan of a piece whose pair
+	 * is unclear, with the choice of the staging version for the piece
+	 * itself (decidable()), what a takeover writes on this site (effect())
+	 * and the state of its form with it (chosen_form()).
+	 *
+	 * @param array $a report_id; entry, the number of the piece; choice (staging), where chosen.
+	 * @return array|WP_Error As plan() returns it, with form (and effect).
 	 */
 	public static function plan_for_person( array $a ) {
 		$plan = self::person_plan( $a );
@@ -2104,12 +2199,363 @@ final class AB_MCP_Sync_Push {
 		if ( isset( $plan['existing_run'] ) ) {
 			return self::has_its_run( (int) $plan['existing_run'] );
 		}
-		$form = self::form_state( $plan, isset( $a['entry'] ) && is_numeric( $a['entry'] ) ? (int) $a['entry'] : 0 );
+		$form = self::form_of( $plan, isset( $a['entry'] ) && is_numeric( $a['entry'] ) ? (int) $a['entry'] : 0 );
 		if ( is_wp_error( $form ) ) {
 			return $form;
 		}
-		$plan['form'] = $form;
-		return $plan;
+		return $form[1] + array( 'form' => $form[0] );
+	}
+
+	/**
+	 * The state of the form of a plan of the person (form_state()); with the
+	 * choice (state_open, P2a of «Paaren») the effect as well and the state
+	 * that binds it (chosen_form()).
+	 *
+	 * @param array $plan person_plan().
+	 * @param int   $n    The entry of the piece.
+	 * @return array|WP_Error The state, the plan (with effect where chosen).
+	 */
+	private static function form_of( array $plan, $n ) {
+		$form = self::form_state( $plan, $n );
+		if ( is_wp_error( $form ) || ! isset( $plan['state_open'] ) ) {
+			return is_wp_error( $form ) ? $form : array( $form, $plan );
+		}
+		$effect = self::effect( $plan );
+		if ( is_wp_error( $effect ) ) {
+			return $effect;
+		}
+		$plan['effect'] = $effect;
+		$form           = self::chosen_form( $form, $effect );
+		return is_wp_error( $form ) ? $form : array( $form, $plan );
+	}
+
+	/**
+	 * The state of the form of the choice (P2a of «Paaren», D): SHA-256 over
+	 * the state of the plan (fingerprint()), the choice, the effect as the
+	 * page shows it and the newest run of the site, so a form is stale after
+	 * every run (a Take back puts back the very state an old form knows).
+	 *
+	 * @param string $print  form_state().
+	 * @param array  $effect effect().
+	 * @return string|WP_Error
+	 */
+	private static function chosen_form( $print, array $effect ) {
+		$runs = AB_MCP_Sync_Run::page( 0, 1 );
+		if ( is_wp_error( $runs ) ) {
+			return $runs;
+		}
+		return hash(
+			'sha256',
+			AB_MCP_Sync_Canon::encode(
+				array(
+					'print'  => (string) $print,
+					'choice' => 'staging_wins',
+					'effect' => $effect,
+					'run'    => isset( $runs['runs'][0]['run_id'] ) ? (int) $runs['runs'][0]['run_id'] : 0,
+				)
+			)
+		);
+	}
+
+	/**
+	 * What a takeover of the plan of the choice writes on this site (P2a of
+	 * «Paaren», D and H6), read through the public rules of the writers only
+	 * and without writing: for the piece and each object that goes with it
+	 * and writes over one here, its line (AB_MCP_Sync_Engine::line_of()), its
+	 * target (target_of(), with the context of a run: the pairs, the files of
+	 * the packages of media, and as pending each object the plan creates, as
+	 * the run sets them), the object here (current()) and the parts of its
+	 * step (journal_parts()). Per object: the columns that change, status,
+	 * author, date and parent with both values; the featured image set,
+	 * replaced, removed or new (one the run creates); the terms added and
+	 * removed by name; the number of further fields that change and that
+	 * fall away here. Then the images whose sizes the run replaces or moves
+	 * into the backup, and what does not come along, with its reason (the
+	 * locks of the plan, single.out). Then each object the run creates here,
+	 * by name (adds; B1 of the Behebung at the end of «Paaren»), so the form
+	 * binds it (chosen_form()). Names are text of the sites, escaped where
+	 * shown.
+	 *
+	 * @param array $plan person_plan().
+	 * @return array|WP_Error objects, images, out, adds.
+	 */
+	public static function effect( array $plan ) {
+		$lines = AB_MCP_Sync_Engine::lines(
+			array(
+				'plan'        => array( 'packages' => $plan['packages'] ),
+				'report_hash' => $plan['report_hash'],
+			)
+		);
+		if ( is_wp_error( $lines ) ) {
+			return $lines;
+		}
+		$ctx = AB_MCP_Sync_Engine::context( array( 'source_id' => $plan['source_id'] ) );
+		if ( is_wp_error( $ctx ) ) {
+			return $ctx;
+		}
+		// As the run sets them (AB_MCP_Sync_Engine::next(), pending()): the
+		// engine stays as it is, the rule is repeated here.
+		$ctx['media']         = $lines['media'];
+		$ctx['pending']       = array(
+			'post' => array(),
+			'term' => array(),
+		);
+		$ctx['pending_named'] = array();
+		$ctx['planned']       = array();
+		$made                 = array();
+		foreach ( $plan['objects'] as $item ) {
+			if ( 'create' !== ( $item['op'] ?? null ) || ! isset( $item['kind'], $item['staging_ref'] ) ) {
+				continue;
+			}
+			foreach ( AB_MCP_Sync_Proposal::SPACES as $space => $kinds ) {
+				if ( in_array( (string) $item['kind'], $kinds, true ) ) {
+					$ctx['pending'][ $space ][ (int) $item['staging_ref'] ] = true;
+					$made[ $space ][ (int) $item['staging_ref'] ]           = $item;
+				}
+			}
+		}
+		$out = array(
+			'objects' => array(),
+			'images'  => array(),
+			'out'     => array(),
+			'adds'    => array(),
+		);
+		foreach ( $plan['objects'] as $item ) {
+			if ( 'create' === ( $item['op'] ?? null ) && isset( $item['kind'], $item['staging_ref'] ) ) {
+				// Each object the run creates here, by name (B1 of the Behebung at the end of «Paaren»).
+				$out['adds'][] = array(
+					'n'       => (int) ( $item['n'] ?? 0 ),
+					'kind'    => (string) $item['kind'],
+					'subtype' => (string) ( $item['subtype'] ?? '' ),
+					'name'    => self::made_name( $lines['lines'][ (string) $item['kind'] . "\0" . (string) $item['staging_ref'] ] ?? array(), (string) $item['staging_ref'] ),
+				);
+			}
+			foreach ( (array) ( $item['single']['out'] ?? array() ) as $site ) {
+				$out['out'][] = array(
+					'name' => (string) ( $site['name'] ?? ( ( $site['kind'] ?? '' ) . ' ' . ( $site['id'] ?? '' ) ) ),
+					'at'   => (string) ( $site['at'] ?? '' ),
+					'why'  => AB_MCP_Sync_Said::text( (string) ( $site['why'] ?? '' ) ),
+				);
+			}
+			foreach ( array( 'replaces', 'retires' ) as $key ) {
+				if ( ! empty( $item[ $key ] ) ) {
+					$out['images'][] = array(
+						'n'   => (int) ( $item['n'] ?? 0 ),
+						'way' => $key,
+						'of'  => $item[ $key ],
+					);
+				}
+			}
+			if ( 'update' !== ( $item['op'] ?? null ) ) {
+				continue;
+			}
+			$w = AB_MCP_Sync_Engine::writer( (string) $item['kind'], (string) $item['subtype'] );
+			if ( null === $w || ! self::has_rule( $w, 'target_of' ) || ! self::has_rule( $w, 'current' ) || ! self::has_rule( $w, 'journal_parts' ) ) {
+				continue;
+			}
+			$line = AB_MCP_Sync_Engine::line_of( $item, $lines );
+			if ( is_wp_error( $line ) ) {
+				return $line;
+			}
+			$prepared = $w::target_of( $line, $item, $ctx );
+			if ( is_wp_error( $prepared ) ) {
+				return $prepared;
+			}
+			$current = $w::current( AB_MCP_Sync_Engine::live_of( $w, $item['live_ref'] ) );
+			if ( is_wp_error( $current ) ) {
+				return $current;
+			}
+			$out['objects'][] = self::effect_of( $item, $line, $prepared, is_array( $current ) ? $current : null, $w::journal_parts( $prepared, $current ), $made, $lines );
+		}
+		foreach ( $plan['locked'] as $locked ) {
+			$out['out'][] = array(
+				'name' => trim( (string) $locked['kind'] . ' ' . (string) $locked['subtype'] ),
+				'at'   => 'entry:' . (int) $locked['n'],
+				'why'  => (string) $locked['reason'],
+			);
+		}
+		return $out;
+	}
+
+	/**
+	 * The name of an object the run creates here (effect(), adds): its title
+	 * or name on the staging site, else its file, its slug or its reference.
+	 *
+	 * @param array  $line The line of its package.
+	 * @param string $ref  Its reference on the staging site.
+	 * @return string
+	 */
+	private static function made_name( array $line, $ref ) {
+		$row      = is_array( $line['form']['row'] ?? null ) ? $line['form']['row'] : array();
+		$identity = is_array( $line['identity'] ?? null ) ? $line['identity'] : array();
+		foreach ( array( $row['post_title'] ?? null, $row['name'] ?? null, isset( $identity['file'] ) && is_string( $identity['file'] ) ? wp_basename( $identity['file'] ) : null, $identity['post_name'] ?? null, $identity['slug'] ?? null ) as $name ) {
+			if ( is_string( $name ) && '' !== trim( $name ) ) {
+				return $name;
+			}
+		}
+		return (string) $ref;
+	}
+
+	/**
+	 * What the step of one object writes over (effect()).
+	 *
+	 * @param array      $item     The item.
+	 * @param array      $line     Its line.
+	 * @param array      $prepared target_of().
+	 * @param array|null $current  current().
+	 * @param array[]    $parts    journal_parts().
+	 * @param array      $made     space => staging id => the item that creates it.
+	 * @param array      $lines    AB_MCP_Sync_Engine::lines().
+	 * @return array n, kind, name, columns, featured, terms, fields.
+	 */
+	private static function effect_of( array $item, array $line, array $prepared, $current, array $parts, array $made, array $lines ) {
+		$row     = is_array( $current['row'] ?? null ) ? $current['row'] : array();
+		$columns = array();
+		foreach ( is_array( $prepared['columns'] ?? null ) ? $prepared['columns'] : array() as $column => $value ) {
+			if ( 'post_date_gmt' === $column || ! array_key_exists( $column, $row ) || (string) $row[ $column ] === (string) $value ) {
+				continue;
+			}
+			$columns[ $column ] = in_array( $column, array( 'post_status', 'post_author', 'post_date', 'post_parent' ), true )
+				? array(
+					'live'    => (string) $row[ $column ],
+					'staging' => (string) $value,
+				)
+				: true;
+		}
+		$staging_of = array();
+		foreach ( is_array( $line['refs'] ?? null ) ? $line['refs'] : array() as $ref ) {
+			if ( is_array( $ref ) && isset( $ref['at'], $ref['space'], $ref['id'] ) ) {
+				$staging_of[ (string) $ref['at'] ][] = array( (string) $ref['space'], (int) $ref['id'] );
+			}
+		}
+		$featured = null;
+		$terms    = array(
+			'added'   => array(),
+			'removed' => array(),
+		);
+		$fields   = array(
+			'change' => 0,
+			'gone'   => 0,
+		);
+		foreach ( $parts as $part ) {
+			$name    = (string) $part['part'];
+			$differs = (string) $part['before'] !== (string) $part['target'];
+			if ( 'meta:_thumbnail_id' === $name ) {
+				$featured = self::featured( $prepared, $current, $staging_of['meta:_thumbnail_id'][0] ?? null, $made, $lines, $differs );
+			} elseif ( 0 === strpos( $name, 'terms:' ) ) {
+				$terms = self::terms_moved( substr( $name, 6 ), $prepared, $current, $line, $made, $lines, $terms, $differs );
+			} elseif ( 0 === strpos( $name, 'meta:' ) && $differs ) {
+				$key = substr( $name, 5 );
+				++$fields[ array() === AB_MCP_Sync_Post_Writer::targets( $prepared, $key ) ? 'gone' : 'change' ];
+			}
+		}
+		return array(
+			'n'        => (int) $item['n'],
+			'kind'     => (string) $item['kind'],
+			'name'     => (string) ( $prepared['postarr']['post_title'] ?? ( $line['identity']['file'] ?? $item['staging_ref'] ) ),
+			'columns'  => $columns,
+			'featured' => $featured,
+			'terms'    => $terms,
+			'fields'   => $fields,
+		);
+	}
+
+	/**
+	 * The featured image a step sets, replaces, removes, or brings new (an
+	 * image the run creates: its staging number pending, its target 0 until
+	 * then, so never «removed»); null where it stays.
+	 *
+	 * @param array      $prepared target_of().
+	 * @param array|null $current  current().
+	 * @param array|null $staging  space and id of the featured image on staging, from the line.
+	 * @param array      $made     space => staging id => the item that creates it.
+	 * @param array      $lines    AB_MCP_Sync_Engine::lines().
+	 * @param bool       $differs  Whether the part differs.
+	 * @return array|null change, live, target, file.
+	 */
+	private static function featured( array $prepared, $current, $staging, array $made, array $lines, $differs ) {
+		$new = null !== $staging && 'post' === $staging[0] && isset( $made['post'][ $staging[1] ] ) ? $made['post'][ $staging[1] ] : null;
+		if ( ! $differs && null === $new ) {
+			return null;
+		}
+		$live   = is_array( $current ) ? AB_MCP_Sync_Post_Writer::meta_values( $current, '_thumbnail_id' ) : array();
+		$target = AB_MCP_Sync_Post_Writer::targets( $prepared, '_thumbnail_id' );
+		$live   = (int) ( $live[0] ?? 0 );
+		$target = (int) ( $target[0] ?? 0 );
+		if ( null !== $new ) {
+			$image = $lines['lines'][ 'attachment' . "\0" . (string) $new['staging_ref'] ] ?? array();
+			return array(
+				'change' => 'new',
+				'live'   => $live,
+				'target' => 0,
+				'file'   => (string) ( $image['identity']['file'] ?? '' ),
+			);
+		}
+		return array(
+			'change' => 0 === $live ? 'set' : ( 0 === $target ? 'removed' : 'replaced' ),
+			'live'   => $live,
+			'target' => $target,
+			'file'   => 0 === $target ? '' : (string) get_post_meta( $target, '_wp_attached_file', true ),
+		);
+	}
+
+	/**
+	 * The terms of one taxonomy a step adds and removes, by name (a term of
+	 * the staging line the run creates is added, by its name there).
+	 *
+	 * @param string     $taxonomy The taxonomy.
+	 * @param array      $prepared target_of().
+	 * @param array|null $current  current().
+	 * @param array      $line     The line.
+	 * @param array      $made     space => staging id => the item that creates it.
+	 * @param array      $lines    AB_MCP_Sync_Engine::lines().
+	 * @param array      $terms    added, removed so far.
+	 * @param bool       $differs  Whether the part differs.
+	 * @return array added, removed.
+	 */
+	private static function terms_moved( $taxonomy, array $prepared, $current, array $line, array $made, array $lines, array $terms, $differs ) {
+		$name = static function ( $id ) use ( $taxonomy ) {
+			$term = get_term( (int) $id, $taxonomy );
+			return $term instanceof WP_Term ? (string) $term->name : (string) $id;
+		};
+		foreach ( is_array( $line['refs'] ?? null ) ? $line['refs'] : array() as $ref ) {
+			if ( is_array( $ref ) && 'term' === ( $ref['space'] ?? null ) && isset( $made['term'][ (int) ( $ref['id'] ?? 0 ) ] ) ) {
+				$made_line = $lines['lines'][ 'term' . "\0" . (string) (int) $ref['id'] ] ?? array();
+				if ( $taxonomy === (string) ( $made_line['identity']['taxonomy'] ?? '' ) ) {
+					$said               = $made_line['form']['row']['name'] ?? ( $made_line['form']['name'] ?? ( $made_line['identity']['slug'] ?? $ref['id'] ) );
+					$terms['added'][] = is_string( $said ) ? $said : (string) $ref['id'];
+				}
+			}
+		}
+		if ( ! $differs ) {
+			return $terms;
+		}
+		$here = array();
+		foreach ( is_array( $current['terms'] ?? null ) ? $current['terms'] : array() as $term ) {
+			if ( $taxonomy === (string) $term['taxonomy'] ) {
+				$here[] = (int) $term['term_id'];
+			}
+		}
+		$target = array_map( 'intval', AB_MCP_Sync_Post_Writer::target_term_keys( $taxonomy, (array) ( $prepared['terms'][ $taxonomy ] ?? array() ) ) );
+		foreach ( array_diff( $target, $here, array( 0 ) ) as $id ) {
+			$terms['added'][] = $name( $id );
+		}
+		foreach ( array_diff( $here, $target ) as $id ) {
+			$terms['removed'][] = $name( $id );
+		}
+		return $terms;
+	}
+
+	/**
+	 * The print of a plan of the choice without the pair of its piece
+	 * (state_open): what the plan after the confirmation of that pair must
+	 * still be (begin_for_person()).
+	 *
+	 * @param array $plan plan() with state_open.
+	 * @return string
+	 */
+	private static function open_print( array $plan ) {
+		return self::fingerprint( array( 'state' => (string) ( $plan['state_open'] ?? '' ) ) + $plan );
 	}
 
 	/**
@@ -2140,6 +2586,10 @@ final class AB_MCP_Sync_Push {
 		if ( null !== $refused ) {
 			return $refused;
 		}
+		$choice = self::choice_of( $a, $found, $n );
+		if ( is_wp_error( $choice ) ) {
+			return $choice;
+		}
 		$packages = null === $found['index'] ? array() : AB_MCP_Sync_Import::own_for( (string) $found['index']['report_hash'] );
 		if ( is_wp_error( $packages ) ) {
 			return $packages;
@@ -2150,7 +2600,14 @@ final class AB_MCP_Sync_Push {
 				'report_id' => $found['gid'],
 				'select'    => $select,
 				'packages'  => $packages,
-			),
+			) + ( null === $choice ? array() : array(
+				'choices' => array(
+					array(
+						'entry'  => $n,
+						'choice' => $choice,
+					),
+				),
+			) ),
 			$n
 		);
 		if ( is_wp_error( $plan ) ) {
@@ -2199,12 +2656,21 @@ final class AB_MCP_Sync_Push {
 	 * (person_plan()) and compared with the state of the form the page
 	 * showed (form_state()), else nothing begins; then begin(), the same as
 	 * the tool's. A plan whose run is open already (the same form clicked
-	 * again, also after the run wrote) goes on with that run without the
-	 * comparison (goes_on_with()), and never begins another. The run
+	 * again, also after the run wrote) goes on with that run only for the
+	 * state of the form that began it (goes_on_with()), and never begins
+	 * another. The run
 	 * belongs to the person (their account, the connection person), and at
 	 * most one run is open on the site (plan(), another_open()).
 	 *
-	 * @param array  $a         report_id, entry.
+	 * With choice staging (P2a of «Paaren», E): the plan of the preview
+	 * computed again and its form compared first, so nothing is written for
+	 * a form that is not the plan now; then an unclear pair of the piece is
+	 * confirmed with the staging version counting (chosen_pair()), and the
+	 * run begins only where the plan after it is the one shown but for that
+	 * pair. A pair active since an earlier click (an abort, a Take back) is
+	 * not aligned twice.
+	 *
+	 * @param array  $a         report_id, entry; choice (staging), where chosen.
 	 * @param string $state     The state of the form the page showed.
 	 * @param bool   $confirmed True only after the nonce of the form was checked in wp-admin.
 	 * @return array|WP_Error As begin() returns it.
@@ -2219,16 +2685,78 @@ final class AB_MCP_Sync_Push {
 		}
 		$n = isset( $a['entry'] ) && is_numeric( $a['entry'] ) ? (int) $a['entry'] : 0;
 		if ( isset( $plan['existing_run'] ) ) {
-			return self::goes_on_with( (int) $plan['existing_run'], $n );
+			return self::goes_on_with( (int) $plan['existing_run'], $n, $state );
 		}
-		$form = self::form_state( $plan, $n );
+		$form = self::form_of( $plan, $n );
 		if ( is_wp_error( $form ) ) {
 			return $form;
 		}
-		if ( ! is_string( $state ) || ! hash_equals( $form, $state ) ) {
+		if ( ! is_string( $state ) || ! hash_equals( $form[0], $state ) ) {
 			return self::not_shown( $n );
 		}
-		return self::begin( $plan );
+		if ( isset( $plan['state_open'] ) ) {
+			$plan = self::chosen_pair( $plan, $a, $n );
+			if ( is_wp_error( $plan ) ) {
+				return $plan;
+			}
+		}
+		// The run keeps the state of the form that began it (goes_on_with()).
+		return self::begin( array( 'person_form' => $state ) + $plan );
+	}
+
+	/**
+	 * The pair of the piece of the choice confirmed (P2a of «Paaren», E and
+	 * H4): an unclear pair takes the hash of this site now as its base here
+	 * and STAGING_COUNTS as the base of staging, with the canon of now, from
+	 * the snapshot the plan showed (realign(): the person confirmed it with
+	 * the click); then the plan again, which must be the one shown but for
+	 * that pair (open_print()), else nothing begins and the choice stays.
+	 * A pair that is active already is not aligned again.
+	 *
+	 * @param array $plan The plan shown (person_plan(), with state_open).
+	 * @param array $a    The arguments of the click.
+	 * @param int   $n    The entry of the piece.
+	 * @return array|WP_Error The plan to begin.
+	 */
+	private static function chosen_pair( array $plan, array $a, $n ) {
+		$item = null;
+		foreach ( $plan['objects'] as $one ) {
+			if ( (int) ( $one['n'] ?? 0 ) === (int) $n && isset( $one['pair_id'] ) ) {
+				$item = $one;
+			}
+		}
+		$pair = null === $item ? null : AB_MCP_Sync_Pairs::get( (int) $item['pair_id'] );
+		if ( is_wp_error( $pair ) ) {
+			return $pair;
+		}
+		if ( ! is_array( $pair ) ) {
+			return self::not_shown( $n );
+		}
+		if ( 'unclear' !== $pair['state'] ) {
+			return $plan;
+		}
+		$set = AB_MCP_Sync_Pairs::realign(
+			(int) $item['pair_id'],
+			array(
+				'canon'        => AB_MCP_Sync_Canon::VERSION,
+				'base_live'    => (string) $item['live_hash'],
+				'base_staging' => self::STAGING_COUNTS,
+			),
+			(string) $item['pair_hash'],
+			true
+		);
+		if ( is_wp_error( $set ) ) {
+			return $set;
+		}
+		$again = self::person_plan( $a );
+		if ( is_wp_error( $again ) ) {
+			/* translators: %s: why the takeover does not begin, whole sentences. */
+			return new WP_Error( 'ab_mcp_sync_push_kept', sprintf( __( 'Your choice is kept: the staging version counts. Nothing was written: %s Load the page AlphaBridge → Staging again.', 'alphabridge-mcp' ), $again->get_error_message() ) );
+		}
+		if ( isset( $again['existing_run'] ) || ! isset( $again['state_open'] ) || ! hash_equals( self::open_print( $plan ), self::open_print( $again ) ) ) {
+			return new WP_Error( 'ab_mcp_sync_push_kept', __( 'Your choice is kept: the staging version counts. Nothing was written. Load the page AlphaBridge → Staging again.', 'alphabridge-mcp' ) );
+		}
+		return $again;
 	}
 
 	/**
@@ -2238,19 +2766,27 @@ final class AB_MCP_Sync_Push {
 	 * of the read; one that is gone or closed since the plan read it
 	 * refuses as a plan that changed since the page was loaded (not_shown());
 	 * no run begins (begin() would make one without the comparison with the
-	 * form: F4 a of the review at the end of T1).
+	 * form: F4 a of the review at the end of T1). Only for the state of the
+	 * form that began the run (a second tab with it goes on); any other
+	 * state is refused with that run and the way on (has_its_run()), and
+	 * nothing is written (B2 of the Behebung at the end of «Paaren»).
 	 *
-	 * @param int $run_id The run of the plan.
-	 * @param int $n      The entry of the piece.
+	 * @param int    $run_id The run of the plan.
+	 * @param int    $n      The entry of the piece.
+	 * @param string $state  The state of the form of the click.
 	 * @return array|WP_Error
 	 */
-	private static function goes_on_with( $run_id, $n ) {
+	private static function goes_on_with( $run_id, $n, $state ) {
 		$run = AB_MCP_Sync_Run::get( (int) $run_id );
 		if ( is_wp_error( $run ) ) {
 			return $run;
 		}
 		if ( ! is_array( $run ) || in_array( (string) $run['state'], AB_MCP_Sync_Schema::CLOSED, true ) ) {
 			return self::not_shown( $n );
+		}
+		$began = $run['plan']['person_form'] ?? null;
+		if ( ! is_string( $began ) || '' === $began || ! is_string( $state ) || ! hash_equals( $began, $state ) ) {
+			return self::has_its_run( (int) $run_id );
 		}
 		return self::replay( $run );
 	}
@@ -2352,6 +2888,112 @@ final class AB_MCP_Sync_Push {
 	public static function own_piece( array $entry ) {
 		$kind = (string) ( $entry['kind'] ?? '' );
 		return 'attachment' === $kind || ( 'post' === $kind && in_array( (string) ( $entry['subtype'] ?? '' ), AB_MCP_Sync_Post_Writer::TYPES, true ) );
+	}
+
+	/**
+	 * Whether an entry is offered with the choice of the staging version
+	 * (P2a of «Paaren», H5 and H9; the row, piece_refs() and the plan): a
+	 * piece of its own (own_piece()) whose pair is unclear and that waits
+	 * for that choice alone (single.action choose, nothing in single.held),
+	 * on both sites, read whole on both (sides unchanged or changed), with
+	 * its ref on both and its pair. A conflict of an active pair is not
+	 * (it comes with «Paaren 2»).
+	 *
+	 * @param array $entry An entry of the report.
+	 * @return bool
+	 */
+	public static function decidable( array $entry ) {
+		$single = is_array( $entry['single'] ?? null ) ? $entry['single'] : array();
+		$sides  = is_array( $entry['sides'] ?? null ) ? $entry['sides'] : array();
+		$read   = array( 'unchanged', 'changed' );
+		return self::own_piece( $entry )
+			&& 'choose' === ( $single['action'] ?? null )
+			&& 'unclear' === ( $entry['result'] ?? null )
+			&& array() === ( $single['held'] ?? array() )
+			&& in_array( $sides['staging'] ?? null, $read, true )
+			&& in_array( $sides['live'] ?? null, $read, true )
+			&& isset( $entry['staging']['ref'], $entry['live']['ref'], $entry['pair']['id'] );
+	}
+
+	/**
+	 * The choice of a request of the person (P2a of «Paaren»): none where it
+	 * names none; staging_wins for choice staging on an entry decidable()
+	 * says yes to; else the refusal.
+	 *
+	 * @param array $a     The arguments.
+	 * @param array $found AB_MCP_Sync_Report::find().
+	 * @param int   $n     The entry of the piece.
+	 * @return string|null|WP_Error
+	 */
+	private static function choice_of( array $a, array $found, $n ) {
+		if ( ! array_key_exists( 'choice', $a ) ) {
+			return null;
+		}
+		if ( 'staging' !== $a['choice'] ) {
+			/* translators: %d: entry number of the report. */
+			return new WP_Error( 'ab_mcp_sync_push_choice', sprintf( __( 'The takeover of entry %d knows one choice only, the staging version. Nothing was written. Load the page AlphaBridge → Staging again and use the button of the entry.', 'alphabridge-mcp' ), (int) $n ) );
+		}
+		if ( null === $found['index'] ) {
+			return 'staging_wins';
+		}
+		$entries = AB_MCP_Sync_Proposal::entries( $found, array( (int) $n ) );
+		if ( is_wp_error( $entries ) ) {
+			return $entries;
+		}
+		if ( ! isset( $entries[ $n ] ) || ! is_array( $entries[ $n ] ) || ! self::decidable( $entries[ $n ] ) ) {
+			/* translators: %d: entry number of the report. */
+			return new WP_Error( 'ab_mcp_sync_push_undecidable', sprintf( __( 'The takeover of entry %d with the staging version does not begin: it is offered only for a page, post or image that is on both sites, differs, was read whole on both and has nothing that holds it back. Nothing was written. Load the page AlphaBridge → Staging again: the row of the entry names what holds it back and the way.', 'alphabridge-mcp' ), (int) $n ) );
+		}
+		return 'staging_wins';
+	}
+
+	/**
+	 * Why the piece of the choice is not planned as the report compared it
+	 * (P2a of «Paaren», H4 and H8): a line of either site of another canon
+	 * than now (the pair would read not_compared after the confirmation), a
+	 * site that names more than one language for it, or this site now: gone,
+	 * in the trash, or with another identity (its language with it) than the
+	 * line the report compared. Null where none.
+	 *
+	 * @param array $item    The item of the piece.
+	 * @param int   $n       Its entry.
+	 * @param array $staging The staging lines of the report.
+	 * @param array $live    The lines of this site the report compared.
+	 * @return WP_Error|null
+	 */
+	private static function not_as_compared( array $item, $n, array $staging, array $live ) {
+		$find = static function ( array $lines, $ref ) use ( $item ) {
+			foreach ( $lines as $line ) {
+				if ( is_array( $line ) && isset( $line['kind'], $line['ref'] ) && (string) $item['kind'] === (string) $line['kind'] && AB_MCP_Sync_Post_Writer::bytes( $line['ref'] ) === (string) $ref ) {
+					return $line;
+				}
+			}
+			return null;
+		};
+		$s   = $find( $staging, $item['staging_ref'] );
+		$l   = $find( $live, $item['live_ref'] );
+		$now = AB_MCP_Sync_Proposal::live_lines_now(
+			array(
+				array(
+					'kind' => (string) $item['kind'],
+					'ref'  => (string) $item['live_ref'],
+				),
+			)
+		);
+		if ( is_wp_error( $now ) ) {
+			return $now;
+		}
+		$now = $now[ $item['kind'] . "\0" . $item['live_ref'] ] ?? null;
+		$ok  = is_array( $s ) && is_array( $l ) && is_array( $now )
+			&& AB_MCP_Sync_Canon::VERSION === ( $s['canon'] ?? null ) && AB_MCP_Sync_Canon::VERSION === ( $l['canon'] ?? null )
+			&& 'trash' !== $now['status']
+			&& ! in_array( '?', array( $s['identity']['language'] ?? '', $l['identity']['language'] ?? '', $now['identity']['language'] ?? '' ), true )
+			&& AB_MCP_Sync_Canon::encode( is_array( $l['identity'] ?? null ) ? $l['identity'] : array() ) === AB_MCP_Sync_Canon::encode( $now['identity'] );
+		if ( $ok ) {
+			return null;
+		}
+		/* translators: %d: entry number of the report. */
+		return new WP_Error( 'ab_mcp_sync_push_compared', sprintf( __( 'The takeover of entry %d with the staging version does not begin: this page, post or image is no longer as the report compared it on both sites (its name, language or status changed since, a site names more than one language for it, or a site read it with another version of AlphaBridge). Nothing was written. Choose «Fetch the state from staging» on the page AlphaBridge → Staging, then look at the entry once more.', 'alphabridge-mcp' ), (int) $n ) );
 	}
 
 	/**
