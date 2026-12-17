@@ -1,0 +1,625 @@
+<?php
+/**
+ * «Take over all» on the page «Staging» («alles übernehmen», part A2a):
+ * what the one button takes and what waits (AB_MCP_Transfer_All::choose(),
+ * goes_along()), and the block above the list that says each number with
+ * its way (AB_MCP_Transfer_View, all_html()).
+ *
+ * - AU-2: only pieces new on staging or changed only there go; every row
+ *   changed on both sites waits for its own button (single), whatever its
+ *   dates; a row without a button counts as locked; the print changes with
+ *   every number; the block names each number and the button.
+ * - N5 of the order: 21 decisions give single 20 and chosen_later 1; a
+ *   report with conflicts only has the sentence and no button, never
+ *   «both dates»; replaces counts the pieces that replace a version, files
+ *   and sizes the images.
+ * - M4: a piece that brings something new a piece before it brings as well
+ *   waits for the next fetching (Messung (c): its plan refuses it after the
+ *   first); one brought along by another goes after it.
+ * - AU-5: past the first 50 the block names the rest and the way the page
+ *   has, and on a page where nothing goes it promises no next ones.
+ *
+ * On two WordPress sites: tests/integration/TransferAllTest.php.
+ *
+ * @package AlphaBridge_MCP
+ */
+
+declare( strict_types = 1 );
+
+namespace AlphaBridge\Tests;
+
+use AB_MCP_Transfer_All;
+use AB_MCP_Transfer_Moments as Moments;
+use AB_MCP_Transfer_View;
+use DOMDocument;
+use DOMXPath;
+use PHPUnit\Framework\TestCase;
+
+require_once __DIR__ . '/../includes/class-page-cache.php';
+require_once __DIR__ . '/../includes/class-preview-protection.php';
+require_once __DIR__ . '/../includes/tools/class-tools-staging.php';
+require_once __DIR__ . '/sync-run-stubs.php';
+require_once __DIR__ . '/SyncTrustSites.php';
+require_once __DIR__ . '/sync-stubs.php';
+require_once __DIR__ . '/../includes/sync/class-sync-pickup.php';
+require_once __DIR__ . '/../includes/class-transfer-all.php';
+
+final class TransferAllChooseTest extends TestCase {
+	use SyncTrustSites;
+
+	protected function setUp(): void {
+		ab_test_reset();
+		$GLOBALS['wpdb'] = new \AbTestSyncWpdb();
+		ab_test_add_user( 3 );
+		$GLOBALS['ab_test_current_user'] = 3;
+		$GLOBALS['ab_test_can']          = static fn(): bool => true;
+		Moments::$published              = null;
+	}
+
+	protected function tearDown(): void {
+		unset( $GLOBALS['wpdb'] );
+		Moments::$published = null;
+	}
+
+	/* ------------------------------------------------------------ helpers */
+
+	private static function text( string $html ): string {
+		$doc = new DOMDocument();
+		$doc->loadHTML( '<!doctype html><meta charset="utf-8"><body>' . $html, LIBXML_NOERROR | LIBXML_NOWARNING );
+		return trim( (string) preg_replace( '/\s+/u', ' ', ( new DOMXPath( $doc ) )->query( '//body' )->item( 0 )->textContent ) );
+	}
+
+	/** The block «Take over all» of the page, '' where there is none. */
+	private static function block( string $html ): string {
+		$doc = new DOMDocument();
+		$doc->loadHTML( '<!doctype html><meta charset="utf-8"><body>' . $html, LIBXML_NOERROR | LIBXML_NOWARNING );
+		$div = ( new DOMXPath( $doc ) )->query( '//div[@class="ab-staging-transfer__all"]' )->item( 0 );
+		return null === $div ? '' : (string) $doc->saveHTML( $div );
+	}
+
+	/** The fields of every form of the HTML, without the referer, with the text of its button. */
+	private static function forms( string $html ): array {
+		$doc = new DOMDocument();
+		$doc->loadHTML( '<!doctype html><meta charset="utf-8"><body>' . $html, LIBXML_NOERROR | LIBXML_NOWARNING );
+		$x   = new DOMXPath( $doc );
+		$out = array();
+		foreach ( $x->query( '//form' ) as $form ) {
+			$fields = array();
+			foreach ( $x->query( './/input', $form ) as $input ) {
+				$fields[ $input->getAttribute( 'name' ) ] = $input->getAttribute( 'value' );
+			}
+			unset( $fields['_wp_http_referer'] );
+			$fields['#button'] = trim( (string) $x->query( './/button', $form )->item( 0 )?->textContent );
+			$out[]             = $fields;
+		}
+		return $out;
+	}
+
+	/** The page as AB_MCP_Transfer::view() gives it on the production site, with the entrance of the person. */
+	private static function view( array $entrance, array $over = array() ): array {
+		return array_replace(
+			array(
+				'side'        => 'production',
+				'status'      => array(
+					'side'   => 'production',
+					'next'   => 'The way on.',
+					'anchor' => array(
+						'active'   => array(
+							'fingerprint'  => 'ABCD EFGH IJKL MNOP QRST UVWX YZ23 4567',
+							'confirmed_at' => '2026-11-09T10:00:00Z',
+						),
+						'prepared' => null,
+					),
+					'tables' => true,
+					'run'    => null,
+				),
+				'store'       => null,
+				'report'      => null,
+				'runs'        => array(),
+				'open'        => null,
+				'interrupted' => null,
+				'run'         => null,
+				'pairs'       => null,
+				'notice'      => null,
+				'notes'       => array(
+					'possible' => false,
+					'hidden'   => false,
+				),
+				'outcome'     => null,
+				'entrance'    => $entrance,
+			),
+			$over
+		);
+	}
+
+	/** The entrance of the person with a done report, its pieces and the rows on both sites; all as choose() gives it. */
+	private static function entrance( array $pieces, array $rows = array(), array $over = array(), int $latest = 9 ): array {
+		$in        = array_replace(
+			array(
+				'report'   => array(
+					'report_id' => 'r1',
+					'created'   => 1762680000,
+					'expires'   => 1762766400,
+					'done'      => true,
+				),
+				'said'     => null,
+				'packages' => null,
+				'pieces'   => $pieces,
+				'next'     => null,
+				'after'    => 0,
+				'run'      => null,
+				'pickup'   => array(
+					'stage'    => 'done',
+					'packages' => 3,
+					'code'     => '',
+					'way'      => null,
+					'notes'    => array(),
+				),
+				'unpaired' => array(
+					'same'   => 0,
+					'live'   => 0,
+					'count'  => count( $rows ),
+					'rows'   => $rows,
+					'pieces' => count( $pieces ),
+				),
+			),
+			$over
+		);
+		$in['all'] = AB_MCP_Transfer_All::choose( $in, $latest );
+		return $in;
+	}
+
+	/** A piece as piece_shown() gives it (with title and status), that goes with its form, with $over. */
+	private static function piece( int $n, array $over = array() ): array {
+		return array_replace(
+			array(
+				'n'        => $n,
+				'kind'     => 'post',
+				'subtype'  => 'page',
+				'ref'      => (string) ( 100 + $n ),
+				'identity' => array( 'post_name' => 'seite-' . $n ),
+				'action'   => 'create',
+				'verdict'  => 'goes',
+				'with'     => array(),
+				'out'      => array(),
+				'held'     => array(),
+				'form'     => hash( 'sha256', 'form ' . $n ),
+				'refused'  => null,
+				'plan'     => array(
+					'with'     => array(),
+					'out'      => array(),
+					'replaces' => false,
+					'sizes'    => false,
+					'retires'  => false,
+				),
+				'title'    => 'Seite ' . $n,
+				'status'   => 'draft',
+				'result'   => null,
+			),
+			$over
+		);
+	}
+
+	/** A row of the block on both sites, changed on both, with $decide (decision_of()); null for a row without one ($why). */
+	private static function row( int $n, ?array $decide, string $why = 'choose' ): array {
+		return array(
+			'n'        => $n,
+			'kind'     => 'post',
+			'subtype'  => 'page',
+			'identity' => array( 'post_name' => 'beide-' . $n ),
+			'why'      => $why,
+			'sides'    => array(
+				'staging' => 'changed',
+				'live'    => 'changed',
+			),
+			'decide'   => $decide,
+		);
+	}
+
+	/** decide of a row with its button: its form, no effect, the dates of both sites. */
+	private static function button( int $live, int $staging ): array {
+		return array(
+			'way'     => 'form',
+			'form'    => str_repeat( 'c', 64 ),
+			'effect'  => array(
+				'objects' => array(),
+				'images'  => array(),
+				'out'     => array(),
+			),
+			'live'    => $live,
+			'staging' => $staging,
+		);
+	}
+
+	/** The result of a takeover of a row as result() gives it. */
+	private static function taken( string $state = 'done' ): array {
+		return array(
+			'state'    => $state,
+			'run_id'   => 7,
+			'link'     => null,
+			'with'     => array(),
+			'written'  => array( 'About us' ),
+			'stays'    => array(),
+			'back'     => array(),
+			'rest'     => array(),
+			'way_back' => false,
+			'along'    => null,
+		);
+	}
+
+	/** An image (with of a piece) on staging. */
+	private static function image( string $ref ): array {
+		return array(
+			'kind'    => 'attachment',
+			'ref'     => $ref,
+			'subtype' => 'attachment',
+			'name'    => 'bild-' . $ref . '.jpg',
+		);
+	}
+
+	/* ---------------------------------------------------------------- AU-2 */
+
+	/**
+	 * AU-2 of «alles übernehmen». Prüft: of two new pieces (one published
+	 * on staging), one changed only on staging, a locked one, one taken
+	 * over earlier, two conflicts (staging an hour later with only its text
+	 * other, and live an hour later), an unclear pair with staging an hour
+	 * later, a row new on both with other contents and one changed since
+	 * fetching, goes holds exactly the three new or changed only on staging
+	 * in the order of the report, each with the state of its form, and
+	 * goes_along() says yes for each of them and for no other row; single
+	 * counts the three rows with their own button, locked the three rows
+	 * without a button, the piece with its result and a row in a run count
+	 * nowhere; public 1, replaces 1.
+	 * Sonst: a conflict whose staging version is clearly newer goes with
+	 * it (a second place that decides by the date), the unclear pair goes,
+	 * the locked piece goes, or a row counts twice or not at all.
+	 */
+	public function testOnlyWhatIsNewOrChangedOnlyOnStagingGoesAndEveryOtherRowWaitsUnderOneReason(): void {
+		$at     = 1800000000;
+		$pieces = array(
+			self::piece( 1, array( 'status' => 'publish' ) ),
+			self::piece( 2 ),
+			self::piece( 3, array( 'action' => 'take_over' ) ),
+			self::piece(
+				4,
+				array(
+					'verdict' => 'locked',
+					'form'    => null,
+					'plan'    => null,
+					'held'    => array( array( 'at' => 'post_parent', 'name' => 'page eltern' ) ),
+				)
+			),
+			self::piece( 5, array( 'form' => null, 'plan' => null, 'result' => self::taken() ) ),
+		);
+		$rows   = array(
+			self::row( 11, self::button( $at, $at + 3600 ) ),
+			self::row( 12, self::button( $at + 3600, $at ) ),
+			self::row( 13, self::button( $at, $at + 3600 ) ),
+			self::row( 14, null, 'differs' ),
+			self::row( 15, array( 'way' => 'again' ) ),
+			self::row( 16, array( 'way' => 'run' ) ),
+			self::row( 17, array( 'way' => 'result', 'result' => self::taken() ) ),
+		);
+		$rows[2]['sides'] = array(
+			'staging' => 'changed',
+			'live'    => 'new',
+		);
+		$all              = self::entrance( $pieces, $rows )['all'];
+		self::assertSame(
+			array(
+				array( 'n' => 1, 'state' => $pieces[0]['form'] ),
+				array( 'n' => 2, 'state' => $pieces[1]['form'] ),
+				array( 'n' => 3, 'state' => $pieces[2]['form'] ),
+			),
+			$all['goes']
+		);
+		self::assertSame( array( 'goes' => 3, 'public' => 1, 'replaces' => 1, 'files' => 0, 'sizes' => 0 ), $all['counts'] );
+		self::assertSame(
+			array(
+				'single'         => 3,
+				'chosen_later'   => 0,
+				'unpaired_later' => 0,
+				'later'          => 0,
+				'next'           => 0,
+				'locked'         => 3,
+			),
+			$all['waits']
+		);
+		// One place decides: every piece in goes, and no other row.
+		$goes = array_column( $all['goes'], 'n' );
+		foreach ( $pieces as $piece ) {
+			self::assertSame( in_array( $piece['n'], $goes, true ), AB_MCP_Transfer_All::goes_along( $piece ), 'Piece ' . $piece['n'] );
+		}
+		foreach ( $rows as $row ) {
+			self::assertFalse( AB_MCP_Transfer_All::goes_along( $row + array( 'form' => str_repeat( 'c', 64 ), 'verdict' => 'goes' ) ), 'Row ' . $row['n'] . ' changed on both sites never goes.' );
+		}
+		self::assertSame( 'r1', $all['report_id'] );
+		self::assertSame( 9, $all['run'] );
+		self::assertSame( AB_MCP_Transfer_All::print_of( $all ), $all['print'] );
+	}
+
+	/**
+	 * AU-2. Prüft: the print changes with every number of the choice (each
+	 * count and each reason a row waits), with the order of goes, the state
+	 * of one form and the newest run of the site; the block names each
+	 * number in its sentence, sentence R of the backup with the days of the
+	 * one source and Take all back, and carries the one form of the person:
+	 * ab_mcp_transfer_all with report_id, state = print, do go and the
+	 * nonce bound to report and print, behind «Take over all 3», the main
+	 * button.
+	 * Sonst: a print without waits (a click on a page that showed other
+	 * waiting rows would go), the block without the sentence of single, or
+	 * a form the handler cannot bind.
+	 */
+	public function testTheBlockNamesEveryNumberAndThePrintChangesWithEachOfThem(): void {
+		$chosen = array(
+			'report_id' => 'r1',
+			'goes'      => array(
+				array( 'n' => 1, 'state' => str_repeat( 'a', 64 ) ),
+				array( 'n' => 2, 'state' => str_repeat( 'b', 64 ) ),
+			),
+			'counts'    => array_fill_keys( array( 'goes', 'public', 'replaces', 'files', 'sizes' ), 1 ),
+			'waits'     => array_fill_keys( AB_MCP_Transfer_All::WAITS, 1 ),
+			'run'       => 9,
+		);
+		$print  = AB_MCP_Transfer_All::print_of( $chosen );
+		$prints = array( $print => 'as chosen' );
+		foreach ( array( 'counts', 'waits' ) as $group ) {
+			foreach ( array_keys( $chosen[ $group ] ) as $key ) {
+				$other                   = $chosen;
+				$other[ $group ][ $key ] = 2;
+				$prints[ AB_MCP_Transfer_All::print_of( $other ) ] = $group . '.' . $key;
+			}
+		}
+		$other                        = $chosen;
+		$other['goes']                = array_reverse( $chosen['goes'] );
+		$prints[ AB_MCP_Transfer_All::print_of( $other ) ] = 'order';
+		$other                        = $chosen;
+		$other['goes'][1]['state']    = str_repeat( 'd', 64 );
+		$prints[ AB_MCP_Transfer_All::print_of( $other ) ] = 'state';
+		$other                        = $chosen;
+		$other['run']                 = 10;
+		$prints[ AB_MCP_Transfer_All::print_of( $other ) ] = 'run';
+		self::assertCount( 1 + 5 + 6 + 3, $prints, 'Each change its own print: ' . implode( ', ', $prints ) );
+		self::assertMatchesRegularExpression( '/^[0-9a-f]{64}$/', $print );
+
+		$at     = 1800000000;
+		$pieces = array(
+			self::piece( 1, array( 'status' => 'publish' ) ),
+			self::piece( 2 ),
+			self::piece( 3, array( 'action' => 'take_over' ) ),
+			self::piece( 4, array( 'verdict' => 'locked', 'form' => null, 'plan' => null ) ),
+		);
+		$rows   = array(
+			self::row( 11, self::button( $at, $at + 3600 ) ),
+			self::row( 12, self::button( $at + 3600, $at ) ),
+			self::row( 13, self::button( $at, $at + 3600 ) ),
+		);
+		$in     = self::entrance( $pieces, $rows );
+		$html   = AB_MCP_Transfer_View::html( self::view( $in ) );
+		$block  = self::text( self::block( $html ) );
+		foreach ( array(
+			'3 pages, posts and images are new on staging or changed only there, and go to the live site with one click.',
+			'1 of them is published on staging: it is public on the live site at once.',
+			'1 of them replaces its version on the live site, where that version is still as the state read it.',
+			'Each replaced version is kept in the backup of its takeover for at least 7 days; until then Take all back can return it.',
+			'3 wait for their own button below: the two sites differ there, and each row shows what taking over changes.',
+			'1 has no button yet: its row below says why and the way.',
+		) as $said ) {
+			self::assertStringContainsString( $said, $block );
+		}
+		self::assertStringNotContainsString( 'both dates', $block );
+		$forms = array_values( array_filter( self::forms( $html ), static fn( array $f ): bool => 'ab_mcp_transfer_all' === ( $f['action'] ?? null ) ) );
+		self::assertSame(
+			array(
+				array(
+					'_wpnonce'  => 'nonce-ab_mcp_transfer_all_r1_' . $in['all']['print'],
+					'action'    => 'ab_mcp_transfer_all',
+					'report_id' => 'r1',
+					'state'     => $in['all']['print'],
+					'do'        => 'go',
+					'#button'   => 'Take over all 3',
+				),
+			),
+			$forms
+		);
+		self::assertStringContainsString( '<button class="ab-btn">Take over all 3</button>', $html, 'The main button.' );
+		self::assertLessThan( strpos( $html, 'data-entry="1"' ), strpos( $html, 'ab-staging-transfer__all' ), 'The block stands above the list.' );
+	}
+
+	/**
+	 * N5 (4) and (5). Prüft: a report with conflicts only (and one row
+	 * without a button) has the block with its sentences and no button,
+	 * and no sentence says «both dates».
+	 * Sonst: without goes the block is gone, and the person does not learn
+	 * why nothing goes at once.
+	 */
+	public function testWithoutAPieceThatGoesTheSentencesStandWithoutAButton(): void {
+		$at   = 1800000000;
+		$in   = self::entrance( array(), array( self::row( 11, self::button( $at, $at + 3600 ) ), self::row( 12, self::button( 0, 0 ) ), self::row( 13, null, 'uncertain' ) ) );
+		$html = AB_MCP_Transfer_View::html( self::view( $in ) );
+		$text = self::text( self::block( $html ) );
+		self::assertStringContainsString( '2 wait for their own button below: the two sites differ there, and each row shows what taking over changes.', $text );
+		self::assertStringContainsString( '1 has no button yet: its row below says why and the way.', $text );
+		self::assertStringNotContainsString( 'Take over all', $html );
+		self::assertStringNotContainsString( 'both dates', $html );
+		self::assertSame( array(), array_filter( self::forms( $html ), static fn( array $f ): bool => 'ab_mcp_transfer_all' === ( $f['action'] ?? null ) ) );
+	}
+
+	/**
+	 * N5 (3). Prüft: 21 rows changed on both sites, the first 20 with
+	 * their button and the 21st past CHOSEN (refused with later), give
+	 * single 20 and chosen_later 1, each with its sentence and way.
+	 * Sonst: single counted from why choose gives 21 and promises a button
+	 * the 21st row does not have.
+	 */
+	public function testTwentyOneDecisionsGiveTwentyWithTheirButtonAndOneLater(): void {
+		$rows = array();
+		for ( $n = 1; $n <= 20; $n++ ) {
+			$rows[] = self::row( 10 + $n, self::button( 0, 0 ) );
+		}
+		$rows[] = self::row(
+			31,
+			array(
+				'way'     => 'refused',
+				'refused' => array( 'code' => 'ab_mcp_sync_push_packages', 'text' => '', 'way' => true ),
+				'later'   => true,
+			)
+		);
+		$in     = self::entrance( array(), $rows );
+		self::assertSame( 20, $in['all']['waits']['single'] );
+		self::assertSame( 1, $in['all']['waits']['chosen_later'] );
+		self::assertSame( 0, $in['all']['waits']['locked'] );
+		$text = self::text( self::block( AB_MCP_Transfer_View::html( self::view( $in ) ) ) );
+		self::assertStringContainsString( '20 wait for their own button below', $text );
+		self::assertStringContainsString( '1 more changed on both sites gets its button once the rows with a button are decided: then use Fetch the state from staging above again.', $text );
+	}
+
+	/**
+	 * N5 (1). Prüft: replaces counts the pieces that replace a version on
+	 * the live site (action take_over), a changed page without an image
+	 * as well; files the images whose image file there is replaced; sizes
+	 * those where only sizes of it are replaced or old sizes go.
+	 * Sonst: replaces read from plan.replaces (the image file of the plan)
+	 * gives 0 for the page, and the block says nothing of its backup.
+	 */
+	public function testReplacesCountsTheVersionsAndFilesAndSizesTheImages(): void {
+		$plan   = static fn( array $over ): array => array_replace(
+			array(
+				'with'     => array(),
+				'out'      => array(),
+				'replaces' => false,
+				'sizes'    => false,
+				'retires'  => false,
+			),
+			$over
+		);
+		$in     = self::entrance(
+			array(
+				self::piece( 1, array( 'action' => 'take_over' ) ),
+				self::piece( 2, array( 'action' => 'take_over', 'kind' => 'attachment', 'subtype' => 'attachment', 'plan' => $plan( array( 'sizes' => true ) ) ) ),
+				self::piece( 3, array( 'action' => 'take_over', 'kind' => 'attachment', 'subtype' => 'attachment', 'plan' => $plan( array( 'retires' => true ) ) ) ),
+				self::piece( 4, array( 'action' => 'take_over', 'kind' => 'attachment', 'subtype' => 'attachment', 'plan' => $plan( array( 'replaces' => true, 'retires' => true ) ) ) ),
+			)
+		);
+		self::assertSame( array( 'goes' => 4, 'public' => 0, 'replaces' => 4, 'files' => 1, 'sizes' => 2 ), $in['all']['counts'] );
+		$page = self::entrance( array( self::piece( 1, array( 'action' => 'take_over' ) ) ) );
+		self::assertSame( array( 'goes' => 1, 'public' => 0, 'replaces' => 1, 'files' => 0, 'sizes' => 0 ), $page['all']['counts'] );
+		$text = self::text( self::block( AB_MCP_Transfer_View::html( self::view( $in ) ) ) );
+		self::assertStringContainsString( '4 of them replace their version on the live site', $text );
+		self::assertStringContainsString( 'For 1 of them the image file on the live site is replaced; the old file and its sizes go into the backup.', $text );
+		self::assertStringContainsString( 'For 2 of them the image files on the live site stay; only their sizes are replaced, or old sizes go into the backup.', $text );
+	}
+
+	/* ---------------------------------------------------------------- M4 */
+
+	/**
+	 * M4 of the Fable check 1. Prüft: two new posts with the same new image
+	 * (also a piece of its own) give goes the first post and the image
+	 * after it (it arrives with the first), and the second post waits for
+	 * the next fetching (next 1) with its sentence and way; where the image
+	 * stands before the post in the report, the post goes first and the
+	 * image after it, and nothing waits.
+	 * Sonst: the second post counts in the button and its plan refuses it
+	 * after the first (ab_mcp_sync_push_pair, Messung (c)), so the number
+	 * at the button is not true; or the image goes first and its post is
+	 * refused.
+	 */
+	public function testAPieceThatBringsWhatOneBeforeItBringsWaitsForTheNextFetching(): void {
+		$x   = self::image( '500' );
+		$own = array( 'kind' => 'attachment', 'subtype' => 'attachment', 'ref' => '500' );
+		$in  = self::entrance(
+			array(
+				self::piece( 1, array( 'kind' => 'post', 'subtype' => 'post', 'with' => array( $x ) ) ),
+				self::piece( 2, array( 'kind' => 'post', 'subtype' => 'post', 'with' => array( $x ) ) ),
+				self::piece( 3, $own ),
+			)
+		);
+		self::assertSame( array( 1, 3 ), array_column( $in['all']['goes'], 'n' ) );
+		self::assertSame( 1, $in['all']['waits']['next'] );
+		$text = self::text( self::block( AB_MCP_Transfer_View::html( self::view( $in ) ) ) );
+		self::assertStringContainsString( '1 brings a new image or item that one before it brings as well, so it waits for the next fetching: after this takeover use Fetch the state from staging above, then Take over all again.', $text );
+		self::assertStringContainsString( 'Take over all 2', $text );
+
+		$first = self::entrance(
+			array(
+				self::piece( 1, $own ),
+				self::piece( 2, array( 'kind' => 'post', 'subtype' => 'post', 'with' => array( $x ) ) ),
+			)
+		);
+		self::assertSame( array( 2, 1 ), array_column( $first['all']['goes'], 'n' ), 'The post brings the image along.' );
+		self::assertSame( 0, $first['all']['waits']['next'] );
+	}
+
+	/* ---------------------------------------------------------------- AU-5 */
+
+	/**
+	 * AU-5 and N5 (3). Prüft: 50 pieces on the first page of 51 give goes
+	 * 50 and later 1, the block names 50 at the button and «1 more page,
+	 * post or image is past the first 50.» with the way: fetch again once
+	 * these are taken over; on a first page where nothing goes and nothing
+	 * is taken over it promises no next ones; where one is taken over,
+	 * fetching brings the next in its place; rows on both sites past the
+	 * first 50 count as unpaired_later; a later page has no choice and no
+	 * block.
+	 * Sonst: the block without later (the person thinks all goes), or a
+	 * promise that fetching brings the next ones where it brings none.
+	 */
+	public function testPastTheFirstFiftyTheBlockNamesTheRestWithTheWayOfThePage(): void {
+		$fifty = array();
+		for ( $n = 1; $n <= 50; $n++ ) {
+			$fifty[] = self::piece( $n );
+		}
+		$both = static fn( array $rows = array(), int $count = 0 ): array => array(
+			'same'   => 0,
+			'live'   => 0,
+			'count'  => $count,
+			'rows'   => $rows,
+			'pieces' => 51,
+		);
+		$in   = self::entrance( $fifty, array(), array( 'unpaired' => $both(), 'next' => 50 ) );
+		self::assertSame( 50, $in['all']['counts']['goes'] );
+		self::assertSame( 1, $in['all']['waits']['later'] );
+		$text = self::text( self::block( AB_MCP_Transfer_View::html( self::view( $in ) ) ) );
+		self::assertStringContainsString( '1 more page, post or image is past the first 50. Once these are taken over, use Fetch the state from staging above again: each fetch brings the next ones. Then use Take over all again.', $text );
+		self::assertStringContainsString( 'Take over all 50', $text );
+
+		$locked = array_map( static fn( array $p ): array => array_replace( $p, array( 'verdict' => 'locked', 'form' => null, 'plan' => null ) ), $fifty );
+		// 55 rows on both sites, the first 50 shown (each with its result: they count nowhere).
+		$shown  = array_map( static fn( int $n ): array => self::row( 100 + $n, array( 'way' => 'result', 'result' => self::taken() ) ), range( 1, 50 ) );
+		$in     = self::entrance( $locked, array(), array( 'unpaired' => $both( $shown, 55 ), 'next' => 50 ) );
+		self::assertSame( array( 0, 50, 1, 5 ), array( $in['all']['counts']['goes'], $in['all']['waits']['locked'], $in['all']['waits']['later'], $in['all']['waits']['unpaired_later'] ) );
+		$text = self::text( self::block( AB_MCP_Transfer_View::html( self::view( $in ) ) ) );
+		self::assertStringContainsString( '1 more page, post or image is past the first 50. Nothing on this page can be taken over yet, so fetching again brings no next ones: first use the way in each row below.', $text );
+		self::assertStringContainsString( '5 more on both sites are not shown below; your AI assistant can name them.', $text );
+		self::assertStringNotContainsString( 'each fetch brings', $text );
+		self::assertStringNotContainsString( 'Take over all', $text );
+
+		$locked[0] = array_replace( $locked[0], array( 'result' => self::taken() ) );
+		$in        = self::entrance( $locked, array(), array( 'unpaired' => $both(), 'next' => 50 ) );
+		self::assertStringContainsString( 'Use Fetch the state from staging above again: it brings the next ones in place of those taken over.', self::text( self::block( AB_MCP_Transfer_View::html( self::view( $in ) ) ) ) );
+
+		$later = self::entrance( array( self::piece( 51 ) ), array(), array( 'after' => 50 ) );
+		self::assertNull( $later['all'] );
+		self::assertSame( '', self::block( AB_MCP_Transfer_View::html( self::view( $later ) ) ) );
+	}
+
+	/**
+	 * Step 5 of the order. Prüft: while a run of the site or of a piece of
+	 * the person is open, the block has its sentences and no button, but
+	 * the line that it waits for that takeover.
+	 * Sonst: a button whose click the open run refuses.
+	 */
+	public function testWhileARunIsOpenTheBlockHasNoButton(): void {
+		$in = self::entrance( array( self::piece( 1 ), self::piece( 2 ) ) );
+		foreach ( array( 'site' => array( 'open' => array( 'run_id' => 4, 'state' => 'open' ) ) ) as $what => $over ) {
+			$block = self::block( AB_MCP_Transfer_View::html( self::view( $in, $over ) ) );
+			self::assertStringContainsString( '2 pages, posts and images are new on staging', $block, $what );
+			self::assertStringContainsString( 'Waits until the takeover that runs now is done.', $block, $what );
+			self::assertStringNotContainsString( '<form', $block, $what );
+		}
+		$html = AB_MCP_Transfer_View::html( self::view( $in ) );
+		self::assertStringContainsString( 'Take over all 2', $html, 'Without a run the button.' );
+	}
+}

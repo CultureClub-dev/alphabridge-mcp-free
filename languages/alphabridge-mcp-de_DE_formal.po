@@ -12202,3 +12202,85 @@ msgstr "Legen Sie eine Staging-Kopie an, um die Staging-Website %1$s abzulösen:
 
 msgid "by the copy itself"
 msgstr "von der Kopie selbst"
+
+#, php-format
+msgid "%d page, post or image is new on staging or changed only there, and goes to the live site with one click."
+msgid_plural "%d pages, posts and images are new on staging or changed only there, and go to the live site with one click."
+msgstr[0] "%d Seite, Beitrag oder Bild ist neu auf Staging oder nur dort geändert und kommt mit einem Klick auf die Live-Website."
+msgstr[1] "%d Seiten, Beiträge und Bilder sind neu auf Staging oder nur dort geändert und kommen mit einem Klick auf die Live-Website."
+
+#, php-format
+msgid "%d of them is published on staging: it is public on the live site at once."
+msgid_plural "%d of them are published on staging: they are public on the live site at once."
+msgstr[0] "%d davon ist auf Staging veröffentlicht: Auf der Live-Website ist es sofort öffentlich."
+msgstr[1] "%d davon sind auf Staging veröffentlicht: Auf der Live-Website sind sie sofort öffentlich."
+
+#, php-format
+msgid "%d of them replaces its version on the live site, where that version is still as the state read it."
+msgid_plural "%d of them replace their version on the live site, where that version is still as the state read it."
+msgstr[0] "%d davon ersetzt seine Fassung auf der Live-Website, wo diese Fassung noch so ist, wie der Stand sie las."
+msgstr[1] "%d davon ersetzen ihre Fassung auf der Live-Website, wo diese Fassung noch so ist, wie der Stand sie las."
+
+#, php-format
+msgid "Each replaced version is kept in the backup of its takeover for at least %d day; until then Take all back can return it."
+msgid_plural "Each replaced version is kept in the backup of its takeover for at least %d days; until then Take all back can return it."
+msgstr[0] "Jede ersetzte Fassung bleibt in der Sicherung ihrer Übernahme mindestens %d Tag erhalten; bis dahin kann Alle zurücknehmen sie zurückholen."
+msgstr[1] "Jede ersetzte Fassung bleibt in der Sicherung ihrer Übernahme mindestens %d Tage erhalten; bis dahin kann Alle zurücknehmen sie zurückholen."
+
+#, php-format
+msgid "For %d of them the image file on the live site is replaced; the old file and its sizes go into the backup."
+msgid_plural "For %d of them the image file on the live site is replaced; the old files and their sizes go into the backup."
+msgstr[0] "Bei %d davon wird die Bilddatei auf der Live-Website ersetzt; die alte Datei und ihre Größen kommen in die Sicherung."
+msgstr[1] "Bei %d davon wird die Bilddatei auf der Live-Website ersetzt; die alten Dateien und ihre Größen kommen in die Sicherung."
+
+#, php-format
+msgid "For %d of them the image file on the live site stays; only its sizes are replaced, or old sizes go into the backup."
+msgid_plural "For %d of them the image files on the live site stay; only their sizes are replaced, or old sizes go into the backup."
+msgstr[0] "Bei %d davon bleibt die Bilddatei auf der Live-Website; nur ihre Größen werden ersetzt, oder alte Größen kommen in die Sicherung."
+msgstr[1] "Bei %d davon bleiben die Bilddateien auf der Live-Website; nur ihre Größen werden ersetzt, oder alte Größen kommen in die Sicherung."
+
+#, php-format
+msgid "%d waits for its own button below: the two sites differ there, and its row shows what taking over changes."
+msgid_plural "%d wait for their own button below: the two sites differ there, and each row shows what taking over changes."
+msgstr[0] "%d wartet unten auf seinen eigenen Knopf: Die beiden Websites unterscheiden sich dort, und seine Zeile zeigt, was die Übernahme ändert."
+msgstr[1] "%d warten unten auf ihren eigenen Knopf: Die beiden Websites unterscheiden sich dort, und jede Zeile zeigt, was die Übernahme ändert."
+
+#, php-format
+msgid "%d more changed on both sites gets its button once the rows with a button are decided: then use Fetch the state from staging above again."
+msgid_plural "%d more changed on both sites get their button once the rows with a button are decided: then use Fetch the state from staging above again."
+msgstr[0] "%d weiteres auf beiden Websites Geändertes bekommt seinen Knopf, sobald die Zeilen mit Knopf entschieden sind: danach oben erneut Stand von Staging holen klicken."
+msgstr[1] "%d weitere auf beiden Websites Geänderte bekommen ihren Knopf, sobald die Zeilen mit Knopf entschieden sind: danach oben erneut Stand von Staging holen klicken."
+
+#, php-format
+msgid "%d more on both sites is not shown below; your AI assistant can name it."
+msgid_plural "%d more on both sites are not shown below; your AI assistant can name them."
+msgstr[0] "%d weiteres auf beiden Websites steht nicht unten; der KI-Assistent kann es nennen."
+msgstr[1] "%d weitere auf beiden Websites stehen nicht unten; der KI-Assistent kann sie nennen."
+
+#, php-format
+msgid "%d brings a new image or item that one before it brings as well, so it waits for the next fetching: after this takeover use Fetch the state from staging above, then Take over all again."
+msgid_plural "%d bring a new image or item that one before them brings as well, so they wait for the next fetching: after this takeover use Fetch the state from staging above, then Take over all again."
+msgstr[0] "%d bringt ein neues Bild oder Element mit, das schon ein früheres mitbringt, und wartet darum auf das nächste Abholen: nach dieser Übernahme oben Stand von Staging holen klicken, dann erneut Alle übernehmen."
+msgstr[1] "%d bringen ein neues Bild oder Element mit, das schon ein früheres mitbringt, und warten darum auf das nächste Abholen: nach dieser Übernahme oben Stand von Staging holen klicken, dann erneut Alle übernehmen."
+
+#, php-format
+msgid "%d more page, post or image is past the first 50."
+msgid_plural "%d more pages, posts and images are past the first 50."
+msgstr[0] "%d weitere Seite, Beitrag oder Bild liegt nach den ersten 50."
+msgstr[1] "%d weitere Seiten, Beiträge und Bilder liegen nach den ersten 50."
+
+msgid "Once these are taken over, use Fetch the state from staging above again: each fetch brings the next ones. Then use Take over all again."
+msgstr "Sobald diese übernommen sind, oben erneut Stand von Staging holen klicken: Jedes Abholen bringt die nächsten. Danach erneut Alle übernehmen."
+
+msgid "Nothing on this page can be taken over yet, so fetching again brings no next ones: first use the way in each row below."
+msgstr "Auf dieser Seite lässt sich noch nichts übernehmen, darum bringt erneutes Abholen keine nächsten: zuerst den Weg in jeder Zeile unten gehen."
+
+#, php-format
+msgid "%d has no button yet: its row below says why and the way."
+msgid_plural "%d have no button yet: each row below says why and the way."
+msgstr[0] "%d hat noch keinen Knopf: Seine Zeile unten sagt, warum, und den Weg."
+msgstr[1] "%d haben noch keinen Knopf: Jede Zeile unten sagt, warum, und den Weg."
+
+#, php-format
+msgid "Take over all %d"
+msgstr "Alle übernehmen (%d)"

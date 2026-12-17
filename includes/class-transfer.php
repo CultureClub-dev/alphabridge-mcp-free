@@ -142,6 +142,7 @@ final class AB_MCP_Transfer {
 		require_once __DIR__ . '/sync/class-sync-report.php';
 		require_once __DIR__ . '/sync/class-sync-pairs-tool.php';
 		require_once __DIR__ . '/sync/class-sync-shown.php';
+		require_once __DIR__ . '/class-transfer-all.php';
 	}
 
 	/* ------------------------------------------------- wp_staging_status */
@@ -811,7 +812,8 @@ final class AB_MCP_Transfer {
 	 * person has no packages for it (packages_said()), null where they are
 	 * there; pieces, a page of its entries a takeover writes as a piece
 	 * (pieces()), with next and after; run, the progress of the open run of
-	 * one piece of the person (progress()). latest() stays the last report
+	 * one piece of the person (progress()); all, what «Take over all» takes
+	 * and what waits (AB_MCP_Transfer_All::choose()). latest() stays the last report
 	 * of the page. The words are those of the tools; beside them pickup,
 	 * the state of fetching, and way, the way of the person for each case
 	 * (AB_MCP_Sync_Pickup::with_ways(), T5). Null without
@@ -848,6 +850,7 @@ final class AB_MCP_Transfer {
 			'after'    => $after,
 			'run'      => self::progress(),
 			'unpaired' => null,
+			'all'      => null,
 		);
 		$mine  = AB_MCP_Sync_Report::mine();
 		$found = is_wp_error( $mine ) ? $mine : AB_MCP_Sync_Report::find( $mine, $source );
@@ -874,6 +877,9 @@ final class AB_MCP_Transfer {
 		$out['pieces']   = self::titled( $found, $page['pieces'] );
 		$out['next']     = $page['next'];
 		$out['unpaired'] = self::unpaired( $found, $taken, $out['run'] );
+		// What «Take over all» takes and what waits («alles übernehmen»):
+		// the same reading for the page and the click.
+		$out['all'] = AB_MCP_Transfer_All::choose( $out, AB_MCP_Transfer_All::latest() );
 		return $out;
 	}
 
