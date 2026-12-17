@@ -1081,7 +1081,7 @@ final class AB_MCP_Transfer {
 			'way'    => 'form',
 			'form'   => (string) $plan['form'],
 			'effect' => $plan['effect'],
-			'live'   => $live instanceof WP_Post ? (int) strtotime( $live->post_modified_gmt . ' UTC' ) : 0,
+			'live'   => $live instanceof WP_Post ? AB_MCP_Sync_Rows::modified_at( $live->post_modified_gmt ) : 0,
 		);
 	}
 

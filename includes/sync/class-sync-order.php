@@ -73,6 +73,12 @@ final class AB_MCP_Sync_Order {
 	/** The header that carries the secret of the order (64 hex). */
 	const HEADER = 'X-AlphaBridge-Order-Secret';
 
+	/** The header of the order that announces what the production site takes besides (ACCEPTED), read only after proven(). */
+	const ACCEPTS = 'X-AlphaBridge-Order-Accepts';
+
+	/** What an announcement may name, its value after trim() exactly one of them: the time of the last save on the open lines. */
+	const ACCEPTED = array( 'modified' );
+
 	/** Fetching switched off by a person: bind, at, user_id; no autoload. */
 	const OPTION_OFF = 'ab_mcp_sync_order_off';
 
@@ -176,7 +182,22 @@ final class AB_MCP_Sync_Order {
 		if ( null === $order ) {
 			return $result;
 		}
-		return self::fulfil( $order );
+		return self::fulfil( $order, self::accepts( $request ) );
+	}
+
+	/**
+	 * Whether a confirmed order announces modified: its header ACCEPTS,
+	 * after trim(), exactly an entry of ACCEPTED. Anything else (none, an
+	 * empty one, one sent twice, other words beside it) is not announced,
+	 * never a refusal. It decides only whether the lines carry the date,
+	 * and frees nothing.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return bool
+	 */
+	private static function accepts( WP_REST_Request $request ) {
+		$value = $request->get_header( self::ACCEPTS );
+		return is_string( $value ) && in_array( trim( $value ), self::ACCEPTED, true );
 	}
 
 	/**
@@ -313,10 +334,11 @@ final class AB_MCP_Sync_Order {
 	/**
 	 * A confirmed order: the package, or a code.
 	 *
-	 * @param array $order The order sheet.
+	 * @param array $order    The order sheet.
+	 * @param bool  $modified Whether the order announced modified (accepts()).
 	 * @return WP_REST_Response
 	 */
-	private static function fulfil( array $order ) {
+	private static function fulfil( array $order, $modified = false ) {
 		$bind = AB_MCP_Staging::bind();
 		if ( self::off() ) {
 			return self::refused( 'no_permit' );
@@ -338,7 +360,7 @@ final class AB_MCP_Sync_Order {
 			return self::refused( 'busy' );
 		}
 		try {
-			return self::make( $order, $user_id, $bind );
+			return self::make( $order, $user_id, $bind, $modified );
 		} finally {
 			self::unlock( self::OPTION_MAKING, $making );
 		}
@@ -348,12 +370,13 @@ final class AB_MCP_Sync_Order {
 	 * Make the package under the account of the permission, mark it, and
 	 * read the permission again.
 	 *
-	 * @param array       $order   The order sheet.
-	 * @param int         $user_id The account of the permission.
-	 * @param string|null $bind    AB_MCP_Staging::bind() before (null for a pair of an older version).
+	 * @param array       $order    The order sheet.
+	 * @param int         $user_id  The account of the permission.
+	 * @param string|null $bind     AB_MCP_Staging::bind() before (null for a pair of an older version).
+	 * @param bool        $modified Whether the order announced modified: only the inventory carries it.
 	 * @return WP_REST_Response
 	 */
-	private static function make( array $order, $user_id, $bind ) {
+	private static function make( array $order, $user_id, $bind, $modified = false ) {
 		require_once __DIR__ . '/class-sync-export.php';
 		$marks  = self::marks();
 		$series = null;
@@ -376,7 +399,7 @@ final class AB_MCP_Sync_Order {
 		try {
 			wp_set_current_user( $user_id );
 			$made = 'inventory' === $order['purpose']
-				? AB_MCP_Sync_Export::make( 'inventory', $order['cursor'], self::OBJECTS )
+				? AB_MCP_Sync_Export::make( 'inventory', $order['cursor'], self::OBJECTS, array( 'modified' => true === $modified ) )
 				: AB_MCP_Sync_Export::make(
 					$order['purpose'],
 					null,

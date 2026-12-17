@@ -1122,6 +1122,42 @@ final class SyncPickupDecideTest extends TestCase {
 	}
 
 	/**
+	 * PA-9 (e) of «Datum» on the live site: a conflict whose live version
+	 * holds no time in post_modified_gmt (empty, the zero date, 30 February,
+	 * 1969; the version as the object cache gives it, since the table does
+	 * not hold the first and the third): decision_of() gives live exactly 0,
+	 * and the row has no sentence «Last changed on the live site». With the
+	 * stored time the row says it.
+	 * Sonst (red at 2b05aff9): for none of the four decision_of() gives 0
+	 * (the time of now, a negative number, the 2nd of March, -1).
+	 */
+	public function testAStoredTimeOfTheLiveVersionThatIsNoTimeGivesTheRowNoDate(): void {
+		list( $page, $n ) = self::conflicts( array( 'datum' ) )['datum'];
+		$stored           = (string) get_post( $page )->post_modified_gmt;
+		self::assertGreaterThan( 0, \AB_MCP_Sync_Rows::modified_at( $stored ) );
+		self::assertSame( \AB_MCP_Sync_Rows::modified_at( $stored ), self::row( $n )['decide']['live'] ?? null, 'The stored time.' );
+		self::assertStringContainsString( 'Last changed on the live site:', self::row_html( $n ) );
+		global $wpdb;
+		$raw = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$wpdb->posts} WHERE ID = %d", $page ) );
+		self::assertIsObject( $raw );
+		try {
+			foreach ( array( '', '0000-00-00 00:00:00', '2026-02-30 10:00:00', '1969-12-31 23:59:59' ) as $value ) {
+				$cached                    = clone $raw;
+				$cached->post_modified_gmt = $value;
+				$cached->filter            = 'raw';
+				wp_cache_set( $page, $cached, 'posts' );
+				self::assertSame( $value, get_post( $page )->post_modified_gmt, 'The live version carries the value.' );
+				self::assertSame( 0, self::row( $n )['decide']['live'] ?? null, '«' . $value . '»: no date.' );
+				$html = self::row_html( $n );
+				self::assertStringContainsString( 'Take over the staging version', $html, '«' . $value . '»: the row as before.' );
+				self::assertStringNotContainsString( 'Last changed on the live site', $html, '«' . $value . '»: no sentence of a date.' );
+			}
+		} finally {
+			wp_cache_delete( $page, 'posts' );
+		}
+	}
+
+	/**
 	 * B1 of the Behebung at the end of «Paaren 2». Prüft: a conflict whose
 	 * title changed on both sites, here «Impressum», on staging «Kontakt»:
 	 * the row names the staging version «Kontakt» and, in sentence R before

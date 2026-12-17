@@ -68,6 +68,27 @@ final class AB_MCP_Sync_Rows {
 	}
 
 	/**
+	 * The time of the last save of a post as a Unix time, from the value
+	 * its row holds (post_modified_gmt), on both sites alike («Datum»,
+	 * R4-1): only where that value is exactly Y-m-d H:i:s, is not the zero
+	 * date, gives a time after 1970, and that time written in UTC is the
+	 * value character for character. Anything else is no date: 0. Never
+	 * strtotime() on a value not checked (an empty one gives the time of
+	 * now, 30 February the 2nd of March, the zero date and 1969 a negative
+	 * number).
+	 *
+	 * @param mixed $raw The value of post_modified_gmt.
+	 * @return int The time, or 0.
+	 */
+	public static function modified_at( $raw ) {
+		if ( ! is_string( $raw ) || 1 !== preg_match( '/^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}\z/', $raw ) || '0000-00-00 00:00:00' === $raw ) {
+			return 0;
+		}
+		$at = strtotime( $raw . ' UTC' );
+		return is_int( $at ) && $at > 0 && gmdate( 'Y-m-d H:i:s', $at ) === $raw ? $at : 0;
+	}
+
+	/**
 	 * Whether the charset of the site is UTF-8, from its row blog_charset
 	 * (utf8, utf-8 in any case, as _wp_specialchars() takes it): the
 	 * spellings the HTML of the site is read in. False where it is another

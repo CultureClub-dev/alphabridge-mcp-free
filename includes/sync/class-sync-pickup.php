@@ -1313,8 +1313,9 @@ final class AB_MCP_Sync_Pickup {
 					'limit_response_size' => self::MAX_BYTES,
 					'redirection'         => 0,
 					'headers'             => array(
-						'Accept'                  => 'application/json',
-						AB_MCP_Sync_Order::HEADER => $secret,
+						'Accept'                   => 'application/json',
+						AB_MCP_Sync_Order::HEADER  => $secret,
+						AB_MCP_Sync_Order::ACCEPTS => 'modified',
 					),
 				)
 			);

@@ -503,7 +503,26 @@ class AB_MCP_Sync_Kind_Post extends AB_MCP_Sync_Db_Kind {
 		if ( '' !== $language ) {
 			$identity['language'] = null === $language ? '?' : (string) $language;
 		}
-		return AB_MCP_Sync_Canon::finish( 'post', (string) $id, $identity, $form, $acc );
+		return self::with_modified( AB_MCP_Sync_Canon::finish( 'post', (string) $id, $identity, $form, $acc ), $row );
+	}
+
+	/**
+	 * An object read with the time of the last save of its post beside its
+	 * form (modified, AB_MCP_Sync_Rows::modified_at()), only where the row
+	 * holds a time; never in the form, its hash or its mapped forms. Only a
+	 * line of the inventory the order announced it for carries it on
+	 * (AB_MCP_Sync_Export::line()).
+	 *
+	 * @param array $object AB_MCP_Sync_Canon::finish().
+	 * @param array $row    The row of the post.
+	 * @return array
+	 */
+	protected static function with_modified( array $object, array $row ) {
+		$at = AB_MCP_Sync_Rows::modified_at( $row['post_modified_gmt'] ?? null );
+		if ( $at > 0 ) {
+			$object['modified'] = $at;
+		}
+		return $object;
 	}
 
 	/**
@@ -2232,7 +2251,7 @@ class AB_MCP_Sync_Kind_Attachment extends AB_MCP_Sync_Kind_Post {
 		if ( '' !== $language ) {
 			$identity['language'] = null === $language ? '?' : (string) $language;
 		}
-		return AB_MCP_Sync_Canon::finish( 'attachment', (string) $id, $identity, $form, $acc );
+		return self::with_modified( AB_MCP_Sync_Canon::finish( 'attachment', (string) $id, $identity, $form, $acc ), $row );
 	}
 }
 
