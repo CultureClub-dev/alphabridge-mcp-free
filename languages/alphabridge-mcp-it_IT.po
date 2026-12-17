@@ -12284,3 +12284,52 @@ msgstr[1] "%d non hanno ancora un pulsante: ogni riga qui sotto dice perché e l
 #, php-format
 msgid "Take over all %d"
 msgstr "Trasferisci tutto (%d)"
+
+msgid "Nothing was written here: taking over all is already running in another tab, or a request ended early; this frees itself within five minutes. Wait a moment, then load this page again."
+msgstr "Qui non è stato scritto nulla: Trasferisci tutto è già in corso in un'altra scheda, oppure una richiesta è terminata prima del tempo; questo si libera da solo entro cinque minuti. Attendi un momento, poi ricarica questa pagina."
+
+#, php-format
+msgid "Nothing was taken over: another Take over all goes on on this site, at the latest until %s UTC. Wait until it is done, then load the page AlphaBridge → Staging again."
+msgstr "Non è stato trasferito nulla: su questo sito è in corso un altro Trasferisci tutto, al più tardi fino alle %s UTC. Attendi che sia terminato, poi ricarica la pagina AlphaBridge → Staging."
+
+#, php-format
+msgid "Taken over: %1$d of %2$d."
+msgstr "Trasferiti: %1$d di %2$d."
+
+msgid "Nothing was taken over and nothing was written: what Take over all takes changed since the page was loaded. Load the page AlphaBridge → Staging again and use Take over all there."
+msgstr "Non è stato trasferito né scritto nulla: ciò che Trasferisci tutto trasferisce è cambiato da quando la pagina è stata caricata. Ricarica la pagina AlphaBridge → Staging e usa lì Trasferisci tutto."
+
+#, php-format
+msgid "Another person is taking over all on this site: %1$d of %2$d done. Take over all waits here until that is done, at the latest until %3$s."
+msgstr "Un'altra persona sta trasferendo tutto su questo sito: %1$d di %2$d fatti. Trasferisci tutto attende qui finché non è terminato, al più tardi fino a %3$s."
+
+#, php-format
+msgid "Taking over all: %1$d of %2$d done."
+msgstr "Trasferisci tutto: %1$d di %2$d fatti."
+
+#, php-format
+msgid "Take over all stopped: %s"
+msgstr "Trasferisci tutto si è fermato: %s"
+
+#, php-format
+msgid "Take over all stopped at run %d: it did not close as done. The list of the runs below says what it did and why."
+msgstr "Trasferisci tutto si è fermato all'esecuzione %d: non si è chiusa come completata. L'elenco delle esecuzioni qui sotto dice cosa ha fatto e perché."
+
+msgid "Take over all rested for ten minutes and ended there: use Take over all again for the rest."
+msgstr "Trasferisci tutto è rimasto fermo dieci minuti e si è concluso lì: per il resto usa di nuovo Trasferisci tutto."
+
+msgid "What was taken over stays; Take all back takes it back."
+msgstr "Ciò che è stato trasferito resta; Annulla tutto lo annulla."
+
+#, php-format
+msgid "Taking over all rests at %1$d of %2$d until you click Go on with taking over all."
+msgstr "Trasferisci tutto resta a %1$d di %2$d finché non fai clic su Prosegui il trasferimento di tutto."
+
+msgid "Go on with taking over all"
+msgstr "Prosegui il trasferimento di tutto"
+
+#, php-format
+msgid "%d was not taken over:"
+msgid_plural "%d were not taken over:"
+msgstr[0] "%d non è stato trasferito:"
+msgstr[1] "%d non sono stati trasferiti:"

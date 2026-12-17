@@ -12284,3 +12284,52 @@ msgstr[1] "%d n’ont pas encore de bouton : chaque ligne ci-dessous dit pourquo
 #, php-format
 msgid "Take over all %d"
 msgstr "Tout reprendre (%d)"
+
+msgid "Nothing was written here: taking over all is already running in another tab, or a request ended early; this frees itself within five minutes. Wait a moment, then load this page again."
+msgstr "Rien n’a été écrit ici : Tout reprendre est déjà en cours dans un autre onglet, ou une requête s’est terminée prématurément ; cela se libère de soi-même dans les cinq minutes. Attendez un instant, puis rechargez cette page."
+
+#, php-format
+msgid "Nothing was taken over: another Take over all goes on on this site, at the latest until %s UTC. Wait until it is done, then load the page AlphaBridge → Staging again."
+msgstr "Rien n’a été repris : un autre Tout reprendre est en cours sur ce site, au plus tard jusqu’à %s UTC. Attendez qu’il soit terminé, puis rechargez la page AlphaBridge → Staging."
+
+#, php-format
+msgid "Taken over: %1$d of %2$d."
+msgstr "Repris : %1$d sur %2$d."
+
+msgid "Nothing was taken over and nothing was written: what Take over all takes changed since the page was loaded. Load the page AlphaBridge → Staging again and use Take over all there."
+msgstr "Rien n’a été repris ni écrit : ce que Tout reprendre reprend a changé depuis le chargement de la page. Rechargez la page AlphaBridge → Staging et utilisez-y Tout reprendre."
+
+#, php-format
+msgid "Another person is taking over all on this site: %1$d of %2$d done. Take over all waits here until that is done, at the latest until %3$s."
+msgstr "Une autre personne est en train de tout reprendre sur ce site : %1$d sur %2$d effectués. Tout reprendre attend ici que ce soit terminé, au plus tard jusqu’à %3$s."
+
+#, php-format
+msgid "Taking over all: %1$d of %2$d done."
+msgstr "Tout reprendre : %1$d sur %2$d effectués."
+
+#, php-format
+msgid "Take over all stopped: %s"
+msgstr "Tout reprendre s’est arrêté : %s"
+
+#, php-format
+msgid "Take over all stopped at run %d: it did not close as done. The list of the runs below says what it did and why."
+msgstr "Tout reprendre s’est arrêté à l’exécution %d : elle ne s’est pas close comme terminée. La liste des exécutions ci-dessous indique ce qu’elle a fait et pourquoi."
+
+msgid "Take over all rested for ten minutes and ended there: use Take over all again for the rest."
+msgstr "Tout reprendre est resté inactif dix minutes et s’est arrêté là : pour le reste, utilisez à nouveau Tout reprendre."
+
+msgid "What was taken over stays; Take all back takes it back."
+msgstr "Ce qui a été repris reste ; Tout annuler l’annule."
+
+#, php-format
+msgid "Taking over all rests at %1$d of %2$d until you click Go on with taking over all."
+msgstr "Tout reprendre reste à %1$d sur %2$d jusqu’à ce que vous cliquiez sur Poursuivre la reprise de tout."
+
+msgid "Go on with taking over all"
+msgstr "Poursuivre la reprise de tout"
+
+#, php-format
+msgid "%d was not taken over:"
+msgid_plural "%d were not taken over:"
+msgstr[0] "%d n’a pas été repris :"
+msgstr[1] "%d n’ont pas été repris :"

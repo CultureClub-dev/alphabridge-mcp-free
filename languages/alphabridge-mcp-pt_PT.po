@@ -12284,3 +12284,52 @@ msgstr[1] "%d ainda não têm botão: cada linha abaixo diz porquê e o caminho.
 #, php-format
 msgid "Take over all %d"
 msgstr "Assumir tudo (%d)"
+
+msgid "Nothing was written here: taking over all is already running in another tab, or a request ended early; this frees itself within five minutes. Wait a moment, then load this page again."
+msgstr "Nada foi escrito aqui: Assumir tudo já está a decorrer noutro separador, ou um pedido terminou antes do tempo; isto liberta-se sozinho dentro de cinco minutos. Aguarde um momento e depois volte a carregar esta página."
+
+#, php-format
+msgid "Nothing was taken over: another Take over all goes on on this site, at the latest until %s UTC. Wait until it is done, then load the page AlphaBridge → Staging again."
+msgstr "Nada foi assumido: outro Assumir tudo está a decorrer neste site, no máximo até %s UTC. Aguarde até terminar e depois volte a carregar a página AlphaBridge → Staging."
+
+#, php-format
+msgid "Taken over: %1$d of %2$d."
+msgstr "Assumidos: %1$d de %2$d."
+
+msgid "Nothing was taken over and nothing was written: what Take over all takes changed since the page was loaded. Load the page AlphaBridge → Staging again and use Take over all there."
+msgstr "Nada foi assumido nem escrito: o que Assumir tudo assume mudou desde que a página foi carregada. Volte a carregar a página AlphaBridge → Staging e use lá Assumir tudo."
+
+#, php-format
+msgid "Another person is taking over all on this site: %1$d of %2$d done. Take over all waits here until that is done, at the latest until %3$s."
+msgstr "Outra pessoa está a assumir tudo neste site: %1$d de %2$d feitos. Assumir tudo aguarda aqui até isso terminar, no máximo até %3$s."
+
+#, php-format
+msgid "Taking over all: %1$d of %2$d done."
+msgstr "Assumir tudo: %1$d de %2$d feitos."
+
+#, php-format
+msgid "Take over all stopped: %s"
+msgstr "Assumir tudo parou: %s"
+
+#, php-format
+msgid "Take over all stopped at run %d: it did not close as done. The list of the runs below says what it did and why."
+msgstr "Assumir tudo parou na execução %d: não fechou como concluída. A lista de execuções abaixo diz o que fez e porquê."
+
+msgid "Take over all rested for ten minutes and ended there: use Take over all again for the rest."
+msgstr "Assumir tudo esteve parado dez minutos e terminou aí: para o resto, use de novo Assumir tudo."
+
+msgid "What was taken over stays; Take all back takes it back."
+msgstr "O que foi assumido fica; Desfazer tudo desfá-lo."
+
+#, php-format
+msgid "Taking over all rests at %1$d of %2$d until you click Go on with taking over all."
+msgstr "Assumir tudo fica em %1$d de %2$d até clicar em Prosseguir com assumir tudo."
+
+msgid "Go on with taking over all"
+msgstr "Prosseguir com assumir tudo"
+
+#, php-format
+msgid "%d was not taken over:"
+msgid_plural "%d were not taken over:"
+msgstr[0] "%d não foi assumido:"
+msgstr[1] "%d não foram assumidos:"
