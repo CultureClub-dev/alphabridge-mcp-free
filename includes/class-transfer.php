@@ -652,7 +652,9 @@ final class AB_MCP_Transfer {
 	 * that is not closed is settled here, as the status of the tool does
 	 * (decision 18: the page shows an interrupted run with its journal).
 	 * With the confirmed key and the tables, entrance: what the entrance of
-	 * the person reads with the switch of the person open (entrance()).
+	 * the person reads with the switch of the person open (entrance());
+	 * with the tables, chain: the chain of «Take over all» the page shows
+	 * (AB_MCP_Transfer_All::shown()).
 	 *
 	 * @param array $args run (the run whose steps to show), pairs_after (the page of the pairs), pieces_after (the page of the pieces of the entrance).
 	 * @return array
@@ -795,7 +797,12 @@ final class AB_MCP_Transfer {
 				'edition' => AB_MCP_Transfer_Moments::edition( $notice, 'm1' === $notice ? (int) $view['report']['takeable'] : 0 ),
 			);
 		}
-		return $view + array( 'entrance' => self::entrance( $source, $args ) );
+		// The chain of «Take over all» the page shows (A2b): an open one of
+		// any person, else the newest of the person; read at its runs.
+		return $view + array(
+			'entrance' => self::entrance( $source, $args ),
+			'chain'    => AB_MCP_Transfer_All::shown(),
+		);
 	}
 
 	/* -------------------------------------------- the entrance of a person */

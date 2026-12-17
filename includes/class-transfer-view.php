@@ -375,7 +375,8 @@ final class AB_MCP_Transfer_View {
 		$which = '' !== $code ? $code : ( $mine ? (string) $outcome['code'] : '' );
 		$care  = self::pickup_care( $which );
 		$who   = null === $care ? '' : $care['who'];
-		$free  = ( null === $outcome || $outcome['ok'] || $mine ) && null === $view['open'];
+		// An open chain of «Take over all» holds the page like an open takeover (step 7).
+		$free  = ( null === $outcome || $outcome['ok'] || $mine ) && null === $view['open'] && empty( $view['chain']['open'] );
 		$blind = $goes && $mine && 'run' === $who && null === $view['open'];
 		if ( $blind ) {
 			$care = array(
@@ -663,6 +664,11 @@ final class AB_MCP_Transfer_View {
 			return '';
 		}
 		$in['run'] = self::run_auto( $in['run'] ?? null, $view['outcome'] );
+		$chain     = is_array( $view['chain'] ?? null ) ? $view['chain'] : null;
+		if ( null !== $chain && $chain['open'] && is_array( $in['run'] ) ) {
+			// One form with the mark on a page: while a chain is open, that of the chain (step 7).
+			$in['run']['auto'] = false;
+		}
 		$html      = '<div class="ab-staging ab-staging-transfer__pieces"><h3 class="ab-setting__title">' . esc_html__( 'Changed on staging', 'alphabridge-mcp' ) . '</h3>' . self::said_html( $view, $in );
 		$pickup    = $in['pickup'] ?? null;
 		if ( is_array( $pickup ) && 'done' !== $pickup['stage'] ) {
@@ -677,7 +683,7 @@ final class AB_MCP_Transfer_View {
 		}
 		/* translators: 1: date and time the state was fetched, 2: date and time it holds until. */
 		$html .= '<p class="ab-note">' . esc_html( sprintf( __( 'State of the staging site from %1$s, valid until %2$s.', 'alphabridge-mcp' ), self::when( $report['created'] ), self::when( $report['expires'] ) ) ) . '</p>';
-		$html .= self::all_html( $in, is_array( $view['open'] ?? null ) || is_array( $in['run'] ?? null ) );
+		$html .= self::all_html( $in, is_array( $view['open'] ?? null ) || is_array( $in['run'] ?? null ), $chain, null !== $chain && $chain['mine'] && $chain['open'] && ( null === $view['outcome'] || $view['outcome']['ok'] ) );
 		// What the fetching paired as the same (P1 of «Paaren»), above the list.
 		$same = is_array( $pickup ) ? (int) ( $pickup['same'] ?? 0 ) : 0;
 		if ( $same > 0 ) {
@@ -735,14 +741,22 @@ final class AB_MCP_Transfer_View {
 	 * run is open (its rows wait as well), on a later page (no choice
 	 * there) or while fetching (the list waits then). All text escaped.
 	 *
-	 * @param array $in   The entrance.
-	 * @param bool  $open Whether a run of the site or of the person is open.
+	 * Above it where the chain stands (chain_html()); while a chain is open
+	 * only that, no other button «Take over all» (step 7). The form carries
+	 * the key of the mark of its chain, never the mark itself, so the click
+	 * of the person is what lets the page go on (N6).
+	 *
+	 * @param array      $in    The entrance.
+	 * @param bool       $open  Whether a run of the site or of the person is open.
+	 * @param array|null $chain AB_MCP_Transfer_All::shown().
+	 * @param bool       $marks Whether the form of the chain carries the mark.
 	 * @return string HTML, escaped; '' where nothing goes and nothing waits.
 	 */
-	private static function all_html( array $in, $open ) {
-		$all = is_array( $in['all'] ?? null ) ? $in['all'] : null;
-		if ( null === $all ) {
-			return '';
+	private static function all_html( array $in, $open, $chain = null, $marks = false ) {
+		$head = is_array( $chain ) ? self::chain_html( $chain, $in, $marks ) : '';
+		$all  = is_array( $in['all'] ?? null ) ? $in['all'] : null;
+		if ( null === $all || ( is_array( $chain ) && $chain['open'] ) ) {
+			return '' === $head ? '' : '<div class="ab-staging-transfer__all">' . $head . '</div>';
 		}
 		$count = (array) $all['counts'];
 		$waits = (array) $all['waits'];
@@ -804,9 +818,9 @@ final class AB_MCP_Transfer_View {
 			$wait[] = sprintf( _n( '%d has no button yet: its row below says why and the way.', '%d have no button yet: each row below says why and the way.', $waits['locked'], 'alphabridge-mcp' ), $waits['locked'] );
 		}
 		if ( array() === $goes && array() === $wait ) {
-			return '';
+			return '' === $head ? '' : '<div class="ab-staging-transfer__all">' . $head . '</div>';
 		}
-		$html = '<div class="ab-staging-transfer__all">' . ( array() === $goes ? '' : '<p>' . esc_html( implode( ' ', $goes ) ) . '</p>' );
+		$html = '<div class="ab-staging-transfer__all">' . $head . ( array() === $goes ? '' : '<p>' . esc_html( implode( ' ', $goes ) ) . '</p>' );
 		foreach ( $wait as $line ) {
 			$html .= '<p class="ab-note">' . esc_html( $line ) . '</p>';
 		}
@@ -815,12 +829,71 @@ final class AB_MCP_Transfer_View {
 		} elseif ( $count['goes'] > 0 ) {
 			$report = (string) $all['report_id'];
 			$print  = (string) $all['print'];
-			$html  .= '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">' . wp_nonce_field( 'ab_mcp_transfer_all_' . $report . '_' . $print, '_wpnonce', true, false );
+			$html  .= '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" data-ab-auto-key="' . esc_attr( 'all' . self::auto_key( 'all|' . $print ) ) . '">' . wp_nonce_field( 'ab_mcp_transfer_all_' . $report . '_' . $print, '_wpnonce', true, false );
 			$html  .= '<input type="hidden" name="action" value="ab_mcp_transfer_all"><input type="hidden" name="report_id" value="' . esc_attr( $report ) . '"><input type="hidden" name="state" value="' . esc_attr( $print ) . '"><input type="hidden" name="do" value="go">';
 			/* translators: %d: how many pages, posts and images the click takes over. */
 			$html .= '<p><button class="ab-btn">' . esc_html( sprintf( __( 'Take over all %d', 'alphabridge-mcp' ), $count['goes'] ) ) . '</button></p></form>';
 		}
 		return $html . '</div>';
+	}
+
+	/**
+	 * Where the chain of «Take over all» stands (step 7, M2, N4, N6): the
+	 * open chain of another person, a sentence with the time it counts as
+	 * ended at the latest, no form; the own open chain, how far it is, the
+	 * pieces that wait with their sentences, and «Go on with taking over
+	 * all» with the same nonce, with the mark ($marks) whose stand moves
+	 * with each piece and each step of its open run (N4 of the Fable check);
+	 * an ended chain of the person, what it took, why it ended with the way,
+	 * and that what was taken stays. All text escaped.
+	 *
+	 * @param array $chain AB_MCP_Transfer_All::shown().
+	 * @param array $in    The entrance, its run with run_auto().
+	 * @param bool  $marks Whether the form carries the mark.
+	 * @return string HTML, escaped.
+	 */
+	private static function chain_html( array $chain, array $in, $marks ) {
+		$done = (int) $chain['done'];
+		$of   = (int) $chain['of'];
+		if ( $chain['open'] && ! $chain['mine'] ) {
+			/* translators: 1: pieces taken over, 2: pieces of the click, 3: date and time. */
+			return '<p class="ab-direct__status">' . esc_html( sprintf( __( 'Another person is taking over all on this site: %1$d of %2$d done. Take over all waits here until that is done, at the latest until %3$s.', 'alphabridge-mcp' ), $done, $of, self::when( (int) $chain['moved'] + AB_MCP_Transfer_All::FRESH ) ) ) . '</p>';
+		}
+		/* translators: 1: pieces taken over, 2: pieces of the click. */
+		$html  = '<p class="ab-direct__status">' . esc_html( sprintf( $chain['open'] ? __( 'Taking over all: %1$d of %2$d done.', 'alphabridge-mcp' ) : __( 'Taken over: %1$d of %2$d.', 'alphabridge-mcp' ), $done, $of ) ) . '</p>';
+		$notes = array();
+		$ended = ! $chain['open'];
+		if ( $ended && '' !== $chain['held'] ) {
+			/* translators: %s: the refusal that ended it, with its way. */
+			$notes[] = sprintf( __( 'Take over all stopped: %s', 'alphabridge-mcp' ), $chain['held'] );
+		} elseif ( $ended && $chain['closed'] > 0 ) {
+			/* translators: %d: run number. */
+			$notes[] = sprintf( __( 'Take over all stopped at run %d: it did not close as done. The list of the runs below says what it did and why.', 'alphabridge-mcp' ), (int) $chain['closed'] );
+		} elseif ( $ended && $chain['left'] > 0 ) {
+			$notes[] = __( 'Take over all rested for ten minutes and ended there: use Take over all again for the rest.', 'alphabridge-mcp' );
+		}
+		if ( $chain['waits'] > 0 ) {
+			/* translators: %d: how many. */
+			$notes[] = sprintf( _n( '%d was not taken over:', '%d were not taken over:', (int) $chain['waits'], 'alphabridge-mcp' ), (int) $chain['waits'] ) . ' ' . implode( ' ', (array) $chain['said'] );
+		}
+		if ( $ended && $done > 0 && $done < $of ) {
+			$notes[] = __( 'What was taken over stays; Take all back takes it back.', 'alphabridge-mcp' );
+		}
+		foreach ( $notes as $note ) {
+			$html .= '<p class="ab-note">' . esc_html( $note ) . '</p>';
+		}
+		if ( $ended ) {
+			return $html;
+		}
+		$print  = (string) $chain['print'];
+		$report = (string) $chain['report_id'];
+		$run    = is_array( $in['run'] ?? null ) && (int) $in['run']['run_id'] === (int) $chain['run'] ? $in['run'] : null;
+		$stand  = 'all' . substr( $print, 0, 16 ) . ':' . $done . ':' . ( $of - (int) $chain['left'] ) . ( null === $run ? '' : ':' . (int) $run['run_id'] . ':' . (int) $run['done'] . ':' . (int) $run['steps'] );
+		/* translators: 1: pieces taken over, 2: pieces of the click. */
+		$rest   = sprintf( __( 'Taking over all rests at %1$d of %2$d until you click Go on with taking over all.', 'alphabridge-mcp' ), $done, $of );
+		$html  .= '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" data-ab-auto-key="' . esc_attr( 'all' . self::auto_key( 'all|' . $print ) ) . '"' . ( $marks ? self::auto_attrs( $stand, self::AUTO_FRESH - ( time() - (int) $chain['moved'] ), false ) : '' ) . '>' . wp_nonce_field( 'ab_mcp_transfer_all_' . $report . '_' . $print, '_wpnonce', true, false );
+		$html  .= '<input type="hidden" name="action" value="ab_mcp_transfer_all"><input type="hidden" name="report_id" value="' . esc_attr( $report ) . '"><input type="hidden" name="state" value="' . esc_attr( $print ) . '"><input type="hidden" name="do" value="go">';
+		return $html . '<p><button class="ab-btn" value="go_on">' . esc_html__( 'Go on with taking over all', 'alphabridge-mcp' ) . '</button></p>' . ( $marks ? self::auto_line( $rest ) : '' ) . '</form>';
 	}
 
 	/**
