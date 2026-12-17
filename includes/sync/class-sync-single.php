@@ -92,8 +92,8 @@ final class AB_MCP_Sync_Single {
 	 * judge()): case => class => verdict.
 	 */
 	const TABLE = array(
-		// The parent of an attachment whose pair is unclear stays as it is here (A out), so an image never waits for the page that waits for it (B3 of the Behebung at the end of «Paaren»).
-		1  => array( 'E' => 'waits', 'I' => 'waits', 'B' => 'waits', 'Z' => 'waits', 'A' => 'out' ),
+		// Case 1 at A: out where the attachment is on this site already, with where it is new and its parent is the piece itself (place()).
+		1  => array( 'E' => 'waits', 'I' => 'waits', 'B' => 'waits', 'Z' => 'waits', 'A' => 'waits' ),
 		2  => array( 'E' => 'locked', 'I' => 'locked', 'B' => 'out', 'Z' => 'out', 'A' => 'out' ),
 		3  => array( 'E' => 'locked', 'I' => 'locked', 'B' => 'out', 'Z' => 'out', 'A' => 'out' ),
 		4  => array( 'E' => 'locked', 'I' => 'locked', 'B' => 'out', 'Z' => 'out', 'A' => 'out' ),
@@ -279,7 +279,7 @@ final class AB_MCP_Sync_Single {
 		while ( array() !== $queue ) {
 			$x = array_shift( $queue );
 			foreach ( $items[ $x ]['sites'] ?? array() as $site ) {
-				list( $verdict, $case, $why ) = self::place( $items, $site, $i, $locked, $memo );
+				list( $verdict, $case, $why ) = self::place( $items, $site, $i, $locked, $memo, $x );
 				if ( 'with' === $verdict && ! isset( $went[ $site['j'] ] ) ) {
 					$went[ $site['j'] ] = true;
 					$queue[]            = $site['j'];
@@ -357,10 +357,22 @@ final class AB_MCP_Sync_Single {
 	 * @param int     $piece  The item of the piece.
 	 * @param array[] $locked The locks of each item, by item (none: not locked).
 	 * @param array   $memo   Whether an item goes with the piece, by item.
+	 * @param int     $from   The item whose place it is.
 	 * @return array verdict, case, why.
 	 */
-	private static function place( array $items, array $site, $piece, array $locked, array &$memo ) {
+	private static function place( array $items, array $site, $piece, array $locked, array &$memo, $from ) {
 		$verdict = self::judge( $site['case'], $site['class'], $site['kind'], $site['subtype'], $piece === $site['j'] );
+		if ( 1 === $site['case'] && 'A' === $site['class'] ) {
+			// The parent of an attachment whose pair is unclear (B3 of the Behebung at the end of «Paaren», after Codex):
+			// on this site already, its parent here stays as it is (out), so the image never waits for the page that waits for it;
+			// new here, it goes with the choice of its parent where that is the piece (its own step sets the parent after it),
+			// else it waits: created now, it would stand here without its parent, and the choice of the page later never sets it.
+			if ( null !== ( $items[ $from ]['l'] ?? null ) ) {
+				$verdict = 'out';
+			} elseif ( $piece === $site['j'] ) {
+				$verdict = 'with';
+			}
+		}
 		$goes = 'with' === $verdict && $piece !== $site['j'] ? self::goes( $items, $site['j'], $piece, $locked, $memo ) : true;
 		if ( is_string( $goes ) ) {
 			return array( self::judge( 12, $site['class'], $site['kind'], $site['subtype'], false ), 12, $goes );
@@ -406,7 +418,7 @@ final class AB_MCP_Sync_Single {
 			if ( true !== $memo[ $j ] ) {
 				break;
 			}
-			list( $verdict, $case, $why ) = self::place( $items, $site, $piece, $locked, $memo );
+			list( $verdict, $case, $why ) = self::place( $items, $site, $piece, $locked, $memo, $j );
 			if ( 'locked' === $verdict || ( 'waits' === $verdict && 12 !== $case ) ) {
 				$memo[ $j ] = array( 'why' => (string) $why );
 			} elseif ( 'waits' === $verdict && null === $rest ) {

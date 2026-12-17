@@ -204,8 +204,8 @@ final class SyncSingleTest extends TestCase {
 			'0 pattern category'    => array( 0, 'term', 'wp_pattern_category', $out ),
 			'0 term'                => array( 0, 'term', null, $out ),
 			'0 piece'               => array( 0, 'post', 'post', array_fill_keys( array( 'E', 'I', 'B', 'Z', 'A' ), 'with' ), true ),
-			// B3 of the Behebung at the end of «Paaren»: the parent of an attachment whose pair is unclear stays as it is here.
-			'1'                     => array( 1, 'post', 'page', array_replace( $waits, array( 'A' => 'out' ) ) ),
+			// At A out only where the attachment is on the live site already (place(); testTheParentOfAnImageIsLeftOutOnlyWhereTheImageIsOnTheLiveSite).
+			'1'                     => array( 1, 'post', 'page', $waits ),
 			'2'                     => array( 2, 'post', 'page', $out ),
 			'3'                     => array( 3, null, null, $out ),
 			'4'                     => array( 4, 'post', 'page', $out ),
@@ -454,5 +454,43 @@ final class SyncSingleTest extends TestCase {
 			self::assertStringContainsString( 'It needs the term 6 of the staging site, which is created in the same run but is held back itself', $why, $name . ': the parent.' );
 			self::assertStringContainsString( $reason, $why, $name . ': its reason and way.' );
 		}
+	}
+
+	/**
+	 * B3 of the Behebung at the end of «Paaren», after Codex. Prüft: an image
+	 * attached (post_parent, weak) to the page 30 whose pair is unclear and
+	 * shown in it: on the live site already (its own pair), its parent is
+	 * left out with case 1 and the name of the page, nothing holds it back,
+	 * and the page waits for it; new on the staging site, it waits for the
+	 * page (case 1 at A, held), and the page holds nothing back for it and
+	 * takes it with it. Sonst: the new image goes by its own button and is
+	 * created on the live site without its parent, or the page and the new
+	 * image wait for each other.
+	 */
+	public function testTheParentOfAnImageIsLeftOutOnlyWhereTheImageIsOnTheLiveSite(): void {
+		$staging = array(
+			self::piece( array( self::ref( 'post', 50, 'post_content:html:wp-image' ) ), array(), 's1' ),
+			self::image( '50', array( 'refs' => array( self::ref( 'post', 30, 'post_parent', 'weak' ) ) ) ),
+		);
+		$page    = self::pair( 8, 'post', '12', '30', 'unclear' );
+		$held    = static fn( array $single ): array => array_map( static fn( $h ) => array( $h['at'], $h['id'], $h['case'], $h['verdict'] ), $single['held'] ?? array() );
+
+		// On the live site already: its parent left out, the page waits for it.
+		$entries = self::report( $staging, array( self::page( '12', 'stueck', 'l1' ), self::image( '15' ) ), array( $page, self::pair( 9, 'attachment', '15', '50', 'unclear' ) ) );
+		$image   = self::of( $entries, 'attachment', '50' )['single'];
+		self::assertSame( array( 'choose', 'waits' ), array( $image['action'], $image['verdict'] ), (string) json_encode( $image ) );
+		self::assertSame( array(), $held( $image ), 'Nothing holds the image back.' );
+		self::assertSame( array( array( 'post_parent', 30, 1, 'page stueck' ) ), array_map( static fn( $o ) => array( $o['at'], $o['id'], $o['case'], $o['name'] ?? null ), $image['out'] ?? array() ) );
+		self::assertSame( array( array( 'post_content:html:wp-image', 50, 1, 'waits' ) ), $held( self::of( $entries, 'post', '30' )['single'] ), 'The page waits for the image.' );
+
+		// New on the staging site: it waits for the page, which takes it with it.
+		$entries = self::report( $staging, array( self::page( '12', 'stueck', 'l1' ) ), array( $page ) );
+		$image   = self::of( $entries, 'attachment', '50' )['single'];
+		self::assertSame( array( 'create', 'waits' ), array( $image['action'], $image['verdict'] ), (string) json_encode( $image ) );
+		self::assertSame( array( array( 'post_parent', 30, 1, 'waits' ) ), $held( $image ) );
+		self::assertArrayNotHasKey( 'out', $image, 'Its parent is not left out.' );
+		$piece = self::of( $entries, 'post', '30' )['single'];
+		self::assertSame( array( 'choose', 'waits', array() ), array( $piece['action'], $piece['verdict'], $held( $piece ) ), (string) json_encode( $piece ) );
+		self::assertSame( array( array( 'attachment', '50' ) ), array_map( static fn( $w ) => array( $w['kind'], $w['ref'] ), $piece['with'] ?? array() ), 'The page takes the image with it.' );
 	}
 }

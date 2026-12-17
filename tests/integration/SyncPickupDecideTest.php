@@ -892,4 +892,55 @@ final class SyncPickupDecideTest extends TestCase {
 		self::assertStringContainsString( 'wp-image-' . $photo, self::row_a( $gallery )['post_content'] );
 		self::assertSame( 'active', self::pair_of( 'post', $gallery )['state'] );
 	}
+
+	/**
+	 * B3 after Codex. Prüft: a page on both sites whose pair is unclear and
+	 * an image new on the staging site, attached to it (post_parent) and
+	 * shown in it: the image has no button of its own, it waits for the
+	 * page (case 1 at its parent); the row of the page names the image and
+	 * its click takes the page over and adds the image, attached to the page
+	 * on the live site, its pair active. Sonst: the image goes by its own
+	 * button and is created on the live site without its parent (0), and
+	 * the choice of the page never sets it later.
+	 */
+	public function testANewImageAttachedToAnUnclearPageWaitsAndGoesWithTheChoiceOfThePage(): void {
+		self::pair();
+		$gallery = wp_insert_post( wp_slash( self::args( 'page', 'galerie', 'Bilder folgen.' ) ), true );
+		self::assertIsInt( $gallery );
+		$photo_b = self::upload_b( 'neubild.jpg', 'image/jpeg', self::jpeg( 100, 100, array( 3, 200, 9 ) ), array( 'post_title' => 'Neubild' ) );
+		$url     = AB_MCP_IT_Sites::url( 'b' ) . '/wp-content/uploads/2026/10/neubild.jpg';
+		$on_b    = self::b(
+			array(
+				array(
+					'op'   => 'insert_post',
+					'args' => self::args( 'page', 'galerie', '<!-- wp:image {"id":' . $photo_b . '} --><figure class="wp-block-image"><img src="' . $url . '" class="wp-image-' . $photo_b . '"/></figure><!-- /wp:image -->' ),
+					'as'   => 'galerie',
+				),
+			)
+		);
+		self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => $photo_b, 'post_parent' => (int) $on_b['galerie'] ) ) ) );
+		AB_MCP_Transfer::load();
+		self::fetch();
+		self::assertSame( 'unclear', self::pair_of( 'post', $gallery )['state'] );
+
+		// The image: no button of its own, it waits for its page.
+		$n      = (int) self::entry_of( 'attachment', 'neubild.jpg' )['n'];
+		$pieces = array_column( AB_MCP_Transfer::view()['entrance']['pieces'] ?? array(), null, 'n' );
+		self::assertArrayHasKey( $n, $pieces, (string) wp_json_encode( $pieces ) );
+		self::assertSame( array( 'waits', null ), array( $pieces[ $n ]['verdict'], $pieces[ $n ]['form'] ), (string) wp_json_encode( $pieces[ $n ] ) );
+		self::assertSame( array( array( 'post_parent', 1 ) ), array_map( static fn( $h ) => array( $h['at'], $h['case'] ), $pieces[ $n ]['held'] ) );
+		self::assertSame( array(), self::files_a( 'neubild' ) );
+
+		// The page: its row names the image, its click adds it attached to the page.
+		$m = (int) self::entry_of( 'post', 'galerie' )['n'];
+		self::assertStringContainsString( 'adds the image "Neubild" to the live site', self::row_text( $m ), self::row_text( $m ) );
+		$run_id = self::decided( self::post_of( $m, self::form_of( $m ) ) );
+		self::assertSame( 'closed_done', AB_MCP_Sync_Run::get( $run_id )['state'] ?? null, (string) wp_json_encode( AB_MCP_Sync_Run::get( $run_id ) ) );
+		$made = array_values( array_filter( AB_MCP_IT_Sites::rows( 'a', 'postmeta', array( 'meta_key' => '_wp_attached_file' ) ), static fn( $row ) => false !== strpos( (string) $row['meta_value'], 'neubild' ) ) );
+		self::assertCount( 1, $made, 'The image on the live site.' );
+		$image = (int) $made[0]['post_id'];
+		self::assertSame( $gallery, (int) self::row_a( $image )['post_parent'], 'Attached to the page on the live site.' );
+		self::assertStringContainsString( 'wp-image-' . $image, self::row_a( $gallery )['post_content'] );
+		self::assertSame( array( 'active', 'active' ), array( self::pair_of( 'post', $gallery )['state'], self::pair_of( 'attachment', $image )['state'] ) );
+	}
 }
