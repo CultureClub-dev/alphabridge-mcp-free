@@ -1253,7 +1253,16 @@ final class StagingPieceRowsTest extends TestCase {
 	 * unchanged, or changed on staging only); its row says that it differs
 	 * between the two sites and does not say which version is newer; only a
 	 * row whose two sides are both changed says «Changed on both sites».
-	 * Sonst: the row claims a change on the live site that nobody made.
+	 * Each row with the button says sentence R before it («Paaren 2»), with
+	 * the period the clean-up gives: without the filter until KEEP_LAST
+	 * more takeovers have finished if this takeover finishes, and at least
+	 * UNQUALIFIED_DAYS days if it stops part way (B3 and T2 of the Behebung
+	 * at the end of «Paaren 2»), with ab_mcp_staging_backup_days 30 at least 30 days; the
+	 * button is never the main button (ab-btn ab-btn--ghost).
+	 * Sonst: the row claims a change on the live site that nobody made, a
+	 * period that the clean-up does not give (red at e98b0721: «until 3
+	 * more takeovers» alone, while Free keeps the backup of a takeover that
+	 * does not finish 7 days), or no sentence and a bare ab-btn.
 	 */
 	public function testOnlyARowChangedOnBothSitesSaysSo(): void {
 		$decide = array(
@@ -1286,9 +1295,21 @@ final class StagingPieceRowsTest extends TestCase {
 					),
 				),
 			);
-			$row  = self::row( AB_MCP_Transfer_View::html( self::view( self::entrance( array(), array( 'unpaired' => $both ) ) ) ), 11 );
+			$html = AB_MCP_Transfer_View::html( self::view( self::entrance( array(), array( 'unpaired' => $both ) ) ) );
+			$row  = self::row( $html, 11 );
 			$said = implode( '/', $sides ) . ': ' . $row;
 			self::assertStringContainsString( 'Take over the staging version', $row, $said );
+			$r = sprintf( 'The click replaces the version on the live site. If this takeover finishes, that version stays in its backup until %1$d more takeovers have finished; if it stops part way, for at least %2$d days. Until then the Way back in this row can return it.', \AB_MCP_Sync_Schema::KEEP_LAST, \AB_MCP_Sync_Schema::UNQUALIFIED_DAYS );
+			self::assertStringContainsString( $r, $row, $said );
+			self::assertLessThan( strpos( $row, 'Take over the staging version' ), strpos( $row, $r ), 'Sentence R before the button: ' . $said );
+			$buttons = self::xpath( $html )->query( '//*[@data-entry="11"]//button' );
+			self::assertSame( 1, $buttons->length, $said );
+			self::assertSame( 'ab-btn ab-btn--ghost', $buttons->item( 0 )->getAttribute( 'class' ), 'Never the main button: ' . $said );
+			add_filter( \AB_MCP_Protected_Store::BACKUP_DAYS_FILTER, static fn(): int => 30 );
+			$days = self::row( AB_MCP_Transfer_View::html( self::view( self::entrance( array(), array( 'unpaired' => $both ) ) ) ), 11 );
+			unset( $GLOBALS['ab_test_filters'][ \AB_MCP_Protected_Store::BACKUP_DAYS_FILTER ] );
+			self::assertStringContainsString( 'The click replaces the version on the live site. That version is kept in the backup of this takeover for at least 30 days; until then the Way back in this row can return it.', $days, $said );
+			self::assertStringNotContainsString( 'more takeovers', $days, $said );
 			if ( array( 'changed', 'changed' ) === $sides ) {
 				self::assertStringContainsString( 'Changed on both sites', $row, $said );
 				continue;
@@ -1297,5 +1318,66 @@ final class StagingPieceRowsTest extends TestCase {
 			self::assertStringContainsString( 'differs between the two sites', $row, $said );
 			self::assertDoesNotMatchRegularExpression( '/\b(newer|older)\b/i', $row, $said );
 		}
+	}
+
+	/**
+	 * B2 of the Behebung at the end of «Paaren 2». Prüft: with 21 pages
+	 * changed on both sites, the row after the first 20 (its decide refused,
+	 * later) says that it gets its button once a page above is decided,
+	 * taken over or its pair discarded, and fetching again (T1); it never asks to
+	 * take the pages above over first, which would write over their live
+	 * versions. A piece of the list without a conflict keeps its sentence
+	 * (testAfterTheFirstFiftyFetchingBringsTheNextAndThePageAfterPointsToTheFirst).
+	 * Sonst (red at e98b0721): «Take over the pages on the first page first»
+	 * on the 21st conflict.
+	 */
+	public function testTheRowAfterTheFirstTwentyConflictsWaitsForTheDecisionsAbove(): void {
+		$rows = array();
+		for ( $n = 1; $n <= 21; $n++ ) {
+			$rows[] = array(
+				'n'        => $n,
+				'kind'     => 'post',
+				'subtype'  => 'page',
+				'identity' => array( 'post_name' => 'seite-' . $n ),
+				'why'      => 'choose',
+				'sides'    => array(
+					'staging' => 'changed',
+					'live'    => 'changed',
+				),
+				'decide'   => $n <= 20
+					? array(
+						'way'    => 'form',
+						'form'   => str_repeat( 'a', 64 ),
+						'effect' => array(
+							'objects' => array(),
+							'images'  => array(),
+							'out'     => array(),
+						),
+						'live'   => 0,
+					)
+					: array(
+						'way'     => 'refused',
+						'refused' => array(
+							'code' => 'ab_mcp_sync_push_packages',
+							'text' => '',
+							'way'  => true,
+						),
+						'later'   => true,
+					),
+			);
+		}
+		$both = array(
+			'same'  => 0,
+			'live'  => 0,
+			'count' => 21,
+			'rows'  => $rows,
+		);
+		$html = AB_MCP_Transfer_View::html( self::view( self::entrance( array(), array( 'unpaired' => $both ) ) ) );
+		$row  = self::row( $html, 21 );
+		self::assertStringNotContainsString( 'Take over the pages on the first page first', $row );
+		self::assertStringNotContainsString( 'Take over the staging version', $row, 'No button: ' . $row );
+		self::assertStringContainsString( 'This page gets its button once a page above is decided – taken over, or its pair discarded under Object pairs – and you use Fetch the state from staging above again.', $row );
+		self::assertMatchesRegularExpression( self::WAY, $row );
+		self::assertStringContainsString( 'Take over the staging version', self::row( $html, 20 ), 'The 20th has its button.' );
 	}
 }

@@ -549,12 +549,13 @@ final class AB_MCP_Sync_Single {
 		if ( ! is_array( $s ) || ! isset( $s['verdict'], $s['action'] ) ) {
 			return $lock( __( 'The report does not judge this entry as a piece of its own (an older version made it): make a new report (wp_site_diff) and plan again.', 'alphabridge-mcp' ) );
 		}
-		// The choice of the person for the piece itself (P2a of «Paaren», H5):
-		// an unclear pair of the piece that nothing holds back goes as a
-		// takeover would; the action stays choose, so the plan judges it as a
-		// conflict with staging_wins. What goes with it, a conflict, a place
-		// in held and every call of the tool keep the lock.
-		$chosen = $piece && 'staging_wins' === ( $one['choice'] ?? null ) && 'choose' === $s['action'] && 'unclear' === ( $entry['result'] ?? null ) && array() === ( $s['held'] ?? array() );
+		// The choice of the person for the piece itself (P2a of «Paaren», H5;
+		// W2 of «Paaren 2»): an unclear pair, or a conflict of an active pair,
+		// of the piece that nothing holds back goes as a takeover would; the
+		// action stays choose, so the plan judges it as a conflict with
+		// staging_wins. What goes with it (a conflict among it as well), a
+		// place in held and every call of the tool keep the lock.
+		$chosen = $piece && 'staging_wins' === ( $one['choice'] ?? null ) && 'choose' === $s['action'] && in_array( $entry['result'] ?? null, array( 'unclear', 'conflict' ), true ) && array() === ( $s['held'] ?? array() );
 		if ( 'choose' === $s['action'] && ! $chosen ) {
 			return $lock( __( 'The object is changed on both sides (a conflict, or an unclear pair), and a run of one piece makes no choice: decide a conflict with choices in a run of wp_site_push, or change one side so that it is no conflict; an unclear pair a person confirms first (wp_site_pairs action=propose, then confirm). Then make a new report (wp_site_diff).', 'alphabridge-mcp' ) );
 		}

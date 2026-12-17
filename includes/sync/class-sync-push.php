@@ -2406,7 +2406,7 @@ final class AB_MCP_Sync_Push {
 	 * @param array[]    $parts    journal_parts().
 	 * @param array      $made     space => staging id => the item that creates it.
 	 * @param array      $lines    AB_MCP_Sync_Engine::lines().
-	 * @return array n, kind, name, columns, featured, terms, fields.
+	 * @return array n, kind, name, live_title, columns, featured, terms, fields.
 	 */
 	private static function effect_of( array $item, array $line, array $prepared, $current, array $parts, array $made, array $lines ) {
 		$row     = is_array( $current['row'] ?? null ) ? $current['row'] : array();
@@ -2450,13 +2450,15 @@ final class AB_MCP_Sync_Push {
 			}
 		}
 		return array(
-			'n'        => (int) $item['n'],
-			'kind'     => (string) $item['kind'],
-			'name'     => (string) ( $prepared['postarr']['post_title'] ?? ( $line['identity']['file'] ?? $item['staging_ref'] ) ),
-			'columns'  => $columns,
-			'featured' => $featured,
-			'terms'    => $terms,
-			'fields'   => $fields,
+			'n'          => (int) $item['n'],
+			'kind'       => (string) $item['kind'],
+			'name'       => (string) ( $prepared['postarr']['post_title'] ?? ( $line['identity']['file'] ?? $item['staging_ref'] ) ),
+			// The title the object has here now, which the step writes over (B1 of the Behebung at the end of «Paaren 2»): null where the step writes no title or this site has none.
+			'live_title' => isset( $prepared['postarr']['post_title'], $row['post_title'] ) ? (string) $row['post_title'] : null,
+			'columns'    => $columns,
+			'featured'   => $featured,
+			'terms'      => $terms,
+			'fields'     => $fields,
 		);
 	}
 
@@ -2586,7 +2588,8 @@ final class AB_MCP_Sync_Push {
 		if ( null !== $refused ) {
 			return $refused;
 		}
-		$choice = self::choice_of( $a, $found, $n );
+		$result = null;
+		$choice = self::choice_of( $a, $found, $n, $result );
 		if ( is_wp_error( $choice ) ) {
 			return $choice;
 		}
@@ -2619,7 +2622,50 @@ final class AB_MCP_Sync_Push {
 			// a plugin or theme as the piece).
 			return new WP_Error( 'ab_mcp_sync_push_nothing', __( 'Nothing of the selection is written in this version: no entry a takeover writes was chosen. Choose entries the report marks take_over or create of a kind this site writes; the preview names every other entry as locked, with its reason.', 'alphabridge-mcp' ) );
 		}
-		return $plan;
+		// The conflict of an active pair still holds (N3 of «Paaren 2»), one
+		// place for the row and the click; a run of its own that is open goes
+		// on as it began (goes_on_with()).
+		$holds = 'conflict' === $result && ! isset( $plan['existing_run'] ) ? self::conflict_holds( $plan, $n ) : null;
+		return null === $holds ? $plan : $holds;
+	}
+
+	/**
+	 * Whether the conflict of the piece of the choice still holds (N3 of
+	 * «Paaren 2»): its pair, read fresh, is active (bound() lets an unclear
+	 * pair of a piece with choose through, and chosen_pair() would align
+	 * it), its base here is not the hash of this site now, and its base of
+	 * staging is not the hash of the staging line the plan writes, so the
+	 * report would still say changed on both sites (as
+	 * AB_MCP_Sync_Decision::side_state() compares them). A pair aligned anew
+	 * since the report (the AI assistant kept the live version, say) is not
+	 * written over: the refusal of a plan not shown, nothing written. A
+	 * pair that cannot be read refuses with its error; no item of the piece
+	 * or an empty hash never counts as different.
+	 *
+	 * @param array $plan The plan of the choice (plan(), no run of its own open).
+	 * @param int   $n    The entry of the piece.
+	 * @return WP_Error|null Null where it holds.
+	 */
+	private static function conflict_holds( array $plan, $n ) {
+		$item = null;
+		foreach ( $plan['objects'] as $one ) {
+			if ( (int) ( $one['n'] ?? 0 ) === (int) $n && isset( $one['pair_id'] ) ) {
+				$item = $one;
+			}
+		}
+		if ( null === $item || '' === (string) ( $item['live_hash'] ?? '' ) || '' === (string) ( $item['staging_hash'] ?? '' ) ) {
+			return self::not_shown( $n );
+		}
+		$pair = AB_MCP_Sync_Pairs::get( (int) $item['pair_id'] );
+		if ( is_wp_error( $pair ) ) {
+			return $pair;
+		}
+		$live    = is_array( $pair ) ? (string) $pair['base_live'] : '';
+		$staging = is_array( $pair ) ? (string) $pair['base_staging'] : '';
+		if ( ! is_array( $pair ) || 'active' !== $pair['state'] || '' === $live || '' === $staging || hash_equals( $live, (string) $item['live_hash'] ) || hash_equals( $staging, (string) $item['staging_hash'] ) ) {
+			return self::not_shown( $n );
+		}
+		return null;
 	}
 
 	/**
@@ -2893,11 +2939,11 @@ final class AB_MCP_Sync_Push {
 	/**
 	 * Whether an entry is offered with the choice of the staging version
 	 * (P2a of «Paaren», H5 and H9; the row, piece_refs() and the plan): a
-	 * piece of its own (own_piece()) whose pair is unclear and that waits
-	 * for that choice alone (single.action choose, nothing in single.held),
-	 * on both sites, read whole on both (sides unchanged or changed), with
-	 * its ref on both and its pair. A conflict of an active pair is not
-	 * (it comes with «Paaren 2»).
+	 * piece of its own (own_piece()) whose pair is unclear, or a conflict of
+	 * its active pair (W2 of «Paaren 2»), that waits for that choice alone
+	 * (single.action choose, nothing in single.held), on both sites, read
+	 * whole on both (sides unchanged or changed), with its ref on both and
+	 * its pair.
 	 *
 	 * @param array $entry An entry of the report.
 	 * @return bool
@@ -2908,7 +2954,7 @@ final class AB_MCP_Sync_Push {
 		$read   = array( 'unchanged', 'changed' );
 		return self::own_piece( $entry )
 			&& 'choose' === ( $single['action'] ?? null )
-			&& 'unclear' === ( $entry['result'] ?? null )
+			&& in_array( $entry['result'] ?? null, array( 'unclear', 'conflict' ), true )
 			&& array() === ( $single['held'] ?? array() )
 			&& in_array( $sides['staging'] ?? null, $read, true )
 			&& in_array( $sides['live'] ?? null, $read, true )
@@ -2918,14 +2964,15 @@ final class AB_MCP_Sync_Push {
 	/**
 	 * The choice of a request of the person (P2a of «Paaren»): none where it
 	 * names none; staging_wins for choice staging on an entry decidable()
-	 * says yes to; else the refusal.
+	 * says yes to, with its result (unclear or conflict); else the refusal.
 	 *
-	 * @param array $a     The arguments.
-	 * @param array $found AB_MCP_Sync_Report::find().
-	 * @param int   $n     The entry of the piece.
+	 * @param array       $a      The arguments.
+	 * @param array       $found  AB_MCP_Sync_Report::find().
+	 * @param int         $n      The entry of the piece.
+	 * @param string|null $result Set to the result of the entry where it was read.
 	 * @return string|null|WP_Error
 	 */
-	private static function choice_of( array $a, array $found, $n ) {
+	private static function choice_of( array $a, array $found, $n, &$result = null ) {
 		if ( ! array_key_exists( 'choice', $a ) ) {
 			return null;
 		}
@@ -2944,6 +2991,7 @@ final class AB_MCP_Sync_Push {
 			/* translators: %d: entry number of the report. */
 			return new WP_Error( 'ab_mcp_sync_push_undecidable', sprintf( __( 'The takeover of entry %d with the staging version does not begin: it is offered only for a page, post or image that is on both sites, differs, was read whole on both and has nothing that holds it back. Nothing was written. Load the page AlphaBridge → Staging again: the row of the entry names what holds it back and the way.', 'alphabridge-mcp' ), (int) $n ) );
 		}
+		$result = (string) $entries[ $n ]['result'];
 		return 'staging_wins';
 	}
 

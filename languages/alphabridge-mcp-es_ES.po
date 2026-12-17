@@ -12064,3 +12064,25 @@ msgstr[1] "También añade las imágenes %s al sitio de producción."
 #, php-format
 msgid "Also adds %s to the live site."
 msgstr "También añade %s al sitio de producción."
+
+msgid "The click replaces the version on the live site."
+msgstr "El clic sustituye la versión en el sitio de producción."
+
+#, php-format
+msgid "That version is kept in the backup of this takeover for at least %d day; until then the Way back in this row can return it."
+msgid_plural "That version is kept in the backup of this takeover for at least %d days; until then the Way back in this row can return it."
+msgstr[0] "Esa versión se conserva en la copia de seguridad de este traspaso durante al menos %d día; hasta entonces, la Vuelta atrás de esta fila puede devolverla."
+msgstr[1] "Esa versión se conserva en la copia de seguridad de este traspaso durante al menos %d días; hasta entonces, la Vuelta atrás de esta fila puede devolverla."
+
+#, php-format
+msgid "If this takeover finishes, that version stays in its backup until %1$d more takeover has finished; if it stops part way, for at least %2$d days. Until then the Way back in this row can return it."
+msgid_plural "If this takeover finishes, that version stays in its backup until %1$d more takeovers have finished; if it stops part way, for at least %2$d days. Until then the Way back in this row can return it."
+msgstr[0] "Si este traspaso termina, esa versión se queda en su copia de seguridad hasta que termine %1$d traspaso más; si se detiene a medias, al menos %2$d días. Hasta entonces, la Vuelta atrás de esta fila puede devolverla."
+msgstr[1] "Si este traspaso termina, esa versión se queda en su copia de seguridad hasta que terminen %1$d traspasos más; si se detiene a medias, al menos %2$d días. Hasta entonces, la Vuelta atrás de esta fila puede devolverla."
+
+#, php-format
+msgid "The click replaces the version on the live site, the page “%s”."
+msgstr "El clic sustituye la versión en el sitio de producción, la página «%s»."
+
+msgid "This page gets its button once a page above is decided – taken over, or its pair discarded under Object pairs – and you use Fetch the state from staging above again."
+msgstr "Esta página recibe su botón en cuanto se decide una página de arriba – traspasada, o con su par descartado en Pares de objetos – y usas de nuevo Traer el estado de staging arriba."

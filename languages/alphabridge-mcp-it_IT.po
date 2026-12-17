@@ -12064,3 +12064,25 @@ msgstr[1] "Aggiunge anche le immagini %s al sito di produzione."
 #, php-format
 msgid "Also adds %s to the live site."
 msgstr "Aggiunge anche %s al sito di produzione."
+
+msgid "The click replaces the version on the live site."
+msgstr "Il clic sostituisce la versione sul sito di produzione."
+
+#, php-format
+msgid "That version is kept in the backup of this takeover for at least %d day; until then the Way back in this row can return it."
+msgid_plural "That version is kept in the backup of this takeover for at least %d days; until then the Way back in this row can return it."
+msgstr[0] "Questa versione resta nel backup di questo trasferimento per almeno %d giorno; fino ad allora la Via del ritorno in questa riga può ripristinarla."
+msgstr[1] "Questa versione resta nel backup di questo trasferimento per almeno %d giorni; fino ad allora la Via del ritorno in questa riga può ripristinarla."
+
+#, php-format
+msgid "If this takeover finishes, that version stays in its backup until %1$d more takeover has finished; if it stops part way, for at least %2$d days. Until then the Way back in this row can return it."
+msgid_plural "If this takeover finishes, that version stays in its backup until %1$d more takeovers have finished; if it stops part way, for at least %2$d days. Until then the Way back in this row can return it."
+msgstr[0] "Se questo trasferimento termina, questa versione resta nel suo backup finché non sarà terminato %1$d altro trasferimento; se si interrompe a metà, almeno %2$d giorni. Fino ad allora la Via del ritorno in questa riga può ripristinarla."
+msgstr[1] "Se questo trasferimento termina, questa versione resta nel suo backup finché non saranno terminati %1$d altri trasferimenti; se si interrompe a metà, almeno %2$d giorni. Fino ad allora la Via del ritorno in questa riga può ripristinarla."
+
+#, php-format
+msgid "The click replaces the version on the live site, the page “%s”."
+msgstr "Il clic sostituisce la versione sul sito di produzione, la pagina “%s”."
+
+msgid "This page gets its button once a page above is decided – taken over, or its pair discarded under Object pairs – and you use Fetch the state from staging above again."
+msgstr "Questa pagina riceve il suo pulsante non appena una pagina qui sopra è decisa – trasferita, o con la sua coppia scartata in Coppie di oggetti – e usi di nuovo Recupera lo stato dallo staging qui sopra."

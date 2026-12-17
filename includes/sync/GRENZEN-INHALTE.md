@@ -220,23 +220,71 @@ Menü-Schreiber in der Liste der Struktur dort
   (Integration), `testAnObjectWithoutTheStatusOfTheInventoryIsNeverPackedAndOneNamedAsACredentialIsCounted`
   (Unit, ohne die Behebung rot).
 
-## Paaren (Zweig «Paaren», P1 und P2)
+## Paaren (Zweige «Paaren», P1 und P2, und «Paaren 2», PW)
 
 - Umfang (§3): Eine Zeile mit dem Knopf «Take over the staging version»
   gibt es nur für eine Seite, einen Beitrag oder ein Bild, dessen Paar
-  `unclear` ist und das nur auf diese Wahl wartet
-  (`AB_MCP_Sync_Push::decidable()`); `uncertain` hat keinen Knopf, es gibt
-  keinen Textvergleich und kein Sammel-Verwerfen, und die Wahl ist nur die
-  Fassung von Staging (`choice` `live` ist eine Absage). Ein Konflikt eines
-  aktiven Paars (B1) zeigt den Satz von «Bildschirm» A mit dem Weg über den
-  KI-Assistenten, ohne Knopf; Konflikte ohne KI kommen mit «Paaren 2».
+  `unclear` ist oder dessen aktives Paar einen Konflikt hat (auf beiden
+  Sites geändert, seit es angeglichen ist; «Paaren 2») und das nur auf
+  diese Wahl wartet (`AB_MCP_Sync_Push::decidable()`); die Wahl gilt nur
+  dem Stück selbst, was mit ihm geht, behält seine Sperre, und das Werkzeug
+  plant keinen Lauf eines Stücks (`single_item`), auch nicht mit Wahl.
+  `uncertain` hat keinen Knopf, es gibt keinen Textvergleich und kein
+  Sammel-Verwerfen, und die Wahl ist nur die Fassung von Staging (`choice`
+  `live` ist eine Absage).
+- Satz R auf jeder Zeile mit diesem Knopf, vor dem Knopf
+  (`AB_MCP_Transfer_View::replaces_html()`): «The click replaces the
+  version on the live site.» und die Frist, die die Bereinigung der
+  Sicherung gibt: mit `AB_MCP_Protected_Store::backup_days()` grösser 0
+  «… for at least %d days …» (ein nicht qualifizierter Abschluss bekommt
+  `max( UNQUALIFIED_DAYS, days )`, nie weniger), sonst «If this takeover
+  finishes, that version stays in its backup until %1$d more takeovers
+  have finished; if it stops part way, for at least %2$d days. …» mit
+  `AB_MCP_Sync_Schema::KEEP_LAST` (3) und `UNQUALIFIED_DAYS` (7), auch wo
+  der Filter keine ganze Zahl gibt (`null`; Behebung am Ende von «Paaren
+  2», B3, T2). Ist der Titel der Seite
+  auf Live ein anderer als der der Fassung von Staging, die die Zeile
+  nennt, sagt der erste Satz, welche Seite der Klick ersetzt: «The click
+  replaces the version on the live site, the page “%s”.» mit dem Titel auf
+  Live (`live_title` in `AB_MCP_Sync_Push::effect()`, B1); bei gleichem
+  Titel bleibt der Satz, wie er ist. Der Knopf ist nie Hauptknopf (`ab-btn
+  ab-btn--ghost`): ohne das Datum von Staging sagt die Zeile nicht, welche
+  Fassung neuer ist (`testOnlyARowChangedOnBothSitesSaysSo`, PA-7, PA-8,
+  `testAConflictWhoseTitlesDifferNamesTheLivePageItReplaces`).
+- N3: Der Klick auf einen Konflikt schreibt nur, wo der Konflikt am frisch
+  gelesenen Paar noch gilt: `active`, `base_live` ungleich dem Hash von
+  Live, `base_staging` ungleich dem Hash der Zeile von Staging (am Ende von
+  `AB_MCP_Sync_Push::person_plan()`, nur ohne offenen eigenen Lauf; ein
+  offener Lauf geht wie in «Paaren» über `goes_on_with()` weiter). Sonst
+  wird nichts geschrieben, die Zeile hat keinen Knopf und nennt «Fetch the
+  state from staging» als Weg. Ein Paar, das sich nicht lesen lässt, sagt
+  mit seinem Fehler ab; ein fehlendes Item oder ein leerer Hash sagt ab und
+  gilt nie als «ungleich»
+  (`testTheClickOnAConflictWritesNothingWhereItsPlanNoLongerHolds`).
+- «Keep the live version» gibt es nicht (§5 (1), W1 auf der Merkliste):
+  Wer die Fassung auf Live behalten will, klickt nicht; die Zeile bleibt,
+  bis Staging angeglichen und neu abgeholt ist, das Paar verworfen ist oder
+  der KI-Assistent die Live-Fassung wählt.
 - Je Abholen kommen die Inhalte der ersten 20 solchen Zeilen
   (`AB_MCP_Transfer::CHOSEN`, F7b); die späteren zeigen keinen Knopf und
-  sagen, zuerst die oberen zu übernehmen und dann erneut abzuholen, ihr
-  Klick wird ohne Schreiben abgesagt
-  (`testThePackagesWithoutThePieceRefuseItsClickUntilFetchingBringsIt`).
+  sagen «This page gets its button once a page above is decided – taken
+  over, or its pair discarded under Object pairs – and you use Fetch the
+  state from staging above again.» (T1); ihr Klick wird ohne Schreiben
+  abgesagt
+  (`testThePackagesWithoutThePieceRefuseItsClickUntilFetchingBringsIt`,
+  `testTheRowAfterTheFirstTwentyConflictsWaitsForTheDecisionsAbove`).
   Wer keine der ersten entscheiden will, erreicht die späteren nur über den
+  KI-Assistenten. Ein Konflikt jenseits der ersten 20 bekommt seinen Knopf
+  erst, wenn frühere entschieden sind und neu abgeholt ist, nicht schon
+  beim nächsten Abholen (§5 (5) nach Prüfstelle N2). Der Satz dieser
+  Zeilen rät nicht zum Übernehmen und damit nicht zum Überschreiben der
+  Fassungen auf Live (B2); der Satz «Take over the pages on the first page
+  first, then fetch again …» bleibt den Stücken der Liste ohne Konflikt
+  (nach der ersten Seite der Liste). Konflikte von
+  Kategorien und anderem, das kein eigenes Stück ist, bleiben beim
   KI-Assistenten.
+- «Alles übernehmen» (eigener Zweig, später) nimmt ein Stück mit neuerer
+  Fassung auf Live nie mit; der Konflikt bleibt ein Klick je Zeile.
 - Gleich ist eng, aber nicht eindeutig (F2e): Zwei unabhängig angelegte
   Stücke, die in Art, Adresse, Sprache, Elternpfad und allem Verglichenen
   gleich sind, gelten beim Abholen als dasselbe und bekommen ein Paar
@@ -247,12 +295,24 @@ Menü-Schreiber in der Liste der Struktur dort
   Status nur für Beiträge nennt (M1, F2d). Das entscheidet nichts: Der Plan
   der Wahl sagt ab (`post:in_trash` im Schreiber der Bilder), die Zeile
   hat keinen Knopf.
-- «Take back» stellt nicht her (M2, F3e): was auf Live seither geändert
-  wurde, einen Status, dessen Termin inzwischen abgelaufen ist, eine Seite
-  der obersten Ebene bei einem Menü, das Seiten selbst ergänzt, und ein
-  Paar, das inzwischen `unclear` oder `residual` ist. Wo die Rücknahme ganz
+- Der Rückweg («Way back» in der Zeile, dort «Take this pair back») stellt
+  nicht her (M2, F3e): was auf Live seither geändert wurde, einen Status,
+  dessen Termin inzwischen abgelaufen ist, eine Seite der obersten Ebene
+  bei einem Menü, das Seiten selbst ergänzt, und ein Paar, das inzwischen
+  `unclear` oder `residual` ist. Das gilt ebenso für die Fassung auf Live,
+  die der Klick auf einen Konflikt überschrieben hat. Wo die Rücknahme ganz
   gelingt, steht die Zeile wieder mit Knopf da; sonst die Zeile von A mit
   ihrem Hinweis. Die Zeile verspricht nicht mehr als die von A.
+- Die Sicherung der überschriebenen Fassung hält nur so lange, wie die
+  Bereinigung sie behält (Entscheid 20): in Free, bis `KEEP_LAST` (3)
+  weitere Übernahmen gelungen abgeschlossen sind (die letzten drei gelungenen
+  Abschlüsse bleiben); ein abgebrochener, als geprüft geschlossener oder
+  zurückgenommener Lauf 7 Tage
+  (`UNQUALIFIED_DAYS`); in Pro 30 Tage (Filter
+  `ab_mcp_staging_backup_days`). Danach kann der Rückweg sie nicht mehr
+  zurückholen. Satz R nennt nur die Frist, die `backup_days()`,
+  `KEEP_LAST` und `UNQUALIFIED_DAYS` geben; die Behaltensregeln ändert
+  «Paaren 2» nicht.
 - Verwerfen auf der Seite gilt dauerhaft, aber begrenzt (M3, F7c, W3):
   `AB_MCP_Transfer::discard()` schreibt den Ausschluss in die Option
   `ab_mcp_sync_pairs_apart`, dann verwirft es über
@@ -273,8 +333,15 @@ Menü-Schreiber in der Liste der Struktur dort
   "…" first (it is in this list), then fetch the state from staging
   again.»). Kein Schaden, ein Abholen mehr; ein im Klon gleiches Bild ist
   schon `active` und hält nichts auf. Das frische Nachrechnen von `held`
-  kommt mit «Paaren 2»
+  ist nicht Teil von «Paaren 2» (nur PW) und bleibt offen
   (`testAnImageHasItsOwnRowAndThePageThatWaitsNamesBothSteps`).
+- Folge von B3 (Behebung am Ende von «Paaren», Weg A): Die Elternseite
+  eines Bilds, das auf dieser Site schon ist, bleibt beim Lauf eines
+  Stücks draussen (Fall 1 an A in `AB_MCP_Sync_Single::place()`, `out`;
+  `single.out` nennt sie). Das Bild bekommt seinen Knopf, seine
+  Elternseite auf Live bleibt, wie sie ist; ein
+  Bild, dessen Elternseite ein unklares Paar hat, geht darum mit den Eltern
+  wie auf Live, statt auf die Wahl der Seite zu warten.
 - Abweichung im Lauf: `AB_MCP_Sync_Run::create()` fragt
   `AB_MCP_Sync_Pickup::fetching()` statt der blossen Sperre des Abholens,
   weil der Klick diese Sperre selbst hält (`idle_for()`) und seinen Lauf
