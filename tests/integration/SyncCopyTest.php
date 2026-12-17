@@ -695,7 +695,8 @@ final class SyncCopyTest extends TestCase {
 
 			// K4b: the next look of an open tab shows A connected and the form that fetches when the page opens.
 			list( $open, $said ) = self::place();
-			self::assertStringContainsString( 'This site is connected to its staging copy ' . self::COPY . '.', $open );
+			self::assertStringContainsString( 'The copy ' . self::COPY . ' reported and its key is confirmed here; that the copy keeps it is not confirmed yet.', $open, '4 of Beh-3: neutral, no «connected».' );
+			self::assertStringContainsString( 'value="ab_mcp_staging_copy"', $open, 'M7: beside the copy that stands, the button of a new copy that replaces it (red before: none).' );
 			self::assertStringContainsString( 'data-ab-auto-open', $open, 'With a tab open: fetching begins without a click (' . $said . ').' );
 			self::assertStringNotContainsString( 'data-ab-auto-look', $open );
 
@@ -993,7 +994,7 @@ final class SyncCopyTest extends TestCase {
 			);
 			self::assertSame( array( true, 'used' ), array( $kept['saved'], $kept['word'] ) );
 			wp_cache_flush();
-			self::assertSame( 'lost', AB_MCP_Sync_Copy::state()['state'], 'B13: B reported from its address with another key, so A is not connected (red before: connected).' );
+			self::assertSame( 'connected', AB_MCP_Sync_Copy::state()['state'], '4 of Beh-3: no lost; the receipt of B stands, and the place says neutrally that B reported.' );
 			self::assertIsArray( AB_MCP_IT_Sites::option_row( 'b', self::SECRET ), 'M4: the secret did not go.' );
 			self::assertNull( self::mark( 'b' )['word'] ?? null, 'M4: the mark keeps no word while the secret stays.' );
 			self::aged();
@@ -1029,6 +1030,13 @@ final class SyncCopyTest extends TestCase {
 			self::past( 'a', self::DONE );
 			self::assertSame( 'expired', AB_MCP_Sync_Copy::state()['state'] );
 			self::assertNull( AB_MCP_IT_Sites::option_row( 'a', self::DONE ) );
+
+			// A receipt from before key_id (a32025da), still within its end,
+			// counts as past it and goes (5 of Beh-3).
+			$hex = str_repeat( 'a', 64 );
+			AB_MCP_Sync_Key::store_secret( self::DONE, array( 'tag' => $hex, 'claim' => $hex, 'answer' => '{}', 'used' => $hex, 'from' => self::COPY, 'until' => time() + HOUR_IN_SECONDS ) );
+			self::assertSame( 'expired', AB_MCP_Sync_Copy::state()['state'], '5 of Beh-3: past its end (red before: unread, and no button).' );
+			self::assertNull( AB_MCP_IT_Sites::option_row( 'a', self::DONE ), '5 of Beh-3: and gone.' );
 
 			// A new copy past its end: the secret goes on A and B with the
 			// first request, the mark of B stays with the word expired, no
@@ -1112,10 +1120,9 @@ final class SyncCopyTest extends TestCase {
 				),
 				$answers
 			);
-			self::assertSame( array( 'none', 2, '"result":"ok"', '"result":"used' ), array( $six['word'], count( $six['meanwhile']['calls'] ), substr( (string) ( $six['meanwhile']['answers'][0] ?? '' ), 1, 13 ), substr( (string) ( $six['meanwhile']['answers'][1] ?? '' ), 1, 14 ) ), 'H4: A answered ok, B took nothing and told A so (B13).' );
-			self::assertNotSame( $six['meanwhile']['calls'][0]['header'], $six['meanwhile']['calls'][1]['header'], 'B13: another key.' );
+			self::assertSame( array( 'none', 1, '"result":"ok"' ), array( $six['word'], count( $six['meanwhile']['calls'] ), substr( (string) ( $six['meanwhile']['answers'][0] ?? '' ), 1, 13 ) ), 'H4: A answered ok, B took nothing and sends no second header (4 of Beh-3; red before: 2).' );
 			wp_cache_flush();
-			self::assertSame( 'lost', AB_MCP_Sync_Copy::state()['state'], 'B13: A says B keeps not its key (red before: connected).' );
+			self::assertSame( 'connected', AB_MCP_Sync_Copy::state()['state'], '4 of Beh-3: no lost; the place says neutrally that the copy reported.' );
 			// B11: the receipt of the pair before says nothing once a person changed the pair.
 			self::assertIsArray( AB_MCP_Staging::save( 'production', 'https://neu-staging.example', null, $admin, 'form' ) );
 			self::assertSame( 'none', AB_MCP_Sync_Copy::state()['state'], 'B11 (red before: connected).' );

@@ -12120,8 +12120,8 @@ msgid "No copy reported in time: the copy connects by itself only within 24 hour
 msgstr "Aucune copie ne s’est signalée à temps : la copie ne se connecte d’elle-même que dans les 24 heures qui suivent le clic. Cliquez à nouveau sur « Créer une copie de staging », puis faites la copie."
 
 #, php-format
-msgid "This site is connected to its staging copy %s. Fetch its state now, so pages are paired while both sites are still the same."
-msgstr "Ce site est connecté à sa copie de staging %s. Récupérez maintenant son état, afin que les pages soient appariées tant que les deux sites sont encore identiques."
+msgid "The copy %s reported and its key is confirmed here; that the copy keeps it is not confirmed yet. Fetch its state now, so pages are paired while both sites are still the same."
+msgstr "La copie %s s’est signalée et sa clé est confirmée ici ; que la copie la conserve n’est pas encore confirmé. Récupérez maintenant son état, afin que les pages soient appariées tant que les deux sites sont encore identiques."
 
 #, php-format
 msgid "Connecting with %s by itself."
@@ -12201,10 +12201,6 @@ msgstr "Cette copie ne peut pas joindre %s d’elle-même : elle a besoin d’un
 #, php-format
 msgid "The live site %s already took a report of this preparation, with a key this copy does not keep, so it does not connect by itself. Use Other ways: save this site as its staging site, make or renew the key, and confirm the pairing code on the live site."
 msgstr "Le site de production %s a déjà accepté un signalement de cette préparation, avec une clé que cette copie ne conserve pas, elle ne se connecte donc pas d’elle-même. Utilisez Autres moyens : enregistrez ce site comme son site de staging, créez ou renouvelez la clé et confirmez le code d’appairage sur le site de production."
-
-#, php-format
-msgid "The copy %s reported again with another key, so it does not keep the key confirmed here and is not connected. Make a staging copy again, or confirm a new key of the copy with its pairing code under Other ways."
-msgstr "La copie %s s’est signalée à nouveau avec une autre clé : elle ne conserve donc pas la clé confirmée ici et n’est pas connectée. Créez à nouveau une copie de staging, ou confirmez une nouvelle clé de la copie avec son code d’appairage sous Autres moyens."
 
 #, php-format
 msgid "Make a staging copy to replace the staging site %1$s: the new copy takes its place as soon as it reports; until then %1$s stays paired with this site."

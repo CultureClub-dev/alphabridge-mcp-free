@@ -2466,9 +2466,10 @@ class AB_MCP_Admin {
 			return null === $lage ? '' : $this->place_html( $lage );
 		}
 		// Right after the report of a copy the live site says what the copy
-		// says (M1), above the button that fetches; else where its copy
-		// stands, and with nothing under way the button of a new copy that
-		// replaces this staging site once it reports (B9 of the fix).
+		// says (M1), with the button of a new copy that replaces it (M7),
+		// above the button that fetches; else where its copy stands, and with
+		// nothing under way the button of a new copy that replaces this
+		// staging site once it reports (B9 of the fix).
 		$lage = class_exists( 'AB_MCP_Sync_Copy' ) && class_exists( 'AB_MCP_Sync_Order' ) ? AB_MCP_Sync_Copy::state() : null;
 		$pair = AB_MCP_Staging::record()['pair'];
 		if ( null !== $lage && 'none' === $lage['state'] && null !== $pair ) {
@@ -2524,11 +2525,12 @@ class AB_MCP_Admin {
 	/**
 	 * The place of the button, per state of place_lage() (part K4a): one
 	 * sentence and its way. The button «Make a staging copy» only where it is
-	 * a step of a live site (none, expired; lost; beside a staging site that
-	 * stands, replace and a pair without a confirmed key, whose sentence then
-	 * says that a new copy replaces it once it reports, B9 of the fix); a
-	 * copy never shows it (M3). Other ways: the form of role and address, or
-	 * the key of the pair.
+	 * a step of a live site (none, expired; beside a staging site that
+	 * stands, connected, replace and a pair without a confirmed key, whose
+	 * sentence then says that a new copy replaces it once it reports, B9 and
+	 * M7 of the fix); a copy never shows it (M3). Connected says neutrally
+	 * that the copy reported, not that it keeps the key (4 of Beh-3). Other
+	 * ways: the form of role and address, or the key of the pair.
 	 *
 	 * @param array $lage What place_lage() gave.
 	 * @return string HTML, escaped.
@@ -2556,14 +2558,8 @@ class AB_MCP_Admin {
 				break;
 			case 'connected':
 				/* translators: %s: address of the staging copy. */
-				$text = sprintf( __( 'This site is connected to its staging copy %s. Fetch its state now, so pages are paired while both sites are still the same.', 'alphabridge-mcp' ), $address );
-				$link = '';
-				break;
-			case 'lost':
-				/* translators: %s: address of the staging copy. */
-				$text   = sprintf( __( 'The copy %s reported again with another key, so it does not keep the key confirmed here and is not connected. Make a staging copy again, or confirm a new key of the copy with its pairing code under Other ways.', 'alphabridge-mcp' ), $address );
+				$text   = sprintf( __( 'The copy %s reported and its key is confirmed here; that the copy keeps it is not confirmed yet. Fetch its state now, so pages are paired while both sites are still the same.', 'alphabridge-mcp' ), $address ) . ' ' . self::replace_text( $address );
 				$button = true;
-				$link   = '#' . self::STAGING_TRUST;
 				break;
 			case 'replace':
 				$text   = self::replace_text( $address );

@@ -12120,8 +12120,8 @@ msgid "No copy reported in time: the copy connects by itself only within 24 hour
 msgstr "Nessuna copia si è segnalata in tempo: la copia si collega da sola solo entro 24 ore dal clic. Fai di nuovo clic su «Crea una copia di staging», poi fai la copia."
 
 #, php-format
-msgid "This site is connected to its staging copy %s. Fetch its state now, so pages are paired while both sites are still the same."
-msgstr "Questo sito è collegato alla sua copia di staging %s. Recupera ora il suo stato, così le pagine vengono abbinate finché i due siti sono ancora uguali."
+msgid "The copy %s reported and its key is confirmed here; that the copy keeps it is not confirmed yet. Fetch its state now, so pages are paired while both sites are still the same."
+msgstr "La copia %s si è segnalata e la sua chiave è confermata qui; che la copia la conservi non è ancora confermato. Recupera ora il suo stato, così le pagine vengono abbinate finché i due siti sono ancora uguali."
 
 #, php-format
 msgid "Connecting with %s by itself."
@@ -12201,10 +12201,6 @@ msgstr "Questa copia non può raggiungere %s da sola: le serve un indirizzo http
 #, php-format
 msgid "The live site %s already took a report of this preparation, with a key this copy does not keep, so it does not connect by itself. Use Other ways: save this site as its staging site, make or renew the key, and confirm the pairing code on the live site."
 msgstr "Il sito di produzione %s ha già accettato una segnalazione di questa preparazione, con una chiave che questa copia non conserva, quindi non si collega da sola. Usa Altri modi: salva questo sito come suo sito di staging, crea o rinnova la chiave e conferma il codice di abbinamento sul sito di produzione."
-
-#, php-format
-msgid "The copy %s reported again with another key, so it does not keep the key confirmed here and is not connected. Make a staging copy again, or confirm a new key of the copy with its pairing code under Other ways."
-msgstr "La copia %s si è segnalata di nuovo con un’altra chiave, quindi non conserva la chiave confermata qui e non è collegata. Crea di nuovo una copia di staging, oppure conferma una nuova chiave della copia con il suo codice di abbinamento in Altri modi."
 
 #, php-format
 msgid "Make a staging copy to replace the staging site %1$s: the new copy takes its place as soon as it reports; until then %1$s stays paired with this site."

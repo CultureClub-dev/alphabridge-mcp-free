@@ -284,9 +284,9 @@ final class AB_MCP_Sync_Copy {
 	/**
 	 * Where the copy stands, for the place of the button (part K4), in the
 	 * order of M3: connected (a receipt of the pair and the anchor that stand;
-	 * address: the copy), lost (the same, after the copy reported again
-	 * without its key), waiting (a secret; until), expired (something past
-	 * its end, removed by this call), none;
+	 * address: the copy; whether the copy keeps the key is not said here),
+	 * waiting (a secret; until), expired (something past its end, removed by
+	 * this call), none;
 	 * unread where a row does not read. Under the lock, where it is free, it
 	 * first removes a secret beside a receipt (A2) and what is past its end.
 	 * On a copy the place of the copy instead (copy_state(), M3 of part K2b),
@@ -316,16 +316,15 @@ final class AB_MCP_Sync_Copy {
 			return self::lage( 'unread' );
 		}
 		// connected only where the receipt names the pair and the anchor that
-		// stand, on one stand read past every cache (B11); lost where the copy
-		// reported again from its address with another key, so it keeps not
-		// the one taken (B13). An older receipt says nothing.
+		// stand, on one stand read past every cache (B11). An older receipt
+		// says nothing.
 		$stand = is_array( $done ) ? AB_MCP_Sync_Anchor::stand() : null;
 		if ( false === $stand ) {
 			return self::lage( 'unread' );
 		}
 		$active = null !== $stand ? AB_MCP_Sync_Anchor::active( $stand ) : null;
 		if ( null !== $active && AB_MCP_Staging::normalize_url( $done['from'] ) === $stand['partner'] && hash_equals( $done['key_id'], (string) $active['key_id'] ) ) {
-			return self::lage( isset( $done['lost'] ) ? 'lost' : 'connected', $done['until'], $done['from'] );
+			return self::lage( 'connected', $done['until'], $done['from'] );
 		}
 		if ( is_array( $prep ) ) {
 			return self::lage( $prep['until'] < time() ? 'expired' : 'waiting', $prep['until'] );
@@ -646,20 +645,9 @@ final class AB_MCP_Sync_Copy {
 		}
 		ignore_user_abort( true );
 		$url  = $to . '/?rest_route=/' . AB_MCP_REST_NAMESPACE . self::ROUTE;
-		$word = self::answered( self::send( $url, $header, $fetcher, self::TRIES ), $key, $to, $sum );
+		$word = self::answered( self::send( $url, $header, $fetcher ), $key, $to, $sum );
 		if ( 'ok' === $word ) {
-			$taken = self::take( $to, $draft['key_id'], $prep, $mark, $staged );
-			if ( 'none' === $taken ) {
-				// A person decided here meanwhile, so this copy keeps not the
-				// key the live site took (B3): one header with another key
-				// from this address tells it so (lost there, B13); its answer
-				// changes nothing here.
-				$other = AB_MCP_Sync_Key::draft();
-				if ( ! is_wp_error( $other ) ) {
-					self::send( $url, self::header( $key, $to, $from, $other ), $fetcher, 1 );
-				}
-			}
-			return $taken;
+			return self::take( $to, $draft['key_id'], $prep, $mark, $staged );
 		}
 		if ( 'used' === $word ) {
 			return self::spent( $mark );
@@ -691,7 +679,7 @@ final class AB_MCP_Sync_Copy {
 	}
 
 	/**
-	 * One header to the live site, up to $tries times with PAUSE seconds
+	 * One header to the live site, up to TRIES times with PAUSE seconds
 	 * between (B13 of the fix): again after a transport error (a live site
 	 * too slow for TIMEOUT) and after any status but 200 (5xx; silence, as
 	 * where its lock is held). The same header meets the receipt of the one
@@ -700,10 +688,9 @@ final class AB_MCP_Sync_Copy {
 	 * @param string      $url     The route of the live site.
 	 * @param string      $header  The header.
 	 * @param object|null $fetcher See claim().
-	 * @param int         $tries   At most.
 	 * @return array|WP_Error The last answer.
 	 */
-	private static function send( $url, $header, $fetcher, $tries ) {
+	private static function send( $url, $header, $fetcher ) {
 		$args = array(
 			'timeout'     => self::TIMEOUT,
 			'redirection' => 0,
@@ -711,7 +698,7 @@ final class AB_MCP_Sync_Copy {
 		);
 		for ( $try = 1; ; $try++ ) {
 			$response = null === $fetcher ? AB_MCP_Outbound::get( $url, $args ) : $fetcher->get( $url, $args );
-			if ( $try >= $tries || ( ! is_wp_error( $response ) && 200 === (int) wp_remote_retrieve_response_code( $response ) ) ) {
+			if ( $try >= self::TRIES || ( ! is_wp_error( $response ) && 200 === (int) wp_remote_retrieve_response_code( $response ) ) ) {
 				return $response;
 			}
 			sleep( self::PAUSE );
@@ -1047,10 +1034,9 @@ final class AB_MCP_Sync_Copy {
 	 * (a change that was undone, or a next part left, is no ok); else, with
 	 * the secret still there, the receipt goes and the report is taken anew,
 	 * and without it there is silence (not yet; the copy tries again).
-	 * Another header from the address of the receipt is a copy that keeps
-	 * not the key taken: the receipt says lost from then on, for the page
-	 * (B13 of the fix; state()). The secret is taken only before its end, checked here on the row read
-	 * now (H2), whatever tidy() read.
+	 * Another header with the tag of the receipt gets used. The secret is
+	 * taken only before its end, checked here on the row read now (H2),
+	 * whatever tidy() read.
 	 *
 	 * @param array  $claim The report, read (read_claim()).
 	 * @param string $sum   SHA-256 of the header as sent.
@@ -1073,12 +1059,6 @@ final class AB_MCP_Sync_Copy {
 			$active = AB_MCP_Sync_Anchor::active( $stand );
 			$same   = hash_equals( $done['claim'], $sum );
 			if ( ! $same || ( null !== $active && $claim['key_id'] === $active['key_id'] ) ) {
-				// The copy at the address of the receipt reports with another
-				// key: it keeps not the one taken (B13). Said on the page only.
-				if ( ! $same && ! isset( $done['lost'] ) && $claim['from'] === $done['from'] ) {
-					$done['lost'] = true;
-					self::put_receipt( $done );
-				}
 				self::tidy();
 				return self::respond(
 					$same
@@ -1331,14 +1311,22 @@ final class AB_MCP_Sync_Copy {
 	/**
 	 * The receipt as stored, past every cache: the row, null for none, false
 	 * where it does not read or is not as answer_locked() writes it (then
-	 * nothing is taken).
+	 * nothing is taken). A receipt without key_id (written before it named
+	 * the key, a32025da) counts as past its end, so tidy() takes it away
+	 * (5 of Beh-3).
 	 *
-	 * @return array{tag:string,claim:string,answer:string,used:string,from:string,key_id:string,until:int,lost?:bool}|null|false
+	 * @return array{tag:string,claim:string,answer:string,used:string,from:string,key_id:string,until:int}|null|false
 	 */
 	private static function receipt() {
 		$row = self::row( self::OPTION_DONE );
 		if ( ! is_array( $row ) ) {
 			return null === $row ? null : false;
+		}
+		if ( ! array_key_exists( 'key_id', $row ) ) {
+			$row = array(
+				'key_id' => '',
+				'until'  => 0,
+			) + $row;
 		}
 		$ok = isset( $row['tag'], $row['claim'], $row['answer'], $row['used'], $row['from'], $row['key_id'], $row['until'] )
 			&& is_string( $row['key_id'] ) && is_string( $row['tag'] ) && 1 === preg_match( self::HEX64, $row['tag'] )
