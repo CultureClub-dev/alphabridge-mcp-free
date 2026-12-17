@@ -827,7 +827,10 @@ final class AB_MCP_Transfer_View {
 			}
 			return '<p class="ab-direct__status">' . esc_html( $text ) . '</p>';
 		}
-		$html = '<p>' . esc_html__( 'Changed on both sites. The button takes the staging version over; on the live site this changes:', 'alphabridge-mcp' ) . '</p>' . self::effect_html( (array) $decide['effect'], (int) $row['n'] );
+		// Changed on both sites only where both sides are (B4 of the Behebung at the end of «Paaren»): an unclear pair of the first fetching says which differs, not which is newer.
+		$sides = (array) ( $row['sides'] ?? array() );
+		$both  = 'changed' === ( $sides['staging'] ?? null ) && 'changed' === ( $sides['live'] ?? null );
+		$html  = '<p>' . esc_html( $both ? __( 'Changed on both sites. The button takes the staging version over; on the live site this changes:', 'alphabridge-mcp' ) : __( 'This page differs between the two sites. The button takes the staging version over; on the live site this changes:', 'alphabridge-mcp' ) ) . '</p>' . self::effect_html( (array) $decide['effect'], (int) $row['n'] );
 		if ( (int) ( $decide['live'] ?? 0 ) > 0 ) {
 			/* translators: %s: date and time. */
 			$html .= '<p class="ab-note">' . esc_html( sprintf( __( 'Last changed on the live site: %s.', 'alphabridge-mcp' ), self::when( (int) $decide['live'] ) ) ) . '</p>';
@@ -847,8 +850,9 @@ final class AB_MCP_Transfer_View {
 	 * the others by name: the status, then what is removed (the featured
 	 * image, the categories and tags it leaves), then the featured image it
 	 * gets, where it is added, and how many further fields change or are
-	 * removed; then the images whose files are replaced and what stays as
-	 * it is on the live site. Names are text of the sites, escaped (N3).
+	 * removed; then each object it creates there by name (B1), the images
+	 * whose files are replaced and what stays as it is on the live site.
+	 * Names are text of the sites, escaped (N3).
 	 *
 	 * @param array $effect effect().
 	 * @param int   $n      The entry of the piece.
@@ -898,6 +902,24 @@ final class AB_MCP_Transfer_View {
 			if ( array() !== $lines ) {
 				$items .= '<p class="ab-note">' . ( (int) $one['n'] === (int) $n ? '' : '<strong>' . esc_html( (string) $one['name'] ) . '</strong> ' ) . esc_html( implode( ' ', $lines ) ) . '</p>';
 			}
+		}
+		// Each object the click creates on the live site, by name (B1 of the Behebung at the end of «Paaren»).
+		$images = array();
+		$others = array();
+		foreach ( (array) ( $effect['adds'] ?? array() ) as $one ) {
+			if ( 'attachment' === (string) ( $one['kind'] ?? '' ) ) {
+				$images[] = (string) $one['name'];
+			} else {
+				$others[] = '"' . (string) $one['name'] . '"';
+			}
+		}
+		if ( array() !== $images ) {
+			/* translators: %s: the image, or the images separated by commas, by name. */
+			$items .= '<p class="ab-note">' . esc_html( sprintf( _n( 'Also adds the image "%s" to the live site.', 'Also adds the images %s to the live site.', count( $images ), 'alphabridge-mcp' ), implode( ', ', $images ) ) ) . '</p>';
+		}
+		if ( array() !== $others ) {
+			/* translators: %s: the categories, tags or patterns, each by name in quotation marks, separated by commas. */
+			$items .= '<p class="ab-note">' . esc_html( sprintf( __( 'Also adds %s to the live site.', 'alphabridge-mcp' ), implode( ', ', $others ) ) ) . '</p>';
 		}
 		if ( array() !== (array) ( $effect['images'] ?? array() ) ) {
 			$items .= '<p class="ab-note">' . esc_html__( 'Its image file on the live site is replaced; the old file and its sizes go into the backup.', 'alphabridge-mcp' ) . '</p>';

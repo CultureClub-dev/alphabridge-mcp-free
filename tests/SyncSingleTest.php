@@ -204,7 +204,8 @@ final class SyncSingleTest extends TestCase {
 			'0 pattern category'    => array( 0, 'term', 'wp_pattern_category', $out ),
 			'0 term'                => array( 0, 'term', null, $out ),
 			'0 piece'               => array( 0, 'post', 'post', array_fill_keys( array( 'E', 'I', 'B', 'Z', 'A' ), 'with' ), true ),
-			'1'                     => array( 1, 'post', 'page', $waits ),
+			// B3 of the Behebung at the end of «Paaren»: the parent of an attachment whose pair is unclear stays as it is here.
+			'1'                     => array( 1, 'post', 'page', array_replace( $waits, array( 'A' => 'out' ) ) ),
 			'2'                     => array( 2, 'post', 'page', $out ),
 			'3'                     => array( 3, null, null, $out ),
 			'4'                     => array( 4, 'post', 'page', $out ),

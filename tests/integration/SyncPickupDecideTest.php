@@ -45,6 +45,7 @@ use AB_MCP_Sync_Schema;
 use AB_MCP_Transfer;
 use AB_MCP_Transfer_View;
 use PHPUnit\Framework\TestCase;
+use ReflectionMethod;
 use ReflectionProperty;
 use RuntimeException;
 
@@ -732,5 +733,163 @@ final class SyncPickupDecideTest extends TestCase {
 		$m = (int) self::entry_of( 'post', 'galerie' )['n'];
 		self::assertStringContainsString( 'name="action" value="ab_mcp_transfer_decide"', self::row_html( $m ) );
 		self::form_of( $m );
+	}
+
+	/* -------------------------------------------- Behebung at the end */
+
+	/** The files of the attachments of A whose name holds $key. */
+	private static function files_a( string $key ): array {
+		$files = array_column( AB_MCP_IT_Sites::rows( 'a', 'postmeta', array( 'meta_key' => '_wp_attached_file' ) ), 'meta_value' );
+		return array_values( array_filter( $files, static fn( $file ) => false !== strpos( (string) $file, $key ) ) );
+	}
+
+	/** The text of the row of entry $n, as the person reads it. */
+	private static function row_text( int $n ): string {
+		return trim( (string) preg_replace( '/\s+/u', ' ', html_entity_decode( wp_strip_all_tags( self::row_html( $n ) ), ENT_QUOTES ) ) );
+	}
+
+	/**
+	 * B1. Prüft: a page on both sites whose staging version shows an image
+	 * that is new there: its row names the image the click adds to the live
+	 * site, before the click; the state of the form binds it (a form whose
+	 * state does not, the state of a row that did not name it, writes
+	 * nothing: no run, no image, the page and the pair byte for byte); the
+	 * form of the row takes the page over and adds the image. Sonst: the
+	 * click makes an image on the live site that the row did not name.
+	 */
+	public function testTheRowNamesTheImageTheClickAddsAndItsFormBindsIt(): void {
+		self::pair();
+		$page = wp_insert_post( wp_slash( self::args( 'page', 'kontakt', 'Schreiben Sie uns.' ) ), true );
+		self::assertIsInt( $page );
+		$photo = self::upload_b( 'anfahrt.jpg', 'image/jpeg', self::jpeg( 100, 100, array( 9, 120, 3 ) ), array( 'post_title' => 'Anfahrt' ) );
+		$url   = AB_MCP_IT_Sites::url( 'b' ) . '/wp-content/uploads/2026/10/anfahrt.jpg';
+		self::b(
+			array(
+				array(
+					'op'   => 'insert_post',
+					'args' => self::args( 'page', 'kontakt', '<!-- wp:image {"id":' . $photo . '} --><figure class="wp-block-image"><img src="' . $url . '" class="wp-image-' . $photo . '"/></figure><!-- /wp:image -->' ),
+					'as'   => 'kontakt',
+				),
+			)
+		);
+		AB_MCP_Transfer::load();
+		self::fetch();
+		$n     = (int) self::entry_of( 'post', 'kontakt' )['n'];
+		$state = self::form_of( $n );
+		self::assertStringContainsString( 'adds the image "Anfahrt" to the live site', self::row_text( $n ), self::row_text( $n ) );
+
+		// A state that does not bind the image: nothing written.
+		$report = self::report_id();
+		$plan   = AB_MCP_Staging_Gate::as_person( static fn() => AB_MCP_Sync_Push::plan_for_person( array( 'report_id' => $report, 'entry' => $n, 'choice' => 'staging' ) ) );
+		self::assertIsArray( $plan, is_wp_error( $plan ) ? $plan->get_error_message() : '' );
+		self::assertSame( $state, $plan['form'] );
+		self::assertSame( array( 'Anfahrt' ), array_column( (array) ( $plan['effect']['adds'] ?? array() ), 'name' ) );
+		$effect = $plan['effect'];
+		unset( $effect['adds'] );
+		$print = ( new ReflectionMethod( AB_MCP_Sync_Push::class, 'form_state' ) )->invoke( null, $plan, $n );
+		$other = ( new ReflectionMethod( AB_MCP_Sync_Push::class, 'chosen_form' ) )->invoke( null, $print, $effect );
+		self::assertIsString( $other );
+		self::assertNotSame( $state, $other );
+		$pair = self::pair_of( 'post', $page );
+		$runs = self::runs();
+		self::refused( self::post_of( $n, $other ) );
+		self::assertSame( $runs, self::runs() );
+		self::assertSame( $pair, self::pair_of( 'post', $page ), 'The pair byte for byte.' );
+		self::assertSame( 'Schreiben Sie uns.', self::row_a( $page )['post_content'] );
+		self::assertSame( array(), self::files_a( 'anfahrt' ), 'No image on the live site.' );
+
+		// The form of the row: the page taken over, the image added.
+		$run_id = self::decided( self::post_of( $n, $state ) );
+		self::assertSame( 'closed_done', AB_MCP_Sync_Run::get( $run_id )['state'] ?? null, (string) wp_json_encode( AB_MCP_Sync_Run::get( $run_id ) ) );
+		self::assertCount( 1, self::files_a( 'anfahrt' ), 'The image on the live site.' );
+		self::assertStringContainsString( 'anfahrt.jpg', self::row_a( $page )['post_content'] );
+	}
+
+	/**
+	 * B2. Prüft: while the run of the click is open, a POST of the same entry
+	 * whose state is not the state of the form that began it (empty, or
+	 * another) is refused with its sentence and way and writes nothing: no
+	 * step goes on, no run begins, the page as it was; the form of the row
+	 * from a second tab still gives the same run. Sonst: any POST with the
+	 * nonce goes on with the open run.
+	 */
+	public function testAPostWithoutTheStateOfItsFormDoesNotGoOnWithTheOpenRun(): void {
+		list( $page, $n ) = self::kontakt();
+		$state            = self::form_of( $n );
+		AB_MCP_Sync_Resources::$time = static fn(): array => array(
+			'before' => 40,
+			'after'  => 40,
+		);
+		$run_id = self::decided( self::post_of( $n, $state ) );
+		self::assertIsArray( AB_MCP_Sync_Run::open_run() );
+		$steps   = AB_MCP_Sync_Run::steps( $run_id );
+		$runs    = self::runs();
+		$content = self::row_a( $page )['post_content'];
+		foreach ( array( '', str_repeat( '0', 64 ) ) as $other ) {
+			$said = self::refused( self::post_of( $n, $other ) );
+			self::assertMatchesRegularExpression( '/Go on with it/', $said );
+			self::assertSame( $steps, AB_MCP_Sync_Run::steps( $run_id ), 'No step went on.' );
+			self::assertSame( $runs, self::runs() );
+			self::assertSame( $content, self::row_a( $page )['post_content'] );
+		}
+		self::assertSame( $run_id, self::decided( self::post_of( $n, $state ) ), 'The second tab with the state of its form: the same run.' );
+		AB_MCP_Sync_Resources::$time = null;
+		self::assertIsString( AB_MCP_Transfer::go_on( $run_id ) );
+		self::assertSame( 'closed_done', AB_MCP_Sync_Run::get( $run_id )['state'] ?? null );
+		self::assertSame( 'Rufen Sie uns an.', self::row_a( $page )['post_content'] );
+	}
+
+	/**
+	 * B3. Prüft: a page and the image attached to it (post_parent) on both
+	 * sites, both changed, the page showing the image: the page waits for
+	 * the image, and the row of the image has its button although its parent
+	 * page waits; its click takes the image over and leaves its parent on
+	 * the live site as it was; after fetching again the page has its button
+	 * and its click takes it over. Sonst: each waits for the other and
+	 * neither row has a button.
+	 */
+	public function testAnImageAttachedToThePageThatShowsItHasItsButtonAndItsClickEndsTheWait(): void {
+		self::pair();
+		$bytes   = self::jpeg( 100, 100, array( 200, 2, 3 ) );
+		$gallery = wp_insert_post( wp_slash( self::args( 'page', 'galerie', 'Bilder folgen.' ) ), true );
+		self::assertIsInt( $gallery );
+		$photo   = self::upload_a( 'foto.jpg', 'image/jpeg', self::jpeg( 100, 100, array( 1, 2, 3 ) ), array( 'post_title' => 'Foto', 'post_parent' => $gallery ) );
+		$photo_b = self::upload_b( 'foto.jpg', 'image/jpeg', $bytes, array( 'post_title' => 'Foto' ) );
+		$url     = AB_MCP_IT_Sites::url( 'b' ) . '/wp-content/uploads/2026/10/foto.jpg';
+		$on_b    = self::b(
+			array(
+				array(
+					'op'   => 'insert_post',
+					'args' => self::args( 'page', 'galerie', '<!-- wp:image {"id":' . $photo_b . '} --><figure class="wp-block-image"><img src="' . $url . '" class="wp-image-' . $photo_b . '"/></figure><!-- /wp:image -->' ),
+					'as'   => 'galerie',
+				),
+			)
+		);
+		self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => $photo_b, 'post_parent' => (int) $on_b['galerie'] ) ) ) );
+		self::assertSame( $gallery, (int) self::row_a( $photo )['post_parent'] );
+		AB_MCP_Transfer::load();
+		self::fetch();
+		self::assertSame( 'unclear', self::pair_of( 'attachment', $photo )['state'] );
+		self::assertSame( 'unclear', self::pair_of( 'post', $gallery )['state'] );
+		$m = (int) self::entry_of( 'post', 'galerie' )['n'];
+		self::assertStringContainsString( 'Decide the image', self::row_html( $m ) );
+
+		// The image: its button although its parent page waits; the click ends the wait.
+		$n      = (int) self::entry_of( 'attachment', 'foto.jpg' )['n'];
+		$state  = self::form_of( $n );
+		$file   = (string) self::meta_a( $photo, '_wp_attached_file' )[0];
+		$run_id = self::decided( self::post_of( $n, $state ) );
+		self::assertSame( 'closed_done', AB_MCP_Sync_Run::get( $run_id )['state'] ?? null, (string) wp_json_encode( AB_MCP_Sync_Run::get( $run_id ) ) );
+		self::assertSame( hash( 'sha256', $bytes ), self::uploads_of( 'a' )[ $file ] ?? null, 'The file on the live site has the bytes of staging.' );
+		self::assertSame( 'active', self::pair_of( 'attachment', $photo )['state'] );
+		self::assertSame( $gallery, (int) self::row_a( $photo )['post_parent'], 'Its parent on the live site as it was.' );
+
+		// Fetched again: the page has its button and its click takes it over.
+		self::fetch();
+		$m      = (int) self::entry_of( 'post', 'galerie' )['n'];
+		$run_id = self::decided( self::post_of( $m, self::form_of( $m ) ) );
+		self::assertSame( 'closed_done', AB_MCP_Sync_Run::get( $run_id )['state'] ?? null, (string) wp_json_encode( AB_MCP_Sync_Run::get( $run_id ) ) );
+		self::assertStringContainsString( 'wp-image-' . $photo, self::row_a( $gallery )['post_content'] );
+		self::assertSame( 'active', self::pair_of( 'post', $gallery )['state'] );
 	}
 }

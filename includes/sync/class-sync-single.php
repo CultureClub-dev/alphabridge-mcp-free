@@ -92,7 +92,8 @@ final class AB_MCP_Sync_Single {
 	 * judge()): case => class => verdict.
 	 */
 	const TABLE = array(
-		1  => array( 'E' => 'waits', 'I' => 'waits', 'B' => 'waits', 'Z' => 'waits', 'A' => 'waits' ),
+		// The parent of an attachment whose pair is unclear stays as it is here (A out), so an image never waits for the page that waits for it (B3 of the Behebung at the end of «Paaren»).
+		1  => array( 'E' => 'waits', 'I' => 'waits', 'B' => 'waits', 'Z' => 'waits', 'A' => 'out' ),
 		2  => array( 'E' => 'locked', 'I' => 'locked', 'B' => 'out', 'Z' => 'out', 'A' => 'out' ),
 		3  => array( 'E' => 'locked', 'I' => 'locked', 'B' => 'out', 'Z' => 'out', 'A' => 'out' ),
 		4  => array( 'E' => 'locked', 'I' => 'locked', 'B' => 'out', 'Z' => 'out', 'A' => 'out' ),
@@ -307,8 +308,8 @@ final class AB_MCP_Sync_Single {
 						'name' => self::name_of( $items, $site['j'] ),
 					);
 				} elseif ( 'out' === $verdict ) {
-					// Case 9 names its image and why, with the reason of its lock (T2-P2, Codex).
-					$lists['out'][] = $typed + array( 'case' => $case ) + ( 9 === $case ? array_filter(
+					// Case 9 names its image and why, with the reason of its lock (T2-P2, Codex); case 1 the parent that stays (B3).
+					$lists['out'][] = $typed + array( 'case' => $case ) + ( in_array( $case, array( 1, 9 ), true ) ? array_filter(
 						array(
 							'name' => self::name_of( $items, $site['j'] ),
 							'why'  => $why,

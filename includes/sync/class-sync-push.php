@@ -2271,11 +2271,13 @@ final class AB_MCP_Sync_Push {
 	 * removed by name; the number of further fields that change and that
 	 * fall away here. Then the images whose sizes the run replaces or moves
 	 * into the backup, and what does not come along, with its reason (the
-	 * locks of the plan, single.out). Names are text of the sites, escaped
-	 * where shown.
+	 * locks of the plan, single.out). Then each object the run creates here,
+	 * by name (adds; B1 of the Behebung at the end of «Paaren»), so the form
+	 * binds it (chosen_form()). Names are text of the sites, escaped where
+	 * shown.
 	 *
 	 * @param array $plan person_plan().
-	 * @return array|WP_Error objects, images, out.
+	 * @return array|WP_Error objects, images, out, adds.
 	 */
 	public static function effect( array $plan ) {
 		$lines = AB_MCP_Sync_Engine::lines(
@@ -2316,8 +2318,18 @@ final class AB_MCP_Sync_Push {
 			'objects' => array(),
 			'images'  => array(),
 			'out'     => array(),
+			'adds'    => array(),
 		);
 		foreach ( $plan['objects'] as $item ) {
+			if ( 'create' === ( $item['op'] ?? null ) && isset( $item['kind'], $item['staging_ref'] ) ) {
+				// Each object the run creates here, by name (B1 of the Behebung at the end of «Paaren»).
+				$out['adds'][] = array(
+					'n'       => (int) ( $item['n'] ?? 0 ),
+					'kind'    => (string) $item['kind'],
+					'subtype' => (string) ( $item['subtype'] ?? '' ),
+					'name'    => self::made_name( $lines['lines'][ (string) $item['kind'] . "\0" . (string) $item['staging_ref'] ] ?? array(), (string) $item['staging_ref'] ),
+				);
+			}
 			foreach ( (array) ( $item['single']['out'] ?? array() ) as $site ) {
 				$out['out'][] = array(
 					'name' => (string) ( $site['name'] ?? ( ( $site['kind'] ?? '' ) . ' ' . ( $site['id'] ?? '' ) ) ),
@@ -2363,6 +2375,25 @@ final class AB_MCP_Sync_Push {
 			);
 		}
 		return $out;
+	}
+
+	/**
+	 * The name of an object the run creates here (effect(), adds): its title
+	 * or name on the staging site, else its file, its slug or its reference.
+	 *
+	 * @param array  $line The line of its package.
+	 * @param string $ref  Its reference on the staging site.
+	 * @return string
+	 */
+	private static function made_name( array $line, $ref ) {
+		$row      = is_array( $line['form']['row'] ?? null ) ? $line['form']['row'] : array();
+		$identity = is_array( $line['identity'] ?? null ) ? $line['identity'] : array();
+		foreach ( array( $row['post_title'] ?? null, $row['name'] ?? null, isset( $identity['file'] ) && is_string( $identity['file'] ) ? wp_basename( $identity['file'] ) : null, $identity['post_name'] ?? null, $identity['slug'] ?? null ) as $name ) {
+			if ( is_string( $name ) && '' !== trim( $name ) ) {
+				return $name;
+			}
+		}
+		return (string) $ref;
 	}
 
 	/**
@@ -2625,8 +2656,9 @@ final class AB_MCP_Sync_Push {
 	 * (person_plan()) and compared with the state of the form the page
 	 * showed (form_state()), else nothing begins; then begin(), the same as
 	 * the tool's. A plan whose run is open already (the same form clicked
-	 * again, also after the run wrote) goes on with that run without the
-	 * comparison (goes_on_with()), and never begins another. The run
+	 * again, also after the run wrote) goes on with that run only for the
+	 * state of the form that began it (goes_on_with()), and never begins
+	 * another. The run
 	 * belongs to the person (their account, the connection person), and at
 	 * most one run is open on the site (plan(), another_open()).
 	 *
@@ -2653,7 +2685,7 @@ final class AB_MCP_Sync_Push {
 		}
 		$n = isset( $a['entry'] ) && is_numeric( $a['entry'] ) ? (int) $a['entry'] : 0;
 		if ( isset( $plan['existing_run'] ) ) {
-			return self::goes_on_with( (int) $plan['existing_run'], $n );
+			return self::goes_on_with( (int) $plan['existing_run'], $n, $state );
 		}
 		$form = self::form_of( $plan, $n );
 		if ( is_wp_error( $form ) ) {
@@ -2668,7 +2700,8 @@ final class AB_MCP_Sync_Push {
 				return $plan;
 			}
 		}
-		return self::begin( $plan );
+		// The run keeps the state of the form that began it (goes_on_with()).
+		return self::begin( array( 'person_form' => $state ) + $plan );
 	}
 
 	/**
@@ -2733,19 +2766,27 @@ final class AB_MCP_Sync_Push {
 	 * of the read; one that is gone or closed since the plan read it
 	 * refuses as a plan that changed since the page was loaded (not_shown());
 	 * no run begins (begin() would make one without the comparison with the
-	 * form: F4 a of the review at the end of T1).
+	 * form: F4 a of the review at the end of T1). Only for the state of the
+	 * form that began the run (a second tab with it goes on); any other
+	 * state is refused with that run and the way on (has_its_run()), and
+	 * nothing is written (B2 of the Behebung at the end of «Paaren»).
 	 *
-	 * @param int $run_id The run of the plan.
-	 * @param int $n      The entry of the piece.
+	 * @param int    $run_id The run of the plan.
+	 * @param int    $n      The entry of the piece.
+	 * @param string $state  The state of the form of the click.
 	 * @return array|WP_Error
 	 */
-	private static function goes_on_with( $run_id, $n ) {
+	private static function goes_on_with( $run_id, $n, $state ) {
 		$run = AB_MCP_Sync_Run::get( (int) $run_id );
 		if ( is_wp_error( $run ) ) {
 			return $run;
 		}
 		if ( ! is_array( $run ) || in_array( (string) $run['state'], AB_MCP_Sync_Schema::CLOSED, true ) ) {
 			return self::not_shown( $n );
+		}
+		$began = $run['plan']['person_form'] ?? null;
+		if ( ! is_string( $began ) || '' === $began || ! is_string( $state ) || ! hash_equals( $began, $state ) ) {
+			return self::has_its_run( (int) $run_id );
 		}
 		return self::replay( $run );
 	}

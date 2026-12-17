@@ -944,7 +944,8 @@ final class AB_MCP_Transfer {
 	 * other contents or perhaps the same (pair, differs or uncertain) or
 	 * changed on both (choose) or new on both with a proposal not known here
 	 * (other; Behebung L8), each with its entry, kind, subtype, identity
-	 * (identity_of()) and why, and count, all of them; live, how
+	 * (identity_of()), why and sides (B4 of the Behebung at the end of
+	 * «Paaren»), and count, all of them; live, how
 	 * many are new or changed only on this site (keep). Null where a part
 	 * does not read. A piece is changed on both by its own action (single
 	 * choose; P2b of «Paaren», E: also one that waits outside for an unclear
@@ -984,6 +985,7 @@ final class AB_MCP_Transfer {
 						'subtype'  => (string) ( $entry['subtype'] ?? '' ),
 						'identity' => self::identity_of( $entry ),
 						'why'      => $why,
+						'sides'    => is_array( $entry['sides'] ?? null ) ? $entry['sides'] : array(),
 						'decide'   => 'choose' === $why ? self::decision_of( $found, $entry, $taken[ (int) $entry['n'] ] ?? null, $run, $chosen ) : null,
 					);
 				}

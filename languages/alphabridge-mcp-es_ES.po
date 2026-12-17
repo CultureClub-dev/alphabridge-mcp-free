@@ -12051,3 +12051,16 @@ msgid "Decide the image \"%s\" first (it is in this list), then fetch the state 
 msgid_plural "Decide the images %s first (they are in this list), then fetch the state from staging again."
 msgstr[0] "Decide primero la imagen «%s» (está en esta lista) y luego vuelve a traer el estado de staging."
 msgstr[1] "Decide primero las imágenes %s (están en esta lista) y luego vuelve a traer el estado de staging."
+
+msgid "This page differs between the two sites. The button takes the staging version over; on the live site this changes:"
+msgstr "Esta página es distinta en los dos sitios. El botón traspasa la versión de staging; en el sitio de producción esto cambia:"
+
+#, php-format
+msgid "Also adds the image \"%s\" to the live site."
+msgid_plural "Also adds the images %s to the live site."
+msgstr[0] "También añade la imagen «%s» al sitio de producción."
+msgstr[1] "También añade las imágenes %s al sitio de producción."
+
+#, php-format
+msgid "Also adds %s to the live site."
+msgstr "También añade %s al sitio de producción."
