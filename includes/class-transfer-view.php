@@ -784,7 +784,8 @@ final class AB_MCP_Transfer_View {
 	 * H3; AB_MCP_Transfer::decision_of()): the open run of the piece; what
 	 * its takeover wrote (the rows of the screen); why it has no button,
 	 * with the way; or what the click changes on the live site (effect_html()),
-	 * when the page there last changed, sentence R (replaces_html()) and the
+	 * when the page there last changed and below it when on staging, where a
+	 * checked date is there (never which is newer), sentence R (replaces_html()) and the
 	 * button «Take over the staging version», never the main button, a click
 	 * of the person (no run by itself). All text escaped.
 	 *
@@ -837,13 +838,18 @@ final class AB_MCP_Transfer_View {
 			/* translators: %s: date and time. */
 			$html .= '<p class="ab-note">' . esc_html( sprintf( __( 'Last changed on the live site: %s.', 'alphabridge-mcp' ), self::when( (int) $decide['live'] ) ) ) . '</p>';
 		}
+		// Below it the date of staging where staging gave a checked one («Datum»); neither says which version is newer.
+		if ( (int) ( $decide['staging'] ?? 0 ) > 0 ) {
+			/* translators: %s: date and time. */
+			$html .= '<p class="ab-note">' . esc_html( sprintf( __( 'Last changed on the staging site: %s.', 'alphabridge-mcp' ), self::when( (int) $decide['staging'] ) ) ) . '</p>';
+		}
 		if ( is_array( $run ) ) {
 			return $html . '<p class="ab-note">' . esc_html__( 'Waits until the takeover that runs now is done.', 'alphabridge-mcp' ) . '</p>';
 		}
 		$n     = (int) $row['n'];
 		$html .= '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">' . wp_nonce_field( 'ab_mcp_transfer_decide_' . $report . '_' . $n . '_staging', '_wpnonce', true, false );
 		$html .= '<input type="hidden" name="action" value="ab_mcp_transfer_decide"><input type="hidden" name="report_id" value="' . esc_attr( $report ) . '"><input type="hidden" name="entry" value="' . esc_attr( (string) $n ) . '"><input type="hidden" name="choice" value="staging"><input type="hidden" name="state" value="' . esc_attr( (string) $decide['form'] ) . '">';
-		// Never the main button (M2 of the Fable check 1 of «Paaren 2»): without the date of staging the row does not say which version is newer.
+		// Never the main button (M2 of the Fable check 1 of «Paaren 2»): the row gives the dates, never which version is newer («Datum»).
 		return $html . self::replaces_html( self::replaced_title( (array) $decide['effect'], $n ) ) . '<p><button class="ab-btn ab-btn--ghost">' . esc_html__( 'Take over the staging version', 'alphabridge-mcp' ) . '</button></p></form>';
 	}
 

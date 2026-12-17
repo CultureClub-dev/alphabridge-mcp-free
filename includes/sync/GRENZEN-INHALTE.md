@@ -248,9 +248,20 @@ Menü-Schreiber in der Liste der Struktur dort
   replaces the version on the live site, the page “%s”.» mit dem Titel auf
   Live (`live_title` in `AB_MCP_Sync_Push::effect()`, B1); bei gleichem
   Titel bleibt der Satz, wie er ist. Der Knopf ist nie Hauptknopf (`ab-btn
-  ab-btn--ghost`): ohne das Datum von Staging sagt die Zeile nicht, welche
-  Fassung neuer ist (`testOnlyARowChangedOnBothSitesSaysSo`, PA-7, PA-8,
+  ab-btn--ghost`; `testOnlyARowChangedOnBothSitesSaysSo`, PA-7, PA-8,
   `testAConflictWhoseTitlesDifferNamesTheLivePageItReplaces`).
+- Datum («Datum», D2): Über Satz R nennt die Zeile, wann die Seite auf Live
+  zuletzt geändert wurde («Last changed on the live site: %s.»), und
+  darunter, wann auf Staging («Last changed on the staging site: %s.»),
+  nur wo Staging ein geprüftes Datum gab (`modified` der Zeile von Staging,
+  auf beiden Sites mit `AB_MCP_Sync_Rows::modified_at()` geprüft, auf Live
+  in `AB_MCP_Sync_Push::staging_at()`); ohne Datum steht nur das von Live,
+  nie ein Satz mit leerem Datum. Ein Staging ohne diese Version oder eine
+  Bestellung ohne Ankündigung gibt kein Datum. Die Zeile sagt nie, welche
+  Fassung neuer ist, und der Knopf bleibt Nebenknopf; die Aussage «neuer»
+  kommt mit «alles übernehmen». `modified` geht in keinen Vergleich, kein
+  Paar, keinen Hash und keinen Formularstand (PA-9, PA-10,
+  `testTheDateOfStagingComesOnlyWithTheAnnouncementAndStandsBelowThatOfLive`).
 - N3: Der Klick auf einen Konflikt schreibt nur, wo der Konflikt am frisch
   gelesenen Paar noch gilt: `active`, `base_live` ungleich dem Hash von
   Live, `base_staging` ungleich dem Hash der Zeile von Staging (am Ende von

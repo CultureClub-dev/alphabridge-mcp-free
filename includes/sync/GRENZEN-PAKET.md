@@ -521,6 +521,11 @@ Thomas' Wahl A, das bestätigte Paar gilt als Erlaubnis):
   dieses Konto nicht lesbar) zählt der Schlusssatz mit Weg.
 - Die Umgebung wird nicht verglichen; Pakete des Codes gehen nicht über
   diesen Weg.
+- Live kündigt in der Kopfzeile `X-AlphaBridge-Order-Accepts: modified` an,
+  dass es das Änderungsdatum liest; Staging legt es nur dann und nur den
+  offenen Zeilen des Inventars bei, ohne Bindung der Kopfzeile an das
+  Geheimnis (wer sie ändert, bewirkt nur, dass das Datum fehlt oder dasteht;
+  es geht in keinen Hash, Vergleich, kein Paar und keinen Formularstand).
 - Je Holen die Inhalte der Stücke der ersten Seite (50) und dessen, was mit
   ihnen geht; Medien in Bestellungen zu 20 Anhängen, was ein Paket nicht
   trägt, in der nächsten. Eine Datei, die für ein Paket zu gross oder auf

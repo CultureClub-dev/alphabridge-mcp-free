@@ -12009,6 +12009,10 @@ msgstr "Auf beiden Websites geändert. Der Knopf übernimmt die Fassung von Stag
 msgid "Last changed on the live site: %s."
 msgstr "Zuletzt auf der Live-Website geändert: %s."
 
+#, php-format
+msgid "Last changed on the staging site: %s."
+msgstr "Zuletzt auf der Staging-Website geändert: %s."
+
 msgid "Take over the staging version"
 msgstr "Fassung von Staging übernehmen"
 
