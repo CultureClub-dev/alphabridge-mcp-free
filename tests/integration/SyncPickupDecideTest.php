@@ -59,6 +59,9 @@ final class SyncPickupDecideTest extends TestCase {
 		tearDown as private media_tear_down;
 	}
 
+	/** Sentence R of «Paaren 2» in Free without a filter of the days (backup_days() 0, KEEP_LAST 3). */
+	const R = 'The click replaces the version on the live site. That version is kept in the backup of this takeover until 3 more takeovers have finished; until then the Way back in this row can return it.';
+
 	protected function tearDown(): void {
 		AB_MCP_Sync_Pickup::$clock = null;
 		AB_MCP_Sync_Pickup::cancel();
@@ -168,6 +171,27 @@ final class SyncPickupDecideTest extends TestCase {
 		$html = AB_MCP_Transfer_View::html( AB_MCP_Transfer::view() );
 		self::assertSame( 1, preg_match( '#<li class="ab-staging-transfer__piece" data-entry="' . $n . '">.*?</li>#s', $html, $m ), 'A row for entry ' . $n . '.' );
 		return $m[0];
+	}
+
+	/**
+	 * Every row of the page with the button «Take over the staging version»
+	 * says sentence R before it, and the button is never the main button
+	 * (M1, M2 of the Fable check 1 of «Paaren 2»); a row without the button
+	 * does not say R. The number of rows with the button.
+	 */
+	private static function every_button_says_r(): int {
+		preg_match_all( '#<li class="ab-staging-transfer__piece" data-entry="\d+">.*?</li>#s', AB_MCP_Transfer_View::html( AB_MCP_Transfer::view() ), $rows );
+		$with = 0;
+		foreach ( $rows[0] as $row ) {
+			if ( false === strpos( $row, 'Take over the staging version' ) ) {
+				self::assertStringNotContainsString( self::R, $row, 'Sentence R only with the button.' );
+				continue;
+			}
+			++$with;
+			self::assertMatchesRegularExpression( '#' . preg_quote( self::R, '#' ) . '.*<button class="ab-btn ab-btn--ghost">Take over the staging version</button>#s', $row );
+			self::assertStringNotContainsString( '<button class="ab-btn">', $row, 'Never the main button: ' . $row );
+		}
+		return $with;
 	}
 
 	/** The state of the form of the row of entry $n, which must have its button. */
@@ -1027,8 +1051,9 @@ final class SyncPickupDecideTest extends TestCase {
 	/**
 	 * PA-7 of «Paaren 2» (W2). Prüft: a page on both sites whose pair is
 	 * active and that changed on both since (a conflict: base_live is not
-	 * the hash here) has a row with what the click writes on the live site
-	 * and the button «Take over the staging version»; the click closes its
+	 * the hash here) has a row with what the click writes on the live site,
+	 * sentence R and the button «Take over the staging version», never the
+	 * main button (ab-btn ab-btn--ghost); the click closes its
 	 * run, the live site has the staging version, the pair new bases, and
 	 * the backup of the step holds the changed live version, not the base;
 	 * the way back puts the hash here and the snapshot of the pair back as
@@ -1036,7 +1061,8 @@ final class SyncPickupDecideTest extends TestCase {
 	 * click takes the page over.
 	 * Sonst (red at 632919c0): the row has no form but the sentence with the
 	 * AI assistant, and the plan with the choice says
-	 * ab_mcp_sync_push_undecidable.
+	 * ab_mcp_sync_push_undecidable; at f5e3a52f the row has no sentence R
+	 * and a bare ab-btn.
 	 */
 	public function testAConflictOfAnActivePairHasItsButtonAndTheWayBackKeepsTheLiveVersion(): void {
 		list( $page, $n ) = self::conflicts( array( 'beide' ) )['beide'];
@@ -1056,6 +1082,9 @@ final class SyncPickupDecideTest extends TestCase {
 		self::assertStringContainsString( 'Take over the staging version', $html );
 		self::assertStringNotContainsString( 'AI assistant', $html );
 		self::assertContains( $n, array_map( 'intval', array_column( (array) ( self::row( $n )['decide']['effect']['objects'] ?? array() ), 'n' ) ), 'The effect names the piece.' );
+		self::assertLessThan( strpos( $html, 'Take over the staging version' ), strpos( $html, self::R ), 'Sentence R before the button: ' . $html );
+		self::assertStringContainsString( '<button class="ab-btn ab-btn--ghost">Take over the staging version</button>', $html, 'Without the date of staging never the main button.' );
+		self::assertStringNotContainsString( '<button class="ab-btn">', $html );
 
 		// The click: the staging version on the live site, the changed live version in the backup.
 		$run_id = self::decided( self::post_of( $n, $state ) );
@@ -1098,12 +1127,15 @@ final class SyncPickupDecideTest extends TestCase {
 	 * each refused as a plan not shown and the row without its button
 	 * (Gegenprobe: the bases of before aligned again, the fresh form takes
 	 * the page over); the tool plans no run of one piece, with a choice
-	 * neither.
+	 * neither. Every row with the button says sentence R before it, never
+	 * the main button; a row without the button does not say it.
 	 * Sonst (red with the rule N3 off): the fresh plan gives a form, and the
-	 * click with it writes the staging version over the live version.
+	 * click with it writes the staging version over the live version; at
+	 * f5e3a52f no sentence R and a bare ab-btn.
 	 */
 	public function testTheClickOnAConflictWritesNothingWhereItsPlanNoLongerHolds(): void {
 		$pages = self::conflicts( array( 'erste', 'zweite', 'dritte', 'vierte', 'fuenfte' ) );
+		self::assertGreaterThanOrEqual( 5, self::every_button_says_r(), 'Sentence R on every row with the button, the five conflicts among them.' );
 
 		// The page here changed after the page was loaded.
 		list( $page, $n ) = $pages['erste'];
@@ -1177,6 +1209,7 @@ final class SyncPickupDecideTest extends TestCase {
 			$html = self::row_html( $n );
 			self::assertStringNotContainsString( 'ab_mcp_transfer_decide', $html, $case . ': ' . $html );
 			self::assertStringContainsString( 'Fetch the state from staging', $html, $case . ': the way.' );
+			self::every_button_says_r();
 
 			// Gegenprobe: the bases of before aligned again, the fresh form takes the page over.
 			$back = AB_MCP_Sync_Pairs::realign(
@@ -1190,6 +1223,8 @@ final class SyncPickupDecideTest extends TestCase {
 				true
 			);
 			self::assertFalse( is_wp_error( $back ), $case );
+			self::assertStringContainsString( self::R, self::row_html( $n ), $case . ': sentence R with the button again.' );
+			self::every_button_says_r();
 			self::decided( self::post_of( $n, self::form_of( $n ) ) );
 			self::assertSame( 'Dort anders.', self::row_a( $page )['post_content'], $case . ': Gegenprobe.' );
 		}

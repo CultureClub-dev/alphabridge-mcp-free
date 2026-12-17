@@ -12064,3 +12064,18 @@ msgstr[1] "También añade las imágenes %s al sitio de producción."
 #, php-format
 msgid "Also adds %s to the live site."
 msgstr "También añade %s al sitio de producción."
+
+msgid "The click replaces the version on the live site."
+msgstr "El clic sustituye la versión en el sitio de producción."
+
+#, php-format
+msgid "That version is kept in the backup of this takeover for at least %d day; until then the Way back in this row can return it."
+msgid_plural "That version is kept in the backup of this takeover for at least %d days; until then the Way back in this row can return it."
+msgstr[0] "Esa versión se conserva en la copia de seguridad de este traspaso durante al menos %d día; hasta entonces, la Vuelta atrás de esta fila puede devolverla."
+msgstr[1] "Esa versión se conserva en la copia de seguridad de este traspaso durante al menos %d días; hasta entonces, la Vuelta atrás de esta fila puede devolverla."
+
+#, php-format
+msgid "That version is kept in the backup of this takeover until %d more takeover has finished; until then the Way back in this row can return it."
+msgid_plural "That version is kept in the backup of this takeover until %d more takeovers have finished; until then the Way back in this row can return it."
+msgstr[0] "Esa versión se conserva en la copia de seguridad de este traspaso hasta que termine %d traspaso más; hasta entonces, la Vuelta atrás de esta fila puede devolverla."
+msgstr[1] "Esa versión se conserva en la copia de seguridad de este traspaso hasta que terminen %d traspasos más; hasta entonces, la Vuelta atrás de esta fila puede devolverla."

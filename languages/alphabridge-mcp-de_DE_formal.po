@@ -12064,3 +12064,18 @@ msgstr[1] "Fügt außerdem die Bilder %s auf der Live-Website hinzu."
 #, php-format
 msgid "Also adds %s to the live site."
 msgstr "Fügt außerdem %s auf der Live-Website hinzu."
+
+msgid "The click replaces the version on the live site."
+msgstr "Der Klick ersetzt die Fassung auf der Live-Website."
+
+#, php-format
+msgid "That version is kept in the backup of this takeover for at least %d day; until then the Way back in this row can return it."
+msgid_plural "That version is kept in the backup of this takeover for at least %d days; until then the Way back in this row can return it."
+msgstr[0] "Diese Fassung bleibt in der Sicherung dieser Übernahme mindestens %d Tag erhalten; bis dahin kann der Rückweg in dieser Zeile sie zurückholen."
+msgstr[1] "Diese Fassung bleibt in der Sicherung dieser Übernahme mindestens %d Tage erhalten; bis dahin kann der Rückweg in dieser Zeile sie zurückholen."
+
+#, php-format
+msgid "That version is kept in the backup of this takeover until %d more takeover has finished; until then the Way back in this row can return it."
+msgid_plural "That version is kept in the backup of this takeover until %d more takeovers have finished; until then the Way back in this row can return it."
+msgstr[0] "Diese Fassung bleibt in der Sicherung dieser Übernahme erhalten, bis %d weitere Übernahme abgeschlossen ist; bis dahin kann der Rückweg in dieser Zeile sie zurückholen."
+msgstr[1] "Diese Fassung bleibt in der Sicherung dieser Übernahme erhalten, bis %d weitere Übernahmen abgeschlossen sind; bis dahin kann der Rückweg in dieser Zeile sie zurückholen."

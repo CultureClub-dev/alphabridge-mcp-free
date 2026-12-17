@@ -784,8 +784,9 @@ final class AB_MCP_Transfer_View {
 	 * H3; AB_MCP_Transfer::decision_of()): the open run of the piece; what
 	 * its takeover wrote (the rows of the screen); why it has no button,
 	 * with the way; or what the click changes on the live site (effect_html()),
-	 * when the page there last changed, and the button «Take over the staging
-	 * version», a click of the person (no run by itself). All text escaped.
+	 * when the page there last changed, sentence R (replaces_html()) and the
+	 * button «Take over the staging version», never the main button, a click
+	 * of the person (no run by itself). All text escaped.
 	 *
 	 * @param array      $row    The row.
 	 * @param array      $decide Its decide.
@@ -841,7 +842,31 @@ final class AB_MCP_Transfer_View {
 		$n     = (int) $row['n'];
 		$html .= '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">' . wp_nonce_field( 'ab_mcp_transfer_decide_' . $report . '_' . $n . '_staging', '_wpnonce', true, false );
 		$html .= '<input type="hidden" name="action" value="ab_mcp_transfer_decide"><input type="hidden" name="report_id" value="' . esc_attr( $report ) . '"><input type="hidden" name="entry" value="' . esc_attr( (string) $n ) . '"><input type="hidden" name="choice" value="staging"><input type="hidden" name="state" value="' . esc_attr( (string) $decide['form'] ) . '">';
-		return $html . '<p><button class="ab-btn">' . esc_html__( 'Take over the staging version', 'alphabridge-mcp' ) . '</button></p></form>';
+		// Never the main button (M2 of the Fable check 1 of «Paaren 2»): without the date of staging the row does not say which version is newer.
+		return $html . self::replaces_html() . '<p><button class="ab-btn ab-btn--ghost">' . esc_html__( 'Take over the staging version', 'alphabridge-mcp' ) . '</button></p></form>';
+	}
+
+	/**
+	 * Sentence R of «Paaren 2», before every button «Take over the staging
+	 * version»: the click replaces the version on the live site, and how long
+	 * the backup of the takeover keeps it, as the clean-up keeps it (decision
+	 * 20): at least the days of AB_MCP_Protected_Store::backup_days() where
+	 * it gives some (Pro 30); else until AB_MCP_Sync_Schema::KEEP_LAST more
+	 * qualified closes, which Free keeps in any case (rule 2), also where the
+	 * days are not known (null). No period the rules do not give.
+	 *
+	 * @return string HTML, escaped.
+	 */
+	private static function replaces_html() {
+		require_once __DIR__ . '/class-protected-store.php';
+		$days = (int) AB_MCP_Protected_Store::backup_days();
+		$keep = AB_MCP_Sync_Schema::KEEP_LAST;
+		$kept = $days > 0
+			/* translators: %d: days the backup of the takeover is kept at least. */
+			? sprintf( _n( 'That version is kept in the backup of this takeover for at least %d day; until then the Way back in this row can return it.', 'That version is kept in the backup of this takeover for at least %d days; until then the Way back in this row can return it.', $days, 'alphabridge-mcp' ), $days )
+			/* translators: %d: takeovers that finish before the backup of this one may be removed. */
+			: sprintf( _n( 'That version is kept in the backup of this takeover until %d more takeover has finished; until then the Way back in this row can return it.', 'That version is kept in the backup of this takeover until %d more takeovers have finished; until then the Way back in this row can return it.', $keep, 'alphabridge-mcp' ), $keep );
+		return '<p class="ab-note">' . esc_html( __( 'The click replaces the version on the live site.', 'alphabridge-mcp' ) . ' ' . $kept ) . '</p>';
 	}
 
 	/**
