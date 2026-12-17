@@ -26,6 +26,7 @@ namespace AlphaBridge\Tests\Integration;
 
 use AB_MCP_Protected_Store;
 use AB_MCP_Staging_Gate;
+use AB_MCP_Sync_Inventory;
 use AB_MCP_Sync_Pickup;
 use AB_MCP_Sync_Push;
 use AB_MCP_Sync_Revert;
@@ -402,11 +403,13 @@ final class TransferAllTest extends TestCase {
 	/**
 	 * The page of the person after two fetchings: $changed the same on both
 	 * sites at the first, then changed only on staging; $both changed on
-	 * both sites since, later on staging. The ids of A and of B by name.
+	 * both sites since, later on staging; $new, where given, makes what is
+	 * new on staging before the second fetching. The ids of A and of B by
+	 * name, and what $new gave.
 	 *
-	 * @return array{0:array<string,int>,1:array<string,int>}
+	 * @return array{0:array<string,int>,1:array<string,int>,2:mixed}
 	 */
-	private static function fetched_twice( array $changed, array $both = array() ): array {
+	private static function fetched_twice( array $changed, array $both = array(), ?callable $new = null ): array {
 		self::pair();
 		$here  = array();
 		$steps = array();
@@ -434,8 +437,9 @@ final class TransferAllTest extends TestCase {
 			$steps[] = array( 'op' => 'raw_post', 'post' => (int) $b[ $name ], 'set' => array( 'post_modified_gmt' => $later, 'post_modified' => $later ) );
 		}
 		self::b( $steps );
+		$made = null === $new ? null : $new();
 		self::fetch();
-		return array( $here, $b );
+		return array( $here, $b, $made );
 	}
 
 	/**
@@ -757,5 +761,194 @@ final class TransferAllTest extends TestCase {
 		self::assertNull( get_page_by_path( 'zweiter', OBJECT, 'post' ) );
 		self::assertInstanceOf( \WP_Post::class, get_page_by_path( 'erster', OBJECT, 'post' ) );
 		self::assertStringContainsString( 'Taken over: 2 of 2.', self::text( AB_MCP_Transfer_View::html( AB_MCP_Transfer::view() ) ) );
+	}
+
+	/** A page of A as it is: its row, the hash of the live object (as the engine reads it) and the snapshot of its pair. */
+	private static function as_it_is( int $id ): array {
+		$post    = get_post( $id );
+		$source  = AB_MCP_Sync_Inventory::source( array( home_url(), (string) \AB_MCP_Sync_Anchor::partner() ), AB_MCP_Sync_Inventory::BUDGET );
+		$pair    = \AB_MCP_Sync_Pairs::find_live( (string) \AB_MCP_Sync_Anchor::active()['source_id'], 'post', (string) $id );
+		self::assertIsArray( $pair );
+		return array(
+			'row'  => array( $post->post_content, $post->post_title, $post->post_status ),
+			'live' => \AB_MCP_Sync_Post_Writer::live_hash( $id, $source ),
+			'pair' => \AB_MCP_Sync_Pairs::snapshot( (int) $pair['id'] ),
+		);
+	}
+
+	/** What «Take all back» of the chain takes now, as the page shows it. */
+	private static function back_now(): array {
+		$back = AB_MCP_Transfer::view()['chain']['back'] ?? null;
+		self::assertIsArray( $back['preview'] ?? null, wp_json_encode( $back ) );
+		return $back['preview'];
+	}
+
+	/** The write steps of a run that are done. */
+	private static function written( int $run_id ): int {
+		return count( array_filter( AB_MCP_Sync_Run::steps( $run_id ), static fn( array $s ): bool => 'write' === $s['op'] && 'done' === $s['state'] ) );
+	}
+
+	/** The counts of a preview of «Take all back». */
+	private static function counts( array $preview ): array {
+		return array_intersect_key( $preview, array_flip( array( 'whole', 'trash', 'changed', 'rest', 'gone', 'already', 'unread', 'open' ) ) );
+	}
+
+	/**
+	 * AU-6 of «alles übernehmen» (step 8, M3, N1, N5, N6). Prüft, with a
+	 * chain of five pieces (a new page, a new post with a new image and a
+	 * new category, three pages changed only on staging; more than
+	 * KEEP_LAST) and a run of the tool on one of those pages between two
+	 * pieces of the chain (changed again on staging):
+	 * (1) «Take all back» takes each of the five runs back, one way back
+	 * each, the youngest first, one a request; the run of the tool stays;
+	 * the page taken back whole is as before the click (its row, the hash
+	 * of the live object and the snapshot of its pair); the new page and
+	 * the new post lie in the trash; the new image stays and is counted as
+	 * a rest; the page says «Taken back whole: 2 of 5.» with the rest; the
+	 * new category: Free leaves it out of the takeover (case 11), so there
+	 * is none on the live site to take (N1); (2) a page changed on the live
+	 * site after the preview counts as changed in the next preview, and it
+	 * stays as it is now (partly); (3) the form with the print of before
+	 * that change writes nothing; (4) a run whose backups are no longer
+	 * kept is not part of it and counted as gone; (5) the page the tool
+	 * wrote since counts as changed, its way back closes with a finding
+	 * (conditional) and the chain goes on. Each run plans every write step
+	 * it did (measure (e) old).
+	 * Sonst: red at e7d8f8ad (no «Take all back»); with will alone in
+	 * back_of() (5) and (2) count whole; with base_live alone in
+	 * as_written() (5) counts whole; with the state back alone in
+	 * back_said() the run of the new post counts whole beside its rest;
+	 * without the comparison of the print the form of (3) writes.
+	 */
+	public function testTakeAllBackTakesEachRunOfTheChainBackTheYoungestFirst(): void {
+		$replaced = array( 'eins', 'zwei', 'drei' );
+		list( $here, $b ) = self::fetched_twice(
+			$replaced,
+			array(),
+			static fn(): array => array( 'neu' => self::on_b( self::args( 'page', 'neu', '<!-- wp:paragraph --><p>Neu.</p><!-- /wp:paragraph -->' ) ) ) + self::herbstfest()
+		);
+		$before = array();
+		foreach ( $replaced as $name ) {
+			$before[ $name ] = self::as_it_is( $here[ $name ] );
+		}
+		$view = AB_MCP_Transfer::view();
+		$all  = $view['entrance']['all'];
+		$ns   = array();
+		foreach ( $replaced as $name ) {
+			$ns[ self::n_of( $view['entrance'], $name ) ] = $name;
+		}
+
+		// The chain to its end; after the first page changed only on staging
+		// is done, a run of the tool on that page ($x), changed again on staging.
+		$x       = null;
+		$foreign = 0;
+		$end     = null;
+		for ( $i = 0; $i < 60 && null === $end; $i++ ) {
+			$said = self::click( $all );
+			self::assertIsString( $said, is_wp_error( $said ) ? $said->get_error_code() . ': ' . $said->get_error_message() : '' );
+			$end = 1 === preg_match( '/^Taken over: \d+ of \d+\.$/', $said ) ? $said : null;
+			foreach ( null === $x ? self::chains()[0]['goes'] : array() as $piece ) {
+				$x = null === $x && 'done' === $piece['is'] && isset( $ns[ (int) $piece['n'] ] ) ? $ns[ (int) $piece['n'] ] : $x;
+			}
+			if ( null !== $x && 0 === $foreign ) {
+				self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => (int) $b[ $x ], 'post_content' => 'Auf Staging erneut: ' . $x . '.' ) ) ) );
+				$foreign = (int) self::begun( self::planned( array( 'post:' . $x ) )['args'] )['run_id'];
+				self::assertSame( 'closed_done', self::finish( $foreign )['state'] );
+			}
+		}
+		self::assertSame( 'Taken over: 6 of 6.', $end );
+		$runs = array_values( array_filter( array_map( static fn( array $piece ): int => (int) ( $piece['run'] ?? 0 ), self::chains()[0]['goes'] ) ) );
+		self::assertCount( 5, $runs );
+		self::assertNotContains( $foreign, $runs );
+		self::assertSame( 'Auf Staging erneut: ' . $x . '.', get_post( $here[ $x ] )->post_content );
+		list( $z, $y ) = array_values( array_diff( $replaced, array( $x ) ) );
+		self::assertFalse( get_term_by( 'name', 'Neuigkeiten', 'category' ), 'N1: Free leaves the new category out.' );
+		$youngest = $runs;
+		rsort( $youngest );
+
+		// Measure (e) old: the way back of each run plans every write step it did.
+		foreach ( $runs as $run ) {
+			$plan = AB_MCP_Sync_Revert::plan_for_person( array( 'run_id' => $run ) );
+			self::assertIsArray( $plan, is_wp_error( $plan ) ? $plan->get_error_message() : '' );
+			self::assertSame( self::written( $run ), count( $plan['items'] ), 'Run ' . $run );
+		}
+
+		// (4) The backups of the first run no longer kept: not part of it, counted.
+		global $wpdb;
+		$table = AB_MCP_Sync_Schema::table( 'runs' );
+		$first = min( $runs );
+		$until = (int) AB_MCP_Sync_Run::get( $first )['keep_until'];
+		$wpdb->update( $table, array( 'keep_until' => time() - 60 ), array( 'run_id' => $first ) ); // phpcs:ignore WordPress.DB
+		$gone = self::back_now();
+		$said = self::text( AB_MCP_Transfer_View::html( AB_MCP_Transfer::view() ) );
+		$wpdb->update( $table, array( 'keep_until' => $until ), array( 'run_id' => $first ) ); // phpcs:ignore WordPress.DB
+		self::assertSame( array_slice( $youngest, 0, 4 ), array_column( $gone['runs'], 'run' ), '(4)' );
+		self::assertSame( 1, $gone['gone'], '(4)' );
+		self::assertStringContainsString( '1 takeover is not part of it: its backups are no longer kept.', $said, '(4)' );
+
+		// (5) The page the tool wrote since: changed, not whole.
+		$shown = self::back_now();
+		self::assertSame( $youngest, array_column( $shown['runs'], 'run' ) );
+		self::assertSame(
+			array( 'whole' => 5, 'trash' => 2, 'changed' => 1, 'rest' => 1, 'gone' => 0, 'already' => 0, 'unread' => 0, 'open' => 0 ),
+			self::counts( $shown ),
+			'(5) the page of the tool run counts as changed.'
+		);
+
+		// (3) A page changed on the live site after the preview; the form of before.
+		wp_update_post( wp_slash( array( 'ID' => $here[ $y ], 'post_content' => 'Live geändert.' ) ) );
+		$steps = self::steps();
+		$count = self::runs();
+		$old   = AB_MCP_Transfer_All::back( (string) $all['print'], (string) $shown['print'], true );
+		self::assertInstanceOf( \WP_Error::class, $old, '(3)' );
+		self::assertSame( 'ab_mcp_transfer_all_back_changed', $old->get_error_code() );
+		self::assertSame( array( $count, $steps ), array( self::runs(), self::steps() ), '(3) nothing written.' );
+		self::assertArrayNotHasKey( 'back', self::chains()[0], '(3) no way back kept.' );
+
+		// (2) The preview now counts it as changed.
+		$now = self::back_now();
+		self::assertSame(
+			array( 'whole' => 4, 'trash' => 2, 'changed' => 2, 'rest' => 1, 'gone' => 0, 'already' => 0, 'unread' => 0, 'open' => 0 ),
+			self::counts( $now ),
+			'(2)'
+		);
+		$text = self::text( AB_MCP_Transfer_View::html( AB_MCP_Transfer::view() ) );
+		self::assertStringContainsString( '4 pages, posts and images go back with Take all back as they were before the takeover.', $text );
+		self::assertStringContainsString( '2 were changed on the live site since: each stays as it is now, whole or in the parts that changed.', $text );
+		self::assertStringContainsString( '1 new image stays on the live site; delete it under Media where it should go.', $text );
+
+		// (1) One run a request, the youngest first, to the end.
+		$answers = array();
+		for ( $i = 0; $i < 5; $i++ ) {
+			$said      = AB_MCP_Transfer_All::back( (string) $all['print'], (string) $now['print'], true );
+			$answers[] = is_wp_error( $said ) ? $said->get_error_message() : $said;
+			self::assertSame( array_slice( $youngest, 0, $i + 1 ), array_keys( array_filter( array_combine( $youngest, array_map( static fn( int $run ): int => count( (array) AB_MCP_Sync_Run::reverts_of( $run ) ), $youngest ) ) ) ), 'One run a request, the youngest first.' );
+		}
+		self::assertSame( array( 'Taking all back: 1 of 5 done.', 'Taking all back: 2 of 5 done.', 'Taking all back: 3 of 5 done.', 'Taking all back: 4 of 5 done.', 'Taken back whole: 2 of 5.' ), $answers );
+		$entry = self::chains()[0]['back'];
+		self::assertSame( '', $entry['held'] );
+		foreach ( $runs as $run ) {
+			$ways = (array) AB_MCP_Sync_Run::reverts_of( $run );
+			self::assertCount( 1, $ways, 'One way back of run ' . $run );
+			self::assertContains( $ways[0]['state'], AB_MCP_Sync_Schema::CLOSED );
+		}
+		self::assertSame( array(), AB_MCP_Sync_Run::reverts_of( $foreign ), 'The run of the tool stays.' );
+		self::assertSame( 'done', AB_MCP_Transfer::result( AB_MCP_Sync_Run::get( $foreign ) + array( 'kept' => true ) )['state'] );
+		self::assertSame( $before[ $z ], self::as_it_is( $here[ $z ] ), '(1) back as before the click.' );
+		self::assertEqualsCanonicalizing( array( 'Herbstfest', 'Neu' ), wp_list_pluck( get_posts( array( 'post_type' => array( 'post', 'page' ), 'post_status' => 'trash' ) ), 'post_title' ) );
+		self::assertSame( 'inherit', get_post( self::attachment_a( '2026/10/herbst.jpg' ) )->post_status, 'The new image stays.' );
+		self::assertFalse( get_term_by( 'name', 'Neuigkeiten', 'category' ) );
+		$text = self::text( AB_MCP_Transfer_View::html( AB_MCP_Transfer::view() ) );
+		self::assertStringContainsString( 'Taken back whole: 2 of 5. 2 went back only in part: what changed on the live site since stays as it is now. 1 new image stays on the live site; delete it under Media where it should go.', $text );
+		self::assertStringNotContainsString( 'Take all back stopped', $text );
+
+		// (5) and (2): conditional, each stays as it is now, and the chain went on.
+		$by = array_column( $entry['runs'], 'is', 'run' );
+		foreach ( array( $x => 'Auf Staging erneut: ' . $x . '.', $y => 'Live geändert.' ) as $name => $content ) {
+			$run = (int) self::chains()[0]['goes'][ array_search( self::n_of( $view['entrance'], (string) $name ), array_column( self::chains()[0]['goes'], 'n' ), true ) ]['run'];
+			self::assertSame( 'findings', $by[ $run ], $name );
+			self::assertSame( 'partly', AB_MCP_Transfer::result( AB_MCP_Sync_Run::get( $run ) + array( 'kept' => true ) )['state'], $name );
+			self::assertSame( $content, get_post( $here[ $name ] )->post_content, $name );
+		}
 	}
 }
