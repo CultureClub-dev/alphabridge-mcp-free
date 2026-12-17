@@ -622,4 +622,142 @@ final class TransferAllChooseTest extends TestCase {
 		$html = AB_MCP_Transfer_View::html( self::view( $in ) );
 		self::assertStringContainsString( 'Take over all 2', $html, 'Without a run the button.' );
 	}
+
+	/** The forms of the HTML with the mark: the action and the stand of each. */
+	private static function marks( string $html ): array {
+		$doc = new DOMDocument();
+		$doc->loadHTML( '<!doctype html><meta charset="utf-8"><body>' . $html, LIBXML_NOERROR | LIBXML_NOWARNING );
+		$x   = new DOMXPath( $doc );
+		$out = array();
+		foreach ( $x->query( '//form[@data-ab-auto]' ) as $form ) {
+			$out[] = array( (string) $x->query( './/input[@name="action"]', $form )->item( 0 )?->getAttribute( 'value' ), $form->getAttribute( 'data-ab-auto' ) );
+		}
+		return $out;
+	}
+
+	/** The form of $action in the HTML, null where there is none. */
+	private static function form_of( string $html, string $action ): ?\DOMElement {
+		$doc = new DOMDocument();
+		$doc->loadHTML( '<!doctype html><meta charset="utf-8"><body>' . $html, LIBXML_NOERROR | LIBXML_NOWARNING );
+		return ( new DOMXPath( $doc ) )->query( '//form[.//input[@name="action" and @value="' . $action . '"]]' )->item( 0 );
+	}
+
+	/**
+	 * The chain of the person for the choice of $in, kept as take() keeps
+	 * it with its last step $ago seconds ago and the pieces as $is says,
+	 * read back as the page reads it (AB_MCP_Transfer_All::shown()).
+	 */
+	private static function chain( array $in, int $ago, array $is = array(), array $over = array() ): ?array {
+		$goes = array();
+		foreach ( $in['all']['goes'] as $k => $one ) {
+			$goes[] = array_replace(
+				$one + array(
+					'run'  => 0,
+					'is'   => '',
+					'code' => '',
+					'said' => '',
+				),
+				$is[ $k ] ?? array()
+			);
+		}
+		$kept = array_replace(
+			$in['all'],
+			array(
+				'goes'  => $goes,
+				'user'  => 3,
+				'begun' => time() - $ago - 30,
+				'moved' => time() - $ago,
+				'held'  => '',
+			),
+			$over
+		);
+		update_option( AB_MCP_Transfer_All::OPTION, array( $kept ), false );
+		return AB_MCP_Transfer_All::shown();
+	}
+
+	/**
+	 * AU-7 of «alles übernehmen» (step 7, N6). Prüft, on the page of the
+	 * person with her chain of «Take over all» as the view gives it
+	 * (AB_MCP_Transfer_All::shown()): (1) while it is open, one form with
+	 * the mark on the page, that of the chain («Go on with taking over
+	 * all», its stand all + print : done : settled : run : done : steps),
+	 * the block only the chain; (2) the open run of its piece without the
+	 * mark, which it carries without the chain; (3) the form of the fetching
+	 * without data-ab-auto-open while the chain is open, with it without;
+	 * (4) a held chain: no mark on the page, the sentence with its way;
+	 * (5) 601 seconds after its last step: no mark on the page, the chain
+	 * rested, «Take over all» without the mark.
+	 * Sonst: two forms press themselves on one page, the fetching opens
+	 * over an open chain, or a held or rested chain goes on by itself.
+	 */
+	public function testAnOpenChainOfThePersonCarriesTheOnlyMarkOfThePage(): void {
+		$in    = self::entrance( array( self::piece( 1 ), self::piece( 2 ), self::piece( 3 ) ) );
+		$print = (string) $in['all']['print'];
+		$run   = array(
+			'run_id'    => 17,
+			'state'     => 'open',
+			'entry'     => 2,
+			'report_id' => 'r1',
+			'done'      => 2,
+			'steps'     => 5,
+			'halt'      => false,
+			'error'     => null,
+			'moved'     => time() - 30,
+		);
+		$on    = array_replace( $in, array( 'run' => $run ) );
+		$chain = self::chain( $in, 60, array( array( 'is' => 'done' ), array( 'run' => 17 ) ) );
+		self::assertTrue( $chain['open'] && $chain['mine'] );
+		$html = AB_MCP_Transfer_View::html( self::view( $on, array( 'chain' => $chain ) ) );
+		// (1)
+		self::assertSame( array( array( 'ab_mcp_transfer_all', 'all' . substr( $print, 0, 16 ) . ':1:1:17:2:5' ) ), self::marks( $html ), self::text( $html ) );
+		$block = self::text( self::block( $html ) );
+		self::assertStringContainsString( 'Taking over all: 1 of 3 done.', $block );
+		self::assertStringContainsString( 'Taking over all rests at 1 of 3 until you click Go on with taking over all.', $block );
+		self::assertStringNotContainsString( 'Take over all 3', $block );
+		// (2)
+		$go_on = self::form_of( $html, 'ab_mcp_transfer_go_on' );
+		self::assertNotNull( $go_on, self::text( $html ) );
+		self::assertFalse( $go_on->hasAttribute( 'data-ab-auto' ), 'The run of the chain without the mark.' );
+		self::assertTrue( self::form_of( AB_MCP_Transfer_View::html( self::view( $on ) ), 'ab_mcp_transfer_go_on' )->hasAttribute( 'data-ab-auto' ), 'Without the chain the run carries it.' );
+		// (3)
+		$none = self::entrance(
+			array(),
+			array(),
+			array(
+				'report' => null,
+				'said'   => array(
+					'code' => 'ab_mcp_sync_report_expired',
+					'text' => 'No report.',
+					'way'  => 'No current state of the staging site is on this site: use Fetch the state from staging on the page AlphaBridge → Staging.',
+				),
+				'pickup' => null,
+			)
+		);
+		$fetch = static function ( array $view ): \DOMElement {
+			$form = self::form_of( AB_MCP_Transfer_View::pickup_html( null, $view, '', 'k1' ), 'ab_mcp_transfer_pickup' );
+			self::assertNotNull( $form );
+			return $form;
+		};
+		self::assertFalse( $fetch( self::view( $none, array( 'chain' => $chain ) ) )->hasAttribute( 'data-ab-auto-open' ), 'The fetching does not open over an open chain.' );
+		self::assertTrue( $fetch( self::view( $none ) )->hasAttribute( 'data-ab-auto-open' ), 'Without the chain it opens.' );
+		// (4)
+		$held  = 'Run 17 of another takeover is still open on this site: wait until it is done, then use Take over all again.';
+		$chain = self::chain( $in, 60, array( array( 'is' => 'done' ) ), array( 'held' => $held ) );
+		$html  = AB_MCP_Transfer_View::html( self::view( $in, array( 'chain' => $chain ) ) );
+		self::assertFalse( $chain['open'] );
+		self::assertSame( array(), self::marks( $html ), 'A held chain carries no mark.' );
+		$block = self::text( self::block( $html ) );
+		self::assertStringContainsString( 'Taken over: 1 of 3.', $block );
+		self::assertStringContainsString( 'Take over all stopped: ' . $held, $block );
+		// (5)
+		$chain = self::chain( $in, 601, array( array( 'is' => 'done' ) ) );
+		$html  = AB_MCP_Transfer_View::html( self::view( $in, array( 'chain' => $chain ) ) );
+		self::assertFalse( $chain['open'] );
+		self::assertSame( array(), self::marks( $html ), 'Past ten minutes no mark.' );
+		self::assertStringNotContainsString( 'data-ab-auto=', $html );
+		$block = self::text( self::block( $html ) );
+		self::assertStringContainsString( 'Taken over: 1 of 3.', $block );
+		self::assertStringContainsString( 'Take over all rested for ten minutes and ended there: use Take over all again for the rest.', $block );
+		self::assertStringContainsString( 'Take over all 3', $block );
+	}
 }

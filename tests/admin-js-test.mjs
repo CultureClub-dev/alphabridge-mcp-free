@@ -571,6 +571,23 @@ function runAuto( { store = {}, forms = [ 'pickup' ], noRequestSubmit = false, s
 			node( 'BUTTON', { value: 'go_on' } ),
 			line( 'Stopped at step 3 of 5: the takeover rests until you click Go on with the takeover.' ),
 		] ),
+		// «Go on with taking over all» of the open chain of this person (chain_html()), with the mark.
+		all: () => node( 'FORM', { method: 'post', 'data-ab-auto-key': 'allk', 'data-ab-auto': 'allf00d:1:1', 'data-ab-auto-press': 'go_on', 'data-ab-auto-fresh': '540' }, [
+			node( 'INPUT', { type: 'hidden', name: 'action', value: 'ab_mcp_transfer_all' } ),
+			node( 'INPUT', { type: 'hidden', name: 'report_id', value: 'r1' } ),
+			node( 'INPUT', { type: 'hidden', name: 'state', value: 'f00d' } ),
+			node( 'INPUT', { type: 'hidden', name: 'do', value: 'go' } ),
+			node( 'P', {}, [ node( 'BUTTON', { class: 'ab-btn', value: 'go_on' } ) ] ),
+			line( 'Taking over all rests at 1 of 3 until you click Go on with taking over all.' ),
+		] ),
+		// The same form without the mark (all_html() before the first click, a held chain, past ten minutes): the key, no data-ab-auto.
+		allplain: () => node( 'FORM', { method: 'post', 'data-ab-auto-key': 'allj' }, [
+			node( 'INPUT', { type: 'hidden', name: 'action', value: 'ab_mcp_transfer_all' } ),
+			node( 'INPUT', { type: 'hidden', name: 'report_id', value: 'r1' } ),
+			node( 'INPUT', { type: 'hidden', name: 'state', value: 'beef' } ),
+			node( 'INPUT', { type: 'hidden', name: 'do', value: 'go' } ),
+			node( 'P', {}, [ node( 'BUTTON', { class: 'ab-btn', value: 'go_on' } ) ] ),
+		] ),
 		// «Abort» of the open run (run_line()): its own form, without the key.
 		abort: () => node( 'FORM', { method: 'post' }, [ node( 'INPUT', { type: 'hidden', name: 'action', value: 'ab_mcp_transfer_abort' } ), node( 'INPUT', { type: 'hidden', name: 'run_id', value: '17' } ), node( 'BUTTON', {} ) ] ),
 		// Another form of the page (Take over of a piece).
@@ -696,6 +713,39 @@ const recent = () => JSON.stringify( { click: Date.now() - 60000 } );
 	const both = runAuto( { forms: [ 'pickup', 'run' ], store: { 'ab-auto:pk': recent() } } );
 	both.tick();
 	assert.deepEqual( both.sent.map( ( s ) => s.fields.action ), [ 'ab_mcp_transfer_go_on' ], 'the run first, one form a load' );
+	cases++;
+}
+/* ---- N6 of «alles übernehmen» (step 7): the form of the open chain of
+ * «Take over all» (chain_html(), «Go on with taking over all») goes on by
+ * itself exactly once with the mark; the same form without data-ab-auto
+ * («Take over all» before the first click, a held chain, past ten minutes:
+ * its key only, so the click counts) is never pressed; of two forms only
+ * the marked one. Sonst: a script that presses at data-ab-auto-key presses
+ * the unmarked one. ---- */
+{
+	const page = runAuto( { forms: [ 'all' ], store: { 'ab-auto:allk': recent() } } );
+	assert.equal( page.said( page.built[ 0 ] ), 'This page goes on by itself.' );
+	page.tick();
+	assert.equal( page.sent.length, 1, 'the form of the chain is sent' );
+	assert.deepEqual( page.sent[ 0 ].fields, { action: 'ab_mcp_transfer_all', report_id: 'r1', state: 'f00d', do: 'go' }, 'with its report, print and do=go' );
+	page.tick();
+	assert.equal( page.sent.length, 1, 'once only' );
+	cases++;
+}
+{
+	const page = runAuto( { forms: [ 'allplain' ], store: { 'ab-auto:allj': recent() } } );
+	page.tick();
+	page.wait();
+	assert.equal( page.sent.length, 0, 'without the mark nothing is sent, the click of a minute ago notwithstanding' );
+	assert.equal( page.said( page.built[ 0 ] ), '', 'and nothing is promised' );
+	cases++;
+}
+{
+	const page = runAuto( { forms: [ 'allplain', 'all' ], store: { 'ab-auto:allj': recent(), 'ab-auto:allk': recent() } } );
+	page.tick();
+	page.tick();
+	assert.equal( page.sent.length, 1, 'one send' );
+	assert.equal( page.sent[ 0 ].form, page.built[ 1 ], 'the marked form, never the unmarked one' );
 	cases++;
 }
 {
