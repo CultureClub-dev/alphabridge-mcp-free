@@ -1254,11 +1254,11 @@ final class StagingPieceRowsTest extends TestCase {
 	 * between the two sites and does not say which version is newer; only a
 	 * row whose two sides are both changed says «Changed on both sites».
 	 * Each row with the button says sentence R before it («Paaren 2»), with
-	 * the period the clean-up gives: without the filter until KEEP_LAST
-	 * more takeovers have finished if this takeover finishes, and at least
-	 * UNQUALIFIED_DAYS days if it stops part way (B3 and T2 of the Behebung
-	 * at the end of «Paaren 2»), with ab_mcp_staging_backup_days 30 at least 30 days; the
-	 * button is never the main button (ab-btn ab-btn--ghost).
+	 * the period the clean-up gives every close since «alles übernehmen»
+	 * (Thomas 17.12.2026, W-R (b)): at least 7 days without the filter, 30
+	 * with ab_mcp_staging_backup_days 30, from the one source
+	 * AB_MCP_Sync_Schema::kept_days() that keep_until() stores; the button
+	 * is never the main button (ab-btn ab-btn--ghost).
 	 * Sonst: the row claims a change on the live site that nobody made, a
 	 * period that the clean-up does not give (red at e98b0721: «until 3
 	 * more takeovers» alone, while Free keeps the backup of a takeover that
@@ -1299,7 +1299,7 @@ final class StagingPieceRowsTest extends TestCase {
 			$row  = self::row( $html, 11 );
 			$said = implode( '/', $sides ) . ': ' . $row;
 			self::assertStringContainsString( 'Take over the staging version', $row, $said );
-			$r = sprintf( 'The click replaces the version on the live site. If this takeover finishes, that version stays in its backup until %1$d more takeovers have finished; if it stops part way, for at least %2$d days. Until then the Way back in this row can return it.', \AB_MCP_Sync_Schema::KEEP_LAST, \AB_MCP_Sync_Schema::UNQUALIFIED_DAYS );
+			$r = 'The click replaces the version on the live site. That version is kept in the backup of this takeover for at least 7 days; until then the Way back in this row can return it.';
 			self::assertStringContainsString( $r, $row, $said );
 			self::assertLessThan( strpos( $row, 'Take over the staging version' ), strpos( $row, $r ), 'Sentence R before the button: ' . $said );
 			$buttons = self::xpath( $html )->query( '//*[@data-entry="11"]//button' );
@@ -1317,6 +1317,32 @@ final class StagingPieceRowsTest extends TestCase {
 			self::assertStringNotContainsString( 'both', $row, $said );
 			self::assertStringContainsString( 'differs between the two sites', $row, $said );
 			self::assertDoesNotMatchRegularExpression( '/\b(newer|older)\b/i', $row, $said );
+		}
+	}
+
+	/**
+	 * Sentence R since «alles übernehmen» (Thomas 17.12.2026, W-R (b)): the
+	 * days the row says are the days the close stores, from the one source.
+	 * Prüft, for ab_mcp_staging_backup_days 0, 3, 12 and 30: the number in
+	 * sentence R is ( keep_until() − the close ) / 86400 of a close made
+	 * now, qualified or not, and never «more takeovers».
+	 * Sonst: the period changed, the sentence not (red with a fixed 7 or
+	 * UNQUALIFIED_DAYS in replaces_html(): 12 and 30 say 7; red at 2a2b886a:
+	 * 0 and 3 say «until 3 more takeovers», 3 says 3 days for a period of 7).
+	 */
+	public function testSentenceRNamesTheDaysTheCloseStores(): void {
+		$now = 1800000000;
+		foreach ( array( 0, 3, 12, 30 ) as $filter ) {
+			add_filter( \AB_MCP_Protected_Store::BACKUP_DAYS_FILTER, static fn(): int => $filter );
+			$row  = self::row( self::conflict_html( array() ), 11 );
+			$days = \AB_MCP_Protected_Store::backup_days();
+			unset( $GLOBALS['ab_test_filters'][ \AB_MCP_Protected_Store::BACKUP_DAYS_FILTER ] );
+			self::assertSame( $filter, $days );
+			self::assertSame( 1, preg_match( '/That version is kept in the backup of this takeover for at least (\d+) days?;/', $row, $said ), $filter . ': ' . $row );
+			foreach ( array( true, false ) as $qualified ) {
+				self::assertSame( intdiv( \AB_MCP_Sync_Schema::keep_until( $now, $qualified, $days ) - $now, 86400 ), (int) $said[1], 'Filter ' . $filter . ( $qualified ? ', qualified' : ', unqualified' ) );
+			}
+			self::assertStringNotContainsString( 'more takeover', $row, 'Filter ' . $filter );
 		}
 	}
 

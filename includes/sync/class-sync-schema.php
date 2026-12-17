@@ -58,16 +58,24 @@ final class AB_MCP_Sync_Schema {
 	const VERSION = 3;
 
 	/**
-	 * Days the backups of a run that closed without qualifying (aborted,
-	 * closed as checked, reverted, or a run of the way back) are kept after
-	 * it closed in Free (decision 20, rule 5); Pro's 30 come through
+	 * Days the backups of every run that closed are kept after it closed in
+	 * Free at least (kept_days()): a close that does not qualify (aborted,
+	 * closed as checked, reverted, or a run of the way back; decision 20,
+	 * rule 5) and, since «alles übernehmen» (Thomas 17.12.2026, W-R (b)), a
+	 * qualified close as well, so that a chain of takeovers of one piece
+	 * each keeps the backup of its first piece for a week, not only while it
+	 * is among the last KEEP_LAST. Pro's 30 come through
 	 * AB_MCP_Protected_Store::BACKUP_DAYS_FILTER into keep_until() at the
 	 * close, so that the period a close got stays with it when the edition
 	 * changes (rule 6).
 	 */
 	const UNQUALIFIED_DAYS = 7;
 
-	/** Qualified closes whose backups Free keeps at least (decision 20, rule 2). */
+	/**
+	 * Qualified closes whose backups Free keeps besides their period, without
+	 * an age (decision 20, rule 2): a close stays while it is among them or
+	 * its period is not reached (backup_rows()).
+	 */
 	const KEEP_LAST = 3;
 
 	/** Seconds before a failed attempt is made again on plugins_loaded. */
@@ -361,17 +369,37 @@ final class AB_MCP_Sync_Schema {
 	}
 
 	/**
+	 * The days the backups of a run that closes are kept after the close,
+	 * qualified or not: UNQUALIFIED_DAYS, or $days where that is more (rule
+	 * 5; rule 3: Pro's 30 through the filter; 7 in Free, where the filter
+	 * gives 0). The one source of the period the close stores (keep_until())
+	 * and of the days sentence R says before the click
+	 * (AB_MCP_Transfer_View::replaces_html()), so that the sentence names
+	 * the period the clean-up keeps (Thomas 17.12.2026: never a fixed number
+	 * in the text). Days that are not a whole number count as 0 here; where
+	 * they are not known, keep_until() stores no period at all (0, kept).
+	 *
+	 * @param int|null $days Days of the filter (AB_MCP_Protected_Store::backup_days()).
+	 * @return int At least UNQUALIFIED_DAYS.
+	 */
+	public static function kept_days( $days ) {
+		return max( self::UNQUALIFIED_DAYS, (int) $days );
+	}
+
+	/**
 	 * The time the backups of a run that closes now are kept until by the
-	 * retention contract (decision 20) as it holds at the close: a qualified
-	 * close for $days days (rule 3: Pro's 30 through the filter; 0 in Free,
-	 * where the last KEEP_LAST qualified closes are kept without an age,
-	 * rule 2, so the period ends at the close itself); a close that does not
-	 * qualify for UNQUALIFIED_DAYS, or $days where that is more (rule 5: 7
-	 * days in Free, 30 in Pro). The period stays with the run when the
-	 * edition changes (rule 6: Pro → Free keeps every backup with its Pro
-	 * period; Free → Pro extends none). Never 0: a stored 0 means a row that
-	 * closed before the period was stored (version 2), which the clean-up
-	 * keeps (backup_runs(); Codex round 2 of branch 8, N1).
+	 * retention contract (decision 20) as it holds at the close: kept_days()
+	 * after the close, qualified or not (rules 3 and 5: 7 days in Free, 30 in
+	 * Pro). A qualified close in Free stays besides while it is among the
+	 * last KEEP_LAST (rule 2, backup_rows()); before «alles übernehmen» its
+	 * period ended at the close itself, and a fourth qualified close removed
+	 * it. Periods stored before stay as they are (N2 of the Fable check 1:
+	 * no migration; the clean-up reads the stored period, so nothing goes
+	 * earlier than it did). The period stays with the run when the edition
+	 * changes (rule 6: Pro → Free keeps every backup with its Pro period;
+	 * Free → Pro extends none). Never 0: a stored 0 means a row that closed
+	 * before the period was stored (version 2), which the clean-up keeps
+	 * (backup_runs(); Codex round 2 of branch 8, N1).
 	 *
 	 * Where the time of the close or the days are not known (a filter that
 	 * gives no whole number of 0 to 3650, AB_MCP_Protected_Store::
@@ -380,8 +408,8 @@ final class AB_MCP_Sync_Schema {
 	 * AB_MCP_Sync_Run::set_state() says so (Behebung 3 of Z8b branch 3, A2).
 	 *
 	 * @param int      $now       The time of the close.
-	 * @param bool     $qualified Whether the close qualifies (forward_closed_at).
-	 * @param int|null $days      Days a qualified close is kept (AB_MCP_Protected_Store::backup_days()).
+	 * @param bool     $qualified Whether the close qualifies (forward_closed_at); checked in its form, the period is the same either way.
+	 * @param int|null $days      Days of the filter (AB_MCP_Protected_Store::backup_days()), kept_days() of them.
 	 * @return int Seconds, at least $now; 0 where $now, $qualified or $days is not known.
 	 */
 	public static function keep_until( $now, $qualified, $days ) {
@@ -395,10 +423,7 @@ final class AB_MCP_Sync_Schema {
 		if ( null === $now || null === $qualified || null === $days ) {
 			return 0;
 		}
-		if ( $qualified ) {
-			return $now + $days * 86400;
-		}
-		return $now + max( self::UNQUALIFIED_DAYS, $days ) * 86400;
+		return $now + self::kept_days( $days ) * 86400;
 	}
 
 	/**

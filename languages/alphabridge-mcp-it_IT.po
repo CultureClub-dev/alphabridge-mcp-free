@@ -12069,12 +12069,6 @@ msgstr[0] "Questa versione resta nel backup di questo trasferimento per almeno %
 msgstr[1] "Questa versione resta nel backup di questo trasferimento per almeno %d giorni; fino ad allora la Via del ritorno in questa riga può ripristinarla."
 
 #, php-format
-msgid "If this takeover finishes, that version stays in its backup until %1$d more takeover has finished; if it stops part way, for at least %2$d days. Until then the Way back in this row can return it."
-msgid_plural "If this takeover finishes, that version stays in its backup until %1$d more takeovers have finished; if it stops part way, for at least %2$d days. Until then the Way back in this row can return it."
-msgstr[0] "Se questo trasferimento termina, questa versione resta nel suo backup finché non sarà terminato %1$d altro trasferimento; se si interrompe a metà, almeno %2$d giorni. Fino ad allora la Via del ritorno in questa riga può ripristinarla."
-msgstr[1] "Se questo trasferimento termina, questa versione resta nel suo backup finché non saranno terminati %1$d altri trasferimenti; se si interrompe a metà, almeno %2$d giorni. Fino ad allora la Via del ritorno in questa riga può ripristinarla."
-
-#, php-format
 msgid "The click replaces the version on the live site, the page “%s”."
 msgstr "Il clic sostituisce la versione sul sito di produzione, la pagina “%s”."
 
@@ -12208,3 +12202,248 @@ msgstr "Crea una copia di staging per sostituire il sito di staging %1$s: la nuo
 
 msgid "by the copy itself"
 msgstr "dalla copia stessa"
+
+#, php-format
+msgid "%d page, post or image is new on staging or changed only there, and goes to the live site with one click."
+msgid_plural "%d pages, posts and images are new on staging or changed only there, and go to the live site with one click."
+msgstr[0] "%d pagina, articolo o immagine è nuovo sullo staging o modificato solo lì, e va sul sito di produzione con un clic."
+msgstr[1] "%d pagine, articoli e immagini sono nuovi sullo staging o modificati solo lì, e vanno sul sito di produzione con un clic."
+
+#, php-format
+msgid "%d of them is published on staging: it is public on the live site at once."
+msgid_plural "%d of them are published on staging: they are public on the live site at once."
+msgstr[0] "%d di questi è pubblicato sullo staging: sarà subito pubblico sul sito di produzione."
+msgstr[1] "%d di questi sono pubblicati sullo staging: saranno subito pubblici sul sito di produzione."
+
+#, php-format
+msgid "%d of them replaces its version on the live site, where that version is still as the state read it."
+msgid_plural "%d of them replace their version on the live site, where that version is still as the state read it."
+msgstr[0] "%d di questi sostituisce la sua versione sul sito di produzione, dove quella versione è ancora come lo stato l’ha letta."
+msgstr[1] "%d di questi sostituiscono la loro versione sul sito di produzione, dove quella versione è ancora come lo stato l’ha letta."
+
+#, php-format
+msgid "Each replaced version is kept in the backup of its takeover for at least %d day; until then Take all back can return it."
+msgid_plural "Each replaced version is kept in the backup of its takeover for at least %d days; until then Take all back can return it."
+msgstr[0] "Ogni versione sostituita resta nel backup del suo trasferimento per almeno %d giorno; fino ad allora Annulla tutto può ripristinarla."
+msgstr[1] "Ogni versione sostituita resta nel backup del suo trasferimento per almeno %d giorni; fino ad allora Annulla tutto può ripristinarla."
+
+#, php-format
+msgid "For %d of them the image file on the live site is replaced; the old file and its sizes go into the backup."
+msgid_plural "For %d of them the image file on the live site is replaced; the old files and their sizes go into the backup."
+msgstr[0] "Per %d di questi il file immagine sul sito di produzione viene sostituito; il vecchio file e le sue dimensioni vanno nel backup."
+msgstr[1] "Per %d di questi il file immagine sul sito di produzione viene sostituito; i vecchi file e le loro dimensioni vanno nel backup."
+
+#, php-format
+msgid "For %d of them the image file on the live site stays; only its sizes are replaced, or old sizes go into the backup."
+msgid_plural "For %d of them the image files on the live site stay; only their sizes are replaced, or old sizes go into the backup."
+msgstr[0] "Per %d di questi il file immagine sul sito di produzione resta; solo le sue dimensioni vengono sostituite, o vecchie dimensioni vanno nel backup."
+msgstr[1] "Per %d di questi i file immagine sul sito di produzione restano; solo le loro dimensioni vengono sostituite, o vecchie dimensioni vanno nel backup."
+
+#, php-format
+msgid "%d waits for its own button below: the two sites differ there, and its row shows what taking over changes."
+msgid_plural "%d wait for their own button below: the two sites differ there, and each row shows what taking over changes."
+msgstr[0] "%d attende il suo pulsante qui sotto: lì i due siti differiscono, e la sua riga mostra cosa cambia il trasferimento."
+msgstr[1] "%d attendono il loro pulsante qui sotto: lì i due siti differiscono, e ogni riga mostra cosa cambia il trasferimento."
+
+#, php-format
+msgid "%d more changed on both sites gets its button once the rows with a button are decided: then use Fetch the state from staging above again."
+msgid_plural "%d more changed on both sites get their button once the rows with a button are decided: then use Fetch the state from staging above again."
+msgstr[0] "%d altro modificato su entrambi i siti riceve il suo pulsante quando le righe con pulsante sono decise: poi usa di nuovo Recupera lo stato dallo staging qui sopra."
+msgstr[1] "%d altri modificati su entrambi i siti ricevono il loro pulsante quando le righe con pulsante sono decise: poi usa di nuovo Recupera lo stato dallo staging qui sopra."
+
+#, php-format
+msgid "%d more on both sites is not shown below; your AI assistant can name it."
+msgid_plural "%d more on both sites are not shown below; your AI assistant can name them."
+msgstr[0] "%d altro su entrambi i siti non è mostrato qui sotto; il tuo assistente IA può nominarlo."
+msgstr[1] "%d altri su entrambi i siti non sono mostrati qui sotto; il tuo assistente IA può nominarli."
+
+#, php-format
+msgid "%d brings a new image or item that one before it brings as well, so it waits for the next fetching: after this takeover use Fetch the state from staging above, then Take over all again."
+msgid_plural "%d bring a new image or item that one before them brings as well, so they wait for the next fetching: after this takeover use Fetch the state from staging above, then Take over all again."
+msgstr[0] "%d porta una nuova immagine o un nuovo elemento che porta anche uno precedente, quindi attende il prossimo recupero: dopo questo trasferimento usa Recupera lo stato dallo staging qui sopra, poi di nuovo Trasferisci tutto."
+msgstr[1] "%d portano una nuova immagine o un nuovo elemento che porta anche uno precedente, quindi attendono il prossimo recupero: dopo questo trasferimento usa Recupera lo stato dallo staging qui sopra, poi di nuovo Trasferisci tutto."
+
+#, php-format
+msgid "%d more page, post or image is past the first 50."
+msgid_plural "%d more pages, posts and images are past the first 50."
+msgstr[0] "%d altra pagina, articolo o immagine viene dopo i primi 50."
+msgstr[1] "%d altre pagine, articoli e immagini vengono dopo i primi 50."
+
+msgid "Once these are taken over, use Fetch the state from staging above again: each fetch brings the next ones. Then use Take over all again."
+msgstr "Una volta trasferiti questi, usa di nuovo Recupera lo stato dallo staging qui sopra: ogni recupero porta i successivi. Poi usa di nuovo Trasferisci tutto."
+
+msgid "Nothing on this page can be taken over yet, so fetching again brings no next ones: first use the way in each row below."
+msgstr "Niente su questa pagina può ancora essere trasferito, quindi recuperare di nuovo non porta i successivi: prima usa la via di ogni riga qui sotto."
+
+#, php-format
+msgid "%d has no button yet: its row below says why and the way."
+msgid_plural "%d have no button yet: each row below says why and the way."
+msgstr[0] "%d non ha ancora un pulsante: la sua riga qui sotto dice perché e la via."
+msgstr[1] "%d non hanno ancora un pulsante: ogni riga qui sotto dice perché e la via."
+
+#, php-format
+msgid "Take over all %d"
+msgstr "Trasferisci tutto (%d)"
+
+msgid "Nothing was written here: taking over all is already running in another tab, or a request ended early; this frees itself within five minutes. Wait a moment, then load this page again."
+msgstr "Qui non è stato scritto nulla: Trasferisci tutto è già in corso in un'altra scheda, oppure una richiesta è terminata prima del tempo; questo si libera da solo entro cinque minuti. Attendi un momento, poi ricarica questa pagina."
+
+#, php-format
+msgid "Nothing was taken over: another Take over all goes on on this site, at the latest until %s UTC. Wait until it is done, then load the page AlphaBridge → Staging again."
+msgstr "Non è stato trasferito nulla: su questo sito è in corso un altro Trasferisci tutto, al più tardi fino alle %s UTC. Attendi che sia terminato, poi ricarica la pagina AlphaBridge → Staging."
+
+#, php-format
+msgid "Taken over: %1$d of %2$d."
+msgstr "Trasferiti: %1$d di %2$d."
+
+msgid "Nothing was taken over and nothing was written: what Take over all takes changed since the page was loaded. Load the page AlphaBridge → Staging again and use Take over all there."
+msgstr "Non è stato trasferito né scritto nulla: ciò che Trasferisci tutto trasferisce è cambiato da quando la pagina è stata caricata. Ricarica la pagina AlphaBridge → Staging e usa lì Trasferisci tutto."
+
+#, php-format
+msgid "Another person is taking over all on this site: %1$d of %2$d done. Take over all waits here until that is done, at the latest until %3$s."
+msgstr "Un'altra persona sta trasferendo tutto su questo sito: %1$d di %2$d fatti. Trasferisci tutto attende qui finché non è terminato, al più tardi fino a %3$s."
+
+#, php-format
+msgid "Taking over all: %1$d of %2$d done."
+msgstr "Trasferisci tutto: %1$d di %2$d fatti."
+
+#, php-format
+msgid "Take over all stopped: %s"
+msgstr "Trasferisci tutto si è fermato: %s"
+
+#, php-format
+msgid "Take over all stopped at run %d: it did not close as done. The list of the runs below says what it did and why."
+msgstr "Trasferisci tutto si è fermato all'esecuzione %d: non si è chiusa come completata. L'elenco delle esecuzioni qui sotto dice cosa ha fatto e perché."
+
+msgid "Take over all rested for ten minutes and ended there: use Take over all again for the rest."
+msgstr "Trasferisci tutto è rimasto fermo dieci minuti e si è concluso lì: per il resto usa di nuovo Trasferisci tutto."
+
+msgid "What was taken over stays; Take all back takes it back."
+msgstr "Ciò che è stato trasferito resta; Annulla tutto lo annulla."
+
+#, php-format
+msgid "Taking over all rests at %1$d of %2$d until you click Go on with taking over all."
+msgstr "Trasferisci tutto resta a %1$d di %2$d finché non fai clic su Prosegui il trasferimento di tutto."
+
+msgid "Go on with taking over all"
+msgstr "Prosegui il trasferimento di tutto"
+
+#, php-format
+msgid "%d was not taken over:"
+msgid_plural "%d were not taken over:"
+msgstr[0] "%d non è stato trasferito:"
+msgstr[1] "%d non sono stati trasferiti:"
+
+msgid "Nothing was written here: taking all back is already running in another tab, or a request ended early; this frees itself within five minutes. Wait a moment, then load this page again."
+msgstr "Qui non è stato scritto nulla: Annulla tutto è già in corso in un'altra scheda, oppure una richiesta è terminata prima del tempo; questo si libera da solo entro cinque minuti. Attendi un momento, poi ricarica questa pagina."
+
+#, php-format
+msgid "Run %d is still open: go on with it or abort it in its row on the page AlphaBridge → Staging first, then use Take all back again."
+msgstr "L'esecuzione %d è ancora aperta: prima proseguila o abbandonala nella sua riga della pagina AlphaBridge → Staging, poi usa di nuovo Annulla tutto."
+
+#, php-format
+msgid "Taking all back: %1$d of %2$d done."
+msgstr "Annulla tutto: %1$d di %2$d fatti."
+
+#, php-format
+msgid "Taken back whole: %1$d of %2$d."
+msgstr "Annullati del tutto: %1$d di %2$d."
+
+#, php-format
+msgid "Nothing was written: another Take over all or Take all back goes on on this site, at the latest until %s UTC. Wait until it is done, then load the page AlphaBridge → Staging again."
+msgstr "Non è stato scritto nulla: su questo sito è in corso un altro Trasferisci tutto o Annulla tutto, al più tardi fino alle %s UTC. Attendi che sia terminato, poi ricarica la pagina AlphaBridge → Staging."
+
+msgid "Nothing was taken back and nothing was written: what Take all back takes changed since the page was loaded. Load the page AlphaBridge → Staging again and use Take all back there."
+msgstr "Non è stato annullato né scritto nulla: ciò che Annulla tutto annulla è cambiato da quando la pagina è stata caricata. Ricarica la pagina AlphaBridge → Staging e usa lì Annulla tutto."
+
+#, php-format
+msgid "Another person is taking all back on this site. Take over all waits here until that is done, at the latest until %s."
+msgstr "Un'altra persona sta annullando tutto su questo sito. Trasferisci tutto attende qui finché non è terminato, al più tardi fino a %s."
+
+#, php-format
+msgid "Taking all back rests at %1$d of %2$d until you click Go on with taking all back."
+msgstr "Annulla tutto resta a %1$d di %2$d finché non fai clic su Prosegui l'annullamento di tutto."
+
+msgid "Go on with taking all back"
+msgstr "Prosegui l'annullamento di tutto"
+
+#, php-format
+msgid "Take all back stopped: %s"
+msgstr "Annulla tutto si è fermato: %s"
+
+#, php-format
+msgid "%d went back only in part: what changed on the live site since stays as it is now."
+msgid_plural "%d went back only in part: what changed on the live site since stays as it is now."
+msgstr[0] "%d è stato riportato indietro solo in parte: ciò che è cambiato da allora sul sito di produzione resta com’è ora."
+msgstr[1] "%d sono stati riportati indietro solo in parte: ciò che è cambiato da allora sul sito di produzione resta com’è ora."
+
+#, php-format
+msgid "%d was not taken back: use Way back in its row below."
+msgid_plural "%d were not taken back: use Way back in their rows below."
+msgstr[0] "%d non è stato riportato indietro: usa Via del ritorno nella sua riga qui sotto."
+msgstr[1] "%d non sono stati riportati indietro: usa Via del ritorno nelle loro righe qui sotto."
+
+#, php-format
+msgid "%d page, post or image goes back with Take all back as it was before the takeover."
+msgid_plural "%d pages, posts and images go back with Take all back as they were before the takeover."
+msgstr[0] "%d pagina, articolo o immagine torna con Annulla tutto com’era prima del trasferimento."
+msgstr[1] "%d pagine, articoli e immagini tornano con Annulla tutto com’erano prima del trasferimento."
+
+#, php-format
+msgid "%d of them is new and goes into the trash of this site; restore it from there where it should stay."
+msgid_plural "%d of them are new and go into the trash of this site; restore them from there where they should stay."
+msgstr[0] "%d di essi è nuovo e va nel cestino di questo sito; ripristinalo da lì se deve restare."
+msgstr[1] "%d di essi sono nuovi e vanno nel cestino di questo sito; ripristinali da lì se devono restare."
+
+#, php-format
+msgid "%d was changed on the live site since: it stays as it is now, whole or in the parts that changed."
+msgid_plural "%d were changed on the live site since: each stays as it is now, whole or in the parts that changed."
+msgstr[0] "%d è stato modificato da allora sul sito di produzione: resta com’è ora, per intero o nelle parti modificate."
+msgstr[1] "%d sono stati modificati da allora sul sito di produzione: ciascuno resta com’è ora, per intero o nelle parti modificate."
+
+#, php-format
+msgid "%d takeover is not part of it: its backups are no longer kept."
+msgid_plural "%d takeovers are not part of it: their backups are no longer kept."
+msgstr[0] "%d trasferimento non ne fa parte: i suoi backup non sono più conservati."
+msgstr[1] "%d trasferimenti non ne fanno parte: i loro backup non sono più conservati."
+
+#, php-format
+msgid "%d takeover is not part of it: it was taken back already."
+msgid_plural "%d takeovers are not part of it: they were taken back already."
+msgstr[0] "%d trasferimento non ne fa parte: è già stato annullato."
+msgstr[1] "%d trasferimenti non ne fanno parte: sono già stati annullati."
+
+#, php-format
+msgid "%d takeover is not part of it: its way back cannot be read now. Use Way back in its row below."
+msgid_plural "%d takeovers are not part of it: their way back cannot be read now. Use Way back in their rows below."
+msgstr[0] "%d trasferimento non ne fa parte: la sua via del ritorno non si può leggere ora. Usa Via del ritorno nella sua riga qui sotto."
+msgstr[1] "%d trasferimenti non ne fanno parte: la loro via del ritorno non si può leggere ora. Usa Via del ritorno nelle loro righe qui sotto."
+
+#, php-format
+msgid "Their backups are kept at least until %s; until then Take all back can return them."
+msgstr "I loro backup sono conservati almeno fino al %s; fino ad allora Annulla tutto può riportarli indietro."
+
+msgid "Take all back"
+msgstr "Annulla tutto"
+
+#, php-format
+msgid "%d new image stays on the live site; delete it under Media where it should go."
+msgid_plural "%d new images stay on the live site; delete them under Media where they should go."
+msgstr[0] "%d nuova immagine resta sul sito di produzione; eliminala in Media se deve andare via."
+msgstr[1] "%d nuove immagini restano sul sito di produzione; eliminale in Media se devono andare via."
+
+#, php-format
+msgid "%d page, post or image is not part of it: a later takeover wrote it again. It stays as it is now; use Way back in the row of that takeover below."
+msgid_plural "%d pages, posts and images are not part of it: a later takeover wrote them again. They stay as they are now; use Way back in the rows of those takeovers below."
+msgstr[0] "%d pagina, articolo o immagine non ne fa parte: un trasferimento successivo lo ha scritto di nuovo. Resta come è ora; usa Via del ritorno nella riga di quel trasferimento qui sotto."
+msgstr[1] "%d pagine, articoli e immagini non ne fanno parte: un trasferimento successivo li ha scritti di nuovo. Restano come sono ora; usa Via del ritorno nelle righe di quei trasferimenti qui sotto."
+
+#, php-format
+msgid "Take over all from %s:"
+msgstr "Trasferisci tutto del %s:"
+
+#, php-format
+msgid "%d new page or post stays on the live site; delete it under Pages or Posts where it should go."
+msgid_plural "%d new pages and posts stay on the live site; delete them under Pages or Posts where they should go."
+msgstr[0] "%d nuova pagina o nuovo articolo resta sul sito di produzione; eliminalo in Pagine o Articoli se deve andare via."
+msgstr[1] "%d nuove pagine e nuovi articoli restano sul sito di produzione; eliminali in Pagine o Articoli se devono andare via."

@@ -2315,12 +2315,39 @@ final class SyncRunTest extends TestCase {
 		self::assertArrayNotHasKey( 1, $kept, 'A close with its period stored and reached goes as before.' );
 		$db->rows[5]['keep_until'] = $now - 1;
 		self::assertArrayNotHasKey( 6, AB_MCP_Sync_Schema::backup_runs( $now ), 'With a period stored and reached it goes.' );
-		// The period a close gets (decision 20, rules 3 and 5): never 0.
-		self::assertSame( $now, AB_MCP_Sync_Schema::keep_until( $now, true, 0 ), 'Free, qualified: the period ends at the close; the last three stay without an age.' );
+		// The period a close gets (decision 20, rules 3 and 5): never 0; since
+		// «alles übernehmen» (Thomas 17.12.2026, W-R (b)) kept_days() for a
+		// qualified close as well.
+		self::assertSame( $now + 7 * $day, AB_MCP_Sync_Schema::keep_until( $now, true, 0 ), 'Free, qualified: 7 days, the last three stay besides without an age.' );
 		self::assertSame( $now + 30 * $day, AB_MCP_Sync_Schema::keep_until( $now, true, 30 ), 'Pro, qualified: 30 days.' );
 		self::assertSame( $now + 7 * $day, AB_MCP_Sync_Schema::keep_until( $now, false, 0 ), 'Free, unqualified: 7 days.' );
 		self::assertSame( $now + 30 * $day, AB_MCP_Sync_Schema::keep_until( $now, false, 30 ), 'Pro, unqualified: 30 days.' );
 		self::assertSame( $now + 7 * $day, AB_MCP_Sync_Schema::keep_until( $now, false, 3 ), 'Never less than the seven days of Free.' );
+		self::assertSame( $now + 7 * $day, AB_MCP_Sync_Schema::keep_until( $now, true, 3 ), 'Qualified, never less than the seven days of Free.' );
+		// Only longer, never earlier (Thomas 17.12.2026): for every day count
+		// of the filter, qualified or not, a close keeps its backups at least
+		// as long as the rule before gave it (qualified: the days of the
+		// filter; not: max( 7, days )), and as long as kept_days() says, the
+		// days sentence R names.
+		foreach ( array( true, false ) as $qualified ) {
+			foreach ( array( 0, 1, 3, 6, 7, 8, 12, 30, 3650 ) as $days ) {
+				$said  = ( $qualified ? 'qualified' : 'unqualified' ) . ', days ' . $days;
+				$until = AB_MCP_Sync_Schema::keep_until( $now, $qualified, $days );
+				self::assertGreaterThanOrEqual( $now + ( $qualified ? $days : max( 7, $days ) ) * $day, $until, 'Never earlier than before: ' . $said );
+				self::assertSame( $now + AB_MCP_Sync_Schema::kept_days( $days ) * $day, $until, 'The period of the close is the one source: ' . $said );
+				self::assertSame( max( 7, $days ), AB_MCP_Sync_Schema::kept_days( $days ), $said );
+			}
+		}
+		// Four qualified closes in Free with the period of today (W-R (b)): the
+		// first is kept besides the last three for its seven days, then the
+		// last three stay without an age.
+		$db->rows = array();
+		foreach ( array( 1, 2, 3, 4 ) as $i ) {
+			$at         = $now - ( 5 - $i ) * 60;
+			$db->rows[] = array( 'run_id' => 30 + $i, 'type' => 'push', 'state' => 'closed_done', 'closed' => $at, 'forward_closed_at' => $at, 'keep_until' => AB_MCP_Sync_Schema::keep_until( $at, true, 0 ), 'plan' => null );
+		}
+		self::assertSame( array( 31, 32, 33, 34 ), array_keys( (array) AB_MCP_Sync_Schema::backup_runs( $now ) ), 'The first of four is kept within its seven days.' );
+		self::assertSame( array( 32, 33, 34 ), array_keys( (array) AB_MCP_Sync_Schema::backup_runs( $now + 7 * $day ) ), 'After seven days, the last three.' );
 		// Only a qualified close counts among the last three: with two of them
 		// and an unqualified close whose period is reached, the unqualified
 		// one goes, it does not fill the third place.

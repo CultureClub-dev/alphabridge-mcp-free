@@ -375,7 +375,8 @@ final class AB_MCP_Transfer_View {
 		$which = '' !== $code ? $code : ( $mine ? (string) $outcome['code'] : '' );
 		$care  = self::pickup_care( $which );
 		$who   = null === $care ? '' : $care['who'];
-		$free  = ( null === $outcome || $outcome['ok'] || $mine ) && null === $view['open'];
+		// An open chain of «Take over all» or of «Take all back» holds the page like an open takeover (step 7).
+		$free  = ( null === $outcome || $outcome['ok'] || $mine ) && null === $view['open'] && empty( $view['chain']['open'] ) && empty( $view['chain']['back']['open'] );
 		$blind = $goes && $mine && 'run' === $who && null === $view['open'];
 		if ( $blind ) {
 			$care = array(
@@ -645,10 +646,34 @@ final class AB_MCP_Transfer_View {
 	}
 
 	/**
+	 * The chain of «Take over all» the page shows (step 7) and whether its
+	 * form carries the mark: only that of an open chain of the person after
+	 * a click that went through, or of its open way back of all (step 8,
+	 * the same rule). While either is open, the open run of the person
+	 * carries no mark: one form with the mark on a page.
+	 *
+	 * @param array $view AB_MCP_Transfer::view().
+	 * @param array $in   The entrance, its run as run_auto() gives it.
+	 * @return array{0:array|null,1:bool} The chain (shown()) and the mark.
+	 */
+	private static function chain_of( array $view, array &$in ) {
+		$chain = is_array( $view['chain'] ?? null ) ? $view['chain'] : null;
+		if ( null === $chain || ( ! $chain['open'] && empty( $chain['back']['open'] ) ) ) {
+			return array( $chain, false );
+		}
+		if ( is_array( $in['run'] ) ) {
+			$in['run']['auto'] = false;
+		}
+		return array( $chain, $chain['mine'] && ( null === $view['outcome'] || $view['outcome']['ok'] ) );
+	}
+
+	/**
 	 * The list of the pieces of the person (the entrance, AB_MCP_Transfer::
 	 * entrance()), right under the form of the fetching: the outcome of the
 	 * last form; while fetching goes on, a sentence that points to it and
-	 * no row; without a current state the way to one; else the state with
+	 * no row; without a current state the way to one; above either, the
+	 * block of an ended chain with its Take all back (waiting_chain_html());
+	 * else the state with
 	 * its time, a row for each changed page, post and image (piece_row()),
 	 * «Next 50» and the notes of the fetching; after the first page the way
 	 * back to it, as fetching brings the contents of the first page only
@@ -662,21 +687,23 @@ final class AB_MCP_Transfer_View {
 		if ( ! is_array( $in ) ) {
 			return '';
 		}
-		$in['run'] = self::run_auto( $in['run'] ?? null, $view['outcome'] );
+		$in['run']             = self::run_auto( $in['run'] ?? null, $view['outcome'] );
+		list( $chain, $marks ) = self::chain_of( $view, $in );
 		$html      = '<div class="ab-staging ab-staging-transfer__pieces"><h3 class="ab-setting__title">' . esc_html__( 'Changed on staging', 'alphabridge-mcp' ) . '</h3>' . self::said_html( $view, $in );
 		$pickup    = $in['pickup'] ?? null;
 		if ( is_array( $pickup ) && 'done' !== $pickup['stage'] ) {
 			// Its sentence and its way stand at the form of the fetching
 			// (pickup_html()); the open takeover of the person keeps its row (H1).
-			return $html . self::run_line( $in['run'] ) . '<p class="ab-direct__status">' . esc_html__( 'The list waits until the state of the staging site is fetched: the fetching goes on above.', 'alphabridge-mcp' ) . '</p></div>';
+			return $html . self::waiting_chain_html( $chain, $in ) . self::run_line( $in['run'] ) . '<p class="ab-direct__status">' . esc_html__( 'The list waits until the state of the staging site is fetched: the fetching goes on above.', 'alphabridge-mcp' ) . '</p></div>';
 		}
 		$report = $in['report'];
 		if ( null === $report || ! $report['done'] ) {
-			$html .= self::run_line( $in['run'] );
+			$html .= self::waiting_chain_html( $chain, $in ) . self::run_line( $in['run'] );
 			return $html . '<p class="ab-direct__status">' . esc_html__( 'No current state of the staging site is on this site. Use Fetch the state from staging above to see what changed there.', 'alphabridge-mcp' ) . '</p></div>';
 		}
 		/* translators: 1: date and time the state was fetched, 2: date and time it holds until. */
 		$html .= '<p class="ab-note">' . esc_html( sprintf( __( 'State of the staging site from %1$s, valid until %2$s.', 'alphabridge-mcp' ), self::when( $report['created'] ), self::when( $report['expires'] ) ) ) . '</p>';
+		$html .= self::all_html( $in, is_array( $view['open'] ?? null ) || is_array( $in['run'] ?? null ), $chain, $marks );
 		// What the fetching paired as the same (P1 of «Paaren»), above the list.
 		$same = is_array( $pickup ) ? (int) ( $pickup['same'] ?? 0 ) : 0;
 		if ( $same > 0 ) {
@@ -721,6 +748,340 @@ final class AB_MCP_Transfer_View {
 			$html .= '<p class="ab-note">' . esc_html( $note ) . '</p>';
 		}
 		return $html . '</div>';
+	}
+
+	/**
+	 * The block «Take over all» above the list («alles übernehmen», step 5;
+	 * AB_MCP_Transfer_All::choose()): a sentence for each number above 0,
+	 * what goes (published on staging, versions it replaces with the days
+	 * of their backup and Take all back as their way, image files and
+	 * sizes), then each reason a row waits with its way, and the button
+	 * «Take over all %d» as a form of the person. The sentences stand
+	 * without the button where nothing goes (N5 (4)); no button while a
+	 * run is open (its rows wait as well), on a later page (no choice
+	 * there) or while fetching (the list waits then). All text escaped.
+	 *
+	 * Above it where the chain stands (chain_html()); while a chain is open
+	 * only that, no other button «Take over all» (step 7). The form carries
+	 * the key of the mark of its chain, never the mark itself, so the click
+	 * of the person is what lets the page go on (N6).
+	 *
+	 * @param array      $in    The entrance.
+	 * @param bool       $open  Whether a run of the site or of the person is open.
+	 * @param array|null $chain AB_MCP_Transfer_All::shown().
+	 * @param bool       $marks Whether the form of the chain carries the mark.
+	 * @return string HTML, escaped; '' where nothing goes and nothing waits.
+	 */
+	private static function all_html( array $in, $open, $chain = null, $marks = false ) {
+		$head = is_array( $chain ) ? self::chains_html( $chain, $in, $marks ) : '';
+		$all  = is_array( $in['all'] ?? null ) ? $in['all'] : null;
+		if ( null === $all || ( is_array( $chain ) && ( $chain['open'] || ! empty( $chain['back']['open'] ) ) ) ) {
+			return '' === $head ? '' : '<div class="ab-staging-transfer__all">' . $head . '</div>';
+		}
+		$count = (array) $all['counts'];
+		$waits = (array) $all['waits'];
+		$goes  = array();
+		if ( $count['goes'] > 0 ) {
+			/* translators: %d: how many. */
+			$goes[] = sprintf( _n( '%d page, post or image is new on staging or changed only there, and goes to the live site with one click.', '%d pages, posts and images are new on staging or changed only there, and go to the live site with one click.', $count['goes'], 'alphabridge-mcp' ), $count['goes'] );
+		}
+		if ( $count['public'] > 0 ) {
+			/* translators: %d: how many. */
+			$goes[] = sprintf( _n( '%d of them is published on staging: it is public on the live site at once.', '%d of them are published on staging: they are public on the live site at once.', $count['public'], 'alphabridge-mcp' ), $count['public'] );
+		}
+		if ( $count['replaces'] > 0 ) {
+			require_once __DIR__ . '/class-protected-store.php';
+			$days = AB_MCP_Sync_Schema::kept_days( AB_MCP_Protected_Store::backup_days() );
+			/* translators: %d: how many. */
+			$goes[] = sprintf( _n( '%d of them replaces its version on the live site, where that version is still as the state read it.', '%d of them replace their version on the live site, where that version is still as the state read it.', $count['replaces'], 'alphabridge-mcp' ), $count['replaces'] );
+			/* translators: %d: days the backup of each takeover is kept at least. */
+			$goes[] = sprintf( _n( 'Each replaced version is kept in the backup of its takeover for at least %d day; until then Take all back can return it.', 'Each replaced version is kept in the backup of its takeover for at least %d days; until then Take all back can return it.', $days, 'alphabridge-mcp' ), $days );
+		}
+		if ( $count['files'] > 0 ) {
+			/* translators: %d: how many. */
+			$goes[] = sprintf( _n( 'For %d of them the image file on the live site is replaced; the old file and its sizes go into the backup.', 'For %d of them the image file on the live site is replaced; the old files and their sizes go into the backup.', $count['files'], 'alphabridge-mcp' ), $count['files'] );
+		}
+		if ( $count['sizes'] > 0 ) {
+			/* translators: %d: how many. */
+			$goes[] = sprintf( _n( 'For %d of them the image file on the live site stays; only its sizes are replaced, or old sizes go into the backup.', 'For %d of them the image files on the live site stay; only their sizes are replaced, or old sizes go into the backup.', $count['sizes'], 'alphabridge-mcp' ), $count['sizes'] );
+		}
+		$wait = array();
+		if ( $waits['single'] > 0 ) {
+			/* translators: %d: how many. */
+			$wait[] = sprintf( _n( '%d waits for its own button below: the two sites differ there, and its row shows what taking over changes.', '%d wait for their own button below: the two sites differ there, and each row shows what taking over changes.', $waits['single'], 'alphabridge-mcp' ), $waits['single'] );
+		}
+		if ( $waits['chosen_later'] > 0 ) {
+			/* translators: %d: how many. */
+			$wait[] = sprintf( _n( '%d more changed on both sites gets its button once the rows with a button are decided: then use Fetch the state from staging above again.', '%d more changed on both sites get their button once the rows with a button are decided: then use Fetch the state from staging above again.', $waits['chosen_later'], 'alphabridge-mcp' ), $waits['chosen_later'] );
+		}
+		if ( $waits['unpaired_later'] > 0 ) {
+			/* translators: %d: how many. */
+			$wait[] = sprintf( _n( '%d more on both sites is not shown below; your AI assistant can name it.', '%d more on both sites are not shown below; your AI assistant can name them.', $waits['unpaired_later'], 'alphabridge-mcp' ), $waits['unpaired_later'] );
+		}
+		if ( $waits['next'] > 0 ) {
+			/* translators: %d: how many. */
+			$wait[] = sprintf( _n( '%d brings a new image or item that one before it brings as well, so it waits for the next fetching: after this takeover use Fetch the state from staging above, then Take over all again.', '%d bring a new image or item that one before them brings as well, so they wait for the next fetching: after this takeover use Fetch the state from staging above, then Take over all again.', $waits['next'], 'alphabridge-mcp' ), $waits['next'] );
+		}
+		if ( $waits['later'] > 0 ) {
+			/* translators: %d: how many. */
+			$later = sprintf( _n( '%d more page, post or image is past the first 50.', '%d more pages, posts and images are past the first 50.', $waits['later'], 'alphabridge-mcp' ), $waits['later'] );
+			// The way as the list below chooses it (pieces_html()): fetching
+			// brings the next ones only in place of pieces taken over.
+			$taken = false;
+			foreach ( (array) $in['pieces'] as $piece ) {
+				$taken = $taken || 'done' === ( $piece['result']['state'] ?? null );
+			}
+			$wait[] = $later . ' ' . ( $count['goes'] > 0 ? __( 'Once these are taken over, use Fetch the state from staging above again: each fetch brings the next ones. Then use Take over all again.', 'alphabridge-mcp' ) : ( $taken ? __( 'Use Fetch the state from staging above again: it brings the next ones in place of those taken over.', 'alphabridge-mcp' ) : __( 'Nothing on this page can be taken over yet, so fetching again brings no next ones: first use the way in each row below.', 'alphabridge-mcp' ) ) );
+		}
+		if ( $waits['locked'] > 0 ) {
+			/* translators: %d: how many. */
+			$wait[] = sprintf( _n( '%d has no button yet: its row below says why and the way.', '%d have no button yet: each row below says why and the way.', $waits['locked'], 'alphabridge-mcp' ), $waits['locked'] );
+		}
+		if ( array() === $goes && array() === $wait ) {
+			return '' === $head ? '' : '<div class="ab-staging-transfer__all">' . $head . '</div>';
+		}
+		$html = '<div class="ab-staging-transfer__all">' . $head . ( array() === $goes ? '' : '<p>' . esc_html( implode( ' ', $goes ) ) . '</p>' );
+		foreach ( $wait as $line ) {
+			$html .= '<p class="ab-note">' . esc_html( $line ) . '</p>';
+		}
+		if ( $count['goes'] > 0 && $open ) {
+			$html .= '<p class="ab-note">' . esc_html__( 'Waits until the takeover that runs now is done.', 'alphabridge-mcp' ) . '</p>';
+		} elseif ( $count['goes'] > 0 ) {
+			$report = (string) $all['report_id'];
+			$print  = (string) $all['print'];
+			$html  .= '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" data-ab-auto-key="' . esc_attr( 'all' . self::auto_key( 'all|' . $print ) ) . '">' . wp_nonce_field( 'ab_mcp_transfer_all_' . $report . '_' . $print, '_wpnonce', true, false );
+			$html  .= '<input type="hidden" name="action" value="ab_mcp_transfer_all"><input type="hidden" name="report_id" value="' . esc_attr( $report ) . '"><input type="hidden" name="state" value="' . esc_attr( $print ) . '"><input type="hidden" name="do" value="go">';
+			/* translators: %d: how many pages, posts and images the click takes over. */
+			$html .= '<p><button class="ab-btn">' . esc_html( sprintf( __( 'Take over all %d', 'alphabridge-mcp' ), $count['goes'] ) ) . '</button></p></form>';
+		}
+		return $html . '</div>';
+	}
+
+	/**
+	 * Where the chain of «Take over all» stands (step 7, M2, N4, N6): the
+	 * open chain of another person, a sentence with the time it counts as
+	 * ended at the latest, no form; the own open chain, how far it is, the
+	 * pieces that wait with their sentences, and «Go on with taking over
+	 * all» with the same nonce, with the mark ($marks) whose stand moves
+	 * with each piece and each step of its open run (N4 of the Fable check);
+	 * an ended chain of the person, what it took, why it ended with the way,
+	 * and that what was taken stays. All text escaped.
+	 *
+	 * @param array $chain AB_MCP_Transfer_All::shown().
+	 * @param array $in    The entrance, its run with run_auto().
+	 * @param bool  $marks Whether the form carries the mark.
+	 * @return string HTML, escaped.
+	 */
+	private static function chain_html( array $chain, array $in, $marks ) {
+		$done = (int) $chain['done'];
+		$of   = (int) $chain['of'];
+		if ( ! $chain['mine'] && ! empty( $chain['back']['open'] ) ) {
+			/* translators: %s: date and time. */
+			return '<p class="ab-direct__status">' . esc_html( sprintf( __( 'Another person is taking all back on this site. Take over all waits here until that is done, at the latest until %s.', 'alphabridge-mcp' ), self::when( (int) $chain['back']['moved'] + AB_MCP_Transfer_All::FRESH ) ) ) . '</p>';
+		}
+		if ( $chain['open'] && ! $chain['mine'] ) {
+			/* translators: 1: pieces taken over, 2: pieces of the click, 3: date and time. */
+			return '<p class="ab-direct__status">' . esc_html( sprintf( __( 'Another person is taking over all on this site: %1$d of %2$d done. Take over all waits here until that is done, at the latest until %3$s.', 'alphabridge-mcp' ), $done, $of, self::when( (int) $chain['moved'] + AB_MCP_Transfer_All::FRESH ) ) ) . '</p>';
+		}
+		/* translators: 1: pieces taken over, 2: pieces of the click. */
+		$html  = '<p class="ab-direct__status">' . esc_html( sprintf( $chain['open'] ? __( 'Taking over all: %1$d of %2$d done.', 'alphabridge-mcp' ) : __( 'Taken over: %1$d of %2$d.', 'alphabridge-mcp' ), $done, $of ) ) . '</p>';
+		$notes = array();
+		$ended = ! $chain['open'];
+		if ( $ended && '' !== $chain['held'] ) {
+			/* translators: %s: the refusal that ended it, with its way. */
+			$notes[] = sprintf( __( 'Take over all stopped: %s', 'alphabridge-mcp' ), $chain['held'] );
+		} elseif ( $ended && $chain['closed'] > 0 ) {
+			/* translators: %d: run number. */
+			$notes[] = sprintf( __( 'Take over all stopped at run %d: it did not close as done. The list of the runs below says what it did and why.', 'alphabridge-mcp' ), (int) $chain['closed'] );
+		} elseif ( $ended && $chain['left'] > 0 ) {
+			$notes[] = __( 'Take over all rested for ten minutes and ended there: use Take over all again for the rest.', 'alphabridge-mcp' );
+		}
+		if ( $chain['waits'] > 0 ) {
+			/* translators: %d: how many. */
+			$notes[] = sprintf( _n( '%d was not taken over:', '%d were not taken over:', (int) $chain['waits'], 'alphabridge-mcp' ), (int) $chain['waits'] ) . ' ' . implode( ' ', (array) $chain['said'] );
+		}
+		if ( $ended && $done > 0 && $done < $of ) {
+			$notes[] = __( 'What was taken over stays; Take all back takes it back.', 'alphabridge-mcp' );
+		}
+		foreach ( $notes as $note ) {
+			$html .= '<p class="ab-note">' . esc_html( $note ) . '</p>';
+		}
+		if ( $ended ) {
+			return $html;
+		}
+		$print  = (string) $chain['print'];
+		$report = (string) $chain['report_id'];
+		$run    = is_array( $in['run'] ?? null ) && (int) $in['run']['run_id'] === (int) $chain['run'] ? $in['run'] : null;
+		$stand  = 'all' . substr( $print, 0, 16 ) . ':' . $done . ':' . ( $of - (int) $chain['left'] ) . ( null === $run ? '' : ':' . (int) $run['run_id'] . ':' . (int) $run['done'] . ':' . (int) $run['steps'] );
+		/* translators: 1: pieces taken over, 2: pieces of the click. */
+		$rest   = sprintf( __( 'Taking over all rests at %1$d of %2$d until you click Go on with taking over all.', 'alphabridge-mcp' ), $done, $of );
+		$html  .= '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" data-ab-auto-key="' . esc_attr( 'all' . self::auto_key( 'all|' . $print ) ) . '"' . ( $marks ? self::auto_attrs( $stand, self::AUTO_FRESH - ( time() - (int) $chain['moved'] ), false ) : '' ) . '>' . wp_nonce_field( 'ab_mcp_transfer_all_' . $report . '_' . $print, '_wpnonce', true, false );
+		$html  .= '<input type="hidden" name="action" value="ab_mcp_transfer_all"><input type="hidden" name="report_id" value="' . esc_attr( $report ) . '"><input type="hidden" name="state" value="' . esc_attr( $print ) . '"><input type="hidden" name="do" value="go">';
+		return $html . '<p><button class="ab-btn" value="go_on">' . esc_html__( 'Go on with taking over all', 'alphabridge-mcp' ) . '</button></p>' . ( $marks ? self::auto_line( $rest ) : '' ) . '</form>';
+	}
+
+	/**
+	 * The chain where it stands (chain_html()) with its Take all back
+	 * (back_html()), then Take all back of each older chain of the person
+	 * (AB_MCP_Transfer_All::shown() older), each under the time it began, so
+	 * that a newer chain does not hide it while its backups are kept (Beh-A
+	 * A4). All text escaped.
+	 *
+	 * @param array $chain AB_MCP_Transfer_All::shown().
+	 * @param array $in    The entrance, its run with run_auto().
+	 * @param bool  $marks Whether the form of the chain carries the mark.
+	 * @return string HTML, escaped.
+	 */
+	private static function chains_html( array $chain, array $in, $marks ) {
+		$html = self::chain_html( $chain, $in, $marks ) . self::back_html( $chain, $marks );
+		foreach ( (array) ( $chain['older'] ?? array() ) as $old ) {
+			/* translators: %s: date and time it began. */
+			$html .= '<p class="ab-direct__status">' . esc_html( sprintf( __( 'Take over all from %s:', 'alphabridge-mcp' ), self::when( (int) $old['begun'] ) ) ) . '</p>' . self::back_html( $old, false );
+		}
+		return $html;
+	}
+
+	/**
+	 * The block of the chains (chains_html()) above the sentence that the
+	 * list waits (pieces_html(): while the fetching goes on, or without a
+	 * current state), without the mark: Take all back needs no state of
+	 * the staging site, so it stays reachable then (Beh-A A4). '' without a
+	 * chain or while it is open: going on with it needs the state.
+	 *
+	 * @param array|null $chain AB_MCP_Transfer_All::shown().
+	 * @param array      $in    The entrance, its run with run_auto().
+	 * @return string HTML, escaped.
+	 */
+	private static function waiting_chain_html( $chain, array $in ) {
+		return is_array( $chain ) && ! $chain['open'] ? '<div class="ab-staging-transfer__all">' . self::chains_html( $chain, $in, false ) . '</div>' : '';
+	}
+
+	/**
+	 * «Take all back» under an ended chain of the person (step 8, M3, N5,
+	 * N6; AB_MCP_Transfer_All::back_status()): while its way back of all is
+	 * open, how far it is and «Go on with taking all back» with the mark
+	 * ($marks) whose stand moves with each run; once it ended, what the
+	 * results say (taken back whole, in part, new images that stay, new
+	 * pages and posts that stay, runs not taken back with their way) and
+	 * why it stopped; then what a click
+	 * takes back now, each number above 0 in a sentence (whole, of them
+	 * into the trash, changed since, new images that stay, those a later
+	 * takeover wrote, takeovers not in it and why), until when the backups
+	 * are kept, and the button, or
+	 * the sentence of N6 while a run of the site is open. All text escaped.
+	 *
+	 * @param array $chain AB_MCP_Transfer_All::shown().
+	 * @param bool  $marks Whether the form of an open way back carries the mark.
+	 * @return string HTML, escaped; '' without a way back.
+	 */
+	private static function back_html( array $chain, $marks ) {
+		$back = is_array( $chain['back'] ?? null ) ? $chain['back'] : null;
+		if ( null === $back || ! $chain['mine'] ) {
+			return '';
+		}
+		$said  = $back['said'];
+		$print = (string) $chain['print'];
+		if ( $back['open'] ) {
+			/* translators: 1: runs taken back, 2: runs of the click. */
+			$html  = '<p class="ab-direct__status">' . esc_html( sprintf( __( 'Taking all back: %1$d of %2$d done.', 'alphabridge-mcp' ), $said['done'], $said['of'] ) ) . '</p>';
+			$stand = 'back' . substr( (string) $back['print'], 0, 16 ) . ':' . (int) $said['done'];
+			/* translators: 1: runs taken back, 2: runs of the click. */
+			$rest = sprintf( __( 'Taking all back rests at %1$d of %2$d until you click Go on with taking all back.', 'alphabridge-mcp' ), $said['done'], $said['of'] );
+			return $html . self::back_form( $print, (string) $back['print'], __( 'Go on with taking all back', 'alphabridge-mcp' ), $marks ? self::auto_attrs( $stand, self::AUTO_FRESH - ( time() - (int) $back['moved'] ), false ) : '', $marks ? self::auto_line( $rest ) : '' );
+		}
+		$lines = array();
+		if ( is_array( $said ) ) {
+			/* translators: 1: takeovers taken back whole, 2: takeovers of the click. */
+			$lines[] = sprintf( __( 'Taken back whole: %1$d of %2$d.', 'alphabridge-mcp' ), $said['whole'], $said['of'] );
+			if ( '' !== $back['held'] ) {
+				/* translators: %s: the refusal or the sentence that ended it, with its way. */
+				$lines[] = sprintf( __( 'Take all back stopped: %s', 'alphabridge-mcp' ), $back['held'] );
+			}
+			if ( $said['part'] > 0 ) {
+				/* translators: %d: how many. */
+				$lines[] = sprintf( _n( '%d went back only in part: what changed on the live site since stays as it is now.', '%d went back only in part: what changed on the live site since stays as it is now.', $said['part'], 'alphabridge-mcp' ), $said['part'] );
+			}
+			if ( $said['not'] > 0 ) {
+				/* translators: %d: how many. */
+				$lines[] = sprintf( _n( '%d was not taken back: use Way back in its row below.', '%d were not taken back: use Way back in their rows below.', $said['not'], 'alphabridge-mcp' ), $said['not'] );
+			}
+			if ( $said['rest'] > 0 ) {
+				$lines[] = self::rest_text( $said['rest'] );
+			}
+			if ( $said['stays'] > 0 ) {
+				/* translators: %d: how many. */
+				$lines[] = sprintf( _n( '%d new page or post stays on the live site; delete it under Pages or Posts where it should go.', '%d new pages and posts stay on the live site; delete them under Pages or Posts where they should go.', $said['stays'], 'alphabridge-mcp' ), $said['stays'] );
+			}
+		}
+		$preview = is_array( $back['preview'] ) ? $back['preview'] : null;
+		$form    = '';
+		if ( null !== $preview ) {
+			$counts = array(
+				/* translators: %d: how many. */
+				'whole'   => _n( '%d page, post or image goes back with Take all back as it was before the takeover.', '%d pages, posts and images go back with Take all back as they were before the takeover.', $preview['whole'], 'alphabridge-mcp' ),
+				/* translators: %d: how many. */
+				'trash'   => _n( '%d of them is new and goes into the trash of this site; restore it from there where it should stay.', '%d of them are new and go into the trash of this site; restore them from there where they should stay.', $preview['trash'], 'alphabridge-mcp' ),
+				/* translators: %d: how many. */
+				'changed' => _n( '%d was changed on the live site since: it stays as it is now, whole or in the parts that changed.', '%d were changed on the live site since: each stays as it is now, whole or in the parts that changed.', $preview['changed'], 'alphabridge-mcp' ),
+				'rest'    => self::rest_text( $preview['rest'] ),
+				/* translators: %d: how many. */
+				'later'   => _n( '%d page, post or image is not part of it: a later takeover wrote it again. It stays as it is now; use Way back in the row of that takeover below.', '%d pages, posts and images are not part of it: a later takeover wrote them again. They stay as they are now; use Way back in the rows of those takeovers below.', $preview['later'], 'alphabridge-mcp' ),
+				/* translators: %d: how many. */
+				'gone'    => _n( '%d takeover is not part of it: its backups are no longer kept.', '%d takeovers are not part of it: their backups are no longer kept.', $preview['gone'], 'alphabridge-mcp' ),
+				/* translators: %d: how many. */
+				'already' => null === $said ? _n( '%d takeover is not part of it: it was taken back already.', '%d takeovers are not part of it: they were taken back already.', $preview['already'], 'alphabridge-mcp' ) : '',
+				/* translators: %d: how many. */
+				'unread'  => _n( '%d takeover is not part of it: its way back cannot be read now. Use Way back in its row below.', '%d takeovers are not part of it: their way back cannot be read now. Use Way back in their rows below.', $preview['unread'], 'alphabridge-mcp' ),
+			);
+			foreach ( $counts as $key => $text ) {
+				if ( $preview[ $key ] > 0 && '' !== $text ) {
+					$lines[] = sprintf( $text, $preview[ $key ] );
+				}
+			}
+			if ( $preview['open'] > 0 ) {
+				/* translators: %d: run number. */
+				$lines[] = sprintf( __( 'Run %d is still open: go on with it or abort it in its row on the page AlphaBridge → Staging first, then use Take all back again.', 'alphabridge-mcp' ), $preview['open'] );
+			} elseif ( array() !== $preview['runs'] ) {
+				if ( $preview['until'] > 0 ) {
+					/* translators: %s: date and time. */
+					$lines[] = sprintf( __( 'Their backups are kept at least until %s; until then Take all back can return them.', 'alphabridge-mcp' ), self::when( $preview['until'] ) );
+				}
+				$form = self::back_form( $print, (string) $preview['print'], __( 'Take all back', 'alphabridge-mcp' ), '', '' );
+			}
+		}
+		$html = '';
+		foreach ( $lines as $line ) {
+			$html .= '<p class="ab-note">' . esc_html( $line ) . '</p>';
+		}
+		return $html . $form;
+	}
+
+	/**
+	 * The form of «Take all back» and of going on with it: the nonce bound
+	 * to the print of the chain and of its way back, the key of its mark.
+	 *
+	 * @param string $print  The print of the chain.
+	 * @param string $back   The print of its way back.
+	 * @param string $label  The text of the button.
+	 * @param string $mark   The attributes of the mark, escaped, or ''.
+	 * @param string $line   The line of the script (auto_line()), or ''.
+	 * @return string HTML, escaped.
+	 */
+	private static function back_form( $print, $back, $label, $mark, $line ) {
+		$html  = '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" data-ab-auto-key="' . esc_attr( 'back' . self::auto_key( 'back|' . $print ) ) . '"' . $mark . '>' . wp_nonce_field( 'ab_mcp_transfer_all_back_' . $print . '_' . $back, '_wpnonce', true, false );
+		$html .= '<input type="hidden" name="action" value="ab_mcp_transfer_all_back"><input type="hidden" name="state" value="' . esc_attr( $print ) . '"><input type="hidden" name="back" value="' . esc_attr( $back ) . '">';
+		return $html . '<p><button class="ab-btn ab-btn--ghost" value="go_on">' . esc_html( $label ) . '</button></p>' . $line . '</form>';
+	}
+
+	/**
+	 * The sentence for new images that stay on the live site (N5).
+	 *
+	 * @param int $n How many.
+	 * @return string
+	 */
+	private static function rest_text( $n ) {
+		/* translators: %d: how many. */
+		return sprintf( _n( '%d new image stays on the live site; delete it under Media where it should go.', '%d new images stay on the live site; delete them under Media where they should go.', (int) $n, 'alphabridge-mcp' ), (int) $n );
 	}
 
 	/**
@@ -858,27 +1219,23 @@ final class AB_MCP_Transfer_View {
 	 * version»: the click replaces the version on the live site, by the title
 	 * of the page there where it differs from the one the row names (B1 of
 	 * the Behebung at the end of «Paaren 2»), and how long the backup of the
-	 * takeover keeps it, as the clean-up keeps it (decision 20): at least the
-	 * days of AB_MCP_Protected_Store::backup_days() where it gives some (Pro
-	 * 30; AB_MCP_Sync_Schema::keep_until() gives a close that does not
-	 * qualify max( UNQUALIFIED_DAYS, days ), never less); else, where this
-	 * takeover closes qualified, until AB_MCP_Sync_Schema::KEEP_LAST more
-	 * qualified closes (rule 2), and where it stops part way, for at least
-	 * UNQUALIFIED_DAYS (rule 5; B3, T2), also where the days are not known
-	 * (null). No period the rules do not give.
+	 * takeover keeps it, as the clean-up keeps it (decision 20): at least
+	 * AB_MCP_Sync_Schema::kept_days() of AB_MCP_Protected_Store::backup_days(),
+	 * the one source of the period AB_MCP_Sync_Schema::keep_until() stores at
+	 * every close, qualified or not (Thomas 17.12.2026, W-R (b): 7 in Free,
+	 * 30 in Pro, never a fixed number in the text). Where the days are not
+	 * known (null), the close stores no period and the clean-up keeps the
+	 * backup as long as the run is there, so the 7 days of kept_days( 0 )
+	 * hold as well (B3, T2). No period the rules do not give.
 	 *
 	 * @param string $live The title of the page on the live site where it differs (replaced_title()), else ''.
 	 * @return string HTML, escaped.
 	 */
 	private static function replaces_html( $live = '' ) {
 		require_once __DIR__ . '/class-protected-store.php';
-		$days = (int) AB_MCP_Protected_Store::backup_days();
-		$keep = AB_MCP_Sync_Schema::KEEP_LAST;
-		$kept = $days > 0
-			/* translators: %d: days the backup of the takeover is kept at least. */
-			? sprintf( _n( 'That version is kept in the backup of this takeover for at least %d day; until then the Way back in this row can return it.', 'That version is kept in the backup of this takeover for at least %d days; until then the Way back in this row can return it.', $days, 'alphabridge-mcp' ), $days )
-			/* translators: 1: takeovers that finish before the backup of this one may be removed, 2: days the backup is kept at least where this takeover stops part way. */
-			: sprintf( _n( 'If this takeover finishes, that version stays in its backup until %1$d more takeover has finished; if it stops part way, for at least %2$d days. Until then the Way back in this row can return it.', 'If this takeover finishes, that version stays in its backup until %1$d more takeovers have finished; if it stops part way, for at least %2$d days. Until then the Way back in this row can return it.', $keep, 'alphabridge-mcp' ), $keep, AB_MCP_Sync_Schema::UNQUALIFIED_DAYS );
+		$days = AB_MCP_Sync_Schema::kept_days( AB_MCP_Protected_Store::backup_days() );
+		/* translators: %d: days the backup of the takeover is kept at least. */
+		$kept = sprintf( _n( 'That version is kept in the backup of this takeover for at least %d day; until then the Way back in this row can return it.', 'That version is kept in the backup of this takeover for at least %d days; until then the Way back in this row can return it.', $days, 'alphabridge-mcp' ), $days );
 		$replaces = '' === $live
 			? __( 'The click replaces the version on the live site.', 'alphabridge-mcp' )
 			/* translators: %s: the title of the page on the live site that the click replaces. */
@@ -1122,7 +1479,7 @@ final class AB_MCP_Transfer_View {
 				// Never «wrote nothing» where a rest of it is on the live site (Behebung L3).
 				$lines[] = array() === $result['rest'] ? __( 'This takeover stopped before its end; it wrote nothing on the live site.', 'alphabridge-mcp' ) : __( 'This takeover stopped before its end.', 'alphabridge-mcp' );
 			}
-		} elseif ( 'back' === $result['state'] ) {
+		} elseif ( 'back' === $result['state'] && empty( $result['own_rest'] ) ) {
 			$lines[] = __( 'Taken back.', 'alphabridge-mcp' );
 		} elseif ( array() !== $result['back'] && array() !== $result['written'] ) {
 			/* translators: 1: what is taken back, 2: what stays as taken over, each by name, separated by commas. */
@@ -1153,11 +1510,16 @@ final class AB_MCP_Transfer_View {
 			/* translators: %s: the places of the page that stay as they are on the live site (category, featured image), separated by commas. */
 			$lines[] = sprintf( __( 'Stays as it is on the live site: %s.', 'alphabridge-mcp' ), implode( ', ', array_unique( array_map( array( __CLASS__, 'place' ), $result['stays'] ) ) ) );
 		}
-		if ( array() !== $result['rest'] ) {
+		if ( 'attachment' === ( $result['own_rest'] ?? '' ) && count( $result['rest'] ) === (int) ( $result['images'] ?? 0 ) ) {
+			// The object of the row itself stays (a new image), as every rest
+			// of its run: never «Fetch» as its way (N5); a page or post that
+			// stays is said by its name, never as an image (Beh-A A3).
+			$lines[] = self::rest_text( count( $result['rest'] ) );
+		} elseif ( array() !== $result['rest'] ) {
 			/* translators: %s: the objects that stay on the live site as a rest, by name, separated by commas. */
 			$lines[] = sprintf( __( 'Stays on the live site as a rest: %s. Remove it in wp-admin where it should not stay.', 'alphabridge-mcp' ), implode( ', ', $result['rest'] ) );
 		}
-		if ( 'done' !== $result['state'] ) {
+		if ( 'done' !== $result['state'] && empty( $result['own_rest'] ) ) {
 			$lines[] = __( 'Use Fetch the state from staging above to take it over again.', 'alphabridge-mcp' );
 		}
 		$links = null !== $result['link'] && 'back' !== $result['state'] ? array( '<a href="' . esc_url( $result['link'] ) . '">' . esc_html__( 'See it on the live site', 'alphabridge-mcp' ) . '</a>' ) : array();

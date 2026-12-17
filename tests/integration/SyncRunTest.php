@@ -5369,9 +5369,13 @@ final class SyncRunTest extends TestCase {
 					'closed'            => $closed,
 					'open_one'          => $closed > 0 ? null : 1,
 					'forward_closed_at' => $forward,
-					// The period a close stores (set_state(); Free): the time of
-					// the close for a qualified one, seven days for the rest.
-					'keep_until'        => null !== $keep_until ? $keep_until : ( $closed > 0 ? AB_MCP_Sync_Schema::keep_until( $closed, $forward > 0, 0 ) : 0 ),
+					// The period a close stored in Free before «alles
+					// übernehmen» (set_state()): the time of the close for a
+					// qualified one, seven days for the rest. Stored periods
+					// stay as they are (N2 of the Fable check 1), so the last
+					// three alone keep such a qualified close; the period of a
+					// qualified close today, kept_days(), TransferAllTest.
+					'keep_until'        => null !== $keep_until ? $keep_until : ( $closed > 0 ? ( $forward > 0 ? $closed : AB_MCP_Sync_Schema::keep_until( $closed, false, 0 ) ) : 0 ),
 					'plan'              => null === $plan ? null : json_encode( $plan ),
 				)
 			);

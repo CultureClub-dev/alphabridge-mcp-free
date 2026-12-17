@@ -59,8 +59,8 @@ final class SyncPickupDecideTest extends TestCase {
 		tearDown as private media_tear_down;
 	}
 
-	/** Sentence R of «Paaren 2» in Free without a filter of the days (backup_days() 0, KEEP_LAST 3, UNQUALIFIED_DAYS 7; B3 and T2 of the Behebung at its end). */
-	const R = 'The click replaces the version on the live site. If this takeover finishes, that version stays in its backup until 3 more takeovers have finished; if it stops part way, for at least 7 days. Until then the Way back in this row can return it.';
+	/** Sentence R of «Paaren 2» in Free without a filter of the days (backup_days() 0, AB_MCP_Sync_Schema::kept_days() 7 for every close since «alles übernehmen»). */
+	const R = 'The click replaces the version on the live site. That version is kept in the backup of this takeover for at least 7 days; until then the Way back in this row can return it.';
 
 	protected function tearDown(): void {
 		AB_MCP_Sync_Pickup::$clock = null;
@@ -1229,7 +1229,7 @@ final class SyncPickupDecideTest extends TestCase {
 		self::assertSame( 'Impressum', self::row_a( $page )['post_title'] );
 		$html = self::row_html( $n );
 		self::assertStringContainsString( '<strong>Kontakt</strong>', $html, 'The row names the staging version.' );
-		self::assertStringContainsString( 'The click replaces the version on the live site, the page “Impressum”. If this takeover finishes, that version stays in its backup', $html );
+		self::assertStringContainsString( 'The click replaces the version on the live site, the page “Impressum”. That version is kept in the backup of this takeover for at least 7 days', $html );
 		self::assertLessThan( strpos( $html, 'Take over the staging version' ), (int) strpos( $html, 'Impressum' ), 'Before the button: ' . $html );
 		$run_id = self::decided( self::post_of( $n, self::form_of( $n ) ) );
 		self::assertSame( 'closed_done', AB_MCP_Sync_Run::get( $run_id )['state'] ?? null, (string) wp_json_encode( AB_MCP_Sync_Run::get( $run_id ) ) );

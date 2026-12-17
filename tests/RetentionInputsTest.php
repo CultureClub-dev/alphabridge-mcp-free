@@ -290,7 +290,7 @@ final class RetentionInputsTest extends TestCase {
 	public function testAPeriodIsStoredOnlyOfDaysAndATimeThatAreKnown(): void {
 		$now = 1800000000;
 		self::assertSame( $now + 30 * 86400, AB_MCP_Sync_Schema::keep_until( $now, true, 30 ) );
-		self::assertSame( $now, AB_MCP_Sync_Schema::keep_until( $now, true, 0 ), 'Free: a qualified close ends at the close (the last three keep it).' );
+		self::assertSame( $now + 7 * 86400, AB_MCP_Sync_Schema::keep_until( $now, true, 0 ), 'Free: a qualified close is kept 7 days as well, besides the last three (W-R (b)).' );
 		self::assertSame( $now + 7 * 86400, AB_MCP_Sync_Schema::keep_until( $now, false, 0 ) );
 		self::assertSame( $now + 30 * 86400, AB_MCP_Sync_Schema::keep_until( $now, false, 30 ) );
 		foreach ( array( null, -1, 3651, '30 days', '030', 30.0, true ) as $days ) {

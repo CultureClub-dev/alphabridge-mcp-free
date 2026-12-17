@@ -235,14 +235,16 @@ Menü-Schreiber in der Liste der Struktur dort
 - Satz R auf jeder Zeile mit diesem Knopf, vor dem Knopf
   (`AB_MCP_Transfer_View::replaces_html()`): «The click replaces the
   version on the live site.» und die Frist, die die Bereinigung der
-  Sicherung gibt: mit `AB_MCP_Protected_Store::backup_days()` grösser 0
-  «… for at least %d days …» (ein nicht qualifizierter Abschluss bekommt
-  `max( UNQUALIFIED_DAYS, days )`, nie weniger), sonst «If this takeover
-  finishes, that version stays in its backup until %1$d more takeovers
-  have finished; if it stops part way, for at least %2$d days. …» mit
-  `AB_MCP_Sync_Schema::KEEP_LAST` (3) und `UNQUALIFIED_DAYS` (7), auch wo
-  der Filter keine ganze Zahl gibt (`null`; Behebung am Ende von «Paaren
-  2», B3, T2). Ist der Titel der Seite
+  Sicherung gibt: «That version is kept in the backup of this takeover for
+  at least %d days; …» mit `AB_MCP_Sync_Schema::kept_days()` von
+  `AB_MCP_Protected_Store::backup_days()`, derselben Quelle, aus der
+  `keep_until()` die Frist jedes Abschlusses speichert (seit «alles
+  übernehmen», Thomas 17.12.2026: Free 7, Pro 30, nie eine feste Zahl im
+  Text). Gibt der Filter keine ganze Zahl (`null`), speichert der Abschluss
+  keine Frist und die Bereinigung behält die Sicherung, solange der Lauf da
+  ist; der Satz sagt dann 7 Tage, mindestens so lang. Der frühere Satz «If
+  this takeover finishes, … until %1$d more takeovers have finished …» der
+  Behebung am Ende von «Paaren 2» (B3, T2) entfällt. Ist der Titel der Seite
   auf Live ein anderer als der der Fassung von Staging, die die Zeile
   nennt, sagt der erste Satz, welche Seite der Klick ersetzt: «The click
   replaces the version on the live site, the page “%s”.» mit dem Titel auf
@@ -258,9 +260,11 @@ Menü-Schreiber in der Liste der Struktur dort
   in `AB_MCP_Sync_Push::staging_at()`); ohne Datum steht nur das von Live,
   nie ein Satz mit leerem Datum. Ein Staging ohne diese Version oder eine
   Bestellung ohne Ankündigung gibt kein Datum. Die Zeile sagt nie, welche
-  Fassung neuer ist, und der Knopf bleibt Nebenknopf; die Aussage «neuer»
-  kommt mit «alles übernehmen». `modified` geht in keinen Vergleich, kein
-  Paar, keinen Hash und keinen Formularstand (PA-9, PA-10,
+  Fassung neuer ist, und der Knopf bleibt Nebenknopf; auch «alles
+  übernehmen» sagt es nicht, dort wartet jeder Konflikt auf seinen eigenen
+  Knopf (Abschnitt «Alles übernehmen»; die Aussage «neuer» bei mehr als 5
+  Minuten Abstand entfiel mit Variante 0). `modified` geht in keinen
+  Vergleich, kein Paar, keinen Hash und keinen Formularstand (PA-9, PA-10,
   `testTheDateOfStagingComesOnlyWithTheAnnouncementAndStandsBelowThatOfLive`).
 - N3: Der Klick auf einen Konflikt schreibt nur, wo der Konflikt am frisch
   gelesenen Paar noch gilt: `active`, `base_live` ungleich dem Hash von
@@ -315,15 +319,13 @@ Menü-Schreiber in der Liste der Struktur dort
   gelingt, steht die Zeile wieder mit Knopf da; sonst die Zeile von A mit
   ihrem Hinweis. Die Zeile verspricht nicht mehr als die von A.
 - Die Sicherung der überschriebenen Fassung hält nur so lange, wie die
-  Bereinigung sie behält (Entscheid 20): in Free, bis `KEEP_LAST` (3)
-  weitere Übernahmen gelungen abgeschlossen sind (die letzten drei gelungenen
-  Abschlüsse bleiben); ein abgebrochener, als geprüft geschlossener oder
-  zurückgenommener Lauf 7 Tage
-  (`UNQUALIFIED_DAYS`); in Pro 30 Tage (Filter
+  Bereinigung sie behält (Entscheid 20): in Free jeder Abschluss mindestens
+  7 Tage (`AB_MCP_Sync_Schema::kept_days()`, seit «alles übernehmen» auch
+  ein gelungener), und darüber hinaus, solange er unter den letzten
+  `KEEP_LAST` (3) gelungenen Abschlüssen ist; in Pro 30 Tage (Filter
   `ab_mcp_staging_backup_days`). Danach kann der Rückweg sie nicht mehr
-  zurückholen. Satz R nennt nur die Frist, die `backup_days()`,
-  `KEEP_LAST` und `UNQUALIFIED_DAYS` geben; die Behaltensregeln ändert
-  «Paaren 2» nicht.
+  zurückholen. Satz R nennt nur die Frist, die `kept_days()` von
+  `backup_days()` gibt, dieselbe, die der Abschluss speichert.
 - Verwerfen auf der Seite gilt dauerhaft, aber begrenzt (M3, F7c, W3):
   `AB_MCP_Transfer::discard()` schreibt den Ausschluss in die Option
   `ab_mcp_sync_pairs_apart`, dann verwirft es über
@@ -358,6 +360,63 @@ Menü-Schreiber in der Liste der Struktur dort
   weil der Klick diese Sperre selbst hält (`idle_for()`) und seinen Lauf
   darunter beginnt; ein Abholen, das die Sperre hält, sperrt einen Lauf
   weiter (`ab_mcp_sync_pickup_lock`).
+
+## Alles übernehmen (Zweig «alles übernehmen», A1 bis A3)
+
+- Was mitgeht (`AB_MCP_Transfer_All::goes_along()`, die eine Stelle): ein
+  Stück der Liste «Changed on staging», neu auf Staging oder nur dort
+  geändert (sein Paar `active`, Live wie bei der letzten Übernahme nach dem
+  Hash des Paars), mit dem Stand seines Formulars und ohne Ergebnis; je
+  Stück derselbe Plan und dieselben Schreiber wie der Knopf seiner Zeile
+  (`AB_MCP_Transfer::take_over()`). Jede andere Zeile der ersten Seite zählt
+  der Block über der Liste unter genau einem Grund (`choose()`, `WAITS`)
+  mit seinem Weg.
+- Jeder Konflikt wartet einzeln: Eine Zeile, die auf beiden Sites geändert
+  ist (Konflikt eines aktiven Paars, unklares Paar), geht nie mit, wie
+  immer ihre Daten stehen, und behält ihren Knopf. Grund: Das Datum gilt der
+  Zeile der Seite (`post_modified_gmt`), nicht Meta, Begriffen oder der
+  Bilddatei, die es nicht bewegen; es belegt also nicht, welche Fassung
+  neuer ist. Der Nutzer entscheidet je Zeile mit ihrem Knopf.
+- Nach einem Klon wird beim ersten Holen, was auf beiden Sites verschieden
+  ist, ein unklares Paar (`AB_MCP_Sync_Pickup`, `same()`): Der Knopf nimmt
+  das Neue, jede so geänderte Seite braucht ihren eigenen Klick (E3; der
+  Block sagt die Zahl).
+- Die ersten 50 (`AB_MCP_Transfer::PIECES`): Der Knopf nimmt nur die erste
+  Seite der Liste; die weiteren zählt der Block unter `later` mit dem Weg:
+  nach der Übernahme «Fetch the state from staging», dann wieder «Take
+  over all» (AU-5).
+- Zwei Stücke, die dasselbe Neue mitbringen (Messung (c)): Das erste nimmt
+  es mit, das Neue kommt als eigenes Stück mit ihm an (`arrived`, kein
+  eigener Lauf); das zweite wartet unter `next` auf das nächste Holen,
+  weil sein Plan nach dem ersten absagen würde (`ab_mcp_sync_push_pair`).
+- Ein Stück je Anfrage: `take()` und `back()` nehmen zuerst die Sperre der
+  Ketten (`LOCK`, 300 Sekunden), dann geht genau ein Stück oder ein Lauf
+  des Rückwegs. Die Seite schickt die nächste Anfrage selbst, solange die
+  Kette in den letzten zehn Minuten weiterkam (`FRESH`); danach gilt sie
+  als beendet, ihr Formular schreibt nichts, und «Take over all» steht für
+  den Rest neu da (M2). Eine Absage vor dem Beginn oder ein offen
+  bleibender Lauf beendet die Kette mit ihrem Satz (M1).
+- «Take all back» nimmt nur die Läufe, die der Eintrag der Kette hält, den
+  jüngsten zuerst, je Anfrage einen ganzen Lauf mit dem Stand, den die
+  Seite zeigte (`back_of()`, beim ersten Klick verglichen und gespeichert);
+  ein fremder Lauf dazwischen (Werkzeug oder andere Person) bleibt. Nicht
+  zurück kommt: was seither auf Live geändert wurde (bleibt, wie es jetzt
+  ist, ganz oder in den geänderten Teilen; der Lauf gilt als nur teilweise
+  zurück); neue Bilder (bleiben als Rest, unter Medien löschen); neue
+  Seiten und Beiträge gehen in den Papierkorb (dort wiederherstellen, nie
+  endgültig gelöscht); ein Lauf, dessen Sicherungen nicht mehr da sind
+  (`gone`), schon zurückgenommen oder nicht lesbar ist, wird gezählt und
+  nicht genommen; eine neue Kategorie nimmt Free gar nicht erst mit
+  (Fall 11 der Zeile), also auch nicht zurück (N1). Ist ein Lauf der Site
+  offen, sagt «Take all back» mit seiner Nummer ab (N6).
+- Die Frist: Jeder Abschluss behält seine Sicherung mindestens
+  `AB_MCP_Sync_Schema::kept_days()` (Free 7, Pro 30 Tage), darüber hinaus
+  nur unter den letzten `KEEP_LAST` (3); der Block nennt das früheste Ende
+  der Läufe (`until`). Beginnt eine neue Kette, behält die Option jede
+  ältere, deren «Take all back» noch einen Lauf mit Sicherung hat, der
+  nicht ganz zurückgenommen ist (`kept()`, Beh-C A4); eine ohne Lauf oder
+  ohne solchen verliert ihren Eintrag, der Rückweg je Lauf bleibt in seiner
+  Zeile (AU-3 (8), AU-6).
 
 ## Nicht als Mutation geführt
 

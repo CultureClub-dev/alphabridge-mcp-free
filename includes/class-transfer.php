@@ -142,6 +142,7 @@ final class AB_MCP_Transfer {
 		require_once __DIR__ . '/sync/class-sync-report.php';
 		require_once __DIR__ . '/sync/class-sync-pairs-tool.php';
 		require_once __DIR__ . '/sync/class-sync-shown.php';
+		require_once __DIR__ . '/class-transfer-all.php';
 	}
 
 	/* ------------------------------------------------- wp_staging_status */
@@ -651,7 +652,9 @@ final class AB_MCP_Transfer {
 	 * that is not closed is settled here, as the status of the tool does
 	 * (decision 18: the page shows an interrupted run with its journal).
 	 * With the confirmed key and the tables, entrance: what the entrance of
-	 * the person reads with the switch of the person open (entrance()).
+	 * the person reads with the switch of the person open (entrance());
+	 * with the tables, chain: the chain of «Take over all» the page shows
+	 * (AB_MCP_Transfer_All::shown()).
 	 *
 	 * @param array $args run (the run whose steps to show), pairs_after (the page of the pairs), pieces_after (the page of the pieces of the entrance).
 	 * @return array
@@ -794,7 +797,12 @@ final class AB_MCP_Transfer {
 				'edition' => AB_MCP_Transfer_Moments::edition( $notice, 'm1' === $notice ? (int) $view['report']['takeable'] : 0 ),
 			);
 		}
-		return $view + array( 'entrance' => self::entrance( $source, $args ) );
+		// The chain of «Take over all» the page shows (A2b): an open one of
+		// any person, else the newest of the person; read at its runs.
+		return $view + array(
+			'entrance' => self::entrance( $source, $args ),
+			'chain'    => AB_MCP_Transfer_All::shown(),
+		);
 	}
 
 	/* -------------------------------------------- the entrance of a person */
@@ -811,7 +819,8 @@ final class AB_MCP_Transfer {
 	 * person has no packages for it (packages_said()), null where they are
 	 * there; pieces, a page of its entries a takeover writes as a piece
 	 * (pieces()), with next and after; run, the progress of the open run of
-	 * one piece of the person (progress()). latest() stays the last report
+	 * one piece of the person (progress()); all, what «Take over all» takes
+	 * and what waits (AB_MCP_Transfer_All::choose()). latest() stays the last report
 	 * of the page. The words are those of the tools; beside them pickup,
 	 * the state of fetching, and way, the way of the person for each case
 	 * (AB_MCP_Sync_Pickup::with_ways(), T5). Null without
@@ -848,6 +857,7 @@ final class AB_MCP_Transfer {
 			'after'    => $after,
 			'run'      => self::progress(),
 			'unpaired' => null,
+			'all'      => null,
 		);
 		$mine  = AB_MCP_Sync_Report::mine();
 		$found = is_wp_error( $mine ) ? $mine : AB_MCP_Sync_Report::find( $mine, $source );
@@ -874,6 +884,9 @@ final class AB_MCP_Transfer {
 		$out['pieces']   = self::titled( $found, $page['pieces'] );
 		$out['next']     = $page['next'];
 		$out['unpaired'] = self::unpaired( $found, $taken, $out['run'] );
+		// What «Take over all» takes and what waits («alles übernehmen»):
+		// the same reading for the page and the click.
+		$out['all'] = AB_MCP_Transfer_All::choose( $out, AB_MCP_Transfer_All::latest() );
 		return $out;
 	}
 
@@ -946,7 +959,11 @@ final class AB_MCP_Transfer {
 	 * (other; Behebung L8), each with its entry, kind, subtype, identity
 	 * (identity_of()), why and sides (B4 of the Behebung at the end of
 	 * «Paaren»), and count, all of them; live, how
-	 * many are new or changed only on this site (keep). Null where a part
+	 * many are new or changed only on this site (keep); pieces, how many
+	 * entries of the whole report a takeover writes as a piece (own,
+	 * single.action of TAKEABLE, as pieces() lists them on all its pages;
+	 * step 4 of «alles übernehmen», which reads the pieces past the first
+	 * page from it). Null where a part
 	 * does not read. A piece is changed on both by its own action (single
 	 * choose; P2b of «Paaren», E: also one that waits outside for an unclear
 	 * pair it refers to), and its row has decide (decision_of()). Reads only.
@@ -958,10 +975,11 @@ final class AB_MCP_Transfer {
 	 */
 	private static function unpaired( array $found, array $taken = array(), $run = null ) {
 		$out    = array(
-			'same'  => 0,
-			'live'  => 0,
-			'count' => 0,
-			'rows'  => array(),
+			'same'   => 0,
+			'live'   => 0,
+			'count'  => 0,
+			'rows'   => array(),
+			'pieces' => 0,
 		);
 		$chosen = 0;
 		foreach ( $found['index']['parts'] as $part ) {
@@ -976,6 +994,10 @@ final class AB_MCP_Transfer {
 				$why    = 'pair' === $action ? (string) ( $entry['proposal'] ?? '' ) : $action;
 				// A pair with a proposal not known here counts as well (Behebung L8).
 				$why = 'pair' === $action && ! in_array( $why, array( 'equal', 'differs', 'uncertain' ), true ) ? 'other' : $why;
+				// Every piece of the whole report, as pieces() lists it.
+				if ( $own && in_array( $entry['single']['action'] ?? null, self::TAKEABLE, true ) ) {
+					++$out['pieces'];
+				}
 				if ( 'keep' === $action || 'equal' === $why ) {
 					++$out[ 'keep' === $action ? 'live' : 'same' ];
 				} elseif ( in_array( $why, array( 'differs', 'uncertain', 'choose', 'other' ), true ) && ++$out['count'] <= self::PIECES ) {
@@ -1510,7 +1532,7 @@ final class AB_MCP_Transfer {
 	 * @param array $run The run (taken()), with kept.
 	 * @return array
 	 */
-	private static function result( array $run ) {
+	public static function result( array $run ) {
 		$steps  = AB_MCP_Sync_Run::steps( (int) $run['run_id'] );
 		$others = AB_MCP_Sync_Run::reverts_of( (int) $run['run_id'] );
 		$back   = array();
@@ -1545,7 +1567,11 @@ final class AB_MCP_Transfer {
 	 * unclear, L4), and rest, those its way back left as a rest (its result
 	 * names one), by name; way_back, whether the way back of its run goes
 	 * (its backups kept, an object not taken back); along, for the row of
-	 * an entry that went with the piece ($n), the piece by name, else null.
+	 * an entry that went with the piece ($n), the piece by name, else null;
+	 * own_rest, the kind of the object of the row where it itself stays as
+	 * a rest of its way back (N5), else ''; images, the rests that are
+	 * images, so that a page or post that stays is never said as a new
+	 * image (Beh-A A3).
 	 * A step of the way back counts once it is done or unclear.
 	 *
 	 * @param array   $run     The run as closed.
@@ -1578,6 +1604,8 @@ final class AB_MCP_Transfer {
 			'differs'  => array(),
 			'way_back' => false,
 			'along'    => null,
+			'own_rest' => '',
+			'images'   => 0,
 		);
 		$mine = $n > 0 ? (int) $n : $piece;
 		$went = false;
@@ -1592,8 +1620,10 @@ final class AB_MCP_Transfer {
 			foreach ( $mine === (int) ( $object['n'] ?? 0 ) ? (array) ( $step['result']['left_out'] ?? array() ) : array() as $site ) {
 				$out['stays'][] = (array) $site;
 			}
-			$went           = $went || isset( $back[ (int) $step['seq'] ] );
-			$out[ $as ][]   = $name;
+			$went            = $went || isset( $back[ (int) $step['seq'] ] );
+			$out[ $as ][]    = $name;
+			$out['own_rest'] = '' === $out['own_rest'] && 'rest' === $as && isset( $back[ (int) $step['seq'] ] ) && $mine === (int) ( $object['n'] ?? 0 ) ? (string) $object['kind'] : $out['own_rest'];
+			$out['images']  += 'rest' === $as && 'attachment' === (string) $object['kind'] ? 1 : 0;
 			$out['written'] = in_array( $as, array( 'unclear', 'differs' ), true ) ? array_merge( $out['written'], array( $name ) ) : $out['written'];
 			if ( ! in_array( $as, array( 'written', 'unclear', 'differs' ), true ) ) {
 				continue;
@@ -1898,8 +1928,11 @@ final class AB_MCP_Transfer {
 	/**
 	 * How long the backups of a run are kept, by the retention contract
 	 * (decision 20; AB_MCP_Sync_Schema::backup_rows()): open (kept while the
-	 * run is not closed), last_three (one of the last three qualified
-	 * closes, without an age), until (the period its close got), kept (a
+	 * run is not closed), last_three (the period its close got is reached,
+	 * and it is one of the last three qualified closes, kept without an age;
+	 * since «alles übernehmen» a qualified close in Free first has its own
+	 * period of AB_MCP_Sync_Schema::kept_days() and says until), until (the
+	 * period its close got), kept (a
 	 * close without a stored period, kept as long as it is there), way_back
 	 * (a way back that is not closed needs them), gone (the clean-up removes
 	 * them), unknown (the table could not be read: everything is kept).
@@ -2310,6 +2343,35 @@ final class AB_MCP_Transfer {
 	}
 
 	/**
+	 * Take a whole closed run back («Take all back» of «alles übernehmen»,
+	 * M3): take_back() without steps, so its plan names every write step
+	 * that wrote and was not taken back yet, on the state the page showed;
+	 * then gone on with as go_on() does. Where another run of this site is
+	 * open, the sentence of N6 with its number, never «this pair».
+	 *
+	 * With steps, only those write steps (their objects a later run did not
+	 * write since; AB_MCP_Transfer_All, Beh-A A2), with the state of their plan.
+	 *
+	 * @param int        $run_id    The run that wrote.
+	 * @param string     $state     The state of its plan as the page showed it.
+	 * @param bool       $confirmed True only after the nonce of the form was checked.
+	 * @param int        $way       Set to the run of the way back once it began; 0 where none.
+	 * @param int[]|null $steps     The seqs of the write steps to take back; null for every one.
+	 * @return string|WP_Error
+	 */
+	public static function take_run_back( $run_id, $state, $confirmed, &$way = 0, $steps = null ) {
+		self::load();
+		$begun = AB_MCP_Sync_Revert::begin_for_person( array( 'run_id' => (int) $run_id ) + ( null === $steps ? array() : array( 'steps' => array_map( 'intval', (array) $steps ) ) ), $state, $confirmed );
+		if ( is_wp_error( $begun ) ) {
+			$open = 'ab_mcp_sync_run_open' === $begun->get_error_code() ? AB_MCP_Sync_Run::open_run() : null;
+			/* translators: %d: run number. */
+			return is_array( $open ) ? new WP_Error( 'ab_mcp_sync_run_open', sprintf( __( 'Run %d is still open: go on with it or abort it in its row on the page AlphaBridge → Staging first, then use Take all back again.', 'alphabridge-mcp' ), (int) $open['run_id'] ) ) : $begun;
+		}
+		$way = (int) $begun['run_id'];
+		return self::go_on( $way );
+	}
+
+	/**
 	 * A way back refused before it begins because another run is open, in
 	 * a sentence for a person (Behebung K2): no tool, no run number, the way
 	 * to the row of the open run. Its code and its data stay; any other
@@ -2362,6 +2424,28 @@ final class AB_MCP_Transfer {
 	 * @return string|WP_Error
 	 */
 	public static function take_over( $report_id, $entry, $state, $confirmed, &$run_id = 0 ) {
+		$begun = self::begin_piece( $report_id, $entry, $state, $confirmed );
+		if ( is_wp_error( $begun ) ) {
+			return $begun;
+		}
+		$run_id = (int) $begun['run_id'];
+		return self::go_on( $run_id );
+	}
+
+	/**
+	 * The first half of take_over(): the run of one piece begun, or the run
+	 * its plan has already given back (created_now false), nothing gone on
+	 * with yet, so that «Take over all» keeps the run in its chain before
+	 * its steps write (Beh-B B2) and never goes on with a run it did not
+	 * begin (B3).
+	 *
+	 * @param string $report_id The report the page showed.
+	 * @param int    $entry     The entry of the piece.
+	 * @param string $state     The state of the form the page showed.
+	 * @param bool   $confirmed True only after the nonce of the form was checked.
+	 * @return array|WP_Error As AB_MCP_Sync_Push::begin_for_person() gives it (run_id, created_now); its refusal for a person.
+	 */
+	public static function begin_piece( $report_id, $entry, $state, $confirmed ) {
 		self::load();
 		$begun = AB_MCP_Staging_Gate::as_person(
 			static function () use ( $report_id, $entry, $state, $confirmed ) {
@@ -2375,11 +2459,7 @@ final class AB_MCP_Transfer {
 				);
 			}
 		);
-		if ( is_wp_error( $begun ) ) {
-			return self::refusal_for_person( $begun );
-		}
-		$run_id = (int) $begun['run_id'];
-		return self::go_on( $run_id );
+		return is_wp_error( $begun ) ? self::refusal_for_person( $begun ) : $begun;
 	}
 
 	/**

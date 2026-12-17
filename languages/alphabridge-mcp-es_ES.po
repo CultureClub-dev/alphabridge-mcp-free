@@ -12069,12 +12069,6 @@ msgstr[0] "Esa versión se conserva en la copia de seguridad de este traspaso du
 msgstr[1] "Esa versión se conserva en la copia de seguridad de este traspaso durante al menos %d días; hasta entonces, la Vuelta atrás de esta fila puede devolverla."
 
 #, php-format
-msgid "If this takeover finishes, that version stays in its backup until %1$d more takeover has finished; if it stops part way, for at least %2$d days. Until then the Way back in this row can return it."
-msgid_plural "If this takeover finishes, that version stays in its backup until %1$d more takeovers have finished; if it stops part way, for at least %2$d days. Until then the Way back in this row can return it."
-msgstr[0] "Si este traspaso termina, esa versión se queda en su copia de seguridad hasta que termine %1$d traspaso más; si se detiene a medias, al menos %2$d días. Hasta entonces, la Vuelta atrás de esta fila puede devolverla."
-msgstr[1] "Si este traspaso termina, esa versión se queda en su copia de seguridad hasta que terminen %1$d traspasos más; si se detiene a medias, al menos %2$d días. Hasta entonces, la Vuelta atrás de esta fila puede devolverla."
-
-#, php-format
 msgid "The click replaces the version on the live site, the page “%s”."
 msgstr "El clic sustituye la versión en el sitio de producción, la página «%s»."
 
@@ -12208,3 +12202,248 @@ msgstr "Crea una copia de staging para sustituir el sitio de staging %1$s: la nu
 
 msgid "by the copy itself"
 msgstr "por la propia copia"
+
+#, php-format
+msgid "%d page, post or image is new on staging or changed only there, and goes to the live site with one click."
+msgid_plural "%d pages, posts and images are new on staging or changed only there, and go to the live site with one click."
+msgstr[0] "%d página, entrada o imagen es nueva en staging o cambiada solo allí, y pasa al sitio de producción con un clic."
+msgstr[1] "%d páginas, entradas e imágenes son nuevas en staging o cambiadas solo allí, y pasan al sitio de producción con un clic."
+
+#, php-format
+msgid "%d of them is published on staging: it is public on the live site at once."
+msgid_plural "%d of them are published on staging: they are public on the live site at once."
+msgstr[0] "%d de ellas está publicada en staging: será pública en el sitio de producción de inmediato."
+msgstr[1] "%d de ellas están publicadas en staging: serán públicas en el sitio de producción de inmediato."
+
+#, php-format
+msgid "%d of them replaces its version on the live site, where that version is still as the state read it."
+msgid_plural "%d of them replace their version on the live site, where that version is still as the state read it."
+msgstr[0] "%d de ellas sustituye su versión en el sitio de producción, donde esa versión sigue tal como la leyó el estado."
+msgstr[1] "%d de ellas sustituyen su versión en el sitio de producción, donde esa versión sigue tal como la leyó el estado."
+
+#, php-format
+msgid "Each replaced version is kept in the backup of its takeover for at least %d day; until then Take all back can return it."
+msgid_plural "Each replaced version is kept in the backup of its takeover for at least %d days; until then Take all back can return it."
+msgstr[0] "Cada versión sustituida se conserva en la copia de seguridad de su traspaso durante al menos %d día; hasta entonces, Deshacer todo puede devolverla."
+msgstr[1] "Cada versión sustituida se conserva en la copia de seguridad de su traspaso durante al menos %d días; hasta entonces, Deshacer todo puede devolverla."
+
+#, php-format
+msgid "For %d of them the image file on the live site is replaced; the old file and its sizes go into the backup."
+msgid_plural "For %d of them the image file on the live site is replaced; the old files and their sizes go into the backup."
+msgstr[0] "En %d de ellas se sustituye el archivo de imagen en el sitio de producción; el archivo antiguo y sus tamaños van a la copia de seguridad."
+msgstr[1] "En %d de ellas se sustituye el archivo de imagen en el sitio de producción; los archivos antiguos y sus tamaños van a la copia de seguridad."
+
+#, php-format
+msgid "For %d of them the image file on the live site stays; only its sizes are replaced, or old sizes go into the backup."
+msgid_plural "For %d of them the image files on the live site stay; only their sizes are replaced, or old sizes go into the backup."
+msgstr[0] "En %d de ellas el archivo de imagen en el sitio de producción se queda; solo se sustituyen sus tamaños, o tamaños antiguos van a la copia de seguridad."
+msgstr[1] "En %d de ellas los archivos de imagen en el sitio de producción se quedan; solo se sustituyen sus tamaños, o tamaños antiguos van a la copia de seguridad."
+
+#, php-format
+msgid "%d waits for its own button below: the two sites differ there, and its row shows what taking over changes."
+msgid_plural "%d wait for their own button below: the two sites differ there, and each row shows what taking over changes."
+msgstr[0] "%d espera su propio botón abajo: los dos sitios difieren ahí, y su fila muestra qué cambia el traspaso."
+msgstr[1] "%d esperan su propio botón abajo: los dos sitios difieren ahí, y cada fila muestra qué cambia el traspaso."
+
+#, php-format
+msgid "%d more changed on both sites gets its button once the rows with a button are decided: then use Fetch the state from staging above again."
+msgid_plural "%d more changed on both sites get their button once the rows with a button are decided: then use Fetch the state from staging above again."
+msgstr[0] "%d más cambiada en ambos sitios recibe su botón cuando las filas con botón estén decididas: luego usa de nuevo Traer el estado de staging arriba."
+msgstr[1] "%d más cambiadas en ambos sitios reciben su botón cuando las filas con botón estén decididas: luego usa de nuevo Traer el estado de staging arriba."
+
+#, php-format
+msgid "%d more on both sites is not shown below; your AI assistant can name it."
+msgid_plural "%d more on both sites are not shown below; your AI assistant can name them."
+msgstr[0] "%d más en ambos sitios no se muestra abajo; tu asistente de IA puede nombrarla."
+msgstr[1] "%d más en ambos sitios no se muestran abajo; tu asistente de IA puede nombrarlas."
+
+#, php-format
+msgid "%d brings a new image or item that one before it brings as well, so it waits for the next fetching: after this takeover use Fetch the state from staging above, then Take over all again."
+msgid_plural "%d bring a new image or item that one before them brings as well, so they wait for the next fetching: after this takeover use Fetch the state from staging above, then Take over all again."
+msgstr[0] "%d trae una imagen o un elemento nuevo que también trae uno anterior, así que espera al próximo traer: después de este traspaso usa Traer el estado de staging arriba y luego de nuevo Traspasar todo."
+msgstr[1] "%d traen una imagen o un elemento nuevo que también trae uno anterior, así que esperan al próximo traer: después de este traspaso usa Traer el estado de staging arriba y luego de nuevo Traspasar todo."
+
+#, php-format
+msgid "%d more page, post or image is past the first 50."
+msgid_plural "%d more pages, posts and images are past the first 50."
+msgstr[0] "%d página, entrada o imagen más viene después de las primeras 50."
+msgstr[1] "%d páginas, entradas e imágenes más vienen después de las primeras 50."
+
+msgid "Once these are taken over, use Fetch the state from staging above again: each fetch brings the next ones. Then use Take over all again."
+msgstr "Cuando estas estén traspasadas, usa de nuevo Traer el estado de staging arriba: cada vez trae las siguientes. Luego usa de nuevo Traspasar todo."
+
+msgid "Nothing on this page can be taken over yet, so fetching again brings no next ones: first use the way in each row below."
+msgstr "Nada en esta página se puede traspasar todavía, así que traer de nuevo no trae las siguientes: usa primero el camino de cada fila de abajo."
+
+#, php-format
+msgid "%d has no button yet: its row below says why and the way."
+msgid_plural "%d have no button yet: each row below says why and the way."
+msgstr[0] "%d no tiene botón todavía: su fila de abajo dice por qué y el camino."
+msgstr[1] "%d no tienen botón todavía: cada fila de abajo dice por qué y el camino."
+
+#, php-format
+msgid "Take over all %d"
+msgstr "Traspasar todo (%d)"
+
+msgid "Nothing was written here: taking over all is already running in another tab, or a request ended early; this frees itself within five minutes. Wait a moment, then load this page again."
+msgstr "Aquí no se ha escrito nada: Traspasar todo ya está en marcha en otra pestaña, o una solicitud terminó antes de tiempo; esto se libera solo en cinco minutos como máximo. Espera un momento y luego vuelve a cargar esta página."
+
+#, php-format
+msgid "Nothing was taken over: another Take over all goes on on this site, at the latest until %s UTC. Wait until it is done, then load the page AlphaBridge → Staging again."
+msgstr "No se ha traspasado nada: en este sitio sigue otro Traspasar todo, como mucho hasta las %s UTC. Espera a que termine y luego vuelve a cargar la página AlphaBridge → Staging."
+
+#, php-format
+msgid "Taken over: %1$d of %2$d."
+msgstr "Traspasados: %1$d de %2$d."
+
+msgid "Nothing was taken over and nothing was written: what Take over all takes changed since the page was loaded. Load the page AlphaBridge → Staging again and use Take over all there."
+msgstr "No se ha traspasado ni escrito nada: lo que Traspasar todo traspasa cambió desde que se cargó la página. Vuelve a cargar la página AlphaBridge → Staging y usa allí Traspasar todo."
+
+#, php-format
+msgid "Another person is taking over all on this site: %1$d of %2$d done. Take over all waits here until that is done, at the latest until %3$s."
+msgstr "Otra persona está traspasando todo en este sitio: %1$d de %2$d hechos. Traspasar todo espera aquí hasta que termine, como mucho hasta %3$s."
+
+#, php-format
+msgid "Taking over all: %1$d of %2$d done."
+msgstr "Traspasar todo: %1$d de %2$d hechos."
+
+#, php-format
+msgid "Take over all stopped: %s"
+msgstr "Traspasar todo se detuvo: %s"
+
+#, php-format
+msgid "Take over all stopped at run %d: it did not close as done. The list of the runs below says what it did and why."
+msgstr "Traspasar todo se detuvo en la ejecución %d: no se cerró como hecha. La lista de ejecuciones de abajo dice qué hizo y por qué."
+
+msgid "Take over all rested for ten minutes and ended there: use Take over all again for the rest."
+msgstr "Traspasar todo estuvo parado diez minutos y terminó ahí: para el resto, usa de nuevo Traspasar todo."
+
+msgid "What was taken over stays; Take all back takes it back."
+msgstr "Lo traspasado se queda; Deshacer todo lo deshace."
+
+#, php-format
+msgid "Taking over all rests at %1$d of %2$d until you click Go on with taking over all."
+msgstr "Traspasar todo se queda en %1$d de %2$d hasta que hagas clic en Continuar traspasando todo."
+
+msgid "Go on with taking over all"
+msgstr "Continuar traspasando todo"
+
+#, php-format
+msgid "%d was not taken over:"
+msgid_plural "%d were not taken over:"
+msgstr[0] "%d no se ha traspasado:"
+msgstr[1] "%d no se han traspasado:"
+
+msgid "Nothing was written here: taking all back is already running in another tab, or a request ended early; this frees itself within five minutes. Wait a moment, then load this page again."
+msgstr "Aquí no se ha escrito nada: Deshacer todo ya está en marcha en otra pestaña, o una solicitud terminó antes de tiempo; esto se libera solo en cinco minutos como máximo. Espera un momento y luego vuelve a cargar esta página."
+
+#, php-format
+msgid "Run %d is still open: go on with it or abort it in its row on the page AlphaBridge → Staging first, then use Take all back again."
+msgstr "La ejecución %d sigue abierta: primero continúala o cancélala en su fila de la página AlphaBridge → Staging y luego usa Deshacer todo de nuevo."
+
+#, php-format
+msgid "Taking all back: %1$d of %2$d done."
+msgstr "Deshacer todo: %1$d de %2$d hechos."
+
+#, php-format
+msgid "Taken back whole: %1$d of %2$d."
+msgstr "Deshechos por completo: %1$d de %2$d."
+
+#, php-format
+msgid "Nothing was written: another Take over all or Take all back goes on on this site, at the latest until %s UTC. Wait until it is done, then load the page AlphaBridge → Staging again."
+msgstr "No se ha escrito nada: en este sitio sigue otro Traspasar todo o Deshacer todo, como mucho hasta las %s UTC. Espera a que termine y luego vuelve a cargar la página AlphaBridge → Staging."
+
+msgid "Nothing was taken back and nothing was written: what Take all back takes changed since the page was loaded. Load the page AlphaBridge → Staging again and use Take all back there."
+msgstr "No se ha deshecho ni escrito nada: lo que Deshacer todo deshace cambió desde que se cargó la página. Vuelve a cargar la página AlphaBridge → Staging y usa allí Deshacer todo."
+
+#, php-format
+msgid "Another person is taking all back on this site. Take over all waits here until that is done, at the latest until %s."
+msgstr "Otra persona está deshaciendo todo en este sitio. Traspasar todo espera aquí hasta que termine, como mucho hasta %s."
+
+#, php-format
+msgid "Taking all back rests at %1$d of %2$d until you click Go on with taking all back."
+msgstr "Deshacer todo se queda en %1$d de %2$d hasta que hagas clic en Continuar deshaciendo todo."
+
+msgid "Go on with taking all back"
+msgstr "Continuar deshaciendo todo"
+
+#, php-format
+msgid "Take all back stopped: %s"
+msgstr "Deshacer todo se detuvo: %s"
+
+#, php-format
+msgid "%d went back only in part: what changed on the live site since stays as it is now."
+msgid_plural "%d went back only in part: what changed on the live site since stays as it is now."
+msgstr[0] "%d solo se revirtió en parte: lo que cambió desde entonces en el sitio de producción se queda como está ahora."
+msgstr[1] "%d solo se revirtieron en parte: lo que cambió desde entonces en el sitio de producción se queda como está ahora."
+
+#, php-format
+msgid "%d was not taken back: use Way back in its row below."
+msgid_plural "%d were not taken back: use Way back in their rows below."
+msgstr[0] "%d no se revirtió: usa Vuelta atrás en su fila de abajo."
+msgstr[1] "%d no se revirtieron: usa Vuelta atrás en sus filas de abajo."
+
+#, php-format
+msgid "%d page, post or image goes back with Take all back as it was before the takeover."
+msgid_plural "%d pages, posts and images go back with Take all back as they were before the takeover."
+msgstr[0] "%d página, entrada o imagen vuelve con Deshacer todo a como estaba antes del traspaso."
+msgstr[1] "%d páginas, entradas e imágenes vuelven con Deshacer todo a como estaban antes del traspaso."
+
+#, php-format
+msgid "%d of them is new and goes into the trash of this site; restore it from there where it should stay."
+msgid_plural "%d of them are new and go into the trash of this site; restore them from there where they should stay."
+msgstr[0] "%d de ellos es nuevo y va a la papelera de este sitio; restáuralo desde allí si debe quedarse."
+msgstr[1] "%d de ellos son nuevos y van a la papelera de este sitio; restáuralos desde allí si deben quedarse."
+
+#, php-format
+msgid "%d was changed on the live site since: it stays as it is now, whole or in the parts that changed."
+msgid_plural "%d were changed on the live site since: each stays as it is now, whole or in the parts that changed."
+msgstr[0] "%d se cambió desde entonces en el sitio de producción: se queda como está ahora, entero o en las partes que cambiaron."
+msgstr[1] "%d se cambiaron desde entonces en el sitio de producción: cada uno se queda como está ahora, entero o en las partes que cambiaron."
+
+#, php-format
+msgid "%d takeover is not part of it: its backups are no longer kept."
+msgid_plural "%d takeovers are not part of it: their backups are no longer kept."
+msgstr[0] "%d traspaso no forma parte: sus copias de seguridad ya no se conservan."
+msgstr[1] "%d traspasos no forman parte: sus copias de seguridad ya no se conservan."
+
+#, php-format
+msgid "%d takeover is not part of it: it was taken back already."
+msgid_plural "%d takeovers are not part of it: they were taken back already."
+msgstr[0] "%d traspaso no forma parte: ya se deshizo."
+msgstr[1] "%d traspasos no forman parte: ya se deshicieron."
+
+#, php-format
+msgid "%d takeover is not part of it: its way back cannot be read now. Use Way back in its row below."
+msgid_plural "%d takeovers are not part of it: their way back cannot be read now. Use Way back in their rows below."
+msgstr[0] "%d traspaso no forma parte: su vuelta atrás no se puede leer ahora. Usa Vuelta atrás en su fila de abajo."
+msgstr[1] "%d traspasos no forman parte: su vuelta atrás no se puede leer ahora. Usa Vuelta atrás en sus filas de abajo."
+
+#, php-format
+msgid "Their backups are kept at least until %s; until then Take all back can return them."
+msgstr "Sus copias de seguridad se conservan al menos hasta el %s; hasta entonces Deshacer todo puede devolverlos."
+
+msgid "Take all back"
+msgstr "Deshacer todo"
+
+#, php-format
+msgid "%d new image stays on the live site; delete it under Media where it should go."
+msgid_plural "%d new images stay on the live site; delete them under Media where they should go."
+msgstr[0] "%d imagen nueva se queda en el sitio de producción; elimínala en Medios si debe irse."
+msgstr[1] "%d imágenes nuevas se quedan en el sitio de producción; elimínalas en Medios si deben irse."
+
+#, php-format
+msgid "%d page, post or image is not part of it: a later takeover wrote it again. It stays as it is now; use Way back in the row of that takeover below."
+msgid_plural "%d pages, posts and images are not part of it: a later takeover wrote them again. They stay as they are now; use Way back in the rows of those takeovers below."
+msgstr[0] "%d página, entrada o imagen no forma parte: un traspaso posterior la volvió a escribir. Se queda como está ahora; usa Vuelta atrás en la fila de ese traspaso más abajo."
+msgstr[1] "%d páginas, entradas e imágenes no forman parte: un traspaso posterior las volvió a escribir. Se quedan como están ahora; usa Vuelta atrás en las filas de esos traspasos más abajo."
+
+#, php-format
+msgid "Take over all from %s:"
+msgstr "Traspasar todo del %s:"
+
+#, php-format
+msgid "%d new page or post stays on the live site; delete it under Pages or Posts where it should go."
+msgid_plural "%d new pages and posts stay on the live site; delete them under Pages or Posts where they should go."
+msgstr[0] "%d página o entrada nueva se queda en el sitio de producción; elimínala en Páginas o Entradas si debe irse."
+msgstr[1] "%d páginas y entradas nuevas se quedan en el sitio de producción; elimínalas en Páginas o Entradas si deben irse."

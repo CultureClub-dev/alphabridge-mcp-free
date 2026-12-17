@@ -232,6 +232,8 @@ class AB_MCP_Admin {
 		add_action( 'admin_post_ab_mcp_transfer_pickup', array( $this, 'handle_transfer_pickup' ) );
 		add_action( 'admin_post_ab_mcp_transfer_discard', array( $this, 'handle_transfer_discard' ) );
 		add_action( 'admin_post_ab_mcp_transfer_notes', array( $this, 'handle_transfer_notes' ) );
+		add_action( 'admin_post_ab_mcp_transfer_all', array( $this, 'handle_transfer_all' ) );
+		add_action( 'admin_post_ab_mcp_transfer_all_back', array( $this, 'handle_transfer_all_back' ) );
 		// The card «Staging» folded or unfolded: the details element folds
 		// at once, and admin.js keeps the choice for this user over ajax.
 		add_action( 'wp_ajax_ab_mcp_staging_card', array( $this, 'ajax_staging_card' ) );
@@ -1198,6 +1200,44 @@ class AB_MCP_Admin {
 		$run_id  = 0;
 		$decided = AB_MCP_Transfer::decide( $report_id, $entry, $choice, $state, true, $run_id );
 		$this->transfer_done( $decided, $run_id );
+	}
+
+	/**
+	 * «Take over all» (step 6 of «alles übernehmen»): one step of the chain
+	 * of the person, the first with the choice the page showed, through
+	 * AB_MCP_Transfer_All::take(): only with manage_options, as a POST, with
+	 * the nonce bound to the report and the print of the choice, and with
+	 * do=go. Back to the page, which shows where the chain stands.
+	 */
+	public function handle_transfer_all() {
+		$this->guard();
+		$this->transfer_post_only();
+		$report_id = isset( $_POST['report_id'] ) ? sanitize_key( wp_unslash( $_POST['report_id'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- the nonce is bound to it and checked right below.
+		$state     = isset( $_POST['state'] ) ? sanitize_key( wp_unslash( $_POST['state'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- the nonce is bound to it and checked right below.
+		$state     = 1 === preg_match( '/^[0-9a-f]{64}\z/', $state ) ? $state : '';
+		check_admin_referer( 'ab_mcp_transfer_all_' . $report_id . '_' . $state );
+		$go = isset( $_POST['do'] ) && 'go' === (string) wp_unslash( $_POST['do'] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- compared exactly with 'go'.
+		AB_MCP_Transfer::load();
+		$this->transfer_done( AB_MCP_Transfer_All::take( $report_id, $state, $go ) );
+	}
+
+	/**
+	 * «Take all back» (step 8 of «alles übernehmen», M3): one step of the
+	 * way back of all of an ended chain of the person, through
+	 * AB_MCP_Transfer_All::back(): only with manage_options, as a POST, with
+	 * the nonce bound to the print of the chain and the print of its way
+	 * back the page showed. Back to the page, which shows where it stands.
+	 */
+	public function handle_transfer_all_back() {
+		$this->guard();
+		$this->transfer_post_only();
+		$state = isset( $_POST['state'] ) ? sanitize_key( wp_unslash( $_POST['state'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- the nonce is bound to it and checked right below.
+		$back  = isset( $_POST['back'] ) ? sanitize_key( wp_unslash( $_POST['back'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- the nonce is bound to it and checked right below.
+		$state = 1 === preg_match( '/^[0-9a-f]{64}\z/', $state ) ? $state : '';
+		$back  = 1 === preg_match( '/^[0-9a-f]{64}\z/', $back ) ? $back : '';
+		check_admin_referer( 'ab_mcp_transfer_all_back_' . $state . '_' . $back );
+		AB_MCP_Transfer::load();
+		$this->transfer_done( AB_MCP_Transfer_All::back( $state, $back, true ) );
 	}
 
 	/**
