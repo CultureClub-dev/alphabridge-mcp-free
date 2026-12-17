@@ -300,13 +300,24 @@ final class AB_MCP_Sync_Anchor {
 	 * or an error that equals no address) and its key is not retired (a
 	 * replacement whose anchor was not stored); else null, also where the
 	 * stand does not read. The next part first, where it holds so (A3), else
-	 * the active one. Judged on one stand (stand()), never on a cache.
+	 * the active one. Under the lock the caller hands the stand it read
+	 * (stand()), so no check there reads the pair on its own or from a cache
+	 * (H3, H5). Without one, anchor and pair as the cache of the request
+	 * holds them (read(), partner()), as every reader without the lock reads
+	 * them and binds them to its print (pair_print()): a next part a copy
+	 * left beside the active one holds there only where the pair read names
+	 * the address of the copy (from (b) of AB_MCP_Sync_Copy::couple() on),
+	 * the old part only while the pair read names its address and its key
+	 * is not retired; read across the change, one of the two or none.
 	 *
-	 * @param array|null $stand What stand() gave under the lock; null reads it now.
+	 * @param array|false|null $stand What stand() gave under the lock; null reads the cache.
 	 * @return array|null
 	 */
 	public static function active( $stand = null ) {
-		$stand = null === $stand ? self::stand() : $stand;
+		if ( null === $stand ) {
+			$stand            = self::read();
+			$stand['partner'] = self::partner();
+		}
 		if ( false === $stand ) {
 			return null;
 		}

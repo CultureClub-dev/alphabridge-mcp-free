@@ -416,10 +416,15 @@ final class SyncCopyTest extends TestCase {
 		$stale = static fn() => $image;
 		add_filter( 'option_ab_mcp_options', $stale );
 		try {
+			// A reader without the lock reads anchor and pair from the cache:
+			// next waits for the new address, the pair read names the old
+			// one, whose key is retired (d): neither holds for it.
+			$seen         = self::active();
 			$stale_answer = self::report( $header );
 		} finally {
 			remove_filter( 'option_ab_mcp_options', $stale );
 		}
+		self::assertNull( $seen, 'active() without a stand: neither the old anchor nor the new one on a pair read stale (red where it reads past the cache: the new one).' );
 		self::assertSame( 'ok', $stale_answer[1]['result'] ?? null, 'H3: anchor and pair read once past every cache, not stale: ok (red before: no ok).' );
 		self::assertIsString( AB_MCP_Sync_Order::row_read( self::DONE ), 'HOCH of the confirmation: the receipt stays (red before: gone, so a second copy could couple).' );
 		self::assertSame( $new['key_id'], self::active(), 'H3: next became the anchor.' );
@@ -462,6 +467,20 @@ final class SyncCopyTest extends TestCase {
 		}
 		self::assertSame( 'ab_mcp_sync_anchor_revoke_failed', is_wp_error( $refused ) ? $refused->get_error_code() : '', 'H5' );
 		self::assertSame( array( $from, $new['key_id'] ), array( AB_MCP_Staging::record()['pair']['partner_url'], self::active() ), 'H5: the pair stays, next holds, though the pair read stale (red before: next retired first).' );
+
+		// H3 under the lock of a person: next still waits and holds on the
+		// pair as stored, the pair read stale again; a confirmation (nothing
+		// prepared) brings next to its end on the stand it reads under the
+		// lock: next becomes the active part, the old key is retired.
+		add_filter( 'option_ab_mcp_options', $stale );
+		try {
+			$confirmed = AB_MCP_Sync_Anchor::confirm( 'x', $admin );
+		} finally {
+			remove_filter( 'option_ab_mcp_options', $stale );
+		}
+		$anchor = maybe_unserialize( (string) AB_MCP_Sync_Order::row_read( self::ANCHOR ) );
+		self::assertSame( 'ab_mcp_sync_anchor_nothing', is_wp_error( $confirmed ) ? $confirmed->get_error_code() : '', 'H3 of a confirmation' );
+		self::assertSame( array( $new['key_id'], null, true ), array( $anchor['active']['key_id'] ?? null, $anchor['next'] ?? null, AB_MCP_Sync_Anchor::retired( $old['key_id'] ) ), 'H3 of a confirmation: next became the active part on the stand, though the pair read stale (red where settled() reads the cache: next goes).' );
 		$old = $new;
 
 		// M1: a new clone at the place of the paired copy (the same address),

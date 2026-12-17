@@ -1214,7 +1214,7 @@ final class AB_MCP_Sync_Copy {
 			return $undo();
 		}
 		$stand  = AB_MCP_Sync_Anchor::settle();
-		$active = AB_MCP_Sync_Anchor::active( false === $stand ? null : $stand );
+		$active = AB_MCP_Sync_Anchor::active( false === $stand ? AB_MCP_Sync_Anchor::stand() : $stand );
 		return null !== $active && $claim['key_id'] === $active['key_id'];
 	}
 
