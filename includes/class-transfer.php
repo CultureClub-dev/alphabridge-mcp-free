@@ -1532,7 +1532,7 @@ final class AB_MCP_Transfer {
 	 * @param array $run The run (taken()), with kept.
 	 * @return array
 	 */
-	private static function result( array $run ) {
+	public static function result( array $run ) {
 		$steps  = AB_MCP_Sync_Run::steps( (int) $run['run_id'] );
 		$others = AB_MCP_Sync_Run::reverts_of( (int) $run['run_id'] );
 		$back   = array();
@@ -1567,7 +1567,9 @@ final class AB_MCP_Transfer {
 	 * unclear, L4), and rest, those its way back left as a rest (its result
 	 * names one), by name; way_back, whether the way back of its run goes
 	 * (its backups kept, an object not taken back); along, for the row of
-	 * an entry that went with the piece ($n), the piece by name, else null.
+	 * an entry that went with the piece ($n), the piece by name, else null;
+	 * own_rest, whether the object of the row itself stays as a rest of
+	 * its way back (N5).
 	 * A step of the way back counts once it is done or unclear.
 	 *
 	 * @param array   $run     The run as closed.
@@ -1600,6 +1602,7 @@ final class AB_MCP_Transfer {
 			'differs'  => array(),
 			'way_back' => false,
 			'along'    => null,
+			'own_rest' => false,
 		);
 		$mine = $n > 0 ? (int) $n : $piece;
 		$went = false;
@@ -1614,8 +1617,9 @@ final class AB_MCP_Transfer {
 			foreach ( $mine === (int) ( $object['n'] ?? 0 ) ? (array) ( $step['result']['left_out'] ?? array() ) : array() as $site ) {
 				$out['stays'][] = (array) $site;
 			}
-			$went           = $went || isset( $back[ (int) $step['seq'] ] );
-			$out[ $as ][]   = $name;
+			$went            = $went || isset( $back[ (int) $step['seq'] ] );
+			$out[ $as ][]    = $name;
+			$out['own_rest'] = $out['own_rest'] || ( 'rest' === $as && isset( $back[ (int) $step['seq'] ] ) && $mine === (int) ( $object['n'] ?? 0 ) );
 			$out['written'] = in_array( $as, array( 'unclear', 'differs' ), true ) ? array_merge( $out['written'], array( $name ) ) : $out['written'];
 			if ( ! in_array( $as, array( 'written', 'unclear', 'differs' ), true ) ) {
 				continue;
@@ -2332,6 +2336,31 @@ final class AB_MCP_Transfer {
 			return self::refusal_of_back( $begun );
 		}
 		return self::go_on( (int) $begun['run_id'] );
+	}
+
+	/**
+	 * Take a whole closed run back («Take all back» of «alles übernehmen»,
+	 * M3): take_back() without steps, so its plan names every write step
+	 * that wrote and was not taken back yet, on the state the page showed;
+	 * then gone on with as go_on() does. Where another run of this site is
+	 * open, the sentence of N6 with its number, never «this pair».
+	 *
+	 * @param int    $run_id    The run that wrote.
+	 * @param string $state     The state of its plan as the page showed it.
+	 * @param bool   $confirmed True only after the nonce of the form was checked.
+	 * @param int    $way       Set to the run of the way back once it began; 0 where none.
+	 * @return string|WP_Error
+	 */
+	public static function take_run_back( $run_id, $state, $confirmed, &$way = 0 ) {
+		self::load();
+		$begun = AB_MCP_Sync_Revert::begin_for_person( array( 'run_id' => (int) $run_id ), $state, $confirmed );
+		if ( is_wp_error( $begun ) ) {
+			$open = 'ab_mcp_sync_run_open' === $begun->get_error_code() ? AB_MCP_Sync_Run::open_run() : null;
+			/* translators: %d: run number. */
+			return is_array( $open ) ? new WP_Error( 'ab_mcp_sync_run_open', sprintf( __( 'Run %d is still open: go on with it or abort it in its row on the page AlphaBridge → Staging first, then use Take all back again.', 'alphabridge-mcp' ), (int) $open['run_id'] ) ) : $begun;
+		}
+		$way = (int) $begun['run_id'];
+		return self::go_on( $way );
 	}
 
 	/**
