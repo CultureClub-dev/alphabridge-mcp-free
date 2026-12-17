@@ -50,9 +50,12 @@
  *
  * The secret and the receipt are written only through
  * AB_MCP_Sync_Key::store_secret() (no query, error or log of wpdb keeps
- * them), without autoload; the mark in the settings (MARK: the origin as hex
- * and the end) carries no secret, so a copy knows itself without a query per
- * request (part K2). Origin and secret are hex, so a search and replace of
+ * them), without autoload; the mark (OPTION_MARK: the origin as hex and
+ * the end) carries no secret and loads with the options WordPress loads
+ * anyway, so a copy knows itself without a query per request (part K2).
+ * Each of them is a row of its own: no writer of the copy writes the
+ * settings beside them (H4 of the confirmation), only role and pair through
+ * AB_MCP_Staging, on the settings read past every cache (fresh()). Origin and secret are hex, so a search and replace of
  * the address over a clone leaves them as they are (measured, M1).
  *
  * The copy (part K2a): claim(), at the end of every request while the mark
@@ -95,8 +98,8 @@ final class AB_MCP_Sync_Copy {
 	/** The lock of every writer of role, pair, anchor and secret (H4). */
 	const OPTION_LOCK = 'ab_mcp_sync_copy_lock';
 
-	/** The key of the mark in AB_MCP_Settings: origin (hex) and until. */
-	const MARK = 'staging_copy';
+	/** The mark, a row of its own that loads with the options: origin (hex) and until. */
+	const OPTION_MARK = 'ab_mcp_sync_copy_mark';
 
 	/** How long a prepared copy may report: 24 hours by the clock, never extended. */
 	const TTL = 86400;
@@ -170,6 +173,7 @@ final class AB_MCP_Sync_Copy {
 	 * @return array{until:int}|WP_Error
 	 */
 	private static function prepare_locked( $user_id ) {
+		self::fresh();
 		$role = self::role();
 		if ( null === $role ) {
 			return new WP_Error( 'ab_mcp_sync_copy_store' );
@@ -203,12 +207,13 @@ final class AB_MCP_Sync_Copy {
 		if ( ! self::drop( self::OPTION_DONE ) ) {
 			return new WP_Error( 'ab_mcp_sync_copy_store' );
 		}
-		AB_MCP_Settings::set(
-			self::MARK,
+		update_option(
+			self::OPTION_MARK,
 			array(
 				'origin' => $origin,
 				'until'  => $until,
-			)
+			),
+			true
 		);
 		$mark = self::mark();
 		if ( ! is_array( $mark ) || $origin !== $mark['origin'] || $until !== $mark['until'] ) {
@@ -311,12 +316,15 @@ final class AB_MCP_Sync_Copy {
 			return self::lage( 'unread' );
 		}
 		// connected only where the receipt names the pair and the anchor that
-		// stand (B11); lost where the copy reported again from its address
-		// with another key, so it keeps not the one taken (B13). An older
-		// receipt says nothing.
-		$pair   = is_array( $done ) ? AB_MCP_Staging::record()['pair'] : null;
-		$active = null !== $pair ? AB_MCP_Sync_Anchor::active() : null;
-		if ( null !== $active && AB_MCP_Staging::normalize_url( $done['from'] ) === $pair['partner_url'] && hash_equals( $done['key_id'], (string) $active['key_id'] ) ) {
+		// stand, on one stand read past every cache (B11); lost where the copy
+		// reported again from its address with another key, so it keeps not
+		// the one taken (B13). An older receipt says nothing.
+		$stand = is_array( $done ) ? AB_MCP_Sync_Anchor::stand() : null;
+		if ( false === $stand ) {
+			return self::lage( 'unread' );
+		}
+		$active = null !== $stand ? AB_MCP_Sync_Anchor::active( $stand ) : null;
+		if ( null !== $active && AB_MCP_Staging::normalize_url( $done['from'] ) === $stand['partner'] && hash_equals( $done['key_id'], (string) $active['key_id'] ) ) {
 			return self::lage( isset( $done['lost'] ) ? 'lost' : 'connected', $done['until'], $done['from'] );
 		}
 		if ( is_array( $prep ) ) {
@@ -467,7 +475,7 @@ final class AB_MCP_Sync_Copy {
 		$mark = self::mark();
 		$own  = bin2hex( self::own() );
 		if ( is_array( $mark ) && $mark['until'] < $now && $own === $mark['origin'] ) {
-			AB_MCP_Settings::set( self::MARK, null );
+			self::drop( self::OPTION_MARK );
 		} elseif ( $gone && is_array( $mark ) && $mark['until'] < $now && '' !== $own && ! isset( $mark['word'] ) ) {
 			self::word( $mark, 'expired' );
 		}
@@ -481,11 +489,12 @@ final class AB_MCP_Sync_Copy {
 	 * cron), as long as the mark of a prepared copy holds and names another
 	 * address as its origin: claim() (H7); past its end too, so the secret
 	 * goes with the first request after it (M5). The check reads the
-	 * settings WordPress has loaded already, so a site without the mark asks
-	 * nothing.
+	 * options WordPress has loaded already (the mark loads with them), so a
+	 * site without the mark asks nothing.
 	 */
 	public static function at_shutdown() {
-		$mark = AB_MCP_Settings::get( self::MARK, null );
+		$all  = wp_load_alloptions();
+		$mark = isset( $all[ self::OPTION_MARK ] ) ? maybe_unserialize( $all[ self::OPTION_MARK ] ) : null;
 		if ( ! is_array( $mark ) || isset( $mark['word'] ) || ! isset( $mark['origin'], $mark['until'] ) || ! is_int( $mark['until'] ) ) {
 			return;
 		}
@@ -776,14 +785,18 @@ final class AB_MCP_Sync_Copy {
 				return 'store';
 			}
 			if ( $mark !== $now_mark || ! is_array( $now_prep ) || ! hash_equals( $prep['secret'], $now_prep['secret'] ) || $staged !== $now_staged ) {
-				self::finish();
+				// A person decided here meanwhile: what this claim read ends,
+				// in its own rows; a younger preparation stays (finish()).
+				self::finish( $prep, $mark );
 				return 'none';
 			}
 			$key = AB_MCP_Sync_Key::adopt( $key_id );
 			if ( is_wp_error( $key ) || $key_id !== $key['key_id'] ) {
 				return 'store';
 			}
-			// This call holds OPTION_LOCK, which save() takes: its body (A4).
+			// This call holds OPTION_LOCK, which save() takes: its body (A4),
+			// on the settings as stored now, not as this request read them (H4).
+			self::fresh();
 			$saved = AB_MCP_Staging::save_locked( AB_MCP_Staging::ROLE_STAGING, $to, AB_MCP_Staging::ROLE_PRODUCTION, (int) $prep['user_id'], AB_MCP_Staging::SOURCE_COPY );
 			$now   = AB_MCP_Sync_Key::current();
 			if ( is_wp_error( $saved ) || null === $now || $key_id !== $now['key_id'] || ! self::paired( $to ) ) {
@@ -828,19 +841,39 @@ final class AB_MCP_Sync_Copy {
 	}
 
 	/**
-	 * The end of a copy, under OPTION_LOCK: the secret goes, read back; only
+	 * The end of a copy, under OPTION_LOCK, in its own rows only, never the
+	 * settings (H4 of the confirmation): the secret goes, read back; only
 	 * where it is gone, the row of the try and the mark go too (M4); else
-	 * they stay, and claim() tries again at the next request.
+	 * they stay, and claim() tries again at the next request. Given what a
+	 * claim read, only that ends: a younger secret stays with everything,
+	 * a younger mark or one with its word stays (take()).
 	 *
+	 * @param array|null $prep The secret as the claim read it; null for any.
+	 * @param array|null $mark The mark as the claim read it; null for any.
 	 * @return bool Whether the secret is gone.
 	 */
-	private static function finish() {
-		if ( ! self::drop( self::OPTION_SECRET ) ) {
+	private static function finish( $prep = null, $mark = null ) {
+		$now = self::prep();
+		if ( false === $now || ( is_array( $now ) && null !== $prep && ! hash_equals( $prep['secret'], $now['secret'] ) ) || ! self::drop( self::OPTION_SECRET ) ) {
 			return false;
 		}
 		self::drop( self::OPTION_TRY );
-		AB_MCP_Settings::set( self::MARK, null );
+		if ( null === $mark || $mark === self::mark() ) {
+			self::drop( self::OPTION_MARK );
+		}
 		return true;
+	}
+
+	/**
+	 * Forget the options this request read, so the next read of the
+	 * settings comes from the table: a request that waited (the report of a
+	 * copy) may hold them as they were before another request wrote, and a
+	 * write of role and pair through AB_MCP_Staging then changes only those
+	 * (H4 of the confirmation).
+	 */
+	private static function fresh() {
+		wp_cache_delete( 'alloptions', 'options' );
+		wp_cache_delete( AB_MCP_Settings::OPT_OPTIONS, 'options' );
 	}
 
 	/**
@@ -881,13 +914,14 @@ final class AB_MCP_Sync_Copy {
 	 * @param string $word The word.
 	 */
 	private static function word( array $mark, $word ) {
-		AB_MCP_Settings::set(
-			self::MARK,
+		update_option(
+			self::OPTION_MARK,
 			array(
 				'origin' => $mark['origin'],
 				'until'  => $mark['until'],
 				'word'   => $word,
-			)
+			),
+			true
 		);
 	}
 
@@ -913,27 +947,25 @@ final class AB_MCP_Sync_Copy {
 	 * a preparation of this site that waits for its copy is withdrawn (H1),
 	 * the secret first, then the mark of this address, each read back past
 	 * every cache; a copy made before can couple no more. The secret and
-	 * the mark of another origin are those of a copy (settled()); where
-	 * own() is unclear nothing goes (same_db).
+	 * the mark of another origin are those of a copy (settled()). Where
+	 * own() is unclear (same_db, or the row home does not read) whose they
+	 * are cannot be told: every one goes; a row that does not read is never
+	 * a success (H1 of the confirmation).
 	 *
-	 * @return bool Whether neither of this address reads back.
+	 * @return bool Whether neither of them reads back.
 	 */
 	public static function withdraw() {
-		$own = self::own();
-		if ( '' === $own ) {
-			return true;
-		}
-		$origin = bin2hex( $own );
-		$prep   = self::prep();
-		if ( false === $prep || ( is_array( $prep ) && $origin === $prep['origin'] && ! self::drop( self::OPTION_SECRET ) ) ) {
+		$own  = self::own();
+		$any  = '' === $own;
+		$prep = self::prep();
+		$mark = self::mark();
+		if ( false === $prep || false === $mark ) {
 			return false;
 		}
-		$mark = self::mark();
-		if ( is_array( $mark ) && $origin === $mark['origin'] ) {
-			AB_MCP_Settings::set( self::MARK, null );
-			$mark = self::mark();
+		if ( is_array( $prep ) && ( $any || bin2hex( $own ) === $prep['origin'] ) && ! self::drop( self::OPTION_SECRET ) ) {
+			return false;
 		}
-		return null === $mark || ( is_array( $mark ) && $origin !== $mark['origin'] );
+		return ! is_array( $mark ) || ( ! $any && bin2hex( $own ) !== $mark['origin'] ) || self::drop( self::OPTION_MARK );
 	}
 
 	/**
@@ -1030,9 +1062,15 @@ final class AB_MCP_Sync_Copy {
 			return null;
 		}
 		if ( is_array( $done ) && $done['until'] >= time() && hash_equals( $done['tag'], $claim['tag'] ) ) {
-			// A report that broke off after its receipt: (d) and (e) now (A3).
-			AB_MCP_Sync_Anchor::settle();
-			$active = AB_MCP_Sync_Anchor::active();
+			// A report that broke off after its receipt: (d) and (e) now (A3),
+			// on anchor and pair read once under the lock; where they do not
+			// read or settle, not yet, and the receipt stays (H3 and HOCH of
+			// the confirmation: a pair read stale never takes it away).
+			$stand = AB_MCP_Sync_Anchor::settle();
+			if ( false === $stand ) {
+				return null;
+			}
+			$active = AB_MCP_Sync_Anchor::active( $stand );
 			$same   = hash_equals( $done['claim'], $sum );
 			if ( ! $same || ( null !== $active && $claim['key_id'] === $active['key_id'] ) ) {
 				// The copy at the address of the receipt reports with another
@@ -1125,9 +1163,12 @@ final class AB_MCP_Sync_Copy {
 	 * stands); false then, and the secret stays. At the same address (b) must
 	 * have written the record anew (M2): a record unchanged is a write that
 	 * did not go through, undone before the old key is retired (M1). The
-	 * undo checks what it does: the receipt goes before next; where either
-	 * stays, a report that finds the receipt still gets no ok, as the key it
-	 * named is not the anchor (answer_locked(), M3). After (e) true only
+	 * undo checks what it does: next goes first, read back (withdraw()), and
+	 * only where it is gone the receipt goes too; where next stays, so does
+	 * the receipt, and a report that finds it gets ok only where that next
+	 * holds (answer_locked(), M3). Every check after (b) reads anchor and
+	 * pair once (AB_MCP_Sync_Anchor::stand()), and role and pair are
+	 * written on the settings as stored (fresh()). After (e) true only
 	 * where the new key reads back as the anchor; else false, the receipt
 	 * and the secret stay, and the next report of the same header finds
 	 * them (not yet). Up to (b) the old anchor holds, from (b) on the new
@@ -1148,13 +1189,10 @@ final class AB_MCP_Sync_Copy {
 			return false;
 		}
 		$record = $image[ AB_MCP_Staging::KEY ];
-		$old    = AB_MCP_Sync_Anchor::confirm_from_copy( $claim, $partner, $prep['user_id'] );
-		if ( false === $old ) {
-			return false;
-		}
-		$undo = static function () use ( $record ) {
+		$undo   = static function () use ( $record ) {
 			$now = self::options();
 			if ( ! isset( $now[ AB_MCP_Staging::KEY ] ) || $record !== $now[ AB_MCP_Staging::KEY ] ) {
+				self::fresh();
 				AB_MCP_Settings::set( AB_MCP_Staging::KEY, $record );
 				$now = self::options();
 				// Not back: next stays, so active() holds for the pair that
@@ -1163,24 +1201,34 @@ final class AB_MCP_Sync_Copy {
 					return false;
 				}
 			}
-			// The receipt first: where it stays, it gives no ok (see above).
-			if ( self::drop( self::OPTION_DONE ) ) {
-				AB_MCP_Sync_Anchor::withdraw();
+			// next first: only where it reads back as gone, the receipt goes
+			// too, so the two stand or go together (see above, M3).
+			if ( AB_MCP_Sync_Anchor::withdraw() ) {
+				self::drop( self::OPTION_DONE );
 			}
 			return false;
 		};
+		$old = AB_MCP_Sync_Anchor::confirm_from_copy( $claim, $partner, $prep['user_id'] );
+		if ( false === $old ) {
+			return false;
+		}
+		if ( null === $old ) {
+			return $undo();
+		}
+		self::fresh();
 		$saved  = AB_MCP_Staging::save_locked( AB_MCP_Staging::ROLE_PRODUCTION, $partner, AB_MCP_Staging::ROLE_STAGING, $prep['user_id'], AB_MCP_Staging::SOURCE_COPY );
-		$now    = self::options();
-		$pair   = isset( $now[ AB_MCP_Staging::KEY ]['pair'] ) ? $now[ AB_MCP_Staging::KEY ]['pair'] : null;
-		$active = AB_MCP_Sync_Anchor::active();
-		if ( is_wp_error( $saved ) || ( isset( $now[ AB_MCP_Staging::KEY ] ) && $record === $now[ AB_MCP_Staging::KEY ] ) || ! is_array( $pair ) || ! isset( $pair['partner_url'], $pair['source'] ) || $partner !== $pair['partner_url'] || AB_MCP_Staging::SOURCE_COPY !== $pair['source'] || null === $active || $claim['key_id'] !== $active['key_id'] ) {
+		$stand  = AB_MCP_Sync_Anchor::stand();
+		$now    = false === $stand ? null : $stand['record'];
+		$pair   = isset( $now['pair'] ) ? $now['pair'] : null;
+		$active = false === $stand ? null : AB_MCP_Sync_Anchor::active( $stand );
+		if ( is_wp_error( $saved ) || $record === $now || ! is_array( $pair ) || ! isset( $pair['partner_url'], $pair['source'] ) || $partner !== $pair['partner_url'] || AB_MCP_Staging::SOURCE_COPY !== $pair['source'] || null === $active || $claim['key_id'] !== $active['key_id'] ) {
 			return $undo();
 		}
 		if ( true !== call_user_func( $receipt ) || ( '' !== $old && $claim['key_id'] !== $old && ! AB_MCP_Sync_Anchor::retire( $old ) ) ) {
 			return $undo();
 		}
-		AB_MCP_Sync_Anchor::settle();
-		$active = AB_MCP_Sync_Anchor::active();
+		$stand  = AB_MCP_Sync_Anchor::settle();
+		$active = AB_MCP_Sync_Anchor::active( false === $stand ? null : $stand );
 		return null !== $active && $claim['key_id'] === $active['key_id'];
 	}
 
@@ -1301,17 +1349,16 @@ final class AB_MCP_Sync_Copy {
 	}
 
 	/**
-	 * The mark in the settings, past every cache: origin and until, null for
-	 * none, false where the settings do not read.
+	 * The mark, past every cache: origin and until, null for none, false
+	 * where its row does not read.
 	 *
 	 * @return array{origin:string,until:int}|null|false
 	 */
 	private static function mark() {
-		$options = self::options();
-		if ( null === $options ) {
+		$mark = self::row( self::OPTION_MARK );
+		if ( false === $mark ) {
 			return false;
 		}
-		$mark = isset( $options[ self::MARK ] ) ? $options[ self::MARK ] : null;
 		return is_array( $mark ) && isset( $mark['origin'], $mark['until'] ) && is_string( $mark['origin'] ) && is_int( $mark['until'] ) ? $mark : null;
 	}
 

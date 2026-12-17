@@ -223,18 +223,19 @@ final class StagingPlaceTest extends TestCase {
 		// where it stands in the checklist too (M3), never «Make a staging
 		// copy»; a confirmation the copy wrote is «by the copy itself».
 		update_option( 'home', home_url() );
-		\AB_MCP_Settings::set(
-			\AB_MCP_Sync_Copy::MARK,
+		update_option(
+			\AB_MCP_Sync_Copy::OPTION_MARK,
 			array(
 				'origin' => bin2hex( 'https://alt.example.com' ),
 				'until'  => time() + 60,
 				'word'   => 'used',
-			)
+			),
+			true
 		);
 		$copy = AB_MCP_Staging::report( false );
 		self::assertStringStartsWith( 'The live site https://alt.example.com already took a report of this preparation', self::item( $copy['checklist'], 'staging_connected' )['steps'], 'B12 (red before: «1. Click «Make a staging copy»…»).' );
 		self::assertStringNotContainsString( 'Make a staging copy', (string) wp_json_encode( array( $copy['checklist'], $copy['next_step'] ) ) );
-		\AB_MCP_Settings::set( \AB_MCP_Sync_Copy::MARK, null );
+		delete_option( \AB_MCP_Sync_Copy::OPTION_MARK );
 		$record                   = AB_MCP_Staging::record();
 		$record['role']['source'] = AB_MCP_Staging::SOURCE_COPY;
 		self::assertStringEndsWith( ' by the copy itself.', self::admin( 'staging_status_text', $record ), 'B12: the copy confirmed it (red before: on the page).' );

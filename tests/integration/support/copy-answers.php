@@ -13,7 +13,11 @@
  * with silence); the third goes through, and then the lock of the copy is
  * held for a second, so the copy waits for it (B13 of the fix).
  * meanwhile(): before the report goes to site A, a person saves a pair on
- * the copy by hand (H4 of the fix); a second request goes through as it is. breaks(): SAVEQUERIES on, and the DELETE of the row
+ * the copy by hand (H4 of the fix), as in another request: this one keeps
+ * the options it had read (H4 of the confirmation); a second request goes
+ * through as it is. younger(): before the report goes to site A, a younger
+ * preparation of the live site comes over the copy (a new clone): another
+ * secret and its mark. breaks(): SAVEQUERIES on, and the DELETE of the row
  * named fails in the database (its command made invalid before it is
  * sent), so its message and the logs of wpdb carry the command. trail():
  * what wpdb logged in this process.
@@ -56,6 +60,11 @@ final class AB_MCP_Test_Copy_Answers {
 	/** @return self */
 	public static function silent() {
 		return new self( 'silent' );
+	}
+
+	/** @return self */
+	public static function younger() {
+		return new self( 'younger' );
 	}
 
 	/** @return self */
@@ -119,7 +128,20 @@ final class AB_MCP_Test_Copy_Answers {
 		global $wpdb;
 		$count = count( $this->calls );
 		if ( 'meanwhile' === $this->mode && 1 === $count ) {
+			$read = wp_cache_get( 'alloptions', 'options' );
 			AB_MCP_Staging::save( AB_MCP_Staging::ROLE_PRODUCTION, $this->hand[0], null, $this->hand[1], AB_MCP_Staging::SOURCE_FORM );
+			wp_cache_set( 'alloptions', $read, 'options' );
+		}
+		if ( 'younger' === $this->mode && 1 === $count ) {
+			$prep           = get_option( AB_MCP_Sync_Copy::OPTION_SECRET );
+			$prep['secret'] = bin2hex( random_bytes( 32 ) );
+			++$prep['until'];
+			AB_MCP_Sync_Key::store_secret( AB_MCP_Sync_Copy::OPTION_SECRET, $prep );
+			if ( defined( 'AB_MCP_Sync_Copy::OPTION_MARK' ) ) { // Before the fix the mark was in the settings.
+				$mark = get_option( AB_MCP_Sync_Copy::OPTION_MARK );
+				++$mark['until'];
+				update_option( AB_MCP_Sync_Copy::OPTION_MARK, $mark, true );
+			}
 		}
 		$held = 'lossy' === $this->mode && 2 === $count;
 		if ( $held ) {

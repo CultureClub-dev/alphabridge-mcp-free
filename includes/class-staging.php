@@ -163,10 +163,12 @@ class AB_MCP_Staging {
 	 * The stored record in a known shape. A part that is not exactly what
 	 * save() writes reads as absent.
 	 *
+	 * @param array|null $raw The record as read past every cache
+	 *                        (AB_MCP_Sync_Anchor::stand()); null reads it.
 	 * @return array{role:array|null,pair:array|null,host:array|null}
 	 */
-	public static function record() {
-		$raw  = AB_MCP_Settings::get( self::KEY, array() );
+	public static function record( $raw = null ) {
+		$raw  = null === $raw ? AB_MCP_Settings::get( self::KEY, array() ) : $raw;
 		$raw  = is_array( $raw ) ? $raw : array();
 		$role = self::read_role( isset( $raw['role'] ) ? $raw['role'] : null );
 		return array(
@@ -509,10 +511,11 @@ class AB_MCP_Staging {
 			$confirmed   = $confirmed || $keep_pair;
 		}
 
-		// A person changes role or pair: a preparation of a staging copy that
-		// waits here is withdrawn first, so a copy made before cannot couple
-		// over this decision (H1; the report of a copy is its own, A3).
-		if ( self::SOURCE_COPY !== $source && ( $role_changed || $pair_changed ) ) {
+		// A person changes or confirms role or pair: a preparation of a
+		// staging copy that waits here is withdrawn first, so a copy made
+		// before cannot couple over this decision (H1; the report of a copy is
+		// its own, A3).
+		if ( self::SOURCE_COPY !== $source && ( $role_changed || $pair_changed || $confirmed ) ) {
 			$withdrawn = self::withdraw_copy();
 			if ( is_wp_error( $withdrawn ) ) {
 				return $withdrawn;
