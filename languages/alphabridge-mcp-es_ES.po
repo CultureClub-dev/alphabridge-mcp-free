@@ -12075,7 +12075,14 @@ msgstr[0] "Esa versión se conserva en la copia de seguridad de este traspaso du
 msgstr[1] "Esa versión se conserva en la copia de seguridad de este traspaso durante al menos %d días; hasta entonces, la Vuelta atrás de esta fila puede devolverla."
 
 #, php-format
-msgid "That version is kept in the backup of this takeover until %d more takeover has finished; until then the Way back in this row can return it."
-msgid_plural "That version is kept in the backup of this takeover until %d more takeovers have finished; until then the Way back in this row can return it."
-msgstr[0] "Esa versión se conserva en la copia de seguridad de este traspaso hasta que termine %d traspaso más; hasta entonces, la Vuelta atrás de esta fila puede devolverla."
-msgstr[1] "Esa versión se conserva en la copia de seguridad de este traspaso hasta que terminen %d traspasos más; hasta entonces, la Vuelta atrás de esta fila puede devolverla."
+msgid "That version is kept in the backup of this takeover until %1$d more takeover has finished, and for at least %2$d days if this takeover does not finish; until then the Way back in this row can return it."
+msgid_plural "That version is kept in the backup of this takeover until %1$d more takeovers have finished, and for at least %2$d days if this takeover does not finish; until then the Way back in this row can return it."
+msgstr[0] "Esa versión se conserva en la copia de seguridad de este traspaso hasta que termine %1$d traspaso más, y al menos %2$d días si este traspaso no termina; hasta entonces, la Vuelta atrás de esta fila puede devolverla."
+msgstr[1] "Esa versión se conserva en la copia de seguridad de este traspaso hasta que terminen %1$d traspasos más, y al menos %2$d días si este traspaso no termina; hasta entonces, la Vuelta atrás de esta fila puede devolverla."
+
+#, php-format
+msgid "The click replaces the version on the live site, the page “%s”."
+msgstr "El clic sustituye la versión en el sitio de producción, la página «%s»."
+
+msgid "This page waits until the pages above are decided, each taken over or its pair discarded under Object pairs; then use Fetch the state from staging above again."
+msgstr "Esta página espera hasta que se decidan las páginas de arriba, cada una traspasada o con su par descartado en Pares de objetos; luego usa de nuevo Traer el estado de staging arriba."

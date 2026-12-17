@@ -2406,7 +2406,7 @@ final class AB_MCP_Sync_Push {
 	 * @param array[]    $parts    journal_parts().
 	 * @param array      $made     space => staging id => the item that creates it.
 	 * @param array      $lines    AB_MCP_Sync_Engine::lines().
-	 * @return array n, kind, name, columns, featured, terms, fields.
+	 * @return array n, kind, name, live_title, columns, featured, terms, fields.
 	 */
 	private static function effect_of( array $item, array $line, array $prepared, $current, array $parts, array $made, array $lines ) {
 		$row     = is_array( $current['row'] ?? null ) ? $current['row'] : array();
@@ -2450,13 +2450,15 @@ final class AB_MCP_Sync_Push {
 			}
 		}
 		return array(
-			'n'        => (int) $item['n'],
-			'kind'     => (string) $item['kind'],
-			'name'     => (string) ( $prepared['postarr']['post_title'] ?? ( $line['identity']['file'] ?? $item['staging_ref'] ) ),
-			'columns'  => $columns,
-			'featured' => $featured,
-			'terms'    => $terms,
-			'fields'   => $fields,
+			'n'          => (int) $item['n'],
+			'kind'       => (string) $item['kind'],
+			'name'       => (string) ( $prepared['postarr']['post_title'] ?? ( $line['identity']['file'] ?? $item['staging_ref'] ) ),
+			// The title the object has here now, which the step writes over (B1 of the Behebung at the end of «Paaren 2»): null where the step writes no title or this site has none.
+			'live_title' => isset( $prepared['postarr']['post_title'], $row['post_title'] ) ? (string) $row['post_title'] : null,
+			'columns'    => $columns,
+			'featured'   => $featured,
+			'terms'      => $terms,
+			'fields'     => $fields,
 		);
 	}
 

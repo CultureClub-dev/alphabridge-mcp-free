@@ -59,8 +59,8 @@ final class SyncPickupDecideTest extends TestCase {
 		tearDown as private media_tear_down;
 	}
 
-	/** Sentence R of «Paaren 2» in Free without a filter of the days (backup_days() 0, KEEP_LAST 3). */
-	const R = 'The click replaces the version on the live site. That version is kept in the backup of this takeover until 3 more takeovers have finished; until then the Way back in this row can return it.';
+	/** Sentence R of «Paaren 2» in Free without a filter of the days (backup_days() 0, KEEP_LAST 3, UNQUALIFIED_DAYS 7; B3 of the Behebung at its end). */
+	const R = 'The click replaces the version on the live site. That version is kept in the backup of this takeover until 3 more takeovers have finished, and for at least 7 days if this takeover does not finish; until then the Way back in this row can return it.';
 
 	protected function tearDown(): void {
 		AB_MCP_Sync_Pickup::$clock = null;
@@ -308,8 +308,9 @@ final class SyncPickupDecideTest extends TestCase {
 	 * Pages here and on staging, the same at a first fetching (their pairs
 	 * active), then changed on both sites and fetched again: a conflict of
 	 * an active pair each («Paaren 2»), by name its id here and its entry.
+	 * $titles: by name, the title it gets here and on staging with the change.
 	 */
-	private static function conflicts( array $names ): array {
+	private static function conflicts( array $names, array $titles = array() ): array {
 		self::pair();
 		$here  = array();
 		$steps = array();
@@ -328,13 +329,14 @@ final class SyncPickupDecideTest extends TestCase {
 		$changes = array();
 		foreach ( $names as $name ) {
 			self::assertSame( 'active', self::pair_of( 'post', $here[ $name ] )['state'], $name . ': the same on both sites, paired by fetching.' );
-			wp_update_post( wp_slash( array( 'ID' => $here[ $name ], 'post_content' => 'Hier anders.' ) ) );
+			$title = isset( $titles[ $name ] ) ? $titles[ $name ] : null;
+			wp_update_post( wp_slash( array( 'ID' => $here[ $name ], 'post_content' => 'Hier anders.' ) + ( null === $title ? array() : array( 'post_title' => $title[0] ) ) ) );
 			$changes[] = array(
 				'op'   => 'update_post',
 				'args' => array(
 					'ID'           => (int) $b[ $name ],
 					'post_content' => 'Dort anders.',
-				),
+				) + ( null === $title ? array() : array( 'post_title' => $title[1] ) ),
 			);
 		}
 		self::b( $changes );
@@ -725,7 +727,9 @@ final class SyncPickupDecideTest extends TestCase {
 	 * PA-6, packages there but without the chosen piece. Prüft: with one page
 	 * more changed on both sites than fetching brings the contents of
 	 * (CHOSEN), the first CHOSEN rows have their button and the one after
-	 * has none and says to take the pages above over first; its POST, with
+	 * has none and says that it waits until the pages above are decided,
+	 * taken over or their pair discarded (B2 of the Behebung at the end of
+	 * «Paaren 2»), never to take them over first; its POST, with
 	 * the state of a form of the page, is refused because the packages hold
 	 * no contents of it, and leaves the page, the runs and the pair byte for
 	 * byte. Gegenprobe: after the click on a page above and fetching again,
@@ -748,7 +752,8 @@ final class SyncPickupDecideTest extends TestCase {
 		$html = self::row_html( $n );
 		self::assertSame( 'refused', $late[0]['decide']['way'] );
 		self::assertStringNotContainsString( 'ab_mcp_transfer_decide', $html );
-		self::assertStringContainsString( 'Take over the pages on the first page first', $html );
+		self::assertStringNotContainsString( 'Take over the pages on the first page first', $html, 'Never a hint to write over the live versions above (B2 of the Behebung at the end of «Paaren 2»).' );
+		self::assertStringContainsString( 'This page waits until the pages above are decided, each taken over or its pair discarded under Object pairs; then use Fetch the state from staging above again.', $html );
 
 		// Its POST, with the state of a form of the page: the packages hold no contents of it.
 		$page   = self::live_of( $n );
@@ -1082,6 +1087,7 @@ final class SyncPickupDecideTest extends TestCase {
 		self::assertStringContainsString( 'Take over the staging version', $html );
 		self::assertStringNotContainsString( 'AI assistant', $html );
 		self::assertContains( $n, array_map( 'intval', array_column( (array) ( self::row( $n )['decide']['effect']['objects'] ?? array() ), 'n' ) ), 'The effect names the piece.' );
+		self::assertStringContainsString( self::R, $html, 'The same title on both sites: sentence R as it is.' );
 		self::assertLessThan( strpos( $html, 'Take over the staging version' ), strpos( $html, self::R ), 'Sentence R before the button: ' . $html );
 		self::assertStringContainsString( '<button class="ab-btn ab-btn--ghost">Take over the staging version</button>', $html, 'Without the date of staging never the main button.' );
 		self::assertStringNotContainsString( '<button class="ab-btn">', $html );
@@ -1113,6 +1119,28 @@ final class SyncPickupDecideTest extends TestCase {
 		$second = self::decided( self::post_of( $n, $fresh ) );
 		self::assertSame( 'closed_done', AB_MCP_Sync_Run::get( $second )['state'] ?? null );
 		self::assertSame( 'Dort anders.', self::row_a( $page )['post_content'], 'The second click takes the page over.' );
+	}
+
+	/**
+	 * B1 of the Behebung at the end of «Paaren 2». Prüft: a conflict whose
+	 * title changed on both sites, here «Impressum», on staging «Kontakt»:
+	 * the row names the staging version «Kontakt» and, in sentence R before
+	 * its button, the page on the live site that the click replaces, by its
+	 * title «Impressum»; the click writes the title of staging over it. A
+	 * row whose titles are the same says sentence R as it is (PA-7).
+	 * Sonst (red at e98b0721): the row names only «Kontakt», while the click
+	 * writes over the page «Impressum».
+	 */
+	public function testAConflictWhoseTitlesDifferNamesTheLivePageItReplaces(): void {
+		list( $page, $n ) = self::conflicts( array( 'beide' ), array( 'beide' => array( 'Impressum', 'Kontakt' ) ) )['beide'];
+		self::assertSame( 'Impressum', self::row_a( $page )['post_title'] );
+		$html = self::row_html( $n );
+		self::assertStringContainsString( '<strong>Kontakt</strong>', $html, 'The row names the staging version.' );
+		self::assertStringContainsString( 'The click replaces the version on the live site, the page “Impressum”. That version is kept in the backup of this takeover', $html );
+		self::assertLessThan( strpos( $html, 'Take over the staging version' ), (int) strpos( $html, 'Impressum' ), 'Before the button: ' . $html );
+		$run_id = self::decided( self::post_of( $n, self::form_of( $n ) ) );
+		self::assertSame( 'closed_done', AB_MCP_Sync_Run::get( $run_id )['state'] ?? null, (string) wp_json_encode( AB_MCP_Sync_Run::get( $run_id ) ) );
+		self::assertSame( 'Kontakt', self::row_a( $page )['post_title'], 'The click wrote over the page «Impressum».' );
 	}
 
 	/**

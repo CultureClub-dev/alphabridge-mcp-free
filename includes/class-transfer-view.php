@@ -814,6 +814,7 @@ final class AB_MCP_Transfer_View {
 						'refused' => $decide['refused'],
 						'held'    => array(),
 						'later'   => ! empty( $decide['later'] ),
+						'decide'  => true,
 					)
 				);
 			} elseif ( array() !== (array) ( $decide['held'] ?? array() ) ) {
@@ -843,30 +844,61 @@ final class AB_MCP_Transfer_View {
 		$html .= '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">' . wp_nonce_field( 'ab_mcp_transfer_decide_' . $report . '_' . $n . '_staging', '_wpnonce', true, false );
 		$html .= '<input type="hidden" name="action" value="ab_mcp_transfer_decide"><input type="hidden" name="report_id" value="' . esc_attr( $report ) . '"><input type="hidden" name="entry" value="' . esc_attr( (string) $n ) . '"><input type="hidden" name="choice" value="staging"><input type="hidden" name="state" value="' . esc_attr( (string) $decide['form'] ) . '">';
 		// Never the main button (M2 of the Fable check 1 of «Paaren 2»): without the date of staging the row does not say which version is newer.
-		return $html . self::replaces_html() . '<p><button class="ab-btn ab-btn--ghost">' . esc_html__( 'Take over the staging version', 'alphabridge-mcp' ) . '</button></p></form>';
+		return $html . self::replaces_html( self::replaced_title( (array) $decide['effect'], $n ) ) . '<p><button class="ab-btn ab-btn--ghost">' . esc_html__( 'Take over the staging version', 'alphabridge-mcp' ) . '</button></p></form>';
 	}
 
 	/**
 	 * Sentence R of «Paaren 2», before every button «Take over the staging
-	 * version»: the click replaces the version on the live site, and how long
-	 * the backup of the takeover keeps it, as the clean-up keeps it (decision
-	 * 20): at least the days of AB_MCP_Protected_Store::backup_days() where
-	 * it gives some (Pro 30); else until AB_MCP_Sync_Schema::KEEP_LAST more
-	 * qualified closes, which Free keeps in any case (rule 2), also where the
-	 * days are not known (null). No period the rules do not give.
+	 * version»: the click replaces the version on the live site, by the title
+	 * of the page there where it differs from the one the row names (B1 of
+	 * the Behebung at the end of «Paaren 2»), and how long the backup of the
+	 * takeover keeps it, as the clean-up keeps it (decision 20): at least the
+	 * days of AB_MCP_Protected_Store::backup_days() where it gives some (Pro
+	 * 30; AB_MCP_Sync_Schema::keep_until() gives a close that does not
+	 * qualify max( UNQUALIFIED_DAYS, days ), never less); else until
+	 * AB_MCP_Sync_Schema::KEEP_LAST more qualified closes (rule 2), and for at
+	 * least UNQUALIFIED_DAYS where this takeover does not close qualified
+	 * (rule 5; B3), also where the days are not known (null). No period the
+	 * rules do not give.
 	 *
+	 * @param string $live The title of the page on the live site where it differs (replaced_title()), else ''.
 	 * @return string HTML, escaped.
 	 */
-	private static function replaces_html() {
+	private static function replaces_html( $live = '' ) {
 		require_once __DIR__ . '/class-protected-store.php';
 		$days = (int) AB_MCP_Protected_Store::backup_days();
 		$keep = AB_MCP_Sync_Schema::KEEP_LAST;
 		$kept = $days > 0
 			/* translators: %d: days the backup of the takeover is kept at least. */
 			? sprintf( _n( 'That version is kept in the backup of this takeover for at least %d day; until then the Way back in this row can return it.', 'That version is kept in the backup of this takeover for at least %d days; until then the Way back in this row can return it.', $days, 'alphabridge-mcp' ), $days )
-			/* translators: %d: takeovers that finish before the backup of this one may be removed. */
-			: sprintf( _n( 'That version is kept in the backup of this takeover until %d more takeover has finished; until then the Way back in this row can return it.', 'That version is kept in the backup of this takeover until %d more takeovers have finished; until then the Way back in this row can return it.', $keep, 'alphabridge-mcp' ), $keep );
-		return '<p class="ab-note">' . esc_html( __( 'The click replaces the version on the live site.', 'alphabridge-mcp' ) . ' ' . $kept ) . '</p>';
+			/* translators: 1: takeovers that finish before the backup of this one may be removed, 2: days the backup is kept at least where this takeover does not finish. */
+			: sprintf( _n( 'That version is kept in the backup of this takeover until %1$d more takeover has finished, and for at least %2$d days if this takeover does not finish; until then the Way back in this row can return it.', 'That version is kept in the backup of this takeover until %1$d more takeovers have finished, and for at least %2$d days if this takeover does not finish; until then the Way back in this row can return it.', $keep, 'alphabridge-mcp' ), $keep, AB_MCP_Sync_Schema::UNQUALIFIED_DAYS );
+		$replaces = '' === $live
+			? __( 'The click replaces the version on the live site.', 'alphabridge-mcp' )
+			/* translators: %s: the title of the page on the live site that the click replaces. */
+			: sprintf( __( 'The click replaces the version on the live site, the page “%s”.', 'alphabridge-mcp' ), $live );
+		return '<p class="ab-note">' . esc_html( $replaces . ' ' . $kept ) . '</p>';
+	}
+
+	/**
+	 * The title of the page on the live site the click writes over, where it
+	 * differs from the title of the staging version the row names (B1 of the
+	 * Behebung at the end of «Paaren 2»: live «Impressum», staging «Kontakt»
+	 * named only «Kontakt»); '' where both are the same, or the effect gives
+	 * no title here (AB_MCP_Sync_Push::effect(), live_title).
+	 *
+	 * @param array $effect effect().
+	 * @param int   $n      The entry of the piece.
+	 * @return string
+	 */
+	private static function replaced_title( array $effect, $n ) {
+		foreach ( (array) ( $effect['objects'] ?? array() ) as $one ) {
+			$live = $one['live_title'] ?? null;
+			if ( (int) $one['n'] === (int) $n && is_string( $live ) && '' !== trim( $live ) && $live !== (string) $one['name'] ) {
+				return $live;
+			}
+		}
+		return '';
 	}
 
 	/**
@@ -1230,7 +1262,9 @@ final class AB_MCP_Transfer_View {
 	/**
 	 * Why a piece has no form, in a sentence for a person with the way: its
 	 * contents not fetched or changed since (after the first page: take
-	 * those over first, Behebung L2); an image offered on its own without
+	 * those over first, Behebung L2; a row on both sites, decide: it waits
+	 * until the rows above are decided, B2 of the Behebung at the end of
+	 * «Paaren 2»); an image offered on its own without
 	 * its file, by name (L6); an image of it without its file; what it
 	 * needs first, by name (new on both sites: pair it first, L9; a page,
 	 * post or image: take that over first; an image whose pair is unclear:
@@ -1247,8 +1281,12 @@ final class AB_MCP_Transfer_View {
 			// After the first page fetching brings nothing of it (Behebung L2).
 			// Each fetch brings the next ones, no promise for this page (Behebung K4);
 			// not «the next 50»: an entry that waits counts among them (H1).
-			return ! empty( $piece['later'] )
+			// A row on both sites after the first CHOSEN (B2 of the Behebung at the end of «Paaren 2»): it waits for the decisions above, never a hint to write over the live versions there.
+			$later = empty( $piece['decide'] )
 				? __( 'Take over the pages on the first page first, then fetch again: each fetch brings the contents of the next pages, posts and images.', 'alphabridge-mcp' )
+				: __( 'This page waits until the pages above are decided, each taken over or its pair discarded under Object pairs; then use Fetch the state from staging above again.', 'alphabridge-mcp' );
+			return ! empty( $piece['later'] )
+				? $later
 				: __( 'Use Fetch the state from staging above first: the content of this page is not on this site yet, or it changed on staging since.', 'alphabridge-mcp' );
 		}
 		if ( is_array( $refused ) && is_string( $refused['file'] ?? null ) ) {

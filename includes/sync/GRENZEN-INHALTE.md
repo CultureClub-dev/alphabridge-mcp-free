@@ -236,11 +236,20 @@ Menü-Schreiber in der Liste der Struktur dort
   (`AB_MCP_Transfer_View::replaces_html()`): «The click replaces the
   version on the live site.» und die Frist, die die Bereinigung der
   Sicherung gibt: mit `AB_MCP_Protected_Store::backup_days()` grösser 0
-  «… for at least %d days …», sonst «… until %d more takeovers have
-  finished …» mit `AB_MCP_Sync_Schema::KEEP_LAST` (3), auch wo der Filter
-  keine ganze Zahl gibt (`null`). Der Knopf ist nie Hauptknopf (`ab-btn
+  «… for at least %d days …» (ein nicht qualifizierter Abschluss bekommt
+  `max( UNQUALIFIED_DAYS, days )`, nie weniger), sonst «… until %1$d more
+  takeovers have finished, and for at least %2$d days if this takeover
+  does not finish …» mit `AB_MCP_Sync_Schema::KEEP_LAST` (3) und
+  `UNQUALIFIED_DAYS` (7), auch wo der Filter keine ganze Zahl gibt
+  (`null`; Behebung am Ende von «Paaren 2», B3). Ist der Titel der Seite
+  auf Live ein anderer als der der Fassung von Staging, die die Zeile
+  nennt, sagt der erste Satz, welche Seite der Klick ersetzt: «The click
+  replaces the version on the live site, the page “%s”.» mit dem Titel auf
+  Live (`live_title` in `AB_MCP_Sync_Push::effect()`, B1); bei gleichem
+  Titel bleibt der Satz, wie er ist. Der Knopf ist nie Hauptknopf (`ab-btn
   ab-btn--ghost`): ohne das Datum von Staging sagt die Zeile nicht, welche
-  Fassung neuer ist (`testOnlyARowChangedOnBothSitesSaysSo`, PA-7, PA-8).
+  Fassung neuer ist (`testOnlyARowChangedOnBothSitesSaysSo`, PA-7, PA-8,
+  `testAConflictWhoseTitlesDifferNamesTheLivePageItReplaces`).
 - N3: Der Klick auf einen Konflikt schreibt nur, wo der Konflikt am frisch
   gelesenen Paar noch gilt: `active`, `base_live` ungleich dem Hash von
   Live, `base_staging` ungleich dem Hash der Zeile von Staging (am Ende von
@@ -257,17 +266,19 @@ Menü-Schreiber in der Liste der Struktur dort
   der KI-Assistent die Live-Fassung wählt.
 - Je Abholen kommen die Inhalte der ersten 20 solchen Zeilen
   (`AB_MCP_Transfer::CHOSEN`, F7b); die späteren zeigen keinen Knopf und
-  sagen, zuerst die oberen zu übernehmen und dann erneut abzuholen, ihr
-  Klick wird ohne Schreiben abgesagt
-  (`testThePackagesWithoutThePieceRefuseItsClickUntilFetchingBringsIt`).
+  sagen, dass sie warten, bis die oberen entschieden sind, übernommen
+  oder ihr Paar unter «Object pairs» verworfen, und dann erneut abzuholen
+  ist; ihr Klick wird ohne Schreiben abgesagt
+  (`testThePackagesWithoutThePieceRefuseItsClickUntilFetchingBringsIt`,
+  `testTheRowAfterTheFirstTwentyConflictsWaitsForTheDecisionsAbove`).
   Wer keine der ersten entscheiden will, erreicht die späteren nur über den
   KI-Assistenten. Ein Konflikt jenseits der ersten 20 bekommt seinen Knopf
   erst, wenn frühere entschieden sind und neu abgeholt ist, nicht schon
-  beim nächsten Abholen (§5 (5) nach Prüfstelle N2). Der Satz der Seite
-  dazu («Take over the pages on the first page first, then fetch again …»)
-  rät zum Übernehmen: Sind die oberen Zeilen Konflikte, heisst das, ihre
-  Fassungen auf Live zu überschreiben. Wer das nicht will, verwirft die
-  oberen Zeilen oder geht über den KI-Assistenten. Konflikte von
+  beim nächsten Abholen (§5 (5) nach Prüfstelle N2). Der Satz dieser
+  Zeilen rät nicht zum Übernehmen und damit nicht zum Überschreiben der
+  Fassungen auf Live (B2); der Satz «Take over the pages on the first page
+  first, then fetch again …» bleibt den Stücken der Liste ohne Konflikt
+  (nach der ersten Seite der Liste). Konflikte von
   Kategorien und anderem, das kein eigenes Stück ist, bleiben beim
   KI-Assistenten.
 - «Alles übernehmen» (eigener Zweig, später) nimmt ein Stück mit neuerer
@@ -297,8 +308,9 @@ Menü-Schreiber in der Liste der Struktur dort
   zurückgenommener Lauf 7 Tage
   (`UNQUALIFIED_DAYS`); in Pro 30 Tage (Filter
   `ab_mcp_staging_backup_days`). Danach kann der Rückweg sie nicht mehr
-  zurückholen. Satz R nennt nur die Frist, die `backup_days()` und
-  `KEEP_LAST` geben; die Behaltensregeln ändert «Paaren 2» nicht.
+  zurückholen. Satz R nennt nur die Frist, die `backup_days()`,
+  `KEEP_LAST` und `UNQUALIFIED_DAYS` geben; die Behaltensregeln ändert
+  «Paaren 2» nicht.
 - Verwerfen auf der Seite gilt dauerhaft, aber begrenzt (M3, F7c, W3):
   `AB_MCP_Transfer::discard()` schreibt den Ausschluss in die Option
   `ab_mcp_sync_pairs_apart`, dann verwirft es über
