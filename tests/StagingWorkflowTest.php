@@ -358,6 +358,9 @@ final class StagingWorkflowTest extends TestCase {
 			'the reason'                            => 'a change on the production site is visible to visitors at once; on a staging site it is checked first and carried over once it is approved',
 			'the status after setting up'           => 'Call it again after each step of setting up (steps 4 and 5), on the site you are working on: it checks the role, the pair, whether the staging site answers and its preview protection',
 			'not the work'                          => 'It does not check the work or what was carried over: for that, read the objects on both sites with the reading tools.',
+			// E-7 of «Einrichtung» (part K4a): the button first.
+			'the way: the button first'             => '3. Choose the way with the person: first the button «Make a staging copy» on the page AlphaBridge → Staging of this site.',
+			'the copy connects by itself'           => 'within 24 hours connects by itself as the staging site, with its key: no role, no address and no key to enter on either site',
 			'the way: host'                         => 'a staging copy made with the host\'s staging function',
 			'the way: plugin'                       => 'or with a staging plugin',
 			'the way: an existing staging site'     => 'or an existing staging site connected to this one',

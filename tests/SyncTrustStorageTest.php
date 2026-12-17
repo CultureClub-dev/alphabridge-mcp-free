@@ -385,6 +385,7 @@ final class SyncTrustStorageTest extends TestCase {
 		( new AB_MCP_REST_Controller( new AB_MCP_Tool_Registry() ) )->register_routes();
 		$GLOBALS['ab_test_can'] = static fn(): bool => true;
 		$token                  = \AB_MCP_Settings::add_token( 3, 'Hub', 'full', 0 );
+		\AB_MCP_Settings::set( \AB_MCP_Site_Mode::KEY, \AB_MCP_Site_Mode::FULL );
 		$request                = new WP_REST_Request();
 		$request->set_method( 'POST' );
 		$request->set_route( '/alphabridge/v1/staging-pair' );

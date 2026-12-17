@@ -34,8 +34,14 @@
  *
  * After the question back only a code of CODES, with 409 (decision A5): the
  * production site never shows text of the staging site. Then the package:
- * AB_MCP_Sync_Export::make() under the account of the permission, the switch
- * around make() alone and back in finally (no cookie, no nonce, no session).
+ * AB_MCP_Sync_Export::make_for_pair() under the account of the permission,
+ * the switch around it alone and back in finally (no cookie, no nonce, no
+ * session); with write access on and off (part K3 of «Einrichtung»: the AI
+ * connection stays refused with it off; mode stays in CODES for a staging
+ * site of an older version). A chunk goes out (gives()): of a package this
+ * route made only while fetching is not switched off and its mark holds
+ * bind() as it is now; of any other only with write access on. A switch
+ * that does not read counts as off (row_read()).
  * Each package this route made is marked (OPTION_MADE); the export quota
  * (three open exports of an account) is made room for by removing marked
  * packages only, never the one a cursor of this order continues, never a
@@ -340,15 +346,14 @@ final class AB_MCP_Sync_Order {
 	 */
 	private static function fulfil( array $order, $modified = false ) {
 		$bind = AB_MCP_Staging::bind();
-		if ( self::off() ) {
+		// A switch that does not read counts as off. Write access off does
+		// not refuse the pair (make_for_pair()); the AI connection stays as it is.
+		if ( false !== self::off() ) {
 			return self::refused( 'no_permit' );
 		}
 		$user_id = self::account();
 		if ( 0 === $user_id ) {
 			return self::refused( 'permit_account' );
-		}
-		if ( ! AB_MCP_Site_Mode::is_full() ) {
-			return self::refused( 'mode' );
 		}
 		$key = AB_MCP_Sync_Key::current();
 		if ( null === $key || ! hash_equals( (string) $key['key_id'], $order['key_id'] ) ) {
@@ -399,8 +404,8 @@ final class AB_MCP_Sync_Order {
 		try {
 			wp_set_current_user( $user_id );
 			$made = 'inventory' === $order['purpose']
-				? AB_MCP_Sync_Export::make( 'inventory', $order['cursor'], self::OBJECTS, array( 'modified' => true === $modified ) )
-				: AB_MCP_Sync_Export::make(
+				? AB_MCP_Sync_Export::make_for_pair( 'inventory', $order['cursor'], self::OBJECTS, array( 'modified' => true === $modified ) )
+				: AB_MCP_Sync_Export::make_for_pair(
 					$order['purpose'],
 					null,
 					null,
@@ -425,7 +430,7 @@ final class AB_MCP_Sync_Order {
 		}
 		// Switched off, another pair or another account meanwhile (B4):
 		// marked first, then read past every cache.
-		if ( self::bound() !== $bind || self::off( true ) || self::account() !== $user_id ) {
+		if ( self::bound() !== $bind || false !== self::off( true ) || self::account() !== $user_id ) {
 			self::remove_marked( array( array( 'package' => $package ) ) );
 			return self::refused( 'no_permit' );
 		}
@@ -533,7 +538,7 @@ final class AB_MCP_Sync_Order {
 			'live'         => AB_MCP_Sync_Key::site_form( $pair['partner_url'] ),
 			'user_id'      => self::account(),
 			'confirmed_by' => (int) $pair['user_id'],
-			'off'          => self::off(),
+			'off'          => false !== self::off(),
 		);
 	}
 
@@ -598,7 +603,7 @@ final class AB_MCP_Sync_Order {
 			),
 			false
 		);
-		if ( ! self::off() ) {
+		if ( true !== self::off() ) {
 			return new WP_Error( 'ab_mcp_sync_order_store' );
 		}
 		return self::remove_marked( self::marks() ) ? true : new WP_Error( 'ab_mcp_sync_order_store' );
@@ -642,15 +647,41 @@ final class AB_MCP_Sync_Order {
 	}
 
 	/**
-	 * Whether fetching is switched off for the pair as it is now.
+	 * Whether fetching is switched off for the pair as it is now: true,
+	 * false, or null where the switch does not read (row_read()); null
+	 * counts as off where a package is made or given out and as not stored
+	 * in forbid(). The switch is read past every cache.
 	 *
-	 * @param bool $past_cache Read the switch and bind() past every cache.
-	 * @return bool
+	 * @param bool $past_cache Read bind() past every cache too.
+	 * @return bool|null
 	 */
 	private static function off( $past_cache = false ) {
-		$off  = $past_cache ? self::stored( self::OPTION_OFF ) : get_option( self::OPTION_OFF, null );
+		$row = self::row_read( self::OPTION_OFF );
+		if ( false === $row ) {
+			return null;
+		}
+		$off  = null === $row ? null : maybe_unserialize( $row );
 		$bind = $past_cache ? self::bound() : AB_MCP_Staging::bind();
 		return is_array( $off ) && isset( $off['bind'] ) && is_string( $off['bind'] ) && null !== $bind && $bind === $off['bind'];
+	}
+
+	/**
+	 * Whether a chunk of this package is given out (AB_MCP_Sync_Export::
+	 * deliver()): one this route made only while fetching is not switched
+	 * off (read past every cache; a switch that does not read counts as off)
+	 * and while its mark holds bind() as it is now, with write access on and
+	 * off; any other only with write access on, as before (the AI connection).
+	 *
+	 * @param string $package Package.
+	 * @return bool
+	 */
+	public static function gives( $package ) {
+		foreach ( self::marks() as $mark ) {
+			if ( $package === $mark['package'] ) {
+				return null !== $mark['bind'] && self::bound() === $mark['bind'] && false === self::off( true );
+			}
+		}
+		return AB_MCP_Site_Mode::is_full();
 	}
 
 	/**
@@ -844,6 +875,30 @@ final class AB_MCP_Sync_Order {
 			return is_string( $value ) ? $value : null;
 		}
 		$value = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", $name ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- past the options cache on purpose; table name from $wpdb.
+		return is_string( $value ) ? $value : null;
+	}
+
+	/**
+	 * The value of a row of the options table, past every cache: the value,
+	 * null where there is none, false where it does not read (the error is
+	 * read as in held()).
+	 *
+	 * @param string $name Option name.
+	 * @return string|null|false
+	 */
+	public static function row_read( $name ) {
+		global $wpdb;
+		if ( ! ( $wpdb instanceof wpdb ) ) {
+			$value = get_option( $name, null ); // Without a database (the unit tests): the row as stored.
+			return null === $value ? null : (string) maybe_serialize( $value );
+		}
+		$suppress = $wpdb->suppress_errors( true );
+		$value    = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", $name ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- past the options cache on purpose; table name from $wpdb.
+		$failed   = '' !== (string) $wpdb->last_error;
+		$wpdb->suppress_errors( $suppress );
+		if ( $failed ) {
+			return false;
+		}
 		return is_string( $value ) ? $value : null;
 	}
 

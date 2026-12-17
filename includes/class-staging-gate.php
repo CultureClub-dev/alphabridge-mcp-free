@@ -728,7 +728,7 @@ class AB_MCP_Staging_Gate {
 	 */
 	public static function hint( $existing, $repeat ) {
 		$reason = 'This site counts as the production site (no confirmed staging role and no pair), so a change here is visible to visitors at once; on a staging site it is checked first and carried over once it is approved. Nothing has been changed yet.';
-		$ways   = 'how: a staging copy with the host\'s staging function, a staging plugin, an existing staging site connected to this one, or ' . AB_MCP_Staging::drafts_in_instructions() . '.';
+		$ways   = 'how: first the button «Make a staging copy» on the page AlphaBridge → Staging of this site (one click; the copy made afterwards with the host\'s staging function or a staging plugin connects by itself as the staging site), else a staging copy with the host\'s staging function, a staging plugin, an existing staging site connected to this one, or ' . AB_MCP_Staging::drafts_in_instructions() . '.';
 		$offer  = 'Offer to set up staging now and to continue there: wp_staging_status shows where the site stands and the next step, and the prompt staging_workflow has the steps.';
 		if ( $repeat ) {
 			return 'Staging first, again: the week since the last answer is over. ' . $reason

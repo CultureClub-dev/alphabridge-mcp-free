@@ -5404,21 +5404,11 @@ msgstr "Ce site est confirmé comme site de production."
 msgid "The role of this site is not confirmed yet, so it counts as the production site."
 msgstr "Le rôle de ce site n’est pas encore confirmé, il compte donc comme site de production."
 
-msgid "1. Open the page AlphaBridge → Staging. 2. Choose whether this site is the production site or the staging site; the suggestion there is a hint, not proof. 3. Save."
-msgstr "1. Ouvrez la page AlphaBridge → Staging. 2. Choisissez si ce site est le site de production ou le site de staging ; la suggestion qui s’y trouve est un indice, pas une preuve. 3. Enregistrez."
-
 msgid "Staging site there and answering"
 msgstr "Site de staging présent et joignable"
 
 msgid "This site is the staging site."
 msgstr "Ce site est le site de staging."
-
-#, php-format
-msgid "1. Create a staging copy of this site with the staging function in the control panel of %1$s; its guide: %2$s 2. Install and activate AlphaBridge MCP on the copy. 3. Enter the address of the copy on the page AlphaBridge → Staging of this site, and the address of this site on the copy."
-msgstr "1. Créez une copie de staging de ce site avec la fonction de staging du panneau de contrôle de %1$s ; son guide : %2$s 2. Installez et activez AlphaBridge MCP sur la copie. 3. Saisissez l’adresse de la copie sur la page AlphaBridge → Staging de ce site, et l’adresse de ce site sur la copie."
-
-msgid "1. Create a staging copy of this site: with the staging function of your host, if it has one, or with a staging plugin from the WordPress plugin directory. 2. Install and activate AlphaBridge MCP on the copy. 3. Enter the address of the copy on the page AlphaBridge → Staging of this site, and the address of this site on the copy."
-msgstr "1. Créez une copie de staging de ce site : avec la fonction de staging de votre hébergeur, s’il en a une, ou avec une extension de staging du répertoire d’extensions WordPress. 2. Installez et activez AlphaBridge MCP sur la copie. 3. Saisissez l’adresse de la copie sur la page AlphaBridge → Staging de ce site, et l’adresse de ce site sur la copie."
 
 msgid "No staging site is known for this site yet."
 msgstr "Aucun site de staging n’est encore connu pour ce site."
@@ -5474,10 +5464,6 @@ msgstr "1. Ouvrez l’adresse dans un navigateur et vérifiez que c’est le sit
 #, php-format
 msgid "The staging way is in place: this site is the protected staging site of %s. Make the changes here and show them with the preview password; carry them over to the production site one at a time once they are approved."
 msgstr "Le parcours de staging est en place : ce site est le site de staging protégé de %s. Faites les changements ici et montrez-les avec le mot de passe de l’aperçu ; reportez-les un par un sur le site de production une fois approuvés."
-
-#, php-format
-msgid "The staging way is in place: the staging site %s answers and is paired with this site. Make the changes there and carry them over to this site one at a time once they are approved."
-msgstr "Le parcours de staging est en place : le site de staging %s répond et est associé à ce site. Faites les changements là-bas et reportez-les un par un sur ce site une fois approuvés."
 
 msgctxt "tool label"
 msgid "Show the staging status"
@@ -11558,8 +11544,12 @@ msgstr "La récupération est désactivée sur le site de staging : réactivez-l
 msgid "The administrator that fetching works with on the staging site is gone there or no administrator any more: on the staging site under AlphaBridge → Staging (%s), switch fetching off and on again, then try again."
 msgstr "L’administrateur avec lequel travaille la récupération sur le site de staging n’y existe plus ou n’est plus administrateur : sur le site de staging, sous AlphaBridge → Staging (%s), désactivez puis réactivez la récupération, puis réessayez."
 
-msgid "The staging site is not set to full access: switch it to full access in AlphaBridge on the staging site, then try again."
-msgstr "Le site de staging n’est pas en accès complet : passez-le en accès complet dans AlphaBridge sur le site de staging, puis réessayez."
+msgid "The staging site runs an older version of AlphaBridge, which gives nothing out while its write access is off: update AlphaBridge on the staging site, or switch its write access on, then try again."
+msgstr "Le site de staging utilise une version antérieure d’AlphaBridge, qui ne transmet rien tant que son accès en écriture est désactivé : mettez à jour AlphaBridge sur le site de staging, ou activez-y l’accès en écriture, puis réessayez."
+
+#, php-format
+msgid "The live site %s still fetches its changes from here; switch that off on the page AlphaBridge → Staging."
+msgstr "Le site de production %s continue de récupérer ses modifications ici ; désactivez cela sur la page AlphaBridge → Staging."
 
 msgid "The key of the staging site is not the one this site confirmed: confirm its current key on the page AlphaBridge → Staging of this site, then try again."
 msgstr "La clé du site de staging n’est pas celle que ce site a confirmée : confirmez sa clé actuelle sur la page AlphaBridge → Staging de ce site, puis réessayez."
@@ -12090,3 +12080,131 @@ msgstr "Le clic remplace la version sur le site de production, la page « %s �
 
 msgid "This page gets its button once a page above is decided – taken over, or its pair discarded under Object pairs – and you use Fetch the state from staging above again."
 msgstr "Cette page reçoit son bouton dès qu’une page ci-dessus est décidée – reprise, ou sa paire écartée sous Paires d’objets – et que vous utilisez à nouveau Récupérer l’état depuis le staging ci-dessus."
+
+#, php-format
+msgid "Ready until %s: make the staging copy now, with the staging function of your host or a staging plugin. The copy connects to this site by itself when it first runs at its new address."
+msgstr "Prêt jusqu’au %s : créez maintenant la copie de staging, avec la fonction de staging de votre hébergeur ou une extension de staging. La copie se connecte d’elle-même à ce site dès qu’elle fonctionne pour la première fois à sa nouvelle adresse."
+
+msgid "This address uses the database of the live site, or its address is set outside the database, so it does not connect by itself. Connect it with the pairing code under Other ways."
+msgstr "Cette adresse utilise la base de données du site de production, ou son adresse est définie hors de la base de données ; elle ne se connecte donc pas d’elle-même. Connectez-la avec le code d’appairage sous Autres moyens."
+
+#, php-format
+msgid "This site is already the staging copy of %s; prepare a copy on the live site."
+msgstr "Ce site est déjà la copie de staging de %s ; préparez une copie sur le site de production."
+
+msgid "This site is already a staging copy; prepare a copy on the live site."
+msgstr "Ce site est déjà une copie de staging ; préparez une copie sur le site de production."
+
+msgid "Nothing was prepared: another change is being saved, or the database refused the write. Try again in a moment; if it keeps failing, ask the host to check that the database accepts writes to the options of this site."
+msgstr "Rien n’a été préparé : une autre modification est en cours d’enregistrement, ou la base de données a refusé l’écriture. Réessayez dans un instant ; si l’échec persiste, demandez à l’hébergeur de vérifier que la base de données accepte les écritures dans les options de ce site."
+
+msgid "Nothing was changed: the pair or the key of the staging site is being changed on this site at this moment, for example by the report of a staging copy. Wait a minute, then do it again."
+msgstr "Rien n’a été modifié : la paire ou la clé du site de staging est en cours de modification sur ce site, par exemple par le signalement d’une copie de staging. Attendez une minute, puis recommencez."
+
+#, php-format
+msgid "No confirmation from %1$s yet. Last try: %2$s. It keeps trying until %3$s; or use Other ways."
+msgstr "Pas encore de confirmation de %1$s. Dernier essai : %2$s. La copie réessaie jusqu’au %3$s ; ou utilisez Autres moyens."
+
+msgid "Make a staging copy here first, then make the copy with the staging function of your host or with a staging plugin within 24 hours: it connects by itself as soon as it runs at its new address."
+msgstr "Cliquez d’abord ici sur « Créer une copie de staging », puis faites la copie avec la fonction de staging de votre hébergeur ou avec une extension de staging dans les 24 heures : elle se connecte d’elle-même dès qu’elle fonctionne à sa nouvelle adresse."
+
+#, php-format
+msgid "Ready until %s. Make the copy now with the staging function of your host or with a staging plugin: it connects by itself as soon as it runs at its new address."
+msgstr "Prêt jusqu’au %s. Faites maintenant la copie avec la fonction de staging de votre hébergeur ou avec une extension de staging : elle se connecte d’elle-même dès qu’elle fonctionne à sa nouvelle adresse."
+
+#, php-format
+msgid "The copy has not reported yet (ready until %s). Once the copy runs at its new address, use Check again, and fetching begins by itself."
+msgstr "La copie ne s’est pas encore manifestée (prêt jusqu’au %s). Dès que la copie fonctionne à sa nouvelle adresse, utilisez Vérifier à nouveau, et la récupération commence d’elle-même."
+
+msgid "No copy reported in time: the copy connects by itself only within 24 hours after the click. Make a staging copy again, then make the copy."
+msgstr "Aucune copie ne s’est signalée à temps : la copie ne se connecte d’elle-même que dans les 24 heures qui suivent le clic. Cliquez à nouveau sur « Créer une copie de staging », puis faites la copie."
+
+#, php-format
+msgid "The copy %s reported and its key is confirmed here; that the copy keeps it is not confirmed yet. Fetch its state now, so pages are paired while both sites are still the same."
+msgstr "La copie %s s’est signalée et sa clé est confirmée ici ; que la copie la conserve n’est pas encore confirmé. Récupérez maintenant son état, afin que les pages soient appariées tant que les deux sites sont encore identiques."
+
+#, php-format
+msgid "Connecting with %s by itself."
+msgstr "Se connecte d’elle-même à %s."
+
+
+#, php-format
+msgid "This copy did not connect with %s in time, so it does not connect by itself. Prepare a new copy on the live site and copy it again, or connect this site with the pairing code under Other ways."
+msgstr "Cette copie ne s’est pas connectée à temps à %s, elle ne se connecte donc plus d’elle-même. Préparez une nouvelle copie sur le site de production et copiez-le à nouveau, ou connectez ce site avec le code d’appairage sous Autres moyens."
+
+#, php-format
+msgid "The staging site %s is paired with this site, but its key is not confirmed here yet: fetch the key or enter its pairing code under Other ways, and confirm it."
+msgstr "Le site de staging %s est apparié à ce site, mais sa clé n’est pas encore confirmée ici : récupérez la clé ou saisissez son code d’appairage sous Autres moyens, puis confirmez-la."
+
+#, php-format
+msgid "The key of the staging site %s is prepared, not confirmed: compare its fingerprint under Other ways and confirm it."
+msgstr "La clé du site de staging %s est préparée, pas confirmée : comparez son empreinte sous Autres moyens et confirmez-la."
+
+#, php-format
+msgid "The address of the staging site %s is not an https:// address: enter its pairing code under Other ways and confirm the key."
+msgstr "L’adresse du site de staging %s n’est pas une adresse https:// : saisissez son code d’appairage sous Autres moyens et confirmez la clé."
+
+#, php-format
+msgid "This copy is connected to %s. Open the Staging page there now, so pages are paired while both sites are still the same."
+msgstr "Cette copie est connectée à %s. Ouvrez maintenant la page Staging là-bas, afin que les pages soient appariées tant que les deux sites sont encore identiques."
+
+msgid "Where the staging copy stands could not be read: the database did not answer. Open this page again in a minute; if it stays so, ask the host to check the database of this site."
+msgstr "Impossible de lire où en est la copie de staging : la base de données n’a pas répondu. Rouvrez cette page dans une minute ; si cela persiste, demandez à l’hébergeur de vérifier la base de données de ce site."
+
+msgid "Make a staging copy"
+msgstr "Créer une copie de staging"
+
+msgid "Open the Staging page of the live site"
+msgstr "Ouvrir la page Staging du site de production"
+
+msgid "Other ways"
+msgstr "Autres moyens"
+
+#, php-format
+msgid "Next step: %s, marked in the checklist below."
+msgstr "Prochaine étape : %s, signalée dans la liste ci-dessous."
+
+msgid "1. Open the page AlphaBridge → Staging. 2. On the live site, click «Make a staging copy» there: that confirms it as the production site, and the copy made afterwards connects by itself as its staging site. 3. Otherwise choose whether this site is the production site or the staging site; the suggestion there is a hint, not proof. Save."
+msgstr "1. Ouvrez la page AlphaBridge → Staging. 2. Sur le site de production, cliquez là sur « Créer une copie de staging » : cela le confirme comme site de production, et la copie faite ensuite se connecte d’elle-même comme son site de staging. 3. Sinon, choisissez si ce site est le site de production ou le site de staging ; la suggestion affichée est un indice, pas une preuve. Enregistrez."
+
+#, php-format
+msgid "1. Click «Make a staging copy» on the page AlphaBridge → Staging. 2. Within 24 hours, create a staging copy of this site with the staging function in the control panel of %1$s; its guide: %2$s The copy connects by itself as soon as it runs at its new address. 3. Other ways: on a staging site you already have, install and activate AlphaBridge MCP, and enter the address of each site on the page AlphaBridge → Staging of the other."
+msgstr "1. Cliquez sur « Créer une copie de staging » sur la page AlphaBridge → Staging. 2. Dans les 24 heures, créez une copie de staging de ce site avec la fonction de staging du panneau de contrôle de %1$s ; son guide : %2$s La copie se connecte d’elle-même dès qu’elle fonctionne à sa nouvelle adresse. 3. Autres moyens : sur un site de staging que vous avez déjà, installez et activez AlphaBridge MCP, et saisissez l’adresse de chaque site sur la page AlphaBridge → Staging de l’autre."
+
+msgid "1. Click «Make a staging copy» on the page AlphaBridge → Staging. 2. Within 24 hours, create a staging copy of this site: with the staging function of your host, if it has one, or with a staging plugin from the WordPress plugin directory. The copy connects by itself as soon as it runs at its new address. 3. Other ways: on a staging site you already have, install and activate AlphaBridge MCP, and enter the address of each site on the page AlphaBridge → Staging of the other."
+msgstr "1. Cliquez sur « Créer une copie de staging » sur la page AlphaBridge → Staging. 2. Dans les 24 heures, créez une copie de staging de ce site : avec la fonction de staging de votre hébergeur, s’il en a une, ou avec une extension de staging du répertoire d’extensions WordPress. La copie se connecte d’elle-même dès qu’elle fonctionne à sa nouvelle adresse. 3. Autres moyens : sur un site de staging que vous avez déjà, installez et activez AlphaBridge MCP, et saisissez l’adresse de chaque site sur la page AlphaBridge → Staging de l’autre."
+
+msgid "Key of the staging site confirmed"
+msgstr "Clé du site de staging confirmée"
+
+#, php-format
+msgid "The key of the staging site %s is confirmed here."
+msgstr "La clé du site de staging %s est confirmée ici."
+
+msgid "1. Open the page AlphaBridge → Staging, Other ways. 2. Fetch the key from the staging site, or enter its pairing code. 3. Compare the fingerprint with the one the staging site shows on its page AlphaBridge → Staging, and confirm it. Or click «Make a staging copy» and copy this site again: the new copy connects by itself."
+msgstr "1. Ouvrez la page AlphaBridge → Staging, Autres moyens. 2. Récupérez la clé depuis le site de staging, ou saisissez son code d’appairage. 3. Comparez l’empreinte avec celle que le site de staging affiche sur sa page AlphaBridge → Staging, et confirmez-la. Ou cliquez sur « Créer une copie de staging » et copiez à nouveau ce site : la nouvelle copie se connecte d’elle-même."
+
+#, php-format
+msgid "The staging site %s is paired with this site and its key is confirmed here. Make the changes there; once they are approved, click «Fetch the state from staging» on the page AlphaBridge → Staging to carry them over."
+msgstr "Le site de staging %s est apparié à ce site et sa clé est confirmée ici. Faites les modifications là-bas ; une fois approuvées, cliquez sur « Récupérer l’état depuis le staging » sur la page AlphaBridge → Staging pour les reprendre."
+
+msgid "Nothing was changed: the staging copy prepared on this site could not be withdrawn (the database refused or changed the write), and a copy made before could still connect. Ask the host to check that the database accepts writes to the options of this site, then save again."
+msgstr "Rien n’a été modifié : la copie de staging préparée sur ce site n’a pas pu être retirée (la base de données a refusé ou modifié l’écriture), et une copie faite auparavant pourrait encore se connecter. Demandez à l’hébergeur de vérifier que la base de données accepte les écritures dans les options de ce site, puis enregistrez à nouveau."
+
+msgid "Write access is off on this site, so the staging pair was not changed: with write access off AI assistants only read. A person can still change the pair on the page AlphaBridge → Staging."
+msgstr "L’accès en écriture est désactivé sur ce site, la paire de staging n’a donc pas été modifiée : avec l’accès en écriture désactivé, les assistants IA ne font que lire. Une personne peut toujours modifier la paire sur la page AlphaBridge → Staging."
+
+#, php-format
+msgid "This copy cannot reach %s by itself: it needs a public https address. Use Other ways to connect it with a key."
+msgstr "Cette copie ne peut pas joindre %s d’elle-même : elle a besoin d’une adresse https publique. Utilisez Autres moyens pour la connecter avec une clé."
+
+#, php-format
+msgid "The live site %s already took a report of this preparation, with a key this copy does not keep, so it does not connect by itself. Use Other ways: save this site as its staging site, make or renew the key, and confirm the pairing code on the live site."
+msgstr "Le site de production %s a déjà accepté un signalement de cette préparation, avec une clé que cette copie ne conserve pas, elle ne se connecte donc pas d’elle-même. Utilisez Autres moyens : enregistrez ce site comme son site de staging, créez ou renouvelez la clé et confirmez le code d’appairage sur le site de production."
+
+#, php-format
+msgid "Make a staging copy to replace the staging site %1$s: the new copy takes its place as soon as it reports; until then %1$s stays paired with this site."
+msgstr "Créez une copie de staging pour remplacer le site de staging %1$s : la nouvelle copie prend sa place dès qu’elle se signale ; d’ici là, %1$s reste apparié à ce site."
+
+msgid "by the copy itself"
+msgstr "par la copie elle-même"

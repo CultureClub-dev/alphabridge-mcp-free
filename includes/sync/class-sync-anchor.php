@@ -26,6 +26,25 @@
  * confirmed production site paired with that very address as its staging
  * site.
  *
+ * FROM A COPY (A3, part K1b of «Einrichtung»). The report of a staging
+ * copy (AB_MCP_Sync_Copy, under its lock) confirms the key the copy
+ * reported without a second click: the person who clicked «Make a staging
+ * copy» prepared it, and the copy proved the secret of that click. The
+ * change runs in single rows, each read back past every cache, and after
+ * each an active anchor stands: (a) the key as a third part, NEXT
+ * (confirm_from_copy(), via copy), beside the active one, which keeps its
+ * trust; (b) the pair with the address of the copy, written by the
+ * caller: from then on active() gives next, whose address is the one of
+ * the pair byte for byte (N1; at once where the pair has that address
+ * already, M2); (c) the receipt of the caller; (d) the key of the old
+ * active part retired (retire()); (e) next becomes the active part
+ * (settle()). A report that breaks off leaves one of the two anchors,
+ * never none. Every writer of the anchor (confirm(), the preparing of a
+ * key, forget(), the next report) takes the same lock
+ * (AB_MCP_Staging::locked()) and brings a next part to its end first:
+ * where it holds, (d) and (e); where not, it goes. forget() revokes the
+ * keys of both parts.
+ *
  * THE PRINT (pair_print()): the SHA-256 over this site's own address, the
  * confirmed role with who, when and where, the pair likewise, and the
  * active anchor with who confirmed it and when. A new confirmation of the
@@ -83,7 +102,7 @@ final class AB_MCP_Sync_Anchor {
 	const PRINT_FORMAT = 'ab-pair-print/1';
 
 	/** How a key came to this site. */
-	const VIA = array( 'route', 'code' );
+	const VIA = array( 'route', 'code', 'copy' );
 
 	/** Seconds the fetch of the key waits. */
 	const TIMEOUT = 10;
@@ -198,11 +217,32 @@ final class AB_MCP_Sync_Anchor {
 	 * @return array|WP_Error The active anchor.
 	 */
 	public static function confirm( $fingerprint, $user_id, $now = null ) {
+		return AB_MCP_Staging::locked(
+			static function () use ( $fingerprint, $user_id, $now ) {
+				return self::confirm_locked( $fingerprint, $user_id, $now );
+			}
+		);
+	}
+
+	/**
+	 * The body of confirm(), under the lock: a next part is brought to its
+	 * end first (settled()).
+	 *
+	 * @param mixed    $fingerprint See confirm().
+	 * @param int      $user_id     See confirm().
+	 * @param int|null $now         See confirm().
+	 * @return array|WP_Error
+	 */
+	private static function confirm_locked( $fingerprint, $user_id, $now ) {
 		$partner = self::partner();
 		if ( is_wp_error( $partner ) ) {
 			return $partner;
 		}
-		$state    = self::read();
+		$stand = self::stand();
+		$state = false === $stand ? false : self::settled( $stand );
+		if ( false === $state ) {
+			return self::retire_failed();
+		}
 		$prepared = $state['prepared'];
 		$current  = null !== $state['active'] && $state['active']['partner_url'] === $partner && ! self::retired( $state['active']['key_id'] ) ? $state['active'] : null;
 		// The active key confirmed once more (a second click, the same key
@@ -256,15 +296,141 @@ final class AB_MCP_Sync_Anchor {
 
 	/**
 	 * The active anchor, while this site is the confirmed production site
-	 * paired with its address as the staging site (partner() is that
-	 * address, or an error that equals no address) and its key is not
-	 * retired (a replacement whose anchor was not stored); else null.
+	 * paired with its address as the staging site (the partner of the stand,
+	 * or an error that equals no address) and its key is not retired (a
+	 * replacement whose anchor was not stored); else null, also where the
+	 * stand does not read. The next part first, where it holds so (A3), else
+	 * the active one. Under the lock the caller hands the stand it read
+	 * (stand()), so no check there reads the pair on its own or from a cache
+	 * (H3, H5). Without one, anchor and pair as the cache of the request
+	 * holds them (read(), partner()), as every reader without the lock reads
+	 * them and binds them to its print (pair_print()): a next part a copy
+	 * left beside the active one holds there only where the pair read names
+	 * the address of the copy (from (b) of AB_MCP_Sync_Copy::couple() on),
+	 * the old part only while the pair read names its address and its key
+	 * is not retired; read across the change, one of the two or none.
 	 *
+	 * @param array|false|null $stand What stand() gave under the lock; null reads the cache.
 	 * @return array|null
 	 */
-	public static function active() {
-		$active = self::read()['active'];
-		return null !== $active && $active['partner_url'] === self::partner() && ! self::retired( $active['key_id'] ) ? $active : null;
+	public static function active( $stand = null ) {
+		if ( null === $stand ) {
+			$stand            = self::read();
+			$stand['partner'] = self::partner();
+		}
+		if ( false === $stand ) {
+			return null;
+		}
+		foreach ( array( $stand['next'], $stand['active'] ) as $part ) {
+			if ( null !== $part && self::holds( $part, $stand['partner'] ) ) {
+				return $part;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * The anchor and the pair as stored, read once past every cache (A1):
+	 * the one stand every check of a part takes (holds()), so that no check
+	 * reads the pair on its own or from a cache (H3, H5 of the
+	 * confirmation). Beside the parts of the anchor: record, the record of
+	 * role and pair as stored (null for none), and partner, the address of
+	 * the staging site it gives (partner_of()). false where a row does not
+	 * read.
+	 *
+	 * @return array{prepared:array|null,active:array|null,next:array|null,record:array|null,partner:string|WP_Error}|false
+	 */
+	public static function stand() {
+		$state = self::load();
+		$row   = self::row_read( AB_MCP_Settings::OPT_OPTIONS );
+		if ( false === $state || false === $row ) {
+			return false;
+		}
+		$options          = is_string( $row ) ? maybe_unserialize( $row ) : null;
+		$record           = is_array( $options ) && isset( $options[ AB_MCP_Staging::KEY ] ) && is_array( $options[ AB_MCP_Staging::KEY ] ) ? $options[ AB_MCP_Staging::KEY ] : null;
+		$state['record']  = $record;
+		$state['partner'] = self::partner_of( AB_MCP_Staging::record( null === $record ? array() : $record ) );
+		return $state;
+	}
+
+	/**
+	 * (a) of the change of A3, from the report of a staging copy
+	 * (AB_MCP_Sync_Copy::couple(), under the lock it holds; no person, no
+	 * tool, no route of the hub): the key the copy reported becomes the next
+	 * part, beside the active one, which stays. A next part left before is
+	 * brought to its end first (settled()). Read past every cache before and
+	 * after.
+	 *
+	 * @param array  $key     source_id, key_id and public_key as the copy reported them.
+	 * @param string $partner The address of the copy exactly as AB_MCP_Staging::save()
+	 *                        stores it (normalize_url(), N1).
+	 * @param int    $user_id Who prepared the copy.
+	 * @return string|false|null The key id of the active part before ('' for
+	 *                           none), for (d); false where nothing was written
+	 *                           (a row that does not read, a key retired here or
+	 *                           not one AB_MCP_Sync_Key::key_record() reads); null
+	 *                           where next was written and does not read back:
+	 *                           the caller takes it away and checks that it did
+	 *                           (AB_MCP_Sync_Copy::couple(), M3).
+	 */
+	public static function confirm_from_copy( array $key, $partner, $user_id ) {
+		$stand  = self::stand();
+		$state  = false === $stand ? false : self::settled( $stand );
+		$record = AB_MCP_Sync_Key::key_record( $key );
+		if ( false === $state || null === $record || ! is_string( $partner ) || '' === $partner || self::retired( $record['key_id'] ) ) {
+			return false;
+		}
+		$at    = time();
+		$state = array(
+			'prepared' => $state['prepared'],
+			'active'   => $state['active'],
+		);
+		$state['next'] = array(
+			'partner_url' => $partner,
+			'source_id'   => $record['source_id'],
+			'key_id'      => $record['key_id'],
+			'public_key'  => $record['public_key'],
+			'fingerprint' => $record['fingerprint'],
+			'via'         => 'copy',
+			'user_id'     => (int) $user_id,
+			'at'          => $at,
+			'prepared_by' => (int) $user_id,
+			'prepared_at' => $at,
+		);
+		self::write( $state['prepared'], $state['active'], $state['next'] );
+		if ( self::load() !== $state ) {
+			return null;
+		}
+		return null === $state['active'] ? '' : $state['active']['key_id'];
+	}
+
+	/**
+	 * Take the next part away (the change of A3 undone at (a) to (d),
+	 * AB_MCP_Sync_Copy::couple()), read back past every cache.
+	 *
+	 * @return bool Whether no next part reads back.
+	 */
+	public static function withdraw() {
+		$state = self::load();
+		if ( is_array( $state ) && null !== $state['next'] ) {
+			self::write( $state['prepared'], $state['active'] );
+			$state = self::load();
+		}
+		return is_array( $state ) && null === $state['next'];
+	}
+
+	/**
+	 * Bring a next part to its end (settled()) on the stand read once now:
+	 * (e) of the change of A3, and a report that finds its receipt. Under
+	 * the lock.
+	 *
+	 * @return array|false The stand after it, without next (as stand() gives
+	 *                     it); false where a row does not read or a write
+	 *                     does not read back.
+	 */
+	public static function settle() {
+		$stand = self::stand();
+		return false === $stand ? false : self::settled( $stand );
 	}
 
 	/**
@@ -279,17 +445,35 @@ final class AB_MCP_Sync_Anchor {
 	}
 
 	/**
-	 * Remove the anchor, prepared and active: the pair or the role changed.
-	 * Its active key is revoked with it, never confirmed here again
+	 * Remove the anchor, prepared, active and next: the pair or the role
+	 * changed (under the lock, AB_MCP_Staging::locked()). The keys of active
+	 * and next are revoked with it, never confirmed here again
 	 * (retire()); where that cannot be kept, the anchor stays and the
 	 * refusal names the way (AB_MCP_Staging then changes nothing either).
+	 * The part that holds now (active() on one stand, read past every cache)
+	 * is revoked last, so a write that fails leaves it holding (H5); where
+	 * the stand does not read, nothing is revoked and the refusal stands.
 	 * uninstall.php removes the options as they are.
 	 *
 	 * @return true|WP_Error
 	 */
 	public static function forget() {
-		$active = self::read()['active'];
-		if ( null !== $active && ! self::retire( $active['key_id'] ) ) {
+		$stand = self::stand();
+		$holds = false === $stand ? null : self::active( $stand );
+		$parts = array();
+		foreach ( false === $stand ? array() : array( $stand['next'], $stand['active'] ) as $part ) {
+			if ( null !== $part && ( null === $holds || $holds['key_id'] !== $part['key_id'] ) ) {
+				$parts[] = $part;
+			}
+		}
+		if ( null !== $holds ) {
+			$parts[] = $holds;
+		}
+		$kept = false !== $stand;
+		foreach ( $parts as $part ) {
+			$kept = $kept && self::retire( $part['key_id'] );
+		}
+		if ( ! $kept ) {
 			return new WP_Error(
 				'ab_mcp_sync_anchor_revoke_failed',
 				/* translators: %s: name of the option. */
@@ -318,7 +502,16 @@ final class AB_MCP_Sync_Anchor {
 	 * @return string|WP_Error
 	 */
 	public static function partner() {
-		$record = AB_MCP_Staging::record();
+		return self::partner_of( AB_MCP_Staging::record() );
+	}
+
+	/**
+	 * partner() of a record as AB_MCP_Staging::record() gives it.
+	 *
+	 * @param array $record The record.
+	 * @return string|WP_Error
+	 */
+	private static function partner_of( array $record ) {
 		if ( null === $record['role'] || AB_MCP_Staging::ROLE_PRODUCTION !== $record['role']['value'] ) {
 			return new WP_Error( 'ab_mcp_sync_anchor_role', __( 'Only the confirmed production site anchors the key of a staging site: confirm the role production site on the page AlphaBridge → Staging of this site first.', 'alphabridge-mcp' ) );
 		}
@@ -337,11 +530,18 @@ final class AB_MCP_Sync_Anchor {
 	 * AB_MCP_Sync_Key::site_form() gives), the confirmed role and pair (who,
 	 * when, where) and the active anchor (key, who confirmed it, when); null
 	 * while there is no active anchor or this site's address cannot be read.
+	 * Anchor, role and pair come from one state of the request, the one its
+	 * cache holds (read(), AB_MCP_Staging::record()), never a stand read past
+	 * the cache beside a cached pair: what a request read and bound stays its
+	 * print until it reads anew.
 	 *
 	 * @return string|null
 	 */
 	public static function pair_print() {
-		$active = self::active();
+		$record           = AB_MCP_Staging::record();
+		$state            = self::read();
+		$state['partner'] = self::partner_of( $record );
+		$active           = self::active( $state );
 		if ( null === $active ) {
 			return null;
 		}
@@ -353,10 +553,9 @@ final class AB_MCP_Sync_Anchor {
 		if ( '' === $site ) {
 			return null;
 		}
-		$record = AB_MCP_Staging::record();
-		$role   = $record['role'];
-		$pair   = $record['pair'];
-		$json   = wp_json_encode(
+		$role = $record['role'];
+		$pair = $record['pair'];
+		$json = wp_json_encode(
 			array(
 				'format' => self::PRINT_FORMAT,
 				'site'   => $site,
@@ -381,6 +580,24 @@ final class AB_MCP_Sync_Anchor {
 	 * @return array|WP_Error
 	 */
 	private static function hold( array $key, $partner, $via, $user_id ) {
+		return AB_MCP_Staging::locked(
+			static function () use ( $key, $partner, $via, $user_id ) {
+				return self::hold_locked( $key, $partner, $via, $user_id );
+			}
+		);
+	}
+
+	/**
+	 * The body of hold(), under the lock: a next part is brought to its end
+	 * first (settled()).
+	 *
+	 * @param array  $key     See hold().
+	 * @param string $partner See hold().
+	 * @param string $via     See hold().
+	 * @param int    $user_id See hold().
+	 * @return array|WP_Error
+	 */
+	private static function hold_locked( array $key, $partner, $via, $user_id ) {
 		// The same address exactly, an international domain name in either
 		// spelling (AB_MCP_Sync_Key::site_form()); one it cannot read is none.
 		$site = AB_MCP_Sync_Key::site_form( $key['site'] );
@@ -408,27 +625,116 @@ final class AB_MCP_Sync_Anchor {
 			'user_id'     => (int) $user_id,
 			'at'          => time(),
 		);
-		self::write( $prepared, self::read()['active'] );
+		$stand = self::stand();
+		$state = false === $stand ? false : self::settled( $stand );
+		if ( false === $state ) {
+			return self::retire_failed();
+		}
+		self::write( $prepared, $state['active'] );
 		return $prepared;
+	}
+
+	/**
+	 * Whether a part holds on a stand: its address is the partner the stand
+	 * read (stand()) and its key is not retired. Reads no pair itself.
+	 *
+	 * @param array           $part    A part as part() gives it.
+	 * @param string|WP_Error $partner The partner of the stand.
+	 * @return bool
+	 */
+	private static function holds( array $part, $partner ) {
+		return is_string( $partner ) && $part['partner_url'] === $partner && ! self::retired( $part['key_id'] );
+	}
+
+	/**
+	 * A next part brought to its end (A3) on one stand (stand()): where it
+	 * holds, the key of the active part, where another, is retired (d) and
+	 * next becomes the active part (e); where it does not, it goes. Whether
+	 * it holds is judged on the pair of that stand alone, read past every
+	 * cache, so a pair read stale never takes away a next part that holds
+	 * (H3). Read back past every cache.
+	 *
+	 * @param array $stand As stand() gives it.
+	 * @return array|false The stand now, without next; false where a write
+	 *                     did not read back.
+	 */
+	private static function settled( array $stand ) {
+		$next = $stand['next'];
+		if ( null === $next ) {
+			return $stand;
+		}
+		$old   = $stand['active'];
+		$holds = self::holds( $next, $stand['partner'] );
+		if ( $holds && null !== $old && $old['key_id'] !== $next['key_id'] && ! self::retire( $old['key_id'] ) ) {
+			return false;
+		}
+		$state = array(
+			'prepared' => $stand['prepared'],
+			'active'   => $holds ? $next : $old,
+			'next'     => null,
+		);
+		self::write( $state['prepared'], $state['active'] );
+		if ( self::load() !== $state ) {
+			return false;
+		}
+		$state['record']  = $stand['record'];
+		$state['partner'] = $stand['partner'];
+		return $state;
 	}
 
 	/**
 	 * The stored anchor, each part checked; a part that is not as write()
 	 * stores it is null.
 	 *
-	 * @return array{prepared:array|null,active:array|null}
+	 * @return array{prepared:array|null,active:array|null,next:array|null}
 	 */
 	private static function read() {
-		$raw = get_option( self::OPTION, null );
+		return self::parse( get_option( self::OPTION, null ) );
+	}
+
+	/**
+	 * The stored anchor as read() gives it, read past every cache
+	 * (AB_MCP_Sync_Order::row_read(), A1); false where the row does not read.
+	 *
+	 * @return array{prepared:array|null,active:array|null,next:array|null}|false
+	 */
+	private static function load() {
+		$row = self::row_read( self::OPTION );
+		return false === $row ? false : self::parse( is_string( $row ) ? maybe_unserialize( $row ) : null );
+	}
+
+	/**
+	 * A row past every cache (AB_MCP_Sync_Order::row_read()); without the
+	 * classes of the takeover loaded (the unit tests of the page, as
+	 * AB_MCP_Staging::locked()) the value as stored.
+	 *
+	 * @param string $name Option name.
+	 * @return string|null|false
+	 */
+	private static function row_read( $name ) {
+		if ( class_exists( 'AB_MCP_Sync_Order' ) ) {
+			return AB_MCP_Sync_Order::row_read( $name );
+		}
+		$value = get_option( $name, null );
+		return null === $value ? null : (string) maybe_serialize( $value );
+	}
+
+	/**
+	 * @param mixed $raw The stored value.
+	 * @return array{prepared:array|null,active:array|null,next:array|null}
+	 */
+	private static function parse( $raw ) {
 		if ( ! is_array( $raw ) || ! isset( $raw['format'] ) || self::FORMAT !== $raw['format'] ) {
 			return array(
 				'prepared' => null,
 				'active'   => null,
+				'next'     => null,
 			);
 		}
 		return array(
 			'prepared' => self::part( isset( $raw['prepared'] ) ? $raw['prepared'] : null, false ),
 			'active'   => self::part( isset( $raw['active'] ) ? $raw['active'] : null, true ),
+			'next'     => self::part( isset( $raw['next'] ) ? $raw['next'] : null, true ),
 		);
 	}
 
@@ -439,7 +745,7 @@ final class AB_MCP_Sync_Anchor {
 	 * site (active(), prepared(), confirm()), which normalize_url() wrote.
 	 *
 	 * @param mixed $raw    Stored part.
-	 * @param bool  $active Whether it is the active part (with who prepared it).
+	 * @param bool  $active Whether it is the active or the next part (with who prepared it).
 	 * @return array|null
 	 */
 	private static function part( $raw, $active ) {
@@ -478,14 +784,18 @@ final class AB_MCP_Sync_Anchor {
 	 *
 	 * @param array|null $prepared Prepared part.
 	 * @param array|null $active   Active part.
+	 * @param array|null $next     Next part (A3).
 	 */
-	private static function write( $prepared, $active ) {
+	private static function write( $prepared, $active, $next = null ) {
 		$value = array( 'format' => self::FORMAT );
 		if ( null !== $prepared ) {
 			$value['prepared'] = $prepared;
 		}
 		if ( null !== $active ) {
 			$value['active'] = $active;
+		}
+		if ( null !== $next ) {
+			$value['next'] = $next;
 		}
 		update_option( self::OPTION, $value, false );
 	}
@@ -509,11 +819,12 @@ final class AB_MCP_Sync_Anchor {
 
 	/**
 	 * Keep a key id as retired: written without autoload and read back.
+	 * Also (d) of the change of A3 (AB_MCP_Sync_Copy::couple()).
 	 *
 	 * @param string $key_id Key id.
 	 * @return bool Whether it reads back as retired.
 	 */
-	private static function retire( $key_id ) {
+	public static function retire( $key_id ) {
 		if ( self::retired( $key_id ) ) {
 			return true;
 		}

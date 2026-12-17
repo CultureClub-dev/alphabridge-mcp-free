@@ -297,6 +297,8 @@ const guidance        = readFileSync( join( dirname( fileURLToPath( import.meta.
 const STAGING_ANCHORS = [ ...( /const STAGING_ANCHORS = array\(([^;]*)\);/.exec( guidance ) || [ '', '' ] )[ 1 ].matchAll( /'([^']+)'/g ) ].map( ( m ) => m[ 1 ] );
 assert.ok( STAGING_ANCHORS.length >= 3 && STAGING_ANCHORS.includes( 'ab-preview' ), 'the table of the anchors of «Staging» is found' );
 const STAGING_URL     = 'https://example.test/wp-admin/admin.php?page=alphabridge-staging';
+// The sentence of the place after five looks (K4b of «Einrichtung»), read from includes/class-admin.php.
+const CHECK           = ( /__\( '(The copy has not reported yet \(ready until %s\)\.[^']*)'/.exec( readFileSync( join( dirname( fileURLToPath( import.meta.url ) ), '..', 'includes', 'class-admin.php' ), 'utf8' ) ) || [ '', '' ] )[ 1 ].replace( '%s', '2030-01-01 00:00' );
 function runLanding( { hash, screen = 'connection', present = [], cfg = null } ) {
 	const replaced = [];
 	const byId     = Object.fromEntries( present.map( ( id ) => [ id, { attrs: { id }, hidden: false, closest() { return null; }, getAttribute() { return null; } } ] ) );
@@ -546,6 +548,11 @@ function runAuto( { store = {}, forms = [ 'pickup' ], noRequestSubmit = false, s
 			node( 'INPUT', { type: 'hidden', name: 'action', value: 'ab_mcp_transfer_pickup' } ),
 			node( 'P', { text: 'Someone else is fetching the state of the staging site right now: wait here, this page reloads by itself when it is done.' } ),
 			node( 'P', { 'data-ab-auto-hide': '' }, [ node( 'BUTTON', { name: 'pickup', value: 'begin' } ) ] ),
+		] ),
+		// K4b of «Einrichtung»: the live site waits for its copy (place_html(), waiting): a form of the script only; the
+		// sentence with «Check again» (a link on this page) to hide while the page looks again.
+		place: () => node( 'FORM', { 'data-ab-auto-key': 'pl', 'data-ab-auto-look': '0' }, [
+			node( 'P', { class: 'ab-note', 'data-ab-auto-hide': '', text: CHECK }, [ node( 'A', { href: STAGING_URL, text: 'Check again' } ) ] ),
 		] ),
 		// H2: a report that holds, its time for the other tabs.
 		shown: () => node( 'FORM', { method: 'post', 'data-ab-auto-key': 'pk', 'data-ab-auto-report': report }, [
@@ -925,6 +932,38 @@ const recent = () => JSON.stringify( { click: Date.now() - 60000 } );
 	last.wait();
 	assert.equal( last.sent.length, 0, 'after five no sixth' );
 	assert.ok( last.built[ 0 ].querySelectorAll( '[data-ab-auto-hide]' ).every( ( el ) => ! el.hidden ), 'its sentence and «Continue fetching» stand' );
+	cases++;
+}
+
+{
+	// T-1 of part K4b of «Einrichtung»: while the live site waits for its copy the page looks again after 1, 5, then 15
+	// minutes (1, 6, 21, 36, 51 after opening) and sends nothing; after five looks the sentence with «Check again», a
+	// link on this page, stands, never «reload», and nothing more goes. The copy reports while the tab is open: the
+	// next look shows the form of opening (the server draws it after the report), which begins fetching without a
+	// click. Without a tab nothing begins: the report fetches nothing on either site (SyncCopyTest).
+	assert.ok( CHECK.endsWith( 'use Check again, and fetching begins by itself.' ), 'the sentence after five looks, read from class-admin.php: ' + CHECK );
+	const clock = { now: Date.now() };
+	const store = {};
+	const waits = [];
+	for ( let n = 0; n < 5; n++ ) {
+		const page = runAuto( { forms: [ 'place' ], store, clock, session: {} } );
+		assert.equal( page.built[ 0 ].querySelector( 'p' ).hidden, true, 'look ' + n + ': the sentence hidden' );
+		waits.push( page.wait()[ 0 ] );
+		assert.deepEqual( [ page.reloads.length, page.sent.length ], [ 1, 0 ], 'look ' + n + ': it reloads, it sends nothing' );
+	}
+	assert.deepEqual( waits, [ 60000, 300000, 900000, 900000, 900000 ] );
+	const done = runAuto( { forms: [ 'place' ], store, clock, session: {} } );
+	const line = done.built[ 0 ].querySelector( 'p' );
+	assert.deepEqual( [ done.timers.length, done.reloads.length, line.hidden ], [ 0, 0, false ], 'after five looks: no more, the sentence stands' );
+	assert.deepEqual( [ line.querySelector( 'a' ).textContent, line.querySelector( 'a' ).attrs.href ], [ 'Check again', STAGING_URL ], 'a link on this page' );
+	assert.ok( ! /reload/i.test( line.textContent ), 'never «reload»' );
+	// The copy reports while the tab is open.
+	const tab = runAuto( { forms: [ 'place' ], store: {}, clock, session: {} } );
+	tab.wait();
+	assert.equal( tab.reloads.length, 1, 'the page looks again' );
+	const open = runAuto( { forms: [ 'open' ], store: tab.store, clock, session: {} } );
+	open.tick();
+	assert.deepEqual( open.sent.map( ( s ) => [ s.fields.action, s.fields.pickup ] ), [ [ 'ab_mcp_transfer_pickup', 'begin' ] ], 'fetching begins without a click' );
 	cases++;
 }
 

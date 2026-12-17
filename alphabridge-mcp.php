@@ -158,6 +158,15 @@ require_once AB_MCP_DIR . 'includes/sync/class-sync-grant.php';
 // a route WordPress does not know (AB_MCP_Sync_Order::serve()).
 require_once AB_MCP_DIR . 'includes/sync/class-sync-order.php';
 add_filter( 'rest_pre_dispatch', array( 'AB_MCP_Sync_Order', 'serve' ), 10, 3 );
+// The staging copy (part K1a of «Einrichtung»): «Make a staging copy» on the
+// live site stores a secret, and the copy reports with it once from its new
+// address; every other request is answered as for a route WordPress does not
+// know (AB_MCP_Sync_Copy::serve()).
+require_once AB_MCP_DIR . 'includes/sync/class-sync-copy.php';
+add_filter( 'rest_pre_dispatch', array( 'AB_MCP_Sync_Copy', 'serve' ), 10, 3 );
+// The copy reports at the end of a request while its mark holds (part K2a,
+// H7; no scheduled event), and when the page AlphaBridge → Staging opens.
+add_action( 'shutdown', array( 'AB_MCP_Sync_Copy', 'at_shutdown' ) );
 // The pickup of the production site (T5): a person fetches the state of the
 // staging site with one click; the order sheet goes out once, to the
 // staging site that asks back (AB_MCP_Sync_Pickup::serve()).

@@ -1242,10 +1242,14 @@ final class StagingStatusTest extends TestCase {
 		self::confirm( 'production', self::STAGING );
 		self::answer( ab_test_http_response( 401, '{}', array( 'X-AB-MCP-Auth' => 'missing' ) ) );
 		$out = AB_MCP_Staging::report( true );
-		self::assertSame( array( true, true, null, true ), array_column( $out['checklist'], 'done' ) );
+		// E-6 of «Einrichtung» (part K4a): a fifth point, the key of the
+		// staging site; before it is confirmed the way is not in place.
+		self::assertSame( array( true, true, null, true, false ), array_column( $out['checklist'], 'done' ) );
 		self::assertSame( 'Paired with the staging site ' . self::STAGING . '.', self::item( $out['checklist'], 'pair_set' )['finding'] );
 		self::assertSame( 'The preview protection is checked on the staging site itself.', self::item( $out['checklist'], 'protection_on_staging' )['finding'] );
-		self::assertSame( 'The staging way is in place: the staging site ' . self::STAGING . ' answers and is paired with this site. Make the changes there and carry them over to this site one at a time once they are approved.', $out['next_step'] );
+		$key = self::item( $out['checklist'], 'key_confirmed' );
+		self::assertSame( AB_MCP_Guidance::compose( $key['finding'], $key['steps'], AB_MCP_Guidance::settings_url( 'ab-staging' ) ), $out['next_step'] );
+		self::assertStringNotContainsString( 'in place', $out['next_step'] );
 	}
 
 	public function testOnAStagingSiteTheCheckOfTheProductionSiteIsReportedOnly(): void {
@@ -1387,9 +1391,10 @@ final class StagingStatusTest extends TestCase {
 		);
 	}
 
-	/** A token of user 7 with manage_options. */
+	/** A token of user 7 with manage_options, write access on (the route needs it, Z4). */
 	private static function token( string $scope = 'full' ): string {
 		$GLOBALS['ab_test_can'] = static fn(): bool => true;
+		AB_MCP_Settings::set( AB_MCP_Site_Mode::KEY, AB_MCP_Site_Mode::FULL );
 		return AB_MCP_Settings::add_token( 7, 'Hub', $scope, 0 );
 	}
 
@@ -1431,6 +1436,17 @@ final class StagingStatusTest extends TestCase {
 			self::assertSame( 'GET', $response->get_headers()['Allow'], 'Reading stays allowed.' );
 		}
 		self::assertSame( $raw, self::raw() );
+
+		// Z4: a token of the full access level with write access off changes
+		// neither role nor pair; the refusal names the switch.
+		$token = self::token();
+		AB_MCP_Settings::set( AB_MCP_Site_Mode::KEY, AB_MCP_Site_Mode::READ );
+		foreach ( array( 'DELETE' => array(), 'POST' => self::body( array( 'partner_url' => 'https://anders.example' ) ) ) as $method => $body ) {
+			$response = $this->route( $method, $body, $token );
+			self::assertSame( array( 403, 'ab_mcp_read_mode' ), array( $response->get_status(), $response->get_data()['code'] ?? null ), $method );
+			self::assertStringContainsString( 'Write access is off on this site, so the staging pair was not changed', (string) $response->get_data()['message'], $method );
+			self::assertSame( $raw, self::raw(), $method . ': the pair unchanged.' );
+		}
 
 		$response = $this->route( 'DELETE', array(), self::token(), array( 'Origin' => 'https://evil.example' ) );
 		self::assertSame( 403, $response->get_status() );
@@ -1477,8 +1493,9 @@ final class StagingStatusTest extends TestCase {
 
 		self::confirm( 'staging' );
 		$raw    = self::raw();
+		$token  = self::token();
 		$writes = ab_test_writes( AB_MCP_Settings::OPT_OPTIONS );
-		$response = $this->route( 'DELETE', array(), self::token() );
+		$response = $this->route( 'DELETE', array(), $token );
 		self::assertSame( 200, $response->get_status() );
 		self::assertFalse( $response->get_data()['pair_changed'] );
 		self::assertSame( 'staging', $response->get_data()['role']['value'] );

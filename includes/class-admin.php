@@ -104,6 +104,8 @@ class AB_MCP_Admin {
 			'staging_trust_sync_anchor_fingerprint'    => array( 'error', __( 'Not confirmed: the fingerprint is not the one of the prepared key. Load this page again, compare the fingerprint with the one the staging site shows, and confirm again.', 'alphabridge-mcp' ) ),
 			'staging_trust_sync_anchor_retired'        => array( 'error', __( 'Nothing was prepared or confirmed: this key of the staging site was confirmed here before and then replaced or revoked (the pair was removed or changed), so it is not confirmed again. 1. On the staging site, open AlphaBridge → Staging and click «Renew the key» under «Key of this staging site». 2. Here, enter its new pairing code or fetch the key again. 3. Compare the fingerprint with the one the staging site shows and confirm it.', 'alphabridge-mcp' ) ),
 			'staging_trust_sync_anchor_retire_failed'  => array( 'error', __( 'The new key was not confirmed: the key it replaces could not be kept as replaced (the database refused the write), and without that the old key could be confirmed again. The old key stays confirmed. 1. Ask the host to check that the database accepts writes to the options of this site. 2. Then confirm the new key again here.', 'alphabridge-mcp' ) ),
+			'staging_trust_staging_busy'               => array( 'error', __( 'Nothing was changed: the pair or the key of the staging site is being changed on this site at this moment, for example by the report of a staging copy. Wait a minute, then do it again.', 'alphabridge-mcp' ) ),
+			'staging_trust_staging_withdraw'           => array( 'error', __( 'Nothing was changed: the staging copy prepared on this site could not be withdrawn (the database refused or changed the write), and a copy made before could still connect. Ask the host to check that the database accepts writes to the options of this site, then save again.', 'alphabridge-mcp' ) ),
 			'staging_trust_sync_anchor_revoke_failed'  => array( 'error', __( 'Nothing was saved: the pair stays as it was, because the confirmed key of the staging site could not be kept as revoked (the database refused the write), and without that it could be confirmed here again. 1. Ask the host to check that the database accepts writes to the options of this site. 2. Then remove or change the pair again.', 'alphabridge-mcp' ) ),
 			'staging_trust_sync_anchor_write_failed'   => array( 'error', __( 'The key was not confirmed: the anchor did not read back from the database. 1. Ask the host to check that the database accepts writes to the options of this site. 2. Then confirm the key again here.', 'alphabridge-mcp' ) ),
 			'staging_trust_sync_mac_failed'            => array( 'error', __( 'This staging site has its key, but the secret its fetch addresses are signed with could not be stored (the database refused the write). 1. Ask the host to check that the database accepts writes to the options of this site. 2. Then make the package again; the key and its confirmation on the production site stay.', 'alphabridge-mcp' ) ),
@@ -213,6 +215,9 @@ class AB_MCP_Admin {
 		add_action( 'admin_post_ab_mcp_staging_key', array( $this, 'handle_staging_key' ) );
 		add_action( 'admin_post_ab_mcp_staging_key_renew', array( $this, 'handle_staging_key_renew' ) );
 		add_action( 'admin_post_ab_mcp_staging_anchor', array( $this, 'handle_staging_anchor' ) );
+		// «Make a staging copy» on the live site (part K1a of «Einrichtung»):
+		// a plain form; the copy reports from its new address by itself.
+		add_action( 'admin_post_ab_mcp_staging_copy', array( $this, 'handle_staging_copy' ) );
 		// The production site fetches the changes of its staging site there
 		// (AB_MCP_Sync_Order); a person switches that off and on here.
 		add_action( 'admin_post_ab_mcp_staging_pickup', array( $this, 'handle_staging_pickup' ) );
@@ -297,6 +302,11 @@ class AB_MCP_Admin {
 		}
 		if ( is_string( self::$hooks['old'] ) && '' !== self::$hooks['old'] ) {
 			add_action( 'load-' . self::$hooks['old'], array( $this, 'forward_old_page' ) );
+		}
+		if ( is_string( self::$hooks['staging'] ) && '' !== self::$hooks['staging'] ) {
+			// A staging copy reports to its live site when this page opens,
+			// before it renders (part K2a, H7); nothing where this site is none.
+			add_action( 'load-' . self::$hooks['staging'], array( 'AB_MCP_Sync_Copy', 'claim' ) );
 		}
 	}
 
@@ -704,7 +714,7 @@ class AB_MCP_Admin {
 		$html .= '<p class="ab-mode__status" id="ab-mode-status">' . esc_html(
 			$full
 				? __( 'On: full power. Connected AI assistants read and write on this site.', 'alphabridge-mcp' )
-				: __( 'Off: AI assistants only read. For anything they should change, you flip the switch.', 'alphabridge-mcp' )
+				: __( 'Off: AI assistants only read. For anything they should change, you flip the switch.', 'alphabridge-mcp' ) . self::mode_pickup_note()
 		) . '</p>';
 		$html .= '<p class="ab-mode__scope">' . esc_html__( 'Applies to every connection: Claude, ChatGPT, Cursor and all others.', 'alphabridge-mcp' ) . '</p>';
 		$html .= '</div>';
@@ -779,6 +789,22 @@ class AB_MCP_Admin {
 		$html .= '</section>';
 
 		return $html;
+	}
+
+	/**
+	 * With write access off on a staging site whose live site fetches from
+	 * it (AB_MCP_Sync_Order::permit()): the half-sentence of the card that
+	 * the live site still fetches and where that is switched off; else ''.
+	 *
+	 * @return string Plain text, with a space before it.
+	 */
+	private static function mode_pickup_note() {
+		$permit = class_exists( 'AB_MCP_Sync_Order' ) ? AB_MCP_Sync_Order::permit() : null;
+		if ( null === $permit || $permit['off'] ) {
+			return '';
+		}
+		/* translators: %s: address of the live site. */
+		return ' ' . sprintf( __( 'The live site %s still fetches its changes from here; switch that off on the page AlphaBridge → Staging.', 'alphabridge-mcp' ), $permit['live'] );
 	}
 
 	/**
@@ -1085,6 +1111,19 @@ class AB_MCP_Admin {
 			$this->redirect( 'staging_anchor_unknown', self::STAGING_TRUST );
 		}
 		$this->redirect( is_wp_error( $result ) ? self::trust_notice( $result ) : $done, self::STAGING_TRUST );
+	}
+
+	/**
+	 * «Make a staging copy» (part K1a of «Einrichtung»): manage_options, a
+	 * POST and its own nonce; AB_MCP_Sync_Copy::prepare() confirms this site
+	 * as the production site where its role is open and stores the secret
+	 * the copy reports with. The outcome shows at the section «Takeover».
+	 */
+	public function handle_staging_copy() {
+		$this->guard();
+		$this->transfer_post_only();
+		check_admin_referer( 'ab_mcp_staging_copy' );
+		$this->transfer_done( AB_MCP_Sync_Copy::outcome( AB_MCP_Sync_Copy::prepare( get_current_user_id() ) ) );
 	}
 
 	/* ------------------------------------------------- the takeover */
@@ -2421,10 +2460,200 @@ class AB_MCP_Admin {
 	private function transfer_pickup_html( array &$transfer ) {
 		$print = class_exists( 'AB_MCP_Sync_Pickup' ) && class_exists( 'AB_MCP_Sync_Anchor' ) ? AB_MCP_Sync_Anchor::pair_print() : null;
 		if ( null === $print ) {
-			return '';
+			// Without a confirmed key: where the site stands, with its one
+			// next step (part K4a of «Einrichtung»).
+			$lage = self::place_lage();
+			return null === $lage ? '' : $this->place_html( $lage );
+		}
+		// Right after the report of a copy the live site says what the copy
+		// says (M1), with the button of a new copy that replaces it (M7),
+		// above the button that fetches; else where its copy stands, and with
+		// nothing under way the button of a new copy that replaces this
+		// staging site once it reports (B9 of the fix).
+		$lage = class_exists( 'AB_MCP_Sync_Copy' ) && class_exists( 'AB_MCP_Sync_Order' ) ? AB_MCP_Sync_Copy::state() : null;
+		$pair = AB_MCP_Staging::record()['pair'];
+		if ( null !== $lage && 'none' === $lage['state'] && null !== $pair ) {
+			$lage['state']   = 'replace';
+			$lage['address'] = $pair['partner_url'];
 		}
 		$pickup = $transfer['entrance']['pickup'] ?? AB_MCP_Sync_Pickup::state();
-		return AB_MCP_Transfer_View::pickup_html( $pickup, $transfer, AB_MCP_Sync_Pickup::footprint(), AB_MCP_Transfer_View::auto_key( 'pickup|' . $print ) );
+		return ( null !== $lage && 'none' !== $lage['state'] ? $this->place_html( $lage ) : '' ) . AB_MCP_Transfer_View::pickup_html( $pickup, $transfer, AB_MCP_Sync_Pickup::footprint(), AB_MCP_Transfer_View::auto_key( 'pickup|' . $print ) );
+	}
+
+	/**
+	 * Where a site without a confirmed key of its staging site stands, for
+	 * the place of the button (part K4a): on the staging site staging_copy
+	 * for the first day after the report of a copy wrote its pair (M1; the
+	 * staging site does not learn when its live site fetched), else nothing
+	 * (its key and the way to it stand under «Key of this staging site»);
+	 * elsewhere AB_MCP_Sync_Copy::state(), where that reads none or
+	 * connected and a pair stands the state of the key of that pair:
+	 * no_https, key_prepared, no_key. Null where nothing is to be said.
+	 *
+	 * @return array{state:string,until:int,address:string,at:int}|null
+	 */
+	private static function place_lage() {
+		if ( ! class_exists( 'AB_MCP_Sync_Copy' ) || ! class_exists( 'AB_MCP_Sync_Order' ) ) {
+			return null;
+		}
+		$record = AB_MCP_Staging::record();
+		$pair   = $record['pair'];
+		if ( null !== $record['role'] && AB_MCP_Staging::ROLE_STAGING === $record['role']['value'] ) {
+			if ( null === $pair || AB_MCP_Staging::SOURCE_COPY !== $pair['source'] || $pair['at'] < time() - DAY_IN_SECONDS ) {
+				return null;
+			}
+			return array(
+				'state'   => 'staging_copy',
+				'until'   => 0,
+				'address' => $pair['partner_url'],
+				'at'      => 0,
+			);
+		}
+		$lage = AB_MCP_Sync_Copy::state();
+		if ( null === $pair || ! in_array( $lage['state'], array( 'none', 'connected' ), true ) ) {
+			return $lage;
+		}
+		$state = 0 !== strpos( $pair['partner_url'], 'https://' ) ? 'no_https' : ( null !== AB_MCP_Sync_Anchor::prepared() ? 'key_prepared' : 'no_key' );
+		return array(
+			'state'   => $state,
+			'until'   => 0,
+			'address' => $pair['partner_url'],
+			'at'      => 0,
+		);
+	}
+
+	/**
+	 * The place of the button, per state of place_lage() (part K4a): one
+	 * sentence and its way. The button «Make a staging copy» only where it is
+	 * a step of a live site (none, expired; beside a staging site that
+	 * stands, connected, replace and a pair without a confirmed key, whose
+	 * sentence then says that a new copy replaces it once it reports, B9 and
+	 * M7 of the fix); a copy never shows it (M3). Connected says neutrally
+	 * that the copy reported, not that it keeps the key (4 of Beh-3). Other
+	 * ways: the form of role and address, or the key of the pair.
+	 *
+	 * @param array $lage What place_lage() gave.
+	 * @return string HTML, escaped.
+	 */
+	private function place_html( array $lage ) {
+		$address = $lage['address'];
+		$until   = wp_date( 'Y-m-d H:i', (int) $lage['until'] );
+		$button  = false;
+		$look    = '';
+		$link    = '#' . AB_MCP_Staging::ANCHOR;
+		switch ( $lage['state'] ) {
+			case 'none':
+				$text   = __( 'Make a staging copy here first, then make the copy with the staging function of your host or with a staging plugin within 24 hours: it connects by itself as soon as it runs at its new address.', 'alphabridge-mcp' );
+				$button = true;
+				break;
+			case 'waiting':
+				/* translators: %s: date and time. */
+				$text = sprintf( __( 'Ready until %s. Make the copy now with the staging function of your host or with a staging plugin: it connects by itself as soon as it runs at its new address.', 'alphabridge-mcp' ), $until );
+				/* translators: %s: date and time. */
+				$look = sprintf( __( 'The copy has not reported yet (ready until %s). Once the copy runs at its new address, use Check again, and fetching begins by itself.', 'alphabridge-mcp' ), $until );
+				break;
+			case 'expired':
+				$text   = __( 'No copy reported in time: the copy connects by itself only within 24 hours after the click. Make a staging copy again, then make the copy.', 'alphabridge-mcp' );
+				$button = true;
+				break;
+			case 'connected':
+				/* translators: %s: address of the staging copy. */
+				$text   = sprintf( __( 'The copy %s reported and its key is confirmed here; that the copy keeps it is not confirmed yet. Fetch its state now, so pages are paired while both sites are still the same.', 'alphabridge-mcp' ), $address ) . ' ' . self::replace_text( $address );
+				$button = true;
+				break;
+			case 'replace':
+				$text   = self::replace_text( $address );
+				$button = true;
+				break;
+			case 'copy_connecting':
+				$text = AB_MCP_Sync_Copy::line( $lage );
+				$link = '';
+				break;
+			case 'copy_used':
+			case 'copy_expired':
+			case 'copy_trying':
+			case 'copy_address':
+			case 'same_db':
+				$text = AB_MCP_Sync_Copy::line( $lage );
+				break;
+			case 'no_key':
+				/* translators: %s: address of the staging site. */
+				$text   = sprintf( __( 'The staging site %s is paired with this site, but its key is not confirmed here yet: fetch the key or enter its pairing code under Other ways, and confirm it.', 'alphabridge-mcp' ), $address ) . ' ' . self::replace_text( $address );
+				$button = true;
+				$link   = '#' . self::STAGING_TRUST;
+				break;
+			case 'key_prepared':
+				/* translators: %s: address of the staging site. */
+				$text   = sprintf( __( 'The key of the staging site %s is prepared, not confirmed: compare its fingerprint under Other ways and confirm it.', 'alphabridge-mcp' ), $address ) . ' ' . self::replace_text( $address );
+				$button = true;
+				$link   = '#' . self::STAGING_TRUST;
+				break;
+			case 'no_https':
+				/* translators: %s: address of the staging site. */
+				$text   = sprintf( __( 'The address of the staging site %s is not an https:// address: enter its pairing code under Other ways and confirm the key.', 'alphabridge-mcp' ), $address ) . ' ' . self::replace_text( $address );
+				$button = true;
+				$link   = '#' . self::STAGING_TRUST;
+				break;
+			case 'staging_copy':
+				/* translators: %s: address of the live site. */
+				$text = sprintf( __( 'This copy is connected to %s. Open the Staging page there now, so pages are paired while both sites are still the same.', 'alphabridge-mcp' ), $address );
+				$link = untrailingslashit( $address ) . '/wp-admin/admin.php?page=' . AB_MCP_Guidance::PAGES['staging'];
+				break;
+			default: // unread.
+				$text = __( 'Where the staging copy stands could not be read: the database did not answer. Open this page again in a minute; if it stays so, ask the host to check the database of this site.', 'alphabridge-mcp' );
+		}
+		$html = '<div class="ab-staging ab-staging-place" id="ab-staging-place"><p class="ab-direct__status">' . esc_html( $text ) . '</p>';
+		if ( '' !== $look ) {
+			// While the live site waits for its copy the page looks again by
+			// itself with the look of free#190 (admin.js look(): 1, 6, 21, 36
+			// and 51 minutes after opening); once the copy reported, that look
+			// shows the form that fetches as the page opens. The form only
+			// carries the mark for the script (no field, button or nonce:
+			// nothing it could send); the sentence with «Check again», a link
+			// on this page, stands after the five times (part K4b). The key
+			// follows the end, so a new click counts anew.
+			$html .= '<form data-ab-auto-key="' . esc_attr( AB_MCP_Transfer_View::auto_key( 'place|' . (int) $lage['until'] ) ) . '" data-ab-auto-look="0"><p class="ab-note" data-ab-auto-hide>' . esc_html( $look ) . ' <a href="' . esc_url( admin_url( 'admin.php?page=' . AB_MCP_Guidance::PAGES['staging'] ) ) . '">' . esc_html__( 'Check again', 'alphabridge-mcp' ) . '</a></p></form>';
+		}
+		if ( $button ) {
+			$html .= '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">' . wp_nonce_field( 'ab_mcp_staging_copy', '_wpnonce', true, false );
+			$html .= '<input type="hidden" name="action" value="ab_mcp_staging_copy">';
+			$html .= '<p><button class="ab-btn">' . esc_html__( 'Make a staging copy', 'alphabridge-mcp' ) . '</button></p></form>';
+		}
+		if ( 'staging_copy' === $lage['state'] ) {
+			$html .= '<p>' . $this->ext_button( $link, __( 'Open the Staging page of the live site', 'alphabridge-mcp' ) ) . '</p>';
+		} elseif ( '' !== $link ) {
+			$html .= '<p class="ab-note"><a href="' . esc_attr( $link ) . '">' . esc_html__( 'Other ways', 'alphabridge-mcp' ) . '</a></p>';
+		}
+		return $html . '</div>';
+	}
+
+	/**
+	 * The sentence beside the button where a staging site stands (B9 of the
+	 * fix): a new copy replaces it once it reports, not before.
+	 *
+	 * @param string $address The staging site that stands.
+	 * @return string
+	 */
+	private static function replace_text( $address ) {
+		/* translators: %1$s: address of the staging site. */
+		return sprintf( __( 'Make a staging copy to replace the staging site %1$s: the new copy takes its place as soon as it reports; until then %1$s stays paired with this site.', 'alphabridge-mcp' ), $address );
+	}
+
+	/**
+	 * The next step after «Save» of role and address (part K4a): the title
+	 * of the next item of the checklist, or what to do now that the way is
+	 * in place (AB_MCP_Staging::next_item(), as the card shows it).
+	 *
+	 * @return string Plain text, with a space before it.
+	 */
+	private static function saved_next() {
+		$report = AB_MCP_Staging::report( false );
+		$next   = AB_MCP_Staging::next_item( $report['checklist'] );
+		if ( null === $next['item'] ) {
+			return ' ' . $report['next_step'];
+		}
+		/* translators: %s: title of the next item of the checklist, such as Pair set. */
+		return ' ' . sprintf( __( 'Next step: %s, marked in the checklist below.', 'alphabridge-mcp' ), $next['item']['title'] );
 	}
 
 	/**
@@ -2440,7 +2669,10 @@ class AB_MCP_Admin {
 		$active   = AB_MCP_Sync_Anchor::active();
 		$prepared = AB_MCP_Sync_Anchor::prepared();
 
-		$html = '<h3 class="ab-setting__title">' . esc_html__( 'Key of the staging site', 'alphabridge-mcp' ) . '</h3>';
+		// The way of before, folded under «Other ways» once a key is
+		// confirmed (part K4a); open while it is the next step.
+		$html  = '<details class="ab-staging-other-ways"' . ( null === $active ? ' open' : '' ) . '><summary>' . esc_html__( 'Other ways', 'alphabridge-mcp' ) . '</summary>';
+		$html .= '<h3 class="ab-setting__title">' . esc_html__( 'Key of the staging site', 'alphabridge-mcp' ) . '</h3>';
 		if ( null !== $active ) {
 			$who   = get_user_by( 'id', $active['user_id'] );
 			/* translators: 1: login of the person, 2: date and time, 3: address of the staging site, 4: the fingerprint of the key, as code. */
@@ -2470,7 +2702,7 @@ class AB_MCP_Admin {
 		$html .= '<p class="ab-field"><label>' . esc_html__( 'Pairing code of the staging site', 'alphabridge-mcp' ) . ' <textarea name="pairing_code" class="large-text code" rows="3"></textarea></label></p>';
 		$html .= '<p><button class="ab-btn ab-btn--ghost">' . esc_html__( 'Prepare the key from the code', 'alphabridge-mcp' ) . '</button></p></form>';
 		$html .= '<p class="ab-note">' . esc_html__( 'A fetched or entered key is only prepared: this site reads nothing signed with it until a person confirms it here.', 'alphabridge-mcp' ) . '</p>';
-		return $html;
+		return $html . '</details>';
 	}
 
 	/**
@@ -2529,6 +2761,9 @@ class AB_MCP_Admin {
 		}
 		$labels = self::staging_role_labels();
 		$where  = static function ( array $part ) {
+			if ( AB_MCP_Staging::SOURCE_COPY === $part['source'] ) {
+				return __( 'by the copy itself', 'alphabridge-mcp' );
+			}
 			return AB_MCP_Staging::SOURCE_HUB === $part['source'] ? __( 'in the hub', 'alphabridge-mcp' ) : __( 'on the page AlphaBridge → Staging', 'alphabridge-mcp' );
 		};
 		$who    = static function ( array $part ) {
@@ -4054,7 +4289,7 @@ class AB_MCP_Admin {
 			'mode_notice_dismissed' => array( 'success', __( 'Noted. Whether AI assistants may write on this site is shown at the top of this page.', 'alphabridge-mcp' ) ),
 			'terms_notice_dismissed' => array( 'success', __( 'Noted. The agreement to the Terms of Use is asked for the next time write access is switched on.', 'alphabridge-mcp' ) ),
 			'preview_off'      => array( 'success', __( 'The preview protection is off: visitors see the site again, and the search engine visibility is back as it was before.', 'alphabridge-mcp' ) ),
-			'staging_saved'    => array( 'success', __( 'Saved: the role of this site, the address of the other site and the host.', 'alphabridge-mcp' ) ),
+			'staging_saved'    => array( 'success', __( 'Saved: the role of this site, the address of the other site and the host.', 'alphabridge-mcp' ) . ( 'staging_saved' === $_GET['ab_notice'] ? self::saved_next() : '' ) ), // phpcs:ignore WordPress.Security.NonceVerification.Recommended,WordPress.Security.ValidatedSanitizedInput -- compared only.
 			// «Staging first» (AB_MCP_Staging_Gate).
 			'staging_first_saved'        => array( 'success', __( 'Saved: Staging first.', 'alphabridge-mcp' ) ),
 			'staging_first_reset'        => array( 'success', __( 'Saved: Staging first. Every connection that asked no more is asked again.', 'alphabridge-mcp' ) ),

@@ -395,8 +395,8 @@ e('paket/anchor-confirm-clears', 'confirm(): nothing is left prepared', A,
   "\t\tself::write( $prepared, $active );",
   'trust', 'testAPreparedKeyIsNotActiveUntilAPersonConfirmsTheFingerprintShown')
 e('paket/anchor-active-partner', 'active(): only for the stored staging site of a production site', A,
-  "\t\treturn null !== $active && $active['partner_url'] === self::partner() && ! self::retired( $active['key_id'] ) ? $active : null;",
-  "\t\treturn null !== $active && ! self::retired( $active['key_id'] ) ? $active : null;",
+  "\t\treturn is_string( $partner ) && $part['partner_url'] === $partner && ! self::retired( $part['key_id'] );",
+  "\t\treturn is_string( $partner ) && ! self::retired( $part['key_id'] );",
   'trust', 'testAnAnchorHoldsOnlyForTheStoredStagingSiteOfAProductionSite')
 e('paket/anchor-prepared-partner', 'prepared(): only for the stored staging site', A,
   "\t\treturn null !== $prepared && $prepared['partner_url'] === self::partner() ? $prepared : null;",
@@ -467,8 +467,8 @@ e('paket/anchor-part-prepared-at-positive', 'part(): prepared after 0', A,
   "|| ! is_int( $raw['prepared_at'] ) || $raw['prepared_at'] < 0 ) {",
   'trust', 'testTheAnchorReadsOnlyWhatItWrites with data set "prepared at 0"')
 e('paket/print-needs-anchor', 'pair_print(): no print without an active anchor', A,
-  "\t\t$active = self::active();\n\t\tif ( null === $active ) {\n\t\t\treturn null;\n\t\t}\n",
-  "\t\t$active = self::active();\n",
+  "\t\t$active           = self::active( $state );\n\t\tif ( null === $active ) {\n\t\t\treturn null;\n\t\t}\n",
+  "\t\t$active           = self::active( $state );\n",
   'trust', 'testThePairPrintChangesWithTheRoleThePairAndTheAnchor')
 e('paket/print-site-form', 'pair_print(): this site\'s address from home_url() as it is, in the form site_form() gives', A,
   "\t\t$site = AB_MCP_Sync_Key::site_form( home_url() );", "\t\t$site = AB_MCP_Staging::normalize_url( home_url() );",
@@ -1282,7 +1282,7 @@ e('paket/r6-retired-way', 'retired_refusal(): names «Renew the key» on the sta
 e('paket/r6-confirm-readback', 'confirm(): confirmed only as the anchor reads back (F4)', A,
   "\t\tif ( self::read()['active'] !== $active ) {", "\t\tif ( false ) {", 'trust', R6['readback'])
 e('paket/r6-active-retired', 'active(): an anchor whose key is retired is none (F4)', A,
-  "$active['partner_url'] === self::partner() && ! self::retired( $active['key_id'] ) ? $active : null;", "$active['partner_url'] === self::partner() ? $active : null;", 'trust', R6['readback'])
+  "\t\treturn is_string( $partner ) && $part['partner_url'] === $partner && ! self::retired( $part['key_id'] );", "\t\treturn is_string( $partner ) && $part['partner_url'] === $partner;", 'trust', R6['readback'])
 e('paket/r6-confirm-current-retired', 'confirm(): a retired anchor is not confirmed once more (F4)', A,
   "$state['active']['partner_url'] === $partner && ! self::retired( $state['active']['key_id'] ) ? $state['active'] : null;", "$state['active']['partner_url'] === $partner ? $state['active'] : null;", 'trust', R6['readback'])
 

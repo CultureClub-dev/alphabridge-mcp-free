@@ -115,6 +115,16 @@ final class AB_MCP_Sync_Key {
 	/** The fields of the pairing code, in their order. */
 	const CODE_FIELDS = array( 'format', 'site', 'source_id', 'key_id', 'public_key' );
 
+	/**
+	 * The key pair a staging copy names in its report (draft()), in the
+	 * memory of this one request only, until adopt() stores it; never in an
+	 * option, a transient, a file or an argument (part K2a of «Einrichtung»,
+	 * H5).
+	 *
+	 * @var array{secret:string,public:string,source:string,mac:string}|null
+	 */
+	private static $draft = null;
+
 	/* ------------------------------------------------------------- make */
 
 	/**
@@ -128,15 +138,88 @@ final class AB_MCP_Sync_Key {
 	 * @return array|WP_Error The public part (current()).
 	 */
 	public static function renew( $now = null ) {
+		$made = self::pair();
+		return is_wp_error( $made ) ? $made : self::keep( $now );
+	}
+
+	/**
+	 * A new key pair for the report of a staging copy (AB_MCP_Sync_Copy,
+	 * part K2a of «Einrichtung»), held in the memory of this request only
+	 * (self::$draft): nothing is written. adopt() stores exactly this pair
+	 * once the live site confirmed it; a later draft() replaces it.
+	 *
+	 * @return array{source_id:string,key_id:string,public_key:string}|WP_Error The public part.
+	 */
+	public static function draft() {
+		$made = self::pair();
+		if ( is_wp_error( $made ) ) {
+			return $made;
+		}
+		return array(
+			'source_id'  => self::$draft['source'],
+			'key_id'     => self::key_id( self::$draft['public'] ),
+			'public_key' => self::to_base64( self::$draft['public'] ),
+		);
+	}
+
+	/**
+	 * Store the pair of draft() whose key id the live site confirmed, as
+	 * renew() stores a new one (keep(): the private key and the secret of
+	 * the MACs through store_secret(), read back; where they do not read
+	 * back, no key stays). Taken from memory either way; no pair of draft()
+	 * with this key id: ab_mcp_sync_key_draft, nothing written.
+	 *
+	 * @param string $key_id The key id the confirmed report named.
+	 * @return array|WP_Error The public part (current()).
+	 */
+	public static function adopt( $key_id ) {
+		if ( null === self::$draft || self::key_id( self::$draft['public'] ) !== $key_id ) {
+			self::$draft = null;
+			// Only AB_MCP_Sync_Copy calls this, right after draft(): it says
+			// the way itself.
+			return new WP_Error( 'ab_mcp_sync_key_draft' );
+		}
+		return self::keep( null );
+	}
+
+	/**
+	 * A new source id, key pair and secret of the MACs, made in memory
+	 * (self::$draft, replacing what is there; no argument or return value
+	 * carries the private key).
+	 *
+	 * @return true|WP_Error
+	 */
+	private static function pair() {
+		self::$draft = null;
 		try {
-			$pair   = sodium_crypto_sign_keypair();
-			$secret = sodium_crypto_sign_secretkey( $pair );
-			$public = sodium_crypto_sign_publickey( $pair );
-			$source = bin2hex( random_bytes( 16 ) );
-			$mac    = bin2hex( random_bytes( 32 ) );
+			$pair        = sodium_crypto_sign_keypair();
+			self::$draft = array(
+				'secret' => sodium_crypto_sign_secretkey( $pair ),
+				'public' => sodium_crypto_sign_publickey( $pair ),
+				'source' => bin2hex( random_bytes( 16 ) ),
+				'mac'    => bin2hex( random_bytes( 32 ) ),
+			);
+			return true;
 		} catch ( Throwable $e ) {
 			return new WP_Error( 'ab_mcp_sync_key_failed', __( 'No key was made: PHP could not make an Ed25519 key pair or random bytes on this server. Ask the host to enable the sodium extension of PHP, then make the key on the page AlphaBridge → Staging.', 'alphabridge-mcp' ) );
 		}
+	}
+
+	/**
+	 * Store the pair pair() made (self::$draft, taken from memory here),
+	 * replacing what is there, and read it back exactly as made (renew(),
+	 * adopt()); where the options did not keep it, the key is removed (no
+	 * old key signs on) and the refusal says so.
+	 *
+	 * @param int|null $now Time; now when null.
+	 * @return array|WP_Error The public part (current()).
+	 */
+	private static function keep( $now ) {
+		$secret      = self::$draft['secret'];
+		$public      = self::$draft['public'];
+		$source      = self::$draft['source'];
+		$mac         = self::$draft['mac'];
+		self::$draft = null;
 		$key_id = self::key_id( $public );
 		self::store_secret(
 			self::OPTION_SECRET,
@@ -646,10 +729,13 @@ final class AB_MCP_Sync_Key {
 	 * SAVEQUERIES. A database layer without wpdb's switches (a drop-in that
 	 * does not extend wpdb) is written to as it is.
 	 *
-	 * @param string $option OPTION_SECRET or OPTION_MAC.
+	 * Also the secret and the receipt of the staging copy
+	 * (AB_MCP_Sync_Copy, part K1a of «Einrichtung»), never another way.
+	 *
+	 * @param string $option OPTION_SECRET, OPTION_MAC, or the secret or the receipt of AB_MCP_Sync_Copy.
 	 * @param array  $value  What it holds.
 	 */
-	private static function store_secret( $option, array $value ) {
+	public static function store_secret( $option, array $value ) {
 		global $wpdb;
 		$db      = is_object( $wpdb ) && method_exists( $wpdb, 'suppress_errors' ) && method_exists( $wpdb, 'hide_errors' ) && method_exists( $wpdb, 'show_errors' ) ? $wpdb : null;
 		$errors  = isset( $GLOBALS['EZSQL_ERROR'] ) && is_array( $GLOBALS['EZSQL_ERROR'] ) ? count( $GLOBALS['EZSQL_ERROR'] ) : 0;

@@ -53,7 +53,10 @@
  *
  * WHO MAKES IT (decision 9): the confirmed staging site paired with a
  * production site, with write access on (the access level Full), for an
- * account with manage_options (refusal()). Of each object only what that
+ * account with manage_options (refusal()); for an order of the production
+ * site of the pair (AB_MCP_Sync_Order, make_for_pair()) also with write
+ * access off, and then it gives out only what that route made
+ * (AB_MCP_Sync_Order::gives()). Of each object only what that
  * account may read (AB_MCP_Sync_Export_Rights): any other is not in the
  * package, counted and named in the answer (withheld). An object whose name
  * is the name of a credential (B9) is not in the package and is counted
@@ -131,6 +134,14 @@ final class AB_MCP_Sync_Export {
 	/** The purposes this version makes packages for: the inventory, the environment (AB_MCP_Sync_Env), the objects of a report, the files of its attachments and the files of its units of code (Z8b branch 4). */
 	const PURPOSES = array( 'inventory', 'env', 'objects', 'media', 'code' );
 
+	/**
+	 * Whether make() runs for an order of the production site of the pair
+	 * (make_for_pair()): only then write access off does not refuse it.
+	 *
+	 * @var bool
+	 */
+	private static $for_pair = false;
+
 	/** Objects a package of objects holds at most (the list a tool call takes, AB_MCP_Security). */
 	const MAX_REFS = 2000;
 
@@ -148,6 +159,26 @@ final class AB_MCP_Sync_Export {
 
 
 	/* --------------------------------------------------------------- make */
+
+	/**
+	 * make() for an order of the production site of the pair: write access
+	 * off does not refuse it, everything else as make(). Only the route of
+	 * the orders calls it (AB_MCP_Sync_Order); the AI connection never does.
+	 *
+	 * @param mixed      $purpose As make().
+	 * @param mixed      $cursor  As make().
+	 * @param int|null   $objects As make().
+	 * @param array|null $for     As make().
+	 * @return array|WP_Error As make().
+	 */
+	public static function make_for_pair( $purpose, $cursor = null, $objects = null, $for = null ) {
+		self::$for_pair = true;
+		try {
+			return self::make( $purpose, $cursor, $objects, $for );
+		} finally {
+			self::$for_pair = false;
+		}
+	}
 
 	/**
 	 * Make a package on this confirmed staging site, for the production site
@@ -1758,17 +1789,20 @@ final class AB_MCP_Sync_Export {
 
 	/**
 	 * The chunk a request signed by this site asks for (AB_MCP_Sync_Grant::
-	 * grant() checked it), or null for a package this site does not keep,
-	 * that is not bound as this site is now or has expired, and for a chunk
-	 * it does not have; read against the hash of the chunk in the manifest.
+	 * grant() checked it), or null for a package this site does not give out
+	 * now (AB_MCP_Sync_Order::gives(): with write access off only one the
+	 * route of the orders made, and that only while fetching is on), does
+	 * not keep, that is not bound as this site is now or has expired, and
+	 * for a chunk it does not have; read against the hash of the chunk in
+	 * the manifest.
 	 *
 	 * @param array{package:string,chunk:int} $grant What the request is signed for.
 	 * @param int                             $now   Time.
 	 * @return string|null
 	 */
 	public static function deliver( array $grant, $now ) {
-		// With write access off, a staging site gives nothing out.
-		if ( ! AB_MCP_Site_Mode::is_full() ) {
+		// Without the route of the orders nothing is marked: as before, only with write access on.
+		if ( ! ( class_exists( 'AB_MCP_Sync_Order' ) ? AB_MCP_Sync_Order::gives( $grant['package'] ) : AB_MCP_Site_Mode::is_full() ) ) {
 			return null;
 		}
 		$found = self::find( $grant['package'] );
@@ -1783,10 +1817,10 @@ final class AB_MCP_Sync_Export {
 
 	/**
 	 * Why this site makes or gives out no package: a network, an account
-	 * without manage_options, write access off (decision 9), no confirmed
-	 * staging site with a pair, no usable key; the secret of the MACs of a
-	 * key and the value of bind() are made where missing, and refused only
-	 * where they cannot be stored.
+	 * without manage_options, write access off (decision 9; not for an order
+	 * of the pair, make_for_pair()), no confirmed staging site with a pair,
+	 * no usable key; the secret of the MACs of a key and the value of bind()
+	 * are made where missing, and refused only where they cannot be stored.
 	 *
 	 * @return WP_Error|null
 	 */
@@ -1797,7 +1831,7 @@ final class AB_MCP_Sync_Export {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			return new WP_Error( 'ab_mcp_sync_export_capability', __( 'This account may not make or read packages of this staging site: that takes manage_options. 1. Connect with an administrator account of this site, or ask an administrator to give this account that capability. 2. Call again.', 'alphabridge-mcp' ) );
 		}
-		if ( ! AB_MCP_Site_Mode::is_full() ) {
+		if ( ! self::$for_pair && ! AB_MCP_Site_Mode::is_full() ) {
 			/* translators: %s: how to switch write access on, a whole sentence. */
 			return new WP_Error( 'ab_mcp_sync_export_mode', sprintf( __( 'Write access is off on this staging site, so it makes and gives out no package (a package is kept in its protected store). 1. Switch write access on: %s 2. Call again.', 'alphabridge-mcp' ), AB_MCP_Site_Mode::way_text() ) );
 		}

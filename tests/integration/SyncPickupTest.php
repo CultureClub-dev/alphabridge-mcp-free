@@ -20,6 +20,11 @@
  * its way, nothing taken over, and fetching again goes through after it.
  * At most RATE questions back to B per case (the rate of B is per minute;
  * setUp resets B).
+ * E-5 (part K3 of «Einrichtung»): with write access off on B one click and
+ * Continue fetch to the piece on A; the AI connection (make, again, chunk,
+ * a chunk of its package), a package whose mark stayed when fetching was
+ * switched off, a switch that does not read and switching off give nothing
+ * out, with write access off and on.
  *
  * @package AlphaBridge_MCP
  */
@@ -149,6 +154,194 @@ final class SyncPickupTest extends TestCase {
 		}
 		self::assertInstanceOf( \WP_Error::class, $read, 'The tool does not read the report of the person.' );
 		self::assertSame( 'nothing', substr( (string) AB_MCP_Sync_Pickup::go_on( $fetcher )->get_error_code(), strlen( 'ab_mcp_sync_pickup_' ) ), 'Done: nothing to continue.' );
+	}
+
+	/* ------------------------------------------------------------- E-5 */
+
+	public function testWithWriteAccessOffThePairFetchesToThePieceAndNothingElseGoesOut(): void {
+		self::pair();
+		self::herbstfest();
+		// A package of an AI connection, made with write access on by another administrator.
+		$ai = self::b(
+			array(
+				array(
+					'op'    => 'add_admin',
+					'login' => 'ki-verbindung',
+					'as'    => 'ki',
+				),
+				array(
+					'op'   => 'as_user',
+					'user' => '$ki',
+				),
+				array(
+					'op'      => 'export',
+					'purpose' => 'inventory',
+					'as'      => 'package',
+				),
+				array(
+					'op'  => 'write_access',
+					'off' => true,
+				),
+			)
+		)['package'];
+		$off = 'ab_mcp_sync_order_off';
+
+		// With write access off one click and Continue fetch the inventory, the contents and the media, to the piece.
+		$t                         = 0.0;
+		AB_MCP_Sync_Pickup::$clock = static function () use ( &$t ) {
+			return $t += 30.0;
+		};
+		$fetcher = new SyncPickupTestFetcher();
+		$said    = AB_MCP_Sync_Pickup::begin( true, $fetcher );
+		for ( $clicks = 1; is_string( $said ) && 'done' !== ( AB_MCP_Sync_Pickup::state()['stage'] ?? null ) && $clicks < 40; $clicks++ ) {
+			$said = AB_MCP_Sync_Pickup::go_on( $fetcher );
+		}
+		AB_MCP_Sync_Pickup::$clock = null;
+		$why                       = is_wp_error( $said ) ? $said->get_error_code() . ': ' . $said->get_error_message() . ' ' . wp_json_encode( $fetcher->orders ) : '';
+		self::assertStringContainsString( 'herbstfest', (string) wp_json_encode( self::entrance()['pieces'] ?? null ), 'The new post of B is a piece on A, with write access off on B. ' . $why );
+		self::assertTrue( self::entrance()['report']['done'] ?? false );
+		self::assertSame( array( 'inventory', 'objects', 'media' ), array_map( static fn( array $o ): string => (string) ( $o['data']['purpose'] ?? $o['status'] ), $fetcher->orders ) );
+
+		// Nothing else goes out with write access off: neither the AI
+		// connection (make, again, chunk, a chunk of its package) nor a
+		// package of the pair where fetching is switched off or its switch
+		// does not read.
+		$marked = (string) self::b( array( array( 'op' => 'order_made', 'as' => 'm' ) ) )['m'][0]['package'];
+		$query  = static fn( string $package, array $grant ): array => array(
+			'package' => $package,
+			'chunk'   => (string) $grant['chunk'],
+			'expires' => (string) $grant['expires'],
+			'sig'     => $grant['signature'],
+		);
+		$grant  = self::b(
+			array(
+				array(
+					'op'         => 'grants',
+					'package_id' => $marked,
+					'count'      => 1,
+					'now'        => time(),
+					'as'         => 'g',
+				),
+			)
+		)['g'][0];
+		$q      = $query( $marked, $grant );
+		$q_ai   = $query( (string) $ai['package_id'], $ai['fetch'][0] );
+		$bind   = (string) self::b( array( array( 'op' => 'staging_raw', 'as' => 'raw' ) ) )['raw']['bind'];
+		$got    = self::b(
+			array(
+				array(
+					'op'      => 'export',
+					'purpose' => 'inventory',
+					'expect'  => 'error',
+					'as'      => 'make',
+				),
+				array(
+					'op'         => 'export_again',
+					'package_id' => $marked,
+					'expect'     => 'error',
+					'as'         => 'again',
+				),
+				array(
+					'op'         => 'export_chunk',
+					'package_id' => $marked,
+					'chunk'      => 0,
+					'expect'     => 'error',
+					'as'         => 'chunk',
+				),
+				array(
+					'op'    => 'serve',
+					'as'    => 'ai_off',
+					'query' => $q_ai,
+				),
+				array(
+					'op'    => 'serve',
+					'as'    => 'pair_off',
+					'query' => $q,
+				),
+				// As forbid() leaves it where the package could not be removed: switched off, its mark stays.
+				array(
+					'op'    => 'raw_option',
+					'name'  => $off,
+					'value' => serialize(
+						array(
+							'bind'    => $bind,
+							'at'      => time(),
+							'user_id' => 1,
+						)
+					),
+				),
+				array(
+					'op'    => 'serve',
+					'as'    => 'stuck_off',
+					'query' => $q,
+				),
+				array( 'op' => 'write_access' ),
+				array(
+					'op'    => 'serve',
+					'as'    => 'stuck_on',
+					'query' => $q,
+				),
+				array(
+					'op'    => 'serve',
+					'as'    => 'ai_on',
+					'query' => $q_ai,
+				),
+				array(
+					'op'   => 'delete_option',
+					'name' => $off,
+				),
+				array(
+					'op'    => 'serve',
+					'as'    => 'pair_on',
+					'query' => $q,
+				),
+				array(
+					'op'         => 'serve',
+					'as'         => 'unread_on',
+					'query'      => $q,
+					'unreadable' => $off,
+				),
+				array(
+					'op'  => 'write_access',
+					'off' => true,
+				),
+				array(
+					'op'    => 'serve',
+					'as'    => 'unread_off',
+					'query' => $q,
+				),
+				array(
+					'op' => 'order_made',
+					'as' => 'made',
+				),
+			)
+		);
+		foreach ( array( 'make', 'again', 'chunk' ) as $case ) {
+			self::assertSame( 'ab_mcp_sync_export_mode', $got[ $case ]['code'] ?? null, $case . ': the AI connection stays refused. ' . wp_json_encode( $got[ $case ] ) );
+		}
+		self::assertSame( 200, $got['pair_off'], 'The chunk of the pair goes out with write access off.' );
+		self::assertSame( 200, $got['ai_on'], 'The chunk of the AI connection goes out with write access on.' );
+		self::assertSame( 200, $got['pair_on'] );
+		foreach ( array( 'ai_off', 'stuck_off', 'stuck_on', 'unread_on', 'unread_off' ) as $case ) {
+			self::assertNotSame( 200, $got[ $case ], $case . ': no chunk.' );
+		}
+		self::assertContains( $marked, array_column( $got['made'], 'package' ), 'The marks stay as they were.' );
+
+		// A switch that does not read, or switched off: no order, with write access off and on.
+		self::b( array( array( 'op' => 'delete_option', 'name' => \AB_MCP_Sync_Order::OPTION_RATE ) ) );
+		self::refused( 'no_permit', new SyncPickupTestFetcher( array( 'unreadable' => $off ) ) );
+		self::b( array( array( 'op' => 'write_access' ) ) );
+		self::refused( 'no_permit', new SyncPickupTestFetcher( array( 'unreadable' => $off ) ) );
+		self::b(
+			array(
+				array(
+					'op'  => 'write_access',
+					'off' => true,
+				),
+				array( 'op' => 'order_forbid' ),
+			)
+		);
+		self::refused( 'no_permit', new SyncPickupTestFetcher() );
 	}
 
 	/* ------------------------------------------------------------ T5-5 */
@@ -318,19 +511,11 @@ final class SyncPickupTest extends TestCase {
 		self::b( array( array( 'op' => 'order_forbid' ) ) );
 		$said['no_permit'] = self::refused( 'no_permit', new SyncPickupTestFetcher() );
 		self::assertStringContainsString( AB_MCP_Sync_Key::site_form( AB_MCP_IT_Sites::url( 'b' ) ) . '/wp-admin/admin.php?page=', $said['no_permit'], 'The page AlphaBridge → Staging of B, from its stored address.' );
+		self::b( array( array( 'op' => 'order_allow' ) ) );
+		// A staging site of an older version refuses with write access off.
+		$said['mode'] = self::refused( 'mode', new SyncPickupCannedFetcher( 409, array( 'refused' => 'mode' ) ) );
 		self::b(
 			array(
-				array( 'op' => 'order_allow' ),
-				array(
-					'op'  => 'write_access',
-					'off' => true,
-				),
-			)
-		);
-		$said['mode'] = self::refused( 'mode', new SyncPickupTestFetcher() );
-		self::b(
-			array(
-				array( 'op' => 'write_access' ),
 				array(
 					'op'    => 'raw_option',
 					'name'  => 'ab_mcp_sync_order_making',

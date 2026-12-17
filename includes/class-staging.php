@@ -16,10 +16,12 @@
  * ab_mcp_options, which uninstall.php removes):
  *
  * - role: production or staging, with who confirmed it, when, and where
- *   (SOURCE_FORM on the settings page, SOURCE_HUB from the hub). No role
- *   is «unconfirmed». Saving the form on the settings page is a
- *   confirmation by a person: a part the hub wrote takes the form as its
- *   source then, with who and when, also when its values stay the same
+ *   (SOURCE_FORM on the settings page, SOURCE_HUB from the hub,
+ *   SOURCE_COPY from the report of a staging copy, AB_MCP_Sync_Copy). No
+ *   role is «unconfirmed». Saving the form on the settings page is a
+ *   confirmation by a person: a part the hub or a copy wrote takes the
+ *   form as its source then, with who and when, also when its values stay
+ *   the same
  *   («Staging first» with the setting require counts the form only,
  *   AB_MCP_Staging_Gate::site_exempt()).
  * - pair: the address of the other site and its role (always the other
@@ -81,6 +83,7 @@ class AB_MCP_Staging {
 	 */
 	const SOURCE_FORM = 'form';
 	const SOURCE_HUB  = 'hub';
+	const SOURCE_COPY = 'copy';
 
 	/**
 	 * The host a person may choose when it is not detected, or to say it
@@ -160,10 +163,12 @@ class AB_MCP_Staging {
 	 * The stored record in a known shape. A part that is not exactly what
 	 * save() writes reads as absent.
 	 *
+	 * @param array|null $raw The record as read past every cache
+	 *                        (AB_MCP_Sync_Anchor::stand()); null reads it.
 	 * @return array{role:array|null,pair:array|null,host:array|null}
 	 */
-	public static function record() {
-		$raw  = AB_MCP_Settings::get( self::KEY, array() );
+	public static function record( $raw = null ) {
+		$raw  = null === $raw ? AB_MCP_Settings::get( self::KEY, array() ) : $raw;
 		$raw  = is_array( $raw ) ? $raw : array();
 		$role = self::read_role( isset( $raw['role'] ) ? $raw['role'] : null );
 		return array(
@@ -174,8 +179,9 @@ class AB_MCP_Staging {
 	}
 
 	/**
-	 * The random value every write of the role or the pair renews (save(),
-	 * remove_pair()), stored beside them in the record: what a package of
+	 * The random value every change of the role or the pair renews (save(),
+	 * remove_pair(); a mere confirmation keeps it, H10), stored beside them
+	 * in the record: what a package of
 	 * the takeover is bound to besides who confirmed what and when
 	 * (AB_MCP_Sync_Export::binding()), so a pair that goes and comes back
 	 * within the same second is no longer the pair it was. Null where none
@@ -331,7 +337,7 @@ class AB_MCP_Staging {
 		return array(
 			'user_id'    => isset( $raw['user_id'] ) ? (int) $raw['user_id'] : 0,
 			'user_login' => isset( $raw['user_login'] ) && is_string( $raw['user_login'] ) ? $raw['user_login'] : '',
-			'source'     => self::SOURCE_FORM === $source || self::SOURCE_HUB === $source ? $source : '',
+			'source'     => in_array( $source, array( self::SOURCE_FORM, self::SOURCE_HUB, self::SOURCE_COPY ), true ) ? $source : '',
 			'at'         => isset( $raw['at'] ) ? (int) $raw['at'] : 0,
 		);
 	}
@@ -409,10 +415,54 @@ class AB_MCP_Staging {
 	 * @return array{role_changed:bool,pair_changed:bool}|WP_Error The
 	 *         refusal of validate(), of AB_MCP_Sync_Anchor::forget() where
 	 *         the anchored key of the old pair cannot be kept as revoked,
-	 *         or of AB_MCP_Sync_Key::renew() where the key of a confirmed
-	 *         staging site was not stored.
+	 *         of AB_MCP_Sync_Key::renew() where the key of a confirmed
+	 *         staging site was not stored, of the withdrawal of a staging
+	 *         copy prepared here (withdraw_copy()), or of locked().
 	 */
 	public static function save( $role, $partner_url, $partner_role, $user_id, $source ) {
+		return self::locked(
+			static function () use ( $role, $partner_url, $partner_role, $user_id, $source ) {
+				return self::save_and_settle( $role, $partner_url, $partner_role, $user_id, $source );
+			}
+		);
+	}
+
+	/**
+	 * The body of save() under its lock: save_locked(), and where it saved,
+	 * the mark of a staging copy on this site goes (AB_MCP_Sync_Copy::settled(),
+	 * M3 of «Einrichtung»: it stays until role or pair are saved here).
+	 *
+	 * @param string      $role         See save().
+	 * @param string      $partner_url  See save().
+	 * @param string|null $partner_role See save().
+	 * @param int         $user_id      See save().
+	 * @param string      $source       See save().
+	 * @return array{role_changed:bool,pair_changed:bool}|WP_Error See save().
+	 */
+	private static function save_and_settle( $role, $partner_url, $partner_role, $user_id, $source ) {
+		$saved = self::save_locked( $role, $partner_url, $partner_role, $user_id, $source );
+		if ( ! is_wp_error( $saved ) && class_exists( 'AB_MCP_Sync_Copy' ) ) {
+			AB_MCP_Sync_Copy::settled();
+		}
+		return $saved;
+	}
+
+	/**
+	 * The body of save(), for a caller that holds the lock of locked()
+	 * already (the report of a copy, AB_MCP_Sync_Copy; A4: the lock is not
+	 * taken twice). With SOURCE_COPY the address is required, as from the
+	 * hub, and the pair is written anew also where it stays the same (M2):
+	 * who prepared the copy, the source, the time; the anchor and the key
+	 * are the caller's (keys()).
+	 *
+	 * @param string      $role         See save().
+	 * @param string      $partner_url  See save().
+	 * @param string|null $partner_role See save().
+	 * @param int         $user_id      See save().
+	 * @param string      $source       SOURCE_FORM, SOURCE_HUB or SOURCE_COPY.
+	 * @return array{role_changed:bool,pair_changed:bool}|WP_Error See save().
+	 */
+	public static function save_locked( $role, $partner_url, $partner_role, $user_id, $source ) {
 		$checked = self::validate( $role, $partner_url, $partner_role, $source );
 		if ( array() !== $checked['problems'] ) {
 			return self::invalid( $checked['problems'] );
@@ -450,7 +500,7 @@ class AB_MCP_Staging {
 		$pair_changed = ! $keep_pair && ( '' !== $url || null !== $stored['pair'] );
 		if ( '' === $url ) {
 			unset( $raw['pair'] );
-		} elseif ( ! $keep_pair || $confirms( $stored['pair'] ) ) {
+		} elseif ( ! $keep_pair || $confirms( $stored['pair'] ) || self::SOURCE_COPY === $source ) {
 			$raw['pair'] = array_merge(
 				array(
 					'partner_url'  => $url,
@@ -461,31 +511,26 @@ class AB_MCP_Staging {
 			$confirmed   = $confirmed || $keep_pair;
 		}
 
-		// Another pair takes the anchor of the old one away (a new role never
-		// keeps the pair, see above); before anything is written, so that a
-		// key that cannot be kept as revoked leaves the pair as it was.
-		if ( $pair_changed ) {
-			$forgot = AB_MCP_Sync_Anchor::forget();
-			if ( is_wp_error( $forgot ) ) {
-				return $forgot;
+		// A person changes or confirms role or pair: a preparation of a
+		// staging copy that waits here is withdrawn first, so a copy made
+		// before cannot couple over this decision (H1; the report of a copy is
+		// its own, A3).
+		if ( self::SOURCE_COPY !== $source && ( $role_changed || $pair_changed || $confirmed ) ) {
+			$withdrawn = self::withdraw_copy();
+			if ( is_wp_error( $withdrawn ) ) {
+				return $withdrawn;
 			}
 		}
 
-		// The key of a staging source (Z8, decision 4): a person who confirms
-		// the role staging site (the role written now, as a new role or as the
-		// form's confirmation of the hub's) gives the site a new source id and
-		// key, which the production site has to confirm anew. Made before
-		// anything is written: where the new key is not stored, nothing is,
-		// the role is not confirmed, and renew() has removed the old key.
-		if ( self::ROLE_STAGING === $role && ( $role_changed || $confirms( $stored['role'] ) ) ) {
-			$key = AB_MCP_Sync_Key::renew();
-			if ( is_wp_error( $key ) ) {
-				return $key;
-			}
+		$keys = self::keys( $role, $source, $stored['role'], $pair_changed, $role_changed, $confirms( $stored['role'] ) );
+		if ( is_wp_error( $keys ) ) {
+			return $keys;
 		}
 
 		if ( $role_changed || $pair_changed || $confirmed ) {
-			AB_MCP_Settings::set( self::KEY, self::rebind( $raw ) );
+			// A mere confirmation keeps bind(), and with it the switch and the
+			// account of fetching (H10); a copy's pair is a new site (M2).
+			AB_MCP_Settings::set( self::KEY, $role_changed || $pair_changed || self::SOURCE_COPY === $source ? self::rebind( $raw ) : $raw );
 			// The packages fetched for the old pair go, and a switch with them
 			// (bound to another bind() than the one stored now: where the
 			// record was not stored, everything stays as it was).
@@ -509,6 +554,92 @@ class AB_MCP_Staging {
 	}
 
 	/**
+	 * The anchor and the key a write of save() changes, before anything is
+	 * written. From the report of a copy (SOURCE_COPY): neither; the anchor
+	 * is the caller's (AB_MCP_Sync_Copy::couple(), A3: the old pair keeps
+	 * its trust until the new anchor stands), and the key of a copy is the
+	 * one the live site confirmed (part K2, S1).
+	 *
+	 * @param string     $role           The role written.
+	 * @param string     $source         Where.
+	 * @param array|null $stored_role    The stored role.
+	 * @param bool       $pair_changed   Another pair.
+	 * @param bool       $role_changed   Another role.
+	 * @param bool       $role_confirmed The form confirms the stored role.
+	 * @return true|WP_Error
+	 */
+	private static function keys( $role, $source, $stored_role, $pair_changed, $role_changed, $role_confirmed ) {
+		if ( self::SOURCE_COPY === $source ) {
+			return true;
+		}
+		// Another pair takes the anchor of the old one away (a new role never
+		// keeps the pair, see save_locked()); before anything is written, so
+		// that a key that cannot be kept as revoked leaves the pair as it was.
+		if ( $pair_changed ) {
+			$forgot = AB_MCP_Sync_Anchor::forget();
+			if ( is_wp_error( $forgot ) ) {
+				return $forgot;
+			}
+		}
+		// The key of a staging source (Z8, decision 4): a person who confirms
+		// the role staging site (the role written now, as a new role or as the
+		// form's confirmation of the hub's) gives the site a new source id and
+		// key, which the production site has to confirm anew. Made before
+		// anything is written: where the new key is not stored, nothing is,
+		// the role is not confirmed, and renew() has removed the old key. The
+		// form that confirms a role a copy wrote keeps its key: the live site
+		// confirmed it (H10).
+		$adopted = ! $role_changed && null !== $stored_role && self::SOURCE_COPY === $stored_role['source'];
+		if ( self::ROLE_STAGING === $role && ( $role_changed || $role_confirmed ) && ! $adopted ) {
+			$key = AB_MCP_Sync_Key::renew();
+			if ( is_wp_error( $key ) ) {
+				return $key;
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * Withdraw a preparation of a staging copy that waits on this site
+	 * (AB_MCP_Sync_Copy::withdraw(), H1): before a person's change of role
+	 * or pair is written, under the lock of locked().
+	 *
+	 * @return true|WP_Error The refusal where secret or mark do not read back as gone.
+	 */
+	private static function withdraw_copy() {
+		if ( ! class_exists( 'AB_MCP_Sync_Copy' ) || ! class_exists( 'AB_MCP_Sync_Order' ) || AB_MCP_Sync_Copy::withdraw() ) {
+			return true;
+		}
+		return new WP_Error( 'ab_mcp_staging_withdraw', __( 'Nothing was changed: the staging copy prepared on this site could not be withdrawn (the database refused or changed the write), and a copy made before could still connect. Ask the host to check that the database accepts writes to the options of this site, then save again.', 'alphabridge-mcp' ), array( 'status' => 500 ) );
+	}
+
+	/**
+	 * Run a write of the record or the anchor under the lock of the staging
+	 * copy (AB_MCP_Sync_Copy::OPTION_LOCK), which the report of a copy holds
+	 * while it changes pair and anchor in single rows (A3, A4). Where another
+	 * holds it, nothing runs. Without the classes of the takeover loaded
+	 * (the unit tests of the page) no report of a copy runs, so there is
+	 * nothing to wait for.
+	 *
+	 * @param callable $body The write; what it gives is given.
+	 * @return mixed|WP_Error
+	 */
+	public static function locked( callable $body ) {
+		if ( ! class_exists( 'AB_MCP_Sync_Copy' ) || ! class_exists( 'AB_MCP_Sync_Order' ) ) {
+			return call_user_func( $body );
+		}
+		$lock = AB_MCP_Sync_Order::lock( AB_MCP_Sync_Copy::OPTION_LOCK, AB_MCP_Sync_Copy::LOCK_TTL );
+		if ( null === $lock ) {
+			return new WP_Error( 'ab_mcp_staging_busy', __( 'Nothing was changed: the pair or the key of the staging site is being changed on this site at this moment, for example by the report of a staging copy. Wait a minute, then do it again.', 'alphabridge-mcp' ), array( 'status' => 409 ) );
+		}
+		try {
+			return call_user_func( $body );
+		} finally {
+			AB_MCP_Sync_Order::unlock( AB_MCP_Sync_Copy::OPTION_LOCK, $lock );
+		}
+	}
+
+	/**
 	 * What save() checks, without writing: the problems (codes of
 	 * problem()), the address as it would be stored and the role of the
 	 * other site.
@@ -521,7 +652,8 @@ class AB_MCP_Staging {
 	 */
 	public static function validate( $role, $partner_url, $partner_role, $source ) {
 		$problems = array();
-		$hub      = self::SOURCE_HUB === $source;
+		$copy     = self::SOURCE_COPY === $source;
+		$hub      = self::SOURCE_HUB === $source || $copy;
 		if ( ! $hub && self::SOURCE_FORM !== $source ) {
 			$problems[] = 'source';
 		}
@@ -544,7 +676,7 @@ class AB_MCP_Staging {
 				// stays allowed: a fresh staging server may have no name yet.
 				$problems[] = 'ipv6';
 			}
-			if ( null === $partner_role && ! $hub && self::is_role( $role ) ) {
+			if ( null === $partner_role && ( ! $hub || $copy ) && self::is_role( $role ) ) {
 				$partner_role = self::other_role( $role );
 			}
 			if ( $unconfirm ) {
@@ -1030,7 +1162,8 @@ class AB_MCP_Staging {
 
 	/**
 	 * The checklist of the staging way, in order: role confirmed, a staging
-	 * site there and answering, its preview protection on, the pair set.
+	 * site there and answering, its preview protection on, the pair set; on
+	 * a production site with a pair the key of its staging site confirmed.
 	 * done is true, false, or null where it is not decided here (checked on
 	 * the staging site, or not checked yet: then check says how). An open
 	 * item has its steps, and some a fallback for when the steps fail.
@@ -1060,22 +1193,28 @@ class AB_MCP_Staging {
 				__( 'Role confirmed', 'alphabridge-mcp' ),
 				false,
 				__( 'The role of this site is not confirmed yet, so it counts as the production site.', 'alphabridge-mcp' ),
-				__( '1. Open the page AlphaBridge → Staging. 2. Choose whether this site is the production site or the staging site; the suggestion there is a hint, not proof. 3. Save.', 'alphabridge-mcp' )
+				__( '1. Open the page AlphaBridge → Staging. 2. On the live site, click «Make a staging copy» there: that confirms it as the production site, and the copy made afterwards connects by itself as its staging site. 3. Otherwise choose whether this site is the production site or the staging site; the suggestion there is a hint, not proof. Save.', 'alphabridge-mcp' )
 			);
 		}
 
 		// 2. A staging site there and answering.
 		$title = __( 'Staging site there and answering', 'alphabridge-mcp' );
+		$copy  = null === $pair && ! $staging && class_exists( 'AB_MCP_Sync_Copy' ) && class_exists( 'AB_MCP_Sync_Order' ) ? AB_MCP_Sync_Copy::copy_line() : '';
 		if ( $staging ) {
 			$items[] = self::item( 'staging_connected', $title, true, __( 'This site is the staging site.', 'alphabridge-mcp' ) );
+		} elseif ( '' !== $copy ) {
+			// A copy says where it stands (M3), never «Make a staging copy»
+			// (B12 of the fix).
+			$items[] = self::item( 'staging_connected', $title, false, __( 'No staging site is known for this site yet.', 'alphabridge-mcp' ), $copy );
 		} elseif ( null === $pair ) {
-			// A host's own staging function only where its guide was read
-			// (HOST_GUIDES), with that guide.
+			// The button first (part K4a of «Einrichtung»); a host's own
+			// staging function only where its guide was read (HOST_GUIDES),
+			// with that guide.
 			$guide   = isset( $host['guide'] ) && is_string( $host['guide'] ) ? $host['guide'] : '';
 			$steps   = '' !== $host['name'] && '' !== $guide
 				/* translators: 1: name of the host, such as Kinsta, 2: address of the host's guide. */
-				? sprintf( __( '1. Create a staging copy of this site with the staging function in the control panel of %1$s; its guide: %2$s 2. Install and activate AlphaBridge MCP on the copy. 3. Enter the address of the copy on the page AlphaBridge → Staging of this site, and the address of this site on the copy.', 'alphabridge-mcp' ), $host['name'], $guide )
-				: __( '1. Create a staging copy of this site: with the staging function of your host, if it has one, or with a staging plugin from the WordPress plugin directory. 2. Install and activate AlphaBridge MCP on the copy. 3. Enter the address of the copy on the page AlphaBridge → Staging of this site, and the address of this site on the copy.', 'alphabridge-mcp' );
+				? sprintf( __( '1. Click «Make a staging copy» on the page AlphaBridge → Staging. 2. Within 24 hours, create a staging copy of this site with the staging function in the control panel of %1$s; its guide: %2$s The copy connects by itself as soon as it runs at its new address. 3. Other ways: on a staging site you already have, install and activate AlphaBridge MCP, and enter the address of each site on the page AlphaBridge → Staging of the other.', 'alphabridge-mcp' ), $host['name'], $guide )
+				: __( '1. Click «Make a staging copy» on the page AlphaBridge → Staging. 2. Within 24 hours, create a staging copy of this site: with the staging function of your host, if it has one, or with a staging plugin from the WordPress plugin directory. The copy connects by itself as soon as it runs at its new address. 3. Other ways: on a staging site you already have, install and activate AlphaBridge MCP, and enter the address of each site on the page AlphaBridge → Staging of the other.', 'alphabridge-mcp' );
 			$item             = self::item( 'staging_connected', $title, false, __( 'No staging site is known for this site yet.', 'alphabridge-mcp' ), $steps );
 			$item['fallback'] = self::drafts_fallback();
 			$items[]          = $item;
@@ -1120,6 +1259,25 @@ class AB_MCP_Staging {
 				__( 'No pair is set yet.', 'alphabridge-mcp' ),
 				__( '1. Confirm the role of this site, if it is not yet. 2. Enter the address of the other site on the page AlphaBridge → Staging and save. 3. On the other site, enter the address of this one.', 'alphabridge-mcp' )
 			);
+		}
+
+		// 5. The key of the staging site, only for a production site with a
+		// pair (part K4a of «Einrichtung»): before it, nothing is taken over.
+		if ( self::ROLE_PRODUCTION === $role && null !== $pair ) {
+			$title = __( 'Key of the staging site confirmed', 'alphabridge-mcp' );
+			if ( null !== AB_MCP_Sync_Anchor::active() ) {
+				/* translators: %s: address of the staging site. */
+				$items[] = self::item( 'key_confirmed', $title, true, sprintf( __( 'The key of the staging site %s is confirmed here.', 'alphabridge-mcp' ), $pair['partner_url'] ) );
+			} else {
+				$items[] = self::item(
+					'key_confirmed',
+					$title,
+					false,
+					/* translators: %s: address of the staging site. */
+					sprintf( __( 'No key of the staging site %s is confirmed here yet, so this site takes nothing over from it.', 'alphabridge-mcp' ), $pair['partner_url'] ),
+					__( '1. Open the page AlphaBridge → Staging, Other ways. 2. Fetch the key from the staging site, or enter its pairing code. 3. Compare the fingerprint with the one the staging site shows on its page AlphaBridge → Staging, and confirm it. Or click «Make a staging copy» and copy this site again: the new copy connects by itself.', 'alphabridge-mcp' )
+				);
+			}
 		}
 
 		return $items;
@@ -1205,20 +1363,34 @@ class AB_MCP_Staging {
 	 * first item the assistant can check from here (its check); else
 	 * UNREACHED, a staging site that could not be asked from here (a local
 	 * or private address: its finding says why); else IN_PLACE, the way is
-	 * in place (no item).
+	 * in place (no item). The key of the staging site (key_confirmed, part
+	 * K4a) comes after the check: open, it is the next step once nothing
+	 * else is; confirmed, it proves the staging site answered, so IN_PLACE
+	 * without the check.
 	 *
 	 * @param array $items Checklist.
 	 * @return array{kind:string,item:array|null}
 	 */
 	public static function next_item( array $items ) {
-		$item = self::first_open( $items );
+		$key  = null;
+		$rest = array();
+		foreach ( $items as $item ) {
+			if ( is_array( $item ) && isset( $item['id'] ) && 'key_confirmed' === $item['id'] ) {
+				$key = $item;
+			} else {
+				$rest[] = $item;
+			}
+		}
+		$item = self::first_open( $rest );
 		if ( null !== $item ) {
 			return array(
 				'kind' => self::NEXT_OPEN,
 				'item' => $item,
 			);
 		}
-		foreach ( $items as $item ) {
+		// The key after the check: a staging site that does not answer
+		// stays the next step; a confirmed key proves it answered.
+		foreach ( null !== $key && true === $key['done'] ? array() : $rest as $item ) {
 			if ( isset( $item['check'] ) ) {
 				return array(
 					'kind' => self::NEXT_CHECK,
@@ -1231,6 +1403,12 @@ class AB_MCP_Staging {
 					'item' => $item,
 				);
 			}
+		}
+		if ( null !== $key && false === $key['done'] ) {
+			return array(
+				'kind' => self::NEXT_OPEN,
+				'item' => $key,
+			);
 		}
 		return array(
 			'kind' => self::NEXT_IN_PLACE,
@@ -1267,7 +1445,7 @@ class AB_MCP_Staging {
 			/* translators: %s: address of the production site. */
 			? sprintf( __( 'The staging way is in place: this site is the protected staging site of %s. Make the changes here and show them with the preview password; carry them over to the production site one at a time once they are approved.', 'alphabridge-mcp' ), $other )
 			/* translators: %s: address of the staging site. */
-			: sprintf( __( 'The staging way is in place: the staging site %s answers and is paired with this site. Make the changes there and carry them over to this site one at a time once they are approved.', 'alphabridge-mcp' ), $other );
+			: sprintf( __( 'The staging site %s is paired with this site and its key is confirmed here. Make the changes there; once they are approved, click «Fetch the state from staging» on the page AlphaBridge → Staging to carry them over.', 'alphabridge-mcp' ), $other );
 	}
 
 	/* ----------------------------------------------------------- drafts */
@@ -1456,15 +1634,35 @@ class AB_MCP_Staging {
 	 * key cannot be kept as revoked, nothing is removed.
 	 *
 	 * @return bool|WP_Error Whether a pair was in force; the refusal of
-	 *                       AB_MCP_Sync_Anchor::forget().
+	 *                       withdraw_copy(), of AB_MCP_Sync_Anchor::forget()
+	 *                       or of locked().
 	 */
 	public static function remove_pair() {
+		return self::locked(
+			static function () {
+				return self::remove_pair_locked();
+			}
+		);
+	}
+
+	/**
+	 * The body of remove_pair(), under the lock of locked().
+	 *
+	 * @return bool|WP_Error See remove_pair().
+	 */
+	private static function remove_pair_locked() {
+		$raw = AB_MCP_Settings::get( self::KEY, array() );
+		if ( is_array( $raw ) && array_key_exists( 'pair', $raw ) ) {
+			$withdrawn = self::withdraw_copy();
+			if ( is_wp_error( $withdrawn ) ) {
+				return $withdrawn;
+			}
+		}
 		$forgot = AB_MCP_Sync_Anchor::forget();
 		if ( is_wp_error( $forgot ) ) {
 			return $forgot;
 		}
 		$had = null !== self::record()['pair'];
-		$raw = AB_MCP_Settings::get( self::KEY, array() );
 		if ( is_array( $raw ) && array_key_exists( 'pair', $raw ) ) {
 			unset( $raw['pair'] );
 			AB_MCP_Settings::set( self::KEY, self::rebind( $raw ) );

@@ -89,6 +89,14 @@ $ab_mcp_options = array(
 	'ab_mcp_sync_order_rate',
 	'ab_mcp_sync_order_lock',
 	'ab_mcp_sync_order_making',
+	// The staging copy (part K1a of «Einrichtung»): the secret, the receipt
+	// of the report taken, the lock, the time of the last try of a copy
+	// (K2a), the mark.
+	'ab_mcp_sync_copy',
+	'ab_mcp_sync_copy_done',
+	'ab_mcp_sync_copy_lock',
+	'ab_mcp_sync_copy_try',
+	'ab_mcp_sync_copy_mark',
 	// The pickup of the production site (T5): its state, its open order, its lock.
 	'ab_mcp_sync_pickup',
 	'ab_mcp_sync_pairs_apart',
