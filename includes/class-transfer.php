@@ -996,32 +996,29 @@ final class AB_MCP_Transfer {
 
 	/**
 	 * What the row of a piece changed on both sites offers (P2b of «Paaren»,
-	 * E, H3, B1): null for a conflict of an active pair (the sentence of the
-	 * screen, the way over the AI assistant; «Paaren 2»); else the way, in
-	 * this order: run, the run of this piece is open; result, its last
-	 * takeover for this report wrote and is not wholly taken back (the rows
-	 * of the screen); refused, the piece is not offered with the choice
+	 * E, H3; a conflict of an active pair as well, W2 of «Paaren 2»): the
+	 * way, in this order: run, the run of this piece is open; result, its
+	 * last takeover for this report wrote and is not wholly taken back (the
+	 * rows of the screen); refused, the piece is not offered with the choice
 	 * (decidable()): what holds it back (held), a site where it is deleted
 	 * or in the trash (gone), else nothing; again, its pair, read fresh, is
 	 * neither unclear nor active with STAGING_COUNTS (gone, residual, other
-	 * bases since); form, the plan of the choice (AB_MCP_Sync_Push::
-	 * plan_for_person() with choice staging) with the state of its form, its
-	 * effect and when the object here last changed (live), only for the
-	 * first CHOSEN such rows, whose contents fetching brings (later for the
-	 * others); refused, the refusal of that plan, with image where an image
-	 * did not come along and way where the contents are not here.
+	 * bases since), for a conflict not active; form, the plan of the choice
+	 * (AB_MCP_Sync_Push::plan_for_person() with choice staging) with the
+	 * state of its form, its effect and when the object here last changed
+	 * (live), only for the first CHOSEN such rows, whose contents fetching
+	 * brings (later for the others); refused, the refusal of that plan, with
+	 * image where an image did not come along and way where the contents
+	 * are not here.
 	 *
 	 * @param array      $found  AB_MCP_Sync_Report::find(), done.
 	 * @param array      $entry  The entry.
 	 * @param array|null $taken  Its last closed takeover (taken()).
 	 * @param array|null $run    The open run of a piece of the person.
 	 * @param int        $chosen The rows with a plan so far (changed in place).
-	 * @return array|null
+	 * @return array
 	 */
 	private static function decision_of( array $found, array $entry, $taken, $run, &$chosen ) {
-		if ( 'conflict' === ( $entry['result'] ?? null ) ) {
-			return null;
-		}
 		$n = (int) $entry['n'];
 		if ( is_array( $run ) && (int) $run['entry'] === $n && (string) $run['report_id'] === (string) $found['gid'] ) {
 			return array( 'way' => 'run' );
@@ -1042,8 +1039,11 @@ final class AB_MCP_Transfer {
 				'gone'    => in_array( 'deleted', array( $sides['staging'] ?? null, $sides['live'] ?? null ), true ),
 			);
 		}
-		$pair = AB_MCP_Sync_Pairs::get( (int) $entry['pair']['id'] );
-		if ( ! is_array( $pair ) || ! ( 'unclear' === $pair['state'] || ( 'active' === $pair['state'] && hash_equals( AB_MCP_Sync_Push::STAGING_COUNTS, (string) $pair['base_staging'] ) ) ) ) {
+		// A conflict of an active pair (W2 of «Paaren 2») needs that pair
+		// active; whether its conflict still holds, the plan says (N3).
+		$pair     = AB_MCP_Sync_Pairs::get( (int) $entry['pair']['id'] );
+		$conflict = 'conflict' === $entry['result'];
+		if ( ! is_array( $pair ) || ! ( $conflict ? 'active' === $pair['state'] : ( 'unclear' === $pair['state'] || ( 'active' === $pair['state'] && hash_equals( AB_MCP_Sync_Push::STAGING_COUNTS, (string) $pair['base_staging'] ) ) ) ) ) {
 			return array( 'way' => 'again' );
 		}
 		if ( ++$chosen > self::CHOSEN ) {

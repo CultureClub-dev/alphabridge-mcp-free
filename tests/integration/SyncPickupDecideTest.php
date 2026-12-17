@@ -19,8 +19,11 @@
  * Take back or abort, a second tab after the run closed; the row stands
  * again with its button after abort and Take back, a second tab while the
  * run is open gives the same run; without a button, each with its reason:
- * an image of the contents without its file, the page here in the trash, a
- * conflict of an active pair (B1).
+ * an image of the contents without its file, the page here in the trash; a
+ * conflict of an active pair has its button since «Paaren 2» (W2).
+ *
+ * PA-7 and PA-8 of «Paaren 2»: the conflict of an active pair, its click,
+ * its way back, and the refusals where its plan no longer holds (N3).
  *
  * @package AlphaBridge_MCP
  */
@@ -277,6 +280,81 @@ final class SyncPickupDecideTest extends TestCase {
 		return array( $page, (int) self::entry_of( 'post', 'kontakt' )['n'] );
 	}
 
+	/**
+	 * Pages here and on staging, the same at a first fetching (their pairs
+	 * active), then changed on both sites and fetched again: a conflict of
+	 * an active pair each («Paaren 2»), by name its id here and its entry.
+	 */
+	private static function conflicts( array $names ): array {
+		self::pair();
+		$here  = array();
+		$steps = array();
+		foreach ( $names as $name ) {
+			$here[ $name ] = wp_insert_post( wp_slash( self::args( 'page', $name, 'Gleich.' ) ), true );
+			self::assertIsInt( $here[ $name ] );
+			$steps[] = array(
+				'op'   => 'insert_post',
+				'args' => self::args( 'page', $name, 'Gleich.' ),
+				'as'   => $name,
+			);
+		}
+		$b = self::b( $steps );
+		AB_MCP_Transfer::load();
+		self::fetch();
+		$changes = array();
+		foreach ( $names as $name ) {
+			self::assertSame( 'active', self::pair_of( 'post', $here[ $name ] )['state'], $name . ': the same on both sites, paired by fetching.' );
+			wp_update_post( wp_slash( array( 'ID' => $here[ $name ], 'post_content' => 'Hier anders.' ) ) );
+			$changes[] = array(
+				'op'   => 'update_post',
+				'args' => array(
+					'ID'           => (int) $b[ $name ],
+					'post_content' => 'Dort anders.',
+				),
+			);
+		}
+		self::b( $changes );
+		self::fetch();
+		$out = array();
+		foreach ( $names as $name ) {
+			$entry = self::entry_of( 'post', $name );
+			self::assertSame( 'conflict', $entry['result'] ?? null, $name . ': ' . wp_json_encode( $entry ) );
+			$out[ $name ] = array( $here[ $name ], (int) $entry['n'] );
+		}
+		return $out;
+	}
+
+	/** The hash of the page $id here now, as a takeover binds it. */
+	private static function hash_a( int $id ): string {
+		$now = \AB_MCP_Sync_Proposal::live_now(
+			array(
+				array(
+					'kind' => 'post',
+					'ref'  => (string) $id,
+				),
+			)
+		);
+		self::assertIsArray( $now );
+		return (string) $now[ 'post' . "\0" . $id ];
+	}
+
+	/** The plan of the choice for entry $n, computed fresh. */
+	private static function plan_of( int $n ) {
+		$report = self::report_id();
+		return AB_MCP_Staging_Gate::as_person( static fn() => AB_MCP_Sync_Push::plan_for_person( array( 'report_id' => $report, 'entry' => $n, 'choice' => 'staging' ) ) );
+	}
+
+	/** The way back of the one pair of run $run_id, as the button «Take this pair back» asks it. */
+	private static function way_back( int $run_id ): void {
+		$back = null;
+		foreach ( AB_MCP_Transfer::view( array( 'run' => $run_id ) )['run']['pairs'] ?? array() as $one ) {
+			$back = $one;
+		}
+		self::assertIsArray( $back, 'A pair to take back in run ' . $run_id . '.' );
+		$said = AB_MCP_Transfer::take_back( $run_id, (int) $back['seq'], (string) $back['plan_state'], true );
+		self::assertIsString( $said, is_wp_error( $said ) ? $said->get_error_message() : '' );
+	}
+
 	/* -------------------------------------------------------------- PA-6 */
 
 	/**
@@ -507,10 +585,10 @@ final class SyncPickupDecideTest extends TestCase {
 	 * Prüft: an image of the contents without its file, and the page here in
 	 * the trash: the row has no button and says why with the way; a POST
 	 * with any state writes nothing, the pair byte for byte; a conflict of an
-	 * active pair (B1) has the sentence of the screen with the way over the
-	 * AI assistant and no button; the page here gone since loading refuses
-	 * the click. Sonst: a button for a click that cannot go, or a row that
-	 * names no way.
+	 * active pair has its button since «Paaren 2» (W2; before, B1: the
+	 * sentence of the screen with the way over the AI assistant); the page
+	 * here gone since loading refuses the click. Sonst: a button for a click
+	 * that cannot go, or a row that names no way.
 	 */
 	public function testARowWithoutAButtonSaysWhyAndTheClickWritesNothing(): void {
 		self::pair();
@@ -598,13 +676,13 @@ final class SyncPickupDecideTest extends TestCase {
 		self::assertSame( $pair, self::pair_of( 'post', $trashed ), 'The pair byte for byte.' );
 		self::assertSame( 'trash', self::row_a( $trashed )['post_status'] );
 
-		// The conflict of the active pair (B1).
+		// The conflict of the active pair: its button since «Paaren 2» (W2; B1 before).
 		$n    = (int) self::entry_of( 'post', 'beide' )['n'];
 		$row  = self::row( $n );
 		$html = self::row_html( $n );
-		self::assertNull( $row['decide'] ?? null, (string) wp_json_encode( $row ) );
-		self::assertStringNotContainsString( 'ab_mcp_transfer_decide', $html );
-		self::assertStringContainsString( 'AI assistant', $html );
+		self::assertSame( 'form', $row['decide']['way'] ?? null, (string) wp_json_encode( $row ) );
+		self::assertStringContainsString( 'ab_mcp_transfer_decide', $html );
+		self::assertStringNotContainsString( 'AI assistant', $html );
 		self::assertStringNotContainsString( 'again', $html );
 
 		// The page here gone since the page was loaded.
@@ -942,5 +1020,196 @@ final class SyncPickupDecideTest extends TestCase {
 		self::assertSame( $gallery, (int) self::row_a( $image )['post_parent'], 'Attached to the page on the live site.' );
 		self::assertStringContainsString( 'wp-image-' . $image, self::row_a( $gallery )['post_content'] );
 		self::assertSame( array( 'active', 'active' ), array( self::pair_of( 'post', $gallery )['state'], self::pair_of( 'attachment', $image )['state'] ) );
+	}
+
+	/* ------------------------------------------------- PA-7, PA-8 «Paaren 2» */
+
+	/**
+	 * PA-7 of «Paaren 2» (W2). Prüft: a page on both sites whose pair is
+	 * active and that changed on both since (a conflict: base_live is not
+	 * the hash here) has a row with what the click writes on the live site
+	 * and the button «Take over the staging version»; the click closes its
+	 * run, the live site has the staging version, the pair new bases, and
+	 * the backup of the step holds the changed live version, not the base;
+	 * the way back puts the hash here and the snapshot of the pair back as
+	 * before the click, the row stands again with its button, and a second
+	 * click takes the page over.
+	 * Sonst (red at 632919c0): the row has no form but the sentence with the
+	 * AI assistant, and the plan with the choice says
+	 * ab_mcp_sync_push_undecidable.
+	 */
+	public function testAConflictOfAnActivePairHasItsButtonAndTheWayBackKeepsTheLiveVersion(): void {
+		list( $page, $n ) = self::conflicts( array( 'beide' ) )['beide'];
+		$pair             = self::pair_of( 'post', $page );
+		$snapshot         = AB_MCP_Sync_Pairs::snapshot( (int) $pair['id'] );
+		$hash             = self::hash_a( $page );
+		self::assertSame( 'active', $pair['state'] );
+		self::assertNotSame( $hash, (string) $pair['base_live'], 'Changed here since the pair was aligned.' );
+
+		// The row: what the click writes, and the button.
+		$plan = self::plan_of( $n );
+		self::assertIsArray( $plan, is_wp_error( $plan ) ? $plan->get_error_code() . ': ' . $plan->get_error_message() : '' );
+		$state = self::form_of( $n );
+		$html  = self::row_html( $n );
+		self::assertStringContainsString( 'ab_mcp_transfer_decide', $html );
+		self::assertStringContainsString( 'Changed on both sites. The button takes the staging version over', $html );
+		self::assertStringContainsString( 'Take over the staging version', $html );
+		self::assertStringNotContainsString( 'AI assistant', $html );
+		self::assertContains( $n, array_map( 'intval', array_column( (array) ( self::row( $n )['decide']['effect']['objects'] ?? array() ), 'n' ) ), 'The effect names the piece.' );
+
+		// The click: the staging version on the live site, the changed live version in the backup.
+		$run_id = self::decided( self::post_of( $n, $state ) );
+		self::assertSame( 'closed_done', AB_MCP_Sync_Run::get( $run_id )['state'] ?? null, (string) wp_json_encode( AB_MCP_Sync_Run::get( $run_id ) ) );
+		self::assertSame( 'Dort anders.', self::row_a( $page )['post_content'] );
+		$after = self::pair_of( 'post', $page );
+		self::assertSame( 'active', $after['state'] );
+		self::assertSame( self::hash_a( $page ), (string) $after['base_live'], 'New bases: this site as the run wrote it.' );
+		self::assertNotSame( (string) $pair['base_staging'], (string) $after['base_staging'] );
+		$kept = null;
+		foreach ( AB_MCP_Sync_Run::steps( $run_id ) as $step ) {
+			if ( 'post' === ( $step['parts']['object']['kind'] ?? null ) && is_array( $step['parts']['backup'] ?? null ) ) {
+				$kept = \AB_MCP_Sync_Backup::get( $run_id, $step['parts']['backup'] );
+			}
+		}
+		self::assertIsArray( $kept, is_wp_error( $kept ) ? $kept->get_error_message() : 'A backup of the step.' );
+		self::assertSame( 'Hier anders.', $kept['row']['post_content'] ?? null, 'The backup holds the changed live version.' );
+
+		// The way back: the live version and the pair as before the click, the button again.
+		self::way_back( $run_id );
+		self::assertSame( 'Hier anders.', self::row_a( $page )['post_content'] );
+		self::assertSame( $hash, self::hash_a( $page ), 'The hash here as before the click.' );
+		self::assertSame( $snapshot, AB_MCP_Sync_Pairs::snapshot( (int) $pair['id'] ), 'The pair as before the click.' );
+		$fresh = self::form_of( $n );
+		self::assertNotSame( $state, $fresh );
+		$second = self::decided( self::post_of( $n, $fresh ) );
+		self::assertSame( 'closed_done', AB_MCP_Sync_Run::get( $second )['state'] ?? null );
+		self::assertSame( 'Dort anders.', self::row_a( $page )['post_content'], 'The second click takes the page over.' );
+	}
+
+	/**
+	 * PA-8 of «Paaren 2», the refusals at the place that writes over a
+	 * changed live version. Prüft, each with nothing written, the pair byte
+	 * for byte and the hash here as it was: the page here changed after the
+	 * page was loaded (Gegenprobe: put back, the same POST takes it over);
+	 * an abort after the run began, before its first write (the row stands
+	 * again with its button, the click goes); the pair aligned anew since
+	 * the report (N3), the plan computed fresh with the choice: unclear,
+	 * base_live the hash here, base_staging the hash of the staging line,
+	 * each refused as a plan not shown and the row without its button
+	 * (Gegenprobe: the bases of before aligned again, the fresh form takes
+	 * the page over); the tool plans no run of one piece, with a choice
+	 * neither.
+	 * Sonst (red with the rule N3 off): the fresh plan gives a form, and the
+	 * click with it writes the staging version over the live version.
+	 */
+	public function testTheClickOnAConflictWritesNothingWhereItsPlanNoLongerHolds(): void {
+		$pages = self::conflicts( array( 'erste', 'zweite', 'dritte', 'vierte', 'fuenfte' ) );
+
+		// The page here changed after the page was loaded.
+		list( $page, $n ) = $pages['erste'];
+		$state            = self::form_of( $n );
+		$pair             = self::pair_of( 'post', $page );
+		wp_update_post( wp_slash( array( 'ID' => $page, 'post_content' => 'Inzwischen anders.' ) ) );
+		$hash = self::hash_a( $page );
+		$runs = self::runs();
+		self::refused( self::post_of( $n, $state ) );
+		self::assertSame( $runs, self::runs() );
+		self::assertSame( $pair, self::pair_of( 'post', $page ), 'The pair byte for byte.' );
+		self::assertSame( $hash, self::hash_a( $page ) );
+		wp_update_post( wp_slash( array( 'ID' => $page, 'post_content' => 'Hier anders.' ) ) );
+		self::decided( self::post_of( $n, $state ) );
+		self::assertSame( 'Dort anders.', self::row_a( $page )['post_content'], 'Gegenprobe: put back, the same POST takes it over.' );
+
+		// An abort after the run began, before its first write.
+		list( $page, $n ) = $pages['zweite'];
+		$state            = self::form_of( $n );
+		$pair             = self::pair_of( 'post', $page );
+		$hash             = self::hash_a( $page );
+		$report           = self::report_id();
+		$begun            = AB_MCP_Staging_Gate::as_person( static fn() => AB_MCP_Sync_Push::begin_for_person( array( 'report_id' => $report, 'entry' => $n, 'choice' => 'staging' ), $state, true ) );
+		self::assertIsArray( $begun, is_wp_error( $begun ) ? $begun->get_error_message() : '' );
+		self::assertIsString( AB_MCP_Transfer::abort( (int) $begun['run_id'] ) );
+		self::assertSame( $pair, self::pair_of( 'post', $page ), 'No alignment of an active pair: byte for byte.' );
+		self::assertSame( $hash, self::hash_a( $page ) );
+		self::assertSame( 'Hier anders.', self::row_a( $page )['post_content'] );
+		self::decided( self::post_of( $n, self::form_of( $n ) ) );
+		self::assertSame( 'Dort anders.', self::row_a( $page )['post_content'], 'The row stands again with its button, and the click goes.' );
+
+		// The pair aligned anew since the report (N3), the plan computed fresh.
+		foreach ( array(
+			'dritte'  => 'unclear',
+			'vierte'  => 'base_live',
+			'fuenfte' => 'base_staging',
+		) as $name => $case ) {
+			list( $page, $n ) = $pages[ $name ];
+			$pair             = self::pair_of( 'post', $page );
+			$id               = (int) $pair['id'];
+			$plan             = self::plan_of( $n );
+			self::assertIsArray( $plan, $case . ': ' . ( is_wp_error( $plan ) ? $plan->get_error_message() : '' ) );
+			$item = array_values( array_filter( $plan['objects'], static fn( $one ) => (int) $one['n'] === $n ) )[0];
+			$read = AB_MCP_Sync_Pairs::snapshot_hash( AB_MCP_Sync_Pairs::snapshot( $id ) );
+			$set  = 'unclear' === $case
+				? AB_MCP_Sync_Pairs::set_state( $id, 'unclear', $read )
+				: AB_MCP_Sync_Pairs::realign(
+					$id,
+					array(
+						'canon'        => (string) $pair['canon'],
+						'base_live'    => 'base_live' === $case ? (string) $item['live_hash'] : (string) $pair['base_live'],
+						'base_staging' => 'base_staging' === $case ? (string) $item['staging_hash'] : (string) $pair['base_staging'],
+					),
+					$read,
+					true
+				);
+			self::assertFalse( is_wp_error( $set ), $case . ': ' . ( is_wp_error( $set ) ? $set->get_error_message() : '' ) );
+			$changed = self::pair_of( 'post', $page );
+			$hash    = self::hash_a( $page );
+			$runs    = self::runs();
+			$fresh   = self::plan_of( $n );
+			if ( is_array( $fresh ) ) {
+				// Only with the rule off (the red run): the click with the fresh form writes.
+				self::took( self::post_of( $n, (string) $fresh['form'] ) );
+			}
+			self::assertSame( $hash, self::hash_a( $page ), $case . ': nothing written here.' );
+			self::assertSame( $changed, self::pair_of( 'post', $page ), $case . ': the pair byte for byte.' );
+			self::assertSame( $runs, self::runs(), $case . ': no run.' );
+			self::assertInstanceOf( \WP_Error::class, $fresh, $case );
+			self::assertSame( 'ab_mcp_sync_push_shown', $fresh->get_error_code(), $case . ': ' . $fresh->get_error_message() );
+			$html = self::row_html( $n );
+			self::assertStringNotContainsString( 'ab_mcp_transfer_decide', $html, $case . ': ' . $html );
+			self::assertStringContainsString( 'Fetch the state from staging', $html, $case . ': the way.' );
+
+			// Gegenprobe: the bases of before aligned again, the fresh form takes the page over.
+			$back = AB_MCP_Sync_Pairs::realign(
+				$id,
+				array(
+					'canon'        => (string) $pair['canon'],
+					'base_live'    => (string) $pair['base_live'],
+					'base_staging' => (string) $pair['base_staging'],
+				),
+				AB_MCP_Sync_Pairs::snapshot_hash( AB_MCP_Sync_Pairs::snapshot( $id ) ),
+				true
+			);
+			self::assertFalse( is_wp_error( $back ), $case );
+			self::decided( self::post_of( $n, self::form_of( $n ) ) );
+			self::assertSame( 'Dort anders.', self::row_a( $page )['post_content'], $case . ': Gegenprobe.' );
+		}
+
+		// The tool plans no run of one piece, with a choice neither (over the
+		// connection of the report, so only the mode is refused).
+		$args = array(
+			'action'                  => 'plan',
+			'report_id'               => self::report_id(),
+			'select'                  => array( $n ),
+			\AB_MCP_Sync_Single::MODE => $n,
+			'choices'                 => array(
+				array(
+					'entry'  => $n,
+					'choice' => 'staging_wins',
+				),
+			),
+		);
+		$tool = AB_MCP_Staging_Gate::as_person( static fn() => AB_MCP_Sync_Push::call( $args ) );
+		self::assertInstanceOf( \WP_Error::class, $tool );
+		self::assertStringContainsString( 'single_item', $tool->get_error_message() );
 	}
 }
