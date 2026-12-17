@@ -311,8 +311,11 @@ final class TransferAllTest extends TestCase {
 	/**
 	 * AU-5 of «alles übernehmen». Prüft: with 51 new pages the entrance
 	 * gives goes the 50 of the first page and later 1, and the block names
-	 * the one past the first 50 with the way and «Take over all 50».
-	 * Sonst: the block without later.
+	 * the one past the first 50 with the way and «Take over all 50»; part
+	 * A2b: the chain of its click takes exactly these 50 (50 runs closed
+	 * done, «Taken over: 50 of 50.»), and after fetching again the button
+	 * names the one: «Take over all 1».
+	 * Sonst: the block without later; the chain takes the 51st as well.
 	 */
 	public function testFiftyOneNewPagesGiveFiftyAtTheButtonAndOneLater(): void {
 		self::pair();
@@ -333,5 +336,426 @@ final class TransferAllTest extends TestCase {
 		$html = AB_MCP_Transfer_View::html( $view );
 		self::assertStringContainsString( '1 more page, post or image is past the first 50. Once these are taken over, use Fetch the state from staging above again: each fetch brings the next ones. Then use Take over all again.', $html );
 		self::assertStringContainsString( 'Take over all 50', $html );
+
+		$runs = self::runs();
+		$said = self::to_the_end( $all );
+		self::assertSame( 'Taken over: 50 of 50.', $said );
+		self::assertSame( $runs + 50, self::runs() );
+		self::assertStringContainsString( 'Taken over: 50 of 50.', self::text( AB_MCP_Transfer_View::html( AB_MCP_Transfer::view() ) ) );
+		$missing = array_values( array_filter( array_map( static fn( string $name ): string => substr( $name, strlen( 'post:' ) ), $names ), static fn( string $slug ): bool => null === get_page_by_path( $slug, OBJECT, 'page' ) ) );
+		self::assertCount( 1, $missing, 'The chain took exactly the 50 of the button.' );
+		self::as_person( static fn(): array => self::planned( $names ) );
+		$view = AB_MCP_Transfer::view();
+		self::assertSame( array( self::n_of( $view['entrance'], $missing[0] ) ), array_column( $view['entrance']['all']['goes'], 'n' ) );
+		self::assertStringContainsString( 'Take over all 1', AB_MCP_Transfer_View::html( $view ) );
+	}
+
+	/* ------------------------------------------- part A2b: the chain */
+
+	/** The runs of A, closed ones as well. */
+	private static function runs(): int {
+		global $wpdb;
+		return (int) $wpdb->get_var( 'SELECT COUNT(*) FROM `' . AB_MCP_Sync_Schema::table( 'runs' ) . '`' ); // phpcs:ignore WordPress.DB
+	}
+
+	/** The steps of the runs of A. */
+	private static function steps(): int {
+		global $wpdb;
+		return (int) $wpdb->get_var( 'SELECT COUNT(*) FROM `' . AB_MCP_Sync_Schema::table( 'steps' ) . '`' ); // phpcs:ignore WordPress.DB
+	}
+
+	/** The chains as the option keeps them, past its cache. */
+	private static function chains(): array {
+		wp_cache_delete( AB_MCP_Transfer_All::OPTION, 'options' );
+		return (array) get_option( AB_MCP_Transfer_All::OPTION, array() );
+	}
+
+	/** The text of HTML, a space where a tag was. */
+	private static function text( string $html ): string {
+		return trim( (string) preg_replace( '/\s+/u', ' ', html_entity_decode( wp_strip_all_tags( str_replace( '<', ' <', $html ) ), ENT_QUOTES, 'UTF-8' ) ) );
+	}
+
+	/** What «Take over all» takes on the page of the person now. */
+	private static function all_now(): array {
+		$all = AB_MCP_Transfer::view()['entrance']['all'] ?? null;
+		self::assertIsArray( $all );
+		return $all;
+	}
+
+	/** One click on the form of the chain with the report and the print of $all, its nonce checked. */
+	private static function click( array $all ) {
+		return AB_MCP_Transfer_All::take( (string) $all['report_id'], (string) $all['print'], true );
+	}
+
+	/** Clicks on the form of $all until its chain ended: the answer of the last click. */
+	private static function to_the_end( array $all ) {
+		for ( $i = 0; $i < 60; $i++ ) {
+			$said = self::click( $all );
+			self::assertIsString( $said, is_wp_error( $said ) ? $said->get_error_code() . ': ' . $said->get_error_message() : '' );
+			if ( 1 === preg_match( '/^Taken over: \d+ of \d+\.$/', $said ) ) {
+				return $said;
+			}
+		}
+		self::fail( 'The chain did not end.' );
+	}
+
+	/**
+	 * The page of the person after two fetchings: $changed the same on both
+	 * sites at the first, then changed only on staging; $both changed on
+	 * both sites since, later on staging. The ids of A and of B by name.
+	 *
+	 * @return array{0:array<string,int>,1:array<string,int>}
+	 */
+	private static function fetched_twice( array $changed, array $both = array() ): array {
+		self::pair();
+		$here  = array();
+		$steps = array();
+		foreach ( array_merge( $changed, $both ) as $name ) {
+			$here[ $name ] = wp_insert_post( wp_slash( self::args( 'page', $name, 'Gleich.' ) ), true );
+			self::assertIsInt( $here[ $name ] );
+			$steps[] = array(
+				'op'   => 'insert_post',
+				'args' => self::args( 'page', $name, 'Gleich.' ),
+				'as'   => $name,
+			);
+		}
+		$b = self::b( $steps );
+		AB_MCP_Transfer::load();
+		self::fetch();
+		foreach ( $both as $name ) {
+			wp_update_post( wp_slash( array( 'ID' => $here[ $name ], 'post_content' => 'Hier anders.' ) ) );
+		}
+		$later = gmdate( 'Y-m-d H:i:s', time() + HOUR_IN_SECONDS );
+		$steps = array();
+		foreach ( array_merge( $changed, $both ) as $name ) {
+			$steps[] = array( 'op' => 'update_post', 'args' => array( 'ID' => (int) $b[ $name ], 'post_content' => 'Auf Staging neu: ' . $name . '.' ) );
+		}
+		foreach ( $both as $name ) {
+			$steps[] = array( 'op' => 'raw_post', 'post' => (int) $b[ $name ], 'set' => array( 'post_modified_gmt' => $later, 'post_modified' => $later ) );
+		}
+		self::b( $steps );
+		self::fetch();
+		return array( $here, $b );
+	}
+
+	/**
+	 * A form sent to the handler of «Take over all» (admin-post.php), as
+	 * $method: how it ended, die or redirect, with its text or address.
+	 */
+	private static function took_all( array $post, string $method = 'POST' ): array {
+		$die      = static fn() => static function ( $message ) {
+			throw new \RuntimeException( 'die:' . ( is_wp_error( $message ) ? $message->get_error_message() : (string) $message ) );
+		};
+		$redirect = static function ( $location ) {
+			throw new \RuntimeException( 'redirect:' . (string) $location );
+		};
+		$before = $_SERVER['REQUEST_METHOD'] ?? null;
+		add_filter( 'wp_die_handler', $die );
+		add_filter( 'wp_redirect', $redirect );
+		$_SERVER['REQUEST_METHOD'] = $method;
+		$_POST                     = $post;
+		$_REQUEST                  = $post;
+		try {
+			( new \AB_MCP_Admin() )->handle_transfer_all();
+		} catch ( \RuntimeException $e ) {
+			return explode( ':', $e->getMessage(), 2 );
+		} finally {
+			remove_filter( 'wp_die_handler', $die );
+			remove_filter( 'wp_redirect', $redirect );
+			$_POST    = array();
+			$_REQUEST = array();
+			if ( null === $before ) {
+				unset( $_SERVER['REQUEST_METHOD'] );
+			} else {
+				$_SERVER['REQUEST_METHOD'] = $before;
+			}
+		}
+		self::fail( 'The handler ended without dying or a redirect.' );
+	}
+
+	/**
+	 * A click whose run is begun and whose going on is refused: the right
+	 * of the person goes right after the run was written (the filter query
+	 * at its INSERT), so that the run stays open. Its refusal.
+	 */
+	private function refused_after_begin( array $all ): \WP_Error {
+		$table = AB_MCP_Sync_Schema::table( 'runs' );
+		$deny  = static function ( array $caps ): array {
+			$caps['manage_options'] = false;
+			return $caps;
+		};
+		$armed = false;
+		$query = function ( $sql ) use ( $table, $deny, &$armed ) {
+			if ( ! $armed && false !== stripos( (string) $sql, 'INSERT INTO `' . $table . '`' ) ) {
+				$armed             = true;
+				$this->caps_filter = $deny;
+				add_filter( 'user_has_cap', $deny );
+			}
+			return $sql;
+		};
+		add_filter( 'query', $query );
+		try {
+			$said = self::click( $all );
+		} finally {
+			remove_filter( 'query', $query );
+			remove_filter( 'user_has_cap', $deny );
+			$this->caps_filter = null;
+		}
+		self::assertTrue( $armed );
+		self::assertInstanceOf( \WP_Error::class, $said );
+		return $said;
+	}
+
+	/**
+	 * AU-3 of «alles übernehmen» (step 6 with (ii), N3). Prüft, with four
+	 * pages changed only on staging and one changed on both sites:
+	 * (4) without manage_options, as a GET, without, with an old or another
+	 * nonce, nothing is written and no chain kept; (5) while the lock of the
+	 * chains is held a click gets the sentence (ii), runs, steps and chains
+	 * the same; (3) a piece saved on the live site after the page was
+	 * loaded: the first click writes nothing and keeps no entry; (1) one
+	 * click a piece to the end: three runs closed done, each with its backup
+	 * until its seven days, the page «Taken over: 3 of 3.», the rows changed
+	 * on both sites keep their form and their button; (6) an entry without
+	 * the run its piece began (the request ended before it was kept): the
+	 * next click goes on with that run, no second one; (2) the same form
+	 * again after the end writes nothing.
+	 * Sonst: red at 2bc1ae83 (no chain); a click writes past the nonce, the
+	 * lock or a changed page, a piece is taken over twice.
+	 */
+	public function testTakeOverAllTakesOnePieceAClickToTheEndAndNothingElse(): void {
+		list( $here ) = self::fetched_twice( array( 'eins', 'zwei', 'drei', 'vier' ), array( 'beide' ) );
+		$view  = AB_MCP_Transfer::view();
+		$all   = $view['entrance']['all'];
+		$rows  = array_column( $view['entrance']['unpaired']['rows'], null, 'n' );
+		$beide = $rows[ self::n_of( $view['entrance'], 'beide' ) ]['decide'] ?? null;
+		self::assertSame( 'form', $beide['way'] ?? null, wp_json_encode( $beide ) );
+		self::assertCount( 4, $all['goes'] );
+		$nothing = function ( string $case ): void {
+			self::assertSame( array(), self::chains(), $case . ': no chain kept.' );
+			self::assertSame( 0, self::runs(), $case . ': no run.' );
+		};
+		$post = array(
+			'action'    => 'ab_mcp_transfer_all',
+			'report_id' => (string) $all['report_id'],
+			'state'     => (string) $all['print'],
+			'do'        => 'go',
+			'_wpnonce'  => wp_create_nonce( 'ab_mcp_transfer_all_' . $all['report_id'] . '_' . $all['print'] ),
+		);
+
+		// (4) No right, a GET, no nonce, the nonce of another print or report.
+		$editor = wp_insert_user(
+			array(
+				'user_login' => 'redaktor-alle',
+				'user_pass'  => wp_generate_password(),
+				'role'       => 'editor',
+			)
+		);
+		self::assertIsInt( $editor );
+		wp_set_current_user( $editor );
+		try {
+			$took = self::took_all( $post );
+		} finally {
+			wp_set_current_user( self::admin() );
+		}
+		self::assertSame( array( 'die', 'Insufficient permissions.' ), $took );
+		$nothing( 'no right' );
+		$took = self::took_all( $post, 'GET' );
+		self::assertSame( 'die', $took[0] );
+		self::assertStringContainsString( 'work only from their buttons', $took[1] );
+		$nothing( 'GET' );
+		$other = array(
+			'none'         => array_diff_key( $post, array( '_wpnonce' => true ) ),
+			'other print'  => array( '_wpnonce' => wp_create_nonce( 'ab_mcp_transfer_all_' . $all['report_id'] . '_' . str_repeat( 'a', 64 ) ) ) + $post,
+			'other report' => array( '_wpnonce' => wp_create_nonce( 'ab_mcp_transfer_all_' . str_repeat( 'a', 32 ) . '_' . $all['print'] ) ) + $post,
+		);
+		foreach ( $other as $case => $sent ) {
+			self::assertSame( 'die', self::took_all( $sent )[0], $case );
+			$nothing( $case );
+		}
+		self::assertSame( 'redirect', self::took_all( array_diff_key( $post, array( 'do' => true ) ) )[0], 'without do=go' );
+		$nothing( 'without do=go' );
+
+		// (5) The lock of the chains held.
+		$lock = \AB_MCP_Sync_Order::lock( AB_MCP_Transfer_All::LOCK, AB_MCP_Transfer_All::LOCK_TTL );
+		self::assertNotNull( $lock );
+		try {
+			$said = self::click( $all );
+		} finally {
+			\AB_MCP_Sync_Order::unlock( AB_MCP_Transfer_All::LOCK, $lock );
+		}
+		self::assertInstanceOf( \WP_Error::class, $said );
+		self::assertSame( 'ab_mcp_transfer_all_busy', $said->get_error_code() );
+		self::assertSame( 'Nothing was written here: taking over all is already running in another tab, or a request ended early; this frees itself within five minutes. Wait a moment, then load this page again.', $said->get_error_message() );
+		self::assertSame( 0, self::steps() );
+		$nothing( 'lock' );
+
+		// (3) A piece saved on the live site after the page was loaded.
+		wp_update_post( wp_slash( array( 'ID' => $here['vier'], 'post_content' => 'Auf Live gespeichert.' ) ) );
+		$said = self::click( $all );
+		self::assertInstanceOf( \WP_Error::class, $said );
+		self::assertSame( 'ab_mcp_transfer_all_changed', $said->get_error_code() );
+		$nothing( 'saved on live' );
+		self::assertSame( 'Auf Live gespeichert.', get_post( $here['vier'] )->post_content );
+
+		// (6) and (1): the request of the first piece ends after its run began
+		// and before the entry kept it; then one piece a click to the end.
+		$all = self::all_now();
+		self::assertCount( 3, $all['goes'], wp_json_encode( $all['goes'] ) );
+		self::assertNotContains( self::n_of( AB_MCP_Transfer::view()['entrance'], 'vier' ), array_column( $all['goes'], 'n' ) );
+		$this->refused_after_begin( $all );
+		$first = self::last_run();
+		self::assertSame( 'open', $first['state'] );
+		$chains                      = self::chains();
+		$chains[0]['goes'][0]['run'] = 0;
+		$chains[0]['held']           = '';
+		update_option( AB_MCP_Transfer_All::OPTION, $chains, false );
+		$said = self::click( $all );
+		self::assertSame( 1, self::runs(), '(6) the same run, no second one: ' . ( is_wp_error( $said ) ? $said->get_error_message() : $said ) );
+		self::assertSame( array( (int) $first['run_id'], 'done' ), array( (int) self::chains()[0]['goes'][0]['run'], self::chains()[0]['goes'][0]['is'] ), wp_json_encode( self::chains()[0]['goes'][0] ) );
+		self::assertSame( 'closed_done', AB_MCP_Sync_Run::get( (int) $first['run_id'] )['state'] );
+		self::assertSame( 'Taken over: 3 of 3.', self::to_the_end( $all ) );
+		self::assertSame( 3, self::runs() );
+		global $wpdb;
+		foreach ( array_map( 'intval', (array) $wpdb->get_col( 'SELECT run_id FROM `' . AB_MCP_Sync_Schema::table( 'runs' ) . '`' ) ) as $id ) { // phpcs:ignore WordPress.DB
+			$run = AB_MCP_Sync_Run::get( $id );
+			self::assertSame( 'closed_done', $run['state'] );
+			self::assertSame(
+				array(
+					'state' => 'until',
+					'until' => (int) $run['forward_closed_at'] + 7 * DAY_IN_SECONDS,
+				),
+				AB_MCP_Transfer::backups( $run, AB_MCP_Sync_Schema::backup_rows() ),
+				'Run ' . $id . ' keeps its backup.'
+			);
+		}
+		foreach ( array( 'eins', 'zwei', 'drei' ) as $name ) {
+			self::assertSame( 'Auf Staging neu: ' . $name . '.', get_post( $here[ $name ] )->post_content );
+		}
+		$view = AB_MCP_Transfer::view();
+		$html = AB_MCP_Transfer_View::html( $view );
+		self::assertStringContainsString( 'Taken over: 3 of 3.', self::text( $html ) );
+		$after = array_column( $view['entrance']['unpaired']['rows'], null, 'n' )[ self::n_of( $view['entrance'], 'beide' ) ]['decide'] ?? null;
+		// Its way, effect and times stay; the state of its form is computed
+		// anew with each page, as after the takeover of one piece by its row.
+		self::assertSame( array_diff_key( $beide, array( 'form' => true ) ), array_diff_key( (array) $after, array( 'form' => true ) ), 'The row changed on both sites keeps its decision.' );
+		self::assertStringContainsString( 'value="' . $after['form'] . '"', $html, 'and its button.' );
+		self::assertSame( 'Hier anders.', get_post( $here['beide'] )->post_content );
+
+		// (2) The same form again.
+		$steps = self::steps();
+		self::assertSame( 'Taken over: 3 of 3.', self::click( $all ) );
+		self::assertSame( array( 3, $steps ), array( self::runs(), self::steps() ) );
+	}
+
+	/**
+	 * M1 of «alles übernehmen». Prüft: a piece whose run began and whose
+	 * going on was refused (the right of the person gone right after the
+	 * run was written): its run stands in the entry, the chain holds with
+	 * the refusal as its sentence, the page says «Take over all stopped:»
+	 * with it, and the next click begins no run.
+	 * Sonst: the run is not in the entry, the chain goes on with the next
+	 * piece and the open run of the first stays without a word.
+	 */
+	public function testARunBegunAndRefusedStandsInTheEntryAndHoldsTheChain(): void {
+		self::fetched_twice( array( 'eins', 'zwei' ) );
+		$all   = self::all_now();
+		$said = $this->refused_after_begin( $all );
+		$run   = self::last_run();
+		$chain = self::chains()[0];
+		self::assertSame( 'open', $run['state'] );
+		self::assertSame( array( (int) $run['run_id'], '' ), array( (int) $chain['goes'][0]['run'], $chain['goes'][0]['is'] ) );
+		self::assertSame( $said->get_error_message(), $chain['held'] );
+		self::assertSame( '', $chain['goes'][1]['is'] );
+		$view = AB_MCP_Transfer::view();
+		self::assertFalse( $view['chain']['open'] );
+		self::assertStringContainsString( 'Take over all stopped: ' . $said->get_error_message(), self::text( AB_MCP_Transfer_View::html( $view ) ) );
+		self::assertSame( 'Taken over: 0 of 2.', self::click( $all ) );
+		self::assertSame( 1, self::runs() );
+	}
+
+	/**
+	 * M2 of «alles übernehmen». Prüft: a chain whose last step is 601
+	 * seconds old is ended: the page carries no mark and says it rested,
+	 * «Take over all» stands there anew for the rest, and the form of the
+	 * old chain writes nothing.
+	 * Sonst: the old chain goes on by itself or by its form after ten
+	 * minutes.
+	 */
+	public function testAChainTenMinutesWithoutAStepEndsAndItsFormWritesNothing(): void {
+		self::fetched_twice( array( 'eins', 'zwei', 'drei' ) );
+		$all = self::all_now();
+		self::assertIsString( self::click( $all ) );
+		$chains                = self::chains();
+		$chains[0]['moved']    = time() - 601;
+		update_option( AB_MCP_Transfer_All::OPTION, $chains, false );
+		$view = AB_MCP_Transfer::view();
+		self::assertFalse( $view['chain']['open'] );
+		$html = AB_MCP_Transfer_View::html( $view );
+		self::assertStringNotContainsString( 'data-ab-auto=', $html );
+		self::assertStringContainsString( 'Take over all rested for ten minutes and ended there: use Take over all again for the rest.', self::text( $html ) );
+		self::assertStringContainsString( 'Take over all 2', $html );
+		self::assertNotSame( $all['print'], $view['entrance']['all']['print'] );
+		$runs = self::runs();
+		self::assertSame( 'Taken over: 1 of 3.', self::click( $all ) );
+		self::assertSame( $runs, self::runs() );
+	}
+
+	/**
+	 * AU-4 of «alles übernehmen» (N4). Prüft: with three pages changed only
+	 * on staging, the last changed on the live site after the first click:
+	 * the chain ends «Taken over: 2 of 3.», the one not taken over with its
+	 * sentence and way, «Take all back» named; the live site keeps what was
+	 * saved there and no run began for it.
+	 * Sonst: the chain overwrites the live change, or stops at it without
+	 * a word.
+	 */
+	public function testAPieceChangedOnTheLiveSiteDuringTheChainWaitsWithItsWay(): void {
+		list( $here ) = self::fetched_twice( array( 'eins', 'zwei', 'drei' ) );
+		$view = AB_MCP_Transfer::view();
+		$all  = $view['entrance']['all'];
+		self::assertCount( 3, $all['goes'] );
+		$last = (int) end( $all['goes'] )['n'];
+		$name = '';
+		foreach ( array( 'eins', 'zwei', 'drei' ) as $one ) {
+			$name = self::n_of( $view['entrance'], $one ) === $last ? $one : $name;
+		}
+		self::assertIsString( self::click( $all ) );
+		wp_update_post( wp_slash( array( 'ID' => $here[ $name ], 'post_content' => 'Live behalten.' ) ) );
+		self::to_the_end( $all );
+		self::assertSame( 2, self::runs() );
+		self::assertSame( 'Live behalten.', get_post( $here[ $name ] )->post_content );
+		$waits = array_values( array_filter( self::chains()[0]['goes'], static fn( array $piece ): bool => 'waits' === $piece['is'] ) );
+		self::assertSame( array( $last ), array_column( $waits, 'n' ) );
+		self::assertNotSame( '', $waits[0]['said'] );
+		$text = self::text( AB_MCP_Transfer_View::html( AB_MCP_Transfer::view() ) );
+		self::assertStringContainsString( 'Taken over: 2 of 3.', $text );
+		self::assertStringContainsString( '1 was not taken over: ' . $waits[0]['said'], $text );
+		self::assertStringContainsString( 'What was taken over stays; Take all back takes it back.', $text );
+	}
+
+	/**
+	 * AU-4 of «alles übernehmen» with the setting of M4 (N5 (2)). Prüft:
+	 * two new posts with the same new image: the chain takes the first and
+	 * the image arrives with its run, «Taken over: 2 of 2.» after one run;
+	 * the second post is not on the live site.
+	 * Sonst: a second run for the image, or the second post on live.
+	 */
+	public function testTheImageTheFirstPostBringsArrivesWithItAndTheSecondPostStays(): void {
+		self::pair();
+		self::paired( self::staged() );
+		$image = self::upload_b( 'fest.jpg', 'image/jpeg', self::jpeg( 800, 600, array( 200, 120, 40 ) ), array( 'post_title' => 'Fest' ), 'Ein Fest' );
+		foreach ( array( 'erster', 'zweiter' ) as $slug ) {
+			self::on_b( self::args( 'post', $slug, '<!-- wp:paragraph --><p>' . $slug . '</p><!-- /wp:paragraph -->', array( 'meta_input' => array( '_thumbnail_id' => $image ) ) ) );
+		}
+		self::as_person( static fn(): array => self::planned( array( 'post:erster', 'post:zweiter', 'attachment:2026/10/fest.jpg' ) ) );
+		$all = self::all_now();
+		self::assertCount( 2, $all['goes'] );
+		self::assertSame( 'Taken over: 2 of 2.', self::to_the_end( $all ) );
+		self::assertSame( 1, self::runs() );
+		self::assertSame( array( 'done', 'arrived' ), array_column( self::chains()[0]['goes'], 'is' ) );
+		self::assertNull( get_page_by_path( 'zweiter', OBJECT, 'post' ) );
+		self::assertInstanceOf( \WP_Post::class, get_page_by_path( 'erster', OBJECT, 'post' ) );
+		self::assertStringContainsString( 'Taken over: 2 of 2.', self::text( AB_MCP_Transfer_View::html( AB_MCP_Transfer::view() ) ) );
 	}
 }
