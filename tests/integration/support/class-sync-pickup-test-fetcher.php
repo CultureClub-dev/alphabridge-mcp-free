@@ -33,10 +33,17 @@ final class SyncPickupTestFetcher {
 	/** @var array Fields of B's step of op order over the defaults. */
 	private $over;
 
-	/** @param array $over Fields of B's step (headers, answer, …) over the defaults. */
-	public function __construct( array $over = array() ) {
-		$this->inner = AB_MCP_Test_Sync_Fetcher::for_sites();
-		$this->over  = $over;
+	/** @var bool Whether B's step gets the announcement of A's order (AB_MCP_Sync_Order::ACCEPTS) as A sent it; without, as an order of an older live site. */
+	private $accepts;
+
+	/**
+	 * @param array $over    Fields of B's step (headers, answer, …) over the defaults.
+	 * @param bool  $accepts False: B's step without the announcement («Datum», PA-9 (c2)).
+	 */
+	public function __construct( array $over = array(), bool $accepts = true ) {
+		$this->inner   = AB_MCP_Test_Sync_Fetcher::for_sites();
+		$this->over    = $over;
+		$this->accepts = $accepts;
 	}
 
 	/**
@@ -61,7 +68,8 @@ final class SyncPickupTestFetcher {
 				'op'      => 'order',
 				'as'      => 'r',
 				'query'   => $query,
-				'headers' => array( 'X-AlphaBridge-Order-Secret' => (string) ( $args['headers']['X-AlphaBridge-Order-Secret'] ?? '' ) ),
+				'headers' => array( 'X-AlphaBridge-Order-Secret' => (string) ( $args['headers']['X-AlphaBridge-Order-Secret'] ?? '' ) )
+					+ ( $this->accepts && isset( $args['headers']['X-AlphaBridge-Order-Accepts'] ) ? array( 'X-AlphaBridge-Order-Accepts' => (string) $args['headers']['X-AlphaBridge-Order-Accepts'] ) : array() ),
 				'ask'     => true,
 			),
 			$this->over

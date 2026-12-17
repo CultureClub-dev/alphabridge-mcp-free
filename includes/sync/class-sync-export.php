@@ -163,6 +163,10 @@ final class AB_MCP_Sync_Export {
 	 *                            names the staging side). For purpose env:
 	 *                            attachment_lists, true for the line attached
 	 *                            (AB_MCP_Sync_Env::read()); without it none.
+	 *                            For purpose inventory: modified, true for
+	 *                            the time of the last save on the open
+	 *                            lines (the order announced it, line());
+	 *                            without it none.
 	 * @return array|WP_Error The package (answer()).
 	 */
 	public static function make( $purpose, $cursor = null, $objects = null, $for = null ) {
@@ -237,7 +241,8 @@ final class AB_MCP_Sync_Export {
 		if ( is_wp_error( $kinds ) ) {
 			return $kinds;
 		}
-		$lines = array_map( array( __CLASS__, 'line' ), $sorted['packed'] );
+		$modified = is_array( $for ) && true === ( $for['modified'] ?? null );
+		$lines    = array_map( static fn( $object ) => self::line( $object, $modified ), $sorted['packed'] );
 		$next  = $read['cursor'];
 		$text  = $read['index'];
 		unset( $read, $sorted['packed'] );
@@ -1423,12 +1428,16 @@ final class AB_MCP_Sync_Export {
 	 * ids (instances). Of its content
 	 * nothing: a possible reference only by its place, never its value;
 	 * what the inventory adds later is not in it until it stands on this
-	 * list.
+	 * list. With $modified (the order announced it, AB_MCP_Sync_Order::
+	 * ACCEPTS) an open line carries the time of the last save of its post
+	 * or attachment (modified), where its reader found one; a held line
+	 * never, and without $modified no line.
 	 *
-	 * @param array $object An object of the inventory (AB_MCP_Sync_Inventory::entry()).
+	 * @param array $object   An object of the inventory (AB_MCP_Sync_Inventory::entry()).
+	 * @param bool  $modified Whether the order announced modified.
 	 * @return array
 	 */
-	public static function line( array $object ) {
+	public static function line( array $object, $modified = false ) {
 		// Without a status of the inventory: as locked, and held below (fail
 		// closed; branch 9). entry() always gives one.
 		$status = isset( $object['status'] ) && is_string( $object['status'] ) ? $object['status'] : null;
@@ -1446,7 +1455,7 @@ final class AB_MCP_Sync_Export {
 		if ( null === $status || 'b9' === $status || array() !== $credentials['mixed'] || self::credential_locked( $object['locks'] ) ) {
 			return $line;
 		}
-		return $line + array(
+		$open = $line + array(
 			'canon'           => $object['canon'],
 			'hash'            => $object['hash'],
 			'mapped'          => isset( $object['mapped'] ) ? $object['mapped'] : null,
@@ -1458,6 +1467,10 @@ final class AB_MCP_Sync_Export {
 			'possible'        => self::fields( $object['possible'], array( 'at' ) ),
 			'b9'              => array_values( array_map( 'strval', $credentials['b9'] ) ),
 		) + array_intersect_key( $object, array_flip( array( 'instances', 'meta', 'post_status' ) ) );
+		if ( true === $modified && is_int( $object['modified'] ?? null ) && $object['modified'] > 0 ) {
+			$open['modified'] = $object['modified'];
+		}
+		return $open;
 	}
 
 	/**

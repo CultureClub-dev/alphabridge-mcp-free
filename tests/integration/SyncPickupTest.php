@@ -231,6 +231,8 @@ final class SyncPickupTest extends TestCase {
 				$this->seen['second'] = $ask( (string) $query['order'] );
 				$this->seen['secret'] = (string) $args['headers']['X-AlphaBridge-Order-Secret'];
 				$this->seen['order']  = (string) $query['order'];
+				$this->seen['url']    = (string) $url;
+				$this->seen['args']   = $args;
 				return new \WP_Error( 'ab_it_pickup_gone', 'No answer (test).' );
 			}
 		};
@@ -267,6 +269,28 @@ final class SyncPickupTest extends TestCase {
 		self::assertGreaterThan( time(), $right['data']['expires'] );
 		self::assertLessThanOrEqual( time() + 120, $right['data']['expires'] );
 		self::assertNull( \AB_MCP_Sync_Order::row( AB_MCP_Sync_Pickup::OPTION_ORDER ), 'The order is closed.' );
+
+		// PA-9 (c1) of «Datum»: the order of this version keeps the frozen
+		// conditions of the reader of 14580918 (an older staging site): the
+		// sheet has exactly its eleven keys (a literal), the request is a GET
+		// without a body with the one parameter order, the announcement only
+		// in its header. Sonst: the announcement as a key of the sheet, which
+		// an older staging site refuses as an unknown route.
+		self::assertSame( array( 'cursor', 'expires', 'format', 'key_id', 'live', 'order', 'purpose', 'refs', 'report_hash', 'secret', 'staging' ), $keys, 'The eleven keys of the sheet at 14580918.' );
+		parse_str( (string) parse_url( $seen['url'], PHP_URL_QUERY ), $asked );
+		self::assertSame( array( 'rest_route', 'order' ), array_keys( $asked ) );
+		self::assertSame( '/alphabridge/v1/staging-order', $asked['rest_route'] );
+		self::assertArrayNotHasKey( 'body', $seen['args'], 'A GET without a body.' );
+		self::assertArrayNotHasKey( 'method', $seen['args'] );
+		self::assertSame(
+			array(
+				'Accept'                      => 'application/json',
+				'X-AlphaBridge-Order-Secret'  => $seen['secret'],
+				'X-AlphaBridge-Order-Accepts' => 'modified',
+			),
+			$seen['args']['headers'],
+			'The announcement in its header beside the secret, nowhere else.'
+		);
 	}
 
 	/* ------------------------------------------------------------ T5-6 */

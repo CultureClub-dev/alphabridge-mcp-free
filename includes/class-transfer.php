@@ -1005,8 +1005,9 @@ final class AB_MCP_Transfer {
 	 * neither unclear nor active with STAGING_COUNTS (gone, residual, other
 	 * bases since), for a conflict not active; form, the plan of the choice
 	 * (AB_MCP_Sync_Push::plan_for_person() with choice staging) with the
-	 * state of its form, its effect and when the object here last changed
-	 * (live), only for the first CHOSEN such rows, whose contents fetching
+	 * state of its form, its effect, when the object here last changed
+	 * (live) and when on staging (staging, the plan's staging_at, 0 without
+	 * a checked date; «Datum»), only for the first CHOSEN such rows, whose contents fetching
 	 * brings (later for the others); refused, the refusal of that plan, with
 	 * image where an image did not come along and way where the contents
 	 * are not here.
@@ -1078,10 +1079,11 @@ final class AB_MCP_Transfer {
 		}
 		$live = get_post( (int) $entry['live']['ref'] );
 		return array(
-			'way'    => 'form',
-			'form'   => (string) $plan['form'],
-			'effect' => $plan['effect'],
-			'live'   => $live instanceof WP_Post ? (int) strtotime( $live->post_modified_gmt . ' UTC' ) : 0,
+			'way'     => 'form',
+			'form'    => (string) $plan['form'],
+			'effect'  => $plan['effect'],
+			'live'    => $live instanceof WP_Post ? AB_MCP_Sync_Rows::modified_at( $live->post_modified_gmt ) : 0,
+			'staging' => (int) ( $plan['staging_at'] ?? 0 ),
 		);
 	}
 

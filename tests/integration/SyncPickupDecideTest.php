@@ -75,10 +75,11 @@ final class SyncPickupDecideTest extends TestCase {
 	/**
 	 * A whole fetching; with $first, one request only (the fetching then
 	 * runs); with $between, step by step, that function once the stage
-	 * media is reached, then on to the end.
+	 * media is reached, then on to the end; with $accepts false, B gets the
+	 * orders without the announcement (as from an older live site).
 	 */
-	private static function fetch( bool $first = false, ?callable $between = null ): void {
-		$fetcher = new SyncPickupTestFetcher();
+	private static function fetch( bool $first = false, ?callable $between = null, bool $accepts = true ): void {
+		$fetcher = new SyncPickupTestFetcher( array(), $accepts );
 		if ( $first || null !== $between ) {
 			$t                         = 0.0;
 			AB_MCP_Sync_Pickup::$clock = static function () use ( &$t ) {
@@ -309,8 +310,9 @@ final class SyncPickupDecideTest extends TestCase {
 	 * active), then changed on both sites and fetched again: a conflict of
 	 * an active pair each («Paaren 2»), by name its id here and its entry.
 	 * $titles: by name, the title it gets here and on staging with the change.
+	 * $accepts: as fetch().
 	 */
-	private static function conflicts( array $names, array $titles = array() ): array {
+	private static function conflicts( array $names, array $titles = array(), bool $accepts = true ): array {
 		self::pair();
 		$here  = array();
 		$steps = array();
@@ -325,7 +327,7 @@ final class SyncPickupDecideTest extends TestCase {
 		}
 		$b = self::b( $steps );
 		AB_MCP_Transfer::load();
-		self::fetch();
+		self::fetch( false, null, $accepts );
 		$changes = array();
 		foreach ( $names as $name ) {
 			self::assertSame( 'active', self::pair_of( 'post', $here[ $name ] )['state'], $name . ': the same on both sites, paired by fetching.' );
@@ -340,7 +342,7 @@ final class SyncPickupDecideTest extends TestCase {
 			);
 		}
 		self::b( $changes );
-		self::fetch();
+		self::fetch( false, null, $accepts );
 		$out = array();
 		foreach ( $names as $name ) {
 			$entry = self::entry_of( 'post', $name );
@@ -1119,6 +1121,97 @@ final class SyncPickupDecideTest extends TestCase {
 		$second = self::decided( self::post_of( $n, $fresh ) );
 		self::assertSame( 'closed_done', AB_MCP_Sync_Run::get( $second )['state'] ?? null );
 		self::assertSame( 'Dort anders.', self::row_a( $page )['post_content'], 'The second click takes the page over.' );
+	}
+
+	/**
+	 * PA-9 (e) of «Datum» on the live site: a conflict whose live version
+	 * holds no time in post_modified_gmt (empty, the zero date, 30 February,
+	 * 1969; the version as the object cache gives it, since the table does
+	 * not hold the first and the third): decision_of() gives live exactly 0,
+	 * and the row has no sentence «Last changed on the live site». With the
+	 * stored time the row says it.
+	 * Sonst (red at 2b05aff9): for none of the four decision_of() gives 0
+	 * (the time of now, a negative number, the 2nd of March, -1).
+	 */
+	public function testAStoredTimeOfTheLiveVersionThatIsNoTimeGivesTheRowNoDate(): void {
+		list( $page, $n ) = self::conflicts( array( 'datum' ) )['datum'];
+		$stored           = (string) get_post( $page )->post_modified_gmt;
+		self::assertGreaterThan( 0, \AB_MCP_Sync_Rows::modified_at( $stored ) );
+		self::assertSame( \AB_MCP_Sync_Rows::modified_at( $stored ), self::row( $n )['decide']['live'] ?? null, 'The stored time.' );
+		self::assertStringContainsString( 'Last changed on the live site:', self::row_html( $n ) );
+		global $wpdb;
+		$raw = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$wpdb->posts} WHERE ID = %d", $page ) );
+		self::assertIsObject( $raw );
+		try {
+			foreach ( array( '', '0000-00-00 00:00:00', '2026-02-30 10:00:00', '1969-12-31 23:59:59' ) as $value ) {
+				$cached                    = clone $raw;
+				$cached->post_modified_gmt = $value;
+				$cached->filter            = 'raw';
+				wp_cache_set( $page, $cached, 'posts' );
+				self::assertSame( $value, get_post( $page )->post_modified_gmt, 'The live version carries the value.' );
+				self::assertSame( 0, self::row( $n )['decide']['live'] ?? null, '«' . $value . '»: no date.' );
+				$html = self::row_html( $n );
+				self::assertStringContainsString( 'Take over the staging version', $html, '«' . $value . '»: the row as before.' );
+				self::assertStringNotContainsString( 'Last changed on the live site', $html, '«' . $value . '»: no sentence of a date.' );
+			}
+		} finally {
+			wp_cache_delete( $page, 'posts' );
+		}
+	}
+
+	/**
+	 * PA-9 (c2) of «Datum», with D2. Prüft: a conflict fetched without the
+	 * announcement (B gets the orders as from an older live site): no date
+	 * of staging, decision_of() gives staging exactly 0, the row has the
+	 * date of the live site only, no sentence of staging, and its button as
+	 * before. Fetched again as this version fetches, with the announcement:
+	 * staging is the time B stores for the page (post_modified_gmt there,
+	 * set past every hook), and the row says it below the date of the live
+	 * site, never which is newer, the button ab-btn ab-btn--ghost after
+	 * sentence R; the click with that form takes the page over (the date
+	 * is in no state of the form).
+	 * Sonst: red with a date of staging where its line has none (staging_at()
+	 * with the time of now in place of the field).
+	 */
+	public function testTheDateOfStagingComesOnlyWithTheAnnouncementAndStandsBelowThatOfLive(): void {
+		list( $page, $n ) = self::conflicts( array( 'beide' ), array(), false )['beide'];
+		$live             = \AB_MCP_Sync_Rows::modified_at( (string) get_post( $page )->post_modified_gmt );
+		self::assertGreaterThan( 0, $live );
+		$said = 'Last changed on the live site: ' . wp_date( 'Y-m-d H:i', $live ) . '.';
+		$row  = self::row( $n );
+		self::assertSame( 'form', $row['decide']['way'] ?? null, (string) wp_json_encode( $row ) );
+		self::assertSame( 0, $row['decide']['staging'] ?? null, 'Without the announcement no date of staging.' );
+		$html = self::row_html( $n );
+		self::assertStringContainsString( $said, $html );
+		self::assertStringNotContainsString( 'Last changed on the staging site', $html );
+		self::assertGreaterThan( 0, self::every_button_says_r() );
+
+		// Staging stores another time for the page, past every hook; fetched with the announcement.
+		self::b(
+			array(
+				array(
+					'op'   => 'raw_post',
+					'post' => (int) self::entry_of( 'post', 'beide' )['staging']['ref'],
+					'set'  => array( 'post_modified_gmt' => '2025-11-02 08:15:00' ),
+				),
+			)
+		);
+		self::fetch();
+		$entry = self::entry_of( 'post', 'beide' );
+		self::assertSame( 'conflict', $entry['result'] ?? null, (string) wp_json_encode( $entry ) );
+		$n       = (int) $entry['n'];
+		$staging = gmmktime( 8, 15, 0, 11, 2, 2025 );
+		self::assertSame( $staging, self::row( $n )['decide']['staging'] ?? null, 'The time B stores.' );
+		self::assertSame( $live, self::row( $n )['decide']['live'] ?? null );
+		$html = self::row_html( $n );
+		$says = 'Last changed on the staging site: ' . wp_date( 'Y-m-d H:i', $staging ) . '.';
+		self::assertStringContainsString( $says, $html );
+		self::assertLessThan( (int) strpos( $html, $says ), (int) strpos( $html, $said ), 'Below the date of the live site: ' . $html );
+		self::assertDoesNotMatchRegularExpression( '/\b(newer|older)\b/i', wp_strip_all_tags( $html ) );
+		self::assertGreaterThan( 0, self::every_button_says_r() );
+		$run_id = self::decided( self::post_of( $n, self::form_of( $n ) ) );
+		self::assertSame( 'closed_done', AB_MCP_Sync_Run::get( $run_id )['state'] ?? null, (string) wp_json_encode( AB_MCP_Sync_Run::get( $run_id ) ) );
+		self::assertSame( 'Dort anders.', self::row_a( $page )['post_content'] );
 	}
 
 	/**

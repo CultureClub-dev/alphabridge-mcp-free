@@ -12009,6 +12009,10 @@ msgstr "Alterado nos dois sites. O botão assume a versão do staging; no site d
 msgid "Last changed on the live site: %s."
 msgstr "Última alteração no site de produção: %s."
 
+#, php-format
+msgid "Last changed on the staging site: %s."
+msgstr "Última alteração no site de staging: %s."
+
 msgid "Take over the staging version"
 msgstr "Assumir a versão do staging"
 

@@ -746,7 +746,7 @@ final class AB_MCP_Sync_Push {
 		);
 		// The choice of the person (P2a of «Paaren»): the state without the
 		// pair of the piece, which the click confirms (begin_for_person()).
-		$plan += array_filter( array( 'state_open' => self::open_state( $binds, $one, $items ) ) );
+		$plan += self::open_of( $binds, $one, $items, $staging['lines'] );
 		if ( null !== $existing ) {
 			$plan['existing_run'] = $existing;
 		}
@@ -781,6 +781,49 @@ final class AB_MCP_Sync_Push {
 			}
 		}
 		return $compared;
+	}
+
+	/**
+	 * What a plan of the choice adds (P2a of «Paaren»): its state without
+	 * the pair of its piece (state_open, open_state()) and when the piece
+	 * last changed on staging (staging_at, «Datum»), for the row of the page
+	 * only, never in the state, fingerprint() or chosen_form(); nothing
+	 * without the choice.
+	 *
+	 * @param array      $binds   What the state binds (plan()).
+	 * @param array|null $one     AB_MCP_Sync_Single::context(), or null.
+	 * @param array[]    $items   The items of the plan by entry.
+	 * @param array      $staging The staging lines of the report.
+	 * @return array
+	 */
+	private static function open_of( array $binds, $one, array $items, array $staging ) {
+		$state = self::open_state( $binds, $one, $items );
+		return null === $state ? array() : array(
+			'state_open' => $state,
+			'staging_at' => self::staging_at( $items[ $one['n'] ], $staging ),
+		);
+	}
+
+	/**
+	 * When the piece last changed on the staging site («Datum»): the field
+	 * modified of its line in the report, which staging gives only where the
+	 * order announced it (AB_MCP_Sync_Order::ACCEPTS) and its row holds a
+	 * time (AB_MCP_Sync_Rows::modified_at()), checked here the same way, as
+	 * that time written in UTC. Anything else, a line without it included
+	 * (an order not announced, an older staging site), is no date: 0.
+	 *
+	 * @param array $item    The item of the piece.
+	 * @param array $staging The staging lines of the report.
+	 * @return int The time, or 0.
+	 */
+	private static function staging_at( array $item, array $staging ) {
+		foreach ( $staging as $line ) {
+			if ( is_array( $line ) && isset( $line['kind'], $line['ref'] ) && (string) $item['kind'] === (string) $line['kind'] && AB_MCP_Sync_Post_Writer::bytes( $line['ref'] ) === (string) $item['staging_ref'] ) {
+				$at = $line['modified'] ?? null;
+				return is_int( $at ) && $at > 0 && AB_MCP_Sync_Rows::modified_at( gmdate( 'Y-m-d H:i:s', $at ) ) === $at ? $at : 0;
+			}
+		}
+		return 0;
 	}
 
 	/**

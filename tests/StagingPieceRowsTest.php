@@ -1320,6 +1320,117 @@ final class StagingPieceRowsTest extends TestCase {
 		}
 	}
 
+	/** The HTML of the page with one conflict (entry 11) whose decide is $decide over a form with no effect. */
+	private static function conflict_html( array $decide ): string {
+		$decide += array(
+			'way'    => 'form',
+			'form'   => str_repeat( 'a', 64 ),
+			'effect' => array(
+				'objects' => array(),
+				'images'  => array(),
+				'out'     => array(),
+			),
+		);
+		$both    = array(
+			'same'  => 0,
+			'live'  => 0,
+			'count' => 1,
+			'rows'  => array(
+				array(
+					'n'        => 11,
+					'kind'     => 'post',
+					'subtype'  => 'page',
+					'identity' => array( 'post_name' => 'contact' ),
+					'why'      => 'choose',
+					'sides'    => array(
+						'staging' => 'changed',
+						'live'    => 'changed',
+					),
+					'decide'   => $decide,
+				),
+			),
+		);
+		return AB_MCP_Transfer_View::html( self::view( self::entrance( array(), array( 'unpaired' => $both ) ) ) );
+	}
+
+	/**
+	 * PA-10 of «Datum». Prüft, on the row of a conflict with its button:
+	 * (a) with a date of both sites, the date of the live site as before
+	 * and below it «Last changed on the staging site: %s.», never the word
+	 * newer or older; (b) without a date of staging (0, or none in the
+	 * decide), the date of the live site only and no sentence of staging,
+	 * not one with an empty date; (c) the title of the page with markup,
+	 * on staging and the live title in sentence R, stays text. The button
+	 * stays ab-btn ab-btn--ghost after sentence R in each.
+	 * Sonst: (a) the row without the sentence of staging; (b) a sentence of
+	 * staging with an empty date; (c) the markup as HTML (red without
+	 * esc_html in replaces_html()).
+	 */
+	public function testAConflictRowGivesTheDateOfStagingBelowThatOfLiveAndNeverWhichIsNewer(): void {
+		$live    = 1765000000;
+		$staging = 1765090000;
+		$says    = static function ( int $at, string $site ): string {
+			return 'Last changed on the ' . $site . ' site: ' . wp_date( 'Y-m-d H:i', $at ) . '.';
+		};
+		$ghost   = static function ( string $html, string $said ): string {
+			$buttons = self::xpath( $html )->query( '//*[@data-entry="11"]//button' );
+			self::assertSame( 1, $buttons->length, $said );
+			self::assertSame( 'ab-btn ab-btn--ghost', $buttons->item( 0 )->getAttribute( 'class' ), 'Never the main button: ' . $said );
+			$row = self::row( $html, 11 );
+			self::assertMatchesRegularExpression( '#The click replaces the version on the live site.*Take over the staging version$#', $row, 'Sentence R before the button: ' . $said );
+			return $row;
+		};
+
+		// (a) Both dates: live as before, staging below it, no judgement.
+		$html = self::conflict_html(
+			array(
+				'live'    => $live,
+				'staging' => $staging,
+			)
+		);
+		$row  = $ghost( $html, '(a)' );
+		self::assertStringContainsString( $says( $live, 'live' ), $row, '(a) ' . $row );
+		self::assertStringContainsString( $says( $staging, 'staging' ), $row, '(a) ' . $row );
+		self::assertLessThan( strpos( $row, $says( $staging, 'staging' ) ), strpos( $row, $says( $live, 'live' ) ), '(a) Staging below live: ' . $row );
+		self::assertLessThan( strpos( $row, 'The click replaces' ), strpos( $row, $says( $staging, 'staging' ) ), '(a) Both before sentence R: ' . $row );
+		self::assertDoesNotMatchRegularExpression( '/\b(newer|older)\b/i', $row, '(a) ' . $row );
+
+		// (b) No date of staging: only that of live, no empty sentence.
+		foreach ( array( '0' => array( 'staging' => 0 ), 'none' => array() ) as $case => $without ) {
+			$row = $ghost( self::conflict_html( array( 'live' => $live ) + $without ), '(b) ' . $case );
+			self::assertStringContainsString( $says( $live, 'live' ), $row, '(b) ' . $case . ': ' . $row );
+			self::assertStringNotContainsString( 'Last changed on the staging site', $row, '(b) ' . $case . ': ' . $row );
+			self::assertDoesNotMatchRegularExpression( '/site:\s*\./', $row, '(b) ' . $case . ': ' . $row );
+			self::assertDoesNotMatchRegularExpression( '/\b(newer|older)\b/i', $row, '(b) ' . $case . ': ' . $row );
+		}
+
+		// (c) A title with markup stays text, next to both dates.
+		$html = self::conflict_html(
+			array(
+				'live'    => $live,
+				'staging' => $staging,
+				'effect'  => array(
+					'objects' => array(
+						array(
+							'n'          => 11,
+							'name'       => 'Kontakt <b>neu</b>',
+							'live_title' => '<img src=x onerror=alert(1)>Impressum',
+						),
+					),
+					'images'  => array(),
+					'out'     => array(),
+				),
+			)
+		);
+		$row  = $ghost( $html, '(c)' );
+		self::assertStringContainsString( 'Kontakt <b>neu</b>', $row, '(c) The name as text: ' . $row );
+		self::assertStringContainsString( 'the page “<img src=x onerror=alert(1)>Impressum”', $row, '(c) ' . $row );
+		self::assertStringContainsString( $says( $staging, 'staging' ), $row, '(c) ' . $row );
+		self::assertSame( 0, self::xpath( $html )->query( '//*[@data-entry="11"]//img | //*[@data-entry="11"]//b' )->length, '(c) No markup of the titles as HTML.' );
+		self::assertStringContainsString( '&lt;img src=x onerror=alert(1)&gt;Impressum', $html );
+		self::assertStringContainsString( 'Kontakt &lt;b&gt;neu&lt;/b&gt;', $html );
+	}
+
 	/**
 	 * B2 of the Behebung at the end of «Paaren 2». Prüft: with 21 pages
 	 * changed on both sites, the row after the first 20 (its decide refused,

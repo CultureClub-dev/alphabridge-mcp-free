@@ -469,7 +469,7 @@ final class SyncSafeCallsTest extends TestCase {
 			'__' => array( 57, 'the refusals and errors the tools wp_site_* pass on, in the language of the site as they are made; the locale of the site and its bundled translation are read, no value the takeover compares or hashes; checked_before() alone reads a placeholder of a value not shown, and a credential it finds there hides that value in the answer, never a write (branch 13 text/z8, Codex rounds 1 and 2).' ),
 		),
 		'class-sync-order.php' => array(
-			'->get_header'                         => array( 1, 'proven(): the secret of the order in its header, compared with the sheet of the production site; a request value, no stored value.' ),
+			'->get_header'                         => array( 2, 'proven(): the secret of the order in its header, compared with the sheet of the production site; accepts(): the announcement in its header after proven(), checked against ACCEPTED; request values, no stored value.' ),
 			'AB_MCP_Site_Mode::is_full'            => array( 1, 'fulfil(): a package is made only on a site with full access, as the tools need it (no_permit «mode»).' ),
 			'AB_MCP_Staging::bind'                 => array( 6, 'fulfil(), allow(), forbid(), off(), bound() and account(): the value the pair is bound to now (bound(): as stored, past every cache, for make() after the package and forget()); the switches «off» and «on», a package made and its mark count only for the pair they were made for.' ),
 			'AB_MCP_Staging::new_bind'             => array( 2, 'allow() and forbid(): a bind for a pair stored before there was one, so the switch «on» or «off» is bound to it.' ),

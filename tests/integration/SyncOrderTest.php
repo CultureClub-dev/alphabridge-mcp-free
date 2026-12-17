@@ -455,6 +455,109 @@ final class SyncOrderTest extends TestCase {
 		self::assertSame( 200, $back['back']['status'], 'Switched off and on again: made. ' . wp_json_encode( $back['back']['data'] ) );
 	}
 
+	/* -------------------------------------------- PA-9 (d) of «Datum» */
+
+	/** The fields of a line LINE_FIELDS names at 14580918, before «Datum»: what an older import takes. */
+	const OLD_FIELDS = array( 'b9', 'canon', 'complete', 'hash', 'identity', 'instances', 'kind', 'locks', 'mapped', 'mapped_possible', 'meta', 'possible', 'post_status', 'reason_code', 'ref', 'refs', 'size', 'status', 'target', 'twin', 'unread' );
+
+	/**
+	 * PA-9 (d) and (a) of «Datum», with Messung N1: an older production site
+	 * against this staging site. An order without the header
+	 * X-AlphaBridge-Order-Accepts, with «Modified», an empty value, 300
+	 * characters, «modified,x» and the header twice is served as before
+	 * (200), and so is the export as the tool makes it (make() with the
+	 * arguments it passes, op export): every line inside the 21 fields of the
+	 * import at 14580918. With «modified» and « modified » the open lines of
+	 * the page and the image carry the time of their last save, and nothing
+	 * else differs: the same lines and payload, key for key, the series
+	 * apart. The header as WordPress builds the request from the server
+	 * reaches respond(); a sheet with a twelfth key is an unknown route.
+	 * Sonst: fulfil() passes the announcement always (the orders not
+	 * announced carry modified).
+	 */
+	public function testOnlyTheHeaderOfTheOrderAnnouncesTheDateAndEveryOtherOrderIsServedAsBefore(): void {
+		self::pair();
+		$page  = self::on_b( array( 'post_type' => 'page', 'post_title' => 'Datum', 'post_name' => 'datum', 'post_status' => 'publish', 'post_content' => 'Inhalt.' ) );
+		$image = self::upload_b( 'datum.jpg', 'image/jpeg', self::jpeg( 4, 4, array( 10, 20, 30 ) ) );
+		self::b(
+			array(
+				array( 'op' => 'raw_post', 'post' => $page, 'set' => array( 'post_modified_gmt' => '2026-10-01 08:00:00' ) ),
+				array( 'op' => 'raw_post', 'post' => $image, 'set' => array( 'post_modified_gmt' => '2026-10-02 09:30:00' ) ),
+			)
+		);
+		$dated = array(
+			'post:' . $page       => gmmktime( 8, 0, 0, 10, 1, 2026 ),
+			'attachment:' . $image => gmmktime( 9, 30, 0, 10, 2, 2026 ),
+		);
+		$header = 'X-AlphaBridge-Order-Accepts';
+		$cases  = array(
+			'without'        => array( array(), false ),
+			'Modified'       => array( array( $header => 'Modified' ), false ),
+			'empty'          => array( array( $header => '' ), false ),
+			'300 characters' => array( array( $header => str_pad( 'modified', 300, ',modified' ) ), false ),
+			'modified,x'     => array( array( $header => 'modified,x' ), false ),
+			'twice'          => array( array( $header => array( 'modified', 'modified' ) ), false ),
+			'modified'       => array( array( $header => 'modified' ), true ),
+			' modified '     => array( array( $header => ' modified ' ), true ),
+			'the tool'       => array( null, false ),
+		);
+		$packages = array();
+		foreach ( $cases as $case => list( $extra, $announced ) ) {
+			if ( null === $extra ) {
+				$got = array(
+					'status' => 200,
+					'data'   => self::b(
+						array(
+							array(
+								'op'      => 'export',
+								'purpose' => 'inventory',
+								'as'      => 'x',
+							),
+						)
+					)['x'],
+				);
+			} else {
+				$o   = self::sheet();
+				$got = self::b( array( self::step( $o, 'r', array( 'headers' => array( 'X-AlphaBridge-Order-Secret' => $o['secret'] ) + $extra ) ) ) )['r'];
+			}
+			self::assertSame( 200, $got['status'], $case . ': ' . wp_json_encode( $got['data'] ) );
+			// One package taken over before the next order (an account keeps three open exports at most).
+			$taken = \AB_MCP_Sync_Import::taken( self::import_package( $got['data'], 'inventory', null ) );
+			self::assertIsArray( $taken, is_wp_error( $taken ) ? $case . ': ' . $taken->get_error_message() : $case );
+			$lines = array();
+			foreach ( $taken['lines'] as $line ) {
+				$key = $line['kind'] . ':' . $line['ref'];
+				self::assertSame( array(), array_values( array_diff( array_keys( $line ), self::OLD_FIELDS, $announced ? array( 'modified' ) : array() ) ), $case . ': ' . $key );
+				if ( isset( $dated[ $key ] ) ) {
+					self::assertArrayHasKey( 'hash', $line, $case . ': ' . $key . ' is an open line.' );
+					self::assertSame( $announced ? $dated[ $key ] : null, $line['modified'] ?? null, $case . ': ' . $key );
+				}
+				unset( $line['modified'] );
+				$lines[] = $line;
+			}
+			$packages[ $case ] = array(
+				'lines'  => $lines,
+				'answer' => array_intersect_key( $got['data'], array_flip( array( 'purpose', 'objects', 'chunks', 'kinds', 'withheld', 'credentials' ) ) ),
+			);
+		}
+		self::assertGreaterThan( 2, count( $packages['without']['lines'] ) );
+		foreach ( $packages as $case => $package ) {
+			self::assertSame( $packages['without'], $package, $case . ': the same lines and payload, key for key, the date apart.' );
+		}
+
+		// The header as WordPress builds the request from the server: respond() gets it.
+		$request = new \WP_REST_Request( 'GET', '/alphabridge/v1/staging-order' );
+		$request->set_headers( rest_get_server()->get_headers( array( 'HTTP_X_ALPHABRIDGE_ORDER_ACCEPTS' => 'modified', 'HTTP_X_ALPHABRIDGE_ORDER_SECRET' => str_repeat( 'a', 64 ) ) ) );
+		self::assertSame( 'modified', $request->get_header( \AB_MCP_Sync_Order::ACCEPTS ) );
+		self::assertSame( str_repeat( 'a', 64 ), $request->get_header( \AB_MCP_Sync_Order::HEADER ) );
+		// A sheet with a twelfth key: asked back, then an unknown route.
+		$more = self::sheet( 'inventory', array( 'accepts' => 'modified' ) );
+		$got  = self::b( array( self::step( $more, 'more' ) ) )['more'];
+		self::assertSame( 404, $got['status'] );
+		self::assertSame( self::no_route(), $got['data'] );
+		self::assertCount( 1, $got['calls'] );
+	}
+
 	/* ------------------------------------------------------------ helpers */
 
 	/** A new order of A: its id, its secret and the sheet A gives for it (as P2 will). */
