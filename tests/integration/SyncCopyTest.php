@@ -29,6 +29,18 @@
  * report at all (M3 on the live site: the pair keeps its trust); the first
  * save on a copy keeps the key the live site confirmed and bind() (H10).
  *
+ * T-1 (part K2a, two sites): A prepares, its tables go to B with the
+ * address replaced over the options (as the staging tool of a host does;
+ * measured as M1: secret, origin and account come over); B reports once,
+ * from its own WordPress (bin/site-call.php, support/copy-site.php), and is
+ * then the staging site of A with the source copy and the account of who
+ * prepared it; its key is the active anchor of A (via copy), the secret,
+ * the mark and the row of the try are gone on B, a second claim asks
+ * nothing; nothing is fetched without a person (M1 of the Fable check
+ * point: no pickup, no order on either site), and the manifest of the
+ * first inventory B packs for its pair holds on A. Red before K2a: B stays
+ * production.
+ *
  * @package AlphaBridge_MCP
  */
 
@@ -38,11 +50,13 @@ namespace AlphaBridge\Tests\Integration;
 
 use AB_MCP_Admin;
 use AB_MCP_Auth;
+use AB_MCP_IT_Process;
 use AB_MCP_IT_Sites;
 use AB_MCP_Settings;
 use AB_MCP_Staging;
 use AB_MCP_Sync_Anchor;
 use AB_MCP_Sync_Copy;
+use AB_MCP_Sync_Manifest;
 use AB_MCP_Sync_Key;
 use AB_MCP_Sync_Order;
 use LogicException;
@@ -59,6 +73,12 @@ final class SyncCopyTest extends TestCase {
 	private const ANCHOR = 'ab_mcp_sync_anchor';
 
 	private const RETIRED = 'ab_mcp_sync_anchor_retired';
+
+	/** The address of B as a copy (support/copy-site.php). */
+	private const COPY = 'https://kopie.example';
+
+	/** The rows of a fetch: the pickup of the live site, the orders of the staging site. */
+	private const FETCH = array( 'ab_mcp_sync_pickup', 'ab_mcp_sync_pickup_order', 'ab_mcp_sync_order_on', 'ab_mcp_sync_order_made', 'ab_mcp_sync_order_seen' );
 
 	/** The rows the change of the anchor writes, in its order (A3). */
 	private const ROWS = array( self::ANCHOR, 'ab_mcp_options', self::DONE, self::RETIRED, self::SECRET );
@@ -404,7 +424,130 @@ final class SyncCopyTest extends TestCase {
 		self::assertSame( $bind, AB_MCP_Staging::bind(), 'A confirmation keeps bind().' );
 	}
 
+	public function testACloneReportsOnceAndIsTheStagingSiteOfItsLiveSiteWithTheKeyAnchoredThere(): void {
+		$admin = (int) AB_MCP_IT_Sites::site( 'a' )['admin']['user_id'];
+		AB_MCP_IT_Sites::reset( 'b' );
+		try {
+			self::assertSame( 'redirect', self::clicked( array( '_wpnonce' => wp_create_nonce( 'ab_mcp_staging_copy' ) ) )[0] );
+			self::cloned( self::COPY );
+			$b = self::as_copy(
+				array(
+					array(
+						'call' => 'AB_MCP_Test_Sync_Fetcher::for_sites',
+						'as'   => 'fetcher',
+					),
+					array(
+						'call' => 'AB_MCP_Sync_Copy::claim',
+						'args' => array( '$fetcher' ),
+						'as'   => 'word',
+					),
+					array(
+						'call' => 'AB_MCP_Sync_Copy::claim',
+						'args' => array( '$fetcher' ),
+						'as'   => 'again',
+					),
+					array(
+						'call' => 'AB_MCP_Staging::record',
+						'as'   => 'record',
+					),
+					array(
+						'call' => 'AB_MCP_Sync_Key::current',
+						'as'   => 'key',
+					),
+				)
+			);
+			self::assertSame( 'staging', $b['record']['role']['value'] ?? null, 'B is the staging site of A (red before K2a: the copy stays production).' );
+			self::assertSame( array( 'ok', 'none' ), array( $b['word'], $b['again'] ) );
+			self::assertSame( array( self::live() . '/?rest_route=/alphabridge/v1/staging-copy' ), array_column( $b['fetcher']['calls'], 'url' ), 'One report, and the second claim asks nothing.' );
+			$pair = $b['record']['pair'];
+			self::assertSame( array( self::live(), 'production', 'copy', $admin ), array( $pair['partner_url'], $pair['partner_role'], $pair['source'], $pair['user_id'] ) );
+			foreach ( array( 'ab_mcp_sync_copy', 'ab_mcp_sync_copy_try' ) as $gone ) {
+				self::assertNull( AB_MCP_IT_Sites::option_row( 'b', $gone ), $gone . ' is gone on B.' );
+			}
+			$settings = maybe_unserialize( (string) AB_MCP_IT_Sites::option_row( 'b', 'ab_mcp_options' )['option_value'] );
+			self::assertNull( $settings['staging_copy'] ?? null, 'The mark is gone on B.' );
+
+			// On A, written by its server: the anchor is the key of B, via copy.
+			wp_cache_flush();
+			$active = AB_MCP_Sync_Anchor::active();
+			self::assertIsArray( $b['key'] );
+			self::assertSame( array( $b['key']['key_id'], 'copy', self::COPY ), array( $active['key_id'] ?? null, $active['via'] ?? null, $active['partner_url'] ?? null ) );
+
+			// M1: nothing is fetched without a person, on either site.
+			foreach ( array( 'a', 'b' ) as $site ) {
+				foreach ( self::FETCH as $row ) {
+					self::assertNull( AB_MCP_IT_Sites::option_row( $site, $row ), $row . ' on ' . $site . ': no fetch without a person.' );
+				}
+			}
+
+			// The first inventory B packs is taken on A.
+			$package = self::as_copy(
+				array(
+					array(
+						'call' => 'AB_MCP_Sync_Export::make_for_pair',
+						'args' => array( 'inventory', null, null, array() ),
+						'as'   => 'package',
+					),
+				),
+				array( AB_MCP_DIR . 'includes/sync/class-sync-export.php' )
+			)['package'];
+			self::assertIsString( $package['package_id'] ?? null, wp_json_encode( $package ) );
+			// Its manifest, signed with the adopted key, holds on A.
+			$manifest = AB_MCP_Sync_Manifest::verify( $package['manifest'], array( 'purpose' => 'inventory' ) );
+			self::assertIsArray( $manifest, is_wp_error( $manifest ) ? $manifest->get_error_message() : '' );
+		} finally {
+			AB_MCP_IT_Sites::reset( 'b' );
+		}
+	}
+
 	/* ------------------------------------------------------------ helpers */
+
+	/**
+	 * Every table of A becomes the table of B, as the staging tool of a host
+	 * copies a site: the prefix in the names of the roles and of the
+	 * capabilities, and the address of A replaced by $address over the
+	 * options, serialized values unpacked and packed again.
+	 */
+	private static function cloned( string $address ): void {
+		global $wpdb;
+		$a    = AB_MCP_IT_Sites::prefix( 'a' );
+		$b    = AB_MCP_IT_Sites::prefix( 'b' );
+		$list = static fn( string $prefix ): array => $wpdb->get_col( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $prefix ) . '%' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		foreach ( $list( $b ) as $table ) {
+			$wpdb->query( "DROP TABLE `$table`" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		}
+		foreach ( $list( $a ) as $table ) {
+			$copy = $b . substr( $table, strlen( $a ) );
+			$wpdb->query( "CREATE TABLE `$copy` LIKE `$table`" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$wpdb->query( "INSERT INTO `$copy` SELECT * FROM `$table`" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		}
+		$wpdb->update( $b . 'options', array( 'option_name' => $b . 'user_roles' ), array( 'option_name' => $a . 'user_roles' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$wpdb->query( $wpdb->prepare( "UPDATE `{$b}usermeta` SET meta_key = CONCAT(%s, SUBSTRING(meta_key, %d)) WHERE meta_key LIKE %s", $b, strlen( $a ) + 1, $wpdb->esc_like( $a ) . '%' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$from    = self::live();
+		$replace = static function ( $value ) use ( &$replace, $from, $address ) {
+			if ( is_array( $value ) ) {
+				return array_map( $replace, $value );
+			}
+			return is_string( $value ) ? str_replace( $from, $address, $value ) : $value;
+		};
+		foreach ( $wpdb->get_results( "SELECT option_id, option_value FROM `{$b}options`", ARRAY_A ) as $row ) { // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$new = is_serialized( $row['option_value'] ) ? serialize( $replace( unserialize( $row['option_value'] ) ) ) : $replace( $row['option_value'] ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize,WordPress.PHP.DiscouragedPHPFunctions.serialize_unserialize -- the clone, as a search and replace does it.
+			if ( $new !== $row['option_value'] ) {
+				$wpdb->update( $b . 'options', array( 'option_value' => $new ), array( 'option_id' => $row['option_id'] ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			}
+		}
+	}
+
+	/** Calls on B as the copy (support/copy-site.php), in its own WordPress: their results. */
+	private static function as_copy( array $calls, array $require = array() ): array {
+		return AB_MCP_IT_Process::calls(
+			'b',
+			array(
+				'require' => array_merge( array( __DIR__ . '/support/copy-site.php' ), $require ),
+				'calls'   => $calls,
+			)
+		)['results'];
+	}
 
 	/** Prepare as the current user and couple a copy at $from: its key, the active anchor. */
 	private static function coupled( string $from, string $nonce ): array {

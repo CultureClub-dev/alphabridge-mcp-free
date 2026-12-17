@@ -53,12 +53,21 @@
  * them), without autoload; the mark in the settings (MARK: the origin as hex
  * and the end) carries no secret, so a copy knows itself without a query per
  * request (part K2). Origin and secret are hex, so a search and replace of
- * the address over a clone leaves them as they are.
+ * the address over a clone leaves them as they are (measured, M1).
+ *
+ * The copy (part K2a): claim(), at the end of every request while the mark
+ * holds (at_shutdown()) and when the page AlphaBridge → Staging opens. It
+ * writes nothing before an answer with a valid proof but the time of its
+ * try (OPTION_TRY); its key lives in memory until the live site confirmed
+ * it, then the copy stores it (AB_MCP_Sync_Key::adopt()) and itself as
+ * the staging site of the live site, with the source copy.
  *
  * @package AlphaBridge_MCP
  */
 
 defined( 'ABSPATH' ) || exit;
+
+require_once dirname( __DIR__ ) . '/class-outbound.php';
 
 /**
  * Class AB_MCP_Sync_Copy
@@ -97,6 +106,15 @@ final class AB_MCP_Sync_Copy {
 
 	/** The longest header read. */
 	const MAX_HEADER = 4096;
+
+	/** The time of the last try of a copy to report (G3): no autoload, past every cache. */
+	const OPTION_TRY = 'ab_mcp_sync_copy_try';
+
+	/** Seconds between two tries of a copy (G3). */
+	const TRY_GAP = 60;
+
+	/** Seconds of each of the at most two requests of a try (H7). */
+	const TIMEOUT = 5;
 
 	/** An HMAC, a tag and a claim: 64 hex. */
 	const HEX64 = '/^[0-9a-f]{64}\z/';
@@ -323,6 +341,314 @@ final class AB_MCP_Sync_Copy {
 		return $past;
 	}
 
+	/* ----------------------------------------------------------- the copy */
+
+	/**
+	 * At the end of every request (shutdown; front end, wp-admin, REST,
+	 * cron), as long as the mark of a prepared copy holds and names another
+	 * address as its origin: claim() (H7). The check reads the settings
+	 * WordPress has loaded already, so a site without the mark asks nothing.
+	 */
+	public static function at_shutdown() {
+		$mark = AB_MCP_Settings::get( self::MARK, null );
+		if ( ! is_array( $mark ) || isset( $mark['word'] ) || ! isset( $mark['origin'], $mark['until'] ) || ! is_int( $mark['until'] ) || $mark['until'] < time() ) {
+			return;
+		}
+		if ( bin2hex( AB_MCP_Sync_Key::site_form( home_url() ) ) === $mark['origin'] ) {
+			return;
+		}
+		self::claim();
+	}
+
+	/**
+	 * The copy reports to its live site (part K2a of «Einrichtung»), at the
+	 * end of a request (at_shutdown()) and when the page AlphaBridge →
+	 * Staging opens, before it renders (H7); no scheduled event.
+	 *
+	 * A copy is only a site that carries the mark and a readable secret of
+	 * the same origin, before their end, and whose own() is another address
+	 * than that origin, https and public (G2); own() unclear (the row home
+	 * does not read, or the address comes from wp-config.php or a filter)
+	 * counts as a shared table: no report, nothing written, nothing removed
+	 * (same_db). A role staging stored already is a site a person took over
+	 * by hand: no report either.
+	 *
+	 * Before an answer with a valid proof the copy writes only the row
+	 * OPTION_TRY with the time, right before the report (G3), and only
+	 * where no other request of this site reports (GET_LOCK, named with
+	 * $wpdb->options, writes nothing), where that row is not younger than
+	 * TRY_GAP seconds and reads, and where AB_MCP_Staging::validate()
+	 * takes the pair it would save (S2). The key it names lives in memory
+	 * only (AB_MCP_Sync_Key::draft()). One try is one header sent through
+	 * AB_MCP_Outbound::get() (no redirect, TIMEOUT seconds) and, on a
+	 * transport error only, the same header once more (it meets the
+	 * receipt of the live site, H2).
+	 *
+	 * ok, with its mac over the claim: under OPTION_LOCK the key first
+	 * (AB_MCP_Sync_Key::adopt(): exactly the pair named, read back), then
+	 * the role staging site paired with the live site, with the source copy
+	 * and the account of who prepared it (AB_MCP_Staging::save_locked(),
+	 * which leaves this key as it is; never save(), whose lock is this
+	 * one), read back past every cache; only then the secret goes
+	 * (delete_option(), read back), then the mark and the row of the try.
+	 * Where the key or the role does not read back, the secret stays: the
+	 * next try names a new key, reads used and ends there (limits (b) and
+	 * (g)). used, with its proof: the mark carries the word used, the secret
+	 * goes, and a site that is no staging site keeps no key (S2).
+	 *
+	 * @param object|null $fetcher An object with get( $url, $args ) as
+	 *                             AB_MCP_Outbound::get(); anything else for
+	 *                             that.
+	 * @return string The word: ok, used; none (no copy here, or nothing to
+	 *                do), same_db, address (not https or not public),
+	 *                expired, wait (another report, a try within
+	 *                TRY_GAP, a row that does not read), invalid (S2),
+	 *                unreached (no answer with a valid proof), store (the
+	 *                confirmed key or role not stored).
+	 */
+	public static function claim( $fetcher = null ) {
+		// A hook without arguments hands over '' (do_action()).
+		$fetcher = is_object( $fetcher ) ? $fetcher : null;
+		if ( is_multisite() ) {
+			return 'none';
+		}
+		$mark = self::mark();
+		if ( ! is_array( $mark ) ) {
+			return 'none';
+		}
+		if ( isset( $mark['word'] ) ) {
+			return 'used' === $mark['word'] ? 'used' : 'none';
+		}
+		$own = self::own();
+		if ( '' === $own ) {
+			return 'same_db';
+		}
+		if ( bin2hex( $own ) === $mark['origin'] ) {
+			return 'none';
+		}
+		$prep = self::prep();
+		$role = self::role();
+		if ( false === $prep || null === $role ) {
+			return 'wait';
+		}
+		if ( null === $prep || $prep['origin'] !== $mark['origin'] || AB_MCP_Staging::ROLE_STAGING === $role ) {
+			return 'none';
+		}
+		if ( $mark['until'] < time() || $prep['until'] < time() ) {
+			return 'expired';
+		}
+		$host = (string) wp_parse_url( $own, PHP_URL_HOST );
+		if ( 0 !== strpos( $own, 'https://' ) || ! is_array( AB_MCP_Outbound::public_addresses( $host ) ) ) {
+			return 'address';
+		}
+		$name = self::report_lock();
+		if ( null === $name ) {
+			return 'wait';
+		}
+		try {
+			return self::report( (string) hex2bin( $prep['origin'] ), $own, $prep, $mark, $fetcher );
+		} finally {
+			self::report_unlock( $name );
+		}
+	}
+
+	/**
+	 * claim() under GET_LOCK: the try, the report, the answer.
+	 *
+	 * @param string      $to      The live site (origin), as site_form() writes it.
+	 * @param string      $from    This copy, own().
+	 * @param array       $prep    The secret as stored (prep()).
+	 * @param array       $mark    The mark as stored (mark()).
+	 * @param object|null $fetcher See claim().
+	 * @return string See claim().
+	 */
+	private static function report( $to, $from, array $prep, array $mark, $fetcher ) {
+		$try = AB_MCP_Sync_Order::row_read( self::OPTION_TRY );
+		if ( false === $try || ( is_string( $try ) && abs( time() - (int) $try ) < self::TRY_GAP ) ) {
+			return 'wait';
+		}
+		// The pair this copy names must be one save() stores here (S2).
+		if ( array() !== AB_MCP_Staging::validate( AB_MCP_Staging::ROLE_STAGING, $to, AB_MCP_Staging::ROLE_PRODUCTION, AB_MCP_Staging::SOURCE_COPY )['problems'] ) {
+			return 'invalid';
+		}
+		$draft = AB_MCP_Sync_Key::draft();
+		if ( is_wp_error( $draft ) ) {
+			return 'store';
+		}
+		$key  = (string) hex2bin( $prep['secret'] );
+		$data = array(
+			'format'     => self::FORMAT,
+			'to'         => $to,
+			'from'       => $from,
+			'source_id'  => $draft['source_id'],
+			'key_id'     => $draft['key_id'],
+			'public_key' => $draft['public_key'],
+		);
+		$data['tag'] = self::mac( $key, array( 'tag', $to ) );
+		$data['mac'] = self::mac( $key, array_merge( array( 'claim' ), array_values( $data ) ) );
+		$header      = AB_MCP_Sync_Key::to_base64( (string) wp_json_encode( $data, JSON_UNESCAPED_SLASHES ) );
+		$sum         = hash( 'sha256', $header );
+		if ( ! AB_MCP_Sync_Order::put_row( self::OPTION_TRY, (string) time() ) ) {
+			return 'wait';
+		}
+		ignore_user_abort( true );
+		$url  = $to . '/?rest_route=/' . AB_MCP_REST_NAMESPACE . self::ROUTE;
+		$args = array(
+			'timeout'     => self::TIMEOUT,
+			'redirection' => 0,
+			'headers'     => array( self::HEADER => $header ),
+		);
+		$response = null === $fetcher ? AB_MCP_Outbound::get( $url, $args ) : $fetcher->get( $url, $args );
+		if ( is_wp_error( $response ) ) {
+			$response = null === $fetcher ? AB_MCP_Outbound::get( $url, $args ) : $fetcher->get( $url, $args );
+		}
+		$word = self::answered( $response, $key, $to, $sum );
+		if ( 'ok' === $word ) {
+			return self::take( $to, $draft['key_id'], (int) $prep['user_id'] );
+		}
+		if ( 'used' === $word ) {
+			return self::spent( $mark );
+		}
+		return 'unreached';
+	}
+
+	/**
+	 * The word of an answer of the live site: ok or used where its proof
+	 * holds (status 200, exactly result, claim and mac; claim the SHA-256
+	 * of the header sent; mac over «ab-copy/1|answer|ok|<claim>», for used
+	 * over «ab-copy/1|answer|used|<to>»), '' for every other.
+	 *
+	 * @param array|WP_Error $response The answer.
+	 * @param string         $key      The 32 bytes.
+	 * @param string         $to       The live site.
+	 * @param string         $sum      SHA-256 of the header sent.
+	 * @return string
+	 */
+	private static function answered( $response, $key, $to, $sum ) {
+		if ( is_wp_error( $response ) || 200 !== (int) wp_remote_retrieve_response_code( $response ) ) {
+			return '';
+		}
+		$data = json_decode( (string) wp_remote_retrieve_body( $response ), true, 2 );
+		if ( ! is_array( $data ) || array( 'result', 'claim', 'mac' ) !== array_keys( $data ) || array_filter( $data, 'is_string' ) !== $data || ! hash_equals( $sum, $data['claim'] ) ) {
+			return '';
+		}
+		if ( 'ok' === $data['result'] && hash_equals( self::mac( $key, array( 'answer', 'ok', $sum ) ), $data['mac'] ) ) {
+			return 'ok';
+		}
+		if ( 'used' === $data['result'] && hash_equals( self::mac( $key, array( 'answer', 'used', $to ) ), $data['mac'] ) ) {
+			return 'used';
+		}
+		return '';
+	}
+
+	/**
+	 * After ok, under OPTION_LOCK: the key (adopt()), then the role staging
+	 * site paired with $to (save_locked(), source copy), each read back
+	 * past every cache; only then the secret, the mark and the row of the
+	 * try go. Where the key or the role does not stand, the secret stays.
+	 *
+	 * @param string $to      The live site.
+	 * @param string $key_id  The key id the live site confirmed.
+	 * @param int    $user_id Who prepared the copy (the secret).
+	 * @return string ok or store.
+	 */
+	private static function take( $to, $key_id, $user_id ) {
+		$lock = AB_MCP_Sync_Order::lock( self::OPTION_LOCK, self::LOCK_TTL );
+		if ( null === $lock ) {
+			return 'store';
+		}
+		try {
+			$key = AB_MCP_Sync_Key::adopt( $key_id );
+			if ( is_wp_error( $key ) || $key_id !== $key['key_id'] ) {
+				return 'store';
+			}
+			// This call holds OPTION_LOCK, which save() takes: its body (A4).
+			$saved = AB_MCP_Staging::save_locked( AB_MCP_Staging::ROLE_STAGING, $to, AB_MCP_Staging::ROLE_PRODUCTION, $user_id, AB_MCP_Staging::SOURCE_COPY );
+			$now   = AB_MCP_Sync_Key::current();
+			if ( is_wp_error( $saved ) || null === $now || $key_id !== $now['key_id'] || ! self::paired( $to ) ) {
+				return 'store';
+			}
+			self::drop( self::OPTION_SECRET );
+			AB_MCP_Settings::set( self::MARK, null );
+			self::drop( self::OPTION_TRY );
+			return 'ok';
+		} finally {
+			AB_MCP_Sync_Order::unlock( self::OPTION_LOCK, $lock );
+		}
+	}
+
+	/**
+	 * Whether the settings, past every cache, hold the role staging site and
+	 * the pair with $to from the report of a copy.
+	 *
+	 * @param string $to The live site.
+	 * @return bool
+	 */
+	private static function paired( $to ) {
+		$options = self::options();
+		$staging = null !== $options && isset( $options[ AB_MCP_Staging::KEY ] ) && is_array( $options[ AB_MCP_Staging::KEY ] ) ? $options[ AB_MCP_Staging::KEY ] : array();
+		return isset( $staging['role']['value'], $staging['pair']['partner_url'], $staging['pair']['partner_role'], $staging['pair']['source'] )
+			&& AB_MCP_Staging::ROLE_STAGING === $staging['role']['value']
+			&& AB_MCP_Staging::normalize_url( $to ) === $staging['pair']['partner_url']
+			&& AB_MCP_Staging::ROLE_PRODUCTION === $staging['pair']['partner_role']
+			&& AB_MCP_Staging::SOURCE_COPY === $staging['pair']['source'];
+	}
+
+	/**
+	 * After used, under OPTION_LOCK where it is free (else the next try
+	 * does it): the mark carries the word used, the secret goes, and a site
+	 * that is no staging site keeps no key (S2). Role and pair stay.
+	 *
+	 * @param array $mark The mark as read (mark()).
+	 * @return string used.
+	 */
+	private static function spent( array $mark ) {
+		$lock = AB_MCP_Sync_Order::lock( self::OPTION_LOCK, self::LOCK_TTL );
+		if ( null === $lock ) {
+			return 'used';
+		}
+		try {
+			AB_MCP_Settings::set(
+				self::MARK,
+				array(
+					'origin' => $mark['origin'],
+					'until'  => $mark['until'],
+					'word'   => 'used',
+				)
+			);
+			self::drop( self::OPTION_SECRET );
+			if ( AB_MCP_Staging::ROLE_STAGING !== self::role() ) {
+				AB_MCP_Sync_Key::forget();
+			}
+			return 'used';
+		} finally {
+			AB_MCP_Sync_Order::unlock( self::OPTION_LOCK, $lock );
+		}
+	}
+
+	/**
+	 * GET_LOCK for the report of this site, never waiting; its name carries
+	 * the database and $wpdb->options (two prefixes in one database are two
+	 * sites). Writes nothing.
+	 *
+	 * @return string|null The name, null where another request holds it or
+	 *                     the server grants none.
+	 */
+	private static function report_lock() {
+		global $wpdb;
+		$db   = isset( $wpdb->dbname ) ? (string) $wpdb->dbname : ( defined( 'DB_NAME' ) ? (string) DB_NAME : '' );
+		$name = 'ab_mcp_sync_copy_' . md5( $db . '|' . (string) $wpdb->options );
+		return '1' === (string) $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 0)', $name ) ) ? $name : null; // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- a named lock, no table.
+	}
+
+	/**
+	 * @param string $name The name report_lock() gave.
+	 */
+	private static function report_unlock( $name ) {
+		global $wpdb;
+		$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $name ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- a named lock, no table.
+	}
+
 	/* -------------------------------------------------------------- route */
 
 	/**
@@ -356,7 +682,7 @@ final class AB_MCP_Sync_Copy {
 		$query = $request->get_query_params();
 		unset( $query['rest_route'] );
 		$header = $request->get_header( self::HEADER );
-		$claim  = array() === $query ? self::claim( $header ) : null;
+		$claim  = array() === $query ? self::read_claim( $header ) : null;
 		$own    = null === $claim ? '' : self::own();
 		if ( '' === $own || $own !== $claim['to'] || $own === $claim['from'] ) {
 			return null;
@@ -376,7 +702,7 @@ final class AB_MCP_Sync_Copy {
 	 * answer() under the lock: the receipt first (A2), then the secret, each
 	 * read again past every cache.
 	 *
-	 * @param array  $claim The report, read (claim()).
+	 * @param array  $claim The report, read (read_claim()).
 	 * @param string $sum   SHA-256 of the header as sent.
 	 * @return WP_REST_Response|null
 	 */
@@ -543,7 +869,7 @@ final class AB_MCP_Sync_Copy {
 	 * @param mixed $header The header as sent.
 	 * @return array<string,string>|null
 	 */
-	private static function claim( $header ) {
+	private static function read_claim( $header ) {
 		if ( ! is_string( $header ) || '' === $header || strlen( $header ) > self::MAX_HEADER ) {
 			return null;
 		}

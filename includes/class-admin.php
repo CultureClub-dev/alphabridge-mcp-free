@@ -302,6 +302,11 @@ class AB_MCP_Admin {
 		if ( is_string( self::$hooks['old'] ) && '' !== self::$hooks['old'] ) {
 			add_action( 'load-' . self::$hooks['old'], array( $this, 'forward_old_page' ) );
 		}
+		if ( is_string( self::$hooks['staging'] ) && '' !== self::$hooks['staging'] ) {
+			// A staging copy reports to its live site when this page opens,
+			// before it renders (part K2a, H7); nothing where this site is none.
+			add_action( 'load-' . self::$hooks['staging'], array( 'AB_MCP_Sync_Copy', 'claim' ) );
+		}
 	}
 
 	/**
