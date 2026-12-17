@@ -1186,8 +1186,10 @@ final class AB_MCP_Transfer_View {
 	 * those over first, Behebung L2); an image offered on its own without
 	 * its file, by name (L6); an image of it without its file; what it
 	 * needs first, by name (new on both sites: pair it first, L9; a page,
-	 * post or image: take that over first; anything else: by hand); a
-	 * lock; any other refusal of its plan.
+	 * post or image: take that over first; an image whose pair is unclear:
+	 * decide it first, it is in this list, then fetch again, M4 of
+	 * «Paaren»; anything else: by hand); a lock; any other refusal of its
+	 * plan.
 	 *
 	 * @param array $piece The piece.
 	 * @return string
@@ -1212,20 +1214,30 @@ final class AB_MCP_Transfer_View {
 		if ( is_array( $refused ) ) {
 			return __( 'This page cannot be taken over from this state. Use Fetch the state from staging above, then take it over.', 'alphabridge-mcp' );
 		}
-		$names  = array();
-		$pair   = array();
-		$pieces = true;
+		$names   = array();
+		$pair    = array();
+		$unclear = array();
+		$pieces  = true;
 		foreach ( (array) $piece['held'] as $site ) {
 			$names[] = self::place( (array) $site );
 			$pieces  = $pieces && in_array( $site['kind'] ?? '', array( 'post', 'attachment' ), true );
 			// New on both sites without a pair (case 7): no button takes it over (Behebung L9).
 			$pair = 7 === ( $site['case'] ?? null ) ? array_merge( $pair, array( self::place( (array) $site ) ) ) : $pair;
+			// An image whose pair is unclear (case 1) has its row with the button (M4 of «Paaren»).
+			$unclear = 1 === ( $site['case'] ?? null ) && 'attachment' === ( $site['kind'] ?? null ) ? array_merge( $unclear, array( self::place( (array) $site ) ) ) : $unclear;
 		}
 		if ( array() !== $pair ) {
 			// By name in the row itself: one with the proposal equal is only
 			// counted under «On both sites», never listed (Behebung K3).
 			/* translators: %s: what it needs first, by name, separated by commas. */
 			return sprintf( __( '%s is on both sites and needs pairing first: your AI assistant can pair it. Then use Fetch the state from staging above.', 'alphabridge-mcp' ), implode( ', ', array_unique( $pair ) ) );
+		}
+		if ( array() !== $unclear ) {
+			// A decision leaves the stored report as it is: the page waits until
+			// fetching again, so the row names both steps (M4 of «Paaren»).
+			$unclear = array_values( array_unique( $unclear ) );
+			/* translators: %s: the image, or the images separated by commas, by name as this list shows it. */
+			return sprintf( _n( 'Decide the image "%s" first (it is in this list), then fetch the state from staging again.', 'Decide the images %s first (they are in this list), then fetch the state from staging again.', count( $unclear ), 'alphabridge-mcp' ), implode( ', ', $unclear ) );
 		}
 		if ( array() === $names ) {
 			return __( 'This page holds something a click does not take over. Ask your AI assistant what it is, or take it over by hand.', 'alphabridge-mcp' );

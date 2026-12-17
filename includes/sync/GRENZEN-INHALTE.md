@@ -220,6 +220,67 @@ Menü-Schreiber in der Liste der Struktur dort
   (Integration), `testAnObjectWithoutTheStatusOfTheInventoryIsNeverPackedAndOneNamedAsACredentialIsCounted`
   (Unit, ohne die Behebung rot).
 
+## Paaren (Zweig «Paaren», P1 und P2)
+
+- Umfang (§3): Eine Zeile mit dem Knopf «Take over the staging version»
+  gibt es nur für eine Seite, einen Beitrag oder ein Bild, dessen Paar
+  `unclear` ist und das nur auf diese Wahl wartet
+  (`AB_MCP_Sync_Push::decidable()`); `uncertain` hat keinen Knopf, es gibt
+  keinen Textvergleich und kein Sammel-Verwerfen, und die Wahl ist nur die
+  Fassung von Staging (`choice` `live` ist eine Absage). Ein Konflikt eines
+  aktiven Paars (B1) zeigt den Satz von «Bildschirm» A mit dem Weg über den
+  KI-Assistenten, ohne Knopf; Konflikte ohne KI kommen mit «Paaren 2».
+- Je Abholen kommen die Inhalte der ersten 20 solchen Zeilen
+  (`AB_MCP_Transfer::CHOSEN`, F7b); die späteren zeigen keinen Knopf und
+  sagen, zuerst die oberen zu übernehmen und dann erneut abzuholen, ihr
+  Klick wird ohne Schreiben abgesagt
+  (`testThePackagesWithoutThePieceRefuseItsClickUntilFetchingBringsIt`).
+  Wer keine der ersten entscheiden will, erreicht die späteren nur über den
+  KI-Assistenten.
+- Gleich ist eng, aber nicht eindeutig (F2e): Zwei unabhängig angelegte
+  Stücke, die in Art, Adresse, Sprache, Elternpfad und allem Verglichenen
+  gleich sind, gelten beim Abholen als dasselbe und bekommen ein Paar
+  `active`. Geschrieben wird dabei nichts; eine Wirkung hat das erst durch
+  einen späteren Klick mit seiner eigenen Liste `effect`.
+- Ein auf Staging in den Papierkorb gelegtes Bild (nur mit `MEDIA_TRASH`,
+  Standard aus) kann ein Paar `unclear` bekommen, weil das Inventar den
+  Status nur für Beiträge nennt (M1, F2d). Das entscheidet nichts: Der Plan
+  der Wahl sagt ab (`post:in_trash` im Schreiber der Bilder), die Zeile
+  hat keinen Knopf.
+- «Take back» stellt nicht her (M2, F3e): was auf Live seither geändert
+  wurde, einen Status, dessen Termin inzwischen abgelaufen ist, eine Seite
+  der obersten Ebene bei einem Menü, das Seiten selbst ergänzt, und ein
+  Paar, das inzwischen `unclear` oder `residual` ist. Wo die Rücknahme ganz
+  gelingt, steht die Zeile wieder mit Knopf da; sonst die Zeile von A mit
+  ihrem Hinweis. Die Zeile verspricht nicht mehr als die von A.
+- Verwerfen auf der Seite gilt dauerhaft, aber begrenzt (M3, F7c, W3):
+  `AB_MCP_Transfer::discard()` schreibt den Ausschluss in die Option
+  `ab_mcp_sync_pairs_apart`, dann verwirft es über
+  `discard_as_shown()`; sagt das ab, wird der Ausschluss wieder entfernt.
+  Ein Abbruch dazwischen lässt höchstens einen Ausschluss zu einem Paar,
+  das noch besteht, ohne Wirkung, solange es besteht. Mit dem 2001.
+  Ausschluss (`APART_MAX`) fällt der älteste heraus: Dieses Paar wird beim
+  nächsten Abholen wieder zugeordnet, wenn beide Objekte gleich sind
+  (`active`, nichts geschrieben), oder steht als `unclear` wieder mit
+  Knopf da; ohne Klick wird nichts überschrieben. Erreichbar nur mit 2000
+  einzelnen Klicks; der Satz des Verwerfens («… each without a pair from
+  now on.») verspricht kein «für immer». Über das Werkzeug Verworfenes
+  merkt die Option nicht: Beim nächsten Abholen wird es wieder zugeordnet,
+  wenn gleich.
+- Nach dem Entscheid über ein Bild (M4) bleibt der gespeicherte Bericht,
+  wie er war: Die Seite, die auf das Bild wartet, bleibt bis zum nächsten
+  Abholen gesperrt, und ihre Zeile nennt beide Schritte («Decide the image
+  "…" first (it is in this list), then fetch the state from staging
+  again.»). Kein Schaden, ein Abholen mehr; ein im Klon gleiches Bild ist
+  schon `active` und hält nichts auf. Das frische Nachrechnen von `held`
+  kommt mit «Paaren 2»
+  (`testAnImageHasItsOwnRowAndThePageThatWaitsNamesBothSteps`).
+- Abweichung im Lauf: `AB_MCP_Sync_Run::create()` fragt
+  `AB_MCP_Sync_Pickup::fetching()` statt der blossen Sperre des Abholens,
+  weil der Klick diese Sperre selbst hält (`idle_for()`) und seinen Lauf
+  darunter beginnt; ein Abholen, das die Sperre hält, sperrt einen Lauf
+  weiter (`ab_mcp_sync_pickup_lock`).
+
 ## Nicht als Mutation geführt
 
 - Die Weiche in `AB_MCP_Sync_Kind_Term::export()`, die eine andere Art von

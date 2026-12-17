@@ -11995,3 +11995,59 @@ msgstr "La tua scelta resta: conta la versione dello staging. Non è stato scrit
 #, php-format
 msgid "Your choice is kept: the staging version counts. Nothing was written: %s Load the page AlphaBridge → Staging again."
 msgstr "La tua scelta resta: conta la versione dello staging. Non è stato scritto nulla: %s Ricarica la pagina AlphaBridge → Staging."
+
+msgid "This page changed since the state was fetched, so it has no button now. Use Fetch the state from staging above again."
+msgstr "Questa pagina è cambiata da quando è stato recuperato lo stato, quindi ora non ha un pulsante. Usa di nuovo Recupera lo stato dallo staging qui sopra."
+
+msgid "This page is in the trash or deleted on one of the two sites, so the click cannot take it over. Restore it there, then use Fetch the state from staging above again."
+msgstr "Questa pagina è nel cestino o eliminata su uno dei due siti, quindi il clic non può trasferirla. Ripristinala lì, poi usa di nuovo Recupera lo stato dallo staging qui sopra."
+
+msgid "Changed on both sites. The button takes the staging version over; on the live site this changes:"
+msgstr "Modificata su entrambi i siti. Il pulsante trasferisce la versione dello staging; sul sito di produzione cambia questo:"
+
+#, php-format
+msgid "Last changed on the live site: %s."
+msgstr "Ultima modifica sul sito di produzione: %s."
+
+msgid "Take over the staging version"
+msgstr "Trasferisci la versione dello staging"
+
+#, php-format
+msgid "Status: %1$s becomes %2$s."
+msgstr "Stato: %1$s diventa %2$s."
+
+msgid "The featured image is removed."
+msgstr "L’immagine in evidenza viene rimossa."
+
+#, php-format
+msgid "Removed from: %s."
+msgstr "Rimosso da: %s."
+
+#, php-format
+msgid "The featured image becomes %s."
+msgstr "L’immagine in evidenza diventa %s."
+
+#, php-format
+msgid "Added to: %s."
+msgstr "Aggiunto a: %s."
+
+#, php-format
+msgid "%d further field changes."
+msgid_plural "%d further fields change."
+msgstr[0] "%d altro campo cambia."
+msgstr[1] "%d altri campi cambiano."
+
+#, php-format
+msgid "%d field is removed."
+msgid_plural "%d fields are removed."
+msgstr[0] "%d campo viene rimosso."
+msgstr[1] "%d campi vengono rimossi."
+
+msgid "This page was not taken over and nothing was written: the state of the staging site is being fetched right now, or another state was fetched since the page was loaded. Wait until the fetching is done, load the page AlphaBridge → Staging again, then use the button of the page."
+msgstr "Questa pagina non è stata trasferita e non è stato scritto nulla: in questo momento si sta recuperando lo stato del sito di staging, oppure da quando la pagina è stata caricata è stato recuperato un altro stato. Attendi che il recupero sia concluso, ricarica la pagina AlphaBridge → Staging, poi usa il pulsante della pagina."
+
+#, php-format
+msgid "Decide the image \"%s\" first (it is in this list), then fetch the state from staging again."
+msgid_plural "Decide the images %s first (they are in this list), then fetch the state from staging again."
+msgstr[0] "Decidi prima l’immagine “%s” (è in questo elenco), poi recupera di nuovo lo stato dallo staging."
+msgstr[1] "Decidi prima le immagini %s (sono in questo elenco), poi recupera di nuovo lo stato dallo staging."

@@ -130,6 +130,24 @@ final class SyncPickupDecideTest extends TestCase {
 		return $row;
 	}
 
+	/** The live object of entry $n of the report of the page. */
+	private static function live_of( int $n ): int {
+		$cursor = null;
+		$report = self::report_id();
+		do {
+			$args = array( 'report_id' => $report ) + ( null === $cursor ? array() : array( 'cursor' => $cursor ) );
+			$page = AB_MCP_Staging_Gate::as_person( static fn() => AB_MCP_Sync_Report::call( $args ) );
+			self::assertIsArray( $page, is_wp_error( $page ) ? $page->get_error_message() : '' );
+			foreach ( $page['entries'] as $entry ) {
+				if ( $n === (int) $entry['n'] ) {
+					return (int) $entry['live']['ref'];
+				}
+			}
+			$cursor = $page['cursor'];
+		} while ( null !== $cursor );
+		self::fail( "No entry $n" );
+	}
+
 	/** The row of entry $n in the block «On both sites» of the page. */
 	private static function row( int $n ): array {
 		$view = AB_MCP_Transfer::view();
@@ -598,5 +616,121 @@ final class SyncPickupDecideTest extends TestCase {
 		self::assertSame( $runs, self::runs() );
 		$after = AB_MCP_Sync_Pairs::get( (int) $pair['id'] );
 		self::assertSame( $pair, $after, 'The pair byte for byte.' );
+	}
+
+	/**
+	 * PA-6, packages there but without the chosen piece. Prüft: with one page
+	 * more changed on both sites than fetching brings the contents of
+	 * (CHOSEN), the first CHOSEN rows have their button and the one after
+	 * has none and says to take the pages above over first; its POST, with
+	 * the state of a form of the page, is refused because the packages hold
+	 * no contents of it, and leaves the page, the runs and the pair byte for
+	 * byte. Gegenprobe: after the click on a page above and fetching again,
+	 * its row has the button and the same POST, with the state of the page
+	 * loaded again, takes it over. Sonst: a button for a piece whose contents
+	 * are not here, or a click that writes without them.
+	 */
+	public function testThePackagesWithoutThePieceRefuseItsClickUntilFetchingBringsIt(): void {
+		$names = array();
+		for ( $i = 1; $i <= AB_MCP_Transfer::CHOSEN; $i++ ) {
+			$names[] = 'seite-' . $i;
+		}
+		list( , $first ) = self::kontakt( $names );
+		$rows  = array_values( array_filter( (array) AB_MCP_Transfer::view()['entrance']['unpaired']['rows'], static fn( $row ) => is_array( $row['decide'] ?? null ) ) );
+		$forms = array_values( array_filter( $rows, static fn( $row ) => 'form' === $row['decide']['way'] ) );
+		$late  = array_values( array_filter( $rows, static fn( $row ) => ! empty( $row['decide']['later'] ) ) );
+		self::assertCount( AB_MCP_Transfer::CHOSEN, $forms, (string) wp_json_encode( $rows ) );
+		self::assertNotEmpty( $late, 'The rows after the first ' . AB_MCP_Transfer::CHOSEN . ' wait: ' . wp_json_encode( $rows ) );
+		$n    = (int) $late[0]['n'];
+		$html = self::row_html( $n );
+		self::assertSame( 'refused', $late[0]['decide']['way'] );
+		self::assertStringNotContainsString( 'ab_mcp_transfer_decide', $html );
+		self::assertStringContainsString( 'Take over the pages on the first page first', $html );
+
+		// Its POST, with the state of a form of the page: the packages hold no contents of it.
+		$page   = self::live_of( $n );
+		$name   = (string) self::row_a( $page )['post_name'];
+		$pair   = self::pair_of( 'post', $page );
+		$runs   = self::runs();
+		$post   = self::post_of( $n, (string) $forms[0]['decide']['form'] );
+		$run_id = 0;
+		$said   = AB_MCP_Transfer::decide( $post['report_id'], $n, 'staging', $post['state'], true, $run_id );
+		self::assertInstanceOf( \WP_Error::class, $said );
+		self::assertContains( $said->get_error_code(), AB_MCP_Sync_Pickup::NO_CONTENTS, $said->get_error_message() );
+		self::assertSame( 0, $run_id );
+		self::assertStringContainsString( 'Fetch the state from staging', self::refused( $post ) );
+		self::assertSame( $runs, self::runs(), 'No run.' );
+		self::assertNull( AB_MCP_Sync_Run::open_run() );
+		self::assertSame( 'Hier.', self::row_a( $page )['post_content'] );
+		self::assertSame( $pair, self::pair_of( 'post', $page ), 'The pair byte for byte.' );
+
+		// Gegenprobe: a page above taken over, fetching again brings its contents.
+		self::assertSame( 'closed_done', AB_MCP_Sync_Run::get( self::decided( self::post_of( $first, self::form_of( $first ) ) ) )['state'] ?? null );
+		self::fetch();
+		$n      = (int) self::entry_of( 'post', $name )['n'];
+		$run_id = self::decided( self::post_of( $n, self::form_of( $n ) ) );
+		self::assertSame( 'closed_done', AB_MCP_Sync_Run::get( $run_id )['state'] ?? null );
+		self::assertSame( 'Dort.', self::row_a( $page )['post_content'] );
+		self::assertSame( 'active', self::pair_of( 'post', $page )['state'] );
+	}
+
+	/**
+	 * PA-6 for an image as a row of its own, and M4. Prüft: an image on both
+	 * sites with other bytes, its pair unclear after fetching, has its row
+	 * with the button and says its file on the live site is replaced; the
+	 * page whose staging version shows it waits for it without a button and
+	 * names both steps (decide the image first, it is in this list, then
+	 * fetch again); the click takes the image over (the file on the live
+	 * site has the bytes of staging, the pair active), the page still waits
+	 * (the report stays) until fetching again, then has its button. Sonst:
+	 * an image only over the AI assistant, or a page that names one step.
+	 */
+	public function testAnImageHasItsOwnRowAndThePageThatWaitsNamesBothSteps(): void {
+		self::pair();
+		$bytes   = self::jpeg( 100, 100, array( 200, 2, 3 ) );
+		$photo   = array( self::upload_a( 'foto.jpg', 'image/jpeg', self::jpeg( 100, 100, array( 1, 2, 3 ) ), array( 'post_title' => 'Foto' ) ), self::upload_b( 'foto.jpg', 'image/jpeg', $bytes, array( 'post_title' => 'Foto' ) ) );
+		$gallery = wp_insert_post( wp_slash( self::args( 'page', 'galerie', 'Bilder folgen.' ) ), true );
+		self::assertIsInt( $gallery );
+		$url = AB_MCP_IT_Sites::url( 'b' ) . '/wp-content/uploads/2026/10/foto.jpg';
+		self::b(
+			array(
+				array(
+					'op'   => 'insert_post',
+					'args' => self::args( 'page', 'galerie', '<!-- wp:image {"id":' . $photo[1] . '} --><figure class="wp-block-image"><img src="' . $url . '" class="wp-image-' . $photo[1] . '"/></figure><!-- /wp:image -->' ),
+					'as'   => 'galerie',
+				),
+			)
+		);
+		AB_MCP_Transfer::load();
+		self::fetch();
+
+		// The image: a row of its own with the button.
+		$n    = (int) self::entry_of( 'attachment', 'foto.jpg' )['n'];
+		$pair = self::pair_of( 'attachment', $photo[0] );
+		self::assertSame( 'unclear', $pair['state'] );
+		$state = self::form_of( $n );
+		$html  = self::row_html( $n );
+		self::assertStringContainsString( 'Take over the staging version', $html );
+		self::assertStringContainsString( 'image file on the live site is replaced', $html );
+
+		// The page that shows it: no button, both steps (M4).
+		$m    = (int) self::entry_of( 'post', 'galerie' )['n'];
+		$html = self::row_html( $m );
+		self::assertStringNotContainsString( 'ab_mcp_transfer_decide', $html );
+		self::assertStringContainsString( 'Decide the image', $html, $html );
+		self::assertStringContainsString( 'foto.jpg', $html );
+		self::assertStringContainsString( 'then fetch the state from staging again', $html );
+
+		// The click takes the image over; the page waits until fetching again.
+		$file   = (string) self::meta_a( $photo[0], '_wp_attached_file' )[0];
+		$run_id = self::decided( self::post_of( $n, $state ) );
+		self::assertSame( 'closed_done', AB_MCP_Sync_Run::get( $run_id )['state'] ?? null, (string) wp_json_encode( AB_MCP_Sync_Run::get( $run_id ) ) );
+		self::assertSame( hash( 'sha256', $bytes ), self::uploads_of( 'a' )[ $file ] ?? null, 'The file on the live site has the bytes of staging.' );
+		self::assertSame( 'active', self::pair_of( 'attachment', $photo[0] )['state'] );
+		self::assertStringContainsString( 'Decide the image', self::row_html( $m ) );
+		self::fetch();
+		$m = (int) self::entry_of( 'post', 'galerie' )['n'];
+		self::assertStringContainsString( 'name="action" value="ab_mcp_transfer_decide"', self::row_html( $m ) );
+		self::form_of( $m );
 	}
 }
