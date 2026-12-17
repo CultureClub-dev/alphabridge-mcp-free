@@ -564,11 +564,12 @@ final class TransferAllChooseTest extends TestCase {
 	 * first 50 count as unpaired_later; a later page has no choice and no
 	 * block; a piece that brings a new image past the first 50 along counts
 	 * it at the button and in the block (51), not among the later ones
-	 * (Beh-B B4).
+	 * (Beh-B B4), nor after the chain, once that piece has its result
+	 * (Beh-C B4).
 	 * Sonst: the block without later (the person thinks all goes), or a
 	 * promise that fetching brings the next ones where it brings none; at
 	 * 4785d1e2 the image taken over with the chain counts as later and the
-	 * button says 50.
+	 * button says 50; at e61fb145 after the chain later says 2.
 	 */
 	public function testPastTheFirstFiftyTheBlockNamesTheRestWithTheWayOfThePage(): void {
 		$fifty = array();
@@ -598,6 +599,12 @@ final class TransferAllChooseTest extends TestCase {
 		self::assertStringContainsString( '51 pages, posts and images are new on staging or changed only there, and go to the live site with one click.', $text );
 		self::assertStringContainsString( '1 more page, post or image is past the first 50.', $text );
 		self::assertStringContainsString( 'Take over all 51', $text );
+		// Beh-C B4: after the chain each piece has its result; the image the
+		// first brought along arrived with it and is no later one either.
+		$done = array_map( static fn( array $p ): array => array_replace( $p, array( 'form' => null, 'plan' => null, 'result' => self::taken() ) ), $along );
+		$in   = self::entrance( $done, array(), array( 'unpaired' => array_replace( $both(), array( 'pieces' => 52 ) ), 'next' => 50 ) );
+		self::assertSame( array( 0, 1 ), array( $in['all']['counts']['goes'], $in['all']['waits']['later'] ), 'B4 after the chain' );
+		self::assertStringContainsString( '1 more page, post or image is past the first 50. Use Fetch the state from staging above again', self::text( self::block( AB_MCP_Transfer_View::html( self::view( $in ) ) ) ) );
 
 		$locked = array_map( static fn( array $p ): array => array_replace( $p, array( 'verdict' => 'locked', 'form' => null, 'plan' => null ) ), $fifty );
 		// 55 rows on both sites, the first 50 shown (each with its result: they count nowhere).

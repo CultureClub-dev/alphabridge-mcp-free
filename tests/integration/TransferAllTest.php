@@ -527,11 +527,13 @@ final class TransferAllTest extends TestCase {
 	 * end: three runs closed done, each with its backup until its seven
 	 * days, the page «Taken over: 1 of 1.», the rows changed on both sites
 	 * keep their form and their button; (2) the same form again after the
-	 * end writes nothing.
+	 * end writes nothing; (8) behind four newer chains without a run, the
+	 * chain of (6) stays when (1) begins, its run in its period, and those
+	 * without a run go (Beh-C A4).
 	 * Sonst: red at 2bc1ae83 (no chain); a click writes past the nonce, the
 	 * lock or a changed page, a piece is taken over twice; at 4785d1e2 the
 	 * run of (6) is not in the entry and (7) goes on with the run of the
-	 * other tab.
+	 * other tab; at e61fb145 (1) drops the chain of (6) as the sixth.
 	 */
 	public function testTakeOverAllTakesOnePieceAClickToTheEndAndNothingElse(): void {
 		list( $here ) = self::fetched_twice( array( 'eins', 'zwei', 'drei', 'vier' ), array( 'beide' ) );
@@ -655,10 +657,34 @@ final class TransferAllTest extends TestCase {
 		self::assertIsString( AB_MCP_Transfer::go_on( (int) $other['run_id'] ) );
 		self::assertSame( 'closed_done', AB_MCP_Sync_Run::get( (int) $other['run_id'] )['state'] );
 
+		// (8) Four newer chains without a run in front of the chain of (6)
+		// and (7), whose run is in its period (Beh-C A4).
+		$held = self::chains()[0];
+		$fill = array();
+		for ( $i = 1; $i <= 4; $i++ ) {
+			$fill[] = array_replace(
+				$held,
+				array(
+					'print' => hash( 'sha256', 'newer ' . $i ),
+					'goes'  => array(
+						array(
+							'n'    => 1,
+							'run'  => 0,
+							'is'   => 'waits',
+							'code' => 'ab_mcp_sync_push_packages',
+							'said' => 'Waits.',
+						),
+					),
+				)
+			);
+		}
+		update_option( AB_MCP_Transfer_All::OPTION, array_merge( $fill, array( $held ) ), false );
+
 		// (1) Take over all again for the rest, one piece a click to the end.
 		$all = self::all_now();
 		self::assertCount( 1, $all['goes'], wp_json_encode( $all['goes'] ) );
 		self::assertSame( 'Taken over: 1 of 1.', self::to_the_end( $all ) );
+		self::assertSame( array( (string) $all['print'], (string) $held['print'] ), array_column( self::chains(), 'print' ), '(8) the chain of (6) stays in its period, those without a run go.' );
 		self::assertSame( 3, self::runs() );
 		global $wpdb;
 		foreach ( array_map( 'intval', (array) $wpdb->get_col( 'SELECT run_id FROM `' . AB_MCP_Sync_Schema::table( 'runs' ) . '`' ) ) as $id ) { // phpcs:ignore WordPress.DB
@@ -720,7 +746,7 @@ final class TransferAllTest extends TestCase {
 		self::assertSame( 'ab_mcp_sync_pickup_lock', $held->get_error_code() );
 		self::assertSame( array( 0, 1, $held->get_error_message() ), array( self::runs(), count( self::chains() ), self::chains()[0]['held'] ), 'B1: ended without a run.' );
 		$said = $this->refused_after_begin( $all );
-		self::assertCount( 2, self::chains(), 'B1: begun anew.' );
+		self::assertCount( 1, self::chains(), 'B1: begun anew; the ended entry without a run goes (Beh-C A4).' );
 		$run   = self::last_run();
 		$chain = self::chains()[0];
 		self::assertSame( 'open', $run['state'] );
@@ -876,8 +902,10 @@ final class TransferAllTest extends TestCase {
 	 * without a run, the block of this chain keeps its Take all back (Beh-A
 	 * A4); (8) a first run refused before its way back began (the lock of a
 	 * fetching) ends the way back of all without one, and the same form
-	 * begins it anew in (1) (Beh-B B1). Each run plans every write step it
-	 * did (measure (e) old).
+	 * begins it anew in (1) (Beh-B B1); (9) the new image of the new post
+	 * written again by a later run counts once as later, though its run
+	 * made it and set its parent in two steps (Beh-C M3). Each run plans
+	 * every write step it did (measure (e) old).
 	 * Sonst: red at e7d8f8ad (no «Take all back»); with will alone in
 	 * back_of() (2) counts whole; with base_live in as_written() (6) counts
 	 * the page changed and not in the trash; with the state back alone in
@@ -885,7 +913,8 @@ final class TransferAllTest extends TestCase {
 	 * without the comparison of the print the form of (3) writes; at
 	 * 9e5bb7eb (5) takes the run of the page back and makes its pair
 	 * unclear, (1) says «2 new images stay» and (7) shows no form; at
-	 * 4785d1e2 (1) meets the ended way back of (8) and gives its sentence.
+	 * 4785d1e2 (1) meets the ended way back of (8) and gives its sentence;
+	 * at e61fb145 (9) counts the image twice.
 	 */
 	public function testTakeAllBackTakesEachRunOfTheChainBackTheYoungestFirst(): void {
 		$replaced = array( 'eins', 'zwei', 'drei' );
@@ -977,6 +1006,18 @@ final class TransferAllTest extends TestCase {
 			self::counts( $shown ),
 			'(5) the page of the tool run counts as later.'
 		);
+
+		// (9) The new image of the new post written again by a later run
+		// (Beh-C M3): its steps of creation and of its parent, one object,
+		// count once as later.
+		$image = \AB_MCP_Sync_Pairs::find_live( (string) \AB_MCP_Sync_Anchor::active()['source_id'], 'attachment', (string) self::attachment_a( '2026/10/herbst.jpg' ) );
+		self::assertIsArray( $image );
+		$pairs = AB_MCP_Sync_Schema::table( 'pairs' );
+		$wpdb->update( $pairs, array( 'last_run' => $foreign ), array( 'id' => (int) $image['id'] ) ); // phpcs:ignore WordPress.DB
+		$again = self::back_now();
+		$wpdb->update( $pairs, array( 'last_run' => $image['last_run'] ), array( 'id' => (int) $image['id'] ) ); // phpcs:ignore WordPress.DB
+		self::assertSame( 2, $again['later'], '(9) ' . wp_json_encode( self::counts( $again ) ) );
+		self::assertSame( self::counts( $shown ), self::counts( self::back_now() ), '(9) as before.' );
 
 		// (7) A newer chain of the person without a run in front of this one:
 		// the page keeps the form of Take all back of this one.

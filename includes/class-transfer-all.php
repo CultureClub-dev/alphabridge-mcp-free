@@ -44,7 +44,7 @@ final class AB_MCP_Transfer_All {
 	const WAITS = array( 'single', 'chosen_later', 'unpaired_later', 'later', 'next', 'locked' );
 
 	/**
-	 * The option of the chains, the newest first, at most CHAINS, not
+	 * The option of the chains, the newest first, those kept() keeps, not
 	 * autoloaded: each the choice of its click (report_id, goes, counts,
 	 * waits, run, print) with the person (user), begun, moved (its last
 	 * step) and held (the sentence of a refusal that ended it, '' for
@@ -56,11 +56,6 @@ final class AB_MCP_Transfer_All {
 	 * findings).
 	 */
 	const OPTION = 'ab_mcp_transfer_all';
-
-	/**
-	 * How many chains the option keeps.
-	 */
-	const CHAINS = 5;
 
 	/**
 	 * The lock of the chains (AB_MCP_Sync_Order::lock()) and its seconds,
@@ -114,7 +109,8 @@ final class AB_MCP_Transfer_All {
 	 * takes them: a piece another one brings along comes after it (it then
 	 * arrives with it); a piece that brings something new a piece before it
 	 * brings as well waits (next, M4); along, where a piece brings objects
-	 * past the first 50 along, how many (they go with it, Beh-B B4).
+	 * past the first 50 along, how many (they go with it, Beh-B B4; after
+	 * it was taken over they arrived and are no later ones, Beh-C B4).
 	 * counts: goes, with those along; public, those published
 	 * on staging; replaces, those that replace a version on the live site
 	 * (take_over); files, those whose image file there is replaced; sizes,
@@ -149,6 +145,7 @@ final class AB_MCP_Transfer_All {
 		$seen = array();
 		$page = self::keys( array_merge( $pieces, array_values( (array) ( $entrance['unpaired']['rows'] ?? array() ) ) ) );
 		$past = 0;
+		$went = array();
 		foreach ( self::in_order( $takes ) as $piece ) {
 			$with = self::keys( (array) ( $piece['with'] ?? array() ) );
 			if ( array() !== array_intersect_key( $with, $seen ) ) {
@@ -157,13 +154,14 @@ final class AB_MCP_Transfer_All {
 			}
 			// What it brings along past the first 50 goes with it: counted
 			// here, not among the later ones (Beh-B B4).
-			$along  = count( array_diff_key( $with, $page ) );
-			$past  += $along;
+			$along  = array_diff_key( $with, $page );
+			$past  += count( $along );
+			$went  += $along;
 			$seen  += $with + array( self::key( $piece ) => true );
 			$goes[] = array(
 				'n'     => (int) $piece['n'],
 				'state' => (string) $piece['form'],
-			) + ( $along > 0 ? array( 'along' => $along ) : array() );
+			) + ( array() !== $along ? array( 'along' => count( $along ) ) : array() );
 			$plan = is_array( $piece['plan'] ?? null ) ? $piece['plan'] : array();
 			++$counts['goes'];
 			$counts['public']   += 'publish' === ( $piece['status'] ?? null ) ? 1 : 0;
@@ -172,7 +170,14 @@ final class AB_MCP_Transfer_All {
 			$counts['sizes']    += empty( $plan['replaces'] ) && ( ! empty( $plan['sizes'] ) || ! empty( $plan['retires'] ) ) ? 1 : 0;
 		}
 		$counts['goes'] += $past;
-		$rows            = array_values( (array) ( $both['rows'] ?? array() ) );
+		// What a piece taken over brought along past the first 50 arrived
+		// with it: no later one after the chain either (Beh-C B4).
+		foreach ( $pieces as $piece ) {
+			if ( 'done' === ( $piece['result']['state'] ?? null ) ) {
+				$went += array_diff_key( self::keys( (array) ( $piece['with'] ?? array() ) ), $page );
+			}
+		}
+		$rows = array_values( (array) ( $both['rows'] ?? array() ) );
 		foreach ( $rows as $row ) {
 			$decide = is_array( $row['decide'] ?? null ) ? $row['decide'] : array();
 			$way    = (string) ( $decide['way'] ?? '' );
@@ -185,7 +190,7 @@ final class AB_MCP_Transfer_All {
 			}
 		}
 		$waits['unpaired_later'] = max( 0, (int) ( $both['count'] ?? 0 ) - count( $rows ) );
-		$waits['later']          = max( 0, (int) ( $both['pieces'] ?? 0 ) - count( $pieces ) - $past );
+		$waits['later']          = max( 0, (int) ( $both['pieces'] ?? 0 ) - count( $pieces ) - count( $went ) );
 		$out                     = array(
 			'report_id' => (string) $entrance['report']['report_id'],
 			'goes'      => $goes,
@@ -335,8 +340,7 @@ final class AB_MCP_Transfer_All {
 					'said' => '',
 				);
 			}
-			array_unshift( $chains, $chain );
-			$chains = array_slice( $chains, 0, self::CHAINS );
+			$chains = array_merge( array( $chain ), self::kept( $chains ) );
 			$at     = 0;
 			// The entry stands before the first piece begins ((ii)).
 			self::save( $chains );
@@ -445,13 +449,49 @@ final class AB_MCP_Transfer_All {
 	}
 
 	/**
-	 * Keep the chains, at most CHAINS, not autoloaded.
+	 * Keep the chains, not autoloaded.
 	 *
 	 * @param array[] $chains The chains, the newest first.
 	 * @return void
 	 */
 	private static function save( array $chains ) {
-		update_option( self::OPTION, array_values( array_slice( $chains, 0, self::CHAINS ) ), false );
+		update_option( self::OPTION, array_values( $chains ), false );
+	}
+
+	/**
+	 * The older chains that stay when a new one begins (Beh-C A4): each
+	 * with a run that «Take all back» can still return, its backups not
+	 * gone (AB_MCP_Transfer::backups()) and the run not taken back whole by
+	 * its way back of all; one whose run or table does not read stays as
+	 * well. A chain without a run, or whose every run is gone or back,
+	 * goes: never one in its period, so the option grows only with those.
+	 *
+	 * @param array[] $chains The chains, the newest first.
+	 * @return array[]
+	 */
+	private static function kept( array $chains ) {
+		$keep = false;
+		$out  = array();
+		foreach ( $chains as $one ) {
+			$back = array();
+			foreach ( (array) ( $one['back']['runs'] ?? array() ) as $way ) {
+				if ( is_array( $way ) && 'back' === (string) ( $way['is'] ?? '' ) && ! isset( $way['steps'] ) ) {
+					$back[ (int) ( $way['run'] ?? 0 ) ] = true;
+				}
+			}
+			foreach ( self::ran( $one ) as $id ) {
+				if ( isset( $back[ $id ] ) ) {
+					continue;
+				}
+				$keep = false === $keep ? AB_MCP_Sync_Schema::backup_rows() : $keep;
+				$run  = AB_MCP_Sync_Run::get( $id );
+				if ( is_wp_error( $run ) || ( is_array( $run ) && 'gone' !== AB_MCP_Transfer::backups( $run, $keep )['state'] ) ) {
+					$out[] = $one;
+					break;
+				}
+			}
+		}
+		return $out;
 	}
 
 	/**
@@ -828,9 +868,11 @@ final class AB_MCP_Transfer_All {
 	 * (as_written()); trash, those of them that go into the trash; changed,
 	 * every other object of the plans, which the way back leaves as it is
 	 * now whole or in the parts that changed; rest, new images that stay;
-	 * later, objects a later run wrote since (later_of()): the way back of
-	 * all leaves them out (Beh-A A2), the run goes back with the steps of
-	 * the others, and a run with none left is not in it.
+	 * later, objects a later run wrote since (later_of()), each once by its
+	 * pair, also one its run made and hung under its post in two steps
+	 * (Beh-C M3): the way back of all leaves them out (Beh-A A2), the run
+	 * goes back with the steps of the others, and a run with none left is
+	 * not in it.
 	 * Runs not in it, each counted: gone (backups no longer kept), already
 	 * (taken back already), unread (the plan does not read). open, a run
 	 * of the site that is open (N6), then nothing is planned. until, the
@@ -864,6 +906,7 @@ final class AB_MCP_Transfer_All {
 		}
 		$keep   = array() === $ids ? null : AB_MCP_Sync_Schema::backup_rows();
 		$source = null;
+		$again  = array();
 		foreach ( $ids as $id ) {
 			$run = AB_MCP_Sync_Run::get( $id );
 			if ( ! is_array( $run ) ) {
@@ -884,7 +927,7 @@ final class AB_MCP_Transfer_All {
 			foreach ( (array) $plan['shown'] as $item ) {
 				$will = (string) ( $item['will'] ?? '' );
 				if ( isset( $later[ (int) $item['seq'] ] ) ) {
-					++$out['later'];
+					$again[ (int) $item['pair_id'] ] = true;
 					continue;
 				}
 				if ( 'rest' === $will ) {
@@ -905,6 +948,7 @@ final class AB_MCP_Transfer_All {
 			$until         = (int) $run['keep_until'];
 			$out['until']  = $until > 0 && ( 0 === $out['until'] || $until < $out['until'] ) ? $until : $out['until'];
 		}
+		$out['later'] = count( $again );
 		$out['print'] = hash( 'sha256', (string) wp_json_encode( array( (string) $chain['print'], $out['runs'] ) ) );
 		return $out;
 	}

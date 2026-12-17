@@ -412,9 +412,11 @@ Menü-Schreiber in der Liste der Struktur dort
 - Die Frist: Jeder Abschluss behält seine Sicherung mindestens
   `AB_MCP_Sync_Schema::kept_days()` (Free 7, Pro 30 Tage), darüber hinaus
   nur unter den letzten `KEEP_LAST` (3); der Block nennt das früheste Ende
-  der Läufe (`until`). Die Option hält höchstens `CHAINS` (5) Ketten; eine
-  ältere verliert ihren Eintrag, dann bleibt der Rückweg je Lauf in seiner
-  Zeile (AU-6).
+  der Läufe (`until`). Beginnt eine neue Kette, behält die Option jede
+  ältere, deren «Take all back» noch einen Lauf mit Sicherung hat, der
+  nicht ganz zurückgenommen ist (`kept()`, Beh-C A4); eine ohne Lauf oder
+  ohne solchen verliert ihren Eintrag, der Rückweg je Lauf bleibt in seiner
+  Zeile (AU-3 (8), AU-6).
 
 ## Nicht als Mutation geführt
 
