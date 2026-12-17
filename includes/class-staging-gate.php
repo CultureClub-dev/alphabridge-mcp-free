@@ -418,8 +418,9 @@ class AB_MCP_Staging_Gate {
 	 * Does the site stand outside the gate: is it the confirmed staging
 	 * site, or does it hold a confirmed pair? With REQUIRE, a role or a
 	 * pair counts only when a person confirmed it on the settings page
-	 * (AB_MCP_Staging::SOURCE_FORM): one written over the REST route by a
-	 * token holder would let the token holder lift the person's release.
+	 * (AB_MCP_Staging::SOURCE_FORM) or with a pairing code in wp-admin
+	 * (SOURCE_CODE, K5): one written over the REST route by a token holder
+	 * would let the token holder lift the person's release.
 	 * With ASK, every source counts: the pause stays a pause.
 	 *
 	 * @param string $setting ASK or REQUIRE.
@@ -428,7 +429,7 @@ class AB_MCP_Staging_Gate {
 	public static function site_exempt( $setting ) {
 		$record = AB_MCP_Staging::record();
 		$form   = static function ( $part ) use ( $setting ) {
-			return self::REQUIRE !== $setting || AB_MCP_Staging::SOURCE_FORM === $part['source'];
+			return self::REQUIRE !== $setting || in_array( $part['source'], array( AB_MCP_Staging::SOURCE_FORM, AB_MCP_Staging::SOURCE_CODE ), true );
 		};
 		if ( null !== $record['role'] && AB_MCP_Staging::ROLE_STAGING === $record['role']['value'] && $form( $record['role'] ) ) {
 			return true;

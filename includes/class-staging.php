@@ -17,7 +17,8 @@
  *
  * - role: production or staging, with who confirmed it, when, and where
  *   (SOURCE_FORM on the settings page, SOURCE_HUB from the hub,
- *   SOURCE_COPY from the report of a staging copy, AB_MCP_Sync_Copy). No
+ *   SOURCE_COPY from the report of a staging copy, AB_MCP_Sync_Copy,
+ *   SOURCE_CODE from a pairing code a person pasted in wp-admin, K5). No
  *   role is «unconfirmed». Saving the form on the settings page is a
  *   confirmation by a person: a part the hub or a copy wrote takes the
  *   form as its source then, with who and when, also when its values stay
@@ -84,6 +85,7 @@ class AB_MCP_Staging {
 	const SOURCE_FORM = 'form';
 	const SOURCE_HUB  = 'hub';
 	const SOURCE_COPY = 'copy';
+	const SOURCE_CODE = 'code';
 
 	/**
 	 * The host a person may choose when it is not detected, or to say it
@@ -337,7 +339,7 @@ class AB_MCP_Staging {
 		return array(
 			'user_id'    => isset( $raw['user_id'] ) ? (int) $raw['user_id'] : 0,
 			'user_login' => isset( $raw['user_login'] ) && is_string( $raw['user_login'] ) ? $raw['user_login'] : '',
-			'source'     => in_array( $source, array( self::SOURCE_FORM, self::SOURCE_HUB, self::SOURCE_COPY ), true ) ? $source : '',
+			'source'     => in_array( $source, array( self::SOURCE_FORM, self::SOURCE_HUB, self::SOURCE_COPY, self::SOURCE_CODE ), true ) ? $source : '',
 			'at'         => isset( $raw['at'] ) ? (int) $raw['at'] : 0,
 		);
 	}
@@ -453,13 +455,16 @@ class AB_MCP_Staging {
 	 * taken twice). With SOURCE_COPY the address is required, as from the
 	 * hub, and the pair is written anew also where it stays the same (M2):
 	 * who prepared the copy, the source, the time; the anchor and the key
-	 * are the caller's (keys()).
+	 * are the caller's (keys()). SOURCE_CODE (a pairing code a person pasted,
+	 * K5) the same, and a preparation of a copy that waits here is always
+	 * withdrawn, also at the same pair: the code is a person's decision for
+	 * this pair.
 	 *
 	 * @param string      $role         See save().
 	 * @param string      $partner_url  See save().
 	 * @param string|null $partner_role See save().
 	 * @param int         $user_id      See save().
-	 * @param string      $source       SOURCE_FORM, SOURCE_HUB or SOURCE_COPY.
+	 * @param string      $source       SOURCE_FORM, SOURCE_HUB, SOURCE_COPY or SOURCE_CODE.
 	 * @return array{role_changed:bool,pair_changed:bool}|WP_Error See save().
 	 */
 	public static function save_locked( $role, $partner_url, $partner_role, $user_id, $source ) {
@@ -476,10 +481,10 @@ class AB_MCP_Staging {
 		$stored = self::record();
 		$who    = self::who( (int) $user_id, (string) $source );
 
-		// The settings page confirms what the hub wrote: the same value, now
-		// with the form as its source.
+		// A person confirms what the hub wrote: the same value, now with the
+		// form or the code as its source (by_person()).
 		$confirms  = static function ( $part ) use ( $source ) {
-			return self::SOURCE_FORM === $source && null !== $part && self::SOURCE_FORM !== $part['source'];
+			return self::by_person( $source ) && null !== $part && ! self::by_person( $part['source'] );
 		};
 		$confirmed = false;
 
@@ -500,7 +505,7 @@ class AB_MCP_Staging {
 		$pair_changed = ! $keep_pair && ( '' !== $url || null !== $stored['pair'] );
 		if ( '' === $url ) {
 			unset( $raw['pair'] );
-		} elseif ( ! $keep_pair || $confirms( $stored['pair'] ) || self::SOURCE_COPY === $source ) {
+		} elseif ( ! $keep_pair || $confirms( $stored['pair'] ) || self::anew( $source ) ) {
 			$raw['pair'] = array_merge(
 				array(
 					'partner_url'  => $url,
@@ -513,9 +518,8 @@ class AB_MCP_Staging {
 
 		// A person changes or confirms role or pair: a preparation of a
 		// staging copy that waits here is withdrawn first, so a copy made
-		// before cannot couple over this decision (H1; the report of a copy is
-		// its own, A3).
-		if ( self::SOURCE_COPY !== $source && ( $role_changed || $pair_changed || $confirmed ) ) {
+		// before cannot couple over this decision (H1, withdraws()).
+		if ( self::withdraws( $source, $role_changed || $pair_changed || $confirmed ) ) {
 			$withdrawn = self::withdraw_copy();
 			if ( is_wp_error( $withdrawn ) ) {
 				return $withdrawn;
@@ -530,7 +534,7 @@ class AB_MCP_Staging {
 		if ( $role_changed || $pair_changed || $confirmed ) {
 			// A mere confirmation keeps bind(), and with it the switch and the
 			// account of fetching (H10); a copy's pair is a new site (M2).
-			AB_MCP_Settings::set( self::KEY, $role_changed || $pair_changed || self::SOURCE_COPY === $source ? self::rebind( $raw ) : $raw );
+			AB_MCP_Settings::set( self::KEY, $role_changed || $pair_changed || self::anew( $source ) ? self::rebind( $raw ) : $raw );
 			// The packages fetched for the old pair go, and a switch with them
 			// (bound to another bind() than the one stored now: where the
 			// record was not stored, everything stays as it was).
@@ -554,11 +558,51 @@ class AB_MCP_Staging {
 	}
 
 	/**
+	 * Does a person write with this source, in wp-admin: the settings page
+	 * (SOURCE_FORM) or a pairing code (SOURCE_CODE, K5)? What a person wrote
+	 * counts as confirmed by a person (P1-N1 of K5).
+	 *
+	 * @param string $source Where.
+	 * @return bool
+	 */
+	private static function by_person( $source ) {
+		return self::SOURCE_FORM === $source || self::SOURCE_CODE === $source;
+	}
+
+	/**
+	 * Is the pair of this source a new site, written anew also at the same
+	 * address, with a new bind() (M2): the report of a copy, a pairing code
+	 * (K5)? Its address is required, its anchor the caller's (keys()).
+	 *
+	 * @param string $source Where.
+	 * @return bool
+	 */
+	private static function anew( $source ) {
+		return self::SOURCE_COPY === $source || self::SOURCE_CODE === $source;
+	}
+
+	/**
+	 * Does a write withdraw a preparation of a staging copy that waits here
+	 * (withdraw_copy(), H1): a person's change or confirmation of role or
+	 * pair, a pairing code always, also at the same pair (the code is a
+	 * person's decision for this pair, K5); the report of a copy never (its
+	 * own, A3).
+	 *
+	 * @param string $source  Where.
+	 * @param bool   $changed Whether role or pair change or are confirmed.
+	 * @return bool
+	 */
+	private static function withdraws( $source, $changed ) {
+		return self::SOURCE_CODE === $source || ( self::SOURCE_COPY !== $source && $changed );
+	}
+
+	/**
 	 * The anchor and the key a write of save() changes, before anything is
-	 * written. From the report of a copy (SOURCE_COPY): neither; the anchor
-	 * is the caller's (AB_MCP_Sync_Copy::couple(), A3: the old pair keeps
-	 * its trust until the new anchor stands), and the key of a copy is the
-	 * one the live site confirmed (part K2, S1).
+	 * written. From the report of a copy (SOURCE_COPY) or a pairing code
+	 * (SOURCE_CODE): neither; the anchor is the caller's
+	 * (AB_MCP_Sync_Copy::couple(), A3: the old pair keeps its trust until
+	 * the new anchor stands), and the key of a copy is the one the live site
+	 * confirmed (part K2, S1).
 	 *
 	 * @param string     $role           The role written.
 	 * @param string     $source         Where.
@@ -569,7 +613,7 @@ class AB_MCP_Staging {
 	 * @return true|WP_Error
 	 */
 	private static function keys( $role, $source, $stored_role, $pair_changed, $role_changed, $role_confirmed ) {
-		if ( self::SOURCE_COPY === $source ) {
+		if ( self::anew( $source ) ) {
 			return true;
 		}
 		// Another pair takes the anchor of the old one away (a new role never
@@ -602,11 +646,12 @@ class AB_MCP_Staging {
 	/**
 	 * Withdraw a preparation of a staging copy that waits on this site
 	 * (AB_MCP_Sync_Copy::withdraw(), H1): before a person's change of role
-	 * or pair is written, under the lock of locked().
+	 * or pair is written, under the lock of locked(); also where a pairing
+	 * code changes nothing (AB_MCP_Sync_Copy::couple_code(), K5).
 	 *
 	 * @return true|WP_Error The refusal where secret or mark do not read back as gone.
 	 */
-	private static function withdraw_copy() {
+	public static function withdraw_copy() {
 		if ( ! class_exists( 'AB_MCP_Sync_Copy' ) || ! class_exists( 'AB_MCP_Sync_Order' ) || AB_MCP_Sync_Copy::withdraw() ) {
 			return true;
 		}
@@ -652,7 +697,7 @@ class AB_MCP_Staging {
 	 */
 	public static function validate( $role, $partner_url, $partner_role, $source ) {
 		$problems = array();
-		$copy     = self::SOURCE_COPY === $source;
+		$copy     = self::anew( $source );
 		$hub      = self::SOURCE_HUB === $source || $copy;
 		if ( ! $hub && self::SOURCE_FORM !== $source ) {
 			$problems[] = 'source';
@@ -755,12 +800,13 @@ class AB_MCP_Staging {
 
 	/**
 	 * The refusal of save() and set_host(): every problem in one sentence,
-	 * the fields in the data, HTTP 400 for the REST route.
+	 * the fields in the data, HTTP 400 for the REST route. Also of a pairing
+	 * code (AB_MCP_Sync_Anchor::check_code(), K5).
 	 *
 	 * @param string[] $problems Codes, see problem().
 	 * @return WP_Error
 	 */
-	private static function invalid( array $problems ) {
+	public static function invalid( array $problems ) {
 		$problems = array_values( array_unique( $problems ) );
 		return new WP_Error(
 			'ab_mcp_staging_invalid',

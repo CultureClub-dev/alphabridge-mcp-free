@@ -218,7 +218,10 @@ final class SyncTrustTest extends TestCase {
 		$read = AB_MCP_Sync_Key::read_answer( wp_remote_retrieve_body( $response ) );
 		self::assertIsArray( $read, is_wp_error( $read ) ? $read->get_error_message() : '' );
 		self::assertSame( $b['key']['key_id'], $read['key_id'] );
-		self::assertSame( $read, AB_MCP_Sync_Key::read_code( $b['code'] ), 'The code says the same.' );
+		$code = AB_MCP_Sync_Key::read_code( $b['code'] );
+		self::assertSame( AB_MCP_Staging::normalize_url( AB_MCP_IT_Sites::url( 'a' ) ), $code['live'] ?? null, 'The code names the live site B stored (K5).' );
+		unset( $code['live'] );
+		self::assertSame( $read, $code, 'The code says the same.' );
 	}
 
 	public function testAManifestOfTheStagingSiteIsReadOnlyWithTheKeyAPersonConfirmed(): void {

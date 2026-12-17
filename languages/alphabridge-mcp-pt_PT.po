@@ -12447,3 +12447,17 @@ msgid "%d new page or post stays on the live site; delete it under Pages or Post
 msgid_plural "%d new pages and posts stay on the live site; delete them under Pages or Posts where they should go."
 msgstr[0] "%d página ou artigo novo fica no site de produção; elimine-o em Páginas ou Artigos se deva sair."
 msgstr[1] "%d páginas e artigos novos ficam no site de produção; elimine-os em Páginas ou Artigos se devam sair."
+
+msgid "This is the pairing code of this site. Paste it on the live site, on its page AlphaBridge → Staging."
+msgstr "Este é o código de emparelhamento deste site. Cole-o no site de produção, na página «AlphaBridge → Staging» dele."
+
+#, php-format
+msgid "This site is the staging site of %s; paste the code on the live site, on its page AlphaBridge → Staging."
+msgstr "Este site é o site de staging de %s; cole o código no site de produção, na página «AlphaBridge → Staging» dele."
+
+msgid "This site is a staging site; paste the code on the live site, on its page AlphaBridge → Staging."
+msgstr "Este site é um site de staging; cole o código no site de produção, na página «AlphaBridge → Staging» dele."
+
+#, php-format
+msgid "This pairing code is for the live site %1$s: paste it there, on its page AlphaBridge → Staging. If this site, %2$s, is the live site, save %2$s as the address of the live site on the page AlphaBridge → Staging of the staging site, then copy its new pairing code and paste it here."
+msgstr "Este código de emparelhamento é para o site de produção %1$s: cole-o lá, na página «AlphaBridge → Staging» dele. Se este site, %2$s, for o site de produção, guarde %2$s como endereço do site de produção na página «AlphaBridge → Staging» do site de staging e depois copie o novo código de emparelhamento dele e cole-o aqui."

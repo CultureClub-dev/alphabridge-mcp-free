@@ -39,8 +39,12 @@
  * already, M2); (c) the receipt of the caller; (d) the key of the old
  * active part retired (retire()); (e) next becomes the active part
  * (settle()). A report that breaks off leaves one of the two anchors,
- * never none. Every writer of the anchor (confirm(), the preparing of a
- * key, forget(), the next report) takes the same lock
+ * never none. FROM A CODE (K5): a person who pastes the pairing code of
+ * the staging site in wp-admin of this site confirms its key the same way
+ * (confirm_from_code(), via code, AB_MCP_Sync_Copy::couple_code()); the
+ * code is checked before anything is written (check_code()). Every writer
+ * of the anchor (confirm(), the preparing of a key, forget(), the next
+ * report) takes the same lock
  * (AB_MCP_Staging::locked()) and brings a next part to its end first:
  * where it holds, (d) and (e); where not, it goes. forget() revokes the
  * keys of both parts.
@@ -189,6 +193,60 @@ final class AB_MCP_Sync_Anchor {
 			return $key;
 		}
 		return self::hold( $key, $partner, 'code', $user_id );
+	}
+
+	/**
+	 * A pairing code a person pasted to pair this site with its staging site
+	 * in one step (K5), checked before anything is written, in this order:
+	 * it reads (AB_MCP_Sync_Key::read_code()); it is not the code of this
+	 * site; this site is no confirmed staging site (its role is never
+	 * changed here, else its key would go); where it names a live site, that
+	 * is this site; the address of the staging site is one
+	 * AB_MCP_Staging::save() stores; its key was never retired here. This
+	 * site's address is home_url() in the form AB_MCP_Sync_Key::site_form()
+	 * gives, compared as AB_MCP_Staging::same_site() does. Writes nothing.
+	 *
+	 * @param mixed $code As entered.
+	 * @return array|WP_Error The key as read_code() gives it, or the refusal with its way.
+	 */
+	public static function check_code( $code ) {
+		$key = AB_MCP_Sync_Key::read_code( $code );
+		if ( is_wp_error( $key ) ) {
+			return $key;
+		}
+		$here = AB_MCP_Sync_Key::site_form( home_url() );
+		if ( AB_MCP_Staging::same_site( $key['site'], $here ) ) {
+			return new WP_Error( 'ab_mcp_sync_anchor_code_own', __( 'This is the pairing code of this site. Paste it on the live site, on its page AlphaBridge → Staging.', 'alphabridge-mcp' ) );
+		}
+		$record = AB_MCP_Staging::record();
+		if ( null !== $record['role'] && AB_MCP_Staging::ROLE_STAGING === $record['role']['value'] ) {
+			return new WP_Error(
+				'ab_mcp_sync_anchor_code_staging',
+				null !== $record['pair']
+					/* translators: %s: address of the live site this staging site is paired with. */
+					? sprintf( __( 'This site is the staging site of %s; paste the code on the live site, on its page AlphaBridge → Staging.', 'alphabridge-mcp' ), $record['pair']['partner_url'] )
+					: __( 'This site is a staging site; paste the code on the live site, on its page AlphaBridge → Staging.', 'alphabridge-mcp' )
+			);
+		}
+		if ( isset( $key['live'] ) && ! AB_MCP_Staging::same_site( $key['live'], $here ) ) {
+			return new WP_Error(
+				'ab_mcp_sync_anchor_code_live',
+				/* translators: 1: address of the live site the code names, 2: address of this site. */
+				sprintf( __( 'This pairing code is for the live site %1$s: paste it there, on its page AlphaBridge → Staging. If this site, %2$s, is the live site, save %2$s as the address of the live site on the page AlphaBridge → Staging of the staging site, then copy its new pairing code and paste it here.', 'alphabridge-mcp' ), $key['live'], $here ),
+				array(
+					'live' => $key['live'],
+					'site' => $here,
+				)
+			);
+		}
+		$problems = AB_MCP_Staging::validate( AB_MCP_Staging::ROLE_PRODUCTION, $key['site'], AB_MCP_Staging::ROLE_STAGING, AB_MCP_Staging::SOURCE_CODE )['problems'];
+		if ( array() !== $problems ) {
+			return AB_MCP_Staging::invalid( $problems );
+		}
+		if ( self::retired( $key['key_id'] ) ) {
+			return self::retired_refusal();
+		}
+		return $key;
 	}
 
 	/**
@@ -359,12 +417,14 @@ final class AB_MCP_Sync_Anchor {
 	 * tool, no route of the hub): the key the copy reported becomes the next
 	 * part, beside the active one, which stays. A next part left before is
 	 * brought to its end first (settled()). Read past every cache before and
-	 * after.
+	 * after. The same for a pairing code a person pasted (via code,
+	 * confirm_from_code()).
 	 *
 	 * @param array  $key     source_id, key_id and public_key as the copy reported them.
 	 * @param string $partner The address of the copy exactly as AB_MCP_Staging::save()
 	 *                        stores it (normalize_url(), N1).
 	 * @param int    $user_id Who prepared the copy.
+	 * @param string $via     copy, or code (confirm_from_code()).
 	 * @return string|false|null The key id of the active part before ('' for
 	 *                           none), for (d); false where nothing was written
 	 *                           (a row that does not read, a key retired here or
@@ -373,11 +433,11 @@ final class AB_MCP_Sync_Anchor {
 	 *                           the caller takes it away and checks that it did
 	 *                           (AB_MCP_Sync_Copy::couple(), M3).
 	 */
-	public static function confirm_from_copy( array $key, $partner, $user_id ) {
+	public static function confirm_from_copy( array $key, $partner, $user_id, $via = 'copy' ) {
 		$stand  = self::stand();
 		$state  = false === $stand ? false : self::settled( $stand );
 		$record = AB_MCP_Sync_Key::key_record( $key );
-		if ( false === $state || null === $record || ! is_string( $partner ) || '' === $partner || self::retired( $record['key_id'] ) ) {
+		if ( false === $state || null === $record || ! is_string( $partner ) || '' === $partner || self::retired( $record['key_id'] ) || ! in_array( $via, array( 'copy', 'code' ), true ) ) {
 			return false;
 		}
 		$at    = time();
@@ -391,7 +451,7 @@ final class AB_MCP_Sync_Anchor {
 			'key_id'      => $record['key_id'],
 			'public_key'  => $record['public_key'],
 			'fingerprint' => $record['fingerprint'],
-			'via'         => 'copy',
+			'via'         => $via,
 			'user_id'     => (int) $user_id,
 			'at'          => $at,
 			'prepared_by' => (int) $user_id,
@@ -402,6 +462,20 @@ final class AB_MCP_Sync_Anchor {
 			return null;
 		}
 		return null === $state['active'] ? '' : $state['active']['key_id'];
+	}
+
+	/**
+	 * (a) of the change of A3 for the pairing code a person pasted in
+	 * wp-admin of this site (K5; AB_MCP_Sync_Copy::couple_code(), under the
+	 * lock its caller holds): confirm_from_copy() via code.
+	 *
+	 * @param array  $key     source_id, key_id and public_key as the code names them.
+	 * @param string $partner The address of the code as AB_MCP_Staging::save() stores it.
+	 * @param int    $user_id Who pasted it.
+	 * @return string|false|null See confirm_from_copy().
+	 */
+	public static function confirm_from_code( array $key, $partner, $user_id ) {
+		return self::confirm_from_copy( $key, $partner, $user_id, 'code' );
 	}
 
 	/**
@@ -422,15 +496,32 @@ final class AB_MCP_Sync_Anchor {
 	/**
 	 * Bring a next part to its end (settled()) on the stand read once now:
 	 * (e) of the change of A3, and a report that finds its receipt. Under
-	 * the lock.
+	 * the lock. From a pairing code (K5) the prepared part goes with it, as
+	 * where a person confirms it (confirm()): the key of the code is
+	 * confirmed now.
 	 *
+	 * @param bool $unprepare Whether the prepared part goes too (the way code).
 	 * @return array|false The stand after it, without next (as stand() gives
 	 *                     it); false where a row does not read or a write
 	 *                     does not read back.
 	 */
-	public static function settle() {
+	public static function settle( $unprepare = false ) {
 		$stand = self::stand();
-		return false === $stand ? false : self::settled( $stand );
+		$state = false === $stand ? false : self::settled( $stand );
+		if ( false === $state || ! $unprepare || null === $state['prepared'] ) {
+			return $state;
+		}
+		self::write( null, $state['active'] );
+		$back = array(
+			'prepared' => null,
+			'active'   => $state['active'],
+			'next'     => null,
+		);
+		if ( self::load() !== $back ) {
+			return false;
+		}
+		$state['prepared'] = null;
+		return $state;
 	}
 
 	/**
@@ -833,6 +924,22 @@ final class AB_MCP_Sync_Anchor {
 		$list   = array_slice( $list, -self::MAX_RETIRED );
 		update_option( self::OPTION_RETIRED, $list, false );
 		return self::retired_list() === $list;
+	}
+
+	/**
+	 * The refusal of an anchor that did not read back (the sentence of
+	 * confirm()), for the change from a pairing code that did not go
+	 * through (AB_MCP_Sync_Copy::couple_code(), K5).
+	 *
+	 * @return WP_Error
+	 */
+	public static function write_failed() {
+		return new WP_Error(
+			'ab_mcp_sync_anchor_write_failed',
+			/* translators: %s: name of the option. */
+			sprintf( __( 'The key was not confirmed: the anchor did not read back from the option %s (the database refused or changed the write). Ask the host to check that the database accepts writes to the options of this site, then confirm the key again on the page AlphaBridge → Staging.', 'alphabridge-mcp' ), self::OPTION ),
+			array( 'option' => self::OPTION )
+		);
 	}
 
 	/**

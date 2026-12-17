@@ -12447,3 +12447,17 @@ msgid "%d new page or post stays on the live site; delete it under Pages or Post
 msgid_plural "%d new pages and posts stay on the live site; delete them under Pages or Posts where they should go."
 msgstr[0] "%d neue Seite oder neuer Beitrag bleibt auf der Live-Website; wo nötig unter Seiten oder Beiträge löschen."
 msgstr[1] "%d neue Seiten und Beiträge bleiben auf der Live-Website; wo nötig unter Seiten oder Beiträge löschen."
+
+msgid "This is the pairing code of this site. Paste it on the live site, on its page AlphaBridge → Staging."
+msgstr "Das ist der Kopplungscode dieser Website. Ihn auf der Live-Website einfügen, auf deren Seite AlphaBridge → Staging."
+
+#, php-format
+msgid "This site is the staging site of %s; paste the code on the live site, on its page AlphaBridge → Staging."
+msgstr "Diese Website ist die Staging-Website von %s; den Code auf der Live-Website einfügen, auf deren Seite AlphaBridge → Staging."
+
+msgid "This site is a staging site; paste the code on the live site, on its page AlphaBridge → Staging."
+msgstr "Diese Website ist eine Staging-Website; den Code auf der Live-Website einfügen, auf deren Seite AlphaBridge → Staging."
+
+#, php-format
+msgid "This pairing code is for the live site %1$s: paste it there, on its page AlphaBridge → Staging. If this site, %2$s, is the live site, save %2$s as the address of the live site on the page AlphaBridge → Staging of the staging site, then copy its new pairing code and paste it here."
+msgstr "Dieser Kopplungscode gehört zur Live-Website %1$s: ihn dort einfügen, auf deren Seite AlphaBridge → Staging. Ist diese Website, %2$s, die Live-Website, auf der Seite AlphaBridge → Staging der Staging-Website %2$s als Adresse der Live-Website speichern, dann deren neuen Kopplungscode kopieren und hier einfügen."

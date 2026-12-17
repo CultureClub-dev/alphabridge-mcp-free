@@ -1160,12 +1160,20 @@ final class AB_MCP_Sync_Copy {
 	 * them (not yet). Up to (b) the old anchor holds, from (b) on the new
 	 * one: an abort leaves one of the two, never none.
 	 *
+	 * The same change for a pairing code a person pasted (K5, H8: via code,
+	 * couple_code()): next via code (AB_MCP_Sync_Anchor::confirm_from_code()),
+	 * the pair with the source code, $receipt what the caller gives (true
+	 * where there is nothing to check), the undo never touches the receipt
+	 * of a copy (OPTION_DONE), and (e) takes the prepared part away too.
+	 *
 	 * @param array    $claim   The report, checked: from, source_id, key_id, public_key.
 	 * @param array    $prep    The secret as stored (prep()): user_id, until.
 	 * @param callable $receipt Writes the receipt and reads it back; gives bool.
+	 * @param string   $via     copy, or code (couple_code()).
 	 * @return bool Whether the report is taken (the receipt stands).
 	 */
-	private static function couple( array $claim, array $prep, callable $receipt ) {
+	private static function couple( array $claim, array $prep, callable $receipt, $via = 'copy' ) {
+		$copy = 'copy' === $via;
 		// The address as save() stores it and as the record reads it again
 		// (AB_MCP_Staging::record() reads no other), so the pair written at
 		// (b) is the one next names (N1).
@@ -1175,7 +1183,7 @@ final class AB_MCP_Sync_Copy {
 			return false;
 		}
 		$record = $image[ AB_MCP_Staging::KEY ];
-		$undo   = static function () use ( $record ) {
+		$undo   = static function () use ( $record, $copy ) {
 			$now = self::options();
 			if ( ! isset( $now[ AB_MCP_Staging::KEY ] ) || $record !== $now[ AB_MCP_Staging::KEY ] ) {
 				self::fresh();
@@ -1188,13 +1196,14 @@ final class AB_MCP_Sync_Copy {
 				}
 			}
 			// next first: only where it reads back as gone, the receipt goes
-			// too, so the two stand or go together (see above, M3).
-			if ( AB_MCP_Sync_Anchor::withdraw() ) {
+			// too, so the two stand or go together (see above, M3); a code
+			// has none (P1-N5 of K5).
+			if ( AB_MCP_Sync_Anchor::withdraw() && $copy ) {
 				self::drop( self::OPTION_DONE );
 			}
 			return false;
 		};
-		$old = AB_MCP_Sync_Anchor::confirm_from_copy( $claim, $partner, $prep['user_id'] );
+		$old = $copy ? AB_MCP_Sync_Anchor::confirm_from_copy( $claim, $partner, $prep['user_id'] ) : AB_MCP_Sync_Anchor::confirm_from_code( $claim, $partner, $prep['user_id'] );
 		if ( false === $old ) {
 			return false;
 		}
@@ -1202,20 +1211,73 @@ final class AB_MCP_Sync_Copy {
 			return $undo();
 		}
 		self::fresh();
-		$saved  = AB_MCP_Staging::save_locked( AB_MCP_Staging::ROLE_PRODUCTION, $partner, AB_MCP_Staging::ROLE_STAGING, $prep['user_id'], AB_MCP_Staging::SOURCE_COPY );
+		$source = $copy ? AB_MCP_Staging::SOURCE_COPY : AB_MCP_Staging::SOURCE_CODE;
+		$saved  = AB_MCP_Staging::save_locked( AB_MCP_Staging::ROLE_PRODUCTION, $partner, AB_MCP_Staging::ROLE_STAGING, $prep['user_id'], $source );
 		$stand  = AB_MCP_Sync_Anchor::stand();
 		$now    = false === $stand ? null : $stand['record'];
 		$pair   = isset( $now['pair'] ) ? $now['pair'] : null;
 		$active = false === $stand ? null : AB_MCP_Sync_Anchor::active( $stand );
-		if ( is_wp_error( $saved ) || $record === $now || ! is_array( $pair ) || ! isset( $pair['partner_url'], $pair['source'] ) || $partner !== $pair['partner_url'] || AB_MCP_Staging::SOURCE_COPY !== $pair['source'] || null === $active || $claim['key_id'] !== $active['key_id'] ) {
+		if ( is_wp_error( $saved ) || $record === $now || ! is_array( $pair ) || ! isset( $pair['partner_url'], $pair['source'] ) || $partner !== $pair['partner_url'] || $source !== $pair['source'] || null === $active || $claim['key_id'] !== $active['key_id'] ) {
 			return $undo();
 		}
 		if ( true !== call_user_func( $receipt ) || ( '' !== $old && $claim['key_id'] !== $old && ! AB_MCP_Sync_Anchor::retire( $old ) ) ) {
 			return $undo();
 		}
-		$stand  = AB_MCP_Sync_Anchor::settle();
+		$stand  = AB_MCP_Sync_Anchor::settle( ! $copy );
 		$active = AB_MCP_Sync_Anchor::active( false === $stand ? AB_MCP_Sync_Anchor::stand() : $stand );
 		return null !== $active && $claim['key_id'] === $active['key_id'];
+	}
+
+	/**
+	 * Pair this site with the staging site of a pairing code a person pasted
+	 * in wp-admin, and confirm its key (K5, the rest of the handler of
+	 * «Save and fetch»): the change of couple() via code, under the lock its
+	 * caller holds (AB_MCP_Staging::locked(); none of its own, A4), which has
+	 * checked the code there (AB_MCP_Sync_Anchor::check_code()) and stored a
+	 * role (couple() needs one). Refused with nothing written: a token or no
+	 * manage_options (person, as prepare()). Where that key is the anchor of
+	 * this very pair already (a second click), nothing is written and there
+	 * is no new print; only a preparation of a copy that waits here is
+	 * withdrawn, as by every code (AB_MCP_Staging::withdraw_copy()). After a
+	 * change that went through, the mark of a copy goes as after save()
+	 * (settled()).
+	 *
+	 * @param array         $key     The key as check_code() gives it: site, source_id, key_id, public_key.
+	 * @param int           $user_id Who pasted the code.
+	 * @param callable|null $receipt (c) of the change, before the old key is retired; gives true
+	 *                               where it holds. Null: nothing to check.
+	 * @return array{written:bool}|WP_Error written false where the key was the anchor of
+	 *                                      the pair already; the refusal of withdraw_copy(),
+	 *                                      or AB_MCP_Sync_Anchor::write_failed() where the change
+	 *                                      did not go through (also where $receipt gave false).
+	 */
+	public static function couple_code( array $key, $user_id, $receipt = null ) {
+		$user_id = (int) $user_id;
+		if ( '' !== AB_MCP_Auth::current_token_hash() || $user_id < 1 || ! user_can( $user_id, 'manage_options' ) ) {
+			return new WP_Error( 'ab_mcp_sync_copy_person', self::said( 'ab_mcp_sync_copy_person' ) );
+		}
+		self::fresh();
+		$partner = AB_MCP_Staging::normalize_url( isset( $key['site'] ) ? $key['site'] : '' );
+		$stand   = AB_MCP_Sync_Anchor::settle();
+		$active  = false === $stand ? null : AB_MCP_Sync_Anchor::active( $stand );
+		if ( null !== $active && $partner === $stand['partner'] && isset( $key['key_id'] ) && $key['key_id'] === $active['key_id'] ) {
+			$withdrawn = AB_MCP_Staging::withdraw_copy();
+			return is_wp_error( $withdrawn ) ? $withdrawn : array( 'written' => false );
+		}
+		$claim = array(
+			'from'       => $partner,
+			'source_id'  => isset( $key['source_id'] ) ? $key['source_id'] : '',
+			'key_id'     => isset( $key['key_id'] ) ? $key['key_id'] : '',
+			'public_key' => isset( $key['public_key'] ) ? $key['public_key'] : '',
+		);
+		$check = null !== $receipt ? $receipt : static function () {
+			return true;
+		};
+		if ( ! is_callable( $check ) || ! self::couple( $claim, array( 'user_id' => $user_id ), $check, 'code' ) ) {
+			return AB_MCP_Sync_Anchor::write_failed();
+		}
+		self::settled();
+		return array( 'written' => true );
 	}
 
 	/**
