@@ -238,7 +238,8 @@ final class AB_MCP_Sync_Anchor {
 		if ( is_wp_error( $partner ) ) {
 			return $partner;
 		}
-		$state = self::settled( self::read() );
+		$stand = self::stand();
+		$state = false === $stand ? false : self::settled( $stand );
 		if ( false === $state ) {
 			return self::retire_failed();
 		}
@@ -607,7 +608,8 @@ final class AB_MCP_Sync_Anchor {
 			'user_id'     => (int) $user_id,
 			'at'          => time(),
 		);
-		$state = self::settled( self::read() );
+		$stand = self::stand();
+		$state = false === $stand ? false : self::settled( $stand );
 		if ( false === $state ) {
 			return self::retire_failed();
 		}

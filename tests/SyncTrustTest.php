@@ -793,6 +793,52 @@ final class SyncTrustTest extends TestCase {
 		self::assertSame( $new['key_id'], AB_MCP_Sync_Anchor::active()['key_id'] );
 	}
 
+	/**
+	 * K-1 of Beh-3: a next part a copy reported, left waiting (an abort
+	 * after (a)), is judged on the pair as stand() reads it, so confirming
+	 * or holding makes it the active part.
+	 *
+	 * @return array{0:array,1:array} The active part before, the next part.
+	 */
+	private function waiting_next(): array {
+		$this->paired();
+		$old = $this->anchored();
+		$this->on( 'staging' );
+		self::assertIsArray( AB_MCP_Sync_Key::renew() );
+		$code = $this->code();
+		$this->on( 'live' );
+		$next            = AB_MCP_Sync_Anchor::prepare_from_code( $code, 3 );
+		$raw             = get_option( AB_MCP_Sync_Anchor::OPTION );
+		$raw['next']     = $raw['prepared'] + array(
+			'prepared_by' => 3,
+			'prepared_at' => $raw['prepared']['at'],
+		);
+		$raw['prepared'] = null;
+		update_option( AB_MCP_Sync_Anchor::OPTION, $raw, false );
+		return array( $old, $next );
+	}
+
+	public function testConfirmingMakesAWaitingNextPartThatHoldsTheActiveOne(): void {
+		list( $old, $next ) = $this->waiting_next();
+		$active             = AB_MCP_Sync_Anchor::confirm( $next['fingerprint'], 3 );
+		self::assertSame( $next['key_id'], is_array( $active ) ? $active['key_id'] : '', 'K-1: next became the active part (red before: it went).' );
+		self::assertSame( array( $next['key_id'], null ), array( get_option( AB_MCP_Sync_Anchor::OPTION )['active']['key_id'], get_option( AB_MCP_Sync_Anchor::OPTION )['next'] ?? null ) );
+		self::assertTrue( AB_MCP_Sync_Anchor::retired( $old['key_id'] ) );
+	}
+
+	public function testHoldingANewKeyMakesAWaitingNextPartThatHoldsTheActiveOne(): void {
+		list( $old, $next ) = $this->waiting_next();
+		$this->on( 'staging' );
+		self::assertIsArray( AB_MCP_Sync_Key::renew() );
+		$code = $this->code();
+		$this->on( 'live' );
+		$prepared = AB_MCP_Sync_Anchor::prepare_from_code( $code, 3 );
+		self::assertIsArray( $prepared );
+		self::assertSame( $next['key_id'], AB_MCP_Sync_Anchor::active()['key_id'], 'K-1: next became the active part (red before: it went).' );
+		self::assertSame( array( $next['key_id'], $prepared['key_id'] ), array( get_option( AB_MCP_Sync_Anchor::OPTION )['active']['key_id'], AB_MCP_Sync_Anchor::prepared()['key_id'] ) );
+		self::assertTrue( AB_MCP_Sync_Anchor::retired( $old['key_id'] ) );
+	}
+
 	public function testConfirmingNeedsAPreparedKeyOfTheStoredStagingSite(): void {
 		$this->paired();
 		$code = $this->code();

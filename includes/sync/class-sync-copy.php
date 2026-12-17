@@ -463,13 +463,19 @@ final class AB_MCP_Sync_Copy {
 		$prep = self::prep();
 		$past = false;
 		$gone = null === $prep;
+		$kept = false;
+		if ( is_array( $prep ) && ( $prep['until'] < $now || is_array( $done ) ) ) {
+			$past = $prep['until'] < $now;
+			$gone = self::drop( self::OPTION_SECRET );
+			$kept = ! $gone;
+		}
+		// The receipt only after the secret, read back gone: a secret that
+		// stays keeps its receipt, so no second copy couples (K-2 of Beh-3).
 		if ( is_array( $done ) && $done['until'] < $now ) {
 			$past = true;
-			self::drop( self::OPTION_DONE );
-		}
-		if ( is_array( $prep ) && ( $prep['until'] < $now || is_array( $done ) ) ) {
-			$past = $past || $prep['until'] < $now;
-			$gone = self::drop( self::OPTION_SECRET );
+			if ( ! $kept ) {
+				self::drop( self::OPTION_DONE );
+			}
 		}
 		$mark = self::mark();
 		$own  = bin2hex( self::own() );

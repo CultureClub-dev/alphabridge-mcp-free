@@ -228,6 +228,29 @@ final class SyncCopyTest extends TestCase {
 		self::assertSame( $was, array( AB_MCP_Staging::record()['pair'], self::active(), AB_MCP_Sync_Order::row_read( self::DONE ) ), 'H2: no coupling; pair and anchor as they were.' );
 		self::assertSame( array( 404, $no ), array_slice( self::report( self::claim( $key, self::keypair() ) ), 0, 2 ), 'past its end' );
 		self::assertNull( AB_MCP_Sync_Order::row_read( self::SECRET ), 'past its end: the secret is gone.' );
+
+		// K-2 of Beh-3: a receipt from before key_id beside the secret of a
+		// new preparation, and the secret does not go: the receipt stays,
+		// and no second copy couples.
+		self::assertSame( 'redirect', self::clicked( array( '_wpnonce' => $nonce ) )[0] );
+		$hex = str_repeat( 'a', 64 );
+		AB_MCP_Sync_Key::store_secret( self::DONE, array( 'tag' => $hex, 'claim' => $hex, 'answer' => '{}', 'used' => $hex, 'from' => 'https://kopie-alt.example', 'until' => time() + HOUR_IN_SECONDS ) );
+		$was  = array( AB_MCP_Staging::record()['pair'], self::active() );
+		$keep = static function ( $query ) {
+			return 0 === stripos( ltrim( (string) $query ), 'DELETE' ) && false !== strpos( (string) $query, "'" . self::SECRET . "'" ) ? 'SELECT 1 FROM ab_mcp_no_table' : $query;
+		};
+		add_filter( 'query', $keep );
+		try {
+			$kept = self::report( self::claim( self::key(), self::keypair() ) );
+		} finally {
+			remove_filter( 'query', $keep );
+		}
+		self::assertSame( array( 404, $no ), array_slice( $kept, 0, 2 ), 'K-2: the old receipt is past its end.' );
+		self::assertIsString( AB_MCP_Sync_Order::row_read( self::SECRET ), 'K-2: the secret did not go.' );
+		self::assertIsString( AB_MCP_Sync_Order::row_read( self::DONE ), 'K-2: so the receipt stays (red before: gone).' );
+		self::assertSame( array( 404, $no ), array_slice( self::report( self::claim( self::key(), self::keypair() ) ), 0, 2 ), 'K-2: no second copy couples.' );
+		self::assertSame( $was, array( AB_MCP_Staging::record()['pair'], self::active() ), 'K-2: pair and anchor as they were.' );
+		self::assertSame( array( null, null ), array( AB_MCP_Sync_Order::row_read( self::SECRET ), AB_MCP_Sync_Order::row_read( self::DONE ) ), 'K-2: then both go.' );
 	}
 
 	public function testTheAnchorChangesInSingleRowsWithAnActiveAnchorAfterEachOfThem(): void {
