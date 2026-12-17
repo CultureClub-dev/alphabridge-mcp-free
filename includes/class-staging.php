@@ -1134,7 +1134,8 @@ class AB_MCP_Staging {
 
 	/**
 	 * The checklist of the staging way, in order: role confirmed, a staging
-	 * site there and answering, its preview protection on, the pair set.
+	 * site there and answering, its preview protection on, the pair set; on
+	 * a production site with a pair the key of its staging site confirmed.
 	 * done is true, false, or null where it is not decided here (checked on
 	 * the staging site, or not checked yet: then check says how). An open
 	 * item has its steps, and some a fallback for when the steps fail.
@@ -1164,7 +1165,7 @@ class AB_MCP_Staging {
 				__( 'Role confirmed', 'alphabridge-mcp' ),
 				false,
 				__( 'The role of this site is not confirmed yet, so it counts as the production site.', 'alphabridge-mcp' ),
-				__( '1. Open the page AlphaBridge → Staging. 2. Choose whether this site is the production site or the staging site; the suggestion there is a hint, not proof. 3. Save.', 'alphabridge-mcp' )
+				__( '1. Open the page AlphaBridge → Staging. 2. On the live site, click «Make a staging copy» there: that confirms it as the production site, and the copy made afterwards connects by itself as its staging site. 3. Otherwise choose whether this site is the production site or the staging site; the suggestion there is a hint, not proof. Save.', 'alphabridge-mcp' )
 			);
 		}
 
@@ -1173,13 +1174,14 @@ class AB_MCP_Staging {
 		if ( $staging ) {
 			$items[] = self::item( 'staging_connected', $title, true, __( 'This site is the staging site.', 'alphabridge-mcp' ) );
 		} elseif ( null === $pair ) {
-			// A host's own staging function only where its guide was read
-			// (HOST_GUIDES), with that guide.
+			// The button first (part K4a of «Einrichtung»); a host's own
+			// staging function only where its guide was read (HOST_GUIDES),
+			// with that guide.
 			$guide   = isset( $host['guide'] ) && is_string( $host['guide'] ) ? $host['guide'] : '';
 			$steps   = '' !== $host['name'] && '' !== $guide
 				/* translators: 1: name of the host, such as Kinsta, 2: address of the host's guide. */
-				? sprintf( __( '1. Create a staging copy of this site with the staging function in the control panel of %1$s; its guide: %2$s 2. Install and activate AlphaBridge MCP on the copy. 3. Enter the address of the copy on the page AlphaBridge → Staging of this site, and the address of this site on the copy.', 'alphabridge-mcp' ), $host['name'], $guide )
-				: __( '1. Create a staging copy of this site: with the staging function of your host, if it has one, or with a staging plugin from the WordPress plugin directory. 2. Install and activate AlphaBridge MCP on the copy. 3. Enter the address of the copy on the page AlphaBridge → Staging of this site, and the address of this site on the copy.', 'alphabridge-mcp' );
+				? sprintf( __( '1. Click «Make a staging copy» on the page AlphaBridge → Staging. 2. Within 24 hours, create a staging copy of this site with the staging function in the control panel of %1$s; its guide: %2$s The copy connects by itself as soon as it runs at its new address. 3. Other ways: on a staging site you already have, install and activate AlphaBridge MCP, and enter the address of each site on the page AlphaBridge → Staging of the other.', 'alphabridge-mcp' ), $host['name'], $guide )
+				: __( '1. Click «Make a staging copy» on the page AlphaBridge → Staging. 2. Within 24 hours, create a staging copy of this site: with the staging function of your host, if it has one, or with a staging plugin from the WordPress plugin directory. The copy connects by itself as soon as it runs at its new address. 3. Other ways: on a staging site you already have, install and activate AlphaBridge MCP, and enter the address of each site on the page AlphaBridge → Staging of the other.', 'alphabridge-mcp' );
 			$item             = self::item( 'staging_connected', $title, false, __( 'No staging site is known for this site yet.', 'alphabridge-mcp' ), $steps );
 			$item['fallback'] = self::drafts_fallback();
 			$items[]          = $item;
@@ -1224,6 +1226,25 @@ class AB_MCP_Staging {
 				__( 'No pair is set yet.', 'alphabridge-mcp' ),
 				__( '1. Confirm the role of this site, if it is not yet. 2. Enter the address of the other site on the page AlphaBridge → Staging and save. 3. On the other site, enter the address of this one.', 'alphabridge-mcp' )
 			);
+		}
+
+		// 5. The key of the staging site, only for a production site with a
+		// pair (part K4a of «Einrichtung»): before it, nothing is taken over.
+		if ( self::ROLE_PRODUCTION === $role && null !== $pair ) {
+			$title = __( 'Key of the staging site confirmed', 'alphabridge-mcp' );
+			if ( null !== AB_MCP_Sync_Anchor::active() ) {
+				/* translators: %s: address of the staging site. */
+				$items[] = self::item( 'key_confirmed', $title, true, sprintf( __( 'The key of the staging site %s is confirmed here.', 'alphabridge-mcp' ), $pair['partner_url'] ) );
+			} else {
+				$items[] = self::item(
+					'key_confirmed',
+					$title,
+					false,
+					/* translators: %s: address of the staging site. */
+					sprintf( __( 'No key of the staging site %s is confirmed here yet, so this site takes nothing over from it.', 'alphabridge-mcp' ), $pair['partner_url'] ),
+					__( '1. Open the page AlphaBridge → Staging, Other ways. 2. Fetch the key from the staging site, or enter its pairing code. 3. Compare the fingerprint with the one the staging site shows on its page AlphaBridge → Staging, and confirm it. Or click «Make a staging copy» and copy this site again: the new copy connects by itself.', 'alphabridge-mcp' )
+				);
+			}
 		}
 
 		return $items;
@@ -1309,20 +1330,34 @@ class AB_MCP_Staging {
 	 * first item the assistant can check from here (its check); else
 	 * UNREACHED, a staging site that could not be asked from here (a local
 	 * or private address: its finding says why); else IN_PLACE, the way is
-	 * in place (no item).
+	 * in place (no item). The key of the staging site (key_confirmed, part
+	 * K4a) comes after the check: open, it is the next step once nothing
+	 * else is; confirmed, it proves the staging site answered, so IN_PLACE
+	 * without the check.
 	 *
 	 * @param array $items Checklist.
 	 * @return array{kind:string,item:array|null}
 	 */
 	public static function next_item( array $items ) {
-		$item = self::first_open( $items );
+		$key  = null;
+		$rest = array();
+		foreach ( $items as $item ) {
+			if ( is_array( $item ) && isset( $item['id'] ) && 'key_confirmed' === $item['id'] ) {
+				$key = $item;
+			} else {
+				$rest[] = $item;
+			}
+		}
+		$item = self::first_open( $rest );
 		if ( null !== $item ) {
 			return array(
 				'kind' => self::NEXT_OPEN,
 				'item' => $item,
 			);
 		}
-		foreach ( $items as $item ) {
+		// The key after the check: a staging site that does not answer
+		// stays the next step; a confirmed key proves it answered.
+		foreach ( null !== $key && true === $key['done'] ? array() : $rest as $item ) {
 			if ( isset( $item['check'] ) ) {
 				return array(
 					'kind' => self::NEXT_CHECK,
@@ -1335,6 +1370,12 @@ class AB_MCP_Staging {
 					'item' => $item,
 				);
 			}
+		}
+		if ( null !== $key && false === $key['done'] ) {
+			return array(
+				'kind' => self::NEXT_OPEN,
+				'item' => $key,
+			);
 		}
 		return array(
 			'kind' => self::NEXT_IN_PLACE,
@@ -1371,7 +1412,7 @@ class AB_MCP_Staging {
 			/* translators: %s: address of the production site. */
 			? sprintf( __( 'The staging way is in place: this site is the protected staging site of %s. Make the changes here and show them with the preview password; carry them over to the production site one at a time once they are approved.', 'alphabridge-mcp' ), $other )
 			/* translators: %s: address of the staging site. */
-			: sprintf( __( 'The staging way is in place: the staging site %s answers and is paired with this site. Make the changes there and carry them over to this site one at a time once they are approved.', 'alphabridge-mcp' ), $other );
+			: sprintf( __( 'The staging site %s is paired with this site and its key is confirmed here. Make the changes there; once they are approved, click «Fetch the state from staging» on the page AlphaBridge → Staging to carry them over.', 'alphabridge-mcp' ), $other );
 	}
 
 	/* ----------------------------------------------------------- drafts */

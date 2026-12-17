@@ -396,7 +396,9 @@ final class StagingGateTest extends TestCase {
 	public function testTheHintSaysWhyHowAndWhatToOfferAndHowToGoAhead(): void {
 		$hint = Gate::hint( false, false );
 		self::assertStringStartsWith( 'Staging first. This site counts as the production site (no confirmed staging role and no pair), so a change here is visible to visitors at once; on a staging site it is checked first and carried over once it is approved. Nothing has been changed yet.', $hint );
-		self::assertStringContainsString( 'Ask the person whether to work on staging first, saying why and how: a staging copy with the host\'s staging function, a staging plugin, an existing staging site connected to this one, or drafts for posts and pages alone.', $hint );
+		// E-7 of «Einrichtung» (part K4a): the button first, then the three ways of before.
+		self::assertStringContainsString( 'Ask the person whether to work on staging first, saying why and how: first the button «Make a staging copy» on the page AlphaBridge → Staging of this site (one click; the copy made afterwards with the host\'s staging function or a staging plugin connects by itself as the staging site), else a staging copy with the host\'s staging function, a staging plugin, an existing staging site connected to this one, or drafts for posts and pages alone.', $hint );
+		self::assertStringContainsString( 'first the button «Make a staging copy»', Gate::hint( false, true ), 'Asked again: the button first too.' );
 		self::assertStringContainsString( 'Offer to set up staging now and to continue there: wp_staging_status shows where the site stands and the next step, and the prompt staging_workflow has the steps.', $hint );
 		self::assertStringEndsWith( 'If the person would rather go ahead on this site, call the same tool again with the same arguments and staging_acknowledged true; this connection is then not asked again for 7 days, with the next change after that.', $hint );
 		self::assertStringNotContainsString( 'New in', $hint );

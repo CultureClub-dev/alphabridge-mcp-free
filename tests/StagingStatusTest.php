@@ -1242,10 +1242,14 @@ final class StagingStatusTest extends TestCase {
 		self::confirm( 'production', self::STAGING );
 		self::answer( ab_test_http_response( 401, '{}', array( 'X-AB-MCP-Auth' => 'missing' ) ) );
 		$out = AB_MCP_Staging::report( true );
-		self::assertSame( array( true, true, null, true ), array_column( $out['checklist'], 'done' ) );
+		// E-6 of «Einrichtung» (part K4a): a fifth point, the key of the
+		// staging site; before it is confirmed the way is not in place.
+		self::assertSame( array( true, true, null, true, false ), array_column( $out['checklist'], 'done' ) );
 		self::assertSame( 'Paired with the staging site ' . self::STAGING . '.', self::item( $out['checklist'], 'pair_set' )['finding'] );
 		self::assertSame( 'The preview protection is checked on the staging site itself.', self::item( $out['checklist'], 'protection_on_staging' )['finding'] );
-		self::assertSame( 'The staging way is in place: the staging site ' . self::STAGING . ' answers and is paired with this site. Make the changes there and carry them over to this site one at a time once they are approved.', $out['next_step'] );
+		$key = self::item( $out['checklist'], 'key_confirmed' );
+		self::assertSame( AB_MCP_Guidance::compose( $key['finding'], $key['steps'], AB_MCP_Guidance::settings_url( 'ab-staging' ) ), $out['next_step'] );
+		self::assertStringNotContainsString( 'in place', $out['next_step'] );
 	}
 
 	public function testOnAStagingSiteTheCheckOfTheProductionSiteIsReportedOnly(): void {

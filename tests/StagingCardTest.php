@@ -466,9 +466,10 @@ final class StagingCardTest extends TestCase {
 		self::assertStringContainsString( '<p class="ab-direct__status ab-staging-card__state">Not confirmed (counts as the production site). Checklist: 0 of 4 done. Staging first: ask.</p>', $this->card() );
 		self::state( 'production paired' );
 		Gate::set_setting( Gate::REQUIRE );
-		self::assertStringContainsString( '>Production site. Checklist: 2 of 4 done. Staging first: require.</p>', $this->card() );
+		// The fifth point, the key of the staging site (part K4a of «Einrichtung»).
+		self::assertStringContainsString( '>Production site. Checklist: 2 of 5 done. Staging first: require.</p>', $this->card() );
 		Gate::set_setting( Gate::OFF );
-		self::assertStringContainsString( '>Production site. Checklist: 2 of 4 done. Staging first: off.</p>', $this->card() );
+		self::assertStringContainsString( '>Production site. Checklist: 2 of 5 done. Staging first: off.</p>', $this->card() );
 	}
 
 	/* -------------------------------------------------------------- table */
@@ -570,7 +571,7 @@ final class StagingCardTest extends TestCase {
 			self::assertStringContainsString( 'noopener', $links->item( 0 )->getAttribute( 'rel' ) );
 			self::assertSame( 'Staging guide of ' . $name . ' ↗ (opens in a new tab)', self::text( $links->item( 0 ) ) );
 			self::assertStringContainsString( $name . ' has a staging function of its own', self::text( $part ) );
-			self::assertStringContainsString( 'with the staging function in the control panel of ' . $name . '; its guide: ' . $guide . ' 2. ', $steps );
+			self::assertStringContainsString( 'with the staging function in the control panel of ' . $name . '; its guide: ' . $guide . ' The copy connects by itself', $steps );
 		} else {
 			self::assertSame( 0, $links->length, 'No guide was read: no link.' );
 			self::assertStringContainsString( 'Ways to make the copy, with any host:', self::text( $part ) );
