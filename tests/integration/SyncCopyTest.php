@@ -208,6 +208,21 @@ final class SyncCopyTest extends TestCase {
 		$row   = get_option( self::SECRET );
 		$row['until'] = time() - 1;
 		AB_MCP_Sync_Key::store_secret( self::SECRET, $row );
+		// H2: the first read of the secret (in tidy()) fails, the second reads
+		// it: the coupling checks its end itself; no pair, no anchor.
+		$was   = array( AB_MCP_Staging::record()['pair'], self::active(), null );
+		$reads = 0;
+		$first = static function ( $query ) use ( &$reads ) {
+			return 0 === stripos( ltrim( (string) $query ), 'SELECT' ) && false !== strpos( (string) $query, "option_name = '" . self::SECRET . "'" ) && 1 === ++$reads ? 'SELECT option_value FROM ab_mcp_no_table' : $query;
+		};
+		add_filter( 'query', $first );
+		try {
+			$late = self::report( self::claim( $key, self::keypair() ) );
+		} finally {
+			remove_filter( 'query', $first );
+		}
+		self::assertSame( array( 404, $no ), array_slice( $late, 0, 2 ), 'past its end, its first read failing (H2)' );
+		self::assertSame( $was, array( AB_MCP_Staging::record()['pair'], self::active(), AB_MCP_Sync_Order::row_read( self::DONE ) ), 'H2: no coupling; pair and anchor as they were.' );
 		self::assertSame( array( 404, $no ), array_slice( self::report( self::claim( $key, self::keypair() ) ), 0, 2 ), 'past its end' );
 		self::assertNull( AB_MCP_Sync_Order::row_read( self::SECRET ), 'past its end: the secret is gone.' );
 	}
@@ -347,6 +362,118 @@ final class SyncCopyTest extends TestCase {
 		}
 		self::assertSame( 'ok', self::report( $header )[1]['result'] ?? null );
 		self::assertSame( $new['key_id'], self::active() );
+		$old = $new;
+
+		// B8: nothing is withdrawn before the new stands, and ok only on a
+		// confirmed anchor. H3: an abort after (d), then the pair read stale
+		// (a cache that missed the write): next stays, no ok; later ok.
+		self::assertSame( 'redirect', self::clicked( array( '_wpnonce' => $nonce ) )[0] );
+		$image  = get_option( 'ab_mcp_options' );
+		$new    = self::keypair();
+		$header = self::claim( self::key(), array( 'from' => 'https://kopie-' . ( ++$n ) . '.example' ) + $new );
+		$calls  = 0;
+		$stop   = static function ( $value ) use ( &$calls ) {
+			if ( 2 === ++$calls ) {
+				throw new LogicException( 'abort' );
+			}
+			return $value;
+		};
+		add_filter( 'pre_update_option_' . self::ANCHOR, $stop );
+		try {
+			self::report( $header );
+			self::fail( 'H3: the report ran through.' );
+		} catch ( LogicException $e ) {
+			self::assertSame( 'abort', $e->getMessage() );
+		} finally {
+			remove_filter( 'pre_update_option_' . self::ANCHOR, $stop );
+		}
+		$stale = static fn() => $image;
+		add_filter( 'option_ab_mcp_options', $stale );
+		try {
+			$stale_answer = self::report( $header );
+		} finally {
+			remove_filter( 'option_ab_mcp_options', $stale );
+		}
+		self::assertSame( array( 404, $no ), array_slice( $stale_answer, 0, 2 ), 'H3: the pair read stale, no ok.' );
+		self::assertSame( $new['key_id'], self::active(), 'H3: next stays, an active anchor.' );
+		self::assertSame( 'ok', self::report( $header )[1]['result'] ?? null, 'H3: later ok.' );
+		self::assertSame( $new['key_id'], self::active() );
+		$old = $new;
+
+		// H5: an abort after (b) leaves next for the new address; a person
+		// changes the pair, and the old key cannot be kept as retired: the
+		// pair stays, and next still holds.
+		self::assertSame( 'redirect', self::clicked( array( '_wpnonce' => $nonce ) )[0] );
+		$new    = self::keypair();
+		$from   = 'https://kopie-' . ( ++$n ) . '.example';
+		$header = self::claim( self::key(), array( 'from' => $from ) + $new );
+		$stop   = static function () {
+			throw new LogicException( 'abort' );
+		};
+		add_filter( 'pre_update_option_' . self::DONE, $stop );
+		try {
+			self::report( $header );
+			self::fail( 'H5: the report ran through.' );
+		} catch ( LogicException $e ) {
+			self::assertSame( 'abort', $e->getMessage() );
+		} finally {
+			remove_filter( 'pre_update_option_' . self::DONE, $stop );
+		}
+		self::assertSame( $new['key_id'], self::active(), 'H5: from (b) on the new anchor.' );
+		$gone = hash( 'sha256', $old['key_id'] );
+		$keep = static fn( $value, $before ) => in_array( $gone, (array) $value, true ) ? $before : $value;
+		add_filter( 'pre_update_option_' . self::RETIRED, $keep, 10, 2 );
+		try {
+			$refused = AB_MCP_Staging::save( 'production', 'https://anders.example', null, $admin, 'form' );
+		} finally {
+			remove_filter( 'pre_update_option_' . self::RETIRED, $keep, 10 );
+		}
+		self::assertSame( 'ab_mcp_sync_anchor_revoke_failed', is_wp_error( $refused ) ? $refused->get_error_code() : '', 'H5' );
+		self::assertSame( array( $from, $new['key_id'] ), array( AB_MCP_Staging::record()['pair']['partner_url'], self::active() ), 'H5: the pair stays, next holds.' );
+		$old = $new;
+
+		// M1: a new clone at the place of the paired copy (the same address),
+		// and the pair is not written anew (the write keeps what was): the old
+		// key is not retired, no ok; later ok.
+		self::assertSame( 'redirect', self::clicked( array( '_wpnonce' => $nonce ) )[0] );
+		$new    = self::keypair();
+		$header = self::claim( self::key(), array( 'from' => $from ) + $new );
+		$keep   = static fn( $value, $before ) => $before;
+		add_filter( 'pre_update_option_ab_mcp_options', $keep, 10, 2 );
+		try {
+			$refused = self::report( $header );
+		} finally {
+			remove_filter( 'pre_update_option_ab_mcp_options', $keep, 10 );
+		}
+		self::assertSame( array( 404, $no ), array_slice( $refused, 0, 2 ), 'M1: no ok.' );
+		self::assertSame( array( $old['key_id'], false ), array( self::active(), AB_MCP_Sync_Anchor::retired( $old['key_id'] ) ), 'M1: the old key stays the anchor.' );
+		self::assertSame( 'ok', self::report( $header )[1]['result'] ?? null, 'M1: later ok.' );
+		self::assertSame( $new['key_id'], self::active() );
+		$old = $new;
+
+		// M3: (d) does not go through, and the undo cannot remove the receipt:
+		// the same header gets no ok while the old key is the anchor; the
+		// receipt goes and the report is taken anew.
+		self::assertSame( 'redirect', self::clicked( array( '_wpnonce' => $nonce ) )[0] );
+		$new    = self::keypair();
+		$header = self::claim( self::key(), array( 'from' => 'https://kopie-' . ( ++$n ) . '.example' ) + $new );
+		$keep   = static fn( $value, $before ) => $before;
+		$break  = static function ( $query ) {
+			return 0 === stripos( ltrim( (string) $query ), 'DELETE' ) && false !== strpos( (string) $query, "'" . self::DONE . "'" ) ? 'DELETE FROM ab_mcp_no_table' : $query;
+		};
+		add_filter( 'pre_update_option_' . self::RETIRED, $keep, 10, 2 );
+		add_filter( 'query', $break );
+		try {
+			$refused = self::report( $header );
+		} finally {
+			remove_filter( 'pre_update_option_' . self::RETIRED, $keep, 10 );
+			remove_filter( 'query', $break );
+		}
+		self::assertSame( array( 404, $no ), array_slice( $refused, 0, 2 ), 'M3: undone, no ok.' );
+		self::assertSame( $old['key_id'], self::active(), 'M3: the old anchor stands.' );
+		self::assertIsString( AB_MCP_Sync_Order::row_read( self::DONE ), 'M3: the receipt stayed.' );
+		self::assertSame( 'ok', self::report( $header )[1]['result'] ?? null, 'M3: ok only once the new key is the anchor.' );
+		self::assertSame( $new['key_id'], self::active(), 'M3: the answer says the truth.' );
 	}
 
 	public function testTwoReportsTheLockByHandTheSamePlaceAndNoReport(): void {
@@ -417,6 +544,31 @@ final class SyncCopyTest extends TestCase {
 		self::assertGreaterThanOrEqual( $was['at'], $pair['at'] );
 		self::assertTrue( AB_MCP_Sync_Anchor::retired( $new['key_id'] ), 'M2: the key of the old clone is retired.' );
 		self::assertSame( $clone['key_id'], self::active() );
+
+		// H1 (and M2 of Fable): a person changes the pair or the role, or
+		// removes the pair, while a preparation waits: its secret and the mark
+		// go first; the copy made before couples no more, the place no longer
+		// waits, and what the person saved stays.
+		$hand    = static fn() => AB_MCP_Staging::save( 'production', 'https://hand.example', null, $other, 'form' );
+		$changes = array(
+			'the pair changed' => array( static fn() => null, $hand ),
+			'the role changed' => array( static fn() => null, static fn() => AB_MCP_Staging::save( 'unconfirmed', '', null, $other, 'form' ) ),
+			'the pair removed' => array( $hand, static fn() => AB_MCP_Staging::remove_pair() ),
+		);
+		foreach ( $changes as $what => list( $before, $change ) ) {
+			$before();
+			self::assertSame( 'redirect', self::clicked( array( '_wpnonce' => wp_create_nonce( 'ab_mcp_staging_copy' ) ) )[0] );
+			$key = self::key();
+			self::assertSame( 'waiting', AB_MCP_Sync_Copy::state()['state'], $what );
+			$changed = $change();
+			self::assertFalse( is_wp_error( $changed ), $what . ': ' . ( is_wp_error( $changed ) ? $changed->get_error_code() : '' ) );
+			$record = AB_MCP_Staging::record();
+			self::assertSame( array( null, null ), array( AB_MCP_Sync_Order::row_read( self::SECRET ), self::mark( 'a' ) ), $what . ': secret and mark withdrawn (H1).' );
+			self::assertSame( 'none', AB_MCP_Sync_Copy::state()['state'], $what );
+			self::assertStringNotContainsString( 'use Check again, and fetching begins by itself.', self::place()[0], $what . ': the place no longer waits.' );
+			self::assertSame( array( 404, $no ), array_slice( self::report( self::claim( $key, array( 'from' => 'https://kopie-alt.example' ) ) ), 0, 2 ), $what . ': the copy made before couples no more.' );
+			self::assertSame( $record, AB_MCP_Staging::record(), $what . ': what the person saved stays.' );
+		}
 	}
 
 	public function testTheFirstSaveOnACopyKeepsTheKeyTheLiveSiteConfirmed(): void {
@@ -652,6 +804,9 @@ final class SyncCopyTest extends TestCase {
 				}
 			};
 			$second = static fn( $url, $path ) => 'https://zweite.example' . $path;
+			// M6: with the secret of A past its end, which tidy() would remove.
+			$secret = AB_MCP_IT_Sites::option_row( 'a', self::SECRET );
+			self::past( 'a', self::SECRET );
 			$before = self::table();
 			add_filter( 'home_url', $second, 10, 2 );
 			try {
@@ -661,7 +816,8 @@ final class SyncCopyTest extends TestCase {
 			}
 			self::assertSame( array( 'same_db', 'same_db', 'same_db' ), $words );
 			self::assertSame( array(), $probe->calls, 'same_db: no request.' );
-			self::assertSame( $before, self::table(), 'same_db: the table of A byte for byte.' );
+			self::assertSame( $before, self::table(), 'same_db: the table of A byte for byte (M6: no lock, no tidy()).' );
+			$wpdb->update( AB_MCP_IT_Sites::prefix( 'a' ) . 'options', array( 'option_value' => $secret['option_value'] ), array( 'option_name' => self::SECRET ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 
 			// The answer is lost: the same header once more meets the receipt.
 			// With SAVEQUERIES, and the DELETE of the row of the try failing.
@@ -731,6 +887,31 @@ final class SyncCopyTest extends TestCase {
 			$wpdb->update( AB_MCP_IT_Sites::prefix( 'b' ) . 'options', array( 'option_value' => $kept[0]['option_value'] ), array( 'option_name' => 'ab_mcp_options' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 			$wpdb->insert( AB_MCP_IT_Sites::prefix( 'b' ) . 'options', $kept[1] ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 			$wpdb->delete( AB_MCP_IT_Sites::prefix( 'b' ) . 'options', array( 'option_name' => self::TRY ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			// M4: the DELETE of the secret fails: the mark keeps no word, so the
+			// next request tries again.
+			$kept = self::as_copy(
+				array(
+					array(
+						'call' => 'AB_MCP_Test_Copy_Answers::breaks',
+						'args' => array( self::SECRET ),
+						'as'   => 'saved',
+					),
+					array(
+						'call' => 'AB_MCP_Test_Sync_Fetcher::for_sites',
+						'as'   => 'fetcher',
+					),
+					array(
+						'call' => 'AB_MCP_Sync_Copy::claim',
+						'args' => array( '$fetcher' ),
+						'as'   => 'word',
+					),
+				),
+				$answers
+			);
+			self::assertSame( array( true, 'used' ), array( $kept['saved'], $kept['word'] ) );
+			self::assertIsArray( AB_MCP_IT_Sites::option_row( 'b', self::SECRET ), 'M4: the secret did not go.' );
+			self::assertNull( self::mark( 'b' )['word'] ?? null, 'M4: the mark keeps no word while the secret stays.' );
+			self::aged();
 			$four = self::as_copy(
 				array(
 					array(
@@ -774,8 +955,16 @@ final class SyncCopyTest extends TestCase {
 			self::past( 'b', 'ab_mcp_options' );
 			self::assertSame( 'expired', AB_MCP_Sync_Copy::state()['state'] );
 			self::assertNull( AB_MCP_IT_Sites::option_row( 'a', self::SECRET ) );
+			// M5: on the way of an ordinary request (at_shutdown()), not state().
 			$five = self::as_copy(
 				array(
+					array(
+						'call' => 'remove_action',
+						'args' => array( 'shutdown', array( 'AB_MCP_Sync_Copy', 'at_shutdown' ) ),
+					),
+					array(
+						'call' => 'AB_MCP_Sync_Copy::at_shutdown',
+					),
 					array(
 						'call' => 'AB_MCP_Test_Copy_Answers::silent',
 						'as'   => 'silent',
@@ -811,9 +1000,36 @@ final class SyncCopyTest extends TestCase {
 				),
 				$answers
 			);
-			self::assertSame( array( 'expired', array(), 'copy_expired', false, 'expired' ), array( $five['word'], $five['silent']['calls'], $five['lage']['state'], $five['secret'], $five['mark']['word'] ?? null ) );
+			self::assertSame( array( 'none', array(), 'copy_expired', false, 'expired' ), array( $five['word'], $five['silent']['calls'], $five['lage']['state'], $five['secret'], $five['mark']['word'] ?? null ), 'M5: the first request past its end removes the secret.' );
 			self::assertArrayHasKey( 'role_changed', $five['saved'], (string) wp_json_encode( $five['saved'] ) );
 			self::assertSame( array( null, 'none' ), array( self::mark( 'b' ), $five['then']['state'] ), 'Saving role or pair on the copy removes its mark.' );
+
+			// H4: while B waits for the answer, a person saves a pair on B by
+			// hand; the answer ok then takes nothing: the pair stays.
+			self::assertSame( 'redirect', self::clicked( array( '_wpnonce' => wp_create_nonce( 'ab_mcp_staging_copy' ) ) )[0] );
+			self::cloned( self::COPY );
+			$six = self::as_copy(
+				array(
+					array(
+						'call' => 'AB_MCP_Test_Copy_Answers::meanwhile',
+						'args' => array( 'https://anders-staging.example', $admin ),
+						'as'   => 'meanwhile',
+					),
+					array(
+						'call' => 'AB_MCP_Sync_Copy::claim',
+						'args' => array( '$meanwhile' ),
+						'as'   => 'word',
+					),
+					array(
+						'call' => 'AB_MCP_Staging::record',
+						'as'   => 'record',
+					),
+				),
+				$answers
+			);
+			self::assertSame( array( 'none', 1, '"result":"ok"' ), array( $six['word'], count( $six['meanwhile']['calls'] ), substr( (string) ( $six['meanwhile']['answers'][0] ?? '' ), 1, 13 ) ), 'H4: A answered ok, B took nothing.' );
+			self::assertSame( array( 'production', 'https://anders-staging.example', 'form' ), array( $six['record']['role']['value'] ?? null, $six['record']['pair']['partner_url'] ?? null, $six['record']['pair']['source'] ?? null ), 'H4: the pair saved by hand stays.' );
+			self::assertSame( array( null, null ), array( AB_MCP_IT_Sites::option_row( 'b', self::SECRET ), self::mark( 'b' ) ), 'H4: secret and mark gone on B.' );
 		} finally {
 			AB_MCP_IT_Sites::reset( 'b' );
 		}

@@ -414,7 +414,8 @@ class AB_MCP_Staging {
 	 *         refusal of validate(), of AB_MCP_Sync_Anchor::forget() where
 	 *         the anchored key of the old pair cannot be kept as revoked,
 	 *         of AB_MCP_Sync_Key::renew() where the key of a confirmed
-	 *         staging site was not stored, or of locked().
+	 *         staging site was not stored, of the withdrawal of a staging
+	 *         copy prepared here (withdraw_copy()), or of locked().
 	 */
 	public static function save( $role, $partner_url, $partner_role, $user_id, $source ) {
 		return self::locked(
@@ -508,6 +509,16 @@ class AB_MCP_Staging {
 			$confirmed   = $confirmed || $keep_pair;
 		}
 
+		// A person changes role or pair: a preparation of a staging copy that
+		// waits here is withdrawn first, so a copy made before cannot couple
+		// over this decision (H1; the report of a copy is its own, A3).
+		if ( self::SOURCE_COPY !== $source && ( $role_changed || $pair_changed ) ) {
+			$withdrawn = self::withdraw_copy();
+			if ( is_wp_error( $withdrawn ) ) {
+				return $withdrawn;
+			}
+		}
+
 		$keys = self::keys( $role, $source, $stored['role'], $pair_changed, $role_changed, $confirms( $stored['role'] ) );
 		if ( is_wp_error( $keys ) ) {
 			return $keys;
@@ -583,6 +594,20 @@ class AB_MCP_Staging {
 			}
 		}
 		return true;
+	}
+
+	/**
+	 * Withdraw a preparation of a staging copy that waits on this site
+	 * (AB_MCP_Sync_Copy::withdraw(), H1): before a person's change of role
+	 * or pair is written, under the lock of locked().
+	 *
+	 * @return true|WP_Error The refusal where secret or mark do not read back as gone.
+	 */
+	private static function withdraw_copy() {
+		if ( ! class_exists( 'AB_MCP_Sync_Copy' ) || ! class_exists( 'AB_MCP_Sync_Order' ) || AB_MCP_Sync_Copy::withdraw() ) {
+			return true;
+		}
+		return new WP_Error( 'ab_mcp_staging_withdraw', __( 'Nothing was changed: the staging copy prepared on this site could not be withdrawn (the database refused or changed the write), and a copy made before could still connect. Ask the host to check that the database accepts writes to the options of this site, then save again.', 'alphabridge-mcp' ), array( 'status' => 500 ) );
 	}
 
 	/**
@@ -1601,7 +1626,8 @@ class AB_MCP_Staging {
 	 * key cannot be kept as revoked, nothing is removed.
 	 *
 	 * @return bool|WP_Error Whether a pair was in force; the refusal of
-	 *                       AB_MCP_Sync_Anchor::forget() or of locked().
+	 *                       withdraw_copy(), of AB_MCP_Sync_Anchor::forget()
+	 *                       or of locked().
 	 */
 	public static function remove_pair() {
 		return self::locked(
@@ -1617,12 +1643,18 @@ class AB_MCP_Staging {
 	 * @return bool|WP_Error See remove_pair().
 	 */
 	private static function remove_pair_locked() {
+		$raw = AB_MCP_Settings::get( self::KEY, array() );
+		if ( is_array( $raw ) && array_key_exists( 'pair', $raw ) ) {
+			$withdrawn = self::withdraw_copy();
+			if ( is_wp_error( $withdrawn ) ) {
+				return $withdrawn;
+			}
+		}
 		$forgot = AB_MCP_Sync_Anchor::forget();
 		if ( is_wp_error( $forgot ) ) {
 			return $forgot;
 		}
 		$had = null !== self::record()['pair'];
-		$raw = AB_MCP_Settings::get( self::KEY, array() );
 		if ( is_array( $raw ) && array_key_exists( 'pair', $raw ) ) {
 			unset( $raw['pair'] );
 			AB_MCP_Settings::set( self::KEY, self::rebind( $raw ) );

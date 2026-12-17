@@ -9,7 +9,8 @@
  * not made with the secret; the live site is not asked. lossy(): the report
  * goes to site A (AB_MCP_Test_Sync_Fetcher), the first answer is lost on
  * the way back (kept in $answers, a transport error for the copy), the
- * second goes through. breaks(): SAVEQUERIES on, and the DELETE of the row
+ * second goes through. meanwhile(): before the report goes to site A, a
+ * person saves a pair on the copy by hand (H4 of the fix). breaks(): SAVEQUERIES on, and the DELETE of the row
  * named fails in the database (its command made invalid before it is
  * sent), so its message and the logs of wpdb carry the command. trail():
  * what wpdb logged in this process.
@@ -33,8 +34,11 @@ final class AB_MCP_Test_Copy_Answers {
 	/** @var string[] The bodies the live site gave, a lost one too. */
 	public $answers = array();
 
-	/** @var string silent, forged or lossy. */
+	/** @var string silent, forged, lossy or meanwhile. */
 	private $mode;
+
+	/** @var array{0:string,1:int} The pair a person saves meanwhile, and who. */
+	private $hand = array( '', 0 );
 
 	/**
 	 * @param string $mode See the head of the file.
@@ -56,6 +60,17 @@ final class AB_MCP_Test_Copy_Answers {
 	/** @return self */
 	public static function lossy() {
 		return new self( 'lossy' );
+	}
+
+	/**
+	 * @param string $partner The staging site the person pairs the copy with.
+	 * @param int    $user_id Who.
+	 * @return self
+	 */
+	public static function meanwhile( $partner, $user_id ) {
+		$answers       = new self( 'meanwhile' );
+		$answers->hand = array( (string) $partner, (int) $user_id );
+		return $answers;
 	}
 
 	/**
@@ -90,9 +105,12 @@ final class AB_MCP_Test_Copy_Answers {
 				),
 			);
 		}
+		if ( 'meanwhile' === $this->mode ) {
+			AB_MCP_Staging::save( AB_MCP_Staging::ROLE_PRODUCTION, $this->hand[0], null, $this->hand[1], AB_MCP_Staging::SOURCE_FORM );
+		}
 		$response        = AB_MCP_Test_Sync_Fetcher::for_sites()->get( $url, $args );
 		$this->answers[] = is_wp_error( $response ) ? 'wp_error:' . $response->get_error_code() : (string) wp_remote_retrieve_body( $response );
-		return 1 === count( $this->calls ) ? new WP_Error( 'http_request_failed', 'The answer was lost on its way back.' ) : $response;
+		return 'meanwhile' !== $this->mode && 1 === count( $this->calls ) ? new WP_Error( 'http_request_failed', 'The answer was lost on its way back.' ) : $response;
 	}
 
 	/**

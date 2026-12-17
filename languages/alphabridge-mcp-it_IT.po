@@ -12190,3 +12190,9 @@ msgstr "1. Apri la pagina AlphaBridge → Staging, Altri modi. 2. Recupera la ch
 #, php-format
 msgid "The staging site %s is paired with this site and its key is confirmed here. Make the changes there; once they are approved, click «Fetch the state from staging» on the page AlphaBridge → Staging to carry them over."
 msgstr "Il sito di staging %s è abbinato a questo sito e la sua chiave è confermata qui. Fai le modifiche lì; una volta approvate, fai clic su «Recupera lo stato dallo staging» nella pagina AlphaBridge → Staging per riportarle."
+
+msgid "Nothing was changed: the staging copy prepared on this site could not be withdrawn (the database refused or changed the write), and a copy made before could still connect. Ask the host to check that the database accepts writes to the options of this site, then save again."
+msgstr "Non è stato modificato nulla: la copia di staging preparata su questo sito non è stata ritirata (il database ha rifiutato o modificato la scrittura), e una copia fatta prima potrebbe ancora connettersi. Chiedi all’hosting di verificare che il database accetti scritture nelle opzioni di questo sito, poi salva di nuovo."
+
+msgid "Write access is off on this site, so the staging pair was not changed: with write access off AI assistants only read. A person can still change the pair on the page AlphaBridge → Staging."
+msgstr "Su questo sito l’accesso in scrittura è disattivato, quindi la coppia di staging non è stata modificata: con l’accesso in scrittura disattivato gli assistenti IA leggono soltanto. Una persona può comunque modificare la coppia nella pagina AlphaBridge → Staging."

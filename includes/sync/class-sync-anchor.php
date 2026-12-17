@@ -401,15 +401,28 @@ final class AB_MCP_Sync_Anchor {
 	 * and next are revoked with it, never confirmed here again
 	 * (retire()); where that cannot be kept, the anchor stays and the
 	 * refusal names the way (AB_MCP_Staging then changes nothing either).
-	 * uninstall.php removes the options as they are.
+	 * The part that holds now (active()) is revoked last, so a write that
+	 * fails leaves it holding (H5). uninstall.php removes the options as
+	 * they are.
 	 *
 	 * @return true|WP_Error
 	 */
 	public static function forget() {
 		$state = self::read();
-		// Next first: where the second write fails, the active key stays.
-		$kept = ( null === $state['next'] || self::retire( $state['next']['key_id'] ) )
-			&& ( null === $state['active'] || self::retire( $state['active']['key_id'] ) );
+		$holds = self::active();
+		$parts = array();
+		foreach ( array( $state['next'], $state['active'] ) as $part ) {
+			if ( null !== $part && ( null === $holds || $holds['key_id'] !== $part['key_id'] ) ) {
+				$parts[] = $part;
+			}
+		}
+		if ( null !== $holds ) {
+			$parts[] = $holds;
+		}
+		$kept = true;
+		foreach ( $parts as $part ) {
+			$kept = $kept && self::retire( $part['key_id'] );
+		}
 		if ( ! $kept ) {
 			return new WP_Error(
 				'ab_mcp_sync_anchor_revoke_failed',
@@ -569,16 +582,25 @@ final class AB_MCP_Sync_Anchor {
 	/**
 	 * A next part brought to its end (A3): where it holds, the key of the
 	 * active part, where another, is retired (d) and next becomes the active
-	 * part (e); where it does not, it goes. Read back past every cache.
+	 * part (e); where it does not, it goes. Whether it holds is judged on the
+	 * pair as stored: where the settings do not read past every cache, or
+	 * record() reads them otherwise (a cache that missed a write), nothing is
+	 * written, so a pair read missing or stale never takes away a next part
+	 * that holds (H3). Read back past every cache.
 	 *
 	 * @param array $state As read() or load() give it.
 	 * @return array|false The state now, without next; false where a write did
-	 *                     not read back.
+	 *                     not read back, or the pair not as stored.
 	 */
 	private static function settled( array $state ) {
 		$next = $state['next'];
 		if ( null === $next ) {
 			return $state;
+		}
+		$row = AB_MCP_Sync_Order::row_read( AB_MCP_Settings::OPT_OPTIONS );
+		$row = is_string( $row ) ? maybe_unserialize( $row ) : null;
+		if ( ! is_array( $row ) || ! isset( $row[ AB_MCP_Staging::KEY ] ) || AB_MCP_Settings::get( AB_MCP_Staging::KEY, null ) !== $row[ AB_MCP_Staging::KEY ] ) {
+			return false;
 		}
 		$old   = $state['active'];
 		$holds = self::holds( $next );

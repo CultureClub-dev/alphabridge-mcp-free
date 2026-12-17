@@ -556,7 +556,9 @@ class AB_MCP_REST_Controller {
 	/**
 	 * Auth gate of the staging pair's route, for writing and removing: the
 	 * gate for reading, then a token of the full access level, as a writing tool with
-	 * that capability needs (a scope only narrows). A gate of its own rather
+	 * that capability needs (a scope only narrows), then write access on:
+	 * with it off a connection changes neither role nor pair (Z4; a person
+	 * stays free on the page AlphaBridge → Staging). A gate of its own rather
 	 * than a look at the request's method: the Allow header asks both gates
 	 * with the same request.
 	 *
@@ -579,6 +581,17 @@ class AB_MCP_REST_Controller {
 					/* translators: %s: name of the widest access level */
 					sprintf( __( 'To allow it, connect the app again and choose the access level "%s" on the consent screen, or have an administrator create a connection with that access level under AlphaBridge → AI Connection.', 'alphabridge-mcp' ), $labels['full'] ),
 					AB_MCP_Guidance::settings_url( 'ab-connections' )
+				),
+				array( 'status' => 403 )
+			);
+		}
+		if ( ! AB_MCP_Site_Mode::is_full() ) {
+			return new WP_Error(
+				'ab_mcp_read_mode',
+				AB_MCP_Guidance::compose(
+					__( 'Write access is off on this site, so the staging pair was not changed: with write access off AI assistants only read. A person can still change the pair on the page AlphaBridge → Staging.', 'alphabridge-mcp' ),
+					AB_MCP_Site_Mode::way_text(),
+					AB_MCP_Guidance::settings_url( 'ab-mode' )
 				),
 				array( 'status' => 403 )
 			);
