@@ -11558,8 +11558,12 @@ msgstr "La descarga está desactivada en el sitio de staging: vuelve a activarla
 msgid "The administrator that fetching works with on the staging site is gone there or no administrator any more: on the staging site under AlphaBridge → Staging (%s), switch fetching off and on again, then try again."
 msgstr "El administrador con el que trabaja la descarga en el sitio de staging ya no existe allí o ya no es administrador: en el sitio de staging, en AlphaBridge → Staging (%s), desactiva la descarga y vuelve a activarla; después vuelve a intentarlo."
 
-msgid "The staging site is not set to full access: switch it to full access in AlphaBridge on the staging site, then try again."
-msgstr "El sitio de staging no tiene el acceso completo: cámbialo a acceso completo en AlphaBridge en el sitio de staging y vuelve a intentarlo."
+msgid "The staging site runs an older version of AlphaBridge, which gives nothing out while its write access is off: update AlphaBridge on the staging site, or switch its write access on, then try again."
+msgstr "El sitio de staging usa una versión anterior de AlphaBridge, que no entrega nada mientras su acceso de escritura está desactivado: actualiza AlphaBridge en el sitio de staging o activa allí el acceso de escritura y vuelve a intentarlo."
+
+#, php-format
+msgid "The live site %s still fetches its changes from here; switch that off on the page AlphaBridge → Staging."
+msgstr "El sitio de producción %s sigue descargando sus cambios desde aquí; desactívalo en la página AlphaBridge → Staging."
 
 msgid "The key of the staging site is not the one this site confirmed: confirm its current key on the page AlphaBridge → Staging of this site, then try again."
 msgstr "La clave del sitio de staging no es la que este sitio confirmó: confirma su clave actual en la página AlphaBridge → Staging de este sitio y vuelve a intentarlo."

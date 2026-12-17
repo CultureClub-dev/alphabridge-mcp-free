@@ -1535,7 +1535,8 @@ final class AB_MCP_Sync_Pickup {
 				$text = sprintf( __( 'The administrator that fetching works with on the staging site is gone there or no administrator any more: on the staging site under AlphaBridge → Staging (%s), switch fetching off and on again, then try again.', 'alphabridge-mcp' ), self::staging_page() );
 				break;
 			case 'mode':
-				$text = __( 'The staging site is not set to full access: switch it to full access in AlphaBridge on the staging site, then try again.', 'alphabridge-mcp' );
+				// Only a staging site of an older version refuses so (part K3 of «Einrichtung»).
+				$text = __( 'The staging site runs an older version of AlphaBridge, which gives nothing out while its write access is off: update AlphaBridge on the staging site, or switch its write access on, then try again.', 'alphabridge-mcp' );
 				break;
 			case 'key':
 				$text = __( 'The key of the staging site is not the one this site confirmed: confirm its current key on the page AlphaBridge → Staging of this site, then try again.', 'alphabridge-mcp' );

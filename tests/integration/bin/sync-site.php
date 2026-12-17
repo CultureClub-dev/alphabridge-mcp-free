@@ -111,6 +111,19 @@ function ab_it_sync_fill( $value, array $vars ) {
 $ab_it_vars = array();
 foreach ( $ab_it_steps as $ab_it_i => $ab_it_step ) {
 	$ab_it_step = ab_it_sync_fill( $ab_it_step, $ab_it_vars );
+	if ( isset( $ab_it_step['unreadable'] ) ) {
+		// From this step on, the row of this option does not read in this
+		// process: its SELECT fails as on a read error of the database (the
+		// error is not printed, which would break the output).
+		$ab_it_unread = "option_name = '" . (string) $ab_it_step['unreadable'] . "'";
+		$GLOBALS['wpdb']->suppress_errors( true );
+		add_filter(
+			'query',
+			static function ( $sql ) use ( $ab_it_unread ) {
+				return 0 === strpos( ltrim( (string) $sql ), 'SELECT' ) && false !== strpos( (string) $sql, $ab_it_unread ) ? 'SELECT no_such_column FROM ' . $GLOBALS['wpdb']->options . ' WHERE 0 = 1' : $sql;
+			}
+		);
+	}
 	switch ( $ab_it_step['op'] ) {
 		case 'insert_post':
 			$ab_it_out = wp_insert_post( wp_slash( $ab_it_step['args'] ), true );

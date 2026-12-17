@@ -146,12 +146,6 @@ final class SyncOrderTest extends TestCase {
 					'op' => 'order_allow',
 					'as' => 'on',
 				),
-				array(
-					'op'  => 'write_access',
-					'off' => true,
-				),
-				self::step( self::sheet(), 'mode' ),
-				array( 'op' => 'write_access' ),
 				self::step( self::sheet( 'inventory', array( 'key_id' => str_repeat( 'ab', 16 ) ) ), 'key' ),
 				array(
 					'op'    => 'raw_option',
@@ -183,7 +177,7 @@ final class SyncOrderTest extends TestCase {
 			)
 		);
 		self::assertTrue( $got['off'] );
-		foreach ( array( 'no_permit', 'mode', 'key', 'busy', 'quota' ) as $code ) {
+		foreach ( array( 'no_permit', 'key', 'busy', 'quota' ) as $code ) {
 			self::assertSame( 409, $got[ $code ]['status'], $code . ' (before the route: rest_no_route). ' . wp_json_encode( $got[ $code ]['data'] ) );
 			// Three exports of the account: the limit of the account, not of the site.
 			self::assertSame( array( 'refused' => $code ) + ( 'quota' === $code ? array( 'limit' => 'account' ) : array() ), $got[ $code ]['data'], $code );

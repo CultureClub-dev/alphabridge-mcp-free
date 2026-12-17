@@ -704,7 +704,7 @@ class AB_MCP_Admin {
 		$html .= '<p class="ab-mode__status" id="ab-mode-status">' . esc_html(
 			$full
 				? __( 'On: full power. Connected AI assistants read and write on this site.', 'alphabridge-mcp' )
-				: __( 'Off: AI assistants only read. For anything they should change, you flip the switch.', 'alphabridge-mcp' )
+				: __( 'Off: AI assistants only read. For anything they should change, you flip the switch.', 'alphabridge-mcp' ) . self::mode_pickup_note()
 		) . '</p>';
 		$html .= '<p class="ab-mode__scope">' . esc_html__( 'Applies to every connection: Claude, ChatGPT, Cursor and all others.', 'alphabridge-mcp' ) . '</p>';
 		$html .= '</div>';
@@ -779,6 +779,22 @@ class AB_MCP_Admin {
 		$html .= '</section>';
 
 		return $html;
+	}
+
+	/**
+	 * With write access off on a staging site whose live site fetches from
+	 * it (AB_MCP_Sync_Order::permit()): the half-sentence of the card that
+	 * the live site still fetches and where that is switched off; else ''.
+	 *
+	 * @return string Plain text, with a space before it.
+	 */
+	private static function mode_pickup_note() {
+		$permit = class_exists( 'AB_MCP_Sync_Order' ) ? AB_MCP_Sync_Order::permit() : null;
+		if ( null === $permit || $permit['off'] ) {
+			return '';
+		}
+		/* translators: %s: address of the live site. */
+		return ' ' . sprintf( __( 'The live site %s still fetches its changes from here; switch that off on the page AlphaBridge → Staging.', 'alphabridge-mcp' ), $permit['live'] );
 	}
 
 	/**
