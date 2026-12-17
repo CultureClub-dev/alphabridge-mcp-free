@@ -2526,6 +2526,7 @@ class AB_MCP_Admin {
 		$address = $lage['address'];
 		$until   = wp_date( 'Y-m-d H:i', (int) $lage['until'] );
 		$button  = false;
+		$look    = '';
 		$link    = '#' . AB_MCP_Staging::ANCHOR;
 		switch ( $lage['state'] ) {
 			case 'none':
@@ -2535,6 +2536,8 @@ class AB_MCP_Admin {
 			case 'waiting':
 				/* translators: %s: date and time. */
 				$text = sprintf( __( 'Ready until %s. Make the copy now with the staging function of your host or with a staging plugin: it connects by itself as soon as it runs at its new address.', 'alphabridge-mcp' ), $until );
+				/* translators: %s: date and time. */
+				$look = sprintf( __( 'The copy has not reported yet (ready until %s). Once the copy runs at its new address, use Check again, and fetching begins by itself.', 'alphabridge-mcp' ), $until );
 				break;
 			case 'expired':
 				$text   = __( 'No copy reported in time: the copy connects by itself only within 24 hours after the click. Make a staging copy again, then make the copy.', 'alphabridge-mcp' );
@@ -2586,6 +2589,17 @@ class AB_MCP_Admin {
 				$text = __( 'Where the staging copy stands could not be read: the database did not answer. Open this page again in a minute; if it stays so, ask the host to check the database of this site.', 'alphabridge-mcp' );
 		}
 		$html = '<div class="ab-staging ab-staging-place" id="ab-staging-place"><p class="ab-direct__status">' . esc_html( $text ) . '</p>';
+		if ( '' !== $look ) {
+			// While the live site waits for its copy the page looks again by
+			// itself with the look of free#190 (admin.js look(): 1, 6, 21, 36
+			// and 51 minutes after opening); once the copy reported, that look
+			// shows the form that fetches as the page opens. The form only
+			// carries the mark for the script (no field, button or nonce:
+			// nothing it could send); the sentence with «Check again», a link
+			// on this page, stands after the five times (part K4b). The key
+			// follows the end, so a new click counts anew.
+			$html .= '<form data-ab-auto-key="' . esc_attr( AB_MCP_Transfer_View::auto_key( 'place|' . (int) $lage['until'] ) ) . '" data-ab-auto-look="0"><p class="ab-note" data-ab-auto-hide>' . esc_html( $look ) . ' <a href="' . esc_url( admin_url( 'admin.php?page=' . AB_MCP_Guidance::PAGES['staging'] ) ) . '">' . esc_html__( 'Check again', 'alphabridge-mcp' ) . '</a></p></form>';
+		}
 		if ( $button ) {
 			$html .= '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">' . wp_nonce_field( 'ab_mcp_staging_copy', '_wpnonce', true, false );
 			$html .= '<input type="hidden" name="action" value="ab_mcp_staging_copy">';

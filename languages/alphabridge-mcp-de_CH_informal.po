@@ -12112,6 +12112,10 @@ msgstr "Klicke hier zuerst auf «Staging-Kopie anlegen» und erstelle dann inner
 msgid "Ready until %s. Make the copy now with the staging function of your host or with a staging plugin: it connects by itself as soon as it runs at its new address."
 msgstr "Bereit bis %s. Erstelle die Kopie jetzt mit der Staging-Funktion deines Hosters oder mit einem Staging-Plugin: Die Kopie verbindet sich von selbst, sobald sie unter ihrer neuen Adresse läuft."
 
+#, php-format
+msgid "The copy has not reported yet (ready until %s). Once the copy runs at its new address, use Check again, and fetching begins by itself."
+msgstr "Die Kopie hat sich noch nicht gemeldet (bereit bis %s). Sobald die Kopie unter ihrer neuen Adresse läuft, nutze Erneut prüfen, und das Abholen beginnt von selbst."
+
 msgid "No copy reported in time: the copy connects by itself only within 24 hours after the click. Make a staging copy again, then make the copy."
 msgstr "Keine Kopie hat sich rechtzeitig gemeldet: Die Kopie verbindet sich nur innerhalb von 24 Stunden nach dem Klick von selbst. Klicke erneut auf «Staging-Kopie anlegen» und erstelle dann die Kopie."
 

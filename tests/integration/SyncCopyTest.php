@@ -447,6 +447,11 @@ final class SyncCopyTest extends TestCase {
 		AB_MCP_IT_Sites::reset( 'b' );
 		try {
 			self::assertSame( 'redirect', self::clicked( array( '_wpnonce' => wp_create_nonce( 'ab_mcp_staging_copy' ) ) )[0] );
+			// K4b: while A waits, its place carries the look of free#190 and the sentence with «Check again».
+			$waits = self::place()[0];
+			self::assertStringContainsString( 'data-ab-auto-look="0"', $waits, 'A waits: its page looks again (red before K4b).' );
+			self::assertStringContainsString( 'use Check again, and fetching begins by itself.', $waits );
+			self::assertStringNotContainsString( 'data-ab-auto-open', $waits );
 			self::cloned( self::COPY );
 			$b = self::as_copy(
 				array(
@@ -491,7 +496,13 @@ final class SyncCopyTest extends TestCase {
 			self::assertIsArray( $b['key'] );
 			self::assertSame( array( $b['key']['key_id'], 'copy', self::COPY ), array( $active['key_id'] ?? null, $active['via'] ?? null, $active['partner_url'] ?? null ) );
 
-			// M1: nothing is fetched without a person, on either site.
+			// K4b: the next look of an open tab shows A connected and the form that fetches when the page opens.
+			list( $open, $said ) = self::place();
+			self::assertStringContainsString( 'This site is connected to its staging copy ' . self::COPY . '.', $open );
+			self::assertStringContainsString( 'data-ab-auto-open', $open, 'With a tab open: fetching begins without a click (' . $said . ').' );
+			self::assertStringNotContainsString( 'data-ab-auto-look', $open );
+
+			// M1: nothing is fetched without a person, on either site (also not by drawing the page).
 			foreach ( array( 'a', 'b' ) as $site ) {
 				foreach ( self::FETCH as $row ) {
 					self::assertNull( AB_MCP_IT_Sites::option_row( $site, $row ), $row . ' on ' . $site . ': no fetch without a person.' );
@@ -1024,6 +1035,34 @@ final class SyncCopyTest extends TestCase {
 			$run();
 		} finally {
 			$wpdb->update( $wpdb->options, array( 'option_value' => $home ), array( 'option_name' => 'home' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		}
+	}
+
+	/**
+	 * The place of the button on the page «Staging» of A, as its admin sees
+	 * it in wp-admin (part K4): with the document root of a web request, so
+	 * the protected store is there (SyncContentHelpers); and what the page
+	 * read where the fetching enters.
+	 *
+	 * @return array{0:string,1:string} The HTML, the code the entrance said.
+	 */
+	private static function place(): array {
+		wp_cache_flush();
+		$before                   = $_SERVER['DOCUMENT_ROOT'] ?? null;
+		$_SERVER['DOCUMENT_ROOT'] = AB_MCP_IT_Sites::docroot( 'a' );
+		\AB_MCP_Protected_Store::forget();
+		try {
+			$transfer = \AB_MCP_Transfer::view();
+			$method   = new \ReflectionMethod( AB_MCP_Admin::class, 'transfer_pickup_html' );
+			$html     = (string) $method->invokeArgs( new AB_MCP_Admin(), array( &$transfer ) );
+			return array( $html, (string) ( $transfer['entrance']['said']['code'] ?? '' ) );
+		} finally {
+			if ( null === $before ) {
+				unset( $_SERVER['DOCUMENT_ROOT'] );
+			} else {
+				$_SERVER['DOCUMENT_ROOT'] = $before;
+			}
+			\AB_MCP_Protected_Store::forget();
 		}
 	}
 

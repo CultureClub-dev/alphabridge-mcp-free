@@ -22,6 +22,8 @@
  *   key, next_step() names «Fetch the state from staging», also where the
  *   check would come next; wp_staging_status says the same.
  * - The notice after «Save» names the next step.
+ * - K4b: while the live site waits (L1) its place looks again (the look of
+ *   free#190), then the sentence with «Check again» stands.
  *
  * @package AlphaBridge_MCP
  */
@@ -157,6 +159,36 @@ final class StagingPlaceTest extends TestCase {
 		$record['pair']['at'] = time() - DAY_IN_SECONDS - 1;
 		\AB_MCP_Settings::set( AB_MCP_Staging::KEY, $record );
 		self::assertNull( self::admin( 'place_lage' ), 'For its first day.' );
+	}
+
+	/* ---------------------------- K4b: while the live site waits, it looks */
+
+	/**
+	 * T-1 of part K4b: while the live site waits for its copy the place
+	 * carries the mark of the look of free#190 (admin.js look(): the page
+	 * reloads after 1, 5, then 15 minutes, five times), on a form of the
+	 * script only: no field, no button, no nonce, nothing it could send.
+	 * What it hides meanwhile and shows after the five times: the sentence
+	 * with «Check again», a link (GET) on this page, never «reload». A new
+	 * click counts anew (the key follows the end); no other place looks.
+	 */
+	public function testWhileTheLiveSiteWaitsThePlaceLooksAgainThenCheckAgainStands(): void {
+		$until = 1893456000; // 2030-01-01 00:00 UTC.
+		$html  = self::admin( 'place_html', self::lage( 'waiting', '', $until ) );
+		self::assertSame( 1, preg_match( '#<form data-ab-auto-key="([0-9a-f]{20})" data-ab-auto-look="0">(.*?)</form>#s', $html, $form ), 'The mark of the look (red before K4b): ' . $html );
+		self::assertDoesNotMatchRegularExpression( '#<(input|button|select|textarea)\b|_wpnonce|action=|method=#', $form[0], 'Nothing it could send.' );
+		self::assertSame( 1, preg_match( '#^<p class="ab-note" data-ab-auto-hide>(.*) <a href="([^"]+)">Check again</a></p>$#s', $form[2], $line ), 'The sentence and its link, hidden while the page looks: ' . $form[2] );
+		self::assertSame( 'The copy has not reported yet (ready until 2030-01-01 00:00). Once the copy runs at its new address, use Check again, and fetching begins by itself.', $line[1] );
+		self::assertSame( admin_url( 'admin.php?page=alphabridge-staging' ), $line[2], 'Check again: this page, a GET.' );
+		self::assertStringNotContainsStringIgnoringCase( 'reload', self::text( $html ), 'Never «reload».' );
+		self::assertStringContainsString( 'Ready until 2030-01-01 00:00.', self::text( $html ), 'The sentence of L1 stays.' );
+
+		$again = self::admin( 'place_html', self::lage( 'waiting', '', $until + 60 ) );
+		self::assertSame( 1, preg_match( '#data-ab-auto-key="([0-9a-f]{20})"#', $again, $other ) );
+		self::assertNotSame( $form[1], $other[1], 'A new click: a new count.' );
+		foreach ( array( 'none', 'expired', 'connected', 'no_key', 'copy_connecting', 'staging_copy' ) as $state ) {
+			self::assertStringNotContainsString( 'data-ab-auto', self::admin( 'place_html', self::lage( $state, self::LIVE, $until ) ), $state . ' does not look.' );
+		}
 	}
 
 	/* --------------------------------------- checklist, next step, the tool */
