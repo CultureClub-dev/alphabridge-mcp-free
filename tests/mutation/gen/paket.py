@@ -467,8 +467,8 @@ e('paket/anchor-part-prepared-at-positive', 'part(): prepared after 0', A,
   "|| ! is_int( $raw['prepared_at'] ) || $raw['prepared_at'] < 0 ) {",
   'trust', 'testTheAnchorReadsOnlyWhatItWrites with data set "prepared at 0"')
 e('paket/print-needs-anchor', 'pair_print(): no print without an active anchor', A,
-  "\t\t$active = self::active();\n\t\tif ( null === $active ) {\n\t\t\treturn null;\n\t\t}\n",
-  "\t\t$active = self::active();\n",
+  "\t\t$active           = self::active( $state );\n\t\tif ( null === $active ) {\n\t\t\treturn null;\n\t\t}\n",
+  "\t\t$active           = self::active( $state );\n",
   'trust', 'testThePairPrintChangesWithTheRoleThePairAndTheAnchor')
 e('paket/print-site-form', 'pair_print(): this site\'s address from home_url() as it is, in the form site_form() gives', A,
   "\t\t$site = AB_MCP_Sync_Key::site_form( home_url() );", "\t\t$site = AB_MCP_Staging::normalize_url( home_url() );",

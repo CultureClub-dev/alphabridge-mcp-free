@@ -519,11 +519,18 @@ final class AB_MCP_Sync_Anchor {
 	 * AB_MCP_Sync_Key::site_form() gives), the confirmed role and pair (who,
 	 * when, where) and the active anchor (key, who confirmed it, when); null
 	 * while there is no active anchor or this site's address cannot be read.
+	 * Anchor, role and pair come from one state of the request, the one its
+	 * cache holds (read(), AB_MCP_Staging::record()), never a stand read past
+	 * the cache beside a cached pair: what a request read and bound stays its
+	 * print until it reads anew.
 	 *
 	 * @return string|null
 	 */
 	public static function pair_print() {
-		$active = self::active();
+		$record           = AB_MCP_Staging::record();
+		$state            = self::read();
+		$state['partner'] = self::partner_of( $record );
+		$active           = self::active( $state );
 		if ( null === $active ) {
 			return null;
 		}
@@ -535,10 +542,9 @@ final class AB_MCP_Sync_Anchor {
 		if ( '' === $site ) {
 			return null;
 		}
-		$record = AB_MCP_Staging::record();
-		$role   = $record['role'];
-		$pair   = $record['pair'];
-		$json   = wp_json_encode(
+		$role = $record['role'];
+		$pair = $record['pair'];
+		$json = wp_json_encode(
 			array(
 				'format' => self::PRINT_FORMAT,
 				'site'   => $site,
