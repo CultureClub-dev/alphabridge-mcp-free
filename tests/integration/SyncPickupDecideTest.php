@@ -59,8 +59,8 @@ final class SyncPickupDecideTest extends TestCase {
 		tearDown as private media_tear_down;
 	}
 
-	/** Sentence R of «Paaren 2» in Free without a filter of the days (backup_days() 0, KEEP_LAST 3, UNQUALIFIED_DAYS 7; B3 of the Behebung at its end). */
-	const R = 'The click replaces the version on the live site. That version is kept in the backup of this takeover until 3 more takeovers have finished, and for at least 7 days if this takeover does not finish; until then the Way back in this row can return it.';
+	/** Sentence R of «Paaren 2» in Free without a filter of the days (backup_days() 0, KEEP_LAST 3, UNQUALIFIED_DAYS 7; B3 and T2 of the Behebung at its end). */
+	const R = 'The click replaces the version on the live site. If this takeover finishes, that version stays in its backup until 3 more takeovers have finished; if it stops part way, for at least 7 days. Until then the Way back in this row can return it.';
 
 	protected function tearDown(): void {
 		AB_MCP_Sync_Pickup::$clock = null;
@@ -727,9 +727,9 @@ final class SyncPickupDecideTest extends TestCase {
 	 * PA-6, packages there but without the chosen piece. Prüft: with one page
 	 * more changed on both sites than fetching brings the contents of
 	 * (CHOSEN), the first CHOSEN rows have their button and the one after
-	 * has none and says that it waits until the pages above are decided,
-	 * taken over or their pair discarded (B2 of the Behebung at the end of
-	 * «Paaren 2»), never to take them over first; its POST, with
+	 * has none and says that it gets its button once a page above is
+	 * decided, taken over or its pair discarded, and fetching again (B2, T1
+	 * of the Behebung at the end of «Paaren 2»), never to take them over first; its POST, with
 	 * the state of a form of the page, is refused because the packages hold
 	 * no contents of it, and leaves the page, the runs and the pair byte for
 	 * byte. Gegenprobe: after the click on a page above and fetching again,
@@ -753,7 +753,7 @@ final class SyncPickupDecideTest extends TestCase {
 		self::assertSame( 'refused', $late[0]['decide']['way'] );
 		self::assertStringNotContainsString( 'ab_mcp_transfer_decide', $html );
 		self::assertStringNotContainsString( 'Take over the pages on the first page first', $html, 'Never a hint to write over the live versions above (B2 of the Behebung at the end of «Paaren 2»).' );
-		self::assertStringContainsString( 'This page waits until the pages above are decided, each taken over or its pair discarded under Object pairs; then use Fetch the state from staging above again.', $html );
+		self::assertStringContainsString( 'This page gets its button once a page above is decided – taken over, or its pair discarded under Object pairs – and you use Fetch the state from staging above again.', $html );
 
 		// Its POST, with the state of a form of the page: the packages hold no contents of it.
 		$page   = self::live_of( $n );
@@ -1136,7 +1136,7 @@ final class SyncPickupDecideTest extends TestCase {
 		self::assertSame( 'Impressum', self::row_a( $page )['post_title'] );
 		$html = self::row_html( $n );
 		self::assertStringContainsString( '<strong>Kontakt</strong>', $html, 'The row names the staging version.' );
-		self::assertStringContainsString( 'The click replaces the version on the live site, the page “Impressum”. That version is kept in the backup of this takeover', $html );
+		self::assertStringContainsString( 'The click replaces the version on the live site, the page “Impressum”. If this takeover finishes, that version stays in its backup', $html );
 		self::assertLessThan( strpos( $html, 'Take over the staging version' ), (int) strpos( $html, 'Impressum' ), 'Before the button: ' . $html );
 		$run_id = self::decided( self::post_of( $n, self::form_of( $n ) ) );
 		self::assertSame( 'closed_done', AB_MCP_Sync_Run::get( $run_id )['state'] ?? null, (string) wp_json_encode( AB_MCP_Sync_Run::get( $run_id ) ) );

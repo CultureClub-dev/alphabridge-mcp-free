@@ -855,11 +855,11 @@ final class AB_MCP_Transfer_View {
 	 * takeover keeps it, as the clean-up keeps it (decision 20): at least the
 	 * days of AB_MCP_Protected_Store::backup_days() where it gives some (Pro
 	 * 30; AB_MCP_Sync_Schema::keep_until() gives a close that does not
-	 * qualify max( UNQUALIFIED_DAYS, days ), never less); else until
-	 * AB_MCP_Sync_Schema::KEEP_LAST more qualified closes (rule 2), and for at
-	 * least UNQUALIFIED_DAYS where this takeover does not close qualified
-	 * (rule 5; B3), also where the days are not known (null). No period the
-	 * rules do not give.
+	 * qualify max( UNQUALIFIED_DAYS, days ), never less); else, where this
+	 * takeover closes qualified, until AB_MCP_Sync_Schema::KEEP_LAST more
+	 * qualified closes (rule 2), and where it stops part way, for at least
+	 * UNQUALIFIED_DAYS (rule 5; B3, T2), also where the days are not known
+	 * (null). No period the rules do not give.
 	 *
 	 * @param string $live The title of the page on the live site where it differs (replaced_title()), else ''.
 	 * @return string HTML, escaped.
@@ -871,8 +871,8 @@ final class AB_MCP_Transfer_View {
 		$kept = $days > 0
 			/* translators: %d: days the backup of the takeover is kept at least. */
 			? sprintf( _n( 'That version is kept in the backup of this takeover for at least %d day; until then the Way back in this row can return it.', 'That version is kept in the backup of this takeover for at least %d days; until then the Way back in this row can return it.', $days, 'alphabridge-mcp' ), $days )
-			/* translators: 1: takeovers that finish before the backup of this one may be removed, 2: days the backup is kept at least where this takeover does not finish. */
-			: sprintf( _n( 'That version is kept in the backup of this takeover until %1$d more takeover has finished, and for at least %2$d days if this takeover does not finish; until then the Way back in this row can return it.', 'That version is kept in the backup of this takeover until %1$d more takeovers have finished, and for at least %2$d days if this takeover does not finish; until then the Way back in this row can return it.', $keep, 'alphabridge-mcp' ), $keep, AB_MCP_Sync_Schema::UNQUALIFIED_DAYS );
+			/* translators: 1: takeovers that finish before the backup of this one may be removed, 2: days the backup is kept at least where this takeover stops part way. */
+			: sprintf( _n( 'If this takeover finishes, that version stays in its backup until %1$d more takeover has finished; if it stops part way, for at least %2$d days. Until then the Way back in this row can return it.', 'If this takeover finishes, that version stays in its backup until %1$d more takeovers have finished; if it stops part way, for at least %2$d days. Until then the Way back in this row can return it.', $keep, 'alphabridge-mcp' ), $keep, AB_MCP_Sync_Schema::UNQUALIFIED_DAYS );
 		$replaces = '' === $live
 			? __( 'The click replaces the version on the live site.', 'alphabridge-mcp' )
 			/* translators: %s: the title of the page on the live site that the click replaces. */
@@ -1281,10 +1281,10 @@ final class AB_MCP_Transfer_View {
 			// After the first page fetching brings nothing of it (Behebung L2).
 			// Each fetch brings the next ones, no promise for this page (Behebung K4);
 			// not «the next 50»: an entry that waits counts among them (H1).
-			// A row on both sites after the first CHOSEN (B2 of the Behebung at the end of «Paaren 2»): it waits for the decisions above, never a hint to write over the live versions there.
+			// A row on both sites after the first CHOSEN (B2 of the Behebung at the end of «Paaren 2»): it waits for a decision above and a new fetch (T1), never a hint to write over the live versions there.
 			$later = empty( $piece['decide'] )
 				? __( 'Take over the pages on the first page first, then fetch again: each fetch brings the contents of the next pages, posts and images.', 'alphabridge-mcp' )
-				: __( 'This page waits until the pages above are decided, each taken over or its pair discarded under Object pairs; then use Fetch the state from staging above again.', 'alphabridge-mcp' );
+				: __( 'This page gets its button once a page above is decided – taken over, or its pair discarded under Object pairs – and you use Fetch the state from staging above again.', 'alphabridge-mcp' );
 			return ! empty( $piece['later'] )
 				? $later
 				: __( 'Use Fetch the state from staging above first: the content of this page is not on this site yet, or it changed on staging since.', 'alphabridge-mcp' );

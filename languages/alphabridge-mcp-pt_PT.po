@@ -12075,14 +12075,14 @@ msgstr[0] "Essa versão é conservada na cópia de segurança desta assunção d
 msgstr[1] "Essa versão é conservada na cópia de segurança desta assunção durante pelo menos %d dias; até lá, o Caminho de volta nesta linha pode repô-la."
 
 #, php-format
-msgid "That version is kept in the backup of this takeover until %1$d more takeover has finished, and for at least %2$d days if this takeover does not finish; until then the Way back in this row can return it."
-msgid_plural "That version is kept in the backup of this takeover until %1$d more takeovers have finished, and for at least %2$d days if this takeover does not finish; until then the Way back in this row can return it."
-msgstr[0] "Essa versão é conservada na cópia de segurança desta assunção até que termine mais %1$d assunção, e pelo menos %2$d dias se esta assunção não terminar; até lá, o Caminho de volta nesta linha pode repô-la."
-msgstr[1] "Essa versão é conservada na cópia de segurança desta assunção até que terminem mais %1$d assunções, e pelo menos %2$d dias se esta assunção não terminar; até lá, o Caminho de volta nesta linha pode repô-la."
+msgid "If this takeover finishes, that version stays in its backup until %1$d more takeover has finished; if it stops part way, for at least %2$d days. Until then the Way back in this row can return it."
+msgid_plural "If this takeover finishes, that version stays in its backup until %1$d more takeovers have finished; if it stops part way, for at least %2$d days. Until then the Way back in this row can return it."
+msgstr[0] "Se esta assunção terminar, essa versão fica na sua cópia de segurança até que termine mais %1$d assunção; se parar a meio, pelo menos %2$d dias. Até lá, o Caminho de volta nesta linha pode repô-la."
+msgstr[1] "Se esta assunção terminar, essa versão fica na sua cópia de segurança até que terminem mais %1$d assunções; se parar a meio, pelo menos %2$d dias. Até lá, o Caminho de volta nesta linha pode repô-la."
 
 #, php-format
 msgid "The click replaces the version on the live site, the page “%s”."
 msgstr "O clique substitui a versão no site de produção, a página «%s»."
 
-msgid "This page waits until the pages above are decided, each taken over or its pair discarded under Object pairs; then use Fetch the state from staging above again."
-msgstr "Esta página aguarda até que as páginas acima estejam decididas, cada uma assumida ou com o seu par descartado em Pares de objetos; depois use de novo Obter o estado do staging acima."
+msgid "This page gets its button once a page above is decided – taken over, or its pair discarded under Object pairs – and you use Fetch the state from staging above again."
+msgstr "Esta página recebe o seu botão assim que uma página acima estiver decidida – assumida, ou com o seu par descartado em Pares de objetos – e usar de novo Obter o estado do staging acima."

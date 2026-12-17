@@ -1255,9 +1255,9 @@ final class StagingPieceRowsTest extends TestCase {
 	 * row whose two sides are both changed says «Changed on both sites».
 	 * Each row with the button says sentence R before it («Paaren 2»), with
 	 * the period the clean-up gives: without the filter until KEEP_LAST
-	 * more takeovers have finished and at least UNQUALIFIED_DAYS days if
-	 * this takeover does not finish (B3 of the Behebung at the end of
-	 * «Paaren 2»), with ab_mcp_staging_backup_days 30 at least 30 days; the
+	 * more takeovers have finished if this takeover finishes, and at least
+	 * UNQUALIFIED_DAYS days if it stops part way (B3 and T2 of the Behebung
+	 * at the end of «Paaren 2»), with ab_mcp_staging_backup_days 30 at least 30 days; the
 	 * button is never the main button (ab-btn ab-btn--ghost).
 	 * Sonst: the row claims a change on the live site that nobody made, a
 	 * period that the clean-up does not give (red at e98b0721: «until 3
@@ -1299,7 +1299,7 @@ final class StagingPieceRowsTest extends TestCase {
 			$row  = self::row( $html, 11 );
 			$said = implode( '/', $sides ) . ': ' . $row;
 			self::assertStringContainsString( 'Take over the staging version', $row, $said );
-			$r = sprintf( 'The click replaces the version on the live site. That version is kept in the backup of this takeover until %1$d more takeovers have finished, and for at least %2$d days if this takeover does not finish; until then the Way back in this row can return it.', \AB_MCP_Sync_Schema::KEEP_LAST, \AB_MCP_Sync_Schema::UNQUALIFIED_DAYS );
+			$r = sprintf( 'The click replaces the version on the live site. If this takeover finishes, that version stays in its backup until %1$d more takeovers have finished; if it stops part way, for at least %2$d days. Until then the Way back in this row can return it.', \AB_MCP_Sync_Schema::KEEP_LAST, \AB_MCP_Sync_Schema::UNQUALIFIED_DAYS );
 			self::assertStringContainsString( $r, $row, $said );
 			self::assertLessThan( strpos( $row, 'Take over the staging version' ), strpos( $row, $r ), 'Sentence R before the button: ' . $said );
 			$buttons = self::xpath( $html )->query( '//*[@data-entry="11"]//button' );
@@ -1323,8 +1323,8 @@ final class StagingPieceRowsTest extends TestCase {
 	/**
 	 * B2 of the Behebung at the end of «Paaren 2». Prüft: with 21 pages
 	 * changed on both sites, the row after the first 20 (its decide refused,
-	 * later) says that it waits until the pages above are decided, taken
-	 * over or their pair discarded, then fetching again; it never asks to
+	 * later) says that it gets its button once a page above is decided,
+	 * taken over or its pair discarded, and fetching again (T1); it never asks to
 	 * take the pages above over first, which would write over their live
 	 * versions. A piece of the list without a conflict keeps its sentence
 	 * (testAfterTheFirstFiftyFetchingBringsTheNextAndThePageAfterPointsToTheFirst).
@@ -1376,7 +1376,7 @@ final class StagingPieceRowsTest extends TestCase {
 		$row  = self::row( $html, 21 );
 		self::assertStringNotContainsString( 'Take over the pages on the first page first', $row );
 		self::assertStringNotContainsString( 'Take over the staging version', $row, 'No button: ' . $row );
-		self::assertStringContainsString( 'This page waits until the pages above are decided, each taken over or its pair discarded under Object pairs; then use Fetch the state from staging above again.', $row );
+		self::assertStringContainsString( 'This page gets its button once a page above is decided – taken over, or its pair discarded under Object pairs – and you use Fetch the state from staging above again.', $row );
 		self::assertMatchesRegularExpression( self::WAY, $row );
 		self::assertStringContainsString( 'Take over the staging version', self::row( $html, 20 ), 'The 20th has its button.' );
 	}

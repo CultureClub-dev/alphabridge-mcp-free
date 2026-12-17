@@ -237,11 +237,12 @@ Menü-Schreiber in der Liste der Struktur dort
   version on the live site.» und die Frist, die die Bereinigung der
   Sicherung gibt: mit `AB_MCP_Protected_Store::backup_days()` grösser 0
   «… for at least %d days …» (ein nicht qualifizierter Abschluss bekommt
-  `max( UNQUALIFIED_DAYS, days )`, nie weniger), sonst «… until %1$d more
-  takeovers have finished, and for at least %2$d days if this takeover
-  does not finish …» mit `AB_MCP_Sync_Schema::KEEP_LAST` (3) und
-  `UNQUALIFIED_DAYS` (7), auch wo der Filter keine ganze Zahl gibt
-  (`null`; Behebung am Ende von «Paaren 2», B3). Ist der Titel der Seite
+  `max( UNQUALIFIED_DAYS, days )`, nie weniger), sonst «If this takeover
+  finishes, that version stays in its backup until %1$d more takeovers
+  have finished; if it stops part way, for at least %2$d days. …» mit
+  `AB_MCP_Sync_Schema::KEEP_LAST` (3) und `UNQUALIFIED_DAYS` (7), auch wo
+  der Filter keine ganze Zahl gibt (`null`; Behebung am Ende von «Paaren
+  2», B3, T2). Ist der Titel der Seite
   auf Live ein anderer als der der Fassung von Staging, die die Zeile
   nennt, sagt der erste Satz, welche Seite der Klick ersetzt: «The click
   replaces the version on the live site, the page “%s”.» mit dem Titel auf
@@ -266,9 +267,10 @@ Menü-Schreiber in der Liste der Struktur dort
   der KI-Assistent die Live-Fassung wählt.
 - Je Abholen kommen die Inhalte der ersten 20 solchen Zeilen
   (`AB_MCP_Transfer::CHOSEN`, F7b); die späteren zeigen keinen Knopf und
-  sagen, dass sie warten, bis die oberen entschieden sind, übernommen
-  oder ihr Paar unter «Object pairs» verworfen, und dann erneut abzuholen
-  ist; ihr Klick wird ohne Schreiben abgesagt
+  sagen «This page gets its button once a page above is decided – taken
+  over, or its pair discarded under Object pairs – and you use Fetch the
+  state from staging above again.» (T1); ihr Klick wird ohne Schreiben
+  abgesagt
   (`testThePackagesWithoutThePieceRefuseItsClickUntilFetchingBringsIt`,
   `testTheRowAfterTheFirstTwentyConflictsWaitsForTheDecisionsAbove`).
   Wer keine der ersten entscheiden will, erreicht die späteren nur über den

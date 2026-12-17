@@ -12075,14 +12075,14 @@ msgstr[0] "Cette version est conservée dans la sauvegarde de cette reprise pend
 msgstr[1] "Cette version est conservée dans la sauvegarde de cette reprise pendant au moins %d jours ; d’ici là, le Retour en arrière de cette ligne peut la rétablir."
 
 #, php-format
-msgid "That version is kept in the backup of this takeover until %1$d more takeover has finished, and for at least %2$d days if this takeover does not finish; until then the Way back in this row can return it."
-msgid_plural "That version is kept in the backup of this takeover until %1$d more takeovers have finished, and for at least %2$d days if this takeover does not finish; until then the Way back in this row can return it."
-msgstr[0] "Cette version est conservée dans la sauvegarde de cette reprise jusqu’à ce que %1$d autre reprise soit terminée, et au moins %2$d jours si cette reprise ne se termine pas ; d’ici là, le Retour en arrière de cette ligne peut la rétablir."
-msgstr[1] "Cette version est conservée dans la sauvegarde de cette reprise jusqu’à ce que %1$d autres reprises soient terminées, et au moins %2$d jours si cette reprise ne se termine pas ; d’ici là, le Retour en arrière de cette ligne peut la rétablir."
+msgid "If this takeover finishes, that version stays in its backup until %1$d more takeover has finished; if it stops part way, for at least %2$d days. Until then the Way back in this row can return it."
+msgid_plural "If this takeover finishes, that version stays in its backup until %1$d more takeovers have finished; if it stops part way, for at least %2$d days. Until then the Way back in this row can return it."
+msgstr[0] "Si cette reprise se termine, cette version reste dans sa sauvegarde jusqu’à ce que %1$d autre reprise soit terminée ; si elle s’arrête en cours de route, au moins %2$d jours. D’ici là, le Retour en arrière de cette ligne peut la rétablir."
+msgstr[1] "Si cette reprise se termine, cette version reste dans sa sauvegarde jusqu’à ce que %1$d autres reprises soient terminées ; si elle s’arrête en cours de route, au moins %2$d jours. D’ici là, le Retour en arrière de cette ligne peut la rétablir."
 
 #, php-format
 msgid "The click replaces the version on the live site, the page “%s”."
 msgstr "Le clic remplace la version sur le site de production, la page « %s »."
 
-msgid "This page waits until the pages above are decided, each taken over or its pair discarded under Object pairs; then use Fetch the state from staging above again."
-msgstr "Cette page attend que les pages ci-dessus soient décidées, chacune reprise ou sa paire écartée sous Paires d’objets ; utilisez ensuite à nouveau Récupérer l’état depuis le staging ci-dessus."
+msgid "This page gets its button once a page above is decided – taken over, or its pair discarded under Object pairs – and you use Fetch the state from staging above again."
+msgstr "Cette page reçoit son bouton dès qu’une page ci-dessus est décidée – reprise, ou sa paire écartée sous Paires d’objets – et que vous utilisez à nouveau Récupérer l’état depuis le staging ci-dessus."
