@@ -113,8 +113,17 @@ final class AB_MCP_Sync_Copy {
 	/** Seconds between two tries of a copy (G3). */
 	const TRY_GAP = 60;
 
-	/** Seconds of each of the at most two requests of a try (H7). */
+	/** Seconds of each of the at most TRIES requests of a try (H7). */
 	const TIMEOUT = 5;
+
+	/** Requests of one try with the same header (B13 of the fix). */
+	const TRIES = 3;
+
+	/** Seconds between two requests of one try (B13). */
+	const PAUSE = 2;
+
+	/** Looks of take() at the lock, 0.2 seconds apart (B13). */
+	const LOCK_LOOKS = 15;
 
 	/** An HMAC, a tag and a claim: 64 hex. */
 	const HEX64 = '/^[0-9a-f]{64}\z/';
@@ -269,8 +278,10 @@ final class AB_MCP_Sync_Copy {
 
 	/**
 	 * Where the copy stands, for the place of the button (part K4), in the
-	 * order of M3: connected (a receipt; address: the copy), waiting (a secret;
-	 * until), expired (something past its end, removed by this call), none;
+	 * order of M3: connected (a receipt of the pair and the anchor that stand;
+	 * address: the copy), lost (the same, after the copy reported again
+	 * without its key), waiting (a secret; until), expired (something past
+	 * its end, removed by this call), none;
 	 * unread where a row does not read. Under the lock, where it is free, it
 	 * first removes a secret beside a receipt (A2) and what is past its end.
 	 * On a copy the place of the copy instead (copy_state(), M3 of part K2b),
@@ -299,8 +310,14 @@ final class AB_MCP_Sync_Copy {
 		if ( false === $done || false === $prep ) {
 			return self::lage( 'unread' );
 		}
-		if ( is_array( $done ) ) {
-			return self::lage( 'connected', $done['until'], $done['from'] );
+		// connected only where the receipt names the pair and the anchor that
+		// stand (B11); lost where the copy reported again from its address
+		// with another key, so it keeps not the one taken (B13). An older
+		// receipt says nothing.
+		$pair   = is_array( $done ) ? AB_MCP_Staging::record()['pair'] : null;
+		$active = null !== $pair ? AB_MCP_Sync_Anchor::active() : null;
+		if ( null !== $active && AB_MCP_Staging::normalize_url( $done['from'] ) === $pair['partner_url'] && hash_equals( $done['key_id'], (string) $active['key_id'] ) ) {
+			return self::lage( isset( $done['lost'] ) ? 'lost' : 'connected', $done['until'], $done['from'] );
 		}
 		if ( is_array( $prep ) ) {
 			return self::lage( $prep['until'] < time() ? 'expired' : 'waiting', $prep['until'] );
@@ -314,8 +331,9 @@ final class AB_MCP_Sync_Copy {
 	 * past its end; the secret is gone, the mark stays until a person saves
 	 * role or pair here, settled()): copy_used, copy_expired. With the
 	 * secret: copy_trying after a try (at: the time in the row of the try),
-	 * copy_connecting before; without it, or past its end, copy_expired.
-	 * same_db where own() is unclear (a second address on the table of the
+	 * copy_connecting before; without it, or past its end, copy_expired;
+	 * copy_address where own() is no public https address, so it cannot
+	 * report (B10 of the fix). same_db where own() is unclear (a second address on the table of the
 	 * live site, G2). address: the live site. null on a site that is no
 	 * copy: no mark, the mark of this address, a role staging stored.
 	 *
@@ -327,7 +345,8 @@ final class AB_MCP_Sync_Copy {
 			return null;
 		}
 		$live = (string) hex2bin( $mark['origin'] );
-		if ( '' === self::own() ) {
+		$own  = self::own();
+		if ( '' === $own ) {
 			return self::lage( 'same_db', $mark['until'], $live );
 		}
 		if ( AB_MCP_Staging::ROLE_STAGING === self::role() ) {
@@ -344,22 +363,67 @@ final class AB_MCP_Sync_Copy {
 		if ( null === $prep || $prep['origin'] !== $mark['origin'] || $mark['until'] < time() ) {
 			return self::lage( 'copy_expired', $mark['until'], $live );
 		}
+		if ( ! self::reachable( $own ) ) {
+			return self::lage( 'copy_address', $mark['until'], $live );
+		}
 		return is_string( $try ) ? self::lage( 'copy_trying', $mark['until'], $live, (int) $try ) : self::lage( 'copy_connecting', $mark['until'], $live );
 	}
 
 	/**
-	 * The sentence of a place this part makes: copy_trying (M3: the reason,
-	 * the last try, the way) and same_db; '' for every other (part K4).
+	 * The sentence of the place of a copy (M3): copy_connecting, copy_trying
+	 * (the reason, the last try, the way), copy_used, copy_expired,
+	 * copy_address (B10 of the fix: the reason and the way) and same_db; ''
+	 * for every other (part K4). The page and the checklist say it (B12).
 	 *
 	 * @param array $lage What state() gave.
 	 * @return string
 	 */
 	public static function line( array $lage ) {
+		if ( 'copy_connecting' === $lage['state'] ) {
+			/* translators: %s: address of the live site. */
+			return sprintf( __( 'Connecting with %s by itself.', 'alphabridge-mcp' ), $lage['address'] );
+		}
+		if ( 'copy_used' === $lage['state'] ) {
+			/* translators: %s: address of the live site. */
+			return sprintf( __( 'The live site %s already took a report of this preparation, with a key this copy does not keep, so it does not connect by itself. Use Other ways: save this site as its staging site, make or renew the key, and confirm the pairing code on the live site.', 'alphabridge-mcp' ), $lage['address'] );
+		}
+		if ( 'copy_expired' === $lage['state'] ) {
+			/* translators: %s: address of the live site. */
+			return sprintf( __( 'This copy did not connect with %s in time, so it does not connect by itself. Prepare a new copy on the live site and copy it again, or connect this site with the pairing code under Other ways.', 'alphabridge-mcp' ), $lage['address'] );
+		}
 		if ( 'copy_trying' === $lage['state'] ) {
 			/* translators: 1: address of the live site, 2: date and time of the last try, 3: date and time. */
 			return sprintf( __( 'No confirmation from %1$s yet. Last try: %2$s. It keeps trying until %3$s; or use Other ways.', 'alphabridge-mcp' ), $lage['address'], wp_date( 'Y-m-d H:i', (int) $lage['at'] ), wp_date( 'Y-m-d H:i', (int) $lage['until'] ) );
 		}
+		if ( 'copy_address' === $lage['state'] ) {
+			/* translators: %s: address of the live site. */
+			return sprintf( __( 'This copy cannot reach %s by itself: it needs a public https address. Use Other ways to connect it with a key.', 'alphabridge-mcp' ), $lage['address'] );
+		}
 		return 'same_db' === $lage['state'] ? self::said( 'ab_mcp_sync_copy_same_db' ) : '';
+	}
+
+	/**
+	 * The sentence of the place of this site where it is a copy (line() of
+	 * copy_state()), for the checklist (B12 of the fix); '' elsewhere.
+	 * Reads only.
+	 *
+	 * @return string
+	 */
+	public static function copy_line() {
+		$lage = self::copy_state();
+		return null === $lage ? '' : self::line( $lage );
+	}
+
+	/**
+	 * Whether a live site can be reached from $own: an https address whose
+	 * host resolves to public addresses only (G2), as the live site takes
+	 * only such a pair.
+	 *
+	 * @param string $own This site, own().
+	 * @return bool
+	 */
+	private static function reachable( $own ) {
+		return 0 === strpos( $own, 'https://' ) && is_array( AB_MCP_Outbound::public_addresses( (string) wp_parse_url( $own, PHP_URL_HOST ) ) );
 	}
 
 	/**
@@ -453,9 +517,12 @@ final class AB_MCP_Sync_Copy {
 	 * TRY_GAP seconds and reads, and where AB_MCP_Staging::validate()
 	 * takes the pair it would save (S2). The key it names lives in memory
 	 * only (AB_MCP_Sync_Key::draft()). One try is one header sent through
-	 * AB_MCP_Outbound::get() (no redirect, TIMEOUT seconds) and, on a
-	 * transport error only, the same header once more (it meets the
-	 * receipt of the live site, H2).
+	 * AB_MCP_Outbound::get() (no redirect, TIMEOUT seconds), up to TRIES
+	 * times with PAUSE seconds between where no answer with status 200
+	 * came (send(); the same header meets the receipt of the live site, H2,
+	 * B13). Where a person decided here while it reported (take(): none),
+	 * one header with another key tells the live site that this copy keeps
+	 * not the key it took (B13).
 	 *
 	 * ok, with its mac over the claim: under OPTION_LOCK the key first
 	 * (AB_MCP_Sync_Key::adopt(): exactly the pair named, read back), then
@@ -524,8 +591,7 @@ final class AB_MCP_Sync_Copy {
 		if ( $mark['until'] < time() || $prep['until'] < time() ) {
 			return self::spent( $mark, 'expired' );
 		}
-		$host = (string) wp_parse_url( $own, PHP_URL_HOST );
-		if ( 0 !== strpos( $own, 'https://' ) || ! is_array( AB_MCP_Outbound::public_addresses( $host ) ) ) {
+		if ( ! self::reachable( $own ) ) {
 			return 'address';
 		}
 		$name = self::report_lock();
@@ -563,8 +629,46 @@ final class AB_MCP_Sync_Copy {
 		if ( is_wp_error( $draft ) ) {
 			return 'store';
 		}
-		$key  = (string) hex2bin( $prep['secret'] );
-		$data = array(
+		$key    = (string) hex2bin( $prep['secret'] );
+		$header = self::header( $key, $to, $from, $draft );
+		$sum    = hash( 'sha256', $header );
+		if ( ! AB_MCP_Sync_Order::put_row( self::OPTION_TRY, (string) time() ) ) {
+			return 'wait';
+		}
+		ignore_user_abort( true );
+		$url  = $to . '/?rest_route=/' . AB_MCP_REST_NAMESPACE . self::ROUTE;
+		$word = self::answered( self::send( $url, $header, $fetcher, self::TRIES ), $key, $to, $sum );
+		if ( 'ok' === $word ) {
+			$taken = self::take( $to, $draft['key_id'], $prep, $mark, $staged );
+			if ( 'none' === $taken ) {
+				// A person decided here meanwhile, so this copy keeps not the
+				// key the live site took (B3): one header with another key
+				// from this address tells it so (lost there, B13); its answer
+				// changes nothing here.
+				$other = AB_MCP_Sync_Key::draft();
+				if ( ! is_wp_error( $other ) ) {
+					self::send( $url, self::header( $key, $to, $from, $other ), $fetcher, 1 );
+				}
+			}
+			return $taken;
+		}
+		if ( 'used' === $word ) {
+			return self::spent( $mark );
+		}
+		return 'unreached';
+	}
+
+	/**
+	 * The header of a report: base64 of JSON with FIELDS in their order.
+	 *
+	 * @param string $key   The 32 bytes.
+	 * @param string $to    The live site.
+	 * @param string $from  This copy.
+	 * @param array  $draft The public part of the key (AB_MCP_Sync_Key::draft()).
+	 * @return string
+	 */
+	private static function header( $key, $to, $from, array $draft ) {
+		$data        = array(
 			'format'     => self::FORMAT,
 			'to'         => $to,
 			'from'       => $from,
@@ -574,30 +678,35 @@ final class AB_MCP_Sync_Copy {
 		);
 		$data['tag'] = self::mac( $key, array( 'tag', $to ) );
 		$data['mac'] = self::mac( $key, array_merge( array( 'claim' ), array_values( $data ) ) );
-		$header      = AB_MCP_Sync_Key::to_base64( (string) wp_json_encode( $data, JSON_UNESCAPED_SLASHES ) );
-		$sum         = hash( 'sha256', $header );
-		if ( ! AB_MCP_Sync_Order::put_row( self::OPTION_TRY, (string) time() ) ) {
-			return 'wait';
-		}
-		ignore_user_abort( true );
-		$url  = $to . '/?rest_route=/' . AB_MCP_REST_NAMESPACE . self::ROUTE;
+		return AB_MCP_Sync_Key::to_base64( (string) wp_json_encode( $data, JSON_UNESCAPED_SLASHES ) );
+	}
+
+	/**
+	 * One header to the live site, up to $tries times with PAUSE seconds
+	 * between (B13 of the fix): again after a transport error (a live site
+	 * too slow for TIMEOUT) and after any status but 200 (5xx; silence, as
+	 * where its lock is held). The same header meets the receipt of the one
+	 * it took and gets the same answer, so each try is harmless.
+	 *
+	 * @param string      $url     The route of the live site.
+	 * @param string      $header  The header.
+	 * @param object|null $fetcher See claim().
+	 * @param int         $tries   At most.
+	 * @return array|WP_Error The last answer.
+	 */
+	private static function send( $url, $header, $fetcher, $tries ) {
 		$args = array(
 			'timeout'     => self::TIMEOUT,
 			'redirection' => 0,
 			'headers'     => array( self::HEADER => $header ),
 		);
-		$response = null === $fetcher ? AB_MCP_Outbound::get( $url, $args ) : $fetcher->get( $url, $args );
-		if ( is_wp_error( $response ) ) {
+		for ( $try = 1; ; $try++ ) {
 			$response = null === $fetcher ? AB_MCP_Outbound::get( $url, $args ) : $fetcher->get( $url, $args );
+			if ( $try >= $tries || ( ! is_wp_error( $response ) && 200 === (int) wp_remote_retrieve_response_code( $response ) ) ) {
+				return $response;
+			}
+			sleep( self::PAUSE );
 		}
-		$word = self::answered( $response, $key, $to, $sum );
-		if ( 'ok' === $word ) {
-			return self::take( $to, $draft['key_id'], $prep, $mark, $staged );
-		}
-		if ( 'used' === $word ) {
-			return self::spent( $mark );
-		}
-		return 'unreached';
 	}
 
 	/**
@@ -630,7 +739,8 @@ final class AB_MCP_Sync_Copy {
 	}
 
 	/**
-	 * After ok, under OPTION_LOCK: mark, secret and the record of role and
+	 * After ok, under OPTION_LOCK (waited for up to LOCK_LOOKS looks, B13):
+	 * mark, secret and the record of role and
 	 * pair read again first (H4); where a person decided here meanwhile (a
 	 * role or pair saved, the mark gone), nothing is taken, and the secret
 	 * goes (finish()): the place of this site is then the one stored. Else
@@ -648,7 +758,13 @@ final class AB_MCP_Sync_Copy {
 	 * @return string ok, none (a person decided here) or store.
 	 */
 	private static function take( $to, $key_id, array $prep, array $mark, $staged ) {
+		// Another request of this site holds the lock for a moment: wait for
+		// it (B13), so the key the live site took is not lost for that.
 		$lock = AB_MCP_Sync_Order::lock( self::OPTION_LOCK, self::LOCK_TTL );
+		for ( $look = 1; null === $lock && $look < self::LOCK_LOOKS; $look++ ) {
+			usleep( 200000 );
+			$lock = AB_MCP_Sync_Order::lock( self::OPTION_LOCK, self::LOCK_TTL );
+		}
 		if ( null === $lock ) {
 			return 'store';
 		}
@@ -898,8 +1014,10 @@ final class AB_MCP_Sync_Copy {
 	 * gets its answer again only where the key it named is the anchor now
 	 * (a change that was undone, or a next part left, is no ok); else, with
 	 * the secret still there, the receipt goes and the report is taken anew,
-	 * and without it there is silence (not yet; the copy tries again). The
-	 * secret is taken only before its end, checked here on the row read
+	 * and without it there is silence (not yet; the copy tries again).
+	 * Another header from the address of the receipt is a copy that keeps
+	 * not the key taken: the receipt says lost from then on, for the page
+	 * (B13 of the fix; state()). The secret is taken only before its end, checked here on the row read
 	 * now (H2), whatever tidy() read.
 	 *
 	 * @param array  $claim The report, read (read_claim()).
@@ -917,6 +1035,12 @@ final class AB_MCP_Sync_Copy {
 			$active = AB_MCP_Sync_Anchor::active();
 			$same   = hash_equals( $done['claim'], $sum );
 			if ( ! $same || ( null !== $active && $claim['key_id'] === $active['key_id'] ) ) {
+				// The copy at the address of the receipt reports with another
+				// key: it keeps not the one taken (B13). Said on the page only.
+				if ( ! $same && ! isset( $done['lost'] ) && $claim['from'] === $done['from'] ) {
+					$done['lost'] = true;
+					self::put_receipt( $done );
+				}
 				self::tidy();
 				return self::respond(
 					$same
@@ -967,6 +1091,7 @@ final class AB_MCP_Sync_Copy {
 			'answer' => $answer,
 			'used'   => self::mac( $key, array( 'answer', 'used', $claim['to'] ) ),
 			'from'   => $claim['from'],
+			'key_id' => $claim['key_id'],
 			'until'  => $prep['until'],
 		);
 		$write   = static function () use ( $receipt ) {
@@ -1160,15 +1285,15 @@ final class AB_MCP_Sync_Copy {
 	 * where it does not read or is not as answer_locked() writes it (then
 	 * nothing is taken).
 	 *
-	 * @return array{tag:string,claim:string,answer:string,used:string,from:string,until:int}|null|false
+	 * @return array{tag:string,claim:string,answer:string,used:string,from:string,key_id:string,until:int,lost?:bool}|null|false
 	 */
 	private static function receipt() {
 		$row = self::row( self::OPTION_DONE );
 		if ( ! is_array( $row ) ) {
 			return null === $row ? null : false;
 		}
-		$ok = isset( $row['tag'], $row['claim'], $row['answer'], $row['used'], $row['from'], $row['until'] )
-			&& is_string( $row['tag'] ) && 1 === preg_match( self::HEX64, $row['tag'] )
+		$ok = isset( $row['tag'], $row['claim'], $row['answer'], $row['used'], $row['from'], $row['key_id'], $row['until'] )
+			&& is_string( $row['key_id'] ) && is_string( $row['tag'] ) && 1 === preg_match( self::HEX64, $row['tag'] )
 			&& is_string( $row['claim'] ) && 1 === preg_match( self::HEX64, $row['claim'] )
 			&& is_string( $row['used'] ) && 1 === preg_match( self::HEX64, $row['used'] )
 			&& is_string( $row['answer'] ) && is_string( $row['from'] ) && is_int( $row['until'] );

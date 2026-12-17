@@ -8,9 +8,12 @@
  * forged(): an answer with status 200 and the claim of the header, its mac
  * not made with the secret; the live site is not asked. lossy(): the report
  * goes to site A (AB_MCP_Test_Sync_Fetcher), the first answer is lost on
- * the way back (kept in $answers, a transport error for the copy), the
- * second goes through. meanwhile(): before the report goes to site A, a
- * person saves a pair on the copy by hand (H4 of the fix). breaks(): SAVEQUERIES on, and the DELETE of the row
+ * the way back (kept in $answers, a transport error for the copy); the
+ * second meets the lock of A held (its row in the table of A, so A answers
+ * with silence); the third goes through, and then the lock of the copy is
+ * held for a second, so the copy waits for it (B13 of the fix).
+ * meanwhile(): before the report goes to site A, a person saves a pair on
+ * the copy by hand (H4 of the fix); a second request goes through as it is. breaks(): SAVEQUERIES on, and the DELETE of the row
  * named fails in the database (its command made invalid before it is
  * sent), so its message and the logs of wpdb carry the command. trail():
  * what wpdb logged in this process.
@@ -40,6 +43,9 @@ final class AB_MCP_Test_Copy_Answers {
 	/** @var array{0:string,1:int} The pair a person saves meanwhile, and who. */
 	private $hand = array( '', 0 );
 
+	/** @var string The table prefix of site A (lossy()). */
+	private $prefix = '';
+
 	/**
 	 * @param string $mode See the head of the file.
 	 */
@@ -57,9 +63,14 @@ final class AB_MCP_Test_Copy_Answers {
 		return new self( 'forged' );
 	}
 
-	/** @return self */
-	public static function lossy() {
-		return new self( 'lossy' );
+	/**
+	 * @param string $prefix The table prefix of site A.
+	 * @return self
+	 */
+	public static function lossy( $prefix ) {
+		$answers         = new self( 'lossy' );
+		$answers->prefix = (string) $prefix;
+		return $answers;
 	}
 
 	/**
@@ -105,12 +116,24 @@ final class AB_MCP_Test_Copy_Answers {
 				),
 			);
 		}
-		if ( 'meanwhile' === $this->mode ) {
+		global $wpdb;
+		$count = count( $this->calls );
+		if ( 'meanwhile' === $this->mode && 1 === $count ) {
 			AB_MCP_Staging::save( AB_MCP_Staging::ROLE_PRODUCTION, $this->hand[0], null, $this->hand[1], AB_MCP_Staging::SOURCE_FORM );
 		}
-		$response        = AB_MCP_Test_Sync_Fetcher::for_sites()->get( $url, $args );
+		$held = 'lossy' === $this->mode && 2 === $count;
+		if ( $held ) {
+			$wpdb->replace( $this->prefix . 'options', array( 'option_name' => AB_MCP_Sync_Copy::OPTION_LOCK, 'option_value' => ( time() + 30 ) . ':held', 'autoload' => 'no' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		}
+		$response = AB_MCP_Test_Sync_Fetcher::for_sites()->get( $url, $args );
+		if ( $held ) {
+			$wpdb->delete( $this->prefix . 'options', array( 'option_name' => AB_MCP_Sync_Copy::OPTION_LOCK ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		}
+		if ( 'lossy' === $this->mode && 3 === $count ) {
+			$wpdb->replace( $wpdb->options, array( 'option_name' => AB_MCP_Sync_Copy::OPTION_LOCK, 'option_value' => ( time() + 1 ) . ':held', 'autoload' => 'no' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		}
 		$this->answers[] = is_wp_error( $response ) ? 'wp_error:' . $response->get_error_code() : (string) wp_remote_retrieve_body( $response );
-		return 'meanwhile' !== $this->mode && 1 === count( $this->calls ) ? new WP_Error( 'http_request_failed', 'The answer was lost on its way back.' ) : $response;
+		return 'lossy' === $this->mode && 1 === $count ? new WP_Error( 'http_request_failed', 'The answer was lost on its way back.' ) : $response;
 	}
 
 	/**

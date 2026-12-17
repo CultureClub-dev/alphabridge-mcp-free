@@ -107,12 +107,15 @@ final class StagingPlaceTest extends TestCase {
 			'unread'             => array( self::lage( 'unread' ), 'Where the staging copy stands could not be read: the database did not answer. Open this page again in a minute; if it stays so, ask the host to check the database of this site.', '#ab-staging' ),
 			'K2 copy connecting' => array( self::lage( 'copy_connecting', self::LIVE, $until ), 'Connecting with https://www.example.com by itself.', '' ),
 			'K2 copy trying'     => array( self::lage( 'copy_trying', self::LIVE, $until, $until - 120 ), 'No confirmation from https://www.example.com yet. Last try: 2029-12-31 23:58. It keeps trying until 2030-01-01 00:00; or use Other ways.', '#ab-staging' ),
-			'K2 copy used'       => array( self::lage( 'copy_used', self::LIVE, $until ), 'The live site https://www.example.com has not confirmed this copy, so it does not connect by itself. Prepare a new copy on the live site and copy it again, or connect this site with the pairing code under Other ways.', '#ab-staging' ),
+			'K2 copy used'       => array( self::lage( 'copy_used', self::LIVE, $until ), 'The live site https://www.example.com already took a report of this preparation, with a key this copy does not keep, so it does not connect by itself. Use Other ways: save this site as its staging site, make or renew the key, and confirm the pairing code on the live site.', '#ab-staging' ),
+			'B10 copy address'   => array( self::lage( 'copy_address', self::LIVE, $until ), 'This copy cannot reach https://www.example.com by itself: it needs a public https address. Use Other ways to connect it with a key.', '#ab-staging' ),
 			'K2 copy expired'    => array( self::lage( 'copy_expired', self::LIVE, $until ), 'This copy did not connect with https://www.example.com in time, so it does not connect by itself. Prepare a new copy on the live site and copy it again, or connect this site with the pairing code under Other ways.', '#ab-staging' ),
 			'K2 same database'   => array( self::lage( 'same_db', self::LIVE, $until ), 'This address uses the database of the live site, or its address is set outside the database, so it does not connect by itself. Connect it with the pairing code under Other ways.', '#ab-staging' ),
-			'no key'             => array( self::lage( 'no_key', 'https://staging.example.com' ), 'The staging site https://staging.example.com is paired with this site, but its key is not confirmed here yet: fetch the key or enter its pairing code under Other ways, and confirm it.', '#ab-staging-trust' ),
-			'key prepared'       => array( self::lage( 'key_prepared', 'https://staging.example.com' ), 'The key of the staging site https://staging.example.com is prepared, not confirmed: compare its fingerprint under Other ways and confirm it.', '#ab-staging-trust' ),
-			'no https'           => array( self::lage( 'no_https', 'http://staging.example.com' ), 'The address of the staging site http://staging.example.com is not an https:// address: enter its pairing code under Other ways and confirm the key.', '#ab-staging-trust' ),
+			'no key'             => array( self::lage( 'no_key', 'https://staging.example.com' ), 'The staging site https://staging.example.com is paired with this site, but its key is not confirmed here yet: fetch the key or enter its pairing code under Other ways, and confirm it. Make a staging copy to replace the staging site https://staging.example.com: the new copy takes its place as soon as it reports; until then https://staging.example.com stays paired with this site.', 'button|#ab-staging-trust' ),
+			'key prepared'       => array( self::lage( 'key_prepared', 'https://staging.example.com' ), 'The key of the staging site https://staging.example.com is prepared, not confirmed: compare its fingerprint under Other ways and confirm it. Make a staging copy to replace the staging site https://staging.example.com: the new copy takes its place as soon as it reports; until then https://staging.example.com stays paired with this site.', 'button|#ab-staging-trust' ),
+			'no https'           => array( self::lage( 'no_https', 'http://staging.example.com' ), 'The address of the staging site http://staging.example.com is not an https:// address: enter its pairing code under Other ways and confirm the key. Make a staging copy to replace the staging site http://staging.example.com: the new copy takes its place as soon as it reports; until then http://staging.example.com stays paired with this site.', 'button|#ab-staging-trust' ),
+			'B9 replace'         => array( self::lage( 'replace', 'https://staging.example.com' ), 'Make a staging copy to replace the staging site https://staging.example.com: the new copy takes its place as soon as it reports; until then https://staging.example.com stays paired with this site.', 'button' ),
+			'B13 lost'           => array( self::lage( 'lost', 'https://staging.example.com', $until ), 'The copy https://staging.example.com reported again with another key, so it does not keep the key confirmed here and is not connected. Make a staging copy again, or confirm a new key of the copy with its pairing code under Other ways.', 'button|#ab-staging-trust' ),
 			'M1 the copy'        => array( self::lage( 'staging_copy', self::LIVE ), 'This copy is connected to https://www.example.com. Open the Staging page there now, so pages are paired while both sites are still the same.', 'https://www.example.com/wp-admin/admin.php?page=alphabridge-staging' ),
 			'M1 the live site'   => array( self::lage( 'connected', 'https://staging.example.com', $until ), 'This site is connected to its staging copy https://staging.example.com. Fetch its state now, so pages are paired while both sites are still the same.', '' ),
 		);
@@ -122,11 +125,11 @@ final class StagingPlaceTest extends TestCase {
 	public function testEachPlaceSaysItsSentenceWithItsWay( array $lage, string $sentence, string $way ): void {
 		$html = self::admin( 'place_html', $lage );
 		self::assertStringContainsString( $sentence, self::text( $html ), $lage['state'] );
-		if ( 'button' === $way ) {
+		if ( str_starts_with( $way, 'button' ) ) {
 			self::assertStringContainsString( 'name="action" value="ab_mcp_staging_copy"', $html, 'The button posts to its handler.' );
 			self::assertStringContainsString( 'name="_wpnonce"', $html, 'With its nonce.' );
 			self::assertMatchesRegularExpression( '#<button class="ab-btn">Make a staging copy</button>#', $html );
-			self::assertStringContainsString( 'href="#ab-staging"', $html, 'Other ways beside it.' );
+			self::assertStringContainsString( 'href="' . ( explode( '|', $way )[1] ?? '#ab-staging' ) . '"', $html, 'Other ways beside it.' );
 		} elseif ( '' !== $way ) {
 			self::assertStringContainsString( 'href="' . $way . '"', $html, 'Its way.' );
 			self::assertStringNotContainsString( 'ab_mcp_staging_copy', $html, 'No button where it is not the next step.' );
@@ -147,8 +150,23 @@ final class StagingPlaceTest extends TestCase {
 		self::assertSame( array( 'no_key', 'https://staging.example.com' ), array_values( array_intersect_key( self::admin( 'place_lage' ), array_flip( array( 'state', 'address' ) ) ) ) );
 		$code = $this->code();
 		$this->on( 'live' );
-		self::assertIsArray( \AB_MCP_Sync_Anchor::prepare_from_code( $code, 3 ) );
+		$prepared = \AB_MCP_Sync_Anchor::prepare_from_code( $code, 3 );
+		self::assertIsArray( $prepared );
 		self::assertSame( 'key_prepared', self::admin( 'place_lage' )['state'] );
+
+		// B9 of the fix: beside the staging site of an active anchor the button
+		// stands, with the sentence that a new copy replaces it once it
+		// reports; after the click the place waits and looks again.
+		self::assertIsArray( \AB_MCP_Sync_Anchor::confirm( $prepared['fingerprint'], 3 ) );
+		$html = (string) $m->invokeArgs( new AB_MCP_Admin(), array( &$transfer ) );
+		self::assertStringContainsString( 'value="ab_mcp_staging_copy"', $html, 'B9: the button beside an active anchor (red before: none).' );
+		self::assertStringContainsString( 'Make a staging copy to replace the staging site https://staging.example.com: the new copy takes its place as soon as it reports; until then https://staging.example.com stays paired with this site.', self::text( $html ) );
+		update_option( 'home', self::LIVE ); // The row home own() reads.
+		self::assertIsArray( \AB_MCP_Sync_Copy::prepare( 3 ) );
+		$html = (string) $m->invokeArgs( new AB_MCP_Admin(), array( &$transfer ) );
+		self::assertSame( 'waiting', \AB_MCP_Sync_Copy::state()['state'] );
+		self::assertStringContainsString( 'data-ab-auto-look="0"', $html, 'B9: waiting, with the look.' );
+		self::assertStringNotContainsString( 'value="ab_mcp_staging_copy"', $html, 'No second click while it waits.' );
 
 		$this->on( 'staging' );
 		self::assertNull( self::admin( 'place_lage' ), 'R: the staging site of a form; its key and the way stand under «Key of this staging site».' );
@@ -200,6 +218,26 @@ final class StagingPlaceTest extends TestCase {
 		$item = self::item( AB_MCP_Staging::report( false )['checklist'], 'staging_connected' );
 		self::assertStringStartsWith( '1. Click «Make a staging copy» on the page AlphaBridge → Staging.', $item['steps'] );
 		self::assertCount( 4, AB_MCP_Staging::report( false )['checklist'], 'No fifth point without a pair.' );
+
+		// B12 of the fix: a copy with the role it inherited and no pair says
+		// where it stands in the checklist too (M3), never «Make a staging
+		// copy»; a confirmation the copy wrote is «by the copy itself».
+		update_option( 'home', home_url() );
+		\AB_MCP_Settings::set(
+			\AB_MCP_Sync_Copy::MARK,
+			array(
+				'origin' => bin2hex( 'https://alt.example.com' ),
+				'until'  => time() + 60,
+				'word'   => 'used',
+			)
+		);
+		$copy = AB_MCP_Staging::report( false );
+		self::assertStringStartsWith( 'The live site https://alt.example.com already took a report of this preparation', self::item( $copy['checklist'], 'staging_connected' )['steps'], 'B12 (red before: «1. Click «Make a staging copy»…»).' );
+		self::assertStringNotContainsString( 'Make a staging copy', (string) wp_json_encode( array( $copy['checklist'], $copy['next_step'] ) ) );
+		\AB_MCP_Settings::set( \AB_MCP_Sync_Copy::MARK, null );
+		$record                   = AB_MCP_Staging::record();
+		$record['role']['source'] = AB_MCP_Staging::SOURCE_COPY;
+		self::assertStringEndsWith( ' by the copy itself.', self::admin( 'staging_status_text', $record ), 'B12: the copy confirmed it (red before: on the page).' );
 
 		$this->paired();
 		$out = AB_MCP_Staging::report( false );

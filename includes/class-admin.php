@@ -2466,10 +2466,17 @@ class AB_MCP_Admin {
 			return null === $lage ? '' : $this->place_html( $lage );
 		}
 		// Right after the report of a copy the live site says what the copy
-		// says (M1), above the button that fetches.
-		$lage   = class_exists( 'AB_MCP_Sync_Copy' ) && class_exists( 'AB_MCP_Sync_Order' ) ? AB_MCP_Sync_Copy::state() : null;
+		// says (M1), above the button that fetches; else where its copy
+		// stands, and with nothing under way the button of a new copy that
+		// replaces this staging site once it reports (B9 of the fix).
+		$lage = class_exists( 'AB_MCP_Sync_Copy' ) && class_exists( 'AB_MCP_Sync_Order' ) ? AB_MCP_Sync_Copy::state() : null;
+		$pair = AB_MCP_Staging::record()['pair'];
+		if ( null !== $lage && 'none' === $lage['state'] && null !== $pair ) {
+			$lage['state']   = 'replace';
+			$lage['address'] = $pair['partner_url'];
+		}
 		$pickup = $transfer['entrance']['pickup'] ?? AB_MCP_Sync_Pickup::state();
-		return ( null !== $lage && 'connected' === $lage['state'] ? $this->place_html( $lage ) : '' ) . AB_MCP_Transfer_View::pickup_html( $pickup, $transfer, AB_MCP_Sync_Pickup::footprint(), AB_MCP_Transfer_View::auto_key( 'pickup|' . $print ) );
+		return ( null !== $lage && 'none' !== $lage['state'] ? $this->place_html( $lage ) : '' ) . AB_MCP_Transfer_View::pickup_html( $pickup, $transfer, AB_MCP_Sync_Pickup::footprint(), AB_MCP_Transfer_View::auto_key( 'pickup|' . $print ) );
 	}
 
 	/**
@@ -2517,8 +2524,11 @@ class AB_MCP_Admin {
 	/**
 	 * The place of the button, per state of place_lage() (part K4a): one
 	 * sentence and its way. The button «Make a staging copy» only where it is
-	 * the next step of a live site (none, expired); a copy never shows it
-	 * (M3). Other ways: the form of role and address, or the key of the pair.
+	 * a step of a live site (none, expired; lost; beside a staging site that
+	 * stands, replace and a pair without a confirmed key, whose sentence then
+	 * says that a new copy replaces it once it reports, B9 of the fix); a
+	 * copy never shows it (M3). Other ways: the form of role and address, or
+	 * the key of the pair.
 	 *
 	 * @param array $lage What place_lage() gave.
 	 * @return string HTML, escaped.
@@ -2549,37 +2559,44 @@ class AB_MCP_Admin {
 				$text = sprintf( __( 'This site is connected to its staging copy %s. Fetch its state now, so pages are paired while both sites are still the same.', 'alphabridge-mcp' ), $address );
 				$link = '';
 				break;
+			case 'lost':
+				/* translators: %s: address of the staging copy. */
+				$text   = sprintf( __( 'The copy %s reported again with another key, so it does not keep the key confirmed here and is not connected. Make a staging copy again, or confirm a new key of the copy with its pairing code under Other ways.', 'alphabridge-mcp' ), $address );
+				$button = true;
+				$link   = '#' . self::STAGING_TRUST;
+				break;
+			case 'replace':
+				$text   = self::replace_text( $address );
+				$button = true;
+				break;
 			case 'copy_connecting':
-				/* translators: %s: address of the live site. */
-				$text = sprintf( __( 'Connecting with %s by itself.', 'alphabridge-mcp' ), $address );
+				$text = AB_MCP_Sync_Copy::line( $lage );
 				$link = '';
 				break;
 			case 'copy_used':
-				/* translators: %s: address of the live site. */
-				$text = sprintf( __( 'The live site %s has not confirmed this copy, so it does not connect by itself. Prepare a new copy on the live site and copy it again, or connect this site with the pairing code under Other ways.', 'alphabridge-mcp' ), $address );
-				break;
 			case 'copy_expired':
-				/* translators: %s: address of the live site. */
-				$text = sprintf( __( 'This copy did not connect with %s in time, so it does not connect by itself. Prepare a new copy on the live site and copy it again, or connect this site with the pairing code under Other ways.', 'alphabridge-mcp' ), $address );
-				break;
 			case 'copy_trying':
+			case 'copy_address':
 			case 'same_db':
 				$text = AB_MCP_Sync_Copy::line( $lage );
 				break;
 			case 'no_key':
 				/* translators: %s: address of the staging site. */
-				$text = sprintf( __( 'The staging site %s is paired with this site, but its key is not confirmed here yet: fetch the key or enter its pairing code under Other ways, and confirm it.', 'alphabridge-mcp' ), $address );
-				$link = '#' . self::STAGING_TRUST;
+				$text   = sprintf( __( 'The staging site %s is paired with this site, but its key is not confirmed here yet: fetch the key or enter its pairing code under Other ways, and confirm it.', 'alphabridge-mcp' ), $address ) . ' ' . self::replace_text( $address );
+				$button = true;
+				$link   = '#' . self::STAGING_TRUST;
 				break;
 			case 'key_prepared':
 				/* translators: %s: address of the staging site. */
-				$text = sprintf( __( 'The key of the staging site %s is prepared, not confirmed: compare its fingerprint under Other ways and confirm it.', 'alphabridge-mcp' ), $address );
-				$link = '#' . self::STAGING_TRUST;
+				$text   = sprintf( __( 'The key of the staging site %s is prepared, not confirmed: compare its fingerprint under Other ways and confirm it.', 'alphabridge-mcp' ), $address ) . ' ' . self::replace_text( $address );
+				$button = true;
+				$link   = '#' . self::STAGING_TRUST;
 				break;
 			case 'no_https':
 				/* translators: %s: address of the staging site. */
-				$text = sprintf( __( 'The address of the staging site %s is not an https:// address: enter its pairing code under Other ways and confirm the key.', 'alphabridge-mcp' ), $address );
-				$link = '#' . self::STAGING_TRUST;
+				$text   = sprintf( __( 'The address of the staging site %s is not an https:// address: enter its pairing code under Other ways and confirm the key.', 'alphabridge-mcp' ), $address ) . ' ' . self::replace_text( $address );
+				$button = true;
+				$link   = '#' . self::STAGING_TRUST;
 				break;
 			case 'staging_copy':
 				/* translators: %s: address of the live site. */
@@ -2612,6 +2629,18 @@ class AB_MCP_Admin {
 			$html .= '<p class="ab-note"><a href="' . esc_attr( $link ) . '">' . esc_html__( 'Other ways', 'alphabridge-mcp' ) . '</a></p>';
 		}
 		return $html . '</div>';
+	}
+
+	/**
+	 * The sentence beside the button where a staging site stands (B9 of the
+	 * fix): a new copy replaces it once it reports, not before.
+	 *
+	 * @param string $address The staging site that stands.
+	 * @return string
+	 */
+	private static function replace_text( $address ) {
+		/* translators: %1$s: address of the staging site. */
+		return sprintf( __( 'Make a staging copy to replace the staging site %1$s: the new copy takes its place as soon as it reports; until then %1$s stays paired with this site.', 'alphabridge-mcp' ), $address );
 	}
 
 	/**
@@ -2736,6 +2765,9 @@ class AB_MCP_Admin {
 		}
 		$labels = self::staging_role_labels();
 		$where  = static function ( array $part ) {
+			if ( AB_MCP_Staging::SOURCE_COPY === $part['source'] ) {
+				return __( 'by the copy itself', 'alphabridge-mcp' );
+			}
 			return AB_MCP_Staging::SOURCE_HUB === $part['source'] ? __( 'in the hub', 'alphabridge-mcp' ) : __( 'on the page AlphaBridge → Staging', 'alphabridge-mcp' );
 		};
 		$who    = static function ( array $part ) {

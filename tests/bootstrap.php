@@ -482,6 +482,14 @@ function current_user_can( $cap, ...$args ) {
 }
 
 /**
+ * As current_user_can(), for the user named: the same closure decides.
+ */
+function user_can( $user, $cap, ...$args ) {
+	unset( $user );
+	return current_user_can( $cap, ...$args );
+}
+
+/**
  * The types of files of WordPress (wp-includes/functions.php), a part of its
  * list with its keys as WordPress writes them: those the tests of the type
  * rule of the files of the site name (Z8b branch 7, AB_MCP_Sync_File_Kind).

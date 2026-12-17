@@ -1196,8 +1196,13 @@ class AB_MCP_Staging {
 
 		// 2. A staging site there and answering.
 		$title = __( 'Staging site there and answering', 'alphabridge-mcp' );
+		$copy  = null === $pair && ! $staging && class_exists( 'AB_MCP_Sync_Copy' ) && class_exists( 'AB_MCP_Sync_Order' ) ? AB_MCP_Sync_Copy::copy_line() : '';
 		if ( $staging ) {
 			$items[] = self::item( 'staging_connected', $title, true, __( 'This site is the staging site.', 'alphabridge-mcp' ) );
+		} elseif ( '' !== $copy ) {
+			// A copy says where it stands (M3), never «Make a staging copy»
+			// (B12 of the fix).
+			$items[] = self::item( 'staging_connected', $title, false, __( 'No staging site is known for this site yet.', 'alphabridge-mcp' ), $copy );
 		} elseif ( null === $pair ) {
 			// The button first (part K4a of «Einrichtung»); a host's own
 			// staging function only where its guide was read (HOST_GUIDES),

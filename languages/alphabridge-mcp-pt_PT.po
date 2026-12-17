@@ -12127,9 +12127,6 @@ msgstr "Este site está ligado à sua cópia de staging %s. Obtenha agora o seu 
 msgid "Connecting with %s by itself."
 msgstr "A ligar-se por si própria a %s."
 
-#, php-format
-msgid "The live site %s has not confirmed this copy, so it does not connect by itself. Prepare a new copy on the live site and copy it again, or connect this site with the pairing code under Other ways."
-msgstr "O site de produção %s não confirmou esta cópia, por isso não se liga por si própria. Prepare uma nova cópia no site de produção e copie-o de novo, ou ligue este site com o código de emparelhamento em Outras vias."
 
 #, php-format
 msgid "This copy did not connect with %s in time, so it does not connect by itself. Prepare a new copy on the live site and copy it again, or connect this site with the pairing code under Other ways."
@@ -12196,3 +12193,22 @@ msgstr "Nada foi alterado: a cópia de staging preparada neste site não pôde s
 
 msgid "Write access is off on this site, so the staging pair was not changed: with write access off AI assistants only read. A person can still change the pair on the page AlphaBridge → Staging."
 msgstr "O acesso de escrita está desativado neste site, por isso o par de staging não foi alterado: com o acesso de escrita desativado, os assistentes de IA apenas leem. Uma pessoa pode continuar a alterar o par na página AlphaBridge → Staging."
+
+#, php-format
+msgid "This copy cannot reach %s by itself: it needs a public https address. Use Other ways to connect it with a key."
+msgstr "Esta cópia não consegue chegar a %s por si própria: precisa de um endereço https público. Use Outras vias para a ligar com uma chave."
+
+#, php-format
+msgid "The live site %s already took a report of this preparation, with a key this copy does not keep, so it does not connect by itself. Use Other ways: save this site as its staging site, make or renew the key, and confirm the pairing code on the live site."
+msgstr "O site de produção %s já aceitou uma comunicação desta preparação, com uma chave que esta cópia não guarda, por isso não se liga por si própria. Use Outras vias: guarde este site como site de staging dele, crie ou renove a chave e confirme o código de emparelhamento no site de produção."
+
+#, php-format
+msgid "The copy %s reported again with another key, so it does not keep the key confirmed here and is not connected. Make a staging copy again, or confirm a new key of the copy with its pairing code under Other ways."
+msgstr "A cópia %s comunicou-se de novo com outra chave, por isso não guarda a chave confirmada aqui e não está ligada. Crie de novo uma cópia de staging, ou confirme uma nova chave da cópia com o código de emparelhamento dela em Outras vias."
+
+#, php-format
+msgid "Make a staging copy to replace the staging site %1$s: the new copy takes its place as soon as it reports; until then %1$s stays paired with this site."
+msgstr "Crie uma cópia de staging para substituir o site de staging %1$s: a nova cópia ocupa o lugar dele assim que se comunicar; até lá, %1$s continua emparelhado com este site."
+
+msgid "by the copy itself"
+msgstr "pela própria cópia"

@@ -711,7 +711,39 @@ final class SyncCopyTest extends TestCase {
 			)['key'];
 			self::assertIsString( $made['key_id'] ?? null );
 
-			// The live site does not answer: one header and the same once more.
+			// B10: without a public https address the copy says why it cannot
+			// report and the way, and asks nothing (red before: copy_connecting).
+			$far = self::as_copy(
+				array(
+					array(
+						'call' => 'remove_all_filters',
+						'args' => array( 'ab_mcp_outbound_addresses' ),
+					),
+					array(
+						'call' => 'AB_MCP_Sync_Copy::state',
+						'as'   => 'lage',
+					),
+					array(
+						'call' => 'AB_MCP_Sync_Copy::line',
+						'args' => array( '$lage' ),
+						'as'   => 'line',
+					),
+					array(
+						'call' => 'AB_MCP_Test_Copy_Answers::silent',
+						'as'   => 'silent',
+					),
+					array(
+						'call' => 'AB_MCP_Sync_Copy::claim',
+						'args' => array( '$silent' ),
+						'as'   => 'word',
+					),
+				),
+				$answers
+			);
+			self::assertSame( array( 'copy_address', 'address', array() ), array( $far['lage']['state'] ?? null, $far['word'], $far['silent']['calls'] ) );
+			self::assertSame( 'This copy cannot reach ' . self::live() . ' by itself: it needs a public https address. Use Other ways to connect it with a key.', $far['line'] );
+
+			// The live site does not answer: one header, three times (B13).
 			$files = self::files( 'b' );
 			$table = self::table( 'b' );
 			$one   = self::as_copy(
@@ -750,8 +782,8 @@ final class SyncCopyTest extends TestCase {
 				$answers
 			);
 			self::assertSame( 'copy_connecting', $one['before']['state'] ?? null, 'Before its first try the copy connects (red before K2b: the place of a live site, waiting).' );
-			self::assertSame( array( 'unreached', 2 ), array( $one['word'], count( $one['silent']['calls'] ) ) );
-			self::assertSame( $one['silent']['calls'][0]['header'], $one['silent']['calls'][1]['header'] );
+			self::assertSame( array( 'unreached', 3 ), array( $one['word'], count( $one['silent']['calls'] ) ), 'B13: three tries.' );
+			self::assertSame( array( $one['silent']['calls'][0]['header'] ), array_unique( array_column( $one['silent']['calls'], 'header' ) ), 'B13: one header.' );
 			$try = (int) AB_MCP_IT_Sites::option_row( 'b', self::TRY )['option_value'];
 			self::assertSame( array( 'copy_trying', self::live(), $try ), array( $one['lage']['state'], $one['lage']['address'], $one['lage']['at'] ?? null ) );
 			// M3: the sentence with its reason and its way, never «by itself» or «Make a staging copy».
@@ -820,7 +852,9 @@ final class SyncCopyTest extends TestCase {
 			$wpdb->update( AB_MCP_IT_Sites::prefix( 'a' ) . 'options', array( 'option_value' => $secret['option_value'] ), array( 'option_name' => self::SECRET ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 
 			// The answer is lost: the same header once more meets the receipt.
-			// With SAVEQUERIES, and the DELETE of the row of the try failing.
+			// B13: the second meets the lock of A held (silence), the third
+			// the receipt; then B waits for its own lock. With SAVEQUERIES,
+			// and the DELETE of the row of the try failing.
 			self::aged();
 			$kept  = array( AB_MCP_IT_Sites::option_row( 'b', 'ab_mcp_options' ), AB_MCP_IT_Sites::option_row( 'b', self::SECRET ) );
 			$logs  = self::logs();
@@ -833,6 +867,7 @@ final class SyncCopyTest extends TestCase {
 					),
 					array(
 						'call' => 'AB_MCP_Test_Copy_Answers::lossy',
+						'args' => array( AB_MCP_IT_Sites::prefix( 'a' ) ),
 						'as'   => 'lossy',
 					),
 					array(
@@ -856,13 +891,15 @@ final class SyncCopyTest extends TestCase {
 				$answers
 			);
 			$calls = $three['lossy']['calls'];
-			self::assertSame( array( true, 'ok', 'staging', 2 ), array( $three['saved'], $three['word'], $three['record']['role']['value'] ?? null, count( $calls ) ) );
-			self::assertSame( $calls[0]['header'], $calls[1]['header'], 'The same header once more.' );
-			self::assertSame( $three['lossy']['answers'][0], $three['lossy']['answers'][1], 'The same answer byte for byte.' );
-			self::assertStringContainsString( '"result":"ok"', $three['lossy']['answers'][1] );
+			self::assertSame( array( true, 'ok', 'staging', 3 ), array( $three['saved'], $three['word'], $three['record']['role']['value'] ?? null, count( $calls ) ), 'B13 (red before: unreached after two).' );
+			self::assertSame( array( $calls[0]['header'] ), array_unique( array_column( $calls, 'header' ) ), 'The same header each time.' );
+			self::assertStringContainsString( 'rest_no_route', $three['lossy']['answers'][1], 'The lock of A held: silence.' );
+			self::assertSame( $three['lossy']['answers'][0], $three['lossy']['answers'][2], 'The same answer byte for byte.' );
+			self::assertStringContainsString( '"result":"ok"', $three['lossy']['answers'][2] );
 			$pair = maybe_unserialize( (string) AB_MCP_IT_Sites::option_row( 'a', 'ab_mcp_options' )['option_value'] )[ AB_MCP_Staging::KEY ]['pair'] ?? array();
 			wp_cache_flush();
 			self::assertSame( array( $three['key']['key_id'], self::COPY, self::live() ), array( self::active(), $pair['partner_url'] ?? null, $three['record']['pair']['partner_url'] ?? null ), 'One pair, one anchor: the key of B.' );
+			self::assertSame( 'connected', AB_MCP_Sync_Copy::state()['state'], 'B11: the receipt of the pair and the anchor that stand.' );
 			// Protocol: the secret in no log, address, answer or row of either site.
 			self::assertNotSame( array(), $three['trail']['queries'], 'SAVEQUERIES logged.' );
 			self::assertStringContainsString( 'AB_IT_BROKEN', (string) wp_json_encode( $three['trail']['errors'] ), 'The write failed in the database.' );
@@ -909,6 +946,8 @@ final class SyncCopyTest extends TestCase {
 				$answers
 			);
 			self::assertSame( array( true, 'used' ), array( $kept['saved'], $kept['word'] ) );
+			wp_cache_flush();
+			self::assertSame( 'lost', AB_MCP_Sync_Copy::state()['state'], 'B13: B reported from its address with another key, so A is not connected (red before: connected).' );
 			self::assertIsArray( AB_MCP_IT_Sites::option_row( 'b', self::SECRET ), 'M4: the secret did not go.' );
 			self::assertNull( self::mark( 'b' )['word'] ?? null, 'M4: the mark keeps no word while the secret stays.' );
 			self::aged();
@@ -1027,7 +1066,13 @@ final class SyncCopyTest extends TestCase {
 				),
 				$answers
 			);
-			self::assertSame( array( 'none', 1, '"result":"ok"' ), array( $six['word'], count( $six['meanwhile']['calls'] ), substr( (string) ( $six['meanwhile']['answers'][0] ?? '' ), 1, 13 ) ), 'H4: A answered ok, B took nothing.' );
+			self::assertSame( array( 'none', 2, '"result":"ok"', '"result":"used' ), array( $six['word'], count( $six['meanwhile']['calls'] ), substr( (string) ( $six['meanwhile']['answers'][0] ?? '' ), 1, 13 ), substr( (string) ( $six['meanwhile']['answers'][1] ?? '' ), 1, 14 ) ), 'H4: A answered ok, B took nothing and told A so (B13).' );
+			self::assertNotSame( $six['meanwhile']['calls'][0]['header'], $six['meanwhile']['calls'][1]['header'], 'B13: another key.' );
+			wp_cache_flush();
+			self::assertSame( 'lost', AB_MCP_Sync_Copy::state()['state'], 'B13: A says B keeps not its key (red before: connected).' );
+			// B11: the receipt of the pair before says nothing once a person changed the pair.
+			self::assertIsArray( AB_MCP_Staging::save( 'production', 'https://neu-staging.example', null, $admin, 'form' ) );
+			self::assertSame( 'none', AB_MCP_Sync_Copy::state()['state'], 'B11 (red before: connected).' );
 			self::assertSame( array( 'production', 'https://anders-staging.example', 'form' ), array( $six['record']['role']['value'] ?? null, $six['record']['pair']['partner_url'] ?? null, $six['record']['pair']['source'] ?? null ), 'H4: the pair saved by hand stays.' );
 			self::assertSame( array( null, null ), array( AB_MCP_IT_Sites::option_row( 'b', self::SECRET ), self::mark( 'b' ) ), 'H4: secret and mark gone on B.' );
 		} finally {
