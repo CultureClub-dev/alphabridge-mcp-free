@@ -151,9 +151,8 @@ final class AB_MCP_Sync_Copy {
 			return new WP_Error( 'ab_mcp_sync_copy_staging' );
 		}
 		if ( AB_MCP_Staging::ROLE_PRODUCTION !== $role ) {
-			// This call holds OPTION_LOCK: part K1b makes save() a shell that
-			// takes it, and this call then goes to its body (A4).
-			$saved = AB_MCP_Staging::save( AB_MCP_Staging::ROLE_PRODUCTION, '', null, $user_id, AB_MCP_Staging::SOURCE_FORM );
+			// This call holds OPTION_LOCK, which save() takes: its body (A4).
+			$saved = AB_MCP_Staging::save_locked( AB_MCP_Staging::ROLE_PRODUCTION, '', null, $user_id, AB_MCP_Staging::SOURCE_FORM );
 			if ( is_wp_error( $saved ) ) {
 				return $saved;
 			}
@@ -388,6 +387,8 @@ final class AB_MCP_Sync_Copy {
 		}
 		if ( is_array( $done ) && $done['until'] >= time() && hash_equals( $done['tag'], $claim['tag'] ) ) {
 			self::tidy();
+			// A report that broke off after its receipt: (d) and (e) now (A3).
+			AB_MCP_Sync_Anchor::settle();
 			return self::respond(
 				hash_equals( $done['claim'], $sum )
 					? (array) json_decode( $done['answer'], true )
@@ -446,18 +447,24 @@ final class AB_MCP_Sync_Copy {
 	}
 
 	/**
-	 * The pair and the anchor of the copy that reported: the place part K1b
-	 * fills. There, under the lock this call holds, in single rows each read
-	 * back through AB_MCP_Sync_Order::row_read() (A3, N1, M2): (a) the anchor
-	 * with active old and next new (partner_url byte for byte as save()
-	 * stores it); (b) the pair with the source copy, through the body of
-	 * save() (save_locked(); its one write switches AB_MCP_Sync_Anchor::active()
-	 * to next, read back); (c) $receipt; (d) retire() of the old key where it
-	 * is another; (e) the anchor with active new. A write failing at (a) or
-	 * (b) takes next away; at (c) or (d) the pair goes back from the image
-	 * taken before (a), then next and the receipt; false then, and the secret
-	 * stays. In K1a no pair and no anchor are written: only $receipt, so a
-	 * report is checked, acknowledged and uses the secret up.
+	 * The pair and the anchor of the copy that reported (part K1b), under the
+	 * lock this call holds, in single rows each read back past every cache
+	 * (A3, N1, M2): (a) the anchor with active old and next new, its
+	 * partner_url byte for byte as save() stores it
+	 * (AB_MCP_Sync_Anchor::confirm_from_copy()); (b) the pair with the
+	 * source copy, written anew also at the same address, through the body
+	 * of save() (save_locked()); its one write switches
+	 * AB_MCP_Sync_Anchor::active() to the new key, which is read back; (c)
+	 * $receipt; (d) retire() of the old key where it is another; (e) next
+	 * becomes the active part (settle(); tidying only, the next writer of the
+	 * anchor does it where it fails). A write failing at (a) to (d), and an
+	 * active() after (b) that is not the new key: the record of the role and
+	 * the pair goes back from the image taken before (a) (one row; active()
+	 * holds for the old one again), then next and the receipt go (where the
+	 * record does not read back, next stays: active() holds for the pair that
+	 * stands); false then, and the secret stays. Up to (b) the old anchor
+	 * holds, from (b) on the new one: an abort leaves one of the two, never
+	 * none.
 	 *
 	 * @param array    $claim   The report, checked: from, source_id, key_id, public_key.
 	 * @param array    $prep    The secret as stored (prep()): user_id, until.
@@ -465,8 +472,46 @@ final class AB_MCP_Sync_Copy {
 	 * @return bool Whether the report is taken (the receipt stands).
 	 */
 	private static function couple( array $claim, array $prep, callable $receipt ) {
-		unset( $claim, $prep );
-		return true === call_user_func( $receipt );
+		// The address as save() stores it and as the record reads it again
+		// (AB_MCP_Staging::record() reads no other), so the pair written at
+		// (b) is the one next names (N1).
+		$partner = AB_MCP_Staging::normalize_url( $claim['from'] );
+		$image   = self::options();
+		if ( null === $image || '' === $partner || AB_MCP_Staging::normalize_url( $partner ) !== $partner || ! isset( $image[ AB_MCP_Staging::KEY ] ) ) {
+			return false;
+		}
+		$record = $image[ AB_MCP_Staging::KEY ];
+		$old    = AB_MCP_Sync_Anchor::confirm_from_copy( $claim, $partner, $prep['user_id'] );
+		if ( false === $old ) {
+			return false;
+		}
+		$undo = static function () use ( $record ) {
+			$now = self::options();
+			if ( ! isset( $now[ AB_MCP_Staging::KEY ] ) || $record !== $now[ AB_MCP_Staging::KEY ] ) {
+				AB_MCP_Settings::set( AB_MCP_Staging::KEY, $record );
+				$now = self::options();
+				// Not back: next stays, so active() holds for the pair that
+				// stands, as after an abort past (b).
+				if ( ! isset( $now[ AB_MCP_Staging::KEY ] ) || $record !== $now[ AB_MCP_Staging::KEY ] ) {
+					return false;
+				}
+			}
+			AB_MCP_Sync_Anchor::withdraw();
+			self::drop( self::OPTION_DONE );
+			return false;
+		};
+		$saved  = AB_MCP_Staging::save_locked( AB_MCP_Staging::ROLE_PRODUCTION, $partner, AB_MCP_Staging::ROLE_STAGING, $prep['user_id'], AB_MCP_Staging::SOURCE_COPY );
+		$now    = self::options();
+		$pair   = isset( $now[ AB_MCP_Staging::KEY ]['pair'] ) ? $now[ AB_MCP_Staging::KEY ]['pair'] : null;
+		$active = AB_MCP_Sync_Anchor::active();
+		if ( is_wp_error( $saved ) || ! is_array( $pair ) || ! isset( $pair['partner_url'], $pair['source'] ) || $partner !== $pair['partner_url'] || AB_MCP_Staging::SOURCE_COPY !== $pair['source'] || null === $active || $claim['key_id'] !== $active['key_id'] ) {
+			return $undo();
+		}
+		if ( true !== call_user_func( $receipt ) || ( '' !== $old && $claim['key_id'] !== $old && ! AB_MCP_Sync_Anchor::retire( $old ) ) ) {
+			return $undo();
+		}
+		AB_MCP_Sync_Anchor::settle();
+		return true;
 	}
 
 	/**

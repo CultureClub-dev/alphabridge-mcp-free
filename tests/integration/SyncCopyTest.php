@@ -18,6 +18,17 @@
  * another header with the same tag used with the proof. Multisite is not
  * run here (the suite has no network beside A and B).
  *
+ * T-3 (part K1b: A3, A4, M2, M3, N1, H10): the anchor changes in single
+ * rows, and before each an active anchor stands, the old one up to the pair,
+ * the new one from it; an abort after (a) to (e) (the filter of the next
+ * write throws, no undo runs) leaves one of the two, and the next report of
+ * the same header ends with ok; a write that does not go through at (a) to
+ * (d) is undone, silence, the secret stays; a row that does not read is
+ * silence with the table unchanged; two reports of one preparation, the
+ * lock held by hand, a new clone at the place of the paired copy (M2), no
+ * report at all (M3 on the live site: the pair keeps its trust); the first
+ * save on a copy keeps the key the live site confirmed and bind() (H10).
+ *
  * @package AlphaBridge_MCP
  */
 
@@ -28,9 +39,13 @@ namespace AlphaBridge\Tests\Integration;
 use AB_MCP_Admin;
 use AB_MCP_Auth;
 use AB_MCP_IT_Sites;
+use AB_MCP_Settings;
 use AB_MCP_Staging;
+use AB_MCP_Sync_Anchor;
+use AB_MCP_Sync_Copy;
 use AB_MCP_Sync_Key;
 use AB_MCP_Sync_Order;
+use LogicException;
 use PHPUnit\Framework\TestCase;
 use ReflectionProperty;
 use RuntimeException;
@@ -40,6 +55,13 @@ final class SyncCopyTest extends TestCase {
 	private const SECRET = 'ab_mcp_sync_copy';
 
 	private const DONE = 'ab_mcp_sync_copy_done';
+
+	private const ANCHOR = 'ab_mcp_sync_anchor';
+
+	private const RETIRED = 'ab_mcp_sync_anchor_retired';
+
+	/** The rows the change of the anchor writes, in its order (A3). */
+	private const ROWS = array( self::ANCHOR, 'ab_mcp_options', self::DONE, self::RETIRED, self::SECRET );
 
 	protected function setUp(): void {
 		AB_MCP_IT_Sites::reset( 'a' );
@@ -152,7 +174,253 @@ final class SyncCopyTest extends TestCase {
 		self::assertNull( AB_MCP_Sync_Order::row_read( self::SECRET ), 'past its end: the secret is gone.' );
 	}
 
+	public function testTheAnchorChangesInSingleRowsWithAnActiveAnchorAfterEachOfThem(): void {
+		$no    = self::no_route();
+		$nonce = wp_create_nonce( 'ab_mcp_staging_copy' );
+		$admin = get_current_user_id();
+
+		// The first copy couples: the pair with the source copy, its address
+		// as save() stores it (N1), its key the active anchor.
+		$old  = self::coupled( 'https://kopie-0.example', $nonce );
+		$pair = AB_MCP_Staging::record()['pair'];
+		self::assertSame( array( 'https://kopie-0.example', 'staging', 'copy', $admin ), array( $pair['partner_url'], $pair['partner_role'], $pair['source'], $pair['user_id'] ) );
+
+		// The order: one row at a time; before each an active anchor, the old
+		// one up to the pair, the new one from it.
+		self::assertSame( 'redirect', self::clicked( array( '_wpnonce' => $nonce ) )[0] );
+		$new  = self::keypair();
+		$log  = array();
+		$note = static function ( $option ) use ( &$log ) {
+			if ( in_array( $option, self::ROWS, true ) ) {
+				$log[] = array( $option, self::active() );
+			}
+		};
+		foreach ( array( 'add_option', 'update_option', 'delete_option' ) as $hook ) {
+			add_action( $hook, $note );
+		}
+		try {
+			$ok = self::report( self::claim( self::key(), array( 'from' => 'https://kopie-1.example' ) + $new ) );
+		} finally {
+			foreach ( array( 'add_option', 'update_option', 'delete_option' ) as $hook ) {
+				remove_action( $hook, $note );
+			}
+		}
+		self::assertSame( 'ok', $ok[1]['result'] ?? null, $ok[2] );
+		self::assertSame(
+			array(
+				array( self::ANCHOR, $old['key_id'] ),
+				array( 'ab_mcp_options', $old['key_id'] ),
+				array( self::DONE, $new['key_id'] ),
+				array( self::RETIRED, $new['key_id'] ),
+				array( self::ANCHOR, $new['key_id'] ),
+				array( self::SECRET, $new['key_id'] ),
+			),
+			$log
+		);
+		self::assertTrue( AB_MCP_Sync_Anchor::retired( $old['key_id'] ), 'The key the new one replaces is retired.' );
+		$old = $new;
+
+		// An abort (no undo runs): after (a) the old anchor stands, from (b) on
+		// the new one; the next report of the same header ends with ok.
+		$n      = 1;
+		$aborts = array(
+			'(a)' => array( 'pre_update_option_ab_mcp_options', 1, false ),
+			'(b)' => array( 'pre_update_option_' . self::DONE, 1, true ),
+			'(c)' => array( 'pre_update_option_' . self::RETIRED, 1, true ),
+			'(d)' => array( 'pre_update_option_' . self::ANCHOR, 2, true ),
+			'(e)' => array( 'delete_option', 1, true ),
+		);
+		foreach ( $aborts as $after => list( $hook, $nth, $switched ) ) {
+			$from = 'https://kopie-' . ( ++$n ) . '.example';
+			self::assertSame( 'redirect', self::clicked( array( '_wpnonce' => $nonce ) )[0] );
+			$new    = self::keypair();
+			$header = self::claim( self::key(), array( 'from' => $from ) + $new );
+			$calls  = 0;
+			$stop   = static function ( $value ) use ( &$calls, $nth, $hook ) {
+				if ( ( 'delete_option' !== $hook || self::SECRET === $value ) && ++$calls === $nth ) {
+					throw new LogicException( 'abort' );
+				}
+				return $value;
+			};
+			add_filter( $hook, $stop );
+			try {
+				self::report( $header );
+				self::fail( 'after ' . $after . ': the report ran through.' );
+			} catch ( LogicException $e ) {
+				self::assertSame( 'abort', $e->getMessage() );
+			} finally {
+				remove_filter( $hook, $stop );
+			}
+			self::assertSame( $switched ? $new['key_id'] : $old['key_id'], self::active(), 'after ' . $after . ': an active anchor.' );
+			$again = self::report( $header );
+			self::assertSame( 'ok', $again[1]['result'] ?? null, 'after ' . $after . ': ' . $again[2] );
+			self::assertSame( $new['key_id'], self::active(), 'after ' . $after . ': the new anchor.' );
+			self::assertSame( $from, AB_MCP_Staging::record()['pair']['partner_url'] );
+			$old = $new;
+		}
+
+		// A write that does not go through at (a) to (d): undone, silence, the
+		// secret stays; the same header later ends with ok.
+		foreach ( array( '(a)' => self::ANCHOR, '(b)' => 'ab_mcp_options', '(c)' => self::DONE, '(d)' => self::RETIRED ) as $at => $option ) {
+			$from = 'https://kopie-' . ( ++$n ) . '.example';
+			self::assertSame( 'redirect', self::clicked( array( '_wpnonce' => $nonce ) )[0] );
+			$new    = self::keypair();
+			$header = self::claim( self::key(), array( 'from' => $from ) + $new );
+			$record = AB_MCP_Staging::record();
+			$keep   = static function ( $value, $before ) {
+				unset( $value );
+				return $before;
+			};
+			add_filter( 'pre_update_option_' . $option, $keep, 10, 2 );
+			try {
+				$refused = self::report( $header );
+			} finally {
+				remove_filter( 'pre_update_option_' . $option, $keep, 10 );
+			}
+			self::assertSame( array( 404, $no ), array_slice( $refused, 0, 2 ), $at );
+			self::assertSame( $old['key_id'], self::active(), $at . ': the old anchor stands.' );
+			self::assertSame( $record, AB_MCP_Staging::record(), $at . ': the pair as it was.' );
+			self::assertNull( AB_MCP_Sync_Order::row_read( self::DONE ), $at . ': no receipt.' );
+			self::assertIsString( AB_MCP_Sync_Order::row_read( self::SECRET ), $at . ': the secret stays.' );
+			$again = self::report( $header );
+			self::assertSame( 'ok', $again[1]['result'] ?? null, $at . ': ' . $again[2] );
+			self::assertSame( $new['key_id'], self::active() );
+			$old = $new;
+		}
+
+		// A row that does not read (its query fails): silence, the table unchanged.
+		self::assertSame( 'redirect', self::clicked( array( '_wpnonce' => $nonce ) )[0] );
+		$new    = self::keypair();
+		$header = self::claim( self::key(), array( 'from' => 'https://kopie-' . ( ++$n ) . '.example' ) + $new );
+		foreach ( array( self::DONE, self::SECRET, self::ANCHOR ) as $option ) {
+			$before = self::table();
+			$break  = static function ( $query ) use ( $option ) {
+				return 0 === stripos( ltrim( (string) $query ), 'SELECT' ) && false !== strpos( (string) $query, "option_name = '" . $option . "'" ) ? 'SELECT option_value FROM ab_mcp_no_table' : $query;
+			};
+			add_filter( 'query', $break );
+			try {
+				$unread = self::report( $header );
+			} finally {
+				remove_filter( 'query', $break );
+			}
+			self::assertSame( array( 404, $no ), array_slice( $unread, 0, 2 ), $option . ' does not read' );
+			self::assertSame( $before, self::table(), $option . ' does not read: the table unchanged.' );
+			self::assertSame( $old['key_id'], self::active() );
+		}
+		self::assertSame( 'ok', self::report( $header )[1]['result'] ?? null );
+		self::assertSame( $new['key_id'], self::active() );
+	}
+
+	public function testTwoReportsTheLockByHandTheSamePlaceAndNoReport(): void {
+		$no    = self::no_route();
+		$nonce = wp_create_nonce( 'ab_mcp_staging_copy' );
+		$admin = get_current_user_id();
+		$old   = self::coupled( 'https://kopie-0.example', $nonce );
+
+		// M3 on the live site: no report comes (the copy does not reach this
+		// site): the place waits, and the pair keeps its trust.
+		self::assertSame( 'redirect', self::clicked( array( '_wpnonce' => $nonce ) )[0] );
+		self::assertSame( 'waiting', AB_MCP_Sync_Copy::state()['state'] );
+		self::assertSame( 'https://kopie-0.example', AB_MCP_Staging::record()['pair']['partner_url'] );
+		self::assertSame( $old['key_id'], self::active() );
+
+		// Two reports of one preparation (two clones): the first couples, the
+		// other is used and changes nothing.
+		$key   = self::key();
+		$first = self::keypair();
+		self::assertSame( 'ok', self::report( self::claim( $key, array( 'from' => 'https://kopie-1.example' ) + $first ) )[1]['result'] ?? null );
+		$after = array( self::active(), AB_MCP_Staging::record() );
+		self::assertSame( 'used', self::report( self::claim( $key, array( 'from' => 'https://kopie-2.example' ) + self::keypair() ) )[1]['result'] ?? null );
+		self::assertSame( $after, array( self::active(), AB_MCP_Staging::record() ), 'The second report changes nothing.' );
+		self::assertSame( $first['key_id'], $after[0] );
+
+		// The lock held by hand: silence, the table unchanged, and the pair
+		// and the anchor are not written beside it (A4); free again: ok.
+		self::assertSame( 'redirect', self::clicked( array( '_wpnonce' => $nonce ) )[0] );
+		$new    = self::keypair();
+		$header = self::claim( self::key(), array( 'from' => 'https://kopie-3.example' ) + $new );
+		$lock   = AB_MCP_Sync_Order::lock( 'ab_mcp_sync_copy_lock', 30 );
+		self::assertIsString( $lock );
+		try {
+			$before = self::table();
+			self::assertSame( array( 404, $no ), array_slice( self::report( $header ), 0, 2 ), 'the lock held' );
+			self::assertSame( $before, self::table(), 'the lock held: the table unchanged.' );
+			foreach ( array(
+				'save'    => AB_MCP_Staging::save( 'production', 'https://anders.example', null, $admin, 'form' ),
+				'confirm' => AB_MCP_Sync_Anchor::confirm( 'x', $admin ),
+				'remove'  => AB_MCP_Staging::remove_pair(),
+			) as $what => $busy ) {
+				self::assertSame( 'ab_mcp_staging_busy', is_wp_error( $busy ) ? $busy->get_error_code() : '', $what );
+			}
+			self::assertSame( $before, self::table(), 'the lock held: nothing written beside it.' );
+		} finally {
+			AB_MCP_Sync_Order::unlock( 'ab_mcp_sync_copy_lock', $lock );
+		}
+		self::assertSame( 'ok', self::report( $header )[1]['result'] ?? null );
+		self::assertSame( $new['key_id'], self::active() );
+
+		// M2: a new clone at the place of the paired copy couples: the pair
+		// written anew (who prepared, the source copy, the time), its key
+		// active, the old one retired.
+		$other = wp_insert_user(
+			array(
+				'user_login' => 'admin-k1b',
+				'user_pass'  => wp_generate_password(),
+				'role'       => 'administrator',
+			)
+		);
+		self::assertIsInt( $other );
+		wp_set_current_user( $other );
+		$was   = AB_MCP_Staging::record()['pair'];
+		$clone = self::coupled( 'https://kopie-3.example', wp_create_nonce( 'ab_mcp_staging_copy' ) );
+		$pair  = AB_MCP_Staging::record()['pair'];
+		self::assertSame( array( 'https://kopie-3.example', 'copy', $other ), array( $pair['partner_url'], $pair['source'], $pair['user_id'] ) );
+		self::assertSame( $admin, $was['user_id'] );
+		self::assertGreaterThanOrEqual( $was['at'], $pair['at'] );
+		self::assertTrue( AB_MCP_Sync_Anchor::retired( $new['key_id'] ), 'M2: the key of the old clone is retired.' );
+		self::assertSame( $clone['key_id'], self::active() );
+	}
+
+	public function testTheFirstSaveOnACopyKeepsTheKeyTheLiveSiteConfirmed(): void {
+		$admin = get_current_user_id();
+		self::assertIsArray( AB_MCP_Staging::save( 'staging', 'https://live.example', null, $admin, 'form' ) );
+		// As a copy holds itself after its report was taken (part K2): role and
+		// pair with the source copy, the key adopted.
+		$raw                   = AB_MCP_Settings::get( AB_MCP_Staging::KEY );
+		$raw['role']['source'] = 'copy';
+		$raw['pair']['source'] = 'copy';
+		AB_MCP_Settings::set( AB_MCP_Staging::KEY, $raw );
+		self::assertSame( 'copy', AB_MCP_Staging::record()['role']['source'] );
+		$key  = AB_MCP_Sync_Key::current();
+		$bind = AB_MCP_Staging::bind();
+		self::assertIsArray( $key );
+
+		// A person saves the page: the source becomes the form; the key (the
+		// live site confirmed it) and bind() stay (H10, S1).
+		self::assertIsArray( AB_MCP_Staging::save( 'staging', 'https://live.example', null, $admin, 'form' ) );
+		$record = AB_MCP_Staging::record();
+		self::assertSame( array( 'form', 'form' ), array( $record['role']['source'], $record['pair']['source'] ) );
+		self::assertSame( $key['key_id'], AB_MCP_Sync_Key::current()['key_id'] ?? null, 'The key the live site confirmed stays.' );
+		self::assertSame( $bind, AB_MCP_Staging::bind(), 'A confirmation keeps bind().' );
+	}
+
 	/* ------------------------------------------------------------ helpers */
+
+	/** Prepare as the current user and couple a copy at $from: its key, the active anchor. */
+	private static function coupled( string $from, string $nonce ): array {
+		self::assertSame( 'redirect', self::clicked( array( '_wpnonce' => $nonce ) )[0] );
+		$copy = self::keypair();
+		$ok   = self::report( self::claim( self::key(), array( 'from' => $from ) + $copy ) );
+		self::assertSame( 'ok', $ok[1]['result'] ?? null, $from . ': ' . $ok[2] );
+		self::assertSame( $copy['key_id'], self::active(), $from . ': its key is the active anchor.' );
+		return $copy;
+	}
+
+	/** The key id of the active anchor of A, or null. */
+	private static function active(): ?string {
+		$active = AB_MCP_Sync_Anchor::active();
+		return null === $active ? null : $active['key_id'];
+	}
 
 	/** The address of A as the report names it. */
 	private static function live(): string {

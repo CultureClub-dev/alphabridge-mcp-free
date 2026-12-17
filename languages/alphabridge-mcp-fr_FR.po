@@ -12111,3 +12111,6 @@ msgstr "Ce site est déjà une copie de staging ; préparez une copie sur le sit
 
 msgid "Nothing was prepared: another change is being saved, or the database refused the write. Try again in a moment; if it keeps failing, ask the host to check that the database accepts writes to the options of this site."
 msgstr "Rien n’a été préparé : une autre modification est en cours d’enregistrement, ou la base de données a refusé l’écriture. Réessayez dans un instant ; si l’échec persiste, demandez à l’hébergeur de vérifier que la base de données accepte les écritures dans les options de ce site."
+
+msgid "Nothing was changed: the pair or the key of the staging site is being changed on this site at this moment, for example by the report of a staging copy. Wait a minute, then do it again."
+msgstr "Rien n’a été modifié : la paire ou la clé du site de staging est en cours de modification sur ce site, par exemple par le signalement d’une copie de staging. Attendez une minute, puis recommencez."

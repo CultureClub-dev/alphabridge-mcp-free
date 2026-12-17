@@ -12111,3 +12111,6 @@ msgstr "Diese Website ist bereits eine Staging-Kopie; die Kopie auf der Live-Web
 
 msgid "Nothing was prepared: another change is being saved, or the database refused the write. Try again in a moment; if it keeps failing, ask the host to check that the database accepts writes to the options of this site."
 msgstr "Nichts wurde vorbereitet: Eine andere Änderung wird gerade gespeichert, oder die Datenbank hat das Schreiben verweigert. Gleich noch einmal versuchen; scheitert es weiter, den Hoster bitten zu prüfen, dass die Datenbank Schreibvorgänge in die Optionen dieser Website annimmt."
+
+msgid "Nothing was changed: the pair or the key of the staging site is being changed on this site at this moment, for example by the report of a staging copy. Wait a minute, then do it again."
+msgstr "Nichts wurde geändert: Das Paar oder der Schlüssel der Staging-Website wird auf dieser Website gerade geändert, zum Beispiel durch die Meldung einer Staging-Kopie. Eine Minute warten, dann noch einmal ausführen."

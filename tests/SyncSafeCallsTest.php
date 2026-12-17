@@ -195,8 +195,10 @@ final class SyncSafeCallsTest extends TestCase {
 		// compares: its own options, the record of the site and its address.
 		'class-sync-anchor.php'   => array(
 			'__' => array( 13, 'the refusals and errors the tools wp_site_* pass on, in the language of the site as they are made; the locale of the site and its bundled translation are read, no value the takeover compares or hashes; checked_before() alone reads a placeholder of a value not shown, and a credential it finds there hides that value in the answer, never a write (branch 13 text/z8, Codex rounds 1 and 2).' ),
+			'AB_MCP_Staging::locked' => array( 2, 'confirm() and hold(): the anchor written under the lock of the staging copy, which its report holds while it changes pair and anchor (A3, A4); no value read.' ),
 			'AB_MCP_Staging::record' => array( 2, 'partner() and pair_print(): the confirmed role and pair of this site, which the anchor belongs to.' ),
 			'get_option'             => array( 2, 'read() and retired_list(): the anchor and the key ids it retired, options this class writes itself (OPTION, OPTION_RETIRED).' ),
+			'maybe_unserialize'      => array( 1, 'load(): the anchor as WordPress stored it, read past every cache (AB_MCP_Sync_Order::row_read()) for the change of A3; checked part by part as read() does (part()).' ),
 			'update_option'          => array( 2, 'write() and retire(): those options, without autoload.' ),
 			'delete_option'          => array( 1, 'forget(): removes it.' ),
 			'home_url'               => array( 1, 'pair_print(): the own address of this site, which the print binds.' ),
@@ -472,9 +474,9 @@ final class SyncSafeCallsTest extends TestCase {
 		'class-sync-copy.php' => array(
 			'->get_header'                    => array( 1, 'answer(): the report of the copy in its one header, read only in its one spelling and checked against the secret; a request value, no stored value.' ),
 			'AB_MCP_Auth::current_token_hash' => array( 1, 'prepare(): a call with a token prepares nothing (only a person in wp-admin makes the secret); a value of this request.' ),
-			'AB_MCP_Settings::set'            => array( 2, 'prepare() and tidy(): the mark of the copy (origin as hex and its end, no secret) written and, past its end on this site, removed; read back past every cache (mark()).' ),
+			'AB_MCP_Settings::set'            => array( 3, 'prepare() and tidy(): the mark of the copy (origin as hex and its end, no secret) written and, past its end on this site, removed; read back past every cache (mark()); couple(): the record of role and pair put back from its image taken before (a), where the change of A3 is undone.' ),
 			'AB_MCP_Staging::record'          => array( 1, 'said(): the stored address of the live site for the sentence of a confirmed staging site (N2); shown, never compared.' ),
-			'AB_MCP_Staging::save'            => array( 1, 'prepare_locked(): the role production confirmed where it is open, under the lock of the copy; read back past every cache (role()).' ),
+			'AB_MCP_Staging::save_locked'     => array( 2, 'prepare_locked(): the role production confirmed where it is open; couple(): the pair with the source copy (b); both under the lock of the copy (A4), read back past every cache (role(), options()).' ),
 			'AB_MCP_Staging::validate'        => array( 1, 'answer_locked(): the pair the copy names must be one save() stores; a check of the values given, nothing read but home_url().' ),
 			'__'                              => array( 6, 'outcome() and said(): the sentences of prepare() for the page, in the language of the site as they are made; no value the copy compares or hashes.' ),
 			'delete_option'                   => array( 1, 'drop(): the secret, the receipt of an earlier copy, a row past its end; the object cache with it (N3), read back past every cache.' ),
