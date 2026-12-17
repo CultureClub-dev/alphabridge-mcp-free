@@ -12404,24 +12404,24 @@ msgstr[1] "%d wurden seither auf der Live-Website geändert: Jedes bleibt, wie e
 #, php-format
 msgid "%d takeover is not part of it: its backups are no longer kept."
 msgid_plural "%d takeovers are not part of it: their backups are no longer kept."
-msgstr[0] "%d Übernahme ist nicht dabei: Ihre Sicherungen werden nicht mehr aufbewahrt."
-msgstr[1] "%d Übernahmen sind nicht dabei: Ihre Sicherungen werden nicht mehr aufbewahrt."
+msgstr[0] "%d Übernahme ist nicht dabei, weil ihre Sicherungen nicht mehr aufbewahrt werden."
+msgstr[1] "%d Übernahmen sind nicht dabei, weil ihre Sicherungen nicht mehr aufbewahrt werden."
 
 #, php-format
 msgid "%d takeover is not part of it: it was taken back already."
 msgid_plural "%d takeovers are not part of it: they were taken back already."
-msgstr[0] "%d Übernahme ist nicht dabei: Sie wurde schon zurückgenommen."
-msgstr[1] "%d Übernahmen sind nicht dabei: Sie wurden schon zurückgenommen."
+msgstr[0] "%d Übernahme ist nicht dabei, weil sie schon zurückgenommen wurde."
+msgstr[1] "%d Übernahmen sind nicht dabei, weil sie schon zurückgenommen wurden."
 
 #, php-format
 msgid "%d takeover is not part of it: its way back cannot be read now. Use Way back in its row below."
 msgid_plural "%d takeovers are not part of it: their way back cannot be read now. Use Way back in their rows below."
-msgstr[0] "%d Übernahme ist nicht dabei: Ihr Rückweg lässt sich gerade nicht lesen. Rückweg in ihrer Zeile unten verwenden."
-msgstr[1] "%d Übernahmen sind nicht dabei: Ihr Rückweg lässt sich gerade nicht lesen. Rückweg in ihren Zeilen unten verwenden."
+msgstr[0] "%d Übernahme ist nicht dabei, weil sich ihr Rückweg gerade nicht lesen lässt. Rückweg in ihrer Zeile unten verwenden."
+msgstr[1] "%d Übernahmen sind nicht dabei, weil sich ihr Rückweg gerade nicht lesen lässt. Rückweg in ihren Zeilen unten verwenden."
 
 #, php-format
 msgid "Their backups are kept at least until %s; until then Take all back can return them."
-msgstr "Ihre Sicherungen werden mindestens bis %s aufbewahrt; bis dahin kann Alle zurücknehmen sie zurückgeben."
+msgstr "Die Sicherungen dieser Übernahmen werden mindestens bis %s aufbewahrt; bis dahin kann Alle zurücknehmen sie zurückgeben."
 
 msgid "Take all back"
 msgstr "Alle zurücknehmen"

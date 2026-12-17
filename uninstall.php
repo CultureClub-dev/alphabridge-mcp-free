@@ -106,6 +106,11 @@ $ab_mcp_options = array(
 	// AB_MCP_Transfer_Moments::OPTION): which notice showed, the switch
 	// «Hide edition notes», the first report seen.
 	'ab_mcp_transfer_moments',
+	// «Take over all» and «Take all back» on the page «Staging» (Z8,
+	// AB_MCP_Transfer_All::OPTION, ::LOCK): the last chains with their runs
+	// and their way back, and the lock a request that died leaves behind.
+	'ab_mcp_transfer_all',
+	'ab_mcp_transfer_all_lock',
 );
 
 // The protected store of the takeover (Z8): the folders of this installation
