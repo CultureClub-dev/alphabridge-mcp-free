@@ -12094,3 +12094,20 @@ msgstr "Il clic sostituisce la versione sul sito di produzione, la pagina “%s�
 
 msgid "This page gets its button once a page above is decided – taken over, or its pair discarded under Object pairs – and you use Fetch the state from staging above again."
 msgstr "Questa pagina riceve il suo pulsante non appena una pagina qui sopra è decisa – trasferita, o con la sua coppia scartata in Coppie di oggetti – e usi di nuovo Recupera lo stato dallo staging qui sopra."
+
+#, php-format
+msgid "Ready until %s: make the staging copy now, with the staging function of your host or a staging plugin. The copy connects to this site by itself when it first runs at its new address."
+msgstr "Pronto fino al %s: crea ora la copia di staging, con la funzione di staging del tuo hosting o con un plugin di staging. La copia si collega da sola a questo sito appena funziona per la prima volta al suo nuovo indirizzo."
+
+msgid "This address uses the database of the live site, or its address is set outside the database, so it does not connect by itself. Connect it with the pairing code under Other ways."
+msgstr "Questo indirizzo usa il database del sito di produzione, oppure il suo indirizzo è impostato fuori dal database, quindi non si collega da solo. Collegalo con il codice di abbinamento sotto Altri modi."
+
+#, php-format
+msgid "This site is already the staging copy of %s; prepare a copy on the live site."
+msgstr "Questo sito è già la copia di staging di %s; prepara una copia sul sito di produzione."
+
+msgid "This site is already a staging copy; prepare a copy on the live site."
+msgstr "Questo sito è già una copia di staging; prepara una copia sul sito di produzione."
+
+msgid "Nothing was prepared: another change is being saved, or the database refused the write. Try again in a moment; if it keeps failing, ask the host to check that the database accepts writes to the options of this site."
+msgstr "Non è stato preparato nulla: è in corso il salvataggio di un’altra modifica, oppure il database ha rifiutato la scrittura. Riprova tra un momento; se continua a non riuscire, chiedi all’hosting di verificare che il database accetti le scritture nelle opzioni di questo sito."

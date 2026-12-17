@@ -468,6 +468,21 @@ final class SyncSafeCallsTest extends TestCase {
 			'new LogicException'           => array( 2, 'AB_MCP_Sync_Unit_Proof::__wakeup() and __unserialize(): a proof of the base of a unit is never unserialized (Z8b branch 2b, Behebung 1, A2); refuses, writes nothing.' ),
 			'__' => array( 57, 'the refusals and errors the tools wp_site_* pass on, in the language of the site as they are made; the locale of the site and its bundled translation are read, no value the takeover compares or hashes; checked_before() alone reads a placeholder of a value not shown, and a credential it finds there hides that value in the answer, never a write (branch 13 text/z8, Codex rounds 1 and 2).' ),
 		),
+		// The staging copy on the live site (part K1a of «Einrichtung»).
+		'class-sync-copy.php' => array(
+			'->get_header'                    => array( 1, 'answer(): the report of the copy in its one header, read only in its one spelling and checked against the secret; a request value, no stored value.' ),
+			'AB_MCP_Auth::current_token_hash' => array( 1, 'prepare(): a call with a token prepares nothing (only a person in wp-admin makes the secret); a value of this request.' ),
+			'AB_MCP_Settings::set'            => array( 2, 'prepare() and tidy(): the mark of the copy (origin as hex and its end, no secret) written and, past its end on this site, removed; read back past every cache (mark()).' ),
+			'AB_MCP_Staging::record'          => array( 1, 'said(): the stored address of the live site for the sentence of a confirmed staging site (N2); shown, never compared.' ),
+			'AB_MCP_Staging::save'            => array( 1, 'prepare_locked(): the role production confirmed where it is open, under the lock of the copy; read back past every cache (role()).' ),
+			'AB_MCP_Staging::validate'        => array( 1, 'answer_locked(): the pair the copy names must be one save() stores; a check of the values given, nothing read but home_url().' ),
+			'__'                              => array( 6, 'outcome() and said(): the sentences of prepare() for the page, in the language of the site as they are made; no value the copy compares or hashes.' ),
+			'delete_option'                   => array( 1, 'drop(): the secret, the receipt of an earlier copy, a row past its end; the object cache with it (N3), read back past every cache.' ),
+			'home_url'                        => array( 1, 'own(): the address of this site must be its row home, in the form of AB_MCP_Sync_Key::site_form() (G1).' ),
+			'maybe_unserialize'               => array( 1, 'row(): the secret, the receipt and the settings as WordPress stored them, read past every cache (AB_MCP_Sync_Order::row_read()); checked in their shape, never written back.' ),
+			'user_can'                        => array( 1, 'prepare(): only an account with manage_options prepares a copy.' ),
+			'wp_date'                         => array( 1, 'outcome(): the end of the preparation in the time zone of the site, for the sentence on the page; no value the copy compares.' ),
+		),
 		'class-sync-order.php' => array(
 			'->get_header'                         => array( 2, 'proven(): the secret of the order in its header, compared with the sheet of the production site; accepts(): the announcement in its header after proven(), checked against ACCEPTED; request values, no stored value.' ),
 			'AB_MCP_Site_Mode::is_full'            => array( 1, 'gives(): a package this route did not make (one of the AI connection) is given out only with write access on (decision 9); one it made also with it off.' ),

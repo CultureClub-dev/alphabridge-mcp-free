@@ -12094,3 +12094,20 @@ msgstr "Der Klick ersetzt die Fassung auf der Live-Website, die Seite „%s“."
 
 msgid "This page gets its button once a page above is decided – taken over, or its pair discarded under Object pairs – and you use Fetch the state from staging above again."
 msgstr "Diese Seite erhält ihren Knopf, sobald eine Seite darüber entschieden ist – übernommen oder ihr Paar unter Objektpaare verworfen – und danach oben erneut Stand von Staging holen geklickt wird."
+
+#, php-format
+msgid "Ready until %s: make the staging copy now, with the staging function of your host or a staging plugin. The copy connects to this site by itself when it first runs at its new address."
+msgstr "Bereit bis %s: jetzt die Staging-Kopie anlegen, mit der Staging-Funktion des Hosters oder einem Staging-Plugin. Die Kopie verbindet sich von selbst mit dieser Website, sobald sie zum ersten Mal unter ihrer neuen Adresse läuft."
+
+msgid "This address uses the database of the live site, or its address is set outside the database, so it does not connect by itself. Connect it with the pairing code under Other ways."
+msgstr "Diese Adresse nutzt die Datenbank der Live-Website, oder ihre Adresse ist außerhalb der Datenbank festgelegt, darum verbindet sie sich nicht von selbst. Mit dem Kopplungscode unter Andere Wege verbinden."
+
+#, php-format
+msgid "This site is already the staging copy of %s; prepare a copy on the live site."
+msgstr "Diese Website ist bereits die Staging-Kopie von %s; die Kopie auf der Live-Website vorbereiten."
+
+msgid "This site is already a staging copy; prepare a copy on the live site."
+msgstr "Diese Website ist bereits eine Staging-Kopie; die Kopie auf der Live-Website vorbereiten."
+
+msgid "Nothing was prepared: another change is being saved, or the database refused the write. Try again in a moment; if it keeps failing, ask the host to check that the database accepts writes to the options of this site."
+msgstr "Nichts wurde vorbereitet: Eine andere Änderung wird gerade gespeichert, oder die Datenbank hat das Schreiben verweigert. Gleich noch einmal versuchen; scheitert es weiter, den Hoster bitten zu prüfen, dass die Datenbank Schreibvorgänge in die Optionen dieser Website annimmt."

@@ -12094,3 +12094,20 @@ msgstr "O clique substitui a versão no site de produção, a página «%s»."
 
 msgid "This page gets its button once a page above is decided – taken over, or its pair discarded under Object pairs – and you use Fetch the state from staging above again."
 msgstr "Esta página recebe o seu botão assim que uma página acima estiver decidida – assumida, ou com o seu par descartado em Pares de objetos – e usar de novo Obter o estado do staging acima."
+
+#, php-format
+msgid "Ready until %s: make the staging copy now, with the staging function of your host or a staging plugin. The copy connects to this site by itself when it first runs at its new address."
+msgstr "Pronto até %s: crie agora a cópia de staging, com a função de staging do seu alojamento ou com um plugin de staging. A cópia liga-se sozinha a este site assim que funcionar pela primeira vez no seu novo endereço."
+
+msgid "This address uses the database of the live site, or its address is set outside the database, so it does not connect by itself. Connect it with the pairing code under Other ways."
+msgstr "Este endereço usa a base de dados do site de produção, ou o seu endereço está definido fora da base de dados, por isso não se liga sozinho. Ligue-o com o código de emparelhamento em Outras vias."
+
+#, php-format
+msgid "This site is already the staging copy of %s; prepare a copy on the live site."
+msgstr "Este site já é a cópia de staging de %s; prepare uma cópia no site de produção."
+
+msgid "This site is already a staging copy; prepare a copy on the live site."
+msgstr "Este site já é uma cópia de staging; prepare uma cópia no site de produção."
+
+msgid "Nothing was prepared: another change is being saved, or the database refused the write. Try again in a moment; if it keeps failing, ask the host to check that the database accepts writes to the options of this site."
+msgstr "Nada foi preparado: outra alteração está a ser guardada, ou a base de dados recusou a escrita. Tente novamente dentro de momentos; se continuar a falhar, peça ao alojamento que verifique se a base de dados aceita escritas nas opções deste site."

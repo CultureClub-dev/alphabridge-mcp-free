@@ -12094,3 +12094,20 @@ msgstr "El clic sustituye la versión en el sitio de producción, la página «%
 
 msgid "This page gets its button once a page above is decided – taken over, or its pair discarded under Object pairs – and you use Fetch the state from staging above again."
 msgstr "Esta página recibe su botón en cuanto se decide una página de arriba – traspasada, o con su par descartado en Pares de objetos – y usas de nuevo Traer el estado de staging arriba."
+
+#, php-format
+msgid "Ready until %s: make the staging copy now, with the staging function of your host or a staging plugin. The copy connects to this site by itself when it first runs at its new address."
+msgstr "Listo hasta el %s: crea ahora la copia de staging, con la función de staging de tu hosting o con un plugin de staging. La copia se conecta sola con este sitio en cuanto funciona por primera vez en su nueva dirección."
+
+msgid "This address uses the database of the live site, or its address is set outside the database, so it does not connect by itself. Connect it with the pairing code under Other ways."
+msgstr "Esta dirección usa la base de datos del sitio de producción, o su dirección está definida fuera de la base de datos, así que no se conecta sola. Conéctala con el código de emparejamiento en Otras vías."
+
+#, php-format
+msgid "This site is already the staging copy of %s; prepare a copy on the live site."
+msgstr "Este sitio ya es la copia de staging de %s; prepara una copia en el sitio de producción."
+
+msgid "This site is already a staging copy; prepare a copy on the live site."
+msgstr "Este sitio ya es una copia de staging; prepara una copia en el sitio de producción."
+
+msgid "Nothing was prepared: another change is being saved, or the database refused the write. Try again in a moment; if it keeps failing, ask the host to check that the database accepts writes to the options of this site."
+msgstr "No se ha preparado nada: se está guardando otro cambio, o la base de datos rechazó la escritura. Vuelve a intentarlo en un momento; si sigue fallando, pide al hosting que compruebe que la base de datos acepta escrituras en las opciones de este sitio."

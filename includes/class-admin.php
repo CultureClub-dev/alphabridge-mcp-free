@@ -213,6 +213,9 @@ class AB_MCP_Admin {
 		add_action( 'admin_post_ab_mcp_staging_key', array( $this, 'handle_staging_key' ) );
 		add_action( 'admin_post_ab_mcp_staging_key_renew', array( $this, 'handle_staging_key_renew' ) );
 		add_action( 'admin_post_ab_mcp_staging_anchor', array( $this, 'handle_staging_anchor' ) );
+		// «Make a staging copy» on the live site (part K1a of «Einrichtung»):
+		// a plain form; the copy reports from its new address by itself.
+		add_action( 'admin_post_ab_mcp_staging_copy', array( $this, 'handle_staging_copy' ) );
 		// The production site fetches the changes of its staging site there
 		// (AB_MCP_Sync_Order); a person switches that off and on here.
 		add_action( 'admin_post_ab_mcp_staging_pickup', array( $this, 'handle_staging_pickup' ) );
@@ -1101,6 +1104,19 @@ class AB_MCP_Admin {
 			$this->redirect( 'staging_anchor_unknown', self::STAGING_TRUST );
 		}
 		$this->redirect( is_wp_error( $result ) ? self::trust_notice( $result ) : $done, self::STAGING_TRUST );
+	}
+
+	/**
+	 * «Make a staging copy» (part K1a of «Einrichtung»): manage_options, a
+	 * POST and its own nonce; AB_MCP_Sync_Copy::prepare() confirms this site
+	 * as the production site where its role is open and stores the secret
+	 * the copy reports with. The outcome shows at the section «Takeover».
+	 */
+	public function handle_staging_copy() {
+		$this->guard();
+		$this->transfer_post_only();
+		check_admin_referer( 'ab_mcp_staging_copy' );
+		$this->transfer_done( AB_MCP_Sync_Copy::outcome( AB_MCP_Sync_Copy::prepare( get_current_user_id() ) ) );
 	}
 
 	/* ------------------------------------------------- the takeover */

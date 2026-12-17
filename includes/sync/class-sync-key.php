@@ -646,10 +646,13 @@ final class AB_MCP_Sync_Key {
 	 * SAVEQUERIES. A database layer without wpdb's switches (a drop-in that
 	 * does not extend wpdb) is written to as it is.
 	 *
-	 * @param string $option OPTION_SECRET or OPTION_MAC.
+	 * Also the secret and the receipt of the staging copy
+	 * (AB_MCP_Sync_Copy, part K1a of «Einrichtung»), never another way.
+	 *
+	 * @param string $option OPTION_SECRET, OPTION_MAC, or the secret or the receipt of AB_MCP_Sync_Copy.
 	 * @param array  $value  What it holds.
 	 */
-	private static function store_secret( $option, array $value ) {
+	public static function store_secret( $option, array $value ) {
 		global $wpdb;
 		$db      = is_object( $wpdb ) && method_exists( $wpdb, 'suppress_errors' ) && method_exists( $wpdb, 'hide_errors' ) && method_exists( $wpdb, 'show_errors' ) ? $wpdb : null;
 		$errors  = isset( $GLOBALS['EZSQL_ERROR'] ) && is_array( $GLOBALS['EZSQL_ERROR'] ) ? count( $GLOBALS['EZSQL_ERROR'] ) : 0;
