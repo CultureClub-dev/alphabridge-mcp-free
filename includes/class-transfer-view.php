@@ -646,6 +646,27 @@ final class AB_MCP_Transfer_View {
 	}
 
 	/**
+	 * The chain of «Take over all» the page shows (step 7) and whether its
+	 * form carries the mark: only that of an open chain of the person after
+	 * a click that went through. While a chain is open, the open run of the
+	 * person carries no mark: one form with the mark on a page.
+	 *
+	 * @param array $view AB_MCP_Transfer::view().
+	 * @param array $in   The entrance, its run as run_auto() gives it.
+	 * @return array{0:array|null,1:bool} The chain (shown()) and the mark.
+	 */
+	private static function chain_of( array $view, array &$in ) {
+		$chain = is_array( $view['chain'] ?? null ) ? $view['chain'] : null;
+		if ( null === $chain || ! $chain['open'] ) {
+			return array( $chain, false );
+		}
+		if ( is_array( $in['run'] ) ) {
+			$in['run']['auto'] = false;
+		}
+		return array( $chain, $chain['mine'] && ( null === $view['outcome'] || $view['outcome']['ok'] ) );
+	}
+
+	/**
 	 * The list of the pieces of the person (the entrance, AB_MCP_Transfer::
 	 * entrance()), right under the form of the fetching: the outcome of the
 	 * last form; while fetching goes on, a sentence that points to it and
@@ -663,12 +684,8 @@ final class AB_MCP_Transfer_View {
 		if ( ! is_array( $in ) ) {
 			return '';
 		}
-		$in['run'] = self::run_auto( $in['run'] ?? null, $view['outcome'] );
-		$chain     = is_array( $view['chain'] ?? null ) ? $view['chain'] : null;
-		if ( null !== $chain && $chain['open'] && is_array( $in['run'] ) ) {
-			// One form with the mark on a page: while a chain is open, that of the chain (step 7).
-			$in['run']['auto'] = false;
-		}
+		$in['run']             = self::run_auto( $in['run'] ?? null, $view['outcome'] );
+		list( $chain, $marks ) = self::chain_of( $view, $in );
 		$html      = '<div class="ab-staging ab-staging-transfer__pieces"><h3 class="ab-setting__title">' . esc_html__( 'Changed on staging', 'alphabridge-mcp' ) . '</h3>' . self::said_html( $view, $in );
 		$pickup    = $in['pickup'] ?? null;
 		if ( is_array( $pickup ) && 'done' !== $pickup['stage'] ) {
@@ -683,7 +700,7 @@ final class AB_MCP_Transfer_View {
 		}
 		/* translators: 1: date and time the state was fetched, 2: date and time it holds until. */
 		$html .= '<p class="ab-note">' . esc_html( sprintf( __( 'State of the staging site from %1$s, valid until %2$s.', 'alphabridge-mcp' ), self::when( $report['created'] ), self::when( $report['expires'] ) ) ) . '</p>';
-		$html .= self::all_html( $in, is_array( $view['open'] ?? null ) || is_array( $in['run'] ?? null ), $chain, null !== $chain && $chain['mine'] && $chain['open'] && ( null === $view['outcome'] || $view['outcome']['ok'] ) );
+		$html .= self::all_html( $in, is_array( $view['open'] ?? null ) || is_array( $in['run'] ?? null ), $chain, $marks );
 		// What the fetching paired as the same (P1 of «Paaren»), above the list.
 		$same = is_array( $pickup ) ? (int) ( $pickup['same'] ?? 0 ) : 0;
 		if ( $same > 0 ) {
