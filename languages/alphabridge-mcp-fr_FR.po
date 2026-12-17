@@ -12431,3 +12431,19 @@ msgid "%d new image stays on the live site; delete it under Media where it shoul
 msgid_plural "%d new images stay on the live site; delete them under Media where they should go."
 msgstr[0] "%d nouvelle image reste sur le site de production ; supprimez-la sous Médias si elle doit partir."
 msgstr[1] "%d nouvelles images restent sur le site de production ; supprimez-les sous Médias si elles doivent partir."
+
+#, php-format
+msgid "%d page, post or image is not part of it: a later takeover wrote it again. It stays as it is now; use Way back in the row of that takeover below."
+msgid_plural "%d pages, posts and images are not part of it: a later takeover wrote them again. They stay as they are now; use Way back in the rows of those takeovers below."
+msgstr[0] "%d page, article ou image n’en fait pas partie : une reprise ultérieure l’a écrit à nouveau. Il reste tel qu’il est maintenant ; utilisez Retour en arrière dans la ligne de cette reprise ci-dessous."
+msgstr[1] "%d pages, articles et images n’en font pas partie : une reprise ultérieure les a écrits à nouveau. Ils restent tels qu’ils sont maintenant ; utilisez Retour en arrière dans les lignes de ces reprises ci-dessous."
+
+#, php-format
+msgid "Take over all from %s:"
+msgstr "Tout reprendre du %s :"
+
+#, php-format
+msgid "%d new page or post stays on the live site; delete it under Pages or Posts where it should go."
+msgid_plural "%d new pages and posts stay on the live site; delete them under Pages or Posts where they should go."
+msgstr[0] "%d nouvelle page ou nouvel article reste sur le site de production ; supprimez-le sous Pages ou Articles s’il doit partir."
+msgstr[1] "%d nouvelles pages et nouveaux articles restent sur le site de production ; supprimez-les sous Pages ou Articles s’ils doivent partir."

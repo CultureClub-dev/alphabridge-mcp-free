@@ -513,7 +513,7 @@ final class AB_MCP_Transfer_All {
 	 *
 	 * @param array $chain The chain, settled.
 	 * @param int   $me    The person who reads.
-	 * @return array print, report_id, mine, open, done, of, left, waits, said, held, closed, run, moved, back (back_status()).
+	 * @return array print, report_id, mine, open, done, of, left, waits, said, held, closed, run, begun, moved, back (back_status()).
 	 */
 	private static function status( array $chain, $me ) {
 		$out = array(
@@ -529,6 +529,7 @@ final class AB_MCP_Transfer_All {
 			'held'      => (string) $chain['held'],
 			'closed'    => 0,
 			'run'       => 0,
+			'begun'     => (int) ( $chain['begun'] ?? 0 ),
 			'moved'     => (int) $chain['moved'],
 			'back'      => null,
 		);
@@ -550,21 +551,44 @@ final class AB_MCP_Transfer_All {
 	/**
 	 * The chain the page shows: one that is open or whose way back of all
 	 * is open, of any person, else the newest of the person who reads; null
-	 * for none. Reads only (back_of() plans and writes nothing).
+	 * for none. older, beside the newest of the person where none is open,
+	 * her older chains with a run (status() each, with back), so that Take
+	 * all back of each stays on the page as long as its backups are kept,
+	 * not only until a newer chain (Beh-A A4); else none. Reads only
+	 * (back_of() plans and writes nothing).
 	 *
-	 * @return array|null status().
+	 * @return array|null status() with older.
 	 */
 	public static function shown() {
-		$me   = (int) get_current_user_id();
-		$open = null;
-		$own  = null;
+		$me    = (int) get_current_user_id();
+		$open  = null;
+		$own   = array();
 		foreach ( self::chains() as $one ) {
 			$one  = self::settle( $one );
 			$open = null === $open && ( self::open( $one ) || self::back_open( $one['back'] ?? null ) ) ? $one : $open;
-			$own  = null === $own && $me === (int) $one['user'] ? $one : $own;
+			$own  = $me === (int) $one['user'] ? array_merge( $own, array( $one ) ) : $own;
 		}
-		$pick = $open ?? $own;
-		return null === $pick ? null : self::status( $pick, $me );
+		$pick = $open ?? ( $own[0] ?? null );
+		return null === $pick ? null : self::status( $pick, $me ) + array( 'older' => null === $open ? self::older( array_slice( $own, 1 ), $me ) : array() );
+	}
+
+	/**
+	 * The older chains of the person with a run, as the page shows them
+	 * beside her newest (shown()).
+	 *
+	 * @param array[] $chains Her chains after the newest, settled, the newest first.
+	 * @param int     $me     The person.
+	 * @return array[] status() each.
+	 */
+	private static function older( array $chains, $me ) {
+		$out = array();
+		foreach ( $chains as $one ) {
+			$shown = self::status( $one, $me );
+			if ( null !== $shown['back'] ) {
+				$out[] = $shown;
+			}
+		}
+		return $out;
 	}
 
 	/* ------------------------------------------- «Take all back» (A3, M3) */
@@ -681,7 +705,8 @@ final class AB_MCP_Transfer_All {
 
 	/**
 	 * The next run of an open way back of all: taken back with the state
-	 * of its plan as kept; its way back stands in the entry once it began.
+	 * of its plan and its steps as kept (entry_of()); its way back stands
+	 * in the entry once it began.
 	 *
 	 * @param array $back The way back of the chain.
 	 * @return array{0:array,1:string|WP_Error|null} The way back and the answer of the step.
@@ -692,7 +717,7 @@ final class AB_MCP_Transfer_All {
 				continue;
 			}
 			$way           = 0;
-			$answer        = AB_MCP_Transfer::take_run_back( (int) $one['run'], (string) $one['state'], true, $way );
+			$answer        = AB_MCP_Transfer::take_run_back( (int) $one['run'], (string) $one['state'], true, $way, $one['steps'] ?? null );
 			$back['moved'] = time();
 			if ( $way > 0 ) {
 				$back['runs'][ $k ]['way'] = (int) $way;
@@ -733,21 +758,23 @@ final class AB_MCP_Transfer_All {
 	 * chain, and the first click compares with it): the runs this takeover
 	 * of all kept in its entry, the youngest first, each with the state of
 	 * the plan of its whole way back (AB_MCP_Sync_Revert::plan_for_person()
-	 * without steps), and the sum of those plans (M3, (iv)): whole, an
-	 * object that goes back as it was (will back, out, in or into the
-	 * trash) where the live version is still the one this run wrote (its
-	 * hash the base_live of its pair, and the last_run of the pair this
-	 * run); trash, those of them that go into the trash; changed, every
-	 * other object of the plans, which the way back leaves as it is now
-	 * whole or in the parts that changed; rest, new images that stay.
+	 * without steps; entry_of()), and the sum of those plans (M3, (iv)):
+	 * whole, an object that goes back as it was (will back, out, in or into
+	 * the trash) where the live version is still the one this run wrote
+	 * (as_written()); trash, those of them that go into the trash; changed,
+	 * every other object of the plans, which the way back leaves as it is
+	 * now whole or in the parts that changed; rest, new images that stay;
+	 * later, objects a later run wrote since (later_of()): the way back of
+	 * all leaves them out (Beh-A A2), the run goes back with the steps of
+	 * the others, and a run with none left is not in it.
 	 * Runs not in it, each counted: gone (backups no longer kept), already
 	 * (taken back already), unread (the plan does not read). open, a run
 	 * of the site that is open (N6), then nothing is planned. until, the
 	 * earliest end of the backups of the runs in it. print, over the print
-	 * of the chain, the runs and their states. Reads only.
+	 * of the chain, the runs, their states and steps. Reads only.
 	 *
 	 * @param array $chain The chain.
-	 * @return array runs, whole, trash, changed, rest, gone, already, unread, open, until, print.
+	 * @return array runs, whole, trash, changed, rest, later, gone, already, unread, open, until, print.
 	 */
 	private static function back_of( array $chain ) {
 		$out = array(
@@ -756,6 +783,7 @@ final class AB_MCP_Transfer_All {
 			'trash'   => 0,
 			'changed' => 0,
 			'rest'    => 0,
+			'later'   => 0,
 			'gone'    => 0,
 			'already' => 0,
 			'unread'  => 0,
@@ -782,13 +810,19 @@ final class AB_MCP_Transfer_All {
 				++$out['gone'];
 				continue;
 			}
-			$plan = AB_MCP_Sync_Revert::plan_for_person( array( 'run_id' => $id ) );
-			if ( is_wp_error( $plan ) ) {
-				$out[ 'ab_mcp_sync_revert_nothing' === $plan->get_error_code() ? 'already' : 'unread' ] += 1;
+			$plan  = AB_MCP_Sync_Revert::plan_for_person( array( 'run_id' => $id ) );
+			$later = is_wp_error( $plan ) ? array() : self::later_of( $id, $plan );
+			$entry = is_wp_error( $plan ) ? $plan : self::entry_of( $id, $plan, $later );
+			if ( is_wp_error( $entry ) ) {
+				$out[ 'ab_mcp_sync_revert_nothing' === $entry->get_error_code() ? 'already' : 'unread' ] += 1;
 				continue;
 			}
 			foreach ( (array) $plan['shown'] as $item ) {
 				$will = (string) ( $item['will'] ?? '' );
+				if ( isset( $later[ (int) $item['seq'] ] ) ) {
+					++$out['later'];
+					continue;
+				}
 				if ( 'rest' === $will ) {
 					++$out['rest'];
 					continue;
@@ -800,15 +834,80 @@ final class AB_MCP_Transfer_All {
 				}
 				++$out['changed'];
 			}
-			$out['runs'][] = array(
-				'run'   => $id,
-				'state' => (string) $plan['state'],
-			);
-			$until        = (int) $run['keep_until'];
-			$out['until'] = $until > 0 && ( 0 === $out['until'] || $until < $out['until'] ) ? $until : $out['until'];
+			if ( null === $entry ) {
+				continue;
+			}
+			$out['runs'][] = $entry;
+			$until         = (int) $run['keep_until'];
+			$out['until']  = $until > 0 && ( 0 === $out['until'] || $until < $out['until'] ) ? $until : $out['until'];
 		}
 		$out['print'] = hash( 'sha256', (string) wp_json_encode( array( (string) $chain['print'], $out['runs'] ) ) );
 		return $out;
+	}
+
+	/**
+	 * The steps of a plan of the way back of $run_id whose object a later
+	 * run wrote since: its pair is there and names another run as its
+	 * last_run (a run of the tool, or a takeover of one piece). Its way back
+	 * is that of the later run; the way back of all leaves it out, so it
+	 * neither takes back what that run wrote nor marks its pair (Beh-A A2).
+	 *
+	 * @param int   $run_id The run.
+	 * @param array $plan   Its plan (AB_MCP_Sync_Revert::plan_for_person()).
+	 * @return array<int,true> By the seq of the step.
+	 */
+	private static function later_of( $run_id, array $plan ) {
+		$later = array();
+		foreach ( (array) $plan['shown'] as $item ) {
+			$pair = (int) ( $item['pair_id'] ?? 0 ) > 0 ? AB_MCP_Sync_Pairs::get( (int) $item['pair_id'] ) : null;
+			if ( is_array( $pair ) && (int) ( $pair['last_run'] ?? 0 ) !== (int) $run_id ) {
+				$later[ (int) $item['seq'] ] = true;
+			}
+		}
+		return $later;
+	}
+
+	/**
+	 * The entry of a run in the way back of all (back_of()): the run and
+	 * the state of the plan its click begins; where a later run wrote some
+	 * of its objects since (later_of()), steps, the seqs of the others, with
+	 * the state of their plan (AB_MCP_Sync_Revert::plan_for_person() with
+	 * steps, as AB_MCP_Transfer::take_run_back() begins it). Null where a
+	 * later run wrote each; the refusal where that plan does not read.
+	 *
+	 * @param int             $run_id The run.
+	 * @param array           $plan   Its whole plan.
+	 * @param array<int,true> $later  later_of().
+	 * @return array|null|WP_Error run, state, steps (only with later).
+	 */
+	private static function entry_of( $run_id, array $plan, array $later ) {
+		if ( array() === $later ) {
+			return array(
+				'run'   => (int) $run_id,
+				'state' => (string) $plan['state'],
+			);
+		}
+		$steps = array();
+		foreach ( (array) $plan['items'] as $item ) {
+			if ( ! isset( $later[ (int) $item['forward_seq'] ] ) ) {
+				$steps[] = (int) $item['forward_seq'];
+			}
+		}
+		if ( array() === $steps ) {
+			return null;
+		}
+		sort( $steps );
+		$part = AB_MCP_Sync_Revert::plan_for_person(
+			array(
+				'run_id' => (int) $run_id,
+				'steps'  => $steps,
+			)
+		);
+		return is_wp_error( $part ) ? $part : array(
+			'run'   => (int) $run_id,
+			'state' => (string) $part['state'],
+			'steps' => $steps,
+		);
 	}
 
 	/**
@@ -830,9 +929,12 @@ final class AB_MCP_Transfer_All {
 
 	/**
 	 * Whether the object of a step of a plan of the way back is on this
-	 * site as $run wrote it: its pair has the run as last_run and the hash
-	 * of the live object now is its base_live (the engine sets both
-	 * together). Where one does not read: false.
+	 * site as $run wrote it: the hash of the live object now is the target
+	 * of the step (its parts.object.target), what the engine compares
+	 * before it takes a new object out (take_out()). A pair discarded since
+	 * is no reason against it, as the engine takes the object out without
+	 * it (Beh-A A1); one a later run wrote is left out before (later_of()).
+	 * Where one does not read (the step, the pair, the live object): false.
 	 *
 	 * @param array      $run    The run.
 	 * @param array      $item   A step as the plan shows it.
@@ -840,9 +942,10 @@ final class AB_MCP_Transfer_All {
 	 * @return bool
 	 */
 	private static function as_written( array $run, array $item, &$source ) {
-		$pair = (int) ( $item['pair_id'] ?? 0 ) > 0 ? AB_MCP_Sync_Pairs::get( (int) $item['pair_id'] ) : null;
-		$step = AB_MCP_Sync_Run::step( (int) $run['run_id'], (int) ( $item['seq'] ?? 0 ) );
-		if ( ! is_array( $pair ) || ! is_array( $step ) || (int) ( $pair['last_run'] ?? 0 ) !== (int) $run['run_id'] || ! AB_MCP_Sync_Engine::is_ref( $item['live_ref'] ?? null ) ) {
+		$pair   = (int) ( $item['pair_id'] ?? 0 ) > 0 ? AB_MCP_Sync_Pairs::get( (int) $item['pair_id'] ) : null;
+		$step   = AB_MCP_Sync_Run::step( (int) $run['run_id'], (int) ( $item['seq'] ?? 0 ) );
+		$target = is_array( $step ) ? (string) ( $step['parts']['object']['target'] ?? '' ) : '';
+		if ( is_wp_error( $pair ) || '' === $target || ! AB_MCP_Sync_Engine::is_ref( $item['live_ref'] ?? null ) ) {
 			return false;
 		}
 		$writer = AB_MCP_Sync_Engine::writer_of( array( 'object' => (array) ( $step['parts']['object'] ?? array() ) ) );
@@ -851,7 +954,7 @@ final class AB_MCP_Transfer_All {
 			$source  = is_wp_error( $partner ) ? array() : AB_MCP_Sync_Inventory::source( array( home_url(), (string) $partner ), AB_MCP_Sync_Inventory::BUDGET );
 		}
 		$hash = null === $writer || ! is_array( $source ) || array() === $source ? null : $writer::live_hash( (int) $item['live_ref'], $source );
-		return is_string( $hash ) && hash_equals( (string) ( $pair['base_live'] ?? '' ), $hash );
+		return is_string( $hash ) && hash_equals( $target, $hash );
 	}
 
 	/**
@@ -859,10 +962,12 @@ final class AB_MCP_Transfer_All {
 	 * Transfer::result()), never from its preview ((iv)): whole, runs taken
 	 * back with nothing left; part, those that went back only in part; rest,
 	 * new images that stay; not, runs not taken back; done, runs whose way
-	 * back ended; of, its runs.
+	 * back ended; of, its runs; stays, the other rests, new pages and posts
+	 * that stay (changed on the live site since), never said as images
+	 * (Beh-A A3).
 	 *
 	 * @param array $back The way back of a chain.
-	 * @return array{whole:int,part:int,rest:int,not:int,done:int,of:int}
+	 * @return array{whole:int,part:int,rest:int,not:int,done:int,of:int,stays:int}
 	 */
 	private static function back_said( array $back ) {
 		$out = array(
@@ -872,6 +977,7 @@ final class AB_MCP_Transfer_All {
 			'not'   => 0,
 			'done'  => 0,
 			'of'    => count( (array) $back['runs'] ),
+			'stays' => 0,
 		);
 		foreach ( (array) $back['runs'] as $one ) {
 			$out['done'] += '' === (string) $one['is'] ? 0 : 1;
@@ -881,7 +987,9 @@ final class AB_MCP_Transfer_All {
 			$out['whole'] += 'back' === $result['state'] && array() === $rest ? 1 : 0;
 			$out['part']  += 'partly' === $result['state'] ? 1 : 0;
 			$out['not']   += in_array( $result['state'], array( 'back', 'partly' ), true ) ? 0 : 1;
-			$out['rest']  += count( $rest );
+			$images        = (int) ( $result['images'] ?? 0 );
+			$out['rest']  += $images;
+			$out['stays'] += count( $rest ) - $images;
 		}
 		return $out;
 	}

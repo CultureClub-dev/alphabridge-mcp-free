@@ -671,7 +671,9 @@ final class AB_MCP_Transfer_View {
 	 * The list of the pieces of the person (the entrance, AB_MCP_Transfer::
 	 * entrance()), right under the form of the fetching: the outcome of the
 	 * last form; while fetching goes on, a sentence that points to it and
-	 * no row; without a current state the way to one; else the state with
+	 * no row; without a current state the way to one; above either, the
+	 * block of an ended chain with its Take all back (waiting_chain_html());
+	 * else the state with
 	 * its time, a row for each changed page, post and image (piece_row()),
 	 * «Next 50» and the notes of the fetching; after the first page the way
 	 * back to it, as fetching brings the contents of the first page only
@@ -692,11 +694,11 @@ final class AB_MCP_Transfer_View {
 		if ( is_array( $pickup ) && 'done' !== $pickup['stage'] ) {
 			// Its sentence and its way stand at the form of the fetching
 			// (pickup_html()); the open takeover of the person keeps its row (H1).
-			return $html . self::run_line( $in['run'] ) . '<p class="ab-direct__status">' . esc_html__( 'The list waits until the state of the staging site is fetched: the fetching goes on above.', 'alphabridge-mcp' ) . '</p></div>';
+			return $html . self::waiting_chain_html( $chain, $in ) . self::run_line( $in['run'] ) . '<p class="ab-direct__status">' . esc_html__( 'The list waits until the state of the staging site is fetched: the fetching goes on above.', 'alphabridge-mcp' ) . '</p></div>';
 		}
 		$report = $in['report'];
 		if ( null === $report || ! $report['done'] ) {
-			$html .= self::run_line( $in['run'] );
+			$html .= self::waiting_chain_html( $chain, $in ) . self::run_line( $in['run'] );
 			return $html . '<p class="ab-direct__status">' . esc_html__( 'No current state of the staging site is on this site. Use Fetch the state from staging above to see what changed there.', 'alphabridge-mcp' ) . '</p></div>';
 		}
 		/* translators: 1: date and time the state was fetched, 2: date and time it holds until. */
@@ -771,7 +773,7 @@ final class AB_MCP_Transfer_View {
 	 * @return string HTML, escaped; '' where nothing goes and nothing waits.
 	 */
 	private static function all_html( array $in, $open, $chain = null, $marks = false ) {
-		$head = is_array( $chain ) ? self::chain_html( $chain, $in, $marks ) . self::back_html( $chain, $marks ) : '';
+		$head = is_array( $chain ) ? self::chains_html( $chain, $in, $marks ) : '';
 		$all  = is_array( $in['all'] ?? null ) ? $in['all'] : null;
 		if ( null === $all || ( is_array( $chain ) && ( $chain['open'] || ! empty( $chain['back']['open'] ) ) ) ) {
 			return '' === $head ? '' : '<div class="ab-staging-transfer__all">' . $head . '</div>';
@@ -919,15 +921,53 @@ final class AB_MCP_Transfer_View {
 	}
 
 	/**
+	 * The chain where it stands (chain_html()) with its Take all back
+	 * (back_html()), then Take all back of each older chain of the person
+	 * (AB_MCP_Transfer_All::shown() older), each under the time it began, so
+	 * that a newer chain does not hide it while its backups are kept (Beh-A
+	 * A4). All text escaped.
+	 *
+	 * @param array $chain AB_MCP_Transfer_All::shown().
+	 * @param array $in    The entrance, its run with run_auto().
+	 * @param bool  $marks Whether the form of the chain carries the mark.
+	 * @return string HTML, escaped.
+	 */
+	private static function chains_html( array $chain, array $in, $marks ) {
+		$html = self::chain_html( $chain, $in, $marks ) . self::back_html( $chain, $marks );
+		foreach ( (array) ( $chain['older'] ?? array() ) as $old ) {
+			/* translators: %s: date and time it began. */
+			$html .= '<p class="ab-direct__status">' . esc_html( sprintf( __( 'Take over all from %s:', 'alphabridge-mcp' ), self::when( (int) $old['begun'] ) ) ) . '</p>' . self::back_html( $old, false );
+		}
+		return $html;
+	}
+
+	/**
+	 * The block of the chains (chains_html()) above the sentence that the
+	 * list waits (pieces_html(): while the fetching goes on, or without a
+	 * current state), without the mark: Take all back needs no state of
+	 * the staging site, so it stays reachable then (Beh-A A4). '' without a
+	 * chain or while it is open: going on with it needs the state.
+	 *
+	 * @param array|null $chain AB_MCP_Transfer_All::shown().
+	 * @param array      $in    The entrance, its run with run_auto().
+	 * @return string HTML, escaped.
+	 */
+	private static function waiting_chain_html( $chain, array $in ) {
+		return is_array( $chain ) && ! $chain['open'] ? '<div class="ab-staging-transfer__all">' . self::chains_html( $chain, $in, false ) . '</div>' : '';
+	}
+
+	/**
 	 * «Take all back» under an ended chain of the person (step 8, M3, N5,
 	 * N6; AB_MCP_Transfer_All::back_status()): while its way back of all is
 	 * open, how far it is and «Go on with taking all back» with the mark
 	 * ($marks) whose stand moves with each run; once it ended, what the
-	 * results say (taken back whole, in part, new images that stay, runs
-	 * not taken back with their way) and why it stopped; then what a click
+	 * results say (taken back whole, in part, new images that stay, new
+	 * pages and posts that stay, runs not taken back with their way) and
+	 * why it stopped; then what a click
 	 * takes back now, each number above 0 in a sentence (whole, of them
-	 * into the trash, changed since, new images that stay, takeovers not
-	 * in it and why), until when the backups are kept, and the button, or
+	 * into the trash, changed since, new images that stay, those a later
+	 * takeover wrote, takeovers not in it and why), until when the backups
+	 * are kept, and the button, or
 	 * the sentence of N6 while a run of the site is open. All text escaped.
 	 *
 	 * @param array $chain AB_MCP_Transfer_All::shown().
@@ -968,6 +1008,10 @@ final class AB_MCP_Transfer_View {
 			if ( $said['rest'] > 0 ) {
 				$lines[] = self::rest_text( $said['rest'] );
 			}
+			if ( $said['stays'] > 0 ) {
+				/* translators: %d: how many. */
+				$lines[] = sprintf( _n( '%d new page or post stays on the live site; delete it under Pages or Posts where it should go.', '%d new pages and posts stay on the live site; delete them under Pages or Posts where they should go.', $said['stays'], 'alphabridge-mcp' ), $said['stays'] );
+			}
 		}
 		$preview = is_array( $back['preview'] ) ? $back['preview'] : null;
 		$form    = '';
@@ -980,6 +1024,8 @@ final class AB_MCP_Transfer_View {
 				/* translators: %d: how many. */
 				'changed' => _n( '%d was changed on the live site since: it stays as it is now, whole or in the parts that changed.', '%d were changed on the live site since: each stays as it is now, whole or in the parts that changed.', $preview['changed'], 'alphabridge-mcp' ),
 				'rest'    => self::rest_text( $preview['rest'] ),
+				/* translators: %d: how many. */
+				'later'   => _n( '%d page, post or image is not part of it: a later takeover wrote it again. It stays as it is now; use Way back in the row of that takeover below.', '%d pages, posts and images are not part of it: a later takeover wrote them again. They stay as they are now; use Way back in the rows of those takeovers below.', $preview['later'], 'alphabridge-mcp' ),
 				/* translators: %d: how many. */
 				'gone'    => _n( '%d takeover is not part of it: its backups are no longer kept.', '%d takeovers are not part of it: their backups are no longer kept.', $preview['gone'], 'alphabridge-mcp' ),
 				/* translators: %d: how many. */
@@ -1464,8 +1510,10 @@ final class AB_MCP_Transfer_View {
 			/* translators: %s: the places of the page that stay as they are on the live site (category, featured image), separated by commas. */
 			$lines[] = sprintf( __( 'Stays as it is on the live site: %s.', 'alphabridge-mcp' ), implode( ', ', array_unique( array_map( array( __CLASS__, 'place' ), $result['stays'] ) ) ) );
 		}
-		if ( ! empty( $result['own_rest'] ) ) {
-			// The object of the row itself stays (a new image): never «Fetch» as its way (N5).
+		if ( 'attachment' === ( $result['own_rest'] ?? '' ) && count( $result['rest'] ) === (int) ( $result['images'] ?? 0 ) ) {
+			// The object of the row itself stays (a new image), as every rest
+			// of its run: never «Fetch» as its way (N5); a page or post that
+			// stays is said by its name, never as an image (Beh-A A3).
 			$lines[] = self::rest_text( count( $result['rest'] ) );
 		} elseif ( array() !== $result['rest'] ) {
 			/* translators: %s: the objects that stay on the live site as a rest, by name, separated by commas. */

@@ -1568,8 +1568,10 @@ final class AB_MCP_Transfer {
 	 * names one), by name; way_back, whether the way back of its run goes
 	 * (its backups kept, an object not taken back); along, for the row of
 	 * an entry that went with the piece ($n), the piece by name, else null;
-	 * own_rest, whether the object of the row itself stays as a rest of
-	 * its way back (N5).
+	 * own_rest, the kind of the object of the row where it itself stays as
+	 * a rest of its way back (N5), else ''; images, the rests that are
+	 * images, so that a page or post that stays is never said as a new
+	 * image (Beh-A A3).
 	 * A step of the way back counts once it is done or unclear.
 	 *
 	 * @param array   $run     The run as closed.
@@ -1602,7 +1604,8 @@ final class AB_MCP_Transfer {
 			'differs'  => array(),
 			'way_back' => false,
 			'along'    => null,
-			'own_rest' => false,
+			'own_rest' => '',
+			'images'   => 0,
 		);
 		$mine = $n > 0 ? (int) $n : $piece;
 		$went = false;
@@ -1619,7 +1622,8 @@ final class AB_MCP_Transfer {
 			}
 			$went            = $went || isset( $back[ (int) $step['seq'] ] );
 			$out[ $as ][]    = $name;
-			$out['own_rest'] = $out['own_rest'] || ( 'rest' === $as && isset( $back[ (int) $step['seq'] ] ) && $mine === (int) ( $object['n'] ?? 0 ) );
+			$out['own_rest'] = '' === $out['own_rest'] && 'rest' === $as && isset( $back[ (int) $step['seq'] ] ) && $mine === (int) ( $object['n'] ?? 0 ) ? (string) $object['kind'] : $out['own_rest'];
+			$out['images']  += 'rest' === $as && 'attachment' === (string) $object['kind'] ? 1 : 0;
 			$out['written'] = in_array( $as, array( 'unclear', 'differs' ), true ) ? array_merge( $out['written'], array( $name ) ) : $out['written'];
 			if ( ! in_array( $as, array( 'written', 'unclear', 'differs' ), true ) ) {
 				continue;
@@ -2345,15 +2349,19 @@ final class AB_MCP_Transfer {
 	 * then gone on with as go_on() does. Where another run of this site is
 	 * open, the sentence of N6 with its number, never «this pair».
 	 *
-	 * @param int    $run_id    The run that wrote.
-	 * @param string $state     The state of its plan as the page showed it.
-	 * @param bool   $confirmed True only after the nonce of the form was checked.
-	 * @param int    $way       Set to the run of the way back once it began; 0 where none.
+	 * With steps, only those write steps (their objects a later run did not
+	 * write since; AB_MCP_Transfer_All, Beh-A A2), with the state of their plan.
+	 *
+	 * @param int        $run_id    The run that wrote.
+	 * @param string     $state     The state of its plan as the page showed it.
+	 * @param bool       $confirmed True only after the nonce of the form was checked.
+	 * @param int        $way       Set to the run of the way back once it began; 0 where none.
+	 * @param int[]|null $steps     The seqs of the write steps to take back; null for every one.
 	 * @return string|WP_Error
 	 */
-	public static function take_run_back( $run_id, $state, $confirmed, &$way = 0 ) {
+	public static function take_run_back( $run_id, $state, $confirmed, &$way = 0, $steps = null ) {
 		self::load();
-		$begun = AB_MCP_Sync_Revert::begin_for_person( array( 'run_id' => (int) $run_id ), $state, $confirmed );
+		$begun = AB_MCP_Sync_Revert::begin_for_person( array( 'run_id' => (int) $run_id ) + ( null === $steps ? array() : array( 'steps' => array_map( 'intval', (array) $steps ) ) ), $state, $confirmed );
 		if ( is_wp_error( $begun ) ) {
 			$open = 'ab_mcp_sync_run_open' === $begun->get_error_code() ? AB_MCP_Sync_Run::open_run() : null;
 			/* translators: %d: run number. */

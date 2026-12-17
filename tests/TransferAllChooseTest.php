@@ -686,9 +686,13 @@ final class TransferAllChooseTest extends TestCase {
 	 * without data-ab-auto-open while the chain is open, with it without;
 	 * (4) a held chain: no mark on the page, the sentence with its way;
 	 * (5) 601 seconds after its last step: no mark on the page, the chain
-	 * rested, «Take over all» without the mark.
+	 * rested, «Take over all» without the mark; (6) that ended chain with a
+	 * way back to take (Beh-A A4): without a current state and while the
+	 * fetching goes on, its block and the form «Take all back» stand above
+	 * the sentence that the list waits, without the mark.
 	 * Sonst: two forms press themselves on one page, the fetching opens
-	 * over an open chain, or a held or rested chain goes on by itself.
+	 * over an open chain, or a held or rested chain goes on by itself; at
+	 * 9e5bb7eb (6) has no form until a state is fetched again.
 	 */
 	public function testAnOpenChainOfThePersonCarriesTheOnlyMarkOfThePage(): void {
 		$in    = self::entrance( array( self::piece( 1 ), self::piece( 2 ), self::piece( 3 ) ) );
@@ -759,5 +763,57 @@ final class TransferAllChooseTest extends TestCase {
 		self::assertStringContainsString( 'Taken over: 1 of 3.', $block );
 		self::assertStringContainsString( 'Take over all rested for ten minutes and ended there: use Take over all again for the rest.', $block );
 		self::assertStringContainsString( 'Take over all 3', $block );
+		// (6)
+		$chain['back'] = array(
+			'open'    => false,
+			'print'   => '',
+			'moved'   => 0,
+			'held'    => '',
+			'said'    => null,
+			'preview' => array(
+				'runs'    => array(
+					array(
+						'run'   => 17,
+						'state' => str_repeat( 's', 64 ),
+					),
+				),
+				'whole'   => 1,
+				'trash'   => 0,
+				'changed' => 0,
+				'rest'    => 0,
+				'later'   => 0,
+				'gone'    => 0,
+				'already' => 0,
+				'unread'  => 0,
+				'open'    => 0,
+				'until'   => 0,
+				'print'   => str_repeat( 'b', 64 ),
+			),
+		);
+		$fetching = array_replace(
+			$in,
+			array(
+				'pickup' => array(
+					'stage'    => 'objects',
+					'packages' => 7,
+					'code'     => '',
+					'way'      => \AB_MCP_Sync_Pickup::goes_on( 7 ),
+					'notes'    => array(),
+				),
+			)
+		);
+		foreach ( array(
+			'no state' => $none,
+			'fetching' => $fetching,
+		) as $case => $entrance ) {
+			$html = AB_MCP_Transfer_View::html( self::view( $entrance, array( 'chain' => $chain ) ) );
+			$back = self::form_of( $html, 'ab_mcp_transfer_all_back' );
+			self::assertNotNull( $back, $case . ': ' . self::text( $html ) );
+			self::assertFalse( $back->hasAttribute( 'data-ab-auto' ), $case );
+			$text = self::text( self::block( $html ) );
+			self::assertStringContainsString( 'Taken over: 1 of 3.', $text, $case );
+			self::assertStringContainsString( '1 page, post or image goes back with Take all back as it was before the takeover.', $text, $case );
+			self::assertStringNotContainsString( 'Take over all 3', $text, $case );
+		}
 	}
 }
