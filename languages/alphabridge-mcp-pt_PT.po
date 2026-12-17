@@ -12333,3 +12333,101 @@ msgid "%d was not taken over:"
 msgid_plural "%d were not taken over:"
 msgstr[0] "%d não foi assumido:"
 msgstr[1] "%d não foram assumidos:"
+
+msgid "Nothing was written here: taking all back is already running in another tab, or a request ended early; this frees itself within five minutes. Wait a moment, then load this page again."
+msgstr "Nada foi escrito aqui: Desfazer tudo já está a decorrer noutro separador, ou um pedido terminou antes do tempo; isto liberta-se sozinho dentro de cinco minutos. Aguarde um momento e depois volte a carregar esta página."
+
+#, php-format
+msgid "Run %d is still open: go on with it or abort it in its row on the page AlphaBridge → Staging first, then use Take all back again."
+msgstr "A execução %d ainda está aberta: primeiro prossiga com ela ou cancele-a na sua linha da página AlphaBridge → Staging e depois use Desfazer tudo de novo."
+
+#, php-format
+msgid "Taking all back: %1$d of %2$d done."
+msgstr "Desfazer tudo: %1$d de %2$d feitos."
+
+#, php-format
+msgid "Taken back whole: %1$d of %2$d."
+msgstr "Desfeitos por completo: %1$d de %2$d."
+
+#, php-format
+msgid "Nothing was written: another Take over all or Take all back goes on on this site, at the latest until %s UTC. Wait until it is done, then load the page AlphaBridge → Staging again."
+msgstr "Nada foi escrito: outro Assumir tudo ou Desfazer tudo está a decorrer neste site, no máximo até %s UTC. Aguarde até terminar e depois volte a carregar a página AlphaBridge → Staging."
+
+msgid "Nothing was taken back and nothing was written: what Take all back takes changed since the page was loaded. Load the page AlphaBridge → Staging again and use Take all back there."
+msgstr "Nada foi desfeito nem escrito: o que Desfazer tudo desfaz mudou desde que a página foi carregada. Volte a carregar a página AlphaBridge → Staging e use lá Desfazer tudo."
+
+#, php-format
+msgid "Another person is taking all back on this site. Take over all waits here until that is done, at the latest until %s."
+msgstr "Outra pessoa está a desfazer tudo neste site. Assumir tudo aguarda aqui até isso terminar, no máximo até %s."
+
+#, php-format
+msgid "Taking all back rests at %1$d of %2$d until you click Go on with taking all back."
+msgstr "Desfazer tudo fica em %1$d de %2$d até clicar em Prosseguir com desfazer tudo."
+
+msgid "Go on with taking all back"
+msgstr "Prosseguir com desfazer tudo"
+
+#, php-format
+msgid "Take all back stopped: %s"
+msgstr "Desfazer tudo parou: %s"
+
+#, php-format
+msgid "%d went back only in part: what changed on the live site since stays as it is now."
+msgid_plural "%d went back only in part: what changed on the live site since stays as it is now."
+msgstr[0] "%d só foi revertido em parte: o que mudou desde então no site de produção fica como está agora."
+msgstr[1] "%d só foram revertidos em parte: o que mudou desde então no site de produção fica como está agora."
+
+#, php-format
+msgid "%d was not taken back: use Way back in its row below."
+msgid_plural "%d were not taken back: use Way back in their rows below."
+msgstr[0] "%d não foi revertido: use Caminho de volta na sua linha abaixo."
+msgstr[1] "%d não foram revertidos: use Caminho de volta nas suas linhas abaixo."
+
+#, php-format
+msgid "%d page, post or image goes back with Take all back as it was before the takeover."
+msgid_plural "%d pages, posts and images go back with Take all back as they were before the takeover."
+msgstr[0] "%d página, artigo ou imagem volta com Desfazer tudo a como estava antes da assunção."
+msgstr[1] "%d páginas, artigos e imagens voltam com Desfazer tudo a como estavam antes da assunção."
+
+#, php-format
+msgid "%d of them is new and goes into the trash of this site; restore it from there where it should stay."
+msgid_plural "%d of them are new and go into the trash of this site; restore them from there where they should stay."
+msgstr[0] "%d deles é novo e vai para o lixo deste site; restaure-o a partir daí se deva ficar."
+msgstr[1] "%d deles são novos e vão para o lixo deste site; restaure-os a partir daí se devam ficar."
+
+#, php-format
+msgid "%d was changed on the live site since: it stays as it is now, whole or in the parts that changed."
+msgid_plural "%d were changed on the live site since: each stays as it is now, whole or in the parts that changed."
+msgstr[0] "%d foi alterado desde então no site de produção: fica como está agora, inteiro ou nas partes que mudaram."
+msgstr[1] "%d foram alterados desde então no site de produção: cada um fica como está agora, inteiro ou nas partes que mudaram."
+
+#, php-format
+msgid "%d takeover is not part of it: its backups are no longer kept."
+msgid_plural "%d takeovers are not part of it: their backups are no longer kept."
+msgstr[0] "%d assunção não faz parte: as suas cópias de segurança já não são guardadas."
+msgstr[1] "%d assunções não fazem parte: as suas cópias de segurança já não são guardadas."
+
+#, php-format
+msgid "%d takeover is not part of it: it was taken back already."
+msgid_plural "%d takeovers are not part of it: they were taken back already."
+msgstr[0] "%d assunção não faz parte: já foi desfeita."
+msgstr[1] "%d assunções não fazem parte: já foram desfeitas."
+
+#, php-format
+msgid "%d takeover is not part of it: its way back cannot be read now. Use Way back in its row below."
+msgid_plural "%d takeovers are not part of it: their way back cannot be read now. Use Way back in their rows below."
+msgstr[0] "%d assunção não faz parte: o seu caminho de volta não pode ser lido agora. Use Caminho de volta na sua linha abaixo."
+msgstr[1] "%d assunções não fazem parte: o seu caminho de volta não pode ser lido agora. Use Caminho de volta nas suas linhas abaixo."
+
+#, php-format
+msgid "Their backups are kept at least until %s; until then Take all back can return them."
+msgstr "As suas cópias de segurança são guardadas pelo menos até %s; até lá Desfazer tudo pode devolvê-los."
+
+msgid "Take all back"
+msgstr "Desfazer tudo"
+
+#, php-format
+msgid "%d new image stays on the live site; delete it under Media where it should go."
+msgid_plural "%d new images stay on the live site; delete them under Media where they should go."
+msgstr[0] "%d imagem nova fica no site de produção; elimine-a em Multimédia se deva sair."
+msgstr[1] "%d imagens novas ficam no site de produção; elimine-as em Multimédia se devam sair."
