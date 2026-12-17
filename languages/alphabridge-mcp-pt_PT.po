@@ -12069,12 +12069,6 @@ msgstr[0] "Essa versão é conservada na cópia de segurança desta assunção d
 msgstr[1] "Essa versão é conservada na cópia de segurança desta assunção durante pelo menos %d dias; até lá, o Caminho de volta nesta linha pode repô-la."
 
 #, php-format
-msgid "If this takeover finishes, that version stays in its backup until %1$d more takeover has finished; if it stops part way, for at least %2$d days. Until then the Way back in this row can return it."
-msgid_plural "If this takeover finishes, that version stays in its backup until %1$d more takeovers have finished; if it stops part way, for at least %2$d days. Until then the Way back in this row can return it."
-msgstr[0] "Se esta assunção terminar, essa versão fica na sua cópia de segurança até que termine mais %1$d assunção; se parar a meio, pelo menos %2$d dias. Até lá, o Caminho de volta nesta linha pode repô-la."
-msgstr[1] "Se esta assunção terminar, essa versão fica na sua cópia de segurança até que terminem mais %1$d assunções; se parar a meio, pelo menos %2$d dias. Até lá, o Caminho de volta nesta linha pode repô-la."
-
-#, php-format
 msgid "The click replaces the version on the live site, the page “%s”."
 msgstr "O clique substitui a versão no site de produção, a página «%s»."
 

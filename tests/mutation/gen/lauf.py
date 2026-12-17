@@ -233,10 +233,12 @@ e('schema-keep-until', 'backup_runs(): a closed run until the keep_until its clo
   "\t\t\tif ( 0 === $until || $until > $now ) {", "\t\t\tif ( 0 === $until ) {", 'unit', KEEP)
 e('schema-v2-kept', 'backup_runs(): a row without a stored period (version 2, keep_until 0) is kept, fail closed (N1)', SC,
   "\t\t\tif ( 0 === $until || $until > $now ) {", "\t\t\tif ( $until > $now ) {", 'unit', KEEP)
-e('schema-keep-until-qualified', 'keep_until(): a qualified close for the days of the filter, the close itself in Free, never 0 (rule 3; N1)', SC,
-  "\t\t\treturn $now + $days * 86400;", "\t\t\treturn $days > 0 ? $now + $days * 86400 : 0;", 'unit', KEEP)
-e('schema-keep-until-unqualified', 'keep_until(): an unqualified close for UNQUALIFIED_DAYS, or the days of the filter where more (rule 5)', SC,
-  "\t\treturn $now + max( self::UNQUALIFIED_DAYS, $days ) * 86400;", "\t\treturn $now + self::UNQUALIFIED_DAYS * 86400;", 'unit', KEEP)
+e('schema-keep-until-qualified', 'keep_until(): a qualified close for kept_days() as well, never the close itself in Free (W-R (b) of alles uebernehmen: only longer, never earlier)', SC,
+  "\t\treturn $now + self::kept_days( $days ) * 86400;", "\t\treturn $qualified ? $now + $days * 86400 : $now + self::kept_days( $days ) * 86400;", 'unit', KEEP)
+e('schema-kept-days-floor', 'kept_days(): at least UNQUALIFIED_DAYS, also where the filter gives fewer (rule 5)', SC,
+  "\t\treturn max( self::UNQUALIFIED_DAYS, (int) $days );", "\t\treturn (int) $days;", 'unit', KEEP)
+e('schema-kept-days-filter', 'kept_days(): the days of the filter where more, Pro 30 (rule 3)', SC,
+  "\t\treturn max( self::UNQUALIFIED_DAYS, (int) $days );", "\t\treturn self::UNQUALIFIED_DAYS;", 'unit', KEEP)
 e('schema-reverts', 'backup_runs(): the runs a way back that is not closed needs (rule 4)', SC,
   "\t\t\t\t\t$keep[ $needed ] = true;", '', 'unit', KEEP)
 e('schema-qualified-only', 'backup_runs(): only a qualified close counts among the last three', SC,
@@ -251,7 +253,7 @@ e('schema-runs-kept-only', 'backup_runs(): the runs backup_rows() names true, no
 VERDICT = 'testWhichEntryOfAReportIsAStepLockedOrNothing'
 ORDER = 'testTheOrderOfTheGraphPutsATargetBeforeWhatRefersToItAndLocksACycle'
 e('plan-unclear', 'verdict(): an unclear pair is written over only after a confirmation', PU,
-  "\t\t\tif ( 'unclear' === $entry['result'] ) {", "\t\t\tif ( false ) {", 'unit', VERDICT)
+  "\t\t\tif ( 'unclear' === $entry['result'] && ! $chosen ) {", "\t\t\tif ( false ) {", 'unit', VERDICT)
 e('plan-as-draft', 'verdict(): the choice as_draft goes with the item', PU,
   "\t\t\t\t'as_draft'    => (bool) $as_draft,", "\t\t\t\t'as_draft'    => false,", 'unit', VERDICT)
 e('plan-choice-keep', 'verdict(): keep_live and leave_open write nothing', PU,
@@ -963,8 +965,9 @@ out.append('''<?php
  * the run (the lock fresh by TIMEOUT, the owner by account and connection,
  * closing as checked by a person, the interruption); the retention of the
  * backups (decision 20: the last three qualified closes, the days of the
- * filter, what a way back needs, seven days for an unqualified close, only
- * qualified closes count); the plan (an unclear pair, a type Z9 brings, the
+ * filter, what a way back needs, seven days for every close (kept_days(),
+ * a qualified one as well since «alles übernehmen»), only qualified closes
+ * count); the plan (an unclear pair, a type Z9 brings, the
  * choice as draft, keep_live and leave_open, a cycle locked, the order of
  * the graph, the replay of decision 15, another open run); the engine (the
  * lines of the packages against the report and the credential check, a

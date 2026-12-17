@@ -16,8 +16,9 @@
  * the run (the lock fresh by TIMEOUT, the owner by account and connection,
  * closing as checked by a person, the interruption); the retention of the
  * backups (decision 20: the last three qualified closes, the days of the
- * filter, what a way back needs, seven days for an unqualified close, only
- * qualified closes count); the plan (an unclear pair, a type Z9 brings, the
+ * filter, what a way back needs, seven days for every close (kept_days(),
+ * a qualified one as well since «alles übernehmen»), only qualified closes
+ * count); the plan (an unclear pair, a type Z9 brings, the
  * choice as draft, keep_live and leave_open, a cycle locked, the order of
  * the graph, the replay of decision 15, another open run); the engine (the
  * lines of the packages against the report and the credential check, a
@@ -757,19 +758,28 @@ return array(
 	),
 	array(
 		'id'      => 'lauf/schema-keep-until-qualified',
-		'clause'  => 'keep_until(): a qualified close for the days of the filter, the close itself in Free, never 0 (rule 3; N1)',
+		'clause'  => 'keep_until(): a qualified close for kept_days() as well, never the close itself in Free (W-R (b) of alles uebernehmen: only longer, never earlier)',
 		'file'    => $sc,
-		'search'  => "\t\t\treturn \$now + \$days * 86400;",
-		'replace' => "\t\t\treturn \$days > 0 ? \$now + \$days * 86400 : 0;",
+		'search'  => "\t\treturn \$now + self::kept_days( \$days ) * 86400;",
+		'replace' => "\t\treturn \$qualified ? \$now + \$days * 86400 : \$now + self::kept_days( \$days ) * 86400;",
 		'run'     => $unit( 'SyncRunTest', 'testTheRetentionNamesTheRunsWhoseBackupsStay' ),
 		'expect'  => '/testTheRetentionNamesTheRunsWhoseBackupsStay/',
 	),
 	array(
-		'id'      => 'lauf/schema-keep-until-unqualified',
-		'clause'  => 'keep_until(): an unqualified close for UNQUALIFIED_DAYS, or the days of the filter where more (rule 5)',
+		'id'      => 'lauf/schema-kept-days-floor',
+		'clause'  => 'kept_days(): at least UNQUALIFIED_DAYS, also where the filter gives fewer (rule 5)',
 		'file'    => $sc,
-		'search'  => "\t\treturn \$now + max( self::UNQUALIFIED_DAYS, \$days ) * 86400;",
-		'replace' => "\t\treturn \$now + self::UNQUALIFIED_DAYS * 86400;",
+		'search'  => "\t\treturn max( self::UNQUALIFIED_DAYS, (int) \$days );",
+		'replace' => "\t\treturn (int) \$days;",
+		'run'     => $unit( 'SyncRunTest', 'testTheRetentionNamesTheRunsWhoseBackupsStay' ),
+		'expect'  => '/testTheRetentionNamesTheRunsWhoseBackupsStay/',
+	),
+	array(
+		'id'      => 'lauf/schema-kept-days-filter',
+		'clause'  => 'kept_days(): the days of the filter where more, Pro 30 (rule 3)',
+		'file'    => $sc,
+		'search'  => "\t\treturn max( self::UNQUALIFIED_DAYS, (int) \$days );",
+		'replace' => "\t\treturn self::UNQUALIFIED_DAYS;",
 		'run'     => $unit( 'SyncRunTest', 'testTheRetentionNamesTheRunsWhoseBackupsStay' ),
 		'expect'  => '/testTheRetentionNamesTheRunsWhoseBackupsStay/',
 	),

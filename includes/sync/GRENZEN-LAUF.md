@@ -1137,8 +1137,19 @@ Ablehnung entsteht, nennt sie den Weg.
 ## Aufbewahrung (Entscheid 20)
 
 - Die Bereinigung läuft beim Öffnen einer Gruppe der Ablage und nach jedem
-  Abschluss (`AB_MCP_Protected_Store::cleanup()`); der vierte qualifizierte
-  Abschluss verdrängt die Laufsicherungen des ersten beim nächsten Durchlauf.
+  Abschluss (`AB_MCP_Protected_Store::cleanup()`). Ein Abschluss bleibt,
+  solange er unter den letzten drei qualifizierten ist **oder** seine Frist
+  nicht erreicht ist; seit «alles übernehmen» (Thomas 17.12.2026, W-R (b))
+  hat auch ein qualifizierter Abschluss in Free 7 Tage
+  (`AB_MCP_Sync_Schema::kept_days()`). Der vierte qualifizierte Abschluss
+  verdrängt die Laufsicherungen des ersten also erst, wenn dessen 7 Tage um
+  sind (vorher beim nächsten Durchlauf: eine Kette von Übernahmen je eines
+  Stücks verlor so die Sicherung ihres ersten Stücks nach dem vierten).
+  **Platz:** In Free liegen damit die Sicherungen jedes Abschlusses der
+  letzten 7 Tage in der Ablage, nicht mehr nur die der letzten drei; eine
+  Kette von 50 Stücken an einem Tag hält bis zu 50 Laufsicherungen eine
+  Woche lang. Jede hält die Fassungen, die ihr Lauf überschrieb, und belegt
+  so lange Platz in der Ablage; die Bereinigung danach bleibt dieselbe.
   Eine Sicherung, die ein offener oder unterbrochener Rückweg braucht (Lauf
   vom Typ `revert` mit `reverts` im Plan, oder der eigene Lauf in `reverting`),
   bleibt, solange dieser nicht geschlossen ist.
@@ -1175,13 +1186,21 @@ Ablehnung entsteht, nennt sie den Weg.
   `testTheRetentionBreaksATieOfTheSameCloseByTheYoungerRun`).
 - Jeder Abschluss speichert die beim Abschluss geltende Frist in
   `runs.keep_until` (Schema Version 3; `AB_MCP_Sync_Schema::keep_until()`):
-  qualifiziert so viele Tage, wie der Filter `ab_mcp_staging_backup_days`
-  sagt (Free 0: die Frist endet mit dem Abschluss, es bleiben die letzten
-  drei; Pro 30, Zweig 15), nicht qualifiziert (`closed_aborted`,
-  `closed_checked`, `closed_reverted`, `revert`-Läufe) 7 Tage Free bzw. 30
-  Tage Pro (Entscheid 20 (5)); nie 0. Die Bereinigung liest nur die
-  gespeicherte Frist: Pro → Free behält jede Frist, Free → Pro verlängert
-  keine (Entscheid 20 (6); A7).
+  qualifiziert oder nicht (`closed_aborted`, `closed_checked`,
+  `closed_reverted`, `revert`-Läufe) `kept_days()` Tage, also 7 oder die
+  Tage des Filters `ab_mcp_staging_backup_days`, wo es mehr sind (Free 0 → 7;
+  Pro 30, Zweig 15; Entscheid 20 (3), (5)); nie 0. Bis «alles übernehmen»
+  endete die Frist eines qualifizierten Abschlusses in Free mit dem
+  Abschluss selbst, es blieben nur die letzten drei. Nie wird früher
+  gelöscht als vorher: jede Frist ist mindestens so lang wie nach der alten
+  Regel (Prüffall `testTheRetentionNamesTheRunsWhoseBackupsStay`, Mutation
+  `lauf/schema-kept-days-filter`). Satz R vor dem Knopf nennt dieselbe Zahl
+  aus derselben Quelle (`AB_MCP_Transfer_View::replaces_html()`). Die
+  Bereinigung liest nur die gespeicherte Frist: Pro → Free behält jede
+  Frist, Free → Pro verlängert keine (Entscheid 20 (6); A7). Gespeicherte
+  Fristen werden nicht umgeschrieben (N2 der Fable-Prüfstelle 1, keine
+  Migration): ein qualifizierter Abschluss von vor «alles übernehmen» behält
+  seine Frist = Abschluss und bleibt, solange er unter den letzten drei ist.
 - Zeilen ohne gespeicherte Frist (`keep_until = 0`: Abschlüsse der Schema
   Version 2, vor der Frist) löscht die Bereinigung nie, qualifiziert oder
   nicht, wie alt auch immer: keine gespeicherte Frist sagt, was ihrem

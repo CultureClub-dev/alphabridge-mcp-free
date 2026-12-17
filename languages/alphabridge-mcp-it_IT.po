@@ -12069,12 +12069,6 @@ msgstr[0] "Questa versione resta nel backup di questo trasferimento per almeno %
 msgstr[1] "Questa versione resta nel backup di questo trasferimento per almeno %d giorni; fino ad allora la Via del ritorno in questa riga può ripristinarla."
 
 #, php-format
-msgid "If this takeover finishes, that version stays in its backup until %1$d more takeover has finished; if it stops part way, for at least %2$d days. Until then the Way back in this row can return it."
-msgid_plural "If this takeover finishes, that version stays in its backup until %1$d more takeovers have finished; if it stops part way, for at least %2$d days. Until then the Way back in this row can return it."
-msgstr[0] "Se questo trasferimento termina, questa versione resta nel suo backup finché non sarà terminato %1$d altro trasferimento; se si interrompe a metà, almeno %2$d giorni. Fino ad allora la Via del ritorno in questa riga può ripristinarla."
-msgstr[1] "Se questo trasferimento termina, questa versione resta nel suo backup finché non saranno terminati %1$d altri trasferimenti; se si interrompe a metà, almeno %2$d giorni. Fino ad allora la Via del ritorno in questa riga può ripristinarla."
-
-#, php-format
 msgid "The click replaces the version on the live site, the page “%s”."
 msgstr "Il clic sostituisce la versione sul sito di produzione, la pagina “%s”."
 

@@ -858,27 +858,23 @@ final class AB_MCP_Transfer_View {
 	 * version»: the click replaces the version on the live site, by the title
 	 * of the page there where it differs from the one the row names (B1 of
 	 * the Behebung at the end of «Paaren 2»), and how long the backup of the
-	 * takeover keeps it, as the clean-up keeps it (decision 20): at least the
-	 * days of AB_MCP_Protected_Store::backup_days() where it gives some (Pro
-	 * 30; AB_MCP_Sync_Schema::keep_until() gives a close that does not
-	 * qualify max( UNQUALIFIED_DAYS, days ), never less); else, where this
-	 * takeover closes qualified, until AB_MCP_Sync_Schema::KEEP_LAST more
-	 * qualified closes (rule 2), and where it stops part way, for at least
-	 * UNQUALIFIED_DAYS (rule 5; B3, T2), also where the days are not known
-	 * (null). No period the rules do not give.
+	 * takeover keeps it, as the clean-up keeps it (decision 20): at least
+	 * AB_MCP_Sync_Schema::kept_days() of AB_MCP_Protected_Store::backup_days(),
+	 * the one source of the period AB_MCP_Sync_Schema::keep_until() stores at
+	 * every close, qualified or not (Thomas 17.12.2026, W-R (b): 7 in Free,
+	 * 30 in Pro, never a fixed number in the text). Where the days are not
+	 * known (null), the close stores no period and the clean-up keeps the
+	 * backup as long as the run is there, so the 7 days of kept_days( 0 )
+	 * hold as well (B3, T2). No period the rules do not give.
 	 *
 	 * @param string $live The title of the page on the live site where it differs (replaced_title()), else ''.
 	 * @return string HTML, escaped.
 	 */
 	private static function replaces_html( $live = '' ) {
 		require_once __DIR__ . '/class-protected-store.php';
-		$days = (int) AB_MCP_Protected_Store::backup_days();
-		$keep = AB_MCP_Sync_Schema::KEEP_LAST;
-		$kept = $days > 0
-			/* translators: %d: days the backup of the takeover is kept at least. */
-			? sprintf( _n( 'That version is kept in the backup of this takeover for at least %d day; until then the Way back in this row can return it.', 'That version is kept in the backup of this takeover for at least %d days; until then the Way back in this row can return it.', $days, 'alphabridge-mcp' ), $days )
-			/* translators: 1: takeovers that finish before the backup of this one may be removed, 2: days the backup is kept at least where this takeover stops part way. */
-			: sprintf( _n( 'If this takeover finishes, that version stays in its backup until %1$d more takeover has finished; if it stops part way, for at least %2$d days. Until then the Way back in this row can return it.', 'If this takeover finishes, that version stays in its backup until %1$d more takeovers have finished; if it stops part way, for at least %2$d days. Until then the Way back in this row can return it.', $keep, 'alphabridge-mcp' ), $keep, AB_MCP_Sync_Schema::UNQUALIFIED_DAYS );
+		$days = AB_MCP_Sync_Schema::kept_days( AB_MCP_Protected_Store::backup_days() );
+		/* translators: %d: days the backup of the takeover is kept at least. */
+		$kept = sprintf( _n( 'That version is kept in the backup of this takeover for at least %d day; until then the Way back in this row can return it.', 'That version is kept in the backup of this takeover for at least %d days; until then the Way back in this row can return it.', $days, 'alphabridge-mcp' ), $days );
 		$replaces = '' === $live
 			? __( 'The click replaces the version on the live site.', 'alphabridge-mcp' )
 			/* translators: %s: the title of the page on the live site that the click replaces. */

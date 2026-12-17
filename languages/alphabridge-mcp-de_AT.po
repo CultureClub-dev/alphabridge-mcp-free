@@ -12069,12 +12069,6 @@ msgstr[0] "Diese Fassung bleibt in der Sicherung dieser Übernahme mindestens %d
 msgstr[1] "Diese Fassung bleibt in der Sicherung dieser Übernahme mindestens %d Tage erhalten; bis dahin kann der Rückweg in dieser Zeile sie zurückholen."
 
 #, php-format
-msgid "If this takeover finishes, that version stays in its backup until %1$d more takeover has finished; if it stops part way, for at least %2$d days. Until then the Way back in this row can return it."
-msgid_plural "If this takeover finishes, that version stays in its backup until %1$d more takeovers have finished; if it stops part way, for at least %2$d days. Until then the Way back in this row can return it."
-msgstr[0] "Wird diese Übernahme abgeschlossen, bleibt diese Fassung in ihrer Sicherung, bis %1$d weitere Übernahme abgeschlossen ist; bricht sie mittendrin ab, mindestens %2$d Tage. Bis dahin kann der Rückweg in dieser Zeile sie zurückholen."
-msgstr[1] "Wird diese Übernahme abgeschlossen, bleibt diese Fassung in ihrer Sicherung, bis %1$d weitere Übernahmen abgeschlossen sind; bricht sie mittendrin ab, mindestens %2$d Tage. Bis dahin kann der Rückweg in dieser Zeile sie zurückholen."
-
-#, php-format
 msgid "The click replaces the version on the live site, the page “%s”."
 msgstr "Der Klick ersetzt die Fassung auf der Live-Website, die Seite „%s“."
 

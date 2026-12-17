@@ -561,7 +561,7 @@ final class StoreInputsTest extends TestCase {
 					'fixed: 0'       => 0,
 					'fixed: 1'       => 1,
 				),
-				'valid'   => array( array( true, $now ), array( false, $now + 7 * $day ) ),
+				'valid'   => array( array( true, $now + 7 * $day ), array( false, $now + 7 * $day ) ),
 				'run'     => static fn( $v ) => AB_MCP_Sync_Schema::keep_until( $now, $v, 0 ),
 				'unknown' => static fn( $got ): bool => 0 === $got,
 			),

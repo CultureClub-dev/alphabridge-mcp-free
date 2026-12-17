@@ -946,7 +946,11 @@ final class AB_MCP_Transfer {
 	 * (other; Behebung L8), each with its entry, kind, subtype, identity
 	 * (identity_of()), why and sides (B4 of the Behebung at the end of
 	 * «Paaren»), and count, all of them; live, how
-	 * many are new or changed only on this site (keep). Null where a part
+	 * many are new or changed only on this site (keep); pieces, how many
+	 * entries of the whole report a takeover writes as a piece (own,
+	 * single.action of TAKEABLE, as pieces() lists them on all its pages;
+	 * step 4 of «alles übernehmen», which reads the pieces past the first
+	 * page from it). Null where a part
 	 * does not read. A piece is changed on both by its own action (single
 	 * choose; P2b of «Paaren», E: also one that waits outside for an unclear
 	 * pair it refers to), and its row has decide (decision_of()). Reads only.
@@ -958,10 +962,11 @@ final class AB_MCP_Transfer {
 	 */
 	private static function unpaired( array $found, array $taken = array(), $run = null ) {
 		$out    = array(
-			'same'  => 0,
-			'live'  => 0,
-			'count' => 0,
-			'rows'  => array(),
+			'same'   => 0,
+			'live'   => 0,
+			'count'  => 0,
+			'rows'   => array(),
+			'pieces' => 0,
 		);
 		$chosen = 0;
 		foreach ( $found['index']['parts'] as $part ) {
@@ -976,6 +981,10 @@ final class AB_MCP_Transfer {
 				$why    = 'pair' === $action ? (string) ( $entry['proposal'] ?? '' ) : $action;
 				// A pair with a proposal not known here counts as well (Behebung L8).
 				$why = 'pair' === $action && ! in_array( $why, array( 'equal', 'differs', 'uncertain' ), true ) ? 'other' : $why;
+				// Every piece of the whole report, as pieces() lists it.
+				if ( $own && in_array( $entry['single']['action'] ?? null, self::TAKEABLE, true ) ) {
+					++$out['pieces'];
+				}
 				if ( 'keep' === $action || 'equal' === $why ) {
 					++$out[ 'keep' === $action ? 'live' : 'same' ];
 				} elseif ( in_array( $why, array( 'differs', 'uncertain', 'choose', 'other' ), true ) && ++$out['count'] <= self::PIECES ) {
@@ -1898,8 +1907,11 @@ final class AB_MCP_Transfer {
 	/**
 	 * How long the backups of a run are kept, by the retention contract
 	 * (decision 20; AB_MCP_Sync_Schema::backup_rows()): open (kept while the
-	 * run is not closed), last_three (one of the last three qualified
-	 * closes, without an age), until (the period its close got), kept (a
+	 * run is not closed), last_three (the period its close got is reached,
+	 * and it is one of the last three qualified closes, kept without an age;
+	 * since «alles übernehmen» a qualified close in Free first has its own
+	 * period of AB_MCP_Sync_Schema::kept_days() and says until), until (the
+	 * period its close got), kept (a
 	 * close without a stored period, kept as long as it is there), way_back
 	 * (a way back that is not closed needs them), gone (the clean-up removes
 	 * them), unknown (the table could not be read: everything is kept).

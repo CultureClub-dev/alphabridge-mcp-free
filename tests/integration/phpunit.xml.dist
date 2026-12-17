@@ -44,6 +44,7 @@
             <file>SyncUnitPairsTest.php</file>
             <file>SyncPackageTest.php</file>
             <file>StagingTransferTest.php</file>
+            <file>TransferAllTest.php</file>
             <file>StagingWaysWithoutWriterTest.php</file>
             <file>SyncReportTest.php</file>
             <file>SyncSinglePieceTest.php</file>

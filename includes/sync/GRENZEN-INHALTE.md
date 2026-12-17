@@ -235,14 +235,16 @@ Menü-Schreiber in der Liste der Struktur dort
 - Satz R auf jeder Zeile mit diesem Knopf, vor dem Knopf
   (`AB_MCP_Transfer_View::replaces_html()`): «The click replaces the
   version on the live site.» und die Frist, die die Bereinigung der
-  Sicherung gibt: mit `AB_MCP_Protected_Store::backup_days()` grösser 0
-  «… for at least %d days …» (ein nicht qualifizierter Abschluss bekommt
-  `max( UNQUALIFIED_DAYS, days )`, nie weniger), sonst «If this takeover
-  finishes, that version stays in its backup until %1$d more takeovers
-  have finished; if it stops part way, for at least %2$d days. …» mit
-  `AB_MCP_Sync_Schema::KEEP_LAST` (3) und `UNQUALIFIED_DAYS` (7), auch wo
-  der Filter keine ganze Zahl gibt (`null`; Behebung am Ende von «Paaren
-  2», B3, T2). Ist der Titel der Seite
+  Sicherung gibt: «That version is kept in the backup of this takeover for
+  at least %d days; …» mit `AB_MCP_Sync_Schema::kept_days()` von
+  `AB_MCP_Protected_Store::backup_days()`, derselben Quelle, aus der
+  `keep_until()` die Frist jedes Abschlusses speichert (seit «alles
+  übernehmen», Thomas 17.12.2026: Free 7, Pro 30, nie eine feste Zahl im
+  Text). Gibt der Filter keine ganze Zahl (`null`), speichert der Abschluss
+  keine Frist und die Bereinigung behält die Sicherung, solange der Lauf da
+  ist; der Satz sagt dann 7 Tage, mindestens so lang. Der frühere Satz «If
+  this takeover finishes, … until %1$d more takeovers have finished …» der
+  Behebung am Ende von «Paaren 2» (B3, T2) entfällt. Ist der Titel der Seite
   auf Live ein anderer als der der Fassung von Staging, die die Zeile
   nennt, sagt der erste Satz, welche Seite der Klick ersetzt: «The click
   replaces the version on the live site, the page “%s”.» mit dem Titel auf
@@ -315,15 +317,13 @@ Menü-Schreiber in der Liste der Struktur dort
   gelingt, steht die Zeile wieder mit Knopf da; sonst die Zeile von A mit
   ihrem Hinweis. Die Zeile verspricht nicht mehr als die von A.
 - Die Sicherung der überschriebenen Fassung hält nur so lange, wie die
-  Bereinigung sie behält (Entscheid 20): in Free, bis `KEEP_LAST` (3)
-  weitere Übernahmen gelungen abgeschlossen sind (die letzten drei gelungenen
-  Abschlüsse bleiben); ein abgebrochener, als geprüft geschlossener oder
-  zurückgenommener Lauf 7 Tage
-  (`UNQUALIFIED_DAYS`); in Pro 30 Tage (Filter
+  Bereinigung sie behält (Entscheid 20): in Free jeder Abschluss mindestens
+  7 Tage (`AB_MCP_Sync_Schema::kept_days()`, seit «alles übernehmen» auch
+  ein gelungener), und darüber hinaus, solange er unter den letzten
+  `KEEP_LAST` (3) gelungenen Abschlüssen ist; in Pro 30 Tage (Filter
   `ab_mcp_staging_backup_days`). Danach kann der Rückweg sie nicht mehr
-  zurückholen. Satz R nennt nur die Frist, die `backup_days()`,
-  `KEEP_LAST` und `UNQUALIFIED_DAYS` geben; die Behaltensregeln ändert
-  «Paaren 2» nicht.
+  zurückholen. Satz R nennt nur die Frist, die `kept_days()` von
+  `backup_days()` gibt, dieselbe, die der Abschluss speichert.
 - Verwerfen auf der Seite gilt dauerhaft, aber begrenzt (M3, F7c, W3):
   `AB_MCP_Transfer::discard()` schreibt den Ausschluss in die Option
   `ab_mcp_sync_pairs_apart`, dann verwirft es über
