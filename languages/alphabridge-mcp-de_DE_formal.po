@@ -12595,3 +12595,11 @@ msgstr "Dieser Lauf macht in dieser Edition keinen Schritt: Mit AlphaBridge Pro,
 #, php-format
 msgid "This site has no run %d. Ask for the runs with wp_site_push action=status without a run_id (the open run); in this edition a takeover begins with the person on the page AlphaBridge → Staging."
 msgstr "Diese Website hat keinen Lauf %d. Die Läufe mit wp_site_push action=status ohne run_id abfragen (der offene Lauf); in dieser Edition beginnt eine Übernahme bei der Person auf der Seite AlphaBridge → Staging."
+
+#, php-format
+msgid "Run %1$d is a way back a person began on the page AlphaBridge → Staging and goes on there, not over the connection of an AI assistant: in its row of the list of runs a person goes on with it («Go on with the way back»). The page: %2$s"
+msgstr "Lauf %1$d ist ein Rückweg, den eine Person auf der Seite AlphaBridge → Staging begonnen hat, und geht dort weiter, nicht über die Verbindung eines KI-Assistenten: In seiner Zeile der Liste der Läufe setzt eine Person ihn fort („Rückweg fortsetzen“). Die Seite: %2$s"
+
+#, php-format
+msgid "Run %d is closed as checked: nothing was put back, and the site takes a new run again. What its way back had not taken back yet stays as written; take it back with the steps of the run that wrote on this page while its backups are kept."
+msgstr "Lauf %d ist als geprüft abgeschlossen: Nichts wurde zurückgelegt, und die Website nimmt wieder einen neuen Lauf an. Was sein Rückweg noch nicht zurückgenommen hatte, bleibt wie geschrieben; es lässt sich auf dieser Seite bei den Schritten des schreibenden Laufs zurücknehmen, solange seine Sicherungen aufbewahrt werden."

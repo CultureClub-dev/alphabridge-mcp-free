@@ -32,7 +32,9 @@ use AB_MCP_Own_Abilities;
 use AB_MCP_REST_Controller;
 use AB_MCP_Settings;
 use AB_MCP_Staging_Gate;
+use AB_MCP_Sync_AI_Run;
 use AB_MCP_Sync_Push;
+use AB_MCP_Sync_Revert;
 use AB_MCP_Sync_Run;
 use AB_MCP_Sync_Schema;
 use AB_MCP_Transfer;
@@ -191,6 +193,27 @@ final class SyncAiRunTest extends TestCase {
 			}
 		}
 		self::fail( 'No further write step was done.' );
+	}
+
+	/** A piece taken over by the person on the page («Take over»): its run, closed. */
+	private static function person_took_over( string $name ): int {
+		$made      = AB_MCP_Staging_Gate::as_person( static fn(): array => self::planned( array( $name ) ) );
+		$report_id = (string) $made['report']['report_id'];
+		$n         = (int) self::entry( $made['report']['all'], $name )['n'];
+		$form      = AB_MCP_Staging_Gate::as_person( static fn() => AB_MCP_Sync_Push::plan_for_person( array( 'report_id' => $report_id, 'entry' => $n ) ) );
+		self::assertIsArray( $form, is_wp_error( $form ) ? $form->get_error_message() : '' );
+		$run_id = 0;
+		$said   = AB_MCP_Transfer::take_over( $report_id, $n, (string) $form['form'], true, $run_id );
+		self::assertIsString( $said, is_wp_error( $said ) ? $said->get_error_message() : '' );
+		self::assertSame( 'closed_done', AB_MCP_Sync_Run::get( $run_id )['state'], $said );
+		return $run_id;
+	}
+
+	/** The write step of a run of one pair and the state of its way back as the page shows it. */
+	private static function pair_form( int $run_id ): array {
+		$seq   = (int) array_key_first( self::writes_of( $run_id ) );
+		$forms = array_column( AB_MCP_Transfer::view( array( 'run' => $run_id ) )['run']['pairs'], 'plan_state', 'seq' );
+		return array( $seq, (string) ( $forms[ $seq ] ?? '' ) );
 	}
 
 	/* ----------------------------------------------------------------- T1 */
@@ -588,5 +611,92 @@ final class SyncAiRunTest extends TestCase {
 				self::assertStringContainsString( $url, $said, "$edition, $where" );
 			}
 		}
+	}
+
+	/* ------------------------------------------------- end of the branch */
+
+	/**
+	 * H1 (Codex at the end of the branch, 1). Prüft: a way back the person
+	 * begins on the page belongs to the person (the switch of the person
+	 * open, as a takeover): «Take this pair back» makes a run of the person;
+	 * the WordPress adapter of the same account (connection user) is refused
+	 * action=next on such a way back with its way on the page and writes
+	 * nothing, its status names no action=next; the person goes on with it
+	 * on the page to its end, as before.
+	 * Sonst (Rot): the way back of the page carries the connection user of
+	 * the adapter, and the AI takes the pair back in Free.
+	 */
+	public function testAWayBackOfThePersonGoesOnOnThePageOnly(): void {
+		$here = self::changed( array( 'ueber', 'kontakt' ) );
+		$url  = AB_MCP_Guidance::settings_url( AB_MCP_Transfer::ANCHOR );
+
+		$run_id        = self::person_took_over( 'post:ueber' );
+		[ $seq, $form ] = self::pair_form( $run_id );
+		$back          = AB_MCP_Transfer::take_back( $run_id, $seq, $form, true );
+		self::assertIsString( $back, is_wp_error( $back ) ? $back->get_error_message() : '' );
+		self::assertStringStartsWith( 'Taken back', $back );
+		$way = AB_MCP_Sync_Run::get( (int) $GLOBALS['wpdb']->get_var( 'SELECT MAX(run_id) FROM `' . AB_MCP_Sync_Schema::table( 'runs' ) . '`' ) ); // phpcs:ignore WordPress.DB
+		self::assertSame( 'revert', $way['type'] );
+		self::assertTrue( AB_MCP_Sync_AI_Run::of_person( $way ), 'The way back of «Take this pair back» is the person\'s.' );
+
+		// Open, as the page begins it before it goes on with it.
+		$run_id        = self::person_took_over( 'post:kontakt' );
+		[ $seq, $form ] = self::pair_form( $run_id );
+		$begun         = AB_MCP_Staging_Gate::as_person( static fn() => AB_MCP_Sync_Revert::begin_for_person( array( 'run_id' => $run_id, 'steps' => array( $seq ) ), $form, true ) );
+		self::assertIsArray( $begun, is_wp_error( $begun ) ? $begun->get_error_message() : '' );
+		$way  = (int) $begun['run_id'];
+		$next = self::revert( array( 'action' => 'next', 'run_id' => $way ) );
+		self::assertInstanceOf( \WP_Error::class, $next, 'The adapter goes on with no way back of the person.' );
+		self::assertSame( 'ab_mcp_sync_run_foreign', $next->get_error_code() );
+		self::assertStringContainsString( sprintf( 'Run %d is a way back a person began on the page AlphaBridge → Staging and goes on there', $way ), $next->get_error_message() );
+		self::assertStringContainsString( $url, $next->get_error_message() );
+		self::assertStringContainsString( 'Zwei', self::content_a( $here['kontakt'] ), 'The adapter wrote nothing back.' );
+		$status = self::push( array( 'action' => 'status' ) );
+		self::assertIsArray( $status, is_wp_error( $status ) ? $status->get_error_message() : '' );
+		self::assertStringNotContainsString( 'action=next', $status['next'] );
+		self::assertStringContainsString( sprintf( 'Run %d is a way back a person began', $way ), $status['next'] );
+
+		$row = AB_MCP_Transfer::run_row( AB_MCP_Sync_Run::get( $way ), null );
+		self::assertTrue( $row['go_on'], 'The person goes on with it on the page.' );
+		self::assertNull( $row['checked'] );
+		$said = AB_MCP_Transfer::go_on( $way );
+		self::assertIsString( $said, is_wp_error( $said ) ? $said->get_error_message() : '' );
+		self::assertStringStartsWith( 'Taken back', $said );
+		self::assertStringContainsString( 'Eins', self::content_a( $here['kontakt'] ), $said );
+	}
+
+	/**
+	 * M4 (Codex at the end of the branch, 4). Prüft: a way back of content
+	 * begun under Pro over a token (reverting, no step of it run yet), then
+	 * the licence ends and the token is gone: the page offers «Close as
+	 * checked» in its row; the close writes nothing back, says what stays,
+	 * and the site takes a new takeover again.
+	 * Sonst (Rot): the person can neither go on with it, nor abort it, nor
+	 * close it, and the one open run stays taken.
+	 */
+	public function testAWayBackWithoutItsConnectionIsClosedAsCheckedOnThePage(): void {
+		$here  = self::changed( array( 'd1', 'd2' ) );
+		$token = new ReflectionProperty( AB_MCP_Auth::class, 'current_token_hash' );
+		$token->setValue( null, str_repeat( 'c', 64 ) );
+		$run_id = self::begun_under_pro( array( 'post:d1', 'post:d2' ) );
+		self::one_more_write( $run_id );
+		self::assertSame( 'reverting', self::way_back_begun( $run_id, 'Pro, a token' )['state'] );
+		AB_MCP_IT_Edition::end();
+		$token->setValue( null, '' );
+		$before = array_map( array( self::class, 'content_a' ), $here );
+
+		$row = AB_MCP_Transfer::run_row( AB_MCP_Sync_Run::get( $run_id ), null );
+		self::assertFalse( $row['go_on'] );
+		self::assertFalse( $row['abort'] );
+		self::assertIsString( $row['checked'], 'The page offers «Close as checked».' );
+		$said = AB_MCP_Transfer::close_checked( $run_id, (string) $row['checked'], true );
+		self::assertIsString( $said, is_wp_error( $said ) ? $said->get_error_message() : '' );
+		self::assertStringStartsWith( sprintf( 'Run %d is closed as checked: nothing was put back', $run_id ), $said );
+		self::assertSame( 'closed_checked', AB_MCP_Sync_Run::get( $run_id )['state'], $said );
+		self::assertSame( $before, array_map( array( self::class, 'content_a' ), $here ), 'Nothing was written back.' );
+		self::assertNull( AB_MCP_Sync_Run::open_run(), 'The one open run is free.' );
+		$left = array_search( true, array_map( static fn( string $c ): bool => str_contains( $c, 'Eins' ), $before ), true );
+		self::assertIsString( $left, 'A page the run did not write.' );
+		self::person_took_over( 'post:' . $left );
 	}
 }

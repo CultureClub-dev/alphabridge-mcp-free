@@ -1855,7 +1855,10 @@ final class AB_MCP_Transfer {
 		// without the entrance (z2 of AB_MCP_Sync_Run::admin_close(), for
 		// whoever began it): the print of the form, from the same reading;
 		// an interrupted run has its form above the list.
-		$checked = 'z2' === AB_MCP_Sync_Run::admin_close( $run, $steps ) ? AB_MCP_Sync_Run::interruption_print( $run, $steps ) : null;
+		// Also a way back nobody here goes on with (z3, M4: its connection is
+		// gone after the licence ended), closed the same way.
+		$admin   = AB_MCP_Sync_Run::admin_close( $run, $steps );
+		$checked = 'z2' === $admin || ( null === $admin && AB_MCP_Sync_Run::stands_still( $run, $steps ) ) ? AB_MCP_Sync_Run::interruption_print( $run, $steps ) : null;
 		return array(
 			'run_id'  => (int) $run['run_id'],
 			'type'    => (string) $run['type'],
@@ -1883,8 +1886,8 @@ final class AB_MCP_Transfer {
 
 	/**
 	 * Whether the list offers «Go on» for a run that is open: a way back of
-	 * this person (its owner as wp_site_revert checks it, the switch
-	 * closed), or the takeover of one piece of this person (its owner
+	 * this person (its owner as wp_site_revert checks it, as_owner()), or
+	 * the takeover of one piece of this person (its owner
 	 * checked with the switch of the person open, as go_on() runs it). Going
 	 * on needs the key (Codex round 2 of branch 12, B); where «Close as
 	 * checked» is offered for a way back, it is the one way (Codex on 5.2).
@@ -1900,7 +1903,21 @@ final class AB_MCP_Transfer {
 		if ( self::piece( $run ) ) {
 			return null === AB_MCP_Staging_Gate::as_person( static fn() => AB_MCP_Sync_Run::owner_refusal( $run ) );
 		}
-		return 'revert' === $run['type'] && null === AB_MCP_Sync_Run::owner_refusal( $run );
+		return 'revert' === $run['type'] && null === self::as_owner( $run, static fn() => AB_MCP_Sync_Run::owner_refusal( $run ) );
+	}
+
+	/**
+	 * Run a function as the owner of a way back on the page: with the switch
+	 * of the person open where the person began it (AB_MCP_Sync_AI_Run::
+	 * of_person(), H1), else as the account of wp-admin (a way back begun
+	 * on the page before the person had its own).
+	 *
+	 * @param mixed    $run The run; anything else is none of the person.
+	 * @param callable $fn  The function.
+	 * @return mixed|WP_Error What it returns; WP_Error where the switch does not open.
+	 */
+	private static function as_owner( $run, callable $fn ) {
+		return is_array( $run ) && AB_MCP_Sync_AI_Run::of_person( $run ) ? AB_MCP_Staging_Gate::as_person( $fn ) : $fn();
 	}
 
 	/**
@@ -2199,6 +2216,10 @@ final class AB_MCP_Transfer {
 			/* translators: %d: run number. */
 			return sprintf( __( 'Run %d is closed as checked without the way back for code (its entrance is not loaded): nothing was swapped or put back, each of its steps stays as it is, and the site takes a new run again. The steps of the way back it had not run can be taken back once the way back for code is here again and the key of the staging site is confirmed (wp_site_revert action=plan for the run that wrote), and only while the backups of the run that wrote are still in the protected store.', 'alphabridge-mcp' ), (int) $run_id ) . ' ' . self::after( $closed );
 		}
+		if ( 'z3' === ( $closed['admin'] ?? null ) ) {
+			/* translators: %d: run number. */
+			return sprintf( __( 'Run %d is closed as checked: nothing was put back, and the site takes a new run again. What its way back had not taken back yet stays as written; take it back with the steps of the run that wrote on this page while its backups are kept.', 'alphabridge-mcp' ), (int) $run_id ) . ' ' . self::after( $closed );
+		}
 		/* translators: %d: run number. */
 		return sprintf( __( 'Run %d is closed as checked. Nothing was written; the pairs of its steps left begun are unclear until a person aligns them (wp_site_pairs), and the site takes a new run again.', 'alphabridge-mcp' ), (int) $run_id ) . ' ' . self::after( $closed );
 	}
@@ -2331,13 +2352,18 @@ final class AB_MCP_Transfer {
 	 */
 	public static function take_back( $run_id, $seq, $state, $confirmed ) {
 		self::load();
-		$begun = AB_MCP_Sync_Revert::begin_for_person(
-			array(
-				'run_id' => (int) $run_id,
-				'steps'  => array( (int) $seq ),
-			),
-			$state,
-			$confirmed
+		// Begun with the switch of the person open, as a takeover is: the way
+		// back belongs to the person, and no AI with the same account goes on
+		// with it (H1).
+		$begun = AB_MCP_Staging_Gate::as_person(
+			static fn() => AB_MCP_Sync_Revert::begin_for_person(
+				array(
+					'run_id' => (int) $run_id,
+					'steps'  => array( (int) $seq ),
+				),
+				$state,
+				$confirmed
+			)
 		);
 		if ( is_wp_error( $begun ) ) {
 			return self::refusal_of_back( $begun );
@@ -2364,7 +2390,7 @@ final class AB_MCP_Transfer {
 	 */
 	public static function take_run_back( $run_id, $state, $confirmed, &$way = 0, $steps = null ) {
 		self::load();
-		$begun = AB_MCP_Sync_Revert::begin_for_person( array( 'run_id' => (int) $run_id ) + ( null === $steps ? array() : array( 'steps' => array_map( 'intval', (array) $steps ) ) ), $state, $confirmed );
+		$begun = AB_MCP_Staging_Gate::as_person( static fn() => AB_MCP_Sync_Revert::begin_for_person( array( 'run_id' => (int) $run_id ) + ( null === $steps ? array() : array( 'steps' => array_map( 'intval', (array) $steps ) ) ), $state, $confirmed ) );
 		if ( is_wp_error( $begun ) ) {
 			$open = 'ab_mcp_sync_run_open' === $begun->get_error_code() ? AB_MCP_Sync_Run::open_run() : null;
 			/* translators: %d: run number. */
@@ -2557,8 +2583,8 @@ final class AB_MCP_Transfer {
 
 	/**
 	 * Go on with a run this person began here: the takeover of one piece
-	 * (go_on_piece()), or a way back (its run belongs to their account over
-	 * wp-admin): action=next of the tool until it is closed, at most
+	 * (go_on_piece()), or a way back (its run belongs to the person, as_owner()):
+	 * action=next of the tool until it is closed, at most
 	 * NEXT_CALLS calls. A way back that left steps out closes with
 	 * findings, and the sentence ends with the steps it left out and the
 	 * way on (AB_MCP_Sync_Engine::left_out_note(); T4-9, P1 of the steering),
@@ -2574,13 +2600,14 @@ final class AB_MCP_Transfer {
 			return self::go_on_piece( (int) $run_id );
 		}
 		$answer = null;
+		$next   = static fn() => AB_MCP_Sync_Revert::call(
+			array(
+				'action' => 'next',
+				'run_id' => (int) $run_id,
+			)
+		);
 		for ( $i = 0; $i < self::NEXT_CALLS; $i++ ) {
-			$answer = AB_MCP_Sync_Revert::call(
-				array(
-					'action' => 'next',
-					'run_id' => (int) $run_id,
-				)
-			);
+			$answer = self::as_owner( $run, $next );
 			if ( is_wp_error( $answer ) ) {
 				return $answer;
 			}

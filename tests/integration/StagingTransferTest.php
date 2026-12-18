@@ -503,7 +503,8 @@ final class StagingTransferTest extends TestCase {
 		$reverts = AB_MCP_Sync_Run::reverts_of( $run_id );
 		self::assertCount( 1, $reverts );
 		self::assertSame( array( 'revert', 'closed_reverted', self::admin() ), array( $reverts[0]['type'], $reverts[0]['state'], (int) $reverts[0]['user_id'] ) );
-		self::assertNull( AB_MCP_Sync_Run::owner_refusal( $reverts[0] ), 'The run of the way back is the person\'s, over wp-admin.' );
+		self::assertNull( \AB_MCP_Staging_Gate::as_person( static fn() => AB_MCP_Sync_Run::owner_refusal( $reverts[0] ) ), 'The run of the way back is the person\'s, over wp-admin.' );
+		self::assertNotNull( AB_MCP_Sync_Run::owner_refusal( $reverts[0] ), 'Not that of the WordPress adapter of the same account (H1).' );
 		self::assertNull( AB_MCP_Sync_Run::open_run() );
 
 		$view = AB_MCP_Transfer::view( array( 'run' => $run_id ) );

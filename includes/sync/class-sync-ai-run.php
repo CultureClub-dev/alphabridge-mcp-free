@@ -147,14 +147,14 @@ final class AB_MCP_Sync_AI_Run {
 	 * judged apart from who may serve it now, which the gate and the account
 	 * decide): its connection is that of the person of its account
 	 * (AB_MCP_Staging_Gate::as_person(), AB_MCP_Sync_Run::connection()),
-	 * whichever administrator it is. Only a run of type push: the person
-	 * takes pairs back over the connection user, as the adapter does.
+	 * whichever administrator it is: a takeover, or a way back the person
+	 * began on the page (AB_MCP_Transfer::take_back(), take_run_back()).
 	 *
 	 * @param array $run The run.
 	 * @return bool
 	 */
 	public static function of_person( array $run ) {
-		return 'push' === ( $run['type'] ?? '' ) && hash_equals( hash( 'sha256', 'ab-sync-run|person:' . (int) ( $run['user_id'] ?? 0 ) ), (string) ( $run['connection'] ?? '' ) );
+		return in_array( $run['type'] ?? '', array( 'push', 'revert' ), true ) && hash_equals( hash( 'sha256', 'ab-sync-run|person:' . (int) ( $run['user_id'] ?? 0 ) ), (string) ( $run['connection'] ?? '' ) );
 	}
 
 	/**
@@ -162,10 +162,14 @@ final class AB_MCP_Sync_AI_Run {
 	 * the way of a run (AB_MCP_Sync_Run::way()): it goes on on the page,
 	 * never with action=next of a connection, with the address.
 	 *
-	 * @param array $run The open run of type push.
+	 * @param array $run The open run (push, or revert: a way back runs to its end and is not aborted).
 	 * @return string
 	 */
 	public static function person_open( array $run ) {
+		if ( 'revert' === $run['type'] ) {
+			/* translators: 1: run number, 2: the address of the page AlphaBridge → Staging. */
+			return sprintf( __( 'Run %1$d is a way back a person began on the page AlphaBridge → Staging and goes on there, not over the connection of an AI assistant: in its row of the list of runs a person goes on with it («Go on with the way back»). The page: %2$s', 'alphabridge-mcp' ), (int) $run['run_id'], AB_MCP_Guidance::settings_url( AB_MCP_Transfer::ANCHOR ) );
+		}
 		/* translators: 1: run number, 2: the address of the page AlphaBridge → Staging. */
 		return sprintf( __( 'Run %1$d was begun by a person on the page AlphaBridge → Staging and goes on there, not over the connection of an AI assistant: in its row of the list of runs a person goes on with it or aborts it. The page: %2$s', 'alphabridge-mcp' ), (int) $run['run_id'], AB_MCP_Guidance::settings_url( AB_MCP_Transfer::ANCHOR ) );
 	}

@@ -12595,3 +12595,11 @@ msgstr "Questa esecuzione non esegue alcun passaggio in questa edizione: con Alp
 #, php-format
 msgid "This site has no run %d. Ask for the runs with wp_site_push action=status without a run_id (the open run); in this edition a takeover begins with the person on the page AlphaBridge → Staging."
 msgstr "Questo sito non ha alcuna esecuzione %d. Chiedi le esecuzioni con wp_site_push action=status senza run_id (l'esecuzione aperta); in questa edizione un trasferimento inizia dalla persona nella pagina AlphaBridge → Staging."
+
+#, php-format
+msgid "Run %1$d is a way back a person began on the page AlphaBridge → Staging and goes on there, not over the connection of an AI assistant: in its row of the list of runs a person goes on with it («Go on with the way back»). The page: %2$s"
+msgstr "L'esecuzione %1$d è una via del ritorno avviata da una persona nella pagina AlphaBridge → Staging e prosegue lì, non tramite la connessione di un assistente IA: nella sua riga dell'elenco delle esecuzioni una persona la prosegue («Prosegui la via del ritorno»). La pagina: %2$s"
+
+#, php-format
+msgid "Run %d is closed as checked: nothing was put back, and the site takes a new run again. What its way back had not taken back yet stays as written; take it back with the steps of the run that wrote on this page while its backups are kept."
+msgstr "L'esecuzione %d è chiusa come verificata: non è stato rimesso nulla al suo posto, e il sito accetta di nuovo una nuova esecuzione. Ciò che la sua via del ritorno non aveva ancora riportato indietro resta come scritto; riportalo indietro in questa pagina con i passaggi dell'esecuzione che ha scritto, finché i suoi backup sono conservati."
