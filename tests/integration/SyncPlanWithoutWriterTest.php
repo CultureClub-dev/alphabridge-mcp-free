@@ -326,8 +326,12 @@ final class SyncPlanWithoutWriterTest extends TestCase {
 		return (string) $package['package_id'];
 	}
 
-	/** A tool of the staging group through the gate of the plugin, in this process. */
+	/**
+	 * A tool of the staging group through the gate of the plugin, in this process; Pro from the
+	 * first call of wp_site_push or wp_site_revert on (AB_MCP_IT_Edition).
+	 */
 	private static function gated( string $name, array $a ) {
+		\AB_MCP_IT_Edition::pro_for( $name );
 		$r = new AB_MCP_Tool_Registry();
 		AB_MCP_Tools_Staging::register( $r );
 		return AB_MCP_REST_Controller::run_tool( $name, $r->get( $name ), $a );
@@ -528,6 +532,7 @@ final class SyncPlanWithoutWriterTest extends TestCase {
 		$entry  = self::entry( $report, 'post', 'post', 'tips' );
 		$bild   = self::entry( $report, 'attachment', 'attachment', '2026/10/bild.jpg' );
 		$args   = self::args( $report, array( $entry ) );
+		\AB_MCP_IT_Edition::pro();
 		$alone  = AB_MCP_Sync_Push::plan( $args );
 		self::assertIsArray( $alone, is_wp_error( $alone ) ? $alone->get_error_message() : '' );
 		self::without( 'attachment' );
@@ -570,6 +575,7 @@ final class SyncPlanWithoutWriterTest extends TestCase {
 		$entry  = self::entry( $report, 'post', 'post', 'tips' );
 		$bild   = self::entry( $report, 'attachment', 'attachment', '2026/10/bild.jpg' );
 		$args   = self::args( $report, array( $entry, $bild ) );
+		\AB_MCP_IT_Edition::pro();
 		$with   = AB_MCP_Sync_Push::plan( $args );
 		self::assertIsArray( $with, is_wp_error( $with ) ? $with->get_error_message() : '' );
 		$this->loaded( array( 'attachment' => array( AB_MCP_Sync_Writers::WHOLE => AttachmentWriterWithoutSharedPaths::class ) ) );
@@ -604,6 +610,7 @@ final class SyncPlanWithoutWriterTest extends TestCase {
 		$args   = self::args( $report, array_merge( self::others( $report ), array( $tips ) ) );
 		self::waits_of( $report, 'menu_item' );
 		self::only_post();
+		\AB_MCP_IT_Edition::pro();
 		$plan = AB_MCP_Sync_Push::plan( $args );
 		self::assertIsArray( $plan, is_wp_error( $plan ) ? $plan->get_error_message() : '' );
 		$preview = self::gated( 'wp_site_push', $args );

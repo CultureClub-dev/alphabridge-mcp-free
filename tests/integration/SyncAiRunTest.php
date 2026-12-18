@@ -1,0 +1,352 @@
+<?php
+/**
+ * The run of an AI assistant only with AlphaBridge Pro («KI nur mit Pro»,
+ * part 1: the push; auftrag-bau-ki-pro.md F1, F2, T1 to T6, with the changes
+ * of Prüfstelle 1): in Free the person on the page AlphaBridge → Staging
+ * takes over, and a connection (a token, the abilities adapter) begins no
+ * run with wp_site_push and takes no step of a run it began under Pro;
+ * status and abort go. Each refusal names the way of the person, with the
+ * address of the page. The edition is read fail closed: only 'pro',
+ * 'agency' and 'trial' (as AB_MCP_Option_Guard reads it).
+ *
+ * The edition is set here by each case itself (AB_MCP_IT_Edition, never
+ * through the helpers that set it for a run of an assistant), so that a case
+ * in Free stays in Free.
+ *
+ * @package AlphaBridge_MCP
+ */
+
+declare( strict_types = 1 );
+
+namespace AlphaBridge\Tests\Integration;
+
+use AB_MCP_Ability_Broker;
+use AB_MCP_Auth;
+use AB_MCP_Guidance;
+use AB_MCP_IT_Edition;
+use AB_MCP_Own_Abilities;
+use AB_MCP_REST_Controller;
+use AB_MCP_Settings;
+use AB_MCP_Staging_Gate;
+use AB_MCP_Sync_Push;
+use AB_MCP_Sync_Run;
+use AB_MCP_Sync_Schema;
+use AB_MCP_Transfer;
+use PHPUnit\Framework\TestCase;
+use ReflectionProperty;
+
+require_once __DIR__ . '/support/trait-sync-content-helpers.php';
+
+final class SyncAiRunTest extends TestCase {
+
+	use SyncContentHelpers {
+		tearDown as private content_tear_down;
+	}
+
+	/** The code of the refusal. */
+	private const CODE = 'ab_mcp_sync_run_edition';
+
+	protected function tearDown(): void {
+		( new ReflectionProperty( AB_MCP_Auth::class, 'current_token_hash' ) )->setValue( null, '' );
+		remove_all_filters( 'ab_mcp_site_edition' );
+		$this->content_tear_down();
+	}
+
+	/* ------------------------------------------------------------ helpers */
+
+	/** wp_site_push through the gate of the plugin as an assistant calls it, the edition as the case set it. */
+	private static function push( array $a ) {
+		return AB_MCP_REST_Controller::run_tool( 'wp_site_push', self::def( 'wp_site_push' ), $a );
+	}
+
+	/** The runs of this site, closed ones as well. */
+	private static function runs(): int {
+		global $wpdb;
+		return (int) $wpdb->get_var( 'SELECT COUNT(*) FROM `' . AB_MCP_Sync_Schema::table( 'runs' ) . '`' ); // phpcs:ignore WordPress.DB
+	}
+
+	/** The message of the refusal of the edition, asserted as one. */
+	private static function refused( $answer, string $why ): string {
+		self::assertInstanceOf( \WP_Error::class, $answer, $why . ': ' . wp_json_encode( $answer ) );
+		self::assertSame( self::CODE, $answer->get_error_code(), $why . ': ' . $answer->get_error_message() );
+		return $answer->get_error_message();
+	}
+
+	/** A preview of wp_site_push, asserted as one. */
+	private static function previewed( $answer, string $why ): array {
+		self::assertIsArray( $answer, $why . ': ' . ( is_wp_error( $answer ) ? $answer->get_error_code() . ' ' . $answer->get_error_message() : '' ) );
+		self::assertTrue( $answer['confirm_required'] ?? null, $why );
+		self::assertMatchesRegularExpression( '/\S/', (string) ( $answer['confirm_token'] ?? '' ), $why );
+		return $answer;
+	}
+
+	/**
+	 * Pages the same on both sites and paired, changed on the staging site
+	 * afterwards: their ids here by name.
+	 */
+	private static function changed( array $names ): array {
+		self::pair();
+		$here  = array();
+		$there = array();
+		foreach ( $names as $name ) {
+			$args = self::page( $name, '<!-- wp:paragraph --><p>Eins</p><!-- /wp:paragraph -->' );
+			$id   = wp_insert_post( wp_slash( $args ), true );
+			self::assertIsInt( $id );
+			$here[ $name ]  = $id;
+			$there[ $name ] = self::on_b( $args );
+		}
+		self::paired( self::staged() );
+		foreach ( $there as $id ) {
+			self::b(
+				array(
+					array(
+						'op'   => 'update_post',
+						'args' => array(
+							'ID'           => $id,
+							'post_content' => '<!-- wp:paragraph --><p>Zwei</p><!-- /wp:paragraph -->',
+						),
+					),
+				)
+			);
+		}
+		return $here;
+	}
+
+	/** The content of a post of A, read anew. */
+	private static function content_a( int $id ): string {
+		clean_post_cache( $id );
+		return (string) get_post( $id )->post_content;
+	}
+
+	/** The states of the write steps of a run, by seq. */
+	private static function writes_of( int $run_id ): array {
+		$out = array();
+		foreach ( AB_MCP_Sync_Run::steps( $run_id ) as $step ) {
+			if ( 'write' === $step['op'] ) {
+				$out[ (int) $step['seq'] ] = $step['state'];
+			}
+		}
+		return $out;
+	}
+
+	/** next until one more write step of the run is done than before. */
+	private static function one_more_write( int $run_id ): void {
+		$done = count( array_keys( self::writes_of( $run_id ), 'done', true ) );
+		for ( $i = 0; $i < 8; $i++ ) {
+			$answer = self::push( array( 'action' => 'next', 'run_id' => $run_id ) );
+			self::assertIsArray( $answer, is_wp_error( $answer ) ? $answer->get_error_message() : '' );
+			if ( count( array_keys( self::writes_of( $run_id ), 'done', true ) ) > $done ) {
+				return;
+			}
+		}
+		self::fail( 'No further write step was done.' );
+	}
+
+	/* ----------------------------------------------------------------- T1 */
+
+	/**
+	 * T1. Prüft: in Free a connection with a token, whose report of the
+	 * paired production site is worked out, asks wp_site_push action=plan
+	 * through the gate of the plugin: the refusal of the edition, without a
+	 * token and without a run; its text has the address of the page
+	 * «Staging», the buttons of the person, the way to pass it on, and
+	 * neither a price nor a link to buy.
+	 * Sonst (Rot): the preview with its confirm_token.
+	 */
+	public function testInFreeAConnectionWithATokenBeginsNoRunAndIsGivenTheWayOfThePerson(): void {
+		( new ReflectionProperty( AB_MCP_Auth::class, 'current_token_hash' ) )->setValue( null, str_repeat( 'b', 64 ) );
+		self::assertSame( 'token', AB_MCP_Staging_Gate::connection()['kind'] );
+		self::changed( array( 'ueber' ) );
+		$planned = self::planned( array( 'post:ueber' ) );
+		self::assertFalse( has_filter( 'ab_mcp_site_edition' ), 'Free.' );
+
+		$says = self::refused( self::push( $planned['args'] ), 'Free, a token' );
+		self::assertSame( 0, self::runs(), 'No run.' );
+		self::assertStringContainsString( AB_MCP_Guidance::settings_url( AB_MCP_Transfer::ANCHOR ), $says, 'The address of the page.' );
+		self::assertStringContainsString( 'AlphaBridge → Staging', $says );
+		self::assertStringContainsString( '«Fetch the state from staging»', $says, 'The button of the person.' );
+		self::assertStringContainsString( '«Take over all»', $says );
+		self::assertStringContainsString( 'With AlphaBridge Pro, active with a licence, the AI assistant carries the takeover out itself.', $says );
+		self::assertStringContainsString( 'Do not call this again in this edition; once it is done, check the result with wp_site_diff.', $says, 'The closing sentence: no «try again».' );
+		self::assertStringNotContainsString( 'try again', $says );
+		self::assertDoesNotMatchRegularExpression( '/€|\$|CHF|price|buy|purchase|checkout|https?:\/\/(?!127\.0\.0\.1)/i', $says, 'No price and no link to buy.' );
+	}
+
+	/* ----------------------------------------------------------------- T2 */
+
+	/**
+	 * T2. Prüft: the edition is read fail closed: 'pro', 'agency' and 'trial'
+	 * give the preview as before; an empty string, 'enterprise', true and an
+	 * array give the refusal.
+	 * Sonst (Rot): a cast to a string or a loose comparison lets true through.
+	 */
+	public function testTheEditionIsReadFailClosed(): void {
+		self::changed( array( 'ueber' ) );
+		$args = self::planned( array( 'post:ueber' ) )['args'];
+		foreach ( array( 'pro', 'agency', 'trial' ) as $edition ) {
+			add_filter( 'ab_mcp_site_edition', static fn() => $edition );
+			self::previewed( self::push( $args ), $edition );
+			remove_all_filters( 'ab_mcp_site_edition' );
+		}
+		foreach ( array( '' => '', 'enterprise' => 'enterprise', 'true' => true, 'an array' => array( 'pro' ), 'PRO' => 'PRO' ) as $name => $edition ) {
+			add_filter( 'ab_mcp_site_edition', static fn() => $edition );
+			self::refused( self::push( $args ), 'Edition ' . $name );
+			remove_all_filters( 'ab_mcp_site_edition' );
+		}
+		self::assertSame( 0, self::runs() );
+	}
+
+	/* ----------------------------------------------------------------- T3 */
+
+	/**
+	 * T3. Prüft: the same plan through the abilities adapter
+	 * (AB_MCP_Own_Abilities::execute(), the connection user) is refused the
+	 * same way; wp_run_ability with the name of the ability of wp_site_push
+	 * runs nothing, as before.
+	 * Sonst (Rot): the lock holds for a token only, and the adapter plans.
+	 */
+	public function testInFreeTheAbilitiesAdapterBeginsNoRun(): void {
+		self::changed( array( 'ueber' ) );
+		$args = self::planned( array( 'post:ueber' ) )['args'];
+		AB_MCP_Settings::set( AB_MCP_Own_Abilities::SETTING, true );
+		self::assertSame( 'user', AB_MCP_Staging_Gate::connection()['kind'] );
+
+		self::refused( AB_MCP_Own_Abilities::execute( 'wp_site_push', $args ), 'The adapter' );
+		$own = AB_MCP_Ability_Broker::run(
+			array(
+				'name'  => AB_MCP_Own_Abilities::ability_name( 'wp_site_push' ),
+				'input' => $args,
+			)
+		);
+		self::assertInstanceOf( \WP_Error::class, $own );
+		self::assertSame( 'ab_mcp_ability_own', $own->get_error_code(), $own->get_error_message() );
+		self::assertSame( 0, self::runs(), 'No run.' );
+	}
+
+	/* ----------------------------------------------------------------- T4 */
+
+	/**
+	 * T4. Prüft: a preview made under Pro, then the licence ends: the call
+	 * confirmed with its token is refused and makes no run; and a run begun
+	 * under Pro is not given back to the same plan in Free (the replay of
+	 * decision 15 lies behind the lock).
+	 * Sonst (Rot): the lock stands in the preview alone, and the token of
+	 * before begins the run.
+	 */
+	public function testATokenOfTheTimeWithTheLicenceBeginsNoRunAfterIt(): void {
+		self::changed( array( 'ueber' ) );
+		$args = self::planned( array( 'post:ueber' ) )['args'];
+		AB_MCP_IT_Edition::pro();
+		$preview = self::previewed( self::push( $args ), 'Pro' );
+		AB_MCP_IT_Edition::end();
+		self::refused( self::push( $args + array( 'confirm_token' => $preview['confirm_token'] ) ), 'The token of before' );
+		self::assertSame( 0, self::runs(), 'No run.' );
+
+		AB_MCP_IT_Edition::reset();
+		AB_MCP_IT_Edition::pro();
+		$preview = self::previewed( self::push( $args ), 'Pro again' );
+		$run     = self::push( $args + array( 'confirm_token' => $preview['confirm_token'] ) );
+		self::assertIsArray( $run, is_wp_error( $run ) ? $run->get_error_message() : '' );
+		self::assertSame( 'open', $run['state'] );
+		AB_MCP_IT_Edition::end();
+		$again = self::push( $args + array( 'confirm_token' => $preview['confirm_token'] ) );
+		self::refused( $again, 'The same plan, its run open' );
+		self::refused( self::push( $args ), 'Its preview' );
+		self::assertSame( 1, self::runs(), 'The run of before, no other.' );
+	}
+
+	/* ----------------------------------------------------------------- T5 */
+
+	/**
+	 * T5. Prüft: in Free the person is free: with the edition Free (no
+	 * filter at all) the click of the person on the page («Take over» with
+	 * its form, the switch of the person open) begins and closes its run,
+	 * while the same account over the tool is refused; «Take this pair back»
+	 * on the page takes the pair back to the end of its way back.
+	 * Sonst (Rot): the condition hangs on the mode of one piece or on the
+	 * head of call() instead of the connection, and the click is refused.
+	 */
+	public function testInFreeThePersonTakesOverAndBackOnThePage(): void {
+		$here = self::changed( array( 'ueber' ) )['ueber'];
+		self::assertFalse( has_filter( 'ab_mcp_site_edition' ), 'Free.' );
+		$made = AB_MCP_Staging_Gate::as_person( static fn(): array => self::planned( array( 'post:ueber' ) ) );
+		self::assertIsArray( $made );
+		$report_id = (string) $made['report']['report_id'];
+		$n         = (int) self::entry( $made['report']['all'], 'post:ueber' )['n'];
+		$form      = AB_MCP_Staging_Gate::as_person( static fn() => AB_MCP_Sync_Push::plan_for_person( array( 'report_id' => $report_id, 'entry' => $n ) ) );
+		self::assertIsArray( $form, is_wp_error( $form ) ? $form->get_error_message() : '' );
+
+		self::refused( self::push( self::planned( array( 'post:ueber' ) )['args'] ), 'The same account over the tool' );
+		$said = AB_MCP_Transfer::take_over( $report_id, $n, (string) $form['form'], true );
+		self::assertIsString( $said, is_wp_error( $said ) ? $said->get_error_message() : '' );
+		self::assertSame( 1, self::runs(), $said );
+		$run = AB_MCP_Sync_Run::get( (int) $GLOBALS['wpdb']->get_var( 'SELECT MAX(run_id) FROM `' . AB_MCP_Sync_Schema::table( 'runs' ) . '`' ) ); // phpcs:ignore WordPress.DB
+		self::assertSame( array( 'push', 'closed_done' ), array( $run['type'], $run['state'] ), $said );
+		self::assertStringContainsString( 'Zwei', self::content_a( $here ) );
+
+		$seq   = (int) array_key_first( self::writes_of( (int) $run['run_id'] ) );
+		$forms = array_column( AB_MCP_Transfer::view( array( 'run' => (int) $run['run_id'] ) )['run']['pairs'], 'plan_state', 'seq' );
+		$back  = AB_MCP_Transfer::take_back( (int) $run['run_id'], $seq, (string) ( $forms[ $seq ] ?? '' ), true );
+		self::assertIsString( $back, is_wp_error( $back ) ? $back->get_error_message() : '' );
+		self::assertStringStartsWith( 'Taken back', $back );
+		$revert = AB_MCP_Sync_Run::get( (int) $GLOBALS['wpdb']->get_var( 'SELECT MAX(run_id) FROM `' . AB_MCP_Sync_Schema::table( 'runs' ) . '`' ) ); // phpcs:ignore WordPress.DB
+		self::assertSame( 'revert', $revert['type'] );
+		self::assertContains( $revert['state'], array( 'closed_reverted', 'closed_findings' ), $back );
+		self::assertStringContainsString( 'Eins', self::content_a( $here ), $back );
+	}
+
+	/* ----------------------------------------------------------------- T6 */
+
+	/**
+	 * T6. Prüft: a run begun under Pro, one write step done, then the
+	 * licence ends: next and step are refused with both ways (with Pro again
+	 * next goes on; or action=abort, then the person takes the pairs back on
+	 * the page), the run stays open, its next write step planned, nothing
+	 * written; status answers. With Pro again next goes on. In Free abort
+	 * closes it, and the person takes a written pair back on the page.
+	 * Sonst (Rot): next writes the next object in Free.
+	 */
+	public function testARunOfTheAssistantStandsInFreeAndIsNotSilent(): void {
+		$here = self::changed( array( 'ueber', 'kontakt', 'team' ) );
+		$args = self::planned( array( 'post:ueber', 'post:kontakt', 'post:team' ) )['args'];
+		AB_MCP_IT_Edition::pro();
+		$preview = self::previewed( self::push( $args ), 'Pro' );
+		$run     = self::push( $args + array( 'confirm_token' => $preview['confirm_token'] ) );
+		self::assertIsArray( $run, is_wp_error( $run ) ? $run->get_error_message() : '' );
+		$run_id = (int) $run['run_id'];
+		self::one_more_write( $run_id );
+		$writes = self::writes_of( $run_id );
+		$before = array_map( static fn( int $id ): string => self::content_a( $id ), $here );
+
+		AB_MCP_IT_Edition::end();
+		$says = self::refused( self::push( array( 'action' => 'next', 'run_id' => $run_id ) ), 'next in Free' );
+		self::assertStringContainsString( sprintf( 'Run %d', $run_id ), $says );
+		self::assertStringContainsString( 'action=next', $says, 'The way with Pro again.' );
+		self::assertStringContainsString( 'action=abort', $says, 'The way in Free.' );
+		self::assertStringContainsString( AB_MCP_Guidance::settings_url( AB_MCP_Transfer::ANCHOR ), $says, 'The address of the page.' );
+		self::assertStringNotContainsString( 'try again', $says );
+		$planned = (int) array_search( 'planned', $writes, true );
+		self::assertGreaterThan( 0, $planned, 'A write step is still planned.' );
+		self::refused( self::push( array( 'action' => 'step', 'run_id' => $run_id, 'seq' => $planned ) ), 'step in Free' );
+		self::assertSame( 'open', AB_MCP_Sync_Run::get( $run_id )['state'], 'The run stays open.' );
+		self::assertSame( $writes, self::writes_of( $run_id ), 'No step moved.' );
+		self::assertSame( $before, array_map( static fn( int $id ): string => self::content_a( $id ), $here ), 'Nothing written.' );
+		$status = self::push( array( 'action' => 'status', 'run_id' => $run_id ) );
+		self::assertIsArray( $status, is_wp_error( $status ) ? $status->get_error_message() : '' );
+		self::assertSame( 'open', $status['state'] );
+
+		AB_MCP_IT_Edition::reset();
+		AB_MCP_IT_Edition::pro();
+		self::one_more_write( $run_id );
+
+		AB_MCP_IT_Edition::end();
+		$closed = self::push( array( 'action' => 'abort', 'run_id' => $run_id ) );
+		self::assertIsArray( $closed, is_wp_error( $closed ) ? $closed->get_error_message() : '' );
+		self::assertSame( 'closed_aborted', AB_MCP_Sync_Run::get( $run_id )['state'] );
+		$seq   = (int) array_search( 'done', self::writes_of( $run_id ), true );
+		$forms = array_column( AB_MCP_Transfer::view( array( 'run' => $run_id ) )['run']['pairs'], 'plan_state', 'seq' );
+		$back  = AB_MCP_Transfer::take_back( $run_id, $seq, (string) ( $forms[ $seq ] ?? '' ), true );
+		self::assertIsString( $back, is_wp_error( $back ) ? $back->get_error_message() : '' );
+		self::assertStringStartsWith( 'Taken back', $back );
+	}
+}

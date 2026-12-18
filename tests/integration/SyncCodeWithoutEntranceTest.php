@@ -276,8 +276,12 @@ final class SyncCodeWithoutEntranceTest extends TestCase {
 		self::b( array( array( 'op' => 'store_cleanup', 'now' => time() + 2 * DAY_IN_SECONDS ) ) );
 	}
 
-	/** A tool through the gate of the plugin, in this process. */
+	/**
+	 * A tool through the gate of the plugin, in this process; Pro from the
+	 * first call of wp_site_push or wp_site_revert on (AB_MCP_IT_Edition).
+	 */
 	private static function gated( string $name, array $a ) {
+		\AB_MCP_IT_Edition::pro_for( $name );
 		$r = new AB_MCP_Tool_Registry();
 		AB_MCP_Tools_Staging::register( $r );
 		return AB_MCP_REST_Controller::run_tool( $name, $r->get( $name ), $a );
@@ -550,6 +554,7 @@ final class SyncCodeWithoutEntranceTest extends TestCase {
 		$args   = self::objects( $report, array( $entry ) );
 		AB_MCP_Sync_Engine::admit_code( null );
 		AB_MCP_Sync_Push::admit_code( null );
+		\AB_MCP_IT_Edition::pro();
 		$refused = AB_MCP_Sync_Push::plan( $args + array( 'accept' => array( (int) $entry['n'] ) ) );
 		self::assertStringContainsString( 'accept names entries, but the selection names no plugin and no theme', self::refused( $refused, 'ab_mcp_sync_push_selection' ) );
 		self::assertNull( AB_MCP_Sync_Run::open_run(), 'No run is made.' );
@@ -656,6 +661,7 @@ final class SyncCodeWithoutEntranceTest extends TestCase {
 	public function testWithoutTheEntranceOfThePlanningAcceptOfAPluginNamesThePlanningOfTheCodeThatIsNotHere(): void {
 		$args = self::changed();
 		AB_MCP_Sync_Push::admit_code( null );
+		\AB_MCP_IT_Edition::pro();
 		$says = self::refused( AB_MCP_Sync_Push::plan( $args + array( 'accept' => $args['select'] ) ), 'ab_mcp_sync_push_selection' );
 		self::assertStringStartsWith( 'accept names entries and select names a plugin, a theme or a file of the site, but this installation of AlphaBridge plans no run of the code (its planning of the code is not loaded, or it plans no files of the site)', $says, 'The reason is the planning of the code that is not here.' );
 		self::assertStringContainsString( 'Renew the licence or activate AlphaBridge Pro', $says, 'With the way to it.' );
@@ -690,6 +696,7 @@ final class SyncCodeWithoutEntranceTest extends TestCase {
 		$n     = (int) $entry['n'];
 		$args += array( 'choices' => array( array( 'entry' => $n, 'choice' => 'staging_wins' ) ) );
 		SyncCodeTrialPlan::$chosen = null;
+		\AB_MCP_IT_Edition::pro();
 		$plan = AB_MCP_Sync_Push::plan( $args );
 		self::assertIsArray( $plan, is_wp_error( $plan ) ? $plan->get_error_message() : '' );
 		$here = \AB_MCP_Sync_File_Manifest::unit( dirname( $dir ), 'ab-it-inaktiv', 'live', INF, true, 'plugin' )['hash'];
@@ -731,6 +738,7 @@ final class SyncCodeWithoutEntranceTest extends TestCase {
 		);
 		$args   += array( 'choices' => array( array( 'entry' => (int) $entry['n'], 'choice' => 'staging_wins' ) ) );
 		$confirm = static function () use ( $args ): void {
+			\AB_MCP_IT_Edition::pro();
 			$state = AB_MCP_Sync_Push::state( $args );
 			self::assertIsString( $state, is_wp_error( $state ) ? $state->get_error_message() : '' );
 			self::assertTrue( AB_MCP_Confirm_Token::check( 'wp_site_push', $args, $state, AB_MCP_Confirm_Token::issue( 'wp_site_push', $args, $state, time() ), time() ) );
@@ -816,6 +824,7 @@ final class SyncCodeWithoutEntranceTest extends TestCase {
 		SyncCodeTrialPlan::$chosen = null;
 		self::assertTrue( mkdir( $dir . '/.git' ) );
 		try {
+			\AB_MCP_IT_Edition::pro();
 			$plan = AB_MCP_Sync_Push::plan( $args );
 			self::assertSame( 'ab_mcp_sync_push_unread', is_wp_error( $plan ) ? $plan->get_error_code() : null, 'Not read whole now: the plan locks the entry.' );
 			self::assertStringContainsString( '(entry ' . $n . ')', $plan->get_error_message(), 'It names the entry.' );

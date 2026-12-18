@@ -45,6 +45,7 @@
             <file>SyncPackageTest.php</file>
             <file>StagingTransferTest.php</file>
             <file>TransferAllTest.php</file>
+            <file>SyncAiRunTest.php</file>
             <file>StagingWaysWithoutWriterTest.php</file>
             <file>SyncReportTest.php</file>
             <file>SyncSinglePieceTest.php</file>
@@ -78,8 +79,10 @@
         </testsuite>
     </testsuites>
     <!-- After each test the time limit of the command line again
-         (support/class-it-time-limit.php, required by bootstrap.php). -->
+         (support/class-it-time-limit.php, required by bootstrap.php), and
+         the edition Free again (support/class-it-edition.php). -->
     <extensions>
         <bootstrap class="AB_MCP_IT_Time_Limit"/>
+        <bootstrap class="AB_MCP_IT_Edition"/>
     </extensions>
 </phpunit>

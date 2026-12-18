@@ -131,8 +131,12 @@ final class StagingWaysWithoutWriterTest extends TestCase {
 		self::assertIsArray( AB_MCP_Sync_Anchor::confirm( $prepared['fingerprint'], self::admin() ) );
 	}
 
-	/** A tool through the gate of the plugin, in this process. */
+	/**
+	 * A tool through the gate of the plugin, in this process; Pro from the
+	 * first call of wp_site_push or wp_site_revert on (AB_MCP_IT_Edition).
+	 */
 	private static function gated( string $name, array $a ) {
+		\AB_MCP_IT_Edition::pro_for( $name );
 		$r = new AB_MCP_Tool_Registry();
 		AB_MCP_Tools_Staging::register( $r );
 		return AB_MCP_REST_Controller::run_tool( $name, $r->get( $name ), $a );

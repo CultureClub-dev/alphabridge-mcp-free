@@ -80,6 +80,16 @@ if ( ! is_array( $ab_it_steps ) ) {
 }
 
 /**
+ * The edition Pro reports with an active licence, for the steps push and
+ * revert, the run of an assistant («KI nur mit Pro», N7).
+ *
+ * @return string
+ */
+function ab_it_edition_pro() {
+	return 'pro';
+}
+
+/**
  * A step with the results of the steps before put in.
  *
  * @param mixed $value Value.
@@ -250,6 +260,12 @@ foreach ( $ab_it_steps as $ab_it_i => $ab_it_step ) {
 			require_once AB_MCP_DIR . 'includes/sync/class-sync-push.php';
 			require_once AB_MCP_DIR . 'includes/sync/class-sync-revert.php';
 			require_once AB_MCP_DIR . 'includes/class-transfer.php';
+			if ( 'go_on' !== $ab_it_step['op'] && ! has_filter( 'ab_mcp_site_edition', 'ab_it_edition_pro' ) ) {
+				// The run of an assistant runs with Pro alone («KI nur mit
+				// Pro», N7): its edition for the rest of this process; «Go
+				// on» of the page is the person's and stays in Free.
+				add_filter( 'ab_mcp_site_edition', 'ab_it_edition_pro' );
+			}
 			if ( isset( $ab_it_step['exit_at'] ) ) {
 				// exit_key: only where the third argument of the hook (the meta
 				// key of updated_post_meta, added_post_meta) is this key.

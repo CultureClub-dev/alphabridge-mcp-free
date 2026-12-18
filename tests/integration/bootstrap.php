@@ -32,6 +32,9 @@ require __DIR__ . '/support/class-it-sites.php';
 // time limit of the command line after each test (WordPress sets 300 s when
 // it installs a plugin). PHPUnit loads it after this file.
 require_once __DIR__ . '/support/class-it-time-limit.php';
+// «KI nur mit Pro» (N7): the extension of phpunit.xml.dist that sets the
+// edition Pro for the run of an assistant in a test and removes it after it.
+require_once __DIR__ . '/support/class-it-edition.php';
 
 try {
 	AB_MCP_IT_Sites::state();

@@ -303,6 +303,7 @@ final class SyncMediaReplaceSeamTest extends TestCase {
 		self::assertIsArray( $preview, is_wp_error( $preview ) ? $preview->get_error_message() : '' );
 		$named = array_merge( ...array_map( static fn( $s ) => $s['object']['replaces'] ?? array(), $preview['preview']['steps'] ) );
 		self::assertSame( array( '2026/10/logo.jpg' ), $named, 'The preview of this version names the file in replaces.' );
+		\AB_MCP_IT_Edition::pro();
 		$plan = AB_MCP_Sync_Push::plan( $args );
 		self::assertIsArray( $plan );
 		$old    = AB_MCP_Confirm_Token::issue( 'wp_site_push', $args, $plan['state'], time() );
