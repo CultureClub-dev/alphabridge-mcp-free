@@ -6,7 +6,8 @@
  * What must hold:
  *
  * - T5: top to bottom the two notices of write access and of the Terms of
- *   Use, the heading «AI Connection», the switch, the card «AlphaBridge Pro»
+ *   Use, the heading «AI Connection», the card «Is your AI connected?»
+ *   (since V; AIConnectedCardTest), the switch, the card «AlphaBridge Pro»
  *   (free edition only), «Connect your AI» with the choice of the app in it,
  *   the review request, «Your connections», the boxes of add-ons, «Recent
  *   tool calls», «Help» and «More settings» (open) with the connection
@@ -153,6 +154,7 @@ final class AIConnectionPageTest extends TestCase {
 			'class="notice notice-warning ab-mode-notice"',
 			'<h1',
 			'class="wp-header-end"',
+			'id="ab-connected"',
 			'id="ab-mode"',
 			'class="ab-card ab-procard"',
 			'id="ab-connect"',
@@ -174,7 +176,7 @@ final class AIConnectionPageTest extends TestCase {
 		}
 		$sorted = $at;
 		asort( $sorted );
-		self::assertSame( array_keys( $at ), array_keys( $sorted ), 'Notices, heading, switch, Pro, connect, review, connections, add-ons, log, help, more settings.' );
+		self::assertSame( array_keys( $at ), array_keys( $sorted ), 'Notices, heading, «Is your AI connected?» (since V), switch, Pro, connect, review, connections, add-ons, log, help, more settings.' );
 
 		self::assertSame( 'AI Connection', self::text( $x->query( '//h1' )->item( 0 ) ) );
 		self::assertSame( 1, $x->query( '//h1' )->length );

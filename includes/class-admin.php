@@ -801,6 +801,157 @@ class AB_MCP_Admin {
 	}
 
 	/**
+	 * The bar above the heading of both pages (V, H4): which site this is,
+	 * where its role is confirmed. «Staging copy · changes here are not
+	 * live» on the staging site, «Live site · your visitors see this site»
+	 * on the production site. None while the role is open (PA3): a fresh
+	 * site, or one that may be a copy, is not called the live site from a
+	 * guess; the card «Is your AI connected?» shows the way to «Staging».
+	 * The dot is decoration, the words say it.
+	 *
+	 * @return string HTML, escaped; '' without a confirmed role.
+	 */
+	private function where_html() {
+		$role = AB_MCP_Staging::role();
+		if ( AB_MCP_Staging::ROLE_STAGING === $role ) {
+			$kind = 'staging';
+			$text = __( 'Staging copy · changes here are not live', 'alphabridge-mcp' );
+		} elseif ( AB_MCP_Staging::ROLE_PRODUCTION === $role ) {
+			$kind = 'live';
+			$text = __( 'Live site · your visitors see this site', 'alphabridge-mcp' );
+		} else {
+			return '';
+		}
+		return '<p class="ab-where ab-where--' . $kind . '"><span class="ab-where__dot" aria-hidden="true"></span>' . esc_html( $text ) . '</p>';
+	}
+
+	/**
+	 * The card «Is your AI connected?» (V), the first of «AI Connection»:
+	 * one row for the staging copy and one for the live site, in that
+	 * order, as in the picture of 18.12.2026. It only shows; it changes no
+	 * connection, no write access, no role and no pair.
+	 *
+	 * The row of this site says what AB_MCP_Auth::connection_state()
+	 * measures: green «Connected» with the last use, or grey «Not connected
+	 * yet» with the way to «Connect your AI» below; never red. On the
+	 * production site the row of the copy: without a pair grey «No staging
+	 * copy yet» and a link to «Staging» (the box before a copy stays there);
+	 * with one «Not checked yet.», and where the key of the copy is not
+	 * confirmed here the sentence of that case with its way. On the staging
+	 * site the row of the live site has no state, as this site cannot know
+	 * it (F1 A): a sentence and, with a pair, the button that opens the
+	 * live site's «AI Connection». While the role is open (PA3) the rows
+	 * say «This site» and «Staging: not set up» with the way to «Staging»;
+	 * never «Live site» from a guess. No app is named (F4 A): «Your
+	 * connections» lists them.
+	 *
+	 * @return string HTML, escaped.
+	 */
+	private function connected_card_html() {
+		$record = AB_MCP_Staging::record();
+		$role   = null !== $record['role'] ? $record['role']['value'] : AB_MCP_Staging::ROLE_UNCONFIRMED;
+		$pair   = $record['pair'];
+		$own    = AB_MCP_Auth::connection_state();
+
+		if ( AB_MCP_Staging::ROLE_STAGING === $role ) {
+			$side = null !== $pair ? $this->ext_button( self::connection_page_of( $pair['partner_url'] ), __( 'Open the live site', 'alphabridge-mcp' ) ) : '';
+			$rows = self::own_row( __( 'Staging copy', 'alphabridge-mcp' ), $own, true )
+				. self::linked_row( '', __( 'Live site', 'alphabridge-mcp' ), '', __( 'Shown on the live site: open it to see whether your AI is connected there.', 'alphabridge-mcp' ), $side );
+		} elseif ( AB_MCP_Staging::ROLE_PRODUCTION === $role ) {
+			$rows = self::copy_row( $pair ) . self::own_row( __( 'Live site', 'alphabridge-mcp' ), $own, true );
+		} else {
+			$rows = self::own_row( __( 'This site', 'alphabridge-mcp' ), $own, false )
+				. self::linked_row( 'off', __( 'Staging: not set up', 'alphabridge-mcp' ), '', '', self::side_link( AB_MCP_Guidance::settings_url( '', 'staging' ), __( 'Set up staging', 'alphabridge-mcp' ) ) );
+		}
+
+		$html  = '<section class="ab-card ab-linked" id="ab-connected">';
+		$html .= '<h2 class="ab-card__title">' . esc_html__( 'Is your AI connected?', 'alphabridge-mcp' ) . '</h2>';
+		return $html . '<ul class="ab-linked__rows">' . $rows . '</ul></section>';
+	}
+
+	/**
+	 * The row of this site in the card «Is your AI connected?».
+	 *
+	 * @param string $name  The name of the row.
+	 * @param array  $state AB_MCP_Auth::connection_state().
+	 * @param bool   $here  Whether the row says «this site» at its end (not
+	 *                      where its name says so).
+	 * @return string HTML, escaped.
+	 */
+	private static function own_row( $name, array $state, $here ) {
+		if ( ! $state['connected'] ) {
+			return self::linked_row( 'off', $name, __( 'Not connected yet', 'alphabridge-mcp' ), '', self::side_link( '#ab-connect', __( 'connect below', 'alphabridge-mcp' ) ) );
+		}
+		/* translators: %s: date and time of the last use of a connection. */
+		$small = $state['last_used'] > 0 ? sprintf( __( 'Last used %s', 'alphabridge-mcp' ), self::site_datetime( $state['last_used'] ) ) : __( 'Not used yet', 'alphabridge-mcp' );
+		$side  = $here ? '<span class="ab-linked__side ab-linked__here">' . esc_html( _x( 'this site', 'the row of the site you are on', 'alphabridge-mcp' ) ) . '</span>' : '';
+		return self::linked_row( 'ok', $name, __( 'Connected', 'alphabridge-mcp' ), $small, $side );
+	}
+
+	/**
+	 * The row of the staging copy on the production site. Part 1 of V asks
+	 * the copy nothing yet: with a pair it says «Not checked yet.».
+	 *
+	 * @param array|null $pair The pair of this site (AB_MCP_Staging::record()).
+	 * @return string HTML, escaped.
+	 */
+	private static function copy_row( $pair ) {
+		$name = __( 'Staging copy', 'alphabridge-mcp' );
+		if ( null === $pair ) {
+			return self::linked_row( 'off', $name, __( 'No staging copy yet', 'alphabridge-mcp' ), '', self::side_link( AB_MCP_Guidance::settings_url( '', 'staging' ), __( 'Make a staging copy', 'alphabridge-mcp' ) ) );
+		}
+		// Without a confirmed key nothing can be asked: the sentence of that
+		// case (AB_MCP_Sync_Pickup::said()), which leads to «Staging».
+		$small = null === AB_MCP_Sync_Anchor::pair_print() && class_exists( 'AB_MCP_Sync_Pickup' ) ? AB_MCP_Sync_Pickup::said( 'anchor' )->get_error_message() : '';
+		return self::linked_row( 'off', $name, __( 'Not checked yet.', 'alphabridge-mcp' ), $small, '' );
+	}
+
+	/**
+	 * One row of the card «Is your AI connected?»: the dot, hidden from
+	 * screen readers as the word next to it says the same; the name of the
+	 * site, the word of its state and at most one small line; at its end
+	 * where it stands or what to do.
+	 *
+	 * @param string $tone  ok (green), off (grey), or '' for no dot.
+	 * @param string $name  The name of the row.
+	 * @param string $word  The word of the state, '' for none.
+	 * @param string $small The small line, '' for none.
+	 * @param string $side  HTML, escaped, for the end of the row; '' for none.
+	 * @return string HTML, escaped.
+	 */
+	private static function linked_row( $tone, $name, $word, $small, $side ) {
+		$html  = '<li class="ab-linked__row ab-linked__row--' . ( '' === $tone ? 'plain' : esc_attr( $tone ) ) . '">';
+		$html .= '' !== $tone ? '<span class="ab-linked__dot ab-linked__dot--' . esc_attr( $tone ) . '" aria-hidden="true"></span>' : '';
+		$html .= '<span class="ab-linked__text"><span class="ab-linked__name">' . esc_html( $name ) . '</span>';
+		$html .= '' !== $word ? ' <span class="ab-linked__word">' . esc_html( $word ) . '</span>' : '';
+		$html .= '' !== $small ? '<small class="ab-linked__small">' . esc_html( $small ) . '</small>' : '';
+		return $html . '</span>' . $side . '</li>';
+	}
+
+	/**
+	 * A link at the end of a row of the card, on this site.
+	 *
+	 * @param string $url   Address.
+	 * @param string $label Text.
+	 * @return string HTML, escaped.
+	 */
+	private static function side_link( $url, $label ) {
+		return '<a class="ab-linked__side ab-linked__go" href="' . esc_url( $url ) . '">' . esc_html( $label ) . '</a>';
+	}
+
+	/**
+	 * The page «AI Connection» of the other site of the pair, at «Connect
+	 * your AI», from its stored address: no other parameter, no sign-in
+	 * of its own (opening it without signing in again comes with E).
+	 *
+	 * @param string $address The stored address of the other site.
+	 * @return string
+	 */
+	private static function connection_page_of( $address ) {
+		return untrailingslashit( $address ) . '/wp-admin/admin.php?page=' . AB_MCP_Guidance::PAGES['connection'] . '#ab-connect';
+	}
+
+	/**
 	 * Is Pro offered on this site: the box about Pro and the line of the
 	 * switch about what comes with Pro? Not where an add-on reports a Pro or
 	 * Agency licence or a trial of Pro through `ab_mcp_site_edition`: the
@@ -1662,7 +1813,8 @@ class AB_MCP_Admin {
 	 *
 	 * Top to bottom (O1, the picture of 18.12.2026): the notice after the
 	 * update that brought write access and the one about the Terms of Use,
-	 * where they are due; the heading; then one column of cards
+	 * where they are due; the bar that says which site this is (V,
+	 * where_html()); the heading; then one column of cards
 	 * (render_main_column()). No band and no side column any more: the
 	 * figures of the band are said by the switch and «Your connections», the
 	 * side column went into the cards «AlphaBridge Pro» and «Help».
@@ -1685,6 +1837,7 @@ class AB_MCP_Admin {
 			echo $this->mode_notice_html( false ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside mode_notice_html().
 		}
 		echo $this->terms_notice_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside terms_notice_html().
+		echo $this->where_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside where_html().
 		echo '<h1 class="ab-title">' . esc_html__( 'AI Connection', 'alphabridge-mcp' ) . '</h1>';
 		// WordPress moves admin notices right after this marker.
 		echo '<hr class="wp-header-end">';
@@ -1695,8 +1848,9 @@ class AB_MCP_Admin {
 	}
 
 	/**
-	 * Render the page «Staging» (O1, the picture of 18.12.2026): its heading
-	 * and one sentence, the marker WordPress puts admin notices after, the
+	 * Render the page «Staging» (O1, the picture of 18.12.2026): the bar that
+	 * says which site this is (V, where_html()), its heading and one
+	 * sentence, the marker WordPress puts admin notices after, the
 	 * notice of a form, the line of an interrupted run (Z8); then one column:
 	 * the card of the state with «Make a staging copy» and its box
 	 * (transfer_pickup_html()), the card «AlphaBridge Pro» (free edition
@@ -1712,6 +1866,7 @@ class AB_MCP_Admin {
 		$this->guard();
 
 		echo '<div class="wrap ab-mcp ab-mcp--staging">';
+		echo $this->where_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside where_html().
 		echo '<h1 class="ab-title">' . esc_html__( 'Staging', 'alphabridge-mcp' ) . '</h1>';
 		echo '<p class="ab-lead">' . esc_html__( 'Try changes on a private copy first. Put them live when you like them.', 'alphabridge-mcp' ) . '</p>';
 		echo '<hr class="wp-header-end">';
@@ -1753,7 +1908,8 @@ class AB_MCP_Admin {
 	}
 
 	/**
-	 * The one column of «AI Connection», top to bottom: the switch for write
+	 * The one column of «AI Connection», top to bottom: «Is your AI
+	 * connected?» (V, connected_card_html()); the switch for write
 	 * access; the card «AlphaBridge Pro» (free edition only); «Connect your
 	 * AI» with the choice of the app in it; the review request, where it is
 	 * due; the connections; boxes from add-ons; the log; «Help»; «More
@@ -1767,6 +1923,7 @@ class AB_MCP_Admin {
 	 */
 	private function render_main_column( $tokens, $groups, $all ) {
 		echo '<div class="ab-main">';
+		echo $this->connected_card_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside connected_card_html().
 		echo $this->mode_card_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside mode_card_html().
 		echo $this->pro_card_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside pro_card_html().
 		echo $this->connect_card_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside connect_card_html().

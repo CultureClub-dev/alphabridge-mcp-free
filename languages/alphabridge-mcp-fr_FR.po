@@ -12597,3 +12597,55 @@ msgstr "Un jumeau privé de ce site. Votre IA y travaille. Rien ne change ici ta
 
 msgid "Your consent could not be saved. Try again on AlphaBridge → Staging."
 msgstr "Votre accord n’a pas pu être enregistré. Réessayez sur la page AlphaBridge → Staging."
+
+msgid "Is your AI connected?"
+msgstr "Votre IA est-elle connectée ?"
+
+msgid "Staging copy"
+msgstr "Copie de staging"
+
+msgid "Live site"
+msgstr "Site de production"
+
+msgid "Live site · your visitors see this site"
+msgstr "Site de production · vos visiteurs voient ce site"
+
+msgid "Staging copy · changes here are not live"
+msgstr "Copie de staging · les modifications ici ne sont pas en ligne"
+
+msgid "Connected"
+msgstr "Connectée"
+
+msgid "Not connected yet"
+msgstr "Pas encore connectée"
+
+msgid "No staging copy yet"
+msgstr "Pas encore de copie de staging"
+
+msgctxt "the row of the site you are on"
+msgid "this site"
+msgstr "ce site"
+
+msgid "connect below"
+msgstr "connecter ci-dessous"
+
+msgid "Open the live site"
+msgstr "Ouvrir le site de production"
+
+msgid "Last used %s"
+msgstr "Dernière utilisation : %s"
+
+msgid "Not used yet"
+msgstr "Pas encore utilisée"
+
+msgid "Shown on the live site: open it to see whether your AI is connected there."
+msgstr "Affiché sur le site de production : ouvrez-le pour voir si votre IA y est connectée."
+
+msgid "This site"
+msgstr "Ce site"
+
+msgid "Staging: not set up"
+msgstr "Staging : pas configuré"
+
+msgid "Set up staging"
+msgstr "Configurer le staging"
