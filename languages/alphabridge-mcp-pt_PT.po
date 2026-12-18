@@ -2082,12 +2082,12 @@ msgstr "Cada ligação a este site é aprovada por si. Desligue apenas se não q
 msgid "Checked. The finding is shown under “How ChatGPT signs in”."
 msgstr "Verificado. O resultado aparece em «Como o ChatGPT inicia sessão»."
 
-msgid "This site does not accept apps that identify themselves with a metadata document (switched off under AlphaBridge → AI Connection → ChatGPT → \"Switch the direct sign-in off\", by WP_HTTP_BLOCK_EXTERNAL or by the ab_mcp_oauth_cimd filter). The app can register with the site instead."
-msgstr "Este site não aceita aplicações que se identificam com um documento de metadados (desligado em «AlphaBridge → Ligação IA → ChatGPT → Desligar o início de sessão direto», por WP_HTTP_BLOCK_EXTERNAL ou pelo filtro ab_mcp_oauth_cimd). Em alternativa, a aplicação pode registar-se no site."
+msgid "This site does not accept apps that identify themselves with a metadata document (switched off under AlphaBridge → AI Connection → More settings → Connection check → \"Switch the direct sign-in off\", by WP_HTTP_BLOCK_EXTERNAL or by the ab_mcp_oauth_cimd filter). The app can register with the site instead."
+msgstr "Este site não aceita aplicações que se identificam com um documento de metadados (desligado em «AlphaBridge → Ligação IA → Mais definições → Verificação da ligação → Desligar o início de sessão direto», por WP_HTTP_BLOCK_EXTERNAL ou pelo filtro ab_mcp_oauth_cimd). Em alternativa, a aplicação pode registar-se no site."
 
 #, php-format
-msgid "The app identifies itself with a metadata document on %1$s, and this site cannot use it: %2$s. If the document is at fault, the app's maker can fix it. Until then, or if this site cannot reach other servers, an administrator can switch the direct sign-in off under AlphaBridge → AI Connection → ChatGPT; an app that can register with the site then does that instead."
-msgstr "A aplicação identifica-se com um documento de metadados em %1$s, e este site não o pode usar: %2$s. Se o problema estiver no documento, o criador da aplicação pode corrigi-lo. Até lá, ou se este site não conseguir contactar outros servidores, um administrador pode desligar o início de sessão direto em «AlphaBridge → Ligação IA → ChatGPT»; uma aplicação que se consiga registar no site faz isso em alternativa."
+msgid "The app identifies itself with a metadata document on %1$s, and this site cannot use it: %2$s. If the document is at fault, the app's maker can fix it. Until then, or if this site cannot reach other servers, an administrator can switch the direct sign-in off under AlphaBridge → AI Connection → More settings → Connection check; an app that can register with the site then does that instead."
+msgstr "A aplicação identifica-se com um documento de metadados em %1$s, e este site não o pode usar: %2$s. Se o problema estiver no documento, o criador da aplicação pode corrigi-lo. Até lá, ou se este site não conseguir contactar outros servidores, um administrador pode desligar o início de sessão direto em «AlphaBridge → Ligação IA → Mais definições → Verificação da ligação»; uma aplicação que se consiga registar no site faz isso em alternativa."
 
 # Free since 4.7.0: menus, reading users, plugins, themes, cron and the error log, WooCommerce read only.
 msgid "Users & Menus"
@@ -12594,3 +12594,6 @@ msgstr "Veja-a e deixe a sua IA trabalhar lá."
 
 msgid "A private twin of this site. Your AI works there. Nothing changes here until you say so."
 msgstr "Um gémeo privado deste site. A sua IA trabalha lá. Aqui nada muda até que o diga."
+
+msgid "Your consent could not be saved. Try again on AlphaBridge → Staging."
+msgstr "Não foi possível guardar o seu consentimento. Tente novamente na página «AlphaBridge → Staging»."

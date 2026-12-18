@@ -30,6 +30,9 @@ $ab_mcp_options = array(
 	'ab_mcp_review',
 	'ab_mcp_review_dismissed',
 	'ab_mcp_mode_history',
+	// The agreement before «Make a staging copy» (since O1,
+	// AB_MCP_Site_Mode::OPT_COPY_CONSENT), a row of its own.
+	'ab_mcp_copy_consent',
 	// Undo (free since 4.9.0; the names Pro gave them): the index, its lock
 	// and the window set on Pro's screen.
 	'ab_mcp_pro_undo_index',

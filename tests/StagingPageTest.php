@@ -17,6 +17,19 @@
  *   no copy.
  * - The way «saving fails»: where the agreement does not read back, no
  *   copy is prepared, and the note names the page and to try again later.
+ *   Where it is saved but cannot be bound, the preparation stays as it is,
+ *   the page does not say «Ready until …» but that the consent could not
+ *   be saved, with the way (A1 of Codex at the end of the branch).
+ * - The binding (A2): under the lock of the preparation, to the end AND
+ *   the secret of the preparation that stands, so two preparations of one
+ *   second are told apart; the late binding of a preparation that another
+ *   replaced binds nothing.
+ * - The agreement has a row of its own, not autoloaded (A3): saving it
+ *   never writes the settings back, so a switch-off of write access at the
+ *   same moment holds.
+ * - «Your staging copy is ready» only once the first fetch is done with
+ *   all its steps (A5); its id and that of the card of the state lead to
+ *   «Staging» (C).
  * - The box carries the sentence of the Terms of Use without a paid
  *   licence and not with one (E2, F3), the line about statutory rights and
  *   the link to the terms (B3); «Other ways» stays and asks for no box.
@@ -67,6 +80,12 @@ final class StagingPageTest extends TestCase {
 
 	/** The mark of a preparation (AB_MCP_Sync_Copy::OPTION_MARK). */
 	const MARK = 'ab_mcp_sync_copy_mark';
+
+	/** The secret of a preparation (AB_MCP_Sync_Copy::OPTION_SECRET). */
+	const SECRET = 'ab_mcp_sync_copy';
+
+	/** The row of the agreement (AB_MCP_Site_Mode::OPT_COPY_CONSENT). */
+	const CONSENT = 'ab_mcp_copy_consent';
 
 	protected function setUp(): void {
 		require_once __DIR__ . '/../includes/sync/class-sync-order.php';
@@ -226,9 +245,12 @@ final class StagingPageTest extends TestCase {
 		self::assertSame( 'I agree to the Terms of Use (version of 7 October 2026).', $record['terms_text'] );
 		self::assertSame( array( 'en_US', 'free', true, AB_MCP_Site_Mode::TERMS_VERSION ), array( $record['locale'], $record['edition'], $record['terms_agreed'], $record['terms_version'] ) );
 		self::assertSame( $until, $record['until'], 'Bound to the end of the preparation prepare() returned.' );
-		self::assertSame( $record, AB_MCP_Site_Mode::copy_consent( $until ), 'The seam for F: the agreement of this preparation.' );
-		self::assertNull( AB_MCP_Site_Mode::copy_consent( $until + 1 ), 'And of no other.' );
-		self::assertNull( AB_MCP_Site_Mode::copy_consent( 0 ), 'Nor of none.' );
+		$secret = (string) get_option( self::SECRET )['secret'];
+		self::assertSame( $record, AB_MCP_Site_Mode::copy_consent( $until, $secret ), 'The seam for F: the agreement of this preparation, by its end and its secret.' );
+		self::assertNull( AB_MCP_Site_Mode::copy_consent( $until + 1, $secret ), 'And of no other.' );
+		self::assertNull( AB_MCP_Site_Mode::copy_consent( 0, $secret ), 'Nor of none.' );
+		self::assertStringNotContainsString( $secret, serialize( $record ), 'The record keeps no secret, only a mark of it.' );
+		self::assertFalse( $GLOBALS['ab_test_autoload'][ self::CONSENT ], 'A row of its own, not autoloaded (A3).' );
 
 		$log = array_values( array_filter( (array) get_option( \AB_MCP_Audit_Log::OPTION, array() ), static fn( $e ): bool => 'staging_copy' === ( $e['tool'] ?? '' ) ) );
 		self::assertCount( 1, $log, 'The agreement is in the log.' );
@@ -240,8 +262,8 @@ final class StagingPageTest extends TestCase {
 
 	public function testWhereTheAgreementIsNotSavedNoCopyIsPrepared(): void {
 		$fields = self::fields();
-		// The database refuses the write of the settings: the row stays as it was.
-		add_filter( 'pre_update_option_ab_mcp_options', static fn( $value, $old ) => $old, 10, 2 );
+		// The database refuses the write of the agreement: the row stays as it was.
+		add_filter( 'pre_update_option_' . self::CONSENT, static fn( $value, $old ) => $old, 10, 2 );
 
 		[ , $said ] = self::click( $fields );
 		self::assertNothingPrepared( 'Saving failed' );
@@ -254,6 +276,7 @@ final class StagingPageTest extends TestCase {
 		$fields = self::fields();
 		[ , $said ] = self::click( $fields );
 		$until      = (int) get_option( self::MARK )['until'];
+		$secret     = (string) get_option( self::SECRET )['secret'];
 		self::assertSame( $until, AB_MCP_Site_Mode::copy_consent()['until'] );
 
 		// A new run asks for the box anew; where prepare() refuses it (here:
@@ -265,7 +288,69 @@ final class StagingPageTest extends TestCase {
 		$record = AB_MCP_Site_Mode::copy_consent();
 		self::assertIsArray( $record, 'Recorded before prepare().' );
 		self::assertSame( 0, $record['until'], 'Bound to nothing.' );
-		self::assertNull( AB_MCP_Site_Mode::copy_consent( $until ), 'The old preparation has no agreement any more.' );
+		self::assertNull( AB_MCP_Site_Mode::copy_consent( $until, $secret ), 'The old preparation has no agreement any more.' );
+	}
+
+	/* ------------------------- after Codex at the end of the branch */
+
+	public function testWhereTheBindingFailsThePageDoesNotSayReady(): void {
+		$fields = self::fields();
+		// The agreement saves, its binding does not read back (a write of
+		// the bound record refused): before A1 the page said «Ready until …».
+		$refuse = static fn( $value, $old ) => is_array( $value ) && ( ( $value['until'] ?? 0 ) > 0 || ( $value['copy_consent']['until'] ?? 0 ) > 0 ) ? $old : $value;
+		add_filter( 'pre_update_option_' . self::CONSENT, $refuse, 10, 2 );
+		add_filter( 'pre_update_option_ab_mcp_options', $refuse, 10, 2 ); // Where the agreement was a key of the settings (before).
+
+		[ , $said ] = self::click( $fields );
+		self::assertFalse( $said['ok'], 'Not «Ready until …» (red before).' );
+		self::assertSame( 'Your consent could not be saved. Try again on AlphaBridge → Staging.', $said['text'] );
+		self::assertSame( 'waiting', \AB_MCP_Sync_Copy::state()['state'], 'The preparation stays as it is.' );
+		self::assertSame( 0, AB_MCP_Site_Mode::copy_consent()['until'], 'The agreement holds for no copy.' );
+	}
+
+	public function testTheBindingNamesThePreparationThatStandsUnderItsLock(): void {
+		[ , $said ] = self::click( self::fields() );
+		self::assertTrue( $said['ok'], $said['text'] );
+		$prep = get_option( self::SECRET );
+		self::assertNull( AB_MCP_Site_Mode::copy_consent( $prep['until'] ), 'The end alone names no preparation: two of one second share it (red before).' );
+		self::assertNull( AB_MCP_Site_Mode::copy_consent( $prep['until'], str_repeat( 'b', 64 ) ), 'Another preparation of the same second.' );
+		self::assertIsArray( AB_MCP_Site_Mode::copy_consent( $prep['until'], $prep['secret'] ) );
+		self::assertFalse( get_option( \AB_MCP_Sync_Copy::OPTION_LOCK ), 'The lock of the preparation is free again.' );
+
+		// Two clicks overlap: the second prepares after the first, and the
+		// first binds last. It binds nothing; the agreement of the
+		// preparation that stands stays bound to it.
+		ab_test_add_user( 4 );
+		$first  = AB_MCP_Site_Mode::record_copy_consent( 3 );
+		$one    = \AB_MCP_Sync_Copy::prepare( 3 );
+		$second = AB_MCP_Site_Mode::record_copy_consent( 4 );
+		$two    = \AB_MCP_Sync_Copy::prepare( 4 );
+		self::assertTrue( AB_MCP_Site_Mode::bind_copy_consent( $second, $two['until'] ) );
+		self::assertFalse( AB_MCP_Site_Mode::bind_copy_consent( $first, $one['until'] ), 'Its preparation no longer stands (red before: it wrote its record over).' );
+		$now = get_option( self::SECRET );
+		self::assertSame( 4, AB_MCP_Site_Mode::copy_consent( $now['until'], $now['secret'] )['user_id'] );
+	}
+
+	public function testSavingTheAgreementNeverWritesTheSettingsBack(): void {
+		AB_MCP_Site_Mode::switch_to_full( 3, AB_MCP_Site_Mode::SOURCE_CODE );
+		self::assertTrue( AB_MCP_Site_Mode::is_full() );
+		// Another request switches write access off while this one saves
+		// the agreement: its write lands between the read and the write of
+		// the agreement.
+		$off = static function ( $value ) {
+			static $once = false;
+			if ( ! $once ) {
+				$once = true;
+				$GLOBALS['ab_test_options']['ab_mcp_options']['site_mode'] = AB_MCP_Site_Mode::READ;
+			}
+			return $value;
+		};
+		add_filter( 'pre_update_option_ab_mcp_options', $off ); // Where the agreement was a key of the settings (before).
+		add_filter( 'pre_update_option_' . self::CONSENT, $off );
+		AB_MCP_Site_Mode::record_copy_consent( 3 );
+		self::assertFalse( AB_MCP_Site_Mode::is_full(), 'The switch-off holds (red before: the older settings came back with write access on).' );
+		self::assertArrayNotHasKey( 'copy_consent', (array) get_option( 'ab_mcp_options' ), 'Not a key of the settings.' );
+		self::assertSame( 3, get_option( self::CONSENT )['user_id'], 'In its own row.' );
 	}
 
 	/* ----------------------------------------- the box: wording, links */
@@ -362,9 +447,10 @@ final class StagingPageTest extends TestCase {
 
 	public function testTheCopyIsReadyOnlyOnceItsKeyIsConfirmedAndTheFirstFetchIsDone(): void {
 		$pair  = array( 'partner_url' => 'https://staging.example.com' );
-		$ready = static fn( array $transfer, $pair ): string => self::admin( 'copy_ready_html', $transfer, $pair );
+		$done  = array( 'stage' => 'done', 'packages' => 3, 'code' => '' );
+		$ready = static fn( array $transfer, $pair, $pickup = array( 'stage' => 'done', 'packages' => 3, 'code' => '' ) ): string => self::admin( 'copy_ready_html', $transfer, $pair, $pickup );
 
-		$html = $ready( array( 'anchored' => true, 'report' => array( 'done' => true ) ), $pair );
+		$html = $ready( array( 'anchored' => true, 'report' => array( 'done' => true ) ), $pair, $done );
 		self::assertStringContainsString( 'Your staging copy is ready', self::text( $html ) );
 		self::assertStringContainsString( 'https://staging.example.com', self::text( $html ), 'With the address of the copy.' );
 		self::assertStringContainsString( 'Look at it and let your AI work there.', self::text( $html ) );
@@ -379,9 +465,30 @@ final class StagingPageTest extends TestCase {
 			'a report that failed'     => array( array( 'anchored' => true, 'report' => array( 'error' => 'x' ) ), $pair ),
 			'the key not confirmed'    => array( array( 'anchored' => false, 'report' => array( 'done' => true ) ), $pair ),
 			'no pair'                  => array( array( 'anchored' => true, 'report' => array( 'done' => true ) ), null ),
+			// The report is done, the same fetch goes on (A5, red before).
+			'Continue fetching'        => array( array( 'anchored' => true, 'report' => array( 'done' => true ) ), $pair, array( 'stage' => 'objects', 'packages' => 3, 'code' => '' ) ),
+			'pairing goes on'          => array( array( 'anchored' => true, 'report' => array( 'done' => true ) ), $pair, array( 'stage' => 'pairs', 'packages' => 3, 'code' => '' ) ),
+			'a later step failed'      => array( array( 'anchored' => true, 'report' => array( 'done' => true ) ), $pair, array( 'stage' => 'media', 'packages' => 3, 'code' => 'ab_mcp_sync_pickup_store' ) ),
+			'no fetch of this person'  => array( array( 'anchored' => true, 'report' => array( 'done' => true ) ), $pair, null ),
 		) as $case => $args ) {
 			self::assertSame( '', $ready( ...$args ), $case );
 		}
+	}
+
+	/* ---------------------------------------------- C: the anchors */
+
+	public function testTheCardOfTheStateAndTheCardReadyLeadToStaging(): void {
+		foreach ( array( 'ab-staging-place', 'ab-ready-title' ) as $anchor ) {
+			self::assertSame( 'https://example.test/wp-admin/admin.php?page=alphabridge-staging#' . $anchor, \AB_MCP_Guidance::settings_url( $anchor ), $anchor . ' (red before: «AI Connection»).' );
+		}
+		// Every id of the page with the card of the state is in the table.
+		$x = self::xpath( self::page() );
+		self::assertSame( 1, $x->query( '//*[@id="ab-staging-place"]' )->length );
+		foreach ( $x->query( '//*[@id]' ) as $el ) {
+			self::assertContains( $el->getAttribute( 'id' ), \AB_MCP_Guidance::STAGING_ANCHORS );
+		}
+		$ready = self::xpath( self::admin( 'copy_ready_html', array( 'anchored' => true, 'report' => array( 'done' => true ) ), array( 'partner_url' => 'https://staging.example.com' ), array( 'stage' => 'done', 'packages' => 1, 'code' => '' ) ) );
+		self::assertSame( array( 'ab-ready-title' ), array_map( static fn( $el ) => $el->getAttribute( 'id' ), iterator_to_array( $ready->query( '//*[@id]' ) ) ) );
 	}
 
 	/* --------------------------------------------- T7 on «Staging» */

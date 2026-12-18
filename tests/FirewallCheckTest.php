@@ -791,7 +791,7 @@ final class FirewallCheckTest extends TestCase {
 
 		self::assertStringContainsString( '= Sign-in ends with “Not Acceptable” or mentions Mod_Security =', $faq );
 		self::assertStringContainsString( "lets ChatGPT and Codex register with the site instead. Then:\n\n1. In the app, remove the connector for this site and add it again. The sign-in now goes through.\n2. If it still fails, add the connector once more, this time with this address instead of your site's: https://connect.alphabridge-mcp.com/mcp. When you click Authenticate, the free AlphaBridge hub asks for your site's address. Enter it and approve on your site as usual.\n", $faq, 'The two steps of the status line.' );
-		self::assertStringContainsString( 'ChatGPT → "Switch the direct sign-in off", then add the connector again', $faq, 'The way by hand, for a site whose check does not notice the firewall.' );
+		self::assertStringContainsString( 'AI Connection → More settings → Connection check → "Switch the direct sign-in off", then add the connector again', $faq, 'The way by hand, for a site whose check does not notice the firewall.' );
 		self::assertStringNotContainsString( 'othing to do', $readme, 'Nothing works by itself here.' );
 		self::assertDoesNotMatchRegularExpression( '/= Sign-in ends[^=]*\d\.\d\.\d/s', $faq, 'No version number in the answer.' );
 	}

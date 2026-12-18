@@ -124,9 +124,12 @@ final class AdminPagesTest extends TestCase {
 	public function testTheTableIsTheIdsOfThePageStaging(): void {
 		$ids = array_values( array_unique( self::ids( self::staging_page() ) ) );
 		sort( $ids );
-		$table = AB_MCP_Guidance::STAGING_ANCHORS;
+		// The card of the state and the card «Your staging copy is ready»
+		// stand only in their state (O1); StagingPageTest finds their ids
+		// on a page that shows them.
+		$table = array_values( array_diff( AB_MCP_Guidance::STAGING_ANCHORS, array( 'ab-staging-place', 'ab-ready-title' ) ) );
 		sort( $table );
-		self::assertSame( $table, $ids, 'Every id on «Staging» is in the table, and every entry of the table is on the page.' );
+		self::assertSame( $table, $ids, 'Every id on «Staging» is in the table, and every other entry of the table is on the page.' );
 		foreach ( $ids as $id ) {
 			self::assertStringStartsWith( self::ADMIN . 'alphabridge-staging#', AB_MCP_Guidance::settings_url( $id ), $id );
 		}

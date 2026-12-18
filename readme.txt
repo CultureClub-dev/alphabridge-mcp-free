@@ -185,7 +185,7 @@ Some hosts run a firewall that refuses any request with a web address in the app
 1. In the app, remove the connector for this site and add it again. The sign-in now goes through.
 2. If it still fails, add the connector once more, this time with this address instead of your site's: https://connect.alphabridge-mcp.com/mcp. When you click Authenticate, the free AlphaBridge hub asks for your site's address. Enter it and approve on your site as usual.
 
-If the site did not notice the firewall (some let requests from the site's own server pass), switch the direct sign-in off by hand: AlphaBridge → AI Connection → ChatGPT → "Switch the direct sign-in off", then add the connector again.
+If the site did not notice the firewall (some let requests from the site's own server pass), switch the direct sign-in off by hand: AlphaBridge → AI Connection → More settings → Connection check → "Switch the direct sign-in off", then add the connector again.
 
 = A proxy has trouble with the newer MCP revision =
 The site answers apps in MCP revision 2026-07-28 and keeps the older revisions for apps that ask for them. If a proxy in front of the site cannot handle the newer one, a developer switches it off with `add_filter( 'ab_mcp_modern_protocol', '__return_false' );` in a small plugin, or by setting `modern_protocol` to false in the option `ab_mcp_options`; the site then answers in the older revisions only.
@@ -216,7 +216,7 @@ A short review on WordPress.org helps other site owners find the plugin: [write 
 AlphaBridge MCP sends no telemetry and calls no outside service on its own. Four things reach beyond your site, each only when you start them:
 
 * **The hub, optional.** If you connect through the hub at connect.alphabridge-mcp.com, the free service of AlphaBridge MCP that links your sites to Claude and ChatGPT, it calls your site to set up the connection and to pass on the tool calls you make. It keeps your site's access key encrypted and passes content through without storing it. [Terms](https://connect.alphabridge-mcp.com/legal/terms) and [privacy notice](https://connect.alphabridge-mcp.com/legal/privacy).
-* **The app you connect.** Some apps, such as ChatGPT, identify themselves with a small public file. While you approve such an app on your site, your site fetches that file from the app's address. The request carries no content, cookies or tokens from your site. You can switch this off under ChatGPT → "Switch the direct sign-in off" on the plugin's page AlphaBridge → AI Connection.
+* **The app you connect.** Some apps, such as ChatGPT, identify themselves with a small public file. While you approve such an app on your site, your site fetches that file from the app's address. The request carries no content, cookies or tokens from your site. You can switch this off under More settings → Connection check → "Switch the direct sign-in off" on the plugin's page AlphaBridge → AI Connection.
 * **A file you name.** The tool wp_upload_media_from_url downloads the file at the URL you give it.
 * **The other site of a staging pair.** The tool wp_staging_status with check_partner=true asks the address entered as the other site of the pair whether AlphaBridge MCP answers there. The request carries no content, cookies or tokens from your site.
 

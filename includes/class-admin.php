@@ -1168,10 +1168,13 @@ class AB_MCP_Admin {
 	 * agreement is stored first, bound to no copy, and noted in the log
 	 * (AB_MCP_Site_Mode::record_copy_consent()); where it does not read
 	 * back nothing is prepared; (3) prepare() as before; (4) where it
-	 * prepared, the agreement is bound to the end of that preparation
+	 * prepared, the agreement is bound to that preparation, under its lock
 	 * (AB_MCP_Site_Mode::bind_copy_consent()); where it refused, the
-	 * agreement stays unbound and holds for no copy. The box does not switch
-	 * write access of this site on.
+	 * agreement stays unbound and holds for no copy. Where the binding
+	 * fails, the preparation stays as it is (nothing switches write access
+	 * of the copy on without a bound agreement), and the page says so with
+	 * its way instead of «Ready until …» (A1 of Codex at the end of O1).
+	 * The box does not switch write access of this site on.
 	 */
 	public function handle_staging_copy() {
 		$this->guard();
@@ -1191,8 +1194,8 @@ class AB_MCP_Admin {
 			$this->transfer_done( new WP_Error( 'ab_mcp_copy_unsaved', __( 'No staging copy was prepared: your agreement could not be saved. Try again later on the page AlphaBridge → Staging; if it keeps failing, ask the host to check that the database accepts writes to the options of this site.', 'alphabridge-mcp' ) ) );
 		}
 		$prepared = AB_MCP_Sync_Copy::prepare( get_current_user_id() );
-		if ( ! is_wp_error( $prepared ) ) {
-			AB_MCP_Site_Mode::bind_copy_consent( $consent, $prepared['until'] );
+		if ( ! is_wp_error( $prepared ) && ! AB_MCP_Site_Mode::bind_copy_consent( $consent, $prepared['until'] ) ) {
+			$this->transfer_done( new WP_Error( 'ab_mcp_copy_unbound', __( 'Your consent could not be saved. Try again on AlphaBridge → Staging.', 'alphabridge-mcp' ) ) );
 		}
 		$this->transfer_done( AB_MCP_Sync_Copy::outcome( $prepared ) );
 	}
@@ -2672,26 +2675,31 @@ class AB_MCP_Admin {
 			$lage['address'] = $pair['partner_url'];
 		}
 		$pickup = $transfer['entrance']['pickup'] ?? AB_MCP_Sync_Pickup::state();
-		return $this->copy_ready_html( $transfer, $pair ) . ( null !== $lage && 'none' !== $lage['state'] ? $this->place_html( $lage ) : '' ) . AB_MCP_Transfer_View::pickup_html( $pickup, $transfer, AB_MCP_Sync_Pickup::footprint(), AB_MCP_Transfer_View::auto_key( 'pickup|' . $print ) );
+		return $this->copy_ready_html( $transfer, $pair, $pickup ) . ( null !== $lage && 'none' !== $lage['state'] ? $this->place_html( $lage ) : '' ) . AB_MCP_Transfer_View::pickup_html( $pickup, $transfer, AB_MCP_Sync_Pickup::footprint(), AB_MCP_Transfer_View::auto_key( 'pickup|' . $print ) );
 	}
 
 	/**
 	 * «Your staging copy is ready» (O1; B3 after Codex), on the live site
 	 * in the state ready: the key of its copy is confirmed (the section
-	 * «Takeover» reads anchored) and the first fetch is done (the latest
-	 * report of that copy is complete, report done). Before that the
-	 * sentences of fetching and replacing say where it stands; they stay
-	 * below this card after it too. The address of the copy, and «Open the
-	 * copy» in a new tab (opening it without signing in again comes with
-	 * the branch E). '' in any other state.
+	 * «Takeover» reads anchored), the latest report of that copy is
+	 * complete (report done) and the fetch of this person is done with all
+	 * its steps (A5 of Codex at the end of O1: pairs, objects and media
+	 * too; stage done without a code). While «Continue fetching» is still
+	 * needed, after a step that failed, and where this person fetched
+	 * nothing, the sentences of fetching and replacing say where it stands;
+	 * they stay below this card after it too. The address of the copy, and
+	 * «Open the copy» in a new tab (opening it without signing in again
+	 * comes with the branch E). '' in any other state.
 	 *
 	 * @param array      $transfer AB_MCP_Transfer::view() of the page.
 	 * @param array|null $pair     The pair of this site (AB_MCP_Staging::record()).
+	 * @param array|null $pickup   The fetch of this person as the form shows it (AB_MCP_Sync_Pickup::state()).
 	 * @return string HTML, escaped.
 	 */
-	private function copy_ready_html( array $transfer, $pair ) {
-		$report = $transfer['report'] ?? null;
-		if ( empty( $transfer['anchored'] ) || ! is_array( $report ) || empty( $report['done'] ) || ! is_array( $pair ) ) {
+	private function copy_ready_html( array $transfer, $pair, $pickup ) {
+		$report  = $transfer['report'] ?? null;
+		$fetched = is_array( $pickup ) && 'done' === ( $pickup['stage'] ?? '' ) && '' === (string) ( $pickup['code'] ?? '' );
+		if ( empty( $transfer['anchored'] ) || ! is_array( $report ) || empty( $report['done'] ) || ! $fetched || ! is_array( $pair ) ) {
 			return '';
 		}
 		$address = (string) $pair['partner_url'];

@@ -55,11 +55,14 @@ class AB_MCP_Site_Mode {
 	const KEY_CONFIRMATION = 'full_confirmation';
 
 	/**
-	 * Key of the agreement before «Make a staging copy» in
-	 * AB_MCP_Settings::OPT_OPTIONS (see copy_consent()). One record: the
-	 * next click replaces it.
+	 * Option with the agreement before «Make a staging copy» (see
+	 * copy_consent()). One record: the next click replaces it. A row of its
+	 * own, not autoloaded, not a key of AB_MCP_Settings::OPT_OPTIONS: saving
+	 * it never writes the settings, so it can never write back an older
+	 * site_mode over a switch-off at the same moment (A3 of Codex at the
+	 * end of O1).
 	 */
-	const KEY_COPY_CONSENT = 'copy_consent';
+	const OPT_COPY_CONSENT = 'ab_mcp_copy_consent';
 
 	/**
 	 * Version of the wording an administrator agrees to when switching write
@@ -486,6 +489,7 @@ class AB_MCP_Site_Mode {
 			'terms_text'     => self::shown_terms_text(),
 			'terms_url'      => self::terms_url(),
 			'until'          => 0,
+			'preparation'    => '',
 		);
 		if ( ! self::store_copy_consent( $record ) ) {
 			return null;
@@ -509,59 +513,127 @@ class AB_MCP_Site_Mode {
 
 	/**
 	 * Bind the agreement record_copy_consent() stored to the preparation
-	 * AB_MCP_Sync_Copy::prepare() made right after it: the end of that
-	 * preparation, the one mark of it prepare() gives out (B1 of O1, step
-	 * 4). Where the write does not read back the agreement stays unbound,
-	 * so it holds for no copy (the log says so).
+	 * AB_MCP_Sync_Copy::prepare() made right after it (B1 of O1, step 4),
+	 * under the lock of the preparation (AB_MCP_Sync_Copy::OPTION_LOCK,
+	 * waited for as take() of the copy does), so no other preparation
+	 * comes between the reading and the writing (A2 of Codex at the end of
+	 * O1). Under it the secret that stands is read past every cache; only
+	 * where it ends at the end prepare() returned to this request and was
+	 * prepared by the person who agreed, the agreement is bound to that end
+	 * and to a mark of that secret (preparation_mark()): two preparations
+	 * of one second share their end, never their secret. Where another
+	 * preparation stands now (a later click, or another person), its own
+	 * request binds it, and this one binds nothing; a double click of the
+	 * same person within one second is one agreement to the same wording,
+	 * bound to the preparation that stands. Where the lock is not free, the
+	 * secret does not read or the write does not read back, the agreement
+	 * stays unbound and holds for no copy (the log says so).
 	 *
 	 * @param array $record What record_copy_consent() gave.
 	 * @param int   $until  The end of the preparation prepare() returned.
 	 * @return bool Whether it is bound.
 	 */
 	public static function bind_copy_consent( array $record, $until ) {
-		$record['until'] = (int) $until;
-		if ( $record['until'] > 0 && self::store_copy_consent( $record ) ) {
-			return true;
+		$bound = false;
+		$lock  = null;
+		if ( class_exists( 'AB_MCP_Sync_Order' ) && class_exists( 'AB_MCP_Sync_Copy' ) ) {
+			$lock = AB_MCP_Sync_Order::lock( AB_MCP_Sync_Copy::OPTION_LOCK, AB_MCP_Sync_Copy::LOCK_TTL );
+			for ( $look = 1; null === $lock && $look < AB_MCP_Sync_Copy::LOCK_LOOKS; $look++ ) {
+				usleep( 200000 );
+				$lock = AB_MCP_Sync_Order::lock( AB_MCP_Sync_Copy::OPTION_LOCK, AB_MCP_Sync_Copy::LOCK_TTL );
+			}
 		}
-		AB_MCP_Audit_Log::record( 'staging_copy', array(), 'error', 'The agreement before the staging copy could not be bound to its preparation; it holds for no copy.' );
-		return false;
+		if ( null !== $lock ) {
+			try {
+				$bound = self::bind_copy_consent_locked( $record, (int) $until );
+			} finally {
+				AB_MCP_Sync_Order::unlock( AB_MCP_Sync_Copy::OPTION_LOCK, $lock );
+			}
+		}
+		if ( ! $bound ) {
+			AB_MCP_Audit_Log::record( 'staging_copy', array(), 'error', 'The agreement before the staging copy could not be bound to its preparation; it holds for no copy.' );
+		}
+		return $bound;
+	}
+
+	/**
+	 * bind_copy_consent() under the lock: the secret that stands, read past
+	 * every cache, must end at $until and be prepared by the person who
+	 * agreed; then the record with that end and the mark of the secret is
+	 * written and read back.
+	 *
+	 * @param array $record What record_copy_consent() gave.
+	 * @param int   $until  The end of the preparation prepare() returned.
+	 * @return bool
+	 */
+	private static function bind_copy_consent_locked( array $record, $until ) {
+		$row  = AB_MCP_Sync_Order::row_read( AB_MCP_Sync_Copy::OPTION_SECRET );
+		$prep = is_string( $row ) ? maybe_unserialize( $row ) : null;
+		if ( $until < 1 || ! is_array( $prep ) || ! isset( $prep['secret'], $prep['until'], $prep['user_id'] ) || ! is_string( $prep['secret'] ) || '' === $prep['secret'] ) {
+			return false;
+		}
+		if ( $until !== $prep['until'] || (int) $record['user_id'] !== $prep['user_id'] ) {
+			return false;
+		}
+		$record['until']       = $until;
+		$record['preparation'] = self::preparation_mark( $prep['secret'] );
+		return self::store_copy_consent( $record );
+	}
+
+	/**
+	 * The mark of a preparation in the record of the agreement: an HMAC of
+	 * a fixed text with its secret, so the record names exactly one
+	 * preparation and keeps nothing the secret could be read from.
+	 *
+	 * @param string $secret The secret of the preparation.
+	 * @return string 64 hex characters.
+	 */
+	private static function preparation_mark( $secret ) {
+		return hash_hmac( 'sha256', 'ab-copy-consent/1', (string) $secret );
 	}
 
 	/**
 	 * The agreement before «Make a staging copy» (record_copy_consent()),
 	 * or null where there is none. With $until, only the agreement bound to
-	 * the preparation that ends then.
+	 * the preparation that ends then and has $secret.
 	 *
 	 * The seam for the branch that switches write access of the copy on
-	 * (F): it may do so only with copy_consent( $until ) of the preparation
-	 * the reporting copy names, never with an unbound one (until 0) or one
-	 * of another preparation. The record lives in the settings of this site,
-	 * so a copy of the database carries it along; the until of its own
-	 * preparation is what tells it apart.
+	 * (F): it may do so only with copy_consent( $until, $secret ) of the
+	 * preparation the reporting copy proves (the secret it checks the
+	 * report against), never with an unbound one (until 0) or one of
+	 * another preparation, of the same second included. The record lives in
+	 * an option of this site, so a copy of the database carries it along;
+	 * end and secret of its own preparation are what tell it apart.
 	 *
-	 * @param int|null $until The end of a preparation; null for the record as it is.
+	 * @param int|null $until  The end of a preparation; null for the record as it is.
+	 * @param string   $secret The secret of that preparation.
 	 * @return array|null
 	 */
-	public static function copy_consent( $until = null ) {
-		$record = AB_MCP_Settings::get( self::KEY_COPY_CONSENT, null );
+	public static function copy_consent( $until = null, $secret = '' ) {
+		$record = get_option( self::OPT_COPY_CONSENT, null );
 		if ( ! is_array( $record ) || empty( $record['time'] ) ) {
 			return null;
 		}
 		if ( null === $until ) {
 			return $record;
 		}
-		return (int) $until > 0 && (int) ( $record['until'] ?? 0 ) === (int) $until ? $record : null;
+		$mark = is_string( $record['preparation'] ?? null ) ? $record['preparation'] : '';
+		if ( (int) $until < 1 || (int) ( $record['until'] ?? 0 ) !== (int) $until || '' === $mark || ! is_string( $secret ) || '' === $secret ) {
+			return null;
+		}
+		return hash_equals( $mark, self::preparation_mark( $secret ) ) ? $record : null;
 	}
 
 	/**
-	 * Write the agreement and read it back.
+	 * Write the agreement into its own row, not autoloaded, and read it
+	 * back.
 	 *
 	 * @param array $record The record.
 	 * @return bool Whether it reads back as written.
 	 */
 	private static function store_copy_consent( array $record ) {
-		AB_MCP_Settings::set( self::KEY_COPY_CONSENT, $record );
-		return AB_MCP_Settings::get( self::KEY_COPY_CONSENT, null ) === $record;
+		update_option( self::OPT_COPY_CONSENT, $record, false );
+		return get_option( self::OPT_COPY_CONSENT, null ) === $record;
 	}
 
 	/**
