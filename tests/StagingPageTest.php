@@ -29,7 +29,9 @@
  *   same moment holds.
  * - «Your staging copy is ready» only once the first fetch is done with
  *   all its steps (A5); its id and that of the card of the state lead to
- *   «Staging» (C).
+ *   «Staging» (C). Ready is a state of the pair, not of the account: a
+ *   second administrator sees the copy that the first fetched as ready
+ *   (the Stoppfall after Codex).
  * - The box carries the sentence of the Terms of Use without a paid
  *   licence and not with one (E2, F3), the line about statutory rights and
  *   the link to the terms (B3); «Other ways» stays and asks for no box.
@@ -176,6 +178,26 @@ final class StagingPageTest extends TestCase {
 			$_POST    = array();
 			$_REQUEST = array();
 		}
+	}
+
+	/** Both sites paired, the key of the staging site confirmed, on the live site: the print of the pair. */
+	private function fetchable(): string {
+		require_once __DIR__ . '/../includes/sync/class-sync-pickup.php';
+		$this->paired();
+		$this->anchored();
+		$this->on( 'live' );
+		$print = \AB_MCP_Sync_Anchor::pair_print();
+		self::assertIsString( $print );
+		return $print;
+	}
+
+	/** The one fetch this site keeps (AB_MCP_Sync_Pickup::OPTION): of the administrator 3 for the pair, done, changed by $over; null for none. */
+	private static function fetched( ?array $over, string $print ): void {
+		if ( null === $over ) {
+			delete_option( \AB_MCP_Sync_Pickup::OPTION );
+			return;
+		}
+		update_option( \AB_MCP_Sync_Pickup::OPTION, array_replace( array( 'user' => 3, 'pair' => $print, 'stage' => 'done', 'packages' => array(), 'code' => '', 'at' => time() ), $over ), false );
 	}
 
 	/** Nothing of a preparation: no mark, no secret, the role as it was. */
@@ -446,11 +468,14 @@ final class StagingPageTest extends TestCase {
 	/* ------------------------------- «Your staging copy is ready» (B3) */
 
 	public function testTheCopyIsReadyOnlyOnceItsKeyIsConfirmedAndTheFirstFetchIsDone(): void {
+		$print = $this->fetchable();
 		$pair  = array( 'partner_url' => 'https://staging.example.com' );
-		$done  = array( 'stage' => 'done', 'packages' => 3, 'code' => '' );
-		$ready = static fn( array $transfer, $pair, $pickup = array( 'stage' => 'done', 'packages' => 3, 'code' => '' ) ): string => self::admin( 'copy_ready_html', $transfer, $pair, $pickup );
+		$ready = static function ( array $transfer, $pair, ?array $fetch = array() ) use ( $print ): string {
+			self::fetched( $fetch, $print );
+			return self::admin( 'copy_ready_html', $transfer, $pair );
+		};
 
-		$html = $ready( array( 'anchored' => true, 'report' => array( 'done' => true ) ), $pair, $done );
+		$html = $ready( array( 'anchored' => true, 'report' => array( 'done' => true ) ), $pair );
 		self::assertStringContainsString( 'Your staging copy is ready', self::text( $html ) );
 		self::assertStringContainsString( 'https://staging.example.com', self::text( $html ), 'With the address of the copy.' );
 		self::assertStringContainsString( 'Look at it and let your AI work there.', self::text( $html ) );
@@ -466,12 +491,40 @@ final class StagingPageTest extends TestCase {
 			'the key not confirmed'    => array( array( 'anchored' => false, 'report' => array( 'done' => true ) ), $pair ),
 			'no pair'                  => array( array( 'anchored' => true, 'report' => array( 'done' => true ) ), null ),
 			// The report is done, the same fetch goes on (A5, red before).
-			'Continue fetching'        => array( array( 'anchored' => true, 'report' => array( 'done' => true ) ), $pair, array( 'stage' => 'objects', 'packages' => 3, 'code' => '' ) ),
-			'pairing goes on'          => array( array( 'anchored' => true, 'report' => array( 'done' => true ) ), $pair, array( 'stage' => 'pairs', 'packages' => 3, 'code' => '' ) ),
-			'a later step failed'      => array( array( 'anchored' => true, 'report' => array( 'done' => true ) ), $pair, array( 'stage' => 'media', 'packages' => 3, 'code' => 'ab_mcp_sync_pickup_store' ) ),
-			'no fetch of this person'  => array( array( 'anchored' => true, 'report' => array( 'done' => true ) ), $pair, null ),
+			'Continue fetching'        => array( array( 'anchored' => true, 'report' => array( 'done' => true ) ), $pair, array( 'stage' => 'objects' ) ),
+			'pairing goes on'          => array( array( 'anchored' => true, 'report' => array( 'done' => true ) ), $pair, array( 'stage' => 'pairs' ) ),
+			'a later step failed'      => array( array( 'anchored' => true, 'report' => array( 'done' => true ) ), $pair, array( 'stage' => 'media', 'code' => 'ab_mcp_sync_pickup_store' ) ),
+			'done with a code'         => array( array( 'anchored' => true, 'report' => array( 'done' => true ) ), $pair, array( 'code' => 'ab_mcp_sync_pickup_store' ) ),
+			'a fetch of an old pair'   => array( array( 'anchored' => true, 'report' => array( 'done' => true ) ), $pair, array( 'pair' => str_repeat( '0', 64 ) ) ),
+			'nobody fetched'           => array( array( 'anchored' => true, 'report' => array( 'done' => true ) ), $pair, null ),
 		) as $case => $args ) {
 			self::assertSame( '', $ready( ...$args ), $case );
+		}
+	}
+
+	public function testASecondAdministratorSeesTheCopyTheFirstFetchedAsReady(): void {
+		$print = $this->fetchable();
+		self::fetched( array(), $print ); // The administrator 3 fetched it with all its steps.
+		$m    = new ReflectionMethod( AB_MCP_Admin::class, 'transfer_pickup_html' );
+		$open = static function () use ( $m ): array {
+			$transfer = array(
+				'anchored' => true,
+				'report'   => array( 'done' => true ),
+				'outcome'  => null,
+				'open'     => null,
+			);
+			$x        = self::xpath( (string) $m->invokeArgs( new AB_MCP_Admin(), array( &$transfer ) ) );
+			return array_map( static fn( $a ): string => $a->getAttribute( 'href' ), iterator_to_array( $x->query( '//section[contains(@class, "ab-ready")]//a[starts-with(normalize-space(.), "Open the copy")]' ) ) );
+		};
+		self::assertSame( array( 'https://staging.example.com' ), $open(), 'The administrator who fetched.' );
+		ab_test_add_user( 4 );
+		$GLOBALS['ab_test_current_user'] = 4;
+		self::assertSame( array( 'https://staging.example.com' ), $open(), 'A second administrator sees the same copy ready (red before: no card).' );
+		// A fetch of the pair that goes on now, whoever began it: neither sees the card.
+		self::fetched( array( 'user' => 4, 'stage' => 'objects' ), $print );
+		foreach ( array( 4, 3 ) as $user ) {
+			$GLOBALS['ab_test_current_user'] = $user;
+			self::assertSame( array(), $open(), 'A fetch that goes on, seen by ' . $user . '.' );
 		}
 	}
 
@@ -487,7 +540,8 @@ final class StagingPageTest extends TestCase {
 		foreach ( $x->query( '//*[@id]' ) as $el ) {
 			self::assertContains( $el->getAttribute( 'id' ), \AB_MCP_Guidance::STAGING_ANCHORS );
 		}
-		$ready = self::xpath( self::admin( 'copy_ready_html', array( 'anchored' => true, 'report' => array( 'done' => true ) ), array( 'partner_url' => 'https://staging.example.com' ), array( 'stage' => 'done', 'packages' => 1, 'code' => '' ) ) );
+		self::fetched( array(), $this->fetchable() );
+		$ready = self::xpath( self::admin( 'copy_ready_html', array( 'anchored' => true, 'report' => array( 'done' => true ) ), array( 'partner_url' => 'https://staging.example.com' ) ) );
 		self::assertSame( array( 'ab-ready-title' ), array_map( static fn( $el ) => $el->getAttribute( 'id' ), iterator_to_array( $ready->query( '//*[@id]' ) ) ) );
 	}
 

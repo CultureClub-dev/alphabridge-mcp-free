@@ -2675,31 +2675,29 @@ class AB_MCP_Admin {
 			$lage['address'] = $pair['partner_url'];
 		}
 		$pickup = $transfer['entrance']['pickup'] ?? AB_MCP_Sync_Pickup::state();
-		return $this->copy_ready_html( $transfer, $pair, $pickup ) . ( null !== $lage && 'none' !== $lage['state'] ? $this->place_html( $lage ) : '' ) . AB_MCP_Transfer_View::pickup_html( $pickup, $transfer, AB_MCP_Sync_Pickup::footprint(), AB_MCP_Transfer_View::auto_key( 'pickup|' . $print ) );
+		return $this->copy_ready_html( $transfer, $pair ) . ( null !== $lage && 'none' !== $lage['state'] ? $this->place_html( $lage ) : '' ) . AB_MCP_Transfer_View::pickup_html( $pickup, $transfer, AB_MCP_Sync_Pickup::footprint(), AB_MCP_Transfer_View::auto_key( 'pickup|' . $print ) );
 	}
 
 	/**
 	 * «Your staging copy is ready» (O1; B3 after Codex), on the live site
-	 * in the state ready: the key of its copy is confirmed (the section
-	 * «Takeover» reads anchored), the latest report of that copy is
-	 * complete (report done) and the fetch of this person is done with all
-	 * its steps (A5 of Codex at the end of O1: pairs, objects and media
-	 * too; stage done without a code). While «Continue fetching» is still
-	 * needed, after a step that failed, and where this person fetched
-	 * nothing, the sentences of fetching and replacing say where it stands;
-	 * they stay below this card after it too. The address of the copy, and
-	 * «Open the copy» in a new tab (opening it without signing in again
-	 * comes with the branch E). '' in any other state.
+	 * in the state ready, the same for every administrator: the key of its
+	 * copy is confirmed (the section «Takeover» reads anchored), the latest
+	 * report of that copy is complete (report done) and the fetch of the
+	 * pair is done with all its steps (pair_fetched(); A5 and the Stoppfall
+	 * of Codex at the end of O1). While «Continue fetching» is still
+	 * needed, after a step that failed, and where nobody fetched, the
+	 * sentences of fetching and replacing say where it stands; they stay
+	 * below this card after it too. The address of the copy, and «Open the
+	 * copy» in a new tab (opening it without signing in again comes with
+	 * the branch E). '' in any other state.
 	 *
 	 * @param array      $transfer AB_MCP_Transfer::view() of the page.
 	 * @param array|null $pair     The pair of this site (AB_MCP_Staging::record()).
-	 * @param array|null $pickup   The fetch of this person as the form shows it (AB_MCP_Sync_Pickup::state()).
 	 * @return string HTML, escaped.
 	 */
-	private function copy_ready_html( array $transfer, $pair, $pickup ) {
-		$report  = $transfer['report'] ?? null;
-		$fetched = is_array( $pickup ) && 'done' === ( $pickup['stage'] ?? '' ) && '' === (string) ( $pickup['code'] ?? '' );
-		if ( empty( $transfer['anchored'] ) || ! is_array( $report ) || empty( $report['done'] ) || ! $fetched || ! is_array( $pair ) ) {
+	private function copy_ready_html( array $transfer, $pair ) {
+		$report = $transfer['report'] ?? null;
+		if ( empty( $transfer['anchored'] ) || ! is_array( $report ) || empty( $report['done'] ) || ! self::pair_fetched() || ! is_array( $pair ) ) {
 			return '';
 		}
 		$address = (string) $pair['partner_url'];
@@ -2708,6 +2706,21 @@ class AB_MCP_Admin {
 		$html   .= '<p class="ab-ready__go"><a class="ab-btn ab-btn--big" href="' . esc_url( $address ) . '" target="_blank" rel="noopener">' . esc_html__( 'Open the copy', 'alphabridge-mcp' ) . '<span class="screen-reader-text"> ' . esc_html__( '(opens in a new tab)', 'alphabridge-mcp' ) . '</span></a></p>';
 		$html   .= '<p class="ab-ready__small">' . esc_html__( 'Look at it and let your AI work there.', 'alphabridge-mcp' ) . '</p>';
 		return $html . '</section>';
+	}
+
+	/**
+	 * Whether the fetch of this pair is done (O1, the Stoppfall after Codex
+	 * at the end of the branch): true only where the one fetch this site
+	 * keeps (AB_MCP_Sync_Pickup::OPTION, of whichever administrator ran it)
+	 * belongs to the pair as it is and stands at done without a code, so
+	 * every administrator reads the same answer. Reads only.
+	 *
+	 * @return bool
+	 */
+	private static function pair_fetched() {
+		$print = AB_MCP_Sync_Anchor::pair_print();
+		$state = get_option( AB_MCP_Sync_Pickup::OPTION, null );
+		return null !== $print && is_array( $state ) && hash_equals( $print, (string) ( $state['pair'] ?? '' ) ) && 'done' === ( $state['stage'] ?? '' ) && '' === (string) ( $state['code'] ?? '' );
 	}
 
 	/**
