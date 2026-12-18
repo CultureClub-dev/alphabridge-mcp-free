@@ -418,9 +418,10 @@ class AB_MCP_Staging_Gate {
 	 * Does the site stand outside the gate: is it the confirmed staging
 	 * site, or does it hold a confirmed pair? With REQUIRE, a role or a
 	 * pair counts only when a person confirmed it on the settings page
-	 * (AB_MCP_Staging::SOURCE_FORM) or with a pairing code in wp-admin
-	 * (SOURCE_CODE, K5): one written over the REST route by a token holder
-	 * would let the token holder lift the person's release.
+	 * (AB_MCP_Staging::SOURCE_FORM) or with a pairing code in wp-admin that
+	 * named this live site (SOURCE_CODE, K5; not SOURCE_CODE_UNBOUND, which
+	 * nothing bound to this site): one written over the REST route by a
+	 * token holder would let the token holder lift the person's release.
 	 * With ASK, every source counts: the pause stays a pause.
 	 *
 	 * @param string $setting ASK or REQUIRE.

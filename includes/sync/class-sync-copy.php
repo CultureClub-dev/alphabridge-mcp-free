@@ -1162,11 +1162,12 @@ final class AB_MCP_Sync_Copy {
 	 *
 	 * The same change for a pairing code a person pasted (K5, H8: via code,
 	 * couple_code()): next via code (AB_MCP_Sync_Anchor::confirm_from_code()),
-	 * the pair with the source code, $receipt what the caller gives (true
+	 * the pair with the source code where the code named this live site,
+	 * else code_unbound (H3), $receipt what the caller gives (true
 	 * where there is nothing to check), the undo never touches the receipt
 	 * of a copy (OPTION_DONE), and (e) takes the prepared part away too.
 	 *
-	 * @param array    $claim   The report, checked: from, source_id, key_id, public_key.
+	 * @param array    $claim   The report, checked: from, source_id, key_id, public_key; live for a code.
 	 * @param array    $prep    The secret as stored (prep()): user_id, until.
 	 * @param callable $receipt Writes the receipt and reads it back; gives bool.
 	 * @param string   $via     copy, or code (couple_code()).
@@ -1211,7 +1212,7 @@ final class AB_MCP_Sync_Copy {
 			return $undo();
 		}
 		self::fresh();
-		$source = $copy ? AB_MCP_Staging::SOURCE_COPY : AB_MCP_Staging::SOURCE_CODE;
+		$source = $copy ? AB_MCP_Staging::SOURCE_COPY : ( empty( $claim['live'] ) ? AB_MCP_Staging::SOURCE_CODE_UNBOUND : AB_MCP_Staging::SOURCE_CODE );
 		$saved  = AB_MCP_Staging::save_locked( AB_MCP_Staging::ROLE_PRODUCTION, $partner, AB_MCP_Staging::ROLE_STAGING, $prep['user_id'], $source );
 		$stand  = AB_MCP_Sync_Anchor::stand();
 		$now    = false === $stand ? null : $stand['record'];
@@ -1269,6 +1270,9 @@ final class AB_MCP_Sync_Copy {
 			'source_id'  => isset( $key['source_id'] ) ? $key['source_id'] : '',
 			'key_id'     => isset( $key['key_id'] ) ? $key['key_id'] : '',
 			'public_key' => isset( $key['public_key'] ) ? $key['public_key'] : '',
+			// Whether the code named this live site (check_code() refused one
+			// that names another): only then the pair counts with REQUIRE (H3).
+			'live'       => isset( $key['live'] ),
 		);
 		$check = null !== $receipt ? $receipt : static function () {
 			return true;
@@ -1291,18 +1295,26 @@ final class AB_MCP_Sync_Copy {
 	 * anchor, the code replaces it (the page says so before the click), and
 	 * the receipt of the change is fetching with the new key
 	 * (AB_MCP_Sync_Pickup::begin()): the old key is retired only once that
-	 * went through, else undo() leaves the old pair and its anchor, and the
-	 * page says so before the sentence of the fetching. Without a pair, and
-	 * where the key was the anchor of this pair already, fetching begins
-	 * after the lock; a fetching that fails does not take the saving back
-	 * (M6). Refused with nothing written: a token or no manage_options.
+	 * went through, that is fetching ended or took at least one package over
+	 * (fetched(), H1 of the fix), else undo() leaves the old pair and its
+	 * anchor, read back (not_replaced(), H2), and the page says so before
+	 * the sentence of the fetching, with the way to paste the code again.
+	 * Where the fetcher of the plugin would ask the staging site of the code
+	 * over http, the change does not begin (it asks over https only). The
+	 * form carries the pair and the key it showed (shown(), H4): where they
+	 * changed since, nothing is saved. Without a pair, and where the key was
+	 * the anchor of this pair already, fetching begins after the lock; a
+	 * fetching that fails does not take the saving back (M6). What the page
+	 * says after a pair stands names the staging site of the code. Refused
+	 * with nothing written: a token or no manage_options.
 	 *
 	 * @param mixed       $code    The code as entered.
 	 * @param int         $user_id Who pasted it.
 	 * @param object|null $fetcher See AB_MCP_Sync_Pickup::begin().
+	 * @param string|null $shown   What shown() gave as the page showed the form; null checks nothing.
 	 * @return string|WP_Error What the page says, each refusal with its way.
 	 */
-	public static function save_code( $code, $user_id, $fetcher = null ) {
+	public static function save_code( $code, $user_id, $fetcher = null, $shown = null ) {
 		$user_id = (int) $user_id;
 		if ( '' !== AB_MCP_Auth::current_token_hash() || $user_id < 1 || ! user_can( $user_id, 'manage_options' ) ) {
 			return new WP_Error( 'ab_mcp_sync_copy_person', self::said( 'ab_mcp_sync_copy_person' ) );
@@ -1313,14 +1325,43 @@ final class AB_MCP_Sync_Copy {
 		}
 		$fetched = null;
 		$done    = AB_MCP_Staging::locked(
-			static function () use ( $code, $user_id, $fetcher, &$fetched ) {
-				return self::save_code_locked( $code, $user_id, $fetcher, $fetched );
+			static function () use ( $code, $user_id, $fetcher, $shown, &$fetched ) {
+				return self::save_code_locked( $code, $user_id, $fetcher, $shown, $fetched );
 			}
 		);
 		if ( is_wp_error( $done ) ) {
 			return $done;
 		}
-		return true === $done ? $fetched : AB_MCP_Sync_Pickup::begin( true, $fetcher );
+		$said = true === $done ? $fetched : AB_MCP_Sync_Pickup::begin( true, $fetcher );
+		/* translators: %s: address of the staging site the pairing code names. */
+		$paired = sprintf( __( 'This site is paired with the staging site %s.', 'alphabridge-mcp' ), AB_MCP_Staging::normalize_url( $key['site'] ) );
+		return is_wp_error( $said ) ? new WP_Error( $said->get_error_code(), $paired . ' ' . $said->get_error_message(), $said->get_error_data() ) : $paired . ' ' . $said;
+	}
+
+	/**
+	 * The pair and the key the form «Save and fetch» shows (H4 of the fix):
+	 * '' where this site has neither, else a print of the pair (address,
+	 * source, who, when) and the key id of the active anchor. The form
+	 * carries it, and save_code() compares it under the lock with the stand
+	 * read then.
+	 *
+	 * @param array|false|null $stand What AB_MCP_Sync_Anchor::stand() gave; null reads the cache.
+	 * @return string
+	 */
+	public static function shown( $stand = null ) {
+		if ( false === $stand ) {
+			return 'unread';
+		}
+		$pair   = null === $stand ? AB_MCP_Staging::record()['pair'] : AB_MCP_Staging::record( is_array( $stand['record'] ) ? $stand['record'] : array() )['pair'];
+		$active = AB_MCP_Sync_Anchor::active( $stand );
+		if ( null === $pair && null === $active ) {
+			return '';
+		}
+		$seen = array(
+			null === $pair ? null : array( $pair['partner_url'], $pair['source'], $pair['user_id'], $pair['at'] ),
+			null === $active ? null : $active['key_id'],
+		);
+		return substr( hash( 'sha256', (string) wp_json_encode( $seen ) ), 0, 16 );
 	}
 
 	/**
@@ -1329,15 +1370,27 @@ final class AB_MCP_Sync_Copy {
 	 * @param mixed                $code    See save_code().
 	 * @param int                  $user_id See save_code().
 	 * @param object|null          $fetcher See save_code().
+	 * @param string|null          $shown   See save_code().
 	 * @param string|WP_Error|null $fetched What fetching said where it was the receipt.
 	 * @return bool|WP_Error true where the code replaced a pair and fetching went
 	 *                       through (it said $fetched); false where fetching is to begin.
 	 */
-	private static function save_code_locked( $code, $user_id, $fetcher, &$fetched ) {
+	private static function save_code_locked( $code, $user_id, $fetcher, $shown, &$fetched ) {
 		self::fresh();
 		$key = AB_MCP_Sync_Anchor::check_code( $code );
 		if ( is_wp_error( $key ) ) {
 			return $key;
+		}
+		$was = AB_MCP_Sync_Anchor::stand();
+		if ( null !== $shown && ! hash_equals( self::shown( $was ), (string) $shown ) ) {
+			// The pair or the key changed since the page showed the form (H4):
+			// nothing is saved, and the page says what stands now.
+			$now  = false === $was ? null : AB_MCP_Staging::record( is_array( $was['record'] ) ? $was['record'] : array() )['pair'];
+			$text = __( 'Nothing was saved: the pair of this site or its key changed since this page was opened.', 'alphabridge-mcp' );
+			if ( null !== $now ) {
+				$text .= ' ' . self::replaces( $now['partner_url'] );
+			}
+			return new WP_Error( 'ab_mcp_sync_copy_shown', $text . ' ' . __( 'Open the page AlphaBridge → Staging again to see the pair as it is now, then paste the code there and click Save and fetch.', 'alphabridge-mcp' ) );
 		}
 		$role = self::role();
 		if ( null === $role ) {
@@ -1354,23 +1407,114 @@ final class AB_MCP_Sync_Copy {
 			}
 		}
 		$pair    = AB_MCP_Staging::record()['pair'];
-		$replace = null !== $pair || null !== AB_MCP_Sync_Anchor::active();
-		$receipt = ! $replace ? null : static function () use ( $fetcher, &$fetched ) {
+		// A valid anchor needs this pair (AB_MCP_Sync_Anchor::partner()).
+		$replace = null !== $pair;
+		$site    = AB_MCP_Staging::normalize_url( $key['site'] );
+		$active  = false === $was ? null : AB_MCP_Sync_Anchor::active( $was );
+		$same    = null !== $active && $site === $was['partner'] && $key['key_id'] === $active['key_id'];
+		if ( $replace && ! $same && ( null === $fetcher || $fetcher instanceof AB_MCP_Sync_Fetcher ) && 0 !== strpos( $site, 'https://' ) ) {
+			// The fetcher of the plugin asks over https only (MITTEL 2 of
+			// the fix): fetching with the new key could not go through, so
+			// the change does not begin (a second click of the key that is
+			// the anchor of this pair already changes nothing anyway).
+			$https = AB_MCP_Sync_Fetcher::refusal( 'ab_mcp_sync_not_https', $site );
+			return new WP_Error( $https->get_error_code(), self::stays( $pair ) . ' ' . $https->get_error_message(), $https->get_error_data() );
+		}
+		$taken   = null;
+		$receipt = ! $replace ? null : static function () use ( $fetcher, &$fetched, &$taken ) {
 			$fetched = AB_MCP_Sync_Pickup::begin( true, $fetcher );
-			return ! is_wp_error( $fetched );
+			$taken   = self::fetched();
+			return $taken;
 		};
+		$was     = $replace ? AB_MCP_Sync_Anchor::stand() : $was;
 		$coupled = self::couple_code( $key, $user_id, $receipt );
-		if ( is_wp_error( $coupled ) && is_wp_error( $fetched ) ) {
-			// The receipt refused (couple_code() says write_failed then too):
-			// undo() left the old pair, and the page says what fetching said.
-			/* translators: %s: address of the staging site this site stays paired with. */
-			$text = sprintf( __( 'Nothing was changed: this site stays paired with %s.', 'alphabridge-mcp' ), null !== $pair ? $pair['partner_url'] : '' ) . ' ' . $fetched->get_error_message();
-			return new WP_Error( $fetched->get_error_code(), $text, $fetched->get_error_data() );
+		if ( $replace && is_wp_error( $coupled ) ) {
+			return self::not_replaced( $coupled, $was, $key, $pair, false === $taken ? $fetched : null );
 		}
 		if ( is_wp_error( $coupled ) ) {
 			return $coupled;
 		}
 		return $replace && $coupled['written'];
+	}
+
+	/**
+	 * Whether fetching with the new key went through as far as the receipt
+	 * of the change of a pairing code needs (H1 of the fix): it ended, or it
+	 * took at least one package of the staging site over. Read from the
+	 * state the pickup keeps, nothing stored besides; a sentence of the
+	 * pickup alone (its time ran out) is no receipt.
+	 *
+	 * @return bool
+	 */
+	private static function fetched() {
+		$state = AB_MCP_Sync_Pickup::state();
+		return null !== $state && ( 'done' === $state['stage'] || $state['packages'] > 0 );
+	}
+
+	/**
+	 * The code did not replace the pair (couple_code() refused): undo() of
+	 * couple() ran, read back here on the stand past every cache (H2 of the
+	 * fix). Back in full (the record as before, no next part): the old pair
+	 * stays, and the page says so with what fetching said and the way to
+	 * paste the code again (MITTEL 1); a refusal before the receipt as
+	 * couple_code() gave it. Not back: the key of the code is retired here
+	 * where it is not the old one, so no later settled() takes it as the
+	 * active part and retires the old key, and the page says what stands.
+	 *
+	 * @param WP_Error             $coupled What couple_code() gave.
+	 * @param array|false          $was     The stand before the change.
+	 * @param array                $key     The code, checked.
+	 * @param array                $pair    The pair before the change.
+	 * @param string|WP_Error|null $fetched What fetching said where it was the receipt and
+	 *                                      refused; null where the change failed otherwise.
+	 * @return WP_Error
+	 */
+	private static function not_replaced( WP_Error $coupled, $was, array $key, array $pair, $fetched ) {
+		$now  = AB_MCP_Sync_Anchor::stand();
+		$back = false !== $was && false !== $now && $was['record'] === $now['record'] && null === $now['next'];
+		if ( ! $back ) {
+			$old = false === $was ? null : AB_MCP_Sync_Anchor::active( $was );
+			if ( null === $old || $old['key_id'] !== $key['key_id'] ) {
+				AB_MCP_Sync_Anchor::retire( $key['key_id'] );
+			}
+			$stands = false === $now ? null : AB_MCP_Staging::record( is_array( $now['record'] ) ? $now['record'] : array() )['pair'];
+			/* translators: %s: address of the staging site this site is paired with now. */
+			$text = sprintf( __( 'The code did not replace the pair, and taking the change back did not go through in full: the database refused or changed a write. This site is paired with %s now. Ask the host to check that the database accepts writes to the options of this site, then check the pair on the page AlphaBridge → Staging.', 'alphabridge-mcp' ), null !== $stands ? $stands['partner_url'] : $pair['partner_url'] );
+			return new WP_Error( 'ab_mcp_sync_copy_undo', $text, array( 'option' => AB_MCP_Sync_Anchor::OPTION ) );
+		}
+		if ( null === $fetched ) {
+			return $coupled;
+		}
+		$why  = is_wp_error( $fetched ) ? $fetched->get_error_message() : __( 'Fetching with the key of the code took no package of the staging site over within one click.', 'alphabridge-mcp' );
+		$text = self::stays( $pair ) . ' ' . $why . ' ' . sprintf(
+			/* translators: %s: address of the staging site the pairing code names. */
+			__( 'So the code of %s did not replace that pair: once that is fixed, paste the code again on the page AlphaBridge → Staging and click Save and fetch; Continue fetching would go on with the old pair.', 'alphabridge-mcp' ),
+			AB_MCP_Staging::normalize_url( $key['site'] )
+		);
+		return new WP_Error( is_wp_error( $fetched ) ? $fetched->get_error_code() : 'ab_mcp_sync_copy_not_fetched', $text, is_wp_error( $fetched ) ? $fetched->get_error_data() : null );
+	}
+
+	/**
+	 * The sentence that this site stays paired with the staging site it was.
+	 *
+	 * @param array $pair The pair as AB_MCP_Staging::record() gives it.
+	 * @return string
+	 */
+	private static function stays( array $pair ) {
+		/* translators: %s: address of the staging site this site stays paired with. */
+		return sprintf( __( 'Nothing was changed: this site stays paired with %s.', 'alphabridge-mcp' ), $pair['partner_url'] );
+	}
+
+	/**
+	 * Sentence (a) of «Save and fetch» where this site has a pair (K5): the
+	 * code replaces it, the old key goes only once fetching works.
+	 *
+	 * @param string $address The staging site of the pair.
+	 * @return string
+	 */
+	public static function replaces( $address ) {
+		/* translators: %s: address of the staging site this site is paired with. */
+		return sprintf( __( 'Save and fetch replaces the pair with the staging site %s, and a key confirmed for it, with the site and the key of the code; the old key is withdrawn only once fetching with the new one works.', 'alphabridge-mcp' ), $address );
 	}
 
 	/**

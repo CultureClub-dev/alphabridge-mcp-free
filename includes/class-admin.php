@@ -1121,14 +1121,17 @@ class AB_MCP_Admin {
 	/**
 	 * «Save and fetch» (K5): manage_options, a POST and its own nonce; the
 	 * code as entered goes to AB_MCP_Sync_Copy::save_code(), which refuses a
-	 * token and checks the code before anything is written. Every outcome
-	 * shows with its whole sentence at the section «Takeover».
+	 * token and checks the code before anything is written, with the pair
+	 * and the key the form showed (shown, H4 of the fix; a form without it
+	 * showed neither). Every outcome shows with its whole sentence at the
+	 * section «Takeover».
 	 */
 	public function handle_staging_code() {
 		$this->guard();
 		$this->transfer_post_only();
 		check_admin_referer( 'ab_mcp_staging_code' );
-		$this->transfer_done( AB_MCP_Sync_Copy::save_code( isset( $_POST['pairing_code'] ) ? wp_unslash( $_POST['pairing_code'] ) : '', get_current_user_id() ) ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- read only in its one spelling by AB_MCP_Sync_Key::read_code().
+		$shown = isset( $_POST['shown'] ) ? sanitize_key( wp_unslash( $_POST['shown'] ) ) : '';
+		$this->transfer_done( AB_MCP_Sync_Copy::save_code( isset( $_POST['pairing_code'] ) ? wp_unslash( $_POST['pairing_code'] ) : '', get_current_user_id(), null, $shown ) ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- read only in its one spelling by AB_MCP_Sync_Key::read_code().
 	}
 
 	/**
@@ -2453,9 +2456,12 @@ class AB_MCP_Admin {
 	 * «Save and fetch» on a site that is no staging site (K5): the pairing
 	 * code of the staging site, pasted here, pairs this site with it and
 	 * confirms its key in one click (AB_MCP_Sync_Copy::save_code()); also
-	 * without a role or a pair. Where this site has a pair or a valid
-	 * anchor, the sentence above the button says before the click that the
-	 * code replaces them.
+	 * without a role or a pair. The sentence above the button says that it
+	 * pairs this site with the staging site the code names (H3 of the fix);
+	 * where this site has a pair or a valid anchor, also that the code
+	 * replaces them. The form carries the pair and the key it shows
+	 * (AB_MCP_Sync_Copy::shown(), H4): where they changed by the click,
+	 * nothing is saved.
 	 *
 	 * @return string HTML, escaped.
 	 */
@@ -2463,13 +2469,14 @@ class AB_MCP_Admin {
 		$pair  = AB_MCP_Staging::record()['pair'];
 		$html  = '<h3 class="ab-setting__title">' . esc_html__( 'Key for taking changes over', 'alphabridge-mcp' ) . '</h3>';
 		$html .= '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">' . wp_nonce_field( 'ab_mcp_staging_code', '_wpnonce', true, false );
-		$html .= '<input type="hidden" name="action" value="ab_mcp_staging_code">';
+		$html .= '<input type="hidden" name="action" value="ab_mcp_staging_code"><input type="hidden" name="shown" value="' . esc_attr( class_exists( 'AB_MCP_Sync_Copy' ) ? AB_MCP_Sync_Copy::shown() : '' ) . '">';
 		$html .= '<p class="ab-field"><label>' . esc_html__( 'Pairing code of the staging site', 'alphabridge-mcp' ) . ' <textarea name="pairing_code" class="large-text code" rows="3"></textarea></label></p>';
+		$html .= '<p class="ab-note">' . esc_html__( 'Save and fetch pairs this site with the staging site the code names and fetches its state.', 'alphabridge-mcp' );
 		if ( null !== $pair || null !== AB_MCP_Sync_Anchor::active() ) {
 			/* translators: %s: address of the staging site this site is paired with. */
-			$html .= '<p class="ab-note">' . esc_html( sprintf( __( 'Save and fetch replaces the pair with the staging site %s, and a key confirmed for it, with the site and the key of the code; the old key is withdrawn only once fetching with the new one works.', 'alphabridge-mcp' ), null !== $pair ? $pair['partner_url'] : '' ) ) . '</p>';
+			$html .= ' ' . esc_html( sprintf( __( 'Save and fetch replaces the pair with the staging site %s, and a key confirmed for it, with the site and the key of the code; the old key is withdrawn only once fetching with the new one works.', 'alphabridge-mcp' ), null !== $pair ? $pair['partner_url'] : '' ) );
 		}
-		$html .= '<p><button class="ab-btn">' . esc_html__( 'Save and fetch', 'alphabridge-mcp' ) . '</button></p></form>';
+		$html .= '</p><p><button class="ab-btn">' . esc_html__( 'Save and fetch', 'alphabridge-mcp' ) . '</button></p></form>';
 		return $html;
 	}
 
@@ -2674,7 +2681,7 @@ class AB_MCP_Admin {
 				break;
 			case 'no_https':
 				/* translators: %s: address of the staging site. */
-				$text   = sprintf( __( 'The address of the staging site %s is not an https:// address: copy the pairing code from its page AlphaBridge → Staging, paste it under Other ways and click Save and fetch.', 'alphabridge-mcp' ), $address ) . ' ' . self::replace_text( $address );
+				$text   = sprintf( __( 'Fetching works only over https, and the address of the staging site %s is not an https:// address: switch on https for the staging site (its host can do that), then copy its new pairing code from its page AlphaBridge → Staging, paste it under Other ways and click Save and fetch.', 'alphabridge-mcp' ), $address ) . ' ' . self::replace_text( $address );
 				$button = true;
 				break;
 			case 'staging_copy':

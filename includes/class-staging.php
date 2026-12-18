@@ -18,7 +18,8 @@
  * - role: production or staging, with who confirmed it, when, and where
  *   (SOURCE_FORM on the settings page, SOURCE_HUB from the hub,
  *   SOURCE_COPY from the report of a staging copy, AB_MCP_Sync_Copy,
- *   SOURCE_CODE from a pairing code a person pasted in wp-admin, K5). No
+ *   SOURCE_CODE from a pairing code a person pasted in wp-admin, K5, that
+ *   named this live site, SOURCE_CODE_UNBOUND from one that names none). No
  *   role is «unconfirmed». Saving the form on the settings page is a
  *   confirmation by a person: a part the hub or a copy wrote takes the
  *   form as its source then, with who and when, also when its values stay
@@ -86,6 +87,15 @@ class AB_MCP_Staging {
 	const SOURCE_HUB  = 'hub';
 	const SOURCE_COPY = 'copy';
 	const SOURCE_CODE = 'code';
+
+	/**
+	 * A pairing code that names no live site (written before K5, or by a
+	 * staging site without a pair): paired as with SOURCE_CODE, but the pair
+	 * does not count with REQUIRE (AB_MCP_Staging_Gate::site_exempt(), H3 of
+	 * the fix), since nothing bound the code to this site; the settings page
+	 * confirms it as SOURCE_FORM.
+	 */
+	const SOURCE_CODE_UNBOUND = 'code_unbound';
 
 	/**
 	 * The host a person may choose when it is not detected, or to say it
@@ -339,7 +349,7 @@ class AB_MCP_Staging {
 		return array(
 			'user_id'    => isset( $raw['user_id'] ) ? (int) $raw['user_id'] : 0,
 			'user_login' => isset( $raw['user_login'] ) && is_string( $raw['user_login'] ) ? $raw['user_login'] : '',
-			'source'     => in_array( $source, array( self::SOURCE_FORM, self::SOURCE_HUB, self::SOURCE_COPY, self::SOURCE_CODE ), true ) ? $source : '',
+			'source'     => in_array( $source, array( self::SOURCE_FORM, self::SOURCE_HUB, self::SOURCE_COPY, self::SOURCE_CODE, self::SOURCE_CODE_UNBOUND ), true ) ? $source : '',
 			'at'         => isset( $raw['at'] ) ? (int) $raw['at'] : 0,
 		);
 	}
@@ -464,7 +474,7 @@ class AB_MCP_Staging {
 	 * @param string      $partner_url  See save().
 	 * @param string|null $partner_role See save().
 	 * @param int         $user_id      See save().
-	 * @param string      $source       SOURCE_FORM, SOURCE_HUB, SOURCE_COPY or SOURCE_CODE.
+	 * @param string      $source       SOURCE_FORM, SOURCE_HUB, SOURCE_COPY, SOURCE_CODE or SOURCE_CODE_UNBOUND.
 	 * @return array{role_changed:bool,pair_changed:bool}|WP_Error See save().
 	 */
 	public static function save_locked( $role, $partner_url, $partner_role, $user_id, $source ) {
@@ -559,8 +569,10 @@ class AB_MCP_Staging {
 
 	/**
 	 * Does a person write with this source, in wp-admin: the settings page
-	 * (SOURCE_FORM) or a pairing code (SOURCE_CODE, K5)? What a person wrote
-	 * counts as confirmed by a person (P1-N1 of K5).
+	 * (SOURCE_FORM) or a pairing code that named this live site
+	 * (SOURCE_CODE, K5)? What a person wrote counts as confirmed by a person
+	 * (P1-N1 of K5); a code that names no live site does not, so the
+	 * settings page confirms its pair (H3 of the fix).
 	 *
 	 * @param string $source Where.
 	 * @return bool
@@ -572,13 +584,25 @@ class AB_MCP_Staging {
 	/**
 	 * Is the pair of this source a new site, written anew also at the same
 	 * address, with a new bind() (M2): the report of a copy, a pairing code
-	 * (K5)? Its address is required, its anchor the caller's (keys()).
+	 * (K5, also one that names no live site)? Its address is required, its
+	 * anchor the caller's (keys()).
 	 *
 	 * @param string $source Where.
 	 * @return bool
 	 */
 	private static function anew( $source ) {
-		return self::SOURCE_COPY === $source || self::SOURCE_CODE === $source;
+		return self::SOURCE_COPY === $source || self::code( $source );
+	}
+
+	/**
+	 * Is the source a pairing code a person pasted (K5): one that named this
+	 * live site, or one that names none?
+	 *
+	 * @param string $source Where.
+	 * @return bool
+	 */
+	private static function code( $source ) {
+		return self::SOURCE_CODE === $source || self::SOURCE_CODE_UNBOUND === $source;
 	}
 
 	/**
@@ -593,7 +617,7 @@ class AB_MCP_Staging {
 	 * @return bool
 	 */
 	private static function withdraws( $source, $changed ) {
-		return self::SOURCE_CODE === $source || ( self::SOURCE_COPY !== $source && $changed );
+		return self::code( $source ) || ( self::SOURCE_COPY !== $source && $changed );
 	}
 
 	/**
