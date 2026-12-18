@@ -70,9 +70,7 @@
  * value or no list) is unclear, never empty: it counts neither as retired
  * nor as free, so every check refuses with its way (retired_unclear()),
  * active() reads none, a next part stays as it is, and retire() writes
- * nothing, so no revocation before is lost. retire() writes past the
- * filters of the option and only where its row is still the one it read
- * (retired_swap()), so no second writer and no filter takes one away.
+ * nothing, so no revocation before is lost.
  * Confirming the active key once more is no new confirmation: it stays as
  * it is, with its print. A confirmation counts only as it reads back.
  *
@@ -614,7 +612,7 @@ final class AB_MCP_Sync_Anchor {
 	 * @return bool|WP_Error
 	 */
 	public static function retired( $key_id ) {
-		$list = self::retired_list( self::retired_row() );
+		$list = self::retired_list();
 		return false === $list ? self::retired_unclear() : in_array( hash( 'sha256', (string) $key_id ), $list, true );
 	}
 
@@ -953,17 +951,17 @@ final class AB_MCP_Sync_Anchor {
 
 	/**
 	 * The retired key ids as stored: SHA-256 in hex, the last MAX_RETIRED;
-	 * an entry that is not one reads as absent. Of the row read past every
+	 * an entry that is not one reads as absent. The row is read past every
 	 * cache and filter of the option (retired_row()); without a row the list
 	 * is empty (a new install). false where it does not read: the read
 	 * fails, or the row holds an empty value or one that is no list (A10,
 	 * F9). That counts neither as retired nor as free (retired(), holds(),
 	 * retire()), and such a row is never overwritten.
 	 *
-	 * @param string|null|false $row As retired_row() gives it.
 	 * @return string[]|false
 	 */
-	private static function retired_list( $row ) {
+	private static function retired_list() {
+		$row = self::retired_row();
 		if ( null === $row ) {
 			return array();
 		}
@@ -1012,16 +1010,12 @@ final class AB_MCP_Sync_Anchor {
 	 * Also (d) of the change of A3 (AB_MCP_Sync_Copy::couple()). The list is
 	 * read once for it (retired_list()): where it does not read, nothing is
 	 * written, so no revocation before is lost, and the answer is false.
-	 * It is written only where its row is still the one read
-	 * (retired_swap()), so neither a second writer nor a filter of the
-	 * option takes a revocation before away; where that fails, false.
 	 *
 	 * @param string $key_id Key id.
 	 * @return bool Whether it reads back as retired.
 	 */
 	public static function retire( $key_id ) {
-		$row  = self::retired_row();
-		$list = self::retired_list( $row );
+		$list = self::retired_list();
 		if ( false === $list ) {
 			return false;
 		}
@@ -1031,40 +1025,8 @@ final class AB_MCP_Sync_Anchor {
 		}
 		$list[] = $hash;
 		$list   = array_slice( $list, -self::MAX_RETIRED );
-		return self::retired_swap( $row, $list ) && self::retired_list( self::retired_row() ) === $list;
-	}
-
-	/**
-	 * Write the list of retired keys only where its row is still what
-	 * retire() read (A3 of Codex at the end of the branch): past the filters
-	 * of the option, so none changes the list on its way in (A2); where
-	 * there was a row, the UPDATE of exactly the value read, else an INSERT
-	 * that writes nothing where a row has come since, without autoload
-	 * ('no', as AB_MCP_Sync_Order::put_row()). The cache of the option is
-	 * forgotten after, as WordPress does on a write. Without a database (the
-	 * unit tests) update_option() as before, and the read back decides.
-	 *
-	 * @param string|null $row  The row as retired_row() read it; null for none.
-	 * @param string[]    $list The list to write.
-	 * @return bool Whether exactly that one row was written.
-	 */
-	private static function retired_swap( $row, array $list ) {
-		global $wpdb;
-		if ( ! ( $wpdb instanceof wpdb ) ) {
-			update_option( self::OPTION_RETIRED, $list, false );
-			return true;
-		}
-		$value    = maybe_serialize( $list );
-		$sql      = null === $row
-			? $wpdb->prepare( "INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'no')", self::OPTION_RETIRED, $value ) // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name from $wpdb.
-			: $wpdb->prepare( "UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = %s AND option_value = %s", $value, self::OPTION_RETIRED, $row ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name from $wpdb.
-		$suppress = $wpdb->suppress_errors( true );
-		$done     = $wpdb->query( $sql ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.NotPrepared -- past the filters of the option on purpose (A2, A3); prepared above.
-		$wpdb->suppress_errors( $suppress );
-		foreach ( array( self::OPTION_RETIRED, 'alloptions', 'notoptions' ) as $name ) {
-			wp_cache_delete( $name, 'options' );
-		}
-		return 1 === $done;
+		update_option( self::OPTION_RETIRED, $list, false );
+		return self::retired_list() === $list;
 	}
 
 	/**

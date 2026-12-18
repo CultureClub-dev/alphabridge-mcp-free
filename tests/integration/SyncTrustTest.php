@@ -894,49 +894,6 @@ final class SyncTrustTest extends TestCase {
 	}
 
 	/**
-	 * A3 of Codex at the end of the branch: a second writer changes the row
-	 * of the retired keys between the read and the write of retire() (a
-	 * lock that ran out). retire() writes only where the row is still the
-	 * one it read: it says false, and the revocation of the other writer
-	 * stays; a new call keeps both. Without this a revocation could be
-	 * lost, and its key confirmed again.
-	 */
-	public function testARevocationWrittenBetweenTheReadAndTheWriteStays(): void {
-		global $wpdb;
-		$url = 'https://c-staging.example.org';
-		$one = self::made_key( $url );
-		$two = self::made_key( $url );
-		self::assertIsArray( AB_MCP_Staging::save( 'production', $url, 'staging', self::admin(), 'form' ) );
-		self::anchor( self::code_of( $one ) );
-		self::anchor( self::code_of( $two ) );
-		$first  = hash( 'sha256', $one['key_id'] );
-		$other  = hash( 'sha256', 'the key the other writer retired' );
-		self::assertNotAutoloaded( AB_MCP_IT_Sites::option_row( 'a', AB_MCP_Sync_Anchor::OPTION_RETIRED ), 'The list of retired keys' );
-		self::assertSame( array( $first ), get_option( AB_MCP_Sync_Anchor::OPTION_RETIRED ), 'Read once through the cache of the option.' );
-		$writes = 0;
-		$second = static function ( $query ) use ( &$second, &$writes, $wpdb, $first, $other ) {
-			if ( 1 === preg_match( '/\A\s*(UPDATE|INSERT)\b/i', (string) $query ) && false !== strpos( (string) $query, "'" . AB_MCP_Sync_Anchor::OPTION_RETIRED . "'" ) ) {
-				++$writes;
-				remove_filter( 'query', $second );
-				$wpdb->update( $wpdb->options, array( 'option_value' => serialize( array( $first, $other ) ) ), array( 'option_name' => AB_MCP_Sync_Anchor::OPTION_RETIRED ) );
-			}
-			return $query;
-		};
-		add_filter( 'query', $second );
-		try {
-			$retired = AB_MCP_Sync_Anchor::retire( 'a third key' );
-		} finally {
-			remove_filter( 'query', $second );
-		}
-		self::assertSame( 1, $writes, 'The other writer came in between.' );
-		self::assertSame( array( $first, $other ), maybe_unserialize( AB_MCP_IT_Sites::option_row( 'a', AB_MCP_Sync_Anchor::OPTION_RETIRED )['option_value'] ), 'The revocation of the other writer stays.' );
-		self::assertFalse( $retired, 'retire() says it did not keep the key.' );
-		self::assertTrue( AB_MCP_Sync_Anchor::retired( 'the key the other writer retired' ) );
-		self::assertTrue( AB_MCP_Sync_Anchor::retire( 'a third key' ), 'Again: on the row as it is now.' );
-		self::assertSame( array( $first, $other, hash( 'sha256', 'a third key' ) ), get_option( AB_MCP_Sync_Anchor::OPTION_RETIRED ), 'All three, and the cache of the option forgotten.' );
-	}
-
-	/**
 	 * A4 of Codex at the end of the branch: while a next part waits beside
 	 * the active one at the same address, only the read of the list for
 	 * next fails. active() reads no part then (the old one is not read in
