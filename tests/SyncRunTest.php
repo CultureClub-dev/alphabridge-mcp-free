@@ -293,6 +293,8 @@ final class SyncRunTest extends TestCase {
 	/* --------------------------------------------------------- the tools */
 
 	public function testBothToolsAreRegisteredLikeTheOtherToolsOfTheTakeover(): void {
+		// The texts of the edition Pro, in which an assistant runs the takeover itself («KI nur mit Pro»); ToolDescriptionsTest holds those of Free.
+		add_filter( 'ab_mcp_site_edition', static fn(): string => 'pro' );
 		foreach ( array( 'wp_site_push', 'wp_site_revert' ) as $name ) {
 			$def = self::def( $name );
 			self::assertSame( 'manage_options', $def['capability'], $name );

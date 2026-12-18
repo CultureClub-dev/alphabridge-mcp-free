@@ -168,7 +168,7 @@ final class AB_MCP_Transfer_Moments {
 		if ( 'm1' === $moment ) {
 			return array(
 				/* translators: %d: object pairs the report can take over. */
-				'text'  => sprintf( __( 'Free carries the takeover over step by step, each step a call of your AI of its own, with the lock and a check per step. Pro bundles many steps per call, holds the lock over the whole run and makes a restore point automatically before a bulk takeover. In both editions the lock does not cover every way of writing; a change made past it meanwhile can be lost. You can take all %d over one by one now.', 'alphabridge-mcp' ), (int) $count ),
+				'text'  => sprintf( __( 'Free carries the takeover over here on this page, by your click, with the lock and a check per step. Pro bundles many steps per call, holds the lock over the whole run and makes a restore point automatically before a bulk takeover. In both editions the lock does not cover every way of writing; a change made past it meanwhile can be lost. You can take all %d over one by one now.', 'alphabridge-mcp' ), (int) $count ),
 				'links' => array(
 					$monthly,
 					array(

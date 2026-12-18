@@ -276,8 +276,12 @@ final class SyncCodeWithoutEntranceTest extends TestCase {
 		self::b( array( array( 'op' => 'store_cleanup', 'now' => time() + 2 * DAY_IN_SECONDS ) ) );
 	}
 
-	/** A tool through the gate of the plugin, in this process. */
+	/**
+	 * A tool through the gate of the plugin, in this process; Pro from the
+	 * first call of wp_site_push or wp_site_revert on (AB_MCP_IT_Edition).
+	 */
 	private static function gated( string $name, array $a ) {
+		\AB_MCP_IT_Edition::pro_for( $name );
 		$r = new AB_MCP_Tool_Registry();
 		AB_MCP_Tools_Staging::register( $r );
 		return AB_MCP_REST_Controller::run_tool( $name, $r->get( $name ), $a );
@@ -550,6 +554,7 @@ final class SyncCodeWithoutEntranceTest extends TestCase {
 		$args   = self::objects( $report, array( $entry ) );
 		AB_MCP_Sync_Engine::admit_code( null );
 		AB_MCP_Sync_Push::admit_code( null );
+		\AB_MCP_IT_Edition::pro();
 		$refused = AB_MCP_Sync_Push::plan( $args + array( 'accept' => array( (int) $entry['n'] ) ) );
 		self::assertStringContainsString( 'accept names entries, but the selection names no plugin and no theme', self::refused( $refused, 'ab_mcp_sync_push_selection' ) );
 		self::assertNull( AB_MCP_Sync_Run::open_run(), 'No run is made.' );
@@ -656,6 +661,7 @@ final class SyncCodeWithoutEntranceTest extends TestCase {
 	public function testWithoutTheEntranceOfThePlanningAcceptOfAPluginNamesThePlanningOfTheCodeThatIsNotHere(): void {
 		$args = self::changed();
 		AB_MCP_Sync_Push::admit_code( null );
+		\AB_MCP_IT_Edition::pro();
 		$says = self::refused( AB_MCP_Sync_Push::plan( $args + array( 'accept' => $args['select'] ) ), 'ab_mcp_sync_push_selection' );
 		self::assertStringStartsWith( 'accept names entries and select names a plugin, a theme or a file of the site, but this installation of AlphaBridge plans no run of the code (its planning of the code is not loaded, or it plans no files of the site)', $says, 'The reason is the planning of the code that is not here.' );
 		self::assertStringContainsString( 'Renew the licence or activate AlphaBridge Pro', $says, 'With the way to it.' );
@@ -690,6 +696,7 @@ final class SyncCodeWithoutEntranceTest extends TestCase {
 		$n     = (int) $entry['n'];
 		$args += array( 'choices' => array( array( 'entry' => $n, 'choice' => 'staging_wins' ) ) );
 		SyncCodeTrialPlan::$chosen = null;
+		\AB_MCP_IT_Edition::pro();
 		$plan = AB_MCP_Sync_Push::plan( $args );
 		self::assertIsArray( $plan, is_wp_error( $plan ) ? $plan->get_error_message() : '' );
 		$here = \AB_MCP_Sync_File_Manifest::unit( dirname( $dir ), 'ab-it-inaktiv', 'live', INF, true, 'plugin' )['hash'];
@@ -731,6 +738,7 @@ final class SyncCodeWithoutEntranceTest extends TestCase {
 		);
 		$args   += array( 'choices' => array( array( 'entry' => (int) $entry['n'], 'choice' => 'staging_wins' ) ) );
 		$confirm = static function () use ( $args ): void {
+			\AB_MCP_IT_Edition::pro();
 			$state = AB_MCP_Sync_Push::state( $args );
 			self::assertIsString( $state, is_wp_error( $state ) ? $state->get_error_message() : '' );
 			self::assertTrue( AB_MCP_Confirm_Token::check( 'wp_site_push', $args, $state, AB_MCP_Confirm_Token::issue( 'wp_site_push', $args, $state, time() ), time() ) );
@@ -816,6 +824,7 @@ final class SyncCodeWithoutEntranceTest extends TestCase {
 		SyncCodeTrialPlan::$chosen = null;
 		self::assertTrue( mkdir( $dir . '/.git' ) );
 		try {
+			\AB_MCP_IT_Edition::pro();
 			$plan = AB_MCP_Sync_Push::plan( $args );
 			self::assertSame( 'ab_mcp_sync_push_unread', is_wp_error( $plan ) ? $plan->get_error_code() : null, 'Not read whole now: the plan locks the entry.' );
 			self::assertStringContainsString( '(entry ' . $n . ')', $plan->get_error_message(), 'It names the entry.' );
@@ -1051,7 +1060,10 @@ final class SyncCodeWithoutEntranceTest extends TestCase {
 	 * eight days later; then a run is made. A plan of the run that does not
 	 * read back is refused (ab_mcp_sync_run_unread), nothing written. The
 	 * refusal of the way back names the close before it, not for the closed
-	 * run and not for a run of the code open.
+	 * run and not for a run of the code open. The licence ended before the
+	 * close (T8 d of «KI nur mit Pro»): the person closes the interrupted run
+	 * of the assistant in Free, and the refusal of a new way back of the
+	 * assistant names the way of the code by hand (N4).
 	 * Sonst: Free stays locked until the licence is renewed.
 	 */
 	public function testWithoutTheEntranceAnInterruptedRunOfTheCodeIsClosedAsCheckedAndNothingIsSwapped(): void {
@@ -1079,15 +1091,24 @@ final class SyncCodeWithoutEntranceTest extends TestCase {
 		self::refused( AB_MCP_Sync_Run::close_checked( $three['run'], self::admin(), true ), 'ab_mcp_sync_run_unread' );
 		self::assertSame( array( 'interrupted', $steps, 'active' ), array( AB_MCP_Sync_Run::get( $three['run'] )['state'], self::steps_of( $three['run'] ), AB_MCP_Sync_Pairs::get( $three['pair'] )['state'] ), 'A plan that does not read back: nothing written.' );
 		$wpdb->update( $table, array( 'plan' => $plan ), array( 'run_id' => $three['run'] ) );
+		\AB_MCP_IT_Edition::end();
 		self::closed_on_page( $three['run'], array( $three['pair'] ) );
 		AB_MCP_Protected_Store::cleanup( $t + 8 * DAY_IN_SECONDS );
 		self::assertSame( $three['old'], self::snap( $three['target'] ), 'Nothing swapped: the old version stays at the target.' );
 		self::assertSame( array(), self::snap( $three['place'] ), 'Nothing moved into the place of the backup.' );
 		self::assertSame( $three['stage'][3], self::snap( $three['stage'][2] ), 'The new version in stage byte for byte.' );
 		self::assertSame( $mark, array( file_get_contents( $three['mark']['mark'] ), file_get_contents( $three['mark']['guide'] ) ), 'The mark, open, and its instruction byte for byte after the clean-up eight days later.' );
-		self::assertStringNotContainsString( 'as checked on the page', self::refused( self::revert_plan( $three['run'] ), 'ab_mcp_sync_revert_code' ), 'Not for the closed run.' );
+		$closed = self::refused( self::revert_plan( $three['run'] ), 'ab_mcp_sync_run_edition' );
+		self::assertStringNotContainsString( 'as checked on the page', $closed, 'Not for the closed run.' );
+		self::assertStringContainsString( 'by hand in wp-admin', $closed, 'The way of the code without the entrance (N4).' );
+		// With Pro the tool reaches the refusal of the code without the entrance (no_code()): «Close as checked» is named there only where the one decision says z1 or z2.
+		\AB_MCP_IT_Edition::reset();
+		\AB_MCP_IT_Edition::pro();
+		self::assertStringNotContainsString( 'as checked on the page', self::refused( self::revert_plan( $three['run'] ), 'ab_mcp_sync_revert_code' ), 'With Pro: not for the closed run.' );
 		$five = self::made( 'push', array( self::step_of( $three['pair'] ) ) );
-		self::assertStringNotContainsString( 'as checked on the page', self::refused( self::revert_plan( $five ), 'ab_mcp_sync_revert_code' ), 'Not for a run of the code open: a run is made again.' );
+		self::assertStringNotContainsString( 'as checked on the page', self::refused( self::revert_plan( $five ), 'ab_mcp_sync_revert_code' ), 'With Pro: not for a run of the code open.' );
+		\AB_MCP_IT_Edition::end();
+		self::assertStringNotContainsString( 'as checked on the page', self::refused( self::revert_plan( $five ), 'ab_mcp_sync_run_edition' ), 'Not for a run of the code open: a run is made again.' );
 	}
 
 	/**

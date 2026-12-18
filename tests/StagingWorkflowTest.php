@@ -111,6 +111,11 @@ final class StagingWorkflowTest extends TestCase {
 		self::scope( 'full' );
 	}
 
+	/** The edition Pro, with which an assistant runs a takeover itself (the texts of before; «KI nur mit Pro»). */
+	private static function pro(): void {
+		add_filter( 'ab_mcp_site_edition', static fn(): string => 'pro' );
+	}
+
 	/** The access level of the current connection, as AB_MCP_Auth records it after the token check. */
 	private static function scope( string $scope ): void {
 		( new ReflectionProperty( AB_MCP_Auth::class, 'current_scope' ) )->setValue( null, $scope );
@@ -283,6 +288,7 @@ final class StagingWorkflowTest extends TestCase {
 	/* --------------------------------------------- a site of a pair */
 
 	public function testAPairedProductionSiteIsToldTheWayOfTheTakeoverAndWhatComesFirst(): void {
+		self::pro();
 		$this->paired();
 		$text = self::instructions( self::staging_registry() );
 		self::assertStringContainsString( self::PAIRED_LIVE . self::PAIRED_FIRST, $text, 'No key confirmed yet: that comes first.' );
@@ -306,6 +312,7 @@ final class StagingWorkflowTest extends TestCase {
 	}
 
 	public function testNoWayOfAPairWithoutItsToolForThisConnectionOrWithoutAPair(): void {
+		self::pro();
 		$this->paired();
 		AB_MCP_Settings::set_tool_state( array( 'wp_site_push' => false ) );
 		self::assertStringNotContainsString( 'of a pair', self::instructions( self::staging_registry() ), 'wp_site_push switched off: it would name a tool that is not there.' );
@@ -330,6 +337,7 @@ final class StagingWorkflowTest extends TestCase {
 	/* ------------------------------------------------------- the prompt */
 
 	public function testThePromptComesWithTheToolOnceWithItsArgumentsAndSteps(): void {
+		self::pro();
 		$r = self::staging_registry();
 		AB_MCP_Tools_Staging::register( new AB_MCP_Tool_Registry() );
 
@@ -463,6 +471,44 @@ final class StagingWorkflowTest extends TestCase {
 		self::assertSame( 'posts and pages', $scope( '/for changes to (.+?) alone, work in drafts/', $fallback ), 'The checklist the prompt sends the assistant to.' );
 		foreach ( array( 'prompt' => $prompt, 'checklist' => $fallback ) as $what => $text ) {
 			self::assertMatchesRegularExpression( '/media, menus,? (and )?settings[^.]* take effect at once/', $text, $what . ': what drafts do not cover, and why.' );
+		}
+	}
+
+	/**
+	 * T9 of «KI nur mit Pro» (N6, §2.2). Prüft: in Free the sentence of a
+	 * paired production site and step 7 of the prompt name the takeover and
+	 * the way back of the person on the page AlphaBridge → Staging with its
+	 * buttons, wp_site_diff to read what will change and the check, and not
+	 * wp_site_push with action=plan and its token as the way of the
+	 * assistant; report, approval, takeover, check and way back in order;
+	 * nothing advertised. With Pro the words of before (the tests above).
+	 * Sonst (Rot): the assistant is sent to a plan that Free refuses.
+	 */
+	public function testT9InFreeThePairAndThePromptNameTheTakeoverOfThePerson(): void {
+		$this->paired();
+		$this->anchored();
+		$text = self::instructions( self::staging_registry() );
+		self::assertStringNotContainsString( self::PAIRED_LIVE, $text );
+		self::assertStringContainsString( 'then the person takes over on the page AlphaBridge → Staging of this site (Fetch the state from staging, then Take over or Take over all)', $text );
+		self::assertSame( 1, substr_count( $text, 'This site is the production site of a pair' ), 'Once.' );
+
+		$prompt = AB_MCP_Tools_Staging::add_prompt( array(), self::staging_registry() )[0];
+		self::assertStringNotContainsString( 'then wp_site_push with action=plan', $prompt['text'] );
+		self::assertStringNotContainsString( 'wp_site_revert takes back', $prompt['text'] );
+		self::assertStringContainsString( 'The takeover: in this edition the person carries it out on the page AlphaBridge → Staging of the production site, where the page fetches the state of the staging site by itself', $prompt['text'] );
+		self::assertStringContainsString( 'give the person that page with its address, and read with wp_site_diff what will change', $prompt['text'] );
+		self::assertStringContainsString( 'The way back: the person takes back what a run wrote, pair by pair, on the same page («Take this pair back»', $prompt['text'] );
+		$at = array();
+		foreach ( array( 'The report: ', 'The approval: ', 'The takeover: ', 'The check: ', 'The way back: ' ) as $part ) {
+			self::assertSame( 1, substr_count( $prompt['text'], $part ), $part );
+			$at[] = strpos( $prompt['text'], $part );
+		}
+		$sorted = $at;
+		sort( $sorted );
+		self::assertSame( $sorted, $at, 'Report, approval, takeover, check, way back.' );
+		self::assertLessThan( strpos( $prompt['text'], '8. Check.' ), strpos( $prompt['text'], 'The way back: ' ), 'All of it in step 7.' );
+		foreach ( array( AB_MCP_Staging::paired_way( self::staging_registry() ), $prompt['text'] ) as $said ) {
+			self::assertDoesNotMatchRegularExpression( self::ADVERTISING, $said );
 		}
 	}
 

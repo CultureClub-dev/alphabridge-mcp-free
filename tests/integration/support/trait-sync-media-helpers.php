@@ -386,8 +386,12 @@ trait SyncMediaHelpers {
 		return $r->get( $name );
 	}
 
-	/** A tool through the gate of the plugin, in this process. */
+	/**
+	 * A tool through the gate of the plugin, in this process; Pro from the
+	 * first call of wp_site_push or wp_site_revert on (AB_MCP_IT_Edition).
+	 */
 	private static function gated( string $name, array $a ) {
+		\AB_MCP_IT_Edition::pro_for( $name );
 		return AB_MCP_REST_Controller::run_tool( $name, self::def( $name ), $a );
 	}
 
@@ -542,6 +546,7 @@ trait SyncMediaHelpers {
 		if ( ! $media ) {
 			$planned['args']['packages'] = array_slice( $planned['args']['packages'], 0, 1 );
 		}
+		\AB_MCP_IT_Edition::pro();
 		$plan = AB_MCP_Sync_Push::plan( $planned['args'], (int) self::entry( $planned['report']['all'], 'post:' . $name )['n'] );
 		self::assertIsArray( $plan, is_wp_error( $plan ) ? $plan->get_error_message() . ' ' . json_encode( $plan->get_error_data() ) : '' );
 		$run = ( new ReflectionMethod( AB_MCP_Sync_Push::class, 'begin' ) )->invoke( null, $plan );

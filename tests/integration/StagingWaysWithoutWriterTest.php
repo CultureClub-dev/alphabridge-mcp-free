@@ -131,8 +131,12 @@ final class StagingWaysWithoutWriterTest extends TestCase {
 		self::assertIsArray( AB_MCP_Sync_Anchor::confirm( $prepared['fingerprint'], self::admin() ) );
 	}
 
-	/** A tool through the gate of the plugin, in this process. */
+	/**
+	 * A tool through the gate of the plugin, in this process; Pro from the
+	 * first call of wp_site_push or wp_site_revert on (AB_MCP_IT_Edition).
+	 */
 	private static function gated( string $name, array $a ) {
+		\AB_MCP_IT_Edition::pro_for( $name );
 		$r = new AB_MCP_Tool_Registry();
 		AB_MCP_Tools_Staging::register( $r );
 		return AB_MCP_REST_Controller::run_tool( $name, $r->get( $name ), $a );
@@ -294,12 +298,16 @@ final class StagingWaysWithoutWriterTest extends TestCase {
 	 * wp_site_revert, the sentence the end of a check gives and the list
 	 * with the run to act on name no plan, no way back pair by pair or one
 	 * by one, and name the licence; the list says why its pairs are not
-	 * taken back; action=plan is refused with ab_mcp_sync_revert_no_writer.
-	 * A run with no step left to take back names no licence.
+	 * taken back. The licence ended (N7 of «KI nur mit Pro»): action=next
+	 * is refused (F2), the abort goes, and action=plan of wp_site_revert is
+	 * refused with the way of the person and the words of the page for the
+	 * pairs (F3). A run with no step left to take back names no licence.
 	 * Sonst: the customer goes in a circle.
 	 */
 	public function testARunOnlyOfKindsWithoutAWriterNamesTheLicenceNeverThePlan(): void {
 		$tool = self::wrote( array( self::write( 'term', 11 ) ) );
+		\AB_MCP_IT_Edition::end();
+		self::refused( self::gated( 'wp_site_push', array( 'action' => 'next', 'run_id' => $tool ) ), 'ab_mcp_sync_run_edition' );
 		$says = self::gated( 'wp_site_push', array( 'action' => 'abort', 'run_id' => $tool ) );
 		self::assertIsArray( $says, is_wp_error( $says ) ? $says->get_error_message() : '' );
 		$page = self::wrote( array( self::write( 'term', 12 ) ) );
@@ -315,7 +323,7 @@ final class StagingWaysWithoutWriterTest extends TestCase {
 		self::assertStringContainsString( 'term (category) 1', $says['next'] );
 		self::assertStringContainsString( 'its run names why', self::list_page( $tool ) );
 		self::assertStringContainsString( 'For a kind it does not write, renew the licence or activate AlphaBridge Pro', self::list_page( $tool ) );
-		self::refused( self::gated( 'wp_site_revert', array( 'action' => 'plan', 'run_id' => $tool ) ), 'ab_mcp_sync_revert_no_writer' );
+		self::assertStringContainsString( 'none of them is taken back here', self::refused( self::gated( 'wp_site_revert', array( 'action' => 'plan', 'run_id' => $tool ) ), 'ab_mcp_sync_run_edition' ) );
 	}
 
 	/**
@@ -323,12 +331,14 @@ final class StagingWaysWithoutWriterTest extends TestCase {
 	 * Prüft: a run of a post and a term, closed: way() and action=next of
 	 * wp_site_revert name the plan and the kinds left out; the page names
 	 * the way back pair by pair only for the pairs of a kind it writes, and
-	 * the kinds left out.
+	 * the kinds left out. The licence ended (F3): the refusal of action=plan
+	 * names the kinds left out as the page does.
 	 * Sonst: the way back is promised for every pair, and the plan leaves some out.
 	 */
 	public function testAMixedRunNamesTheKindsLeftOut(): void {
 		$run = self::closed( array( self::write( 'post', self::post() ), self::write( 'term', 13 ) ) );
-		foreach ( array( AB_MCP_Sync_Run::way( self::get( $run ) ), self::refused( self::gated( 'wp_site_revert', array( 'action' => 'next', 'run_id' => $run ) ), 'ab_mcp_sync_run_state' ) ) as $text ) {
+		// The call of the tool first: it sets the edition Pro for the run of the assistant (N7), and way() names the plan only there (part 3 of «KI nur mit Pro»).
+		foreach ( array( self::refused( self::gated( 'wp_site_revert', array( 'action' => 'next', 'run_id' => $run ) ), 'ab_mcp_sync_run_state' ), AB_MCP_Sync_Run::way( self::get( $run ) ) ) as $text ) {
 			self::assertStringContainsString( 'wp_site_revert action=plan with run_id ' . $run, $text );
 			self::assertStringContainsString( 'term (category) 1', $text );
 			self::assertStringContainsString( self::LICENCE, $text );
@@ -337,6 +347,8 @@ final class StagingWaysWithoutWriterTest extends TestCase {
 		self::assertStringNotContainsString( 'Each pair goes back on its own', $page );
 		self::assertStringContainsString( 'Each pair of a kind this installation of AlphaBridge writes goes back on its own', $page );
 		self::assertStringContainsString( 'The pairs of the kinds term (category) 1 are left out', $page );
+		\AB_MCP_IT_Edition::end();
+		self::assertStringContainsString( 'those of the kinds term (category) 1 are left out', self::refused( self::gated( 'wp_site_revert', array( 'action' => 'plan', 'run_id' => $run ) ), 'ab_mcp_sync_run_edition' ) );
 	}
 
 	/**

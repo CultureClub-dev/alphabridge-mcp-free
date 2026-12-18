@@ -196,6 +196,7 @@ final class SyncSinglePieceTest extends TestCase {
 			$post['single']['out']
 		);
 		self::assertArrayNotHasKey( 'held', $post['single'] );
+		\AB_MCP_IT_Edition::pro();
 		$plan = AB_MCP_Sync_Push::plan( $planned['args'], (int) $post['n'] );
 		self::assertIsArray( $plan, is_wp_error( $plan ) ? $plan->get_error_message() . ' ' . json_encode( $plan->get_error_data() ) : '' );
 		self::assertSame( array(), $plan['locked'] );
@@ -305,6 +306,7 @@ final class SyncSinglePieceTest extends TestCase {
 				'select'    => $select,
 				'packages'  => array( self::packed( 'objects', $report['report_hash'], array_map( static fn( array $e ): array => array( 'kind' => $e['kind'], 'ref' => (string) $e['staging']['ref'] ), $entries ) ) ),
 			);
+			\AB_MCP_IT_Edition::pro();
 			$plan = AB_MCP_Sync_Push::plan( $args, (int) $post['n'] );
 			self::assertIsArray( $plan, is_wp_error( $plan ) ? $plan->get_error_message() . ' ' . json_encode( $plan->get_error_data() ) : '' );
 			self::assertSame( array(), $plan['locked'] );
@@ -877,6 +879,7 @@ final class SyncSinglePieceTest extends TestCase {
 		$planned = self::planned( array( 'post:herbstfest', 'attachment:2026/10/herbst.jpg' ) );
 		$planned['args']['packages'] = array_slice( $planned['args']['packages'], 0, 1 );
 		$image   = (int) self::entry( $planned['report']['all'], 'attachment:2026/10/herbst.jpg' )['n'];
+		\AB_MCP_IT_Edition::pro();
 		$plan    = AB_MCP_Sync_Push::plan( $planned['args'], (int) self::entry( $planned['report']['all'], 'post:herbstfest' )['n'] );
 		self::assertInstanceOf( \WP_Error::class, $plan, 'Planned although its image has no file: ' . json_encode( $plan ) );
 		self::assertSame( 'ab_mcp_sync_push_piece', $plan->get_error_code(), $plan->get_error_message() );
@@ -1001,6 +1004,7 @@ final class SyncSinglePieceTest extends TestCase {
 			self::b( array( array( 'op' => 'set_terms', 'post' => $new, 'terms' => array( $named ), 'taxonomy' => 'category' ) ) );
 		}
 		$planned = self::planned( array( 'post:' . $piece[0] ) );
+		\AB_MCP_IT_Edition::pro();
 		$plan    = AB_MCP_Sync_Push::plan( $planned['args'], (int) self::entry( $planned['report']['all'], 'post:' . $piece[0] )['n'] );
 		self::assertIsArray( $plan, is_wp_error( $plan ) ? $plan->get_error_message() . ' ' . json_encode( $plan->get_error_data() ) : '' );
 		$run = ( new ReflectionMethod( AB_MCP_Sync_Push::class, 'begin' ) )->invoke( null, $plan );
@@ -1049,6 +1053,7 @@ final class SyncSinglePieceTest extends TestCase {
 		$url = AB_MCP_IT_Sites::url( 'b' ) . '/' . self::UPLOADS . '/2026/10/';
 		self::on_b( self::args( 'post', 'bildtext', '<!-- wp:image {"id":' . $image . '} -->' . "\n" . '<figure class="wp-block-image"><img src="' . $url . 'bild.jpg" alt="" class="wp-image-' . $image . '"/></figure>' . "\n" . '<!-- /wp:image -->' ) );
 		$planned = self::planned( array( 'post:bildtext' ) );
+		\AB_MCP_IT_Edition::pro();
 		$plan    = AB_MCP_Sync_Push::plan( $planned['args'], (int) self::entry( $planned['report']['all'], 'post:bildtext' )['n'] );
 		self::assertIsArray( $plan, is_wp_error( $plan ) ? $plan->get_error_message() . ' ' . json_encode( $plan->get_error_data() ) : '' );
 		$run = ( new ReflectionMethod( AB_MCP_Sync_Push::class, 'begin' ) )->invoke( null, $plan );
@@ -1100,6 +1105,7 @@ final class SyncSinglePieceTest extends TestCase {
 			self::assertStringStartsWith( $at, $held['at'], $name );
 			$args           = $planned['args'];
 			$args['select'] = array( (int) $entry['n'] );
+			\AB_MCP_IT_Edition::pro();
 			$locked         = self::nothing( AB_MCP_Sync_Push::plan( $args, (int) $entry['n'] ) );
 			$reason         = $locked[ (int) $entry['n'] ]['reason'];
 			self::assertStringContainsString( $target . ', named at ' . $held['at'], $reason, $name );
@@ -1136,6 +1142,7 @@ final class SyncSinglePieceTest extends TestCase {
 		$entry   = self::entry( $planned['report']['all'], 'post:bericht' );
 		self::assertSame( array( 'waits', 'waits', 'choose' ), array( $entry['action'], $entry['single']['verdict'] ?? null, $entry['single']['action'] ?? null ), (string) json_encode( $entry ) );
 		self::assertSame( array( 'term:category' ), array_column( $entry['single']['out'], 'at' ), 'Its only wait the mode would leave out.' );
+		\AB_MCP_IT_Edition::pro();
 		$locked = self::nothing( AB_MCP_Sync_Push::plan( $planned['args'], (int) $entry['n'] ) );
 		self::assertStringContainsString( 'changed on both sides', $locked[ (int) $entry['n'] ]['reason'] );
 		self::assertStringContainsString( 'wp_site_diff', $locked[ (int) $entry['n'] ]['reason'] );
@@ -1171,6 +1178,7 @@ final class SyncSinglePieceTest extends TestCase {
 		foreach ( array( 'eins', 'zwei' ) as $name ) {
 			$images[] = (int) self::entry( $planned['report']['all'], 'attachment:2026/10/' . $name . '.jpg' )['n'];
 		}
+		\AB_MCP_IT_Edition::pro();
 		$plan = AB_MCP_Sync_Push::plan( $planned['args'], (int) $post['n'] );
 		self::assertInstanceOf( \WP_Error::class, $plan, 'The post without its images: ' . json_encode( $plan ) );
 		self::assertSame( 'ab_mcp_sync_push_piece', $plan->get_error_code(), $plan->get_error_message() );
@@ -1207,6 +1215,7 @@ final class SyncSinglePieceTest extends TestCase {
 		$entry   = self::entry( $planned['report']['all'], 'post:kind-seite' );
 		self::assertSame( array( 'waits', 'create' ), array( $entry['single']['verdict'] ?? null, $entry['single']['action'] ?? null ), (string) json_encode( $entry ) );
 		self::assertSame( array( array( 'kind' => 'attachment', 'name' => 'attachment 2026/10/kindbild.jpg', 'ref' => (string) $bild, 'subtype' => 'attachment' ) ), $entry['single']['with'] );
+		\AB_MCP_IT_Edition::pro();
 		$plan = AB_MCP_Sync_Push::plan( $planned['args'], (int) $entry['n'] );
 		self::assertInstanceOf( \WP_Error::class, $plan, 'The image alone: ' . json_encode( $plan ) );
 		self::assertSame( 'ab_mcp_sync_push_piece', $plan->get_error_code(), $plan->get_error_message() );
@@ -1260,6 +1269,7 @@ final class SyncSinglePieceTest extends TestCase {
 		$why7       = 'Its target, the post ' . $twin_b . ' of the staging site, has no pair yet but an object of its identity on this site: pair them first (wp_site_pairs).';
 		self::assertSame( array( 'waits', $why7 ), array( $under_twin['action'], $under_twin['waits_for'][0]['why'] ?? null ) );
 		// The plan without the mode, here: each locked with the words of the report.
+		\AB_MCP_IT_Edition::pro();
 		$locked = self::nothing( AB_MCP_Sync_Push::plan( self::plan_args( $report, array( 'post:herbstfest', 'attachment:2026/10/herbst.jpg', 'post:unter-rest', 'post:unter-zwilling' ) ) ) );
 		self::assertStringStartsWith( 'Waits in the report: ' . $why11, $locked[ (int) $post['n'] ]['reason'] );
 		self::assertSame( 'Waits in the report: It needs the post ' . $b['post'] . ' of the staging site, which is created in the same run but is held back itself (locked, or waiting for another).', $locked[ (int) self::entry( $report['all'], 'attachment:2026/10/herbst.jpg' )['n'] ]['reason'] );
@@ -1281,6 +1291,7 @@ final class SyncSinglePieceTest extends TestCase {
 		self::on_b( self::args( 'page', 'einfach', '' ) );
 		$planned = self::planned( array( 'post:einfach' ) );
 		$mode    = array( 'single_item' => (int) self::entry( $planned['report']['all'], 'post:einfach' )['n'] );
+		\AB_MCP_IT_Edition::pro();
 		foreach ( array( 'state', 'preview', 'call' ) as $fn ) {
 			$got = AB_MCP_Sync_Push::$fn( $planned['args'] + $mode );
 			self::assertInstanceOf( \WP_Error::class, $got, $fn . ': ' . json_encode( $got ) );

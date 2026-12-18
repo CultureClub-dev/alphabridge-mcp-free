@@ -223,18 +223,27 @@ class AB_MCP_Guidance {
 	 * translations) passes $translate false, so that one answer reads in one
 	 * language instead of English with German pieces in it.
 	 *
-	 * @param string $reason    Why, in one sentence.
-	 * @param string $steps     What the person can do.
-	 * @param string $url       Where it is done.
-	 * @param bool   $translate Whether the parts added here are translated.
+	 * A refusal after which the same call stays refused once the person
+	 * acted (the run of an assistant in Free, AB_MCP_Sync_AI_Run) passes a
+	 * closing sentence of its own instead of the handover(), which asks to
+	 * try again.
+	 *
+	 * @param string      $reason    Why, in one sentence.
+	 * @param string      $steps     What the person can do.
+	 * @param string      $url       Where it is done.
+	 * @param bool        $translate Whether the parts added here are translated.
+	 * @param string|null $closing   The closing sentence; null for the handover().
 	 * @return string
 	 */
-	public static function compose( $reason, $steps, $url, $translate = true ) {
+	public static function compose( $reason, $steps, $url, $translate = true, $closing = null ) {
 		$link = $translate
 			/* translators: %s: address of the page where the person can do it. */
 			? sprintf( __( 'Direct link: %s', 'alphabridge-mcp' ), (string) $url )
 			: sprintf( 'Direct link: %s', (string) $url );
-		$parts = array( trim( (string) $reason ), trim( (string) $steps ), $link, $translate ? self::handover() : self::HANDOVER );
+		if ( null === $closing ) {
+			$closing = $translate ? self::handover() : self::HANDOVER;
+		}
+		$parts = array( trim( (string) $reason ), trim( (string) $steps ), $link, trim( (string) $closing ) );
 		return implode( ' ', array_filter( $parts, 'strlen' ) );
 	}
 

@@ -1256,9 +1256,46 @@ final class AB_MCP_Sync_Run {
 	}
 
 	/**
+	 * z3 (M4 of the end of «KI nur mit Pro»): a way back of content that stands still
+	 * (reverting, or a run of the way back open, no step begun, a step of
+	 * it planned) which the account of the page goes on with neither as
+	 * itself nor as the person, as when the connection that began it is gone
+	 * after the licence ended: the person closes it as checked on the page,
+	 * administratively as z2 (close_admin(): nothing is put back, no step
+	 * and no pair is written), so that open_one is free again. Only after
+	 * admin_close() found none.
+	 *
+	 * @param array   $run   The run, as read.
+	 * @param array[] $steps Its steps, as read.
+	 * @return bool
+	 */
+	public static function stands_still( array $run, array $steps ) {
+		if ( ! ( 'reverting' === $run['state'] || ( 'revert' === $run['type'] && 'open' === $run['state'] ) ) ) {
+			return false;
+		}
+		$back = false;
+		foreach ( $steps as $step ) {
+			if ( 'begun' === $step['state'] ) {
+				return false;
+			}
+			$back = $back || ( 'revert' === $step['op'] && 'planned' === $step['state'] );
+		}
+		if ( ! $back || null === self::owner_refusal( $run ) || null === AB_MCP_Staging_Gate::as_person( static fn() => self::owner_refusal( $run ) ) ) {
+			return false;
+		}
+		// Content only: a way back of the code goes with its entrance (z1, z2).
+		$took = self::wrote( $run );
+		return ! is_wp_error( $took ) && ! array_key_exists( 'code', (array) $took['record']['plan'] );
+	}
+
+	/**
 	 * What to do with a run in its state, with the ways that go there. In
 	 * the language of the site: the page «Staging» shows it as well
-	 * (AB_MCP_Transfer::run_status()).
+	 * (AB_MCP_Transfer::run_status()). A run the person began goes on on
+	 * the page, never with action=next (AB_MCP_Sync_AI_Run::of_person()),
+	 * and its pairs go back there; in Free a run of an assistant takes no
+	 * step, and the person takes the pairs of a closed run back on the page
+	 * («KI nur mit Pro», N6).
 	 *
 	 * @param array $run Run.
 	 * @return string
@@ -1268,9 +1305,21 @@ final class AB_MCP_Sync_Run {
 		if ( null !== $z2 ) {
 			return $z2;
 		}
+		require_once __DIR__ . '/class-sync-ai-run.php';
+		$person = AB_MCP_Sync_AI_Run::of_person( $run );
+		$page   = $person || ! AB_MCP_Sync_AI_Run::allowed();
 		switch ( $run['state'] ) {
 			case 'open':
-				return 'push' === $run['type'] ? __( 'Go on with action=next (one step per call, or several steps of language, font and upload files where the run of the code here allows it), or action=abort.', 'alphabridge-mcp' ) : __( 'Go on with wp_site_revert action=next.', 'alphabridge-mcp' );
+				// A takeover or a way back the person began: on the page (H1).
+				if ( $person ) {
+					return AB_MCP_Sync_AI_Run::person_open( $run );
+				}
+				if ( 'push' !== $run['type'] ) {
+					return __( 'Go on with wp_site_revert action=next.', 'alphabridge-mcp' );
+				}
+				return $page
+					? __( 'This run takes no step in this edition: with AlphaBridge Pro, active with a licence, action=next goes on; or action=abort closes it, as «Abort» in its row on the page AlphaBridge → Staging does.', 'alphabridge-mcp' )
+					: __( 'Go on with action=next (one step per call, or several steps of language, font and upload files where the run of the code here allows it), or action=abort.', 'alphabridge-mcp' );
 			case 'interrupted':
 				return self::interrupted_ways( $run, true );
 			case 'reverting':
@@ -1278,6 +1327,9 @@ final class AB_MCP_Sync_Run {
 			default:
 				if ( 'revert' === $run['type'] ) {
 					return __( 'The run of the way back is closed; it is not taken back itself. wp_site_push action=status lists the runs.', 'alphabridge-mcp' );
+				}
+				if ( $page ) {
+					return __( 'The run is closed.', 'alphabridge-mcp' ) . ' ' . AB_MCP_Sync_AI_Run::pairs_back( $run );
 				}
 				require_once __DIR__ . '/class-sync-revert.php';
 				$left = AB_MCP_Sync_Revert::left_text( $run, AB_MCP_Sync_Revert::reach( $run ) );
@@ -1315,7 +1367,9 @@ final class AB_MCP_Sync_Run {
 	 * and then why, for the texts that name only the close as checked
 	 * (plan ohne-lizenz-wege, part 8.1a); where its way back had begun,
 	 * only for the code without the entrance (z1 of admin_close(), R3);
-	 * null where it goes.
+	 * null where it goes. In Free an assistant begins no way back (F3 of
+	 * «KI nur mit Pro»): there, where it had not begun, the close, then the
+	 * page (AB_MCP_Sync_AI_Run::after_close()).
 	 *
 	 * @param array                 $run   The run.
 	 * @param array[]|WP_Error|null $steps Its steps; null to read them.
@@ -1333,7 +1387,11 @@ final class AB_MCP_Sync_Run {
 			return 'z1' === self::admin_close( $run, $steps ) ? AB_MCP_Sync_Revert::left_text( $run, array( 'kinds' => '', 'code' => true, 'back' => 'none' ) ) : null;
 		}
 		$reach = AB_MCP_Sync_Revert::reach( $run, $steps );
-		return null !== $reach && 'none' === $reach['back'] ? AB_MCP_Sync_Revert::left_text( $run, $reach ) : null;
+		if ( null !== $reach && 'none' === $reach['back'] ) {
+			return AB_MCP_Sync_Revert::left_text( $run, $reach );
+		}
+		require_once __DIR__ . '/class-sync-ai-run.php';
+		return AB_MCP_Sync_AI_Run::allowed() ? null : AB_MCP_Sync_AI_Run::after_close( $run );
 	}
 
 	/**
@@ -1458,7 +1516,8 @@ final class AB_MCP_Sync_Run {
 	 * from this reading. Then the one decision of the close without the
 	 * entrance on it (admin_close(), carried as admin): its refusal is the
 	 * answer. Refused unless the run is interrupted, or a way back of the
-	 * code that stands still (z2).
+	 * code that stands still (z2), or a way back nobody here goes on with
+	 * (z3, stands_still()).
 	 *
 	 * @param int $run_id Run.
 	 * @return array{run:array,steps:array[],admin:string|null}|WP_Error
@@ -1488,9 +1547,11 @@ final class AB_MCP_Sync_Run {
 		if ( is_wp_error( $admin ) ) {
 			return $admin;
 		}
-		if ( 'interrupted' !== $run['state'] && 'z2' !== $admin ) {
+		$admin = null === $admin && self::stands_still( $run, $steps ) ? 'z3' : $admin;
+		if ( 'interrupted' !== $run['state'] && ! in_array( $admin, array( 'z2', 'z3' ), true ) ) {
+			require_once __DIR__ . '/class-sync-ai-run.php';
 			/* translators: %s: the state of the run, as the tools name it (open, closed_done, …). */
-			return new WP_Error( 'ab_mcp_sync_run_not_interrupted', sprintf( __( 'Only an interrupted run is closed as checked; this run is %s. Use wp_site_revert for the way back of a run that is open or closed.', 'alphabridge-mcp' ), $run['state'] ) );
+			return new WP_Error( 'ab_mcp_sync_run_not_interrupted', AB_MCP_Sync_AI_Run::allowed() ? sprintf( __( 'Only an interrupted run is closed as checked; this run is %s. Use wp_site_revert for the way back of a run that is open or closed.', 'alphabridge-mcp' ), $run['state'] ) : AB_MCP_Sync_AI_Run::not_interrupted( $run['state'] ) );
 		}
 		return array(
 			'run'   => $run,
@@ -1527,13 +1588,13 @@ final class AB_MCP_Sync_Run {
 	 * @param array       $run     The run as read.
 	 * @param array[]     $steps   Its steps as read.
 	 * @param int         $user_id The person.
-	 * @param string|null $admin   z1, z2 or null (admin_close() on the reading).
+	 * @param string|null $admin   z1, z2, z3 or null (admin_close(), stands_still() on the reading).
 	 * @return array|WP_Error The run as stored; administratively with admin (z1, z2).
 	 */
 	private static function close_checked_on( array $run, array $steps, $user_id, $admin = null ) {
 		$run_id = (int) $run['run_id'];
 		$pairs  = array();
-		if ( 'z2' === $admin ) {
+		if ( 'z2' === $admin || 'z3' === $admin ) {
 			// A way back that stands still: no step and no pair is written.
 			$steps = array();
 		}
@@ -1818,13 +1879,19 @@ final class AB_MCP_Sync_Run {
 	/**
 	 * Why the current account over this connection does not own a run, or
 	 * null where it does (decision 15: next, step, status and abort are for
-	 * the same account over the same connection).
+	 * the same account over the same connection). A run the person began is
+	 * refused with its way on the page (AB_MCP_Sync_AI_Run::person_open()).
 	 *
 	 * @param array $run Run.
 	 * @return WP_Error|null
 	 */
 	public static function owner_refusal( array $run ) {
 		if ( (int) $run['user_id'] !== (int) get_current_user_id() || ! hash_equals( (string) $run['connection'], self::connection() ) ) {
+			require_once __DIR__ . '/class-sync-ai-run.php';
+			if ( AB_MCP_Sync_AI_Run::of_person( $run ) ) {
+				// A run the person began goes on on the page only (H1).
+				return new WP_Error( 'ab_mcp_sync_run_foreign', AB_MCP_Sync_AI_Run::person_open( $run ), array( 'run_id' => (int) $run['run_id'] ) );
+			}
 			/* translators: %d: run number. */
 			return new WP_Error( 'ab_mcp_sync_run_foreign', sprintf( __( 'The run %d belongs to another account or connection, and only the one that made it goes on with it, asks its status or aborts it. Use that connection, or wait until the run is closed; a person with manage_options sees it on the page AlphaBridge → Staging.', 'alphabridge-mcp' ), (int) $run['run_id'] ), array( 'run_id' => (int) $run['run_id'] ) );
 		}
@@ -2148,8 +2215,15 @@ final class AB_MCP_Sync_Run {
 	 * @return WP_Error
 	 */
 	public static function unknown( $run_id ) {
-		/* translators: %d: run number. */
-		return new WP_Error( 'ab_mcp_sync_run_unknown', sprintf( __( 'This site has no run %d. Ask for the runs with wp_site_push action=status without a run_id (the open run), or plan one (action=plan).', 'alphabridge-mcp' ), (int) $run_id ) );
+		require_once __DIR__ . '/class-sync-ai-run.php';
+		return new WP_Error(
+			'ab_mcp_sync_run_unknown',
+			AB_MCP_Sync_AI_Run::allowed()
+				/* translators: %d: run number. */
+				? sprintf( __( 'This site has no run %d. Ask for the runs with wp_site_push action=status without a run_id (the open run), or plan one (action=plan).', 'alphabridge-mcp' ), (int) $run_id )
+				/* translators: %d: run number. */
+				: sprintf( __( 'This site has no run %d. Ask for the runs with wp_site_push action=status without a run_id (the open run); in this edition a takeover begins with the person on the page AlphaBridge → Staging.', 'alphabridge-mcp' ), (int) $run_id )
+		);
 	}
 
 	/**

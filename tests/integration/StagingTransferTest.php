@@ -287,8 +287,12 @@ final class StagingTransferTest extends TestCase {
 		return (string) $package['package_id'];
 	}
 
-	/** A tool through the gate of the plugin, in this process. */
+	/**
+	 * A tool through the gate of the plugin, in this process; Pro from the
+	 * first call of wp_site_push or wp_site_revert on (AB_MCP_IT_Edition).
+	 */
 	private static function gated( string $name, array $a ) {
+		\AB_MCP_IT_Edition::pro_for( $name );
 		$r = new AB_MCP_Tool_Registry();
 		AB_MCP_Tools_Staging::register( $r );
 		return AB_MCP_REST_Controller::run_tool( $name, $r->get( $name ), $a );
@@ -499,7 +503,8 @@ final class StagingTransferTest extends TestCase {
 		$reverts = AB_MCP_Sync_Run::reverts_of( $run_id );
 		self::assertCount( 1, $reverts );
 		self::assertSame( array( 'revert', 'closed_reverted', self::admin() ), array( $reverts[0]['type'], $reverts[0]['state'], (int) $reverts[0]['user_id'] ) );
-		self::assertNull( AB_MCP_Sync_Run::owner_refusal( $reverts[0] ), 'The run of the way back is the person\'s, over wp-admin.' );
+		self::assertNull( \AB_MCP_Staging_Gate::as_person( static fn() => AB_MCP_Sync_Run::owner_refusal( $reverts[0] ) ), 'The run of the way back is the person\'s, over wp-admin.' );
+		self::assertNotNull( AB_MCP_Sync_Run::owner_refusal( $reverts[0] ), 'Not that of the WordPress adapter of the same account (H1).' );
 		self::assertNull( AB_MCP_Sync_Run::open_run() );
 
 		$view = AB_MCP_Transfer::view( array( 'run' => $run_id ) );
@@ -536,6 +541,9 @@ final class StagingTransferTest extends TestCase {
 		}
 		$run_id = self::begun( array( 'one', 'two', 'three' ) )['run_id'];
 		self::finish( $run_id );
+		// The run of the assistant is done; the person takes it back on the
+		// page, and the moments of the page show in Free only.
+		\AB_MCP_IT_Edition::end();
 		foreach ( array( 'one', 'two', 'three' ) as $i => $name ) {
 			$seq  = self::seq_of( $run_id, $p[ $name ][0] );
 			$view = AB_MCP_Transfer::view( array( 'run' => $run_id ) );

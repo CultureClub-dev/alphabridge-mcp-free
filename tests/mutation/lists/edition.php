@@ -18,6 +18,18 @@
  *
  * Held by the unit suite (EditionTrialTest).
  *
+ * «KI nur mit Pro» (AB_MCP_Sync_AI_Run): allowed() reads the edition as
+ * edition_has() does, one entry takes 'trial' out, one lets a value that is
+ * not a string through (without the check and the strict comparison, true
+ * equals 'pro'); the four calls of the lock, one entry each, take the lock
+ * out: the plan of wp_site_push (not_now()), its steps (change()), the new
+ * way back of wp_site_revert (plan()) and that of an interrupted run
+ * (interrupted_plan()); of_person() recognises a run the person began, so
+ * that its way names the page and never action=next. At the end of the
+ * branch: «Take this pair back» begins its way back as the person (H1), and
+ * the page offers «Close as checked» for a way back nobody here goes on
+ * with (M4). Held by the integration suite (SyncAiRunTest).
+ *
  * @package AlphaBridge_MCP
  */
 
@@ -28,6 +40,12 @@ $ad = 'includes/class-admin.php';
 $og = 'includes/class-option-guard.php';
 $mo = 'includes/class-transfer-moments.php';
 $sm = 'includes/class-site-mode.php';
+
+$it = static fn( string $test ): array => array( 'vendor/bin/phpunit', '--no-progress', '-c', 'tests/integration/phpunit.xml.dist', '--filter', '/[^A-Za-z0-9_]SyncAiRunTest::' . $test . '( |$)/' );
+$ar = 'includes/sync/class-sync-ai-run.php';
+$pu = 'includes/sync/class-sync-push.php';
+$rv = 'includes/sync/class-sync-revert.php';
+$tr = 'includes/class-transfer.php';
 
 return array(
 	array(
@@ -137,5 +155,95 @@ return array(
 		'replace' => "\t\t\$edition = (string) apply_filters( 'ab_mcp_site_edition', 'free' );\n\t\t\$record  = array(",
 		'run'     => $unit,
 		'expect'  => '/testAnEditionThatIsNotAStringIsRecordedAsTheFreeOne/',
+	),
+	array(
+		'id'      => 'edition/ai-run-trial',
+		'clause'  => 'AB_MCP_Sync_AI_Run::allowed(): a trial runs a takeover of the assistant',
+		'file'    => $ar,
+		'search'  => "return is_string( \$edition ) && in_array( \$edition, self::EDITIONS, true );",
+		'replace' => "return is_string( \$edition ) && in_array( \$edition, array( 'pro', 'agency' ), true );",
+		'run'     => $it( 'testTheEditionIsReadFailClosed' ),
+		'expect'  => '/testTheEditionIsReadFailClosed/',
+	),
+	array(
+		'id'      => 'edition/ai-run-string',
+		'clause'  => 'AB_MCP_Sync_AI_Run::allowed(): a value that is not a string is Free',
+		'file'    => $ar,
+		'search'  => "return is_string( \$edition ) && in_array( \$edition, self::EDITIONS, true );",
+		'replace' => "return in_array( \$edition, self::EDITIONS );",
+		'run'     => $it( 'testTheEditionIsReadFailClosed' ),
+		'expect'  => '/testTheEditionIsReadFailClosed/',
+	),
+	array(
+		'id'      => 'edition/ai-run-begin',
+		'clause'  => 'AB_MCP_Sync_Push::not_now(): in Free a connection of an assistant plans no run',
+		'file'    => $pu,
+		'search'  => "return AB_MCP_Sync_AI_Run::holds() ? AB_MCP_Sync_AI_Run::refusal( 'begin' ) : null;",
+		'replace' => "return null;",
+		'run'     => $it( 'testInFreeAConnectionWithATokenBeginsNoRunAndIsGivenTheWayOfThePerson' ),
+		'expect'  => '/testInFreeAConnectionWithATokenBeginsNoRunAndIsGivenTheWayOfThePerson/',
+	),
+	array(
+		'id'      => 'edition/ai-run-stands',
+		'clause'  => 'AB_MCP_Sync_Push::change(): in Free a run of the assistant takes no step',
+		'file'    => $pu,
+		'search'  => "\t\tif ( AB_MCP_Sync_AI_Run::holds() ) {\n\t\t\treturn AB_MCP_Sync_AI_Run::refusal( 'stands', \$run );",
+		'replace' => "\t\tif ( false ) {\n\t\t\treturn AB_MCP_Sync_AI_Run::refusal( 'stands', \$run );",
+		'run'     => $it( 'testARunOfTheAssistantStandsInFreeAndIsNotSilent' ),
+		'expect'  => '/testARunOfTheAssistantStandsInFreeAndIsNotSilent/',
+	),
+	array(
+		'id'      => 'edition/ai-run-back',
+		'clause'  => 'AB_MCP_Sync_Revert::plan(): in Free the tool plans no new way back for an open or closed run',
+		'file'    => $rv,
+		'search'  => "return \$held ? AB_MCP_Sync_AI_Run::refusal( 'back', \$run ) : self::way_back( \$run, \$a, \$print, \$source );",
+		'replace' => "return self::way_back( \$run, \$a, \$print, \$source );",
+		'run'     => $it( 'testInFreeTheAssistantPlansNoNewWayBackAndIsGivenTheWayOfThePerson' ),
+		'expect'  => '/testInFreeTheAssistantPlansNoNewWayBackAndIsGivenTheWayOfThePerson/',
+	),
+	array(
+		'id'      => 'edition/ai-run-back-interrupted',
+		'clause'  => 'AB_MCP_Sync_Revert::interrupted_plan(): in Free the tool begins no way back for an interrupted forward run',
+		'file'    => $rv,
+		'search'  => "return \$tool && AB_MCP_Sync_AI_Run::holds() ? AB_MCP_Sync_AI_Run::refusal( 'back', \$run ) : self::way_back( \$run, \$a, \$print, \$source );",
+		'replace' => "return self::way_back( \$run, \$a, \$print, \$source );",
+		'run'     => $it( 'testInFreeTheAssistantPlansNoNewWayBackAndIsGivenTheWayOfThePerson' ),
+		'expect'  => '/testInFreeTheAssistantPlansNoNewWayBackAndIsGivenTheWayOfThePerson/',
+	),
+	array(
+		'id'      => 'edition/ai-run-of-person',
+		'clause'  => 'AB_MCP_Sync_AI_Run::of_person(): a run the person began is named with its way on the page',
+		'file'    => $ar,
+		'search'  => "return in_array( \$run['type'] ?? '', array( 'push', 'revert' ), true ) && hash_equals(",
+		'replace' => "return false && in_array( \$run['type'] ?? '', array( 'push', 'revert' ), true ) && hash_equals(",
+		'run'     => $it( 'testARunOfThePersonIsNamedWithItsWayOnThePage' ),
+		'expect'  => '/testARunOfThePersonIsNamedWithItsWayOnThePage/',
+	),
+	array(
+		'id'      => 'edition/ai-run-of-person-revert',
+		'clause'  => 'AB_MCP_Sync_AI_Run::of_person(): a way back the person began is the person\'s too (H1)',
+		'file'    => $ar,
+		'search'  => "array( 'push', 'revert' ), true ) && hash_equals( hash( 'sha256', 'ab-sync-run|person:'",
+		'replace' => "array( 'push' ), true ) && hash_equals( hash( 'sha256', 'ab-sync-run|person:'",
+		'run'     => $it( 'testAWayBackOfThePersonGoesOnOnThePageOnly' ),
+		'expect'  => '/testAWayBackOfThePersonGoesOnOnThePageOnly/',
+	),
+	array(
+		'id'      => 'edition/person-way-back-begin',
+		'clause'  => 'AB_MCP_Transfer::take_back(): the way back of «Take this pair back» begins as the person (H1)',
+		'file'    => $tr,
+		'search'  => "\t\t\$begun = AB_MCP_Staging_Gate::as_person(\n\t\t\tstatic fn() => AB_MCP_Sync_Revert::begin_for_person(",
+		'replace' => "\t\t\$begun = call_user_func(\n\t\t\tstatic fn() => AB_MCP_Sync_Revert::begin_for_person(",
+		'run'     => $it( 'testAWayBackOfThePersonGoesOnOnThePageOnly' ),
+		'expect'  => '/testAWayBackOfThePersonGoesOnOnThePageOnly/',
+	),
+	array(
+		'id'      => 'edition/way-back-stands-still',
+		'clause'  => 'AB_MCP_Transfer::run_row(): «Close as checked» for a way back nobody here goes on with (M4)',
+		'file'    => $tr,
+		'search'  => "\$checked = 'z2' === \$admin || ( null === \$admin && AB_MCP_Sync_Run::stands_still( \$run, \$steps ) ) ?",
+		'replace' => "\$checked = 'z2' === \$admin ?",
+		'run'     => $it( 'testAWayBackWithoutItsConnectionIsClosedAsCheckedOnThePage' ),
+		'expect'  => '/testAWayBackWithoutItsConnectionIsClosedAsCheckedOnThePage/',
 	),
 );
