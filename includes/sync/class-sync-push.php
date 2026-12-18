@@ -345,7 +345,9 @@ final class AB_MCP_Sync_Push {
 			$left          = is_array( $wrote ) ? AB_MCP_Sync_Revert::left_text( $wrote, AB_MCP_Sync_Revert::reach( $wrote ) ) : null;
 			/* translators: %d: number of the run that wrote. */
 			$plan          = 'revert' === $closed['type'] ? sprintf( __( 'wp_site_revert action=plan with run_id %d, the run that wrote, plans the way back of its steps not yet taken back.', 'alphabridge-mcp' ), (int) ( $closed['plan']['reverts'][0] ?? 0 ) ) : 'wp_site_revert with this run_id takes it back pair by pair.';
-			$shown['next'] = __( 'The run is closed as aborted. What its steps wrote stays as written (their pairs have the new bases).', 'alphabridge-mcp' ) . ' ' . ( null === $left ? $plan : $left );
+			// In Free the person takes the pairs back on the page (F3, N4).
+			$way           = AB_MCP_Sync_AI_Run::allowed() ? ( null === $left ? $plan : $left ) : AB_MCP_Sync_AI_Run::pairs_back( is_array( $wrote ) ? $wrote : $closed );
+			$shown['next'] = __( 'The run is closed as aborted. What its steps wrote stays as written (their pairs have the new bases).', 'alphabridge-mcp' ) . ' ' . $way;
 			return $shown;
 		}
 		if ( 'interrupted' === $run['state'] ) {

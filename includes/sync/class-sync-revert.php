@@ -472,7 +472,10 @@ final class AB_MCP_Sync_Revert {
 		if ( null === $print ) {
 			return new WP_Error( 'ab_mcp_sync_pairs_no_anchor', __( 'This site has no confirmed key of a staging site, so no way back is planned. Ask the person to confirm it on the page AlphaBridge → Staging of this site; then call again.', 'alphabridge-mcp' ) );
 		}
-		if ( ! is_array( $run ) ) {
+		// The tool passes no run, the person on the page passes the run it
+		// read (plan_for_person()): only the tool is held in Free (F3).
+		$tool = ! is_array( $run );
+		if ( $tool ) {
 			if ( isset( $a['run_id'] ) ) {
 				$run = AB_MCP_Sync_Push::own_run( $a );
 				if ( is_wp_error( $run ) ) {
@@ -502,7 +505,7 @@ final class AB_MCP_Sync_Revert {
 		}
 		if ( 'interrupted' === $run['state'] ) {
 			// Way (b) of decision 18: one function for every interrupted run.
-			return self::interrupted_plan( $run, $a, $print, $source );
+			return self::interrupted_plan( $run, $a, $print, $source, $tool );
 		}
 		$z2 = AB_MCP_Sync_Run::z2_way( $run );
 		if ( 'revert' === $run['type'] ) {
@@ -520,7 +523,7 @@ final class AB_MCP_Sync_Revert {
 			/* translators: %d: run number. */
 			return new WP_Error( 'ab_mcp_sync_revert_running', null !== $z2 ? $z2 : sprintf( __( 'The way back of run %d is running already: use action=next to go on.', 'alphabridge-mcp' ), (int) $run['run_id'] ) );
 		}
-		return self::way_back( $run, $a, $print, $source );
+		return $tool && AB_MCP_Sync_AI_Run::holds() ? AB_MCP_Sync_AI_Run::refusal( 'back', $run ) : self::way_back( $run, $a, $print, $source );
 	}
 
 	/**
@@ -534,21 +537,23 @@ final class AB_MCP_Sync_Revert {
 	 * (AB_MCP_Sync_Run::on_way_back()), exactly that way back is led on
 	 * (continuation(); steps is not taken, no step is added); where it had
 	 * not (an interrupted forward run), its way back begins as for an open
-	 * run (way_back()).
+	 * run (way_back()), over the tool in Free not at all (F3 of «KI nur mit
+	 * Pro»; the continuation stays, so that a way back that began ends).
 	 *
 	 * @param array  $run    The interrupted run.
 	 * @param array  $a      Arguments.
 	 * @param string $print  The print of the pair of sites.
 	 * @param string $source Source id.
+	 * @param bool   $tool   Whether the tool asks (plan() was passed no run).
 	 * @return array|WP_Error As plan() returns it.
 	 */
-	private static function interrupted_plan( array $run, array $a, $print, $source ) {
+	private static function interrupted_plan( array $run, array $a, $print, $source, $tool ) {
 		$steps = AB_MCP_Sync_Run::steps( (int) $run['run_id'] );
 		if ( is_wp_error( $steps ) ) {
 			return $steps;
 		}
 		if ( ! AB_MCP_Sync_Run::on_way_back( $run, $steps ) ) {
-			return self::way_back( $run, $a, $print, $source );
+			return $tool && AB_MCP_Sync_AI_Run::holds() ? AB_MCP_Sync_AI_Run::refusal( 'back', $run ) : self::way_back( $run, $a, $print, $source );
 		}
 		if ( isset( $a['steps'] ) ) {
 			/* translators: %d: run number. */

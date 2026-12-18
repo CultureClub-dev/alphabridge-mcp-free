@@ -12534,3 +12534,24 @@ msgstr "Finora nessun passaggio dell'esecuzione %d ha scritto qualcosa da riport
 
 msgid "After that the person takes its written pairs back on the page AlphaBridge → Staging, each with «Take this pair back»."
 msgstr "Dopo, la persona riporta indietro le sue coppie scritte nella pagina AlphaBridge → Staging, ciascuna con «Riporta indietro questa coppia»."
+
+msgid "First close it with wp_site_push action=abort and this run_id: what its steps wrote stays as written."
+msgstr "Prima chiudila con wp_site_push action=abort e questo run_id: ciò che i suoi passaggi hanno scritto resta come è stato scritto."
+
+msgid "First the person closes it as checked on the page AlphaBridge → Staging («Close as checked») after reading its journal: nothing is written, and pairs with unclear parts become unclear."
+msgstr "Prima la persona la chiude come verificata nella pagina AlphaBridge → Staging («Chiudi come verificata») dopo averne letto il registro: non viene scritto nulla, e le coppie con parti incerte diventano incerte."
+
+#, php-format
+msgid "No way back was planned for run %d: in this edition of AlphaBridge a new way back is taken by the person on the page AlphaBridge → Staging, not over the connection of an AI assistant."
+msgstr "Per l'esecuzione %d non è stata pianificata alcuna via del ritorno: in questa edizione di AlphaBridge una nuova via del ritorno viene percorsa dalla persona nella pagina AlphaBridge → Staging, non tramite la connessione di un assistente IA."
+
+#, php-format
+msgid "On the page AlphaBridge → Staging the person opens run %d with «Steps» in the list of runs."
+msgstr "Nella pagina AlphaBridge → Staging la persona apre l'esecuzione %d con «Passaggi» nell'elenco delle esecuzioni."
+
+#, php-format
+msgid "Only an interrupted run is closed as checked; this run is %s. On the page AlphaBridge → Staging an open run is aborted in its row of the list of runs, and the pairs of a closed run are taken back on its steps («Steps» in its row)."
+msgstr "Si chiude come verificata solo un'esecuzione interrotta; questa esecuzione è %s. Nella pagina AlphaBridge → Staging un'esecuzione aperta viene abbandonata nella sua riga dell'elenco delle esecuzioni, e le coppie di un'esecuzione chiusa vengono riportate indietro nei suoi passaggi («Passaggi» nella sua riga)."
+
+msgid "With AlphaBridge Pro, active with a licence, the AI assistant plans the way back itself."
+msgstr "Con AlphaBridge Pro, attivo con una licenza, l'assistente IA pianifica da sé la via del ritorno."

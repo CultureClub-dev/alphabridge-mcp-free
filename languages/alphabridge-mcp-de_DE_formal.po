@@ -12534,3 +12534,24 @@ msgstr "Kein Schritt von Lauf %d hat bisher etwas geschrieben, das zurückzunehm
 
 msgid "After that the person takes its written pairs back on the page AlphaBridge → Staging, each with «Take this pair back»."
 msgstr "Danach nimmt die Person seine geschriebenen Paare auf der Seite AlphaBridge → Staging zurück, jedes mit „Dieses Paar zurücknehmen“."
+
+msgid "First close it with wp_site_push action=abort and this run_id: what its steps wrote stays as written."
+msgstr "Ihn zuerst mit wp_site_push action=abort und dieser run_id abschließen: Was seine Schritte geschrieben haben, bleibt wie geschrieben."
+
+msgid "First the person closes it as checked on the page AlphaBridge → Staging («Close as checked») after reading its journal: nothing is written, and pairs with unclear parts become unclear."
+msgstr "Zuerst schließt die Person ihn auf der Seite AlphaBridge → Staging als geprüft ab („Als geprüft abschließen“), nachdem sie sein Journal gelesen hat: Nichts wird geschrieben, und Paare mit unklaren Teilen werden unklar."
+
+#, php-format
+msgid "No way back was planned for run %d: in this edition of AlphaBridge a new way back is taken by the person on the page AlphaBridge → Staging, not over the connection of an AI assistant."
+msgstr "Für Lauf %d wurde kein Rückweg geplant: In dieser Edition von AlphaBridge geht die Person auf der Seite AlphaBridge → Staging einen neuen Rückweg, nicht die Verbindung eines KI-Assistenten."
+
+#, php-format
+msgid "On the page AlphaBridge → Staging the person opens run %d with «Steps» in the list of runs."
+msgstr "Auf der Seite AlphaBridge → Staging öffnet die Person Lauf %d mit „Schritte“ in der Liste der Läufe."
+
+#, php-format
+msgid "Only an interrupted run is closed as checked; this run is %s. On the page AlphaBridge → Staging an open run is aborted in its row of the list of runs, and the pairs of a closed run are taken back on its steps («Steps» in its row)."
+msgstr "Nur ein unterbrochener Lauf wird als geprüft abgeschlossen; dieser Lauf ist %s. Auf der Seite AlphaBridge → Staging wird ein offener Lauf in seiner Zeile der Liste der Läufe abgebrochen, und die Paare eines abgeschlossenen Laufs werden bei seinen Schritten zurückgenommen („Schritte“ in seiner Zeile)."
+
+msgid "With AlphaBridge Pro, active with a licence, the AI assistant plans the way back itself."
+msgstr "Mit AlphaBridge Pro, aktiv mit Lizenz, plant der KI-Assistent den Rückweg selbst."

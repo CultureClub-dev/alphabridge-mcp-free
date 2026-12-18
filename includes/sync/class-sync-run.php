@@ -1315,7 +1315,9 @@ final class AB_MCP_Sync_Run {
 	 * and then why, for the texts that name only the close as checked
 	 * (plan ohne-lizenz-wege, part 8.1a); where its way back had begun,
 	 * only for the code without the entrance (z1 of admin_close(), R3);
-	 * null where it goes.
+	 * null where it goes. In Free an assistant begins no way back (F3 of
+	 * «KI nur mit Pro»): there, where it had not begun, the close, then the
+	 * page (AB_MCP_Sync_AI_Run::after_close()).
 	 *
 	 * @param array                 $run   The run.
 	 * @param array[]|WP_Error|null $steps Its steps; null to read them.
@@ -1333,7 +1335,11 @@ final class AB_MCP_Sync_Run {
 			return 'z1' === self::admin_close( $run, $steps ) ? AB_MCP_Sync_Revert::left_text( $run, array( 'kinds' => '', 'code' => true, 'back' => 'none' ) ) : null;
 		}
 		$reach = AB_MCP_Sync_Revert::reach( $run, $steps );
-		return null !== $reach && 'none' === $reach['back'] ? AB_MCP_Sync_Revert::left_text( $run, $reach ) : null;
+		if ( null !== $reach && 'none' === $reach['back'] ) {
+			return AB_MCP_Sync_Revert::left_text( $run, $reach );
+		}
+		require_once __DIR__ . '/class-sync-ai-run.php';
+		return AB_MCP_Sync_AI_Run::allowed() ? null : AB_MCP_Sync_AI_Run::after_close( $run );
 	}
 
 	/**
@@ -1489,8 +1495,9 @@ final class AB_MCP_Sync_Run {
 			return $admin;
 		}
 		if ( 'interrupted' !== $run['state'] && 'z2' !== $admin ) {
+			require_once __DIR__ . '/class-sync-ai-run.php';
 			/* translators: %s: the state of the run, as the tools name it (open, closed_done, …). */
-			return new WP_Error( 'ab_mcp_sync_run_not_interrupted', sprintf( __( 'Only an interrupted run is closed as checked; this run is %s. Use wp_site_revert for the way back of a run that is open or closed.', 'alphabridge-mcp' ), $run['state'] ) );
+			return new WP_Error( 'ab_mcp_sync_run_not_interrupted', AB_MCP_Sync_AI_Run::allowed() ? sprintf( __( 'Only an interrupted run is closed as checked; this run is %s. Use wp_site_revert for the way back of a run that is open or closed.', 'alphabridge-mcp' ), $run['state'] ) : AB_MCP_Sync_AI_Run::not_interrupted( $run['state'] ) );
 		}
 		return array(
 			'run'   => $run,
