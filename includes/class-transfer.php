@@ -214,7 +214,10 @@ final class AB_MCP_Transfer {
 			return $out;
 		}
 		if ( null === $open ) {
-			$out['next'] = __( 'No run is open. The way: the report (wp_site_diff from the packages of the staging site), the approval of the person, the takeover (wp_site_push), its check, and the way back pair by pair (wp_site_revert); the page AlphaBridge → Staging shows the last report and the runs.', 'alphabridge-mcp' );
+			$out['next'] = AB_MCP_Sync_AI_Run::allowed()
+				? __( 'No run is open. The way: the report (wp_site_diff from the packages of the staging site), the approval of the person, the takeover (wp_site_push), its check, and the way back pair by pair (wp_site_revert); the page AlphaBridge → Staging shows the last report and the runs.', 'alphabridge-mcp' )
+				/* translators: %s: the address of the page AlphaBridge → Staging. */
+				: sprintf( __( 'No run is open. In this edition the person takes over on the page AlphaBridge → Staging: «Fetch the state from staging», then «Take over» in the row of a change or «Take over all»; each step is checked, and pairs go back there pair by pair («Take this pair back» on the steps of a run). What will change can be read before with wp_site_diff. The page: %s', 'alphabridge-mcp' ), AB_MCP_Guidance::settings_url( self::ANCHOR ) );
 			return $out;
 		}
 		$out['run']  = self::run_status( $open );

@@ -507,4 +507,86 @@ final class SyncAiRunTest extends TestCase {
 		self::assertStringContainsString( '«Take this pair back»', $aborted['next'] );
 		self::assertNull( AB_MCP_Sync_Run::open_run(), 'The site takes a new run.' );
 	}
+
+	/* ----------------------------------------------------------------- T9 */
+
+	/**
+	 * T9 (part 3, the texts; N6). Prüft: in Free wp_site_push action=status
+	 * and wp_staging_status answer as before, and where no run is open they
+	 * name the takeover of the person on the page with its address, not
+	 * action=plan; an open run of the assistant is named as standing (with
+	 * Pro action=next, or action=abort), a closed one with the way of the
+	 * person on the page («Steps»), never wp_site_revert action=plan; a run
+	 * that is not there is named without action=plan. With Pro the words of
+	 * before.
+	 * Sonst (Rot): the old wording sends the assistant to a call Free
+	 * refuses, or a lock at the head of call() hits status.
+	 */
+	public function testT9InFreeTheStatusNamesTheWayOfThePerson(): void {
+		self::changed( array( 'ueber', 'kontakt' ) );
+		$url  = AB_MCP_Guidance::settings_url( AB_MCP_Transfer::ANCHOR );
+		$none = self::push( array( 'action' => 'status' ) );
+		self::assertIsArray( $none, is_wp_error( $none ) ? $none->get_error_message() : '' );
+		self::assertSame( 'No run is open on this site. In this edition a takeover begins with the person on the page AlphaBridge → Staging: ' . $url, $none['next'] );
+		$staging = AB_MCP_Transfer::status()['next'];
+		self::assertStringContainsString( 'In this edition the person takes over on the page AlphaBridge → Staging', $staging );
+		self::assertStringContainsString( $url, $staging );
+		self::assertStringNotContainsString( '(wp_site_push)', $staging );
+		$unknown = self::push( array( 'action' => 'status', 'run_id' => 999 ) );
+		self::assertSame( 'ab_mcp_sync_run_unknown', is_wp_error( $unknown ) ? $unknown->get_error_code() : null );
+		self::assertStringNotContainsString( 'action=plan', $unknown->get_error_message() );
+
+		$run_id = self::begun_under_pro( array( 'post:ueber', 'post:kontakt' ) );
+		self::one_more_write( $run_id );
+		self::assertStringStartsWith( 'Go on with action=next', AB_MCP_Sync_Run::way( AB_MCP_Sync_Run::get( $run_id ) ), 'Pro: as before.' );
+		AB_MCP_IT_Edition::end();
+		$open = self::push( array( 'action' => 'status', 'run_id' => $run_id ) );
+		self::assertIsArray( $open, is_wp_error( $open ) ? $open->get_error_message() : '' );
+		self::assertSame( 'This run takes no step in this edition: with AlphaBridge Pro, active with a licence, action=next goes on; or action=abort closes it, as «Abort» in its row on the page AlphaBridge → Staging does.', $open['next'] );
+		self::assertStringContainsString( 'This run takes no step in this edition', AB_MCP_Transfer::status()['next'] );
+		$aborted = self::push( array( 'action' => 'abort', 'run_id' => $run_id ) );
+		self::assertIsArray( $aborted, is_wp_error( $aborted ) ? $aborted->get_error_message() : '' );
+		$closed = AB_MCP_Sync_Run::way( AB_MCP_Sync_Run::get( $run_id ) );
+		self::assertStringStartsWith( sprintf( 'The run is closed. On the page AlphaBridge → Staging the person opens run %d with «Steps» in the list of runs.', $run_id ), $closed );
+		self::assertStringNotContainsString( 'wp_site_revert action=plan', $closed );
+		$next = self::revert( array( 'action' => 'next', 'run_id' => $run_id ) );
+		self::assertInstanceOf( \WP_Error::class, $next );
+		self::assertStringNotContainsString( 'action=plan', $next->get_error_message(), 'No way back is running: the way of the person.' );
+		self::assertStringContainsString( '«Steps»', $next->get_error_message() );
+	}
+
+	/**
+	 * Herkunft Person (the confirmation by Codex, part 3). Prüft: a run the
+	 * person began on the page, open, is named to the WordPress adapter of
+	 * the same account (wp_site_push action=status, wp_staging_status)
+	 * without action=next, with the way on the page and its address, in
+	 * Free and with Pro alike.
+	 * Sonst (Rot): the status sends the assistant to action=next of a run
+	 * only the page goes on with.
+	 */
+	public function testARunOfThePersonIsNamedWithItsWayOnThePage(): void {
+		self::changed( array( 'ueber' ) );
+		$url       = AB_MCP_Guidance::settings_url( AB_MCP_Transfer::ANCHOR );
+		$made      = AB_MCP_Staging_Gate::as_person( static fn(): array => self::planned( array( 'post:ueber' ) ) );
+		$report_id = (string) $made['report']['report_id'];
+		$n         = (int) self::entry( $made['report']['all'], 'post:ueber' )['n'];
+		$form      = AB_MCP_Staging_Gate::as_person( static fn() => AB_MCP_Sync_Push::plan_for_person( array( 'report_id' => $report_id, 'entry' => $n ) ) );
+		self::assertIsArray( $form, is_wp_error( $form ) ? $form->get_error_message() : '' );
+		$begun = AB_MCP_Transfer::begin_piece( $report_id, $n, (string) $form['form'], true );
+		self::assertIsArray( $begun, is_wp_error( $begun ) ? $begun->get_error_message() : '' );
+		$run_id = (int) $begun['run_id'];
+		self::assertSame( 'open', AB_MCP_Sync_Run::get( $run_id )['state'] );
+		foreach ( array( 'Free' => null, 'Pro' => 'pro' ) as $edition => $set ) {
+			if ( null !== $set ) {
+				AB_MCP_IT_Edition::pro();
+			}
+			$status = self::push( array( 'action' => 'status' ) );
+			self::assertIsArray( $status, is_wp_error( $status ) ? $status->get_error_message() : '' );
+			foreach ( array( 'status' => $status['next'], 'wp_staging_status' => AB_MCP_Transfer::status()['next'] ) as $where => $said ) {
+				self::assertStringNotContainsString( 'action=next', $said, "$edition, $where" );
+				self::assertStringContainsString( sprintf( 'Run %d was begun by a person on the page AlphaBridge → Staging and goes on there', $run_id ), $said, "$edition, $where" );
+				self::assertStringContainsString( $url, $said, "$edition, $where" );
+			}
+		}
+	}
 }

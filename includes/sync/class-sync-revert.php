@@ -363,6 +363,12 @@ final class AB_MCP_Sync_Revert {
 	 * @return string
 	 */
 	private static function no_way_running( array $run ) {
+		require_once __DIR__ . '/class-sync-ai-run.php';
+		if ( ! AB_MCP_Sync_AI_Run::allowed() ) {
+			// In Free the person takes the pairs back on the page (N6, N4).
+			/* translators: 1: run number, 2: its state, as the tools name it. */
+			return sprintf( __( 'The run %1$d is %2$s: no way back is running for it. Ask for its status (wp_site_push action=status).', 'alphabridge-mcp' ), (int) $run['run_id'], $run['state'] ) . ' ' . AB_MCP_Sync_AI_Run::way_of_pairs( $run );
+		}
 		$left = self::left_text( $run, self::reach( $run ) );
 		return null === $left
 			/* translators: 1: run number, 2: its state, as the tools name it. */
@@ -468,13 +474,19 @@ final class AB_MCP_Sync_Revert {
 		if ( is_wp_error( $source ) ) {
 			return $source;
 		}
-		$print = AB_MCP_Sync_Anchor::pair_print();
-		if ( null === $print ) {
-			return new WP_Error( 'ab_mcp_sync_pairs_no_anchor', __( 'This site has no confirmed key of a staging site, so no way back is planned. Ask the person to confirm it on the page AlphaBridge → Staging of this site; then call again.', 'alphabridge-mcp' ) );
-		}
 		// The tool passes no run, the person on the page passes the run it
 		// read (plan_for_person()): only the tool is held in Free (F3).
-		$tool = ! is_array( $run );
+		$tool  = ! is_array( $run );
+		$held  = $tool && AB_MCP_Sync_AI_Run::holds();
+		$print = AB_MCP_Sync_Anchor::pair_print();
+		if ( null === $print ) {
+			return new WP_Error(
+				'ab_mcp_sync_pairs_no_anchor',
+				$held
+					? __( 'This site has no confirmed key of a staging site, so no way back is planned. In this edition the person confirms it on the page AlphaBridge → Staging of this site and takes the pairs back there.', 'alphabridge-mcp' )
+					: __( 'This site has no confirmed key of a staging site, so no way back is planned. Ask the person to confirm it on the page AlphaBridge → Staging of this site; then call again.', 'alphabridge-mcp' )
+			);
+		}
 		if ( $tool ) {
 			if ( isset( $a['run_id'] ) ) {
 				$run = AB_MCP_Sync_Push::own_run( $a );
@@ -499,8 +511,14 @@ final class AB_MCP_Sync_Revert {
 				return $run;
 			}
 			if ( isset( $run['running'] ) ) {
-				/* translators: %d: step. */
-				return new WP_Error( 'ab_mcp_sync_run_busy', sprintf( __( 'Step %d of the run is being written right now (its lock is held); wait for its answer, then plan the way back.', 'alphabridge-mcp' ), (int) $run['running'] ) );
+				return new WP_Error(
+					'ab_mcp_sync_run_busy',
+					$held
+						/* translators: %d: step. */
+						? sprintf( __( 'Step %d of the run is being written right now (its lock is held); wait for its answer. In this edition the person then takes the pairs back on the page AlphaBridge → Staging.', 'alphabridge-mcp' ), (int) $run['running'] )
+						/* translators: %d: step. */
+						: sprintf( __( 'Step %d of the run is being written right now (its lock is held); wait for its answer, then plan the way back.', 'alphabridge-mcp' ), (int) $run['running'] )
+				);
 			}
 		}
 		if ( 'interrupted' === $run['state'] ) {
@@ -523,7 +541,7 @@ final class AB_MCP_Sync_Revert {
 			/* translators: %d: run number. */
 			return new WP_Error( 'ab_mcp_sync_revert_running', null !== $z2 ? $z2 : sprintf( __( 'The way back of run %d is running already: use action=next to go on.', 'alphabridge-mcp' ), (int) $run['run_id'] ) );
 		}
-		return $tool && AB_MCP_Sync_AI_Run::holds() ? AB_MCP_Sync_AI_Run::refusal( 'back', $run ) : self::way_back( $run, $a, $print, $source );
+		return $held ? AB_MCP_Sync_AI_Run::refusal( 'back', $run ) : self::way_back( $run, $a, $print, $source );
 	}
 
 	/**
@@ -851,7 +869,9 @@ final class AB_MCP_Sync_Revert {
 	 * nothing is read, so each place keeps its own words. Before that (R3):
 	 * a run of the code without the entrance with nothing left, that there
 	 * is nothing to take back.
-	 * For the tools, or for the page «Staging» (its pairs below).
+	 * For the tools, or for the page «Staging» (its pairs below). In Free
+	 * the tools name the ways of the page, where the person takes the pairs
+	 * back («KI nur mit Pro», N6).
 	 *
 	 * @param array      $run   The run.
 	 * @param array|null $reach reach() of it.
@@ -860,6 +880,9 @@ final class AB_MCP_Sync_Revert {
 	 */
 	public static function left_text( array $run, $reach, $page = false ) {
 		$id = (int) $run['run_id'];
+		require_once __DIR__ . '/class-sync-ai-run.php';
+		$free = ! $page && ! AB_MCP_Sync_AI_Run::allowed();
+		$page = $page || $free;
 		if ( null !== $reach && $reach['code'] && 'nothing' === $reach['back'] ) {
 			/* translators: %d: run number. */
 			return sprintf( __( 'No step of run %d swapped a plugin or theme, so it has nothing to take back.', 'alphabridge-mcp' ), $id );
@@ -880,6 +903,10 @@ final class AB_MCP_Sync_Revert {
 				? sprintf( __( 'This installation of AlphaBridge writes none of the kinds of the pairs of run %1$d (%2$s), so none of them is taken back here. Renew the licence or activate AlphaBridge Pro, then take them back here.', 'alphabridge-mcp' ), $id, $reach['kinds'] )
 				/* translators: 1: run number, 2: the kinds of its steps, each with its subtype in brackets where it has one and with the number of its steps, separated by commas (for example: post (wp_block) 2, option (blogdescription) 1). */
 				: sprintf( __( 'Run %1$d has written steps to take back, and this installation of AlphaBridge writes none of their kinds (%2$s), so wp_site_revert plans no way back for it. Renew the licence or activate AlphaBridge Pro, then plan the way back.', 'alphabridge-mcp' ), $id, $reach['kinds'] );
+		}
+		if ( $free ) {
+			/* translators: 1: run number, 2: the kinds of the steps left out, each with its subtype in brackets where it has one and with the number of its steps, separated by commas (for example: post (wp_block) 2, option (blogdescription) 1). */
+			return sprintf( __( 'On the page AlphaBridge → Staging the person takes back the pairs of run %1$d of the kinds this installation of AlphaBridge writes, each with «Take this pair back» on the steps of the run; those of the kinds %2$s are left out. Renew the licence or activate AlphaBridge Pro, then take them back there.', 'alphabridge-mcp' ), $id, $reach['kinds'] );
 		}
 		return $page
 			/* translators: 1: run number, 2: the kinds of the steps left out, each with its subtype in brackets where it has one and with the number of its steps, separated by commas (for example: post (wp_block) 2, option (blogdescription) 1). */

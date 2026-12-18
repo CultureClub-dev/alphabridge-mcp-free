@@ -599,8 +599,16 @@ final class AB_MCP_Sync_Engine {
 				$text = sprintf( __( 'Only an open run is aborted; this run is %s.', 'alphabridge-mcp' ), (string) $run['state'] ) . ' ' . ( null !== $z2 ? $z2 : __( 'One way: a person closes it as checked on the page AlphaBridge → Staging after reading its journal (nothing is written; pairs with unclear parts become unclear).', 'alphabridge-mcp' ) . ' ' . $none );
 				return new WP_Error( 'ab_mcp_sync_run_state', $text );
 			}
-			/* translators: %s: the state of the run, as the tools name it (interrupted, reverting, …). */
-			return new WP_Error( 'ab_mcp_sync_run_state', sprintf( __( 'Only an open run is aborted; this run is %s. An interrupted run is closed as checked by a person on the page AlphaBridge → Staging, or wp_site_revert action=plan with its run_id leads its way back on or begins it; a run on its way back runs to its end with wp_site_revert action=next; a closed run is not aborted.', 'alphabridge-mcp' ), (string) $run['state'] ) );
+			// In Free an assistant begins no way back («KI nur mit Pro», N6).
+			require_once __DIR__ . '/class-sync-ai-run.php';
+			return new WP_Error(
+				'ab_mcp_sync_run_state',
+				AB_MCP_Sync_AI_Run::allowed()
+					/* translators: %s: the state of the run, as the tools name it (interrupted, reverting, …). */
+					? sprintf( __( 'Only an open run is aborted; this run is %s. An interrupted run is closed as checked by a person on the page AlphaBridge → Staging, or wp_site_revert action=plan with its run_id leads its way back on or begins it; a run on its way back runs to its end with wp_site_revert action=next; a closed run is not aborted.', 'alphabridge-mcp' ), (string) $run['state'] )
+					/* translators: %s: the state of the run, as the tools name it (interrupted, reverting, …). */
+					: sprintf( __( 'Only an open run is aborted; this run is %s. An interrupted run is closed as checked by a person on the page AlphaBridge → Staging, or wp_site_revert action=plan with its run_id leads its way back on; a run on its way back runs to its end with wp_site_revert action=next; a closed run is not aborted.', 'alphabridge-mcp' ), (string) $run['state'] )
+			);
 		}
 		return AB_MCP_Sync_Run::under_lock(
 			static function () use ( $run ) {

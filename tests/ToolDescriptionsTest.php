@@ -59,6 +59,57 @@ final class ToolDescriptionsTest extends TestCase {
 		ab_test_reset();
 	}
 
+	/** The edition Pro, with which an assistant runs a takeover itself (the texts of before; «KI nur mit Pro»). */
+	private static function pro(): void {
+		add_filter( 'ab_mcp_site_edition', static fn(): string => 'pro' );
+	}
+
+	/**
+	 * T9 of «KI nur mit Pro» (the texts, N6 and the confirmation by Codex).
+	 * Prüft: in Free the descriptions of wp_site_push and wp_site_revert
+	 * name the takeover and the new way back of the person on the page
+	 * AlphaBridge → Staging and no preview, token or run of an assistant:
+	 * wp_site_push shows (status) and closes (abort), plan, next and step
+	 * answer with the way of the person; all and the parameters of the
+	 * preview say that action=plan makes no token; wp_site_revert goes on
+	 * with a way back begun and leads an interrupted one on without steps;
+	 * wp_site_diff names the takeover of the person, not wp_site_push. With
+	 * Pro the texts of before. No price and no word of an edition by name in
+	 * wp_site_push.
+	 * Sonst (Rot): the description sends the assistant to action=plan with a
+	 * token that is refused in Free.
+	 */
+	public function testT9InFreeTheTextsOfTheTakeoverNameTheWayOfThePerson(): void {
+		$free   = $this->tools();
+		$push   = $free['wp_site_push'];
+		$revert = $free['wp_site_revert'];
+		self::assertStringStartsWith( 'On the production site: in this edition the person takes over on the page AlphaBridge → Staging', $push['description'] );
+		self::assertStringContainsString( 'action=plan, next and step write nothing and answer with the way of the person', $push['description'] );
+		self::assertStringContainsString( 'status and abort run at once; plan, next and step change nothing in this edition.', $push['description'] );
+		self::assertStringNotContainsString( 'confirm_token', $push['description'] );
+		self::assertStringNotContainsString( 'it makes the run', $push['description'] );
+		self::assertSame( 'status: show a run; abort: close an open run; plan, next, step: answered with the way of the person.', $push['inputSchema']['properties']['action']['description'] );
+		foreach ( array( 'all', 'steps_from', 'steps_plan' ) as $prop ) {
+			self::assertMatchesRegularExpression( '/in this edition action=plan (?:writes nothing, )?makes no preview and no token/', $push['inputSchema']['properties'][ $prop ]['description'], $prop );
+		}
+		self::assertDoesNotMatchRegularExpression( '/\bPro\b|Agency|licen[cs]e|price|https?:/', $push['description'] );
+		self::assertStringStartsWith( 'On the production site: go on with a way back that has begun (action=next, to its end), lead an interrupted way back on (action=plan with its run_id and without steps', $revert['description'] );
+		self::assertStringContainsString( 'a new way back is taken by the person on the page AlphaBridge → Staging («Take this pair back»', $revert['description'] );
+		self::assertStringContainsString( 'action=next takes one pair back under the lock of AlphaBridge', $revert['description'], 'The rest stays.' );
+		self::assertStringContainsString( 'for an interrupted way back that is led on', $revert['description'] );
+		self::assertStringContainsString( 'an interrupted way back is led on without steps', $revert['inputSchema']['properties']['steps']['description'] );
+		self::assertStringContainsString( 'a new way back is answered with the way of the person', $revert['inputSchema']['properties']['action']['description'] );
+		self::assertStringNotContainsString( 'wp_site_push names such an entry', $free['wp_site_diff']['description'] );
+		self::assertStringContainsString( 'the takeover of the person on the page AlphaBridge → Staging names such an entry as locked', $free['wp_site_diff']['description'] );
+
+		self::pro();
+		$pro = $this->tools();
+		self::assertStringStartsWith( 'On the production site: write objects of a report (wp_site_diff)', $pro['wp_site_push']['description'] );
+		self::assertStringContainsString( 'with the token it makes the run and answers with its run_id', $pro['wp_site_push']['description'] );
+		self::assertStringStartsWith( 'On the production site: take back what a run of wp_site_push wrote', $pro['wp_site_revert']['description'] );
+		self::assertStringContainsString( 'wp_site_push names such an entry as locked', $pro['wp_site_diff']['description'] );
+	}
+
 	/**
 	 * Every tool this plugin registers, with its definition.
 	 *
@@ -216,6 +267,7 @@ final class ToolDescriptionsTest extends TestCase {
 	 * the replacer replaces one, or never deletes one, while an old size goes.
 	 */
 	public function testThePushNamesTheMediaFileTheReplacerReplaces(): void {
+		self::pro();
 		$push = $this->tools()['wp_site_push']['description'];
 		self::assertStringNotContainsString( 'also not one the run laid, and the files', $push );
 		self::assertStringContainsString( 'except a file the attachment here names already that the replacer of media files replaces, with a backup and a way back (the preview names it in replaces of the object)', $push );
@@ -283,8 +335,9 @@ final class ToolDescriptionsTest extends TestCase {
 		foreach ( array( 'wp_site_push', 'wp_site_revert' ) as $name ) {
 			self::assertDoesNotMatchRegularExpression( '/\bswaps?\b|swapped|whose swap|released by|uninstall routine (?:the person chooses|runs)|activate[sd]? again/', implode( ' ', $this->texts( $tools[ $name ] ) ), $name );
 		}
-		self::assertStringContainsString( 'a plan with numbers in accept or uninstall is refused', $tools['wp_site_push']['description'] );
 		self::assertStringContainsString( 'the refusal names the way by hand', $tools['wp_site_revert']['description'] );
+		self::pro();
+		self::assertStringContainsString( 'a plan with numbers in accept or uninstall is refused', $this->tools()['wp_site_push']['description'] );
 		add_action( 'ab_mcp_sync_packers', static fn() => null );
 		$with  = $this->tools();
 		$push  = $with['wp_site_push']['description'];
@@ -310,6 +363,7 @@ final class ToolDescriptionsTest extends TestCase {
 	 * show.
 	 */
 	public function testT11P13ATokenReleasesTheWholePlanAndALongPlanGoesInParts(): void {
+		self::pro();
 		$tools = $this->tools();
 		$push  = $tools['wp_site_push']['description'];
 		$all   = $tools['wp_site_push']['inputSchema']['properties']['all']['description'];

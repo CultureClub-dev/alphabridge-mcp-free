@@ -1258,7 +1258,11 @@ final class AB_MCP_Sync_Run {
 	/**
 	 * What to do with a run in its state, with the ways that go there. In
 	 * the language of the site: the page «Staging» shows it as well
-	 * (AB_MCP_Transfer::run_status()).
+	 * (AB_MCP_Transfer::run_status()). A run the person began goes on on
+	 * the page, never with action=next (AB_MCP_Sync_AI_Run::of_person()),
+	 * and its pairs go back there; in Free a run of an assistant takes no
+	 * step, and the person takes the pairs of a closed run back on the page
+	 * («KI nur mit Pro», N6).
 	 *
 	 * @param array $run Run.
 	 * @return string
@@ -1268,9 +1272,20 @@ final class AB_MCP_Sync_Run {
 		if ( null !== $z2 ) {
 			return $z2;
 		}
+		require_once __DIR__ . '/class-sync-ai-run.php';
+		$person = AB_MCP_Sync_AI_Run::of_person( $run );
+		$page   = $person || ! AB_MCP_Sync_AI_Run::allowed();
 		switch ( $run['state'] ) {
 			case 'open':
-				return 'push' === $run['type'] ? __( 'Go on with action=next (one step per call, or several steps of language, font and upload files where the run of the code here allows it), or action=abort.', 'alphabridge-mcp' ) : __( 'Go on with wp_site_revert action=next.', 'alphabridge-mcp' );
+				if ( 'push' !== $run['type'] ) {
+					return __( 'Go on with wp_site_revert action=next.', 'alphabridge-mcp' );
+				}
+				if ( $person ) {
+					return AB_MCP_Sync_AI_Run::person_open( $run );
+				}
+				return $page
+					? __( 'This run takes no step in this edition: with AlphaBridge Pro, active with a licence, action=next goes on; or action=abort closes it, as «Abort» in its row on the page AlphaBridge → Staging does.', 'alphabridge-mcp' )
+					: __( 'Go on with action=next (one step per call, or several steps of language, font and upload files where the run of the code here allows it), or action=abort.', 'alphabridge-mcp' );
 			case 'interrupted':
 				return self::interrupted_ways( $run, true );
 			case 'reverting':
@@ -1278,6 +1293,9 @@ final class AB_MCP_Sync_Run {
 			default:
 				if ( 'revert' === $run['type'] ) {
 					return __( 'The run of the way back is closed; it is not taken back itself. wp_site_push action=status lists the runs.', 'alphabridge-mcp' );
+				}
+				if ( $page ) {
+					return __( 'The run is closed.', 'alphabridge-mcp' ) . ' ' . AB_MCP_Sync_AI_Run::pairs_back( $run );
 				}
 				require_once __DIR__ . '/class-sync-revert.php';
 				$left = AB_MCP_Sync_Revert::left_text( $run, AB_MCP_Sync_Revert::reach( $run ) );
@@ -2155,8 +2173,15 @@ final class AB_MCP_Sync_Run {
 	 * @return WP_Error
 	 */
 	public static function unknown( $run_id ) {
-		/* translators: %d: run number. */
-		return new WP_Error( 'ab_mcp_sync_run_unknown', sprintf( __( 'This site has no run %d. Ask for the runs with wp_site_push action=status without a run_id (the open run), or plan one (action=plan).', 'alphabridge-mcp' ), (int) $run_id ) );
+		require_once __DIR__ . '/class-sync-ai-run.php';
+		return new WP_Error(
+			'ab_mcp_sync_run_unknown',
+			AB_MCP_Sync_AI_Run::allowed()
+				/* translators: %d: run number. */
+				? sprintf( __( 'This site has no run %d. Ask for the runs with wp_site_push action=status without a run_id (the open run), or plan one (action=plan).', 'alphabridge-mcp' ), (int) $run_id )
+				/* translators: %d: run number. */
+				: sprintf( __( 'This site has no run %d. Ask for the runs with wp_site_push action=status without a run_id (the open run); in this edition a takeover begins with the person on the page AlphaBridge → Staging.', 'alphabridge-mcp' ), (int) $run_id )
+		);
 	}
 
 	/**
