@@ -197,6 +197,10 @@ class AB_MCP_Admin {
 		add_action( 'admin_post_ab_mcp_connection_settings', array( $this, 'handle_connection_settings' ) );
 		add_action( 'admin_post_ab_mcp_firewall_check', array( $this, 'handle_firewall_check' ) );
 		add_action( 'admin_post_ab_mcp_connection_check', array( $this, 'handle_connection_check' ) );
+		// «Check again» in the row of the staging copy of «Is your AI
+		// connected?», and the question admin.js asks there in the
+		// background: one handler for both (V).
+		add_action( 'admin_post_ab_mcp_copy_status', array( $this, 'handle_copy_status' ) );
 		// «Close the record» of an address change that is not finished
 		// (since 4.17.0, AB_MCP_Site_Address_Journal), on the same card.
 		add_action( 'admin_post_ab_mcp_address_journal', array( $this, 'handle_address_journal' ) );
@@ -889,14 +893,20 @@ class AB_MCP_Admin {
 	}
 
 	/**
-	 * The row of the staging copy on the production site. With a pair it
-	 * says what the copy answered to the last question of this pair
-	 * (AB_MCP_Sync_Pickup::copy_status()), as of the time of that question:
-	 * green «Connected» with its last use and «Open the copy», grey «Not
-	 * connected yet» with «Connect on the copy»; each button opens the
-	 * copy's «AI Connection». Without such a finding «Not checked yet.»;
-	 * where the key of the copy is not confirmed here, nothing can be asked:
-	 * the sentence of that case with its way.
+	 * The row of the staging copy on the production site. Without a pair
+	 * grey «No staging copy yet» with the link to «Staging»; where the key of
+	 * the copy is not confirmed here nothing can be asked: «Not checked
+	 * yet.» with the sentence of that case and its way. Otherwise what the
+	 * copy answered to the last question of this pair
+	 * (AB_MCP_Sync_Pickup::copy_status(), copy_view()), as of the time of
+	 * that question, with «Check again» (copy_again_form()).
+	 *
+	 * The page never asks the copy itself (F3 A of the Steuerung): where
+	 * there is no finding or it is older than STATUS_DUE, the row carries
+	 * the mark data-ab-copy-due, and admin.js asks in the background over
+	 * the handler of the form (handle_copy_status()); data-ab-copy carries
+	 * the words and the form of the time it then sets the row in, never a
+	 * text of the copy. Without JavaScript the row stays as drawn here.
 	 *
 	 * @param array|null $pair The pair of this site (AB_MCP_Staging::record()).
 	 * @return string HTML, escaped.
@@ -912,18 +922,112 @@ class AB_MCP_Admin {
 		if ( null === AB_MCP_Sync_Anchor::pair_print() ) {
 			return self::linked_row( 'off', $name, __( 'Not checked yet.', 'alphabridge-mcp' ), AB_MCP_Sync_Pickup::said( 'anchor' )->get_error_message(), '' );
 		}
+		$view  = $this->copy_view( $pair );
 		$found = AB_MCP_Sync_Pickup::copy_status();
-		if ( null === $found || '' !== $found['code'] ) {
-			return self::linked_row( 'off', $name, __( 'Not checked yet.', 'alphabridge-mcp' ), '', '' );
+		if ( null === $found ) {
+			$tone  = 'off';
+			$word  = __( 'Not checked yet.', 'alphabridge-mcp' );
+			$small = '';
+			$go    = '';
+		} else {
+			$tone  = self::copy_tone( $found );
+			$word  = $view['words'][ $tone ];
+			$small = self::copy_small( $found, $view );
+			$go    = $view['go'][ $tone ];
 		}
-		/* translators: %s: date and time of the question to the staging copy. */
-		$checked = sprintf( __( 'Checked %s', 'alphabridge-mcp' ), self::site_datetime( $found['at'] ) );
+		$due   = null === $found || $found['at'] <= time() - AB_MCP_Sync_Pickup::STATUS_DUE;
+		$attrs = ' data-ab-copy="' . esc_attr( (string) wp_json_encode( $view, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE ) ) . '"' . ( $due ? ' data-ab-copy-due="1"' : '' );
+		$side  = '<span class="ab-linked__acts"><span class="ab-linked__open">' . $go . '</span>' . self::copy_again_form() . '</span>';
+		return self::linked_row( $tone, $name, $word, $small, $side, $attrs );
+	}
+
+	/**
+	 * What the row of the copy says for each finding, in this site's words:
+	 * the word of each tone, the small line of the times, the one line with
+	 * the way of each code of a question that failed (the sentence of its
+	 * case in said(), or for an answer that is no answer the line to update
+	 * the copy, PB1 and PB3), the sentences while the script asks, the
+	 * button of each tone (to the copy's «AI Connection») and the form and
+	 * zone of the time (time_form()). The same words for the page and for
+	 * admin.js (data-ab-copy).
+	 *
+	 * @param array $pair The pair of this site.
+	 * @return array
+	 */
+	private function copy_view( array $pair ) {
+		$ways = array();
+		foreach ( AB_MCP_Sync_Pickup::STATUS_CODES as $code ) {
+			$ways[ $code ] = 'no_answer' === $code
+				? __( 'Update AlphaBridge on the copy, then check its page AlphaBridge → Staging.', 'alphabridge-mcp' )
+				: AB_MCP_Sync_Pickup::said( $code )->get_error_message();
+		}
+		$open = $this->ext_button( self::connection_page_of( $pair['partner_url'], 'ab-connected' ), __( 'Open the copy', 'alphabridge-mcp' ) );
+		return array(
+			'words'    => array(
+				'ok'  => __( 'Connected', 'alphabridge-mcp' ),
+				'off' => __( 'Not connected yet', 'alphabridge-mcp' ),
+				'bad' => __( 'Not reachable', 'alphabridge-mcp' ),
+			),
+			/* translators: %s: date and time of the last use of a connection. */
+			'used'     => __( 'Last used %s', 'alphabridge-mcp' ),
+			'unused'   => __( 'Not used yet', 'alphabridge-mcp' ),
+			/* translators: %s: date and time of the question to the staging copy. */
+			'checked'  => __( 'Checked %s', 'alphabridge-mcp' ),
+			'ways'     => $ways,
+			'running'  => __( 'A fetch is running. Check again in a moment.', 'alphabridge-mcp' ),
+			'checking' => __( 'Checking…', 'alphabridge-mcp' ),
+			'go'       => array(
+				'ok'  => $open,
+				'off' => $this->ext_button( self::connection_page_of( $pair['partner_url'], 'ab-connect' ), __( 'Connect on the copy', 'alphabridge-mcp' ) ),
+				'bad' => $open,
+			),
+			'time'     => self::time_form(),
+		);
+	}
+
+	/**
+	 * The tone of a finding of the copy: ok (green) where an AI is connected
+	 * there, off (grey) where none is, bad (red) where the question failed.
+	 *
+	 * @param array $found AB_MCP_Sync_Pickup::copy_status().
+	 * @return string ok, off or bad.
+	 */
+	private static function copy_tone( array $found ) {
+		if ( '' !== $found['code'] ) {
+			return 'bad';
+		}
+		return $found['connected'] ? 'ok' : 'off';
+	}
+
+	/**
+	 * The one small line of the row of the copy: the way of a question that
+	 * failed; else the time of the question, after the last use where an AI
+	 * is connected there.
+	 *
+	 * @param array $found AB_MCP_Sync_Pickup::copy_status().
+	 * @param array $view  copy_view().
+	 * @return string Unescaped text.
+	 */
+	private static function copy_small( array $found, array $view ) {
+		if ( '' !== $found['code'] ) {
+			return $view['ways'][ $found['code'] ];
+		}
+		$checked = sprintf( $view['checked'], self::site_datetime( $found['at'] ) );
 		if ( ! $found['connected'] ) {
-			return self::linked_row( 'off', $name, __( 'Not connected yet', 'alphabridge-mcp' ), $checked, $this->ext_button( self::connection_page_of( $pair['partner_url'], 'ab-connect' ), __( 'Connect on the copy', 'alphabridge-mcp' ) ) );
+			return $checked;
 		}
-		/* translators: %s: date and time of the last use of a connection. */
-		$used = $found['last_used'] > 0 ? sprintf( __( 'Last used %s', 'alphabridge-mcp' ), self::site_datetime( $found['last_used'] ) ) : __( 'Not used yet', 'alphabridge-mcp' );
-		return self::linked_row( 'ok', $name, __( 'Connected', 'alphabridge-mcp' ), $used . ' · ' . $checked, $this->ext_button( self::connection_page_of( $pair['partner_url'], 'ab-connected' ), __( 'Open the copy', 'alphabridge-mcp' ) ) );
+		return ( $found['last_used'] > 0 ? sprintf( $view['used'], self::site_datetime( $found['last_used'] ) ) : $view['unused'] ) . ' · ' . $checked;
+	}
+
+	/**
+	 * The form «Check again» of the row of the copy (handle_copy_status()).
+	 *
+	 * @return string HTML, escaped.
+	 */
+	private static function copy_again_form() {
+		$html  = '<form class="ab-linked__again" method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
+		$html .= '<input type="hidden" name="action" value="ab_mcp_copy_status">' . wp_nonce_field( 'ab_mcp_copy_status', '_wpnonce', true, false );
+		return $html . '<button type="submit" class="ab-btn ab-btn--ghost ab-btn--sm">' . esc_html__( 'Check again', 'alphabridge-mcp' ) . '</button></form>';
 	}
 
 	/**
@@ -937,14 +1041,19 @@ class AB_MCP_Admin {
 	 * @param string $word  The word of the state, '' for none.
 	 * @param string $small The small line, '' for none.
 	 * @param string $side  HTML, escaped, for the end of the row; '' for none.
+	 * @param string $attrs Attributes of the row, escaped, for admin.js (the
+	 *                      row of the copy); with them the small line always
+	 *                      stands, and after it the note the script writes
+	 *                      in while it asks («Checking…»), empty here.
 	 * @return string HTML, escaped.
 	 */
-	private static function linked_row( $tone, $name, $word, $small, $side ) {
-		$html  = '<li class="ab-linked__row ab-linked__row--' . ( '' === $tone ? 'plain' : esc_attr( $tone ) ) . '">';
+	private static function linked_row( $tone, $name, $word, $small, $side, $attrs = '' ) {
+		$html  = '<li class="ab-linked__row ab-linked__row--' . ( '' === $tone ? 'plain' : esc_attr( $tone ) ) . '"' . $attrs . '>';
 		$html .= '' !== $tone ? '<span class="ab-linked__dot ab-linked__dot--' . esc_attr( $tone ) . '" aria-hidden="true"></span>' : '';
 		$html .= '<span class="ab-linked__text"><span class="ab-linked__name">' . esc_html( $name ) . '</span>';
 		$html .= '' !== $word ? ' <span class="ab-linked__word">' . esc_html( $word ) . '</span>' : '';
-		$html .= '' !== $small ? '<small class="ab-linked__small">' . esc_html( $small ) . '</small>' : '';
+		$html .= '' !== $small || '' !== $attrs ? '<small class="ab-linked__small">' . esc_html( $small ) . '</small>' : '';
+		$html .= '' !== $attrs ? '<span class="ab-linked__note" role="status"></span>' : '';
 		return $html . '</span>' . $side . '</li>';
 	}
 
@@ -1113,6 +1222,82 @@ class AB_MCP_Admin {
 		check_admin_referer( 'ab_mcp_connection_check' );
 		AB_MCP_Connection_Doctor::run_and_store();
 		$this->redirect( 'connection_checked', 'ab-doctor' );
+	}
+
+	/**
+	 * «Check again» in the row of the staging copy of «Is your AI
+	 * connected?», and the question admin.js asks there in the background
+	 * when the page opens (V, A1): one handler for both. A POST with
+	 * manage_options and the nonce ab_mcp_copy_status; a GET goes back to
+	 * the card and asks nothing (PB2 e). Only a confirmed live site with a
+	 * pair asks, through AB_MCP_Sync_Pickup::ask_status(), which asks only
+	 * for a person (no token), never while a fetch holds the lock, and not
+	 * without a confirmed key; with due=1 (the question on opening) once per
+	 * five minutes, «Check again» every time (PA2). The form goes back to
+	 * the card with what happened; the background question (reply=json)
+	 * gets copy_answer() and nothing else.
+	 */
+	public function handle_copy_status() {
+		$this->guard();
+		$method = isset( $_SERVER['REQUEST_METHOD'] ) && is_string( $_SERVER['REQUEST_METHOD'] ) ? wp_unslash( $_SERVER['REQUEST_METHOD'] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- compared exactly with 'POST' below, never stored or shown.
+		if ( 'POST' !== $method ) {
+			wp_safe_redirect( AB_MCP_Guidance::settings_url( 'ab-connected' ) );
+			exit;
+		}
+		check_admin_referer( 'ab_mcp_copy_status' );
+		$json  = isset( $_POST['reply'] ) && 'json' === (string) wp_unslash( $_POST['reply'] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- compared exactly with 'json'.
+		$due   = isset( $_POST['due'] ) && '1' === (string) wp_unslash( $_POST['due'] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- compared exactly with '1'.
+		$asked = self::production_of_a_pair() && class_exists( 'AB_MCP_Sync_Pickup' ) ? AB_MCP_Sync_Pickup::ask_status( null, $due ) : 'role';
+		$asked = is_wp_error( $asked ) ? 'role' : $asked;
+		if ( $json ) {
+			wp_send_json( self::copy_answer( $asked ) );
+		}
+		if ( is_array( $asked ) || 'running' === $asked ) {
+			$this->redirect( is_array( $asked ) ? 'copy_checked' : 'copy_running', 'ab-connected' );
+		}
+		// Nothing asked (no confirmed key, no live site of a pair): the card
+		// says why and the way.
+		wp_safe_redirect( AB_MCP_Guidance::settings_url( 'ab-connected' ) );
+		exit;
+	}
+
+	/**
+	 * The answer to the background question (A1, PB2 b): the tone of the
+	 * row (ok, off, bad), the time of the question as a timestamp and the
+	 * code ('' where the copy answered; one of
+	 * AB_MCP_Sync_Pickup::STATUS_CODES where the question failed); where the
+	 * copy answered, its four values as it sent them. Where nothing was asked
+	 * the code says why (running: a fetch holds the lock; anchor: the key of
+	 * the copy is not confirmed here; role: no confirmed live site with a
+	 * pair), with the tone and time of the finding the row keeps. Never a
+	 * text: the words are the page's (copy_view()).
+	 *
+	 * @param array|string $asked What AB_MCP_Sync_Pickup::ask_status() gave, or 'role'.
+	 * @return array
+	 */
+	private static function copy_answer( $asked ) {
+		if ( ! is_array( $asked ) ) {
+			$found = 'running' === $asked ? AB_MCP_Sync_Pickup::copy_status() : null;
+			return array(
+				'state' => null === $found ? 'off' : self::copy_tone( $found ),
+				'at'    => null === $found ? 0 : (int) $found['at'],
+				'code'  => (string) $asked,
+			);
+		}
+		$out = array(
+			'state' => self::copy_tone( $asked ),
+			'at'    => (int) $asked['at'],
+			'code'  => (string) $asked['code'],
+		);
+		if ( '' === $asked['code'] ) {
+			$out += array(
+				'purpose'   => 'status',
+				'connected' => (bool) $asked['connected'],
+				'writes'    => (bool) $asked['writes'],
+				'last_used' => (int) $asked['last_used'],
+			);
+		}
+		return $out;
 	}
 
 	/**
@@ -4705,6 +4890,23 @@ class AB_MCP_Admin {
 	}
 
 	/**
+	 * How the page writes a time, for admin.js (the row of the copy in «Is
+	 * your AI connected?», copy_view()): the form of site_datetime() in the
+	 * admin's language, the time zone of the site, and its offset now for a
+	 * browser that does not know that zone.
+	 *
+	 * @return array{format:string,zone:string,offset:int}
+	 */
+	private static function time_form() {
+		return array(
+			/* translators: date and time format for PHP date(), as on the settings page; see https://www.php.net/manual/datetime.format.php */
+			'format' => _x( 'Y-m-d H:i', 'date and time format', 'alphabridge-mcp' ),
+			'zone'   => wp_timezone_string(),
+			'offset' => (int) wp_date( 'Z' ),
+		);
+	}
+
+	/**
 	 * Render admin notices from the ab_notice query arg.
 	 */
 	private function notice() {
@@ -4716,6 +4918,9 @@ class AB_MCP_Admin {
 			'saved'         => array( 'success', __( 'Saved.', 'alphabridge-mcp' ) ),
 			'checked'       => array( 'success', __( 'Checked. The finding is shown under “How ChatGPT signs in”.', 'alphabridge-mcp' ) ),
 			'connection_checked' => array( 'success', __( 'Checked. The result is shown under “Connection check”.', 'alphabridge-mcp' ) ),
+			// «Check again» in the row of the staging copy (handle_copy_status()).
+			'copy_checked'  => array( 'success', __( 'Checked. The result is shown in the card “Is your AI connected?”.', 'alphabridge-mcp' ) ),
+			'copy_running'  => array( 'warning', __( 'A fetch is running. Check again in a moment.', 'alphabridge-mcp' ) ),
 			// The record of an address change (AB_MCP_Site_Address_Journal::close()).
 			'address_journal_closed'  => array( 'success', __( 'The record of the address change was removed. Nothing else on the site was changed.', 'alphabridge-mcp' ) ),
 			'address_journal_gone'    => array( 'success', __( 'There was no record of an address change any more; nothing was changed.', 'alphabridge-mcp' ) ),

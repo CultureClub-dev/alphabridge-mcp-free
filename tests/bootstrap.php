@@ -1333,6 +1333,11 @@ function wp_send_json_success( $data = null, $status_code = null ) {
 	throw new AbTestJsonExit( (int) ( $status_code ?? 200 ), $data );
 }
 
+/** Like WordPress: the JSON as it is, without the envelope of the two above. */
+function wp_send_json( $response, $status_code = null, $flags = 0 ) {
+	throw new AbTestJsonExit( (int) ( $status_code ?? 200 ), $response );
+}
+
 /**
  * Passes by default, as the ajax tests of tokens and the preview protection
  * send no nonce. With $ab_test_ajax_strict set, like WordPress: the nonce in

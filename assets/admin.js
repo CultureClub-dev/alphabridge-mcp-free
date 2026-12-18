@@ -1351,4 +1351,167 @@
 			}
 		} );
 	}() );
+
+	/* ---- «Is your AI connected?» (V): the row of the staging copy on the
+	 * live site. The page never asks the copy itself; where the server marked
+	 * the finding as due (none, or older than five minutes:
+	 * data-ab-copy-due) the browser asks once when the page opens, over the
+	 * handler of the form «Check again» and its nonce (due=1, so several tabs
+	 * ask once); «Check again» asks over the same handler without due and
+	 * without a reload. While it asks the row keeps its finding with its time
+	 * and says «Checking…»; an answer of the handler sets the row in the
+	 * words the page brought along (data-ab-copy), the times in the site's
+	 * zone and form, never a text of the copy. «running» (a fetch holds the
+	 * lock) leaves the row and says so. Without a valid answer (the network,
+	 * a sign-in or nonce that ran out, a limit of PHP, no answer within
+	 * LIMIT) the row stays as the page drew it. Without fetch the form goes
+	 * to the server as a form. ---- */
+	( function () {
+		var CODES = [ 'no_connection', 'no_permit', 'permit_account', 'key', 'no_answer' ];
+		var LIMIT = 30000;
+
+		function words( row ) {
+			try {
+				return JSON.parse( row.getAttribute( 'data-ab-copy' ) || '' );
+			} catch ( e ) {
+				return null;
+			}
+		}
+
+		function two( n ) {
+			return ( n < 10 ? '0' : '' ) + n;
+		}
+
+		// A time as the page writes it (AB_MCP_Admin::site_datetime()):
+		// the parts in the zone of the site, or with its offset where this
+		// browser does not know the zone, put into the PHP form of the page.
+		function when( ts, t ) {
+			var p = {};
+			try {
+				new Intl.DateTimeFormat( 'en-US', { timeZone: t.zone, year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' } ).formatToParts( new Date( ts * 1000 ) ).forEach( function ( part ) {
+					p[ part.type ] = parseInt( part.value, 10 );
+				} );
+			} catch ( e ) {
+				var d = new Date( ( ts + ( t.offset || 0 ) ) * 1000 );
+				p = { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate(), hour: d.getUTCHours(), minute: d.getUTCMinutes() };
+			}
+			var hour = p.hour % 24;
+			var map  = { Y: p.year, y: two( p.year % 100 ), m: two( p.month ), n: p.month, d: two( p.day ), j: p.day, H: two( hour ), G: hour, i: two( p.minute ) };
+			return String( t.format ).replace( /\\?[YymndjHGi]/g, function ( c ) {
+				return 1 === c.length ? String( map[ c ] ) : c.slice( 1 );
+			} );
+		}
+
+		function put( text, value ) {
+			return String( text ).replace( /%(?:1\$)?s/, value );
+		}
+
+		// The answer of the handler, where it is one (AB_MCP_Admin::copy_answer()).
+		function valid( a ) {
+			var whole = function ( n ) {
+				return 'number' === typeof n && n >= 0 && n === Math.floor( n );
+			};
+			if ( ! a || 'object' !== typeof a || 'string' !== typeof a.code || ! whole( a.at ) ) {
+				return null;
+			}
+			if ( 'running' === a.code ) {
+				return a;
+			}
+			if ( a.at < 1 ) {
+				return null;
+			}
+			if ( '' === a.code ) {
+				return 'boolean' === typeof a.connected && whole( a.last_used ) ? a : null;
+			}
+			return -1 !== CODES.indexOf( a.code ) ? a : null;
+		}
+
+		function show( row, d, a ) {
+			var tone    = '' !== a.code ? 'bad' : ( a.connected ? 'ok' : 'off' );
+			var checked = put( d.checked, when( a.at, d.time ) );
+			var small   = 'bad' === tone ? d.ways[ a.code ] : checked;
+			if ( 'ok' === tone ) {
+				small = ( a.last_used > 0 ? put( d.used, when( a.last_used, d.time ) ) : d.unused ) + ' · ' + checked;
+			}
+			var dot  = row.querySelector( '.ab-linked__dot' );
+			var open = row.querySelector( '.ab-linked__open' );
+			row.setAttribute( 'class', 'ab-linked__row ab-linked__row--' + tone );
+			if ( dot ) {
+				dot.setAttribute( 'class', 'ab-linked__dot ab-linked__dot--' + tone );
+			}
+			row.querySelector( '.ab-linked__word' ).textContent  = d.words[ tone ];
+			row.querySelector( '.ab-linked__small' ).textContent = small;
+			if ( open ) {
+				// The button of this site's own page build (copy_view()).
+				open.innerHTML = d.go[ tone ];
+			}
+		}
+
+		function ask( row, due ) {
+			var d      = words( row );
+			var form   = row.querySelector( '.ab-linked__again' );
+			var note   = row.querySelector( '.ab-linked__note' );
+			var button = form ? form.querySelector( 'button' ) : null;
+			if ( ! d || ! form || ! note || ! row.querySelector( '.ab-linked__word' ) || ! row.querySelector( '.ab-linked__small' ) || 'function' !== typeof window.fetch || 'function' !== typeof window.FormData ) {
+				return false;
+			}
+			if ( row.abAsking ) {
+				return true;
+			}
+			var body = new window.FormData( form );
+			body.append( 'reply', 'json' );
+			if ( due ) {
+				body.append( 'due', '1' );
+			}
+			row.abAsking     = true;
+			note.textContent = d.checking;
+			if ( button ) {
+				button.disabled = true;
+			}
+			var timer = null;
+			var end   = function ( answer ) {
+				if ( ! row.abAsking ) {
+					return;
+				}
+				row.abAsking = false;
+				if ( null !== timer ) {
+					clearTimeout( timer );
+				}
+				if ( button ) {
+					button.disabled = false;
+				}
+				var a = valid( answer );
+				note.textContent = a && 'running' === a.code ? d.running : '';
+				if ( a && 'running' !== a.code ) {
+					show( row, d, a );
+				}
+			};
+			timer = setTimeout( function () {
+				end( null );
+			}, LIMIT );
+			window.fetch( form.getAttribute( 'action' ), {
+				method: 'POST',
+				credentials: 'same-origin',
+				body: body
+			} ).then( function ( r ) {
+				return r && r.ok ? r.json() : null;
+			} ).then( end, function () {
+				end( null );
+			} );
+			return true;
+		}
+
+		Array.prototype.forEach.call( document.querySelectorAll( '[data-ab-copy]' ), function ( row ) {
+			if ( null !== row.getAttribute( 'data-ab-copy-due' ) ) {
+				ask( row, true );
+			}
+		} );
+		document.addEventListener( 'submit', function ( e ) {
+			var form = e.target && e.target.closest ? e.target.closest( '.ab-linked__again' ) : null;
+			var row  = form ? form.closest( '[data-ab-copy]' ) : null;
+			if ( row && ask( row, false ) ) {
+				e.preventDefault();
+			}
+		} );
+	}() );
 }() );

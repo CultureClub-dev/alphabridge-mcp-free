@@ -12655,3 +12655,18 @@ msgstr "Verificato il %s"
 
 msgid "Connect on the copy"
 msgstr "Collega sulla copia"
+
+msgid "Not reachable"
+msgstr "Non raggiungibile"
+
+msgid "Update AlphaBridge on the copy, then check its page AlphaBridge → Staging."
+msgstr "Aggiorna AlphaBridge sulla copia, poi controlla la sua pagina AlphaBridge → Staging."
+
+msgid "A fetch is running. Check again in a moment."
+msgstr "È in corso un recupero. Verifica di nuovo tra un momento."
+
+msgid "Checking…"
+msgstr "Verifica in corso…"
+
+msgid "Checked. The result is shown in the card “Is your AI connected?”."
+msgstr "Verifica eseguita. Il risultato è indicato nella scheda “La tua IA è collegata?”."

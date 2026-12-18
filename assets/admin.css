@@ -169,6 +169,43 @@
 	font-weight: 600;
 }
 
+/*
+ * The row of the staging copy on the live site: red where the question
+ * failed (#c0392b on white keeps 5:1), the note the script writes in while
+ * it asks, and at the end the button to the copy and «Check again».
+ */
+.ab-mcp .ab-linked__dot--bad {
+	background: var(--ab-bad);
+}
+
+.ab-mcp .ab-linked__row--bad .ab-linked__word {
+	color: var(--ab-bad);
+	font-weight: 600;
+}
+
+.ab-mcp .ab-linked__note {
+	display: block;
+	color: var(--ab-soft);
+	font-size: 13px;
+	font-style: italic;
+}
+
+.ab-mcp .ab-linked__note:empty,
+.ab-mcp .ab-linked__open:empty {
+	display: none;
+}
+
+.ab-mcp .ab-linked__acts {
+	display: inline-flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	align-items: center;
+}
+
+.ab-mcp .ab-linked__again {
+	margin: 0;
+}
+
 /* ---------- The main switch for write access, after «Is your AI connected?» ---------- */
 
 /*

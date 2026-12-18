@@ -134,6 +134,12 @@ final class BundledTranslationsTest extends TestCase {
 		'Staging: not set up',
 		'Checked %s',
 		'Connect on the copy',
+		// The row of the copy after a question, and «Check again» (V, part 2b).
+		'Not reachable',
+		'Update AlphaBridge on the copy, then check its page AlphaBridge → Staging.',
+		'A fetch is running. Check again in a moment.',
+		'Checking…',
+		'Checked. The result is shown in the card “Is your AI connected?”.',
 		'Write access was not switched on: tick the box under the switch at the top of AlphaBridge → AI Connection, then click “Switch on” again.',
 		'Write access was not switched on: the text of the box has changed since this page was loaded. Open the page AlphaBridge → AI Connection again, tick the box and click “Switch on”.',
 		'New: Terms of Use for write access.',
