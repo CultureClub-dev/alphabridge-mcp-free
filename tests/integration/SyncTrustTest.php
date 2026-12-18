@@ -49,6 +49,7 @@ use AB_MCP_Sync_Copy;
 use AB_MCP_Sync_Order;
 use AB_MCP_Sync_Pickup;
 use AB_MCP_Transfer;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use ReflectionMethod;
 use ReflectionProperty;
@@ -685,8 +686,8 @@ final class SyncTrustTest extends TestCase {
 		self::assertNull( AB_MCP_IT_Sites::option_row( 'a', AB_MCP_Sync_Pickup::OPTION ), 'Fetching did not begin.' );
 		self::assertSame( array( 'https://c-staging.example.org', 'form' ), self::pair_of_a() );
 
-		// H2: where undo() cannot take next away (the anchor refuses writes once fetching began), the page says so,
-		// and the key of the code is retired here, so no later settle() takes it and retires the old key.
+		// H2 and Weg A: where undo() cannot take next away (the anchor refuses writes once fetching began), the page
+		// says the state is unclear, with the way: nothing is retired or withdrawn, and an anchor that holds stays.
 		self::live_a();
 		$first = self::b(
 			array(
@@ -726,14 +727,76 @@ final class SyncTrustTest extends TestCase {
 		} finally {
 			remove_filter( 'pre_update_option_' . AB_MCP_Sync_Anchor::OPTION, array( $breaks, 'keep' ), 10 );
 		}
+		self::unclear( $said, array( (string) $old, $next['key']['key_id'] ) );
+	}
+
+	/**
+	 * E-8 (Weg A of the fix of K5): where the change of a pair by a code did
+	 * not go through and its undo is not read back in full, nothing is
+	 * retired: (a) undo() cannot put back the pair with C (the write of the
+	 * settings refused once fetching began), (b) the stand before the change
+	 * does not read once. The page says the state is unclear, with the way.
+	 *
+	 * @param string $case a or b.
+	 */
+	#[DataProvider( 'not_back' )]
+	public function testAChangeNotTakenBackForSureRetiresNoKey( string $case ): void {
+		$b             = self::staging_b();
+		$this->docroot = $_SERVER['DOCUMENT_ROOT'] ?? null;
+		self::live_a();
+		$c      = self::paired_with_c( 'https://c-staging.example.org' );
+		$breaks = new class( 'a' === $case ) {
+			private $keep;
+			public function __construct( bool $keep ) {
+				$this->keep = $keep;
+			}
+			public function get( $url, array $args = array() ) {
+				if ( $this->keep ) {
+					add_filter( 'pre_update_option_' . AB_MCP_Settings::OPT_OPTIONS, array( $this, 'keep' ), 10, 2 );
+				}
+				return new WP_Error( 'http_request_failed', 'B did not answer.' );
+			}
+			public function keep( $value, $old ) {
+				return $old;
+			}
+		};
+		// (b): the second read of the anchor past every cache in save_code() is the stand before the change.
+		$reads = 0;
+		$once  = static function ( $query ) use ( &$reads, $case ) {
+			$read = 0 === stripos( ltrim( (string) $query ), 'SELECT' ) && false !== strpos( (string) $query, "option_name = '" . AB_MCP_Sync_Anchor::OPTION . "'" ) && false === stripos( (string) $query, 'LIMIT' );
+			return 'b' === $case && $read && $reads < 2 && 2 === ++$reads ? 'SELECT option_value FROM ab_mcp_no_table' : $query;
+		};
+		add_filter( 'query', $once );
+		try {
+			$said = AB_MCP_Sync_Copy::save_code( $b['code'], self::admin(), $breaks );
+		} finally {
+			remove_filter( 'query', $once );
+			remove_filter( 'pre_update_option_' . AB_MCP_Settings::OPT_OPTIONS, array( $breaks, 'keep' ), 10 );
+		}
+		self::assertSame( 'b' === $case ? 2 : 0, $reads, 'The read that fails is the stand before the change.' );
+		self::unclear( $said, array( $c, $b['key']['key_id'] ) );
+		$held = AB_MCP_Sync_Anchor::active( AB_MCP_Sync_Anchor::stand() );
+		self::assertSame( 'a' === $case ? $b['key']['key_id'] : $c, $held['key_id'] ?? null, 'An anchor holds for the pair stored (red before: none or the key of the code retired).' );
+	}
+
+	/** @return array<string,array{0:string}> */
+	public static function not_back(): array {
+		return array(
+			'(a) the pair with C not put back' => array( 'a' ),
+			'(b) the stand before does not read' => array( 'b' ),
+		);
+	}
+
+	/** The page says the state is unclear, with the way; none of the keys is retired, and an anchor holds. */
+	private static function unclear( $said, array $keys ): void {
 		self::refused( $said, 'ab_mcp_sync_copy_undo' );
+		foreach ( $keys as $key ) {
+			self::assertFalse( AB_MCP_Sync_Anchor::retired( $key ), 'Weg A: nothing is retired on a stand not read back for sure.' );
+		}
+		self::assertNotNull( AB_MCP_Sync_Anchor::active( AB_MCP_Sync_Anchor::stand() ), 'Weg A: an anchor that holds stays.' );
 		self::assertStringNotContainsString( 'Nothing was changed', $said->get_error_message() );
-		self::assertTrue( AB_MCP_Sync_Anchor::retired( $next['key']['key_id'] ) );
-		wp_cache_delete( AB_MCP_Sync_Anchor::OPTION, 'options' );
-		self::assertSame( $old, AB_MCP_Sync_Anchor::active()['key_id'] ?? null, 'The old key holds, not the one of the code.' );
-		self::assertIsArray( AB_MCP_Sync_Anchor::settle() );
-		self::assertFalse( AB_MCP_Sync_Anchor::retired( (string) $old ), 'A later settle() does not retire the old key.' );
-		self::assertSame( $old, AB_MCP_Sync_Anchor::active()['key_id'] ?? null );
+		self::assertStringContainsString( 'unclear', $said->get_error_message() );
+		self::assertStringContainsString( 'on the staging site ' . AB_MCP_IT_Sites::url( 'b' ) . ', click «Renew the key»', $said->get_error_message() );
 	}
 
 	/** The pair and the key the form «Save and fetch» carries (H4). */

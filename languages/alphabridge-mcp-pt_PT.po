@@ -12488,8 +12488,8 @@ msgid "Open the page AlphaBridge → Staging again to see the pair as it is now,
 msgstr "Abra novamente a página «AlphaBridge → Staging» para ver o par tal como está agora; depois cole lá o código e clique em «Guardar e obter»."
 
 #, php-format
-msgid "The code did not replace the pair, and taking the change back did not go through in full: the database refused or changed a write. This site is paired with %s now. Ask the host to check that the database accepts writes to the options of this site, then check the pair on the page AlphaBridge → Staging."
-msgstr "O código não substituiu o par, e a reversão da alteração não se concluiu por completo: a base de dados recusou ou alterou uma escrita. Este site está agora emparelhado com %s. Peça ao fornecedor de alojamento que verifique se a base de dados aceita escritas nas opções deste site; depois verifique o par na página «AlphaBridge → Staging»."
+msgid "The code did not replace the pair, and taking the change back could not be confirmed, so which pair and key stand now is unclear and no key was withdrawn here: on the staging site %s, click «Renew the key» under «Key of this staging site» on its page AlphaBridge → Staging, then paste its new pairing code on this page and click Save and fetch."
+msgstr "O código não substituiu o par, e não foi possível confirmar a reversão da alteração, por isso não é claro que par e que chave valem agora, e aqui não foi retirada nenhuma chave: no site de staging %s, clique em «Renovar a chave» em «Chave deste site de staging» na sua página «AlphaBridge → Staging»; depois cole o seu novo código de emparelhamento nesta página e clique em «Guardar e obter»."
 
 msgid "Fetching with the key of the code took no package of the staging site over within one click."
 msgstr "A obtenção com a chave do código não recebeu nenhum pacote do site de staging no espaço de um clique."

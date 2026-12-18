@@ -1454,12 +1454,17 @@ final class AB_MCP_Sync_Copy {
 	/**
 	 * The code did not replace the pair (couple_code() refused): undo() of
 	 * couple() ran, read back here on the stand past every cache (H2 of the
-	 * fix). Back in full (the record as before, no next part): the old pair
-	 * stays, and the page says so with what fetching said and the way to
-	 * paste the code again (MITTEL 1); a refusal before the receipt as
-	 * couple_code() gave it. Not back: the key of the code is retired here
-	 * where it is not the old one, so no later settled() takes it as the
-	 * active part and retires the old key, and the page says what stands.
+	 * fix). Back in full (the record as before, no next part, and the key
+	 * that held before holds again): the old pair stays, and the page says
+	 * so with what fetching said and the way to paste the code again
+	 * (MITTEL 1); a refusal before the receipt as couple_code() gave it.
+	 * Not read back so (the stand before or now did not read, or a write,
+	 * withdraw() or retire() of the change did not go through): which pair
+	 * and key stand is unclear, so nothing is retired or withdrawn here (on
+	 * a stand not read for sure that could cost the only anchor that holds,
+	 * or retire the old key itself), and the page says so with the way out:
+	 * a new key on the staging site of the code, its new code pasted here
+	 * (Weg A of the fix).
 	 *
 	 * @param WP_Error             $coupled What couple_code() gave.
 	 * @param array|false          $was     The stand before the change.
@@ -1471,15 +1476,12 @@ final class AB_MCP_Sync_Copy {
 	 */
 	private static function not_replaced( WP_Error $coupled, $was, array $key, array $pair, $fetched ) {
 		$now  = AB_MCP_Sync_Anchor::stand();
-		$back = false !== $was && false !== $now && $was['record'] === $now['record'] && null === $now['next'];
+		$old  = false === $was ? null : AB_MCP_Sync_Anchor::active( $was );
+		$held = false === $now ? null : AB_MCP_Sync_Anchor::active( $now );
+		$back = false !== $was && false !== $now && $was['record'] === $now['record'] && null === $now['next'] && ( null === $old ? null === $held : null !== $held && $old['key_id'] === $held['key_id'] );
 		if ( ! $back ) {
-			$old = false === $was ? null : AB_MCP_Sync_Anchor::active( $was );
-			if ( null === $old || $old['key_id'] !== $key['key_id'] ) {
-				AB_MCP_Sync_Anchor::retire( $key['key_id'] );
-			}
-			$stands = false === $now ? null : AB_MCP_Staging::record( is_array( $now['record'] ) ? $now['record'] : array() )['pair'];
-			/* translators: %s: address of the staging site this site is paired with now. */
-			$text = sprintf( __( 'The code did not replace the pair, and taking the change back did not go through in full: the database refused or changed a write. This site is paired with %s now. Ask the host to check that the database accepts writes to the options of this site, then check the pair on the page AlphaBridge → Staging.', 'alphabridge-mcp' ), null !== $stands ? $stands['partner_url'] : $pair['partner_url'] );
+			/* translators: %s: address of the staging site the pairing code names. */
+			$text = sprintf( __( 'The code did not replace the pair, and taking the change back could not be confirmed, so which pair and key stand now is unclear and no key was withdrawn here: on the staging site %s, click «Renew the key» under «Key of this staging site» on its page AlphaBridge → Staging, then paste its new pairing code on this page and click Save and fetch.', 'alphabridge-mcp' ), AB_MCP_Staging::normalize_url( $key['site'] ) );
 			return new WP_Error( 'ab_mcp_sync_copy_undo', $text, array( 'option' => AB_MCP_Sync_Anchor::OPTION ) );
 		}
 		if ( null === $fetched ) {
