@@ -337,7 +337,8 @@ final class StagingWaysWithoutWriterTest extends TestCase {
 	 */
 	public function testAMixedRunNamesTheKindsLeftOut(): void {
 		$run = self::closed( array( self::write( 'post', self::post() ), self::write( 'term', 13 ) ) );
-		foreach ( array( AB_MCP_Sync_Run::way( self::get( $run ) ), self::refused( self::gated( 'wp_site_revert', array( 'action' => 'next', 'run_id' => $run ) ), 'ab_mcp_sync_run_state' ) ) as $text ) {
+		// The call of the tool first: it sets the edition Pro for the run of the assistant (N7), and way() names the plan only there (part 3 of «KI nur mit Pro»).
+		foreach ( array( self::refused( self::gated( 'wp_site_revert', array( 'action' => 'next', 'run_id' => $run ) ), 'ab_mcp_sync_run_state' ), AB_MCP_Sync_Run::way( self::get( $run ) ) ) as $text ) {
 			self::assertStringContainsString( 'wp_site_revert action=plan with run_id ' . $run, $text );
 			self::assertStringContainsString( 'term (category) 1', $text );
 			self::assertStringContainsString( self::LICENCE, $text );
