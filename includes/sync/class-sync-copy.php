@@ -392,7 +392,7 @@ final class AB_MCP_Sync_Copy {
 		}
 		if ( 'copy_used' === $lage['state'] ) {
 			/* translators: %s: address of the live site. */
-			return sprintf( __( 'The live site %s already took a report of this preparation, with a key this copy does not keep, so it does not connect by itself. Use Other ways: save this site as its staging site, make or renew the key, and confirm the pairing code on the live site.', 'alphabridge-mcp' ), $lage['address'] );
+			return sprintf( __( 'The live site %s already took a report of this preparation, with a key this copy does not keep, so it does not connect by itself. Use Other ways: save this site as its staging site with the address of the live site, copy the pairing code it then shows, and paste it on the live site, on its page AlphaBridge → Staging, with Save and fetch.', 'alphabridge-mcp' ), $lage['address'] );
 		}
 		if ( 'copy_expired' === $lage['state'] ) {
 			/* translators: %s: address of the live site. */
@@ -1278,6 +1278,99 @@ final class AB_MCP_Sync_Copy {
 		}
 		self::settled();
 		return array( 'written' => true );
+	}
+
+	/**
+	 * «Save and fetch» on the live site (K5, the handler
+	 * admin_post_ab_mcp_staging_code): the code a person pasted in wp-admin,
+	 * checked before anything is written (AB_MCP_Sync_Anchor::check_code(),
+	 * so a bad code costs no pair and no anchor) and again under the lock
+	 * of AB_MCP_Staging::locked(); where no role is stored, the role
+	 * production first (P1-H1, as prepare_locked(): couple() needs a
+	 * record); then couple_code(). Where this site has a pair or a valid
+	 * anchor, the code replaces it (the page says so before the click), and
+	 * the receipt of the change is fetching with the new key
+	 * (AB_MCP_Sync_Pickup::begin()): the old key is retired only once that
+	 * went through, else undo() leaves the old pair and its anchor, and the
+	 * page says so before the sentence of the fetching. Without a pair, and
+	 * where the key was the anchor of this pair already, fetching begins
+	 * after the lock; a fetching that fails does not take the saving back
+	 * (M6). Refused with nothing written: a token or no manage_options.
+	 *
+	 * @param mixed       $code    The code as entered.
+	 * @param int         $user_id Who pasted it.
+	 * @param object|null $fetcher See AB_MCP_Sync_Pickup::begin().
+	 * @return string|WP_Error What the page says, each refusal with its way.
+	 */
+	public static function save_code( $code, $user_id, $fetcher = null ) {
+		$user_id = (int) $user_id;
+		if ( '' !== AB_MCP_Auth::current_token_hash() || $user_id < 1 || ! user_can( $user_id, 'manage_options' ) ) {
+			return new WP_Error( 'ab_mcp_sync_copy_person', self::said( 'ab_mcp_sync_copy_person' ) );
+		}
+		$key = AB_MCP_Sync_Anchor::check_code( $code );
+		if ( is_wp_error( $key ) ) {
+			return $key;
+		}
+		$fetched = null;
+		$done    = AB_MCP_Staging::locked(
+			static function () use ( $code, $user_id, $fetcher, &$fetched ) {
+				return self::save_code_locked( $code, $user_id, $fetcher, $fetched );
+			}
+		);
+		if ( is_wp_error( $done ) ) {
+			return $done;
+		}
+		return true === $done ? $fetched : AB_MCP_Sync_Pickup::begin( true, $fetcher );
+	}
+
+	/**
+	 * save_code() under the lock, the state read again past every cache.
+	 *
+	 * @param mixed                $code    See save_code().
+	 * @param int                  $user_id See save_code().
+	 * @param object|null          $fetcher See save_code().
+	 * @param string|WP_Error|null $fetched What fetching said where it was the receipt.
+	 * @return bool|WP_Error true where the code replaced a pair and fetching went
+	 *                       through (it said $fetched); false where fetching is to begin.
+	 */
+	private static function save_code_locked( $code, $user_id, $fetcher, &$fetched ) {
+		self::fresh();
+		$key = AB_MCP_Sync_Anchor::check_code( $code );
+		if ( is_wp_error( $key ) ) {
+			return $key;
+		}
+		$role = self::role();
+		if ( null === $role ) {
+			return new WP_Error( 'ab_mcp_sync_copy_store', self::said( 'ab_mcp_sync_copy_store' ) );
+		}
+		if ( AB_MCP_Staging::ROLE_PRODUCTION !== $role ) {
+			// This call holds OPTION_LOCK, which save() takes: its body (A4).
+			$saved = AB_MCP_Staging::save_locked( AB_MCP_Staging::ROLE_PRODUCTION, '', null, $user_id, AB_MCP_Staging::SOURCE_FORM );
+			if ( is_wp_error( $saved ) ) {
+				return $saved;
+			}
+			if ( AB_MCP_Staging::ROLE_PRODUCTION !== self::role() ) {
+				return new WP_Error( 'ab_mcp_sync_copy_store', self::said( 'ab_mcp_sync_copy_store' ) );
+			}
+		}
+		$pair    = AB_MCP_Staging::record()['pair'];
+		$replace = null !== $pair || null !== AB_MCP_Sync_Anchor::active();
+		$receipt = ! $replace ? null : static function () use ( $fetcher, &$fetched ) {
+			$fetched = AB_MCP_Sync_Pickup::begin( true, $fetcher );
+			return ! is_wp_error( $fetched );
+		};
+		$coupled = self::couple_code( $key, $user_id, $receipt );
+		if ( is_wp_error( $coupled ) && is_wp_error( $fetched ) ) {
+			// The receipt refused (couple_code() says write_failed then too):
+			// undo() left the old pair, and the page says what fetching said.
+			/* translators: %s: address of the staging site this site stays paired with. */
+			$text = sprintf( __( 'Nothing was changed: this site stays paired with %s.', 'alphabridge-mcp' ), null !== $pair ? $pair['partner_url'] : '' ) . ' ' . $fetched->get_error_message();
+			return new WP_Error( $fetched->get_error_code(), $text, $fetched->get_error_data() );
+		}
+		if ( is_wp_error( $coupled ) ) {
+			return $coupled;
+		}
+		return $replace && $coupled['written'];
 	}
 
 	/**

@@ -5984,9 +5984,6 @@ msgstr "Nada foi alterado: os formulários da assunção só funcionam a partir 
 msgid "Key for taking changes over"
 msgstr "Chave para assumir alterações"
 
-msgid "Shown here once this site is confirmed as the staging site, or as the production site paired with a staging site."
-msgstr "Mostrado aqui assim que este site estiver confirmado como site de staging, ou como site de produção emparelhado com um site de staging."
-
 msgid "Key of this staging site"
 msgstr "Chave deste site de staging"
 
@@ -5999,8 +5996,8 @@ msgstr "Criar a chave"
 msgid "Fingerprint: %s"
 msgstr "Impressão digital: %s"
 
-msgid "On the production site, fetch this key over https or enter the pairing code below on its page AlphaBridge → Staging, compare the fingerprint it shows with this one, and confirm it there."
-msgstr "No site de produção, obtenha esta chave através de https ou introduza o código de emparelhamento abaixo na sua página «AlphaBridge → Staging», compare a impressão digital que ele mostra com esta e confirme-a lá."
+msgid "On the production site, paste the pairing code below on its page AlphaBridge → Staging and click Save and fetch; or fetch this key there over https, compare the fingerprint it shows with this one, and confirm it."
+msgstr "No site de produção, cole o código de emparelhamento abaixo na página «AlphaBridge → Staging» dele e clique em «Guardar e obter»; ou obtenha lá esta chave por https, compare a impressão digital que ele mostra com esta e confirme-a."
 
 msgid "Pairing code"
 msgstr "Código de emparelhamento"
@@ -6038,11 +6035,8 @@ msgstr "O endereço do site de staging não é um endereço https://, por isso a
 msgid "Pairing code of the staging site"
 msgstr "Código de emparelhamento do site de staging"
 
-msgid "Prepare the key from the code"
-msgstr "Preparar a chave a partir do código"
-
-msgid "A fetched or entered key is only prepared: this site reads nothing signed with it until a person confirms it here."
-msgstr "Uma chave obtida ou introduzida fica apenas preparada: este site não lê nada assinado com ela até uma pessoa a confirmar aqui."
+msgid "A fetched key is only prepared: this site reads nothing signed with it until a person confirms it here. A pairing code saved with Save and fetch confirms its key at once."
+msgstr "Uma chave obtida fica apenas preparada: este site não lê nada assinado com ela até uma pessoa a confirmar aqui. Um código de emparelhamento guardado com «Guardar e obter» confirma a sua chave de imediato."
 
 msgid "Beside WordPress: the folder ab-mcp-store beside the WordPress folder would lie inside the web root."
 msgstr "Ao lado do WordPress: a pasta ab-mcp-store ao lado da pasta do WordPress ficaria dentro da raiz web."
@@ -11551,8 +11545,8 @@ msgstr "O site de staging usa uma versão anterior do AlphaBridge, que não entr
 msgid "The live site %s still fetches its changes from here; switch that off on the page AlphaBridge → Staging."
 msgstr "O site de produção %s continua a obter as suas alterações daqui; desative isso na página AlphaBridge → Staging."
 
-msgid "The key of the staging site is not the one this site confirmed: confirm its current key on the page AlphaBridge → Staging of this site, then try again."
-msgstr "A chave do site de staging não é a que este site confirmou: confirme a sua chave atual na página AlphaBridge → Staging deste site e tente novamente."
+msgid "The key of the staging site is not the one this site confirmed: copy the pairing code of the staging site again from its page AlphaBridge → Staging, paste it here on the page AlphaBridge → Staging and click Save and fetch."
+msgstr "A chave do site de staging não é a que este site confirmou: copie novamente o código de emparelhamento do site de staging da página «AlphaBridge → Staging» dele, cole-o aqui na página «AlphaBridge → Staging» e clique em «Guardar e obter»."
 
 msgid "The staging site is already making a package for this site: wait a minute, then try again."
 msgstr "O site de staging já está a preparar um pacote para este site: aguarde um minuto e tente novamente."
@@ -12127,16 +12121,16 @@ msgid "This copy did not connect with %s in time, so it does not connect by itse
 msgstr "Esta cópia não se ligou a tempo a %s, por isso já não se liga por si própria. Prepare uma nova cópia no site de produção e copie-o de novo, ou ligue este site com o código de emparelhamento em Outras vias."
 
 #, php-format
-msgid "The staging site %s is paired with this site, but its key is not confirmed here yet: fetch the key or enter its pairing code under Other ways, and confirm it."
-msgstr "O site de staging %s está emparelhado com este site, mas a sua chave ainda não está confirmada aqui: obtenha a chave ou introduza o seu código de emparelhamento em Outras vias, e confirme-a."
+msgid "The staging site %s is paired with this site, but its key is not confirmed here yet: copy the pairing code from its page AlphaBridge → Staging, paste it under Other ways and click Save and fetch."
+msgstr "O site de staging %s está emparelhado com este site, mas a sua chave ainda não está confirmada aqui: copie o código de emparelhamento da página «AlphaBridge → Staging» dele, cole-o em Outras vias e clique em «Guardar e obter»."
 
 #, php-format
 msgid "The key of the staging site %s is prepared, not confirmed: compare its fingerprint under Other ways and confirm it."
 msgstr "A chave do site de staging %s está preparada, não confirmada: compare a sua impressão digital em Outras vias e confirme-a."
 
 #, php-format
-msgid "The address of the staging site %s is not an https:// address: enter its pairing code under Other ways and confirm the key."
-msgstr "O endereço do site de staging %s não é um endereço https://: introduza o seu código de emparelhamento em Outras vias e confirme a chave."
+msgid "The address of the staging site %s is not an https:// address: copy the pairing code from its page AlphaBridge → Staging, paste it under Other ways and click Save and fetch."
+msgstr "O endereço do site de staging %s não é um endereço https://: copie o código de emparelhamento da página «AlphaBridge → Staging» dele, cole-o em Outras vias e clique em «Guardar e obter»."
 
 #, php-format
 msgid "This copy is connected to %s. Open the Staging page there now, so pages are paired while both sites are still the same."
@@ -12162,11 +12156,11 @@ msgid "1. Open the page AlphaBridge → Staging. 2. On the live site, click «Ma
 msgstr "1. Abra a página AlphaBridge → Staging. 2. No site de produção, clique lá em «Criar uma cópia de staging»: isso confirma-o como site de produção, e a cópia feita depois liga-se por si própria como o seu site de staging. 3. Caso contrário, escolha se este site é o site de produção ou o site de staging; a sugestão aí é um indício, não uma prova. Guarde."
 
 #, php-format
-msgid "1. Click «Make a staging copy» on the page AlphaBridge → Staging. 2. Within 24 hours, create a staging copy of this site with the staging function in the control panel of %1$s; its guide: %2$s The copy connects by itself as soon as it runs at its new address. 3. Other ways: on a staging site you already have, install and activate AlphaBridge MCP, and enter the address of each site on the page AlphaBridge → Staging of the other."
-msgstr "1. Clique em «Criar uma cópia de staging» na página AlphaBridge → Staging. 2. No prazo de 24 horas, crie uma cópia de staging deste site com a função de staging no painel de controlo de %1$s; o seu guia: %2$s A cópia liga-se por si própria assim que funcionar no novo endereço. 3. Outras vias: num site de staging que já tem, instale e ative o AlphaBridge MCP, e introduza o endereço de cada site na página AlphaBridge → Staging do outro."
+msgid "1. Click «Make a staging copy» on the page AlphaBridge → Staging. 2. Within 24 hours, create a staging copy of this site with the staging function in the control panel of %1$s; its guide: %2$s The copy connects by itself as soon as it runs at its new address. 3. Other ways: on a staging site you already have, install and activate AlphaBridge MCP and save it on its page AlphaBridge → Staging as the staging site of this one; then copy the pairing code it shows, paste it on the page AlphaBridge → Staging of this site and click Save and fetch."
+msgstr "1. Clique em «Criar uma cópia de staging» na página AlphaBridge → Staging. 2. No prazo de 24 horas, crie uma cópia de staging deste site com a função de staging no painel de controlo de %1$s; o seu guia: %2$s A cópia liga-se por si própria assim que funcionar no novo endereço. 3. Outras vias: num site de staging que já tenha, instale e ative o AlphaBridge MCP e guarde-o na página «AlphaBridge → Staging» dele como site de staging deste; depois copie o código de emparelhamento que ele mostra, cole-o na página «AlphaBridge → Staging» deste site e clique em «Guardar e obter»."
 
-msgid "1. Click «Make a staging copy» on the page AlphaBridge → Staging. 2. Within 24 hours, create a staging copy of this site: with the staging function of your host, if it has one, or with a staging plugin from the WordPress plugin directory. The copy connects by itself as soon as it runs at its new address. 3. Other ways: on a staging site you already have, install and activate AlphaBridge MCP, and enter the address of each site on the page AlphaBridge → Staging of the other."
-msgstr "1. Clique em «Criar uma cópia de staging» na página AlphaBridge → Staging. 2. No prazo de 24 horas, crie uma cópia de staging deste site: com a função de staging do seu alojamento, se tiver uma, ou com um plugin de staging do diretório de plugins do WordPress. A cópia liga-se por si própria assim que funcionar no novo endereço. 3. Outras vias: num site de staging que já tem, instale e ative o AlphaBridge MCP, e introduza o endereço de cada site na página AlphaBridge → Staging do outro."
+msgid "1. Click «Make a staging copy» on the page AlphaBridge → Staging. 2. Within 24 hours, create a staging copy of this site: with the staging function of your host, if it has one, or with a staging plugin from the WordPress plugin directory. The copy connects by itself as soon as it runs at its new address. 3. Other ways: on a staging site you already have, install and activate AlphaBridge MCP and save it on its page AlphaBridge → Staging as the staging site of this one; then copy the pairing code it shows, paste it on the page AlphaBridge → Staging of this site and click Save and fetch."
+msgstr "1. Clique em «Criar uma cópia de staging» na página AlphaBridge → Staging. 2. No prazo de 24 horas, crie uma cópia de staging deste site: com a função de staging do seu alojamento, se tiver uma, ou com um plugin de staging do diretório de plugins do WordPress. A cópia liga-se por si própria assim que funcionar no novo endereço. 3. Outras vias: num site de staging que já tenha, instale e ative o AlphaBridge MCP e guarde-o na página «AlphaBridge → Staging» dele como site de staging deste; depois copie o código de emparelhamento que ele mostra, cole-o na página «AlphaBridge → Staging» deste site e clique em «Guardar e obter»."
 
 msgid "Key of the staging site confirmed"
 msgstr "Chave do site de staging confirmada"
@@ -12193,8 +12187,8 @@ msgid "This copy cannot reach %s by itself: it needs a public https address. Use
 msgstr "Esta cópia não consegue chegar a %s por si própria: precisa de um endereço https público. Use Outras vias para a ligar com uma chave."
 
 #, php-format
-msgid "The live site %s already took a report of this preparation, with a key this copy does not keep, so it does not connect by itself. Use Other ways: save this site as its staging site, make or renew the key, and confirm the pairing code on the live site."
-msgstr "O site de produção %s já aceitou uma comunicação desta preparação, com uma chave que esta cópia não guarda, por isso não se liga por si própria. Use Outras vias: guarde este site como site de staging dele, crie ou renove a chave e confirme o código de emparelhamento no site de produção."
+msgid "The live site %s already took a report of this preparation, with a key this copy does not keep, so it does not connect by itself. Use Other ways: save this site as its staging site with the address of the live site, copy the pairing code it then shows, and paste it on the live site, on its page AlphaBridge → Staging, with Save and fetch."
+msgstr "O site de produção %s já aceitou um aviso desta preparação, com uma chave que esta cópia não guarda, por isso não se liga sozinha. Use Outras vias: guarde este site como o site de staging dele com o endereço do site de produção, copie o código de emparelhamento que então mostra e cole-o no site de produção, na página «AlphaBridge → Staging» dele, com «Guardar e obter»."
 
 #, php-format
 msgid "Make a staging copy to replace the staging site %1$s: the new copy takes its place as soon as it reports; until then %1$s stays paired with this site."
@@ -12461,3 +12455,18 @@ msgstr "Este site é um site de staging; cole o código no site de produção, n
 #, php-format
 msgid "This pairing code is for the live site %1$s: paste it there, on its page AlphaBridge → Staging. If this site, %2$s, is the live site, save %2$s as the address of the live site on the page AlphaBridge → Staging of the staging site, then copy its new pairing code and paste it here."
 msgstr "Este código de emparelhamento é para o site de produção %1$s: cole-o lá, na página «AlphaBridge → Staging» dele. Se este site, %2$s, for o site de produção, guarde %2$s como endereço do site de produção na página «AlphaBridge → Staging» do site de staging e depois copie o novo código de emparelhamento dele e cole-o aqui."
+
+msgid "Save and fetch"
+msgstr "Guardar e obter"
+
+#, php-format
+msgid "Save and fetch replaces the pair with the staging site %s, and a key confirmed for it, with the site and the key of the code; the old key is withdrawn only once fetching with the new one works."
+msgstr "«Guardar e obter» substitui o par com o site de staging %s, e uma chave confirmada para ele, pelo site e pela chave do código; a chave antiga só é retirada quando a obtenção com a nova funcionar."
+
+#, php-format
+msgid "Copy this code and paste it on the live site %s, on its page AlphaBridge → Staging, then click Save and fetch."
+msgstr "Copie este código e cole-o no site de produção %s, na página «AlphaBridge → Staging» dele, e depois clique em «Guardar e obter»."
+
+#, php-format
+msgid "Nothing was changed: this site stays paired with %s."
+msgstr "Nada foi alterado: este site continua emparelhado com %s."
