@@ -394,17 +394,24 @@ final class AB_MCP_Sync_Anchor {
 	 * confirmation). Beside the parts of the anchor: record, the record of
 	 * role and pair as stored (null for none), and partner, the address of
 	 * the staging site it gives (partner_of()). false where a row does not
-	 * read.
+	 * read; with $whole also where the row of the settings is there but does
+	 * not read as settings (the route of the hub, A4 of 3a:
+	 * AB_MCP_Staging::route_may_write() writes nothing on it), which reads
+	 * as no record otherwise.
 	 *
+	 * @param bool $whole Whether a row of the settings that does not read as settings counts as not read.
 	 * @return array{prepared:array|null,active:array|null,next:array|null,record:array|null,partner:string|WP_Error}|false
 	 */
-	public static function stand() {
+	public static function stand( $whole = false ) {
 		$state = self::load();
 		$row   = self::row_read( AB_MCP_Settings::OPT_OPTIONS );
 		if ( false === $state || false === $row ) {
 			return false;
 		}
-		$options          = is_string( $row ) ? maybe_unserialize( $row ) : null;
+		$options = is_string( $row ) ? maybe_unserialize( $row ) : null;
+		if ( $whole && is_string( $row ) && ! is_array( $options ) ) {
+			return false;
+		}
 		$record           = is_array( $options ) && isset( $options[ AB_MCP_Staging::KEY ] ) && is_array( $options[ AB_MCP_Staging::KEY ] ) ? $options[ AB_MCP_Staging::KEY ] : null;
 		$state['record']  = $record;
 		$state['partner'] = self::partner_of( AB_MCP_Staging::record( null === $record ? array() : $record ) );
@@ -544,12 +551,16 @@ final class AB_MCP_Sync_Anchor {
 	 * The part that holds now (active() on one stand, read past every cache)
 	 * is revoked last, so a write that fails leaves it holding (H5); where
 	 * the stand does not read, nothing is revoked and the refusal stands.
+	 * A caller that read the stand under the lock before anything was
+	 * withdrawn (the route of the hub, AB_MCP_Staging::route_may_write(),
+	 * A5 of 3a) gives it, and nothing is read again.
 	 * uninstall.php removes the options as they are.
 	 *
+	 * @param array|null $stand What stand() gave under the lock; null reads it.
 	 * @return true|WP_Error
 	 */
-	public static function forget() {
-		$stand = self::stand();
+	public static function forget( $stand = null ) {
+		$stand = is_array( $stand ) ? $stand : self::stand();
 		$holds = false === $stand ? null : self::active( $stand );
 		$parts = array();
 		foreach ( false === $stand ? array() : array( $stand['next'], $stand['active'] ) as $part ) {

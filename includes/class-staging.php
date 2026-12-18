@@ -38,7 +38,11 @@
  * without the hub, a local copy) and by the hub over the REST route ROUTE
  * with the site token of the person who confirmed the pair there (the
  * plan, decision 6): both say the same, and wp_staging_status reports both
- * the same way, naming the source.
+ * the same way, naming the source. Over the route a connection (the hub
+ * or an AI assistant with a token) sets the first pair, reads it and sends
+ * the stored values again; a pair in force, and the role of a staging
+ * site, only a person changes or removes, on the settings page (3a,
+ * route_may_write()).
  *
  * The check whether the other site answers is a request from this site to
  * the stored address, made only when asked for (check_partner()): every A
@@ -418,6 +422,10 @@ class AB_MCP_Staging {
 	 * settings page only); a pair needs a confirmed role, so it goes with
 	 * it, and an address with it is refused. An empty address removes the
 	 * pair (the settings page only; the hub always names the other site).
+	 * With SOURCE_HUB it writes as it says; the route of the hub decides
+	 * before it writes whether a pair in force stays (rest_write(),
+	 * route_may_write(), 3a): that rule is one of the two calls of the
+	 * route, not of save().
 	 *
 	 * @param string      $role         ROLE_UNCONFIRMED, ROLE_PRODUCTION or ROLE_STAGING.
 	 * @param string      $partner_url  Address of the other site, or ''.
@@ -449,10 +457,11 @@ class AB_MCP_Staging {
 	 * @param string|null $partner_role See save().
 	 * @param int         $user_id      See save().
 	 * @param string      $source       See save().
+	 * @param array|null  $stand        See save_locked().
 	 * @return array{role_changed:bool,pair_changed:bool}|WP_Error See save().
 	 */
-	private static function save_and_settle( $role, $partner_url, $partner_role, $user_id, $source ) {
-		$saved = self::save_locked( $role, $partner_url, $partner_role, $user_id, $source );
+	private static function save_and_settle( $role, $partner_url, $partner_role, $user_id, $source, $stand = null ) {
+		$saved = self::save_locked( $role, $partner_url, $partner_role, $user_id, $source, $stand );
 		if ( ! is_wp_error( $saved ) && class_exists( 'AB_MCP_Sync_Copy' ) ) {
 			AB_MCP_Sync_Copy::settled();
 		}
@@ -468,16 +477,20 @@ class AB_MCP_Staging {
 	 * are the caller's (keys()). SOURCE_CODE (a pairing code a person pasted,
 	 * K5) the same, and a preparation of a copy that waits here is always
 	 * withdrawn, also at the same pair: the code is a person's decision for
-	 * this pair.
+	 * this pair. The route of the hub gives the stand it decided on
+	 * (route_may_write(), A1 and A5 of 3a): the record is the one stored
+	 * there, not the one the request holds, and the anchor is not read
+	 * again after a preparation of a copy is withdrawn.
 	 *
 	 * @param string      $role         See save().
 	 * @param string      $partner_url  See save().
 	 * @param string|null $partner_role See save().
 	 * @param int         $user_id      See save().
 	 * @param string      $source       SOURCE_FORM, SOURCE_HUB, SOURCE_COPY, SOURCE_CODE or SOURCE_CODE_UNBOUND.
+	 * @param array|null  $stand        What AB_MCP_Sync_Anchor::stand() gave under the lock; null reads the record as the request holds it.
 	 * @return array{role_changed:bool,pair_changed:bool}|WP_Error See save().
 	 */
-	public static function save_locked( $role, $partner_url, $partner_role, $user_id, $source ) {
+	public static function save_locked( $role, $partner_url, $partner_role, $user_id, $source, $stand = null ) {
 		$checked = self::validate( $role, $partner_url, $partner_role, $source );
 		if ( array() !== $checked['problems'] ) {
 			return self::invalid( $checked['problems'] );
@@ -486,9 +499,9 @@ class AB_MCP_Staging {
 		$partner_role = $checked['partner_role'];
 		$unconfirm    = self::ROLE_UNCONFIRMED === $role;
 
-		$raw    = AB_MCP_Settings::get( self::KEY, array() );
+		$raw    = null === $stand ? AB_MCP_Settings::get( self::KEY, array() ) : $stand['record'];
 		$raw    = is_array( $raw ) ? $raw : array();
-		$stored = self::record();
+		$stored = self::record( $raw );
 		$who    = self::who( (int) $user_id, (string) $source );
 
 		// A person confirms what the hub wrote: the same value, now with the
@@ -536,7 +549,7 @@ class AB_MCP_Staging {
 			}
 		}
 
-		$keys = self::keys( $role, $source, $stored['role'], $pair_changed, $role_changed, $confirms( $stored['role'] ) );
+		$keys = self::keys( $role, $source, $stored['role'], $pair_changed, $role_changed, $confirms( $stored['role'] ), $stand );
 		if ( is_wp_error( $keys ) ) {
 			return $keys;
 		}
@@ -634,9 +647,10 @@ class AB_MCP_Staging {
 	 * @param bool       $pair_changed   Another pair.
 	 * @param bool       $role_changed   Another role.
 	 * @param bool       $role_confirmed The form confirms the stored role.
+	 * @param array|null $stand          See save_locked().
 	 * @return true|WP_Error
 	 */
-	private static function keys( $role, $source, $stored_role, $pair_changed, $role_changed, $role_confirmed ) {
+	private static function keys( $role, $source, $stored_role, $pair_changed, $role_changed, $role_confirmed, $stand = null ) {
 		if ( self::anew( $source ) ) {
 			return true;
 		}
@@ -644,7 +658,7 @@ class AB_MCP_Staging {
 		// keeps the pair, see save_locked()); before anything is written, so
 		// that a key that cannot be kept as revoked leaves the pair as it was.
 		if ( $pair_changed ) {
-			$forgot = AB_MCP_Sync_Anchor::forget();
+			$forgot = AB_MCP_Sync_Anchor::forget( $stand );
 			if ( is_wp_error( $forgot ) ) {
 				return $forgot;
 			}
@@ -1668,15 +1682,86 @@ class AB_MCP_Staging {
 	}
 
 	/**
-	 * DELETE: the hub takes the pair back, whoever set it. Only the pair:
-	 * the role stays as it is, with who confirmed it and where. Without a
-	 * pair the site counts as unpaired, so «Staging first» holds it again;
-	 * taking a pair away makes the gate stricter, never looser, so the
-	 * source of the pair does not matter here. Counts towards the rate
-	 * limit of the account like a write; the permission callback has
-	 * checked the token, manage_options and the full access level. The
-	 * answer is the state as GET reports it, with role_changed and
-	 * pair_changed as POST has them; without a pair nothing is written.
+	 * Whether a write of the route may go on (3a): a connection (the hub
+	 * or an AI assistant with a token, which the site does not tell apart)
+	 * sets the first pair, reads it and sends the stored values again, but
+	 * neither changes nor removes a pair in force, nor takes the role
+	 * staging site from a site that has it: either can stop the takeover
+	 * between the two sites (another pair takes the anchor of the confirmed
+	 * key away, keys(); another role takes the key of a staging site). That
+	 * is the person's, on the page AlphaBridge → Staging, whose ways do not
+	 * come here. Under the lock of locked(), on the record as stored, read
+	 * past every cache (AB_MCP_Sync_Anchor::stand()), so that a request
+	 * whose options were loaded before a copy coupled does not read «no
+	 * pair»; where that read fails, or the row of the settings is there but
+	 * does not read as settings, nothing goes on (F4, A4 of 3a). A pair is
+	 * the one in force (record()): a broken record reads as none and may be
+	 * replaced or cleaned as before. Reads only; the write goes on on the
+	 * stand it gives (A1, A5 of 3a: on the record as decided, not as the
+	 * request holds it, and with nothing read again after a preparation of
+	 * a copy is withdrawn).
+	 *
+	 * @param string|null $role         The role a POST writes; null for DELETE.
+	 * @param string      $url          The address of the POST as validate() gives it.
+	 * @param string|null $partner_role The other role of the POST as validate() gives it.
+	 * @return array|false|WP_Error The stand read, where the write goes on
+	 *                              (no pair in force, or a first pair of a
+	 *                              site whose role stays a staging site);
+	 *                              false: a POST names role and pair as
+	 *                              stored, nothing to write; the refusal
+	 *                              otherwise.
+	 */
+	private static function route_may_write( $role, $url, $partner_role ) {
+		$stand = AB_MCP_Sync_Anchor::stand( true );
+		if ( false === $stand ) {
+			return new WP_Error(
+				'ab_mcp_staging_unread',
+				AB_MCP_Guidance::compose(
+					__( 'Nothing was changed: the staging pair of this site could not be read from the database, and without it this connection cannot tell whether a pair is stored that it has to leave as it is.', 'alphabridge-mcp' ),
+					__( 'Wait a minute, then send the same call again; if the database still does not answer, ask the host to check it. A person can change the pair on the page AlphaBridge → Staging of this site at any time.', 'alphabridge-mcp' ),
+					AB_MCP_Guidance::settings_url( self::ANCHOR )
+				),
+				array( 'status' => 500 )
+			);
+		}
+		$stored = self::record( null === $stand['record'] ? array() : $stand['record'] );
+		$pair   = $stored['pair'];
+		if ( null === $role ) {
+			$goes = null === $pair;
+		} elseif ( null !== $pair ) {
+			if ( $stored['role']['value'] === $role && $pair['partner_url'] === $url && $pair['partner_role'] === $partner_role ) {
+				return false;
+			}
+			$goes = false;
+		} else {
+			$goes = null === $stored['role'] || self::ROLE_STAGING !== $stored['role']['value'] || self::ROLE_STAGING === $role;
+		}
+		if ( $goes ) {
+			return $stand;
+		}
+		return new WP_Error(
+			'ab_mcp_staging_pair_stays',
+			AB_MCP_Guidance::compose(
+				__( 'The staging pair and the role of this site stay as they are: a connection (the hub or an AI assistant) neither changes nor removes a pair that is stored, nor changes the role of a staging site, because that can stop the takeover between the two sites, for example by revoking the confirmed key of the staging site.', 'alphabridge-mcp' ),
+				__( 'A person does it on the page AlphaBridge → Staging of this site, under «Role of this site»: choose the role, enter the other address or empty the field «Address of the other site» to remove the pair, then click «Save». Reading the pair and sending the stored values again stay possible over this connection.', 'alphabridge-mcp' ),
+				AB_MCP_Guidance::settings_url( self::ANCHOR )
+			),
+			array( 'status' => 403 )
+		);
+	}
+
+	/**
+	 * DELETE: a pair in force stays (3a, route_may_write()); only a person
+	 * removes it, on the page AlphaBridge → Staging. What DELETE still
+	 * does, under the lock of locked(), is what remove_pair_locked() does
+	 * without a pair in force: nothing on a site without a pair, and a
+	 * broken record cleaned, with what is left of an anchor. The role
+	 * stays as it is, with who confirmed it and where. Counts towards the
+	 * rate limit of the account like a write, the refusal too; the
+	 * permission callback has checked the token, manage_options and the full
+	 * access level. The answer is the state as GET reports it, with
+	 * role_changed and pair_changed as POST has them; without a pair
+	 * nothing is written.
 	 *
 	 * @param WP_REST_Request $request Request (unused).
 	 * @return WP_REST_Response|WP_Error
@@ -1687,7 +1772,12 @@ class AB_MCP_Staging {
 		if ( is_wp_error( $rate ) ) {
 			return new WP_Error( $rate->get_error_code(), $rate->get_error_message(), array( 'status' => 429 ) );
 		}
-		$removed = self::remove_pair();
+		$removed = self::locked(
+			static function () {
+				$may = self::route_may_write( null, '', null );
+				return is_array( $may ) ? self::remove_pair_locked( $may ) : $may;
+			}
+		);
 		if ( is_wp_error( $removed ) ) {
 			return $removed;
 		}
@@ -1706,7 +1796,9 @@ class AB_MCP_Staging {
 	 * Remove the stored pair, also one that reads as no pair (a broken
 	 * record), and nothing else of the record; with it, first, the anchor
 	 * of the key of that pair's staging site (Z8, decision 4). Where that
-	 * key cannot be kept as revoked, nothing is removed.
+	 * key cannot be kept as revoked, nothing is removed. The route does not
+	 * call it (3a): rest_delete() decides under its own lock and calls
+	 * remove_pair_locked() only where no pair is in force.
 	 *
 	 * @return bool|WP_Error Whether a pair was in force; the refusal of
 	 *                       withdraw_copy(), of AB_MCP_Sync_Anchor::forget()
@@ -1721,23 +1813,27 @@ class AB_MCP_Staging {
 	}
 
 	/**
-	 * The body of remove_pair(), under the lock of locked().
+	 * The body of remove_pair(), under the lock of locked(). The route of
+	 * the hub gives the stand it decided on (rest_delete(), A1 and A5 of
+	 * 3a): the record cleaned is the one stored there, not the one the
+	 * request holds, and the anchor is not read again.
 	 *
+	 * @param array|null $stand What AB_MCP_Sync_Anchor::stand() gave under the lock; null reads the record as the request holds it.
 	 * @return bool|WP_Error See remove_pair().
 	 */
-	private static function remove_pair_locked() {
-		$raw = AB_MCP_Settings::get( self::KEY, array() );
+	private static function remove_pair_locked( $stand = null ) {
+		$raw = null === $stand ? AB_MCP_Settings::get( self::KEY, array() ) : $stand['record'];
 		if ( is_array( $raw ) && array_key_exists( 'pair', $raw ) ) {
 			$withdrawn = self::withdraw_copy();
 			if ( is_wp_error( $withdrawn ) ) {
 				return $withdrawn;
 			}
 		}
-		$forgot = AB_MCP_Sync_Anchor::forget();
+		$forgot = AB_MCP_Sync_Anchor::forget( $stand );
 		if ( is_wp_error( $forgot ) ) {
 			return $forgot;
 		}
-		$had = null !== self::record()['pair'];
+		$had = null !== self::record( is_array( $raw ) ? $raw : array() )['pair'];
 		if ( is_array( $raw ) && array_key_exists( 'pair', $raw ) ) {
 			unset( $raw['pair'] );
 			AB_MCP_Settings::set( self::KEY, self::rebind( $raw ) );
@@ -1749,11 +1845,15 @@ class AB_MCP_Staging {
 	}
 
 	/**
-	 * POST: the hub confirms the role and the pair. The body is JSON with
-	 * partner_url, role, partner_role and source «hub»; every field is
-	 * required. Counts towards the rate limit of the account like a tool
-	 * call; the permission callback (AB_MCP_REST_Controller) has checked the
-	 * token, manage_options and the access level.
+	 * POST: the hub confirms the role and the first pair. The body is JSON
+	 * with partner_url, role, partner_role and source «hub»; every field is
+	 * required. Under the lock of locked(), route_may_write() decides first
+	 * (3a): a pair in force, or the role of a staging site, that the body
+	 * would change is refused; the values as stored are answered as they
+	 * are, with nothing written; otherwise save_and_settle() writes as
+	 * save() does. Counts towards the rate limit of the account like a tool
+	 * call, the refusal too; the permission callback (AB_MCP_REST_Controller)
+	 * has checked the token, manage_options and the access level.
 	 *
 	 * @param WP_REST_Request $request Request.
 	 * @return WP_REST_Response|WP_Error
@@ -1774,14 +1874,26 @@ class AB_MCP_Staging {
 		// Always as the hub: the settings page's own ways (taking a role
 		// back, removing a pair) are not offered here, whatever the body
 		// names as its source.
-		$problems = self::validate( $get( 'role' ), $get( 'partner_url' ), $get( 'partner_role' ), self::SOURCE_HUB )['problems'];
+		$checked  = self::validate( $get( 'role' ), $get( 'partner_url' ), $get( 'partner_role' ), self::SOURCE_HUB );
+		$problems = $checked['problems'];
 		if ( self::SOURCE_HUB !== $get( 'source' ) ) {
 			array_unshift( $problems, 'source' );
 		}
 		if ( array() !== $problems ) {
 			return self::invalid( $problems );
 		}
-		$saved = self::save( $get( 'role' ), $get( 'partner_url' ), $get( 'partner_role' ), get_current_user_id(), self::SOURCE_HUB );
+		$saved = self::locked(
+			static function () use ( $get, $checked ) {
+				$may = self::route_may_write( $get( 'role' ), $checked['url'], $checked['partner_role'] );
+				if ( ! is_array( $may ) ) {
+					return false === $may ? array(
+						'role_changed' => false,
+						'pair_changed' => false,
+					) : $may;
+				}
+				return self::save_and_settle( $get( 'role' ), $get( 'partner_url' ), $get( 'partner_role' ), get_current_user_id(), self::SOURCE_HUB, $may );
+			}
+		);
 		if ( is_wp_error( $saved ) ) {
 			return $saved;
 		}
