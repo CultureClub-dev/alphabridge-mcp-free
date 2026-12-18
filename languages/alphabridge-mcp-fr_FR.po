@@ -6110,8 +6110,8 @@ msgstr "%1$d h %2$d min"
 msgid "Pro monthly, 9 USD"
 msgstr "Pro mensuel, 9 USD"
 
-msgid "Free carries the takeover over step by step, each step a call of your AI of its own, with the lock and a check per step. Pro bundles many steps per call, holds the lock over the whole run and makes a restore point automatically before a bulk takeover. In both editions the lock does not cover every way of writing; a change made past it meanwhile can be lost. You can take all %d over one by one now."
-msgstr "Free effectue la reprise étape par étape, chaque étape étant un appel distinct de votre IA, avec le verrou et une vérification par étape. Pro regroupe de nombreuses étapes par appel, conserve le verrou pendant toute l’exécution et crée automatiquement un point de restauration avant une reprise en masse. Dans les deux éditions, le verrou ne couvre pas toutes les manières d’écrire ; une modification faite entre-temps en le contournant peut être perdue. Vous pouvez maintenant reprendre les %d une par une."
+msgid "Free carries the takeover over here on this page, by your click, with the lock and a check per step. Pro bundles many steps per call, holds the lock over the whole run and makes a restore point automatically before a bulk takeover. In both editions the lock does not cover every way of writing; a change made past it meanwhile can be lost. You can take all %d over one by one now."
+msgstr "Free effectue la reprise ici, sur cette page, par votre clic, avec le verrou et une vérification par étape. Pro regroupe de nombreuses étapes par appel, conserve le verrou pendant toute l’exécution et crée automatiquement un point de restauration avant une reprise en masse. Dans les deux éditions, le verrou ne couvre pas toutes les manières d’écrire ; une modification faite entre-temps en le contournant peut être perdue. Vous pouvez maintenant reprendre les %d une par une."
 
 msgid "Try it for 7 days"
 msgstr "Essayez-le pendant 7 jours"
@@ -12555,3 +12555,43 @@ msgstr "Seule une exécution interrompue est clôturée comme vérifiée ; cette
 
 msgid "With AlphaBridge Pro, active with a licence, the AI assistant plans the way back itself."
 msgstr "Avec AlphaBridge Pro, actif avec une licence, l’assistant IA planifie lui-même le retour en arrière."
+
+msgid "No run yet. A run begins with «Take over» in the row of a change above and takes over step by step, each step checked."
+msgstr "Aucune exécution pour l’instant. Une exécution commence avec « Reprendre » dans la ligne d’une modification ci-dessus et reprend étape par étape, chaque étape vérifiée."
+
+#, php-format
+msgid "No run is open. In this edition the person takes over on the page AlphaBridge → Staging: «Fetch the state from staging», then «Take over» in the row of a change or «Take over all»; each step is checked, and pairs go back there pair by pair («Take this pair back» on the steps of a run). What will change can be read before with wp_site_diff. The page: %s"
+msgstr "Aucune exécution n’est ouverte. Dans cette édition, la personne effectue la reprise sur la page AlphaBridge → Staging : « Récupérer l’état depuis le staging », puis « Reprendre » dans la ligne d’une modification ou « Tout reprendre » ; chaque étape est vérifiée, et les paires y sont annulées paire par paire (« Annuler cette paire » dans les étapes d’une exécution). Ce qui va changer peut être lu au préalable avec wp_site_diff. La page : %s"
+
+#, php-format
+msgid "Run %1$d was begun by a person on the page AlphaBridge → Staging and goes on there, not over the connection of an AI assistant: in its row of the list of runs a person goes on with it or aborts it. The page: %2$s"
+msgstr "L’exécution %1$d a été lancée par une personne sur la page AlphaBridge → Staging et se poursuit là, pas par la connexion d’un assistant IA : dans sa ligne de la liste des exécutions, une personne la poursuit ou l’abandonne. La page : %2$s"
+
+#, php-format
+msgid "Only an open run is aborted; this run is %s. An interrupted run is closed as checked by a person on the page AlphaBridge → Staging, or wp_site_revert action=plan with its run_id leads its way back on; a run on its way back runs to its end with wp_site_revert action=next; a closed run is not aborted."
+msgstr "Seule une exécution ouverte est abandonnée ; cette exécution est %s. Une exécution interrompue est clôturée comme vérifiée par une personne sur la page AlphaBridge → Staging, ou wp_site_revert action=plan avec son run_id poursuit son retour en arrière ; une exécution en retour en arrière va jusqu’à son terme avec wp_site_revert action=next ; une exécution clôturée n’est pas abandonnée."
+
+msgid "This site has no confirmed key of a staging site, so no run is planned. In this edition the person confirms it on the page AlphaBridge → Staging of this site and takes over there: «Fetch the state from staging», then «Take over» in the row of a change or «Take over all»."
+msgstr "Ce site n’a aucune clé confirmée d’un site de staging ; aucune exécution n’est donc planifiée. Dans cette édition, la personne la confirme sur la page AlphaBridge → Staging de ce site et y effectue la reprise : « Récupérer l’état depuis le staging », puis « Reprendre » dans la ligne d’une modification ou « Tout reprendre »."
+
+#, php-format
+msgid "In this edition a takeover begins with the person on the page AlphaBridge → Staging: %s"
+msgstr "Dans cette édition, une reprise commence avec la personne sur la page AlphaBridge → Staging : %s"
+
+msgid "This site has no confirmed key of a staging site, so no way back is planned. In this edition the person confirms it on the page AlphaBridge → Staging of this site and takes the pairs back there."
+msgstr "Ce site n’a aucune clé confirmée d’un site de staging ; aucun retour en arrière n’est donc planifié. Dans cette édition, la personne la confirme sur la page AlphaBridge → Staging de ce site et y annule les paires."
+
+#, php-format
+msgid "Step %d of the run is being written right now (its lock is held); wait for its answer. In this edition the person then takes the pairs back on the page AlphaBridge → Staging."
+msgstr "L’étape %d de l’exécution est en cours d’écriture (son verrou est détenu) ; attendez sa réponse. Dans cette édition, la personne annule ensuite les paires sur la page AlphaBridge → Staging."
+
+#, php-format
+msgid "On the page AlphaBridge → Staging the person takes back the pairs of run %1$d of the kinds this installation of AlphaBridge writes, each with «Take this pair back» on the steps of the run; those of the kinds %2$s are left out. Renew the licence or activate AlphaBridge Pro, then take them back there."
+msgstr "Sur la page AlphaBridge → Staging, la personne annule les paires de l’exécution %1$d des types que cette installation d’AlphaBridge écrit, chacune avec « Annuler cette paire » dans les étapes de l’exécution ; celles des types %2$s sont laissées de côté. Renouvelez la licence ou activez AlphaBridge Pro, puis annulez-les sur cette page."
+
+msgid "This run takes no step in this edition: with AlphaBridge Pro, active with a licence, action=next goes on; or action=abort closes it, as «Abort» in its row on the page AlphaBridge → Staging does."
+msgstr "Cette exécution n’effectue aucune étape dans cette édition : avec AlphaBridge Pro, actif avec une licence, action=next la poursuit ; ou action=abort la clôture, comme le fait « Abandonner » dans sa ligne sur la page AlphaBridge → Staging."
+
+#, php-format
+msgid "This site has no run %d. Ask for the runs with wp_site_push action=status without a run_id (the open run); in this edition a takeover begins with the person on the page AlphaBridge → Staging."
+msgstr "Ce site n’a pas d’exécution %d. Demandez les exécutions avec wp_site_push action=status sans run_id (l’exécution ouverte) ; dans cette édition, une reprise commence avec la personne sur la page AlphaBridge → Staging."

@@ -348,7 +348,7 @@ final class StagingTransferTest extends TestCase {
 
 	public function testTheEditionPartsSayWhatEachEditionDoesWithoutTheStopRule(): void {
 		$m1 = Moments::edition( 'm1', 37 );
-		self::assertStringStartsWith( 'Free carries the takeover over step by step', $m1['text'] );
+		self::assertStringStartsWith( 'Free carries the takeover over here on this page, by your click', $m1['text'] );
 		self::assertStringContainsString( 'In both editions the lock does not cover every way of writing', $m1['text'], 'The limit stands with it.' );
 		self::assertStringEndsWith( 'You can take all 37 over one by one now.', $m1['text'], 'The way of Free.' );
 		self::assertDoesNotMatchRegularExpression( '/stop|confirm|without a point/i', $m1['text'], 'V4: no sentence on stopping the run when the restore point fails.' );
@@ -829,7 +829,7 @@ final class StagingTransferTest extends TestCase {
 		self::assertSame( 1, $box->length );
 		$parts = array_map( static fn( $p ) => trim( $p->textContent ), iterator_to_array( $x->query( '//div[@data-moment="m1"]/p' ) ) );
 		self::assertSame( '12 changes ready.', $parts[0], 'The operating part first.' );
-		self::assertStringStartsWith( 'Free carries the takeover over step by step', $parts[1], 'Then the edition part.' );
+		self::assertStringStartsWith( 'Free carries the takeover over here on this page, by your click', $parts[1], 'Then the edition part.' );
 		self::assertSame( 1, substr_count( self::text( $html ), '12 changes ready.' ), 'Not a quiet line beside it.' );
 		self::assertSame( array( 'Pro monthly, 9 USD', 'Try it for 7 days' ), array_map( static fn( $a ) => $a->textContent, iterator_to_array( $x->query( '//div[@data-moment="m1"]//a' ) ) ), 'Lines with a link.' );
 		self::assertSame( 1, $x->query( '//form//input[@name="action"][@value="ab_mcp_transfer_notes"]' )->length, 'The switch once, in the notice.' );

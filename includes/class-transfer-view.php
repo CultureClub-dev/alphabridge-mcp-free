@@ -2075,7 +2075,7 @@ final class AB_MCP_Transfer_View {
 		$html = '<div class="ab-staging ab-staging-transfer__runs"><h3 class="ab-setting__title">' . esc_html__( 'Runs', 'alphabridge-mcp' ) . '</h3>';
 		if ( array() === $runs && array() === $pinned ) {
 			// In Free a run begins with the button above («KI nur mit Pro»).
-			$none = AB_MCP_Sync_AI_Run::allowed() ? __( 'No run yet. A run takes over what a person approved from a report, step by step through calls of the assistant (wp_site_push).', 'alphabridge-mcp' ) : __( 'No run yet. A run begins with «Take over» in the row of a change above, or with «Take over all», and takes over step by step, each step checked.', 'alphabridge-mcp' );
+			$none = AB_MCP_Sync_AI_Run::allowed() ? __( 'No run yet. A run takes over what a person approved from a report, step by step through calls of the assistant (wp_site_push).', 'alphabridge-mcp' ) : __( 'No run yet. A run begins with «Take over» in the row of a change above and takes over step by step, each step checked.', 'alphabridge-mcp' );
 			return $html . '<p class="ab-note">' . esc_html( $none ) . '</p></div>';
 		}
 		if ( array() !== $pinned ) {

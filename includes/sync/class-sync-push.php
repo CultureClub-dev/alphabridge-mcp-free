@@ -394,6 +394,22 @@ final class AB_MCP_Sync_Push {
 	}
 
 	/**
+	 * The refusal of plan() where this site has no confirmed key of a staging
+	 * site; in Free a connection of an assistant is given the way of the
+	 * person on the page AlphaBridge → Staging («KI nur mit Pro»).
+	 *
+	 * @return WP_Error
+	 */
+	private static function no_anchor() {
+		return new WP_Error(
+			'ab_mcp_sync_pairs_no_anchor',
+			AB_MCP_Sync_AI_Run::holds()
+				? __( 'This site has no confirmed key of a staging site, so no run is planned. In this edition the person confirms it on the page AlphaBridge → Staging of this site and takes over there: «Fetch the state from staging», then «Take over» in the row of a change or «Take over all».', 'alphabridge-mcp' )
+				: __( 'This site has no confirmed key of a staging site, so no run is planned. Ask the person to confirm it on the page AlphaBridge → Staging of this site; then call again.', 'alphabridge-mcp' )
+		);
+	}
+
+	/**
 	 * The plan, read fresh: the report, the entries chosen, the objects of
 	 * the staging site, the targets as they are now, the graph, the means,
 	 * the state the token is bound to. The mode of one piece (the partial
@@ -417,12 +433,7 @@ final class AB_MCP_Sync_Push {
 		$anchor = AB_MCP_Sync_Anchor::active();
 		$print  = AB_MCP_Sync_Anchor::pair_print();
 		if ( null === $anchor || null === $print ) {
-			return new WP_Error(
-				'ab_mcp_sync_pairs_no_anchor',
-				AB_MCP_Sync_AI_Run::holds()
-					? __( 'This site has no confirmed key of a staging site, so no run is planned. In this edition the person confirms it on the page AlphaBridge → Staging of this site and takes over there: «Fetch the state from staging», then «Take over» in the row of a change or «Take over all».', 'alphabridge-mcp' )
-					: __( 'This site has no confirmed key of a staging site, so no run is planned. Ask the person to confirm it on the page AlphaBridge → Staging of this site; then call again.', 'alphabridge-mcp' )
-			);
+			return self::no_anchor();
 		}
 		$not_now = self::not_now();
 		if ( null !== $not_now ) {
