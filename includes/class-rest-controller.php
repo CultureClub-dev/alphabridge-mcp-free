@@ -248,12 +248,13 @@ class AB_MCP_REST_Controller {
 			$handlers
 		);
 
-		// The staging pair (free since 4.15.0): the hub writes the pair a
-		// person confirmed there to both sites, with that person's site
-		// token, reads it back, and removes it again (AB_MCP_Staging). No
-		// MCP tool: the token is checked as for the MCP endpoint, then
-		// manage_options of its account, and for writing or removing a token
-		// of the full access level.
+		// The staging pair (free since 4.15.0): the hub writes the first pair
+		// a person confirmed there to both sites, with that person's site
+		// token, and reads it back (AB_MCP_Staging). A pair in force a
+		// connection neither changes nor removes (3a): the call decides that
+		// under its lock, not this gate. No MCP tool: the token is checked as
+		// for the MCP endpoint, then manage_options of its account, and for
+		// writing or removing a token of the full access level.
 		register_rest_route(
 			AB_MCP_REST_NAMESPACE,
 			AB_MCP_Staging::ROUTE,
@@ -560,7 +561,9 @@ class AB_MCP_REST_Controller {
 	 * with it off a connection changes neither role nor pair (Z4; a person
 	 * stays free on the page AlphaBridge → Staging). A gate of its own rather
 	 * than a look at the request's method: the Allow header asks both gates
-	 * with the same request.
+	 * with the same request. Whether a pair in force stays (3a) the call
+	 * decides under its lock (AB_MCP_Staging::rest_write(), rest_delete()):
+	 * this gate knows neither the body nor the record under the lock.
 	 *
 	 * @param WP_REST_Request $request Request.
 	 * @return true|WP_Error

@@ -21,7 +21,10 @@
  *   following no redirect, or from a pairing code; the key must name the
  *   stored address exactly. A prepared key is not active; only a person's
  *   confirmation in wp-admin with the fingerprint shown makes it active,
- *   also for a replacement. Another pair or role takes the anchor away.
+ *   also for a replacement. Another pair or role takes the anchor away;
+ *   a connection over the route does neither (3a): an anchored pair, its
+ *   key and the role of a staging site stay, also where the pair does not
+ *   read past the cache.
  * - The pair print changes with a new confirmation of the role, another
  *   pair and a new anchor.
  * - The private key is never in an answer, a code, the page, another
@@ -47,6 +50,8 @@ use AB_MCP_Sync_Manifest;
 use AB_MCP_Tool_Registry;
 use AbTestExit;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\PreserveGlobalState;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\TestCase;
 use ReflectionMethod;
 use WP_REST_Request;
@@ -1249,7 +1254,8 @@ final class SyncTrustTest extends TestCase {
 		self::assertSame( 'ab_mcp_sync_anchor_revoke_failed', AB_MCP_Staging::save( 'production', 'https://other.example.com', null, 3, 'form' )->get_error_code() );
 		self::assertSame( 'ab_mcp_sync_anchor_revoke_failed', AB_MCP_Staging::save( 'unconfirmed', '', null, 3, 'form' )->get_error_code() );
 		self::assertSame( 'ab_mcp_sync_anchor_revoke_failed', AB_MCP_Staging::remove_pair()->get_error_code() );
-		self::assertSame( 'ab_mcp_sync_anchor_revoke_failed', AB_MCP_Staging::rest_delete( null )->get_error_code() );
+		// A connection removes no pair in force (3a), so it never gets as far as the revocation.
+		self::assertSame( 'ab_mcp_staging_pair_stays', AB_MCP_Staging::rest_delete( null )->get_error_code() );
 		self::assertSame( $record, AB_MCP_Staging::record() );
 		self::assertSame( $active, AB_MCP_Sync_Anchor::active() );
 		self::assertSame( $print, AB_MCP_Sync_Anchor::pair_print() );
@@ -1261,6 +1267,162 @@ final class SyncTrustTest extends TestCase {
 		self::assertTrue( AB_MCP_Sync_Anchor::retired( $active['key_id'] ) );
 		self::assertFalse( get_option( AB_MCP_Sync_Anchor::OPTION ) );
 		self::assertTrue( AB_MCP_Sync_Anchor::forget(), 'Without an anchor there is nothing to keep.' );
+	}
+
+	/* ------------------------------------ a connection leaves the pair (3a) */
+
+	/**
+	 * A POST of the hub to the route of the site running now, past its gate
+	 * (the tests of the route hold the gate): the body as the hub sends it,
+	 * with what $over changes.
+	 *
+	 * @return \WP_REST_Response|\WP_Error
+	 */
+	private function write( array $over = array() ) {
+		$live    = 'live' === $this->here;
+		$request = new WP_REST_Request();
+		$request->set_method( 'POST' );
+		$request->set_json_params(
+			array_merge(
+				array(
+					'partner_url'  => self::address( $live ? 'staging' : 'live' ),
+					'role'         => $live ? 'production' : 'staging',
+					'partner_role' => $live ? 'staging' : 'production',
+					'source'       => 'hub',
+				),
+				$over
+			)
+		);
+		return AB_MCP_Staging::rest_write( $request );
+	}
+
+	public function testAConnectionLeavesAnAnchoredPairAndTheKeyOfItsStagingSiteAsTheyAre(): void {
+		// Without this test: the confirmed key would be revoked for good; the
+		// person would have to click «Renew the key» on the staging site and
+		// confirm it anew on the production site.
+		$this->paired();
+		$active = $this->anchored();
+		$this->on( 'live' );
+		$record  = AB_MCP_Staging::record();
+		$raw     = get_option( 'ab_mcp_options' )['staging'];
+		$print   = AB_MCP_Sync_Anchor::pair_print();
+		$retired = get_option( AB_MCP_Sync_Anchor::OPTION_RETIRED );
+		$stays   = function ( string $what ) use ( $active, $record, $raw, $print, $retired ): void {
+			self::assertSame( $active, AB_MCP_Sync_Anchor::active(), $what . ': the anchor holds.' );
+			self::assertSame( $print, AB_MCP_Sync_Anchor::pair_print(), $what );
+			self::assertSame( $record, AB_MCP_Staging::record(), $what );
+			self::assertSame( $raw, get_option( 'ab_mcp_options' )['staging'], $what . ': the record as stored, with the value a package binds to.' );
+			self::assertFalse( AB_MCP_Sync_Anchor::retired( $active['key_id'] ), $what . ': the key is not revoked.' );
+			self::assertSame( $retired, get_option( AB_MCP_Sync_Anchor::OPTION_RETIRED ), $what );
+		};
+
+		$refused = $this->write( array( 'partner_url' => 'https://other.example.com' ) );
+		self::assertInstanceOf( \WP_Error::class, $refused, 'Another address: refused.' );
+		self::assertSame( 'ab_mcp_staging_pair_stays', $refused->get_error_code() );
+		self::assertSame( 403, $refused->get_error_data()['status'] );
+		$stays( 'Another address' );
+		self::assertSame( 'ab_mcp_staging_pair_stays', AB_MCP_Staging::rest_delete( null )->get_error_code() );
+		$stays( 'Removed' );
+		$same = $this->write();
+		self::assertInstanceOf( \WP_REST_Response::class, $same, 'The stored values again: no refusal.' );
+		self::assertSame( array( false, false ), array( $same->get_data()['role_changed'], $same->get_data()['pair_changed'] ) );
+		$stays( 'The same values' );
+
+		// The staging site of the pair: its role stays, and its key with it.
+		$this->on( 'staging' );
+		$key = AB_MCP_Sync_Key::current();
+		self::assertIsArray( $key );
+		$refused = $this->write( array( 'role' => 'production', 'partner_role' => 'staging', 'partner_url' => self::address( 'live' ) ) );
+		self::assertInstanceOf( \WP_Error::class, $refused, 'The roles swapped: refused.' );
+		self::assertSame( 'ab_mcp_staging_pair_stays', $refused->get_error_code() );
+		self::assertSame( $key, AB_MCP_Sync_Key::current(), 'The key of the staging site reads as before.' );
+		self::assertSame( 'staging', AB_MCP_Staging::role() );
+	}
+
+	public function testAConnectionDoesNotTakeTheRoleFromAStagingSiteWithoutAPair(): void {
+		// Without this test: a connection could declare a confirmed staging
+		// site without a stored pair the production site; its key would go,
+		// and the takeover on the production site would fail until the person
+		// paired anew and confirmed a new key.
+		ab_test_add_user( 3 );
+		$GLOBALS['ab_test_current_user'] = 3;
+		$this->on( 'staging' );
+		self::assertIsArray( AB_MCP_Staging::save( 'staging', '', null, 3, 'form' ) );
+		$key = AB_MCP_Sync_Key::current();
+		self::assertIsArray( $key );
+		$raw = get_option( 'ab_mcp_options' )['staging'];
+
+		$refused = $this->write( array( 'role' => 'production', 'partner_role' => 'staging', 'partner_url' => 'https://other.example.com' ) );
+		self::assertInstanceOf( \WP_Error::class, $refused, 'Another role: refused.' );
+		self::assertSame( 'ab_mcp_staging_pair_stays', $refused->get_error_code() );
+		self::assertSame( 403, $refused->get_error_data()['status'] );
+		self::assertStringContainsString( 'AlphaBridge → Staging', $refused->get_error_message() );
+		self::assertSame( $key, AB_MCP_Sync_Key::current(), 'The key stays.' );
+		self::assertSame( $raw, get_option( 'ab_mcp_options' )['staging'], 'The role stays as it was.' );
+
+		// The first pair of the staging site it is goes on, with its key.
+		$first = $this->write();
+		self::assertInstanceOf( \WP_REST_Response::class, $first );
+		self::assertSame( array( false, true ), array( $first->get_data()['role_changed'], $first->get_data()['pair_changed'] ) );
+		self::assertSame( $key, AB_MCP_Sync_Key::current() );
+		// The person on the page: as before.
+		self::assertIsArray( AB_MCP_Staging::save( 'production', '', null, 3, 'form' ) );
+		self::assertSame( 'production', AB_MCP_Staging::role() );
+		self::assertNull( AB_MCP_Sync_Key::current(), 'A production site keeps no key.' );
+	}
+
+	/**
+	 * In a process of its own: the read past the cache fails only with the
+	 * class of the rows loaded and a wpdb, which would change what the other
+	 * tests of this process read.
+	 */
+	#[RunInSeparateProcess]
+	#[PreserveGlobalState( false )]
+	public function testWhereThePairDoesNotReadAConnectionChangesNothingAndSaysSo(): void {
+		// Without this test: where the database does not answer the read of
+		// the pair, the decision would fall back to what the request holds;
+		// held from before a copy coupled, that is «no pair», and the write
+		// would revoke the key the person had just confirmed.
+		$this->paired();
+		$active = $this->anchored();
+		$this->on( 'live' );
+		$raw   = get_option( 'ab_mcp_options' )['staging'];
+		$print = AB_MCP_Sync_Anchor::pair_print();
+		require_once __DIR__ . '/../includes/sync/class-sync-order.php';
+		require_once __DIR__ . '/support/wpdb-lock-fake.php';
+		$before          = $GLOBALS['wpdb'] ?? null;
+		$GLOBALS['wpdb'] = new class() extends \wpdb {
+			/** @var string */
+			public $last_error = '';
+
+			/** Every read past the cache fails, as with a lost connection. */
+			public function get_var( $query ) {
+				$this->queries[]  = $query;
+				$this->last_error = 'Lost connection to server during query';
+				return null;
+			}
+
+			/** The lock of the staging copy is taken and given back. */
+			public function query( $sql ) {
+				$this->queries[] = $sql;
+				return 1;
+			}
+		};
+		try {
+			foreach ( array( 'POST' => fn() => $this->write( array( 'partner_url' => 'https://other.example.com' ) ), 'DELETE' => fn() => AB_MCP_Staging::rest_delete( null ) ) as $method => $call ) {
+				$refused = $call();
+				self::assertInstanceOf( \WP_Error::class, $refused, $method );
+				self::assertSame( 'ab_mcp_staging_unread', $refused->get_error_code(), $method );
+				self::assertStringContainsString( 'AlphaBridge → Staging', $refused->get_error_message(), $method );
+				self::assertStringContainsString( 'admin.php?page=alphabridge-staging#ab-staging', $refused->get_error_message(), $method );
+			}
+		} finally {
+			$GLOBALS['wpdb'] = $before;
+		}
+		self::assertSame( $raw, get_option( 'ab_mcp_options' )['staging'], 'Nothing written.' );
+		self::assertSame( $active, AB_MCP_Sync_Anchor::active() );
+		self::assertSame( $print, AB_MCP_Sync_Anchor::pair_print() );
+		self::assertFalse( AB_MCP_Sync_Anchor::retired( $active['key_id'] ) );
 	}
 
 	public function testAConfirmationThatDoesNotReadBackIsNone(): void {

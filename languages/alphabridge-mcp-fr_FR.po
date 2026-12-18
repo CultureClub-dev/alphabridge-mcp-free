@@ -12603,3 +12603,15 @@ msgstr "L’exécution %1$d est un retour en arrière lancé par une personne su
 #, php-format
 msgid "Run %d is closed as checked: nothing was put back, and the site takes a new run again. What its way back had not taken back yet stays as written; take it back with the steps of the run that wrote on this page while its backups are kept."
 msgstr "L’exécution %d est clôturée comme vérifiée : rien n’a été remis en place, et le site accepte de nouveau une nouvelle exécution. Ce que son retour en arrière n’avait pas encore annulé reste tel qu’écrit ; annulez-le sur cette page avec les étapes de l’exécution qui a écrit, tant que ses sauvegardes sont conservées."
+
+msgid "The staging pair and the role of this site stay as they are: a connection (the hub or an AI assistant) neither changes nor removes a pair that is stored, nor changes the role of a staging site, because that can stop the takeover between the two sites, for example by revoking the confirmed key of the staging site."
+msgstr "La paire de staging et le rôle de ce site restent tels quels : une connexion (le hub ou un assistant IA) ne modifie ni ne retire une paire enregistrée, et ne modifie pas le rôle d’un site de staging, car cela peut interrompre la reprise entre les deux sites, par exemple en révoquant la clé confirmée du site de staging."
+
+msgid "A person does it on the page AlphaBridge → Staging of this site, under «Role of this site»: choose the role, enter the other address or empty the field «Address of the other site» to remove the pair, then click «Save». Reading the pair and sending the stored values again stay possible over this connection."
+msgstr "Une personne le fait sur la page AlphaBridge → Staging de ce site, sous « Rôle de ce site » : choisir le rôle, saisir l’autre adresse ou vider le champ « Adresse de l’autre site » pour retirer la paire, puis cliquer sur « Enregistrer ». Lire la paire et renvoyer les valeurs enregistrées restent possibles par cette connexion."
+
+msgid "Nothing was changed: the staging pair of this site could not be read from the database, and without it this connection cannot tell whether a pair is stored that it has to leave as it is."
+msgstr "Rien n’a été modifié : la paire de staging de ce site n’a pas pu être lue dans la base de données, et sans elle cette connexion ne peut pas savoir si une paire est enregistrée qu’elle doit laisser telle quelle."
+
+msgid "Wait a minute, then send the same call again; if the database still does not answer, ask the host to check it. A person can change the pair on the page AlphaBridge → Staging of this site at any time."
+msgstr "Attendez une minute, puis renvoyez le même appel ; si la base de données ne répond toujours pas, demandez à l’hébergeur de la vérifier. Une personne peut modifier la paire à tout moment sur la page AlphaBridge → Staging de ce site."

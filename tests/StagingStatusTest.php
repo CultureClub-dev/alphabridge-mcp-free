@@ -43,7 +43,9 @@
  *   who and where, counts once towards the rate limit, and is refused when
  *   that is reached; the answer is not to be stored on the way; reading
  *   works with any access level; the preview protection leaves the route
- *   open.
+ *   open. A pair in force a connection neither changes nor removes (3a):
+ *   403 with the way to the page AlphaBridge → Staging, nothing written;
+ *   the stored values sent again write nothing and answer the state.
  * - The site contract reports the role as staging_role.
  * - The form on the settings page saves behind its nonce and
  *   manage_options, saves nothing when anything is wrong, and names the
@@ -1462,27 +1464,36 @@ final class StagingStatusTest extends TestCase {
 		);
 	}
 
+	/**
+	 * The refusal of 3a as the route gives it: 403, the reason, the way to
+	 * the page AlphaBridge → Staging and its direct link.
+	 */
+	private static function assertPairStays( WP_REST_Response $response, string $what ): void {
+		self::assertSame( 403, $response->get_status(), $what );
+		self::assertSame( 'ab_mcp_staging_pair_stays', $response->get_data()['code'] ?? null, $what );
+		$message = (string) $response->get_data()['message'];
+		self::assertStringContainsString( 'AlphaBridge → Staging', $message, $what );
+		self::assertStringContainsString( 'admin.php?page=alphabridge-staging#ab-staging', $message, $what );
+	}
+
 	#[DataProvider( 'pairSources' )]
-	public function testRemovingTakesThePairAndOnlyThePairWhoeverSetIt( string $source ): void {
+	public function testRemovingAPairInForceIsRefusedWhoeverSetIt( string $source ): void {
+		// Without this test: one call would part the production site from its
+		// staging site, and the person would have to pair them anew (3a).
 		require_once dirname( __DIR__ ) . '/includes/class-staging-gate.php';
 		ab_test_add_user( 9 );
 		AB_MCP_Staging::save( 'production', self::STAGING, AB_MCP_Staging::SOURCE_HUB === $source ? 'staging' : null, 9, $source );
-		$role = self::raw()['role'];
+		$raw = self::raw();
 		self::assertSame( \AB_MCP_Staging_Gate::RUNS, \AB_MCP_Staging_Gate::would_hold_next( time(), array( 'kind' => 'user', 'id' => '5' ), array() ), 'Paired: outside the gate.' );
 
-		$response = $this->route( 'DELETE', array(), self::token() );
-		self::assertSame( 200, $response->get_status() );
-		self::assertSame( 'no-store', $response->get_headers()['Cache-Control'] );
-		self::assertSame( 'GET, POST, DELETE', $response->get_headers()['Allow'] );
-		$data = $response->get_data();
-		self::assertSame( array_merge( array( 'role_changed' => false, 'pair_changed' => true ), AB_MCP_Staging::summary() ), $data, 'The state as GET reports it.' );
-		self::assertNull( $data['pair'] );
-		self::assertSame( 'production', $data['role']['value'] );
-		self::assertArrayNotHasKey( 'pair', self::raw() );
-		self::assertSame( $role, self::raw()['role'], 'The role stays, with who confirmed it and where.' );
-		self::assertSame( $source, self::raw()['role']['source'] );
-		self::assertSame( \AB_MCP_Staging_Gate::ASK, \AB_MCP_Staging_Gate::would_hold_next( time(), array( 'kind' => 'user', 'id' => '5' ), array() ), 'Unpaired: the gate holds again, stricter, never looser.' );
-		self::assertSame( AB_MCP_Staging::summary(), $this->route( 'GET', array(), self::token() )->get_data() );
+		$token  = self::token();
+		$writes = ab_test_writes( AB_MCP_Settings::OPT_OPTIONS );
+		self::assertPairStays( $this->route( 'DELETE', array(), $token ), 'Removing.' );
+		self::assertSame( $raw, self::raw(), 'Pair and role stay, with who confirmed them, where, and the value a package binds to.' );
+		self::assertSame( $source, self::raw()['pair']['source'] );
+		self::assertSame( $writes, ab_test_writes( AB_MCP_Settings::OPT_OPTIONS ), 'Not one write.' );
+		self::assertSame( \AB_MCP_Staging_Gate::RUNS, \AB_MCP_Staging_Gate::would_hold_next( time(), array( 'kind' => 'user', 'id' => '5' ), array() ), 'Still paired: still outside the gate.' );
+		self::assertSame( self::STAGING, $this->route( 'GET', array(), $token )->get_data()['pair']['partner_url'], 'GET reports the pair.' );
 	}
 
 	public function testRemovingWithoutAPairChangesNothing(): void {
@@ -1497,7 +1508,9 @@ final class StagingStatusTest extends TestCase {
 		$writes = ab_test_writes( AB_MCP_Settings::OPT_OPTIONS );
 		$response = $this->route( 'DELETE', array(), $token );
 		self::assertSame( 200, $response->get_status() );
-		self::assertFalse( $response->get_data()['pair_changed'] );
+		self::assertSame( 'no-store', $response->get_headers()['Cache-Control'] );
+		self::assertSame( 'GET, POST, DELETE', $response->get_headers()['Allow'] );
+		self::assertSame( array_merge( array( 'role_changed' => false, 'pair_changed' => false ), AB_MCP_Staging::summary() ), $response->get_data(), 'The state as GET reports it.' );
 		self::assertSame( 'staging', $response->get_data()['role']['value'] );
 		self::assertSame( $raw, self::raw() );
 		self::assertSame( $writes, ab_test_writes( AB_MCP_Settings::OPT_OPTIONS ), 'Not one write.' );
@@ -1524,6 +1537,51 @@ final class StagingStatusTest extends TestCase {
 		self::assertSame( 429, $response->get_status() );
 		self::assertSame( 'ab_mcp_rate_limited', $response->get_data()['code'] );
 		self::assertSame( self::STAGING, AB_MCP_Staging::record()['pair']['partner_url'], 'Nothing removed.' );
+	}
+
+	/* ------------------------------------- route: a pair in force stays (3a) */
+
+	public function testAConnectionDoesNotChangeTheAddressOfAPairInForce(): void {
+		// Without this test: an AI assistant or the hub could overwrite the
+		// address of the staging site; the takeover would stop until the
+		// person paired anew and confirmed a new key.
+		self::confirm( 'production', self::STAGING );
+		$raw    = self::raw();
+		$token  = self::token();
+		$writes = ab_test_writes( AB_MCP_Settings::OPT_OPTIONS );
+		self::assertPairStays( $this->route( 'POST', self::body( array( 'partner_url' => 'https://stage.example.com' ) ), $token ), 'Another address.' );
+		self::assertSame( $raw, self::raw(), 'The record stays, with the value a package binds to.' );
+		self::assertSame( $writes, ab_test_writes( AB_MCP_Settings::OPT_OPTIONS ), 'Not one write.' );
+
+		// The person changes it on the page, as before.
+		self::assertSame( array( 'role_changed' => false, 'pair_changed' => true ), AB_MCP_Staging::save( 'production', 'https://stage.example.com', null, 7, AB_MCP_Staging::SOURCE_FORM ) );
+		self::assertSame( 'https://stage.example.com', AB_MCP_Staging::record()['pair']['partner_url'] );
+	}
+
+	public function testAConnectionDoesNotSwapTheRolesOfAPairInForce(): void {
+		// Without this test: a connection could declare the production site
+		// the staging site; «Staging first» would no longer hold it back.
+		self::confirm( 'production', self::STAGING );
+		$raw = self::raw();
+		self::assertPairStays( $this->route( 'POST', self::body( array( 'role' => 'staging', 'partner_role' => 'production' ) ), self::token() ), 'The roles swapped.' );
+		self::assertSame( $raw, self::raw(), 'Role and pair stay.' );
+		self::assertSame( 'production', AB_MCP_Staging::role() );
+	}
+
+	public function testSendingTheStoredValuesAgainWritesNothingAndAnswersTheState(): void {
+		// Without this test: a hub that sends its pair again to check it would
+		// be refused, although nothing changes.
+		self::confirm( 'production', self::STAGING );
+		$raw    = self::raw();
+		$token  = self::token();
+		$writes = ab_test_writes( AB_MCP_Settings::OPT_OPTIONS );
+		foreach ( array( self::STAGING, 'https://STAGING.example.com/' ) as $address ) {
+			$response = $this->route( 'POST', self::body( array( 'partner_url' => $address ) ), $token );
+			self::assertSame( 200, $response->get_status(), $address );
+			self::assertSame( array_merge( array( 'role_changed' => false, 'pair_changed' => false ), AB_MCP_Staging::summary() ), $response->get_data(), $address . ': the state as GET reports it.' );
+			self::assertSame( $raw, self::raw(), $address . ': the record stays, with who confirmed it and the value a package binds to.' );
+			self::assertSame( $writes, ab_test_writes( AB_MCP_Settings::OPT_OPTIONS ), $address . ': not one write.' );
+		}
 	}
 
 	public function testTheProtectionLeavesTheRouteOpen(): void {
