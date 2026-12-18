@@ -813,6 +813,25 @@
 		ajax( 'ab_mcp_staging_card', { folded: fold.open ? '1' : '0' } ).catch( function () {} );
 	} );
 
+	/* ---- «Make a staging copy» on «Staging» (O1): its button works once
+	 * its one box is ticked. Without this script the browser asks for the
+	 * box before it sends (required), and the server refuses without it all
+	 * the same. ---- */
+	function copySync( box ) {
+		var form = box.form || null;
+		var go = form ? form.querySelector( '.ab-place__go' ) : null;
+		if ( go ) {
+			go.disabled = ! box.checked;
+		}
+	}
+
+	document.querySelectorAll( '.ab-place__consent' ).forEach( copySync );
+	document.addEventListener( 'change', function ( e ) {
+		if ( e.target && e.target.classList && e.target.classList.contains( 'ab-place__consent' ) ) {
+			copySync( e.target );
+		}
+	} );
+
 	/* ---- Preview protection: switch on, new password (over ajax, so the
 	 * password is shown once, straight to this browser, as a token is). Off
 	 * is a plain form. ---- */

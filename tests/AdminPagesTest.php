@@ -161,7 +161,7 @@ final class AdminPagesTest extends TestCase {
 			'sign-in for Claude'          => array( 'handle_connection_settings', array( '_wpnonce' => 'nonce-ab_mcp_connection_settings', 'setting' => 'oauth_enabled', 'panel' => 'claude', 'oauth_enabled' => '1' ), 'connection', 'ab-oauth-claude', 'saved' ),
 			'connector address'           => array( 'handle_connection_settings', array( '_wpnonce' => 'nonce-ab_mcp_connection_settings', 'setting' => 'connector_url_auth_enabled', 'panel' => 'cursor' ), 'connection', 'ab-url-auth', 'saved' ),
 			'direct sign-in'              => array( 'handle_direct_signin', array( '_wpnonce' => 'nonce-ab_mcp_direct_signin', 'direct_signin' => 'off' ), 'connection', 'ab-oauth-chatgpt', 'saved' ),
-			'firewall check'              => array( 'handle_firewall_check', array( '_wpnonce' => 'nonce-ab_mcp_firewall_check' ), 'connection', 'ab-oauth-chatgpt', 'checked' ),
+			'firewall check'              => array( 'handle_firewall_check', array( '_wpnonce' => 'nonce-ab_mcp_firewall_check' ), 'connection', 'ab-signin', 'checked' ),
 			'connection check'            => array( 'handle_connection_check', array( '_wpnonce' => 'nonce-ab_mcp_connection_check' ), 'connection', 'ab-doctor', 'connection_checked' ),
 			'clear the log'               => array( 'handle_audit_clear', array( '_wpnonce' => 'nonce-ab_mcp_audit_clear' ), 'connection', '', 'audit_cleared' ),
 			'review, from the page'       => array( 'handle_review_dismiss', array( '_wpnonce' => 'nonce-ab_mcp_review_dismiss' ), 'connection', '', 'review_dismissed' ),
@@ -264,23 +264,31 @@ final class AdminPagesTest extends TestCase {
 		foreach ( $x->query( '/html/body/div/*' ) as $el ) {
 			$order[] = $el->nodeName . ( $el->getAttribute( 'class' ) ? '.' . $el->getAttribute( 'class' ) : '' );
 		}
-		self::assertSame( array( 'h1', 'p.ab-lead', 'hr.wp-header-end', 'div.notice notice-success is-dismissible', 'div.ab-main' ), $order, 'Heading, one sentence, the marker, the notice, one column.' );
+		self::assertSame( array( 'h1.ab-title', 'p.ab-lead', 'hr.wp-header-end', 'div.notice notice-success is-dismissible', 'div.ab-main' ), $order, 'Heading, its line, the marker, the notice, one column.' );
 		self::assertSame( 'Staging', $x->query( '//h1' )->item( 0 )->textContent );
 		$lead = trim( $x->query( '//p[@class="ab-lead"]' )->item( 0 )->textContent );
-		self::assertSame( 'Try changes on a staging copy first: everything this site needs for that is set here.', $lead );
-		self::assertSame( 1, preg_match_all( '/[.!?](\s|$)/', $lead ), 'One sentence.' );
+		// Since O1 the line of the picture: two short sentences.
+		self::assertSame( 'Try changes on a private copy first. Put them live when you like them.', $lead );
 		self::assertStringContainsString( 'Saved: the role of this site', $x->query( '//div[contains(@class, "notice")]' )->item( 0 )->textContent );
 
+		// Since O1 (part 3): the card of the state (empty here: this suite
+		// loads no classes of the copy, StagingPageTest has it), the card
+		// «AlphaBridge Pro», the section «Takeover», the open swaps, then
+		// «More settings» with the card «Staging» and the boxes of add-ons.
 		$main = $x->query( '/html/body/div/div[@class="ab-main"]/*' );
-		self::assertSame( 'ab-staging-card', $main->item( 0 )->getAttribute( 'id' ), 'The card first in the column.' );
-		// The section «Takeover» since Z8 (decision 35, branch 12): below the
-		// card, above the boxes of add-ons (AB_MCP_Transfer_View).
+		self::assertSame( 'ab-card ab-procard', $main->item( 0 )->getAttribute( 'class' ), 'The card «AlphaBridge Pro» first here.' );
+		// The section «Takeover» since Z8 (decision 35, branch 12), above the
+		// boxes of add-ons (AB_MCP_Transfer_View).
 		self::assertSame( 'ab-staging-transfer', $main->item( 1 )->getAttribute( 'id' ), 'Then the section «Takeover».' );
 		// Then the open swaps Free reads itself (Z8b branch 10, P4), where no
 		// add-on names them: here not known, as this suite has no database.
 		self::assertSame( 'ab-staging ab-staging-transfer__swaps', $main->item( 2 )->getAttribute( 'class' ), 'Then the open swaps of plugins and themes.' );
-		self::assertSame( 'addon-staging', $main->item( 3 )->getAttribute( 'id' ), 'Then the boxes of add-ons.' );
+		self::assertSame( 'ab-moreset ab-moreset--staging', $main->item( 3 )->getAttribute( 'class' ), 'Then «More settings».' );
 		self::assertSame( 4, $main->length );
+		$more = $x->query( '/html/body/div/div[@class="ab-main"]/details/*' );
+		self::assertSame( array( 'summary', 'ab-staging-card', 'addon-staging' ), array( $more->item( 0 )->nodeName, $more->item( 1 )->getAttribute( 'id' ), $more->item( 2 )->getAttribute( 'id' ) ), 'In it the card «Staging», then the boxes of add-ons.' );
+		self::assertSame( 3, $more->length );
+		self::assertTrue( $main->item( 3 )->hasAttribute( 'open' ), 'Open after a form of its own (staging_saved).' );
 		self::assertSame( 1, $x->query( '//section[@id="ab-staging-card"]//details[contains(@class, "ab-staging-card__fold")]' )->length, 'The card folds here too.' );
 
 		foreach ( array( 'addon-old-main', 'addon-connection', 'addon-side', 'ab-mode', 'ab-connect', 'ab-fine', 'ab-caps', 'ab-connections', 'ab-log', 'ab-doctor' ) as $id ) {
@@ -294,7 +302,7 @@ final class AdminPagesTest extends TestCase {
 	public function testThePageStagingCarriesWhatAdminJsUsesThere(): void {
 		$x = self::xpath( self::staging_page() );
 		foreach ( array(
-			'//div[@class="wrap ab-mcp ab-mcp--staging"]/div[@class="ab-main"]/section[@id="ab-staging-card"]',
+			'//div[@class="wrap ab-mcp ab-mcp--staging"]/div[@class="ab-main"]/details[contains(@class, "ab-moreset--staging")]/section[@id="ab-staging-card"]',
 			'//section[@id="ab-staging-card"]/p[contains(@class, "ab-staging-card__state")]',
 			'//section[@id="ab-staging-card"]/details[contains(@class, "ab-staging-card__fold")]/summary[@class="ab-staging-card__summary"]',
 			'//details[contains(@class, "ab-staging-card__fold")]//div[@id="ab-staging-checklist"]',

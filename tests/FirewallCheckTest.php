@@ -647,7 +647,10 @@ final class FirewallCheckTest extends TestCase {
 
 		self::assertSame( 'redirect', $exit->kind );
 		self::assertStringContainsString( 'ab_notice=checked', $exit->detail );
-		self::assertStringEndsWith( '#ab-oauth-chatgpt', $exit->detail );
+		// Since O1, part 3: the finding stands in «How ChatGPT signs in»
+		// under «More settings» → «Connection check»; the address names that
+		// block, and admin.js unfold() opens the row around it.
+		self::assertStringEndsWith( '#ab-signin', $exit->detail );
 		self::assertSame( 1, self::probes() );
 		self::assertSame( 'blocked', AB_MCP_OAuth::firewall_check()['verdict'] );
 	}

@@ -2075,6 +2075,80 @@
 	margin: 18px 0 0;
 }
 
+/* ---------- «Staging»: the card of the state (O1, part 3) ---------- */
+
+.ab-mcp .ab-place__lead {
+	margin: 0 0 10px;
+	color: var(--ab-ink);
+	font-size: 15px;
+	line-height: 1.55;
+}
+
+.ab-mcp .ab-staging-place > .ab-direct__status {
+	margin: 0 0 14px;
+	color: var(--ab-soft);
+	font-size: 13.5px;
+	line-height: 1.55;
+}
+
+/* The one box before «Make a staging copy»: the same yellow field as the
+ * box under the switch for write access. */
+.ab-mcp .ab-place__agree {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+	margin: 0 0 16px;
+	padding: 16px 18px;
+	border: 1px solid #ebd39a;
+	border-radius: 12px;
+	background: #fff5e0;
+	color: var(--ab-ink);
+}
+
+.ab-mcp .ab-place__form > p {
+	margin: 0;
+}
+
+/* «Your staging copy is ready»: the green line, the big key under it. */
+.ab-mcp .ab-ready__head {
+	display: flex;
+	gap: 12px;
+	align-items: center;
+	margin: 0 0 16px;
+	padding: 14px 18px;
+	border: 1px solid #bfe3c9;
+	border-radius: 12px;
+	background: #ecf8ef;
+	color: #14532d;
+	font-weight: 600;
+}
+
+.ab-mcp .ab-ready__tick {
+	color: var(--ab-ok);
+	font-size: 20px;
+}
+
+.ab-mcp .ab-ready__title,
+.ab-mcp .ab-ready__address {
+	display: block;
+}
+
+.ab-mcp .ab-ready__address {
+	color: #2f5d3c;
+	font-weight: 400;
+	overflow-wrap: anywhere;
+}
+
+.ab-mcp .ab-ready__go {
+	margin: 0;
+}
+
+.ab-mcp .ab-ready__small {
+	margin: 8px 0 0;
+	color: var(--ab-soft);
+	font-size: 13.5px;
+}
+
 /* ---------- «More settings» ---------- */
 
 .ab-mcp .ab-moreset {
@@ -2165,6 +2239,11 @@
 	padding: 0 0 18px;
 }
 
+/* On «Staging» the card «Staging» stands under the link as it is. */
+.ab-mcp .ab-moreset--staging > .ab-card {
+	margin: 8px 0 18px;
+}
+
 /* A card under a row is part of the row: no frame of its own. */
 .ab-mcp .ab-moreset__body > .ab-card {
 	margin: 0 0 14px;
@@ -2226,7 +2305,8 @@
 	}
 
 	.ab-mcp .ab-mode,
-	.ab-mcp .ab-mode__dialog {
+	.ab-mcp .ab-mode__dialog,
+	.ab-mcp .ab-place__agree {
 		border: 2px solid CanvasText;
 	}
 

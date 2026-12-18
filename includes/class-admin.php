@@ -915,13 +915,15 @@ class AB_MCP_Admin {
 
 	/**
 	 * The button «Check again» under the status line: run the firewall
-	 * self-test now and land on its finding.
+	 * self-test now and land on its finding, the block «How ChatGPT signs
+	 * in» under «More settings» → «Connection check» (#ab-signin; admin.js
+	 * unfold() opens the row around it), where the notice says it stands.
 	 */
 	public function handle_firewall_check() {
 		$this->guard();
 		check_admin_referer( 'ab_mcp_firewall_check' );
 		AB_MCP_OAuth::run_firewall_check();
-		$this->redirect( 'checked', 'ab-oauth-chatgpt' );
+		$this->redirect( 'checked', 'ab-signin' );
 	}
 
 	/**
@@ -1158,12 +1160,41 @@ class AB_MCP_Admin {
 	 * POST and its own nonce; AB_MCP_Sync_Copy::prepare() confirms this site
 	 * as the production site where its role is open and stores the secret
 	 * the copy reports with. The outcome shows at the section «Takeover».
+	 *
+	 * Since O1 (H3, in the order B1 after Prüfstelle 1) only with the one
+	 * box, for the wording in force: (1) a form that showed another wording
+	 * (an older tab, another licence, another language) or comes without
+	 * the box prepares nothing and says what to do on which page; (2) the
+	 * agreement is stored first, bound to no copy, and noted in the log
+	 * (AB_MCP_Site_Mode::record_copy_consent()); where it does not read
+	 * back nothing is prepared; (3) prepare() as before; (4) where it
+	 * prepared, the agreement is bound to the end of that preparation
+	 * (AB_MCP_Site_Mode::bind_copy_consent()); where it refused, the
+	 * agreement stays unbound and holds for no copy. The box does not switch
+	 * write access of this site on.
 	 */
 	public function handle_staging_copy() {
 		$this->guard();
 		$this->transfer_post_only();
 		check_admin_referer( 'ab_mcp_staging_copy' );
-		$this->transfer_done( AB_MCP_Sync_Copy::outcome( AB_MCP_Sync_Copy::prepare( get_current_user_id() ) ) );
+		$version = isset( $_POST['notice_version'] ) ? sanitize_text_field( wp_unslash( $_POST['notice_version'] ) ) : '';
+		$hash    = isset( $_POST['notice_hash'] ) ? sanitize_text_field( wp_unslash( $_POST['notice_hash'] ) ) : '';
+		if ( AB_MCP_Site_Mode::NOTICE_VERSION !== $version || ! hash_equals( AB_MCP_Site_Mode::copy_notice_hash(), $hash ) ) {
+			$this->transfer_done( new WP_Error( 'ab_mcp_copy_stale', __( 'No staging copy was prepared: the text of the box has changed since this page was loaded. Open the page AlphaBridge → Staging again, tick the box and click Make a staging copy.', 'alphabridge-mcp' ) ) );
+		}
+		$ticked = isset( $_POST['copy_consent'] ) ? sanitize_text_field( wp_unslash( $_POST['copy_consent'] ) ) : '';
+		if ( '1' !== $ticked ) {
+			$this->transfer_done( new WP_Error( 'ab_mcp_copy_unconfirmed', __( 'No staging copy was prepared: tick the box above the button on the page AlphaBridge → Staging, then click Make a staging copy again.', 'alphabridge-mcp' ) ) );
+		}
+		$consent = AB_MCP_Site_Mode::record_copy_consent( get_current_user_id() );
+		if ( null === $consent ) {
+			$this->transfer_done( new WP_Error( 'ab_mcp_copy_unsaved', __( 'No staging copy was prepared: your agreement could not be saved. Try again later on the page AlphaBridge → Staging; if it keeps failing, ask the host to check that the database accepts writes to the options of this site.', 'alphabridge-mcp' ) ) );
+		}
+		$prepared = AB_MCP_Sync_Copy::prepare( get_current_user_id() );
+		if ( ! is_wp_error( $prepared ) ) {
+			AB_MCP_Site_Mode::bind_copy_consent( $consent, $prepared['until'] );
+		}
+		$this->transfer_done( AB_MCP_Sync_Copy::outcome( $prepared ) );
 	}
 
 	/* ------------------------------------------------- the takeover */
@@ -1658,20 +1689,25 @@ class AB_MCP_Admin {
 	}
 
 	/**
-	 * Render the page «Staging»: its heading and one sentence, the marker
-	 * WordPress puts admin notices after, the notice of a form, the line of
-	 * an interrupted run (Z8), the card «Staging» as it stood on the
-	 * settings page (it folds per user here too), the section «Takeover»
-	 * (Z8, decision 35; AB_MCP_Transfer, AB_MCP_Transfer_View), the open
-	 * swaps of plugins and themes where no add-on names them (Z8b branch 10),
-	 * and the boxes add-ons hang below them. One column, no side column.
+	 * Render the page «Staging» (O1, the picture of 18.12.2026): its heading
+	 * and one sentence, the marker WordPress puts admin notices after, the
+	 * notice of a form, the line of an interrupted run (Z8); then one column:
+	 * the card of the state with «Make a staging copy» and its box
+	 * (transfer_pickup_html()), the card «AlphaBridge Pro» (free edition
+	 * only), the section «Takeover» (Z8, decision 35; AB_MCP_Transfer,
+	 * AB_MCP_Transfer_View), the open swaps of plugins and themes where no
+	 * add-on names them (Z8b branch 10), and «More settings», folded (14a):
+	 * the card «Staging» as it stood (it folds per user inside, as before)
+	 * and the boxes add-ons hang below it. «More settings» opens after a
+	 * form of its own (staging_form_came()) and, in the browser, to an
+	 * address naming a part inside (admin.js unfold()). No side column.
 	 */
 	public function render_staging() {
 		$this->guard();
 
 		echo '<div class="wrap ab-mcp ab-mcp--staging">';
-		echo '<h1>' . esc_html__( 'Staging', 'alphabridge-mcp' ) . '</h1>';
-		echo '<p class="ab-lead">' . esc_html__( 'Try changes on a staging copy first: everything this site needs for that is set here.', 'alphabridge-mcp' ) . '</p>';
+		echo '<h1 class="ab-title">' . esc_html__( 'Staging', 'alphabridge-mcp' ) . '</h1>';
+		echo '<p class="ab-lead">' . esc_html__( 'Try changes on a private copy first. Put them live when you like them.', 'alphabridge-mcp' ) . '</p>';
 		echo '<hr class="wp-header-end">';
 		$this->notice();
 		// The section «Takeover» (Z8, decision 35), read once for the page:
@@ -1688,18 +1724,23 @@ class AB_MCP_Admin {
 		// phpcs:enable WordPress.Security.NonceVerification.Recommended
 		echo AB_MCP_Transfer_View::interrupted_line( $transfer['open'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside interrupted_line().
 		echo '<div class="ab-main">';
-		echo $this->staging_card_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside staging_card_html().
 		echo $this->transfer_pickup_html( $transfer ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside transfer_pickup_html().
+		echo $this->pro_card_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside pro_card_html().
 		echo AB_MCP_Transfer_View::html( $transfer ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside AB_MCP_Transfer_View::html().
 		echo AB_MCP_Transfer_View::swaps_html( AB_MCP_Transfer::swaps_shown() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside AB_MCP_Transfer_View::swaps_html().
 
+		echo '<details class="ab-moreset ab-moreset--staging"' . ( self::staging_form_came() ? ' open' : '' ) . '><summary class="ab-moreset__summary">' . esc_html__( 'More settings', 'alphabridge-mcp' ) . '</summary>';
+		echo $this->staging_card_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside staging_card_html().
+
 		/**
 		 * Add-ons render boxes on the page «Staging» here, below the card
-		 * «Staging»: the Pro add-on's undo window and Site Deploy.
+		 * «Staging»: the Pro add-on's undo window and Site Deploy. Since O1
+		 * at the end of «More settings» there.
 		 *
 		 * @since 4.16.0
 		 */
 		do_action( 'ab_mcp_admin_boxes_staging' );
+		echo '</details>';
 
 		echo '</div>'; // column.
 		echo '</div>'; // wrap.
@@ -2139,12 +2180,24 @@ class AB_MCP_Admin {
 	 * @return bool
 	 */
 	private function staging_card_open() {
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Display-only notice key; no state is changed.
-		$notice = isset( $_GET['ab_notice'] ) ? sanitize_key( wp_unslash( $_GET['ab_notice'] ) ) : '';
-		if ( 0 === strpos( $notice, 'staging_' ) || 0 === strpos( $notice, 'preview_' ) ) {
+		if ( self::staging_form_came() ) {
 			return true;
 		}
 		return '1' !== (string) get_user_meta( get_current_user_id(), self::STAGING_CARD_FOLDED, true );
+	}
+
+	/**
+	 * Did the page come from a form of the card «Staging»: a notice of the
+	 * role, the key, «Staging first» or the preview protection? Then the
+	 * card and «More settings» around it open, so its notice and anchor
+	 * land in sight.
+	 *
+	 * @return bool
+	 */
+	private static function staging_form_came() {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Display-only notice key; no state is changed.
+		$notice = isset( $_GET['ab_notice'] ) ? sanitize_key( wp_unslash( $_GET['ab_notice'] ) ) : '';
+		return 0 === strpos( $notice, 'staging_' ) || 0 === strpos( $notice, 'preview_' );
 	}
 
 	/**
@@ -2619,7 +2672,34 @@ class AB_MCP_Admin {
 			$lage['address'] = $pair['partner_url'];
 		}
 		$pickup = $transfer['entrance']['pickup'] ?? AB_MCP_Sync_Pickup::state();
-		return ( null !== $lage && 'none' !== $lage['state'] ? $this->place_html( $lage ) : '' ) . AB_MCP_Transfer_View::pickup_html( $pickup, $transfer, AB_MCP_Sync_Pickup::footprint(), AB_MCP_Transfer_View::auto_key( 'pickup|' . $print ) );
+		return $this->copy_ready_html( $transfer, $pair ) . ( null !== $lage && 'none' !== $lage['state'] ? $this->place_html( $lage ) : '' ) . AB_MCP_Transfer_View::pickup_html( $pickup, $transfer, AB_MCP_Sync_Pickup::footprint(), AB_MCP_Transfer_View::auto_key( 'pickup|' . $print ) );
+	}
+
+	/**
+	 * «Your staging copy is ready» (O1; B3 after Codex), on the live site
+	 * in the state ready: the key of its copy is confirmed (the section
+	 * «Takeover» reads anchored) and the first fetch is done (the latest
+	 * report of that copy is complete, report done). Before that the
+	 * sentences of fetching and replacing say where it stands; they stay
+	 * below this card after it too. The address of the copy, and «Open the
+	 * copy» in a new tab (opening it without signing in again comes with
+	 * the branch E). '' in any other state.
+	 *
+	 * @param array      $transfer AB_MCP_Transfer::view() of the page.
+	 * @param array|null $pair     The pair of this site (AB_MCP_Staging::record()).
+	 * @return string HTML, escaped.
+	 */
+	private function copy_ready_html( array $transfer, $pair ) {
+		$report = $transfer['report'] ?? null;
+		if ( empty( $transfer['anchored'] ) || ! is_array( $report ) || empty( $report['done'] ) || ! is_array( $pair ) ) {
+			return '';
+		}
+		$address = (string) $pair['partner_url'];
+		$html    = '<section class="ab-card ab-ready" aria-labelledby="ab-ready-title">';
+		$html   .= '<p class="ab-ready__head"><span class="ab-ready__tick" aria-hidden="true">✓</span><span><span class="ab-ready__title" id="ab-ready-title">' . esc_html__( 'Your staging copy is ready', 'alphabridge-mcp' ) . '</span><small class="ab-ready__address">' . esc_html( $address ) . '</small></span></p>';
+		$html   .= '<p class="ab-ready__go"><a class="ab-btn ab-btn--big" href="' . esc_url( $address ) . '" target="_blank" rel="noopener">' . esc_html__( 'Open the copy', 'alphabridge-mcp' ) . '<span class="screen-reader-text"> ' . esc_html__( '(opens in a new tab)', 'alphabridge-mcp' ) . '</span></a></p>';
+		$html   .= '<p class="ab-ready__small">' . esc_html__( 'Look at it and let your AI work there.', 'alphabridge-mcp' ) . '</p>';
+		return $html . '</section>';
 	}
 
 	/**
@@ -2741,7 +2821,14 @@ class AB_MCP_Admin {
 			default: // unread.
 				$text = __( 'Where the staging copy stands could not be read: the database did not answer. Open this page again in a minute; if it stays so, ask the host to check the database of this site.', 'alphabridge-mcp' );
 		}
-		$html = '<div class="ab-staging ab-staging-place" id="ab-staging-place"><p class="ab-direct__status">' . esc_html( $text ) . '</p>';
+		$html = '<section class="ab-card ab-staging-place" id="ab-staging-place">';
+		if ( $button ) {
+			// Where the button stands: the card «Make a staging copy» (O1),
+			// above the sentence of the state as it was.
+			$html .= '<h2 class="ab-card__title">' . esc_html__( 'Make a staging copy', 'alphabridge-mcp' ) . '</h2>';
+			$html .= '<p class="ab-place__lead">' . esc_html__( 'A private twin of this site. Your AI works there. Nothing changes here until you say so.', 'alphabridge-mcp' ) . '</p>';
+		}
+		$html .= '<p class="ab-direct__status">' . esc_html( $text ) . '</p>';
 		if ( '' !== $look ) {
 			// While the live site waits for its copy the page looks again by
 			// itself with the look of free#190 (admin.js look(): 1, 6, 21, 36
@@ -2754,9 +2841,7 @@ class AB_MCP_Admin {
 			$html .= '<form data-ab-auto-key="' . esc_attr( AB_MCP_Transfer_View::auto_key( 'place|' . (int) $lage['until'] ) ) . '" data-ab-auto-look="0"><p class="ab-note" data-ab-auto-hide>' . esc_html( $look ) . ' <a href="' . esc_url( admin_url( 'admin.php?page=' . AB_MCP_Guidance::PAGES['staging'] ) ) . '">' . esc_html__( 'Check again', 'alphabridge-mcp' ) . '</a></p></form>';
 		}
 		if ( $button ) {
-			$html .= '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">' . wp_nonce_field( 'ab_mcp_staging_copy', '_wpnonce', true, false );
-			$html .= '<input type="hidden" name="action" value="ab_mcp_staging_copy">';
-			$html .= '<p><button class="ab-btn">' . esc_html__( 'Make a staging copy', 'alphabridge-mcp' ) . '</button></p></form>';
+			$html .= self::copy_form_html();
 		}
 		if ( 'staging_copy' === $lage['state'] ) {
 			$html .= '<p>' . $this->ext_button( $link, __( 'Open the Staging page of the live site', 'alphabridge-mcp' ) ) . '</p>';
@@ -2764,7 +2849,32 @@ class AB_MCP_Admin {
 			// Beside the button, Other ways jumps to «Save and fetch» (K5).
 			$html .= '<p class="ab-note"><a href="' . esc_attr( $button ? '#' . self::STAGING_TRUST : $link ) . '">' . esc_html__( 'Other ways', 'alphabridge-mcp' ) . '</a></p>';
 		}
-		return $html . '</div>';
+		return $html . '</section>';
+	}
+
+	/**
+	 * The form of «Make a staging copy» (H3 of O1): the one box before the
+	 * button, in the wording of AB_MCP_Site_Mode::copy_checkbox_text() (the
+	 * Terms of Use only without a paid licence), the line about statutory
+	 * rights and the link to the terms under it, then the big button. The
+	 * form carries the version and the hash of the wording it shows, so
+	 * handle_staging_copy() records exactly that. The browser asks for the
+	 * box before it sends (required); admin.js keeps the button locked until
+	 * it is ticked. «Other ways» beside it asks for no box.
+	 *
+	 * @return string HTML, escaped.
+	 */
+	private static function copy_form_html() {
+		$html  = '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="ab-place__form">' . wp_nonce_field( 'ab_mcp_staging_copy', '_wpnonce', true, false );
+		$html .= '<input type="hidden" name="action" value="ab_mcp_staging_copy">';
+		$html .= '<input type="hidden" name="notice_version" value="' . esc_attr( AB_MCP_Site_Mode::NOTICE_VERSION ) . '">';
+		$html .= '<input type="hidden" name="notice_hash" value="' . esc_attr( AB_MCP_Site_Mode::copy_notice_hash() ) . '">';
+		$html .= '<div class="ab-place__agree">';
+		$html .= '<label class="ab-mode__confirm"><input type="checkbox" class="ab-place__consent" name="copy_consent" value="1" required><span>' . esc_html( AB_MCP_Site_Mode::copy_checkbox_text() ) . '</span></label>';
+		$html .= '<p class="ab-mode__rights">' . esc_html( AB_MCP_Site_Mode::notice_text() ) . '</p>';
+		$html .= '<p class="ab-mode__terms-link"><a href="' . esc_url( AB_MCP_Site_Mode::terms_url() ) . '" target="_blank" rel="noopener">' . esc_html__( 'Read the Terms of Use', 'alphabridge-mcp' ) . '<span class="screen-reader-text"> ' . esc_html__( '(opens in a new tab)', 'alphabridge-mcp' ) . '</span></a></p>';
+		$html .= '</div>';
+		return $html . '<p><button class="ab-btn ab-btn--big ab-place__go">' . esc_html__( 'Make a staging copy', 'alphabridge-mcp' ) . '</button></p></form>';
 	}
 
 	/**

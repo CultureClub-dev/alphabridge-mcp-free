@@ -583,7 +583,9 @@ async function runStagingPage( { hash = '', open = true } ) {
 	details.open    = open;
 	const stateLine = node( 'P', { class: 'ab-direct__status ab-staging-card__state' } );
 	const card      = node( 'SECTION', { id: 'ab-staging-card', class: 'ab-card ab-staging-card' }, [ node( 'P', { class: 'ab-eyebrow' } ), node( 'H2', { id: 'ab-staging-card-title', class: 'ab-card__title' } ), stateLine, details ] );
-	const wrap      = node( 'DIV', { class: 'wrap ab-mcp ab-mcp--staging' }, [ node( 'H1' ), node( 'P', { class: 'ab-lead' } ), node( 'HR', { class: 'wp-header-end' } ), node( 'DIV', { class: 'ab-main' }, [ card ] ) ] );
+	// Since O1 the card stands in «More settings», folded (14a).
+	const more      = node( 'DETAILS', { class: 'ab-moreset ab-moreset--staging' }, [ node( 'SUMMARY', { class: 'ab-moreset__summary' } ), card ] );
+	const wrap      = node( 'DIV', { class: 'wrap ab-mcp ab-mcp--staging' }, [ node( 'H1', { class: 'ab-title' } ), node( 'P', { class: 'ab-lead' } ), node( 'HR', { class: 'wp-header-end' } ), node( 'DIV', { class: 'ab-main' }, [ more ] ) ] );
 	const body      = node( 'BODY', {}, [ wrap ] );
 	const document = {
 		body,
@@ -613,13 +615,14 @@ async function runStagingPage( { hash = '', open = true } ) {
 		}
 		await new Promise( ( r ) => setTimeout( r, 0 ) );
 	};
-	return { sent, click, onBtn, renewBtn, offForm, password, reveal, status, details, summary, preview, replaced };
+	return { sent, click, onBtn, renewBtn, offForm, password, reveal, status, details, summary, preview, replaced, more };
 }
 
 {
 	// Landing after «Switch off» (…#ab-preview) on a card the user folded.
 	const page = await runStagingPage( { hash: '#ab-preview', open: false } );
 	assert.equal( page.details.open, true, 'the address opens the folded card at the part it names' );
+	assert.equal( page.more.open, true, 'and «More settings» around it' );
 	assert.equal( page.preview.scrolled, true, 'and lands on it' );
 	assert.equal( page.sent.length, 0, 'loading sends nothing' );
 	assert.deepEqual( page.replaced, [], '«Staging» itself never leads on' );
@@ -1185,6 +1188,36 @@ const recent = () => JSON.stringify( { click: Date.now() - 60000 } );
 	const open = runAuto( { forms: [ 'open' ], store: tab.store, clock, session: {} } );
 	open.tick();
 	assert.deepEqual( open.sent.map( ( s ) => [ s.fields.action, s.fields.pickup ] ), [ [ 'ab_mcp_transfer_pickup', 'begin' ] ], 'fetching begins without a click' );
+	cases++;
+}
+
+/* ---- «Make a staging copy» on «Staging» (O1, part 3): the button stays
+ * locked until its one box is ticked, and locks again when the box is
+ * cleared; a change elsewhere leaves it as it is. ---- */
+{
+	const listeners = {};
+	const go   = { disabled: false };
+	const form = { querySelector( sel ) { return '.ab-place__go' === sel ? go : null; } };
+	const box  = { form, checked: false, classList: { contains: ( c ) => 'ab-place__consent' === c } };
+	const other = { form, checked: true, classList: { contains: () => false } };
+	const document = {
+		addEventListener( kind, fn ) { ( listeners[ kind ] = listeners[ kind ] || [] ).push( fn ); },
+		querySelector() { return null; },
+		querySelectorAll( sel ) { return '.ab-place__consent' === sel ? [ box ] : []; },
+		getElementById() { return null; },
+	};
+	const window = { abMcpAdmin: { ajaxUrl: '', nonce: 'n', screen: 'staging', stagingAnchors: [], stagingUrl: '' }, location: { hash: '' }, localStorage: { getItem() { return null; }, setItem() {} }, addEventListener() {} };
+	vm.runInNewContext( code, { document, window, console } );
+	const change = ( target ) => { for ( const fn of listeners.change || [] ) { fn( { target } ); } };
+	assert.equal( go.disabled, true, 'locked until the box is ticked' );
+	change( other );
+	assert.equal( go.disabled, true, 'another field leaves it locked' );
+	box.checked = true;
+	change( box );
+	assert.equal( go.disabled, false, 'ticked: «Make a staging copy» works' );
+	box.checked = false;
+	change( box );
+	assert.equal( go.disabled, true, 'cleared: locked again' );
 	cases++;
 }
 

@@ -847,8 +847,20 @@ final class StagingTransferTest extends TestCase {
 		ob_start();
 		( new AB_MCP_Admin() )->render_staging();
 		$html = (string) ob_get_clean();
-		self::assertLessThan( strpos( $html, 'id="ab-staging-transfer"' ), strpos( $html, 'id="ab-staging-card"' ) );
+		// Since O1 (the accepted picture): «Takeover» once, after the card of
+		// the state and the card «AlphaBridge Pro», before «More settings»
+		// with the card «Staging» in it. The name stays (karte/page-section).
+		// The card of the state needs the classes of the copy, which load
+		// only in StagingPageTest (its own processes); there it stands first
+		// (testThePageFromTopToBottom). Here none is open, so no swaps.
 		self::assertSame( 1, substr_count( $html, 'id="ab-staging-transfer"' ) );
+		$x     = self::xpath( $html );
+		$order = array();
+		foreach ( $x->query( '//div[@class="ab-main"]/*' ) as $el ) {
+			$order[] = $el->getAttribute( 'id' ) ?: $el->getAttribute( 'class' );
+		}
+		self::assertSame( array( 'ab-card ab-procard', 'ab-staging-transfer', 'ab-moreset ab-moreset--staging' ), $order, 'Pro, «Takeover», «More settings».' );
+		self::assertSame( 1, $x->query( '//details[contains(@class, "ab-moreset--staging")]/section[@id="ab-staging-card"]' )->length, 'The card «Staging» in «More settings», after «Takeover».' );
 	}
 
 	/* --------------------------------------------------------- handlers */

@@ -5563,9 +5563,6 @@ msgstr "Un assistant le vérifie d’ici : wp_staging_status avec check_partner=
 msgid "AI Connection"
 msgstr "Connexion IA"
 
-msgid "Try changes on a staging copy first: everything this site needs for that is set here."
-msgstr "Essayez d’abord les modifications sur une copie de staging : tout ce dont ce site a besoin pour cela se règle ici."
-
 #, php-format
 msgid "Old address: %s"
 msgstr "Ancienne adresse : %s"
@@ -12573,3 +12570,27 @@ msgstr "$99/an"
 
 msgid "$19/month"
 msgstr "$19/mois"
+
+msgid "No staging copy was prepared: the text of the box has changed since this page was loaded. Open the page AlphaBridge → Staging again, tick the box and click Make a staging copy."
+msgstr "Aucune copie de staging n’a été préparée : le texte de la case a changé depuis le chargement de cette page. Ouvrez à nouveau la page AlphaBridge → Staging, cochez la case et cliquez sur « Créer une copie de staging »."
+
+msgid "No staging copy was prepared: tick the box above the button on the page AlphaBridge → Staging, then click Make a staging copy again."
+msgstr "Aucune copie de staging n’a été préparée : cochez la case au-dessus du bouton sur la page AlphaBridge → Staging, puis cliquez à nouveau sur « Créer une copie de staging »."
+
+msgid "No staging copy was prepared: your agreement could not be saved. Try again later on the page AlphaBridge → Staging; if it keeps failing, ask the host to check that the database accepts writes to the options of this site."
+msgstr "Aucune copie de staging n’a été préparée : votre accord n’a pas pu être enregistré. Réessayez plus tard sur la page AlphaBridge → Staging ; si l’échec persiste, demandez à l’hébergeur de vérifier que la base de données accepte les écritures dans les options de ce site."
+
+msgid "Try changes on a private copy first. Put them live when you like them."
+msgstr "Essayez d’abord les modifications sur une copie privée. Mettez-les en ligne quand elles vous plaisent."
+
+msgid "Your staging copy is ready"
+msgstr "Votre copie de staging est prête"
+
+msgid "Open the copy"
+msgstr "Ouvrir la copie"
+
+msgid "Look at it and let your AI work there."
+msgstr "Regardez-la et laissez votre IA y travailler."
+
+msgid "A private twin of this site. Your AI works there. Nothing changes here until you say so."
+msgstr "Un jumeau privé de ce site. Votre IA y travaille. Rien ne change ici tant que vous ne le décidez pas."
