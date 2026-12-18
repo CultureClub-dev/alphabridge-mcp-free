@@ -1101,7 +1101,13 @@ final class SyncCodeWithoutEntranceTest extends TestCase {
 		$closed = self::refused( self::revert_plan( $three['run'] ), 'ab_mcp_sync_run_edition' );
 		self::assertStringNotContainsString( 'as checked on the page', $closed, 'Not for the closed run.' );
 		self::assertStringContainsString( 'by hand in wp-admin', $closed, 'The way of the code without the entrance (N4).' );
+		// With Pro the tool reaches the refusal of the code without the entrance (no_code()): «Close as checked» is named there only where the one decision says z1 or z2.
+		\AB_MCP_IT_Edition::reset();
+		\AB_MCP_IT_Edition::pro();
+		self::assertStringNotContainsString( 'as checked on the page', self::refused( self::revert_plan( $three['run'] ), 'ab_mcp_sync_revert_code' ), 'With Pro: not for the closed run.' );
 		$five = self::made( 'push', array( self::step_of( $three['pair'] ) ) );
+		self::assertStringNotContainsString( 'as checked on the page', self::refused( self::revert_plan( $five ), 'ab_mcp_sync_revert_code' ), 'With Pro: not for a run of the code open.' );
+		\AB_MCP_IT_Edition::end();
 		self::assertStringNotContainsString( 'as checked on the page', self::refused( self::revert_plan( $five ), 'ab_mcp_sync_run_edition' ), 'Not for a run of the code open: a run is made again.' );
 	}
 
