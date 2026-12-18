@@ -8,6 +8,10 @@
  * status and abort go. Each refusal names the way of the person, with the
  * address of the page. The edition is read fail closed: only 'pro',
  * 'agency' and 'trial' (as AB_MCP_Option_Guard reads it).
+ * Part 2, the way back (F3, N1, N2, N4, T7, T8): in Free a connection plans
+ * no new way back with wp_site_revert and is given the way of the person as
+ * it goes for the run; a way back begun under Pro ends, and an open run of
+ * the way back is aborted.
  *
  * The edition is set here by each case itself (AB_MCP_IT_Edition, never
  * through the helpers that set it for a run of an assistant), so that a case
@@ -57,6 +61,53 @@ final class SyncAiRunTest extends TestCase {
 	/** wp_site_push through the gate of the plugin as an assistant calls it, the edition as the case set it. */
 	private static function push( array $a ) {
 		return AB_MCP_REST_Controller::run_tool( 'wp_site_push', self::def( 'wp_site_push' ), $a );
+	}
+
+	/** wp_site_revert through the gate of the plugin as an assistant calls it, the edition as the case set it. */
+	private static function revert( array $a ) {
+		return AB_MCP_REST_Controller::run_tool( 'wp_site_revert', self::def( 'wp_site_revert' ), $a );
+	}
+
+	/** A run of the assistant on these entries, begun under Pro (Pro stays): its number. */
+	private static function begun_under_pro( array $names ): int {
+		AB_MCP_IT_Edition::pro();
+		$args    = self::planned( $names )['args'];
+		$preview = self::previewed( self::push( $args ), 'Pro' );
+		$run     = self::push( $args + array( 'confirm_token' => $preview['confirm_token'] ) );
+		self::assertIsArray( $run, is_wp_error( $run ) ? $run->get_error_message() : '' );
+		return (int) $run['run_id'];
+	}
+
+	/** The way back of a run planned and confirmed over the tool: the answer of the begin. */
+	private static function way_back_begun( int $run_id, string $why ): array {
+		$args    = array( 'action' => 'plan', 'run_id' => $run_id );
+		$preview = self::revert( $args );
+		self::assertIsArray( $preview, $why . ': ' . ( is_wp_error( $preview ) ? $preview->get_error_code() . ' ' . $preview->get_error_message() : '' ) );
+		$begun = self::revert( $args + array( 'confirm_token' => (string) ( $preview['confirm_token'] ?? '' ) ) );
+		self::assertIsArray( $begun, $why . ': ' . ( is_wp_error( $begun ) ? $begun->get_error_code() . ' ' . $begun->get_error_message() : '' ) );
+		return $begun;
+	}
+
+	/** wp_site_revert action=next until the way back is closed: its state. */
+	private static function way_back_closed( int $run_id, string $why ): string {
+		for ( $i = 0; $i < 14; $i++ ) {
+			$answer = self::revert( array( 'action' => 'next', 'run_id' => $run_id ) );
+			self::assertIsArray( $answer, $why . ': ' . ( is_wp_error( $answer ) ? $answer->get_error_code() . ' ' . $answer->get_error_message() : '' ) );
+			if ( in_array( $answer['state'], AB_MCP_Sync_Schema::CLOSED, true ) ) {
+				return (string) $answer['state'];
+			}
+		}
+		self::fail( $why . ': the way back did not close.' );
+	}
+
+	/** The first step of a run of this operation still planned: its seq. */
+	private static function planned_of( int $run_id, string $op ): int {
+		foreach ( AB_MCP_Sync_Run::steps( $run_id ) as $step ) {
+			if ( $op === $step['op'] && 'planned' === $step['state'] ) {
+				return (int) $step['seq'];
+			}
+		}
+		self::fail( "No step $op of run $run_id is planned." );
 	}
 
 	/** The runs of this site, closed ones as well. */
@@ -348,5 +399,112 @@ final class SyncAiRunTest extends TestCase {
 		$back  = AB_MCP_Transfer::take_back( $run_id, $seq, (string) ( $forms[ $seq ] ?? '' ), true );
 		self::assertIsString( $back, is_wp_error( $back ) ? $back->get_error_message() : '' );
 		self::assertStringStartsWith( 'Taken back', $back );
+	}
+
+	/* ----------------------------------------------------------------- T7 */
+
+	/**
+	 * T7. Prüft: in Free wp_site_revert action=plan begins no new way back
+	 * for a run of the assistant whose way back has not begun, and answers
+	 * with the way of the person on the page «Staging» as it goes for the
+	 * run (N4): open, first action=abort; interrupted, first «Close as
+	 * checked»; closed, «Take this pair back» per pair from its steps; a
+	 * closed run that wrote nothing, that there is nothing to take back.
+	 * Each with the address of the page and the closing sentence without
+	 * «try again»; no token and no run of the way back come of it.
+	 * Sonst (Rot): the preview of the way back comes.
+	 */
+	public function testInFreeTheAssistantPlansNoNewWayBackAndIsGivenTheWayOfThePerson(): void {
+		self::changed( array( 'ueber', 'kontakt', 'team' ) );
+		$url    = AB_MCP_Guidance::settings_url( AB_MCP_Transfer::ANCHOR );
+		$run_id = self::begun_under_pro( array( 'post:ueber', 'post:kontakt' ) );
+		self::one_more_write( $run_id );
+		AB_MCP_IT_Edition::end();
+		$runs = self::runs();
+		$plan = array( 'action' => 'plan', 'run_id' => $run_id );
+
+		$says = self::refused( self::revert( $plan ), 'Open' );
+		self::assertStringContainsString( sprintf( 'run %d', $run_id ), $says );
+		self::assertStringContainsString( 'wp_site_push action=abort', $says, 'Open: first the abort.' );
+		self::assertStringContainsString( '«Take this pair back»', $says );
+		self::assertStringContainsString( $url, $says, 'The address of the page.' );
+		self::assertStringContainsString( 'Do not call this again in this edition', $says );
+		self::assertStringNotContainsString( 'try again', $says );
+		self::assertSame( 'open', AB_MCP_Sync_Run::get( $run_id )['state'] );
+
+		self::assertTrue( AB_MCP_Sync_Run::update_step( $run_id, self::planned_of( $run_id, 'write' ), array( 'state' => 'begun' ), 'planned' ) );
+		$says = self::refused( self::revert( $plan ), 'Interrupted' );
+		self::assertSame( 'interrupted', AB_MCP_Sync_Run::get( $run_id )['state'] );
+		self::assertStringContainsString( '«Close as checked»', $says, 'Interrupted: first the close of the person.' );
+		self::assertStringNotContainsString( 'action=abort', $says );
+		self::assertStringContainsString( '«Take this pair back»', $says );
+		self::assertStringContainsString( $url, $says );
+
+		$done = AB_MCP_Transfer::close_checked( $run_id, (string) AB_MCP_Transfer::view()['interrupted']['print'], true );
+		self::assertIsString( $done, is_wp_error( $done ) ? $done->get_error_message() : '' );
+		$says = self::refused( self::revert( $plan ), 'Closed' );
+		self::assertStringContainsString( '«Steps»', $says, 'Closed: its steps on the page.' );
+		self::assertStringContainsString( '«Take this pair back»', $says );
+		self::assertStringContainsString( $url, $says );
+		self::assertSame( $runs, self::runs(), 'No run of the way back.' );
+
+		AB_MCP_IT_Edition::reset();
+		$empty = self::begun_under_pro( array( 'post:team' ) );
+		AB_MCP_IT_Edition::end();
+		self::assertIsArray( self::push( array( 'action' => 'abort', 'run_id' => $empty ) ) );
+		self::assertStringContainsString( sprintf( 'No step of run %d wrote anything to take back so far.', $empty ), self::refused( self::revert( array( 'action' => 'plan', 'run_id' => $empty ) ), 'Nothing written' ) );
+	}
+
+	/* ----------------------------------------------------------------- T8 */
+
+	/**
+	 * T8. Prüft: a way back begun under Pro ends or is closed in Free (N1,
+	 * N2): (a) the run reverting goes on with wp_site_revert action=next to
+	 * closed_reverted or closed_findings; (b) interrupted on its way back,
+	 * action=plan without steps leads it on (preview and token), then next
+	 * to its close; (c) an open run of the way back (type revert) keeps the
+	 * answer of its plan, is closed by wp_site_push action=abort as
+	 * closed_aborted, and the answer names no wp_site_revert action=plan but
+	 * the way of the person for the run that wrote; then the site takes a
+	 * new run.
+	 * Sonst (Rot): the lock is too broad (the run stays reverting, or the
+	 * way back is not led on), or the abort sends the assistant to a call
+	 * that is refused in Free.
+	 */
+	public function testAWayBackBegunUnderProEndsInFree(): void {
+		self::changed( array( 'a1', 'a2', 'b1', 'b2', 'c1', 'c2' ) );
+		$closed = array( 'closed_reverted', 'closed_findings' );
+
+		$run_id = self::begun_under_pro( array( 'post:a1', 'post:a2' ) );
+		self::one_more_write( $run_id );
+		self::assertSame( 'reverting', self::way_back_begun( $run_id, '(a) Pro' )['state'] );
+		AB_MCP_IT_Edition::end();
+		self::assertContains( self::way_back_closed( $run_id, '(a)' ), $closed, '(a) reverting ends in Free.' );
+
+		AB_MCP_IT_Edition::reset();
+		$run_id = self::begun_under_pro( array( 'post:b1', 'post:b2' ) );
+		self::one_more_write( $run_id );
+		self::assertSame( 'reverting', self::way_back_begun( $run_id, '(b) Pro' )['state'] );
+		self::assertTrue( AB_MCP_Sync_Run::update_step( $run_id, self::planned_of( $run_id, 'revert' ), array( 'state' => 'begun' ), 'planned' ) );
+		AB_MCP_IT_Edition::end();
+		self::assertSame( 'interrupted', AB_MCP_Sync_Run::settle( AB_MCP_Sync_Run::get( $run_id ) )['state'] );
+		self::assertSame( 'reverting', self::way_back_begun( $run_id, '(b) Free, led on' )['state'] );
+		self::assertContains( self::way_back_closed( $run_id, '(b)' ), $closed, '(b) led on and ended in Free.' );
+
+		AB_MCP_IT_Edition::reset();
+		$run_id = self::begun_under_pro( array( 'post:c1', 'post:c2' ) );
+		self::finish( $run_id );
+		$way = (int) self::way_back_begun( $run_id, '(c) Pro' )['run_id'];
+		self::assertSame( array( 'revert', 'open' ), array( AB_MCP_Sync_Run::get( $way )['type'], AB_MCP_Sync_Run::get( $way )['state'] ) );
+		AB_MCP_IT_Edition::end();
+		$kept = self::revert( array( 'action' => 'plan', 'run_id' => $way ) );
+		self::assertSame( 'ab_mcp_sync_revert_type', is_wp_error( $kept ) ? $kept->get_error_code() : null, '(c) A run of the way back keeps its answer.' );
+		$aborted = self::push( array( 'action' => 'abort', 'run_id' => $way ) );
+		self::assertIsArray( $aborted, is_wp_error( $aborted ) ? $aborted->get_error_message() : '' );
+		self::assertSame( 'closed_aborted', AB_MCP_Sync_Run::get( $way )['state'] );
+		self::assertStringNotContainsString( 'wp_site_revert action=plan', $aborted['next'], '(c) No call that is refused in Free.' );
+		self::assertStringContainsString( sprintf( 'run %d', $run_id ), $aborted['next'], '(c) The run that wrote.' );
+		self::assertStringContainsString( '«Take this pair back»', $aborted['next'] );
+		self::assertNull( AB_MCP_Sync_Run::open_run(), 'The site takes a new run.' );
 	}
 }

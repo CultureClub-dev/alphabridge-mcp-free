@@ -1060,7 +1060,10 @@ final class SyncCodeWithoutEntranceTest extends TestCase {
 	 * eight days later; then a run is made. A plan of the run that does not
 	 * read back is refused (ab_mcp_sync_run_unread), nothing written. The
 	 * refusal of the way back names the close before it, not for the closed
-	 * run and not for a run of the code open.
+	 * run and not for a run of the code open. The licence ended before the
+	 * close (T8 d of «KI nur mit Pro»): the person closes the interrupted run
+	 * of the assistant in Free, and the refusal of a new way back of the
+	 * assistant names the way of the code by hand (N4).
 	 * Sonst: Free stays locked until the licence is renewed.
 	 */
 	public function testWithoutTheEntranceAnInterruptedRunOfTheCodeIsClosedAsCheckedAndNothingIsSwapped(): void {
@@ -1088,15 +1091,18 @@ final class SyncCodeWithoutEntranceTest extends TestCase {
 		self::refused( AB_MCP_Sync_Run::close_checked( $three['run'], self::admin(), true ), 'ab_mcp_sync_run_unread' );
 		self::assertSame( array( 'interrupted', $steps, 'active' ), array( AB_MCP_Sync_Run::get( $three['run'] )['state'], self::steps_of( $three['run'] ), AB_MCP_Sync_Pairs::get( $three['pair'] )['state'] ), 'A plan that does not read back: nothing written.' );
 		$wpdb->update( $table, array( 'plan' => $plan ), array( 'run_id' => $three['run'] ) );
+		\AB_MCP_IT_Edition::end();
 		self::closed_on_page( $three['run'], array( $three['pair'] ) );
 		AB_MCP_Protected_Store::cleanup( $t + 8 * DAY_IN_SECONDS );
 		self::assertSame( $three['old'], self::snap( $three['target'] ), 'Nothing swapped: the old version stays at the target.' );
 		self::assertSame( array(), self::snap( $three['place'] ), 'Nothing moved into the place of the backup.' );
 		self::assertSame( $three['stage'][3], self::snap( $three['stage'][2] ), 'The new version in stage byte for byte.' );
 		self::assertSame( $mark, array( file_get_contents( $three['mark']['mark'] ), file_get_contents( $three['mark']['guide'] ) ), 'The mark, open, and its instruction byte for byte after the clean-up eight days later.' );
-		self::assertStringNotContainsString( 'as checked on the page', self::refused( self::revert_plan( $three['run'] ), 'ab_mcp_sync_revert_code' ), 'Not for the closed run.' );
+		$closed = self::refused( self::revert_plan( $three['run'] ), 'ab_mcp_sync_run_edition' );
+		self::assertStringNotContainsString( 'as checked on the page', $closed, 'Not for the closed run.' );
+		self::assertStringContainsString( 'by hand in wp-admin', $closed, 'The way of the code without the entrance (N4).' );
 		$five = self::made( 'push', array( self::step_of( $three['pair'] ) ) );
-		self::assertStringNotContainsString( 'as checked on the page', self::refused( self::revert_plan( $five ), 'ab_mcp_sync_revert_code' ), 'Not for a run of the code open: a run is made again.' );
+		self::assertStringNotContainsString( 'as checked on the page', self::refused( self::revert_plan( $five ), 'ab_mcp_sync_run_edition' ), 'Not for a run of the code open: a run is made again.' );
 	}
 
 	/**
