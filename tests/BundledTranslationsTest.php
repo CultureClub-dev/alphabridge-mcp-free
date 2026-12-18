@@ -82,14 +82,19 @@ final class BundledTranslationsTest extends TestCase {
 		'Write a review',
 		'Don’t show again',
 		'(opens in a new tab)',
-		// The header of the settings page, around that request (since 4.5.2).
-		'Connect your AI assistant',
-		'Which one do you want to connect to “%s”?',
+		// The card that connects an app, the sign-in for apps where it is
+		// off, «More settings» and the card «AlphaBridge Pro» (since O1; the
+		// band of the page with its figures is gone).
+		'Connect your AI',
+		'Choose your app, then three short steps.',
 		'Assistant',
-		'claude.ai, Desktop, iPhone',
-		'Plus, Pro, Business',
-		'Code editor',
-		'Claude Code, scripts',
+		'Apps cannot sign in to this site right now.',
+		'Let apps sign in',
+		'More settings',
+		'Let your AI run the whole site',
+		"the two prices of Pro\x04%1\$s or %2\$s",
+		'$99/year',
+		'$19/month',
 		'Write access is off on this site, so the tool "%s" did not run: it changes the site, and with write access off AI assistants only read.',
 		'Write access is off on this site, so the tool "%s" did not run: it is one of the reading tools that run only with write access on.',
 		"To allow it, an administrator can switch on write access at the top of AlphaBridge → AI Connection and confirm the notice there; that is at the site owner's own risk, and a current backup is advised.",
@@ -124,12 +129,10 @@ final class BundledTranslationsTest extends TestCase {
 		'Cancel',
 		'Write access on since %1$s · confirmed by %2$s · every connection keeps its access level',
 		'Write access on since %s · set by code, not confirmed on this page · every connection keeps its access level',
-		'%1$s of %2$s tools can run with write access off',
 		'Fine-tuning',
 		'Write access was already on; nothing was changed. What you switched off under Fine-tuning stays off.',
 		'If the account "%s" should be allowed to do this, an administrator can give it a role that allows it under Users.',
 		"date and time format\x04Y-m-d H:i",
-		"%s connection\0%s connections",
 		"%s ability off\0%s abilities off",
 	);
 
@@ -318,11 +321,9 @@ final class BundledTranslationsTest extends TestCase {
 	const SAME_AS_ENGLISH = array(
 		"list separator\x04, ",
 		'AlphaBridge MCP',
-		'Plus, Pro, Business',
 		'SEO',
 		"tool group\x04SEO",
 		"tool group\x04Site Deploy (FTP/SFTP)",
-		'claude.ai, Desktop, iPhone',
 		'WooCommerce',
 		// The staging site (4.15.0): the word every one of these languages uses.
 		'Staging',
@@ -336,7 +337,7 @@ final class BundledTranslationsTest extends TestCase {
 	 */
 	const SAME_AS_ENGLISH_IN = array(
 		'de' => array( "tool group\x04Export", "main group of tools\x04Shop (WooCommerce)", 'Status', 'Token', 'Undo', "main group of tools\x04Undo", "tool group\x04Undo", 'Widgets', "tool group\x04Widgets", 'Plugins & Themes' ),
-		'fr' => array( 'Actions', 'Assistant', 'Claude Code, scripts', 'Guides', 'Widgets', "tool group\x04Widgets", "kind of an object\x04menu", "kind of an object\x04option" ),
+		'fr' => array( 'Actions', 'Assistant', 'Widgets', "tool group\x04Widgets", "kind of an object\x04menu", "kind of an object\x04option" ),
 		'it' => array( "tool group\x04Database", 'Media', "tool group\x04Media", 'Token', 'Password' ),
 		'es' => array( 'Token', 'Widgets', "tool group\x04Widgets" ),
 		'pt' => array( 'Token', 'Widgets', "tool group\x04Widgets" ),
@@ -406,7 +407,7 @@ final class BundledTranslationsTest extends TestCase {
 		// Some of every kind of place a person reads: the settings page, the
 		// consent screen, the log, a refusal, a tool error, the plugin list.
 		foreach ( array(
-			'Connect your AI assistant',
+			'Connect your AI',
 			'%1$s wants to connect to %2$s',
 			'Allow',
 			"status of a tool call in the log\x04denied",
@@ -556,7 +557,7 @@ final class BundledTranslationsTest extends TestCase {
 			self::assertSame( 'Schreibrechte aus (nur lesen)', $mo["site mode\x04Write access off (read only)"] );
 			self::assertSame( 'Schreibrechte an (volle Leistung)', $mo["site mode\x04Write access on (full power)"] );
 			self::assertMatchesRegularExpression( '/^(Deine|Ihre) KI darf diese Website ändern$/u', $mo['Your AI may change this site'] );
-			self::assertSame( 'KI-Assistenten verbinden', $mo['Connect your AI assistant'] );
+			self::assertMatchesRegularExpression( '/^(Deine|Ihre) KI verbinden$/u', $mo['Connect your AI'] );
 			return;
 		}
 		foreach ( self::PINNED[ $language ] as $key => $text ) {

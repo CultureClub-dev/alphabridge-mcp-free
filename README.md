@@ -249,9 +249,8 @@ Its Agency plan adds Site Deploy for agencies and developers: files, themes and 
 published over SFTP onto the server the site runs on; ZIP deploys can run atomically, with
 rollback when the swap fails.
 
-Pro can be tried free for 7 days, no card needed. Both are entirely optional: this free plugin is
-complete on its own and stays fully functional without them. Their source is not part of this
-repository. Details at https://alphabridge-mcp.com.
+Both are entirely optional: this free plugin is complete on its own and stays fully functional
+without them. Their source is not part of this repository. Details at https://alphabridge-mcp.com.
 
 ## Contributing & support
 

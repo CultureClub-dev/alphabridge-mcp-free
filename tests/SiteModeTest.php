@@ -1203,14 +1203,21 @@ final class SiteModeTest extends TestCase {
 
 	/* ---------------------------------------------------- the page itself */
 
-	public function testTheSwitchIsTheFirstThingOnThePage(): void {
+	public function testTheHeadingComesFirstAndTheSwitchIsTheFirstCard(): void {
+		// Since O1 (the picture of 18.12.2026): the heading «AI Connection»
+		// first, the marker for notices right under it, then the switch as
+		// the first card of the one column; no band any more.
 		$x     = $this->page();
 		$first = $x->query( '//div[contains(@class, "ab-mcp")]/*[1]' )->item( 0 );
 
-		self::assertSame( 'section', $first->nodeName );
-		self::assertSame( 'ab-mode', $first->getAttribute( 'id' ) );
-		self::assertSame( 1, $x->query( '//section[@id="ab-mode"]/following::hr[contains(@class, "wp-header-end")]' )->length, 'Notices land below it.' );
-		self::assertSame( 1, $x->query( '//section[@id="ab-mode"]/following::*[contains(concat(" ", @class, " "), " ab-hero ")]' )->length );
+		self::assertSame( 'h1', $first->nodeName );
+		self::assertSame( 'AI Connection', trim( $first->textContent ) );
+		self::assertSame( 1, $x->query( '//div[contains(@class, "ab-mcp")]/h1/following-sibling::*[1][self::hr][contains(@class, "wp-header-end")]' )->length, 'Notices land under the heading.' );
+		self::assertSame( 1, $x->query( '//section[@id="ab-mode"]/preceding::hr[contains(@class, "wp-header-end")]' )->length );
+		$card = $x->query( '//div[contains(@class, "ab-main")]/*[1]' )->item( 0 );
+		self::assertSame( 'section', $card->nodeName );
+		self::assertSame( 'ab-mode', $card->getAttribute( 'id' ), 'The switch is the first card.' );
+		self::assertSame( 0, $x->query( '//*[contains(concat(" ", @class, " "), " ab-hero ")]' )->length );
 		self::assertSame( 0, $x->query( '//section[@id="ab-mode"]/preceding::*[contains(concat(" ", @class, " "), " notice ")]' )->length );
 	}
 
@@ -1427,26 +1434,28 @@ final class SiteModeTest extends TestCase {
 	}
 
 	/** @return array<string,array{0:string,1:string}> */
-	public static function bandCounts(): array {
+	public static function modeStates(): array {
 		return array(
-			'Read' => array( 'read', '1 of 3 tools can run with write access off' ),
-			'Full' => array( 'full', '3 of 3 tools on' ),
+			'Read' => array( 'read', 'Off. Your AI assistant can read, but not change anything.' ),
+			'Full' => array( 'full', 'On. Your AI assistant can read and change this live site.' ),
 		);
 	}
 
-	#[DataProvider( 'bandCounts' )]
-	public function testTheBandCountsWhatCanRunInTheMode( string $mode, string $chip ): void {
+	/**
+	 * Until O1 a band counted the tools that could run in the mode; since O1
+	 * the band is gone (decision 18.12.2026) and the switch says the state in
+	 * one line, the page counts nothing.
+	 */
+	#[DataProvider( 'modeStates' )]
+	public function testTheSwitchSaysTheModeWhereTheBandCountedIt( string $mode, string $state ): void {
 		AB_MCP_Settings::install_defaults();
 		if ( 'full' === $mode ) {
 			AB_MCP_Site_Mode::switch_to_full( 3 );
 		}
 
-		$x     = $this->page();
-		$chips = array();
-		foreach ( $x->query( '//*[contains(@class, "ab-hero")]//*[contains(concat(" ", @class, " "), " ab-chip ")]' ) as $c ) {
-			$chips[] = trim( preg_replace( '/\s+/', ' ', $c->textContent ) );
-		}
-		self::assertContains( $chip, $chips );
+		$x = $this->page();
+		self::assertSame( $state, trim( (string) preg_replace( '/\s+/', ' ', (string) $x->query( '//section[@id="ab-mode"]//*[@id="ab-mode-status"]' )->item( 0 )->textContent ) ) );
+		self::assertSame( 0, $x->query( '//*[contains(concat(" ", @class, " "), " ab-chip ")]' )->length, 'No figures.' );
 	}
 
 	public function testAfterTheUpdateTheNoticeSaysWhatBecameOfTheSwitches(): void {
@@ -1540,7 +1549,7 @@ final class SiteModeTest extends TestCase {
 		self::assertSame( '', $this->admin( 'mode_notice' ), 'Not on a new site.' );
 	}
 
-	public function testOnThePluginsPageTheNoticeStandsUnderTheSwitch(): void {
+	public function testOnItsOwnPageTheNoticeStandsAtTheTopOnce(): void {
 		self::before_the_update();
 		AB_MCP_Settings::maybe_upgrade();
 		$GLOBALS['ab_test_can'] = static fn( string $cap ): bool => 'manage_options' === $cap;
@@ -1548,7 +1557,11 @@ final class SiteModeTest extends TestCase {
 
 		self::assertSame( '', $this->admin( 'mode_notice' ), 'Not twice.' );
 		$x = $this->page();
-		self::assertSame( 1, $x->query( '//section[@id="ab-mode"]/following-sibling::*[1][contains(@class, "ab-mode-notice")]' )->length );
+		// Since O1 at the top of the page, before the heading and the cards
+		// (until O1 right under the switch, which was the first thing).
+		self::assertSame( 1, $x->query( '//*[contains(concat(" ", @class, " "), " ab-mode-notice ")]' )->length, 'Once.' );
+		self::assertSame( 1, $x->query( '//div[contains(@class, "ab-mcp")]/*[1][contains(@class, "ab-mode-notice")]' )->length );
+		self::assertSame( 1, $x->query( '//div[contains(@class, "ab-mcp")]/h1/preceding-sibling::*[contains(@class, "ab-mode-notice")]' )->length );
 	}
 
 	public function testOnThePageStagingAndAtTheOldAddressTheNoticeLeadsToTheSwitch(): void {

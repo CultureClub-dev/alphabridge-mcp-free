@@ -607,9 +607,9 @@ class AB_MCP_Admin {
 	 * The notice after the update that brought write access (from a version
 	 * before 4.4.0), on the admin screens of administrators until one of them
 	 * dismisses it or switches (AB_MCP_Settings::KEY_MODE_NOTICE). The page
-	 * «AI Connection» shows it right under the switch instead (render()),
-	 * so the switch stays the first thing there; «Staging» has no switch and
-	 * shows the notice as every other screen does.
+	 * «AI Connection» shows it itself, at the top before the heading
+	 * (render()), with no link to the page it is on; «Staging» has no switch
+	 * and shows the notice as every other screen does.
 	 */
 	public function mode_notice() {
 		if ( ! current_user_can( 'manage_options' ) || ! AB_MCP_Settings::get( AB_MCP_Settings::KEY_MODE_NOTICE, false ) ) {
@@ -688,11 +688,11 @@ class AB_MCP_Admin {
 	}
 
 	/**
-	 * The main switch, the first thing on the page: «Your AI may change this
+	 * The main switch, the first card of the page: «Your AI may change this
 	 * site» («this copy» on a confirmed staging site), for every connection
-	 * alike, with one line that says the state. Off (the default) is calm;
-	 * on turns the card deep violet and the switch yellow, and says since
-	 * when and by whom it was confirmed.
+	 * alike, with one line that says the state. Off (the default) the switch
+	 * is grey; on it turns green, and the card says since when and by whom it
+	 * was confirmed.
 	 *
 	 * The switch is a button with role switch. Off, it submits the form that
 	 * switches on, and that form asks for one box: the agreement to the Terms
@@ -863,12 +863,13 @@ class AB_MCP_Admin {
 	 *    (they are ordinary tokens).
 	 *  - connector_url_auth_enabled: a connector address with the token in it.
 	 *
-	 * Each setting sits in the panel of the app it concerns, with a form of
-	 * its own that names it (the field «setting»): the sign-in under Claude
-	 * and under ChatGPT, the connector address under Cursor and «Other».
-	 * Only the named setting is written, from its box being posted or not
-	 * (an unticked box is not posted); the same switch shown in another
-	 * panel is in another form and cannot overrule it. Nothing else is
+	 * Each setting has a form of its own that names it (the field
+	 * «setting»): the switch of the sign-in under «More settings» →
+	 * «Connection check», the button «Let apps sign in» in the part of Claude
+	 * and of ChatGPT while it is off (the box sent ticked), the connector
+	 * address under «More settings» → «Address with token». Only the named
+	 * setting is written, from its box being posted or not (an unticked box
+	 * is not posted); no other form sends it along. Nothing else is
 	 * touched: whether ChatGPT and Codex may sign in directly (oauth_cimd)
 	 * is switched by the link under the status line (handle_direct_signin()),
 	 * and the MCP revision 2026-07-28 (modern_protocol) is no longer on the
@@ -876,7 +877,8 @@ class AB_MCP_Admin {
 	 * ab_mcp_modern_protocol filter stays. The firewall self-test runs again
 	 * with every save: the finding it leaves decides whether the discovery
 	 * metadata offers the direct sign-in (AB_MCP_OAuth::metadata()). The
-	 * page then lands on the block that was saved (the field «panel»).
+	 * page then lands on the part of the app the form names (the field
+	 * «panel»), or on the connector address.
 	 */
 	public function handle_connection_settings() {
 		$this->guard();
@@ -1621,12 +1623,12 @@ class AB_MCP_Admin {
 	 * Render the page «AI Connection», which carries what the settings page
 	 * carried before 4.16.0 but the card «Staging».
 	 *
-	 * Top to bottom: the main switch for write access; the band with the
-	 * logo, this site's state and the choice of assistant; how to connect the
-	 * chosen one; the connection check; the fine-tuning of the tool switches
-	 * (open, its main groups folded); the connections; boxes from add-ons;
-	 * the log. The side column carries the Pro box (free edition only), boxes
-	 * from add-ons and the guides.
+	 * Top to bottom (O1, the picture of 18.12.2026): the notice after the
+	 * update that brought write access and the one about the Terms of Use,
+	 * where they are due; the heading; then one column of cards
+	 * (render_main_column()). No band and no side column any more: the
+	 * figures of the band are said by the switch and «Your connections», the
+	 * side column went into the cards «AlphaBridge Pro» and «Help».
 	 */
 	public function render() {
 		$this->guard();
@@ -1637,27 +1639,21 @@ class AB_MCP_Admin {
 		$all      = $registry->all();
 
 		// The firewall self-test, when its finding is missing or old: the
-		// ChatGPT panel reads what it leaves.
+		// part of ChatGPT and the status line read what it leaves.
 		AB_MCP_OAuth::firewall_check_if_due();
 
 		echo '<div class="wrap ab-mcp">';
-		// The main switch comes first, above the marker below: WordPress moves
-		// admin notices right after the marker, so none lands above the switch.
-		echo $this->mode_card_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside mode_card_html().
+		// The two notices first, before the heading and the cards.
 		if ( AB_MCP_Settings::get( AB_MCP_Settings::KEY_MODE_NOTICE, false ) ) {
 			echo $this->mode_notice_html( false ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside mode_notice_html().
 		}
 		echo $this->terms_notice_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside terms_notice_html().
-		// Without the marker admin notices land after the first heading.
+		echo '<h1 class="ab-title">' . esc_html__( 'AI Connection', 'alphabridge-mcp' ) . '</h1>';
+		// WordPress moves admin notices right after this marker.
 		echo '<hr class="wp-header-end">';
 		$this->notice();
 
-		echo $this->hero_html( $tokens, $all ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside hero_html().
-
-		echo '<div class="ab-cols">';
 		$this->render_main_column( $tokens, $groups, $all );
-		echo $this->sidebar_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside sidebar_html(); add-on boxes escape their own output.
-		echo '</div>'; // columns.
 		echo '</div>'; // wrap.
 	}
 
@@ -1710,9 +1706,13 @@ class AB_MCP_Admin {
 	}
 
 	/**
-	 * The main column of «AI Connection», top to bottom: connect the chosen
-	 * assistant, the connection check, the fine-tuning of the tool switches,
-	 * the connections, boxes from add-ons, the log.
+	 * The one column of «AI Connection», top to bottom: the switch for write
+	 * access; the card «AlphaBridge Pro» (free edition only); «Connect your
+	 * AI» with the choice of the app in it; the review request, where it is
+	 * due; the connections; boxes from add-ons; the log; «Help»; «More
+	 * settings» with the connection check and the sign-in for apps, the
+	 * fine-tuning of the tool switches and the address with a token
+	 * (more_settings_html()).
 	 *
 	 * @param array $tokens Stored connections.
 	 * @param array $groups Tool groups from the registry.
@@ -1720,9 +1720,13 @@ class AB_MCP_Admin {
 	 */
 	private function render_main_column( $tokens, $groups, $all ) {
 		echo '<div class="ab-main">';
+		echo $this->mode_card_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside mode_card_html().
+		echo $this->pro_card_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside pro_card_html().
 		echo $this->connect_card_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside connect_card_html().
-		echo $this->doctor_card_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside doctor_card_html().
-		echo $this->capabilities_card_html( $groups, $all ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside capabilities_card_html().
+		// The one-time review request, under the card that connects: only
+		// here, only once the site has really used the plugin, and never
+		// again once it is answered (AB_MCP_Review_Notice).
+		echo AB_MCP_Review_Notice::render(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside AB_MCP_Review_Notice::render().
 		$this->render_connections_card( $tokens );
 
 		/**
@@ -1740,102 +1744,27 @@ class AB_MCP_Admin {
 		do_action( 'ab_mcp_admin_main_boxes' );
 
 		$this->render_audit();
+		echo $this->help_card_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside help_card_html(); add-on boxes escape their own output.
+		$this->render_more_settings( $groups, $all );
 		echo '</div>';
 	}
 
 	/**
-	 * The assistants the connect card knows, in the order they are offered.
-	 * Claude and ChatGPT connect with this site's login and approval (OAuth);
-	 * Cursor and everything else with a token created here.
+	 * The apps the card «Connect your AI» offers, in that order, key => name.
+	 * Claude and ChatGPT connect with this site's login and approval (OAuth),
+	 * Cursor through the hub with that sign-in too, or with a token. Every
+	 * other client connects with a token, under «More settings» → «Address
+	 * with token»; a choice «other» remembered in the browser from before
+	 * falls back to Claude (admin.js).
 	 *
-	 * @return array<string, array{name: string, hint: string, mark: string}>
+	 * @return array<string,string>
 	 */
 	private function clients() {
 		return array(
-			'claude'  => array(
-				'name' => 'Claude',
-				'hint' => __( 'claude.ai, Desktop, iPhone', 'alphabridge-mcp' ),
-				'mark' => 'C',
-			),
-			'chatgpt' => array(
-				'name' => 'ChatGPT',
-				'hint' => __( 'Plus, Pro, Business', 'alphabridge-mcp' ),
-				'mark' => 'G',
-			),
-			'cursor'  => array(
-				'name' => 'Cursor',
-				'hint' => __( 'Code editor', 'alphabridge-mcp' ),
-				'mark' => 'Cu',
-			),
-			'other'   => array(
-				'name' => __( 'Other', 'alphabridge-mcp' ),
-				'hint' => __( 'Claude Code, scripts', 'alphabridge-mcp' ),
-				'mark' => '…',
-			),
+			'claude'  => 'Claude',
+			'chatgpt' => 'ChatGPT',
+			'cursor'  => 'Cursor',
 		);
-	}
-
-	/**
-	 * The band at the top: logo and name, this site's state in three figures,
-	 * and the choice of assistant that the connect card below follows.
-	 *
-	 * @param array $tokens Stored connections.
-	 * @param array $all    Every registered tool (name => definition).
-	 * @return string HTML, escaped.
-	 */
-	private function hero_html( $tokens, $all ) {
-		$read = ! AB_MCP_Site_Mode::is_full();
-		$on   = 0;
-		foreach ( $all as $name => $def ) {
-			// With write access off a switched-on tool that writes, or a
-			// Mighty one, is refused all the same; counting it as on there
-			// would read as «everything works».
-			if ( AB_MCP_Settings::is_tool_enabled( $name, $def ) && ( ! $read || AB_MCP_Site_Mode::runs_in_read( (string) $name, (array) $def ) ) ) {
-				++$on;
-			}
-		}
-		$count = count( (array) $tokens );
-		$site  = trim( wp_strip_all_tags( (string) get_bloginfo( 'name' ) ) );
-		if ( '' === $site ) {
-			$site = home_url();
-		}
-
-		$html  = '<div class="ab-hero">';
-		$html .= '<div class="ab-hero__top">';
-		$html .= '<img class="ab-logo" src="' . esc_url( AB_MCP_URL . 'assets/logo-128.png' ) . '" width="44" height="44" alt="">';
-		$html .= '<h1 class="ab-hero__brand">AlphaBridge MCP</h1>';
-		$html .= '<div class="ab-chips">';
-		/* translators: %s: number of connections. */
-		$html .= '<span class="ab-chip">' . sprintf( esc_html( _n( '%s connection', '%s connections', $count, 'alphabridge-mcp' ) ), '<b>' . (int) $count . '</b>' ) . '</span>';
-		$html .= '<span class="ab-chip">' . sprintf(
-			$read
-				/* translators: 1: tools that may run with write access off (switched on, only reading and not among those that need write access), 2: all tools. */
-				? esc_html__( '%1$s of %2$s tools can run with write access off', 'alphabridge-mcp' )
-				/* translators: 1: tools switched on, 2: all tools. */
-				: esc_html__( '%1$s of %2$s tools on', 'alphabridge-mcp' ),
-			'<b>' . (int) $on . '</b>',
-			'<b>' . count( $all ) . '</b>'
-		) . '</span>';
-		$mode  = AB_MCP_Site_Mode::get();
-		$html .= '<a class="ab-chip ab-chip--mode" href="#ab-mode"><span class="ab-dot' . ( AB_MCP_Site_Mode::FULL === $mode ? ' ab-dot--warn' : '' ) . '" aria-hidden="true"></span>' . esc_html( AB_MCP_Site_Mode::label( $mode ) ) . '</a>';
-		$html .= '</div></div>';
-		$html .= '<h2 class="ab-hero__title">' . esc_html__( 'Connect your AI assistant', 'alphabridge-mcp' ) . '</h2>';
-		/* translators: %s: the site's name. */
-		$html .= '<p class="ab-hero__lead">' . esc_html( sprintf( __( 'Which one do you want to connect to “%s”?', 'alphabridge-mcp' ), $site ) ) . '</p>';
-		$html .= '<div class="ab-clients" role="group" aria-label="' . esc_attr__( 'Assistant', 'alphabridge-mcp' ) . '">';
-		foreach ( $this->clients() as $key => $c ) {
-			$html .= '<button type="button" class="ab-client" data-client="' . esc_attr( $key ) . '" aria-controls="ab-panel-' . esc_attr( $key ) . '" aria-pressed="' . ( 'claude' === $key ? 'true' : 'false' ) . '">';
-			$html .= '<span class="ab-mark ab-mark--' . esc_attr( $key ) . '" aria-hidden="true">' . esc_html( $c['mark'] ) . '</span>';
-			$html .= '<span>' . esc_html( $c['name'] ) . '<small>' . esc_html( $c['hint'] ) . '</small></span></button>';
-		}
-		$html .= '</div>';
-		// The one-time review request at the foot of the header: only here, only
-		// once the site has really used the plugin, and never again once it is
-		// answered (AB_MCP_Review_Notice).
-		$html .= AB_MCP_Review_Notice::render();
-		$html .= '</div>';
-
-		return $html;
 	}
 
 	/**
@@ -1899,74 +1828,107 @@ class AB_MCP_Admin {
 	}
 
 	/**
-	 * What Claude or ChatGPT needs while this site's OAuth flow is switched off.
-	 * Both connect with this site's login and approval; the directory entry and
-	 * ChatGPT's app cannot work without it, so they are not offered then. The
-	 * switch follows right below (signin_setting_html()), so no link to it.
+	 * What the part of Claude or ChatGPT says while this site's sign-in for
+	 * apps (OAuth) is switched off: both connect with this site's login and
+	 * approval, so their steps cannot work then and are not shown. One
+	 * sentence, and a button that switches the sign-in on: the form of the
+	 * switch under «More settings» (handle_connection_settings()), with the
+	 * box sent ticked and the part it stands in, so the page lands here again
+	 * (#ab-oauth-claude, #ab-oauth-chatgpt). The switch under «More
+	 * settings» switches it on as well; nothing is ever written by itself.
+	 * Claude keeps the way it had before OAuth, a token in its connector
+	 * address: a link to it under «More settings» → «Address with token».
 	 *
-	 * @param string $name Claude or ChatGPT.
+	 * @param string $panel claude or chatgpt.
 	 * @return string HTML, escaped.
 	 */
-	private function oauth_off_html( $name ) {
-		/* translators: %s: Claude or ChatGPT. */
-		$text = sprintf( __( '%s connects with this site’s login and your approval (OAuth), and that is switched off here. Switch it on below.', 'alphabridge-mcp' ), $name );
-		$html = '<div class="ab-callout"><p>' . esc_html( $text ) . '</p>';
-		if ( 'Claude' === $name ) {
-			// The way the page offered before OAuth existed: a token in the
-			// connector URL (connector-URL authentication, off by default).
-			$html .= '<p>' . esc_html__( 'Until then, Claude.ai can connect with a token in its connector URL: pick “Other”, create a connection and switch on the connector URL it offers.', 'alphabridge-mcp' ) . '</p>';
+	private function signin_off_html( $panel ) {
+		$html  = '<div class="ab-callout ab-signin-off"><p>' . esc_html__( 'Apps cannot sign in to this site right now.', 'alphabridge-mcp' ) . '</p>';
+		$html .= $this->setting_form_open( 'oauth_enabled', $panel );
+		$html .= '<input type="hidden" name="oauth_enabled" value="1">';
+		$html .= '<p class="ab-signin-off__go"><button type="submit" class="ab-btn">' . esc_html__( 'Let apps sign in', 'alphabridge-mcp' ) . '</button></p></form>';
+		if ( 'claude' === $panel ) {
+			$html .= '<p class="ab-links"><a class="ab-more" href="#ab-url-auth">' . esc_html__( 'Address with token', 'alphabridge-mcp' ) . '</a></p>';
 		}
 		return $html . '</div>';
 	}
 
 	/**
-	 * The connect card: one panel per assistant (the band above picks which one
-	 * shows), the token form for the assistants that need a token, and the
-	 * one-time reveal of a new token.
+	 * Is the status line of ChatGPT and Codex showing what the host's
+	 * firewall blocks, with its two steps (direct_signin_html())? Then the
+	 * part of ChatGPT in the card shows them as well: the status line stands
+	 * under «More settings», and whoever connects ChatGPT needs the steps.
 	 *
-	 * The reveal sits outside the panels: rotating a connection further down
-	 * reveals a new token too, whichever assistant is picked.
+	 * @return bool
+	 */
+	private static function firewall_steps_shown() {
+		$finding = AB_MCP_OAuth::firewall_check();
+		if ( null === $finding || 'blocked' !== $finding['verdict'] ) {
+			return false;
+		}
+		if ( has_filter( 'ab_mcp_oauth_cimd' ) ) {
+			return AB_MCP_OAuth::cimd_enabled();
+		}
+		return (bool) AB_MCP_Settings::get( 'oauth_cimd', true ) && ! AB_MCP_OAuth::outbound_blocked();
+	}
+
+	/**
+	 * The card «Connect your AI»: the choice of the app (Claude, ChatGPT,
+	 * Cursor; Claude chosen) and under it the part of the chosen app.
+	 *
+	 * Claude: three steps through the hub with this site's address, «Open
+	 * Claude» into Claude's directory, then «Directly» as the second way
+	 * (this site's endpoint as a custom connector). ChatGPT: its three steps
+	 * with this site's endpoint; where the host's firewall blocks the direct
+	 * sign-in, the case and its two steps under them. Cursor: through the
+	 * hub with «Add to Cursor». Each needs the sign-in for apps; while it is
+	 * off, Claude and ChatGPT show the sentence and the button that switches
+	 * it on (signin_off_html()), and Cursor the steps with a token, whose form
+	 * stands under «More settings» → «Address with token». The elements
+	 * #ab-oauth-claude and #ab-oauth-chatgpt hold that part: the switch, «Check
+	 * again» and the link of the status line land there.
 	 *
 	 * @return string HTML, escaped.
 	 */
 	private function connect_card_html() {
 		$endpoint = untrailingslashit( rest_url( AB_MCP_REST_NAMESPACE . AB_MCP_REST_ROUTE ) );
 		$oauth    = self::oauth_on();
-		$guide    = 'https://www.alphabridge-mcp.com/connector.html';
-		$docs     = 'https://www.alphabridge-mcp.com/docs';
 
 		$html  = '<div class="ab-card ab-connect" id="ab-connect">';
-		$html .= '<p class="ab-eyebrow">' . esc_html__( 'Connect', 'alphabridge-mcp' ) . '</p>';
+		$html .= '<h2 class="ab-card__title">' . esc_html__( 'Connect your AI', 'alphabridge-mcp' ) . '</h2>';
+		$html .= '<p class="ab-lead">' . esc_html__( 'Choose your app, then three short steps.', 'alphabridge-mcp' ) . '</p>';
+		$html .= '<div class="ab-clients" role="group" aria-label="' . esc_attr__( 'Assistant', 'alphabridge-mcp' ) . '">';
+		foreach ( $this->clients() as $key => $name ) {
+			$html .= '<button type="button" class="ab-client" data-client="' . esc_attr( $key ) . '" aria-controls="ab-panel-' . esc_attr( $key ) . '" aria-pressed="' . ( 'claude' === $key ? 'true' : 'false' ) . '">' . esc_html( $name ) . '</button>';
+		}
+		$html .= '</div>';
 
-		// Claude: both ways in, side by side — the directory entry (through
-		// the hub) and the custom connector (directly) — then the sign-in
-		// setting, the one Claude needs.
-		$html .= '<div class="ab-panel" id="ab-panel-claude" data-panel="claude">';
-		$html .= '<h2 class="ab-card__title">' . esc_html__( 'Connect Claude', 'alphabridge-mcp' ) . '</h2>';
+		// Claude: through the hub with this site's address, then directly.
+		$html .= '<div class="ab-panel" id="ab-panel-claude" data-panel="claude"><div class="ab-signin-part" id="ab-oauth-claude">';
 		if ( $oauth ) {
-			$html .= '<div class="ab-ways">';
-			$html .= '<section class="ab-way">' . $this->way_title( __( 'Through the hub', 'alphabridge-mcp' ), __( 'one connection, up to 10 sites', 'alphabridge-mcp' ) );
-			$html .= '<div class="ab-steps ab-steps--col">';
-			$html .= $this->step( 1, __( 'Open AlphaBridge in Claude’s directory', 'alphabridge-mcp' ), '<p>' . esc_html__( 'The listing “AlphaBridge MCP for WordPress” opens in Claude.', 'alphabridge-mcp' ) . '</p>' . $this->ext_button( 'https://claude.ai/directory/alphabridge', __( 'Open Claude’s directory', 'alphabridge-mcp' ) ) );
-			$html .= $this->step( 2, __( 'Click Connect, enter this address', 'alphabridge-mcp' ), '<p>' . esc_html__( 'Claude asks for your site’s address.', 'alphabridge-mcp' ) . '</p>' . $this->copy_field( home_url(), __( 'This site’s address', 'alphabridge-mcp' ), __( 'Copy address', 'alphabridge-mcp' ) ) );
-			$html .= $this->step( 3, __( 'Sign in here and approve', 'alphabridge-mcp' ), '<p>' . esc_html__( 'This site asks you to sign in and to approve. The connection then shows up under Your connections.', 'alphabridge-mcp' ) . '</p>' );
-			$html .= '</div></section>';
-			$html .= '<section class="ab-way">' . $this->way_title( __( 'Directly', 'alphabridge-mcp' ), __( 'this site only', 'alphabridge-mcp' ) );
-			$html .= '<div class="ab-steps ab-steps--col">';
+			/* translators: %s: the name of the app, Claude. */
+			$ask = sprintf( __( '%s will ask for it.', 'alphabridge-mcp' ), 'Claude' );
+			/* translators: %s: the name of the app, Claude. */
+			$open = sprintf( __( 'Open %s', 'alphabridge-mcp' ), 'Claude' );
+			/* translators: %s: the name of the app, Claude. */
+			$back  = sprintf( __( '%s brings you back to this page. One click and it is connected.', 'alphabridge-mcp' ), 'Claude' );
+			$html .= '<div class="ab-steps">';
+			$html .= $this->step( 1, __( 'Copy this address', 'alphabridge-mcp' ), '<p>' . esc_html( $ask ) . '</p>' . $this->copy_field( home_url(), __( 'This site’s address', 'alphabridge-mcp' ) ) );
+			$html .= $this->step( 2, $open, '<p>' . esc_html__( 'Click Connect there and paste the address.', 'alphabridge-mcp' ) . '</p>' . $this->ext_button( 'https://claude.ai/directory/alphabridge', $open ) );
+			$html .= $this->step( 3, __( 'Say yes here', 'alphabridge-mcp' ), '<p>' . esc_html( $back ) . '</p>' );
+			$html .= '</div>';
+			$html .= '<section class="ab-way ab-way--second">' . $this->way_title( __( 'Directly', 'alphabridge-mcp' ), __( 'this site only', 'alphabridge-mcp' ) );
+			$html .= '<div class="ab-steps">';
 			$html .= $this->step( 1, __( 'Add a custom connector in Claude', 'alphabridge-mcp' ), '<p>' . esc_html__( 'In Claude: Customize → Connectors → Add → Add custom connector. Paste this address.', 'alphabridge-mcp' ) . '</p>' . $this->copy_field( $endpoint, __( 'Endpoint URL', 'alphabridge-mcp' ) ) );
 			$html .= $this->step( 2, __( 'Sign in here and approve', 'alphabridge-mcp' ), '<p>' . esc_html__( 'Claude sends you to this site; no token to copy. The connection then shows up under Your connections.', 'alphabridge-mcp' ) . '</p>' );
 			$html .= '</div></section>';
-			$html .= '</div>';
-			$html .= '<div class="ab-links">' . $this->ext_link( self::video_url(), __( 'Watch the video', 'alphabridge-mcp' ), '▶' ) . $this->ext_link( $guide, __( 'Step-by-step guide', 'alphabridge-mcp' ), '?' ) . '</div>';
 		} else {
-			$html .= $this->oauth_off_html( 'Claude' );
+			$html .= $this->signin_off_html( 'claude' );
 		}
-		$html .= $this->signin_setting_html( 'claude' );
-		$html .= '</div>';
+		$html .= '</div></div>';
 
 		// ChatGPT: an app of its own, pointed at this site's endpoint.
-		$html .= '<div class="ab-panel" id="ab-panel-chatgpt" data-panel="chatgpt" hidden>';
-		$html .= '<h2 class="ab-card__title">' . esc_html__( 'Connect ChatGPT', 'alphabridge-mcp' ) . '</h2>';
+		$html .= '<div class="ab-panel" id="ab-panel-chatgpt" data-panel="chatgpt" hidden><div class="ab-signin-part" id="ab-oauth-chatgpt">';
 		if ( $oauth ) {
 			$html .= '<p class="ab-req">' . esc_html__( 'Needs ChatGPT Plus, Pro, Business, Enterprise or Edu.', 'alphabridge-mcp' ) . '</p>';
 			$html .= '<div class="ab-steps">';
@@ -1974,60 +1936,130 @@ class AB_MCP_Admin {
 			$html .= $this->step( 2, __( 'Create an MCP app with this endpoint', 'alphabridge-mcp' ), '<p>' . esc_html__( 'Give it a name, paste this endpoint as the server URL, choose OAuth and leave the advanced fields empty.', 'alphabridge-mcp' ) . '</p>' . $this->copy_field( $endpoint, __( 'Endpoint URL', 'alphabridge-mcp' ) ) );
 			$html .= $this->step( 3, __( 'Approve on this site', 'alphabridge-mcp' ), '<p>' . esc_html__( 'ChatGPT opens this site’s consent page in the same tab. Choose the access level and allow.', 'alphabridge-mcp' ) . '</p>' );
 			$html .= '</div>';
-			$html .= '<div class="ab-links">' . $this->ext_link( $guide, __( 'Step-by-step guide', 'alphabridge-mcp' ), '?' ) . '</div>';
+			if ( self::firewall_steps_shown() ) {
+				// The case and its two steps, as the status line says them.
+				$html .= '<div class="ab-direct ab-direct--card">' . self::firewall_blocked_html() . '<p class="ab-direct__again"><button type="submit" form="ab-firewall-form" class="ab-btn ab-btn--ghost ab-btn--sm">' . esc_html__( 'Check again', 'alphabridge-mcp' ) . '</button></p></div>';
+			}
 		} else {
-			$html .= $this->oauth_off_html( 'ChatGPT' );
+			$html .= $this->signin_off_html( 'chatgpt' );
 		}
-		// The sign-in setting with the status line for ChatGPT and Codex:
-		// behind a firewall it carries the two steps (firewall_blocked_html()).
-		$html .= $this->signin_setting_html( 'chatgpt' );
-		$html .= '</div>';
+		$html .= '</div></div>';
 
 		// Cursor: through the hub with one click (Cursor's install link, then
-		// the sign-in on this site, no token), and directly with a token and
-		// the ready-made configuration. The hub signs in through this site's
-		// OAuth, so without it only the token way is offered.
-		$token_steps  = $this->step( 1, __( 'Create a connection', 'alphabridge-mcp' ), '<p>' . esc_html__( 'Cursor connects with a token. Create one below.', 'alphabridge-mcp' ) . '</p>' );
-		$token_steps .= $this->step( 2, __( 'Copy the configuration', 'alphabridge-mcp' ), '<p>' . esc_html__( 'It appears right after you create the connection, and only then.', 'alphabridge-mcp' ) . '</p>' );
-		$token_steps .= $this->step( 3, __( 'Paste it into Cursor', 'alphabridge-mcp' ), '<p>' . esc_html__( 'Open Cursor’s MCP settings (for all projects: ~/.cursor/mcp.json), paste, save and reload the servers.', 'alphabridge-mcp' ) . '</p>' );
+		// the sign-in on this site, no token). The hub signs in through this
+		// site's OAuth, so without it the steps with a token stand here.
 		$html .= '<div class="ab-panel" id="ab-panel-cursor" data-panel="cursor" hidden>';
-		$html .= '<h2 class="ab-card__title">' . esc_html__( 'Connect Cursor', 'alphabridge-mcp' ) . '</h2>';
 		if ( $oauth ) {
-			$html .= '<div class="ab-ways">';
-			$html .= '<section class="ab-way">' . $this->way_title( __( 'Through the hub', 'alphabridge-mcp' ), __( 'one connection, up to 10 sites', 'alphabridge-mcp' ) );
-			$html .= '<div class="ab-steps ab-steps--col">';
+			$html .= '<div class="ab-steps">';
 			$html .= $this->step( 1, __( 'Add AlphaBridge to Cursor', 'alphabridge-mcp' ), '<p>' . esc_html__( 'Cursor opens and asks you to confirm.', 'alphabridge-mcp' ) . '</p><a class="ab-btn ab-btn--sm" href="' . esc_url( self::CURSOR_INSTALL, array( 'cursor' ) ) . '">' . esc_html__( 'Add to Cursor', 'alphabridge-mcp' ) . '</a>' );
 			$html .= $this->step( 2, __( 'Start the sign-in, enter this address', 'alphabridge-mcp' ), '<p>' . esc_html__( 'In Cursor, open Customize → MCPs and start the sign-in next to alphabridge. The hub asks for your site’s address.', 'alphabridge-mcp' ) . '</p>' . $this->copy_field( home_url(), __( 'This site’s address', 'alphabridge-mcp' ), __( 'Copy address', 'alphabridge-mcp' ) ) );
 			$html .= $this->step( 3, __( 'Sign in here and approve', 'alphabridge-mcp' ), '<p>' . esc_html__( 'This site asks you to sign in and to approve. The connection then shows up under Your connections.', 'alphabridge-mcp' ) . '</p>' );
-			$html .= '</div></section>';
-			$html .= '<section class="ab-way">' . $this->way_title( __( 'Directly', 'alphabridge-mcp' ), __( 'this site only', 'alphabridge-mcp' ) );
-			$html .= '<div class="ab-steps ab-steps--col">' . $token_steps . '</div></section>';
 			$html .= '</div>';
 		} else {
-			$html .= '<div class="ab-steps">' . $token_steps . '</div>';
+			$html .= '<div class="ab-steps">' . $this->cursor_token_steps() . '</div>';
+			$html .= '<p class="ab-links"><a class="ab-more" href="#ab-token">' . esc_html__( 'Address with token', 'alphabridge-mcp' ) . '</a></p>';
 		}
-		$html .= '<div class="ab-links">' . $this->ext_link( $docs, __( 'Setup guide', 'alphabridge-mcp' ), '?' ) . '</div>';
 		$html .= '</div>';
 
-		// Everything else: the endpoint and a token.
-		$html .= '<div class="ab-panel" id="ab-panel-other" data-panel="other" hidden>';
-		$html .= '<h2 class="ab-card__title">' . esc_html__( 'Claude Code, scripts and other clients', 'alphabridge-mcp' ) . '</h2>';
+		$html .= '</div>';
+
+		return $html;
+	}
+
+	/**
+	 * Cursor's three steps with a token: in the card while the sign-in for
+	 * apps is off, and under «More settings» → «Address with token».
+	 *
+	 * @return string HTML, escaped.
+	 */
+	private function cursor_token_steps() {
+		$html  = $this->step( 1, __( 'Create a connection', 'alphabridge-mcp' ), '<p>' . esc_html__( 'Cursor connects with a token. Create one below.', 'alphabridge-mcp' ) . '</p>' );
+		$html .= $this->step( 2, __( 'Copy the configuration', 'alphabridge-mcp' ), '<p>' . esc_html__( 'It appears right after you create the connection, and only then.', 'alphabridge-mcp' ) . '</p>' );
+		$html .= $this->step( 3, __( 'Paste it into Cursor', 'alphabridge-mcp' ), '<p>' . esc_html__( 'Open Cursor’s MCP settings (for all projects: ~/.cursor/mcp.json), paste, save and reload the servers.', 'alphabridge-mcp' ) . '</p>' );
+		return $html;
+	}
+
+	/**
+	 * «More settings», open from the start (decision 15:25:57): three rows,
+	 * each with a small sentence and a button that unfolds its part, folded
+	 * until then (a details element each, so it folds without JavaScript too;
+	 * an address that names an element inside opens it, admin.js unfold()).
+	 *
+	 * - «Connection check»: the card of the connection check and the switch
+	 *   of the sign-in for apps with the status line of ChatGPT and Codex
+	 *   (signin_setting_html()), and the two forms the status line posts.
+	 * - «Single tools»: the fine-tuning of the tool switches.
+	 * - «Address with token»: everything that connects with a token
+	 *   (token_way_html()).
+	 *
+	 * @param array $groups Tool groups from the registry.
+	 * @param array $all    Every registered tool (name => definition).
+	 */
+	private function render_more_settings( $groups, $all ) {
+		$post = esc_url( admin_url( 'admin-post.php' ) );
+
+		echo '<details class="ab-moreset" id="ab-more-settings" open><summary class="ab-moreset__summary">' . esc_html__( 'More settings', 'alphabridge-mcp' ) . '</summary><div class="ab-moreset__rows">';
+
+		echo $this->more_row_open( __( 'Connection check', 'alphabridge-mcp' ), __( 'Tests whether apps can reach this site.', 'alphabridge-mcp' ), _x( 'Run', 'button that opens the connection check', 'alphabridge-mcp' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside more_row_open().
+		echo $this->doctor_card_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside doctor_card_html().
+		echo $this->signin_setting_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside signin_setting_html().
+		// The forms behind «Check again» and the link that switches the
+		// direct sign-in (direct_signin_html()); their buttons name them.
+		echo '<form method="post" action="' . $post . '" id="ab-firewall-form">' . wp_nonce_field( 'ab_mcp_firewall_check', '_wpnonce', true, false ) . '<input type="hidden" name="action" value="ab_mcp_firewall_check"></form>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- the address is escaped above, the nonce field by WordPress.
+		echo '<form method="post" action="' . $post . '" id="ab-direct-signin-form">' . wp_nonce_field( 'ab_mcp_direct_signin', '_wpnonce', true, false ) . '<input type="hidden" name="action" value="ab_mcp_direct_signin"></form>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- the address is escaped above, the nonce field by WordPress.
+		echo '</div></details>';
+
+		echo $this->more_row_open( __( 'Single tools', 'alphabridge-mcp' ), __( 'Switch off what your AI should never do.', 'alphabridge-mcp' ), _x( 'Open', 'button that opens the single tools', 'alphabridge-mcp' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside more_row_open().
+		echo $this->capabilities_card_html( $groups, $all ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside capabilities_card_html().
+		echo '</div></details>';
+
+		echo $this->more_row_open( __( 'Address with token', 'alphabridge-mcp' ), __( 'For scripts and other clients.', 'alphabridge-mcp' ), _x( 'Show', 'button that opens the address with token', 'alphabridge-mcp' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside more_row_open().
+		echo $this->token_way_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside token_way_html().
+		echo '</div></details>';
+
+		echo '</div></details>';
+	}
+
+	/**
+	 * The opening of one row of «More settings»: its title, its small
+	 * sentence and its button in the summary; its part follows, folded, and
+	 * the row closes with «</div></details>».
+	 *
+	 * @param string $title  Plain text.
+	 * @param string $small  Plain text.
+	 * @param string $button Plain text.
+	 * @return string HTML, escaped.
+	 */
+	private function more_row_open( $title, $small, $button ) {
+		$html  = '<details class="ab-moreset__row"><summary class="ab-moreset__head">';
+		$html .= '<span class="ab-moreset__text"><span class="ab-moreset__title">' . esc_html( $title ) . '</span> <span class="ab-moreset__small">' . esc_html( $small ) . '</span></span>';
+		$html .= '<span class="ab-moreset__button" aria-hidden="true">' . esc_html( $button ) . '</span></summary>';
+		return $html . '<div class="ab-moreset__body">';
+	}
+
+	/**
+	 * «Address with token» under «More settings»: the endpoint for Claude
+	 * Code, scripts and other clients, Cursor's way with a token, the token
+	 * form, the one-time reveal of a new token (a rotation under «Your
+	 * connections» reveals here too; admin.js opens the row) and the
+	 * connector address with the token in it.
+	 *
+	 * @return string HTML, escaped.
+	 */
+	private function token_way_html() {
+		$endpoint = untrailingslashit( rest_url( AB_MCP_REST_NAMESPACE . AB_MCP_REST_ROUTE ) );
+
+		$html  = '<section class="ab-way">';
+		$html .= '<h3 class="ab-way__title">' . esc_html__( 'Claude Code, scripts and other clients', 'alphabridge-mcp' ) . '</h3>';
 		$html .= '<p class="ab-lead">' . esc_html__( 'Create a token and send it with every request to this endpoint as “Authorization: Bearer …” — or paste the ready-made configuration.', 'alphabridge-mcp' ) . '</p>';
 		$html .= $this->copy_field( $endpoint, __( 'Endpoint URL', 'alphabridge-mcp' ) );
-		$html .= '<div class="ab-links">' . $this->ext_link( $docs, __( 'Setup guide', 'alphabridge-mcp' ), '?' ) . '</div>';
-		$html .= '</div>';
-
+		$html .= '</section>';
+		$html .= '<section class="ab-way">' . $this->way_title( __( 'Connect Cursor', 'alphabridge-mcp' ), __( 'this site only', 'alphabridge-mcp' ) );
+		$html .= '<div class="ab-steps">' . $this->cursor_token_steps() . '</div></section>';
 		$html .= $this->token_form_html();
 		$html .= $this->reveal_html();
 		$html .= $this->url_auth_setting_html();
-
-		// The forms behind «Check again» and the link that switches the
-		// direct sign-in (direct_signin_html()); their buttons name them.
-		$post  = esc_url( admin_url( 'admin-post.php' ) );
-		$html .= '<form method="post" action="' . $post . '" id="ab-firewall-form">' . wp_nonce_field( 'ab_mcp_firewall_check', '_wpnonce', true, false ) . '<input type="hidden" name="action" value="ab_mcp_firewall_check"></form>';
-		$html .= '<form method="post" action="' . $post . '" id="ab-direct-signin-form">' . wp_nonce_field( 'ab_mcp_direct_signin', '_wpnonce', true, false ) . '<input type="hidden" name="action" value="ab_mcp_direct_signin"></form>';
-		$html .= '</div>';
-
+		$html .= '<div class="ab-links">' . $this->ext_link( 'https://www.alphabridge-mcp.com/docs', __( 'Setup guide', 'alphabridge-mcp' ), '?' ) . '</div>';
 		return $html;
 	}
 
@@ -3064,11 +3096,12 @@ class AB_MCP_Admin {
 	}
 
 	/**
-	 * The opening of a settings form: one form per setting, in the panel of
-	 * the app it concerns (handle_connection_settings()).
+	 * The opening of a settings form: one form per setting
+	 * (handle_connection_settings()).
 	 *
 	 * @param string $setting oauth_enabled or connector_url_auth_enabled.
-	 * @param string $panel   The panel the form sits in, for where to land.
+	 * @param string $panel   The part of the card to land on after the save
+	 *                        (claude, chatgpt), or other.
 	 * @return string HTML, escaped.
 	 */
 	private function setting_form_open( $setting, $panel ) {
@@ -3090,30 +3123,30 @@ class AB_MCP_Admin {
 	}
 
 	/**
-	 * The sign-in for apps (oauth_enabled: Claude's and ChatGPT's Connect
-	 * button, OAuth), in the panel of the app it concerns. Off = the
-	 * well-known metadata, consent page and OAuth endpoints all disappear;
-	 * existing connections keep working (they are ordinary tokens). Under
-	 * ChatGPT the status line for ChatGPT and Codex follows
-	 * (direct_signin_html()). The same switch in two panels: each is a form
-	 * of its own, so the hidden one is never posted along.
+	 * The switch of the sign-in for apps (oauth_enabled: the Connect button
+	 * of Claude, ChatGPT and the hub, OAuth), once, under «More settings» →
+	 * «Connection check» (decision Thomas 18.12.2026 18:23:02, A): it
+	 * switches off there and on again. Off = the well-known metadata, consent
+	 * page and OAuth endpoints all disappear; existing connections keep
+	 * working (they are ordinary tokens). While it is on, the status line for
+	 * ChatGPT and Codex follows (direct_signin_html()). The save lands on the
+	 * part of ChatGPT in the card, which then shows what the switch did; the
+	 * notice of «Check again» names this block by its title.
 	 *
-	 * @param string $client claude or chatgpt.
 	 * @return string HTML, escaped.
 	 */
-	private function signin_setting_html( $client ) {
-		$on   = (bool) AB_MCP_Settings::get( 'oauth_enabled', true );
-		$name = 'chatgpt' === $client ? 'ChatGPT' : 'Claude';
+	private function signin_setting_html() {
+		$on = (bool) AB_MCP_Settings::get( 'oauth_enabled', true );
 
-		$html  = '<section class="ab-setting" id="ab-oauth-' . esc_attr( $client ) . '">';
+		$html  = '<section class="ab-setting" id="ab-signin">';
 		/* translators: %s: Claude or ChatGPT. */
-		$html .= '<h3 class="ab-setting__title">' . esc_html( sprintf( __( 'How %s signs in', 'alphabridge-mcp' ), $name ) ) . '</h3>';
-		$html .= $this->setting_form_open( 'oauth_enabled', $client );
+		$html .= '<h3 class="ab-setting__title">' . esc_html( sprintf( __( 'How %s signs in', 'alphabridge-mcp' ), 'ChatGPT' ) ) . '</h3>';
+		$html .= $this->setting_form_open( 'oauth_enabled', 'chatgpt' );
 		/* translators: %s: Claude or ChatGPT. */
-		$html .= '<label class="ab-check"><input type="checkbox" name="oauth_enabled" value="1"' . checked( $on, true, false ) . '><span>' . esc_html( sprintf( __( '%s and other apps can sign in with their Connect button.', 'alphabridge-mcp' ), $name ) ) . ' <span class="description">' . esc_html__( 'You approve every connection on this site. Switch off only if no app should sign in.', 'alphabridge-mcp' ) . '</span></span></label>';
-		if ( 'chatgpt' === $client && $on ) {
+		$html .= '<label class="ab-check"><input type="checkbox" name="oauth_enabled" value="1"' . checked( $on, true, false ) . '><span>' . esc_html( sprintf( __( '%s and other apps can sign in with their Connect button.', 'alphabridge-mcp' ), 'ChatGPT' ) ) . ' <span class="description">' . esc_html__( 'You approve every connection on this site. Switch off only if no app should sign in.', 'alphabridge-mcp' ) . '</span></span></label>';
+		if ( $on ) {
 			// With the sign-in off there is nothing to say about how ChatGPT
-			// signs in: the panel above says to switch it on first.
+			// signs in: the card says to switch it on first.
 			$html .= $this->direct_signin_html();
 		}
 		return $html . $this->setting_form_close() . '</section>';
@@ -3121,14 +3154,14 @@ class AB_MCP_Admin {
 
 	/**
 	 * A connector address with the token in it (connector_url_auth_enabled),
-	 * for apps without a password field: shown with the token form, for
-	 * Cursor and the other clients, the ones that connect with a token.
+	 * for apps without a password field: under «Address with token», with
+	 * the token form.
 	 *
 	 * @return string HTML, escaped.
 	 */
 	private function url_auth_setting_html() {
 		$on    = (bool) AB_MCP_Settings::get( 'connector_url_auth_enabled', false );
-		$html  = '<section class="ab-setting" id="ab-url-auth" data-for="cursor other" hidden>';
+		$html  = '<section class="ab-setting" id="ab-url-auth">';
 		$html .= '<h3 class="ab-setting__title">' . esc_html__( 'Connector address with token', 'alphabridge-mcp' ) . '</h3>';
 		$html .= $this->setting_form_open( 'connector_url_auth_enabled', 'other' );
 		$html .= '<label class="ab-check"><input type="checkbox" name="connector_url_auth_enabled" value="1"' . checked( $on, true, false ) . '><span>' . esc_html__( 'Also offer an address that contains the token.', 'alphabridge-mcp' ) . ' <span class="description">' . esc_html__( 'For apps without a password field. Off by default: anyone who sees this address can use the connection, so treat it like a password.', 'alphabridge-mcp' ) . '</span></span></label>';
@@ -3136,8 +3169,8 @@ class AB_MCP_Admin {
 	}
 
 	/**
-	 * The token form, shown for Cursor and «Other» — the assistants that need a
-	 * token. Claude and ChatGPT never do.
+	 * The token form, under «Address with token», for Cursor and every other
+	 * client that needs a token. Claude and ChatGPT never do.
 	 *
 	 * @return string HTML, escaped.
 	 */
@@ -3151,7 +3184,7 @@ class AB_MCP_Admin {
 			)
 		);
 
-		$html  = '<div class="ab-token" data-for="cursor other" hidden>';
+		$html  = '<div class="ab-token" id="ab-token">';
 		$html .= '<div class="ab-create-form">';
 		$html .= '<button type="button" class="ab-btn ab-create"><span aria-hidden="true">＋</span> ' . esc_html__( 'Create connection', 'alphabridge-mcp' ) . '</button>';
 		$html .= '<details class="ab-advanced"><summary>' . esc_html__( 'Label, user, access, expiry (optional)', 'alphabridge-mcp' ) . '</summary>';
@@ -3862,7 +3895,7 @@ class AB_MCP_Admin {
 
 	/**
 	 * The connections card: the table. How apps connect is set in the
-	 * connect card above, in the panel of the app it concerns.
+	 * card «Connect your AI» and under «More settings».
 	 *
 	 * @param array $tokens Stored connections.
 	 */
@@ -3877,8 +3910,9 @@ class AB_MCP_Admin {
 
 	/**
 	 * Where the host's firewall blocks the direct sign-in: what is the case
-	 * (in bold on the page) and what to do about it. The status line in the
-	 * ChatGPT panel says it, the readme's FAQ too. Nothing works by itself here: the app still holds the connector
+	 * (in bold on the page) and what to do about it. The status line under
+	 * «More settings» and the part of ChatGPT in the card say it, the readme's
+	 * FAQ too. Nothing works by itself here: the app still holds the connector
 	 * it made for the direct sign-in, so the person adds it again; and the
 	 * hub is the way round a firewall that blocks more than that.
 	 *
@@ -3905,8 +3939,8 @@ class AB_MCP_Admin {
 	/**
 	 * What is the case behind such a firewall, in bold, and the two steps
 	 * to sign in all the same: the connector anew, else through the hub.
-	 * The status line in the ChatGPT panel shows it; the readme's FAQ says
-	 * the same.
+	 * The status line and the part of ChatGPT in the card show it; the
+	 * readme's FAQ says the same.
 	 *
 	 * @return string HTML, escaped.
 	 */
@@ -4111,30 +4145,45 @@ class AB_MCP_Admin {
 	}
 
 	/**
-	 * The side column of «AI Connection»: the Pro box (free edition only),
-	 * the invitation to the affiliate programme, boxes from add-ons, the
-	 * guides. «Staging» has none.
+	 * The card «Help» of «AI Connection»: the video, the guide that connects
+	 * step by step and all tools on the website; the invitation to the
+	 * affiliate programme; boxes from add-ons (until O1 in a side column,
+	 * which the page no longer has).
 	 *
 	 * @return string HTML; add-on boxes escape their own output.
 	 */
-	private function sidebar_html() {
+	private function help_card_html() {
 		ob_start();
 		/**
-		 * Add-ons render boxes in the side column here, below the Pro box and
-		 * above the guides — the Pro add-on's affiliate box, for one.
+		 * Add-ons render boxes in the card «Help» of «AI Connection» here,
+		 * below the invitation to the affiliate programme — the Pro add-on's
+		 * affiliate box, for one. Until O1 the side column of the page.
 		 *
 		 * @since 4.3.10
 		 */
 		do_action( 'ab_mcp_admin_side_boxes' );
 		$addons = (string) ob_get_clean();
 
-		return '<div class="ab-side">' . $this->pro_box_html() . $this->affiliate_invite_html() . $addons . $this->guides_html() . '</div>';
+		$new_tab = '<span class="screen-reader-text"> ' . esc_html__( '(opens in a new tab)', 'alphabridge-mcp' ) . '</span>';
+		$links   = array(
+			array( self::video_url(), '<span aria-hidden="true">▶</span> ' . esc_html__( 'Watch the video', 'alphabridge-mcp' ) ),
+			array( 'https://www.alphabridge-mcp.com/connector.html', esc_html__( 'Step-by-step guide', 'alphabridge-mcp' ) ),
+			array( 'https://www.alphabridge-mcp.com/docs', esc_html__( 'All tools', 'alphabridge-mcp' ) ),
+		);
+
+		$html  = '<div class="ab-card ab-help"><h2 class="ab-card__title">' . esc_html__( 'Help', 'alphabridge-mcp' ) . '</h2><p class="ab-help__links">';
+		foreach ( $links as $l ) {
+			$html .= '<a class="ab-btn ab-btn--ghost" href="' . esc_url( $l[0] ) . '" target="_blank" rel="noopener">' . $l[1] . $new_tab . '</a>';
+		}
+		$html .= '</p>' . $this->affiliate_invite_html() . $addons . '</div>';
+
+		return $html;
 	}
 
 	/**
 	 * One line that invites to the affiliate programme, or ''.
 	 *
-	 * Like the Pro box it stands only on the plugin's OWN settings page
+	 * Like the card «AlphaBridge Pro» it stands only on the plugin's OWN pages
 	 * (WordPress.org guideline 11). It links to the programme's page on the
 	 * product website, which carries the current terms and how to apply; the
 	 * address has no query and so no tracking. The commission is paid on Pro and
@@ -4146,22 +4195,23 @@ class AB_MCP_Admin {
 	 * programme's page. So a change of the terms at Freemius needs no release.
 	 *
 	 * Where the Pro add-on reads the site's own affiliate state from Freemius,
-	 * its box in the side column (figures, invitation or pending application)
+	 * its box on ab_mcp_admin_side_boxes, in the card «Help» (figures,
+	 * invitation or pending application)
 	 * takes this line's place. From Pro 4.5.14 the add-on answers the filter
 	 * `ab_mcp_affiliate_invite`; an older Pro that already hangs its affiliate
-	 * box on the side column has no answer, so the line then stays away rather
+	 * box on that hook has no answer, so the line then stays away rather
 	 * than stand next to that box.
 	 *
 	 * @return string HTML, escaped.
 	 */
 	private function affiliate_invite_html() {
 		/**
-		 * Whether the side column shows the invitation to the affiliate programme.
+		 * Whether the card «Help» shows the invitation to the affiliate programme.
 		 *
 		 * @since 4.3.11
 		 *
 		 * @param bool $show False wherever the Pro add-on's affiliate box (ab_mcp_pro_aff_side_box)
-		 *                   hangs on the side column, true everywhere else. From Pro 4.5.14 the
+		 *                   hangs on ab_mcp_admin_side_boxes, true everywhere else. From Pro 4.5.14 the
 		 *                   add-on gives its own answer.
 		 */
 		$show = (bool) apply_filters( 'ab_mcp_affiliate_invite', false === has_action( 'ab_mcp_admin_side_boxes', 'ab_mcp_pro_aff_side_box' ) );
@@ -4180,92 +4230,69 @@ class AB_MCP_Admin {
 	}
 
 	/**
-	 * The guides card: the video, connecting step by step, all tools.
+	 * The card «AlphaBridge Pro», or '' where Pro already runs: on «AI
+	 * Connection» after the switch (decision 16:56:06: on both pages, without
+	 * a ✕, F7 A). What the separately sold Pro adds, in four lines, «Get Pro»
+	 * and the two prices under it; no trial (there is none).
 	 *
-	 * @return string HTML, escaped.
-	 */
-	private function guides_html() {
-		$links = array(
-			array( self::video_url(), __( 'Watch the video', 'alphabridge-mcp' ) ),
-			array( 'https://www.alphabridge-mcp.com/connector.html', __( 'Connect step by step', 'alphabridge-mcp' ) ),
-			array( 'https://www.alphabridge-mcp.com/docs', __( 'All tools', 'alphabridge-mcp' ) ),
-		);
-
-		$html  = '<div class="ab-card ab-guides"><p class="ab-eyebrow">' . esc_html__( 'Help', 'alphabridge-mcp' ) . '</p>';
-		$html .= '<h2 class="ab-card__title">' . esc_html__( 'Guides', 'alphabridge-mcp' ) . '</h2>';
-		$html .= '<p class="ab-lead">' . esc_html__( 'Setup, every tool and examples.', 'alphabridge-mcp' ) . '</p><ul class="ab-guides__list">';
-		foreach ( $links as $l ) {
-			$html .= '<li><a class="ab-more" href="' . esc_url( $l[0] ) . '" target="_blank" rel="noopener">' . esc_html( $l[1] ) . '<span class="screen-reader-text"> ' . esc_html__( '(opens in a new tab)', 'alphabridge-mcp' ) . '</span></a></li>';
-		}
-		$html .= '</ul></div>';
-
-		return $html;
-	}
-
-	/**
-	 * The side-column box about AlphaBridge MCP Pro, or '' where Pro already runs.
+	 * Allowed on the plugin's OWN pages (WordPress.org guidelines 5, 8, 9,
+	 * 11): it advertises a separately distributed product and says that
+	 * nothing in THIS plugin is limited; no feature here is shown locked, no
+	 * pop-up, no counter, no deadline, nothing outside these pages. Its look
+	 * comes from assets/admin.css, which ships with the plugin; nothing loads
+	 * from outside, and nothing is installed from here.
 	 *
-	 * Allowed on the plugin's OWN settings page (WordPress.org guideline 11): it
-	 * advertises a separately distributed product and says that nothing in THIS
-	 * plugin is limited — no feature here is presented as locked (guideline 9).
-	 * The look comes from assets/admin.css, which ships with the plugin; nothing
-	 * loads from outside.
+	 * «Get Pro» opens the Freemius checkout of the Pro plan for the yearly
+	 * price, each price the checkout of its interval (decision F5 B, Thomas
+	 * 16:39:25 «ein Button, wo man direkt zum Kaufen von Pro kommt»); each in
+	 * a new tab. The query says only the billing cycle and carries no
+	 * tracking and no referral.
 	 *
-	 * The button starts the 7-day trial, which needs no card; the two prices
-	 * below it buy right away. Each link opens the Freemius checkout of the Pro
-	 * plan for exactly what it names — the addresses the website's buttons fall
-	 * back to. The query says only what opens (trial, monthly or yearly) and
-	 * carries no tracking. The website cannot preselect the monthly price, so a
-	 * link there would land a «$9/month» click on the yearly one.
-	 *
-	 * The list names what the Pro edition adds. Site Deploy belongs to the Agency
-	 * edition and is left out, so the Pro prices buy everything listed.
+	 * The card has no id: it is the same card on both pages, and every id of
+	 * a page belongs to that page (AB_MCP_Guidance::STAGING_ANCHORS).
 	 *
 	 * A site whose add-on reports a Pro or Agency licence or a trial of Pro
 	 * through `ab_mcp_site_edition` is not offered what it already has or
-	 * tries right now. Every other value, an expired licence and one that is
-	 * not a string included, reads as the free edition, as it does in the
-	 * site's self-description.
+	 * tries right now (pro_offered()).
 	 *
-	 * @return string
+	 * @return string HTML, escaped.
 	 */
-	private function pro_box_html() {
+	private function pro_card_html() {
 		if ( ! self::pro_offered() ) {
 			return '';
 		}
 
 		$checkout = self::PRO_CHECKOUT;
 		$new_tab  = '<span class="screen-reader-text"> ' . esc_html__( '(opens in a new tab)', 'alphabridge-mcp' ) . '</span>';
-		$link     = static function ( $query, $label, $class = '' ) use ( $checkout, $new_tab ) {
-			return '<a' . ( '' !== $class ? ' class="' . esc_attr( $class ) . '"' : '' ) . ' href="' . esc_url( $checkout . '?' . $query ) . '" target="_blank" rel="noopener">' . esc_html( $label ) . $new_tab . '</a>';
+		$link     = static function ( $cycle, $label, $class = '' ) use ( $checkout, $new_tab ) {
+			return '<a' . ( '' !== $class ? ' class="' . esc_attr( $class ) . '"' : '' ) . ' href="' . esc_url( $checkout . '?billing_cycle=' . $cycle ) . '" target="_blank" rel="noopener">' . esc_html( $label ) . $new_tab . '</a>';
 		};
 		$items    = array(
-			__( 'Over 120 tools on this site', 'alphabridge-mcp' ),
-			__( 'Theme and plugin files, PHP snippets, database', 'alphabridge-mcp' ),
-			__( 'Options, cron jobs, export and multisite', 'alphabridge-mcp' ),
-			__( 'Undo also for files and snippets, kept from 1 to 30 days', 'alphabridge-mcp' ),
-			__( 'Code changes checked by test requests and taken back on failure', 'alphabridge-mcp' ),
+			__( 'Over 120 tools for your AI', 'alphabridge-mcp' ),
+			__( 'Theme and plugin files, code, database', 'alphabridge-mcp' ),
+			__( 'Design, plugins and settings go live too', 'alphabridge-mcp' ),
+			__( '10 restore points, kept until you remove them', 'alphabridge-mcp' ),
 		);
 
-		$html  = '<div class="postbox ab-pro">';
-		$html .= '<p class="ab-pro__eyebrow">AlphaBridge MCP Pro <span class="ab-pro__pill">' . esc_html__( '7 days free', 'alphabridge-mcp' ) . '</span></p>';
-		$html .= '<h2 class="ab-pro__title">' . esc_html__( 'Let Claude run the whole site', 'alphabridge-mcp' ) . '</h2>';
-		$html .= '<ul class="ab-pro__list">';
+		$html  = '<section class="ab-card ab-procard" aria-label="AlphaBridge Pro"><div class="ab-procard__text">';
+		$html .= '<p class="ab-procard__eyebrow">AlphaBridge Pro</p>';
+		$html .= '<h2 class="ab-procard__title">' . esc_html__( 'Let your AI run the whole site', 'alphabridge-mcp' ) . '</h2>';
+		$html .= '<ul class="ab-procard__list">';
 		foreach ( $items as $item ) {
 			$html .= '<li>' . esc_html( $item ) . '</li>';
 		}
-		$html .= '</ul>';
-		$html .= $link( 'trial=free&billing_cycle=monthly', __( 'Try Pro free for 7 days', 'alphabridge-mcp' ), 'ab-pro__cta' );
-		$html .= '<p class="ab-pro__alt">' . sprintf(
-			/* translators: 1: link with the monthly price, 2: link with the yearly price. */
-			esc_html__( 'No card needed · then %1$s or %2$s · cancel anytime', 'alphabridge-mcp' ),
-			/* translators: monthly price of AlphaBridge MCP Pro in US dollars; keep the amount. */
-			$link( 'billing_cycle=monthly', __( '$9/month', 'alphabridge-mcp' ) ),
+		$html .= '</ul></div><div class="ab-procard__buy">';
+		$html .= $link( 'annual', __( 'Get Pro', 'alphabridge-mcp' ), 'ab-procard__cta' );
+		$html .= '<p class="ab-procard__price">' . sprintf(
+			/* translators: 1: link with the yearly price, 2: link with the monthly price. */
+			esc_html( _x( '%1$s or %2$s', 'the two prices of Pro', 'alphabridge-mcp' ) ),
 			/* translators: yearly price of AlphaBridge MCP Pro in US dollars; keep the amount. */
-			$link( 'billing_cycle=annual', __( '$49/year', 'alphabridge-mcp' ) )
-		) . '</p>';
-		$html .= '<p class="ab-pro__note">' . esc_html__( 'A separate plugin. Everything in this free plugin is complete on its own and stays fully functional without it.', 'alphabridge-mcp' ) . '</p>';
-		$html .= '</div>';
+			$link( 'annual', __( '$99/year', 'alphabridge-mcp' ) ),
+			/* translators: monthly price of AlphaBridge MCP Pro in US dollars; keep the amount. */
+			$link( 'monthly', __( '$19/month', 'alphabridge-mcp' ) )
+		) . '</p></div>';
+		$html .= '<p class="ab-procard__note">' . esc_html__( 'A separate plugin. Everything in this free plugin is complete on its own and stays fully functional without it.', 'alphabridge-mcp' ) . '</p>';
+		$html .= '</section>';
 
 		return $html;
 	}

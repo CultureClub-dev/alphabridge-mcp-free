@@ -1,7 +1,8 @@
 /**
  * AlphaBridge MCP settings screen: the main switch for write access, the
- * choice of assistant, copy buttons, the fine-tuning (switches and search),
- * and the token create/rotate flow. Creating or
+ * choice of the app in «Connect your AI», copy buttons, the parts folded
+ * under «More settings», the fine-tuning (switches and search), and the
+ * token create/rotate flow. Creating or
  * rotating a connection reveals a secret; that is done over authenticated
  * admin-ajax so the plaintext is returned once, straight to this browser, and
  * is never persisted server-side.
@@ -55,9 +56,9 @@
 		}, 1200 );
 	} );
 
-	/* ---- The choice of assistant: one panel shows; the token form only for
-	 * the assistants that need a token. The choice is remembered in this
-	 * browser only. ---- */
+	/* ---- The choice of the app in «Connect your AI»: one part shows. The
+	 * choice is remembered in this browser only; one the card no longer
+	 * offers («other», before O1) falls back to Claude. ---- */
 	var CLIENT_KEY = 'abMcpClient';
 
 	function pickClient( client, remember ) {
@@ -79,11 +80,6 @@
 		} );
 		document.querySelectorAll( '.ab-panel' ).forEach( function ( p ) {
 			p.hidden = p.getAttribute( 'data-panel' ) !== client;
-		} );
-		// The token form and the settings that belong to some assistants
-		// only: each names them in data-for.
-		document.querySelectorAll( '#ab-connect [data-for]' ).forEach( function ( el ) {
-			el.hidden = ( ' ' + ( el.getAttribute( 'data-for' ) || '' ) + ' ' ).indexOf( ' ' + client + ' ' ) === -1;
 		} );
 		if ( remember ) {
 			try {
@@ -111,15 +107,14 @@
 		if ( stored ) {
 			pickClient( stored, false );
 		}
-		// Landing on a block inside a panel (after a save, «Check again» or
-		// the link under the status line): show that panel, whatever was
-		// remembered, so the block the address names is the one on screen.
+		// Landing on a block inside a part (after a save, «Let apps sign
+		// in», «Check again» or the link under the status line): show that
+		// part, whatever was remembered, so the block the address names is
+		// the one on screen.
 		var target = window.location.hash.length > 1 ? document.getElementById( window.location.hash.slice( 1 ) ) : null;
 		var panel  = target && target.closest ? target.closest( '.ab-panel' ) : null;
 		if ( panel ) {
 			pickClient( panel.getAttribute( 'data-panel' ), true );
-		} else if ( target && target.hidden && target.getAttribute( 'data-for' ) ) {
-			pickClient( target.getAttribute( 'data-for' ).split( ' ' )[ 0 ], true );
 		}
 	}() );
 
@@ -256,7 +251,7 @@
 
 	/* ---- Folded places on this page: a main group of the fine-tuning or a
 	 * tool group in it (a button with aria-expanded each), or a details
-	 * element. ---- */
+	 * element (the rows under «More settings», the card «Staging»). ---- */
 	function setOpen( el, open ) {
 		var sub = el.classList.contains( 'ab-sub' );
 		var btn = el.querySelector( sub ? '.ab-sub__toggle' : '.ab-group__toggle' );
@@ -274,6 +269,17 @@
 		return !! btn && 'true' === btn.getAttribute( 'aria-expanded' );
 	}
 
+	// Open whatever folds this element away.
+	function openAround( t ) {
+		for ( var el = t; el && el !== document.body; el = el.parentElement ) {
+			if ( 'DETAILS' === el.tagName ) {
+				el.open = true;
+			} else if ( el.classList && ( el.classList.contains( 'ab-group' ) || el.classList.contains( 'ab-sub' ) ) ) {
+				setOpen( el, true );
+			}
+		}
+	}
+
 	// Open whatever folds the element with this id away, so a link to it,
 	// or the address after a save («…#ab-fine»), or the link in an answer to
 	// an assistant («…#ab-tool-wp_update_post»), lands on it.
@@ -282,13 +288,7 @@
 		if ( ! t ) {
 			return null;
 		}
-		for ( var el = t; el && el !== document.body; el = el.parentElement ) {
-			if ( 'DETAILS' === el.tagName ) {
-				el.open = true;
-			} else if ( el.classList && ( el.classList.contains( 'ab-group' ) || el.classList.contains( 'ab-sub' ) ) ) {
-				setOpen( el, true );
-			}
-		}
+		openAround( t );
 		return t;
 	}
 
@@ -654,10 +654,11 @@
 			'}';
 		setVal( '.ab-reveal-json', json );
 
-		// The reveal sits outside the assistants' panels: a rotation further
-		// down shows here too, whichever assistant is picked.
+		// The reveal sits under «More settings» → «Address with token»: a
+		// rotation under «Your connections» shows there too, the row opened.
 		var box = document.querySelector( '.ab-reveal' );
 		if ( box ) {
+			openAround( box );
 			box.hidden = false;
 			box.scrollIntoView( { behavior: 'smooth', block: 'center' } );
 		}

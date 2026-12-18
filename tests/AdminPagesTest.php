@@ -228,9 +228,13 @@ final class AdminPagesTest extends TestCase {
 		$x    = self::xpath( $html );
 
 		self::assertSame( 1, $x->query( '//section[@id="ab-mode"]' )->length, 'The switch for write access.' );
-		self::assertSame( 1, $x->query( '//h1[contains(@class, "ab-hero__brand")]' )->length );
+		// Since O1 the heading «AI Connection» in place of the band, and the
+		// boxes of the side column in the card «Help» (no side column).
+		self::assertSame( 'AI Connection', trim( (string) $x->query( '//h1' )->item( 0 )->textContent ) );
+		self::assertSame( 1, $x->query( '//h1' )->length );
 		self::assertSame( 0, $x->query( '//*[@id="ab-staging-card"]' )->length, 'Without the card «Staging».' );
-		self::assertSame( 1, $x->query( '//div[contains(@class, "ab-side")]//*[@id="addon-side"]' )->length, 'With the side column and its boxes.' );
+		self::assertSame( 1, $x->query( '//div[contains(@class, "ab-help")]//*[@id="addon-side"]' )->length, 'With the boxes of the side column, in «Help».' );
+		self::assertSame( 0, $x->query( '//div[contains(@class, "ab-side")]' )->length );
 		self::assertSame( 0, $x->query( '//*[@id="addon-staging"]' )->length );
 		$connection = strpos( $html, 'id="addon-connection"' );
 		$old        = strpos( $html, 'id="addon-old-main"' );

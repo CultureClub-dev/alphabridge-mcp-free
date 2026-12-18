@@ -5,8 +5,8 @@
  * ab_mcp_site_edition.
  *
  * Each place of this plugin that reads the edition, one test per decision:
- * the self-description lets 'trial' through (L); the box about Pro is not
- * shown (H1); the agreement to the Terms of Use stays required, as for the
+ * the self-description lets 'trial' through (L); the card «AlphaBridge Pro»
+ * (the box about Pro before O1) is not shown (H1); the agreement to the Terms of Use stays required, as for the
  * free edition, since a trial bought nothing: the one box carries it (H2,
  * the one place that decides a release, unchanged); the line of the switch
  * about what comes with Pro is not shown, as the box about Pro is not
@@ -172,16 +172,16 @@ final class EditionTrialTest extends TestCase {
 		}
 	}
 
-	/* ------------------------------------------------- H1, the Pro box */
+	/* ---------------------------- H1, the card Pro (the Pro box before O1) */
 
 	public function testATrialIsNotOfferedTheTrialItRuns(): void {
 		self::edition( 'trial' );
-		self::assertSame( '', self::admin( 'pro_box_html' ) );
+		self::assertSame( '', self::admin( 'pro_card_html' ) );
 	}
 
 	public function testAnEditionThatIsNotAStringIsOfferedPro(): void {
 		self::edition( self::stringable( 'pro' ) );
-		self::assertStringContainsString( 'Try Pro free for 7 days', self::admin( 'pro_box_html' ) );
+		self::assertStringContainsString( 'Get Pro', self::admin( 'pro_card_html' ) );
 	}
 
 	/* --------------------------------- H2, the agreement to the terms */
