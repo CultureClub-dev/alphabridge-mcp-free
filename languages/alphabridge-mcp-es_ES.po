@@ -7706,8 +7706,8 @@ msgstr "El traspaso desde un sitio de staging funciona entre dos sitios individu
 msgid "The package was made for another pair, with another key of this staging site or by an older version of this plugin: the pair or the role was confirmed again since, or the plugin was updated, so it was discarded. Make a new one with wp_site_export."
 msgstr "El paquete se creó para otro par, con otra clave de este sitio de staging o con una versión anterior de este plugin: desde entonces se volvió a confirmar el par o el rol, o se actualizó el plugin, así que se ha descartado. Crea uno nuevo con wp_site_export."
 
-msgid "The staging site is asked only over https, and this address is not: give the staging site an https:// address on the page AlphaBridge → Staging of both sites, or use the pairing code instead."
-msgstr "Al sitio de staging solo se le pregunta por https, y esta dirección no lo es: da al sitio de staging una dirección https:// en la página AlphaBridge → Staging de ambos sitios, o usa en su lugar el código de emparejamiento."
+msgid "The staging site is asked only over https, and its address is not an https:// address: switch on https for the staging site (its host can do that), then copy its new pairing code from its page AlphaBridge → Staging, paste it on the page AlphaBridge → Staging of this site and click Save and fetch."
+msgstr "Al sitio de staging solo se le pregunta por https, y su dirección no es una dirección https://: activa https para el sitio de staging (su hosting puede hacerlo), luego copia su nuevo código de emparejamiento de su página AlphaBridge → Staging, pégalo en la página AlphaBridge → Staging de este sitio y haz clic en Guardar y traer."
 
 msgid "This site asks only the staging site stored on its page AlphaBridge → Staging, at that address, and this address is another one. Check the address of the staging site there."
 msgstr "Este sitio solo pregunta al sitio de staging guardado en su página AlphaBridge → Staging, en esa dirección, y esta dirección es otra. Comprueba allí la dirección del sitio de staging."
@@ -12129,8 +12129,8 @@ msgid "The key of the staging site %s is prepared, not confirmed: compare its fi
 msgstr "La clave del sitio de staging %s está preparada, no confirmada: compara su huella en Otras vías y confírmala."
 
 #, php-format
-msgid "The address of the staging site %s is not an https:// address: copy the pairing code from its page AlphaBridge → Staging, paste it under Other ways and click Save and fetch."
-msgstr "La dirección del sitio de staging %s no es una dirección https://: copia el código de emparejamiento de su página AlphaBridge → Staging, pégalo en Otras vías y haz clic en Guardar y traer."
+msgid "Fetching works only over https, and the address of the staging site %s is not an https:// address: switch on https for the staging site (its host can do that), then copy its new pairing code from its page AlphaBridge → Staging, paste it under Other ways and click Save and fetch."
+msgstr "Traer solo funciona por https, y la dirección del sitio de staging %s no es una dirección https://: activa https para el sitio de staging (su hosting puede hacerlo), luego copia su nuevo código de emparejamiento de su página AlphaBridge → Staging, pégalo en Otras vías y haz clic en Guardar y traer."
 
 #, php-format
 msgid "This copy is connected to %s. Open the Staging page there now, so pages are paired while both sites are still the same."
@@ -12473,3 +12473,27 @@ msgstr "Copia este código y pégalo en el sitio de producción %s, en su págin
 #, php-format
 msgid "Nothing was changed: this site stays paired with %s."
 msgstr "No se ha cambiado nada: este sitio sigue emparejado con %s."
+
+msgid "Save and fetch pairs this site with the staging site the code names and fetches its state."
+msgstr "Guardar y traer empareja este sitio con el sitio de staging que indica el código y trae su estado."
+
+#, php-format
+msgid "This site is paired with the staging site %s."
+msgstr "Este sitio está emparejado con el sitio de staging %s."
+
+msgid "Nothing was saved: the pair of this site or its key changed since this page was opened."
+msgstr "No se ha guardado nada: el emparejamiento de este sitio o su clave ha cambiado desde que se abrió esta página."
+
+msgid "Open the page AlphaBridge → Staging again to see the pair as it is now, then paste the code there and click Save and fetch."
+msgstr "Vuelve a abrir la página AlphaBridge → Staging para ver el emparejamiento tal como está ahora, luego pega allí el código y haz clic en Guardar y traer."
+
+#, php-format
+msgid "The code did not replace the pair, and taking the change back did not go through in full: the database refused or changed a write. This site is paired with %s now. Ask the host to check that the database accepts writes to the options of this site, then check the pair on the page AlphaBridge → Staging."
+msgstr "El código no ha sustituido el emparejamiento, y deshacer el cambio no se ha completado del todo: la base de datos ha rechazado o cambiado una escritura. Este sitio está emparejado ahora con %s. Pide al hosting que compruebe que la base de datos acepta escrituras en las opciones de este sitio y después comprueba el emparejamiento en la página AlphaBridge → Staging."
+
+msgid "Fetching with the key of the code took no package of the staging site over within one click."
+msgstr "Traer con la clave del código no ha tomado ningún paquete del sitio de staging en el plazo de un clic."
+
+#, php-format
+msgid "So the code of %s did not replace that pair: once that is fixed, paste the code again on the page AlphaBridge → Staging and click Save and fetch; Continue fetching would go on with the old pair."
+msgstr "Así que el código de %s no ha sustituido ese emparejamiento: una vez resuelto, vuelve a pegar el código en la página AlphaBridge → Staging y haz clic en Guardar y traer; Continuar la descarga seguiría con el emparejamiento antiguo."

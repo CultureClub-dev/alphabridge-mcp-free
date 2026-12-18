@@ -7706,8 +7706,8 @@ msgstr "Die Übernahme von einer Staging-Website arbeitet zwischen zwei Einzel-W
 msgid "The package was made for another pair, with another key of this staging site or by an older version of this plugin: the pair or the role was confirmed again since, or the plugin was updated, so it was discarded. Make a new one with wp_site_export."
 msgstr "Das Paket wurde für ein anderes Paar erstellt, mit einem anderen Schlüssel dieser Staging-Website oder von einer älteren Version dieses Plugins: Das Paar oder die Rolle wurde seither erneut bestätigt, oder das Plugin wurde aktualisiert; darum wurde es verworfen. Mit wp_site_export ein neues erstellen."
 
-msgid "The staging site is asked only over https, and this address is not: give the staging site an https:// address on the page AlphaBridge → Staging of both sites, or use the pairing code instead."
-msgstr "Die Staging-Website wird nur über https angefragt, und diese Adresse ist keine https-Adresse: der Staging-Website auf der Seite AlphaBridge → Staging beider Websites eine https://-Adresse geben oder stattdessen den Kopplungscode verwenden."
+msgid "The staging site is asked only over https, and its address is not an https:// address: switch on https for the staging site (its host can do that), then copy its new pairing code from its page AlphaBridge → Staging, paste it on the page AlphaBridge → Staging of this site and click Save and fetch."
+msgstr "Die Staging-Website wird nur über https angefragt, und ihre Adresse ist keine https://-Adresse: https für die Staging-Website einschalten (ihr Hoster kann das), dann ihren neuen Kopplungscode von ihrer Seite AlphaBridge → Staging kopieren, auf der Seite AlphaBridge → Staging dieser Website einfügen und auf «Speichern und abholen» klicken."
 
 msgid "This site asks only the staging site stored on its page AlphaBridge → Staging, at that address, and this address is another one. Check the address of the staging site there."
 msgstr "Diese Website fragt nur die Staging-Website an, die auf ihrer Seite AlphaBridge → Staging gespeichert ist, unter dieser Adresse, und diese Adresse ist eine andere. Dort die Adresse der Staging-Website prüfen."
@@ -12129,8 +12129,8 @@ msgid "The key of the staging site %s is prepared, not confirmed: compare its fi
 msgstr "Der Schlüssel der Staging-Website %s ist vorbereitet, nicht bestätigt: Vergleiche seinen Fingerabdruck unter Andere Wege und bestätige ihn."
 
 #, php-format
-msgid "The address of the staging site %s is not an https:// address: copy the pairing code from its page AlphaBridge → Staging, paste it under Other ways and click Save and fetch."
-msgstr "Die Adresse der Staging-Website %s ist keine https://-Adresse: den Kopplungscode von ihrer Seite AlphaBridge → Staging kopieren, unter Andere Wege einfügen und auf «Speichern und abholen» klicken."
+msgid "Fetching works only over https, and the address of the staging site %s is not an https:// address: switch on https for the staging site (its host can do that), then copy its new pairing code from its page AlphaBridge → Staging, paste it under Other ways and click Save and fetch."
+msgstr "Abholen funktioniert nur über https, und die Adresse der Staging-Website %s ist keine https://-Adresse: https für die Staging-Website einschalten (ihr Hoster kann das), dann ihren neuen Kopplungscode von ihrer Seite AlphaBridge → Staging kopieren, unter Andere Wege einfügen und auf «Speichern und abholen» klicken."
 
 #, php-format
 msgid "This copy is connected to %s. Open the Staging page there now, so pages are paired while both sites are still the same."
@@ -12473,3 +12473,27 @@ msgstr "Diesen Code kopieren und auf der Live-Website %s einfügen, auf deren Se
 #, php-format
 msgid "Nothing was changed: this site stays paired with %s."
 msgstr "Nichts wurde geändert: Diese Website bleibt mit %s gekoppelt."
+
+msgid "Save and fetch pairs this site with the staging site the code names and fetches its state."
+msgstr "«Speichern und abholen» koppelt diese Website mit der Staging-Website, die der Code nennt, und holt deren Stand ab."
+
+#, php-format
+msgid "This site is paired with the staging site %s."
+msgstr "Diese Website ist mit der Staging-Website %s gekoppelt."
+
+msgid "Nothing was saved: the pair of this site or its key changed since this page was opened."
+msgstr "Nichts wurde gespeichert: Das Paar dieser Website oder ihr Schlüssel hat sich geändert, seit diese Seite geöffnet wurde."
+
+msgid "Open the page AlphaBridge → Staging again to see the pair as it is now, then paste the code there and click Save and fetch."
+msgstr "Die Seite AlphaBridge → Staging erneut öffnen, um das Paar zu sehen, wie es jetzt ist, dann den Code dort einfügen und auf «Speichern und abholen» klicken."
+
+#, php-format
+msgid "The code did not replace the pair, and taking the change back did not go through in full: the database refused or changed a write. This site is paired with %s now. Ask the host to check that the database accepts writes to the options of this site, then check the pair on the page AlphaBridge → Staging."
+msgstr "Der Code hat das Paar nicht ersetzt, und das Zurücknehmen der Änderung ist nicht vollständig durchgegangen: Die Datenbank hat einen Schreibvorgang abgelehnt oder verändert. Diese Website ist jetzt mit %s gekoppelt. Den Hoster bitten zu prüfen, dass die Datenbank Schreibvorgänge in die Optionen dieser Website annimmt, dann das Paar auf der Seite AlphaBridge → Staging prüfen."
+
+msgid "Fetching with the key of the code took no package of the staging site over within one click."
+msgstr "Das Abholen mit dem Schlüssel des Codes hat innerhalb eines Klicks kein Paket der Staging-Website übernommen."
+
+#, php-format
+msgid "So the code of %s did not replace that pair: once that is fixed, paste the code again on the page AlphaBridge → Staging and click Save and fetch; Continue fetching would go on with the old pair."
+msgstr "Darum hat der Code von %s dieses Paar nicht ersetzt: Sobald das behoben ist, den Code erneut auf der Seite AlphaBridge → Staging einfügen und auf «Speichern und abholen» klicken; Weiter abholen würde mit dem alten Paar weitermachen."
