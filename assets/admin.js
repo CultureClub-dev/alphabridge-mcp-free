@@ -119,7 +119,7 @@
 	}() );
 
 	/* ---- The main switch for write access. Off, the switch unfolds the one
-	 * box under it, with the line about statutory rights, the link to the
+	 * box under it, with the lines about rights and backup, the link to the
 	 * Terms of Use, «Switch on» and «Cancel»; «Switch on» works once the box
 	 * is ticked (and a second box too, should one be rendered as required).
 	 * While it is open the focus stays inside, Escape and Cancel fold it and

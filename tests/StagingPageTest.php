@@ -263,7 +263,7 @@ final class StagingPageTest extends TestCase {
 		self::assertSame( AB_MCP_Site_Mode::NOTICE_VERSION, $record['notice_version'] );
 		self::assertSame( AB_MCP_Site_Mode::copy_notice_hash(), $record['notice_hash'] );
 		self::assertSame( 'I agree to the Terms of Use (version of 7 October 2026). My AI can change the copy at once, at my own risk; not everything can be undone.', $record['checkbox_text'], 'The wording as shown.' );
-		self::assertSame( 'Your statutory rights and the liability rules of the Terms of Use remain unaffected.', $record['notice_text'] );
+		self::assertSame( "Your statutory rights and the liability rules of the Terms of Use remain unaffected.\nKeeping a current backup is up to me.", $record['notice_text'] );
 		self::assertSame( 'I agree to the Terms of Use (version of 7 October 2026).', $record['terms_text'] );
 		self::assertSame( array( 'en_US', 'free', true, AB_MCP_Site_Mode::TERMS_VERSION ), array( $record['locale'], $record['edition'], $record['terms_agreed'], $record['terms_version'] ) );
 		self::assertSame( $until, $record['until'], 'Bound to the end of the preparation prepare() returned.' );

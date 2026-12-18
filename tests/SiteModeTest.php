@@ -866,7 +866,9 @@ final class SiteModeTest extends TestCase {
 			'1' => 'e63a129b792c19f2ffa0625d200070fa821bd84ba172150a7c24264399a3b310',
 			'2' => '9d40c270e3b9d177b5288343d51db17690e5d39ee3baf2620e7c5051d9f083e6',
 			'3' => '159bf25fdc79e68dcfac40e990dd63441eae65481a8f3a881d46f4e953e60606',
-			'4' => '2ba8c7038cf9059fe855e4f9ec54bb878193622ecaa1805f6d2c1b8360c7ba48',
+			// Version 4 got its second line under the box (backup) before any
+			// release (decision Thomas 18.12.2026 23:54:07, option A).
+			'4' => 'ff7e3c15d2318397f98bb3399fb9f9684b37f7b34bb98233a93c5caeeec0c2b8',
 		);
 
 		self::assertSame( '4', AB_MCP_Site_Mode::NOTICE_VERSION, 'The wording of write access is version 4: one box, with the Terms of Use where no paid licence makes them unnecessary.' );
@@ -1255,7 +1257,7 @@ final class SiteModeTest extends TestCase {
 		self::assertNotNull( $dialog, 'The window the switch opens is the form itself: without JavaScript it stands in the card.' );
 		self::assertFalse( $dialog->hasAttribute( 'hidden' ), 'Visible without JavaScript.' );
 		self::assertSame( 'Your AI may change this site', trim( $x->query( './/*[@id="' . $dialog->getAttribute( 'aria-labelledby' ) . '"]' )->item( 0 )->textContent ) );
-		self::assertSame( AB_MCP_Site_Mode::notice_text(), trim( $x->query( './/*[@id="' . $dialog->getAttribute( 'aria-describedby' ) . '"]' )->item( 0 )->textContent ) );
+		self::assertSame( AB_MCP_Site_Mode::notice_text(), implode( "\n", array_map( static fn( string $id ): string => trim( $x->query( './/*[@id="' . $id . '"]' )->item( 0 )->textContent ), explode( ' ', $dialog->getAttribute( 'aria-describedby' ) ) ) ), 'It describes itself with the two lines under the box.' );
 		self::assertSame( 'Switch on', trim( $x->query( './/button[@type="submit"]', $dialog )->item( 0 )->textContent ) );
 		$cancel = $x->query( './/button[contains(@class, "ab-mode__cancel")]', $dialog )->item( 0 );
 		self::assertSame( 'Cancel', trim( $cancel->textContent ) );
@@ -1492,7 +1494,7 @@ final class SiteModeTest extends TestCase {
 	}
 
 	public function testTheBoxAndTheLineUnderItSayWhatWasDecided(): void {
-		self::assertSame( 'Your statutory rights and the liability rules of the Terms of Use remain unaffected.', AB_MCP_Site_Mode::notice_text() );
+		self::assertSame( array( 'Your statutory rights and the liability rules of the Terms of Use remain unaffected.', 'Keeping a current backup is up to me.' ), AB_MCP_Site_Mode::notice_lines() );
 		self::assertSame( 'I agree to the Terms of Use (version of 7 October 2026). My AI can change this site at once, at my own risk; not everything can be undone.', AB_MCP_Site_Mode::checkbox_text() );
 		self::assertSame( 'I agree to the Terms of Use (version of 7 October 2026).', AB_MCP_Site_Mode::terms_text() );
 		self::assertSame( 'Write access off (read only)', AB_MCP_Site_Mode::label( AB_MCP_Site_Mode::READ ) );

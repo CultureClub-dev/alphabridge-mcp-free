@@ -77,7 +77,8 @@ class AB_MCP_Site_Mode {
 	 * (4.6.0) had a notice and two boxes, the second for the Terms of Use.
 	 * Version 4 has one box (decision Thomas 18.12.2026): the agreement to
 	 * the Terms of Use, except with a paid licence, and the risk in one
-	 * sentence, with the line about statutory rights under it; the same box
+	 * sentence, with the lines about statutory rights and the backup under
+	 * it (the second: decision Thomas 18.12.2026 23:54:07); the same box
 	 * stands before «Make a staging copy», for «the copy» (copy_checkbox_text()).
 	 * A record of
 	 * an earlier version stays valid: nobody has to switch again after the
@@ -218,7 +219,7 @@ class AB_MCP_Site_Mode {
 	}
 
 	/**
-	 * The box and the line under it, in the wording the Terms of Use
+	 * The box and the two lines under it, in the wording the Terms of Use
 	 * describe (4.3, 1.7): English, and German as du and as Sie.
 	 *
 	 * terms: the sentence that agrees to the Terms of Use in the version
@@ -230,7 +231,10 @@ class AB_MCP_Site_Mode {
 	 * unaffected, so «at my own risk» reads as the decision it is and not as
 	 * a waiver (terms 10.6). Thomas approved the English and German wording
 	 * on 18.12.2026 (recommendation A of question F2); the line under the box
-	 * keeps the German of the notice of version 3.
+	 * keeps the German of the notice of version 3. backup: the second line
+	 * under it, the clause about the backup of the box of version 3 as a
+	 * sentence of its own, «and» left out (decision Thomas 18.12.2026
+	 * 23:54:07, option A).
 	 *
 	 * They are declarations an administrator makes, so they come from here
 	 * and never from gettext: a language pack from translate.wordpress.org
@@ -246,13 +250,14 @@ class AB_MCP_Site_Mode {
 	 * Changing a text here means raising NOTICE_VERSION, and the date in
 	 * «terms» is TERMS_VERSION.
 	 *
-	 * @return array<string,array{terms:string,risk:string,risk_copy:string,risk_before:string,rights:string}>
+	 * @return array<string,array{terms:string,risk:string,risk_copy:string,risk_before:string,rights:string,backup:string}>
 	 */
 	private static function wordings() {
 		$terms  = 'Ich bin mit den Nutzungsbedingungen (Fassung vom 7. Oktober 2026) einverstanden.';
 		$risk   = 'Meine KI kann diese Website sofort ändern, auf mein eigenes Risiko; nicht alles lässt sich rückgängig machen.';
 		$copy   = 'Meine KI kann diese Kopie sofort ändern, auf mein eigenes Risiko; nicht alles lässt sich rückgängig machen.';
 		$before = 'Meine KI kann die Kopie sofort ändern, auf mein eigenes Risiko; nicht alles lässt sich rückgängig machen.';
+		$backup = 'Für ein aktuelles Backup sorge ich selbst.';
 		return array(
 			'en'     => array(
 				'terms'       => 'I agree to the Terms of Use (version of 7 October 2026).',
@@ -260,6 +265,7 @@ class AB_MCP_Site_Mode {
 				'risk_copy'   => 'My AI can change this copy at once, at my own risk; not everything can be undone.',
 				'risk_before' => 'My AI can change the copy at once, at my own risk; not everything can be undone.',
 				'rights'      => 'Your statutory rights and the liability rules of the Terms of Use remain unaffected.',
+				'backup'      => 'Keeping a current backup is up to me.',
 			),
 			'de_sie' => array(
 				'terms'       => $terms,
@@ -267,6 +273,7 @@ class AB_MCP_Site_Mode {
 				'risk_copy'   => $copy,
 				'risk_before' => $before,
 				'rights'      => 'Ihre gesetzlichen Rechte und die Haftungsregeln der Nutzungsbedingungen bleiben unberührt.',
+				'backup'      => $backup,
 			),
 			'de_du'  => array(
 				'terms'       => $terms,
@@ -274,6 +281,7 @@ class AB_MCP_Site_Mode {
 				'risk_copy'   => $copy,
 				'risk_before' => $before,
 				'rights'      => 'Deine gesetzlichen Rechte und die Haftungsregeln der Nutzungsbedingungen bleiben unberührt.',
+				'backup'      => $backup,
 			),
 		);
 	}
@@ -311,7 +319,7 @@ class AB_MCP_Site_Mode {
 	/**
 	 * One text of wordings() in the viewer's language.
 	 *
-	 * @param string $part 'terms', 'risk', 'risk_copy', 'risk_before' or 'rights'.
+	 * @param string $part 'terms', 'risk', 'risk_copy', 'risk_before', 'rights' or 'backup'.
 	 * @return string
 	 */
 	private static function wording( $part ) {
@@ -320,13 +328,24 @@ class AB_MCP_Site_Mode {
 	}
 
 	/**
-	 * The line under the box: statutory rights and the liability rules of
-	 * the Terms of Use remain unaffected. Versioned by NOTICE_VERSION.
+	 * The two small lines under the box, each shown as a line of its own:
+	 * statutory rights and the liability rules of the Terms of Use remain
+	 * unaffected, and keeping a current backup is up to the administrator.
+	 *
+	 * @return array{0:string,1:string}
+	 */
+	public static function notice_lines() {
+		return array( self::wording( 'rights' ), self::wording( 'backup' ) );
+	}
+
+	/**
+	 * The lines under the box (notice_lines()), one per line, as the hash
+	 * and the record hold them. Versioned by NOTICE_VERSION.
 	 *
 	 * @return string
 	 */
 	public static function notice_text() {
-		return self::wording( 'rights' );
+		return implode( "\n", self::notice_lines() );
 	}
 
 	/**
@@ -678,7 +697,7 @@ class AB_MCP_Site_Mode {
 	 * version of the Terms of Use agreed to, '' for none); switched on the
 	 * settings page, also notice_hash, notice_text, checkbox_text, terms_text
 	 * and terms_url, the wording on the screen and the address it linked.
-	 * Under version 4 notice_text is the line under the box, checkbox_text
+	 * Under version 4 notice_text is the two lines under the box, checkbox_text
 	 * the box, and terms_text its sentence about the terms, '' where the box
 	 * did not carry it (a paid licence).
 	 *

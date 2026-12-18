@@ -354,11 +354,11 @@ final class WriteAccessSwitchTest extends TestCase {
 
 		self::assertSame( '4', $x->query( '//form[@id="ab-mode-form"]//input[@name="notice_version"]' )->item( 0 )->getAttribute( 'value' ) );
 		self::assertSame( AB_MCP_Site_Mode::notice_hash(), $x->query( '//form[@id="ab-mode-form"]//input[@name="notice_hash"]' )->item( 0 )->getAttribute( 'value' ) );
-		self::assertSame( AB_MCP_Site_Mode::notice_text(), trim( $x->query( '//*[@id="ab-mode-rights"]' )->item( 0 )->textContent ) );
+		self::assertSame( AB_MCP_Site_Mode::notice_text(), trim( $x->query( '//*[@id="ab-mode-rights"]' )->item( 0 )->textContent ) . "\n" . trim( $x->query( '//*[@id="ab-mode-backup"]' )->item( 0 )->textContent ) );
 		self::assertStringContainsString( 'at once', AB_MCP_Site_Mode::checkbox_text() );
 		self::assertStringContainsString( 'not everything can be undone', AB_MCP_Site_Mode::checkbox_text() );
 		self::assertStringContainsString( 'at my own risk', AB_MCP_Site_Mode::checkbox_text() );
-		self::assertSame( 'Your statutory rights and the liability rules of the Terms of Use remain unaffected.', AB_MCP_Site_Mode::notice_text() );
+		self::assertSame( "Your statutory rights and the liability rules of the Terms of Use remain unaffected.\nKeeping a current backup is up to me.", AB_MCP_Site_Mode::notice_text() );
 		self::assertSame( AB_MCP_Site_Mode::checkbox_text(), trim( $x->query( '//form[@id="ab-mode-form"]//input[@name="confirm_full"]' )->item( 0 )->parentNode->textContent ) );
 		self::assertSame( 0, $x->query( '//form[@id="ab-mode-form"]//input[@name="agree_terms"]' )->length, 'One box.' );
 	}

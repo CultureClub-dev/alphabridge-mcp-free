@@ -242,8 +242,8 @@
 	display: none;
 }
 
-/* The line about statutory rights sits under the box, aligned with its
- * text (box 24px plus gap 12px). */
+/* The lines about statutory rights and the backup sit under the box,
+ * aligned with its text (box 24px plus gap 12px). */
 .ab-mcp .ab-mode__rights {
 	margin: -8px 0 0 36px;
 	color: var(--ab-soft);
@@ -269,9 +269,9 @@
 	accent-color: var(--ab-acc);
 }
 
-/* The link to the Terms of Use sits right under the line about statutory
- * rights, aligned with the text of the box; the dialog's gap is pulled in
- * so the three read as one. */
+/* The link to the Terms of Use sits right under the lines about statutory
+ * rights and the backup, aligned with the text of the box; the dialog's gap
+ * is pulled in so they read as one. */
 .ab-mcp .ab-mode__terms-link {
 	margin: -8px 0 0 36px;
 	color: var(--ab-soft);

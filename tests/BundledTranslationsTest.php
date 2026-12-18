@@ -731,7 +731,7 @@ final class BundledTranslationsTest extends TestCase {
 			self::assertArrayHasKey( $text, $mo );
 		}
 		// The notice and the boxes are declarations: never from a translation file.
-		foreach ( array( AB_MCP_Site_Mode::notice_text(), AB_MCP_Site_Mode::checkbox_text(), AB_MCP_Site_Mode::terms_text() ) as $text ) {
+		foreach ( array_merge( AB_MCP_Site_Mode::notice_lines(), array( AB_MCP_Site_Mode::checkbox_text(), AB_MCP_Site_Mode::terms_text() ) ) as $text ) {
 			foreach ( self::LOCALES as $locale ) {
 				self::assertArrayNotHasKey( $text, self::mo( self::file( $locale, 'mo' ) ), $locale );
 			}
@@ -784,7 +784,7 @@ final class BundledTranslationsTest extends TestCase {
 		$GLOBALS['ab_test_locale'] = $locale;
 		$notice                    = AB_MCP_Site_Mode::notice_text();
 
-		self::assertSame( $formal ? 'Ihre gesetzlichen Rechte und die Haftungsregeln der Nutzungsbedingungen bleiben unberührt.' : 'Deine gesetzlichen Rechte und die Haftungsregeln der Nutzungsbedingungen bleiben unberührt.', $notice, 'The German of the notice of version 3 stays.' );
+		self::assertSame( ( $formal ? 'Ihre gesetzlichen Rechte und die Haftungsregeln der Nutzungsbedingungen bleiben unberührt.' : 'Deine gesetzlichen Rechte und die Haftungsregeln der Nutzungsbedingungen bleiben unberührt.' ) . "\nFür ein aktuelles Backup sorge ich selbst.", $notice, 'The German of the notice of version 3 stays.' );
 		self::assertDoesNotMatchRegularExpression( $formal ? self::DU : self::SIE, $notice . ' ' . AB_MCP_Site_Mode::checkbox_text(), $locale );
 		foreach ( self::mo( self::file( $locale, 'mo' ) ) as $text ) {
 			self::assertDoesNotMatchRegularExpression( $formal ? self::DU : self::SIE, $text, $locale );

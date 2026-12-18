@@ -699,10 +699,11 @@ class AB_MCP_Admin {
 	 * of Use where no paid licence makes it unnecessary
 	 * (AB_MCP_Site_Mode::terms_required()), and that the AI can change the
 	 * site at once, at the owner's own risk (AB_MCP_Site_Mode::checkbox_text()),
-	 * with the line about statutory rights and the link to the terms under
-	 * it. With JavaScript the switch unfolds the box, «Switch on» and
-	 * «Cancel» under it (admin.js); without it they stand in the card as a
-	 * plain form, and the browser asks for the box before it sends.
+	 * with the lines about statutory rights and the backup and the link to
+	 * the terms under it. With JavaScript the switch unfolds the box,
+	 * «Switch on» and «Cancel» under it (admin.js); without it they stand in
+	 * the card as a plain form, and the browser asks for the box before it
+	 * sends.
 	 * handle_site_mode() refuses the switch without it all the same. On, the
 	 * switch submits the form that switches off: one click, no question.
 	 *
@@ -766,9 +767,11 @@ class AB_MCP_Admin {
 			$html .= '<input type="hidden" name="mode" value="' . esc_attr( AB_MCP_Site_Mode::FULL ) . '">';
 			$html .= '<input type="hidden" name="notice_version" value="' . esc_attr( AB_MCP_Site_Mode::NOTICE_VERSION ) . '">';
 			$html .= '<input type="hidden" name="notice_hash" value="' . esc_attr( AB_MCP_Site_Mode::notice_hash() ) . '">';
-			$html .= '<div class="ab-mode__dialog" id="ab-mode-confirm" aria-labelledby="ab-mode-title" aria-describedby="ab-mode-rights">';
+			$lines = AB_MCP_Site_Mode::notice_lines();
+			$html .= '<div class="ab-mode__dialog" id="ab-mode-confirm" aria-labelledby="ab-mode-title" aria-describedby="ab-mode-rights ab-mode-backup">';
 			$html .= '<label class="ab-mode__confirm"><input type="checkbox" name="confirm_full" value="1" required><span>' . esc_html( AB_MCP_Site_Mode::checkbox_text() ) . '</span></label>';
-			$html .= '<p class="ab-mode__rights" id="ab-mode-rights">' . esc_html( AB_MCP_Site_Mode::notice_text() ) . '</p>';
+			$html .= '<p class="ab-mode__rights" id="ab-mode-rights">' . esc_html( $lines[0] ) . '</p>';
+			$html .= '<p class="ab-mode__rights" id="ab-mode-backup">' . esc_html( $lines[1] ) . '</p>';
 			$html .= '<p class="ab-mode__terms-link"><a href="' . esc_url( AB_MCP_Site_Mode::terms_url() ) . '" target="_blank" rel="noopener">' . esc_html__( 'Read the Terms of Use', 'alphabridge-mcp' ) . '<span class="screen-reader-text"> ' . esc_html__( '(opens in a new tab)', 'alphabridge-mcp' ) . '</span></a></p>';
 			$html .= '<p class="ab-mode__actions"><button type="submit" class="ab-btn ab-mode__go">' . esc_html__( 'Switch on', 'alphabridge-mcp' ) . '</button><button type="button" class="ab-btn ab-btn--ghost ab-mode__cancel" hidden>' . esc_html__( 'Cancel', 'alphabridge-mcp' ) . '</button></p>';
 			$html .= '</div>';
@@ -2876,12 +2879,12 @@ class AB_MCP_Admin {
 	/**
 	 * The form of «Make a staging copy» (H3 of O1): the one box before the
 	 * button, in the wording of AB_MCP_Site_Mode::copy_checkbox_text() (the
-	 * Terms of Use only without a paid licence), the line about statutory
-	 * rights and the link to the terms under it, then the big button. The
-	 * form carries the version and the hash of the wording it shows, so
-	 * handle_staging_copy() records exactly that. The browser asks for the
-	 * box before it sends (required); admin.js keeps the button locked until
-	 * it is ticked. «Other ways» beside it asks for no box.
+	 * Terms of Use only without a paid licence), the lines about statutory
+	 * rights and the backup and the link to the terms under it, then the big
+	 * button. The form carries the version and the hash of the wording it
+	 * shows, so handle_staging_copy() records exactly that. The browser asks
+	 * for the box before it sends (required); admin.js keeps the button
+	 * locked until it is ticked. «Other ways» beside it asks for no box.
 	 *
 	 * @return string HTML, escaped.
 	 */
@@ -2892,7 +2895,9 @@ class AB_MCP_Admin {
 		$html .= '<input type="hidden" name="notice_hash" value="' . esc_attr( AB_MCP_Site_Mode::copy_notice_hash() ) . '">';
 		$html .= '<div class="ab-place__agree">';
 		$html .= '<label class="ab-mode__confirm"><input type="checkbox" class="ab-place__consent" name="copy_consent" value="1" required><span>' . esc_html( AB_MCP_Site_Mode::copy_checkbox_text() ) . '</span></label>';
-		$html .= '<p class="ab-mode__rights">' . esc_html( AB_MCP_Site_Mode::notice_text() ) . '</p>';
+		foreach ( AB_MCP_Site_Mode::notice_lines() as $line ) {
+			$html .= '<p class="ab-mode__rights">' . esc_html( $line ) . '</p>';
+		}
 		$html .= '<p class="ab-mode__terms-link"><a href="' . esc_url( AB_MCP_Site_Mode::terms_url() ) . '" target="_blank" rel="noopener">' . esc_html__( 'Read the Terms of Use', 'alphabridge-mcp' ) . '<span class="screen-reader-text"> ' . esc_html__( '(opens in a new tab)', 'alphabridge-mcp' ) . '</span></a></p>';
 		$html .= '</div>';
 		return $html . '<p><button class="ab-btn ab-btn--big ab-place__go">' . esc_html__( 'Make a staging copy', 'alphabridge-mcp' ) . '</button></p></form>';

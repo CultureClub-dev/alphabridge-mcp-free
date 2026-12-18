@@ -72,7 +72,7 @@ final class ConsentWordingTest extends TestCase {
 		$terms                     = AB_MCP_Site_Mode::terms_text();
 
 		if ( 'en' === $key ) {
-			self::assertSame( 'Your statutory rights and the liability rules of the Terms of Use remain unaffected.', $notice );
+			self::assertSame( "Your statutory rights and the liability rules of the Terms of Use remain unaffected.\nKeeping a current backup is up to me.", $notice );
 			self::assertSame( 'I agree to the Terms of Use (version of 7 October 2026). My AI can change this site at once, at my own risk; not everything can be undone.', $box );
 			self::assertSame( 'I agree to the Terms of Use (version of 7 October 2026).', $terms );
 			self::assertSame( 'https://alphabridge-mcp.com/terms', AB_MCP_Site_Mode::terms_url() );
@@ -82,9 +82,9 @@ final class ConsentWordingTest extends TestCase {
 		self::assertSame( 'Ich bin mit den Nutzungsbedingungen (Fassung vom 7. Oktober 2026) einverstanden.', $terms );
 		self::assertSame( 'https://alphabridge-mcp.com/terms#de', AB_MCP_Site_Mode::terms_url(), 'The German version of the terms.' );
 		if ( 'de_sie' === $key ) {
-			self::assertSame( 'Ihre gesetzlichen Rechte und die Haftungsregeln der Nutzungsbedingungen bleiben unberührt.', $notice );
+			self::assertSame( "Ihre gesetzlichen Rechte und die Haftungsregeln der Nutzungsbedingungen bleiben unberührt.\nFür ein aktuelles Backup sorge ich selbst.", $notice );
 		} else {
-			self::assertSame( 'Deine gesetzlichen Rechte und die Haftungsregeln der Nutzungsbedingungen bleiben unberührt.', $notice );
+			self::assertSame( "Deine gesetzlichen Rechte und die Haftungsregeln der Nutzungsbedingungen bleiben unberührt.\nFür ein aktuelles Backup sorge ich selbst.", $notice );
 		}
 	}
 
@@ -134,11 +134,12 @@ final class ConsentWordingTest extends TestCase {
 	public function testTheBoxKeepsTheRiskAndTheLineUnderItThatRightsRemainUnaffected(): void {
 		$GLOBALS['ab_test_locale'] = 'en_US';
 		self::assertStringContainsString( 'at my own risk', AB_MCP_Site_Mode::checkbox_text() );
-		self::assertSame( 'Your statutory rights and the liability rules of the Terms of Use remain unaffected.', AB_MCP_Site_Mode::notice_text() );
+		self::assertSame( array( 'Your statutory rights and the liability rules of the Terms of Use remain unaffected.', 'Keeping a current backup is up to me.' ), AB_MCP_Site_Mode::notice_lines() );
 		foreach ( array( 'de_DE', 'de_CH' ) as $locale ) {
 			$GLOBALS['ab_test_locale'] = $locale;
 			self::assertStringContainsString( 'auf mein eigenes Risiko', AB_MCP_Site_Mode::checkbox_text() );
-			self::assertStringContainsString( 'gesetzlichen Rechte und die Haftungsregeln der Nutzungsbedingungen bleiben unberührt.', AB_MCP_Site_Mode::notice_text() );
+			self::assertStringContainsString( 'gesetzlichen Rechte und die Haftungsregeln der Nutzungsbedingungen bleiben unberührt.', AB_MCP_Site_Mode::notice_lines()[0] );
+			self::assertSame( 'Für ein aktuelles Backup sorge ich selbst.', AB_MCP_Site_Mode::notice_lines()[1] );
 		}
 	}
 

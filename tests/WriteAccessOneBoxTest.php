@@ -47,6 +47,12 @@ final class WriteAccessOneBoxTest extends TestCase {
 	/** E3: the small line under the box. */
 	const RIGHTS = 'Your statutory rights and the liability rules of the Terms of Use remain unaffected.';
 
+	/**
+	 * E3b: the second small line under the box, the sentence about the backup
+	 * of the box of version 3 (decision Thomas 18.12.2026 23:54:07, option A).
+	 */
+	const BACKUP = 'Keeping a current backup is up to me.';
+
 	/** The hash of the wording of version 3 (two boxes), as forms of that version carry it. */
 	const HASH_V3 = '159bf25fdc79e68dcfac40e990dd63441eae65481a8f3a881d46f4e953e60606';
 
@@ -150,7 +156,7 @@ final class WriteAccessOneBoxTest extends TestCase {
 		self::assertSame( '4', $record['notice_version'] );
 		self::assertSame( 'settings_form', $record['source'] );
 		self::assertSame( self::BOX_FREE, $record['checkbox_text'], 'The box as it was shown.' );
-		self::assertSame( self::RIGHTS, $record['notice_text'], 'The line under it as it was shown.' );
+		self::assertSame( self::RIGHTS . "\n" . self::BACKUP, $record['notice_text'], 'The lines under it as they were shown.' );
 		self::assertSame( 'I agree to the Terms of Use (version of 7 October 2026).', $record['terms_text'] );
 		self::assertTrue( $record['terms_agreed'] );
 		self::assertSame( AB_MCP_Site_Mode::TERMS_VERSION, $record['terms_version'] );
@@ -209,5 +215,52 @@ final class WriteAccessOneBoxTest extends TestCase {
 		self::assertSame( 'I agree to the Terms of Use (version of 7 October 2026). My AI can change this copy at once, at my own risk; not everything can be undone.', AB_MCP_Site_Mode::checkbox_text() );
 		self::assertSame( 'mode_full', self::notice_of( $this->post( self::one_box() ) ) );
 		self::assertStringContainsString( 'this copy', AB_MCP_Site_Mode::confirmation()['checkbox_text'] );
+	}
+
+	/* ------------------------------- E3b: the line about the backup */
+
+	/**
+	 * Every place the box stands, in both editions of its wording: E1 without
+	 * a paid licence (free, trial), E2 with one (pro, agency).
+	 *
+	 * @return array<string,array{0:string,1:string,2:bool}>
+	 */
+	public static function places(): array {
+		return array(
+			'write access, live site, E1'    => array( 'mode_card_html', 'free', false ),
+			'write access, live site, E2'    => array( 'mode_card_html', 'pro', false ),
+			'write access, staging copy, E1' => array( 'mode_card_html', 'trial', true ),
+			'write access, staging copy, E2' => array( 'mode_card_html', 'agency', true ),
+			'Make a staging copy, E1'        => array( 'copy_form_html', 'free', false ),
+			'Make a staging copy, E2'        => array( 'copy_form_html', 'pro', false ),
+		);
+	}
+
+	#[\PHPUnit\Framework\Attributes\DataProvider( 'places' )]
+	public function testTheLineAboutTheBackupStandsUnderTheBoxWhereverTheBoxStands( string $method, string $edition, bool $copy ): void {
+		add_filter( 'ab_mcp_site_edition', static fn(): string => $edition );
+		if ( $copy ) {
+			AB_MCP_Staging::save( AB_MCP_Staging::ROLE_STAGING, '', null, 3, AB_MCP_Staging::SOURCE_FORM );
+		}
+		$x     = $this->xpath( $this->admin( $method ) );
+		$lines = iterator_to_array( $x->query( '//form//p[contains(@class, "ab-mode__rights")]' ) );
+		$next  = static function ( \DOMNode $node ): ?\DOMNode {
+			do {
+				$node = $node->nextSibling;
+			} while ( null !== $node && XML_ELEMENT_NODE !== $node->nodeType );
+			return $node;
+		};
+
+		self::assertSame( array( self::RIGHTS, self::BACKUP ), array_map( static fn( \DOMNode $p ): string => trim( $p->textContent ), $lines ), 'E3, then E3b, each a small line of its own.' );
+		self::assertSame( $lines[1], $next( $lines[0] ), 'E3b right under E3.' );
+		self::assertStringContainsString( 'ab-mode__terms-link', $next( $lines[1] )->getAttribute( 'class' ), 'Then the link to the terms.' );
+
+		// Part of the wording the form carries the hash of, as E3 is.
+		$card  = 'mode_card_html' === $method;
+		$box   = $card ? AB_MCP_Site_Mode::checkbox_text() : AB_MCP_Site_Mode::copy_checkbox_text();
+		$terms = 'free' === $edition || 'trial' === $edition ? 'I agree to the Terms of Use (version of 7 October 2026).' : '';
+		$hash  = hash( 'sha256', self::RIGHTS . "\n" . self::BACKUP . "\n" . $box . "\n" . $terms );
+		self::assertSame( $hash, $card ? AB_MCP_Site_Mode::notice_hash() : AB_MCP_Site_Mode::copy_notice_hash() );
+		self::assertSame( $hash, $x->query( '//form//input[@name="notice_hash"]' )->item( 0 )->getAttribute( 'value' ) );
 	}
 }
