@@ -12649,3 +12649,9 @@ msgstr "Staging: no configurado"
 
 msgid "Set up staging"
 msgstr "Configurar el staging"
+
+msgid "Checked %s"
+msgstr "Comprobado el %s"
+
+msgid "Connect on the copy"
+msgstr "Conectar en la copia"

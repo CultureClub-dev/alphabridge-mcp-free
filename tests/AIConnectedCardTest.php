@@ -452,7 +452,7 @@ final class AIConnectedCardTest extends TestCase {
 		self::assertSame( 'www.example.com', $url['host'] );
 		self::assertSame( '/wp-admin/admin.php', $url['path'] );
 		self::assertSame( 'page=alphabridge-connection', $url['query'], 'Its page «AI Connection», no other parameter.' );
-		self::assertSame( 'ab-connect', $url['fragment'] );
+		self::assertSame( 'ab-connected', $url['fragment'], 'At «Is your AI connected?» there, which sentence 19 points to (Lead after part 1).' );
 
 		// Without a pair: the sentence, no button.
 		self::staging();

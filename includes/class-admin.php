@@ -836,8 +836,8 @@ class AB_MCP_Admin {
 	 * yet» with the way to «Connect your AI» below; never red. On the
 	 * production site the row of the copy: without a pair grey «No staging
 	 * copy yet» and a link to «Staging» (the box before a copy stays there);
-	 * with one «Not checked yet.», and where the key of the copy is not
-	 * confirmed here the sentence of that case with its way. On the staging
+	 * with one what the copy answered to the last question, as of its time
+	 * (copy_row()), else «Not checked yet.». On the staging
 	 * site the row of the live site has no state, as this site cannot know
 	 * it (F1 A): a sentence and, with a pair, the button that opens the
 	 * live site's «AI Connection». While the role is open (PA3) the rows
@@ -854,11 +854,11 @@ class AB_MCP_Admin {
 		$own    = AB_MCP_Auth::connection_state();
 
 		if ( AB_MCP_Staging::ROLE_STAGING === $role ) {
-			$side = null !== $pair ? $this->ext_button( self::connection_page_of( $pair['partner_url'] ), __( 'Open the live site', 'alphabridge-mcp' ) ) : '';
+			$side = null !== $pair ? $this->ext_button( self::connection_page_of( $pair['partner_url'], 'ab-connected' ), __( 'Open the live site', 'alphabridge-mcp' ) ) : '';
 			$rows = self::own_row( __( 'Staging copy', 'alphabridge-mcp' ), $own, true )
 				. self::linked_row( '', __( 'Live site', 'alphabridge-mcp' ), '', __( 'Shown on the live site: open it to see whether your AI is connected there.', 'alphabridge-mcp' ), $side );
 		} elseif ( AB_MCP_Staging::ROLE_PRODUCTION === $role ) {
-			$rows = self::copy_row( $pair ) . self::own_row( __( 'Live site', 'alphabridge-mcp' ), $own, true );
+			$rows = $this->copy_row( $pair ) . self::own_row( __( 'Live site', 'alphabridge-mcp' ), $own, true );
 		} else {
 			$rows = self::own_row( __( 'This site', 'alphabridge-mcp' ), $own, false )
 				. self::linked_row( 'off', __( 'Staging: not set up', 'alphabridge-mcp' ), '', '', self::side_link( AB_MCP_Guidance::settings_url( '', 'staging' ), __( 'Set up staging', 'alphabridge-mcp' ) ) );
@@ -889,21 +889,41 @@ class AB_MCP_Admin {
 	}
 
 	/**
-	 * The row of the staging copy on the production site. Part 1 of V asks
-	 * the copy nothing yet: with a pair it says «Not checked yet.».
+	 * The row of the staging copy on the production site. With a pair it
+	 * says what the copy answered to the last question of this pair
+	 * (AB_MCP_Sync_Pickup::copy_status()), as of the time of that question:
+	 * green «Connected» with its last use and «Open the copy», grey «Not
+	 * connected yet» with «Connect on the copy»; each button opens the
+	 * copy's «AI Connection». Without such a finding «Not checked yet.»;
+	 * where the key of the copy is not confirmed here, nothing can be asked:
+	 * the sentence of that case with its way.
 	 *
 	 * @param array|null $pair The pair of this site (AB_MCP_Staging::record()).
 	 * @return string HTML, escaped.
 	 */
-	private static function copy_row( $pair ) {
+	private function copy_row( $pair ) {
 		$name = __( 'Staging copy', 'alphabridge-mcp' );
 		if ( null === $pair ) {
 			return self::linked_row( 'off', $name, __( 'No staging copy yet', 'alphabridge-mcp' ), '', self::side_link( AB_MCP_Guidance::settings_url( '', 'staging' ), __( 'Make a staging copy', 'alphabridge-mcp' ) ) );
 		}
-		// Without a confirmed key nothing can be asked: the sentence of that
-		// case (AB_MCP_Sync_Pickup::said()), which leads to «Staging».
-		$small = null === AB_MCP_Sync_Anchor::pair_print() && class_exists( 'AB_MCP_Sync_Pickup' ) ? AB_MCP_Sync_Pickup::said( 'anchor' )->get_error_message() : '';
-		return self::linked_row( 'off', $name, __( 'Not checked yet.', 'alphabridge-mcp' ), $small, '' );
+		if ( ! class_exists( 'AB_MCP_Sync_Pickup' ) ) {
+			return self::linked_row( 'off', $name, __( 'Not checked yet.', 'alphabridge-mcp' ), '', '' );
+		}
+		if ( null === AB_MCP_Sync_Anchor::pair_print() ) {
+			return self::linked_row( 'off', $name, __( 'Not checked yet.', 'alphabridge-mcp' ), AB_MCP_Sync_Pickup::said( 'anchor' )->get_error_message(), '' );
+		}
+		$found = AB_MCP_Sync_Pickup::copy_status();
+		if ( null === $found || '' !== $found['code'] ) {
+			return self::linked_row( 'off', $name, __( 'Not checked yet.', 'alphabridge-mcp' ), '', '' );
+		}
+		/* translators: %s: date and time of the question to the staging copy. */
+		$checked = sprintf( __( 'Checked %s', 'alphabridge-mcp' ), self::site_datetime( $found['at'] ) );
+		if ( ! $found['connected'] ) {
+			return self::linked_row( 'off', $name, __( 'Not connected yet', 'alphabridge-mcp' ), $checked, $this->ext_button( self::connection_page_of( $pair['partner_url'], 'ab-connect' ), __( 'Connect on the copy', 'alphabridge-mcp' ) ) );
+		}
+		/* translators: %s: date and time of the last use of a connection. */
+		$used = $found['last_used'] > 0 ? sprintf( __( 'Last used %s', 'alphabridge-mcp' ), self::site_datetime( $found['last_used'] ) ) : __( 'Not used yet', 'alphabridge-mcp' );
+		return self::linked_row( 'ok', $name, __( 'Connected', 'alphabridge-mcp' ), $used . ' · ' . $checked, $this->ext_button( self::connection_page_of( $pair['partner_url'], 'ab-connected' ), __( 'Open the copy', 'alphabridge-mcp' ) ) );
 	}
 
 	/**
@@ -940,15 +960,17 @@ class AB_MCP_Admin {
 	}
 
 	/**
-	 * The page «AI Connection» of the other site of the pair, at «Connect
-	 * your AI», from its stored address: no other parameter, no sign-in
-	 * of its own (opening it without signing in again comes with E).
+	 * The page «AI Connection» of the other site of the pair, from its
+	 * stored address, at «Is your AI connected?» (ab-connected) or at
+	 * «Connect your AI» (ab-connect): no other parameter, no sign-in of its
+	 * own (opening it without signing in again comes with E).
 	 *
 	 * @param string $address The stored address of the other site.
+	 * @param string $anchor  ab-connected or ab-connect.
 	 * @return string
 	 */
-	private static function connection_page_of( $address ) {
-		return untrailingslashit( $address ) . '/wp-admin/admin.php?page=' . AB_MCP_Guidance::PAGES['connection'] . '#ab-connect';
+	private static function connection_page_of( $address, $anchor ) {
+		return untrailingslashit( $address ) . '/wp-admin/admin.php?page=' . AB_MCP_Guidance::PAGES['connection'] . '#' . $anchor;
 	}
 
 	/**

@@ -105,6 +105,9 @@ $ab_mcp_options = array(
 	'ab_mcp_sync_pairs_apart',
 	'ab_mcp_sync_pickup_order',
 	'ab_mcp_sync_pickup_lock',
+	// The finding of the last question to the staging copy whether an AI
+	// is connected there (V, AB_MCP_Sync_Pickup::OPTION_STATUS).
+	'ab_mcp_copy_status',
 	// The moments of the takeover on the page «Staging» (Z8, branch 12;
 	// AB_MCP_Transfer_Moments::OPTION): which notice showed, the switch
 	// «Hide edition notes», the first report seen.

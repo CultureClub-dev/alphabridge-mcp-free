@@ -507,6 +507,7 @@ final class SyncSafeCallsTest extends TestCase {
 			'wp_date'                         => array( 3, 'outcome(): the end of the preparation; line(): the last try of a copy and the end of its mark; in the time zone of the site, for the sentence on the page; no value the copy compares.' ),
 		),
 		'class-sync-order.php' => array(
+			'AB_MCP_Auth::connection_state'        => array( 1, 'status(): the answer to the question of the production site whether an AI is connected here (V): the stored connections as verify_token() would let them in, three values; nothing of it is compared, hashed or written.' ),
 			'->get_header'                         => array( 2, 'proven(): the secret of the order in its header, compared with the sheet of the production site; accepts(): the announcement in its header after proven(), checked against ACCEPTED; request values, no stored value.' ),
 			'AB_MCP_Site_Mode::is_full'            => array( 1, 'gives(): a package this route did not make (one of the AI connection) is given out only with write access on (decision 9); one it made also with it off.' ),
 			'AB_MCP_Staging::bind'                 => array( 6, 'fulfil(), allow(), forbid(), off(), bound() and account(): the value the pair is bound to now (bound(): as stored, past every cache, for make() after the package and forget()); the switches «off» and «on», a package made and its mark count only for the pair they were made for.' ),
@@ -527,17 +528,17 @@ final class SyncSafeCallsTest extends TestCase {
 		),
 		'class-sync-pickup.php' => array(
 			'AB_MCP_Guidance::settings_url' => array( 1, 'staging_page(): the page AlphaBridge → Staging, its path put after the stored address of the staging site for the sentence of no_permit and permit_account.' ),
-			'AB_MCP_Staging_Gate::as_person' => array( 1, 'locked(): begin() and go_on() run only for a person (manage_options, no token), so the import and the report are hers.' ),
+			'AB_MCP_Staging_Gate::as_person' => array( 2, 'locked(): begin() and go_on() run only for a person (manage_options, no token), so the import and the report are hers; ask_status(): the question to the copy whether an AI is connected there, only for a person (V).' ),
 			'AB_MCP_Transfer::load'         => array( 1, 'load(): the classes of the report the pickup reckons.' ),
 			'AB_MCP_Transfer::piece_refs'   => array( 1, 'report_step(): the refs of the pieces of the first page of the report of the person and of what goes with them, read only, for the orders of objects and media (P3).' ),
 			'__'                            => array( 35, 'said(), run(), with_ways() and contents_way(): the sentences of each case of the pickup (with the stage pairs, P1 of «Paaren») and of the entrance with their way, in the language of the site as they are made; no value the takeover compares or hashes.; not_idle(), the refusal of the decision of a person while the pickup does not stand still (P2b of «Paaren»)' ),
 			'_n'                            => array( 2, 'goes_on() and run(): how many packages are here so far, how many files did not come along, for the page.' ),
 			'admin_url'                     => array( 1, 'staging_page(): the part of the address of the page AlphaBridge → Staging after wp-admin, put after the stored address of the staging site.' ),
 			'delete_option'                 => array( 3, 'fresh() and cancel(): the open order and the state of the pickup go; no value of the takeover.' ),
-			'get_option'                    => array( 3, 'pairs_step(): the keys of the pairs a person discarded on the page (OPTION_APART, W3 of «Paaren»), read only, so the stage pairs gives them no pair again; mine(): the state of the pickup of this person, read only for the pair it was begun for; stored() without a database (the unit tests): whether the pickup of another person for the pair goes on, read only, so the page begins none over it (H2 of «Holen») and begin() replaces none (B1 of the Behebung).' ),
+			'get_option'                    => array( 4, 'copy_status(): the finding of the last question to the copy (V), read only, shown only for the pair as it is; pairs_step(): the keys of the pairs a person discarded on the page (OPTION_APART, W3 of «Paaren»), read only, so the stage pairs gives them no pair again; mine(): the state of the pickup of this person, read only for the pair it was begun for; stored() without a database (the unit tests): whether the pickup of another person for the pair goes on, read only, so the page begins none over it (H2 of «Holen») and begin() replaces none (B1 of the Behebung).' ),
 			'home_url'                      => array( 1, 'sheet(): the address of this production site in the order sheet (AB_MCP_Sync_Key::site_form()), as the staging site compares it with its stored one.' ),
 			'maybe_unserialize'             => array( 1, 'stored(): the state of the pickup as WordPress stored it, read past every cache, for whether the pickup of another person goes on (B1 of the Behebung of «Holen»); never written back.' ),
-			'update_option'                 => array( 1, 'keep(): the state of the pickup (no autoload).' ),
+			'update_option'                 => array( 2, 'keep(): the state of the pickup (no autoload); ask_status(): the finding of the question to the copy (V, no autoload).' ),
 		),
 		'class-sync-single.php' => array(
 			'__' => array( 15, 'the refusals and locks of the plan and the run of one piece (the partial takeover, T2; a bound target read again, unbound(), and gone here, gone()), in the language of the site as they are made; the locale of the site and its bundled translation are read, no value the takeover compares or hashes.' ),

@@ -12633,7 +12633,7 @@ msgid "Open the live site"
 msgstr "Live-Website öffnen"
 
 msgid "Last used %s"
-msgstr "Zuletzt verwendet %s"
+msgstr "Zuletzt verwendet am %s"
 
 msgid "Not used yet"
 msgstr "Noch nicht verwendet"
@@ -12649,3 +12649,9 @@ msgstr "Staging: nicht eingerichtet"
 
 msgid "Set up staging"
 msgstr "Staging einrichten"
+
+msgid "Checked %s"
+msgstr "Geprüft am %s"
+
+msgid "Connect on the copy"
+msgstr "Auf der Kopie verbinden"

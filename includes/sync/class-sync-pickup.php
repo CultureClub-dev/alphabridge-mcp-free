@@ -87,6 +87,28 @@ final class AB_MCP_Sync_Pickup {
 	/** Bytes of the answer to an order at most (the package without its chunks). */
 	const MAX_BYTES = 1048576;
 
+	/**
+	 * The finding of the last question to the staging copy whether an AI is
+	 * connected there (V; ask_status()): pair (pair_print() when asked), at,
+	 * code ('' or one of STATUS_CODES), connected, writes, last_used. Never a
+	 * text of the copy. No autoload; uninstall.php removes it.
+	 */
+	const OPTION_STATUS = 'ab_mcp_copy_status';
+
+	/** Seconds the question whether an AI is connected on the copy waits at most (V). */
+	const STATUS_TIMEOUT = 15;
+
+	/** Seconds a finding counts as fresh for the question when the page opens (V, F3 A). */
+	const STATUS_DUE = 300;
+
+	/**
+	 * The codes of a question to the copy that failed (V, PB3): the
+	 * sentences of no_connection, no_permit, permit_account and key of
+	 * said(), and no_answer, the case of every other answer (a copy that
+	 * does not know the question, or one that did not take this order).
+	 */
+	const STATUS_CODES = array( 'no_connection', 'no_permit', 'permit_account', 'key', 'no_answer' );
+
 	/** The clock of the budget; a callable returning seconds, null for microtime(). Set by tests only. */
 	public static $clock = null;
 
@@ -1270,9 +1292,11 @@ final class AB_MCP_Sync_Pickup {
 
 	/**
 	 * Order a package of the staging site: the package the staging site
-	 * made, or why there is none (said()).
+	 * made, or why there is none (said()). For status (V) the answer to
+	 * the question whether an AI is connected there instead, with a wait of
+	 * its own (status_of()).
 	 *
-	 * @param string      $purpose     inventory, objects, media.
+	 * @param string      $purpose     inventory, objects, media, status.
 	 * @param array|null  $cursor      The cursor of the series, null for its first package (and for objects, media).
 	 * @param object      $fetcher     Fetcher.
 	 * @param string|null $report_hash The report the objects or media are for.
@@ -1309,7 +1333,7 @@ final class AB_MCP_Sync_Pickup {
 			$answer = $fetcher->get(
 				AB_MCP_Sync_Key::site_form( $partner ) . '/?rest_route=/' . AB_MCP_REST_NAMESPACE . AB_MCP_Sync_Order::ROUTE . '&order=' . $order,
 				array(
-					'timeout'             => self::TIMEOUT,
+					'timeout'             => 'status' === $purpose ? self::STATUS_TIMEOUT : self::TIMEOUT,
 					'limit_response_size' => self::MAX_BYTES,
 					'redirection'         => 0,
 					'headers'             => array(
@@ -1322,7 +1346,7 @@ final class AB_MCP_Sync_Pickup {
 		} finally {
 			$given = self::closed( $open['hash'] );
 		}
-		return self::answered( $answer, $purpose, $given );
+		return 'status' === $purpose ? self::status_of( $answer, $given ) : self::answered( $answer, $purpose, $given );
 	}
 
 	/**
@@ -1426,6 +1450,141 @@ final class AB_MCP_Sync_Pickup {
 			return self::said( 'quota_site' );
 		}
 		return self::said( $code );
+	}
+
+	/* ---------------------------------------------- is an AI connected */
+
+	/**
+	 * Ask the staging copy whether an AI is connected there (V, D): for a
+	 * person only (as_person()), under the lock of the pickup, so never
+	 * beside a fetch and never over the open order of one. Nothing is asked
+	 * while the lock is held or the key of the copy is not confirmed here;
+	 * the finding then stays as it is. With $due (the question when the
+	 * page «AI Connection» opens, F3 A) nothing is asked either while the
+	 * finding of this pair is younger than STATUS_DUE, failed or not, read
+	 * again under the lock (A4): several tabs ask once. Without $due (Check
+	 * again) it asks every time (PA2). Every question asked leaves its
+	 * finding (OPTION_STATUS): the three values, or the code of its case.
+	 * The state of the pickup is not touched.
+	 *
+	 * @param object|null $fetcher See begin().
+	 * @param bool        $due     True for the question when the page opens.
+	 * @return array|string|WP_Error The finding (copy_status()); 'running'
+	 *                               where the lock is held, 'anchor' without
+	 *                               a confirmed key (both cases of said());
+	 *                               WP_Error where the caller is no person.
+	 */
+	public static function ask_status( $fetcher = null, $due = false ) {
+		return AB_MCP_Staging_Gate::as_person(
+			static function () use ( $fetcher, $due ) {
+				$lock = AB_MCP_Sync_Order::lock( self::OPTION_LOCK, self::LOCK_TTL );
+				if ( null === $lock ) {
+					return 'running';
+				}
+				try {
+					$print = AB_MCP_Sync_Anchor::pair_print();
+					if ( null === $print ) {
+						return 'anchor';
+					}
+					$found = self::copy_status();
+					if ( $due && null !== $found && $found['at'] > time() - self::STATUS_DUE ) {
+						return $found;
+					}
+					$asked = self::order( 'status', null, null === $fetcher ? new AB_MCP_Sync_Fetcher() : $fetcher );
+					// Nothing went out (no partner, no random bytes, the order
+					// not stored): the copy gave no answer.
+					$asked = is_array( $asked ) ? $asked : self::status_found( 'no_answer' );
+					$found = array( 'pair' => $print, 'at' => time() ) + $asked;
+					update_option( self::OPTION_STATUS, $found, false );
+					return $found;
+				} finally {
+					AB_MCP_Sync_Order::unlock( self::OPTION_LOCK, $lock );
+				}
+			}
+		);
+	}
+
+	/**
+	 * The finding of the last question to the copy (ask_status()), only
+	 * where it belongs to the pair as it is now (pair_print()); null for
+	 * none, for one of another pair and for one not as ask_status() writes
+	 * it. Reads only.
+	 *
+	 * @return array{pair:string,at:int,code:string,connected:bool,writes:bool,last_used:int}|null
+	 */
+	public static function copy_status() {
+		$found = get_option( self::OPTION_STATUS, null );
+		$print = AB_MCP_Sync_Anchor::pair_print();
+		if ( null === $print || ! is_array( $found ) || ! isset( $found['pair'], $found['at'], $found['code'] ) || ! is_string( $found['pair'] ) || ! hash_equals( $print, $found['pair'] ) ) {
+			return null;
+		}
+		if ( ! is_int( $found['at'] ) || ( '' !== $found['code'] && ! in_array( $found['code'], self::STATUS_CODES, true ) ) ) {
+			return null;
+		}
+		return array(
+			'pair'      => $found['pair'],
+			'at'        => $found['at'],
+			'code'      => $found['code'],
+			'connected' => '' === $found['code'] && true === ( $found['connected'] ?? null ),
+			'writes'    => '' === $found['code'] && true === ( $found['writes'] ?? null ),
+			'last_used' => '' === $found['code'] && is_int( $found['last_used'] ?? null ) ? max( 0, $found['last_used'] ) : 0,
+		);
+	}
+
+	/**
+	 * What the answer of the copy to the question says (PB3): with its
+	 * sheet given (A2), a 200 with exactly the purpose and the three values
+	 * is the state, and a 409 of no_permit, permit_account or key that code;
+	 * an error of the transport and a redirect are no_connection, with the
+	 * sheet given or not; everything else is no_answer (a copy of an older
+	 * version answers as WordPress does for an unknown route). Never the
+	 * sentence of not_taken, never a text of the copy.
+	 *
+	 * @param mixed $answer The answer of the fetcher.
+	 * @param bool  $given  Whether this site gave the order sheet.
+	 * @return array{code:string,connected:bool,writes:bool,last_used:int}
+	 */
+	private static function status_of( $answer, $given ) {
+		if ( is_wp_error( $answer ) ) {
+			return self::status_found( 'no_connection' );
+		}
+		$status = (int) wp_remote_retrieve_response_code( $answer );
+		if ( $status >= 300 && $status < 400 ) {
+			return self::status_found( 'no_connection' );
+		}
+		$data = json_decode( (string) wp_remote_retrieve_body( $answer ), true );
+		if ( true !== $given || ! is_array( $data ) ) {
+			return self::status_found( 'no_answer' );
+		}
+		if ( 409 === $status && array( 'refused' ) === array_keys( $data ) && in_array( $data['refused'], array( 'no_permit', 'permit_account', 'key' ), true ) ) {
+			return self::status_found( $data['refused'] );
+		}
+		$keys = array_keys( $data );
+		sort( $keys, SORT_STRING );
+		if ( 200 !== $status || array( 'connected', 'last_used', 'purpose', 'writes' ) !== $keys || 'status' !== $data['purpose'] || ! is_bool( $data['connected'] ) || ! is_bool( $data['writes'] ) || ! is_int( $data['last_used'] ) || $data['last_used'] < 0 ) {
+			return self::status_found( 'no_answer' );
+		}
+		return array(
+			'code'      => '',
+			'connected' => $data['connected'],
+			'writes'    => $data['writes'],
+			'last_used' => $data['last_used'],
+		);
+	}
+
+	/**
+	 * The finding of a question that failed: its code, no state.
+	 *
+	 * @param string $code One of STATUS_CODES.
+	 * @return array{code:string,connected:bool,writes:bool,last_used:int}
+	 */
+	private static function status_found( $code ) {
+		return array(
+			'code'      => $code,
+			'connected' => false,
+			'writes'    => false,
+			'last_used' => 0,
+		);
 	}
 
 	/* --------------------------------------------------------- entrance */
