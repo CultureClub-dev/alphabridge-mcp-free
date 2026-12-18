@@ -1926,20 +1926,31 @@ final class SyncPackageTest extends TestCase {
 			$state = AB_MCP_Sync_Import::call( $begin( $theirs ) );
 			self::assertIsArray( $state, $what . ': ' . ( is_wp_error( $state ) ? $state->get_error_message() : '' ) );
 			wp_set_current_user( self::admin() );
-			// This request still holds what it read before.
+			// This request still holds what it read before, but for the list of
+			// retired keys, which is read past every cache: after a new key it
+			// sees its own key as replaced at once (no anchor, no print).
 			self::cache_options( $cached );
-			self::assertSame( $held, AB_MCP_Sync_Anchor::pair_print(), $what );
-			// Its package begins with the pair it read; a beginning removes no
-			// group, so the package of the other account, of the new pair, stays.
+			self::assertSame( 'key' === $what ? null : $held, AB_MCP_Sync_Anchor::pair_print(), $what );
+			// Its package begins with the pair it read (with its key replaced, it
+			// is refused and writes nothing); a beginning removes no group, so
+			// the package of the other account, of the new pair, stays.
 			$state = AB_MCP_Sync_Import::call( $call );
-			self::assertIsArray( $state, $what . ': ' . ( is_wp_error( $state ) ? $state->get_error_message() : '' ) );
+			if ( 'key' === $what ) {
+				self::refused( $state, 'ab_mcp_sync_manifest_no_anchor' );
+				self::assertSame( array(), self::groups_of( $mine ), $what . ': refused, nothing written.' );
+			} else {
+				self::assertIsArray( $state, $what . ': ' . ( is_wp_error( $state ) ? $state->get_error_message() : '' ) );
+			}
 			self::assertCount( 1, self::groups_of( $theirs ), $what . ': the package of the other account stays.' );
-			// Its next call reads the pair of now: its own group ends, with the way; the other stays.
+			// Its next call reads the pair of now: its own group ends, with the
+			// way (with its key replaced it began none); the other stays.
 			wp_cache_flush();
 			self::assertNotSame( $held, AB_MCP_Sync_Anchor::pair_print(), $what );
-			$ended = AB_MCP_Sync_Import::call( array( 'package_id' => $mine ) );
-			self::refused( $ended, 'ab_mcp_sync_import_pair_changed' );
-			self::assertStringContainsString( 'Fetch the package anew', $ended->get_error_message() );
+			if ( 'key' !== $what ) {
+				$ended = AB_MCP_Sync_Import::call( array( 'package_id' => $mine ) );
+				self::refused( $ended, 'ab_mcp_sync_import_pair_changed' );
+				self::assertStringContainsString( 'Fetch the package anew', $ended->get_error_message() );
+			}
 			self::assertSame( array(), self::groups_of( $mine ), $what );
 			self::assertCount( 1, self::groups_of( $theirs ), $what );
 		}
