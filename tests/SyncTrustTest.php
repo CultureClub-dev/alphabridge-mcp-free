@@ -1425,6 +1425,215 @@ final class SyncTrustTest extends TestCase {
 		self::assertFalse( AB_MCP_Sync_Anchor::retired( $active['key_id'] ) );
 	}
 
+	/**
+	 * Reads past the cache through a wpdb of the test, with the class of
+	 * the rows loaded (for a test in a process of its own): the row of an
+	 * option as $row gives it for its name, a string or null for none,
+	 * false for a read that fails as with a lost connection, true for the
+	 * row as the store of the test holds it. The lock of the staging copy
+	 * is taken and given back.
+	 *
+	 * @return mixed The wpdb it replaced.
+	 */
+	private static function past_cache( callable $row ) {
+		require_once __DIR__ . '/../includes/sync/class-sync-order.php';
+		require_once __DIR__ . '/support/wpdb-lock-fake.php';
+		$before          = $GLOBALS['wpdb'] ?? null;
+		$GLOBALS['wpdb'] = new class( $row ) extends \wpdb {
+			/** @var string */
+			public $last_error = '';
+			/** @var callable */
+			private $row;
+
+			public function __construct( callable $row ) {
+				$this->row = $row;
+			}
+
+			public function get_var( $query ) {
+				$this->queries[]  = $query;
+				$this->last_error = '';
+				if ( 1 !== preg_match( "/WHERE option_name = '([^']*)'/", (string) $query, $m ) ) {
+					return null;
+				}
+				$value = ( $this->row )( $m[1] );
+				if ( true === $value ) {
+					$stored = get_option( $m[1], null );
+					return null === $stored ? null : (string) maybe_serialize( $stored );
+				}
+				if ( false === $value ) {
+					$this->last_error = 'Lost connection to server during query';
+					return null;
+				}
+				return $value;
+			}
+
+			public function query( $sql ) {
+				$this->queries[] = $sql;
+				return 1;
+			}
+		};
+		return $before;
+	}
+
+	/**
+	 * In a process of its own (past_cache()).
+	 */
+	#[RunInSeparateProcess]
+	#[PreserveGlobalState( false )]
+	public function testTheFirstPairOfAConnectionTakesTheRoleAsStoredNotAsTheRequestHoldsIt(): void {
+		// Without this test: where the request held the settings from before
+		// a person confirmed the role staging site, the first pair of the hub
+		// would take that role for a new one and make the site a new key; the
+		// production site, which confirmed the old key, would refuse the
+		// takeover until the person paired anew and confirmed the new key.
+		ab_test_add_user( 3 );
+		$GLOBALS['ab_test_current_user'] = 3;
+		$this->on( 'staging' );
+		self::assertIsArray( AB_MCP_Staging::save( 'staging', '', null, 3, 'form' ) );
+		$key = AB_MCP_Sync_Key::current();
+		self::assertIsArray( $key );
+		$stored = get_option( 'ab_mcp_options' );
+		$role   = $stored['staging']['role'];
+		$held   = $stored;
+		unset( $held['staging']['role'] );
+		update_option( 'ab_mcp_options', $held );
+		$before = self::past_cache( static fn( string $name ) => 'ab_mcp_options' === $name ? serialize( $stored ) : true );
+		try {
+			$first = $this->write();
+		} finally {
+			$GLOBALS['wpdb'] = $before;
+		}
+		self::assertInstanceOf( \WP_REST_Response::class, $first );
+		self::assertSame( array( false, true ), array( $first->get_data()['role_changed'], $first->get_data()['pair_changed'] ), 'The role as stored is the one the hub names: not changed.' );
+		self::assertSame( $key, AB_MCP_Sync_Key::current(), 'The key the production site confirmed stays.' );
+		self::assertSame( $role, get_option( 'ab_mcp_options' )['staging']['role'], 'The role as the person confirmed it.' );
+		self::assertSame( self::address( 'live' ), get_option( 'ab_mcp_options' )['staging']['pair']['partner_url'], 'The first pair is stored.' );
+	}
+
+	/**
+	 * In a process of its own (past_cache()).
+	 */
+	#[RunInSeparateProcess]
+	#[PreserveGlobalState( false )]
+	public function testRemovingOverAConnectionWritesBackNoRecordTheRequestHeldFromBefore(): void {
+		// Without this test: where the request held the record from before a
+		// person made the site a staging site (the role production site with
+		// a pair), DELETE over a connection would write that record back
+		// without its pair, and the site would be a production site again.
+		ab_test_add_user( 3 );
+		$GLOBALS['ab_test_current_user'] = 3;
+		$this->on( 'staging' );
+		self::assertIsArray( AB_MCP_Staging::save( 'staging', '', null, 3, 'form' ) );
+		$stored                  = get_option( 'ab_mcp_options' );
+		$held                    = $stored;
+		$held['staging']['role'] = array_merge( $stored['staging']['role'], array( 'value' => 'production' ) );
+		$held['staging']['pair'] = array(
+			'partner_url'  => 'https://other.example.com',
+			'partner_role' => 'staging',
+			'user_id'      => 3,
+			'user_login'   => '',
+			'source'       => 'form',
+			'at'           => time(),
+		);
+		update_option( 'ab_mcp_options', $held );
+		$writes = ab_test_writes( 'ab_mcp_options' );
+		$before = self::past_cache( static fn( string $name ) => 'ab_mcp_options' === $name ? serialize( $stored ) : true );
+		try {
+			$removed = AB_MCP_Staging::rest_delete( null );
+		} finally {
+			$GLOBALS['wpdb'] = $before;
+		}
+		self::assertInstanceOf( \WP_REST_Response::class, $removed );
+		self::assertFalse( $removed->get_data()['pair_changed'], 'As stored, there is no pair to remove.' );
+		self::assertSame( $writes, ab_test_writes( 'ab_mcp_options' ), 'Nothing written, least of all the record the request held, with its old role.' );
+	}
+
+	/**
+	 * In a process of its own (past_cache()).
+	 */
+	#[RunInSeparateProcess]
+	#[PreserveGlobalState( false )]
+	public function testWhereTheSettingsAreThereButDoNotReadAConnectionChangesNothing(): void {
+		// Without this test: where the row of the settings is there but does
+		// not read as settings, the route would take the site for one without
+		// a pair; another address or a DELETE over a connection would revoke
+		// the key the person had confirmed.
+		$this->paired();
+		$active = $this->anchored();
+		$this->on( 'live' );
+		$raw    = get_option( 'ab_mcp_options' )['staging'];
+		$print  = AB_MCP_Sync_Anchor::pair_print();
+		$broken = substr( serialize( get_option( 'ab_mcp_options' ) ), 0, 40 );
+		$before = self::past_cache( static fn( string $name ) => 'ab_mcp_options' === $name ? $broken : true );
+		try {
+			foreach ( array( 'POST' => fn() => $this->write( array( 'partner_url' => 'https://other.example.com' ) ), 'DELETE' => fn() => AB_MCP_Staging::rest_delete( null ) ) as $method => $call ) {
+				$refused = $call();
+				self::assertInstanceOf( \WP_Error::class, $refused, $method );
+				self::assertSame( 'ab_mcp_staging_unread', $refused->get_error_code(), $method );
+				self::assertStringContainsString( 'AlphaBridge → Staging', $refused->get_error_message(), $method );
+			}
+		} finally {
+			$GLOBALS['wpdb'] = $before;
+		}
+		self::assertSame( $raw, get_option( 'ab_mcp_options' )['staging'], 'Nothing written.' );
+		self::assertSame( $active, AB_MCP_Sync_Anchor::active() );
+		self::assertSame( $print, AB_MCP_Sync_Anchor::pair_print() );
+		self::assertFalse( AB_MCP_Sync_Anchor::retired( $active['key_id'] ), 'The key is not revoked.' );
+	}
+
+	/**
+	 * In a process of its own (past_cache(), and the class of the staging
+	 * copy loaded).
+	 */
+	#[RunInSeparateProcess]
+	#[PreserveGlobalState( false )]
+	public function testTheFirstPairOfAConnectionReadsWhatItNeedsBeforeItWithdrawsAPreparedCopy(): void {
+		// Without this test: where the database stopped answering after the
+		// first read, the first pair of the hub would withdraw the staging
+		// copy prepared here and then stop; the pair would not be stored, and
+		// the person would have to prepare the copy anew.
+		require_once __DIR__ . '/../includes/sync/class-sync-copy.php';
+		ab_test_add_user( 3 );
+		$GLOBALS['ab_test_current_user'] = 3;
+		$this->on( 'live' );
+		$origin = bin2hex( self::address( 'live' ) );
+		update_option(
+			\AB_MCP_Sync_Copy::OPTION_SECRET,
+			array(
+				'secret'  => str_repeat( 'a', 64 ),
+				'origin'  => $origin,
+				'user_id' => 3,
+				'at'      => time(),
+				'until'   => time() + 3600,
+			),
+			false
+		);
+		update_option(
+			\AB_MCP_Sync_Copy::OPTION_MARK,
+			array(
+				'origin' => $origin,
+				'until'  => time() + 3600,
+			),
+			false
+		);
+		$reads  = 0;
+		$before = self::past_cache(
+			static function ( string $name ) use ( &$reads ) {
+				// The settings read once past the cache; every read of them after it fails.
+				return 'ab_mcp_options' !== $name || 1 === ++$reads;
+			}
+		);
+		try {
+			$first = $this->write();
+		} finally {
+			$GLOBALS['wpdb'] = $before;
+		}
+		self::assertInstanceOf( \WP_REST_Response::class, $first, 'What the write needs is read before the copy is withdrawn: no read after it to fail. ' . ( $first instanceof \WP_Error ? $first->get_error_code() . ', the preparation ' . ( false === get_option( \AB_MCP_Sync_Copy::OPTION_SECRET ) ? 'gone' : 'there' ) : '' ) );
+		self::assertSame( array( true, true ), array( $first->get_data()['role_changed'], $first->get_data()['pair_changed'] ) );
+		self::assertSame( self::address( 'staging' ), AB_MCP_Staging::record()['pair']['partner_url'], 'The pair is stored.' );
+		self::assertFalse( get_option( \AB_MCP_Sync_Copy::OPTION_SECRET ), 'The preparation went with a pair that is stored, as with every first pair of the hub.' );
+	}
+
 	public function testAConfirmationThatDoesNotReadBackIsNone(): void {
 		$this->paired();
 		$old = $this->anchored();
