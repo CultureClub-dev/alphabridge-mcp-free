@@ -1291,6 +1291,7 @@ final class SyncSinglePieceTest extends TestCase {
 		self::on_b( self::args( 'page', 'einfach', '' ) );
 		$planned = self::planned( array( 'post:einfach' ) );
 		$mode    = array( 'single_item' => (int) self::entry( $planned['report']['all'], 'post:einfach' )['n'] );
+		\AB_MCP_IT_Edition::pro();
 		foreach ( array( 'state', 'preview', 'call' ) as $fn ) {
 			$got = AB_MCP_Sync_Push::$fn( $planned['args'] + $mode );
 			self::assertInstanceOf( \WP_Error::class, $got, $fn . ': ' . json_encode( $got ) );
