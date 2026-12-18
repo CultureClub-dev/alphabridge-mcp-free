@@ -400,9 +400,10 @@ final class SyncTrustTest extends TestCase {
 				'key_id'      => $key['key_id'],
 				'public_key'  => $key['public_key'],
 				'fingerprint' => $key['fingerprint'],
+				'live'        => 'https://www.example.com',
 			),
 			AB_MCP_Sync_Key::read_code( "\n " . $code . " \n" ),
-			'White space around it, as a copy brings it, is left out.'
+			'White space around it, as a copy brings it, is left out; the address of the live site the staging site stored comes with it (K5).'
 		);
 	}
 
@@ -434,6 +435,7 @@ final class SyncTrustTest extends TestCase {
 			'an address not as stored'     => array( static fn( string $c ): string => $json( array_merge( $data( $c ), array( 'site' => 'https://staging.example.com/' ) ) ) ),
 			'no address'                   => array( static fn( string $c ): string => $json( array_merge( $data( $c ), array( 'site' => '' ) ) ) ),
 			'a key id not of the key'      => array( static fn( string $c ): string => $json( array_merge( $data( $c ), array( 'key_id' => str_repeat( 'e', 32 ) ) ) ) ),
+			'a live address not as stored' => array( static fn( string $c ): string => $json( array_merge( $data( $c ), array( 'live' => 'https://www.example.com/' ) ) ) ),
 		);
 	}
 
@@ -473,6 +475,82 @@ final class SyncTrustTest extends TestCase {
 		$read = AB_MCP_Sync_Key::read_code( $code );
 		self::assertInstanceOf( \WP_Error::class, $read );
 		self::assertSame( 'ab_mcp_sync_key_code', $read->get_error_code() );
+	}
+
+	/* ------------------------------------- the code in one step (K5, E-9) */
+
+	/** The code of these fields, as pairing_code() writes it. */
+	private static function code_of( array $fields ): string {
+		return base64_encode( (string) wp_json_encode( $fields, JSON_UNESCAPED_SLASHES ) );
+	}
+
+	/** The fields of a code. */
+	private static function fields_of( string $code ): array {
+		return (array) json_decode( (string) base64_decode( $code ), true );
+	}
+
+	public function testThePairingCodeNamesTheLiveSiteWhereTheStagingSiteHasAPairAndAnOldCodeStillReads(): void {
+		$this->paired();
+		$code = $this->code();
+		self::assertSame( array( 'format', 'site', 'source_id', 'key_id', 'public_key', 'live' ), array_keys( self::fields_of( $code ) ), 'live at the end.' );
+		self::assertSame( 'https://www.example.com', self::fields_of( $code )['live'] );
+		self::assertSame( array( 'format', 'site', 'source_id', 'key_id', 'public_key', 'fingerprint' ), array_keys( (array) AB_MCP_Sync_Key::answer() ), 'The route answers as before, without live.' );
+
+		$old = self::fields_of( $code );
+		unset( $old['live'] );
+		$read = AB_MCP_Sync_Key::read_code( self::code_of( $old ) );
+		self::assertIsArray( $read, 'A code without live, as before K5, still reads.' );
+		self::assertArrayNotHasKey( 'live', $read );
+		self::assertSame( 'https://staging.example.com', $read['site'] );
+
+		self::assertIsArray( AB_MCP_Staging::save( 'staging', '', null, 3, 'form' ) );
+		self::assertNotNull( AB_MCP_Sync_Key::current(), 'The key stays with the role.' );
+		self::assertArrayNotHasKey( 'live', self::fields_of( (string) AB_MCP_Sync_Key::pairing_code() ), 'Without a pair the code names no live site.' );
+	}
+
+	public function testACodeIsCheckedBeforeAnythingIsWrittenAndEveryRefusalNamesItsWay(): void {
+		$way = ( new \ReflectionClassConstant( AnswerWayTest::class, 'WAY' ) )->getValue();
+		$this->paired();
+		$code    = $this->code();
+		$fields  = self::fields_of( $code );
+		$refused = function ( string $entered, string $error, array $named = array() ) use ( $way ): void {
+			$before = $GLOBALS['ab_test_options'];
+			$result = AB_MCP_Sync_Anchor::check_code( $entered );
+			self::assertInstanceOf( \WP_Error::class, $result, $error );
+			self::assertSame( $error, $result->get_error_code() );
+			self::assertMatchesRegularExpression( $way, $result->get_error_message(), $error . ': a sentence with its way.' );
+			foreach ( $named as $text ) {
+				self::assertStringContainsString( $text, $result->get_error_message(), $error );
+			}
+			self::assertSame( $before, $GLOBALS['ab_test_options'], $error . ': nothing written.' );
+		};
+
+		$this->on( 'live' );
+		$before = $GLOBALS['ab_test_options'];
+		$key    = AB_MCP_Sync_Anchor::check_code( "\n" . $code . ' ' );
+		self::assertIsArray( $key, 'The code of the staging site, on the live site it names: its key.' );
+		self::assertSame( 'https://staging.example.com', $key['site'] );
+		self::assertSame( $before, $GLOBALS['ab_test_options'], 'Checking writes nothing.' );
+
+		$refused( substr( $code, 0, 40 ), 'ab_mcp_sync_key_code' );
+		$refused( self::code_of( array_merge( $fields, array( 'live' => 'https://shop.example.org' ) ) ), 'ab_mcp_sync_anchor_code_live', array( 'https://shop.example.org', 'https://www.example.com' ) );
+		$refused( self::code_of( array_merge( $fields, array( 'site' => 'https://[2001:db8::1]' ) ) ), 'ab_mcp_staging_invalid' );
+		self::assertTrue( AB_MCP_Sync_Anchor::retire( $key['key_id'] ) );
+		$refused( $code, 'ab_mcp_sync_anchor_retired' );
+
+		$this->on( 'staging' );
+		$refused( $code, 'ab_mcp_sync_anchor_code_own' );
+		$other = self::code_of( array_merge( $fields, array( 'site' => 'https://other.example.com' ) ) );
+		$refused( $other, 'ab_mcp_sync_anchor_code_staging', array( 'https://www.example.com' ) );
+		self::assertIsArray( AB_MCP_Staging::save( 'staging', '', null, 3, 'form' ) );
+		$refused( $other, 'ab_mcp_sync_anchor_code_staging' );
+		self::assertSame( 'staging', AB_MCP_Staging::role(), 'The role of a staging site is never changed.' );
+
+		$this->stores['fresh'] = array();
+		$this->on( 'fresh' );
+		$before = $GLOBALS['ab_test_options'];
+		self::assertSame( $key['key_id'], AB_MCP_Sync_Anchor::check_code( $code )['key_id'] ?? null, 'A live site without role and pair takes it.' );
+		self::assertSame( $before, $GLOBALS['ab_test_options'] );
 	}
 
 	/** @return array<string,array{0:callable}> */

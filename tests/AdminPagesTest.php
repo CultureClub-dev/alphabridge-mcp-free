@@ -204,7 +204,7 @@ final class AdminPagesTest extends TestCase {
 		}
 		$actions = array_values( array_unique( $actions ) );
 		sort( $actions );
-		self::assertSame( array( 'ab_mcp_preview_protection', 'ab_mcp_staging', 'ab_mcp_staging_first' ), $actions, 'The ones the data rows above send to «Staging» (the connections of «Staging first» show with a connection).' );
+		self::assertSame( array( 'ab_mcp_preview_protection', 'ab_mcp_staging', 'ab_mcp_staging_code', 'ab_mcp_staging_first' ), $actions, 'The ones the data rows above send to «Staging» (the connections of «Staging first» show with a connection; «Save and fetch» of K5 also without a role).' );
 		$on_connection = array();
 		foreach ( self::xpath( self::connection_page() )->query( '//form//input[@name="action"]' ) as $input ) {
 			$on_connection[] = $input->getAttribute( 'value' );

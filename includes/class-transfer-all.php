@@ -53,9 +53,18 @@ final class AB_MCP_Transfer_All {
 	 * sentence of its refusal; once «Take all back» was clicked, back: its
 	 * print, begun, moved, held and its runs, each with run, state (of the
 	 * plan of its way back), way (its run of the way back) and is ('', back,
-	 * findings).
+	 * findings); asked, when its Take all back without numbers was clicked
+	 * (ask()).
 	 */
 	const OPTION = 'ab_mcp_transfer_all';
+
+	/**
+	 * The chains of the person, the newest first, whose block shows what
+	 * Take all back takes (back_of(), which reads the plan and the live
+	 * object of every step of their runs); an older one shows its button
+	 * without numbers until it is clicked (ask()).
+	 */
+	const PREVIEWS = 5;
 
 	/**
 	 * The lock of the chains (AB_MCP_Sync_Order::lock()) and its seconds,
@@ -600,11 +609,12 @@ final class AB_MCP_Transfer_All {
 	/**
 	 * Where a chain stands, for the page and the answer.
 	 *
-	 * @param array $chain The chain, settled.
-	 * @param int   $me    The person who reads.
+	 * @param array $chain   The chain, settled.
+	 * @param int   $me      The person who reads.
+	 * @param bool  $preview Whether its Take all back shows what it takes (back_status()).
 	 * @return array print, report_id, mine, open, done, of, left, waits, said, held, closed, run, begun, moved, back (back_status()).
 	 */
-	private static function status( array $chain, $me ) {
+	private static function status( array $chain, $me, $preview = true ) {
 		$out = array(
 			'print'     => (string) $chain['print'],
 			'report_id' => (string) $chain['report_id'],
@@ -635,7 +645,7 @@ final class AB_MCP_Transfer_All {
 				$out['said'][] = (string) $piece['said'];
 			}
 		}
-		$out['back'] = $out['open'] ? null : self::back_status( $chain, $out['mine'] );
+		$out['back'] = $out['open'] ? null : self::back_status( $chain, $out['mine'], $preview );
 		return $out;
 	}
 
@@ -645,8 +655,9 @@ final class AB_MCP_Transfer_All {
 	 * for none. older, beside the newest of the person where none is open,
 	 * her older chains with a run (status() each, with back), so that Take
 	 * all back of each stays on the page as long as its backups are kept,
-	 * not only until a newer chain (Beh-A A4); else none. Reads only
-	 * (back_of() plans and writes nothing).
+	 * not only until a newer chain (Beh-A A4); else none. What Take all back
+	 * takes only for the PREVIEWS newest of the person and one she asked
+	 * for (ask()). Reads only (back_of() plans and writes nothing).
 	 *
 	 * @return array|null status() with older.
 	 */
@@ -669,17 +680,34 @@ final class AB_MCP_Transfer_All {
 	 *
 	 * @param array[] $chains Her chains after the newest, settled, the newest first.
 	 * @param int     $me     The person.
-	 * @return array[] status() each.
+	 * @return array[] status() each, what Take all back takes for the PREVIEWS newest with the newest and one asked for.
 	 */
 	private static function older( array $chains, $me ) {
 		$out = array();
 		foreach ( $chains as $one ) {
-			$shown = self::status( $one, $me );
+			$shown = self::status( $one, $me, count( $out ) < self::PREVIEWS - 1 || time() - (int) ( $one['asked'] ?? 0 ) < self::FRESH );
 			if ( null !== $shown['back'] ) {
 				$out[] = $shown;
 			}
 		}
 		return $out;
+	}
+
+	/**
+	 * The click on Take all back of an older chain the page showed without
+	 * numbers (older()), the lock held: it takes nothing back and keeps no
+	 * way back; the chain is marked asked, so that for FRESH seconds the
+	 * page shows what it takes and the form with that print, as for a newer
+	 * one.
+	 *
+	 * @param array[] $chains The chains.
+	 * @param int     $at     The chain of the click.
+	 * @return string
+	 */
+	private static function ask( array $chains, $at ) {
+		$chains[ $at ]['asked'] = time();
+		self::save( $chains );
+		return __( 'Nothing was taken back yet: the page now shows what Take all back of that takeover takes. Check it, then click Take all back there.', 'alphabridge-mcp' );
 	}
 
 	/* ------------------------------------------- «Take all back» (A3, M3) */
@@ -752,6 +780,9 @@ final class AB_MCP_Transfer_All {
 				if ( self::open( self::settle( $one ) ) || self::back_open( $one['back'] ?? null ) ) {
 					return self::other_back( self::back_open( $one['back'] ?? null ) ? $one['back'] : $one );
 				}
+			}
+			if ( '' === $back_print ) {
+				return self::ask( $chains, $at );
 			}
 			$shown = self::back_of( $chain );
 			if ( $shown['open'] > 0 ) {
@@ -868,7 +899,8 @@ final class AB_MCP_Transfer_All {
 	 * (as_written()); trash, those of them that go into the trash; changed,
 	 * every other object of the plans, which the way back leaves as it is
 	 * now whole or in the parts that changed; rest, new images that stay;
-	 * later, objects a later run wrote since (later_of()), each once by its
+	 * each object once over the steps of its run (goes()); later, objects a
+	 * later run wrote since (later_of()), each once by its
 	 * pair, also one its run made and hung under its post in two steps
 	 * (Beh-C M3): the way back of all leaves them out (Beh-A A2), the run
 	 * goes back with the steps of the others, and a run with none left is
@@ -924,22 +956,20 @@ final class AB_MCP_Transfer_All {
 				$out[ 'ab_mcp_sync_revert_nothing' === $entry->get_error_code() ? 'already' : 'unread' ] += 1;
 				continue;
 			}
+			$objects = array();
 			foreach ( (array) $plan['shown'] as $item ) {
-				$will = (string) ( $item['will'] ?? '' );
 				if ( isset( $later[ (int) $item['seq'] ] ) ) {
 					$again[ (int) $item['pair_id'] ] = true;
 					continue;
 				}
-				if ( 'rest' === $will ) {
-					++$out['rest'];
-					continue;
-				}
-				if ( in_array( $will, array( 'back', AB_MCP_Sync_Revert::OUT, AB_MCP_Sync_Revert::IN, AB_MCP_Sync_Revert::TRASH ), true ) && self::as_written( $run, $item, $source ) ) {
-					++$out['whole'];
-					$out['trash'] += AB_MCP_Sync_Revert::TRASH === $will ? 1 : 0;
-					continue;
-				}
-				++$out['changed'];
+				$key             = (int) ( $item['pair_id'] ?? 0 ) > 0 ? 'pair:' . (int) $item['pair_id'] : 'seq:' . (int) $item['seq'];
+				$objects[ $key ] = max( $objects[ $key ] ?? 0, self::goes( $run, $item, $source ) );
+			}
+			foreach ( $objects as $goes ) {
+				$out['whole']   += $goes < 2 ? 1 : 0;
+				$out['trash']   += 1 === $goes ? 1 : 0;
+				$out['changed'] += 2 === $goes ? 1 : 0;
+				$out['rest']    += 3 === $goes ? 1 : 0;
 			}
 			if ( null === $entry ) {
 				continue;
@@ -951,6 +981,30 @@ final class AB_MCP_Transfer_All {
 		$out['later'] = count( $again );
 		$out['print'] = hash( 'sha256', (string) wp_json_encode( array( (string) $chain['print'], $out['runs'] ) ) );
 		return $out;
+	}
+
+	/**
+	 * How a step of a plan of the way back counts in back_of(): 0 whole, 1
+	 * whole into the trash, 2 changed since, 3 a new object that stays (a
+	 * rest). The steps of one object count once, as the highest of them
+	 * (back_of()): a new image its run made and hung under its post in two
+	 * steps stays, so it does not count as going back whole as well (free#195
+	 * P2-2).
+	 *
+	 * @param array      $run    The run.
+	 * @param array      $item   A step as the plan shows it.
+	 * @param array|null $source The source of this site (as_written()).
+	 * @return int
+	 */
+	private static function goes( array $run, array $item, &$source ) {
+		$will = (string) ( $item['will'] ?? '' );
+		if ( 'rest' === $will ) {
+			return 3;
+		}
+		if ( in_array( $will, array( 'back', AB_MCP_Sync_Revert::OUT, AB_MCP_Sync_Revert::IN, AB_MCP_Sync_Revert::TRASH ), true ) && self::as_written( $run, $item, $source ) ) {
+			return AB_MCP_Sync_Revert::TRASH === $will ? 1 : 0;
+		}
+		return 2;
 	}
 
 	/**
@@ -1107,14 +1161,16 @@ final class AB_MCP_Transfer_All {
 	 * view): open, how far an open way back of all is (done, of, its
 	 * print, moved); held and said (back_said()) of one that ended; and,
 	 * for the person whose chain it is and while none is open, preview,
-	 * what a click takes back now (back_of()). Null for a chain without a
+	 * what a click takes back now (back_of()), or ask where the page shows
+	 * its button without numbers (older()). Null for a chain without a
 	 * run.
 	 *
-	 * @param array $chain The chain, settled and ended.
-	 * @param bool  $mine  Whether it is the chain of the person who reads.
+	 * @param array $chain   The chain, settled and ended.
+	 * @param bool  $mine    Whether it is the chain of the person who reads.
+	 * @param bool  $preview Whether it computes preview; else ask, the button without numbers (older()).
 	 * @return array|null
 	 */
-	private static function back_status( array $chain, $mine ) {
+	private static function back_status( array $chain, $mine, $preview = true ) {
 		if ( array() === self::ran( $chain ) ) {
 			return null;
 		}
@@ -1126,8 +1182,10 @@ final class AB_MCP_Transfer_All {
 			'held'    => null === $back ? '' : (string) $back['held'],
 			'said'    => null === $back ? null : self::back_said( $back ),
 			'preview' => null,
+			'ask'     => false,
 		);
-		$out['preview'] = $mine && ! $out['open'] ? self::back_of( $chain ) : null;
+		$out['ask']     = $mine && ! $out['open'] && ! $preview;
+		$out['preview'] = $mine && ! $out['open'] && $preview ? self::back_of( $chain ) : null;
 		return $out;
 	}
 

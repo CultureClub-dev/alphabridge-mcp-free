@@ -85,7 +85,7 @@ final class AB_MCP_Sync_Fetcher {
 	 */
 	public static function refusal( $code, $url ) {
 		if ( 'ab_mcp_sync_not_https' === $code ) {
-			$text = __( 'The staging site is asked only over https, and this address is not: give the staging site an https:// address on the page AlphaBridge → Staging of both sites, or use the pairing code instead.', 'alphabridge-mcp' );
+			$text = __( 'The staging site is asked only over https, and its address is not an https:// address: switch on https for the staging site (its host can do that), then copy its new pairing code from its page AlphaBridge → Staging, paste it on the page AlphaBridge → Staging of this site and click Save and fetch.', 'alphabridge-mcp' );
 		} elseif ( 'ab_mcp_sync_not_partner' === $code ) {
 			$text = __( 'This site asks only the staging site stored on its page AlphaBridge → Staging, at that address, and this address is another one. Check the address of the staging site there.', 'alphabridge-mcp' );
 		} else {

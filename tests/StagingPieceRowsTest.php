@@ -512,7 +512,7 @@ final class StagingPieceRowsTest extends TestCase {
 		// With a code only the person can solve: no mark, its sentence and the button of its way (a code the page tries again: H-1).
 		list( $html ) = self::pickup( array( 'code' => 'ab_mcp_sync_pickup_key', 'way' => \AB_MCP_Sync_Pickup::said( 'key' )->get_error_message() ) + $goes );
 		self::assertSame( array(), self::marked_forms( $html ) );
-		self::assertStringContainsString( 'confirm its current key', self::text( $html ) );
+		self::assertStringContainsString( 'copy the pairing code of the staging site again', self::text( $html ) );
 		self::assertSame( array( 'Continue fetching' ), array_map( static fn( $b ) => trim( $b->textContent ), iterator_to_array( self::xpath( $html )->query( '//button[@name="pickup"]' ) ) ), 'With a code one button, the one of its way (Behebung L12).' );
 		list( $html ) = self::pickup( array( 'code' => 'ab_mcp_sync_pickup_unknown', 'way' => 'The staging site no longer knows this fetch: begin again with Fetch the state from staging on the page AlphaBridge → Staging.' ) + $goes );
 		self::assertSame( array(), self::marked_forms( $html ) );

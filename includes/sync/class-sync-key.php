@@ -49,9 +49,11 @@
  * can fetch it over https before a person confirms it there; a site that is
  * not a confirmed staging site with a key answers 404 and says so. The
  * pairing code is the same public part as one string, for a person to carry
- * over by hand where the production site cannot ask (pairing_code()); the
- * production site reads either with read_answer() or read_code(), which
- * accept exactly what this class writes.
+ * over by hand where the production site cannot ask (pairing_code()), and
+ * where the staging site has a pair, the address of its live site at the
+ * end (K5, M7); the production site reads either with read_answer() or
+ * read_code(), which accept exactly what this class writes (a code without
+ * that address too, as written before).
  *
  * ADDRESSES of a key and of a package are compared in the form site_form()
  * gives: as normalize_url() stores them, a host of an international domain
@@ -112,8 +114,11 @@ final class AB_MCP_Sync_Key {
 	/** At most this many characters in a pairing code. */
 	const MAX_CODE = 2048;
 
-	/** The fields of the pairing code, in their order. */
+	/** The fields of the pairing code, in their order; also of the answer of the route (with the fingerprint). */
 	const CODE_FIELDS = array( 'format', 'site', 'source_id', 'key_id', 'public_key' );
+
+	/** The fields of the pairing code of a staging site with a pair: the address of its live site at the end (K5, M7). */
+	const CODE_FIELDS_LIVE = array( 'format', 'site', 'source_id', 'key_id', 'public_key', 'live' );
 
 	/**
 	 * The key pair a staging copy names in its report (draft()), in the
@@ -459,7 +464,9 @@ final class AB_MCP_Sync_Key {
 
 	/**
 	 * The pairing code: answer() without the fingerprint (it follows from the
-	 * rest) as JSON, in base64. Null where answer() is.
+	 * rest) as JSON, in base64; where this staging site has a pair, live at
+	 * the end, the stored address of its live site in the form site_form()
+	 * gives (K5, M7). Null where answer() is.
 	 *
 	 * @return string|null
 	 */
@@ -468,17 +475,25 @@ final class AB_MCP_Sync_Key {
 		if ( null === $answer ) {
 			return null;
 		}
-		$json = wp_json_encode( array_intersect_key( $answer, array_flip( self::CODE_FIELDS ) ), JSON_UNESCAPED_SLASHES );
+		$fields = array_intersect_key( $answer, array_flip( self::CODE_FIELDS ) );
+		$pair   = AB_MCP_Staging::record()['pair'];
+		$live   = null === $pair ? '' : self::site_form( $pair['partner_url'] );
+		if ( '' !== $live ) {
+			$fields['live'] = $live;
+		}
+		$json = wp_json_encode( $fields, JSON_UNESCAPED_SLASHES );
 		return is_string( $json ) ? base64_encode( $json ) : null; // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode -- a code to copy, of public data.
 	}
 
 	/* ------------------------------------------------- read another site */
 
 	/**
-	 * A pairing code a person entered: exactly what pairing_code() writes.
+	 * A pairing code a person entered: exactly what pairing_code() writes,
+	 * with live or without (a code written before K5). live, where the code
+	 * names it, as normalize_url() stores an address.
 	 *
 	 * @param mixed $code As entered; white space around it is left out.
-	 * @return array{site:string,source_id:string,key_id:string,public_key:string,fingerprint:string}|WP_Error
+	 * @return array{site:string,source_id:string,key_id:string,public_key:string,fingerprint:string,live?:string}|WP_Error
 	 */
 	public static function read_code( $code ) {
 		$code = is_string( $code ) ? trim( $code ) : '';
@@ -492,11 +507,23 @@ final class AB_MCP_Sync_Key {
 			return self::code_refusal();
 		}
 		$data = json_decode( $json, true, 4 );
-		if ( ! is_array( $data ) || self::CODE_FIELDS !== array_keys( $data ) || wp_json_encode( $data, JSON_UNESCAPED_SLASHES ) !== $json ) {
+		$keys = is_array( $data ) ? array_keys( $data ) : array();
+		if ( ( self::CODE_FIELDS !== $keys && self::CODE_FIELDS_LIVE !== $keys ) || wp_json_encode( $data, JSON_UNESCAPED_SLASHES ) !== $json ) {
 			return self::code_refusal();
 		}
 		$offer = self::offer( $data );
-		return null !== $offer ? $offer : self::code_refusal();
+		if ( null === $offer ) {
+			return self::code_refusal();
+		}
+		if ( self::CODE_FIELDS === $keys ) {
+			return $offer;
+		}
+		// normalize_url() gives '' for anything that is no text.
+		if ( '' === $data['live'] || AB_MCP_Staging::normalize_url( $data['live'] ) !== $data['live'] ) {
+			return self::code_refusal();
+		}
+		$offer['live'] = $data['live'];
+		return $offer;
 	}
 
 	/**

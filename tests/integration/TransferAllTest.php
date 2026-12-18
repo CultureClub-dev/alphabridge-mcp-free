@@ -443,10 +443,11 @@ final class TransferAllTest extends TestCase {
 	}
 
 	/**
-	 * A form sent to the handler of «Take over all» (admin-post.php), as
-	 * $method: how it ended, die or redirect, with its text or address.
+	 * A form sent to the handler of «Take over all» (admin-post.php), or
+	 * $handler, as $method: how it ended, die or redirect, with its text or
+	 * address.
 	 */
-	private static function took_all( array $post, string $method = 'POST' ): array {
+	private static function took_all( array $post, string $method = 'POST', string $handler = 'handle_transfer_all' ): array {
 		$die      = static fn() => static function ( $message ) {
 			throw new \RuntimeException( 'die:' . ( is_wp_error( $message ) ? $message->get_error_message() : (string) $message ) );
 		};
@@ -460,7 +461,7 @@ final class TransferAllTest extends TestCase {
 		$_POST                     = $post;
 		$_REQUEST                  = $post;
 		try {
-			( new \AB_MCP_Admin() )->handle_transfer_all();
+			( new \AB_MCP_Admin() )->$handler();
 		} catch ( \RuntimeException $e ) {
 			return explode( ':', $e->getMessage(), 2 );
 		} finally {
@@ -904,8 +905,15 @@ final class TransferAllTest extends TestCase {
 	 * fetching) ends the way back of all without one, and the same form
 	 * begins it anew in (1) (Beh-B B1); (9) the new image of the new post
 	 * written again by a later run counts once as later, though its run
-	 * made it and set its parent in two steps (Beh-C M3). Each run plans
-	 * every write step it did (measure (e) old).
+	 * made it and set its parent in two steps (Beh-C M3); (10) not written
+	 * again, that image counts once, as a new image that stays, never as
+	 * going back whole as well (free#195 P2-2); (11) behind five newer
+	 * chains of the person, the page computes what Take all back takes for
+	 * the five newest only; this sixth one keeps its form without numbers,
+	 * to the same handler with the nonce bound to its print and an empty
+	 * print of its way back; its click takes nothing back and keeps no way
+	 * back, and then the page shows its numbers and the form with their
+	 * print. Each run plans every write step it did (measure (e) old).
 	 * Sonst: red at e7d8f8ad (no «Take all back»); with will alone in
 	 * back_of() (2) counts whole; with base_live in as_written() (6) counts
 	 * the page changed and not in the trash; with the state back alone in
@@ -914,7 +922,8 @@ final class TransferAllTest extends TestCase {
 	 * 9e5bb7eb (5) takes the run of the page back and makes its pair
 	 * unclear, (1) says «2 new images stay» and (7) shows no form; at
 	 * 4785d1e2 (1) meets the ended way back of (8) and gives its sentence;
-	 * at e61fb145 (9) counts the image twice.
+	 * at e61fb145 (9) counts the image twice; at 7be08530 (10) counts the
+	 * image whole beside its rest and (11) computes all six.
 	 */
 	public function testTakeAllBackTakesEachRunOfTheChainBackTheYoungestFirst(): void {
 		$replaced = array( 'eins', 'zwei', 'drei' );
@@ -1002,9 +1011,9 @@ final class TransferAllTest extends TestCase {
 		$shown = self::back_now();
 		self::assertSame( $back, array_column( $shown['runs'], 'run' ), '(5)' );
 		self::assertSame(
-			array( 'whole' => 5, 'trash' => 2, 'changed' => 0, 'rest' => 1, 'later' => 1, 'gone' => 0, 'already' => 0, 'unread' => 0, 'open' => 0 ),
+			array( 'whole' => 4, 'trash' => 2, 'changed' => 0, 'rest' => 1, 'later' => 1, 'gone' => 0, 'already' => 0, 'unread' => 0, 'open' => 0 ),
 			self::counts( $shown ),
-			'(5) the page of the tool run counts as later.'
+			'(5) the page of the tool run counts as later; (10) the new image once, as a rest.'
 		);
 
 		// (9) The new image of the new post written again by a later run
@@ -1045,6 +1054,46 @@ final class TransferAllTest extends TestCase {
 		self::assertStringContainsString( '<input type="hidden" name="action" value="ab_mcp_transfer_all_back"><input type="hidden" name="state" value="' . $all['print'] . '"><input type="hidden" name="back" value="' . $shown['print'] . '">', $html, '(7) ' . self::text( $html ) );
 		self::assertStringContainsString( 'Take over all from ', self::text( $html ), '(7)' );
 
+		// (11) Five newer chains of the person with the runs of this one in
+		// front of it: what Take all back takes, for the five newest only.
+		$newer = array();
+		for ( $k = 5; $k > 0; $k-- ) {
+			$newer[] = array_replace( $kept[0], array( 'print' => hash( 'sha256', 'newer ' . $k ) ) );
+		}
+		update_option( AB_MCP_Transfer_All::OPTION, array_merge( $newer, $kept ), false );
+		$six   = AB_MCP_Transfer::view()['chain'];
+		$six   = array_merge( array( $six ), $six['older'] );
+		$sixth = end( $six );
+		$html  = AB_MCP_Transfer_View::html( AB_MCP_Transfer::view() );
+		$form  = '<input type="hidden" name="action" value="ab_mcp_transfer_all_back"><input type="hidden" name="state" value="' . $all['print'] . '"><input type="hidden" name="back" value="">';
+		$nonce = wp_create_nonce( 'ab_mcp_transfer_all_back_' . $all['print'] . '_' );
+		self::assertCount( 6, $six, '(11)' );
+		self::assertSame( array( true, true, true, true, true, false ), array_map( static fn( array $one ): bool => is_array( $one['back']['preview'] ), $six ), '(11) the five newest only.' );
+		self::assertSame( $all['print'], $sixth['print'], '(11)' );
+		self::assertStringContainsString( $form, $html, '(11) its form without numbers: ' . self::text( $html ) );
+		self::assertStringContainsString( 'value="' . $nonce . '"', $html, '(11) the nonce bound to its print and an empty print of its way back.' );
+		$steps = self::steps();
+		$count = self::runs();
+		$sent  = self::took_all(
+			array(
+				'action'   => 'ab_mcp_transfer_all_back',
+				'state'    => $all['print'],
+				'back'     => '',
+				'_wpnonce' => $nonce,
+			),
+			'POST',
+			'handle_transfer_all_back'
+		);
+		self::assertSame( 'redirect', $sent[0], '(11) the same handler: ' . implode( ':', $sent ) );
+		self::assertSame( array( $count, $steps ), array( self::runs(), self::steps() ), '(11) nothing written.' );
+		self::assertArrayNotHasKey( 'back', self::chains()[5], '(11) no way back kept.' );
+		$html = AB_MCP_Transfer_View::html( AB_MCP_Transfer::view() );
+		$six  = AB_MCP_Transfer::view()['chain']['older'];
+		update_option( AB_MCP_Transfer_All::OPTION, $kept, false );
+		self::assertStringContainsString( 'Nothing was taken back yet: the page now shows what Take all back of that takeover takes. Check it, then click Take all back there.', self::text( $html ), '(11)' );
+		self::assertSame( self::counts( $shown ), self::counts( (array) end( $six )['back']['preview'] ), '(11) its numbers after the click.' );
+		self::assertStringContainsString( '<input type="hidden" name="state" value="' . $all['print'] . '"><input type="hidden" name="back" value="' . $shown['print'] . '">', $html, '(11) and the form with their print.' );
+
 		// (3) A page and the new post changed on the live site after the
 		// preview; the form of before.
 		$fest = get_page_by_path( 'herbstfest', OBJECT, 'post' );
@@ -1061,12 +1110,12 @@ final class TransferAllTest extends TestCase {
 		// (2) The preview now counts both as changed.
 		$now = self::back_now();
 		self::assertSame(
-			array( 'whole' => 3, 'trash' => 1, 'changed' => 2, 'rest' => 1, 'later' => 1, 'gone' => 0, 'already' => 0, 'unread' => 0, 'open' => 0 ),
+			array( 'whole' => 2, 'trash' => 1, 'changed' => 2, 'rest' => 1, 'later' => 1, 'gone' => 0, 'already' => 0, 'unread' => 0, 'open' => 0 ),
 			self::counts( $now ),
 			'(2)'
 		);
 		$text = self::text( AB_MCP_Transfer_View::html( AB_MCP_Transfer::view() ) );
-		self::assertStringContainsString( '3 pages, posts and images go back with Take all back as they were before the takeover.', $text );
+		self::assertStringContainsString( '2 pages, posts and images go back with Take all back as they were before the takeover.', $text );
 		self::assertStringContainsString( '2 were changed on the live site since: each stays as it is now, whole or in the parts that changed.', $text );
 		self::assertStringContainsString( '1 new image stays on the live site; delete it under Media where it should go.', $text );
 		self::assertStringContainsString( '1 page, post or image is not part of it: a later takeover wrote it again. It stays as it is now; use Way back in the row of that takeover below.', $text, '(5)' );

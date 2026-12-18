@@ -259,7 +259,7 @@ final class StagingCardTest extends TestCase {
 			$actions[ $action ] = true;
 		}
 		ksort( $actions );
-		self::assertSame( array( 'ab_mcp_preview_protection', 'ab_mcp_staging', 'ab_mcp_staging_connection', 'ab_mcp_staging_first' ), array_keys( $actions ), 'The four forms of before; none of the card\'s own.' );
+		self::assertSame( array( 'ab_mcp_preview_protection', 'ab_mcp_staging', 'ab_mcp_staging_code', 'ab_mcp_staging_connection', 'ab_mcp_staging_first' ), array_keys( $actions ), 'The four forms of before and «Save and fetch» (K5); none of the card\'s own.' );
 		self::assertSame( 2, $x->query( '//form//input[@name="action"][@value="ab_mcp_staging_connection"]' )->length, 'A release for the connection and for the account.' );
 		self::assertStringContainsString( 'name="hash" value="' . $hash . '"', $this->card() );
 		self::assertSame( 1, $x->query( '//button[@data-preview="password"]' )->length, 'A new password over ajax.' );

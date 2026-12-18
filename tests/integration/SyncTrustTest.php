@@ -36,23 +36,53 @@ use AB_MCP_IT_Sites;
 use AB_MCP_Outbound;
 use AB_MCP_IT_Sync_Steps;
 use AB_MCP_Staging;
+use AB_MCP_Staging_Gate;
 use AB_MCP_Sync_Anchor;
 use AB_MCP_Sync_Key;
 use AB_MCP_Sync_Manifest;
 use AB_MCP_Test_Sync_Fetcher;
+use AB_MCP_Admin;
+use AB_MCP_Auth;
+use AB_MCP_Settings;
+use AB_MCP_Site_Mode;
+use AB_MCP_Sync_Copy;
+use AB_MCP_Sync_Order;
+use AB_MCP_Sync_Pickup;
+use AB_MCP_Transfer;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use ReflectionMethod;
+use ReflectionProperty;
+use RuntimeException;
 use WP_Error;
 
 require_once AB_MCP_DIR . 'includes/sync/class-sync-manifest.php';
+require_once __DIR__ . '/support/class-sync-pickup-test-fetcher.php';
 
 final class SyncTrustTest extends TestCase {
 
 	private const REPORT = 'cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc';
 
+	/** @var string|null|false DOCUMENT_ROOT before a case that fetches set it; false where none did. */
+	private $docroot = false;
+
 	protected function setUp(): void {
 		AB_MCP_IT_Sites::reset( 'a' );
 		AB_MCP_IT_Sites::reset( 'b' );
 		wp_set_current_user( self::admin() );
+	}
+
+	protected function tearDown(): void {
+		if ( false !== $this->docroot ) {
+			if ( null === $this->docroot ) {
+				unset( $_SERVER['DOCUMENT_ROOT'] );
+			} else {
+				$_SERVER['DOCUMENT_ROOT'] = $this->docroot;
+			}
+			\AB_MCP_Protected_Store::forget();
+			AB_MCP_Sync_Pickup::cancel();
+		}
+		parent::tearDown();
 	}
 
 	public static function tearDownAfterClass(): void {
@@ -218,7 +248,10 @@ final class SyncTrustTest extends TestCase {
 		$read = AB_MCP_Sync_Key::read_answer( wp_remote_retrieve_body( $response ) );
 		self::assertIsArray( $read, is_wp_error( $read ) ? $read->get_error_message() : '' );
 		self::assertSame( $b['key']['key_id'], $read['key_id'] );
-		self::assertSame( $read, AB_MCP_Sync_Key::read_code( $b['code'] ), 'The code says the same.' );
+		$code = AB_MCP_Sync_Key::read_code( $b['code'] );
+		self::assertSame( AB_MCP_Staging::normalize_url( AB_MCP_IT_Sites::url( 'a' ) ), $code['live'] ?? null, 'The code names the live site B stored (K5).' );
+		unset( $code['live'] );
+		self::assertSame( $read, $code, 'The code says the same.' );
 	}
 
 	public function testAManifestOfTheStagingSiteIsReadOnlyWithTheKeyAPersonConfirmed(): void {
@@ -413,5 +446,463 @@ final class SyncTrustTest extends TestCase {
 		self::refused( AB_MCP_Outbound::get_partner( $url, array( 'timeout' => 2 ) ), 'http_request_not_executed' );
 		self::assertFalse( has_filter( 'http_allowed_safe_ports' ), 'Past the check of the address for this request, and no further.' );
 		self::refused( AB_MCP_Outbound::get( $url, array( 'timeout' => 2 ) ), 'http_request_failed' );
+	}
+
+	/**
+	 * E-8 (K5 part 2): «Save and fetch» on the live site, through its
+	 * handler with its nonce where the integration sites allow it (the
+	 * fetching of the handler goes over https only, so here it answers
+	 * not_https), and through AB_MCP_Sync_Copy::save_code() with the
+	 * fetcher of the tests where the fetching has to reach B.
+	 */
+	public function testSaveAndFetchPairsByTheCodeAndReplacesAPairOnlyOnceFetchingWorks(): void {
+		$admin         = self::admin();
+		$this->docroot = $_SERVER['DOCUMENT_ROOT'] ?? null;
+		$b     = self::b(
+			array(
+				array( 'op' => 'write_access' ),
+				array(
+					'op'          => 'staging_save',
+					'role'        => 'staging',
+					'partner_url' => AB_MCP_IT_Sites::url( 'a' ),
+					'source'      => 'form',
+				),
+				array(
+					'op' => 'sync_key',
+					'as' => 'key',
+				),
+				array(
+					'op' => 'pairing_code',
+					'as' => 'code',
+				),
+			)
+		);
+		self::live_a();
+		$options = get_option( AB_MCP_Settings::OPT_OPTIONS );
+		unset( $options[ AB_MCP_Staging::KEY ] );
+		update_option( AB_MCP_Settings::OPT_OPTIONS, $options );
+		$nothing = static function ( string $case, array $ended, string $how ): void {
+			self::assertSame( $how, $ended[0], $case . ': ' . implode( ':', $ended ) );
+			self::assertArrayNotHasKey( AB_MCP_Staging::KEY, (array) get_option( AB_MCP_Settings::OPT_OPTIONS ), $case . ': no role, no pair.' );
+			self::assertNull( AB_MCP_IT_Sites::option_row( 'a', AB_MCP_Sync_Anchor::OPTION ), $case . ': no anchor.' );
+		};
+		$nonce = wp_create_nonce( 'ab_mcp_staging_code' );
+		$post  = array(
+			'_wpnonce'     => $nonce,
+			'pairing_code' => $b['code'],
+		);
+
+		// (iv) Only a person with manage_options, as a POST with the nonce of the form, never a token.
+		$editor = wp_insert_user(
+			array(
+				'user_login' => 'redaktion-k5',
+				'user_pass'  => wp_generate_password(),
+				'role'       => 'editor',
+			)
+		);
+		self::assertIsInt( $editor );
+		wp_set_current_user( $editor );
+		$nothing( 'without the right', self::saved_by_code( array( '_wpnonce' => wp_create_nonce( 'ab_mcp_staging_code' ) ) + $post ), 'die' );
+		wp_set_current_user( $admin );
+		$nothing( 'as a GET', self::saved_by_code( $post, 'GET' ), 'die' );
+		$nothing( 'a wrong nonce', self::saved_by_code( array( '_wpnonce' => wp_create_nonce( 'ab_mcp_staging_anchor' ) ) + $post ), 'die' );
+		$token = new ReflectionProperty( AB_MCP_Auth::class, 'current_token_hash' );
+		$token->setValue( null, str_repeat( 'd', 64 ) );
+		try {
+			$nothing( 'with a token', self::saved_by_code( $post ), 'redirect' );
+		} finally {
+			$token->setValue( null, '' );
+		}
+		self::assertSame( 'ab_mcp_sync_copy_person', self::outcome()['code'] );
+		// (iv) A code for another live site: nothing written, both addresses and the way on the page.
+		$fields         = json_decode( (string) base64_decode( $b['code'] ), true );
+		$fields['live'] = 'https://other-live.example.org';
+		$nothing( 'a code for another live site', self::saved_by_code( array( 'pairing_code' => self::code_of( $fields ) ) + $post ), 'redirect' );
+		$said = self::outcome();
+		self::assertSame( 'ab_mcp_sync_anchor_code_live', $said['code'] );
+		self::assertStringContainsString( 'https://other-live.example.org', $said['text'] );
+		self::assertStringContainsString( AB_MCP_Sync_Key::site_form( home_url() ), $said['text'] );
+		self::assertStringNotContainsString( 'Save and fetch replaces', self::trust_html(), 'Without a pair nothing is replaced.' );
+		self::assertStringContainsString( 'name="action" value="ab_mcp_staging_code"', self::trust_html(), 'The field also on a site without a role.' );
+		self::assertStringContainsString( 'Save and fetch pairs this site with the staging site the code names', self::trust_html(), 'H3: said before the click.' );
+
+		// The click on A without any record (P1-H1): production, the pair by code, its key active, fetching begun.
+		self::assertSame( 'redirect', self::saved_by_code( $post )[0] );
+		self::assertSame( 'production', AB_MCP_Staging::role() );
+		self::assertSame( array( AB_MCP_IT_Sites::url( 'b' ), 'code' ), self::pair_of_a() );
+		$active = AB_MCP_Sync_Anchor::active();
+		self::assertSame( array( $b['key']['key_id'], 'code' ), array( $active['key_id'] ?? null, $active['via'] ?? null ) );
+		$print = AB_MCP_Sync_Anchor::pair_print();
+		self::assertNotNull( $print );
+		$said = self::outcome();
+		self::assertSame( 'ab_mcp_sync_not_https', $said['code'], 'Fetching began, with the fetcher of the plugin (https only).' );
+		self::assertStringStartsWith( 'This site is paired with the staging site ' . AB_MCP_IT_Sites::url( 'b' ) . '. ', $said['text'], 'H3: the result names the staging site of the code.' );
+		self::assertStringNotContainsString( 'pairing code instead', $said['text'], 'MITTEL 2: over http no way back to the code.' );
+		self::assertTrue( AB_MCP_Staging_Gate::site_exempt( AB_MCP_Staging_Gate::REQUIRE ), 'H3: a code that named this live site counts with require.' );
+
+		// H4: a form shown before the pair stood saves nothing; the page says (a) and the way to open it again.
+		self::assertSame( 'redirect', self::saved_by_code( $post )[0] );
+		$said = self::outcome();
+		self::assertSame( 'ab_mcp_sync_copy_shown', $said['code'] );
+		self::assertStringContainsString( 'Save and fetch replaces the pair with the staging site ' . AB_MCP_IT_Sites::url( 'b' ), $said['text'] );
+		self::assertStringContainsString( 'Open the page AlphaBridge → Staging again', $said['text'] );
+		self::assertSame( $print, AB_MCP_Sync_Anchor::pair_print() );
+
+		// (iii) and (v): a copy prepared here is withdrawn; the same code again writes nothing.
+		self::assertIsArray( AB_MCP_Sync_Copy::prepare( $admin ) );
+		self::assertNotNull( AB_MCP_Sync_Order::row_read( AB_MCP_Sync_Copy::OPTION_SECRET ) );
+		self::assertSame( 'redirect', self::saved_by_code( array( 'shown' => self::shown_of( self::trust_html() ) ) + $post )[0] );
+		self::assertNull( AB_MCP_Sync_Order::row_read( AB_MCP_Sync_Copy::OPTION_SECRET ), 'The preparation is withdrawn: no report couples later.' );
+		self::assertSame( $active, AB_MCP_Sync_Anchor::active() );
+		self::assertSame( $print, AB_MCP_Sync_Anchor::pair_print(), 'The same code: the print stays.' );
+
+		// (ii) An old code (B renewed its key), A without a pair: saved, and fetching says key with its way (M6).
+		$renewed = self::b(
+			array(
+				array( 'op' => 'key_replace' ),
+				array(
+					'op' => 'sync_key',
+					'as' => 'key',
+				),
+				array(
+					'op' => 'pairing_code',
+					'as' => 'code',
+				),
+			)
+		);
+		self::live_a();
+		$said = AB_MCP_Sync_Copy::save_code( $b['code'], $admin, self::fetcher() );
+		self::refused( $said, 'ab_mcp_sync_pickup_key' );
+		self::assertStringContainsString( 'Save and fetch', $said->get_error_message() );
+		self::assertSame( array( AB_MCP_IT_Sites::url( 'b' ), 'code' ), self::pair_of_a(), 'M6: the saving stays.' );
+		self::assertSame( $b['key']['key_id'], AB_MCP_Sync_Anchor::active()['key_id'] ?? null );
+
+		// H3: a code that names no live site pairs as well, but its pair does not count with require.
+		self::live_a();
+		$fields = json_decode( (string) base64_decode( $b['code'] ), true );
+		unset( $fields['live'] );
+		$said = AB_MCP_Sync_Copy::save_code( self::code_of( $fields ), $admin, self::fetcher() );
+		self::assertSame( array( AB_MCP_IT_Sites::url( 'b' ), 'code_unbound' ), self::pair_of_a() );
+		self::assertFalse( AB_MCP_Staging_Gate::site_exempt( AB_MCP_Staging_Gate::REQUIRE ), 'Nothing bound the code to this site.' );
+		self::assertTrue( AB_MCP_Staging_Gate::site_exempt( AB_MCP_Staging_Gate::ASK ) );
+		self::assertStringStartsWith( 'This site is paired with the staging site ' . AB_MCP_IT_Sites::url( 'b' ) . '. ', is_wp_error( $said ) ? $said->get_error_message() : (string) $said );
+
+		// (i) A paired with C, its key active: a failed write of the anchor leaves C as it was.
+		self::live_a();
+		$c = self::paired_with_c( 'https://c-staging.example.org' );
+		self::assertStringContainsString( 'Save and fetch replaces the pair with the staging site https://c-staging.example.org', self::trust_html(), '(a) said before the click.' );
+		$keep = static fn( $value, $old ) => $old;
+		add_filter( 'pre_update_option_' . AB_MCP_Sync_Anchor::OPTION, $keep, 10, 2 );
+		try {
+			self::refused( AB_MCP_Sync_Copy::save_code( $renewed['code'], $admin, self::fetcher() ), 'ab_mcp_sync_anchor_write_failed' );
+		} finally {
+			remove_filter( 'pre_update_option_' . AB_MCP_Sync_Anchor::OPTION, $keep, 10 );
+		}
+		self::assertSame( array( 'https://c-staging.example.org', 'form' ), self::pair_of_a() );
+		self::assertSame( $c, AB_MCP_Sync_Anchor::active()['key_id'] ?? null );
+		self::assertFalse( AB_MCP_Sync_Anchor::retired( $c ) );
+		// H1: fetching whose time runs out before a package of B is here is no receipt: undo(), C stays.
+		$cut = new class( self::fetcher() ) {
+			private $inner;
+			private $cut = false;
+			public function __construct( $inner ) {
+				$this->inner = $inner;
+			}
+			public function get( $url, array $args = array() ) {
+				if ( ! $this->cut && false !== strpos( (string) $url, '&chunk=' ) ) {
+					$this->cut = true;
+					return new WP_Error( 'http_request_failed', 'The part did not arrive.' );
+				}
+				return $this->inner->get( $url, $args );
+			}
+		};
+		$t                         = 0.0;
+		AB_MCP_Sync_Pickup::$clock = static function () use ( &$t ) {
+			return $t += 30.0;
+		};
+		try {
+			$said = AB_MCP_Sync_Copy::save_code( $renewed['code'], $admin, $cut );
+		} finally {
+			AB_MCP_Sync_Pickup::$clock = null;
+		}
+		self::refused( $said, 'ab_mcp_sync_copy_not_fetched' );
+		self::assertStringStartsWith( 'Nothing was changed: this site stays paired with https://c-staging.example.org. ', $said->get_error_message() );
+		self::assertStringContainsString( 'So the code of ' . AB_MCP_IT_Sites::url( 'b' ) . ' did not replace that pair', $said->get_error_message() );
+		self::assertSame( array( 'https://c-staging.example.org', 'form' ), self::pair_of_a() );
+		self::assertSame( $c, AB_MCP_Sync_Anchor::active()['key_id'] ?? null );
+		self::assertFalse( AB_MCP_Sync_Anchor::retired( $c ) );
+		self::b(
+			array(
+				array(
+					'op'   => 'delete_option',
+					'name' => AB_MCP_Sync_Order::OPTION_RATE,
+				),
+			)
+		);
+		// (i) Without a fault C is retired only once fetching with the new key went through.
+		$watch = new class( self::fetcher(), $c ) {
+			/** @var bool|null Whether C was retired at the first order. */
+			public $retired = null;
+			private $inner;
+			private $key;
+			public function __construct( $inner, string $key ) {
+				$this->inner = $inner;
+				$this->key   = $key;
+			}
+			public function get( $url, array $args = array() ) {
+				if ( null === $this->retired ) {
+					$this->retired = AB_MCP_Sync_Anchor::retired( $this->key );
+				}
+				return $this->inner->get( $url, $args );
+			}
+		};
+		$said = AB_MCP_Sync_Copy::save_code( $renewed['code'], $admin, $watch );
+		self::assertIsString( $said, is_wp_error( $said ) ? $said->get_error_code() . ': ' . $said->get_error_message() : '' );
+		self::assertFalse( $watch->retired, 'C was not retired while fetching ran.' );
+		self::assertTrue( AB_MCP_Sync_Anchor::retired( $c ), 'After fetching went through, C is retired.' );
+		self::assertSame( array( AB_MCP_IT_Sites::url( 'b' ), 'code' ), self::pair_of_a() );
+		self::assertSame( $renewed['key']['key_id'], AB_MCP_Sync_Anchor::active()['key_id'] ?? null );
+
+		// (ii) An old code where A is paired with C: fetching says key, undo(), C stays, the page says so.
+		self::b( array( array( 'op' => 'key_replace' ) ) );
+		self::live_a();
+		$c    = self::paired_with_c( 'https://c-staging.example.org' );
+		$said = AB_MCP_Sync_Copy::save_code( $renewed['code'], $admin, self::fetcher() );
+		self::refused( $said, 'ab_mcp_sync_pickup_key' );
+		self::assertStringStartsWith( 'Nothing was changed: this site stays paired with https://c-staging.example.org. ', $said->get_error_message() );
+		self::assertStringContainsString( 'Save and fetch', $said->get_error_message(), 'With the way of the fetching.' );
+		self::assertStringContainsString( 'paste the code again on the page AlphaBridge → Staging and click Save and fetch', $said->get_error_message(), 'MITTEL 1: after undo() the way is the code again.' );
+		self::assertSame( array( 'https://c-staging.example.org', 'form' ), self::pair_of_a() );
+		self::assertSame( $c, AB_MCP_Sync_Anchor::active()['key_id'] ?? null );
+		self::assertFalse( AB_MCP_Sync_Anchor::retired( $c ) );
+
+		// MITTEL 2: through the handler (the fetcher of the plugin asks over https only) a pair is not replaced by an http:// staging site.
+		delete_option( AB_MCP_Sync_Pickup::OPTION );
+		self::assertSame( 'redirect', self::saved_by_code( array( 'shown' => self::shown_of( self::trust_html() ) ) + array( 'pairing_code' => $renewed['code'] ) + $post )[0] );
+		$said = self::outcome();
+		self::assertSame( 'ab_mcp_sync_not_https', $said['code'] );
+		self::assertStringStartsWith( 'Nothing was changed: this site stays paired with https://c-staging.example.org. ', $said['text'] );
+		self::assertStringNotContainsString( 'pairing code instead', $said['text'] );
+		self::assertNull( AB_MCP_IT_Sites::option_row( 'a', AB_MCP_Sync_Pickup::OPTION ), 'Fetching did not begin.' );
+		self::assertSame( array( 'https://c-staging.example.org', 'form' ), self::pair_of_a() );
+
+		// H2 and Weg A: where undo() cannot take next away (the anchor refuses writes once fetching began), the page
+		// says the state is unclear, with the way: nothing is retired or withdrawn, and an anchor that holds stays.
+		self::live_a();
+		$first = self::b(
+			array(
+				array(
+					'op' => 'pairing_code',
+					'as' => 'code',
+				),
+			)
+		);
+		AB_MCP_Sync_Copy::save_code( $first['code'], $admin, self::fetcher() );
+		self::assertSame( array( AB_MCP_IT_Sites::url( 'b' ), 'code' ), self::pair_of_a() );
+		$old  = AB_MCP_Sync_Anchor::active()['key_id'] ?? null;
+		$next = self::b(
+			array(
+				array( 'op' => 'key_replace' ),
+				array(
+					'op' => 'sync_key',
+					'as' => 'key',
+				),
+				array(
+					'op' => 'pairing_code',
+					'as' => 'code',
+				),
+			)
+		);
+		$breaks = new class() {
+			public function get( $url, array $args = array() ) {
+				add_filter( 'pre_update_option_' . AB_MCP_Sync_Anchor::OPTION, array( $this, 'keep' ), 10, 2 );
+				return new WP_Error( 'http_request_failed', 'B did not answer.' );
+			}
+			public function keep( $value, $old ) {
+				return $old;
+			}
+		};
+		try {
+			$said = AB_MCP_Sync_Copy::save_code( $next['code'], $admin, $breaks );
+		} finally {
+			remove_filter( 'pre_update_option_' . AB_MCP_Sync_Anchor::OPTION, array( $breaks, 'keep' ), 10 );
+		}
+		self::unclear( $said, array( (string) $old, $next['key']['key_id'] ) );
+	}
+
+	/**
+	 * E-8 (Weg A of the fix of K5): where the change of a pair by a code did
+	 * not go through and its undo is not read back in full, nothing is
+	 * retired: (a) undo() cannot put back the pair with C (the write of the
+	 * settings refused once fetching began), (b) the stand before the change
+	 * does not read once. The page says the state is unclear, with the way.
+	 *
+	 * @param string $case a or b.
+	 */
+	#[DataProvider( 'not_back' )]
+	public function testAChangeNotTakenBackForSureRetiresNoKey( string $case ): void {
+		$b             = self::staging_b();
+		$this->docroot = $_SERVER['DOCUMENT_ROOT'] ?? null;
+		self::live_a();
+		$c      = self::paired_with_c( 'https://c-staging.example.org' );
+		$breaks = new class( 'a' === $case ) {
+			private $keep;
+			public function __construct( bool $keep ) {
+				$this->keep = $keep;
+			}
+			public function get( $url, array $args = array() ) {
+				if ( $this->keep ) {
+					add_filter( 'pre_update_option_' . AB_MCP_Settings::OPT_OPTIONS, array( $this, 'keep' ), 10, 2 );
+				}
+				return new WP_Error( 'http_request_failed', 'B did not answer.' );
+			}
+			public function keep( $value, $old ) {
+				return $old;
+			}
+		};
+		// (b): the second read of the anchor past every cache in save_code() is the stand before the change.
+		$reads = 0;
+		$once  = static function ( $query ) use ( &$reads, $case ) {
+			$read = 0 === stripos( ltrim( (string) $query ), 'SELECT' ) && false !== strpos( (string) $query, "option_name = '" . AB_MCP_Sync_Anchor::OPTION . "'" ) && false === stripos( (string) $query, 'LIMIT' );
+			return 'b' === $case && $read && $reads < 2 && 2 === ++$reads ? 'SELECT option_value FROM ab_mcp_no_table' : $query;
+		};
+		add_filter( 'query', $once );
+		try {
+			$said = AB_MCP_Sync_Copy::save_code( $b['code'], self::admin(), $breaks );
+		} finally {
+			remove_filter( 'query', $once );
+			remove_filter( 'pre_update_option_' . AB_MCP_Settings::OPT_OPTIONS, array( $breaks, 'keep' ), 10 );
+		}
+		self::assertSame( 'b' === $case ? 2 : 0, $reads, 'The read that fails is the stand before the change.' );
+		self::unclear( $said, array( $c, $b['key']['key_id'] ) );
+		$held = AB_MCP_Sync_Anchor::active( AB_MCP_Sync_Anchor::stand() );
+		self::assertSame( 'a' === $case ? $b['key']['key_id'] : $c, $held['key_id'] ?? null, 'An anchor holds for the pair stored (red before: none or the key of the code retired).' );
+	}
+
+	/** @return array<string,array{0:string}> */
+	public static function not_back(): array {
+		return array(
+			'(a) the pair with C not put back' => array( 'a' ),
+			'(b) the stand before does not read' => array( 'b' ),
+		);
+	}
+
+	/** The page says the state is unclear, with the way; none of the keys is retired, and an anchor holds. */
+	private static function unclear( $said, array $keys ): void {
+		self::refused( $said, 'ab_mcp_sync_copy_undo' );
+		foreach ( $keys as $key ) {
+			self::assertFalse( AB_MCP_Sync_Anchor::retired( $key ), 'Weg A: nothing is retired on a stand not read back for sure.' );
+		}
+		self::assertNotNull( AB_MCP_Sync_Anchor::active( AB_MCP_Sync_Anchor::stand() ), 'Weg A: an anchor that holds stays.' );
+		self::assertStringNotContainsString( 'Nothing was changed', $said->get_error_message() );
+		self::assertStringContainsString( 'unclear', $said->get_error_message() );
+		self::assertStringContainsString( 'on the staging site ' . AB_MCP_IT_Sites::url( 'b' ) . ', click «Renew the key»', $said->get_error_message() );
+	}
+
+	/** The pair and the key the form «Save and fetch» carries (H4). */
+	private static function shown_of( string $html ): string {
+		self::assertSame( 1, preg_match( '/<input type="hidden" name="shown" value="([a-z0-9]*)">/', $html, $m ), 'The form carries what it shows.' );
+		return $m[1];
+	}
+
+	/** A reset, with write access on (the pickup fetches only so on a live site). */
+	private static function live_a(): void {
+		AB_MCP_IT_Sites::reset( 'a' );
+		wp_set_current_user( self::admin() );
+		AB_MCP_Settings::set( AB_MCP_Site_Mode::KEY, AB_MCP_Site_Mode::FULL );
+		// The store of A, where the pickup keeps what it fetched (as the
+		// tests of the pickup set it).
+		$_SERVER['DOCUMENT_ROOT'] = AB_MCP_IT_Sites::docroot( 'a' );
+		\AB_MCP_Protected_Store::forget();
+		\AB_MCP_Sync_Schema::forget();
+		self::assertIsArray( \AB_MCP_Sync_Schema::install() );
+		// B counts six orders a minute; each case orders anew.
+		self::b(
+			array(
+				array(
+					'op'   => 'delete_option',
+					'name' => AB_MCP_Sync_Order::OPTION_RATE,
+				),
+			)
+		);
+	}
+
+	/** The fetcher of the tests, as the pickup takes it. */
+	private static function fetcher(): SyncPickupTestFetcher {
+		return new SyncPickupTestFetcher();
+	}
+
+	/** A pairing code in the one spelling pairing_code() writes. */
+	private static function code_of( array $fields ): string {
+		return base64_encode( (string) wp_json_encode( $fields, JSON_UNESCAPED_SLASHES ) );
+	}
+
+	/** A paired with a staging site C, its key confirmed by a person: the key id. */
+	private static function paired_with_c( string $url ): string {
+		$public = random_bytes( 32 );
+		$key    = array(
+			'format'     => AB_MCP_Sync_Key::FORMAT,
+			'site'       => $url,
+			'source_id'  => bin2hex( random_bytes( 16 ) ),
+			'key_id'     => AB_MCP_Sync_Key::key_id( $public ),
+			'public_key' => AB_MCP_Sync_Key::to_base64( $public ),
+		);
+		$saved  = AB_MCP_Staging::save( 'production', $url, 'staging', self::admin(), 'form' );
+		self::assertIsArray( $saved, is_wp_error( $saved ) ? $saved->get_error_message() : '' );
+		self::anchor( self::code_of( $key ) );
+		return $key['key_id'];
+	}
+
+	/** The pair of A as stored: address and source; empty without one. */
+	private static function pair_of_a(): array {
+		$pair = AB_MCP_Staging::record()['pair'];
+		return null === $pair ? array() : array( $pair['partner_url'], $pair['source'] );
+	}
+
+	/** The key section of the page on A. */
+	private static function trust_html(): string {
+		$method = new ReflectionMethod( AB_MCP_Admin::class, 'staging_trust_html' );
+		return (string) $method->invoke( new AB_MCP_Admin() );
+	}
+
+	/** What the page keeps for the person, once. */
+	private static function outcome(): array {
+		$key  = AB_MCP_Transfer::OUTCOME . get_current_user_id();
+		$kept = get_transient( $key );
+		delete_transient( $key );
+		self::assertIsArray( $kept, 'The page keeps an outcome.' );
+		return $kept;
+	}
+
+	/** The form «Save and fetch» sent to its handler: how it ended (die or redirect) and with what. */
+	private static function saved_by_code( array $post, string $method = 'POST' ): array {
+		$die      = static fn() => static function ( $message ) {
+			throw new RuntimeException( 'die:' . ( is_wp_error( $message ) ? $message->get_error_message() : (string) $message ) );
+		};
+		$redirect = static function ( $location ) {
+			throw new RuntimeException( 'redirect:' . (string) $location );
+		};
+		$before = $_SERVER['REQUEST_METHOD'] ?? null;
+		add_filter( 'wp_die_handler', $die );
+		add_filter( 'wp_redirect', $redirect );
+		$_SERVER['REQUEST_METHOD'] = $method;
+		$_POST                     = $post;
+		$_REQUEST                  = $post;
+		try {
+			( new AB_MCP_Admin() )->handle_staging_code();
+		} catch ( RuntimeException $e ) {
+			return explode( ':', $e->getMessage(), 2 );
+		} finally {
+			remove_filter( 'wp_die_handler', $die );
+			remove_filter( 'wp_redirect', $redirect );
+			$_POST    = array();
+			$_REQUEST = array();
+			if ( null === $before ) {
+				unset( $_SERVER['REQUEST_METHOD'] );
+			} else {
+				$_SERVER['REQUEST_METHOD'] = $before;
+			}
+		}
+		self::fail( 'The handler ended without dying or a redirect.' );
 	}
 }
