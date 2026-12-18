@@ -11,8 +11,9 @@
  * next time. Switching off keeps the switches, and an update alone resets
  * nothing.
  *
- * The notice is version 2; a confirmation of version 1 (4.4.0) stays valid,
- * and a form that still shows version 1 is refused.
+ * The wording is version 4 (one box, since O1); a confirmation of an
+ * earlier version stays valid, and a form that still shows version 1 or 2
+ * is refused (version 3: WriteAccessOneBoxTest).
  *
  * @package AlphaBridge_MCP
  */
@@ -88,7 +89,6 @@ final class WriteAccessSwitchTest extends TestCase {
 			'notice_version' => AB_MCP_Site_Mode::NOTICE_VERSION,
 			'notice_hash'    => AB_MCP_Site_Mode::notice_hash(),
 			'confirm_full'   => '1',
-			'agree_terms'    => '1',
 		);
 	}
 
@@ -352,15 +352,15 @@ final class WriteAccessSwitchTest extends TestCase {
 	public function testTheFormShowsAndSendsTheNoticeInForce(): void {
 		$x = $this->card();
 
-		self::assertSame( '3', $x->query( '//form[@id="ab-mode-form"]//input[@name="notice_version"]' )->item( 0 )->getAttribute( 'value' ) );
+		self::assertSame( '4', $x->query( '//form[@id="ab-mode-form"]//input[@name="notice_version"]' )->item( 0 )->getAttribute( 'value' ) );
 		self::assertSame( AB_MCP_Site_Mode::notice_hash(), $x->query( '//form[@id="ab-mode-form"]//input[@name="notice_hash"]' )->item( 0 )->getAttribute( 'value' ) );
-		self::assertSame( AB_MCP_Site_Mode::notice_text(), trim( $x->query( '//*[@id="ab-mode-warning"]' )->item( 0 )->textContent ) );
-		self::assertStringContainsString( 'Changes take effect immediately', AB_MCP_Site_Mode::notice_text() );
-		self::assertStringContainsString( 'not everything can be undone', AB_MCP_Site_Mode::notice_text() );
-		self::assertStringContainsString( 'at your own risk', AB_MCP_Site_Mode::notice_text() );
-		self::assertStringContainsString( 'backup', AB_MCP_Site_Mode::checkbox_text() );
-		self::assertStringContainsString( 'Your statutory rights and the liability rules of the Terms of Use remain unaffected.', AB_MCP_Site_Mode::notice_text() );
-		self::assertSame( AB_MCP_Site_Mode::terms_text(), trim( $x->query( '//form[@id="ab-mode-form"]//input[@name="agree_terms"]' )->item( 0 )->parentNode->textContent ) );
+		self::assertSame( AB_MCP_Site_Mode::notice_text(), trim( $x->query( '//*[@id="ab-mode-rights"]' )->item( 0 )->textContent ) );
+		self::assertStringContainsString( 'at once', AB_MCP_Site_Mode::checkbox_text() );
+		self::assertStringContainsString( 'not everything can be undone', AB_MCP_Site_Mode::checkbox_text() );
+		self::assertStringContainsString( 'at my own risk', AB_MCP_Site_Mode::checkbox_text() );
+		self::assertSame( 'Your statutory rights and the liability rules of the Terms of Use remain unaffected.', AB_MCP_Site_Mode::notice_text() );
+		self::assertSame( AB_MCP_Site_Mode::checkbox_text(), trim( $x->query( '//form[@id="ab-mode-form"]//input[@name="confirm_full"]' )->item( 0 )->parentNode->textContent ) );
+		self::assertSame( 0, $x->query( '//form[@id="ab-mode-form"]//input[@name="agree_terms"]' )->length, 'One box.' );
 	}
 
 	public function testSwitchingOffNeedsNoBoxAndOneClick(): void {

@@ -146,6 +146,13 @@ class AB_MCP_Admin {
 	const OLD_PRO_HOOK = 'settings_page_alphabridge-mcp';
 
 	/**
+	 * The Freemius checkout of the Pro plan, the address the website's
+	 * buttons fall back to. A link adds only what opens (the billing cycle)
+	 * and never any tracking; «Get Pro» opens the yearly one.
+	 */
+	const PRO_CHECKOUT = 'https://checkout.freemius.com/plugin/35076/plan/57642/';
+
+	/**
 	 * The hook suffixes WordPress gave back when menu() registered the pages:
 	 * 'menu', 'connection', 'staging' and 'old'. False for a page a user
 	 * without the right does not get (add_submenu_page()); empty before
@@ -509,13 +516,15 @@ class AB_MCP_Admin {
 	/**
 	 * Switch write access on or off (AB_MCP_Site_Mode).
 	 *
-	 * On only with the first box under the notice ticked, the second too
-	 * where AB_MCP_Site_Mode::terms_required() asks for the agreement to the
-	 * Terms of Use, and only for the notice in force: a form loaded under an
-	 * earlier version of the notice, or showing another wording of it
-	 * (another language), is refused, so the record never names a text the
-	 * administrator did not have on the screen. Off needs no box; it only
-	 * takes away. Switching on switches every tool on
+	 * On only with the one box ticked, and only for the wording in force: a
+	 * form loaded under an earlier version (version 3 had two boxes), or
+	 * showing another wording (another language, another edition, another
+	 * role of the site), is refused, so the record never names a text the
+	 * administrator did not have on the screen. Whether the ticked box agreed
+	 * to the Terms of Use follows from the wording it showed: it carried
+	 * their sentence where AB_MCP_Site_Mode::terms_required(). Each refusal
+	 * says what to do and where. Off needs no box; it only takes away.
+	 * Switching on switches every tool on
 	 * (AB_MCP_Site_Mode::switch_to_full()); the connections and their access
 	 * levels stay as they are. A form to switch on that arrives while write
 	 * access is already on (an old tab, a second click) changes nothing.
@@ -544,11 +553,7 @@ class AB_MCP_Admin {
 		if ( '1' !== $confirmed ) {
 			$this->redirect( 'mode_unconfirmed' );
 		}
-		$terms = isset( $_POST['agree_terms'] ) ? sanitize_text_field( wp_unslash( $_POST['agree_terms'] ) ) : '';
-		if ( '1' !== $terms && AB_MCP_Site_Mode::terms_required() ) {
-			$this->redirect( 'mode_terms' );
-		}
-		AB_MCP_Site_Mode::switch_to_full( get_current_user_id(), AB_MCP_Site_Mode::SOURCE_FORM, '1' === $terms );
+		AB_MCP_Site_Mode::switch_to_full( get_current_user_id(), AB_MCP_Site_Mode::SOURCE_FORM, AB_MCP_Site_Mode::terms_required() );
 		$this->redirect( 'mode_full' );
 	}
 
@@ -664,7 +669,7 @@ class AB_MCP_Admin {
 	 * A small icon, drawn here so nothing loads from outside. Always beside
 	 * a word that says the same, so it is hidden from screen readers.
 	 *
-	 * @param string $name power, eye, pen, bolt, chevron or gift.
+	 * @param string $name power, eye, pen, chevron or gift.
 	 * @param int    $size Width and height in pixels.
 	 * @return string SVG.
 	 */
@@ -673,7 +678,6 @@ class AB_MCP_Admin {
 			'power'   => '<path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.8 0"/>',
 			'eye'     => '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
 			'pen'     => '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
-			'bolt'    => '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
 			'chevron' => '<path d="M9 6l6 6-6 6"/>',
 			'gift'    => '<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5C11 3 12 8 12 8s1-5 4.5-5a2.5 2.5 0 0 1 0 5"/>',
 		);
@@ -684,45 +688,68 @@ class AB_MCP_Admin {
 	}
 
 	/**
-	 * The main switch, the first thing on the page: «Write access for AI
-	 * assistants», for every connection alike. Off (the default) is calm;
+	 * The main switch, the first thing on the page: «Your AI may change this
+	 * site» («this copy» on a confirmed staging site), for every connection
+	 * alike, with one line that says the state. Off (the default) is calm;
 	 * on turns the card deep violet and the switch yellow, and says since
 	 * when and by whom it was confirmed.
 	 *
 	 * The switch is a button with role switch. Off, it submits the form that
-	 * switches on, and that form asks for the boxes under the notice: the
-	 * first agrees to how write access works, the second to the Terms of Use,
-	 * with a link to them; without a paid licence both are required, with
-	 * one the second is offered (AB_MCP_Site_Mode::terms_required()). With
-	 * JavaScript the notice, the boxes, the button and «Cancel» open as a
-	 * small window at the switch (admin.js); without it they stand in the
-	 * card as a plain form, and the browser asks for the required boxes
-	 * before it sends. handle_site_mode() refuses the switch without them all
-	 * the same. On, the switch submits the form that switches off: one click,
-	 * no question.
+	 * switches on, and that form asks for one box: the agreement to the Terms
+	 * of Use where no paid licence makes it unnecessary
+	 * (AB_MCP_Site_Mode::terms_required()), and that the AI can change the
+	 * site at once, at the owner's own risk (AB_MCP_Site_Mode::checkbox_text()),
+	 * with the line about statutory rights and the link to the terms under
+	 * it. With JavaScript the switch unfolds the box, «Switch on» and
+	 * «Cancel» under it (admin.js); without it they stand in the card as a
+	 * plain form, and the browser asks for the box before it sends.
+	 * handle_site_mode() refuses the switch without it all the same. On, the
+	 * switch submits the form that switches off: one click, no question.
 	 *
-	 * Two boxes say what each state means. The one for «off» says what
-	 * assistants read; an add-on whose tools read more there adds one
-	 * sentence of its own (filter ab_mcp_read_mode_reads_also). The one for
-	 * «on» names what the tools of this site write: the core's alone, or with
-	 * a licensed Pro add-on or one on trial (ab_mcp_site_edition) the code,
-	 * files and database too, so it never promises what the site cannot do.
+	 * Without Pro (pro_offered()) a line says what the AI can change with
+	 * this plugin and what comes with Pro, with a link to buy it. What the
+	 * tools of this plugin read with write access off beyond the ordinary
+	 * (reads_also()), and what an add-on adds there (filter
+	 * ab_mcp_read_mode_reads_also), stands as a small line. On a production
+	 * site of a pair with write access off a tip points to the staging copy.
 	 *
 	 * @return string HTML, escaped.
 	 */
 	private function mode_card_html() {
 		$full = AB_MCP_Site_Mode::is_full();
+		$copy = AB_MCP_Staging::ROLE_STAGING === AB_MCP_Staging::role();
+
+		if ( $full ) {
+			$status = $copy
+				? __( 'On. Your AI assistant can read and change this staging copy.', 'alphabridge-mcp' )
+				: __( 'On. Your AI assistant can read and change this live site.', 'alphabridge-mcp' );
+		} else {
+			$status = __( 'Off. Your AI assistant can read, but not change anything.', 'alphabridge-mcp' ) . self::mode_pickup_note();
+		}
 
 		$html  = '<section class="ab-mode ab-mode--' . ( $full ? 'full' : 'read' ) . '" id="ab-mode" aria-labelledby="ab-mode-title">';
-		$html .= '<p class="ab-mode__eyebrow">' . esc_html__( 'AlphaBridge MCP on this site', 'alphabridge-mcp' ) . '</p>';
 		$html .= '<div class="ab-mode__head"><div class="ab-mode__text">';
-		$html .= '<h2 class="ab-mode__title" id="ab-mode-title">' . esc_html__( 'Write access for AI assistants', 'alphabridge-mcp' ) . '</h2>';
-		$html .= '<p class="ab-mode__status" id="ab-mode-status">' . esc_html(
-			$full
-				? __( 'On: full power. Connected AI assistants read and write on this site.', 'alphabridge-mcp' )
-				: __( 'Off: AI assistants only read. For anything they should change, you flip the switch.', 'alphabridge-mcp' ) . self::mode_pickup_note()
-		) . '</p>';
-		$html .= '<p class="ab-mode__scope">' . esc_html__( 'Applies to every connection: Claude, ChatGPT, Cursor and all others.', 'alphabridge-mcp' ) . '</p>';
+		$html .= '<h2 class="ab-mode__title" id="ab-mode-title">' . esc_html( $copy ? __( 'Your AI may change this copy', 'alphabridge-mcp' ) : __( 'Your AI may change this site', 'alphabridge-mcp' ) ) . '</h2>';
+		$html .= '<p class="ab-mode__status" id="ab-mode-status">' . esc_html( $status ) . '</p>';
+		if ( self::pro_offered() ) {
+			$html .= '<p class="ab-mode__pro">' . esc_html__( 'Pages, posts, images, menus, SEO and more. Files, code and database come with Pro.', 'alphabridge-mcp' ) . ' <a class="ab-mode__get-pro" href="' . esc_url( self::PRO_CHECKOUT . '?billing_cycle=annual' ) . '" target="_blank" rel="noopener">' . esc_html__( 'Get Pro', 'alphabridge-mcp' ) . '<span class="screen-reader-text"> ' . esc_html__( '(opens in a new tab)', 'alphabridge-mcp' ) . '</span></a></p>';
+		}
+		$reads = self::reads_also( $this->registry() );
+		/**
+		 * What the tools of an add-on read with write access off beyond the
+		 * ordinary, as one sentence, or '' for nothing; it stands in the
+		 * small line of the switch, after the core's own (reads_also()).
+		 * Escaped here. AB_MCP_Admin::addon_text() has the Pro add-on's
+		 * sentences in the core's languages.
+		 *
+		 * @param string               $also     Sentence, '' by default.
+		 * @param AB_MCP_Tool_Registry $registry The tools of this site.
+		 */
+		$also  = trim( (string) apply_filters( 'ab_mcp_read_mode_reads_also', '', $this->registry() ) );
+		$reads = trim( $reads . ' ' . $also );
+		if ( '' !== $reads ) {
+			$html .= '<p class="ab-mode__reads">' . esc_html( $reads ) . '</p>';
+		}
 		$html .= '</div>';
 		$html .= '<button type="submit" form="ab-mode-form" class="ab-power" role="switch" aria-checked="' . ( $full ? 'true' : 'false' ) . '" aria-labelledby="ab-mode-title" aria-describedby="ab-mode-status"' . ( $full ? '' : ' aria-haspopup="dialog" aria-controls="ab-mode-confirm" aria-expanded="false"' ) . '>';
 		$html .= '<span class="ab-power__word ab-power__word--on" aria-hidden="true">' . esc_html( _x( 'On', 'main switch', 'alphabridge-mcp' ) ) . '</span>';
@@ -739,62 +766,51 @@ class AB_MCP_Admin {
 			$html .= '<input type="hidden" name="mode" value="' . esc_attr( AB_MCP_Site_Mode::FULL ) . '">';
 			$html .= '<input type="hidden" name="notice_version" value="' . esc_attr( AB_MCP_Site_Mode::NOTICE_VERSION ) . '">';
 			$html .= '<input type="hidden" name="notice_hash" value="' . esc_attr( AB_MCP_Site_Mode::notice_hash() ) . '">';
-			$html .= '<div class="ab-mode__dialog" id="ab-mode-confirm" aria-labelledby="ab-mode-confirm-title" aria-describedby="ab-mode-warning">';
-			$html .= '<h3 class="ab-mode__dialog-title" id="ab-mode-confirm-title" tabindex="-1">' . esc_html__( 'Switch on write access?', 'alphabridge-mcp' ) . '</h3>';
-			$html .= '<p class="ab-mode__warning" id="ab-mode-warning">' . esc_html( AB_MCP_Site_Mode::notice_text() ) . '</p>';
+			$html .= '<div class="ab-mode__dialog" id="ab-mode-confirm" aria-labelledby="ab-mode-title" aria-describedby="ab-mode-rights">';
 			$html .= '<label class="ab-mode__confirm"><input type="checkbox" name="confirm_full" value="1" required><span>' . esc_html( AB_MCP_Site_Mode::checkbox_text() ) . '</span></label>';
-			$required = AB_MCP_Site_Mode::terms_required();
-			$html    .= '<label class="ab-mode__confirm ab-mode__terms"><input type="checkbox" name="agree_terms" value="1"' . ( $required ? ' required' : '' ) . '><span>' . esc_html( AB_MCP_Site_Mode::terms_text() ) . '</span></label>';
-			$html    .= '<p class="ab-mode__terms-link"><a href="' . esc_url( AB_MCP_Site_Mode::terms_url() ) . '" target="_blank" rel="noopener">' . esc_html__( 'Read the Terms of Use', 'alphabridge-mcp' ) . '<span class="screen-reader-text"> ' . esc_html__( '(opens in a new tab)', 'alphabridge-mcp' ) . '</span></a>';
-			if ( ! $required ) {
-				$html .= ' <span class="ab-mode__terms-note">' . esc_html__( 'Optional with your licence: the terms already apply from your purchase.', 'alphabridge-mcp' ) . '</span>';
-			}
-			$html .= '</p>';
-			$html .= '<p class="ab-mode__actions"><button type="button" class="ab-btn ab-btn--ghost ab-mode__cancel" hidden>' . esc_html__( 'Cancel', 'alphabridge-mcp' ) . '</button><button type="submit" class="ab-btn ab-mode__go">' . esc_html__( 'Agree and switch on write access', 'alphabridge-mcp' ) . '</button></p>';
+			$html .= '<p class="ab-mode__rights" id="ab-mode-rights">' . esc_html( AB_MCP_Site_Mode::notice_text() ) . '</p>';
+			$html .= '<p class="ab-mode__terms-link"><a href="' . esc_url( AB_MCP_Site_Mode::terms_url() ) . '" target="_blank" rel="noopener">' . esc_html__( 'Read the Terms of Use', 'alphabridge-mcp' ) . '<span class="screen-reader-text"> ' . esc_html__( '(opens in a new tab)', 'alphabridge-mcp' ) . '</span></a></p>';
+			$html .= '<p class="ab-mode__actions"><button type="submit" class="ab-btn ab-mode__go">' . esc_html__( 'Switch on', 'alphabridge-mcp' ) . '</button><button type="button" class="ab-btn ab-btn--ghost ab-mode__cancel" hidden>' . esc_html__( 'Cancel', 'alphabridge-mcp' ) . '</button></p>';
 			$html .= '</div>';
 		}
 		$html .= '</form>';
 
-		$reads = __( 'AI assistants read content, media and settings and advise you.', 'alphabridge-mcp' );
-		$own   = self::reads_also( $this->registry() );
-		if ( '' !== $own ) {
-			$reads .= ' ' . $own;
-		}
-		/**
-		 * What the tools of an add-on read with write access off beyond the
-		 * box «Off: read only», as one sentence, or '' for nothing. Escaped
-		 * here. AB_MCP_Admin::addon_text() has the Pro add-on's sentences in
-		 * the core's languages.
-		 *
-		 * @param string               $also     Sentence, '' by default.
-		 * @param AB_MCP_Tool_Registry $registry The tools of this site.
-		 */
-		$also = trim( (string) apply_filters( 'ab_mcp_read_mode_reads_also', '', $this->registry() ) );
-		if ( '' !== $also ) {
-			$reads .= ' ' . $also;
-		}
-		// Since 4.17.0 the sentence of Pro also names the two protected kinds
-		// of settings its tools write (stage 2): who may register with which
-		// role (wp_update_option) and the address (wp_change_site_address),
-		// each only with the confirmation of a preview and an undo point. A
-		// trial of Pro ('trial') runs the tools of Pro, so it reads the
-		// sentence of Pro too. The sentence of the free edition, also for a
-		// value that is not a string, names no tool of Pro.
-		$edition = apply_filters( 'ab_mcp_site_edition', 'free' );
-		$writes  = is_string( $edition ) && in_array( $edition, array( 'pro', 'agency', 'trial' ), true )
-			? __( 'AI assistants read and write: posts, pages, plugins, themes, code and the database; the registration settings and the site address only with a confirmation from the preview and with an undo point.', 'alphabridge-mcp' )
-			: __( 'AI assistants read and write: posts, pages, media, terms, comments, menus, widgets, users, site settings, the shop and SEO fields.', 'alphabridge-mcp' );
-
-		$html .= '<div class="ab-mode__boxes">';
-		$html .= '<div class="ab-mode__box ab-mode__box--off' . ( $full ? '' : ' is-current' ) . '">' . self::icon( 'eye', 22 ) . '<p><strong>' . esc_html__( 'Off: read only', 'alphabridge-mcp' ) . '</strong><span class="ab-mode__reads">' . esc_html( $reads ) . '</span></p></div>';
-		$html .= '<div class="ab-mode__box ab-mode__box--on' . ( $full ? ' is-current' : '' ) . '">' . self::icon( 'bolt', 22 ) . '<p><strong>' . esc_html__( 'On: full power', 'alphabridge-mcp' ) . '</strong><span class="ab-mode__writes">' . esc_html( $writes ) . '</span></p></div>';
-		$html .= '</div>';
 		if ( $full ) {
 			$html .= '<p class="ab-mode__since">' . esc_html( AB_MCP_Site_Mode::full_since_text() ) . '</p>';
+		} elseif ( self::production_of_a_pair() ) {
+			$html .= '<p class="ab-mode__tip">' . esc_html__( 'Tip: let your AI work on the staging copy. This live site can stay as it is.', 'alphabridge-mcp' ) . '</p>';
 		}
 		$html .= '</section>';
 
 		return $html;
+	}
+
+	/**
+	 * Is this site the confirmed production site of a pair? Then the card of
+	 * the switch suggests, with write access off, to let the AI work on the
+	 * staging copy instead.
+	 *
+	 * @return bool
+	 */
+	private static function production_of_a_pair() {
+		$record = AB_MCP_Staging::record();
+		return null !== $record['role'] && AB_MCP_Staging::ROLE_PRODUCTION === $record['role']['value'] && null !== $record['pair'];
+	}
+
+	/**
+	 * Is Pro offered on this site: the box about Pro and the line of the
+	 * switch about what comes with Pro? Not where an add-on reports a Pro or
+	 * Agency licence or a trial of Pro through `ab_mcp_site_edition`: the
+	 * site has it or tries it right now. Every other value, an expired
+	 * licence and one that is not a string included, reads as the free
+	 * edition, as it does in the site's self-description. The one place of
+	 * this class that compares the edition.
+	 *
+	 * @return bool
+	 */
+	private static function pro_offered() {
+		$edition = apply_filters( 'ab_mcp_site_edition', 'free' );
+		return ! ( is_string( $edition ) && in_array( $edition, array( 'pro', 'agency', 'trial' ), true ) );
 	}
 
 	/**
@@ -4214,12 +4230,11 @@ class AB_MCP_Admin {
 	 * @return string
 	 */
 	private function pro_box_html() {
-		$edition = apply_filters( 'ab_mcp_site_edition', 'free' );
-		if ( is_string( $edition ) && in_array( $edition, array( 'pro', 'agency', 'trial' ), true ) ) {
+		if ( ! self::pro_offered() ) {
 			return '';
 		}
 
-		$checkout = 'https://checkout.freemius.com/plugin/35076/plan/57642/';
+		$checkout = self::PRO_CHECKOUT;
 		$new_tab  = '<span class="screen-reader-text"> ' . esc_html__( '(opens in a new tab)', 'alphabridge-mcp' ) . '</span>';
 		$link     = static function ( $query, $label, $class = '' ) use ( $checkout, $new_tab ) {
 			return '<a' . ( '' !== $class ? ' class="' . esc_attr( $class ) . '"' : '' ) . ' href="' . esc_url( $checkout . '?' . $query ) . '" target="_blank" rel="noopener">' . esc_html( $label ) . $new_tab . '</a>';
@@ -4373,9 +4388,8 @@ class AB_MCP_Admin {
 			'mode_full'        => array( 'success', __( 'Write access is on. AI assistants can now create, change and delete through every tool, and every tool is switched on; you can switch single tools off under Fine-tuning. What you agreed to is recorded with your account, the time and the version of the notice. You can switch write access off at the top of this page at any time.', 'alphabridge-mcp' ) ),
 			'mode_already_full' => array( 'success', __( 'Write access was already on; nothing was changed. What you switched off under Fine-tuning stays off.', 'alphabridge-mcp' ) ),
 			'mode_read'        => array( 'success', __( 'Write access is off. AI assistants only read now: content, media, terms, comments, settings and the structure of the site; every tool that creates, changes or deletes, and every reading tool noted “only with write access”, is refused.', 'alphabridge-mcp' ) ),
-			'mode_unconfirmed' => array( 'error', __( 'Write access was not switched on: tick the box under the notice to confirm it, then switch again.', 'alphabridge-mcp' ) ),
-			'mode_terms'       => array( 'error', __( 'Write access was not switched on: tick the box to agree to the Terms of Use, then switch again.', 'alphabridge-mcp' ) ),
-			'mode_stale'       => array( 'error', __( 'Write access was not switched on: the notice has changed since this page was loaded. Read it again, tick the box and switch again.', 'alphabridge-mcp' ) ),
+			'mode_unconfirmed' => array( 'error', __( 'Write access was not switched on: tick the box under the switch at the top of AlphaBridge → AI Connection, then click “Switch on” again.', 'alphabridge-mcp' ) ),
+			'mode_stale'       => array( 'error', __( 'Write access was not switched on: the text of the box has changed since this page was loaded. Open the page AlphaBridge → AI Connection again, tick the box and click “Switch on”.', 'alphabridge-mcp' ) ),
 			'mode_unknown'     => array( 'error', __( 'Unknown setting; nothing was changed. Use the switch at the top of this page.', 'alphabridge-mcp' ) ),
 			'mode_notice_dismissed' => array( 'success', __( 'Noted. Whether AI assistants may write on this site is shown at the top of this page.', 'alphabridge-mcp' ) ),
 			'terms_notice_dismissed' => array( 'success', __( 'Noted. The agreement to the Terms of Use is asked for the next time write access is switched on.', 'alphabridge-mcp' ) ),

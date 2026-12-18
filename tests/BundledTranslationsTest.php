@@ -25,8 +25,8 @@
  *   the same placeholders and the same HTML; a text added to the code
  *   without its translation fails here, and a counter-check shows that the
  *   check finds a missing or broken entry.
- * - The notice and the two boxes before write access goes on are no gettext
- *   texts: they are declarations, so they come from
+ * - The box before write access goes on and the line under it are no
+ *   gettext texts: they are declarations, so they come from
  *   AB_MCP_Site_Mode::wordings() in English and German only, and no
  *   language pack can change them (ConsentWordingTest). Neither are they
  *   in the bundled files.
@@ -34,9 +34,9 @@
  *   both refusals with write access off (a writing tool, a Mighty reader)
  *   and the way they name, the other refusals of the
  *   policy gate, the answer for a tool of Pro, the notice after the update,
- *   the consent sentences, the main switch with its states and boxes and the
- *   notices after switching are translated everywhere, with their
- *   placeholders.
+ *   the consent sentences, the main switch with its states, its line about
+ *   Pro and its tip, and the notices after switching are translated
+ *   everywhere, with their placeholders.
  * - Every text of the fine-tuning (its main groups and what is in them, the
  *   names of the tool groups of the core and of Pro, the badges Reads and
  *   Writes, the notes, the lead, the controls, and the texts the core keeps
@@ -47,8 +47,9 @@
  *   the words a language writes like English (SAME_AS_ENGLISH_IN: French
  *   «Actions», Italian «Media»).
  * - The approved German wordings are pinned in German; in the other
- *   languages the words the product site quotes (the main switch) and the
- *   words of the switch, measured to fit it, are pinned. French says vous,
+ *   languages the title of the main switch and the words of the switch,
+ *   measured to fit it, are pinned, and the lines of its state start with
+ *   those words. French says vous,
  *   Spanish tú, Italian tu, Portuguese the polite third person.
  * - de_AT reads like de_DE. Swiss German writes ss, never ß, and «» for
  *   quotes; de_DE_formal and de_CH address the reader as Sie, the others
@@ -104,21 +105,23 @@ final class BundledTranslationsTest extends TestCase {
 		'Whatever access level you choose, the switch for write access on this site decides whether AI assistants may write; it is off right now, so the connection only reads until an administrator switches it on at the top of AlphaBridge → AI Connection.',
 		"site mode\x04Write access off (read only)",
 		"site mode\x04Write access on (full power)",
-		'Write access for AI assistants',
-		'Off: AI assistants only read. For anything they should change, you flip the switch.',
-		'On: full power. Connected AI assistants read and write on this site.',
-		'Applies to every connection: Claude, ChatGPT, Cursor and all others.',
-		'Switch on write access?',
-		'Agree and switch on write access',
+		// The card of the main switch (since O1, one box).
+		'Your AI may change this site',
+		'Your AI may change this copy',
+		'On. Your AI assistant can read and change this live site.',
+		'On. Your AI assistant can read and change this staging copy.',
+		'Off. Your AI assistant can read, but not change anything.',
+		'Pages, posts, images, menus, SEO and more. Files, code and database come with Pro.',
+		'Get Pro',
+		'Tip: let your AI work on the staging copy. This live site can stay as it is.',
+		'Switch on',
 		'Read the Terms of Use',
-		'Optional with your licence: the terms already apply from your purchase.',
-		'Write access was not switched on: tick the box to agree to the Terms of Use, then switch again.',
+		'Write access was not switched on: tick the box under the switch at the top of AlphaBridge → AI Connection, then click “Switch on” again.',
+		'Write access was not switched on: the text of the box has changed since this page was loaded. Open the page AlphaBridge → AI Connection again, tick the box and click “Switch on”.',
 		'New: Terms of Use for write access.',
 		'Whoever switches on write access now agrees to the Terms of Use. On this site write access was switched on before that and stays on; an administrator agrees the next time it is switched on.',
 		'Noted. The agreement to the Terms of Use is asked for the next time write access is switched on.',
 		'Cancel',
-		'Off: read only',
-		'On: full power',
 		'Write access on since %1$s · confirmed by %2$s · every connection keeps its access level',
 		'Write access on since %s · set by code, not confirmed on this page · every connection keeps its access level',
 		'%1$s of %2$s tools can run with write access off',
@@ -552,7 +555,7 @@ final class BundledTranslationsTest extends TestCase {
 		if ( 'de' === $language ) {
 			self::assertSame( 'Schreibrechte aus (nur lesen)', $mo["site mode\x04Write access off (read only)"] );
 			self::assertSame( 'Schreibrechte an (volle Leistung)', $mo["site mode\x04Write access on (full power)"] );
-			self::assertSame( 'Schreibrechte für KI-Assistenten', $mo['Write access for AI assistants'] );
+			self::assertMatchesRegularExpression( '/^(Deine|Ihre) KI darf diese Website ändern$/u', $mo['Your AI may change this site'] );
 			self::assertSame( 'KI-Assistenten verbinden', $mo['Connect your AI assistant'] );
 			return;
 		}
@@ -562,35 +565,35 @@ final class BundledTranslationsTest extends TestCase {
 	}
 
 	/**
-	 * Words pinned in the other languages. The main switch is quoted by the
-	 * product site (alphabridge-mcp.com) as it is here. The words in the
-	 * switch were measured in the browser at its size (15px, bold, uppercase):
-	 * beside the knob there is room for about 98px (On) and 102px (Off);
-	 * «Disattivato» took 114px and «Desligado» 100px, so every language says
-	 * active / inactive, and the boxes beside the switch start with the same
-	 * word. Fine-tuning is named by the site and the connection service.
+	 * Words pinned in the other languages: the title of the main switch. The
+	 * words in the switch were measured in the browser at its size (15px,
+	 * bold, uppercase): beside the knob there is room for about 98px (On) and
+	 * 102px (Off); «Disattivato» took 114px and «Desligado» 100px, so every
+	 * language says active / inactive, and the lines of the state under the
+	 * title start with the same word. Fine-tuning is named by the site and the
+	 * connection service.
 	 */
 	const PINNED = array(
 		'fr' => array(
-			'Write access for AI assistants' => 'Accès en écriture pour les assistants IA',
+			'Your AI may change this site'   => 'Votre IA peut modifier ce site',
 			"main switch\x04On"              => 'Actif',
 			"main switch\x04Off"             => 'Inactif',
 			'Fine-tuning'                    => 'Réglage fin',
 		),
 		'it' => array(
-			'Write access for AI assistants' => 'Accesso in scrittura per gli assistenti IA',
+			'Your AI may change this site'   => 'La tua IA può modificare questo sito',
 			"main switch\x04On"              => 'Attivo',
 			"main switch\x04Off"             => 'Inattivo',
 			'Fine-tuning'                    => 'Regolazione fine',
 		),
 		'es' => array(
-			'Write access for AI assistants' => 'Acceso de escritura para asistentes de IA',
+			'Your AI may change this site'   => 'Tu IA puede cambiar este sitio',
 			"main switch\x04On"              => 'Activo',
 			"main switch\x04Off"             => 'Inactivo',
 			'Fine-tuning'                    => 'Ajuste fino',
 		),
 		'pt' => array(
-			'Write access for AI assistants' => 'Acesso de escrita para assistentes de IA',
+			'Your AI may change this site'   => 'A sua IA pode alterar este site',
 			"main switch\x04On"              => 'Ativo',
 			"main switch\x04Off"             => 'Inativo',
 			'Fine-tuning'                    => 'Ajuste fino',
@@ -598,15 +601,15 @@ final class BundledTranslationsTest extends TestCase {
 	);
 
 	#[DataProvider( 'locales' )]
-	public function testTheBoxesBesideTheSwitchStartWithItsWords( string $locale ): void {
+	public function testTheLinesOfTheStateStartWithTheWordsOfTheSwitch( string $locale ): void {
 		$mo = self::mo( self::file( $locale, 'mo' ) );
 		$on  = $mo["main switch\x04On"];
 		$off = $mo["main switch\x04Off"];
-		foreach ( array( 'On: full power', 'On: full power. Connected AI assistants read and write on this site.' ) as $key ) {
-			self::assertStringStartsWith( $on, $mo[ $key ], $locale . ': ' . $key );
+		foreach ( array( 'On. Your AI assistant can read and change this live site.', 'On. Your AI assistant can read and change this staging copy.' ) as $key ) {
+			self::assertStringStartsWith( $on . '.', $mo[ $key ], $locale . ': ' . $key );
 		}
-		foreach ( array( 'Off: read only' ) as $key ) {
-			self::assertStringStartsWith( $off, $mo[ $key ], $locale . ': ' . $key );
+		foreach ( array( 'Off. Your AI assistant can read, but not change anything.' ) as $key ) {
+			self::assertStringStartsWith( $off . '.', $mo[ $key ], $locale . ': ' . $key );
 		}
 	}
 
@@ -766,12 +769,6 @@ final class BundledTranslationsTest extends TestCase {
 		);
 	}
 
-	/**
-	 * Where «Sie» after a colon starts a sentence about the assistants
-	 * («they»), not the reader: in the approved wording of the notice.
-	 */
-	const THEY = array( ': Sie können Inhalte' );
-
 	/** A du form, also at the start of a sentence («Du kannst», «Deine»). */
 	const DU = '/\b(du|dein\w*|dich|dir)\b/iu';
 
@@ -780,16 +777,15 @@ final class BundledTranslationsTest extends TestCase {
 
 	#[DataProvider( 'address' )]
 	public function testFormalLocalesSaySieTheOthersDu( string $locale, bool $formal ): void {
-		// The notice comes from the code (ConsentWordingTest) in the same
-		// address as the bundled file of the locale.
+		// The line under the box comes from the code (ConsentWordingTest) in
+		// the same address as the bundled file of the locale; the box itself
+		// speaks in the first person.
 		$GLOBALS['ab_test_locale'] = $locale;
 		$notice                    = AB_MCP_Site_Mode::notice_text();
 
-		self::assertStringContainsString( $formal ? 'Sie schalten das auf eigenes Risiko ein.' : 'Du schaltest das auf eigenes Risiko ein.', $notice );
-		self::assertStringContainsString( $formal ? 'Ein aktuelles Backup gibt Ihnen Sicherheit.' : 'Ein aktuelles Backup gibt dir Sicherheit.', $notice, 'The wording Thomas approved for version 2 stays.' );
-		self::assertDoesNotMatchRegularExpression( $formal ? self::DU : self::SIE, str_replace( self::THEY, '', $notice ), $locale );
+		self::assertSame( $formal ? 'Ihre gesetzlichen Rechte und die Haftungsregeln der Nutzungsbedingungen bleiben unberührt.' : 'Deine gesetzlichen Rechte und die Haftungsregeln der Nutzungsbedingungen bleiben unberührt.', $notice, 'The German of the notice of version 3 stays.' );
+		self::assertDoesNotMatchRegularExpression( $formal ? self::DU : self::SIE, $notice . ' ' . AB_MCP_Site_Mode::checkbox_text(), $locale );
 		foreach ( self::mo( self::file( $locale, 'mo' ) ) as $text ) {
-			$text = str_replace( self::THEY, '', $text );
 			self::assertDoesNotMatchRegularExpression( $formal ? self::DU : self::SIE, $text, $locale );
 		}
 	}

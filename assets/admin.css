@@ -62,15 +62,6 @@
 	color: #fff;
 }
 
-.ab-mcp .ab-mode__eyebrow {
-	margin: 0;
-	color: #50575e;
-	font-size: 12px;
-	font-weight: 600;
-	letter-spacing: .08em;
-	text-transform: uppercase;
-}
-
 .ab-mcp .ab-mode__head {
 	display: flex;
 	gap: 28px;
@@ -101,16 +92,26 @@
 	line-height: 1.5;
 }
 
-.ab-mcp .ab-mode__scope {
+.ab-mcp .ab-mode__pro,
+.ab-mcp .ab-mode__reads,
+.ab-mcp .ab-mode__tip {
 	margin: 0;
 	color: #50575e;
 	font-size: 14px;
 	line-height: 1.5;
 }
 
-.ab-mcp .ab-mode--full .ab-mode__eyebrow,
-.ab-mcp .ab-mode--full .ab-mode__scope {
+.ab-mcp .ab-mode__get-pro {
+	font-weight: 600;
+}
+
+.ab-mcp .ab-mode--full .ab-mode__pro,
+.ab-mcp .ab-mode--full .ab-mode__reads {
 	color: #c9c2f5;
+}
+
+.ab-mcp .ab-mode--full .ab-mode__get-pro {
+	color: #fff;
 }
 
 .ab-mcp .ab-mode--full .ab-mode__status {
@@ -213,85 +214,6 @@
 	color: transparent;
 }
 
-/* What each state means. */
-.ab-mcp .ab-mode__boxes {
-	display: grid;
-	grid-template-columns: repeat(2, minmax(0, 1fr));
-	gap: 14px;
-}
-
-.ab-mcp .ab-mode__box {
-	display: flex;
-	gap: 12px;
-	align-items: flex-start;
-	padding: 16px 18px;
-	border-radius: 12px;
-}
-
-.ab-mcp .ab-mode__box .ab-ico {
-	flex-shrink: 0;
-	margin-top: 2px;
-}
-
-.ab-mcp .ab-mode__box p {
-	display: flex;
-	flex-direction: column;
-	gap: 4px;
-	margin: 0;
-}
-
-.ab-mcp .ab-mode__box strong {
-	font-size: 16px;
-	font-weight: 700;
-}
-
-.ab-mcp .ab-mode__box span {
-	color: #50575e;
-	font-size: 14px;
-	line-height: 1.5;
-}
-
-.ab-mcp .ab-mode__box--off {
-	border: 2px solid #3c4a5c;
-	background: #f3f5f8;
-	color: #3c4a5c;
-}
-
-.ab-mcp .ab-mode__box--on {
-	border: 1px solid #d9d2fb;
-	background: #faf9ff;
-}
-
-.ab-mcp .ab-mode__box--on .ab-ico {
-	color: #f2b100;
-	fill: #f2b100;
-	stroke-width: 1.4;
-}
-
-.ab-mcp .ab-mode__box strong,
-.ab-mcp .ab-mode__box--off strong {
-	color: #1d2327;
-}
-
-.ab-mcp .ab-mode--full .ab-mode__box--off {
-	border: 1px solid rgba(255, 255, 255, .14);
-	background: rgba(255, 255, 255, .06);
-	color: #c9c2f5;
-}
-
-.ab-mcp .ab-mode--full .ab-mode__box--on {
-	border: 2px solid #f2b100;
-	background: rgba(255, 255, 255, .12);
-}
-
-.ab-mcp .ab-mode--full .ab-mode__box strong {
-	color: #fff;
-}
-
-.ab-mcp .ab-mode--full .ab-mode__box span {
-	color: #e7e3fc;
-}
-
 .ab-mcp .ab-mode__since {
 	margin: 0;
 	color: #c9c2f5;
@@ -299,8 +221,9 @@
 	line-height: 1.5;
 }
 
-/* The notice, the box and the buttons. With JavaScript a small window at
- * the switch (admin.js places it); without it a plain form in the card. */
+/* The box, the line under it and the buttons. With JavaScript they unfold
+ * under the switch when it is pressed (admin.js); without it a plain form
+ * in the card. */
 .ab-mcp .ab-mode__form {
 	margin: 0;
 }
@@ -325,34 +248,17 @@
 	display: none;
 }
 
-.ab-mcp .ab-mode--js .ab-mode__dialog {
-	position: absolute;
-	right: 32px;
-	z-index: 30;
-	/* Wide enough for «Cancel» and «Agree and switch on write access» on one line. */
-	width: 520px;
-	max-width: calc(100% - 32px);
-	box-shadow: 0 12px 32px rgba(29, 35, 39, .22);
+.ab-mcp .ab-mode__dialog[hidden] {
+	display: none;
 }
 
-.ab-mcp .ab-mode__dialog-title {
-	margin: 0;
-	padding: 0;
-	color: #1d2327;
-	font-size: 18px;
-	font-weight: 700;
-	line-height: 1.3;
-}
-
-.ab-mcp .ab-mode__dialog-title:focus {
-	outline: none;
-}
-
-.ab-mcp .ab-mode__warning {
-	margin: 0;
-	color: #2c3338;
-	font-size: 14px;
-	line-height: 1.6;
+/* The line about statutory rights sits under the box, aligned with its
+ * text (box 20px plus gap 10px). */
+.ab-mcp .ab-mode__rights {
+	margin: -8px 0 0 30px;
+	color: #50575e;
+	font-size: 13px;
+	line-height: 1.5;
 }
 
 .ab-mcp .ab-mode__confirm {
@@ -373,9 +279,9 @@
 	accent-color: #4b36c4;
 }
 
-/* The link to the Terms of Use sits right under their box, aligned with its
- * text (box 20px plus gap 10px); the dialog's gap is pulled in so the two
- * read as one. */
+/* The link to the Terms of Use sits right under the line about statutory
+ * rights, aligned with the text of the box; the dialog's gap is pulled in
+ * so the three read as one. */
 .ab-mcp .ab-mode__terms-link {
 	margin: -8px 0 0 30px;
 	font-size: 13px;
@@ -387,16 +293,10 @@
 	color: #4b36c4;
 }
 
-.ab-mcp .ab-mode__terms-note {
-	display: block;
-	margin-top: 2px;
-}
-
 .ab-mcp .ab-mode__actions {
 	display: flex;
 	flex-wrap: wrap;
 	gap: 10px;
-	justify-content: flex-end;
 	margin: 0;
 }
 
@@ -475,17 +375,6 @@
 
 	.ab-mcp .ab-mode__status {
 		font-size: 16px;
-	}
-
-	.ab-mcp .ab-mode__boxes {
-		grid-template-columns: minmax(0, 1fr);
-	}
-
-	.ab-mcp .ab-mode--js .ab-mode__dialog {
-		right: 12px;
-		left: 12px;
-		width: auto;
-		max-width: none;
 	}
 
 	.ab-mcp .ab-mode__dialog {
@@ -2311,8 +2200,7 @@
 	}
 
 	.ab-mcp .ab-mode,
-	.ab-mcp .ab-mode__dialog,
-	.ab-mcp .ab-mode__box {
+	.ab-mcp .ab-mode__dialog {
 		border: 2px solid CanvasText;
 	}
 

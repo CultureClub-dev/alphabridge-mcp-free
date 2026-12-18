@@ -175,12 +175,6 @@ msgstr "Un jeton dans une URL fuit plus facilement par les référents, les jour
 msgid "A valid filename is required: pass a name with its extension, such as \"photo.jpg\"."
 msgstr "Un nom de fichier valide est requis : transmettez un nom avec son extension de fichier, comme « photo.jpg »."
 
-msgid "AI assistants read and write: posts, pages, plugins, themes, code and the database; the registration settings and the site address only with a confirmation from the preview and with an undo point."
-msgstr "Les assistants IA lisent et écrivent : articles, pages, extensions, thèmes, code et base de données ; les réglages d'inscription et l'adresse du site seulement avec une confirmation à partir de l'aperçu et avec un point de restauration."
-
-msgid "AI assistants read content, media and settings and advise you."
-msgstr "Les assistants IA lisent les contenus, les médias et les réglages, et vous conseillent."
-
 msgid "AIOSEO detected; it keeps its fields in a table of its own, which this tool does not read. They are shown and edited in AIOSEO's panel in the post editor."
 msgstr "AIOSEO détecté ; il conserve ses champs dans sa propre table, que cet outil ne lit pas. Ils s'affichent et se modifient dans le panneau AIOSEO de l'éditeur d'articles."
 
@@ -251,9 +245,6 @@ msgstr "AlphaBridge MCP"
 msgid "AlphaBridge MCP now only reads on this site."
 msgstr "AlphaBridge MCP ne fait désormais plus que lire sur ce site."
 
-msgid "AlphaBridge MCP on this site"
-msgstr "AlphaBridge MCP sur ce site"
-
 msgid "Also switched off, not offered right now (kept):"
 msgstr "Également désactivées, non proposées pour le moment (conservées) :"
 
@@ -262,9 +253,6 @@ msgstr "Les mots de passe d'application sont désactivés sur ce site : WordPre
 
 msgid "Application passwords require WordPress 5.6 or later; update WordPress to use them."
 msgstr "Les mots de passe d'application nécessitent WordPress 5.6 ou plus récent ; mettez à jour WordPress pour les utiliser."
-
-msgid "Applies to every connection: Claude, ChatGPT, Cursor and all others."
-msgstr "S'applique à chaque connexion : Claude, ChatGPT, Cursor et toutes les autres."
 
 msgctxt "tool label"
 msgid "Apply a blueprint"
@@ -1010,12 +998,6 @@ msgctxt "main switch"
 msgid "Off"
 msgstr "Inactif"
 
-msgid "Off: AI assistants only read. For anything they should change, you flip the switch."
-msgstr "Inactif : les assistants IA ne font que lire. Pour tout ce qu'ils doivent modifier, vous actionnez l'interrupteur."
-
-msgid "Off: read only"
-msgstr "Inactif : lecture seule"
-
 msgctxt "main switch"
 msgid "On"
 msgstr "Actif"
@@ -1026,12 +1008,6 @@ msgstr "Après validation, vous serez redirigé vers <b>%s</b>. Ne continuez que
 
 msgid "On this site, tools that read code, files, the database, logs or credentials and were switched off before the update that brought write access stay off until you switch them on here or switch on write access again."
 msgstr "Sur ce site, les outils qui lisent le code, les fichiers, la base de données, les journaux ou des identifiants d'accès et qui étaient désactivés avant la mise à jour ayant introduit l'accès en écriture restent désactivés jusqu'à ce que vous les activiez ici ou que vous réactiviez l'accès en écriture."
-
-msgid "On: full power"
-msgstr "Actif : toute la puissance"
-
-msgid "On: full power. Connected AI assistants read and write on this site."
-msgstr "Actif : toute la puissance. Les assistants IA connectés lisent et écrivent sur ce site."
 
 msgid "Only JPEG, PNG, GIF, WebP and PDF files can be sideloaded from a URL: neither the address nor the server named one of these types. Use an address ending in .jpg, .jpeg, .png, .gif, .webp or .pdf, or convert the file to one of these formats."
 msgstr "Seuls les fichiers JPEG, PNG, GIF, WebP et PDF peuvent être importés depuis une URL : ni l'adresse ni le serveur n'indiquaient l'un de ces types. Utilisez une adresse se terminant par .jpg, .jpeg, .png, .gif, .webp ou .pdf, ou convertissez le fichier dans l'un de ces formats."
@@ -1427,9 +1403,6 @@ msgctxt "tool label"
 msgid "Switch a snippet on or off"
 msgstr "Activer ou désactiver un extrait de code"
 
-msgid "Switch on write access?"
-msgstr "Activer l'accès en écriture ?"
-
 msgid "Switch single tools on and off"
 msgstr "Activer et désactiver les outils un par un"
 
@@ -1818,9 +1791,6 @@ msgctxt "tool label"
 msgid "Write a theme file"
 msgstr "Écrire un fichier de thème"
 
-msgid "Write access for AI assistants"
-msgstr "Accès en écriture pour les assistants IA"
-
 #, php-format
 msgid "Write access is off on this site, so the tool \"%s\" did not run: it changes the site, and with write access off AI assistants only read."
 msgstr "L'accès en écriture est désactivé sur ce site, l'outil « %s » ne s'est donc pas exécuté : il modifie le site, et avec l'accès en écriture désactivé, les assistants IA ne font que lire."
@@ -1856,12 +1826,6 @@ msgstr "Accès en écriture activé depuis le %s · défini par du code, non con
 
 msgid "Write access was already on; nothing was changed. What you switched off under Fine-tuning stays off."
 msgstr "L'accès en écriture était déjà activé ; rien n'a été modifié. Ce que vous avez désactivé sous « Réglage fin » reste désactivé."
-
-msgid "Write access was not switched on: the notice has changed since this page was loaded. Read it again, tick the box and switch again."
-msgstr "L'accès en écriture n'a pas été activé : l'avertissement a changé depuis le chargement de cette page. Relisez-le, cochez la case et activez à nouveau."
-
-msgid "Write access was not switched on: tick the box under the notice to confirm it, then switch again."
-msgstr "L'accès en écriture n'a pas été activé : cochez la case sous l'avertissement pour le confirmer, puis activez à nouveau."
 
 msgctxt "tool label"
 msgid "Write database rows"
@@ -2110,17 +2074,8 @@ msgstr "Commande pour Claude Code"
 msgid "(run it in your project folder)"
 msgstr "(à exécuter dans le dossier de votre projet)"
 
-msgid "Agree and switch on write access"
-msgstr "Accepter et activer l'accès en écriture"
-
 msgid "Read the Terms of Use"
 msgstr "Lire les conditions d'utilisation"
-
-msgid "Optional with your licence: the terms already apply from your purchase."
-msgstr "Facultatif avec votre licence : les conditions s'appliquent déjà du fait de votre achat."
-
-msgid "Write access was not switched on: tick the box to agree to the Terms of Use, then switch again."
-msgstr "L'accès en écriture n'a pas été activé : cochez la case pour accepter les conditions d'utilisation, puis activez à nouveau."
 
 msgid "New: Terms of Use for write access."
 msgstr "Nouveau : conditions d'utilisation pour l'accès en écriture."
@@ -2286,9 +2241,6 @@ msgstr "Ils lisent aussi les produits, commandes, clients et codes promo de la b
 
 msgid "They also read user accounts and the shop's products, orders, customers and coupons."
 msgstr "Ils lisent aussi les comptes utilisateurs ainsi que les produits, commandes, clients et codes promo de la boutique."
-
-msgid "AI assistants read and write: posts, pages, media, terms, comments, menus, widgets, users, site settings, the shop and SEO fields."
-msgstr "Les assistants IA lisent et écrivent : articles, pages, médias, termes, commentaires, menus, widgets, comptes utilisateurs, réglages du site, boutique et champs SEO."
 
 msgid "Theme and plugin files, PHP snippets, database"
 msgstr "Fichiers de thèmes et d'extensions, extraits PHP, base de données"
@@ -12619,3 +12571,33 @@ msgstr "Rien n’a été modifié : la paire de staging de ce site n’a pas pu 
 
 msgid "Wait a minute, then send the same call again; if the database still does not answer, ask the host to check it. A person can change the pair on the page AlphaBridge → Staging of this site at any time."
 msgstr "Attendez une minute, puis renvoyez le même appel ; si la base de données ne répond toujours pas, demandez à l’hébergeur de la vérifier. Une personne peut modifier la paire à tout moment sur la page AlphaBridge → Staging de ce site."
+
+msgid "Your AI may change this site"
+msgstr "Votre IA peut modifier ce site"
+
+msgid "Your AI may change this copy"
+msgstr "Votre IA peut modifier cette copie"
+
+msgid "On. Your AI assistant can read and change this live site."
+msgstr "Actif. Votre assistant IA peut lire et modifier ce site de production."
+
+msgid "On. Your AI assistant can read and change this staging copy."
+msgstr "Actif. Votre assistant IA peut lire et modifier cette copie de staging."
+
+msgid "Off. Your AI assistant can read, but not change anything."
+msgstr "Inactif. Votre assistant IA peut lire, mais ne rien modifier."
+
+msgid "Pages, posts, images, menus, SEO and more. Files, code and database come with Pro."
+msgstr "Pages, articles, images, menus, SEO et plus encore. Fichiers, code et base de données viennent avec Pro."
+
+msgid "Get Pro"
+msgstr "Obtenir Pro"
+
+msgid "Tip: let your AI work on the staging copy. This live site can stay as it is."
+msgstr "Conseil : laissez votre IA travailler sur la copie de staging. Ce site de production peut rester tel qu'il est."
+
+msgid "Write access was not switched on: tick the box under the switch at the top of AlphaBridge → AI Connection, then click “Switch on” again."
+msgstr "L'accès en écriture n'a pas été activé : cochez la case sous l'interrupteur en haut de la page AlphaBridge → Connexion IA, puis cliquez à nouveau sur « Activer »."
+
+msgid "Write access was not switched on: the text of the box has changed since this page was loaded. Open the page AlphaBridge → AI Connection again, tick the box and click “Switch on”."
+msgstr "L'accès en écriture n'a pas été activé : le texte de la case a changé depuis le chargement de cette page. Ouvrez à nouveau la page AlphaBridge → Connexion IA, cochez la case et cliquez sur « Activer »."

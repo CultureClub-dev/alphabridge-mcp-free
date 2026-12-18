@@ -123,15 +123,14 @@
 		}
 	}() );
 
-	/* ---- The main switch for write access. Off, the switch opens a small
-	 * window at it with the notice, the two boxes, the button and «Cancel»;
-	 * the button works once the first box is ticked, and the second too
-	 * where it is required (the agreement to the Terms of Use; with a paid
-	 * licence it is offered, not required). The window keeps the focus inside
-	 * while open, Escape and Cancel close it and give the focus back to the
-	 * switch. Without this script the same fields stand in the card as a
-	 * plain form. On, the switch submits the form that switches off: nothing
-	 * to add here. ---- */
+	/* ---- The main switch for write access. Off, the switch unfolds the one
+	 * box under it, with the line about statutory rights, the link to the
+	 * Terms of Use, «Switch on» and «Cancel»; «Switch on» works once the box
+	 * is ticked (and a second box too, should one be rendered as required).
+	 * While it is open the focus stays inside, Escape and Cancel fold it and
+	 * give the focus back to the switch. Without this script the same fields
+	 * stand in the card as a plain form. On, the switch submits the form that
+	 * switches off: nothing to add here. ---- */
 	( function () {
 		var card = document.getElementById( 'ab-mode' );
 		var sw = card ? card.querySelector( '.ab-power' ) : null;
@@ -159,13 +158,6 @@
 			go.disabled = ! box.checked || ( !! terms && terms.required && ! terms.checked );
 		}
 
-		// Right under the switch, wherever the card's text made it end up.
-		function place() {
-			var c = card.getBoundingClientRect();
-			var b = sw.getBoundingClientRect();
-			dlg.style.top = Math.round( b.bottom - c.top + 12 ) + 'px';
-		}
-
 		function open() {
 			box.checked = false;
 			if ( terms ) {
@@ -175,7 +167,6 @@
 			dlg.hidden = false;
 			card.classList.add( 'is-confirming' );
 			sw.setAttribute( 'aria-expanded', 'true' );
-			place();
 			box.focus();
 		}
 
@@ -238,11 +229,6 @@
 		document.addEventListener( 'click', function ( e ) {
 			if ( ! dlg.hidden && ! dlg.contains( e.target ) && ! sw.contains( e.target ) ) {
 				close( false );
-			}
-		} );
-		window.addEventListener( 'resize', function () {
-			if ( ! dlg.hidden ) {
-				place();
 			}
 		} );
 		form.addEventListener( 'submit', function ( e ) {
