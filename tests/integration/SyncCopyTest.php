@@ -104,6 +104,9 @@ final class SyncCopyTest extends TestCase {
 	/** The rows the change of the anchor writes, in its order (A3). */
 	private const ROWS = array( self::ANCHOR, 'ab_mcp_options', self::DONE, self::RETIRED, self::SECRET );
 
+	/** A write the database refuses (a table that is not there). */
+	private const FAILED_WRITE = 'UPDATE ab_mcp_no_table SET option_value = 1';
+
 	protected function setUp(): void {
 		AB_MCP_IT_Sites::reset( 'a' );
 		wp_set_current_user( (int) AB_MCP_IT_Sites::site( 'a' )['admin']['user_id'] );
@@ -277,12 +280,21 @@ final class SyncCopyTest extends TestCase {
 		foreach ( array( 'add_option', 'update_option', 'delete_option' ) as $hook ) {
 			add_action( $hook, $note );
 		}
+		// The list of retired keys is written past the options hooks (retired_swap()): noted by its query.
+		$retired = static function ( $query ) use ( $note ) {
+			if ( self::writes_retired( $query ) ) {
+				$note( self::RETIRED );
+			}
+			return $query;
+		};
+		add_filter( 'query', $retired );
 		try {
 			$ok = self::report( self::claim( self::key(), array( 'from' => 'https://kopie-1.example' ) + $new ) );
 		} finally {
 			foreach ( array( 'add_option', 'update_option', 'delete_option' ) as $hook ) {
 				remove_action( $hook, $note );
 			}
+			remove_filter( 'query', $retired );
 		}
 		self::assertSame( 'ok', $ok[1]['result'] ?? null, $ok[2] );
 		self::assertSame(
@@ -305,7 +317,7 @@ final class SyncCopyTest extends TestCase {
 		$aborts = array(
 			'(a)' => array( 'pre_update_option_ab_mcp_options', 1, false ),
 			'(b)' => array( 'pre_update_option_' . self::DONE, 1, true ),
-			'(c)' => array( 'pre_update_option_' . self::RETIRED, 1, true ),
+			'(c)' => array( 'query', 1, true ),
 			'(d)' => array( 'pre_update_option_' . self::ANCHOR, 2, true ),
 			'(e)' => array( 'delete_option', 1, true ),
 		);
@@ -316,11 +328,12 @@ final class SyncCopyTest extends TestCase {
 			$header = self::claim( self::key(), array( 'from' => $from ) + $new );
 			$calls  = 0;
 			$stop   = static function ( $value ) use ( &$calls, $nth, $hook ) {
-				if ( ( 'delete_option' !== $hook || self::SECRET === $value ) && ++$calls === $nth ) {
+				if ( ( 'delete_option' !== $hook || self::SECRET === $value ) && ( 'query' !== $hook || self::writes_retired( $value ) ) && ++$calls === $nth ) {
 					throw new LogicException( 'abort' );
 				}
 				return $value;
 			};
+			$quiet  = $GLOBALS['wpdb']->suppress_errors;
 			add_filter( $hook, $stop );
 			try {
 				self::report( $header );
@@ -329,6 +342,7 @@ final class SyncCopyTest extends TestCase {
 				self::assertSame( 'abort', $e->getMessage() );
 			} finally {
 				remove_filter( $hook, $stop );
+				$GLOBALS['wpdb']->suppress_errors( $quiet );
 			}
 			self::assertSame( $switched ? $new['key_id'] : $old['key_id'], self::active(), 'after ' . $after . ': an active anchor.' );
 			$again = self::report( $header );
@@ -350,11 +364,17 @@ final class SyncCopyTest extends TestCase {
 				unset( $value );
 				return $before;
 			};
-			add_filter( 'pre_update_option_' . $option, $keep, 10, 2 );
+			$fail   = static fn( $query ) => self::writes_retired( $query ) ? self::FAILED_WRITE : $query;
+			if ( self::RETIRED === $option ) {
+				add_filter( 'query', $fail );
+			} else {
+				add_filter( 'pre_update_option_' . $option, $keep, 10, 2 );
+			}
 			try {
 				$refused = self::report( $header );
 			} finally {
 				remove_filter( 'pre_update_option_' . $option, $keep, 10 );
+				remove_filter( 'query', $fail );
 			}
 			self::assertSame( array( 404, $no ), array_slice( $refused, 0, 2 ), $at );
 			self::assertSame( $old['key_id'], self::active(), $at . ': the old anchor stands.' );
@@ -455,14 +475,14 @@ final class SyncCopyTest extends TestCase {
 		}
 		self::assertSame( $new['key_id'], self::active(), 'H5: from (b) on the new anchor.' );
 		$gone  = hash( 'sha256', $old['key_id'] );
-		$keep  = static fn( $value, $before ) => in_array( $gone, (array) $value, true ) ? $before : $value;
+		$keep  = static fn( $query ) => self::writes_retired( $query ) && false !== strpos( (string) $query, $gone ) ? self::FAILED_WRITE : $query;
 		$stale = static fn() => $before_pair;
-		add_filter( 'pre_update_option_' . self::RETIRED, $keep, 10, 2 );
+		add_filter( 'query', $keep );
 		add_filter( 'option_ab_mcp_options', $stale );
 		try {
 			$refused = AB_MCP_Staging::save( 'production', 'https://anders.example', null, $admin, 'form' );
 		} finally {
-			remove_filter( 'pre_update_option_' . self::RETIRED, $keep, 10 );
+			remove_filter( 'query', $keep );
 			remove_filter( 'option_ab_mcp_options', $stale );
 		}
 		self::assertSame( 'ab_mcp_sync_anchor_revoke_failed', is_wp_error( $refused ) ? $refused->get_error_code() : '', 'H5' );
@@ -508,16 +528,16 @@ final class SyncCopyTest extends TestCase {
 		self::assertSame( 'redirect', self::clicked( array( '_wpnonce' => $nonce ) )[0] );
 		$new    = self::keypair();
 		$header = self::claim( self::key(), array( 'from' => 'https://kopie-' . ( ++$n ) . '.example' ) + $new );
-		$keep   = static fn( $value, $before ) => $before;
+		$keep   = static fn( $query ) => self::writes_retired( $query ) ? self::FAILED_WRITE : $query;
 		$break  = static function ( $query ) {
 			return 0 === stripos( ltrim( (string) $query ), 'DELETE' ) && false !== strpos( (string) $query, "'" . self::DONE . "'" ) ? 'DELETE FROM ab_mcp_no_table' : $query;
 		};
-		add_filter( 'pre_update_option_' . self::RETIRED, $keep, 10, 2 );
+		add_filter( 'query', $keep );
 		add_filter( 'query', $break );
 		try {
 			$refused = self::report( $header );
 		} finally {
-			remove_filter( 'pre_update_option_' . self::RETIRED, $keep, 10 );
+			remove_filter( 'query', $keep );
 			remove_filter( 'query', $break );
 		}
 		self::assertSame( array( 404, $no ), array_slice( $refused, 0, 2 ), 'M3: undone, no ok.' );
@@ -532,7 +552,7 @@ final class SyncCopyTest extends TestCase {
 		$old    = $new;
 		$from   = AB_MCP_Staging::record()['pair']['partner_url'];
 		$filter = static function () use ( $keep, $break ) {
-			add_filter( 'pre_update_option_' . self::RETIRED, $keep, 10, 2 );
+			add_filter( 'query', $keep );
 			add_filter( 'query', $break );
 		};
 		self::assertSame( 'redirect', self::clicked( array( '_wpnonce' => $nonce ) )[0] );
@@ -542,7 +562,7 @@ final class SyncCopyTest extends TestCase {
 		try {
 			$refused = self::report( $header );
 		} finally {
-			remove_filter( 'pre_update_option_' . self::RETIRED, $keep, 10 );
+			remove_filter( 'query', $keep );
 			remove_filter( 'query', $break );
 		}
 		self::assertSame( array( 404, $no ), array_slice( $refused, 0, 2 ), 'M3 at the same address: undone, no ok.' );
@@ -1203,6 +1223,15 @@ final class SyncCopyTest extends TestCase {
 	/* ------------------------------------------------------------ helpers */
 
 	/** The rows without the row of the try. */
+	/**
+	 * Whether a query writes the row of the retired keys: retire() writes it
+	 * past the options hooks (AB_MCP_Sync_Anchor::retired_swap()), so the
+	 * test sees that write by its query.
+	 */
+	private static function writes_retired( $query ): bool {
+		return 1 === preg_match( '/\A\s*(UPDATE|INSERT)\b/i', (string) $query ) && false !== strpos( (string) $query, "'" . self::RETIRED . "'" );
+	}
+
 	private static function without_try( array $rows ): array {
 		return array_values( array_filter( $rows, static fn( array $row ): bool => self::TRY !== $row[0] ) );
 	}
