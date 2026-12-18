@@ -24,6 +24,10 @@
  * - WordPress 7.1.3's own check of an address (wp_http_validate_url())
  *   asks the port of the stored staging site only for that request
  *   (Codex round 1, B-2).
+ * - The list of retired keys is read past every cache and filter: one
+ *   that does not read (a failed read, an empty value, no list) is unclear,
+ *   never empty, and changes nothing; a filter that leaves a retired key
+ *   out frees it not, and a new revocation keeps the ones before.
  *
  * @package AlphaBridge_MCP
  */
@@ -799,6 +803,158 @@ final class SyncTrustTest extends TestCase {
 		self::assertStringContainsString( 'on the staging site ' . AB_MCP_IT_Sites::url( 'b' ) . ', click «Renew the key»', $said->get_error_message() );
 	}
 
+	/**
+	 * Rotfall 1 of «the list of retired keys reads safely»: a list that does
+	 * not read is unclear, never empty, whether the database fails on the
+	 * read, the row holds an empty value or a value that is no list. A key
+	 * retired here is not accepted then, with the sentence and its way;
+	 * retire() writes nothing and says false; the anchor stays as it is, a
+	 * waiting next part with it (A1 of Prüfstelle 1). Once the list reads
+	 * again, no revocation is lost. Without this a replaced key could bring
+	 * packages in again after a fault of the database.
+	 */
+	public function testAListOfRetiredKeysThatDoesNotReadIsUnclearAndChangesNothing(): void {
+		global $wpdb;
+		$url = 'https://c-staging.example.org';
+		$one = self::made_key( $url );
+		$two = self::made_key( $url );
+		self::assertIsArray( AB_MCP_Staging::save( 'production', $url, 'staging', self::admin(), 'form' ) );
+		self::anchor( self::code_of( $one ) );
+		self::anchor( self::code_of( $two ) );
+		self::assertTrue( AB_MCP_Sync_Anchor::retired( $one['key_id'] ), 'The second key replaced the first.' );
+		// A next part waiting beside the active second key, as the report of a copy leaves it after (a).
+		$three = self::made_key( $url );
+		self::assertSame( $two['key_id'], AB_MCP_Sync_Anchor::confirm_from_copy( $three, $url, self::admin() ) );
+		$list   = AB_MCP_IT_Sites::option_row( 'a', AB_MCP_Sync_Anchor::OPTION_RETIRED )['option_value'];
+		$anchor = AB_MCP_IT_Sites::option_row( 'a', AB_MCP_Sync_Anchor::OPTION )['option_value'];
+		$break  = static fn( $query ) => 0 === stripos( ltrim( (string) $query ), 'SELECT' ) && false !== strpos( (string) $query, "'" . AB_MCP_Sync_Anchor::OPTION_RETIRED . "'" ) ? 'SELECT option_value FROM ab_mcp_no_table' : $query;
+		$faults = array(
+			'the database fails on the read' => null,
+			'the row holds an empty value'   => '',
+			'the row holds no list'          => serialize( 'no list' ),
+		);
+		foreach ( $faults as $fault => $value ) {
+			if ( null === $value ) {
+				add_filter( 'query', $break );
+			} else {
+				$wpdb->update( $wpdb->options, array( 'option_value' => $value ), array( 'option_name' => AB_MCP_Sync_Anchor::OPTION_RETIRED ) );
+			}
+			wp_cache_delete( AB_MCP_Sync_Anchor::OPTION_RETIRED, 'options' );
+			try {
+				$refused = AB_MCP_Sync_Anchor::prepare_from_code( self::code_of( $one ), self::admin() );
+				self::refused( $refused, 'ab_mcp_sync_anchor_retired_unclear' );
+				self::refused( AB_MCP_Sync_Anchor::check_code( self::code_of( $one ) ), 'ab_mcp_sync_anchor_retired_unclear' );
+				self::assertFalse( AB_MCP_Sync_Anchor::retire( 'another key' ), $fault . ': retire() says it.' );
+				self::assertFalse( AB_MCP_Sync_Anchor::settle(), $fault . ': next is not brought to its end on an unclear list (A1).' );
+				self::assertNull( AB_MCP_Sync_Anchor::active( AB_MCP_Sync_Anchor::stand() ), $fault . ': no part holds while it is unclear.' );
+			} finally {
+				remove_filter( 'query', $break );
+			}
+			self::assertStringContainsString( 'the option ' . AB_MCP_Sync_Anchor::OPTION_RETIRED, $refused->get_error_message(), $fault );
+			self::assertStringContainsString( 'Try again later on the page AlphaBridge → Staging; if it stays so, ask the host', $refused->get_error_message(), $fault . ': B2, the way.' );
+			self::assertSame( array( 'error', $refused->get_error_message() ), AB_MCP_Admin::trust_notices()['staging_trust_sync_anchor_retired_unclear'] ?? null, 'The page shows it.' );
+			self::assertSame( $value ?? $list, AB_MCP_IT_Sites::option_row( 'a', AB_MCP_Sync_Anchor::OPTION_RETIRED )['option_value'], $fault . ': the list is not written.' );
+			self::assertSame( $anchor, AB_MCP_IT_Sites::option_row( 'a', AB_MCP_Sync_Anchor::OPTION )['option_value'], $fault . ': the anchor stays, next with it.' );
+			$wpdb->update( $wpdb->options, array( 'option_value' => $list ), array( 'option_name' => AB_MCP_Sync_Anchor::OPTION_RETIRED ) );
+			wp_cache_delete( AB_MCP_Sync_Anchor::OPTION_RETIRED, 'options' );
+		}
+		// The list reads again: next comes to its end, and no revocation was lost.
+		self::assertSame( $three['key_id'], AB_MCP_Sync_Anchor::settle()['active']['key_id'] ?? null );
+		self::assertTrue( AB_MCP_Sync_Anchor::retired( $one['key_id'] ) );
+		self::assertTrue( AB_MCP_Sync_Anchor::retired( $two['key_id'] ) );
+	}
+
+	/**
+	 * Rotfall 2: a filter on the option of the retired keys (a plugin) that
+	 * leaves a retired key out of the list frees it not, and a new
+	 * revocation keeps the ones before: the list is read past every cache
+	 * and filter. Without this a plugin could switch a replaced key on again.
+	 */
+	public function testAFilterThatLeavesARetiredKeyOutFreesItNot(): void {
+		$url = 'https://c-staging.example.org';
+		$one = self::made_key( $url );
+		$two = self::made_key( $url );
+		self::assertIsArray( AB_MCP_Staging::save( 'production', $url, 'staging', self::admin(), 'form' ) );
+		self::anchor( self::code_of( $one ) );
+		self::anchor( self::code_of( $two ) );
+		$hash = hash( 'sha256', $one['key_id'] );
+		$hide = static fn( $list ) => array_values( array_diff( is_array( $list ) ? $list : array(), array( $hash ) ) );
+		add_filter( 'option_' . AB_MCP_Sync_Anchor::OPTION_RETIRED, $hide );
+		try {
+			self::assertSame( array(), get_option( AB_MCP_Sync_Anchor::OPTION_RETIRED ), 'The filter leaves the first key out.' );
+			self::assertTrue( AB_MCP_Sync_Anchor::retired( $one['key_id'] ) );
+			self::refused( AB_MCP_Sync_Anchor::prepare_from_code( self::code_of( $one ), self::admin() ), 'ab_mcp_sync_anchor_retired' );
+			self::refused( AB_MCP_Sync_Anchor::check_code( self::code_of( $one ) ), 'ab_mcp_sync_anchor_retired' );
+			self::assertTrue( AB_MCP_Sync_Anchor::retire( 'a third key' ) );
+		} finally {
+			remove_filter( 'option_' . AB_MCP_Sync_Anchor::OPTION_RETIRED, $hide );
+		}
+		self::assertSame( array( $hash, hash( 'sha256', 'a third key' ) ), maybe_unserialize( AB_MCP_IT_Sites::option_row( 'a', AB_MCP_Sync_Anchor::OPTION_RETIRED )['option_value'] ), 'The new revocation keeps the one before.' );
+		self::assertSame( $two['key_id'], AB_MCP_Sync_Anchor::active()['key_id'] ?? null );
+	}
+
+	/**
+	 * A4 of Codex at the end of the branch: while a next part waits beside
+	 * the active one at the same address, only the read of the list for
+	 * next fails. active() reads no part then (the old one is not read in
+	 * its place), and the manifest check refuses with its way; once the
+	 * list reads again, next holds. Without this a package signed with the
+	 * key next replaces could be read in a moment the database stumbles.
+	 */
+	public function testWhereOnlyTheReadForTheNextPartFailsNoPartHolds(): void {
+		$b = self::staging_b();
+		self::production_a();
+		self::anchor( $b['code'] );
+		$old     = self::signed_by_b();
+		$new     = self::b(
+			array(
+				array( 'op' => 'key_replace' ),
+				array(
+					'op' => 'sync_key',
+					'as' => 'key',
+				),
+			)
+		)['key'];
+		$partner = AB_MCP_Staging::record()['pair']['partner_url'];
+		self::assertSame( $b['key']['key_id'], AB_MCP_Sync_Anchor::confirm_from_copy( $new, $partner, self::admin() ), 'next beside the active key, at the same address.' );
+		self::assertSame( $new['key_id'], AB_MCP_Sync_Anchor::active()['key_id'] ?? null, 'next holds first.' );
+		$reads = 0;
+		$first = static function ( $query ) use ( &$reads ) {
+			return 0 === stripos( ltrim( (string) $query ), 'SELECT' ) && false !== strpos( (string) $query, "'" . AB_MCP_Sync_Anchor::OPTION_RETIRED . "'" ) && 1 === ++$reads ? 'SELECT option_value FROM ab_mcp_no_table' : $query;
+		};
+		add_filter( 'query', $first );
+		try {
+			$active = AB_MCP_Sync_Anchor::active();
+		} finally {
+			remove_filter( 'query', $first );
+		}
+		self::assertNull( $active, 'Unclear for next: no part, least of all the old one.' );
+		self::assertSame( 1, $reads, 'Only the read for next, which failed: the old part is not read in its place.' );
+		$reads = 0;
+		add_filter( 'query', $first );
+		try {
+			$refused = self::verify_on_a( $old );
+		} finally {
+			remove_filter( 'query', $first );
+		}
+		self::refused( $refused, 'ab_mcp_sync_manifest_no_anchor' );
+		self::assertStringContainsString( 'AlphaBridge → Staging', $refused->get_error_message() );
+		self::assertSame( $new['key_id'], AB_MCP_Sync_Anchor::active()['key_id'] ?? null, 'The list reads again: next holds.' );
+		self::refused( self::verify_on_a( $old ), 'ab_mcp_sync_manifest_key' );
+	}
+
+	/** A key of a staging site at an address, as its pairing code names it (no live site). */
+	private static function made_key( string $url ): array {
+		$public = random_bytes( 32 );
+		return array(
+			'format'     => AB_MCP_Sync_Key::FORMAT,
+			'site'       => $url,
+			'source_id'  => bin2hex( random_bytes( 16 ) ),
+			'key_id'     => AB_MCP_Sync_Key::key_id( $public ),
+			'public_key' => AB_MCP_Sync_Key::to_base64( $public ),
+		);
+	}
+
 	/** The pair and the key the form «Save and fetch» carries (H4). */
 	private static function shown_of( string $html ): string {
 		self::assertSame( 1, preg_match( '/<input type="hidden" name="shown" value="([a-z0-9]*)">/', $html, $m ), 'The form carries what it shows.' );
@@ -839,15 +995,8 @@ final class SyncTrustTest extends TestCase {
 
 	/** A paired with a staging site C, its key confirmed by a person: the key id. */
 	private static function paired_with_c( string $url ): string {
-		$public = random_bytes( 32 );
-		$key    = array(
-			'format'     => AB_MCP_Sync_Key::FORMAT,
-			'site'       => $url,
-			'source_id'  => bin2hex( random_bytes( 16 ) ),
-			'key_id'     => AB_MCP_Sync_Key::key_id( $public ),
-			'public_key' => AB_MCP_Sync_Key::to_base64( $public ),
-		);
-		$saved  = AB_MCP_Staging::save( 'production', $url, 'staging', self::admin(), 'form' );
+		$key   = self::made_key( $url );
+		$saved = AB_MCP_Staging::save( 'production', $url, 'staging', self::admin(), 'form' );
 		self::assertIsArray( $saved, is_wp_error( $saved ) ? $saved->get_error_message() : '' );
 		self::anchor( self::code_of( $key ) );
 		return $key['key_id'];

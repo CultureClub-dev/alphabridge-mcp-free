@@ -64,6 +64,13 @@
  * before the anchor changes (where that fails, nothing changes), and
  * hold() and confirm() refuse it, active() does not read it; the way is a
  * new key on the staging site («Renew the key», AB_MCP_Sync_Key::replace()).
+ * The list is read past every cache and filter of its option, once for
+ * each check (retired_row()); without a row it is empty (a new install).
+ * A list that does not read (the database fails, the row holds an empty
+ * value or no list) is unclear, never empty: it counts neither as retired
+ * nor as free, so every check refuses with its way (retired_unclear()),
+ * active() reads none, a next part stays as it is, and retire() writes
+ * nothing, so no revocation before is lost.
  * Confirming the active key once more is no new confirmation: it stays as
  * it is, with its print. A confirmation counts only as it reads back.
  *
@@ -243,10 +250,7 @@ final class AB_MCP_Sync_Anchor {
 		if ( array() !== $problems ) {
 			return AB_MCP_Staging::invalid( $problems );
 		}
-		if ( self::retired( $key['key_id'] ) ) {
-			return self::retired_refusal();
-		}
-		return $key;
+		return self::refused_key( $key['key_id'] ) ?? $key;
 	}
 
 	/**
@@ -302,7 +306,7 @@ final class AB_MCP_Sync_Anchor {
 			return self::retire_failed();
 		}
 		$prepared = $state['prepared'];
-		$current  = null !== $state['active'] && $state['active']['partner_url'] === $partner && ! self::retired( $state['active']['key_id'] ) ? $state['active'] : null;
+		$current  = null !== $state['active'] && true === self::holds( $state['active'], $partner ) ? $state['active'] : null;
 		// The active key confirmed once more (a second click, the same key
 		// prepared again): it stays as it is, no new confirmation, no new print.
 		if ( null !== $current && is_string( $fingerprint ) && hash_equals( $current['fingerprint'], $fingerprint ) && ( null === $prepared || $prepared['key_id'] === $current['key_id'] ) ) {
@@ -320,8 +324,9 @@ final class AB_MCP_Sync_Anchor {
 		if ( ! is_string( $fingerprint ) || ! hash_equals( $prepared['fingerprint'], $fingerprint ) ) {
 			return new WP_Error( 'ab_mcp_sync_anchor_fingerprint', __( 'The key was not confirmed: the fingerprint is not the one of the prepared key (it may have changed since the page was loaded). Load the page AlphaBridge → Staging again, compare the fingerprint with the one the staging site shows, and confirm again.', 'alphabridge-mcp' ) );
 		}
-		if ( self::retired( $prepared['key_id'] ) ) {
-			return self::retired_refusal();
+		$refused = self::refused_key( $prepared['key_id'] );
+		if ( null !== $refused ) {
+			return $refused;
 		}
 		// The key it replaces is never confirmed again; where that cannot be
 		// kept, the new one is not confirmed either.
@@ -357,8 +362,11 @@ final class AB_MCP_Sync_Anchor {
 	 * paired with its address as the staging site (the partner of the stand,
 	 * or an error that equals no address) and its key is not retired (a
 	 * replacement whose anchor was not stored); else null, also where the
-	 * stand does not read. The next part first, where it holds so (A3), else
-	 * the active one. Under the lock the caller hands the stand it read
+	 * stand or the list of retired keys does not read (unclear, holds()).
+	 * The next part first, where it holds so (A3), else
+	 * the active one; where it is unclear whether next holds, none (the
+	 * old part is not read in its place, A4 of Codex at the end of the
+	 * branch). Under the lock the caller hands the stand it read
 	 * (stand()), so no check there reads the pair on its own or from a cache
 	 * (H3, H5). Without one, anchor and pair as the cache of the request
 	 * holds them (read(), partner()), as every reader without the lock reads
@@ -380,8 +388,13 @@ final class AB_MCP_Sync_Anchor {
 			return null;
 		}
 		foreach ( array( $stand['next'], $stand['active'] ) as $part ) {
-			if ( null !== $part && self::holds( $part, $stand['partner'] ) ) {
+			$holds = null === $part ? false : self::holds( $part, $stand['partner'] );
+			if ( true === $holds ) {
 				return $part;
+			}
+			// Unclear for next: the old part is not read in its place (A4).
+			if ( is_wp_error( $holds ) ) {
+				return null;
 			}
 		}
 		return null;
@@ -434,7 +447,8 @@ final class AB_MCP_Sync_Anchor {
 	 * @param string $via     copy, or code (confirm_from_code()).
 	 * @return string|false|null The key id of the active part before ('' for
 	 *                           none), for (d); false where nothing was written
-	 *                           (a row that does not read, a key retired here or
+	 *                           (a row that does not read, a key retired here, a
+	 *                           list of retired keys that does not read, or a key
 	 *                           not one AB_MCP_Sync_Key::key_record() reads); null
 	 *                           where next was written and does not read back:
 	 *                           the caller takes it away and checks that it did
@@ -444,7 +458,7 @@ final class AB_MCP_Sync_Anchor {
 		$stand  = self::stand();
 		$state  = false === $stand ? false : self::settled( $stand );
 		$record = AB_MCP_Sync_Key::key_record( $key );
-		if ( false === $state || null === $record || ! is_string( $partner ) || '' === $partner || self::retired( $record['key_id'] ) || ! in_array( $via, array( 'copy', 'code' ), true ) ) {
+		if ( false === $state || null === $record || ! is_string( $partner ) || '' === $partner || false !== self::retired( $record['key_id'] ) || ! in_array( $via, array( 'copy', 'code' ), true ) ) {
 			return false;
 		}
 		$at    = time();
@@ -588,13 +602,33 @@ final class AB_MCP_Sync_Anchor {
 	}
 
 	/**
-	 * Whether a key id was confirmed here and then replaced or revoked.
+	 * Whether a key id was confirmed here and then replaced or revoked, on
+	 * the list read once now past every cache and filter (retired_list()).
+	 * Where the list does not read, that is unclear, never «not retired»:
+	 * the refusal with its way (retired_unclear()), which every caller takes
+	 * as «not free».
 	 *
 	 * @param string $key_id Key id.
-	 * @return bool
+	 * @return bool|WP_Error
 	 */
 	public static function retired( $key_id ) {
-		return in_array( hash( 'sha256', (string) $key_id ), self::retired_list(), true );
+		$list = self::retired_list();
+		return false === $list ? self::retired_unclear() : in_array( hash( 'sha256', (string) $key_id ), $list, true );
+	}
+
+	/**
+	 * The refusal of a key retired here, or of a list of retired keys that
+	 * does not read (retired()); null where the key is free.
+	 *
+	 * @param string $key_id Key id.
+	 * @return WP_Error|null
+	 */
+	private static function refused_key( $key_id ) {
+		$retired = self::retired( $key_id );
+		if ( false === $retired ) {
+			return null;
+		}
+		return true === $retired ? self::retired_refusal() : $retired;
 	}
 
 	/**
@@ -714,8 +748,9 @@ final class AB_MCP_Sync_Anchor {
 				)
 			);
 		}
-		if ( self::retired( $key['key_id'] ) ) {
-			return self::retired_refusal();
+		$refused = self::refused_key( $key['key_id'] );
+		if ( null !== $refused ) {
+			return $refused;
 		}
 		$prepared = array(
 			'partner_url' => $partner,
@@ -738,14 +773,20 @@ final class AB_MCP_Sync_Anchor {
 
 	/**
 	 * Whether a part holds on a stand: its address is the partner the stand
-	 * read (stand()) and its key is not retired. Reads no pair itself.
+	 * read (stand()) and its key is not retired. Reads no pair itself. Where
+	 * the list of retired keys does not read, that is unclear, never «does
+	 * not hold»: the refusal of retired() (A1 of Prüfstelle 1).
 	 *
 	 * @param array           $part    A part as part() gives it.
 	 * @param string|WP_Error $partner The partner of the stand.
-	 * @return bool
+	 * @return bool|WP_Error
 	 */
 	private static function holds( array $part, $partner ) {
-		return is_string( $partner ) && $part['partner_url'] === $partner && ! self::retired( $part['key_id'] );
+		if ( ! is_string( $partner ) || $part['partner_url'] !== $partner ) {
+			return false;
+		}
+		$retired = self::retired( $part['key_id'] );
+		return is_wp_error( $retired ) ? $retired : ! $retired;
 	}
 
 	/**
@@ -754,11 +795,14 @@ final class AB_MCP_Sync_Anchor {
 	 * next becomes the active part (e); where it does not, it goes. Whether
 	 * it holds is judged on the pair of that stand alone, read past every
 	 * cache, so a pair read stale never takes away a next part that holds
-	 * (H3). Read back past every cache.
+	 * (H3). Read back past every cache. Where the list of retired keys does
+	 * not read, whether next holds is unclear: nothing is written, next
+	 * stays (A1 of Prüfstelle 1).
 	 *
 	 * @param array $stand As stand() gives it.
 	 * @return array|false The stand now, without next; false where a write
-	 *                     did not read back.
+	 *                     did not read back or the list of retired keys does
+	 *                     not read.
 	 */
 	private static function settled( array $stand ) {
 		$next = $stand['next'];
@@ -767,12 +811,15 @@ final class AB_MCP_Sync_Anchor {
 		}
 		$old   = $stand['active'];
 		$holds = self::holds( $next, $stand['partner'] );
-		if ( $holds && null !== $old && $old['key_id'] !== $next['key_id'] && ! self::retire( $old['key_id'] ) ) {
+		if ( is_wp_error( $holds ) ) {
+			return false;
+		}
+		if ( true === $holds && null !== $old && $old['key_id'] !== $next['key_id'] && ! self::retire( $old['key_id'] ) ) {
 			return false;
 		}
 		$state = array(
 			'prepared' => $stand['prepared'],
-			'active'   => $holds ? $next : $old,
+			'active'   => true === $holds ? $next : $old,
 			'next'     => null,
 		);
 		self::write( $state['prepared'], $state['active'] );
@@ -904,14 +951,26 @@ final class AB_MCP_Sync_Anchor {
 
 	/**
 	 * The retired key ids as stored: SHA-256 in hex, the last MAX_RETIRED;
-	 * an entry that is not one reads as absent.
+	 * an entry that is not one reads as absent. The row is read past every
+	 * cache and filter of the option (retired_row()); without a row the list
+	 * is empty (a new install). false where it does not read: the read
+	 * fails, or the row holds an empty value or one that is no list (A10,
+	 * F9). That counts neither as retired nor as free (retired(), holds(),
+	 * retire()), and such a row is never overwritten.
 	 *
-	 * @return string[]
+	 * @return string[]|false
 	 */
 	private static function retired_list() {
-		$raw = get_option( self::OPTION_RETIRED, array() );
+		$row = self::retired_row();
+		if ( null === $row ) {
+			return array();
+		}
+		$raw = false === $row ? null : maybe_unserialize( $row );
+		if ( ! is_array( $raw ) ) {
+			return false;
+		}
 		$out = array();
-		foreach ( is_array( $raw ) ? $raw : array() as $hash ) {
+		foreach ( $raw as $hash ) {
 			if ( is_string( $hash ) && 1 === preg_match( '/^[0-9a-f]{64}\z/', $hash ) ) {
 				$out[] = $hash;
 			}
@@ -920,18 +979,51 @@ final class AB_MCP_Sync_Anchor {
 	}
 
 	/**
+	 * The row of OPTION_RETIRED as stored, past every cache and filter: null
+	 * where there is no row, false where the read fails, else the stored
+	 * value, an empty one too. AB_MCP_Sync_Order::row_read() gives null for
+	 * a missing row and an empty value alike (wpdb::get_var(), F9), so the
+	 * row is read here as a row. Without a database (the unit tests) the
+	 * value as stored; false there is no row, as WordPress writes none where
+	 * pre_update_option_ gives back the old value of a missing row.
+	 *
+	 * @return string|null|false
+	 */
+	private static function retired_row() {
+		global $wpdb;
+		if ( ! ( $wpdb instanceof wpdb ) ) {
+			$value = get_option( self::OPTION_RETIRED, null );
+			return null === $value || false === $value ? null : (string) maybe_serialize( $value );
+		}
+		$suppress = $wpdb->suppress_errors( true );
+		$row      = $wpdb->get_row( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", self::OPTION_RETIRED ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- past the options cache and its filters on purpose; table name from $wpdb.
+		$failed   = '' !== (string) $wpdb->last_error;
+		$wpdb->suppress_errors( $suppress );
+		if ( $failed ) {
+			return false;
+		}
+		return is_array( $row ) ? (string) ( $row['option_value'] ?? '' ) : null;
+	}
+
+	/**
 	 * Keep a key id as retired: written without autoload and read back.
-	 * Also (d) of the change of A3 (AB_MCP_Sync_Copy::couple()).
+	 * Also (d) of the change of A3 (AB_MCP_Sync_Copy::couple()). The list is
+	 * read once for it (retired_list()): where it does not read, nothing is
+	 * written, so no revocation before is lost, and the answer is false.
 	 *
 	 * @param string $key_id Key id.
 	 * @return bool Whether it reads back as retired.
 	 */
 	public static function retire( $key_id ) {
-		if ( self::retired( $key_id ) ) {
+		$list = self::retired_list();
+		if ( false === $list ) {
+			return false;
+		}
+		$hash = hash( 'sha256', (string) $key_id );
+		if ( in_array( $hash, $list, true ) ) {
 			return true;
 		}
-		$list   = self::retired_list();
-		$list[] = hash( 'sha256', (string) $key_id );
+		$list[] = $hash;
 		$list   = array_slice( $list, -self::MAX_RETIRED );
 		update_option( self::OPTION_RETIRED, $list, false );
 		return self::retired_list() === $list;
@@ -958,6 +1050,23 @@ final class AB_MCP_Sync_Anchor {
 	 */
 	private static function retired_refusal() {
 		return new WP_Error( 'ab_mcp_sync_anchor_retired', __( 'This key of the staging site was confirmed here before and then replaced or revoked, so it is not confirmed again. On the staging site, click «Renew the key» under «Key of this staging site» on its page AlphaBridge → Staging; then, on the page AlphaBridge → Staging of this site, enter its new pairing code or fetch the key again, compare the fingerprint and confirm it.', 'alphabridge-mcp' ) );
+	}
+
+	/**
+	 * The refusal where the list of retired keys does not read (retired()):
+	 * unclear, so the key is not accepted. The way: try again; where it
+	 * stays so, the host checks the option (B2 of Prüfstelle 1). Also the
+	 * notice of the page (AB_MCP_Admin::trust_notices()).
+	 *
+	 * @return WP_Error
+	 */
+	public static function retired_unclear() {
+		return new WP_Error(
+			'ab_mcp_sync_anchor_retired_unclear',
+			/* translators: %s: name of the option. */
+			sprintf( __( 'The key of the staging site was not accepted: the list of the keys replaced or revoked here could not be read from the option %s (the database did not answer, or the value stored there is empty or no list), and without it a replaced key could be accepted again. Try again later on the page AlphaBridge → Staging; if it stays so, ask the host to check that option in the database of this site.', 'alphabridge-mcp' ), self::OPTION_RETIRED ),
+			array( 'option' => self::OPTION_RETIRED )
+		);
 	}
 
 	/**

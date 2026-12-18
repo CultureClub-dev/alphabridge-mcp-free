@@ -6669,6 +6669,10 @@ msgid "The new key was not confirmed: the key it replaces could not be kept as r
 msgstr "Der neue Schlüssel wurde nicht bestätigt: Der Schlüssel, den er ersetzt, ließ sich in der Option %s nicht als ersetzt festhalten (die Datenbank hat den Schreibvorgang abgelehnt oder verändert), und ohne das könnte der alte Schlüssel erneut bestätigt werden. Den Hoster bitten zu prüfen, dass die Datenbank Schreibvorgänge in die Optionen dieser Website annimmt, dann auf der Seite AlphaBridge → Staging erneut bestätigen."
 
 #, php-format
+msgid "The key of the staging site was not accepted: the list of the keys replaced or revoked here could not be read from the option %s (the database did not answer, or the value stored there is empty or no list), and without it a replaced key could be accepted again. Try again later on the page AlphaBridge → Staging; if it stays so, ask the host to check that option in the database of this site."
+msgstr "Der Schlüssel der Staging-Website wurde nicht angenommen: Die Liste der hier ersetzten oder widerrufenen Schlüssel ließ sich aus der Option %s nicht lesen (die Datenbank hat nicht geantwortet, oder der dort gespeicherte Wert ist leer oder keine Liste), und ohne sie könnte ein ersetzter Schlüssel erneut angenommen werden. Später auf der Seite AlphaBridge → Staging erneut versuchen; bleibt es so, den Hoster bitten, diese Option in der Datenbank dieser Website zu prüfen."
+
+#, php-format
 msgid "The object is of the post type %s, in a step of the kind attachment."
 msgstr "Das Objekt hat den Inhaltstyp %s, in einem Schritt der Art Anhang."
 
