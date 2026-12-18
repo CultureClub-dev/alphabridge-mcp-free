@@ -12497,3 +12497,40 @@ msgstr "Traer con la clave del código no ha tomado ningún paquete del sitio de
 #, php-format
 msgid "So the code of %s did not replace that pair: once that is fixed, paste the code again on the page AlphaBridge → Staging and click Save and fetch; Continue fetching would go on with the old pair."
 msgstr "Así que el código de %s no ha sustituido ese emparejamiento: una vez resuelto, vuelve a pegar el código en la página AlphaBridge → Staging y haz clic en Guardar y traer; Continuar la descarga seguiría con el emparejamiento antiguo."
+
+#, php-format
+msgid "Run %d takes no step, and nothing was written: in this edition of AlphaBridge a run of an AI assistant goes on only with AlphaBridge Pro, active with a licence."
+msgstr "La ejecución %d no ejecuta ningún paso y no se ha escrito nada: en esta edición de AlphaBridge, una ejecución de un asistente de IA solo continúa con AlphaBridge Pro, activo con una licencia."
+
+msgid "1. Renew the licence or activate AlphaBridge Pro: then wp_site_push action=next goes on with this run. 2. Or close it with wp_site_push action=abort and this run_id: what its steps wrote stays as written."
+msgstr "1. Renueva la licencia o activa AlphaBridge Pro: entonces wp_site_push action=next continúa con esta ejecución. 2. O ciérrala con wp_site_push action=abort y este run_id: lo que escribieron sus pasos queda como se escribió."
+
+msgid "Pass this on to the person you are working for in a friendly way, with the steps and the link. Once the licence is active again, call this tool again with action=next; after action=abort the run is closed, and the person takes its pairs back on the page. Do not look for a way around it."
+msgstr "Transmíteselo con amabilidad a la persona para la que trabajas, con los pasos y el enlace. En cuanto la licencia vuelva a estar activa, vuelve a llamar a esta herramienta con action=next; tras action=abort la ejecución queda cerrada y la persona revierte sus pares en la página. No busques una forma de esquivarlo."
+
+msgid "Nothing was planned: in this edition of AlphaBridge a takeover from the staging site is begun by the person on this site, not over the connection of an AI assistant."
+msgstr "No se ha planificado nada: en esta edición de AlphaBridge, un traspaso desde el sitio de staging lo inicia la persona en este sitio, no la conexión de un asistente de IA."
+
+msgid "On the page AlphaBridge → Staging the person clicks «Fetch the state from staging», then «Take over» in the row of a change or «Take over all». With AlphaBridge Pro, active with a licence, the AI assistant carries the takeover out itself."
+msgstr "En la página AlphaBridge → Staging, la persona hace clic en «Traer el estado de staging» y luego en «Traspasar» en la fila de un cambio o en «Traspasar todo». Con AlphaBridge Pro, activo con una licencia, el asistente de IA realiza el traspaso por sí mismo."
+
+msgid "Pass this on to the person you are working for in a friendly way, with the steps and the link. Do not call this again in this edition; once it is done, check the result with wp_site_diff. Do not look for a way around it."
+msgstr "Transmíteselo con amabilidad a la persona para la que trabajas, con los pasos y el enlace. No vuelvas a llamarlo en esta edición; cuando esté hecho, comprueba el resultado con wp_site_diff. No busques una forma de esquivarlo."
+
+#, php-format
+msgid "Run %d of this connection is not closed yet: wp_site_push action=status with its run_id shows its way."
+msgstr "La ejecución %d de esta conexión aún no está cerrada: wp_site_push action=status con su run_id muestra su camino."
+
+#, php-format
+msgid "After that the page AlphaBridge → Staging says of its pairs: %s"
+msgstr "Después, la página AlphaBridge → Staging dice de sus pares: %s"
+
+msgid "After that the person finds it in the list of runs on the page AlphaBridge → Staging, with the way back that goes for its pairs."
+msgstr "Después, la persona la encuentra en la lista de ejecuciones de la página AlphaBridge → Staging, con el camino de vuelta que sirve para sus pares."
+
+#, php-format
+msgid "No step of run %d wrote anything to take back so far."
+msgstr "Hasta ahora ningún paso de la ejecución %d ha escrito nada que revertir."
+
+msgid "After that the person takes its written pairs back on the page AlphaBridge → Staging, each with «Take this pair back»."
+msgstr "Después, la persona revierte sus pares escritos en la página AlphaBridge → Staging, cada uno con «Revertir este par»."

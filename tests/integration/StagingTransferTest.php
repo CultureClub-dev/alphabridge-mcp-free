@@ -540,6 +540,9 @@ final class StagingTransferTest extends TestCase {
 		}
 		$run_id = self::begun( array( 'one', 'two', 'three' ) )['run_id'];
 		self::finish( $run_id );
+		// The run of the assistant is done; the person takes it back on the
+		// page, and the moments of the page show in Free only.
+		\AB_MCP_IT_Edition::end();
 		foreach ( array( 'one', 'two', 'three' ) as $i => $name ) {
 			$seq  = self::seq_of( $run_id, $p[ $name ][0] );
 			$view = AB_MCP_Transfer::view( array( 'run' => $run_id ) );

@@ -70,6 +70,7 @@ require_once __DIR__ . '/class-sync-engine.php';
 require_once __DIR__ . '/class-sync-report.php';
 require_once __DIR__ . '/class-sync-resources.php';
 require_once __DIR__ . '/class-sync-media.php';
+require_once __DIR__ . '/class-sync-ai-run.php';
 
 /**
  * Class AB_MCP_Sync_Push
@@ -354,6 +355,12 @@ final class AB_MCP_Sync_Push {
 			/* translators: 1: run number, 2: its state, as the tools name it (open, closed, …), 3: its type, as the tools name it (push, revert). */
 			return new WP_Error( 'ab_mcp_sync_run_state', sprintf( __( 'The run %1$d is %2$s (%3$s) and takes no step here: a run of the way back goes on with wp_site_revert, a closed run no more. Ask for its status.', 'alphabridge-mcp' ), (int) $run['run_id'], $run['state'], $run['type'] ) );
 		}
+		// In Free a run of an assistant takes no step (part 1 of «KI nur mit
+		// Pro», F2); abort is answered above, and the steps of the person
+		// (connection person) go on.
+		if ( AB_MCP_Sync_AI_Run::holds() ) {
+			return AB_MCP_Sync_AI_Run::refusal( 'stands', $run );
+		}
 		$seq = null;
 		if ( 'step' === $action ) {
 			if ( ! isset( $a['seq'] ) || ! is_numeric( $a['seq'] ) || (int) $a['seq'] < 1 ) {
@@ -365,6 +372,24 @@ final class AB_MCP_Sync_Push {
 	}
 
 	/* ------------------------------------------------------------ plan */
+
+	/**
+	 * Why plan() makes no plan now, asked before the report: the tables of
+	 * the takeover are not there; or in Free a connection of an assistant
+	 * asks (part 1 of «KI nur mit Pro», F1), so that neither a preview nor a
+	 * token nor the replay of an open run comes of it, while the person plans
+	 * with the connection person (person_plan()). Null where it plans.
+	 *
+	 * @return WP_Error|null
+	 */
+	private static function not_now() {
+		$status = AB_MCP_Sync_Schema::status();
+		if ( ! $status['available'] ) {
+			/* translators: %s: why the tables are not there, as the schema names it (multisite, missing, …). */
+			return new WP_Error( 'ab_mcp_staging_unavailable', sprintf( __( 'The tables of the takeover are not available on this site (%s): no run begins. Deactivate and activate AlphaBridge in wp-admin so the tables are made, or ask the host to let the database user create tables.', 'alphabridge-mcp' ), (string) $status['reason'] ) );
+		}
+		return AB_MCP_Sync_AI_Run::holds() ? AB_MCP_Sync_AI_Run::refusal( 'begin' ) : null;
+	}
 
 	/**
 	 * The plan, read fresh: the report, the entries chosen, the objects of
@@ -392,10 +417,9 @@ final class AB_MCP_Sync_Push {
 		if ( null === $anchor || null === $print ) {
 			return new WP_Error( 'ab_mcp_sync_pairs_no_anchor', __( 'This site has no confirmed key of a staging site, so no run is planned. Ask the person to confirm it on the page AlphaBridge → Staging of this site; then call again.', 'alphabridge-mcp' ) );
 		}
-		$status = AB_MCP_Sync_Schema::status();
-		if ( ! $status['available'] ) {
-			/* translators: %s: why the tables are not there, as the schema names it (multisite, missing, …). */
-			return new WP_Error( 'ab_mcp_staging_unavailable', sprintf( __( 'The tables of the takeover are not available on this site (%s): no run begins. Deactivate and activate AlphaBridge in wp-admin so the tables are made, or ask the host to let the database user create tables.', 'alphabridge-mcp' ), (string) $status['reason'] ) );
+		$not_now = self::not_now();
+		if ( null !== $not_now ) {
+			return $not_now;
 		}
 		$found = AB_MCP_Sync_Report::find( isset( $a['report_id'] ) ? $a['report_id'] : null, $source );
 		if ( is_wp_error( $found ) ) {
