@@ -968,7 +968,9 @@ final class AB_MCP_Transfer_View {
 	 * into the trash, changed since, new images that stay, those a later
 	 * takeover wrote, takeovers not in it and why), until when the backups
 	 * are kept, and the button, or
-	 * the sentence of N6 while a run of the site is open. All text escaped.
+	 * the sentence of N6 while a run of the site is open; for an older chain
+	 * without them (ask), the button alone, with an empty print of its way
+	 * back (AB_MCP_Transfer_All::ask()). All text escaped.
 	 *
 	 * @param array $chain AB_MCP_Transfer_All::shown().
 	 * @param bool  $marks Whether the form of an open way back carries the mark.
@@ -1048,6 +1050,8 @@ final class AB_MCP_Transfer_View {
 				}
 				$form = self::back_form( $print, (string) $preview['print'], __( 'Take all back', 'alphabridge-mcp' ), '', '' );
 			}
+		} elseif ( ! empty( $back['ask'] ) ) {
+			$form = self::back_form( $print, '', __( 'Take all back', 'alphabridge-mcp' ), '', '' );
 		}
 		$html = '';
 		foreach ( $lines as $line ) {

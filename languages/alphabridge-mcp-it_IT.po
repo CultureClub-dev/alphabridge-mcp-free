@@ -12350,6 +12350,9 @@ msgstr "Non è stato scritto nulla: su questo sito è in corso un altro Trasferi
 msgid "Nothing was taken back and nothing was written: what Take all back takes changed since the page was loaded. Load the page AlphaBridge → Staging again and use Take all back there."
 msgstr "Non è stato annullato né scritto nulla: ciò che Annulla tutto annulla è cambiato da quando la pagina è stata caricata. Ricarica la pagina AlphaBridge → Staging e usa lì Annulla tutto."
 
+msgid "Nothing was taken back yet: the page now shows what Take all back of that takeover takes. Check it, then click Take all back there."
+msgstr "Non è stato ancora annullato nulla: la pagina mostra ora ciò che Annulla tutto annulla di quel trasferimento. Controllalo, poi fai clic lì su Annulla tutto."
+
 #, php-format
 msgid "Another person is taking all back on this site. Take over all waits here until that is done, at the latest until %s."
 msgstr "Un'altra persona sta annullando tutto su questo sito. Trasferisci tutto attende qui finché non è terminato, al più tardi fino a %s."

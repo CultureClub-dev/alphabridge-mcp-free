@@ -12350,6 +12350,9 @@ msgstr "Nada foi escrito: outro Assumir tudo ou Desfazer tudo está a decorrer n
 msgid "Nothing was taken back and nothing was written: what Take all back takes changed since the page was loaded. Load the page AlphaBridge → Staging again and use Take all back there."
 msgstr "Nada foi desfeito nem escrito: o que Desfazer tudo desfaz mudou desde que a página foi carregada. Volte a carregar a página AlphaBridge → Staging e use lá Desfazer tudo."
 
+msgid "Nothing was taken back yet: the page now shows what Take all back of that takeover takes. Check it, then click Take all back there."
+msgstr "Ainda nada foi desfeito: a página mostra agora o que Desfazer tudo desfaz dessa assunção. Verifique-o e depois clique lá em Desfazer tudo."
+
 #, php-format
 msgid "Another person is taking all back on this site. Take over all waits here until that is done, at the latest until %s."
 msgstr "Outra pessoa está a desfazer tudo neste site. Assumir tudo aguarda aqui até isso terminar, no máximo até %s."

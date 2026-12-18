@@ -12350,6 +12350,9 @@ msgstr "Nichts wurde geschrieben: Auf dieser Website läuft ein anderes Alle üb
 msgid "Nothing was taken back and nothing was written: what Take all back takes changed since the page was loaded. Load the page AlphaBridge → Staging again and use Take all back there."
 msgstr "Nichts wurde zurückgenommen und nichts geschrieben: Was Alle zurücknehmen zurücknimmt, hat sich seit dem Laden der Seite geändert. Die Seite AlphaBridge → Staging neu laden und dort Alle zurücknehmen verwenden."
 
+msgid "Nothing was taken back yet: the page now shows what Take all back of that takeover takes. Check it, then click Take all back there."
+msgstr "Noch nichts wurde zurückgenommen: Die Seite zeigt jetzt, was Alle zurücknehmen dieser Übernahme zurücknimmt. Das prüfen, dann dort auf Alle zurücknehmen klicken."
+
 #, php-format
 msgid "Another person is taking all back on this site. Take over all waits here until that is done, at the latest until %s."
 msgstr "Eine andere Person führt auf dieser Website Alle zurücknehmen aus. Alle übernehmen wartet hier, bis das fertig ist, längstens bis %s."
