@@ -30,6 +30,18 @@
  * the meta rows and the relations are read here, because
  * AB_MCP_Sync_Rows::meta() gives NULL as ''.
  *
+ * WHAT ONLY GOES BACK WHERE THE ASSISTANT CHANGED IT (H, part 2c): terms
+ * (categories, tags, menus) and option rows (settings, widgets, the
+ * theme). run_tool() sets a mark around the call of a writing tool that
+ * holds the point lock (ai_changes()); only while it stands are they
+ * recorded, at the core's announcements and where Free writes past them.
+ * The image of a term: its row, its rows in term_taxonomy without the
+ * count, its meta rows with their meta_id and NULL as NULL. The image of
+ * an option row, by its exact name: its value and its flag; never one of
+ * AB_MCP_Sync_Exclusions (transients, cron, the identity of the site, this
+ * plugin's own), the active plugins or the roles. One that is made now has
+ * no image and stays; one only a person changed has none and stays too.
+ *
  * RECORDING (before_change(), called right before a change): nothing while
  * MARK is not '1'; else the points that live, are complete, have no mark of
  * the object yet, and before which the object was made. For those, under a
@@ -54,20 +66,23 @@
  * before_change() itself where it writes past them: the undo of builder
  * data and of meta, the writer of SeedProd, and its own tool before the
  * terms of a taxonomy that sorts them (the core rewrites term_order there
- * without an announcement).
+ * without an announcement); for terms and option rows (H) the undo of
+ * term meta and of widgets, and the switch of a theme.
  *
  * THE POINTS are read from OPTION (no autoload) past every cache, at most
  * every OPTION_SECONDS in a request, and written raw only under its short
  * lock (OPTION_LOCK), then read back: array( 'points' => array( array(
  * 'number' (rising, never used twice), 'id', 'time', 'origin' (auto or
  * hand), 'user', 'login', 'expires' (0: none), 'max_id', 'auto_drafts' =>
- * int[], 'later' => int[], 'incomplete' => 0 or a time ) ), 'next' (the
- * last number), 'first' (the confirmation of the role whose first point is
- * set), 'ended' and 'expired' (the notes of the card), 'clean' ). A post
- * with an id above max_id, or one of auto_drafts, was made after the point
- * and needs no image; later names the posts whose time of change lay after
- * the point when it was set (a post scheduled for later), for the check of
- * «Back to» (S1-2). MARK says whether any point stands.
+ * int[], 'later' => int[], 'max_term', 'max_option', 'incomplete' => 0 or
+ * a time ) ), 'next' (the last number), 'first' (the confirmation of the
+ * role whose first point is set), 'ended' and 'expired' (the notes of the
+ * card), 'clean' ). A post with an id above max_id, or one of auto_drafts,
+ * was made after the point and needs no image; so a term above max_term
+ * and an option row above max_option (H). later names the posts whose time
+ * of change lay after the point when it was set (a post scheduled for
+ * later), for the check of «Back to» (S1-2). MARK says whether any point
+ * stands.
  *
  * WHERE POINTS HOLD (applies()): outside a network, on a site whose role
  * staging is confirmed here and which has a pair, with the two tables,
@@ -94,12 +109,13 @@
  * card says sentence 46 with the time of the change (incomplete()).
  *
  * «BACK TO» (go_back(), S1-2): under the point lock, in one transaction,
- * every object with a mark of the point goes back to its image, the posts
- * made since go to the trash, the younger points fall, and OPTION keeps
- * the result of the run with its numbers; or nothing changes. Where the
- * answer of the COMMIT is lost, the result is read again on a new
- * connection (A6). Writers of OPTION compare and set, so none overwrites
- * what «Back to» wrote with what it read before.
+ * every object with a mark of the point goes back to its image (terms
+ * first, then option rows, then posts), also after a change by hand
+ * (A7), the posts made since go to the trash, the younger points fall,
+ * and OPTION keeps the result of the run with its numbers; or nothing
+ * changes. Where the answer of the COMMIT is lost, the result is read
+ * again on a new connection (A6). Writers of OPTION compare and set, so
+ * none overwrites what «Back to» wrote with what it read before.
  *
  * @package AlphaBridge_MCP
  */
@@ -286,6 +302,12 @@ final class AB_MCP_Restore_Points {
 	/** @var int[] term_taxonomy_ids whose relations write_terms() took away or put back, for their counts after «Back to». */
 	private static $terms_touched = array();
 
+	/** @var int[] term_taxonomy_ids of the terms write_term() put back, for their caches after «Back to». */
+	private static $terms_written = array();
+
+	/** @var bool Whether a writing tool of the assistant runs now under the point lock (H; ai_changes()). */
+	private static $ai = false;
+
 	/** The calls to the database a test can stand in for; only the tests put another object here. */
 	private static $naht_restore_points = null;
 
@@ -314,6 +336,8 @@ final class AB_MCP_Restore_Points {
 		self::$first_failed        = false;
 		self::$row_read            = null;
 		self::$terms_touched       = array();
+		self::$terms_written       = array();
+		self::$ai                  = false;
 	}
 
 	/* ------------------------------------------------------------- hooks */
@@ -347,6 +371,19 @@ final class AB_MCP_Restore_Points {
 		foreach ( self::SHOP_ANNOUNCEMENTS as $announcement ) {
 			add_action( $announcement, array( __CLASS__, 'on_shop_item' ), PHP_INT_MIN, 1 );
 		}
+		// What only goes back where the assistant changed it (H, part 2c):
+		// the core's announcements before a term, its meta and an option
+		// row are written (wp-includes/taxonomy.php, meta.php, option.php of
+		// 7.1.3). Each asks first whether a tool of the assistant runs.
+		add_action( 'edit_terms', array( __CLASS__, 'on_term' ), PHP_INT_MIN, 1 );
+		add_action( 'pre_delete_term', array( __CLASS__, 'on_term' ), PHP_INT_MIN, 1 );
+		add_action( 'edit_term_taxonomies', array( __CLASS__, 'on_term_children' ), PHP_INT_MIN, 1 );
+		add_action( 'add_term_meta', array( __CLASS__, 'on_term' ), PHP_INT_MIN, 1 );
+		add_action( 'update_term_meta', array( __CLASS__, 'on_update_term_meta' ), PHP_INT_MIN, 2 );
+		add_action( 'delete_term_meta', array( __CLASS__, 'on_delete_term_meta' ), PHP_INT_MIN, 1 );
+		add_action( 'add_option', array( __CLASS__, 'on_option' ), PHP_INT_MIN, 1 );
+		add_action( 'update_option', array( __CLASS__, 'on_option' ), PHP_INT_MIN, 1 );
+		add_action( 'delete_option', array( __CLASS__, 'on_option' ), PHP_INT_MIN, 1 );
 	}
 
 	/**
@@ -562,7 +599,134 @@ final class AB_MCP_Restore_Points {
 		if ( ! self::active() ) {
 			return;
 		}
-		self::record_post( (int) $post->ID, self::live_points(), array( 'post_status' => (string) $old_status ) );
+		self::record( 'post', (int) $post->ID, self::live_points(), array( 'post_status' => (string) $old_status ) );
+	}
+
+	/* ------------------------------------------- only the assistant (H) */
+
+	/**
+	 * edit_terms (wp_update_term(), wp-includes/taxonomy.php :3398, before
+	 * the row of the term and before its row in term_taxonomy :3446, whose
+	 * own announcement edit_term_taxonomy :3444 follows with no way out
+	 * between and else comes only before a count, :4252 and :4283),
+	 * pre_delete_term (:2111, before anything of the term goes) and
+	 * add_term_meta (meta.php :128): the term, while a tool of the
+	 * assistant runs. A term made since has no mark and stays as it is:
+	 * wp_insert_term() announces edit_terms only for a name that gives no
+	 * slug (:2635, after the insert; the core calls that unreachable).
+	 *
+	 * @param int $term_id Term.
+	 */
+	public static function on_term( $term_id ) {
+		if ( self::$ai ) {
+			self::before_change( 'term', (int) $term_id );
+		}
+	}
+
+	/**
+	 * edit_term_taxonomies (taxonomy.php :2131, before the children of a
+	 * term that goes get its parent): each child.
+	 *
+	 * @param int[] $tt_ids term_taxonomy_ids of the children.
+	 */
+	public static function on_term_children( $tt_ids ) {
+		if ( self::$ai ) {
+			self::terms_of( 'term_taxonomy', 'term_taxonomy_id', $tt_ids );
+		}
+	}
+
+	/**
+	 * update_term_meta (meta.php :306, by its meta_id :970; before the row).
+	 *
+	 * @param int $meta_id Row.
+	 * @param int $term_id Term.
+	 */
+	public static function on_update_term_meta( $meta_id, $term_id ) {
+		if ( self::$ai ) {
+			self::before_change( 'term', (int) $term_id );
+		}
+	}
+
+	/**
+	 * delete_term_meta (meta.php :500, also for every term with delete_all,
+	 * and by meta_id :1066; before the rows go): each term of the rows.
+	 *
+	 * @param int[] $meta_ids Rows.
+	 */
+	public static function on_delete_term_meta( $meta_ids ) {
+		if ( self::$ai ) {
+			self::terms_of( 'termmeta', 'meta_id', $meta_ids );
+		}
+	}
+
+	/**
+	 * Record the terms rows of a table belong to; where they cannot be
+	 * read, the points are short of them (C 4).
+	 *
+	 * @param string $table  term_taxonomy or termmeta (a property of $wpdb).
+	 * @param string $column Its key.
+	 * @param mixed  $ids    Values of the key.
+	 */
+	private static function terms_of( $table, $column, $ids ) {
+		global $wpdb;
+		$ids = array_values( array_filter( array_map( 'intval', (array) $ids ) ) );
+		if ( array() === $ids || ! self::active() ) {
+			return;
+		}
+		$rows = AB_MCP_Restore_Points_Calls::select( "SELECT DISTINCT term_id FROM {$wpdb->$table} WHERE $column IN ( " . implode( ', ', $ids ) . ' ) ORDER BY term_id ASC' ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table and column from the two callers, numbers cast.
+		if ( null === $rows ) {
+			self::log( 'the terms of ' . $table . ' rows ' . implode( ',', $ids ) . ' could not be read before their change' );
+			self::note_incomplete( array_keys( self::live_points() ) );
+			return;
+		}
+		foreach ( $rows as $row ) {
+			self::before_change( 'term', (int) $row['term_id'] );
+		}
+	}
+
+	/**
+	 * add_option, update_option and delete_option (option.php :1140, :943
+	 * and :1227, each before the row is written; add_option() can replace
+	 * a row that is there, ON DUPLICATE KEY UPDATE :1142): the row, while a
+	 * tool of the assistant runs. wp_set_option_autoload_values() writes
+	 * the flag past them (:461); switch_theme() calls it, and the tool that
+	 * switches the theme records both rows before.
+	 *
+	 * @param string $name Option.
+	 */
+	public static function on_option( $name ) {
+		if ( self::$ai ) {
+			self::before_change( 'option', (string) $name );
+		}
+	}
+
+	/**
+	 * The mark «the assistant changes» (H): run_tool() sets it around the
+	 * call of a writing tool that holds the point lock (gate()); only while
+	 * it stands, terms and option rows are recorded.
+	 *
+	 * @param bool $on Whether a tool of the assistant runs now.
+	 * @return bool What it was before (to set it back after the call).
+	 */
+	public static function ai_changes( $on ) {
+		$was      = self::$ai;
+		self::$ai = (bool) $on && self::$point_depth > 0;
+		return $was;
+	}
+
+	/**
+	 * Whether an option row can be recorded: none of AB_MCP_Sync_Exclusions
+	 * (transients, cron, rewrite_rules, the options of this plugin, the
+	 * identity of the site), not the active plugins, not the roles.
+	 *
+	 * @param string $name Option name.
+	 * @return bool
+	 */
+	public static function recorded_option( $name ) {
+		global $wpdb;
+		$name = (string) $name;
+		self::load();
+		return '' !== $name && ! AB_MCP_Sync_Exclusions::option( $name ) && ! in_array( $name, array( 'active_plugins', $wpdb->prefix . 'user_roles' ), true );
 	}
 
 	/* --------------------------------------------------------- recording */
@@ -572,21 +736,40 @@ final class AB_MCP_Restore_Points {
 	 * that lives, is complete and has no mark of it yet. Never changes or
 	 * stops the change; holds it up by OBJECT_WAIT seconds at most.
 	 *
-	 * @param string     $kind 'post' (the kinds of part 2c come later).
-	 * @param int|string $id   Id of the object.
+	 * A term (by its term_id) or an option row (by its exact name) only
+	 * while a tool of the assistant runs (H): one only a person changed has
+	 * no image and stays; sentence 48 says so.
+	 *
+	 * @param string     $kind 'post', 'term' or 'option'.
+	 * @param int|string $id   Id of the object (the name of an option).
 	 */
 	public static function before_change( $kind, $id ) {
-		if ( 'post' !== $kind || (int) $id <= 0 || ! self::active() ) {
+		if ( 'post' === $kind ) {
+			if ( (int) $id > 0 && self::active() ) {
+				self::record( 'post', (int) $id, self::live_points(), array() );
+			}
 			return;
 		}
-		self::record_post( (int) $id, self::live_points(), array() );
+		if ( ! self::$ai ) {
+			return;
+		}
+		if ( 'term' === $kind ) {
+			$id    = (int) $id;
+			$known = $id > 0;
+		} else {
+			$id    = (string) $id;
+			$known = 'option' === $kind && self::recorded_option( $id );
+		}
+		if ( $known && self::active() ) {
+			self::record( $kind, $id, self::live_points(), array() );
+		}
 	}
 
 	/**
 	 * Whether a change is to be considered at all: MARK is '1' and a point
 	 * lives. The pair does not count: where it is missing a while, recording
 	 * goes on and no point gets a gap. Whether this request reads the role
-	 * as staging, record_post() asks; the points never end here, only on a
+	 * as staging, record() asks; the points never end here, only on a
 	 * stored decision (on_role_stored(), on_activate(); P1 of the
 	 * Steuerung). Where the points cannot be read, every point is
 	 * incomplete (B4 after Codex). Costs nothing but an autoloaded option
@@ -619,16 +802,20 @@ final class AB_MCP_Restore_Points {
 	}
 
 	/**
-	 * Record a post for the points that need its image.
+	 * Record an object for the points that need its image: a post for the
+	 * points before which it was made, a term or an option row for every
+	 * point. One that is not there needs none (an option or a term made
+	 * now stays, H).
 	 *
-	 * @param int                  $id       Post.
+	 * @param string               $kind     'post', 'term' or 'option'.
+	 * @param int|string           $id       Id (the name of an option).
 	 * @param array                $points   Live points by number.
-	 * @param array<string,string> $override Columns of the image that differ from the row now (the old status).
+	 * @param array<string,string> $override Columns of the image of a post that differ from the row now (the old status).
 	 */
-	private static function record_post( $id, array $points, array $override ) {
+	private static function record( $kind, $id, array $points, array $override ) {
 		$todo = array();
 		foreach ( $points as $number => $point ) {
-			if ( 0 !== $point['incomplete'] || $id > $point['max_id'] || in_array( $id, $point['auto_drafts'], true ) ) {
+			if ( 0 !== $point['incomplete'] || self::made_after( $kind, $id, $point ) ) {
 				continue;
 			}
 			$todo[] = (int) $number;
@@ -641,19 +828,19 @@ final class AB_MCP_Restore_Points {
 			// (list (c), an auto-draft, a post that is not there) makes no
 			// point incomplete; checked first, as below before an image.
 			self::load();
-			$row = AB_MCP_Sync_Rows::post( $id );
+			$row = 'post' === $kind ? AB_MCP_Sync_Rows::post( $id ) : null;
 			if ( false === $row || ( is_array( $row ) && self::skipped( array_merge( $row, $override ) ) ) ) {
 				return;
 			}
-			self::rest( $id, $todo );
+			self::rest( $kind, $id, $todo );
 			return;
 		}
-		$key  = 'post:' . $id;
+		$key  = $kind . ':' . $id;
 		$sign = implode( ',', $todo );
 		// A5 after Codex: a rollback of the caller takes image and mark back
 		// but not this note; skipped only where the marks stand.
 		if ( isset( self::$seen[ $key ] ) && self::$seen[ $key ] === $sign ) {
-			$have = self::marks_of( 'post', (string) $id, $todo );
+			$have = self::marks_of( $kind, (string) $id, $todo );
 			if ( null !== $have && array() === array_diff( $todo, $have ) ) {
 				return;
 			}
@@ -661,43 +848,63 @@ final class AB_MCP_Restore_Points {
 		self::$seen[ $key ] = $sign;
 		self::load();
 		if ( ! self::available() ) {
-			self::log( 'post ' . $id . ' changes while the tables of the restore points are not there' );
+			self::log( $kind . ' ' . $id . ' changes while the tables of the restore points are not there' );
 			self::note_incomplete( $todo );
 			return;
 		}
-		$name = self::lock_name( 'post', (string) $id );
+		$name = self::lock_name( $kind, (string) $id );
 		if ( ! self::take_lock( $name, self::OBJECT_WAIT ) ) {
 			// Waiting longer would hold up the change, skipping would leave a
 			// silent gap: the marks go in open (Prüfstelle 1, PB2).
-			self::open_marks( $id, $todo );
+			self::open_marks( $kind, $id, $todo );
 			return;
 		}
 		try {
-			$have = self::marks_of( 'post', (string) $id, $todo );
+			$have = self::marks_of( $kind, (string) $id, $todo );
 			if ( null === $have ) {
-				self::open_marks( $id, $todo );
+				self::open_marks( $kind, $id, $todo );
 				return;
 			}
 			$missing = array_values( array_diff( $todo, $have ) );
 			if ( array() === $missing ) {
 				return;
 			}
-			$state = self::calls()->read_post( $id );
+			$calls = self::calls();
+			if ( 'post' === $kind ) {
+				$state = $calls->read_post( $id );
+			} else {
+				$state = 'term' === $kind ? $calls->read_term( $id ) : $calls->read_option( $id );
+			}
 			if ( false === $state ) {
 				return;
 			}
-			$form = is_array( $state ) ? self::form( $id, $state, $override ) : null;
-			if ( is_array( $form ) && self::skipped( $form['row'] ) ) {
+			if ( 'option' === $kind && is_array( $state ) ) {
+				// A row made after a point (its option_id above the highest
+				// then) stays as it is for that point (H).
+				$missing = array_values(
+					array_filter(
+						$missing,
+						static function ( $number ) use ( $points, $state ) {
+							return (int) $state['option_id'] <= $points[ $number ]['max_option'];
+						}
+					)
+				);
+				if ( array() === $missing ) {
+					return;
+				}
+			}
+			$form = is_array( $state ) ? self::form_of( $kind, $id, $state, $override ) : null;
+			if ( 'post' === $kind && is_array( $form ) && self::skipped( $form['row'] ) ) {
 				return;
 			}
 			$sha = is_array( $form ) ? self::store( $form ) : null;
 			if ( null === $sha ) {
-				self::open_marks( $id, $missing );
+				self::open_marks( $kind, $id, $missing );
 				return;
 			}
-			if ( ! self::calls()->insert_marks( 'post', (string) $id, $missing, $sha ) ) {
-				self::log( 'the marks of post ' . $id . ' for the points ' . implode( ',', $missing ) . ' could not be written' );
-				self::open_marks( $id, $missing );
+			if ( ! $calls->insert_marks( $kind, (string) $id, $missing, $sha ) ) {
+				self::log( 'the marks of ' . $kind . ' ' . $id . ' for the points ' . implode( ',', $missing ) . ' could not be written' );
+				self::open_marks( $kind, $id, $missing );
 			}
 		} finally {
 			self::give_lock( $name );
@@ -705,28 +912,63 @@ final class AB_MCP_Restore_Points {
 	}
 
 	/**
+	 * Whether an object was made after a point and needs no image of it: a
+	 * post above its highest id or one of its auto-drafts (A, Codex A2), a
+	 * term above its highest term_id (H). An option row is known only once
+	 * it is read (record()).
+	 *
+	 * @param string     $kind  Kind.
+	 * @param int|string $id    Id.
+	 * @param array      $point The point.
+	 * @return bool
+	 */
+	private static function made_after( $kind, $id, array $point ) {
+		if ( 'post' === $kind ) {
+			return $id > $point['max_id'] || in_array( $id, $point['auto_drafts'], true );
+		}
+		return 'term' === $kind && $id > $point['max_term'];
+	}
+
+	/**
+	 * The image of an object as a form for AB_MCP_Sync_Canon::encode().
+	 *
+	 * @param string     $kind     Kind.
+	 * @param int|string $id       Id.
+	 * @param array      $state    What the calls read.
+	 * @param array      $override See record().
+	 * @return array|null
+	 */
+	private static function form_of( $kind, $id, array $state, array $override ) {
+		if ( 'post' === $kind ) {
+			return self::form( $id, $state, $override );
+		}
+		return 'term' === $kind ? self::term_form( $id, $state ) : self::option_form( $id, $state );
+	}
+
+	/**
 	 * P1 of the Steuerung: this request reads the role as not staging with
 	 * no decision stored (with the push branch a request under another
 	 * address, or the live site after a push of the host). The recording
 	 * rests and nothing ends: no lock, no image, no mark. A point the change
-	 * leaves without the post's image is incomplete (sentence 46); marks
+	 * leaves without the object's image is incomplete (sentence 46); marks
 	 * that cannot be read count as missing.
 	 *
-	 * @param int   $id   Post.
-	 * @param int[] $todo Numbers of the points that would record it.
+	 * @param string     $kind Kind.
+	 * @param int|string $id   Id.
+	 * @param int[]      $todo Numbers of the points that would record it.
 	 */
-	private static function rest( $id, array $todo ) {
+	private static function rest( $kind, $id, array $todo ) {
 		self::load();
-		$have    = self::available() ? self::marks_of( 'post', (string) $id, $todo ) : null;
+		$have    = self::available() ? self::marks_of( $kind, (string) $id, $todo ) : null;
 		$missing = null === $have ? $todo : array_values( array_diff( $todo, $have ) );
 		if ( array() !== $missing ) {
-			self::log( 'post ' . $id . ' changes in a request that does not read the role as staging' );
+			self::log( $kind . ' ' . $id . ' changes in a request that does not read the role as staging' );
 			self::note_incomplete( $missing );
 		}
 	}
 
 	/**
-	 * Open marks for a post: its points are incomplete for good (Codex A4),
+	 * Open marks for an object: its points are incomplete for good (Codex A4),
 	 * and no later change closes them (INSERT IGNORE, and marks_of() counts
 	 * them). Then the note in OPTION with the time of this change, which
 	 * the card says (sentence 46, PB8; a mark has no time) and after which
@@ -736,16 +978,17 @@ final class AB_MCP_Restore_Points {
 	 * complete (B3 after Codex); where that cannot be read, it counts as
 	 * open (B4).
 	 *
-	 * @param int   $id     Post.
-	 * @param int[] $points Numbers.
+	 * @param string     $kind   Kind.
+	 * @param int|string $id     Id.
+	 * @param int[]      $points Numbers.
 	 */
-	private static function open_marks( $id, array $points ) {
-		if ( ! self::calls()->insert_marks( 'post', (string) $id, $points, '' ) ) {
-			self::log( 'neither the image nor an open mark of post ' . $id . ' could be written for the points ' . implode( ',', $points ) );
+	private static function open_marks( $kind, $id, array $points ) {
+		if ( ! self::calls()->insert_marks( $kind, (string) $id, $points, '' ) ) {
+			self::log( 'neither the image nor an open mark of ' . $kind . ' ' . $id . ' could be written for the points ' . implode( ',', $points ) );
 			self::note_incomplete( $points );
 			return;
 		}
-		$closed = self::marks_of( 'post', (string) $id, $points, true );
+		$closed = self::marks_of( $kind, (string) $id, $points, true );
 		self::note_incomplete( null === $closed ? $points : array_values( array_diff( $points, $closed ) ) );
 	}
 
@@ -753,7 +996,7 @@ final class AB_MCP_Restore_Points {
 	 * C 4: note at each of these points in OPTION that it is incomplete
 	 * since now («unvollständig seit <Zeit>»), where not even an open mark
 	 * could be written or what a change reaches could not be read. A point
-	 * noted so records nothing further (record_post()). Where the note
+	 * noted so records nothing further (record()). Where the note
 	 * cannot be written either, PHP's error log says so; «Back to» then
 	 * still finds the point incomplete where a post changed without a mark
 	 * (G 2). Under the short lock of OPTION, which comes last (build rule
@@ -856,6 +1099,61 @@ final class AB_MCP_Restore_Points {
 			'row'   => $row,
 			'meta'  => $meta,
 			'terms' => $terms,
+		);
+	}
+
+	/**
+	 * The image of a term (H): its row, its rows in term_taxonomy without
+	 * the count (derived; «Back to» counts again), its meta rows with their
+	 * meta_id and NULL as NULL (a reader of its own, as for posts: PB13).
+	 *
+	 * @param int   $id    Term.
+	 * @param array $state What read_term() read.
+	 * @return array|null
+	 */
+	public static function term_form( $id, array $state ) {
+		if ( ! isset( $state['row'], $state['tt'], $state['meta'] ) || ! is_array( $state['row'] ) ) {
+			return null;
+		}
+		$tt = array();
+		foreach ( (array) $state['tt'] as $one ) {
+			$tt[] = array( (int) $one['term_taxonomy_id'], (string) $one['taxonomy'], (string) $one['description'], (int) $one['parent'] );
+		}
+		$meta = array();
+		foreach ( (array) $state['meta'] as $one ) {
+			$meta[] = array( (int) $one['meta_id'], (string) $one['meta_key'], null === $one['meta_value'] ? null : (string) $one['meta_value'] );
+		}
+		return array(
+			'v'    => 1,
+			'kind' => 'term',
+			'id'   => (int) $id,
+			'row'  => array(
+				'name'       => (string) $state['row']['name'],
+				'slug'       => (string) $state['row']['slug'],
+				'term_group' => (int) $state['row']['term_group'],
+			),
+			'tt'   => $tt,
+			'meta' => $meta,
+		);
+	}
+
+	/**
+	 * The image of an option row (H): its value as stored and its flag.
+	 *
+	 * @param string $name  Option name.
+	 * @param array  $state What read_option() read.
+	 * @return array|null
+	 */
+	public static function option_form( $name, array $state ) {
+		if ( ! isset( $state['value'], $state['autoload'] ) ) {
+			return null;
+		}
+		return array(
+			'v'        => 1,
+			'kind'     => 'option',
+			'id'       => (string) $name,
+			'value'    => (string) $state['value'],
+			'autoload' => (string) $state['autoload'],
 		);
 	}
 
@@ -1061,6 +1359,10 @@ final class AB_MCP_Restore_Points {
 				'max_id'      => isset( $point['max_id'] ) ? (int) $point['max_id'] : 0,
 				'auto_drafts' => array_values( array_map( 'intval', isset( $point['auto_drafts'] ) ? (array) $point['auto_drafts'] : array() ) ),
 				'later'       => array_values( array_map( 'intval', isset( $point['later'] ) ? (array) $point['later'] : array() ) ),
+				// H: the highest term_id and option_id when it was set; a
+				// point without them counts every term and row as there.
+				'max_term'    => isset( $point['max_term'] ) ? (int) $point['max_term'] : PHP_INT_MAX,
+				'max_option'  => isset( $point['max_option'] ) ? (int) $point['max_option'] : PHP_INT_MAX,
 				'incomplete'  => isset( $point['incomplete'] ) ? (int) $point['incomplete'] : 0,
 			);
 		}
@@ -1547,6 +1849,8 @@ final class AB_MCP_Restore_Points {
 					'max_id'      => $facts['max_id'],
 					'auto_drafts' => $facts['auto_drafts'],
 					'later'       => $facts['later'],
+					'max_term'    => isset( $facts['max_term'] ) ? (int) $facts['max_term'] : PHP_INT_MAX,
+					'max_option'  => isset( $facts['max_option'] ) ? (int) $facts['max_option'] : PHP_INT_MAX,
 					'incomplete'  => 0,
 				);
 				$state['points'][ $point['number'] ] = $point;
@@ -2120,6 +2424,129 @@ final class AB_MCP_Restore_Points {
 	}
 
 	/**
+	 * Whether a decoded image is the form of its kind this code writes, of
+	 * the object its mark names.
+	 *
+	 * @param mixed      $form Form.
+	 * @param string     $kind Kind of the mark.
+	 * @param int|string $id   Id the mark names (the name of an option).
+	 * @return bool
+	 */
+	private static function valid_form( $form, $kind, $id ) {
+		if ( 'post' === $kind ) {
+			return self::valid( $form, (int) $id );
+		}
+		if ( ! is_array( $form ) || 1 !== ( $form['v'] ?? null ) || $kind !== ( $form['kind'] ?? null ) ) {
+			return false;
+		}
+		if ( 'option' === $kind ) {
+			return (string) $id === ( $form['id'] ?? null ) && is_string( $form['value'] ?? null ) && is_string( $form['autoload'] ?? null );
+		}
+		if ( 'term' !== $kind || (int) $id !== ( $form['id'] ?? null ) || ! is_string( $form['row']['name'] ?? null ) || ! is_string( $form['row']['slug'] ?? null ) || ! is_int( $form['row']['term_group'] ?? null ) || ! is_array( $form['tt'] ?? null ) || ! is_array( $form['meta'] ?? null ) ) {
+			return false;
+		}
+		foreach ( $form['tt'] as $one ) {
+			if ( ! is_array( $one ) || 4 !== count( $one ) || ! is_int( $one[0] ) || ! is_string( $one[1] ) || ! is_string( $one[2] ) || ! is_int( $one[3] ) ) {
+				return false;
+			}
+		}
+		foreach ( $form['meta'] as $one ) {
+			if ( ! is_array( $one ) || 3 !== count( $one ) || ! is_int( $one[0] ) || ! is_string( $one[1] ) || ! ( is_string( $one[2] ) || null === $one[2] ) ) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * Write one object back to its image, raw («Back to», through
+	 * AB_MCP_Restore_Points_Calls::put_back()).
+	 *
+	 * @param array $form Valid form.
+	 * @return string '' when written, else why not (see write_post()).
+	 */
+	public static function write_form( array $form ) {
+		if ( 'term' === $form['kind'] ) {
+			return self::write_term( $form );
+		}
+		return 'option' === $form['kind'] ? self::write_option( $form ) : self::write_post( $form );
+	}
+
+	/**
+	 * Write a term back to its image (H), raw: its row (made again under
+	 * its id where it is gone), its rows in term_taxonomy but the
+	 * count (which the run after counts again), its meta rows as in the
+	 * image with their meta_id. Before the relations of posts, which need
+	 * the term to stand (write_terms()).
+	 *
+	 * @param array $form Valid form.
+	 * @return string '' when written, else why not: 'taken' (a row of
+	 *                term_taxonomy of the image belongs to another term),
+	 *                'meta_id', 'database'.
+	 */
+	private static function write_term( array $form ) {
+		global $wpdb;
+		$id  = (int) $form['id'];
+		$row = $form['row'];
+		$now = AB_MCP_Restore_Points_Calls::select( $wpdb->prepare( "SELECT term_id FROM {$wpdb->terms} WHERE term_id = %d FOR UPDATE", $id ) );
+		if ( null === $now ) {
+			return 'database';
+		}
+		$sql = array() !== $now
+			? $wpdb->prepare( "UPDATE {$wpdb->terms} SET name = %s, slug = %s, term_group = %d WHERE term_id = %d", $row['name'], $row['slug'], $row['term_group'], $id )
+			: $wpdb->prepare( "INSERT INTO {$wpdb->terms} ( term_id, name, slug, term_group ) VALUES ( %d, %s, %s, %d )", $id, $row['name'], $row['slug'], $row['term_group'] );
+		$done = $wpdb->query( $sql ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- prepared above.
+		if ( false === $done || '' !== (string) $wpdb->last_error ) {
+			return 'database';
+		}
+		foreach ( $form['tt'] as $one ) {
+			list( $tt, $taxonomy, $description, $parent ) = $one;
+			$now = AB_MCP_Restore_Points_Calls::select( $wpdb->prepare( "SELECT term_id FROM {$wpdb->term_taxonomy} WHERE term_taxonomy_id = %d FOR UPDATE", $tt ) );
+			if ( null === $now ) {
+				return 'database';
+			}
+			if ( array() !== $now && (int) $now[0]['term_id'] !== $id ) {
+				return 'taken';
+			}
+			$sql  = array() !== $now
+				? $wpdb->prepare( "UPDATE {$wpdb->term_taxonomy} SET taxonomy = %s, description = %s, parent = %d WHERE term_taxonomy_id = %d", $taxonomy, $description, $parent, $tt )
+				: $wpdb->prepare( "INSERT INTO {$wpdb->term_taxonomy} ( term_taxonomy_id, term_id, taxonomy, description, parent, count ) VALUES ( %d, %d, %s, %s, %d, 0 )", $tt, $id, $taxonomy, $description, $parent );
+			$done = $wpdb->query( $sql ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- prepared above.
+			if ( false === $done || '' !== (string) $wpdb->last_error ) {
+				return 'database';
+			}
+			self::$terms_touched[] = $tt;
+			self::$terms_written[] = $tt;
+		}
+		return self::write_meta( $id, $form['meta'], 'term' );
+	}
+
+	/**
+	 * Write an option row back to its image (H), raw, by its exact name; a
+	 * row that is gone comes back. Where a row of another spelling stands
+	 * under the name (option_name is compared without case), nothing.
+	 *
+	 * @param array $form Valid form.
+	 * @return string '' when written, else 'name' or 'database'.
+	 */
+	private static function write_option( array $form ) {
+		global $wpdb;
+		$name = (string) $form['id'];
+		$now  = AB_MCP_Restore_Points_Calls::select( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name = %s FOR UPDATE", $name ) );
+		if ( null === $now ) {
+			return 'database';
+		}
+		if ( array() !== $now && (string) $now[0]['option_name'] !== $name ) {
+			return 'name';
+		}
+		$sql  = array() !== $now
+			? $wpdb->prepare( "UPDATE {$wpdb->options} SET option_value = %s, autoload = %s WHERE option_name = %s", $form['value'], $form['autoload'], $name )
+			: $wpdb->prepare( "INSERT INTO {$wpdb->options} ( option_name, option_value, autoload ) VALUES ( %s, %s, %s )", $name, $form['value'], $form['autoload'] );
+		$done = $wpdb->query( $sql ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- prepared above.
+		return false !== $done && '' === (string) $wpdb->last_error ? '' : 'database';
+	}
+
+	/**
 	 * Write one post back to its image, raw (write_back() and «Back to»,
 	 * through AB_MCP_Restore_Points_Calls::put_back()).
 	 *
@@ -2171,26 +2598,30 @@ final class AB_MCP_Restore_Points {
 	}
 
 	/**
-	 * Replace the meta rows of a post but those of list (a) by the image's.
+	 * Replace the meta rows of a post but those of list (a), or all meta
+	 * rows of a term, by the image's.
 	 *
-	 * @param int   $id   Post.
-	 * @param array $meta Rows of the image: [ meta_id, key, value|null ].
+	 * @param int    $id   Post or term.
+	 * @param array  $meta Rows of the image: [ meta_id, key, value|null ].
+	 * @param string $kind 'post' or 'term'.
 	 * @return string '' or why not.
 	 */
-	private static function write_meta( $id, array $meta ) {
+	private static function write_meta( $id, array $meta, $kind = 'post' ) {
 		global $wpdb;
-		$rows = AB_MCP_Restore_Points_Calls::select( $wpdb->prepare( "SELECT meta_id, meta_key FROM {$wpdb->postmeta} WHERE post_id = %d FOR UPDATE", $id ) );
+		$table  = 'term' === $kind ? $wpdb->termmeta : $wpdb->postmeta;
+		$column = 'term' === $kind ? 'term_id' : 'post_id';
+		$rows   = AB_MCP_Restore_Points_Calls::select( $wpdb->prepare( "SELECT meta_id, meta_key FROM $table WHERE $column = %d FOR UPDATE", $id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table and column from $wpdb and this function.
 		if ( null === $rows ) {
 			return 'database';
 		}
 		$gone = array();
 		foreach ( $rows as $row ) {
-			if ( ! self::kept( (string) $row['meta_key'] ) ) {
+			if ( 'term' === $kind || ! self::kept( (string) $row['meta_key'] ) ) {
 				$gone[] = (int) $row['meta_id'];
 			}
 		}
 		foreach ( array_chunk( $gone, 500 ) as $chunk ) {
-			if ( false === $wpdb->query( "DELETE FROM {$wpdb->postmeta} WHERE meta_id IN ( " . implode( ', ', $chunk ) . ' )' ) || '' !== (string) $wpdb->last_error ) { // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- ids cast.
+			if ( false === $wpdb->query( "DELETE FROM $table WHERE meta_id IN ( " . implode( ', ', $chunk ) . ' )' ) || '' !== (string) $wpdb->last_error ) { // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- ids cast.
 				return 'database';
 			}
 		}
@@ -2204,7 +2635,7 @@ final class AB_MCP_Restore_Points {
 			$meta
 		);
 		foreach ( array_chunk( $want, 500 ) as $chunk ) {
-			$taken = AB_MCP_Restore_Points_Calls::select( "SELECT meta_id FROM {$wpdb->postmeta} WHERE meta_id IN ( " . implode( ', ', $chunk ) . ' )' );
+			$taken = AB_MCP_Restore_Points_Calls::select( "SELECT meta_id FROM $table WHERE meta_id IN ( " . implode( ', ', $chunk ) . ' )' ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- ids cast.
 			if ( null === $taken ) {
 				return 'database';
 			}
@@ -2219,7 +2650,7 @@ final class AB_MCP_Restore_Points {
 		foreach ( $meta as $one ) {
 			$tuple = $wpdb->prepare( '( %d, %d, %s, ', $one[0], $id, $one[1] ) . ( null === $one[2] ? 'NULL' : $wpdb->prepare( '%s', $one[2] ) ) . ' )';
 			if ( array() !== $batch && $size + strlen( $tuple ) > self::CHUNK ) {
-				if ( ! self::insert_meta( $batch ) ) {
+				if ( ! self::insert_meta( $table, $column, $batch ) ) {
 					return 'database';
 				}
 				$batch = array();
@@ -2228,18 +2659,20 @@ final class AB_MCP_Restore_Points {
 			$batch[] = $tuple;
 			$size   += strlen( $tuple );
 		}
-		return array() === $batch || self::insert_meta( $batch ) ? '' : 'database';
+		return array() === $batch || self::insert_meta( $table, $column, $batch ) ? '' : 'database';
 	}
 
 	/**
 	 * Insert meta rows.
 	 *
+	 * @param string   $table  postmeta or termmeta, with the prefix.
+	 * @param string   $column post_id or term_id.
 	 * @param string[] $values Prepared tuples.
 	 * @return bool
 	 */
-	private static function insert_meta( array $values ) {
+	private static function insert_meta( $table, $column, array $values ) {
 		global $wpdb;
-		$done = $wpdb->query( "INSERT INTO {$wpdb->postmeta} ( meta_id, post_id, meta_key, meta_value ) VALUES " . implode( ', ', $values ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared -- tuples prepared.
+		$done = $wpdb->query( "INSERT INTO $table ( meta_id, $column, meta_key, meta_value ) VALUES " . implode( ', ', $values ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared -- tuples prepared, table and column from write_meta().
 		return false !== $done && '' === (string) $wpdb->last_error;
 	}
 
@@ -2489,7 +2922,8 @@ final class AB_MCP_Restore_Points {
 		);
 		foreach ( $marks as $mark ) {
 			$id = (int) $mark['object_id'];
-			if ( isset( $there[ $id ] ) ) {
+			// A term or an option row goes back, there or not (H).
+			if ( 'post' !== (string) $mark['kind'] || isset( $there[ $id ] ) ) {
 				++$out['written'];
 				continue;
 			}
@@ -2633,7 +3067,8 @@ final class AB_MCP_Restore_Points {
 	 * @param int   $number Number of the point.
 	 * @param array $run    The run.
 	 * @return array why (and what the sentence names) where it stops; else
-	 *               result, point, ids (written back), trashed, terms (touched).
+	 *               result, point, ids (posts written back), trashed, terms
+	 *               (touched), tt (of the terms written back).
 	 */
 	private static function back_in( $number, array $run ) {
 		global $wpdb;
@@ -2641,7 +3076,7 @@ final class AB_MCP_Restore_Points {
 		// The metadata lock a write takes (FOR UPDATE), on no row (WHERE
 		// 0 = 1): taken now, a later write of the same table needs no new
 		// one, which a waiting ALTER would hold up (a deadlock).
-		foreach ( array( $wpdb->posts, $wpdb->postmeta, $wpdb->term_relationships, $wpdb->term_taxonomy, $wpdb->options, self::table( 'marks' ), self::table( 'images' ) ) as $table ) {
+		foreach ( array( $wpdb->posts, $wpdb->postmeta, $wpdb->term_relationships, $wpdb->terms, $wpdb->term_taxonomy, $wpdb->termmeta, $wpdb->options, self::table( 'marks' ), self::table( 'images' ) ) as $table ) {
 			if ( null === AB_MCP_Restore_Points_Calls::select( "SELECT 1 FROM `$table` WHERE 0 = 1 FOR UPDATE" ) ) {
 				return $database;
 			}
@@ -2692,18 +3127,26 @@ final class AB_MCP_Restore_Points {
 		if ( null === $new ) {
 			return $database;
 		}
+		// Terms first: the relations of posts need them to stand (H).
+		$order = array_flip( array( 'term', 'option', 'post' ) );
 		usort(
 			$marks,
-			static function ( $a, $b ) {
-				return array( (string) $a['kind'], (int) $a['object_id'] ) <=> array( (string) $b['kind'], (int) $b['object_id'] );
+			static function ( $a, $b ) use ( $order ) {
+				$kind_a = $order[ (string) $a['kind'] ] ?? 3;
+				$kind_b = $order[ (string) $b['kind'] ] ?? 3;
+				$id_a   = 'option' === (string) $a['kind'] ? (string) $a['object_id'] : (int) $a['object_id'];
+				$id_b   = 'option' === (string) $b['kind'] ? (string) $b['object_id'] : (int) $b['object_id'];
+				return array( $kind_a, $id_a ) <=> array( $kind_b, $id_b );
 			}
 		);
 		$calls               = self::calls();
 		$total               = count( $marks ) + count( $new );
 		$ids                 = array();
+		$written             = 0;
 		$trashed             = array();
 		$kept                = 0;
 		self::$terms_touched = array();
+		self::$terms_written = array();
 		foreach ( $marks as $mark ) {
 			if ( time() >= $run['until'] ) {
 				return array(
@@ -2711,13 +3154,14 @@ final class AB_MCP_Restore_Points {
 					'count' => $total,
 				);
 			}
-			$id   = (int) $mark['object_id'];
-			$text = 'post' === (string) $mark['kind'] ? self::image( (string) $mark['sha'] ) : null;
+			$kind = (string) $mark['kind'];
+			$id   = 'option' === $kind ? (string) $mark['object_id'] : (int) $mark['object_id'];
+			$text = self::image( (string) $mark['sha'] );
 			$form = null === $text ? null : AB_MCP_Sync_Canon::decode( $text );
-			if ( ! self::valid( $form, $id ) ) {
+			if ( ! self::valid_form( $form, $kind, $id ) ) {
 				return array( 'why' => 'image' );
 			}
-			if ( 'attachment' === (string) $form['row']['post_type'] ) {
+			if ( 'post' === $kind && 'attachment' === (string) $form['row']['post_type'] ) {
 				$there = AB_MCP_Restore_Points_Calls::select( $wpdb->prepare( "SELECT ID FROM {$wpdb->posts} WHERE ID = %d", $id ) );
 				if ( null === $there ) {
 					return $database;
@@ -2732,7 +3176,10 @@ final class AB_MCP_Restore_Points {
 			if ( '' !== $why ) {
 				return array( 'why' => 'database' === $why ? 'database' : 'image' );
 			}
-			$ids[] = $id;
+			if ( 'post' === $kind ) {
+				$ids[] = $id;
+			}
+			++$written;
 		}
 		$trash = $calls->has_trash();
 		foreach ( $new as $post ) {
@@ -2771,7 +3218,7 @@ final class AB_MCP_Restore_Points {
 			'time'    => $point['time'],
 			'user'    => $run['user'],
 			'at'      => time(),
-			'written' => count( $ids ),
+			'written' => $written,
 			'trash'   => count( $trashed ),
 			'kept'    => $kept,
 		);
@@ -2786,6 +3233,7 @@ final class AB_MCP_Restore_Points {
 			'ids'     => $ids,
 			'trashed' => $trashed,
 			'terms'   => array_values( array_unique( self::$terms_touched ) ),
+			'tt'      => array_values( array_unique( self::$terms_written ) ),
 		);
 	}
 
@@ -2853,7 +3301,8 @@ final class AB_MCP_Restore_Points {
 
 	/**
 	 * G 5, after the COMMIT; changes no content: the caches of this request,
-	 * the counts of the terms whose relations changed, the caches of the
+	 * those of the terms put back (H), the counts of the terms whose
+	 * relations changed or that were put back, the caches of the
 	 * builders of the posts written back, what the shop derives of its
 	 * products (the two calls the probe showed: its lookup row and its
 	 * caches across requests; PB10), the page cache, the action of Naht 3
@@ -2869,6 +3318,11 @@ final class AB_MCP_Restore_Points {
 				wp_cache_flush();
 			},
 			'terms'      => static function () use ( $done ) {
+				if ( array() !== $done['tt'] ) {
+					// The caches of the terms put back, and the hierarchy of
+					// their taxonomies the core keeps in an option.
+					clean_term_cache( $done['tt'] );
+				}
 				self::recount( $done['terms'] );
 			},
 			'builders'   => static function () use ( $done ) {
@@ -3352,17 +3806,20 @@ final class AB_MCP_Restore_Points_Calls {
 
 	/**
 	 * What a new point notes of the posts: the highest id, the auto-drafts,
-	 * the posts whose time of change lies after $time (PA2).
+	 * the posts whose time of change lies after $time (PA2); and the highest
+	 * term_id and option_id (H).
 	 *
 	 * @param int $time The time of the point.
-	 * @return array{max_id:int,auto_drafts:int[],later:int[]}|null
+	 * @return array{max_id:int,auto_drafts:int[],later:int[],max_term:int,max_option:int}|null
 	 */
 	public function post_facts( $time ) {
 		global $wpdb;
-		$max   = self::select( "SELECT MAX(ID) AS id FROM {$wpdb->posts}" );
-		$auto  = self::select( "SELECT ID FROM {$wpdb->posts} WHERE post_status = 'auto-draft' ORDER BY ID" );
-		$later = self::select( $wpdb->prepare( "SELECT ID FROM {$wpdb->posts} WHERE post_modified_gmt > %s ORDER BY ID", gmdate( 'Y-m-d H:i:s', (int) $time ) ) );
-		if ( null === $max || null === $auto || null === $later ) {
+		$max    = self::select( "SELECT MAX(ID) AS id FROM {$wpdb->posts}" );
+		$auto   = self::select( "SELECT ID FROM {$wpdb->posts} WHERE post_status = 'auto-draft' ORDER BY ID" );
+		$later  = self::select( $wpdb->prepare( "SELECT ID FROM {$wpdb->posts} WHERE post_modified_gmt > %s ORDER BY ID", gmdate( 'Y-m-d H:i:s', (int) $time ) ) );
+		$term   = self::select( "SELECT MAX(term_id) AS id FROM {$wpdb->terms}" );
+		$option = self::select( "SELECT MAX(option_id) AS id FROM {$wpdb->options}" );
+		if ( null === $max || null === $auto || null === $later || null === $term || null === $option ) {
 			return null;
 		}
 		$ids = static function ( array $rows ) {
@@ -3377,6 +3834,8 @@ final class AB_MCP_Restore_Points_Calls {
 			'max_id'      => isset( $max[0]['id'] ) ? (int) $max[0]['id'] : 0,
 			'auto_drafts' => $ids( $auto ),
 			'later'       => $ids( $later ),
+			'max_term'    => isset( $term[0]['id'] ) ? (int) $term[0]['id'] : 0,
+			'max_option'  => isset( $option[0]['id'] ) ? (int) $option[0]['id'] : 0,
 		);
 	}
 
@@ -3519,6 +3978,64 @@ final class AB_MCP_Restore_Points_Calls {
 	}
 
 	/**
+	 * A term as stored (H): its row, its rows in term_taxonomy, its meta
+	 * rows with NULL as NULL.
+	 *
+	 * @param int $id Term id.
+	 * @return array{row:array,tt:array,meta:array}|false|null False when
+	 *         there is no such term, null when it could not be read.
+	 */
+	public function read_term( $id ) {
+		global $wpdb;
+		$id  = (int) $id;
+		$row = self::select( $wpdb->prepare( "SELECT name, slug, term_group FROM {$wpdb->terms} WHERE term_id = %d", $id ) );
+		if ( null === $row ) {
+			return null;
+		}
+		if ( array() === $row ) {
+			return false;
+		}
+		$tt   = self::select( $wpdb->prepare( "SELECT term_taxonomy_id, taxonomy, description, parent FROM {$wpdb->term_taxonomy} WHERE term_id = %d ORDER BY term_taxonomy_id ASC", $id ) );
+		$meta = self::select( $wpdb->prepare( "SELECT meta_id, meta_key, meta_value FROM {$wpdb->termmeta} WHERE term_id = %d ORDER BY meta_id ASC", $id ) );
+		if ( null === $tt || null === $meta ) {
+			return null;
+		}
+		return array(
+			'row'  => $row[0],
+			'tt'   => $tt,
+			'meta' => $meta,
+		);
+	}
+
+	/**
+	 * An option row as stored (H), by its exact name: its value and flag.
+	 *
+	 * @param string $name Option name.
+	 * @return array{option_id:int,value:string,autoload:string}|false|null
+	 *         False when there is none; null when it could not be read, or
+	 *         where a row of another spelling answers (option_name is
+	 *         compared without case): that is not this one.
+	 */
+	public function read_option( $name ) {
+		global $wpdb;
+		$rows = self::select( $wpdb->prepare( "SELECT option_id, option_name, option_value, autoload FROM {$wpdb->options} WHERE option_name = %s", (string) $name ) );
+		if ( null === $rows ) {
+			return null;
+		}
+		if ( array() === $rows ) {
+			return false;
+		}
+		if ( (string) $rows[0]['option_name'] !== (string) $name ) {
+			return null;
+		}
+		return array(
+			'option_id' => (int) $rows[0]['option_id'],
+			'value'     => (string) $rows[0]['option_value'],
+			'autoload'  => (string) $rows[0]['autoload'],
+		);
+	}
+
+	/**
 	 * Write the pieces of an image, each with REPLACE (a piece that is there
 	 * gets its time renewed).
 	 *
@@ -3650,13 +4167,13 @@ final class AB_MCP_Restore_Points_Calls {
 	}
 
 	/**
-	 * Write one post back to its image (AB_MCP_Restore_Points::write_post()).
+	 * Write one object back to its image (AB_MCP_Restore_Points::write_form()).
 	 *
 	 * @param array $form Valid form.
 	 * @return string '' when written, else why not.
 	 */
 	public function put_back( array $form ) {
-		return AB_MCP_Restore_Points::write_post( $form );
+		return AB_MCP_Restore_Points::write_form( $form );
 	}
 
 	/**

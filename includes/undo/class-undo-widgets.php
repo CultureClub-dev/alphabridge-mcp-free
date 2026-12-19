@@ -530,6 +530,10 @@ class AB_MCP_Undo_Widgets extends AB_MCP_Undo_Objects {
 	 */
 	private static function write_row( $name, array $state ) {
 		global $wpdb;
+		// The row is written past the core's announcements: the restore
+		// points of a staging copy keep it first (S1, H).
+		require_once dirname( __DIR__ ) . '/class-restore-points.php';
+		AB_MCP_Restore_Points::before_change( 'option', (string) $name );
 		$now = self::row( $name );
 		if ( null === $now ) {
 			return false;

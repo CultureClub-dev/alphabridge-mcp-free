@@ -33,6 +33,14 @@
  * sentence 37; after it, it runs. A change after «Back to» to a post
  * without a mark gives a mark of the point with the state after it.
  *
+ * Z6 (part 2c, H, A7): the assistant changes the name of a category, a
+ * widget, a setting of the site and the theme with its own tools, then a
+ * person changes the same category and another setting. «Back to»: the
+ * four stand as at the point, the category with the change by hand too;
+ * the setting only the person changed stays; cron, transients and the
+ * active plugins are not touched; a new category and a new option row
+ * stay as they are, also after a second change by the assistant.
+ *
  * @package AlphaBridge_MCP
  */
 
@@ -611,7 +619,141 @@ final class RestorePointsBackTest extends TestCase {
 		self::assertSame( $after, self::rows( $quiet ), 'its image is the state after «Back to»' );
 	}
 
+	/* ------------------------------------------------- Z6 (part 2c) */
+
+	public function testWhatOnlyTheAssistantChangesGoesBackAlsoAfterAChangeByHand(): void {
+		global $wpdb;
+		\AB_MCP_Settings::set( \AB_MCP_Site_Mode::KEY, \AB_MCP_Site_Mode::FULL );
+		switch_theme( 'twentytwentyfive' );
+		$made = wp_insert_term( 'Z6 at the point', 'category', array( 'description' => 'As at the point.' ) );
+		self::assertIsArray( $made );
+		$term = (int) $made['term_id'];
+		self::assertIsInt( add_term_meta( $term, 'ab_z6', 'at the point' ) );
+		update_option(
+			'widget_text',
+			array(
+				2              => array(
+					'title'  => 'At the point',
+					'text'   => 'The text at the point.',
+					'filter' => false,
+					'visual' => false,
+				),
+				'_multiwidget' => 1,
+			)
+		);
+		update_option( 'blogname', 'Z6 at the point' );
+		update_option( 'blogdescription', 'Z6 at the point' );
+		$ai_options = array( 'widget_text', 'blogname', 'template', 'stylesheet' );
+		$first      = AB_MCP_Restore_Points::first_point();
+		self::assertIsArray( $first, 'the first point is set: ' . ( is_string( $first ) ? $first : '' ) );
+		$number = (int) $first['number'];
+		$at     = array( 'term' => self::term_rows( $term ) );
+		foreach ( $ai_options as $name ) {
+			$at[ $name ] = self::option_row( $name );
+		}
+		$plugins = (array) get_option( 'active_plugins', array() );
+
+		// The assistant, with its own tools through the gate: the name of a
+		// category, a widget, a setting of the site, the theme; a new
+		// category; and in a call of its own cron, a transient and the list
+		// of active plugins, which never go back.
+		self::tool( 'wp_update_term', array( 'term_id' => $term, 'taxonomy' => 'category', 'name' => 'Z6 by the assistant' ) );
+		self::tool( 'wp_update_widget', array( 'id' => 'text-2', 'settings' => array( 'title' => 'By the assistant' ) ) );
+		self::tool( 'wp_update_site_settings', array( 'title' => 'Z6 by the assistant' ) );
+		self::tool( 'wp_activate_theme', array( 'theme' => 'twentytwentyfour' ) );
+		$new = (int) self::tool( 'wp_create_term', array( 'taxonomy' => 'category', 'name' => 'Z6 made by the assistant' ) )['term_id'];
+		self::assertGreaterThan( 0, $new );
+		self::tool( 'wp_update_term', array( 'term_id' => $new, 'taxonomy' => 'category', 'name' => 'Z6 made, then renamed by the assistant' ) );
+		$answer = AB_MCP_REST_Controller::run_tool(
+			'wp_update_option',
+			array(
+				'capability' => 'manage_options',
+				'callback'   => static function () use ( $plugins ) {
+					wp_schedule_single_event( time() + HOUR_IN_SECONDS, 'ab_z6_event' );
+					set_transient( 'ab_z6', 'by the assistant', HOUR_IN_SECONDS );
+					update_option( 'active_plugins', array_merge( $plugins, array( 'ab-z6/none.php' ) ) );
+					add_option( 'ab_z6_new', 'made by the assistant' );
+					update_option( 'ab_z6_new', 'then changed by the assistant' );
+					return array( 'updated' => true );
+				},
+			),
+			array()
+		);
+		self::assertSame( array( 'updated' => true ), $answer, is_wp_error( $answer ) ? $answer->get_error_message() : '' );
+		self::assertSame( 'twentytwentyfour', self::option_row( 'stylesheet' )['option_value'], 'the theme was switched' );
+		// A person: the same category, and a setting the assistant did not touch.
+		self::assertIsArray( wp_update_term( $term, 'category', array( 'name' => 'Z6 by hand after it' ) ) );
+		self::assertTrue( (bool) update_term_meta( $term, 'ab_z6', 'by hand after it' ) );
+		self::assertTrue( update_option( 'blogdescription', 'Z6 by hand' ) );
+		$untouched = self::untouched();
+		$made_new  = self::term_rows( $new );
+
+		AB_MCP_Restore_Points::forget();
+		$result = AB_MCP_Restore_Points::go_back( $number, self::a_run() );
+		self::assertIsArray( $result, $result instanceof WP_Error ? $result->get_error_message() : '' );
+		self::assertSame( 0, $result['kept'] );
+		self::assertSame( $at['term'], self::term_rows( $term ), 'the category as at the point, with the change by hand after it' );
+		foreach ( $ai_options as $name ) {
+			self::assertSame( $at[ $name ], self::option_row( $name ), $name . ' as at the point' );
+		}
+		self::assertSame( 'Z6 by hand', self::option_row( 'blogdescription' )['option_value'], 'a setting only a person changed stays' );
+		self::assertSame( $untouched, self::untouched(), 'cron, the transients and the active plugins are not touched' );
+		self::assertSame( $made_new, self::term_rows( $new ), 'a new category stays as it is' );
+		self::assertSame( 'then changed by the assistant', self::option_row( 'ab_z6_new' )['option_value'], 'a new option row stays as it is' );
+	}
+
 	/* ------------------------------------------------------------ helpers */
+
+	/**
+	 * A tool of the plugin through the gate, as the assistant calls it.
+	 *
+	 * @return array Its answer.
+	 */
+	private static function tool( string $name, array $args ): array {
+		$registry = new \AB_MCP_Tool_Registry();
+		foreach ( array( 'taxonomy-comments' => 'Taxonomy_Comments', 'widgets' => 'Widgets', 'options-settings' => 'Options_Settings', 'plugins-themes-manage' => 'Plugins_Themes_Manage' ) as $file => $class ) {
+			require_once AB_MCP_DIR . 'includes/tools/class-tools-' . $file . '.php';
+			( '\\AB_MCP_Tools_' . $class )::register( $registry );
+		}
+		// A request of its own: the switch of a theme counts its time from
+		// the start of the request, and the process of the suite began long
+		// before.
+		$began                         = $_SERVER['REQUEST_TIME_FLOAT'] ?? null;
+		$_SERVER['REQUEST_TIME_FLOAT'] = microtime( true );
+		try {
+			$answer = AB_MCP_REST_Controller::run_tool( $name, $registry->get( $name ), $args );
+		} finally {
+			$_SERVER['REQUEST_TIME_FLOAT'] = $began;
+		}
+		self::assertIsArray( $answer, $name . ': ' . ( is_wp_error( $answer ) ? $answer->get_error_message() : '' ) );
+		return $answer;
+	}
+
+	/** A term as stored: its row, its rows in term_taxonomy without the count, its meta rows. */
+	private static function term_rows( int $id ): array {
+		global $wpdb;
+		return array(
+			'term' => $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$wpdb->terms} WHERE term_id = %d", $id ), ARRAY_A ),
+			'tt'   => $wpdb->get_results( $wpdb->prepare( "SELECT term_taxonomy_id, term_id, taxonomy, description, parent FROM {$wpdb->term_taxonomy} WHERE term_id = %d ORDER BY term_taxonomy_id", $id ), ARRAY_A ),
+			'meta' => $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$wpdb->termmeta} WHERE term_id = %d ORDER BY meta_id", $id ), ARRAY_A ),
+		);
+	}
+
+	/** An option row as stored: its value and its autoload flag. */
+	private static function option_row( string $name ): ?array {
+		global $wpdb;
+		return $wpdb->get_row( $wpdb->prepare( "SELECT option_value, autoload FROM {$wpdb->options} WHERE option_name = %s", $name ), ARRAY_A );
+	}
+
+	/** cron, the transients and the active plugins as stored. */
+	private static function untouched(): array {
+		global $wpdb;
+		return array(
+			'cron'           => self::option_row( 'cron' ),
+			'active_plugins' => self::option_row( 'active_plugins' ),
+			'transients'     => $wpdb->get_results( "SELECT option_name, option_value FROM {$wpdb->options} WHERE option_name LIKE '\\_transient\\_%' ORDER BY option_name", ARRAY_A ),
+		);
+	}
 
 	/**
 	 * Three pages, a point, each changed by hand after it (title and meta);

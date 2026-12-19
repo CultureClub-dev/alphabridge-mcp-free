@@ -1669,6 +1669,10 @@ class AB_MCP_REST_Controller {
 
 		self::load_admin_translations();
 
+		// Restore points (S1, H): while the tool runs under the point lock,
+		// what only goes back where the assistant changed it (terms, option
+		// rows) is recorded.
+		$ai = AB_MCP_Restore_Points::ai_changes( true );
 		try {
 			$result = call_user_func( $def['callback'], $args );
 		} catch ( \Throwable $e ) {
@@ -1676,6 +1680,8 @@ class AB_MCP_REST_Controller {
 			// state) goes to the audit log only; the client gets a generic message.
 			AB_MCP_Audit_Log::record( $name, $args, 'error', $e->getMessage(), $via );
 			return $fail( 'internal', 'ab_mcp_internal', __( 'The tool failed with an internal error, so it may not have finished. The error itself went to the AlphaBridge MCP log (the ab_mcp_audit option), not into this answer, as it can name server paths. Check the result with a read tool before calling it again; if it keeps failing, ask the site administrator.', 'alphabridge-mcp' ) );
+		} finally {
+			AB_MCP_Restore_Points::ai_changes( $ai );
 		}
 
 		if ( is_wp_error( $result ) ) {
