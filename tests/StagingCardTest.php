@@ -432,7 +432,7 @@ final class StagingCardTest extends TestCase {
 	public function testSwitchingTheProtectionOnOverAjaxBringsTheCardUpToDate(): void {
 		self::state( 'staging unprotected' );
 		$before = $this->admin( 'staging_checklist_html', AB_MCP_Staging::report( false ) );
-		self::assertStringContainsString( 'Next step</span> <b>Preview protection on the staging site', $before );
+		self::assertStringContainsString( 'Next step</span> <b>Password protection on the staging site', $before );
 
 		$_POST = array( 'preview' => 'on' );
 		try {
@@ -445,12 +445,12 @@ final class StagingCardTest extends TestCase {
 		self::assertSame( AB_MCP_Preview_Protection::PASSWORD_LENGTH, strlen( $data['password'] ), 'The password, once.' );
 		$card = self::xpath( $this->card() );
 		self::assertSame( $this->admin( 'staging_checklist_html', AB_MCP_Staging::report( false ) ), $data['staging_checklist'], 'The checklist as a reload would show it.' );
-		self::assertStringContainsString( 'Done</span> <b>Preview protection on the staging site', $data['staging_checklist'] );
+		self::assertStringContainsString( 'Done</span> <b>Password protection on the staging site', $data['staging_checklist'] );
 		self::assertStringStartsWith( '<div class="ab-staging ab-staging-checklist" id="ab-staging-checklist">', $data['staging_checklist'], 'It takes the place of the old one.' );
 		self::assertSame( self::text( $card->query( '//p[contains(@class, "ab-staging-card__state")]' )->item( 0 ) ), $data['staging_state'] );
 		self::assertSame( 'Staging site. Checklist: 3 of 4 done. Staging first: ask.', $data['staging_state'] );
 		self::assertSame( self::text( $card->query( '//p[contains(@class, "ab-staging__suggestion")]' )->item( 0 ) ), $data['staging_suggestion'] );
-		self::assertStringContainsString( 'The preview protection is on.', $data['staging_suggestion'] );
+		self::assertStringContainsString( 'The password protection is on.', $data['staging_suggestion'] );
 
 		$_POST = array( 'preview' => 'password' );
 		try {

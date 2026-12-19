@@ -84,18 +84,25 @@ final class PreviewPushTest extends TestCase {
 	const L = 'https://example.test';
 	const N = 'https://neu.example.test';
 
-	const SATZ_2     = 'The role stored here is not confirmed for this address. Confirm the role of this site below.';
-	const SATZ_3     = 'Off at this address. Visitors see this site.';
-	const SATZ_4     = 'A preview protection is stored on this site, but it does not apply at this address. Visitors see this site.';
+	// The wording Thomas accepted on 20.12.2026 (saetze-push-neu-2012.md);
+	// the names keep the numbers of the list before it: SATZ_3 and SATZ_4
+	// are both sentence 3 now (the state line and the notice), SATZ_10 is
+	// sentence 4, SATZ_4B_WP sentence 5, ZEILE_ON sentence 6, SATZ_11B
+	// sentence 7, SATZ_HOST sentence 8. 4b and 11c stay as they were
+	// (push-saetze-offen.md); the assistant keeps its own words (KI_4).
+	const SATZ_2     = 'This site has a new address. Is it your live site or a staging copy? Choose below.';
+	const SATZ_3     = 'The password protection of your staging copy is off here. Visitors can see this site.';
+	const SATZ_4     = self::SATZ_3;
+	const KI_4       = 'A preview protection is stored on this site, but it does not apply at this address. Visitors see this site.';
 	const SATZ_4B    = 'Search engines are still discouraged. Switch off to set that back, or switch on to protect this site.';
-	const SATZ_4B_WP = 'Search engines are still discouraged. To let them index this site, change Settings → Reading → Search engine visibility in WordPress, or switch on to protect this site.';
-	const SATZ_5     = 'Open Preview protection';
-	const SATZ_10    = 'Search engines are still kept away from this site, as they were on the staging site.';
-	const KNOPF_LET  = 'Let search engines index this site again';
-	const KNOPF_KEEP = 'Keep search engines away';
-	const SATZ_HOST  = 'WP_HOME is set in wp-config.php: if it follows the address of the request, a visitor can pass this protection under another host name. Also switch on the password protection in the control panel of your host.';
-	const ZEILE_ON   = 'On at %s: visitors see a password page.';
-	const SATZ_11B   = 'If this is your live site and you did not switch this on here, the address stored for this site still names the staging copy: correct the Site Address (URL) under Settings → General.';
+	const SATZ_4B_WP = 'Search engines are blocked on this site. To allow them, open Settings → Reading in WordPress.';
+	const SATZ_5     = 'Open Password protection';
+	const SATZ_10    = 'Search engines are still blocked on this site, as they were on your staging copy.';
+	const KNOPF_LET  = 'Allow search engines';
+	const KNOPF_KEEP = 'Keep them blocked';
+	const SATZ_HOST  = 'On this server the password may not stop every visitor. To be safe, also use the password protection of your host.';
+	const ZEILE_ON   = 'On. Visitors of %s need the password. Search engines are blocked until you switch this off.';
+	const SATZ_11B   = 'Is this your live site, and nobody switched this on? Then it still uses the address of your staging copy. Correct it under Settings → General.';
 	const SATZ_11C   = 'If this is your live site and you did not switch this on here, WP_HOME in wp-config.php still names the staging copy: ask your host to correct or remove WP_HOME.';
 
 	/** One live site in two spellings of its internationalized name (Weg 2). */
@@ -360,7 +367,8 @@ final class PreviewPushTest extends TestCase {
 	 */
 	private static function assertSectionSaysItApplies( string $at, string $satz = self::SATZ_11B ): void {
 		$section = self::section();
-		self::assertStringContainsString( '<p class="ab-direct__status ab-preview-status">' . sprintf( self::ZEILE_ON, $at ) . ' Since ', $section, 'The state line.' );
+		self::assertStringContainsString( '<p class="ab-direct__status ab-preview-status">' . sprintf( self::ZEILE_ON, $at ) . '</p>', $section, 'The state line.' );
+		self::assertStringContainsString( '<p class="ab-note ab-preview-since" data-when="on">Switched on ', $section, 'Small under it: since when, by whom.' );
 		self::assertStringContainsString( 'data-when="on">' . $satz . '</p>', $section, 'Under it, shown.' );
 		self::assertStringNotContainsString( self::SATZ_11B === $satz ? self::SATZ_11C : self::SATZ_11B, $section );
 		foreach ( array( null, 'alphabridge-staging', 'alphabridge' ) as $page ) {
@@ -461,7 +469,7 @@ final class PreviewPushTest extends TestCase {
 		self::assertTrue( $summary['inherited'] ?? null, 'summary(): inherited.' );
 		$report = AB_MCP_Tools_Staging::staging_status( array() );
 		self::assertTrue( $report['preview_protection']['inherited'] ?? null, 'wp_staging_status: inherited.' );
-		self::assertContains( self::SATZ_4, $report['warnings'] );
+		self::assertContains( self::KI_4, $report['warnings'], 'The assistant keeps its own words.' );
 		$notice = self::notice();
 		self::assertStringContainsString( self::SATZ_4, $notice, 'The notice says it.' );
 		self::assertStringContainsString( self::SATZ_5, $notice );
@@ -1074,5 +1082,49 @@ final class PreviewPushTest extends TestCase {
 		self::assertTrue( $out['kept'] ?? null, 'kept, as the form says preview_kept.' );
 		self::assertStringContainsString( 'did not read back', $out['kept_note'] ?? '' );
 		self::assertTrue( AB_MCP_Preview_Protection::state()['inherited'], 'Still stored, still inherited.' );
+	}
+
+	/* ------------------------------------- d) the sign in the admin bar */
+
+	/** The nodes the admin bar gets over the hook of the protection. */
+	private static function bar(): array {
+		$bar = new class() {
+			/** @var array<int,array<string,string>> */
+			public array $nodes = array();
+			public function add_node( array $node ): void {
+				$this->nodes[] = $node;
+			}
+		};
+		do_action_ref_array( 'admin_bar_menu', array( $bar ) );
+		return $bar->nodes;
+	}
+
+	public function testDTheAdminBarSaysItOnlyWhileTheProtectionAppliesHereAndOnlyToThoseWhoManageTheSite(): void {
+		AB_MCP_Preview_Protection::hook();
+		self::assertSame( array(), self::bar(), 'Off: no sign.' );
+
+		self::situation( 'b' );
+		$nodes = self::bar();
+		self::assertCount( 1, $nodes, 'On here: the sign.' );
+		self::assertSame( 'Password protection on', $nodes[0]['title'] );
+		self::assertStringEndsWith( '/wp-admin/admin.php?page=alphabridge-staging#ab-preview', $nodes[0]['href'], 'A link to its section.' );
+		self::assertSame( array( 'id', 'title', 'href' ), array_keys( $nodes[0] ), 'Text and link only: nothing loads.' );
+
+		$GLOBALS['ab_test_can'] = static fn( string $cap ): bool => 'manage_options' !== $cap;
+		self::assertSame( array(), self::bar(), 'Not for a user who may not manage the site.' );
+		$GLOBALS['ab_test_can'] = static fn(): bool => true;
+
+		self::click( 'off' );
+		self::assertFalse( AB_MCP_Preview_Protection::is_on() );
+		self::assertSame( array(), self::bar(), 'Switched off: gone.' );
+	}
+
+	public function testDNoSignForAProtectionThatCameWithTheCopy(): void {
+		AB_MCP_Preview_Protection::hook();
+		self::situation( 'a' );
+		self::assertCount( 1, self::bar(), 'At S, where it applies.' );
+		self::push( false );
+		self::assertTrue( AB_MCP_Preview_Protection::state()['inherited'] );
+		self::assertSame( array(), self::bar(), 'On live after the push it does not apply: no sign.' );
 	}
 }
