@@ -802,6 +802,7 @@ final class AB_MCP_Restore_Points {
 	public static function before_change( $kind, $id ) {
 		if ( 'post' === $kind ) {
 			if ( (int) $id > 0 ) {
+				self::wrote( (int) $id );
 				$points = self::active();
 				if ( array() !== $points ) {
 					self::record( 'post', (int) $id, $points, array() );
@@ -822,7 +823,6 @@ final class AB_MCP_Restore_Points {
 		if ( ! $known ) {
 			return;
 		}
-		self::wrote( (int) $id );
 		$points = self::active();
 		if ( array() !== $points ) {
 			self::record( $kind, $id, $points, array() );
