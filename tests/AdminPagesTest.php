@@ -281,18 +281,17 @@ final class AdminPagesTest extends TestCase {
 		// «More settings» with the card «Staging» and the boxes of add-ons.
 		$main = $x->query( '/html/body/div/div[@class="ab-main"]/*' );
 		self::assertSame( 'ab-card ab-procard', $main->item( 0 )->getAttribute( 'class' ), 'The card «AlphaBridge Pro» first here.' );
-		// The section «Takeover» since Z8 (decision 35, branch 12), above the
-		// boxes of add-ons (AB_MCP_Transfer_View).
-		self::assertSame( 'ab-staging-transfer', $main->item( 1 )->getAttribute( 'id' ), 'Then the section «Takeover».' );
 		// Then the open swaps Free reads itself (Z8b branch 10, P4), where no
 		// add-on names them: here not known, as this suite has no database.
-		self::assertSame( 'ab-staging ab-staging-transfer__swaps', $main->item( 2 )->getAttribute( 'class' ), 'Then the open swaps of plugins and themes.' );
-		self::assertSame( 'ab-moreset ab-moreset--staging', $main->item( 3 )->getAttribute( 'class' ), 'Then «More settings».' );
-		self::assertSame( 4, $main->length );
+		self::assertSame( 'ab-staging ab-staging-transfer__swaps', $main->item( 1 )->getAttribute( 'class' ), 'Then the open swaps of plugins and themes.' );
+		self::assertSame( 'ab-moreset ab-moreset--staging', $main->item( 2 )->getAttribute( 'class' ), 'Then «More settings».' );
+		self::assertSame( 3, $main->length );
+		// The section «Takeover» since Z8 (decision 35, branch 12), since P
+		// (F2 A) under «More settings», before the card «Staging».
 		$more = $x->query( '/html/body/div/div[@class="ab-main"]/details/*' );
-		self::assertSame( array( 'summary', 'ab-staging-card', 'addon-staging' ), array( $more->item( 0 )->nodeName, $more->item( 1 )->getAttribute( 'id' ), $more->item( 2 )->getAttribute( 'id' ) ), 'In it the card «Staging», then the boxes of add-ons.' );
-		self::assertSame( 3, $more->length );
-		self::assertTrue( $main->item( 3 )->hasAttribute( 'open' ), 'Open after a form of its own (staging_saved).' );
+		self::assertSame( array( 'summary', 'ab-staging-transfer', 'ab-staging-card', 'addon-staging' ), array( $more->item( 0 )->nodeName, $more->item( 1 )->getAttribute( 'id' ), $more->item( 2 )->getAttribute( 'id' ), $more->item( 3 )->getAttribute( 'id' ) ), 'In it the section «Takeover», the card «Staging», then the boxes of add-ons.' );
+		self::assertSame( 4, $more->length );
+		self::assertTrue( $main->item( 2 )->hasAttribute( 'open' ), 'Open after a form of its own (staging_saved).' );
 		self::assertSame( 1, $x->query( '//section[@id="ab-staging-card"]//details[contains(@class, "ab-staging-card__fold")]' )->length, 'The card folds here too.' );
 
 		foreach ( array( 'addon-old-main', 'addon-connection', 'addon-side', 'ab-mode', 'ab-connect', 'ab-fine', 'ab-caps', 'ab-connections', 'ab-log', 'ab-doctor' ) as $id ) {
