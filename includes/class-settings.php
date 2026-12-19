@@ -927,11 +927,11 @@ class AB_MCP_Settings {
 
 	/**
 	 * Remove the connections that do not apply here, those tokens_left_out()
-	 * finds and sentence 8 names: by a person's click on «Remove them»
-	 * (AB_MCP_Admin::handle_tokens_left_out()), under the lock of the caller
-	 * (AB_MCP_Staging::locked()), on the list and the record of role and
-	 * pair read past the cache and decided on at this moment. A connection
-	 * made or rotated here since the page was loaded applies and stays;
+	 * finds and sentence 10 names: by a person's click on «Remove old
+	 * connections» (AB_MCP_Admin::handle_tokens_left_out()), under the lock
+	 * of the caller (AB_MCP_Staging::locked()), on the list and the record
+	 * of role and pair read past the cache and decided on at this moment.
+	 * A connection made or rotated here since the page was loaded applies and stays;
 	 * never one that applies, outside the push state none. Under the host
 	 * of the copy the removed ones let nothing in any more (K2). Only
 	 * entries go; every other one stays byte for byte, nothing else changes.

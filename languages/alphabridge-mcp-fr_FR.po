@@ -380,9 +380,6 @@ msgstr "Connexion créée."
 msgid "Connection deleted."
 msgstr "Connexion supprimée."
 
-msgid "Connection not found. Reload the page AlphaBridge → AI Connection and connect your AI again if needed."
-msgstr "Connexion introuvable. Rechargez la page AlphaBridge → Connexion IA et connectez à nouveau votre IA si nécessaire."
-
 msgid "Connections"
 msgstr "Connexions"
 
@@ -5060,8 +5057,8 @@ msgid "1. Switch it on with enabled=true, which sets a password and returns it o
 msgstr "1. Activez-la avec enabled=true ; cela définit un mot de passe et le renvoie une fois. 2. Transmettez le mot de passe à ceux qui doivent voir l’aperçu."
 
 msgctxt "tool label"
-msgid "Switch the preview protection on or off"
-msgstr "Activer ou désactiver la protection de l’aperçu"
+msgid "Switch the password protection on or off"
+msgstr "Activer ou désactiver la protection par mot de passe"
 
 #, php-format
 msgid "WordPress serves a few requests without loading plugins (wp-activate.php: feeds and the REST API), and the loader that answers them for the protection could not be written to %s. Create that file by hand with the content below, or give the folder write permission; until then those requests answer without the password."
@@ -12746,35 +12743,29 @@ msgstr "Est-ce votre site de production, et personne n’a activé la protection
 msgid "If this is your live site and you did not switch this on here, WP_HOME in wp-config.php still names the staging copy: ask your host to correct or remove WP_HOME."
 msgstr "Si c’est votre site de production et que vous n’avez pas activé la protection ici, WP_HOME dans wp-config.php désigne encore la copie de staging : demandez à votre hébergeur de corriger ou de supprimer WP_HOME."
 
-msgid "The connections that came here with your staging site do not apply on this site. Connect your AI to this site again to use it here."
-msgstr "Les connexions arrivées ici avec votre site de staging ne s’appliquent pas à ce site. Connectez à nouveau votre IA à ce site pour l’utiliser ici."
+msgid "Your AI is not connected to this site yet. The connections of your staging copy do not work here."
+msgstr "Votre IA n’est pas encore connectée à ce site. Les connexions de votre copie de staging ne fonctionnent pas ici."
 
-msgid "Write access came here with your staging site and does not apply on this site. Switch it on here to let your AI change this site."
-msgstr "L’accès en écriture est arrivé ici avec votre site de staging et ne s’applique pas à ce site. Activez-le ici pour que votre IA puisse modifier ce site."
+msgid "Off. Your AI can read this site, but not change it. Switch on to allow changes here."
+msgstr "Inactif. Votre IA peut lire ce site, mais pas le modifier. Activez pour autoriser les modifications ici."
 
 msgid "Connections you removed here, and write access you switched off, can come back when an older copy of this site is put live. After a push, check both under AlphaBridge → AI Connection."
 msgstr "Les connexions que vous avez supprimées ici et l’accès en écriture que vous avez désactivé peuvent revenir quand une copie plus ancienne de ce site est mise en production. Après un push, vérifiez les deux sous AlphaBridge → Connexion IA."
 
-msgid "Remove them"
-msgstr "Les supprimer"
+msgid "Remove old connections"
+msgstr "Supprimer les anciennes connexions"
 
-msgid "Nothing was removed: only an administrator of this site can remove connections. Ask an administrator to click “Remove them” under AlphaBridge → AI Connection."
-msgstr "Rien n’a été supprimé : seul un administrateur de ce site peut supprimer des connexions. Demandez à un administrateur de cliquer sur « Les supprimer » sous AlphaBridge → Connexion IA."
+msgid "Nothing was removed: only an administrator of this site can remove connections. Ask an administrator to click “Remove old connections” under AlphaBridge → AI Connection."
+msgstr "Rien n’a été supprimé : seul un administrateur de ce site peut supprimer des connexions. Demandez à un administrateur de cliquer sur « Supprimer les anciennes connexions » sous AlphaBridge → Connexion IA."
 
-msgid "Nothing was removed: “Remove them” works only from its button on the page AlphaBridge → AI Connection. Open that page again and click it there."
-msgstr "Rien n’a été supprimé : « Les supprimer » ne fonctionne que depuis son bouton sur la page AlphaBridge → Connexion IA. Ouvrez à nouveau cette page et cliquez-y."
+msgid "Nothing was removed: “Remove old connections” works only from its button on the page AlphaBridge → AI Connection. Open that page again and click it there."
+msgstr "Rien n’a été supprimé : « Supprimer les anciennes connexions » ne fonctionne que depuis son bouton sur la page AlphaBridge → Connexion IA. Ouvrez à nouveau cette page et cliquez-y."
 
-msgid "Removed: the connections that came here with your staging site. The connections made here stay."
-msgstr "Supprimées : les connexions arrivées ici avec votre site de staging. Les connexions créées ici restent."
+msgid "Old connections removed. The connections you made on this site are still there."
+msgstr "Anciennes connexions supprimées. Les connexions que vous avez créées sur ce site sont toujours là."
 
-msgid "No connection that came here with your staging site was stored any more; nothing was removed."
-msgstr "Aucune connexion arrivée ici avec votre site de staging n’était plus enregistrée ; rien n’a été supprimé."
-
-msgid "The connections that came here with your staging site did not read back as removed (the database refused or changed the write). Ask the host to check that the database accepts writes to the options of this site, then click “Remove them” again."
-msgstr "Les connexions arrivées ici avec votre site de staging ne se sont pas relues comme supprimées (la base de données a refusé ou modifié l’écriture). Demandez à l’hébergeur de vérifier que la base de données accepte les écritures dans les options de ce site, puis cliquez à nouveau sur « Les supprimer »."
-
-msgid "WP_HOME is set in wp-config.php: if it follows the address of the request, the connections that came here with your staging site still apply under the address of your staging copy. Click “Remove them” above, or ask your host to let this site answer only under its own address."
-msgstr "WP_HOME est défini dans wp-config.php : s’il suit l’adresse de la requête, les connexions arrivées ici avec votre site de staging s’appliquent toujours sous l’adresse de votre copie de staging. Cliquez ci-dessus sur « Les supprimer », ou demandez à votre hébergeur que ce site ne réponde que sous sa propre adresse."
+msgid "On this server the old connections may still work. Click “Remove old connections” to be safe."
+msgstr "Sur ce serveur, les anciennes connexions pourraient encore fonctionner. Par sécurité, cliquez sur « Supprimer les anciennes connexions »."
 
 msgid "WP_HOME is set in wp-config.php: if it follows the address of the request, a request under the address of your staging copy can stop the connections made here since the push from applying. Confirm the role of this site under AlphaBridge → Staging to prevent that; if it happened, connect your AI again."
 msgstr "WP_HOME est défini dans wp-config.php : s’il suit l’adresse de la requête, une requête sous l’adresse de votre copie de staging peut faire que les connexions créées ici depuis le push ne s’appliquent plus. Confirmez le rôle de ce site sous AlphaBridge → Staging pour l’éviter ; si c’est arrivé, connectez à nouveau votre IA."
@@ -12787,3 +12778,6 @@ msgstr "Pour votre hébergeur : WP_HOME dans wp-config.php diffère de l’adres
 
 msgid "Password protection on"
 msgstr "Protection par mot de passe activée"
+
+msgid "After a push, check here which AIs are connected. An older copy can bring back connections you had removed."
+msgstr "Après un push, vérifiez ici quelles IA sont connectées. Une copie plus ancienne peut ramener des connexions que vous aviez supprimées."

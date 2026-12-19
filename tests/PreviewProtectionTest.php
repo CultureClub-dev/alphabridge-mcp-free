@@ -2222,7 +2222,7 @@ final class PreviewProtectionTest extends TestCase {
 		self::assertFalse( AB_MCP_Tool_Registry::is_destructive( 'wp_set_preview_protection', $def ), 'The same call takes the switch back; nothing is overwritten.' );
 		self::assertFalse( AB_MCP_Tool_Registry::is_mighty( $def ) );
 		self::assertFalse( AB_MCP_Site_Mode::runs_in_read( 'wp_set_preview_protection', $def ) );
-		self::assertSame( 'Switch the preview protection on or off', AB_MCP_Tool_Labels::english()['wp_set_preview_protection'] );
+		self::assertSame( 'Switch the password protection on or off', AB_MCP_Tool_Labels::english()['wp_set_preview_protection'] );
 		self::assertSame( array( 'enabled', 'new_password' ), array_keys( $def['inputSchema']['properties'] ) );
 		foreach ( array( '/wp-content/uploads/', 'Cloudflare APO', 'identifies nobody', 'only its hash is stored', '/wp-json/', '/.well-known/', 'application passwords', 'returned once' ) as $said ) {
 			self::assertStringContainsString( $said, $def['description'], $said );
