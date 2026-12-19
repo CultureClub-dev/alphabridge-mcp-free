@@ -1045,13 +1045,16 @@ final class AB_MCP_Restore_Points {
 	 * could be written or what a change reaches could not be read. A point
 	 * noted so records nothing further (record()). Where the note
 	 * cannot be written either, PHP's error log says so; «Back to» then
-	 * still finds the point incomplete where a post changed without a mark
-	 * (G 2). Under the short lock of OPTION, which comes last (build rule
-	 * 8); DML only, so it goes with a transaction of the caller.
+	 * still refuses where an open mark is left (sentence 46), and where not
+	 * even that could be written, it leaves a post changed so as it is and,
+	 * where its row changed, counts it with what stays, like one changed
+	 * past WordPress (changed_unmarked(), B4 after Codex; limit (h)).
+	 * Under the short lock of OPTION, which comes last (build rule 8); DML
+	 * only, so it goes with a transaction of the caller.
 	 *
 	 * @param int[]|null $numbers Numbers of the points; null for every point (B4).
-	 * @param int|null   $at      Since when; null for now («Back to» gives
-	 *                            the time of the change it found, PB8).
+	 * @param int|null   $at      Since when; null for now (every caller:
+	 *                            since B4 after Codex «Back to» notes nothing).
 	 */
 	private static function note_incomplete( $numbers, $at = null ) {
 		if ( null !== $numbers ) {
@@ -2341,6 +2344,11 @@ final class AB_MCP_Restore_Points {
 	 * image taken by a row of another object, or an error of the database
 	 * rolls everything back. The caches and what is derived are not touched
 	 * here (the run after it, G 5 of S1-2).
+	 *
+	 * No caller in the plugin since S1-2: «Back to» writes back with
+	 * back_to(). It stays for the integration suite, which checks with it
+	 * what a point recorded (RestorePointsPointsTest, RestorePointsRecordTest,
+	 * bin/probe-restore-points.php).
 	 *
 	 * @param int $point Number of the point.
 	 * @return array{ok:bool,why:string,written:int,ids:int[]}
