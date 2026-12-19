@@ -12857,3 +12857,21 @@ msgstr "Nichts wurde geändert: Der Platz, den die Speicherpunkte dieser Staging
 
 msgid "Nothing was changed: the version of the database server of this staging copy could not be read. Wait a minute, then call this tool again."
 msgstr "Nichts wurde geändert: Die Version des Datenbankservers dieser Staging-Kopie ließ sich nicht lesen. Warte eine Minute und ruf das Werkzeug dann erneut auf."
+
+# «Back to» a restore point (S1-2, part 2a).
+#, php-format
+msgid "Incomplete: a change on %s could not be recorded. You cannot go back to this point. Remove it with ✕ on the page AlphaBridge → Staging."
+msgstr "Unvollständig: Eine Änderung am %s konnte nicht aufgezeichnet werden. Zu diesem Punkt kannst du nicht zurück. Entferne ihn mit ✕ auf der Seite AlphaBridge → Staging."
+
+msgid "Nothing was changed: going back did not finish, so the copy is as it was before your click. Try again on the page AlphaBridge → Staging."
+msgstr "Nichts wurde geändert: Das Zurückgehen wurde nicht fertig, die Kopie ist wie vor deinem Klick. Versuch es auf der Seite AlphaBridge → Staging erneut."
+
+msgid "Nothing was changed: a saved state of this restore point cannot be read or put back. Remove the point with ✕ on the page AlphaBridge → Staging."
+msgstr "Nichts wurde geändert: Ein gespeicherter Stand dieses Speicherpunkts lässt sich nicht lesen oder nicht zurückschreiben. Entferne den Punkt mit ✕ auf der Seite AlphaBridge → Staging."
+
+#, php-format
+msgid "Nothing was changed: going back to this point would change %d pages, posts and products, more than this server can take back in one go. Use your host's staging function to make a new staging copy of your live site, and work on that one."
+msgstr "Nichts wurde geändert: Zurück zu diesem Punkt müsste %d Seiten, Beiträge und Produkte ändern, mehr als dieser Server in einem Zug zurücknehmen kann. Leg mit der Staging-Funktion deines Hosters eine neue Staging-Kopie deiner Live-Website an und arbeite dort weiter."
+
+msgid "It is not clear yet whether going back finished: the database stopped answering. Wait a minute, then reload this page; this card then shows what happened."
+msgstr "Noch ist unklar, ob das Zurückgehen fertig wurde: Die Datenbank hat nicht mehr geantwortet. Warte eine Minute und lade die Seite dann neu; diese Karte zeigt dann, was geschah."

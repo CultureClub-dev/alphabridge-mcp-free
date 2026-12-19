@@ -12857,3 +12857,21 @@ msgstr "Rien n’a été modifié : l’espace qu’occupent les points de resta
 
 msgid "Nothing was changed: the version of the database server of this staging copy could not be read. Wait a minute, then call this tool again."
 msgstr "Rien n’a été modifié : la version du serveur de base de données de cette copie de staging n’a pas pu être lue. Attendez une minute, puis appelez de nouveau cet outil."
+
+# «Back to» a restore point (S1-2, part 2a).
+#, php-format
+msgid "Incomplete: a change on %s could not be recorded. You cannot go back to this point. Remove it with ✕ on the page AlphaBridge → Staging."
+msgstr "Incomplet : une modification du %s n’a pas pu être enregistrée. Vous ne pouvez pas revenir à ce point. Supprimez-le avec ✕ sur la page AlphaBridge → Staging."
+
+msgid "Nothing was changed: going back did not finish, so the copy is as it was before your click. Try again on the page AlphaBridge → Staging."
+msgstr "Rien n’a été modifié : le retour en arrière ne s’est pas terminé, la copie est donc comme avant votre clic. Réessayez sur la page AlphaBridge → Staging."
+
+msgid "Nothing was changed: a saved state of this restore point cannot be read or put back. Remove the point with ✕ on the page AlphaBridge → Staging."
+msgstr "Rien n’a été modifié : un état enregistré de ce point de restauration ne peut pas être lu ni réécrit. Supprimez le point avec ✕ sur la page AlphaBridge → Staging."
+
+#, php-format
+msgid "Nothing was changed: going back to this point would change %d pages, posts and products, more than this server can take back in one go. Use your host's staging function to make a new staging copy of your live site, and work on that one."
+msgstr "Rien n’a été modifié : revenir à ce point modifierait %d pages, articles et produits, plus que ce serveur ne peut annuler en une fois. Utilisez la fonction de staging de votre hébergeur pour créer une nouvelle copie de staging de votre site en ligne, et travaillez sur celle-ci."
+
+msgid "It is not clear yet whether going back finished: the database stopped answering. Wait a minute, then reload this page; this card then shows what happened."
+msgstr "On ne sait pas encore si le retour en arrière s’est terminé : la base de données ne répondait plus. Attendez une minute, puis rechargez cette page ; cette carte montrera alors ce qui s’est passé."

@@ -93,6 +93,14 @@
  * INCOMPLETE (C 4): a point with an open mark or a note in OPTION; the
  * card says sentence 46 with the time of the change (incomplete()).
  *
+ * «BACK TO» (go_back(), S1-2): under the point lock, in one transaction,
+ * every object with a mark of the point goes back to its image, the posts
+ * made since go to the trash, the younger points fall, and OPTION keeps
+ * the result of the run with its numbers; or nothing changes. Where the
+ * answer of the COMMIT is lost, the result is read again on a new
+ * connection (A6). Writers of OPTION compare and set, so none overwrites
+ * what «Back to» wrote with what it read before.
+ *
  * @package AlphaBridge_MCP
  */
 
@@ -272,6 +280,12 @@ final class AB_MCP_Restore_Points {
 	/** @var bool Whether the gate of this call could not set the first point (B5 after Codex). */
 	private static $first_failed = false;
 
+	/** @var string|null OPTION as the last read_state() of this request found it, for the compare-and-set of write_state(). */
+	private static $row_read = null;
+
+	/** @var int[] term_taxonomy_ids whose relations write_terms() took away or put back, for their counts after «Back to». */
+	private static $terms_touched = array();
+
 	/** The calls to the database a test can stand in for; only the tests put another object here. */
 	private static $naht_restore_points = null;
 
@@ -298,6 +312,8 @@ final class AB_MCP_Restore_Points {
 		self::$point_depth         = 0;
 		self::$unread              = false;
 		self::$first_failed        = false;
+		self::$row_read            = null;
+		self::$terms_touched       = array();
 	}
 
 	/* ------------------------------------------------------------- hooks */
@@ -744,15 +760,17 @@ final class AB_MCP_Restore_Points {
 	 * 8); DML only, so it goes with a transaction of the caller.
 	 *
 	 * @param int[]|null $numbers Numbers of the points; null for every point (B4).
+	 * @param int|null   $at      Since when; null for now («Back to» gives
+	 *                            the time of the change it found, PB8).
 	 */
-	private static function note_incomplete( $numbers ) {
+	private static function note_incomplete( $numbers, $at = null ) {
 		if ( null !== $numbers ) {
 			$numbers = array_values( array_unique( array_map( 'intval', $numbers ) ) );
 			if ( array() === $numbers ) {
 				return;
 			}
 		}
-		$now  = time();
+		$now  = null === $at ? time() : (int) $at;
 		$done = self::under_option_lock(
 			static function () use ( $numbers, $now ) {
 				$state = self::read_state();
@@ -996,16 +1014,30 @@ final class AB_MCP_Restore_Points {
 	}
 
 	/**
-	 * OPTION as stored, past every cache, in a known shape.
+	 * OPTION as stored, past every cache, in a known shape (decode_state()).
+	 * What it read is what write_state() compares with before it writes.
 	 *
-	 * @return array{points:array<int,array>,next:int,first:string,ended:array|null,expired:array|null,clean:bool}|null
-	 *         Null when the row could not be read.
+	 * @return array|null Null when the row could not be read.
 	 */
 	public static function read_state() {
 		$raw = self::calls()->points_row();
 		if ( null === $raw ) {
 			return null;
 		}
+		self::$row_read = $raw;
+		return self::decode_state( $raw );
+	}
+
+	/**
+	 * OPTION in a known shape: the points, the last number, the
+	 * confirmation whose first point is set, the notes of the card, «to
+	 * clean», «going back until <time>, run <id>» (going, G 1) and the
+	 * result of the last «Back to» with its run (result, G 4).
+	 *
+	 * @param string $raw The row as stored; '' for none.
+	 * @return array{points:array<int,array>,next:int,first:string,ended:array|null,expired:array|null,clean:bool,going:array|null,result:array|null}
+	 */
+	private static function decode_state( $raw ) {
 		$value = array();
 		if ( '' !== $raw && is_serialized( $raw ) ) {
 			$value = @unserialize( $raw, array( 'allowed_classes' => false ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_unserialize, WordPress.PHP.NoSilencedErrors.Discouraged -- our own option; no class is made.
@@ -1041,6 +1073,19 @@ final class AB_MCP_Restore_Points {
 				)
 				: null;
 		};
+		$going  = isset( $value['going']['run'], $value['going']['until'] ) && is_string( $value['going']['run'] ) && '' !== $value['going']['run']
+			? array(
+				'run'   => $value['going']['run'],
+				'until' => (int) $value['going']['until'],
+			)
+			: null;
+		$result = null;
+		if ( isset( $value['result']['run'] ) && is_array( $value['result'] ) && is_string( $value['result']['run'] ) && '' !== $value['result']['run'] ) {
+			$result = array( 'run' => $value['result']['run'] );
+			foreach ( array( 'point', 'time', 'user', 'at', 'written', 'trash', 'kept' ) as $key ) {
+				$result[ $key ] = isset( $value['result'][ $key ] ) ? (int) $value['result'][ $key ] : 0;
+			}
+		}
 		return array(
 			'points'  => $points,
 			'next'    => max( isset( $value['next'] ) ? (int) $value['next'] : 0, array() === $points ? 0 : (int) max( array_keys( $points ) ) ),
@@ -1048,11 +1093,18 @@ final class AB_MCP_Restore_Points {
 			'ended'   => $note( 'ended' ),
 			'expired' => $note( 'expired' ),
 			'clean'   => ! empty( $value['clean'] ),
+			'going'   => $going,
+			'result'  => $result,
 		);
 	}
 
 	/**
-	 * Write OPTION raw and read it back; only under its short lock.
+	 * Write OPTION raw and read it back; only under its short lock, or in
+	 * the transaction of «Back to», which holds its row. The write takes
+	 * effect only where the row is still what read_state() read (compare
+	 * and set): a request that read it before «Back to» changed it and
+	 * writes after the commit, waiting for the row, writes nothing and
+	 * reads back another value, so no state of «Back to» is lost.
 	 *
 	 * @param array $state As read_state() gives it.
 	 * @return bool Whether the row reads back as written.
@@ -1060,7 +1112,10 @@ final class AB_MCP_Restore_Points {
 	private static function write_state( array $state ) {
 		$state['points'] = array_values( $state['points'] );
 		$text            = serialize( $state ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- the form WordPress stores an array option in.
-		$done            = self::calls()->write_points_row( $text ) && self::calls()->points_row() === $text;
+		$done            = self::calls()->write_points_row( $text, self::$row_read ) && self::calls()->points_row() === $text;
+		if ( $done ) {
+			self::$row_read = $text;
+		}
 		self::$points    = null;
 		self::$points_at = 0;
 		return $done;
@@ -1979,10 +2034,10 @@ final class AB_MCP_Restore_Points {
 				'ids' => array(),
 			);
 		};
-		// A read of each table holds its metadata lock to the end of the
-		// transaction: no ALTER comes in between (G 2).
+		// The metadata lock of a write on each table, held to the end of the
+		// transaction: no ALTER comes in between (G 2; see back_in()).
 		foreach ( array( $wpdb->posts, $wpdb->postmeta, $wpdb->term_relationships, $wpdb->term_taxonomy, self::table( 'marks' ), self::table( 'images' ) ) as $table ) {
-			if ( null === AB_MCP_Restore_Points_Calls::select( "SELECT 1 FROM `$table` LIMIT 1" ) ) {
+			if ( null === AB_MCP_Restore_Points_Calls::select( "SELECT 1 FROM `$table` WHERE 0 = 1 FOR UPDATE" ) ) {
 				return $fail( 'database' );
 			}
 		}
@@ -2047,12 +2102,15 @@ final class AB_MCP_Restore_Points {
 	}
 
 	/**
-	 * Write one post back to its image, raw.
+	 * Write one post back to its image, raw (write_back() and «Back to»,
+	 * through AB_MCP_Restore_Points_Calls::put_back()).
 	 *
 	 * @param array $form Valid form.
-	 * @return string '' when written, else why not.
+	 * @return string '' when written, else why not: 'guid' (another post
+	 *                stands under the id), 'meta_id' (a meta_id of the image
+	 *                is taken), 'database'.
 	 */
-	private static function write_post( array $form ) {
+	public static function write_post( array $form ) {
 		global $wpdb;
 		$id  = (int) $form['id'];
 		$row = $form['row'];
@@ -2177,6 +2235,14 @@ final class AB_MCP_Restore_Points {
 	 */
 	private static function write_terms( $id, array $terms ) {
 		global $wpdb;
+		// What is taken away needs its count again after «Back to» (G 5).
+		$had = AB_MCP_Restore_Points_Calls::select( $wpdb->prepare( "SELECT tr.term_taxonomy_id FROM {$wpdb->term_relationships} AS tr LEFT JOIN {$wpdb->term_taxonomy} AS tt ON tt.term_taxonomy_id = tr.term_taxonomy_id WHERE tr.object_id = %d AND ( tt.taxonomy IS NULL OR tt.taxonomy <> 'link_category' )", $id ) );
+		if ( null === $had ) {
+			return 'database';
+		}
+		foreach ( $had as $row ) {
+			self::$terms_touched[] = (int) $row['term_taxonomy_id'];
+		}
 		$done = $wpdb->query( $wpdb->prepare( "DELETE tr FROM {$wpdb->term_relationships} AS tr LEFT JOIN {$wpdb->term_taxonomy} AS tt ON tt.term_taxonomy_id = tr.term_taxonomy_id WHERE tr.object_id = %d AND ( tt.taxonomy IS NULL OR tt.taxonomy <> 'link_category' )", $id ) );
 		if ( false === $done || '' !== (string) $wpdb->last_error ) {
 			return 'database';
@@ -2194,8 +2260,9 @@ final class AB_MCP_Restore_Points {
 		}
 		$values = array();
 		foreach ( $there as $row ) {
-			$tt       = (int) $row['term_taxonomy_id'];
-			$values[] = $wpdb->prepare( '( %d, %d, %d )', $id, $tt, $order[ $tt ] );
+			$tt                    = (int) $row['term_taxonomy_id'];
+			$values[]              = $wpdb->prepare( '( %d, %d, %d )', $id, $tt, $order[ $tt ] );
+			self::$terms_touched[] = $tt;
 		}
 		if ( array() === $values ) {
 			return '';
@@ -2228,6 +2295,512 @@ final class AB_MCP_Restore_Points {
 			}
 		}
 		return array() === $not ? true : $not;
+	}
+
+	/* ------------------------------------------------- «Back to» (S1-2) */
+
+	/** Seconds «Back to» may take at most (G 1), also where PHP has no limit (PB7). */
+	const BACK_SECONDS = 300;
+
+	/**
+	 * The time «Back to» may take (G 1): PHP's max_execution_time less 5
+	 * seconds, at most BACK_SECONDS; where PHP has no limit, BACK_SECONDS
+	 * (Prüfstelle 1, PB7); at least 1.
+	 *
+	 * @return int Seconds.
+	 */
+	public static function time_limit() {
+		$max = (int) ini_get( 'max_execution_time' );
+		return $max <= 0 ? self::BACK_SECONDS : max( 1, min( self::BACK_SECONDS, $max - 5 ) );
+	}
+
+	/**
+	 * «Back to» (G 2 to 5, H2): under the point lock (POINT_WAIT seconds at
+	 * most; a caller that holds it holds it once more), in one transaction
+	 * of the database, every object with a mark of the point goes back to
+	 * its image, also where it was changed by hand since (A7); a post made
+	 * since goes to the trash; the younger points fall with their marks;
+	 * the result of this run goes into OPTION with the end of «going». All
+	 * or nothing: any refusal before the COMMIT rolls everything back, and
+	 * the copy and the points are as before. Where the answer of the COMMIT
+	 * is not clear, the row of OPTION is read again on a new connection: the
+	 * result of this run there counts, else it is not clear (A6). Then the
+	 * run after it (G 5), which changes no content. No hook, route or tool
+	 * calls it; the handler of the card does (G 1, part 2b), after it wrote
+	 * «going» with this run.
+	 *
+	 * In the transaction, first a read of each table it touches holds its
+	 * metadata lock to the end (no ALTER comes in between, Z2), then the
+	 * engines are read anew (sentence 45), then the row of OPTION with FOR
+	 * UPDATE: the point lives and has no note; no open mark of it; no post
+	 * changed since the point without a mark of it (G 2, Codex A4; then the
+	 * point is noted incomplete with the time of that change, decision B).
+	 * Before each object the time of the run is checked (sentence 51).
+	 *
+	 * @param int   $number Number of the point.
+	 * @param array $run    id: the run (as «going» names it); until: the
+	 *                      time it must end by (time() + time_limit() when
+	 *                      it began); user: who.
+	 * @return array|WP_Error The result as OPTION keeps it (run, point, time
+	 *                        of the point, user, at, written, trash, kept);
+	 *                        else why nothing changed (sentences 45, 46, 49,
+	 *                        50, 51, 55) or that it is not clear (53).
+	 */
+	public static function go_back( $number, array $run ) {
+		$number = (int) $number;
+		$run    = array(
+			'id'    => isset( $run['id'] ) && '' !== (string) $run['id'] ? (string) $run['id'] : self::new_id(),
+			'until' => isset( $run['until'] ) && (int) $run['until'] > 0 ? (int) $run['until'] : time() + self::time_limit(),
+			'user'  => isset( $run['user'] ) ? (int) $run['user'] : 0,
+		);
+		if ( ! self::take_point_lock( self::POINT_WAIT ) ) {
+			return self::refusal( array( 'why' => 'busy' ) );
+		}
+		try {
+			self::load();
+			$done          = self::back( $number, $run );
+			self::$applies = null;
+			self::$status  = null;
+			self::$seen    = array();
+			if ( isset( $done['why'] ) ) {
+				if ( 'incomplete' === $done['why'] && $done['note'] ) {
+					self::note_incomplete( array( $number ), $done['at'] );
+				}
+				if ( 'unclear' === $done['why'] ) {
+					wp_cache_flush();
+					self::log( 'whether going back to point ' . $number . ' (run ' . $run['id'] . ') finished is not clear' );
+				}
+				return self::refusal( $done );
+			}
+			self::after( $done );
+			return $done['result'];
+		} finally {
+			self::give_point_lock();
+		}
+	}
+
+	/**
+	 * The transaction of go_back(), and the reading again after a COMMIT
+	 * whose answer is not clear (A6).
+	 *
+	 * @param int   $number Number of the point.
+	 * @param array $run    The run.
+	 * @return array What back_in() gave, or why => 'unclear'.
+	 */
+	private static function back( $number, array $run ) {
+		$calls = self::calls();
+		if ( ! $calls->begin() ) {
+			return array( 'why' => 'database' );
+		}
+		try {
+			$done = self::back_in( $number, $run );
+		} catch ( Throwable $e ) {
+			$calls->roll_back();
+			throw $e;
+		}
+		if ( isset( $done['why'] ) ) {
+			$calls->roll_back();
+			return $done;
+		}
+		if ( 'committed' === $calls->commit() ) {
+			return $done;
+		}
+		$raw   = $calls->reconnect_row();
+		$state = null === $raw ? null : self::decode_state( $raw );
+		if ( null !== $state && null !== $state['result'] && $run['id'] === $state['result']['run'] ) {
+			return $done;
+		}
+		return array( 'why' => 'unclear' );
+	}
+
+	/**
+	 * The checks and writes of «Back to» within its transaction (G 2 to 4).
+	 *
+	 * @param int   $number Number of the point.
+	 * @param array $run    The run.
+	 * @return array why (and what the sentence names) where it stops; else
+	 *               result, point, ids (written back), trashed, terms (touched).
+	 */
+	private static function back_in( $number, array $run ) {
+		global $wpdb;
+		$database = array( 'why' => 'database' );
+		// The metadata lock a write takes (FOR UPDATE), on no row (WHERE
+		// 0 = 1): taken now, a later write of the same table needs no new
+		// one, which a waiting ALTER would hold up (a deadlock).
+		foreach ( array( $wpdb->posts, $wpdb->postmeta, $wpdb->term_relationships, $wpdb->term_taxonomy, $wpdb->options, self::table( 'marks' ), self::table( 'images' ) ) as $table ) {
+			if ( null === AB_MCP_Restore_Points_Calls::select( "SELECT 1 FROM `$table` WHERE 0 = 1 FOR UPDATE" ) ) {
+				return $database;
+			}
+		}
+		self::$applies = null;
+		self::$status  = null;
+		$obstacle      = self::obstacle();
+		if ( 'engine' === $obstacle['why'] ) {
+			return array(
+				'why'    => 'engine',
+				'table'  => $obstacle['table'],
+				'engine' => $obstacle['engine'],
+			);
+		}
+		if ( '' !== $obstacle['why'] ) {
+			return $database;
+		}
+		$row = AB_MCP_Restore_Points_Calls::select( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s FOR UPDATE", self::OPTION ) );
+		if ( null === $row ) {
+			return $database;
+		}
+		self::$row_read = isset( $row[0]['option_value'] ) ? (string) $row[0]['option_value'] : '';
+		$state          = self::decode_state( self::$row_read );
+		$point          = isset( $state['points'][ $number ] ) ? $state['points'][ $number ] : null;
+		if ( null === $point || ( 0 !== $point['expires'] && $point['expires'] <= time() ) ) {
+			return $database;
+		}
+		if ( 0 !== $point['incomplete'] ) {
+			return self::not_whole( $point['incomplete'], false );
+		}
+		$marks_table = self::table( 'marks' );
+		$marks       = AB_MCP_Restore_Points_Calls::select( $wpdb->prepare( "SELECT kind, object_id, sha FROM `$marks_table` WHERE point = %d", $number ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- our own table.
+		if ( null === $marks ) {
+			return $database;
+		}
+		foreach ( $marks as $mark ) {
+			if ( '' === (string) $mark['sha'] ) {
+				return self::not_whole( $point['time'], false );
+			}
+		}
+		$unmarked = self::changed_unmarked( $point, $marks );
+		if ( null === $unmarked ) {
+			return $database;
+		}
+		if ( $unmarked > 0 ) {
+			return self::not_whole( $unmarked, true );
+		}
+		$new = self::made_since( $point );
+		if ( null === $new ) {
+			return $database;
+		}
+		usort(
+			$marks,
+			static function ( $a, $b ) {
+				return array( (string) $a['kind'], (int) $a['object_id'] ) <=> array( (string) $b['kind'], (int) $b['object_id'] );
+			}
+		);
+		$calls               = self::calls();
+		$total               = count( $marks ) + count( $new );
+		$ids                 = array();
+		$trashed             = array();
+		$kept                = 0;
+		self::$terms_touched = array();
+		foreach ( $marks as $mark ) {
+			if ( time() >= $run['until'] ) {
+				return array(
+					'why'   => 'time',
+					'count' => $total,
+				);
+			}
+			$id   = (int) $mark['object_id'];
+			$text = 'post' === (string) $mark['kind'] ? self::image( (string) $mark['sha'] ) : null;
+			$form = null === $text ? null : AB_MCP_Sync_Canon::decode( $text );
+			if ( ! self::valid( $form, $id ) ) {
+				return array( 'why' => 'image' );
+			}
+			if ( 'attachment' === (string) $form['row']['post_type'] ) {
+				$there = AB_MCP_Restore_Points_Calls::select( $wpdb->prepare( "SELECT ID FROM {$wpdb->posts} WHERE ID = %d", $id ) );
+				if ( null === $there ) {
+					return $database;
+				}
+				if ( array() === $there ) {
+					// An image entry deleted for good: its file is gone (G 3).
+					++$kept;
+					continue;
+				}
+			}
+			$why = $calls->put_back( $form );
+			if ( '' !== $why ) {
+				return array( 'why' => 'database' === $why ? 'database' : 'image' );
+			}
+			$ids[] = $id;
+		}
+		$trash = $calls->has_trash();
+		foreach ( $new as $post ) {
+			if ( time() >= $run['until'] ) {
+				return array(
+					'why'   => 'time',
+					'count' => $total,
+				);
+			}
+			if ( ! $trash || 'attachment' === (string) $post['post_type'] || 'trash' === (string) $post['post_status'] ) {
+				++$kept;
+				continue;
+			}
+			if ( ! $calls->to_trash( (int) $post['ID'], (string) $post['post_status'], time() ) ) {
+				return $database;
+			}
+			$trashed[] = (int) $post['ID'];
+		}
+		$younger = array();
+		foreach ( array_keys( $state['points'] ) as $other ) {
+			if ( $other > $number ) {
+				$younger[] = (int) $other;
+				unset( $state['points'][ $other ] );
+			}
+		}
+		if ( array() !== $younger ) {
+			if ( ! $calls->drop_marks( $younger ) ) {
+				return $database;
+			}
+			// Their images no mark names any more go with a clean-up.
+			$state['clean'] = true;
+		}
+		$result          = array(
+			'run'     => $run['id'],
+			'point'   => $number,
+			'time'    => $point['time'],
+			'user'    => $run['user'],
+			'at'      => time(),
+			'written' => count( $ids ),
+			'trash'   => count( $trashed ),
+			'kept'    => $kept,
+		);
+		$state['going']  = null;
+		$state['result'] = $result;
+		if ( ! self::write_state( $state ) ) {
+			return $database;
+		}
+		return array(
+			'result'  => $result,
+			'point'   => $point,
+			'ids'     => $ids,
+			'trashed' => $trashed,
+			'terms'   => array_values( array_unique( self::$terms_touched ) ),
+		);
+	}
+
+	/**
+	 * A point «Back to» does not go to (sentence 46): incomplete since $at;
+	 * $note where G 2 found it and OPTION is to say so after the rollback.
+	 *
+	 * @param int  $at   Time of the change that was not recorded.
+	 * @param bool $note Whether to note it at the point.
+	 * @return array
+	 */
+	private static function not_whole( $at, $note ) {
+		return array(
+			'why'  => 'incomplete',
+			'at'   => (int) $at,
+			'note' => (bool) $note,
+		);
+	}
+
+	/**
+	 * G 2 (Codex A4): the time of change of the first post that changed
+	 * after the point without a mark of it: its id not above the highest of
+	 * the point, not of its auto-drafts nor of its posts whose time of
+	 * change lay after it already (PA2), nothing of list (c).
+	 *
+	 * @param array   $point The point.
+	 * @param array[] $marks Its marks (kind, object_id).
+	 * @return int|null 0 where there is none; null where it could not be read.
+	 */
+	private static function changed_unmarked( array $point, array $marks ) {
+		global $wpdb;
+		$skip = array_merge( AB_MCP_Sync_Exclusions::POST_TYPES, self::SKIP_TYPES );
+		$not  = array_merge( $point['auto_drafts'], $point['later'] );
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- placeholders built here.
+		$sql  = $wpdb->prepare( "SELECT ID, post_modified_gmt FROM {$wpdb->posts} WHERE ID <= %d AND post_modified_gmt > %s AND post_status <> 'auto-draft' AND post_type NOT IN ( " . implode( ', ', array_fill( 0, count( $skip ), '%s' ) ) . ' )', array_merge( array( $point['max_id'], gmdate( 'Y-m-d H:i:s', $point['time'] ) ), $skip ) );
+		$sql .= ( array() === $not ? '' : ' AND ID NOT IN ( ' . implode( ', ', array_map( 'intval', $not ) ) . ' )' ) . ' ORDER BY post_modified_gmt ASC, ID ASC';
+		$rows = AB_MCP_Restore_Points_Calls::select( $sql );
+		if ( null === $rows ) {
+			return null;
+		}
+		$marked = array();
+		foreach ( $marks as $mark ) {
+			if ( 'post' === (string) $mark['kind'] ) {
+				$marked[ (int) $mark['object_id'] ] = true;
+			}
+		}
+		foreach ( $rows as $row ) {
+			if ( ! isset( $marked[ (int) $row['ID'] ] ) ) {
+				return max( 1, (int) strtotime( $row['post_modified_gmt'] . ' UTC' ) );
+			}
+		}
+		return 0;
+	}
+
+	/**
+	 * The posts made after the point (G 3, Codex A2): an id above its
+	 * highest or one of its auto-drafts, no longer an auto-draft, nothing of
+	 * list (c). Read without a lock: a lock on the range above the highest
+	 * id would hold up every new post of the site until the COMMIT; one
+	 * made meanwhile counts as a change after «Back to» (sentence 54).
+	 *
+	 * @param array $point The point.
+	 * @return array[]|null ID, post_type, post_status; null where unread.
+	 */
+	private static function made_since( array $point ) {
+		global $wpdb;
+		$skip = array_merge( AB_MCP_Sync_Exclusions::POST_TYPES, self::SKIP_TYPES );
+		$made = 'ID > ' . (int) $point['max_id'] . ( array() === $point['auto_drafts'] ? '' : ' OR ID IN ( ' . implode( ', ', array_map( 'intval', $point['auto_drafts'] ) ) . ' )' );
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- numbers cast, placeholders built here.
+		return AB_MCP_Restore_Points_Calls::select( $wpdb->prepare( "SELECT ID, post_type, post_status FROM {$wpdb->posts} WHERE ( $made ) AND post_status <> 'auto-draft' AND post_type NOT IN ( " . implode( ', ', array_fill( 0, count( $skip ), '%s' ) ) . ' ) ORDER BY ID ASC', $skip ) );
+	}
+
+	/**
+	 * G 5, after the COMMIT; changes no content: the caches of this request,
+	 * the counts of the terms whose relations changed, the caches of the
+	 * builders of the posts written back, what the shop derives of its
+	 * products (the two calls the probe showed: its lookup row and its
+	 * caches across requests; PB10), the page cache, the action of Naht 3
+	 * and an entry of the log (who, the point, the numbers). A step that
+	 * fails leaves the others to run, and the log names it.
+	 *
+	 * @param array $done What back_in() gave.
+	 */
+	private static function after( array $done ) {
+		$failed = array();
+		$steps  = array(
+			'cache'      => static function () {
+				wp_cache_flush();
+			},
+			'terms'      => static function () use ( $done ) {
+				self::recount( $done['terms'] );
+			},
+			'builders'   => static function () use ( $done ) {
+				foreach ( $done['ids'] as $id ) {
+					AB_MCP_Builder_Caches::clear( $id, '' );
+				}
+			},
+			'shop'       => static function () use ( $done ) {
+				self::shop( array_merge( $done['ids'], $done['trashed'] ) );
+			},
+			'page cache' => static function () {
+				if ( class_exists( 'AB_MCP_Page_Cache' ) ) {
+					AB_MCP_Page_Cache::purge_site();
+				}
+				wp_cache_flush();
+			},
+			'action'     => static function () use ( $done ) {
+				/**
+				 * After «Back to» a restore point of a staging copy (S1,
+				 * Naht 3), past its COMMIT.
+				 *
+				 * @since 4.23.0
+				 *
+				 * @param array $point    The point gone back to.
+				 * @param int[] $post_ids The posts written back.
+				 */
+				do_action( 'ab_mcp_restore_point_applied', $done['point'], $done['ids'] );
+			},
+		);
+		foreach ( $steps as $name => $step ) {
+			try {
+				$step();
+			} catch ( Throwable $e ) {
+				$failed[] = $name;
+				self::log( 'the run after going back failed at ' . $name . ': ' . $e->getMessage() );
+			}
+		}
+		if ( class_exists( 'AB_MCP_Audit_Log' ) ) {
+			$result = $done['result'];
+			AB_MCP_Audit_Log::record(
+				'restore_point_back',
+				array(
+					'point'   => $result['point'],
+					'written' => $result['written'],
+					'trash'   => $result['trash'],
+					'kept'    => $result['kept'],
+				),
+				'ok',
+				sprintf( 'Back to the restore point of %s UTC: put back %d, moved to the trash %d, left as they are %d.', gmdate( 'Y-m-d H:i', $result['time'] ), $result['written'], $result['trash'], $result['kept'] )
+					. ( array() === $failed ? '' : ' The run after it failed at ' . implode( ', ', $failed ) . '; a page can show the younger state until its cache expires.' )
+			);
+		}
+	}
+
+	/**
+	 * The counts of terms whose relations «Back to» took away or put back.
+	 *
+	 * @param int[] $tt_ids term_taxonomy_ids.
+	 */
+	private static function recount( array $tt_ids ) {
+		global $wpdb;
+		$tt_ids = array_values( array_unique( array_map( 'intval', $tt_ids ) ) );
+		if ( array() === $tt_ids ) {
+			return;
+		}
+		$rows = AB_MCP_Restore_Points_Calls::select( "SELECT term_taxonomy_id, taxonomy FROM {$wpdb->term_taxonomy} WHERE term_taxonomy_id IN ( " . implode( ', ', $tt_ids ) . ' )' );
+		if ( null === $rows ) {
+			throw new RuntimeException( 'the terms could not be read' );
+		}
+		$by = array();
+		foreach ( $rows as $row ) {
+			$by[ (string) $row['taxonomy'] ][] = (int) $row['term_taxonomy_id'];
+		}
+		foreach ( $by as $taxonomy => $ids ) {
+			if ( taxonomy_exists( $taxonomy ) ) {
+				wp_update_term_count_now( $ids, $taxonomy );
+			}
+		}
+	}
+
+	/**
+	 * What the shop derives of the products and variations among these
+	 * posts, as it does after it saves one (measured in the probe, option
+	 * O2): its lookup row, and its caches across requests (for a variation
+	 * those of its parent too).
+	 *
+	 * @param int[] $ids Posts.
+	 */
+	private static function shop( array $ids ) {
+		if ( ! class_exists( 'WC_Data_Store' ) || ! function_exists( 'wc_delete_product_transients' ) ) {
+			return;
+		}
+		foreach ( $ids as $id ) {
+			if ( in_array( get_post_type( $id ), array( 'product', 'product_variation' ), true ) ) {
+				WC_Data_Store::load( 'product' )->refresh_product_lookup_table( (int) $id );
+				wc_delete_product_transients( (int) $id );
+			}
+		}
+	}
+
+	/**
+	 * Why «Back to» changed nothing, or that it is not clear whether it did,
+	 * as the answer of the click (H6: each with its way).
+	 *
+	 * @param array $done why, and what the sentence names.
+	 * @return WP_Error
+	 */
+	private static function refusal( array $done ) {
+		switch ( $done['why'] ) {
+			case 'busy':
+				return new WP_Error( 'ab_mcp_restore_point_busy', __( 'Another change is running on this copy right now. Wait a minute, then try again.', 'alphabridge-mcp' ) );
+			case 'engine':
+				/* translators: 1: name of a database table, 2: its engine (MyISAM, for example). */
+				return new WP_Error( 'ab_mcp_restore_engine', sprintf( __( 'Restore points need database tables of the type InnoDB. On this copy, %1$s is of the type %2$s. Ask your host to convert it (ALTER TABLE %1$s ENGINE=InnoDB).', 'alphabridge-mcp' ), $done['table'], $done['engine'] ) );
+			case 'incomplete':
+				/* translators: %s: date and time of the change that could not be recorded. */
+				return new WP_Error( 'ab_mcp_restore_incomplete', sprintf( __( 'Incomplete: a change on %s could not be recorded. You cannot go back to this point. Remove it with ✕ on the page AlphaBridge → Staging.', 'alphabridge-mcp' ), self::when( $done['at'] ) ) );
+			case 'image':
+				return new WP_Error( 'ab_mcp_restore_image', __( 'Nothing was changed: a saved state of this restore point cannot be read or put back. Remove the point with ✕ on the page AlphaBridge → Staging.', 'alphabridge-mcp' ) );
+			case 'time':
+				/* translators: %d: pages, posts and products going back would change. */
+				return new WP_Error( 'ab_mcp_restore_too_big', sprintf( __( 'Nothing was changed: going back to this point would change %d pages, posts and products, more than this server can take back in one go. Use your host\'s staging function to make a new staging copy of your live site, and work on that one.', 'alphabridge-mcp' ), $done['count'] ) );
+			case 'unclear':
+				return new WP_Error( 'ab_mcp_restore_unclear', __( 'It is not clear yet whether going back finished: the database stopped answering. Wait a minute, then reload this page; this card then shows what happened.', 'alphabridge-mcp' ) );
+		}
+		return new WP_Error( 'ab_mcp_restore_not_finished', __( 'Nothing was changed: going back did not finish, so the copy is as it was before your click. Try again on the page AlphaBridge → Staging.', 'alphabridge-mcp' ) );
+	}
+
+	/**
+	 * A date and time as the card writes it.
+	 *
+	 * @param int $ts Time.
+	 * @return string
+	 */
+	private static function when( $ts ) {
+		/* translators: date and time format for PHP date(), for the time of the last firewall check; see https://www.php.net/manual/datetime.format.php */
+		$text = wp_date( _x( 'j M Y, H:i', 'date and time of the last check', 'alphabridge-mcp' ), (int) $ts );
+		return is_string( $text ) ? $text : '—';
 	}
 
 	/* ------------------------------------------------------------ tables */
@@ -2384,6 +2957,18 @@ final class AB_MCP_Restore_Points_Calls {
 	/** @var string|null|false What SELECT VERSION() answered, once per request (false: not yet asked). */
 	private static $version = false;
 
+	/** @var bool Whether the transaction of «Back to» is open (from begin() to commit() or roll_back()). */
+	private static $open = false;
+
+	/** @var object|null The connection the transaction of «Back to» runs on. */
+	private static $link = null;
+
+	/** @var int|null How often $wpdb reconnected before begin(); null: not changed. */
+	private static $retries = null;
+
+	/** @var bool Whether roll_back_left() is hooked. */
+	private static $hooked = false;
+
 	/**
 	 * Take a named lock of the database.
 	 *
@@ -2444,15 +3029,20 @@ final class AB_MCP_Restore_Points_Calls {
 	}
 
 	/**
-	 * Write OPTION raw, not autoloaded (as add_option() writes a row).
+	 * Write OPTION raw, not autoloaded (as add_option() writes a row); where
+	 * $was is given, only while the row holds exactly $was ('' for none),
+	 * byte for byte (compare and set; whether it took, the caller reads
+	 * back).
 	 *
-	 * @param string $value Serialized value.
+	 * @param string      $value Serialized value.
+	 * @param string|null $was   The row as read before; null for no condition.
 	 * @return bool Whether the command ran.
 	 */
-	public function write_points_row( $value ) {
+	public function write_points_row( $value, $was = null ) {
 		global $wpdb;
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- the points, raw and past every cache.
-		$done = $wpdb->query( $wpdb->prepare( "INSERT INTO {$wpdb->options} ( option_name, option_value, autoload ) VALUES ( %s, %s, 'no' ) ON DUPLICATE KEY UPDATE option_value = VALUES( option_value )", AB_MCP_Restore_Points::OPTION, (string) $value ) );
+		$set = null === $was ? 'VALUES( option_value )' : $wpdb->prepare( 'IF( BINARY option_value = BINARY %s, VALUES( option_value ), option_value )', (string) $was );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared -- the points, raw and past every cache; $set is prepared above and joined after, never prepared twice.
+		$done = $wpdb->query( $wpdb->prepare( "INSERT INTO {$wpdb->options} ( option_name, option_value, autoload ) VALUES ( %s, %s, 'no' ) ON DUPLICATE KEY UPDATE option_value = ", AB_MCP_Restore_Points::OPTION, (string) $value ) . $set );
 		wp_cache_delete( AB_MCP_Restore_Points::OPTION, 'options' );
 		return false !== $done && '' === (string) $wpdb->last_error;
 	}
@@ -2763,6 +3353,183 @@ final class AB_MCP_Restore_Points_Calls {
 		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery -- our own table, values prepared above.
 		$done = $wpdb->query( "INSERT IGNORE INTO `$table` ( kind, object_id, point, sha ) VALUES " . implode( ', ', $values ) );
 		return false !== $done && '' === (string) $wpdb->last_error;
+	}
+
+	/* ------------------------------------- the transaction of «Back to» */
+
+	/**
+	 * START TRANSACTION for «Back to». While it is open, $wpdb does not
+	 * reconnect: after a lost connection it would send the statement again
+	 * on a new one, outside the transaction, and that statement would stand
+	 * alone (wpdb::query(), error 2006); it ends the request instead
+	 * (dead_db()), and the database takes the transaction back. A request
+	 * that ends within it rolls it back first at its shutdown
+	 * (roll_back_left()), before any other callback could write into it.
+	 *
+	 * @return bool Whether it is open.
+	 */
+	public function begin() {
+		global $wpdb;
+		if ( ! self::$hooked ) {
+			add_action( 'shutdown', array( __CLASS__, 'roll_back_left' ), PHP_INT_MIN, 0 );
+			self::$hooked = true;
+		}
+		self::$link = self::link();
+		if ( isset( $wpdb->reconnect_retries ) ) {
+			self::$retries           = (int) $wpdb->reconnect_retries;
+			$wpdb->reconnect_retries = 0;
+		}
+		$done       = $wpdb->query( 'START TRANSACTION' );
+		self::$open = false !== $done && '' === (string) $wpdb->last_error;
+		if ( ! self::$open ) {
+			self::reconnecting();
+		}
+		return self::$open;
+	}
+
+	/**
+	 * COMMIT, with $wpdb reconnecting again (a COMMIT sent anew on a new
+	 * connection commits nothing, and the connection says so).
+	 *
+	 * @return string 'committed' where the database said so on the
+	 *                connection of the transaction; '' where that is not
+	 *                clear (an error, or another connection).
+	 */
+	public function commit() {
+		global $wpdb;
+		self::reconnecting();
+		$done       = $wpdb->query( 'COMMIT' );
+		$answered   = false !== $done && '' === (string) $wpdb->last_error && null !== self::$link && self::link() === self::$link;
+		self::$open = false;
+		return $answered ? 'committed' : '';
+	}
+
+	/**
+	 * ROLLBACK; where it does not answer so, the connection is closed and
+	 * opened again, which takes the transaction back for certain.
+	 */
+	public function roll_back() {
+		global $wpdb;
+		self::reconnecting();
+		self::$open = false;
+		$done       = $wpdb->query( 'ROLLBACK' );
+		if ( ( false === $done || '' !== (string) $wpdb->last_error ) && self::link() === self::$link ) {
+			$wpdb->close();
+			$wpdb->db_connect( false );
+		}
+	}
+
+	/**
+	 * After a COMMIT whose answer is not clear (A6): close the connection
+	 * (what was not committed goes back with it), connect anew and read
+	 * OPTION.
+	 *
+	 * @return string|null The row ('' for none); null where it could not be read.
+	 */
+	public function reconnect_row() {
+		global $wpdb;
+		self::reconnecting();
+		self::$open = false;
+		$wpdb->close();
+		if ( ! $wpdb->db_connect( false ) ) {
+			return null;
+		}
+		return $this->points_row();
+	}
+
+	/**
+	 * Write one post back to its image (AB_MCP_Restore_Points::write_post()).
+	 *
+	 * @param array $form Valid form.
+	 * @return string '' when written, else why not.
+	 */
+	public function put_back( array $form ) {
+		return AB_MCP_Restore_Points::write_post( $form );
+	}
+
+	/**
+	 * Put a post made after the point in the trash, raw, as wp_trash_post()
+	 * marks it: its status, and the meta rows of its old status and the time.
+	 *
+	 * @param int    $id     Post.
+	 * @param string $status Its status now.
+	 * @param int    $now    Time.
+	 * @return bool Whether every command ran.
+	 */
+	public function to_trash( $id, $status, $now ) {
+		global $wpdb;
+		$id = (int) $id;
+		foreach ( array(
+			$wpdb->prepare( "UPDATE {$wpdb->posts} SET post_status = 'trash' WHERE ID = %d", $id ),
+			$wpdb->prepare( "DELETE FROM {$wpdb->postmeta} WHERE post_id = %d AND meta_key IN ( '_wp_trash_meta_status', '_wp_trash_meta_time' )", $id ),
+			$wpdb->prepare( "INSERT INTO {$wpdb->postmeta} ( post_id, meta_key, meta_value ) VALUES ( %d, '_wp_trash_meta_status', %s ), ( %d, '_wp_trash_meta_time', %s )", $id, (string) $status, $id, (string) (int) $now ),
+		) as $sql ) {
+			$done = $wpdb->query( $sql ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery -- prepared above.
+			if ( false === $done || '' !== (string) $wpdb->last_error ) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * Whether this site has a trash (EMPTY_TRASH_DAYS not 0).
+	 *
+	 * @return bool
+	 */
+	public function has_trash() {
+		return ! defined( 'EMPTY_TRASH_DAYS' ) || (bool) EMPTY_TRASH_DAYS;
+	}
+
+	/**
+	 * Remove the marks of points (those younger than the target of «Back
+	 * to», in its transaction).
+	 *
+	 * @param int[] $numbers Points.
+	 * @return bool Whether the command ran.
+	 */
+	public function drop_marks( array $numbers ) {
+		global $wpdb;
+		$table = AB_MCP_Restore_Points::table( 'marks' );
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery -- our own table, numbers cast.
+		$done = $wpdb->query( "DELETE FROM `$table` WHERE point IN ( " . implode( ', ', array_map( 'intval', $numbers ) ) . ' )' );
+		return false !== $done && '' === (string) $wpdb->last_error;
+	}
+
+	/**
+	 * At the shutdown of a request that ends within the transaction of
+	 * «Back to»: ROLLBACK, first of all.
+	 */
+	public static function roll_back_left() {
+		if ( ! self::$open ) {
+			return;
+		}
+		self::$open = false;
+		self::reconnecting();
+		global $wpdb;
+		$wpdb->query( 'ROLLBACK' );
+	}
+
+	/**
+	 * $wpdb reconnects again as it did before begin().
+	 */
+	private static function reconnecting() {
+		if ( null === self::$retries ) {
+			return;
+		}
+		global $wpdb;
+		$wpdb->reconnect_retries = self::$retries;
+		self::$retries           = null;
+	}
+
+	/**
+	 * The connection of $wpdb now.
+	 *
+	 * @return object|null
+	 */
+	private static function link() {
+		global $wpdb;
+		return isset( $wpdb->dbh ) && is_object( $wpdb->dbh ) ? $wpdb->dbh : null;
 	}
 
 	/**

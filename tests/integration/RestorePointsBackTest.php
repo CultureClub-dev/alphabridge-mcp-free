@@ -1,0 +1,714 @@
+<?php
+/**
+ * «Back to» a restore point in one transaction (S1-2, part 2a; G 2 to 5,
+ * H2), against MariaDB on site A, the staging copy of site B.
+ *
+ * Z1 (the normal case): after the first point the assistant and a person
+ * change posts, meta, a relation, a builder page, put one in the trash,
+ * delete one for good, save an auto-draft from before the point, make a
+ * new one, take a change back with wp_undo, and set a second point. «Back
+ * to» the first: every recorded post stands row for row as at the point,
+ * the new and the saved auto-draft lie in the trash, the deleted one is
+ * back under its id, the second point is gone with its marks, the result
+ * names the numbers, the log has an entry; again: nothing changes.
+ *
+ * Z2 (H2, all or nothing): an error after the k-th object, an image that
+ * is not that of its sha256, another post under the id, a meta_id of the
+ * image taken by another post's row, the time of the run, a process that
+ * ends within the transaction, a table that is no longer InnoDB, a post
+ * changed without a mark, and a COMMIT whose answer is lost before or
+ * after it: each time the tables of the content and the points are as
+ * before the click (but the note «incomplete» of decision B), the answer
+ * names the sentence, and where the point is whole «Back to» then works.
+ * An ALTER from another connection waits for the transaction to end.
+ *
+ * @package AlphaBridge_MCP
+ */
+
+namespace AlphaBridge\Tests\Integration;
+
+use AB_MCP_IT_Child;
+use AB_MCP_IT_Process;
+use AB_MCP_IT_Sites;
+use AB_MCP_REST_Controller;
+use AB_MCP_Restore_Points;
+use AB_MCP_Restore_Points_Calls;
+use AB_MCP_Staging;
+use AB_MCP_Test_Seam;
+use AB_MCP_Undo_Meta;
+use PHPUnit\Framework\TestCase;
+use WP_Error;
+
+require_once __DIR__ . '/support/class-it-process.php';
+require_once __DIR__ . '/support/class-test-seam.php';
+
+/**
+ * Class RestorePointsBackTest
+ */
+final class RestorePointsBackTest extends TestCase {
+
+	/** Seconds another request may take to reach its lock or its end. */
+	private const WAIT = 20;
+
+	/** Sentence 49. */
+	private const NOT_FINISHED = 'Nothing was changed: going back did not finish, so the copy is as it was before your click. Try again on the page AlphaBridge → Staging.';
+
+	/** Sentence 50. */
+	private const CANNOT_PUT_BACK = 'Nothing was changed: a saved state of this restore point cannot be read or put back. Remove the point with ✕ on the page AlphaBridge → Staging.';
+
+	/** Sentence 53. */
+	private const UNCLEAR = 'It is not clear yet whether going back finished: the database stopped answering. Wait a minute, then reload this page; this card then shows what happened.';
+
+	protected function setUp(): void {
+		global $wpdb;
+		AB_MCP_IT_Sites::reset( 'a' );
+		wp_set_current_user( self::admin() );
+		AB_MCP_Restore_Points::forget();
+		self::assertSame( array(), AB_MCP_Restore_Points::install(), 'the two tables are made on site A' );
+		$wpdb->query( 'DELETE FROM `' . AB_MCP_Restore_Points::table( 'marks' ) . '`' );
+		$wpdb->query( 'DELETE FROM `' . AB_MCP_Restore_Points::table( 'images' ) . '`' );
+		$saved = AB_MCP_Staging::save( 'staging', AB_MCP_IT_Sites::url( 'b' ), 'production', self::admin(), 'form' );
+		self::assertIsArray( $saved, is_wp_error( $saved ) ? $saved->get_error_message() : '' );
+		AB_MCP_Restore_Points::forget();
+	}
+
+	protected function tearDown(): void {
+		AB_MCP_Test_Seam::restore_all();
+		AB_MCP_Restore_Points::forget();
+	}
+
+	/* ---------------------------------------------------------------- Z1 */
+
+	public function testBackToTheFirstPointPutsEveryRecordedPostAsItWasAndTheNewOnesInTheTrash(): void {
+		global $wpdb;
+		\AB_MCP_Settings::set( \AB_MCP_Site_Mode::KEY, \AB_MCP_Site_Mode::FULL );
+		$one = wp_insert_term( 'Z1 at the point', 'category' );
+		$two = wp_insert_term( 'Z1 after the point', 'category' );
+		self::assertIsArray( $one );
+		self::assertIsArray( $two );
+		$ids            = array();
+		$ids['twice']   = self::page( 'Changed twice', array( 'ab_z1' => 'at the point' ), 'post', array( (int) $one['term_id'] ) );
+		$ids['builder'] = self::page(
+			'A builder page',
+			array(
+				'_elementor_edit_mode' => 'builder',
+				'_elementor_data'      => '[{"id":"z1","elType":"widget","settings":{"title":"At the point"}}]',
+			)
+		);
+		$ids['meta']    = self::page( 'A field', array( 'ab_z1_field' => 'at the point' ) );
+		$ids['term']    = self::page( 'A category', array(), 'post', array( (int) $one['term_id'] ) );
+		$ids['trash']   = self::page( 'Into the trash', array( 'ab_z1' => 'at the point' ) );
+		$ids['gone']    = self::page( 'Deleted for good', array( 'ab_z1' => 'at the point' ), 'post', array( (int) $one['term_id'] ) );
+		$ids['undo']    = self::page( 'Undone', array( 'ab_z1_undo' => 'before the change' ) );
+		$undo           = AB_MCP_Undo_Meta::take( 'post', $ids['undo'], array( 'ab_z1_undo' ) );
+		self::assertIsArray( $undo );
+		update_post_meta( $ids['undo'], 'ab_z1_undo', 'at the point' );
+		$draft     = (int) wp_insert_post(
+			array(
+				'post_title'  => 'Auto Draft',
+				'post_status' => 'auto-draft',
+			)
+		);
+		$scheduled = self::page( 'Scheduled', array(), 'post', array(), array(
+			'post_status' => 'future',
+			'post_date'   => gmdate( 'Y-m-d H:i:s', time() + DAY_IN_SECONDS ),
+		) );
+		self::assertGreaterThan( 0, $draft );
+
+		$first = AB_MCP_Restore_Points::first_point();
+		self::assertIsArray( $first, 'the first point is set: ' . ( is_string( $first ) ? $first : '' ) );
+		$number = (int) $first['number'];
+		self::assertContains( $scheduled, $first['later'], 'the scheduled post changes after the point already' );
+		$at = array();
+		foreach ( $ids as $name => $id ) {
+			$at[ $name ] = self::rows( $id );
+		}
+		$counts = self::counts( array( (int) $one['term_taxonomy_id'], (int) $two['term_taxonomy_id'] ) );
+		sleep( 1 );
+
+		// The assistant, through the gate.
+		$answer = AB_MCP_REST_Controller::run_tool(
+			'wp_update_post',
+			array(
+				'capability' => 'edit_posts',
+				'callback'   => static function () use ( $ids ) {
+					wp_update_post( array( 'ID' => $ids['twice'], 'post_title' => 'By the assistant' ) );
+					update_post_meta( $ids['builder'], '_elementor_data', '[{"id":"z1","elType":"widget","settings":{"title":"By the assistant"}}]' );
+					return array( 'updated' => true );
+				},
+			),
+			array()
+		);
+		self::assertSame( array( 'updated' => true ), $answer, is_wp_error( $answer ) ? $answer->get_error_message() : '' );
+		// A person.
+		self::assertIsInt( wp_update_post( array( 'ID' => $ids['twice'], 'post_title' => 'By hand after it' ), true ) );
+		self::assertTrue( (bool) update_post_meta( $ids['meta'], 'ab_z1_field', 'changed by hand' ) );
+		self::assertIsArray( wp_set_post_categories( $ids['term'], array( (int) $two['term_id'] ) ) );
+		self::assertNotEmpty( wp_trash_post( $ids['trash'] ) );
+		self::assertNotEmpty( wp_delete_post( $ids['gone'], true ) );
+		self::assertTrue( AB_MCP_Undo_Meta::write_back( $undo, array( 'ab_z1_undo' ) ) );
+		$new = self::page( 'Made after the point' );
+		self::assertIsInt( wp_update_post( array( 'ID' => $draft, 'post_title' => 'Saved after the point', 'post_status' => 'draft' ), true ) );
+		AB_MCP_Restore_Points::forget();
+		$second = AB_MCP_Restore_Points::set_point( AB_MCP_Restore_Points::ORIGIN_HAND, self::admin() );
+		self::assertIsArray( $second );
+		self::assertIsInt( wp_update_post( array( 'ID' => $ids['twice'], 'post_title' => 'After the second point' ), true ) );
+		self::assertGreaterThan( 0, self::marks_of_point( (int) $second['number'] ), 'the second point has a mark' );
+		$log = count( (array) get_option( 'ab_mcp_audit', array() ) );
+
+		$run    = self::a_run();
+		$result = AB_MCP_Restore_Points::go_back( $number, $run );
+		self::assertIsArray( $result, $result instanceof WP_Error ? $result->get_error_message() : '' );
+		self::assertSame( $run['id'], $result['run'] );
+		self::assertSame( $number, $result['point'] );
+		self::assertSame( array( 7, 2, 0 ), array( $result['written'], $result['trash'], $result['kept'] ), 'the numbers of the note: put back, trash, left' );
+		foreach ( $ids as $name => $id ) {
+			self::assertSame( $at[ $name ], self::rows( $id ), $name . ': row for row as at the point' );
+		}
+		foreach ( array( $new => 'publish', $draft => 'draft' ) as $id => $was ) {
+			self::assertSame( 'trash', get_post_status( $id ), $id . ' lies in the trash' );
+			self::assertSame( $was, get_post_meta( $id, '_wp_trash_meta_status', true ) );
+			self::assertNotSame( '', get_post_meta( $id, '_wp_trash_meta_time', true ) );
+		}
+		self::assertSame( $counts, self::counts( array( (int) $one['term_taxonomy_id'], (int) $two['term_taxonomy_id'] ) ), 'the counts of the categories as at the point' );
+		AB_MCP_Restore_Points::forget();
+		$state = AB_MCP_Restore_Points::read_state();
+		self::assertSame( array( $number ), array_keys( $state['points'] ), 'the second point is gone, the first stays' );
+		self::assertSame( 0, $state['points'][ $number ]['incomplete'], 'no sentence 46' );
+		self::assertSame( 0, self::marks_of_point( (int) $second['number'] ), 'its marks with it' );
+		self::assertSame( $result, $state['result'], 'the result of this run is kept' );
+		self::assertNull( $state['going'] );
+		$audit = (array) get_option( 'ab_mcp_audit', array() );
+		self::assertCount( $log + 1, $audit, 'one entry in the log' );
+		self::assertSame( 'restore_point_back', end( $audit )['tool'] );
+
+		// Again: nothing changes.
+		$before = self::content();
+		$again  = AB_MCP_Restore_Points::go_back( $number, self::a_run() );
+		self::assertIsArray( $again, $again instanceof WP_Error ? $again->get_error_message() : '' );
+		self::assertSame( array( 7, 0, 2 ), array( $again['written'], $again['trash'], $again['kept'] ), 'what lies in the trash already stays' );
+		self::assertSame( $before, self::content(), 'a second «Back to» changes nothing' );
+	}
+
+	/* ---------------------------------------------------------------- Z2 */
+
+	public function testAnErrorAfterTheKthObjectLeavesEverythingAsBefore(): void {
+		$ids    = self::three_changed();
+		$before = self::everything();
+		self::seam(
+			array(
+				array(
+					'method' => 'put_back',
+					'nth'    => 2,
+					'kind'   => 'return',
+					'value'  => 'database',
+				),
+			)
+		);
+		self::refused( 'ab_mcp_restore_not_finished', self::NOT_FINISHED, AB_MCP_Restore_Points::go_back( $ids['point'], self::a_run() ) );
+		self::assertSame( $before, self::everything(), 'the first object written goes back with the rollback' );
+		self::whole_again( $ids );
+	}
+
+	public function testAnImageThatIsNotThatOfItsShaChangesNothing(): void {
+		global $wpdb;
+		$ids = self::three_changed();
+		$sha = (string) $wpdb->get_var( $wpdb->prepare( 'SELECT sha FROM `' . AB_MCP_Restore_Points::table( 'marks' ) . "` WHERE object_id = %s AND point = %d", (string) $ids['pages'][1], $ids['point'] ) );
+		self::assertSame( 64, strlen( $sha ) );
+		$wpdb->query( $wpdb->prepare( 'UPDATE `' . AB_MCP_Restore_Points::table( 'images' ) . "` SET data = 'AAAA' WHERE sha = %s", $sha ) );
+		$before = self::everything();
+		self::refused( 'ab_mcp_restore_image', self::CANNOT_PUT_BACK, AB_MCP_Restore_Points::go_back( $ids['point'], self::a_run() ) );
+		self::assertSame( $before, self::everything() );
+	}
+
+	public function testAnotherPostUnderTheIdChangesNothing(): void {
+		global $wpdb;
+		$ids = self::three_changed();
+		$id  = $ids['pages'][1];
+		self::assertNotEmpty( wp_delete_post( $id, true ) );
+		$now = gmdate( 'Y-m-d H:i:s' );
+		self::assertSame(
+			1,
+			$wpdb->insert(
+				$wpdb->posts,
+				array(
+					'ID'                    => $id,
+					'post_title'            => 'Another post under the id',
+					'post_content'          => '',
+					'post_excerpt'          => '',
+					'to_ping'               => '',
+					'pinged'                => '',
+					'post_content_filtered' => '',
+					'post_type'             => 'page',
+					'post_status'           => 'publish',
+					'post_date'             => $now,
+					'post_date_gmt'         => $now,
+					'post_modified'         => $now,
+					'post_modified_gmt'     => $now,
+					'guid'                  => 'https://other.example/?page_id=' . $id,
+				)
+			)
+		);
+		$before = self::everything();
+		self::refused( 'ab_mcp_restore_image', self::CANNOT_PUT_BACK, AB_MCP_Restore_Points::go_back( $ids['point'], self::a_run() ) );
+		self::assertSame( $before, self::everything() );
+	}
+
+	public function testAMetaIdOfTheImageTakenByAnotherPostChangesNothing(): void {
+		global $wpdb;
+		$ids   = self::three_changed();
+		$id    = $ids['pages'][1];
+		$other = self::page( 'Not changed through WordPress' );
+		$mid   = (int) $wpdb->get_var( $wpdb->prepare( "SELECT meta_id FROM {$wpdb->postmeta} WHERE post_id = %d AND meta_key = 'ab_z2'", $id ) );
+		self::assertGreaterThan( 0, $mid );
+		self::assertTrue( delete_post_meta( $id, 'ab_z2' ) );
+		self::assertSame( 1, $wpdb->insert( $wpdb->postmeta, array( 'meta_id' => $mid, 'post_id' => $other, 'meta_key' => 'ab_z2_other', 'meta_value' => 'past WordPress' ) ) );
+		$before = self::everything();
+		self::refused( 'ab_mcp_restore_image', self::CANNOT_PUT_BACK, AB_MCP_Restore_Points::go_back( $ids['point'], self::a_run() ) );
+		self::assertSame( $before, self::everything() );
+	}
+
+	public function testTheTimeOfTheRunEndsItWithTheNumberOfObjects(): void {
+		$max = ini_get( 'max_execution_time' );
+		try {
+			foreach ( array( '0' => 300, '30' => 25, '3' => 1, '1000' => 300 ) as $limit => $seconds ) {
+				ini_set( 'max_execution_time', (string) $limit );
+				self::assertSame( $seconds, AB_MCP_Restore_Points::time_limit(), 'max_execution_time ' . $limit );
+			}
+		} finally {
+			ini_set( 'max_execution_time', (string) $max );
+		}
+		$ids    = self::three_changed();
+		$before = self::everything();
+		self::seam(
+			array(
+				array(
+					'method' => 'put_back',
+					'nth'    => 1,
+					'kind'   => 'before',
+					'before' => static function () {
+						sleep( 2 );
+					},
+				),
+			)
+		);
+		$run          = self::a_run();
+		$run['until'] = time() + 1;
+		self::refused(
+			'ab_mcp_restore_too_big',
+			'Nothing was changed: going back to this point would change 3 pages, posts and products, more than this server can take back in one go. Use your host\'s staging function to make a new staging copy of your live site, and work on that one.',
+			AB_MCP_Restore_Points::go_back( $ids['point'], $run )
+		);
+		self::assertSame( $before, self::everything() );
+		self::whole_again( $ids );
+	}
+
+	public function testAProcessThatEndsWithinTheTransactionChangesNothing(): void {
+		$ids    = self::three_changed();
+		$before = self::everything();
+		AB_MCP_IT_Process::abort(
+			'a',
+			array(
+				'seams' => array(
+					array(
+						'owner'    => AB_MCP_Restore_Points::class,
+						'property' => 'naht_restore_points',
+						'real'     => 'AB_MCP_Restore_Points_Calls',
+						'faults'   => array(
+							array(
+								'method' => 'put_back',
+								'nth'    => 2,
+								'kind'   => 'abort',
+								'when'   => 'after',
+								'point'  => 'mitten-im-zurueckgehen',
+								'mode'   => 'shutdown',
+							),
+						),
+					),
+				),
+				'calls' => array(
+					array(
+						'call' => 'AB_MCP_Restore_Points::go_back',
+						'args' => array( $ids['point'], self::a_run() ),
+					),
+				),
+			)
+		);
+		AB_MCP_Restore_Points::forget();
+		self::assertSame( $before, self::everything(), 'the rollback took the two objects back' );
+		self::whole_again( $ids );
+	}
+
+	public function testATableThatIsNoLongerInnoDbChangesNothingAndAnAlterWaitsForTheEnd(): void {
+		global $wpdb;
+		$ids = self::three_changed();
+		self::assertNotFalse( $wpdb->query( "ALTER TABLE {$wpdb->termmeta} ENGINE=MyISAM" ) );
+		try {
+			AB_MCP_Restore_Points::forget();
+			self::assertSame( 'engine', AB_MCP_Restore_Points::obstacle()['why'], 'the card says sentence 45 before the click' );
+			$before = self::everything();
+			self::refused(
+				'ab_mcp_restore_engine',
+				sprintf( 'Restore points need database tables of the type InnoDB. On this copy, %1$s is of the type %2$s. Ask your host to convert it (ALTER TABLE %1$s ENGINE=InnoDB).', $wpdb->termmeta, 'MyISAM' ),
+				AB_MCP_Restore_Points::go_back( $ids['point'], self::a_run() )
+			);
+			self::assertSame( $before, self::everything() );
+		} finally {
+			$wpdb->query( "ALTER TABLE {$wpdb->termmeta} ENGINE=InnoDB" );
+			AB_MCP_Restore_Points::forget();
+		}
+
+		// An ALTER from another connection waits until the transaction ends.
+		$child  = null;
+		$waited = null;
+		self::seam(
+			array(
+				array(
+					'method' => 'put_back',
+					'nth'    => 1,
+					'kind'   => 'before',
+					'before' => static function () use ( &$child, &$waited ) {
+						global $wpdb;
+						$child  = self::start( array( array( 'call' => 'AB_MCP_Restore_Points_Calls::select', 'args' => array( "ALTER TABLE `{$wpdb->postmeta}` COMMENT = 'ab z2'" ) ) ) );
+						$waited = self::until_altering( $child );
+					},
+				),
+			)
+		);
+		try {
+			$result = AB_MCP_Restore_Points::go_back( $ids['point'], self::a_run() );
+			self::assertIsArray( $result, $result instanceof WP_Error ? $result->get_error_message() : '' );
+			self::assertNotNull( $child );
+			$done = self::finish( $child );
+			self::assertSame( 'waiting', $waited, 'the ALTER waited for the metadata lock of the transaction' );
+			self::assertSame( 0, $done['exit'], $done['stderr'] );
+			self::assertSame( 'ab z2', (string) $wpdb->get_var( $wpdb->prepare( 'SELECT TABLE_COMMENT FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s', $wpdb->postmeta ) ), 'and ran after its end' );
+			foreach ( $ids['pages'] as $i => $id ) {
+				self::assertSame( $ids['at'][ $i ], self::rows( $id ) );
+			}
+		} finally {
+			$wpdb->query( "ALTER TABLE `{$wpdb->postmeta}` COMMENT = ''" );
+		}
+	}
+
+	public function testAPostChangedWithoutAMarkMakesThePointIncomplete(): void {
+		global $wpdb;
+		$ids  = self::three_changed();
+		$time = (int) $ids['time'] + 5;
+		$wpdb->update(
+			$wpdb->posts,
+			array(
+				'post_title'        => 'Past WordPress',
+				'post_modified'     => get_date_from_gmt( gmdate( 'Y-m-d H:i:s', $time ) ),
+				'post_modified_gmt' => gmdate( 'Y-m-d H:i:s', $time ),
+			),
+			array( 'ID' => $ids['unmarked'] )
+		);
+		$before = self::content();
+		$marks  = self::marks_of_point( $ids['point'] );
+		self::refused(
+			'ab_mcp_restore_incomplete',
+			sprintf( 'Incomplete: a change on %s could not be recorded. You cannot go back to this point. Remove it with ✕ on the page AlphaBridge → Staging.', wp_date( 'j M Y, H:i', $time ) ),
+			AB_MCP_Restore_Points::go_back( $ids['point'], self::a_run() )
+		);
+		self::assertSame( $before, self::content() );
+		self::assertSame( $marks, self::marks_of_point( $ids['point'] ) );
+		AB_MCP_Restore_Points::forget();
+		self::assertSame( $time, AB_MCP_Restore_Points::read_state()['points'][ $ids['point'] ]['incomplete'], 'the point notes since when it is incomplete (decision B)' );
+	}
+
+	public function testTheConnectionLostBeforeTheCommitIsNotClearAndChangesNothing(): void {
+		$ids    = self::three_changed();
+		$before = self::everything();
+		self::seam(
+			array(
+				array(
+					'method' => 'commit',
+					'kind'   => 'return',
+					'value'  => '',
+				),
+			)
+		);
+		self::refused( 'ab_mcp_restore_unclear', self::UNCLEAR, AB_MCP_Restore_Points::go_back( $ids['point'], self::a_run() ) );
+		AB_MCP_Test_Seam::restore_all();
+		AB_MCP_Restore_Points::forget();
+		self::assertSame( $before, self::everything(), 'the new connection took the transaction back' );
+		self::whole_again( $ids );
+	}
+
+	public function testTheConnectionLostAfterTheCommitGivesTheResultFromReadingAgain(): void {
+		$ids = self::three_changed();
+		self::seam(
+			array(
+				array(
+					'method' => 'commit',
+					'kind'   => 'half',
+					'keep'   => 0,
+				),
+			)
+		);
+		$run    = self::a_run();
+		$result = AB_MCP_Restore_Points::go_back( $ids['point'], $run );
+		self::assertIsArray( $result, $result instanceof WP_Error ? $result->get_error_message() : '' );
+		self::assertSame( array( $run['id'], 3, 0, 0 ), array( $result['run'], $result['written'], $result['trash'], $result['kept'] ) );
+		foreach ( $ids['pages'] as $i => $id ) {
+			self::assertSame( $ids['at'][ $i ], self::rows( $id ) );
+		}
+	}
+
+	public function testWhereReadingAgainFailsItIsNotClearAndTheResultStandsForTheCard(): void {
+		$ids = self::three_changed();
+		self::seam(
+			array(
+				array(
+					'method' => 'commit',
+					'kind'   => 'half',
+					'keep'   => 0,
+				),
+				array(
+					'method' => 'reconnect_row',
+					'kind'   => 'return',
+					'value'  => null,
+				),
+			)
+		);
+		$run = self::a_run();
+		self::refused( 'ab_mcp_restore_unclear', self::UNCLEAR, AB_MCP_Restore_Points::go_back( $ids['point'], $run ) );
+		AB_MCP_Test_Seam::restore_all();
+		AB_MCP_Restore_Points::forget();
+		$result = AB_MCP_Restore_Points::read_state()['result'];
+		self::assertSame( array( $run['id'], 3 ), array( $result['run'], $result['written'] ), 'the card finds the result of this run' );
+		foreach ( $ids['pages'] as $i => $id ) {
+			self::assertSame( $ids['at'][ $i ], self::rows( $id ) );
+		}
+	}
+
+	/* ------------------------------------------------------------ helpers */
+
+	/**
+	 * Three pages, a point, each changed by hand after it (title and meta);
+	 * a fourth page that stays.
+	 *
+	 * @return array{point:int,time:int,pages:int[],at:array,unmarked:int}
+	 */
+	private static function three_changed(): array {
+		$pages = array();
+		foreach ( array( 'One', 'Two', 'Three' ) as $name ) {
+			$pages[] = self::page( $name . ' at the point', array( 'ab_z2' => $name . ' at the point' ) );
+		}
+		$unmarked = self::page( 'Stays' );
+		$point    = AB_MCP_Restore_Points::set_point( AB_MCP_Restore_Points::ORIGIN_HAND, self::admin() );
+		self::assertIsArray( $point );
+		$at = array();
+		foreach ( $pages as $i => $id ) {
+			$at[ $i ] = self::rows( $id );
+		}
+		foreach ( $pages as $id ) {
+			self::assertIsInt( wp_update_post( array( 'ID' => $id, 'post_title' => 'Changed after the point' ), true ) );
+			update_post_meta( $id, 'ab_z2', 'changed after the point' );
+		}
+		AB_MCP_Restore_Points::forget();
+		return array(
+			'point'    => (int) $point['number'],
+			'time'     => (int) $point['time'],
+			'pages'    => $pages,
+			'at'       => $at,
+			'unmarked' => $unmarked,
+		);
+	}
+
+	/**
+	 * After a refusal at a whole point: «Back to» works, each page as at
+	 * the point.
+	 *
+	 * @param array $ids What three_changed() gave.
+	 */
+	private static function whole_again( array $ids ): void {
+		AB_MCP_Test_Seam::restore_all();
+		AB_MCP_Restore_Points::forget();
+		$result = AB_MCP_Restore_Points::go_back( $ids['point'], self::a_run() );
+		self::assertIsArray( $result, $result instanceof WP_Error ? $result->get_error_message() : '' );
+		self::assertSame( 3, $result['written'] );
+		foreach ( $ids['pages'] as $i => $id ) {
+			self::assertSame( $ids['at'][ $i ], self::rows( $id ), 'page ' . $i . ' as at the point' );
+		}
+	}
+
+	/**
+	 * A refusal with its code and its sentence.
+	 *
+	 * @param string $code     Code.
+	 * @param string $sentence Message.
+	 * @param mixed  $answer   What go_back() gave.
+	 */
+	private static function refused( string $code, string $sentence, $answer ): void {
+		self::assertInstanceOf( WP_Error::class, $answer, 'refused' );
+		self::assertSame( $code, $answer->get_error_code(), $answer->get_error_message() );
+		self::assertSame( $sentence, $answer->get_error_message() );
+	}
+
+	/** A run of «Back to» as the handler of part 2b will start it. */
+	private static function a_run(): array {
+		return array(
+			'id'    => 'z' . bin2hex( random_bytes( 6 ) ),
+			'until' => time() + 60,
+			'user'  => self::admin(),
+		);
+	}
+
+	/** Put the fault plan into the seam of the restore points. */
+	private static function seam( array $faults ): void {
+		AB_MCP_Test_Seam::install( AB_MCP_Restore_Points::class, 'naht_restore_points', new AB_MCP_Restore_Points_Calls(), $faults );
+	}
+
+	private static function admin(): int {
+		return (int) AB_MCP_IT_Sites::site( 'a' )['admin']['user_id'];
+	}
+
+	/**
+	 * A post with meta and categories.
+	 *
+	 * @return int Its id.
+	 */
+	private static function page( string $title, array $meta = array(), string $type = 'page', array $categories = array(), array $more = array() ): int {
+		$args = array_merge(
+			array(
+				'post_type'    => $type,
+				'post_status'  => 'publish',
+				'post_title'   => $title,
+				'post_content' => 'The text of ' . $title . '.',
+				'meta_input'   => $meta,
+			),
+			array() === $categories ? array() : array( 'post_category' => $categories ),
+			$more
+		);
+		$id   = wp_insert_post( $args, true );
+		self::assertIsInt( $id );
+		return $id;
+	}
+
+	/**
+	 * A post's rows in posts, postmeta and term_relationships as stored,
+	 * without the meta of list (a).
+	 */
+	private static function rows( int $id ): array {
+		global $wpdb;
+		$meta = array();
+		foreach ( (array) $wpdb->get_results( $wpdb->prepare( "SELECT meta_id, meta_key, meta_value FROM {$wpdb->postmeta} WHERE post_id = %d ORDER BY meta_id", $id ), ARRAY_A ) as $row ) {
+			if ( ! AB_MCP_Restore_Points::kept( (string) $row['meta_key'] ) ) {
+				$meta[] = $row;
+			}
+		}
+		return array(
+			'post'  => $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$wpdb->posts} WHERE ID = %d", $id ), ARRAY_A ),
+			'meta'  => $meta,
+			'terms' => $wpdb->get_results( $wpdb->prepare( "SELECT term_taxonomy_id, term_order FROM {$wpdb->term_relationships} WHERE object_id = %d ORDER BY term_taxonomy_id", $id ), ARRAY_A ),
+		);
+	}
+
+	/** The tables of the content as stored, each as the sha256 of its rows in order. */
+	private static function content(): array {
+		global $wpdb;
+		$out = array();
+		foreach ( array( $wpdb->posts => 'ID', $wpdb->postmeta => 'meta_id', $wpdb->term_relationships => 'object_id, term_taxonomy_id', $wpdb->term_taxonomy => 'term_taxonomy_id' ) as $table => $order ) {
+			$out[ $table ] = hash( 'sha256', (string) json_encode( $wpdb->get_results( "SELECT * FROM `$table` ORDER BY $order", ARRAY_A ) ) );
+		}
+		return $out;
+	}
+
+	/** The content and the points: OPTION as stored, the marks, the images. */
+	private static function everything(): array {
+		global $wpdb;
+		$out                               = self::content();
+		$out[ AB_MCP_Restore_Points::OPTION ] = (string) $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", AB_MCP_Restore_Points::OPTION ) );
+		foreach ( array( 'marks' => 'kind, object_id, point', 'images' => 'sha, seq' ) as $table => $order ) {
+			$out[ $table ] = hash( 'sha256', (string) json_encode( $wpdb->get_results( 'SELECT * FROM `' . AB_MCP_Restore_Points::table( $table ) . "` ORDER BY $order", ARRAY_A ) ) );
+		}
+		return $out;
+	}
+
+	/** How many marks a point has. */
+	private static function marks_of_point( int $number ): int {
+		global $wpdb;
+		return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM `' . AB_MCP_Restore_Points::table( 'marks' ) . '` WHERE point = %d', $number ) );
+	}
+
+	/** The counts of terms, by term_taxonomy_id. */
+	private static function counts( array $tt_ids ): array {
+		global $wpdb;
+		$out = array();
+		foreach ( $tt_ids as $tt ) {
+			$out[ $tt ] = (int) $wpdb->get_var( $wpdb->prepare( "SELECT count FROM {$wpdb->term_taxonomy} WHERE term_taxonomy_id = %d", $tt ) );
+		}
+		return $out;
+	}
+
+	/**
+	 * Start another request on site A with a plan of calls.
+	 *
+	 * @return array{proc:resource,dir:string,out:string,err:string}
+	 */
+	private static function start( array $calls ): array {
+		$dir  = AB_MCP_IT_Process::temp_dir();
+		$out  = $dir . '/stdout';
+		$err  = $dir . '/stderr';
+		$proc = proc_open( AB_MCP_IT_Process::child_command( 'a' ), array( 0 => array( 'pipe', 'r' ), 1 => array( 'file', $out, 'w' ), 2 => array( 'file', $err, 'w' ) ), $pipes );
+		self::assertIsResource( $proc, 'the other request started' );
+		fwrite( $pipes[0], (string) json_encode( array( 'calls' => $calls ) ) );
+		fclose( $pipes[0] );
+		return array(
+			'proc' => $proc,
+			'dir'  => $dir,
+			'out'  => $out,
+			'err'  => $err,
+		);
+	}
+
+	/**
+	 * Wait until the other request's ALTER waits for a metadata lock, or it
+	 * has ended.
+	 *
+	 * @return string 'waiting', 'done' or 'timeout'.
+	 */
+	private static function until_altering( array $child ): string {
+		global $wpdb;
+		$until = microtime( true ) + self::WAIT;
+		while ( microtime( true ) < $until ) {
+			$waiting = (int) $wpdb->get_var( "SELECT COUNT(*) FROM information_schema.PROCESSLIST WHERE ID <> CONNECTION_ID() AND INFO LIKE 'ALTER TABLE%' AND STATE LIKE '%metadata lock%'" );
+			if ( $waiting > 0 ) {
+				return 'waiting';
+			}
+			if ( ! proc_get_status( $child['proc'] )['running'] ) {
+				return 'done';
+			}
+			usleep( 50000 );
+		}
+		return 'timeout';
+	}
+
+	/**
+	 * Wait for the other request to end.
+	 *
+	 * @return array{exit:int,stdout:string,stderr:string}
+	 */
+	private static function finish( array $child ): array {
+		$until = microtime( true ) + self::WAIT;
+		$exit  = -1;
+		while ( microtime( true ) < $until ) {
+			$status = proc_get_status( $child['proc'] );
+			if ( ! $status['running'] ) {
+				$exit = (int) $status['exitcode'];
+				break;
+			}
+			usleep( 50000 );
+		}
+		proc_close( $child['proc'] );
+		$out = array(
+			'exit'   => $exit,
+			'stdout' => (string) @file_get_contents( $child['out'] ),
+			'stderr' => (string) @file_get_contents( $child['err'] ),
+		);
+		AB_MCP_IT_Process::remove_tree( $child['dir'] );
+		return $out;
+	}
+}
