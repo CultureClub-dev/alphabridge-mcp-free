@@ -2481,16 +2481,29 @@ final class AB_MCP_Restore_Points {
 	 *
 	 * @param array $form Valid form.
 	 * @return string '' when written, else why not: 'taken' (a row of
-	 *                term_taxonomy of the image belongs to another term),
+	 *                term_taxonomy of the image belongs to another term, or
+	 *                another term of its taxonomy has its slug now: two
+	 *                archives under one address, A3 after Codex),
 	 *                'meta_id', 'database'.
 	 */
 	private static function write_term( array $form ) {
 		global $wpdb;
 		$id  = (int) $form['id'];
 		$row = $form['row'];
-		$now = AB_MCP_Restore_Points_Calls::select( $wpdb->prepare( "SELECT term_id FROM {$wpdb->terms} WHERE term_id = %d FOR UPDATE", $id ) );
+		$now = AB_MCP_Restore_Points_Calls::select( $wpdb->prepare( "SELECT term_id, slug FROM {$wpdb->terms} WHERE term_id = %d FOR UPDATE", $id ) );
 		if ( null === $now ) {
 			return 'database';
+		}
+		if ( ( array() === $now || (string) $now[0]['slug'] !== $row['slug'] ) && array() !== $form['tt'] ) {
+			$taxonomies = array_values( array_unique( array_column( $form['tt'], 1 ) ) );
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- placeholders built here.
+			$other = AB_MCP_Restore_Points_Calls::select( $wpdb->prepare( "SELECT t.term_id FROM {$wpdb->terms} t INNER JOIN {$wpdb->term_taxonomy} tt ON tt.term_id = t.term_id WHERE t.slug = %s AND t.term_id <> %d AND tt.taxonomy IN ( " . implode( ', ', array_fill( 0, count( $taxonomies ), '%s' ) ) . ' ) LIMIT 1 FOR UPDATE', array_merge( array( $row['slug'], $id ), $taxonomies ) ) );
+			if ( null === $other ) {
+				return 'database';
+			}
+			if ( array() !== $other ) {
+				return 'taken';
+			}
 		}
 		$sql = array() !== $now
 			? $wpdb->prepare( "UPDATE {$wpdb->terms} SET name = %s, slug = %s, term_group = %d WHERE term_id = %d", $row['name'], $row['slug'], $row['term_group'], $id )
@@ -2843,7 +2856,7 @@ final class AB_MCP_Restore_Points {
 				}
 				$since = self::incomplete( array( $number => $point ) )[ $number ];
 				if ( $since > 0 ) {
-					return self::not_whole( $since, false );
+					return self::not_whole( $since );
 				}
 				$run             = array(
 					'id'    => self::new_id(),
@@ -2891,7 +2904,9 @@ final class AB_MCP_Restore_Points {
 	 * stays_new()), read without a lock. written: objects with a mark that
 	 * go back; trash: posts made since that go to the trash; kept: what
 	 * stays (an image entry deleted for good, a new image entry, a post made
-	 * since on a site without trash or in the trash already).
+	 * since on a site without trash, a post changed past WordPress). A post
+	 * made since that lies in the trash already counts nowhere (B8 after
+	 * Codex).
 	 *
 	 * @param array $point The point.
 	 * @return array{written:int,trash:int,kept:int}|null Null where unread.
@@ -2899,9 +2914,10 @@ final class AB_MCP_Restore_Points {
 	public static function preview( array $point ) {
 		self::load();
 		$calls = self::calls();
-		$marks = $calls->marks_of_point( (int) $point['number'] );
-		$new   = null === $marks ? null : self::made_since( $point );
-		if ( null === $new ) {
+		$marks    = $calls->marks_of_point( (int) $point['number'] );
+		$new      = null === $marks ? null : self::made_since( $point );
+		$unmarked = null === $new ? null : self::changed_unmarked( $point, $marks );
+		if ( null === $unmarked ) {
 			return null;
 		}
 		$ids = array();
@@ -2918,7 +2934,7 @@ final class AB_MCP_Restore_Points {
 		$out   = array(
 			'written' => 0,
 			'trash'   => 0,
-			'kept'    => 0,
+			'kept'    => count( $unmarked ),
 		);
 		foreach ( $marks as $mark ) {
 			$id = (int) $mark['object_id'];
@@ -2951,15 +2967,15 @@ final class AB_MCP_Restore_Points {
 	}
 
 	/**
-	 * Whether a post made since the point stays (G 3): an image entry, one
-	 * in the trash already, anything on a site without trash.
+	 * Whether a post made since the point stays (G 3): an image entry,
+	 * anything on a site without trash.
 	 *
 	 * @param array $post  ID, post_type, post_status.
 	 * @param bool  $trash Whether the site has a trash.
 	 * @return bool
 	 */
 	private static function stays_new( array $post, $trash ) {
-		return ! $trash || 'attachment' === (string) $post['post_type'] || 'trash' === (string) $post['post_status'];
+		return ! $trash || 'attachment' === (string) $post['post_type'];
 	}
 
 	/**
@@ -2980,10 +2996,11 @@ final class AB_MCP_Restore_Points {
 	 * In the transaction, first a read of each table it touches holds its
 	 * metadata lock to the end (no ALTER comes in between, Z2), then the
 	 * engines are read anew (sentence 45), then the row of OPTION with FOR
-	 * UPDATE: the point lives and has no note; no open mark of it; no post
-	 * changed since the point without a mark of it (G 2, Codex A4; then the
-	 * point is noted incomplete with the time of that change, decision B).
-	 * Before each object the time of the run is checked (sentence 51).
+	 * UPDATE: the point lives and has no note; no open mark of it. A post
+	 * changed since the point without a mark of it, past WordPress, stays
+	 * as it is and counts with what stays (sentence 48b; B4 after Codex).
+	 * Before each object and before the result the time of the run is
+	 * checked (sentence 51; B1 after Codex).
 	 *
 	 * @param int   $number Number of the point.
 	 * @param array $run    id: the run (as «going» names it); until: the
@@ -3011,9 +3028,6 @@ final class AB_MCP_Restore_Points {
 			self::$status  = null;
 			self::$seen    = array();
 			if ( isset( $done['why'] ) ) {
-				if ( 'incomplete' === $done['why'] && $done['note'] ) {
-					self::note_incomplete( array( $number ), $done['at'] );
-				}
 				if ( 'unclear' === $done['why'] ) {
 					wp_cache_flush();
 					self::log( 'whether going back to point ' . $number . ' (run ' . $run['id'] . ') finished is not clear' );
@@ -3105,7 +3119,7 @@ final class AB_MCP_Restore_Points {
 			return $database;
 		}
 		if ( 0 !== $point['incomplete'] ) {
-			return self::not_whole( $point['incomplete'], false );
+			return self::not_whole( $point['incomplete'] );
 		}
 		$marks = self::calls()->marks_of_point( $number );
 		if ( null === $marks ) {
@@ -3113,15 +3127,14 @@ final class AB_MCP_Restore_Points {
 		}
 		foreach ( $marks as $mark ) {
 			if ( '' === (string) $mark['sha'] ) {
-				return self::not_whole( $point['time'], false );
+				return self::not_whole( $point['time'] );
 			}
 		}
+		// Changed past WordPress, without a mark: stays as it is (sentence
+		// 48b; B4 after Codex), counted with what stays.
 		$unmarked = self::changed_unmarked( $point, $marks );
 		if ( null === $unmarked ) {
 			return $database;
-		}
-		if ( $unmarked > 0 ) {
-			return self::not_whole( $unmarked, true );
 		}
 		$new = self::made_since( $point );
 		if ( null === $new ) {
@@ -3139,20 +3152,86 @@ final class AB_MCP_Restore_Points {
 				return array( $kind_a, $id_a ) <=> array( $kind_b, $id_b );
 			}
 		);
-		$calls               = self::calls();
-		$total               = count( $marks ) + count( $new );
-		$ids                 = array();
-		$written             = 0;
-		$trashed             = array();
-		$kept                = 0;
+		$total               = count( $marks ) + count( $new ) + count( $unmarked );
 		self::$terms_touched = array();
 		self::$terms_written = array();
+		$back                = self::put_all_back( $marks, $run, $total );
+		if ( isset( $back['why'] ) ) {
+			return $back;
+		}
+		$trash = self::trash_new( $new, $run, $total );
+		if ( isset( $trash['why'] ) ) {
+			return $trash;
+		}
+		$younger = array();
+		foreach ( array_keys( $state['points'] ) as $other ) {
+			if ( $other > $number ) {
+				$younger[] = (int) $other;
+				unset( $state['points'][ $other ] );
+			}
+		}
+		if ( array() !== $younger ) {
+			if ( ! self::calls()->drop_marks( $younger ) ) {
+				return $database;
+			}
+			// Their images no mark names any more go with a clean-up.
+			$state['clean'] = true;
+		}
+		// The last object can end after the time of the run: then neither
+		// the result nor the COMMIT, so the card says sentence 49 only for a
+		// run that changed nothing (B1 after Codex).
+		$late = self::late( $run, $total );
+		if ( null !== $late ) {
+			return $late;
+		}
+		$result          = array(
+			'run'     => $run['id'],
+			'point'   => $number,
+			'time'    => $point['time'],
+			'user'    => $run['user'],
+			'at'      => time(),
+			'written' => $back['written'],
+			'trash'   => count( $trash['trashed'] ),
+			'kept'    => $back['kept'] + $trash['kept'] + count( $unmarked ),
+		);
+		$state['going']  = null;
+		$state['result'] = $result;
+		if ( ! self::write_state( $state ) ) {
+			return $database;
+		}
+		return array(
+			'result'  => $result,
+			'point'   => $point,
+			'ids'     => $back['ids'],
+			'trashed' => $trash['trashed'],
+			'terms'   => array_values( array_unique( self::$terms_touched ) ),
+			'tt'      => array_values( array_unique( self::$terms_written ) ),
+		);
+	}
+
+	/**
+	 * Every object with a mark back to its image, in the order back_in()
+	 * gave them (G 2 to 4); an image entry deleted for good stays (G 3).
+	 * Before each object the time of the run is checked (sentence 51).
+	 *
+	 * @param array[] $marks The marks of the point, sorted.
+	 * @param array   $run   The run.
+	 * @param int     $total What the run goes through (sentence 51).
+	 * @return array why where it stops; else ids (posts written back),
+	 *               written, kept.
+	 */
+	private static function put_all_back( array $marks, array $run, $total ) {
+		global $wpdb;
+		$calls = self::calls();
+		$out   = array(
+			'ids'     => array(),
+			'written' => 0,
+			'kept'    => 0,
+		);
 		foreach ( $marks as $mark ) {
-			if ( time() >= $run['until'] ) {
-				return array(
-					'why'   => 'time',
-					'count' => $total,
-				);
+			$late = self::late( $run, $total );
+			if ( null !== $late ) {
+				return $late;
 			}
 			$kind = (string) $mark['kind'];
 			$id   = 'option' === $kind ? (string) $mark['object_id'] : (int) $mark['object_id'];
@@ -3164,11 +3243,11 @@ final class AB_MCP_Restore_Points {
 			if ( 'post' === $kind && 'attachment' === (string) $form['row']['post_type'] ) {
 				$there = AB_MCP_Restore_Points_Calls::select( $wpdb->prepare( "SELECT ID FROM {$wpdb->posts} WHERE ID = %d", $id ) );
 				if ( null === $there ) {
-					return $database;
+					return array( 'why' => 'database' );
 				}
 				if ( self::gone_image( $form, array() !== $there ) ) {
 					// An image entry deleted for good: its file is gone (G 3).
-					++$kept;
+					++$out['kept'];
 					continue;
 				}
 			}
@@ -3177,100 +3256,103 @@ final class AB_MCP_Restore_Points {
 				return array( 'why' => 'database' === $why ? 'database' : 'image' );
 			}
 			if ( 'post' === $kind ) {
-				$ids[] = $id;
+				$out['ids'][] = $id;
 			}
-			++$written;
+			++$out['written'];
 		}
+		return $out;
+	}
+
+	/**
+	 * The posts made since the point into the trash, but those that stay
+	 * (G 3, stays_new()); before each the time of the run. The terms of
+	 * their relations are counted again after the COMMIT (B2 after Codex).
+	 *
+	 * @param array[] $new   made_since().
+	 * @param array   $run   The run.
+	 * @param int     $total What the run goes through (sentence 51).
+	 * @return array why where it stops; else trashed (ids), kept.
+	 */
+	private static function trash_new( array $new, array $run, $total ) {
+		global $wpdb;
+		$calls = self::calls();
 		$trash = $calls->has_trash();
+		$out   = array(
+			'trashed' => array(),
+			'kept'    => 0,
+		);
 		foreach ( $new as $post ) {
-			if ( time() >= $run['until'] ) {
-				return array(
-					'why'   => 'time',
-					'count' => $total,
-				);
+			$late = self::late( $run, $total );
+			if ( null !== $late ) {
+				return $late;
 			}
 			if ( self::stays_new( $post, $trash ) ) {
-				++$kept;
+				++$out['kept'];
 				continue;
 			}
 			if ( ! $calls->to_trash( (int) $post['ID'], (string) $post['post_status'], time() ) ) {
-				return $database;
+				return array( 'why' => 'database' );
 			}
-			$trashed[] = (int) $post['ID'];
+			$out['trashed'][] = (int) $post['ID'];
 		}
-		$younger = array();
-		foreach ( array_keys( $state['points'] ) as $other ) {
-			if ( $other > $number ) {
-				$younger[] = (int) $other;
-				unset( $state['points'][ $other ] );
-			}
+		if ( array() === $out['trashed'] ) {
+			return $out;
 		}
-		if ( array() !== $younger ) {
-			if ( ! $calls->drop_marks( $younger ) ) {
-				return $database;
-			}
-			// Their images no mark names any more go with a clean-up.
-			$state['clean'] = true;
+		$rows = AB_MCP_Restore_Points_Calls::select( "SELECT DISTINCT term_taxonomy_id FROM {$wpdb->term_relationships} WHERE object_id IN ( " . implode( ', ', $out['trashed'] ) . ' )' ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- numbers cast above.
+		if ( null === $rows ) {
+			return array( 'why' => 'database' );
 		}
-		$result          = array(
-			'run'     => $run['id'],
-			'point'   => $number,
-			'time'    => $point['time'],
-			'user'    => $run['user'],
-			'at'      => time(),
-			'written' => $written,
-			'trash'   => count( $trashed ),
-			'kept'    => $kept,
-		);
-		$state['going']  = null;
-		$state['result'] = $result;
-		if ( ! self::write_state( $state ) ) {
-			return $database;
+		foreach ( $rows as $row ) {
+			self::$terms_touched[] = (int) $row['term_taxonomy_id'];
 		}
-		return array(
-			'result'  => $result,
-			'point'   => $point,
-			'ids'     => $ids,
-			'trashed' => $trashed,
-			'terms'   => array_values( array_unique( self::$terms_touched ) ),
-			'tt'      => array_values( array_unique( self::$terms_written ) ),
-		);
+		return $out;
 	}
 
 	/**
-	 * A point «Back to» does not go to (sentence 46): incomplete since $at;
-	 * $note where G 2 found it and OPTION is to say so after the rollback.
+	 * Whether the time of the run is over (G 1): then sentence 51 with
+	 * what the run goes through; where there is nothing to go through, it
+	 * waited for the database (sentence 49).
 	 *
-	 * @param int  $at   Time of the change that was not recorded.
-	 * @param bool $note Whether to note it at the point.
+	 * @param array $run   The run.
+	 * @param int   $total What the run goes through.
+	 * @return array|null Why it stops; null while there is time.
+	 */
+	private static function late( array $run, $total ) {
+		if ( time() < $run['until'] ) {
+			return null;
+		}
+		return $total > 0 ? array(
+			'why'   => 'time',
+			'count' => (int) $total,
+		) : array( 'why' => 'database' );
+	}
+
+	/**
+	 * A point «Back to» does not go to (sentence 46): incomplete since $at.
+	 *
+	 * @param int $at Time of the change that was not recorded.
 	 * @return array
 	 */
-	private static function not_whole( $at, $note ) {
+	private static function not_whole( $at ) {
 		return array(
-			'why'  => 'incomplete',
-			'at'   => (int) $at,
-			'note' => (bool) $note,
+			'why' => 'incomplete',
+			'at'  => (int) $at,
 		);
 	}
 
 	/**
-	 * G 2 (Codex A4): the time of change of the first post that changed
-	 * after the point without a mark of it: its id not above the highest of
-	 * the point, not of its auto-drafts nor of its posts whose time of
-	 * change lay after it already (PA2), nothing of list (c).
+	 * G 2 (Codex A4, B4 after Codex): the posts that changed after the
+	 * point without a mark of it, past WordPress (sentence 48b): their id
+	 * not above the highest of the point, not of its auto-drafts nor of its
+	 * posts whose time of change lay after it already (PA2), nothing of
+	 * list (c). They stay as they are and count with what stays.
 	 *
 	 * @param array   $point The point.
 	 * @param array[] $marks Its marks (kind, object_id).
-	 * @return int|null 0 where there is none; null where it could not be read.
+	 * @return int[]|null Their ids; null where they could not be read.
 	 */
 	private static function changed_unmarked( array $point, array $marks ) {
-		global $wpdb;
-		$skip = array_merge( AB_MCP_Sync_Exclusions::POST_TYPES, self::SKIP_TYPES );
-		$not  = array_merge( $point['auto_drafts'], $point['later'] );
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- placeholders built here.
-		$sql  = $wpdb->prepare( "SELECT ID, post_modified_gmt FROM {$wpdb->posts} WHERE ID <= %d AND post_modified_gmt > %s AND post_status <> 'auto-draft' AND post_type NOT IN ( " . implode( ', ', array_fill( 0, count( $skip ), '%s' ) ) . ' )', array_merge( array( $point['max_id'], gmdate( 'Y-m-d H:i:s', $point['time'] ) ), $skip ) );
-		$sql .= ( array() === $not ? '' : ' AND ID NOT IN ( ' . implode( ', ', array_map( 'intval', $not ) ) . ' )' ) . ' ORDER BY post_modified_gmt ASC, ID ASC';
-		$rows = AB_MCP_Restore_Points_Calls::select( $sql );
+		$rows = self::calls()->changed_since( $point, array_merge( AB_MCP_Sync_Exclusions::POST_TYPES, self::SKIP_TYPES ) );
 		if ( null === $rows ) {
 			return null;
 		}
@@ -3280,12 +3362,13 @@ final class AB_MCP_Restore_Points {
 				$marked[ (int) $mark['object_id'] ] = true;
 			}
 		}
+		$out = array();
 		foreach ( $rows as $row ) {
 			if ( ! isset( $marked[ (int) $row['ID'] ] ) ) {
-				return max( 1, (int) strtotime( $row['post_modified_gmt'] . ' UTC' ) );
+				$out[] = (int) $row['ID'];
 			}
 		}
-		return 0;
+		return $out;
 	}
 
 	/**
@@ -3301,8 +3384,11 @@ final class AB_MCP_Restore_Points {
 
 	/**
 	 * G 5, after the COMMIT; changes no content: the caches of this request,
-	 * those of the terms put back (H), the counts of the terms whose
-	 * relations changed or that were put back, the caches of the
+	 * the date of publishing of each scheduled post written back as
+	 * WordPress keeps it after a save (_future_post_hook(); cron is never
+	 * written back; B3 after Codex), those of the terms put back (H), the
+	 * counts of the terms whose relations changed, that were put back or
+	 * whose posts went to the trash (B2 after Codex), the caches of the
 	 * builders of the posts written back, what the shop derives of its
 	 * products (the two calls the probe showed: its lookup row and its
 	 * caches across requests; PB10), the page cache, the action of Naht 3
@@ -3316,6 +3402,15 @@ final class AB_MCP_Restore_Points {
 		$steps  = array(
 			'cache'      => static function () {
 				wp_cache_flush();
+			},
+			'schedule'   => static function () use ( $done ) {
+				foreach ( $done['ids'] as $id ) {
+					$post = get_post( $id );
+					if ( $post instanceof WP_Post && 'future' === $post->post_status ) {
+						wp_clear_scheduled_hook( 'publish_future_post', array( (int) $id ) );
+						wp_schedule_single_event( (int) strtotime( $post->post_date_gmt . ' GMT' ), 'publish_future_post', array( (int) $id ) );
+					}
+				}
 			},
 			'terms'      => static function () use ( $done ) {
 				if ( array() !== $done['tt'] ) {
@@ -3449,8 +3544,8 @@ final class AB_MCP_Restore_Points {
 			case 'image':
 				return new WP_Error( 'ab_mcp_restore_image', __( 'Nothing was changed: a saved state of this restore point cannot be read or put back. Remove the point with ✕ on the page AlphaBridge → Staging.', 'alphabridge-mcp' ) );
 			case 'time':
-				/* translators: %d: pages, posts and products going back would change. */
-				return new WP_Error( 'ab_mcp_restore_too_big', sprintf( __( 'Nothing was changed: going back to this point would change %d pages, posts and products, more than this server can take back in one go. Use your host\'s staging function to make a new staging copy of your live site, and work on that one.', 'alphabridge-mcp' ), $done['count'] ) );
+				/* translators: %d: changes going back covers (those taken back and those that stay, as the question before the click counts them). */
+				return new WP_Error( 'ab_mcp_restore_too_big', sprintf( _n( 'Nothing was changed: going back to this point covers %d change, more than this server can take back in one go. Use your host\'s staging function to make a new staging copy of your live site, and work on that one.', 'Nothing was changed: going back to this point covers %d changes, more than this server can take back in one go. Use your host\'s staging function to make a new staging copy of your live site, and work on that one.', $done['count'], 'alphabridge-mcp' ), $done['count'] ) );
 			case 'unclear':
 				return new WP_Error( 'ab_mcp_restore_unclear', __( 'It is not clear yet whether going back finished: the database stopped answering. Wait a minute, then reload this page; this card then shows what happened.', 'alphabridge-mcp' ) );
 		}
@@ -4227,8 +4322,8 @@ final class AB_MCP_Restore_Points_Calls {
 
 	/**
 	 * The posts made after a point (G 3, Codex A2): an id above its
-	 * highest or one of its auto-drafts, no longer an auto-draft, none of
-	 * the types to skip (list c). Read without a lock: a lock on the range
+	 * highest or one of its auto-drafts, no longer an auto-draft and not in
+	 * the trash (B8 after Codex), none of the types to skip (list c). Read without a lock: a lock on the range
 	 * above the highest id would hold up every new post of the site until
 	 * the COMMIT; one made meanwhile counts as a change after «Back to»
 	 * (sentence 54).
@@ -4241,7 +4336,26 @@ final class AB_MCP_Restore_Points_Calls {
 		global $wpdb;
 		$made = 'ID > ' . (int) $point['max_id'] . ( array() === $point['auto_drafts'] ? '' : ' OR ID IN ( ' . implode( ', ', array_map( 'intval', $point['auto_drafts'] ) ) . ' )' );
 		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- numbers cast, placeholders built here.
-		return self::select( $wpdb->prepare( "SELECT ID, post_type, post_status FROM {$wpdb->posts} WHERE ( $made ) AND post_status <> 'auto-draft' AND post_type NOT IN ( " . implode( ', ', array_fill( 0, count( $skip ), '%s' ) ) . ' ) ORDER BY ID ASC', $skip ) );
+		return self::select( $wpdb->prepare( "SELECT ID, post_type, post_status FROM {$wpdb->posts} WHERE ( $made ) AND post_status NOT IN ( 'auto-draft', 'trash' ) AND post_type NOT IN ( " . implode( ', ', array_fill( 0, count( $skip ), '%s' ) ) . ' ) ORDER BY ID ASC', $skip ) );
+	}
+
+	/**
+	 * The posts there before a point whose time of change lies after it
+	 * (G 2, Codex A4): an id not above its highest, not one of its
+	 * auto-drafts nor of its posts changed after it already (later), no
+	 * auto-draft, none of the types to skip (list c).
+	 *
+	 * @param array    $point The point.
+	 * @param string[] $skip  Post types to skip.
+	 * @return array[]|null ID; null where unread.
+	 */
+	public function changed_since( array $point, array $skip ) {
+		global $wpdb;
+		$not = array_merge( $point['auto_drafts'], $point['later'] );
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- placeholders built here.
+		$sql  = $wpdb->prepare( "SELECT ID FROM {$wpdb->posts} WHERE ID <= %d AND post_modified_gmt > %s AND post_status <> 'auto-draft' AND post_type NOT IN ( " . implode( ', ', array_fill( 0, count( $skip ), '%s' ) ) . ' )', array_merge( array( $point['max_id'], gmdate( 'Y-m-d H:i:s', $point['time'] ) ), $skip ) );
+		$sql .= ( array() === $not ? '' : ' AND ID NOT IN ( ' . implode( ', ', array_map( 'intval', $not ) ) . ' )' ) . ' ORDER BY ID ASC';
+		return self::select( $sql );
 	}
 
 	/**

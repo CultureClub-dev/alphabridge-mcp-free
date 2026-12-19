@@ -73,6 +73,9 @@ final class AbTestRestoreCalls {
 	/** @var array[] Posts made since a point (ID, post_type, post_status). */
 	public $made = array();
 
+	/** @var array[] Posts there before a point and changed since (ID), with or without a mark. */
+	public $since = array();
+
 	public function lock( $name, $seconds ) {
 		$point = 'point' === $name;
 		if ( $point && $this->busy ) {
@@ -192,6 +195,10 @@ final class AbTestRestoreCalls {
 
 	public function made_since( array $point, array $skip ) {
 		return $this->made;
+	}
+
+	public function changed_since( array $point, array $skip ) {
+		return $this->since;
 	}
 
 	public function has_trash() {

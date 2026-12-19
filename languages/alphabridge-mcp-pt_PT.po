@@ -12870,8 +12870,10 @@ msgid "Nothing was changed: a saved state of this restore point cannot be read o
 msgstr "Nada foi alterado: um estado guardado deste ponto de restauro não pode ser lido nem reescrito. Remova o ponto com ✕ na página AlphaBridge → Staging."
 
 #, php-format
-msgid "Nothing was changed: going back to this point would change %d pages, posts and products, more than this server can take back in one go. Use your host's staging function to make a new staging copy of your live site, and work on that one."
-msgstr "Nada foi alterado: voltar a este ponto alteraria %d páginas, artigos e produtos, mais do que este servidor consegue anular de uma vez. Use a função de staging do seu fornecedor de alojamento para criar uma nova cópia de staging do seu site em produção e trabalhe nessa."
+msgid "Nothing was changed: going back to this point covers %d change, more than this server can take back in one go. Use your host's staging function to make a new staging copy of your live site, and work on that one."
+msgid_plural "Nothing was changed: going back to this point covers %d changes, more than this server can take back in one go. Use your host's staging function to make a new staging copy of your live site, and work on that one."
+msgstr[0] "Nada foi alterado: voltar a este ponto abrange %d alteração, mais do que este servidor consegue anular de uma vez. Use a função de staging do seu fornecedor de alojamento para criar uma nova cópia de staging do seu site em produção e trabalhe nessa."
+msgstr[1] "Nada foi alterado: voltar a este ponto abrange %d alterações, mais do que este servidor consegue anular de uma vez. Use a função de staging do seu fornecedor de alojamento para criar uma nova cópia de staging do seu site em produção e trabalhe nessa."
 
 msgid "It is not clear yet whether going back finished: the database stopped answering. Wait a minute, then reload this page; this card then shows what happened."
 msgstr "Ainda não é claro se o regresso terminou: a base de dados deixou de responder. Aguarde um minuto e depois recarregue esta página; este cartão mostrará então o que aconteceu."
@@ -12919,8 +12921,8 @@ msgid "Back to %1$s. Put back as they were then: %2$d. Moved to the trash: %3$d.
 msgstr "De volta a %1$s. Repostos como estavam: %2$d. Movidos para o lixo: %3$d."
 
 #, php-format
-msgid "Back to %1$s. Put back as they were then: %2$d. Moved to the trash: %3$d. Left as they are: %4$d (new or deleted images, or new pages on a site without trash)."
-msgstr "De volta a %1$s. Repostos como estavam: %2$d. Movidos para o lixo: %3$d. Ficaram como estão: %4$d (imagens novas ou eliminadas, ou páginas novas num site sem lixo)."
+msgid "Back to %1$s. Put back as they were then: %2$d. Moved to the trash: %3$d. Left as they are: %4$d (new or deleted images, new pages on a site without trash, or pages changed directly in the database)."
+msgstr "De volta a %1$s. Repostos como estavam: %2$d. Movidos para o lixo: %3$d. Ficaram como estão: %4$d (imagens novas ou eliminadas, páginas novas num site sem lixo, ou páginas alteradas diretamente na base de dados)."
 
 #, php-format
 msgid "Going back to %s …"

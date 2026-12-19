@@ -364,10 +364,13 @@ class AB_MCP_Tools_Plugins_Themes_Manage extends AB_MCP_Tools_Base {
 					$flags = AB_MCP_Theme_Switch_State::autoload_of( array( 'theme_mods_' . $prev, 'theme_mods_' . $slug ) );
 					// switch_theme() sets these two flags past the core's
 					// announcements: the restore points of a staging copy
-					// keep both rows first (S1, H).
+					// keep both rows first (S1, H); so the widget areas,
+					// which the next request maps onto the new theme, past
+					// this call (A2 after Codex).
 					require_once dirname( __DIR__ ) . '/class-restore-points.php';
 					AB_MCP_Restore_Points::before_change( 'option', 'theme_mods_' . $prev );
 					AB_MCP_Restore_Points::before_change( 'option', 'theme_mods_' . $slug );
+					AB_MCP_Restore_Points::before_change( 'option', 'sidebars_widgets' );
 					switch_theme( $slug );
 					return ( (string) get_stylesheet() === $slug ) ? true : new WP_Error( 'ab_mcp_switch_failed', __( 'The theme did not become active. Activate it in wp-admin under Appearance › Themes.', 'alphabridge-mcp' ) );
 				},

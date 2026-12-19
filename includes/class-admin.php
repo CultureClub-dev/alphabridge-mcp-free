@@ -5245,10 +5245,10 @@ class AB_MCP_Admin {
 		$when = self::check_datetime( $result['time'] );
 		return '<p class="ab-rp__state">' . esc_html(
 			0 === $result['kept']
-				/* translators: 1: date and time of the restore point, 2: pages, posts and products put back, 3: posts moved to the trash. */
+				/* translators: 1: date and time of the restore point, 2: what was put back (pages, posts, products, categories, settings), 3: posts moved to the trash. */
 				? sprintf( __( 'Back to %1$s. Put back as they were then: %2$d. Moved to the trash: %3$d.', 'alphabridge-mcp' ), $when, $result['written'], $result['trash'] )
-				/* translators: 1: date and time of the restore point, 2: pages, posts and products put back, 3: posts moved to the trash, 4: what stayed as it is. */
-				: sprintf( __( 'Back to %1$s. Put back as they were then: %2$d. Moved to the trash: %3$d. Left as they are: %4$d (new or deleted images, or new pages on a site without trash).', 'alphabridge-mcp' ), $when, $result['written'], $result['trash'], $result['kept'] )
+				/* translators: 1: date and time of the restore point, 2: what was put back (pages, posts, products, categories, settings), 3: posts moved to the trash, 4: what stayed as it is. */
+				: sprintf( __( 'Back to %1$s. Put back as they were then: %2$d. Moved to the trash: %3$d. Left as they are: %4$d (new or deleted images, new pages on a site without trash, or pages changed directly in the database).', 'alphabridge-mcp' ), $when, $result['written'], $result['trash'], $result['kept'] )
 		) . '</p>';
 	}
 
@@ -5350,7 +5350,7 @@ class AB_MCP_Admin {
 		$lines = array( '<strong>' . esc_html( sprintf( __( 'Go back to %s?', 'alphabridge-mcp' ), $when ) ) . '</strong>' );
 		$back  = null === $count ? 0 : $count['written'] + $count['trash'];
 		if ( $back > 0 ) {
-			/* translators: 1: pages, posts and products that go back or to the trash, 2: date and time of the restore point. */
+			/* translators: 1: what goes back or to the trash (pages, posts, products, categories, settings), 2: date and time of the restore point. */
 			$lines[] = esc_html( sprintf( _n( '%1$d change made on the copy after %2$s will be taken back.', '%1$d changes made on the copy after %2$s will be taken back.', $back, 'alphabridge-mcp' ), $back, $when ) );
 		} elseif ( null !== $count && 0 === $count['kept'] ) {
 			/* translators: %s: date and time of the restore point. */
@@ -5359,7 +5359,7 @@ class AB_MCP_Admin {
 		$lines[] = esc_html__( 'Your live site is not touched.', 'alphabridge-mcp' );
 		$lines[] = esc_html__( 'Pages and posts made since then go to the trash. New images stay in the media library.', 'alphabridge-mcp' );
 		if ( null !== $count && $count['kept'] > 0 ) {
-			/* translators: %d: what stays as it is (new or deleted images, new pages on a site without trash). */
+			/* translators: %d: what stays as it is (new or deleted images, new pages on a site without trash, pages changed directly in the database). */
 			$lines[] = esc_html( sprintf( _n( '%d change cannot be taken back and stays.', '%d changes cannot be taken back and stay.', $count['kept'], 'alphabridge-mcp' ), $count['kept'] ) );
 		}
 		$lines[] = esc_html__( 'Restore points saved after it are removed. This cannot be undone.', 'alphabridge-mcp' );

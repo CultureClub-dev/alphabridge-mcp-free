@@ -835,7 +835,7 @@ final class RestorePointsCardTest extends TestCase {
 		self::assertStringContainsString( 'Back to ' . $when . '. Put back as they were then: 4. Moved to the trash: 1.', self::text( $this->card() ), 'Sentence 30.' );
 		$result['kept'] = 3;
 		$this->store( array( 'result' => $result ) );
-		self::assertStringContainsString( 'Back to ' . $when . '. Put back as they were then: 4. Moved to the trash: 1. Left as they are: 3 (new or deleted images, or new pages on a site without trash).', self::text( $this->card() ), 'Sentence 32.' );
+		self::assertStringContainsString( 'Back to ' . $when . '. Put back as they were then: 4. Moved to the trash: 1. Left as they are: 3 (new or deleted images, new pages on a site without trash, or pages changed directly in the database).', self::text( $this->card() ), 'Sentence 32.' );
 		self::assertSame( 'rp_saved', $this->save() );
 		self::assertStringNotContainsString( 'Put back as they were then', self::text( $this->card() ), 'A point saved by hand closes the note.' );
 	}

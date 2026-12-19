@@ -15,12 +15,20 @@
  * Z2 (H2, all or nothing): an error after the k-th object, an image that
  * is not that of its sha256, another post under the id, a meta_id of the
  * image taken by another post's row, the time of the run, a process that
- * ends within the transaction, a table that is no longer InnoDB, a post
- * changed without a mark, and a COMMIT whose answer is lost before or
- * after it: each time the tables of the content and the points are as
- * before the click (but the note «incomplete» of decision B), the answer
- * names the sentence, and where the point is whole «Back to» then works.
- * An ALTER from another connection waits for the transaction to end.
+ * ends within the transaction, a table that is no longer InnoDB, and a
+ * COMMIT whose answer is lost before or after it: each time the tables of
+ * the content and the points are as before the click, the answer names
+ * the sentence, and where the point is whole «Back to» then works. An
+ * ALTER from another connection waits for the transaction to end. A post
+ * changed past WordPress without a mark stays as it is and counts with
+ * what stays; the rest goes back (B4 after Codex).
+ *
+ * After Codex at the end of S1-2: the last object ends after the time of
+ * the run: nothing changes (B1); a post made since in a category leaves
+ * its count as at the point (B2); a scheduled post put back is published
+ * at its date again (B3); a category whose old slug another one took
+ * changes nothing (A3); the widget areas the next request maps after the
+ * assistant switched the theme go back (A2, in Z6).
  *
  * Z4 and n3 (part 2b, N2): after a point an image is uploaded, an image is
  * deleted for good and a post is made on a site without trash: the question
@@ -207,7 +215,7 @@ final class RestorePointsBackTest extends TestCase {
 		$before = self::content();
 		$again  = AB_MCP_Restore_Points::go_back( $number, self::a_run() );
 		self::assertIsArray( $again, $again instanceof WP_Error ? $again->get_error_message() : '' );
-		self::assertSame( array( 7, 0, 2 ), array( $again['written'], $again['trash'], $again['kept'] ), 'what lies in the trash already stays' );
+		self::assertSame( array( 7, 0, 0 ), array( $again['written'], $again['trash'], $again['kept'] ), 'what lies in the trash already counts nowhere (B8 after Codex)' );
 		self::assertSame( $before, self::content(), 'a second «Back to» changes nothing' );
 	}
 
@@ -317,7 +325,7 @@ final class RestorePointsBackTest extends TestCase {
 		$run['until'] = time() + 1;
 		self::refused(
 			'ab_mcp_restore_too_big',
-			'Nothing was changed: going back to this point would change 3 pages, posts and products, more than this server can take back in one go. Use your host\'s staging function to make a new staging copy of your live site, and work on that one.',
+			'Nothing was changed: going back to this point covers 3 changes, more than this server can take back in one go. Use your host\'s staging function to make a new staging copy of your live site, and work on that one.',
 			AB_MCP_Restore_Points::go_back( $ids['point'], $run )
 		);
 		self::assertSame( $before, self::everything() );
@@ -412,7 +420,7 @@ final class RestorePointsBackTest extends TestCase {
 		}
 	}
 
-	public function testAPostChangedWithoutAMarkMakesThePointIncomplete(): void {
+	public function testAPostChangedPastWordPressStaysAndTheRestGoesBack(): void {
 		global $wpdb;
 		$ids  = self::three_changed();
 		$time = (int) $ids['time'] + 5;
@@ -425,17 +433,20 @@ final class RestorePointsBackTest extends TestCase {
 			),
 			array( 'ID' => $ids['unmarked'] )
 		);
-		$before = self::content();
-		$marks  = self::marks_of_point( $ids['point'] );
-		self::refused(
-			'ab_mcp_restore_incomplete',
-			sprintf( 'Incomplete: a change on %s could not be recorded. You cannot go back to this point. Remove it with ✕ on the page AlphaBridge → Staging.', wp_date( 'j M Y, H:i', $time ) ),
-			AB_MCP_Restore_Points::go_back( $ids['point'], self::a_run() )
-		);
-		self::assertSame( $before, self::content() );
-		self::assertSame( $marks, self::marks_of_point( $ids['point'] ) );
+		wp_cache_flush();
+		$past = self::rows( $ids['unmarked'] );
 		AB_MCP_Restore_Points::forget();
-		self::assertSame( $time, AB_MCP_Restore_Points::read_state()['points'][ $ids['point'] ]['incomplete'], 'the point notes since when it is incomplete (decision B)' );
+		self::assertStringContainsString( '3 changes made on the copy after', self::question( $ids['point'] ) );
+		self::assertStringContainsString( '1 change cannot be taken back and stays.', self::question( $ids['point'] ), 'the question counts it with sentence 24 (B4 after Codex)' );
+		$result = AB_MCP_Restore_Points::go_back( $ids['point'], self::a_run() );
+		self::assertIsArray( $result, $result instanceof WP_Error ? $result->get_error_message() : '' );
+		self::assertSame( array( 3, 0, 1 ), array( $result['written'], $result['trash'], $result['kept'] ), 'the three go back, the one changed past WordPress stays' );
+		self::assertSame( $past, self::rows( $ids['unmarked'] ), 'sentence 48b: it stays as it is' );
+		foreach ( $ids['pages'] as $i => $id ) {
+			self::assertSame( $ids['at'][ $i ], self::rows( $id ) );
+		}
+		AB_MCP_Restore_Points::forget();
+		self::assertSame( 0, AB_MCP_Restore_Points::read_state()['points'][ $ids['point'] ]['incomplete'], 'the point stays whole: no sentence 46' );
 	}
 
 	public function testTheConnectionLostBeforeTheCommitIsNotClearAndChangesNothing(): void {
@@ -504,6 +515,81 @@ final class RestorePointsBackTest extends TestCase {
 		}
 	}
 
+	/* ------------------------------------------ after Codex (S1-2 end) */
+
+	public function testAnObjectThatEndsAfterTheTimeOfTheRunChangesNothing(): void {
+		$ids    = self::three_changed();
+		$before = self::everything();
+		self::seam(
+			array(
+				array(
+					'method' => 'put_back',
+					'nth'    => 3,
+					'kind'   => 'before',
+					'before' => static function () {
+						sleep( 3 );
+					},
+				),
+			)
+		);
+		$run          = self::a_run();
+		$run['until'] = time() + 2;
+		$answer       = AB_MCP_Restore_Points::go_back( $ids['point'], $run );
+		self::assertInstanceOf( WP_Error::class, $answer, 'the last object ended after the time of the run: no result, no COMMIT (B1 after Codex)' );
+		self::assertSame( 'ab_mcp_restore_too_big', $answer->get_error_code(), $answer->get_error_message() );
+		self::assertSame( $before, self::everything(), 'the card says sentence 49 only for a run that changed nothing' );
+		self::whole_again( $ids );
+	}
+
+	public function testAPostMadeSinceInACategoryLeavesItsCountAsAtThePoint(): void {
+		$made = wp_insert_term( 'B2 alone', 'category' );
+		self::assertIsArray( $made );
+		$tt    = (int) $made['term_taxonomy_id'];
+		$point = AB_MCP_Restore_Points::set_point( AB_MCP_Restore_Points::ORIGIN_HAND, self::admin() );
+		self::assertIsArray( $point );
+		$at  = self::counts( array( $tt ) );
+		$new = self::page( 'B2 made after the point', array(), 'post', array( (int) $made['term_id'] ) );
+		self::assertSame( $at[ $tt ] + 1, self::counts( array( $tt ) )[ $tt ] );
+		AB_MCP_Restore_Points::forget();
+		$result = AB_MCP_Restore_Points::go_back( (int) $point['number'], self::a_run() );
+		self::assertIsArray( $result, $result instanceof WP_Error ? $result->get_error_message() : '' );
+		self::assertSame( 'trash', get_post_status( $new ) );
+		self::assertSame( $at, self::counts( array( $tt ) ), 'the count of the category as at the point (B2 after Codex)' );
+	}
+
+	public function testAScheduledPostPutBackIsPublishedAtItsDateAgain(): void {
+		$at = time() + 2 * DAY_IN_SECONDS;
+		$id = self::page( 'B3 scheduled', array(), 'post', array(), self::scheduled( $at ) );
+		self::assertSame( $at, wp_next_scheduled( 'publish_future_post', array( $id ) ) );
+		$point = AB_MCP_Restore_Points::set_point( AB_MCP_Restore_Points::ORIGIN_HAND, self::admin() );
+		self::assertIsArray( $point );
+		self::assertIsInt( wp_update_post( array_merge( array( 'ID' => $id ), self::scheduled( $at + DAY_IN_SECONDS ) ), true ) );
+		self::assertSame( $at + DAY_IN_SECONDS, wp_next_scheduled( 'publish_future_post', array( $id ) ), 'WordPress moved it' );
+		AB_MCP_Restore_Points::forget();
+		$result = AB_MCP_Restore_Points::go_back( (int) $point['number'], self::a_run() );
+		self::assertIsArray( $result, $result instanceof WP_Error ? $result->get_error_message() : '' );
+		self::assertSame( array( 'future', gmdate( 'Y-m-d H:i:s', $at ) ), array( get_post_status( $id ), get_post( $id )->post_date_gmt ) );
+		self::assertSame( $at, wp_next_scheduled( 'publish_future_post', array( $id ) ), 'published at the date it has again (B3 after Codex)' );
+	}
+
+	public function testACategoryWhoseOldSlugAnotherOneTookChangesNothing(): void {
+		global $wpdb;
+		\AB_MCP_Settings::set( \AB_MCP_Site_Mode::KEY, \AB_MCP_Site_Mode::FULL );
+		$made = wp_insert_term( 'A3 news', 'category', array( 'slug' => 'ab-a3-news' ) );
+		self::assertIsArray( $made );
+		$first = AB_MCP_Restore_Points::first_point();
+		self::assertIsArray( $first, 'the first point is set: ' . ( is_string( $first ) ? $first : '' ) );
+		self::tool( 'wp_update_term', array( 'term_id' => (int) $made['term_id'], 'taxonomy' => 'category', 'slug' => 'ab-a3-updates' ) );
+		$other = wp_insert_term( 'A3 news by hand', 'category', array( 'slug' => 'ab-a3-news' ) );
+		self::assertIsArray( $other, 'a person takes the slug that became free' );
+		AB_MCP_Restore_Points::forget();
+		$before = self::everything();
+		$terms  = $wpdb->get_results( "SELECT term_id, slug FROM {$wpdb->terms} WHERE slug LIKE 'ab-a3-%' ORDER BY term_id", ARRAY_A );
+		self::refused( 'ab_mcp_restore_image', self::CANNOT_PUT_BACK, AB_MCP_Restore_Points::go_back( (int) $first['number'], self::a_run() ) );
+		self::assertSame( $before, self::everything() );
+		self::assertSame( $terms, $wpdb->get_results( "SELECT term_id, slug FROM {$wpdb->terms} WHERE slug LIKE 'ab-a3-%' ORDER BY term_id", ARRAY_A ), 'no two categories with one archive path (A3 after Codex)' );
+	}
+
 	/* -------------------------------------------- Z4, n3 (part 2b) */
 
 	public function testTheQuestionNamesWhatStaysAndTheNoteCountsIt(): void {
@@ -563,7 +649,7 @@ final class RestorePointsBackTest extends TestCase {
 		self::assertIsArray( $result, $result instanceof WP_Error ? $result->get_error_message() : '' );
 		self::assertSame( array( 0, 0, 3 ), array( $result['written'], $result['trash'], $result['kept'] ) );
 		self::assertSame( 'publish', get_post_status( $new ), 'the new post stays' );
-		self::assertStringContainsString( 'Back to ' . $when . '. Put back as they were then: 0. Moved to the trash: 0. Left as they are: 3 (new or deleted images, or new pages on a site without trash).', self::card_text(), 'sentence 32 with 3' );
+		self::assertStringContainsString( 'Back to ' . $when . '. Put back as they were then: 0. Moved to the trash: 0. Left as they are: 3 (new or deleted images, new pages on a site without trash, or pages changed directly in the database).', self::card_text(), 'sentence 32 with 3' );
 	}
 
 	/* ------------------------------------------------- Z5 (part 2b) */
@@ -625,6 +711,10 @@ final class RestorePointsBackTest extends TestCase {
 		global $wpdb;
 		\AB_MCP_Settings::set( \AB_MCP_Site_Mode::KEY, \AB_MCP_Site_Mode::FULL );
 		switch_theme( 'twentytwentyfive' );
+		// The switch settles before the point, as the next request would
+		// settle it (widget areas, menus): else the first test request of
+		// the theme tool settles it after the point, past the assistant.
+		check_theme_switched();
 		$made = wp_insert_term( 'Z6 at the point', 'category', array( 'description' => 'As at the point.' ) );
 		self::assertIsArray( $made );
 		$term = (int) $made['term_id'];
@@ -643,7 +733,7 @@ final class RestorePointsBackTest extends TestCase {
 		);
 		update_option( 'blogname', 'Z6 at the point' );
 		update_option( 'blogdescription', 'Z6 at the point' );
-		$ai_options = array( 'widget_text', 'blogname', 'template', 'stylesheet' );
+		$ai_options = array( 'widget_text', 'blogname', 'template', 'stylesheet', 'sidebars_widgets' );
 		$first      = AB_MCP_Restore_Points::first_point();
 		self::assertIsArray( $first, 'the first point is set: ' . ( is_string( $first ) ? $first : '' ) );
 		$number = (int) $first['number'];
@@ -681,6 +771,14 @@ final class RestorePointsBackTest extends TestCase {
 		);
 		self::assertSame( array( 'updated' => true ), $answer, is_wp_error( $answer ) ? $answer->get_error_message() : '' );
 		self::assertSame( 'twentytwentyfour', self::option_row( 'stylesheet' )['option_value'], 'the theme was switched' );
+		// The next request maps the widget areas onto the new theme
+		// (check_theme_switched()), past the call of the assistant (A2 after
+		// Codex); written to the row, as a late test request of the switch
+		// can still write the map in between.
+		$areas               = (array) maybe_unserialize( self::option_row( 'sidebars_widgets' )['option_value'] );
+		$areas['ab-a2-area'] = array( 'text-2' );
+		self::assertSame( 1, $wpdb->update( $wpdb->options, array( 'option_value' => serialize( $areas ) ), array( 'option_name' => 'sidebars_widgets' ) ) );
+		wp_cache_flush();
 		// A person: the same category, and a setting the assistant did not touch.
 		self::assertIsArray( wp_update_term( $term, 'category', array( 'name' => 'Z6 by hand after it' ) ) );
 		self::assertTrue( (bool) update_term_meta( $term, 'ab_z6', 'by hand after it' ) );
@@ -815,6 +913,15 @@ final class RestorePointsBackTest extends TestCase {
 		self::assertInstanceOf( WP_Error::class, $answer, 'refused' );
 		self::assertSame( $code, $answer->get_error_code(), $answer->get_error_message() );
 		self::assertSame( $sentence, $answer->get_error_message() );
+	}
+
+	/** The fields of a post scheduled for a time. */
+	private static function scheduled( int $at ): array {
+		return array(
+			'post_status'   => 'future',
+			'post_date'     => get_date_from_gmt( gmdate( 'Y-m-d H:i:s', $at ) ),
+			'post_date_gmt' => gmdate( 'Y-m-d H:i:s', $at ),
+		);
 	}
 
 	/** A run of «Back to» as the handler of part 2b will start it. */
