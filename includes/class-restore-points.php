@@ -305,6 +305,9 @@ final class AB_MCP_Restore_Points {
 	/** @var int[] term_taxonomy_ids of the terms write_term() put back, for their caches after «Back to». */
 	private static $terms_written = array();
 
+	/** @var array<int,array> term_id => array( slug, taxonomies ) of the terms «Back to» writes back, as their images have them (write_term()). */
+	private static $term_ends = array();
+
 	/** @var bool Whether a writing tool of the assistant runs now under the point lock (H; ai_changes()). */
 	private static $ai = false;
 
@@ -762,6 +765,50 @@ final class AB_MCP_Restore_Points {
 		}
 		if ( $known && self::active() ) {
 			self::record( $kind, $id, self::live_points(), array() );
+		}
+	}
+
+	/**
+	 * The live points with a mark of an object, read before a change that
+	 * may turn out to have changed nothing, so that unmark() takes back only
+	 * the marks this change set (the widget areas of a theme switch, A after
+	 * the confirmation by Codex).
+	 *
+	 * @param string $kind 'term' or 'option'.
+	 * @param string $id   Id (the name of an option).
+	 * @return int[]|null Numbers; null where nothing is recorded now (no
+	 *                    tool of the assistant, no point) or the marks
+	 *                    cannot be read: then nothing is taken back.
+	 */
+	public static function marked( $kind, $id ) {
+		if ( ! self::$ai || ! self::active() ) {
+			return null;
+		}
+		self::load();
+		return self::available() ? self::marks_of( (string) $kind, (string) $id, array_keys( self::live_points() ) ) : null;
+	}
+
+	/**
+	 * Take back the marks of an object that a change set where it changed
+	 * nothing after all: those of the live points but $kept (what marked()
+	 * read before). The object then stays as it is, also after a change
+	 * by hand; its image goes with a clean-up where no mark names it.
+	 * Where the marks cannot be removed they stay, and the log says so.
+	 *
+	 * @param string $kind 'term' or 'option'.
+	 * @param string $id   Id (the name of an option).
+	 * @param int[]  $kept Numbers of the points whose marks stay.
+	 */
+	public static function unmark( $kind, $id, array $kept ) {
+		if ( ! self::$ai ) {
+			return;
+		}
+		$points = array_values( array_diff( array_keys( self::live_points() ), array_map( 'intval', $kept ) ) );
+		if ( array() === $points ) {
+			return;
+		}
+		if ( ! self::calls()->drop_marks_of( (string) $kind, (string) $id, $points ) ) {
+			self::log( 'the marks of ' . $kind . ' ' . $id . ' for the points ' . implode( ',', $points ) . ' could not be taken back' );
 		}
 	}
 
@@ -2482,9 +2529,9 @@ final class AB_MCP_Restore_Points {
 	 * @param array $form Valid form.
 	 * @return string '' when written, else why not: 'taken' (a row of
 	 *                term_taxonomy of the image belongs to another term, or
-	 *                another term of its taxonomy has its slug now: two
-	 *                archives under one address, A3 after Codex),
-	 *                'meta_id', 'database'.
+	 *                another term of its taxonomy holds its slug once all
+	 *                terms are written back: two archives under one address,
+	 *                A3 after Codex), 'meta_id', 'database'.
 	 */
 	private static function write_term( array $form ) {
 		global $wpdb;
@@ -2496,8 +2543,25 @@ final class AB_MCP_Restore_Points {
 		}
 		if ( ( array() === $now || (string) $now[0]['slug'] !== $row['slug'] ) && array() !== $form['tt'] ) {
 			$taxonomies = array_values( array_unique( array_column( $form['tt'], 1 ) ) );
+			// The state after writing back counts, not the order (A after
+			// the confirmation by Codex): a term «Back to» writes back holds
+			// the slug of its image then, any other the one it has now. Two
+			// terms that passed a slug on go back both; the slugs have no
+			// unique key (wp-admin/includes/schema.php), so the moment in
+			// between, within the transaction, fails nothing.
+			$leave = array( $id );
+			foreach ( self::$term_ends as $other => $end ) {
+				if ( $other === $id ) {
+					continue;
+				}
+				if ( strtolower( $end[0] ) !== strtolower( $row['slug'] ) ) {
+					$leave[] = $other;
+				} elseif ( array() !== array_intersect( $end[1], $taxonomies ) ) {
+					return 'taken';
+				}
+			}
 			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- placeholders built here.
-			$other = AB_MCP_Restore_Points_Calls::select( $wpdb->prepare( "SELECT t.term_id FROM {$wpdb->terms} t INNER JOIN {$wpdb->term_taxonomy} tt ON tt.term_id = t.term_id WHERE t.slug = %s AND t.term_id <> %d AND tt.taxonomy IN ( " . implode( ', ', array_fill( 0, count( $taxonomies ), '%s' ) ) . ' ) LIMIT 1 FOR UPDATE', array_merge( array( $row['slug'], $id ), $taxonomies ) ) );
+			$other = AB_MCP_Restore_Points_Calls::select( $wpdb->prepare( "SELECT t.term_id FROM {$wpdb->terms} t INNER JOIN {$wpdb->term_taxonomy} tt ON tt.term_id = t.term_id WHERE t.slug = %s AND t.term_id NOT IN ( " . implode( ', ', array_fill( 0, count( $leave ), '%d' ) ) . ' ) AND tt.taxonomy IN ( ' . implode( ', ', array_fill( 0, count( $taxonomies ), '%s' ) ) . ' ) LIMIT 1 FOR UPDATE', array_merge( array( $row['slug'] ), $leave, $taxonomies ) ) );
 			if ( null === $other ) {
 				return 'database';
 			}
@@ -3228,6 +3292,21 @@ final class AB_MCP_Restore_Points {
 			'written' => 0,
 			'kept'    => 0,
 		);
+		// The slug and taxonomies of each term once all are written back,
+		// for the check of write_term(); an image that does not read is
+		// refused in the loop below.
+		self::$term_ends = array();
+		foreach ( $marks as $mark ) {
+			if ( 'term' !== (string) $mark['kind'] ) {
+				continue;
+			}
+			$id   = (int) $mark['object_id'];
+			$text = self::image( (string) $mark['sha'] );
+			$form = null === $text ? null : AB_MCP_Sync_Canon::decode( $text );
+			if ( self::valid_form( $form, 'term', $id ) ) {
+				self::$term_ends[ $id ] = array( (string) $form['row']['slug'], array_values( array_unique( array_column( $form['tt'], 1 ) ) ) );
+			}
+		}
 		foreach ( $marks as $mark ) {
 			$late = self::late( $run, $total );
 			if ( null !== $late ) {
@@ -4379,6 +4458,23 @@ final class AB_MCP_Restore_Points_Calls {
 		$table = AB_MCP_Restore_Points::table( 'marks' );
 		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery -- our own table, numbers cast.
 		$done = $wpdb->query( "DELETE FROM `$table` WHERE point IN ( " . implode( ', ', array_map( 'intval', $numbers ) ) . ' )' );
+		return false !== $done && '' === (string) $wpdb->last_error;
+	}
+
+	/**
+	 * Remove the marks of one object for some points
+	 * (AB_MCP_Restore_Points::unmark()).
+	 *
+	 * @param string $kind    Kind of the object.
+	 * @param string $id      Its id.
+	 * @param int[]  $numbers Points.
+	 * @return bool Whether the command ran.
+	 */
+	public function drop_marks_of( $kind, $id, array $numbers ) {
+		global $wpdb;
+		$table = AB_MCP_Restore_Points::table( 'marks' );
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery -- our own table, numbers cast.
+		$done = $wpdb->query( $wpdb->prepare( "DELETE FROM `$table` WHERE kind = %s AND object_id = %s AND point IN ( " . implode( ', ', array_map( 'intval', $numbers ) ) . ' )', (string) $kind, (string) $id ) );
 		return false !== $done && '' === (string) $wpdb->last_error;
 	}
 

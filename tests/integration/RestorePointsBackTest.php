@@ -30,6 +30,11 @@
  * changes nothing (A3); the widget areas the next request maps after the
  * assistant switched the theme go back (A2, in Z6).
  *
+ * After the confirmation by Codex: two categories that passed a slug on
+ * go back both (only the state after writing back counts); a switch
+ * between two themes with the same widget areas leaves a widget a person
+ * moves after it where the person put it.
+ *
  * Z4 and n3 (part 2b, N2): after a point an image is uploaded, an image is
  * deleted for good and a post is made on a site without trash: the question
  * names 3 with sentence 24, the note is sentence 32 with 3; without the
@@ -619,6 +624,87 @@ final class RestorePointsBackTest extends TestCase {
 		self::assertSame( $terms, $wpdb->get_results( "SELECT term_id, slug FROM {$wpdb->terms} WHERE slug LIKE 'ab-a3-%' ORDER BY term_id", ARRAY_A ), 'no two categories with one archive path (A3 after Codex)' );
 	}
 
+	public function testTwoCategoriesThatPassedASlugOnGoBackBoth(): void {
+		global $wpdb;
+		\AB_MCP_Settings::set( \AB_MCP_Site_Mode::KEY, \AB_MCP_Site_Mode::FULL );
+		$news    = wp_insert_term( 'AS news', 'category', array( 'slug' => 'ab-as-news' ) );
+		$archive = wp_insert_term( 'AS archive', 'category', array( 'slug' => 'ab-as-archiv' ) );
+		self::assertIsArray( $news );
+		self::assertIsArray( $archive );
+		$news    = (int) $news['term_id'];
+		$archive = (int) $archive['term_id'];
+		self::assertLessThan( $archive, $news, 'the category that frees its slug comes first' );
+		$first = AB_MCP_Restore_Points::first_point();
+		self::assertIsArray( $first, 'the first point is set: ' . ( is_string( $first ) ? $first : '' ) );
+		// The assistant frees the slug of the first and gives it to the second.
+		self::tool( 'wp_update_term', array( 'term_id' => $news, 'taxonomy' => 'category', 'slug' => 'ab-as-aktuell' ) );
+		self::tool( 'wp_update_term', array( 'term_id' => $archive, 'taxonomy' => 'category', 'slug' => 'ab-as-news' ) );
+		AB_MCP_Restore_Points::forget();
+		$result = AB_MCP_Restore_Points::go_back( (int) $first['number'], self::a_run() );
+		self::assertIsArray( $result, $result instanceof WP_Error ? $result->get_error_message() : '' );
+		self::assertSame( 2, $result['written'] );
+		self::assertSame(
+			array(
+				array(
+					'term_id' => (string) $news,
+					'slug'    => 'ab-as-news',
+				),
+				array(
+					'term_id' => (string) $archive,
+					'slug'    => 'ab-as-archiv',
+				),
+			),
+			$wpdb->get_results( "SELECT term_id, slug FROM {$wpdb->terms} WHERE slug LIKE 'ab-as-%' ORDER BY term_id", ARRAY_A ),
+			'both slugs as at the point: only the state after writing back counts (A after the confirmation by Codex)'
+		);
+	}
+
+	public function testAThemeSwitchThatMapsNoWidgetLeavesAWidgetMovedByHandAfterIt(): void {
+		\AB_MCP_Settings::set( \AB_MCP_Site_Mode::KEY, \AB_MCP_Site_Mode::FULL );
+		update_option(
+			'widget_text',
+			array(
+				2              => array(
+					'title'  => 'AW',
+					'text'   => 'A widget a person moves.',
+					'filter' => false,
+					'visual' => false,
+				),
+				'_multiwidget' => 1,
+			)
+		);
+		// This process's copy of the widget areas is that of its start, maybe
+		// of an earlier test: switch_theme() would keep it with the theme.
+		$GLOBALS['sidebars_widgets'] = null;
+		switch_theme( 'twentytwentyfive' );
+		// The next request of the site settles the switch before the point,
+		// with the widget areas of the theme (none, as twentytwentyfour).
+		self::assertSame( 200, AB_MCP_IT_Sites::request( 'a', 'GET', '/', array(), null, 'none' )['status'] );
+		wp_cache_flush();
+		self::assertSame( '', (string) ( self::option_row( 'theme_switched' )['option_value'] ?? '' ), 'the switch settled before the point' );
+		$first = AB_MCP_Restore_Points::first_point();
+		self::assertIsArray( $first, 'the first point is set: ' . ( is_string( $first ) ? $first : '' ) );
+		$at = self::option_row( 'sidebars_widgets' );
+		self::assertIsArray( $at );
+		// Two themes with the same widget areas: the switch, settled by its
+		// test requests, maps no widget.
+		self::tool( 'wp_activate_theme', array( 'theme' => 'twentytwentyfour' ) );
+		self::assertSame( 'twentytwentyfour', self::option_row( 'stylesheet' )['option_value'], 'the theme was switched' );
+		self::assertSame( '', (string) ( self::option_row( 'theme_switched' )['option_value'] ?? '' ), 'the test requests settled the switch' );
+		self::assertSame( $at, self::option_row( 'sidebars_widgets' ), 'the switch mapped no widget' );
+		// A person moves a widget afterwards.
+		$areas                        = (array) maybe_unserialize( $at['option_value'] );
+		$areas['wp_inactive_widgets'] = array_values( array_diff( (array) $areas['wp_inactive_widgets'], array( 'text-2' ) ) );
+		$areas['ab-aw-area']          = array( 'text-2' );
+		self::assertTrue( update_option( 'sidebars_widgets', $areas ) );
+		$moved = self::option_row( 'sidebars_widgets' );
+		AB_MCP_Restore_Points::forget();
+		$result = AB_MCP_Restore_Points::go_back( (int) $first['number'], self::a_run() );
+		self::assertIsArray( $result, $result instanceof WP_Error ? $result->get_error_message() : '' );
+		self::assertSame( 'twentytwentyfive', self::option_row( 'stylesheet' )['option_value'], 'the theme as at the point' );
+		self::assertSame( $moved, self::option_row( 'sidebars_widgets' ), 'the widget a person moved stays: the switch did not change the areas (A after the confirmation by Codex)' );
+	}
+
 	/* -------------------------------------------- Z4, n3 (part 2b) */
 
 	public function testTheQuestionNamesWhatStaysAndTheNoteCountsIt(): void {
@@ -641,7 +727,7 @@ final class RestorePointsBackTest extends TestCase {
 		self::assertStringNotContainsString( 'cannot be taken back', $question, 'nothing stays: no sentence 24' );
 		foreach ( array(
 			'Not taken back: image files, plugins, themes, users, comments, orders and the sales counts of products, and settings and categories the AI did not change.',
-			'Changes that plugins write directly to the database stay as they are, unless the same item was also changed through WordPress; then it goes back as a whole. Pages and posts added directly to the database since then also go to the trash, where you can restore them.',
+			'Changes that plugins write directly to the database stay as they are, unless the same item was also changed through WordPress; then it goes back as a whole. Pages and posts added directly to the database since then also go to the trash, where you can restore them. On a site without trash, new pages and posts stay as they are.',
 			'Do not edit the copy until this is done.',
 		) as $sentence ) {
 			self::assertStringContainsString( $sentence, $question, 'sentences 48, 48b and 54' );
@@ -678,7 +764,7 @@ final class RestorePointsBackTest extends TestCase {
 		self::assertIsArray( $result, $result instanceof WP_Error ? $result->get_error_message() : '' );
 		self::assertSame( array( 0, 0, 3 ), array( $result['written'], $result['trash'], $result['kept'] ) );
 		self::assertSame( 'publish', get_post_status( $new ), 'the new post stays' );
-		self::assertStringContainsString( 'Back to ' . $when . '. Put back as they were then: 0. Moved to the trash: 0. Left as they are: 3 (new or deleted images, new pages on a site without trash, or pages changed directly in the database).', self::card_text(), 'sentence 32 with 3' );
+		self::assertStringContainsString( 'Back to ' . $when . '. Put back as they were then: 0. Moved to the trash: 0. Left as they are: 3 (new or deleted images, new pages and posts on a site without trash, or pages and posts changed directly in the database).', self::card_text(), 'sentence 32 with 3' );
 	}
 
 	/* ------------------------------------------------- Z5 (part 2b) */
@@ -737,7 +823,6 @@ final class RestorePointsBackTest extends TestCase {
 	/* ------------------------------------------------- Z6 (part 2c) */
 
 	public function testWhatOnlyTheAssistantChangesGoesBackAlsoAfterAChangeByHand(): void {
-		global $wpdb;
 		\AB_MCP_Settings::set( \AB_MCP_Site_Mode::KEY, \AB_MCP_Site_Mode::FULL );
 		switch_theme( 'twentytwentyfive' );
 		// The switch settles before the point, as the next request would
@@ -762,6 +847,11 @@ final class RestorePointsBackTest extends TestCase {
 		);
 		update_option( 'blogname', 'Z6 at the point' );
 		update_option( 'blogdescription', 'Z6 at the point' );
+		// A widget in an area the theme switched to has not: its switch maps
+		// the areas anew (A2 after Codex).
+		$areas               = (array) get_option( 'sidebars_widgets', array() );
+		$areas['ab-a2-area'] = array( 'text-2' );
+		update_option( 'sidebars_widgets', $areas );
 		$ai_options = array( 'widget_text', 'blogname', 'template', 'stylesheet', 'sidebars_widgets' );
 		$first      = AB_MCP_Restore_Points::first_point();
 		self::assertIsArray( $first, 'the first point is set: ' . ( is_string( $first ) ? $first : '' ) );
@@ -800,14 +890,13 @@ final class RestorePointsBackTest extends TestCase {
 		);
 		self::assertSame( array( 'updated' => true ), $answer, is_wp_error( $answer ) ? $answer->get_error_message() : '' );
 		self::assertSame( 'twentytwentyfour', self::option_row( 'stylesheet' )['option_value'], 'the theme was switched' );
-		// The next request maps the widget areas onto the new theme
-		// (check_theme_switched()), past the call of the assistant (A2 after
-		// Codex); written to the row, as a late test request of the switch
-		// can still write the map in between.
-		$areas               = (array) maybe_unserialize( self::option_row( 'sidebars_widgets' )['option_value'] );
-		$areas['ab-a2-area'] = array( 'text-2' );
-		self::assertSame( 1, $wpdb->update( $wpdb->options, array( 'option_value' => serialize( $areas ) ), array( 'option_name' => 'sidebars_widgets' ) ) );
+		// A request after the switch maps the widget areas onto the new
+		// theme (check_theme_switched()), past the call of the assistant (A2
+		// after Codex): a test request of the switch as a rule, else the
+		// next request of the site, here.
+		self::assertSame( 200, AB_MCP_IT_Sites::request( 'a', 'GET', '/', array(), null, 'none' )['status'] );
 		wp_cache_flush();
+		self::assertNotSame( $at['sidebars_widgets'], self::option_row( 'sidebars_widgets' ), 'the switch mapped the widget areas' );
 		// A person: the same category, and a setting the assistant did not touch.
 		self::assertIsArray( wp_update_term( $term, 'category', array( 'name' => 'Z6 by hand after it' ) ) );
 		self::assertTrue( (bool) update_term_meta( $term, 'ab_z6', 'by hand after it' ) );

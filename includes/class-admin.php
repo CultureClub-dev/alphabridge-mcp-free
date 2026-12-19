@@ -5248,7 +5248,7 @@ class AB_MCP_Admin {
 				/* translators: 1: date and time of the restore point, 2: what was put back (pages, posts, products, categories, settings), 3: posts moved to the trash. */
 				? sprintf( __( 'Back to %1$s. Put back as they were then: %2$d. Moved to the trash: %3$d.', 'alphabridge-mcp' ), $when, $result['written'], $result['trash'] )
 				/* translators: 1: date and time of the restore point, 2: what was put back (pages, posts, products, categories, settings), 3: posts moved to the trash, 4: what stayed as it is. */
-				: sprintf( __( 'Back to %1$s. Put back as they were then: %2$d. Moved to the trash: %3$d. Left as they are: %4$d (new or deleted images, new pages on a site without trash, or pages changed directly in the database).', 'alphabridge-mcp' ), $when, $result['written'], $result['trash'], $result['kept'] )
+				: sprintf( __( 'Back to %1$s. Put back as they were then: %2$d. Moved to the trash: %3$d. Left as they are: %4$d (new or deleted images, new pages and posts on a site without trash, or pages and posts changed directly in the database).', 'alphabridge-mcp' ), $when, $result['written'], $result['trash'], $result['kept'] )
 		) . '</p>';
 	}
 
@@ -5359,7 +5359,7 @@ class AB_MCP_Admin {
 		$lines[] = esc_html__( 'Your live site is not touched.', 'alphabridge-mcp' );
 		$lines[] = esc_html__( 'Pages and posts made since then go to the trash. New images stay in the media library.', 'alphabridge-mcp' );
 		if ( null !== $count && $count['kept'] > 0 ) {
-			/* translators: %d: what stays as it is (new or deleted images, new pages on a site without trash, pages changed directly in the database). */
+			/* translators: %d: what stays as it is (new or deleted images, new pages and posts on a site without trash, pages and posts changed directly in the database). */
 			$lines[] = esc_html( sprintf( _n( '%d change cannot be taken back and stays.', '%d changes cannot be taken back and stay.', $count['kept'], 'alphabridge-mcp' ), $count['kept'] ) );
 		}
 		$lines[] = esc_html__( 'Restore points saved after it are removed. This cannot be undone.', 'alphabridge-mcp' );
@@ -5367,7 +5367,7 @@ class AB_MCP_Admin {
 		return '<div class="ab-rp__ask" id="ab-rp-ask-back-' . $number . '"' . ( $visible ? '' : ' hidden' ) . '><p>' . implode( ' ', $lines ) . '</p><p>'
 			. esc_html__( 'Not taken back: image files, plugins, themes, users, comments, orders and the sales counts of products, and settings and categories the AI did not change.', 'alphabridge-mcp' ) . ' '
 			. esc_html__( 'Orders placed on the copy stay; cancelling one afterwards puts its stock back on top.', 'alphabridge-mcp' ) . ' '
-			. esc_html__( 'Changes that plugins write directly to the database stay as they are, unless the same item was also changed through WordPress; then it goes back as a whole. Pages and posts added directly to the database since then also go to the trash, where you can restore them.', 'alphabridge-mcp' ) . '</p><p><strong>'
+			. esc_html__( 'Changes that plugins write directly to the database stay as they are, unless the same item was also changed through WordPress; then it goes back as a whole. Pages and posts added directly to the database since then also go to the trash, where you can restore them. On a site without trash, new pages and posts stay as they are.', 'alphabridge-mcp' ) . '</p><p><strong>'
 			. esc_html__( 'Do not edit the copy until this is done.', 'alphabridge-mcp' ) . '</strong></p><p>'
 			. self::restore_point_yes( 'ab-rp-back-' . $number, __( 'Yes, go back', 'alphabridge-mcp' ) ) . '</p></div>';
 	}

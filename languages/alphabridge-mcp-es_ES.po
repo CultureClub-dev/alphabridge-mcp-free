@@ -12921,8 +12921,8 @@ msgid "Back to %1$s. Put back as they were then: %2$d. Moved to the trash: %3$d.
 msgstr "De vuelta a %1$s. Restaurados como estaban: %2$d. Movidos a la papelera: %3$d."
 
 #, php-format
-msgid "Back to %1$s. Put back as they were then: %2$d. Moved to the trash: %3$d. Left as they are: %4$d (new or deleted images, new pages on a site without trash, or pages changed directly in the database)."
-msgstr "De vuelta a %1$s. Restaurados como estaban: %2$d. Movidos a la papelera: %3$d. Se quedan como están: %4$d (imágenes nuevas o eliminadas, páginas nuevas en un sitio sin papelera o páginas cambiadas directamente en la base de datos)."
+msgid "Back to %1$s. Put back as they were then: %2$d. Moved to the trash: %3$d. Left as they are: %4$d (new or deleted images, new pages and posts on a site without trash, or pages and posts changed directly in the database)."
+msgstr "De vuelta a %1$s. Restaurados como estaban: %2$d. Movidos a la papelera: %3$d. Se quedan como están: %4$d (imágenes nuevas o eliminadas, páginas y entradas nuevas en un sitio sin papelera o páginas y entradas cambiadas directamente en la base de datos)."
 
 #, php-format
 msgid "Going back to %s …"
@@ -12934,8 +12934,8 @@ msgstr "No se deshace: archivos de imagen, plugins, temas, usuarios, comentarios
 msgid "Orders placed on the copy stay; cancelling one afterwards puts its stock back on top."
 msgstr "Los pedidos hechos en la copia se quedan; si cancelas uno después, su stock se vuelve a sumar por encima."
 
-msgid "Changes that plugins write directly to the database stay as they are, unless the same item was also changed through WordPress; then it goes back as a whole. Pages and posts added directly to the database since then also go to the trash, where you can restore them."
-msgstr "Lo que los plugins escriben directamente en la base de datos se queda como está, salvo que el mismo elemento también se haya cambiado a través de WordPress; entonces vuelve entero. Las páginas y entradas creadas directamente en la base de datos desde entonces también van a la papelera, donde puedes restaurarlas."
+msgid "Changes that plugins write directly to the database stay as they are, unless the same item was also changed through WordPress; then it goes back as a whole. Pages and posts added directly to the database since then also go to the trash, where you can restore them. On a site without trash, new pages and posts stay as they are."
+msgstr "Lo que los plugins escriben directamente en la base de datos se queda como está, salvo que el mismo elemento también se haya cambiado a través de WordPress; entonces vuelve entero. Las páginas y entradas creadas directamente en la base de datos desde entonces también van a la papelera, donde puedes restaurarlas. En un sitio sin papelera, las páginas y entradas nuevas se quedan como están."
 
 msgid "Do not edit the copy until this is done."
 msgstr "No cambies nada en la copia hasta que esto termine."

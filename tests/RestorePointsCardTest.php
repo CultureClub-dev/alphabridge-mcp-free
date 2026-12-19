@@ -736,7 +736,7 @@ final class RestorePointsCardTest extends TestCase {
 			'Restore points saved after it are removed. This cannot be undone.',
 			'Not taken back: image files, plugins, themes, users, comments, orders and the sales counts of products, and settings and categories the AI did not change.',
 			'Orders placed on the copy stay; cancelling one afterwards puts its stock back on top.',
-			'Changes that plugins write directly to the database stay as they are, unless the same item was also changed through WordPress; then it goes back as a whole. Pages and posts added directly to the database since then also go to the trash, where you can restore them.',
+			'Changes that plugins write directly to the database stay as they are, unless the same item was also changed through WordPress; then it goes back as a whole. Pages and posts added directly to the database since then also go to the trash, where you can restore them. On a site without trash, new pages and posts stay as they are.',
 			'Do not edit the copy until this is done.',
 			'Yes, go back',
 		) as $sentence ) {
@@ -835,7 +835,7 @@ final class RestorePointsCardTest extends TestCase {
 		self::assertStringContainsString( 'Back to ' . $when . '. Put back as they were then: 4. Moved to the trash: 1.', self::text( $this->card() ), 'Sentence 30.' );
 		$result['kept'] = 3;
 		$this->store( array( 'result' => $result ) );
-		self::assertStringContainsString( 'Back to ' . $when . '. Put back as they were then: 4. Moved to the trash: 1. Left as they are: 3 (new or deleted images, new pages on a site without trash, or pages changed directly in the database).', self::text( $this->card() ), 'Sentence 32.' );
+		self::assertStringContainsString( 'Back to ' . $when . '. Put back as they were then: 4. Moved to the trash: 1. Left as they are: 3 (new or deleted images, new pages and posts on a site without trash, or pages and posts changed directly in the database).', self::text( $this->card() ), 'Sentence 32.' );
 		self::assertSame( 'rp_saved', $this->save() );
 		self::assertStringNotContainsString( 'Put back as they were then', self::text( $this->card() ), 'A point saved by hand closes the note.' );
 	}
