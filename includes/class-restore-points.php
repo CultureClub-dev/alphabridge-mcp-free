@@ -623,7 +623,12 @@ final class AB_MCP_Restore_Points {
 			return;
 		}
 		global $wpdb;
-		$max   = max( array_map( 'intval', array_column( self::live_points(), 'max_id' ) ) );
+		$live = self::live_points();
+		if ( array() === $live ) {
+			// The last point went since active(): nothing to record (GitHub-Codex on #203).
+			return;
+		}
+		$max   = max( array_map( 'intval', array_column( $live, 'max_id' ) ) );
 		$after = 0;
 		do {
 			$rows = AB_MCP_Restore_Points_Calls::select( $wpdb->prepare( "SELECT ID FROM {$wpdb->posts} WHERE post_author = %d AND ID > %d AND ID <= %d ORDER BY ID ASC LIMIT %d", (int) $user_id, $after, $max, self::READ_ROWS ) );
@@ -3512,7 +3517,8 @@ final class AB_MCP_Restore_Points {
 	 * @param array $run    The run.
 	 * @return array why (and what the sentence names) where it stops; else
 	 *               result, point, ids (posts written back), trashed, terms
-	 *               (touched), tt (of the terms written back).
+	 *               (touched), tt (of the terms written back), options (the
+	 *               names of the option rows written back).
 	 */
 	private static function back_in( $number, array $run ) {
 		global $wpdb;
@@ -3636,6 +3642,7 @@ final class AB_MCP_Restore_Points {
 			'trashed' => $trash['trashed'],
 			'terms'   => array_values( array_unique( self::$terms_touched ) ),
 			'tt'      => array_values( array_unique( self::$terms_written ) ),
+			'options' => $back['options'],
 		);
 	}
 
@@ -3648,6 +3655,7 @@ final class AB_MCP_Restore_Points {
 	 * @param array   $run   The run.
 	 * @param int     $total What the run goes through (sentence 51).
 	 * @return array why where it stops; else ids (posts written back),
+	 *               options (the names of the option rows written back),
 	 *               written, kept.
 	 */
 	private static function put_all_back( array $marks, array $run, $total ) {
@@ -3655,6 +3663,7 @@ final class AB_MCP_Restore_Points {
 		$calls = self::calls();
 		$out   = array(
 			'ids'     => array(),
+			'options' => array(),
 			'written' => 0,
 			'kept'    => 0,
 		);
@@ -3702,6 +3711,8 @@ final class AB_MCP_Restore_Points {
 			}
 			if ( 'post' === $kind ) {
 				$out['ids'][] = $id;
+			} elseif ( 'option' === $kind ) {
+				$out['options'][] = $id;
 			}
 			++$out['written'];
 		}
@@ -3833,7 +3844,11 @@ final class AB_MCP_Restore_Points {
 	 * WordPress keeps it after a save (_future_post_hook(); cron is never
 	 * written back; B3 after Codex), those of the terms put back (H), the
 	 * counts of the terms whose relations changed, that were put back or
-	 * whose posts went to the trash (B2 after Codex), the caches of the
+	 * whose posts went to the trash (B2 after Codex), the rewrite rules
+	 * where a setting they are made of was written back (permalink_structure,
+	 * category_base, tag_base: the option rewrite_rules goes, and the next
+	 * request makes it from the settings put back, as WordPress does where
+	 * the option is empty; GitHub-Codex on #204), the caches of the
 	 * builders of the posts written back, what the shop derives of its
 	 * products (the two calls the probe showed: its lookup row and its
 	 * caches across requests; PB10), the page cache, the action of Naht 3
@@ -3864,6 +3879,11 @@ final class AB_MCP_Restore_Points {
 					clean_term_cache( $done['tt'] );
 				}
 				self::recount( $done['terms'] );
+			},
+			'rewrite'    => static function () use ( $done ) {
+				if ( array() !== array_intersect( array( 'permalink_structure', 'category_base', 'tag_base' ), $done['options'] ) ) {
+					delete_option( 'rewrite_rules' );
+				}
 			},
 			'builders'   => static function () use ( $done ) {
 				foreach ( $done['ids'] as $id ) {
