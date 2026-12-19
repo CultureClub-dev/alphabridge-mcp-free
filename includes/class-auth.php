@@ -141,7 +141,10 @@ class AB_MCP_Auth {
 	/**
 	 * Validate a token against stored tokens (constant-time). Also enforces the
 	 * token's expiry (an expired token authenticates no one) and records its
-	 * scope for the current request.
+	 * scope for the current request. Only a connection that applies on this
+	 * site counts (AB_MCP_Settings::applying_tokens()): after a push the pair
+	 * proves, one that came along with the staging copy gets the 401 and its
+	 * way, and nothing is written.
 	 *
 	 * @param string $token Presented token.
 	 * @return int|false Mapped user id or false.
@@ -150,7 +153,7 @@ class AB_MCP_Auth {
 		self::$current_scope      = 'full'; // Fail-safe default for this request.
 		self::$current_token_hash = '';
 
-		$tokens = AB_MCP_Settings::get_tokens();
+		$tokens = AB_MCP_Settings::applying_tokens();
 		if ( empty( $tokens ) ) {
 			return false;
 		}
@@ -212,8 +215,10 @@ class AB_MCP_Auth {
 	 * only a connection made or used there after that confirmation counts
 	 * (PA1): a copy made by the host carries the connections of its live
 	 * site, and those connect the AI with the live site; where the time of
-	 * the confirmation is not stored, none counts. Whether an app still
-	 * holds its connection the site does not know.
+	 * the confirmation is not stored, none counts. After a push the pair
+	 * proves, only a connection that applies here counts
+	 * (AB_MCP_Settings::applying_tokens()). Whether an app still holds its
+	 * connection the site does not know.
 	 *
 	 * Reads only: nothing is stamped, nothing removed.
 	 *
@@ -238,7 +243,7 @@ class AB_MCP_Auth {
 		}
 		$scopes = AB_MCP_Tool_Registry::scopes();
 		$state  = $none;
-		foreach ( AB_MCP_Settings::get_tokens() as $entry ) {
+		foreach ( AB_MCP_Settings::applying_tokens() as $entry ) {
 			// The checks of verify_token(), in its order; a hash that is no
 			// whole SHA-256 (cut, say) matches no presented token there, so
 			// it counts for nothing here (B8 of Codex at the end of V).

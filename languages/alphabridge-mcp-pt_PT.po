@@ -12724,3 +12724,9 @@ msgstr "Se este for o seu site de produção e não tiver ativado a proteção a
 
 msgid "If this is your live site and you did not switch this on here, WP_HOME in wp-config.php still names the staging copy: ask your host to correct or remove WP_HOME."
 msgstr "Se este for o seu site de produção e não tiver ativado a proteção aqui, WP_HOME no wp-config.php ainda indica a cópia de staging: peça ao seu fornecedor de alojamento que corrija ou remova WP_HOME."
+
+msgid "The connections that came here with your staging site do not apply on this site. Connect your AI to this site again to use it here."
+msgstr "As ligações que chegaram aqui com o seu site de staging não se aplicam a este site. Ligue novamente a sua IA a este site para a usar aqui."
+
+msgid "Write access came here with your staging site and does not apply on this site. Switch it on here to let your AI change this site."
+msgstr "O acesso de escrita chegou aqui com o seu site de staging e não se aplica a este site. Ative-o aqui para que a sua IA possa alterar este site."

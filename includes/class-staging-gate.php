@@ -340,15 +340,18 @@ class AB_MCP_Staging_Gate {
 	/**
 	 * Take every «no more» back, of the connections and of the callers
 	 * without a token. The acknowledgements of the last ACK_DAYS stay: a
-	 * connection that was asked this week is not asked twice.
+	 * connection that was asked this week is not asked twice. Only
+	 * connections that apply here (AB_MCP_Settings::applies_here()): the
+	 * entry of one that came along with the staging copy stays as it is.
 	 *
 	 * @return int How many were taken back.
 	 */
 	public static function clear_never_marks() {
 		$tokens  = AB_MCP_Settings::get_tokens();
+		$push    = AB_MCP_Settings::push_state();
 		$cleared = 0;
 		foreach ( $tokens as &$entry ) {
-			if ( is_array( $entry ) && array_key_exists( self::FIELD_NEVER, $entry ) ) {
+			if ( is_array( $entry ) && array_key_exists( self::FIELD_NEVER, $entry ) && AB_MCP_Settings::applies_here( $entry, $push ) ) {
 				unset( $entry[ self::FIELD_NEVER ] );
 				++$cleared;
 			}

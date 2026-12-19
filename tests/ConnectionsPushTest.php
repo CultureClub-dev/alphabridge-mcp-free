@@ -1,0 +1,472 @@
+<?php
+/**
+ * Connections and write access after a host pushed the staging copy to the
+ * live site (part 3 of «Rolle, Vorschau-Sperre und Verbindungen nach
+ * Hoster-Push», branch 2). Thomas 19.12.2026: «Nach einem erkannten Push
+ * gelten diese mitgewanderten Verbindungen auf Live nicht.» A push counts as
+ * recognised only with the pair as proof (S2, AB_MCP_Settings::push_state()).
+ * What must hold:
+ * - R8 (a): after the push a connection of the copy (with the mark of the
+ *   copy, or none, a build before this branch) gets the 401 with its way;
+ *   the card «Is your AI connected?» counts none; «Your connections» does
+ *   not list it and says why in sentence 8; ab_mcp_tokens stays byte for
+ *   byte. A connection made on the live site applies. After the role is
+ *   confirmed there, the old one stays refused (pushed).
+ * - R8 (b): a connection made on the live site, cloned with the copy and
+ *   rotated there, does not apply on the live site after the push.
+ * - R9: write access of the copy reads off after the push, with sentence 9;
+ *   the box on the live site switches it on with the mark of the live site;
+ *   until then the confirmation of the copy stays stored as it was.
+ * - Point 5 of 19.12.: confirming the role takes back «no more» only of the
+ *   connections that apply; one that came along keeps its entry.
+ * - G6: without the push state connections and write access are as before.
+ * R8 (a) and R9 run without and with the addresses replaced (S by L in
+ * every stored value, as a replace that knows serialized values does).
+ *
+ * @package AlphaBridge_MCP
+ */
+
+declare( strict_types = 1 );
+
+namespace AlphaBridge\Tests;
+
+use AB_MCP_Admin;
+use AB_MCP_Auth;
+use AB_MCP_REST_Controller;
+use AB_MCP_Settings;
+use AB_MCP_Site_Mode;
+use AB_MCP_Staging;
+use AB_MCP_Staging_Gate;
+use AB_MCP_Sync_Key;
+use AB_MCP_Tool_Registry;
+use AB_MCP_Tools_System;
+use AbTestExit;
+use DOMDocument;
+use DOMXPath;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+use ReflectionMethod;
+use ReflectionProperty;
+use WP_Error;
+use WP_REST_Request;
+
+require_once __DIR__ . '/../includes/class-page-cache.php';
+require_once __DIR__ . '/../includes/class-preview-protection.php';
+require_once __DIR__ . '/../includes/class-staging-gate.php';
+require_once __DIR__ . '/../includes/tools/class-tools-staging.php';
+require_once __DIR__ . '/../includes/tools/class-tools-system.php';
+require_once __DIR__ . '/sync-run-stubs.php';
+require_once __DIR__ . '/sync-stubs.php';
+
+final class ConnectionsPushTest extends TestCase {
+
+	const S = 'https://staging.example.test';
+	const L = 'https://example.test';
+
+	const SATZ_8  = 'The connections that came here with your staging site do not apply on this site. Connect your AI to this site again to use it here.';
+	const SATZ_9  = 'Write access came here with your staging site and does not apply on this site. Switch it on here to let your AI change this site.';
+	const OFF     = 'Off. Your AI assistant can read, but not change anything.';
+	const ON_LIVE = 'On. Your AI assistant can read and change this live site.';
+	const WAY_401 = 'Invalid or missing bearer token. Send the connection\'s token as "Authorization: Bearer …" or connect again; an administrator manages connections under AlphaBridge → AI Connection.';
+
+	protected function setUp(): void {
+		ab_test_reset();
+		$GLOBALS['wpdb'] = new \AbTestSyncWpdb();
+		ab_test_add_user( 3 );
+		$GLOBALS['ab_test_current_user'] = 3;
+		$GLOBALS['ab_test_can']          = static fn(): bool => true;
+		$GLOBALS['ab_test_options']['blog_public'] = '1';
+		$_GET     = array();
+		$_POST    = array();
+		$_REQUEST = array();
+		( new ReflectionProperty( AB_MCP_Auth::class, 'current_scope' ) )->setValue( null, 'full' );
+		self::at( self::S );
+	}
+
+	protected function tearDown(): void {
+		unset( $GLOBALS['wpdb'] );
+		$_GET     = array();
+		$_POST    = array();
+		$_REQUEST = array();
+	}
+
+	/* ------------------------------------------------------------ helpers */
+
+	/** This site runs at the address: the option home and home_url(). */
+	private static function at( string $address ): void {
+		$GLOBALS['ab_test_options']['home'] = $address;
+		$GLOBALS['ab_test_home']            = $address;
+	}
+
+	/** The host pushes the copy to the live site; with $replace, S replaced by L in every stored value. */
+	private static function push( bool $replace ): void {
+		if ( $replace ) {
+			$GLOBALS['ab_test_options'] = self::replaced( $GLOBALS['ab_test_options'] );
+		}
+		self::at( self::L );
+	}
+
+	/** @param mixed $value */
+	private static function replaced( $value ) {
+		if ( is_array( $value ) ) {
+			$out = array();
+			foreach ( $value as $key => $item ) {
+				$out[ is_string( $key ) ? self::replaced( $key ) : $key ] = self::replaced( $item );
+			}
+			return $out;
+		}
+		return is_string( $value )
+			? str_replace( array( 'https:\/\/staging.example.test', self::S, 'staging.example.test' ), array( 'https:\/\/example.test', self::L, 'example.test' ), $value )
+			: $value;
+	}
+
+	/** The mark of an address, as the order says. */
+	private static function mark( string $address ): string {
+		return hash( 'sha256', 'ab-mcp-site|' . preg_replace( '#^https?://#', '', AB_MCP_Staging::normalize_url( $address ) ) );
+	}
+
+	/** At S: the report of a copy made it the staging site of L, with its key. */
+	private static function copy_at_s(): void {
+		$saved = AB_MCP_Staging::locked( static fn() => AB_MCP_Staging::save_locked( 'staging', self::L, 'production', 3, AB_MCP_Staging::SOURCE_COPY ) );
+		self::assertIsArray( $saved );
+		self::assertIsArray( AB_MCP_Sync_Key::renew() );
+		self::assertSame( 'staging', AB_MCP_Staging::role() );
+	}
+
+	/** A connection made here; with $unmarked, as a build before this branch stored it (no mark). */
+	private static function connect( string $label, bool $unmarked = false ): string {
+		$plain = AB_MCP_Settings::add_token( 3, $label, 'full', 0 );
+		if ( $unmarked ) {
+			$tokens = $GLOBALS['ab_test_options'][ AB_MCP_Settings::OPT_TOKENS ];
+			foreach ( $tokens as $i => $entry ) {
+				if ( $label === $entry['label'] ) {
+					unset( $tokens[ $i ][ AB_MCP_Settings::MARK ] );
+				}
+			}
+			$GLOBALS['ab_test_options'][ AB_MCP_Settings::OPT_TOKENS ] = $tokens;
+		}
+		return $plain;
+	}
+
+	/** The stored entry of a connection, by its label. */
+	private static function entry( string $label ): array {
+		foreach ( $GLOBALS['ab_test_options'][ AB_MCP_Settings::OPT_TOKENS ] as $entry ) {
+			if ( $label === $entry['label'] ) {
+				return $entry;
+			}
+		}
+		self::fail( 'No connection ' . $label . '.' );
+	}
+
+	/** The stored option ab_mcp_tokens, byte for byte. */
+	private static function tokens_row(): string {
+		return serialize( $GLOBALS['ab_test_options'][ AB_MCP_Settings::OPT_TOKENS ] ?? null );
+	}
+
+	/** What the MCP route answers a request with the token. */
+	private static function permission( string $plain ) {
+		$request = new WP_REST_Request();
+		$request->set_header( 'Authorization', 'Bearer ' . $plain );
+		return ( new AB_MCP_REST_Controller( new AB_MCP_Tool_Registry() ) )->check_permission( $request );
+	}
+
+	/** The route refuses the token with the 401 and its way. */
+	private static function assertRefused( string $plain, string $which ): void {
+		self::assertFalse( AB_MCP_Auth::verify_token( $plain ), $which . ': verify_token() lets it in.' );
+		$answer = self::permission( $plain );
+		self::assertInstanceOf( WP_Error::class, $answer, $which . ': the route lets it in.' );
+		self::assertSame( 'ab_mcp_unauthorized', $answer->get_error_code(), $which );
+		self::assertSame( 401, $answer->get_error_data()['status'], $which );
+		self::assertSame( self::WAY_401, $answer->get_error_message(), $which . ': the 401 names its way.' );
+	}
+
+	/** The page «AI Connection». */
+	private static function page(): string {
+		$r = new AB_MCP_Tool_Registry();
+		$r->set_current_group( 'content', 'Posts & Pages' );
+		$r->register( 'wp_list_posts', array( 'description' => 'List posts.' ) );
+		$r->register( 'wp_update_post', array( 'description' => 'Update a post.' ) );
+		ob_start();
+		( new AB_MCP_Admin( $r ) )->render();
+		return (string) ob_get_clean();
+	}
+
+	private static function xpath( string $html ): DOMXPath {
+		$doc = new DOMDocument();
+		$doc->loadHTML( '<!doctype html><meta charset="utf-8"><body>' . $html, LIBXML_NOERROR | LIBXML_NOWARNING );
+		return new DOMXPath( $doc );
+	}
+
+	private static function text( ?\DOMNode $node ): string {
+		return null === $node ? '' : trim( (string) preg_replace( '/\s+/', ' ', $node->textContent ) );
+	}
+
+	/** The hashes «Your connections» lists, in order. */
+	private static function listed( string $html ): array {
+		$out = array();
+		foreach ( self::xpath( $html )->query( '//div[@id="ab-connections"]//tbody[@class="ab-conn-rows"]/tr[@data-hash]' ) as $row ) {
+			$out[] = $row->getAttribute( 'data-hash' );
+		}
+		return $out;
+	}
+
+	/** The card «Your connections», as text. */
+	private static function connections_card( string $html ): string {
+		return self::text( self::xpath( $html )->query( '//div[@id="ab-connections"]' )->item( 0 ) );
+	}
+
+	/** The line of the switch of write access, as text. */
+	private static function mode_status( string $html ): string {
+		return self::text( self::xpath( $html )->query( '//*[@id="ab-mode-status"]' )->item( 0 ) );
+	}
+
+	/** The section «Staging first» on the page «Staging», as HTML. */
+	private static function staging_first(): string {
+		return (string) ( new ReflectionMethod( AB_MCP_Admin::class, 'staging_first_html' ) )->invoke( new AB_MCP_Admin() );
+	}
+
+	/** connections_used of wp_site_info. */
+	private static function connections_used(): int {
+		return (int) ( new ReflectionMethod( AB_MCP_Tools_System::class, 'alphabridge_block' ) )->invoke( null )['connections_used'];
+	}
+
+	/** The notice a redirect names. */
+	private static function notice_of( string $url ): string {
+		parse_str( (string) wp_parse_url( $url, PHP_URL_QUERY ), $query );
+		return (string) ( $query['ab_notice'] ?? $url );
+	}
+
+	/** Send the form «Role of this site»; returns the notice it redirected to. */
+	private static function submit( string $role ): string {
+		$_POST    = array(
+			'staging_role' => $role,
+			'partner_url'  => '',
+			'host'         => '',
+			'_wpnonce'     => 'nonce-ab_mcp_staging',
+		);
+		$_REQUEST = $_POST;
+		try {
+			( new AB_MCP_Admin() )->handle_staging_record();
+		} catch ( AbTestExit $exit ) {
+			self::assertSame( 'redirect', $exit->kind, $exit->detail );
+			return self::notice_of( $exit->detail );
+		} finally {
+			$_POST    = array();
+			$_REQUEST = array();
+		}
+		self::fail( 'The form ended without a redirect.' );
+	}
+
+	/** Tick the box and switch write access on, as the page «AI Connection» does. */
+	private static function switch_on(): string {
+		$_POST    = array(
+			'mode'           => AB_MCP_Site_Mode::FULL,
+			'notice_version' => AB_MCP_Site_Mode::NOTICE_VERSION,
+			'notice_hash'    => AB_MCP_Site_Mode::notice_hash(),
+			'confirm_full'   => '1',
+			'_wpnonce'       => 'nonce-ab_mcp_site_mode',
+		);
+		$_REQUEST = $_POST;
+		try {
+			( new AB_MCP_Admin() )->handle_site_mode();
+		} catch ( AbTestExit $exit ) {
+			self::assertSame( 'redirect', $exit->kind, $exit->detail );
+			return self::notice_of( $exit->detail );
+		} finally {
+			$_POST    = array();
+			$_REQUEST = array();
+		}
+		self::fail( 'The switch ended without a redirect.' );
+	}
+
+	/** The record of the confirmation of write access as stored. */
+	private static function confirmation_row(): string {
+		$opts = $GLOBALS['ab_test_options'][ AB_MCP_Settings::OPT_OPTIONS ] ?? array();
+		return serialize( $opts[ AB_MCP_Site_Mode::KEY_CONFIRMATION ] ?? null );
+	}
+
+	/** @return array<string,array{0:bool}> */
+	public static function replacing(): array {
+		return array(
+			'addresses as pushed' => array( false ),
+			'addresses replaced'  => array( true ),
+		);
+	}
+
+	/* ------------------------------------------------------------- R8 (a) */
+
+	#[DataProvider( 'replacing' )]
+	public function testR8AAfterThePushTheConnectionsOfTheCopyDoNotApply( bool $replace ): void {
+		self::copy_at_s();
+		$marked   = self::connect( 'Made on the copy' );
+		$unmarked = self::connect( 'From a build before', true );
+		AB_MCP_Staging_Gate::set_setting( AB_MCP_Staging_Gate::ASK );
+		self::assertSame( 3, AB_MCP_Auth::verify_token( $marked ), 'At S the connection of the copy applies.' );
+		self::assertSame( 3, AB_MCP_Auth::verify_token( $unmarked ), 'At S a connection without a mark applies.' );
+
+		self::push( $replace );
+		$row = self::tokens_row();
+
+		self::assertRefused( $marked, 'with the mark of the copy' );
+		self::assertRefused( $unmarked, 'without a mark' );
+		self::assertFalse( AB_MCP_Auth::connection_state()['connected'], '«Is your AI connected?» counts a connection of the copy.' );
+		self::assertSame( 0, self::connections_used(), 'wp_site_info counts a connection of the copy.' );
+		$page = self::page();
+		self::assertSame( array(), self::listed( $page ), '«Your connections» lists a connection of the copy.' );
+		self::assertStringContainsString( self::SATZ_8, self::connections_card( $page ), '«Your connections» does not say why the list is empty.' );
+		self::assertStringNotContainsString( 'Made on the copy', self::staging_first(), '«Staging first» lists a connection of the copy.' );
+		self::assertSame( $row, self::tokens_row(), 'ab_mcp_tokens changed.' );
+
+		// A connection made on the live site applies, beside the old ones.
+		$live = self::connect( 'Made on live' );
+		self::assertSame( 3, AB_MCP_Auth::verify_token( $live ), 'A connection made on the live site is refused.' );
+		self::assertTrue( self::permission( $live ), 'The route refuses a connection made on the live site.' );
+		self::assertTrue( AB_MCP_Auth::connection_state()['connected'] );
+		self::assertSame( 1, self::connections_used() );
+		$page = self::page();
+		self::assertSame( array( hash( 'sha256', $live ) ), self::listed( $page ) );
+		self::assertStringContainsString( self::SATZ_8, self::connections_card( $page ), 'Sentence 8 goes while a connection of the copy is stored.' );
+		self::assertStringContainsString( 'Made on live', self::staging_first() );
+		self::assertStringNotContainsString( 'Made on the copy', self::staging_first() );
+
+		// The role confirmed on the live site: the old ones stay refused.
+		self::assertSame( 'staging_saved', self::submit( 'production' ) );
+		self::assertSame( 'production', AB_MCP_Staging::role() );
+		self::assertRefused( $marked, 'after the role was confirmed, with the mark of the copy' );
+		self::assertRefused( $unmarked, 'after the role was confirmed, without a mark' );
+		self::assertSame( 3, AB_MCP_Auth::verify_token( $live ) );
+		self::assertSame( array( hash( 'sha256', $live ) ), self::listed( self::page() ) );
+	}
+
+	/* ------------------------------------------------------------- R8 (b) */
+
+	public function testR8BAConnectionRotatedOnTheCopyDoesNotApplyOnTheLiveSite(): void {
+		// At L: two connections made on the live site.
+		self::at( self::L );
+		$rotated = self::connect( 'Rotated on the copy' );
+		$kept    = self::connect( 'Kept as made on live' );
+		// The host clones L to S; at S the first one is rotated, then the
+		// copy reports to its live site.
+		self::at( self::S );
+		$rotated = AB_MCP_Settings::rotate_token( hash( 'sha256', $rotated ) );
+		self::assertNotSame( '', $rotated );
+		self::copy_at_s();
+		self::assertSame( 3, AB_MCP_Auth::verify_token( $rotated ), 'At S the rotated connection applies.' );
+
+		self::push( false );
+
+		self::assertRefused( $rotated, 'rotated on the copy' );
+		self::assertSame( 3, AB_MCP_Auth::verify_token( $kept ), 'A connection made on the live site and not rotated since is refused.' );
+		self::assertSame( array( hash( 'sha256', $kept ) ), self::listed( self::page() ) );
+	}
+
+	/* ------------------------------------------------------------------ R9 */
+
+	/** @return array<string,array{0:bool,1:bool}> */
+	public static function writeAccess(): array {
+		return array(
+			'switched on at the copy, addresses as pushed' => array( false, false ),
+			'switched on at the copy, addresses replaced'  => array( true, false ),
+			'from a build before, without a mark'          => array( false, true ),
+		);
+	}
+
+	#[DataProvider( 'writeAccess' )]
+	public function testR9WriteAccessOfTheCopyReadsOffAfterThePushUntilSwitchedOnHere( bool $replace, bool $unmarked ): void {
+		self::copy_at_s();
+		self::assertSame( 'mode_full', self::switch_on() );
+		if ( $unmarked ) {
+			unset( $GLOBALS['ab_test_options'][ AB_MCP_Settings::OPT_OPTIONS ][ AB_MCP_Site_Mode::KEY_CONFIRMATION ][ AB_MCP_Settings::MARK ] );
+		}
+		self::assertTrue( AB_MCP_Site_Mode::is_full(), 'At S write access is on.' );
+
+		self::push( $replace );
+		$row = self::confirmation_row();
+
+		self::assertSame( AB_MCP_Site_Mode::READ, AB_MCP_Site_Mode::get(), 'Write access of the copy applies on the live site.' );
+		self::assertFalse( AB_MCP_Site_Mode::is_full() );
+		$page   = self::page();
+		$status = self::mode_status( $page );
+		self::assertStringStartsWith( self::OFF, $status );
+		self::assertStringContainsString( self::SATZ_9, $status, 'The card «AI Connection» does not say why write access is off.' );
+		self::assertSame( 'false', self::xpath( $page )->query( '//button[contains(@class,"ab-power")]' )->item( 0 )->getAttribute( 'aria-checked' ) );
+		self::assertSame( $row, self::confirmation_row(), 'The confirmation of the copy changed before the box was ticked.' );
+		self::assertSame( AB_MCP_Site_Mode::FULL, $GLOBALS['ab_test_options'][ AB_MCP_Settings::OPT_OPTIONS ][ AB_MCP_Site_Mode::KEY ], 'The stored state of the copy changed.' );
+
+		// The box on the live site switches it on, with the mark of L.
+		self::assertSame( 'mode_full', self::switch_on() );
+		self::assertSame( AB_MCP_Site_Mode::FULL, AB_MCP_Site_Mode::get() );
+		self::assertSame( self::mark( self::L ), AB_MCP_Site_Mode::confirmation()[ AB_MCP_Settings::MARK ] ?? null );
+		$status = self::mode_status( self::page() );
+		self::assertStringStartsWith( self::ON_LIVE, $status );
+		self::assertStringNotContainsString( self::SATZ_9, $status );
+	}
+
+	/* ------------------------------------------------------------- point 5 */
+
+	public function testPoint5ConfirmingTheRoleTakesBackNoMoreOnlyOfTheConnectionsThatApply(): void {
+		self::copy_at_s();
+		$never = array(
+			AB_MCP_Staging_Gate::FIELD_NEVER => array(
+				'at'      => 1700000000,
+				'setting' => AB_MCP_Staging_Gate::ASK,
+				'role'    => 'staging',
+			),
+		);
+		$copy = self::connect( 'Made on the copy' );
+		AB_MCP_Settings::update_token_fields( hash( 'sha256', $copy ), $never );
+		self::push( false );
+		$live = self::connect( 'Made on live' );
+		AB_MCP_Settings::update_token_fields( hash( 'sha256', $live ), $never );
+		$carried = self::entry( 'Made on the copy' );
+
+		self::assertSame( 'staging_saved', self::submit( 'production' ) );
+
+		self::assertArrayNotHasKey( AB_MCP_Staging_Gate::FIELD_NEVER, self::entry( 'Made on live' ), '«No more» of a connection made here stays.' );
+		self::assertSame( $carried, self::entry( 'Made on the copy' ), 'The entry of a connection that came along changed.' );
+	}
+
+	/* ------------------------------------------------------------------ G6 */
+
+	/** @return array<string,array{0:string}> */
+	public static function noPushState(): array {
+		return array(
+			'a site of 4.10.1, nothing marked' => array( '4.10.1' ),
+			'a real copy at S'                 => array( 'copy' ),
+			'a live site with a pair'          => array( 'live' ),
+			'a clone of L at S'                => array( 'clone' ),
+		);
+	}
+
+	#[DataProvider( 'noPushState' )]
+	public function testG6WithoutThePushStateConnectionsAndWriteAccessAreAsBefore( string $case ): void {
+		// Connections and write access made on the live site.
+		self::at( self::L );
+		$one = self::connect( 'One' );
+		$two = self::connect( 'Two, without a mark', true );
+		self::assertSame( 'mode_full', self::switch_on() );
+		if ( '4.10.1' === $case ) {
+			unset( $GLOBALS['ab_test_options'][ AB_MCP_Settings::OPT_OPTIONS ][ AB_MCP_Site_Mode::KEY_CONFIRMATION ][ AB_MCP_Settings::MARK ] );
+		} elseif ( 'copy' === $case ) {
+			// The host copied L to S; the copy reports and is the staging site.
+			self::at( self::S );
+			self::copy_at_s();
+		} elseif ( 'live' === $case ) {
+			self::assertIsArray( AB_MCP_Staging::save( 'production', self::S, 'staging', 3, AB_MCP_Staging::SOURCE_FORM ) );
+		} else {
+			self::assertIsArray( AB_MCP_Staging::save( 'production', self::S, 'staging', 3, AB_MCP_Staging::SOURCE_FORM ) );
+			self::at( self::S );
+		}
+		self::assertFalse( AB_MCP_Settings::push_state(), 'No push state.' );
+
+		self::assertSame( 3, AB_MCP_Auth::verify_token( $one ) );
+		self::assertSame( 3, AB_MCP_Auth::verify_token( $two ) );
+		self::assertTrue( self::permission( $one ) );
+		self::assertSame( 2, self::connections_used() );
+		self::assertSame( AB_MCP_Site_Mode::FULL, AB_MCP_Site_Mode::get() );
+		$page = self::page();
+		self::assertSame( array( hash( 'sha256', $one ), hash( 'sha256', $two ) ), self::listed( $page ) );
+		self::assertStringNotContainsString( self::SATZ_8, $page );
+		self::assertStringNotContainsString( self::SATZ_9, $page );
+	}
+}

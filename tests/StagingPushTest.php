@@ -287,6 +287,9 @@ final class StagingPushTest extends TestCase {
 	public function testR2TheHubConfirmsTheLiveSiteWithItsPair(): void {
 		self::copy_at_s();
 		self::push( false );
+		// Write access switched on here: that of the copy does not apply on
+		// the live site (R9 of branch 2).
+		AB_MCP_Site_Mode::switch_to_full( 3 );
 
 		$response = self::route(
 			'POST',
@@ -315,6 +318,9 @@ final class StagingPushTest extends TestCase {
 		update_option( AB_MCP_Sync_Copy::OPTION_SECRET, array( 'secret' => str_repeat( 'b', 64 ), 'origin' => $origin, 'user_id' => 3, 'at' => time(), 'until' => time() + 3600 ) );
 		update_option( AB_MCP_Sync_Copy::OPTION_MARK, array( 'origin' => $origin, 'until' => time() + 3600 ) );
 		self::push( false );
+		// Write access switched on here: that of the copy does not apply on
+		// the live site (R9 of branch 2).
+		AB_MCP_Site_Mode::switch_to_full( 3 );
 		$names  = array( AB_MCP_Settings::OPT_OPTIONS, AB_MCP_Sync_Anchor::OPTION, AB_MCP_Sync_Anchor::OPTION_RETIRED, AB_MCP_Sync_Copy::OPTION_SECRET, AB_MCP_Sync_Copy::OPTION_MARK, AB_MCP_Sync_Key::OPTION_SECRET, AB_MCP_Sync_Key::OPTION_SOURCE, AB_MCP_Sync_Key::OPTION_MAC );
 		$before = array();
 		foreach ( $names as $name ) {

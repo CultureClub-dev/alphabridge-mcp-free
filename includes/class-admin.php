@@ -799,7 +799,12 @@ class AB_MCP_Admin {
 				? __( 'On. Your AI assistant can read and change this staging copy.', 'alphabridge-mcp' )
 				: __( 'On. Your AI assistant can read and change this live site.', 'alphabridge-mcp' );
 		} else {
-			$status = __( 'Off. Your AI assistant can read, but not change anything.', 'alphabridge-mcp' ) . self::mode_pickup_note();
+			$status = __( 'Off. Your AI assistant can read, but not change anything.', 'alphabridge-mcp' );
+			if ( AB_MCP_Site_Mode::carried_over() ) {
+				// After a push the pair proves (AB_MCP_Site_Mode::get()).
+				$status .= ' ' . __( 'Write access came here with your staging site and does not apply on this site. Switch it on here to let your AI change this site.', 'alphabridge-mcp' );
+			}
+			$status .= self::mode_pickup_note();
 		}
 
 		$html  = '<section class="ab-mode ab-mode--' . ( $full ? 'full' : 'read' ) . '" id="ab-mode" aria-labelledby="ab-mode-title">';
@@ -2067,8 +2072,9 @@ class AB_MCP_Admin {
 			wp_send_json_error( array( 'message' => __( 'Could not create the connection.', 'alphabridge-mcp' ) ), 500 );
 		}
 
-		// add_token()/rotate_token() both leave the affected entry last.
-		$tokens = AB_MCP_Settings::get_tokens();
+		// add_token()/rotate_token() both leave the affected entry last; it
+		// carries the mark of this site, so it applies here.
+		$tokens = AB_MCP_Settings::applying_tokens();
 		$entry  = ! empty( $tokens ) ? end( $tokens ) : array();
 
 		$endpoint  = untrailingslashit( rest_url( AB_MCP_REST_NAMESPACE . AB_MCP_REST_ROUTE ) );
@@ -2167,7 +2173,7 @@ class AB_MCP_Admin {
 	public function render() {
 		$this->guard();
 
-		$tokens   = AB_MCP_Settings::get_tokens();
+		$tokens   = AB_MCP_Settings::applying_tokens();
 		$registry = $this->registry();
 		$groups   = $registry->groups();
 		$all      = $registry->all();
@@ -2262,7 +2268,7 @@ class AB_MCP_Admin {
 	 * fine-tuning of the tool switches and the address with a token
 	 * (more_settings_html()).
 	 *
-	 * @param array $tokens Stored connections.
+	 * @param array $tokens Connections that apply here (AB_MCP_Settings::applying_tokens()).
 	 * @param array $groups Tool groups from the registry.
 	 * @param array $all    Every registered tool (name => definition).
 	 */
@@ -2918,7 +2924,7 @@ class AB_MCP_Admin {
 
 		if ( AB_MCP_Staging_Gate::OFF !== $setting ) {
 			$rows = '';
-			foreach ( AB_MCP_Settings::get_tokens() as $entry ) {
+			foreach ( AB_MCP_Settings::applying_tokens() as $entry ) {
 				if ( empty( $entry['hash'] ) ) {
 					continue;
 				}
@@ -4605,15 +4611,20 @@ class AB_MCP_Admin {
 
 	/**
 	 * The connections card: the table. How apps connect is set in the
-	 * card «Connect your AI» and under «More settings».
+	 * card «Connect your AI» and under «More settings». After a push the
+	 * pair proves, one sentence says why the connections that came along
+	 * with the staging copy are not listed (AB_MCP_Settings::tokens_left_out()).
 	 *
-	 * @param array $tokens Stored connections.
+	 * @param array $tokens Connections that apply here (AB_MCP_Settings::applying_tokens()).
 	 */
 	private function render_connections_card( $tokens ) {
 		echo '<div class="ab-card ab-connections" id="ab-connections">';
 		echo '<p class="ab-eyebrow">' . esc_html__( 'Connections', 'alphabridge-mcp' ) . '</p>';
 		echo '<h2 class="ab-card__title">' . esc_html__( 'Your connections', 'alphabridge-mcp' ) . '</h2>';
 		echo '<p class="ab-lead">' . esc_html__( 'Every assistant and client connected to this site.', 'alphabridge-mcp' ) . '</p>';
+		if ( AB_MCP_Settings::tokens_left_out() ) {
+			echo '<p class="ab-note">' . esc_html__( 'The connections that came here with your staging site do not apply on this site. Connect your AI to this site again to use it here.', 'alphabridge-mcp' ) . '</p>';
+		}
 		$this->render_connection_table( $tokens );
 		echo '</div>';
 	}

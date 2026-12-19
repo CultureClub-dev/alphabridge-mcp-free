@@ -12724,3 +12724,9 @@ msgstr "Ist dies Ihre Live-Website und haben Sie den Vorschau-Schutz nicht hier 
 
 msgid "If this is your live site and you did not switch this on here, WP_HOME in wp-config.php still names the staging copy: ask your host to correct or remove WP_HOME."
 msgstr "Ist dies Ihre Live-Website und haben Sie den Vorschau-Schutz nicht hier eingeschaltet, nennt WP_HOME in der wp-config.php noch die Staging-Kopie: Bitten Sie Ihren Hoster, WP_HOME zu berichtigen oder zu entfernen."
+
+msgid "The connections that came here with your staging site do not apply on this site. Connect your AI to this site again to use it here."
+msgstr "Die Verbindungen, die mit Ihrer Staging-Site hierher kamen, gelten auf dieser Website nicht. Verbinden Sie Ihre KI neu mit dieser Website, um sie hier zu nutzen."
+
+msgid "Write access came here with your staging site and does not apply on this site. Switch it on here to let your AI change this site."
+msgstr "Die Schreibrechte kamen mit Ihrer Staging-Site hierher und gelten auf dieser Website nicht. Schalten Sie sie hier ein, damit Ihre KI diese Website ändern kann."

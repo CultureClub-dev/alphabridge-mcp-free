@@ -552,6 +552,26 @@ class AB_MCP_Settings {
 	}
 
 	/**
+	 * Does a connection (an entry of OPT_TOKENS) or the confirmation of
+	 * write access (AB_MCP_Site_Mode::confirmation()) apply on this site?
+	 * Outside the push state always, as before. In it only where its mark
+	 * names this site: made, rotated or switched on here (Thomas 19.12.:
+	 * after a push the pair proves, those that came along with the staging
+	 * copy do not apply on the live site). One without a mark, of a build
+	 * before, came along as well.
+	 *
+	 * @param mixed     $record The entry or the record as stored.
+	 * @param bool|null $push   push_state(), where the caller has it; null reads it.
+	 * @return bool
+	 */
+	public static function applies_here( $record, $push = null ) {
+		if ( ! ( null === $push ? self::push_state() : $push ) ) {
+			return true;
+		}
+		return is_array( $record ) && self::names_this_site( isset( $record[ self::MARK ] ) ? $record[ self::MARK ] : null );
+	}
+
+	/**
 	 * Store the record of role and pair (AB_MCP_Staging::save_locked()) with
 	 * the mark of this address, and where the push state held before, that
 	 * mark as MARK_PUSHED too, together with a preview protection switched
@@ -690,6 +710,47 @@ class AB_MCP_Settings {
 	}
 
 	/**
+	 * The connections that apply on this site (applies_here()): every one
+	 * outside the push state, in it those made or rotated here. What lets a
+	 * call in, counts as connected and is listed. Nothing is removed or
+	 * changed: get_tokens() stays the stored list for the writers.
+	 *
+	 * @return array
+	 */
+	public static function applying_tokens() {
+		$tokens = self::get_tokens();
+		if ( ! self::push_state() ) {
+			return $tokens;
+		}
+		return array_values(
+			array_filter(
+				$tokens,
+				static function ( $entry ) {
+					return self::applies_here( $entry, true );
+				}
+			)
+		);
+	}
+
+	/**
+	 * Is a connection stored that does not apply here (applying_tokens()),
+	 * one that came along with the staging copy? «Your connections» says so.
+	 *
+	 * @return bool
+	 */
+	public static function tokens_left_out() {
+		if ( ! self::push_state() ) {
+			return false;
+		}
+		foreach ( self::get_tokens() as $entry ) {
+			if ( is_array( $entry ) && ! empty( $entry['hash'] ) && ! self::applies_here( $entry, true ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * Create and store a token bound to a user.
 	 *
 	 * @param int    $user_id User id.
@@ -710,7 +771,7 @@ class AB_MCP_Settings {
 		// Only the SHA-256 hash and a short prefix are stored. The token itself is
 		// shown to the admin exactly once, at creation — there is no reversible
 		// copy at rest, so a database leak cannot recover a usable token.
-		$tokens[] = array(
+		$entry = array(
 			'hash'      => hash( 'sha256', $token ),
 			'prefix'    => substr( $token, 0, 12 ),
 			'user_id'   => (int) $user_id,
@@ -721,6 +782,12 @@ class AB_MCP_Settings {
 			'last_used' => 0,
 			'client_id' => sanitize_text_field( (string) $client_id ),
 		);
+		// The mark of the address it is made at (applies_here()).
+		$mark = self::this_site_mark();
+		if ( '' !== $mark ) {
+			$entry[ self::MARK ] = $mark;
+		}
+		$tokens[] = $entry;
 
 		update_option( self::OPT_TOKENS, $tokens );
 		return $token;
@@ -823,6 +890,14 @@ class AB_MCP_Settings {
 				$entry['prefix']    = substr( $new, 0, 12 );
 				$entry['created']   = time();
 				$entry['last_used'] = 0;
+				// The mark of the address it is rotated at (applies_here()):
+				// rotated on a copy, it does not apply on the live site after
+				// a push.
+				unset( $entry[ self::MARK ] );
+				$mark = self::this_site_mark();
+				if ( '' !== $mark ) {
+					$entry[ self::MARK ] = $mark;
+				}
 				// Move the rotated entry to the end so it becomes the "primary"
 				// connection whose new URL the post-rotate notice shows.
 				unset( $tokens[ $i ] );
