@@ -35,6 +35,12 @@
  * between two themes with the same widget areas leaves a widget a person
  * moves after it where the person put it.
  *
+ * After GitHub-Codex on #204: a post trashed after the point comes back
+ * with its comments as before the trash (as an untrash), a comment changed
+ * meanwhile stays, an ALTER of the comments table waits for the end, and
+ * a comments table that is not InnoDB changes nothing; a shop before WooCommerce 10.8, or an exception at one product,
+ * leaves no product's caches as they were, and the log names the step.
+ *
  * Z4 and n3 (part 2b, N2): after a point an image is uploaded, an image is
  * deleted for good and a post is made on a site without trash: the question
  * names 3 with sentence 24, the note is sentence 32 with 3; without the
@@ -705,6 +711,95 @@ final class RestorePointsBackTest extends TestCase {
 		self::assertSame( $moved, self::option_row( 'sidebars_widgets' ), 'the widget a person moved stays: the switch did not change the areas (A after the confirmation by Codex)' );
 	}
 
+	/* ------------------------------------------ after GitHub-Codex on #204 */
+
+	public function testAPostTrashedAfterThePointComesBackWithItsCommentsAsTheyWere(): void {
+		global $wpdb;
+		$ids = self::trashed_with_comments();
+		// A comment changed while the post lies in the trash stays as it is.
+		self::assertSame( 1, (int) $wpdb->update( $wpdb->comments, array( 'comment_approved' => 'spam' ), array( 'comment_ID' => $ids['later'] ) ) );
+		AB_MCP_Restore_Points::forget();
+		// The comments table is under the metadata lock of the transaction
+		// from its beginning, as the others: an ALTER from another connection
+		// before the first object waits for its end.
+		$child  = null;
+		$waited = null;
+		self::seam(
+			array(
+				array(
+					'method' => 'put_back',
+					'nth'    => 1,
+					'kind'   => 'before',
+					'before' => static function () use ( &$child, &$waited ) {
+						global $wpdb;
+						$child  = self::start( array( array( 'call' => 'AB_MCP_Restore_Points_Calls::select', 'args' => array( "ALTER TABLE `{$wpdb->comments}` COMMENT = 'ab gh204'" ) ) ) );
+						$waited = self::until_altering( $child );
+					},
+				),
+			)
+		);
+		try {
+			$result = AB_MCP_Restore_Points::go_back( $ids['point'], self::a_run() );
+			self::assertIsArray( $result, $result instanceof WP_Error ? $result->get_error_message() : '' );
+			self::assertNotNull( $child );
+			$done = self::finish( $child );
+			self::assertSame( 'waiting', $waited, 'the ALTER of the comments table waited for the metadata lock of the transaction' );
+			self::assertSame( 0, $done['exit'], $done['stderr'] );
+		} finally {
+			$wpdb->query( "ALTER TABLE `{$wpdb->comments}` COMMENT = ''" );
+		}
+		self::assertSame( 'publish', get_post_status( $ids['post'] ) );
+		self::assertSame( array( '1', '0', 'spam', '1' ), self::approval( array( $ids['approved'], $ids['pending'], $ids['later'], $ids['other'] ) ), 'each comment as before the trash, as an untrash puts it back; the one changed since stays' );
+		self::assertSame( array(), get_post_meta( $ids['post'], '_wp_trash_meta_comments_status' ), 'the map is gone, as after an untrash' );
+	}
+
+	public function testACommentsTableThatIsNotInnoDbChangesNothing(): void {
+		global $wpdb;
+		$ids = self::trashed_with_comments();
+		self::assertNotFalse( $wpdb->query( "ALTER TABLE {$wpdb->comments} ENGINE=MyISAM" ) );
+		try {
+			AB_MCP_Restore_Points::forget();
+			$before = self::everything();
+			self::refused(
+				'ab_mcp_restore_engine',
+				sprintf( 'Restore points need database tables of the type InnoDB. On this copy, %1$s is of the type %2$s. Ask your host to convert it (ALTER TABLE %1$s ENGINE=InnoDB).', $wpdb->comments, 'MyISAM' ),
+				AB_MCP_Restore_Points::go_back( $ids['point'], self::a_run() )
+			);
+			self::assertSame( $before, self::everything() );
+			self::assertSame( 'trash', get_post_status( $ids['post'] ) );
+			self::assertSame( array( 'post-trashed', 'post-trashed', 'post-trashed' ), self::approval( array( $ids['approved'], $ids['pending'], $ids['later'] ) ) );
+		} finally {
+			$wpdb->query( "ALTER TABLE {$wpdb->comments} ENGINE=InnoDB" );
+			AB_MCP_Restore_Points::forget();
+		}
+	}
+
+	public function testWithAShopBeforeWooCommerce108EveryProductGetsItsCachesEmptiedAndTheLogSaysSo(): void {
+		$ids = self::products();
+		try {
+			\WC_Data_Store::$lookup = false;
+			$entry                  = self::back_with_products( $ids['point'], $ids['products'] );
+			self::assertSame( array(), \WC_Data_Store::$refreshed );
+			self::assertSame( $ids['products'], $GLOBALS['ab_it_wc_transients'], 'every product its caches emptied' );
+			self::assertStringContainsString( 'The run after it failed at shop', $entry['message'], 'the log says the lookup rows were not written again' );
+		} finally {
+			\WC_Data_Store::$lookup = true;
+		}
+	}
+
+	public function testAnExceptionAtOneProductLeavesTheOthersAndTheLogSaysSo(): void {
+		$ids = self::products();
+		try {
+			\WC_Data_Store::$throws = array( $ids['products'][0] );
+			$entry                  = self::back_with_products( $ids['point'], $ids['products'] );
+			self::assertSame( array( $ids['products'][1] ), \WC_Data_Store::$refreshed, 'the second gets its lookup row' );
+			self::assertSame( $ids['products'], $GLOBALS['ab_it_wc_transients'], 'both their caches emptied' );
+			self::assertStringContainsString( 'The run after it failed at shop', $entry['message'] );
+		} finally {
+			\WC_Data_Store::$throws = array();
+		}
+	}
+
 	/* -------------------------------------------- Z4, n3 (part 2b) */
 
 	public function testTheQuestionNamesWhatStaysAndTheNoteCountsIt(): void {
@@ -1040,6 +1135,95 @@ final class RestorePointsBackTest extends TestCase {
 			'post_date'     => get_date_from_gmt( gmdate( 'Y-m-d H:i:s', $at ) ),
 			'post_date_gmt' => gmdate( 'Y-m-d H:i:s', $at ),
 		);
+	}
+
+	/**
+	 * A post with two approved and a pending comment and a comment on
+	 * another post, a point, then the post in the trash.
+	 *
+	 * @return array{point:int,post:int,approved:int,pending:int,later:int,other:int}
+	 */
+	private static function trashed_with_comments(): array {
+		$ids             = array( 'post' => self::page( 'GH204 with comments', array(), 'post' ) );
+		$ids['approved'] = self::comment( $ids['post'], '1' );
+		$ids['pending']  = self::comment( $ids['post'], '0' );
+		$ids['later']    = self::comment( $ids['post'], '1' );
+		$ids['other']    = self::comment( self::page( 'GH204 another post', array(), 'post' ), '1' );
+		$point           = AB_MCP_Restore_Points::set_point( AB_MCP_Restore_Points::ORIGIN_HAND, self::admin() );
+		self::assertIsArray( $point );
+		$ids['point'] = (int) $point['number'];
+		self::assertInstanceOf( \WP_Post::class, wp_trash_post( $ids['post'] ) );
+		self::assertSame( array( 'post-trashed', 'post-trashed', 'post-trashed', '1' ), self::approval( array( $ids['approved'], $ids['pending'], $ids['later'], $ids['other'] ) ), 'the trash set them aside' );
+		self::assertSame( array( $ids['approved'] => '1', $ids['pending'] => '0', $ids['later'] => '1' ), get_post_meta( $ids['post'], '_wp_trash_meta_comments_status', true ) );
+		return $ids;
+	}
+
+	/**
+	 * Two products, the stand-in of the shop and a point.
+	 *
+	 * @return array{point:int,products:int[]}
+	 */
+	private static function products(): array {
+		require_once __DIR__ . '/support/wc-store-stand-in.php';
+		self::assertTrue( property_exists( \WC_Data_Store::class, 'lookup' ), 'the stand-in, not WooCommerce' );
+		$products = array( self::page( 'GH204 first product', array(), 'product' ), self::page( 'GH204 second product', array(), 'product' ) );
+		$point    = AB_MCP_Restore_Points::set_point( AB_MCP_Restore_Points::ORIGIN_HAND, self::admin() );
+		self::assertIsArray( $point );
+		return array(
+			'point'    => (int) $point['number'],
+			'products' => $products,
+		);
+	}
+
+	/** A comment on a post with its status; its id. */
+	private static function comment( int $post, string $approved ): int {
+		$id = wp_insert_comment(
+			array(
+				'comment_post_ID'  => $post,
+				'comment_author'   => 'A reader',
+				'comment_content'  => 'A comment on ' . $post . '.',
+				'comment_approved' => $approved,
+			)
+		);
+		self::assertIsInt( $id );
+		return $id;
+	}
+
+	/** comment_approved of comments as stored. */
+	private static function approval( array $ids ): array {
+		global $wpdb;
+		$out = array();
+		foreach ( $ids as $id ) {
+			$out[] = (string) $wpdb->get_var( $wpdb->prepare( "SELECT comment_approved FROM {$wpdb->comments} WHERE comment_ID = %d", $id ) );
+		}
+		return $out;
+	}
+
+	/**
+	 * The products changed after the point, then «Back to» it, with what
+	 * the stand-in of the shop saw emptied first.
+	 *
+	 * @param int   $number   Point.
+	 * @param int[] $products Products.
+	 * @return array The entry «Back to» wrote into the log.
+	 */
+	private static function back_with_products( int $number, array $products ): array {
+		foreach ( $products as $id ) {
+			self::assertIsInt( wp_update_post( array( 'ID' => $id, 'post_title' => 'Changed after the point ' . wp_rand() ), true ) );
+		}
+		\WC_Data_Store::$refreshed      = array();
+		$GLOBALS['ab_it_wc_transients'] = array();
+		AB_MCP_Restore_Points::forget();
+		$log    = count( (array) get_option( 'ab_mcp_audit', array() ) );
+		$result = AB_MCP_Restore_Points::go_back( $number, self::a_run() );
+		self::assertIsArray( $result, $result instanceof WP_Error ? $result->get_error_message() : '' );
+		self::assertSame( 2, $result['written'] );
+		self::assertSame( array( 'publish', 'publish' ), array_map( 'get_post_status', $products ) );
+		$audit = (array) get_option( 'ab_mcp_audit', array() );
+		self::assertCount( $log + 1, $audit, 'one entry in the log' );
+		$entry = end( $audit );
+		self::assertSame( array( 'restore_point_back', 'ok' ), array( $entry['tool'], $entry['status'] ) );
+		return $entry;
 	}
 
 	/** A run of «Back to» as the handler of part 2b will start it. */

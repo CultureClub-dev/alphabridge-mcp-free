@@ -196,8 +196,12 @@ final class AB_MCP_Restore_Points {
 	const ORIGIN_AUTO = 'auto';
 	const ORIGIN_HAND = 'hand';
 
-	/** The tables of the content that must be InnoDB, as properties of $wpdb. */
-	const CONTENT_TABLES = array( 'posts', 'postmeta', 'term_relationships', 'terms', 'term_taxonomy', 'termmeta', 'options' );
+	/**
+	 * The tables of the content that must be InnoDB, as properties of $wpdb;
+	 * comments, whose statuses «Back to» puts back with a post out of the
+	 * trash (untrash_comments(); GitHub-Codex on #204).
+	 */
+	const CONTENT_TABLES = array( 'posts', 'postmeta', 'term_relationships', 'terms', 'term_taxonomy', 'termmeta', 'options', 'comments' );
 
 	/** The tables, without the prefix of the site. */
 	const TABLES = array(
@@ -2951,13 +2955,19 @@ final class AB_MCP_Restore_Points {
 		global $wpdb;
 		$id  = (int) $form['id'];
 		$row = $form['row'];
-		$now = AB_MCP_Restore_Points_Calls::select( $wpdb->prepare( "SELECT ID, guid FROM {$wpdb->posts} WHERE ID = %d FOR UPDATE", $id ) );
+		$now = AB_MCP_Restore_Points_Calls::select( $wpdb->prepare( "SELECT ID, guid, post_status FROM {$wpdb->posts} WHERE ID = %d FOR UPDATE", $id ) );
 		if ( null === $now ) {
 			return 'database';
 		}
 		if ( array() !== $now ) {
 			if ( (string) $now[0]['guid'] !== (string) $row['guid'] ) {
 				return 'guid';
+			}
+			// Out of the trash: its comments as wp_untrash_post_comments()
+			// puts them back, before write_meta() drops the map with the
+			// meta rows the image has not (GitHub-Codex on #204).
+			if ( 'trash' === (string) $now[0]['post_status'] && isset( $row['post_status'] ) && 'trash' !== (string) $row['post_status'] && ! self::untrash_comments( $id ) ) {
+				return 'database';
 			}
 			$sets = array();
 			foreach ( $row as $column => $value ) {
@@ -2987,6 +2997,47 @@ final class AB_MCP_Restore_Points {
 		}
 		$why = self::write_meta( $id, $form['meta'] );
 		return '' !== $why ? $why : self::write_terms( $id, $form['terms'] );
+	}
+
+	/**
+	 * The comments of a post that goes back out of the trash, raw, as
+	 * wp_untrash_post_comments() puts them back: each comment the trash set
+	 * to post-trashed gets the status the map _wp_trash_meta_comments_status
+	 * kept for it (post-trashed in the map: pending, as the core does).
+	 * Only comments of this post that are still post-trashed; one changed
+	 * since stays as it is. The map is read before write_meta() replaces
+	 * the meta rows by the image's, which drops it as the core's untrash
+	 * does. In the transaction of «Back to», whose checks (InnoDB, the
+	 * metadata lock) include the comments table (GitHub-Codex on #204).
+	 *
+	 * @param int $id Post.
+	 * @return bool Whether every command ran.
+	 */
+	private static function untrash_comments( $id ) {
+		global $wpdb;
+		$rows = AB_MCP_Restore_Points_Calls::select( $wpdb->prepare( "SELECT meta_value FROM {$wpdb->postmeta} WHERE post_id = %d AND meta_key = '_wp_trash_meta_comments_status' ORDER BY meta_id ASC LIMIT 1", $id ) );
+		if ( null === $rows ) {
+			return false;
+		}
+		$map = array() === $rows ? false : @unserialize( trim( (string) $rows[0]['meta_value'] ), array( 'allowed_classes' => false ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_unserialize, WordPress.PHP.NoSilencedErrors.Discouraged -- the core's own map; no class is made.
+		if ( ! is_array( $map ) ) {
+			return true;
+		}
+		$by = array();
+		foreach ( $map as $comment => $status ) {
+			if ( (int) $comment > 0 && is_scalar( $status ) ) {
+				$by[ 'post-trashed' === (string) $status ? '0' : (string) $status ][] = (int) $comment;
+			}
+		}
+		foreach ( $by as $status => $comments ) {
+			foreach ( array_chunk( $comments, 500 ) as $chunk ) {
+				$done = $wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->comments} SET comment_approved = %s WHERE comment_post_ID = %d AND comment_approved = 'post-trashed' AND comment_ID IN ( " . implode( ', ', $chunk ) . ' )', (string) $status, $id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- ids cast above.
+				if ( false === $done || '' !== (string) $wpdb->last_error ) {
+					return false;
+				}
+			}
+		}
+		return true;
 	}
 
 	/**
@@ -3469,7 +3520,7 @@ final class AB_MCP_Restore_Points {
 		// The metadata lock a write takes (FOR UPDATE), on no row (WHERE
 		// 0 = 1): taken now, a later write of the same table needs no new
 		// one, which a waiting ALTER would hold up (a deadlock).
-		foreach ( array( $wpdb->posts, $wpdb->postmeta, $wpdb->term_relationships, $wpdb->terms, $wpdb->term_taxonomy, $wpdb->termmeta, $wpdb->options, self::table( 'marks' ), self::table( 'images' ) ) as $table ) {
+		foreach ( array( $wpdb->posts, $wpdb->postmeta, $wpdb->term_relationships, $wpdb->terms, $wpdb->term_taxonomy, $wpdb->termmeta, $wpdb->options, $wpdb->comments, self::table( 'marks' ), self::table( 'images' ) ) as $table ) {
 			if ( null === AB_MCP_Restore_Points_Calls::select( "SELECT 1 FROM `$table` WHERE 0 = 1 FOR UPDATE" ) ) {
 				return $database;
 			}
@@ -3896,19 +3947,43 @@ final class AB_MCP_Restore_Points {
 	 * What the shop derives of the products and variations among these
 	 * posts, as it does after it saves one (measured in the probe, option
 	 * O2): its lookup row, and its caches across requests (for a variation
-	 * those of its parent too).
+	 * those of its parent too). A WooCommerce before 10.8 has no
+	 * refresh_product_lookup_table() (has_callable(), as
+	 * AB_MCP_Undo_Builder::sync_woocommerce() asks); its caches are still
+	 * emptied. What fails for one product leaves the others to run; at the
+	 * end the step fails with what did not run, so the log names it
+	 * (GitHub-Codex on #204).
 	 *
 	 * @param int[] $ids Posts.
+	 * @throws RuntimeException Where something did not run for a product.
 	 */
 	private static function shop( array $ids ) {
 		if ( ! class_exists( 'WC_Data_Store' ) || ! function_exists( 'wc_delete_product_transients' ) ) {
 			return;
 		}
+		$failed = array();
 		foreach ( $ids as $id ) {
-			if ( in_array( get_post_type( $id ), array( 'product', 'product_variation' ), true ) ) {
-				WC_Data_Store::load( 'product' )->refresh_product_lookup_table( (int) $id );
-				wc_delete_product_transients( (int) $id );
+			if ( ! in_array( get_post_type( $id ), array( 'product', 'product_variation' ), true ) ) {
+				continue;
 			}
+			try {
+				$store = WC_Data_Store::load( 'product' );
+				if ( $store->has_callable( 'refresh_product_lookup_table' ) ) {
+					$store->refresh_product_lookup_table( (int) $id );
+				} else {
+					$failed['lookup'] = 'this WooCommerce has no refresh_product_lookup_table(), which WooCommerce 10.8 brought';
+				}
+			} catch ( Throwable $e ) {
+				$failed[] = 'the lookup row of product ' . (int) $id . ': ' . $e->getMessage();
+			}
+			try {
+				wc_delete_product_transients( (int) $id );
+			} catch ( Throwable $e ) {
+				$failed[] = 'the caches of product ' . (int) $id . ': ' . $e->getMessage();
+			}
+		}
+		if ( array() !== $failed ) {
+			throw new RuntimeException( implode( '; ', $failed ) );
 		}
 	}
 
