@@ -106,7 +106,9 @@ class AB_MCP_Admin {
 			'staging_trust_sync_anchor_retired_unclear' => array( 'error', AB_MCP_Sync_Anchor::retired_unclear()->get_error_message() ),
 			'staging_trust_sync_anchor_retire_failed'  => array( 'error', __( 'The new key was not confirmed: the key it replaces could not be kept as replaced (the database refused the write), and without that the old key could be confirmed again. The old key stays confirmed. 1. Ask the host to check that the database accepts writes to the options of this site. 2. Then confirm the new key again here.', 'alphabridge-mcp' ) ),
 			'staging_trust_staging_busy'               => array( 'error', __( 'Nothing was changed: the pair or the key of the staging site is being changed on this site at this moment, for example by the report of a staging copy. Wait a minute, then do it again.', 'alphabridge-mcp' ) ),
-			'staging_trust_staging_store'              => array( 'error', AB_MCP_Staging::store_failed() ),
+			// Sentence 15 for the person; the error of the assistant and the
+			// hub keeps its technical words (AB_MCP_Staging::store_failed()).
+			'staging_trust_staging_store'              => array( 'error', __( 'That did not work: the change could not be saved. Please try again. If it happens again, ask your host for help.', 'alphabridge-mcp' ) ),
 			'staging_trust_staging_withdraw'           => array( 'error', __( 'Nothing was changed: the staging copy prepared on this site could not be withdrawn (the database refused or changed the write), and a copy made before could still connect. Ask the host to check that the database accepts writes to the options of this site, then save again.', 'alphabridge-mcp' ) ),
 			'staging_trust_sync_anchor_revoke_failed'  => array( 'error', __( 'Nothing was saved: the pair stays as it was, because the confirmed key of the staging site could not be kept as revoked (the database refused the write), and without that it could be confirmed here again. 1. Ask the host to check that the database accepts writes to the options of this site. 2. Then remove or change the pair again.', 'alphabridge-mcp' ) ),
 			'staging_trust_sync_anchor_write_failed'   => array( 'error', __( 'The key was not confirmed: the anchor did not read back from the database. 1. Ask the host to check that the database accepts writes to the options of this site. 2. Then confirm the key again here.', 'alphabridge-mcp' ) ),
@@ -649,24 +651,25 @@ class AB_MCP_Admin {
 	 * admin screens of administrators while it is stored: visitors see the
 	 * site, what about search engines (preview_inherited_html()), and the
 	 * way to the section. Switching the protection on or off ends it, over
-	 * either button of sentence 10 too. A protection that applies here has
-	 * no notice: its section says it (preview_status_text(), 11b and 11c).
+	 * either button of sentence 4 too. A protection that applies here has
+	 * no notice: its section says it (preview_status_text(), 7 and 11c).
 	 */
 	public function preview_notice() {
 		if ( ! current_user_can( 'manage_options' ) || ! AB_MCP_Preview_Protection::state()['inherited'] ) {
 			return;
 		}
-		$html  = '<div class="notice notice-warning ab-preview-notice"><p>' . esc_html__( 'A preview protection is stored on this site, but it does not apply at this address. Visitors see this site.', 'alphabridge-mcp' ) . '</p>';
+		$html  = '<div class="notice notice-warning ab-preview-notice"><p>' . esc_html__( 'The password protection of your staging copy is off here. Visitors can see this site.', 'alphabridge-mcp' ) . '</p>';
 		$html .= $this->preview_inherited_html( true );
-		$html .= '<p><a href="' . esc_url( AB_MCP_Guidance::settings_url( AB_MCP_Preview_Protection::ANCHOR ) ) . '">' . esc_html__( 'Open Preview protection', 'alphabridge-mcp' ) . '</a></p></div>';
+		$html .= '<p><a href="' . esc_url( AB_MCP_Guidance::settings_url( AB_MCP_Preview_Protection::ANCHOR ) ) . '">' . esc_html__( 'Open Password protection', 'alphabridge-mcp' ) . '</a></p></div>';
 		echo $html; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped above.
 	}
 
 	/**
 	 * For a preview protection stored here that does not apply at this
-	 * address: while blog_public is 0, sentence 4b; after a push the pair
-	 * proves, where AlphaBridge set the 0 (AB_MCP_Preview_Protection::
-	 * kept_away(), F2), sentence 10 with its two buttons instead, which send
+	 * address: while blog_public is 0, sentence 4b (sentence 5 where the 0
+	 * did not come from AlphaBridge); after a push the pair proves, where
+	 * AlphaBridge set the 0 (AB_MCP_Preview_Protection::kept_away(), F2),
+	 * sentence 4 with its two buttons instead, which send
 	 * the form of the protection (handle_preview_protection()): off sets
 	 * blog_public back, keep leaves it. Nothing while search engines may
 	 * index the site.
@@ -677,21 +680,21 @@ class AB_MCP_Admin {
 	private function preview_inherited_html( $notice ) {
 		if ( AB_MCP_Preview_Protection::kept_away() ) {
 			$html  = '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="ab-preview__kept">';
-			$html .= '<p>' . esc_html__( 'Search engines are still kept away from this site, as they were on the staging site.', 'alphabridge-mcp' ) . '</p><p>';
+			$html .= '<p>' . esc_html__( 'Search engines are still blocked on this site, as they were on your staging copy.', 'alphabridge-mcp' ) . '</p><p>';
 			$html .= wp_nonce_field( 'ab_mcp_preview_protection', '_wpnonce', true, false );
 			$html .= '<input type="hidden" name="action" value="ab_mcp_preview_protection">';
 			// What this page showed: the protection inherited (A1). The handler
 			// switches off nothing that applies here by the time it is sent.
 			$html .= '<input type="hidden" name="inherited" value="1">';
-			$html .= '<button type="submit" class="' . ( $notice ? 'button button-primary' : 'ab-btn' ) . '" name="preview" value="off">' . esc_html__( 'Let search engines index this site again', 'alphabridge-mcp' ) . '</button> ';
-			$html .= '<button type="submit" class="' . ( $notice ? 'button' : 'ab-btn ab-btn--ghost' ) . '" name="preview" value="keep">' . esc_html__( 'Keep search engines away', 'alphabridge-mcp' ) . '</button>';
+			$html .= '<button type="submit" class="' . ( $notice ? 'button button-primary' : 'ab-btn' ) . '" name="preview" value="off">' . esc_html__( 'Allow search engines', 'alphabridge-mcp' ) . '</button> ';
+			$html .= '<button type="submit" class="' . ( $notice ? 'button' : 'ab-btn ab-btn--ghost' ) . '" name="preview" value="keep">' . esc_html__( 'Keep them blocked', 'alphabridge-mcp' ) . '</button>';
 			return $html . '</p></form>';
 		}
 		if ( AB_MCP_Preview_Protection::discouraged() ) {
 			// Switching off sets back only a remembered value other than 0 (B1).
 			$remembered = AB_MCP_Preview_Protection::state()['blog_public'];
 			if ( null === $remembered || '0' === $remembered ) {
-				return '<p>' . esc_html__( 'Search engines are still discouraged. To let them index this site, change Settings → Reading → Search engine visibility in WordPress, or switch on to protect this site.', 'alphabridge-mcp' ) . '</p>';
+				return '<p>' . esc_html__( 'Search engines are blocked on this site. To allow them, open Settings → Reading in WordPress.', 'alphabridge-mcp' ) . '</p>';
 			}
 			return '<p>' . esc_html__( 'Search engines are still discouraged. Switch off to set that back, or switch on to protect this site.', 'alphabridge-mcp' ) . '</p>';
 		}
@@ -1484,7 +1487,7 @@ class AB_MCP_Admin {
 
 	/**
 	 * The form of the preview protection (AB_MCP_Preview_Protection): off,
-	 * and keep for «Keep search engines away» of sentence 10
+	 * and keep for «Keep them blocked» of sentence 4
 	 * (preview_inherited_html()), which lets an inherited protection go and
 	 * leaves blog_public as it is (AB_MCP_Preview_Protection::keep()).
 	 * Switching off takes a password away and shows nothing new, so it is a
@@ -1495,7 +1498,7 @@ class AB_MCP_Admin {
 		$this->guard();
 		check_admin_referer( 'ab_mcp_preview_protection' );
 		$choice = isset( $_POST['preview'] ) ? sanitize_key( wp_unslash( $_POST['preview'] ) ) : '';
-		// The buttons of sentence 10 were shown for an inherited protection
+		// The buttons of sentence 4 were shown for an inherited protection
 		// (preview_inherited_html()): sent after it was switched on here, in
 		// another tab or over ajax, they switch nothing off (A1).
 		if ( ! empty( $_POST['inherited'] ) && ! AB_MCP_Preview_Protection::state()['inherited'] ) {
@@ -1967,12 +1970,12 @@ class AB_MCP_Admin {
 		if ( 'on' === $choice ) {
 			$result = AB_MCP_Preview_Protection::enable( $user_id, AB_MCP_Preview_Protection::SOURCE_FORM );
 			if ( ! $result['changed'] ) {
-				wp_send_json_error( array( 'message' => __( 'The preview protection is on already, and its password is not shown again. “New password” sets a new one and shows it once.', 'alphabridge-mcp' ) ), 409 );
+				wp_send_json_error( array( 'message' => __( 'The password protection is on already, and its password is not shown again. “New password” sets a new one and shows it once.', 'alphabridge-mcp' ) ), 409 );
 			}
 		} elseif ( 'password' === $choice ) {
 			$result = AB_MCP_Preview_Protection::renew_password( $user_id, AB_MCP_Preview_Protection::SOURCE_FORM );
 			if ( null === $result ) {
-				wp_send_json_error( array( 'message' => __( 'The preview protection is off, so there is no password to renew. Switch it on first; that sets a password.', 'alphabridge-mcp' ) ), 409 );
+				wp_send_json_error( array( 'message' => __( 'The password protection is off, so there is no password to renew. Switch it on first; that sets a password.', 'alphabridge-mcp' ) ), 409 );
 			}
 		} else {
 			wp_send_json_error( array( 'message' => __( 'Unknown setting; nothing was changed.', 'alphabridge-mcp' ) ), 400 );
@@ -1989,6 +1992,7 @@ class AB_MCP_Admin {
 			array(
 				'password'           => $result['password'],
 				'status'             => $this->preview_status_text(),
+				'since'              => $this->preview_since_text(),
 				'loader'             => AB_MCP_Preview_Protection::loader_status( $written ),
 				'loader_note'        => $written ? '' : $this->preview_loader_note(),
 				'loader_source'      => $written ? '' : AB_MCP_Preview_Protection::loader_source(),
@@ -2868,24 +2872,27 @@ class AB_MCP_Admin {
 		$on    = $state['on'];
 
 		$html  = '<div class="ab-staging ab-preview" id="' . esc_attr( AB_MCP_Preview_Protection::ANCHOR ) . '">';
-		$html .= '<h3 class="ab-setting__title">' . esc_html__( 'Preview protection', 'alphabridge-mcp' ) . '</h3>';
+		$html .= '<h3 class="ab-setting__title">' . esc_html__( 'Password protection', 'alphabridge-mcp' ) . '</h3>';
 		$html .= '<p class="ab-note">' . esc_html__( 'For a staging site: visitors without a login see a password page instead of the site, and search engines are told to stay away. Signed-in users, connected apps and the hub keep working as before.', 'alphabridge-mcp' ) . '</p>';
 		$html .= '<p class="ab-direct__status ab-preview-status">' . esc_html( $this->preview_status_text() ) . '</p>';
+		// Small under the state line, while on: since when and by whom
+		// (sentence 6; admin.js fills it from the ajax answer).
+		$html .= '<p class="ab-note ab-preview-since" data-when="on"' . ( $on ? '' : ' hidden' ) . '>' . esc_html( $this->preview_since_text() ) . '</p>';
 		// The counter case, a named limit: on a live site whose own address
 		// still names the copy, the protection of the copy applies, and
 		// AlphaBridge cannot tell the two apart. While on, under the state
-		// line, what to do there: 11b, or 11c where WP_HOME is set (admin.js
-		// shows data-when="on").
+		// line, what to do there: sentence 7, or 11c where WP_HOME is set
+		// (admin.js shows data-when="on").
 		$html .= '<p class="ab-note ab-preview__live" data-when="on"' . ( $on ? '' : ' hidden' ) . '>' . esc_html(
 			defined( self::$home_constant )
 				? __( 'If this is your live site and you did not switch this on here, WP_HOME in wp-config.php still names the staging copy: ask your host to correct or remove WP_HOME.', 'alphabridge-mcp' )
-				: __( 'If this is your live site and you did not switch this on here, the address stored for this site still names the staging copy: correct the Site Address (URL) under Settings → General.', 'alphabridge-mcp' )
+				: __( 'Is this your live site, and nobody switched this on? Then it still uses the address of your staging copy. Correct it under Settings → General.', 'alphabridge-mcp' )
 		) . '</p>';
 		// K1, a named limit: where WP_HOME follows the request, a request
 		// under another host name passes the protection. Where WP_HOME is set,
 		// the way that holds anyway, while on (admin.js shows data-when="on").
 		if ( defined( self::$home_constant ) ) {
-			$html .= '<p class="ab-note ab-preview__host" data-when="on"' . ( $on ? '' : ' hidden' ) . '>' . esc_html__( 'WP_HOME is set in wp-config.php: if it follows the address of the request, a visitor can pass this protection under another host name. Also switch on the password protection in the control panel of your host.', 'alphabridge-mcp' ) . '</p>';
+			$html .= '<p class="ab-note ab-preview__host" data-when="on"' . ( $on ? '' : ' hidden' ) . '>' . esc_html__( 'On this server the password may not stop every visitor. To be safe, also use the password protection of your host.', 'alphabridge-mcp' ) . '</p>';
 		}
 		// A protection stored that does not apply at this address: what
 		// about search engines, with the two buttons of F2 where they are
@@ -2949,7 +2956,7 @@ class AB_MCP_Admin {
 
 		$html  = '<div class="ab-staging ab-staging-first" id="' . esc_attr( AB_MCP_Staging_Gate::ANCHOR ) . '">';
 		$html .= '<h3 class="ab-setting__title">' . esc_html__( 'Staging first', 'alphabridge-mcp' ) . '</h3>';
-		$html .= '<p class="ab-note">' . esc_html__( 'While this site counts as the production site (no confirmed staging role, no pair), a change through an assistant is visible to visitors at once. Staging first has the assistant offer a staging site before the first change. It never holds back an undo, the preview protection, the caches, comments or an order status.', 'alphabridge-mcp' ) . '</p>';
+		$html .= '<p class="ab-note">' . esc_html__( 'While this site counts as the production site (no confirmed staging role, no pair), a change through an assistant is visible to visitors at once. Staging first has the assistant offer a staging site before the first change. It never holds back an undo, the password protection, the caches, comments or an order status.', 'alphabridge-mcp' ) . '</p>';
 		$html .= '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="ab-staging-first__form">';
 		$html .= wp_nonce_field( 'ab_mcp_staging_first', '_wpnonce', true, false );
 		$html .= '<input type="hidden" name="action" value="ab_mcp_staging_first">';
@@ -3082,7 +3089,8 @@ class AB_MCP_Admin {
 			$html .= '<p class="ab-note ab-staging-older">' . esc_html( self::older_copy_text() ) . '</p>';
 		}
 		if ( '' !== $wp_home ) {
-			$html .= '<p class="ab-note ab-staging-wp-home">' . esc_html( $wp_home ) . '</p>';
+			// Sentence 9, with the small line for the host under it.
+			$html .= '<p class="ab-note ab-staging-wp-home">' . esc_html( $wp_home ) . '<br><small class="ab-staging-wp-home__host">' . esc_html__( 'For your host: WP_HOME in wp-config.php differs from the Site Address in the database.', 'alphabridge-mcp' ) . '</small></p>';
 		}
 		$html .= '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="ab-staging__form">';
 		$html .= wp_nonce_field( 'ab_mcp_staging', '_wpnonce', true, false );
@@ -3632,8 +3640,8 @@ class AB_MCP_Admin {
 			$inherited = AB_MCP_Staging::inherited();
 			if ( null !== $inherited ) {
 				return AB_MCP_Settings::INHERITED_PUSH === $inherited['reason']
-					? __( 'This site now holds the settings of its staging copy, for example after your host pushed staging to live. Confirm the role of this site below.', 'alphabridge-mcp' )
-					: __( 'The role stored here is not confirmed for this address. Confirm the role of this site below.', 'alphabridge-mcp' );
+					? __( 'Your staging copy was put on this site. Is this your live site? Confirm it below.', 'alphabridge-mcp' )
+					: __( 'This site has a new address. Is it your live site or a staging copy? Choose below.', 'alphabridge-mcp' );
 			}
 			return __( 'Not confirmed: this site counts as the production site.', 'alphabridge-mcp' );
 		}
@@ -3683,7 +3691,7 @@ class AB_MCP_Admin {
 			return '';
 		}
 		/* translators: 1: the address WP_HOME names, 2: the address stored as the option home. */
-		return sprintf( __( 'WP_HOME in wp-config.php names %1$s, but this site is stored as %2$s. AlphaBridge reads this site as %1$s. Ask your host to correct or remove WP_HOME.', 'alphabridge-mcp' ), trim( (string) $wp_home ), trim( $row ) );
+		return sprintf( __( 'This site is set up with two different addresses: %1$s and %2$s. Please ask your host to fix this.', 'alphabridge-mcp' ), trim( (string) $wp_home ), trim( $row ) );
 	}
 
 	/**
@@ -3697,25 +3705,41 @@ class AB_MCP_Admin {
 	}
 
 	/**
-	 * The state line of the preview protection: on at which address (the
-	 * option home, as the protection reads it), what visitors see, since
-	 * when and by whom, with what happens to the search engine visibility;
-	 * or off.
+	 * The state line of the password protection (sentence 6): on, for the
+	 * visitors of which address (the option home, as the protection reads
+	 * it), with what happens to search engines; one stored that does not
+	 * apply here (sentence 3); or off. Since when and by whom stands small
+	 * under it (preview_since_text()).
 	 *
 	 * @return string Unescaped text.
 	 */
 	private function preview_status_text() {
 		$state = AB_MCP_Preview_Protection::state();
 		if ( $state['inherited'] ) {
-			return __( 'Off at this address. Visitors see this site.', 'alphabridge-mcp' );
+			return __( 'The password protection of your staging copy is off here. Visitors can see this site.', 'alphabridge-mcp' );
 		}
 		if ( ! $state['on'] ) {
 			return __( 'Off: visitors see the site.', 'alphabridge-mcp' );
 		}
 		$home = get_option( 'home' );
-		$who  = '' !== $state['user_login'] ? $state['user_login'] : '#' . $state['user_id'];
-		/* translators: 1: the address of this site, 2: date and time, 3: user name. */
-		return sprintf( __( 'On at %1$s: visitors see a password page. Since %2$s, switched on by %3$s. The search engine visibility is set to “discouraged” until you switch off; then it goes back to what it was.', 'alphabridge-mcp' ), is_string( $home ) ? trim( $home ) : '', self::site_datetime( $state['since'] ), $who );
+		/* translators: %s: the address of this site. */
+		return sprintf( __( 'On. Visitors of %s need the password. Search engines are blocked until you switch this off.', 'alphabridge-mcp' ), is_string( $home ) ? trim( $home ) : '' );
+	}
+
+	/**
+	 * Small under the state line while the password protection applies
+	 * here (sentence 6): since when and by whom; '' while it does not.
+	 *
+	 * @return string Unescaped text.
+	 */
+	private function preview_since_text() {
+		$state = AB_MCP_Preview_Protection::state();
+		if ( ! $state['on'] ) {
+			return '';
+		}
+		$who = '' !== $state['user_login'] ? $state['user_login'] : '#' . $state['user_id'];
+		/* translators: 1: date and time, 2: user name. */
+		return sprintf( __( 'Switched on %1$s by %2$s.', 'alphabridge-mcp' ), self::site_datetime( $state['since'] ), $who );
 	}
 
 	/**
@@ -5031,8 +5055,11 @@ class AB_MCP_Admin {
 	/**
 	 * The card «AlphaBridge Pro», or '' where Pro already runs: on «AI
 	 * Connection» after the switch (decision 16:56:06: on both pages, without
-	 * a ✕, F7 A). What the separately sold Pro adds, in four lines, «Get Pro»
-	 * and the two prices under it; no trial (there is none).
+	 * a ✕, F7 A). What the separately sold Pro adds, in two columns side by
+	 * side (what the AI works on, what the staging copy gains; decision of
+	 * 19.12.2026 23:42:49), «Get Pro» and the two prices under it; no trial
+	 * (there is none). One card per page, complete; a smaller hint at one
+	 * place is pro_hint_html().
 	 *
 	 * Allowed on the plugin's OWN pages (WordPress.org guidelines 5, 8, 9,
 	 * 11): it advertises a separately distributed product and says that
@@ -5066,21 +5093,34 @@ class AB_MCP_Admin {
 		$link     = static function ( $cycle, $label, $class = '' ) use ( $checkout, $new_tab ) {
 			return '<a' . ( '' !== $class ? ' class="' . esc_attr( $class ) . '"' : '' ) . ' href="' . esc_url( $checkout . '?billing_cycle=' . $cycle ) . '" target="_blank" rel="noopener">' . esc_html( $label ) . $new_tab . '</a>';
 		};
-		$items    = array(
-			__( 'Over 120 tools for your AI', 'alphabridge-mcp' ),
-			__( 'Theme and plugin files, code, database', 'alphabridge-mcp' ),
-			__( 'Design, plugins and settings go live too', 'alphabridge-mcp' ),
-			__( '10 restore points, kept until you remove them', 'alphabridge-mcp' ),
+		$columns  = array(
+			__( 'Your AI works on', 'alphabridge-mcp' )  => array(
+				__( 'Theme files and design', 'alphabridge-mcp' ),
+				__( 'PHP code and snippets', 'alphabridge-mcp' ),
+				__( 'Plugin files', 'alphabridge-mcp' ),
+				__( 'Database', 'alphabridge-mcp' ),
+			),
+			__( 'Your staging copy', 'alphabridge-mcp' ) => array(
+				__( 'Design, plugins and settings go live too', 'alphabridge-mcp' ),
+				__( 'Share without time limit', 'alphabridge-mcp' ),
+				__( 'Up to 10 restore points, kept until you remove them', 'alphabridge-mcp' ),
+				__( 'Undo for up to 30 days', 'alphabridge-mcp' ),
+			),
 		);
 
 		$html  = '<section class="ab-card ab-procard" aria-label="AlphaBridge Pro"><div class="ab-procard__text">';
 		$html .= '<p class="ab-procard__eyebrow">AlphaBridge Pro</p>';
 		$html .= '<h2 class="ab-procard__title">' . esc_html__( 'Let your AI run the whole site', 'alphabridge-mcp' ) . '</h2>';
-		$html .= '<ul class="ab-procard__list">';
-		foreach ( $items as $item ) {
-			$html .= '<li>' . esc_html( $item ) . '</li>';
+		$html .= '<p class="ab-procard__lead">' . esc_html__( 'With Pro you get more for your site and for your copy:', 'alphabridge-mcp' ) . '</p>';
+		$html .= '<div class="ab-procard__cols">';
+		foreach ( $columns as $head => $items ) {
+			$html .= '<div class="ab-procard__col"><h3 class="ab-procard__head">' . esc_html( $head ) . '</h3><ul class="ab-procard__list">';
+			foreach ( $items as $item ) {
+				$html .= '<li>' . esc_html( $item ) . '</li>';
+			}
+			$html .= '</ul></div>';
 		}
-		$html .= '</ul></div><div class="ab-procard__buy">';
+		$html .= '</div></div><div class="ab-procard__buy">';
 		$html .= $link( 'annual', __( 'Get Pro', 'alphabridge-mcp' ), 'ab-procard__cta' );
 		$html .= '<p class="ab-procard__price">' . sprintf(
 			/* translators: 1: link with the yearly price, 2: link with the monthly price. */
@@ -5094,6 +5134,29 @@ class AB_MCP_Admin {
 		$html .= '</section>';
 
 		return $html;
+	}
+
+	/**
+	 * The small card about Pro, for one place of a page: the one bold line
+	 * of what Pro brings exactly there, and «Get Pro» (the same checkout
+	 * link as the card «AlphaBridge Pro», for the yearly price, in a new
+	 * tab), or '' where Pro already runs (pro_offered(), as the big card).
+	 * Inside the same bounds as pro_card_html(): only on this plugin's own
+	 * pages, nothing shown locked, no pop-up, no deadline, no counter,
+	 * nothing loaded from outside. No id: a place may hold it more than once
+	 * per page.
+	 *
+	 * @param string $line What Pro brings at this place: translated plain text, escaped here.
+	 * @return string HTML, escaped.
+	 */
+	private static function pro_hint_html( $line ) {
+		if ( ! self::pro_offered() ) {
+			return '';
+		}
+
+		return '<div class="ab-prohint"><p class="ab-prohint__line"><strong>' . esc_html( $line ) . '</strong></p>'
+			. '<a class="ab-prohint__cta" href="' . esc_url( self::PRO_CHECKOUT . '?billing_cycle=annual' ) . '" target="_blank" rel="noopener">' . esc_html__( 'Get Pro', 'alphabridge-mcp' )
+			. '<span class="screen-reader-text"> ' . esc_html__( '(opens in a new tab)', 'alphabridge-mcp' ) . '</span></a></div>';
 	}
 
 	/**
@@ -5245,9 +5308,9 @@ class AB_MCP_Admin {
 			'mode_unknown'     => array( 'error', __( 'Unknown setting; nothing was changed. Use the switch at the top of this page.', 'alphabridge-mcp' ) ),
 			'mode_notice_dismissed' => array( 'success', __( 'Noted. Whether AI assistants may write on this site is shown at the top of this page.', 'alphabridge-mcp' ) ),
 			'terms_notice_dismissed' => array( 'success', __( 'Noted. The agreement to the Terms of Use is asked for the next time write access is switched on.', 'alphabridge-mcp' ) ),
-			'preview_off'      => array( 'success', __( 'The preview protection is off: visitors see the site again, and the search engine visibility is back as it was before.', 'alphabridge-mcp' ) ),
-			'preview_stale'    => array( 'error', __( 'Nothing was switched off: the preview protection applies at this address now, switched on after the page was loaded. To switch it off, use “Switch off” under Preview protection.', 'alphabridge-mcp' ) ),
-			'preview_kept'     => array( 'error', __( 'Nothing was switched off: the search engine visibility did not read back as it was before (the database refused or changed the write). Ask the host to check that the database accepts writes to the options of this site, then switch off again.', 'alphabridge-mcp' ) ),
+			'preview_off'      => array( 'success', __( 'The password protection is off: visitors see the site again, and the search engine visibility is back as it was before.', 'alphabridge-mcp' ) ),
+			'preview_stale'    => array( 'error', __( 'This page was out of date. Nothing was changed. Please try again.', 'alphabridge-mcp' ) ),
+			'preview_kept'     => array( 'error', __( 'That did not work: the change could not be saved. Please try again. If it happens again, ask your host for help.', 'alphabridge-mcp' ) ),
 			'staging_saved'    => array( 'success', __( 'Saved: the role of this site, the address of the other site and the host.', 'alphabridge-mcp' ) . ( 'staging_saved' === $_GET['ab_notice'] ? self::saved_next() : '' ) ), // phpcs:ignore WordPress.Security.NonceVerification.Recommended,WordPress.Security.ValidatedSanitizedInput -- compared only.
 			// «Staging first» (AB_MCP_Staging_Gate).
 			'staging_first_saved'        => array( 'success', __( 'Saved: Staging first.', 'alphabridge-mcp' ) ),

@@ -79,10 +79,13 @@ final class StagingPushTest extends TestCase {
 	const S = 'https://staging.example.test';
 	const L = 'https://example.test';
 
-	const SATZ_1  = 'This site now holds the settings of its staging copy, for example after your host pushed staging to live. Confirm the role of this site below.';
-	const SATZ_2  = 'The role stored here is not confirmed for this address. Confirm the role of this site below.';
+	// Sentences 1, 2 and 9 as Thomas accepted them on 20.12.2026; 7 is the
+	// assistant's and stays.
+	const SATZ_1  = 'Your staging copy was put on this site. Is this your live site? Confirm it below.';
+	const SATZ_2  = 'This site has a new address. Is it your live site or a staging copy? Choose below.';
 	const SATZ_7  = 'The role and pair stored here were not confirmed at this address, for example because the host pushed the staging site to live. Until the role is confirmed at this address, this site counts as the production site. An administrator can confirm it under AlphaBridge → Staging.';
-	const SATZ_11 = 'WP_HOME in wp-config.php names %1$s, but this site is stored as %2$s. AlphaBridge reads this site as %1$s. Ask your host to correct or remove WP_HOME.';
+	const SATZ_11 = 'This site is set up with two different addresses: %1$s and %2$s. Please ask your host to fix this.';
+	const HOST_11 = 'For your host: WP_HOME in wp-config.php differs from the Site Address in the database.';
 
 	protected function setUp(): void {
 		require_once __DIR__ . '/../includes/sync/class-sync-order.php';
@@ -448,7 +451,7 @@ final class StagingPushTest extends TestCase {
 	public function testR7WpHomeThatNamesAnotherSiteIsSaid(): void {
 		self::at( self::L );
 		self::wp_home( self::S );
-		self::assertStringContainsString( sprintf( self::SATZ_11, self::S, self::L ), self::card() );
+		self::assertStringContainsString( sprintf( self::SATZ_11, self::S, self::L ) . '<br><small class="ab-staging-wp-home__host">' . self::HOST_11 . '</small>', self::card() );
 	}
 
 	public function testR7WpHomeThatNamesThisSiteIsNotSaid(): void {

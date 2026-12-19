@@ -4976,11 +4976,11 @@ msgid "Coupon %d has been used or is held by an order being paid, and the undo m
 msgstr "Il coupon %d è stato usato o è riservato da un ordine in fase di pagamento, e l'annullamento sposta nel cestino solo un coupon non usato, anche con force=true: gli ordini che lo hanno usato lo mantengono. Per toglierlo dall'uso, assegnagli una data di scadenza o un limite di utilizzo in wp-admin sotto Marketing › Codici promozionali; wp_wc_list_coupons elenca i coupon."
 
 # The preview protection of a staging site (4.15.0).
-msgid "The preview protection is on already, and its password is not shown again. “New password” sets a new one and shows it once."
-msgstr "La protezione dell’anteprima è già attiva e la sua password non viene più mostrata. «Nuova password» ne imposta una nuova e la mostra una volta."
+msgid "The password protection is on already, and its password is not shown again. “New password” sets a new one and shows it once."
+msgstr "La protezione con password è già attiva e la sua password non viene più mostrata. «Nuova password» ne imposta una nuova e la mostra una volta."
 
-msgid "The preview protection is off, so there is no password to renew. Switch it on first; that sets a password."
-msgstr "La protezione dell’anteprima è disattivata, quindi non c’è nessuna password da rinnovare. Attivala prima; questo imposta una password."
+msgid "The password protection is off, so there is no password to renew. Switch it on first; that sets a password."
+msgstr "La protezione con password è disattivata, quindi non c’è nessuna password da rinnovare. Attivala prima; questo imposta una password."
 
 msgid "Unknown setting; nothing was changed."
 msgstr "Impostazione sconosciuta; non è stato modificato nulla."
@@ -4992,8 +4992,8 @@ msgctxt "tool group"
 msgid "Staging"
 msgstr "Staging"
 
-msgid "Preview protection"
-msgstr "Protezione dell’anteprima"
+msgid "Password protection"
+msgstr "Protezione con password"
 
 msgid "For a staging site: visitors without a login see a password page instead of the site, and search engines are told to stay away. Signed-in users, connected apps and the hub keep working as before."
 msgstr "Per un sito di staging: i visitatori senza accesso vedono una pagina con richiesta di password al posto del sito, e i motori di ricerca vengono tenuti lontani. Gli utenti collegati, le app connesse e l’hub continuano a funzionare come prima."
@@ -5023,11 +5023,11 @@ msgid "Off: visitors see the site."
 msgstr "Disattivata: i visitatori vedono il sito."
 
 #, php-format
-msgid "On at %1$s: visitors see a password page. Since %2$s, switched on by %3$s. The search engine visibility is set to “discouraged” until you switch off; then it goes back to what it was."
-msgstr "Attiva a %1$s: i visitatori vedono una pagina con richiesta di password. Dal %2$s, attivata da %3$s. La visibilità per i motori di ricerca è impostata su «scoraggiata» finché non la disattivi; poi torna com’era."
+msgid "On. Visitors of %s need the password. Search engines are blocked until you switch this off."
+msgstr "Attiva. I visitatori di %s hanno bisogno della password. I motori di ricerca sono bloccati finché non la disattivi."
 
-msgid "The preview protection is off: visitors see the site again, and the search engine visibility is back as it was before."
-msgstr "La protezione dell’anteprima è disattivata: i visitatori vedono di nuovo il sito e la visibilità per i motori di ricerca è tornata com’era prima."
+msgid "The password protection is off: visitors see the site again, and the search engine visibility is back as it was before."
+msgstr "La protezione con password è disattivata: i visitatori vedono di nuovo il sito e la visibilità per i motori di ricerca è tornata com’era prima."
 
 msgid "Preview"
 msgstr "Anteprima"
@@ -5180,8 +5180,8 @@ msgstr "L’indirizzo inizia con “%s”."
 msgid "The address ends in “%s”, a name for testing or local development."
 msgstr "L’indirizzo termina con “%s”, un nome per test o sviluppo locale."
 
-msgid "The preview protection is on."
-msgstr "La protezione dell’anteprima è attiva."
+msgid "The password protection is on."
+msgstr "La protezione con password è attiva."
 
 msgid "Search engines are discouraged (blog_public is 0)."
 msgstr "I motori di ricerca sono scoraggiati (blog_public è 0)."
@@ -5255,17 +5255,17 @@ msgstr "Per questo sito non è ancora noto alcun sito di staging."
 msgid "If neither the host nor a plugin can make a copy: for changes to posts and pages alone, work in drafts and previews, and publish once the person has approved them; media, menus and settings take effect at once, so they need a staging site."
 msgstr "Se né l’hosting né un plugin possono fare una copia: per modifiche solo ad articoli e pagine, lavorare in bozze e anteprime e pubblicare quando la persona le ha approvate; media, menu e impostazioni hanno effetto subito, quindi richiedono un sito di staging."
 
-msgid "Preview protection on the staging site"
-msgstr "Protezione dell’anteprima sul sito di staging"
+msgid "Password protection on the staging site"
+msgstr "Protezione con password sul sito di staging"
 
-msgid "The preview protection is checked on the staging site itself."
-msgstr "La protezione dell’anteprima si verifica sul sito di staging stesso."
+msgid "The password protection is checked on the staging site itself."
+msgstr "La protezione con password si verifica sul sito di staging stesso."
 
-msgid "The preview protection is off: visitors and search engines can read the staging site."
-msgstr "La protezione dell’anteprima è disattivata: visitatori e motori di ricerca possono leggere il sito di staging."
+msgid "The password protection is off: visitors and search engines can read the staging site."
+msgstr "La protezione con password è disattivata: visitatori e motori di ricerca possono leggere il sito di staging."
 
-msgid "1. Switch on the preview protection on the page AlphaBridge → Staging, or have the assistant call wp_set_preview_protection. 2. Pass the password it shows on to whoever should see the preview."
-msgstr "1. Attiva la protezione dell’anteprima nella pagina AlphaBridge → Staging, oppure fai chiamare wp_set_preview_protection all’assistente. 2. Passa la password mostrata a chi deve vedere l’anteprima."
+msgid "1. Switch on the password protection on the page AlphaBridge → Staging, or have the assistant call wp_set_preview_protection. 2. Pass the password it shows on to whoever should see the preview."
+msgstr "1. Attiva la protezione con password nella pagina AlphaBridge → Staging, oppure fai chiamare wp_set_preview_protection all’assistente. 2. Passa la password mostrata a chi deve vedere l’anteprima."
 
 msgid "Pair set"
 msgstr "Coppia impostata"
@@ -5288,8 +5288,8 @@ msgstr "1. Conferma il ruolo di questo sito, se non lo è ancora. 2. Inserisci l
 msgid "The staging site %s is entered; whether it answers has not been checked."
 msgstr "Il sito di staging %s è inserito; se risponde non è stato verificato."
 
-msgid "1. Switch off the host's password protection for the staging site. 2. Switch on the preview protection of AlphaBridge MCP there instead: it keeps visitors out and lets apps and the hub in."
-msgstr "1. Disattiva la protezione con password dell’hosting per il sito di staging. 2. Attiva lì invece la protezione dell’anteprima di AlphaBridge MCP: tiene fuori i visitatori e lascia entrare le app e l’hub."
+msgid "1. Switch off the host's password protection for the staging site. 2. Switch on the password protection of AlphaBridge MCP there instead: it keeps visitors out and lets apps and the hub in."
+msgstr "1. Disattiva la protezione con password dell’hosting per il sito di staging. 2. Attiva lì invece la protezione con password di AlphaBridge MCP: tiene fuori i visitatori e lascia entrare le app e l’hub."
 
 msgid "1. If that is the staging site, enter that address on the page AlphaBridge → Staging. 2. Check again."
 msgstr "1. Se quello è il sito di staging, inserisci quell’indirizzo nella pagina AlphaBridge → Staging. 2. Verifica di nuovo."
@@ -5348,8 +5348,8 @@ msgstr "Richiedi: ogni modifica qui viene rifiutata finché non sblocchi la conn
 msgid "Staging first"
 msgstr "Prima lo staging"
 
-msgid "While this site counts as the production site (no confirmed staging role, no pair), a change through an assistant is visible to visitors at once. Staging first has the assistant offer a staging site before the first change. It never holds back an undo, the preview protection, the caches, comments or an order status."
-msgstr "Finché questo sito conta come sito di produzione (nessun ruolo di staging confermato, nessuna coppia), una modifica fatta da un assistente è subito visibile ai visitatori. “Prima lo staging” fa proporre all’assistente un sito di staging prima della prima modifica. Non vengono mai trattenuti un annullamento, la protezione dell’anteprima, le cache, i commenti o lo stato di un ordine."
+msgid "While this site counts as the production site (no confirmed staging role, no pair), a change through an assistant is visible to visitors at once. Staging first has the assistant offer a staging site before the first change. It never holds back an undo, the password protection, the caches, comments or an order status."
+msgstr "Finché questo sito conta come sito di produzione (nessun ruolo di staging confermato, nessuna coppia), una modifica fatta da un assistente è subito visibile ai visitatori. “Prima lo staging” fa proporre all’assistente un sito di staging prima della prima modifica. Non vengono mai trattenuti un annullamento, la protezione con password, le cache, i commenti o lo stato di un ordine."
 
 #, php-format
 msgid "WordPress abilities adapter, account %s"
@@ -12546,17 +12546,38 @@ msgctxt "button that opens the address with token"
 msgid "Show"
 msgstr "Mostra"
 
-msgid "Over 120 tools for your AI"
-msgstr "Oltre 120 strumenti per la tua IA"
+msgid "With Pro you get more for your site and for your copy:"
+msgstr "Con Pro ottieni di più per il tuo sito e per la tua copia:"
 
-msgid "Theme and plugin files, code, database"
-msgstr "File di temi e plugin, codice, database"
+msgid "Your AI works on"
+msgstr "La tua IA lavora su"
+
+msgid "Theme files and design"
+msgstr "File del tema e design"
+
+msgid "PHP code and snippets"
+msgstr "Codice PHP e snippet"
+
+msgid "Plugin files"
+msgstr "File dei plugin"
+
+msgid "Database"
+msgstr "Database"
+
+msgid "Your staging copy"
+msgstr "La tua copia di staging"
 
 msgid "Design, plugins and settings go live too"
 msgstr "Anche design, plugin e impostazioni vanno in produzione"
 
-msgid "10 restore points, kept until you remove them"
-msgstr "10 punti di ripristino, conservati finché non li rimuovi"
+msgid "Share without time limit"
+msgstr "Condividere senza limiti di tempo"
+
+msgid "Up to 10 restore points, kept until you remove them"
+msgstr "Fino a 10 punti di ripristino, conservati finché non li rimuovi"
+
+msgid "Undo for up to 30 days"
+msgstr "Annullamento fino a 30 giorni"
 
 msgid "Let your AI run the whole site"
 msgstr "Lascia che la tua IA gestisca l’intero sito"
@@ -12674,17 +12695,17 @@ msgstr "Verifica eseguita. Il risultato è indicato nella scheda “La tua IA è
 msgid "The check could not be saved on this site; the card shows the last result. Check again; if it stays so, ask the host to check that the database accepts writes to the options of this site."
 msgstr "Non è stato possibile salvare la verifica su questo sito; la scheda mostra l'ultimo risultato. Verifica di nuovo; se resta così, chiedi all'hosting di verificare che il database accetti le scritture nelle opzioni di questo sito."
 
-msgid "This site now holds the settings of its staging copy, for example after your host pushed staging to live. Confirm the role of this site below."
-msgstr "Questo sito contiene ora le impostazioni della sua copia di staging, ad esempio dopo che il tuo hosting ha trasferito lo staging in produzione. Conferma qui sotto il ruolo di questo sito."
+msgid "Your staging copy was put on this site. Is this your live site? Confirm it below."
+msgstr "La tua copia di staging è stata messa su questo sito. È il tuo sito di produzione? Confermalo qui sotto."
 
-msgid "The role stored here is not confirmed for this address. Confirm the role of this site below."
-msgstr "Il ruolo salvato qui non è confermato per questo indirizzo. Conferma qui sotto il ruolo di questo sito."
+msgid "This site has a new address. Is it your live site or a staging copy? Choose below."
+msgstr "Questo sito ha un nuovo indirizzo. È il tuo sito di produzione o una copia di staging? Scegli qui sotto."
 
-msgid "WP_HOME in wp-config.php names %1$s, but this site is stored as %2$s. AlphaBridge reads this site as %1$s. Ask your host to correct or remove WP_HOME."
-msgstr "WP_HOME in wp-config.php indica %1$s, ma questo sito è salvato come %2$s. AlphaBridge legge questo sito come %1$s. Chiedi al tuo hosting di correggere o rimuovere WP_HOME."
+msgid "This site is set up with two different addresses: %1$s and %2$s. Please ask your host to fix this."
+msgstr "Questo sito è configurato con due indirizzi diversi: %1$s e %2$s. Chiedi al tuo hosting di correggerlo."
 
-msgid "Off at this address. Visitors see this site."
-msgstr "Disattivata a questo indirizzo. I visitatori vedono questo sito."
+msgid "The password protection of your staging copy is off here. Visitors can see this site."
+msgstr "La protezione con password della tua copia di staging qui è disattivata. I visitatori possono vedere questo sito."
 
 msgid "A preview protection is stored on this site, but it does not apply at this address. Visitors see this site."
 msgstr "Su questo sito è salvata una protezione dell’anteprima, ma a questo indirizzo non vale. I visitatori vedono questo sito."
@@ -12692,35 +12713,35 @@ msgstr "Su questo sito è salvata una protezione dell’anteprima, ma a questo i
 msgid "Search engines are still discouraged. Switch off to set that back, or switch on to protect this site."
 msgstr "I motori di ricerca sono ancora scoraggiati. Disattiva per ripristinare l’impostazione, oppure attiva per proteggere questo sito."
 
-msgid "Open Preview protection"
-msgstr "Apri Protezione dell’anteprima"
+msgid "Open Password protection"
+msgstr "Apri Protezione con password"
 
-msgid "Search engines are still kept away from this site, as they were on the staging site."
-msgstr "I motori di ricerca sono ancora tenuti lontani da questo sito, come sul sito di staging."
+msgid "Search engines are still blocked on this site, as they were on your staging copy."
+msgstr "I motori di ricerca sono ancora bloccati su questo sito, come sulla tua copia di staging."
 
-msgid "Let search engines index this site again"
-msgstr "Consenti di nuovo ai motori di ricerca di indicizzare questo sito"
+msgid "Allow search engines"
+msgstr "Consenti i motori di ricerca"
 
-msgid "Keep search engines away"
-msgstr "Tieni lontani i motori di ricerca"
+msgid "Keep them blocked"
+msgstr "Lasciali bloccati"
 
-msgid "Search engines are still discouraged. To let them index this site, change Settings → Reading → Search engine visibility in WordPress, or switch on to protect this site."
-msgstr "I motori di ricerca sono ancora scoraggiati. Perché indicizzino questo sito, modifica in WordPress Impostazioni → Lettura → Visibilità ai motori di ricerca, oppure attiva per proteggere questo sito."
+msgid "Search engines are blocked on this site. To allow them, open Settings → Reading in WordPress."
+msgstr "I motori di ricerca sono bloccati su questo sito. Per consentirli, apri Impostazioni → Lettura in WordPress."
 
-msgid "Nothing was switched off: the preview protection applies at this address now, switched on after the page was loaded. To switch it off, use “Switch off” under Preview protection."
-msgstr "Non è stato disattivato nulla: la protezione dell’anteprima ora vale a questo indirizzo, attivata dopo il caricamento della pagina. Per disattivarla, usa “Disattiva” sotto Protezione dell’anteprima."
+msgid "This page was out of date. Nothing was changed. Please try again."
+msgstr "Questa pagina non era aggiornata. Non è stato modificato nulla. Riprova."
 
-msgid "Nothing was switched off: the search engine visibility did not read back as it was before (the database refused or changed the write). Ask the host to check that the database accepts writes to the options of this site, then switch off again."
-msgstr "Non è stato disattivato nulla: la visibilità per i motori di ricerca non è stata riletta com’era prima (il database ha rifiutato o modificato la scrittura). Chiedi all’hosting di verificare che il database accetti scritture nelle opzioni di questo sito, poi disattiva di nuovo."
+msgid "That did not work: the change could not be saved. Please try again. If it happens again, ask your host for help."
+msgstr "Non ha funzionato: non è stato possibile salvare la modifica. Riprova. Se succede di nuovo, chiedi aiuto al tuo hosting."
 
 msgid "Nothing was saved: the role of this site did not read back from the database (the database refused or changed the write). Ask the host to check that the database accepts writes to the options of this site, then save again."
 msgstr "Non è stato salvato nulla: il ruolo di questo sito non è stato riletto dal database (il database ha rifiutato o modificato la scrittura). Chiedi all’hosting di verificare che il database accetti scritture nelle opzioni di questo sito, poi salva di nuovo."
 
-msgid "WP_HOME is set in wp-config.php: if it follows the address of the request, a visitor can pass this protection under another host name. Also switch on the password protection in the control panel of your host."
-msgstr "WP_HOME è impostato in wp-config.php: se segue l’indirizzo della richiesta, un visitatore può superare questa protezione con un altro nome host. Attiva anche la protezione con password nel pannello di controllo del tuo hosting."
+msgid "On this server the password may not stop every visitor. To be safe, also use the password protection of your host."
+msgstr "Su questo server la password potrebbe non fermare ogni visitatore. Per sicurezza, usa anche la protezione con password del tuo hosting."
 
-msgid "If this is your live site and you did not switch this on here, the address stored for this site still names the staging copy: correct the Site Address (URL) under Settings → General."
-msgstr "Se questo è il tuo sito di produzione e non hai attivato la protezione qui, l’indirizzo salvato per questo sito indica ancora la copia di staging: correggi l’Indirizzo sito (URL) in Impostazioni → Generali."
+msgid "Is this your live site, and nobody switched this on? Then it still uses the address of your staging copy. Correct it under Settings → General."
+msgstr "È il tuo sito di produzione e nessuno ha attivato la protezione? Allora usa ancora l’indirizzo della tua copia di staging. Correggilo in Impostazioni → Generali."
 
 msgid "If this is your live site and you did not switch this on here, WP_HOME in wp-config.php still names the staging copy: ask your host to correct or remove WP_HOME."
 msgstr "Se questo è il tuo sito di produzione e non hai attivato la protezione qui, WP_HOME in wp-config.php indica ancora la copia di staging: chiedi al tuo hosting di correggere o rimuovere WP_HOME."
@@ -12757,3 +12778,12 @@ msgstr "WP_HOME è impostato in wp-config.php: se segue l’indirizzo della rich
 
 msgid "WP_HOME is set in wp-config.php: if it follows the address of the request, a request under the address of your staging copy can stop the connections made here since the push from applying. Confirm the role of this site under AlphaBridge → Staging to prevent that; if it happened, connect your AI again."
 msgstr "WP_HOME è impostato in wp-config.php: se segue l’indirizzo della richiesta, una richiesta con l’indirizzo della tua copia di staging può far sì che le connessioni create qui dopo il trasferimento non valgano più. Conferma il ruolo di questo sito in AlphaBridge → Staging per evitarlo; se è già successo, collega di nuovo la tua IA."
+
+msgid "Switched on %1$s by %2$s."
+msgstr "Attivata il %1$s da %2$s."
+
+msgid "For your host: WP_HOME in wp-config.php differs from the Site Address in the database."
+msgstr "Per il tuo hosting: WP_HOME in wp-config.php è diverso dall’Indirizzo sito nel database."
+
+msgid "Password protection on"
+msgstr "Protezione con password attiva"

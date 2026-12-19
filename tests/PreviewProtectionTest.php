@@ -2933,7 +2933,7 @@ final class PreviewProtectionTest extends TestCase {
 		$html                   = $this->admin( 'staging_card_html' );
 		self::assertStringContainsString( 'id="ab-preview"', $html );
 		self::assertStringContainsString( '<p class="ab-eyebrow">Staging</p>', $html );
-		self::assertStringContainsString( '<div class="ab-staging ab-preview" id="ab-preview"><h3 class="ab-setting__title">Preview protection</h3>', $html, 'A part of the card «Staging».' );
+		self::assertStringContainsString( '<div class="ab-staging ab-preview" id="ab-preview"><h3 class="ab-setting__title">Password protection</h3>', $html, 'A part of the card «Staging».' );
 		self::assertStringContainsString( 'Off: visitors see the site.', $html );
 		self::assertStringContainsString( 'data-preview="on" data-when="off">Switch on', $html, 'On is offered while off.' );
 		self::assertStringContainsString( 'data-preview="password" data-when="on" hidden>New password', $html );
@@ -2948,7 +2948,8 @@ final class PreviewProtectionTest extends TestCase {
 
 		$this->on();
 		$html = $this->admin( 'staging_card_html' );
-		self::assertStringContainsString( 'switched on by user7.', $html );
+		self::assertStringContainsString( '<p class="ab-note ab-preview-since" data-when="on">Switched on ', $html );
+		self::assertStringContainsString( ' by user7.</p>', $html );
 		self::assertStringContainsString( 'data-preview="on" data-when="off" hidden>Switch on', $html );
 		self::assertStringContainsString( 'data-preview="password" data-when="on">New password', $html );
 		self::assertStringContainsString( 'class="ab-preview__off" data-when="on">', $html );
@@ -3014,7 +3015,9 @@ final class PreviewProtectionTest extends TestCase {
 		self::assertSame( 200, $exit->status );
 		$password = $exit->payload['password'];
 		self::assertSame( AB_MCP_Preview_Protection::PASSWORD_LENGTH, strlen( $password ) );
-		self::assertStringContainsString( 'switched on by user7.', $exit->payload['status'] );
+		self::assertStringStartsWith( 'On. Visitors of ', $exit->payload['status'] );
+		self::assertStringStartsWith( 'Switched on ', $exit->payload['since'] );
+		self::assertStringEndsWith( ' by user7.', $exit->payload['since'], 'Small under the state line, filled by admin.js.' );
 		self::assertSame( array( 'path' => AB_MCP_Preview_Protection::loader_path(), 'written' => true ), $exit->payload['loader'] );
 		self::assertSame( '', $exit->payload['loader_note'] );
 		self::assertTrue( AB_MCP_Preview_Protection::is_on() );
@@ -3052,6 +3055,6 @@ final class PreviewProtectionTest extends TestCase {
 		$_GET['ab_notice'] = 'preview_off';
 		$html              = $this->admin( 'notice' );
 		self::assertStringContainsString( 'notice-success', $html );
-		self::assertStringContainsString( 'The preview protection is off: visitors see the site again', $html );
+		self::assertStringContainsString( 'The password protection is off: visitors see the site again', $html );
 	}
 }
