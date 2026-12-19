@@ -114,10 +114,15 @@ final class SyncRunTest extends TestCase {
 	/** @var string|null DOCUMENT_ROOT before the case. */
 	private $docroot_before;
 
+	/** @var \WP_Hook|null The callbacks on set_object_terms before the case, the plugin's own among them. */
+	private $terms_hook_before;
+
 	protected function setUp(): void {
+		global $wp_filter;
 		AB_MCP_IT_Sites::reset( 'a' );
 		AB_MCP_IT_Sites::reset( 'b' );
 		self::wipe();
+		$this->terms_hook_before  = isset( $wp_filter['set_object_terms'] ) ? clone $wp_filter['set_object_terms'] : null;
 		$this->docroot_before     = $_SERVER['DOCUMENT_ROOT'] ?? null;
 		$_SERVER['DOCUMENT_ROOT'] = AB_MCP_IT_Sites::docroot( 'a' );
 		AB_MCP_Protected_Store::forget();
@@ -130,6 +135,7 @@ final class SyncRunTest extends TestCase {
 	}
 
 	protected function tearDown(): void {
+		global $wp_filter;
 		self::s4_restore();
 		if ( null === $this->docroot_before ) {
 			unset( $_SERVER['DOCUMENT_ROOT'] );
@@ -152,7 +158,14 @@ final class SyncRunTest extends TestCase {
 		remove_all_filters( 'sanitize_post_meta_note' );
 		remove_all_filters( 'auth_post_meta_note' );
 		remove_all_filters( 'map_meta_cap' );
-		remove_all_actions( 'set_object_terms' );
+		// What the case hooked on set_object_terms goes; the plugin's own
+		// callback (the restore points' on_set_terms) stays for the classes
+		// after this one, as it stood before the case.
+		if ( null === $this->terms_hook_before ) {
+			unset( $wp_filter['set_object_terms'] );
+		} else {
+			$wp_filter['set_object_terms'] = $this->terms_hook_before;
+		}
 		delete_option( 'nav_menu_options' );
 	}
 
