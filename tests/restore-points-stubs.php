@@ -100,7 +100,7 @@ final class AbTestRestoreCalls {
 		return 'point';
 	}
 
-	public function points_row() {
+	public function points_row( $current = false ) {
 		if ( $this->unread_once > 0 ) {
 			--$this->unread_once;
 			return null;

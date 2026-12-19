@@ -69,9 +69,11 @@
  * without an announcement); for terms and option rows (H) the undo of
  * term meta and of widgets, and the switch of a theme.
  *
- * THE POINTS are read from OPTION (no autoload) past every cache, at most
- * every OPTION_SECONDS in a request, and written raw only under its short
- * lock (OPTION_LOCK), then read back: array( 'points' => array( array(
+ * THE POINTS are read from OPTION (no autoload) past every cache, at each
+ * change (a point another request saved meanwhile is never missed), and
+ * written raw only under its short lock (OPTION_LOCK), with a current read
+ * before (FOR UPDATE: not the snapshot of a transaction of the caller),
+ * then read back: array( 'points' => array( array(
  * 'number' (rising, never used twice), 'id', 'time', 'origin' (auto or
  * hand), 'user', 'login', 'expires' (0: none), 'max_id', 'auto_drafts' =>
  * int[], 'later' => int[], 'max_term', 'max_option', 'incomplete' => 0 or
@@ -141,9 +143,6 @@ final class AB_MCP_Restore_Points {
 
 	/** Seconds before a failed attempt to make the tables is made again. */
 	const RETRY = 3600;
-
-	/** Seconds a request reads the points of OPTION again after at most. */
-	const OPTION_SECONDS = 5;
 
 	/** Seconds before_change() waits for the lock of an object at most. */
 	const OBJECT_WAIT = 5;
@@ -272,11 +271,11 @@ final class AB_MCP_Restore_Points {
 	/** @var string|null The name of the database, read once per request. */
 	private static $database = null;
 
-	/** @var array|null The points read from OPTION in this request. */
+	/** @var array|null The points read last from OPTION in this request. */
 	private static $points = null;
 
-	/** @var int When they were read. */
-	private static $points_at = 0;
+	/** @var bool Whether this request holds the short lock of OPTION: its reads of OPTION are then current. */
+	private static $option_held = false;
 
 	/** @var array<string,string> Objects this request recorded, by kind:id, for which points. */
 	private static $seen = array();
@@ -330,7 +329,6 @@ final class AB_MCP_Restore_Points {
 	public static function forget() {
 		self::$naht_restore_points = null;
 		self::$points              = null;
-		self::$points_at           = 0;
 		self::$seen                = array();
 		self::$status              = null;
 		self::$applies             = null;
@@ -441,7 +439,7 @@ final class AB_MCP_Restore_Points {
 	 * @param string $meta_key  Key.
 	 */
 	public static function on_add_meta( $object_id, $meta_key ) {
-		if ( ! self::counts( $meta_key ) || ! self::active() ) {
+		if ( ! self::counts( $meta_key ) ) {
 			return;
 		}
 		self::before_change( 'post', $object_id );
@@ -457,7 +455,8 @@ final class AB_MCP_Restore_Points {
 	public static function on_update_meta( $meta_id, $object_id, $meta_key ) {
 		// The key first: a key that needs no image (_edit_lock) reads no
 		// point (n3 after the confirmation by Codex; so the other two).
-		if ( ! self::counts( $meta_key ) || ! self::active() ) {
+		// before_change() reads the points.
+		if ( ! self::counts( $meta_key ) ) {
 			return;
 		}
 		self::before_change( 'post', $object_id );
@@ -599,10 +598,10 @@ final class AB_MCP_Restore_Points {
 		if ( (string) $new_status === (string) $old_status || 'new' === (string) $old_status || ! is_object( $post ) || empty( $post->ID ) ) {
 			return;
 		}
-		if ( ! self::active() ) {
-			return;
+		$points = self::active();
+		if ( array() !== $points ) {
+			self::record( 'post', (int) $post->ID, $points, array( 'post_status' => (string) $old_status ) );
 		}
-		self::record( 'post', (int) $post->ID, self::live_points(), array( 'post_status' => (string) $old_status ) );
 	}
 
 	/* ------------------------------------------- only the assistant (H) */
@@ -748,8 +747,11 @@ final class AB_MCP_Restore_Points {
 	 */
 	public static function before_change( $kind, $id ) {
 		if ( 'post' === $kind ) {
-			if ( (int) $id > 0 && self::active() ) {
-				self::record( 'post', (int) $id, self::live_points(), array() );
+			if ( (int) $id > 0 ) {
+				$points = self::active();
+				if ( array() !== $points ) {
+					self::record( 'post', (int) $id, $points, array() );
+				}
 			}
 			return;
 		}
@@ -763,8 +765,12 @@ final class AB_MCP_Restore_Points {
 			$id    = (string) $id;
 			$known = 'option' === $kind && self::recorded_option( $id );
 		}
-		if ( $known && self::active() ) {
-			self::record( $kind, $id, self::live_points(), array() );
+		if ( ! $known ) {
+			return;
+		}
+		$points = self::active();
+		if ( array() !== $points ) {
+			self::record( $kind, $id, $points, array() );
 		}
 	}
 
@@ -781,11 +787,15 @@ final class AB_MCP_Restore_Points {
 	 *                    cannot be read: then nothing is taken back.
 	 */
 	public static function marked( $kind, $id ) {
-		if ( ! self::$ai || ! self::active() ) {
+		if ( ! self::$ai ) {
+			return null;
+		}
+		$points = self::active();
+		if ( array() === $points ) {
 			return null;
 		}
 		self::load();
-		return self::available() ? self::marks_of( (string) $kind, (string) $id, array_keys( self::live_points() ) ) : null;
+		return self::available() ? self::marks_of( (string) $kind, (string) $id, array_keys( $points ) ) : null;
 	}
 
 	/**
@@ -813,27 +823,26 @@ final class AB_MCP_Restore_Points {
 	}
 
 	/**
-	 * Whether a change is to be considered at all: MARK is '1' and a point
-	 * lives. The pair does not count: where it is missing a while, recording
-	 * goes on and no point gets a gap. Whether this request reads the role
-	 * as staging, record() asks; the points never end here, only on a
-	 * stored decision (on_role_stored(), on_activate(); P1 of the
-	 * Steuerung). Where the points cannot be read, every point is
-	 * incomplete (B4 after Codex). Costs nothing but an autoloaded option
-	 * where no point stands.
+	 * The points a change is to be considered for: where MARK is '1', those
+	 * that live, read now (live_points()); else none. The pair does not
+	 * count: where it is missing a while, recording goes on and no point
+	 * gets a gap. Whether this request reads the role as staging,
+	 * record() asks; the points never end here, only on a stored
+	 * decision (on_role_stored(), on_activate(); P1 of the Steuerung).
+	 * Where the points cannot be read, every point is incomplete (B4 after
+	 * Codex). Costs nothing but an autoloaded option where no point stands.
 	 *
-	 * @return bool
+	 * @return array Live points by number; empty where nothing is recorded.
 	 */
 	private static function active() {
 		if ( '1' !== (string) get_option( self::MARK, '0' ) ) {
-			return false;
+			return array();
 		}
 		$points = self::live_points();
 		if ( array() === $points && self::$unread ) {
 			self::note_incomplete( null );
-			return false;
 		}
-		return array() !== $points;
+		return $points;
 	}
 
 	/**
@@ -1323,24 +1332,23 @@ final class AB_MCP_Restore_Points {
 
 	/**
 	 * The points that live now, by number, from OPTION read past every
-	 * cache, at most every OPTION_SECONDS. Where it cannot be read, the
-	 * points read before in this request.
+	 * cache at each call: a point another request saved since is never
+	 * missed (GitHub-Codex on #203; before, a request kept them for five
+	 * seconds). Where it cannot be read, the points read before in this
+	 * request.
 	 *
 	 * @return array<int,array{number:int,max_id:int,auto_drafts:int[],incomplete:int}>
 	 */
 	public static function live_points() {
-		$now = time();
-		if ( null === self::$points || $now - self::$points_at >= self::OPTION_SECONDS ) {
-			$read = self::read_points();
-			if ( null !== $read ) {
-				self::$points    = $read;
-				self::$points_at = $now;
-				self::$unread    = false;
-			} elseif ( null === self::$points ) {
-				self::log( 'the restore points could not be read' );
-				self::$unread = true;
-				return array();
-			}
+		$now  = time();
+		$read = self::read_points();
+		if ( null !== $read ) {
+			self::$points = $read;
+			self::$unread = false;
+		} elseif ( null === self::$points ) {
+			self::log( 'the restore points could not be read' );
+			self::$unread = true;
+			return array();
 		}
 		$out = array();
 		foreach ( self::$points as $number => $point ) {
@@ -1362,13 +1370,14 @@ final class AB_MCP_Restore_Points {
 	}
 
 	/**
-	 * OPTION as stored, past every cache, in a known shape (decode_state()).
-	 * What it read is what write_state() compares with before it writes.
+	 * OPTION as stored, past every cache, in a known shape (decode_state());
+	 * under its short lock as it stands now (points_row()). What it read is
+	 * what write_state() compares with before it writes.
 	 *
 	 * @return array|null Null when the row could not be read.
 	 */
 	public static function read_state() {
-		$raw = self::calls()->points_row();
+		$raw = self::calls()->points_row( self::$option_held );
 		if ( null === $raw ) {
 			return null;
 		}
@@ -1471,8 +1480,7 @@ final class AB_MCP_Restore_Points {
 		if ( $done ) {
 			self::$row_read = $text;
 		}
-		self::$points    = null;
-		self::$points_at = 0;
+		self::$points = null;
 		return $done;
 	}
 
@@ -1480,7 +1488,10 @@ final class AB_MCP_Restore_Points {
 	 * Run a function under the short lock of OPTION (the pattern of
 	 * AB_MCP_Undo::with_lock(): a row of its own, taken over after
 	 * OPTION_LOCK_STALE seconds). Taken inside the point lock and the lock
-	 * of an object, never around them (build rule 8).
+	 * of an object, never around them (build rule 8). Under it every read
+	 * of OPTION is current (read_state()): in a transaction of the caller a
+	 * plain read gives its snapshot, and writing that back would drop a
+	 * point saved since or bring back one removed (GitHub-Codex on #203).
 	 *
 	 * @param callable $run The function.
 	 * @return mixed What it returns; null where the lock was not had.
@@ -1490,9 +1501,11 @@ final class AB_MCP_Restore_Points {
 			self::log( 'the short lock of the restore points was not had' );
 			return null;
 		}
+		self::$option_held = true;
 		try {
 			return $run();
 		} finally {
+			self::$option_held = false;
 			self::calls()->option_unlock();
 		}
 	}
@@ -2080,7 +2093,8 @@ final class AB_MCP_Restore_Points {
 	 * cannot be set, the tool runs and its answer says so (answer(), B5);
 	 * where the room of the images cannot be counted, the tool does not run
 	 * (B6). Every way out of the gate but true gives the lock back, an
-	 * exception too (B7).
+	 * exception too (B7). Points whose time is over fall here as in
+	 * wp-admin, with a piece of the clean-up (clean_due()).
 	 *
 	 * @return bool|WP_Error True where the lock is held (give it back with
 	 *                       release()), false where none is taken, the
@@ -2117,6 +2131,11 @@ final class AB_MCP_Restore_Points {
 				if ( is_string( $first ) && 'full' !== $first ) {
 					self::log( 'the first restore point of this staging copy was not set (' . $first . ')' );
 					self::$first_failed = true;
+				}
+				// Under the point lock, as in wp-admin: on a copy only the
+				// assistant writes to, points whose time is over fall too.
+				if ( self::clean_due() ) {
+					self::clean_locked();
 				}
 				$full = self::full();
 				if ( true === $full ) {
@@ -2252,18 +2271,7 @@ final class AB_MCP_Restore_Points {
 	 * it, a later call cleans (PB4). Nothing where no point stood.
 	 */
 	public static function clean_on_admin() {
-		$mark = (string) get_option( self::MARK, '0' );
-		if ( ( '1' !== $mark && '2' !== $mark ) || is_multisite() ) {
-			return;
-		}
-		if ( '1' === $mark ) {
-			// Points stand: only where one fell is anything to remove.
-			$state = self::read_state();
-			if ( null === $state || ! $state['clean'] ) {
-				return;
-			}
-		}
-		if ( ! self::take_point_lock( 0 ) ) {
+		if ( ! self::clean_due() || ! self::take_point_lock( 0 ) ) {
 			return;
 		}
 		try {
@@ -2271,6 +2279,27 @@ final class AB_MCP_Restore_Points {
 		} finally {
 			self::give_point_lock();
 		}
+	}
+
+	/**
+	 * Whether anything is to be removed: MARK '2', or MARK '1' with a point
+	 * that fell. A point whose time is over falls here first (tidy(): out
+	 * of OPTION with the note of line 16, its marks and images to remove),
+	 * so that it goes with a call of wp-admin or of a writing tool, without
+	 * the card (GitHub-Codex on #203). Nothing where no point stood.
+	 *
+	 * @return bool
+	 */
+	private static function clean_due() {
+		$mark = (string) get_option( self::MARK, '0' );
+		if ( ( '1' !== $mark && '2' !== $mark ) || is_multisite() ) {
+			return false;
+		}
+		if ( '2' === $mark ) {
+			return true;
+		}
+		$state = self::tidy();
+		return null !== $state && $state['clean'];
 	}
 
 	/**
@@ -3865,11 +3894,14 @@ final class AB_MCP_Restore_Points_Calls {
 	/**
 	 * OPTION as stored, past every cache.
 	 *
+	 * @param bool $current A current, locking read (FOR UPDATE), for the
+	 *                      short lock of OPTION: not the snapshot of a
+	 *                      transaction of the caller (REPEATABLE READ).
 	 * @return string|null The value, '' where there is no row, null where it could not be read.
 	 */
-	public function points_row() {
+	public function points_row( $current = false ) {
 		global $wpdb;
-		$rows = self::select( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", AB_MCP_Restore_Points::OPTION ) );
+		$rows = self::select( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", AB_MCP_Restore_Points::OPTION ) . ( $current ? ' FOR UPDATE' : '' ) );
 		if ( null === $rows ) {
 			return null;
 		}
