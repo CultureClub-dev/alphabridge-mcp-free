@@ -1208,7 +1208,10 @@ final class SiteModeTest extends TestCase {
 	public function testTheHeadingComesFirstAndTheSwitchIsTheFirstCard(): void {
 		// Since O1 (the picture of 18.12.2026): the heading «AI Connection»
 		// first, the marker for notices right under it, then the switch as
-		// the first card of the one column; no band any more.
+		// the first card of the one column; no band any more. Since V the
+		// card «Is your AI connected?» stands before it, and on a site with
+		// a confirmed role the bar before the heading (AIConnectedCardTest);
+		// here the role is open, so the heading still comes first.
 		$x     = $this->page();
 		$first = $x->query( '//div[contains(@class, "ab-mcp")]/*[1]' )->item( 0 );
 
@@ -1216,9 +1219,10 @@ final class SiteModeTest extends TestCase {
 		self::assertSame( 'AI Connection', trim( $first->textContent ) );
 		self::assertSame( 1, $x->query( '//div[contains(@class, "ab-mcp")]/h1/following-sibling::*[1][self::hr][contains(@class, "wp-header-end")]' )->length, 'Notices land under the heading.' );
 		self::assertSame( 1, $x->query( '//section[@id="ab-mode"]/preceding::hr[contains(@class, "wp-header-end")]' )->length );
-		$card = $x->query( '//div[contains(@class, "ab-main")]/*[1]' )->item( 0 );
+		self::assertSame( 'ab-connected', $x->query( '//div[contains(@class, "ab-main")]/*[1]' )->item( 0 )->getAttribute( 'id' ), 'First the card «Is your AI connected?».' );
+		$card = $x->query( '//div[contains(@class, "ab-main")]/*[2]' )->item( 0 );
 		self::assertSame( 'section', $card->nodeName );
-		self::assertSame( 'ab-mode', $card->getAttribute( 'id' ), 'The switch is the first card.' );
+		self::assertSame( 'ab-mode', $card->getAttribute( 'id' ), 'The switch is the first card after it.' );
 		self::assertSame( 0, $x->query( '//*[contains(concat(" ", @class, " "), " ab-hero ")]' )->length );
 		self::assertSame( 0, $x->query( '//section[@id="ab-mode"]/preceding::*[contains(concat(" ", @class, " "), " notice ")]' )->length );
 	}

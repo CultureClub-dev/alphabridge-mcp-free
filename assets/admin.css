@@ -24,6 +24,9 @@
 	--ab-edge: #b9c9ef;
 	--ab-ground: #f4f6fb;
 	--ab-ok: #15803d;
+	/* The dots of «Is your AI connected?» (V) beside the green: grey, red. */
+	--ab-off: #b4bdc9;
+	--ab-bad: #c0392b;
 	max-width: 960px;
 	color: var(--ab-ink);
 }
@@ -49,7 +52,169 @@
 	line-height: 1.25;
 }
 
-/* ---------- The main switch for write access, the first card ---------- */
+/* ---------- The bar of where you are (V) ---------- */
+
+/*
+ * Above the heading of both pages, where the role of the site is confirmed:
+ * the dark blue on the light blue on the live site, brown on a warm ground
+ * on the staging copy, as in the picture (#7a4a00 on #fff1d6 keeps 7:1).
+ * The dot is decoration; the words say it.
+ */
+.ab-mcp .ab-where {
+	display: flex;
+	gap: 10px;
+	align-items: center;
+	margin: 10px 0 4px;
+	padding: 10px 16px;
+	border: 1px solid transparent;
+	border-radius: 12px;
+	font-size: 14px;
+	font-weight: 600;
+	line-height: 1.4;
+}
+
+.ab-mcp .ab-where--live {
+	background: var(--ab-tint);
+	color: var(--ab-acc-deep);
+}
+
+.ab-mcp .ab-where--staging {
+	border-color: #ebd39a;
+	background: #fff1d6;
+	color: #7a4a00;
+}
+
+.ab-mcp .ab-where__dot {
+	flex: none;
+	width: 10px;
+	height: 10px;
+	border-radius: 50%;
+	background: currentColor;
+}
+
+/* ---------- «Is your AI connected?», the first card (V) ---------- */
+
+/*
+ * One row per site: the dot, the name and the word of its state, at most
+ * one small line under them, and at the end where it stands or what to do.
+ * The word takes the colour of the dot (#15803d on white keeps 5:1), so the
+ * dot is never the only sign. A row without a dot keeps the same indent.
+ */
+.ab-mcp .ab-linked__rows {
+	margin: 10px 0 0;
+	padding: 0;
+	border-top: 1px solid var(--ab-line);
+	list-style: none;
+}
+
+.ab-mcp .ab-linked__row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px 12px;
+	align-items: center;
+	margin: 0;
+	padding: 12px 0;
+	border-bottom: 1px solid var(--ab-line);
+}
+
+.ab-mcp .ab-linked__dot {
+	flex: none;
+	width: 16px;
+	height: 16px;
+	border-radius: 50%;
+	background: var(--ab-off);
+}
+
+.ab-mcp .ab-linked__dot--ok {
+	background: var(--ab-ok);
+}
+
+.ab-mcp .ab-linked__row--plain .ab-linked__text {
+	margin-left: 28px;
+}
+
+.ab-mcp .ab-linked__text {
+	flex: 1 1 240px;
+	min-width: 0;
+	line-height: 1.45;
+}
+
+.ab-mcp .ab-linked__name {
+	font-weight: 600;
+}
+
+.ab-mcp .ab-linked__word {
+	margin-left: 6px;
+	color: var(--ab-soft);
+}
+
+.ab-mcp .ab-linked__row--ok .ab-linked__word {
+	color: var(--ab-ok);
+	font-weight: 600;
+}
+
+.ab-mcp .ab-linked__small {
+	display: block;
+	color: var(--ab-soft);
+	font-size: 13px;
+}
+
+.ab-mcp .ab-linked__here {
+	color: var(--ab-soft);
+	font-size: 14px;
+}
+
+.ab-mcp .ab-linked__go {
+	font-size: 14px;
+	font-weight: 600;
+}
+
+/*
+ * The row of the staging copy on the live site: red where the question
+ * failed (#c0392b on white keeps 5:1), the note the script writes in while
+ * it asks, and at the end the button to the copy and «Check again».
+ */
+.ab-mcp .ab-linked__dot--bad {
+	background: var(--ab-bad);
+}
+
+.ab-mcp .ab-linked__row--bad .ab-linked__word {
+	color: var(--ab-bad);
+	font-weight: 600;
+}
+
+.ab-mcp .ab-linked__note {
+	display: block;
+	color: var(--ab-soft);
+	font-size: 13px;
+	font-style: italic;
+}
+
+/* The time of the question of a red finding, beside its word (B2). */
+.ab-mcp .ab-linked__when {
+	margin-left: 6px;
+	color: var(--ab-soft);
+	font-size: 13px;
+}
+
+.ab-mcp .ab-linked__note:empty,
+.ab-mcp .ab-linked__when:empty,
+.ab-mcp .ab-linked__open:empty {
+	display: none;
+}
+
+.ab-mcp .ab-linked__acts {
+	display: inline-flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	align-items: center;
+}
+
+.ab-mcp .ab-linked__again {
+	margin: 0;
+}
+
+/* ---------- The main switch for write access, after «Is your AI connected?» ---------- */
 
 /*
  * The card of the picture: white, the title, one line for the state and the

@@ -203,6 +203,69 @@ class AB_MCP_Auth {
 	}
 
 	/**
+	 * Whether an AI is connected to this site, from the stored connections
+	 * alone (V, H1): what the card «Is your AI connected?» shows for this
+	 * site, and what a staging copy tells its live site. A connection counts
+	 * where verify_token() would let it in now, its secret aside: a hash and
+	 * an account id, not past its end, a known scope or none (before 4.1),
+	 * and the account still there. On a site whose role staging is confirmed
+	 * only a connection made or used there after that confirmation counts
+	 * (PA1): a copy made by the host carries the connections of its live
+	 * site, and those connect the AI with the live site; where the time of
+	 * the confirmation is not stored, none counts. Whether an app still
+	 * holds its connection the site does not know.
+	 *
+	 * Reads only: nothing is stamped, nothing removed.
+	 *
+	 * @return array{connected:bool,writes:bool,last_used:int} connected: at
+	 *         least one connection counts; writes: write access is on and a
+	 *         counted connection may write (scope content or full, or none);
+	 *         last_used: the latest use of a counted connection, 0 for none.
+	 */
+	public static function connection_state() {
+		$none  = array(
+			'connected' => false,
+			'writes'    => false,
+			'last_used' => 0,
+		);
+		$since = 0;
+		$role  = AB_MCP_Staging::record()['role'];
+		if ( null !== $role && AB_MCP_Staging::ROLE_STAGING === $role['value'] ) {
+			$since = (int) $role['at'];
+			if ( $since <= 0 ) {
+				return $none;
+			}
+		}
+		$scopes = AB_MCP_Tool_Registry::scopes();
+		$state  = $none;
+		foreach ( AB_MCP_Settings::get_tokens() as $entry ) {
+			// The checks of verify_token(), in its order; a hash that is no
+			// whole SHA-256 (cut, say) matches no presented token there, so
+			// it counts for nothing here (B8 of Codex at the end of V).
+			if ( ! is_array( $entry ) || ! isset( $entry['hash'] ) || ! is_string( $entry['hash'] ) || 1 !== preg_match( '/^[0-9a-f]{64}\z/', $entry['hash'] ) || empty( $entry['user_id'] ) ) {
+				continue;
+			}
+			$expires = isset( $entry['expires'] ) ? (int) $entry['expires'] : 0;
+			if ( $expires > 0 && time() > $expires ) {
+				continue;
+			}
+			$scope = array_key_exists( 'scope', $entry ) ? (string) $entry['scope'] : 'full';
+			if ( ! array_key_exists( $scope, $scopes ) || ! get_user_by( 'id', (int) $entry['user_id'] ) instanceof WP_User ) {
+				continue;
+			}
+			$used = isset( $entry['last_used'] ) ? (int) $entry['last_used'] : 0;
+			if ( $since > 0 && ( isset( $entry['created'] ) ? (int) $entry['created'] : 0 ) <= $since && $used <= $since ) {
+				continue;
+			}
+			$state['connected'] = true;
+			$state['writes']    = $state['writes'] || 'read' !== $scope;
+			$state['last_used'] = max( $state['last_used'], $used );
+		}
+		$state['writes'] = $state['writes'] && AB_MCP_Site_Mode::is_full();
+		return $state;
+	}
+
+	/**
 	 * Whether the current user may create (or rotate) a connection that acts as
 	 * $target_id.
 	 *

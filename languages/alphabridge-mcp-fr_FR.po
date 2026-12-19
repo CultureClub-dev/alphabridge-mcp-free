@@ -12597,3 +12597,79 @@ msgstr "Un jumeau privé de ce site. Votre IA y travaille. Rien ne change ici ta
 
 msgid "Your consent could not be saved. Try again on AlphaBridge → Staging."
 msgstr "Votre accord n’a pas pu être enregistré. Réessayez sur la page AlphaBridge → Staging."
+
+msgid "Is your AI connected?"
+msgstr "Votre IA est-elle connectée ?"
+
+msgid "Staging copy"
+msgstr "Copie de staging"
+
+msgid "Live site"
+msgstr "Site de production"
+
+msgid "Live site · your visitors see this site"
+msgstr "Site de production · vos visiteurs voient ce site"
+
+msgid "Staging copy · changes here are not live"
+msgstr "Copie de staging · les modifications ici ne sont pas en ligne"
+
+msgid "Connected"
+msgstr "Connectée"
+
+msgid "Not connected yet"
+msgstr "Pas encore connectée"
+
+msgid "No staging copy yet"
+msgstr "Pas encore de copie de staging"
+
+msgctxt "the row of the site you are on"
+msgid "this site"
+msgstr "ce site"
+
+msgid "connect below"
+msgstr "connecter ci-dessous"
+
+msgid "Open the live site"
+msgstr "Ouvrir le site de production"
+
+msgid "Last used %s"
+msgstr "Dernière utilisation : %s"
+
+msgid "Not used yet"
+msgstr "Pas encore utilisée"
+
+msgid "Shown on the live site: open it to see whether your AI is connected there."
+msgstr "Affiché sur le site de production : ouvrez-le pour voir si votre IA y est connectée."
+
+msgid "This site"
+msgstr "Ce site"
+
+msgid "Staging: not set up"
+msgstr "Staging : pas configuré"
+
+msgid "Set up staging"
+msgstr "Configurer le staging"
+
+msgid "Checked %s"
+msgstr "Vérifié le %s"
+
+msgid "Connect on the copy"
+msgstr "Connecter sur la copie"
+
+msgid "Not reachable"
+msgstr "Injoignable"
+
+msgid "Update AlphaBridge on the copy, then check its page AlphaBridge → Staging."
+msgstr "Mettez à jour AlphaBridge sur la copie, puis vérifiez sa page AlphaBridge → Staging."
+
+msgid "A fetch is running. Check again in a moment."
+msgstr "Une récupération est en cours. Vérifiez à nouveau dans un instant."
+
+msgid "Checking…"
+msgstr "Vérification…"
+
+msgid "Checked. The result is shown in the card “Is your AI connected?”."
+msgstr "Vérifié. Le résultat s'affiche dans la carte « Votre IA est-elle connectée ? »."
+
+msgid "The check could not be saved on this site; the card shows the last result. Check again; if it stays so, ask the host to check that the database accepts writes to the options of this site."
+msgstr "La vérification n’a pas pu être enregistrée sur ce site ; la carte affiche le dernier résultat. Vérifiez à nouveau ; si cela persiste, demandez à l’hébergeur de vérifier que la base de données accepte les écritures dans les options de ce site."

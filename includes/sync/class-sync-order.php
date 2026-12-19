@@ -109,8 +109,8 @@ final class AB_MCP_Sync_Order {
 	/** The fields of the order sheet, sorted. */
 	const FIELDS = array( 'cursor', 'expires', 'format', 'key_id', 'live', 'order', 'purpose', 'refs', 'report_hash', 'secret', 'staging' );
 
-	/** What an order is for. */
-	const PURPOSES = array( 'inventory', 'objects', 'media' );
+	/** What an order is for; status asks whether an AI is connected here (V), nothing is made for it. */
+	const PURPOSES = array( 'inventory', 'objects', 'media', 'status' );
 
 	/** The codes after the question back. */
 	const CODES = array( 'no_permit', 'permit_account', 'mode', 'key', 'busy', 'quota', 'store', 'unknown', 'media_none', 'failed' );
@@ -330,6 +330,10 @@ final class AB_MCP_Sync_Order {
 		if ( 'inventory' === $sheet['purpose'] ) {
 			return null === $sheet['report_hash'] && array() === $sheet['refs'] && ( null === $sheet['cursor'] || is_array( $sheet['cursor'] ) ) ? $sheet : null;
 		}
+		if ( 'status' === $sheet['purpose'] ) {
+			// Nothing is made for it: no series, no report, no refs.
+			return null === $sheet['cursor'] && null === $sheet['report_hash'] && array() === $sheet['refs'] ? $sheet : null;
+		}
 		$max = 'media' === $sheet['purpose'] ? self::MAX_MEDIA : self::MAX_REFS;
 		if ( null !== $sheet['cursor'] || ! is_string( $sheet['report_hash'] ) || 1 !== preg_match( '/^[0-9a-f]{64}\z/', $sheet['report_hash'] ) ) {
 			return null;
@@ -359,6 +363,9 @@ final class AB_MCP_Sync_Order {
 		if ( null === $key || ! hash_equals( (string) $key['key_id'], $order['key_id'] ) ) {
 			return self::refused( 'key' );
 		}
+		if ( 'status' === $order['purpose'] ) {
+			return self::status( $bind, $user_id );
+		}
 		// One making at a time (busy only after the question back, B5).
 		$making = self::lock( self::OPTION_MAKING, self::MAKING_TTL );
 		if ( null === $making ) {
@@ -369,6 +376,40 @@ final class AB_MCP_Sync_Order {
 		} finally {
 			self::unlock( self::OPTION_MAKING, $making );
 		}
+	}
+
+	/**
+	 * The answer to the question of the production site whether an AI is
+	 * connected here (V, H2), after the same question back and the same
+	 * three checks as a package: the three values of
+	 * AB_MCP_Auth::connection_state() and its purpose, nothing else (no
+	 * label, prefix, hash, account or address). No package, no mark, no
+	 * switch of the account, not under the lock of the making; nothing is
+	 * written but what every order writes (seen, rate, lock). Switched off,
+	 * another pair or another account while the connections were read: the
+	 * same last check as before a package goes out (make()), past every
+	 * cache, and no_permit without a state (A1 of Codex at the end of V).
+	 *
+	 * @param string|null $bind    AB_MCP_Staging::bind() before.
+	 * @param int         $user_id The account of the permission before.
+	 * @return WP_REST_Response 200, no-store; or no_permit.
+	 */
+	private static function status( $bind, $user_id ) {
+		$state = AB_MCP_Auth::connection_state();
+		if ( self::bound() !== $bind || false !== self::off( true ) || self::account() !== $user_id ) {
+			return self::refused( 'no_permit' );
+		}
+		$response = new WP_REST_Response(
+			array(
+				'purpose'   => 'status',
+				'connected' => (bool) $state['connected'],
+				'writes'    => (bool) $state['writes'],
+				'last_used' => max( 0, (int) $state['last_used'] ),
+			),
+			200
+		);
+		$response->header( 'Cache-Control', 'no-store' );
+		return $response;
 	}
 
 	/**

@@ -121,6 +121,27 @@ final class BundledTranslationsTest extends TestCase {
 		'Tip: let your AI work on the staging copy. This live site can stay as it is.',
 		'Switch on',
 		'Read the Terms of Use',
+		// The bar that says which site this is and the card «Is your AI
+		// connected?» (since V, part 1).
+		'Live site · your visitors see this site',
+		'Staging copy · changes here are not live',
+		'Is your AI connected?',
+		'Connected',
+		'Not connected yet',
+		'Last used %s',
+		'Not used yet',
+		'Shown on the live site: open it to see whether your AI is connected there.',
+		'Staging: not set up',
+		'Checked %s',
+		'Connect on the copy',
+		// The row of the copy after a question, and «Check again» (V, part 2b).
+		'Not reachable',
+		'Update AlphaBridge on the copy, then check its page AlphaBridge → Staging.',
+		'A fetch is running. Check again in a moment.',
+		'Checking…',
+		'Checked. The result is shown in the card “Is your AI connected?”.',
+		// A fault of this site in the question to the copy (V, after Codex at the end of the branch, B7).
+		'The check could not be saved on this site; the card shows the last result. Check again; if it stays so, ask the host to check that the database accepts writes to the options of this site.',
 		'Write access was not switched on: tick the box under the switch at the top of AlphaBridge → AI Connection, then click “Switch on” again.',
 		'Write access was not switched on: the text of the box has changed since this page was loaded. Open the page AlphaBridge → AI Connection again, tick the box and click “Switch on”.',
 		'New: Terms of Use for write access.',

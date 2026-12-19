@@ -1221,4 +1221,274 @@ const recent = () => JSON.stringify( { click: Date.now() - 60000 } );
 	cases++;
 }
 
+/* ---- V, part 2b: the row of the staging copy in «Is your AI connected?»
+ * on the live site (AB_MCP_Admin::copy_row(), AICopyStatusTest). The page
+ * never asks: where the server marked the finding as due, the browser asks
+ * once when the page opens (reply=json, due=1) over the form «Check again»
+ * and its nonce; «Check again» asks over the same handler without due and
+ * without a reload. While it asks the row keeps its finding and the note
+ * says «Checking…»; an answer of the handler sets the row in the words the
+ * page brought along, the times in the site's zone and form; «running»
+ * leaves the row and says why; without a valid answer the row stays as the
+ * page drew it. Without fetch the form goes to the server as a form. ---- */
+const COPY_DATA = {
+	words: { ok: 'Verbunden', off: 'Noch nicht verbunden', bad: 'Nicht erreichbar' },
+	used: 'Zuletzt verwendet am %s',
+	unused: 'Noch nicht verwendet',
+	checked: 'Geprüft am %s',
+	ways: { no_connection: 'Way of no_connection.', no_permit: 'Way of no_permit.', permit_account: 'Way of permit_account.', key: 'Way of key.', no_answer: 'Way of no_answer.' },
+	running: 'Gerade läuft ein Abholen. Gleich noch einmal prüfen.',
+	checking: 'Wird geprüft …',
+	go: { ok: '<a class="ab-btn ab-btn--sm" href="https://staging.example.com/x#ab-connected">Kopie öffnen</a>', off: '<a class="ab-btn ab-btn--sm" href="https://staging.example.com/x#ab-connect">Auf der Kopie verbinden</a>', bad: '<a class="ab-btn ab-btn--sm" href="https://staging.example.com/x#ab-connected">Kopie öffnen</a>' },
+	time: { format: 'd.m.Y, H:i', zone: 'Europe/Zurich', offset: 3600 },
+};
+const COPY_OK = { state: 'ok', at: 1766066460, code: '', purpose: 'status', connected: true, writes: false, last_used: 1750000000 };
+
+function runCopyRow( { due = false, answer = COPY_OK, ok = true, data = COPY_DATA, fetch = true, throws = false, when = false, manual = false, own = false } ) {
+	const listeners = {};
+	const sent = [];
+	const matches = ( n, sel ) => {
+		// Attribute, class or tag alone; the other parts of admin.js ask for more and find nothing here.
+		const m = /^(?:\[([\w-]+)\]|\.([\w-]+)|([a-z]+))$/i.exec( sel );
+		if ( ! m ) {
+			return false;
+		}
+		if ( m[ 1 ] ) { return m[ 1 ] in n.attrs; }
+		if ( m[ 2 ] ) { return ( n.attrs.class || '' ).split( ' ' ).includes( m[ 2 ] ); }
+		return n.tagName === m[ 3 ].toUpperCase();
+	};
+	const node = ( tagName, attrs = {}, children = [], text = '' ) => {
+		const n = {
+			tagName, attrs, children, parentElement: null, textContent: text, innerHTML: '', outerHTML: '', disabled: false, dataset: {},
+			getAttribute( k ) { return k in this.attrs ? this.attrs[ k ] : null; },
+			setAttribute( k, v ) { this.attrs[ k ] = String( v ); },
+			closest( sel ) { for ( let c = this; c; c = c.parentElement ) { if ( matches( c, sel ) ) { return c; } } return null; },
+			all() { return this.children.flatMap( ( c ) => [ c, ...c.all() ] ); },
+			querySelector( sel ) { return this.all().find( ( c ) => matches( c, sel ) ) || null; },
+			querySelectorAll( sel ) { return this.all().filter( ( c ) => matches( c, sel ) ); },
+		};
+		for ( const c of children ) { c.parentElement = n; }
+		return n;
+	};
+	const dot    = node( 'SPAN', { class: 'ab-linked__dot ab-linked__dot--ok', 'aria-hidden': 'true' } );
+	const word   = node( 'SPAN', { class: 'ab-linked__word' }, [], 'Verbunden' );
+	const small  = node( 'SMALL', { class: 'ab-linked__small' }, [], 'Noch nicht verwendet · Geprüft am 17.12.2025, 20:33' );
+	const note   = node( 'SPAN', { class: 'ab-linked__note', role: 'status' } );
+	const open   = node( 'SPAN', { class: 'ab-linked__open' } );
+	open.innerHTML = 'the button the server drew';
+	const button = node( 'BUTTON', { type: 'submit', class: 'ab-btn ab-btn--ghost ab-btn--sm' }, [], 'Erneut prüfen' );
+	const form   = node( 'FORM', { class: 'ab-linked__again', method: 'post', action: 'https://example.test/wp-admin/admin-post.php' }, [
+		node( 'INPUT', { type: 'hidden', name: 'action', value: 'ab_mcp_copy_status' } ),
+		node( 'INPUT', { type: 'hidden', name: '_wpnonce', value: 'n-copy' } ),
+		button,
+	] );
+	const rowAttrs = { class: 'ab-linked__row ab-linked__row--ok', 'data-ab-copy': JSON.stringify( data ) };
+	if ( due ) {
+		rowAttrs[ 'data-ab-copy-due' ] = '1';
+	}
+	// The time beside the word of a red finding (B2 of Codex at the end of V), as the page draws it since.
+	const whenEl = when ? node( 'SPAN', { class: 'ab-linked__when' } ) : null;
+	const row  = node( 'LI', rowAttrs, [ dot, node( 'SPAN', { class: 'ab-linked__text' }, [ node( 'SPAN', { class: 'ab-linked__name' }, [], 'Staging-Kopie' ), word, ...( whenEl ? [ whenEl ] : [] ), small, note ] ), node( 'SPAN', { class: 'ab-linked__acts' }, [ open, form ] ) ] );
+	// The row of this site and «Create connection» below (A2 of Codex at the end of V).
+	const ownRow = own ? node( 'LI', { class: 'ab-linked__row ab-linked__row--off', 'data-ab-own': '1' }, [ node( 'SPAN', { class: 'ab-linked__word' }, [], 'Noch nicht verbunden' ) ] ) : null;
+	const create = own ? node( 'BUTTON', { type: 'button', class: 'ab-btn ab-create', 'data-default': '1' }, [], 'Verbindung erstellen' ) : null;
+	const body = node( 'BODY', {}, [ node( 'SECTION', { id: 'ab-connected', class: 'ab-card ab-linked' }, [ node( 'UL', { class: 'ab-linked__rows' }, [ row, ...( ownRow ? [ ownRow ] : [] ) ] ) ] ), ...( create ? [ create ] : [] ) ] );
+	const document = {
+		addEventListener( kind, fn ) { ( listeners[ kind ] = listeners[ kind ] || [] ).push( fn ); },
+		querySelector( sel ) { return body.querySelector( sel ); },
+		querySelectorAll( sel ) { return body.querySelectorAll( sel ); },
+		getElementById( id ) { return body.all().find( ( c ) => c.attrs.id === id ) || null; },
+	};
+	const window = {
+		abMcpAdmin: { ajaxUrl: 'https://example.test/wp-admin/admin-ajax.php', nonce: 'n', screen: 'connection', stagingAnchors: [], stagingUrl: '' },
+		location: { hash: '', replace() {} },
+		localStorage: { getItem() { return null; }, setItem() {} },
+		addEventListener() {},
+		FormData: class {
+			constructor( f ) {
+				this.fields = {};
+				for ( const i of ( f ? f.querySelectorAll( 'input' ) : [] ) ) { this.fields[ i.attrs.name ] = i.attrs.value; }
+			}
+			append( k, v ) { this.fields[ k ] = v; }
+		},
+	};
+	// manual: each request waits until the test answers it, and the timers of the script run when the test says.
+	const pending = [];
+	const timers  = [];
+	if ( fetch ) {
+		window.fetch = ( url, init ) => {
+			sent.push( { url, method: init.method, credentials: init.credentials, fields: init.body.fields } );
+			if ( manual ) {
+				return new Promise( ( resolve ) => pending.push( ( a ) => resolve( { ok: true, json: () => Promise.resolve( a ) } ) ) );
+			}
+			return Promise.resolve( { ok, json: () => ( throws ? Promise.reject( new SyntaxError( 'not JSON' ) ) : Promise.resolve( answer ) ) } );
+		};
+	}
+	const clock = manual
+		? { setTimeout: ( fn ) => timers.push( { fn, live: true } ) - 1, clearTimeout: ( id ) => { if ( timers[ id ] ) { timers[ id ].live = false; } } }
+		: { setTimeout, clearTimeout };
+	vm.runInNewContext( code, { document, window, console, navigator: {}, ...clock, Intl, Date, JSON } );
+	const submit = async () => {
+		let prevented = false;
+		for ( const fn of listeners.submit || [] ) {
+			fn( { target: form, preventDefault() { prevented = true; } } );
+		}
+		return prevented;
+	};
+	const settle = () => new Promise( ( r ) => setTimeout( r, 0 ) );
+	const shown = () => ( { row: row.attrs.class, dot: dot.attrs.class, word: word.textContent, ...( whenEl ? { when: whenEl.textContent } : {} ), small: small.textContent, note: note.textContent, open: open.innerHTML, locked: button.disabled } );
+	const click = ( target ) => { for ( const fn of listeners.click || [] ) { fn( { target, preventDefault() {} } ); } };
+	const answerNext = ( i, a ) => pending[ i ]( a );
+	const fire = ( i ) => { if ( timers[ i ].live ) { timers[ i ].live = false; timers[ i ].fn(); } };
+	return { sent, submit, settle, shown, click, create, ownRow, answerNext, fire, timers };
+}
+
+{
+	// Due: the page opens, the browser asks once with due, «Checking…» while it waits, the row keeps its finding.
+	const page = runCopyRow( { due: true } );
+	assert.equal( page.sent.length, 1, 'one question when the page opens' );
+	assert.deepEqual( page.sent[ 0 ], { url: 'https://example.test/wp-admin/admin-post.php', method: 'POST', credentials: 'same-origin', fields: { action: 'ab_mcp_copy_status', _wpnonce: 'n-copy', reply: 'json', due: '1' } }, 'to the handler of the form, with its nonce' );
+	assert.deepEqual( page.shown(), { row: 'ab-linked__row ab-linked__row--ok', dot: 'ab-linked__dot ab-linked__dot--ok', word: 'Verbunden', small: 'Noch nicht verwendet · Geprüft am 17.12.2025, 20:33', note: 'Wird geprüft …', open: 'the button the server drew', locked: true }, 'the last finding with its time, and «Checking…»' );
+	await page.settle();
+	assert.deepEqual( page.shown(), { row: 'ab-linked__row ab-linked__row--ok', dot: 'ab-linked__dot ab-linked__dot--ok', word: 'Verbunden', small: 'Zuletzt verwendet am 15.06.2025, 17:06 · Geprüft am 18.12.2025, 15:01', note: '', open: COPY_DATA.go.ok, locked: false }, 'the answer in the words and times of the page (summer time in June)' );
+	cases++;
+}
+{
+	// Not due: nothing on opening; «Check again» asks without due and without a reload.
+	const page = runCopyRow( { answer: { state: 'off', at: 1766066460, code: '', purpose: 'status', connected: false, writes: false, last_used: 0 } } );
+	assert.equal( page.sent.length, 0, 'a fresh finding: nothing asked on opening' );
+	assert.equal( await page.submit(), true, 'the script sends it' );
+	assert.deepEqual( page.sent.map( ( s ) => s.fields ), [ { action: 'ab_mcp_copy_status', _wpnonce: 'n-copy', reply: 'json' } ], 'Check again: no due' );
+	await page.settle();
+	assert.deepEqual( page.shown(), { row: 'ab-linked__row ab-linked__row--off', dot: 'ab-linked__dot ab-linked__dot--off', word: 'Noch nicht verbunden', small: 'Geprüft am 18.12.2025, 15:01', note: '', open: COPY_DATA.go.off, locked: false } );
+	cases++;
+}
+{
+	// A failed question: red, one line with its way, «Open the copy».
+	for ( const code of [ 'no_connection', 'no_permit', 'permit_account', 'key', 'no_answer' ] ) {
+		const page = runCopyRow( { answer: { state: 'bad', at: 1766066460, code } } );
+		await page.submit();
+		await page.settle();
+		assert.deepEqual( page.shown(), { row: 'ab-linked__row ab-linked__row--bad', dot: 'ab-linked__dot ab-linked__dot--bad', word: 'Nicht erreichbar', small: 'Way of ' + code + '.', note: '', open: COPY_DATA.go.bad, locked: false }, code );
+	}
+	cases++;
+}
+{
+	// The lock is held: nothing was asked, the row keeps its finding and says why.
+	const page = runCopyRow( { due: true, answer: { state: 'ok', at: 1766000000, code: 'running' } } );
+	await page.settle();
+	assert.deepEqual( page.shown(), { row: 'ab-linked__row ab-linked__row--ok', dot: 'ab-linked__dot ab-linked__dot--ok', word: 'Verbunden', small: 'Noch nicht verwendet · Geprüft am 17.12.2025, 20:33', note: 'Gerade läuft ein Abholen. Gleich noch einmal prüfen.', open: 'the button the server drew', locked: false } );
+	cases++;
+}
+{
+	// No valid answer of the handler (a refusal of the server, a page instead of JSON, a code the row has no
+	// words for, a value of the wrong kind, a text of the copy): the row as the page drew it.
+	const drawn = { row: 'ab-linked__row ab-linked__row--ok', dot: 'ab-linked__dot ab-linked__dot--ok', word: 'Verbunden', small: 'Noch nicht verwendet · Geprüft am 17.12.2025, 20:33', note: '', open: 'the button the server drew', locked: false };
+	for ( const [ name, args ] of [
+		[ 'status 403', { ok: false } ],
+		[ 'not JSON', { throws: true } ],
+		[ 'no key confirmed', { answer: { state: 'off', at: 0, code: 'anchor' } } ],
+		[ 'a code of the pickup', { answer: { state: 'bad', at: 1766066460, code: 'not_taken' } } ],
+		[ 'connected a string', { answer: { ...COPY_OK, connected: 'yes' } } ],
+		[ 'last_used below 0', { answer: { ...COPY_OK, last_used: -1 } } ],
+		[ 'no time', { answer: { ...COPY_OK, at: 0 } } ],
+		[ 'null', { answer: null } ],
+	] ) {
+		const page = runCopyRow( { due: true, ...args } );
+		await page.settle();
+		assert.deepEqual( page.shown(), drawn, name );
+	}
+	cases++;
+}
+{
+	// The zone of the site unknown to the browser: the offset the page brought along.
+	const page = runCopyRow( { due: true, data: { ...COPY_DATA, time: { format: 'Y-m-d H:i', zone: 'Not/AZone', offset: 3600 } } } );
+	await page.settle();
+	assert.equal( page.shown().small, 'Zuletzt verwendet am 2025-06-15 16:06 · Geprüft am 2025-12-18 15:01' );
+	// Without fetch the form goes to the server as a form.
+	const plain = runCopyRow( { fetch: false } );
+	assert.equal( await plain.submit(), false, 'not prevented' );
+	assert.equal( plain.shown().note, '' );
+	cases++;
+}
+
+/* ---- V after Codex at the end of the branch: B2 (a red finding shows its
+ * time beside the word, the small line keeps its way), B4 (an answer that
+ * comes after its time ends no newer question), B5 (the answer of the
+ * handler is taken only as strictly as the receiver of the copy's answer
+ * takes it, the four values and the state), B7 (a fault of this site keeps
+ * the row and says so), A2 (a connection made on the page puts the row of
+ * this site in the card, without a reload). ---- */
+const COPY_FAILED = 'Die Prüfung konnte auf dieser Website nicht gespeichert werden.';
+{
+	// B2: red, the time of the question beside the word; then green, the time back in the small line.
+	const page = runCopyRow( { when: true, answer: { state: 'bad', at: 1766066460, code: 'no_answer' } } );
+	await page.submit();
+	await page.settle();
+	assert.deepEqual( [ page.shown().word, page.shown().when, page.shown().small ], [ 'Nicht erreichbar', '· Geprüft am 18.12.2025, 15:01', 'Way of no_answer.' ], 'beside the word, one line of its way' );
+	const green = runCopyRow( { when: true } );
+	await green.submit();
+	await green.settle();
+	assert.deepEqual( [ green.shown().when, green.shown().small ], [ '', 'Zuletzt verwendet am 15.06.2025, 17:06 · Geprüft am 18.12.2025, 15:01' ], 'green: nothing beside the word' );
+	cases++;
+}
+{
+	// B4: question A runs past its time, B begins, then A comes: it ends nothing; B's answer sets the row.
+	const page = runCopyRow( { manual: true } );
+	await page.submit();
+	assert.equal( page.sent.length, 1 );
+	page.fire( 0 );
+	assert.deepEqual( [ page.shown().note, page.shown().locked ], [ '', false ], 'A over its time: the row as drawn, the button free' );
+	await page.submit();
+	assert.equal( page.sent.length, 2, 'B asks' );
+	page.answerNext( 0, { state: 'bad', at: 1766000000, code: 'no_connection' } );
+	await page.settle();
+	assert.deepEqual( [ page.shown().word, page.shown().note, page.shown().locked ], [ 'Verbunden', 'Wird geprüft …', true ], 'the late answer of A ends nothing: B still asks' );
+	page.answerNext( 1, { state: 'off', at: 1766066460, code: '', purpose: 'status', connected: false, writes: false, last_used: 0 } );
+	await page.settle();
+	assert.deepEqual( [ page.shown().word, page.shown().small, page.shown().note, page.shown().locked ], [ 'Noch nicht verbunden', 'Geprüft am 18.12.2025, 15:01', '', false ], 'B sets the row' );
+	cases++;
+}
+{
+	// B5: an answer that lacks a value of the copy, or whose state does not fit, sets nothing.
+	const drawn = { row: 'ab-linked__row ab-linked__row--ok', dot: 'ab-linked__dot ab-linked__dot--ok', word: 'Verbunden', small: 'Noch nicht verwendet · Geprüft am 17.12.2025, 20:33', note: '', open: 'the button the server drew', locked: false };
+	const without = ( key ) => { const a = { ...COPY_OK, state: 'ok', connected: true }; delete a[ key ]; return a; };
+	for ( const [ name, answer ] of [
+		[ 'no purpose', without( 'purpose' ) ],
+		[ 'no writes', without( 'writes' ) ],
+		[ 'no state', without( 'state' ) ],
+		[ 'Codex B5: time, empty code, connected, last_used alone', { at: 1766066460, code: '', connected: true, last_used: 1750000000 } ],
+		[ 'another purpose', { ...COPY_OK, purpose: 'inventory' } ],
+		[ 'writes not a bool', { ...COPY_OK, writes: 1 } ],
+		[ 'a state that does not fit', { ...COPY_OK, state: 'off' } ],
+		[ 'a fifth key', { ...COPY_OK, label: 'Claude' } ],
+		[ 'a red code with values', { state: 'bad', at: 1766066460, code: 'key', connected: false } ],
+		[ 'a red code not red', { state: 'ok', at: 1766066460, code: 'key' } ],
+		[ 'running without a state', { at: 1766000000, code: 'running' } ],
+	] ) {
+		const page = runCopyRow( { due: true, answer } );
+		await page.settle();
+		assert.deepEqual( page.shown(), drawn, name );
+	}
+	cases++;
+}
+{
+	// B7: this site could not store the question or its finding: the row as it was, the note says why.
+	const page = runCopyRow( { due: true, answer: { state: 'ok', at: 1766000000, code: 'failed' }, data: { ...COPY_DATA, failed: COPY_FAILED } } );
+	await page.settle();
+	assert.deepEqual( page.shown(), { row: 'ab-linked__row ab-linked__row--ok', dot: 'ab-linked__dot ab-linked__dot--ok', word: 'Verbunden', small: 'Noch nicht verwendet · Geprüft am 17.12.2025, 20:33', note: COPY_FAILED, open: 'the button the server drew', locked: false } );
+	cases++;
+}
+{
+	// A2: «Create connection» puts the row of this site the server measured again in the card, without a reload.
+	const own  = '<li class="ab-linked__row ab-linked__row--ok" data-ab-own="1"><span class="ab-linked__word">Verbunden</span></li>';
+	const page = runCopyRow( { own: true, answer: { success: true, data: { token: 'abmcp_x', endpoint: 'https://example.test/wp-json/alphabridge/v1/mcp', connector: '', pathAuth: false, hash: 'h', row: '', own } } } );
+	assert.equal( page.sent.length, 0, 'nothing asked on opening' );
+	page.click( page.create );
+	await page.settle();
+	assert.deepEqual( page.sent.map( ( s ) => [ s.url, s.fields.action ] ), [ [ 'https://example.test/wp-admin/admin-ajax.php', 'ab_mcp_create_token' ] ] );
+	assert.equal( page.ownRow.outerHTML, own, 'the row of this site as the server drew it now' );
+	cases++;
+}
+
 console.log( `admin-js-test: ${ cases } cases passed` );
