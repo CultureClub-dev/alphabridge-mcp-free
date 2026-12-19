@@ -14,8 +14,12 @@
  * after ✕ the tool runs again; where an image cannot be written the point
  * is incomplete since that change and a later point is complete; a request
  * that stops right after its image leaves the page and the point as they
- * were. On site A, whose role is staging with site B as its pair; the
- * other request is a process of its own (bin/site-call.php).
+ * were. After GitHub-Codex on #203: a change after a point that another
+ * request saved is recorded for it; a point whose time is over falls with
+ * its image on the next call of wp-admin or of a writing tool; a note in a
+ * transaction of the caller keeps a point saved meanwhile. On site A, whose
+ * role is staging with site B as its pair; the other request is a process
+ * of its own (bin/site-call.php).
  *
  * @package AlphaBridge_MCP
  */
@@ -33,6 +37,7 @@ use AB_MCP_Restore_Points_Calls;
 use AB_MCP_Settings;
 use AB_MCP_Staging;
 use AB_MCP_Test_Seam;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use ReflectionMethod;
 
@@ -544,6 +549,150 @@ final class RestorePointsPointsTest extends TestCase {
 		self::assertSame( 0, self::rows_in( 'marks' ), 'no mark' );
 		self::assertGreaterThan( 0, self::rows_in( 'images' ), 'the image stands without a mark' );
 		self::assertSame( 0, AB_MCP_Restore_Points::read_state()['points'][ (int) $point['number'] ]['incomplete'], 'the point stays complete' );
+	}
+
+	/* ------------------------------------- after GitHub-Codex on #203 */
+
+	/**
+	 * :971: a request that read the points before another request saved a
+	 * second one records its next change for the second point too (the
+	 * points are read at each change, not kept for five seconds).
+	 */
+	public function testAChangeAfterAPointSavedInAnotherRequestIsRecordedForIt(): void {
+		$one   = self::page();
+		$two   = self::page();
+		$first = AB_MCP_Restore_Points::set_point( AB_MCP_Restore_Points::ORIGIN_HAND, self::admin() );
+		self::assertIsArray( $first );
+		AB_MCP_Restore_Points::forget();
+		self::assertSame( $one, (int) wp_update_post( array( 'ID' => $one, 'post_title' => 'Before the second point' ), true ) );
+		self::assertSame( array( (int) $first['number'] ), array_keys( self::marks_of( $one ) ), 'this request read the first point' );
+		$second = AB_MCP_IT_Process::calls(
+			'a',
+			array(
+				'calls' => array(
+					array(
+						'call' => 'AB_MCP_Restore_Points::set_point',
+						'args' => array( AB_MCP_Restore_Points::ORIGIN_HAND, self::admin() ),
+						'as'   => 'point',
+					),
+				),
+			)
+		)['results']['point'];
+		self::assertIsArray( $second, 'another request saved a second point' );
+		self::assertSame( $two, (int) wp_update_post( array( 'ID' => $two, 'post_title' => 'After the second point' ), true ) );
+		$marks = self::marks_of( $two );
+		self::assertSame( array( (int) $first['number'], (int) $second['number'] ), array_keys( $marks ), 'the change is recorded for the second point too' );
+		self::assertSame( 64, strlen( $marks[ (int) $second['number'] ] ), 'with its image' );
+		self::assertSame( 0, AB_MCP_Restore_Points::read_state()['points'][ (int) $second['number'] ]['incomplete'], 'the second point is complete' );
+	}
+
+	/**
+	 * :1836: a point whose time is over falls on the next call of wp-admin
+	 * or of a writing tool, with nobody opening the card: out of OPTION
+	 * with the note of line 16, and its mark and image go (images older
+	 * than an hour).
+	 */
+	#[DataProvider( 'ways' )]
+	public function testAPointWhoseTimeIsOverFallsWithItsImageWithoutTheCard( string $way ): void {
+		global $wpdb;
+		$id    = self::page();
+		$point = AB_MCP_Restore_Points::first_point();
+		self::assertIsArray( $point, 'the first point of this confirmation' );
+		self::assertSame( $id, (int) wp_update_post( array( 'ID' => $id, 'post_title' => 'After the point' ), true ) );
+		self::assertSame( 1, self::rows_in( 'marks' ) );
+		self::assertGreaterThan( 0, self::rows_in( 'images' ) );
+		$raw                           = unserialize( self::raw( AB_MCP_Restore_Points::OPTION ) );
+		$raw['points'][0]['expires']   = time() - 1;
+		$wpdb->update( $wpdb->options, array( 'option_value' => serialize( $raw ) ), array( 'option_name' => AB_MCP_Restore_Points::OPTION ) );
+		$wpdb->query( 'UPDATE `' . AB_MCP_Restore_Points::table( 'images' ) . '` SET `time` = `time` - 7200' );
+		AB_MCP_Restore_Points::forget();
+		if ( 'wp-admin' === $way ) {
+			AB_MCP_Restore_Points::clean_on_admin();
+		} else {
+			\AB_MCP_Settings::set( \AB_MCP_Site_Mode::KEY, \AB_MCP_Site_Mode::FULL );
+			$answer = AB_MCP_REST_Controller::run_tool(
+				'wp_update_post',
+				array(
+					'capability' => 'edit_posts',
+					'callback'   => static function () {
+						return array( 'updated' => true );
+					},
+				),
+				array()
+			);
+			self::assertSame( array( 'updated' => true ), $answer, is_wp_error( $answer ) ? $answer->get_error_message() : '' );
+		}
+		AB_MCP_Restore_Points::forget();
+		$state = AB_MCP_Restore_Points::read_state();
+		self::assertSame( array(), $state['points'], 'the point fell' );
+		self::assertSame( 1, $state['expired']['count'] ?? 0, 'with the note of line 16' );
+		self::assertSame( 0, self::rows_in( 'marks' ), 'its mark went' );
+		self::assertSame( 0, self::rows_in( 'images' ), 'and its image' );
+		self::assertSame( '0', self::raw( AB_MCP_Restore_Points::MARK ), 'nothing is left' );
+	}
+
+	public static function ways(): array {
+		return array(
+			'a call of wp-admin'   => array( 'wp-admin' ),
+			'a writing tool (MCP)' => array( 'tool' ),
+		);
+	}
+
+	/**
+	 * :2439: a change in a transaction of the caller notes its point as
+	 * incomplete; another request saved a second point after the
+	 * transaction began. The note reads OPTION as it stands now, under its
+	 * lock (FOR UPDATE), not the snapshot of the transaction: the second
+	 * point stays. As MySQL and MariaDB before 11.6.2 read; from 11.6.2 on
+	 * (innodb_snapshot_isolation) MariaDB refuses that write and takes the
+	 * transaction back, so the session here reads as the older ones.
+	 */
+	public function testANoteInATransactionOfTheCallerKeepsAPointSavedMeanwhile(): void {
+		global $wpdb;
+		$id    = self::page();
+		$first = AB_MCP_Restore_Points::set_point( AB_MCP_Restore_Points::ORIGIN_HAND, self::admin() );
+		self::assertIsArray( $first );
+		$isolation = $wpdb->get_row( "SHOW SESSION VARIABLES LIKE 'innodb_snapshot_isolation'", ARRAY_A );
+		$read      = static function ( $options ) {
+			if ( is_array( $options ) && isset( $options[ AB_MCP_Staging::KEY ]['role'] ) ) {
+				$options[ AB_MCP_Staging::KEY ]['role']['value'] = 'production';
+			}
+			return $options;
+		};
+		try {
+			if ( is_array( $isolation ) ) {
+				$wpdb->query( 'SET SESSION innodb_snapshot_isolation = OFF' );
+			}
+			$wpdb->query( 'START TRANSACTION WITH CONSISTENT SNAPSHOT' );
+			$second = AB_MCP_IT_Process::calls(
+				'a',
+				array(
+					'calls' => array(
+						array(
+							'call' => 'AB_MCP_Restore_Points::set_point',
+							'args' => array( AB_MCP_Restore_Points::ORIGIN_HAND, self::admin() ),
+							'as'   => 'point',
+						),
+					),
+				)
+			)['results']['point'];
+			self::assertIsArray( $second, 'another request saved a second point' );
+			add_filter( 'option_' . AB_MCP_Settings::OPT_OPTIONS, $read );
+			AB_MCP_Restore_Points::forget();
+			self::assertSame( $id, (int) wp_update_post( array( 'ID' => $id, 'post_title' => 'In the transaction' ), true ) );
+			remove_filter( 'option_' . AB_MCP_Settings::OPT_OPTIONS, $read );
+			$wpdb->query( 'COMMIT' );
+		} finally {
+			remove_filter( 'option_' . AB_MCP_Settings::OPT_OPTIONS, $read );
+			if ( is_array( $isolation ) ) {
+				$wpdb->query( $wpdb->prepare( 'SET SESSION innodb_snapshot_isolation = %s', (string) $isolation['Value'] ) );
+			}
+		}
+		AB_MCP_Restore_Points::forget();
+		$points = AB_MCP_Restore_Points::read_state()['points'];
+		self::assertSame( array( (int) $first['number'], (int) $second['number'] ), array_keys( $points ), 'the point saved meanwhile stays' );
+		self::assertGreaterThan( 0, $points[ (int) $first['number'] ]['incomplete'], 'the first point is noted as incomplete' );
+		self::assertSame( 'In the transaction', $wpdb->get_var( $wpdb->prepare( "SELECT post_title FROM {$wpdb->posts} WHERE ID = %d", $id ) ), 'the change is committed' );
 	}
 
 	/* ------------------------------------------------------------ helpers */
