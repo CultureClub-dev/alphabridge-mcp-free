@@ -164,6 +164,11 @@ class AB_MCP_Guidance {
 		// every id stays on the page whatever the state of the site.
 		'ab-staging-transfer',
 		'ab-staging-transfer-title',
+		// The card of the state with «Make a staging copy» and the card
+		// «Your staging copy is ready» (O1); unlike the ids above, each
+		// stands only in its state.
+		'ab-staging-place',
+		'ab-ready-title',
 	);
 
 	/**

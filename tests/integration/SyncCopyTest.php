@@ -68,6 +68,7 @@ use AB_MCP_Auth;
 use AB_MCP_IT_Process;
 use AB_MCP_IT_Sites;
 use AB_MCP_Settings;
+use AB_MCP_Site_Mode;
 use AB_MCP_Staging;
 use AB_MCP_Sync_Anchor;
 use AB_MCP_Sync_Copy;
@@ -1444,8 +1445,17 @@ final class SyncCopyTest extends TestCase {
 		}
 	}
 
-	/** The form sent to its handler: how it ended (die or redirect) and with what. */
+	/**
+	 * The form sent to its handler: how it ended (die or redirect) and with
+	 * what. Since O1 (H3) «Make a staging copy» goes only with its one box,
+	 * for the wording in force: the form sends both, as the page does.
+	 */
 	private static function clicked( array $post, string $method = 'POST' ): array {
+		$post    += array(
+			'copy_consent'   => '1',
+			'notice_version' => AB_MCP_Site_Mode::NOTICE_VERSION,
+			'notice_hash'    => AB_MCP_Site_Mode::copy_notice_hash(),
+		);
 		$die      = static fn() => static function ( $message ) {
 			throw new RuntimeException( 'die:' . ( is_wp_error( $message ) ? $message->get_error_message() : (string) $message ) );
 		};

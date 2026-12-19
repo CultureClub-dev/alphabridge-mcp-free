@@ -388,7 +388,7 @@ e('handler-nonce-object', 'transfer_guard(): the nonce bound to the object of th
   "\t\tcheck_admin_referer( 'ab_mcp_transfer_' . $what . '_' . $id );", "\t\tcheck_admin_referer( 'ab_mcp_transfer_' . $what . '_' . ( $id ? 8 : 0 ) );", 'u', U_HANDLERS)
 e('handler-back-nonce', 'handle_transfer_back(): the nonce bound to the run and the step', AD,
   "\t\tcheck_admin_referer( 'ab_mcp_transfer_back_' . $run_id . '_' . $seq );", "\t\tcheck_admin_referer( 'ab_mcp_transfer_back_' . $run_id . '_2' );", 'u', U_HANDLERS)
-e('page-section', 'render_staging(): the section «Takeover» below the card', AD,
+e('page-section', 'render_staging(): the section «Takeover» once, after the card of the state and the card Pro, before «More settings»', AD,
   "\t\techo AB_MCP_Transfer_View::html( $transfer ); // phpcs:ignore", "\t\techo ''; // phpcs:ignore", 'u', U_PAGE)
 
 

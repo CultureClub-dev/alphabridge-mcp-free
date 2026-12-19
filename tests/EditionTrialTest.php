@@ -5,11 +5,13 @@
  * ab_mcp_site_edition.
  *
  * Each place of this plugin that reads the edition, one test per decision:
- * the self-description lets 'trial' through (L); the box about Pro is not
- * shown (H1); the agreement to the Terms of Use stays required, as for the
- * free edition, since a trial bought nothing (H2, the one place that
- * decides a release, unchanged); the box «On: full power» names what Pro
- * writes (H3); the refusals of the option guard name the tools of Pro, not
+ * the self-description lets 'trial' through (L); the card «AlphaBridge Pro»
+ * (the box about Pro before O1) is not shown (H1); the agreement to the Terms of Use stays required, as for the
+ * free edition, since a trial bought nothing: the one box carries it (H2,
+ * the one place that decides a release, unchanged); the line of the switch
+ * about what comes with Pro is not shown, as the box about Pro is not
+ * (H3, since O1 in place of the box «On: full power»); the refusals of the
+ * option guard name the tools of Pro, not
  * those of the Agency plan (H4); the edition part of the moments of the
  * takeover stays silent (H5). A value that is not a string reads as the
  * free edition at every place that checks it (a string that says 'pro'
@@ -42,11 +44,8 @@ require_once __DIR__ . '/../includes/class-transfer-moments.php';
 
 final class EditionTrialTest extends TestCase {
 
-	/** The sentence of the box «On: full power» with Pro. */
-	private const WRITES_PRO = 'AI assistants read and write: posts, pages, plugins, themes, code and the database; the registration settings and the site address only with a confirmation from the preview and with an undo point.';
-
-	/** The sentence of the box «On: full power» of the free edition. */
-	private const WRITES_FREE = 'AI assistants read and write: posts, pages, media, terms, comments, menus, widgets, users, site settings, the shop and SEO fields.';
+	/** The line of the switch about what comes with Pro (O1, sentence 6). */
+	private const PRO_LINE = 'Pages, posts, images, menus, SEO and more. Files, code and database come with Pro.';
 
 	protected function setUp(): void {
 		ab_test_reset();
@@ -97,12 +96,12 @@ final class EditionTrialTest extends TestCase {
 		return $m->invoke( new AB_MCP_REST_Controller( new AB_MCP_Tool_Registry() ) );
 	}
 
-	private static function writes(): string {
+	/** The line of the switch about Pro, '' where there is none. */
+	private static function pro_line(): string {
 		$doc = new DOMDocument();
 		$doc->loadHTML( '<!doctype html><meta charset="utf-8"><body>' . self::admin( 'mode_card_html' ), LIBXML_NOERROR | LIBXML_NOWARNING );
-		$node = ( new DOMXPath( $doc ) )->query( '//*[contains(@class, "ab-mode__writes")]' )->item( 0 );
-		self::assertNotNull( $node );
-		return trim( $node->textContent );
+		$node = ( new DOMXPath( $doc ) )->query( '//*[contains(@class, "ab-mode__pro")]' )->item( 0 );
+		return null === $node ? '' : trim( $node->textContent );
 	}
 
 	private static function refusal( string $name ): string {
@@ -138,8 +137,8 @@ final class EditionTrialTest extends TestCase {
 		return (string) ( $q['ab_notice'] ?? '' );
 	}
 
-	/** The form of the settings page switching write access on, the box of the terms left out. */
-	private static function full_post_without_terms(): array {
+	/** The form of the settings page switching write access on, the one box ticked. */
+	private static function full_post(): array {
 		return array(
 			'_wpnonce'       => 'nonce-ab_mcp_site_mode',
 			'action'         => 'ab_mcp_site_mode',
@@ -173,16 +172,16 @@ final class EditionTrialTest extends TestCase {
 		}
 	}
 
-	/* ------------------------------------------------- H1, the Pro box */
+	/* ---------------------------- H1, the card Pro (the Pro box before O1) */
 
 	public function testATrialIsNotOfferedTheTrialItRuns(): void {
 		self::edition( 'trial' );
-		self::assertSame( '', self::admin( 'pro_box_html' ) );
+		self::assertSame( '', self::admin( 'pro_card_html' ) );
 	}
 
 	public function testAnEditionThatIsNotAStringIsOfferedPro(): void {
 		self::edition( self::stringable( 'pro' ) );
-		self::assertStringContainsString( 'Try Pro free for 7 days', self::admin( 'pro_box_html' ) );
+		self::assertStringContainsString( 'Get Pro', self::admin( 'pro_card_html' ) );
 	}
 
 	/* --------------------------------- H2, the agreement to the terms */
@@ -190,18 +189,13 @@ final class EditionTrialTest extends TestCase {
 	public function testATrialMustAgreeToTheTermsAsTheFreeEditionMust(): void {
 		self::edition( 'trial' );
 		self::assertTrue( AB_MCP_Site_Mode::terms_required(), 'A trial bought nothing.' );
-
-		$exit = self::post( 'handle_site_mode', self::full_post_without_terms() );
-
-		self::assertSame( 'mode_terms', self::notice_of( $exit ) );
-		self::assertFalse( AB_MCP_Site_Mode::is_full() );
-		self::assertNull( AB_MCP_Site_Mode::confirmation() );
+		self::assertStringStartsWith( AB_MCP_Site_Mode::terms_text() . ' ', AB_MCP_Site_Mode::checkbox_text(), 'The one box carries the terms.' );
 	}
 
 	public function testATrialThatAgreesSwitchesOnAndTheRecordKeepsTheTrial(): void {
 		self::edition( 'trial' );
 
-		$exit = self::post( 'handle_site_mode', array( 'agree_terms' => '1' ) + self::full_post_without_terms() );
+		$exit = self::post( 'handle_site_mode', self::full_post() );
 
 		self::assertSame( 'mode_full', self::notice_of( $exit ) );
 		$record = AB_MCP_Site_Mode::confirmation();
@@ -213,18 +207,13 @@ final class EditionTrialTest extends TestCase {
 	public function testAnEditionThatIsNotAStringMustAgreeToTheTerms(): void {
 		self::edition( self::stringable( 'pro' ) );
 		self::assertTrue( AB_MCP_Site_Mode::terms_required(), 'No string, no paid licence.' );
-
-		$exit = self::post( 'handle_site_mode', self::full_post_without_terms() );
-
-		self::assertSame( 'mode_terms', self::notice_of( $exit ) );
-		self::assertFalse( AB_MCP_Site_Mode::is_full() );
-		self::assertNull( AB_MCP_Site_Mode::confirmation() );
+		self::assertStringStartsWith( AB_MCP_Site_Mode::terms_text() . ' ', AB_MCP_Site_Mode::checkbox_text(), 'The one box carries the terms.' );
 	}
 
 	public function testAnEditionThatIsNotAStringIsRecordedAsTheFreeOne(): void {
 		self::edition( self::stringable( 'pro' ) );
 
-		$exit = self::post( 'handle_site_mode', array( 'agree_terms' => '1' ) + self::full_post_without_terms() );
+		$exit = self::post( 'handle_site_mode', self::full_post() );
 
 		self::assertSame( 'mode_full', self::notice_of( $exit ) );
 		$record = AB_MCP_Site_Mode::confirmation();
@@ -232,16 +221,16 @@ final class EditionTrialTest extends TestCase {
 		self::assertSame( 'free', $record['edition'] );
 	}
 
-	/* ---------------------------------- H3, the box «On: full power» */
+	/* ------------------------------ H3, the line of the switch about Pro */
 
-	public function testATrialReadsWhatProWrites(): void {
+	public function testATrialIsNotToldWhatComesWithPro(): void {
 		self::edition( 'trial' );
-		self::assertSame( self::WRITES_PRO, self::writes() );
+		self::assertSame( '', self::pro_line() );
 	}
 
-	public function testAnEditionThatIsNotAStringReadsWhatTheFreeEditionWrites(): void {
+	public function testAnEditionThatIsNotAStringIsToldWhatComesWithPro(): void {
 		self::edition( self::stringable( 'pro' ) );
-		self::assertSame( self::WRITES_FREE, self::writes() );
+		self::assertStringStartsWith( self::PRO_LINE, self::pro_line() );
 	}
 
 	/* --------------------------------- H4, the refusals of the guard */

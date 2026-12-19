@@ -135,7 +135,7 @@ AlphaBridge MCP Pro is a separate add-on. Everything in the free plugin plus the
 
 The Agency plan adds Site Deploy: the AI publishes files, themes and whole builds over SFTP onto the server the site runs on. Agency covers up to 10 sites.
 
-Pro can be tried free for 7 days, no card needed. The free plugin stays complete without it. Editions, guides and a comparison with other WordPress MCP plugins: [alphabridge-mcp.com](https://alphabridge-mcp.com)
+The free plugin stays complete without Pro. Editions, guides and a comparison with other WordPress MCP plugins: [alphabridge-mcp.com](https://alphabridge-mcp.com)
 
 Claude, ChatGPT and the other names mentioned belong to their respective owners. Naming them does not mean they partner with, sponsor or endorse AlphaBridge.
 
@@ -185,7 +185,7 @@ Some hosts run a firewall that refuses any request with a web address in the app
 1. In the app, remove the connector for this site and add it again. The sign-in now goes through.
 2. If it still fails, add the connector once more, this time with this address instead of your site's: https://connect.alphabridge-mcp.com/mcp. When you click Authenticate, the free AlphaBridge hub asks for your site's address. Enter it and approve on your site as usual.
 
-If the site did not notice the firewall (some let requests from the site's own server pass), switch the direct sign-in off by hand: AlphaBridge → AI Connection → ChatGPT → "Switch the direct sign-in off", then add the connector again.
+If the site did not notice the firewall (some let requests from the site's own server pass), switch the direct sign-in off by hand: AlphaBridge → AI Connection → More settings → Connection check → "Switch the direct sign-in off", then add the connector again.
 
 = A proxy has trouble with the newer MCP revision =
 The site answers apps in MCP revision 2026-07-28 and keeps the older revisions for apps that ask for them. If a proxy in front of the site cannot handle the newer one, a developer switches it off with `add_filter( 'ab_mcp_modern_protocol', '__return_false' );` in a small plugin, or by setting `modern_protocol` to false in the option `ab_mcp_options`; the site then answers in the older revisions only.
@@ -194,7 +194,7 @@ The site answers apps in MCP revision 2026-07-28 and keeps the older revisions f
 No. It sends no telemetry and contacts no outside service on its own. The three cases you start yourself are listed under External services, at the end of the description.
 
 = Do I need Pro? =
-Not to get started. The free plugin covers content, page-builder texts, search and replace, media, comments, menus, widgets, users, plugins and themes and your shop, with undo, on as many sites as you like. Take Pro for code with a safety net, the database and options, and undo that also covers files and snippets, adjustable up to 30 days. Agency is for client sites: all tools and Site Deploy on up to 10 sites. Pro can be tried free for 7 days, no card needed: [alphabridge-mcp.com](https://alphabridge-mcp.com/#pricing)
+Not to get started. The free plugin covers content, page-builder texts, search and replace, media, comments, menus, widgets, users, plugins and themes and your shop, with undo, on as many sites as you like. Take Pro for code with a safety net, the database and options, and undo that also covers files and snippets, adjustable up to 30 days. Agency is for client sites: all tools and Site Deploy on up to 10 sites. Editions and prices: [alphabridge-mcp.com](https://alphabridge-mcp.com/#pricing)
 
 = Is there an affiliate programme? =
 Yes. Recommend AlphaBridge and profit. As an affiliate you profit from every Pro and Agency purchase made through your link, renewals included, paid monthly in US dollars via PayPal. It is open worldwide to anyone over 18 who does not live in a country under a US embargo, customer or not: apply on https://alphabridge-mcp.com/affiliates, where you also find the terms, banners and ready-made texts. The commission comes from sales of the separately sold Pro and Agency editions. This free plugin itself earns none, and it works fully without joining.
@@ -216,7 +216,7 @@ A short review on WordPress.org helps other site owners find the plugin: [write 
 AlphaBridge MCP sends no telemetry and calls no outside service on its own. Four things reach beyond your site, each only when you start them:
 
 * **The hub, optional.** If you connect through the hub at connect.alphabridge-mcp.com, the free service of AlphaBridge MCP that links your sites to Claude and ChatGPT, it calls your site to set up the connection and to pass on the tool calls you make. It keeps your site's access key encrypted and passes content through without storing it. [Terms](https://connect.alphabridge-mcp.com/legal/terms) and [privacy notice](https://connect.alphabridge-mcp.com/legal/privacy).
-* **The app you connect.** Some apps, such as ChatGPT, identify themselves with a small public file. While you approve such an app on your site, your site fetches that file from the app's address. The request carries no content, cookies or tokens from your site. You can switch this off under ChatGPT → "Switch the direct sign-in off" on the plugin's page AlphaBridge → AI Connection.
+* **The app you connect.** Some apps, such as ChatGPT, identify themselves with a small public file. While you approve such an app on your site, your site fetches that file from the app's address. The request carries no content, cookies or tokens from your site. You can switch this off under More settings → Connection check → "Switch the direct sign-in off" on the plugin's page AlphaBridge → AI Connection.
 * **A file you name.** The tool wp_upload_media_from_url downloads the file at the URL you give it.
 * **The other site of a staging pair.** The tool wp_staging_status with check_partner=true asks the address entered as the other site of the pair whether AlphaBridge MCP answers there. The request carries no content, cookies or tokens from your site.
 

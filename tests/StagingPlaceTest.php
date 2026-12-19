@@ -127,7 +127,8 @@ final class StagingPlaceTest extends TestCase {
 		if ( str_starts_with( $way, 'button' ) ) {
 			self::assertStringContainsString( 'name="action" value="ab_mcp_staging_copy"', $html, 'The button posts to its handler.' );
 			self::assertStringContainsString( 'name="_wpnonce"', $html, 'With its nonce.' );
-			self::assertMatchesRegularExpression( '#<button class="ab-btn">Make a staging copy</button>#', $html );
+			// Since O1 (H3): the one box before the big button, everywhere it stands.
+			self::assertMatchesRegularExpression( '#<input type="checkbox" class="ab-place__consent" name="copy_consent" value="1" required>.*<button class="ab-btn ab-btn--big ab-place__go">Make a staging copy</button>#s', $html );
 			self::assertStringContainsString( 'href="' . ( explode( '|', $way )[1] ?? '#ab-staging' ) . '"', $html, 'Other ways beside it.' );
 		} elseif ( '' !== $way ) {
 			self::assertStringContainsString( 'href="' . $way . '"', $html, 'Its way.' );

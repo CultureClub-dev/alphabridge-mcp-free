@@ -1,10 +1,13 @@
-// The choice of assistant on the settings page (assets/admin.js): one panel
-// shows, the blocks that name their assistants in data-for follow, the
-// choice is remembered in this browser, and an address that names a block
-// inside a panel (#ab-oauth-claude, #ab-oauth-chatgpt, #ab-url-auth — where
-// a save, «Check again» or the link under the status line lands) shows that
-// panel whatever was remembered. Runs the real script in a small in-memory
-// stand-in for the DOM: node tests/admin-js-test.mjs
+// The choice of the app in «Connect your AI» on «AI Connection»
+// (assets/admin.js, O1): one part shows, the choice is remembered in this
+// browser, a choice the card no longer offers («other», before O1) falls
+// back to Claude, and an address that names a block inside a part
+// (#ab-oauth-claude, #ab-oauth-chatgpt — where a save, «Let apps sign in»,
+// «Check again» or the link under the status line lands) shows that part
+// whatever was remembered. Then T8 of O1: «Switch on» stays locked until the
+// one box is ticked, and an address or a link to a part under «More
+// settings» unfolds it. Runs the real script in a small in-memory stand-in
+// for the DOM: node tests/admin-js-test.mjs
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -12,12 +15,10 @@ import vm from 'node:vm';
 import assert from 'node:assert/strict';
 
 const code    = readFileSync( join( dirname( fileURLToPath( import.meta.url ) ), '..', 'assets', 'admin.js' ), 'utf8' );
-const CLIENTS = [ 'claude', 'chatgpt', 'cursor', 'other' ];
-const TOKEN   = [ 'cursor', 'other' ];
+const CLIENTS = [ 'claude', 'chatgpt', 'cursor' ];
 
-/** One run of admin.js on a page with the four panels, the token form and
- * the connector-address block (both for cursor and other), the three
- * blocks the addresses name, a remembered choice and an address. */
+/** One run of admin.js on a card with the three parts, the two blocks the
+ * addresses name, a remembered choice and an address. */
 function run( { stored = null, hash = '', storageBlocked = false } ) {
 	const listeners = {};
 	const el = ( attrs, parent = null ) => ( {
@@ -34,12 +35,11 @@ function run( { stored = null, hash = '', storageBlocked = false } ) {
 	} );
 	const buttons = CLIENTS.map( ( c ) => el( { 'data-client': c, 'aria-pressed': 'claude' === c ? 'true' : 'false' } ) );
 	const panels  = CLIENTS.map( ( c ) => el( 'claude' === c ? { 'data-panel': c } : { 'data-panel': c, hidden: '' } ) );
-	const token   = el( { 'data-for': 'cursor other', hidden: '' } );
-	const urlAuth = el( { 'data-for': 'cursor other', hidden: '', id: 'ab-url-auth' } );
 	const byId    = {
 		'ab-oauth-claude':  el( { id: 'ab-oauth-claude' }, panels[ 0 ] ),
 		'ab-oauth-chatgpt': el( { id: 'ab-oauth-chatgpt' }, panels[ 1 ] ),
-		'ab-url-auth':      urlAuth,
+		// Under «More settings», in no part.
+		'ab-url-auth':      el( { id: 'ab-url-auth' } ),
 	};
 	const document = {
 		addEventListener( kind, fn ) { ( listeners[ kind ] = listeners[ kind ] || [] ).push( fn ); },
@@ -47,7 +47,6 @@ function run( { stored = null, hash = '', storageBlocked = false } ) {
 		querySelectorAll( q ) {
 			if ( '.ab-client' === q ) { return buttons; }
 			if ( '.ab-panel' === q ) { return panels; }
-			if ( '#ab-connect [data-for]' === q ) { return [ token, urlAuth ]; }
 			return [];
 		},
 		getElementById( id ) { return byId[ id ] || null; },
@@ -66,11 +65,8 @@ function run( { stored = null, hash = '', storageBlocked = false } ) {
 	const shown = () => {
 		const visible = panels.filter( ( p ) => ! p.hidden ).map( ( p ) => p.attrs[ 'data-panel' ] );
 		const pressed = buttons.filter( ( b ) => 'true' === b.attrs[ 'aria-pressed' ] ).map( ( b ) => b.attrs[ 'data-client' ] );
-		assert.equal( visible.length, 1, 'exactly one panel shows' );
-		assert.deepEqual( pressed, visible, 'the pressed button is the shown panel' );
-		for ( const block of [ token, urlAuth ] ) {
-			assert.equal( block.hidden, ! TOKEN.includes( visible[ 0 ] ), 'the blocks for cursor and other follow' );
-		}
+		assert.equal( visible.length, 1, 'exactly one part shows' );
+		assert.deepEqual( pressed, visible, 'the pressed button is the part shown' );
 		return visible[ 0 ];
 	};
 	const click = ( client ) => {
@@ -86,7 +82,6 @@ const expectStart = ( stored, hash, storageBlocked ) => {
 	let expected = ! storageBlocked && CLIENTS.includes( stored ) ? stored : 'claude';
 	if ( '#ab-oauth-claude' === hash ) { expected = 'claude'; }
 	if ( '#ab-oauth-chatgpt' === hash ) { expected = 'chatgpt'; }
-	if ( '#ab-url-auth' === hash && ! TOKEN.includes( expected ) ) { expected = 'cursor'; }
 	return expected;
 };
 
@@ -97,7 +92,7 @@ for ( const storageBlocked of [ false, true ] ) {
 			const want = expectStart( stored, hash, storageBlocked );
 			assert.equal( page.shown(), want, `start: stored=${ stored } hash=${ hash } blocked=${ storageBlocked }` );
 			cases++;
-			// Every click shows that panel and, where storage works, remembers it.
+			// Every click shows that part and, where storage works, remembers it.
 			for ( const client of CLIENTS ) {
 				page.click( client );
 				assert.equal( page.shown(), client, `click ${ client }` );
@@ -108,6 +103,182 @@ for ( const storageBlocked of [ false, true ] ) {
 			}
 		}
 	}
+}
+
+/* ---- T8 of O1 on a stand-in of «AI Connection»: the switch, the card with
+ * its three parts and «More settings» with its three folded rows, as
+ * AB_MCP_Admin draws them (AIConnectionPageTest). ---- */
+function runConnectionPage( { hash = '', stored = null } ) {
+	const docListeners = {};
+	const simple = ( one ) => {
+		const m = /^([a-z]+)?((?:#[\w-]+|\.[\w-]+|\[[\w-]+(?:\^?="[^"]*")?\])*)$/i.exec( one );
+		if ( ! m ) {
+			throw new Error( 'selector not supported by the stand-in: ' + one );
+		}
+		const parts = m[ 2 ].match( /#[\w-]+|\.[\w-]+|\[[^\]]+\]/g ) || [];
+		return ( n ) => ( ! m[ 1 ] || n.tagName === m[ 1 ].toUpperCase() ) && parts.every( ( p ) => {
+			if ( '#' === p[ 0 ] ) { return n.attrs.id === p.slice( 1 ); }
+			if ( '.' === p[ 0 ] ) { return ( n.attrs.class || '' ).split( ' ' ).includes( p.slice( 1 ) ); }
+			const a = /^\[([\w-]+)(?:(\^?)="([^"]*)")?\]$/.exec( p );
+			if ( ! ( a[ 1 ] in n.attrs ) ) { return false; }
+			if ( undefined === a[ 3 ] ) { return true; }
+			return a[ 2 ] ? String( n.attrs[ a[ 1 ] ] ).startsWith( a[ 3 ] ) : String( n.attrs[ a[ 1 ] ] ) === a[ 3 ];
+		} );
+	};
+	const matches = ( n, sel ) => sel.split( ',' ).some( ( complex ) => {
+		const chain = complex.trim().split( /\s*>\s*|\s+/ ).map( simple );
+		if ( ! chain[ chain.length - 1 ]( n ) ) { return false; }
+		let i = chain.length - 2;
+		for ( let up = n.parentElement; up && i >= 0; up = up.parentElement ) {
+			if ( up.attrs && chain[ i ]( up ) ) { i--; }
+		}
+		return i < 0;
+	} );
+	const node = ( tagName, attrs = {}, children = [] ) => {
+		const n = {
+			tagName, attrs, children, parentElement: null, hidden: 'hidden' in attrs, open: 'open' in attrs,
+			value: attrs.value || '', textContent: '', checked: false, disabled: false, dataset: {}, listeners: {},
+			classList: {
+				contains: ( c ) => ( attrs.class || '' ).split( ' ' ).includes( c ),
+				add: ( c ) => { if ( ! ( attrs.class || '' ).split( ' ' ).includes( c ) ) { attrs.class = ( ( attrs.class || '' ) + ' ' + c ).trim(); } },
+				remove: ( c ) => { attrs.class = ( attrs.class || '' ).split( ' ' ).filter( ( x ) => x !== c ).join( ' ' ); },
+				toggle() {},
+			},
+			getAttribute( k ) { return k in this.attrs ? this.attrs[ k ] : null; },
+			setAttribute( k, v ) { this.attrs[ k ] = String( v ); },
+			addEventListener( kind, fn ) { ( this.listeners[ kind ] = this.listeners[ kind ] || [] ).push( fn ); },
+			dispatch( kind, extra = {} ) {
+				const e = { type: kind, target: this, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }, ...extra };
+				for ( let c = this; c; c = c.parentElement ) {
+					for ( const fn of c.listeners[ kind ] || [] ) { fn( e ); }
+				}
+				for ( const fn of docListeners[ kind ] || [] ) { fn( e ); }
+				return e;
+			},
+			focus() { document.activeElement = this; },
+			contains( other ) { for ( let c = other; c; c = c.parentElement ) { if ( c === this ) { return true; } } return false; },
+			matches( sel ) { return matches( this, sel ); },
+			closest( sel ) { for ( let c = this; c && c.attrs; c = c.parentElement ) { if ( matches( c, sel ) ) { return c; } } return null; },
+			all() { return this.children.flatMap( ( c ) => [ c, ...c.all() ] ); },
+			querySelector( sel ) { return this.all().find( ( c ) => matches( c, sel ) ) || null; },
+			querySelectorAll( sel ) { return this.all().filter( ( c ) => matches( c, sel ) ); },
+			scrollIntoView() { this.scrolled = true; },
+		};
+		for ( const c of children ) { c.parentElement = n; }
+		return n;
+	};
+	// The switch and its one box.
+	const sw     = node( 'BUTTON', { type: 'submit', form: 'ab-mode-form', class: 'ab-power', role: 'switch', 'aria-checked': 'false', 'aria-expanded': 'false' } );
+	const box    = node( 'INPUT', { type: 'checkbox', name: 'confirm_full', value: '1', required: '' } );
+	const go     = node( 'BUTTON', { type: 'submit', class: 'ab-btn ab-mode__go' } );
+	const cancel = node( 'BUTTON', { type: 'button', class: 'ab-btn ab-btn--ghost ab-mode__cancel', hidden: '' } );
+	const dlg    = node( 'DIV', { class: 'ab-mode__dialog', id: 'ab-mode-confirm' }, [ node( 'LABEL', { class: 'ab-mode__confirm' }, [ box ] ), node( 'P', { class: 'ab-mode__actions' }, [ go, cancel ] ) ] );
+	const form   = node( 'FORM', { method: 'post', class: 'ab-mode__form', id: 'ab-mode-form' }, [ dlg ] );
+	const mode   = node( 'SECTION', { class: 'ab-mode ab-mode--read', id: 'ab-mode' }, [ node( 'DIV', { class: 'ab-mode__head' }, [ sw ] ), form ] );
+	// The card: the three apps and their parts.
+	const buttons = CLIENTS.map( ( c ) => node( 'BUTTON', { type: 'button', class: 'ab-client', 'data-client': c, 'aria-pressed': 'claude' === c ? 'true' : 'false' } ) );
+	const panels  = CLIENTS.map( ( c ) => node( 'DIV', Object.assign( { class: 'ab-panel', id: 'ab-panel-' + c, 'data-panel': c }, 'claude' === c ? {} : { hidden: '' } ), 'cursor' === c ? [ node( 'A', { class: 'ab-more', href: '#ab-token' } ) ] : [ node( 'DIV', { class: 'ab-signin-part', id: 'ab-oauth-' + c } ) ] ) );
+	const connect = node( 'DIV', { class: 'ab-card ab-connect', id: 'ab-connect' }, [ node( 'DIV', { class: 'ab-clients' }, buttons ), ...panels ] );
+	// «More settings», open, with its three folded rows.
+	const row = ( inner ) => node( 'DETAILS', { class: 'ab-moreset__row' }, [ node( 'SUMMARY', { class: 'ab-moreset__head' } ), node( 'DIV', { class: 'ab-moreset__body' }, inner ) ] );
+	const tool    = node( 'DIV', { class: 'ab-tool-row', id: 'ab-tool-wp_list_posts' } );
+	const reveal  = node( 'DIV', { class: 'ab-reveal', hidden: '' } );
+	const rows    = [
+		row( [ node( 'DIV', { class: 'ab-card ab-doctor', id: 'ab-doctor' } ), node( 'SECTION', { class: 'ab-setting', id: 'ab-signin' } ) ] ),
+		row( [ node( 'SECTION', { class: 'ab-card ab-fine', id: 'ab-fine' }, [ tool ] ) ] ),
+		row( [ node( 'DIV', { class: 'ab-token', id: 'ab-token' } ), reveal, node( 'SECTION', { class: 'ab-setting', id: 'ab-url-auth' } ) ] ),
+	];
+	const more = node( 'DETAILS', { class: 'ab-moreset', id: 'ab-more-settings', open: '' }, [ node( 'SUMMARY', { class: 'ab-moreset__summary' } ), node( 'DIV', { class: 'ab-moreset__rows' }, rows ) ] );
+	const rotate = node( 'BUTTON', { type: 'button', class: 'ab-btn ab-btn--ghost ab-btn--sm ab-rotate', 'data-hash': 'h1', 'data-confirm': 'Rotate?' } );
+	const conns  = node( 'DIV', { class: 'ab-card ab-connections', id: 'ab-connections' }, [ rotate ] );
+	const body   = node( 'BODY', {}, [ node( 'DIV', { class: 'wrap ab-mcp' }, [ node( 'H1' ), node( 'HR', { class: 'wp-header-end' } ), node( 'DIV', { class: 'ab-main' }, [ mode, connect, conns, more ] ) ] ) ] );
+	const document = {
+		body,
+		activeElement: body,
+		addEventListener( kind, fn ) { ( docListeners[ kind ] = docListeners[ kind ] || [] ).push( fn ); },
+		querySelector( sel ) { return body.querySelector( sel ); },
+		querySelectorAll( sel ) { return body.querySelectorAll( sel ); },
+		getElementById( id ) { return body.all().find( ( c ) => c.attrs.id === id ) || null; },
+	};
+	const window = {
+		abMcpAdmin: { ajaxUrl: 'https://example.test/wp-admin/admin-ajax.php', nonce: 'n', screen: 'connection', stagingAnchors: [], stagingUrl: '' },
+		location: { hash, replace() {} },
+		localStorage: { getItem() { return stored; }, setItem( k, v ) { stored = v; } },
+		addEventListener() {},
+		FormData: class { constructor() { this.fields = {}; } append( k, v ) { this.fields[ k ] = v; } },
+		fetch() { return Promise.resolve( { json: () => Promise.resolve( { success: true, data: { token: 'tok', endpoint: 'https://example.test/wp-json/mcp', pathAuth: false } } ) } ); },
+		alert( msg ) { throw new Error( 'alert: ' + msg ); },
+		confirm() { return true; },
+	};
+	vm.runInNewContext( code, { document, window, console, navigator: {}, setTimeout } );
+	const visible = () => panels.filter( ( p ) => ! p.hidden ).map( ( p ) => p.attrs[ 'data-panel' ] );
+	return { sw, box, go, cancel, dlg, form, buttons, panels, rows, more, tool, reveal, rotate, visible, document };
+}
+
+{
+	// The choice shows exactly one part, Claude first; «other» of before falls back.
+	for ( const stored of [ null, 'other', 'chatgpt' ] ) {
+		const page = runConnectionPage( { stored } );
+		assert.deepEqual( page.visible(), [ 'other' === stored || null === stored ? 'claude' : stored ], `stored ${ stored }` );
+		for ( const b of page.buttons ) {
+			b.dispatch( 'click' );
+			assert.deepEqual( page.visible(), [ b.attrs[ 'data-client' ] ], 'one part after a click' );
+		}
+		cases++;
+	}
+}
+{
+	// «Switch on» is locked until the one box is ticked.
+	const page = runConnectionPage( {} );
+	assert.equal( page.dlg.hidden, true, 'the box waits folded under the switch' );
+	assert.equal( page.cancel.hidden, false, '«Cancel» shows with the script' );
+	page.sw.dispatch( 'click' );
+	assert.equal( page.dlg.hidden, false, 'the switch unfolds the box' );
+	assert.equal( page.sw.attrs[ 'aria-expanded' ], 'true' );
+	assert.equal( page.box.checked, false );
+	assert.equal( page.go.disabled, true, '«Switch on» locked without the box' );
+	page.box.checked = true;
+	page.box.dispatch( 'change' );
+	assert.equal( page.go.disabled, false, 'ticked: «Switch on» works' );
+	page.box.checked = false;
+	page.box.dispatch( 'change' );
+	assert.equal( page.go.disabled, true, 'unticked again: locked again' );
+	assert.equal( page.form.dispatch( 'submit' ).defaultPrevented, true, 'without the box the form is not sent' );
+	page.box.checked = true;
+	page.box.dispatch( 'change' );
+	assert.equal( page.form.dispatch( 'submit' ).defaultPrevented, false, 'with it, it is' );
+	page.cancel.dispatch( 'click' );
+	assert.equal( page.dlg.hidden, true, '«Cancel» folds it' );
+	cases++;
+}
+{
+	// An address naming a part under «More settings» opens its row.
+	for ( const [ hash, i ] of [ [ '#ab-fine', 1 ], [ '#ab-tool-wp_list_posts', 1 ], [ '#ab-url-auth', 2 ], [ '#ab-signin', 0 ], [ '#ab-doctor', 0 ] ] ) {
+		const page = runConnectionPage( { hash } );
+		assert.equal( page.rows[ i ].open, true, hash + ' opens its row' );
+		assert.equal( page.rows.filter( ( r ) => r.open ).length, 1, hash + ': only that row' );
+		assert.equal( page.more.open, true );
+		cases++;
+	}
+	const page = runConnectionPage( {} );
+	assert.equal( page.rows.filter( ( r ) => r.open ).length, 0, 'without an address every row is folded' );
+	// The link «Address with token» in Cursor's part opens the row.
+	page.buttons[ 2 ].dispatch( 'click' );
+	page.panels[ 2 ].children[ 0 ].dispatch( 'click' );
+	assert.equal( page.rows[ 2 ].open, true, 'the link to the token form opens its row' );
+	cases++;
+}
+{
+	// A token shows once: rotated under «Your connections», the reveal opens
+	// its folded row «Address with token», or the token would be lost.
+	const page = runConnectionPage( {} );
+	assert.equal( page.rows[ 2 ].open, false );
+	page.rotate.dispatch( 'click' );
+	await new Promise( ( r ) => setTimeout( r, 0 ) );
+	assert.equal( page.reveal.hidden, false, 'the reveal shows' );
+	assert.equal( page.rows[ 2 ].open, true, 'in its opened row' );
+	assert.equal( page.reveal.scrolled, true, 'and is scrolled to' );
+	cases++;
 }
 /* ---- The preview protection: switching on over ajax shows the password once
  * and, where the loader for wp-activate.php could not be written, the note
@@ -412,7 +583,9 @@ async function runStagingPage( { hash = '', open = true } ) {
 	details.open    = open;
 	const stateLine = node( 'P', { class: 'ab-direct__status ab-staging-card__state' } );
 	const card      = node( 'SECTION', { id: 'ab-staging-card', class: 'ab-card ab-staging-card' }, [ node( 'P', { class: 'ab-eyebrow' } ), node( 'H2', { id: 'ab-staging-card-title', class: 'ab-card__title' } ), stateLine, details ] );
-	const wrap      = node( 'DIV', { class: 'wrap ab-mcp ab-mcp--staging' }, [ node( 'H1' ), node( 'P', { class: 'ab-lead' } ), node( 'HR', { class: 'wp-header-end' } ), node( 'DIV', { class: 'ab-main' }, [ card ] ) ] );
+	// Since O1 the card stands in «More settings», folded (14a).
+	const more      = node( 'DETAILS', { class: 'ab-moreset ab-moreset--staging' }, [ node( 'SUMMARY', { class: 'ab-moreset__summary' } ), card ] );
+	const wrap      = node( 'DIV', { class: 'wrap ab-mcp ab-mcp--staging' }, [ node( 'H1', { class: 'ab-title' } ), node( 'P', { class: 'ab-lead' } ), node( 'HR', { class: 'wp-header-end' } ), node( 'DIV', { class: 'ab-main' }, [ more ] ) ] );
 	const body      = node( 'BODY', {}, [ wrap ] );
 	const document = {
 		body,
@@ -442,13 +615,14 @@ async function runStagingPage( { hash = '', open = true } ) {
 		}
 		await new Promise( ( r ) => setTimeout( r, 0 ) );
 	};
-	return { sent, click, onBtn, renewBtn, offForm, password, reveal, status, details, summary, preview, replaced };
+	return { sent, click, onBtn, renewBtn, offForm, password, reveal, status, details, summary, preview, replaced, more };
 }
 
 {
 	// Landing after «Switch off» (…#ab-preview) on a card the user folded.
 	const page = await runStagingPage( { hash: '#ab-preview', open: false } );
 	assert.equal( page.details.open, true, 'the address opens the folded card at the part it names' );
+	assert.equal( page.more.open, true, 'and «More settings» around it' );
 	assert.equal( page.preview.scrolled, true, 'and lands on it' );
 	assert.equal( page.sent.length, 0, 'loading sends nothing' );
 	assert.deepEqual( page.replaced, [], '«Staging» itself never leads on' );
@@ -1014,6 +1188,36 @@ const recent = () => JSON.stringify( { click: Date.now() - 60000 } );
 	const open = runAuto( { forms: [ 'open' ], store: tab.store, clock, session: {} } );
 	open.tick();
 	assert.deepEqual( open.sent.map( ( s ) => [ s.fields.action, s.fields.pickup ] ), [ [ 'ab_mcp_transfer_pickup', 'begin' ] ], 'fetching begins without a click' );
+	cases++;
+}
+
+/* ---- «Make a staging copy» on «Staging» (O1, part 3): the button stays
+ * locked until its one box is ticked, and locks again when the box is
+ * cleared; a change elsewhere leaves it as it is. ---- */
+{
+	const listeners = {};
+	const go   = { disabled: false };
+	const form = { querySelector( sel ) { return '.ab-place__go' === sel ? go : null; } };
+	const box  = { form, checked: false, classList: { contains: ( c ) => 'ab-place__consent' === c } };
+	const other = { form, checked: true, classList: { contains: () => false } };
+	const document = {
+		addEventListener( kind, fn ) { ( listeners[ kind ] = listeners[ kind ] || [] ).push( fn ); },
+		querySelector() { return null; },
+		querySelectorAll( sel ) { return '.ab-place__consent' === sel ? [ box ] : []; },
+		getElementById() { return null; },
+	};
+	const window = { abMcpAdmin: { ajaxUrl: '', nonce: 'n', screen: 'staging', stagingAnchors: [], stagingUrl: '' }, location: { hash: '' }, localStorage: { getItem() { return null; }, setItem() {} }, addEventListener() {} };
+	vm.runInNewContext( code, { document, window, console } );
+	const change = ( target ) => { for ( const fn of listeners.change || [] ) { fn( { target } ); } };
+	assert.equal( go.disabled, true, 'locked until the box is ticked' );
+	change( other );
+	assert.equal( go.disabled, true, 'another field leaves it locked' );
+	box.checked = true;
+	change( box );
+	assert.equal( go.disabled, false, 'ticked: «Make a staging copy» works' );
+	box.checked = false;
+	change( box );
+	assert.equal( go.disabled, true, 'cleared: locked again' );
 	cases++;
 }
 

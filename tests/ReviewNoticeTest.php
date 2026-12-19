@@ -1,7 +1,8 @@
 <?php
 /**
- * Der einmalige Bewertungshinweis, eine Leiste am Fuss des farbigen Kopfs der
- * Einstellungsseite (Variante C, Entscheid Thomas 05.10.2026).
+ * Der einmalige Bewertungshinweis, eine Leiste auf der Seite «AI Connection»
+ * (Variante C, Entscheid Thomas 05.10.2026); bis O1 am Fuss des farbigen
+ * Kopfs, seit O1 (Kopf aufgelöst) direkt unter der Karte «Connect your AI».
  *
  * Er soll erst erscheinen, wenn eine Site das Plugin wirklich benutzt hat, und
  * nach «Nicht mehr fragen» nie wieder — auch nicht nach einem Update. Jede
@@ -23,7 +24,6 @@ use AB_MCP_Settings;
 use AbTestExit;
 use DOMDocument;
 use DOMXPath;
-use ReflectionMethod;
 
 final class ReviewNoticeTest extends TestCase {
 
@@ -209,13 +209,15 @@ final class ReviewNoticeTest extends TestCase {
 	}
 
 	public function test_the_strip_stands_at_the_foot_of_the_header(): void {
+		// Seit O1 gibt es den Kopf nicht mehr: die Leiste steht einmal auf der
+		// Seite, direkt unter der Karte «Connect your AI».
 		update_option( AB_MCP_Review_Notice::OPTION, array( 'first_call' => time() - 20 * self::DAY, 'calls' => AB_MCP_Review_Notice::MIN_CALLS ) );
-		$x = $this->xpath( $this->hero() );
-		$this->assertSame( 1, $x->query( '//div[contains(@class,"ab-hero")]/div[@class="ab-review"]' )->length, 'im Kopf' );
-		$this->assertSame( 0, $x->query( '//div[contains(@class,"ab-hero")]/div[@class="ab-review"]/following-sibling::*' )->length, 'als letztes Element des Kopfs' );
+		$x = $this->xpath( $this->page() );
+		$this->assertSame( 1, $x->query( '//div[@class="ab-review"]' )->length, 'einmal auf der Seite' );
+		$this->assertSame( 1, $x->query( '//div[@id="ab-connect"]/following-sibling::*[1][@class="ab-review"]' )->length, 'direkt unter der Karte «Connect your AI»' );
 
 		AB_MCP_Review_Notice::dismiss();
-		$this->assertSame( 0, $this->xpath( $this->hero() )->query( '//div[@class="ab-review"]' )->length, 'nach der Antwort nicht mehr' );
+		$this->assertSame( 0, $this->xpath( $this->page() )->query( '//div[@class="ab-review"]' )->length, 'nach der Antwort nicht mehr' );
 	}
 
 	/** Follow «Write a review» as an administrator, or as someone without the page. */
@@ -232,9 +234,17 @@ final class ReviewNoticeTest extends TestCase {
 		self::fail( 'handle_review_go ended without a redirect or a refusal.' );
 	}
 
-	private function hero(): string {
-		$m = new ReflectionMethod( AB_MCP_Admin::class, 'hero_html' );
-		return (string) $m->invoke( new AB_MCP_Admin(), array(), array() );
+	/** Die Seite «AI Connection», wie ein Administrator sie sieht. */
+	private function page(): string {
+		ab_test_add_user( 3 );
+		$GLOBALS['ab_test_current_user'] = 3;
+		$GLOBALS['ab_test_can']          = static fn( string $cap ): bool => 'manage_options' === $cap;
+		$registry                        = new \AB_MCP_Tool_Registry();
+		$registry->set_current_group( 'content', 'Posts & Pages' );
+		$registry->register( 'wp_list_posts', array( 'description' => 'List posts.' ) );
+		ob_start();
+		( new AB_MCP_Admin( $registry ) )->render();
+		return (string) ob_get_clean();
 	}
 
 	private function xpath( string $html ): DOMXPath {

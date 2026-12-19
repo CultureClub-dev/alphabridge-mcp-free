@@ -1,15 +1,16 @@
 <?php
 /**
- * The line in the settings screen's side column that invites to the affiliate
- * programme.
+ * The line in the card «Help» of «AI Connection» that invites to the
+ * affiliate programme (until O1 in the side column of the page, which the
+ * page no longer has).
  *
  * It advertises inside the bounds WordPress.org sets: only on this plugin's own
  * settings page, a link without tracking to the programme's page on the product
  * website, and it says that the commission comes from Pro and Agency sales —
  * never from this free plugin. Where the Pro add-on shows the site's own
  * affiliate state, its box takes the line's place: an add-on answers the filter
- * `ab_mcp_affiliate_invite`, and an older Pro that hangs its affiliate box on the
- * side column without answering keeps the line away.
+ * `ab_mcp_affiliate_invite`, and an older Pro that hangs its affiliate box on
+ * `ab_mcp_admin_side_boxes` without answering keeps the line away.
  *
  * @package AlphaBridge_MCP
  */
@@ -31,6 +32,19 @@ final class AffiliateInviteTest extends TestCase {
 	private function call( string $method ): string {
 		$m = new ReflectionMethod( AB_MCP_Admin::class, $method );
 		return (string) $m->invoke( new AB_MCP_Admin() );
+	}
+
+	/** The page «AI Connection», as an administrator sees it. */
+	private function page(): string {
+		ab_test_add_user( 3 );
+		$GLOBALS['ab_test_current_user'] = 3;
+		$GLOBALS['ab_test_can']          = static fn( string $cap ): bool => 'manage_options' === $cap;
+		$registry = new \AB_MCP_Tool_Registry();
+		$registry->set_current_group( 'content', 'Posts & Pages' );
+		$registry->register( 'wp_list_posts', array( 'description' => 'List posts.' ) );
+		ob_start();
+		( new AB_MCP_Admin( $registry ) )->render();
+		return (string) ob_get_clean();
 	}
 
 	private function edition( string $edition ): void {
@@ -139,25 +153,32 @@ final class AffiliateInviteTest extends TestCase {
 	}
 
 	public function testOrderInTheSideColumnOfAFreeSite(): void {
-		$html = $this->call( 'sidebar_html' );
+		// Since O1 there is no side column: the card «AlphaBridge Pro» stands
+		// after the switch, the guides and the invitation in the card «Help».
+		$html = $this->page();
 
-		$pro    = strpos( $html, 'class="postbox ab-pro"' );
+		$pro    = strpos( $html, 'class="ab-card ab-procard"' );
+		$help   = strpos( $html, 'class="ab-card ab-help"' );
+		$guides = strpos( $html, 'class="ab-help__links"' );
 		$invite = strpos( $html, 'class="ab-invite"' );
-		$guides = strpos( $html, 'class="ab-card ab-guides"' );
 		self::assertIsInt( $pro );
-		self::assertIsInt( $invite );
+		self::assertIsInt( $help );
 		self::assertIsInt( $guides );
-		self::assertTrue( $pro < $invite && $invite < $guides, 'Pro box, then the invitation, then the guides.' );
+		self::assertIsInt( $invite );
+		self::assertSame( 1, substr_count( $html, 'class="ab-invite"' ), 'The invitation once on the page.' );
+		self::assertTrue( $pro < $help && $help < $guides && $guides < $invite, 'The card Pro, then in «Help» the guides, then the invitation.' );
 	}
 
 	public function testOnASiteWithProTheLineTakesThePlaceOfTheProBox(): void {
-		// The owner unlock and a Pro add-on that answers true: no Pro box, the line first.
+		// The owner unlock and a Pro add-on that answers true: no card Pro, the
+		// line right after the guides in «Help».
 		$this->edition( 'agency' );
 		add_filter( 'ab_mcp_affiliate_invite', '__return_true' );
-		$html = $this->call( 'sidebar_html' );
+		$html = $this->page();
 
-		self::assertStringNotContainsString( 'class="postbox ab-pro"', $html );
-		self::assertStringStartsWith( '<div class="ab-side"><div class="ab-invite">', $html );
+		self::assertStringNotContainsString( 'ab-procard', $html );
+		self::assertSame( 1, substr_count( $html, 'class="ab-invite"' ) );
+		self::assertStringContainsString( '</p><div class="ab-invite">', $this->call( 'help_card_html' ) );
 	}
 
 	/**

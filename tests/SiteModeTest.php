@@ -23,9 +23,9 @@
  *   on, and add-ons switch their items on through ab_mcp_reset_switches; an
  *   update alone resets nothing, and switching off keeps the switches.
  * - Only an administrator switches, with the form's own nonce; on only with
- *   the first box under the notice (version 3) ticked, the second, the
- *   agreement to the Terms of Use, too where no paid licence is reported,
- *   and for the notice in force, in the wording the form showed. Who, when,
+ *   the one box (version 4) ticked, which carries the agreement to the Terms
+ *   of Use where no paid licence is reported, and for the wording in force,
+ *   as the form showed it. Who, when,
  *   which notice in which wording, whether and to which version of the
  *   terms, which edition, which plugin version and how (settings page or
  *   code) is recorded in the option, in the history and in the log; code
@@ -42,9 +42,10 @@
  *   saved off, and without a saved switch the old default, off — unless it
  *   is marked Mighty only since the site mode ('mighty_since').
  * - The switch is the first thing on the settings page, a button with role
- *   switch; its card says for whom it holds, what off and on mean (an add-on
- *   adds what its tools read), and with write access on since when and by
- *   whom; the band counts only what can run.
+ *   switch; its card says in one line what the state means, without Pro
+ *   what comes with Pro, what the tools read with write access off beyond
+ *   the ordinary (an add-on adds what its tools read), and with write access
+ *   on since when and by whom; the band counts only what can run.
  * - The server instructions say in one sentence that write access is off,
  *   whatever a filter does.
  *
@@ -190,7 +191,6 @@ final class SiteModeTest extends TestCase {
 			'notice_version' => AB_MCP_Site_Mode::NOTICE_VERSION,
 			'notice_hash'    => AB_MCP_Site_Mode::notice_hash(),
 			'confirm_full'   => '1',
-			'agree_terms'    => '1',
 		);
 	}
 
@@ -866,9 +866,12 @@ final class SiteModeTest extends TestCase {
 			'1' => 'e63a129b792c19f2ffa0625d200070fa821bd84ba172150a7c24264399a3b310',
 			'2' => '9d40c270e3b9d177b5288343d51db17690e5d39ee3baf2620e7c5051d9f083e6',
 			'3' => '159bf25fdc79e68dcfac40e990dd63441eae65481a8f3a881d46f4e953e60606',
+			// Version 4 got its second line under the box (backup) before any
+			// release (decision Thomas 18.12.2026 23:54:07, option A).
+			'4' => 'ff7e3c15d2318397f98bb3399fb9f9684b37f7b34bb98233a93c5caeeec0c2b8',
 		);
 
-		self::assertSame( '3', AB_MCP_Site_Mode::NOTICE_VERSION, 'The notice of write access is version 3: two boxes, the second for the Terms of Use.' );
+		self::assertSame( '4', AB_MCP_Site_Mode::NOTICE_VERSION, 'The wording of write access is version 4: one box, with the Terms of Use where no paid licence makes them unnecessary.' );
 		self::assertArrayHasKey( AB_MCP_Site_Mode::NOTICE_VERSION, $hashes );
 		self::assertSame( $hashes[ AB_MCP_Site_Mode::NOTICE_VERSION ], AB_MCP_Site_Mode::notice_hash() );
 	}
@@ -883,7 +886,7 @@ final class SiteModeTest extends TestCase {
 		self::assertSame( '', $record['terms_version'] );
 		self::assertSame( 'Write access on since ' . wp_date( 'Y-m-d H:i', $record['time'] ) . ' · set by code, not confirmed on this page · every connection keeps its access level', AB_MCP_Site_Mode::full_since_text() );
 		$log = self::mode_log();
-		self::assertStringContainsString( 'by code, without the box on the page AlphaBridge → AI Connection; notice version 3 not confirmed; terms of use not agreed', end( $log )['message'] );
+		self::assertStringContainsString( 'by code, without the box on the page AlphaBridge → AI Connection; notice version 4 not confirmed; terms of use not agreed', end( $log )['message'] );
 		self::assertStringNotContainsString( ' confirmed,', end( $log )['message'] );
 
 		// Anything but the form's own word is code.
@@ -1056,30 +1059,33 @@ final class SiteModeTest extends TestCase {
 	/* ------------------------------------------ the agreement to the terms */
 
 	/** @return array<string,array{0:array}> */
-	public static function termsNotAgreed(): array {
+	public static function termsFieldOfVersionThree(): array {
 		$base = self::full_post();
-		$none = $base;
-		unset( $none['agree_terms'] );
 		return array(
-			'box not sent' => array( $none ),
-			'box empty'    => array( array( 'agree_terms' => '' ) + $base ),
-			'box "on"'     => array( array( 'agree_terms' => 'on' ) + $base ),
+			'not sent'    => array( $base ),
+			'empty'       => array( array( 'agree_terms' => '' ) + $base ),
+			'"on"'        => array( array( 'agree_terms' => 'on' ) + $base ),
+			'ticked'      => array( array( 'agree_terms' => '1' ) + $base ),
 		);
 	}
 
-	#[DataProvider( 'termsNotAgreed' )]
-	public function testWithoutAPaidLicenceFullNeedsTheAgreementToTheTerms( array $post ): void {
+	#[DataProvider( 'termsFieldOfVersionThree' )]
+	public function testWithoutAPaidLicenceTheOneBoxAgreesToTheTerms( array $post ): void {
+		// The second box of version 3 is gone; whatever a request sends under
+		// its name changes nothing: the one box carried the terms.
 		$exit = $this->post( 'handle_site_mode', $post );
 
-		self::assertSame( 'mode_terms', self::notice_of( $exit ) );
-		self::assertFalse( AB_MCP_Site_Mode::is_full() );
-		self::assertNull( AB_MCP_Site_Mode::confirmation() );
-		self::assertSame( array(), self::mode_log() );
+		self::assertSame( 'mode_full', self::notice_of( $exit ) );
+		$record = AB_MCP_Site_Mode::confirmation();
+		self::assertTrue( $record['terms_agreed'] );
+		self::assertSame( AB_MCP_Site_Mode::TERMS_VERSION, $record['terms_version'] );
+		self::assertStringStartsWith( $record['terms_text'] . ' ', $record['checkbox_text'], 'The box opened with the sentence of the terms.' );
 	}
 
-	#[DataProvider( 'termsNotAgreed' )]
-	public function testWithAPaidLicenceTheTermsBoxIsOfferedNotRequired( array $post ): void {
+	#[DataProvider( 'termsFieldOfVersionThree' )]
+	public function testWithAPaidLicenceTheBoxCarriesNoTermsAndAgreesToNone( array $post ): void {
 		add_filter( 'ab_mcp_site_edition', static fn(): string => 'pro' );
+		$post['notice_hash'] = AB_MCP_Site_Mode::notice_hash();
 
 		$exit = $this->post( 'handle_site_mode', $post );
 
@@ -1088,28 +1094,29 @@ final class SiteModeTest extends TestCase {
 		self::assertFalse( $record['terms_agreed'] );
 		self::assertSame( '', $record['terms_version'] );
 		self::assertSame( 'pro', $record['edition'] );
-		self::assertSame( AB_MCP_Site_Mode::terms_text(), $record['terms_text'], 'The box was on the screen all the same.' );
+		self::assertSame( '', $record['terms_text'], 'No sentence about the terms was on the screen.' );
 		self::assertStringContainsString( 'terms of use not agreed (pro)', self::mode_log()[0]['message'] );
 		self::assertFalse( AB_MCP_Site_Mode::terms_pending(), 'With a licence nothing is pending.' );
 	}
 
-	public function testWithAPaidLicenceTickingTheBoxAgreesToo(): void {
+	public function testAFormLoadedBeforeTheLicenceChangedIsRefused(): void {
+		// Loaded on the free edition (the box with the terms), sent after Pro
+		// reported a licence: the box no longer reads as it did.
+		$post = self::full_post();
 		add_filter( 'ab_mcp_site_edition', static fn(): string => 'agency' );
 
-		$record = $this->confirm_full();
-
-		self::assertTrue( $record['terms_agreed'] );
-		self::assertSame( AB_MCP_Site_Mode::TERMS_VERSION, $record['terms_version'] );
-		self::assertSame( 'agency', $record['edition'] );
+		self::assertSame( 'mode_stale', self::notice_of( $this->post( 'handle_site_mode', $post ) ) );
+		self::assertFalse( AB_MCP_Site_Mode::is_full() );
+		self::assertNull( AB_MCP_Site_Mode::confirmation() );
 	}
 
-	public function testWithAPaidLicenceTheCardOffersTheBoxAndSaysWhy(): void {
+	public function testWithAPaidLicenceTheCardShowsOneBoxWithoutTheTerms(): void {
 		add_filter( 'ab_mcp_site_edition', static fn(): string => 'pro' );
 		$x = $this->xpath( $this->admin( 'mode_card_html' ) );
 
-		$terms = $x->query( '//input[@name="agree_terms"]' )->item( 0 );
-		self::assertFalse( $terms->hasAttribute( 'required' ) );
-		self::assertSame( 'Optional with your licence: the terms already apply from your purchase.', trim( $x->query( '//*[contains(@class, "ab-mode__terms-note")]' )->item( 0 )->textContent ) );
+		self::assertSame( 0, $x->query( '//input[@name="agree_terms"]' )->length );
+		self::assertSame( 'My AI can change this site at once, at my own risk; not everything can be undone.', trim( $x->query( '//input[@name="confirm_full"]' )->item( 0 )->parentNode->textContent ) );
+		self::assertSame( 1, $x->query( '//p[contains(@class, "ab-mode__terms-link")]/a' )->length, 'The link to the terms stays.' );
 	}
 
 	public function testCodeNeverAgreesToTheTerms(): void {
@@ -1125,8 +1132,8 @@ final class SiteModeTest extends TestCase {
 		try {
 			$x = $this->xpath( $this->admin( 'mode_card_html' ) );
 			self::assertSame( 'https://alphabridge-mcp.com/terms#de', $x->query( '//p[contains(@class, "ab-mode__terms-link")]/a' )->item( 0 )->getAttribute( 'href' ) );
-			self::assertSame( AB_MCP_Site_Mode::terms_text(), trim( $x->query( '//input[@name="agree_terms"]' )->item( 0 )->parentNode->textContent ) );
-			self::assertStringStartsWith( 'Ich bin mit den Nutzungsbedingungen', AB_MCP_Site_Mode::terms_text() );
+			self::assertSame( AB_MCP_Site_Mode::checkbox_text(), trim( $x->query( '//input[@name="confirm_full"]' )->item( 0 )->parentNode->textContent ) );
+			self::assertStringStartsWith( 'Ich bin mit den Nutzungsbedingungen', AB_MCP_Site_Mode::checkbox_text() );
 
 			$record = $this->confirm_full();
 			self::assertSame( 'https://alphabridge-mcp.com/terms#de', $record['terms_url'] );
@@ -1198,14 +1205,21 @@ final class SiteModeTest extends TestCase {
 
 	/* ---------------------------------------------------- the page itself */
 
-	public function testTheSwitchIsTheFirstThingOnThePage(): void {
+	public function testTheHeadingComesFirstAndTheSwitchIsTheFirstCard(): void {
+		// Since O1 (the picture of 18.12.2026): the heading «AI Connection»
+		// first, the marker for notices right under it, then the switch as
+		// the first card of the one column; no band any more.
 		$x     = $this->page();
 		$first = $x->query( '//div[contains(@class, "ab-mcp")]/*[1]' )->item( 0 );
 
-		self::assertSame( 'section', $first->nodeName );
-		self::assertSame( 'ab-mode', $first->getAttribute( 'id' ) );
-		self::assertSame( 1, $x->query( '//section[@id="ab-mode"]/following::hr[contains(@class, "wp-header-end")]' )->length, 'Notices land below it.' );
-		self::assertSame( 1, $x->query( '//section[@id="ab-mode"]/following::*[contains(concat(" ", @class, " "), " ab-hero ")]' )->length );
+		self::assertSame( 'h1', $first->nodeName );
+		self::assertSame( 'AI Connection', trim( $first->textContent ) );
+		self::assertSame( 1, $x->query( '//div[contains(@class, "ab-mcp")]/h1/following-sibling::*[1][self::hr][contains(@class, "wp-header-end")]' )->length, 'Notices land under the heading.' );
+		self::assertSame( 1, $x->query( '//section[@id="ab-mode"]/preceding::hr[contains(@class, "wp-header-end")]' )->length );
+		$card = $x->query( '//div[contains(@class, "ab-main")]/*[1]' )->item( 0 );
+		self::assertSame( 'section', $card->nodeName );
+		self::assertSame( 'ab-mode', $card->getAttribute( 'id' ), 'The switch is the first card.' );
+		self::assertSame( 0, $x->query( '//*[contains(concat(" ", @class, " "), " ab-hero ")]' )->length );
 		self::assertSame( 0, $x->query( '//section[@id="ab-mode"]/preceding::*[contains(concat(" ", @class, " "), " notice ")]' )->length );
 	}
 
@@ -1215,14 +1229,14 @@ final class SiteModeTest extends TestCase {
 		$form = $x->query( './/form', $card )->item( 0 );
 
 		self::assertStringContainsString( 'ab-mode--read', $card->getAttribute( 'class' ) );
-		self::assertSame( 'Write access for AI assistants', trim( $x->query( './/h2', $card )->item( 0 )->textContent ) );
+		self::assertSame( 'Your AI may change this site', trim( $x->query( './/h2', $card )->item( 0 )->textContent ) );
 		self::assertSame( 'https://example.test/wp-admin/admin-post.php', $form->getAttribute( 'action' ) );
 		self::assertSame( 'post', $form->getAttribute( 'method' ) );
 		$field = static fn( string $name ) => $x->query( './/input[@name="' . $name . '"]', $form )->item( 0 );
 		self::assertSame( 'nonce-ab_mcp_site_mode', $field( '_wpnonce' )->getAttribute( 'value' ) );
 		self::assertSame( 'ab_mcp_site_mode', $field( 'action' )->getAttribute( 'value' ) );
 		self::assertSame( 'full', $field( 'mode' )->getAttribute( 'value' ) );
-		self::assertSame( '3', $field( 'notice_version' )->getAttribute( 'value' ), 'The form carries the notice in force, version 3.' );
+		self::assertSame( '4', $field( 'notice_version' )->getAttribute( 'value' ), 'The form carries the wording in force, version 4.' );
 		self::assertSame( AB_MCP_Site_Mode::NOTICE_VERSION, $field( 'notice_version' )->getAttribute( 'value' ) );
 
 		$box = $field( 'confirm_full' );
@@ -1232,12 +1246,8 @@ final class SiteModeTest extends TestCase {
 		self::assertTrue( $box->hasAttribute( 'required' ), 'Without JavaScript the browser asks for it.' );
 		self::assertSame( AB_MCP_Site_Mode::checkbox_text(), trim( $box->parentNode->textContent ) );
 
-		$terms = $field( 'agree_terms' );
-		self::assertSame( 'checkbox', $terms->getAttribute( 'type' ) );
-		self::assertSame( '1', $terms->getAttribute( 'value' ) );
-		self::assertFalse( $terms->hasAttribute( 'checked' ), 'Not ticked in advance.' );
-		self::assertTrue( $terms->hasAttribute( 'required' ), 'Without a paid licence the browser asks for it too.' );
-		self::assertSame( AB_MCP_Site_Mode::terms_text(), trim( $terms->parentNode->textContent ) );
+		self::assertStringStartsWith( AB_MCP_Site_Mode::terms_text() . ' ', AB_MCP_Site_Mode::checkbox_text(), 'Without a paid licence the box opens with the terms.' );
+		self::assertSame( 1, $x->query( './/input[@type="checkbox"]', $form )->length, 'One box.' );
 		$link = $x->query( './/p[contains(@class, "ab-mode__terms-link")]/a', $form )->item( 0 );
 		self::assertSame( 'https://alphabridge-mcp.com/terms', $link->getAttribute( 'href' ) );
 		self::assertSame( '_blank', $link->getAttribute( 'target' ) );
@@ -1246,9 +1256,9 @@ final class SiteModeTest extends TestCase {
 		$dialog = $x->query( './/*[@id="ab-mode-confirm"]', $form )->item( 0 );
 		self::assertNotNull( $dialog, 'The window the switch opens is the form itself: without JavaScript it stands in the card.' );
 		self::assertFalse( $dialog->hasAttribute( 'hidden' ), 'Visible without JavaScript.' );
-		self::assertSame( 'Switch on write access?', trim( $x->query( './/*[@id="' . $dialog->getAttribute( 'aria-labelledby' ) . '"]' )->item( 0 )->textContent ) );
-		self::assertSame( AB_MCP_Site_Mode::notice_text(), trim( $x->query( './/*[@id="' . $dialog->getAttribute( 'aria-describedby' ) . '"]' )->item( 0 )->textContent ) );
-		self::assertSame( 'Agree and switch on write access', trim( $x->query( './/button[@type="submit"]', $dialog )->item( 0 )->textContent ) );
+		self::assertSame( 'Your AI may change this site', trim( $x->query( './/*[@id="' . $dialog->getAttribute( 'aria-labelledby' ) . '"]' )->item( 0 )->textContent ) );
+		self::assertSame( AB_MCP_Site_Mode::notice_text(), implode( "\n", array_map( static fn( string $id ): string => trim( $x->query( './/*[@id="' . $id . '"]' )->item( 0 )->textContent ), explode( ' ', $dialog->getAttribute( 'aria-describedby' ) ) ) ), 'It describes itself with the two lines under the box.' );
+		self::assertSame( 'Switch on', trim( $x->query( './/button[@type="submit"]', $dialog )->item( 0 )->textContent ) );
 		$cancel = $x->query( './/button[contains(@class, "ab-mode__cancel")]', $dialog )->item( 0 );
 		self::assertSame( 'Cancel', trim( $cancel->textContent ) );
 		self::assertSame( 'button', $cancel->getAttribute( 'type' ), 'Never submits.' );
@@ -1286,27 +1296,42 @@ final class SiteModeTest extends TestCase {
 		AB_MCP_Settings::install_defaults();
 
 		$x = $this->xpath( $this->admin( 'mode_card_html' ) );
-		self::assertSame( 'Off: AI assistants only read. For anything they should change, you flip the switch.', trim( $x->query( '//*[contains(@class, "ab-mode__status")]' )->item( 0 )->textContent ) );
-		self::assertSame( 'Applies to every connection: Claude, ChatGPT, Cursor and all others.', trim( $x->query( '//*[contains(@class, "ab-mode__scope")]' )->item( 0 )->textContent ), 'Not only Claude.' );
-		$boxes = array();
-		foreach ( $x->query( '//*[contains(concat(" ", @class, " "), " ab-mode__box ")]' ) as $b ) {
-			$boxes[] = trim( preg_replace( '/\s+/', ' ', $x->query( './/strong', $b )->item( 0 )->textContent ) ) . ' | ' . trim( $x->query( './/span', $b )->item( 0 )->textContent );
-		}
-		self::assertSame(
-			array(
-				'Off: read only | AI assistants read content, media and settings and advise you.',
-				'On: full power | AI assistants read and write: posts, pages, media, terms, comments, menus, widgets, users, site settings, the shop and SEO fields.',
-			),
-			$boxes,
-			'The free plugin names only what its own tools write.'
-		);
+		self::assertSame( 'Off. Your AI assistant can read, but not change anything.', trim( $x->query( '//*[contains(@class, "ab-mode__status")]' )->item( 0 )->textContent ) );
+		self::assertSame( 'Pages, posts, images, menus, SEO and more. Files, code and database come with Pro. Get Pro (opens in a new tab)', trim( preg_replace( '/\s+/', ' ', $x->query( '//*[contains(@class, "ab-mode__pro")]' )->item( 0 )->textContent ) ), 'The free plugin says what it lets the AI change and what comes with Pro.' );
+		$buy = $x->query( '//*[contains(@class, "ab-mode__pro")]/a' )->item( 0 );
+		self::assertSame( 'https://checkout.freemius.com/plugin/35076/plan/57642/?billing_cycle=annual', $buy->getAttribute( 'href' ), 'Straight into the checkout, yearly, no trial, no tracking.' );
+		self::assertSame( '_blank', $buy->getAttribute( 'target' ) );
+		self::assertSame( 0, $x->query( '//*[contains(@class, "ab-mode__box")]' )->length, 'The two boxes are gone.' );
 		self::assertSame( 0, $x->query( '//*[contains(@class, "ab-mode__since")]' )->length );
+		self::assertSame( 0, $x->query( '//*[contains(@class, "ab-mode__tip")]' )->length, 'No pair, no tip.' );
 		self::assertSame( 0, $x->query( '//section[@id="ab-mode"]//code' )->length, 'No list of tools.' );
 
 		AB_MCP_Site_Mode::switch_to_full( 3 );
 		$x = $this->xpath( $this->admin( 'mode_card_html' ) );
-		self::assertSame( 'On: full power. Connected AI assistants read and write on this site.', trim( $x->query( '//*[contains(@class, "ab-mode__status")]' )->item( 0 )->textContent ) );
+		self::assertSame( 'On. Your AI assistant can read and change this live site.', trim( $x->query( '//*[contains(@class, "ab-mode__status")]' )->item( 0 )->textContent ) );
 		self::assertStringContainsString( 'ab-mode--full', $x->query( '//section[@id="ab-mode"]' )->item( 0 )->getAttribute( 'class' ), 'The deep violet card.' );
+	}
+
+	public function testOnAStagingSiteTheCardSpeaksOfTheCopy(): void {
+		\AB_MCP_Staging::save( \AB_MCP_Staging::ROLE_STAGING, '', null, 3, \AB_MCP_Staging::SOURCE_FORM );
+
+		$x = $this->xpath( $this->admin( 'mode_card_html' ) );
+		self::assertSame( 'Your AI may change this copy', trim( $x->query( '//h2[@id="ab-mode-title"]' )->item( 0 )->textContent ) );
+		self::assertSame( 0, $x->query( '//*[contains(@class, "ab-mode__tip")]' )->length, 'The tip is for the live site.' );
+
+		AB_MCP_Site_Mode::switch_to_full( 3 );
+		$x = $this->xpath( $this->admin( 'mode_card_html' ) );
+		self::assertSame( 'On. Your AI assistant can read and change this staging copy.', trim( $x->query( '//*[contains(@class, "ab-mode__status")]' )->item( 0 )->textContent ) );
+	}
+
+	public function testOnTheLiveSiteOfAPairTheCardSuggestsTheStagingCopyWhileWriteAccessIsOff(): void {
+		\AB_MCP_Staging::save( \AB_MCP_Staging::ROLE_PRODUCTION, 'https://staging.example.test', \AB_MCP_Staging::ROLE_STAGING, 3, \AB_MCP_Staging::SOURCE_FORM );
+
+		$x = $this->xpath( $this->admin( 'mode_card_html' ) );
+		self::assertSame( 'Tip: let your AI work on the staging copy. This live site can stay as it is.', trim( $x->query( '//*[contains(@class, "ab-mode__tip")]' )->item( 0 )->textContent ) );
+
+		AB_MCP_Site_Mode::switch_to_full( 3 );
+		self::assertSame( 0, $this->xpath( $this->admin( 'mode_card_html' ) )->query( '//*[contains(@class, "ab-mode__tip")]' )->length, 'Write access on: no tip.' );
 	}
 
 	public function testTheOffBoxNamesTheReadersOfAccountsAndTheShop(): void {
@@ -1324,11 +1349,9 @@ final class SiteModeTest extends TestCase {
 	}
 
 	/**
-	 * With Pro or its Agency plan the box names what Pro writes, and since
-	 * 4.17.0 (stage 2) the two protected kinds of settings with how they are
-	 * written: the registration settings and the site address, each only
-	 * with a confirmation from the preview and an undo point. The free
-	 * sentence stays as it was and names neither.
+	 * With Pro or its Agency plan the card does not say what comes with Pro
+	 * and offers nothing to buy (since O1 in place of the box «On: full
+	 * power» and its sentence of Pro).
 	 *
 	 * @return array<string,array{0:string}>
 	 */
@@ -1340,25 +1363,27 @@ final class SiteModeTest extends TestCase {
 	}
 
 	#[DataProvider( 'editionsWithPro' )]
-	public function testWithProTheOnBoxNamesWhatProWrites( string $edition ): void {
+	public function testWithProTheCardOffersNothingToBuy( string $edition ): void {
 		add_filter( 'ab_mcp_site_edition', static fn(): string => $edition );
 
-		$x = $this->xpath( $this->admin( 'mode_card_html' ) );
-		self::assertSame( 'AI assistants read and write: posts, pages, plugins, themes, code and the database; the registration settings and the site address only with a confirmation from the preview and with an undo point.', trim( $x->query( '//*[contains(@class, "ab-mode__writes")]' )->item( 0 )->textContent ) );
+		$html = $this->admin( 'mode_card_html' );
+		self::assertSame( 0, $this->xpath( $html )->query( '//*[contains(@class, "ab-mode__pro")]' )->length );
+		self::assertStringNotContainsString( 'checkout.freemius.com', $html );
 	}
 
-	public function testWithoutProTheOnBoxNamesNeitherTheRegistrationNorTheAddress(): void {
+	public function testWithoutProTheCardSaysWhatComesWithPro(): void {
 		foreach ( array( 'free', 'pro_expired', '' ) as $edition ) {
 			add_filter( 'ab_mcp_site_edition', static fn(): string => $edition );
-			$writes = trim( $this->xpath( $this->admin( 'mode_card_html' ) )->query( '//*[contains(@class, "ab-mode__writes")]' )->item( 0 )->textContent );
-			self::assertSame( 'AI assistants read and write: posts, pages, media, terms, comments, menus, widgets, users, site settings, the shop and SEO fields.', $writes, $edition );
+			$line = $this->xpath( $this->admin( 'mode_card_html' ) )->query( '//*[contains(@class, "ab-mode__pro")]' )->item( 0 );
+			self::assertNotNull( $line, $edition );
+			self::assertStringStartsWith( 'Pages, posts, images, menus, SEO and more. Files, code and database come with Pro.', trim( $line->textContent ), $edition );
 			unset( $GLOBALS['ab_test_filters']['ab_mcp_site_edition'] );
 		}
 	}
 
 	public function testAnAddOnCompletesWhatTheCardSaysReadReads(): void {
 		// Pro reads users and shop data with write access off too; its
-		// sentence follows the box «Off: read only», escaped, in both states.
+		// sentence stands in the small line of the card, escaped.
 		// The filter gets the registry, so the sentence can follow what this
 		// site really runs.
 		AB_MCP_Settings::install_defaults();
@@ -1375,7 +1400,7 @@ final class SiteModeTest extends TestCase {
 
 		$x     = $this->xpath( $this->admin( 'mode_card_html' ) );
 		$reads = trim( $x->query( '//*[contains(@class, "ab-mode__reads")]' )->item( 0 )->textContent );
-		self::assertSame( 'AI assistants read content, media and settings and advise you. With <Pro> they also read users.', $reads );
+		self::assertSame( 'With <Pro> they also read users.', $reads );
 		self::assertInstanceOf( AB_MCP_Tool_Registry::class, $seen );
 		self::assertStringContainsString( 'With &lt;Pro&gt; they also read users.', $this->admin( 'mode_card_html' ), 'Escaped.' );
 	}
@@ -1411,26 +1436,28 @@ final class SiteModeTest extends TestCase {
 	}
 
 	/** @return array<string,array{0:string,1:string}> */
-	public static function bandCounts(): array {
+	public static function modeStates(): array {
 		return array(
-			'Read' => array( 'read', '1 of 3 tools can run with write access off' ),
-			'Full' => array( 'full', '3 of 3 tools on' ),
+			'Read' => array( 'read', 'Off. Your AI assistant can read, but not change anything.' ),
+			'Full' => array( 'full', 'On. Your AI assistant can read and change this live site.' ),
 		);
 	}
 
-	#[DataProvider( 'bandCounts' )]
-	public function testTheBandCountsWhatCanRunInTheMode( string $mode, string $chip ): void {
+	/**
+	 * Until O1 a band counted the tools that could run in the mode; since O1
+	 * the band is gone (decision 18.12.2026) and the switch says the state in
+	 * one line, the page counts nothing.
+	 */
+	#[DataProvider( 'modeStates' )]
+	public function testTheSwitchSaysTheModeWhereTheBandCountedIt( string $mode, string $state ): void {
 		AB_MCP_Settings::install_defaults();
 		if ( 'full' === $mode ) {
 			AB_MCP_Site_Mode::switch_to_full( 3 );
 		}
 
-		$x     = $this->page();
-		$chips = array();
-		foreach ( $x->query( '//*[contains(@class, "ab-hero")]//*[contains(concat(" ", @class, " "), " ab-chip ")]' ) as $c ) {
-			$chips[] = trim( preg_replace( '/\s+/', ' ', $c->textContent ) );
-		}
-		self::assertContains( $chip, $chips );
+		$x = $this->page();
+		self::assertSame( $state, trim( (string) preg_replace( '/\s+/', ' ', (string) $x->query( '//section[@id="ab-mode"]//*[@id="ab-mode-status"]' )->item( 0 )->textContent ) ) );
+		self::assertSame( 0, $x->query( '//*[contains(concat(" ", @class, " "), " ab-chip ")]' )->length, 'No figures.' );
 	}
 
 	public function testAfterTheUpdateTheNoticeSaysWhatBecameOfTheSwitches(): void {
@@ -1466,10 +1493,10 @@ final class SiteModeTest extends TestCase {
 		self::assertStringNotContainsString( $sentence, $this->admin( 'capabilities_card_html', array(), array() ), 'Saved: the rule of before is gone.' );
 	}
 
-	public function testTheNoticeAndTheBoxSayWhatWasDecided(): void {
-		self::assertSame( 'With write access, your AI assistants work directly on your live website. Changes take effect immediately: they can create, change and also delete content, files, settings and code, and not everything can be undone. You switch this on at your own risk. Your statutory rights and the liability rules of the Terms of Use remain unaffected. A current backup keeps you on the safe side.', AB_MCP_Site_Mode::notice_text() );
-		self::assertSame( 'I agree: changes take effect immediately and can be destructive, not everything can be undone, and keeping a current backup is up to me.', AB_MCP_Site_Mode::checkbox_text() );
-		self::assertSame( 'I agree to the Terms of Use of CultureClub Kulturagentur UG (haftungsbeschränkt), version of 7 October 2026.', AB_MCP_Site_Mode::terms_text() );
+	public function testTheBoxAndTheLineUnderItSayWhatWasDecided(): void {
+		self::assertSame( array( 'Your statutory rights and the liability rules of the Terms of Use remain unaffected.', 'Keeping a current backup is up to me.' ), AB_MCP_Site_Mode::notice_lines() );
+		self::assertSame( 'I agree to the Terms of Use (version of 7 October 2026). My AI can change this site at once, at my own risk; not everything can be undone.', AB_MCP_Site_Mode::checkbox_text() );
+		self::assertSame( 'I agree to the Terms of Use (version of 7 October 2026).', AB_MCP_Site_Mode::terms_text() );
 		self::assertSame( 'Write access off (read only)', AB_MCP_Site_Mode::label( AB_MCP_Site_Mode::READ ) );
 		self::assertSame( 'Write access on (full power)', AB_MCP_Site_Mode::label( AB_MCP_Site_Mode::FULL ) );
 	}
@@ -1524,7 +1551,7 @@ final class SiteModeTest extends TestCase {
 		self::assertSame( '', $this->admin( 'mode_notice' ), 'Not on a new site.' );
 	}
 
-	public function testOnThePluginsPageTheNoticeStandsUnderTheSwitch(): void {
+	public function testOnItsOwnPageTheNoticeStandsAtTheTopOnce(): void {
 		self::before_the_update();
 		AB_MCP_Settings::maybe_upgrade();
 		$GLOBALS['ab_test_can'] = static fn( string $cap ): bool => 'manage_options' === $cap;
@@ -1532,7 +1559,11 @@ final class SiteModeTest extends TestCase {
 
 		self::assertSame( '', $this->admin( 'mode_notice' ), 'Not twice.' );
 		$x = $this->page();
-		self::assertSame( 1, $x->query( '//section[@id="ab-mode"]/following-sibling::*[1][contains(@class, "ab-mode-notice")]' )->length );
+		// Since O1 at the top of the page, before the heading and the cards
+		// (until O1 right under the switch, which was the first thing).
+		self::assertSame( 1, $x->query( '//*[contains(concat(" ", @class, " "), " ab-mode-notice ")]' )->length, 'Once.' );
+		self::assertSame( 1, $x->query( '//div[contains(@class, "ab-mcp")]/*[1][contains(@class, "ab-mode-notice")]' )->length );
+		self::assertSame( 1, $x->query( '//div[contains(@class, "ab-mcp")]/h1/preceding-sibling::*[contains(@class, "ab-mode-notice")]' )->length );
 	}
 
 	public function testOnThePageStagingAndAtTheOldAddressTheNoticeLeadsToTheSwitch(): void {

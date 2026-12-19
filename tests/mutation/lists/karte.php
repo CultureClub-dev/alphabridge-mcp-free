@@ -1102,7 +1102,7 @@ return array(
 	),
 	array(
 		'id'      => 'karte/page-section',
-		'clause'  => 'render_staging(): the section «Takeover» below the card',
+		'clause'  => 'render_staging(): the section «Takeover» once, after the card of the state and the card Pro, before «More settings»',
 		'file'    => $ad,
 		'search'  => "\t\techo AB_MCP_Transfer_View::html( \$transfer ); // phpcs:ignore",
 		'replace' => "\t\techo ''; // phpcs:ignore",

@@ -1,11 +1,14 @@
 <?php
 /**
- * The box about AlphaBridge MCP Pro in the settings screen's side column.
+ * The card «AlphaBridge Pro» on the page «AI Connection» (since O1; until
+ * then the box about Pro in the side column of the settings page).
  *
  * It sells a separately distributed plugin, inside the bounds WordPress.org
- * sets: only on this plugin's own settings page, no feature of THIS plugin
- * presented as locked, no tracking parameter in the links, nothing loaded from
+ * sets: only on this plugin's own pages, no feature of THIS plugin presented
+ * as locked, no tracking parameter in the links, nothing loaded from
  * outside. A site that already runs Pro or Agency is not offered what it has.
+ * Its prices are $99 a year or $19 a month, and there is no trial (decisions
+ * of 18.12.2026: no trial, «Get Pro» straight into the checkout).
  *
  * @package AlphaBridge_MCP
  */
@@ -25,7 +28,7 @@ final class ProBoxTest extends TestCase {
 		ab_test_reset();
 	}
 
-	/** The box as the site renders it, with the add-on reporting $edition (null: no add-on). */
+	/** The card as the site renders it, with the add-on reporting $edition (null: no add-on). */
 	private function box( ?string $edition = null ): string {
 		if ( null !== $edition ) {
 			add_filter(
@@ -35,7 +38,7 @@ final class ProBoxTest extends TestCase {
 				}
 			);
 		}
-		$method = new ReflectionMethod( AB_MCP_Admin::class, 'pro_box_html' );
+		$method = new ReflectionMethod( AB_MCP_Admin::class, 'pro_card_html' );
 		return (string) $method->invoke( new AB_MCP_Admin() );
 	}
 
@@ -64,16 +67,18 @@ final class ProBoxTest extends TestCase {
 		return $links;
 	}
 
-	public function testAFreeSiteIsOfferedTheTrialAndBothPrices(): void {
+	public function testAFreeSiteIsOfferedProAndBothPricesWithoutATrial(): void {
 		$html = $this->box();
 
-		self::assertStringContainsString( 'AlphaBridge MCP Pro', $html );
-		self::assertStringContainsString( '7 days free', $html );
-		self::assertStringContainsString( 'No card needed', $html );
+		self::assertStringContainsString( 'AlphaBridge Pro', $html );
+		self::assertStringContainsString( 'Let your AI run the whole site', $html );
+		foreach ( array( '7 days', 'No card needed', 'trial', 'Try' ) as $gone ) {
+			self::assertStringNotContainsStringIgnoringCase( $gone, $html, 'No trial: there is none.' );
+		}
 		self::assertSame(
-			array( 'Try Pro free for 7 days', '$9/month', '$49/year' ),
+			array( 'Get Pro', '$99/year', '$19/month' ),
 			array_column( $this->links( $html ), 'text' ),
-			'The trial first, then the monthly and the yearly price.'
+			'«Get Pro» first, then the yearly and the monthly price.'
 		);
 	}
 
@@ -82,24 +87,21 @@ final class ProBoxTest extends TestCase {
 
 		self::assertCount( 3, $links );
 		$expected = array(
-			'Try Pro free for 7 days' => array(
-				'trial'         => 'free',
-				'billing_cycle' => 'monthly',
-			),
-			'$9/month'                => array( 'billing_cycle' => 'monthly' ),
-			'$49/year'                => array( 'billing_cycle' => 'annual' ),
+			'Get Pro'   => array( 'billing_cycle' => 'annual' ),
+			'$99/year'  => array( 'billing_cycle' => 'annual' ),
+			'$19/month' => array( 'billing_cycle' => 'monthly' ),
 		);
 		foreach ( $links as $link ) {
 			self::assertSame( 'https', $link['url']['scheme'] ?? null, $link['text'] );
 			self::assertSame( 'checkout.freemius.com', $link['url']['host'] ?? null, $link['text'] );
 			self::assertSame( '/plugin/35076/plan/57642/', $link['url']['path'] ?? null, $link['text'] );
-			// Only what opens — trial, monthly or yearly. A tracking or referral
+			// Only what opens — monthly or yearly. A tracking or referral
 			// parameter (WordPress.org guidelines 7 and 11) would show up here.
 			self::assertSame( $expected[ $link['text'] ] ?? null, $link['query'], $link['text'] );
 			self::assertStringContainsString( 'target="_blank"', $link['tag'] );
 			self::assertStringContainsString( 'rel="noopener"', $link['tag'] );
 		}
-		self::assertStringContainsString( 'class="ab-pro__cta"', $links[0]['tag'], 'The trial is the button.' );
+		self::assertStringContainsString( 'class="ab-procard__cta"', $links[0]['tag'], '«Get Pro» is the button.' );
 	}
 
 	public function testASiteWithAPaidLicenceIsNotOfferedWhatItHas(): void {
@@ -117,7 +119,7 @@ final class ProBoxTest extends TestCase {
 	public function testAnyOtherEditionIsOfferedPro(): void {
 		foreach ( array( 'free', '', 'enterprise', 'Pro' ) as $edition ) {
 			ab_test_reset();
-			self::assertStringContainsString( 'Try Pro free for 7 days', $this->box( $edition ), var_export( $edition, true ) );
+			self::assertStringContainsString( 'Get Pro', $this->box( $edition ), var_export( $edition, true ) );
 		}
 	}
 
@@ -142,9 +144,11 @@ final class ProBoxTest extends TestCase {
 	/**
 	 * An undo point in Pro expires after 7 days by default, adjustable from 1
 	 * to 30 (AB_MCP_Pro_Undo::TTL_DAYS_DEFAULT, _MIN, _MAX, integration/pro-4.6);
-	 * in this plugin, since 4.9.0, after 7 days. The box and the readme say
-	 * so, and not the former 24 hours; "expire after", not "kept for", as the
-	 * store also keeps only the newest points.
+	 * in this plugin, since 4.9.0, after 7 days. The readmes say so, and not
+	 * the former 24 hours; "expire after", not "kept for", as the store also
+	 * keeps only the newest points. The card names the restore points of the
+	 * picture of 18.12.2026 instead (line 32; true from the branch S1p on,
+	 * held back by the release lock until then), and no undo window.
 	 */
 	public function testTheUndoWindowIsTheOneProKeeps(): void {
 		$html   = $this->box();
@@ -152,7 +156,7 @@ final class ProBoxTest extends TestCase {
 		// README.md wraps its lines.
 		$github = (string) preg_replace( '/\s+/', ' ', (string) file_get_contents( AB_MCP_PATH . 'README.md' ) );
 
-		self::assertStringContainsString( 'Undo also for files and snippets, kept from 1 to 30 days', $html );
+		self::assertStringContainsString( '10 restore points, kept until you remove them', $html );
 		self::assertStringContainsString( 'undo point that expires after 7 days', $readme, 'The free undo, since 4.9.0.' );
 		self::assertStringContainsString( 'undo points expire after 7 days by default, adjustable from 1 to 30 days', $readme );
 		self::assertStringContainsString( 'undo points expire after 7 days by default, adjustable from 1 to 30 days', $github );
@@ -162,12 +166,14 @@ final class ProBoxTest extends TestCase {
 		}
 	}
 
-	/** Both readmes offer the trial the box offers: as many days, no card. */
-	public function testTheReadmesOfferTheTrialOfTheBox(): void {
-		self::assertSame( 1, preg_match( '/Try Pro free for (\d+) days/', $this->box(), $days ) );
+	/** Neither readme offers a trial the card does not offer (there is none). */
+	public function testTheReadmesOfferNoTrialAsTheCardOffersNone(): void {
+		self::assertSame( 0, preg_match( '/free for \d+ days/i', $this->box() ) );
 		foreach ( array( 'readme.txt', 'README.md' ) as $file ) {
 			$text = (string) preg_replace( '/\s+/', ' ', (string) file_get_contents( AB_MCP_PATH . $file ) );
-			self::assertStringContainsString( 'Pro can be tried free for ' . $days[1] . ' days, no card needed', $text, $file );
+			// The changelog tells what earlier releases did; the text above it speaks for now.
+			$now = (string) strstr( $text, '== Changelog ==', true ) ?: $text;
+			self::assertDoesNotMatchRegularExpression( '/tried free|free for \d+ days|no card needed/i', $now, $file );
 		}
 	}
 
@@ -210,7 +216,7 @@ final class ProBoxTest extends TestCase {
 	public function testTheStylesheetLoadsNothingFromOutside(): void {
 		$css = (string) file_get_contents( AB_MCP_PATH . 'assets/admin.css' );
 
-		self::assertStringContainsString( '.ab-pro__cta', $css );
+		self::assertStringContainsString( '.ab-procard__cta', $css );
 		self::assertStringNotContainsString( '@import', $css );
 		self::assertStringNotContainsString( 'url(', $css );
 		self::assertStringNotContainsString( 'http', $css );

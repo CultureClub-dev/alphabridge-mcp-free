@@ -3,8 +3,9 @@
  * The clauses of the fourth edition value, 'trial' (a trial of AlphaBridge
  * MCP Pro without an active valid licence, ab_mcp_site_edition): the
  * whitelist of the self-description (AB_MCP_REST_Controller::site_meta())
- * and the four places that compare the edition, the box about Pro and the
- * box «On: full power» (AB_MCP_Admin), the refusals of the option guard
+ * and the three places that compare the edition, AB_MCP_Admin::pro_offered()
+ * (the box about Pro and, since O1, the line of the switch about Pro, in
+ * place of the box «On: full power»), the refusals of the option guard
  * (AB_MCP_Option_Guard::edition_has()) and the moments of the takeover
  * (AB_MCP_Transfer_Moments::possible()). Per place two entries: one takes
  * 'trial' out of the comparison, one turns the value of the filter into a
@@ -68,39 +69,21 @@ return array(
 	),
 	array(
 		'id'      => 'edition/pro-box-trial',
-		'clause'  => 'pro_box_html(): no box for a trial',
+		'clause'  => 'pro_offered(): no box about Pro for a trial',
 		'file'    => $ad,
-		'search'  => "\t\tif ( is_string( \$edition ) && in_array( \$edition, array( 'pro', 'agency', 'trial' ), true ) ) {",
-		'replace' => "\t\tif ( is_string( \$edition ) && in_array( \$edition, array( 'pro', 'agency' ), true ) ) {",
+		'search'  => "\t\treturn ! ( is_string( \$edition ) && in_array( \$edition, array( 'pro', 'agency', 'trial' ), true ) );",
+		'replace' => "\t\treturn ! ( is_string( \$edition ) && in_array( \$edition, array( 'pro', 'agency' ), true ) );",
 		'run'     => $unit,
 		'expect'  => '/testATrialIsNotOfferedTheTrialItRuns/',
 	),
 	array(
 		'id'      => 'edition/pro-box-string',
-		'clause'  => 'pro_box_html(): a value that is not a string is offered Pro',
+		'clause'  => 'pro_offered(): a value that is not a string is offered Pro',
 		'file'    => $ad,
-		'search'  => "\t\t\$edition = apply_filters( 'ab_mcp_site_edition', 'free' );\n\t\tif ( is_string( \$edition )",
-		'replace' => "\t\t\$edition = (string) apply_filters( 'ab_mcp_site_edition', 'free' );\n\t\tif ( is_string( \$edition )",
+		'search'  => "\t\t\$edition = apply_filters( 'ab_mcp_site_edition', 'free' );\n\t\treturn ! ( is_string( \$edition )",
+		'replace' => "\t\t\$edition = (string) apply_filters( 'ab_mcp_site_edition', 'free' );\n\t\treturn ! ( is_string( \$edition )",
 		'run'     => $unit,
 		'expect'  => '/testAnEditionThatIsNotAStringIsOfferedPro/',
-	),
-	array(
-		'id'      => 'edition/mode-card-trial',
-		'clause'  => 'mode_card_html(): a trial reads the sentence of Pro',
-		'file'    => $ad,
-		'search'  => "\$writes  = is_string( \$edition ) && in_array( \$edition, array( 'pro', 'agency', 'trial' ), true )",
-		'replace' => "\$writes  = is_string( \$edition ) && in_array( \$edition, array( 'pro', 'agency' ), true )",
-		'run'     => $unit,
-		'expect'  => '/testATrialReadsWhatProWrites/',
-	),
-	array(
-		'id'      => 'edition/mode-card-string',
-		'clause'  => 'mode_card_html(): a value that is not a string reads the sentence of the free edition',
-		'file'    => $ad,
-		'search'  => "\t\t\$edition = apply_filters( 'ab_mcp_site_edition', 'free' );\n\t\t\$writes",
-		'replace' => "\t\t\$edition = (string) apply_filters( 'ab_mcp_site_edition', 'free' );\n\t\t\$writes",
-		'run'     => $unit,
-		'expect'  => '/testAnEditionThatIsNotAStringReadsWhatTheFreeEditionWrites/',
 	),
 	array(
 		'id'      => 'edition/guard-trial',

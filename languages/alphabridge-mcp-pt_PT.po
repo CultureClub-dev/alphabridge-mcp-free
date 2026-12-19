@@ -72,12 +72,6 @@ msgstr "«%s» tem de ser uma cadeia de caracteres"
 msgid "\"%s\" must be an array/object"
 msgstr "«%s» tem de ser um array/objeto"
 
-msgid "$49/year"
-msgstr "$49/ano"
-
-msgid "$9/month"
-msgstr "$9/mês"
-
 #, php-format
 msgid "%1$s keeps this page in its own database tables, which this plugin's page builder tools do not read; change it in the %2$s editor."
 msgstr "%1$s guarda esta página nas suas próprias tabelas da base de dados, que as ferramentas de construtores de páginas deste plugin não leem; altere-a no editor de %2$s."
@@ -85,14 +79,6 @@ msgstr "%1$s guarda esta página nas suas próprias tabelas da base de dados, qu
 #, php-format
 msgid "%1$s of %2$s on"
 msgstr "%1$s de %2$s ligadas"
-
-#, php-format
-msgid "%1$s of %2$s tools can run with write access off"
-msgstr "%1$s de %2$s ferramentas funcionam com o acesso de escrita desativado"
-
-#, php-format
-msgid "%1$s of %2$s tools on"
-msgstr "%1$s de %2$s ferramentas ligadas"
 
 #, php-format
 msgid "%1$s wants to connect to %2$s"
@@ -119,12 +105,6 @@ msgid "%s ability off"
 msgid_plural "%s abilities off"
 msgstr[0] "%s capacidade desligada"
 msgstr[1] "%s capacidades desligadas"
-
-#, php-format
-msgid "%s connection"
-msgid_plural "%s connections"
-msgstr[0] "%s ligação"
-msgstr[1] "%s ligações"
 
 #, php-format
 msgid "%s is not active, so the site shows post_content and this change is visible. If it is activated again, it shows its own copy of the page, without this change."
@@ -154,9 +134,6 @@ msgctxt "list separator"
 msgid ", "
 msgstr ", "
 
-msgid "7 days free"
-msgstr "7 dias grátis"
-
 msgid "A connection is active. Copy the token above now — it is not shown again."
 msgstr "Há uma ligação ativa. Copie já o token acima — não volta a ser mostrado."
 
@@ -174,12 +151,6 @@ msgstr "Um token num URL fica exposto mais facilmente através de referrers, reg
 
 msgid "A valid filename is required: pass a name with its extension, such as \"photo.jpg\"."
 msgstr "É necessário um nome de ficheiro válido: indique um nome com a respetiva extensão, como «photo.jpg»."
-
-msgid "AI assistants read and write: posts, pages, plugins, themes, code and the database; the registration settings and the site address only with a confirmation from the preview and with an undo point."
-msgstr "Os assistentes de IA leem e escrevem: artigos, páginas, plugins, temas, código e a base de dados; as definições de registo e o endereço do site só com uma confirmação a partir da pré-visualização e com um ponto de restauro."
-
-msgid "AI assistants read content, media and settings and advise you."
-msgstr "Os assistentes de IA leem conteúdos, multimédia e definições e dão-lhe conselhos."
 
 msgid "AIOSEO detected; it keeps its fields in a table of its own, which this tool does not read. They are shown and edited in AIOSEO's panel in the post editor."
 msgstr "AIOSEO detetado; guarda os seus campos numa tabela própria, que esta ferramenta não lê. São mostrados e editados no painel do AIOSEO no editor de artigos."
@@ -251,9 +222,6 @@ msgstr "AlphaBridge MCP"
 msgid "AlphaBridge MCP now only reads on this site."
 msgstr "O AlphaBridge MCP agora só lê neste site."
 
-msgid "AlphaBridge MCP on this site"
-msgstr "AlphaBridge MCP neste site"
-
 msgid "Also switched off, not offered right now (kept):"
 msgstr "Também desligadas, de momento não oferecidas (mantidas):"
 
@@ -262,9 +230,6 @@ msgstr "As senhas de aplicação estão desativadas neste site: o WordPress só 
 
 msgid "Application passwords require WordPress 5.6 or later; update WordPress to use them."
 msgstr "As senhas de aplicação requerem o WordPress 5.6 ou posterior; atualize o WordPress para as usar."
-
-msgid "Applies to every connection: Claude, ChatGPT, Cursor and all others."
-msgstr "Aplica-se a todas as ligações: Claude, ChatGPT, Cursor e todas as outras."
 
 msgctxt "tool label"
 msgid "Apply a blueprint"
@@ -361,14 +326,8 @@ msgctxt "tool label"
 msgid "Check site health"
 msgstr "Verificar a saúde do site"
 
-msgid "Claude Code, scripts"
-msgstr "Claude Code e scripts"
-
 msgid "Claude Code, scripts and other clients"
 msgstr "Claude Code, scripts e outros clientes"
-
-msgid "Claude asks for your site’s address."
-msgstr "O Claude pede o endereço do seu site."
 
 msgid "Claude.ai connects via a URL that embeds the token in its path. This is currently switched off, so no connector URL is offered yet."
 msgstr "O Claude.ai liga-se através de um URL que inclui o token no caminho. Isto está atualmente desativado, por isso ainda não é oferecido nenhum URL do conector."
@@ -382,12 +341,6 @@ msgstr "Limpar caches"
 
 msgid "Clear log"
 msgstr "Limpar registo"
-
-msgid "Click Connect, enter this address"
-msgstr "Clique em «Connect» e introduza este endereço"
-
-msgid "Code editor"
-msgstr "Editor de código"
 
 msgid "Code on this site (the ab_mcp_oauth_cimd filter) decides this setting; right now apps with a metadata document are accepted."
 msgstr "O código deste site (o filtro ab_mcp_oauth_cimd) decide esta definição; neste momento, as aplicações com um documento de metadados são aceites."
@@ -405,30 +358,15 @@ msgstr "Comparar um blueprint com este site"
 msgid "Config for Cursor"
 msgstr "Configuração para o Cursor"
 
-msgid "Connect"
-msgstr "Ligar"
-
-msgid "Connect ChatGPT"
-msgstr "Ligar o ChatGPT"
-
-msgid "Connect Claude"
-msgstr "Ligar o Claude"
-
 msgid "Connect Claude and other MCP clients directly and securely to WordPress. Native Streamable-HTTP MCP server with tool-group switches."
 msgstr "Ligue o Claude e outros clientes MCP diretamente e em segurança ao WordPress. Servidor MCP nativo com Streamable HTTP e interruptores por grupo de ferramentas."
 
 msgid "Connect Cursor"
 msgstr "Ligar o Cursor"
 
-msgid "Connect step by step"
-msgstr "Ligar passo a passo"
-
 #, php-format
 msgid "Connect to %s"
 msgstr "Ligar a %s"
-
-msgid "Connect your AI assistant"
-msgstr "Ligue o seu assistente de IA"
 
 msgid "Connecting from Claude is disabled on this site."
 msgstr "A ligação a partir do Claude está desativada neste site."
@@ -719,9 +657,6 @@ msgstr "Descrição completa de %s"
 msgid "Give it a name, paste this endpoint as the server URL, choose OAuth and leave the advanced fields empty."
 msgstr "Dê-lhe um nome, cole este endpoint como URL do servidor, escolha OAuth e deixe os campos avançados vazios."
 
-msgid "Guides"
-msgstr "Guias"
-
 msgid "Help"
 msgstr "Ajuda"
 
@@ -789,9 +724,6 @@ msgstr "Carregamentos grandes em partes"
 
 msgid "Last used"
 msgstr "Última utilização"
-
-msgid "Let Claude run the whole site"
-msgstr "Deixe o Claude gerir todo o site"
 
 msgctxt "tool label"
 msgid "List abilities"
@@ -959,10 +891,6 @@ msgstr "Sem blocos e sem construtor de páginas, e o post_content está vazio. E
 msgid "No blocks and no page builder: post_content is the page, listed as one locked element (classic content). Read and change it with wp_get_post and wp_update_post."
 msgstr "Sem blocos e sem construtor de páginas: o post_content é a página, listado como um único elemento bloqueado (classic content). Leia-o e altere-o com wp_get_post e wp_update_post."
 
-#, php-format
-msgid "No card needed · then %1$s or %2$s · cancel anytime"
-msgstr "Sem cartão · depois %1$s ou %2$s · cancele quando quiser"
-
 msgid "No connections yet — pick your assistant at the top and follow the steps."
 msgstr "Ainda não há ligações — escolha o seu assistente no topo e siga os passos."
 
@@ -1010,12 +938,6 @@ msgctxt "main switch"
 msgid "Off"
 msgstr "Inativo"
 
-msgid "Off: AI assistants only read. For anything they should change, you flip the switch."
-msgstr "Inativo: os assistentes de IA só leem. Para tudo o que devam alterar, é preciso ligar o interruptor."
-
-msgid "Off: read only"
-msgstr "Inativo: só leitura"
-
 msgctxt "main switch"
 msgid "On"
 msgstr "Ativo"
@@ -1026,12 +948,6 @@ msgstr "Após a aprovação, segue para <b>%s</b>. Só continue se o reconhecer 
 
 msgid "On this site, tools that read code, files, the database, logs or credentials and were switched off before the update that brought write access stay off until you switch them on here or switch on write access again."
 msgstr "Neste site, as ferramentas que leem código, ficheiros, a base de dados, registos ou credenciais e que estavam desligadas antes da atualização que trouxe o acesso de escrita continuam desligadas até as ligar aqui ou voltar a ativar o acesso de escrita."
-
-msgid "On: full power"
-msgstr "Ativo: todo o poder"
-
-msgid "On: full power. Connected AI assistants read and write on this site."
-msgstr "Ativo: todo o poder. Os assistentes de IA ligados leem e escrevem neste site."
 
 msgid "Only JPEG, PNG, GIF, WebP and PDF files can be sideloaded from a URL: neither the address nor the server named one of these types. Use an address ending in .jpg, .jpeg, .png, .gif, .webp or .pdf, or convert the file to one of these formats."
 msgstr "A partir de um URL, só é possível carregar ficheiros JPEG, PNG, GIF, WebP e PDF: nem o endereço nem o servidor indicaram um destes tipos. Use um endereço terminado em .jpg, .jpeg, .png, .gif, .webp ou .pdf, ou converta o ficheiro para um destes formatos."
@@ -1050,17 +966,11 @@ msgstr "Como metadados de utilizador, só estão disponíveis os campos de perfi
 msgid "Only the first %d elements are listed; raise max_elements (up to 2000) for more."
 msgstr "Só estão listados os primeiros %d elementos; aumente max_elements (até 2000) para ver mais."
 
-msgid "Open AlphaBridge in Claude’s directory"
-msgstr "Abrir o AlphaBridge no diretório do Claude"
-
 msgid "Open ChatGPT"
 msgstr "Abrir o ChatGPT"
 
 msgid "Open ChatGPT’s plugins"
 msgstr "Abrir os plugins do ChatGPT"
-
-msgid "Open Claude’s directory"
-msgstr "Abrir o diretório do Claude"
 
 msgid "Open Cursor’s MCP settings (for all projects: ~/.cursor/mcp.json), paste, save and reload the servers."
 msgstr "Abra as definições MCP do Cursor (para todos os projetos: ~/.cursor/mcp.json), cole, guarde e recarregue os servidores."
@@ -1087,9 +997,6 @@ msgstr "Outro"
 msgctxt "tool group"
 msgid "Other"
 msgstr "Outros"
-
-msgid "Over 120 tools on this site"
-msgstr "Mais de 120 ferramentas neste site"
 
 msgctxt "tool group"
 msgid "PHP snippets (Code Snippets, WPCode)"
@@ -1125,9 +1032,6 @@ msgstr "Os plugins oferecem as suas ações aos assistentes de IA como capacidad
 msgctxt "main group of tools"
 msgid "Plugins, themes & code"
 msgstr "Plugins, temas e código"
-
-msgid "Plus, Pro, Business"
-msgstr "Plus, Pro, Business"
 
 msgid "Post not found: no post has this id. Look it up with wp_list_posts or wp_search."
 msgstr "Artigo não encontrado: nenhum artigo tem este id. Procure-o com wp_list_posts ou wp_search."
@@ -1375,9 +1279,6 @@ msgstr "As definições cuja chave parece uma credencial (uma chave de API, toke
 msgid "Setup guide"
 msgstr "Guia de configuração"
 
-msgid "Setup, every tool and examples."
-msgstr "Configuração, todas as ferramentas e exemplos."
-
 msgctxt "main group of tools"
 msgid "Shop (WooCommerce)"
 msgstr "Loja (WooCommerce)"
@@ -1426,9 +1327,6 @@ msgstr "Guia passo a passo"
 msgctxt "tool label"
 msgid "Switch a snippet on or off"
 msgstr "Ativar ou desativar um snippet"
-
-msgid "Switch on write access?"
-msgstr "Ativar o acesso de escrita?"
 
 msgid "Switch single tools on and off"
 msgstr "Ligar e desligar ferramentas individualmente"
@@ -1520,9 +1418,6 @@ msgstr "O ficheiro excede o tamanho permitido (20 MB, a menos que o site defina 
 
 msgid "The keys in meta_altered_on_write were stored differently from the original, usually by a sanitize filter of another plugin."
 msgstr "As chaves em meta_altered_on_write foram guardadas de forma diferente do original, normalmente por um filtro de sanitização de outro plugin."
-
-msgid "The listing “AlphaBridge MCP for WordPress” opens in Claude."
-msgstr "A entrada «AlphaBridge MCP for WordPress» abre-se no Claude."
 
 #, php-format
 msgid "The original is a revision, so its copy is a revision of the same post, and WordPress writes the custom fields of a revision to that post. None were copied, so the post stays as it is. To copy the page with its custom fields and layout, duplicate the post it belongs to (id %d)."
@@ -1666,9 +1561,6 @@ msgstr "As chamadas de ferramentas são sempre registadas."
 msgid "Tool has no handler, so nothing ran. The plugin that registered it is at fault; tell the site administrator."
 msgstr "A ferramenta não tem handler, por isso nada foi executado. A falha é do plugin que a registou; informe o administrador do site."
 
-msgid "Try Pro free for 7 days"
-msgstr "Experimente o Pro grátis durante 7 dias"
-
 msgctxt "main group of tools"
 msgid "Undo"
 msgstr "Anular"
@@ -1719,9 +1611,6 @@ msgstr "Remover eventos cron agendados"
 msgid "Unsupported post status. This tool sets draft, pending, publish, private and future; a site owner can allow further statuses with the ab_mcp_allowed_post_statuses filter."
 msgstr "Estado de artigo não suportado. Esta ferramenta define draft, pending, publish, private e future; o proprietário de um site pode permitir outros estados com o filtro ab_mcp_allowed_post_statuses."
 
-msgid "Until then, Claude.ai can connect with a token in its connector URL: pick “Other”, create a connection and switch on the connector URL it offers."
-msgstr "Até lá, o Claude.ai pode ligar-se com um token no seu URL do conector: escolha «Outro», crie uma ligação e ative o URL do conector que lhe é oferecido."
-
 msgctxt "tool label"
 msgid "Update WordPress"
 msgstr "Atualizar o WordPress"
@@ -1756,10 +1645,6 @@ msgstr "Seja qual for o nível de acesso que escolher, é o interruptor do acess
 
 msgid "Whatever access level you choose, the switch for write access on this site decides whether AI assistants may write; it is on right now."
 msgstr "Seja qual for o nível de acesso que escolher, é o interruptor do acesso de escrita deste site que decide se os assistentes de IA podem escrever; neste momento está ligado."
-
-#, php-format
-msgid "Which one do you want to connect to “%s”?"
-msgstr "Qual deles pretende ligar a «%s»?"
 
 msgid "Widgets"
 msgstr "Widgets"
@@ -1818,9 +1703,6 @@ msgctxt "tool label"
 msgid "Write a theme file"
 msgstr "Escrever um ficheiro de tema"
 
-msgid "Write access for AI assistants"
-msgstr "Acesso de escrita para assistentes de IA"
-
 #, php-format
 msgid "Write access is off on this site, so the tool \"%s\" did not run: it changes the site, and with write access off AI assistants only read."
 msgstr "O acesso de escrita está desativado neste site, por isso a ferramenta «%s» não foi executada: altera o site, e com o acesso de escrita desativado os assistentes de IA só leem."
@@ -1856,12 +1738,6 @@ msgstr "Acesso de escrita ativo desde %s · definido por código, não confirmad
 
 msgid "Write access was already on; nothing was changed. What you switched off under Fine-tuning stays off."
 msgstr "O acesso de escrita já estava ativo; nada foi alterado. O que desligou em «Ajuste fino» continua desligado."
-
-msgid "Write access was not switched on: the notice has changed since this page was loaded. Read it again, tick the box and switch again."
-msgstr "O acesso de escrita não foi ativado: o aviso mudou desde que esta página foi carregada. Leia-o novamente, marque a caixa e volte a ativar."
-
-msgid "Write access was not switched on: tick the box under the notice to confirm it, then switch again."
-msgstr "O acesso de escrita não foi ativado: marque a caixa por baixo do aviso para o confirmar e, depois, volte a ativar."
 
 msgctxt "tool label"
 msgid "Write database rows"
@@ -1966,9 +1842,6 @@ msgstr "A sua conta não pode editar o campo de SEO %s deste artigo: edit_post_m
 
 msgid "Your connections"
 msgstr "As suas ligações"
-
-msgid "claude.ai, Desktop, iPhone"
-msgstr "claude.ai, Desktop, iPhone"
 
 msgid "days (0 = never)"
 msgstr "dias (0 = nunca)"
@@ -2110,17 +1983,8 @@ msgstr "Comando para o Claude Code"
 msgid "(run it in your project folder)"
 msgstr "(execute-o na pasta do seu projeto)"
 
-msgid "Agree and switch on write access"
-msgstr "Aceitar e ativar o acesso de escrita"
-
 msgid "Read the Terms of Use"
 msgstr "Ler os Termos de Utilização"
-
-msgid "Optional with your licence: the terms already apply from your purchase."
-msgstr "Opcional com a sua licença: os termos já se aplicam desde a sua compra."
-
-msgid "Write access was not switched on: tick the box to agree to the Terms of Use, then switch again."
-msgstr "O acesso de escrita não foi ativado: marque a caixa para aceitar os Termos de Utilização e, depois, volte a ativar."
 
 msgid "New: Terms of Use for write access."
 msgstr "Novo: Termos de Utilização para o acesso de escrita."
@@ -2189,16 +2053,6 @@ msgstr "Se continuar a falhar, adicione o conector mais uma vez, desta vez com e
 msgid "%s if a sign-in ends with “Not Acceptable”, or if this site must not contact other servers."
 msgstr "%s, se um início de sessão terminar com «Not Acceptable» ou se este site não puder contactar outros servidores."
 
-#, php-format
-msgid "%s connects with this site’s login and your approval (OAuth), and that is switched off here. Switch it on below."
-msgstr "O %s liga-se com o início de sessão deste site e a sua aprovação (OAuth), e isso está desligado aqui. Ligue-o abaixo."
-
-msgid "Through the hub"
-msgstr "Através do hub"
-
-msgid "one connection, up to 10 sites"
-msgstr "uma ligação, até 10 sites"
-
 msgid "Directly"
 msgstr "Diretamente"
 
@@ -2228,12 +2082,12 @@ msgstr "Cada ligação a este site é aprovada por si. Desligue apenas se não q
 msgid "Checked. The finding is shown under “How ChatGPT signs in”."
 msgstr "Verificado. O resultado aparece em «Como o ChatGPT inicia sessão»."
 
-msgid "This site does not accept apps that identify themselves with a metadata document (switched off under AlphaBridge → AI Connection → ChatGPT → \"Switch the direct sign-in off\", by WP_HTTP_BLOCK_EXTERNAL or by the ab_mcp_oauth_cimd filter). The app can register with the site instead."
-msgstr "Este site não aceita aplicações que se identificam com um documento de metadados (desligado em «AlphaBridge → Ligação IA → ChatGPT → Desligar o início de sessão direto», por WP_HTTP_BLOCK_EXTERNAL ou pelo filtro ab_mcp_oauth_cimd). Em alternativa, a aplicação pode registar-se no site."
+msgid "This site does not accept apps that identify themselves with a metadata document (switched off under AlphaBridge → AI Connection → More settings → Connection check → \"Switch the direct sign-in off\", by WP_HTTP_BLOCK_EXTERNAL or by the ab_mcp_oauth_cimd filter). The app can register with the site instead."
+msgstr "Este site não aceita aplicações que se identificam com um documento de metadados (desligado em «AlphaBridge → Ligação IA → Mais definições → Verificação da ligação → Desligar o início de sessão direto», por WP_HTTP_BLOCK_EXTERNAL ou pelo filtro ab_mcp_oauth_cimd). Em alternativa, a aplicação pode registar-se no site."
 
 #, php-format
-msgid "The app identifies itself with a metadata document on %1$s, and this site cannot use it: %2$s. If the document is at fault, the app's maker can fix it. Until then, or if this site cannot reach other servers, an administrator can switch the direct sign-in off under AlphaBridge → AI Connection → ChatGPT; an app that can register with the site then does that instead."
-msgstr "A aplicação identifica-se com um documento de metadados em %1$s, e este site não o pode usar: %2$s. Se o problema estiver no documento, o criador da aplicação pode corrigi-lo. Até lá, ou se este site não conseguir contactar outros servidores, um administrador pode desligar o início de sessão direto em «AlphaBridge → Ligação IA → ChatGPT»; uma aplicação que se consiga registar no site faz isso em alternativa."
+msgid "The app identifies itself with a metadata document on %1$s, and this site cannot use it: %2$s. If the document is at fault, the app's maker can fix it. Until then, or if this site cannot reach other servers, an administrator can switch the direct sign-in off under AlphaBridge → AI Connection → More settings → Connection check; an app that can register with the site then does that instead."
+msgstr "A aplicação identifica-se com um documento de metadados em %1$s, e este site não o pode usar: %2$s. Se o problema estiver no documento, o criador da aplicação pode corrigi-lo. Até lá, ou se este site não conseguir contactar outros servidores, um administrador pode desligar o início de sessão direto em «AlphaBridge → Ligação IA → Mais definições → Verificação da ligação»; uma aplicação que se consiga registar no site faz isso em alternativa."
 
 # Free since 4.7.0: menus, reading users, plugins, themes, cron and the error log, WooCommerce read only.
 msgid "Users & Menus"
@@ -2286,12 +2140,6 @@ msgstr "Também leem os produtos, as encomendas, os clientes e os cupões da loj
 
 msgid "They also read user accounts and the shop's products, orders, customers and coupons."
 msgstr "Também leem as contas de utilizador e os produtos, as encomendas, os clientes e os cupões da loja."
-
-msgid "AI assistants read and write: posts, pages, media, terms, comments, menus, widgets, users, site settings, the shop and SEO fields."
-msgstr "Os assistentes de IA leem e escrevem: artigos, páginas, multimédia, termos, comentários, menus, widgets, utilizadores, definições do site, a loja e campos de SEO."
-
-msgid "Theme and plugin files, PHP snippets, database"
-msgstr "Ficheiros de temas e plugins, snippets de PHP, base de dados"
 
 #, php-format
 msgid "On this network %1$s can only empty the page cache of every site at once, and allows that only with the right \"%2$s\", which this account lacks. A network admin can do it with wp_clear_cache."
@@ -3378,15 +3226,6 @@ msgstr "Resultados da verificação da ligação"
 
 msgid "Run check"
 msgstr "Executar verificação"
-
-msgid "Options, cron jobs, export and multisite"
-msgstr "Opções, tarefas cron, exportação e multisite"
-
-msgid "Undo also for files and snippets, kept from 1 to 30 days"
-msgstr "Anulação também para ficheiros e snippets, guardada de 1 a 30 dias"
-
-msgid "Code changes checked by test requests and taken back on failure"
-msgstr "Alterações de código verificadas por pedidos de teste e revertidas em caso de falha"
 
 msgid "Checked. The result is shown under “Connection check”."
 msgstr "Verificado. O resultado aparece em «Verificação da ligação»."
@@ -5723,9 +5562,6 @@ msgstr "Um assistente verifica-o a partir daqui: wp_staging_status com check_par
 
 msgid "AI Connection"
 msgstr "Ligação IA"
-
-msgid "Try changes on a staging copy first: everything this site needs for that is set here."
-msgstr "Experimente primeiro as alterações numa cópia de staging: tudo o que este site precisa para isso define-se aqui."
 
 #, php-format
 msgid "Old address: %s"
@@ -12619,3 +12455,145 @@ msgstr "Nada foi alterado: não foi possível ler da base de dados o par de stag
 
 msgid "Wait a minute, then send the same call again; if the database still does not answer, ask the host to check it. A person can change the pair on the page AlphaBridge → Staging of this site at any time."
 msgstr "Aguarde um minuto e envie de novo a mesma chamada; se a base de dados continuar sem responder, peça ao alojamento que a verifique. Uma pessoa pode alterar o par a qualquer momento na página AlphaBridge → Staging deste site."
+
+msgid "Your AI may change this site"
+msgstr "A sua IA pode alterar este site"
+
+msgid "Your AI may change this copy"
+msgstr "A sua IA pode alterar esta cópia"
+
+msgid "On. Your AI assistant can read and change this live site."
+msgstr "Ativo. O seu assistente de IA pode ler e alterar este site de produção."
+
+msgid "On. Your AI assistant can read and change this staging copy."
+msgstr "Ativo. O seu assistente de IA pode ler e alterar esta cópia de staging."
+
+msgid "Off. Your AI assistant can read, but not change anything."
+msgstr "Inativo. O seu assistente de IA pode ler, mas não alterar nada."
+
+msgid "Pages, posts, images, menus, SEO and more. Files, code and database come with Pro."
+msgstr "Páginas, artigos, imagens, menus, SEO e muito mais. Ficheiros, código e base de dados vêm com o Pro."
+
+msgid "Get Pro"
+msgstr "Obter o Pro"
+
+msgid "Tip: let your AI work on the staging copy. This live site can stay as it is."
+msgstr "Dica: deixe a sua IA trabalhar na cópia de staging. Este site de produção pode ficar como está."
+
+msgid "Write access was not switched on: tick the box under the switch at the top of AlphaBridge → AI Connection, then click “Switch on” again."
+msgstr "O acesso de escrita não foi ativado: marque a caixa por baixo do interruptor no topo de «AlphaBridge → Ligação IA» e, depois, clique novamente em «Ativar»."
+
+msgid "Write access was not switched on: the text of the box has changed since this page was loaded. Open the page AlphaBridge → AI Connection again, tick the box and click “Switch on”."
+msgstr "O acesso de escrita não foi ativado: o texto da caixa mudou desde que esta página foi carregada. Abra novamente a página «AlphaBridge → Ligação IA», marque a caixa e clique em «Ativar»."
+
+msgid "Apps cannot sign in to this site right now."
+msgstr "As aplicações não podem iniciar sessão neste site neste momento."
+
+msgid "Let apps sign in"
+msgstr "Permitir que as aplicações iniciem sessão"
+
+msgid "Connect your AI"
+msgstr "Ligue a sua IA"
+
+msgid "Choose your app, then three short steps."
+msgstr "Escolha a sua aplicação e depois três passos curtos."
+
+msgid "%s will ask for it."
+msgstr "O %s vai pedi-lo."
+
+msgid "Open %s"
+msgstr "Abrir o %s"
+
+msgid "%s brings you back to this page. One click and it is connected."
+msgstr "O %s trá-lo de volta a esta página. Um clique e fica ligado."
+
+msgid "Copy this address"
+msgstr "Copiar este endereço"
+
+msgid "Click Connect there and paste the address."
+msgstr "Clique aí em «Connect» e cole o endereço."
+
+msgid "Say yes here"
+msgstr "Aceite aqui"
+
+msgid "Address with token"
+msgstr "Endereço com token"
+
+msgid "More settings"
+msgstr "Mais definições"
+
+msgid "Tests whether apps can reach this site."
+msgstr "Testa se as aplicações conseguem chegar a este site."
+
+msgctxt "button that opens the connection check"
+msgid "Run"
+msgstr "Executar"
+
+msgid "Single tools"
+msgstr "Ferramentas individuais"
+
+msgid "Switch off what your AI should never do."
+msgstr "Desative o que a sua IA nunca deve fazer."
+
+msgctxt "button that opens the single tools"
+msgid "Open"
+msgstr "Abrir"
+
+msgid "For scripts and other clients."
+msgstr "Para scripts e outros clientes."
+
+msgctxt "button that opens the address with token"
+msgid "Show"
+msgstr "Mostrar"
+
+msgid "Over 120 tools for your AI"
+msgstr "Mais de 120 ferramentas para a sua IA"
+
+msgid "Theme and plugin files, code, database"
+msgstr "Ficheiros de temas e plugins, código, base de dados"
+
+msgid "Design, plugins and settings go live too"
+msgstr "O design, os plugins e as definições também passam para produção"
+
+msgid "10 restore points, kept until you remove them"
+msgstr "10 pontos de restauro, guardados até os remover"
+
+msgid "Let your AI run the whole site"
+msgstr "Deixe a sua IA gerir todo o site"
+
+msgctxt "the two prices of Pro"
+msgid "%1$s or %2$s"
+msgstr "%1$s ou %2$s"
+
+msgid "$99/year"
+msgstr "$99/ano"
+
+msgid "$19/month"
+msgstr "$19/mês"
+
+msgid "No staging copy was prepared: the text of the box has changed since this page was loaded. Open the page AlphaBridge → Staging again, tick the box and click Make a staging copy."
+msgstr "Não foi preparada nenhuma cópia de staging: o texto da caixa mudou desde que esta página foi carregada. Abra novamente a página «AlphaBridge → Staging», marque a caixa e clique em «Criar uma cópia de staging»."
+
+msgid "No staging copy was prepared: tick the box above the button on the page AlphaBridge → Staging, then click Make a staging copy again."
+msgstr "Não foi preparada nenhuma cópia de staging: marque a caixa por cima do botão na página «AlphaBridge → Staging» e, depois, clique novamente em «Criar uma cópia de staging»."
+
+msgid "No staging copy was prepared: your agreement could not be saved. Try again later on the page AlphaBridge → Staging; if it keeps failing, ask the host to check that the database accepts writes to the options of this site."
+msgstr "Não foi preparada nenhuma cópia de staging: não foi possível guardar o seu consentimento. Tente novamente mais tarde na página «AlphaBridge → Staging»; se continuar a falhar, peça ao alojamento que verifique se a base de dados aceita escritas nas opções deste site."
+
+msgid "Try changes on a private copy first. Put them live when you like them."
+msgstr "Experimente primeiro as alterações numa cópia privada. Publique-as quando gostar delas."
+
+msgid "Your staging copy is ready"
+msgstr "A sua cópia de staging está pronta"
+
+msgid "Open the copy"
+msgstr "Abrir a cópia"
+
+msgid "Look at it and let your AI work there."
+msgstr "Veja-a e deixe a sua IA trabalhar lá."
+
+msgid "A private twin of this site. Your AI works there. Nothing changes here until you say so."
+msgstr "Um gémeo privado deste site. A sua IA trabalha lá. Aqui nada muda até que o diga."
+
+msgid "Your consent could not be saved. Try again on AlphaBridge → Staging."
+msgstr "Não foi possível guardar o seu consentimento. Tente novamente na página «AlphaBridge → Staging»."

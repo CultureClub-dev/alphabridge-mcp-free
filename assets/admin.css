@@ -2,25 +2,30 @@
  * AlphaBridge MCP — AlphaBridge › AI Connection and AlphaBridge › Staging.
  *
  * Loaded on these screens only (AB_MCP_Admin::enqueue_assets()); every rule of
- * the page is scoped to .ab-mcp, the class of its wrap. The Pro box
- * (AB_MCP_Admin::pro_box_html()) follows at the end; the Pro add-on's own boxes
- * reuse its classes. Nothing here loads from outside.
+ * the page is scoped to .ab-mcp, the class of its wrap. The box of the Pro
+ * add-on (classes ab-pro, ab-pro__*) follows at the end with its own look;
+ * the Pro add-on's boxes reuse it. Nothing here loads from outside.
  *
- * Colours are the website's: indigo #4f46e5, violet #7c3aed, cyan #06b6d4.
- * White text keeps a contrast of at least 5.7:1 across the button gradient.
+ * Colours of the picture of 18.12.2026 (O1): blue #2458D3, dark #1B45AB,
+ * light #E8EFFD, ground #F4F6FB; ink #1A2438 and muted #55617A on white or
+ * on the light blue keep a contrast of at least 5.5:1, white on the blue
+ * 5.9:1 and on the dark blue 8.4:1. The names of the variables stay: add-ons
+ * build on them.
  */
 
 .ab-mcp {
-	--ab-ink: #0b0f19;
-	--ab-soft: #50575e;
-	--ab-line: #e6e4fb;
-	--ab-tint: #f5f4ff;
-	--ab-acc: #4f46e5;
-	--ab-acc-deep: #4338ca;
-	--ab-acc-dark: #3730a3;
-	--ab-edge: #c7c4f7;
-	max-width: 1400px;
-	color: #1d2327;
+	--ab-ink: #1a2438;
+	--ab-soft: #55617a;
+	--ab-line: #d6deee;
+	--ab-tint: #e8effd;
+	--ab-acc: #2458d3;
+	--ab-acc-deep: #1b45ab;
+	--ab-acc-dark: #163a8f;
+	--ab-edge: #b9c9ef;
+	--ab-ground: #f4f6fb;
+	--ab-ok: #15803d;
+	max-width: 960px;
+	color: var(--ab-ink);
 }
 
 .ab-mcp *,
@@ -34,46 +39,41 @@
 	display: none !important;
 }
 
-/* ---------- The main switch for write access, first on the page ---------- */
+/* The heading of «AI Connection». */
+.ab-mcp .ab-title {
+	margin: 10px 0 18px;
+	padding: 0;
+	color: var(--ab-ink);
+	font-size: 26px;
+	font-weight: 700;
+	line-height: 1.25;
+}
+
+/* ---------- The main switch for write access, the first card ---------- */
 
 /*
- * Colours, sizes and spacing of the approved design (Entwurf 3). Off is
- * calm (white); on turns the card deep violet and the switch yellow. White
- * on #2a1d7a, #2a1d7a on #f2b100 and #3c4a5c on #c3c8d1 keep a contrast of
- * at least 5:1.
+ * The card of the picture: white, the title, one line for the state and the
+ * big switch, grey while off and green while on. While it asks for the box
+ * it turns blue. The box sits on a warm ground under it. #3c4a5c on
+ * #c3cecb, white on #15803d and white on #2458d3 keep at least 4.9:1.
  */
 .ab-mcp .ab-mode {
 	position: relative;
 	display: flex;
 	flex-direction: column;
-	gap: 22px;
-	margin: 10px 0 18px;
-	padding: 32px 36px;
-	border: 1px solid #dcdcde;
+	gap: 18px;
+	margin: 0 0 18px;
+	padding: 24px 26px;
+	border: 1px solid var(--ab-line);
 	border-radius: 16px;
 	background: #fff;
-	color: #1d2327;
+	color: var(--ab-ink);
 	font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", sans-serif;
-}
-
-.ab-mcp .ab-mode--full {
-	border-color: #2a1d7a;
-	background: #2a1d7a;
-	color: #fff;
-}
-
-.ab-mcp .ab-mode__eyebrow {
-	margin: 0;
-	color: #50575e;
-	font-size: 12px;
-	font-weight: 600;
-	letter-spacing: .08em;
-	text-transform: uppercase;
 }
 
 .ab-mcp .ab-mode__head {
 	display: flex;
-	gap: 28px;
+	gap: 24px;
 	align-items: center;
 	justify-content: space-between;
 }
@@ -81,7 +81,7 @@
 .ab-mcp .ab-mode__text {
 	display: flex;
 	flex-direction: column;
-	gap: 8px;
+	gap: 6px;
 	min-width: 0;
 }
 
@@ -89,50 +89,50 @@
 	margin: 0;
 	padding: 0;
 	color: inherit;
-	font-size: 30px;
+	font-size: 22px;
 	font-weight: 700;
-	line-height: 1.15;
+	line-height: 1.25;
 }
 
 .ab-mcp .ab-mode__status {
 	margin: 0;
-	color: #3c434a;
-	font-size: 17px;
+	color: var(--ab-ink);
+	font-size: 16px;
 	line-height: 1.5;
 }
 
-.ab-mcp .ab-mode__scope {
+.ab-mcp .ab-mode__pro,
+.ab-mcp .ab-mode__reads,
+.ab-mcp .ab-mode__tip,
+.ab-mcp .ab-mode__since {
 	margin: 0;
-	color: #50575e;
+	color: var(--ab-soft);
 	font-size: 14px;
 	line-height: 1.5;
 }
 
-.ab-mcp .ab-mode--full .ab-mode__eyebrow,
-.ab-mcp .ab-mode--full .ab-mode__scope {
-	color: #c9c2f5;
-}
-
-.ab-mcp .ab-mode--full .ab-mode__status {
-	color: #e7e3fc;
+.ab-mcp .ab-mode__get-pro {
+	color: var(--ab-acc);
+	font-weight: 600;
 }
 
 /* The switch: a big track with the words On and Off and a white knob with
- * the power symbol. Off the knob sits left; on, and while the window asks
- * for the box, right. */
+ * the power symbol. Off the knob sits left; on, and while the box is
+ * asked for, right. */
 .ab-mcp .ab-power {
 	position: relative;
 	display: flex;
 	flex-shrink: 0;
 	align-items: center;
 	justify-content: flex-start;
-	width: 212px;
-	height: 92px;
+	width: 148px;
+	height: 64px;
 	margin: 0;
-	padding: 8px;
+	padding: 6px;
 	border: 0;
 	border-radius: 999px;
-	background: #c3c8d1;
+	background: #c3cecb;
+	box-shadow: inset 0 2px 4px rgba(0, 0, 0, .15);
 	color: #3c4a5c;
 	cursor: pointer;
 	font-family: inherit;
@@ -140,12 +140,8 @@
 }
 
 .ab-mcp .ab-power:focus-visible {
-	outline: 3px solid #4b36c4;
+	outline: 3px solid var(--ab-acc);
 	outline-offset: 4px;
-}
-
-.ab-mcp .ab-mode--full .ab-power:focus-visible {
-	outline-color: #f2b100;
 }
 
 .ab-mcp .ab-power__word {
@@ -155,18 +151,18 @@
 	align-items: center;
 	height: 100%;
 	font-size: 15px;
-	font-weight: 800;
-	letter-spacing: .08em;
+	font-weight: 700;
+	letter-spacing: .06em;
 	text-transform: uppercase;
 }
 
 .ab-mcp .ab-power__word--on {
-	left: 30px;
-	color: #c3c8d1;
+	left: 22px;
+	color: transparent;
 }
 
 .ab-mcp .ab-power__word--off {
-	right: 26px;
+	right: 20px;
 	color: #3c4a5c;
 }
 
@@ -175,14 +171,17 @@
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	width: 76px;
-	height: 76px;
+	width: 52px;
+	height: 52px;
 	border-radius: 999px;
 	background: #fff;
+	box-shadow: 0 2px 4px rgba(0, 0, 0, .25);
 	color: #3c4a5c;
 }
 
 .ab-mcp .ab-power__knob .ab-ico {
+	width: 26px;
+	height: 26px;
 	stroke-width: 2.4;
 }
 
@@ -192,20 +191,20 @@
 }
 
 .ab-mcp .ab-mode.is-confirming .ab-power {
-	background: #a497ea;
+	background: var(--ab-acc);
 }
 
+.ab-mcp .ab-mode--full .ab-power {
+	background: var(--ab-ok);
+}
+
+.ab-mcp .ab-mode--full .ab-power__word--on,
 .ab-mcp .ab-mode.is-confirming .ab-power__word--on {
 	color: #fff;
 }
 
-.ab-mcp .ab-mode--full .ab-power {
-	background: #f2b100;
-}
-
-.ab-mcp .ab-mode--full .ab-power__word--on,
 .ab-mcp .ab-mode--full .ab-power__knob {
-	color: #2a1d7a;
+	color: var(--ab-ok);
 }
 
 .ab-mcp .ab-mode--full .ab-power__word--off,
@@ -213,94 +212,9 @@
 	color: transparent;
 }
 
-/* What each state means. */
-.ab-mcp .ab-mode__boxes {
-	display: grid;
-	grid-template-columns: repeat(2, minmax(0, 1fr));
-	gap: 14px;
-}
-
-.ab-mcp .ab-mode__box {
-	display: flex;
-	gap: 12px;
-	align-items: flex-start;
-	padding: 16px 18px;
-	border-radius: 12px;
-}
-
-.ab-mcp .ab-mode__box .ab-ico {
-	flex-shrink: 0;
-	margin-top: 2px;
-}
-
-.ab-mcp .ab-mode__box p {
-	display: flex;
-	flex-direction: column;
-	gap: 4px;
-	margin: 0;
-}
-
-.ab-mcp .ab-mode__box strong {
-	font-size: 16px;
-	font-weight: 700;
-}
-
-.ab-mcp .ab-mode__box span {
-	color: #50575e;
-	font-size: 14px;
-	line-height: 1.5;
-}
-
-.ab-mcp .ab-mode__box--off {
-	border: 2px solid #3c4a5c;
-	background: #f3f5f8;
-	color: #3c4a5c;
-}
-
-.ab-mcp .ab-mode__box--on {
-	border: 1px solid #d9d2fb;
-	background: #faf9ff;
-}
-
-.ab-mcp .ab-mode__box--on .ab-ico {
-	color: #f2b100;
-	fill: #f2b100;
-	stroke-width: 1.4;
-}
-
-.ab-mcp .ab-mode__box strong,
-.ab-mcp .ab-mode__box--off strong {
-	color: #1d2327;
-}
-
-.ab-mcp .ab-mode--full .ab-mode__box--off {
-	border: 1px solid rgba(255, 255, 255, .14);
-	background: rgba(255, 255, 255, .06);
-	color: #c9c2f5;
-}
-
-.ab-mcp .ab-mode--full .ab-mode__box--on {
-	border: 2px solid #f2b100;
-	background: rgba(255, 255, 255, .12);
-}
-
-.ab-mcp .ab-mode--full .ab-mode__box strong {
-	color: #fff;
-}
-
-.ab-mcp .ab-mode--full .ab-mode__box span {
-	color: #e7e3fc;
-}
-
-.ab-mcp .ab-mode__since {
-	margin: 0;
-	color: #c9c2f5;
-	font-size: 14px;
-	line-height: 1.5;
-}
-
-/* The notice, the box and the buttons. With JavaScript a small window at
- * the switch (admin.js places it); without it a plain form in the card. */
+/* The box, the line under it and the buttons. With JavaScript they unfold
+ * under the switch when it is pressed (admin.js); without it a plain form
+ * in the card. */
 .ab-mcp .ab-mode__form {
 	margin: 0;
 }
@@ -310,12 +224,11 @@
 	flex-direction: column;
 	gap: 14px;
 	box-sizing: border-box;
-	max-width: 620px;
-	padding: 22px 24px;
-	border: 1px solid #d9d2fb;
-	border-radius: 16px;
-	background: #fff;
-	color: #1d2327;
+	padding: 16px 18px;
+	border: 1px solid #ebd39a;
+	border-radius: 12px;
+	background: #fff5e0;
+	color: var(--ab-ink);
 }
 
 /* WordPress marks the body «js» before the page is drawn; until admin.js
@@ -325,129 +238,86 @@
 	display: none;
 }
 
-.ab-mcp .ab-mode--js .ab-mode__dialog {
-	position: absolute;
-	right: 32px;
-	z-index: 30;
-	/* Wide enough for «Cancel» and «Agree and switch on write access» on one line. */
-	width: 520px;
-	max-width: calc(100% - 32px);
-	box-shadow: 0 12px 32px rgba(29, 35, 39, .22);
+.ab-mcp .ab-mode__dialog[hidden] {
+	display: none;
 }
 
-.ab-mcp .ab-mode__dialog-title {
-	margin: 0;
-	padding: 0;
-	color: #1d2327;
-	font-size: 18px;
-	font-weight: 700;
-	line-height: 1.3;
-}
-
-.ab-mcp .ab-mode__dialog-title:focus {
-	outline: none;
-}
-
-.ab-mcp .ab-mode__warning {
-	margin: 0;
-	color: #2c3338;
-	font-size: 14px;
-	line-height: 1.6;
+/* The lines about statutory rights and the backup sit under the box,
+ * aligned with its text (box 24px plus gap 12px). */
+.ab-mcp .ab-mode__rights {
+	margin: -8px 0 0 36px;
+	color: var(--ab-soft);
+	font-size: 13px;
+	line-height: 1.5;
 }
 
 .ab-mcp .ab-mode__confirm {
 	display: flex;
-	gap: 10px;
+	gap: 12px;
 	align-items: flex-start;
 	margin: 0;
-	font-size: 14px;
+	font-size: 16px;
 	line-height: 1.5;
 	cursor: pointer;
 }
 
 .ab-mcp .ab-mode__confirm input[type="checkbox"] {
 	flex-shrink: 0;
-	width: 20px;
-	height: 20px;
-	margin: 0;
-	accent-color: #4b36c4;
+	width: 24px;
+	height: 24px;
+	margin: 1px 0 0;
+	accent-color: var(--ab-acc);
 }
 
-/* The link to the Terms of Use sits right under their box, aligned with its
- * text (box 20px plus gap 10px); the dialog's gap is pulled in so the two
- * read as one. */
+/* The link to the Terms of Use sits right under the lines about statutory
+ * rights and the backup, aligned with the text of the box; the dialog's gap
+ * is pulled in so they read as one. */
 .ab-mcp .ab-mode__terms-link {
-	margin: -8px 0 0 30px;
+	margin: -8px 0 0 36px;
+	color: var(--ab-soft);
 	font-size: 13px;
 	line-height: 1.5;
-	color: #50575e;
 }
 
 .ab-mcp .ab-mode__terms-link a {
-	color: #4b36c4;
-}
-
-.ab-mcp .ab-mode__terms-note {
-	display: block;
-	margin-top: 2px;
+	color: var(--ab-acc);
 }
 
 .ab-mcp .ab-mode__actions {
 	display: flex;
 	flex-wrap: wrap;
-	gap: 10px;
-	justify-content: flex-end;
+	gap: 12px;
+	align-items: center;
 	margin: 0;
 }
 
-/* Flat buttons of the design, apart from the raised key elsewhere. */
-.ab-mcp .ab-mode__actions .ab-btn,
-.ab-mcp .ab-fine .ab-savebar .ab-btn {
-	min-height: 44px;
-	padding: 0 20px;
+/* «Cancel» reads as a quiet link beside the blue key. */
+.ab-mcp .ab-mode__actions .ab-mode__cancel,
+.ab-mcp .ab-mode__actions .ab-mode__cancel:focus {
+	padding: 8px 6px;
 	border: 0;
-	border-radius: 10px;
-	background: #4b36c4;
+	background: none;
 	box-shadow: none;
-	color: #fff;
-	font-size: 15px;
-	font-weight: 650;
-	text-shadow: none;
+	color: var(--ab-acc);
+	font-weight: 500;
+	text-decoration: underline;
 	transform: none;
-}
-
-.ab-mcp .ab-mode__actions .ab-btn::after,
-.ab-mcp .ab-fine .ab-savebar .ab-btn::after {
-	display: none;
-}
-
-.ab-mcp .ab-mode__actions .ab-btn:hover,
-.ab-mcp .ab-mode__actions .ab-btn:focus-visible,
-.ab-mcp .ab-fine .ab-savebar .ab-btn:hover,
-.ab-mcp .ab-fine .ab-savebar .ab-btn:focus-visible {
-	background: #36259a;
-	box-shadow: none;
-	transform: none;
-}
-
-.ab-mcp .ab-mode__actions .ab-btn:disabled {
-	background: #b9b0ea;
-	cursor: not-allowed;
-	opacity: 1;
-}
-
-.ab-mcp .ab-mode__actions .ab-mode__cancel {
-	padding: 0 16px;
-	border: 1px solid #c3c4c7;
-	background: #fff;
-	color: #1d2327;
-	font-weight: 400;
 }
 
 .ab-mcp .ab-mode__actions .ab-mode__cancel:hover,
 .ab-mcp .ab-mode__actions .ab-mode__cancel:focus-visible {
-	background: #f6f7f7;
-	color: #1d2327;
+	background: none;
+	box-shadow: none;
+	color: var(--ab-acc-deep);
+	transform: none;
+}
+
+.ab-mcp .ab-mode__actions .ab-btn:disabled {
+	background: #b9c6c3;
+	box-shadow: 0 4px 0 #9fadaa;
+	cursor: not-allowed;
+	opacity: 1;
+	transform: none;
 }
 
 .ab-mcp .ab-mode-notice__actions {
@@ -459,37 +329,17 @@
 
 @media (max-width: 600px) {
 	.ab-mcp .ab-mode {
-		gap: 18px;
-		padding: 22px 18px;
+		padding: 20px 16px;
 	}
 
 	.ab-mcp .ab-mode__head {
 		flex-direction: column;
-		gap: 18px;
+		gap: 16px;
 		align-items: flex-start;
 	}
 
 	.ab-mcp .ab-mode__title {
-		font-size: 24px;
-	}
-
-	.ab-mcp .ab-mode__status {
-		font-size: 16px;
-	}
-
-	.ab-mcp .ab-mode__boxes {
-		grid-template-columns: minmax(0, 1fr);
-	}
-
-	.ab-mcp .ab-mode--js .ab-mode__dialog {
-		right: 12px;
-		left: 12px;
-		width: auto;
-		max-width: none;
-	}
-
-	.ab-mcp .ab-mode__dialog {
-		padding: 18px;
+		font-size: 20px;
 	}
 }
 
@@ -503,7 +353,7 @@
 
 .ab-mcp .ab-fine .ab-eyebrow {
 	margin: 0 0 8px;
-	color: #4b36c4;
+	color: var(--ab-acc);
 	font-size: 12px;
 	font-weight: 600;
 }
@@ -527,272 +377,112 @@
 	margin-bottom: 18px;
 }
 
-/* ---------- The band at the top ---------- */
+/* ---------- The one-time review request, under «Connect your AI» ---------- */
 
-.ab-mcp .ab-hero {
-	position: relative;
-	margin: 10px 0 20px;
-	padding: 22px 28px 24px;
-	overflow: hidden;
-	border-radius: 18px;
-	background: linear-gradient(120deg, #4338ca 0%, #6d28d9 60%, #0e7490 130%);
-	box-shadow: 0 20px 40px -24px rgba(67, 56, 202, .8);
-	color: #fff;
-}
-
-.ab-mcp .ab-hero::after {
-	content: "";
-	position: absolute;
-	top: -90px;
-	right: -70px;
-	width: 320px;
-	height: 320px;
-	border-radius: 50%;
-	background: radial-gradient(circle, rgba(255, 255, 255, .16) 0%, rgba(255, 255, 255, 0) 70%);
-	pointer-events: none;
-}
-
-.ab-mcp .ab-hero__top {
-	position: relative;
-	z-index: 1;
-	display: flex;
-	flex-wrap: wrap;
-	gap: 12px 14px;
-	align-items: center;
-	margin: 0 0 18px;
-}
-
-.ab-mcp .ab-logo {
-	display: block;
-	flex: none;
-	width: 44px;
-	height: 44px;
-	border-radius: 11px;
-	box-shadow: 0 6px 16px -6px rgba(0, 0, 0, .45);
-}
-
-.ab-mcp .ab-hero .ab-hero__brand {
-	margin: 0;
-	padding: 0;
-	color: #fff;
-	font-size: 22px;
-	font-weight: 800;
-	line-height: 1.2;
-}
-
-.ab-mcp .ab-chips {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 8px;
-	margin-inline-start: auto;
-}
-
-.ab-mcp .ab-chip {
-	display: inline-flex;
-	gap: 6px;
-	align-items: center;
-	padding: 4px 11px;
-	border: 1px solid rgba(255, 255, 255, .28);
-	border-radius: 999px;
-	background: rgba(255, 255, 255, .12);
-	color: #e0e7ff;
-	font-size: 12px;
-	font-weight: 600;
-}
-
-.ab-mcp .ab-chip b {
-	color: #fff;
-}
-
-.ab-mcp a.ab-chip {
-	text-decoration: none;
-}
-
-.ab-mcp a.ab-chip:hover,
-.ab-mcp a.ab-chip:focus {
-	color: #fff;
-	text-decoration: underline;
-}
-
-.ab-mcp .ab-hero .ab-hero__title {
-	position: relative;
-	z-index: 1;
-	margin: 0 0 4px;
-	padding: 0;
-	color: #fff;
-	font-size: 26px;
-	font-weight: 800;
-	line-height: 1.25;
-}
-
-.ab-mcp .ab-hero .ab-hero__lead {
-	position: relative;
-	z-index: 1;
-	margin: 0 0 16px;
-	color: #e0e7ff;
-	font-size: 14px;
-}
-
-/* The one-time review request at the foot of the header (AB_MCP_Review_Notice).
- * White text over 12% white on the header gradient keeps at least 5.2:1. */
+/* AB_MCP_Review_Notice: a quiet strip on the light blue. */
 .ab-mcp .ab-review {
-	position: relative;
-	z-index: 1;
 	display: flex;
 	flex-wrap: wrap;
 	gap: 8px 14px;
 	align-items: center;
-	margin: 18px 0 0;
-	padding: 8px 10px 8px 14px;
-	border: 1px solid rgba(255, 255, 255, .24);
-	border-radius: 10px;
-	background: rgba(255, 255, 255, .12);
-	color: #fff;
-	font-size: 13px;
+	margin: -6px 0 18px;
+	padding: 10px 12px 10px 16px;
+	border: 1px solid var(--ab-line);
+	border-radius: 12px;
+	background: var(--ab-tint);
+	color: var(--ab-ink);
+	font-size: 13.5px;
 }
 
 .ab-mcp .ab-review__text {
 	flex: 1 1 260px;
 	min-width: 0;
 	margin: 0;
-	color: #fff;
+	color: var(--ab-ink);
 }
 
 .ab-mcp .ab-review__go {
-	padding: 5px 12px;
+	padding: 6px 14px;
 	border-radius: 8px;
-	background: #fff;
-	color: var(--ab-acc-dark);
-	font-weight: 700;
+	background: var(--ab-acc);
+	color: #fff;
+	font-weight: 600;
 	text-decoration: none;
 	white-space: nowrap;
 }
 
-.ab-mcp .ab-review__go:hover {
-	background: #eef2ff;
-	color: var(--ab-acc-dark);
+.ab-mcp .ab-review__go:hover,
+.ab-mcp .ab-review__go:focus {
+	background: var(--ab-acc-deep);
+	color: #fff;
 }
 
 .ab-mcp .ab-review__off {
-	color: #fff;
-	font-size: 12.5px;
+	color: var(--ab-acc-deep);
+	font-size: 13px;
 	white-space: nowrap;
 }
 
-.ab-mcp .ab-review__off:hover {
-	color: #fff;
-}
-
 .ab-mcp .ab-review a:focus-visible {
-	outline: 2px solid #fff;
+	outline: 2px solid var(--ab-acc);
 	outline-offset: 2px;
 	box-shadow: none;
 }
 
+/* ---------- The choice of the app in «Connect your AI» ---------- */
+
 .ab-mcp .ab-clients {
-	position: relative;
-	z-index: 1;
 	display: flex;
 	flex-wrap: wrap;
-	gap: 8px;
+	gap: 10px;
+	margin: 6px 0 16px;
 }
 
 .ab-mcp .ab-client {
-	display: inline-flex;
-	gap: 10px;
-	align-items: center;
-	padding: 10px 16px;
-	border: 1.5px solid rgba(255, 255, 255, .35);
+	min-width: 120px;
+	padding: 12px 20px;
+	border: 2px solid var(--ab-line);
 	border-radius: 12px;
-	background: rgba(255, 255, 255, .1);
-	color: #fff;
+	background: #fff;
+	color: var(--ab-soft);
 	cursor: pointer;
 	font-family: inherit;
-	font-size: 14px;
-	font-weight: 700;
-	line-height: 1.25;
-	text-align: left;
-	transition: border-color .15s ease, background-color .15s ease, transform .15s ease;
-}
-
-.ab-mcp .ab-client small {
-	display: block;
-	color: #c7d2fe;
-	font-size: 11.5px;
+	font-size: 16px;
 	font-weight: 600;
+	line-height: 1.25;
+	transition: border-color .15s ease, background-color .15s ease;
 }
 
 .ab-mcp .ab-client:hover {
-	border-color: #fff;
-	transform: translateY(-1px);
+	border-color: var(--ab-edge);
+	color: var(--ab-acc-deep);
 }
 
 .ab-mcp .ab-client[aria-pressed="true"] {
-	border-color: #fff;
-	background: #fff;
-	box-shadow: 0 6px 18px -8px rgba(0, 0, 0, .45);
-	color: var(--ab-ink);
-}
-
-.ab-mcp .ab-client[aria-pressed="true"] small {
-	color: var(--ab-soft);
+	border-color: var(--ab-acc);
+	background: var(--ab-tint);
+	box-shadow: 0 3px 0 var(--ab-acc);
+	color: var(--ab-acc-deep);
 }
 
 .ab-mcp .ab-client:focus-visible {
-	outline: 2px solid #fff;
+	outline: 2px solid var(--ab-acc);
 	outline-offset: 2px;
 }
 
-.ab-mcp .ab-mark {
-	display: flex;
-	flex: none;
-	align-items: center;
-	justify-content: center;
-	width: 32px;
-	height: 32px;
-	border-radius: 9px;
-	color: #fff;
-	font-size: 13px;
-	font-weight: 800;
-}
-
-.ab-mcp .ab-mark--claude { background: #c96442; }
-.ab-mcp .ab-mark--chatgpt { background: #10a37f; }
-.ab-mcp .ab-mark--cursor { background: #111827; }
-.ab-mcp .ab-mark--other { background: #6b7280; }
-
-/* ---------- Columns and cards ---------- */
-
-.ab-mcp .ab-cols {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 24px;
-	align-items: flex-start;
-}
+/* ---------- The column and its cards ---------- */
 
 .ab-mcp .ab-main {
-	flex: 2;
-	min-width: 340px;
-}
-
-.ab-mcp .ab-side {
-	flex: 1;
-	min-width: 260px;
-}
-
-/* The page «Staging»: one column, about as wide as the main column of «AI Connection». */
-.ab-mcp.ab-mcp--staging {
-	max-width: 960px;
+	min-width: 0;
 }
 
 .ab-mcp .ab-card {
 	position: relative;
-	margin: 0 0 20px;
+	margin: 0 0 18px;
 	padding: 22px 24px;
 	border: 1px solid var(--ab-line);
-	border-radius: 14px;
+	border-radius: 16px;
 	background: #fff;
-	box-shadow: 0 1px 2px rgba(16, 24, 40, .04), 0 12px 32px -22px rgba(79, 70, 229, .45);
 }
 
 .ab-mcp .ab-eyebrow {
@@ -805,7 +495,7 @@
 }
 
 .ab-mcp .ab-card__title {
-	margin: 0 0 8px;
+	margin: 0 0 6px;
 	padding: 0;
 	color: var(--ab-ink);
 	font-size: 20px;
@@ -814,21 +504,21 @@
 }
 
 .ab-mcp .ab-lead {
-	margin: 0 0 16px;
+	margin: 0 0 14px;
 	color: var(--ab-soft);
-	font-size: 13.5px;
+	font-size: 14px;
 	line-height: 1.55;
 }
 
 .ab-mcp .ab-note {
 	margin: 10px 0 0;
-	color: #646970;
+	color: var(--ab-soft);
 	font-size: 12px;
 	line-height: 1.5;
 }
 
 .ab-mcp .ab-muted {
-	color: #787c82;
+	color: #6b7489;
 }
 
 .ab-mcp .ab-bad {
@@ -839,7 +529,7 @@
 	display: inline-flex;
 	gap: 6px;
 	align-items: center;
-	color: var(--ab-acc-deep);
+	color: var(--ab-acc);
 	font-weight: 600;
 	text-decoration: none;
 }
@@ -852,11 +542,11 @@
 
 .ab-mcp .ab-more:hover,
 .ab-mcp .ab-more:focus {
-	color: var(--ab-acc-dark);
+	color: var(--ab-acc-deep);
 	text-decoration: underline;
 }
 
-/* ---------- Buttons: the raised key of the Pro box, as a building block ---------- */
+/* ---------- Buttons: the blue key of the picture ---------- */
 
 .ab-mcp .ab-btn {
 	position: relative;
@@ -865,62 +555,42 @@
 	align-items: center;
 	justify-content: center;
 	min-height: 0;
-	overflow: hidden;
-	padding: 12px 22px;
+	padding: 12px 20px;
 	border: 0;
-	border-radius: 10px;
-	background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
-	box-shadow: 0 4px 0 #3730a3, 0 10px 20px -8px rgba(79, 70, 229, .6);
+	border-radius: 12px;
+	background: var(--ab-acc);
+	box-shadow: 0 4px 0 var(--ab-acc-deep);
 	color: #fff;
 	cursor: pointer;
 	font-family: inherit;
-	font-size: 14.5px;
-	font-weight: 700;
+	font-size: 15px;
+	font-weight: 600;
 	line-height: 1.3;
 	text-decoration: none;
-	text-shadow: 0 1px 0 rgba(0, 0, 0, .15);
 	transform: translateY(0);
-	transition: transform .15s ease, box-shadow .15s ease;
-}
-
-.ab-mcp .ab-btn::after {
-	content: "";
-	position: absolute;
-	top: 0;
-	bottom: 0;
-	left: -75%;
-	width: 50%;
-	background: linear-gradient(100deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, .38) 50%, rgba(255, 255, 255, 0) 100%);
-	transform: skewX(-20deg);
-	transition: left .6s ease;
-	pointer-events: none;
+	transition: transform .05s ease, box-shadow .05s ease, background-color .15s ease;
 }
 
 .ab-mcp .ab-btn:focus {
 	color: #fff;
-	box-shadow: 0 4px 0 #3730a3, 0 10px 20px -8px rgba(79, 70, 229, .6);
+	box-shadow: 0 4px 0 var(--ab-acc-deep);
 	outline: 2px solid transparent;
 }
 
 .ab-mcp .ab-btn:hover,
 .ab-mcp .ab-btn:focus-visible {
+	background: var(--ab-acc-deep);
+	box-shadow: 0 4px 0 var(--ab-acc-dark);
 	color: #fff;
-	box-shadow: 0 6px 0 #3730a3, 0 16px 26px -10px rgba(79, 70, 229, .7);
-	transform: translateY(-2px);
 }
 
 .ab-mcp .ab-btn:focus-visible {
-	outline: 2px solid #2271b1;
+	outline: 2px solid var(--ab-acc-dark);
 	outline-offset: 3px;
 }
 
-.ab-mcp .ab-btn:hover::after,
-.ab-mcp .ab-btn:focus-visible::after {
-	left: 125%;
-}
-
 .ab-mcp .ab-btn:active {
-	box-shadow: 0 1px 0 #3730a3, 0 4px 10px -6px rgba(79, 70, 229, .6);
+	box-shadow: 0 1px 0 var(--ab-acc-deep);
 	transform: translateY(3px);
 }
 
@@ -929,38 +599,44 @@
 	opacity: .7;
 }
 
-.ab-mcp .ab-btn--ghost {
-	border: 1.5px solid var(--ab-edge);
-	background: #fff;
-	box-shadow: 0 3px 0 var(--ab-edge);
-	color: var(--ab-acc-deep);
-	text-shadow: none;
+/* The big key of a card: its main step. */
+.ab-mcp .ab-btn--big {
+	padding: 16px 28px;
+	font-size: 18px;
 }
 
-.ab-mcp .ab-btn--ghost::after {
-	display: none;
+.ab-mcp .ab-btn--ghost {
+	border: 2px solid var(--ab-acc);
+	background: #fff;
+	box-shadow: 0 4px 0 var(--ab-line);
+	color: var(--ab-acc);
 }
 
 .ab-mcp .ab-btn--ghost:focus {
-	color: var(--ab-acc-deep);
-	box-shadow: 0 3px 0 var(--ab-edge);
+	color: var(--ab-acc);
+	box-shadow: 0 4px 0 var(--ab-line);
 }
 
 .ab-mcp .ab-btn--ghost:hover,
 .ab-mcp .ab-btn--ghost:focus-visible {
 	background: var(--ab-tint);
-	box-shadow: 0 5px 0 var(--ab-edge);
-	color: var(--ab-acc-dark);
+	box-shadow: 0 4px 0 var(--ab-edge);
+	color: var(--ab-acc-deep);
 }
 
 .ab-mcp .ab-btn--ghost:active {
-	box-shadow: 0 1px 0 var(--ab-edge);
+	box-shadow: 0 1px 0 var(--ab-line);
 }
 
 .ab-mcp .ab-btn--sm {
 	padding: 6px 12px;
 	border-radius: 8px;
-	font-size: 12.5px;
+	font-size: 13px;
+}
+
+.ab-mcp .ab-btn--ghost.ab-btn--sm {
+	border-width: 1.5px;
+	box-shadow: 0 2px 0 var(--ab-line);
 }
 
 .ab-mcp .ab-btn--danger,
@@ -973,7 +649,7 @@
 .ab-mcp .ab-btn--danger:hover,
 .ab-mcp .ab-btn--danger:focus-visible {
 	background: #fff6f5;
-	box-shadow: 0 5px 0 #f3c7c3;
+	box-shadow: 0 3px 0 #f3c7c3;
 	color: #b42318;
 }
 
@@ -1015,16 +691,16 @@
 
 .ab-mcp .ab-steps {
 	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-	gap: 14px;
+	grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+	gap: 12px;
 	margin: 6px 0 0;
 }
 
 .ab-mcp .ab-step {
+	min-width: 0;
 	padding: 16px;
-	border: 1px solid var(--ab-line);
 	border-radius: 12px;
-	background: #fff;
+	background: var(--ab-tint);
 }
 
 .ab-mcp .ab-step__title {
@@ -1033,7 +709,8 @@
 	align-items: center;
 	margin: 0 0 8px;
 	color: var(--ab-ink);
-	font-size: 14px;
+	font-size: 16px;
+	font-weight: 600;
 	line-height: 1.35;
 }
 
@@ -1042,19 +719,19 @@
 	flex: none;
 	align-items: center;
 	justify-content: center;
-	width: 28px;
-	height: 28px;
+	width: 32px;
+	height: 32px;
 	border-radius: 50%;
-	background: linear-gradient(135deg, #4f46e5, #7c3aed);
-	box-shadow: 0 2px 0 #3730a3;
+	background: var(--ab-acc);
 	color: #fff;
-	font-size: 13px;
-	font-weight: 800;
+	font-size: 14px;
+	font-weight: 700;
 }
 
 .ab-mcp .ab-step p {
-	margin: 0 0 12px;
+	margin: 0 0 10px;
 	color: var(--ab-soft);
+	font-size: 14px;
 	line-height: 1.5;
 }
 
@@ -1101,47 +778,67 @@
 	width: 20px;
 	height: 20px;
 	border-radius: 50%;
-	background: #eef0ff;
+	background: var(--ab-tint);
 	font-size: 10px;
 }
 
-/* Claude's two ways in, side by side where there is room: through the hub
-   and directly. Each holds its steps in one column. */
-.ab-mcp .ab-ways {
-	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-	gap: 14px;
-	margin: 6px 0 0;
-}
-
+/* A way of its own: Claude's second way («Directly») under the three
+   steps, and the ways with a token under «Address with token». */
 .ab-mcp .ab-way {
 	min-width: 0;
-	padding: 14px 16px 16px;
-	border: 1px solid var(--ab-line);
-	border-radius: 12px;
-	background: var(--ab-tint);
+	margin: 18px 0 0;
+	padding: 16px 0 0;
+	border-top: 1px solid var(--ab-line);
+}
+
+.ab-mcp .ab-moreset__body > .ab-way:first-child {
+	margin-top: 0;
+	padding-top: 0;
+	border-top: 0;
 }
 
 .ab-mcp .ab-way__title {
 	margin: 0 0 10px;
-	color: var(--ab-acc-deep);
+	color: var(--ab-ink);
 	font-size: 15px;
-	font-weight: 800;
+	font-weight: 700;
 }
 
 .ab-mcp .ab-way__title small {
 	margin-left: 6px;
 	color: var(--ab-soft);
-	font-size: 12.5px;
+	font-size: 13px;
 	font-weight: 500;
 }
 
-.ab-mcp .ab-steps--col {
-	grid-template-columns: 1fr;
-	margin: 0;
+/* While apps cannot sign in: the sentence and the big key that switches
+   the sign-in on. */
+.ab-mcp .ab-signin-off p {
+	margin: 0 0 12px;
+	color: var(--ab-ink);
+	font-size: 15px;
 }
 
-/* The settings, each in the panel of the app it concerns. */
+.ab-mcp .ab-signin-off .ab-signin-off__go {
+	margin: 4px 0 4px;
+}
+
+.ab-mcp .ab-signin-off .ab-btn {
+	padding: 14px 24px;
+	font-size: 16px;
+}
+
+/* Where the firewall blocks the direct sign-in: the case and its steps
+   under the steps of ChatGPT. */
+.ab-mcp .ab-direct--card {
+	margin: 16px 0 0;
+	padding: 14px 16px;
+	border: 1px solid #ebd39a;
+	border-radius: 12px;
+	background: #fff5e0;
+}
+
+/* The settings under «More settings». */
 .ab-mcp .ab-setting {
 	margin: 16px 0 0;
 	padding: 14px 16px;
@@ -1512,7 +1209,7 @@
 }
 
 .ab-mcp .ab-switch input:checked + .ab-switch__track {
-	background: #4b36c4;
+	background: var(--ab-acc);
 }
 
 .ab-mcp .ab-switch input:checked + .ab-switch__track::before {
@@ -1525,7 +1222,7 @@
 
 /* Part of a group on. Chrome does not match :checked on an indeterminate box. */
 .ab-mcp .ab-switch input:indeterminate + .ab-switch__track {
-	background: #a497ea;
+	background: #8fa9e6;
 }
 
 .ab-mcp .ab-switch input:indeterminate + .ab-switch__track::before {
@@ -2250,34 +1947,326 @@
 	font-size: 12px;
 }
 
-/* ---------- Side column ---------- */
+/* ---------- The card «AlphaBridge Pro» ---------- */
 
-.ab-mcp .ab-guides__list {
+/* Blue on both pages, beside the cards; white on #2458d3 to #1b45ab keeps
+   at least 5.9:1. No ✕, no counter, nothing loaded: links only. */
+.ab-mcp .ab-procard {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	gap: 18px 28px;
+	align-items: center;
+	border: 0;
+	background: linear-gradient(135deg, #2458d3, #1b45ab);
+	color: #fff;
+}
+
+.ab-mcp .ab-procard__eyebrow {
+	margin: 0 0 4px;
+	color: #fff;
+	font-size: 13px;
+	font-weight: 700;
+	letter-spacing: .06em;
+	text-transform: uppercase;
+}
+
+.ab-mcp .ab-procard__title {
+	margin: 0 0 10px;
+	padding: 0;
+	color: #fff;
+	font-size: 20px;
+	font-weight: 700;
+	line-height: 1.3;
+}
+
+.ab-mcp .ab-procard__list {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 6px 18px;
 	margin: 0;
 	padding: 0;
 	list-style: none;
 }
 
-.ab-mcp .ab-guides__list li {
-	margin: 0 0 8px;
+.ab-mcp .ab-procard__list li {
+	margin: 0;
+	color: #fff;
+	font-size: 15px;
+	line-height: 1.45;
+}
+
+.ab-mcp .ab-procard__list li::before {
+	content: "✓ ";
+	content: "✓ " / "";
+	font-weight: 700;
+}
+
+.ab-mcp .ab-procard__buy {
+	text-align: center;
+}
+
+.ab-mcp .ab-procard__cta,
+.ab-mcp .ab-procard__cta:focus {
+	display: inline-block;
+	padding: 14px 34px;
+	border-radius: 12px;
+	background: #fff;
+	box-shadow: 0 4px 0 #0f2f7a;
+	color: var(--ab-acc-deep);
+	font-size: 19px;
+	font-weight: 700;
+	line-height: 1.3;
+	text-decoration: none;
+	white-space: nowrap;
+}
+
+.ab-mcp .ab-procard__cta:hover,
+.ab-mcp .ab-procard__cta:focus-visible {
+	background: var(--ab-tint);
+	color: var(--ab-acc-dark);
+}
+
+.ab-mcp .ab-procard__cta:focus-visible {
+	outline: 2px solid #fff;
+	outline-offset: 3px;
+}
+
+.ab-mcp .ab-procard__cta:active {
+	box-shadow: 0 1px 0 #0f2f7a;
+	transform: translateY(3px);
+}
+
+.ab-mcp .ab-procard__price {
+	margin: 8px 0 0;
+	color: #fff;
+	font-size: 13px;
+}
+
+.ab-mcp .ab-procard__price a,
+.ab-mcp .ab-procard__price a:hover,
+.ab-mcp .ab-procard__price a:focus {
+	color: #fff;
+	text-decoration: underline;
+	text-underline-offset: 2px;
+}
+
+.ab-mcp .ab-procard__note {
+	grid-column: 1 / -1;
+	margin: 0;
+	color: #fff;
+	font-size: 13px;
+	opacity: .92;
+}
+
+/* ---------- The card «Help» ---------- */
+
+.ab-mcp .ab-help__links {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 12px;
+	margin: 8px 0 0;
+}
+
+.ab-mcp .ab-help .ab-invite {
+	margin: 18px 0 0;
+}
+
+.ab-mcp .ab-help > .postbox {
+	margin: 18px 0 0;
+}
+
+/* ---------- «Staging»: the card of the state (O1, part 3) ---------- */
+
+.ab-mcp .ab-place__lead {
+	margin: 0 0 10px;
+	color: var(--ab-ink);
+	font-size: 15px;
+	line-height: 1.55;
+}
+
+.ab-mcp .ab-staging-place > .ab-direct__status {
+	margin: 0 0 14px;
+	color: var(--ab-soft);
+	font-size: 13.5px;
+	line-height: 1.55;
+}
+
+/* The one box before «Make a staging copy»: the same yellow field as the
+ * box under the switch for write access. */
+.ab-mcp .ab-place__agree {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+	margin: 0 0 16px;
+	padding: 16px 18px;
+	border: 1px solid #ebd39a;
+	border-radius: 12px;
+	background: #fff5e0;
+	color: var(--ab-ink);
+}
+
+.ab-mcp .ab-place__form > p {
+	margin: 0;
+}
+
+/* «Your staging copy is ready»: the green line, the big key under it. */
+.ab-mcp .ab-ready__head {
+	display: flex;
+	gap: 12px;
+	align-items: center;
+	margin: 0 0 16px;
+	padding: 14px 18px;
+	border: 1px solid #bfe3c9;
+	border-radius: 12px;
+	background: #ecf8ef;
+	color: #14532d;
+	font-weight: 600;
+}
+
+.ab-mcp .ab-ready__tick {
+	color: var(--ab-ok);
+	font-size: 20px;
+}
+
+.ab-mcp .ab-ready__title,
+.ab-mcp .ab-ready__address {
+	display: block;
+}
+
+.ab-mcp .ab-ready__address {
+	color: #2f5d3c;
+	font-weight: 400;
+	overflow-wrap: anywhere;
+}
+
+.ab-mcp .ab-ready__go {
+	margin: 0;
+}
+
+.ab-mcp .ab-ready__small {
+	margin: 8px 0 0;
+	color: var(--ab-soft);
+	font-size: 13.5px;
+}
+
+/* ---------- «More settings» ---------- */
+
+.ab-mcp .ab-moreset {
+	margin: 0 0 18px;
+}
+
+.ab-mcp .ab-moreset__summary {
+	display: inline-block;
+	padding: 6px 0;
+	color: var(--ab-acc);
+	cursor: pointer;
+	font-size: 15px;
+	font-weight: 600;
+	text-decoration: underline;
+}
+
+.ab-mcp .ab-moreset__summary:focus-visible {
+	outline: 2px solid var(--ab-acc);
+	outline-offset: 2px;
+}
+
+.ab-mcp .ab-moreset__rows {
+	margin: 8px 0 0;
+	padding: 0 24px;
+	border: 1px solid var(--ab-line);
+	border-radius: 16px;
+	background: #fff;
+}
+
+.ab-mcp .ab-moreset__row + .ab-moreset__row {
+	border-top: 1px solid var(--ab-line);
+}
+
+/* The row: its title and small sentence, its button on the right. */
+.ab-mcp .ab-moreset__head {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 12px;
+	align-items: center;
+	justify-content: space-between;
+	padding: 14px 0;
+	cursor: pointer;
+	list-style: none;
+}
+
+.ab-mcp .ab-moreset__head::-webkit-details-marker {
+	display: none;
+}
+
+.ab-mcp .ab-moreset__head:focus-visible {
+	outline: 2px solid var(--ab-acc);
+	outline-offset: 2px;
+}
+
+.ab-mcp .ab-moreset__text {
+	min-width: 0;
+}
+
+.ab-mcp .ab-moreset__title {
+	display: block;
+	color: var(--ab-ink);
+	font-size: 15px;
+	font-weight: 600;
+}
+
+.ab-mcp .ab-moreset__small {
+	display: block;
+	color: var(--ab-soft);
+	font-size: 13.5px;
+}
+
+.ab-mcp .ab-moreset__button {
+	padding: 7px 16px;
+	border: 2px solid var(--ab-acc);
+	border-radius: 10px;
+	background: #fff;
+	box-shadow: 0 3px 0 var(--ab-line);
+	color: var(--ab-acc);
+	font-size: 14px;
+	font-weight: 600;
+}
+
+.ab-mcp .ab-moreset__row[open] > .ab-moreset__head .ab-moreset__button {
+	background: var(--ab-tint);
+}
+
+.ab-mcp .ab-moreset__body {
+	padding: 0 0 18px;
+}
+
+/* On «Staging» the card «Staging» stands under the link as it is. */
+.ab-mcp .ab-moreset--staging > .ab-card {
+	margin: 8px 0 18px;
+}
+
+/* A card under a row is part of the row: no frame of its own. */
+.ab-mcp .ab-moreset__body > .ab-card {
+	margin: 0 0 14px;
+	padding: 0;
+	border: 0;
+	border-radius: 0;
 }
 
 @media (max-width: 782px) {
-	.ab-mcp .ab-hero {
-		padding: 18px 18px 20px;
-	}
-
-	.ab-mcp .ab-chips {
-		margin-inline-start: 0;
-	}
-
-	.ab-mcp .ab-main,
-	.ab-mcp .ab-side {
-		min-width: 100%;
-	}
-
 	.ab-mcp .ab-card {
 		padding: 18px 16px;
+	}
+
+	.ab-mcp .ab-procard {
+		grid-template-columns: 1fr;
+	}
+
+	.ab-mcp .ab-procard__list {
+		grid-template-columns: 1fr;
+	}
+
+	.ab-mcp .ab-moreset__rows {
+		padding: 0 16px;
 	}
 }
 
@@ -2292,27 +2281,32 @@
 		transition: none;
 	}
 
-	.ab-mcp .ab-btn:hover,
-	.ab-mcp .ab-btn:focus-visible,
 	.ab-mcp .ab-btn:active,
-	.ab-mcp .ab-client:hover {
+	.ab-mcp .ab-procard__cta:active {
 		transform: none;
-	}
-
-	.ab-mcp .ab-btn::after {
-		display: none;
 	}
 }
 
 @media (forced-colors: active) {
 	.ab-mcp .ab-btn,
-	.ab-mcp .ab-client {
+	.ab-mcp .ab-client,
+	.ab-mcp .ab-procard__cta,
+	.ab-mcp .ab-moreset__button {
 		border: 2px solid ButtonText;
+	}
+
+	.ab-mcp .ab-procard,
+	.ab-mcp .ab-step {
+		border: 1px solid CanvasText;
+	}
+
+	.ab-mcp .ab-client[aria-pressed="true"] {
+		border: 4px solid Highlight;
 	}
 
 	.ab-mcp .ab-mode,
 	.ab-mcp .ab-mode__dialog,
-	.ab-mcp .ab-mode__box {
+	.ab-mcp .ab-place__agree {
 		border: 2px solid CanvasText;
 	}
 
@@ -2560,7 +2554,7 @@
 	width: 44px;
 	height: 44px;
 	border-radius: 12px;
-	background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
+	background: var(--ab-acc);
 	color: #fff;
 }
 

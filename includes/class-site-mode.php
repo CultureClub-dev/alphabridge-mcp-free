@@ -13,12 +13,12 @@
  * Claude, ChatGPT, Cursor and any other client.
  *
  * Write access on («full») lets the switched-on tools run, the powerful ones
- * included. An administrator switches it on only under a notice that changes
- * take effect at once and at the site owner's own risk, by ticking two boxes:
- * the first agrees to how write access works, the second to the Terms of Use
- * (required without a paid licence, terms_required()). Switching it on
- * switches every tool, and through ab_mcp_reset_switches every item of an
- * add-on, on (switch_to_full()). Switching it off needs no confirmation.
+ * included. An administrator switches it on only by ticking one box: that
+ * the AI can change the site at once, at the owner's own risk, and that not
+ * everything can be undone; without a paid licence the same box agrees to
+ * the Terms of Use (terms_required()). Switching it on switches every tool,
+ * and through ab_mcp_reset_switches every item of an add-on, on
+ * (switch_to_full()). Switching it off needs no confirmation.
  *
  * The interface calls the two states «write access off (read only)» and
  * «write access on (full power)» (label()); the slugs, the option and this
@@ -55,8 +55,18 @@ class AB_MCP_Site_Mode {
 	const KEY_CONFIRMATION = 'full_confirmation';
 
 	/**
-	 * Version of the notice an administrator agrees to when switching write
-	 * access on (notice_text(), checkbox_text() and terms_text()). The record
+	 * Option with the agreement before «Make a staging copy» (see
+	 * copy_consent()). One record: the next click replaces it. A row of its
+	 * own, not autoloaded, not a key of AB_MCP_Settings::OPT_OPTIONS: saving
+	 * it never writes the settings, so it can never write back an older
+	 * site_mode over a switch-off at the same moment (A3 of Codex at the
+	 * end of O1).
+	 */
+	const OPT_COPY_CONSENT = 'ab_mcp_copy_consent';
+
+	/**
+	 * Version of the wording an administrator agrees to when switching write
+	 * access on (checkbox_text(), notice_text() and terms_text()). The record
 	 * names the version shown, so raise this whenever an English text
 	 * changes; a form loaded under an older version is then refused instead
 	 * of recorded as agreement to a text that was not on the screen. A test
@@ -64,22 +74,28 @@ class AB_MCP_Site_Mode {
 	 *
 	 * Version 1 was the notice of 4.4.0 («Full … can be destructive»),
 	 * version 2 the one of 4.5.0 with one box («Understood: …»). Version 3
-	 * (4.6.0) has two boxes, the second for the Terms of Use. A record of an
-	 * earlier version stays valid: nobody has to switch again after the
+	 * (4.6.0) had a notice and two boxes, the second for the Terms of Use.
+	 * Version 4 has one box (decision Thomas 18.12.2026): the agreement to
+	 * the Terms of Use, except with a paid licence, and the risk in one
+	 * sentence, with the lines about statutory rights and the backup under
+	 * it (the second: decision Thomas 18.12.2026 23:54:07); the same box
+	 * stands before «Make a staging copy», for «the copy» (copy_checkbox_text()).
+	 * A record of
+	 * an earlier version stays valid: nobody has to switch again after the
 	 * update, and the record keeps the wording of its time.
 	 *
 	 * The wording comes from wordings(), not from gettext, so a language pack
 	 * cannot change it; the record still holds the wording shown and its
 	 * hash (notice_hash()).
 	 */
-	const NOTICE_VERSION = '3';
+	const NOTICE_VERSION = '4';
 
 	/**
-	 * The version of the Terms of Use the second box agrees to: the date of
-	 * that version on the website, as YYYY-MM-DD. The text of the box names
-	 * it, so raise both together, with NOTICE_VERSION, and only when the
-	 * website publishes the new version; it keeps every earlier one at an
-	 * address of its own (terms 12.4).
+	 * The version of the Terms of Use the box agrees to: the date of that
+	 * version on the website, as YYYY-MM-DD. The text of the box names it,
+	 * so raise both together, with NOTICE_VERSION, and only when the website
+	 * publishes the new version; it keeps every earlier one at an address of
+	 * its own (terms 12.4).
 	 */
 	const TERMS_VERSION = '2026-10-07';
 
@@ -203,10 +219,22 @@ class AB_MCP_Site_Mode {
 	}
 
 	/**
-	 * The notice and the two boxes under it, in the wording the Terms of Use
-	 * describe (4.3, 1.7): English, and German as du and as Sie. The sentences
-	 * kept from notice version 2 keep the German wording Thomas approved
-	 * for it («erstellen», «Ein aktuelles Backup gibt Ihnen Sicherheit»).
+	 * The box and the two lines under it, in the wording the Terms of Use
+	 * describe (4.3, 1.7): English, and German as du and as Sie.
+	 *
+	 * terms: the sentence that agrees to the Terms of Use in the version
+	 * TERMS_VERSION; it opens the box where terms_required(). risk: the rest
+	 * of the box, what switching on means; on a staging site risk_copy says
+	 * «this copy» instead of «this site», and before «Make a staging copy»
+	 * risk_before says «the copy». rights: the line under the box,
+	 * that statutory rights and the liability rules of the terms remain
+	 * unaffected, so «at my own risk» reads as the decision it is and not as
+	 * a waiver (terms 10.6). Thomas approved the English and German wording
+	 * on 18.12.2026 (recommendation A of question F2); the line under the box
+	 * keeps the German of the notice of version 3. backup: the second line
+	 * under it, the clause about the backup of the box of version 3 as a
+	 * sentence of its own, «and» left out (decision Thomas 18.12.2026
+	 * 23:54:07, option A).
 	 *
 	 * They are declarations an administrator makes, so they come from here
 	 * and never from gettext: a language pack from translate.wordpress.org
@@ -215,36 +243,45 @@ class AB_MCP_Site_Mode {
 	 * them. The Terms of Use exist in English and German only; every other
 	 * language shows English (wording_key()).
 	 *
-	 * Neither box states a fact («read», «understood», «I have a backup»):
-	 * a confirmation of a fact in pre-formulated terms is void (§ 309 Nr. 12
-	 * lit. b BGB). Both say what the administrator agrees to. «At your own
-	 * risk» stays, together with the sentence that statutory rights and the
-	 * liability rules of the terms remain unaffected, so it reads as the
-	 * decision it is and not as a waiver (terms 10.6).
+	 * The box states no fact («read», «understood», «I have a backup»): a
+	 * confirmation of a fact in pre-formulated terms is void (§ 309 Nr. 12
+	 * lit. b BGB).
 	 *
 	 * Changing a text here means raising NOTICE_VERSION, and the date in
 	 * «terms» is TERMS_VERSION.
 	 *
-	 * @return array<string,array{notice:string,box:string,terms:string}>
+	 * @return array<string,array{terms:string,risk:string,risk_copy:string,risk_before:string,rights:string,backup:string}>
 	 */
 	private static function wordings() {
-		$box   = 'Ich bin einverstanden: Änderungen wirken sofort und können destruktiv sein, nicht alles lässt sich rückgängig machen, und für ein aktuelles Backup sorge ich selbst.';
-		$terms = 'Ich bin mit den Nutzungsbedingungen der CultureClub Kulturagentur UG (haftungsbeschränkt), Fassung vom 7. Oktober 2026, einverstanden.';
+		$terms  = 'Ich bin mit den Nutzungsbedingungen (Fassung vom 7. Oktober 2026) einverstanden.';
+		$risk   = 'Meine KI kann diese Website sofort ändern, auf mein eigenes Risiko; nicht alles lässt sich rückgängig machen.';
+		$copy   = 'Meine KI kann diese Kopie sofort ändern, auf mein eigenes Risiko; nicht alles lässt sich rückgängig machen.';
+		$before = 'Meine KI kann die Kopie sofort ändern, auf mein eigenes Risiko; nicht alles lässt sich rückgängig machen.';
+		$backup = 'Für ein aktuelles Backup sorge ich selbst.';
 		return array(
 			'en'     => array(
-				'notice' => 'With write access, your AI assistants work directly on your live website. Changes take effect immediately: they can create, change and also delete content, files, settings and code, and not everything can be undone. You switch this on at your own risk. Your statutory rights and the liability rules of the Terms of Use remain unaffected. A current backup keeps you on the safe side.',
-				'box'    => 'I agree: changes take effect immediately and can be destructive, not everything can be undone, and keeping a current backup is up to me.',
-				'terms'  => 'I agree to the Terms of Use of CultureClub Kulturagentur UG (haftungsbeschränkt), version of 7 October 2026.',
+				'terms'       => 'I agree to the Terms of Use (version of 7 October 2026).',
+				'risk'        => 'My AI can change this site at once, at my own risk; not everything can be undone.',
+				'risk_copy'   => 'My AI can change this copy at once, at my own risk; not everything can be undone.',
+				'risk_before' => 'My AI can change the copy at once, at my own risk; not everything can be undone.',
+				'rights'      => 'Your statutory rights and the liability rules of the Terms of Use remain unaffected.',
+				'backup'      => 'Keeping a current backup is up to me.',
 			),
 			'de_sie' => array(
-				'notice' => 'Mit Schreibrechten arbeiten Ihre KI-Assistenten direkt auf Ihrer Live-Website. Änderungen wirken sofort: Sie können Inhalte, Dateien, Einstellungen und Code erstellen, ändern und auch löschen, und nicht alles lässt sich rückgängig machen. Sie schalten das auf eigenes Risiko ein. Ihre gesetzlichen Rechte und die Haftungsregeln der Nutzungsbedingungen bleiben unberührt. Ein aktuelles Backup gibt Ihnen Sicherheit.',
-				'box'    => $box,
-				'terms'  => $terms,
+				'terms'       => $terms,
+				'risk'        => $risk,
+				'risk_copy'   => $copy,
+				'risk_before' => $before,
+				'rights'      => 'Ihre gesetzlichen Rechte und die Haftungsregeln der Nutzungsbedingungen bleiben unberührt.',
+				'backup'      => $backup,
 			),
 			'de_du'  => array(
-				'notice' => 'Mit Schreibrechten arbeiten deine KI-Assistenten direkt auf deiner Live-Website. Änderungen wirken sofort: Sie können Inhalte, Dateien, Einstellungen und Code erstellen, ändern und auch löschen, und nicht alles lässt sich rückgängig machen. Du schaltest das auf eigenes Risiko ein. Deine gesetzlichen Rechte und die Haftungsregeln der Nutzungsbedingungen bleiben unberührt. Ein aktuelles Backup gibt dir Sicherheit.',
-				'box'    => $box,
-				'terms'  => $terms,
+				'terms'       => $terms,
+				'risk'        => $risk,
+				'risk_copy'   => $copy,
+				'risk_before' => $before,
+				'rights'      => 'Deine gesetzlichen Rechte und die Haftungsregeln der Nutzungsbedingungen bleiben unberührt.',
+				'backup'      => $backup,
 			),
 		);
 	}
@@ -280,9 +317,9 @@ class AB_MCP_Site_Mode {
 	}
 
 	/**
-	 * One text of the notice in the viewer's language.
+	 * One text of wordings() in the viewer's language.
 	 *
-	 * @param string $part 'notice', 'box' or 'terms'.
+	 * @param string $part 'terms', 'risk', 'risk_copy', 'risk_before', 'rights' or 'backup'.
 	 * @return string
 	 */
 	private static function wording( $part ) {
@@ -291,28 +328,55 @@ class AB_MCP_Site_Mode {
 	}
 
 	/**
-	 * The notice shown before write access is switched on. Its wording is
-	 * versioned by NOTICE_VERSION.
+	 * The two small lines under the box, each shown as a line of its own:
+	 * statutory rights and the liability rules of the Terms of Use remain
+	 * unaffected, and keeping a current backup is up to the administrator.
+	 *
+	 * @return array{0:string,1:string}
+	 */
+	public static function notice_lines() {
+		return array( self::wording( 'rights' ), self::wording( 'backup' ) );
+	}
+
+	/**
+	 * The lines under the box (notice_lines()), one per line, as the hash
+	 * and the record hold them. Versioned by NOTICE_VERSION.
 	 *
 	 * @return string
 	 */
 	public static function notice_text() {
-		return self::wording( 'notice' );
+		return implode( "\n", self::notice_lines() );
 	}
 
 	/**
-	 * The text of the first box: the administrator agrees to how write access
-	 * works. Required to switch on. Versioned by NOTICE_VERSION.
+	 * The text of the one box, as this site shows it: the sentence of
+	 * terms_text() first where terms_required(), then what switching on
+	 * means, for «this copy» on a confirmed staging site and «this site»
+	 * otherwise. Required to switch on. Versioned by NOTICE_VERSION.
 	 *
 	 * @return string
 	 */
 	public static function checkbox_text() {
-		return self::wording( 'box' );
+		$risk = self::wording( AB_MCP_Staging::ROLE_STAGING === AB_MCP_Staging::role() ? 'risk_copy' : 'risk' );
+		return self::terms_required() ? self::terms_text() . ' ' . $risk : $risk;
 	}
 
 	/**
-	 * The text of the second box: the administrator agrees to the Terms of
-	 * Use in the version TERMS_VERSION. Required without a paid licence
+	 * The text of the one box before «Make a staging copy» (H3 of O1): the
+	 * sentence of terms_text() first where terms_required(), then what the
+	 * copy means for «the copy». Required to prepare a copy. Versioned by
+	 * NOTICE_VERSION, held by copy_notice_hash().
+	 *
+	 * @return string
+	 */
+	public static function copy_checkbox_text() {
+		$risk = self::wording( 'risk_before' );
+		return self::terms_required() ? self::terms_text() . ' ' . $risk : $risk;
+	}
+
+	/**
+	 * The sentence of the box that agrees to the Terms of Use in the version
+	 * TERMS_VERSION. The box carries it only without a paid licence
 	 * (terms_required()). Versioned by NOTICE_VERSION.
 	 *
 	 * @return string
@@ -332,15 +396,15 @@ class AB_MCP_Site_Mode {
 	}
 
 	/**
-	 * Does switching write access on need the second box, the agreement to
-	 * the Terms of Use? Yes, unless the site has a valid paid licence: the
-	 * edition the Pro add-on reports through ab_mcp_site_edition, which is
-	 * 'pro' or 'agency' only while its licence is active and not expired.
-	 * Such a customer agreed to the terms when buying; a new version of them
-	 * must not lock a paid feature (terms 12.2 and 12.5), so the box is
-	 * offered there, not required. A trial of Pro without an active licence
-	 * ('trial') bought nothing, so for it, as for every other value, the box
-	 * is required.
+	 * Does switching write access on need the agreement to the Terms of Use,
+	 * the first sentence of the box? Yes, unless the site has a valid paid
+	 * licence: the edition the Pro add-on reports through
+	 * ab_mcp_site_edition, which is 'pro' or 'agency' only while its licence
+	 * is active and not expired. Such a customer agreed to the terms when
+	 * buying; a new version of them must not lock a paid feature (terms 12.2
+	 * and 12.5), so there the box does not carry that sentence. A trial of
+	 * Pro without an active licence ('trial') bought nothing, so for it, as
+	 * for every other value, the box carries it.
 	 *
 	 * @return bool
 	 */
@@ -374,16 +438,221 @@ class AB_MCP_Site_Mode {
 	}
 
 	/**
-	 * A hash of the notice and both boxes as the administrator sees them, in
-	 * the current language: sha256 of notice_text(), checkbox_text() and
-	 * terms_text(), each on its own line. The form carries it, and
-	 * handle_site_mode() switches only while it still matches, so the record
-	 * names exactly the wording on the screen.
+	 * A hash of the wording as the administrator sees it, in the current
+	 * language, edition and role of the site: sha256 of notice_text(),
+	 * checkbox_text() and shown_terms_text(), each on its own line. The form
+	 * carries it, and handle_site_mode() switches only while it still
+	 * matches, so the record names exactly the wording on the screen; a form
+	 * loaded before the licence or the role changed is refused.
 	 *
 	 * @return string 64 hex characters.
 	 */
 	public static function notice_hash() {
-		return hash( 'sha256', self::notice_text() . "\n" . self::checkbox_text() . "\n" . self::terms_text() );
+		return hash( 'sha256', self::notice_text() . "\n" . self::checkbox_text() . "\n" . self::shown_terms_text() );
+	}
+
+	/**
+	 * The sentence about the Terms of Use as the box shows it: terms_text()
+	 * where terms_required(), '' where the box does not carry it.
+	 *
+	 * @return string
+	 */
+	private static function shown_terms_text() {
+		return self::terms_required() ? self::terms_text() : '';
+	}
+
+	/**
+	 * notice_hash() for the box before «Make a staging copy»: sha256 of
+	 * notice_text(), copy_checkbox_text() and shown_terms_text(), each on
+	 * its own line. Its form carries it, and AB_MCP_Admin::handle_staging_copy()
+	 * prepares only while it still matches.
+	 *
+	 * @return string 64 hex characters.
+	 */
+	public static function copy_notice_hash() {
+		return hash( 'sha256', self::notice_text() . "\n" . self::copy_checkbox_text() . "\n" . self::shown_terms_text() );
+	}
+
+	/**
+	 * Record the agreement given with the box before «Make a staging copy»,
+	 * bound to no copy yet (until 0), and note it in the log (B1 of O1, step
+	 * 2): who, when, the version and the wording shown, the language, the
+	 * edition, and whether it agreed to the Terms of Use (as with write
+	 * access, only where the box carried them). It replaces the record of
+	 * an earlier click, so an agreement never carries over to a new copy.
+	 * The caller has checked the capability, the nonce, the box and that the
+	 * form showed the wording in force (copy_notice_hash()).
+	 *
+	 * @param int $user_id The administrator who ticked the box.
+	 * @return array|null The record, or null where it did not read back
+	 *                    (the database refused the write); then nothing is
+	 *                    to be prepared.
+	 */
+	public static function record_copy_consent( $user_id ) {
+		$user_id = (int) $user_id;
+		$edition = apply_filters( 'ab_mcp_site_edition', 'free' );
+		$agreed  = self::terms_required();
+		$record  = array(
+			'user_id'        => $user_id,
+			'user_login'     => self::login_of( $user_id ),
+			'time'           => time(),
+			'notice_version' => self::NOTICE_VERSION,
+			'plugin_version' => defined( 'AB_MCP_VERSION' ) ? AB_MCP_VERSION : '',
+			'locale'         => (string) ( function_exists( 'get_user_locale' ) ? get_user_locale( $user_id ) : get_locale() ),
+			'edition'        => is_string( $edition ) ? $edition : 'free',
+			'terms_agreed'   => $agreed,
+			'terms_version'  => $agreed ? self::TERMS_VERSION : '',
+			'notice_hash'    => self::copy_notice_hash(),
+			'notice_text'    => self::notice_text(),
+			'checkbox_text'  => self::copy_checkbox_text(),
+			'terms_text'     => self::shown_terms_text(),
+			'terms_url'      => self::terms_url(),
+			'until'          => 0,
+			'preparation'    => '',
+		);
+		if ( ! self::store_copy_consent( $record ) ) {
+			return null;
+		}
+		AB_MCP_Audit_Log::record(
+			'staging_copy',
+			array(),
+			'ok',
+			sprintf(
+				'Agreement before a staging copy by %1$s (user %2$d) on the page AlphaBridge → Staging; notice version %3$s, wording sha256 %4$s; %5$s; locale %6$s; not bound to a copy yet.',
+				'' !== $record['user_login'] ? $record['user_login'] : '?',
+				$user_id,
+				$record['notice_version'],
+				$record['notice_hash'],
+				$agreed ? 'terms of use ' . self::TERMS_VERSION . ' agreed' : 'terms of use not agreed (' . $record['edition'] . ')',
+				$record['locale']
+			)
+		);
+		return $record;
+	}
+
+	/**
+	 * Bind the agreement record_copy_consent() stored to the preparation
+	 * AB_MCP_Sync_Copy::prepare() made right after it (B1 of O1, step 4),
+	 * under the lock of the preparation (AB_MCP_Sync_Copy::OPTION_LOCK,
+	 * waited for as take() of the copy does), so no other preparation
+	 * comes between the reading and the writing (A2 of Codex at the end of
+	 * O1). Under it the secret that stands is read past every cache; only
+	 * where it ends at the end prepare() returned to this request and was
+	 * prepared by the person who agreed, the agreement is bound to that end
+	 * and to a mark of that secret (preparation_mark()): two preparations
+	 * of one second share their end, never their secret. Where another
+	 * preparation stands now (a later click, or another person), its own
+	 * request binds it, and this one binds nothing; a double click of the
+	 * same person within one second is one agreement to the same wording,
+	 * bound to the preparation that stands. Where the lock is not free, the
+	 * secret does not read or the write does not read back, the agreement
+	 * stays unbound and holds for no copy (the log says so).
+	 *
+	 * @param array $record What record_copy_consent() gave.
+	 * @param int   $until  The end of the preparation prepare() returned.
+	 * @return bool Whether it is bound.
+	 */
+	public static function bind_copy_consent( array $record, $until ) {
+		$bound = false;
+		$lock  = null;
+		if ( class_exists( 'AB_MCP_Sync_Order' ) && class_exists( 'AB_MCP_Sync_Copy' ) ) {
+			$lock = AB_MCP_Sync_Order::lock( AB_MCP_Sync_Copy::OPTION_LOCK, AB_MCP_Sync_Copy::LOCK_TTL );
+			for ( $look = 1; null === $lock && $look < AB_MCP_Sync_Copy::LOCK_LOOKS; $look++ ) {
+				usleep( 200000 );
+				$lock = AB_MCP_Sync_Order::lock( AB_MCP_Sync_Copy::OPTION_LOCK, AB_MCP_Sync_Copy::LOCK_TTL );
+			}
+		}
+		if ( null !== $lock ) {
+			try {
+				$bound = self::bind_copy_consent_locked( $record, (int) $until );
+			} finally {
+				AB_MCP_Sync_Order::unlock( AB_MCP_Sync_Copy::OPTION_LOCK, $lock );
+			}
+		}
+		if ( ! $bound ) {
+			AB_MCP_Audit_Log::record( 'staging_copy', array(), 'error', 'The agreement before the staging copy could not be bound to its preparation; it holds for no copy.' );
+		}
+		return $bound;
+	}
+
+	/**
+	 * bind_copy_consent() under the lock: the secret that stands, read past
+	 * every cache, must end at $until and be prepared by the person who
+	 * agreed; then the record with that end and the mark of the secret is
+	 * written and read back.
+	 *
+	 * @param array $record What record_copy_consent() gave.
+	 * @param int   $until  The end of the preparation prepare() returned.
+	 * @return bool
+	 */
+	private static function bind_copy_consent_locked( array $record, $until ) {
+		$row  = AB_MCP_Sync_Order::row_read( AB_MCP_Sync_Copy::OPTION_SECRET );
+		$prep = is_string( $row ) ? maybe_unserialize( $row ) : null;
+		if ( $until < 1 || ! is_array( $prep ) || ! isset( $prep['secret'], $prep['until'], $prep['user_id'] ) || ! is_string( $prep['secret'] ) || '' === $prep['secret'] ) {
+			return false;
+		}
+		if ( $until !== $prep['until'] || (int) $record['user_id'] !== $prep['user_id'] ) {
+			return false;
+		}
+		$record['until']       = $until;
+		$record['preparation'] = self::preparation_mark( $prep['secret'] );
+		return self::store_copy_consent( $record );
+	}
+
+	/**
+	 * The mark of a preparation in the record of the agreement: an HMAC of
+	 * a fixed text with its secret, so the record names exactly one
+	 * preparation and keeps nothing the secret could be read from.
+	 *
+	 * @param string $secret The secret of the preparation.
+	 * @return string 64 hex characters.
+	 */
+	private static function preparation_mark( $secret ) {
+		return hash_hmac( 'sha256', 'ab-copy-consent/1', (string) $secret );
+	}
+
+	/**
+	 * The agreement before «Make a staging copy» (record_copy_consent()),
+	 * or null where there is none. With $until, only the agreement bound to
+	 * the preparation that ends then and has $secret.
+	 *
+	 * The seam for the branch that switches write access of the copy on
+	 * (F): it may do so only with copy_consent( $until, $secret ) of the
+	 * preparation the reporting copy proves (the secret it checks the
+	 * report against), never with an unbound one (until 0) or one of
+	 * another preparation, of the same second included. The record lives in
+	 * an option of this site, so a copy of the database carries it along;
+	 * end and secret of its own preparation are what tell it apart.
+	 *
+	 * @param int|null $until  The end of a preparation; null for the record as it is.
+	 * @param string   $secret The secret of that preparation.
+	 * @return array|null
+	 */
+	public static function copy_consent( $until = null, $secret = '' ) {
+		$record = get_option( self::OPT_COPY_CONSENT, null );
+		if ( ! is_array( $record ) || empty( $record['time'] ) ) {
+			return null;
+		}
+		if ( null === $until ) {
+			return $record;
+		}
+		$mark = is_string( $record['preparation'] ?? null ) ? $record['preparation'] : '';
+		if ( (int) $until < 1 || (int) ( $record['until'] ?? 0 ) !== (int) $until || '' === $mark || ! is_string( $secret ) || '' === $secret ) {
+			return null;
+		}
+		return hash_equals( $mark, self::preparation_mark( $secret ) ) ? $record : null;
+	}
+
+	/**
+	 * Write the agreement into its own row, not autoloaded, and read it
+	 * back.
+	 *
+	 * @param array $record The record.
+	 * @return bool Whether it reads back as written.
+	 */
+	private static function store_copy_consent( array $record ) {
+		update_option( self::OPT_COPY_CONSENT, $record, false );
+		return get_option( self::OPT_COPY_CONSENT, null ) === $record;
 	}
 
 	/**
@@ -428,6 +697,9 @@ class AB_MCP_Site_Mode {
 	 * version of the Terms of Use agreed to, '' for none); switched on the
 	 * settings page, also notice_hash, notice_text, checkbox_text, terms_text
 	 * and terms_url, the wording on the screen and the address it linked.
+	 * Under version 4 notice_text is the two lines under the box, checkbox_text
+	 * the box, and terms_text its sentence about the terms, '' where the box
+	 * did not carry it (a paid licence).
 	 *
 	 * It stays when write access goes off again: it documents who agreed to
 	 * the notice last, and the next switch-on replaces it. The earlier ones
@@ -505,17 +777,18 @@ class AB_MCP_Site_Mode {
 	 * Fine-tuning since stays off, and «on since» keeps its date.
 	 *
 	 * The caller has checked the capability and the nonce; for SOURCE_FORM
-	 * also the first box, the second where terms_required() asks for it, and
-	 * that the form showed the notice in force (notice_hash()), and the record
-	 * then holds that wording. It is public so that code an administrator
-	 * runs on purpose (a provisioning script, a test site) can switch too;
-	 * that is SOURCE_CODE, the default, and the settings page then says that
-	 * nobody confirmed it there. Code never agrees to the Terms of Use
-	 * (terms 1.7): $terms counts only with SOURCE_FORM.
+	 * also the box, and that the form showed the wording in force
+	 * (notice_hash()), and the record then holds that wording. It is public
+	 * so that code an administrator runs on purpose (a provisioning script, a
+	 * test site) can switch too; that is SOURCE_CODE, the default, and the
+	 * settings page then says that nobody confirmed it there. Code never
+	 * agrees to the Terms of Use (terms 1.7): $terms counts only with
+	 * SOURCE_FORM. In this plugin only AB_MCP_Admin::handle_site_mode()
+	 * calls it.
 	 *
 	 * @param int    $user_id The administrator who switched.
 	 * @param string $source  SOURCE_FORM or SOURCE_CODE; anything else is code.
-	 * @param bool   $terms   The second box was ticked: agreement to the Terms of Use.
+	 * @param bool   $terms   The ticked box carried the sentence of the Terms of Use: agreement to them.
 	 * @return array The record; the one in force when write access was on.
 	 */
 	public static function switch_to_full( $user_id, $source = self::SOURCE_CODE, $terms = false ) {
@@ -548,7 +821,7 @@ class AB_MCP_Site_Mode {
 			$record['notice_hash']   = self::notice_hash();
 			$record['notice_text']   = self::notice_text();
 			$record['checkbox_text'] = self::checkbox_text();
-			$record['terms_text']    = self::terms_text();
+			$record['terms_text']    = self::shown_terms_text();
 			$record['terms_url']     = self::terms_url();
 		}
 

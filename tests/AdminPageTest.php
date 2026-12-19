@@ -1,9 +1,12 @@
 <?php
 /**
- * The settings screen around the connect card: the band at the top, the
- * fine-tuning of the tool switches, the order of the main column and the side
- * column. The main switch for write access at the very top has a test of its
- * own (SiteModeTest).
+ * The page «AI Connection» around the card «Connect your AI»: the fine-tuning
+ * of the tool switches, the order of the one column and the card «Help». The
+ * band at the top and the side column are gone since O1 (decisions of
+ * 18.12.2026, the picture «simulation 4»): their figures are said by the
+ * switch and «Your connections», the side column went into the cards
+ * «AlphaBridge Pro» and «Help». The main switch for write access has a test
+ * of its own (SiteModeTest), the page as a whole too (AIConnectionPageTest).
  *
  * The fine-tuning form must post what it always posted — the handler reads
  * enabled_tools[] and all_tools — while the switches for all tools, for a
@@ -68,6 +71,16 @@ final class AdminPageTest extends TestCase {
 		return new DOMXPath( $doc );
 	}
 
+	/** The page «AI Connection» as an administrator sees it. */
+	private function page(): string {
+		ab_test_add_user( 3 );
+		$GLOBALS['ab_test_current_user'] = 3;
+		$GLOBALS['ab_test_can']          = static fn( string $cap ): bool => 'manage_options' === $cap;
+		ob_start();
+		( new AB_MCP_Admin( $this->registry() ) )->render();
+		return (string) ob_get_clean();
+	}
+
 	/** The fine-tuning card, with one tool switched off by an administrator. */
 	private function caps(): DOMXPath {
 		update_option( 'ab_mcp_tool_state', array( 'wp_delete_post' => false ) );
@@ -75,48 +88,49 @@ final class AdminPageTest extends TestCase {
 		return $this->xpath( $this->call( 'capabilities_card_html', $r->groups(), $r->all() ) );
 	}
 
-	public function testTheBandCountsConnectionsToolsAndTheMode(): void {
-		$all = $this->registry()->all();
+	public function testTheBandIsGoneAndTheSwitchSaysTheState(): void {
+		// Until O1 a band counted connections and tools and named the mode;
+		// since O1 the switch says the state and «Your connections» the
+		// connections (decision 18.12.2026: the band dissolves).
 		update_option( 'ab_mcp_tool_state', array( 'wp_delete_post' => false ) );
-		$html = $this->call( 'hero_html', array( array( 'hash' => 'h1' ) ), $all );
+		$html = $this->page();
+		$x    = $this->xpath( $html );
 
-		self::assertStringContainsString( '<b>1</b> connection<', $html, 'One connection, singular.' );
-		self::assertStringContainsString( '<b>2</b> of <b>3</b> tools can run with write access off', $html, 'Write access off: switched on and reading.' );
-		self::assertStringContainsString( '>Write access off (read only)</a>', $html );
-		self::assertStringContainsString( 'href="#ab-mode"', $html, 'The chip leads to the switch.' );
-		self::assertStringNotContainsString( 'ab-dot--warn', $html );
-		self::assertStringNotContainsString( 'Mode:', $html );
+		foreach ( array( 'ab-hero', 'ab-chip', 'ab-logo', 'tools can run with write access off', 'Which one do you want to connect' ) as $gone ) {
+			self::assertStringNotContainsString( $gone, $html, $gone );
+		}
+		self::assertDoesNotMatchRegularExpression( '#<b>\d+</b> of <b>\d+</b> tools|<b>\d+</b> connections?<#', $html, 'No figures.' );
+		self::assertSame( 0, $x->query( '//img' )->length, 'No logo, nothing to load.' );
+		self::assertSame( 'AI Connection', trim( $x->query( '//h1' )->item( 0 )->textContent ) );
+		self::assertSame( 1, $x->query( '//section[@id="ab-mode"]' )->length );
+		self::assertStringContainsString( 'Off. Your AI assistant can read, but not change anything.', $html );
+		self::assertSame( 1, $x->query( '//div[@id="ab-connections"]' )->length );
 
-		update_option( 'ab_mcp_tool_state', array() );
-		self::assertStringContainsString( '<b>2</b> of <b>3</b> tools can run with write access off', $this->call( 'hero_html', array(), $all ), 'A writing tool switched on does not run with write access off.' );
-
-		update_option( 'ab_mcp_tool_state', array( 'wp_delete_post' => false ) );
 		update_option( 'ab_mcp_options', array( 'site_mode' => 'full' ) );
-		$full = $this->call( 'hero_html', array(), $all );
-		self::assertStringContainsString( '<b>2</b> of <b>3</b> tools on', $full );
-		self::assertStringContainsString( '<b>0</b> connections', $full );
-		self::assertStringContainsString( '>Write access on (full power)</a>', $full );
-		self::assertStringContainsString( 'ab-dot--warn', $full );
+		$full = $this->page();
+		self::assertStringContainsString( 'On. Your AI assistant can read and change this live site.', $full );
+		self::assertStringNotContainsString( 'ab-hero', $full );
 	}
 
-	public function testTheBandOffersFourAssistantsWithClaudeFirst(): void {
-		$x = $this->xpath( $this->call( 'hero_html', array(), $this->registry()->all() ) );
+	public function testTheCardOffersThreeAppsWithClaudeFirst(): void {
+		$x = $this->xpath( $this->call( 'connect_card_html' ) );
 
 		$buttons = $x->query( '//button[contains(@class, "ab-client")]' );
 		$clients = array();
 		foreach ( $buttons as $b ) {
 			$clients[ $b->getAttribute( 'data-client' ) ] = $b->getAttribute( 'aria-pressed' );
 		}
+		// Since O1 the choice stands in the card, and «Other» went under
+		// «More settings» → «Address with token».
 		self::assertSame(
 			array(
 				'claude'  => 'true',
 				'chatgpt' => 'false',
 				'cursor'  => 'false',
-				'other'   => 'false',
 			),
 			$clients
 		);
-		self::assertSame( AB_MCP_URL . 'assets/logo-128.png', $x->query( '//img[@class="ab-logo"]' )->item( 0 )->getAttribute( 'src' ), 'The logo ships with the plugin.' );
+		self::assertSame( 0, $x->query( '//img' )->length, 'Nothing to load.' );
 	}
 
 	public function testCapabilitiesPostEveryToolAsBefore(): void {
@@ -378,18 +392,26 @@ final class AdminPageTest extends TestCase {
 				echo '<div id="addon-connection"></div>';
 			}
 		);
-		$r    = $this->registry();
-		$html = $this->call( 'render_main_column', array(), $r->groups(), $r->all() );
+		$r = $this->registry();
+		$m = new ReflectionMethod( AB_MCP_Admin::class, 'render_main_column' );
+		ob_start();
+		$m->invoke( new AB_MCP_Admin( $r ), array(), $r->groups(), $r->all() );
+		$html = (string) ob_get_clean();
 
 		$at = array();
-		foreach ( array( 'id="ab-connect"', 'id="ab-doctor"', 'id="ab-caps"', 'id="ab-connections"', 'id="addon-connection"', 'id="addon-main"', 'id="ab-log"' ) as $marker ) {
+		foreach ( array( 'id="ab-mode"', 'class="ab-card ab-procard"', 'id="ab-connect"', 'id="ab-connections"', 'id="addon-connection"', 'id="addon-main"', 'id="ab-log"', 'class="ab-card ab-help"', 'id="ab-more-settings"', 'id="ab-doctor"', 'id="ab-caps"', 'id="ab-token"' ) as $marker ) {
 			$pos = strpos( $html, $marker );
 			self::assertIsInt( $pos, $marker );
+			self::assertSame( 1, substr_count( $html, $marker ), $marker . ' once.' );
 			$at[] = $pos;
 		}
 		$sorted = $at;
 		sort( $sorted );
-		self::assertSame( $sorted, $at, 'Connect, connection check, fine-tuning, connections, add-on boxes (the hook of 4.16.0, then the one from before), log.' );
+		// Since O1 one column: the switch, Pro, connect, connections, add-on
+		// boxes (the hook of 4.16.0, then the one from before), log, «Help»,
+		// and «More settings» with the connection check, the fine-tuning and
+		// the address with token.
+		self::assertSame( $sorted, $at, 'Switch, Pro, connect, connections, add-on boxes, log, Help, More settings (connection check, fine-tuning, token).' );
 		self::assertStringNotContainsString( 'id="ab-staging-card"', $html, 'The card «Staging» is on the page «Staging» since 4.16.0.' );
 		self::assertStringNotContainsString( 'ab-staging', $html );
 	}
@@ -776,7 +798,8 @@ final class AdminPageTest extends TestCase {
 	}
 
 	public function testEveryFormOnThePageIsSignedForItsHandler(): void {
-		$x = $this->xpath( $this->call( 'connect_card_html' ) . $this->call( 'render_connections_card', array() ) . $this->call( 'render_audit' ) );
+		// Since O1 the settings and the token form stand under «More settings».
+		$x = $this->xpath( $this->call( 'connect_card_html' ) . $this->call( 'render_more_settings', array(), array() ) . $this->call( 'render_connections_card', array() ) . $this->call( 'render_audit' ) );
 
 		$forms = array();
 		foreach ( $x->query( '//form' ) as $form ) {
@@ -786,31 +809,35 @@ final class AdminPageTest extends TestCase {
 			self::assertNotNull( $nonce );
 			$forms[ $action->getAttribute( 'value' ) ] = $nonce->getAttribute( 'value' );
 		}
+		ksort( $forms );
 		self::assertSame(
 			array(
-				'ab_mcp_connection_settings' => 'nonce-ab_mcp_connection_settings',
-				'ab_mcp_firewall_check'      => 'nonce-ab_mcp_firewall_check',
-				'ab_mcp_direct_signin'       => 'nonce-ab_mcp_direct_signin',
 				'ab_mcp_audit_clear'         => 'nonce-ab_mcp_audit_clear',
+				'ab_mcp_connection_check'    => 'nonce-ab_mcp_connection_check',
+				'ab_mcp_connection_settings' => 'nonce-ab_mcp_connection_settings',
+				'ab_mcp_direct_signin'       => 'nonce-ab_mcp_direct_signin',
+				'ab_mcp_firewall_check'      => 'nonce-ab_mcp_firewall_check',
+				'ab_mcp_save'                => 'nonce-ab_mcp_save',
 			),
 			$forms
 		);
-		// Each setting in a form of its own, in the panel of the app it
-		// concerns: the sign-in under Claude and under ChatGPT, the address
-		// with the token with the token form. One box and one Save each, and
-		// the form names the box it carries; the direct sign-in and the MCP
-		// revision are no boxes anywhere.
+		// Each setting in a form of its own, under «More settings»: the
+		// sign-in once (decision 18.12.2026 18:23:02), the address with the
+		// token with the token form. One box and one Save each, and the form
+		// names the box it carries; the direct sign-in and the MCP revision
+		// are no boxes anywhere.
 		$settings = '//form[.//input[@name="action"][@value="ab_mcp_connection_settings"]]';
-		self::assertSame( 3, $x->query( $settings )->length );
+		self::assertSame( 2, $x->query( $settings )->length );
 		foreach ( $x->query( $settings ) as $form ) {
 			$setting = $x->query( './/input[@name="setting"]', $form )->item( 0 )->getAttribute( 'value' );
 			self::assertSame( 1, $x->query( './/input[@type="checkbox"]', $form )->length, $setting );
 			self::assertSame( $setting, $x->query( './/input[@type="checkbox"]', $form )->item( 0 )->getAttribute( 'name' ) );
 			self::assertSame( 1, $x->query( './/button[not(@form)]', $form )->length, 'One Save.' );
 		}
-		self::assertSame( 2, $x->query( $settings . '//input[@name="oauth_enabled"]' )->length, 'Under Claude and under ChatGPT.' );
+		self::assertSame( 1, $x->query( $settings . '//input[@name="oauth_enabled"]' )->length, 'Once, under «More settings» → «Connection check».' );
+		self::assertSame( 1, $x->query( '//details[@id="ab-more-settings"]//section[@id="ab-signin"]' . $settings )->length );
 		self::assertSame( 1, $x->query( $settings . '//input[@name="connector_url_auth_enabled"]' )->length );
-		self::assertSame( 3, $x->query( '//input[@type="checkbox"]' )->length, 'No other box.' );
+		self::assertSame( 2, $x->query( '//input[@type="checkbox"][not(ancestor::section[@id="ab-fine"])][not(@form="ab-caps")]' )->length, 'No other box outside the fine-tuning.' );
 		self::assertSame( 0, $x->query( '//input[@name="oauth_cimd"] | //input[@name="modern_protocol"]' )->length );
 		// «Check again» and the link post forms of their own, not the settings.
 		self::assertSame( 1, $x->query( '//button[@form="ab-firewall-form"]' )->length );
@@ -920,9 +947,10 @@ final class AdminPageTest extends TestCase {
 	}
 
 	public function testTheDirectSignInShowsTheStoredSettingAsAStatusLineWithALink(): void {
-		$x = $this->xpath( $this->call( 'connect_card_html' ) );
+		// Since O1 under «More settings» → «Connection check», under the switch.
+		$x = $this->xpath( $this->call( 'signin_setting_html' ) );
 		self::assertSame( 0, $x->query( '//input[@name="oauth_cimd"]' )->length, 'No box: a status line and a link.' );
-		$status = $x->query( '//section[@id="ab-oauth-chatgpt"]//p[contains(@class,"ab-direct__status")]' )->item( 0 );
+		$status = $x->query( '//section[@id="ab-signin"]//p[contains(@class,"ab-direct__status")]' )->item( 0 );
 		self::assertNotNull( $status, 'Under «How ChatGPT signs in», under the switch for the sign-in.' );
 		self::assertStringStartsWith( 'ChatGPT and Codex sign in without registering first.', trim( $status->textContent ) );
 		$link = $x->query( '//button[@form="ab-direct-signin-form"]' )->item( 0 );
@@ -931,8 +959,8 @@ final class AdminPageTest extends TestCase {
 		self::assertStringContainsString( 'if a sign-in ends with “Not Acceptable”', $link->parentNode->textContent, 'The link says when one would.' );
 
 		\AB_MCP_Settings::set( 'oauth_cimd', false );
-		$x      = $this->xpath( $this->call( 'connect_card_html' ) );
-		$status = $x->query( '//section[@id="ab-oauth-chatgpt"]//p[contains(@class,"ab-direct__status")]' )->item( 0 );
+		$x      = $this->xpath( $this->call( 'signin_setting_html' ) );
+		$status = $x->query( '//section[@id="ab-signin"]//p[contains(@class,"ab-direct__status")]' )->item( 0 );
 		self::assertSame( 'You switched the direct sign-in off: ChatGPT and Codex register with the site.', trim( $status->textContent ) );
 		$link = $x->query( '//button[@form="ab-direct-signin-form"]' )->item( 0 );
 		self::assertSame( 'on', $link->getAttribute( 'value' ) );
@@ -1053,7 +1081,7 @@ final class AdminPageTest extends TestCase {
 	}
 
 	public function testTheMetadataDocumentSwitchSaysWhenAFilterDecides(): void {
-		$card = fn(): string => $this->call( 'connect_card_html' );
+		$card = fn(): string => $this->call( 'signin_setting_html' );
 
 		self::assertStringNotContainsString( 'ab_mcp_oauth_cimd filter', $card() );
 
@@ -1064,28 +1092,36 @@ final class AdminPageTest extends TestCase {
 	#[\PHPUnit\Framework\Attributes\RunInSeparateProcess]
 	#[\PHPUnit\Framework\Attributes\PreserveGlobalState( false )]
 	public function testTheMetadataDocumentSwitchSaysWhenTheSiteBlocksRequests(): void {
-		self::assertStringNotContainsString( 'WP_HTTP_BLOCK_EXTERNAL', $this->call( 'connect_card_html' ) );
+		self::assertStringNotContainsString( 'WP_HTTP_BLOCK_EXTERNAL', $this->call( 'signin_setting_html' ) );
 
 		define( 'WP_HTTP_BLOCK_EXTERNAL', true );
-		self::assertStringContainsString( 'WP_ACCESSIBLE_HOSTS', $this->call( 'connect_card_html' ), 'The note names the way to use it anyway.' );
+		self::assertStringContainsString( 'WP_ACCESSIBLE_HOSTS', $this->call( 'signin_setting_html' ), 'The note names the way to use it anyway.' );
 	}
 
-	public function testTheSideColumnOrdersProBoxAddOnsGuides(): void {
+	public function testTheCardProComesFirstAndHelpCarriesTheGuidesAndTheAddOnBoxes(): void {
+		// Until O1 the side column: Pro box, add-on boxes, guides. Since O1
+		// the card Pro after the switch, the guides and the boxes of add-ons
+		// (ab_mcp_admin_side_boxes, which fires as before) in «Help».
 		add_action(
 			'ab_mcp_admin_side_boxes',
 			static function () {
 				echo '<div id="addon-side"></div>';
 			}
 		);
-		$html = $this->call( 'sidebar_html' );
+		$html = $this->page();
 
-		$pro    = strpos( $html, 'class="postbox ab-pro"' );
+		$pro    = strpos( $html, 'class="ab-card ab-procard"' );
+		$help   = strpos( $html, 'class="ab-card ab-help"' );
+		$guides = strpos( $html, 'class="ab-help__links"' );
 		$addon  = strpos( $html, 'id="addon-side"' );
-		$guides = strpos( $html, 'ab-guides' );
 		self::assertIsInt( $pro );
-		self::assertIsInt( $addon );
+		self::assertIsInt( $help );
 		self::assertIsInt( $guides );
-		self::assertTrue( $pro < $addon && $addon < $guides, 'Pro box, add-on boxes, guides.' );
+		self::assertIsInt( $addon );
+		self::assertSame( 1, substr_count( $html, 'id="addon-side"' ), 'The hook fires once.' );
+		self::assertTrue( $pro < $help && $help < $guides && $guides < $addon, 'The card Pro, then «Help» with the guides and the add-on boxes.' );
+		self::assertStringNotContainsString( 'ab-side', $html, 'No side column.' );
+		self::assertStringContainsString( 'id="addon-side"', $this->call( 'help_card_html' ), 'Inside «Help».' );
 	}
 
 	public function testASiteWithProSeesTheAddOnBoxesButNoProBox(): void {
@@ -1101,11 +1137,12 @@ final class AdminPageTest extends TestCase {
 				echo '<div id="addon-side"></div>';
 			}
 		);
-		$html = $this->call( 'sidebar_html' );
+		$html = $this->page();
 
-		self::assertStringNotContainsString( 'ab-pro', $html );
+		self::assertStringNotContainsString( 'ab-procard', $html );
+		self::assertStringContainsString( 'id="addon-side"', $this->call( 'help_card_html' ) );
 		self::assertStringContainsString( 'id="addon-side"', $html );
-		self::assertStringContainsString( 'ab-guides', $html );
+		self::assertStringContainsString( 'ab-help__links', $html );
 	}
 
 	/** The rule of one selector in admin.css, as written there. */
