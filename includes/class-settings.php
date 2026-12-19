@@ -69,6 +69,16 @@ class AB_MCP_Settings {
 	const PUSH_ID = 'push_id';
 
 	/**
+	 * The field of the record of role and pair that a staging copy gives a
+	 * new random value where it was cloned again from its live site while
+	 * that stood in the push state (cloned_after_push(), store_copy()), with
+	 * the mark of the address it was set for beside it (MARK). It goes into
+	 * the push the record stands for on the live site (push_id()), so a push
+	 * of that clone is never the push the live site connected in before.
+	 */
+	const COPY = 'copy';
+
+	/**
 	 * Why a stored role is not confirmed at this address
 	 * (AB_MCP_Staging::inherited()): the pair names this site (a push of the
 	 * staging copy to the live site), or the role was set at another address.
@@ -563,11 +573,11 @@ class AB_MCP_Settings {
 	/**
 	 * The push the push state stands for (push_state()); '' outside it.
 	 * Before the role is confirmed here, a value of the record the staging
-	 * copy brought along: its mark, role, pair and bind (a random value),
-	 * which only a confirmation changes, and which a copy cloned again and
-	 * confirmed anew brings changed. Once the role is confirmed here, the
-	 * value the record keeps under PUSH_ID (store_staging()); a record of a
-	 * build before, without one, gives its mark under MARK_PUSHED.
+	 * copy brought along (carried_push()), which only a confirmation, or a
+	 * new value under COPY of a copy cloned again (store_copy()), changes.
+	 * Once the role is confirmed here, the value the record keeps under
+	 * PUSH_ID (store_staging()); a record of a build before, without one,
+	 * gives its mark under MARK_PUSHED.
 	 *
 	 * @param array|null $raw The record as stored; null reads it.
 	 * @return string
@@ -579,10 +589,99 @@ class AB_MCP_Settings {
 			return '';
 		}
 		if ( self::staging_inherited( $raw ) && self::pair_names_this_site( $raw ) ) {
-			$bind = isset( $raw['bind'] ) ? $raw['bind'] : null;
-			return hash( 'sha256', 'ab-mcp-push|' . wp_json_encode( array( isset( $raw[ self::MARK ] ) ? $raw[ self::MARK ] : null, $raw['role'], $raw['pair'], $bind ) ) );
+			return self::carried_push( $raw );
 		}
 		return isset( $raw[ self::PUSH_ID ] ) && is_string( $raw[ self::PUSH_ID ] ) && '' !== $raw[ self::PUSH_ID ] ? $raw[ self::PUSH_ID ] : (string) $raw[ self::MARK_PUSHED ];
+	}
+
+	/**
+	 * The push a record of a staging copy stands for on its live site, before
+	 * the live site confirms its role (push_id()): a hash of its mark, role,
+	 * pair and bind (a random value), and of COPY where one is stored; the
+	 * same on the copy as on the live site it is pushed to.
+	 *
+	 * @param array $raw The record as stored.
+	 * @return string
+	 */
+	private static function carried_push( array $raw ) {
+		$parts = array(
+			isset( $raw[ self::MARK ] ) ? $raw[ self::MARK ] : null,
+			isset( $raw['role'] ) ? $raw['role'] : null,
+			isset( $raw['pair'] ) ? $raw['pair'] : null,
+			isset( $raw['bind'] ) ? $raw['bind'] : null,
+		);
+		if ( isset( $raw[ self::COPY ] ) ) {
+			$parts[] = $raw[ self::COPY ];
+		}
+		return hash( 'sha256', 'ab-mcp-push|' . wp_json_encode( $parts ) );
+	}
+
+	/**
+	 * Is this site a staging copy cloned again from its live site while that
+	 * stood in the push state before it confirmed its role (Codex A)? Its
+	 * record names this site and pairs it with another site, outside the
+	 * push state, and a connection or the confirmation of write access holds
+	 * the push the record stands for there (carried_push()): made on the
+	 * live site since the push, they came back with the clone. After a
+	 * clone at the same address the record is the one the copy pushed, byte
+	 * for byte; only these entries tell the clone. Never where the record
+	 * names another site: the live site itself, also under a foreign host,
+	 * or a copy at another address.
+	 *
+	 * @param array|null $raw The record as stored; null reads it.
+	 * @return bool
+	 */
+	public static function cloned_after_push( $raw = null ) {
+		$raw = null === $raw ? self::get( self::KEY_STAGING, array() ) : $raw;
+		$raw = is_array( $raw ) ? $raw : array();
+		if ( ! self::names_this_site( isset( $raw[ self::MARK ] ) ? $raw[ self::MARK ] : null ) || ! self::pair_names_another_site( $raw ) || self::push_state( $raw ) ) {
+			return false;
+		}
+		$push    = self::carried_push( $raw );
+		$entries = self::get_tokens();
+		if ( class_exists( 'AB_MCP_Site_Mode' ) ) {
+			$entries[] = self::get( AB_MCP_Site_Mode::KEY_CONFIRMATION );
+		}
+		foreach ( $entries as $entry ) {
+			if ( is_array( $entry ) && isset( $entry[ self::PUSH_ID ] ) && is_string( $entry[ self::PUSH_ID ] ) && hash_equals( $push, $entry[ self::PUSH_ID ] ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Give the record of role and pair a new random value under COPY, with
+	 * the mark of this address beside it, where it is the record of a clone
+	 * (cloned_after_push()): under the lock of the caller
+	 * (AB_MCP_Staging::at_shutdown()), on the settings read past the cache
+	 * and decided on again, so it is written once per clone. Nothing else in
+	 * them changes: role, pair, mark, bind, the preview protection and the
+	 * connections stay as they are.
+	 *
+	 * @return bool Whether a new value was stored and reads back so.
+	 */
+	public static function store_copy() {
+		self::forget_cached();
+		$opts = get_option( self::OPT_OPTIONS, array() );
+		$raw  = is_array( $opts ) && isset( $opts[ self::KEY_STAGING ] ) && is_array( $opts[ self::KEY_STAGING ] ) ? $opts[ self::KEY_STAGING ] : null;
+		if ( null === $raw || ! self::cloned_after_push( $raw ) ) {
+			return false;
+		}
+		try {
+			$id = bin2hex( random_bytes( 16 ) );
+		} catch ( Throwable $e ) {
+			return false;
+		}
+		$raw[ self::COPY ]         = array(
+			'id'       => $id,
+			self::MARK => self::this_site_mark(),
+		);
+		$opts[ self::KEY_STAGING ] = $raw;
+		update_option( self::OPT_OPTIONS, $opts );
+		self::forget_cached();
+		$back = get_option( self::OPT_OPTIONS, array() );
+		return is_array( $back ) && isset( $back[ self::KEY_STAGING ] ) && $back[ self::KEY_STAGING ] === $raw;
 	}
 
 	/**

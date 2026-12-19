@@ -23,6 +23,14 @@
  *   on the live site after the push applies, after the role is confirmed
  *   there too, until the next push of a copy cloned again. (e) The copy
  *   itself: its own connections and write access apply.
+ * - Codex A, second round (decision A of the steering 19.12.): a copy
+ *   cloned again from the live site before the role is confirmed there
+ *   gives its record a new value at its first request, so its push is a
+ *   new push: a connection, an OAuth token and write access made on the
+ *   live site after the first push and revoked or switched off there do
+ *   not apply after the second. The named limit: a clone that runs no
+ *   request keeps the old push. A request under a foreign host changes
+ *   nothing on the live site nor on the clone, but its own field.
  * - R9: write access of the copy reads off after the push, with sentence 9;
  *   the box on the live site switches it on with the mark of the live site;
  *   until then the confirmation of the copy stays stored as it was.
@@ -541,6 +549,171 @@ final class ConnectionsPushTest extends TestCase {
 		$GLOBALS['ab_test_options'] = $copy;
 		self::at( self::S );
 		$check();
+	}
+
+	/* ------------- Codex A, second round: a copy cloned again before the role is confirmed */
+
+	const F = 'https://fremd.example.test';
+
+	/** The site runs a request; at its end a clone gives its record a new value (AB_MCP_Staging::at_shutdown()). */
+	private static function loaded(): void {
+		AB_MCP_Staging::at_shutdown();
+	}
+
+	/** The stored settings, byte for byte. */
+	private static function options_row(): string {
+		return serialize( $GLOBALS['ab_test_options'][ AB_MCP_Settings::OPT_OPTIONS ] ?? null );
+	}
+
+	/** The stored record of role and pair. */
+	private static function staging_record(): array {
+		return $GLOBALS['ab_test_options'][ AB_MCP_Settings::OPT_OPTIONS ][ AB_MCP_Settings::KEY_STAGING ];
+	}
+
+	/** Does the stored preview protection lock this address? */
+	private static function locks(): bool {
+		$preview = $GLOBALS['ab_test_options'][ AB_MCP_Settings::OPT_OPTIONS ][ AB_MCP_Settings::KEY_PREVIEW ] ?? null;
+		return AB_MCP_Settings::preview_stored_on( $preview ) && AB_MCP_Settings::preview_applies( $preview );
+	}
+
+	/**
+	 * Steps 1 and 2: the copy at S (a request there writes nothing) is pushed
+	 * to L; on L, before its role is confirmed, the AI is connected by hand
+	 * and by OAuth and write access is switched on. With $protected the copy
+	 * switched its preview protection on. Returns the two tokens.
+	 */
+	private static function pushed_and_connected_on_live( bool $replace, bool $protected = false ): array {
+		self::copy_at_s();
+		if ( $protected ) {
+			$GLOBALS['ab_test_options'][ AB_MCP_Settings::OPT_OPTIONS ][ AB_MCP_Settings::KEY_PREVIEW ] = array(
+				'on'                  => true,
+				'hash'                => 'hash-of-the-copy',
+				AB_MCP_Settings::MARK => self::mark( self::S ),
+			);
+		}
+		$row = self::options_row();
+		self::loaded();
+		self::assertSame( $row, self::options_row(), 'The copy wrote at a request without a clone.' );
+		self::push( $replace );
+		self::assertTrue( AB_MCP_Settings::push_state(), 'The pair proves the push.' );
+		$hand  = self::connect( 'Made on live after the push' );
+		$oauth = AB_MCP_Settings::add_token( 3, 'Claude', 'full', 0, 'client-1' );
+		self::assertSame( 'mode_full', self::switch_on() );
+		self::assertSame( 3, AB_MCP_Auth::verify_token( $hand ) );
+		self::assertSame( 3, AB_MCP_Auth::verify_token( $oauth ) );
+		self::assertSame( AB_MCP_Site_Mode::FULL, AB_MCP_Site_Mode::get() );
+		return array( $hand, $oauth );
+	}
+
+	/** Step 3: the host clones L to S again; the copy reads the record as its own and does not report. Returns the database of L. */
+	private static function cloned_again(): array {
+		$live = $GLOBALS['ab_test_options'];
+		self::at( self::S );
+		self::assertSame( 'staging', AB_MCP_Staging::role() );
+		return $live;
+	}
+
+	/** Step 4: on L the role is confirmed, then the connections are revoked and write access is switched off. */
+	private static function confirmed_and_revoked_on_live( array $live, array $tokens ): void {
+		self::on_live(
+			$live,
+			static function () use ( $tokens ): void {
+				self::assertSame( 'staging_saved', self::submit( 'production' ) );
+				foreach ( $tokens as $plain ) {
+					AB_MCP_Settings::delete_token( hash( 'sha256', $plain ) );
+					self::assertFalse( AB_MCP_Auth::verify_token( $plain ), 'At L a revoked connection applies.' );
+				}
+				AB_MCP_Site_Mode::switch_to_read( 3, AB_MCP_Site_Mode::SOURCE_FORM );
+			}
+		);
+	}
+
+	#[DataProvider( 'replacing' )]
+	public function testFourStepsACopyClonedAgainAndLoadedBringsNothingRevokedOnLiveBack( bool $replace ): void {
+		list( $hand, $oauth ) = self::pushed_and_connected_on_live( $replace );
+		$live   = self::cloned_again();
+		$before = self::staging_record();
+		$tokens = self::tokens_row();
+
+		// The clone runs its first request: a new value in its own field, nothing else.
+		self::loaded();
+		$after = self::staging_record();
+		self::assertArrayHasKey( AB_MCP_Settings::COPY, $after, 'The clone gave its record no new value.' );
+		self::assertMatchesRegularExpression( '/^[0-9a-f]{32}\z/', $after[ AB_MCP_Settings::COPY ]['id'] );
+		self::assertSame( self::mark( self::S ), $after[ AB_MCP_Settings::COPY ][ AB_MCP_Settings::MARK ], 'The address it was set for.' );
+		unset( $after[ AB_MCP_Settings::COPY ] );
+		self::assertSame( $before, $after, 'The clone changed role, pair, mark or bind.' );
+		self::assertSame( $tokens, self::tokens_row(), 'The clone changed the connections.' );
+		$row = self::options_row();
+		self::loaded();
+		self::assertSame( $row, self::options_row(), 'The clone writes a new value at every request.' );
+
+		self::confirmed_and_revoked_on_live( $live, array( $hand, $oauth ) );
+		self::push( $replace );
+
+		self::assertTrue( AB_MCP_Settings::push_state(), 'The pair proves the second push.' );
+		$row = self::tokens_row();
+		self::assertRefused( $hand, 'made on live after the first push, revoked there, back with the second push' );
+		self::assertRefused( $oauth, 'issued by OAuth on live after the first push, revoked there, back with the second push' );
+		self::assertSame( AB_MCP_Site_Mode::READ, AB_MCP_Site_Mode::get(), 'Write access switched off on live applies again after the second push.' );
+		$page = self::page();
+		self::assertSame( array(), self::listed( $page ) );
+		self::assertStringContainsString( self::SATZ_8, self::connections_card( $page ) );
+		self::assertStringContainsString( self::SATZ_9, self::mode_status( $page ) );
+		self::assertSame( $row, self::tokens_row(), 'ab_mcp_tokens changed.' );
+	}
+
+	/**
+	 * The named limit: a clone that runs no request before the host pushes it
+	 * back keeps the record of the first push byte for byte, so its push is
+	 * the same push, and what live revoked or switched off since applies
+	 * again.
+	 */
+	public function testTheLimitACloneNeverLoadedBringsBackWhatLiveRevokedSince(): void {
+		list( $hand, $oauth ) = self::pushed_and_connected_on_live( false );
+		$live = self::cloned_again();
+		self::confirmed_and_revoked_on_live( $live, array( $hand, $oauth ) );
+		self::push( false );
+
+		self::assertTrue( AB_MCP_Settings::push_state() );
+		self::assertArrayNotHasKey( AB_MCP_Settings::COPY, self::staging_record() );
+		self::assertSame( 3, AB_MCP_Auth::verify_token( $hand ), 'The limit: a revoked connection applies again.' );
+		self::assertSame( 3, AB_MCP_Auth::verify_token( $oauth ), 'The limit: a revoked OAuth token applies again.' );
+		self::assertSame( AB_MCP_Site_Mode::FULL, AB_MCP_Site_Mode::get(), 'The limit: write access switched off applies again.' );
+	}
+
+	public function testARequestUnderAForeignHostChangesNothingOnLiveNorOnTheClone(): void {
+		list( $hand ) = self::pushed_and_connected_on_live( false, true );
+		self::assertFalse( self::locks(), 'The protection of the copy locks the live site.' );
+		$options = self::options_row();
+		$tokens  = self::tokens_row();
+
+		// Live, under its own address and under a foreign host.
+		self::loaded();
+		self::at( self::F );
+		self::loaded();
+		self::at( self::L );
+		self::assertSame( $options, self::options_row(), 'A request changed the settings of live.' );
+		self::assertSame( $tokens, self::tokens_row(), 'A request changed the connections of live.' );
+		self::assertSame( 3, AB_MCP_Auth::verify_token( $hand ), 'A request under a foreign host undid a connection of live.' );
+		self::assertSame( AB_MCP_Site_Mode::FULL, AB_MCP_Site_Mode::get(), 'A request under a foreign host switched write access of live off.' );
+		self::assertFalse( self::locks(), 'A request under a foreign host locked live.' );
+
+		// The clone, under a foreign host: nothing; at its own address only its own field.
+		self::cloned_again();
+		self::assertTrue( self::locks(), 'At S the protection of the copy does not lock.' );
+		self::at( self::F );
+		self::loaded();
+		self::at( self::S );
+		self::assertSame( $options, self::options_row(), 'A request under a foreign host changed the settings of the clone.' );
+		self::loaded();
+		$opts = $GLOBALS['ab_test_options'][ AB_MCP_Settings::OPT_OPTIONS ];
+		self::assertArrayHasKey( AB_MCP_Settings::COPY, $opts[ AB_MCP_Settings::KEY_STAGING ] );
+		unset( $opts[ AB_MCP_Settings::KEY_STAGING ][ AB_MCP_Settings::COPY ] );
+		self::assertSame( $options, serialize( $opts ), 'The clone changed more than its own field.' );
+		self::assertSame( $tokens, self::tokens_row() );
+		self::assertTrue( self::locks(), 'The clone changed its lock.' );
+		self::assertSame( 3, AB_MCP_Auth::verify_token( $hand ), 'At S a connection cloned from L is refused.' );
 	}
 
 	/* ------------------------------------------------------------------ R9 */

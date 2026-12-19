@@ -144,6 +144,9 @@ require_once AB_MCP_DIR . 'includes/class-preview-protection.php';
 // the pair with the other site and the host, for wp_staging_status, the
 // settings page, the hub's REST route and the site contract.
 require_once AB_MCP_DIR . 'includes/class-staging.php';
+// A staging copy cloned again from its live site after a push gives its
+// record a new value at the end of its first request (Codex A).
+add_action( 'shutdown', array( 'AB_MCP_Staging', 'at_shutdown' ) );
 // The trust between a staging site and its production site (Z8, decision 4):
 // the key of a staging source with its route alphabridge/v1/staging-key, and
 // the anchor a person confirms on the production site. The record above
