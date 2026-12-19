@@ -498,6 +498,10 @@ final class PutLivePageTest extends TestCase {
 		}
 		self::assertStringNotContainsString( 'could not be undone', $end( array( 'undone' => 0, 'held' => true, 'code' => 'ab_mcp_sync_run_open', 'pending' => 1, 'done' => 2 ) ), 'Sentence 22, not 26, where another run holds it.' );
 		self::assertStringContainsString( '· Undo', $end( array( 'undone' => 0, 'held' => true, 'code' => 'ab_mcp_sync_run_open', 'pending' => 1, 'done' => 2, 'can' => true ) ), 'A held Undo keeps its button.' );
+		// Held before it read its runs (a run of the click that abort() did not close): every run is left (sentence 26).
+		$held = AB_MCP_Transfer_All::undo_said( array( 'held' => 'held', 'code' => 'ab_mcp_sync_run_state', 'runs' => array(), 'left' => 3, 'moved' => time() ) );
+		self::assertSame( array( false, true, 3 ), array( $held['open'], $held['held'], $held['pending'] ) );
+		self::assertStringContainsString( '3 changes could not be undone in full.', $end( array_intersect_key( $held, array_flip( array( 'held', 'code', 'pending' ) ) ) + array( 'undone' => 0, 'done' => 0, 'of' => 0 ) ) );
 		foreach ( array( 'Fetch the state from staging', 'Take over all', 'Take all back' ) as $name ) {
 			self::assertStringNotContainsString( $name, $end( array( 'changed' => 1, 'gone' => 1, 'rest' => 1, 'unread' => 1 ) ), 'H3' );
 		}

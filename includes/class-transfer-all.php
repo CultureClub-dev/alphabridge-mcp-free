@@ -1289,7 +1289,7 @@ final class AB_MCP_Transfer_All {
 		}
 		$open = AB_MCP_Sync_Run::open_run();
 		if ( is_wp_error( $open ) ) {
-			return array( self::undo_held( $back, $open->get_error_code() ), $open );
+			return array( self::undo_held( $back, $open->get_error_code(), count( $ids ) ), $open );
 		}
 		if ( is_array( $open ) ) {
 			$id   = (int) $open['run_id'];
@@ -1301,7 +1301,7 @@ final class AB_MCP_Transfer_All {
 				// An open run of the click is aborted; what its steps wrote goes back with it.
 				$aborted = AB_MCP_Transfer::abort( $id );
 				if ( is_wp_error( $aborted ) ) {
-					return array( self::undo_held( $back, $aborted->get_error_code() ), $aborted );
+					return array( self::undo_held( $back, $aborted->get_error_code(), count( $ids ) ), $aborted );
 				}
 			} elseif ( ! empty( $ways[ $id ] ) ) {
 				// The way back of a run of the Undo goes on; afterwards it reads anew.
@@ -1309,7 +1309,7 @@ final class AB_MCP_Transfer_All {
 				return self::back_one( $back, $keep );
 			} else {
 				// Another run is open: nothing is taken back (sentence 22).
-				return array( self::undo_held( $back, 'ab_mcp_sync_run_open' ), null );
+				return array( self::undo_held( $back, 'ab_mcp_sync_run_open', count( $ids ) ), null );
 			}
 		}
 		if ( ! empty( $back['anew'] ) || ! self::back_open( $back ) ) {
@@ -1321,7 +1321,7 @@ final class AB_MCP_Transfer_All {
 			}
 			$calc = self::backs( array_values( array_diff( $ids, array_keys( $done ) ) ), (string) $seed );
 			if ( $calc['open'] > 0 ) {
-				return array( self::undo_held( $back, 'ab_mcp_sync_run_open' ), null );
+				return array( self::undo_held( $back, 'ab_mcp_sync_run_open', count( $ids ) ), null );
 			}
 			$runs  = array_values( $done );
 			$later = $calc['each'];
@@ -1343,6 +1343,7 @@ final class AB_MCP_Transfer_All {
 					'later'   => array_sum( array_map( static fn( array $one ): int => (int) $one['later'], $later ) ),
 					'held'    => '',
 					'code'    => '',
+					'left'    => 0,
 					'moved'   => time(),
 					'anew'    => false,
 				)
@@ -1353,16 +1354,19 @@ final class AB_MCP_Transfer_All {
 	}
 
 	/**
-	 * The Undo held with $code, its step at an end.
+	 * The Undo held with $code, its step at an end; before it read its runs,
+	 * left, how many runs of the click it did not take back.
 	 *
 	 * @param array  $back The Undo.
 	 * @param string $code Why.
+	 * @param int    $left The runs of the click.
 	 * @return array
 	 */
-	private static function undo_held( array $back, $code ) {
+	private static function undo_held( array $back, $code, $left ) {
 		$back['held']  = 'held';
 		$back['code']  = (string) $code;
 		$back['moved'] = time();
+		$back['left']  = array() === $back['runs'] ? (int) $left : 0;
 		return $back;
 	}
 
@@ -1414,6 +1418,8 @@ final class AB_MCP_Transfer_All {
 			$out['rest']      += (int) ( $one['rest'] ?? 0 );
 			$out['findings']  += 'findings' === $is && 0 === $own ? 1 : 0;
 		}
+		// Held before it read its runs: every run of the click is left.
+		$out['pending'] += array() === (array) ( $back['runs'] ?? array() ) ? (int) ( $back['left'] ?? 0 ) : 0;
 		return $out;
 	}
 
