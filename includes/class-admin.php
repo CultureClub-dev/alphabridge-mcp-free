@@ -4636,7 +4636,10 @@ class AB_MCP_Admin {
 	 * the role is confirmed here and where WP_HOME is set, sentence 19
 	 * (named limit K1 of branch 2: a request under the address of the copy
 	 * gives the record a new value, store_copy(), and what was made here
-	 * since the push stops applying; a confirmation ends that).
+	 * since the push stops applying; a confirmation ends that. Named limit
+	 * K2: under that address the push state does not hold, so the
+	 * connections of the copy apply in that request; only the host ends
+	 * that).
 	 *
 	 * @param array $tokens Connections that apply here (AB_MCP_Settings::applying_tokens()).
 	 */
@@ -4652,7 +4655,7 @@ class AB_MCP_Admin {
 		if ( AB_MCP_Settings::push_state( $staging ) ) {
 			echo '<p class="ab-note ab-connections__older">' . esc_html( self::older_copy_text() ) . '</p>';
 			if ( defined( self::$home_constant ) && AB_MCP_Settings::staging_inherited( $staging ) ) {
-				echo '<p class="ab-note ab-connections__host">' . esc_html__( 'WP_HOME is set in wp-config.php: if it follows the address of the request, a request under the address of your staging copy can stop the connections made here since the push from applying. Confirm the role of this site under AlphaBridge → Staging to prevent that; if it happened, connect your AI again. Also ask your host to let this site answer only under its own address.', 'alphabridge-mcp' ) . '</p>';
+				echo '<p class="ab-note ab-connections__host">' . esc_html__( 'WP_HOME is set in wp-config.php: if it follows the address of the request, a request under the address of your staging copy can let the connections of the copy in, and stop those made here since the push from applying. Confirm the role of this site under AlphaBridge → Staging to prevent the second; if it happened, connect your AI again. To keep the connections of the copy out, ask your host to let this site answer only under its own address.', 'alphabridge-mcp' ) . '</p>';
 			}
 		}
 		$this->render_connection_table( $tokens );

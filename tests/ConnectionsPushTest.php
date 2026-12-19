@@ -42,6 +42,9 @@
  *   in «Your connections» while the push state holds; 19 in «Your
  *   connections» where WP_HOME is set, until the role is confirmed there;
  *   neither outside the push state. Each names its way.
+ * - K2, a named limit (the steering 19.12.): under the host of the copy a
+ *   request to the live site lets a connection and write access of the
+ *   copy in, before and after the role is confirmed there.
  * R8 (a) and R9 run without and with the addresses replaced (S by L in
  * every stored value, as a replace that knows serialized values does).
  *
@@ -88,7 +91,7 @@ final class ConnectionsPushTest extends TestCase {
 	const SATZ_8  = 'The connections that came here with your staging site do not apply on this site. Connect your AI to this site again to use it here.';
 	const SATZ_9  = 'Write access came here with your staging site and does not apply on this site. Switch it on here to let your AI change this site.';
 	const SATZ_18 = 'Connections you removed here, and write access you switched off, can come back when an older copy of this site is put live. After a push, check both under AlphaBridge → AI Connection.';
-	const SATZ_19 = 'WP_HOME is set in wp-config.php: if it follows the address of the request, a request under the address of your staging copy can stop the connections made here since the push from applying. Confirm the role of this site under AlphaBridge → Staging to prevent that; if it happened, connect your AI again. Also ask your host to let this site answer only under its own address.';
+	const SATZ_19 = 'WP_HOME is set in wp-config.php: if it follows the address of the request, a request under the address of your staging copy can let the connections of the copy in, and stop those made here since the push from applying. Confirm the role of this site under AlphaBridge → Staging to prevent the second; if it happened, connect your AI again. To keep the connections of the copy out, ask your host to let this site answer only under its own address.';
 	const OFF     = 'Off. Your AI assistant can read, but not change anything.';
 	const ON_LIVE = 'On. Your AI assistant can read and change this live site.';
 	const WAY_401 = 'Invalid or missing bearer token. Send the connection\'s token as "Authorization: Bearer …" or connect again; an administrator manages connections under AlphaBridge → AI Connection.';
@@ -736,6 +739,49 @@ final class ConnectionsPushTest extends TestCase {
 		self::assertSame( $tokens, self::tokens_row() );
 		self::assertTrue( self::locks(), 'The clone changed its lock.' );
 		self::assertSame( 3, AB_MCP_Auth::verify_token( $hand ), 'At S a connection cloned from L is refused.' );
+	}
+
+	/**
+	 * The named limit K2 (the steering 19.12., the second direction of K1):
+	 * where the option home follows the request (WP_HOME from the Host
+	 * header) and the server takes the host of the copy, a request to the
+	 * live site under that host reads the record that came along as
+	 * confirmed at this address: no push state in that request, so a
+	 * connection and write access of the copy apply there; under the
+	 * address of the live site they stay refused. Also after the role is
+	 * confirmed on the live site. The test says the limit; no mechanics.
+	 */
+	public function testTheLimitK2UnderTheHostOfTheCopyTheConnectionsOfTheCopyApplyOnLive(): void {
+		self::copy_at_s();
+		$copy = self::connect( 'Made on the copy' );
+		self::assertSame( 'mode_full', self::switch_on() );
+		self::push( false );
+		self::assertTrue( AB_MCP_Settings::push_state(), 'The pair proves the push.' );
+		self::assertRefused( $copy, 'under the address of the live site' );
+		self::assertSame( AB_MCP_Site_Mode::READ, AB_MCP_Site_Mode::get() );
+		$options = self::options_row();
+
+		// The live site, a request under the host of the copy.
+		self::at( self::S );
+		self::assertFalse( AB_MCP_Settings::push_state(), 'Under the host of the copy the push state holds.' );
+		self::assertSame( '', AB_MCP_Settings::push_id() );
+		self::assertSame( 3, AB_MCP_Auth::verify_token( $copy ), 'The limit: the connection of the copy applies.' );
+		self::assertTrue( self::permission( $copy ), 'The limit: the route lets the connection of the copy in (200).' );
+		self::assertSame( AB_MCP_Site_Mode::FULL, AB_MCP_Site_Mode::get(), 'The limit: write access of the copy applies.' );
+		$tokens = self::tokens_row();
+		self::loaded();
+		self::assertSame( $options, self::options_row(), 'The request changed the settings of live.' );
+		self::assertSame( $tokens, self::tokens_row(), 'The request changed the connections of live.' );
+
+		// Back under the address of the live site: refused; the role confirmed there.
+		self::at( self::L );
+		self::assertRefused( $copy, 'again under the address of the live site' );
+		self::assertSame( 'staging_saved', self::submit( 'production' ) );
+		self::assertRefused( $copy, 'after the role was confirmed' );
+		self::at( self::S );
+		self::assertSame( 3, AB_MCP_Auth::verify_token( $copy ), 'The limit after the confirmation: the connection of the copy applies.' );
+		self::assertTrue( self::permission( $copy ) );
+		self::assertSame( AB_MCP_Site_Mode::FULL, AB_MCP_Site_Mode::get(), 'The limit after the confirmation: write access of the copy applies.' );
 	}
 
 	/* ------------------------------------------------------------------ R9 */
