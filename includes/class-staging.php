@@ -605,7 +605,10 @@ class AB_MCP_Staging {
 			// account of fetching (H10); a copy's pair is a new site (M2).
 			// One write, with the mark of this address and the push state
 			// as it held before (AB_MCP_Settings::store_staging()).
-			AB_MCP_Settings::store_staging( $role_changed || $pair_changed || $inherited || self::anew( $source ) ? self::rebind( $raw ) : $raw, $pushed );
+			// Not stored (B2): nothing is cleaned up, and nothing reads as saved.
+			if ( ! AB_MCP_Settings::store_staging( $role_changed || $pair_changed || $inherited || self::anew( $source ) ? self::rebind( $raw ) : $raw, $pushed ) ) {
+				return new WP_Error( 'ab_mcp_staging_store', self::store_failed(), array( 'status' => 500 ) );
+			}
 			// The packages fetched for the old pair go, and a switch with them
 			// (bound to another bind() than the one stored now: where the
 			// record was not stored, everything stays as it was).
@@ -882,6 +885,16 @@ class AB_MCP_Staging {
 			'source'     => $source,
 			'at'         => time(),
 		);
+	}
+
+	/**
+	 * The sentence of a record of role and pair the database did not store
+	 * (B2 of Codex at the end of branch 1), for the error and the notice.
+	 *
+	 * @return string
+	 */
+	public static function store_failed() {
+		return __( 'Nothing was saved: the role of this site did not read back from the database (the database refused or changed the write). Ask the host to check that the database accepts writes to the options of this site, then save again.', 'alphabridge-mcp' );
 	}
 
 	/**

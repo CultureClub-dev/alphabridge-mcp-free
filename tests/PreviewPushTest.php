@@ -77,6 +77,7 @@ final class PreviewPushTest extends TestCase {
 	const SATZ_3     = 'Off at this address. Visitors see this site.';
 	const SATZ_4     = 'A preview protection is stored on this site, but it does not apply at this address. Visitors see this site.';
 	const SATZ_4B    = 'Search engines are still discouraged. Switch off to set that back, or switch on to protect this site.';
+	const SATZ_4B_WP = 'Search engines are still discouraged. To let them index this site, change Settings → Reading → Search engine visibility in WordPress, or switch on to protect this site.';
 	const SATZ_5     = 'Open Preview protection';
 	const SATZ_10    = 'Search engines are still kept away from this site, as they were on the staging site.';
 	const KNOPF_LET  = 'Let search engines index this site again';
@@ -149,6 +150,16 @@ final class PreviewPushTest extends TestCase {
 		$GLOBALS['ab_test_home']            = $address;
 	}
 
+	/**
+	 * K1: the option home follows the request (WP_HOME built from the Host
+	 * header, or a filter on home); the row home stays as stored.
+	 */
+	private static function requested_as( string $home ): void {
+		$GLOBALS['ab_test_home_row']        = $GLOBALS['ab_test_options']['home'];
+		$GLOBALS['ab_test_options']['home'] = $home;
+		$GLOBALS['ab_test_home']            = $home;
+	}
+
 	/** The host pushes the copy to the live site; with $replace, S replaced by L in every stored value. */
 	private static function push( bool $replace ): void {
 		if ( $replace ) {
@@ -188,8 +199,8 @@ final class PreviewPushTest extends TestCase {
 	}
 
 	/** At S: the report of a copy made it the staging site of L, with its key. */
-	private static function copy_at_s(): void {
-		$saved = AB_MCP_Staging::locked( static fn() => AB_MCP_Staging::save_locked( 'staging', self::L, 'production', 3, AB_MCP_Staging::SOURCE_COPY ) );
+	private static function copy_at_s( string $live = self::L ): void {
+		$saved = AB_MCP_Staging::locked( static fn() => AB_MCP_Staging::save_locked( 'staging', $live, 'production', 3, AB_MCP_Staging::SOURCE_COPY ) );
 		self::assertIsArray( $saved );
 		self::assertIsArray( AB_MCP_Sync_Key::renew() );
 		self::assertSame( 'staging', AB_MCP_Staging::role() );
@@ -282,12 +293,12 @@ final class PreviewPushTest extends TestCase {
 	}
 
 	/** A click on a button of the form of the preview protection; returns where it redirected to. */
-	private static function click( string $choice ): string {
+	private static function click( string $choice, array $more = array() ): string {
 		$_POST    = array(
 			'action'   => 'ab_mcp_preview_protection',
 			'preview'  => $choice,
 			'_wpnonce' => 'nonce-ab_mcp_preview_protection',
-		);
+		) + $more;
 		$_REQUEST = $_POST;
 		try {
 			( new AB_MCP_Admin() )->handle_preview_protection();
@@ -526,7 +537,8 @@ final class PreviewPushTest extends TestCase {
 		self::assertStringNotContainsString( self::SATZ_10, self::section() );
 		self::assertStringNotContainsString( self::SATZ_10, self::notice() );
 		self::assertStringContainsString( self::SATZ_4, self::notice(), 'The notice stays with sentence 4.' );
-		self::assertSame( 'one' !== $case, str_contains( self::notice(), self::SATZ_4B ), '4b while blog_public is 0.' );
+		self::assertSame( 'one' !== $case && 'zero' !== $case, str_contains( self::notice(), self::SATZ_4B ), '4b while blog_public is 0 and switching off sets it back.' );
+		self::assertSame( 'zero' === $case, str_contains( self::notice(), self::SATZ_4B_WP ), 'With a 0 remembered, the way of WordPress (B1).' );
 	}
 
 	/* -------------------------------------------------------------- R6 */
@@ -675,5 +687,112 @@ final class PreviewPushTest extends TestCase {
 		} else {
 			self::assertSame( '', $notice );
 		}
+	}
+
+	/* ------------------------------------------- after Codex at the end of 1 */
+
+	/** @return array<string,array{0:string,1:string}> */
+	public static function hosts(): array {
+		return array(
+			'a copy never paired, a foreign host'                    => array( 'b', 'https://fremd.example.test' ),
+			'a copy never paired, a host that names no site'         => array( 'b', 'https://x@fremd.example.test' ),
+			'a paired copy, the host of the live site'               => array( 'a', self::L ),
+			'a paired copy, www and the host of the live site'       => array( 'a', 'https://www.example.test' ),
+			'a paired copy of an earlier build, the host of the live site' => array( 'd', self::L ),
+			'a paired copy, a host that names no site'               => array( 'a', 'https://x@fremd.example.test' ),
+		);
+	}
+
+	#[DataProvider( 'hosts' )]
+	public function testK1AHostHeaderNeverOpensTheCopy( string $which, string $home ): void {
+		self::situation( $which );
+		self::requested_as( $home );
+		self::assertSame( self::LOCKED, self::visitor(), 'The row home names the copy: the protection holds, whatever the request names.' );
+		self::assertTrue( AB_MCP_Preview_Protection::is_on() );
+	}
+
+	public function testA1TheButtonOfSentenceTenSwitchesOffNoProtectionThatAppliesHere(): void {
+		self::situation( 'a' );
+		self::push( false );
+		$notice = self::notice();
+		// Switched on here since, in another tab: the notice was not reloaded.
+		self::protect();
+		$to = self::click( 'off', array( 'inherited' => '1' ) );
+		self::assertTrue( AB_MCP_Preview_Protection::is_on(), 'The protection of this address stays.' );
+		self::assertSame( self::LOCKED, self::visitor() );
+		self::assertStringContainsString( 'ab_notice=preview_stale', $to );
+		self::assertStringContainsString( 'name="inherited" value="1"', $notice, 'The buttons of sentence 10 say what the page showed.' );
+	}
+
+	public function testA1TheButtonOfSentenceTenActsWhileTheProtectionIsInherited(): void {
+		self::situation( 'a' );
+		self::push( false );
+		self::assertStringContainsString( 'ab_notice=preview_off', self::click( 'off', array( 'inherited' => '1' ) ) );
+		self::assertSame( '1', $GLOBALS['ab_test_options']['blog_public'] );
+		self::assertSame( '', self::notice() );
+	}
+
+	public function testA2ConfirmingTheRoleReadsThePreviewProtectionPastTheCache(): void {
+		self::situation( 'b' );
+		self::push( false );
+		$GLOBALS['ab_test_cache_deletes'] = array();
+		self::assertStringContainsString( 'ab_notice=staging_saved', self::submit( 'production' ) );
+		self::assertContains( 'options:alloptions', $GLOBALS['ab_test_cache_deletes'] );
+		self::assertContains( 'options:' . AB_MCP_Settings::OPT_OPTIONS, $GLOBALS['ab_test_cache_deletes'] );
+	}
+
+	public function testA3ARefusedWriteOfBlogPublicKeepsTheRememberedValueAndBothButtons(): void {
+		self::situation( 'a' );
+		self::push( false );
+		add_filter( 'pre_update_option_blog_public', static fn( $value, $old ) => $old, 10, 2 );
+		$to    = self::click( 'off', array( 'inherited' => '1' ) );
+		$state = AB_MCP_Preview_Protection::state();
+		self::assertTrue( $state['inherited'], 'Still stored, still inherited.' );
+		self::assertSame( '1', $state['blog_public'], 'The remembered value stays.' );
+		self::assertTwoButtons( self::notice(), 'The notice' );
+		self::assertStringContainsString( 'ab_notice=preview_kept', $to );
+	}
+
+	public function testA4AWwwSpellingOfThePairNamesTheLiveSite(): void {
+		self::copy_at_s( 'https://www.example.test' );
+		self::protect();
+		self::assertSame( self::LOCKED, self::visitor() );
+		self::push( false );
+		self::assertSame( self::OPEN, self::visitor(), 'www.example.test and example.test are the same site.' );
+		self::assertTrue( AB_MCP_Settings::push_state(), 'The pair proves the push.' );
+		self::assertStringContainsString( self::SATZ_4, self::notice() );
+	}
+
+	public function testB1WithAZeroRememberedTheSentenceNamesTheWayOfWordPress(): void {
+		self::situation( 'b' );
+		self::change(
+			AB_MCP_Preview_Protection::KEY,
+			static function ( array $raw ): array {
+				$raw['blog_public'] = '0';
+				return $raw;
+			}
+		);
+		self::push( false );
+		self::assertStringContainsString( self::SATZ_4B_WP, self::notice() );
+		self::assertStringNotContainsString( self::SATZ_4B, self::notice() );
+		self::assertStringContainsString( self::SATZ_4B_WP, self::section() );
+	}
+
+	public function testB2ARefusedWriteOfTheRoleSavesNothingAndCleansNothing(): void {
+		self::situation( 'a' );
+		self::push( false );
+		self::assertNotNull( AB_MCP_Sync_Key::current() );
+		add_filter( 'pre_update_option_' . AB_MCP_Settings::OPT_OPTIONS, static fn( $value, $old ) => $old, 10, 2 );
+		$to = self::submit( 'production' );
+		self::assertSame( 'unconfirmed', AB_MCP_Staging::role(), 'Still inherited.' );
+		self::assertNotNull( AB_MCP_Sync_Key::current(), 'Nothing cleaned up: the key stays.' );
+		self::assertStringContainsString( 'ab_notice=staging_trust_staging_store', $to );
+	}
+
+	public function testB4AHomeThatNamesNoSiteIsNoProofOfAnotherSite(): void {
+		self::situation( 'a' );
+		self::push( true );
+		$GLOBALS['ab_test_options']['home'] = 'example.test';
+		self::assertSame( self::OPEN, self::visitor(), 'Without a form of its own address no «another site».' );
 	}
 }

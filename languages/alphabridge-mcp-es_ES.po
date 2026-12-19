@@ -12703,3 +12703,15 @@ msgstr "Permitir de nuevo que los motores de búsqueda indexen este sitio"
 
 msgid "Keep search engines away"
 msgstr "Mantener apartados los motores de búsqueda"
+
+msgid "Search engines are still discouraged. To let them index this site, change Settings → Reading → Search engine visibility in WordPress, or switch on to protect this site."
+msgstr "Todavía se disuade a los motores de búsqueda. Para que indexen este sitio, cambia en WordPress Ajustes → Lectura → Visibilidad en los motores de búsqueda, o activa para proteger este sitio."
+
+msgid "Nothing was switched off: the preview protection applies at this address now, switched on after the page was loaded. To switch it off, use “Switch off” under Preview protection."
+msgstr "No se ha desactivado nada: la protección de la vista previa se aplica ahora en esta dirección, activada después de cargar la página. Para desactivarla, usa «Desactivar» en Protección de la vista previa."
+
+msgid "Nothing was switched off: the search engine visibility did not read back as it was before (the database refused or changed the write). Ask the host to check that the database accepts writes to the options of this site, then switch off again."
+msgstr "No se ha desactivado nada: la visibilidad para los buscadores no se ha leído de vuelta como estaba antes (la base de datos rechazó o cambió la escritura). Pide al proveedor de alojamiento que compruebe que la base de datos acepta escrituras en las opciones de este sitio y vuelve a desactivar."
+
+msgid "Nothing was saved: the role of this site did not read back from the database (the database refused or changed the write). Ask the host to check that the database accepts writes to the options of this site, then save again."
+msgstr "No se ha guardado nada: el rol de este sitio no se ha leído de vuelta de la base de datos (la base de datos rechazó o cambió la escritura). Pide al proveedor de alojamiento que compruebe que la base de datos acepta escrituras en las opciones de este sitio y vuelve a guardar."

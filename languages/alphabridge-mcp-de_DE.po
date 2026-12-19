@@ -12703,3 +12703,15 @@ msgstr "Suchmaschinen wieder zulassen"
 
 msgid "Keep search engines away"
 msgstr "Suchmaschinen weiter fernhalten"
+
+msgid "Search engines are still discouraged. To let them index this site, change Settings → Reading → Search engine visibility in WordPress, or switch on to protect this site."
+msgstr "Suchmaschinen werden noch abgehalten. Damit sie diese Website indexieren, ändere in WordPress Einstellungen → Lesen → Sichtbarkeit für Suchmaschinen, oder schalte ein, um diese Website zu schützen."
+
+msgid "Nothing was switched off: the preview protection applies at this address now, switched on after the page was loaded. To switch it off, use “Switch off” under Preview protection."
+msgstr "Nichts wurde ausgeschaltet: Der Vorschau-Schutz gilt jetzt an dieser Adresse, eingeschaltet, nachdem die Seite geladen wurde. Um ihn auszuschalten, nutze „Ausschalten“ unter Vorschau-Schutz."
+
+msgid "Nothing was switched off: the search engine visibility did not read back as it was before (the database refused or changed the write). Ask the host to check that the database accepts writes to the options of this site, then switch off again."
+msgstr "Nichts wurde ausgeschaltet: Die Sichtbarkeit für Suchmaschinen wurde nicht wieder wie zuvor gespeichert (die Datenbank hat das Schreiben verweigert oder verändert). Den Hoster bitten zu prüfen, dass die Datenbank Schreibvorgänge in die Optionen dieser Website annimmt, dann noch einmal ausschalten."
+
+msgid "Nothing was saved: the role of this site did not read back from the database (the database refused or changed the write). Ask the host to check that the database accepts writes to the options of this site, then save again."
+msgstr "Nichts wurde gespeichert: Die Rolle dieser Website wurde nicht aus der Datenbank zurückgelesen (die Datenbank hat das Schreiben verweigert oder verändert). Den Hoster bitten zu prüfen, dass die Datenbank Schreibvorgänge in die Optionen dieser Website annimmt, dann noch einmal speichern."

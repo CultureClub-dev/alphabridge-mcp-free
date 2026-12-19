@@ -684,7 +684,8 @@ class AB_MCP_Preview_Protection {
 	 * @param int    $user_id Who switches.
 	 * @param string $source  SOURCE_TOOL or SOURCE_FORM.
 	 * @param bool   $restore Give the remembered blog_public back (disable()).
-	 * @return array{changed:bool,blog_public:string|null,page_cache:array}
+	 * @return array{changed:bool,blog_public:string|null,page_cache:array,kept?:true} kept: blog_public did not read back as the
+	 *               remembered value, so nothing was switched off (A3): the record, its remembered value and the buttons stay.
 	 */
 	private static function switch_off( $user_id, $source, $restore ) {
 		$state = self::state();
@@ -701,6 +702,18 @@ class AB_MCP_Preview_Protection {
 		$back = $restore && null !== $state['blog_public'] && ( $state['on'] || self::discouraged() );
 		if ( $back ) {
 			update_option( 'blog_public', $state['blog_public'] );
+			$now = get_option( 'blog_public' );
+			if ( ! is_scalar( $now ) || (string) $now !== $state['blog_public'] ) {
+				return array(
+					'changed'     => false,
+					'blog_public' => null,
+					'page_cache'  => array(
+						'purged' => array(),
+						'failed' => array(),
+					),
+					'kept'        => true,
+				);
+			}
 		}
 		self::store( array( 'on' => false ), $user_id, $source );
 		if ( ! is_multisite() || ! self::running_anywhere() ) {

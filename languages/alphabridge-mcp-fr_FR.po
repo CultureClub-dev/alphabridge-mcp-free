@@ -12703,3 +12703,15 @@ msgstr "Autoriser à nouveau les moteurs de recherche à indexer ce site"
 
 msgid "Keep search engines away"
 msgstr "Continuer à tenir les moteurs de recherche à l’écart"
+
+msgid "Search engines are still discouraged. To let them index this site, change Settings → Reading → Search engine visibility in WordPress, or switch on to protect this site."
+msgstr "Les moteurs de recherche sont toujours dissuadés. Pour qu’ils indexent ce site, modifiez dans WordPress Réglages → Lecture → Visibilité pour les moteurs de recherche, ou activez pour protéger ce site."
+
+msgid "Nothing was switched off: the preview protection applies at this address now, switched on after the page was loaded. To switch it off, use “Switch off” under Preview protection."
+msgstr "Rien n’a été désactivé : la protection de l’aperçu s’applique maintenant à cette adresse, activée après le chargement de la page. Pour la désactiver, utilisez « Désactiver » sous Protection de l’aperçu."
+
+msgid "Nothing was switched off: the search engine visibility did not read back as it was before (the database refused or changed the write). Ask the host to check that the database accepts writes to the options of this site, then switch off again."
+msgstr "Rien n’a été désactivé : la visibilité pour les moteurs de recherche ne s’est pas relue comme elle était (la base de données a refusé ou modifié l’écriture). Demandez à l’hébergeur de vérifier que la base de données accepte les écritures dans les options de ce site, puis désactivez à nouveau."
+
+msgid "Nothing was saved: the role of this site did not read back from the database (the database refused or changed the write). Ask the host to check that the database accepts writes to the options of this site, then save again."
+msgstr "Rien n’a été enregistré : le rôle de ce site ne s’est pas relu depuis la base de données (la base de données a refusé ou modifié l’écriture). Demandez à l’hébergeur de vérifier que la base de données accepte les écritures dans les options de ce site, puis enregistrez à nouveau."

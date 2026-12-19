@@ -106,6 +106,7 @@ class AB_MCP_Admin {
 			'staging_trust_sync_anchor_retired_unclear' => array( 'error', AB_MCP_Sync_Anchor::retired_unclear()->get_error_message() ),
 			'staging_trust_sync_anchor_retire_failed'  => array( 'error', __( 'The new key was not confirmed: the key it replaces could not be kept as replaced (the database refused the write), and without that the old key could be confirmed again. The old key stays confirmed. 1. Ask the host to check that the database accepts writes to the options of this site. 2. Then confirm the new key again here.', 'alphabridge-mcp' ) ),
 			'staging_trust_staging_busy'               => array( 'error', __( 'Nothing was changed: the pair or the key of the staging site is being changed on this site at this moment, for example by the report of a staging copy. Wait a minute, then do it again.', 'alphabridge-mcp' ) ),
+			'staging_trust_staging_store'              => array( 'error', AB_MCP_Staging::store_failed() ),
 			'staging_trust_staging_withdraw'           => array( 'error', __( 'Nothing was changed: the staging copy prepared on this site could not be withdrawn (the database refused or changed the write), and a copy made before could still connect. Ask the host to check that the database accepts writes to the options of this site, then save again.', 'alphabridge-mcp' ) ),
 			'staging_trust_sync_anchor_revoke_failed'  => array( 'error', __( 'Nothing was saved: the pair stays as it was, because the confirmed key of the staging site could not be kept as revoked (the database refused the write), and without that it could be confirmed here again. 1. Ask the host to check that the database accepts writes to the options of this site. 2. Then remove or change the pair again.', 'alphabridge-mcp' ) ),
 			'staging_trust_sync_anchor_write_failed'   => array( 'error', __( 'The key was not confirmed: the anchor did not read back from the database. 1. Ask the host to check that the database accepts writes to the options of this site. 2. Then confirm the key again here.', 'alphabridge-mcp' ) ),
@@ -674,11 +675,19 @@ class AB_MCP_Admin {
 			$html .= '<p>' . esc_html__( 'Search engines are still kept away from this site, as they were on the staging site.', 'alphabridge-mcp' ) . '</p><p>';
 			$html .= wp_nonce_field( 'ab_mcp_preview_protection', '_wpnonce', true, false );
 			$html .= '<input type="hidden" name="action" value="ab_mcp_preview_protection">';
+			// What this page showed: the protection inherited (A1). The handler
+			// switches off nothing that applies here by the time it is sent.
+			$html .= '<input type="hidden" name="inherited" value="1">';
 			$html .= '<button type="submit" class="' . ( $notice ? 'button button-primary' : 'ab-btn' ) . '" name="preview" value="off">' . esc_html__( 'Let search engines index this site again', 'alphabridge-mcp' ) . '</button> ';
 			$html .= '<button type="submit" class="' . ( $notice ? 'button' : 'ab-btn ab-btn--ghost' ) . '" name="preview" value="keep">' . esc_html__( 'Keep search engines away', 'alphabridge-mcp' ) . '</button>';
 			return $html . '</p></form>';
 		}
 		if ( AB_MCP_Preview_Protection::discouraged() ) {
+			// Switching off sets back only a remembered value other than 0 (B1).
+			$remembered = AB_MCP_Preview_Protection::state()['blog_public'];
+			if ( null === $remembered || '0' === $remembered ) {
+				return '<p>' . esc_html__( 'Search engines are still discouraged. To let them index this site, change Settings → Reading → Search engine visibility in WordPress, or switch on to protect this site.', 'alphabridge-mcp' ) . '</p>';
+			}
 			return '<p>' . esc_html__( 'Search engines are still discouraged. Switch off to set that back, or switch on to protect this site.', 'alphabridge-mcp' ) . '</p>';
 		}
 		return '';
@@ -1439,9 +1448,15 @@ class AB_MCP_Admin {
 		$this->guard();
 		check_admin_referer( 'ab_mcp_preview_protection' );
 		$choice = isset( $_POST['preview'] ) ? sanitize_key( wp_unslash( $_POST['preview'] ) ) : '';
+		// The buttons of sentence 10 were shown for an inherited protection
+		// (preview_inherited_html()): sent after it was switched on here, in
+		// another tab or over ajax, they switch nothing off (A1).
+		if ( ! empty( $_POST['inherited'] ) && ! AB_MCP_Preview_Protection::state()['inherited'] ) {
+			$this->redirect( 'preview_stale', AB_MCP_Preview_Protection::ANCHOR );
+		}
 		if ( 'off' === $choice ) {
-			AB_MCP_Preview_Protection::disable( get_current_user_id(), AB_MCP_Preview_Protection::SOURCE_FORM );
-			$this->redirect( 'preview_off', AB_MCP_Preview_Protection::ANCHOR );
+			$off = AB_MCP_Preview_Protection::disable( get_current_user_id(), AB_MCP_Preview_Protection::SOURCE_FORM );
+			$this->redirect( empty( $off['kept'] ) ? 'preview_off' : 'preview_kept', AB_MCP_Preview_Protection::ANCHOR );
 		}
 		if ( 'keep' === $choice ) {
 			AB_MCP_Preview_Protection::keep( get_current_user_id(), AB_MCP_Preview_Protection::SOURCE_FORM );
@@ -5115,6 +5130,8 @@ class AB_MCP_Admin {
 			'mode_notice_dismissed' => array( 'success', __( 'Noted. Whether AI assistants may write on this site is shown at the top of this page.', 'alphabridge-mcp' ) ),
 			'terms_notice_dismissed' => array( 'success', __( 'Noted. The agreement to the Terms of Use is asked for the next time write access is switched on.', 'alphabridge-mcp' ) ),
 			'preview_off'      => array( 'success', __( 'The preview protection is off: visitors see the site again, and the search engine visibility is back as it was before.', 'alphabridge-mcp' ) ),
+			'preview_stale'    => array( 'error', __( 'Nothing was switched off: the preview protection applies at this address now, switched on after the page was loaded. To switch it off, use “Switch off” under Preview protection.', 'alphabridge-mcp' ) ),
+			'preview_kept'     => array( 'error', __( 'Nothing was switched off: the search engine visibility did not read back as it was before (the database refused or changed the write). Ask the host to check that the database accepts writes to the options of this site, then switch off again.', 'alphabridge-mcp' ) ),
 			'staging_saved'    => array( 'success', __( 'Saved: the role of this site, the address of the other site and the host.', 'alphabridge-mcp' ) . ( 'staging_saved' === $_GET['ab_notice'] ? self::saved_next() : '' ) ), // phpcs:ignore WordPress.Security.NonceVerification.Recommended,WordPress.Security.ValidatedSanitizedInput -- compared only.
 			// «Staging first» (AB_MCP_Staging_Gate).
 			'staging_first_saved'        => array( 'success', __( 'Saved: Staging first.', 'alphabridge-mcp' ) ),

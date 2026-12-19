@@ -12703,3 +12703,15 @@ msgstr "Consenti di nuovo ai motori di ricerca di indicizzare questo sito"
 
 msgid "Keep search engines away"
 msgstr "Tieni lontani i motori di ricerca"
+
+msgid "Search engines are still discouraged. To let them index this site, change Settings → Reading → Search engine visibility in WordPress, or switch on to protect this site."
+msgstr "I motori di ricerca sono ancora scoraggiati. Perché indicizzino questo sito, modifica in WordPress Impostazioni → Lettura → Visibilità ai motori di ricerca, oppure attiva per proteggere questo sito."
+
+msgid "Nothing was switched off: the preview protection applies at this address now, switched on after the page was loaded. To switch it off, use “Switch off” under Preview protection."
+msgstr "Non è stato disattivato nulla: la protezione dell’anteprima ora vale a questo indirizzo, attivata dopo il caricamento della pagina. Per disattivarla, usa “Disattiva” sotto Protezione dell’anteprima."
+
+msgid "Nothing was switched off: the search engine visibility did not read back as it was before (the database refused or changed the write). Ask the host to check that the database accepts writes to the options of this site, then switch off again."
+msgstr "Non è stato disattivato nulla: la visibilità per i motori di ricerca non è stata riletta com’era prima (il database ha rifiutato o modificato la scrittura). Chiedi all’hosting di verificare che il database accetti scritture nelle opzioni di questo sito, poi disattiva di nuovo."
+
+msgid "Nothing was saved: the role of this site did not read back from the database (the database refused or changed the write). Ask the host to check that the database accepts writes to the options of this site, then save again."
+msgstr "Non è stato salvato nulla: il ruolo di questo sito non è stato riletto dal database (il database ha rifiutato o modificato la scrittura). Chiedi all’hosting di verificare che il database accetti scritture nelle opzioni di questo sito, poi salva di nuovo."
