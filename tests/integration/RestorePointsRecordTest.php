@@ -7,11 +7,22 @@
  * skipping the recording. On site A, against MariaDB; the second request
  * is a process of its own (bin/site-call.php).
  *
+ * R4 (part 1c, H3, the promise): after a point, every way of changing a
+ * post through WordPress that the core announces, the undo's own writes,
+ * the writer of SeedProd and WooCommerce's announcements keep each post
+ * once per point, its image the rows before the change (NULL as NULL, the
+ * same meta_id); nothing for list (a) alone, a post made after the point
+ * or an auto-draft from before it; two points, two images, and the
+ * younger stays when the older falls. Where not even an open mark can be
+ * written, the point notes it is incomplete (C 4; the part of R5 that
+ * part 1c builds).
+ *
  * @package AlphaBridge_MCP
  */
 
 namespace AlphaBridge\Tests\Integration;
 
+use AB_MCP_Builder_Writers;
 use AB_MCP_IT_Child;
 use AB_MCP_IT_Process;
 use AB_MCP_IT_Sites;
@@ -20,7 +31,10 @@ use AB_MCP_Restore_Points_Calls;
 use AB_MCP_Staging;
 use AB_MCP_Sync_Canon;
 use AB_MCP_Test_Seam;
+use AB_MCP_Undo_Builder;
+use AB_MCP_Undo_Meta;
 use PHPUnit\Framework\TestCase;
+use ReflectionMethod;
 
 require_once __DIR__ . '/support/class-it-process.php';
 require_once __DIR__ . '/support/class-test-seam.php';
@@ -34,10 +48,13 @@ final class RestorePointsRecordTest extends TestCase {
 	private const WAIT = 20;
 
 	protected function setUp(): void {
+		global $wpdb;
 		AB_MCP_IT_Sites::reset( 'a' );
 		wp_set_current_user( (int) AB_MCP_IT_Sites::site( 'a' )['admin']['user_id'] );
 		AB_MCP_Restore_Points::forget();
 		self::assertSame( array(), AB_MCP_Restore_Points::install(), 'the two tables are made on site A' );
+		$wpdb->query( 'DELETE FROM `' . AB_MCP_Restore_Points::table( 'marks' ) . '`' );
+		$wpdb->query( 'DELETE FROM `' . AB_MCP_Restore_Points::table( 'images' ) . '`' );
 		// Site A is the staging copy of B: only there a point records (C 1, part 1b).
 		self::assertIsArray( AB_MCP_Staging::save( 'staging', AB_MCP_IT_Sites::url( 'b' ), 'production', (int) AB_MCP_IT_Sites::site( 'a' )['admin']['user_id'], 'form' ) );
 	}
@@ -199,6 +216,247 @@ final class RestorePointsRecordTest extends TestCase {
 	}
 
 	/**
+	 * R4: after a point, each way of changing a post through WordPress keeps
+	 * the post once, as it stood before: the title; meta added, updated,
+	 * deleted, by its meta_id, with delete_all, next to a row holding NULL;
+	 * a relation to a term; the trash; a deletion for good with a child the
+	 * core hangs elsewhere by SQL; an image deleted (and with it, by
+	 * delete_all, the featured image of a post); a scheduled post published
+	 * by wp_publish_post(); the undo's own writes of builder data and of
+	 * meta; the writer of SeedProd, which writes its two columns by SQL.
+	 * The image is compared with a copy of the rows taken before. A second
+	 * change changes neither mark nor image; list (a) alone, a post made
+	 * after the point and an auto-draft from before it saved for the first
+	 * time get no mark (Codex A2).
+	 */
+	public function testEveryWayThroughWordPressKeepsEachPostAsItStoodBeforeItsFirstChange(): void {
+		global $wpdb;
+		require_once AB_MCP_DIR . 'includes/builders/write/load.php';
+		$cat_a = wp_insert_term( 'R4 at the point', 'category' );
+		$cat_b = wp_insert_term( 'R4 after the point', 'category' );
+		self::assertIsArray( $cat_a );
+		self::assertIsArray( $cat_b );
+
+		$ids                = array();
+		$ids['title']       = self::post( array( 'post_title' => 'Title at the point' ) );
+		$ids['added']       = self::post( array() );
+		$ids['updated']     = self::post( array( 'meta_input' => array( 'ab_r4' => 'at the point' ) ) );
+		$ids['deleted']     = self::post( array( 'meta_input' => array( 'ab_r4' => 'at the point' ) ) );
+		$ids['by_meta_id']  = self::post( array( 'meta_input' => array( 'ab_r4' => 'at the point' ) ) );
+		$ids['all_one']     = self::post( array( 'meta_input' => array( 'ab_r4_all' => 'on two posts' ) ) );
+		$ids['all_two']     = self::post( array( 'meta_input' => array( 'ab_r4_all' => 'on two posts' ) ) );
+		$ids['null']        = self::post( array() );
+		$ids['term']        = self::post(
+			array(
+				'post_type'     => 'post',
+				'post_category' => array( (int) $cat_a['term_id'] ),
+			)
+		);
+		$ids['trash']       = self::post( array() );
+		$ids['parent']      = self::post( array() );
+		$ids['child']       = self::post( array( 'post_parent' => $ids['parent'] ) );
+		$ids['image']       = (int) wp_insert_attachment(
+			array(
+				'post_title'     => 'An image at the point',
+				'post_mime_type' => 'image/png',
+				'post_status'    => 'inherit',
+			)
+		);
+		$ids['shows_image'] = self::post( array( 'meta_input' => array( '_thumbnail_id' => $ids['image'] ) ) );
+		$ids['scheduled']   = self::post(
+			array(
+				'post_type'   => 'post',
+				'post_status' => 'future',
+				'post_date'   => gmdate( 'Y-m-d H:i:s', time() + DAY_IN_SECONDS ),
+			)
+		);
+		$ids['undo_data']   = self::post( array( 'post_content' => 'Builder text before the change.' ) );
+		$ids['undo_meta']   = self::post( array( 'meta_input' => array( 'ab_r4_undo' => 'before the change' ) ) );
+		$ids['seedprod']    = self::post( array() );
+		self::assertGreaterThan( 0, $ids['image'] );
+		$wpdb->insert(
+			$wpdb->postmeta,
+			array(
+				'post_id'    => $ids['null'],
+				'meta_key'   => 'ab_r4_null',
+				'meta_value' => null,
+			)
+		);
+		self::assertNull( $wpdb->get_var( $wpdb->prepare( "SELECT meta_value FROM {$wpdb->postmeta} WHERE post_id = %d AND meta_key = 'ab_r4_null'", $ids['null'] ) ), 'the row holds NULL' );
+		$sp_json = '{"document":{"sections":[{"id":"s1r4","rows":[{"id":"r1r4","cols":[{"id":"c1r4","blocks":[{"id":"b1r4","type":"header","settings":{"headerTxt":"SeedProd heading at the point"}}]}]}]}]}}';
+		$sp_html = '<div id="sp-s1r4"><div id="sp-b1r4"><h1>SeedProd heading at the point</h1></div></div>';
+		$wpdb->update(
+			$wpdb->posts,
+			array(
+				'post_content'          => $sp_html,
+				'post_content_filtered' => $sp_json,
+			),
+			array( 'ID' => $ids['seedprod'] )
+		);
+		clean_post_cache( $ids['seedprod'] );
+		// Changes the undo will take back later, made before the point.
+		$undo_data = AB_MCP_Undo_Builder::snapshot_of( $ids['undo_data'], array( 'post_content' ), '' );
+		self::assertIsInt( wp_update_post( array( 'ID' => $ids['undo_data'], 'post_content' => 'Builder text at the point.' ), true ) );
+		$undo_meta = AB_MCP_Undo_Meta::take( 'post', $ids['undo_meta'], array( 'ab_r4_undo' ) );
+		self::assertIsArray( $undo_meta );
+		update_post_meta( $ids['undo_meta'], 'ab_r4_undo', 'at the point' );
+		// Not recorded: list (a) alone, and an auto-draft from before the point.
+		$locked = self::post( array() );
+		$draft  = (int) wp_insert_post(
+			array(
+				'post_title'  => 'Auto Draft',
+				'post_status' => 'auto-draft',
+			)
+		);
+		self::assertGreaterThan( 0, $draft );
+
+		$point = AB_MCP_Restore_Points::set_point( AB_MCP_Restore_Points::ORIGIN_HAND, self::admin() );
+		self::assertIsArray( $point, 'the point is set: ' . ( is_string( $point ) ? $point : '' ) );
+		self::assertContains( $draft, $point['auto_drafts'], 'the point names the auto-draft' );
+		$number = (int) $point['number'];
+		$before = array();
+		foreach ( $ids as $name => $id ) {
+			$before[ $name ] = self::expected( $id );
+		}
+
+		self::assertIsInt( wp_update_post( array( 'ID' => $ids['title'], 'post_title' => 'Title after the point' ), true ) );
+		self::assertIsInt( add_post_meta( $ids['added'], 'ab_r4', 'added after the point' ) );
+		self::assertTrue( (bool) update_post_meta( $ids['updated'], 'ab_r4', 'updated after the point' ) );
+		self::assertTrue( delete_post_meta( $ids['deleted'], 'ab_r4' ) );
+		$mid = (int) $wpdb->get_var( $wpdb->prepare( "SELECT meta_id FROM {$wpdb->postmeta} WHERE post_id = %d AND meta_key = 'ab_r4'", $ids['by_meta_id'] ) );
+		self::assertTrue( update_metadata_by_mid( 'post', $mid, 'by its meta_id' ) );
+		self::assertTrue( delete_metadata( 'post', 0, 'ab_r4_all', '', true ) );
+		self::assertIsInt( add_post_meta( $ids['null'], 'ab_r4', 'next to NULL' ) );
+		self::assertIsArray( wp_set_post_categories( $ids['term'], array( (int) $cat_b['term_id'] ) ) );
+		self::assertNotEmpty( wp_trash_post( $ids['trash'] ) );
+		self::assertNotEmpty( wp_delete_post( $ids['parent'], true ) );
+		self::assertSame( '0', (string) $wpdb->get_var( $wpdb->prepare( "SELECT post_parent FROM {$wpdb->posts} WHERE ID = %d", $ids['child'] ) ), 'the core hung the child elsewhere' );
+		self::assertNotEmpty( wp_delete_attachment( $ids['image'], true ) );
+		self::assertSame( '', (string) get_post_meta( $ids['shows_image'], '_thumbnail_id', true ), 'the featured image went with it' );
+		wp_publish_post( $ids['scheduled'] );
+		self::assertSame( 'publish', get_post_status( $ids['scheduled'] ) );
+		self::assertIsArray( AB_MCP_Undo_Builder::write_back( $undo_data ) );
+		self::assertTrue( AB_MCP_Undo_Meta::write_back( $undo_meta, array( 'ab_r4_undo' ) ) );
+		$writer = AB_MCP_Builder_Writers::for_adapter( 'seedprod' );
+		self::assertNotNull( $writer );
+		$write = new ReflectionMethod( $writer, 'write' );
+		$wrote = $write->invoke(
+			$writer,
+			get_post( $ids['seedprod'] ),
+			array(
+				'changes' => array(
+					array(
+						'element' => 'b1r4',
+						'field'   => 'headerTxt',
+						'kind'    => 'heading',
+						'before'  => 'SeedProd heading at the point',
+						'after'   => 'SeedProd heading by the assistant',
+					),
+				),
+			),
+			array()
+		);
+		self::assertTrue( $wrote, 'the writer of SeedProd wrote' );
+		self::assertStringContainsString( 'by the assistant', (string) $wpdb->get_var( $wpdb->prepare( "SELECT post_content FROM {$wpdb->posts} WHERE ID = %d", $ids['seedprod'] ) ) );
+		update_post_meta( $locked, '_edit_lock', time() . ':' . self::admin() );
+		self::assertIsInt( wp_update_post( array( 'ID' => $draft, 'post_title' => 'Saved after the point', 'post_status' => 'draft' ), true ) );
+		$made = self::post( array( 'post_title' => 'Made after the point' ) );
+		self::assertIsInt( wp_update_post( array( 'ID' => $made, 'post_title' => 'Changed after the point' ), true ) );
+
+		$shas = array();
+		foreach ( $ids as $name => $id ) {
+			$marks = self::marks( $id );
+			self::assertCount( 1, $marks, $name . ': one mark for the one point' );
+			self::assertSame( (string) $number, (string) $marks[0]['point'], $name );
+			self::assertSame( 64, strlen( (string) $marks[0]['sha'] ), $name . ': the mark is closed' );
+			self::assertSame( $before[ $name ], self::image_of( $id, $number ), $name . ': the image is the post as it stood before its first change' );
+			$shas[ $name ] = (string) $marks[0]['sha'];
+		}
+		self::assertSame( array(), self::marks( $locked ), 'list (a) alone gives no mark' );
+		self::assertSame( array(), self::marks( $draft ), 'an auto-draft from before the point, saved after it, gives no mark' );
+		self::assertSame( array(), self::marks( $made ), 'a post made after the point gives no mark' );
+
+		// A second change of the same posts, in a request of its own.
+		AB_MCP_Restore_Points::forget();
+		self::assertIsInt( wp_update_post( array( 'ID' => $ids['title'], 'post_title' => 'Title changed again' ), true ) );
+		update_post_meta( $ids['updated'], 'ab_r4', 'updated again' );
+		foreach ( array( 'title', 'updated' ) as $name ) {
+			$marks = self::marks( $ids[ $name ] );
+			self::assertCount( 1, $marks, $name . ': still one mark' );
+			self::assertSame( $shas[ $name ], (string) $marks[0]['sha'], $name . ': the second change leaves mark and image as they were' );
+		}
+	}
+
+	/**
+	 * R4: two points, the post changed after each: two marks, each with the
+	 * image of its point. When the older point falls and wp-admin cleans,
+	 * the mark and the image of the younger stay.
+	 */
+	public function testTwoPointsKeepTwoImagesAndTheYoungerStaysWhenTheOlderFalls(): void {
+		$id    = self::post( array( 'post_title' => 'At the first point' ) );
+		$first = AB_MCP_Restore_Points::set_point( AB_MCP_Restore_Points::ORIGIN_HAND, self::admin() );
+		self::assertIsArray( $first );
+		$at_first = self::expected( $id );
+		self::assertIsInt( wp_update_post( array( 'ID' => $id, 'post_title' => 'At the second point' ), true ) );
+		AB_MCP_Restore_Points::forget();
+		$second = AB_MCP_Restore_Points::set_point( AB_MCP_Restore_Points::ORIGIN_HAND, self::admin() );
+		self::assertIsArray( $second );
+		$at_second = self::expected( $id );
+		self::assertIsInt( wp_update_post( array( 'ID' => $id, 'post_title' => 'After both points' ), true ) );
+
+		$marks = self::marks( $id );
+		self::assertCount( 2, $marks, 'one mark per point' );
+		self::assertSame( $at_first, self::image_of( $id, (int) $first['number'] ), 'the image of the first point' );
+		self::assertSame( $at_second, self::image_of( $id, (int) $second['number'] ), 'the image of the second point' );
+
+		self::assertTrue( AB_MCP_Restore_Points::remove_point( (int) $first['number'] ) );
+		AB_MCP_Restore_Points::forget();
+		AB_MCP_Restore_Points::clean_on_admin();
+		$marks = self::marks( $id );
+		self::assertCount( 1, $marks, 'the mark of the fallen point is gone' );
+		self::assertSame( (string) $second['number'], (string) $marks[0]['point'] );
+		self::assertSame( $at_second, self::image_of( $id, (int) $second['number'] ), 'mark and image of the younger point stay' );
+	}
+
+	/**
+	 * C 4 (the part of R5 that part 1c builds): where neither the marks nor
+	 * open marks can be written, the point notes in OPTION that it is
+	 * incomplete since that time; the change itself goes through as asked,
+	 * and the point records nothing further.
+	 */
+	public function testWhereNotEvenAnOpenMarkCanBeWrittenThePointNotesItIsIncomplete(): void {
+		$id    = self::post( array( 'post_title' => 'At the point' ) );
+		$other = self::post( array( 'post_title' => 'At the point too' ) );
+		$point = AB_MCP_Restore_Points::set_point( AB_MCP_Restore_Points::ORIGIN_HAND, self::admin() );
+		self::assertIsArray( $point );
+		$number = (int) $point['number'];
+		AB_MCP_Test_Seam::install(
+			AB_MCP_Restore_Points::class,
+			'naht_restore_points',
+			new AB_MCP_Restore_Points_Calls(),
+			array(
+				array(
+					'method' => 'insert_marks',
+					'kind'   => 'return',
+					'value'  => false,
+				),
+			)
+		);
+		$from = time();
+		self::assertIsInt( wp_update_post( array( 'ID' => $id, 'post_title' => 'After the point' ), true ) );
+		AB_MCP_Test_Seam::restore_all();
+		self::assertSame( 'After the point', get_post_field( 'post_title', $id, 'raw' ), 'the change went through as asked' );
+		self::assertSame( array(), self::marks( $id ), 'no mark could be written' );
+		$state = AB_MCP_Restore_Points::read_state();
+		self::assertIsArray( $state );
+		self::assertGreaterThanOrEqual( $from, $state['points'][ $number ]['incomplete'], 'the point notes it is incomplete since the change' );
+
+		AB_MCP_Restore_Points::forget();
+		self::assertIsInt( wp_update_post( array( 'ID' => $other, 'post_title' => 'After the point too' ), true ) );
+		self::assertSame( array(), self::marks( $other ), 'an incomplete point records nothing further' );
+	}
+
+	/**
 	 * A point as part 1b will set it, for this test: its number, the highest
 	 * post id and the auto-drafts now, seven days; MARK '1'.
 	 *
@@ -329,6 +587,117 @@ final class RestorePointsRecordTest extends TestCase {
 		global $wpdb;
 		$table = AB_MCP_Restore_Points::table( 'marks' );
 		return (array) $wpdb->get_results( $wpdb->prepare( "SELECT kind, object_id, point, sha FROM `$table` WHERE kind = 'post' AND object_id = %s ORDER BY point", (string) $id ), ARRAY_A );
+	}
+
+	private static function admin(): int {
+		return (int) AB_MCP_IT_Sites::site( 'a' )['admin']['user_id'];
+	}
+
+	/**
+	 * A published page with what $args adds.
+	 *
+	 * @param array $args Arguments of wp_insert_post().
+	 * @return int Its id.
+	 */
+	private static function post( array $args ): int {
+		$id = wp_insert_post(
+			array_merge(
+				array(
+					'post_type'    => 'page',
+					'post_status'  => 'publish',
+					'post_title'   => 'At the point',
+					'post_content' => 'The text at the point.',
+				),
+				$args
+			),
+			true
+		);
+		self::assertIsInt( $id );
+		return $id;
+	}
+
+	/**
+	 * A copy of a post's rows in the three tables, in the shape of its image:
+	 * the row without the columns of list (a), each meta row with its
+	 * meta_id and NULL as NULL but those of lists (a) and (b), its relations
+	 * to terms.
+	 *
+	 * @param int $id Post.
+	 * @return array{row:array,meta:array,terms:array}
+	 */
+	private static function expected( int $id ): array {
+		global $wpdb;
+		$row = (array) $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$wpdb->posts} WHERE ID = %d", $id ), ARRAY_A );
+		self::assertNotSame( array(), $row, 'post ' . $id . ' is there' );
+		foreach ( AB_MCP_Restore_Points::KEEP_COLUMNS as $column ) {
+			unset( $row[ $column ] );
+		}
+		$meta = array();
+		foreach ( (array) $wpdb->get_results( $wpdb->prepare( "SELECT meta_id, meta_key, meta_value FROM {$wpdb->postmeta} WHERE post_id = %d ORDER BY meta_id", $id ), ARRAY_A ) as $one ) {
+			if ( ! AB_MCP_Restore_Points::kept( (string) $one['meta_key'] ) && ! AB_MCP_Restore_Points::cache_key( (string) $one['meta_key'] ) ) {
+				$meta[] = array( $one['meta_id'], $one['meta_key'], $one['meta_value'] );
+			}
+		}
+		$terms = array();
+		foreach ( (array) $wpdb->get_results( $wpdb->prepare( "SELECT term_taxonomy_id, term_order FROM {$wpdb->term_relationships} WHERE object_id = %d ORDER BY term_taxonomy_id", $id ), ARRAY_A ) as $one ) {
+			$terms[] = array( $one['term_taxonomy_id'], $one['term_order'] );
+		}
+		return self::same_shape( $row, $meta, $terms );
+	}
+
+	/**
+	 * The image of a post's mark for a point, in the shape of expected().
+	 *
+	 * @param int $id    Post.
+	 * @param int $point Number of the point.
+	 * @return array|null Null where there is no closed mark or no image.
+	 */
+	private static function image_of( int $id, int $point ): ?array {
+		foreach ( self::marks( $id ) as $mark ) {
+			if ( (int) $mark['point'] !== $point || 64 !== strlen( (string) $mark['sha'] ) ) {
+				continue;
+			}
+			$text = AB_MCP_Restore_Points::image( (string) $mark['sha'] );
+			if ( null === $text ) {
+				return null;
+			}
+			$form = AB_MCP_Sync_Canon::decode( $text );
+			return self::same_shape( (array) $form['row'], (array) $form['meta'], (array) $form['terms'] );
+		}
+		return null;
+	}
+
+	/**
+	 * Rows, meta and relations with one type per place, the row by column.
+	 *
+	 * @param array $row   Row.
+	 * @param array $meta  List of [meta_id, key, value].
+	 * @param array $terms List of [term_taxonomy_id, term_order].
+	 * @return array{row:array,meta:array,terms:array}
+	 */
+	private static function same_shape( array $row, array $meta, array $terms ): array {
+		$out = array();
+		foreach ( $row as $column => $value ) {
+			$out[ (string) $column ] = null === $value ? null : (string) $value;
+		}
+		ksort( $out );
+		return array(
+			'row'   => $out,
+			'meta'  => array_map(
+				static function ( $one ) {
+					$one = array_values( (array) $one );
+					return array( (int) $one[0], (string) $one[1], null === $one[2] ? null : (string) $one[2] );
+				},
+				$meta
+			),
+			'terms' => array_map(
+				static function ( $one ) {
+					$one = array_values( (array) $one );
+					return array( (int) $one[0], (int) $one[1] );
+				},
+				$terms
+			),
+		);
 	}
 
 	/**

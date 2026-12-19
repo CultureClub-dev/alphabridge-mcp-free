@@ -40,7 +40,9 @@
  * request on the same object waits for the first instead of skipping it
  * (build rule n1). Without the lock in time, or where the image cannot be
  * made, the marks go in open and the change goes on: the point is then
- * incomplete, never silently short of the object.
+ * incomplete for good, never silently short of the object. Where not even
+ * open marks go in, the point notes in OPTION that it is incomplete since
+ * then (C 4, note_incomplete()), and records nothing further.
  *
  * THE HOOKS (hook()): the core's announcements before a post, its meta or
  * its relations to terms are written (wp-includes/post.php, meta.php and
@@ -49,8 +51,10 @@
  * then the row with the old status. Also WooCommerce's own announcements
  * before it saves a product and before it writes the stock by SQL (an
  * order books it): it writes both past the core's. Free calls
- * before_change() itself where it writes past them (the undo of builder
- * data and of meta).
+ * before_change() itself where it writes past them: the undo of builder
+ * data and of meta, the writer of SeedProd, and its own tool before the
+ * terms of a taxonomy that sorts them (the core rewrites term_order there
+ * without an announcement).
  *
  * THE POINTS are read from OPTION (no autoload) past every cache, at most
  * every OPTION_SECONDS in a request, and written raw only under its short
@@ -332,7 +336,10 @@ final class AB_MCP_Restore_Points {
 		$in   = implode( ', ', array_fill( 0, count( $types ), '%s' ) );
 		$rows = AB_MCP_Restore_Points_Calls::select( $wpdb->prepare( "SELECT ID FROM {$wpdb->posts} WHERE post_parent = %d AND post_type IN ( $in ) ORDER BY ID ASC", array_merge( array( $post_id ), $types ) ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- placeholders built above.
 		if ( null === $rows ) {
+			// The core hangs them elsewhere by SQL: unread, the points are
+			// short of them (C 4).
 			self::log( 'the children of post ' . $post_id . ' could not be read before its deletion' );
+			self::note_incomplete( array_keys( self::live_points() ) );
 			return;
 		}
 		foreach ( $rows as $row ) {
@@ -387,10 +394,10 @@ final class AB_MCP_Restore_Points {
 		}
 		$rows = AB_MCP_Restore_Points_Calls::select( "SELECT DISTINCT post_id FROM {$wpdb->postmeta} WHERE meta_id IN ( " . implode( ', ', $ids ) . ' ) ORDER BY post_id ASC' );
 		if ( null === $rows ) {
+			// With delete_all the rows can belong to any post: unread, the
+			// points are short of them (C 4).
 			self::log( 'the posts of meta rows ' . implode( ',', $ids ) . ' could not be read before their deletion' );
-			if ( is_numeric( $object_id ) && (int) $object_id > 0 ) {
-				self::before_change( 'post', (int) $object_id );
-			}
+			self::note_incomplete( array_keys( self::live_points() ) );
 			return;
 		}
 		foreach ( $rows as $row ) {
@@ -516,6 +523,7 @@ final class AB_MCP_Restore_Points {
 		self::load();
 		if ( ! self::available() ) {
 			self::log( 'post ' . $id . ' changes while the tables of the restore points are not there' );
+			self::note_incomplete( $todo );
 			return;
 		}
 		$name = self::lock_name( 'post', (string) $id );
@@ -550,6 +558,7 @@ final class AB_MCP_Restore_Points {
 			}
 			if ( ! self::calls()->insert_marks( 'post', (string) $id, $missing, $sha ) ) {
 				self::log( 'the marks of post ' . $id . ' for the points ' . implode( ',', $missing ) . ' could not be written' );
+				self::open_marks( $id, $missing );
 			}
 		} finally {
 			self::give_lock( $name );
@@ -557,7 +566,9 @@ final class AB_MCP_Restore_Points {
 	}
 
 	/**
-	 * Open marks for a post: its points are incomplete.
+	 * Open marks for a post: its points are incomplete for good (Codex A4),
+	 * and no later change closes them (INSERT IGNORE, and marks_of() counts
+	 * them). Where not even they can be written, the note in OPTION.
 	 *
 	 * @param int   $id     Post.
 	 * @param int[] $points Numbers.
@@ -565,6 +576,46 @@ final class AB_MCP_Restore_Points {
 	private static function open_marks( $id, array $points ) {
 		if ( ! self::calls()->insert_marks( 'post', (string) $id, $points, '' ) ) {
 			self::log( 'neither the image nor an open mark of post ' . $id . ' could be written for the points ' . implode( ',', $points ) );
+			self::note_incomplete( $points );
+		}
+	}
+
+	/**
+	 * C 4: note at each of these points in OPTION that it is incomplete
+	 * since now («unvollständig seit <Zeit>»), where not even an open mark
+	 * could be written or what a change reaches could not be read. A point
+	 * noted so records nothing further (record_post()). Where the note
+	 * cannot be written either, PHP's error log says so; «Back to» then
+	 * still finds the point incomplete where a post changed without a mark
+	 * (G 2). Under the short lock of OPTION, which comes last (build rule
+	 * 8); DML only, so it goes with a transaction of the caller.
+	 *
+	 * @param int[] $numbers Numbers of the points.
+	 */
+	private static function note_incomplete( array $numbers ) {
+		$numbers = array_values( array_unique( array_map( 'intval', $numbers ) ) );
+		if ( array() === $numbers ) {
+			return;
+		}
+		$now  = time();
+		$done = self::under_option_lock(
+			static function () use ( $numbers, $now ) {
+				$state = self::read_state();
+				if ( null === $state ) {
+					return false;
+				}
+				$changed = false;
+				foreach ( $numbers as $number ) {
+					if ( isset( $state['points'][ $number ] ) && 0 === $state['points'][ $number ]['incomplete'] ) {
+						$state['points'][ $number ]['incomplete'] = $now;
+						$changed                                  = true;
+					}
+				}
+				return $changed ? self::write_state( $state ) : true;
+			}
+		);
+		if ( true !== $done ) {
+			self::log( 'the points ' . implode( ',', $numbers ) . ' could not be noted as incomplete' );
 		}
 	}
 
