@@ -348,7 +348,7 @@ class AB_MCP_Staging_Gate {
 	 */
 	public static function clear_never_marks() {
 		$tokens  = AB_MCP_Settings::get_tokens();
-		$push    = AB_MCP_Settings::push_state();
+		$push    = AB_MCP_Settings::push_id();
 		$cleared = 0;
 		foreach ( $tokens as &$entry ) {
 			if ( is_array( $entry ) && array_key_exists( self::FIELD_NEVER, $entry ) && AB_MCP_Settings::applies_here( $entry, $push ) ) {

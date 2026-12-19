@@ -380,8 +380,8 @@ msgstr "Conexión creada."
 msgid "Connection deleted."
 msgstr "Conexión borrada."
 
-msgid "Connection not found."
-msgstr "Conexión no encontrada."
+msgid "Connection not found. Reload the page AlphaBridge → AI Connection and connect your AI again if needed."
+msgstr "Conexión no encontrada. Vuelve a cargar la página AlphaBridge → Conexión IA y vuelve a conectar tu IA si hace falta."
 
 msgid "Connections"
 msgstr "Conexiones"

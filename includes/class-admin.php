@@ -2022,14 +2022,14 @@ class AB_MCP_Admin {
 		// as creating one for that user.
 		$entry = AB_MCP_Settings::get_token_by_hash( $hash );
 		if ( null === $entry ) {
-			wp_send_json_error( array( 'message' => __( 'Connection not found.', 'alphabridge-mcp' ) ), 404 );
+			wp_send_json_error( array( 'message' => __( 'Connection not found. Reload the page AlphaBridge → AI Connection and connect your AI again if needed.', 'alphabridge-mcp' ) ), 404 );
 		}
 		if ( ! AB_MCP_Auth::may_issue_token_for( isset( $entry['user_id'] ) ? (int) $entry['user_id'] : 0 ) ) {
 			wp_send_json_error( array( 'message' => __( 'You cannot rotate a connection that belongs to that user.', 'alphabridge-mcp' ) ), 403 );
 		}
 		$plain = AB_MCP_Settings::rotate_token( $hash );
 		if ( '' === (string) $plain ) {
-			wp_send_json_error( array( 'message' => __( 'Connection not found.', 'alphabridge-mcp' ) ), 404 );
+			wp_send_json_error( array( 'message' => __( 'Connection not found. Reload the page AlphaBridge → AI Connection and connect your AI again if needed.', 'alphabridge-mcp' ) ), 404 );
 		}
 		$this->send_token_json( $plain );
 	}

@@ -128,7 +128,7 @@ class AB_MCP_Site_Mode {
 	 * The state of this site: self::FULL with write access on, self::READ
 	 * with it off. After a push the pair proves, write access that came
 	 * along with the staging copy reads off until it is switched on here:
-	 * its confirmation must carry the mark of this site
+	 * its confirmation must carry the mark of this site and the push
 	 * (AB_MCP_Settings::applies_here(), carried_over()).
 	 *
 	 * @return string self::READ or self::FULL.
@@ -840,11 +840,8 @@ class AB_MCP_Site_Mode {
 			$record['terms_text']    = self::shown_terms_text();
 			$record['terms_url']     = self::terms_url();
 		}
-		// The mark of the address it is switched on at (get()).
-		$mark = AB_MCP_Settings::this_site_mark();
-		if ( '' !== $mark ) {
-			$record[ AB_MCP_Settings::MARK ] = $mark;
-		}
+		// The mark of the address it is switched on at, and the push (get()).
+		$record = AB_MCP_Settings::marked( $record );
 
 		AB_MCP_Settings::set( self::KEY_CONFIRMATION, $record );
 		AB_MCP_Settings::set( self::KEY, self::FULL );

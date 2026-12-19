@@ -60,6 +60,15 @@ class AB_MCP_Settings {
 	const MARK_PUSHED = 'pushed';
 
 	/**
+	 * The field that holds the push a stored value belongs to (push_id()):
+	 * in an entry of OPT_TOKENS and in the confirmation of write access,
+	 * made, rotated or switched on in the push state (marked()); in the
+	 * record of role and pair, the push its role was confirmed in
+	 * (store_staging()).
+	 */
+	const PUSH_ID = 'push_id';
+
+	/**
 	 * Why a stored role is not confirmed at this address
 	 * (AB_MCP_Staging::inherited()): the pair names this site (a push of the
 	 * staging copy to the live site), or the role was set at another address.
@@ -552,34 +561,88 @@ class AB_MCP_Settings {
 	}
 
 	/**
+	 * The push the push state stands for (push_state()); '' outside it.
+	 * Before the role is confirmed here, a value of the record the staging
+	 * copy brought along: its mark, role, pair and bind (a random value),
+	 * which only a confirmation changes, and which a copy cloned again and
+	 * confirmed anew brings changed. Once the role is confirmed here, the
+	 * value the record keeps under PUSH_ID (store_staging()); a record of a
+	 * build before, without one, gives its mark under MARK_PUSHED.
+	 *
+	 * @param array|null $raw The record as stored; null reads it.
+	 * @return string
+	 */
+	public static function push_id( $raw = null ) {
+		$raw = null === $raw ? self::get( self::KEY_STAGING, array() ) : $raw;
+		$raw = is_array( $raw ) ? $raw : array();
+		if ( ! self::push_state( $raw ) ) {
+			return '';
+		}
+		if ( self::staging_inherited( $raw ) && self::pair_names_this_site( $raw ) ) {
+			$bind = isset( $raw['bind'] ) ? $raw['bind'] : null;
+			return hash( 'sha256', 'ab-mcp-push|' . wp_json_encode( array( isset( $raw[ self::MARK ] ) ? $raw[ self::MARK ] : null, $raw['role'], $raw['pair'], $bind ) ) );
+		}
+		return isset( $raw[ self::PUSH_ID ] ) && is_string( $raw[ self::PUSH_ID ] ) && '' !== $raw[ self::PUSH_ID ] ? $raw[ self::PUSH_ID ] : (string) $raw[ self::MARK_PUSHED ];
+	}
+
+	/**
 	 * Does a connection (an entry of OPT_TOKENS) or the confirmation of
 	 * write access (AB_MCP_Site_Mode::confirmation()) apply on this site?
-	 * Outside the push state always, as before. In it only where its mark
-	 * names this site: made, rotated or switched on here (Thomas 19.12.:
-	 * after a push the pair proves, those that came along with the staging
-	 * copy do not apply on the live site). One without a mark, of a build
+	 * Outside the push state always, as before. In it only where it was
+	 * made, rotated or switched on here after the push: its mark names this
+	 * site and it holds the push (push_id(), marked()). Thomas 19.12.: after
+	 * a push the pair proves, those that came along with the staging copy do
+	 * not apply on the live site; the lead after Codex A: whatever stood in
+	 * the database when the push came came along, one made on this site
+	 * before the clone too, so a revocation, rotation or switching off here
+	 * since is not undone by the push. One without a mark, of a build
 	 * before, came along as well.
 	 *
-	 * @param mixed     $record The entry or the record as stored.
-	 * @param bool|null $push   push_state(), where the caller has it; null reads it.
+	 * @param mixed       $record The entry or the record as stored.
+	 * @param string|null $push   push_id(), where the caller has it; null reads it.
 	 * @return bool
 	 */
 	public static function applies_here( $record, $push = null ) {
-		if ( ! ( null === $push ? self::push_state() : $push ) ) {
+		$push = null === $push ? self::push_id() : (string) $push;
+		if ( '' === $push ) {
 			return true;
 		}
-		return is_array( $record ) && self::names_this_site( isset( $record[ self::MARK ] ) ? $record[ self::MARK ] : null );
+		return is_array( $record ) && self::names_this_site( isset( $record[ self::MARK ] ) ? $record[ self::MARK ] : null )
+			&& isset( $record[ self::PUSH_ID ] ) && is_string( $record[ self::PUSH_ID ] ) && hash_equals( $push, $record[ self::PUSH_ID ] );
+	}
+
+	/**
+	 * An entry of OPT_TOKENS or the confirmation of write access as it is
+	 * written now, made, rotated or switched on here: with the mark of this
+	 * site, and in the push state with the push (applies_here()). Old values
+	 * go; where the option home names no site, there is none.
+	 *
+	 * @param array $record The entry or the record.
+	 * @return array
+	 */
+	public static function marked( array $record ) {
+		unset( $record[ self::MARK ], $record[ self::PUSH_ID ] );
+		$mark = self::this_site_mark();
+		if ( '' === $mark ) {
+			return $record;
+		}
+		$record[ self::MARK ] = $mark;
+		$push                 = self::push_id();
+		if ( '' !== $push ) {
+			$record[ self::PUSH_ID ] = $push;
+		}
+		return $record;
 	}
 
 	/**
 	 * Store the record of role and pair (AB_MCP_Staging::save_locked()) with
 	 * the mark of this address, and where the push state held before, that
-	 * mark as MARK_PUSHED too, together with a preview protection switched
-	 * on without the mark of this site, held as it holds: one write of
-	 * OPT_OPTIONS, so a role is never stored new beside a protection as it
-	 * was. Where the option home names no site, the record is stored
-	 * without a mark, and so is not confirmed here, and the protection
-	 * stays as it is.
+	 * mark as MARK_PUSHED too and the push under PUSH_ID, together with a
+	 * preview protection switched on without the mark of this site, held
+	 * as it holds: one write of OPT_OPTIONS, so a role is never stored new
+	 * beside a protection as it was. Where the option home names no site,
+	 * the record is stored without a mark, and so is not confirmed here,
+	 * and the protection stays as it is.
 	 *
 	 * @param array $record The record to store.
 	 * @param bool  $pushed Whether the push state held before this write.
@@ -600,6 +663,16 @@ class AB_MCP_Settings {
 		self::forget_cached();
 		$opts = get_option( self::OPT_OPTIONS, array() );
 		$opts = wp_parse_args( is_array( $opts ) ? $opts : array(), self::defaults() );
+		// The push it is confirmed in goes along (push_id() of the record as
+		// stored), so what was made here since the push still applies; where
+		// there is none, a value the copy brought along stays out.
+		unset( $record[ self::PUSH_ID ] );
+		if ( '' !== $mark && $pushed ) {
+			$id = self::push_id( isset( $opts[ self::KEY_STAGING ] ) ? $opts[ self::KEY_STAGING ] : array() );
+			if ( '' !== $id ) {
+				$record[ self::PUSH_ID ] = $id;
+			}
+		}
 		// The preview protection, read now, right before the one write, and
 		// held as it holds at this instant, with the record as stored before
 		// it: a role confirmed here never makes an inherited protection apply
@@ -711,22 +784,24 @@ class AB_MCP_Settings {
 
 	/**
 	 * The connections that apply on this site (applies_here()): every one
-	 * outside the push state, in it those made or rotated here. What lets a
-	 * call in, counts as connected and is listed. Nothing is removed or
-	 * changed: get_tokens() stays the stored list for the writers.
+	 * outside the push state, in it those made or rotated here since the
+	 * push. What lets a call in, counts as connected and is listed. Nothing
+	 * is removed or changed: get_tokens() stays the stored list for the
+	 * writers.
 	 *
 	 * @return array
 	 */
 	public static function applying_tokens() {
 		$tokens = self::get_tokens();
-		if ( ! self::push_state() ) {
+		$push   = self::push_id();
+		if ( '' === $push ) {
 			return $tokens;
 		}
 		return array_values(
 			array_filter(
 				$tokens,
-				static function ( $entry ) {
-					return self::applies_here( $entry, true );
+				static function ( $entry ) use ( $push ) {
+					return self::applies_here( $entry, $push );
 				}
 			)
 		);
@@ -739,11 +814,12 @@ class AB_MCP_Settings {
 	 * @return bool
 	 */
 	public static function tokens_left_out() {
-		if ( ! self::push_state() ) {
+		$push = self::push_id();
+		if ( '' === $push ) {
 			return false;
 		}
 		foreach ( self::get_tokens() as $entry ) {
-			if ( is_array( $entry ) && ! empty( $entry['hash'] ) && ! self::applies_here( $entry, true ) ) {
+			if ( is_array( $entry ) && ! empty( $entry['hash'] ) && ! self::applies_here( $entry, $push ) ) {
 				return true;
 			}
 		}
@@ -782,12 +858,8 @@ class AB_MCP_Settings {
 			'last_used' => 0,
 			'client_id' => sanitize_text_field( (string) $client_id ),
 		);
-		// The mark of the address it is made at (applies_here()).
-		$mark = self::this_site_mark();
-		if ( '' !== $mark ) {
-			$entry[ self::MARK ] = $mark;
-		}
-		$tokens[] = $entry;
+		// The mark of the address it is made at, and the push (applies_here()).
+		$tokens[] = self::marked( $entry );
 
 		update_option( self::OPT_TOKENS, $tokens );
 		return $token;
@@ -890,14 +962,10 @@ class AB_MCP_Settings {
 				$entry['prefix']    = substr( $new, 0, 12 );
 				$entry['created']   = time();
 				$entry['last_used'] = 0;
-				// The mark of the address it is rotated at (applies_here()):
-				// rotated on a copy, it does not apply on the live site after
-				// a push.
-				unset( $entry[ self::MARK ] );
-				$mark = self::this_site_mark();
-				if ( '' !== $mark ) {
-					$entry[ self::MARK ] = $mark;
-				}
+				// The mark of the address it is rotated at, and the push
+				// (applies_here()): rotated on a copy, it does not apply on
+				// the live site after a push.
+				$entry = self::marked( $entry );
 				// Move the rotated entry to the end so it becomes the "primary"
 				// connection whose new URL the post-rotate notice shows.
 				unset( $tokens[ $i ] );

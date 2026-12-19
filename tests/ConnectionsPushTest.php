@@ -13,7 +13,16 @@
  *   byte. A connection made on the live site applies. After the role is
  *   confirmed there, the old one stays refused (pushed).
  * - R8 (b): a connection made on the live site, cloned with the copy and
- *   rotated there, does not apply on the live site after the push.
+ *   rotated there, does not apply on the live site after the push; nor
+ *   does one cloned and not rotated (decision of the lead after Codex A).
+ * - Codex A, decision of the lead 19.12.: after the push nothing applies
+ *   that stood in the database when the push came, made on the live site
+ *   before the clone included: (a) a connection revoked on the live site
+ *   after the clone, (b) one rotated there (its old secret), (c) write
+ *   access switched off there. (d) What is made, rotated or switched on
+ *   on the live site after the push applies, after the role is confirmed
+ *   there too, until the next push of a copy cloned again. (e) The copy
+ *   itself: its own connections and write access apply.
  * - R9: write access of the copy reads off after the push, with sentence 9;
  *   the box on the live site switches it on with the mark of the live site;
  *   until then the confirmation of the copy stays stored as it was.
@@ -356,8 +365,182 @@ final class ConnectionsPushTest extends TestCase {
 		self::push( false );
 
 		self::assertRefused( $rotated, 'rotated on the copy' );
-		self::assertSame( 3, AB_MCP_Auth::verify_token( $kept ), 'A connection made on the live site and not rotated since is refused.' );
-		self::assertSame( array( hash( 'sha256', $kept ) ), self::listed( self::page() ) );
+		// It stood in the database when the push came (Codex A).
+		self::assertRefused( $kept, 'made on the live site before the clone' );
+		self::assertSame( array(), self::listed( self::page() ) );
+	}
+
+	/* ------------------------------------- Codex A: what stood in the database */
+
+	/**
+	 * The host cloned L to S: from here on the test stands at S, on a copy of
+	 * the database of L, and the copy reports to its live site. Returns the
+	 * database of L as it stands at the clone.
+	 */
+	private static function clone_to_s(): array {
+		$live = $GLOBALS['ab_test_options'];
+		self::at( self::S );
+		self::copy_at_s();
+		return $live;
+	}
+
+	/**
+	 * On the live site between the clone and the push: the test stands at L,
+	 * on its own database, and runs $change there; then back at S, on the
+	 * database of the copy, which the push gives to L.
+	 */
+	private static function on_live( array $live, callable $change ): void {
+		$copy                       = $GLOBALS['ab_test_options'];
+		$GLOBALS['ab_test_options'] = $live;
+		self::at( self::L );
+		$change();
+		$GLOBALS['ab_test_options'] = $copy;
+		self::at( self::S );
+	}
+
+	#[DataProvider( 'replacing' )]
+	public function testAAConnectionRevokedOnTheLiveSiteAfterTheCloneStaysRevokedAfterThePush( bool $replace ): void {
+		self::at( self::L );
+		$hand  = self::connect( 'Revoked on live' );
+		// As the OAuth flow issues an access token (AB_MCP_OAuth).
+		$oauth = AB_MCP_Settings::add_token( 3, 'Claude', 'full', 0, 'client-1' );
+		$live  = self::clone_to_s();
+		self::assertSame( 3, AB_MCP_Auth::verify_token( $hand ), 'At S a connection cloned from L applies.' );
+		self::on_live(
+			$live,
+			static function () use ( $hand, $oauth ): void {
+				AB_MCP_Settings::delete_token( hash( 'sha256', $hand ) );
+				AB_MCP_Settings::delete_token( hash( 'sha256', $oauth ) );
+				self::assertFalse( AB_MCP_Auth::verify_token( $hand ), 'At L the revoked connection applies.' );
+			}
+		);
+
+		self::push( $replace );
+		self::assertTrue( AB_MCP_Settings::push_state(), 'The pair proves the push.' );
+		$row = self::tokens_row();
+
+		self::assertRefused( $hand, 'revoked on the live site, back with the push' );
+		self::assertRefused( $oauth, 'issued by OAuth on the live site, revoked there, back with the push' );
+		self::assertFalse( AB_MCP_Auth::connection_state()['connected'], '«Is your AI connected?» counts a revoked connection.' );
+		self::assertSame( 0, self::connections_used(), 'wp_site_info counts a revoked connection.' );
+		$page = self::page();
+		self::assertSame( array(), self::listed( $page ), '«Your connections» lists a revoked connection.' );
+		self::assertStringContainsString( self::SATZ_8, self::connections_card( $page ) );
+		self::assertSame( $row, self::tokens_row(), 'ab_mcp_tokens changed.' );
+	}
+
+	public function testBTheOldSecretOfAConnectionRotatedOnTheLiveSiteAfterTheCloneDoesNotApplyAfterThePush(): void {
+		self::at( self::L );
+		$old  = self::connect( 'Rotated on live' );
+		$live = self::clone_to_s();
+		self::on_live(
+			$live,
+			static function () use ( $old ): void {
+				$new = AB_MCP_Settings::rotate_token( hash( 'sha256', $old ) );
+				self::assertNotSame( '', $new );
+				self::assertFalse( AB_MCP_Auth::verify_token( $old ), 'At L the old secret applies after the rotation.' );
+				self::assertSame( 3, AB_MCP_Auth::verify_token( $new ) );
+			}
+		);
+
+		self::push( false );
+
+		self::assertRefused( $old, 'the old secret of a connection rotated on the live site, back with the push' );
+		$page = self::page();
+		self::assertSame( array(), self::listed( $page ) );
+		self::assertStringContainsString( self::SATZ_8, self::connections_card( $page ) );
+	}
+
+	public function testCWriteAccessSwitchedOffOnTheLiveSiteAfterTheCloneReadsOffAfterThePush(): void {
+		self::at( self::L );
+		self::assertSame( 'mode_full', self::switch_on() );
+		$live = self::clone_to_s();
+		self::assertTrue( AB_MCP_Site_Mode::is_full(), 'At S write access cloned from L is on.' );
+		self::on_live(
+			$live,
+			static function (): void {
+				AB_MCP_Site_Mode::switch_to_read( 3, AB_MCP_Site_Mode::SOURCE_FORM );
+				self::assertFalse( AB_MCP_Site_Mode::is_full() );
+			}
+		);
+
+		self::push( false );
+		$row = self::confirmation_row();
+
+		self::assertSame( AB_MCP_Site_Mode::READ, AB_MCP_Site_Mode::get(), 'Write access switched off on the live site applies again after the push.' );
+		$status = self::mode_status( self::page() );
+		self::assertStringStartsWith( self::OFF, $status );
+		self::assertStringContainsString( self::SATZ_9, $status );
+		self::assertSame( $row, self::confirmation_row(), 'The confirmation changed before the box was ticked.' );
+	}
+
+	public function testDWhatIsMadeOnTheLiveSiteAfterThePushAppliesUntilTheNextPush(): void {
+		self::at( self::L );
+		self::connect( 'Made on live before' );
+		self::clone_to_s();
+		self::push( false );
+
+		// After the push, on the live site: connected and switched on anew.
+		$after = self::connect( 'Made on live after the push' );
+		self::assertSame( 'mode_full', self::switch_on() );
+		self::assertSame( 3, AB_MCP_Auth::verify_token( $after ), 'A connection made on the live site after the push is refused.' );
+		self::assertTrue( self::permission( $after ) );
+		self::assertSame( AB_MCP_Site_Mode::FULL, AB_MCP_Site_Mode::get(), 'Write access switched on after the push reads off.' );
+		$rotated = AB_MCP_Settings::rotate_token( hash( 'sha256', $after ) );
+		self::assertSame( 3, AB_MCP_Auth::verify_token( $rotated ), 'A connection rotated on the live site after the push is refused.' );
+		self::assertSame( array( hash( 'sha256', $rotated ) ), self::listed( self::page() ) );
+
+		// The role confirmed on the live site: they still apply.
+		self::assertSame( 'staging_saved', self::submit( 'production' ) );
+		self::assertTrue( AB_MCP_Settings::push_state() );
+		self::assertSame( 3, AB_MCP_Auth::verify_token( $rotated ), 'After the role was confirmed the connection made after the push is refused.' );
+		self::assertSame( AB_MCP_Site_Mode::FULL, AB_MCP_Site_Mode::get(), 'After the role was confirmed write access switched on after the push reads off.' );
+
+		// The host clones L to S again; on the live site the connection is
+		// revoked and write access switched off; the copy is pushed again.
+		$live = self::clone_to_s();
+		self::assertSame( 3, AB_MCP_Auth::verify_token( $rotated ), 'At S a connection cloned from L is refused.' );
+		self::assertTrue( AB_MCP_Site_Mode::is_full(), 'At S write access cloned from L is off.' );
+		self::on_live(
+			$live,
+			static function () use ( $rotated ): void {
+				AB_MCP_Settings::delete_token( hash( 'sha256', $rotated ) );
+				AB_MCP_Site_Mode::switch_to_read( 3, AB_MCP_Site_Mode::SOURCE_FORM );
+			}
+		);
+		self::push( false );
+
+		self::assertTrue( AB_MCP_Settings::push_state() );
+		self::assertRefused( $rotated, 'made after the first push, revoked on the live site, back with the second push' );
+		self::assertSame( AB_MCP_Site_Mode::READ, AB_MCP_Site_Mode::get(), 'Write access switched off on the live site applies again after the second push.' );
+	}
+
+	public function testEOnTheCopyItsOwnConnectionsAndWriteAccessApply(): void {
+		self::at( self::L );
+		$cloned = self::connect( 'Made on live, cloned' );
+		self::clone_to_s();
+		$own = self::connect( 'Made on the copy' );
+		self::assertSame( 'mode_full', self::switch_on() );
+		$copy = $GLOBALS['ab_test_options'];
+
+		$check = static function () use ( $cloned, $own ): void {
+			self::assertFalse( AB_MCP_Settings::push_state(), 'The copy is in the push state.' );
+			self::assertSame( 3, AB_MCP_Auth::verify_token( $own ), 'On the copy its own connection is refused.' );
+			self::assertSame( 3, AB_MCP_Auth::verify_token( $cloned ), 'On the copy a connection cloned with it is refused.' );
+			self::assertSame( AB_MCP_Site_Mode::FULL, AB_MCP_Site_Mode::get(), 'On the copy its own write access reads off.' );
+			self::assertSame( 2, self::connections_used() );
+			$page = self::page();
+			self::assertStringNotContainsString( self::SATZ_8, $page );
+			self::assertStringNotContainsString( self::SATZ_9, $page );
+		};
+		$check();
+
+		// The host pushes the copy to the live site; the copy runs on.
+		self::push( false );
+		self::assertRefused( $own, 'on the live site, made on the copy' );
+		$GLOBALS['ab_test_options'] = $copy;
+		self::at( self::S );
+		$check();
 	}
 
 	/* ------------------------------------------------------------------ R9 */

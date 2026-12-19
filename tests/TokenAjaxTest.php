@@ -118,7 +118,13 @@ final class TokenAjaxTest extends TestCase {
 		$this->adminWhoMayEdit( array( 9 ) );
 		$_POST = array( 'hash' => 'no-such-hash' );
 
-		self::assertSame( 404, $this->handle( array( $this->admin, 'ajax_rotate_token' ) )->status );
+		$exit = $this->handle( array( $this->admin, 'ajax_rotate_token' ) );
+		self::assertSame( 404, $exit->status );
+		// A list left open since the connection went (Codex B, 19.12.): the
+		// answer names the way, as every refusal of AlphaBridge does.
+		$way = ( new \ReflectionClassConstant( AnswerWayTest::class, 'WAY' ) )->getValue();
+		self::assertSame( 'Connection not found. Reload the page AlphaBridge → AI Connection and connect your AI again if needed.', $exit->payload['message'] );
+		self::assertMatchesRegularExpression( $way, $exit->payload['message'] );
 	}
 	public function testRotatingAConnectionOfAUserOneMayEditWorks(): void {
 		$this->adminWhoMayEdit( array( 9 ) );
