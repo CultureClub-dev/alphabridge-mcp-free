@@ -12730,3 +12730,9 @@ msgstr "As ligações que chegaram aqui com o seu site de staging não se aplica
 
 msgid "Write access came here with your staging site and does not apply on this site. Switch it on here to let your AI change this site."
 msgstr "O acesso de escrita chegou aqui com o seu site de staging e não se aplica a este site. Ative-o aqui para que a sua IA possa alterar este site."
+
+msgid "Connections you removed here, and write access you switched off, can come back when an older copy of this site is put live. After a push, check both under AlphaBridge → AI Connection."
+msgstr "As ligações que removeu aqui e o acesso de escrita que desativou podem voltar quando uma cópia mais antiga deste site for transferida para produção. Depois de um push, verifique ambos em «AlphaBridge → Ligação IA»."
+
+msgid "WP_HOME is set in wp-config.php: if it follows the address of the request, a request under the address of your staging copy can stop the connections made here since the push from applying. Confirm the role of this site under AlphaBridge → Staging to prevent that; if it happened, connect your AI again. Also ask your host to let this site answer only under its own address."
+msgstr "WP_HOME está definido em wp-config.php: se seguir o endereço do pedido, um pedido com o endereço da sua cópia de staging pode fazer com que as ligações criadas aqui desde o push deixem de se aplicar. Confirme a função deste site em «AlphaBridge → Staging» para o evitar; se já aconteceu, ligue novamente a sua IA. Peça também ao seu fornecedor de alojamento que este site responda apenas no seu próprio endereço."

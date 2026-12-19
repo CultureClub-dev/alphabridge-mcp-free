@@ -37,6 +37,11 @@
  * - Point 5 of 19.12.: confirming the role takes back «no more» only of the
  *   connections that apply; one that came along keeps its entry.
  * - G6: without the push state connections and write access are as before.
+ * - Sentences 18 and 19 (the named limits (1) and (2) of branch 2, the
+ *   steering 19.12.): 18 at the question of the role on the live site and
+ *   in «Your connections» while the push state holds; 19 in «Your
+ *   connections» where WP_HOME is set, until the role is confirmed there;
+ *   neither outside the push state. Each names its way.
  * R8 (a) and R9 run without and with the addresses replaced (S by L in
  * every stored value, as a replace that knows serialized values does).
  *
@@ -82,6 +87,8 @@ final class ConnectionsPushTest extends TestCase {
 
 	const SATZ_8  = 'The connections that came here with your staging site do not apply on this site. Connect your AI to this site again to use it here.';
 	const SATZ_9  = 'Write access came here with your staging site and does not apply on this site. Switch it on here to let your AI change this site.';
+	const SATZ_18 = 'Connections you removed here, and write access you switched off, can come back when an older copy of this site is put live. After a push, check both under AlphaBridge → AI Connection.';
+	const SATZ_19 = 'WP_HOME is set in wp-config.php: if it follows the address of the request, a request under the address of your staging copy can stop the connections made here since the push from applying. Confirm the role of this site under AlphaBridge → Staging to prevent that; if it happened, connect your AI again. Also ask your host to let this site answer only under its own address.';
 	const OFF     = 'Off. Your AI assistant can read, but not change anything.';
 	const ON_LIVE = 'On. Your AI assistant can read and change this live site.';
 	const WAY_401 = 'Invalid or missing bearer token. Send the connection\'s token as "Authorization: Bearer …" or connect again; an administrator manages connections under AlphaBridge → AI Connection.';
@@ -102,6 +109,7 @@ final class ConnectionsPushTest extends TestCase {
 
 	protected function tearDown(): void {
 		unset( $GLOBALS['wpdb'] );
+		( new ReflectionProperty( AB_MCP_Admin::class, 'home_constant' ) )->setValue( null, 'WP_HOME' );
 		$_GET     = array();
 		$_POST    = array();
 		$_REQUEST = array();
@@ -240,6 +248,19 @@ final class ConnectionsPushTest extends TestCase {
 	/** The section «Staging first» on the page «Staging», as HTML. */
 	private static function staging_first(): string {
 		return (string) ( new ReflectionMethod( AB_MCP_Admin::class, 'staging_first_html' ) )->invoke( new AB_MCP_Admin() );
+	}
+
+	/** The form «Role of this site» on the page «Staging», as HTML. */
+	private static function role_section(): string {
+		return (string) ( new ReflectionMethod( AB_MCP_Admin::class, 'staging_record_html' ) )->invoke( new AB_MCP_Admin() );
+	}
+
+	/** WP_HOME set in wp-config.php or not, through the seam of sentence 16 (it cannot be defined here and taken back). */
+	private static function wp_home( bool $set ): void {
+		if ( ! \defined( 'AB_TEST_CONNECTIONS_WP_HOME' ) ) {
+			\define( 'AB_TEST_CONNECTIONS_WP_HOME', self::L );
+		}
+		( new ReflectionProperty( AB_MCP_Admin::class, 'home_constant' ) )->setValue( null, $set ? 'AB_TEST_CONNECTIONS_WP_HOME' : 'AB_TEST_CONNECTIONS_NO_WP_HOME' );
 	}
 
 	/** connections_used of wp_site_info. */
@@ -680,6 +701,7 @@ final class ConnectionsPushTest extends TestCase {
 		self::assertSame( 3, AB_MCP_Auth::verify_token( $hand ), 'The limit: a revoked connection applies again.' );
 		self::assertSame( 3, AB_MCP_Auth::verify_token( $oauth ), 'The limit: a revoked OAuth token applies again.' );
 		self::assertSame( AB_MCP_Site_Mode::FULL, AB_MCP_Site_Mode::get(), 'The limit: write access switched off applies again.' );
+		self::assertStringContainsString( self::SATZ_18, self::connections_card( self::page() ), 'Where the limit hits, sentence 18 says it.' );
 	}
 
 	public function testARequestUnderAForeignHostChangesNothingOnLiveNorOnTheClone(): void {
@@ -782,6 +804,50 @@ final class ConnectionsPushTest extends TestCase {
 		self::assertSame( $carried, self::entry( 'Made on the copy' ), 'The entry of a connection that came along changed.' );
 	}
 
+	/* ------------------------------------------------ sentences 18 and 19 */
+
+	#[DataProvider( 'replacing' )]
+	public function testSentences18And19SayTheLimitsOnlyInThePushState( bool $replace ): void {
+		self::wp_home( true );
+		self::copy_at_s();
+		self::connect( 'Made on the copy' );
+		self::assertFalse( AB_MCP_Settings::push_state() );
+		$page = self::page();
+		self::assertStringNotContainsString( self::SATZ_18, $page, 'On the copy: no sentence 18.' );
+		self::assertStringNotContainsString( self::SATZ_19, $page, 'On the copy: no sentence 19.' );
+		self::assertStringNotContainsString( self::SATZ_18, self::role_section(), 'On the copy: no sentence 18 at the role.' );
+
+		self::push( $replace );
+		self::assertTrue( AB_MCP_Settings::push_state() );
+		$role = self::role_section();
+		self::assertStringContainsString( 'This site now holds the settings of its staging copy', $role, 'The question of the role (sentence 1).' );
+		self::assertSame( self::SATZ_18, self::text( self::xpath( $role )->query( '//p[@class="ab-note ab-staging-older"]' )->item( 0 ) ), 'At the question of the role, sentence 18.' );
+		$card = self::connections_card( self::page() );
+		self::assertStringContainsString( self::SATZ_18, $card, 'In «Your connections», sentence 18.' );
+		self::assertStringContainsString( self::SATZ_19, $card, 'Where WP_HOME is set, sentence 19.' );
+		self::wp_home( false );
+		$card = self::connections_card( self::page() );
+		self::assertStringContainsString( self::SATZ_18, $card );
+		self::assertStringNotContainsString( self::SATZ_19, $card, 'Without WP_HOME no sentence 19.' );
+
+		// The role confirmed on the live site: no question, and a request
+		// under the address of the copy writes no new value any more, so no
+		// sentence 19; sentence 18 while the push state holds.
+		self::wp_home( true );
+		self::assertSame( 'staging_saved', self::submit( 'production' ) );
+		self::assertTrue( AB_MCP_Settings::push_state() );
+		self::assertStringNotContainsString( self::SATZ_18, self::role_section(), 'No question of the role, no sentence 18 there.' );
+		$card = self::connections_card( self::page() );
+		self::assertStringContainsString( self::SATZ_18, $card, 'Sentence 18 stays while the push state holds.' );
+		self::assertStringNotContainsString( self::SATZ_19, $card, 'Sentence 19 goes with the confirmation.' );
+	}
+
+	public function testSentences18And19NameTheirWay(): void {
+		$way = ( new \ReflectionClassConstant( AnswerWayTest::class, 'WAY' ) )->getValue();
+		self::assertMatchesRegularExpression( $way, self::SATZ_18 );
+		self::assertMatchesRegularExpression( $way, self::SATZ_19 );
+	}
+
 	/* ------------------------------------------------------------------ G6 */
 
 	/** @return array<string,array{0:string}> */
@@ -796,6 +862,7 @@ final class ConnectionsPushTest extends TestCase {
 
 	#[DataProvider( 'noPushState' )]
 	public function testG6WithoutThePushStateConnectionsAndWriteAccessAreAsBefore( string $case ): void {
+		self::wp_home( true );
 		// Connections and write access made on the live site.
 		self::at( self::L );
 		$one = self::connect( 'One' );
@@ -824,5 +891,8 @@ final class ConnectionsPushTest extends TestCase {
 		self::assertSame( array( hash( 'sha256', $one ), hash( 'sha256', $two ) ), self::listed( $page ) );
 		self::assertStringNotContainsString( self::SATZ_8, $page );
 		self::assertStringNotContainsString( self::SATZ_9, $page );
+		self::assertStringNotContainsString( self::SATZ_18, $page );
+		self::assertStringNotContainsString( self::SATZ_19, $page );
+		self::assertStringNotContainsString( self::SATZ_18, self::role_section() );
 	}
 }

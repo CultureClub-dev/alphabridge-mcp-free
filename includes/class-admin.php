@@ -3037,6 +3037,11 @@ class AB_MCP_Admin {
 		$html  = '<div class="ab-staging" id="' . esc_attr( AB_MCP_Staging::ANCHOR ) . '">';
 		$html .= '<h3 class="ab-setting__title">' . esc_html__( 'Role of this site', 'alphabridge-mcp' ) . '</h3>';
 		$html .= '<p class="ab-direct__status ab-staging-status">' . esc_html( $this->staging_status_text( $record ) ) . '</p>';
+		// At the question of the role after a push the pair proves
+		// (sentence 1): sentence 18, as in «Your connections».
+		if ( null === $record['role'] && AB_MCP_Settings::push_state() ) {
+			$html .= '<p class="ab-note ab-staging-older">' . esc_html( self::older_copy_text() ) . '</p>';
+		}
 		if ( '' !== $wp_home ) {
 			$html .= '<p class="ab-note ab-staging-wp-home">' . esc_html( $wp_home ) . '</p>';
 		}
@@ -3558,6 +3563,19 @@ class AB_MCP_Admin {
 			AB_MCP_Staging::ROLE_PRODUCTION  => __( 'Production site', 'alphabridge-mcp' ),
 			AB_MCP_Staging::ROLE_STAGING     => __( 'Staging site', 'alphabridge-mcp' ),
 		);
+	}
+
+	/**
+	 * Sentence 18, after a push the pair proves (AB_MCP_Settings::push_state()):
+	 * a database put back from an older copy of this site (a clone pushed
+	 * again, a backup) brings back what was removed or switched off here
+	 * since, as any older database does (named limit (1) of branch 2). At the
+	 * question of the role and in «Your connections», never as a notice.
+	 *
+	 * @return string Unescaped text.
+	 */
+	private static function older_copy_text() {
+		return __( 'Connections you removed here, and write access you switched off, can come back when an older copy of this site is put live. After a push, check both under AlphaBridge → AI Connection.', 'alphabridge-mcp' );
 	}
 
 	/**
@@ -4614,6 +4632,11 @@ class AB_MCP_Admin {
 	 * card «Connect your AI» and under «More settings». After a push the
 	 * pair proves, one sentence says why the connections that came along
 	 * with the staging copy are not listed (AB_MCP_Settings::tokens_left_out()).
+	 * While the push state holds, sentence 18 (older_copy_text()); before
+	 * the role is confirmed here and where WP_HOME is set, sentence 19
+	 * (named limit K1 of branch 2: a request under the address of the copy
+	 * gives the record a new value, store_copy(), and what was made here
+	 * since the push stops applying; a confirmation ends that).
 	 *
 	 * @param array $tokens Connections that apply here (AB_MCP_Settings::applying_tokens()).
 	 */
@@ -4624,6 +4647,13 @@ class AB_MCP_Admin {
 		echo '<p class="ab-lead">' . esc_html__( 'Every assistant and client connected to this site.', 'alphabridge-mcp' ) . '</p>';
 		if ( AB_MCP_Settings::tokens_left_out() ) {
 			echo '<p class="ab-note">' . esc_html__( 'The connections that came here with your staging site do not apply on this site. Connect your AI to this site again to use it here.', 'alphabridge-mcp' ) . '</p>';
+		}
+		$staging = AB_MCP_Settings::get( AB_MCP_Settings::KEY_STAGING, array() );
+		if ( AB_MCP_Settings::push_state( $staging ) ) {
+			echo '<p class="ab-note ab-connections__older">' . esc_html( self::older_copy_text() ) . '</p>';
+			if ( defined( self::$home_constant ) && AB_MCP_Settings::staging_inherited( $staging ) ) {
+				echo '<p class="ab-note ab-connections__host">' . esc_html__( 'WP_HOME is set in wp-config.php: if it follows the address of the request, a request under the address of your staging copy can stop the connections made here since the push from applying. Confirm the role of this site under AlphaBridge → Staging to prevent that; if it happened, connect your AI again. Also ask your host to let this site answer only under its own address.', 'alphabridge-mcp' ) . '</p>';
+			}
 		}
 		$this->render_connection_table( $tokens );
 		echo '</div>';
