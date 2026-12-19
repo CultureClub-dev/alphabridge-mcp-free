@@ -12854,3 +12854,6 @@ msgstr "Non è stato possibile creare il primo punto di ripristino di questa cop
 
 msgid "Nothing was changed: the space the restore points of this staging copy take could not be read. Wait a minute, then call this tool again."
 msgstr "Non è stato modificato nulla: non è stato possibile leggere lo spazio occupato dai punti di ripristino di questa copia di staging. Attendi un minuto, poi richiama questo strumento."
+
+msgid "Nothing was changed: the version of the database server of this staging copy could not be read. Wait a minute, then call this tool again."
+msgstr "Non è stato modificato nulla: non è stato possibile leggere la versione del server di database di questa copia di staging. Attendi un minuto, poi richiama questo strumento."

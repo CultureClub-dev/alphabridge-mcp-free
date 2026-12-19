@@ -12854,3 +12854,6 @@ msgstr "Der erste Speicherpunkt dieser Kopie liess sich nicht setzen. Laden Sie 
 
 msgid "Nothing was changed: the space the restore points of this staging copy take could not be read. Wait a minute, then call this tool again."
 msgstr "Nichts wurde geändert: Der Platz, den die Speicherpunkte dieser Staging-Kopie belegen, liess sich nicht lesen. Eine Minute warten, dann dieses Werkzeug erneut aufrufen."
+
+msgid "Nothing was changed: the version of the database server of this staging copy could not be read. Wait a minute, then call this tool again."
+msgstr "Nichts wurde geändert: Die Version des Datenbankservers dieser Staging-Kopie liess sich nicht lesen. Eine Minute warten, dann dieses Werkzeug erneut aufrufen."

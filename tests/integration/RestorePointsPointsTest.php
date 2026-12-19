@@ -216,6 +216,48 @@ final class RestorePointsPointsTest extends TestCase {
 	}
 
 	/**
+	 * n1 (after the confirmation by Codex): where a request reads the role
+	 * as not staging, an order of the shop (list c), which never needs an
+	 * image, changes and the point stays complete; a page that changes
+	 * after it makes the point incomplete.
+	 */
+	public function testOnTheLiveSiteAChangeOfAnOrderLeavesThePointComplete(): void {
+		$order = wp_insert_post(
+			array(
+				'post_type'   => 'shop_order',
+				'post_status' => 'wc-pending',
+				'post_title'  => 'Order at the point',
+			),
+			true
+		);
+		self::assertIsInt( $order );
+		$id    = self::page();
+		$point = AB_MCP_Restore_Points::set_point( AB_MCP_Restore_Points::ORIGIN_HAND, self::admin() );
+		self::assertIsArray( $point );
+		$number = (int) $point['number'];
+		AB_MCP_Test_Seam::install(
+			AB_MCP_Restore_Points::class,
+			'naht_restore_points',
+			new AB_MCP_Restore_Points_Calls(),
+			array(
+				array(
+					'method' => 'role',
+					'kind'   => 'return',
+					'value'  => 'production',
+				),
+			)
+		);
+		self::assertSame( $order, (int) wp_update_post( array( 'ID' => $order, 'post_status' => 'wc-processing' ), true ) );
+		update_post_meta( $order, '_order_total', '12.00' );
+		self::assertSame( 0, AB_MCP_Restore_Points::read_state()['points'][ $number ]['incomplete'], 'an order makes no point incomplete' );
+		self::assertSame( $id, (int) wp_update_post( array( 'ID' => $id, 'post_title' => 'On the live site' ), true ) );
+		AB_MCP_Test_Seam::restore_all();
+		AB_MCP_Restore_Points::forget();
+		self::assertGreaterThan( 0, AB_MCP_Restore_Points::read_state()['points'][ $number ]['incomplete'], 'a page does' );
+		self::assertSame( array(), self::marks_of( $order ), 'no mark of the order' );
+	}
+
+	/**
 	 * A5 (after Codex): a change in a transaction of the caller writes image
 	 * and mark; the caller rolls back. The next change of the same post in
 	 * the same request, a change of its meta alone, is recorded all the

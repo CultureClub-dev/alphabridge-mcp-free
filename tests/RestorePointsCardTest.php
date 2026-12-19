@@ -457,10 +457,13 @@ final class RestorePointsCardTest extends TestCase {
 		self::assertStringNotContainsString( 'Save this state', $text );
 		self::assertSame( 'rp_unavailable', $this->save() );
 		$this->tool();
-		self::assertSame( 1, $this->runs, 'The tool runs.' );
+		// Where the version cannot be read, the gate closes (n4 after the
+		// confirmation by Codex).
+		$closed = 'version' === $field && null === $value;
+		self::assertSame( $closed ? 0 : 1, $this->runs, 'The tool runs.' );
 		// Under the point lock, but on a server without two named locks
 		// without it (B8 after Codex).
-		self::assertSame( 'version' === $field ? 0 : 1, $this->seen['held'] );
+		self::assertSame( 'version' === $field ? 0 : 1, $closed ? $this->db->held : $this->seen['held'] );
 		self::assertSame( array(), $this->points(), 'No point.' );
 	}
 
@@ -579,6 +582,45 @@ final class RestorePointsCardTest extends TestCase {
 		$this->tool();
 		self::assertSame( 1, $this->runs, 'B8: the tool runs.' );
 		self::assertSame( array(), $this->db->locks, 'B8: and the gate took no lock.' );
+	}
+
+	/* ------------------- after the confirmation by Codex (S1-1, n) */
+
+	public function testARoleThatWasNotStoredEndsNoPoint(): void {
+		$this->staging();
+		$this->card();
+		self::assertCount( 1, $this->points() );
+		$refuse = static fn( $value, $old ) => $old;
+		add_filter( 'pre_update_option_' . AB_MCP_Settings::OPT_OPTIONS, $refuse, 10, 2 );
+		AB_MCP_Staging::save( AB_MCP_Staging::ROLE_PRODUCTION, '', null, 3, AB_MCP_Staging::SOURCE_FORM );
+		remove_filter( 'pre_update_option_' . AB_MCP_Settings::OPT_OPTIONS, $refuse, 10 );
+		$this->fresh();
+		self::assertSame( AB_MCP_Staging::ROLE_STAGING, AB_MCP_Staging::record()['role']['value'], 'n2: the role stayed staging.' );
+		self::assertCount( 1, $this->points(), 'n2: so the point lives.' );
+		AB_MCP_Staging::save( AB_MCP_Staging::ROLE_PRODUCTION, '', null, 3, AB_MCP_Staging::SOURCE_FORM );
+		$this->fresh();
+		self::assertSame( array(), $this->points(), 'n2: stored, the role ends it.' );
+	}
+
+	public function testAMetaKeyThatNeedsNoImageReadsNoPoint(): void {
+		$this->staging();
+		$this->card();
+		$this->db->unread_once = 1;
+		$this->fresh();
+		AB_MCP_Restore_Points::on_update_meta( 1, 5, '_edit_lock' );
+		self::assertSame( 0, (int) $this->points()[1]['incomplete'], 'n3: the edit lock leaves the point complete.' );
+		self::assertSame( 1, $this->db->unread_once, 'n3: the points were not even read.' );
+	}
+
+	public function testAVersionThatCannotBeReadClosesTheGate(): void {
+		$this->staging();
+		$this->db->version = null;
+		$answer            = $this->tool();
+		self::assertInstanceOf( WP_Error::class, $answer );
+		self::assertSame( 'ab_mcp_restore_server_unread', $answer->get_error_code() );
+		self::assertSame( 'Nothing was changed: the version of the database server of this staging copy could not be read. Wait a minute, then call this tool again.', $answer->get_error_message(), 'n4' );
+		self::assertSame( 0, $this->runs, 'n4: no tool runs without the point lock.' );
+		self::assertSame( 0, $this->db->held, 'n4: and no lock is held.' );
 	}
 
 	/* -------------------------------------------------- T6: the build */

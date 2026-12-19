@@ -385,7 +385,7 @@ final class AB_MCP_Restore_Points {
 	 * @param string $meta_key  Key.
 	 */
 	public static function on_add_meta( $object_id, $meta_key ) {
-		if ( ! self::active() || ! self::counts( $meta_key ) ) {
+		if ( ! self::counts( $meta_key ) || ! self::active() ) {
 			return;
 		}
 		self::before_change( 'post', $object_id );
@@ -399,7 +399,9 @@ final class AB_MCP_Restore_Points {
 	 * @param string $meta_key  Key.
 	 */
 	public static function on_update_meta( $meta_id, $object_id, $meta_key ) {
-		if ( ! self::active() || ! self::counts( $meta_key ) ) {
+		// The key first: a key that needs no image (_edit_lock) reads no
+		// point (n3 after the confirmation by Codex; so the other two).
+		if ( ! self::counts( $meta_key ) || ! self::active() ) {
 			return;
 		}
 		self::before_change( 'post', $object_id );
@@ -415,7 +417,7 @@ final class AB_MCP_Restore_Points {
 	 * @param string $meta_key Key.
 	 */
 	public static function on_delete_meta( $meta_ids, $object_id, $meta_key ) {
-		if ( ! self::active() || ! self::counts( $meta_key ) ) {
+		if ( ! self::counts( $meta_key ) || ! self::active() ) {
 			return;
 		}
 		global $wpdb;
@@ -619,6 +621,14 @@ final class AB_MCP_Restore_Points {
 			return;
 		}
 		if ( ! self::read_as_staging() ) {
+			// n1 (after the confirmation by Codex): what never needs an image
+			// (list (c), an auto-draft, a post that is not there) makes no
+			// point incomplete; checked first, as below before an image.
+			self::load();
+			$row = AB_MCP_Sync_Rows::post( $id );
+			if ( false === $row || ( is_array( $row ) && self::skipped( array_merge( $row, $override ) ) ) ) {
+				return;
+			}
 			self::rest( $id, $todo );
 			return;
 		}
@@ -1644,20 +1654,30 @@ final class AB_MCP_Restore_Points {
 	 * @param array  $def  Its definition.
 	 * On a server that does not hold two named locks there are no points
 	 * and no lock is taken (B8 after Codex): a second one would free the
-	 * first. Where the first point cannot be set, the tool runs and its
-	 * answer says so (answer(), B5); where the room of the images cannot be
-	 * counted, the tool does not run (B6). Every way out of the gate but
-	 * true gives the lock back, an exception too (B7).
+	 * first. Where the version of the server cannot be read, the tool does
+	 * not run (n4 after the confirmation by Codex). Where the first point
+	 * cannot be set, the tool runs and its answer says so (answer(), B5);
+	 * where the room of the images cannot be counted, the tool does not run
+	 * (B6). Every way out of the gate but true gives the lock back, an
+	 * exception too (B7).
 	 *
 	 * @return bool|WP_Error True where the lock is held (give it back with
 	 *                       release()), false where none is taken, the
 	 *                       refusal where it was not had (sentence 37), the
-	 *                       points are full (sentence 36) or their room
-	 *                       cannot be counted (nothing held).
+	 *                       version of the server or the room of the points
+	 *                       cannot be read or they are full (sentence 36;
+	 *                       nothing held).
 	 */
 	public static function gate( $name, array $def ) {
 		self::$first_failed = false;
-		if ( AB_MCP_Tool_Registry::is_read_only( $name, $def ) || ! self::read_as_staging() || ! self::two_locks( self::calls()->server_version() ) ) {
+		if ( AB_MCP_Tool_Registry::is_read_only( $name, $def ) || ! self::read_as_staging() ) {
+			return false;
+		}
+		$version = self::calls()->server_version();
+		if ( null === $version ) {
+			return new WP_Error( 'ab_mcp_restore_server_unread', __( 'Nothing was changed: the version of the database server of this staging copy could not be read. Wait a minute, then call this tool again.', 'alphabridge-mcp' ) );
+		}
+		if ( ! self::two_locks( $version ) ) {
 			return false;
 		}
 		if ( ! self::take_point_lock( self::POINT_WAIT ) ) {
