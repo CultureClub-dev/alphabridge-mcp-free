@@ -2449,6 +2449,28 @@ final class AB_MCP_Transfer {
 	 * @return string|WP_Error
 	 */
 	public static function take_run_back( $run_id, $state, $confirmed, &$way = 0, $steps = null ) {
+		$begun = self::begin_run_back( $run_id, $state, $confirmed, $steps );
+		if ( is_wp_error( $begun ) ) {
+			return $begun;
+		}
+		$way = (int) $begun;
+		return self::go_on( $way );
+	}
+
+	/**
+	 * The first half of take_run_back(), as begin_piece() is of take_over():
+	 * the way back of the run begun for the person (AB_MCP_Sync_Revert::
+	 * begin_for_person()), nothing gone on with yet, so that «Take all
+	 * back» and the Undo of «Put this state live» keep its run before its
+	 * steps write (P, A2). The refusal as take_run_back() gives it.
+	 *
+	 * @param int        $run_id    The run that wrote.
+	 * @param string     $state     The state of its plan as the page showed it.
+	 * @param bool       $confirmed True only after the nonce of the form was checked.
+	 * @param int[]|null $steps     The seqs of the write steps to take back; null for every one.
+	 * @return int|WP_Error The run of the way back.
+	 */
+	public static function begin_run_back( $run_id, $state, $confirmed, $steps = null ) {
 		self::load();
 		$begun = AB_MCP_Staging_Gate::as_person( static fn() => AB_MCP_Sync_Revert::begin_for_person( array( 'run_id' => (int) $run_id ) + ( null === $steps ? array() : array( 'steps' => array_map( 'intval', (array) $steps ) ) ), $state, $confirmed ) );
 		if ( is_wp_error( $begun ) ) {
@@ -2456,8 +2478,7 @@ final class AB_MCP_Transfer {
 			/* translators: %d: run number. */
 			return is_array( $open ) ? new WP_Error( 'ab_mcp_sync_run_open', sprintf( __( 'Run %d is still open: go on with it or abort it in its row on the page AlphaBridge → Staging first, then use Take all back again.', 'alphabridge-mcp' ), (int) $open['run_id'] ) ) : $begun;
 		}
-		$way = (int) $begun['run_id'];
-		return self::go_on( $way );
+		return (int) $begun['run_id'];
 	}
 
 	/**

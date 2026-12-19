@@ -2333,6 +2333,11 @@
 	margin: 4px 0 0;
 }
 
+/* «Undo» in the line of the last click (P, D). */
+.ab-mcp .ab-ready__undo {
+	display: inline;
+}
+
 .ab-mcp .ab-ready__small {
 	margin: 8px 0 0;
 	color: var(--ab-soft);

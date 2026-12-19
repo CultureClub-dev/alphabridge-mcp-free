@@ -13016,3 +13016,41 @@ msgid "This was changed on the live site after you confirmed, so the copy did no
 msgid_plural "These were changed on the live site after you confirmed, so the copy did not replace them: %s. To put the copy's version live there as well, click Put this state live again."
 msgstr[0] "Questo è stato modificato sul sito di produzione dopo la tua conferma, quindi la copia non l'ha sostituito: %s. Per mettere online anche lì la versione della copia, fai di nuovo clic su Metti online questo stato."
 msgstr[1] "Questi sono stati modificati sul sito di produzione dopo la tua conferma, quindi la copia non li ha sostituiti: %s. Per mettere online anche lì la versione della copia, fai di nuovo clic su Metti online questo stato."
+
+msgctxt "button that takes a put-live back"
+msgid "Undo"
+msgstr "Ripristina"
+
+#, php-format
+msgid "undone at %s"
+msgstr "annullato il %s"
+
+msgid "Undone. Your live site is as it was before."
+msgstr "Annullato. Il tuo sito di produzione è come prima."
+
+#, php-format
+msgid "Undone, except %d changed on the live site since: it stays as it is."
+msgid_plural "Undone, except %d changed on the live site since: they stay as they are."
+msgstr[0] "Annullato, tranne %d modificata nel frattempo sul sito di produzione: resta com’è."
+msgstr[1] "Annullato, tranne %d modificate nel frattempo sul sito di produzione: restano come sono."
+
+msgid "Undo waits: another takeover is open on this site. Go on with it or abort it under More settings → Takeover, then click Undo again."
+msgstr "Il ripristino attende: su questo sito è aperto un altro trasferimento. Continualo o interrompilo in Altre impostazioni → Trasferimento, poi fai di nuovo clic su Ripristina."
+
+#, php-format
+msgid "%d change can no longer be undone: its backup is no longer kept. Under More settings → Takeover you see which; change it back by hand if needed."
+msgid_plural "%d changes can no longer be undone: their backups are no longer kept. Under More settings → Takeover you see which; change them back by hand if needed."
+msgstr[0] "%d modifica non si può più annullare: il suo backup non è più conservato. In Altre impostazioni → Trasferimento vedi quale; ripristinala a mano se serve."
+msgstr[1] "%d modifiche non si possono più annullare: i loro backup non sono più conservati. In Altre impostazioni → Trasferimento vedi quali; ripristinale a mano se serve."
+
+#, php-format
+msgid "%d new image stays on the live site, but nothing uses it any more. Delete it under Media if you do not need it."
+msgid_plural "%d new images stay on the live site, but nothing uses them any more. Delete them under Media if you do not need them."
+msgstr[0] "%d nuova immagine resta sul sito di produzione, ma non è più usata da nulla. Eliminala in Media se non ti serve."
+msgstr[1] "%d nuove immagini restano sul sito di produzione, ma non sono più usate da nulla. Eliminale in Media se non ti servono."
+
+#, php-format
+msgid "%d change could not be undone in full. What, and what to do, is under More settings → Takeover."
+msgid_plural "%d changes could not be undone in full. What, and what to do, is under More settings → Takeover."
+msgstr[0] "%d modifica non è stata annullata del tutto. Cosa, e cosa fare, è in Altre impostazioni → Trasferimento."
+msgstr[1] "%d modifiche non sono state annullate del tutto. Cosa, e cosa fare, è in Altre impostazioni → Trasferimento."

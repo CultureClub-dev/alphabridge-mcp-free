@@ -26,7 +26,10 @@
  * the question or was not in it, by key: its live object), again (what
  * the click wrote and the copy changed again, which waits), done (the
  * changes that went live), left and named (what waits at the end: the
- * number of sentence 17, the titles of sentence 21), ended.
+ * number of sentence 17, the titles of sentence 21), ended; undo (its
+ * Undo as AB_MCP_Transfer_All::put_back() keeps it, null before) and
+ * undone (the time the Undo took every run back, 0 before; phase undone
+ * from its first step on).
  *
  * Every step runs for a person (AB_MCP_Staging_Gate::as_person()) on the
  * confirmed live site, under the lock of the chains (AB_MCP_Transfer_All::
@@ -74,6 +77,38 @@ final class AB_MCP_Put_Live {
 	 * @return string|WP_Error What the card says once ('' where its state says it).
 	 */
 	public static function step( $do, $print, $confirmed, $fetcher = null ) {
+		return self::gated( $confirmed, static fn() => self::locked( (string) $do, (string) $print, $fetcher ) );
+	}
+
+	/**
+	 * One step of «Undo» of the newest click of the person (D, H1): the
+	 * handler, and the page sends the next while it goes on. Only with
+	 * $confirmed true (the nonce of the form, bound to the print of the
+	 * click, checked), for a person, on the live site with the confirmed
+	 * key, under the lock of the chains, and only for the newest click of
+	 * the person with $print that put something live; else nothing
+	 * happens. No question first (as in the picture): the first step sets
+	 * the click undone (after it no round begins), then AB_MCP_Transfer_All::
+	 * put_back(), one run a step.
+	 *
+	 * @param string $print     The print of the click the line showed.
+	 * @param bool   $confirmed True only after the nonce of the form was checked.
+	 * @return string|WP_Error What the card says once ('' where its line says it).
+	 */
+	public static function undo( $print, $confirmed ) {
+		return self::gated( $confirmed, static fn() => self::undo_locked( (string) $print ) );
+	}
+
+	/**
+	 * The gates of step() and undo() (Regel 4, H4): the nonce checked, the
+	 * live site with the confirmed key, a person, the lock of the chains;
+	 * then $fn.
+	 *
+	 * @param bool     $confirmed True only after the nonce of the form was checked.
+	 * @param callable $fn        The step, the lock held.
+	 * @return string|WP_Error
+	 */
+	private static function gated( $confirmed, callable $fn ) {
 		if ( true !== $confirmed ) {
 			return new WP_Error( 'ab_mcp_put_live_unconfirmed', __( 'Nothing was changed: the forms of the takeover work only from their buttons on the page AlphaBridge → Staging. Open that page and click it there.', 'alphabridge-mcp' ) );
 		}
@@ -83,13 +118,13 @@ final class AB_MCP_Put_Live {
 			return AB_MCP_Sync_Pickup::said( 'anchor' );
 		}
 		return AB_MCP_Staging_Gate::as_person(
-			static function () use ( $do, $print, $fetcher ) {
+			static function () use ( $fn ) {
 				$lock = AB_MCP_Sync_Order::lock( AB_MCP_Transfer_All::LOCK, AB_MCP_Transfer_All::LOCK_TTL );
 				if ( null === $lock ) {
 					return new WP_Error( 'ab_mcp_put_live_busy', __( 'Nothing was written here: taking over all is already running in another tab, or a request ended early; this frees itself within five minutes. Wait a moment, then load this page again.', 'alphabridge-mcp' ) );
 				}
 				try {
-					return self::locked( (string) $do, (string) $print, $fetcher );
+					return $fn();
 				} finally {
 					AB_MCP_Sync_Order::unlock( AB_MCP_Transfer_All::LOCK, $lock );
 				}
@@ -143,6 +178,11 @@ final class AB_MCP_Put_Live {
 		if ( 'go' === $do ) {
 			return self::yes( $entries, $at, $print );
 		}
+		if ( null !== $e && 'undone' === $e['phase'] && self::runs( $e ) ) {
+			// While its Undo goes on, the click begins no round and no new
+			// click begins (H1).
+			return '';
+		}
 		if ( null !== $e && 'take' === $e['phase'] ) {
 			return self::take( $entries, $at, $fetcher );
 		}
@@ -162,6 +202,78 @@ final class AB_MCP_Put_Live {
 		// The entry stands before the fetching begins.
 		self::save( $entries );
 		return self::check( $entries, 0, $fetcher, true );
+	}
+
+	/**
+	 * The step of undo(), the lock held, for the person (D): only the
+	 * newest click of the person with $print, in phase take (stopped,
+	 * resting or going on), done or undone, with a run; the first step sets
+	 * it undone and keeps it before anything else (H1: no round after it);
+	 * then the Undo one run a step (AB_MCP_Transfer_All::put_back()), kept
+	 * in the click (undo) after each; its end (undone, the time) once it
+	 * took every run back. The line of the card says where it stands.
+	 *
+	 * @param string $print The print of the click.
+	 * @return string
+	 */
+	private static function undo_locked( $print ) {
+		$me      = (int) get_current_user_id();
+		$entries = self::entries();
+		$at      = null;
+		foreach ( $entries as $i => $one ) {
+			$at = null === $at && $me === (int) $one['user'] ? $i : $at;
+		}
+		$e = null === $at ? null : $entries[ $at ];
+		if ( null === $e || '' === $print || ! hash_equals( (string) $e['print'], $print ) || ! in_array( $e['phase'], array( 'take', 'done', 'undone' ), true ) || ( 'undone' !== $e['phase'] && ! self::undoable( $e ) ) ) {
+			return '';
+		}
+		if ( 'undone' === $e['phase'] && (int) $e['undone'] > 0 ) {
+			// Undone whole already: nothing twice.
+			return '';
+		}
+		if ( 'undone' !== $e['phase'] ) {
+			// After this no round of the click begins (H1).
+			$e['phase']     = 'undone';
+			$e['fetch']     = false;
+			$e['moved']     = time();
+			$entries[ $at ] = $e;
+			self::save( $entries );
+		}
+		$keep   = static function ( array $back ) use ( &$entries, $at ): void {
+			$entries[ $at ]['undo']  = $back;
+			$entries[ $at ]['moved'] = time();
+			self::save( $entries );
+		};
+		$step                    = AB_MCP_Transfer_All::put_back( (string) $e['id'], (int) $e['user'], (string) $e['print'], is_array( $e['undo'] ) ? $e['undo'] : null, $keep );
+		$entries[ $at ]['undo']  = $step[0];
+		$entries[ $at ]['moved'] = time();
+		$said                    = AB_MCP_Transfer_All::undo_said( $step[0] );
+		if ( ! $said['open'] && ! $said['held'] && 0 === $said['pending'] ) {
+			$entries[ $at ]['undone'] = time();
+		}
+		self::save( $entries );
+		return '';
+	}
+
+	/**
+	 * Whether a click can be undone: in phase take (also while it goes on:
+	 * the Undo ends it, H1) or done, with a run of its chains (as long as a
+	 * chain of it is kept, a backup of its runs is). The card offers the
+	 * button only where it does not go on (undo_status()).
+	 *
+	 * @param array $e The entry.
+	 * @return bool
+	 */
+	private static function undoable( array $e ) {
+		if ( ! in_array( $e['phase'], array( 'take', 'done' ), true ) ) {
+			return false;
+		}
+		foreach ( AB_MCP_Transfer_All::put_chains( (string) $e['id'] ) as $chain ) {
+			if ( array() !== (array) $chain['runs'] ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -666,6 +778,8 @@ final class AB_MCP_Put_Live {
 			'left'      => 0,
 			'named'     => array(),
 			'ended'     => 0,
+			'undo'      => null,
+			'undone'    => 0,
 		);
 	}
 
@@ -723,6 +837,10 @@ final class AB_MCP_Put_Live {
 	 * @return bool
 	 */
 	private static function runs( array $e ) {
+		if ( 'undone' === $e['phase'] ) {
+			// Its Undo goes on.
+			return AB_MCP_Transfer_All::undo_said( $e['undo'] )['open'];
+		}
 		return in_array( $e['phase'], array( 'check', 'confirm', 'take' ), true ) && empty( $e['stop'] ) && ! self::rests( $e );
 	}
 
@@ -766,9 +884,9 @@ final class AB_MCP_Put_Live {
 			$out['other'] = $out['other'] || ( $me !== (int) $one['user'] && self::runs( $one ) );
 			if ( null === $out['click'] && $me === (int) $one['user'] ) {
 				$out['click'] = self::status( $one );
-				$out['marks'] = self::runs( $one ) && in_array( $one['phase'], array( 'check', 'take' ), true );
+				$out['marks'] = self::runs( $one ) && in_array( $one['phase'], array( 'check', 'take', 'undone' ), true );
 			}
-			if ( null === $out['line'] && ( 'done' === $one['phase'] || ( 'take' === $one['phase'] && ! self::runs( $one ) ) ) ) {
+			if ( null === $out['line'] && ( in_array( $one['phase'], array( 'done', 'undone' ), true ) || ( 'take' === $one['phase'] && ! self::runs( $one ) ) ) ) {
 				$out['line'] = self::status( $one ) + array( 'mine' => $me === (int) $one['user'] );
 			}
 		}
@@ -804,7 +922,30 @@ final class AB_MCP_Put_Live {
 			'rounds' => count( (array) $e['rounds'] ),
 			// What moves with each step, for the mark of the page.
 			'stand'  => 'put' . substr( (string) $e['id'], 0, 8 ) . ':' . $e['phase'] . ':' . count( (array) $e['rounds'] ) . ':' . $taken . ':' . $done . ':' . (int) $e['moved'] . ( $fetch ? ':' . AB_MCP_Sync_Pickup::footprint() : '' ),
+			'undo'   => self::undo_status( $e ),
 		);
+	}
+
+	/**
+	 * Where «Undo» of a click stands, for its line (D): can, whether the
+	 * button is offered (undoable(), or an Undo that stopped before its
+	 * end); undone, the time it took every run back (sentence 12), 0
+	 * before; and AB_MCP_Transfer_All::undo_said() of it. Null for a click
+	 * without one.
+	 *
+	 * @param array $e The entry.
+	 * @return array|null
+	 */
+	private static function undo_status( array $e ) {
+		$undone = 'undone' === $e['phase'];
+		if ( ! $undone && ! in_array( $e['phase'], array( 'take', 'done' ), true ) ) {
+			return null;
+		}
+		$said = AB_MCP_Transfer_All::undo_said( $e['undo'] );
+		return array(
+			'can'    => $undone ? ! $said['open'] && 0 === (int) $e['undone'] : ! self::runs( $e ) && self::undoable( $e ),
+			'undone' => (int) $e['undone'],
+		) + $said;
 	}
 
 	/**

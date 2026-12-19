@@ -277,6 +277,7 @@ class AB_MCP_Admin {
 		add_action( 'admin_post_ab_mcp_transfer_all_back', array( $this, 'handle_transfer_all_back' ) );
 		// «Put this state live» in the card «Your staging copy is ready» (P).
 		add_action( 'admin_post_ab_mcp_put_live', array( $this, 'handle_put_live' ) );
+		add_action( 'admin_post_ab_mcp_put_live_undo', array( $this, 'handle_put_live_undo' ) );
 		// The card «Staging» folded or unfolded: the details element folds
 		// at once, and admin.js keeps the choice for this user over ajax.
 		add_action( 'wp_ajax_ab_mcp_staging_card', array( $this, 'ajax_staging_card' ) );
@@ -1935,6 +1936,25 @@ class AB_MCP_Admin {
 		$do = isset( $_POST['do'] ) ? sanitize_key( wp_unslash( $_POST['do'] ) ) : '';
 		AB_MCP_Transfer::load();
 		AB_MCP_Transfer::keep_outcome( AB_MCP_Put_Live::step( in_array( $do, array( 'go', 'cancel' ), true ) && '' !== $state ? $do : '', $state, true ) );
+		wp_safe_redirect( add_query_arg( array( 'ab_notice' => 'put_live' ), AB_MCP_Guidance::settings_url( '', 'staging' ) ) . '#ab-ready-title' );
+		exit;
+	}
+
+	/**
+	 * «Undo» of the newest click of «Put this state live» of the person (P,
+	 * D), and each step the page sends while it goes on, through
+	 * AB_MCP_Put_Live::undo(): only with manage_options, as a POST, with the
+	 * nonce of its form bound to the print of the click; no question first.
+	 * Back to the card, whose line shows where the Undo stands.
+	 */
+	public function handle_put_live_undo() {
+		$this->guard();
+		$this->transfer_post_only();
+		$state = isset( $_POST['state'] ) ? sanitize_key( wp_unslash( $_POST['state'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- the nonce is bound to it and checked right below.
+		$state = 1 === preg_match( '/^[0-9a-f]{64}\z/', $state ) ? $state : '';
+		check_admin_referer( 'ab_mcp_put_live_undo_' . $state );
+		AB_MCP_Transfer::load();
+		AB_MCP_Transfer::keep_outcome( AB_MCP_Put_Live::undo( $state, true ) );
 		wp_safe_redirect( add_query_arg( array( 'ab_notice' => 'put_live' ), AB_MCP_Guidance::settings_url( '', 'staging' ) ) . '#ab-ready-title' );
 		exit;
 	}

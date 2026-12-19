@@ -13016,3 +13016,41 @@ msgid "This was changed on the live site after you confirmed, so the copy did no
 msgid_plural "These were changed on the live site after you confirmed, so the copy did not replace them: %s. To put the copy's version live there as well, click Put this state live again."
 msgstr[0] "Esto se cambió en el sitio de producción después de tu confirmación, así que la copia no lo sustituyó: %s. Para publicar allí también la versión de la copia, haz clic de nuevo en Publicar este estado."
 msgstr[1] "Estos se cambiaron en el sitio de producción después de tu confirmación, así que la copia no los sustituyó: %s. Para publicar allí también la versión de la copia, haz clic de nuevo en Publicar este estado."
+
+msgctxt "button that takes a put-live back"
+msgid "Undo"
+msgstr "Deshacer"
+
+#, php-format
+msgid "undone at %s"
+msgstr "deshecho el %s"
+
+msgid "Undone. Your live site is as it was before."
+msgstr "Deshecho. Tu sitio de producción está como antes."
+
+#, php-format
+msgid "Undone, except %d changed on the live site since: it stays as it is."
+msgid_plural "Undone, except %d changed on the live site since: they stay as they are."
+msgstr[0] "Deshecho, salvo %d cambiado desde entonces en el sitio de producción: se queda como está."
+msgstr[1] "Deshecho, salvo %d cambiados desde entonces en el sitio de producción: se quedan como están."
+
+msgid "Undo waits: another takeover is open on this site. Go on with it or abort it under More settings → Takeover, then click Undo again."
+msgstr "Deshacer espera: hay otro traspaso abierto en este sitio. Continúalo o interrúmpelo en Más ajustes → Traspaso y luego haz clic de nuevo en Deshacer."
+
+#, php-format
+msgid "%d change can no longer be undone: its backup is no longer kept. Under More settings → Takeover you see which; change it back by hand if needed."
+msgid_plural "%d changes can no longer be undone: their backups are no longer kept. Under More settings → Takeover you see which; change them back by hand if needed."
+msgstr[0] "%d cambio ya no se puede deshacer: su copia de seguridad ya no se conserva. En Más ajustes → Traspaso ves cuál; reviértelo a mano si hace falta."
+msgstr[1] "%d cambios ya no se pueden deshacer: sus copias de seguridad ya no se conservan. En Más ajustes → Traspaso ves cuáles; reviértelos a mano si hace falta."
+
+#, php-format
+msgid "%d new image stays on the live site, but nothing uses it any more. Delete it under Media if you do not need it."
+msgid_plural "%d new images stay on the live site, but nothing uses them any more. Delete them under Media if you do not need them."
+msgstr[0] "%d imagen nueva se queda en el sitio de producción, pero ya nada la usa. Bórrala en Medios si no la necesitas."
+msgstr[1] "%d imágenes nuevas se quedan en el sitio de producción, pero ya nada las usa. Bórralas en Medios si no las necesitas."
+
+#, php-format
+msgid "%d change could not be undone in full. What, and what to do, is under More settings → Takeover."
+msgid_plural "%d changes could not be undone in full. What, and what to do, is under More settings → Takeover."
+msgstr[0] "%d cambio no se pudo deshacer del todo. Qué, y qué hacer, está en Más ajustes → Traspaso."
+msgstr[1] "%d cambios no se pudieron deshacer del todo. Qué, y qué hacer, está en Más ajustes → Traspaso."

@@ -15,7 +15,11 @@
  * - While the click of the person goes on, its form carries the only mark
  *   of the page: not the chain, not the open run, not the fetching.
  * - The handler and the step write nothing without the nonce, for a token,
- *   on a staging site, without the confirmed key (H4).
+ *   on a staging site, without the confirmed key (H4); nor do those of
+ *   «Undo».
+ * - «Undo» in the line of the click of the person (D): its form with the
+ *   nonce bound to the print, the mark while it goes on, its end from the
+ *   numbers (sentences 12, 14, 15, 22, 23, 25, 26).
  *
  * The section «Takeover» with the fetching under «More settings»:
  * StagingPageTest (the page from top to bottom). On two WordPress sites:
@@ -393,6 +397,112 @@ final class PutLivePageTest extends TestCase {
 		self::assertSame( array( 'ab_mcp_transfer_all' ), array_column( self::marks( $html ), 0 ), 'Without a click that goes on, the chain carries it as before.' );
 	}
 
+	/** The undo of a click as AB_MCP_Put_Live::shown() gives it, with $over. */
+	private static function undo( array $over = array() ): array {
+		return array_replace(
+			array(
+				'can'      => true,
+				'undone'   => 0,
+				'open'     => false,
+				'of'       => 0,
+				'done'     => 0,
+				'pending'  => 0,
+				'held'     => false,
+				'code'     => '',
+				'changed'  => 0,
+				'later'    => 0,
+				'gone'     => 0,
+				'rest'     => 0,
+				'unread'   => 0,
+				'findings' => 0,
+				'moved'    => 0,
+			),
+			$over
+		);
+	}
+
+	/** The card with the line of the click of the person, done (or $phase), with $undo. */
+	private static function undo_card( array $undo, string $phase = 'done', bool $mine = true ): string {
+		$line = self::click(
+			array(
+				'phase' => $phase,
+				'done'  => 12,
+				'ended' => 1766150000,
+				'left'  => 2,
+				'named' => array( 'About us' ),
+				'undo'  => self::undo( $undo ),
+			)
+		);
+		return AB_MCP_Transfer_View::put_html( self::view( array( 'click' => $line, 'marks' => ! empty( $undo['open'] ), 'line' => $line + array( 'mine' => $mine ) ) ) );
+	}
+
+	/**
+	 * R7 (D, H3). Prüft «Undo» in the line of the click: the button for the
+	 * person whose newest click it is, in one form whose nonce is bound to
+	 * the print of the click, without a question; none for another person;
+	 * with the only mark of the page while the Undo goes on; beside sentence
+	 * 16 of a click that stopped; after its end sentence 12 with the time and
+	 * the line of the end from the numbers: sentence 14 only where all are
+	 * 0, else for each number its sentence (15 for changed and later, 23,
+	 * 25, 26 for unread, findings and what a held Undo did not take back),
+	 * sentence 22 where another run held it; sentences 17 and 21 no more.
+	 * Sonst: red at f2095abd (no Undo in the line).
+	 */
+	public function testTheLineOffersUndoAndSaysItsEndFromTheNumbers(): void {
+		$html = self::undo_card( array() );
+		$x    = self::xpath( $html );
+		$form = $x->query( '//form[.//input[@name="action"][@value="ab_mcp_put_live_undo"]]' );
+		self::assertSame( 1, $form->length, $html );
+		self::assertSame( 'nonce-ab_mcp_put_live_undo_' . self::PRINT, $x->query( './/input[@name="_wpnonce"]', $form->item( 0 ) )->item( 0 )->getAttribute( 'value' ) );
+		self::assertSame( self::PRINT, $x->query( './/input[@name="state"]', $form->item( 0 ) )->item( 0 )->getAttribute( 'value' ) );
+		self::assertSame( array( 'Undo' ), array_map( static fn( $b ) => trim( $b->textContent ), iterator_to_array( $x->query( './/button', $form->item( 0 ) ) ) ) );
+		self::assertStringContainsString( 'Put live ' . wp_date( 'Y-m-d H:i', 1766150000 ) . ' (12 changes) · Undo', self::text( $html ) );
+		self::assertSame( array(), self::marks( $html ), 'No Undo goes on: no mark.' );
+		self::assertSame( 0, self::xpath( self::undo_card( array(), 'done', false ) )->query( '//form[.//input[@value="ab_mcp_put_live_undo"]]' )->length, 'Another person sees the line without the button.' );
+		self::assertSame( 0, self::xpath( self::undo_card( array( 'can' => false ) ) )->query( '//form[.//input[@value="ab_mcp_put_live_undo"]]' )->length, 'No run kept: no button.' );
+
+		// While it goes on: its form carries the only mark.
+		$html = self::undo_card( array( 'open' => true, 'can' => false, 'of' => 3, 'done' => 1, 'pending' => 2, 'moved' => time() - 5 ), 'undone' );
+		$marks = self::marks( $html );
+		self::assertCount( 1, $marks, $html );
+		self::assertSame( 'ab_mcp_put_live_undo', $marks[0][0] );
+		self::assertSame( 'go_on', self::xpath( $html )->query( '//form[@data-ab-auto]' )->item( 0 )->getAttribute( 'data-ab-auto-press' ) );
+		self::assertStringNotContainsString( 'Undone', self::text( $html ) );
+
+		// Beside sentence 16.
+		$html = AB_MCP_Transfer_View::put_html( self::view( array( 'click' => self::click( array( 'stop' => true, 'undo' => self::undo() ) ) ) ) );
+		self::assertStringContainsString( 'Stopped after 3 of 12 changes. Click Put this state live to go on, or Undo to take them back. Undo', self::text( $html ) );
+		self::assertSame( 1, self::xpath( $html )->query( '//form[.//input[@value="ab_mcp_put_live_undo"]]' )->length );
+
+		// Its end from the numbers.
+		$s14 = 'Undone. Your live site is as it was before.';
+		$end = static fn( array $undo ): string => self::text( self::undo_card( $undo + array( 'can' => false, 'undone' => 1766153600, 'of' => 3, 'done' => 3 ), 'undone' ) );
+		$text = $end( array() );
+		self::assertStringContainsString( 'Put live ' . wp_date( 'Y-m-d H:i', 1766150000 ) . ' (12 changes) · undone at ' . wp_date( 'Y-m-d H:i', 1766153600 ) . ' ' . $s14, $text );
+		self::assertStringNotContainsString( 'did not go live', $text, 'After the Undo no sentence 17.' );
+		self::assertStringNotContainsString( 'About us', $text, 'After the Undo no sentence 21.' );
+		self::assertSame( 0, self::xpath( self::undo_card( array( 'can' => false, 'undone' => 1766153600 ), 'undone' ) )->query( '//form[.//input[@value="ab_mcp_put_live_undo"]]' )->length );
+		foreach ( array(
+			'changed'  => array( array( 'changed' => 1 ), 'Undone, except 1 changed on the live site since: it stays as it is.' ),
+			'later'    => array( array( 'changed' => 1, 'later' => 1 ), 'Undone, except 2 changed on the live site since: they stay as they are.' ),
+			'gone'     => array( array( 'gone' => 1 ), '1 change can no longer be undone: its backup is no longer kept. Under More settings → Takeover you see which; change it back by hand if needed.' ),
+			'rest'     => array( array( 'rest' => 2 ), '2 new images stay on the live site, but nothing uses them any more. Delete them under Media if you do not need them.' ),
+			'unread'   => array( array( 'unread' => 1 ), '1 change could not be undone in full. What, and what to do, is under More settings → Takeover.' ),
+			'findings' => array( array( 'findings' => 2 ), '2 changes could not be undone in full. What, and what to do, is under More settings → Takeover.' ),
+			'held'     => array( array( 'undone' => 0, 'held' => true, 'code' => 'ab_mcp_sync_revert_changed', 'pending' => 1, 'done' => 2 ), '1 change could not be undone in full. What, and what to do, is under More settings → Takeover.' ),
+			'open run' => array( array( 'undone' => 0, 'held' => true, 'code' => 'ab_mcp_sync_run_open', 'pending' => 1, 'done' => 2 ), 'Undo waits: another takeover is open on this site. Go on with it or abort it under More settings → Takeover, then click Undo again.' ),
+		) as $case => $one ) {
+			$text = $end( $one[0] );
+			self::assertStringContainsString( $one[1], $text, $case );
+			self::assertStringNotContainsString( $s14, $text, $case . ': sentence 14 only where every number is 0.' );
+		}
+		self::assertStringNotContainsString( 'could not be undone', $end( array( 'undone' => 0, 'held' => true, 'code' => 'ab_mcp_sync_run_open', 'pending' => 1, 'done' => 2 ) ), 'Sentence 22, not 26, where another run holds it.' );
+		self::assertStringContainsString( '· Undo', $end( array( 'undone' => 0, 'held' => true, 'code' => 'ab_mcp_sync_run_open', 'pending' => 1, 'done' => 2, 'can' => true ) ), 'A held Undo keeps its button.' );
+		foreach ( array( 'Fetch the state from staging', 'Take over all', 'Take all back' ) as $name ) {
+			self::assertStringNotContainsString( $name, $end( array( 'changed' => 1, 'gone' => 1, 'rest' => 1, 'unread' => 1 ) ), 'H3' );
+		}
+	}
+
 	/* ------------------------------------------------- R7: the gates (H4) */
 
 	/**
@@ -422,22 +532,50 @@ final class PutLivePageTest extends TestCase {
 			self::assertFalse( get_option( AB_MCP_Put_Live::OPTION, false ), $case );
 		}
 
-		$said = AB_MCP_Put_Live::step( '', '', false );
-		self::assertInstanceOf( \WP_Error::class, $said );
-		self::assertSame( 'ab_mcp_put_live_unconfirmed', $said->get_error_code() );
+		// «Undo»: its handler without its nonce, and with the nonce of «Put this state live».
+		foreach ( array(
+			'undo, no nonce'         => array( 'action' => 'ab_mcp_put_live_undo', 'state' => self::PRINT ),
+			'undo, another nonce'    => array( 'action' => 'ab_mcp_put_live_undo', 'state' => self::PRINT, '_wpnonce' => 'nonce-ab_mcp_put_live' ),
+			'undo, another print'    => array( 'action' => 'ab_mcp_put_live_undo', 'state' => str_repeat( 'c', 64 ), '_wpnonce' => 'nonce-ab_mcp_put_live_undo_' . self::PRINT ),
+		) as $case => $post ) {
+			$_SERVER['REQUEST_METHOD'] = 'POST';
+			$_POST                     = $post;
+			$_REQUEST                  = $post;
+			try {
+				$admin->handle_put_live_undo();
+				self::fail( $case . ': the handler went on.' );
+			} catch ( AbTestExit $exit ) {
+				self::assertSame( 'die', $exit->kind, $case );
+			}
+			self::assertFalse( get_option( AB_MCP_Put_Live::OPTION, false ), $case );
+		}
+
+		$steps = array(
+			'step' => static fn( bool $confirmed ) => AB_MCP_Put_Live::step( '', '', $confirmed ),
+			'undo' => static fn( bool $confirmed ) => AB_MCP_Put_Live::undo( self::PRINT, $confirmed ),
+		);
+		foreach ( $steps as $which => $step ) {
+			$said = $step( false );
+			self::assertInstanceOf( \WP_Error::class, $said, $which );
+			self::assertSame( 'ab_mcp_put_live_unconfirmed', $said->get_error_code(), $which );
+		}
 
 		$this->paired();
 		$this->on( 'staging' );
-		$said = AB_MCP_Put_Live::step( '', '', true );
-		self::assertInstanceOf( \WP_Error::class, $said, 'On the staging site.' );
-		self::assertStringContainsString( 'AlphaBridge → Staging', $said->get_error_message() );
+		foreach ( $steps as $which => $step ) {
+			$said = $step( true );
+			self::assertInstanceOf( \WP_Error::class, $said, $which . ': on the staging site.' );
+			self::assertStringContainsString( 'AlphaBridge → Staging', $said->get_error_message() );
+		}
 		$this->on( 'live' );
-		$said = AB_MCP_Put_Live::step( '', '', true );
-		self::assertInstanceOf( \WP_Error::class, $said, 'Without the confirmed key.' );
+		foreach ( $steps as $which => $step ) {
+			self::assertInstanceOf( \WP_Error::class, $step( true ), $which . ': without the confirmed key.' );
+		}
 		$this->anchored();
 		( new ReflectionProperty( \AB_MCP_Auth::class, 'current_token_hash' ) )->setValue( null, str_repeat( 'b', 64 ) );
-		$said = AB_MCP_Put_Live::step( '', '', true );
-		self::assertInstanceOf( \WP_Error::class, $said, 'For a token.' );
+		foreach ( $steps as $which => $step ) {
+			self::assertInstanceOf( \WP_Error::class, $step( true ), $which . ': for a token.' );
+		}
 		self::assertFalse( get_option( AB_MCP_Put_Live::OPTION, false ), 'Nothing kept.' );
 		self::assertNull( \AB_MCP_Sync_Pickup::state(), 'No fetching begun.' );
 	}

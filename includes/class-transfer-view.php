@@ -688,9 +688,9 @@ final class AB_MCP_Transfer_View {
 			}
 		}
 		if ( null !== $click && 'take' === $click['phase'] && ! $goes ) {
-			$html .= self::put_stopped( $click );
+			$html .= self::put_stopped( $click ) . self::undo_form( $click, false );
 		}
-		return $html . self::put_line( $put['line'] );
+		return $html . self::put_line( $put['line'], $click, $ok );
 	}
 
 	/**
@@ -764,21 +764,38 @@ final class AB_MCP_Transfer_View {
 
 	/**
 	 * The line of the newest click of the site that ended: sentence 10 with
-	 * its time and what went live, sentence 16 where the guard stopped it,
-	 * sentence 17 with the link to «More settings» → «Takeover», sentence
-	 * 21 with the titles.
+	 * its time and what went live, then for the person whose newest click
+	 * it is «Undo» (sentence 11; D), while it goes on with the mark, and
+	 * once it took every run back sentence 12 with its time; sentence 16
+	 * where the guard stopped it, sentence 17 with the link to «More
+	 * settings» → «Takeover», sentence 21 with the titles; after an Undo
+	 * its end (undo_said()) instead of sentences 17 and 21.
 	 *
-	 * @param array|null $line AB_MCP_Put_Live::shown() line.
+	 * @param array|null $line  AB_MCP_Put_Live::shown() line.
+	 * @param array|null $click AB_MCP_Put_Live::shown() click: the newest of the person.
+	 * @param bool       $ok    Whether the last step of the card went through (the mark only then).
 	 * @return string HTML, escaped.
 	 */
-	private static function put_line( $line ) {
-		if ( ! is_array( $line ) || 'done' !== $line['phase'] ) {
+	private static function put_line( $line, $click = null, $ok = true ) {
+		if ( ! is_array( $line ) || ! in_array( $line['phase'], array( 'done', 'undone' ), true ) ) {
 			return '';
 		}
+		$undo = is_array( $line['undo'] ?? null ) ? $line['undo'] : null;
+		$mine = ! empty( $line['mine'] ) && is_array( $click ) && (string) $click['id'] === (string) $line['id'];
 		/* translators: 1: date and time, 2: changes that went live. */
-		$html = '<p class="ab-ready__small ab-ready__line">' . esc_html( sprintf( _n( 'Put live %1$s (%2$d change)', 'Put live %1$s (%2$d changes)', (int) $line['done'], 'alphabridge-mcp' ), self::when( (int) $line['ended'] ), (int) $line['done'] ) ) . '</p>';
+		$html = '<div class="ab-ready__small ab-ready__line">' . esc_html( sprintf( _n( 'Put live %1$s (%2$d change)', 'Put live %1$s (%2$d changes)', (int) $line['done'], 'alphabridge-mcp' ), self::when( (int) $line['ended'] ), (int) $line['done'] ) );
+		if ( null !== $undo && (int) $undo['undone'] > 0 ) {
+			/* translators: %s: date and time the Undo ended. */
+			$html .= ' · ' . esc_html( sprintf( __( 'undone at %s', 'alphabridge-mcp' ), self::when( (int) $undo['undone'] ) ) );
+		} elseif ( $mine && null !== $undo && ( $undo['can'] || $undo['open'] ) ) {
+			$html .= ' · ' . self::undo_form( $line, $undo['open'] && $ok );
+		}
+		$html .= '</div>';
 		if ( $line['stop'] ) {
 			$html .= self::put_stopped( $line );
+		}
+		if ( 'undone' === $line['phase'] ) {
+			return $html . ( null === $undo || $undo['open'] ? '' : self::undo_end( $undo ) );
 		}
 		if ( (int) $line['left'] > 0 ) {
 			/* translators: %d: changes that did not go live. */
@@ -788,6 +805,83 @@ final class AB_MCP_Transfer_View {
 		if ( array() !== $named ) {
 			/* translators: %s: the titles, joined. */
 			$html .= '<p class="ab-note">' . esc_html( sprintf( _n( 'This was changed on the live site after you confirmed, so the copy did not replace it: %s. To put the copy\'s version live there as well, click Put this state live again.', 'These were changed on the live site after you confirmed, so the copy did not replace them: %s. To put the copy\'s version live there as well, click Put this state live again.', count( $named ), 'alphabridge-mcp' ), wp_sprintf( '%l', $named ) ) ) . '</p>';
+		}
+		return $html;
+	}
+
+	/**
+	 * «Undo» of a click (sentence 11; D): one form, its nonce bound to the
+	 * print of the click, no question first; with the mark while the Undo
+	 * goes on (its stand moves with each run taken back).
+	 *
+	 * @param array $click AB_MCP_Put_Live::shown() click or line.
+	 * @param bool  $marks Whether the form carries the mark.
+	 * @return string HTML, escaped; '' where the click offers no Undo.
+	 */
+	private static function undo_form( array $click, $marks ) {
+		$undo = is_array( $click['undo'] ?? null ) ? $click['undo'] : null;
+		if ( null === $undo || ! ( $undo['can'] || $marks ) ) {
+			return '';
+		}
+		$print = (string) $click['print'];
+		$html  = '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="ab-ready__undo" data-ab-auto-key="' . esc_attr( 'undo' . self::auto_key( 'undo|' . $print ) ) . '"';
+		if ( $marks ) {
+			$html .= self::auto_attrs( 'undo' . substr( (string) $click['id'], 0, 8 ) . ':' . (int) $undo['done'] . ':' . (int) $undo['moved'], self::AUTO_FRESH - ( time() - (int) $undo['moved'] ), true );
+		}
+		$html .= '>' . wp_nonce_field( 'ab_mcp_put_live_undo_' . $print, '_wpnonce', true, false ) . '<input type="hidden" name="action" value="ab_mcp_put_live_undo"><input type="hidden" name="state" value="' . esc_attr( $print ) . '">';
+		$html .= '<button class="ab-btn ab-btn--ghost ab-btn--sm" name="undo" value="go_on">' . esc_html( _x( 'Undo', 'button that takes a put-live back', 'alphabridge-mcp' ) ) . '</button>';
+		if ( $marks ) {
+			$html .= self::auto_line( '' );
+		}
+		return $html . '</form>';
+	}
+
+	/**
+	 * The end of an Undo (D), from its numbers (undo_said()): sentence 14
+	 * only where changed, later, gone, rest, unread and findings are 0 and
+	 * it was not held; else a sentence for each: 15 (changed and later), 23
+	 * (gone), 25 (rest), 26 (unread, findings, and the runs a held Undo did
+	 * not take back), and sentence 22 where another run of the site held it.
+	 *
+	 * @param array $undo AB_MCP_Put_Live::shown() undo.
+	 * @return string HTML, escaped.
+	 */
+	private static function undo_end( array $undo ) {
+		$open    = 'ab_mcp_sync_run_open' === (string) $undo['code'];
+		$held    = ! empty( $undo['held'] );
+		if ( ! $held && (int) $undo['pending'] > 0 ) {
+			// It rested before its end: «Undo» goes on, nothing is said yet.
+			return '';
+		}
+		$changed = (int) $undo['changed'] + (int) $undo['later'];
+		$partly  = (int) $undo['unread'] + (int) $undo['findings'] + ( $held && ! $open ? (int) $undo['pending'] : 0 );
+		$said    = array();
+		if ( $held && $open ) {
+			$said[] = __( 'Undo waits: another takeover is open on this site. Go on with it or abort it under More settings → Takeover, then click Undo again.', 'alphabridge-mcp' );
+		}
+		if ( $changed > 0 ) {
+			/* translators: %d: changes changed on the live site since the click. */
+			$said[] = sprintf( _n( 'Undone, except %d changed on the live site since: it stays as it is.', 'Undone, except %d changed on the live site since: they stay as they are.', $changed, 'alphabridge-mcp' ), $changed );
+		}
+		if ( (int) $undo['gone'] > 0 ) {
+			/* translators: %d: changes whose backup is no longer kept. */
+			$said[] = sprintf( _n( '%d change can no longer be undone: its backup is no longer kept. Under More settings → Takeover you see which; change it back by hand if needed.', '%d changes can no longer be undone: their backups are no longer kept. Under More settings → Takeover you see which; change them back by hand if needed.', (int) $undo['gone'], 'alphabridge-mcp' ), (int) $undo['gone'] );
+		}
+		if ( (int) $undo['rest'] > 0 ) {
+			/* translators: %d: new images that stay. */
+			$said[] = sprintf( _n( '%d new image stays on the live site, but nothing uses it any more. Delete it under Media if you do not need it.', '%d new images stay on the live site, but nothing uses them any more. Delete them under Media if you do not need them.', (int) $undo['rest'], 'alphabridge-mcp' ), (int) $undo['rest'] );
+		}
+		if ( $partly > 0 ) {
+			/* translators: %d: changes not undone in full. */
+			$said[] = sprintf( _n( '%d change could not be undone in full. What, and what to do, is under More settings → Takeover.', '%d changes could not be undone in full. What, and what to do, is under More settings → Takeover.', $partly, 'alphabridge-mcp' ), $partly );
+		}
+		if ( array() === $said && ! $held && 0 === (int) $undo['pending'] ) {
+			$said[] = __( 'Undone. Your live site is as it was before.', 'alphabridge-mcp' );
+		}
+		$html = '';
+		foreach ( $said as $one ) {
+			// A sentence that names «More settings» → «Takeover» leads there.
+			$html .= '<p class="ab-note">' . ( false !== strpos( $one, '→' ) ? '<a href="#' . esc_attr( AB_MCP_Transfer::ANCHOR ) . '">' . esc_html( $one ) . '</a>' : esc_html( $one ) ) . '</p>';
 		}
 		return $html;
 	}
