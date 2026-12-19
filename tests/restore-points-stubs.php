@@ -55,6 +55,12 @@ final class AbTestRestoreCalls {
 	/** @var string[] What the clean-up was asked. */
 	public $cleaned = array();
 
+	/** @var int|null Bytes of the images the marks of the live points name; null: unread. */
+	public $bytes = 0;
+
+	/** @var int[] Points with an open mark. */
+	public $open = array();
+
 	public function lock( $name, $seconds ) {
 		$point = 'point' === $name;
 		if ( $point && $this->busy ) {
@@ -134,6 +140,14 @@ final class AbTestRestoreCalls {
 			'marks'    => 0,
 			'unmarked' => 0,
 		);
+	}
+
+	public function image_bytes( array $numbers ) {
+		return $this->bytes;
+	}
+
+	public function open_points( array $numbers ) {
+		return array_values( array_intersect( $this->open, $numbers ) );
 	}
 
 	public function read_post( $id ) {

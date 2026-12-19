@@ -25,6 +25,11 @@
  *   (10 and 0) ten points that stay until removed (sentence 7). Without the
  *   filter again the points stay, and only «Save this state» is closed.
  *   Sentence 17 only where pro_offered().
+ * - R5 on the card (part 1d): where the images of the live points come to
+ *   more than the limit less 8 MB, the card says sentence 35; a point with
+ *   a note or an open mark says sentence 46 with the time of the change
+ *   instead of its small line (the gate itself against MariaDB:
+ *   RestorePointsPointsTest).
  * - PB3 (decision of the lead): on a database server that does not hold
  *   two named locks the card says so before any click, and no point is set.
  * - T6: the anchor in STAGING_ANCHORS; the two forms with their handlers
@@ -464,6 +469,36 @@ final class RestorePointsCardTest extends TestCase {
 		foreach ( array( '5.5.62', '5.6.51', '5.7.4', '10.0.1-MariaDB', '5.5.68-MariaDB', '', 'unknown' ) as $version ) {
 			self::assertFalse( AB_MCP_Restore_Points::two_locks( $version ), $version );
 		}
+	}
+
+	/* ------------------------------------------ R5 on the card (H4, H3) */
+
+	public function testWhenTheImagesComeToTheLimitTheCardSays35(): void {
+		$this->staging();
+		$this->card();
+		$this->db->bytes = 92 * 1048576;
+		self::assertStringNotContainsString( 'Full.', self::text( $this->card() ), 'Up to the limit less 8 MB: not full.' );
+		$this->db->bytes = 92 * 1048576 + 1;
+		$this->fresh();
+		self::assertStringContainsString( 'Full. Your AI pauses on this copy until you remove a restore point.', self::text( $this->card() ), 'Sentence 35.' );
+	}
+
+	public function testAnIncompletePointSays46WithTheTimeOfTheChangeInsteadOfItsSmallLine(): void {
+		$this->staging();
+		$this->card();
+		self::assertSame( 'rp_saved', $this->save() );
+		self::assertSame( 'rp_saved', $this->save() );
+		$state                             = $this->db->state();
+		$noted                             = (int) $state['points'][0]['time'] + 600;
+		$state['points'][0]['incomplete'] = $noted;
+		$this->db->row                     = serialize( $state );
+		$this->db->open                    = array( 2 );
+		$this->fresh();
+		$text = self::text( $this->card() );
+		$at   = new ReflectionMethod( AB_MCP_Admin::class, 'check_datetime' );
+		self::assertStringContainsString( 'incomplete: a change on ' . $at->invoke( null, $noted ) . ' could not be recorded. You cannot go back to this point; remove it with ✕.', $text, 'Sentence 46 with the time of the note.' );
+		self::assertSame( 2, substr_count( $text, 'You cannot go back to this point' ), 'The point with an open mark says it too.' );
+		self::assertSame( 1, substr_count( $text, 'saved by you' ), 'Only the complete point keeps its small line.' );
 	}
 
 	/* -------------------------------------------------- T6: the build */

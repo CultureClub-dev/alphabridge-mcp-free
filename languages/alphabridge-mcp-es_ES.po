@@ -12832,3 +12832,14 @@ msgstr "Hay otro cambio en curso en esta copia. Espera un minuto y vuelve a inte
 
 msgid "Restore points need a newer database server. Ask your host to update MySQL or MariaDB."
 msgstr "Los puntos de restauración necesitan un servidor de base de datos más reciente. Pide a tu hosting que actualice MySQL o MariaDB."
+# Restore points of a staging copy (S1, part 1d).
+
+msgid "Full. Your AI pauses on this copy until you remove a restore point."
+msgstr "Lleno. Tu IA se detiene en esta copia hasta que elimines un punto de restauración."
+
+msgid "Nothing was changed: the restore points of this staging copy are full. Ask the person to remove a restore point on the page AlphaBridge → Staging of this copy; then call this tool again."
+msgstr "No se ha cambiado nada: los puntos de restauración de esta copia de staging están llenos. Pide a la persona que elimine un punto de restauración en la página AlphaBridge → Staging de esta copia; después vuelve a llamar a esta herramienta."
+
+#, php-format
+msgid "incomplete: a change on %s could not be recorded. You cannot go back to this point; remove it with ✕."
+msgstr "incompleto: no se pudo registrar un cambio del %s. No puedes volver a este punto; elimínalo con ✕."

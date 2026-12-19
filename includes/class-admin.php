@@ -5087,10 +5087,11 @@ class AB_MCP_Admin {
 	 * do not hold here, one sentence says why and what to do (no pair 44,
 	 * no tables 52, not InnoDB 45, an older database server: before any
 	 * click). Otherwise the first point of the copy where it is missing
-	 * (F2 A), the head (sentences 2 and 3), a row for each point, newest
-	 * first, «Save this state» (closed when all are used, sentence 15), the
-	 * notes of points that expired (16) or ended (47), and sentence 17 with
-	 * «Get Pro» only where pro_offered().
+	 * (F2 A), the head (sentences 2 and 3), sentence 35 where the restore
+	 * points are full, a row for each point, newest first (an incomplete
+	 * one says sentence 46), «Save this state» (closed when all are used,
+	 * sentence 15), the notes of points that expired (16) or ended (47),
+	 * and sentence 17 with «Get Pro» only where pro_offered().
 	 *
 	 * @return string HTML, escaped.
 	 */
@@ -5122,10 +5123,14 @@ class AB_MCP_Admin {
 				$max
 			)
 		) . ' ' . esc_html__( 'Go back to a point: what was changed on this copy through WordPress after it is taken back.', 'alphabridge-mcp' ) . '</p>';
+		if ( AB_MCP_Restore_Points::full( $points ) ) {
+			$html .= '<p class="ab-rp__state">' . esc_html__( 'Full. Your AI pauses on this copy until you remove a restore point.', 'alphabridge-mcp' ) . '</p>';
+		}
 		if ( array() !== $points ) {
+			$since = AB_MCP_Restore_Points::incomplete( $points );
 			$html .= '<ul class="ab-rp__list">';
 			foreach ( array_reverse( $points, true ) as $number => $point ) {
-				$html .= self::restore_point_row( $point, is_array( $changes ) && isset( $changes[ $number ] ) ? (int) $changes[ $number ] : null, $asked === $number );
+				$html .= self::restore_point_row( $point, is_array( $changes ) && isset( $changes[ $number ] ) ? (int) $changes[ $number ] : null, $asked === $number, $since[ $number ] ?? 0 );
 			}
 			$html .= '</ul>';
 		}
@@ -5175,21 +5180,28 @@ class AB_MCP_Admin {
 
 	/**
 	 * A row of the card: when, how long it stays, who set it and how much
-	 * changed since, and ✕; for the point the page asks about, the question
+	 * changed since, and ✕; for an incomplete point sentence 46 instead of
+	 * who and how much; for the point the page asks about, the question
 	 * itself with «Yes, remove» and «Cancel» instead of ✕.
 	 *
-	 * @param array    $point   The point.
-	 * @param int|null $changes Objects changed since; null where unread.
-	 * @param bool     $asked   Whether the page asks about removing it.
+	 * @param array    $point      The point.
+	 * @param int|null $changes    Objects changed since; null where unread.
+	 * @param bool     $asked      Whether the page asks about removing it.
+	 * @param int      $incomplete Since when it is incomplete; 0: complete.
 	 * @return string HTML, escaped.
 	 */
-	private static function restore_point_row( array $point, $changes, $asked ) {
-		$when   = self::check_datetime( $point['time'] );
-		$small  = AB_MCP_Restore_Points::ORIGIN_HAND === $point['origin'] ? __( 'saved by you', 'alphabridge-mcp' ) : __( 'when the copy was made', 'alphabridge-mcp' );
-		$small .= null === $changes ? '' : ' · ' . ( 0 === $changes
-			? __( 'nothing changed since', 'alphabridge-mcp' )
-			/* translators: %d: pages, posts and other objects changed or made since the restore point. */
-			: sprintf( _n( '%d change since then', '%d changes since then', $changes, 'alphabridge-mcp' ), $changes ) );
+	private static function restore_point_row( array $point, $changes, $asked, $incomplete = 0 ) {
+		$when = self::check_datetime( $point['time'] );
+		if ( $incomplete > 0 ) {
+			/* translators: %s: date and time of the change that could not be recorded. */
+			$small = sprintf( __( 'incomplete: a change on %s could not be recorded. You cannot go back to this point; remove it with ✕.', 'alphabridge-mcp' ), self::check_datetime( $incomplete ) );
+		} else {
+			$small  = AB_MCP_Restore_Points::ORIGIN_HAND === $point['origin'] ? __( 'saved by you', 'alphabridge-mcp' ) : __( 'when the copy was made', 'alphabridge-mcp' );
+			$small .= null === $changes ? '' : ' · ' . ( 0 === $changes
+				? __( 'nothing changed since', 'alphabridge-mcp' )
+				/* translators: %d: pages, posts and other objects changed or made since the restore point. */
+				: sprintf( _n( '%d change since then', '%d changes since then', $changes, 'alphabridge-mcp' ), $changes ) );
+		}
 		$fields = '<input type="hidden" name="action" value="ab_mcp_restore_point_remove"><input type="hidden" name="point" value="' . esc_attr( (string) $point['number'] ) . '">' . wp_nonce_field( 'ab_mcp_restore_point_remove_' . $point['number'], '_wpnonce', true, false );
 		$html   = '<li class="ab-rp__point"><span class="ab-rp__time">' . esc_html( $when ) . '</span> <span class="ab-rp__left">' . esc_html( self::restore_point_left( $point['expires'] ) ) . '</span> <span class="ab-rp__small">' . esc_html( $small ) . '</span>';
 		if ( $asked ) {

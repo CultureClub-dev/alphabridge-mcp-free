@@ -84,6 +84,13 @@
  * goes back with a transaction of the caller), and so does an activation
  * of the plugin: what was changed while nothing recorded has no image.
  *
+ * THE ROOM (F, H4): where the images that marks of live points name come to
+ * more than bytes() (100 MB, a filter) less 8 MB, the restore points are
+ * full: the gate lets no writing tool run (sentence 36), the card says
+ * sentence 35, until a point falls. Recording itself never refuses.
+ * INCOMPLETE (C 4): a point with an open mark or a note in OPTION; the
+ * card says sentence 46 with the time of the change (incomplete()).
+ *
  * @package AlphaBridge_MCP
  */
 
@@ -136,6 +143,13 @@ final class AB_MCP_Restore_Points {
 	/** The points of the free edition and their days (Naht 1: two filters). */
 	const MAX_POINTS = 3;
 	const DAYS       = 7;
+
+	/**
+	 * The room of the images (F, H4): 100 MB, a filter may give another;
+	 * full is more than that less RESERVE, counted at the gate only.
+	 */
+	const BYTES   = 104857600;
+	const RESERVE = 8388608;
 
 	/** Who set a point: the first one of a confirmation, or a person. */
 	const ORIGIN_AUTO = 'auto';
@@ -568,7 +582,10 @@ final class AB_MCP_Restore_Points {
 	/**
 	 * Open marks for a post: its points are incomplete for good (Codex A4),
 	 * and no later change closes them (INSERT IGNORE, and marks_of() counts
-	 * them). Where not even they can be written, the note in OPTION.
+	 * them). Then the note in OPTION with the time of this change, which
+	 * the card says (sentence 46, PB8; a mark has no time) and after which
+	 * the point records nothing further (C 2: only complete points record);
+	 * where not even the open marks can be written, the note alone (C 4).
 	 *
 	 * @param int   $id     Post.
 	 * @param int[] $points Numbers.
@@ -576,8 +593,8 @@ final class AB_MCP_Restore_Points {
 	private static function open_marks( $id, array $points ) {
 		if ( ! self::calls()->insert_marks( 'post', (string) $id, $points, '' ) ) {
 			self::log( 'neither the image nor an open mark of post ' . $id . ' could be written for the points ' . implode( ',', $points ) );
-			self::note_incomplete( $points );
 		}
+		self::note_incomplete( $points );
 	}
 
 	/**
@@ -1465,13 +1482,16 @@ final class AB_MCP_Restore_Points {
 	 * point lock, POINT_WAIT seconds at most, even before the two tables
 	 * are there, and keeps it until release() after its call. Under it,
 	 * where points hold here, the first point of the confirmation is set
-	 * where it is missing.
+	 * where it is missing; then, where the restore points are full (F,
+	 * H4), the tool does not run, wp_undo neither (sentence 36), and the
+	 * lock is given back at once.
 	 *
 	 * @param string $name Tool.
 	 * @param array  $def  Its definition.
 	 * @return bool|WP_Error True where the lock is held (give it back with
 	 *                       release()), false where none is taken, the
-	 *                       refusal (sentence 37) where it was not had.
+	 *                       refusal where it was not had (sentence 37) or
+	 *                       the points are full (sentence 36; nothing held).
 	 */
 	public static function gate( $name, array $def ) {
 		if ( AB_MCP_Tool_Registry::is_read_only( $name, $def ) || AB_MCP_Staging::ROLE_STAGING !== AB_MCP_Staging::role() ) {
@@ -1485,8 +1505,85 @@ final class AB_MCP_Restore_Points {
 			if ( is_string( $first ) ) {
 				self::log( 'the first restore point of this staging copy was not set (' . $first . ')' );
 			}
+			if ( self::full() ) {
+				self::give_point_lock();
+				return new WP_Error( 'ab_mcp_restore_full', __( 'Nothing was changed: the restore points of this staging copy are full. Ask the person to remove a restore point on the page AlphaBridge → Staging of this copy; then call this tool again.', 'alphabridge-mcp' ) );
+			}
 		}
 		return true;
+	}
+
+	/* ------------------------------------------------ room, incomplete */
+
+	/**
+	 * The room of the images (F): BYTES; a filter may give another whole
+	 * number of bytes above RESERVE.
+	 *
+	 * @return int
+	 */
+	public static function bytes() {
+		/**
+		 * How many bytes the images of the restore points of a staging copy
+		 * may take before the assistant pauses there (S1, F); full is more
+		 * than this less 8 MB.
+		 *
+		 * @since 4.23.0
+		 *
+		 * @param int $bytes 104857600 (100 MB).
+		 */
+		$bytes = apply_filters( 'ab_mcp_restore_points_bytes', self::BYTES );
+		return is_numeric( $bytes ) && (int) $bytes > self::RESERVE ? (int) $bytes : self::BYTES;
+	}
+
+	/**
+	 * Whether the restore points are full (F, H4): the images that marks
+	 * of live points name (each once, a point that fell does not count, PB5)
+	 * come to more than bytes() less RESERVE. Asked at the gate and by the
+	 * card only; recording never asks (a change by hand, or a call that
+	 * runs, is always recorded). Where the images cannot be counted: not
+	 * full, and the error log says so.
+	 *
+	 * @param array|null $points Live points by number; null to read them.
+	 * @return bool
+	 */
+	public static function full( $points = null ) {
+		$points = null === $points ? self::live_points() : $points;
+		if ( array() === $points ) {
+			return false;
+		}
+		$used = self::calls()->image_bytes( array_keys( $points ) );
+		if ( null === $used ) {
+			self::log( 'the room of the restore points could not be counted' );
+			return false;
+		}
+		return (int) $used > self::bytes() - self::RESERVE;
+	}
+
+	/**
+	 * Since when each point is incomplete (C 4, F; sentence 46): the time of
+	 * its note in OPTION; where only an open mark says it (the note could
+	 * not be written), the time of the point, the earliest the change can
+	 * have been. 0 for a complete point.
+	 *
+	 * @param array $points Points by number.
+	 * @return array<int,int>
+	 */
+	public static function incomplete( array $points ) {
+		$out = array();
+		foreach ( $points as $number => $point ) {
+			$out[ (int) $number ] = (int) $point['incomplete'];
+		}
+		$open = array() === $points ? array() : self::calls()->open_points( array_keys( $points ) );
+		if ( null === $open ) {
+			self::log( 'the open marks of the restore points could not be read' );
+			$open = array();
+		}
+		foreach ( $open as $number ) {
+			if ( isset( $out[ (int) $number ] ) && 0 === $out[ (int) $number ] ) {
+				$out[ (int) $number ] = (int) $points[ $number ]['time'];
+			}
+		}
+		return $out;
 	}
 
 	/**
@@ -2282,6 +2379,32 @@ final class AB_MCP_Restore_Points_Calls {
 			$out[ $number ] += isset( $rows[0]['n'] ) ? (int) $rows[0]['n'] : 0;
 		}
 		return $out;
+	}
+
+	/**
+	 * The bytes of the images that marks of these points name, each image
+	 * once (see AB_MCP_Restore_Points::full()).
+	 *
+	 * @param int[] $numbers Points.
+	 * @return int|null Null where it could not be counted.
+	 */
+	public function image_bytes( array $numbers ) {
+		$images = AB_MCP_Restore_Points::table( 'images' );
+		$marks  = AB_MCP_Restore_Points::table( 'marks' );
+		$rows   = self::select( "SELECT COALESCE( SUM( length ), 0 ) AS n FROM `$images` WHERE sha IN ( SELECT sha FROM `$marks` WHERE sha <> '' AND point IN ( " . implode( ', ', array_map( 'intval', $numbers ) ) . ' ) )' );
+		return null === $rows || ! isset( $rows[0]['n'] ) ? null : (int) $rows[0]['n'];
+	}
+
+	/**
+	 * Which of these points have an open mark.
+	 *
+	 * @param int[] $numbers Points.
+	 * @return int[]|null Null where the marks could not be read.
+	 */
+	public function open_points( array $numbers ) {
+		$marks = AB_MCP_Restore_Points::table( 'marks' );
+		$rows  = self::select( "SELECT DISTINCT point FROM `$marks` WHERE sha = '' AND point IN ( " . implode( ', ', array_map( 'intval', $numbers ) ) . ' )' );
+		return null === $rows ? null : array_map( 'intval', array_column( $rows, 'point' ) );
 	}
 
 	/**

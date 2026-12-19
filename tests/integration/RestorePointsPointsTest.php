@@ -7,7 +7,12 @@
  * left in pieces under the point lock; an image that a new mark takes up
  * again while the clean-up runs stays (n2); a point waits for a writing
  * tool that runs, also where the tool began before there were tables (A1
- * rest). On site A, whose role is staging with site B as its pair; the
+ * rest). Part 1d (R5): with the restore points full no writing tool runs,
+ * wp_undo neither, a reading one does, a change by hand is recorded, and
+ * after ✕ the tool runs again; where an image cannot be written the point
+ * is incomplete since that change and a later point is complete; a request
+ * that stops right after its image leaves the page and the point as they
+ * were. On site A, whose role is staging with site B as its pair; the
  * other request is a process of its own (bin/site-call.php).
  *
  * @package AlphaBridge_MCP
@@ -243,7 +248,185 @@ final class RestorePointsPointsTest extends TestCase {
 		self::assertSame( 'By the tool', $wpdb->get_var( $wpdb->prepare( "SELECT post_title FROM {$wpdb->posts} WHERE ID = %d", $id ) ) );
 	}
 
+	/* --------------------------------------------------- R5 (part 1d) */
+
+	/**
+	 * R5 (H4, A1): full means the images that marks of live points name
+	 * come to more than the limit less 8 MB (here the limit by its filter
+	 * 8 MB and 4 KB: the image of a page with 20 KB of text that does not
+	 * pack is full, that of a small page is not). Then no writing tool
+	 * runs, wp_undo neither: sentence 36, the point lock given back, the
+	 * page unchanged. A reading tool runs; a change by hand is recorded all
+	 * the same. After ✕ of the point that holds the big image the writing
+	 * tool runs.
+	 */
+	public function testWhenTheRestorePointsAreFullNoWritingToolRunsUntilOneIsRemoved(): void {
+		global $wpdb;
+		$id    = self::page();
+		$other = self::page();
+		$third = self::page();
+		self::assertIsInt( add_post_meta( $id, 'ab_big', bin2hex( random_bytes( 10240 ) ) ) );
+		\AB_MCP_Settings::set( \AB_MCP_Site_Mode::KEY, \AB_MCP_Site_Mode::FULL );
+		$point = AB_MCP_Restore_Points::set_point( AB_MCP_Restore_Points::ORIGIN_HAND, self::admin() );
+		self::assertIsArray( $point );
+		$limit = static function () {
+			return 8 * 1048576 + 4096;
+		};
+		add_filter( 'ab_mcp_restore_points_bytes', $limit );
+		try {
+			self::assertIsInt( wp_update_post( array( 'ID' => $id, 'post_title' => 'By hand' ), true ) );
+			AB_MCP_Restore_Points::forget();
+			$ran  = 0;
+			$tool = static function ( string $name ) use ( $other, &$ran ) {
+				$def = array(
+					'capability' => 'edit_posts',
+					'callback'   => static function () use ( $other, &$ran ) {
+						++$ran;
+						wp_update_post( array( 'ID' => $other, 'post_title' => 'By the tool' ) );
+						return array( 'updated' => true );
+					},
+				);
+				return AB_MCP_REST_Controller::run_tool( $name, $def, array() );
+			};
+			foreach ( array( 'wp_update_post', 'wp_undo' ) as $name ) {
+				$answer = $tool( $name );
+				self::assertInstanceOf( \WP_Error::class, $answer, $name );
+				self::assertSame( 'ab_mcp_restore_full', $answer->get_error_code(), $name . ': ' . $answer->get_error_message() );
+				self::assertSame( 'Nothing was changed: the restore points of this staging copy are full. Ask the person to remove a restore point on the page AlphaBridge → Staging of this copy; then call this tool again.', $answer->get_error_message(), $name . ': sentence 36' );
+				self::assertSame( '1', (string) $wpdb->get_var( $wpdb->prepare( 'SELECT IS_FREE_LOCK( %s )', AB_MCP_Restore_Points::point_lock_name() ) ), $name . ': the point lock is given back' );
+				AB_MCP_Restore_Points::forget();
+			}
+			self::assertSame( 0, $ran, 'no writing tool ran' );
+			self::assertSame( 'At the point', $wpdb->get_var( $wpdb->prepare( "SELECT post_title FROM {$wpdb->posts} WHERE ID = %d", $other ) ) );
+			$read = AB_MCP_REST_Controller::run_tool(
+				'wp_get_post',
+				array(
+					'capability' => 'edit_posts',
+					'callback'   => static function () {
+						return array( 'read' => true );
+					},
+				),
+				array()
+			);
+			self::assertSame( array( 'read' => true ), $read, 'a reading tool runs' );
+			self::assertIsInt( wp_update_post( array( 'ID' => $third, 'post_title' => 'By hand too' ), true ) );
+			self::assertSame( 1, (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM `' . AB_MCP_Restore_Points::table( 'marks' ) . "` WHERE kind = 'post' AND object_id = %s AND point = %d AND sha <> ''", (string) $third, (int) $point['number'] ) ), 'a change by hand is recorded also when full' );
+
+			self::assertTrue( AB_MCP_Restore_Points::remove_point( (int) $point['number'] ) );
+			AB_MCP_Restore_Points::forget();
+			$answer = $tool( 'wp_update_post' );
+			self::assertSame( array( 'updated' => true ), $answer, is_wp_error( $answer ) ? $answer->get_error_message() : 'after ✕ the tool runs' );
+			self::assertSame( 1, $ran );
+		} finally {
+			remove_filter( 'ab_mcp_restore_points_bytes', $limit );
+		}
+	}
+
+	/**
+	 * R5 (H3): where the image of a change cannot be written, the change
+	 * stands, the mark goes in open and the point notes since when it is
+	 * incomplete (the card says sentence 46 with that time); a point set
+	 * later is complete and records the next change.
+	 */
+	public function testWhereAnImageCannotBeWrittenThePointIsIncompleteAndALaterOneIsComplete(): void {
+		global $wpdb;
+		$id    = self::page();
+		$first = AB_MCP_Restore_Points::set_point( AB_MCP_Restore_Points::ORIGIN_HAND, self::admin() );
+		self::assertIsArray( $first );
+		AB_MCP_Test_Seam::install(
+			AB_MCP_Restore_Points::class,
+			'naht_restore_points',
+			new AB_MCP_Restore_Points_Calls(),
+			array(
+				array(
+					'method' => 'write_pieces',
+					'kind'   => 'return',
+					'value'  => false,
+				),
+			)
+		);
+		$from = time();
+		self::assertIsInt( wp_update_post( array( 'ID' => $id, 'post_title' => 'After the point' ), true ) );
+		AB_MCP_Test_Seam::restore_all();
+		AB_MCP_Restore_Points::forget();
+		self::assertSame( 'After the point', $wpdb->get_var( $wpdb->prepare( "SELECT post_title FROM {$wpdb->posts} WHERE ID = %d", $id ) ), 'the change stands' );
+		$state = AB_MCP_Restore_Points::read_state();
+		self::assertIsArray( $state );
+		self::assertGreaterThanOrEqual( $from, $state['points'][ (int) $first['number'] ]['incomplete'], 'the point notes since when it is incomplete' );
+		self::assertSame( array( (string) $first['number'] => '' ), self::marks_of( $id ), 'an open mark' );
+
+		$second = AB_MCP_Restore_Points::set_point( AB_MCP_Restore_Points::ORIGIN_HAND, self::admin() );
+		self::assertIsArray( $second );
+		self::assertIsInt( wp_update_post( array( 'ID' => $id, 'post_title' => 'After the second point' ), true ) );
+		AB_MCP_Restore_Points::forget();
+		$marks = self::marks_of( $id );
+		self::assertSame( 64, strlen( $marks[ (string) $second['number'] ] ?? '' ), 'the later point has a closed mark' );
+		$points     = AB_MCP_Restore_Points::read_state()['points'];
+		$incomplete = AB_MCP_Restore_Points::incomplete( $points );
+		self::assertGreaterThanOrEqual( $from, $incomplete[ (int) $first['number'] ] );
+		self::assertSame( 0, $incomplete[ (int) $second['number'] ], 'the later point is complete' );
+	}
+
+	/**
+	 * R5 (H3): a request that stops right after it wrote the image, before
+	 * its mark and its change, leaves the page as it was, no mark, and the
+	 * point complete; the image without a mark is the clean-up's.
+	 */
+	public function testARequestThatStopsAfterTheImageLeavesThePageAndThePointAsTheyWere(): void {
+		$id    = self::page();
+		$point = AB_MCP_Restore_Points::set_point( AB_MCP_Restore_Points::ORIGIN_HAND, self::admin() );
+		self::assertIsArray( $point );
+		$before = self::rows( $id );
+		AB_MCP_IT_Process::abort(
+			'a',
+			array(
+				'seams' => array(
+					array(
+						'owner'    => AB_MCP_Restore_Points::class,
+						'property' => 'naht_restore_points',
+						'real'     => 'AB_MCP_Restore_Points_Calls',
+						'faults'   => array(
+							array(
+								'method' => 'write_pieces',
+								'kind'   => 'abort',
+								'when'   => 'after',
+								'point'  => 'nach-dem-bild',
+								'mode'   => 'no_shutdown',
+							),
+						),
+					),
+				),
+				'calls' => array(
+					array(
+						'call' => 'wp_update_post',
+						'args' => array(
+							array(
+								'ID'         => $id,
+								'post_title' => 'Never',
+							),
+						),
+					),
+				),
+			)
+		);
+		AB_MCP_Restore_Points::forget();
+		self::assertSame( $before, self::rows( $id ), 'the change did not happen' );
+		self::assertSame( 0, self::rows_in( 'marks' ), 'no mark' );
+		self::assertGreaterThan( 0, self::rows_in( 'images' ), 'the image stands without a mark' );
+		self::assertSame( 0, AB_MCP_Restore_Points::read_state()['points'][ (int) $point['number'] ]['incomplete'], 'the point stays complete' );
+	}
+
 	/* ------------------------------------------------------------ helpers */
+
+	/** The marks of a post: point => sha ('' for open). */
+	private static function marks_of( int $id ): array {
+		global $wpdb;
+		$out = array();
+		foreach ( (array) $wpdb->get_results( $wpdb->prepare( 'SELECT point, sha FROM `' . AB_MCP_Restore_Points::table( 'marks' ) . "` WHERE kind = 'post' AND object_id = %s ORDER BY point", (string) $id ), ARRAY_A ) as $row ) {
+			$out[ (string) $row['point'] ] = (string) $row['sha'];
+		}
+		return $out;
+	}
 
 	private static function admin(): int {
 		return (int) AB_MCP_IT_Sites::site( 'a' )['admin']['user_id'];
