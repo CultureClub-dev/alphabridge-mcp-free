@@ -115,6 +115,10 @@ final class AbTestRestoreCalls {
 	public function option_unlock() {
 	}
 
+	public function in_transaction() {
+		return false;
+	}
+
 	public function problems() {
 		return $this->problems;
 	}
