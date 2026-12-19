@@ -12682,3 +12682,24 @@ msgstr "A função guardada aqui não está confirmada para este endereço. Conf
 
 msgid "WP_HOME in wp-config.php names %1$s, but this site is stored as %2$s. AlphaBridge reads this site as %1$s. Ask your host to correct or remove WP_HOME."
 msgstr "WP_HOME no wp-config.php indica %1$s, mas este site está guardado como %2$s. O AlphaBridge lê este site como %1$s. Peça ao seu fornecedor de alojamento que corrija ou remova WP_HOME."
+
+msgid "Off at this address. Visitors see this site."
+msgstr "Desativada neste endereço. Os visitantes veem este site."
+
+msgid "A preview protection is stored on this site, but it does not apply at this address. Visitors see this site."
+msgstr "Está guardada neste site uma proteção da pré-visualização, mas não se aplica neste endereço. Os visitantes veem este site."
+
+msgid "Search engines are still discouraged. Switch off to set that back, or switch on to protect this site."
+msgstr "Os motores de pesquisa continuam desencorajados. Desative para repor a definição, ou ative para proteger este site."
+
+msgid "Open Preview protection"
+msgstr "Abrir Proteção da pré-visualização"
+
+msgid "Search engines are still kept away from this site, as they were on the staging site."
+msgstr "Os motores de pesquisa continuam afastados deste site, tal como no site de staging."
+
+msgid "Let search engines index this site again"
+msgstr "Permitir novamente que os motores de pesquisa indexem este site"
+
+msgid "Keep search engines away"
+msgstr "Manter os motores de pesquisa afastados"

@@ -68,6 +68,21 @@ class AB_MCP_Settings {
 	const INHERITED_ADDRESS = 'address';
 
 	/**
+	 * Key in OPT_OPTIONS: the record of the preview protection
+	 * (AB_MCP_Preview_Protection::KEY), named here for store_staging(),
+	 * which holds its state in the one write of the role.
+	 */
+	const KEY_PREVIEW = 'preview_protection';
+
+	/**
+	 * The mark of «another address», 64 zeros, the mark of no site: a
+	 * preview protection that did not apply when a role was confirmed here
+	 * is held with it (store_staging()) and never applies again until a
+	 * person or a tool switches it on at this address.
+	 */
+	const MARK_ELSEWHERE = '0000000000000000000000000000000000000000000000000000000000000000';
+
+	/**
 	 * Default options. These are fixed product defaults; the abuse-protection
 	 * limits and the always-on behaviours are intentionally not exposed in the
 	 * admin UI (owners can still override them via the documented filters).
@@ -499,9 +514,12 @@ class AB_MCP_Settings {
 	/**
 	 * Store the record of role and pair (AB_MCP_Staging::save_locked()) with
 	 * the mark of this address, and where the push state held before, that
-	 * mark as MARK_PUSHED too: one write of OPT_OPTIONS. Where the option
-	 * home names no site, the record is stored without a mark, and so is
-	 * not confirmed here.
+	 * mark as MARK_PUSHED too, together with a preview protection switched
+	 * on without the mark of this site, held as it holds: one write of
+	 * OPT_OPTIONS, so a role is never stored new beside a protection as it
+	 * was. Where the option home names no site, the record is stored
+	 * without a mark, and so is not confirmed here, and the protection
+	 * stays as it is.
 	 *
 	 * @param array $record The record to store.
 	 * @param bool  $pushed Whether the push state held before this write.
@@ -515,7 +533,78 @@ class AB_MCP_Settings {
 				$record[ self::MARK_PUSHED ] = $mark;
 			}
 		}
-		self::set( self::KEY_STAGING, $record );
+		$opts = get_option( self::OPT_OPTIONS, array() );
+		$opts = wp_parse_args( is_array( $opts ) ? $opts : array(), self::defaults() );
+		// The preview protection, read now, right before the one write, and
+		// held as it holds at this instant, with the record as stored before
+		// it: a role confirmed here never makes an inherited protection apply
+		// again, nor stops one that applies. One of this site is written as
+		// it is.
+		$preview = isset( $opts[ self::KEY_PREVIEW ] ) ? $opts[ self::KEY_PREVIEW ] : null;
+		if ( '' !== $mark && self::preview_stored_on( $preview ) && ! self::names_this_site( isset( $preview[ self::MARK ] ) ? $preview[ self::MARK ] : null ) ) {
+			$preview[ self::MARK ]      = self::preview_applies( $preview, isset( $opts[ self::KEY_STAGING ] ) ? $opts[ self::KEY_STAGING ] : array() ) ? $mark : self::MARK_ELSEWHERE;
+			$opts[ self::KEY_PREVIEW ] = $preview;
+		}
+		$opts[ self::KEY_STAGING ] = $record;
+		update_option( self::OPT_OPTIONS, $opts );
+	}
+
+	/* ------------------------------------------------------ Preview protection */
+
+	/**
+	 * Is a stored record of the preview protection switched on: exactly true
+	 * under on, with a hash? Anything else reads as off, so a broken record
+	 * never locks (AB_MCP_Preview_Protection::state()).
+	 *
+	 * @param mixed $raw The record as stored.
+	 * @return bool
+	 */
+	public static function preview_stored_on( $raw ) {
+		return is_array( $raw ) && isset( $raw['on'], $raw['hash'] ) && true === $raw['on'] && is_string( $raw['hash'] ) && '' !== $raw['hash'];
+	}
+
+	/**
+	 * Does a stored preview protection apply at this address? Where its mark
+	 * names this site, always; where it is the mark of another address
+	 * (MARK_ELSEWHERE), never; otherwise (the mark of another site, or none)
+	 * by the copy rule: the stored role is staging and the stored pair names
+	 * another site than this one, a copy that moved. A protection that came
+	 * with a push (the pair names this site) or from another address without
+	 * a pair does not apply: the live site is never locked by the protection
+	 * of its staging copy. Whether it is switched on is
+	 * preview_stored_on()'s to say.
+	 *
+	 * @param mixed      $preview The record of the protection as stored.
+	 * @param array|null $staging The record of role and pair as stored; null reads it.
+	 * @return bool
+	 */
+	public static function preview_applies( $preview, $staging = null ) {
+		$mark = is_array( $preview ) && isset( $preview[ self::MARK ] ) ? $preview[ self::MARK ] : null;
+		if ( self::names_this_site( $mark ) ) {
+			return true;
+		}
+		if ( self::MARK_ELSEWHERE === $mark ) {
+			return false;
+		}
+		return self::pair_names_another_site( null === $staging ? self::get( self::KEY_STAGING, array() ) : $staging );
+	}
+
+	/**
+	 * The copy rule: the stored role is staging and the stored pair names a
+	 * site other than this one, in the form of site_form().
+	 *
+	 * @param mixed $raw The record of role and pair as stored.
+	 * @return bool
+	 */
+	private static function pair_names_another_site( $raw ) {
+		if ( ! is_array( $raw ) || ! isset( $raw['role'], $raw['pair'] ) || ! is_array( $raw['role'] ) || ! is_array( $raw['pair'] ) ) {
+			return false;
+		}
+		if ( ! isset( $raw['role']['value'], $raw['pair']['partner_url'] ) || 'staging' !== $raw['role']['value'] ) {
+			return false;
+		}
+		$partner = self::site_form( $raw['pair']['partner_url'] );
+		return '' !== $partner && self::site_form( get_option( 'home' ) ) !== $partner;
 	}
 
 	/* ------------------------------------------------------------------ Tokens */

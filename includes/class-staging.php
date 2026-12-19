@@ -976,13 +976,16 @@ class AB_MCP_Staging {
 			}
 		}
 
-		$protected = AB_MCP_Preview_Protection::is_on();
-		if ( $protected ) {
+		// An inherited protection (AB_MCP_Preview_Protection::state()) set
+		// the 0 of blog_public on the staging site it came from: while it is
+		// stored, the 0 says nothing about this site.
+		$protection = AB_MCP_Preview_Protection::state();
+		if ( $protection['on'] ) {
 			$hints[] = array(
 				'source'  => 'preview_protection',
 				'finding' => __( 'The preview protection is on.', 'alphabridge-mcp' ),
 			);
-		} elseif ( '0' === (string) get_option( 'blog_public', '1' ) ) {
+		} elseif ( ! $protection['inherited'] && '0' === (string) get_option( 'blog_public', '1' ) ) {
 			$hints[] = array(
 				'source'  => 'blog_public',
 				'finding' => __( 'Search engines are discouraged (blog_public is 0).', 'alphabridge-mcp' ),
@@ -1285,6 +1288,9 @@ class AB_MCP_Staging {
 			'enabled' => $protection['enabled'],
 			'since'   => $protection['since'],
 		);
+		if ( ! empty( $protection['inherited'] ) ) {
+			$out['preview_protection']['inherited'] = true;
+		}
 		$out['blog_public']        = $protection['blog_public'];
 
 		$items            = self::checklist( $out['role']['value'], $out['pair'], $partner_check, $protection['enabled'], $out['host'] );
@@ -1294,6 +1300,9 @@ class AB_MCP_Staging {
 		$out['warnings'] = array();
 		if ( self::ROLE_PRODUCTION === $out['role']['value'] && $protection['enabled'] ) {
 			$out['warnings'][] = __( 'The preview protection is on, but this site is confirmed as the production site: its visitors see the password page.', 'alphabridge-mcp' );
+		}
+		if ( ! empty( $protection['inherited'] ) ) {
+			$out['warnings'][] = __( 'A preview protection is stored on this site, but it does not apply at this address. Visitors see this site.', 'alphabridge-mcp' );
 		}
 		// The takeover (Z8, decision 35, branch 12): the key, the anchor,
 		// the run that is not closed, an interrupted one with its journal,

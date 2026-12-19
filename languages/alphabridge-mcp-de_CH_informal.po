@@ -12682,3 +12682,24 @@ msgstr "Die hier gespeicherte Rolle ist für diese Adresse nicht bestätigt. Bes
 
 msgid "WP_HOME in wp-config.php names %1$s, but this site is stored as %2$s. AlphaBridge reads this site as %1$s. Ask your host to correct or remove WP_HOME."
 msgstr "WP_HOME in der wp-config.php nennt %1$s, gespeichert ist diese Website aber als %2$s. AlphaBridge liest diese Website als %1$s. Bitte deinen Hoster, WP_HOME zu berichtigen oder zu entfernen."
+
+msgid "Off at this address. Visitors see this site."
+msgstr "An dieser Adresse aus. Besucher sehen diese Website."
+
+msgid "A preview protection is stored on this site, but it does not apply at this address. Visitors see this site."
+msgstr "Auf dieser Website ist ein Vorschau-Schutz gespeichert, der an dieser Adresse nicht gilt. Besucher sehen diese Website."
+
+msgid "Search engines are still discouraged. Switch off to set that back, or switch on to protect this site."
+msgstr "Suchmaschinen werden noch abgehalten. Schalte aus, um das zurückzusetzen, oder schalte ein, um diese Website zu schützen."
+
+msgid "Open Preview protection"
+msgstr "Vorschau-Schutz öffnen"
+
+msgid "Search engines are still kept away from this site, as they were on the staging site."
+msgstr "Suchmaschinen werden von dieser Website noch ferngehalten, wie auf der Staging-Site."
+
+msgid "Let search engines index this site again"
+msgstr "Suchmaschinen wieder zulassen"
+
+msgid "Keep search engines away"
+msgstr "Suchmaschinen weiter fernhalten"

@@ -843,7 +843,8 @@ class AB_MCP_Tools_Staging extends AB_MCP_Tools_Base {
 		$page_cache = null;
 
 		if ( false === $enabled ) {
-			if ( $state['on'] ) {
+			// An inherited protection too (state()): it goes the way of off.
+			if ( $state['on'] || $state['inherited'] ) {
 				$off        = AB_MCP_Preview_Protection::disable( $user_id, AB_MCP_Preview_Protection::SOURCE_TOOL );
 				$changed    = $off['changed'];
 				$page_cache = $off['page_cache'];

@@ -203,6 +203,7 @@ class AB_MCP_Admin {
 		add_action( 'admin_post_ab_mcp_terms_notice', array( $this, 'handle_terms_notice_dismiss' ) );
 		add_action( 'admin_notices', array( $this, 'mode_notice' ) );
 		add_action( 'admin_notices', array( $this, 'review_notice' ) );
+		add_action( 'admin_notices', array( $this, 'preview_notice' ) );
 		add_action( 'admin_post_ab_mcp_token', array( $this, 'handle_token' ) );
 		add_action( 'admin_post_ab_mcp_connection_settings', array( $this, 'handle_connection_settings' ) );
 		add_action( 'admin_post_ab_mcp_firewall_check', array( $this, 'handle_firewall_check' ) );
@@ -634,6 +635,53 @@ class AB_MCP_Admin {
 			return;
 		}
 		echo $this->mode_notice_html( true ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside mode_notice_html().
+	}
+
+	/**
+	 * The notice about a preview protection stored on this site that does
+	 * not apply at this address (AB_MCP_Preview_Protection::state(): it came
+	 * with the database of a staging copy pushed to the live site), on the
+	 * admin screens of administrators while it is stored: visitors see the
+	 * site, what about search engines (preview_inherited_html()), and the
+	 * way to the section. Switching the protection on or off ends it, over
+	 * either button of sentence 10 too.
+	 */
+	public function preview_notice() {
+		if ( ! current_user_can( 'manage_options' ) || ! AB_MCP_Preview_Protection::state()['inherited'] ) {
+			return;
+		}
+		$html  = '<div class="notice notice-warning ab-preview-notice"><p>' . esc_html__( 'A preview protection is stored on this site, but it does not apply at this address. Visitors see this site.', 'alphabridge-mcp' ) . '</p>';
+		$html .= $this->preview_inherited_html( true );
+		$html .= '<p><a href="' . esc_url( AB_MCP_Guidance::settings_url( AB_MCP_Preview_Protection::ANCHOR ) ) . '">' . esc_html__( 'Open Preview protection', 'alphabridge-mcp' ) . '</a></p></div>';
+		echo $html; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped above.
+	}
+
+	/**
+	 * For a preview protection stored here that does not apply at this
+	 * address: while blog_public is 0, sentence 4b; after a push the pair
+	 * proves, where AlphaBridge set the 0 (AB_MCP_Preview_Protection::
+	 * kept_away(), F2), sentence 10 with its two buttons instead, which send
+	 * the form of the protection (handle_preview_protection()): off sets
+	 * blog_public back, keep leaves it. Nothing while search engines may
+	 * index the site.
+	 *
+	 * @param bool $notice For the notice (buttons of wp-admin), or the section.
+	 * @return string HTML, escaped.
+	 */
+	private function preview_inherited_html( $notice ) {
+		if ( AB_MCP_Preview_Protection::kept_away() ) {
+			$html  = '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="ab-preview__kept">';
+			$html .= '<p>' . esc_html__( 'Search engines are still kept away from this site, as they were on the staging site.', 'alphabridge-mcp' ) . '</p><p>';
+			$html .= wp_nonce_field( 'ab_mcp_preview_protection', '_wpnonce', true, false );
+			$html .= '<input type="hidden" name="action" value="ab_mcp_preview_protection">';
+			$html .= '<button type="submit" class="' . ( $notice ? 'button button-primary' : 'ab-btn' ) . '" name="preview" value="off">' . esc_html__( 'Let search engines index this site again', 'alphabridge-mcp' ) . '</button> ';
+			$html .= '<button type="submit" class="' . ( $notice ? 'button' : 'ab-btn ab-btn--ghost' ) . '" name="preview" value="keep">' . esc_html__( 'Keep search engines away', 'alphabridge-mcp' ) . '</button>';
+			return $html . '</p></form>';
+		}
+		if ( AB_MCP_Preview_Protection::discouraged() ) {
+			return '<p>' . esc_html__( 'Search engines are still discouraged. Switch off to set that back, or switch on to protect this site.', 'alphabridge-mcp' ) . '</p>';
+		}
+		return '';
 	}
 
 	/**
@@ -1379,7 +1427,10 @@ class AB_MCP_Admin {
 	}
 
 	/**
-	 * The form of the preview protection (AB_MCP_Preview_Protection): off.
+	 * The form of the preview protection (AB_MCP_Preview_Protection): off,
+	 * and keep for «Keep search engines away» of sentence 10
+	 * (preview_inherited_html()), which lets an inherited protection go and
+	 * leaves blog_public as it is (AB_MCP_Preview_Protection::keep()).
 	 * Switching off takes a password away and shows nothing new, so it is a
 	 * plain form; on and a new password, which show the password once, run
 	 * over ajax (ajax_preview_protection()). Any other value changes nothing.
@@ -1391,6 +1442,9 @@ class AB_MCP_Admin {
 		if ( 'off' === $choice ) {
 			AB_MCP_Preview_Protection::disable( get_current_user_id(), AB_MCP_Preview_Protection::SOURCE_FORM );
 			$this->redirect( 'preview_off', AB_MCP_Preview_Protection::ANCHOR );
+		}
+		if ( 'keep' === $choice ) {
+			AB_MCP_Preview_Protection::keep( get_current_user_id(), AB_MCP_Preview_Protection::SOURCE_FORM );
 		}
 		$this->redirect( 'saved', AB_MCP_Preview_Protection::ANCHOR );
 	}
@@ -2747,12 +2801,19 @@ class AB_MCP_Admin {
 	 * @return string HTML, escaped.
 	 */
 	private function preview_section_html() {
-		$on = AB_MCP_Preview_Protection::is_on();
+		$state = AB_MCP_Preview_Protection::state();
+		$on    = $state['on'];
 
 		$html  = '<div class="ab-staging ab-preview" id="' . esc_attr( AB_MCP_Preview_Protection::ANCHOR ) . '">';
 		$html .= '<h3 class="ab-setting__title">' . esc_html__( 'Preview protection', 'alphabridge-mcp' ) . '</h3>';
 		$html .= '<p class="ab-note">' . esc_html__( 'For a staging site: visitors without a login see a password page instead of the site, and search engines are told to stay away. Signed-in users, connected apps and the hub keep working as before.', 'alphabridge-mcp' ) . '</p>';
 		$html .= '<p class="ab-direct__status ab-preview-status">' . esc_html( $this->preview_status_text() ) . '</p>';
+		// A protection stored that does not apply at this address: what
+		// about search engines, with the two buttons of F2 where they are
+		// due. Switched on over ajax, it goes (admin.js shows data-when="on").
+		if ( $state['inherited'] ) {
+			$html .= '<div class="ab-preview__inherited" data-when="off">' . $this->preview_inherited_html( false ) . '</div>';
+		}
 
 		// The password, shown once after switching on or renewing (admin.js
 		// fills it from the ajax answer); hidden until then.
@@ -2764,7 +2825,8 @@ class AB_MCP_Admin {
 		$html .= '<div class="ab-preview__actions">';
 		$html .= '<button type="button" class="ab-btn ab-preview-ajax" data-preview="on" data-when="off"' . ( $on ? ' hidden' : '' ) . '>' . esc_html__( 'Switch on', 'alphabridge-mcp' ) . '</button> ';
 		$html .= '<button type="button" class="ab-btn ab-btn--ghost ab-preview-ajax" data-preview="password" data-when="on"' . ( $on ? '' : ' hidden' ) . '>' . esc_html__( 'New password', 'alphabridge-mcp' ) . '</button> ';
-		$html .= '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="ab-preview__off" data-when="on"' . ( $on ? '' : ' hidden' ) . '>';
+		// «Switch off» also beside «Switch on» for an inherited protection.
+		$html .= '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="ab-preview__off" data-when="on"' . ( $on || $state['inherited'] ? '' : ' hidden' ) . '>';
 		$html .= wp_nonce_field( 'ab_mcp_preview_protection', '_wpnonce', true, false );
 		$html .= '<input type="hidden" name="action" value="ab_mcp_preview_protection">';
 		$html .= '<input type="hidden" name="preview" value="off">';
@@ -3545,6 +3607,9 @@ class AB_MCP_Admin {
 	 */
 	private function preview_status_text() {
 		$state = AB_MCP_Preview_Protection::state();
+		if ( $state['inherited'] ) {
+			return __( 'Off at this address. Visitors see this site.', 'alphabridge-mcp' );
+		}
 		if ( ! $state['on'] ) {
 			return __( 'Off: visitors see the site.', 'alphabridge-mcp' );
 		}

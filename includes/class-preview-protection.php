@@ -538,15 +538,20 @@ class AB_MCP_Preview_Protection {
 
 	/**
 	 * The stored state, in a known shape. Anything other than exactly true
-	 * under 'on' with a hash reads as off: a broken record never locks.
+	 * under 'on' with a hash reads as off: a broken record never locks. A
+	 * protection switched on that does not apply at this address
+	 * (AB_MCP_Settings::preview_applies(): it came with the database of a
+	 * staging copy pushed to the live site, or from another address without
+	 * a pair) reads as off and inherited; the gates read on alone.
 	 *
-	 * @return array{on:bool,hash:string,blog_public:string|null,since:int,user_id:int,user_login:string,source:string,restored:bool}
+	 * @return array{on:bool,inherited:bool,hash:string,blog_public:string|null,since:int,user_id:int,user_login:string,source:string,restored:bool}
 	 */
 	public static function state() {
 		$raw = AB_MCP_Settings::get( self::KEY, array() );
 		$raw = is_array( $raw ) ? $raw : array();
 		$out = array(
 			'on'          => false,
+			'inherited'   => false,
 			'hash'        => isset( $raw['hash'] ) && is_string( $raw['hash'] ) ? $raw['hash'] : '',
 			'blog_public' => array_key_exists( 'blog_public', $raw ) && is_scalar( $raw['blog_public'] ) ? (string) $raw['blog_public'] : null,
 			'since'       => isset( $raw['since'] ) ? (int) $raw['since'] : 0,
@@ -555,7 +560,9 @@ class AB_MCP_Preview_Protection {
 			'source'      => isset( $raw['source'] ) && is_string( $raw['source'] ) ? $raw['source'] : '',
 			'restored'    => ! empty( $raw['restored'] ),
 		);
-		$out['on'] = isset( $raw['on'] ) && true === $raw['on'] && '' !== $out['hash'];
+		$stored           = AB_MCP_Settings::preview_stored_on( $raw );
+		$out['on']        = $stored && AB_MCP_Settings::preview_applies( $raw );
+		$out['inherited'] = $stored && ! $out['on'];
 		return $out;
 	}
 
@@ -569,8 +576,10 @@ class AB_MCP_Preview_Protection {
 	}
 
 	/**
-	 * Switch the protection on with a new password. Already on: nothing
-	 * changes and no password is returned (renew_password() sets a new one).
+	 * Switch the protection on with a new password, at this address. Already
+	 * on: nothing changes and no password is returned (renew_password() sets
+	 * a new one). Over an inherited protection the 0 of blog_public is its
+	 * own, so the value it remembered stays remembered.
 	 *
 	 * @param int    $user_id Who switches.
 	 * @param string $source  SOURCE_TOOL or SOURCE_FORM.
@@ -591,11 +600,12 @@ class AB_MCP_Preview_Protection {
 		$password = self::generate_password();
 		// Remembered as stored, so that '1', 1 or '' go back as they were.
 		$before = get_option( 'blog_public', '1' );
+		$before = is_scalar( $before ) ? (string) $before : '1';
 		self::store(
 			array(
 				'on'          => true,
 				'hash'        => self::hash_password( $password ),
-				'blog_public' => is_scalar( $before ) ? (string) $before : '1',
+				'blog_public' => $state['inherited'] && null !== $state['blog_public'] && '0' === $before ? $state['blog_public'] : $before,
 			),
 			(int) $user_id,
 			(string) $source
@@ -642,15 +652,43 @@ class AB_MCP_Preview_Protection {
 	 * Switch the protection off: the remembered blog_public goes back as it
 	 * was, the hash goes (so every cookie dies), the page cache is emptied
 	 * once more, since caches that do store a 401 would keep the password
-	 * page.
+	 * page. An inherited protection goes the same way, but gives the
+	 * remembered value back only where its 0 still stands: a setting made
+	 * since stays.
 	 *
 	 * @param int    $user_id Who switches.
 	 * @param string $source  SOURCE_TOOL or SOURCE_FORM.
 	 * @return array{changed:bool,blog_public:string|null,page_cache:array}
 	 */
 	public static function disable( $user_id, $source ) {
+		return self::switch_off( (int) $user_id, (string) $source, true );
+	}
+
+	/**
+	 * «Keep search engines away» (F2, kept_away()): an inherited protection
+	 * goes as with disable(), the hash, the loader and the page cache, but
+	 * blog_public stays as it is, a 0 included. Changes nothing where the
+	 * protection applies or none is stored.
+	 *
+	 * @param int    $user_id Who switches.
+	 * @param string $source  SOURCE_TOOL or SOURCE_FORM.
+	 * @return array{changed:bool,blog_public:string|null,page_cache:array}
+	 */
+	public static function keep( $user_id, $source ) {
+		return self::switch_off( (int) $user_id, (string) $source, false );
+	}
+
+	/**
+	 * The body of disable() and keep().
+	 *
+	 * @param int    $user_id Who switches.
+	 * @param string $source  SOURCE_TOOL or SOURCE_FORM.
+	 * @param bool   $restore Give the remembered blog_public back (disable()).
+	 * @return array{changed:bool,blog_public:string|null,page_cache:array}
+	 */
+	private static function switch_off( $user_id, $source, $restore ) {
 		$state = self::state();
-		if ( ! $state['on'] ) {
+		if ( ! $state['inherited'] && ! ( $restore && $state['on'] ) ) {
 			return array(
 				'changed'     => false,
 				'blog_public' => null,
@@ -660,18 +698,44 @@ class AB_MCP_Preview_Protection {
 				),
 			);
 		}
-		if ( null !== $state['blog_public'] ) {
+		$back = $restore && null !== $state['blog_public'] && ( $state['on'] || self::discouraged() );
+		if ( $back ) {
 			update_option( 'blog_public', $state['blog_public'] );
 		}
-		self::store( array( 'on' => false ), (int) $user_id, (string) $source );
+		self::store( array( 'on' => false ), $user_id, $source );
 		if ( ! is_multisite() || ! self::running_anywhere() ) {
 			self::remove_loader();
 		}
 		return array(
 			'changed'     => true,
-			'blog_public' => $state['blog_public'],
+			'blog_public' => $back ? $state['blog_public'] : null,
 			'page_cache'  => AB_MCP_Page_Cache::purge_site(),
 		);
+	}
+
+	/**
+	 * Are search engines discouraged now (blog_public 0)?
+	 *
+	 * @return bool
+	 */
+	public static function discouraged() {
+		$now = get_option( 'blog_public', '1' );
+		return is_scalar( $now ) && '0' === (string) $now;
+	}
+
+	/**
+	 * F2: after a push the pair proves (AB_MCP_Settings::push_state()), the
+	 * inherited protection was switched on by AlphaBridge over another value
+	 * of blog_public, and its 0 still stands: search engines are kept away
+	 * from the live site as they were from the staging site. Only a click
+	 * changes that (sentence 10 with its two buttons, on the page «Staging»
+	 * and in the notice: disable() or keep()); nothing does it by itself.
+	 *
+	 * @return bool
+	 */
+	public static function kept_away() {
+		$state = self::state();
+		return $state['inherited'] && null !== $state['blog_public'] && '0' !== $state['blog_public'] && self::discouraged() && AB_MCP_Settings::push_state();
 	}
 
 	/* ----------------------------------------------------------- loader */
@@ -966,6 +1030,9 @@ class AB_MCP_Preview_Protection {
 	private static function store( array $fields, $user_id, $source ) {
 		$user  = get_user_by( 'id', $user_id );
 		$login = ( is_object( $user ) && isset( $user->user_login ) ) ? (string) $user->user_login : '';
+		// Switched on here: with the mark of this address, where the option
+		// home names a site (AB_MCP_Settings::preview_applies()).
+		$mark = ! empty( $fields['on'] ) ? AB_MCP_Settings::this_site_mark() : '';
 		AB_MCP_Settings::set(
 			self::KEY,
 			array_merge(
@@ -975,15 +1042,17 @@ class AB_MCP_Preview_Protection {
 					'user_id'    => $user_id,
 					'user_login' => $login,
 					'source'     => in_array( $source, array( self::SOURCE_TOOL, self::SOURCE_FORM ), true ) ? $source : '',
-				)
+				),
+				'' !== $mark ? array( AB_MCP_Settings::MARK => $mark ) : array()
 			)
 		);
 	}
 
 	/**
-	 * What the tool and the settings page report about the state.
+	 * What the tool and the settings page report about the state; inherited
+	 * true where a protection is stored that does not apply here (state()).
 	 *
-	 * @return array{enabled:bool,since:string,set_by:array|null,blog_public:string,blog_public_before:string|null}
+	 * @return array{enabled:bool,since:string,set_by:array|null,blog_public:string,blog_public_before:string|null,inherited?:true}
 	 */
 	public static function summary() {
 		$state = self::state();
@@ -1001,6 +1070,9 @@ class AB_MCP_Preview_Protection {
 				'user_login' => $state['user_login'],
 				'source'     => $state['source'],
 			);
+		}
+		if ( $state['inherited'] ) {
+			$out['inherited'] = true;
 		}
 		return $out;
 	}
