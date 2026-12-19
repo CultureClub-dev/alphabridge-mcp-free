@@ -9,8 +9,8 @@
  * copied into site A's plugins folder beforehand, never into the repo).
  *
  *   php probe-restore-points.php <state.json> setup             activate both on site A
- *   php probe-restore-points.php <state.json> prepare <dir>     the page and the product
- *   php probe-restore-points.php <state.json> ways <dir>        D 1 to 4, each way of writing
+ *   php probe-restore-points.php <state.json> prepare <dir> [hpos]   the page and the products
+ *   php probe-restore-points.php <state.json> ways <dir> [n,n,…]     D 1 to 4, each way of writing
  *   php probe-restore-points.php <state.json> check <dir> <n>   D 4, a fresh request (by ways)
  *   php probe-restore-points.php <state.json> limit <dir> <pages> <runs> [kb]   D 5
  *
@@ -23,6 +23,16 @@
  * process: the three tables as in the copy, the page without login shows
  * the old text, wc_get_product() the old price and stock, the row of
  * wc_product_meta_lookup as in the copy). Results as JSON in <dir>.
+ *
+ * After option O2 (19.12.2026) the plugin itself hooks WooCommerce's
+ * announcements; ways 12 to 14 repeat 10, 11 and 8 with it, 15 to 17 take
+ * a variable product (a variation's save, an order of a variation with
+ * its own stock, an order of one whose stock the parent holds). With
+ * «hpos» the shop keeps its orders in its own tables (no sync to posts).
+ * Each way ends as its request would (the deferred sync of variable
+ * products), then the shop is looked at (what a visitor sees, cached as
+ * WooCommerce caches it); at the point and after writing back it must be
+ * the same.
  *
  * @package AlphaBridge_MCP
  */
@@ -90,10 +100,17 @@ final class AB_MCP_Probe_Restore_Points {
 	 *
 	 * @return array
 	 */
-	public static function prepare() {
+	public static function prepare( $hpos = false ) {
 		global $wpdb;
 		if ( class_exists( 'WC_Install' ) ) {
 			WC_Install::install();
+		}
+		if ( $hpos ) {
+			// Orders in the shop's own tables, without a copy in posts (the
+			// default of a new shop since WooCommerce 8.2); before any order.
+			wc_get_container()->get( \Automattic\WooCommerce\Internal\DataStores\Orders\DataSynchronizer::class )->create_database_tables();
+			update_option( 'woocommerce_custom_orders_table_data_sync_enabled', 'no' );
+			update_option( 'woocommerce_custom_orders_table_enabled', 'yes' );
 		}
 		$page = wp_insert_post(
 			array(
@@ -125,11 +142,47 @@ final class AB_MCP_Probe_Restore_Points {
 		$product->set_stock_quantity( 40 );
 		$product->set_description( 'The product of the probe.' );
 		$product_id = $product->save();
+		// The variable product: the parent holds a stock of 30; size S
+		// holds its own (10), size M takes the parent's.
+		$attribute = new WC_Product_Attribute();
+		$attribute->set_name( 'Size' );
+		$attribute->set_options( array( 'S', 'M' ) );
+		$attribute->set_visible( true );
+		$attribute->set_variation( true );
+		$variable = new WC_Product_Variable();
+		$variable->set_name( 'Probe variable product' );
+		$variable->set_slug( 'probe-variable' );
+		$variable->set_status( 'publish' );
+		$variable->set_attributes( array( $attribute ) );
+		$variable->set_manage_stock( true );
+		$variable->set_stock_quantity( 30 );
+		$variable_id = $variable->save();
+		$own         = new WC_Product_Variation();
+		$own->set_parent_id( $variable_id );
+		$own->set_attributes( array( 'size' => 'S' ) );
+		$own->set_regular_price( '10.00' );
+		$own->set_manage_stock( true );
+		$own->set_stock_quantity( 10 );
+		$own->set_status( 'publish' );
+		$own_id = $own->save();
+		$held   = new WC_Product_Variation();
+		$held->set_parent_id( $variable_id );
+		$held->set_attributes( array( 'size' => 'M' ) );
+		$held->set_regular_price( '12.00' );
+		$held->set_manage_stock( false );
+		$held->set_status( 'publish' );
+		$held_id = $held->save();
+		WC_Product_Variable::sync( $variable_id );
+		self::end_request();
 		flush_rewrite_rules();
 		$state = array(
 			'page'          => (int) $page,
 			'page_saved'    => (bool) $saved,
 			'product'       => (int) $product_id,
+			'variable'      => (int) $variable_id,
+			'own'           => (int) $own_id,
+			'held'          => (int) $held_id,
+			'held_by'       => (int) wc_get_product( $held_id )->get_stock_managed_by_id(),
 			'elementor'     => defined( 'ELEMENTOR_VERSION' ) ? ELEMENTOR_VERSION : null,
 			'woocommerce'   => defined( 'WC_VERSION' ) ? WC_VERSION : null,
 			'hpos'          => class_exists( 'Automattic\\WooCommerce\\Utilities\\OrderUtil' ) ? \Automattic\WooCommerce\Utilities\OrderUtil::custom_orders_table_usage_is_enabled() : null,
@@ -209,12 +262,15 @@ final class AB_MCP_Probe_Restore_Points {
 			return array( 'error' => 'no heading in the layout' );
 		};
 		$undo_token = null;
-		// Option O2, only in this probe: WooCommerce's own announcements
-		// before it writes a product (its CRUD save, before post_modified)
-		// and before it writes the stock by SQL.
-		$o2       = array( 'woocommerce_before_product_object_save', 'woocommerce_before_product_variation_object_save', 'woocommerce_product_before_set_stock', 'woocommerce_variation_before_set_stock' );
-		$recorder = static function ( $item ) {
-			AB_MCP_Restore_Points::before_change( 'post', $item->get_id() );
+		$variable   = (int) $state['variable'];
+		$own        = (int) $state['own'];
+		$held       = (int) $state['held'];
+		$order      = static function ( $id, $quantity ) {
+			$order = wc_create_order();
+			$order->add_product( wc_get_product( $id ), $quantity );
+			$order->calculate_totals();
+			$order->update_status( 'processing' );
+			return $order->get_id();
 		};
 		return array(
 			array(
@@ -296,6 +352,7 @@ final class AB_MCP_Probe_Restore_Points {
 				'name'  => 'product, assistant: wp_wc_update_product (price)',
 				'post'  => $product,
 				'price' => true,
+				'shop'  => array( $product ),
 				'write' => static function () use ( $product ) {
 					return self::tool(
 						'wp_wc_update_product',
@@ -310,6 +367,7 @@ final class AB_MCP_Probe_Restore_Points {
 				'name'  => 'product, assistant: wp_wc_update_product (stock)',
 				'post'  => $product,
 				'price' => true,
+				'shop'  => array( $product ),
 				'write' => static function () use ( $product ) {
 					return self::tool(
 						'wp_wc_update_product',
@@ -324,6 +382,7 @@ final class AB_MCP_Probe_Restore_Points {
 				'name'  => 'product, by hand: WooCommerce\'s own save (WC_Product::save(), as its product screen calls it)',
 				'post'  => $product,
 				'price' => true,
+				'shop'  => array( $product ),
 				'write' => static function () use ( $product ) {
 					$item = wc_get_product( $product );
 					$item->set_regular_price( '21.00' );
@@ -334,6 +393,7 @@ final class AB_MCP_Probe_Restore_Points {
 				'name'  => 'product, by hand: REST API of the shop (PUT /wc/v3/products/<id>, administrator)',
 				'post'  => $product,
 				'price' => true,
+				'shop'  => array( $product ),
 				'write' => static function () use ( $product ) {
 					$answer = AB_MCP_IT_Sites::request( 'a', 'PUT', '/wc/v3/products/' . $product, array(), array( 'regular_price' => '22.00' ) );
 					return array(
@@ -346,13 +406,10 @@ final class AB_MCP_Probe_Restore_Points {
 				'name'  => 'product, by hand: an order that books the stock (status processing)',
 				'post'  => $product,
 				'price' => true,
-				'write' => static function () use ( $product ) {
-					$order = wc_create_order();
-					$order->add_product( wc_get_product( $product ), 2 );
-					$order->calculate_totals();
-					$order->update_status( 'processing' );
+				'shop'  => array( $product ),
+				'write' => static function () use ( $product, $order ) {
 					return array(
-						'order' => $order->get_id(),
+						'order' => $order( $product, 2 ),
 						'stock' => wc_get_product( $product )->get_stock_quantity(),
 					);
 				},
@@ -361,47 +418,76 @@ final class AB_MCP_Probe_Restore_Points {
 				'name'  => 'product, by hand: WooCommerce\'s save without a change (WC_Product::save(), nothing set)',
 				'post'  => $product,
 				'price' => true,
+				'shop'  => array( $product ),
 				'write' => static function () use ( $product ) {
 					return array( 'saved' => wc_get_product( $product )->save() );
 				},
 			),
 			array(
-				'name'     => 'product, by hand: the order that books the stock, with option O2 (WooCommerce\'s announcements hooked, in this probe only)',
-				'post'     => $product,
-				'price'    => true,
-				'hooks'    => $o2,
-				'recorder' => $recorder,
-				'write'    => static function () use ( $product ) {
-					$order = wc_create_order();
-					$order->add_product( wc_get_product( $product ), 2 );
-					$order->calculate_totals();
-					$order->update_status( 'processing' );
+				'name'  => 'product, by hand: the order that books the stock, again (O2 in the plugin)',
+				'post'  => $product,
+				'price' => true,
+				'shop'  => array( $product ),
+				'write' => static function () use ( $product, $order ) {
 					return array(
-						'order' => $order->get_id(),
+						'order' => $order( $product, 2 ),
 						'stock' => wc_get_product( $product )->get_stock_quantity(),
 					);
 				},
 			),
 			array(
-				'name'     => 'product, by hand: WooCommerce\'s save without a change, with option O2 (in this probe only)',
-				'post'     => $product,
-				'price'    => true,
-				'hooks'    => $o2,
-				'recorder' => $recorder,
-				'write'    => static function () use ( $product ) {
+				'name'  => 'product, by hand: WooCommerce\'s save without a change, again (O2 in the plugin)',
+				'post'  => $product,
+				'price' => true,
+				'shop'  => array( $product ),
+				'write' => static function () use ( $product ) {
 					return array( 'saved' => wc_get_product( $product )->save() );
 				},
 			),
 			array(
-				'name'     => 'product, by hand: WooCommerce\'s own save of the price, with option O2 (in this probe only)',
-				'post'     => $product,
-				'price'    => true,
-				'hooks'    => $o2,
-				'recorder' => $recorder,
-				'write'    => static function () use ( $product ) {
+				'name'  => 'product, by hand: WooCommerce\'s own save of the price, again (O2 in the plugin)',
+				'post'  => $product,
+				'price' => true,
+				'shop'  => array( $product ),
+				'write' => static function () use ( $product ) {
 					$item = wc_get_product( $product );
 					$item->set_regular_price( '23.00' );
 					return array( 'saved' => $item->save() );
+				},
+			),
+			array(
+				'name'  => 'variation, by hand: WooCommerce\'s own save of the price of size S (WC_Product_Variation::save(), as its product screen saves a variation)',
+				'post'  => $own,
+				'price' => true,
+				'shop'  => array( $own, $variable ),
+				'write' => static function () use ( $own ) {
+					$item = wc_get_product( $own );
+					$item->set_regular_price( '11.00' );
+					return array( 'saved' => $item->save() );
+				},
+			),
+			array(
+				'name'  => 'variation, by hand: an order that books the stock of size S (its own stock; status processing)',
+				'post'  => $own,
+				'price' => true,
+				'shop'  => array( $own, $variable ),
+				'write' => static function () use ( $own, $order ) {
+					return array(
+						'order' => $order( $own, 2 ),
+						'stock' => wc_get_product( $own )->get_stock_quantity(),
+					);
+				},
+			),
+			array(
+				'name'  => 'variation, by hand: an order of size M, whose stock the parent holds (status processing)',
+				'post'  => $held,
+				'price' => true,
+				'shop'  => array( $held, $variable ),
+				'write' => static function () use ( $held, $variable, $order ) {
+					return array(
+						'order' => $order( $held, 3 ),
+						'stock' => wc_get_product( $variable )->get_stock_quantity(),
+					);
 				},
 			),
 		);
@@ -412,15 +498,15 @@ final class AB_MCP_Probe_Restore_Points {
 	 *
 	 * @return array
 	 */
-	public static function run_ways() {
+	public static function run_ways( array $only = array() ) {
 		$state   = self::get( 'state.json' );
 		$results = array();
 		// Write access on, as an administrator switches it on (the assistant's
 		// ways run through run_tool() over MCP).
 		AB_MCP_Settings::set( AB_MCP_Site_Mode::KEY, AB_MCP_Site_Mode::FULL );
 		foreach ( self::ways( $state ) as $n => $way ) {
-			foreach ( $way['hooks'] ?? array() as $hook ) {
-				add_action( $hook, $way['recorder'], PHP_INT_MIN, 1 );
+			if ( array() !== $only && ! in_array( $n, $only, true ) ) {
+				continue;
 			}
 			wp_cache_flush();
 			$earlier = self::page_texts( (int) $state['page'] );
@@ -432,6 +518,9 @@ final class AB_MCP_Probe_Restore_Points {
 			// change it takes back) must not show after writing back.
 			$old = 'page' === get_post_type( (int) $way['post'] ) ? array_values( self::page_texts( (int) $way['post'] ) ) : array();
 			$new = array_map( static fn( $t ) => 'heading before' === $t ? $earlier['heading'] : $t, $way['new'] ?? array() );
+			// The shop as a visitor sees it at the point (and as WooCommerce
+			// caches it across requests).
+			$shop  = self::shop_view( $way['shop'] ?? array() );
 			$start = self::snap();
 			self::put( "way-$n-start.json", $start );
 			// A second later than the point: a time a way writes is never the
@@ -439,8 +528,14 @@ final class AB_MCP_Probe_Restore_Points {
 			sleep( 1 );
 			$t0     = microtime( true );
 			$answer = call_user_func( $way['write'] );
+			// The end of the request that wrote (WooCommerce syncs a variable
+			// product at shutdown), then a visitor looks at the shop.
+			self::end_request();
 			$took   = microtime( true ) - $t0;
 			wp_cache_flush();
+			if ( array() !== ( $way['shop'] ?? array() ) ) {
+				$answer['shop_after_the_way'] = self::shop_view( $way['shop'] );
+			}
 			$after = self::snap();
 			$d3    = self::check_marks( $point, $start, $after );
 			$t1    = microtime( true );
@@ -456,10 +551,13 @@ final class AB_MCP_Probe_Restore_Points {
 					'old'     => $old,
 					'new'     => array_values( array_diff( $new, $old ) ),
 					'product' => ! empty( $way['price'] ) ? $way['post'] : 0,
+					'shop'    => $shop,
+					'orders'  => isset( $answer['order'] ) ? array( (int) $answer['order'] ) : array(),
 				)
 			);
 			$d4        = self::fresh_check( $n );
 			$results[] = array(
+				'n'          => $n,
 				'way'        => $way['name'],
 				'before'     => $before,
 				'answer'     => $answer,
@@ -471,13 +569,11 @@ final class AB_MCP_Probe_Restore_Points {
 				'd4'         => $d4,
 			);
 			self::put( 'ways.json', $results );
-			foreach ( $way['hooks'] ?? array() as $hook ) {
-				remove_action( $hook, $way['recorder'], PHP_INT_MIN );
-			}
 		}
 		return array_map(
 			static function ( $one ) {
 				return array(
+					'n'        => $one['n'],
 					'way'      => $one['way'],
 					'd3'       => $one['d3']['verdict'],
 					'd4'       => $one['d4']['verdict'] ?? 'no answer',
@@ -487,6 +583,49 @@ final class AB_MCP_Probe_Restore_Points {
 			},
 			$results
 		);
+	}
+
+	/**
+	 * What the end of a request does that the probe's one process would
+	 * only do at its own end: WooCommerce's deferred sync of variable
+	 * products (WC_Post_Data at shutdown).
+	 */
+	public static function end_request() {
+		if ( class_exists( 'WC_Post_Data' ) && is_callable( array( 'WC_Post_Data', 'do_deferred_product_sync' ) ) ) {
+			WC_Post_Data::do_deferred_product_sync();
+		}
+	}
+
+	/**
+	 * Products as the shop shows them: price, stock and its status, and for
+	 * a variable product the prices of its variations as WooCommerce caches
+	 * them across requests (transient wc_var_prices_<id>).
+	 *
+	 * @param int[] $ids Products.
+	 * @return array<int,array>
+	 */
+	public static function shop_view( array $ids ) {
+		$out = array();
+		foreach ( $ids as $id ) {
+			$product = wc_get_product( (int) $id );
+			if ( ! $product ) {
+				$out[ (int) $id ] = null;
+				continue;
+			}
+			$one = array(
+				'regular_price' => (string) $product->get_regular_price(),
+				'price'         => (string) $product->get_price(),
+				'stock'         => $product->get_stock_quantity(),
+				'stock_status'  => (string) $product->get_stock_status(),
+			);
+			if ( $product->is_type( 'variable' ) ) {
+				$prices                   = $product->get_variation_prices( true );
+				$one['variation_prices']  = array_map( 'strval', (array) ( $prices['price'] ?? array() ) );
+				$one['variation_regular'] = array_map( 'strval', (array) ( $prices['regular_price'] ?? array() ) );
+			}
+			$out[ (int) $id ] = $one;
+		}
+		return $out;
 	}
 
 	/**
@@ -631,7 +770,7 @@ final class AB_MCP_Probe_Restore_Points {
 				'changed' => $why[ $id ],
 			);
 			if ( $id > $point['max_id'] || in_array( $id, $point['auto_drafts'], true ) ) {
-				$one['verdict'] = 'made after the point';
+				$one['verdict'] = 'made after the point' . ( in_array( (string) ( $row['post_type'] ?? '' ), AB_MCP_Restore_Points::SKIP_TYPES, true ) ? ', list (c)' : '' );
 			} elseif ( in_array( (string) ( $row['post_type'] ?? '' ), array_merge( AB_MCP_Sync_Exclusions::POST_TYPES, AB_MCP_Restore_Points::SKIP_TYPES ), true ) || 'auto-draft' === ( $row['post_status'] ?? '' ) ) {
 				$one['verdict'] = 'list (c)';
 			} elseif ( ! isset( $marks[ $id ] ) ) {
@@ -802,7 +941,8 @@ final class AB_MCP_Probe_Restore_Points {
 	 * G 5 as far as the probe needs it, after the commit: the caches of this
 	 * process, the builder caches of the posts written back, the page
 	 * cache, the shop's lookup row of a product written back (the call the
-	 * shop itself makes after it writes the stock by SQL).
+	 * shop itself makes after it writes the stock by SQL) and its product
+	 * caches (a run without them left a variable product's prices stale).
 	 *
 	 * @param int[] $ids Posts written back.
 	 * @return array
@@ -812,10 +952,16 @@ final class AB_MCP_Probe_Restore_Points {
 		$out = array();
 		foreach ( $ids as $id ) {
 			$out[ $id ] = AB_MCP_Builder_Caches::clear( (int) $id, '' );
-			if ( 'product' === get_post_type( $id ) && class_exists( 'WC_Data_Store' ) ) {
+			if ( in_array( get_post_type( $id ), array( 'product', 'product_variation' ), true ) && class_exists( 'WC_Data_Store' ) ) {
 				wp_cache_flush();
 				WC_Data_Store::load( 'product' )->refresh_product_lookup_table( (int) $id );
 				$out[ $id ][] = 'wc_product_meta_lookup';
+				// The shop's caches of the product across requests (the prices
+				// of a variable product's variations, wc_var_prices_<id>, kept
+				// up to 30 days), for a variation those of its parent too; the
+				// call WooCommerce makes after it saves a product.
+				wc_delete_product_transients( (int) $id );
+				$out[ $id ][] = 'wc_delete_product_transients';
 			}
 		}
 		AB_MCP_Page_Cache::purge_site();
@@ -884,7 +1030,38 @@ final class AB_MCP_Probe_Restore_Points {
 				'has_new' => array_map( static fn( $t ) => false !== strpos( $body, $t ), (array) $expect['new'] ),
 			);
 		}
-		if ( ! empty( $expect['product'] ) ) {
+		$shop_ok = true;
+		if ( array() !== (array) ( $expect['shop'] ?? array() ) ) {
+			$view = self::shop_view( array_keys( (array) $expect['shop'] ) );
+			$shop = array();
+			foreach ( (array) $expect['shop'] as $id => $at_point ) {
+				$shop[ $id ] = $at_point === $view[ (int) $id ] ? 'as at the point' : array(
+					'at_point' => $at_point,
+					'now'      => $view[ (int) $id ],
+				);
+				$shop_ok = $shop_ok && 'as at the point' === $shop[ $id ];
+				// The row of wc_product_meta_lookup but total_sales (list a).
+				$lookup_start = $start['wc_product_meta_lookup'][ (string) $id ] ?? null;
+				$lookup_now   = $now['wc_product_meta_lookup'][ (string) $id ] ?? null;
+				$sold         = array( $lookup_start['total_sales'] ?? null, $lookup_now['total_sales'] ?? null );
+				unset( $lookup_start['total_sales'], $lookup_now['total_sales'] );
+				$out['lookup'][ $id ] = array(
+					'but_total_sales' => $lookup_start === $lookup_now ? 'as at the point' : array( $lookup_start, $lookup_now ),
+					'total_sales'     => $sold,
+				);
+				$shop_ok = $shop_ok && $lookup_start === $lookup_now;
+			}
+			$out['shop'] = $shop;
+		}
+		foreach ( (array) ( $expect['orders'] ?? array() ) as $id ) {
+			$order                = wc_get_order( (int) $id );
+			$out['orders'][ $id ] = array(
+				'status'   => $order ? $order->get_status() : 'gone',
+				'hpos'     => \Automattic\WooCommerce\Utilities\OrderUtil::custom_orders_table_usage_is_enabled(),
+				'in_posts' => (string) $wpdb->get_var( $wpdb->prepare( "SELECT post_type FROM {$wpdb->posts} WHERE ID = %d", (int) $id ) ),
+			);
+		}
+		if ( ! empty( $expect['product'] ) && 'variable' !== wc_get_product( (int) $expect['product'] )->get_type() ) {
 			$id      = (int) $expect['product'];
 			$product = wc_get_product( $id );
 			$meta    = array();
@@ -895,6 +1072,7 @@ final class AB_MCP_Probe_Restore_Points {
 			}
 			$lookup_start = $start['wc_product_meta_lookup'][ (string) $id ] ?? null;
 			$lookup_now   = $now['wc_product_meta_lookup'][ (string) $id ] ?? null;
+			unset( $lookup_start['total_sales'], $lookup_now['total_sales'] );
 			$out['product'] = array(
 				'price'         => array( (string) $product->get_regular_price( 'edit' ), (string) ( $meta['_regular_price'] ?? '' ) ),
 				'active_price'  => array( (string) $product->get_price( 'edit' ), (string) ( $meta['_price'] ?? '' ) ),
@@ -903,6 +1081,7 @@ final class AB_MCP_Probe_Restore_Points {
 			);
 		}
 		$good = array() === $off
+			&& $shop_ok
 			&& ( ! isset( $out['page'] ) || ( 200 === $out['page']['status'] && ! in_array( false, $out['page']['has_old'], true ) && ! in_array( true, $out['page']['has_new'], true ) ) )
 			&& ( ! isset( $out['product'] ) || ( (float) $out['product']['price'][0] === (float) $out['product']['price'][1] && (float) $out['product']['active_price'][0] === (float) $out['product']['active_price'][1] && (float) $out['product']['stock'][0] === (float) $out['product']['stock'][1] && 'as at the point' === $out['product']['lookup'] ) );
 		$pb9 = array() !== $off && array() === array_filter(
@@ -1155,10 +1334,10 @@ switch ( $ab_probe_mode ) {
 		$ab_probe_out = AB_MCP_Probe_Restore_Points::setup();
 		break;
 	case 'prepare':
-		$ab_probe_out = AB_MCP_Probe_Restore_Points::prepare();
+		$ab_probe_out = AB_MCP_Probe_Restore_Points::prepare( isset( $argv[4] ) && 'hpos' === $argv[4] );
 		break;
 	case 'ways':
-		$ab_probe_out = AB_MCP_Probe_Restore_Points::run_ways();
+		$ab_probe_out = AB_MCP_Probe_Restore_Points::run_ways( isset( $argv[4] ) ? array_map( 'intval', explode( ',', (string) $argv[4] ) ) : array() );
 		break;
 	case 'check':
 		$ab_probe_out = AB_MCP_Probe_Restore_Points::check( (int) $argv[4] );

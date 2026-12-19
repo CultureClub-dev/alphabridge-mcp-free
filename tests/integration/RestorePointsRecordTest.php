@@ -114,6 +114,88 @@ final class RestorePointsRecordTest extends TestCase {
 	}
 
 	/**
+	 * Option O2 of the probe (decision of 19.12.2026): WooCommerce writes
+	 * the stock by SQL (an order books it), post_modified with $wpdb->update
+	 * (a save without a change of the row), and the sales count by SQL
+	 * before either, none of them at an announcement of the core. Its own
+	 * announcements before the stock and before a save, for products and
+	 * variations, record the object; each of the four goes here with a
+	 * post of its own and the writes WooCommerce makes after it. After
+	 * writing back every post stands as at the point but total_sales,
+	 * which list (a) keeps: it counts the orders, and those stay on the
+	 * copy (list c). The suite has no WooCommerce: the posts are its kinds
+	 * and the stand-in gives get_id() as WC_Product does.
+	 */
+	public function testWhatTheShopWritesPastTheCoreGoesBackAtItsOwnAnnouncements(): void {
+		global $wpdb;
+		$hooks = array(
+			'woocommerce_product_before_set_stock'             => 'product',
+			'woocommerce_before_product_object_save'           => 'product',
+			'woocommerce_variation_before_set_stock'           => 'product_variation',
+			'woocommerce_before_product_variation_object_save' => 'product_variation',
+		);
+		$ids    = array();
+		$before = array();
+		foreach ( $hooks as $hook => $type ) {
+			$id = wp_insert_post(
+				array(
+					'post_type'   => $type,
+					'post_status' => 'publish',
+					'post_title'  => 'At the point',
+					'meta_input'  => array(
+						'_stock'      => '40',
+						'total_sales' => '0',
+					),
+				),
+				true
+			);
+			self::assertIsInt( $id );
+			$ids[ $hook ]    = $id;
+			$before[ $hook ] = self::rows( $id );
+		}
+		self::point( 1 );
+		sleep( 1 );
+
+		foreach ( $ids as $hook => $id ) {
+			$item = new class( $id ) {
+				/** @var int */
+				private $id;
+
+				public function __construct( int $id ) {
+					$this->id = $id;
+				}
+
+				public function get_id(): int {
+					return $this->id;
+				}
+			};
+			// wc_update_total_sales_counts(): by SQL, before any announcement.
+			$wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->postmeta} SET meta_value = meta_value + 2 WHERE post_id = %d AND meta_key = 'total_sales'", $id ) );
+			do_action( $hook, $item, null );
+			// WC_Product_Data_Store_CPT::update_product_stock() and update().
+			$wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->postmeta} SET meta_value = meta_value - 2 WHERE post_id = %d AND meta_key = '_stock'", $id ) );
+			$wpdb->update(
+				$wpdb->posts,
+				array(
+					'post_modified'     => current_time( 'mysql' ),
+					'post_modified_gmt' => current_time( 'mysql', true ),
+				),
+				array( 'ID' => $id )
+			);
+		}
+
+		$back = AB_MCP_Restore_Points::write_back( 1 );
+		self::assertTrue( $back['ok'], 'written back: ' . $back['why'] );
+		self::assertSame( array_values( $ids ), $back['ids'], 'each announcement recorded its post' );
+		foreach ( $ids as $hook => $id ) {
+			$now  = self::rows( $id );
+			$sold = $wpdb->get_var( $wpdb->prepare( "SELECT meta_value FROM {$wpdb->postmeta} WHERE post_id = %d AND meta_key = 'total_sales'", $id ) );
+			self::assertSame( '2', (string) $sold, $hook . ': total_sales stays as the orders booked it (list a)' );
+			self::assertSame( $before[ $hook ], $now, $hook . ': the post stands as at the point, stock and post_modified too' );
+		}
+	}
+
+	/**
 	 * A point as part 1b will set it, for this test: its number, the highest
 	 * post id and the auto-drafts now, seven days; MARK '1'.
 	 *

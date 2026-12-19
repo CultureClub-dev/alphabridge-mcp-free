@@ -46,8 +46,11 @@
  * its relations to terms are written (wp-includes/post.php, meta.php and
  * taxonomy.php of 7.1.3, read for part 1a), and transition_post_status for
  * wp_publish_post(), which writes the status by SQL before it: the image is
- * then the row with the old status. Free calls before_change() itself
- * where it writes past them (the undo of builder data and of meta).
+ * then the row with the old status. Also WooCommerce's own announcements
+ * before it saves a product and before it writes the stock by SQL (an
+ * order books it): it writes both past the core's. Free calls
+ * before_change() itself where it writes past them (the undo of builder
+ * data and of meta).
  *
  * THE POINTS are read from OPTION (no autoload) past every cache, at most
  * every OPTION_SECONDS in a request: array( 'points' => array( array(
@@ -140,9 +143,12 @@ final class AB_MCP_Restore_Points {
 	/**
 	 * List (a): not in the image and not touched by «Back to»: meta keys
 	 * that record the life of a post on this site rather than its content.
-	 * Each is in AB_MCP_Sync_Exclusions as well.
+	 * Each is in AB_MCP_Sync_Exclusions as well, but total_sales:
+	 * WooCommerce's count of the orders of a product, which stay on the
+	 * copy (list c), as comment_count counts comments; it writes it by SQL
+	 * before any announcement (wc_update_total_sales_counts()).
 	 */
-	const KEEP_META_KEYS = array( '_edit_lock', '_edit_last', '_encloseme', '_pingme', '_trackbackme' );
+	const KEEP_META_KEYS = array( '_edit_lock', '_edit_last', '_encloseme', '_pingme', '_trackbackme', 'total_sales' );
 
 	/** List (a): meta keys that begin so. */
 	const KEEP_META_PREFIXES = array( '_oembed_', '_ab_mcp_' );
@@ -155,6 +161,19 @@ final class AB_MCP_Restore_Points {
 	 * POST_TYPES: changesets of the customizer and the orders of the shop.
 	 */
 	const SKIP_TYPES = array( 'customize_changeset', 'shop_order', 'shop_order_refund', 'shop_order_placehold' );
+
+	/**
+	 * WooCommerce's announcements before it writes a product past the
+	 * core's (on_shop_item()). Its variations announce their save with the
+	 * first one (object_type 'product', 11.4.1); the second is hooked for
+	 * code that fires it.
+	 */
+	const SHOP_ANNOUNCEMENTS = array(
+		'woocommerce_before_product_object_save',
+		'woocommerce_before_product_variation_object_save',
+		'woocommerce_product_before_set_stock',
+		'woocommerce_variation_before_set_stock',
+	);
 
 	/** @var string|null The name of the database, read once per request. */
 	private static $database = null;
@@ -213,6 +232,12 @@ final class AB_MCP_Restore_Points {
 		add_action( 'add_term_relationship', array( __CLASS__, 'on_terms' ), PHP_INT_MIN, 3 );
 		add_action( 'delete_term_relationships', array( __CLASS__, 'on_terms' ), PHP_INT_MIN, 3 );
 		add_action( 'transition_post_status', array( __CLASS__, 'on_status' ), PHP_INT_MIN, 3 );
+		// WooCommerce writes the stock by SQL and post_modified with
+		// $wpdb->update, past the core's announcements; these are its own
+		// before them (option O2 of the probe, 19.12.2026).
+		foreach ( self::SHOP_ANNOUNCEMENTS as $announcement ) {
+			add_action( $announcement, array( __CLASS__, 'on_shop_item' ), PHP_INT_MIN, 1 );
+		}
 	}
 
 	/**
@@ -328,6 +353,22 @@ final class AB_MCP_Restore_Points {
 			return;
 		}
 		self::before_change( 'post', $object_id );
+	}
+
+	/**
+	 * WooCommerce's announcements before it saves a product or a variation
+	 * (WC_Product::save(), before WC_Product_Data_Store_CPT::update()
+	 * writes post_modified with $wpdb->update even when no field changed)
+	 * and before it writes the stock by SQL (wc_update_product_stock(),
+	 * also for an order; the item is the one that holds the stock, the
+	 * parent where it holds that of a variation). A new item has no id yet.
+	 *
+	 * @param object $item WC_Product.
+	 */
+	public static function on_shop_item( $item ) {
+		if ( is_object( $item ) && is_callable( array( $item, 'get_id' ) ) ) {
+			self::before_change( 'post', (int) $item->get_id() );
+		}
 	}
 
 	/**
