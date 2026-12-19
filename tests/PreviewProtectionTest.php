@@ -2631,7 +2631,10 @@ final class PreviewProtectionTest extends TestCase {
 		// A loader whose plugin folder is gone (the plugin deleted over FTP).
 		$gone = $path . '.gone.php';
 		file_put_contents( $gone, str_replace( var_export( rtrim( AB_MCP_DIR, '/' ) . '/', true ), var_export( sys_get_temp_dir() . '/ab-mcp-gone-' . getmypid() . '/', true ), AB_MCP_Preview_Protection::loader_source() ) );
-		foreach ( array( 'fresh', 'off', 'gone' ) as $mode ) {
+		// fresh: the protection of this address; copy: a paired copy whose
+		// protection carries no mark; inherited: the copy pushed to the live
+		// site, whose gates hang but let everyone through (G3).
+		foreach ( array( 'fresh', 'copy', 'inherited', 'off', 'gone' ) as $mode ) {
 			$out  = array();
 			$code = 1;
 			exec( escapeshellarg( PHP_BINARY ) . ' ' . escapeshellarg( __DIR__ . '/standalone-preview/loader-child.php' ) . ' ' . escapeshellarg( 'gone' === $mode ? $gone : $path ) . ' ' . $mode . ' 2>&1', $out, $code );

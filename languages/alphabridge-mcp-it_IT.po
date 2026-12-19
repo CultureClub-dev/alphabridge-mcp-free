@@ -5023,8 +5023,8 @@ msgid "Off: visitors see the site."
 msgstr "Disattivata: i visitatori vedono il sito."
 
 #, php-format
-msgid "On since %1$s, switched on by %2$s. The search engine visibility is set to “discouraged” until you switch off; then it goes back to what it was."
-msgstr "Attiva dal %1$s, attivata da %2$s. La visibilità per i motori di ricerca è impostata su «scoraggiata» finché non la disattivi; poi torna com’era."
+msgid "On at %1$s: visitors see a password page. Since %2$s, switched on by %3$s. The search engine visibility is set to “discouraged” until you switch off; then it goes back to what it was."
+msgstr "Attiva a %1$s: i visitatori vedono una pagina con richiesta di password. Dal %2$s, attivata da %3$s. La visibilità per i motori di ricerca è impostata su «scoraggiata» finché non la disattivi; poi torna com’era."
 
 msgid "The preview protection is off: visitors see the site again, and the search engine visibility is back as it was before."
 msgstr "La protezione dell’anteprima è disattivata: i visitatori vedono di nuovo il sito e la visibilità per i motori di ricerca è tornata com’era prima."
@@ -12673,3 +12673,54 @@ msgstr "Verifica eseguita. Il risultato è indicato nella scheda “La tua IA è
 
 msgid "The check could not be saved on this site; the card shows the last result. Check again; if it stays so, ask the host to check that the database accepts writes to the options of this site."
 msgstr "Non è stato possibile salvare la verifica su questo sito; la scheda mostra l'ultimo risultato. Verifica di nuovo; se resta così, chiedi all'hosting di verificare che il database accetti le scritture nelle opzioni di questo sito."
+
+msgid "This site now holds the settings of its staging copy, for example after your host pushed staging to live. Confirm the role of this site below."
+msgstr "Questo sito contiene ora le impostazioni della sua copia di staging, ad esempio dopo che il tuo hosting ha trasferito lo staging in produzione. Conferma qui sotto il ruolo di questo sito."
+
+msgid "The role stored here is not confirmed for this address. Confirm the role of this site below."
+msgstr "Il ruolo salvato qui non è confermato per questo indirizzo. Conferma qui sotto il ruolo di questo sito."
+
+msgid "WP_HOME in wp-config.php names %1$s, but this site is stored as %2$s. AlphaBridge reads this site as %1$s. Ask your host to correct or remove WP_HOME."
+msgstr "WP_HOME in wp-config.php indica %1$s, ma questo sito è salvato come %2$s. AlphaBridge legge questo sito come %1$s. Chiedi al tuo hosting di correggere o rimuovere WP_HOME."
+
+msgid "Off at this address. Visitors see this site."
+msgstr "Disattivata a questo indirizzo. I visitatori vedono questo sito."
+
+msgid "A preview protection is stored on this site, but it does not apply at this address. Visitors see this site."
+msgstr "Su questo sito è salvata una protezione dell’anteprima, ma a questo indirizzo non vale. I visitatori vedono questo sito."
+
+msgid "Search engines are still discouraged. Switch off to set that back, or switch on to protect this site."
+msgstr "I motori di ricerca sono ancora scoraggiati. Disattiva per ripristinare l’impostazione, oppure attiva per proteggere questo sito."
+
+msgid "Open Preview protection"
+msgstr "Apri Protezione dell’anteprima"
+
+msgid "Search engines are still kept away from this site, as they were on the staging site."
+msgstr "I motori di ricerca sono ancora tenuti lontani da questo sito, come sul sito di staging."
+
+msgid "Let search engines index this site again"
+msgstr "Consenti di nuovo ai motori di ricerca di indicizzare questo sito"
+
+msgid "Keep search engines away"
+msgstr "Tieni lontani i motori di ricerca"
+
+msgid "Search engines are still discouraged. To let them index this site, change Settings → Reading → Search engine visibility in WordPress, or switch on to protect this site."
+msgstr "I motori di ricerca sono ancora scoraggiati. Perché indicizzino questo sito, modifica in WordPress Impostazioni → Lettura → Visibilità ai motori di ricerca, oppure attiva per proteggere questo sito."
+
+msgid "Nothing was switched off: the preview protection applies at this address now, switched on after the page was loaded. To switch it off, use “Switch off” under Preview protection."
+msgstr "Non è stato disattivato nulla: la protezione dell’anteprima ora vale a questo indirizzo, attivata dopo il caricamento della pagina. Per disattivarla, usa “Disattiva” sotto Protezione dell’anteprima."
+
+msgid "Nothing was switched off: the search engine visibility did not read back as it was before (the database refused or changed the write). Ask the host to check that the database accepts writes to the options of this site, then switch off again."
+msgstr "Non è stato disattivato nulla: la visibilità per i motori di ricerca non è stata riletta com’era prima (il database ha rifiutato o modificato la scrittura). Chiedi all’hosting di verificare che il database accetti scritture nelle opzioni di questo sito, poi disattiva di nuovo."
+
+msgid "Nothing was saved: the role of this site did not read back from the database (the database refused or changed the write). Ask the host to check that the database accepts writes to the options of this site, then save again."
+msgstr "Non è stato salvato nulla: il ruolo di questo sito non è stato riletto dal database (il database ha rifiutato o modificato la scrittura). Chiedi all’hosting di verificare che il database accetti scritture nelle opzioni di questo sito, poi salva di nuovo."
+
+msgid "WP_HOME is set in wp-config.php: if it follows the address of the request, a visitor can pass this protection under another host name. Also switch on the password protection in the control panel of your host."
+msgstr "WP_HOME è impostato in wp-config.php: se segue l’indirizzo della richiesta, un visitatore può superare questa protezione con un altro nome host. Attiva anche la protezione con password nel pannello di controllo del tuo hosting."
+
+msgid "If this is your live site and you did not switch this on here, the address stored for this site still names the staging copy: correct the Site Address (URL) under Settings → General."
+msgstr "Se questo è il tuo sito di produzione e non hai attivato la protezione qui, l’indirizzo salvato per questo sito indica ancora la copia di staging: correggi l’Indirizzo sito (URL) in Impostazioni → Generali."
+
+msgid "If this is your live site and you did not switch this on here, WP_HOME in wp-config.php still names the staging copy: ask your host to correct or remove WP_HOME."
+msgstr "Se questo è il tuo sito di produzione e non hai attivato la protezione qui, WP_HOME in wp-config.php indica ancora la copia di staging: chiedi al tuo hosting di correggere o rimuovere WP_HOME."

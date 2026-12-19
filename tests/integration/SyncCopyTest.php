@@ -860,8 +860,8 @@ final class SyncCopyTest extends TestCase {
 						'as'   => 'line',
 					),
 					array(
-						'call' => 'AB_MCP_Staging::record',
-						'as'   => 'record',
+						'call' => 'AB_MCP_Staging::treated_as',
+						'as'   => 'treated',
 					),
 					array(
 						'call' => 'AB_MCP_Sync_Key::current',
@@ -880,8 +880,10 @@ final class SyncCopyTest extends TestCase {
 			self::assertStringEndsWith( '; or use Other ways.', $one['line'] );
 			self::assertStringNotContainsString( 'by itself', $one['line'] );
 			self::assertStringNotContainsString( 'staging copy', $one['line'] );
-			// S2: that key is no proof; the copy stays production, with it.
-			self::assertSame( array( 'production', $made['key_id'] ), array( $one['record']['role']['value'] ?? null, $one['key']['key_id'] ?? null ) );
+			// S2: that key is no proof; the copy stays production, with it. The
+			// role cloned from A is not confirmed at the address of B (its mark
+			// names A): B counts as the production site until its report (H1).
+			self::assertSame( array( 'production', $made['key_id'] ), array( $one['treated'] ?? null, $one['key']['key_id'] ?? null ) );
 			self::assertSame( self::without_try( $table ), self::without_try( self::table( 'b' ) ), 'Nothing before an answer: the table of B as it was, the time of the try aside.' );
 			self::assertSame( $files, self::files( 'b' ), 'No file.' );
 
@@ -905,13 +907,13 @@ final class SyncCopyTest extends TestCase {
 						'as'   => 'again',
 					),
 					array(
-						'call' => 'AB_MCP_Staging::record',
-						'as'   => 'record',
+						'call' => 'AB_MCP_Staging::treated_as',
+						'as'   => 'treated',
 					),
 				),
 				$answers
 			);
-			self::assertSame( array( 'unreached', 'wait', 1, 'production' ), array( $two['word'], $two['again'], count( $two['forged']['calls'] ), $two['record']['role']['value'] ?? null ) );
+			self::assertSame( array( 'unreached', 'wait', 1, 'production' ), array( $two['word'], $two['again'], count( $two['forged']['calls'] ), $two['treated'] ?? null ) );
 			self::assertSame( self::without_try( $table ), self::without_try( self::table( 'b' ) ), 'An answer without a valid mac changes nothing.' );
 			self::assertSame( $files, self::files( 'b' ) );
 
@@ -1061,12 +1063,12 @@ final class SyncCopyTest extends TestCase {
 						'as'   => 'key',
 					),
 					array(
-						'call' => 'AB_MCP_Staging::record',
-						'as'   => 'record',
+						'call' => 'AB_MCP_Staging::treated_as',
+						'as'   => 'treated',
 					),
 				)
 			);
-			self::assertSame( array( 'used', 1, 'copy_used', null, 'production' ), array( $four['word'], count( $four['fetcher']['calls'] ), $four['lage']['state'], $four['key'], $four['record']['role']['value'] ?? null ) );
+			self::assertSame( array( 'used', 1, 'copy_used', null, 'production' ), array( $four['word'], count( $four['fetcher']['calls'] ), $four['lage']['state'], $four['key'], $four['treated'] ?? null ) );
 			self::assertSame( array( null, 'used' ), array( AB_MCP_IT_Sites::option_row( 'b', self::SECRET ), self::mark( 'b' )['word'] ?? null ) );
 
 			// Past its end the receipt of A goes with the first request.

@@ -171,9 +171,14 @@ final class StagingStatusTest extends TestCase {
 		return is_array( $opts ) && isset( $opts[ AB_MCP_Staging::KEY ] ) && is_array( $opts[ AB_MCP_Staging::KEY ] ) ? $opts[ AB_MCP_Staging::KEY ] : array();
 	}
 
-	/** Put a record into the option as it is. */
+	/**
+	 * Put a record into the option as it is, as stored at the address of
+	 * this site: with its mark, where it carries none (every write of
+	 * save() stores it; a record without one reads as not confirmed here,
+	 * which tests/StagingPushTest.php shows).
+	 */
 	private static function store( array $record ): void {
-		AB_MCP_Settings::set( AB_MCP_Staging::KEY, $record );
+		AB_MCP_Settings::set( AB_MCP_Staging::KEY, $record + array( AB_MCP_Settings::MARK => AB_MCP_Settings::this_site_mark() ) );
 	}
 
 	/** Confirm a role and a pair as the settings page does. */
@@ -374,7 +379,7 @@ final class StagingStatusTest extends TestCase {
 		self::confirm( 'production', self::STAGING );
 		$saved = AB_MCP_Staging::save( 'unconfirmed', '', null, 7, AB_MCP_Staging::SOURCE_FORM );
 		self::assertSame( array( 'role_changed' => true, 'pair_changed' => true ), $saved );
-		self::assertSame( array( 'bind' ), array_keys( self::raw() ), 'Nothing but a new value a package binds to.' );
+		self::assertSame( array( 'bind', AB_MCP_Settings::MARK ), array_keys( self::raw() ), 'Nothing but a new value a package binds to, and the mark of this address every write carries.' );
 		self::assertSame( 'unconfirmed', AB_MCP_Staging::role() );
 
 		$writes = ab_test_writes( AB_MCP_Settings::OPT_OPTIONS );

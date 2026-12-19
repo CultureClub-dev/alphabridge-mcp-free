@@ -6,9 +6,14 @@
  * its own, since the classes are loaded in the test process from the start.
  *
  * Arguments: the loader file, then the mode: «fresh» (nothing loaded: the
- * loader has to load the classes and hook the gates), «off» (the
- * protection off: nothing) or «gone» (a loader whose plugin folder is gone,
- * the plugin deleted over FTP: nothing, and no fatal error).
+ * loader has to load the classes and hook the gates; the protection was
+ * switched on at this address), «copy» (the same for a paired copy whose
+ * protection carries no mark: the copy rule locks it), «inherited» (the
+ * database of the copy pushed to the live site: the gates hang, as the
+ * loader reads the stored state, but the protection does not apply here),
+ * «off» (the protection off: nothing) or «gone» (a loader whose plugin
+ * folder is gone, the plugin deleted over FTP: nothing, and no fatal
+ * error).
  *
  * Prints one line per check, «LOADER-CHILD ok» at the end.
  *
@@ -25,15 +30,27 @@ $ab_mode   = (string) ( $argv[2] ?? 'fresh' );
 define( 'ABSPATH', dirname( __DIR__ ) . '/' );
 define( 'DAY_IN_SECONDS', 86400 );
 
+// The staging copy S of the live site L; the mark of S as AB_MCP_Settings::site_mark() writes it.
+$ab_s_mark  = hash( 'sha256', 'ab-mcp-site|staging.example.test' );
+$ab_on      = array( 'on' => true, 'hash' => password_hash( 'x', PASSWORD_DEFAULT ), 'blog_public' => '1' );
+$ab_paired  = array(
+	'role' => array( 'value' => 'staging' ),
+	'pair' => array( 'partner_url' => 'https://example.test', 'partner_role' => 'production' ),
+	'site' => $ab_s_mark,
+);
 $GLOBALS['ab_hooks']   = array();
 $GLOBALS['ab_options'] = array(
 	'active_plugins' => array( 'alphabridge-mcp/alphabridge-mcp.php' ),
+	'home'           => 'inherited' === $ab_mode ? 'https://example.test' : 'https://staging.example.test',
 	'ab_mcp_options' => array(
 		'preview_protection' => 'off' === $ab_mode
 			? array( 'on' => false )
-			: array( 'on' => true, 'hash' => password_hash( 'x', PASSWORD_DEFAULT ), 'blog_public' => '1' ),
+			: $ab_on + ( 'copy' === $ab_mode ? array() : array( 'site' => $ab_s_mark ) ),
 	),
 );
+if ( 'copy' === $ab_mode || 'inherited' === $ab_mode ) {
+	$GLOBALS['ab_options']['ab_mcp_options']['staging'] = $ab_paired;
+}
 
 function wp_installing( $set = null ) { return true; }
 function get_option( $name, $default = false ) { return array_key_exists( $name, $GLOBALS['ab_options'] ) ? $GLOBALS['ab_options'][ $name ] : $default; }
@@ -79,7 +96,12 @@ if ( 'off' === $ab_mode || 'gone' === $ab_mode ) {
 	ok( 1 === has_action( 'template_redirect', array( 'AB_MCP_Preview_Protection', 'gate_frontend' ) ), 'H the front-end gate hangs' );
 	ok( 1 === has_action( 'parse_request', array( 'AB_MCP_Preview_Protection', 'gate_parse_request' ) ), 'H2 the first line on parse_request hangs' );
 	ok( 1 === has_action( 'admin_init', array( 'AB_MCP_Preview_Protection', 'gate_admin' ) ), 'H3 the gate of admin-ajax.php and admin-post.php hangs' );
-	ok( AB_MCP_Preview_Protection::is_on(), 'I and reads the state from the option' );
+	if ( 'inherited' === $ab_mode ) {
+		$ab_state = AB_MCP_Preview_Protection::state();
+		ok( ! AB_MCP_Preview_Protection::is_on() && true === $ab_state['inherited'], 'I inherited: the protection of the copy does not apply on the live site' );
+	} else {
+		ok( AB_MCP_Preview_Protection::is_on(), 'I and reads the state from the option (' . $ab_mode . ')' );
+	}
 }
 echo 0 === $fails ? "LOADER-CHILD ok\n" : "LOADER-CHILD $fails failed\n";
 exit( 0 === $fails ? 0 : 1 );
