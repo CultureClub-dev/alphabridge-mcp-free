@@ -5367,7 +5367,7 @@ class AB_MCP_Admin {
 		return '<div class="ab-rp__ask" id="ab-rp-ask-back-' . $number . '"' . ( $visible ? '' : ' hidden' ) . '><p>' . implode( ' ', $lines ) . '</p><p>'
 			. esc_html__( 'Not taken back: image files, plugins, themes, users, comments, orders and the sales counts of products, and settings and categories the AI did not change.', 'alphabridge-mcp' ) . ' '
 			. esc_html__( 'Orders placed on the copy stay; cancelling one afterwards puts its stock back on top.', 'alphabridge-mcp' ) . ' '
-			. esc_html__( 'Changes that plugins write directly to the database stay as they are, unless the same item was also changed through WordPress; then it goes back as a whole.', 'alphabridge-mcp' ) . '</p><p><strong>'
+			. esc_html__( 'Changes that plugins write directly to the database stay as they are, unless the same item was also changed through WordPress; then it goes back as a whole. Pages and posts added directly to the database since then also go to the trash, where you can restore them.', 'alphabridge-mcp' ) . '</p><p><strong>'
 			. esc_html__( 'Do not edit the copy until this is done.', 'alphabridge-mcp' ) . '</strong></p><p>'
 			. self::restore_point_yes( 'ab-rp-back-' . $number, __( 'Yes, go back', 'alphabridge-mcp' ) ) . '</p></div>';
 	}

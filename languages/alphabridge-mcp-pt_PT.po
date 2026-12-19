@@ -12934,8 +12934,8 @@ msgstr "Não desfeito: ficheiros de imagem, plugins, temas, utilizadores, coment
 msgid "Orders placed on the copy stay; cancelling one afterwards puts its stock back on top."
 msgstr "As encomendas feitas na cópia ficam; se cancelar uma depois, o seu stock é reposto por cima."
 
-msgid "Changes that plugins write directly to the database stay as they are, unless the same item was also changed through WordPress; then it goes back as a whole."
-msgstr "O que os plugins escrevem diretamente na base de dados fica como está, a não ser que o mesmo elemento também tenha sido alterado através do WordPress; então volta por inteiro."
+msgid "Changes that plugins write directly to the database stay as they are, unless the same item was also changed through WordPress; then it goes back as a whole. Pages and posts added directly to the database since then also go to the trash, where you can restore them."
+msgstr "O que os plugins escrevem diretamente na base de dados fica como está, a não ser que o mesmo elemento também tenha sido alterado através do WordPress; então volta por inteiro. As páginas e artigos criados diretamente na base de dados desde então também vão para o lixo, onde os pode restaurar."
 
 msgid "Do not edit the copy until this is done."
 msgstr "Não altere nada na cópia até isto terminar."

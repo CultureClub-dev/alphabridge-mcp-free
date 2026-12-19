@@ -12934,8 +12934,8 @@ msgstr "Nicht zurückgenommen: Bilddateien, Plugins, Themes, Nutzer, Kommentare,
 msgid "Orders placed on the copy stay; cancelling one afterwards puts its stock back on top."
 msgstr "Auf der Kopie aufgegebene Bestellungen bleiben; stornieren Sie danach eine, wird ihr Bestand obendrauf zurückgebucht."
 
-msgid "Changes that plugins write directly to the database stay as they are, unless the same item was also changed through WordPress; then it goes back as a whole."
-msgstr "Was Plugins direkt in die Datenbank schreiben, bleibt, wie es ist, außer dasselbe Element wurde auch über WordPress geändert; dann geht es als Ganzes zurück."
+msgid "Changes that plugins write directly to the database stay as they are, unless the same item was also changed through WordPress; then it goes back as a whole. Pages and posts added directly to the database since then also go to the trash, where you can restore them."
+msgstr "Was Plugins direkt in die Datenbank schreiben, bleibt, wie es ist, außer dasselbe Element wurde auch über WordPress geändert; dann geht es als Ganzes zurück. Auch seither direkt in der Datenbank angelegte Seiten und Beiträge kommen in den Papierkorb; dort können Sie sie wiederherstellen."
 
 msgid "Do not edit the copy until this is done."
 msgstr "Ändern Sie an der Kopie nichts, bis das fertig ist."

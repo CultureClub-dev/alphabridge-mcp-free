@@ -12934,8 +12934,8 @@ msgstr "Non annulé : les fichiers d’images, les extensions, les thèmes, les 
 msgid "Orders placed on the copy stay; cancelling one afterwards puts its stock back on top."
 msgstr "Les commandes passées sur la copie restent ; si vous en annulez une ensuite, son stock est rajouté par-dessus."
 
-msgid "Changes that plugins write directly to the database stay as they are, unless the same item was also changed through WordPress; then it goes back as a whole."
-msgstr "Ce que des extensions écrivent directement dans la base de données reste tel quel, sauf si le même élément a aussi été modifié via WordPress ; il revient alors en entier."
+msgid "Changes that plugins write directly to the database stay as they are, unless the same item was also changed through WordPress; then it goes back as a whole. Pages and posts added directly to the database since then also go to the trash, where you can restore them."
+msgstr "Ce que des extensions écrivent directement dans la base de données reste tel quel, sauf si le même élément a aussi été modifié via WordPress ; il revient alors en entier. Les pages et articles créés directement dans la base de données depuis vont aussi à la corbeille, où vous pouvez les restaurer."
 
 msgid "Do not edit the copy until this is done."
 msgstr "Ne modifiez rien sur la copie tant que ce n’est pas terminé."

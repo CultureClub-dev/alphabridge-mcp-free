@@ -736,7 +736,7 @@ final class RestorePointsCardTest extends TestCase {
 			'Restore points saved after it are removed. This cannot be undone.',
 			'Not taken back: image files, plugins, themes, users, comments, orders and the sales counts of products, and settings and categories the AI did not change.',
 			'Orders placed on the copy stay; cancelling one afterwards puts its stock back on top.',
-			'Changes that plugins write directly to the database stay as they are, unless the same item was also changed through WordPress; then it goes back as a whole.',
+			'Changes that plugins write directly to the database stay as they are, unless the same item was also changed through WordPress; then it goes back as a whole. Pages and posts added directly to the database since then also go to the trash, where you can restore them.',
 			'Do not edit the copy until this is done.',
 			'Yes, go back',
 		) as $sentence ) {

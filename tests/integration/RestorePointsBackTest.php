@@ -177,6 +177,30 @@ final class RestorePointsBackTest extends TestCase {
 		self::assertNotEmpty( wp_delete_post( $ids['gone'], true ) );
 		self::assertTrue( AB_MCP_Undo_Meta::write_back( $undo, array( 'ab_z1_undo' ) ) );
 		$new = self::page( 'Made after the point' );
+		// A1 after Codex, a named limit (sentence 48b): a post an importer adds past WordPress goes to the trash too.
+		$now = gmdate( 'Y-m-d H:i:s' );
+		self::assertSame(
+			1,
+			$wpdb->insert(
+				$wpdb->posts,
+				array(
+					'post_title'            => 'Imported past WordPress',
+					'post_content'          => '',
+					'post_excerpt'          => '',
+					'to_ping'               => '',
+					'pinged'                => '',
+					'post_content_filtered' => '',
+					'post_type'             => 'post',
+					'post_status'           => 'publish',
+					'post_date'             => $now,
+					'post_date_gmt'         => $now,
+					'post_modified'         => $now,
+					'post_modified_gmt'     => $now,
+				)
+			)
+		);
+		$direct = (int) $wpdb->insert_id;
+		self::assertGreaterThan( 0, $direct );
 		self::assertIsInt( wp_update_post( array( 'ID' => $draft, 'post_title' => 'Saved after the point', 'post_status' => 'draft' ), true ) );
 		AB_MCP_Restore_Points::forget();
 		$second = AB_MCP_Restore_Points::set_point( AB_MCP_Restore_Points::ORIGIN_HAND, self::admin() );
@@ -190,11 +214,11 @@ final class RestorePointsBackTest extends TestCase {
 		self::assertIsArray( $result, $result instanceof WP_Error ? $result->get_error_message() : '' );
 		self::assertSame( $run['id'], $result['run'] );
 		self::assertSame( $number, $result['point'] );
-		self::assertSame( array( 7, 2, 0 ), array( $result['written'], $result['trash'], $result['kept'] ), 'the numbers of the note: put back, trash, left' );
+		self::assertSame( array( 7, 3, 0 ), array( $result['written'], $result['trash'], $result['kept'] ), 'the numbers of the note: put back, trash, left' );
 		foreach ( $ids as $name => $id ) {
 			self::assertSame( $at[ $name ], self::rows( $id ), $name . ': row for row as at the point' );
 		}
-		foreach ( array( $new => 'publish', $draft => 'draft' ) as $id => $was ) {
+		foreach ( array( $new => 'publish', $draft => 'draft', $direct => 'publish' ) as $id => $was ) {
 			self::assertSame( 'trash', get_post_status( $id ), $id . ' lies in the trash' );
 			self::assertSame( $was, get_post_meta( $id, '_wp_trash_meta_status', true ) );
 			self::assertNotSame( '', get_post_meta( $id, '_wp_trash_meta_time', true ) );
@@ -217,6 +241,11 @@ final class RestorePointsBackTest extends TestCase {
 		self::assertIsArray( $again, $again instanceof WP_Error ? $again->get_error_message() : '' );
 		self::assertSame( array( 7, 0, 0 ), array( $again['written'], $again['trash'], $again['kept'] ), 'what lies in the trash already counts nowhere (B8 after Codex)' );
 		self::assertSame( $before, self::content(), 'a second «Back to» changes nothing' );
+		// A1, the limit of sentence 48b: the imported post lies in the trash, not deleted, and comes back from there.
+		self::assertSame( 'trash', $wpdb->get_var( $wpdb->prepare( "SELECT post_status FROM {$wpdb->posts} WHERE ID = %d", $direct ) ), 'A1: in the trash, not deleted' );
+		clean_post_cache( $direct );
+		self::assertInstanceOf( \WP_Post::class, wp_untrash_post( $direct ), 'A1: it can be restored from the trash' );
+		self::assertNotSame( 'trash', $wpdb->get_var( $wpdb->prepare( "SELECT post_status FROM {$wpdb->posts} WHERE ID = %d", $direct ) ) );
 	}
 
 	/* ---------------------------------------------------------------- Z2 */
@@ -612,7 +641,7 @@ final class RestorePointsBackTest extends TestCase {
 		self::assertStringNotContainsString( 'cannot be taken back', $question, 'nothing stays: no sentence 24' );
 		foreach ( array(
 			'Not taken back: image files, plugins, themes, users, comments, orders and the sales counts of products, and settings and categories the AI did not change.',
-			'Changes that plugins write directly to the database stay as they are, unless the same item was also changed through WordPress; then it goes back as a whole.',
+			'Changes that plugins write directly to the database stay as they are, unless the same item was also changed through WordPress; then it goes back as a whole. Pages and posts added directly to the database since then also go to the trash, where you can restore them.',
 			'Do not edit the copy until this is done.',
 		) as $sentence ) {
 			self::assertStringContainsString( $sentence, $question, 'sentences 48, 48b and 54' );
