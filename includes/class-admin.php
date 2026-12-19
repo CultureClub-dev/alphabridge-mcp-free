@@ -208,6 +208,8 @@ class AB_MCP_Admin {
 		add_action( 'admin_notices', array( $this, 'review_notice' ) );
 		add_action( 'admin_notices', array( $this, 'preview_notice' ) );
 		add_action( 'admin_post_ab_mcp_token', array( $this, 'handle_token' ) );
+		// «Remove them» beside sentence 8 in «Your connections».
+		add_action( 'admin_post_ab_mcp_tokens_left_out', array( $this, 'handle_tokens_left_out' ) );
 		add_action( 'admin_post_ab_mcp_connection_settings', array( $this, 'handle_connection_settings' ) );
 		add_action( 'admin_post_ab_mcp_firewall_check', array( $this, 'handle_firewall_check' ) );
 		add_action( 'admin_post_ab_mcp_connection_check', array( $this, 'handle_connection_check' ) );
@@ -1247,6 +1249,43 @@ class AB_MCP_Admin {
 		}
 
 		$this->redirect( 'saved' );
+	}
+
+	/**
+	 * «Remove them» beside sentence 8 in «Your connections» (the steering
+	 * 19.12., decision A): after a push the pair proves, the connections
+	 * that came along with the staging copy are stored without applying,
+	 * and under the host of the copy they apply all the same (named limit
+	 * K2). Only taking them out of the database closes that, and only a
+	 * person's click does it: a POST from the button, with manage_options
+	 * and the nonce of its form. Under the lock of the record
+	 * (AB_MCP_Staging::locked()) AB_MCP_Settings::remove_tokens_left_out()
+	 * removes what does not apply at this moment, never one that applies,
+	 * so a click from a page loaded before a new connection leaves the new
+	 * one; it reads back. Every refusal names its way and removes nothing.
+	 * Write access that came along stays as it is (the steering: it needs
+	 * nothing new).
+	 */
+	public function handle_tokens_left_out() {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'Nothing was removed: only an administrator of this site can remove connections. Ask an administrator to click “Remove them” under AlphaBridge → AI Connection.', 'alphabridge-mcp' ), '', array( 'response' => 403 ) );
+		}
+		// The button of the page only: admin-post.php also runs the action
+		// for a GET, and nothing happens on that, nor on a nonce of another
+		// form or of a page loaded too long ago.
+		$method = isset( $_SERVER['REQUEST_METHOD'] ) && is_string( $_SERVER['REQUEST_METHOD'] ) ? wp_unslash( $_SERVER['REQUEST_METHOD'] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- compared exactly with 'POST' below, never stored or shown.
+		$nonce  = isset( $_REQUEST['_wpnonce'] ) ? sanitize_text_field( wp_unslash( $_REQUEST['_wpnonce'] ) ) : '';
+		if ( 'POST' !== $method || ! wp_verify_nonce( $nonce, 'ab_mcp_tokens_left_out' ) ) {
+			wp_die( esc_html__( 'Nothing was removed: “Remove them” works only from its button on the page AlphaBridge → AI Connection. Open that page again and click it there.', 'alphabridge-mcp' ), '', array( 'response' => 'POST' !== $method ? 405 : 403 ) );
+		}
+		$removed = AB_MCP_Staging::locked( array( 'AB_MCP_Settings', 'remove_tokens_left_out' ) );
+		if ( is_wp_error( $removed ) ) {
+			$this->redirect( 'left_out_busy', 'ab-connections' );
+		}
+		if ( false === $removed ) {
+			$this->redirect( 'left_out_kept', 'ab-connections' );
+		}
+		$this->redirect( $removed > 0 ? 'left_out_removed' : 'left_out_none', 'ab-connections' );
 	}
 
 	/**
@@ -4631,15 +4670,15 @@ class AB_MCP_Admin {
 	 * The connections card: the table. How apps connect is set in the
 	 * card «Connect your AI» and under «More settings». After a push the
 	 * pair proves, one sentence says why the connections that came along
-	 * with the staging copy are not listed (AB_MCP_Settings::tokens_left_out()).
-	 * While the push state holds, sentence 18 (older_copy_text()); before
-	 * the role is confirmed here and where WP_HOME is set, sentence 19
-	 * (named limit K1 of branch 2: a request under the address of the copy
+	 * with the staging copy are not listed (AB_MCP_Settings::tokens_left_out()),
+	 * with the button «Remove them» (handle_tokens_left_out()). While the
+	 * push state holds, sentence 18 (older_copy_text()). Where WP_HOME is
+	 * set, sentence 19 in two parts: K2 while such connections lie (under
+	 * the address of the copy the push state does not hold, so they apply
+	 * in that request; the button or the host ends that), K1 before the
+	 * role is confirmed here (a request under the address of the copy
 	 * gives the record a new value, store_copy(), and what was made here
-	 * since the push stops applying; a confirmation ends that. Named limit
-	 * K2: under that address the push state does not hold, so the
-	 * connections of the copy apply in that request; only the host ends
-	 * that).
+	 * since the push stops applying; a confirmation ends that).
 	 *
 	 * @param array $tokens Connections that apply here (AB_MCP_Settings::applying_tokens()).
 	 */
@@ -4648,14 +4687,20 @@ class AB_MCP_Admin {
 		echo '<p class="ab-eyebrow">' . esc_html__( 'Connections', 'alphabridge-mcp' ) . '</p>';
 		echo '<h2 class="ab-card__title">' . esc_html__( 'Your connections', 'alphabridge-mcp' ) . '</h2>';
 		echo '<p class="ab-lead">' . esc_html__( 'Every assistant and client connected to this site.', 'alphabridge-mcp' ) . '</p>';
-		if ( AB_MCP_Settings::tokens_left_out() ) {
-			echo '<p class="ab-note">' . esc_html__( 'The connections that came here with your staging site do not apply on this site. Connect your AI to this site again to use it here.', 'alphabridge-mcp' ) . '</p>';
+		$left_out = AB_MCP_Settings::tokens_left_out();
+		if ( $left_out ) {
+			echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="ab-connections__left-out"><p class="ab-note">' . esc_html__( 'The connections that came here with your staging site do not apply on this site. Connect your AI to this site again to use it here.', 'alphabridge-mcp' ) . ' ';
+			echo wp_nonce_field( 'ab_mcp_tokens_left_out', '_wpnonce', true, false ) . '<input type="hidden" name="action" value="ab_mcp_tokens_left_out">'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- the nonce field by WordPress, the rest fixed.
+			echo '<button type="submit" class="ab-btn ab-btn--ghost ab-btn--sm">' . esc_html__( 'Remove them', 'alphabridge-mcp' ) . '</button></p></form>';
 		}
 		$staging = AB_MCP_Settings::get( AB_MCP_Settings::KEY_STAGING, array() );
 		if ( AB_MCP_Settings::push_state( $staging ) ) {
 			echo '<p class="ab-note ab-connections__older">' . esc_html( self::older_copy_text() ) . '</p>';
+			if ( defined( self::$home_constant ) && $left_out ) {
+				echo '<p class="ab-note ab-connections__host-copy">' . esc_html__( 'WP_HOME is set in wp-config.php: if it follows the address of the request, the connections that came here with your staging site still apply under the address of your staging copy. Click “Remove them” above, or ask your host to let this site answer only under its own address.', 'alphabridge-mcp' ) . '</p>';
+			}
 			if ( defined( self::$home_constant ) && AB_MCP_Settings::staging_inherited( $staging ) ) {
-				echo '<p class="ab-note ab-connections__host">' . esc_html__( 'WP_HOME is set in wp-config.php: if it follows the address of the request, a request under the address of your staging copy can let the connections of the copy in, and stop those made here since the push from applying. Confirm the role of this site under AlphaBridge → Staging to prevent the second; if it happened, connect your AI again. To keep the connections of the copy out, ask your host to let this site answer only under its own address.', 'alphabridge-mcp' ) . '</p>';
+				echo '<p class="ab-note ab-connections__host">' . esc_html__( 'WP_HOME is set in wp-config.php: if it follows the address of the request, a request under the address of your staging copy can stop the connections made here since the push from applying. Confirm the role of this site under AlphaBridge → Staging to prevent that; if it happened, connect your AI again.', 'alphabridge-mcp' ) . '</p>';
 			}
 		}
 		$this->render_connection_table( $tokens );
@@ -5185,6 +5230,11 @@ class AB_MCP_Admin {
 			'tools_saved'   => array( 'success', __( 'Saved. Clients may cache the tool list they loaded. If the change is not visible in a connected client, refresh its tool list or reconnect it (Claude: in Connectors, refresh this connector’s tool list or disconnect and connect again; Claude Code: /mcp, then reconnect).', 'alphabridge-mcp' ) ),
 			'token_created' => array( 'success', __( 'Connection created.', 'alphabridge-mcp' ) ),
 			'token_deleted' => array( 'success', __( 'Connection deleted.', 'alphabridge-mcp' ) ),
+			// «Remove them» beside sentence 8 (handle_tokens_left_out()).
+			'left_out_removed' => array( 'success', __( 'Removed: the connections that came here with your staging site. The connections made here stay.', 'alphabridge-mcp' ) ),
+			'left_out_none'    => array( 'success', __( 'No connection that came here with your staging site was stored any more; nothing was removed.', 'alphabridge-mcp' ) ),
+			'left_out_kept'    => array( 'error', __( 'The connections that came here with your staging site did not read back as removed (the database refused or changed the write). Ask the host to check that the database accepts writes to the options of this site, then click “Remove them” again.', 'alphabridge-mcp' ) ),
+			'left_out_busy'    => array( 'error', __( 'Nothing was changed: the pair or the key of the staging site is being changed on this site at this moment, for example by the report of a staging copy. Wait a minute, then do it again.', 'alphabridge-mcp' ) ),
 			'audit_cleared' => array( 'success', __( 'Log cleared.', 'alphabridge-mcp' ) ),
 			'review_dismissed' => array( 'success', __( 'Noted — the plugin will not ask for a review again.', 'alphabridge-mcp' ) ),
 			'mode_full'        => array( 'success', __( 'Write access is on. AI assistants can now create, change and delete through every tool, and every tool is switched on; you can switch single tools off under Fine-tuning. What you agreed to is recorded with your account, the time and the version of the notice. You can switch write access off at the top of this page at any time.', 'alphabridge-mcp' ) ),

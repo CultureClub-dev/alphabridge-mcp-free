@@ -45,6 +45,13 @@
  * - K2, a named limit (the steering 19.12.): under the host of the copy a
  *   request to the live site lets a connection and write access of the
  *   copy in, before and after the role is confirmed there.
+ * - «Remove them» (the steering 19.12., decision A): beside sentence 8 on
+ *   every site after a push, a person's click removes the connections that
+ *   do not apply here at that moment, never one that applies, nothing
+ *   without the click; after it the token of the copy gets the 401 under
+ *   the host of the copy too, and sentence 8, the button and the part K2 of
+ *   sentence 19 go. A GET, a wrong nonce and a missing right are refused
+ *   with their way.
  * R8 (a) and R9 run without and with the addresses replaced (S by L in
  * every stored value, as a replace that knows serialized values does).
  *
@@ -91,7 +98,11 @@ final class ConnectionsPushTest extends TestCase {
 	const SATZ_8  = 'The connections that came here with your staging site do not apply on this site. Connect your AI to this site again to use it here.';
 	const SATZ_9  = 'Write access came here with your staging site and does not apply on this site. Switch it on here to let your AI change this site.';
 	const SATZ_18 = 'Connections you removed here, and write access you switched off, can come back when an older copy of this site is put live. After a push, check both under AlphaBridge → AI Connection.';
-	const SATZ_19 = 'WP_HOME is set in wp-config.php: if it follows the address of the request, a request under the address of your staging copy can let the connections of the copy in, and stop those made here since the push from applying. Confirm the role of this site under AlphaBridge → Staging to prevent the second; if it happened, connect your AI again. To keep the connections of the copy out, ask your host to let this site answer only under its own address.';
+	const SATZ_19_K1 = 'WP_HOME is set in wp-config.php: if it follows the address of the request, a request under the address of your staging copy can stop the connections made here since the push from applying. Confirm the role of this site under AlphaBridge → Staging to prevent that; if it happened, connect your AI again.';
+	const SATZ_19_K2 = 'WP_HOME is set in wp-config.php: if it follows the address of the request, the connections that came here with your staging site still apply under the address of your staging copy. Click “Remove them” above, or ask your host to let this site answer only under its own address.';
+	const REMOVE     = 'Remove them';
+	const REMOVE_CAP = 'Nothing was removed: only an administrator of this site can remove connections. Ask an administrator to click “Remove them” under AlphaBridge → AI Connection.';
+	const REMOVE_WAY = 'Nothing was removed: “Remove them” works only from its button on the page AlphaBridge → AI Connection. Open that page again and click it there.';
 	const OFF     = 'Off. Your AI assistant can read, but not change anything.';
 	const ON_LIVE = 'On. Your AI assistant can read and change this live site.';
 	const WAY_401 = 'Invalid or missing bearer token. Send the connection\'s token as "Authorization: Bearer …" or connect again; an administrator manages connections under AlphaBridge → AI Connection.';
@@ -784,6 +795,230 @@ final class ConnectionsPushTest extends TestCase {
 		self::assertSame( AB_MCP_Site_Mode::FULL, AB_MCP_Site_Mode::get(), 'The limit after the confirmation: write access of the copy applies.' );
 	}
 
+	/* ------------------------------------------------------- «Remove them» */
+
+	/** The fields of the form «Remove them» in «Your connections», as the browser sends them; none where there is no such form. */
+	private static function left_out_form( string $html ): array {
+		$xpath = self::xpath( $html );
+		$form  = $xpath->query( '//div[@id="ab-connections"]//form[.//button[normalize-space()="' . self::REMOVE . '"]]' )->item( 0 );
+		if ( ! $form instanceof \DOMElement ) {
+			return array();
+		}
+		self::assertSame( 'post', $form->getAttribute( 'method' ) );
+		self::assertStringContainsString( self::SATZ_8, self::text( $xpath->query( './/button/..', $form )->item( 0 ) ), 'The button stands beside sentence 8.' );
+		$post = array();
+		foreach ( $xpath->query( './/input[@type="hidden"]', $form ) as $input ) {
+			$post[ $input->getAttribute( 'name' ) ] = $input->getAttribute( 'value' );
+		}
+		return $post;
+	}
+
+	/** Send «Remove them» with these fields; returns how the request ended. */
+	private static function click( array $fields, string $method = 'POST' ): AbTestExit {
+		$was                       = $_SERVER['REQUEST_METHOD'] ?? null;
+		$_SERVER['REQUEST_METHOD'] = $method;
+		if ( 'POST' === $method ) {
+			$_POST = $fields;
+		} else {
+			$_GET = $fields;
+		}
+		$_REQUEST = $fields;
+		try {
+			( new AB_MCP_Admin() )->handle_tokens_left_out();
+		} catch ( AbTestExit $exit ) {
+			return $exit;
+		} finally {
+			if ( null === $was ) {
+				unset( $_SERVER['REQUEST_METHOD'] );
+			} else {
+				$_SERVER['REQUEST_METHOD'] = $was;
+			}
+			$_GET     = array();
+			$_POST    = array();
+			$_REQUEST = array();
+		}
+		self::fail( '«Remove them» ended without a redirect or wp_die().' );
+	}
+
+	/** Click «Remove them» with these fields; returns the notice it went back to «Your connections» with. */
+	private static function removed( array $fields ): string {
+		self::assertNotSame( array(), $fields, 'No «Remove them» on the page.' );
+		$exit = self::click( $fields );
+		self::assertSame( 'redirect', $exit->kind, $exit->detail );
+		self::assertStringEndsWith( '#ab-connections', $exit->detail );
+		return self::notice_of( $exit->detail );
+	}
+
+	/** The text of the notice of the page «AI Connection» for a key. */
+	private static function notice_text( string $key ): string {
+		$_GET['ab_notice'] = $key;
+		ob_start();
+		try {
+			( new ReflectionMethod( AB_MCP_Admin::class, 'notice' ) )->invoke( new AB_MCP_Admin() );
+		} finally {
+			$_GET = array();
+		}
+		return html_entity_decode( trim( strip_tags( (string) ob_get_clean() ) ), ENT_QUOTES, 'UTF-8' );
+	}
+
+	/**
+	 * At S a copy with a connection by hand, an OAuth token, one without a
+	 * mark (a build before) and write access, pushed to L. Returns the three
+	 * tokens.
+	 */
+	private static function pushed_with_connections_of_the_copy( bool $replace ): array {
+		self::copy_at_s();
+		$hand     = self::connect( 'Made on the copy' );
+		$oauth    = AB_MCP_Settings::add_token( 3, 'Claude', 'full', 0, 'client-1' );
+		$unmarked = self::connect( 'From a build before', true );
+		self::assertSame( 'mode_full', self::switch_on() );
+		self::push( $replace );
+		self::assertTrue( AB_MCP_Settings::push_state(), 'The pair proves the push.' );
+		self::assertRefused( $hand, 'by hand, before the click' );
+		self::assertRefused( $oauth, 'by OAuth, before the click' );
+		self::assertRefused( $unmarked, 'without a mark, before the click' );
+		return array( $hand, $oauth, $unmarked );
+	}
+
+	/**
+	 * (a) The button removes the connections that do not apply here and
+	 * nothing else: a connection made on the live site stays byte for byte,
+	 * the settings and the confirmation of write access too. On every site
+	 * after a push, WP_HOME or not. The confirmation of the role removes
+	 * nothing.
+	 */
+	#[DataProvider( 'replacing' )]
+	public function testRemoveThemARemovesOnlyTheConnectionsThatDoNotApply( bool $replace ): void {
+		self::wp_home( false );
+		list( $hand, $oauth, $unmarked ) = self::pushed_with_connections_of_the_copy( $replace );
+		$live = self::connect( 'Made on live' );
+		$page = self::page();
+		$form = self::left_out_form( $page );
+		self::assertSame( 'ab_mcp_tokens_left_out', $form['action'] ?? null, 'Without WP_HOME too, «Remove them» beside sentence 8.' );
+		self::assertSame( array( hash( 'sha256', $live ) ), self::listed( $page ) );
+
+		// Nothing goes without the click, the confirmation of the role neither.
+		$row = self::tokens_row();
+		self::assertSame( 'staging_saved', self::submit( 'production' ) );
+		self::assertSame( $row, self::tokens_row(), 'The confirmation of the role removed or changed a connection.' );
+		self::assertCount( 4, $GLOBALS['ab_test_options'][ AB_MCP_Settings::OPT_TOKENS ] );
+
+		// A field of «Staging first» on the connection made here stays as it is.
+		AB_MCP_Settings::update_token_fields(
+			hash( 'sha256', $live ),
+			array(
+				AB_MCP_Staging_Gate::FIELD_NEVER => array(
+					'at'      => 1700000000,
+					'setting' => AB_MCP_Staging_Gate::ASK,
+					'role'    => 'production',
+				),
+			)
+		);
+		$kept    = self::entry( 'Made on live' );
+		$options = self::options_row();
+		self::assertSame( 'left_out_removed', self::removed( $form ) );
+
+		self::assertSame( array( $kept ), $GLOBALS['ab_test_options'][ AB_MCP_Settings::OPT_TOKENS ], 'Only the connection made here stays, byte for byte.' );
+		self::assertSame( $options, self::options_row(), 'The settings changed (role, pair, write access).' );
+		self::assertSame( 3, AB_MCP_Auth::verify_token( $live ), 'The connection made here applies.' );
+		self::assertTrue( self::permission( $live ) );
+		self::assertRefused( $hand, 'by hand, after the click' );
+		self::assertRefused( $oauth, 'by OAuth, after the click' );
+		self::assertRefused( $unmarked, 'without a mark, after the click' );
+		$page = self::page();
+		self::assertStringNotContainsString( self::SATZ_8, $page, 'Sentence 8 stays after the click.' );
+		self::assertSame( array(), self::left_out_form( $page ), '«Remove them» stays after the click.' );
+		self::assertSame( array( hash( 'sha256', $live ) ), self::listed( $page ) );
+		self::assertSame( 'Removed: the connections that came here with your staging site. The connections made here stay.', self::notice_text( 'left_out_removed' ) );
+	}
+
+	/**
+	 * (b) A click from a page loaded before the AI was connected again on
+	 * the live site removes what does not apply at the click, not the new
+	 * connection; the same old page clicked once more removes nothing.
+	 */
+	public function testRemoveThemBAnOldPageRemovesNoConnectionMadeSince(): void {
+		list( $hand ) = self::pushed_with_connections_of_the_copy( false );
+		$old = self::left_out_form( self::page() );
+		$new = self::connect( 'Connected again after the page was loaded' );
+		self::assertSame( 3, AB_MCP_Auth::verify_token( $new ) );
+
+		self::assertSame( 'left_out_removed', self::removed( $old ) );
+		self::assertSame( array( self::entry( 'Connected again after the page was loaded' ) ), $GLOBALS['ab_test_options'][ AB_MCP_Settings::OPT_TOKENS ] );
+		self::assertSame( 3, AB_MCP_Auth::verify_token( $new ), 'The click from the old page removed the new connection.' );
+		self::assertRefused( $hand, 'the connection of the copy' );
+
+		// The old page once more, after another connection: nothing goes.
+		$newer = self::connect( 'Connected after the click' );
+		$row   = self::tokens_row();
+		self::assertSame( 'left_out_none', self::removed( $old ) );
+		self::assertSame( $row, self::tokens_row() );
+		self::assertSame( 3, AB_MCP_Auth::verify_token( $new ) );
+		self::assertSame( 3, AB_MCP_Auth::verify_token( $newer ) );
+		self::assertSame( 'No connection that came here with your staging site was stored any more; nothing was removed.', self::notice_text( 'left_out_none' ) );
+	}
+
+	/**
+	 * (c) After the click the token of the copy gets the 401 with its way
+	 * under the host of the copy too (K2 closed): before and after the role
+	 * is confirmed on the live site.
+	 */
+	public function testRemoveThemCAfterwardsTheTokenOfTheCopyGetsThe401UnderTheHostOfTheCopy(): void {
+		list( $hand, $oauth ) = self::pushed_with_connections_of_the_copy( false );
+		self::at( self::S );
+		self::assertSame( 3, AB_MCP_Auth::verify_token( $hand ), 'Before the click K2 holds.' );
+		self::at( self::L );
+
+		self::assertSame( 'left_out_removed', self::removed( self::left_out_form( self::page() ) ) );
+
+		self::at( self::S );
+		self::assertRefused( $hand, 'by hand, under the host of the copy' );
+		self::assertRefused( $oauth, 'by OAuth, under the host of the copy' );
+		self::at( self::L );
+		self::assertRefused( $hand, 'under the address of the live site' );
+		self::assertSame( 'staging_saved', self::submit( 'production' ) );
+		self::at( self::S );
+		self::assertRefused( $hand, 'under the host of the copy, after the confirmation' );
+		self::assertRefused( $oauth, 'by OAuth, under the host of the copy, after the confirmation' );
+	}
+
+	/**
+	 * (d) A GET, a wrong or missing nonce and a missing right are refused
+	 * with their way and remove nothing; so is a write the database does
+	 * not keep. Each refusal meets the rule of AnswerWayTest.
+	 */
+	public function testRemoveThemDRefusalsNameTheirWayAndRemoveNothing(): void {
+		self::pushed_with_connections_of_the_copy( false );
+		$form = self::left_out_form( self::page() );
+		$row  = self::tokens_row();
+		$way  = self::way();
+
+		$refused = static function ( string $which, array $fields, string $method, string $text, int $status ) use ( $row, $way ): void {
+			$exit = self::click( $fields, $method );
+			self::assertSame( 'die', $exit->kind, $which . ': ' . $exit->detail );
+			self::assertSame( $text, $exit->detail, $which );
+			self::assertSame( $status, $GLOBALS['ab_test_die_args']['response'] ?? null, $which );
+			self::assertMatchesRegularExpression( $way, $exit->detail, $which );
+			self::assertSame( $row, self::tokens_row(), $which . ' removed something.' );
+		};
+		$refused( 'a GET', $form, 'GET', self::REMOVE_WAY, 405 );
+		$refused( 'a wrong nonce', array( '_wpnonce' => 'nonce-ab_mcp_token' ) + $form, 'POST', self::REMOVE_WAY, 403 );
+		$refused( 'without nonce', array( 'action' => 'ab_mcp_tokens_left_out' ), 'POST', self::REMOVE_WAY, 403 );
+		$GLOBALS['ab_test_can'] = static fn( string $cap ): bool => 'manage_options' !== $cap;
+		$refused( 'without manage_options', $form, 'POST', self::REMOVE_CAP, 403 );
+		$GLOBALS['ab_test_can'] = static fn(): bool => true;
+
+		// The database keeps the old list: the notice says so, with its way.
+		add_filter( 'pre_update_option_' . AB_MCP_Settings::OPT_TOKENS, static fn( $value, $old ) => $old, 10, 2 );
+		self::assertSame( 'left_out_kept', self::removed( $form ) );
+		self::assertSame( $row, self::tokens_row() );
+		self::assertStringContainsString( self::SATZ_8, self::connections_card( self::page() ) );
+		$kept = self::notice_text( 'left_out_kept' );
+		self::assertStringStartsWith( 'The connections that came here with your staging site did not read back as removed', $kept );
+		self::assertMatchesRegularExpression( $way, $kept );
+		self::assertMatchesRegularExpression( $way, self::notice_text( 'left_out_busy' ) );
+	}
+
 	/* ------------------------------------------------------------------ R9 */
 
 	/** @return array<string,array{0:bool,1:bool}> */
@@ -860,7 +1095,8 @@ final class ConnectionsPushTest extends TestCase {
 		self::assertFalse( AB_MCP_Settings::push_state() );
 		$page = self::page();
 		self::assertStringNotContainsString( self::SATZ_18, $page, 'On the copy: no sentence 18.' );
-		self::assertStringNotContainsString( self::SATZ_19, $page, 'On the copy: no sentence 19.' );
+		self::assertStringNotContainsString( self::SATZ_19_K1, $page, 'On the copy: no sentence 19 (K1).' );
+		self::assertStringNotContainsString( self::SATZ_19_K2, $page, 'On the copy: no sentence 19 (K2).' );
 		self::assertStringNotContainsString( self::SATZ_18, self::role_section(), 'On the copy: no sentence 18 at the role.' );
 
 		self::push( $replace );
@@ -870,28 +1106,46 @@ final class ConnectionsPushTest extends TestCase {
 		self::assertSame( self::SATZ_18, self::text( self::xpath( $role )->query( '//p[@class="ab-note ab-staging-older"]' )->item( 0 ) ), 'At the question of the role, sentence 18.' );
 		$card = self::connections_card( self::page() );
 		self::assertStringContainsString( self::SATZ_18, $card, 'In «Your connections», sentence 18.' );
-		self::assertStringContainsString( self::SATZ_19, $card, 'Where WP_HOME is set, sentence 19.' );
+		self::assertStringContainsString( self::SATZ_19_K2, $card, 'Where WP_HOME is set and a connection of the copy lies, sentence 19 (K2).' );
+		self::assertStringContainsString( self::SATZ_19_K1, $card, 'Where WP_HOME is set, before the confirmation, sentence 19 (K1).' );
 		self::wp_home( false );
 		$card = self::connections_card( self::page() );
 		self::assertStringContainsString( self::SATZ_18, $card );
-		self::assertStringNotContainsString( self::SATZ_19, $card, 'Without WP_HOME no sentence 19.' );
+		self::assertStringNotContainsString( self::SATZ_19_K1, $card, 'Without WP_HOME no sentence 19 (K1).' );
+		self::assertStringNotContainsString( self::SATZ_19_K2, $card, 'Without WP_HOME no sentence 19 (K2).' );
 
 		// The role confirmed on the live site: no question, and a request
 		// under the address of the copy writes no new value any more, so no
-		// sentence 19; sentence 18 while the push state holds.
+		// part K1 of sentence 19; sentence 18 while the push state holds;
+		// the part K2 while a connection of the copy lies (K2 holds after
+		// the confirmation too).
 		self::wp_home( true );
 		self::assertSame( 'staging_saved', self::submit( 'production' ) );
 		self::assertTrue( AB_MCP_Settings::push_state() );
 		self::assertStringNotContainsString( self::SATZ_18, self::role_section(), 'No question of the role, no sentence 18 there.' );
-		$card = self::connections_card( self::page() );
+		$page = self::page();
+		$card = self::connections_card( $page );
 		self::assertStringContainsString( self::SATZ_18, $card, 'Sentence 18 stays while the push state holds.' );
-		self::assertStringNotContainsString( self::SATZ_19, $card, 'Sentence 19 goes with the confirmation.' );
+		self::assertStringNotContainsString( self::SATZ_19_K1, $card, 'Sentence 19 (K1) goes with the confirmation.' );
+		self::assertStringContainsString( self::SATZ_19_K2, $card, 'Sentence 19 (K2) stays while a connection of the copy lies.' );
+
+		// «Remove them»: the part K2 goes with the connections of the copy.
+		self::assertSame( 'left_out_removed', self::removed( self::left_out_form( $page ) ) );
+		$card = self::connections_card( self::page() );
+		self::assertStringContainsString( self::SATZ_18, $card );
+		self::assertStringNotContainsString( self::SATZ_19_K2, $card, 'Sentence 19 (K2) stays after the connections of the copy were removed.' );
 	}
 
 	public function testSentences18And19NameTheirWay(): void {
-		$way = ( new \ReflectionClassConstant( AnswerWayTest::class, 'WAY' ) )->getValue();
+		$way = self::way();
 		self::assertMatchesRegularExpression( $way, self::SATZ_18 );
-		self::assertMatchesRegularExpression( $way, self::SATZ_19 );
+		self::assertMatchesRegularExpression( $way, self::SATZ_19_K1 );
+		self::assertMatchesRegularExpression( $way, self::SATZ_19_K2 );
+	}
+
+	/** The rule of AnswerWayTest: a refusal names its way. */
+	private static function way(): string {
+		return ( new \ReflectionClassConstant( AnswerWayTest::class, 'WAY' ) )->getValue();
 	}
 
 	/* ------------------------------------------------------------------ G6 */
@@ -938,7 +1192,9 @@ final class ConnectionsPushTest extends TestCase {
 		self::assertStringNotContainsString( self::SATZ_8, $page );
 		self::assertStringNotContainsString( self::SATZ_9, $page );
 		self::assertStringNotContainsString( self::SATZ_18, $page );
-		self::assertStringNotContainsString( self::SATZ_19, $page );
+		self::assertStringNotContainsString( self::SATZ_19_K1, $page );
+		self::assertStringNotContainsString( self::SATZ_19_K2, $page );
+		self::assertSame( array(), self::left_out_form( $page ), 'No «Remove them» without the push state.' );
 		self::assertStringNotContainsString( self::SATZ_18, self::role_section() );
 	}
 }

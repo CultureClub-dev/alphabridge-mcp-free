@@ -926,6 +926,48 @@ class AB_MCP_Settings {
 	}
 
 	/**
+	 * Remove the connections that do not apply here, those tokens_left_out()
+	 * finds and sentence 8 names: by a person's click on «Remove them»
+	 * (AB_MCP_Admin::handle_tokens_left_out()), under the lock of the caller
+	 * (AB_MCP_Staging::locked()), on the list and the record of role and
+	 * pair read past the cache and decided on at this moment. A connection
+	 * made or rotated here since the page was loaded applies and stays;
+	 * never one that applies, outside the push state none. Under the host
+	 * of the copy the removed ones let nothing in any more (K2). Only
+	 * entries go; every other one stays byte for byte, nothing else changes.
+	 *
+	 * @return int|false How many were removed (0 where none was left); false
+	 *                   where the list did not read back as written.
+	 */
+	public static function remove_tokens_left_out() {
+		self::forget_cached();
+		if ( function_exists( 'wp_cache_delete' ) ) {
+			wp_cache_delete( self::OPT_TOKENS, 'options' );
+		}
+		$push = self::push_id();
+		if ( '' === $push ) {
+			return 0;
+		}
+		$tokens = self::get_tokens();
+		$keep   = array();
+		foreach ( $tokens as $entry ) {
+			if ( ! is_array( $entry ) || empty( $entry['hash'] ) || self::applies_here( $entry, $push ) ) {
+				$keep[] = $entry;
+			}
+		}
+		$gone = count( $tokens ) - count( $keep );
+		if ( 0 === $gone ) {
+			return 0;
+		}
+		update_option( self::OPT_TOKENS, $keep );
+		self::forget_cached();
+		if ( function_exists( 'wp_cache_delete' ) ) {
+			wp_cache_delete( self::OPT_TOKENS, 'options' );
+		}
+		return get_option( self::OPT_TOKENS, array() ) === $keep ? $gone : false;
+	}
+
+	/**
 	 * Create and store a token bound to a user.
 	 *
 	 * @param int    $user_id User id.
