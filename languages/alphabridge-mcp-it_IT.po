@@ -12718,3 +12718,9 @@ msgstr "Non è stato salvato nulla: il ruolo di questo sito non è stato riletto
 
 msgid "WP_HOME is set in wp-config.php: if it follows the address of the request, a visitor can pass this protection under another host name. Also switch on the password protection in the control panel of your host."
 msgstr "WP_HOME è impostato in wp-config.php: se segue l’indirizzo della richiesta, un visitatore può superare questa protezione con un altro nome host. Attiva anche la protezione con password nel pannello di controllo del tuo hosting."
+
+msgid "The preview protection applies at %s, the address stored for this site: visitors see a password page. If this is your live site, that address still names the staging copy: correct the Site Address (URL) under Settings → General."
+msgstr "La protezione dell’anteprima vale a %s, l’indirizzo salvato per questo sito: i visitatori vedono una pagina con richiesta di password. Se questo è il tuo sito di produzione, quell’indirizzo indica ancora la copia di staging: correggi l’Indirizzo sito (URL) in Impostazioni → Generali."
+
+msgid "The preview protection applies at %s, the address WP_HOME in wp-config.php sets for this site: visitors see a password page. If this is your live site, WP_HOME still names the staging copy: ask your host to correct or remove WP_HOME."
+msgstr "La protezione dell’anteprima vale a %s, l’indirizzo che WP_HOME imposta per questo sito in wp-config.php: i visitatori vedono una pagina con richiesta di password. Se questo è il tuo sito di produzione, WP_HOME indica ancora la copia di staging: chiedi al tuo hosting di correggere o rimuovere WP_HOME."

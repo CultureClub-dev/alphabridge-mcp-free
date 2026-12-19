@@ -12718,3 +12718,9 @@ msgstr "Nada foi guardado: a função deste site não foi relida da base de dado
 
 msgid "WP_HOME is set in wp-config.php: if it follows the address of the request, a visitor can pass this protection under another host name. Also switch on the password protection in the control panel of your host."
 msgstr "WP_HOME está definido em wp-config.php: se seguir o endereço do pedido, um visitante pode contornar esta proteção com outro nome de anfitrião. Ative também a proteção por senha no painel de controlo do seu alojamento."
+
+msgid "The preview protection applies at %s, the address stored for this site: visitors see a password page. If this is your live site, that address still names the staging copy: correct the Site Address (URL) under Settings → General."
+msgstr "A proteção da pré-visualização aplica-se em %s, o endereço guardado para este site: os visitantes veem uma página de senha. Se este for o seu site de produção, esse endereço ainda indica a cópia de staging: corrija o Endereço do site (URL) em Definições → Geral."
+
+msgid "The preview protection applies at %s, the address WP_HOME in wp-config.php sets for this site: visitors see a password page. If this is your live site, WP_HOME still names the staging copy: ask your host to correct or remove WP_HOME."
+msgstr "A proteção da pré-visualização aplica-se em %s, o endereço que WP_HOME define para este site no wp-config.php: os visitantes veem uma página de senha. Se este for o seu site de produção, WP_HOME ainda indica a cópia de staging: peça ao seu fornecedor de alojamento que corrija ou remova WP_HOME."

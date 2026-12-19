@@ -94,6 +94,12 @@ final class PreviewPushTest extends TestCase {
 	const KNOPF_LET  = 'Let search engines index this site again';
 	const KNOPF_KEEP = 'Keep search engines away';
 	const SATZ_HOST  = 'WP_HOME is set in wp-config.php: if it follows the address of the request, a visitor can pass this protection under another host name. Also switch on the password protection in the control panel of your host.';
+	const SATZ_11B   = 'The preview protection applies at %s, the address stored for this site: visitors see a password page. If this is your live site, that address still names the staging copy: correct the Site Address (URL) under Settings → General.';
+	const SATZ_11C   = 'The preview protection applies at %s, the address WP_HOME in wp-config.php sets for this site: visitors see a password page. If this is your live site, WP_HOME still names the staging copy: ask your host to correct or remove WP_HOME.';
+
+	/** One live site in two spellings of its internationalized name (Weg 2). */
+	const IDN_U = 'https://bücher.example.test';
+	const IDN_A = 'https://xn--bcher-kva.example.test';
 
 	/** What a visitor meets on a site that is open, and on one that is locked (visitor()). */
 	const OPEN   = array(
@@ -345,6 +351,14 @@ final class PreviewPushTest extends TestCase {
 		return $out;
 	}
 
+	/** The notice of a protection that applies here (Weg 1): sentence 11b, or 11c where WP_HOME is set, with the address, the link, no sentence 4. */
+	private static function assertNoticeSaysItApplies( string $at, string $satz = self::SATZ_11B ): void {
+		$notice = self::notice();
+		self::assertStringContainsString( sprintf( $satz, $at ), $notice );
+		self::assertStringContainsString( self::SATZ_5, $notice );
+		self::assertStringNotContainsString( self::SATZ_4, $notice, 'It applies: no notice of an inherited protection.' );
+	}
+
 	/** The section «Preview protection» of the page «Staging». */
 	private static function section(): string {
 		$m = new ReflectionMethod( AB_MCP_Admin::class, 'preview_section_html' );
@@ -467,7 +481,7 @@ final class PreviewPushTest extends TestCase {
 		self::assertNotTrue( AB_MCP_Preview_Protection::state()['inherited'] ?? false );
 		self::assertSame( 'unconfirmed', AB_MCP_Staging::role() );
 		self::assertSame( 'address', AB_MCP_Staging::inherited()['reason'] ?? null );
-		self::assertSame( '', self::notice(), 'No notice: the protection applies.' );
+		self::assertNoticeSaysItApplies( self::N );
 	}
 
 	/* -------------------------------------------------------------- R5 */
@@ -520,7 +534,7 @@ final class PreviewPushTest extends TestCase {
 		self::assertSame( self::mark( self::L ), $raw['site'] ?? null, 'With the mark of L.' );
 		self::assertTrue( AB_MCP_Preview_Protection::verify_password( $password, $raw['hash'] ), 'A new password.' );
 		self::assertSame( '1', $raw['blog_public'], 'The 0 was the inherited protection\'s: its remembered value stays.' );
-		self::assertSame( '', self::notice() );
+		self::assertNoticeSaysItApplies( self::L );
 	}
 
 	public function testR5F2WithThePairAsProofSentenceTenWithTwoButtonsAndNothingWritten(): void {
@@ -677,7 +691,7 @@ final class PreviewPushTest extends TestCase {
 		$GLOBALS['ab_test_home'] = $home_url;
 		self::protect();
 		self::assertSame( self::LOCKED, self::visitor() );
-		self::assertSame( '', self::notice() );
+		self::assertNoticeSaysItApplies( self::S );
 	}
 
 	/** @return array<string,array{0:mixed}> */
@@ -744,7 +758,7 @@ final class PreviewPushTest extends TestCase {
 			self::assertStringContainsString( self::SATZ_4B, $notice, 'Without a push no sentence 10.' );
 			self::assertStringNotContainsString( self::SATZ_10, $notice );
 		} else {
-			self::assertSame( '', $notice );
+			self::assertNoticeSaysItApplies( $here );
 		}
 	}
 
@@ -951,7 +965,8 @@ final class PreviewPushTest extends TestCase {
 	 * The counter case, a named limit (sentence 11): the wp-config.php of the
 	 * live site names the copy, so WordPress gives the address of the copy
 	 * for home, and the live site reads as the copy, whose protection
-	 * applies. «Staging» says it with sentence 11 (StagingPushTest).
+	 * applies. «Staging» says it with sentence 11 (StagingPushTest); the
+	 * notice in wp-admin says it to administrators with sentence 11c (Weg 1).
 	 */
 	public function testThomasCounterCaseWpHomeOfTheLiveSiteNamesTheCopyAndTheProtectionApplies(): void {
 		self::situation( 'a' );
@@ -959,7 +974,74 @@ final class PreviewPushTest extends TestCase {
 		self::wp_home_names( self::S );
 		self::assertSame( self::LOCKED, self::visitor() );
 		self::assertTrue( AB_MCP_Preview_Protection::is_on() );
-		self::assertSame( '', self::notice(), 'It applies: no notice of an inherited protection.' );
+		self::assertNoticeSaysItApplies( self::S, self::SATZ_11C );
+	}
+
+	/**
+	 * Weg 1, the counter case without WP_HOME, a named limit: the host
+	 * pushed the copy and left the row home on the address of the copy, so
+	 * the live site reads as the copy, whose protection applies. The notice
+	 * says it to administrators on every screen of wp-admin, on the live
+	 * site too, with sentence 11b: the address and what to do.
+	 */
+	public function testWeg1TheRowHomeOfTheLiveSiteStillNamesTheCopyAndTheNoticeSaysIt(): void {
+		self::situation( 'a' );
+		// The push: database and files of S on L, the row home left on S,
+		// no WP_HOME and no filter: WordPress gives S for home.
+		self::assertSame( self::S, get_option( 'home' ) );
+		self::assertFalse( \defined( 'WP_HOME' ) );
+		self::assertSame( self::LOCKED, self::visitor(), 'The limit: the live site reads as the copy.' );
+		self::assertNoticeSaysItApplies( self::S );
+		$GLOBALS['ab_test_can'] = static fn(): bool => false;
+		self::assertSame( '', self::notice(), 'For administrators only.' );
+	}
+
+	/* ------------------------- Weg 2: the pair and home in two spellings of a name */
+
+	/** @return array<string,array{0:string,1:string}> */
+	public static function idnSpellings(): array {
+		return array(
+			'the pair in Unicode, home as xn--' => array( self::IDN_U, self::IDN_A ),
+			'the pair as xn--, home in Unicode' => array( self::IDN_A, self::IDN_U ),
+			'the pair in Unicode with www., home as xn--' => array( 'https://www.bücher.example.test', self::IDN_A ),
+		);
+	}
+
+	/**
+	 * Weg 2: the pair and home name the live site, one in Unicode, the other
+	 * as its xn-- name. Both go through idn_to_ascii(): the same site, the
+	 * push is proved, and a visitor of the live site gets the page.
+	 */
+	#[DataProvider( 'idnSpellings' )]
+	public function testWeg2ThePairAndHomeInTwoSpellingsOfOneNameLeaveTheLiveSiteOpen( string $pair, string $home ): void {
+		self::copy_at_s( $pair );
+		self::protect();
+		self::assertSame( self::LOCKED, self::visitor(), 'At S the copy is locked.' );
+		self::push( true, $home );
+		self::assertSame( self::OPEN, self::visitor(), 'A visitor of the live site gets the page, never the password page.' );
+		self::assertTrue( AB_MCP_Preview_Protection::state()['inherited'] );
+		self::assertTrue( AB_MCP_Settings::push_state(), 'The pair proves the push.' );
+		self::assertStringContainsString( self::SATZ_4, self::notice() );
+	}
+
+	/** Weg 2: a copy paired in Unicode that moves to another address stays locked (the copy rule). */
+	public function testWeg2ACopyPairedInUnicodeThatMovesStaysLocked(): void {
+		self::copy_at_s( self::IDN_U );
+		self::protect();
+		self::at( self::N );
+		self::assertSame( self::LOCKED, self::visitor() );
+	}
+
+	/**
+	 * Weg 2: where idn_to_ascii() refuses a name not in ASCII (a label too
+	 * long), whether the pair names this site is unclear: in doubt open
+	 * (Thomas 19.12.), and no push is proved.
+	 */
+	public function testWeg2WhereIdnToAsciiRefusesANameTheProtectionIsOpen(): void {
+		self::situation( 'a' );
+		self::push( true, 'https://' . str_repeat( 'ä', 60 ) . '.example.test' );
+		self::assertSame( self::OPEN, self::visitor(), 'Unclear: in doubt open.' );
+		self::assertFalse( AB_MCP_Settings::push_state(), 'Unclear proves no push.' );
 	}
 
 	/* --------------------------------------- after Codex on the simple rule */

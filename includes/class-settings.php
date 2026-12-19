@@ -459,16 +459,42 @@ class AB_MCP_Settings {
 	/**
 	 * Do two forms of site_form() name the same site? The same form, or
 	 * forms whose host differs only by a leading «www.» (A4): the pair may
-	 * name www.example.test while the live site stores example.test. Only
-	 * for comparing the pair with this site, never for a mark or
-	 * AB_MCP_Staging::normalize_url().
+	 * name www.example.test while the live site stores example.test; or
+	 * only by the spelling of an internationalized name, Unicode or xn--
+	 * (ascii_form()). Where a host not in ASCII does not convert, it is
+	 * unclear: the copy rule does not lock and the pair rule proves no push
+	 * (Thomas 19.12.: in doubt open). Only for comparing the pair with this
+	 * site, never for a mark or AB_MCP_Staging::normalize_url().
 	 *
 	 * @param string $a Form.
 	 * @param string $b Form.
-	 * @return bool
+	 * @return bool|null True the same site, false another, null unclear.
 	 */
 	private static function same_form( $a, $b ) {
-		return '' !== $a && '' !== $b && preg_replace( '/^www\./', '', $a ) === preg_replace( '/^www\./', '', $b );
+		if ( '' === $a || '' === $b ) {
+			return false;
+		}
+		$a = self::ascii_form( preg_replace( '/^www\./', '', $a ) );
+		$b = self::ascii_form( preg_replace( '/^www\./', '', $b ) );
+		return null === $a || null === $b ? null : $a === $b;
+	}
+
+	/**
+	 * A form of site_form() with its host through idn_to_ascii() (UTS #46,
+	 * nontransitional), so that bücher.example.test and
+	 * xn--bcher-kva.example.test read alike. Where the function is missing
+	 * or refuses the host, a host in ASCII stays as it is.
+	 *
+	 * @param string $form Form, its «www.» already taken off.
+	 * @return string|null Null where a host not in ASCII does not convert.
+	 */
+	private static function ascii_form( $form ) {
+		preg_match( '#^(\[[^\]]*\]|[^:/]*)(.*)$#s', $form, $m );
+		$ascii = function_exists( 'idn_to_ascii' ) && defined( 'INTL_IDNA_VARIANT_UTS46' ) ? idn_to_ascii( $m[1], IDNA_NONTRANSITIONAL_TO_ASCII, INTL_IDNA_VARIANT_UTS46 ) : false;
+		if ( is_string( $ascii ) && '' !== $ascii ) {
+			return $ascii . $m[2];
+		}
+		return preg_match( '/[^\x00-\x7f]/', $m[1] ) ? null : $form;
 	}
 
 	/**
@@ -504,7 +530,7 @@ class AB_MCP_Settings {
 		if ( ! isset( $raw['role']['value'], $raw['pair']['partner_url'], $raw['pair']['partner_role'] ) || 'staging' !== $raw['role']['value'] || 'production' !== $raw['pair']['partner_role'] ) {
 			return false;
 		}
-		return self::same_form( self::site_form( get_option( 'home' ) ), self::site_form( $raw['pair']['partner_url'] ) );
+		return true === self::same_form( self::site_form( get_option( 'home' ) ), self::site_form( $raw['pair']['partner_url'] ) );
 	}
 
 	/**
@@ -633,7 +659,8 @@ class AB_MCP_Settings {
 	 * The copy rule: the stored role is staging and the stored pair names a
 	 * site other than this one, in the form of site_form(). Only addresses
 	 * of a valid form count (B4); www.example.test and example.test are the
-	 * same site (same_form(), A4).
+	 * same site (same_form(), A4), and so are the Unicode and the xn--
+	 * spelling of a name; where that is unclear, the rule does not hold.
 	 *
 	 * @param mixed $raw The record of role and pair as stored.
 	 * @return bool
@@ -647,7 +674,7 @@ class AB_MCP_Settings {
 		}
 		$partner = self::site_form( $raw['pair']['partner_url'] );
 		$own     = self::site_form( get_option( 'home' ) );
-		return '' !== $partner && '' !== $own && ! self::same_form( $own, $partner );
+		return '' !== $partner && '' !== $own && false === self::same_form( $own, $partner );
 	}
 
 	/* ------------------------------------------------------------------ Tokens */
