@@ -119,6 +119,19 @@
  * again on a new connection (A6). Writers of OPTION compare and set, so
  * none overwrites what «Back to» wrote with what it read before.
  *
+ * THE CHECK AT THE END (on_shutdown(); after GitHub-Codex r2 on #203): a
+ * request can miss a point saved after it began, where it read MARK at its
+ * beginning (autoload), read the points from the snapshot of a transaction
+ * of its caller, or where the core rewrote term_order with no announcement
+ * before (set_object_terms). So each request notes the posts it wrote in a
+ * way that needs an image (the filters of the recording; the type at the
+ * end) and when; at its end, where it wrote, a point saved since it began
+ * is noted incomplete where one of those writes came after it with no mark
+ * of the post for it. Older points never. Never in an open transaction of
+ * the caller (its log line instead); where the check fails, its log line.
+ * Where no point can stand (a network, or no role staging stored here),
+ * the end reads nothing.
+ *
  * @package AlphaBridge_MCP
  */
 
@@ -310,6 +323,15 @@ final class AB_MCP_Restore_Points {
 	/** @var bool Whether a writing tool of the assistant runs now under the point lock (H; ai_changes()). */
 	private static $ai = false;
 
+	/** @var float|null When this request began, for the check at its end (on_shutdown()). */
+	private static $begun = null;
+
+	/** @var array<int,int> Posts this request wrote in a way that needs an image, with the time of the last such write; 0 for posts not known by id. */
+	private static $wrote = array();
+
+	/** @var array<int,bool> Of those, the posts it deleted (the core moves their children by SQL). */
+	private static $gone = array();
+
 	/** The calls to the database a test can stand in for; only the tests put another object here. */
 	private static $naht_restore_points = null;
 
@@ -339,6 +361,9 @@ final class AB_MCP_Restore_Points {
 		self::$terms_touched       = array();
 		self::$terms_written       = array();
 		self::$ai                  = false;
+		self::$begun               = microtime( true );
+		self::$wrote               = array();
+		self::$gone                = array();
 	}
 
 	/* ------------------------------------------------------------- hooks */
@@ -347,6 +372,7 @@ final class AB_MCP_Restore_Points {
 	 * Hook the recording and the tables (on load of the plugin).
 	 */
 	public static function hook() {
+		self::$begun = self::request_began();
 		add_action( 'admin_init', array( __CLASS__, 'maybe_upgrade' ), 10, 0 );
 		// Every call of wp-admin, admin-ajax and the heartbeat included,
 		// removes a piece of what is left after a point fell (n2).
@@ -385,6 +411,11 @@ final class AB_MCP_Restore_Points {
 		add_action( 'add_option', array( __CLASS__, 'on_option' ), PHP_INT_MIN, 1 );
 		add_action( 'update_option', array( __CLASS__, 'on_option' ), PHP_INT_MIN, 1 );
 		add_action( 'delete_option', array( __CLASS__, 'on_option' ), PHP_INT_MIN, 1 );
+		// The core rewrites term_order by SQL with no announcement before and
+		// says so after; counted for the check at the end (GitHub-Codex r2).
+		add_action( 'set_object_terms', array( __CLASS__, 'on_set_terms' ), PHP_INT_MIN, 5 );
+		// Last, after whatever else writes at the end of the request.
+		add_action( 'shutdown', array( __CLASS__, 'on_shutdown' ), PHP_INT_MAX, 0 );
 	}
 
 	/**
@@ -407,6 +438,10 @@ final class AB_MCP_Restore_Points {
 	 * @param WP_Post $post    Post.
 	 */
 	public static function on_delete_post( $post_id, $post = null ) {
+		self::load();
+		if ( ! is_object( $post ) || ! self::skipped( get_object_vars( $post ) ) ) {
+			self::wrote( $post_id, true );
+		}
 		if ( ! self::active() ) {
 			return;
 		}
@@ -472,7 +507,12 @@ final class AB_MCP_Restore_Points {
 	 * @param string $meta_key Key.
 	 */
 	public static function on_delete_meta( $meta_ids, $object_id, $meta_key ) {
-		if ( ! self::counts( $meta_key ) || ! self::active() ) {
+		if ( ! self::counts( $meta_key ) ) {
+			return;
+		}
+		// With delete_all the core names no post (0): posts not known by id.
+		self::wrote( $object_id );
+		if ( ! self::active() ) {
 			return;
 		}
 		global $wpdb;
@@ -535,19 +575,27 @@ final class AB_MCP_Restore_Points {
 	 */
 	public static function on_media_attach() {
 		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- the nonce of the list is checked below, as upload.php checks it.
-		if ( ! isset( $_REQUEST['media'] ) || ( ! isset( $_REQUEST['found_post_id'] ) && ! isset( $_REQUEST['parent_post_id'] ) ) || ! self::active() ) {
+		if ( ! isset( $_REQUEST['media'] ) || ( ! isset( $_REQUEST['found_post_id'] ) && ! isset( $_REQUEST['parent_post_id'] ) ) ) {
 			return;
 		}
 		$nonce = isset( $_REQUEST['_wpnonce'] ) && is_string( $_REQUEST['_wpnonce'] ) ? sanitize_text_field( wp_unslash( $_REQUEST['_wpnonce'] ) ) : '';
 		if ( ! wp_verify_nonce( $nonce, 'bulk-media' ) ) {
 			return;
 		}
+		$ids = array();
 		foreach ( (array) wp_unslash( $_REQUEST['media'] ) as $id ) { // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- each one cast to an id.
 			if ( current_user_can( 'edit_post', (int) $id ) ) {
-				self::before_change( 'post', (int) $id );
+				$ids[] = (int) $id;
+				self::wrote( (int) $id );
 			}
 		}
 		// phpcs:enable WordPress.Security.NonceVerification.Recommended
+		if ( ! self::active() ) {
+			return;
+		}
+		foreach ( $ids as $id ) {
+			self::before_change( 'post', $id );
+		}
 	}
 
 	/**
@@ -562,7 +610,12 @@ final class AB_MCP_Restore_Points {
 	 * @param int|null $reassign Account that gets the posts; null where they are deleted.
 	 */
 	public static function on_delete_user( $user_id, $reassign = null ) {
-		if ( null === $reassign || ! self::active() ) {
+		if ( null === $reassign ) {
+			return;
+		}
+		// Its posts are not known by id without reading them.
+		self::wrote( 0 );
+		if ( ! self::active() ) {
 			return;
 		}
 		global $wpdb;
@@ -598,6 +651,7 @@ final class AB_MCP_Restore_Points {
 		if ( (string) $new_status === (string) $old_status || 'new' === (string) $old_status || ! is_object( $post ) || empty( $post->ID ) ) {
 			return;
 		}
+		self::wrote( (int) $post->ID );
 		$points = self::active();
 		if ( array() !== $points ) {
 			self::record( 'post', (int) $post->ID, $points, array( 'post_status' => (string) $old_status ) );
@@ -768,6 +822,7 @@ final class AB_MCP_Restore_Points {
 		if ( ! $known ) {
 			return;
 		}
+		self::wrote( (int) $id );
 		$points = self::active();
 		if ( array() !== $points ) {
 			self::record( $kind, $id, $points, array() );
@@ -820,6 +875,229 @@ final class AB_MCP_Restore_Points {
 		if ( ! self::calls()->drop_marks_of( (string) $kind, (string) $id, $points ) ) {
 			self::log( 'the marks of ' . $kind . ' ' . $id . ' for the points ' . implode( ',', $points ) . ' could not be taken back' );
 		}
+	}
+
+	/**
+	 * set_object_terms, after the core wrote the terms of an object: where
+	 * it rewrote term_order by SQL (a taxonomy that sorts, not appended;
+	 * wp-includes/taxonomy.php :2966 of 7.1.3) with no announcement before,
+	 * the write counts for the check at the end (on_shutdown()).
+	 *
+	 * @param int    $object_id Object.
+	 * @param mixed  $terms     Terms as given.
+	 * @param mixed  $tt_ids    Term taxonomy ids.
+	 * @param string $taxonomy  Taxonomy.
+	 * @param bool   $append    Whether the terms were appended.
+	 */
+	public static function on_set_terms( $object_id, $terms, $tt_ids, $taxonomy, $append = false ) {
+		if ( $append || 'link_category' === (string) $taxonomy ) {
+			return;
+		}
+		$sorts = get_taxonomy( (string) $taxonomy );
+		if ( is_object( $sorts ) && ! empty( $sorts->sort ) ) {
+			self::wrote( (int) $object_id );
+		}
+	}
+
+	/**
+	 * Note a write of this request that needs an image, for the check at its
+	 * end: past the filters of the recording up to the point (keys of lists
+	 * (a) and (b), link categories); the type is checked at the end.
+	 *
+	 * @param int  $id   Post; 0 where the posts are not known by id.
+	 * @param bool $gone Whether the post is deleted.
+	 */
+	private static function wrote( $id, $gone = false ) {
+		$id                 = max( 0, (int) $id );
+		self::$wrote[ $id ] = time();
+		if ( $gone ) {
+			self::$gone[ $id ] = true;
+		}
+	}
+
+	/**
+	 * When this request began: PHP's time of the request (before WordPress
+	 * read MARK with its autoload), else now.
+	 *
+	 * @return float
+	 */
+	private static function request_began() {
+		$now = microtime( true );
+		$at  = isset( $_SERVER['REQUEST_TIME_FLOAT'] ) && is_numeric( $_SERVER['REQUEST_TIME_FLOAT'] ) ? (float) $_SERVER['REQUEST_TIME_FLOAT'] : $now; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- a number, cast.
+		return min( $at, $now );
+	}
+
+	/**
+	 * shutdown, last: the check at the end of a request that wrote (the
+	 * shared catch after GitHub-Codex r2 on #203). Never stops the request;
+	 * where it fails, PHP's error log says so.
+	 */
+	public static function on_shutdown() {
+		$wrote       = self::$wrote;
+		$gone        = self::$gone;
+		self::$wrote = array();
+		self::$gone  = array();
+		if ( array() === $wrote ) {
+			return;
+		}
+		try {
+			self::catch_up( $wrote, $gone );
+		} catch ( Throwable $e ) {
+			self::log( 'the check at the end of the request failed: ' . $e->getMessage() );
+		}
+	}
+
+	/**
+	 * The points saved since this request began: where one of its writes
+	 * came after a point (by the second; the same second counts) with no
+	 * mark of the post for it, the point is noted incomplete (sentence 46).
+	 * Only where a point can stand here (may_hold_points()); elsewhere
+	 * nothing is read. Read first as it stands (no transaction is open at
+	 * the end of a request but one the caller left open); then, under the
+	 * short lock of OPTION with its current, locking read, checked and
+	 * noted. Where the caller left a transaction open, nothing is written
+	 * into it (it goes back when the connection ends): its log line.
+	 *
+	 * @param array<int,int>  $wrote What the request wrote, by post, with the time.
+	 * @param array<int,bool> $gone  Of those, the posts it deleted.
+	 */
+	private static function catch_up( array $wrote, array $gone ) {
+		if ( ! self::may_hold_points() ) {
+			return;
+		}
+		$since = (int) floor( null === self::$begun ? self::request_began() : self::$begun );
+		$state = self::read_state();
+		if ( null === $state ) {
+			self::log( 'the restore points could not be read at the end of a request that wrote' );
+			return;
+		}
+		if ( array() === $state['points'] ) {
+			return;
+		}
+		if ( false !== self::calls()->in_transaction() ) {
+			self::log( 'a transaction is still open at the end of a request that wrote; points saved since it began are not checked' );
+			return;
+		}
+		if ( array() === self::saved_since( $state['points'], $since ) ) {
+			return;
+		}
+		self::load();
+		$now   = time();
+		$noted = array();
+		$done  = self::under_option_lock(
+			static function () use ( $wrote, $gone, $since, $now, &$noted ) {
+				$state = self::read_state();
+				if ( null === $state ) {
+					return false;
+				}
+				foreach ( self::saved_since( $state['points'], $since ) as $number => $point ) {
+					if ( self::short_of( $point, $wrote, $gone ) ) {
+						$state['points'][ $number ]['incomplete'] = $now;
+						$noted[]                                  = $number;
+					}
+				}
+				return array() === $noted ? true : self::write_state( $state );
+			}
+		);
+		if ( true !== $done ) {
+			self::log( 'the points saved since a request began could not be checked at its end' );
+		} elseif ( array() !== $noted ) {
+			self::log( 'the points ' . implode( ',', $noted ) . ' were saved while a request ran that wrote after them without recording for them' );
+		}
+	}
+
+	/**
+	 * Whether a point can stand here at all, asked at no cost before the
+	 * check at the end reads OPTION (E1 of the Steuerung): outside a
+	 * network, where the role staging is stored for this site in the
+	 * options as this request loaded them, whatever the mark of the record
+	 * says (a point is set only on a confirmed copy; the live site after a
+	 * push of the host holds the record and the points of the copy). Not
+	 * MARK, which this request may have read before a point was saved. A
+	 * request that began before the role staging was stored here reads it
+	 * as not stored: a point saved meanwhile is not checked by it.
+	 *
+	 * @return bool
+	 */
+	private static function may_hold_points() {
+		if ( is_multisite() ) {
+			return false;
+		}
+		$record = AB_MCP_Settings::get( AB_MCP_Staging::KEY, array() );
+		return is_array( $record ) && isset( $record['role'] ) && is_array( $record['role'] ) && isset( $record['role']['value'] ) && AB_MCP_Staging::ROLE_STAGING === $record['role']['value'];
+	}
+
+	/**
+	 * The live, complete points saved in or after a second.
+	 *
+	 * @param array $points By number, as read_state() gives them.
+	 * @param int   $since  Second.
+	 * @return array By number.
+	 */
+	private static function saved_since( array $points, $since ) {
+		$now = time();
+		$out = array();
+		foreach ( $points as $number => $point ) {
+			if ( 0 === $point['incomplete'] && $point['time'] >= $since && ( 0 === $point['expires'] || $point['expires'] > $now ) ) {
+				$out[ $number ] = $point;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Whether writes of this request leave a point short of an image: one
+	 * in or after its second, of a post not made after it (max_id,
+	 * auto_drafts), with no mark of the post for it, not of list (c) as it
+	 * stands now; a post that is gone counts (its row cannot say). A write
+	 * of posts not known by id counts; so does a deleted post made after
+	 * the point (the core moved its children). Marks or rows that cannot
+	 * be read count.
+	 *
+	 * @param array           $point As read_state() gives it.
+	 * @param array<int,int>  $wrote By post, with the time.
+	 * @param array<int,bool> $gone  The posts deleted.
+	 * @return bool
+	 */
+	private static function short_of( array $point, array $wrote, array $gone ) {
+		global $wpdb;
+		$ids = array();
+		foreach ( $wrote as $id => $at ) {
+			if ( $at < $point['time'] ) {
+				continue;
+			}
+			if ( 0 === $id ) {
+				return true;
+			}
+			if ( $id > $point['max_id'] || in_array( $id, $point['auto_drafts'], true ) ) {
+				if ( isset( $gone[ $id ] ) ) {
+					return true;
+				}
+				continue;
+			}
+			$ids[] = (int) $id;
+		}
+		$table = self::table( 'marks' );
+		foreach ( array_chunk( $ids, self::READ_ROWS ) as $chunk ) {
+			$marked = AB_MCP_Restore_Points_Calls::select( $wpdb->prepare( "SELECT object_id FROM `$table` WHERE kind = 'post' AND point = %d AND object_id IN ( '" . implode( "', '", array_map( 'intval', $chunk ) ) . "' )", (int) $point['number'] ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- our own table, ids cast.
+			if ( null === $marked ) {
+				return true;
+			}
+			$left = array_diff( $chunk, array_map( 'intval', array_column( $marked, 'object_id' ) ) );
+			if ( array() === $left ) {
+				continue;
+			}
+			$rows = AB_MCP_Restore_Points_Calls::select( "SELECT ID, post_type, post_status FROM {$wpdb->posts} WHERE ID IN ( " . implode( ', ', array_map( 'intval', $left ) ) . ' )' ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- ids cast.
+			if ( null === $rows || count( $rows ) < count( $left ) ) {
+				return true;
+			}
+			foreach ( $rows as $row ) {
+				if ( ! self::skipped( $row ) ) {
+					return true;
+				}
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -3966,6 +4244,27 @@ final class AB_MCP_Restore_Points_Calls {
 		global $wpdb;
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- see option_lock().
 		$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name = %s", AB_MCP_Restore_Points::OPTION_LOCK ) );
+	}
+
+	/**
+	 * Whether a transaction is open on this connection: MySQL and MariaDB
+	 * refuse to set the access mode of the next transaction while one is
+	 * (error 1568); where none is, the next one gets READ WRITE, which it
+	 * has anyway.
+	 *
+	 * @return bool|null True where one is open, false where none is, null where it cannot be told.
+	 */
+	public function in_transaction() {
+		global $wpdb;
+		$quiet = $wpdb->suppress_errors( true );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- a question to the server, no data.
+		$done  = $wpdb->query( 'SET TRANSACTION READ WRITE' );
+		$error = (string) $wpdb->last_error;
+		$wpdb->suppress_errors( $quiet );
+		if ( false !== $done && '' === $error ) {
+			return false;
+		}
+		return false !== stripos( $error, 'transaction is in progress' ) ? true : null;
 	}
 
 	/**

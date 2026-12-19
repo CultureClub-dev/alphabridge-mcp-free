@@ -872,7 +872,210 @@ final class RestorePointsPointsTest extends TestCase {
 		self::assertSame( 'In the transaction', $wpdb->get_var( $wpdb->prepare( "SELECT post_title FROM {$wpdb->posts} WHERE ID = %d", $id ) ), 'the change is committed' );
 	}
 
+	/* ---------------- the shared catch after GitHub-Codex r2 on #203 */
+
+	/**
+	 * :585: a request read MARK at its beginning, while no point stood;
+	 * another request saves a point; the first then changes a page and
+	 * records nothing for it. At its end the point is incomplete.
+	 */
+	public function testAPointSavedWhileARequestWithAnOldMarkRunsIsIncompleteAfterItsChange(): void {
+		$id = self::page();
+		AB_MCP_Restore_Points::forget();
+		update_option( AB_MCP_Restore_Points::MARK, '0', true );
+		$point = self::point_of_another_request();
+		self::assertSame( $id, (int) wp_update_post( array( 'ID' => $id, 'post_title' => 'After the point' ), true ) );
+		self::assertSame( array(), self::marks_of( $id ), 'with the MARK of its beginning nothing was recorded' );
+		self::end_of_request();
+		self::assertGreaterThan( 0, self::state_of( $point )['incomplete'], 'the point is incomplete, not silently short of the page' );
+	}
+
+	/**
+	 * :2463: a transaction of the caller began before another request saved
+	 * a second point; a change in it records for the first point only (the
+	 * snapshot). At the end of the request the second is incomplete, the
+	 * first stays complete.
+	 */
+	public function testAPointSavedWhileATransactionOfTheCallerRunsIsIncompleteAfterItsChange(): void {
+		global $wpdb;
+		$id    = self::page();
+		$first = AB_MCP_Restore_Points::set_point( AB_MCP_Restore_Points::ORIGIN_HAND, self::admin() );
+		self::assertIsArray( $first );
+		AB_MCP_Restore_Points::forget();
+		$wpdb->query( 'START TRANSACTION WITH CONSISTENT SNAPSHOT' );
+		try {
+			$second = self::point_of_another_request();
+			self::assertSame( $id, (int) wp_update_post( array( 'ID' => $id, 'post_title' => 'In the transaction' ), true ) );
+			$wpdb->query( 'COMMIT' );
+		} finally {
+			$wpdb->query( 'ROLLBACK' );
+		}
+		self::assertSame( array( (int) $first['number'] ), array_keys( self::marks_of( $id ) ), 'the change was recorded for the point of the snapshot only' );
+		self::end_of_request();
+		self::assertGreaterThan( 0, self::state_of( $second )['incomplete'], 'the point saved meanwhile is incomplete' );
+		self::assertSame( 0, self::state_of( $first )['incomplete'], 'the point saved before stays complete' );
+	}
+
+	/**
+	 * :320: only term_order changes (wp_set_object_terms() with the same
+	 * terms of a taxonomy that sorts, in another order), in a request that
+	 * began before the point: no announcement, nothing recorded; at its
+	 * end the point is incomplete.
+	 */
+	public function testAPointSavedWhileARequestRunsIsIncompleteAfterItReordersTerms(): void {
+		list( $id, $one, $two ) = self::page_with_sorted_terms();
+		try {
+			AB_MCP_Restore_Points::forget();
+			$point  = self::point_of_another_request();
+			$before = self::rows( $id )['terms'];
+			wp_set_object_terms( $id, array( $two, $one ), 'ab_sorted' );
+			self::assertNotSame( $before, self::rows( $id )['terms'], 'term_order changed' );
+			self::assertSame( array_column( $before, 'term_taxonomy_id' ), array_column( self::rows( $id )['terms'], 'term_taxonomy_id' ), 'and only term_order' );
+			self::assertSame( array(), self::marks_of( $id ), 'nothing was recorded' );
+			self::end_of_request();
+			self::assertGreaterThan( 0, self::state_of( $point )['incomplete'], 'the point is incomplete' );
+		} finally {
+			unregister_taxonomy( 'ab_sorted' );
+		}
+	}
+
+	/**
+	 * Counter-case: a request that writes only what needs no image (the
+	 * lock of the editor as the heartbeat writes it, a changeset of the
+	 * customizer) while another saves a point leaves it complete.
+	 */
+	public function testWritesThatNeedNoImageLeaveAPointSavedMeanwhileComplete(): void {
+		$id        = self::page();
+		$changeset = wp_insert_post(
+			array(
+				'post_type'    => 'customize_changeset',
+				'post_status'  => 'draft',
+				'post_content' => '{}',
+			),
+			true
+		);
+		self::assertIsInt( $changeset );
+		AB_MCP_Restore_Points::forget();
+		update_option( AB_MCP_Restore_Points::MARK, '0', true );
+		$point = self::point_of_another_request();
+		self::assertIsArray( wp_set_post_lock( $id ), 'the lock of the editor' );
+		self::assertSame( $changeset, (int) wp_update_post( array( 'ID' => $changeset, 'post_content' => '{"a":1}' ), true ) );
+		self::end_of_request();
+		self::assertSame( 0, self::state_of( $point )['incomplete'], 'the point stays complete' );
+	}
+
+	/**
+	 * Counter-case: a point saved before the request began is never the
+	 * catch's, also where the request writes what is not recorded
+	 * (term_order, named limit B2).
+	 */
+	public function testAPointSavedBeforeTheRequestBeganStaysComplete(): void {
+		global $wpdb;
+		list( $id, $one, $two ) = self::page_with_sorted_terms();
+		try {
+			$point = AB_MCP_Restore_Points::set_point( AB_MCP_Restore_Points::ORIGIN_HAND, self::admin() );
+			self::assertIsArray( $point );
+			// Saved five seconds before the request begins.
+			$raw = unserialize( self::raw( AB_MCP_Restore_Points::OPTION ) );
+			foreach ( $raw['points'] as $i => $saved ) {
+				if ( (int) $saved['number'] === (int) $point['number'] ) {
+					$raw['points'][ $i ]['time'] = (int) $point['time'] - 5;
+				}
+			}
+			$wpdb->update( $wpdb->options, array( 'option_value' => serialize( $raw ) ), array( 'option_name' => AB_MCP_Restore_Points::OPTION ) );
+			AB_MCP_Restore_Points::forget();
+			wp_set_object_terms( $id, array( $two, $one ), 'ab_sorted' );
+			self::assertSame( array(), self::marks_of( $id ), 'nothing was recorded' );
+			self::end_of_request();
+			self::assertSame( 0, self::state_of( $point )['incomplete'], 'the point stays complete' );
+		} finally {
+			unregister_taxonomy( 'ab_sorted' );
+		}
+	}
+
+	/**
+	 * E1 of the Steuerung: on a site whose stored role is not staging (the
+	 * live site), where no point can stand, a request that wrote asks the
+	 * database nothing at its end.
+	 */
+	public function testWhereTheStoredRoleIsNotStagingTheEndOfARequestThatWroteAsksNothing(): void {
+		global $wpdb;
+		$id = self::page();
+		self::role( 'production' );
+		self::assertSame( $id, (int) wp_update_post( array( 'ID' => $id, 'post_title' => 'On the live site' ), true ) );
+		$before = (int) $wpdb->num_queries;
+		self::end_of_request();
+		self::assertSame( $before, (int) $wpdb->num_queries, 'no query at the end of the request' );
+	}
+
 	/* ------------------------------------------------------------ helpers */
+
+	/**
+	 * The end of this request (the test process is one long request): what
+	 * the restore points hooked on shutdown, as WordPress runs it; then a
+	 * new request.
+	 */
+	private static function end_of_request(): void {
+		global $wp_filter;
+		foreach ( isset( $wp_filter['shutdown'] ) ? $wp_filter['shutdown']->callbacks : array() as $callbacks ) {
+			foreach ( $callbacks as $one ) {
+				if ( is_array( $one['function'] ) && AB_MCP_Restore_Points::class === $one['function'][0] ) {
+					call_user_func( $one['function'] );
+				}
+			}
+		}
+		AB_MCP_Restore_Points::forget();
+	}
+
+	/** A point another request saves now. */
+	private static function point_of_another_request(): array {
+		$point = AB_MCP_IT_Process::calls(
+			'a',
+			array(
+				'calls' => array(
+					array(
+						'call' => 'AB_MCP_Restore_Points::set_point',
+						'args' => array( AB_MCP_Restore_Points::ORIGIN_HAND, self::admin() ),
+						'as'   => 'point',
+					),
+				),
+			)
+		)['results']['point'];
+		self::assertIsArray( $point, 'another request saved a point' );
+		return $point;
+	}
+
+	/** A point as OPTION holds it now. */
+	private static function state_of( array $point ): array {
+		AB_MCP_Restore_Points::forget();
+		$points = AB_MCP_Restore_Points::read_state()['points'];
+		self::assertArrayHasKey( (int) $point['number'], $points, 'the point stands' );
+		return $points[ (int) $point['number'] ];
+	}
+
+	/**
+	 * A page with two terms of a taxonomy that sorts them (registered for
+	 * this test), in the order one, two.
+	 *
+	 * @return array{0:int,1:int,2:int} Page, term one, term two.
+	 */
+	private static function page_with_sorted_terms(): array {
+		register_taxonomy(
+			'ab_sorted',
+			'page',
+			array(
+				'sort'   => true,
+				'public' => false,
+			)
+		);
+		$one = wp_insert_term( 'One', 'ab_sorted' );
+		$two = wp_insert_term( 'Two', 'ab_sorted' );
+		self::assertIsArray( $one );
+		self::assertIsArray( $two );
+		$id = self::page();
+		self::assertIsArray( wp_set_object_terms( $id, array( (int) $one['term_id'], (int) $two['term_id'] ), 'ab_sorted' ) );
+		return array( $id, (int) $one['term_id'], (int) $two['term_id'] );
+	}
 
 	/** The marks of a post: point => sha ('' for open). */
 	private static function marks_of( int $id ): array {
