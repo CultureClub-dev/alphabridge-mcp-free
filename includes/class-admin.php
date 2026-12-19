@@ -164,6 +164,16 @@ class AB_MCP_Admin {
 	private static $hooks = array();
 
 	/**
+	 * The name of the constant wp-config.php sets for the address of this
+	 * site, read for one sentence on «Staging» only (wp_home_text()). A
+	 * seam: the tests name a constant of their own, as WP_HOME cannot be
+	 * defined in their process and taken back.
+	 *
+	 * @var string
+	 */
+	private static $home_constant = 'WP_HOME';
+
+	/**
 	 * The tool registry, handed in by the plugin; looked up when not.
 	 *
 	 * @var AB_MCP_Tool_Registry|null
@@ -2920,9 +2930,14 @@ class AB_MCP_Admin {
 		$chosen     = null !== $record['host'] ? $record['host']['value'] : '';
 		$labels     = self::staging_role_labels();
 
+		$wp_home    = self::wp_home_text();
+
 		$html  = '<div class="ab-staging" id="' . esc_attr( AB_MCP_Staging::ANCHOR ) . '">';
 		$html .= '<h3 class="ab-setting__title">' . esc_html__( 'Role of this site', 'alphabridge-mcp' ) . '</h3>';
 		$html .= '<p class="ab-direct__status ab-staging-status">' . esc_html( $this->staging_status_text( $record ) ) . '</p>';
+		if ( '' !== $wp_home ) {
+			$html .= '<p class="ab-note ab-staging-wp-home">' . esc_html( $wp_home ) . '</p>';
+		}
 		$html .= '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="ab-staging__form">';
 		$html .= wp_nonce_field( 'ab_mcp_staging', '_wpnonce', true, false );
 		$html .= '<input type="hidden" name="action" value="ab_mcp_staging">';
@@ -3452,6 +3467,15 @@ class AB_MCP_Admin {
 	 */
 	private function staging_status_text( array $record ) {
 		if ( null === $record['role'] ) {
+			// A role stored, but not confirmed at this address
+			// (AB_MCP_Staging::inherited()): what happened, without naming
+			// another address, which is not known.
+			$inherited = AB_MCP_Staging::inherited();
+			if ( null !== $inherited ) {
+				return AB_MCP_Settings::INHERITED_PUSH === $inherited['reason']
+					? __( 'This site now holds the settings of its staging copy, for example after your host pushed staging to live. Confirm the role of this site below.', 'alphabridge-mcp' )
+					: __( 'The role stored here is not confirmed for this address. Confirm the role of this site below.', 'alphabridge-mcp' );
+			}
 			return __( 'Not confirmed: this site counts as the production site.', 'alphabridge-mcp' );
 		}
 		$labels = self::staging_role_labels();
@@ -3473,6 +3497,34 @@ class AB_MCP_Admin {
 			$text .= ' ' . sprintf( __( 'Other site: %1$s (%2$s), entered by %3$s on %4$s %5$s.', 'alphabridge-mcp' ), $pair['partner_url'], $labels[ $pair['partner_role'] ], $who( $pair ), self::site_datetime( $pair['at'] ), $where( $pair ) );
 		}
 		return $text;
+	}
+
+	/**
+	 * The sentence for a WP_HOME in wp-config.php that names another site
+	 * than the option home stored in the database (read as its row, past
+	 * every cache, WP_HOME and filter: AB_MCP_Sync_Order::row_read()), both
+	 * in the form of AB_MCP_Settings::site_form(). AlphaBridge reads this
+	 * site as WP_HOME (WordPress gives it for the option), so a WP_HOME that
+	 * still names the staging copy after a push makes the live site read as
+	 * the copy. Read for this sentence only, never for the mark, the role,
+	 * the preview protection or a connection.
+	 *
+	 * @return string Unescaped text; '' where WP_HOME is not set, names the
+	 *                stored site, or either names no site.
+	 */
+	private static function wp_home_text() {
+		if ( ! defined( self::$home_constant ) || ! class_exists( 'AB_MCP_Sync_Order' ) ) {
+			return '';
+		}
+		$wp_home = constant( self::$home_constant );
+		$row     = AB_MCP_Sync_Order::row_read( 'home' );
+		$form    = AB_MCP_Settings::site_form( $wp_home );
+		$stored  = is_string( $row ) ? AB_MCP_Settings::site_form( $row ) : '';
+		if ( '' === $form || '' === $stored || $form === $stored ) {
+			return '';
+		}
+		/* translators: 1: the address WP_HOME names, 2: the address stored as the option home. */
+		return sprintf( __( 'WP_HOME in wp-config.php names %1$s, but this site is stored as %2$s. AlphaBridge reads this site as %1$s. Ask your host to correct or remove WP_HOME.', 'alphabridge-mcp' ), trim( (string) $wp_home ), trim( $row ) );
 	}
 
 	/**

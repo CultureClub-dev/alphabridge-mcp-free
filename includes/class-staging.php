@@ -177,7 +177,11 @@ class AB_MCP_Staging {
 
 	/**
 	 * The stored record in a known shape. A part that is not exactly what
-	 * save() writes reads as absent.
+	 * save() writes reads as absent. A role whose mark does not name this
+	 * site (AB_MCP_Settings::staging_inherited(): set at another address, or
+	 * before the mark existed) reads as unconfirmed, with no pair: after a
+	 * host pushed the staging copy to the live site, the live site does not
+	 * hold itself for the copy. The host stays.
 	 *
 	 * @param array|null $raw The record as read past every cache
 	 *                        (AB_MCP_Sync_Anchor::stand()); null reads it.
@@ -186,11 +190,47 @@ class AB_MCP_Staging {
 	public static function record( $raw = null ) {
 		$raw  = null === $raw ? AB_MCP_Settings::get( self::KEY, array() ) : $raw;
 		$raw  = is_array( $raw ) ? $raw : array();
+		$held = self::held( $raw );
+		if ( AB_MCP_Settings::staging_inherited( $raw ) ) {
+			$held['role'] = null;
+			$held['pair'] = null;
+		}
+		return $held;
+	}
+
+	/**
+	 * The record as stored, in the shape of record(), whatever its mark says.
+	 *
+	 * @param array $raw The record as stored.
+	 * @return array{role:array|null,pair:array|null,host:array|null}
+	 */
+	private static function held( array $raw ) {
 		$role = self::read_role( isset( $raw['role'] ) ? $raw['role'] : null );
 		return array(
 			'role' => $role,
 			'pair' => null !== $role ? self::read_pair( isset( $raw['pair'] ) ? $raw['pair'] : null, $role['value'] ) : null,
 			'host' => self::read_host( isset( $raw['host'] ) ? $raw['host'] : null ),
+		);
+	}
+
+	/**
+	 * Where the stored role reads as unconfirmed because it was not
+	 * confirmed at this address (record()): the role stored and why, for
+	 * the page AlphaBridge → Staging and the tools. push where the pair
+	 * names this site as the production site of a staging site (a host
+	 * pushed the copy to the live site), address otherwise.
+	 *
+	 * @param array|null $raw The record as stored; null reads it.
+	 * @return array{role:string,reason:string}|null Null where the record is not inherited.
+	 */
+	public static function inherited( $raw = null ) {
+		$raw = null === $raw ? AB_MCP_Settings::get( self::KEY, array() ) : $raw;
+		if ( ! AB_MCP_Settings::staging_inherited( $raw ) ) {
+			return null;
+		}
+		return array(
+			'role'   => $raw['role']['value'],
+			'reason' => AB_MCP_Settings::pair_names_this_site( $raw ) ? AB_MCP_Settings::INHERITED_PUSH : AB_MCP_Settings::INHERITED_ADDRESS,
 		);
 	}
 
@@ -503,6 +543,12 @@ class AB_MCP_Staging {
 		$raw    = is_array( $raw ) ? $raw : array();
 		$stored = self::record( $raw );
 		$who    = self::who( (int) $user_id, (string) $source );
+		// A record whose role was not confirmed at this address (record()):
+		// every save is a change here and writes the mark of this address,
+		// «Not confirmed» included; its pair, as stored, is the old one.
+		$inherited = AB_MCP_Settings::staging_inherited( $raw );
+		$held      = self::held( $raw );
+		$pushed    = AB_MCP_Settings::push_state( $raw );
 
 		// A person confirms what the hub wrote: the same value, now with the
 		// form or the code as its source (by_person()).
@@ -525,7 +571,7 @@ class AB_MCP_Staging {
 		// other one; a new role therefore never keeps the old pair.
 		$keep_pair    = '' !== $url && null !== $stored['pair']
 			&& $stored['pair']['partner_url'] === $url && $stored['pair']['partner_role'] === $partner_role;
-		$pair_changed = ! $keep_pair && ( '' !== $url || null !== $stored['pair'] );
+		$pair_changed = ! $keep_pair && ( '' !== $url || null !== $held['pair'] );
 		if ( '' === $url ) {
 			unset( $raw['pair'] );
 		} elseif ( ! $keep_pair || $confirms( $stored['pair'] ) || self::anew( $source ) ) {
@@ -542,7 +588,7 @@ class AB_MCP_Staging {
 		// A person changes or confirms role or pair: a preparation of a
 		// staging copy that waits here is withdrawn first, so a copy made
 		// before cannot couple over this decision (H1, withdraws()).
-		if ( self::withdraws( $source, $role_changed || $pair_changed || $confirmed ) ) {
+		if ( self::withdraws( $source, $role_changed || $pair_changed || $confirmed || $inherited ) ) {
 			$withdrawn = self::withdraw_copy();
 			if ( is_wp_error( $withdrawn ) ) {
 				return $withdrawn;
@@ -554,10 +600,12 @@ class AB_MCP_Staging {
 			return $keys;
 		}
 
-		if ( $role_changed || $pair_changed || $confirmed ) {
+		if ( $role_changed || $pair_changed || $confirmed || $inherited ) {
 			// A mere confirmation keeps bind(), and with it the switch and the
 			// account of fetching (H10); a copy's pair is a new site (M2).
-			AB_MCP_Settings::set( self::KEY, $role_changed || $pair_changed || self::anew( $source ) ? self::rebind( $raw ) : $raw );
+			// One write, with the mark of this address and the push state
+			// as it held before (AB_MCP_Settings::store_staging()).
+			AB_MCP_Settings::store_staging( $role_changed || $pair_changed || $inherited || self::anew( $source ) ? self::rebind( $raw ) : $raw, $pushed );
 			// The packages fetched for the old pair go, and a switch with them
 			// (bound to another bind() than the one stored now: where the
 			// record was not stored, everything stays as it was).
@@ -1179,7 +1227,7 @@ class AB_MCP_Staging {
 		$record = self::record();
 		$role   = $record['role'];
 		$pair   = $record['pair'];
-		return array(
+		$out    = array(
 			'role' => array(
 				'value'      => null !== $role ? $role['value'] : self::ROLE_UNCONFIRMED,
 				'confirmed'  => null !== $role,
@@ -1194,6 +1242,17 @@ class AB_MCP_Staging {
 				)
 				: null,
 		);
+		// A role stored but not confirmed at this address (record()): for
+		// the assistant, in English, what it is and the way.
+		$inherited = self::inherited();
+		if ( null !== $inherited ) {
+			$out['role']['inherited'] = array(
+				'role'   => $inherited['role'],
+				'reason' => $inherited['reason'],
+				'note'   => 'The role and pair stored here were not confirmed at this address, for example because the host pushed the staging site to live. Until the role is confirmed at this address, this site counts as the production site. An administrator can confirm it under AlphaBridge → Staging.',
+			);
+		}
+		return $out;
 	}
 
 	/**
@@ -1823,6 +1882,12 @@ class AB_MCP_Staging {
 	 */
 	private static function remove_pair_locked( $stand = null ) {
 		$raw = null === $stand ? AB_MCP_Settings::get( self::KEY, array() ) : $stand['record'];
+		// A record whose role was not confirmed at this address (record())
+		// is not this site's to clean: it stays as it is, with the anchor
+		// and a preparation of a copy, until a person confirms the role here.
+		if ( AB_MCP_Settings::staging_inherited( $raw ) ) {
+			return false;
+		}
 		if ( is_array( $raw ) && array_key_exists( 'pair', $raw ) ) {
 			$withdrawn = self::withdraw_copy();
 			if ( is_wp_error( $withdrawn ) ) {

@@ -1658,8 +1658,11 @@ final class AB_MCP_Sync_Copy {
 	}
 
 	/**
-	 * The role stored now, past every cache: its value, '' for none, null
-	 * where the settings do not read.
+	 * The role stored now, past every cache: its value, '' for none and for
+	 * a role not confirmed at this address (AB_MCP_Settings::staging_inherited(),
+	 * as AB_MCP_Staging::record() reads it: after a push of the copy to the
+	 * live site, «Make a staging copy» goes the way of an unconfirmed site),
+	 * null where the settings do not read.
 	 *
 	 * @return string|null
 	 */
@@ -1669,6 +1672,9 @@ final class AB_MCP_Sync_Copy {
 			return null;
 		}
 		$staging = isset( $options[ AB_MCP_Staging::KEY ] ) && is_array( $options[ AB_MCP_Staging::KEY ] ) ? $options[ AB_MCP_Staging::KEY ] : array();
+		if ( AB_MCP_Settings::staging_inherited( $staging ) ) {
+			return '';
+		}
 		return isset( $staging['role']['value'] ) && is_string( $staging['role']['value'] ) ? $staging['role']['value'] : '';
 	}
 
