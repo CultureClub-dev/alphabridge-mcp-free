@@ -12056,6 +12056,12 @@ msgstr[0] "%d di questi sostituisce la sua versione sul sito di produzione, dove
 msgstr[1] "%d di questi sostituiscono la loro versione sul sito di produzione, dove quella versione è ancora come lo stato l’ha letta."
 
 #, php-format
+msgid "%d was also changed on the live site: the staging version replaces it there."
+msgid_plural "%d were also changed on the live site: the staging version replaces them there."
+msgstr[0] "%d è stato modificato anche sul sito di produzione: la versione dello staging lo sostituisce lì."
+msgstr[1] "%d sono stati modificati anche sul sito di produzione: la versione dello staging li sostituisce lì."
+
+#, php-format
 msgid "Each replaced version is kept in the backup of its takeover for at least %d day; until then Take all back can return it."
 msgid_plural "Each replaced version is kept in the backup of its takeover for at least %d days; until then Take all back can return it."
 msgstr[0] "Ogni versione sostituita resta nel backup del suo trasferimento per almeno %d giorno; fino ad allora Annulla tutto può ripristinarla."

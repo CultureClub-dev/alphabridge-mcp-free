@@ -45,6 +45,7 @@
             <file>SyncPackageTest.php</file>
             <file>StagingTransferTest.php</file>
             <file>TransferAllTest.php</file>
+            <file>PutLiveTest.php</file>
             <file>SyncAiRunTest.php</file>
             <file>StagingWaysWithoutWriterTest.php</file>
             <file>SyncReportTest.php</file>

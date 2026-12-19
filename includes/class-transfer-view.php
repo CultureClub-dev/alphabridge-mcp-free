@@ -778,22 +778,30 @@ final class AB_MCP_Transfer_View {
 		if ( null === $all || ( is_array( $chain ) && ( $chain['open'] || ! empty( $chain['back']['open'] ) ) ) ) {
 			return '' === $head ? '' : '<div class="ab-staging-transfer__all">' . $head . '</div>';
 		}
-		$count = (array) $all['counts'];
+		$count = (array) $all['counts'] + array( 'both' => 0 );
 		$waits = (array) $all['waits'];
 		$goes  = array();
-		if ( $count['goes'] > 0 ) {
+		$only  = $count['goes'] - $count['both'];
+		if ( $only > 0 ) {
 			/* translators: %d: how many. */
-			$goes[] = sprintf( _n( '%d page, post or image is new on staging or changed only there, and goes to the live site with one click.', '%d pages, posts and images are new on staging or changed only there, and go to the live site with one click.', $count['goes'], 'alphabridge-mcp' ), $count['goes'] );
+			$goes[] = sprintf( _n( '%d page, post or image is new on staging or changed only there, and goes to the live site with one click.', '%d pages, posts and images are new on staging or changed only there, and go to the live site with one click.', $only, 'alphabridge-mcp' ), $only );
 		}
 		if ( $count['public'] > 0 ) {
 			/* translators: %d: how many. */
 			$goes[] = sprintf( _n( '%d of them is published on staging: it is public on the live site at once.', '%d of them are published on staging: they are public on the live site at once.', $count['public'], 'alphabridge-mcp' ), $count['public'] );
 		}
 		if ( $count['replaces'] > 0 ) {
-			require_once __DIR__ . '/class-protected-store.php';
-			$days = AB_MCP_Sync_Schema::kept_days( AB_MCP_Protected_Store::backup_days() );
 			/* translators: %d: how many. */
 			$goes[] = sprintf( _n( '%d of them replaces its version on the live site, where that version is still as the state read it.', '%d of them replace their version on the live site, where that version is still as the state read it.', $count['replaces'], 'alphabridge-mcp' ), $count['replaces'] );
+		}
+		if ( $count['both'] > 0 ) {
+			// The copy wins («13b»): a row changed on both sites goes as well.
+			/* translators: %d: how many. */
+			$goes[] = sprintf( _n( '%d was also changed on the live site: the staging version replaces it there.', '%d were also changed on the live site: the staging version replaces them there.', $count['both'], 'alphabridge-mcp' ), $count['both'] );
+		}
+		if ( $count['replaces'] + $count['both'] > 0 ) {
+			require_once __DIR__ . '/class-protected-store.php';
+			$days = AB_MCP_Sync_Schema::kept_days( AB_MCP_Protected_Store::backup_days() );
 			/* translators: %d: days the backup of each takeover is kept at least. */
 			$goes[] = sprintf( _n( 'Each replaced version is kept in the backup of its takeover for at least %d day; until then Take all back can return it.', 'Each replaced version is kept in the backup of its takeover for at least %d days; until then Take all back can return it.', $days, 'alphabridge-mcp' ), $days );
 		}

@@ -1032,7 +1032,10 @@ final class AB_MCP_Transfer {
 	 * (AB_MCP_Sync_Push::plan_for_person() with choice staging) with the
 	 * state of its form, its effect, when the object here last changed
 	 * (live) and when on staging (staging, the plan's staging_at, 0 without
-	 * a checked date; «Datum»), only for the first CHOSEN such rows, whose contents fetching
+	 * a checked date; «Datum»), conflict, true only for a conflict of an
+	 * active pair (the copy wins with «Take over all», «13b»; an unclear
+	 * pair keeps its own button), and with, what the report names as going
+	 * with it (single.with), only for the first CHOSEN such rows, whose contents fetching
 	 * brings (later for the others); refused, the refusal of that plan, with
 	 * image where an image did not come along and way where the contents
 	 * are not here.
@@ -1104,11 +1107,15 @@ final class AB_MCP_Transfer {
 		}
 		$live = get_post( (int) $entry['live']['ref'] );
 		return array(
-			'way'     => 'form',
-			'form'    => (string) $plan['form'],
-			'effect'  => $plan['effect'],
-			'live'    => $live instanceof WP_Post ? AB_MCP_Sync_Rows::modified_at( $live->post_modified_gmt ) : 0,
-			'staging' => (int) ( $plan['staging_at'] ?? 0 ),
+			'way'      => 'form',
+			'form'     => (string) $plan['form'],
+			'effect'   => $plan['effect'],
+			'live'     => $live instanceof WP_Post ? AB_MCP_Sync_Rows::modified_at( $live->post_modified_gmt ) : 0,
+			'staging'  => (int) ( $plan['staging_at'] ?? 0 ),
+			// A conflict of an active pair, checked above: the copy wins
+			// with «Take over all» («13b»); an unclear pair keeps its button.
+			'conflict' => $conflict,
+			'with'     => array_values( (array) ( $entry['single']['with'] ?? array() ) ),
 		);
 	}
 
@@ -2493,14 +2500,8 @@ final class AB_MCP_Transfer {
 
 	/**
 	 * Decide a page, post or image on both sites for the staging version and
-	 * take it over in one click (P2b of «Paaren», E): while the pickup stands
-	 * still with the report the page showed (AB_MCP_Sync_Pickup::idle_for()),
-	 * with the switch of the person open and under the lock of the write
-	 * boundary (AB_MCP_Sync_Run::under_lock()), the plan of the choice is
-	 * computed again and compared with the state of the form, its pair
-	 * confirmed and its run begun (AB_MCP_Sync_Push::begin_for_person() with
-	 * choice); then on with the run as take_over() goes on. The choice is
-	 * staging only; the plan refuses any other.
+	 * take it over in one click (P2b of «Paaren», E): begin_decided(), then
+	 * on with the run as take_over() goes on.
 	 *
 	 * @param string $report_id The report the page showed.
 	 * @param int    $entry     The entry of the piece.
@@ -2511,6 +2512,34 @@ final class AB_MCP_Transfer {
 	 * @return string|WP_Error
 	 */
 	public static function decide( $report_id, $entry, $choice, $state, $confirmed, &$run_id = 0 ) {
+		$begun = self::begin_decided( $report_id, $entry, $choice, $state, $confirmed );
+		if ( is_wp_error( $begun ) ) {
+			return $begun;
+		}
+		$run_id = (int) $begun['run_id'];
+		return self::go_on( $run_id );
+	}
+
+	/**
+	 * The first half of decide(), as begin_piece() is of take_over(): while
+	 * the pickup stands still with the report the page showed
+	 * (AB_MCP_Sync_Pickup::idle_for()), with the switch of the person open
+	 * and under the lock of the write boundary (AB_MCP_Sync_Run::
+	 * under_lock()), the plan of the choice is computed again and compared
+	 * with the state of the form, its pair confirmed and its run begun
+	 * (AB_MCP_Sync_Push::begin_for_person() with choice), nothing gone on
+	 * with yet, so that «Take over all» keeps the run of a row changed on
+	 * both sites in its chain before its steps write («13b»). The choice is
+	 * staging only; the plan refuses any other.
+	 *
+	 * @param string $report_id The report the page showed.
+	 * @param int    $entry     The entry of the piece.
+	 * @param string $choice    The choice: staging.
+	 * @param string $state     The state of the form the page showed.
+	 * @param bool   $confirmed True only after the nonce of the form was checked.
+	 * @return array|WP_Error As AB_MCP_Sync_Push::begin_for_person() gives it (run_id, created_now); its refusal for a person.
+	 */
+	public static function begin_decided( $report_id, $entry, $choice, $state, $confirmed ) {
 		self::load();
 		$begun = AB_MCP_Sync_Pickup::idle_for(
 			(string) $report_id,
@@ -2546,8 +2575,7 @@ final class AB_MCP_Transfer {
 			}
 			return in_array( $begun->get_error_code(), $own, true ) ? $begun : self::refusal_for_person( $begun );
 		}
-		$run_id = (int) $begun['run_id'];
-		return self::go_on( $run_id );
+		return $begun;
 	}
 
 	/**

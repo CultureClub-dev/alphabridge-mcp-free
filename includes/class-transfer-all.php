@@ -4,9 +4,12 @@
  * 16.12.2026 16:35:38, point 4; Variante 0 with W-R (b), decisions of the
  * steering 03:57:37 and 04:23:34): one button above the list takes over,
  * piece by piece with the plan and the writers of the button of its row,
- * what is new on staging or changed only there. A row that differs on both
- * sites never goes with it: it keeps its own button and waits, and the
- * block above the list says how many wait, why, and the way.
+ * what is new on staging or changed only there, and a row changed on both
+ * sites, a conflict of an active pair with its form, with the choice of
+ * the staging version: the copy wins (Thomas 18.12.2026 16:39:25, «13b»),
+ * and the version on the live site goes into the backup of its run. A row
+ * of an unclear pair keeps its own button and waits, and the block above
+ * the list says how many wait, why, and the way.
  *
  * One place decides what goes (goes_along()); choose() asks it for every
  * piece of the first page and counts every other row under exactly one
@@ -32,8 +35,9 @@ final class AB_MCP_Transfer_All {
 
 	/**
 	 * The reasons a row of the first page waits, each with its number, its
-	 * sentence and its way (N5 (3) and M4 of the order): single, a row
-	 * changed on both sites with its own button; chosen_later, such a row
+	 * sentence and its way (N5 (3) and M4 of the order): single, a row on
+	 * both sites with its own button that is no conflict of an active pair
+	 * (an unclear pair, «13b»); chosen_later, a row changed on both sites
 	 * past the first AB_MCP_Transfer::CHOSEN, whose contents fetching does
 	 * not bring yet; unpaired_later, rows on both sites past the first
 	 * AB_MCP_Transfer::PIECES; later, pieces past the first page; next, a
@@ -95,14 +99,23 @@ final class AB_MCP_Transfer_All {
 	 * that decides it): a piece of the list «Changed on staging», new there
 	 * (create) or changed only there (take_over: its pair active, the live
 	 * version as at the last takeover by the hash of the pair), its verdict
-	 * goes, with the state of its form and without a result. A row changed
-	 * on both sites (a conflict of an active pair, an unclear pair) never
-	 * goes, whatever its dates: it has no action of TAKEABLE.
+	 * goes, with the state of its form and without a result; and a row
+	 * changed on both sites that is a conflict of an active pair with its
+	 * form (AB_MCP_Transfer::decision_of(), conflict), whatever its dates:
+	 * the copy wins («13b»). A row of an unclear pair, with a form or not,
+	 * never goes.
 	 *
 	 * @param array $row A piece as AB_MCP_Transfer::piece_shown() gives it, or a row of the block on both sites.
 	 * @return bool
 	 */
 	public static function goes_along( array $row ) {
+		if ( is_array( $row['decide'] ?? null ) ) {
+			$decide = $row['decide'];
+			return 'form' === ( $decide['way'] ?? null )
+				&& true === ( $decide['conflict'] ?? null )
+				&& is_string( $decide['form'] ?? null )
+				&& 1 === preg_match( '/^[0-9a-f]{64}\z/', $decide['form'] );
+		}
 		return in_array( $row['action'] ?? null, AB_MCP_Transfer::TAKEABLE, true )
 			&& 'goes' === ( $row['verdict'] ?? null )
 			&& is_string( $row['form'] ?? null )
@@ -113,18 +126,21 @@ final class AB_MCP_Transfer_All {
 	/**
 	 * What «Take over all» takes and what waits, read from the entrance of
 	 * the first page (AB_MCP_Transfer::entrance(), the same reading for the
-	 * page and for the click). goes, the pieces goes_along() takes, each
-	 * with its entry and the state of its form, in the order the chain
-	 * takes them: a piece another one brings along comes after it (it then
-	 * arrives with it); a piece that brings something new a piece before it
-	 * brings as well waits (next, M4); along, where a piece brings objects
+	 * page and for the click). goes, the pieces and the rows on both sites
+	 * goes_along() takes, each with its entry and the state of its form, a
+	 * row on both sites with choice staging and the print of what it writes
+	 * here (effect, effect_print(); «13b»), in the order of the report as
+	 * the chain takes them: a piece another one brings along comes after it
+	 * (it then arrives with it); one that brings something new one before
+	 * it brings as well waits (next, M4); along, where one brings objects
 	 * past the first 50 along, how many (they go with it, Beh-B B4; after
 	 * it was taken over they arrived and are no later ones, Beh-C B4).
 	 * counts: goes, with those along; public, those published
 	 * on staging; replaces, those that replace a version on the live site
-	 * (take_over); files, those whose image file there is replaced; sizes,
-	 * those where only sizes of it are replaced or old sizes go into the
-	 * backup. waits: every other row of the first page under exactly one of
+	 * (take_over); both, the rows on both sites that replace a version
+	 * changed on the live site as well; files, those whose image file there
+	 * is replaced; sizes, those where only sizes of it are replaced or old
+	 * sizes go into the backup. waits: every other row of the first page under exactly one of
 	 * WAITS. print, the SHA-256 over the report, goes, counts, waits and the
 	 * newest run of the site, which the form of the click carries. Null
 	 * without a done report, on a later page, or where a part of the report
@@ -140,8 +156,9 @@ final class AB_MCP_Transfer_All {
 		}
 		$pieces = array_values( (array) ( $entrance['pieces'] ?? array() ) );
 		$both   = $entrance['unpaired'];
+		$rows   = array_values( (array) ( $both['rows'] ?? array() ) );
 		$waits  = array_fill_keys( self::WAITS, 0 );
-		$counts = array_fill_keys( array( 'goes', 'public', 'replaces', 'files', 'sizes' ), 0 );
+		$counts = array_fill_keys( array( 'goes', 'public', 'replaces', 'files', 'sizes', 'both' ), 0 );
 		$takes  = array();
 		foreach ( $pieces as $piece ) {
 			if ( self::goes_along( $piece ) ) {
@@ -150,9 +167,33 @@ final class AB_MCP_Transfer_All {
 				++$waits['locked'];
 			}
 		}
+		foreach ( $rows as $row ) {
+			$decide = is_array( $row['decide'] ?? null ) ? $row['decide'] : array();
+			$way    = (string) ( $decide['way'] ?? '' );
+			if ( self::goes_along( $row ) ) {
+				// The copy wins («13b»): the row goes with the choice of the
+				// staging version and the state of its form.
+				$takes[] = array(
+					'n'      => (int) $row['n'],
+					'form'   => (string) $decide['form'],
+					'with'   => (array) ( $decide['with'] ?? array() ),
+					'choice' => 'staging',
+					'effect' => self::effect_print( $decide['effect'] ?? null ),
+					'images' => (array) ( $decide['effect']['images'] ?? array() ),
+				);
+			} elseif ( 'form' === $way ) {
+				++$waits['single'];
+			} elseif ( 'refused' === $way && ! empty( $decide['later'] ) ) {
+				++$waits['chosen_later'];
+			} elseif ( ! in_array( $way, array( 'run', 'result' ), true ) ) {
+				++$waits['locked'];
+			}
+		}
+		// In the order of the report, the pieces and the rows on both sites.
+		usort( $takes, static fn( array $a, array $b ): int => (int) $a['n'] <=> (int) $b['n'] );
 		$goes = array();
 		$seen = array();
-		$page = self::keys( array_merge( $pieces, array_values( (array) ( $entrance['unpaired']['rows'] ?? array() ) ) ) );
+		$page = self::keys( array_merge( $pieces, $rows ) );
 		$past = 0;
 		$went = array();
 		foreach ( self::in_order( $takes ) as $piece ) {
@@ -166,13 +207,24 @@ final class AB_MCP_Transfer_All {
 			$along  = array_diff_key( $with, $page );
 			$past  += count( $along );
 			$went  += $along;
-			$seen  += $with + array( self::key( $piece ) => true );
+			$seen  += $with + self::keys( array( $piece ) );
 			$goes[] = array(
 				'n'     => (int) $piece['n'],
 				'state' => (string) $piece['form'],
-			) + ( array() !== $along ? array( 'along' => count( $along ) ) : array() );
-			$plan = is_array( $piece['plan'] ?? null ) ? $piece['plan'] : array();
+			) + ( isset( $piece['choice'] ) ? array(
+				'choice' => (string) $piece['choice'],
+				'effect' => (string) $piece['effect'],
+			) : array() ) + ( array() !== $along ? array( 'along' => count( $along ) ) : array() );
 			++$counts['goes'];
+			if ( isset( $piece['choice'] ) ) {
+				// Its image file or only sizes of it, read from what it writes (effect.images).
+				$ways             = array_column( array_filter( (array) $piece['images'], static fn( $one ): bool => is_array( $one ) && (int) ( $one['n'] ?? 0 ) === (int) $piece['n'] ), 'way' );
+				$counts['both']  += 1;
+				$counts['files'] += in_array( 'replaces', $ways, true ) ? 1 : 0;
+				$counts['sizes'] += ! in_array( 'replaces', $ways, true ) && in_array( 'retires', $ways, true ) ? 1 : 0;
+				continue;
+			}
+			$plan = is_array( $piece['plan'] ?? null ) ? $piece['plan'] : array();
 			$counts['public']   += 'publish' === ( $piece['status'] ?? null ) ? 1 : 0;
 			$counts['replaces'] += 'take_over' === $piece['action'] ? 1 : 0;
 			$counts['files']    += empty( $plan['replaces'] ) ? 0 : 1;
@@ -184,18 +236,6 @@ final class AB_MCP_Transfer_All {
 		foreach ( $pieces as $piece ) {
 			if ( 'done' === ( $piece['result']['state'] ?? null ) ) {
 				$went += array_diff_key( self::keys( (array) ( $piece['with'] ?? array() ) ), $page );
-			}
-		}
-		$rows = array_values( (array) ( $both['rows'] ?? array() ) );
-		foreach ( $rows as $row ) {
-			$decide = is_array( $row['decide'] ?? null ) ? $row['decide'] : array();
-			$way    = (string) ( $decide['way'] ?? '' );
-			if ( 'form' === $way ) {
-				++$waits['single'];
-			} elseif ( 'refused' === $way && ! empty( $decide['later'] ) ) {
-				++$waits['chosen_later'];
-			} elseif ( ! in_array( $way, array( 'run', 'result' ), true ) ) {
-				++$waits['locked'];
 			}
 		}
 		$waits['unpaired_later'] = max( 0, (int) ( $both['count'] ?? 0 ) - count( $rows ) );
@@ -226,13 +266,25 @@ final class AB_MCP_Transfer_All {
 			(string) wp_json_encode(
 				array(
 					'report' => (string) $chosen['report_id'],
-					'goes'   => array_map( static fn( array $one ): array => array( (int) $one['n'], (string) $one['state'] ), (array) $chosen['goes'] ),
+					'goes'   => array_map( static fn( array $one ): array => array( (int) $one['n'], (string) $one['state'] ) + ( isset( $one['choice'] ) ? array( 2 => (string) $one['choice'] ) : array() ), (array) $chosen['goes'] ),
 					'counts' => array_map( 'intval', (array) $chosen['counts'] ),
 					'waits'  => array_map( 'intval', (array) $chosen['waits'] ),
 					'run'    => (int) $chosen['run'],
 				)
 			)
 		);
+	}
+
+	/**
+	 * The print of what the takeover of a row on both sites writes on this
+	 * site (effect of AB_MCP_Transfer::decision_of()), which the chain keeps
+	 * with the row (chosen_state()).
+	 *
+	 * @param mixed $effect The effect.
+	 * @return string 64 hex characters.
+	 */
+	private static function effect_print( $effect ) {
+		return hash( 'sha256', (string) wp_json_encode( $effect ) );
 	}
 
 	/**
@@ -382,9 +434,11 @@ final class AB_MCP_Transfer_All {
 
 	/**
 	 * The next piece of an open chain: on with its open run, else its
-	 * takeover with the state the page showed. Its run stands in the entry
-	 * as soon as it is begun, kept before its steps write (M1, Beh-B B2);
-	 * an open run the chain did not begin ends it, never taken over (B3).
+	 * takeover with the state the page showed, a row on both sites with its
+	 * choice (AB_MCP_Transfer::begin_decided(), chosen_state(); «13b»). Its
+	 * run stands in the entry as soon as it is begun, kept before its steps
+	 * write (M1, Beh-B B2); an open run the chain did not begin ends it,
+	 * never taken over (B3).
 	 *
 	 * @param array   $chain  The chain, settled.
 	 * @param array[] $chains The chains, to keep the run of the piece.
@@ -398,7 +452,9 @@ final class AB_MCP_Transfer_All {
 			}
 			$run_id = (int) $piece['run'];
 			if ( $run_id < 1 ) {
-				$begun          = AB_MCP_Transfer::begin_piece( (string) $chain['report_id'], (int) $piece['n'], (string) $piece['state'], true );
+				$begun          = isset( $piece['choice'] )
+					? AB_MCP_Transfer::begin_decided( (string) $chain['report_id'], (int) $piece['n'], (string) $piece['choice'], self::chosen_state( $chain, $piece ), true )
+					: AB_MCP_Transfer::begin_piece( (string) $chain['report_id'], (int) $piece['n'], (string) $piece['state'], true );
 				$chain['moved'] = time();
 				if ( is_wp_error( $begun ) && in_array( (string) $begun->get_error_code(), self::NOT_THE_PIECE, true ) ) {
 					$chain['held'] = $begun->get_error_message();
@@ -437,6 +493,57 @@ final class AB_MCP_Transfer_All {
 			return array( $chain, $answer );
 		}
 		return array( $chain, null );
+	}
+
+	/**
+	 * The state of the form a row on both sites of the chain begins with
+	 * (one()): the one the page showed; but the form of a choice binds the
+	 * newest run of the site as well (AB_MCP_Sync_Push::plan_for_person(),
+	 * so that an old form is stale after every run), and the runs of the
+	 * chain itself would stale it before its turn. So where every run since
+	 * the choice (its run) is one of this chain, the state of its form now,
+	 * as long as what it writes on this site is still what the page showed
+	 * (the print of its effect); else the one shown, which the plan then
+	 * refuses as not shown (the row waits with that sentence). Reads only.
+	 *
+	 * @param array $chain The chain.
+	 * @param array $piece The row: n, state, choice, effect.
+	 * @return string
+	 */
+	private static function chosen_state( array $chain, array $piece ) {
+		AB_MCP_Transfer::load();
+		$shown = (string) $piece['state'];
+		$runs  = AB_MCP_Sync_Run::page( 0, count( $chain['goes'] ) + 1 );
+		if ( ! is_array( $runs ) ) {
+			return $shown;
+		}
+		$ours = array_flip( self::ran( $chain ) );
+		$new  = false;
+		foreach ( $runs['runs'] as $run ) {
+			if ( (int) $run['run_id'] <= (int) $chain['run'] ) {
+				break;
+			}
+			if ( ! isset( $ours[ (int) $run['run_id'] ] ) ) {
+				return $shown;
+			}
+			$new = true;
+		}
+		if ( ! $new ) {
+			return $shown;
+		}
+		$plan = AB_MCP_Staging_Gate::as_person(
+			static fn() => AB_MCP_Sync_Push::plan_for_person(
+				array(
+					'report_id' => (string) $chain['report_id'],
+					'entry'     => (int) $piece['n'],
+					'choice'    => (string) $piece['choice'],
+				)
+			)
+		);
+		if ( ! is_array( $plan ) || ! is_string( $plan['form'] ?? null ) || ! hash_equals( (string) ( $piece['effect'] ?? '' ), self::effect_print( $plan['effect'] ?? null ) ) ) {
+			return $shown;
+		}
+		return $plan['form'];
 	}
 
 	/**
@@ -1228,7 +1335,7 @@ final class AB_MCP_Transfer_All {
 		$first = array();
 		$after = array();
 		foreach ( $pieces as $piece ) {
-			if ( isset( $carried[ self::key( $piece ) ] ) ) {
+			if ( array() !== array_intersect_key( self::keys( array( $piece ) ), $carried ) ) {
 				$after[] = $piece;
 			} else {
 				$first[] = $piece;

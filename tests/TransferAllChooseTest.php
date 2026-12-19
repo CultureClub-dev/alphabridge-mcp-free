@@ -5,12 +5,14 @@
  * goes_along()), and the block above the list that says each number with
  * its way (AB_MCP_Transfer_View, all_html()).
  *
- * - AU-2: only pieces new on staging or changed only there go; every row
- *   changed on both sites waits for its own button (single), whatever its
- *   dates; a row without a button counts as locked; the print changes with
- *   every number; the block names each number and the button.
- * - N5 of the order: 21 decisions give single 20 and chosen_later 1; a
- *   report with conflicts only has the sentence and no button, never
+ * - AU-2: pieces new on staging or changed only there go, and with the
+ *   choice of the staging version every row that is a conflict of an
+ *   active pair with its form, whatever its dates (P+, «13b»); a row of an
+ *   unclear pair waits for its own button (single); a row without a
+ *   button counts as locked; the print changes with every number; the
+ *   block names each number and the button.
+ * - N5 of the order: 21 conflicts give 20 that go and chosen_later 1; a
+ *   report with unclear pairs only has the sentence and no button, never
  *   «both dates»; replaces counts the pieces that replace a version, files
  *   and sizes the images.
  * - M4: a piece that brings something new a piece before it brings as well
@@ -216,18 +218,20 @@ final class TransferAllChooseTest extends TestCase {
 		);
 	}
 
-	/** decide of a row with its button: its form, no effect, the dates of both sites. */
-	private static function button( int $live, int $staging ): array {
+	/** decide of a row with its button: its form, no effect, the dates of both sites; a conflict of an active pair where $conflict, else an unclear pair. */
+	private static function button( int $live, int $staging, bool $conflict = false ): array {
 		return array(
-			'way'     => 'form',
-			'form'    => str_repeat( 'c', 64 ),
-			'effect'  => array(
+			'way'      => 'form',
+			'form'     => str_repeat( 'c', 64 ),
+			'effect'   => array(
 				'objects' => array(),
 				'images'  => array(),
 				'out'     => array(),
 			),
-			'live'    => $live,
-			'staging' => $staging,
+			'live'     => $live,
+			'staging'  => $staging,
+			'conflict' => $conflict,
+			'with'     => array(),
 		);
 	}
 
@@ -260,20 +264,23 @@ final class TransferAllChooseTest extends TestCase {
 	/* ---------------------------------------------------------------- AU-2 */
 
 	/**
-	 * AU-2 of «alles übernehmen». Prüft: of two new pieces (one published
-	 * on staging), one changed only on staging, a locked one, one taken
-	 * over earlier, two conflicts (staging an hour later with only its text
-	 * other, and live an hour later), an unclear pair with staging an hour
-	 * later, a row new on both with other contents and one changed since
-	 * fetching, goes holds exactly the three new or changed only on staging
-	 * in the order of the report, each with the state of its form, and
+	 * AU-2 of «alles übernehmen» with P+ («13b»). Prüft: of two new pieces
+	 * (one published on staging), one changed only on staging, a locked
+	 * one, one taken over earlier, two conflicts of active pairs (staging an
+	 * hour later with only its text other, and live an hour later), an
+	 * unclear pair with its form and staging an hour later, a row new on
+	 * both with other contents and one changed since fetching, goes holds
+	 * exactly the three new or changed only on staging and both conflicts
+	 * in the order of the report, each with the state of its form, the
+	 * conflicts with choice staging and the print of their effect, and
 	 * goes_along() says yes for each of them and for no other row; single
-	 * counts the three rows with their own button, locked the three rows
+	 * counts the unclear pair with its button, locked the three rows
 	 * without a button, the piece with its result and a row in a run count
-	 * nowhere; public 1, replaces 1.
-	 * Sonst: a conflict whose staging version is clearly newer goes with
-	 * it (a second place that decides by the date), the unclear pair goes,
-	 * the locked piece goes, or a row counts twice or not at all.
+	 * nowhere; public 1, replaces 1, both 2.
+	 * Sonst: at 4ee40c3b the conflicts wait (single 3, goes 3); a conflict
+	 * goes only by its dates (a second place that decides by the date), the
+	 * unclear pair goes, the locked piece goes, or a row counts twice or
+	 * not at all.
 	 */
 	public function testOnlyWhatIsNewOrChangedOnlyOnStagingGoesAndEveryOtherRowWaitsUnderOneReason(): void {
 		$at     = 1800000000;
@@ -293,8 +300,8 @@ final class TransferAllChooseTest extends TestCase {
 			self::piece( 5, array( 'form' => null, 'plan' => null, 'result' => self::taken() ) ),
 		);
 		$rows   = array(
-			self::row( 11, self::button( $at, $at + 3600 ) ),
-			self::row( 12, self::button( $at + 3600, $at ) ),
+			self::row( 11, self::button( $at, $at + 3600, true ) ),
+			self::row( 12, self::button( $at + 3600, $at, true ) ),
 			self::row( 13, self::button( $at, $at + 3600 ) ),
 			self::row( 14, null, 'differs' ),
 			self::row( 15, array( 'way' => 'again' ) ),
@@ -306,18 +313,21 @@ final class TransferAllChooseTest extends TestCase {
 			'live'    => 'new',
 		);
 		$all              = self::entrance( $pieces, $rows )['all'];
+		$effect           = hash( 'sha256', (string) wp_json_encode( $rows[0]['decide']['effect'] ) );
 		self::assertSame(
 			array(
 				array( 'n' => 1, 'state' => $pieces[0]['form'] ),
 				array( 'n' => 2, 'state' => $pieces[1]['form'] ),
 				array( 'n' => 3, 'state' => $pieces[2]['form'] ),
+				array( 'n' => 11, 'state' => str_repeat( 'c', 64 ), 'choice' => 'staging', 'effect' => $effect ),
+				array( 'n' => 12, 'state' => str_repeat( 'c', 64 ), 'choice' => 'staging', 'effect' => $effect ),
 			),
 			$all['goes']
 		);
-		self::assertSame( array( 'goes' => 3, 'public' => 1, 'replaces' => 1, 'files' => 0, 'sizes' => 0 ), $all['counts'] );
+		self::assertSame( array( 'goes' => 5, 'public' => 1, 'replaces' => 1, 'files' => 0, 'sizes' => 0, 'both' => 2 ), $all['counts'] );
 		self::assertSame(
 			array(
-				'single'         => 3,
+				'single'         => 1,
 				'chosen_later'   => 0,
 				'unpaired_later' => 0,
 				'later'          => 0,
@@ -332,7 +342,7 @@ final class TransferAllChooseTest extends TestCase {
 			self::assertSame( in_array( $piece['n'], $goes, true ), AB_MCP_Transfer_All::goes_along( $piece ), 'Piece ' . $piece['n'] );
 		}
 		foreach ( $rows as $row ) {
-			self::assertFalse( AB_MCP_Transfer_All::goes_along( $row + array( 'form' => str_repeat( 'c', 64 ), 'verdict' => 'goes' ) ), 'Row ' . $row['n'] . ' changed on both sites never goes.' );
+			self::assertSame( in_array( $row['n'], $goes, true ), AB_MCP_Transfer_All::goes_along( $row + array( 'form' => str_repeat( 'c', 64 ), 'verdict' => 'goes' ) ), 'Row ' . $row['n'] . ': only a conflict of an active pair goes.' );
 		}
 		self::assertSame( 'r1', $all['report_id'] );
 		self::assertSame( 9, $all['run'] );
@@ -341,8 +351,9 @@ final class TransferAllChooseTest extends TestCase {
 
 	/**
 	 * AU-2. Prüft: the print changes with every number of the choice (each
-	 * count and each reason a row waits), with the order of goes, the state
-	 * of one form and the newest run of the site; the block names each
+	 * count, both among them, and each reason a row waits), with the order
+	 * of goes, the state of one form, the choice of a row and the newest
+	 * run of the site; the block names each
 	 * number in its sentence, sentence R of the backup with the days of the
 	 * one source and Take all back, and carries the one form of the person:
 	 * ab_mcp_transfer_all with report_id, state = print, do go and the
@@ -359,7 +370,7 @@ final class TransferAllChooseTest extends TestCase {
 				array( 'n' => 1, 'state' => str_repeat( 'a', 64 ) ),
 				array( 'n' => 2, 'state' => str_repeat( 'b', 64 ) ),
 			),
-			'counts'    => array_fill_keys( array( 'goes', 'public', 'replaces', 'files', 'sizes' ), 1 ),
+			'counts'    => array_fill_keys( array( 'goes', 'public', 'replaces', 'files', 'sizes', 'both' ), 1 ),
 			'waits'     => array_fill_keys( AB_MCP_Transfer_All::WAITS, 1 ),
 			'run'       => 9,
 		);
@@ -379,9 +390,12 @@ final class TransferAllChooseTest extends TestCase {
 		$other['goes'][1]['state']    = str_repeat( 'd', 64 );
 		$prints[ AB_MCP_Transfer_All::print_of( $other ) ] = 'state';
 		$other                        = $chosen;
+		$other['goes'][1]['choice']   = 'staging';
+		$prints[ AB_MCP_Transfer_All::print_of( $other ) ] = 'choice';
+		$other                        = $chosen;
 		$other['run']                 = 10;
 		$prints[ AB_MCP_Transfer_All::print_of( $other ) ] = 'run';
-		self::assertCount( 1 + 5 + 6 + 3, $prints, 'Each change its own print: ' . implode( ', ', $prints ) );
+		self::assertCount( 1 + 6 + 6 + 4, $prints, 'Each change its own print: ' . implode( ', ', $prints ) );
 		self::assertMatchesRegularExpression( '/^[0-9a-f]{64}$/', $print );
 
 		$at     = 1800000000;
@@ -429,8 +443,8 @@ final class TransferAllChooseTest extends TestCase {
 	}
 
 	/**
-	 * N5 (4) and (5). Prüft: a report with conflicts only (and one row
-	 * without a button) has the block with its sentences and no button,
+	 * N5 (4) and (5). Prüft: a report with rows of unclear pairs only (and
+	 * one row without a button) has the block with its sentences and no button,
 	 * and no sentence says «both dates».
 	 * Sonst: without goes the block is gone, and the person does not learn
 	 * why nothing goes at once.
@@ -448,16 +462,17 @@ final class TransferAllChooseTest extends TestCase {
 	}
 
 	/**
-	 * N5 (3). Prüft: 21 rows changed on both sites, the first 20 with
-	 * their button and the 21st past CHOSEN (refused with later), give
-	 * single 20 and chosen_later 1, each with its sentence and way.
-	 * Sonst: single counted from why choose gives 21 and promises a button
-	 * the 21st row does not have.
+	 * N5 (3) with P+ («13b»). Prüft: 21 conflicts of active pairs, the
+	 * first 20 with their form and the 21st past CHOSEN (refused with
+	 * later), give 20 that go (both 20, «Take over all 20») and
+	 * chosen_later 1, each with its sentence and way; none waits single.
+	 * Sonst: at 4ee40c3b single 20 and no button; single counted from why
+	 * choose gives 21 and promises a button the 21st row does not have.
 	 */
 	public function testTwentyOneDecisionsGiveTwentyWithTheirButtonAndOneLater(): void {
 		$rows = array();
 		for ( $n = 1; $n <= 20; $n++ ) {
-			$rows[] = self::row( 10 + $n, self::button( 0, 0 ) );
+			$rows[] = self::row( 10 + $n, self::button( 0, 0, true ) );
 		}
 		$rows[] = self::row(
 			31,
@@ -468,11 +483,17 @@ final class TransferAllChooseTest extends TestCase {
 			)
 		);
 		$in     = self::entrance( array(), $rows );
-		self::assertSame( 20, $in['all']['waits']['single'] );
+		self::assertCount( 20, $in['all']['goes'] );
+		self::assertSame( 20, $in['all']['counts']['both'] );
+		self::assertSame( 0, $in['all']['waits']['single'] );
 		self::assertSame( 1, $in['all']['waits']['chosen_later'] );
 		self::assertSame( 0, $in['all']['waits']['locked'] );
 		$text = self::text( self::block( AB_MCP_Transfer_View::html( self::view( $in ) ) ) );
-		self::assertStringContainsString( '20 wait for their own button below', $text );
+		self::assertStringContainsString( '20 were also changed on the live site: the staging version replaces them there.', $text );
+		self::assertStringContainsString( 'Each replaced version is kept in the backup of its takeover for at least 7 days; until then Take all back can return it.', $text );
+		self::assertStringNotContainsString( 'new on staging or changed only there', $text );
+		self::assertStringNotContainsString( 'wait for their own button below', $text );
+		self::assertStringContainsString( 'Take over all 20', $text );
 		self::assertStringContainsString( '1 more changed on both sites gets its button once the rows with a button are decided: then use Fetch the state from staging above again.', $text );
 	}
 
@@ -503,9 +524,9 @@ final class TransferAllChooseTest extends TestCase {
 				self::piece( 4, array( 'action' => 'take_over', 'kind' => 'attachment', 'subtype' => 'attachment', 'plan' => $plan( array( 'replaces' => true, 'retires' => true ) ) ) ),
 			)
 		);
-		self::assertSame( array( 'goes' => 4, 'public' => 0, 'replaces' => 4, 'files' => 1, 'sizes' => 2 ), $in['all']['counts'] );
+		self::assertSame( array( 'goes' => 4, 'public' => 0, 'replaces' => 4, 'files' => 1, 'sizes' => 2, 'both' => 0 ), $in['all']['counts'] );
 		$page = self::entrance( array( self::piece( 1, array( 'action' => 'take_over' ) ) ) );
-		self::assertSame( array( 'goes' => 1, 'public' => 0, 'replaces' => 1, 'files' => 0, 'sizes' => 0 ), $page['all']['counts'] );
+		self::assertSame( array( 'goes' => 1, 'public' => 0, 'replaces' => 1, 'files' => 0, 'sizes' => 0, 'both' => 0 ), $page['all']['counts'] );
 		$text = self::text( self::block( AB_MCP_Transfer_View::html( self::view( $in ) ) ) );
 		self::assertStringContainsString( '4 of them replace their version on the live site', $text );
 		self::assertStringContainsString( 'For 1 of them the image file on the live site is replaced; the old file and its sizes go into the backup.', $text );
