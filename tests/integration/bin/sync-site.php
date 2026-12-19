@@ -658,6 +658,24 @@ foreach ( $ab_it_steps as $ab_it_i => $ab_it_step ) {
 					4,
 				);
 			}
+			if ( ! empty( $ab_it_step['off_during'] ) ) {
+				// Fetching is switched off on this site while it reads its
+				// connections for the answer of status (A1 of Codex at the
+				// end of V): once, by the administrator, at the first read.
+				$ab_it_off_by    = get_current_user_id();
+				$ab_it_off_done  = false;
+				$ab_it_filters[] = array(
+					'option_ab_mcp_tokens',
+					static function ( $value ) use ( $ab_it_off_by, &$ab_it_off_done ) {
+						if ( ! $ab_it_off_done ) {
+							$ab_it_off_done = true;
+							AB_MCP_Sync_Order::forbid( $ab_it_off_by );
+						}
+						return $value;
+					},
+					1,
+				);
+			}
 			if ( ! empty( $ab_it_step['throw'] ) ) {
 				// make() throws inside the inventory.
 				require_once AB_MCP_DIR . 'includes/sync/class-sync-export.php';

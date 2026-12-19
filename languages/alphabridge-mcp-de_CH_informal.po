@@ -12670,3 +12670,6 @@ msgstr "Wird geprüft …"
 
 msgid "Checked. The result is shown in the card “Is your AI connected?”."
 msgstr "Geprüft. Das Ergebnis steht in der Karte «Ist deine KI verbunden?»."
+
+msgid "The check could not be saved on this site; the card shows the last result. Check again; if it stays so, ask the host to check that the database accepts writes to the options of this site."
+msgstr "Die Prüfung liess sich auf dieser Website nicht speichern; die Karte zeigt das letzte Ergebnis. Prüfe erneut; bleibt es so, bitte den Hoster zu prüfen, dass die Datenbank Schreibvorgänge in die Optionen dieser Website annimmt."

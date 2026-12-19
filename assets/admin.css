@@ -190,7 +190,15 @@
 	font-style: italic;
 }
 
+/* The time of the question of a red finding, beside its word (B2). */
+.ab-mcp .ab-linked__when {
+	margin-left: 6px;
+	color: var(--ab-soft);
+	font-size: 13px;
+}
+
 .ab-mcp .ab-linked__note:empty,
+.ab-mcp .ab-linked__when:empty,
 .ab-mcp .ab-linked__open:empty {
 	display: none;
 }

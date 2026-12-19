@@ -1244,7 +1244,7 @@ const COPY_DATA = {
 };
 const COPY_OK = { state: 'ok', at: 1766066460, code: '', purpose: 'status', connected: true, writes: false, last_used: 1750000000 };
 
-function runCopyRow( { due = false, answer = COPY_OK, ok = true, data = COPY_DATA, fetch = true, throws = false } ) {
+function runCopyRow( { due = false, answer = COPY_OK, ok = true, data = COPY_DATA, fetch = true, throws = false, when = false, manual = false, own = false } ) {
 	const listeners = {};
 	const sent = [];
 	const matches = ( n, sel ) => {
@@ -1259,7 +1259,7 @@ function runCopyRow( { due = false, answer = COPY_OK, ok = true, data = COPY_DAT
 	};
 	const node = ( tagName, attrs = {}, children = [], text = '' ) => {
 		const n = {
-			tagName, attrs, children, parentElement: null, textContent: text, innerHTML: '', disabled: false,
+			tagName, attrs, children, parentElement: null, textContent: text, innerHTML: '', outerHTML: '', disabled: false, dataset: {},
 			getAttribute( k ) { return k in this.attrs ? this.attrs[ k ] : null; },
 			setAttribute( k, v ) { this.attrs[ k ] = String( v ); },
 			closest( sel ) { for ( let c = this; c; c = c.parentElement ) { if ( matches( c, sel ) ) { return c; } } return null; },
@@ -1286,8 +1286,13 @@ function runCopyRow( { due = false, answer = COPY_OK, ok = true, data = COPY_DAT
 	if ( due ) {
 		rowAttrs[ 'data-ab-copy-due' ] = '1';
 	}
-	const row  = node( 'LI', rowAttrs, [ dot, node( 'SPAN', { class: 'ab-linked__text' }, [ node( 'SPAN', { class: 'ab-linked__name' }, [], 'Staging-Kopie' ), word, small, note ] ), node( 'SPAN', { class: 'ab-linked__acts' }, [ open, form ] ) ] );
-	const body = node( 'BODY', {}, [ node( 'SECTION', { id: 'ab-connected', class: 'ab-card ab-linked' }, [ node( 'UL', { class: 'ab-linked__rows' }, [ row ] ) ] ) ] );
+	// The time beside the word of a red finding (B2 of Codex at the end of V), as the page draws it since.
+	const whenEl = when ? node( 'SPAN', { class: 'ab-linked__when' } ) : null;
+	const row  = node( 'LI', rowAttrs, [ dot, node( 'SPAN', { class: 'ab-linked__text' }, [ node( 'SPAN', { class: 'ab-linked__name' }, [], 'Staging-Kopie' ), word, ...( whenEl ? [ whenEl ] : [] ), small, note ] ), node( 'SPAN', { class: 'ab-linked__acts' }, [ open, form ] ) ] );
+	// The row of this site and «Create connection» below (A2 of Codex at the end of V).
+	const ownRow = own ? node( 'LI', { class: 'ab-linked__row ab-linked__row--off', 'data-ab-own': '1' }, [ node( 'SPAN', { class: 'ab-linked__word' }, [], 'Noch nicht verbunden' ) ] ) : null;
+	const create = own ? node( 'BUTTON', { type: 'button', class: 'ab-btn ab-create', 'data-default': '1' }, [], 'Verbindung erstellen' ) : null;
+	const body = node( 'BODY', {}, [ node( 'SECTION', { id: 'ab-connected', class: 'ab-card ab-linked' }, [ node( 'UL', { class: 'ab-linked__rows' }, [ row, ...( ownRow ? [ ownRow ] : [] ) ] ) ] ), ...( create ? [ create ] : [] ) ] );
 	const document = {
 		addEventListener( kind, fn ) { ( listeners[ kind ] = listeners[ kind ] || [] ).push( fn ); },
 		querySelector( sel ) { return body.querySelector( sel ); },
@@ -1307,13 +1312,22 @@ function runCopyRow( { due = false, answer = COPY_OK, ok = true, data = COPY_DAT
 			append( k, v ) { this.fields[ k ] = v; }
 		},
 	};
+	// manual: each request waits until the test answers it, and the timers of the script run when the test says.
+	const pending = [];
+	const timers  = [];
 	if ( fetch ) {
 		window.fetch = ( url, init ) => {
 			sent.push( { url, method: init.method, credentials: init.credentials, fields: init.body.fields } );
+			if ( manual ) {
+				return new Promise( ( resolve ) => pending.push( ( a ) => resolve( { ok: true, json: () => Promise.resolve( a ) } ) ) );
+			}
 			return Promise.resolve( { ok, json: () => ( throws ? Promise.reject( new SyntaxError( 'not JSON' ) ) : Promise.resolve( answer ) ) } );
 		};
 	}
-	vm.runInNewContext( code, { document, window, console, navigator: {}, setTimeout, clearTimeout, Intl, Date, JSON } );
+	const clock = manual
+		? { setTimeout: ( fn ) => timers.push( { fn, live: true } ) - 1, clearTimeout: ( id ) => { if ( timers[ id ] ) { timers[ id ].live = false; } } }
+		: { setTimeout, clearTimeout };
+	vm.runInNewContext( code, { document, window, console, navigator: {}, ...clock, Intl, Date, JSON } );
 	const submit = async () => {
 		let prevented = false;
 		for ( const fn of listeners.submit || [] ) {
@@ -1322,8 +1336,11 @@ function runCopyRow( { due = false, answer = COPY_OK, ok = true, data = COPY_DAT
 		return prevented;
 	};
 	const settle = () => new Promise( ( r ) => setTimeout( r, 0 ) );
-	const shown = () => ( { row: row.attrs.class, dot: dot.attrs.class, word: word.textContent, small: small.textContent, note: note.textContent, open: open.innerHTML, locked: button.disabled } );
-	return { sent, submit, settle, shown };
+	const shown = () => ( { row: row.attrs.class, dot: dot.attrs.class, word: word.textContent, ...( whenEl ? { when: whenEl.textContent } : {} ), small: small.textContent, note: note.textContent, open: open.innerHTML, locked: button.disabled } );
+	const click = ( target ) => { for ( const fn of listeners.click || [] ) { fn( { target, preventDefault() {} } ); } };
+	const answerNext = ( i, a ) => pending[ i ]( a );
+	const fire = ( i ) => { if ( timers[ i ].live ) { timers[ i ].live = false; timers[ i ].fn(); } };
+	return { sent, submit, settle, shown, click, create, ownRow, answerNext, fire, timers };
 }
 
 {
@@ -1392,6 +1409,85 @@ function runCopyRow( { due = false, answer = COPY_OK, ok = true, data = COPY_DAT
 	const plain = runCopyRow( { fetch: false } );
 	assert.equal( await plain.submit(), false, 'not prevented' );
 	assert.equal( plain.shown().note, '' );
+	cases++;
+}
+
+/* ---- V after Codex at the end of the branch: B2 (a red finding shows its
+ * time beside the word, the small line keeps its way), B4 (an answer that
+ * comes after its time ends no newer question), B5 (the answer of the
+ * handler is taken only as strictly as the receiver of the copy's answer
+ * takes it, the four values and the state), B7 (a fault of this site keeps
+ * the row and says so), A2 (a connection made on the page puts the row of
+ * this site in the card, without a reload). ---- */
+const COPY_FAILED = 'Die Prüfung konnte auf dieser Website nicht gespeichert werden.';
+{
+	// B2: red, the time of the question beside the word; then green, the time back in the small line.
+	const page = runCopyRow( { when: true, answer: { state: 'bad', at: 1766066460, code: 'no_answer' } } );
+	await page.submit();
+	await page.settle();
+	assert.deepEqual( [ page.shown().word, page.shown().when, page.shown().small ], [ 'Nicht erreichbar', '· Geprüft am 18.12.2025, 15:01', 'Way of no_answer.' ], 'beside the word, one line of its way' );
+	const green = runCopyRow( { when: true } );
+	await green.submit();
+	await green.settle();
+	assert.deepEqual( [ green.shown().when, green.shown().small ], [ '', 'Zuletzt verwendet am 15.06.2025, 17:06 · Geprüft am 18.12.2025, 15:01' ], 'green: nothing beside the word' );
+	cases++;
+}
+{
+	// B4: question A runs past its time, B begins, then A comes: it ends nothing; B's answer sets the row.
+	const page = runCopyRow( { manual: true } );
+	await page.submit();
+	assert.equal( page.sent.length, 1 );
+	page.fire( 0 );
+	assert.deepEqual( [ page.shown().note, page.shown().locked ], [ '', false ], 'A over its time: the row as drawn, the button free' );
+	await page.submit();
+	assert.equal( page.sent.length, 2, 'B asks' );
+	page.answerNext( 0, { state: 'bad', at: 1766000000, code: 'no_connection' } );
+	await page.settle();
+	assert.deepEqual( [ page.shown().word, page.shown().note, page.shown().locked ], [ 'Verbunden', 'Wird geprüft …', true ], 'the late answer of A ends nothing: B still asks' );
+	page.answerNext( 1, { state: 'off', at: 1766066460, code: '', purpose: 'status', connected: false, writes: false, last_used: 0 } );
+	await page.settle();
+	assert.deepEqual( [ page.shown().word, page.shown().small, page.shown().note, page.shown().locked ], [ 'Noch nicht verbunden', 'Geprüft am 18.12.2025, 15:01', '', false ], 'B sets the row' );
+	cases++;
+}
+{
+	// B5: an answer that lacks a value of the copy, or whose state does not fit, sets nothing.
+	const drawn = { row: 'ab-linked__row ab-linked__row--ok', dot: 'ab-linked__dot ab-linked__dot--ok', word: 'Verbunden', small: 'Noch nicht verwendet · Geprüft am 17.12.2025, 20:33', note: '', open: 'the button the server drew', locked: false };
+	const without = ( key ) => { const a = { ...COPY_OK, state: 'ok', connected: true }; delete a[ key ]; return a; };
+	for ( const [ name, answer ] of [
+		[ 'no purpose', without( 'purpose' ) ],
+		[ 'no writes', without( 'writes' ) ],
+		[ 'no state', without( 'state' ) ],
+		[ 'Codex B5: time, empty code, connected, last_used alone', { at: 1766066460, code: '', connected: true, last_used: 1750000000 } ],
+		[ 'another purpose', { ...COPY_OK, purpose: 'inventory' } ],
+		[ 'writes not a bool', { ...COPY_OK, writes: 1 } ],
+		[ 'a state that does not fit', { ...COPY_OK, state: 'off' } ],
+		[ 'a fifth key', { ...COPY_OK, label: 'Claude' } ],
+		[ 'a red code with values', { state: 'bad', at: 1766066460, code: 'key', connected: false } ],
+		[ 'a red code not red', { state: 'ok', at: 1766066460, code: 'key' } ],
+		[ 'running without a state', { at: 1766000000, code: 'running' } ],
+	] ) {
+		const page = runCopyRow( { due: true, answer } );
+		await page.settle();
+		assert.deepEqual( page.shown(), drawn, name );
+	}
+	cases++;
+}
+{
+	// B7: this site could not store the question or its finding: the row as it was, the note says why.
+	const page = runCopyRow( { due: true, answer: { state: 'ok', at: 1766000000, code: 'failed' }, data: { ...COPY_DATA, failed: COPY_FAILED } } );
+	await page.settle();
+	assert.deepEqual( page.shown(), { row: 'ab-linked__row ab-linked__row--ok', dot: 'ab-linked__dot ab-linked__dot--ok', word: 'Verbunden', small: 'Noch nicht verwendet · Geprüft am 17.12.2025, 20:33', note: COPY_FAILED, open: 'the button the server drew', locked: false } );
+	cases++;
+}
+{
+	// A2: «Create connection» puts the row of this site the server measured again in the card, without a reload.
+	const own  = '<li class="ab-linked__row ab-linked__row--ok" data-ab-own="1"><span class="ab-linked__word">Verbunden</span></li>';
+	const page = runCopyRow( { own: true, answer: { success: true, data: { token: 'abmcp_x', endpoint: 'https://example.test/wp-json/alphabridge/v1/mcp', connector: '', pathAuth: false, hash: 'h', row: '', own } } } );
+	assert.equal( page.sent.length, 0, 'nothing asked on opening' );
+	page.click( page.create );
+	await page.settle();
+	assert.deepEqual( page.sent.map( ( s ) => [ s.url, s.fields.action ] ), [ [ 'https://example.test/wp-admin/admin-ajax.php', 'ab_mcp_create_token' ] ] );
+	assert.equal( page.ownRow.outerHTML, own, 'the row of this site as the server drew it now' );
 	cases++;
 }
 

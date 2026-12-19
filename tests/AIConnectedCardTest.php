@@ -272,6 +272,33 @@ final class AIConnectedCardTest extends TestCase {
 		}
 	}
 
+	/**
+	 * B8 of Codex at the end of V: a stored hash that is no whole SHA-256
+	 * (cut, or of its length but not one) authenticates no one, and counts
+	 * for nothing.
+	 */
+	public function testAHashThatIsNoWholeSha256MakesNothingGreen(): void {
+		self::production();
+		foreach ( array(
+			'cut to 63'         => static fn( string $h ): string => substr( $h, 0, 63 ),
+			'cut to 32'         => static fn( string $h ): string => substr( $h, 0, 32 ),
+			'its length, no hex' => static fn( string $h ): string => str_repeat( 'z', 64 ),
+		) as $case => $cut ) {
+			update_option( AB_MCP_Settings::OPT_TOKENS, array() );
+			$token             = self::connection();
+			$tokens            = AB_MCP_Settings::get_tokens();
+			$tokens[0]['hash'] = $cut( (string) $tokens[0]['hash'] );
+			update_option( AB_MCP_Settings::OPT_TOKENS, $tokens );
+			self::assertFalse( AB_MCP_Auth::connection_state()['connected'], $case );
+			self::assertSame( 'Not connected yet', self::own_row( self::xpath( self::page() ), 'Live site' )['word'], $case );
+			self::assertFalse( AB_MCP_Auth::verify_token( $token ), $case . ': verify_token() lets it not in.' );
+		}
+		// The counter-check: the whole hash counts.
+		update_option( AB_MCP_Settings::OPT_TOKENS, array() );
+		self::connection();
+		self::assertTrue( AB_MCP_Auth::connection_state()['connected'] );
+	}
+
 	public function testReadNeverWritesAndContentOrFullOnlyWithWriteAccessOn(): void {
 		self::production();
 		self::connection( array(), 'read' );
@@ -352,6 +379,77 @@ final class AIConnectedCardTest extends TestCase {
 		self::assertSame( array( 'connected' => true, 'writes' => false, 'last_used' => 2000 ), AB_MCP_Auth::connection_state(), 'Role open.' );
 		self::production( self::STAGING );
 		self::assertSame( array( 'connected' => true, 'writes' => false, 'last_used' => 2000 ), AB_MCP_Auth::connection_state(), 'Production site.' );
+	}
+
+	/**
+	 * A2 of Codex at the end of V: a connection made (or renewed) over ajax
+	 * on this page brings the row of this site as measured now, which
+	 * admin.js puts in the card without a reload (a reload would hide the
+	 * secret shown once). The row carries its mark data-ab-own.
+	 */
+	public function testAConnectionMadeOnThePageBringsTheOwnRowMeasuredAgain(): void {
+		foreach ( array( 'production' => 'Live site', 'staging' => 'Staging copy', 'open' => 'This site' ) as $role => $name ) {
+			ab_test_reset();
+			ab_test_add_user( 3 );
+			ab_test_add_user( 4 );
+			$GLOBALS['ab_test_current_user'] = 3;
+			$GLOBALS['ab_test_can']          = static fn( string $cap ): bool => 'manage_options' === $cap;
+			if ( 'production' === $role ) {
+				self::production();
+			} elseif ( 'staging' === $role ) {
+				self::staging( self::LIVE );
+				// The role confirmed a minute ago: a connection made now counts there (PA1).
+				$raw               = AB_MCP_Settings::get( AB_MCP_Staging::KEY, array() );
+				$raw['role']['at'] = time() - 60;
+				AB_MCP_Settings::set( AB_MCP_Staging::KEY, $raw );
+			}
+			$x   = self::xpath( self::page() );
+			$own = $x->query( '//section[@id="ab-connected"]//li[@data-ab-own]' );
+			self::assertSame( 1, $own->length, $role . ': the row of this site carries the mark, once.' );
+			self::assertSame( $name, self::text( $x->query( './/*[@class="ab-linked__name"]', $own->item( 0 ) )->item( 0 ) ), $role );
+
+			$_POST = array(
+				'user_id' => '3',
+				'scope'   => 'full',
+			);
+			$made = self::ajax( 'ajax_create_token' );
+			$row  = self::own_of( (string) ( $made['own'] ?? '' ) );
+			self::assertSame( array( $name, 'ok', 'Connected', 'Not used yet' ), array( $row['name'], $row['dot'], $row['word'], $row['small'] ), $role . ': green at once.' );
+			self::assertSame( $row['html'], self::own_of( self::page(), true )['html'], $role . ': the row the page draws now.' );
+
+			$_POST   = array( 'hash' => (string) $made['hash'] );
+			$renewed = self::ajax( 'ajax_rotate_token' );
+			self::assertSame( 'Connected', self::own_of( (string) ( $renewed['own'] ?? '' ) )['word'], $role . ': and after a renewal.' );
+		}
+	}
+
+	/** The payload of an ajax handler of the connections. */
+	private static function ajax( string $handler ): array {
+		try {
+			( new AB_MCP_Admin( self::registry() ) )->$handler();
+		} catch ( \AbTestJsonExit $exit ) {
+			self::assertSame( 200, $exit->status, wp_json_encode( $exit->payload ) );
+			return (array) $exit->payload;
+		} finally {
+			$_POST = array();
+		}
+		self::fail( 'The handler ended without its JSON.' );
+	}
+
+	/** The row with the mark data-ab-own in $html (a row alone, or the page): its words and its markup. */
+	private static function own_of( string $html, bool $page = false ): array {
+		$x  = self::xpath( $page ? $html : '<ul>' . $html . '</ul>' );
+		$li = $x->query( '//li[@data-ab-own]' );
+		self::assertSame( 1, $li->length, 'One row of this site: ' . $html );
+		$el  = $li->item( 0 );
+		$dot = $x->query( './/*[contains(@class, "ab-linked__dot")]', $el )->item( 0 );
+		return array(
+			'name'  => self::text( $x->query( './/*[@class="ab-linked__name"]', $el )->item( 0 ) ),
+			'dot'   => $dot instanceof DOMElement ? (string) preg_replace( '/^.*ab-linked__dot--(\w+).*$/', '$1', $dot->getAttribute( 'class' ) ) : '',
+			'word'  => self::text( $x->query( './/*[@class="ab-linked__word"]', $el )->item( 0 ) ),
+			'small' => self::text( $x->query( './/*[@class="ab-linked__small"]', $el )->item( 0 ) ),
+			'html'  => $el->ownerDocument->saveHTML( $el ),
+		);
 	}
 
 	/* -------------------------------------------------------- R5: the bar */

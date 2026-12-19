@@ -699,6 +699,16 @@
 		}
 	}
 
+	// «Is your AI connected?» (V): the row of this site as the server measured
+	// it again after a connection was made or renewed, put in the card
+	// without a reload, which would hide the secret shown once (A2).
+	function ownRow( d ) {
+		var li = d && d.own ? document.querySelector( '[data-ab-own]' ) : null;
+		if ( li ) {
+			li.outerHTML = d.own;
+		}
+	}
+
 	function busy( btn, on ) {
 		if ( ! btn ) {
 			return;
@@ -744,6 +754,7 @@
 				if ( res && res.success ) {
 					reveal( res.data );
 					upsertRow( res.data, '' );
+					ownRow( res.data );
 				} else {
 					fail( res && res.data && res.data.message );
 				}
@@ -766,6 +777,7 @@
 				if ( res && res.success ) {
 					reveal( res.data );
 					upsertRow( res.data, oldHash );
+					ownRow( res.data );
 				} else {
 					fail( res && res.data && res.data.message );
 				}
@@ -1362,13 +1374,19 @@
 	 * and says «Checking…»; an answer of the handler sets the row in the
 	 * words the page brought along (data-ab-copy), the times in the site's
 	 * zone and form, never a text of the copy. «running» (a fetch holds the
-	 * lock) leaves the row and says so. Without a valid answer (the network,
+	 * lock) and «failed» (this site could not store the question or its
+	 * finding) leave the row and say so. Without a valid answer (the network,
 	 * a sign-in or nonce that ran out, a limit of PHP, no answer within
-	 * LIMIT) the row stays as the page drew it. Without fetch the form goes
+	 * LIMIT, an answer the receiver of the copy's answer would not take) the
+	 * row stays as the page drew it. Only the answer of the question asked
+	 * last counts: each question has its number. Without fetch the form goes
 	 * to the server as a form. ---- */
 	( function () {
 		var CODES = [ 'no_connection', 'no_permit', 'permit_account', 'key', 'no_answer' ];
+		var TONES = [ 'ok', 'off', 'bad' ];
+		var KEPT  = [ 'running', 'failed' ];
 		var LIMIT = 30000;
+		var asked = 0;
 
 		function words( row ) {
 			try {
@@ -1406,24 +1424,33 @@
 			return String( text ).replace( /%(?:1\$)?s/, value );
 		}
 
-		// The answer of the handler, where it is one (AB_MCP_Admin::copy_answer()).
+		// Whether the object has exactly these keys.
+		function only( a, keys ) {
+			return Object.keys( a ).sort().join( ',' ) === keys.slice().sort().join( ',' );
+		}
+
+		// The answer of the handler, where it is one (AB_MCP_Admin::copy_answer()),
+		// taken as strictly as this site takes the answer of the copy
+		// (AB_MCP_Sync_Pickup::status_of()): exactly its keys, the four values
+		// of the copy, and the state they make (B5).
 		function valid( a ) {
 			var whole = function ( n ) {
 				return 'number' === typeof n && n >= 0 && n === Math.floor( n );
 			};
-			if ( ! a || 'object' !== typeof a || 'string' !== typeof a.code || ! whole( a.at ) ) {
+			if ( ! a || 'object' !== typeof a || Array.isArray( a ) || 'string' !== typeof a.code || ! whole( a.at ) || -1 === TONES.indexOf( a.state ) ) {
 				return null;
 			}
-			if ( 'running' === a.code ) {
-				return a;
+			if ( -1 !== KEPT.indexOf( a.code ) ) {
+				// Nothing new: the tone and time of the finding the row keeps.
+				return only( a, [ 'state', 'at', 'code' ] ) ? a : null;
 			}
 			if ( a.at < 1 ) {
 				return null;
 			}
 			if ( '' === a.code ) {
-				return 'boolean' === typeof a.connected && whole( a.last_used ) ? a : null;
+				return only( a, [ 'state', 'at', 'code', 'purpose', 'connected', 'writes', 'last_used' ] ) && 'status' === a.purpose && 'boolean' === typeof a.connected && 'boolean' === typeof a.writes && whole( a.last_used ) && a.state === ( a.connected ? 'ok' : 'off' ) ? a : null;
 			}
-			return -1 !== CODES.indexOf( a.code ) ? a : null;
+			return -1 !== CODES.indexOf( a.code ) && 'bad' === a.state && only( a, [ 'state', 'at', 'code' ] ) ? a : null;
 		}
 
 		function show( row, d, a ) {
@@ -1435,12 +1462,17 @@
 			}
 			var dot  = row.querySelector( '.ab-linked__dot' );
 			var open = row.querySelector( '.ab-linked__open' );
+			var at   = row.querySelector( '.ab-linked__when' );
 			row.setAttribute( 'class', 'ab-linked__row ab-linked__row--' + tone );
 			if ( dot ) {
 				dot.setAttribute( 'class', 'ab-linked__dot ab-linked__dot--' + tone );
 			}
 			row.querySelector( '.ab-linked__word' ).textContent  = d.words[ tone ];
 			row.querySelector( '.ab-linked__small' ).textContent = small;
+			if ( at ) {
+				// Red: the time beside the word, the small line keeps its way (B2).
+				at.textContent = 'bad' === tone ? '· ' + checked : '';
+			}
 			if ( open ) {
 				// The button of this site's own page build (copy_view()).
 				open.innerHTML = d.go[ tone ];
@@ -1463,17 +1495,20 @@
 			if ( due ) {
 				body.append( 'due', '1' );
 			}
-			row.abAsking     = true;
+			// The number of this question: an answer that comes after its
+			// time is over and another question began ends nothing (B4).
+			var mine         = ++asked;
+			row.abAsking     = mine;
 			note.textContent = d.checking;
 			if ( button ) {
 				button.disabled = true;
 			}
 			var timer = null;
 			var end   = function ( answer ) {
-				if ( ! row.abAsking ) {
+				if ( mine !== row.abAsking ) {
 					return;
 				}
-				row.abAsking = false;
+				row.abAsking = 0;
 				if ( null !== timer ) {
 					clearTimeout( timer );
 				}
@@ -1481,8 +1516,8 @@
 					button.disabled = false;
 				}
 				var a = valid( answer );
-				note.textContent = a && 'running' === a.code ? d.running : '';
-				if ( a && 'running' !== a.code ) {
+				note.textContent = a && -1 !== KEPT.indexOf( a.code ) ? ( 'failed' === a.code ? d.failed || '' : d.running ) : '';
+				if ( a && -1 === KEPT.indexOf( a.code ) ) {
 					show( row, d, a );
 				}
 			};

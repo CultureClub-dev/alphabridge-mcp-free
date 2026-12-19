@@ -1465,13 +1465,18 @@ final class AB_MCP_Sync_Pickup {
 	 * again under the lock (A4): several tabs ask once. Without $due (Check
 	 * again) it asks every time (PA2). Every question asked leaves its
 	 * finding (OPTION_STATUS): the three values, or the code of its case.
-	 * The state of the pickup is not touched.
+	 * A fault of this site is no answer of the copy (B7 of Codex at the end
+	 * of V): where the order could not be made or stored, nothing goes out
+	 * and the last finding stays; where the new finding does not read back
+	 * as written, the card shows the last one. Both give 'failed'. The
+	 * state of the pickup is not touched.
 	 *
 	 * @param object|null $fetcher See begin().
 	 * @param bool        $due     True for the question when the page opens.
 	 * @return array|string|WP_Error The finding (copy_status()); 'running'
 	 *                               where the lock is held, 'anchor' without
-	 *                               a confirmed key (both cases of said());
+	 *                               a confirmed key (both cases of said()),
+	 *                               'failed' for a fault of this site;
 	 *                               WP_Error where the caller is no person.
 	 */
 	public static function ask_status( $fetcher = null, $due = false ) {
@@ -1491,12 +1496,14 @@ final class AB_MCP_Sync_Pickup {
 						return $found;
 					}
 					$asked = self::order( 'status', null, null === $fetcher ? new AB_MCP_Sync_Fetcher() : $fetcher );
-					// Nothing went out (no partner, no random bytes, the order
-					// not stored): the copy gave no answer.
-					$asked = is_array( $asked ) ? $asked : self::status_found( 'no_answer' );
+					if ( ! is_array( $asked ) ) {
+						// Nothing went out (no partner, no random bytes, the
+						// order not stored): this site, not the copy.
+						return 'failed';
+					}
 					$found = array( 'pair' => $print, 'at' => time() ) + $asked;
 					update_option( self::OPTION_STATUS, $found, false );
-					return $found;
+					return self::copy_status() === $found ? $found : 'failed';
 				} finally {
 					AB_MCP_Sync_Order::unlock( self::OPTION_LOCK, $lock );
 				}

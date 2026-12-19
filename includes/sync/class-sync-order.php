@@ -364,7 +364,7 @@ final class AB_MCP_Sync_Order {
 			return self::refused( 'key' );
 		}
 		if ( 'status' === $order['purpose'] ) {
-			return self::status();
+			return self::status( $bind, $user_id );
 		}
 		// One making at a time (busy only after the question back, B5).
 		$making = self::lock( self::OPTION_MAKING, self::MAKING_TTL );
@@ -385,12 +385,20 @@ final class AB_MCP_Sync_Order {
 	 * AB_MCP_Auth::connection_state() and its purpose, nothing else (no
 	 * label, prefix, hash, account or address). No package, no mark, no
 	 * switch of the account, not under the lock of the making; nothing is
-	 * written but what every order writes (seen, rate, lock).
+	 * written but what every order writes (seen, rate, lock). Switched off,
+	 * another pair or another account while the connections were read: the
+	 * same last check as before a package goes out (make()), past every
+	 * cache, and no_permit without a state (A1 of Codex at the end of V).
 	 *
-	 * @return WP_REST_Response 200, no-store.
+	 * @param string|null $bind    AB_MCP_Staging::bind() before.
+	 * @param int         $user_id The account of the permission before.
+	 * @return WP_REST_Response 200, no-store; or no_permit.
 	 */
-	private static function status() {
-		$state    = AB_MCP_Auth::connection_state();
+	private static function status( $bind, $user_id ) {
+		$state = AB_MCP_Auth::connection_state();
+		if ( self::bound() !== $bind || false !== self::off( true ) || self::account() !== $user_id ) {
+			return self::refused( 'no_permit' );
+		}
 		$response = new WP_REST_Response(
 			array(
 				'purpose'   => 'status',

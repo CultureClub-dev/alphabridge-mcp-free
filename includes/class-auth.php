@@ -239,8 +239,10 @@ class AB_MCP_Auth {
 		$scopes = AB_MCP_Tool_Registry::scopes();
 		$state  = $none;
 		foreach ( AB_MCP_Settings::get_tokens() as $entry ) {
-			// The checks of verify_token(), in its order.
-			if ( ! is_array( $entry ) || empty( $entry['hash'] ) || empty( $entry['user_id'] ) ) {
+			// The checks of verify_token(), in its order; a hash that is no
+			// whole SHA-256 (cut, say) matches no presented token there, so
+			// it counts for nothing here (B8 of Codex at the end of V).
+			if ( ! is_array( $entry ) || ! isset( $entry['hash'] ) || ! is_string( $entry['hash'] ) || 1 !== preg_match( '/^[0-9a-f]{64}\z/', $entry['hash'] ) || empty( $entry['user_id'] ) ) {
 				continue;
 			}
 			$expires = isset( $entry['expires'] ) ? (int) $entry['expires'] : 0;

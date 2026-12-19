@@ -855,16 +855,15 @@ class AB_MCP_Admin {
 		$record = AB_MCP_Staging::record();
 		$role   = null !== $record['role'] ? $record['role']['value'] : AB_MCP_Staging::ROLE_UNCONFIRMED;
 		$pair   = $record['pair'];
-		$own    = AB_MCP_Auth::connection_state();
 
 		if ( AB_MCP_Staging::ROLE_STAGING === $role ) {
 			$side = null !== $pair ? $this->ext_button( self::connection_page_of( $pair['partner_url'], 'ab-connected' ), __( 'Open the live site', 'alphabridge-mcp' ) ) : '';
-			$rows = self::own_row( __( 'Staging copy', 'alphabridge-mcp' ), $own, true )
+			$rows = self::own_row_now()
 				. self::linked_row( '', __( 'Live site', 'alphabridge-mcp' ), '', __( 'Shown on the live site: open it to see whether your AI is connected there.', 'alphabridge-mcp' ), $side );
 		} elseif ( AB_MCP_Staging::ROLE_PRODUCTION === $role ) {
-			$rows = $this->copy_row( $pair ) . self::own_row( __( 'Live site', 'alphabridge-mcp' ), $own, true );
+			$rows = $this->copy_row( $pair ) . self::own_row_now();
 		} else {
-			$rows = self::own_row( __( 'This site', 'alphabridge-mcp' ), $own, false )
+			$rows = self::own_row_now()
 				. self::linked_row( 'off', __( 'Staging: not set up', 'alphabridge-mcp' ), '', '', self::side_link( AB_MCP_Guidance::settings_url( '', 'staging' ), __( 'Set up staging', 'alphabridge-mcp' ) ) );
 		}
 
@@ -883,13 +882,40 @@ class AB_MCP_Admin {
 	 * @return string HTML, escaped.
 	 */
 	private static function own_row( $name, array $state, $here ) {
+		// The mark admin.js finds the row by, to put in the one the server
+		// measures again after a connection was made (A2 of Codex at the
+		// end of V).
+		$mark = ' data-ab-own="1"';
 		if ( ! $state['connected'] ) {
-			return self::linked_row( 'off', $name, __( 'Not connected yet', 'alphabridge-mcp' ), '', self::side_link( '#ab-connect', __( 'connect below', 'alphabridge-mcp' ) ) );
+			return self::linked_row( 'off', $name, __( 'Not connected yet', 'alphabridge-mcp' ), '', self::side_link( '#ab-connect', __( 'connect below', 'alphabridge-mcp' ) ), $mark );
 		}
 		/* translators: %s: date and time of the last use of a connection. */
 		$small = $state['last_used'] > 0 ? sprintf( __( 'Last used %s', 'alphabridge-mcp' ), self::site_datetime( $state['last_used'] ) ) : __( 'Not used yet', 'alphabridge-mcp' );
 		$side  = $here ? '<span class="ab-linked__side ab-linked__here">' . esc_html( _x( 'this site', 'the row of the site you are on', 'alphabridge-mcp' ) ) . '</span>' : '';
-		return self::linked_row( 'ok', $name, __( 'Connected', 'alphabridge-mcp' ), $small, $side );
+		return self::linked_row( 'ok', $name, __( 'Connected', 'alphabridge-mcp' ), $small, $side, $mark );
+	}
+
+	/**
+	 * The row of this site as measured now (AB_MCP_Auth::connection_state()),
+	 * named by its confirmed role: «Staging copy», «Live site», or «This
+	 * site» while the role is open (PA3). For the card, and for the answer of
+	 * the ajax that makes or renews a connection on this page, which admin.js
+	 * puts in the card without a reload: a reload would hide the secret
+	 * shown once (A2 of Codex at the end of V).
+	 *
+	 * @return string HTML, escaped.
+	 */
+	private static function own_row_now() {
+		$record = AB_MCP_Staging::record();
+		$role   = null !== $record['role'] ? $record['role']['value'] : AB_MCP_Staging::ROLE_UNCONFIRMED;
+		$own    = AB_MCP_Auth::connection_state();
+		if ( AB_MCP_Staging::ROLE_STAGING === $role ) {
+			return self::own_row( __( 'Staging copy', 'alphabridge-mcp' ), $own, true );
+		}
+		if ( AB_MCP_Staging::ROLE_PRODUCTION === $role ) {
+			return self::own_row( __( 'Live site', 'alphabridge-mcp' ), $own, true );
+		}
+		return self::own_row( __( 'This site', 'alphabridge-mcp' ), $own, false );
 	}
 
 	/**
@@ -924,6 +950,7 @@ class AB_MCP_Admin {
 		}
 		$view  = $this->copy_view( $pair );
 		$found = AB_MCP_Sync_Pickup::copy_status();
+		$when  = '';
 		if ( null === $found ) {
 			$tone  = 'off';
 			$word  = __( 'Not checked yet.', 'alphabridge-mcp' );
@@ -934,11 +961,14 @@ class AB_MCP_Admin {
 			$word  = $view['words'][ $tone ];
 			$small = self::copy_small( $found, $view );
 			$go    = $view['go'][ $tone ];
+			// A red finding has its one line for the way: the time of its
+			// question stands beside the word (B2 of Codex at the end of V).
+			$when = 'bad' === $tone ? '· ' . sprintf( $view['checked'], self::site_datetime( $found['at'] ) ) : '';
 		}
 		$due   = null === $found || $found['at'] <= time() - AB_MCP_Sync_Pickup::STATUS_DUE;
 		$attrs = ' data-ab-copy="' . esc_attr( (string) wp_json_encode( $view, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE ) ) . '"' . ( $due ? ' data-ab-copy-due="1"' : '' );
 		$side  = '<span class="ab-linked__acts"><span class="ab-linked__open">' . $go . '</span>' . self::copy_again_form() . '</span>';
-		return self::linked_row( $tone, $name, $word, $small, $side, $attrs );
+		return self::linked_row( $tone, $name, $word, $small, $side, $attrs, $when );
 	}
 
 	/**
@@ -975,6 +1005,7 @@ class AB_MCP_Admin {
 			'checked'  => __( 'Checked %s', 'alphabridge-mcp' ),
 			'ways'     => $ways,
 			'running'  => __( 'A fetch is running. Check again in a moment.', 'alphabridge-mcp' ),
+			'failed'   => self::copy_failed(),
 			'checking' => __( 'Checking…', 'alphabridge-mcp' ),
 			'go'       => array(
 				'ok'  => $open,
@@ -1036,24 +1067,28 @@ class AB_MCP_Admin {
 	 * site, the word of its state and at most one small line; at its end
 	 * where it stands or what to do.
 	 *
-	 * @param string $tone  ok (green), off (grey), or '' for no dot.
-	 * @param string $name  The name of the row.
-	 * @param string $word  The word of the state, '' for none.
-	 * @param string $small The small line, '' for none.
-	 * @param string $side  HTML, escaped, for the end of the row; '' for none.
-	 * @param string $attrs Attributes of the row, escaped, for admin.js (the
-	 *                      row of the copy); with them the small line always
-	 *                      stands, and after it the note the script writes
-	 *                      in while it asks («Checking…»), empty here.
+	 * @param string      $tone  ok (green), off (grey), or '' for no dot.
+	 * @param string      $name  The name of the row.
+	 * @param string      $word  The word of the state, '' for none.
+	 * @param string      $small The small line, '' for none.
+	 * @param string      $side  HTML, escaped, for the end of the row; '' for none.
+	 * @param string      $attrs Attributes of the row, escaped, for admin.js.
+	 * @param string|null $when  The row of the copy alone (admin.js sets it):
+	 *                           the time of a red finding beside the word, ''
+	 *                           for none; with it the small line always
+	 *                           stands, and after it the note the script
+	 *                           writes in while it asks («Checking…»), empty
+	 *                           here. Null for every other row.
 	 * @return string HTML, escaped.
 	 */
-	private static function linked_row( $tone, $name, $word, $small, $side, $attrs = '' ) {
+	private static function linked_row( $tone, $name, $word, $small, $side, $attrs = '', $when = null ) {
 		$html  = '<li class="ab-linked__row ab-linked__row--' . ( '' === $tone ? 'plain' : esc_attr( $tone ) ) . '"' . $attrs . '>';
 		$html .= '' !== $tone ? '<span class="ab-linked__dot ab-linked__dot--' . esc_attr( $tone ) . '" aria-hidden="true"></span>' : '';
 		$html .= '<span class="ab-linked__text"><span class="ab-linked__name">' . esc_html( $name ) . '</span>';
 		$html .= '' !== $word ? ' <span class="ab-linked__word">' . esc_html( $word ) . '</span>' : '';
-		$html .= '' !== $small || '' !== $attrs ? '<small class="ab-linked__small">' . esc_html( $small ) . '</small>' : '';
-		$html .= '' !== $attrs ? '<span class="ab-linked__note" role="status"></span>' : '';
+		$html .= null !== $when ? ' <span class="ab-linked__when">' . esc_html( $when ) . '</span>' : '';
+		$html .= '' !== $small || null !== $when ? '<small class="ab-linked__small">' . esc_html( $small ) . '</small>' : '';
+		$html .= null !== $when ? '<span class="ab-linked__note" role="status"></span>' : '';
 		return $html . '</span>' . $side . '</li>';
 	}
 
@@ -1255,6 +1290,10 @@ class AB_MCP_Admin {
 		if ( is_array( $asked ) || 'running' === $asked ) {
 			$this->redirect( is_array( $asked ) ? 'copy_checked' : 'copy_running', 'ab-connected' );
 		}
+		if ( 'failed' === $asked ) {
+			// A fault of this site: never «Checked.» (B7 of Codex at the end of V).
+			$this->redirect( 'copy_failed', 'ab-connected' );
+		}
 		// Nothing asked (no confirmed key, no live site of a pair): the card
 		// says why and the way.
 		wp_safe_redirect( AB_MCP_Guidance::settings_url( 'ab-connected' ) );
@@ -1269,15 +1308,16 @@ class AB_MCP_Admin {
 	 * copy answered, its four values as it sent them. Where nothing was asked
 	 * the code says why (running: a fetch holds the lock; anchor: the key of
 	 * the copy is not confirmed here; role: no confirmed live site with a
-	 * pair), with the tone and time of the finding the row keeps. Never a
-	 * text: the words are the page's (copy_view()).
+	 * pair), with the tone and time of the finding the row keeps; so does
+	 * failed, a fault of this site (the order or the finding not stored).
+	 * Never a text: the words are the page's (copy_view()).
 	 *
 	 * @param array|string $asked What AB_MCP_Sync_Pickup::ask_status() gave, or 'role'.
 	 * @return array
 	 */
 	private static function copy_answer( $asked ) {
 		if ( ! is_array( $asked ) ) {
-			$found = 'running' === $asked ? AB_MCP_Sync_Pickup::copy_status() : null;
+			$found = 'running' === $asked || 'failed' === $asked ? AB_MCP_Sync_Pickup::copy_status() : null;
 			return array(
 				'state' => null === $found ? 'off' : self::copy_tone( $found ),
 				'at'    => null === $found ? 0 : (int) $found['at'],
@@ -1298,6 +1338,18 @@ class AB_MCP_Admin {
 			);
 		}
 		return $out;
+	}
+
+	/**
+	 * The sentence of a fault of this site in the question to the copy (B7
+	 * of Codex at the end of V): the order or the finding could not be
+	 * stored here; the card shows the last finding. For the notice of the
+	 * form and the note of admin.js.
+	 *
+	 * @return string Unescaped text.
+	 */
+	private static function copy_failed() {
+		return __( 'The check could not be saved on this site; the card shows the last result. Check again; if it stays so, ask the host to check that the database accepts writes to the options of this site.', 'alphabridge-mcp' );
 	}
 
 	/**
@@ -1921,8 +1973,9 @@ class AB_MCP_Admin {
 
 	/**
 	 * Emit the one-time token JSON payload: the plaintext, the (opt-in) connector
-	 * URL, and the freshly rendered connections-table row so the UI can update in
-	 * place without a reload (which would lose the never-again-shown secret).
+	 * URL, the freshly rendered connections-table row and the row of this site
+	 * in «Is your AI connected?», so the UI can update in place without a
+	 * reload (which would lose the never-again-shown secret).
 	 *
 	 * @param string $plain Plaintext token just created or rotated.
 	 */
@@ -1947,6 +2000,9 @@ class AB_MCP_Admin {
 				'pathAuth'  => $path_auth,
 				'hash'      => isset( $entry['hash'] ) ? (string) $entry['hash'] : '',
 				'row'       => is_array( $entry ) && ! empty( $entry ) ? $this->connection_row_html( $entry ) : '',
+				// The row of this site in «Is your AI connected?», measured
+				// again (A2 of Codex at the end of V).
+				'own'       => self::own_row_now(),
 			)
 		);
 	}
@@ -4921,6 +4977,7 @@ class AB_MCP_Admin {
 			// «Check again» in the row of the staging copy (handle_copy_status()).
 			'copy_checked'  => array( 'success', __( 'Checked. The result is shown in the card “Is your AI connected?”.', 'alphabridge-mcp' ) ),
 			'copy_running'  => array( 'warning', __( 'A fetch is running. Check again in a moment.', 'alphabridge-mcp' ) ),
+			'copy_failed'   => array( 'error', self::copy_failed() ),
 			// The record of an address change (AB_MCP_Site_Address_Journal::close()).
 			'address_journal_closed'  => array( 'success', __( 'The record of the address change was removed. Nothing else on the site was changed.', 'alphabridge-mcp' ) ),
 			'address_journal_gone'    => array( 'success', __( 'There was no record of an address change any more; nothing was changed.', 'alphabridge-mcp' ) ),

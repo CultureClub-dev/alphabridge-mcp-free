@@ -296,6 +296,27 @@ final class SyncCopyStatusTest extends TestCase {
 		self::assertSame( array( 'refused' => 'no_permit' ), $fetcher->orders[0]['data'], 'No state in the body.' );
 	}
 
+	/**
+	 * A1 of Codex at the end of V: fetching switched off on the copy while
+	 * it reads its connections for the answer: the same last check as
+	 * before a package goes out, no state.
+	 */
+	public function testFetchingSwitchedOffWhileTheCopyReadsItsConnectionsGivesNoPermitAndNoState(): void {
+		self::pair();
+		self::connection_on_b( 30 );
+		$got = self::b(
+			array(
+				self::step( self::sheet(), 'before' ),
+				self::step( self::sheet(), 'during', array( 'off_during' => true ) ),
+			)
+		);
+		self::assertSame( 200, $got['before']['status'], 'The counter-check: without the switch the state. ' . wp_json_encode( $got['before']['data'] ) );
+		self::assertNotNull( AB_MCP_IT_Sites::option_row( 'b', AB_MCP_Sync_Order::OPTION_OFF ), 'The switch went off during the second answer.' );
+		self::assertSame( 409, $got['during']['status'], wp_json_encode( $got['during']['data'] ) );
+		self::assertSame( array( 'refused' => 'no_permit' ), $got['during']['data'], 'No state in the body.' );
+		self::assertSame( 'no-store', $got['during']['headers']['Cache-Control'] ?? null );
+	}
+
 	public function testOnTheCopyAStatusWithoutAValidQuestionBackIsAnUnknownRoute(): void {
 		self::pair();
 		$ok     = self::sheet();
@@ -457,6 +478,80 @@ final class SyncCopyStatusTest extends TestCase {
 		$due = new SyncPickupTestFetcher();
 		self::assertGreaterThan( $old['at'], AB_MCP_Sync_Pickup::ask_status( $due, true )['at'] );
 		self::assertCount( 1, $due->calls );
+	}
+
+	/**
+	 * B7 of Codex at the end of V: where this site cannot store the order
+	 * (a fault of its own database), nothing goes out, the last finding
+	 * stays and the row says nothing of the copy (no no_answer, whose way
+	 * is to update the copy).
+	 */
+	public function testAnOrderThisSiteCannotStoreLeavesTheLastFinding(): void {
+		self::pair();
+		$shape = array(
+			'purpose'   => 'status',
+			'connected' => true,
+			'writes'    => false,
+			'last_used' => 5,
+		);
+		$found = AB_MCP_Sync_Pickup::ask_status( new SyncCopyStatusFetcher( 200, $shape ) );
+		self::assertIsArray( $found );
+		self::assertSame( '', $found['code'] );
+		$broken = static function ( $query ) {
+			return 0 === strpos( ltrim( (string) $query ), 'INSERT INTO' ) && false !== strpos( (string) $query, "'" . AB_MCP_Sync_Pickup::OPTION_ORDER . "'" ) ? 'SELECT * FROM ab_it_no_such_table' : $query;
+		};
+		add_filter( 'query', $broken );
+		try {
+			$fetcher = new SyncCopyStatusFetcher( 200, $shape );
+			$said    = AB_MCP_Sync_Pickup::ask_status( $fetcher );
+		} finally {
+			remove_filter( 'query', $broken );
+		}
+		self::assertSame( 'failed', $said, is_array( $said ) ? wp_json_encode( $said ) : '' );
+		self::assertSame( 0, $fetcher->calls, 'Nothing went out.' );
+		self::assertSame( $found, AB_MCP_Sync_Pickup::copy_status(), 'The last finding stays.' );
+		$row = self::copy_row();
+		self::assertSame( array( 'ok', 'Connected' ), array( $row['dot'], $row['word'] ) );
+		self::assertStringStartsWith( 'Open the copy', $row['go'] );
+		self::assertNull( AB_MCP_Sync_Order::row( AB_MCP_Sync_Pickup::OPTION_LOCK ), 'The lock is given back.' );
+	}
+
+	/**
+	 * C2 of Codex at the end of V: the handler, run in a process of its own
+	 * of the live site as admin-post.php runs it, asks with the fetcher of
+	 * the shipped code; the suite's fetcher is not there. The copy of this
+	 * suite answers over http, which that fetcher refuses before a request
+	 * (only https): the code no_connection, the finding stored.
+	 */
+	public function testTheHandlerAsksWithTheShippedFetcherInAFreshRequest(): void {
+		self::pair();
+		$out = \AB_MCP_IT_Process::calls(
+			'a',
+			array(
+				'require' => array( __DIR__ . '/support/copy-status-call.php' ),
+				'calls'   => array(
+					array(
+						'call' => 'class_exists',
+						'args' => array( 'AB_MCP_Test_Sync_Fetcher', false ),
+						'as'   => 'suite',
+					),
+					array(
+						'call'   => 'ab_it_copy_status_call',
+						'as'     => 'handler',
+						'expect' => 'result',
+					),
+				),
+			)
+		)['results'];
+		self::assertFalse( $out['suite'], 'The fetcher of the suite is not in that process.' );
+		self::assertTrue( $out['handler']['fetcher'], 'The fetcher of the shipped code is loaded with the plugin.' );
+		self::assertSame( 'json', $out['handler']['end'], wp_json_encode( $out['handler'] ) );
+		$answer = $out['handler']['answer'];
+		self::assertSame( array( 'state', 'at', 'code' ), array_keys( (array) $answer ), wp_json_encode( $answer ) );
+		self::assertSame( array( 'bad', 'no_connection' ), array( $answer['state'], $answer['code'] ) );
+		wp_cache_delete( AB_MCP_Sync_Pickup::OPTION_STATUS, 'options' );
+		wp_cache_delete( 'notoptions', 'options' );
+		self::assertSame( $answer['at'], AB_MCP_Sync_Pickup::copy_status()['at'] ?? null, 'Stored as the finding of this pair.' );
 	}
 
 	public function testOnlyAPersonAsksAndOnlyWithAConfirmedKey(): void {

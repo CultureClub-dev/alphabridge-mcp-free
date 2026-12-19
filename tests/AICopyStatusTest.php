@@ -74,6 +74,9 @@ final class AICopyStatusTest extends TestCase {
 
 	const CHECKED = 'Checked. The result is shown in the card “Is your AI connected?”.';
 
+	/** A fault of this site: the question or its finding could not be stored (B7 of Codex at the end of V). */
+	const FAILED = 'The check could not be saved on this site; the card shows the last result. Check again; if it stays so, ask the host to check that the database accepts writes to the options of this site.';
+
 	/** The short line of an answer that is no answer (no_answer), sentence 18 after PB1. */
 	const UPDATE = 'Update AlphaBridge on the copy, then check its page AlphaBridge → Staging.';
 
@@ -549,5 +552,81 @@ final class AICopyStatusTest extends TestCase {
 			self::assertSame( 1, $row['forms']->length, $code . ': and Check again.' );
 			self::assertStringNotContainsString( 'not take the confirmed order', self::text( $row['el'] ), $code . ': never the sentence of not_taken.' );
 		}
+	}
+
+	/* ------------------------------------- after Codex at the end of V */
+
+	/**
+	 * B2: a red finding shows the time of its question beside the word
+	 * («Not reachable · Checked …»); the small line stays the one line of
+	 * its way. A green or grey one keeps the time in its small line.
+	 */
+	public function testARedFindingShowsItsTimeBesideTheWordAndKeepsItsOneWay(): void {
+		$print = $this->fetchable();
+		$found = self::found(
+			$print,
+			array(
+				'at'        => time() - 86400,
+				'code'      => 'no_connection',
+				'connected' => false,
+				'last_used' => 0,
+			)
+		);
+		$row  = self::copy_row( self::page() );
+		$when = $row['x']->query( './/*[@class="ab-linked__when"]', $row['el'] );
+		self::assertSame( 1, $when->length, 'Beside the word.' );
+		self::assertSame( 'Not reachable', $row['word'] );
+		self::assertSame( '· Checked ' . wp_date( 'Y-m-d H:i', $found['at'] ), self::text( $when->item( 0 ) ) );
+		self::assertSame( AB_MCP_Sync_Pickup::said( 'no_connection' )->get_error_message(), $row['small'], 'The one line of its way.' );
+
+		self::found( $print, array( 'at' => time() - 60 ) );
+		$row = self::copy_row( self::page() );
+		self::assertSame( '', self::text( $row['x']->query( './/*[@class="ab-linked__when"]', $row['el'] )->item( 0 ) ), 'Green: the time stays in the small line.' );
+		self::assertStringContainsString( 'Checked ', $row['small'] );
+	}
+
+	/**
+	 * B7: where the finding of a question cannot be saved here, the form
+	 * never says «Checked.», the script keeps the row, and the last finding
+	 * stands; the notice says it was this site, with the way.
+	 */
+	public function testAFindingThisSiteCannotSaveNeverSaysChecked(): void {
+		$print = $this->fetchable();
+		$found = self::found( $print, array( 'at' => time() - 120 ) );
+		self::copy_answers( 200, self::body( false ) );
+		// The database refuses the write of the finding: the old value stays.
+		add_filter( 'pre_update_option_' . AB_MCP_Sync_Pickup::OPTION_STATUS, static fn( $value, $old ) => $old, 10, 2 );
+
+		list( $kind, $to ) = self::send( array( '_wpnonce' => self::nonce() ) );
+		self::assertSame( array( 'redirect', 'https://example.test/wp-admin/admin.php?page=alphabridge-connection&ab_notice=copy_failed#ab-connected' ), array( $kind, $to ) );
+		self::assertCount( 1, self::to_copy(), 'The copy was asked.' );
+		self::assertSame( $found, get_option( AB_MCP_Sync_Pickup::OPTION_STATUS ), 'The last finding stands.' );
+
+		list( , $json ) = self::send(
+			array(
+				'_wpnonce' => self::nonce(),
+				'reply'    => 'json',
+			)
+		);
+		self::assertSame(
+			array(
+				'state' => 'ok',
+				'at'    => $found['at'],
+				'code'  => 'failed',
+			),
+			$json,
+			'The finding the row keeps, and that this site failed.'
+		);
+
+		$_GET    = array( 'ab_notice' => 'copy_failed' );
+		$html    = self::page();
+		$notices = self::notices( $html );
+		self::assertContains( self::FAILED, $notices );
+		self::assertSame( array(), preg_grep( '/^Checked/', $notices ), 'Never «Checked.».' );
+		$row = self::copy_row( $html );
+		self::assertSame( array( 'ok', 'Connected' ), array( $row['tone'], $row['word'] ) );
+		self::assertStringContainsString( 'Checked ' . wp_date( 'Y-m-d H:i', $found['at'] ), $row['small'] );
+		// The words of the script (data-ab-copy; the stand-in of esc_attr() leaves the quotes of the JSON as they are).
+		self::assertStringContainsString( '"failed":"' . self::FAILED . '"', $html, 'The script says the same.' );
 	}
 }

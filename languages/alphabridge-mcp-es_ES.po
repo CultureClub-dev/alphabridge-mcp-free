@@ -12670,3 +12670,6 @@ msgstr "Comprobando…"
 
 msgid "Checked. The result is shown in the card “Is your AI connected?”."
 msgstr "Comprobado. El resultado se muestra en la tarjeta «¿Tu IA está conectada?»."
+
+msgid "The check could not be saved on this site; the card shows the last result. Check again; if it stays so, ask the host to check that the database accepts writes to the options of this site."
+msgstr "No se ha podido guardar la comprobación en este sitio; la tarjeta muestra el último resultado. Vuelve a comprobar; si sigue así, pide al hosting que compruebe que la base de datos acepta escrituras en las opciones de este sitio."
