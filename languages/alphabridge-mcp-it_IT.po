@@ -12715,3 +12715,6 @@ msgstr "Non è stato disattivato nulla: la visibilità per i motori di ricerca n
 
 msgid "Nothing was saved: the role of this site did not read back from the database (the database refused or changed the write). Ask the host to check that the database accepts writes to the options of this site, then save again."
 msgstr "Non è stato salvato nulla: il ruolo di questo sito non è stato riletto dal database (il database ha rifiutato o modificato la scrittura). Chiedi all’hosting di verificare che il database accetti scritture nelle opzioni di questo sito, poi salva di nuovo."
+
+msgid "The preview protection of your staging copy is active on this site: visitors see a password page."
+msgstr "La protezione dell’anteprima della tua copia di staging è attiva su questo sito: i visitatori vedono la pagina della password."

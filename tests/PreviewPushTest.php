@@ -26,6 +26,12 @@
  *   that names no site writes no mark.
  * - G5: a protection of a build before this branch (no mark) keeps a paired
  *   copy locked; an unpaired copy and a live site are open, with the notice.
+ * - The simple rule (Steuerung 19.12. 04:0x): where home does not come from
+ *   the database (WP_HOME, a filter on pre_option_home, one on option_home
+ *   beside _config_wp_home()), a protection switched on applies until
+ *   someone switches it off; where the address would read it as inherited,
+ *   wp-admin says so with «Switch off». Everything above runs with home from
+ *   the database.
  *
  * R4 runs without and with the addresses replaced (S by L in every stored
  * value, as a replace that knows serialized values does).
@@ -82,6 +88,7 @@ final class PreviewPushTest extends TestCase {
 	const SATZ_10    = 'Search engines are still kept away from this site, as they were on the staging site.';
 	const KNOPF_LET  = 'Let search engines index this site again';
 	const KNOPF_KEEP = 'Keep search engines away';
+	const SATZ_HELD  = 'The preview protection of your staging copy is active on this site: visitors see a password page.';
 
 	/** What a visitor meets on a site that is open, and on one that is locked (visitor()). */
 	const OPEN   = array(
@@ -152,12 +159,52 @@ final class PreviewPushTest extends TestCase {
 
 	/**
 	 * K1: the option home follows the request (WP_HOME built from the Host
-	 * header, or a filter on home); the row home stays as stored.
+	 * header, or a filter on home, home_from()); the row home stays as
+	 * stored (ab_test_home_row, which only the code before the simple rule
+	 * read).
 	 */
-	private static function requested_as( string $home ): void {
+	private static function requested_as( string $home, string $source = 'WP_HOME' ): void {
+		self::home_from( $source );
 		$GLOBALS['ab_test_home_row']        = $GLOBALS['ab_test_options']['home'];
 		$GLOBALS['ab_test_options']['home'] = $home;
 		$GLOBALS['ab_test_home']            = $home;
+	}
+
+	/** Home does not come from the database: WP_HOME in wp-config.php, a filter on pre_option_home, or one on option_home. */
+	private static function home_from( string $source ): void {
+		if ( 'WP_HOME' === $source ) {
+			if ( ! \defined( 'WP_HOME' ) ) {
+				\define( 'WP_HOME', 'https://wp-config.example.test' );
+			}
+		} elseif ( 'pre_option_home' === $source ) {
+			add_filter( 'pre_option_home', static fn() => $GLOBALS['ab_test_home'] );
+		} else {
+			self::option_home_hooks( true );
+		}
+	}
+
+	/** The hooks on option_home as WordPress keeps them: _config_wp_home() at 10, with $more a filter of a plugin beside it. */
+	private static function option_home_hooks( bool $more ): void {
+		$callbacks = array(
+			10 => array(
+				'_config_wp_home' => array(
+					'function'      => '_config_wp_home',
+					'accepted_args' => 1,
+				),
+			),
+		);
+		add_filter( 'option_home', '_config_wp_home' );
+		if ( $more ) {
+			$plugin = static fn( $home ) => $home;
+			add_filter( 'option_home', $plugin, 20 );
+			$callbacks[20] = array(
+				'plugin' => array(
+					'function'      => $plugin,
+					'accepted_args' => 1,
+				),
+			);
+		}
+		$GLOBALS['wp_filter']['option_home'] = (object) array( 'callbacks' => $callbacks );
 	}
 
 	/** The host pushes the copy to the live site; with $replace, S replaced by L in every stored value. */
@@ -348,6 +395,16 @@ final class PreviewPushTest extends TestCase {
 		self::assertStringContainsString( 'value="ab_mcp_preview_protection"', $html, $where );
 		self::assertStringContainsString( 'nonce-ab_mcp_preview_protection', $html, $where );
 		self::assertStringNotContainsString( self::SATZ_4B, $html, $where . ': sentence 10 instead of 4b.' );
+	}
+
+	/** The notice of a protection the simple rule holds: its sentence and «Switch off», a plain form of the protection. */
+	private static function assertHeld( string $html ): void {
+		self::assertStringContainsString( self::SATZ_HELD, $html );
+		self::assertStringContainsString( 'name="preview" value="off"', $html );
+		self::assertStringContainsString( '>Switch off</button>', $html );
+		self::assertStringContainsString( 'nonce-ab_mcp_preview_protection', $html );
+		self::assertStringNotContainsString( 'name="inherited"', $html, 'It applies: the form switches it off as the section does.' );
+		self::assertStringNotContainsString( self::SATZ_4, $html );
 	}
 
 	/** @return array<string,array{0:string,1:bool}> */
@@ -691,9 +748,18 @@ final class PreviewPushTest extends TestCase {
 
 	/* ------------------------------------------- after Codex at the end of 1 */
 
-	/** @return array<string,array{0:string,1:string}> */
-	public static function hosts(): array {
+	/** @return array<string,array{0:string}> */
+	public static function sources(): array {
 		return array(
+			'WP_HOME'                     => array( 'WP_HOME' ),
+			'a filter on pre_option_home' => array( 'pre_option_home' ),
+			'a filter on option_home'     => array( 'option_home' ),
+		);
+	}
+
+	/** @return array<string,array{0:string,1:string,2:string}> */
+	public static function hosts(): array {
+		$hosts = array(
 			'a copy never paired, a foreign host'                    => array( 'b', 'https://fremd.example.test' ),
 			'a copy never paired, a host that names no site'         => array( 'b', 'https://x@fremd.example.test' ),
 			'a paired copy, the host of the live site'               => array( 'a', self::L ),
@@ -701,13 +767,20 @@ final class PreviewPushTest extends TestCase {
 			'a paired copy of an earlier build, the host of the live site' => array( 'd', self::L ),
 			'a paired copy, a host that names no site'               => array( 'a', 'https://x@fremd.example.test' ),
 		);
+		$out   = array();
+		foreach ( self::sources() as $from => $source ) {
+			foreach ( $hosts as $label => $case ) {
+				$out[ $label . ', home from ' . $from ] = array_merge( $case, $source );
+			}
+		}
+		return $out;
 	}
 
 	#[DataProvider( 'hosts' )]
-	public function testK1AHostHeaderNeverOpensTheCopy( string $which, string $home ): void {
+	public function testK1AHostHeaderNeverOpensTheCopy( string $which, string $home, string $source ): void {
 		self::situation( $which );
-		self::requested_as( $home );
-		self::assertSame( self::LOCKED, self::visitor(), 'The row home names the copy: the protection holds, whatever the request names.' );
+		self::requested_as( $home, $source );
+		self::assertSame( self::LOCKED, self::visitor(), 'Home follows the request: the protection holds, whatever the request names.' );
 		self::assertTrue( AB_MCP_Preview_Protection::is_on() );
 	}
 
@@ -794,5 +867,103 @@ final class PreviewPushTest extends TestCase {
 		self::push( true );
 		$GLOBALS['ab_test_options']['home'] = 'example.test';
 		self::assertSame( self::OPEN, self::visitor(), 'Without a form of its own address no «another site».' );
+	}
+
+	/* ---------------------------------- the simple rule (Steuerung 19.12. 04:0x) */
+
+	/** @return array<string,array{0:string,1:string}> */
+	public static function held(): array {
+		$cases = array(
+			'k1-alias' => 'K1: switched on under another host, a visitor at the address of the row',
+			'k1b'      => 'K1b: the row names the live site, the mark the copy, a request with the host of the live site',
+			'k1c'      => 'K1c: home not among the options loaded with every request, a foreign host',
+			'fixed'    => 'home fixed and equal to the row: the copy pushed to the live site',
+		);
+		$out   = array();
+		foreach ( self::sources() as $from => $source ) {
+			foreach ( $cases as $case => $label ) {
+				$out[ $label . ', home from ' . $from ] = array( $case, $source[0] );
+			}
+		}
+		return $out;
+	}
+
+	#[DataProvider( 'held' )]
+	public function testRuleWhereHomeDoesNotComeFromTheDatabaseTheProtectionHoldsWithTheNotice( string $case, string $source ): void {
+		if ( 'k1-alias' === $case ) {
+			self::assertIsArray( AB_MCP_Staging::save( 'staging', '', null, 3, AB_MCP_Staging::SOURCE_FORM ) );
+			self::requested_as( 'https://alias.example.test', $source );
+			self::protect();
+			self::at( self::S );
+		} elseif ( 'k1b' === $case ) {
+			self::copy_at_s();
+			self::protect();
+			self::home_from( $source );
+			$GLOBALS['ab_test_home_row'] = self::L;
+			self::at( self::L );
+		} elseif ( 'k1c' === $case ) {
+			self::situation( 'b' );
+			self::requested_as( 'https://fremd.example.test', $source );
+			$GLOBALS['ab_test_home_row'] = null;
+		} else {
+			self::situation( 'a' );
+			self::push( true );
+			self::home_from( $source );
+		}
+		self::assertSame( self::LOCKED, self::visitor(), 'Home does not come from the database: the protection holds until someone switches it off.' );
+		self::assertTrue( AB_MCP_Preview_Protection::is_on() );
+		self::assertHeld( self::notice() );
+	}
+
+	public function testRuleSwitchOffInTheNoticeOpensTheLiveSite(): void {
+		self::situation( 'a' );
+		self::push( true );
+		self::home_from( 'WP_HOME' );
+		self::assertSame( self::LOCKED, self::visitor() );
+		self::assertStringContainsString( 'ab_notice=preview_off', self::click( 'off' ) );
+		self::assertSame( self::OPEN, self::visitor() );
+		self::assertSame( '1', $GLOBALS['ab_test_options']['blog_public'], 'The remembered value goes back.' );
+		self::assertSame( '', self::notice(), 'The notice goes.' );
+	}
+
+	public function testRuleNamedLimitATechnicalAddressInTheRowKeepsTheLiveSiteLockedWithTheNotice(): void {
+		self::situation( 'a' );
+		// WP_HOME and the pair name the public address of the live site, the
+		// row a technical one the host wrote with the push.
+		self::push( true );
+		self::home_from( 'WP_HOME' );
+		$GLOBALS['ab_test_home_row'] = 'https://live-4711.host.example.test';
+		self::assertTrue( AB_MCP_Settings::push_state(), 'The pair proves the push.' );
+		self::assertSame( self::LOCKED, self::visitor(), 'The live site stays locked until someone switches off.' );
+		self::assertHeld( self::notice() );
+	}
+
+	public function testRuleTheFilterOfWordPressAloneLeavesItToTheAddress(): void {
+		self::situation( 'a' );
+		self::push( true );
+		self::option_home_hooks( false );
+		self::assertSame( self::OPEN, self::visitor(), '_config_wp_home() alone: home comes from the database, the address decides.' );
+		$notice = self::notice();
+		self::assertStringContainsString( self::SATZ_4, $notice );
+		self::assertStringNotContainsString( self::SATZ_HELD, $notice );
+	}
+
+	public function testRuleAProtectionOnHereGoesOffThoughBlogPublicStaysZero(): void {
+		self::situation( 'b' );
+		add_filter( 'pre_update_option_blog_public', static fn( $value, $old ) => $old, 10, 2 );
+		self::assertStringContainsString( 'ab_notice=preview_off', self::click( 'off' ) );
+		self::assertFalse( AB_MCP_Preview_Protection::state()['on'] );
+		self::assertSame( self::OPEN, self::visitor(), 'A blog_public WordPress holds at 0 never keeps the visitors out.' );
+	}
+
+	public function testRuleTheToolSaysWhyNothingWasSwitchedOff(): void {
+		self::situation( 'a' );
+		self::push( false );
+		add_filter( 'pre_update_option_blog_public', static fn( $value, $old ) => $old, 10, 2 );
+		$out = AB_MCP_Tools_Staging::set_preview_protection( array( 'enabled' => false ) );
+		self::assertFalse( $out['changed'] );
+		self::assertTrue( $out['kept'] ?? null, 'kept, as the form says preview_kept.' );
+		self::assertStringContainsString( 'did not read back', $out['kept_note'] ?? '' );
+		self::assertTrue( AB_MCP_Preview_Protection::state()['inherited'], 'Still stored, still inherited.' );
 	}
 }

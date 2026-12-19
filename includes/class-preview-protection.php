@@ -542,9 +542,10 @@ class AB_MCP_Preview_Protection {
 	 * protection switched on that does not apply at this address
 	 * (AB_MCP_Settings::preview_applies(): it came with the database of a
 	 * staging copy pushed to the live site, or from another address without
-	 * a pair) reads as off and inherited; the gates read on alone.
+	 * a pair) reads as off and inherited; the gates read on alone. held: on
+	 * only because home does not come from the database (the notice).
 	 *
-	 * @return array{on:bool,inherited:bool,hash:string,blog_public:string|null,since:int,user_id:int,user_login:string,source:string,restored:bool}
+	 * @return array{on:bool,inherited:bool,held:bool,hash:string,blog_public:string|null,since:int,user_id:int,user_login:string,source:string,restored:bool}
 	 */
 	public static function state() {
 		$raw = AB_MCP_Settings::get( self::KEY, array() );
@@ -563,6 +564,7 @@ class AB_MCP_Preview_Protection {
 		$stored           = AB_MCP_Settings::preview_stored_on( $raw );
 		$out['on']        = $stored && AB_MCP_Settings::preview_applies( $raw );
 		$out['inherited'] = $stored && ! $out['on'];
+		$out['held']      = $out['on'] && ! AB_MCP_Settings::preview_applies( $raw, null, true );
 		return $out;
 	}
 
@@ -684,8 +686,9 @@ class AB_MCP_Preview_Protection {
 	 * @param int    $user_id Who switches.
 	 * @param string $source  SOURCE_TOOL or SOURCE_FORM.
 	 * @param bool   $restore Give the remembered blog_public back (disable()).
-	 * @return array{changed:bool,blog_public:string|null,page_cache:array,kept?:true} kept: blog_public did not read back as the
-	 *               remembered value, so nothing was switched off (A3): the record, its remembered value and the buttons stay.
+	 * @return array{changed:bool,blog_public:string|null,page_cache:array,kept?:true} kept: for an inherited protection, blog_public did
+	 *               not read back as the remembered value, so nothing was switched off (A3): the record, its remembered value and
+	 *               the buttons stay. One that applies goes off all the same: a 0 WordPress holds never keeps visitors out.
 	 */
 	private static function switch_off( $user_id, $source, $restore ) {
 		$state = self::state();
@@ -703,7 +706,7 @@ class AB_MCP_Preview_Protection {
 		if ( $back ) {
 			update_option( 'blog_public', $state['blog_public'] );
 			$now = get_option( 'blog_public' );
-			if ( ! is_scalar( $now ) || (string) $now !== $state['blog_public'] ) {
+			if ( $state['inherited'] && ( ! is_scalar( $now ) || (string) $now !== $state['blog_public'] ) ) {
 				return array(
 					'changed'     => false,
 					'blog_public' => null,

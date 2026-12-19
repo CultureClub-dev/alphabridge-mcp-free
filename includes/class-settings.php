@@ -457,39 +457,20 @@ class AB_MCP_Settings {
 	}
 
 	/**
-	 * The row home as the database stores it (wp_load_alloptions(), before
-	 * WP_HOME and every filter on the option home). Where wp-config.php
-	 * builds WP_HOME from the Host header, or a filter gives home per
-	 * request, the option home is what the request names; the row is not
-	 * (K1 of the end of branch 1).
+	 * Does the option home come from the database: no WP_HOME, no filter on
+	 * pre_option_home, and on option_home none but _config_wp_home(), which
+	 * WordPress always hooks (at 10; a hook not kept as WordPress keeps it
+	 * counts as a filter)? Read from the configuration and the hooks, never
+	 * from the request, which may name home where it does not.
 	 *
-	 * @return string '' where there is none.
-	 */
-	private static function home_row() {
-		if ( ! function_exists( 'wp_load_alloptions' ) ) {
-			return '';
-		}
-		$all = wp_load_alloptions();
-		return is_array( $all ) && isset( $all['home'] ) && is_string( $all['home'] ) ? $all['home'] : '';
-	}
-
-	/**
-	 * Does a stored mark of the preview protection name this site: by the
-	 * option home (names_this_site()), or by the row home (home_row()), so
-	 * that a request naming another host never stops a protection switched
-	 * on at the address the database stores (K1). A host that pushes the
-	 * copy and leaves the row home of the copy standing while WP_HOME names
-	 * the live site keeps it locked: a named limit, «Switch off» opens it.
-	 *
-	 * @param mixed $mark Stored value.
 	 * @return bool
 	 */
-	private static function names_lock_site( $mark ) {
-		if ( self::names_this_site( $mark ) ) {
-			return true;
+	private static function home_from_database() {
+		if ( defined( 'WP_HOME' ) || has_filter( 'pre_option_home' ) ) {
+			return false;
 		}
-		$row = self::site_mark( self::home_row() );
-		return '' !== $row && is_string( $mark ) && hash_equals( $row, $mark );
+		$hook = isset( $GLOBALS['wp_filter']['option_home'] ) ? $GLOBALS['wp_filter']['option_home'] : null;
+		return ! has_filter( 'option_home' ) || ( is_object( $hook ) && isset( $hook->callbacks ) && is_array( $hook->callbacks ) && array( 10 => array( '_config_wp_home' ) ) === array_map( static fn( $one ) => is_array( $one ) ? array_keys( $one ) : null, $hook->callbacks ) );
 	}
 
 	/**
@@ -596,7 +577,7 @@ class AB_MCP_Settings {
 		// again, nor stops one that applies. One of this site is written as
 		// it is.
 		$preview = isset( $opts[ self::KEY_PREVIEW ] ) ? $opts[ self::KEY_PREVIEW ] : null;
-		if ( '' !== $mark && self::preview_stored_on( $preview ) && ! self::names_lock_site( isset( $preview[ self::MARK ] ) ? $preview[ self::MARK ] : null ) ) {
+		if ( '' !== $mark && self::preview_stored_on( $preview ) && ! self::names_this_site( isset( $preview[ self::MARK ] ) ? $preview[ self::MARK ] : null ) ) {
 			$preview[ self::MARK ]      = self::preview_applies( $preview, isset( $opts[ self::KEY_STAGING ] ) ? $opts[ self::KEY_STAGING ] : array() ) ? $mark : self::MARK_ELSEWHERE;
 			$opts[ self::KEY_PREVIEW ] = $preview;
 		}
@@ -635,24 +616,29 @@ class AB_MCP_Settings {
 	}
 
 	/**
-	 * Does a stored preview protection apply at this address? Where its mark
-	 * names this site, by the option home or the row home
-	 * (names_lock_site()), always; where it is the mark of another address
+	 * Does a stored preview protection apply here? Where home does not come
+	 * from the database (home_from_database()), always, until someone
+	 * switches it off: a protection opens by itself only where no request
+	 * sets what proves it. Otherwise by the address: where its mark names
+	 * this site, always; where it is the mark of another address
 	 * (MARK_ELSEWHERE), never; otherwise (the mark of another site, or none)
 	 * by the copy rule: the stored role is staging and the stored pair names
 	 * another site than this one, a copy that moved. A protection that came
 	 * with a push (the pair names this site) or from another address without
-	 * a pair does not apply: the live site is never locked by the protection
-	 * of its staging copy. Whether it is switched on is
+	 * a pair does not apply then. Whether it is switched on is
 	 * preview_stored_on()'s to say.
 	 *
-	 * @param mixed      $preview The record of the protection as stored.
-	 * @param array|null $staging The record of role and pair as stored; null reads it.
+	 * @param mixed      $preview    The record of the protection as stored.
+	 * @param array|null $staging    The record of role and pair as stored; null reads it.
+	 * @param bool       $by_address By the address alone, wherever home comes from.
 	 * @return bool
 	 */
-	public static function preview_applies( $preview, $staging = null ) {
+	public static function preview_applies( $preview, $staging = null, $by_address = false ) {
+		if ( ! $by_address && ! self::home_from_database() ) {
+			return true;
+		}
 		$mark = is_array( $preview ) && isset( $preview[ self::MARK ] ) ? $preview[ self::MARK ] : null;
-		if ( self::names_lock_site( $mark ) ) {
+		if ( self::names_this_site( $mark ) ) {
 			return true;
 		}
 		if ( self::MARK_ELSEWHERE === $mark ) {
@@ -663,11 +649,9 @@ class AB_MCP_Settings {
 
 	/**
 	 * The copy rule: the stored role is staging and the stored pair names a
-	 * site other than this one, in the form of site_form(): other than the
-	 * option home, or other than the row home (K1: a request that names the
-	 * live site as its host does not make the copy the live site). Only an
-	 * address of a valid form counts (B4); www.example.test and
-	 * example.test are the same site (same_form(), A4).
+	 * site other than this one, in the form of site_form(). Only addresses
+	 * of a valid form count (B4); www.example.test and example.test are the
+	 * same site (same_form(), A4).
 	 *
 	 * @param mixed $raw The record of role and pair as stored.
 	 * @return bool
@@ -680,13 +664,8 @@ class AB_MCP_Settings {
 			return false;
 		}
 		$partner = self::site_form( $raw['pair']['partner_url'] );
-		foreach ( array( get_option( 'home' ), self::home_row() ) as $own ) {
-			$own = self::site_form( $own );
-			if ( '' !== $partner && '' !== $own && ! self::same_form( $own, $partner ) ) {
-				return true;
-			}
-		}
-		return false;
+		$own     = self::site_form( get_option( 'home' ) );
+		return '' !== $partner && '' !== $own && ! self::same_form( $own, $partner );
 	}
 
 	/* ------------------------------------------------------------------ Tokens */

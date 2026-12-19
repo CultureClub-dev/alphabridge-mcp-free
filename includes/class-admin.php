@@ -645,10 +645,17 @@ class AB_MCP_Admin {
 	 * admin screens of administrators while it is stored: visitors see the
 	 * site, what about search engines (preview_inherited_html()), and the
 	 * way to the section. Switching the protection on or off ends it, over
-	 * either button of sentence 10 too.
+	 * either button of sentence 10 too. One held only because home does not
+	 * come from the database (state(): held) is said too, with «Switch off».
 	 */
 	public function preview_notice() {
-		if ( ! current_user_can( 'manage_options' ) || ! AB_MCP_Preview_Protection::state()['inherited'] ) {
+		$state = current_user_can( 'manage_options' ) ? AB_MCP_Preview_Protection::state() : array();
+		if ( ! empty( $state['held'] ) ) {
+			$html  = '<div class="notice notice-warning ab-preview-notice"><form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"><p>' . esc_html__( 'The preview protection of your staging copy is active on this site: visitors see a password page.', 'alphabridge-mcp' ) . '</p><p>';
+			$html .= wp_nonce_field( 'ab_mcp_preview_protection', '_wpnonce', true, false ) . '<input type="hidden" name="action" value="ab_mcp_preview_protection">';
+			echo $html . '<button type="submit" class="button button-primary" name="preview" value="off">' . esc_html__( 'Switch off', 'alphabridge-mcp' ) . '</button></p></form></div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped above.
+		}
+		if ( empty( $state['inherited'] ) ) {
 			return;
 		}
 		$html  = '<div class="notice notice-warning ab-preview-notice"><p>' . esc_html__( 'A preview protection is stored on this site, but it does not apply at this address. Visitors see this site.', 'alphabridge-mcp' ) . '</p>';
