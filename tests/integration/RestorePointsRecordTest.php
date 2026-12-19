@@ -457,6 +457,125 @@ final class RestorePointsRecordTest extends TestCase {
 	}
 
 	/**
+	 * A2 (after Codex): «Detach» and «Attach» in the media library. On
+	 * upload.php, wp_media_attach_action() writes post_parent by SQL with no
+	 * announcement before (wp-admin/includes/media.php:3875 and :3877 of
+	 * WordPress 7.1.3); load-upload.php fires before it (wp-admin/admin.php
+	 * :390, upload.php :283 and :287). Each image keeps its row as it stood,
+	 * with the page it hung on.
+	 */
+	public function testDetachingAndAttachingInTheMediaLibraryKeepsEachImageAsItStood(): void {
+		global $wpdb;
+		$page   = self::post( array() );
+		$other  = self::post( array( 'post_title' => 'Another page' ) );
+		$hung   = (int) wp_insert_attachment( array( 'post_title' => 'An image on the page', 'post_mime_type' => 'image/png', 'post_status' => 'inherit' ), false, $page );
+		$loose  = (int) wp_insert_attachment( array( 'post_title' => 'An image on no page', 'post_mime_type' => 'image/png', 'post_status' => 'inherit' ), false, 0 );
+		$point  = AB_MCP_Restore_Points::set_point( AB_MCP_Restore_Points::ORIGIN_HAND, self::admin() );
+		self::assertIsArray( $point );
+		$before = array(
+			'detached' => array( $hung, self::expected( $hung ) ),
+			'attached' => array( $loose, self::expected( $loose ) ),
+		);
+		self::media( array( 'parent_post_id' => (string) $page, 'media' => array( (string) $hung ) ), "UPDATE {$wpdb->posts} SET post_parent = 0 WHERE post_type = 'attachment' AND ID IN ( $hung )" );
+		self::media( array( 'found_post_id' => (string) $other, 'media' => array( (string) $loose ) ), $wpdb->prepare( "UPDATE {$wpdb->posts} SET post_parent = %d WHERE post_type = 'attachment' AND ID IN ( $loose )", $other ) );
+		self::assertSame( '0', (string) $wpdb->get_var( $wpdb->prepare( "SELECT post_parent FROM {$wpdb->posts} WHERE ID = %d", $hung ) ) );
+		foreach ( $before as $name => list( $id, $rows ) ) {
+			self::assertSame( $rows, self::image_of( $id, (int) $point['number'] ), $name . ': the image is the row as it stood, with its page' );
+		}
+	}
+
+	/**
+	 * A3 (after Codex): an account is deleted and its posts go to another
+	 * one. wp_delete_user() fires delete_user, then writes post_author of
+	 * all of them at once (wp-admin/includes/user.php:386 and :425 of
+	 * WordPress 7.1.3). Each post keeps its author as it stood.
+	 */
+	public function testDeletingAnAccountWhosePostsGoToAnotherKeepsTheirAuthor(): void {
+		require_once ABSPATH . 'wp-admin/includes/user.php';
+		$author = wp_insert_user(
+			array(
+				'user_login' => 'r-a3-author',
+				'user_pass'  => wp_generate_password( 24 ),
+				'user_email' => 'r-a3-author@example.test',
+				'role'       => 'editor',
+			)
+		);
+		self::assertIsInt( $author );
+		$ids   = array(
+			self::post( array( 'post_author' => $author ) ),
+			self::post( array( 'post_author' => $author, 'post_type' => 'post' ) ),
+		);
+		$point = AB_MCP_Restore_Points::set_point( AB_MCP_Restore_Points::ORIGIN_HAND, self::admin() );
+		self::assertIsArray( $point );
+		$before = array();
+		foreach ( $ids as $id ) {
+			$before[ $id ] = self::expected( $id );
+		}
+		self::assertTrue( wp_delete_user( $author, self::admin() ) );
+		foreach ( $ids as $id ) {
+			self::assertSame( (string) self::admin(), get_post_field( 'post_author', $id, 'raw' ), 'the post went to the other account' );
+			self::assertSame( $before[ $id ], self::image_of( $id, (int) $point['number'] ), $id . ': the image keeps the author as it stood' );
+		}
+	}
+
+	/**
+	 * B3 (after Codex): the wait for the lock of an object ends without the
+	 * lock, and its marks go in open. A point that has its closed mark of
+	 * the object already keeps it and stays complete; only the point
+	 * without one is incomplete.
+	 */
+	public function testAWaitThatEndsInOpenMarksNotesOnlyThePointWithoutAClosedOne(): void {
+		$id    = self::post( array( 'post_title' => 'At the first point' ) );
+		$first = AB_MCP_Restore_Points::set_point( AB_MCP_Restore_Points::ORIGIN_HAND, self::admin() );
+		self::assertIsArray( $first );
+		self::assertIsInt( wp_update_post( array( 'ID' => $id, 'post_title' => 'At the second point' ), true ) );
+		AB_MCP_Restore_Points::forget();
+		$second = AB_MCP_Restore_Points::set_point( AB_MCP_Restore_Points::ORIGIN_HAND, self::admin() );
+		self::assertIsArray( $second );
+		AB_MCP_Test_Seam::install(
+			AB_MCP_Restore_Points::class,
+			'naht_restore_points',
+			new AB_MCP_Restore_Points_Calls(),
+			array(
+				array(
+					'method' => 'lock',
+					'kind'   => 'return',
+					'value'  => false,
+				),
+			)
+		);
+		self::assertIsInt( wp_update_post( array( 'ID' => $id, 'post_title' => 'After both points' ), true ) );
+		AB_MCP_Test_Seam::restore_all();
+		AB_MCP_Restore_Points::forget();
+		$marks = array();
+		foreach ( self::marks( $id ) as $mark ) {
+			$marks[ (int) $mark['point'] ] = strlen( (string) $mark['sha'] );
+		}
+		self::assertSame( array( (int) $first['number'] => 64, (int) $second['number'] => 0 ), $marks, 'the closed mark stays, the other goes in open' );
+		$points = AB_MCP_Restore_Points::read_state()['points'];
+		self::assertSame( 0, $points[ (int) $first['number'] ]['incomplete'], 'the first point stays complete' );
+		self::assertGreaterThan( 0, $points[ (int) $second['number'] ]['incomplete'], 'the second one is incomplete' );
+	}
+
+	/**
+	 * A request of the media library: load-upload.php with these fields and
+	 * the nonce of the list, then the core's SQL.
+	 *
+	 * @param array  $request Fields.
+	 * @param string $sql     What wp_media_attach_action() runs.
+	 */
+	private static function media( array $request, string $sql ): void {
+		global $wpdb;
+		$_REQUEST = array_merge( $request, array( '_wpnonce' => wp_create_nonce( 'bulk-media' ) ) );
+		try {
+			do_action( 'load-upload.php' );
+		} finally {
+			$_REQUEST = array();
+		}
+		$wpdb->query( $sql );
+	}
+
+	/**
 	 * A point as part 1b will set it, for this test: its number, the highest
 	 * post id and the auto-drafts now, seven days; MARK '1'.
 	 *

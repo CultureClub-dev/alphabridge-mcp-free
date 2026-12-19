@@ -78,11 +78,13 @@
  * the POINT LOCK (GET_LOCK, bound to the connection), which every writing
  * tool on a confirmed staging site holds from before its first point to
  * after its call (run_tool(), gate()): so every call of the assistant lies
- * wholly before or after a point (build rule 8). Where the role staging is
- * not confirmed any more (the live site, after a push of the host), the
- * first change the recording sees ends the points (DML only, so that it
- * goes back with a transaction of the caller), and so does an activation
- * of the plugin: what was changed while nothing recorded has no image.
+ * wholly before or after a point (build rule 8). The points end only on a
+ * stored decision (P1 of the Steuerung): a role other than staging stored
+ * here (on_role_stored()), or an activation of the plugin: what was changed
+ * while nothing recorded has no image. A request that only reads the role
+ * as not staging (AB_MCP_Staging::role(); the live site after a push of the
+ * host, with the push branch) records nothing and ends nothing; a point
+ * its change leaves without an image is incomplete (rest()).
  *
  * THE ROOM (F, H4): where the images that marks of live points name come to
  * more than bytes() (100 MB, a filter) less 8 MB, the restore points are
@@ -136,6 +138,9 @@ final class AB_MCP_Restore_Points {
 
 	/** Rows of each table a clean-up removes per call at most. */
 	const CLEAN_ROWS = 1000;
+
+	/** Posts of an account read per piece before they go to another one (A3 after Codex). */
+	const READ_ROWS = 1000;
 
 	/** Seconds an image no mark names stays before a clean-up takes it. */
 	const CLEAN_AGE = 3600;
@@ -261,6 +266,12 @@ final class AB_MCP_Restore_Points {
 	/** @var int How often this request holds the point lock (0: not). */
 	private static $point_depth = 0;
 
+	/** @var bool Whether the first reading of OPTION in this request failed (B4 after Codex). */
+	private static $unread = false;
+
+	/** @var bool Whether the gate of this call could not set the first point (B5 after Codex). */
+	private static $first_failed = false;
+
 	/** The calls to the database a test can stand in for; only the tests put another object here. */
 	private static $naht_restore_points = null;
 
@@ -285,6 +296,8 @@ final class AB_MCP_Restore_Points {
 		self::$status              = null;
 		self::$applies             = null;
 		self::$point_depth         = 0;
+		self::$unread              = false;
+		self::$first_failed        = false;
 	}
 
 	/* ------------------------------------------------------------- hooks */
@@ -308,6 +321,10 @@ final class AB_MCP_Restore_Points {
 		add_action( 'add_term_relationship', array( __CLASS__, 'on_terms' ), PHP_INT_MIN, 3 );
 		add_action( 'delete_term_relationships', array( __CLASS__, 'on_terms' ), PHP_INT_MIN, 3 );
 		add_action( 'transition_post_status', array( __CLASS__, 'on_status' ), PHP_INT_MIN, 3 );
+		// Two ways of the core that write posts by SQL with no announcement
+		// before (A2 and A3 after Codex).
+		add_action( 'load-upload.php', array( __CLASS__, 'on_media_attach' ), PHP_INT_MIN, 0 );
+		add_action( 'delete_user', array( __CLASS__, 'on_delete_user' ), PHP_INT_MIN, 2 );
 		// WooCommerce writes the stock by SQL and post_modified with
 		// $wpdb->update, past the core's announcements; these are its own
 		// before them (option O2 of the probe, 19.12.2026).
@@ -451,6 +468,64 @@ final class AB_MCP_Restore_Points {
 	}
 
 	/**
+	 * load-upload.php (wp-admin/admin.php :390 of WordPress 7.1.3), before
+	 * «Attach» and «Detach» in the media library: wp_media_attach_action()
+	 * then writes post_parent by SQL with no announcement before
+	 * (wp-admin/includes/media.php :3875 and :3877, from upload.php :283
+	 * and :287). The fields as WP_Media_List_Table::current_action() reads
+	 * them, the nonce of the list as upload.php checks it, each image the
+	 * person may edit (as the core skips the others).
+	 */
+	public static function on_media_attach() {
+		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- the nonce of the list is checked below, as upload.php checks it.
+		if ( ! isset( $_REQUEST['media'] ) || ( ! isset( $_REQUEST['found_post_id'] ) && ! isset( $_REQUEST['parent_post_id'] ) ) || ! self::active() ) {
+			return;
+		}
+		$nonce = isset( $_REQUEST['_wpnonce'] ) && is_string( $_REQUEST['_wpnonce'] ) ? sanitize_text_field( wp_unslash( $_REQUEST['_wpnonce'] ) ) : '';
+		if ( ! wp_verify_nonce( $nonce, 'bulk-media' ) ) {
+			return;
+		}
+		foreach ( (array) wp_unslash( $_REQUEST['media'] ) as $id ) { // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- each one cast to an id.
+			if ( current_user_can( 'edit_post', (int) $id ) ) {
+				self::before_change( 'post', (int) $id );
+			}
+		}
+		// phpcs:enable WordPress.Security.NonceVerification.Recommended
+	}
+
+	/**
+	 * delete_user (wp-admin/includes/user.php :386 of WordPress 7.1.3):
+	 * where the posts of the account go to another one, the core then
+	 * writes their post_author all at once by SQL (:425). Each post a point
+	 * knows, read in pieces of READ_ROWS; where a piece cannot be read, the
+	 * points are incomplete. Where the posts are deleted instead, each goes
+	 * through wp_delete_post() (before_delete_post).
+	 *
+	 * @param int      $user_id  Account.
+	 * @param int|null $reassign Account that gets the posts; null where they are deleted.
+	 */
+	public static function on_delete_user( $user_id, $reassign = null ) {
+		if ( null === $reassign || ! self::active() ) {
+			return;
+		}
+		global $wpdb;
+		$max   = max( array_map( 'intval', array_column( self::live_points(), 'max_id' ) ) );
+		$after = 0;
+		do {
+			$rows = AB_MCP_Restore_Points_Calls::select( $wpdb->prepare( "SELECT ID FROM {$wpdb->posts} WHERE post_author = %d AND ID > %d AND ID <= %d ORDER BY ID ASC LIMIT %d", (int) $user_id, $after, $max, self::READ_ROWS ) );
+			if ( null === $rows ) {
+				self::log( 'the posts of account ' . (int) $user_id . ' could not be read before they go to another one' );
+				self::note_incomplete( array_keys( self::live_points() ) );
+				return;
+			}
+			foreach ( $rows as $row ) {
+				$after = (int) $row['ID'];
+				self::before_change( 'post', $after );
+			}
+		} while ( count( $rows ) === self::READ_ROWS );
+	}
+
+	/**
 	 * transition_post_status: wp_publish_post() writes the status by SQL
 	 * without an announcement before and fires this after it; between the
 	 * two only post_status changes (default terms go before, through
@@ -490,12 +565,14 @@ final class AB_MCP_Restore_Points {
 	}
 
 	/**
-	 * Whether a change is to be recorded at all («hier wird aufgezeichnet»):
-	 * MARK is '1', the role staging is confirmed here, and a point lives.
-	 * The pair does not count: where it is missing a while, recording goes
-	 * on and no point gets a gap. Where the role is not confirmed (the live
-	 * site, an open role, a role read as inherited), the points end. Costs
-	 * nothing but an autoloaded option where no point stands.
+	 * Whether a change is to be considered at all: MARK is '1' and a point
+	 * lives. The pair does not count: where it is missing a while, recording
+	 * goes on and no point gets a gap. Whether this request reads the role
+	 * as staging, record_post() asks; the points never end here, only on a
+	 * stored decision (on_role_stored(), on_activate(); P1 of the
+	 * Steuerung). Where the points cannot be read, every point is
+	 * incomplete (B4 after Codex). Costs nothing but an autoloaded option
+	 * where no point stands.
 	 *
 	 * @return bool
 	 */
@@ -503,11 +580,24 @@ final class AB_MCP_Restore_Points {
 		if ( '1' !== (string) get_option( self::MARK, '0' ) ) {
 			return false;
 		}
-		if ( AB_MCP_Staging::ROLE_STAGING !== AB_MCP_Staging::role() ) {
-			self::end_points();
+		$points = self::live_points();
+		if ( array() === $points && self::$unread ) {
+			self::note_incomplete( null );
 			return false;
 		}
-		return array() !== self::live_points();
+		return array() !== $points;
+	}
+
+	/**
+	 * Whether this request reads the role of this site as staging: what
+	 * AB_MCP_Staging::role() says and nothing else, no reading of the
+	 * stored record of its own (A1 after Codex; the push branch makes
+	 * role() read by the address).
+	 *
+	 * @return bool
+	 */
+	private static function read_as_staging() {
+		return AB_MCP_Staging::ROLE_STAGING === self::calls()->role();
 	}
 
 	/**
@@ -528,10 +618,19 @@ final class AB_MCP_Restore_Points {
 		if ( array() === $todo ) {
 			return;
 		}
+		if ( ! self::read_as_staging() ) {
+			self::rest( $id, $todo );
+			return;
+		}
 		$key  = 'post:' . $id;
 		$sign = implode( ',', $todo );
+		// A5 after Codex: a rollback of the caller takes image and mark back
+		// but not this note; skipped only where the marks stand.
 		if ( isset( self::$seen[ $key ] ) && self::$seen[ $key ] === $sign ) {
-			return;
+			$have = self::marks_of( 'post', (string) $id, $todo );
+			if ( null !== $have && array() === array_diff( $todo, $have ) ) {
+				return;
+			}
 		}
 		self::$seen[ $key ] = $sign;
 		self::load();
@@ -580,12 +679,36 @@ final class AB_MCP_Restore_Points {
 	}
 
 	/**
+	 * P1 of the Steuerung: this request reads the role as not staging with
+	 * no decision stored (with the push branch a request under another
+	 * address, or the live site after a push of the host). The recording
+	 * rests and nothing ends: no lock, no image, no mark. A point the change
+	 * leaves without the post's image is incomplete (sentence 46); marks
+	 * that cannot be read count as missing.
+	 *
+	 * @param int   $id   Post.
+	 * @param int[] $todo Numbers of the points that would record it.
+	 */
+	private static function rest( $id, array $todo ) {
+		self::load();
+		$have    = self::available() ? self::marks_of( 'post', (string) $id, $todo ) : null;
+		$missing = null === $have ? $todo : array_values( array_diff( $todo, $have ) );
+		if ( array() !== $missing ) {
+			self::log( 'post ' . $id . ' changes in a request that does not read the role as staging' );
+			self::note_incomplete( $missing );
+		}
+	}
+
+	/**
 	 * Open marks for a post: its points are incomplete for good (Codex A4),
 	 * and no later change closes them (INSERT IGNORE, and marks_of() counts
 	 * them). Then the note in OPTION with the time of this change, which
 	 * the card says (sentence 46, PB8; a mark has no time) and after which
 	 * the point records nothing further (C 2: only complete points record);
 	 * where not even the open marks can be written, the note alone (C 4).
+	 * A point whose mark of the post was closed already keeps it and stays
+	 * complete (B3 after Codex); where that cannot be read, it counts as
+	 * open (B4).
 	 *
 	 * @param int   $id     Post.
 	 * @param int[] $points Numbers.
@@ -593,8 +716,11 @@ final class AB_MCP_Restore_Points {
 	private static function open_marks( $id, array $points ) {
 		if ( ! self::calls()->insert_marks( 'post', (string) $id, $points, '' ) ) {
 			self::log( 'neither the image nor an open mark of post ' . $id . ' could be written for the points ' . implode( ',', $points ) );
+			self::note_incomplete( $points );
+			return;
 		}
-		self::note_incomplete( $points );
+		$closed = self::marks_of( 'post', (string) $id, $points, true );
+		self::note_incomplete( null === $closed ? $points : array_values( array_diff( $points, $closed ) ) );
 	}
 
 	/**
@@ -607,12 +733,14 @@ final class AB_MCP_Restore_Points {
 	 * (G 2). Under the short lock of OPTION, which comes last (build rule
 	 * 8); DML only, so it goes with a transaction of the caller.
 	 *
-	 * @param int[] $numbers Numbers of the points.
+	 * @param int[]|null $numbers Numbers of the points; null for every point (B4).
 	 */
-	private static function note_incomplete( array $numbers ) {
-		$numbers = array_values( array_unique( array_map( 'intval', $numbers ) ) );
-		if ( array() === $numbers ) {
-			return;
+	private static function note_incomplete( $numbers ) {
+		if ( null !== $numbers ) {
+			$numbers = array_values( array_unique( array_map( 'intval', $numbers ) ) );
+			if ( array() === $numbers ) {
+				return;
+			}
 		}
 		$now  = time();
 		$done = self::under_option_lock(
@@ -622,7 +750,7 @@ final class AB_MCP_Restore_Points {
 					return false;
 				}
 				$changed = false;
-				foreach ( $numbers as $number ) {
+				foreach ( null === $numbers ? array_keys( $state['points'] ) : $numbers as $number ) {
 					if ( isset( $state['points'][ $number ] ) && 0 === $state['points'][ $number ]['incomplete'] ) {
 						$state['points'][ $number ]['incomplete'] = $now;
 						$changed                                  = true;
@@ -632,7 +760,7 @@ final class AB_MCP_Restore_Points {
 			}
 		);
 		if ( true !== $done ) {
-			self::log( 'the points ' . implode( ',', $numbers ) . ' could not be noted as incomplete' );
+			self::log( 'the points ' . ( null === $numbers ? 'all' : implode( ',', $numbers ) ) . ' could not be noted as incomplete' );
 		}
 	}
 
@@ -642,12 +770,13 @@ final class AB_MCP_Restore_Points {
 	 * @param string $kind   Kind.
 	 * @param string $id     Id.
 	 * @param int[]  $points Numbers.
+	 * @param bool   $closed Only closed marks (with an image).
 	 * @return int[]|null Null when the marks could not be read.
 	 */
-	private static function marks_of( $kind, $id, array $points ) {
+	private static function marks_of( $kind, $id, array $points, $closed = false ) {
 		global $wpdb;
 		$table = self::table( 'marks' );
-		$rows  = AB_MCP_Restore_Points_Calls::select( $wpdb->prepare( "SELECT point FROM `$table` WHERE kind = %s AND object_id = %s AND point IN ( " . implode( ', ', array_map( 'intval', $points ) ) . ' )', $kind, $id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- our own table, numbers cast.
+		$rows  = AB_MCP_Restore_Points_Calls::select( $wpdb->prepare( "SELECT point FROM `$table` WHERE kind = %s AND object_id = %s AND point IN ( " . implode( ', ', array_map( 'intval', $points ) ) . ' )' . ( $closed ? " AND sha <> ''" : '' ), $kind, $id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- our own table, numbers cast.
 		if ( null === $rows ) {
 			return null;
 		}
@@ -830,8 +959,10 @@ final class AB_MCP_Restore_Points {
 			if ( null !== $read ) {
 				self::$points    = $read;
 				self::$points_at = $now;
+				self::$unread    = false;
 			} elseif ( null === self::$points ) {
 				self::log( 'the restore points could not be read' );
+				self::$unread = true;
 				return array();
 			}
 		}
@@ -1155,12 +1286,11 @@ final class AB_MCP_Restore_Points {
 			'table'  => '',
 			'engine' => '',
 		);
-		$record = AB_MCP_Staging::record();
 		if ( is_multisite() ) {
 			$out['why'] = 'network';
-		} elseif ( null === $record['role'] || AB_MCP_Staging::ROLE_STAGING !== $record['role']['value'] ) {
+		} elseif ( ! self::read_as_staging() ) {
 			$out['why'] = 'role';
-		} elseif ( null === $record['pair'] ) {
+		} elseif ( null === AB_MCP_Staging::record()['pair'] ) {
 			$out['why'] = 'pair';
 		} elseif ( ! self::available() ) {
 			$out['why'] = 'tables';
@@ -1357,10 +1487,17 @@ final class AB_MCP_Restore_Points {
 					$state['ended']   = null;
 					$state['expired'] = null;
 				}
+				// A4 after Codex: MARK first, and read back. A point that stood
+				// while MARK is not '1' would record nothing; MARK '1' without
+				// a new point costs nothing.
+				update_option( self::MARK, '1', true );
+				if ( '1' !== (string) get_option( self::MARK, '0' ) ) {
+					self::log( 'the mark of the restore points could not be set' );
+					return null;
+				}
 				if ( ! self::write_state( $state ) ) {
 					return null;
 				}
-				update_option( self::MARK, '1', true );
 				return $point;
 			}
 		);
@@ -1433,8 +1570,8 @@ final class AB_MCP_Restore_Points {
 	}
 
 	/**
-	 * End the points (A): where the role staging is not confirmed here any
-	 * more, or on activation, nobody recorded what was changed meanwhile.
+	 * End the points (A): where a role other than staging is stored here,
+	 * or on activation, nobody recorded what was changed meanwhile.
 	 * DML only, under the short lock of OPTION (build rule 7): the points
 	 * leave OPTION with the note «ended» (count and time, line 47), MARK
 	 * goes to '2', and the clean-up removes marks and images in pieces.
@@ -1468,6 +1605,23 @@ final class AB_MCP_Restore_Points {
 	 * no image, so the points end.
 	 */
 	public static function on_activate() {
+		self::end_on_decision();
+	}
+
+	/**
+	 * A role other than staging was stored here (AB_MCP_Staging::
+	 * save_locked()): with the activation the only decision that ends the
+	 * points (P1 of the Steuerung). A request that merely reads the role as
+	 * not staging ends nothing (rest()).
+	 */
+	public static function on_role_stored() {
+		self::end_on_decision();
+	}
+
+	/**
+	 * End the points where they stand, outside a network.
+	 */
+	private static function end_on_decision() {
 		if ( is_multisite() || '1' !== (string) get_option( self::MARK, '0' ) ) {
 			return;
 		}
@@ -1488,29 +1642,74 @@ final class AB_MCP_Restore_Points {
 	 *
 	 * @param string $name Tool.
 	 * @param array  $def  Its definition.
+	 * On a server that does not hold two named locks there are no points
+	 * and no lock is taken (B8 after Codex): a second one would free the
+	 * first. Where the first point cannot be set, the tool runs and its
+	 * answer says so (answer(), B5); where the room of the images cannot be
+	 * counted, the tool does not run (B6). Every way out of the gate but
+	 * true gives the lock back, an exception too (B7).
+	 *
 	 * @return bool|WP_Error True where the lock is held (give it back with
 	 *                       release()), false where none is taken, the
-	 *                       refusal where it was not had (sentence 37) or
-	 *                       the points are full (sentence 36; nothing held).
+	 *                       refusal where it was not had (sentence 37), the
+	 *                       points are full (sentence 36) or their room
+	 *                       cannot be counted (nothing held).
 	 */
 	public static function gate( $name, array $def ) {
-		if ( AB_MCP_Tool_Registry::is_read_only( $name, $def ) || AB_MCP_Staging::ROLE_STAGING !== AB_MCP_Staging::role() ) {
+		self::$first_failed = false;
+		if ( AB_MCP_Tool_Registry::is_read_only( $name, $def ) || ! self::read_as_staging() || ! self::two_locks( self::calls()->server_version() ) ) {
 			return false;
 		}
 		if ( ! self::take_point_lock( self::POINT_WAIT ) ) {
 			return new WP_Error( 'ab_mcp_restore_busy', __( 'Nothing was changed: another change is running on this staging copy right now, for example going back to a restore point. Wait a minute, then call this tool again.', 'alphabridge-mcp' ) );
 		}
-		if ( '' === self::applies() ) {
-			$first = self::first_point();
-			if ( is_string( $first ) ) {
-				self::log( 'the first restore point of this staging copy was not set (' . $first . ')' );
+		$held = false;
+		try {
+			if ( '' === self::applies() ) {
+				$first = self::first_point();
+				if ( is_string( $first ) && 'full' !== $first ) {
+					self::log( 'the first restore point of this staging copy was not set (' . $first . ')' );
+					self::$first_failed = true;
+				}
+				$full = self::full();
+				if ( true === $full ) {
+					return new WP_Error( 'ab_mcp_restore_full', __( 'Nothing was changed: the restore points of this staging copy are full. Ask the person to remove a restore point on the page AlphaBridge → Staging of this copy; then call this tool again.', 'alphabridge-mcp' ) );
+				}
+				if ( null === $full ) {
+					return new WP_Error( 'ab_mcp_restore_unread', __( 'Nothing was changed: the space the restore points of this staging copy take could not be read. Wait a minute, then call this tool again.', 'alphabridge-mcp' ) );
+				}
 			}
-			if ( self::full() ) {
+			$held = true;
+			return true;
+		} finally {
+			if ( ! $held ) {
 				self::give_point_lock();
-				return new WP_Error( 'ab_mcp_restore_full', __( 'Nothing was changed: the restore points of this staging copy are full. Ask the person to remove a restore point on the page AlphaBridge → Staging of this copy; then call this tool again.', 'alphabridge-mcp' ) );
 			}
 		}
-		return true;
+	}
+
+	/**
+	 * The answer of a writing tool that ran after the gate: where the gate
+	 * could not set the first point, with a sentence for the AI to tell the
+	 * person (B5 after Codex): in a field of an answer with fields, after
+	 * a text; a list stays as it is.
+	 *
+	 * @param mixed $result What the tool answered.
+	 * @return mixed
+	 */
+	public static function answer( $result ) {
+		if ( ! self::$first_failed ) {
+			return $result;
+		}
+		self::$first_failed = false;
+		$say                = __( 'The change was made, but no restore point could be set before it on this staging copy. Tell the person; the page AlphaBridge → Staging of this copy shows what to do.', 'alphabridge-mcp' );
+		if ( is_string( $result ) ) {
+			return $result . "\n\n" . $say;
+		}
+		if ( is_array( $result ) && ( array() === $result || array_keys( $result ) !== range( 0, count( $result ) - 1 ) ) ) {
+			$result['restore_point'] = $say;
+		}
+		return $result;
 	}
 
 	/* ------------------------------------------------ room, incomplete */
@@ -1540,11 +1739,11 @@ final class AB_MCP_Restore_Points {
 	 * of live points name (each once, a point that fell does not count, PB5)
 	 * come to more than bytes() less RESERVE. Asked at the gate and by the
 	 * card only; recording never asks (a change by hand, or a call that
-	 * runs, is always recorded). Where the images cannot be counted: not
-	 * full, and the error log says so.
+	 * runs, is always recorded). Where the images cannot be counted: null,
+	 * and the error log says so (B6 after Codex: the gate closes).
 	 *
 	 * @param array|null $points Live points by number; null to read them.
-	 * @return bool
+	 * @return bool|null
 	 */
 	public static function full( $points = null ) {
 		$points = null === $points ? self::live_points() : $points;
@@ -1554,7 +1753,7 @@ final class AB_MCP_Restore_Points {
 		$used = self::calls()->image_bytes( array_keys( $points ) );
 		if ( null === $used ) {
 			self::log( 'the room of the restore points could not be counted' );
-			return false;
+			return null;
 		}
 		return (int) $used > self::bytes() - self::RESERVE;
 	}
@@ -1575,8 +1774,9 @@ final class AB_MCP_Restore_Points {
 		}
 		$open = array() === $points ? array() : self::calls()->open_points( array_keys( $points ) );
 		if ( null === $open ) {
+			// B4 after Codex: what cannot be read counts as incomplete.
 			self::log( 'the open marks of the restore points could not be read' );
-			$open = array();
+			$open = array_keys( $points );
 		}
 		foreach ( $open as $number ) {
 			if ( isset( $out[ (int) $number ] ) && 0 === $out[ (int) $number ] ) {
@@ -2197,6 +2397,16 @@ final class AB_MCP_Restore_Points_Calls {
 			self::$point_lock = AB_MCP_Restore_Points::point_lock_name();
 		}
 		return self::$point_lock;
+	}
+
+	/**
+	 * The role of this site as this request reads it: AB_MCP_Staging::role()
+	 * and nothing else (A1 after Codex).
+	 *
+	 * @return string
+	 */
+	public function role() {
+		return AB_MCP_Staging::role();
 	}
 
 	/**

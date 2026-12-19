@@ -1,9 +1,11 @@
 <?php
 /**
- * The points of a staging copy against MariaDB (S1, part 1b): where the role
- * staging is not confirmed any more the first change ends them, with DML
- * only, so that a transaction of the caller takes the end back with its
- * change; an activation ends them too; calls of wp-admin remove what is
+ * The points of a staging copy against MariaDB (S1, part 1b): where a role
+ * other than staging is stored the points end, with DML only, and a change
+ * there records nothing; a request that only reads the role as not staging
+ * ends nothing and records nothing, the point is incomplete instead, and a
+ * transaction of the caller takes that back with its change (P1, A1 after
+ * Codex); an activation ends them too; calls of wp-admin remove what is
  * left in pieces under the point lock; an image that a new mark takes up
  * again while the clean-up runs stays (n2); a point waits for a writing
  * tool that runs, also where the tool began before there were tables (A1
@@ -28,6 +30,7 @@ use AB_MCP_Plugin;
 use AB_MCP_REST_Controller;
 use AB_MCP_Restore_Points;
 use AB_MCP_Restore_Points_Calls;
+use AB_MCP_Settings;
 use AB_MCP_Staging;
 use AB_MCP_Test_Seam;
 use PHPUnit\Framework\TestCase;
@@ -61,13 +64,13 @@ final class RestorePointsPointsTest extends TestCase {
 	}
 
 	/**
-	 * R1 (H1): the copy goes to the live site (a push of the host) or loses
-	 * its role. The first change there ends the points, with no DDL, and
-	 * makes no mark; calls of wp-admin remove marks and images in pieces of
-	 * 1000 rows, then MARK goes to '0'. Back at the copy the card says line
-	 * 47.
+	 * R1 (H1, P1): the copy loses its role staging by a stored decision (the
+	 * form on the live site after a push of the host, or the role taken
+	 * back). That ends the points, with no DDL; a change there makes no
+	 * mark; calls of wp-admin remove marks and images in pieces of 1000
+	 * rows, then MARK goes to '0'. Back at the copy the card says line 47.
 	 */
-	public function testWhereTheRoleIsNotConfirmedTheFirstChangeEndsThePointsAndWpAdminCleansInPieces(): void {
+	public function testWhereARoleOtherThanStagingIsStoredThePointsEndAndWpAdminCleansInPieces(): void {
 		global $wpdb;
 		$id    = self::page();
 		$point = AB_MCP_Restore_Points::set_point( AB_MCP_Restore_Points::ORIGIN_HAND, self::admin() );
@@ -80,13 +83,14 @@ final class RestorePointsPointsTest extends TestCase {
 		}
 		$wpdb->query( 'INSERT INTO `' . AB_MCP_Restore_Points::table( 'marks' ) . '` ( kind, object_id, point, sha ) VALUES ' . implode( ', ', $values ) );
 
-		self::role( 'production' );
 		$queries = array();
 		$collect = static function ( $query ) use ( &$queries ) {
 			$queries[] = (string) $query;
 			return $query;
 		};
 		add_filter( 'query', $collect );
+		self::role( 'production' );
+		self::assertSame( array(), AB_MCP_Restore_Points::read_state()['points'], 'the stored decision ends the points' );
 		self::assertSame( $id, (int) wp_update_post( array( 'ID' => $id, 'post_title' => 'On the live site' ), true ) );
 		remove_filter( 'query', $collect );
 		self::assertSame( array(), preg_grep( '/^\s*(CREATE|ALTER|DROP|TRUNCATE|RENAME)\b/i', $queries ), 'no DDL' );
@@ -129,23 +133,107 @@ final class RestorePointsPointsTest extends TestCase {
 	}
 
 	/**
-	 * R1 (Codex A5): in a transaction of the caller the end goes back with
-	 * the change it came with, and nothing is committed before.
+	 * P1 (Steuerung, after Codex): a request that reads the role as not
+	 * staging, without a stored decision (here a filter on the stored
+	 * record; with the push branch a request under another address), ends
+	 * nothing: the recording rests, and the point the change leaves without
+	 * an image is incomplete (sentence 46). In a transaction of the caller
+	 * that note goes back with the change, and nothing is committed before.
 	 */
-	public function testInATransactionOfTheCallerTheEndGoesBackWithTheChange(): void {
+	public function testARequestThatReadsTheRoleAsNotStagingEndsNothing(): void {
 		global $wpdb;
-		$id = self::page();
-		self::assertIsArray( AB_MCP_Restore_Points::set_point( AB_MCP_Restore_Points::ORIGIN_HAND, self::admin() ) );
+		$id    = self::page();
+		$point = AB_MCP_Restore_Points::set_point( AB_MCP_Restore_Points::ORIGIN_HAND, self::admin() );
+		self::assertIsArray( $point );
 		$before = AB_MCP_Restore_Points::read_state();
-		self::role( 'production' );
+		$read   = static function ( $options ) {
+			if ( is_array( $options ) && isset( $options[ AB_MCP_Staging::KEY ]['role'] ) ) {
+				$options[ AB_MCP_Staging::KEY ]['role']['value'] = 'production';
+			}
+			return $options;
+		};
+		add_filter( 'option_' . AB_MCP_Settings::OPT_OPTIONS, $read );
+		AB_MCP_Restore_Points::forget();
+		$from = time();
 		$wpdb->query( 'START TRANSACTION' );
-		wp_update_post( array( 'ID' => $id, 'post_title' => 'In the transaction' ) );
-		self::assertSame( array(), AB_MCP_Restore_Points::read_state()['points'], 'ended inside' );
-		$wpdb->query( 'ROLLBACK' );
-		self::assertSame( $before, AB_MCP_Restore_Points::read_state(), 'the points are back' );
+		self::assertSame( $id, (int) wp_update_post( array( 'ID' => $id, 'post_title' => 'In the transaction' ), true ) );
+		remove_filter( 'option_' . AB_MCP_Settings::OPT_OPTIONS, $read );
+		$inside = AB_MCP_Restore_Points::read_state();
+		self::assertSame( array( (int) $point['number'] ), array_keys( $inside['points'] ), 'nothing ended' );
+		self::assertNull( $inside['ended'] );
+		self::assertGreaterThanOrEqual( $from, $inside['points'][ (int) $point['number'] ]['incomplete'], 'the point is incomplete since the change' );
 		self::assertSame( '1', self::raw( AB_MCP_Restore_Points::MARK ) );
-		self::assertSame( 'At the point', $wpdb->get_var( $wpdb->prepare( "SELECT post_title FROM {$wpdb->posts} WHERE ID = %d", $id ) ), 'and so is the change: nothing was committed before' );
+		self::assertSame( array(), self::marks_of( $id ), 'no mark' );
+		self::assertSame( 0, self::rows_in( 'images' ), 'no image' );
+		$wpdb->query( 'ROLLBACK' );
+		self::assertSame( $before, AB_MCP_Restore_Points::read_state(), 'the note went back with the change' );
+		self::assertSame( 'At the point', $wpdb->get_var( $wpdb->prepare( "SELECT post_title FROM {$wpdb->posts} WHERE ID = %d", $id ) ), 'and so did the change: nothing was committed before' );
 		self::assertSame( '', (string) $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", AB_MCP_Restore_Points::OPTION_LOCK ) ), 'no short lock is left' );
+	}
+
+	/**
+	 * A1 (after Codex): the live site after a push of the host keeps the
+	 * stored role staging of the copy. Where AB_MCP_Staging::role() reads it
+	 * as not staging (the push branch reads it by the address; here a test
+	 * seam), nothing is recorded there, whatever the stored record says:
+	 * no lock of the object, no image, no mark, and the points stay.
+	 * Depends on the push branch for role() itself (checked at the common
+	 * head).
+	 */
+	public function testOnTheLiveSiteWithTheInheritedRoleNothingIsRecorded(): void {
+		global $wpdb;
+		$id    = self::page();
+		$point = AB_MCP_Restore_Points::set_point( AB_MCP_Restore_Points::ORIGIN_HAND, self::admin() );
+		self::assertIsArray( $point );
+		self::assertSame( 'staging', AB_MCP_Staging::record()['role']['value'], 'the stored role is staging' );
+		$seam = AB_MCP_Test_Seam::install(
+			AB_MCP_Restore_Points::class,
+			'naht_restore_points',
+			new AB_MCP_Restore_Points_Calls(),
+			array(
+				array(
+					'method' => 'role',
+					'kind'   => 'return',
+					'value'  => 'production',
+				),
+			)
+		);
+		self::assertSame( $id, (int) wp_update_post( array( 'ID' => $id, 'post_title' => 'On the live site' ), true ) );
+		update_post_meta( $id, 'ab_probe', 'on the live site' );
+		$locks = array_filter(
+			$seam->calls,
+			static function ( $call ) {
+				return 'lock' === $call['method'];
+			}
+		);
+		AB_MCP_Test_Seam::restore_all();
+		AB_MCP_Restore_Points::forget();
+		self::assertSame( array(), $locks, 'no lock of the object' );
+		self::assertSame( array(), self::marks_of( $id ), 'no mark' );
+		self::assertSame( 0, self::rows_in( 'images' ), 'no image' );
+		self::assertSame( array( (int) $point['number'] ), array_keys( AB_MCP_Restore_Points::read_state()['points'] ), 'the points stay' );
+		self::assertSame( '1', self::raw( AB_MCP_Restore_Points::MARK ) );
+	}
+
+	/**
+	 * A5 (after Codex): a change in a transaction of the caller writes image
+	 * and mark; the caller rolls back. The next change of the same post in
+	 * the same request, a change of its meta alone, is recorded all the
+	 * same.
+	 */
+	public function testAfterARollbackOfTheCallerTheNextChangeIsRecorded(): void {
+		global $wpdb;
+		$id    = self::page();
+		$point = AB_MCP_Restore_Points::set_point( AB_MCP_Restore_Points::ORIGIN_HAND, self::admin() );
+		self::assertIsArray( $point );
+		$wpdb->query( 'START TRANSACTION' );
+		self::assertSame( $id, (int) wp_update_post( array( 'ID' => $id, 'post_title' => 'Rolled back' ), true ) );
+		self::assertCount( 1, self::marks_of( $id ), 'a mark inside' );
+		$wpdb->query( 'ROLLBACK' );
+		self::assertSame( array(), self::marks_of( $id ), 'gone with the rollback' );
+		update_post_meta( $id, 'ab_probe', 'after the rollback' );
+		$marks = self::marks_of( $id );
+		self::assertSame( 64, strlen( $marks[ (string) $point['number'] ] ?? '' ), 'the change after the rollback has its closed mark' );
 	}
 
 	/**

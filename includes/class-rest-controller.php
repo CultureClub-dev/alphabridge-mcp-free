@@ -1688,7 +1688,7 @@ class AB_MCP_REST_Controller {
 		// What a reading tool hands on from other plugins, and the part of
 		// wp_run_ability's answer that comes from one, with the values under
 		// credential keys replaced by [REDACTED]; the answer names where.
-		return AB_MCP_Redactor::tool_result( $name, $def, $result );
+		return AB_MCP_Restore_Points::answer( AB_MCP_Redactor::tool_result( $name, $def, $result ) );
 	}
 
 	/**

@@ -12843,3 +12843,14 @@ msgstr "Nichts wurde geändert: Die Speicherpunkte dieser Staging-Kopie sind vol
 #, php-format
 msgid "incomplete: a change on %s could not be recorded. You cannot go back to this point; remove it with ✕."
 msgstr "unvollständig: Eine Änderung am %s konnte nicht aufgezeichnet werden. Zu diesem Punkt können Sie nicht zurück; entfernen Sie ihn mit ✕."
+
+# Restore points of a staging copy (S1-1, after Codex).
+
+msgid "The change was made, but no restore point could be set before it on this staging copy. Tell the person; the page AlphaBridge → Staging of this copy shows what to do."
+msgstr "Die Änderung ist gemacht, aber vor ihr liess sich auf dieser Staging-Kopie kein Speicherpunkt setzen. Es der Person sagen; die Seite AlphaBridge → Staging dieser Kopie zeigt, was zu tun ist."
+
+msgid "The first restore point of this copy could not be set. Reload this page; if this sentence stays, ask your host to check the database of this site."
+msgstr "Der erste Speicherpunkt dieser Kopie liess sich nicht setzen. Laden Sie die Seite neu; bleibt dieser Satz stehen, bitten Sie Ihren Hoster, die Datenbank dieser Website zu prüfen."
+
+msgid "Nothing was changed: the space the restore points of this staging copy take could not be read. Wait a minute, then call this tool again."
+msgstr "Nichts wurde geändert: Der Platz, den die Speicherpunkte dieser Staging-Kopie belegen, liess sich nicht lesen. Eine Minute warten, dann dieses Werkzeug erneut aufrufen."

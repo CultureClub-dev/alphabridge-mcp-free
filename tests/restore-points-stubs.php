@@ -24,6 +24,12 @@ final class AbTestRestoreCalls {
 	/** @var bool Whether OPTION cannot be read. */
 	public $unreadable = false;
 
+	/** @var int How many of the next reads of OPTION fail (then it reads again). */
+	public $unread_once = 0;
+
+	/** @var string|null The role as a request reads it; null: as AB_MCP_Staging::role() gives it. */
+	public $role = null;
+
 	/** @var bool Whether the point lock is held by another connection. */
 	public $busy = false;
 
@@ -58,7 +64,7 @@ final class AbTestRestoreCalls {
 	/** @var int|null Bytes of the images the marks of the live points name; null: unread. */
 	public $bytes = 0;
 
-	/** @var int[] Points with an open mark. */
+	/** @var int[]|null Points with an open mark; null: the marks cannot be read. */
 	public $open = array();
 
 	public function lock( $name, $seconds ) {
@@ -86,7 +92,15 @@ final class AbTestRestoreCalls {
 	}
 
 	public function points_row() {
+		if ( $this->unread_once > 0 ) {
+			--$this->unread_once;
+			return null;
+		}
 		return $this->unreadable ? null : $this->row;
+	}
+
+	public function role() {
+		return $this->role ?? AB_MCP_Staging::role();
 	}
 
 	public function write_points_row( $value ) {
@@ -147,7 +161,7 @@ final class AbTestRestoreCalls {
 	}
 
 	public function open_points( array $numbers ) {
-		return array_values( array_intersect( $this->open, $numbers ) );
+		return null === $this->open ? null : array_values( array_intersect( $this->open, $numbers ) );
 	}
 
 	public function read_post( $id ) {

@@ -5105,7 +5105,7 @@ class AB_MCP_Admin {
 		if ( '' !== $say ) {
 			return $html . '<p class="ab-rp__state">' . esc_html( $say ) . '</p></section>';
 		}
-		AB_MCP_Restore_Points::first_point();
+		$first = AB_MCP_Restore_Points::first_point();
 		$state = AB_MCP_Restore_Points::tidy();
 		if ( null === $state ) {
 			return $html . '<p class="ab-rp__state">' . esc_html__( 'Something went wrong. Please reload and try again.', 'alphabridge-mcp' ) . '</p></section>';
@@ -5123,8 +5123,16 @@ class AB_MCP_Admin {
 				$max
 			)
 		) . ' ' . esc_html__( 'Go back to a point: what was changed on this copy through WordPress after it is taken back.', 'alphabridge-mcp' ) . '</p>';
-		if ( AB_MCP_Restore_Points::full( $points ) ) {
+		if ( is_string( $first ) && 'full' !== $first ) {
+			// B5 after Codex: the first point could not be set.
+			$html .= '<p class="ab-rp__state">' . esc_html__( 'The first restore point of this copy could not be set. Reload this page; if this sentence stays, ask your host to check the database of this site.', 'alphabridge-mcp' ) . '</p>';
+		}
+		$room = AB_MCP_Restore_Points::full( $points );
+		if ( true === $room ) {
 			$html .= '<p class="ab-rp__state">' . esc_html__( 'Full. Your AI pauses on this copy until you remove a restore point.', 'alphabridge-mcp' ) . '</p>';
+		} elseif ( null === $room ) {
+			// B6: the room cannot be counted, and the gate is closed.
+			$html .= '<p class="ab-rp__state">' . esc_html__( 'Something went wrong. Please reload and try again.', 'alphabridge-mcp' ) . '</p>';
 		}
 		if ( array() !== $points ) {
 			$since = AB_MCP_Restore_Points::incomplete( $points );

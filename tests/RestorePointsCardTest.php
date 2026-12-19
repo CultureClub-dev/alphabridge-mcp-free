@@ -457,8 +457,10 @@ final class RestorePointsCardTest extends TestCase {
 		self::assertStringNotContainsString( 'Save this state', $text );
 		self::assertSame( 'rp_unavailable', $this->save() );
 		$this->tool();
-		self::assertSame( 1, $this->runs, 'The tool runs, under the point lock.' );
-		self::assertSame( 1, $this->seen['held'] );
+		self::assertSame( 1, $this->runs, 'The tool runs.' );
+		// Under the point lock, but on a server without two named locks
+		// without it (B8 after Codex).
+		self::assertSame( 'version' === $field ? 0 : 1, $this->seen['held'] );
 		self::assertSame( array(), $this->points(), 'No point.' );
 	}
 
@@ -499,6 +501,84 @@ final class RestorePointsCardTest extends TestCase {
 		self::assertStringContainsString( 'incomplete: a change on ' . $at->invoke( null, $noted ) . ' could not be recorded. You cannot go back to this point; remove it with ✕.', $text, 'Sentence 46 with the time of the note.' );
 		self::assertSame( 2, substr_count( $text, 'You cannot go back to this point' ), 'The point with an open mark says it too.' );
 		self::assertSame( 1, substr_count( $text, 'saved by you' ), 'Only the complete point keeps its small line.' );
+	}
+
+	/* --------------------------------------- after Codex (S1-1, beh1) */
+
+	public function testAFirstPointTheGateCannotSetLetsTheToolRunAndSaysSo(): void {
+		$this->staging();
+		$this->db->facts = null;
+		$answer          = $this->tool();
+		self::assertSame( 1, $this->runs, 'B5: the tool runs.' );
+		self::assertIsArray( $answer );
+		self::assertTrue( $answer['updated'] );
+		self::assertSame( 'The change was made, but no restore point could be set before it on this staging copy. Tell the person; the page AlphaBridge → Staging of this copy shows what to do.', $answer['restore_point'] ?? null, 'B5: the answer to the AI says it.' );
+		self::assertSame( array(), $this->points() );
+		self::assertStringContainsString( 'The first restore point of this copy could not be set. Reload this page; if this sentence stays, ask your host to check the database of this site.', self::text( $this->card() ), 'B5: the card says it, with a way.' );
+	}
+
+	public function testAMarkThatCannotBeSetSetsNoPoint(): void {
+		$this->staging();
+		$refuse = static fn( $value, $old ) => $old;
+		add_filter( 'pre_update_option_' . AB_MCP_Restore_Points::MARK, $refuse, 10, 2 );
+		self::assertSame( 'rp_unread', $this->save(), 'A4: no success, the sentence with a way.' );
+		self::assertSame( array(), $this->points(), 'A4: no point counts as set.' );
+		self::assertSame( '', $this->db->state()['first'] ?? '', 'A4: nor as the first one.' );
+		remove_filter( 'pre_update_option_' . AB_MCP_Restore_Points::MARK, $refuse, 10 );
+		self::assertSame( 'rp_saved', $this->save() );
+		self::assertSame( '1', get_option( AB_MCP_Restore_Points::MARK ) );
+	}
+
+	public function testReadErrorsCountAsIncomplete(): void {
+		$this->staging();
+		$this->card();
+		$this->db->unread_once = 1;
+		$this->fresh();
+		AB_MCP_Restore_Points::before_change( 'post', 5 );
+		self::assertGreaterThan( 0, (int) $this->points()[1]['incomplete'], 'B4: a change while the points cannot be read leaves them incomplete.' );
+
+		$this->db->row  = serialize( array_merge( $this->db->state(), array( 'points' => array( array_merge( $this->db->state()['points'][0], array( 'incomplete' => 0 ) ) ) ) ) );
+		$this->db->open = null;
+		$this->fresh();
+		self::assertStringContainsString( 'You cannot go back to this point', self::text( $this->card() ), 'B4: marks the card cannot read count as open.' );
+	}
+
+	public function testRoomThatCannotBeCountedClosesTheGate(): void {
+		$this->staging();
+		$this->card();
+		$this->db->bytes = null;
+		$answer          = $this->tool();
+		self::assertInstanceOf( WP_Error::class, $answer );
+		self::assertSame( 'ab_mcp_restore_unread', $answer->get_error_code() );
+		self::assertSame( 'Nothing was changed: the space the restore points of this staging copy take could not be read. Wait a minute, then call this tool again.', $answer->get_error_message(), 'B6' );
+		self::assertSame( 0, $this->runs, 'B6: nothing ran.' );
+		self::assertSame( 0, $this->db->held, 'B6: the lock is free.' );
+	}
+
+	public function testThePointLockIsFreeAfterAnExceptionInTheGate(): void {
+		$this->staging();
+		$this->card();
+		$throw = static function () {
+			throw new \RuntimeException( 'a filter that throws' );
+		};
+		add_filter( 'ab_mcp_restore_points_bytes', $throw );
+		try {
+			AB_MCP_Restore_Points::gate( 'wp_update_post', $this->writer() );
+			self::fail( 'The exception went on.' );
+		} catch ( \RuntimeException $e ) {
+			self::assertSame( 'a filter that throws', $e->getMessage() );
+		} finally {
+			remove_filter( 'ab_mcp_restore_points_bytes', $throw );
+		}
+		self::assertSame( 0, $this->db->held, 'B7: the point lock is given back.' );
+	}
+
+	public function testOnAServerWithoutTwoLocksTheGateTakesNoLock(): void {
+		$this->staging();
+		$this->db->version = '5.6.51';
+		$this->tool();
+		self::assertSame( 1, $this->runs, 'B8: the tool runs.' );
+		self::assertSame( array(), $this->db->locks, 'B8: and the gate took no lock.' );
 	}
 
 	/* -------------------------------------------------- T6: the build */
