@@ -753,6 +753,22 @@ final class RestorePointsBackTest extends TestCase {
 		self::assertSame( array(), get_post_meta( $ids['post'], '_wp_trash_meta_comments_status' ), 'the map is gone, as after an untrash' );
 	}
 
+	public function testAPublishedPostWithAnApprovedAndAPendingCommentTrashedAfterThePointComesBackWithBoth(): void {
+		$post     = self::page( 'GH204 F1 normal case', array(), 'post' );
+		$approved = self::comment( $post, '1' );
+		$pending  = self::comment( $post, '0' );
+		$point    = AB_MCP_Restore_Points::set_point( AB_MCP_Restore_Points::ORIGIN_HAND, self::admin() );
+		self::assertIsArray( $point );
+		self::assertInstanceOf( \WP_Post::class, wp_trash_post( $post ) );
+		self::assertSame( array( 'post-trashed', 'post-trashed' ), self::approval( array( $approved, $pending ) ) );
+		AB_MCP_Restore_Points::forget();
+		$result = AB_MCP_Restore_Points::go_back( (int) $point['number'], self::a_run() );
+		self::assertIsArray( $result, $result instanceof WP_Error ? $result->get_error_message() : '' );
+		self::assertSame( 'publish', get_post_status( $post ) );
+		self::assertSame( array( '1', '0' ), self::approval( array( $approved, $pending ) ), 'approved and pending again, not post-trashed (GitHub-Codex F1 on #204)' );
+		self::assertSame( array(), get_post_meta( $post, '_wp_trash_meta_comments_status' ), 'the map is gone, as after an untrash' );
+	}
+
 	public function testACommentsTableThatIsNotInnoDbChangesNothing(): void {
 		global $wpdb;
 		$ids = self::trashed_with_comments();
