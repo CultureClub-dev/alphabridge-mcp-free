@@ -623,7 +623,12 @@ final class AB_MCP_Restore_Points {
 			return;
 		}
 		global $wpdb;
-		$max   = max( array_map( 'intval', array_column( self::live_points(), 'max_id' ) ) );
+		$live = self::live_points();
+		if ( array() === $live ) {
+			// The last point went since active(): nothing to record (GitHub-Codex on #203).
+			return;
+		}
+		$max   = max( array_map( 'intval', array_column( $live, 'max_id' ) ) );
 		$after = 0;
 		do {
 			$rows = AB_MCP_Restore_Points_Calls::select( $wpdb->prepare( "SELECT ID FROM {$wpdb->posts} WHERE post_author = %d AND ID > %d AND ID <= %d ORDER BY ID ASC LIMIT %d", (int) $user_id, $after, $max, self::READ_ROWS ) );

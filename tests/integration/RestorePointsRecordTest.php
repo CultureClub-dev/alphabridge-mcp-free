@@ -519,6 +519,45 @@ final class RestorePointsRecordTest extends TestCase {
 	}
 
 	/**
+	 * GitHub-Codex :566 on #203 (r4): the last point goes between the check
+	 * whether a point lives and the second reading of the points (another
+	 * request removed it, or it expired): deleting an account whose posts
+	 * go to another one still ends, its posts with the other account.
+	 */
+	public function testDeletingAnAccountEndsWhenTheLastPointGoesWhileItsPostsAreRead(): void {
+		require_once ABSPATH . 'wp-admin/includes/user.php';
+		$author = wp_insert_user(
+			array(
+				'user_login' => 'r-566-author',
+				'user_pass'  => wp_generate_password( 24 ),
+				'user_email' => 'r-566-author@example.test',
+				'role'       => 'editor',
+			)
+		);
+		self::assertIsInt( $author );
+		$id = self::post( array( 'post_author' => $author ) );
+		self::assertIsArray( AB_MCP_Restore_Points::set_point( AB_MCP_Restore_Points::ORIGIN_HAND, self::admin() ) );
+		AB_MCP_Restore_Points::forget();
+		// The first reading (active()) sees the point, the second no row any more.
+		AB_MCP_Test_Seam::install(
+			AB_MCP_Restore_Points::class,
+			'naht_restore_points',
+			new AB_MCP_Restore_Points_Calls(),
+			array(
+				array(
+					'method' => 'points_row',
+					'nth'    => 2,
+					'kind'   => 'return',
+					'value'  => '',
+				),
+			)
+		);
+		self::assertTrue( wp_delete_user( $author, self::admin() ) );
+		AB_MCP_Test_Seam::restore_all();
+		self::assertSame( (string) self::admin(), get_post_field( 'post_author', $id, 'raw' ), 'the post went to the other account' );
+	}
+
+	/**
 	 * B3 (after Codex): the wait for the lock of an object ends without the
 	 * lock, and its marks go in open. A point that has its closed mark of
 	 * the object already keeps it and stays complete; only the point
