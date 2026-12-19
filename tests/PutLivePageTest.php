@@ -539,6 +539,42 @@ final class PutLivePageTest extends TestCase {
 		self::assertStringContainsString( $said, self::text( $html ) );
 	}
 
+	/**
+	 * (2) of the closed confirmation after Codex at the end of P. Prüft,
+	 * with the newest click of the person undone in full: while a new
+	 * fetching of several steps goes on (its report not done, or the fetch
+	 * of the pair not done) the card does not say «Your staging copy is
+	 * ready»; once that fetching is done it does, with the line of the
+	 * Undo.
+	 * Sonst: red at 3a0cbe96, phase undone keeps the card while the new
+	 * fetching goes on.
+	 */
+	public function testAFetchingAfterAnUndoInFullShowsTheCardOnlyOnceItIsDone(): void {
+		$this->paired();
+		$this->anchored();
+		$this->on( 'live' );
+		$print = \AB_MCP_Sync_Anchor::pair_print();
+		self::assertIsString( $print );
+		$line = self::click(
+			array(
+				'phase' => 'undone',
+				'done'  => 2,
+				'ended' => 1766150000,
+				'undo'  => self::undo( array( 'can' => false, 'undone' => 1766153600, 'of' => 2, 'done' => 2 ) ),
+			)
+		);
+		$put     = array( 'click' => $line, 'line' => $line + array( 'mine' => true ) );
+		$fetched = static fn( array $over ) => update_option( \AB_MCP_Sync_Pickup::OPTION, array_replace( array( 'user' => 3, 'pair' => $print, 'stage' => 'done', 'packages' => array(), 'code' => '', 'at' => time() ), $over ), false );
+
+		$fetched( array( 'stage' => 'objects' ) );
+		self::assertSame( '', self::card( self::view( $put, array( 'report' => array( 'done' => false ) ) ) ), 'The report of the new fetching is not done.' );
+		self::assertSame( '', self::card( self::view( $put ) ), 'The new fetching has steps left.' );
+		$fetched( array() );
+		$text = self::text( self::card( self::view( $put ) ) );
+		self::assertStringContainsString( 'Your staging copy is ready', $text );
+		self::assertStringContainsString( 'Undone. Your live site is as it was before.', $text );
+	}
+
 	/* ------------------------------------------------- R7: the gates (H4) */
 
 	/**

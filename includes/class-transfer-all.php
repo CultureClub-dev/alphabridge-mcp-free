@@ -1239,7 +1239,8 @@ final class AB_MCP_Transfer_All {
 	 * person of the click. Its runs are those of every chain of the click
 	 * (ran()), the youngest first, never another. First what a request that
 	 * ended early left is cleared (A1 for the pieces of its chains, A2 for
-	 * the runs of the Undo) and its chains end (no piece of them goes on);
+	 * the runs of the Undo; where $keep does not keep that, the step ends
+	 * there) and its chains end (no piece of them goes on);
 	 * then an open run: one of the click is aborted (AB_MCP_Transfer::
 	 * abort()), the way back of a run of the Undo goes on, any other holds
 	 * the Undo (code ab_mcp_sync_run_open, sentence 22) and nothing is taken
@@ -1295,7 +1296,11 @@ final class AB_MCP_Transfer_All {
 		$cleared = self::back_assigned( $back, $user );
 		if ( $cleared !== $back ) {
 			$back = $cleared;
-			$keep( $back );
+			$kept = $keep( $back );
+			if ( is_wp_error( $kept ) ) {
+				// Entered, not kept: no way back goes on (A2 of the closed confirmation, as back_one()).
+				return array( $back, $kept );
+			}
 		}
 		$open = AB_MCP_Sync_Run::open_run();
 		if ( is_wp_error( $open ) ) {

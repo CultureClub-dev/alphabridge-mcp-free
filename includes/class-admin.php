@@ -3404,7 +3404,9 @@ class AB_MCP_Admin {
 	 * the branch E). '' in any other state. Beside «Open the copy» «Put
 	 * this state live» (P, E; AB_MCP_Transfer_View::put_html()), also while
 	 * its click fetches (then the fetch of the pair is not done), while its
-	 * Undo is the newest of the person (B1 after Codex at the end of P),
+	 * Undo, the newest of the person, has not ended (B1 after Codex at the
+	 * end of P; after its end a fetching is read as any other, (2) of the
+	 * closed confirmation),
 	 * with the answer of its last step (B6) and while that of another
 	 * person goes on; under it, where Pro is offered, what goes live with
 	 * Free and «Get Pro».
@@ -3418,7 +3420,9 @@ class AB_MCP_Admin {
 	private function copy_ready_html( array $transfer, $pair, $said = '', $ok = true ) {
 		$report = $transfer['report'] ?? null;
 		$put    = is_array( $transfer['put'] ?? null ) ? $transfer['put'] : null;
-		$goes   = null !== $put && ( $put['other'] || in_array( $put['click']['phase'] ?? '', array( 'check', 'confirm', 'take', 'undone' ), true ) || '' !== AB_MCP_Put_Live::plain( $said ) );
+		$phase  = (string) ( $put['click']['phase'] ?? '' );
+		// An Undo holds the card only until its end; a fetching after it is read as any other ((2) of the closed confirmation after Codex).
+		$goes = null !== $put && ( $put['other'] || in_array( $phase, array( 'check', 'confirm', 'take' ), true ) || ( 'undone' === $phase && 0 === (int) ( $put['click']['undo']['undone'] ?? 0 ) ) || '' !== AB_MCP_Put_Live::plain( $said ) );
 		if ( empty( $transfer['anchored'] ) || ! is_array( $pair ) || ( ! $goes && ( ! is_array( $report ) || empty( $report['done'] ) || ! self::pair_fetched() ) ) ) {
 			return '';
 		}

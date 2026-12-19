@@ -1070,6 +1070,57 @@ final class PutLiveTest extends TestCase {
 	}
 
 	/**
+	 * A2 of the closed confirmation after Codex at the end of P. Prüft, with
+	 * a click of two new pages done and its Undo after its first run: the
+	 * way back of the second run begun when a request ended, before its way
+	 * stood in the Undo; the next step of «Undo» finds it by begins, and
+	 * where this site cannot keep that, the step goes not on with it: it
+	 * says sentence 28, the way back stays as it was, the page stays live.
+	 * Then «Undo» goes on with it once: each run one way back, nothing of
+	 * the click live, sentence 14.
+	 * Sonst: red at 3a0cbe96, the step goes on with the way back and takes
+	 * the page back while the Undo is not kept.
+	 */
+	public function testAWayBackFoundByItsBeginIsNotGoneOnWithWhereTheUndoCannotBeKept(): void {
+		self::new_pages( 2 );
+		$click = self::asked();
+		self::put_live( (string) $click['print'] );
+		$click = self::click_now();
+		self::assertSame( 'done', $click['phase'] );
+		$runs = self::click_runs( (string) $click['id'] );
+		self::assertCount( 2, $runs );
+		self::assertSame( '', AB_MCP_Put_Live::undo( (string) $click['print'], true ) );
+		self::assertSame( array( 'back', '' ), array_column( self::click_now()['undo']['runs'], 'is' ) );
+		$left = self::published();
+		self::assertCount( 1, $left );
+
+		$one = self::click_now()['undo']['runs'][1];
+		self::keep_click( array( 'undo' => array( 'runs' => array( 1 => array( 'begins' => time() ) ) ) ) );
+		$way = AB_MCP_Transfer::begin_run_back( (int) $one['run'], (string) $one['state'], true, $one['steps'] ?? null );
+		self::assertIsInt( $way, is_wp_error( $way ) ? $way->get_error_message() : '' );
+		$state  = (string) AB_MCP_Sync_Run::get( $way )['state'];
+		$hook   = 'pre_update_option_' . AB_MCP_Put_Live::OPTION;
+		$refuse = static fn( $value, $old ) => $old;
+		add_filter( $hook, $refuse, 10, 2 );
+		try {
+			$said = AB_MCP_Put_Live::undo( (string) $click['print'], true );
+		} finally {
+			remove_filter( $hook, $refuse, 10 );
+		}
+		self::assertSame( $left, self::published(), 'Nothing taken back.' );
+		self::assertSame( $state, (string) AB_MCP_Sync_Run::get( $way )['state'], 'The way back did not go on.' );
+		self::assertInstanceOf( \WP_Error::class, $said );
+		self::assertSame( 'ab_mcp_put_live_unkept', $said->get_error_code() );
+
+		self::undo_all( (string) $click['print'] );
+		self::assertGreaterThan( 0, (int) self::click_now()['undone'] );
+		self::assertSame( $way, (int) self::click_now()['undo']['runs'][1]['way'] );
+		self::assertSame( array_fill_keys( $runs, 1 ), self::ways( $runs ), 'No run twice.' );
+		self::assertSame( array(), self::published() );
+		self::assertStringContainsString( 'Undone. Your live site is as it was before.', self::card() );
+	}
+
+	/**
 	 * B2 and B6 after Codex at the end of P. Prüft, with a click of the
 	 * person done and a click of another administrator done after it: the
 	 * card of the person shows the line of her newest click with «Undo»,
