@@ -147,8 +147,9 @@ final class ProBoxTest extends TestCase {
 	 * in this plugin, since 4.9.0, after 7 days. The readmes say so, and not
 	 * the former 24 hours; "expire after", not "kept for", as the store also
 	 * keeps only the newest points. The card names the restore points of the
-	 * picture of 18.12.2026 instead (line 32; true from the branch S1p on,
-	 * held back by the release lock until then), and no undo window.
+	 * picture of 18.12.2026 (line 32; true from the branch S1p on, held back
+	 * by the release lock until then) and, since the two columns of
+	 * 19.12.2026, the longest undo window Pro allows: «up to 30 days».
 	 */
 	public function testTheUndoWindowIsTheOneProKeeps(): void {
 		$html   = $this->box();
@@ -156,7 +157,8 @@ final class ProBoxTest extends TestCase {
 		// README.md wraps its lines.
 		$github = (string) preg_replace( '/\s+/', ' ', (string) file_get_contents( AB_MCP_PATH . 'README.md' ) );
 
-		self::assertStringContainsString( '10 restore points, kept until you remove them', $html );
+		self::assertStringContainsString( 'Up to 10 restore points, kept until you remove them', $html );
+		self::assertStringContainsString( 'Undo for up to 30 days', $html );
 		self::assertStringContainsString( 'undo point that expires after 7 days', $readme, 'The free undo, since 4.9.0.' );
 		self::assertStringContainsString( 'undo points expire after 7 days by default, adjustable from 1 to 30 days', $readme );
 		self::assertStringContainsString( 'undo points expire after 7 days by default, adjustable from 1 to 30 days', $github );
@@ -184,6 +186,37 @@ final class ProBoxTest extends TestCase {
 		self::assertStringContainsString( 'The Agency plan adds Site Deploy', $readme );
 		self::assertStringContainsString( 'Its Agency plan adds Site Deploy', $github );
 		self::assertStringNotContainsString( 'one-step site deployment', $github );
+	}
+
+	/** The small card at one place, rendered directly: its one bold line and «Get Pro», under the same condition as the big card. */
+	public function testTheSmallCardSaysItsLineAndGetPro(): void {
+		$method = new ReflectionMethod( AB_MCP_Admin::class, 'pro_hint_html' );
+		$html   = (string) $method->invoke( null, 'Restore points <kept> for good' );
+
+		self::assertStringStartsWith( '<div class="ab-prohint">', $html );
+		self::assertStringContainsString( '<p class="ab-prohint__line"><strong>Restore points &lt;kept&gt; for good</strong></p>', $html, 'Its line, bold and escaped.' );
+		$links = $this->links( $html );
+		self::assertSame( array( 'Get Pro' ), array_column( $links, 'text' ), 'Only «Get Pro», no prices.' );
+		self::assertSame( 'https://checkout.freemius.com/plugin/35076/plan/57642/', $links[0]['url']['scheme'] . '://' . $links[0]['url']['host'] . $links[0]['url']['path'] );
+		self::assertSame( array( 'billing_cycle' => 'annual' ), $links[0]['query'], 'The link of «Get Pro» in the big card.' );
+		self::assertStringContainsString( 'target="_blank"', $links[0]['tag'] );
+		self::assertStringContainsString( 'rel="noopener"', $links[0]['tag'] );
+		self::assertStringContainsString( '<span class="screen-reader-text"> (opens in a new tab)</span>', $html );
+		self::assertStringNotContainsString( ' id="', $html );
+		foreach ( array( '<button', '<form', '<img', '<script', '<iframe', 'disabled', 'trial' ) as $gone ) {
+			self::assertStringNotContainsStringIgnoringCase( $gone, $html, $gone );
+		}
+
+		foreach ( array( 'pro', 'agency', 'trial' ) as $edition ) {
+			ab_test_reset();
+			add_filter(
+				'ab_mcp_site_edition',
+				static function () use ( $edition ) {
+					return $edition;
+				}
+			);
+			self::assertSame( '', (string) $method->invoke( null, 'A line' ), $edition );
+		}
 	}
 
 	public function testTheStylesheetLoadsOnThisScreenOnly(): void {
@@ -217,6 +250,7 @@ final class ProBoxTest extends TestCase {
 		$css = (string) file_get_contents( AB_MCP_PATH . 'assets/admin.css' );
 
 		self::assertStringContainsString( '.ab-procard__cta', $css );
+		self::assertStringContainsString( '.ab-prohint__cta', $css );
 		self::assertStringNotContainsString( '@import', $css );
 		self::assertStringNotContainsString( 'url(', $css );
 		self::assertStringNotContainsString( 'http', $css );
