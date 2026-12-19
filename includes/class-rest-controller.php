@@ -1614,6 +1614,35 @@ class AB_MCP_REST_Controller {
 		}
 		$args = AB_MCP_Staging_Gate::without_params( $args );
 
+		// Restore points of a staging copy (S1, F): on a site whose role
+		// staging is confirmed here, a writing tool holds the point lock
+		// from here until after its call or any earlier answer, so that it
+		// lies wholly before or after a point (and, with S1-2, «Back to»);
+		// under it the first point of the copy is set where it is missing.
+		$point_lock = AB_MCP_Restore_Points::gate( $name, $def );
+		if ( is_wp_error( $point_lock ) ) {
+			AB_MCP_Audit_Log::record( $name, $args, 'denied', $point_lock->get_error_message(), $via );
+			return $fail( 'tool', $point_lock->get_error_code(), $point_lock->get_error_message() );
+		}
+		try {
+			return self::run_held( $name, $def, $args, $via, $fail );
+		} finally {
+			AB_MCP_Restore_Points::release( $point_lock );
+		}
+	}
+
+	/**
+	 * The rest of run_tool() once the gates let a call through: the
+	 * confirmation token, the tool, the log, the answer.
+	 *
+	 * @param string   $name Tool name.
+	 * @param array    $def  Tool definition.
+	 * @param array    $args Arguments, without those of the gates.
+	 * @param string   $via  See run_tool().
+	 * @param callable $fail Makes the refusal of run_tool().
+	 * @return mixed See run_tool().
+	 */
+	private static function run_held( $name, array $def, array $args, $via, callable $fail ) {
 		if ( AB_MCP_Confirm_Token::required( $def ) ) {
 			try {
 				$gate = AB_MCP_Confirm_Token::gate( $name, $def, $args );

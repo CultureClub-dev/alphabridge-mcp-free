@@ -2739,3 +2739,56 @@
 		border: 1px solid CanvasText;
 	}
 }
+
+/* The card «Restore points» on a staging copy (S1): a row for each point,
+   ✕ at its end, the question in its place without JavaScript. */
+.ab-mcp .ab-rp__list {
+	list-style: none;
+	margin: 0 0 16px;
+	padding: 0;
+}
+
+.ab-mcp .ab-rp__point {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 4px 12px;
+	margin: 0;
+	padding: 10px 0;
+	border-top: 1px solid var(--ab-line);
+}
+
+.ab-mcp .ab-rp__time {
+	font-weight: 600;
+	color: var(--ab-ink);
+}
+
+.ab-mcp .ab-rp__left,
+.ab-mcp .ab-rp__small,
+.ab-mcp .ab-rp__note,
+.ab-mcp .ab-rp__pro {
+	font-size: 13px;
+	color: var(--ab-soft);
+}
+
+.ab-mcp .ab-rp__remove {
+	margin: 0 0 0 auto;
+}
+
+.ab-mcp .ab-rp__x {
+	padding: 2px 8px;
+	border: 0;
+	background: none;
+	color: var(--ab-ink);
+	font-size: 16px;
+	cursor: pointer;
+}
+
+.ab-mcp .ab-rp__ask {
+	flex-basis: 100%;
+}
+
+.ab-mcp .ab-rp__note,
+.ab-mcp .ab-rp__pro {
+	margin: 8px 0 0;
+}

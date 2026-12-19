@@ -78,6 +78,7 @@
             <file>SyncRewriteTest.php</file>
             <file>SyncWritersLoadTimeTest.php</file>
             <file>RestorePointsRecordTest.php</file>
+            <file>RestorePointsPointsTest.php</file>
         </testsuite>
     </testsuites>
     <!-- After each test the time limit of the command line again

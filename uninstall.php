@@ -56,6 +56,7 @@ $ab_mcp_options = array(
 	// version of their tables goes with the tables below.
 	'ab_mcp_restore_points',
 	'ab_mcp_restore_mark',
+	'ab_mcp_restore_points_lock',
 	// «Staging first» (free since 4.15.0): the history of releases and the
 	// state of the callers without a token (AB_MCP_Staging_Gate::OPTION);
 	// the setting and the acknowledgements live in ab_mcp_options and

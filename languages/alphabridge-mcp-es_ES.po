@@ -12724,3 +12724,111 @@ msgstr "Si este es tu sitio de producción y no activaste la protección aquí, 
 
 msgid "If this is your live site and you did not switch this on here, WP_HOME in wp-config.php still names the staging copy: ask your host to correct or remove WP_HOME."
 msgstr "Si este es tu sitio de producción y no activaste la protección aquí, WP_HOME en wp-config.php todavía indica la copia de staging: pide a tu hosting que corrija o elimine WP_HOME."
+
+# Restore points of a staging copy (S1, part 1b).
+
+msgid "Restore points"
+msgstr "Puntos de restauración"
+
+#, php-format
+msgid "%1$d of %2$d used."
+msgstr "%1$d de %2$d usados."
+
+msgid "Go back to a point: what was changed on this copy through WordPress after it is taken back."
+msgstr "Vuelve a un punto: lo que se cambió en esta copia a través de WordPress después de él se deshace."
+
+#, php-format
+msgid "%d day left"
+msgid_plural "%d days left"
+msgstr[0] "queda %d día"
+msgstr[1] "quedan %d días"
+
+msgid "expires tomorrow"
+msgstr "caduca mañana"
+
+msgid "expires today"
+msgstr "caduca hoy"
+
+msgid "kept until you remove it"
+msgstr "se guarda hasta que lo elimines"
+
+msgid "when the copy was made"
+msgstr "al crear la copia"
+
+msgid "saved by you"
+msgstr "guardado por ti"
+
+#, php-format
+msgid "%d change since then"
+msgid_plural "%d changes since then"
+msgstr[0] "%d cambio desde entonces"
+msgstr[1] "%d cambios desde entonces"
+
+msgid "nothing changed since"
+msgstr "nada cambiado desde entonces"
+
+msgid "Remove restore point"
+msgstr "Eliminar punto de restauración"
+
+msgid "Save this state"
+msgstr "Guardar este estado"
+
+#, php-format
+msgid "All %d are used. Remove one with ✕ to save a new one."
+msgstr "Los %d están usados. Elimina uno con ✕ para guardar uno nuevo."
+
+#, php-format
+msgid "%1$d restore point expired after %2$d days."
+msgid_plural "%1$d restore points expired after %2$d days."
+msgstr[0] "%1$d punto de restauración caducó tras %2$d días."
+msgstr[1] "%1$d puntos de restauración caducaron tras %2$d días."
+
+msgid "Free keeps 3 restore points for 7 days each. Pro keeps 10, until you remove them."
+msgstr "Free guarda 3 puntos de restauración durante 7 días cada uno. Pro guarda 10, hasta que los elimines."
+
+msgid "Remove this restore point?"
+msgstr "¿Eliminar este punto de restauración?"
+
+#, php-format
+msgid "You can then no longer go back to %s. The copy itself stays as it is."
+msgstr "Después ya no podrás volver a %s. La copia en sí se queda como está."
+
+msgid "Yes, remove"
+msgstr "Sí, eliminar"
+
+msgid "Restore point saved."
+msgstr "Punto de restauración guardado."
+
+msgid "Restore point removed."
+msgstr "Punto de restauración eliminado."
+
+msgid "Nothing was changed: another change is running on this staging copy right now, for example going back to a restore point. Wait a minute, then call this tool again."
+msgstr "No se ha cambiado nada: en esta copia de staging hay otro cambio en curso, por ejemplo la vuelta a un punto de restauración. Espera un minuto y vuelve a llamar a esta herramienta."
+
+msgid "Nothing was changed: the page was out of date. Open the page AlphaBridge → Staging again and click there."
+msgstr "No se ha cambiado nada: la página estaba desactualizada. Abre de nuevo la página AlphaBridge → Staging y haz clic allí."
+
+msgid "Nothing was changed: restore points work only on a staging copy. On your live site, the page AlphaBridge → Staging shows how to make one."
+msgstr "No se ha cambiado nada: los puntos de restauración solo existen en una copia de staging. En tu sitio de producción, la página AlphaBridge → Staging muestra cómo crear una."
+
+msgid "Restore points work once this copy is connected to your live site. Connect it under More settings → Role of this site on this page."
+msgstr "Los puntos de restauración funcionan en cuanto esta copia esté conectada a tu sitio de producción. Conéctala en Más ajustes → Rol de este sitio en esta página."
+
+#, php-format
+msgid "Restore points need database tables of the type InnoDB. On this copy, %1$s is of the type %2$s. Ask your host to convert it (ALTER TABLE %1$s ENGINE=InnoDB)."
+msgstr "Los puntos de restauración necesitan tablas de base de datos del tipo InnoDB. En esta copia, %1$s es del tipo %2$s. Pide a tu hosting que la convierta (ALTER TABLE %1$s ENGINE=InnoDB)."
+
+#, php-format
+msgid "%1$d restore point ended on %2$s, because changes were not recorded for a while."
+msgid_plural "%1$d restore points ended on %2$s, because changes were not recorded for a while."
+msgstr[0] "%1$d punto de restauración terminó el %2$s, porque durante un tiempo no se registraron los cambios."
+msgstr[1] "%1$d puntos de restauración terminaron el %2$s, porque durante un tiempo no se registraron los cambios."
+
+msgid "Restore points are not available: the database did not create their two tables. Ask your host to allow CREATE TABLE for this site, then reload this page."
+msgstr "Los puntos de restauración no están disponibles: la base de datos no creó sus dos tablas. Pide a tu hosting que permita CREATE TABLE para este sitio y luego recarga esta página."
+
+msgid "Another change is running on this copy right now. Wait a minute, then try again."
+msgstr "Hay otro cambio en curso en esta copia. Espera un minuto y vuelve a intentarlo."
+
+msgid "Restore points need a newer database server. Ask your host to update MySQL or MariaDB."
+msgstr "Los puntos de restauración necesitan un servidor de base de datos más reciente. Pide a tu hosting que actualice MySQL o MariaDB."

@@ -17,6 +17,7 @@ use AB_MCP_IT_Process;
 use AB_MCP_IT_Sites;
 use AB_MCP_Restore_Points;
 use AB_MCP_Restore_Points_Calls;
+use AB_MCP_Staging;
 use AB_MCP_Sync_Canon;
 use AB_MCP_Test_Seam;
 use PHPUnit\Framework\TestCase;
@@ -37,6 +38,8 @@ final class RestorePointsRecordTest extends TestCase {
 		wp_set_current_user( (int) AB_MCP_IT_Sites::site( 'a' )['admin']['user_id'] );
 		AB_MCP_Restore_Points::forget();
 		self::assertSame( array(), AB_MCP_Restore_Points::install(), 'the two tables are made on site A' );
+		// Site A is the staging copy of B: only there a point records (C 1, part 1b).
+		self::assertIsArray( AB_MCP_Staging::save( 'staging', AB_MCP_IT_Sites::url( 'b' ), 'production', (int) AB_MCP_IT_Sites::site( 'a' )['admin']['user_id'], 'form' ) );
 	}
 
 	protected function tearDown(): void {

@@ -53,11 +53,32 @@
  * data and of meta).
  *
  * THE POINTS are read from OPTION (no autoload) past every cache, at most
- * every OPTION_SECONDS in a request: array( 'points' => array( array(
- * 'number', 'time', 'expires' (0: none), 'max_id', 'auto_drafts' => int[],
- * 'incomplete' => 0 or a time ) ) ). A post with an id above max_id, or one
- * of auto_drafts, was made after the point and needs no image. Setting,
- * removing and the end of points come with part 1b of S1.
+ * every OPTION_SECONDS in a request, and written raw only under its short
+ * lock (OPTION_LOCK), then read back: array( 'points' => array( array(
+ * 'number' (rising, never used twice), 'id', 'time', 'origin' (auto or
+ * hand), 'user', 'login', 'expires' (0: none), 'max_id', 'auto_drafts' =>
+ * int[], 'later' => int[], 'incomplete' => 0 or a time ) ), 'next' (the
+ * last number), 'first' (the confirmation of the role whose first point is
+ * set), 'ended' and 'expired' (the notes of the card), 'clean' ). A post
+ * with an id above max_id, or one of auto_drafts, was made after the point
+ * and needs no image; later names the posts whose time of change lay after
+ * the point when it was set (a post scheduled for later), for the check of
+ * «Back to» (S1-2). MARK says whether any point stands.
+ *
+ * WHERE POINTS HOLD (applies()): outside a network, on a site whose role
+ * staging is confirmed here and which has a pair, with the two tables,
+ * every table of the content and these two InnoDB, on a database server
+ * that holds two named locks side by side (MySQL from 5.7.5, MariaDB from
+ * 10.0.2; decision of the lead on PB3). Only there the card offers points
+ * and a point is set. A point is set, and the tables cleaned, only under
+ * the POINT LOCK (GET_LOCK, bound to the connection), which every writing
+ * tool on a confirmed staging site holds from before its first point to
+ * after its call (run_tool(), gate()): so every call of the assistant lies
+ * wholly before or after a point (build rule 8). Where the role staging is
+ * not confirmed any more (the live site, after a push of the host), the
+ * first change the recording sees ends the points (DML only, so that it
+ * goes back with a transaction of the caller), and so does an activation
+ * of the plugin: what was changed while nothing recorded has no image.
  *
  * @package AlphaBridge_MCP
  */
@@ -92,6 +113,32 @@ final class AB_MCP_Restore_Points {
 
 	/** Bytes of a piece of an image at most (base64 of the deflated image). */
 	const CHUNK = 524288;
+
+	/** Seconds setting a point, «Save this state» and a writing tool wait for the point lock at most. */
+	const POINT_WAIT = 10;
+
+	/** The short lock of OPTION: a row of its own in the options table. */
+	const OPTION_LOCK = 'ab_mcp_restore_points_lock';
+
+	/** Seconds after which the short lock of OPTION counts as left behind. */
+	const OPTION_LOCK_STALE = 10;
+
+	/** Rows of each table a clean-up removes per call at most. */
+	const CLEAN_ROWS = 1000;
+
+	/** Seconds an image no mark names stays before a clean-up takes it. */
+	const CLEAN_AGE = 3600;
+
+	/** The points of the free edition and their days (Naht 1: two filters). */
+	const MAX_POINTS = 3;
+	const DAYS       = 7;
+
+	/** Who set a point: the first one of a confirmation, or a person. */
+	const ORIGIN_AUTO = 'auto';
+	const ORIGIN_HAND = 'hand';
+
+	/** The tables of the content that must be InnoDB, as properties of $wpdb. */
+	const CONTENT_TABLES = array( 'posts', 'postmeta', 'term_relationships', 'terms', 'term_taxonomy', 'termmeta', 'options' );
 
 	/** The tables, without the prefix of the site. */
 	const TABLES = array(
@@ -190,6 +237,12 @@ final class AB_MCP_Restore_Points {
 	/** @var array|null What status() found in this request. */
 	private static $status = null;
 
+	/** @var array|null Whether points hold here, and if not why (why_not()), once per request. */
+	private static $applies = null;
+
+	/** @var int How often this request holds the point lock (0: not). */
+	private static $point_depth = 0;
+
 	/** The calls to the database a test can stand in for; only the tests put another object here. */
 	private static $naht_restore_points = null;
 
@@ -212,6 +265,8 @@ final class AB_MCP_Restore_Points {
 		self::$points_at           = 0;
 		self::$seen                = array();
 		self::$status              = null;
+		self::$applies             = null;
+		self::$point_depth         = 0;
 	}
 
 	/* ------------------------------------------------------------- hooks */
@@ -221,6 +276,9 @@ final class AB_MCP_Restore_Points {
 	 */
 	public static function hook() {
 		add_action( 'admin_init', array( __CLASS__, 'maybe_upgrade' ), 10, 0 );
+		// Every call of wp-admin, admin-ajax and the heartbeat included,
+		// removes a piece of what is left after a point fell (n2).
+		add_action( 'admin_init', array( __CLASS__, 'clean_on_admin' ), 20, 0 );
 		// Earliest, so the image is taken before another callback of the
 		// same announcement writes.
 		add_action( 'pre_post_update', array( __CLASS__, 'on_post' ), PHP_INT_MIN, 1 );
@@ -411,13 +469,21 @@ final class AB_MCP_Restore_Points {
 	}
 
 	/**
-	 * Whether a change is to be recorded at all: MARK is '1' and a point
-	 * lives. Costs nothing but an autoloaded option where no point stands.
+	 * Whether a change is to be recorded at all («hier wird aufgezeichnet»):
+	 * MARK is '1', the role staging is confirmed here, and a point lives.
+	 * The pair does not count: where it is missing a while, recording goes
+	 * on and no point gets a gap. Where the role is not confirmed (the live
+	 * site, an open role, a role read as inherited), the points end. Costs
+	 * nothing but an autoloaded option where no point stands.
 	 *
 	 * @return bool
 	 */
 	private static function active() {
 		if ( '1' !== (string) get_option( self::MARK, '0' ) ) {
+			return false;
+		}
+		if ( AB_MCP_Staging::ROLE_STAGING !== AB_MCP_Staging::role() ) {
+			self::end_points();
 			return false;
 		}
 		return array() !== self::live_points();
@@ -716,31 +782,147 @@ final class AB_MCP_Restore_Points {
 	 * @return array|null Null when the row could not be read.
 	 */
 	private static function read_points() {
-		global $wpdb;
-		$rows = AB_MCP_Restore_Points_Calls::select( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", self::OPTION ) );
-		if ( null === $rows ) {
+		$state = self::read_state();
+		return null === $state ? null : $state['points'];
+	}
+
+	/**
+	 * OPTION as stored, past every cache, in a known shape.
+	 *
+	 * @return array{points:array<int,array>,next:int,first:string,ended:array|null,expired:array|null,clean:bool}|null
+	 *         Null when the row could not be read.
+	 */
+	public static function read_state() {
+		$raw = self::calls()->points_row();
+		if ( null === $raw ) {
 			return null;
 		}
 		$value = array();
-		if ( isset( $rows[0]['option_value'] ) && is_serialized( (string) $rows[0]['option_value'] ) ) {
-			$value = @unserialize( (string) $rows[0]['option_value'], array( 'allowed_classes' => false ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_unserialize, WordPress.PHP.NoSilencedErrors.Discouraged -- our own option; no class is made.
+		if ( '' !== $raw && is_serialized( $raw ) ) {
+			$value = @unserialize( $raw, array( 'allowed_classes' => false ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_unserialize, WordPress.PHP.NoSilencedErrors.Discouraged -- our own option; no class is made.
 		}
-		$out = array();
-		foreach ( is_array( $value ) && isset( $value['points'] ) && is_array( $value['points'] ) ? $value['points'] : array() as $point ) {
+		$value  = is_array( $value ) ? $value : array();
+		$points = array();
+		foreach ( isset( $value['points'] ) && is_array( $value['points'] ) ? $value['points'] : array() as $point ) {
 			$number = is_array( $point ) && isset( $point['number'] ) ? (int) $point['number'] : 0;
 			if ( $number <= 0 ) {
 				continue;
 			}
-			$out[ $number ] = array(
+			$points[ $number ] = array(
 				'number'      => $number,
+				'id'          => isset( $point['id'] ) ? (string) $point['id'] : '',
+				'time'        => isset( $point['time'] ) ? (int) $point['time'] : 0,
+				'origin'      => isset( $point['origin'] ) && self::ORIGIN_HAND === $point['origin'] ? self::ORIGIN_HAND : self::ORIGIN_AUTO,
+				'user'        => isset( $point['user'] ) ? (int) $point['user'] : 0,
+				'login'       => isset( $point['login'] ) ? (string) $point['login'] : '',
 				'expires'     => isset( $point['expires'] ) ? (int) $point['expires'] : 0,
 				'max_id'      => isset( $point['max_id'] ) ? (int) $point['max_id'] : 0,
 				'auto_drafts' => array_values( array_map( 'intval', isset( $point['auto_drafts'] ) ? (array) $point['auto_drafts'] : array() ) ),
+				'later'       => array_values( array_map( 'intval', isset( $point['later'] ) ? (array) $point['later'] : array() ) ),
 				'incomplete'  => isset( $point['incomplete'] ) ? (int) $point['incomplete'] : 0,
 			);
 		}
-		ksort( $out );
-		return $out;
+		ksort( $points );
+		$note = static function ( $key ) use ( $value ) {
+			return isset( $value[ $key ]['count'], $value[ $key ]['at'] ) && (int) $value[ $key ]['count'] > 0
+				? array(
+					'count' => (int) $value[ $key ]['count'],
+					'at'    => (int) $value[ $key ]['at'],
+					'days'  => isset( $value[ $key ]['days'] ) ? (int) $value[ $key ]['days'] : 0,
+				)
+				: null;
+		};
+		return array(
+			'points'  => $points,
+			'next'    => max( isset( $value['next'] ) ? (int) $value['next'] : 0, array() === $points ? 0 : (int) max( array_keys( $points ) ) ),
+			'first'   => isset( $value['first'] ) && is_string( $value['first'] ) ? $value['first'] : '',
+			'ended'   => $note( 'ended' ),
+			'expired' => $note( 'expired' ),
+			'clean'   => ! empty( $value['clean'] ),
+		);
+	}
+
+	/**
+	 * Write OPTION raw and read it back; only under its short lock.
+	 *
+	 * @param array $state As read_state() gives it.
+	 * @return bool Whether the row reads back as written.
+	 */
+	private static function write_state( array $state ) {
+		$state['points'] = array_values( $state['points'] );
+		$text            = serialize( $state ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- the form WordPress stores an array option in.
+		$done            = self::calls()->write_points_row( $text ) && self::calls()->points_row() === $text;
+		self::$points    = null;
+		self::$points_at = 0;
+		return $done;
+	}
+
+	/**
+	 * Run a function under the short lock of OPTION (the pattern of
+	 * AB_MCP_Undo::with_lock(): a row of its own, taken over after
+	 * OPTION_LOCK_STALE seconds). Taken inside the point lock and the lock
+	 * of an object, never around them (build rule 8).
+	 *
+	 * @param callable $run The function.
+	 * @return mixed What it returns; null where the lock was not had.
+	 */
+	private static function under_option_lock( callable $run ) {
+		if ( ! self::calls()->option_lock() ) {
+			self::log( 'the short lock of the restore points was not had' );
+			return null;
+		}
+		try {
+			return $run();
+		} finally {
+			self::calls()->option_unlock();
+		}
+	}
+
+	/**
+	 * Take the points whose time is over out of a state, with the note of
+	 * the card (line 16): how many, after how many days.
+	 *
+	 * @param array $state As read_state() gives it; changed.
+	 * @return bool Whether one fell.
+	 */
+	private static function drop_expired( array &$state ) {
+		$now  = time();
+		$fell = 0;
+		$days = 0;
+		foreach ( $state['points'] as $number => $point ) {
+			if ( 0 !== $point['expires'] && $point['expires'] <= $now ) {
+				++$fell;
+				$days = (int) round( ( $point['expires'] - $point['time'] ) / DAY_IN_SECONDS );
+				unset( $state['points'][ $number ] );
+			}
+		}
+		if ( 0 === $fell ) {
+			return false;
+		}
+		$state['expired'] = array(
+			'count' => $fell + ( null !== $state['expired'] ? $state['expired']['count'] : 0 ),
+			'at'    => $now,
+			'days'  => $days,
+		);
+		$state['clean']   = true;
+		return true;
+	}
+
+	/**
+	 * Store a state whose points fell, and MARK after it: '2' where none is
+	 * left (marks and images to remove), else as it was.
+	 *
+	 * @param array $state As read_state() gives it.
+	 * @return bool Whether it was written.
+	 */
+	private static function store_fallen( array $state ) {
+		if ( ! self::write_state( $state ) ) {
+			return false;
+		}
+		if ( array() === $state['points'] ) {
+			update_option( self::MARK, '2', true );
+		}
+		return true;
 	}
 
 	/* ------------------------------------------------------------- locks */
@@ -780,8 +962,7 @@ final class AB_MCP_Restore_Points {
 	 * @return bool Whether this connection holds it now.
 	 */
 	private static function take_lock( $name, $seconds ) {
-		global $wpdb;
-		return '1' === (string) $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK( %s, %d )', $name, (int) $seconds ) );
+		return self::calls()->lock( $name, $seconds );
 	}
 
 	/**
@@ -790,8 +971,569 @@ final class AB_MCP_Restore_Points {
 	 * @param string $name Name.
 	 */
 	private static function give_lock( $name ) {
+		self::calls()->unlock( $name );
+	}
+
+	/**
+	 * The name of the point lock: the database and the prefix, so that two
+	 * sites on one server never meet (build rule 8, PB3).
+	 *
+	 * @return string 50 characters.
+	 */
+	public static function point_lock_name() {
 		global $wpdb;
-		$wpdb->query( $wpdb->prepare( 'SELECT RELEASE_LOCK( %s )', $name ) );
+		return 'ab_mcp_rp_' . sha1( self::database() . '|' . $wpdb->prefix );
+	}
+
+	/**
+	 * Take the point lock, waiting $seconds at most; a request that holds
+	 * it already holds it once more (the gate around a tool that sets a
+	 * point, the handler around setting one).
+	 *
+	 * @param int $seconds Seconds.
+	 * @return bool Whether this request holds it now.
+	 */
+	public static function take_point_lock( $seconds ) {
+		if ( self::$point_depth > 0 ) {
+			++self::$point_depth;
+			return true;
+		}
+		if ( ! self::take_lock( self::point_lock_name_once(), (int) $seconds ) ) {
+			return false;
+		}
+		self::$point_depth = 1;
+		return true;
+	}
+
+	/**
+	 * Give the point lock back once; the last time frees it.
+	 */
+	public static function give_point_lock() {
+		if ( self::$point_depth <= 0 ) {
+			return;
+		}
+		--self::$point_depth;
+		if ( 0 === self::$point_depth ) {
+			self::give_lock( self::point_lock_name_once() );
+		}
+	}
+
+	/**
+	 * The name of the point lock as the calls object gives it (the real one
+	 * reads the database once per request; a test's stand-in names it).
+	 *
+	 * @return string
+	 */
+	private static function point_lock_name_once() {
+		return self::calls()->point_lock_name();
+	}
+
+	/**
+	 * Whether a database server holds two named locks side by side: MySQL
+	 * from 5.7.5, MariaDB from 10.0.2 (decision of the lead on PB3; the
+	 * sources are named in the note of the probe). An answer that cannot be
+	 * read counts as older.
+	 *
+	 * @param string|null $version What SELECT VERSION() answered.
+	 * @return bool
+	 */
+	public static function two_locks( $version ) {
+		$version = (string) $version;
+		if ( preg_match( '/^5\.5\.5-(\d+\.\d+\.\d+)-MariaDB/i', $version, $m ) || preg_match( '/^(\d+\.\d+\.\d+).*MariaDB/i', $version, $m ) ) {
+			return version_compare( $m[1], '10.0.2', '>=' );
+		}
+		if ( preg_match( '/^(\d+\.\d+\.\d+)/', $version, $m ) ) {
+			return version_compare( $m[1], '5.7.5', '>=' );
+		}
+		return false;
+	}
+
+	/* ----------------------------------------------------- where they hold */
+
+	/**
+	 * Whether points hold here («hier gelten Punkte»), once per request: ''
+	 * where they do, else why not: 'network', 'role' (the role staging is
+	 * not confirmed here), 'pair', 'tables', 'engine', 'server'. Whether
+	 * undo is switched off does not count (F5). Asked by the card, the
+	 * handlers, the gate, setting a point and «Back to».
+	 *
+	 * @return string
+	 */
+	public static function applies() {
+		return self::obstacle()['why'];
+	}
+
+	/**
+	 * What applies() found: why, and for 'engine' the first table that is
+	 * not InnoDB and its engine.
+	 *
+	 * @return array{why:string,table:string,engine:string}
+	 */
+	public static function obstacle() {
+		if ( null === self::$applies ) {
+			self::$applies = self::why_not();
+		}
+		return self::$applies;
+	}
+
+	/**
+	 * See obstacle().
+	 *
+	 * @return array{why:string,table:string,engine:string}
+	 */
+	private static function why_not() {
+		$out = array(
+			'why'    => '',
+			'table'  => '',
+			'engine' => '',
+		);
+		$record = AB_MCP_Staging::record();
+		if ( is_multisite() ) {
+			$out['why'] = 'network';
+		} elseif ( null === $record['role'] || AB_MCP_Staging::ROLE_STAGING !== $record['role']['value'] ) {
+			$out['why'] = 'role';
+		} elseif ( null === $record['pair'] ) {
+			$out['why'] = 'pair';
+		} elseif ( ! self::available() ) {
+			$out['why'] = 'tables';
+		} else {
+			$engines = self::calls()->table_engines();
+			foreach ( null === $engines ? array( '?' => '' ) : $engines as $table => $engine ) {
+				if ( 0 !== strcasecmp( (string) $engine, 'InnoDB' ) ) {
+					$out['why']    = 'engine';
+					$out['table']  = (string) $table;
+					$out['engine'] = '' === (string) $engine ? '?' : (string) $engine;
+					return $out;
+				}
+			}
+			if ( ! self::two_locks( self::calls()->server_version() ) ) {
+				$out['why'] = 'server';
+			}
+		}
+		return $out;
+	}
+
+	/* -------------------------------------------- setting, ✕, the end */
+
+	/**
+	 * How many points may live (Naht 1): 3 in the free edition; a filter
+	 * may give another whole number from 1. Read when a point is set.
+	 *
+	 * @return int
+	 */
+	public static function max_points() {
+		/**
+		 * How many restore points a staging copy keeps (S1, Naht 1).
+		 *
+		 * @since 4.23.0
+		 *
+		 * @param int $max 3.
+		 */
+		$max = apply_filters( 'ab_mcp_restore_points_max', self::MAX_POINTS );
+		return is_numeric( $max ) && (int) $max >= 1 ? (int) $max : self::MAX_POINTS;
+	}
+
+	/**
+	 * How many days a point lives (Naht 1): 7 in the free edition; a filter
+	 * may give another whole number from 0, 0 for «until you remove it».
+	 * Read when a point is set; the point keeps its end as a time.
+	 *
+	 * @return int
+	 */
+	public static function days() {
+		/**
+		 * How many days a restore point of a staging copy lives; 0 keeps it
+		 * until a person removes it (S1, Naht 1).
+		 *
+		 * @since 4.23.0
+		 *
+		 * @param int $days 7.
+		 */
+		$days = apply_filters( 'ab_mcp_restore_point_days', self::DAYS );
+		return is_numeric( $days ) && (int) $days >= 0 ? (int) $days : self::DAYS;
+	}
+
+	/**
+	 * Set a point by hand or for S1a and E (Naht 4): under the point lock,
+	 * POINT_WAIT seconds at most, after a clean-up, where points hold here
+	 * and fewer than max_points() live.
+	 *
+	 * @param string $origin  ORIGIN_HAND or ORIGIN_AUTO.
+	 * @param int    $user_id Who.
+	 * @return array|string The point; else why not: 'busy' (the point lock
+	 *                      was not had), 'full', 'unread' (OPTION or the
+	 *                      posts could not be read or written), or what
+	 *                      applies() gives.
+	 */
+	public static function set_point( $origin, $user_id ) {
+		if ( ! self::take_point_lock( self::POINT_WAIT ) ) {
+			return 'busy';
+		}
+		try {
+			$why = self::applies();
+			if ( '' !== $why ) {
+				return $why;
+			}
+			self::clean_locked();
+			$point = self::set_locked( $origin, (int) $user_id, null );
+			return null === $point ? 'unread' : $point;
+		} finally {
+			self::give_point_lock();
+		}
+	}
+
+	/**
+	 * The first point of this confirmation of the role (F2 A), where it is
+	 * missing: on the first opening of the page «Staging» and in the gate
+	 * before the first writing tool. Once per confirmation (bind()).
+	 *
+	 * @return array|string|null The point; null where it is there already;
+	 *                           else why not, as set_point().
+	 */
+	public static function first_point() {
+		$key   = self::first_key();
+		$state = self::read_state();
+		if ( null !== $state && $key === $state['first'] ) {
+			return null;
+		}
+		if ( ! self::take_point_lock( self::POINT_WAIT ) ) {
+			return 'busy';
+		}
+		try {
+			$why = self::applies();
+			if ( '' !== $why ) {
+				return $why;
+			}
+			self::clean_locked();
+			$point = self::set_locked( self::ORIGIN_AUTO, (int) get_current_user_id(), $key );
+			if ( '' === $point ) {
+				return null;
+			}
+			return null === $point ? 'unread' : $point;
+		} finally {
+			self::give_point_lock();
+		}
+	}
+
+	/**
+	 * The confirmation of the role a first point belongs to: bind(), or,
+	 * where none is stored, when the role was confirmed.
+	 *
+	 * @return string
+	 */
+	private static function first_key() {
+		$bind = AB_MCP_Staging::bind();
+		if ( null !== $bind ) {
+			return $bind;
+		}
+		$role = AB_MCP_Staging::record()['role'];
+		return 'at:' . ( null === $role ? 0 : (int) $role['at'] );
+	}
+
+	/**
+	 * Set a point under the short lock of OPTION; the caller holds the
+	 * point lock.
+	 *
+	 * @param string      $origin  ORIGIN_*.
+	 * @param int         $user_id Who.
+	 * @param string|null $first   The confirmation for a first point; null
+	 *                             for any other.
+	 * @return array|string|null The point, 'full', '' where the first point
+	 *                           stands already, null where nothing could be
+	 *                           read or written.
+	 */
+	private static function set_locked( $origin, $user_id, $first ) {
+		$done = self::under_option_lock(
+			static function () use ( $origin, $user_id, $first ) {
+				$state = self::read_state();
+				if ( null === $state ) {
+					return null;
+				}
+				if ( null !== $first && $first === $state['first'] ) {
+					return '';
+				}
+				$fell = self::drop_expired( $state );
+				if ( count( $state['points'] ) >= self::max_points() ) {
+					if ( $fell ) {
+						self::store_fallen( $state );
+					}
+					return 'full';
+				}
+				$now   = time();
+				$facts = self::calls()->post_facts( $now );
+				if ( null === $facts ) {
+					return null;
+				}
+				$user  = get_user_by( 'id', $user_id );
+				$days  = self::days();
+				$point = array(
+					'number'      => $state['next'] + 1,
+					'id'          => self::new_id(),
+					'time'        => $now,
+					'origin'      => self::ORIGIN_HAND === $origin ? self::ORIGIN_HAND : self::ORIGIN_AUTO,
+					'user'        => $user_id,
+					'login'       => $user ? (string) $user->user_login : '',
+					'expires'     => 0 === $days ? 0 : $now + $days * DAY_IN_SECONDS,
+					'max_id'      => $facts['max_id'],
+					'auto_drafts' => $facts['auto_drafts'],
+					'later'       => $facts['later'],
+					'incomplete'  => 0,
+				);
+				$state['points'][ $point['number'] ] = $point;
+				$state['next']                       = $point['number'];
+				if ( null !== $first ) {
+					$state['first'] = $first;
+				}
+				if ( self::ORIGIN_HAND === $point['origin'] ) {
+					// A point saved by hand closes the notes of what fell before.
+					$state['ended']   = null;
+					$state['expired'] = null;
+				}
+				if ( ! self::write_state( $state ) ) {
+					return null;
+				}
+				update_option( self::MARK, '1', true );
+				return $point;
+			}
+		);
+		return $done;
+	}
+
+	/**
+	 * A random id of a point.
+	 *
+	 * @return string 16 hex digits.
+	 */
+	private static function new_id() {
+		try {
+			return bin2hex( random_bytes( 8 ) );
+		} catch ( Throwable $e ) {
+			return substr( md5( uniqid( '', true ) ), 0, 16 );
+		}
+	}
+
+	/**
+	 * ✕: the point falls from OPTION at once; the copy stays as it is. Its
+	 * marks, and the images no mark names any more, go with a later
+	 * clean-up. Not under the point lock: it writes OPTION only.
+	 *
+	 * @param int $number Number of the point.
+	 * @return bool Whether it was there and is gone.
+	 */
+	public static function remove_point( $number ) {
+		return true === self::under_option_lock(
+			static function () use ( $number ) {
+				$state = self::read_state();
+				if ( null === $state || ! isset( $state['points'][ (int) $number ] ) ) {
+					return false;
+				}
+				unset( $state['points'][ (int) $number ] );
+				$state['clean'] = true;
+				return self::store_fallen( $state );
+			}
+		);
+	}
+
+	/**
+	 * The points as the card shows them: those whose time is over fall
+	 * (with the note of line 16), the others stay.
+	 *
+	 * @return array|null As read_state() gives it; null where it could not be read.
+	 */
+	public static function tidy() {
+		$state = self::read_state();
+		if ( null === $state ) {
+			return null;
+		}
+		$probe = $state;
+		if ( ! self::drop_expired( $probe ) ) {
+			return $state;
+		}
+		$done = self::under_option_lock(
+			static function () {
+				$state = self::read_state();
+				if ( null === $state ) {
+					return null;
+				}
+				if ( self::drop_expired( $state ) && ! self::store_fallen( $state ) ) {
+					return null;
+				}
+				return $state;
+			}
+		);
+		return is_array( $done ) ? $done : null;
+	}
+
+	/**
+	 * End the points (A): where the role staging is not confirmed here any
+	 * more, or on activation, nobody recorded what was changed meanwhile.
+	 * DML only, under the short lock of OPTION (build rule 7): the points
+	 * leave OPTION with the note «ended» (count and time, line 47), MARK
+	 * goes to '2', and the clean-up removes marks and images in pieces.
+	 */
+	public static function end_points() {
+		$done = self::under_option_lock(
+			static function () {
+				$state = self::read_state();
+				if ( null === $state ) {
+					return false;
+				}
+				if ( array() !== $state['points'] ) {
+					$state['ended']  = array(
+						'count' => count( $state['points'] ),
+						'at'    => time(),
+						'days'  => 0,
+					);
+					$state['points'] = array();
+					$state['clean']  = true;
+				}
+				return self::store_fallen( $state );
+			}
+		);
+		if ( true !== $done ) {
+			self::log( 'the restore points could not be ended' );
+		}
+	}
+
+	/**
+	 * On activation of the plugin: what was changed while it was off has
+	 * no image, so the points end.
+	 */
+	public static function on_activate() {
+		if ( is_multisite() || '1' !== (string) get_option( self::MARK, '0' ) ) {
+			return;
+		}
+		self::end_points();
+	}
+
+	/* ------------------------------------------------------------ the gate */
+
+	/**
+	 * The gate of run_tool() for restore points (F, point 1, A1 rest): a
+	 * writing tool on a site whose role staging is confirmed here takes the
+	 * point lock, POINT_WAIT seconds at most, even before the two tables
+	 * are there, and keeps it until release() after its call. Under it,
+	 * where points hold here, the first point of the confirmation is set
+	 * where it is missing.
+	 *
+	 * @param string $name Tool.
+	 * @param array  $def  Its definition.
+	 * @return bool|WP_Error True where the lock is held (give it back with
+	 *                       release()), false where none is taken, the
+	 *                       refusal (sentence 37) where it was not had.
+	 */
+	public static function gate( $name, array $def ) {
+		if ( AB_MCP_Tool_Registry::is_read_only( $name, $def ) || AB_MCP_Staging::ROLE_STAGING !== AB_MCP_Staging::role() ) {
+			return false;
+		}
+		if ( ! self::take_point_lock( self::POINT_WAIT ) ) {
+			return new WP_Error( 'ab_mcp_restore_busy', __( 'Nothing was changed: another change is running on this staging copy right now, for example going back to a restore point. Wait a minute, then call this tool again.', 'alphabridge-mcp' ) );
+		}
+		if ( '' === self::applies() ) {
+			$first = self::first_point();
+			if ( is_string( $first ) ) {
+				self::log( 'the first restore point of this staging copy was not set (' . $first . ')' );
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * Give the point lock of gate() back.
+	 *
+	 * @param bool|WP_Error $held What gate() returned.
+	 */
+	public static function release( $held ) {
+		if ( true === $held ) {
+			self::give_point_lock();
+		}
+	}
+
+	/* ----------------------------------------------------------- clean-up */
+
+	/**
+	 * admin_init (wp-admin, admin-ajax, the heartbeat): a piece of the
+	 * clean-up, under the point lock without waiting; where another holds
+	 * it, a later call cleans (PB4). Nothing where no point stood.
+	 */
+	public static function clean_on_admin() {
+		$mark = (string) get_option( self::MARK, '0' );
+		if ( ( '1' !== $mark && '2' !== $mark ) || is_multisite() ) {
+			return;
+		}
+		if ( '1' === $mark ) {
+			// Points stand: only where one fell is anything to remove.
+			$state = self::read_state();
+			if ( null === $state || ! $state['clean'] ) {
+				return;
+			}
+		}
+		if ( ! self::take_point_lock( 0 ) ) {
+			return;
+		}
+		try {
+			self::clean_locked();
+		} finally {
+			self::give_point_lock();
+		}
+	}
+
+	/**
+	 * Remove, where OPTION notes «to clean» or MARK is '2', a piece of at
+	 * most CLEAN_ROWS rows per table: the marks of points that are not
+	 * there any more, and the images no mark names that are older than
+	 * CLEAN_AGE (each REPLACE renews the time of an image, n2: so no
+	 * clean-up takes an image whose mark is being made). Where both are
+	 * done, «to clean» goes, and after an end with both tables empty MARK
+	 * goes to '0'. Never in a hook of a change, never in a transaction; the
+	 * caller holds the point lock.
+	 */
+	private static function clean_locked() {
+		$mark  = (string) get_option( self::MARK, '0' );
+		$state = self::read_state();
+		if ( null === $state || ( '2' !== $mark && ! $state['clean'] ) ) {
+			return;
+		}
+		if ( ! self::available() ) {
+			return;
+		}
+		$numbers = array_keys( $state['points'] );
+		$marks   = self::calls()->clean_marks( $numbers, self::CLEAN_ROWS );
+		$images  = self::calls()->clean_images( time() - self::CLEAN_AGE, self::CLEAN_ROWS );
+		if ( null === $marks || null === $images || $marks >= self::CLEAN_ROWS || $images >= self::CLEAN_ROWS ) {
+			return;
+		}
+		$left = self::calls()->leftovers();
+		if ( null === $left || $left['unmarked'] > 0 ) {
+			return;
+		}
+		if ( '2' === $mark && 0 === $left['marks'] && array() === $state['points'] ) {
+			update_option( self::MARK, '0', true );
+		}
+		if ( $state['clean'] ) {
+			self::under_option_lock(
+				static function () use ( $numbers ) {
+					$now = self::read_state();
+					// A point that fell meanwhile leaves marks: keep the note.
+					if ( null !== $now && array_keys( $now['points'] ) === $numbers ) {
+						$now['clean'] = false;
+						self::write_state( $now );
+					}
+				}
+			);
+		}
+	}
+
+	/**
+	 * How many objects changed since each point: those with a mark of it,
+	 * and the posts made after it (not auto-drafts, nothing of list c).
+	 *
+	 * @param array $points By number.
+	 * @return array<int,int>|null Null where it could not be read.
+	 */
+	public static function changes( array $points ) {
+		self::load();
+		return self::calls()->changes( $points, array_merge( AB_MCP_Sync_Exclusions::POST_TYPES, self::SKIP_TYPES ) );
 	}
 
 	/* ---------------------------------------------------------- write back */
@@ -1189,7 +1931,7 @@ final class AB_MCP_Restore_Points {
 	 */
 	public static function available() {
 		if ( null === self::$status ) {
-			self::$status = ! is_multisite() && (string) self::VERSION === (string) get_option( self::DB_OPTION, '' ) && array() === self::check();
+			self::$status = ! is_multisite() && (string) self::VERSION === (string) get_option( self::DB_OPTION, '' ) && array() === self::calls()->problems();
 		}
 		return self::$status;
 	}
@@ -1261,9 +2003,286 @@ final class AB_MCP_Restore_Points {
 
 /**
  * The calls of the restore points to the database that a test can stand in
- * for: reading a post, writing the pieces of an image, writing marks.
+ * for: reading a post, writing the pieces of an image, writing marks; the
+ * named locks; OPTION and its short lock, read and written raw; what
+ * applies() asks of the server; the facts of a new point; the counts of the
+ * card; the clean-up.
  */
 final class AB_MCP_Restore_Points_Calls {
+
+	/** @var string|null The name of the point lock, once per request. */
+	private static $point_lock = null;
+
+	/** @var string|null|false What SELECT VERSION() answered, once per request (false: not yet asked). */
+	private static $version = false;
+
+	/**
+	 * Take a named lock of the database.
+	 *
+	 * @param string $name    Name.
+	 * @param int    $seconds Seconds to wait at most.
+	 * @return bool Whether this connection holds it now.
+	 */
+	public function lock( $name, $seconds ) {
+		global $wpdb;
+		return '1' === (string) $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK( %s, %d )', $name, (int) $seconds ) );
+	}
+
+	/**
+	 * Give a named lock back.
+	 *
+	 * @param string $name Name.
+	 */
+	public function unlock( $name ) {
+		global $wpdb;
+		$wpdb->query( $wpdb->prepare( 'SELECT RELEASE_LOCK( %s )', $name ) );
+	}
+
+	/**
+	 * The name of the point lock (AB_MCP_Restore_Points::point_lock_name()),
+	 * read once per request.
+	 *
+	 * @return string
+	 */
+	public function point_lock_name() {
+		if ( null === self::$point_lock ) {
+			self::$point_lock = AB_MCP_Restore_Points::point_lock_name();
+		}
+		return self::$point_lock;
+	}
+
+	/**
+	 * OPTION as stored, past every cache.
+	 *
+	 * @return string|null The value, '' where there is no row, null where it could not be read.
+	 */
+	public function points_row() {
+		global $wpdb;
+		$rows = self::select( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", AB_MCP_Restore_Points::OPTION ) );
+		if ( null === $rows ) {
+			return null;
+		}
+		return isset( $rows[0]['option_value'] ) ? (string) $rows[0]['option_value'] : '';
+	}
+
+	/**
+	 * Write OPTION raw, not autoloaded (as add_option() writes a row).
+	 *
+	 * @param string $value Serialized value.
+	 * @return bool Whether the command ran.
+	 */
+	public function write_points_row( $value ) {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- the points, raw and past every cache.
+		$done = $wpdb->query( $wpdb->prepare( "INSERT INTO {$wpdb->options} ( option_name, option_value, autoload ) VALUES ( %s, %s, 'no' ) ON DUPLICATE KEY UPDATE option_value = VALUES( option_value )", AB_MCP_Restore_Points::OPTION, (string) $value ) );
+		wp_cache_delete( AB_MCP_Restore_Points::OPTION, 'options' );
+		return false !== $done && '' === (string) $wpdb->last_error;
+	}
+
+	/**
+	 * Take the short lock of OPTION: its row, inserted where it is missing,
+	 * taken over where it is older than OPTION_LOCK_STALE seconds; tried
+	 * 25 times in half a second.
+	 *
+	 * @return bool Whether it is held now.
+	 */
+	public function option_lock() {
+		global $wpdb;
+		$name = AB_MCP_Restore_Points::OPTION_LOCK;
+		for ( $i = 0; $i < 25; $i++ ) {
+			$now = time();
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- the unique key on option_name lets one request in.
+			$wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$wpdb->options} ( option_name, option_value, autoload ) VALUES ( %s, %s, 'no' )", $name, (string) $now ) );
+			if ( 1 === (int) $wpdb->rows_affected && '' === (string) $wpdb->last_error ) {
+				return true;
+			}
+			$since = (int) $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", $name ) );
+			if ( $since > 0 && $now - $since > AB_MCP_Restore_Points::OPTION_LOCK_STALE ) {
+				// Left behind by a request that ended: taken over only by the
+				// one whose compare-and-swap succeeds.
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- see above.
+				$wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = %s AND option_value = %s", (string) $now, $name, (string) $since ) );
+				if ( 1 === (int) $wpdb->rows_affected ) {
+					return true;
+				}
+			}
+			usleep( 20000 );
+		}
+		return false;
+	}
+
+	/**
+	 * Give the short lock of OPTION back.
+	 */
+	public function option_unlock() {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- see option_lock().
+		$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name = %s", AB_MCP_Restore_Points::OPTION_LOCK ) );
+	}
+
+	/**
+	 * What is missing of the two tables (AB_MCP_Restore_Points::check()).
+	 *
+	 * @return string[]
+	 */
+	public function problems() {
+		return AB_MCP_Restore_Points::check();
+	}
+
+	/**
+	 * The engine of each table of the content and of the two tables.
+	 *
+	 * @return array<string,string>|null Full name => engine ('' where the
+	 *                                   table is not listed); null where it
+	 *                                   could not be read.
+	 */
+	public function table_engines() {
+		global $wpdb;
+		$names = array();
+		foreach ( AB_MCP_Restore_Points::CONTENT_TABLES as $table ) {
+			$names[] = (string) $wpdb->$table;
+		}
+		$names[] = AB_MCP_Restore_Points::table( 'marks' );
+		$names[] = AB_MCP_Restore_Points::table( 'images' );
+		$in      = implode( ', ', array_fill( 0, count( $names ), '%s' ) );
+		$rows    = self::select( $wpdb->prepare( "SELECT TABLE_NAME AS name, ENGINE AS engine FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN ( $in )", $names ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- placeholders built above.
+		if ( null === $rows ) {
+			return null;
+		}
+		$out = array_fill_keys( $names, '' );
+		foreach ( $rows as $row ) {
+			$out[ (string) $row['name'] ] = (string) $row['engine'];
+		}
+		return $out;
+	}
+
+	/**
+	 * What SELECT VERSION() answered, once per request.
+	 *
+	 * @return string|null
+	 */
+	public function server_version() {
+		global $wpdb;
+		if ( false === self::$version ) {
+			$answer         = $wpdb->get_var( 'SELECT VERSION()' );
+			self::$version = is_string( $answer ) ? $answer : null;
+		}
+		return self::$version;
+	}
+
+	/**
+	 * What a new point notes of the posts: the highest id, the auto-drafts,
+	 * the posts whose time of change lies after $time (PA2).
+	 *
+	 * @param int $time The time of the point.
+	 * @return array{max_id:int,auto_drafts:int[],later:int[]}|null
+	 */
+	public function post_facts( $time ) {
+		global $wpdb;
+		$max   = self::select( "SELECT MAX(ID) AS id FROM {$wpdb->posts}" );
+		$auto  = self::select( "SELECT ID FROM {$wpdb->posts} WHERE post_status = 'auto-draft' ORDER BY ID" );
+		$later = self::select( $wpdb->prepare( "SELECT ID FROM {$wpdb->posts} WHERE post_modified_gmt > %s ORDER BY ID", gmdate( 'Y-m-d H:i:s', (int) $time ) ) );
+		if ( null === $max || null === $auto || null === $later ) {
+			return null;
+		}
+		$ids = static function ( array $rows ) {
+			return array_map(
+				static function ( $row ) {
+					return (int) $row['ID'];
+				},
+				$rows
+			);
+		};
+		return array(
+			'max_id'      => isset( $max[0]['id'] ) ? (int) $max[0]['id'] : 0,
+			'auto_drafts' => $ids( $auto ),
+			'later'       => $ids( $later ),
+		);
+	}
+
+	/**
+	 * See AB_MCP_Restore_Points::changes().
+	 *
+	 * @param array    $points By number.
+	 * @param string[] $skip   Post types never recorded (list c).
+	 * @return array<int,int>|null
+	 */
+	public function changes( array $points, array $skip ) {
+		global $wpdb;
+		$out = array_fill_keys( array_keys( $points ), 0 );
+		if ( array() === $points ) {
+			return $out;
+		}
+		$table = AB_MCP_Restore_Points::table( 'marks' );
+		$rows  = self::select( "SELECT point, COUNT(*) AS n FROM `$table` WHERE point IN ( " . implode( ', ', array_map( 'intval', array_keys( $points ) ) ) . ' ) GROUP BY point' );
+		if ( null === $rows ) {
+			return null;
+		}
+		foreach ( $rows as $row ) {
+			$out[ (int) $row['point'] ] = (int) $row['n'];
+		}
+		$types = implode( ', ', array_fill( 0, count( $skip ), '%s' ) );
+		foreach ( $points as $number => $point ) {
+			$made = 'ID > ' . (int) $point['max_id'] . ( array() === $point['auto_drafts'] ? '' : ' OR ID IN ( ' . implode( ', ', array_map( 'intval', $point['auto_drafts'] ) ) . ' )' );
+			$rows = self::select( $wpdb->prepare( "SELECT COUNT(*) AS n FROM {$wpdb->posts} WHERE ( $made ) AND post_status <> 'auto-draft' AND post_type NOT IN ( $types )", $skip ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- numbers cast, placeholders built above.
+			if ( null === $rows ) {
+				return null;
+			}
+			$out[ $number ] += isset( $rows[0]['n'] ) ? (int) $rows[0]['n'] : 0;
+		}
+		return $out;
+	}
+
+	/**
+	 * Remove at most $limit marks of points that are not there any more.
+	 *
+	 * @param int[] $numbers The points that are.
+	 * @param int   $limit   Rows.
+	 * @return int|null Rows removed; null where the command did not run.
+	 */
+	public function clean_marks( array $numbers, $limit ) {
+		global $wpdb;
+		$table = AB_MCP_Restore_Points::table( 'marks' );
+		$where = array() === $numbers ? '' : ' WHERE point NOT IN ( ' . implode( ', ', array_map( 'intval', $numbers ) ) . ' )';
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery -- our own table, numbers cast.
+		$done = $wpdb->query( $wpdb->prepare( "DELETE FROM `$table`$where LIMIT %d", (int) $limit ) );
+		return false === $done || '' !== (string) $wpdb->last_error ? null : (int) $done;
+	}
+
+	/**
+	 * Remove at most $limit rows of images no mark names, older than $before.
+	 *
+	 * @param int $before Time.
+	 * @param int $limit  Rows.
+	 * @return int|null Rows removed; null where the command did not run.
+	 */
+	public function clean_images( $before, $limit ) {
+		global $wpdb;
+		$images = AB_MCP_Restore_Points::table( 'images' );
+		$marks  = AB_MCP_Restore_Points::table( 'marks' );
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery -- our own tables by their fixed names.
+		$done = $wpdb->query( $wpdb->prepare( "DELETE FROM `$images` WHERE `time` < %d AND NOT EXISTS ( SELECT 1 FROM `$marks` AS m WHERE m.sha = `$images`.sha ) LIMIT %d", (int) $before, (int) $limit ) );
+		return false === $done || '' !== (string) $wpdb->last_error ? null : (int) $done;
+	}
+
+	/**
+	 * What is left: all marks, and the rows of images no mark names.
+	 *
+	 * @return array{marks:int,unmarked:int}|null
+	 */
+	public function leftovers() {
+		$images = AB_MCP_Restore_Points::table( 'images' );
+		$marks  = AB_MCP_Restore_Points::table( 'marks' );
+		$all    = self::select( "SELECT COUNT(*) AS n FROM `$marks`" );
+		$loose  = self::select( "SELECT COUNT(*) AS n FROM `$images` WHERE NOT EXISTS ( SELECT 1 FROM `$marks` AS m WHERE m.sha = `$images`.sha )" );
+		if ( null === $all || null === $loose ) {
+			return null;
+		}
+		return array(
+			'marks'    => (int) $all[0]['n'],
+			'unmarked' => (int) $loose[0]['n'],
+		);
+	}
 
 	/**
 	 * A post as stored: its row, its meta rows with NULL as NULL, its
