@@ -365,7 +365,8 @@ final class AB_MCP_Put_Live {
 	 * A step of a click in phase take (each POST of the page, or a new
 	 * click of the person): its open chain, one piece; its chain at an end,
 	 * the fetching for the next round, then the round. A click that stopped
-	 * or rests goes on with a fresh fetching (H2): set and goal stay.
+	 * or rests goes on with a fresh fetching (H2): set and goal stay; an
+	 * open run of its chain goes to its end before (F3).
 	 *
 	 * @param array[]     $entries The entries.
 	 * @param int         $at      The entry of the click.
@@ -396,6 +397,14 @@ final class AB_MCP_Put_Live {
 		if ( ! $fresh && empty( $e['fetch'] ) && is_array( $chain ) && $chain['open'] ) {
 			$entries[ $at ] = $e;
 			return self::chain_step( $entries, $at );
+		}
+		if ( empty( $e['fetch'] ) && is_array( $chain ) && '' === (string) $chain['held'] && (int) $chain['run'] > 0 ) {
+			// A run of the click that a request left open goes on to its
+			// end first, also where the click stopped or rests (the
+			// fetching refuses while a run is open); then the click fetches
+			// anew (F3 of GitHub Codex on #206).
+			$entries[ $at ] = $e;
+			return self::chain_step( $entries, $at, true );
 		}
 		$e = self::took( $e );
 		if ( empty( $e['fetch'] ) ) {
@@ -430,12 +439,13 @@ final class AB_MCP_Put_Live {
 
 	/**
 	 * A round (A3, A4, H1, H2): what choose() gives over the fetched report,
-	 * without what this click wrote already (it waits: again) and without
-	 * every row changed on both sites whose pair is not in set or whose
-	 * version on the live site is no longer the one of the question (it is
-	 * not replaced and waits: kept), its print computed again; where it
-	 * holds something the question counted that the click did not take
-	 * yet, its chain, kept in the entry before it begins, and its first
+	 * without what this click wrote already (it waits: again), without what
+	 * the question did not count (goal; new on the copy since, it waits for
+	 * the next click: F1 of GitHub Codex on #206) and without every row
+	 * changed on both sites whose pair is not in set or whose version on
+	 * the live site is no longer the one of the question (it is not
+	 * replaced and waits: kept), its print computed again; where something
+	 * is left, its chain, kept in the entry before it begins, and its first
 	 * piece; else the click is done.
 	 *
 	 * @param array[]    $entries The entries.
@@ -456,7 +466,6 @@ final class AB_MCP_Put_Live {
 		$e['wait'] = (int) ( $in['unpaired']['put']['wait'] ?? $e['wait'] );
 		$source    = null;
 		$goes      = array();
-		$counts    = false;
 		foreach ( (array) $all['goes'] as $one ) {
 			$n   = (int) $one['n'];
 			$row = isset( $one['choice'] ) ? (array) ( $rows[ $n ] ?? array() ) : array();
@@ -464,6 +473,11 @@ final class AB_MCP_Put_Live {
 			if ( isset( $e['took'][ $key ] ) ) {
 				// Written by this click already (H1): not twice, it waits.
 				$e['again'][ $key ] = true;
+				continue;
+			}
+			if ( ! isset( $e['goal'][ $key ] ) ) {
+				// Not counted by the question (new on the copy since): it
+				// waits for the next click (F1 of GitHub Codex on #206).
 				continue;
 			}
 			if ( isset( $one['choice'] ) ) {
@@ -476,10 +490,9 @@ final class AB_MCP_Put_Live {
 				}
 			}
 			$goes[] = $one;
-			$counts = $counts || isset( $e['goal'][ $key ] );
 		}
 		$entries[ $at ] = $e;
-		if ( ! $counts ) {
+		if ( array() === $goes ) {
 			return self::end( $entries, $at );
 		}
 		if ( count( $e['rounds'] ) >= max( 1, (int) $e['count']['n'] ) ) {
@@ -514,16 +527,18 @@ final class AB_MCP_Put_Live {
 
 	/**
 	 * One piece of the chain of the last round (AB_MCP_Transfer_All::
-	 * put_step()); the chain itself keeps its runs before they write.
+	 * put_step()); the chain itself keeps its runs before they write. With
+	 * $finish only its open run goes on (take(), F3).
 	 *
 	 * @param array[] $entries The entries.
 	 * @param int     $at      The entry of the click.
+	 * @param bool    $finish  Whether only the open run of the chain goes on.
 	 * @return string
 	 */
-	private static function chain_step( array $entries, $at ) {
+	private static function chain_step( array $entries, $at, $finish = false ) {
 		$e     = $entries[ $at ];
 		$round = end( $e['rounds'] );
-		AB_MCP_Transfer_All::put_step( (string) $e['id'], (string) $round['print'] );
+		AB_MCP_Transfer_All::put_step( (string) $e['id'], (string) $round['print'], $finish );
 		$e['moved']     = time();
 		$entries[ $at ] = self::took( $e );
 		self::save( $entries );

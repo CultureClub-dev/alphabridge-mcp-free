@@ -1260,4 +1260,84 @@ final class PutLiveTest extends TestCase {
 		self::assertCount( 1, $click['rounds'], 'The round without its chain counts no more.' );
 		self::assertStringContainsString( '(2 changes)', self::card() );
 	}
+
+	/**
+	 * F1 of GitHub Codex on #206. Prüft, with a parent and its child new on
+	 * staging (two rounds: the plan holds the child back while its parent
+	 * is missing on the live site): a page published on the copy while
+	 * round 1 goes on does not go live in round 2, which takes only what
+	 * the question counted (the child); the click ends with sentence 13 and
+	 * «(2 changes)», and the card counts the new page as not live yet
+	 * (sentence 2), for the next click.
+	 * Sonst: red at 4f606855, the new page goes live with the child.
+	 */
+	public function testALaterRoundTakesOnlyWhatTheQuestionCounted(): void {
+		self::pair();
+		AB_MCP_Transfer::load();
+		self::fetch();
+		$b = self::b( array( array( 'op' => 'insert_post', 'args' => self::args( 'page', 'eltern', 'Eltern.' ), 'as' => 'eltern' ) ) );
+		self::b( array( array( 'op' => 'insert_post', 'args' => self::args( 'page', 'kind', 'Kind.', array( 'post_parent' => (int) $b['eltern'] ) ), 'as' => 'kind' ) ) );
+		$click = self::asked();
+		self::assertSame( array( 'n' => 2, 'm' => 0 ), $click['count'] );
+		$meanwhile = static function (): void {
+			self::assertCount( 1, self::click_now()['rounds'], 'Round 1 goes on.' );
+			self::b( array( array( 'op' => 'insert_post', 'args' => self::args( 'page', 'daneben', 'Daneben.' ), 'as' => 'daneben' ) ) );
+		};
+		$said  = self::put_live( (string) $click['print'], $meanwhile );
+		$click = self::click_now();
+		self::assertSame( 'done', $click['phase'], (string) wp_json_encode( array( $click['held'], $click['rounds'] ) ) );
+		self::assertGreaterThanOrEqual( 2, count( $click['rounds'] ) );
+		self::assertSame( array( 'eltern', 'kind' ), self::published(), 'The page published on the copy meanwhile is not live.' );
+		self::assertSame( array(), get_posts( array( 'name' => 'daneben', 'post_type' => 'page', 'post_status' => 'any' ) ), 'Not even as a draft.' );
+		self::assertSame( 'Live. Your visitors see it now.', end( $said ) );
+		$text = self::card();
+		self::assertStringContainsString( '(2 changes)', $text );
+		self::assertStringContainsString( '1 change on the copy, not live yet.', $text, 'The new page waits for the next click, counted.' );
+	}
+
+	/**
+	 * F3 of GitHub Codex on #206. Prüft, with two new pages: a request ended
+	 * while the run of the second piece was open (begun, in its piece, one
+	 * step written), and the person comes back after FRESH: «Put this state
+	 * live» goes on with that run of the click to its end, without stopping
+	 * at the fetching (which refuses while a run is open); then the click
+	 * fetches anew and ends with sentence 13, both pages live.
+	 * Sonst: red at 4f606855, the click stops with the sentence of the
+	 * fetching and its run stays open, with every further click as well.
+	 */
+	public function testAClickThatRestsEndsItsOwnOpenRunBeforeItFetches(): void {
+		self::new_pages( 2 );
+		$click = self::asked();
+		self::assertSame( '', self::put( 'go', (string) $click['print'] ) );
+		$k = self::next_piece();
+		self::keep_piece( 0, $k, array( 'begins' => time() ) );
+		$run = self::begin_piece( $k );
+		self::keep_piece( 0, $k, array( 'run' => $run ) );
+		$next = \AB_MCP_Staging_Gate::as_person( static fn() => \AB_MCP_Sync_Push::call( array( 'action' => 'next', 'run_id' => $run ) ) );
+		self::assertIsArray( $next, is_wp_error( $next ) ? $next->get_error_message() : '' );
+		self::assertSame( 'open', AB_MCP_Sync_Run::get( $run )['state'] );
+		// The person comes back after FRESH: the click and its chain rest.
+		$old = time() - AB_MCP_Transfer_All::FRESH - 60;
+		self::keep_click( array( 'moved' => $old ) );
+		$chains              = self::chains();
+		$chains[0]['moved'] = $old;
+		update_option( AB_MCP_Transfer_All::OPTION, $chains, false );
+
+		for ( $i = 0; $i < 10 && 'open' === AB_MCP_Sync_Run::get( $run )['state']; $i++ ) {
+			$said = self::put();
+			$e    = self::click_now();
+			self::assertIsString( $said, is_wp_error( $said ) ? $said->get_error_message() : '' );
+			self::assertEmpty( $e['stop'], 'The click does not stop at the fetching: ' . $e['held'] );
+			self::assertEmpty( $e['fetch'], 'No fetching while its run is open.' );
+		}
+		self::assertSame( 'closed_done', AB_MCP_Sync_Run::get( $run )['state'], 'The click ended its own run first.' );
+
+		self::put_live( (string) $click['print'], null, false );
+		$e = self::click_now();
+		self::assertSame( 'done', $e['phase'], (string) wp_json_encode( array( $e['held'], $e['rounds'] ) ) );
+		self::assertEmpty( $e['stop'] );
+		self::assertSame( array( 'neu1', 'neu2' ), self::published() );
+		self::assertNotSame( (string) $click['report_id'], (string) AB_MCP_Transfer::view()['entrance']['report']['report_id'], 'Then the click fetched anew.' );
+		self::assertStringContainsString( '(2 changes)', self::card() );
+	}
 }

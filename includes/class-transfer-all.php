@@ -466,13 +466,16 @@ final class AB_MCP_Transfer_All {
 	 * One step of the open chain of a click of «Put this state live» with
 	 * $print: its next piece (one()), as a step of take() takes it. Only with
 	 * the lock of the chains held by the caller. Null where the person has
-	 * no such chain.
+	 * no such chain. With $finish only the run of its next piece goes on,
+	 * also in a chain that ended by its age (M2), and the chain keeps that
+	 * age: it begins no piece more (F3 of GitHub Codex on #206).
 	 *
-	 * @param string $put   The click.
-	 * @param string $print The print of its round.
+	 * @param string $put    The click.
+	 * @param string $print  The print of its round.
+	 * @param bool   $finish Whether only the open run of the chain goes on.
 	 * @return array|null answer (of the piece, null for none), chain (put_status()).
 	 */
-	public static function put_step( $put, $print ) {
+	public static function put_step( $put, $print, $finish = false ) {
 		$chains = self::chains();
 		$me     = (int) get_current_user_id();
 		foreach ( $chains as $at => $one ) {
@@ -481,8 +484,12 @@ final class AB_MCP_Transfer_All {
 			}
 			$chain  = self::settle( self::assigned_kept( $chains, $at ), true );
 			$answer = null;
-			if ( self::open( $chain ) ) {
+			$left   = array_values( array_filter( $chain['goes'], static fn( array $piece ): bool => '' === (string) $piece['is'] ) );
+			$own    = $finish && '' === (string) $chain['held'] && (int) ( $left[0]['run'] ?? 0 ) > 0;
+			if ( $own || ( ! $finish && self::open( $chain ) ) ) {
+				$moved                  = (int) $chain['moved'];
 				list( $chain, $answer ) = self::one( $chain, $chains, $at );
+				$chain['moved']         = $own ? $moved : $chain['moved'];
 			}
 			$chains[ $at ] = $chain;
 			self::save( $chains );
