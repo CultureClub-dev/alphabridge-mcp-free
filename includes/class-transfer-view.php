@@ -695,20 +695,32 @@ final class AB_MCP_Transfer_View {
 
 	/**
 	 * The question in the card (sentences 5 to 7) with «Yes, put live» and
-	 * «Cancel», one form with the nonce bound to its print.
+	 * «Cancel», one form with the nonce bound to its print. Sentence 6
+	 * counts only what becomes visible; what is not published on the copy
+	 * has sentence 27 (B8 after Codex at the end of P).
 	 *
 	 * @param array $click AB_MCP_Put_Live::shown() click.
 	 * @return string HTML, escaped.
 	 */
 	private static function put_question( array $click ) {
-		$print = (string) $click['print'];
-		$html  = '<div class="ab-ready__ask"><p class="ab-ready__title">' . esc_html__( 'Put this state live?', 'alphabridge-mcp' ) . '</p>';
-		/* translators: %d: changes from the copy. */
-		$html .= '<p>' . esc_html( sprintf( _n( '%d change from the copy becomes visible to your visitors.', '%d changes from the copy become visible to your visitors.', (int) $click['n'], 'alphabridge-mcp' ), (int) $click['n'] ) );
+		$print  = (string) $click['print'];
+		$hidden = min( (int) $click['n'], (int) ( $click['h'] ?? 0 ) );
+		$seen   = (int) $click['n'] - $hidden;
+		$said   = array();
+		if ( $seen > 0 || 0 === $hidden ) {
+			/* translators: %d: changes from the copy. */
+			$said[] = sprintf( _n( '%d change from the copy becomes visible to your visitors.', '%d changes from the copy become visible to your visitors.', $seen, 'alphabridge-mcp' ), $seen );
+		}
+		if ( $hidden > 0 ) {
+			/* translators: %d: changes not published on the copy. */
+			$said[] = sprintf( _n( '%d change goes to the live site unpublished, as on the copy: your visitors do not see it.', '%d changes go to the live site unpublished, as on the copy: your visitors do not see them.', $hidden, 'alphabridge-mcp' ), $hidden );
+		}
 		if ( (int) $click['m'] > 0 ) {
 			/* translators: %d: changes also changed on the live site. */
-			$html .= ' ' . esc_html( sprintf( _n( '%d of them was also changed on the live site: the copy replaces it there.', '%d of them were also changed on the live site: the copy replaces them there.', (int) $click['m'], 'alphabridge-mcp' ), (int) $click['m'] ) );
+			$said[] = sprintf( _n( '%d of them was also changed on the live site: the copy replaces it there.', '%d of them were also changed on the live site: the copy replaces them there.', (int) $click['m'], 'alphabridge-mcp' ), (int) $click['m'] );
 		}
+		$html  = '<div class="ab-ready__ask"><p class="ab-ready__title">' . esc_html__( 'Put this state live?', 'alphabridge-mcp' ) . '</p>';
+		$html .= '<p>' . esc_html( implode( ' ', $said ) );
 		$html .= '</p><form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">' . wp_nonce_field( 'ab_mcp_put_live_' . $print, '_wpnonce', true, false );
 		$html .= '<input type="hidden" name="action" value="ab_mcp_put_live"><input type="hidden" name="state" value="' . esc_attr( $print ) . '">';
 		$html .= '<p><button class="ab-btn" name="do" value="go">' . esc_html__( 'Yes, put live', 'alphabridge-mcp' ) . '</button> <button class="ab-btn ab-btn--ghost" name="do" value="cancel">' . esc_html__( 'Cancel', 'alphabridge-mcp' ) . '</button></p></form>';

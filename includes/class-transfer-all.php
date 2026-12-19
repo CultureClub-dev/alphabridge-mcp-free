@@ -1127,10 +1127,12 @@ final class AB_MCP_Transfer_All {
 	 * begin_run_back()), which writes nothing here; (3) way, its run, stands
 	 * in it, kept; (4) only then it goes on (AB_MCP_Transfer::go_on()). A
 	 * run whose way back stands in it and is not closed goes on with it.
-	 * $keep keeps the way back each time ((1), (3)).
+	 * $keep keeps the way back each time ((1), (3)); where it gives a
+	 * WP_Error back (the Undo, whose click this site did not keep; A2 after
+	 * Codex at the end of P), nothing goes on and that is the answer.
 	 *
 	 * @param array    $back The way back of the chain.
-	 * @param callable $keep Keeps the way back: function ( array $back ).
+	 * @param callable $keep Keeps the way back: function ( array $back ), a WP_Error where it was not kept.
 	 * @return array{0:array,1:string|WP_Error|null} The way back and the answer of the step.
 	 */
 	private static function back_one( array $back, callable $keep ) {
@@ -1147,7 +1149,11 @@ final class AB_MCP_Transfer_All {
 				// (1) The time its way back begins stands in it before that run is made.
 				$back['runs'][ $k ]['begins'] = self::now();
 				$back['moved']                = time();
-				$keep( $back );
+				$kept                         = $keep( $back );
+				if ( is_wp_error( $kept ) ) {
+					unset( $back['runs'][ $k ]['begins'] );
+					return array( $back, $kept );
+				}
 				$begun         = AB_MCP_Transfer::begin_run_back( (int) $one['run'], (string) $one['state'], true, $one['steps'] ?? null );
 				$back['moved'] = time();
 				if ( is_wp_error( $begun ) ) {
@@ -1160,7 +1166,11 @@ final class AB_MCP_Transfer_All {
 				// (3) Its run stands in it before its steps write.
 				$way                       = (int) $begun;
 				$back['runs'][ $k ]['way'] = $way;
-				$keep( $back );
+				$kept                      = $keep( $back );
+				if ( is_wp_error( $kept ) ) {
+					// Begun, not kept: it does not go on; the next step finds it by begins (back_assigned()).
+					return array( $back, $kept );
+				}
 			}
 			$answer        = AB_MCP_Transfer::go_on( $way );
 			$back['moved'] = time();
@@ -1242,7 +1252,7 @@ final class AB_MCP_Transfer_All {
 	 * @param int        $user Its person.
 	 * @param string     $seed The print of the click (the print of the Undo).
 	 * @param array|null $back The Undo as kept; null before its first step.
-	 * @param callable   $keep Keeps the Undo: function ( array $back ).
+	 * @param callable   $keep Keeps the Undo: function ( array $back ), a WP_Error where it was not kept (back_one()).
 	 * @return array{0:array,1:string|WP_Error|null} The Undo and the answer of the step.
 	 */
 	public static function put_back( $put, $user, $seed, $back, callable $keep ) {
@@ -1755,7 +1765,10 @@ final class AB_MCP_Transfer_All {
 	 * the one a request that ended early left (A1, A2), read over the runs
 	 * of the site, the newest first, until one made before $begins
 	 * (AB_MCP_Sync_Run::page(), as AB_MCP_Transfer::taken() reads them); 0
-	 * for none. Reads only.
+	 * for none. Only one made at most LOCK_TTL after $begins: the step that
+	 * kept begins makes its run while it holds the lock of the chains, so a
+	 * run made later (the row of the piece taken over by hand) is never
+	 * that run (A1 after Codex at the end of P). Reads only.
 	 *
 	 * @param int      $user   The person.
 	 * @param int      $begins When it began.
@@ -1775,7 +1788,7 @@ final class AB_MCP_Transfer_All {
 				if ( (int) $run['created'] < (int) $begins ) {
 					return $found;
 				}
-				if ( (int) $run['user_id'] === (int) $user && AB_MCP_Sync_AI_Run::of_person( $run ) && $match( $run ) ) {
+				if ( (int) $run['created'] - (int) $begins <= self::LOCK_TTL && (int) $run['user_id'] === (int) $user && AB_MCP_Sync_AI_Run::of_person( $run ) && $match( $run ) ) {
 					$found = (int) $run['run_id'];
 				}
 			}

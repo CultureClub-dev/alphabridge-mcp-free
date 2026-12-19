@@ -13,7 +13,8 @@
  * begun, moved (its last step), phase (check: fetching for the question;
  * confirm: the question stands; take: the rounds; done; undone), stop and
  * held (where it stopped and the sentence of the cause, '' for none),
- * report_id, count (n and m of the question), set (every conflict of an
+ * report_id, count (n and m of the question), hidden (how many of n are
+ * not published on the copy; B8 after Codex), set (every conflict of an
  * active pair of the whole report the question confirmed, by its pair,
  * with the fingerprint of its version on the live site then: the hash
  * its writer reads, as Take all back compares it), goal (the key of
@@ -25,8 +26,11 @@
  * the copy did not replace because it was changed on the live site after
  * the question or was not in it, by key: its live object), again (what
  * the click wrote and the copy changed again, which waits), done (the
- * changes that went live), left and named (what waits at the end: the
- * number of sentence 17, the titles of sentence 21), ended; undo (its
+ * changes that went live), wait (the rows of the last fetched report
+ * that wait for their own button: unclear pairs and rows changed on both
+ * sites outside set, which sentence 17 counts as well; B7 after Codex at
+ * the end of P), left and named (what waits at the end: the number of
+ * sentence 17, the titles of sentence 21), ended; undo (its
  * Undo as AB_MCP_Transfer_All::put_back() keeps it, null before) and
  * undone (the time the Undo took every run back, 0 before; phase undone
  * from its first step on).
@@ -168,11 +172,13 @@ final class AB_MCP_Put_Live {
 		}
 		$e = null === $at ? null : $entries[ $at ];
 		if ( 'cancel' === $do ) {
-			// «Cancel» ends the question without a run.
-			if ( null !== $e && 'confirm' === $e['phase'] && hash_equals( (string) $e['print'], $print ) ) {
-				unset( $entries[ $at ] );
-				self::save( $entries );
+			// «Cancel» ends the question without a run; where the page showed
+			// a question that no longer stands, it says so (B6 after Codex).
+			if ( null === $e || 'confirm' !== $e['phase'] || ! hash_equals( (string) $e['print'], $print ) ) {
+				return self::stale();
 			}
+			unset( $entries[ $at ] );
+			self::save( $entries );
 			return '';
 		}
 		if ( 'go' === $do ) {
@@ -211,10 +217,12 @@ final class AB_MCP_Put_Live {
 	 * it undone and keeps it before anything else (H1: no round after it);
 	 * then the Undo one run a step (AB_MCP_Transfer_All::put_back()), kept
 	 * in the click (undo) after each; its end (undone, the time) once it
-	 * took every run back. The line of the card says where it stands.
+	 * took every run back. The line of the card says where it stands; a
+	 * step for another click or state says so (stale()), and one this site
+	 * did not keep (unkept()) takes nothing back.
 	 *
 	 * @param string $print The print of the click.
-	 * @return string
+	 * @return string|WP_Error
 	 */
 	private static function undo_locked( $print ) {
 		$me      = (int) get_current_user_id();
@@ -225,7 +233,8 @@ final class AB_MCP_Put_Live {
 		}
 		$e = null === $at ? null : $entries[ $at ];
 		if ( null === $e || '' === $print || ! hash_equals( (string) $e['print'], $print ) || ! in_array( $e['phase'], array( 'take', 'done', 'undone' ), true ) || ( 'undone' !== $e['phase'] && ! self::undoable( $e ) ) ) {
-			return '';
+			// The page showed another click or state (B6 after Codex).
+			return self::stale();
 		}
 		if ( 'undone' === $e['phase'] && (int) $e['undone'] > 0 ) {
 			// Undone whole already: nothing twice.
@@ -237,12 +246,16 @@ final class AB_MCP_Put_Live {
 			$e['fetch']     = false;
 			$e['moved']     = time();
 			$entries[ $at ] = $e;
-			self::save( $entries );
+			if ( ! self::save( $entries ) ) {
+				// Not kept: nothing is taken back (A2 after Codex).
+				return self::unkept();
+			}
 		}
-		$keep   = static function ( array $back ) use ( &$entries, $at ): void {
+		// The Undo is kept before each run goes back (A2 after Codex).
+		$keep   = static function ( array $back ) use ( &$entries, $at ) {
 			$entries[ $at ]['undo']  = $back;
 			$entries[ $at ]['moved'] = time();
-			self::save( $entries );
+			return self::save( $entries ) ? true : self::unkept();
 		};
 		$step                    = AB_MCP_Transfer_All::put_back( (string) $e['id'], (int) $e['user'], (string) $e['print'], is_array( $e['undo'] ) ? $e['undo'] : null, $keep );
 		$entries[ $at ]['undo']  = $step[0];
@@ -252,7 +265,7 @@ final class AB_MCP_Put_Live {
 			$entries[ $at ]['undone'] = time();
 		}
 		self::save( $entries );
-		return '';
+		return is_wp_error( $step[1] ) && 'ab_mcp_put_live_unkept' === $step[1]->get_error_code() ? $step[1] : '';
 	}
 
 	/**
@@ -341,7 +354,10 @@ final class AB_MCP_Put_Live {
 		}
 		$entries[ $at ]['phase'] = 'take';
 		$entries[ $at ]['moved'] = time();
-		self::save( $entries );
+		if ( ! self::save( $entries ) ) {
+			// Not kept: no round begins (A2 after Codex).
+			return self::unkept();
+		}
 		return self::round( $entries, $at, $now );
 	}
 
@@ -369,6 +385,13 @@ final class AB_MCP_Put_Live {
 		$chain      = null;
 		foreach ( AB_MCP_Transfer_All::put_chains( (string) $e['id'] ) as $one ) {
 			$chain = null === $chain && is_array( $round ) && hash_equals( (string) $one['print'], (string) $round['print'] ) ? $one : $chain;
+		}
+		if ( is_array( $round ) && null === $chain && empty( $e['fetch'] ) ) {
+			// Its round stood, its chain never began (a request that ended
+			// between, B4 after Codex): the round counts no more, and the
+			// click goes on with a fresh fetching.
+			array_pop( $e['rounds'] );
+			$fresh = true;
 		}
 		if ( ! $fresh && empty( $e['fetch'] ) && is_array( $chain ) && $chain['open'] ) {
 			$entries[ $at ] = $e;
@@ -428,11 +451,12 @@ final class AB_MCP_Put_Live {
 			self::save( $entries );
 			return '';
 		}
-		$pieces = array_column( (array) $in['pieces'], null, 'n' );
-		$rows   = (array) ( $in['unpaired']['put']['rows'] ?? array() );
-		$source = null;
-		$goes   = array();
-		$counts = false;
+		$pieces    = array_column( (array) $in['pieces'], null, 'n' );
+		$rows      = (array) ( $in['unpaired']['put']['rows'] ?? array() );
+		$e['wait'] = (int) ( $in['unpaired']['put']['wait'] ?? $e['wait'] );
+		$source    = null;
+		$goes      = array();
+		$counts    = false;
 		foreach ( (array) $all['goes'] as $one ) {
 			$n   = (int) $one['n'];
 			$row = isset( $one['choice'] ) ? (array) ( $rows[ $n ] ?? array() ) : array();
@@ -474,8 +498,11 @@ final class AB_MCP_Put_Live {
 		$e['fetch']      = false;
 		$e['moved']      = time();
 		$entries[ $at ]  = $e;
-		// The round stands in the entry before its chain begins.
-		self::save( $entries );
+		// The round stands in the entry before its chain begins; not kept,
+		// it does not begin (A2 after Codex).
+		if ( ! self::save( $entries ) ) {
+			return self::unkept();
+		}
 		$begun = AB_MCP_Transfer_All::put_round( $chosen, (string) $e['id'] );
 		if ( is_wp_error( $begun ) ) {
 			$entries[ $at ] = self::stopped( $e, $begun->get_error_message() );
@@ -506,8 +533,9 @@ final class AB_MCP_Put_Live {
 	/**
 	 * The end of a click: phase done, what went live (done), what waits of
 	 * what the question counted (left: sentence 17, without what sentence
-	 * 21 names, with what the click wrote and the copy changed again) and
-	 * the titles of what the copy did not replace (named: sentence 21).
+	 * 21 names, with what the click wrote and the copy changed again, and
+	 * with the rows that wait for their own button, wait; B7 after Codex)
+	 * and the titles of what the copy did not replace (named: sentence 21).
 	 *
 	 * @param array[] $entries The entries.
 	 * @param int     $at      The entry of the click.
@@ -520,7 +548,7 @@ final class AB_MCP_Put_Live {
 		$e['ended'] = time();
 		$e['done']  = self::went( $e );
 		$kept       = array_diff_key( (array) $e['kept'], $e['took'] );
-		$e['left']  = count( array_diff_key( (array) $e['goal'], $e['took'], $kept ) ) + count( array_intersect_key( (array) $e['again'], $e['goal'] ) );
+		$e['left']  = count( array_diff_key( (array) $e['goal'], $e['took'], $kept ) ) + count( array_intersect_key( (array) $e['again'], $e['goal'] ) ) + (int) $e['wait'];
 		$e['named'] = array();
 		foreach ( $kept as $live ) {
 			$post         = $live > 0 ? get_post( (int) $live ) : null;
@@ -591,8 +619,12 @@ final class AB_MCP_Put_Live {
 			}
 		}
 		$steps = AB_MCP_Sync_Run::steps( (int) $run_id );
-		$out   = array();
-		foreach ( is_array( $steps ) ? $steps : array() as $step ) {
+		if ( ! is_array( $steps ) ) {
+			// Not read: read again with the next step, never as nothing written (B5 after Codex).
+			return null;
+		}
+		$out = array();
+		foreach ( $steps as $step ) {
 			$state = $step['state'] ?? null;
 			if ( 'write' === ( $step['op'] ?? null ) && isset( $of[ (int) ( $step['seq'] ?? 0 ) ] ) && ( 'done' === $state || ( 'unclear' === $state && (int) ( $step['result']['live_ref'] ?? 0 ) > 0 ) ) ) {
 				$out[ $of[ (int) $step['seq'] ] ] = true;
@@ -677,6 +709,10 @@ final class AB_MCP_Put_Live {
 			'count'     => $count,
 			'set'       => $set,
 			'goal'      => $goal,
+			'wait'      => (int) ( $put['wait'] ?? 0 ),
+			// Of n, how many are not published on the copy and go live as
+			// they are there, unseen by the visitors (B8 after Codex).
+			'hidden'    => (int) ( $put['hidden'] ?? 0 ),
 		);
 		$out['print'] = hash( 'sha256', (string) wp_json_encode( array( $out['report_id'], $count['n'], $count['m'], array_map( static fn( array $one ): array => array( (int) $one['pair'], (string) $one['hash'] ), array_values( $set ) ), AB_MCP_Transfer_All::latest() ) ) );
 		return $out;
@@ -774,6 +810,8 @@ final class AB_MCP_Put_Live {
 			'seen'      => array(),
 			'kept'      => array(),
 			'again'     => array(),
+			'wait'      => 0,
+			'hidden'    => 0,
 			'done'      => 0,
 			'left'      => 0,
 			'named'     => array(),
@@ -802,13 +840,41 @@ final class AB_MCP_Put_Live {
 	}
 
 	/**
-	 * Keep the entries, not autoloaded.
+	 * Keep the entries, not autoloaded: whether they stand as given
+	 * (update_option() says false also where nothing changed, so then what
+	 * stands counts; A2 after Codex at the end of P).
 	 *
 	 * @param array[] $entries The entries, the newest first.
-	 * @return void
+	 * @return bool
 	 */
 	private static function save( array $entries ) {
-		update_option( self::OPTION, array_values( $entries ), false );
+		$entries = array_values( $entries );
+		if ( update_option( self::OPTION, $entries, false ) ) {
+			return true;
+		}
+		wp_cache_delete( self::OPTION, 'options' );
+		return get_option( self::OPTION, null ) === $entries;
+	}
+
+	/**
+	 * The refusal where this site did not keep the entries (save()): the
+	 * step wrote nothing on it (A2 after Codex at the end of P).
+	 *
+	 * @return WP_Error
+	 */
+	private static function unkept() {
+		return new WP_Error( 'ab_mcp_put_live_unkept', __( 'Nothing was written: this site could not keep where Put this state live stands (the database refused the write). Ask the host to check that the database accepts writes to the options of this site, then load this page again.', 'alphabridge-mcp' ) );
+	}
+
+	/**
+	 * The refusal of «Cancel» or «Undo» from a page that showed a question,
+	 * a click or a state that no longer stands: nothing changed (B6 after
+	 * Codex at the end of P).
+	 *
+	 * @return WP_Error
+	 */
+	private static function stale() {
+		return new WP_Error( 'ab_mcp_put_live_stale', __( 'Nothing was changed: the page showed an older state of Put this state live. Load this page again and use its buttons as they stand now.', 'alphabridge-mcp' ) );
 	}
 
 	/**
@@ -863,8 +929,9 @@ final class AB_MCP_Put_Live {
 	 * whether a click of another person goes on (sentence 19); marks,
 	 * whether the click of the person goes on and does not rest (its form
 	 * carries the mark, no other form does); click, the newest click of the
-	 * person where it stands, else null; line, the newest click of the site
-	 * that put something live, with mine. Reads only.
+	 * person where it stands, else null; line, that click where it put
+	 * something live, else the newest click of the site that did, with
+	 * mine. Reads only.
 	 *
 	 * @param array|null $in The entrance of the person.
 	 * @return array{n:int|null,other:bool,marks:bool,click:array|null,line:array|null}
@@ -879,17 +946,23 @@ final class AB_MCP_Put_Live {
 			'click' => null,
 			'line'  => null,
 		);
-		$me = (int) get_current_user_id();
+		$me    = (int) get_current_user_id();
+		$lined = static fn( array $one ): bool => in_array( $one['phase'], array( 'done', 'undone' ), true ) || ( 'take' === $one['phase'] && ! self::runs( $one ) );
+		$mine  = null;
 		foreach ( self::entries() as $one ) {
 			$out['other'] = $out['other'] || ( $me !== (int) $one['user'] && self::runs( $one ) );
 			if ( null === $out['click'] && $me === (int) $one['user'] ) {
 				$out['click'] = self::status( $one );
 				$out['marks'] = self::runs( $one ) && in_array( $one['phase'], array( 'check', 'take', 'undone' ), true );
+				$mine         = $lined( $one ) ? $out['click'] + array( 'mine' => true ) : null;
 			}
-			if ( null === $out['line'] && ( in_array( $one['phase'], array( 'done', 'undone' ), true ) || ( 'take' === $one['phase'] && ! self::runs( $one ) ) ) ) {
+			if ( null === $out['line'] && $lined( $one ) ) {
 				$out['line'] = self::status( $one ) + array( 'mine' => $me === (int) $one['user'] );
 			}
 		}
+		// A later click of another person does not take the line of the
+		// newest click of the person, nor its Undo (B2 after Codex).
+		$out['line'] = $mine ?? $out['line'];
 		return $out;
 	}
 
@@ -913,6 +986,7 @@ final class AB_MCP_Put_Live {
 			'print'  => (string) $e['print'],
 			'n'      => (int) $e['count']['n'],
 			'm'      => (int) $e['count']['m'],
+			'h'      => (int) $e['hidden'],
 			'taken'  => $taken,
 			'done'   => $done,
 			'left'   => (int) $e['left'],

@@ -507,6 +507,38 @@ final class PutLivePageTest extends TestCase {
 		}
 	}
 
+	/**
+	 * B1 and B6 after Codex at the end of P. Prüft the card while no report
+	 * is done and the fetch of the pair is not (the fetching for the next
+	 * round rests unfinished): an Undo of the person that goes on keeps its
+	 * form with the mark, one that stopped keeps its button; and the answer
+	 * of a step that failed (the first fetching of a click) stands in the
+	 * card, which without it is not there.
+	 * Sonst: red at b20d9d40, the card is gone in each case.
+	 */
+	public function testTheCardStaysForAnUndoAndForTheAnswerOfAStep(): void {
+		$none = array( 'report' => array( 'done' => false ) );
+		$line = self::click(
+			array(
+				'phase' => 'undone',
+				'done'  => 2,
+				'ended' => 1766150000,
+				'undo'  => self::undo( array( 'open' => true, 'can' => false, 'of' => 2, 'done' => 1, 'pending' => 1, 'moved' => time() - 5 ) ),
+			)
+		);
+		$html = self::card( self::view( array( 'click' => $line, 'marks' => true, 'line' => $line + array( 'mine' => true ) ), $none ) );
+		self::assertSame( array( 'ab_mcp_put_live_undo' ), array_column( self::marks( $html ), 0 ), $html );
+		$line['undo'] = self::undo( array( 'held' => true, 'pending' => 1, 'of' => 2, 'done' => 1 ) );
+		$html         = self::card( self::view( array( 'click' => $line, 'line' => $line + array( 'mine' => true ) ), $none ) );
+		self::assertSame( 1, self::xpath( $html )->query( '//form[.//input[@value="ab_mcp_put_live_undo"]]' )->length, $html );
+
+		self::assertSame( '', self::card( self::view( array(), $none ) ), 'No answer, no done report: no card.' );
+		$said = 'The staging site did not answer in time, or it sent this site elsewhere: check its address and https on the page AlphaBridge → Staging, then try again.';
+		$m    = new ReflectionMethod( AB_MCP_Admin::class, 'copy_ready_html' );
+		$html = (string) $m->invoke( new AB_MCP_Admin(), self::view( array(), $none ), array( 'partner_url' => 'https://staging.example.com' ), $said, false );
+		self::assertStringContainsString( $said, self::text( $html ) );
+	}
+
 	/* ------------------------------------------------- R7: the gates (H4) */
 
 	/**
@@ -592,6 +624,6 @@ final class PutLivePageTest extends TestCase {
 		$mine = array_filter( AnswerWayTest::ownMessages(), static fn( string $where ): bool => str_starts_with( $where, 'class-put-live.php:' ), ARRAY_FILTER_USE_KEY );
 		$codes = array_values( array_column( $mine, 0 ) );
 		sort( $codes );
-		self::assertSame( array( 'ab_mcp_put_live_busy', 'ab_mcp_put_live_other', 'ab_mcp_put_live_unconfirmed' ), $codes, (string) wp_json_encode( $mine ) );
+		self::assertSame( array( 'ab_mcp_put_live_busy', 'ab_mcp_put_live_other', 'ab_mcp_put_live_stale', 'ab_mcp_put_live_unconfirmed', 'ab_mcp_put_live_unkept' ), $codes, (string) wp_json_encode( $mine ) );
 	}
 }

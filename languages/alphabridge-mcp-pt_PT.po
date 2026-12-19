@@ -13054,3 +13054,15 @@ msgid "%d change could not be undone in full. What, and what to do, is under Mor
 msgid_plural "%d changes could not be undone in full. What, and what to do, is under More settings → Takeover."
 msgstr[0] "%d alteração não pôde ser anulada por completo. O quê, e o que fazer, está em Mais definições → Assunção."
 msgstr[1] "%d alterações não puderam ser anuladas por completo. O quê, e o que fazer, está em Mais definições → Assunção."
+
+msgid "Nothing was written: this site could not keep where Put this state live stands (the database refused the write). Ask the host to check that the database accepts writes to the options of this site, then load this page again."
+msgstr "Nada foi escrito: este site não conseguiu registar em que ponto está Publicar este estado (a base de dados recusou a escrita). Peça ao fornecedor de alojamento que verifique se a base de dados aceita escritas nas opções deste site; depois recarregue esta página."
+
+msgid "Nothing was changed: the page showed an older state of Put this state live. Load this page again and use its buttons as they stand now."
+msgstr "Nada foi alterado: a página mostrava um estado anterior de Publicar este estado. Recarregue esta página e use os seus botões tal como estão agora."
+
+#, php-format
+msgid "%d change goes to the live site unpublished, as on the copy: your visitors do not see it."
+msgid_plural "%d changes go to the live site unpublished, as on the copy: your visitors do not see them."
+msgstr[0] "%d alteração chega ao site de produção por publicar, como na cópia: os seus visitantes não a veem."
+msgstr[1] "%d alterações chegam ao site de produção por publicar, como na cópia: os seus visitantes não as veem."

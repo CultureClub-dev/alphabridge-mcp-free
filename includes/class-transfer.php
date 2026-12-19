@@ -980,7 +980,12 @@ final class AB_MCP_Transfer {
 	 * every entry that is a conflict of an active pair (single.action
 	 * choose, result conflict), with its pair, kind, subtype, live ref and
 	 * key; rows, the pair and key of each row of rows changed on both by its
-	 * entry. Reads only.
+	 * entry; wait, how many entries of count (all, past the first PIECES as
+	 * well) wait for a button of their own, neither a piece nor in set
+	 * (sentence 17 of P; B7 after Codex at the end of P); hidden, how many
+	 * of goal and set are not published on the copy (a draft, pending,
+	 * private or scheduled) and go live as they are there, unseen by the
+	 * visitors (B8 after Codex). Reads only.
 	 *
 	 * @param array      $found AB_MCP_Sync_Report::find(), done.
 	 * @param array      $taken The last closed takeover by entry (taken()).
@@ -995,9 +1000,11 @@ final class AB_MCP_Transfer {
 			'rows'   => array(),
 			'pieces' => 0,
 			'put'    => array(
-				'goal' => array(),
-				'set'  => array(),
-				'rows' => array(),
+				'goal'   => array(),
+				'set'    => array(),
+				'rows'   => array(),
+				'wait'   => 0,
+				'hidden' => 0,
 			),
 		);
 		$chosen = 0;
@@ -1014,13 +1021,21 @@ final class AB_MCP_Transfer {
 				// A pair with a proposal not known here counts as well (Behebung L8).
 				$why = 'pair' === $action && ! in_array( $why, array( 'equal', 'differs', 'uncertain' ), true ) ? 'other' : $why;
 				// Every piece of the whole report, as pieces() lists it.
-				$key = $own ? (string) $entry['kind'] . '|' . (string) ( $entry['staging']['ref'] ?? '' ) : '';
-				if ( $own && in_array( $entry['single']['action'] ?? null, self::TAKEABLE, true ) ) {
+				$key    = $own ? (string) $entry['kind'] . '|' . (string) ( $entry['staging']['ref'] ?? '' ) : '';
+				$hidden = ! in_array( (string) ( $entry['staging']['post_status'] ?? '' ), array( '', 'publish', 'inherit' ), true );
+				$piece  = $own && in_array( $entry['single']['action'] ?? null, self::TAKEABLE, true );
+				if ( $piece ) {
 					++$out['pieces'];
-					$out['put']['goal'][] = $key;
+					$out['put']['goal'][]  = $key;
+					$out['put']['hidden'] += $hidden ? 1 : 0;
 				}
+				$set = $out['put']['set'];
 				if ( 'choose' === $action && 'conflict' === ( $entry['result'] ?? null ) ) {
-					$out['put']['set'] = self::put_set( $out['put']['set'], $entry, $key );
+					$out['put']['set']     = self::put_set( $set, $entry, $key );
+					$out['put']['hidden'] += $hidden && count( $out['put']['set'] ) > count( $set ) ? 1 : 0;
+				}
+				if ( ! $piece && in_array( $why, array( 'differs', 'uncertain', 'choose', 'other' ), true ) && count( $out['put']['set'] ) === count( $set ) ) {
+					++$out['put']['wait'];
 				}
 				if ( 'keep' === $action || 'equal' === $why ) {
 					++$out[ 'keep' === $action ? 'live' : 'same' ];
