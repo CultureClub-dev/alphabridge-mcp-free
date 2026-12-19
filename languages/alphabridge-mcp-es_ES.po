@@ -12546,17 +12546,38 @@ msgctxt "button that opens the address with token"
 msgid "Show"
 msgstr "Mostrar"
 
-msgid "Over 120 tools for your AI"
-msgstr "Más de 120 herramientas para tu IA"
+msgid "With Pro you get more for your site and for your copy:"
+msgstr "Con Pro obtienes más para tu sitio y para tu copia:"
 
-msgid "Theme and plugin files, code, database"
-msgstr "Archivos de temas y plugins, código, base de datos"
+msgid "Your AI works on"
+msgstr "Tu IA trabaja en"
+
+msgid "Theme files and design"
+msgstr "Archivos del tema y diseño"
+
+msgid "PHP code and snippets"
+msgstr "Código PHP y fragmentos"
+
+msgid "Plugin files"
+msgstr "Archivos de plugins"
+
+msgid "Database"
+msgstr "Base de datos"
+
+msgid "Your staging copy"
+msgstr "Tu copia de staging"
 
 msgid "Design, plugins and settings go live too"
 msgstr "El diseño, los plugins y los ajustes también pasan a producción"
 
-msgid "10 restore points, kept until you remove them"
-msgstr "10 puntos de restauración, guardados hasta que los elimines"
+msgid "Share without time limit"
+msgstr "Compartir sin límite de tiempo"
+
+msgid "Up to 10 restore points, kept until you remove them"
+msgstr "Hasta 10 puntos de restauración, guardados hasta que los elimines"
+
+msgid "Undo for up to 30 days"
+msgstr "Deshacer durante hasta 30 días"
 
 msgid "Let your AI run the whole site"
 msgstr "Deja que tu IA gestione todo el sitio"
