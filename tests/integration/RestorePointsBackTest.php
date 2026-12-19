@@ -769,6 +769,41 @@ final class RestorePointsBackTest extends TestCase {
 		self::assertSame( array(), get_post_meta( $post, '_wp_trash_meta_comments_status' ), 'the map is gone, as after an untrash' );
 	}
 
+	public function testBackToAPointBeforeANewPermalinkStructureDropsTheRulesOfTheNewOne(): void {
+		global $wp_rewrite;
+		\AB_MCP_Settings::set( \AB_MCP_Site_Mode::KEY, \AB_MCP_Site_Mode::FULL );
+		$old = (string) get_option( 'permalink_structure' );
+		$new = '/ab-f3/%post_id%/';
+		self::assertNotSame( $new, $old );
+		$point = AB_MCP_Restore_Points::set_point( AB_MCP_Restore_Points::ORIGIN_HAND, self::admin() );
+		self::assertIsArray( $point );
+		try {
+			// The assistant changes the structure and has the rules made anew.
+			$answer = AB_MCP_REST_Controller::run_tool(
+				'wp_update_option',
+				array(
+					'capability' => 'manage_options',
+					'callback'   => static function () use ( $wp_rewrite, $new ) {
+						$wp_rewrite->set_permalink_structure( $new );
+						flush_rewrite_rules( false );
+						return array( 'updated' => true );
+					},
+				),
+				array()
+			);
+			self::assertSame( array( 'updated' => true ), $answer, is_wp_error( $answer ) ? $answer->get_error_message() : '' );
+			self::assertStringContainsString( 'ab-f3/', (string) ( self::option_row( 'rewrite_rules' )['option_value'] ?? '' ), 'the rules of the new structure are stored' );
+			AB_MCP_Restore_Points::forget();
+			$result = AB_MCP_Restore_Points::go_back( (int) $point['number'], self::a_run() );
+			self::assertIsArray( $result, $result instanceof WP_Error ? $result->get_error_message() : '' );
+			self::assertSame( $old, (string) ( self::option_row( 'permalink_structure' )['option_value'] ?? '' ), 'the structure as at the point' );
+			self::assertSame( '', (string) ( self::option_row( 'rewrite_rules' )['option_value'] ?? '' ), 'the rules of the newer structure are gone: the next request makes them from the one put back (GitHub-Codex F3 on #204)' );
+		} finally {
+			wp_cache_flush();
+			$wp_rewrite->init();
+		}
+	}
+
 	public function testACommentsTableThatIsNotInnoDbChangesNothing(): void {
 		global $wpdb;
 		$ids = self::trashed_with_comments();
