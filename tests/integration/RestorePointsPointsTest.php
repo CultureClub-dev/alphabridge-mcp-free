@@ -816,6 +816,21 @@ final class RestorePointsPointsTest extends TestCase {
 		}
 	}
 
+	/**
+	 * E1 of the Steuerung: on a site whose stored role is not staging (the
+	 * live site), where no point can stand, a request that wrote asks the
+	 * database nothing at its end.
+	 */
+	public function testWhereTheStoredRoleIsNotStagingTheEndOfARequestThatWroteAsksNothing(): void {
+		global $wpdb;
+		$id = self::page();
+		self::role( 'production' );
+		self::assertSame( $id, (int) wp_update_post( array( 'ID' => $id, 'post_title' => 'On the live site' ), true ) );
+		$before = (int) $wpdb->num_queries;
+		self::end_of_request();
+		self::assertSame( $before, (int) $wpdb->num_queries, 'no query at the end of the request' );
+	}
+
 	/* ------------------------------------------------------------ helpers */
 
 	/**

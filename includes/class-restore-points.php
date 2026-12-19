@@ -105,6 +105,8 @@
  * is noted incomplete where one of those writes came after it with no mark
  * of the post for it. Older points never. Never in an open transaction of
  * the caller (its log line instead); where the check fails, its log line.
+ * Where no point can stand (a network, or no role staging stored here),
+ * the end reads nothing.
  *
  * @package AlphaBridge_MCP
  */
@@ -695,16 +697,20 @@ final class AB_MCP_Restore_Points {
 	 * The points saved since this request began: where one of its writes
 	 * came after a point (by the second; the same second counts) with no
 	 * mark of the post for it, the point is noted incomplete (sentence 46).
-	 * Read first as it stands (no transaction is open at the end of a
-	 * request but one the caller left open); then, under the short lock of
-	 * OPTION with its current, locking read, checked and noted. Where the
-	 * caller left a transaction open, nothing is written into it (it goes
-	 * back when the connection ends): its log line.
+	 * Only where a point can stand here (may_hold_points()); elsewhere
+	 * nothing is read. Read first as it stands (no transaction is open at
+	 * the end of a request but one the caller left open); then, under the
+	 * short lock of OPTION with its current, locking read, checked and
+	 * noted. Where the caller left a transaction open, nothing is written
+	 * into it (it goes back when the connection ends): its log line.
 	 *
 	 * @param array<int,int>  $wrote What the request wrote, by post, with the time.
 	 * @param array<int,bool> $gone  Of those, the posts it deleted.
 	 */
 	private static function catch_up( array $wrote, array $gone ) {
+		if ( ! self::may_hold_points() ) {
+			return;
+		}
 		$since = (int) floor( null === self::$begun ? self::request_began() : self::$begun );
 		$state = self::read_state();
 		if ( null === $state ) {
@@ -744,6 +750,27 @@ final class AB_MCP_Restore_Points {
 		} elseif ( array() !== $noted ) {
 			self::log( 'the points ' . implode( ',', $noted ) . ' were saved while a request ran that wrote after them without recording for them' );
 		}
+	}
+
+	/**
+	 * Whether a point can stand here at all, asked at no cost before the
+	 * check at the end reads OPTION (E1 of the Steuerung): outside a
+	 * network, where the role staging is stored for this site in the
+	 * options as this request loaded them, whatever the mark of the record
+	 * says (a point is set only on a confirmed copy; the live site after a
+	 * push of the host holds the record and the points of the copy). Not
+	 * MARK, which this request may have read before a point was saved. A
+	 * request that began before the role staging was stored here reads it
+	 * as not stored: a point saved meanwhile is not checked by it.
+	 *
+	 * @return bool
+	 */
+	private static function may_hold_points() {
+		if ( is_multisite() ) {
+			return false;
+		}
+		$record = AB_MCP_Settings::get( AB_MCP_Staging::KEY, array() );
+		return is_array( $record ) && isset( $record['role'] ) && is_array( $record['role'] ) && isset( $record['role']['value'] ) && AB_MCP_Staging::ROLE_STAGING === $record['role']['value'];
 	}
 
 	/**
