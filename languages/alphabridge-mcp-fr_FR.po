@@ -12673,3 +12673,12 @@ msgstr "Vérifié. Le résultat s'affiche dans la carte « Votre IA est-elle con
 
 msgid "The check could not be saved on this site; the card shows the last result. Check again; if it stays so, ask the host to check that the database accepts writes to the options of this site."
 msgstr "La vérification n’a pas pu être enregistrée sur ce site ; la carte affiche le dernier résultat. Vérifiez à nouveau ; si cela persiste, demandez à l’hébergeur de vérifier que la base de données accepte les écritures dans les options de ce site."
+
+msgid "This site now holds the settings of its staging copy, for example after your host pushed staging to live. Confirm the role of this site below."
+msgstr "Ce site contient maintenant les réglages de sa copie de staging, par exemple après que votre hébergeur a transféré le staging vers la production. Confirmez ci-dessous le rôle de ce site."
+
+msgid "The role stored here is not confirmed for this address. Confirm the role of this site below."
+msgstr "Le rôle enregistré ici n’est pas confirmé pour cette adresse. Confirmez ci-dessous le rôle de ce site."
+
+msgid "WP_HOME in wp-config.php names %1$s, but this site is stored as %2$s. AlphaBridge reads this site as %1$s. Ask your host to correct or remove WP_HOME."
+msgstr "WP_HOME dans wp-config.php indique %1$s, mais ce site est enregistré sous %2$s. AlphaBridge lit ce site comme %1$s. Demandez à votre hébergeur de corriger ou de supprimer WP_HOME."

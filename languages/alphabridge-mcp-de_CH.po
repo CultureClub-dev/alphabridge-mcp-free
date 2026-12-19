@@ -12673,3 +12673,12 @@ msgstr "Geprüft. Das Ergebnis steht in der Karte «Ist Ihre KI verbunden?»."
 
 msgid "The check could not be saved on this site; the card shows the last result. Check again; if it stays so, ask the host to check that the database accepts writes to the options of this site."
 msgstr "Die Prüfung liess sich auf dieser Website nicht speichern; die Karte zeigt das letzte Ergebnis. Prüfen Sie erneut; bleibt es so, bitten Sie den Hoster zu prüfen, dass die Datenbank Schreibvorgänge in die Optionen dieser Website annimmt."
+
+msgid "This site now holds the settings of its staging copy, for example after your host pushed staging to live. Confirm the role of this site below."
+msgstr "Diese Website trägt jetzt die Einstellungen ihrer Staging-Kopie, zum Beispiel nachdem Ihr Hoster Staging auf Live übertragen hat. Bestätigen Sie unten die Rolle dieser Website."
+
+msgid "The role stored here is not confirmed for this address. Confirm the role of this site below."
+msgstr "Die hier gespeicherte Rolle ist für diese Adresse nicht bestätigt. Bestätigen Sie unten die Rolle dieser Website."
+
+msgid "WP_HOME in wp-config.php names %1$s, but this site is stored as %2$s. AlphaBridge reads this site as %1$s. Ask your host to correct or remove WP_HOME."
+msgstr "WP_HOME in der wp-config.php nennt %1$s, gespeichert ist diese Website aber als %2$s. AlphaBridge liest diese Website als %1$s. Bitten Sie Ihren Hoster, WP_HOME zu berichtigen oder zu entfernen."

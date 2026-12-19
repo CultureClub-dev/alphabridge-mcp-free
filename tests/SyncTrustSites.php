@@ -39,14 +39,22 @@ trait SyncTrustSites {
 		return 'staging' === $site ? 'https://staging.example.com' : 'https://www.example.com';
 	}
 
-	/** Run as this site from now on: its options, its address. */
+	/**
+	 * Run as this site from now on: its options, its address. A site stores
+	 * its address as the option home, as WordPress does; a test that sets
+	 * ab_test_home afterwards changes only what home_url() writes (a path,
+	 * a port, another spelling), not the site the role was confirmed at.
+	 */
 	private function on( string $site ): void {
 		if ( '' !== $this->here ) {
 			$this->stores[ $this->here ] = $GLOBALS['ab_test_options'];
 		}
 		$GLOBALS['ab_test_options'] = $this->stores[ $site ];
-		$GLOBALS['ab_test_home']    = self::address( $site );
-		$this->here                 = $site;
+		if ( ! array_key_exists( 'home', $GLOBALS['ab_test_options'] ) ) {
+			$GLOBALS['ab_test_options']['home'] = self::address( $site );
+		}
+		$GLOBALS['ab_test_home'] = self::address( $site );
+		$this->here              = $site;
 	}
 
 	/**
