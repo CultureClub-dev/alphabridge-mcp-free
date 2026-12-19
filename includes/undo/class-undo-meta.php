@@ -631,6 +631,12 @@ class AB_MCP_Undo_Meta {
 		$type = (string) $snap['type'];
 		$id   = (int) $snap['id'];
 		$t    = self::TABLES[ $type ];
+		if ( 'post' === $type ) {
+			// The rows below are written past the core's announcements: the
+			// restore points of a staging copy keep the post first (S1).
+			require_once dirname( __DIR__ ) . '/class-restore-points.php';
+			AB_MCP_Restore_Points::before_change( 'post', $id );
+		}
 		foreach ( $keys as $key ) {
 			$key   = (string) $key;
 			$state = (array) $snap['keys'][ $key ];

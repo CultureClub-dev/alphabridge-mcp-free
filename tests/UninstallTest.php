@@ -353,8 +353,10 @@ final class UninstallTest extends TestCase {
 		$drops = static function (): array {
 			return array_values( array_filter( $GLOBALS['wpdb']->queries, static fn( $q ) => 0 === strpos( $q, 'DROP TABLE' ) ) );
 		};
+		require_once dirname( __DIR__ ) . '/includes/class-restore-points.php';
 		$expected = array();
-		foreach ( \AB_MCP_Sync_Schema::TABLES as $table ) {
+		// S1: the marks and images of the restore points go with them.
+		foreach ( array_merge( array_values( \AB_MCP_Sync_Schema::TABLES ), array_values( \AB_MCP_Restore_Points::TABLES ) ) as $table ) {
 			$expected[] = 'DROP TABLE IF EXISTS `wp_' . $table . '`';
 		}
 		update_option( \AB_MCP_Sync_Schema::OPTION, '1' );
