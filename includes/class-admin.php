@@ -3407,9 +3407,11 @@ class AB_MCP_Admin {
 	 * Undo, the newest of the person, has not ended (B1 after Codex at the
 	 * end of P; after its end a fetching is read as any other, (2) of the
 	 * closed confirmation),
-	 * with the answer of its last step (B6) and while that of another
+	 * with the answer of its last step (B6; also one that names a button of
+	 * «More settings», then with the way there, P2-B1) and while that of another
 	 * person goes on; under it, where Pro is offered, what goes live with
-	 * Free and «Get Pro».
+	 * this button and what the AI puts live with Pro (F3 of Prüfstelle 2),
+	 * and «Get Pro».
 	 *
 	 * @param array      $transfer AB_MCP_Transfer::view() of the page.
 	 * @param array|null $pair     The pair of this site (AB_MCP_Staging::record()).
@@ -3432,7 +3434,7 @@ class AB_MCP_Admin {
 		$html   .= '<div class="ab-ready__go"><a class="ab-btn ab-btn--big" href="' . esc_url( $address ) . '" target="_blank" rel="noopener">' . esc_html__( 'Open the copy', 'alphabridge-mcp' ) . '<span class="screen-reader-text"> ' . esc_html__( '(opens in a new tab)', 'alphabridge-mcp' ) . '</span></a>' . AB_MCP_Transfer_View::put_html( $transfer, $said, $ok ) . '</div>';
 		$html   .= '<p class="ab-ready__small">' . esc_html__( 'Look at it and let your AI work there.', 'alphabridge-mcp' ) . '</p>';
 		if ( null !== $put && self::pro_offered() ) {
-			$html .= '<p class="ab-ready__small ab-ready__pro">' . esc_html__( 'Pages, posts and images go live. Design, plugins and settings go live with Pro.', 'alphabridge-mcp' ) . ' <a href="' . esc_url( self::PRO_CHECKOUT . '?billing_cycle=annual' ) . '" target="_blank" rel="noopener">' . esc_html__( 'Get Pro', 'alphabridge-mcp' ) . '<span class="screen-reader-text"> ' . esc_html__( '(opens in a new tab)', 'alphabridge-mcp' ) . '</span></a></p>';
+			$html .= '<p class="ab-ready__small ab-ready__pro">' . esc_html__( 'Pages, posts and images go live with this button. With Pro, your AI puts design, plugins and settings live as well.', 'alphabridge-mcp' ) . ' <a href="' . esc_url( self::PRO_CHECKOUT . '?billing_cycle=annual' ) . '" target="_blank" rel="noopener">' . esc_html__( 'Get Pro', 'alphabridge-mcp' ) . '<span class="screen-reader-text"> ' . esc_html__( '(opens in a new tab)', 'alphabridge-mcp' ) . '</span></a></p>';
 		}
 		return $html . '</section>';
 	}

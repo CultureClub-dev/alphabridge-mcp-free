@@ -1023,9 +1023,11 @@ final class AB_MCP_Put_Live {
 	}
 
 	/**
-	 * A sentence of a cause the card may show: '' where it names a button
-	 * that stands only under «More settings» → «Takeover» (H3), in English
-	 * or in the language of the site.
+	 * A sentence of a cause the card may show: where it names a button that
+	 * stands only under «More settings» → «Takeover» (H3), in English or in
+	 * the language of the site, elsewhere() in its place (the cause stands
+	 * there, in its row or in the form of the fetching; P2-B1 of Prüfstelle
+	 * 2), so the card keeps an answer and a way.
 	 *
 	 * @param string $text The sentence.
 	 * @return string
@@ -1036,9 +1038,20 @@ final class AB_MCP_Put_Live {
 		$names = array_merge( self::NAMES, array( __( 'Fetch the state from staging', 'alphabridge-mcp' ), $all, __( 'Take all back', 'alphabridge-mcp' ) ) );
 		foreach ( array_filter( $names ) as $name ) {
 			if ( false !== strpos( (string) $text, (string) $name ) ) {
-				return '';
+				return self::elsewhere();
 			}
 		}
 		return (string) $text;
+	}
+
+	/**
+	 * The way to a cause that names a button of «More settings»: the card
+	 * shows it as a link to «More settings» → «Takeover»
+	 * (AB_MCP_Transfer_View::put_said()).
+	 *
+	 * @return string
+	 */
+	public static function elsewhere() {
+		return __( 'Why, and what to do, is under More settings → Takeover.', 'alphabridge-mcp' );
 	}
 }

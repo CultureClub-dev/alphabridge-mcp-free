@@ -13008,8 +13008,8 @@ msgstr "Rien n’a été mis en ligne : la copie ou le site de production a chan
 msgid "Another person is putting this state live on this site. Wait until it is done, then load this page again."
 msgstr "Une autre personne met cet état en ligne sur ce site. Attendez que ce soit terminé, puis rechargez cette page."
 
-msgid "Pages, posts and images go live. Design, plugins and settings go live with Pro."
-msgstr "Les pages, articles et images sont mis en ligne. Le design, les extensions et les réglages le sont avec Pro."
+msgid "Pages, posts and images go live with this button. With Pro, your AI puts design, plugins and settings live as well."
+msgstr "Les pages, articles et images sont mis en ligne avec ce bouton. Avec Pro, votre IA met aussi en ligne le design, les extensions et les réglages."
 
 #, php-format
 msgid "This was changed on the live site after you confirmed, so the copy did not replace it: %s. To put the copy's version live there as well, click Put this state live again."
@@ -13066,3 +13066,6 @@ msgid "%d change goes to the live site unpublished, as on the copy: your visitor
 msgid_plural "%d changes go to the live site unpublished, as on the copy: your visitors do not see them."
 msgstr[0] "%d modification arrive sur le site de production non publiée, comme sur la copie : vos visiteurs ne la voient pas."
 msgstr[1] "%d modifications arrivent sur le site de production non publiées, comme sur la copie : vos visiteurs ne les voient pas."
+
+msgid "Why, and what to do, is under More settings → Takeover."
+msgstr "Pourquoi, et que faire : sous Autres réglages → Reprise."

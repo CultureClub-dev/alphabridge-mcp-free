@@ -10,7 +10,8 @@
  *   line (sentence 10) with sentences 17 and 21 for what waits.
  * - The card never names «Fetch the state from staging», «Take over all»
  *   or «Take all back» as a way: sentence 16 shows a cause only where it
- *   names none of them (H3).
+ *   names none of them, else, as the answer of a step, the way to «More
+ *   settings» → «Takeover» as a link (H3, P2-B1).
  * - Sentence 20 with «Get Pro» only where Pro is offered.
  * - While the click of the person goes on, its form carries the only mark
  *   of the page: not the chain, not the open run, not the fetching.
@@ -242,11 +243,11 @@ final class PutLivePageTest extends TestCase {
 		self::assertSame( array(), self::marks( AB_MCP_Transfer_View::put_html( self::view( array( 'marks' => true, 'click' => self::click() ) ), 'Refused.', false ) ), 'Not after a step that was refused.' );
 		$seen[] = $html;
 
-		// Sentence 16: the cause only where it names none of the buttons.
+		// Sentence 16: the cause only where it names none of the buttons, else the way to it (P2-B1).
 		foreach ( $names as $name ) {
 			$held = 'Run 17 is still open: use ' . $name . ' again.';
 			$text = self::text( AB_MCP_Transfer_View::put_html( self::view( array( 'click' => self::click( array( 'stop' => true, 'held' => $held ) ) ) ) ) );
-			self::assertStringContainsString( 'Stopped after 3 of 12 changes. Click Put this state live to go on, or Undo to take them back.', $text, $name );
+			self::assertStringContainsString( 'Stopped after 3 of 12 changes. Why, and what to do, is under More settings → Takeover. Click Put this state live to go on, or Undo to take them back.', $text, $name );
 			self::assertStringNotContainsString( $held, $text, $name );
 		}
 		$plain = 'The staging site did not answer in time.';
@@ -289,11 +290,11 @@ final class PutLivePageTest extends TestCase {
 	public function testSentenceTwentyWithGetProOnlyWhereProIsOffered(): void {
 		$transfer = self::view( array( 'click' => self::click( array( 'phase' => 'check' ) ) ) );
 		$html     = self::card( $transfer );
-		self::assertStringContainsString( 'Pages, posts and images go live. Design, plugins and settings go live with Pro. Get Pro', self::text( $html ) );
+		self::assertStringContainsString( 'Pages, posts and images go live with this button. With Pro, your AI puts design, plugins and settings live as well. Get Pro', self::text( $html ) );
 		self::assertStringContainsString( 'Put this state live', self::text( $html ), 'The card stands while the click fetches.' );
 		$GLOBALS['ab_test_filters'] = array();
 		add_filter( 'ab_mcp_site_edition', static fn(): string => 'pro' );
-		self::assertStringNotContainsString( 'go live with Pro', self::text( self::card( $transfer ) ) );
+		self::assertStringNotContainsString( 'With Pro, your AI', self::text( self::card( $transfer ) ) );
 	}
 
 	/**
@@ -537,6 +538,33 @@ final class PutLivePageTest extends TestCase {
 		$m    = new ReflectionMethod( AB_MCP_Admin::class, 'copy_ready_html' );
 		$html = (string) $m->invoke( new AB_MCP_Admin(), self::view( array(), $none ), array( 'partner_url' => 'https://staging.example.com' ), $said, false );
 		self::assertStringContainsString( $said, self::text( $html ) );
+	}
+
+	/**
+	 * P2-B1 of Prüfstelle 2 of P. Prüft a fetching of the click that fails
+	 * with a sentence naming «Fetch the state from staging» (the staging
+	 * site no longer knows the fetch), while no report is done: the card
+	 * stays and says, as a link, that why and what to do are under «More
+	 * settings» → «Takeover», without the name of the button; sentence 16
+	 * with such a cause says the same, as a link, in place of the cause.
+	 * Sonst: red at 5d8e8b71, the card is gone and sentence 16 has no way
+	 * to the cause.
+	 */
+	public function testAFetchingThatNamesTheFetchButtonKeepsTheCardAndPointsToTakeover(): void {
+		$none  = array( 'report' => array( 'done' => false ) );
+		$said  = \AB_MCP_Sync_Pickup::said( 'unknown' )->get_error_message();
+		$where = 'Why, and what to do, is under More settings → Takeover.';
+		self::assertStringContainsString( 'Fetch the state from staging', $said );
+		$m    = new ReflectionMethod( AB_MCP_Admin::class, 'copy_ready_html' );
+		$html = (string) $m->invoke( new AB_MCP_Admin(), self::view( array(), $none ), array( 'partner_url' => 'https://staging.example.com' ), $said, false );
+		self::assertStringContainsString( $where, self::text( $html ), 'The card stays for the answer.' );
+		self::assertSame( '#ab-staging-transfer', self::xpath( $html )->query( '//a[contains(., "Why, and what to do")]' )->item( 0 )?->getAttribute( 'href' ), $html );
+		self::assertStringNotContainsString( 'Fetch the state from staging', self::text( $html ), 'H3' );
+
+		$html = AB_MCP_Transfer_View::put_html( self::view( array( 'click' => self::click( array( 'stop' => true, 'held' => $said ) ) ) ) );
+		self::assertStringContainsString( 'Stopped after 3 of 12 changes. ' . $where . ' Click Put this state live to go on, or Undo to take them back.', self::text( $html ) );
+		self::assertSame( '#ab-staging-transfer', self::xpath( $html )->query( '//a[contains(., "Why, and what to do")]' )->item( 0 )?->getAttribute( 'href' ), $html );
+		self::assertStringNotContainsString( 'Fetch the state from staging', self::text( $html ), 'H3' );
 	}
 
 	/**

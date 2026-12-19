@@ -648,7 +648,8 @@ final class AB_MCP_Transfer_View {
 	/**
 	 * «Put this state live» in the card «Your staging copy is ready» (P, E;
 	 * AB_MCP_Put_Live::shown()): the answer of the last step of the card
-	 * ($said, only where it names no button of «More settings», H3); while
+	 * ($said; where it names a button of «More settings», the way to «More
+	 * settings» → «Takeover» as a link in its place, H3, P2-B1); while
 	 * the question stands sentences 5 to 7 with «Yes, put live» and
 	 * «Cancel»; while a click of another person goes on sentence 19 and no
 	 * button; else the button (sentence 1), while the click of the person
@@ -669,7 +670,7 @@ final class AB_MCP_Transfer_View {
 		}
 		$click = is_array( $put['click'] ) ? $put['click'] : null;
 		$said  = AB_MCP_Put_Live::plain( (string) $said );
-		$html  = '' === $said ? '' : '<p class="ab-direct__status ab-ready__said">' . esc_html( $said ) . '</p>';
+		$html  = '' === $said ? '' : '<p class="ab-direct__status ab-ready__said">' . self::put_said( $said ) . '</p>';
 		if ( null !== $click && 'confirm' === $click['phase'] && ! $click['rests'] ) {
 			return $html . self::put_question( $click );
 		}
@@ -752,8 +753,9 @@ final class AB_MCP_Transfer_View {
 
 	/**
 	 * Sentence 16 of a click that stopped or rests: how far it went, the
-	 * sentence of the cause where it names no button of «More settings»
-	 * (AB_MCP_Put_Live::plain()), and the way.
+	 * sentence of the cause, or where it names a button of «More settings»
+	 * the way to «More settings» → «Takeover» (AB_MCP_Put_Live::plain(),
+	 * P2-B1), and the way.
 	 *
 	 * @param array $click AB_MCP_Put_Live::shown() click or line.
 	 * @return string Plain text.
@@ -771,7 +773,26 @@ final class AB_MCP_Transfer_View {
 	 * @return string HTML, escaped.
 	 */
 	private static function put_stopped( array $click ) {
-		return '<p class="ab-direct__status">' . esc_html( self::put_stop_text( $click ) ) . '</p>';
+		return '<p class="ab-direct__status">' . self::put_said( self::put_stop_text( $click ) ) . '</p>';
+	}
+
+	/**
+	 * A sentence of the card, escaped; where it holds
+	 * AB_MCP_Put_Live::elsewhere() (a cause that names a button of «More
+	 * settings»), that part as a link to «More settings» → «Takeover», like
+	 * sentence 17 (P2-B1 of Prüfstelle 2).
+	 *
+	 * @param string $text Plain text.
+	 * @return string HTML, escaped.
+	 */
+	private static function put_said( $text ) {
+		$text = (string) $text;
+		$way  = AB_MCP_Put_Live::elsewhere();
+		$at   = '' === $way ? false : strpos( $text, $way );
+		if ( false === $at ) {
+			return esc_html( $text );
+		}
+		return esc_html( substr( $text, 0, $at ) ) . '<a href="#' . esc_attr( AB_MCP_Transfer::ANCHOR ) . '">' . esc_html( $way ) . '</a>' . esc_html( substr( $text, $at + strlen( $way ) ) );
 	}
 
 	/**

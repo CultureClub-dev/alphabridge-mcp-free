@@ -13008,8 +13008,8 @@ msgstr "Nichts wurde live gestellt: Die Kopie oder die Live-Website hat sich sei
 msgid "Another person is putting this state live on this site. Wait until it is done, then load this page again."
 msgstr "Eine andere Person stellt auf dieser Website gerade diesen Stand live. Warten Sie, bis es fertig ist, und laden Sie dann diese Seite neu."
 
-msgid "Pages, posts and images go live. Design, plugins and settings go live with Pro."
-msgstr "Seiten, Beiträge und Bilder gehen live. Design, Plugins und Einstellungen gehen mit Pro live."
+msgid "Pages, posts and images go live with this button. With Pro, your AI puts design, plugins and settings live as well."
+msgstr "Seiten, Beiträge und Bilder gehen mit diesem Knopf live. Mit Pro stellt Ihre KI auch Design, Plugins und Einstellungen live."
 
 #, php-format
 msgid "This was changed on the live site after you confirmed, so the copy did not replace it: %s. To put the copy's version live there as well, click Put this state live again."
@@ -13066,3 +13066,6 @@ msgid "%d change goes to the live site unpublished, as on the copy: your visitor
 msgid_plural "%d changes go to the live site unpublished, as on the copy: your visitors do not see them."
 msgstr[0] "%d Änderung kommt unveröffentlicht auf die Live-Website, wie auf der Kopie: Ihre Besucher sehen sie nicht."
 msgstr[1] "%d Änderungen kommen unveröffentlicht auf die Live-Website, wie auf der Kopie: Ihre Besucher sehen sie nicht."
+
+msgid "Why, and what to do, is under More settings → Takeover."
+msgstr "Warum und was zu tun ist, steht unter „Weitere Einstellungen“ → „Übernahme“."
