@@ -4830,7 +4830,7 @@ class AB_MCP_Admin {
 			__( 'Your AI works on', 'alphabridge-mcp' )  => array(
 				__( 'Theme files and design', 'alphabridge-mcp' ),
 				__( 'PHP code and snippets', 'alphabridge-mcp' ),
-				__( 'Edit plugin files', 'alphabridge-mcp' ),
+				__( 'Plugin files', 'alphabridge-mcp' ),
 				__( 'Database', 'alphabridge-mcp' ),
 			),
 			__( 'Your staging copy', 'alphabridge-mcp' ) => array(

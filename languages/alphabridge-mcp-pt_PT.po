@@ -12558,8 +12558,8 @@ msgstr "Ficheiros do tema e design"
 msgid "PHP code and snippets"
 msgstr "Código PHP e snippets"
 
-msgid "Edit plugin files"
-msgstr "Editar ficheiros de plugins"
+msgid "Plugin files"
+msgstr "Ficheiros de plugins"
 
 msgid "Database"
 msgstr "Base de dados"
