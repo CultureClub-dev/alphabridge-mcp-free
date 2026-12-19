@@ -5023,8 +5023,8 @@ msgid "Off: visitors see the site."
 msgstr "Aus: Besucher sehen die Website."
 
 #, php-format
-msgid "On since %1$s, switched on by %2$s. The search engine visibility is set to “discouraged” until you switch off; then it goes back to what it was."
-msgstr "Ein seit %1$s, eingeschaltet von %2$s. Die Sichtbarkeit für Suchmaschinen steht auf «Suchmaschinen abhalten», bis Sie ausschalten; dann geht sie auf den vorherigen Wert zurück."
+msgid "On at %1$s: visitors see a password page. Since %2$s, switched on by %3$s. The search engine visibility is set to “discouraged” until you switch off; then it goes back to what it was."
+msgstr "Ein unter %1$s: Besucher sehen eine Passwortseite. Seit %2$s, eingeschaltet von %3$s. Die Sichtbarkeit für Suchmaschinen steht auf «Suchmaschinen abhalten», bis Sie ausschalten; dann geht sie auf den vorherigen Wert zurück."
 
 msgid "The preview protection is off: visitors see the site again, and the search engine visibility is back as it was before."
 msgstr "Der Vorschau-Schutz ist aus: Besucher sehen die Website wieder, und die Sichtbarkeit für Suchmaschinen ist wieder wie zuvor."
@@ -12719,8 +12719,8 @@ msgstr "Nichts wurde gespeichert: Die Rolle dieser Website wurde nicht aus der D
 msgid "WP_HOME is set in wp-config.php: if it follows the address of the request, a visitor can pass this protection under another host name. Also switch on the password protection in the control panel of your host."
 msgstr "WP_HOME ist in der wp-config.php gesetzt: Folgt es der Adresse der Anfrage, kann ein Besucher diesen Schutz unter einem anderen Hostnamen umgehen. Schalten Sie zusätzlich den Passwortschutz im Kundenbereich Ihres Hosters ein."
 
-msgid "The preview protection applies at %s, the address stored for this site: visitors see a password page. If this is your live site, that address still names the staging copy: correct the Site Address (URL) under Settings → General."
-msgstr "Der Vorschau-Schutz gilt unter %s, der für diese Website gespeicherten Adresse: Besucher sehen eine Passwortseite. Ist dies Ihre Live-Website, nennt diese Adresse noch die Staging-Kopie: Berichtigen Sie die Website-Adresse (URL) unter Einstellungen → Allgemein."
+msgid "If this is your live site and you did not switch this on here, the address stored for this site still names the staging copy: correct the Site Address (URL) under Settings → General."
+msgstr "Ist dies Ihre Live-Website und haben Sie den Vorschau-Schutz nicht hier eingeschaltet, nennt die für diese Website gespeicherte Adresse noch die Staging-Kopie: Berichtigen Sie die Website-Adresse (URL) unter Einstellungen → Allgemein."
 
-msgid "The preview protection applies at %s, the address WP_HOME in wp-config.php sets for this site: visitors see a password page. If this is your live site, WP_HOME still names the staging copy: ask your host to correct or remove WP_HOME."
-msgstr "Der Vorschau-Schutz gilt unter %s, der Adresse, die WP_HOME in der wp-config.php für diese Website setzt: Besucher sehen eine Passwortseite. Ist dies Ihre Live-Website, nennt WP_HOME noch die Staging-Kopie: Bitten Sie Ihren Hoster, WP_HOME zu berichtigen oder zu entfernen."
+msgid "If this is your live site and you did not switch this on here, WP_HOME in wp-config.php still names the staging copy: ask your host to correct or remove WP_HOME."
+msgstr "Ist dies Ihre Live-Website und haben Sie den Vorschau-Schutz nicht hier eingeschaltet, nennt WP_HOME in der wp-config.php noch die Staging-Kopie: Bitten Sie Ihren Hoster, WP_HOME zu berichtigen oder zu entfernen."

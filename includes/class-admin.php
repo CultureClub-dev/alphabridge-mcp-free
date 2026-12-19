@@ -166,8 +166,8 @@ class AB_MCP_Admin {
 
 	/**
 	 * The name of the constant wp-config.php sets for the address of this
-	 * site, read for sentences only (wp_home_text() on «Staging», sentence
-	 * 11c in preview_notice(), and the host's password protection in
+	 * site, read for sentences on «Staging» only (wp_home_text(), and
+	 * sentence 11c and the host's password protection in
 	 * preview_section_html()). A seam:
 	 * the tests name a constant of their own, as WP_HOME cannot be defined
 	 * in their process and taken back.
@@ -641,38 +641,21 @@ class AB_MCP_Admin {
 	}
 
 	/**
-	 * The notice about the preview protection on the admin screens of
-	 * administrators. Stored on this site but not applying at this address
-	 * (AB_MCP_Preview_Protection::state(): it came with the database of a
-	 * staging copy pushed to the live site): visitors see the site, what
-	 * about search engines (preview_inherited_html()), and the way to the
-	 * section; switching the protection on or off ends it, over either
-	 * button of sentence 10 too. Applying here: sentence 11b or 11c, the
-	 * address and what to do where it is the live site whose stored address
-	 * still names the copy (the counter case, a named limit: the live site
-	 * then reads as the copy, which AlphaBridge cannot tell apart).
+	 * The notice about a preview protection stored on this site that does
+	 * not apply at this address (AB_MCP_Preview_Protection::state(): it came
+	 * with the database of a staging copy pushed to the live site), on the
+	 * admin screens of administrators while it is stored: visitors see the
+	 * site, what about search engines (preview_inherited_html()), and the
+	 * way to the section. Switching the protection on or off ends it, over
+	 * either button of sentence 10 too. A protection that applies here has
+	 * no notice: its section says it (preview_status_text(), 11b and 11c).
 	 */
 	public function preview_notice() {
-		if ( ! current_user_can( 'manage_options' ) ) {
+		if ( ! current_user_can( 'manage_options' ) || ! AB_MCP_Preview_Protection::state()['inherited'] ) {
 			return;
 		}
-		$state = AB_MCP_Preview_Protection::state();
-		if ( $state['on'] ) {
-			$home = get_option( 'home' );
-			$home = is_string( $home ) ? trim( $home ) : '';
-			$html = '<div class="notice notice-warning ab-preview-notice"><p>' . esc_html(
-				defined( self::$home_constant )
-					/* translators: %s: the address of this site, as WP_HOME sets it. */
-					? sprintf( __( 'The preview protection applies at %s, the address WP_HOME in wp-config.php sets for this site: visitors see a password page. If this is your live site, WP_HOME still names the staging copy: ask your host to correct or remove WP_HOME.', 'alphabridge-mcp' ), $home )
-					/* translators: %s: the address stored for this site. */
-					: sprintf( __( 'The preview protection applies at %s, the address stored for this site: visitors see a password page. If this is your live site, that address still names the staging copy: correct the Site Address (URL) under Settings → General.', 'alphabridge-mcp' ), $home )
-			) . '</p>';
-		} elseif ( $state['inherited'] ) {
-			$html  = '<div class="notice notice-warning ab-preview-notice"><p>' . esc_html__( 'A preview protection is stored on this site, but it does not apply at this address. Visitors see this site.', 'alphabridge-mcp' ) . '</p>';
-			$html .= $this->preview_inherited_html( true );
-		} else {
-			return;
-		}
+		$html  = '<div class="notice notice-warning ab-preview-notice"><p>' . esc_html__( 'A preview protection is stored on this site, but it does not apply at this address. Visitors see this site.', 'alphabridge-mcp' ) . '</p>';
+		$html .= $this->preview_inherited_html( true );
 		$html .= '<p><a href="' . esc_url( AB_MCP_Guidance::settings_url( AB_MCP_Preview_Protection::ANCHOR ) ) . '">' . esc_html__( 'Open Preview protection', 'alphabridge-mcp' ) . '</a></p></div>';
 		echo $html; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped above.
 	}
@@ -2843,6 +2826,16 @@ class AB_MCP_Admin {
 		$html .= '<h3 class="ab-setting__title">' . esc_html__( 'Preview protection', 'alphabridge-mcp' ) . '</h3>';
 		$html .= '<p class="ab-note">' . esc_html__( 'For a staging site: visitors without a login see a password page instead of the site, and search engines are told to stay away. Signed-in users, connected apps and the hub keep working as before.', 'alphabridge-mcp' ) . '</p>';
 		$html .= '<p class="ab-direct__status ab-preview-status">' . esc_html( $this->preview_status_text() ) . '</p>';
+		// The counter case, a named limit: on a live site whose own address
+		// still names the copy, the protection of the copy applies, and
+		// AlphaBridge cannot tell the two apart. While on, under the state
+		// line, what to do there: 11b, or 11c where WP_HOME is set (admin.js
+		// shows data-when="on").
+		$html .= '<p class="ab-note ab-preview__live" data-when="on"' . ( $on ? '' : ' hidden' ) . '>' . esc_html(
+			defined( self::$home_constant )
+				? __( 'If this is your live site and you did not switch this on here, WP_HOME in wp-config.php still names the staging copy: ask your host to correct or remove WP_HOME.', 'alphabridge-mcp' )
+				: __( 'If this is your live site and you did not switch this on here, the address stored for this site still names the staging copy: correct the Site Address (URL) under Settings → General.', 'alphabridge-mcp' )
+		) . '</p>';
 		// K1, a named limit: where WP_HOME follows the request, a request
 		// under another host name passes the protection. Where WP_HOME is set,
 		// the way that holds anyway, while on (admin.js shows data-when="on").
@@ -3641,8 +3634,10 @@ class AB_MCP_Admin {
 	}
 
 	/**
-	 * The state line of the preview protection: on since when and by whom,
-	 * with what happens to the search engine visibility, or off.
+	 * The state line of the preview protection: on at which address (the
+	 * option home, as the protection reads it), what visitors see, since
+	 * when and by whom, with what happens to the search engine visibility;
+	 * or off.
 	 *
 	 * @return string Unescaped text.
 	 */
@@ -3654,9 +3649,10 @@ class AB_MCP_Admin {
 		if ( ! $state['on'] ) {
 			return __( 'Off: visitors see the site.', 'alphabridge-mcp' );
 		}
-		$who = '' !== $state['user_login'] ? $state['user_login'] : '#' . $state['user_id'];
-		/* translators: 1: date and time, 2: user name. */
-		return sprintf( __( 'On since %1$s, switched on by %2$s. The search engine visibility is set to “discouraged” until you switch off; then it goes back to what it was.', 'alphabridge-mcp' ), self::site_datetime( $state['since'] ), $who );
+		$home = get_option( 'home' );
+		$who  = '' !== $state['user_login'] ? $state['user_login'] : '#' . $state['user_id'];
+		/* translators: 1: the address of this site, 2: date and time, 3: user name. */
+		return sprintf( __( 'On at %1$s: visitors see a password page. Since %2$s, switched on by %3$s. The search engine visibility is set to “discouraged” until you switch off; then it goes back to what it was.', 'alphabridge-mcp' ), is_string( $home ) ? trim( $home ) : '', self::site_datetime( $state['since'] ), $who );
 	}
 
 	/**

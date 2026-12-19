@@ -94,8 +94,9 @@ final class PreviewPushTest extends TestCase {
 	const KNOPF_LET  = 'Let search engines index this site again';
 	const KNOPF_KEEP = 'Keep search engines away';
 	const SATZ_HOST  = 'WP_HOME is set in wp-config.php: if it follows the address of the request, a visitor can pass this protection under another host name. Also switch on the password protection in the control panel of your host.';
-	const SATZ_11B   = 'The preview protection applies at %s, the address stored for this site: visitors see a password page. If this is your live site, that address still names the staging copy: correct the Site Address (URL) under Settings → General.';
-	const SATZ_11C   = 'The preview protection applies at %s, the address WP_HOME in wp-config.php sets for this site: visitors see a password page. If this is your live site, WP_HOME still names the staging copy: ask your host to correct or remove WP_HOME.';
+	const ZEILE_ON   = 'On at %s: visitors see a password page.';
+	const SATZ_11B   = 'If this is your live site and you did not switch this on here, the address stored for this site still names the staging copy: correct the Site Address (URL) under Settings → General.';
+	const SATZ_11C   = 'If this is your live site and you did not switch this on here, WP_HOME in wp-config.php still names the staging copy: ask your host to correct or remove WP_HOME.';
 
 	/** One live site in two spellings of its internationalized name (Weg 2). */
 	const IDN_U = 'https://bücher.example.test';
@@ -351,12 +352,22 @@ final class PreviewPushTest extends TestCase {
 		return $out;
 	}
 
-	/** The notice of a protection that applies here (Weg 1): sentence 11b, or 11c where WP_HOME is set, with the address, the link, no sentence 4. */
-	private static function assertNoticeSaysItApplies( string $at, string $satz = self::SATZ_11B ): void {
-		$notice = self::notice();
-		self::assertStringContainsString( sprintf( $satz, $at ), $notice );
-		self::assertStringContainsString( self::SATZ_5, $notice );
-		self::assertStringNotContainsString( self::SATZ_4, $notice, 'It applies: no notice of an inherited protection.' );
+	/**
+	 * A protection that applies here (Weg 1): the state line of the section
+	 * starts with the address and what visitors see, sentence 11b (or 11c
+	 * where WP_HOME is set) shown under it; no notice on the screens of
+	 * wp-admin, on none of them.
+	 */
+	private static function assertSectionSaysItApplies( string $at, string $satz = self::SATZ_11B ): void {
+		$section = self::section();
+		self::assertStringContainsString( '<p class="ab-direct__status ab-preview-status">' . sprintf( self::ZEILE_ON, $at ) . ' Since ', $section, 'The state line.' );
+		self::assertStringContainsString( 'data-when="on">' . $satz . '</p>', $section, 'Under it, shown.' );
+		self::assertStringNotContainsString( self::SATZ_11B === $satz ? self::SATZ_11C : self::SATZ_11B, $section );
+		foreach ( array( null, 'alphabridge-staging', 'alphabridge' ) as $page ) {
+			$_GET = null === $page ? array() : array( 'page' => $page );
+			self::assertSame( '', self::notice(), 'No notice in wp-admin: ' . ( $page ?? 'Dashboard' ) . '.' );
+		}
+		$_GET = array();
 	}
 
 	/** The section «Preview protection» of the page «Staging». */
@@ -458,6 +469,7 @@ final class PreviewPushTest extends TestCase {
 		self::assertNotContains( 'blog_public', self::suggestion_sources(), 'The suggestion does not count blog_public while an inherited protection is stored.' );
 		self::assertNotContains( 'preview_protection', self::suggestion_sources() );
 		self::assertStringContainsString( self::SATZ_3, self::section() );
+		self::assertStringContainsString( 'data-when="on" hidden>' . self::SATZ_11B . '</p>', self::section(), 'Inherited: 11b hidden.' );
 		self::assertSame( 0, $GLOBALS['ab_test_options']['blog_public'], 'blog_public stays as it came: nothing writes it without a click.' );
 	}
 
@@ -481,7 +493,7 @@ final class PreviewPushTest extends TestCase {
 		self::assertNotTrue( AB_MCP_Preview_Protection::state()['inherited'] ?? false );
 		self::assertSame( 'unconfirmed', AB_MCP_Staging::role() );
 		self::assertSame( 'address', AB_MCP_Staging::inherited()['reason'] ?? null );
-		self::assertNoticeSaysItApplies( self::N );
+		self::assertSectionSaysItApplies( self::N );
 	}
 
 	/* -------------------------------------------------------------- R5 */
@@ -534,7 +546,7 @@ final class PreviewPushTest extends TestCase {
 		self::assertSame( self::mark( self::L ), $raw['site'] ?? null, 'With the mark of L.' );
 		self::assertTrue( AB_MCP_Preview_Protection::verify_password( $password, $raw['hash'] ), 'A new password.' );
 		self::assertSame( '1', $raw['blog_public'], 'The 0 was the inherited protection\'s: its remembered value stays.' );
-		self::assertNoticeSaysItApplies( self::L );
+		self::assertSectionSaysItApplies( self::L );
 	}
 
 	public function testR5F2WithThePairAsProofSentenceTenWithTwoButtonsAndNothingWritten(): void {
@@ -691,7 +703,7 @@ final class PreviewPushTest extends TestCase {
 		$GLOBALS['ab_test_home'] = $home_url;
 		self::protect();
 		self::assertSame( self::LOCKED, self::visitor() );
-		self::assertNoticeSaysItApplies( self::S );
+		self::assertSectionSaysItApplies( self::S );
 	}
 
 	/** @return array<string,array{0:mixed}> */
@@ -758,7 +770,7 @@ final class PreviewPushTest extends TestCase {
 			self::assertStringContainsString( self::SATZ_4B, $notice, 'Without a push no sentence 10.' );
 			self::assertStringNotContainsString( self::SATZ_10, $notice );
 		} else {
-			self::assertNoticeSaysItApplies( $here );
+			self::assertSectionSaysItApplies( $here );
 		}
 	}
 
@@ -966,7 +978,8 @@ final class PreviewPushTest extends TestCase {
 	 * live site names the copy, so WordPress gives the address of the copy
 	 * for home, and the live site reads as the copy, whose protection
 	 * applies. «Staging» says it with sentence 11 (StagingPushTest); the
-	 * notice in wp-admin says it to administrators with sentence 11c (Weg 1).
+	 * section «Preview protection» with its state line and sentence 11c
+	 * (Weg 1), no notice in wp-admin.
 	 */
 	public function testThomasCounterCaseWpHomeOfTheLiveSiteNamesTheCopyAndTheProtectionApplies(): void {
 		self::situation( 'a' );
@@ -974,26 +987,24 @@ final class PreviewPushTest extends TestCase {
 		self::wp_home_names( self::S );
 		self::assertSame( self::LOCKED, self::visitor() );
 		self::assertTrue( AB_MCP_Preview_Protection::is_on() );
-		self::assertNoticeSaysItApplies( self::S, self::SATZ_11C );
+		self::assertSectionSaysItApplies( self::S, self::SATZ_11C );
 	}
 
 	/**
 	 * Weg 1, the counter case without WP_HOME, a named limit: the host
 	 * pushed the copy and left the row home on the address of the copy, so
-	 * the live site reads as the copy, whose protection applies. The notice
-	 * says it to administrators on every screen of wp-admin, on the live
-	 * site too, with sentence 11b: the address and what to do.
+	 * the live site reads as the copy, whose protection applies. The section
+	 * «Preview protection» says it in its state line, with the address, and
+	 * sentence 11b under it says what to do; no notice in wp-admin.
 	 */
-	public function testWeg1TheRowHomeOfTheLiveSiteStillNamesTheCopyAndTheNoticeSaysIt(): void {
+	public function testWeg1TheRowHomeOfTheLiveSiteStillNamesTheCopyAndTheSectionSaysIt(): void {
 		self::situation( 'a' );
 		// The push: database and files of S on L, the row home left on S,
 		// no WP_HOME and no filter: WordPress gives S for home.
 		self::assertSame( self::S, get_option( 'home' ) );
 		self::assertFalse( \defined( 'WP_HOME' ) );
 		self::assertSame( self::LOCKED, self::visitor(), 'The limit: the live site reads as the copy.' );
-		self::assertNoticeSaysItApplies( self::S );
-		$GLOBALS['ab_test_can'] = static fn(): bool => false;
-		self::assertSame( '', self::notice(), 'For administrators only.' );
+		self::assertSectionSaysItApplies( self::S );
 	}
 
 	/* ------------------------- Weg 2: the pair and home in two spellings of a name */
