@@ -542,10 +542,9 @@ class AB_MCP_Preview_Protection {
 	 * protection switched on that does not apply at this address
 	 * (AB_MCP_Settings::preview_applies(): it came with the database of a
 	 * staging copy pushed to the live site, or from another address without
-	 * a pair) reads as off and inherited; the gates read on alone. held: on
-	 * only because home does not come from the database (the notice).
+	 * a pair) reads as off and inherited; the gates read on alone.
 	 *
-	 * @return array{on:bool,inherited:bool,held:bool,hash:string,blog_public:string|null,since:int,user_id:int,user_login:string,source:string,restored:bool}
+	 * @return array{on:bool,inherited:bool,hash:string,blog_public:string|null,since:int,user_id:int,user_login:string,source:string,restored:bool}
 	 */
 	public static function state() {
 		$raw = AB_MCP_Settings::get( self::KEY, array() );
@@ -564,7 +563,6 @@ class AB_MCP_Preview_Protection {
 		$stored           = AB_MCP_Settings::preview_stored_on( $raw );
 		$out['on']        = $stored && AB_MCP_Settings::preview_applies( $raw );
 		$out['inherited'] = $stored && ! $out['on'];
-		$out['held']      = $out['on'] && ! AB_MCP_Settings::preview_applies( $raw, null, true );
 		return $out;
 	}
 

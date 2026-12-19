@@ -66,7 +66,6 @@ function ab_test_reset(): void {
 	$GLOBALS['ab_test_query']        = null;
 	$GLOBALS['ab_test_json_fail']    = false;
 	$GLOBALS['ab_test_options']    = array();
-	unset( $GLOBALS['ab_test_home_row'] );
 	$GLOBALS['ab_test_writes']     = array();
 	$GLOBALS['ab_test_transients'] = array();
 	$GLOBALS['ab_test_transient_ttl'] = array();
@@ -174,20 +173,6 @@ function get_option( $name, $default = false ) {
 	$GLOBALS['ab_test_option_reads'][ $name ] = ( $GLOBALS['ab_test_option_reads'][ $name ] ?? 0 ) + 1;
 	// The option home of a site that stores none is its address (home_url()): the mark of a record reads it.
 	return array_key_exists( $name, $GLOBALS['ab_test_options'] ) ? $GLOBALS['ab_test_options'][ $name ] : ( 'home' === $name ? ( $GLOBALS['ab_test_home'] ?? 'https://example.test' ) : $default );
-}
-
-/**
- * The options WordPress loaded, as their rows store them: the row home is
- * the option home (as get_option() gives it), unless a test sets
- * ab_test_home_row (K1: WP_HOME or a filter gives home from the request,
- * the row stays as stored).
- */
-function wp_load_alloptions( $force_cache = false ) {
-	$all         = $GLOBALS['ab_test_options'];
-	$all['home'] = array_key_exists( 'ab_test_home_row', $GLOBALS )
-		? $GLOBALS['ab_test_home_row']
-		: ( array_key_exists( 'home', $GLOBALS['ab_test_options'] ) ? $GLOBALS['ab_test_options']['home'] : ( $GLOBALS['ab_test_home'] ?? 'https://example.test' ) );
-	return $all;
 }
 
 function update_option( $name, $value, $autoload = null ) {

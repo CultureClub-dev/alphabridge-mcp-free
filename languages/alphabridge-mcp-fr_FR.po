@@ -12716,5 +12716,5 @@ msgstr "Rien n’a été désactivé : la visibilité pour les moteurs de recher
 msgid "Nothing was saved: the role of this site did not read back from the database (the database refused or changed the write). Ask the host to check that the database accepts writes to the options of this site, then save again."
 msgstr "Rien n’a été enregistré : le rôle de ce site ne s’est pas relu depuis la base de données (la base de données a refusé ou modifié l’écriture). Demandez à l’hébergeur de vérifier que la base de données accepte les écritures dans les options de ce site, puis enregistrez à nouveau."
 
-msgid "The preview protection of your staging copy is active on this site: visitors see a password page."
-msgstr "La protection de l’aperçu de votre copie de staging est activée sur ce site : les visiteurs voient la page du mot de passe."
+msgid "WP_HOME is set in wp-config.php: if it follows the address of the request, a visitor can pass this protection under another host name. Also switch on the password protection in the control panel of your host."
+msgstr "WP_HOME est défini dans wp-config.php : s’il suit l’adresse de la requête, un visiteur peut passer cette protection sous un autre nom d’hôte. Activez aussi la protection par mot de passe dans le panneau de contrôle de votre hébergeur."

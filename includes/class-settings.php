@@ -457,23 +457,6 @@ class AB_MCP_Settings {
 	}
 
 	/**
-	 * Does the option home come from the database: no WP_HOME, no filter on
-	 * pre_option_home, and on option_home none but _config_wp_home(), which
-	 * WordPress always hooks (at 10; a hook not kept as WordPress keeps it
-	 * counts as a filter)? Read from the configuration and the hooks, never
-	 * from the request, which may name home where it does not.
-	 *
-	 * @return bool
-	 */
-	private static function home_from_database() {
-		if ( defined( 'WP_HOME' ) || has_filter( 'pre_option_home' ) ) {
-			return false;
-		}
-		$hook = isset( $GLOBALS['wp_filter']['option_home'] ) ? $GLOBALS['wp_filter']['option_home'] : null;
-		return ! has_filter( 'option_home' ) || ( is_object( $hook ) && isset( $hook->callbacks ) && is_array( $hook->callbacks ) && array( 10 => array( '_config_wp_home' ) ) === array_map( static fn( $one ) => is_array( $one ) ? array_keys( $one ) : null, $hook->callbacks ) );
-	}
-
-	/**
 	 * Do two forms of site_form() name the same site? The same form, or
 	 * forms whose host differs only by a leading «www.» (A4): the pair may
 	 * name www.example.test while the live site stores example.test. Only
@@ -616,27 +599,26 @@ class AB_MCP_Settings {
 	}
 
 	/**
-	 * Does a stored preview protection apply here? Where home does not come
-	 * from the database (home_from_database()), always, until someone
-	 * switches it off: a protection opens by itself only where no request
-	 * sets what proves it. Otherwise by the address: where its mark names
-	 * this site, always; where it is the mark of another address
+	 * Does a stored preview protection apply at this address? Where its mark
+	 * names this site, always; where it is the mark of another address
 	 * (MARK_ELSEWHERE), never; otherwise (the mark of another site, or none)
 	 * by the copy rule: the stored role is staging and the stored pair names
 	 * another site than this one, a copy that moved. A protection that came
 	 * with a push (the pair names this site) or from another address without
-	 * a pair does not apply then. Whether it is switched on is
-	 * preview_stored_on()'s to say.
+	 * a pair does not apply: the live site is never locked by the protection
+	 * of its staging copy (Thomas 19.12.: in doubt it is open). Only the
+	 * option home decides, wherever it comes from (WP_HOME, a filter); where
+	 * it follows the request and the server takes foreign host names, a
+	 * request under another host passes the protection of a copy (K1, a
+	 * named limit: the section «Preview protection» names the password
+	 * protection of the host where WP_HOME is set). Whether it is switched
+	 * on is preview_stored_on()'s to say.
 	 *
-	 * @param mixed      $preview    The record of the protection as stored.
-	 * @param array|null $staging    The record of role and pair as stored; null reads it.
-	 * @param bool       $by_address By the address alone, wherever home comes from.
+	 * @param mixed      $preview The record of the protection as stored.
+	 * @param array|null $staging The record of role and pair as stored; null reads it.
 	 * @return bool
 	 */
-	public static function preview_applies( $preview, $staging = null, $by_address = false ) {
-		if ( ! $by_address && ! self::home_from_database() ) {
-			return true;
-		}
+	public static function preview_applies( $preview, $staging = null ) {
 		$mark = is_array( $preview ) && isset( $preview[ self::MARK ] ) ? $preview[ self::MARK ] : null;
 		if ( self::names_this_site( $mark ) ) {
 			return true;
