@@ -419,6 +419,112 @@ final class AB_MCP_Transfer_All {
 		return null !== $answer ? $answer : self::taken( $chain, $me );
 	}
 
+	/* ------------------------------------- the rounds of «Put this state live» */
+
+	/**
+	 * Begin a round of a click of «Put this state live» (P, C): a chain of
+	 * the person over $chosen (choose() with what P left out, its print
+	 * computed again over it), marked with the click (put), kept before its
+	 * first piece begins, as the first click of take() keeps its chain; the
+	 * same refusals while another chain or way back of all is open. Only
+	 * with the lock of the chains held by the caller (AB_MCP_Put_Live).
+	 *
+	 * @param array  $chosen choose(), its goes as P takes them, its print over them.
+	 * @param string $put    The click.
+	 * @return true|WP_Error
+	 */
+	public static function put_round( array $chosen, $put ) {
+		$chains = self::chains();
+		foreach ( $chains as $one ) {
+			$one = self::settle( $one );
+			if ( self::open( $one ) || self::back_open( $one['back'] ?? null ) ) {
+				return self::other_back( self::back_open( $one['back'] ?? null ) ? $one['back'] : $one );
+			}
+		}
+		$now   = time();
+		$chain = array_intersect_key( $chosen, array_flip( array( 'report_id', 'goes', 'counts', 'waits', 'run', 'print' ) ) ) + array(
+			'user'  => (int) get_current_user_id(),
+			'begun' => $now,
+			'moved' => $now,
+			'held'  => '',
+			'put'   => (string) $put,
+		);
+		foreach ( $chain['goes'] as $k => $one ) {
+			$chain['goes'][ $k ] = $one + array(
+				'run'  => 0,
+				'is'   => '',
+				'code' => '',
+				'said' => '',
+			);
+		}
+		self::save( array_merge( array( $chain ), self::kept( $chains ) ) );
+		return true;
+	}
+
+	/**
+	 * One step of the open chain of a click of «Put this state live» with
+	 * $print: its next piece (one()), as a step of take() takes it. Only with
+	 * the lock of the chains held by the caller. Null where the person has
+	 * no such chain.
+	 *
+	 * @param string $put   The click.
+	 * @param string $print The print of its round.
+	 * @return array|null answer (of the piece, null for none), chain (put_status()).
+	 */
+	public static function put_step( $put, $print ) {
+		$chains = self::chains();
+		$me     = (int) get_current_user_id();
+		foreach ( $chains as $at => $one ) {
+			if ( $me !== (int) $one['user'] || (string) $put !== (string) ( $one['put'] ?? '' ) || ! hash_equals( (string) $one['print'], (string) $print ) ) {
+				continue;
+			}
+			$chain  = self::settle( $one, true );
+			$answer = null;
+			if ( self::open( $chain ) ) {
+				list( $chain, $answer ) = self::one( $chain, $chains, $at );
+			}
+			$chains[ $at ] = $chain;
+			self::save( $chains );
+			return array(
+				'answer' => $answer,
+				'chain'  => self::put_status( $chain, $me ),
+			);
+		}
+		return null;
+	}
+
+	/**
+	 * The chains of a click of «Put this state live», the newest first,
+	 * each where it stands (put_status()). Reads only.
+	 *
+	 * @param string $put The click.
+	 * @return array[]
+	 */
+	public static function put_chains( $put ) {
+		$me  = (int) get_current_user_id();
+		$out = array();
+		foreach ( self::chains() as $one ) {
+			if ( '' !== (string) $put && (string) $put === (string) ( $one['put'] ?? '' ) ) {
+				$out[] = self::put_status( self::settle( $one ), $me );
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Where a chain of a click of «Put this state live» stands: status()
+	 * without what Take all back takes, with its runs (ran()).
+	 *
+	 * @param array $chain The chain, settled.
+	 * @param int   $me    The person.
+	 * @return array
+	 */
+	private static function put_status( array $chain, $me ) {
+		$out = self::status( $chain, $me, false );
+		unset( $out['back'] );
+		return $out + array( 'runs' => self::ran( $chain ) );
+	}
+
 	/**
 	 * The answer of a step that took no piece: where its chain stands.
 	 *
@@ -504,7 +610,9 @@ final class AB_MCP_Transfer_All {
 	 * the choice (its run) is one of this chain, the state of its form now,
 	 * as long as what it writes on this site is still what the page showed
 	 * (the print of its effect); else the one shown, which the plan then
-	 * refuses as not shown (the row waits with that sentence). Reads only.
+	 * refuses as not shown (the row waits with that sentence). A chain of a
+	 * click of «Put this state live» (put) counts the runs of every chain of
+	 * that click as its own. Reads only.
 	 *
 	 * @param array $chain The chain.
 	 * @param array $piece The row: n, state, choice, effect.
@@ -513,12 +621,17 @@ final class AB_MCP_Transfer_All {
 	private static function chosen_state( array $chain, array $piece ) {
 		AB_MCP_Transfer::load();
 		$shown = (string) $piece['state'];
-		$runs  = AB_MCP_Sync_Run::page( 0, count( $chain['goes'] ) + 1 );
+		$ours  = array_flip( self::ran( $chain ) );
+		if ( '' !== (string) ( $chain['put'] ?? '' ) ) {
+			foreach ( self::chains() as $one ) {
+				$ours += (string) ( $one['put'] ?? '' ) === (string) $chain['put'] ? array_flip( self::ran( $one ) ) : array();
+			}
+		}
+		$runs = AB_MCP_Sync_Run::page( 0, max( count( $chain['goes'] ), count( $ours ) ) + 1 );
 		if ( ! is_array( $runs ) ) {
 			return $shown;
 		}
-		$ours = array_flip( self::ran( $chain ) );
-		$new  = false;
+		$new = false;
 		foreach ( $runs['runs'] as $run ) {
 			if ( (int) $run['run_id'] <= (int) $chain['run'] ) {
 				break;
@@ -581,14 +694,38 @@ final class AB_MCP_Transfer_All {
 	 * its way back of all; one whose run or table does not read stays as
 	 * well. A chain without a run, or whose every run is gone or back,
 	 * goes: never one in its period, so the option grows only with those.
+	 * The chains of one click of «Put this state live» (put) stay together
+	 * while one of them stays: its one Undo needs them all (P, B).
 	 *
 	 * @param array[] $chains The chains, the newest first.
 	 * @return array[]
 	 */
 	private static function kept( array $chains ) {
+		$by   = self::kept_runs( $chains );
+		$puts = array();
+		foreach ( $by as $i => $yes ) {
+			$puts[ (string) ( $chains[ $i ]['put'] ?? '' ) ] = true;
+		}
+		unset( $puts[''] );
+		$out = array();
+		foreach ( $chains as $i => $one ) {
+			if ( isset( $by[ $i ] ) || isset( $puts[ (string) ( $one['put'] ?? '' ) ] ) ) {
+				$out[] = $one;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * The chains kept() keeps by their runs, by their place.
+	 *
+	 * @param array[] $chains The chains, the newest first.
+	 * @return array<int,true>
+	 */
+	private static function kept_runs( array $chains ) {
 		$keep = false;
 		$out  = array();
-		foreach ( $chains as $one ) {
+		foreach ( $chains as $i => $one ) {
 			$back = array();
 			foreach ( (array) ( $one['back']['runs'] ?? array() ) as $way ) {
 				if ( is_array( $way ) && 'back' === (string) ( $way['is'] ?? '' ) && ! isset( $way['steps'] ) ) {
@@ -602,7 +739,7 @@ final class AB_MCP_Transfer_All {
 				$keep = false === $keep ? AB_MCP_Sync_Schema::backup_rows() : $keep;
 				$run  = AB_MCP_Sync_Run::get( $id );
 				if ( is_wp_error( $run ) || ( is_array( $run ) && 'gone' !== AB_MCP_Transfer::backups( $run, $keep )['state'] ) ) {
-					$out[] = $one;
+					$out[ $i ] = true;
 					break;
 				}
 			}

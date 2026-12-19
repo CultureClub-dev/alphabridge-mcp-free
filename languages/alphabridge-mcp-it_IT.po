@@ -12945,3 +12945,74 @@ msgstr "Quello che i plugin scrivono direttamente nel database resta com’è, a
 
 msgid "Do not edit the copy until this is done."
 msgstr "Non modificare nulla sulla copia finché non è finito."
+
+msgid "Put this state live"
+msgstr "Metti online questo stato"
+
+#, php-format
+msgid "%d change on the copy, not live yet."
+msgid_plural "%d changes on the copy, not live yet."
+msgstr[0] "%d modifica sulla copia, non ancora online."
+msgstr[1] "%d modifiche sulla copia, non ancora online."
+
+msgid "Nothing new on the copy yet."
+msgstr "Ancora niente di nuovo sulla copia."
+
+msgid "Checking the copy…"
+msgstr "Controllo della copia…"
+
+msgid "Put this state live?"
+msgstr "Mettere online questo stato?"
+
+#, php-format
+msgid "%d change from the copy becomes visible to your visitors."
+msgid_plural "%d changes from the copy become visible to your visitors."
+msgstr[0] "%d modifica della copia diventa visibile ai tuoi visitatori."
+msgstr[1] "%d modifiche della copia diventano visibili ai tuoi visitatori."
+
+#, php-format
+msgid "%d of them was also changed on the live site: the copy replaces it there."
+msgid_plural "%d of them were also changed on the live site: the copy replaces them there."
+msgstr[0] "%d di esse è stata modificata anche sul sito di produzione: la copia la sostituisce lì."
+msgstr[1] "%d di esse sono state modificate anche sul sito di produzione: la copia le sostituisce lì."
+
+msgid "Yes, put live"
+msgstr "Sì, metti online"
+
+#, php-format
+msgid "Putting live… %1$d of %2$d"
+msgstr "Messa online… %1$d di %2$d"
+
+#, php-format
+msgid "Put live %1$s (%2$d change)"
+msgid_plural "Put live %1$s (%2$d changes)"
+msgstr[0] "Messo online %1$s (%2$d modifica)"
+msgstr[1] "Messo online %1$s (%2$d modifiche)"
+
+msgid "Live. Your visitors see it now."
+msgstr "Online. I tuoi visitatori lo vedono ora."
+
+#, php-format
+msgid "Stopped after %1$d of %2$d changes. %3$s Click Put this state live to go on, or Undo to take them back."
+msgstr "Fermato dopo %1$d di %2$d modifiche. %3$s Fai clic su Metti online questo stato per continuare, o su Ripristina per annullarle."
+
+#, php-format
+msgid "%d change did not go live. Why, and what to do, is under More settings → Takeover."
+msgid_plural "%d changes did not go live. Why, and what to do, is under More settings → Takeover."
+msgstr[0] "%d modifica non è andata online. Perché, e cosa fare, è in Altre impostazioni → Trasferimento."
+msgstr[1] "%d modifiche non sono andate online. Perché, e cosa fare, è in Altre impostazioni → Trasferimento."
+
+msgid "Nothing was put live: the copy or the live site changed since you checked. Click Put this state live again."
+msgstr "Nulla è stato messo online: la copia o il sito di produzione è cambiato dal tuo controllo. Fai di nuovo clic su Metti online questo stato."
+
+msgid "Another person is putting this state live on this site. Wait until it is done, then load this page again."
+msgstr "Un'altra persona sta mettendo online questo stato su questo sito. Aspetta che abbia finito, poi ricarica questa pagina."
+
+msgid "Pages, posts and images go live. Design, plugins and settings go live with Pro."
+msgstr "Pagine, articoli e immagini vanno online. Design, plugin e impostazioni vanno online con Pro."
+
+#, php-format
+msgid "This was changed on the live site after you confirmed, so the copy did not replace it: %s. To put the copy's version live there as well, click Put this state live again."
+msgid_plural "These were changed on the live site after you confirmed, so the copy did not replace them: %s. To put the copy's version live there as well, click Put this state live again."
+msgstr[0] "Questo è stato modificato sul sito di produzione dopo la tua conferma, quindi la copia non l'ha sostituito: %s. Per mettere online anche lì la versione della copia, fai di nuovo clic su Metti online questo stato."
+msgstr[1] "Questi sono stati modificati sul sito di produzione dopo la tua conferma, quindi la copia non li ha sostituiti: %s. Per mettere online anche lì la versione della copia, fai di nuovo clic su Metti online questo stato."

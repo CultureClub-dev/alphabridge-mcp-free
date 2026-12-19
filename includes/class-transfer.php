@@ -143,6 +143,7 @@ final class AB_MCP_Transfer {
 		require_once __DIR__ . '/sync/class-sync-pairs-tool.php';
 		require_once __DIR__ . '/sync/class-sync-shown.php';
 		require_once __DIR__ . '/class-transfer-all.php';
+		require_once __DIR__ . '/class-put-live.php';
 	}
 
 	/* ------------------------------------------------- wp_staging_status */
@@ -801,10 +802,13 @@ final class AB_MCP_Transfer {
 			);
 		}
 		// The chain of «Take over all» the page shows (A2b): an open one of
-		// any person, else the newest of the person; read at its runs.
+		// any person, else the newest of the person; read at its runs. The
+		// click of «Put this state live» for the card (P, E).
+		$entrance = self::entrance( $source, $args );
 		return $view + array(
-			'entrance' => self::entrance( $source, $args ),
+			'entrance' => $entrance,
 			'chain'    => AB_MCP_Transfer_All::shown(),
+			'put'      => $anchored ? AB_MCP_Put_Live::shown( $entrance ) : null,
 		);
 	}
 
@@ -969,7 +973,14 @@ final class AB_MCP_Transfer {
 	 * page from it). Null where a part
 	 * does not read. A piece is changed on both by its own action (single
 	 * choose; P2b of «Paaren», E: also one that waits outside for an unclear
-	 * pair it refers to), and its row has decide (decision_of()). Reads only.
+	 * pair it refers to), and its row has decide (decision_of()). For «Put
+	 * this state live» (P, B) put, read in the same pass over the whole
+	 * report: goal, the key (kind|ref on staging) of every piece that
+	 * pieces counts; set,
+	 * every entry that is a conflict of an active pair (single.action
+	 * choose, result conflict), with its pair, kind, subtype, live ref and
+	 * key; rows, the pair and key of each row of rows changed on both by its
+	 * entry. Reads only.
 	 *
 	 * @param array      $found AB_MCP_Sync_Report::find(), done.
 	 * @param array      $taken The last closed takeover by entry (taken()).
@@ -983,6 +994,11 @@ final class AB_MCP_Transfer {
 			'count'  => 0,
 			'rows'   => array(),
 			'pieces' => 0,
+			'put'    => array(
+				'goal' => array(),
+				'set'  => array(),
+				'rows' => array(),
+			),
 		);
 		$chosen = 0;
 		foreach ( $found['index']['parts'] as $part ) {
@@ -998,8 +1014,13 @@ final class AB_MCP_Transfer {
 				// A pair with a proposal not known here counts as well (Behebung L8).
 				$why = 'pair' === $action && ! in_array( $why, array( 'equal', 'differs', 'uncertain' ), true ) ? 'other' : $why;
 				// Every piece of the whole report, as pieces() lists it.
+				$key = $own ? (string) $entry['kind'] . '|' . (string) ( $entry['staging']['ref'] ?? '' ) : '';
 				if ( $own && in_array( $entry['single']['action'] ?? null, self::TAKEABLE, true ) ) {
 					++$out['pieces'];
+					$out['put']['goal'][] = $key;
+				}
+				if ( 'choose' === $action && 'conflict' === ( $entry['result'] ?? null ) ) {
+					$out['put']['set'] = self::put_set( $out['put']['set'], $entry, $key );
 				}
 				if ( 'keep' === $action || 'equal' === $why ) {
 					++$out[ 'keep' === $action ? 'live' : 'same' ];
@@ -1013,10 +1034,42 @@ final class AB_MCP_Transfer {
 						'sides'    => is_array( $entry['sides'] ?? null ) ? $entry['sides'] : array(),
 						'decide'   => 'choose' === $why ? self::decision_of( $found, $entry, $taken[ (int) $entry['n'] ] ?? null, $run, $chosen ) : null,
 					);
+					if ( 'choose' === $why ) {
+						$out['put']['rows'][ (int) $entry['n'] ] = array(
+							'pair' => (int) ( $entry['pair']['id'] ?? 0 ),
+							'key'  => $key,
+						);
+					}
 				}
 			}
 		}
 		return $out;
+	}
+
+	/**
+	 * The set of «Put this state live» (unpaired()) with an entry that is a
+	 * conflict: its pair, kind, subtype, live ref and key, where its pair is
+	 * active (as decision_of() asks it); else as it was.
+	 *
+	 * @param array[] $set   The set so far, by pair.
+	 * @param array   $entry The entry.
+	 * @param string  $key   Its key on staging.
+	 * @return array[]
+	 */
+	private static function put_set( array $set, array $entry, $key ) {
+		$id   = (int) ( $entry['pair']['id'] ?? 0 );
+		$pair = $id > 0 ? AB_MCP_Sync_Pairs::get( $id ) : null;
+		if ( ! is_array( $pair ) || 'active' !== $pair['state'] ) {
+			return $set;
+		}
+		$set[ $id ] = array(
+			'pair'    => $id,
+			'kind'    => (string) $entry['kind'],
+			'subtype' => (string) ( $entry['subtype'] ?? '' ),
+			'live'    => (int) ( $entry['live']['ref'] ?? 0 ),
+			'key'     => (string) $key,
+		);
+		return $set;
 	}
 
 	/**

@@ -12945,3 +12945,74 @@ msgstr "Was Plugins direkt in die Datenbank schreiben, bleibt, wie es ist, ausse
 
 msgid "Do not edit the copy until this is done."
 msgstr "Ändern Sie an der Kopie nichts, bis das fertig ist."
+
+msgid "Put this state live"
+msgstr "Diesen Stand live stellen"
+
+#, php-format
+msgid "%d change on the copy, not live yet."
+msgid_plural "%d changes on the copy, not live yet."
+msgstr[0] "%d Änderung auf der Kopie, noch nicht live."
+msgstr[1] "%d Änderungen auf der Kopie, noch nicht live."
+
+msgid "Nothing new on the copy yet."
+msgstr "Noch nichts Neues auf der Kopie."
+
+msgid "Checking the copy…"
+msgstr "Die Kopie wird geprüft…"
+
+msgid "Put this state live?"
+msgstr "Diesen Stand live stellen?"
+
+#, php-format
+msgid "%d change from the copy becomes visible to your visitors."
+msgid_plural "%d changes from the copy become visible to your visitors."
+msgstr[0] "%d Änderung von der Kopie wird für Ihre Besucher sichtbar."
+msgstr[1] "%d Änderungen von der Kopie werden für Ihre Besucher sichtbar."
+
+#, php-format
+msgid "%d of them was also changed on the live site: the copy replaces it there."
+msgid_plural "%d of them were also changed on the live site: the copy replaces them there."
+msgstr[0] "%d davon wurde auch auf der Live-Website geändert: Die Kopie ersetzt sie dort."
+msgstr[1] "%d davon wurden auch auf der Live-Website geändert: Die Kopie ersetzt sie dort."
+
+msgid "Yes, put live"
+msgstr "Ja, live stellen"
+
+#, php-format
+msgid "Putting live… %1$d of %2$d"
+msgstr "Wird live gestellt… %1$d von %2$d"
+
+#, php-format
+msgid "Put live %1$s (%2$d change)"
+msgid_plural "Put live %1$s (%2$d changes)"
+msgstr[0] "Live gestellt %1$s (%2$d Änderung)"
+msgstr[1] "Live gestellt %1$s (%2$d Änderungen)"
+
+msgid "Live. Your visitors see it now."
+msgstr "Live. Ihre Besucher sehen es jetzt."
+
+#, php-format
+msgid "Stopped after %1$d of %2$d changes. %3$s Click Put this state live to go on, or Undo to take them back."
+msgstr "Angehalten nach %1$d von %2$d Änderungen. %3$s Klicken Sie «Diesen Stand live stellen», um weiterzumachen, oder «Rückgängig», um sie zurückzunehmen."
+
+#, php-format
+msgid "%d change did not go live. Why, and what to do, is under More settings → Takeover."
+msgid_plural "%d changes did not go live. Why, and what to do, is under More settings → Takeover."
+msgstr[0] "%d Änderung ging nicht live. Warum und was zu tun ist, steht unter «Weitere Einstellungen» → «Übernahme»."
+msgstr[1] "%d Änderungen gingen nicht live. Warum und was zu tun ist, steht unter «Weitere Einstellungen» → «Übernahme»."
+
+msgid "Nothing was put live: the copy or the live site changed since you checked. Click Put this state live again."
+msgstr "Nichts wurde live gestellt: Die Kopie oder die Live-Website hat sich seit der Prüfung geändert. Klicken Sie nochmals «Diesen Stand live stellen»."
+
+msgid "Another person is putting this state live on this site. Wait until it is done, then load this page again."
+msgstr "Eine andere Person stellt auf dieser Website gerade diesen Stand live. Warten Sie, bis es fertig ist, und laden Sie dann diese Seite neu."
+
+msgid "Pages, posts and images go live. Design, plugins and settings go live with Pro."
+msgstr "Seiten, Beiträge und Bilder gehen live. Design, Plugins und Einstellungen gehen mit Pro live."
+
+#, php-format
+msgid "This was changed on the live site after you confirmed, so the copy did not replace it: %s. To put the copy's version live there as well, click Put this state live again."
+msgid_plural "These were changed on the live site after you confirmed, so the copy did not replace them: %s. To put the copy's version live there as well, click Put this state live again."
+msgstr[0] "Das wurde nach Ihrer Bestätigung auf der Live-Website geändert, darum hat die Kopie es nicht ersetzt: %s. Um auch dort die Fassung der Kopie live zu stellen, klicken Sie nochmals «Diesen Stand live stellen»."
+msgstr[1] "Diese wurden nach Ihrer Bestätigung auf der Live-Website geändert, darum hat die Kopie sie nicht ersetzt: %s. Um auch dort die Fassung der Kopie live zu stellen, klicken Sie nochmals «Diesen Stand live stellen»."

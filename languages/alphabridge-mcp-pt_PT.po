@@ -12945,3 +12945,74 @@ msgstr "O que os plugins escrevem diretamente na base de dados fica como está, 
 
 msgid "Do not edit the copy until this is done."
 msgstr "Não altere nada na cópia até isto terminar."
+
+msgid "Put this state live"
+msgstr "Publicar este estado"
+
+#, php-format
+msgid "%d change on the copy, not live yet."
+msgid_plural "%d changes on the copy, not live yet."
+msgstr[0] "%d alteração na cópia, ainda não publicada."
+msgstr[1] "%d alterações na cópia, ainda não publicadas."
+
+msgid "Nothing new on the copy yet."
+msgstr "Ainda nada de novo na cópia."
+
+msgid "Checking the copy…"
+msgstr "A verificar a cópia…"
+
+msgid "Put this state live?"
+msgstr "Publicar este estado?"
+
+#, php-format
+msgid "%d change from the copy becomes visible to your visitors."
+msgid_plural "%d changes from the copy become visible to your visitors."
+msgstr[0] "%d alteração da cópia fica visível para os seus visitantes."
+msgstr[1] "%d alterações da cópia ficam visíveis para os seus visitantes."
+
+#, php-format
+msgid "%d of them was also changed on the live site: the copy replaces it there."
+msgid_plural "%d of them were also changed on the live site: the copy replaces them there."
+msgstr[0] "%d delas também foi alterada no site de produção: a cópia substitui-a aí."
+msgstr[1] "%d delas também foram alteradas no site de produção: a cópia substitui-as aí."
+
+msgid "Yes, put live"
+msgstr "Sim, publicar"
+
+#, php-format
+msgid "Putting live… %1$d of %2$d"
+msgstr "A publicar… %1$d de %2$d"
+
+#, php-format
+msgid "Put live %1$s (%2$d change)"
+msgid_plural "Put live %1$s (%2$d changes)"
+msgstr[0] "Publicado %1$s (%2$d alteração)"
+msgstr[1] "Publicado %1$s (%2$d alterações)"
+
+msgid "Live. Your visitors see it now."
+msgstr "Publicado. Os seus visitantes já o veem."
+
+#, php-format
+msgid "Stopped after %1$d of %2$d changes. %3$s Click Put this state live to go on, or Undo to take them back."
+msgstr "Parado após %1$d de %2$d alterações. %3$s Clique em Publicar este estado para continuar, ou em Anular para as reverter."
+
+#, php-format
+msgid "%d change did not go live. Why, and what to do, is under More settings → Takeover."
+msgid_plural "%d changes did not go live. Why, and what to do, is under More settings → Takeover."
+msgstr[0] "%d alteração não foi publicada. Porquê e o que fazer está em Mais definições → Assunção."
+msgstr[1] "%d alterações não foram publicadas. Porquê e o que fazer está em Mais definições → Assunção."
+
+msgid "Nothing was put live: the copy or the live site changed since you checked. Click Put this state live again."
+msgstr "Nada foi publicado: a cópia ou o site de produção mudou desde a sua verificação. Clique de novo em Publicar este estado."
+
+msgid "Another person is putting this state live on this site. Wait until it is done, then load this page again."
+msgstr "Outra pessoa está a publicar este estado neste site. Aguarde até terminar e depois recarregue esta página."
+
+msgid "Pages, posts and images go live. Design, plugins and settings go live with Pro."
+msgstr "Páginas, artigos e imagens são publicados. Design, plugins e definições são publicados com Pro."
+
+#, php-format
+msgid "This was changed on the live site after you confirmed, so the copy did not replace it: %s. To put the copy's version live there as well, click Put this state live again."
+msgid_plural "These were changed on the live site after you confirmed, so the copy did not replace them: %s. To put the copy's version live there as well, click Put this state live again."
+msgstr[0] "Isto foi alterado no site de produção após a sua confirmação, por isso a cópia não o substituiu: %s. Para publicar aí também a versão da cópia, clique de novo em Publicar este estado."
+msgstr[1] "Estes foram alterados no site de produção após a sua confirmação, por isso a cópia não os substituiu: %s. Para publicar aí também a versão da cópia, clique de novo em Publicar este estado."

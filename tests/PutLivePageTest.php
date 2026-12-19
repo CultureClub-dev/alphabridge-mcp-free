@@ -1,0 +1,455 @@
+<?php
+/**
+ * «Put this state live» on the page «Staging» (P, E, H3, H4): R7.
+ *
+ * - The card «Your staging copy is ready» has «Put this state live» with
+ *   sentence 2 or 3 of the last report; the question with sentences 5 to
+ *   7, «Yes, put live» and «Cancel», its nonce bound to its print; while a
+ *   click of another person goes on sentence 19 and no button; while the
+ *   click of the person goes on sentence 4 or 9 and the mark; then the
+ *   line (sentence 10) with sentences 17 and 21 for what waits.
+ * - The card never names «Fetch the state from staging», «Take over all»
+ *   or «Take all back» as a way: sentence 16 shows a cause only where it
+ *   names none of them (H3).
+ * - Sentence 20 with «Get Pro» only where Pro is offered.
+ * - While the click of the person goes on, its form carries the only mark
+ *   of the page: not the chain, not the open run, not the fetching.
+ * - The handler and the step write nothing without the nonce, for a token,
+ *   on a staging site, without the confirmed key (H4).
+ *
+ * The section «Takeover» with the fetching under «More settings»:
+ * StagingPageTest (the page from top to bottom). On two WordPress sites:
+ * tests/integration/PutLiveTest.php (R1 to R3).
+ *
+ * @package AlphaBridge_MCP
+ */
+
+declare( strict_types = 1 );
+
+namespace AlphaBridge\Tests;
+
+use AB_MCP_Admin;
+use AB_MCP_Put_Live;
+use AB_MCP_Transfer_All;
+use AB_MCP_Transfer_Moments as Moments;
+use AB_MCP_Transfer_View;
+use AbTestExit;
+use DOMDocument;
+use DOMXPath;
+use PHPUnit\Framework\TestCase;
+use ReflectionMethod;
+use ReflectionProperty;
+
+require_once __DIR__ . '/../includes/class-page-cache.php';
+require_once __DIR__ . '/../includes/class-preview-protection.php';
+require_once __DIR__ . '/../includes/tools/class-tools-staging.php';
+require_once __DIR__ . '/sync-run-stubs.php';
+require_once __DIR__ . '/SyncTrustSites.php';
+require_once __DIR__ . '/sync-stubs.php';
+require_once __DIR__ . '/../includes/sync/class-sync-pickup.php';
+require_once __DIR__ . '/../includes/class-transfer-all.php';
+require_once __DIR__ . '/../includes/class-put-live.php';
+require_once __DIR__ . '/AnswerWayTest.php';
+
+final class PutLivePageTest extends TestCase {
+	use SyncTrustSites;
+
+	const PRINT = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+
+	protected function setUp(): void {
+		ab_test_reset();
+		$GLOBALS['wpdb'] = new \AbTestSyncWpdb();
+		ab_test_add_user( 3 );
+		$GLOBALS['ab_test_current_user'] = 3;
+		$GLOBALS['ab_test_can']          = static fn(): bool => true;
+		Moments::$published              = null;
+		\AB_MCP_Transfer::load();
+		$_GET                            = array();
+		$_POST                           = array();
+		$_REQUEST                        = array();
+	}
+
+	protected function tearDown(): void {
+		unset( $GLOBALS['wpdb'] );
+		Moments::$published = null;
+		( new ReflectionProperty( \AB_MCP_Auth::class, 'current_token_hash' ) )->setValue( null, '' );
+		$_GET     = array();
+		$_POST    = array();
+		$_REQUEST = array();
+		unset( $_SERVER['REQUEST_METHOD'] );
+	}
+
+	/* ------------------------------------------------------------ helpers */
+
+	private static function xpath( string $html ): DOMXPath {
+		$doc = new DOMDocument();
+		$doc->loadHTML( '<!doctype html><meta charset="utf-8"><body>' . $html, LIBXML_NOERROR | LIBXML_NOWARNING );
+		return new DOMXPath( $doc );
+	}
+
+	private static function text( string $html ): string {
+		return trim( (string) preg_replace( '/\s+/u', ' ', html_entity_decode( wp_strip_all_tags( str_replace( '<', ' <', $html ) ), ENT_QUOTES, 'UTF-8' ) ) );
+	}
+
+	/** The forms of the HTML with the mark: the action and the stand of each. */
+	private static function marks( string $html ): array {
+		$x   = self::xpath( $html );
+		$out = array();
+		foreach ( $x->query( '//form[@data-ab-auto]' ) as $form ) {
+			$out[] = array( (string) $x->query( './/input[@name="action"]', $form )->item( 0 )?->getAttribute( 'value' ), $form->getAttribute( 'data-ab-auto' ) );
+		}
+		return $out;
+	}
+
+	/** A click as AB_MCP_Put_Live::shown() gives it, with $over. */
+	private static function click( array $over = array() ): array {
+		return array_replace(
+			array(
+				'id'     => 'c0ffee00c0ffee00',
+				'phase'  => 'take',
+				'rests'  => false,
+				'stop'   => false,
+				'held'   => '',
+				'print'  => self::PRINT,
+				'n'      => 12,
+				'm'      => 2,
+				'taken'  => 3,
+				'done'   => 3,
+				'left'   => 0,
+				'named'  => array(),
+				'ended'  => 0,
+				'moved'  => time() - 5,
+				'rounds' => 1,
+				'stand'  => 'putc0ffee00:take:1:3:3:' . ( time() - 5 ),
+			),
+			$over
+		);
+	}
+
+	/** The view with put as AB_MCP_Put_Live::shown() gives it, with $over. */
+	private static function view( array $put = array(), array $over = array() ): array {
+		return array_replace(
+			array(
+				'side'        => 'production',
+				'status'      => array(
+					'side'   => 'production',
+					'next'   => 'The way on.',
+					'anchor' => array(
+						'active'   => array(
+							'fingerprint'  => 'ABCD EFGH IJKL MNOP QRST UVWX YZ23 4567',
+							'confirmed_at' => '2026-11-09T10:00:00Z',
+						),
+						'prepared' => null,
+					),
+					'tables' => true,
+					'run'    => null,
+				),
+				'store'       => null,
+				'report'      => array( 'done' => true ),
+				'anchored'    => true,
+				'runs'        => array(),
+				'open'        => null,
+				'interrupted' => null,
+				'run'         => null,
+				'pairs'       => null,
+				'notice'      => null,
+				'notes'       => array(
+					'possible' => false,
+					'hidden'   => false,
+				),
+				'outcome'     => null,
+				'entrance'    => null,
+				'put'         => array_replace(
+					array(
+						'n'     => 12,
+						'other' => false,
+						'marks' => false,
+						'click' => null,
+						'line'  => null,
+					),
+					$put
+				),
+			),
+			$over
+		);
+	}
+
+	/** The card of the live site as copy_ready_html() draws it for $transfer. */
+	private static function card( array $transfer ): string {
+		$m = new ReflectionMethod( AB_MCP_Admin::class, 'copy_ready_html' );
+		return (string) $m->invoke( new AB_MCP_Admin(), $transfer, array( 'partner_url' => 'https://staging.example.com' ) );
+	}
+
+	/* ------------------------------------------------------- R7: the card */
+
+	/**
+	 * R7 (E, H3). Prüft the part of the card: the button with sentence 2
+	 * (one and many) or 3; the question with sentences 5 to 7, sentence 7
+	 * only with m > 0, its two buttons in one form whose nonce is bound to
+	 * the print; sentence 19 and no button while another person's click
+	 * goes on; sentence 4 and 9 with the mark while the person's click goes
+	 * on; the line with sentence 10, sentence 17 linked to «More settings»
+	 * → «Takeover», sentence 21 with the titles; sentence 16 with a cause
+	 * only where it names none of the three buttons; nowhere the name of
+	 * one of them.
+	 * Sonst: red at bcf8a95e (no «Put this state live»).
+	 */
+	public function testTheCardPutsThisStateLiveAndNamesNoButtonOfMoreSettings(): void {
+		$names = array( 'Fetch the state from staging', 'Take over all', 'Take all back' );
+		$seen  = array();
+		$html  = AB_MCP_Transfer_View::put_html( self::view() );
+		$x     = self::xpath( $html );
+		self::assertSame( 1, $x->query( '//form[.//input[@name="action"][@value="ab_mcp_put_live"]]//button[normalize-space(.)="Put this state live"]' )->length, $html );
+		self::assertSame( 'nonce-ab_mcp_put_live', $x->query( '//input[@name="_wpnonce"]' )->item( 0 )->getAttribute( 'value' ) );
+		self::assertStringContainsString( '12 changes on the copy, not live yet.', self::text( $html ) );
+		self::assertSame( array(), self::marks( $html ), 'No click goes on: no mark.' );
+		self::assertStringContainsString( '1 change on the copy, not live yet.', self::text( AB_MCP_Transfer_View::put_html( self::view( array( 'n' => 1 ) ) ) ) );
+		self::assertStringContainsString( 'Nothing new on the copy yet.', self::text( AB_MCP_Transfer_View::put_html( self::view( array( 'n' => 0 ) ) ) ) );
+		$seen[] = $html;
+
+		// The question.
+		$html = AB_MCP_Transfer_View::put_html( self::view( array( 'click' => self::click( array( 'phase' => 'confirm' ) ) ) ) );
+		$text = self::text( $html );
+		self::assertStringContainsString( 'Put this state live? 12 changes from the copy become visible to your visitors. 2 of them were also changed on the live site: the copy replaces them there.', $text );
+		$x    = self::xpath( $html );
+		$form = $x->query( '//form[.//input[@name="action"][@value="ab_mcp_put_live"]]' );
+		self::assertSame( 1, $form->length );
+		self::assertSame( 'nonce-ab_mcp_put_live_' . self::PRINT, $x->query( './/input[@name="_wpnonce"]', $form->item( 0 ) )->item( 0 )->getAttribute( 'value' ) );
+		self::assertSame( self::PRINT, $x->query( './/input[@name="state"]', $form->item( 0 ) )->item( 0 )->getAttribute( 'value' ) );
+		self::assertSame( array( 'go' => 'Yes, put live', 'cancel' => 'Cancel' ), array_combine( array_map( static fn( $b ) => $b->getAttribute( 'value' ), iterator_to_array( $x->query( './/button', $form->item( 0 ) ) ) ), array_map( static fn( $b ) => trim( $b->textContent ), iterator_to_array( $x->query( './/button', $form->item( 0 ) ) ) ) ) );
+		self::assertStringNotContainsString( 'also changed on the live site', self::text( AB_MCP_Transfer_View::put_html( self::view( array( 'click' => self::click( array( 'phase' => 'confirm', 'n' => 1, 'm' => 0 ) ) ) ) ) ) );
+		self::assertStringContainsString( '1 change from the copy becomes visible to your visitors.', self::text( AB_MCP_Transfer_View::put_html( self::view( array( 'click' => self::click( array( 'phase' => 'confirm', 'n' => 1, 'm' => 0 ) ) ) ) ) ) );
+		$seen[] = $html;
+
+		// Another person.
+		$html = AB_MCP_Transfer_View::put_html( self::view( array( 'other' => true ) ) );
+		self::assertStringContainsString( 'Another person is putting this state live on this site. Wait until it is done, then load this page again.', self::text( $html ) );
+		self::assertSame( 0, self::xpath( $html )->query( '//form' )->length, 'No button.' );
+		$seen[] = $html;
+
+		// The click of the person goes on.
+		$html = AB_MCP_Transfer_View::put_html( self::view( array( 'marks' => true, 'click' => self::click( array( 'phase' => 'check', 'stand' => 'putc0ffee00:check' ) ) ) ) );
+		self::assertStringContainsString( 'Checking the copy…', self::text( $html ) );
+		self::assertSame( array( array( 'ab_mcp_put_live', 'putc0ffee00:check' ) ), self::marks( $html ) );
+		$html = AB_MCP_Transfer_View::put_html( self::view( array( 'marks' => true, 'click' => self::click() ) ) );
+		self::assertStringContainsString( 'Putting live… 3 of 12', self::text( $html ) );
+		self::assertSame( 'ab_mcp_put_live', self::marks( $html )[0][0] ?? null );
+		self::assertSame( 'go_on', self::xpath( $html )->query( '//form[@data-ab-auto]' )->item( 0 )->getAttribute( 'data-ab-auto-press' ) );
+		self::assertSame( array(), self::marks( AB_MCP_Transfer_View::put_html( self::view( array( 'marks' => true, 'click' => self::click() ) ), 'Refused.', false ) ), 'Not after a step that was refused.' );
+		$seen[] = $html;
+
+		// Sentence 16: the cause only where it names none of the buttons.
+		foreach ( $names as $name ) {
+			$held = 'Run 17 is still open: use ' . $name . ' again.';
+			$text = self::text( AB_MCP_Transfer_View::put_html( self::view( array( 'click' => self::click( array( 'stop' => true, 'held' => $held ) ) ) ) ) );
+			self::assertStringContainsString( 'Stopped after 3 of 12 changes. Click Put this state live to go on, or Undo to take them back.', $text, $name );
+			self::assertStringNotContainsString( $held, $text, $name );
+		}
+		$plain = 'The staging site did not answer in time.';
+		$html  = AB_MCP_Transfer_View::put_html( self::view( array( 'click' => self::click( array( 'stop' => true, 'held' => $plain ) ) ) ) );
+		self::assertStringContainsString( 'Stopped after 3 of 12 changes. ' . $plain . ' Click Put this state live to go on, or Undo to take them back.', self::text( $html ) );
+		$seen[] = $html;
+		// The answer of a step that names one: not in the card.
+		self::assertStringNotContainsString( 'use Take all back', self::text( AB_MCP_Transfer_View::put_html( self::view(), 'Nothing was written: use Take all back.', false ) ) );
+
+		// The line, what waits.
+		$line = self::click(
+			array(
+				'phase' => 'done',
+				'done'  => 12,
+				'ended' => 1766150000,
+				'left'  => 2,
+				'named' => array( 'About us', 'Contact' ),
+			)
+		);
+		$html = AB_MCP_Transfer_View::put_html( self::view( array( 'click' => $line, 'line' => $line + array( 'mine' => true ) ) ) );
+		$text = self::text( $html );
+		self::assertStringContainsString( 'Put live ' . wp_date( 'Y-m-d H:i', 1766150000 ) . ' (12 changes)', $text );
+		self::assertStringContainsString( '2 changes did not go live. Why, and what to do, is under More settings → Takeover.', $text );
+		self::assertSame( '#ab-staging-transfer', self::xpath( $html )->query( '//a[contains(., "did not go live")]' )->item( 0 )->getAttribute( 'href' ) );
+		self::assertStringContainsString( 'These were changed on the live site after you confirmed, so the copy did not replace them: About us and Contact. To put the copy\'s version live there as well, click Put this state live again.', $text );
+		$seen[] = $html;
+
+		foreach ( $seen as $html ) {
+			foreach ( $names as $name ) {
+				self::assertStringNotContainsString( $name, self::text( $html ), 'The card names no button of «More settings» (H3).' );
+			}
+		}
+	}
+
+	/**
+	 * R7 (E). Prüft sentence 20 with «Get Pro» in the card where Pro is
+	 * offered, and not on a site with Pro.
+	 * Sonst: red at bcf8a95e.
+	 */
+	public function testSentenceTwentyWithGetProOnlyWhereProIsOffered(): void {
+		$transfer = self::view( array( 'click' => self::click( array( 'phase' => 'check' ) ) ) );
+		$html     = self::card( $transfer );
+		self::assertStringContainsString( 'Pages, posts and images go live. Design, plugins and settings go live with Pro. Get Pro', self::text( $html ) );
+		self::assertStringContainsString( 'Put this state live', self::text( $html ), 'The card stands while the click fetches.' );
+		$GLOBALS['ab_test_filters'] = array();
+		add_filter( 'ab_mcp_site_edition', static fn(): string => 'pro' );
+		self::assertStringNotContainsString( 'go live with Pro', self::text( self::card( $transfer ) ) );
+	}
+
+	/**
+	 * R7 (E). Prüft, on a page where the chain of a round is open, the run
+	 * of its piece is open and the fetching goes on: while the click of the
+	 * person goes on, the form of «Put this state live» carries the only
+	 * mark; without it the chain carries it as before.
+	 * Sonst: two forms press themselves on one page.
+	 */
+	public function testWhileTheClickGoesOnOnlyItsFormCarriesTheMark(): void {
+		$piece = array(
+			'n'        => 1,
+			'kind'     => 'post',
+			'subtype'  => 'page',
+			'ref'      => '101',
+			'identity' => array( 'post_name' => 'seite-1' ),
+			'action'   => 'create',
+			'verdict'  => 'goes',
+			'with'     => array(),
+			'out'      => array(),
+			'held'     => array(),
+			'form'     => hash( 'sha256', 'form 1' ),
+			'refused'  => null,
+			'plan'     => array(
+				'with'     => array(),
+				'out'      => array(),
+				'replaces' => false,
+				'sizes'    => false,
+				'retires'  => false,
+			),
+			'title'    => 'Seite 1',
+			'status'   => 'draft',
+			'result'   => null,
+		);
+		$in        = array(
+			'report'   => array(
+				'report_id' => 'r1',
+				'created'   => 1762680000,
+				'expires'   => 1762766400,
+				'done'      => true,
+			),
+			'said'     => null,
+			'packages' => null,
+			'pieces'   => array( $piece, array_replace( $piece, array( 'n' => 2, 'ref' => '102' ) ) ),
+			'next'     => null,
+			'after'    => 0,
+			'run'      => array(
+				'run_id'    => 17,
+				'state'     => 'open',
+				'entry'     => 2,
+				'report_id' => 'r1',
+				'done'      => 2,
+				'steps'     => 5,
+				'halt'      => false,
+				'error'     => null,
+				'moved'     => time() - 30,
+			),
+			'pickup'   => array(
+				'stage'    => 'done',
+				'packages' => 3,
+				'code'     => '',
+				'way'      => null,
+				'notes'    => array(),
+			),
+			'unpaired' => array(
+				'same'   => 0,
+				'live'   => 0,
+				'count'  => 0,
+				'rows'   => array(),
+				'pieces' => 2,
+			),
+		);
+		$in['all'] = AB_MCP_Transfer_All::choose( $in, 9 );
+		$goes      = array();
+		foreach ( $in['all']['goes'] as $k => $one ) {
+			$goes[] = $one + array(
+				'run'  => 0 === $k ? 0 : 17,
+				'is'   => 0 === $k ? 'done' : '',
+				'code' => '',
+				'said' => '',
+			);
+		}
+		update_option( AB_MCP_Transfer_All::OPTION, array( array_replace( $in['all'], array( 'goes' => $goes, 'user' => 3, 'begun' => time() - 90, 'moved' => time() - 60, 'held' => '', 'put' => 'c0ffee00c0ffee00' ) ) ), false );
+		$chain = AB_MCP_Transfer_All::shown();
+		self::assertTrue( $chain['open'] );
+		$going = array(
+			'stage'    => 'objects',
+			'packages' => 2,
+			'code'     => '',
+			'notes'    => array(),
+			'same'     => 0,
+			'open'     => 0,
+		);
+		$page  = static function ( array $view ) use ( $going ): string {
+			$html = AB_MCP_Transfer_View::put_html( $view );
+			return $html . AB_MCP_Transfer_View::pickup_html( $going, $view, 'f1', 'k1' ) . AB_MCP_Transfer_View::html( $view );
+		};
+		$html  = $page( self::view( array( 'marks' => true, 'click' => self::click() ), array( 'entrance' => $in, 'chain' => $chain ) ) );
+		self::assertSame( array( array( 'ab_mcp_put_live', self::click()['stand'] ) ), self::marks( $html ), self::text( $html ) );
+		$html = $page( self::view( array(), array( 'entrance' => $in, 'chain' => $chain ) ) );
+		self::assertSame( array( 'ab_mcp_transfer_all' ), array_column( self::marks( $html ), 0 ), 'Without a click that goes on, the chain carries it as before.' );
+	}
+
+	/* ------------------------------------------------- R7: the gates (H4) */
+
+	/**
+	 * R7 (H4). Prüft: the handler without the nonce of its form, and with
+	 * the nonce of another print, dies and keeps nothing; the step without
+	 * the checked nonce, on a staging site, on the live site without the
+	 * confirmed key, and for a token, writes nothing and answers with the
+	 * way; every refusal of the step is a WP_Error.
+	 * Sonst: red at bcf8a95e (no handler).
+	 */
+	public function testTheHandlerAndTheStepWriteNothingOutsideThePersonOnTheLiveSite(): void {
+		$admin = new AB_MCP_Admin();
+		foreach ( array(
+			'no nonce'          => array( 'action' => 'ab_mcp_put_live' ),
+			'another nonce'     => array( 'action' => 'ab_mcp_put_live', '_wpnonce' => 'nonce-ab_mcp_transfer_pickup' ),
+			'the nonce of «Yes» without its print' => array( 'action' => 'ab_mcp_put_live', 'do' => 'go', 'state' => self::PRINT, '_wpnonce' => 'nonce-ab_mcp_put_live' ),
+		) as $case => $post ) {
+			$_SERVER['REQUEST_METHOD'] = 'POST';
+			$_POST                     = $post;
+			$_REQUEST                  = $post;
+			try {
+				$admin->handle_put_live();
+				self::fail( $case . ': the handler went on.' );
+			} catch ( AbTestExit $exit ) {
+				self::assertSame( 'die', $exit->kind, $case );
+			}
+			self::assertFalse( get_option( AB_MCP_Put_Live::OPTION, false ), $case );
+		}
+
+		$said = AB_MCP_Put_Live::step( '', '', false );
+		self::assertInstanceOf( \WP_Error::class, $said );
+		self::assertSame( 'ab_mcp_put_live_unconfirmed', $said->get_error_code() );
+
+		$this->paired();
+		$this->on( 'staging' );
+		$said = AB_MCP_Put_Live::step( '', '', true );
+		self::assertInstanceOf( \WP_Error::class, $said, 'On the staging site.' );
+		self::assertStringContainsString( 'AlphaBridge → Staging', $said->get_error_message() );
+		$this->on( 'live' );
+		$said = AB_MCP_Put_Live::step( '', '', true );
+		self::assertInstanceOf( \WP_Error::class, $said, 'Without the confirmed key.' );
+		$this->anchored();
+		( new ReflectionProperty( \AB_MCP_Auth::class, 'current_token_hash' ) )->setValue( null, str_repeat( 'b', 64 ) );
+		$said = AB_MCP_Put_Live::step( '', '', true );
+		self::assertInstanceOf( \WP_Error::class, $said, 'For a token.' );
+		self::assertFalse( get_option( AB_MCP_Put_Live::OPTION, false ), 'Nothing kept.' );
+		self::assertNull( \AB_MCP_Sync_Pickup::state(), 'No fetching begun.' );
+	}
+
+	/**
+	 * R7 (H3). Prüft that every refusal of «Put this state live» worded as
+	 * a WP_Error is one AnswerWayTest reads (so it names its way there).
+	 */
+	public function testEveryRefusalOfTheClickIsReadForItsWay(): void {
+		$mine = array_filter( AnswerWayTest::ownMessages(), static fn( string $where ): bool => str_starts_with( $where, 'class-put-live.php:' ), ARRAY_FILTER_USE_KEY );
+		$codes = array_values( array_column( $mine, 0 ) );
+		sort( $codes );
+		self::assertSame( array( 'ab_mcp_put_live_busy', 'ab_mcp_put_live_other', 'ab_mcp_put_live_unconfirmed' ), $codes, (string) wp_json_encode( $mine ) );
+	}
+}

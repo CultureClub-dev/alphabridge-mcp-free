@@ -2305,7 +2305,32 @@
 }
 
 .ab-mcp .ab-ready__go {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px 12px;
+	align-items: center;
 	margin: 0;
+}
+
+/* «Put this state live» beside «Open the copy», its lines under both (P). */
+.ab-mcp .ab-ready__go > * {
+	flex-basis: 100%;
+	order: 2;
+	margin: 0;
+}
+
+.ab-mcp .ab-ready__go > a,
+.ab-mcp .ab-ready__go > .ab-ready__put {
+	flex-basis: auto;
+	order: 1;
+}
+
+.ab-mcp .ab-ready__put > p {
+	margin: 0;
+}
+
+.ab-mcp .ab-ready__ask {
+	margin: 4px 0 0;
 }
 
 .ab-mcp .ab-ready__small {

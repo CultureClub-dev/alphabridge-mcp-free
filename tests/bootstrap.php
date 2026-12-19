@@ -1563,6 +1563,16 @@ function human_time_diff( $from, $to = 0 ) {
  * site's timezone (or the one given). Month and day names are not localised
  * here; numeric formats come out as in WordPress.
  */
+/** WordPress's wp_sprintf() for its list (%l, «a, b and c»), as «Put this state live» joins titles. */
+function wp_sprintf( $pattern, ...$args ) {
+	if ( '%l' !== $pattern ) {
+		return vsprintf( $pattern, $args );
+	}
+	$list = array_values( (array) ( $args[0] ?? array() ) );
+	$last = array_pop( $list );
+	return array() === $list ? (string) $last : implode( ', ', $list ) . ' and ' . $last;
+}
+
 function wp_date( $format, $timestamp = null, $timezone = null ) {
 	if ( null === $timestamp ) {
 		$timestamp = time();

@@ -1,0 +1,829 @@
+<?php
+/**
+ * «Put this state live» on the page «Staging» of the live site (P; Thomas
+ * 18.12.2026 16:39:25, «13b»: what the click puts live replaces what was
+ * changed on the live site; decisions of the steering 19.12.2026, F1 A,
+ * F2 A, F3 A): one click fetches the state of the copy anew, asks in the
+ * card with the numbers, and after «Yes, put live» takes over round after
+ * round what Free takes over (pages, posts, images), each round a chain of
+ * «Take over all» (AB_MCP_Transfer_All) over a fresh fetching, until all
+ * the question counted is live or waits with its reason.
+ *
+ * A click is one entry of OPTION (the newest first, not autoloaded): user,
+ * begun, moved (its last step), phase (check: fetching for the question;
+ * confirm: the question stands; take: the rounds; done; undone), stop and
+ * held (where it stopped and the sentence of the cause, '' for none),
+ * report_id, count (n and m of the question), set (every conflict of an
+ * active pair of the whole report the question confirmed, by its pair,
+ * with the fingerprint of its version on the live site then: the hash
+ * its writer reads, as Take all back compares it), goal (the key of
+ * every piece n counts and of each of set), print (of the question, over
+ * report_id, n, m, set and the newest run of the site), rounds (each with
+ * the report and the print of its chain, kept before its chain begins),
+ * fetch (a fetching for the next round goes on), took (every object a run
+ * of the click wrote, by key), seen (the runs read for it), kept (what
+ * the copy did not replace because it was changed on the live site after
+ * the question or was not in it, by key: its live object), again (what
+ * the click wrote and the copy changed again, which waits), done (the
+ * changes that went live), left and named (what waits at the end: the
+ * number of sentence 17, the titles of sentence 21), ended.
+ *
+ * Every step runs for a person (AB_MCP_Staging_Gate::as_person()) on the
+ * confirmed live site, under the lock of the chains (AB_MCP_Transfer_All::
+ * LOCK): P, «Take over all» and «Take all back» exclude each other. Every
+ * piece goes over AB_MCP_Transfer_All, so over begin_piece() or
+ * begin_decided() as there; nothing here writes on the site. A click of
+ * another person that does not rest holds a new one (sentence 19).
+ *
+ * @package AlphaBridge_MCP
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Class AB_MCP_Put_Live
+ */
+final class AB_MCP_Put_Live {
+
+	/**
+	 * The option of the clicks (see the head of the file), not autoloaded;
+	 * uninstall.php removes it.
+	 */
+	const OPTION = 'ab_mcp_put_live';
+
+	/**
+	 * The buttons the card never names as a way (H3): they stand under
+	 * «More settings» → «Takeover» only.
+	 */
+	const NAMES = array( 'Fetch the state from staging', 'Take over all', 'Take all back' );
+
+	/* ----------------------------------------------------------- the step */
+
+	/**
+	 * One step of «Put this state live» (the handler, and the page sends
+	 * the next while the click goes on): only with $confirmed true (the
+	 * nonce of the form checked), for a person, on the live site with the
+	 * confirmed key, under the lock of the chains. $do '' is the click or
+	 * the next step, go «Yes, put live» with the print of the question,
+	 * cancel «Cancel».
+	 *
+	 * @param string      $do        '', go or cancel.
+	 * @param string      $print     The print of the question the card showed ('' for the click).
+	 * @param bool        $confirmed True only after the nonce of the form was checked.
+	 * @param object|null $fetcher   The fetcher of the fetching (AB_MCP_Sync_Pickup::begin()); null for that of production.
+	 * @return string|WP_Error What the card says once ('' where its state says it).
+	 */
+	public static function step( $do, $print, $confirmed, $fetcher = null ) {
+		if ( true !== $confirmed ) {
+			return new WP_Error( 'ab_mcp_put_live_unconfirmed', __( 'Nothing was changed: the forms of the takeover work only from their buttons on the page AlphaBridge → Staging. Open that page and click it there.', 'alphabridge-mcp' ) );
+		}
+		AB_MCP_Transfer::load();
+		require_once __DIR__ . '/sync/class-sync-pickup.php';
+		if ( ! self::here() ) {
+			return AB_MCP_Sync_Pickup::said( 'anchor' );
+		}
+		return AB_MCP_Staging_Gate::as_person(
+			static function () use ( $do, $print, $fetcher ) {
+				$lock = AB_MCP_Sync_Order::lock( AB_MCP_Transfer_All::LOCK, AB_MCP_Transfer_All::LOCK_TTL );
+				if ( null === $lock ) {
+					return new WP_Error( 'ab_mcp_put_live_busy', __( 'Nothing was written here: taking over all is already running in another tab, or a request ended early; this frees itself within five minutes. Wait a moment, then load this page again.', 'alphabridge-mcp' ) );
+				}
+				try {
+					return self::locked( (string) $do, (string) $print, $fetcher );
+				} finally {
+					AB_MCP_Sync_Order::unlock( AB_MCP_Transfer_All::LOCK, $lock );
+				}
+			}
+		);
+	}
+
+	/**
+	 * Whether this site is the live site of a pair with the confirmed key of
+	 * its copy and the tables of the takeover (H4). Reads only.
+	 *
+	 * @return bool
+	 */
+	public static function here() {
+		if ( ! class_exists( 'AB_MCP_Staging' ) || AB_MCP_Staging::ROLE_PRODUCTION !== AB_MCP_Staging::role() || ! is_string( AB_MCP_Sync_Anchor::partner() ) ) {
+			return false;
+		}
+		$active = AB_MCP_Sync_Anchor::active();
+		return is_array( $active ) && '' !== (string) ( $active['source_id'] ?? '' ) && AB_MCP_Sync_Schema::available();
+	}
+
+	/**
+	 * The step of step(), the lock held, for the person.
+	 *
+	 * @param string      $do      '', go or cancel.
+	 * @param string      $print   The print the form carried.
+	 * @param object|null $fetcher See step().
+	 * @return string|WP_Error
+	 */
+	private static function locked( $do, $print, $fetcher ) {
+		$me      = (int) get_current_user_id();
+		$entries = self::entries();
+		foreach ( $entries as $one ) {
+			if ( $me !== (int) $one['user'] && self::runs( $one ) ) {
+				return new WP_Error( 'ab_mcp_put_live_other', __( 'Another person is putting this state live on this site. Wait until it is done, then load this page again.', 'alphabridge-mcp' ) );
+			}
+		}
+		$at = null;
+		foreach ( $entries as $i => $one ) {
+			$at = null === $at && $me === (int) $one['user'] ? $i : $at;
+		}
+		$e = null === $at ? null : $entries[ $at ];
+		if ( 'cancel' === $do ) {
+			// «Cancel» ends the question without a run.
+			if ( null !== $e && 'confirm' === $e['phase'] && hash_equals( (string) $e['print'], $print ) ) {
+				unset( $entries[ $at ] );
+				self::save( $entries );
+			}
+			return '';
+		}
+		if ( 'go' === $do ) {
+			return self::yes( $entries, $at, $print );
+		}
+		if ( null !== $e && 'take' === $e['phase'] ) {
+			return self::take( $entries, $at, $fetcher );
+		}
+		if ( null !== $e && 'check' === $e['phase'] && ! self::rests( $e ) ) {
+			return self::check( $entries, $at, $fetcher, false );
+		}
+		if ( null !== $e && 'confirm' === $e['phase'] && ! self::rests( $e ) ) {
+			// The question stands: only «Yes» or «Cancel» go on.
+			return '';
+		}
+		// A new click: a new entry with a new question; a check or a
+		// question that rests ends without a run.
+		if ( null !== $e && in_array( $e['phase'], array( 'check', 'confirm' ), true ) ) {
+			unset( $entries[ $at ] );
+		}
+		$entries = array_merge( array( self::blank() ), self::kept( array_values( $entries ) ) );
+		// The entry stands before the fetching begins.
+		self::save( $entries );
+		return self::check( $entries, 0, $fetcher, true );
+	}
+
+	/**
+	 * The fetching for the question (phase check): begun with the click,
+	 * then on with each step; once it is done, the question. A refusal of
+	 * the fetching ends the click without a run, with its sentence.
+	 *
+	 * @param array[]     $entries The entries.
+	 * @param int         $at      The entry of the click.
+	 * @param object|null $fetcher See step().
+	 * @param bool        $begin   Whether the fetching begins.
+	 * @return string|WP_Error
+	 */
+	private static function check( array $entries, $at, $fetcher, $begin ) {
+		$said = $begin ? AB_MCP_Sync_Pickup::begin( true, $fetcher ) : AB_MCP_Sync_Pickup::go_on( $fetcher );
+		if ( is_wp_error( $said ) ) {
+			unset( $entries[ $at ] );
+			self::save( $entries );
+			return $said;
+		}
+		$entries[ $at ]['moved'] = time();
+		if ( ! self::fetched() ) {
+			self::save( $entries );
+			return '';
+		}
+		$question = self::question( self::entrance() );
+		if ( null === $question || 0 === (int) $question['count']['n'] ) {
+			unset( $entries[ $at ] );
+			self::save( $entries );
+			return null === $question ? AB_MCP_Sync_Pickup::said( 'report' ) : __( 'Nothing new on the copy yet.', 'alphabridge-mcp' );
+		}
+		$entries[ $at ] = array_merge( $entries[ $at ], $question, array( 'phase' => 'confirm' ) );
+		self::save( $entries );
+		return '';
+	}
+
+	/**
+	 * «Yes, put live» (do=go): only with the print of the question that
+	 * stands and only where it is still the print of the state now (the
+	 * report, the numbers, the fingerprints of set and the newest run of
+	 * the site); else sentence 18 and nothing written. Then round 1 over
+	 * the confirmed report.
+	 *
+	 * @param array[]  $entries The entries.
+	 * @param int|null $at      The newest entry of the person.
+	 * @param string   $print   The print the form carried.
+	 * @return string|WP_Error
+	 */
+	private static function yes( array $entries, $at, $print ) {
+		$e = null === $at ? null : $entries[ $at ];
+		if ( null !== $e && in_array( $e['phase'], array( 'take', 'done' ), true ) && '' !== $print && hash_equals( (string) $e['print'], $print ) ) {
+			// The same «Yes» again (a second tab): the click goes on by its form.
+			return '';
+		}
+		$stale = __( 'Nothing was put live: the copy or the live site changed since you checked. Click Put this state live again.', 'alphabridge-mcp' );
+		$asked = null !== $e && 'confirm' === $e['phase'];
+		$now   = $asked && ! self::rests( $e ) && '' !== $print && hash_equals( (string) $e['print'], $print ) ? self::entrance() : null;
+		$again = null === $now ? null : self::question( $now );
+		if ( null === $again || ! hash_equals( (string) $e['print'], (string) $again['print'] ) ) {
+			if ( $asked ) {
+				unset( $entries[ $at ] );
+				self::save( $entries );
+			}
+			return $stale;
+		}
+		$entries[ $at ]['phase'] = 'take';
+		$entries[ $at ]['moved'] = time();
+		self::save( $entries );
+		return self::round( $entries, $at, $now );
+	}
+
+	/**
+	 * A step of a click in phase take (each POST of the page, or a new
+	 * click of the person): its open chain, one piece; its chain at an end,
+	 * the fetching for the next round, then the round. A click that stopped
+	 * or rests goes on with a fresh fetching (H2): set and goal stay.
+	 *
+	 * @param array[]     $entries The entries.
+	 * @param int         $at      The entry of the click.
+	 * @param object|null $fetcher See step().
+	 * @return string|WP_Error
+	 */
+	private static function take( array $entries, $at, $fetcher ) {
+		$e     = $entries[ $at ];
+		$fresh = ! empty( $e['stop'] ) || self::rests( $e );
+		if ( $fresh ) {
+			$e['stop']  = false;
+			$e['held']  = '';
+			$e['fetch'] = false;
+		}
+		$e['moved'] = time();
+		$round      = end( $e['rounds'] );
+		$chain      = null;
+		foreach ( AB_MCP_Transfer_All::put_chains( (string) $e['id'] ) as $one ) {
+			$chain = null === $chain && is_array( $round ) && hash_equals( (string) $one['print'], (string) $round['print'] ) ? $one : $chain;
+		}
+		if ( ! $fresh && empty( $e['fetch'] ) && is_array( $chain ) && $chain['open'] ) {
+			$entries[ $at ] = $e;
+			return self::chain_step( $entries, $at );
+		}
+		$e = self::took( $e );
+		if ( empty( $e['fetch'] ) ) {
+			if ( ! $fresh && is_array( $chain ) && ( '' !== (string) $chain['held'] || (int) $chain['closed'] > 0 ) ) {
+				// The chain stopped: so does the click (sentence 16).
+				$entries[ $at ] = self::stopped( $e, (string) $chain['held'] );
+				self::save( $entries );
+				return '';
+			}
+			if ( ! $fresh && is_array( $round ) && self::goal_taken( $e ) <= (int) ( $round['took'] ?? 0 ) ) {
+				// A round that took nothing the question counted ends the click.
+				$entries[ $at ] = $e;
+				return self::end( $entries, $at );
+			}
+			$e['fetch'] = true;
+			$said       = AB_MCP_Sync_Pickup::begin( true, $fetcher );
+		} else {
+			$said = AB_MCP_Sync_Pickup::go_on( $fetcher );
+		}
+		if ( is_wp_error( $said ) ) {
+			$entries[ $at ] = self::stopped( $e, $said->get_error_message() );
+			self::save( $entries );
+			return '';
+		}
+		$entries[ $at ] = $e;
+		if ( ! self::fetched() ) {
+			self::save( $entries );
+			return '';
+		}
+		return self::round( $entries, $at, self::entrance() );
+	}
+
+	/**
+	 * A round (A3, A4, H1, H2): what choose() gives over the fetched report,
+	 * without what this click wrote already (it waits: again) and without
+	 * every row changed on both sites whose pair is not in set or whose
+	 * version on the live site is no longer the one of the question (it is
+	 * not replaced and waits: kept), its print computed again; where it
+	 * holds something the question counted that the click did not take
+	 * yet, its chain, kept in the entry before it begins, and its first
+	 * piece; else the click is done.
+	 *
+	 * @param array[]    $entries The entries.
+	 * @param int        $at      The entry of the click.
+	 * @param array|null $in      The entrance of the person (AB_MCP_Transfer::entrance()).
+	 * @return string|WP_Error
+	 */
+	private static function round( array $entries, $at, $in ) {
+		$e   = self::took( $entries[ $at ] );
+		$all = is_array( $in ) && is_array( $in['all'] ?? null ) ? $in['all'] : null;
+		if ( null === $all ) {
+			$entries[ $at ] = self::stopped( $e, '' );
+			self::save( $entries );
+			return '';
+		}
+		$pieces = array_column( (array) $in['pieces'], null, 'n' );
+		$rows   = (array) ( $in['unpaired']['put']['rows'] ?? array() );
+		$source = null;
+		$goes   = array();
+		$counts = false;
+		foreach ( (array) $all['goes'] as $one ) {
+			$n   = (int) $one['n'];
+			$row = isset( $one['choice'] ) ? (array) ( $rows[ $n ] ?? array() ) : array();
+			$key = isset( $one['choice'] ) ? (string) ( $row['key'] ?? '' ) : self::key( (string) ( $pieces[ $n ]['kind'] ?? '' ), (string) ( $pieces[ $n ]['ref'] ?? '' ) );
+			if ( isset( $e['took'][ $key ] ) ) {
+				// Written by this click already (H1): not twice, it waits.
+				$e['again'][ $key ] = true;
+				continue;
+			}
+			if ( isset( $one['choice'] ) ) {
+				$set = $e['set'][ 'p' . (int) ( $row['pair'] ?? 0 ) ] ?? null;
+				if ( ! is_array( $set ) || '' === (string) $set['hash'] || ! hash_equals( (string) $set['hash'], self::live_hash( $set, $source ) ) ) {
+					// Not in the question, or changed on the live site since
+					// (A3, F1 A): not replaced, it waits (sentence 21).
+					$e['kept'][ $key ] = is_array( $set ) ? (int) $set['live'] : self::live_of( (int) ( $row['pair'] ?? 0 ) );
+					continue;
+				}
+			}
+			$goes[] = $one;
+			$counts = $counts || isset( $e['goal'][ $key ] );
+		}
+		$entries[ $at ] = $e;
+		if ( ! $counts ) {
+			return self::end( $entries, $at );
+		}
+		if ( count( $e['rounds'] ) >= max( 1, (int) $e['count']['n'] ) ) {
+			// The guard against a loop (A4): the click ends here (sentence 16).
+			$entries[ $at ] = array_merge( self::stopped( $e, '' ), array( 'phase' => 'done' ) );
+			return self::end( $entries, $at );
+		}
+		$chosen          = $all;
+		$chosen['goes']  = $goes;
+		$chosen['print'] = AB_MCP_Transfer_All::print_of( $chosen );
+		$e['rounds'][]   = array(
+			'report_id' => (string) $chosen['report_id'],
+			'print'     => (string) $chosen['print'],
+			'took'      => self::goal_taken( $e ),
+		);
+		$e['fetch']      = false;
+		$e['moved']      = time();
+		$entries[ $at ]  = $e;
+		// The round stands in the entry before its chain begins.
+		self::save( $entries );
+		$begun = AB_MCP_Transfer_All::put_round( $chosen, (string) $e['id'] );
+		if ( is_wp_error( $begun ) ) {
+			$entries[ $at ] = self::stopped( $e, $begun->get_error_message() );
+			self::save( $entries );
+			return '';
+		}
+		return self::chain_step( $entries, $at );
+	}
+
+	/**
+	 * One piece of the chain of the last round (AB_MCP_Transfer_All::
+	 * put_step()); the chain itself keeps its runs before they write.
+	 *
+	 * @param array[] $entries The entries.
+	 * @param int     $at      The entry of the click.
+	 * @return string
+	 */
+	private static function chain_step( array $entries, $at ) {
+		$e     = $entries[ $at ];
+		$round = end( $e['rounds'] );
+		AB_MCP_Transfer_All::put_step( (string) $e['id'], (string) $round['print'] );
+		$e['moved']     = time();
+		$entries[ $at ] = self::took( $e );
+		self::save( $entries );
+		return '';
+	}
+
+	/**
+	 * The end of a click: phase done, what went live (done), what waits of
+	 * what the question counted (left: sentence 17, without what sentence
+	 * 21 names, with what the click wrote and the copy changed again) and
+	 * the titles of what the copy did not replace (named: sentence 21).
+	 *
+	 * @param array[] $entries The entries.
+	 * @param int     $at      The entry of the click.
+	 * @return string Sentence 13, or '' where it stopped.
+	 */
+	private static function end( array $entries, $at ) {
+		$e          = self::took( $entries[ $at ] );
+		$e['phase'] = 'done';
+		$e['fetch'] = false;
+		$e['ended'] = time();
+		$e['done']  = self::went( $e );
+		$kept       = array_diff_key( (array) $e['kept'], $e['took'] );
+		$e['left']  = count( array_diff_key( (array) $e['goal'], $e['took'], $kept ) ) + count( array_intersect_key( (array) $e['again'], $e['goal'] ) );
+		$e['named'] = array();
+		foreach ( $kept as $live ) {
+			$post         = $live > 0 ? get_post( (int) $live ) : null;
+			$e['named'][] = $post instanceof WP_Post && '' !== (string) $post->post_title ? (string) $post->post_title : '#' . (int) $live;
+		}
+		$entries[ $at ] = $e;
+		self::save( $entries );
+		return empty( $e['stop'] ) ? __( 'Live. Your visitors see it now.', 'alphabridge-mcp' ) : '';
+	}
+
+	/**
+	 * A click that stops (sentence 16): the cause, '' for none.
+	 *
+	 * @param array  $e     The entry.
+	 * @param string $cause The sentence of the cause.
+	 * @return array
+	 */
+	private static function stopped( array $e, $cause ) {
+		$e['stop']  = true;
+		$e['held']  = (string) $cause;
+		$e['fetch'] = false;
+		return $e;
+	}
+
+	/* ------------------------------------------------- what the click did */
+
+	/**
+	 * The entry with what the runs of its chains wrote (took), read once a
+	 * run is closed (seen): each object a write step wrote (done, or
+	 * unclear with its object here), by its key on staging, as the chains
+	 * read their arrivals.
+	 *
+	 * @param array $e The entry.
+	 * @return array
+	 */
+	private static function took( array $e ) {
+		foreach ( AB_MCP_Transfer_All::put_chains( (string) $e['id'] ) as $chain ) {
+			foreach ( (array) $chain['runs'] as $id ) {
+				if ( isset( $e['seen'][ (int) $id ] ) ) {
+					continue;
+				}
+				$keys = self::written( (int) $id );
+				if ( null !== $keys ) {
+					$e['seen'][ (int) $id ] = true;
+					$e['took']             += $keys;
+				}
+			}
+		}
+		return $e;
+	}
+
+	/**
+	 * The objects a closed run wrote, by key; null while it is open or does
+	 * not read.
+	 *
+	 * @param int $run_id The run.
+	 * @return array<string,true>|null
+	 */
+	private static function written( $run_id ) {
+		$run = AB_MCP_Sync_Run::get( (int) $run_id );
+		if ( ! is_array( $run ) || ! in_array( (string) $run['state'], AB_MCP_Sync_Schema::CLOSED, true ) ) {
+			return null;
+		}
+		$of = array();
+		foreach ( (array) ( $run['plan']['objects'] ?? array() ) as $object ) {
+			if ( is_array( $object ) && isset( $object['seq'], $object['kind'], $object['staging_ref'] ) ) {
+				$of[ (int) $object['seq'] ] = self::key( (string) $object['kind'], (string) $object['staging_ref'] );
+			}
+		}
+		$steps = AB_MCP_Sync_Run::steps( (int) $run_id );
+		$out   = array();
+		foreach ( is_array( $steps ) ? $steps : array() as $step ) {
+			$state = $step['state'] ?? null;
+			if ( 'write' === ( $step['op'] ?? null ) && isset( $of[ (int) ( $step['seq'] ?? 0 ) ] ) && ( 'done' === $state || ( 'unclear' === $state && (int) ( $step['result']['live_ref'] ?? 0 ) > 0 ) ) ) {
+				$out[ $of[ (int) $step['seq'] ] ] = true;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * How many of what the question counted the click took, never more
+	 * than it counted (sentence 9).
+	 *
+	 * @param array $e The entry.
+	 * @return int
+	 */
+	private static function goal_taken( array $e ) {
+		return min( (int) $e['count']['n'], count( array_intersect_key( (array) $e['took'], (array) $e['goal'] ) ) );
+	}
+
+	/**
+	 * The changes that went live with the click, as its chains count them
+	 * (taken over, and what they brought along past the first 50).
+	 *
+	 * @param array $e The entry.
+	 * @return int
+	 */
+	private static function went( array $e ) {
+		$done = 0;
+		foreach ( AB_MCP_Transfer_All::put_chains( (string) $e['id'] ) as $chain ) {
+			$done += (int) $chain['done'];
+		}
+		return $done;
+	}
+
+	/* --------------------------------------------------------- the question */
+
+	/**
+	 * The numbers the question shows (the seam for Pz): n, the pieces of
+	 * the whole report a takeover writes and the conflicts of active pairs
+	 * of it (set); m, the conflicts. Null without a done report. Reads only.
+	 *
+	 * @param array|null $in The entrance of the person (AB_MCP_Transfer::entrance()).
+	 * @return array{n:int,m:int}|null
+	 */
+	public static function counted( $in ) {
+		$put = is_array( $in ) && ! empty( $in['report']['done'] ) ? ( $in['unpaired']['put'] ?? null ) : null;
+		if ( ! is_array( $put ) ) {
+			return null;
+		}
+		return array(
+			'n' => count( (array) $put['goal'] ) + count( (array) $put['set'] ),
+			'm' => count( (array) $put['set'] ),
+		);
+	}
+
+	/**
+	 * The question over the entrance: report_id, count (counted()), set with
+	 * the fingerprint of the version on the live site of each now, goal, and
+	 * the print over report_id, n, m, set and the newest run of the site.
+	 * Null without a done report.
+	 *
+	 * @param array|null $in The entrance of the person.
+	 * @return array|null
+	 */
+	private static function question( $in ) {
+		$count = self::counted( $in );
+		if ( null === $count ) {
+			return null;
+		}
+		$put    = $in['unpaired']['put'];
+		$source = null;
+		$set    = array();
+		$goal   = array_fill_keys( array_map( 'strval', (array) $put['goal'] ), true );
+		foreach ( (array) $put['set'] as $one ) {
+			$one                                 = (array) $one;
+			$set[ 'p' . (int) $one['pair'] ]     = $one + array( 'hash' => self::live_hash( $one, $source ) );
+			$goal[ (string) $one['key'] ]        = true;
+		}
+		ksort( $set );
+		$out          = array(
+			'report_id' => (string) $in['report']['report_id'],
+			'count'     => $count,
+			'set'       => $set,
+			'goal'      => $goal,
+		);
+		$out['print'] = hash( 'sha256', (string) wp_json_encode( array( $out['report_id'], $count['n'], $count['m'], array_map( static fn( array $one ): array => array( (int) $one['pair'], (string) $one['hash'] ), array_values( $set ) ), AB_MCP_Transfer_All::latest() ) ) );
+		return $out;
+	}
+
+	/**
+	 * The fingerprint of the version of an object of set on the live site
+	 * now: the hash its writer reads (as Take all back compares it,
+	 * AB_MCP_Transfer_All::as_written()); '' where none reads.
+	 *
+	 * @param array      $one    kind, subtype, live.
+	 * @param array|null $source The source of this site, read once.
+	 * @return string
+	 */
+	private static function live_hash( array $one, &$source ) {
+		if ( null === $source ) {
+			$partner = AB_MCP_Sync_Anchor::partner();
+			$source  = is_wp_error( $partner ) ? array() : AB_MCP_Sync_Inventory::source( array( home_url(), (string) $partner ), AB_MCP_Sync_Inventory::BUDGET );
+		}
+		$writer = AB_MCP_Sync_Engine::writer( (string) ( $one['kind'] ?? '' ), (string) ( $one['subtype'] ?? '' ) );
+		$hash   = null === $writer || ! is_array( $source ) || array() === $source || ! method_exists( $writer, 'live_hash' ) ? null : $writer::live_hash( (int) ( $one['live'] ?? 0 ), $source );
+		return is_string( $hash ) ? $hash : '';
+	}
+
+	/**
+	 * The object on the live site of a pair, 0 for none.
+	 *
+	 * @param int $pair_id The pair.
+	 * @return int
+	 */
+	private static function live_of( $pair_id ) {
+		$pair = $pair_id > 0 ? AB_MCP_Sync_Pairs::get( (int) $pair_id ) : null;
+		return is_array( $pair ) ? (int) $pair['live_ref'] : 0;
+	}
+
+	/**
+	 * The entrance of the person with the confirmed key.
+	 *
+	 * @return array|null
+	 */
+	private static function entrance() {
+		$active = AB_MCP_Sync_Anchor::active();
+		return is_array( $active ) ? AB_MCP_Transfer::entrance( (string) $active['source_id'] ) : null;
+	}
+
+	/**
+	 * Whether the fetching of the person is done without a code.
+	 *
+	 * @return bool
+	 */
+	private static function fetched() {
+		$state = AB_MCP_Sync_Pickup::state();
+		return is_array( $state ) && 'done' === $state['stage'] && '' === (string) $state['code'];
+	}
+
+	/**
+	 * The key of an object on staging, as unpaired() keys goal.
+	 *
+	 * @param string $kind The kind.
+	 * @param string $ref  Its ref on staging.
+	 * @return string
+	 */
+	private static function key( $kind, $ref ) {
+		return (string) $kind . '|' . (string) $ref;
+	}
+
+	/* ----------------------------------------------------------- the entries */
+
+	/**
+	 * A new entry, phase check.
+	 *
+	 * @return array
+	 */
+	private static function blank() {
+		$now = time();
+		return array(
+			'id'        => bin2hex( random_bytes( 8 ) ),
+			'user'      => (int) get_current_user_id(),
+			'begun'     => $now,
+			'moved'     => $now,
+			'phase'     => 'check',
+			'stop'      => false,
+			'held'      => '',
+			'report_id' => '',
+			'count'     => array(
+				'n' => 0,
+				'm' => 0,
+			),
+			'set'       => array(),
+			'goal'      => array(),
+			'print'     => '',
+			'rounds'    => array(),
+			'fetch'     => false,
+			'took'      => array(),
+			'seen'      => array(),
+			'kept'      => array(),
+			'again'     => array(),
+			'done'      => 0,
+			'left'      => 0,
+			'named'     => array(),
+			'ended'     => 0,
+		);
+	}
+
+	/**
+	 * The entries in a known shape, the newest first, past the cache of the
+	 * options, as the lock is taken past it.
+	 *
+	 * @return array[]
+	 */
+	private static function entries() {
+		wp_cache_delete( self::OPTION, 'options' );
+		$list = get_option( self::OPTION, array() );
+		$out  = array();
+		foreach ( is_array( $list ) ? $list : array() as $one ) {
+			if ( is_array( $one ) && isset( $one['id'], $one['user'], $one['phase'], $one['moved'], $one['count'], $one['rounds'] ) ) {
+				$out[] = $one + self::blank();
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Keep the entries, not autoloaded.
+	 *
+	 * @param array[] $entries The entries, the newest first.
+	 * @return void
+	 */
+	private static function save( array $entries ) {
+		update_option( self::OPTION, array_values( $entries ), false );
+	}
+
+	/**
+	 * The older entries that stay when a new one begins: a click that holds
+	 * others (runs()), and each with a chain «Take over all» still keeps
+	 * (its runs can go back); the others go.
+	 *
+	 * @param array[] $entries The entries, the newest first.
+	 * @return array[]
+	 */
+	private static function kept( array $entries ) {
+		$out = array();
+		foreach ( $entries as $one ) {
+			if ( self::runs( $one ) || array() !== AB_MCP_Transfer_All::put_chains( (string) $one['id'] ) ) {
+				$out[] = $one;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Whether a click goes on and holds a click of another person: not
+	 * done, not stopped, its last step less than FRESH seconds ago.
+	 *
+	 * @param array $e The entry.
+	 * @return bool
+	 */
+	private static function runs( array $e ) {
+		return in_array( $e['phase'], array( 'check', 'confirm', 'take' ), true ) && empty( $e['stop'] ) && ! self::rests( $e );
+	}
+
+	/**
+	 * Whether a click rests: its last step FRESH seconds ago or longer.
+	 *
+	 * @param array $e The entry.
+	 * @return bool
+	 */
+	private static function rests( array $e ) {
+		return time() - (int) $e['moved'] >= AB_MCP_Transfer_All::FRESH;
+	}
+
+	/* ------------------------------------------------------------- the page */
+
+	/**
+	 * What the card «Your staging copy is ready» shows of «Put this state
+	 * live» (E): n, the changes of the copy not live yet as the last done
+	 * report counts them (sentence 2 or 3; null without one); other,
+	 * whether a click of another person goes on (sentence 19); marks,
+	 * whether the click of the person goes on and does not rest (its form
+	 * carries the mark, no other form does); click, the newest click of the
+	 * person where it stands, else null; line, the newest click of the site
+	 * that put something live, with mine. Reads only.
+	 *
+	 * @param array|null $in The entrance of the person.
+	 * @return array{n:int|null,other:bool,marks:bool,click:array|null,line:array|null}
+	 */
+	public static function shown( $in = null ) {
+		require_once __DIR__ . '/sync/class-sync-pickup.php';
+		$count = self::counted( $in );
+		$out   = array(
+			'n'     => null === $count ? null : (int) $count['n'],
+			'other' => false,
+			'marks' => false,
+			'click' => null,
+			'line'  => null,
+		);
+		$me = (int) get_current_user_id();
+		foreach ( self::entries() as $one ) {
+			$out['other'] = $out['other'] || ( $me !== (int) $one['user'] && self::runs( $one ) );
+			if ( null === $out['click'] && $me === (int) $one['user'] ) {
+				$out['click'] = self::status( $one );
+				$out['marks'] = self::runs( $one ) && in_array( $one['phase'], array( 'check', 'take' ), true );
+			}
+			if ( null === $out['line'] && ( 'done' === $one['phase'] || ( 'take' === $one['phase'] && ! self::runs( $one ) ) ) ) {
+				$out['line'] = self::status( $one ) + array( 'mine' => $me === (int) $one['user'] );
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Where a click stands, for the card.
+	 *
+	 * @param array $e The entry.
+	 * @return array
+	 */
+	private static function status( array $e ) {
+		$stopped = ! empty( $e['stop'] ) || ( 'take' === $e['phase'] && self::rests( $e ) );
+		$done    = 'done' === $e['phase'] ? (int) $e['done'] : self::went( $e );
+		$taken   = self::goal_taken( $e );
+		$fetch   = 'check' === $e['phase'] || ! empty( $e['fetch'] );
+		return array(
+			'id'     => (string) $e['id'],
+			'phase'  => (string) $e['phase'],
+			'rests'  => self::rests( $e ),
+			'stop'   => $stopped,
+			'held'   => (string) $e['held'],
+			'print'  => (string) $e['print'],
+			'n'      => (int) $e['count']['n'],
+			'm'      => (int) $e['count']['m'],
+			'taken'  => $taken,
+			'done'   => $done,
+			'left'   => (int) $e['left'],
+			'named'  => array_values( (array) $e['named'] ),
+			'ended'  => (int) $e['ended'],
+			'moved'  => (int) $e['moved'],
+			'rounds' => count( (array) $e['rounds'] ),
+			// What moves with each step, for the mark of the page.
+			'stand'  => 'put' . substr( (string) $e['id'], 0, 8 ) . ':' . $e['phase'] . ':' . count( (array) $e['rounds'] ) . ':' . $taken . ':' . $done . ':' . (int) $e['moved'] . ( $fetch ? ':' . AB_MCP_Sync_Pickup::footprint() : '' ),
+		);
+	}
+
+	/**
+	 * A sentence of a cause the card may show: '' where it names a button
+	 * that stands only under «More settings» → «Takeover» (H3), in English
+	 * or in the language of the site.
+	 *
+	 * @param string $text The sentence.
+	 * @return string
+	 */
+	public static function plain( $text ) {
+		/* translators: %d: how many pages, posts and images the click takes over. */
+		$all   = trim( str_replace( array( '(%d)', '%d' ), '', __( 'Take over all %d', 'alphabridge-mcp' ) ) );
+		$names = array_merge( self::NAMES, array( __( 'Fetch the state from staging', 'alphabridge-mcp' ), $all, __( 'Take all back', 'alphabridge-mcp' ) ) );
+		foreach ( array_filter( $names ) as $name ) {
+			if ( false !== strpos( (string) $text, (string) $name ) ) {
+				return '';
+			}
+		}
+		return (string) $text;
+	}
+}
