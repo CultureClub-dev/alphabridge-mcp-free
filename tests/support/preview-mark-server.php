@@ -46,15 +46,17 @@ if ( '' === $ab_hash ) {
 }
 
 // Switched on: the record enable() stores, as far as the gates read it
-// (state(): on and the hash), with the hash the test made. enable() itself
-// would hash a password of its own first, a fifth of a second at PHP's
-// default bcrypt cost on every request, only to have it replaced.
+// (state(): on, the hash and the mark of this site), with the hash the test
+// made. enable() itself would hash a password of its own first, a fifth of
+// a second at PHP's default bcrypt cost on every request, only to have it
+// replaced.
 AB_MCP_Settings::set(
 	AB_MCP_Preview_Protection::KEY,
 	array(
 		'on'          => true,
 		'hash'        => $ab_hash,
 		'blog_public' => '1',
+		'site'        => AB_MCP_Settings::this_site_mark(),
 	)
 );
 if ( ! AB_MCP_Preview_Protection::is_on() ) {

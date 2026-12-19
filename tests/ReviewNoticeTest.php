@@ -269,16 +269,19 @@ final class ReviewNoticeTest extends TestCase {
 
 		$this->assertStringContainsString( 'AB_MCP_Review_Notice::render()', $admin, 'gezeigt auf der eigenen Seite' );
 		$this->assertStringContainsString( 'AB_MCP_Review_Notice::count_call()', $rest, 'gezählt bei jedem gelungenen Aufruf' );
-		// Zwei Haken an admin_notices, beide in class-admin.php: der Hinweis
-		// nach dem Update auf den Site-Modus (mode_notice()) und die Bitte um
+		// Drei Haken an admin_notices, alle in class-admin.php: der Hinweis
+		// nach dem Update auf den Site-Modus (mode_notice()), die Bitte um
 		// eine Bewertung (review_notice()), die selbst nur auf dem Dashboard
-		// und der Plugin-Seite etwas ausgibt (eigene Tests unten).
+		// und der Plugin-Seite etwas ausgibt (eigene Tests unten), und der
+		// Hinweis auf einen geerbten Vorschau-Schutz (preview_notice(), nur
+		// solange einer gespeichert ist; PreviewPushTest).
 		foreach ( glob( $root . '/includes/*.php' ) as $datei ) {
 			$inhalt = (string) file_get_contents( $datei );
 			if ( 'class-admin.php' === basename( $datei ) ) {
-				$this->assertSame( 2, substr_count( $inhalt, "add_action( 'admin_notices'" ), 'genau zwei Haken' );
+				$this->assertSame( 3, substr_count( $inhalt, "add_action( 'admin_notices'" ), 'genau drei Haken' );
 				$this->assertStringContainsString( "add_action( 'admin_notices', array( \$this, 'mode_notice' ) );", $inhalt );
 				$this->assertStringContainsString( "add_action( 'admin_notices', array( \$this, 'review_notice' ) );", $inhalt );
+				$this->assertStringContainsString( "add_action( 'admin_notices', array( \$this, 'preview_notice' ) );", $inhalt );
 				continue;
 			}
 			$this->assertStringNotContainsString( 'admin_notices', $inhalt, basename( $datei ) . ' hängt sich nicht in jede Admin-Seite' );
