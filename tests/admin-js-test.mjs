@@ -1491,4 +1491,86 @@ const COPY_FAILED = 'Die Prüfung konnte auf dieser Website nicht gespeichert we
 	cases++;
 }
 
+/* ---- T7 of S1-2 on a stand-in of the card «Restore points», as
+ * AB_MCP_Admin draws a point (RestorePointsCardTest): «Back to <time>» and ✕
+ * send their form without the field of the question; the question waits
+ * hidden beside them. A click on either shows its question and sends
+ * nothing; «Yes, go back» and «Yes, remove», which carry the field, send;
+ * «Cancel» hides the question again. Where the page has no question (the
+ * card is locked), the button is left to send, and the page asks. ---- */
+function runRestorePoints( { withQuestions = true } = {} ) {
+	const listeners = {};
+	const node = ( attrs, parent = null ) => ( {
+		attrs, parent, hidden: 'hidden' in attrs, focused: false,
+		getAttribute( k ) { return k in this.attrs ? String( this.attrs[ k ] ) : null; },
+		setAttribute( k, v ) { this.attrs[ k ] = String( v ); },
+		closest( sel ) {
+			for ( let n = this; n; n = n.parent ) {
+				if ( ( n.attrs.class || '' ).split( ' ' ).includes( sel.slice( 1 ) ) ) { return n; }
+			}
+			return null;
+		},
+		querySelector( sel ) { return 'button' === sel ? ( this.button || null ) : null; },
+		focus() { this.focused = true; },
+	} );
+	const byId  = {};
+	const parts = {};
+	for ( const kind of [ 'back', 'remove' ] ) {
+		const open = node( { class: 'back' === kind ? 'ab-btn ab-btn--ghost ab-rp__open' : 'ab-rp__x ab-rp__open', 'data-ask': 'ab-rp-ask-' + kind + '-1', 'aria-expanded': 'false', type: 'submit' } );
+		const ask  = node( { class: 'ab-rp__ask', id: 'ab-rp-ask-' + kind + '-1', hidden: '' } );
+		const yes  = node( { class: 'ab-btn', type: 'submit', form: 'ab-rp-' + kind + '-1', name: 'confirm', value: '1' }, ask );
+		const no   = node( { class: 'ab-btn ab-btn--ghost ab-rp__cancel', href: '#ab-restore-points' }, ask );
+		ask.button = yes;
+		if ( withQuestions ) {
+			byId[ ask.attrs.id ] = ask;
+		}
+		parts[ kind ] = { open, ask, yes, no };
+	}
+	const document = {
+		addEventListener( kind, fn ) { ( listeners[ kind ] = listeners[ kind ] || [] ).push( fn ); },
+		querySelector( sel ) {
+			const m = /^\[data-ask="([\w-]+)"\]$/.exec( sel );
+			return m ? Object.values( parts ).map( ( p ) => p.open ).find( ( o ) => o.attrs[ 'data-ask' ] === m[ 1 ] ) || null : null;
+		},
+		querySelectorAll() { return []; },
+		getElementById( id ) { return byId[ id ] || null; },
+	};
+	const window = {
+		location: { hash: '' },
+		localStorage: { getItem() { return null; }, setItem() {} },
+		addEventListener() {},
+	};
+	vm.runInNewContext( code, { document, window, console } );
+	// A click on a node: whether it was kept from sending (or following its link).
+	const click = ( target ) => {
+		let prevented = false;
+		for ( const fn of listeners.click || [] ) {
+			fn( { target, preventDefault() { prevented = true; } } );
+		}
+		return prevented;
+	};
+	return { parts, click };
+}
+
+for ( const kind of [ 'back', 'remove' ] ) {
+	const page = runRestorePoints();
+	const { open, ask, yes, no } = page.parts[ kind ];
+	assert.equal( ask.hidden, true, kind + ': the question waits hidden' );
+	assert.equal( page.click( open ), true, kind + ': the button sends nothing' );
+	assert.equal( ask.hidden, false, kind + ': its question shows' );
+	assert.equal( open.getAttribute( 'aria-expanded' ), 'true', kind + ': and says so' );
+	assert.equal( yes.focused, true, kind + ': «Yes» has the focus' );
+	assert.equal( page.parts[ 'back' === kind ? 'remove' : 'back' ].ask.hidden, true, kind + ': the other question stays hidden' );
+	assert.equal( page.click( no ), true, kind + ': «Cancel» stays on the page' );
+	assert.equal( ask.hidden, true, kind + ': the question hides again' );
+	assert.equal( open.getAttribute( 'aria-expanded' ), 'false', kind + ': and says so' );
+	assert.equal( page.click( open ), true, kind + ': asked again' );
+	assert.equal( page.click( yes ), false, kind + ': «Yes» with the field sends' );
+	cases++;
+
+	const locked = runRestorePoints( { withQuestions: false } );
+	assert.equal( locked.click( locked.parts[ kind ].open ), false, kind + ': without a question on the page the form goes, and the page asks' );
+	cases++;
+}
+
 console.log( `admin-js-test: ${ cases } cases passed` );

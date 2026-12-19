@@ -22,11 +22,23 @@
  * names the sentence, and where the point is whole «Back to» then works.
  * An ALTER from another connection waits for the transaction to end.
  *
+ * Z4 and n3 (part 2b, N2): after a point an image is uploaded, an image is
+ * deleted for good and a post is made on a site without trash: the question
+ * names 3 with sentence 24, the note is sentence 32 with 3; without the
+ * three it is sentence 30. The question says sentences 48, 48b and 54. A
+ * field of a page changed through WordPress and then past it by SQL: after
+ * «Back to» the page stands wholly as at the point.
+ *
+ * Z5 (part 2b, F): while «going back» holds, every writing tool gets
+ * sentence 37; after it, it runs. A change after «Back to» to a post
+ * without a mark gives a mark of the point with the state after it.
+ *
  * @package AlphaBridge_MCP
  */
 
 namespace AlphaBridge\Tests\Integration;
 
+use AB_MCP_Admin;
 use AB_MCP_IT_Child;
 use AB_MCP_IT_Process;
 use AB_MCP_IT_Sites;
@@ -37,6 +49,7 @@ use AB_MCP_Staging;
 use AB_MCP_Test_Seam;
 use AB_MCP_Undo_Meta;
 use PHPUnit\Framework\TestCase;
+use ReflectionMethod;
 use WP_Error;
 
 require_once __DIR__ . '/support/class-it-process.php';
@@ -483,6 +496,121 @@ final class RestorePointsBackTest extends TestCase {
 		}
 	}
 
+	/* -------------------------------------------- Z4, n3 (part 2b) */
+
+	public function testTheQuestionNamesWhatStaysAndTheNoteCountsIt(): void {
+		global $wpdb;
+		// Without what stays, with n3: a field changed through WordPress, then past it.
+		$page  = self::page( 'n3 at the point', array( 'ab_n3' => 'at the point' ) );
+		$image = (int) wp_insert_attachment( array( 'post_title' => 'An image at the point', 'post_mime_type' => 'image/png', 'post_status' => 'inherit' ), false, 0 );
+		self::assertGreaterThan( 0, $image );
+		$point = AB_MCP_Restore_Points::set_point( AB_MCP_Restore_Points::ORIGIN_HAND, self::admin() );
+		self::assertIsArray( $point );
+		$number = (int) $point['number'];
+		$at     = self::rows( $page );
+		self::assertTrue( (bool) update_post_meta( $page, 'ab_n3', 'through WordPress' ) );
+		self::assertSame( 1, $wpdb->update( $wpdb->postmeta, array( 'meta_value' => 'past WordPress by a plugin' ), array( 'post_id' => $page, 'meta_key' => 'ab_n3' ) ) );
+		wp_cache_flush();
+		AB_MCP_Restore_Points::forget();
+		$when     = self::when( (int) $point['time'] );
+		$question = self::question( $number );
+		self::assertStringContainsString( 'Go back to ' . $when . '? 1 change made on the copy after ' . $when . ' will be taken back.', $question );
+		self::assertStringNotContainsString( 'cannot be taken back', $question, 'nothing stays: no sentence 24' );
+		foreach ( array(
+			'Not taken back: image files, plugins, themes, users, comments, orders and the sales counts of products, and settings and categories the AI did not change.',
+			'Changes that plugins write directly to the database stay as they are, unless the same item was also changed through WordPress; then it goes back as a whole.',
+			'Do not edit the copy until this is done.',
+		) as $sentence ) {
+			self::assertStringContainsString( $sentence, $question, 'sentences 48, 48b and 54' );
+		}
+		$result = AB_MCP_Restore_Points::back_to( $number, self::admin() );
+		self::assertIsArray( $result, $result instanceof WP_Error ? $result->get_error_message() : '' );
+		self::assertSame( $at, self::rows( $page ), 'n3: the page stands wholly as at the point, its field written past WordPress too' );
+		$card = self::card_text();
+		self::assertStringContainsString( 'Back to ' . $when . '. Put back as they were then: 1. Moved to the trash: 0.', $card, 'sentence 30' );
+		self::assertStringNotContainsString( 'Left as they are', $card );
+
+		// The three that stay: an image uploaded, an image deleted for good, a post on a site without trash.
+		$point  = AB_MCP_Restore_Points::set_point( AB_MCP_Restore_Points::ORIGIN_HAND, self::admin() );
+		self::assertIsArray( $point );
+		$number = (int) $point['number'];
+		$when   = self::when( (int) $point['time'] );
+		self::assertGreaterThan( 0, (int) wp_insert_attachment( array( 'post_title' => 'An image after the point', 'post_mime_type' => 'image/png', 'post_status' => 'inherit' ), false, 0 ) );
+		self::assertNotEmpty( wp_delete_attachment( $image, true ) );
+		$new = self::page( 'Made on a site without trash' );
+		AB_MCP_Restore_Points::forget();
+		self::seam(
+			array(
+				array(
+					'method' => 'has_trash',
+					'kind'   => 'return',
+					'value'  => false,
+				),
+			)
+		);
+		$question = self::question( $number );
+		self::assertStringContainsString( '3 changes cannot be taken back and stay.', $question, 'sentence 24 with 3' );
+		self::assertStringNotContainsString( 'will be taken back.', $question, 'nothing else goes back' );
+		$result = AB_MCP_Restore_Points::back_to( $number, self::admin() );
+		self::assertIsArray( $result, $result instanceof WP_Error ? $result->get_error_message() : '' );
+		self::assertSame( array( 0, 0, 3 ), array( $result['written'], $result['trash'], $result['kept'] ) );
+		self::assertSame( 'publish', get_post_status( $new ), 'the new post stays' );
+		self::assertStringContainsString( 'Back to ' . $when . '. Put back as they were then: 0. Moved to the trash: 0. Left as they are: 3 (new or deleted images, or new pages on a site without trash).', self::card_text(), 'sentence 32 with 3' );
+	}
+
+	/* ------------------------------------------------- Z5 (part 2b) */
+
+	public function testWhileGoingBackEveryWritingToolWaitsAndAfterItItRuns(): void {
+		global $wpdb;
+		\AB_MCP_Settings::set( \AB_MCP_Site_Mode::KEY, \AB_MCP_Site_Mode::FULL );
+		$ids   = self::three_changed();
+		$quiet = $ids['unmarked'];
+		$ran   = 0;
+		$tool  = array(
+			'capability' => 'edit_posts',
+			'callback'   => static function () use ( &$ran ) {
+				++$ran;
+				return array( 'updated' => true );
+			},
+		);
+		// «Going back» as the handler writes it, its time not over.
+		$raw   = (string) $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", AB_MCP_Restore_Points::OPTION ) );
+		$value = unserialize( $raw );
+		$value['going'] = array(
+			'run'   => 'z5',
+			'until' => time() + 120,
+			'point' => $ids['point'],
+			'time'  => $ids['time'],
+		);
+		$wpdb->update( $wpdb->options, array( 'option_value' => serialize( $value ) ), array( 'option_name' => AB_MCP_Restore_Points::OPTION ) );
+		AB_MCP_Restore_Points::forget();
+		$answer = AB_MCP_REST_Controller::run_tool( 'wp_update_post', $tool, array() );
+		self::assertInstanceOf( WP_Error::class, $answer );
+		self::assertSame( 'Nothing was changed: another change is running on this staging copy right now, for example going back to a restore point. Wait a minute, then call this tool again.', $answer->get_error_message(), 'sentence 37' );
+		self::assertSame( 0, $ran );
+
+		// Its time over: the tool runs.
+		$value['going']['until'] = time() - 1;
+		$wpdb->update( $wpdb->options, array( 'option_value' => serialize( $value ) ), array( 'option_name' => AB_MCP_Restore_Points::OPTION ) );
+		AB_MCP_Restore_Points::forget();
+		self::assertSame( array( 'updated' => true ), AB_MCP_REST_Controller::run_tool( 'wp_update_post', $tool, array() ) );
+		self::assertSame( 1, $ran );
+
+		// «Back to», then a change to the post without a mark: a mark of the point with the state after it.
+		$result = AB_MCP_Restore_Points::back_to( $ids['point'], self::admin() );
+		self::assertIsArray( $result, $result instanceof WP_Error ? $result->get_error_message() : '' );
+		self::assertNull( AB_MCP_Restore_Points::read_state()['going'], '«going back» ended with the run' );
+		self::assertSame( 3, self::marks_of_point( $ids['point'] ) );
+		$after = self::rows( $quiet );
+		AB_MCP_Restore_Points::forget();
+		self::assertIsInt( wp_update_post( array( 'ID' => $quiet, 'post_title' => 'Changed after going back' ), true ) );
+		self::assertSame( 4, self::marks_of_point( $ids['point'] ), 'the post without a mark has one now' );
+		AB_MCP_Restore_Points::forget();
+		$again = AB_MCP_Restore_Points::back_to( $ids['point'], self::admin() );
+		self::assertIsArray( $again, $again instanceof WP_Error ? $again->get_error_message() : '' );
+		self::assertSame( $after, self::rows( $quiet ), 'its image is the state after «Back to»' );
+	}
+
 	/* ------------------------------------------------------------ helpers */
 
 	/**
@@ -554,6 +682,30 @@ final class RestorePointsBackTest extends TestCase {
 			'until' => time() + 60,
 			'user'  => self::admin(),
 		);
+	}
+
+	/** A date and time as the card writes it. */
+	private static function when( int $ts ): string {
+		return (string) ( new ReflectionMethod( AB_MCP_Admin::class, 'check_datetime' ) )->invoke( null, $ts );
+	}
+
+	/** The card «Restore points» as text. */
+	private static function card_text(): string {
+		AB_MCP_Restore_Points::forget();
+		$html = (string) ( new ReflectionMethod( AB_MCP_Admin::class, 'restore_points_card_html' ) )->invoke( new AB_MCP_Admin() );
+		return trim( (string) preg_replace( '/\s+/u', ' ', html_entity_decode( wp_strip_all_tags( $html ), ENT_QUOTES ) ) );
+	}
+
+	/** The question before «Back to» a point as the page shows it, as text. */
+	private static function question( int $number ): string {
+		$_GET['ab_rp_back'] = (string) $number;
+		try {
+			$html = (string) ( new ReflectionMethod( AB_MCP_Admin::class, 'restore_points_card_html' ) )->invoke( new AB_MCP_Admin() );
+		} finally {
+			unset( $_GET['ab_rp_back'] );
+		}
+		self::assertSame( 1, preg_match( '/<div class="ab-rp__ask" id="ab-rp-ask-back-' . $number . '">(.*?)<\/div>/s', $html, $m ), 'the question shows' );
+		return trim( (string) preg_replace( '/\s+/u', ' ', html_entity_decode( wp_strip_all_tags( $m[1] ), ENT_QUOTES ) ) );
 	}
 
 	/** Put the fault plan into the seam of the restore points. */

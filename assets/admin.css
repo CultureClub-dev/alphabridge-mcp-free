@@ -2741,7 +2741,8 @@
 }
 
 /* The card «Restore points» on a staging copy (S1): a row for each point,
-   ✕ at its end, the question in its place without JavaScript. */
+   «Back to <time>» and ✕ at its end, each question below the row (shown
+   at once with JavaScript, or by the page that comes back without it). */
 .ab-mcp .ab-rp__list {
 	list-style: none;
 	margin: 0 0 16px;
@@ -2771,8 +2772,18 @@
 	color: var(--ab-soft);
 }
 
+.ab-mcp .ab-rp__back,
 .ab-mcp .ab-rp__remove {
 	margin: 0 0 0 auto;
+}
+
+.ab-mcp .ab-rp__back + .ab-rp__remove {
+	margin-left: 0;
+}
+
+.ab-mcp .ab-rp__x:disabled {
+	cursor: default;
+	opacity: .5;
 }
 
 .ab-mcp .ab-rp__x {

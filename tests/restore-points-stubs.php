@@ -67,6 +67,12 @@ final class AbTestRestoreCalls {
 	/** @var int[]|null Points with an open mark; null: the marks cannot be read. */
 	public $open = array();
 
+	/** @var array<int,array[]> The marks of each point (kind, object_id, sha), for the question of «Back to». */
+	public $marks = array();
+
+	/** @var array[] Posts made since a point (ID, post_type, post_status). */
+	public $made = array();
+
 	public function lock( $name, $seconds ) {
 		$point = 'point' === $name;
 		if ( $point && $this->busy ) {
@@ -174,6 +180,22 @@ final class AbTestRestoreCalls {
 
 	public function insert_marks( $kind, $id, array $points, $sha ) {
 		return false;
+	}
+
+	public function marks_of_point( $number ) {
+		return $this->marks[ (int) $number ] ?? array();
+	}
+
+	public function present( array $ids ) {
+		return array_values( array_map( 'intval', $ids ) );
+	}
+
+	public function made_since( array $point, array $skip ) {
+		return $this->made;
+	}
+
+	public function has_trash() {
+		return true;
 	}
 
 	/**

@@ -12875,3 +12875,65 @@ msgstr "Nada foi alterado: voltar a este ponto alteraria %d páginas, artigos e 
 
 msgid "It is not clear yet whether going back finished: the database stopped answering. Wait a minute, then reload this page; this card then shows what happened."
 msgstr "Ainda não é claro se o regresso terminou: a base de dados deixou de responder. Aguarde um minuto e depois recarregue esta página; este cartão mostrará então o que aconteceu."
+
+# «Back to» a restore point: the button, its question and what the card says after it (S1-2, part 2b).
+
+#, php-format
+msgid "Back to %s"
+msgstr "Voltar a %s"
+
+#, php-format
+msgid "Go back to %s?"
+msgstr "Voltar a %s?"
+
+#, php-format
+msgid "%1$d change made on the copy after %2$s will be taken back."
+msgid_plural "%1$d changes made on the copy after %2$s will be taken back."
+msgstr[0] "%1$d alteração feita na cópia depois de %2$s será desfeita."
+msgstr[1] "%1$d alterações feitas na cópia depois de %2$s serão desfeitas."
+
+#, php-format
+msgid "Nothing was changed on the copy after %s."
+msgstr "Nada foi alterado na cópia depois de %s."
+
+msgid "Your live site is not touched."
+msgstr "O seu site de produção não é tocado."
+
+msgid "Yes, go back"
+msgstr "Sim, voltar"
+
+msgid "Pages and posts made since then go to the trash. New images stay in the media library."
+msgstr "As páginas e artigos criados desde então vão para o lixo. As imagens novas ficam na biblioteca multimédia."
+
+#, php-format
+msgid "%d change cannot be taken back and stays."
+msgid_plural "%d changes cannot be taken back and stay."
+msgstr[0] "%d alteração não pode ser desfeita e fica."
+msgstr[1] "%d alterações não podem ser desfeitas e ficam."
+
+msgid "Restore points saved after it are removed. This cannot be undone."
+msgstr "Os pontos de restauro guardados depois dele são removidos. Isto não pode ser desfeito."
+
+#, php-format
+msgid "Back to %1$s. Put back as they were then: %2$d. Moved to the trash: %3$d."
+msgstr "De volta a %1$s. Repostos como estavam: %2$d. Movidos para o lixo: %3$d."
+
+#, php-format
+msgid "Back to %1$s. Put back as they were then: %2$d. Moved to the trash: %3$d. Left as they are: %4$d (new or deleted images, or new pages on a site without trash)."
+msgstr "De volta a %1$s. Repostos como estavam: %2$d. Movidos para o lixo: %3$d. Ficaram como estão: %4$d (imagens novas ou eliminadas, ou páginas novas num site sem lixo)."
+
+#, php-format
+msgid "Going back to %s …"
+msgstr "A voltar a %s …"
+
+msgid "Not taken back: image files, plugins, themes, users, comments, orders and the sales counts of products, and settings and categories the AI did not change."
+msgstr "Não desfeito: ficheiros de imagem, plugins, temas, utilizadores, comentários, encomendas e os números de vendas dos produtos, nem as definições e categorias que a IA não alterou."
+
+msgid "Orders placed on the copy stay; cancelling one afterwards puts its stock back on top."
+msgstr "As encomendas feitas na cópia ficam; se cancelar uma depois, o seu stock é reposto por cima."
+
+msgid "Changes that plugins write directly to the database stay as they are, unless the same item was also changed through WordPress; then it goes back as a whole."
+msgstr "O que os plugins escrevem diretamente na base de dados fica como está, a não ser que o mesmo elemento também tenha sido alterado através do WordPress; então volta por inteiro."
+
+msgid "Do not edit the copy until this is done."
+msgstr "Não altere nada na cópia até isto terminar."

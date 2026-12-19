@@ -566,6 +566,39 @@
 		}
 	} );
 
+	/* ---- The card «Restore points» (S1-2, T7): «Back to <time>» and ✕
+	 * send their form without the field of the question, and the page that
+	 * comes back asks. With JavaScript the question beside them shows at
+	 * once and nothing is sent; only its «Yes», which carries the field,
+	 * sends. «Cancel» hides it again. Where the page has no question (the
+	 * card is locked while the copy goes back), the button is left alone. ---- */
+	document.addEventListener( 'click', function ( e ) {
+		var open   = e.target.closest ? e.target.closest( '.ab-rp__open' ) : null;
+		var cancel = open || ! e.target.closest ? null : e.target.closest( '.ab-rp__cancel' );
+		var ask    = open ? document.getElementById( open.getAttribute( 'data-ask' ) || '' ) : ( cancel ? cancel.closest( '.ab-rp__ask' ) : null );
+		var yes;
+		if ( ! ask ) {
+			return;
+		}
+		e.preventDefault();
+		ask.hidden = ! open;
+		if ( open ) {
+			open.setAttribute( 'aria-expanded', 'true' );
+			yes = ask.querySelector( 'button' );
+			if ( yes && yes.focus ) {
+				yes.focus();
+			}
+			return;
+		}
+		open = document.querySelector( '[data-ask="' + ask.getAttribute( 'id' ) + '"]' );
+		if ( open ) {
+			open.setAttribute( 'aria-expanded', 'false' );
+			if ( open.focus ) {
+				open.focus();
+			}
+		}
+	} );
+
 	/* ---- Token create / rotate over ajax ---- */
 	function ajax( action, data ) {
 		var body = new window.FormData();

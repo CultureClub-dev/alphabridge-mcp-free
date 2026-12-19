@@ -1031,8 +1031,9 @@ final class AB_MCP_Restore_Points {
 	/**
 	 * OPTION in a known shape: the points, the last number, the
 	 * confirmation whose first point is set, the notes of the card, «to
-	 * clean», «going back until <time>, run <id>» (going, G 1) and the
-	 * result of the last «Back to» with its run (result, G 4).
+	 * clean», «going back until <time>, run <id>» with the point and its
+	 * time (going, G 1) and the result of the last «Back to» with its run
+	 * (result, G 4).
 	 *
 	 * @param string $raw The row as stored; '' for none.
 	 * @return array{points:array<int,array>,next:int,first:string,ended:array|null,expired:array|null,clean:bool,going:array|null,result:array|null}
@@ -1077,6 +1078,8 @@ final class AB_MCP_Restore_Points {
 			? array(
 				'run'   => $value['going']['run'],
 				'until' => (int) $value['going']['until'],
+				'point' => isset( $value['going']['point'] ) ? (int) $value['going']['point'] : 0,
+				'time'  => isset( $value['going']['time'] ) ? (int) $value['going']['time'] : 0,
 			)
 			: null;
 		$result = null;
@@ -1515,6 +1518,10 @@ final class AB_MCP_Restore_Points {
 				if ( null !== $first && $first === $state['first'] ) {
 					return '';
 				}
+				if ( null !== self::going( $state ) ) {
+					// G 6: no point while the copy goes back.
+					return 'busy';
+				}
 				$fell = self::drop_expired( $state );
 				if ( count( $state['points'] ) >= self::max_points() ) {
 					if ( $fell ) {
@@ -1548,9 +1555,12 @@ final class AB_MCP_Restore_Points {
 					$state['first'] = $first;
 				}
 				if ( self::ORIGIN_HAND === $point['origin'] ) {
-					// A point saved by hand closes the notes of what fell before.
+					// A point saved by hand closes the notes of what fell before
+					// and of the last «Back to» (G 6).
 					$state['ended']   = null;
 					$state['expired'] = null;
+					$state['going']   = null;
+					$state['result']  = null;
 				}
 				// A4 after Codex: MARK first, and read back. A point that stood
 				// while MARK is not '1' would record nothing; MARK '1' without
@@ -1585,7 +1595,8 @@ final class AB_MCP_Restore_Points {
 	/**
 	 * ✕: the point falls from OPTION at once; the copy stays as it is. Its
 	 * marks, and the images no mark names any more, go with a later
-	 * clean-up. Not under the point lock: it writes OPTION only.
+	 * clean-up. Not under the point lock: it writes OPTION only. Not while
+	 * the copy goes back (G 6).
 	 *
 	 * @param int $number Number of the point.
 	 * @return bool Whether it was there and is gone.
@@ -1594,7 +1605,7 @@ final class AB_MCP_Restore_Points {
 		return true === self::under_option_lock(
 			static function () use ( $number ) {
 				$state = self::read_state();
-				if ( null === $state || ! isset( $state['points'][ (int) $number ] ) ) {
+				if ( null === $state || ! isset( $state['points'][ (int) $number ] ) || null !== self::going( $state ) ) {
 					return false;
 				}
 				unset( $state['points'][ (int) $number ] );
@@ -1701,9 +1712,10 @@ final class AB_MCP_Restore_Points {
 	 * point lock, POINT_WAIT seconds at most, even before the two tables
 	 * are there, and keeps it until release() after its call. Under it,
 	 * where points hold here, the first point of the confirmation is set
-	 * where it is missing; then, where the restore points are full (F,
-	 * H4), the tool does not run, wp_undo neither (sentence 36), and the
-	 * lock is given back at once.
+	 * where it is missing; then, while the copy goes back («going» in
+	 * OPTION, its time not over), the tool does not run (sentence 37);
+	 * where the restore points are full (F, H4), the tool does not run,
+	 * wp_undo neither (sentence 36), and the lock is given back at once.
 	 *
 	 * @param string $name Tool.
 	 * @param array  $def  Its definition.
@@ -1742,6 +1754,12 @@ final class AB_MCP_Restore_Points {
 		try {
 			if ( '' === self::applies() ) {
 				$first = self::first_point();
+				$state = self::read_state();
+				if ( null !== $state && null !== self::going( $state ) ) {
+					// F (2): the copy goes back; a process that ended within its
+					// run left «going» behind until its time is over (G 1).
+					return new WP_Error( 'ab_mcp_restore_busy', __( 'Nothing was changed: another change is running on this staging copy right now, for example going back to a restore point. Wait a minute, then call this tool again.', 'alphabridge-mcp' ) );
+				}
 				if ( is_string( $first ) && 'full' !== $first ) {
 					self::log( 'the first restore point of this staging copy was not set (' . $first . ')' );
 					self::$first_failed = true;
@@ -2315,6 +2333,202 @@ final class AB_MCP_Restore_Points {
 	}
 
 	/**
+	 * «Back to» as the card starts it (G 1, part 2b; the handler of the
+	 * card is its one caller: no route, no tool). Under the point lock
+	 * (POINT_WAIT seconds at most, else sentence 55: a call of the AI that
+	 * runs ends first, and none begins), under the short lock of OPTION:
+	 * points hold here (else 41), the point lives (else 40) and is complete
+	 * (no note, no open mark; else 46), nothing goes back (else 55); then
+	 * «going back until <now + time_limit()>, run <id>» is written with the
+	 * point and read back, and the result of the run before falls. Then
+	 * go_back() with this run. Where it refuses, it rolled back, and
+	 * «going» of this run ends here; where it is not clear (53), «going»
+	 * stays, and the card shows the result of this run or, once its time
+	 * is over without one, sentence 49.
+	 *
+	 * @param int $number  Number of the point.
+	 * @param int $user_id Who.
+	 * @return array|WP_Error As go_back().
+	 */
+	public static function back_to( $number, $user_id ) {
+		$number = (int) $number;
+		if ( ! self::take_point_lock( self::POINT_WAIT ) ) {
+			return self::refusal( array( 'why' => 'busy' ) );
+		}
+		try {
+			$run = self::start_going( $number, (int) $user_id );
+			if ( ! isset( $run['id'] ) ) {
+				return self::refusal( $run );
+			}
+			$done = self::go_back( $number, $run );
+			if ( is_wp_error( $done ) && 'ab_mcp_restore_unclear' !== $done->get_error_code() ) {
+				self::stop_going( $run['id'] );
+			}
+			return $done;
+		} finally {
+			self::give_point_lock();
+		}
+	}
+
+	/**
+	 * «Going back» while its time is not over (G 1, F (2), G 6).
+	 *
+	 * @param array $state As read_state() gives it.
+	 * @return array|null run, until, point, time; null where nothing goes back.
+	 */
+	public static function going( array $state ) {
+		return null !== $state['going'] && $state['going']['until'] > time() ? $state['going'] : null;
+	}
+
+	/**
+	 * The checks of G 1 and «going» written, under the short lock of OPTION.
+	 *
+	 * @param int $number  Number of the point.
+	 * @param int $user_id Who.
+	 * @return array The run (id, until, user); else why (for refusal()).
+	 */
+	private static function start_going( $number, $user_id ) {
+		$out = self::under_option_lock(
+			static function () use ( $number, $user_id ) {
+				$obstacle = self::obstacle();
+				if ( 'role' === $obstacle['why'] || 'network' === $obstacle['why'] ) {
+					return array( 'why' => 'role' );
+				}
+				if ( 'engine' === $obstacle['why'] ) {
+					return $obstacle;
+				}
+				$state = '' === $obstacle['why'] ? self::read_state() : null;
+				if ( null === $state ) {
+					return array( 'why' => 'unread' );
+				}
+				$point = isset( $state['points'][ $number ] ) ? $state['points'][ $number ] : null;
+				if ( null === $point || ( 0 !== $point['expires'] && $point['expires'] <= time() ) ) {
+					return array( 'why' => 'stale' );
+				}
+				if ( null !== self::going( $state ) ) {
+					return array( 'why' => 'busy' );
+				}
+				$since = self::incomplete( array( $number => $point ) )[ $number ];
+				if ( $since > 0 ) {
+					return self::not_whole( $since, false );
+				}
+				$run             = array(
+					'id'    => self::new_id(),
+					'until' => time() + self::time_limit(),
+					'user'  => $user_id,
+				);
+				$state['going']  = array(
+					'run'   => $run['id'],
+					'until' => $run['until'],
+					'point' => $number,
+					'time'  => $point['time'],
+				);
+				$state['result'] = null;
+				return self::write_state( $state ) ? $run : array( 'why' => 'unread' );
+			}
+		);
+		return is_array( $out ) ? $out : array( 'why' => 'unread' );
+	}
+
+	/**
+	 * End «going» of a run that rolled back (G 1): the AI may write again,
+	 * and the card offers the points again.
+	 *
+	 * @param string $run The run.
+	 */
+	private static function stop_going( $run ) {
+		$done = self::under_option_lock(
+			static function () use ( $run ) {
+				$state = self::read_state();
+				if ( null === $state || null === $state['going'] || $run !== $state['going']['run'] ) {
+					return true;
+				}
+				$state['going'] = null;
+				return self::write_state( $state );
+			}
+		);
+		if ( true !== $done ) {
+			self::log( 'the end of going back (run ' . $run . ') could not be written; it ends with its time' );
+		}
+	}
+
+	/**
+	 * What «Back to» a point would do, for the question before the click
+	 * (G, part 2b): the same reckoning as the transaction (gone_image(),
+	 * stays_new()), read without a lock. written: objects with a mark that
+	 * go back; trash: posts made since that go to the trash; kept: what
+	 * stays (an image entry deleted for good, a new image entry, a post made
+	 * since on a site without trash or in the trash already).
+	 *
+	 * @param array $point The point.
+	 * @return array{written:int,trash:int,kept:int}|null Null where unread.
+	 */
+	public static function preview( array $point ) {
+		self::load();
+		$calls = self::calls();
+		$marks = $calls->marks_of_point( (int) $point['number'] );
+		$new   = null === $marks ? null : self::made_since( $point );
+		if ( null === $new ) {
+			return null;
+		}
+		$ids = array();
+		foreach ( $marks as $mark ) {
+			if ( 'post' === (string) $mark['kind'] ) {
+				$ids[] = (int) $mark['object_id'];
+			}
+		}
+		$there = array() === $ids ? array() : $calls->present( $ids );
+		if ( null === $there ) {
+			return null;
+		}
+		$there = array_flip( array_map( 'intval', $there ) );
+		$out   = array(
+			'written' => 0,
+			'trash'   => 0,
+			'kept'    => 0,
+		);
+		foreach ( $marks as $mark ) {
+			$id = (int) $mark['object_id'];
+			if ( isset( $there[ $id ] ) ) {
+				++$out['written'];
+				continue;
+			}
+			$text = self::image( (string) $mark['sha'] );
+			$form = null === $text ? null : AB_MCP_Sync_Canon::decode( $text );
+			++$out[ is_array( $form ) && isset( $form['row'] ) && self::gone_image( $form, false ) ? 'kept' : 'written' ];
+		}
+		$trash = $calls->has_trash();
+		foreach ( $new as $post ) {
+			++$out[ self::stays_new( $post, $trash ) ? 'kept' : 'trash' ];
+		}
+		return $out;
+	}
+
+	/**
+	 * Whether an object with a mark stays (G 3): an image entry deleted
+	 * for good, whose file is gone.
+	 *
+	 * @param array $form  Its image.
+	 * @param bool  $there Whether its row stands.
+	 * @return bool
+	 */
+	private static function gone_image( array $form, $there ) {
+		return ! $there && 'attachment' === (string) $form['row']['post_type'];
+	}
+
+	/**
+	 * Whether a post made since the point stays (G 3): an image entry, one
+	 * in the trash already, anything on a site without trash.
+	 *
+	 * @param array $post  ID, post_type, post_status.
+	 * @param bool  $trash Whether the site has a trash.
+	 * @return bool
+	 */
+	private static function stays_new( array $post, $trash ) {
+		return ! $trash || 'attachment' === (string) $post['post_type'] || 'trash' === (string) $post['post_status'];
+	}
+
+	/**
 	 * «Back to» (G 2 to 5, H2): under the point lock (POINT_WAIT seconds at
 	 * most; a caller that holds it holds it once more), in one transaction
 	 * of the database, every object with a mark of the point goes back to
@@ -2458,8 +2672,7 @@ final class AB_MCP_Restore_Points {
 		if ( 0 !== $point['incomplete'] ) {
 			return self::not_whole( $point['incomplete'], false );
 		}
-		$marks_table = self::table( 'marks' );
-		$marks       = AB_MCP_Restore_Points_Calls::select( $wpdb->prepare( "SELECT kind, object_id, sha FROM `$marks_table` WHERE point = %d", $number ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- our own table.
+		$marks = self::calls()->marks_of_point( $number );
 		if ( null === $marks ) {
 			return $database;
 		}
@@ -2509,7 +2722,7 @@ final class AB_MCP_Restore_Points {
 				if ( null === $there ) {
 					return $database;
 				}
-				if ( array() === $there ) {
+				if ( self::gone_image( $form, array() !== $there ) ) {
 					// An image entry deleted for good: its file is gone (G 3).
 					++$kept;
 					continue;
@@ -2529,7 +2742,7 @@ final class AB_MCP_Restore_Points {
 					'count' => $total,
 				);
 			}
-			if ( ! $trash || 'attachment' === (string) $post['post_type'] || 'trash' === (string) $post['post_status'] ) {
+			if ( self::stays_new( $post, $trash ) ) {
 				++$kept;
 				continue;
 			}
@@ -2628,21 +2841,14 @@ final class AB_MCP_Restore_Points {
 	}
 
 	/**
-	 * The posts made after the point (G 3, Codex A2): an id above its
-	 * highest or one of its auto-drafts, no longer an auto-draft, nothing of
-	 * list (c). Read without a lock: a lock on the range above the highest
-	 * id would hold up every new post of the site until the COMMIT; one
-	 * made meanwhile counts as a change after «Back to» (sentence 54).
+	 * The posts made after the point (G 3, Codex A2), nothing of list (c);
+	 * read without a lock (AB_MCP_Restore_Points_Calls::made_since()).
 	 *
 	 * @param array $point The point.
 	 * @return array[]|null ID, post_type, post_status; null where unread.
 	 */
 	private static function made_since( array $point ) {
-		global $wpdb;
-		$skip = array_merge( AB_MCP_Sync_Exclusions::POST_TYPES, self::SKIP_TYPES );
-		$made = 'ID > ' . (int) $point['max_id'] . ( array() === $point['auto_drafts'] ? '' : ' OR ID IN ( ' . implode( ', ', array_map( 'intval', $point['auto_drafts'] ) ) . ' )' );
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- numbers cast, placeholders built here.
-		return AB_MCP_Restore_Points_Calls::select( $wpdb->prepare( "SELECT ID, post_type, post_status FROM {$wpdb->posts} WHERE ( $made ) AND post_status <> 'auto-draft' AND post_type NOT IN ( " . implode( ', ', array_fill( 0, count( $skip ), '%s' ) ) . ' ) ORDER BY ID ASC', $skip ) );
+		return self::calls()->made_since( $point, array_merge( AB_MCP_Sync_Exclusions::POST_TYPES, self::SKIP_TYPES ) );
 	}
 
 	/**
@@ -2772,6 +2978,12 @@ final class AB_MCP_Restore_Points {
 	 */
 	private static function refusal( array $done ) {
 		switch ( $done['why'] ) {
+			case 'role':
+				return new WP_Error( 'ab_mcp_restore_not_staging', __( 'Nothing was changed: restore points work only on a staging copy. On your live site, the page AlphaBridge → Staging shows how to make one.', 'alphabridge-mcp' ) );
+			case 'stale':
+				return new WP_Error( 'ab_mcp_restore_stale', __( 'Nothing was changed: the page was out of date. Open the page AlphaBridge → Staging again and click there.', 'alphabridge-mcp' ) );
+			case 'unread':
+				return new WP_Error( 'ab_mcp_restore_state_unread', __( 'Something went wrong. Please reload and try again.', 'alphabridge-mcp' ) );
 			case 'busy':
 				return new WP_Error( 'ab_mcp_restore_point_busy', __( 'Another change is running on this copy right now. Wait a minute, then try again.', 'alphabridge-mcp' ) );
 			case 'engine':
@@ -3470,6 +3682,49 @@ final class AB_MCP_Restore_Points_Calls {
 			}
 		}
 		return true;
+	}
+
+	/**
+	 * The marks of a point.
+	 *
+	 * @param int $number Point.
+	 * @return array[]|null kind, object_id, sha; null where unread.
+	 */
+	public function marks_of_point( $number ) {
+		global $wpdb;
+		$table = AB_MCP_Restore_Points::table( 'marks' );
+		return self::select( $wpdb->prepare( "SELECT kind, object_id, sha FROM `$table` WHERE point = %d", (int) $number ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- our own table.
+	}
+
+	/**
+	 * Which of these posts stand.
+	 *
+	 * @param int[] $ids Post ids.
+	 * @return int[]|null Null where unread.
+	 */
+	public function present( array $ids ) {
+		global $wpdb;
+		$rows = self::select( "SELECT ID FROM {$wpdb->posts} WHERE ID IN ( " . implode( ', ', array_map( 'intval', $ids ) ) . ' )' ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- numbers cast here.
+		return null === $rows ? null : array_map( 'intval', array_column( $rows, 'ID' ) );
+	}
+
+	/**
+	 * The posts made after a point (G 3, Codex A2): an id above its
+	 * highest or one of its auto-drafts, no longer an auto-draft, none of
+	 * the types to skip (list c). Read without a lock: a lock on the range
+	 * above the highest id would hold up every new post of the site until
+	 * the COMMIT; one made meanwhile counts as a change after «Back to»
+	 * (sentence 54).
+	 *
+	 * @param array    $point The point.
+	 * @param string[] $skip  Post types to skip.
+	 * @return array[]|null ID, post_type, post_status; null where unread.
+	 */
+	public function made_since( array $point, array $skip ) {
+		global $wpdb;
+		$made = 'ID > ' . (int) $point['max_id'] . ( array() === $point['auto_drafts'] ? '' : ' OR ID IN ( ' . implode( ', ', array_map( 'intval', $point['auto_drafts'] ) ) . ' )' );
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- numbers cast, placeholders built here.
+		return self::select( $wpdb->prepare( "SELECT ID, post_type, post_status FROM {$wpdb->posts} WHERE ( $made ) AND post_status <> 'auto-draft' AND post_type NOT IN ( " . implode( ', ', array_fill( 0, count( $skip ), '%s' ) ) . ' ) ORDER BY ID ASC', $skip ) );
 	}
 
 	/**
