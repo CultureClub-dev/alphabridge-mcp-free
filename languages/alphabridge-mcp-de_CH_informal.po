@@ -12757,3 +12757,139 @@ msgstr "Für deinen Hoster: WP_HOME in der wp-config.php weicht von der Website-
 
 msgid "Password protection on"
 msgstr "Passwortschutz ein"
+
+# Restore points of a staging copy (S1, part 1b).
+
+msgid "Restore points"
+msgstr "Speicherpunkte"
+
+#, php-format
+msgid "%1$d of %2$d used."
+msgstr "%1$d von %2$d belegt."
+
+msgid "Go back to a restore point to undo changes made on this copy since then."
+msgstr "Geh zu einem Speicherpunkt zurück, um zurückzunehmen, was seither auf dieser Kopie geändert wurde."
+
+#, php-format
+msgid "%d day left"
+msgid_plural "%d days left"
+msgstr[0] "noch %d Tag"
+msgstr[1] "noch %d Tage"
+
+msgid "expires tomorrow"
+msgstr "läuft morgen ab"
+
+msgid "expires today"
+msgstr "läuft heute ab"
+
+msgid "kept until you remove it"
+msgstr "bleibt, bis du ihn entfernst"
+
+msgid "when the copy was made"
+msgstr "beim Anlegen der Kopie"
+
+msgid "saved by you"
+msgstr "von dir gesichert"
+
+#, php-format
+msgid "%d change since then"
+msgid_plural "%d changes since then"
+msgstr[0] "%d Änderung seither"
+msgstr[1] "%d Änderungen seither"
+
+msgid "nothing changed since"
+msgstr "seither nichts geändert"
+
+msgid "Remove restore point"
+msgstr "Speicherpunkt entfernen"
+
+msgid "Save this state"
+msgstr "Diesen Stand sichern"
+
+#, php-format
+msgid "All %d restore points are used. Remove one with ✕ to save a new one."
+msgstr "Alle %d Speicherpunkte sind belegt. Entferne einen mit ✕, um einen neuen zu sichern."
+
+#, php-format
+msgid "%1$d restore point expired after %2$d days."
+msgid_plural "%1$d restore points expired after %2$d days."
+msgstr[0] "%1$d Speicherpunkt ist nach %2$d Tagen abgelaufen."
+msgstr[1] "%1$d Speicherpunkte sind nach %2$d Tagen abgelaufen."
+
+msgid "Free keeps 3 restore points for 7 days each. Pro keeps 10, until you remove them."
+msgstr "Free hält 3 Speicherpunkte je 7 Tage. Pro hält 10, bis du sie entfernst."
+
+msgid "Remove this restore point?"
+msgstr "Diesen Speicherpunkt entfernen?"
+
+#, php-format
+msgid "You can then no longer go back to %s. The copy itself stays as it is."
+msgstr "Du kannst dann nicht mehr zu %s zurück. Die Kopie selbst bleibt, wie sie ist."
+
+msgid "Yes, remove"
+msgstr "Ja, entfernen"
+
+msgid "Restore point saved."
+msgstr "Speicherpunkt gesichert."
+
+msgid "Restore point removed."
+msgstr "Speicherpunkt entfernt."
+
+msgid "Nothing was changed: another change is running on this staging copy right now, for example going back to a restore point. Wait a minute, then call this tool again."
+msgstr "Nichts wurde geändert: Auf dieser Staging-Kopie läuft gerade eine andere Änderung, zum Beispiel das Zurückgehen zu einem Speicherpunkt. Warte eine Minute und ruf das Werkzeug dann erneut auf."
+
+msgid "This page was out of date. Nothing was changed. Open AlphaBridge → Staging again and try again."
+msgstr "Die Seite war veraltet. Nichts wurde geändert. Öffne AlphaBridge → Staging neu und versuch es noch einmal."
+
+msgid "That did not work: restore points exist only on a staging copy. Nothing was changed. On your live site, AlphaBridge → Staging shows how to make one."
+msgstr "Das hat nicht geklappt: Speicherpunkte gibt es nur auf einer Staging-Kopie. Nichts wurde geändert. Auf deiner Live-Website zeigt AlphaBridge → Staging, wie du eine anlegst."
+
+msgid "Restore points work once this copy is connected to your live site. Connect it under More settings → Role of this site on this page."
+msgstr "Speicherpunkte gibt es, sobald diese Kopie mit deiner Live-Website verbunden ist. Verbinde sie unter Weitere Einstellungen → Rolle dieser Website auf dieser Seite."
+
+#, php-format
+msgid "For your host: the database table %1$s uses %2$s. Restore points need InnoDB (ALTER TABLE %1$s ENGINE=InnoDB)."
+msgstr "Für deinen Hoster: Die Datenbanktabelle %1$s nutzt %2$s. Speicherpunkte brauchen InnoDB (ALTER TABLE %1$s ENGINE=InnoDB)."
+
+#, php-format
+msgid "%1$d restore point ended on %2$s, because changes were not recorded for a while."
+msgid_plural "%1$d restore points ended on %2$s, because changes were not recorded for a while."
+msgstr[0] "%1$d Speicherpunkt endete am %2$s, weil Änderungen eine Zeit lang nicht aufgezeichnet wurden."
+msgstr[1] "%1$d Speicherpunkte endeten am %2$s, weil Änderungen eine Zeit lang nicht aufgezeichnet wurden."
+
+msgid "Restore points do not work on this copy yet. Ask your host for help, then reload this page."
+msgstr "Speicherpunkte funktionieren auf dieser Kopie noch nicht. Bitte deinen Hoster um Hilfe und lade dann diese Seite neu."
+
+msgid "For your host: the database did not create the two tables of the restore points. Allow CREATE TABLE for this site."
+msgstr "Für deinen Hoster: Die Datenbank hat die zwei Tabellen der Speicherpunkte nicht angelegt. CREATE TABLE für diese Website erlauben."
+
+msgid "That did not work: something else is running on this copy right now. Nothing was changed. Wait a minute, then try again."
+msgstr "Das hat nicht geklappt: Auf dieser Kopie läuft gerade etwas anderes. Nichts wurde geändert. Warte eine Minute und versuch es dann noch einmal."
+
+msgid "For your host: restore points need MySQL 5.7.5 or newer, or MariaDB 10.0.2 or newer."
+msgstr "Für deinen Hoster: Speicherpunkte brauchen MySQL ab 5.7.5 oder MariaDB ab 10.0.2."
+# Restore points of a staging copy (S1, part 1d).
+
+msgid "The storage space for restore points is full. Your AI cannot change this copy until you remove a restore point."
+msgstr "Der Speicherplatz für Speicherpunkte ist voll. Deine KI kann diese Kopie erst wieder ändern, wenn du einen Speicherpunkt entfernst."
+
+msgid "Nothing was changed: the storage space for restore points on this staging copy is full. Ask the person to remove a restore point under AlphaBridge → Staging on this copy. Then call this tool again."
+msgstr "Nichts wurde geändert: Der Speicherplatz für Speicherpunkte auf dieser Staging-Kopie ist voll. Bitte die Person, unter AlphaBridge → Staging auf dieser Kopie einen Speicherpunkt zu entfernen. Ruf das Werkzeug danach erneut auf."
+
+#, php-format
+msgid "incomplete: a change on %s was not recorded. You cannot go back to this point. Remove it with ✕."
+msgstr "unvollständig: Eine Änderung am %s wurde nicht aufgezeichnet. Zu diesem Punkt kannst du nicht zurück. Entferne ihn mit ✕."
+
+# Restore points of a staging copy (S1-1, after Codex).
+
+msgid "The change was made, but no restore point was saved before it on this staging copy. Tell the person. AlphaBridge → Staging on this copy shows what to do."
+msgstr "Die Änderung ist gemacht, aber davor wurde auf dieser Staging-Kopie kein Speicherpunkt gesichert. Sag es der Person. AlphaBridge → Staging auf dieser Kopie zeigt, was zu tun ist."
+
+msgid "The first restore point of this copy could not be saved. Reload this page. If this message stays, ask your host for help."
+msgstr "Der erste Speicherpunkt dieser Kopie liess sich nicht sichern. Lade diese Seite neu. Bleibt diese Meldung, bitte deinen Hoster um Hilfe."
+
+msgid "For your host: the first restore point could not be written to the database of this site."
+msgstr "Für deinen Hoster: Der erste Speicherpunkt liess sich nicht in die Datenbank dieser Website schreiben."
+
+msgid "Nothing was changed: the restore points of this staging copy could not be checked just now. Wait a minute, then call this tool again."
+msgstr "Nichts wurde geändert: Die Speicherpunkte dieser Staging-Kopie liessen sich gerade nicht prüfen. Warte eine Minute und ruf das Werkzeug dann erneut auf."

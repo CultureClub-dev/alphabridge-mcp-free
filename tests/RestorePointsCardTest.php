@@ -1,0 +1,670 @@
+<?php
+/**
+ * The restore points of a staging copy and their card (S1, part 1b): the
+ * points, their number and days, the first point, «Save this state», ✕ with
+ * its question, the gate of run_tool() with the point lock, and where the
+ * card says why points do not hold. The database stands in through the
+ * calls object (tests/restore-points-stubs.php); what MariaDB does itself
+ * is shown in tests/integration/RestorePointsPointsTest.php.
+ *
+ * What must hold:
+ *
+ * - R1 (H1): on a confirmed staging copy with a pair the card stands, also
+ *   with undo switched off; without a pair it says sentence 44. On the live
+ *   site and with an open role there is no card, the gate takes no lock,
+ *   and both handlers change nothing and say sentence 41.
+ * - R2 (H5, A1): the first point stands before the first writing tool runs,
+ *   under the point lock, and only once. «Save this state» sets points up
+ *   to the most; the next one is not set (sentence 15). Where another
+ *   connection holds the point lock longer than 10 s, nothing is set
+ *   (sentence 55), and a writing tool gets sentence 37 and does not run.
+ *   Each point says how long it stays; after its days it is gone and line
+ *   16 says so. ✕ without the field of the question changes nothing and the
+ *   page asks; with it only that point falls.
+ * - R3 (Naht 1): without filters 3 points and 7 days; with the two filters
+ *   (10 and 0) ten points that stay until removed (sentence 7). Without the
+ *   filter again the points stay, and only «Save this state» is closed.
+ *   Sentence 17 only where pro_offered().
+ * - R5 on the card (part 1d): where the images of the live points come to
+ *   more than the limit less 8 MB, the card says sentence 35; a point with
+ *   a note or an open mark says sentence 46 with the time of the change
+ *   instead of its small line (the gate itself against MariaDB:
+ *   RestorePointsPointsTest).
+ * - PB3 (decision of the lead): on a database server that does not hold
+ *   two named locks the card says so before any click, and no point is set.
+ * - T6: the anchor in STAGING_ANCHORS; the two forms with their handlers
+ *   and nonces; option, mark, the lock row, the version and the two tables
+ *   in uninstall.php; on a network no card and no tables; sentence 39 is
+ *   gone.
+ *
+ * @package AlphaBridge_MCP
+ */
+
+declare( strict_types = 1 );
+
+namespace AlphaBridge\Tests;
+
+use AB_MCP_Admin;
+use AB_MCP_Auth;
+use AB_MCP_Guidance;
+use AB_MCP_REST_Controller;
+use AB_MCP_Restore_Points;
+use AB_MCP_Settings;
+use AB_MCP_Staging;
+use AbTestExit;
+use AbTestRestoreCalls;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+use ReflectionMethod;
+use ReflectionProperty;
+use WP_Error;
+
+final class RestorePointsCardTest extends TestCase {
+
+	/** The live site of the pair. */
+	const LIVE = 'https://www.example.com';
+
+	private AbTestRestoreCalls $db;
+
+	/** @var int Calls that reached the writing tool. */
+	private int $runs = 0;
+
+	/** @var array What the tool saw of the points and the lock when it ran. */
+	private array $seen = array();
+
+	protected function setUp(): void {
+		ab_test_reset();
+		ab_test_add_user( 3 );
+		$GLOBALS['ab_test_current_user'] = 3;
+		$GLOBALS['ab_test_can']          = static fn(): bool => true;
+		$_GET                            = array();
+		$_POST                           = array();
+		$_REQUEST                        = array();
+		$this->db                        = ab_test_restore_calls();
+		self::hash( '' );
+		update_option( AB_MCP_Restore_Points::DB_OPTION, (string) AB_MCP_Restore_Points::VERSION );
+		$this->runs = 0;
+		$this->seen = array();
+	}
+
+	protected function tearDown(): void {
+		$_GET     = array();
+		$_POST    = array();
+		$_REQUEST = array();
+		unset( $_SERVER['REQUEST_METHOD'] );
+		self::hash( '' );
+		( new ReflectionProperty( AB_MCP_Auth::class, 'current_scope' ) )->setValue( null, 'full' );
+	}
+
+	/* ------------------------------------------------------------ helpers */
+
+	private static function hash( string $hash ): void {
+		( new ReflectionProperty( AB_MCP_Auth::class, 'current_token_hash' ) )->setValue( null, $hash );
+	}
+
+	/** This site a staging copy, confirmed on the form; with the live site as its pair unless $pair is false. */
+	private function staging( bool $pair = true ): void {
+		self::assertIsArray( AB_MCP_Staging::save( AB_MCP_Staging::ROLE_STAGING, $pair ? self::LIVE : '', null, 3, AB_MCP_Staging::SOURCE_FORM ) );
+		$this->fresh();
+	}
+
+	/** A new request: the restore points forget what they read; the same database stays. */
+	private function fresh(): void {
+		AB_MCP_Restore_Points::forget();
+		( new ReflectionProperty( AB_MCP_Restore_Points::class, 'naht_restore_points' ) )->setValue( null, $this->db );
+	}
+
+	/** The card as the page draws it. */
+	private function card(): string {
+		$m = new ReflectionMethod( AB_MCP_Admin::class, 'restore_points_card_html' );
+		return (string) $m->invoke( new AB_MCP_Admin() );
+	}
+
+	private static function text( string $html ): string {
+		return trim( (string) preg_replace( '/\s+/u', ' ', html_entity_decode( wp_strip_all_tags( $html ), ENT_QUOTES ) ) );
+	}
+
+	/**
+	 * A form of the card sent to its handler as a POST: the note it lands on.
+	 *
+	 * @return string The ab_notice, or 'ask:<n>' where the page asks about a point.
+	 */
+	private function click( string $handler, array $post ): string {
+		$_SERVER['REQUEST_METHOD'] = 'POST';
+		$_POST                     = $post;
+		$_REQUEST                  = $post;
+		try {
+			( new AB_MCP_Admin() )->$handler();
+			self::fail( 'The handler ended without a redirect.' );
+		} catch ( AbTestExit $exit ) {
+			self::assertSame( 'redirect', $exit->kind, $exit->detail );
+			self::assertStringEndsWith( '#ab-restore-points', $exit->detail, 'Back at the card.' );
+			$query = array();
+			parse_str( (string) parse_url( $exit->detail, PHP_URL_QUERY ), $query );
+			return isset( $query['ab_rp_remove'] ) ? 'ask:' . $query['ab_rp_remove'] : (string) ( $query['ab_notice'] ?? '' );
+		} finally {
+			$_POST    = array();
+			$_REQUEST = array();
+			$this->fresh();
+		}
+		return '';
+	}
+
+	private function save(): string {
+		return $this->click( 'handle_restore_point_save', array( '_wpnonce' => 'nonce-ab_mcp_restore_point_save' ) );
+	}
+
+	private function remove( int $number, bool $asked ): string {
+		$post = array(
+			'_wpnonce' => 'nonce-ab_mcp_restore_point_remove_' . $number,
+			'point'    => (string) $number,
+		);
+		if ( $asked ) {
+			$post['confirm'] = '1';
+		}
+		return $this->click( 'handle_restore_point_remove', $post );
+	}
+
+	/** The points as stored, by number. */
+	private function points(): array {
+		$out = array();
+		foreach ( $this->db->state()['points'] ?? array() as $point ) {
+			$out[ (int) $point['number'] ] = $point;
+		}
+		return $out;
+	}
+
+	/** A writing tool that notes what it saw of the points and the point lock. */
+	private function writer(): array {
+		return array(
+			'capability'  => 'edit_posts',
+			'inputSchema' => array(
+				'type'       => 'object',
+				'properties' => array( 'title' => array( 'type' => 'string' ) ),
+			),
+			'callback'    => function ( array $args ) {
+				++$this->runs;
+				$this->seen = array(
+					'points' => count( $this->points() ),
+					'held'   => $this->db->held,
+				);
+				return array( 'updated' => true );
+			},
+		);
+	}
+
+	/** Run a writing tool through run_tool() with a connection, as tools/call does. */
+	private function tool() {
+		AB_MCP_Settings::set( 'site_mode', 'full' );
+		( new ReflectionProperty( AB_MCP_Auth::class, 'current_scope' ) )->setValue( null, 'full' );
+		$token = AB_MCP_Settings::add_token( 3, 'Claude' );
+		self::assertSame( 3, AB_MCP_Auth::verify_token( $token ) );
+		try {
+			return AB_MCP_REST_Controller::run_tool( 'wp_update_post', $this->writer(), array( 'title' => 'x' ) );
+		} finally {
+			self::hash( '' );
+			$this->fresh();
+		}
+	}
+
+	/* --------------------------------------------------- R1: where (H1) */
+
+	public function testOnAConfirmedCopyWithAPairTheCardStandsAlsoWithUndoOff(): void {
+		$this->staging();
+		AB_MCP_Settings::set_tool_state( array( 'wp_undo' => false ) );
+		$html = $this->card();
+		self::assertSame( 1, substr_count( $html, 'id="ab-restore-points"' ), 'One card.' );
+		$text = self::text( $html );
+		self::assertStringContainsString( 'Restore points', $text );
+		self::assertStringContainsString( '1 of 3 used. Go back to a restore point to undo changes made on this copy since then.', $text, 'The head: sentences 2 and 3, with the first point.' );
+		self::assertStringContainsString( 'when the copy was made · nothing changed since', $text, 'The first point (sentences 8 and 11).' );
+		self::assertStringContainsString( 'Save this state', $text );
+	}
+
+	public function testWithoutAPairTheCardSaysHowToConnectAndSetsNoPoint(): void {
+		$this->staging( false );
+		$text = self::text( $this->card() );
+		self::assertStringContainsString( 'Restore points work once this copy is connected to your live site. Connect it under More settings → Role of this site on this page.', $text );
+		self::assertStringNotContainsString( 'Save this state', $text );
+		self::assertSame( array(), $this->points() );
+		self::assertSame( 'rp_unavailable', $this->save(), 'Nothing saved: the card says why.' );
+		self::assertSame( array(), $this->points() );
+	}
+
+	public function testOnTheLiveSiteOrWithAnOpenRoleNoCardNoLockAndEveryHandlerSays41(): void {
+		foreach ( array( 'live' => AB_MCP_Staging::ROLE_PRODUCTION, 'open' => AB_MCP_Staging::ROLE_UNCONFIRMED ) as $case => $role ) {
+			AB_MCP_Staging::save( $role, AB_MCP_Staging::ROLE_PRODUCTION === $role ? 'https://staging.example.com' : '', null, 3, AB_MCP_Staging::SOURCE_FORM );
+			$this->fresh();
+			self::assertSame( '', $this->card(), $case . ': no card.' );
+			self::assertSame( 'rp_not_staging', $this->save(), $case . ': «Save this state» says sentence 41.' );
+			self::assertSame( 'rp_not_staging', $this->remove( 1, true ), $case . ': ✕ says sentence 41.' );
+			self::assertSame( array(), $this->points(), $case . ': no point.' );
+			self::assertSame( array(), $this->db->locks, $case . ': the handlers took no lock.' );
+			if ( AB_MCP_Staging::ROLE_PRODUCTION === $role ) {
+				$this->tool();
+				self::assertSame( 1, $this->runs, $case . ': the tool ran.' );
+				self::assertSame( array(), $this->db->locks, $case . ': the gate took no lock.' );
+			}
+		}
+		$_GET['ab_notice'] = 'rp_not_staging';
+		ob_start();
+		( new ReflectionMethod( AB_MCP_Admin::class, 'notice' ) )->invoke( new AB_MCP_Admin() );
+		self::assertStringContainsString( 'That did not work: restore points exist only on a staging copy. Nothing was changed. On your live site, AlphaBridge → Staging shows how to make one.', (string) ob_get_clean() );
+	}
+
+	/* ------------------------------------------- R2: points (H5, A1) */
+
+	public function testTheFirstPointStandsBeforeTheFirstWritingToolRunsAndOnlyOnce(): void {
+		$this->staging();
+		self::assertSame( array( 'updated' => true ), $this->tool() );
+		self::assertSame(
+			array(
+				'points' => 1,
+				'held'   => 1,
+			),
+			$this->seen,
+			'The tool ran after the first point, under the point lock.'
+		);
+		self::assertSame( 0, $this->db->held, 'The lock is free after the call.' );
+		$first = $this->points()[1];
+		self::assertSame( AB_MCP_Restore_Points::ORIGIN_AUTO, $first['origin'] );
+		self::assertSame( '1', get_option( AB_MCP_Restore_Points::MARK ), 'Points stand.' );
+
+		$this->tool();
+		self::assertSame( 1, count( $this->points() ), 'Once per confirmation.' );
+		self::assertStringContainsString( 'when the copy was made', self::text( $this->card() ) );
+		self::assertSame( 1, count( $this->points() ), 'Opening the page sets none more.' );
+	}
+
+	public function testSaveThisStateSetsUpToTheMostAndTheNextOneNot(): void {
+		$this->staging();
+		$this->card();
+		self::assertSame( 'rp_saved', $this->save() );
+		self::assertSame( 'rp_saved', $this->save() );
+		self::assertSame( array( 1, 2, 3 ), array_keys( $this->points() ) );
+		self::assertSame( AB_MCP_Restore_Points::ORIGIN_HAND, $this->points()[3]['origin'] );
+		self::assertSame( 'rp_full', $this->save(), 'The fourth: sentence 15.' );
+		self::assertSame( array( 1, 2, 3 ), array_keys( $this->points() ) );
+		$html = $this->card();
+		self::assertMatchesRegularExpression( '/<button type="submit" class="ab-btn" disabled>Save this state</', $html, 'Closed.' );
+		self::assertStringContainsString( 'All 3 restore points are used. Remove one with ✕ to save a new one.', self::text( $html ) );
+		self::assertStringContainsString( 'saved by you', self::text( $html ) );
+	}
+
+	public function testWhileAnotherConnectionHoldsThePointLockNothingIsSetAndNoToolRuns(): void {
+		$this->staging();
+		$this->db->busy = true;
+		self::assertSame( 'rp_busy', $this->save(), 'Sentence 55.' );
+		self::assertSame( array(), $this->points() );
+		$_GET['ab_notice'] = 'rp_busy';
+		ob_start();
+		( new ReflectionMethod( AB_MCP_Admin::class, 'notice' ) )->invoke( new AB_MCP_Admin() );
+		self::assertStringContainsString( 'That did not work: something else is running on this copy right now. Nothing was changed. Wait a minute, then try again.', (string) ob_get_clean() );
+
+		$answer = $this->tool();
+		self::assertInstanceOf( WP_Error::class, $answer );
+		self::assertSame( 'ab_mcp_restore_busy', $answer->get_error_code() );
+		self::assertSame( 'Nothing was changed: another change is running on this staging copy right now, for example going back to a restore point. Wait a minute, then call this tool again.', $answer->get_error_message(), 'Sentence 37.' );
+		self::assertSame( 0, $this->runs, 'Nothing ran.' );
+	}
+
+	public function testEachPointSaysHowLongItStaysAndAfterItsDaysItIsGone(): void {
+		$this->staging();
+		$this->card();
+		$point = $this->points()[1];
+		self::assertSame( $point['time'] + 7 * DAY_IN_SECONDS, $point['expires'] );
+		self::assertStringContainsString( '7 days left', self::text( $this->card() ) );
+
+		$state = $this->db->state();
+		$state['points'][0]['time']    = time() - 7 * DAY_IN_SECONDS + 60;
+		$state['points'][0]['expires'] = time() + 60;
+		$this->db->row                 = serialize( $state );
+		$this->fresh();
+		self::assertStringContainsString( 'expires today', self::text( $this->card() ) );
+
+		$state['points'][0]['expires'] = time() - 1;
+		$this->db->row                 = serialize( $state );
+		$this->fresh();
+		$text = self::text( $this->card() );
+		self::assertSame( array(), $this->points(), 'Gone after its days.' );
+		self::assertStringContainsString( '0 of 3 used.', $text );
+		self::assertStringContainsString( '1 restore point expired after 7 days.', $text, 'Line 16.' );
+		self::assertSame( '2', get_option( AB_MCP_Restore_Points::MARK ), 'Its marks and images are to be removed.' );
+		self::assertTrue( $this->db->state()['clean'] );
+		self::assertSame( 'rp_saved', $this->save(), 'A new point by hand.' );
+		self::assertStringNotContainsString( 'expired', self::text( $this->card() ), 'It closes the note.' );
+	}
+
+	public function testRemovingWithoutTheFieldOfTheQuestionChangesNothingWithItOnlyThatPointFalls(): void {
+		$this->staging();
+		$this->card();
+		self::assertSame( 'rp_saved', $this->save() );
+		self::assertSame( 'ask:1', $this->remove( 1, false ), 'Without the field: the page asks.' );
+		self::assertSame( array( 1, 2 ), array_keys( $this->points() ), 'Nothing changed.' );
+
+		$_GET['ab_rp_remove'] = '1';
+		$html                 = $this->card();
+		$text                 = self::text( $html );
+		self::assertStringContainsString( 'Remove this restore point?', $text );
+		self::assertMatchesRegularExpression( '/You can then no longer go back to .+\. The copy itself stays as it is\./', $text );
+		self::assertSame( 1, substr_count( $html, 'name="confirm" value="1"' ), 'One form with the field, for that point.' );
+		self::assertStringContainsString( 'Yes, remove', $text );
+		self::assertStringContainsString( 'Cancel', $text );
+		unset( $_GET['ab_rp_remove'] );
+
+		self::assertSame( 'rp_stale', $this->click( 'handle_restore_point_remove', array( '_wpnonce' => 'nonce-ab_mcp_restore_point_remove_2', 'point' => '1', 'confirm' => '1' ) ), 'A nonce of another point: sentence 40.' );
+		self::assertSame( array( 1, 2 ), array_keys( $this->points() ) );
+		self::assertSame( 'rp_removed', $this->remove( 1, true ), 'Sentence 31.' );
+		self::assertSame( array( 2 ), array_keys( $this->points() ), 'Only that point fell.' );
+		self::assertSame( '1', get_option( AB_MCP_Restore_Points::MARK ) );
+		self::assertTrue( $this->db->state()['clean'], 'Its marks go with the clean-up.' );
+		self::assertSame( 'rp_stale', $this->remove( 1, true ), 'Gone already.' );
+		self::assertSame( 'rp_saved', $this->save(), 'The numbers are never used twice.' );
+		self::assertSame( array( 2, 3 ), array_keys( $this->points() ) );
+	}
+
+	public function testOnlyAPostWithItsNonceAndWithoutATokenChangesAnything(): void {
+		$this->staging();
+		$_SERVER['REQUEST_METHOD'] = 'GET';
+		try {
+			( new AB_MCP_Admin() )->handle_restore_point_save();
+			self::fail( 'A GET went through.' );
+		} catch ( AbTestExit $exit ) {
+			self::assertSame( 'die', $exit->kind );
+			self::assertSame( 405, $GLOBALS['ab_test_die_args']['response'] );
+		}
+		self::assertSame( 'rp_stale', $this->click( 'handle_restore_point_save', array( '_wpnonce' => 'nonce-ab_mcp_staging' ) ), 'Another nonce.' );
+		self::hash( str_repeat( 'a', 64 ) );
+		$_SERVER['REQUEST_METHOD'] = 'POST';
+		$_POST                     = array( '_wpnonce' => 'nonce-ab_mcp_restore_point_save' );
+		try {
+			( new AB_MCP_Admin() )->handle_restore_point_save();
+		} catch ( AbTestExit $exit ) {
+			self::assertStringContainsString( 'ab_notice=rp_stale', $exit->detail, 'With a token: nothing.' );
+		}
+		self::assertSame( array(), $this->points() );
+	}
+
+	/* ------------------------------------------------ R3: Naht 1 */
+
+	public function testWithoutFiltersThreeForSevenDaysWithThemTenUntilRemoved(): void {
+		self::assertSame( 3, AB_MCP_Restore_Points::max_points() );
+		self::assertSame( 7, AB_MCP_Restore_Points::days() );
+		$this->staging();
+		add_filter( 'ab_mcp_restore_points_max', static fn() => 10 );
+		add_filter( 'ab_mcp_restore_point_days', static fn() => 0 );
+		$this->card();
+		for ( $i = 2; $i <= 10; $i++ ) {
+			self::assertSame( 'rp_saved', $this->save() );
+		}
+		self::assertSame( 'rp_full', $this->save() );
+		self::assertCount( 10, $this->points() );
+		foreach ( $this->points() as $point ) {
+			self::assertSame( 0, $point['expires'], 'No end.' );
+		}
+		self::assertSame( 10, substr_count( self::text( $this->card() ), 'kept until you remove it' ), 'Sentence 7.' );
+
+		unset( $GLOBALS['ab_test_filters']['ab_mcp_restore_points_max'] );
+		unset( $GLOBALS['ab_test_filters']['ab_mcp_restore_point_days'] );
+		$this->fresh();
+		$html = $this->card();
+		self::assertCount( 10, $this->points(), 'Without the filter the points stay.' );
+		self::assertSame( 10, substr_count( self::text( $html ), 'kept until you remove it' ), 'With their end.' );
+		self::assertStringContainsString( ' disabled>Save this state', $html, 'Only «Save this state» is closed.' );
+		self::assertSame( 'rp_full', $this->save() );
+		self::assertSame( 'rp_removed', $this->remove( 4, true ), '✕ works.' );
+	}
+
+	public function testAFilterThatIsNoWholeNumberFallsBack(): void {
+		add_filter( 'ab_mcp_restore_points_max', static fn() => 'many' );
+		add_filter( 'ab_mcp_restore_point_days', static fn() => -1 );
+		self::assertSame( 3, AB_MCP_Restore_Points::max_points() );
+		self::assertSame( 7, AB_MCP_Restore_Points::days() );
+		unset( $GLOBALS['ab_test_filters']['ab_mcp_restore_points_max'] );
+		unset( $GLOBALS['ab_test_filters']['ab_mcp_restore_point_days'] );
+	}
+
+	public function testSentence17OnlyWhereProIsOffered(): void {
+		$this->staging();
+		$line = 'Free keeps 3 restore points for 7 days each. Pro keeps 10, until you remove them.';
+		self::assertStringContainsString( $line . ' Get Pro', self::text( $this->card() ) );
+		foreach ( array( 'pro', 'agency', 'trial' ) as $edition ) {
+			add_filter( 'ab_mcp_site_edition', static fn() => $edition );
+			self::assertStringNotContainsString( $line, self::text( $this->card() ), $edition );
+			unset( $GLOBALS['ab_test_filters']['ab_mcp_site_edition'] );
+		}
+	}
+
+	/* ------------------------------------- PB3 and the other states */
+
+	public static function states(): array {
+		return array(
+			'no tables'      => array( 'problems', array( 'table wp_ab_mcp_rp_marks missing' ), 'For your host: the database did not create the two tables of the restore points. Allow CREATE TABLE for this site.' ),
+			'MyISAM'         => array( 'engines', array( 'wp_posts' => 'InnoDB', 'wp_postmeta' => 'MyISAM' ), 'For your host: the database table wp_postmeta uses MyISAM. Restore points need InnoDB (ALTER TABLE wp_postmeta ENGINE=InnoDB).' ),
+			'MySQL 5.7.4'    => array( 'version', '5.7.4-log', 'For your host: restore points need MySQL 5.7.5 or newer, or MariaDB 10.0.2 or newer.' ),
+			'MariaDB 10.0.1' => array( 'version', '10.0.1-MariaDB', 'For your host: restore points need MySQL 5.7.5 or newer, or MariaDB 10.0.2 or newer.' ),
+			'MariaDB 5.5'    => array( 'version', '5.5.5-5.5.68-MariaDB', 'For your host: restore points need MySQL 5.7.5 or newer, or MariaDB 10.0.2 or newer.' ),
+			'unreadable'     => array( 'version', null, 'For your host: restore points need MySQL 5.7.5 or newer, or MariaDB 10.0.2 or newer.' ),
+		);
+	}
+
+	#[DataProvider( 'states' )]
+	public function testWhereSomethingIsMissingTheCardSaysItBeforeAnyClickAndNoPointIsSet( string $field, $value, string $sentence ): void {
+		$this->db->$field = $value;
+		$this->staging();
+		$text = self::text( $this->card() );
+		self::assertStringContainsString( 'Restore points do not work on this copy yet. Ask your host for help, then reload this page.', $text, 'The line for the person.' );
+		self::assertStringContainsString( $sentence, $text, 'The line for the host.' );
+		self::assertStringNotContainsString( 'Save this state', $text );
+		self::assertSame( 'rp_unavailable', $this->save() );
+		$this->tool();
+		// Where the version cannot be read, the gate closes (n4 after the
+		// confirmation by Codex).
+		$closed = 'version' === $field && null === $value;
+		self::assertSame( $closed ? 0 : 1, $this->runs, 'The tool runs.' );
+		// Under the point lock, but on a server without two named locks
+		// without it (B8 after Codex).
+		self::assertSame( 'version' === $field ? 0 : 1, $closed ? $this->db->held : $this->seen['held'] );
+		self::assertSame( array(), $this->points(), 'No point.' );
+	}
+
+	public function testTheServersThatHoldTwoNamedLocks(): void {
+		foreach ( array( '5.7.5', '8.0.36', '5.7.44-log', '10.0.2-MariaDB', '11.4.2-MariaDB-ubu2404', '5.5.5-10.6.18-MariaDB' ) as $version ) {
+			self::assertTrue( AB_MCP_Restore_Points::two_locks( $version ), $version );
+		}
+		foreach ( array( '5.5.62', '5.6.51', '5.7.4', '10.0.1-MariaDB', '5.5.68-MariaDB', '', 'unknown' ) as $version ) {
+			self::assertFalse( AB_MCP_Restore_Points::two_locks( $version ), $version );
+		}
+	}
+
+	/* ------------------------------------------ R5 on the card (H4, H3) */
+
+	public function testWhenTheImagesComeToTheLimitTheCardSays35(): void {
+		$this->staging();
+		$this->card();
+		$this->db->bytes = 92 * 1048576;
+		self::assertStringNotContainsString( 'Full.', self::text( $this->card() ), 'Up to the limit less 8 MB: not full.' );
+		$this->db->bytes = 92 * 1048576 + 1;
+		$this->fresh();
+		self::assertStringContainsString( 'The storage space for restore points is full. Your AI cannot change this copy until you remove a restore point.', self::text( $this->card() ), 'Sentence 35.' );
+	}
+
+	public function testAnIncompletePointSays46WithTheTimeOfTheChangeInsteadOfItsSmallLine(): void {
+		$this->staging();
+		$this->card();
+		self::assertSame( 'rp_saved', $this->save() );
+		self::assertSame( 'rp_saved', $this->save() );
+		$state                             = $this->db->state();
+		$noted                             = (int) $state['points'][0]['time'] + 600;
+		$state['points'][0]['incomplete'] = $noted;
+		$this->db->row                     = serialize( $state );
+		$this->db->open                    = array( 2 );
+		$this->fresh();
+		$text = self::text( $this->card() );
+		$at   = new ReflectionMethod( AB_MCP_Admin::class, 'check_datetime' );
+		self::assertStringContainsString( 'incomplete: a change on ' . $at->invoke( null, $noted ) . ' was not recorded. You cannot go back to this point. Remove it with ✕.', $text, 'Sentence 46 with the time of the note.' );
+		self::assertSame( 2, substr_count( $text, 'You cannot go back to this point' ), 'The point with an open mark says it too.' );
+		self::assertSame( 1, substr_count( $text, 'saved by you' ), 'Only the complete point keeps its small line.' );
+	}
+
+	/* --------------------------------------- after Codex (S1-1, beh1) */
+
+	public function testAFirstPointTheGateCannotSetLetsTheToolRunAndSaysSo(): void {
+		$this->staging();
+		$this->db->facts = null;
+		$answer          = $this->tool();
+		self::assertSame( 1, $this->runs, 'B5: the tool runs.' );
+		self::assertIsArray( $answer );
+		self::assertTrue( $answer['updated'] );
+		self::assertSame( 'The change was made, but no restore point was saved before it on this staging copy. Tell the person. AlphaBridge → Staging on this copy shows what to do.', $answer['restore_point'] ?? null, 'B5: the answer to the AI says it.' );
+		self::assertSame( array(), $this->points() );
+		$card = self::text( $this->card() );
+		self::assertStringContainsString( 'The first restore point of this copy could not be saved. Reload this page. If this message stays, ask your host for help.', $card, 'B5: the card says it, with a way.' );
+		self::assertStringContainsString( 'For your host: the first restore point could not be written to the database of this site.', $card, 'B5: and the line for the host.' );
+	}
+
+	public function testAMarkThatCannotBeSetSetsNoPoint(): void {
+		$this->staging();
+		$refuse = static fn( $value, $old ) => $old;
+		add_filter( 'pre_update_option_' . AB_MCP_Restore_Points::MARK, $refuse, 10, 2 );
+		self::assertSame( 'rp_unread', $this->save(), 'A4: no success, the sentence with a way.' );
+		self::assertSame( array(), $this->points(), 'A4: no point counts as set.' );
+		self::assertSame( '', $this->db->state()['first'] ?? '', 'A4: nor as the first one.' );
+		remove_filter( 'pre_update_option_' . AB_MCP_Restore_Points::MARK, $refuse, 10 );
+		self::assertSame( 'rp_saved', $this->save() );
+		self::assertSame( '1', get_option( AB_MCP_Restore_Points::MARK ) );
+	}
+
+	public function testReadErrorsCountAsIncomplete(): void {
+		$this->staging();
+		$this->card();
+		$this->db->unread_once = 1;
+		$this->fresh();
+		AB_MCP_Restore_Points::before_change( 'post', 5 );
+		self::assertGreaterThan( 0, (int) $this->points()[1]['incomplete'], 'B4: a change while the points cannot be read leaves them incomplete.' );
+
+		$this->db->row  = serialize( array_merge( $this->db->state(), array( 'points' => array( array_merge( $this->db->state()['points'][0], array( 'incomplete' => 0 ) ) ) ) ) );
+		$this->db->open = null;
+		$this->fresh();
+		self::assertStringContainsString( 'You cannot go back to this point', self::text( $this->card() ), 'B4: marks the card cannot read count as open.' );
+	}
+
+	public function testRoomThatCannotBeCountedClosesTheGate(): void {
+		$this->staging();
+		$this->card();
+		$this->db->bytes = null;
+		$answer          = $this->tool();
+		self::assertInstanceOf( WP_Error::class, $answer );
+		self::assertSame( 'ab_mcp_restore_unread', $answer->get_error_code() );
+		self::assertSame( 'Nothing was changed: the restore points of this staging copy could not be checked just now. Wait a minute, then call this tool again.', $answer->get_error_message(), 'B6' );
+		self::assertSame( 0, $this->runs, 'B6: nothing ran.' );
+		self::assertSame( 0, $this->db->held, 'B6: the lock is free.' );
+	}
+
+	public function testThePointLockIsFreeAfterAnExceptionInTheGate(): void {
+		$this->staging();
+		$this->card();
+		$throw = static function () {
+			throw new \RuntimeException( 'a filter that throws' );
+		};
+		add_filter( 'ab_mcp_restore_points_bytes', $throw );
+		try {
+			AB_MCP_Restore_Points::gate( 'wp_update_post', $this->writer() );
+			self::fail( 'The exception went on.' );
+		} catch ( \RuntimeException $e ) {
+			self::assertSame( 'a filter that throws', $e->getMessage() );
+		} finally {
+			remove_filter( 'ab_mcp_restore_points_bytes', $throw );
+		}
+		self::assertSame( 0, $this->db->held, 'B7: the point lock is given back.' );
+	}
+
+	public function testOnAServerWithoutTwoLocksTheGateTakesNoLock(): void {
+		$this->staging();
+		$this->db->version = '5.6.51';
+		$this->tool();
+		self::assertSame( 1, $this->runs, 'B8: the tool runs.' );
+		self::assertSame( array(), $this->db->locks, 'B8: and the gate took no lock.' );
+	}
+
+	/* ------------------- after the confirmation by Codex (S1-1, n) */
+
+	public function testARoleThatWasNotStoredEndsNoPoint(): void {
+		$this->staging();
+		$this->card();
+		self::assertCount( 1, $this->points() );
+		$refuse = static fn( $value, $old ) => $old;
+		add_filter( 'pre_update_option_' . AB_MCP_Settings::OPT_OPTIONS, $refuse, 10, 2 );
+		AB_MCP_Staging::save( AB_MCP_Staging::ROLE_PRODUCTION, '', null, 3, AB_MCP_Staging::SOURCE_FORM );
+		remove_filter( 'pre_update_option_' . AB_MCP_Settings::OPT_OPTIONS, $refuse, 10 );
+		$this->fresh();
+		self::assertSame( AB_MCP_Staging::ROLE_STAGING, AB_MCP_Staging::record()['role']['value'], 'n2: the role stayed staging.' );
+		self::assertCount( 1, $this->points(), 'n2: so the point lives.' );
+		AB_MCP_Staging::save( AB_MCP_Staging::ROLE_PRODUCTION, '', null, 3, AB_MCP_Staging::SOURCE_FORM );
+		$this->fresh();
+		self::assertSame( array(), $this->points(), 'n2: stored, the role ends it.' );
+	}
+
+	public function testAMetaKeyThatNeedsNoImageReadsNoPoint(): void {
+		$this->staging();
+		$this->card();
+		$this->db->unread_once = 1;
+		$this->fresh();
+		AB_MCP_Restore_Points::on_update_meta( 1, 5, '_edit_lock' );
+		self::assertSame( 0, (int) $this->points()[1]['incomplete'], 'n3: the edit lock leaves the point complete.' );
+		self::assertSame( 1, $this->db->unread_once, 'n3: the points were not even read.' );
+	}
+
+	public function testAVersionThatCannotBeReadClosesTheGate(): void {
+		$this->staging();
+		$this->db->version = null;
+		$answer            = $this->tool();
+		self::assertInstanceOf( WP_Error::class, $answer );
+		self::assertSame( 'ab_mcp_restore_server_unread', $answer->get_error_code() );
+		self::assertSame( 'Nothing was changed: the restore points of this staging copy could not be checked just now. Wait a minute, then call this tool again.', $answer->get_error_message(), 'n4' );
+		self::assertSame( 0, $this->runs, 'n4: no tool runs without the point lock.' );
+		self::assertSame( 0, $this->db->held, 'n4: and no lock is held.' );
+	}
+
+	/* -------------------------------------------------- T6: the build */
+
+	public function testTheBuild(): void {
+		self::assertContains( 'ab-restore-points', AB_MCP_Guidance::STAGING_ANCHORS );
+
+		$admin = (string) file_get_contents( dirname( __DIR__ ) . '/includes/class-admin.php' );
+		foreach ( array( 'ab_mcp_restore_point_save', 'ab_mcp_restore_point_remove' ) as $action ) {
+			self::assertSame( 1, substr_count( $admin, "add_action( 'admin_post_" . $action . "'" ), $action . ': one handler.' );
+		}
+		// Its place (PB11): drawn once on «Staging», right before the card
+		// «AlphaBridge Pro» (the whole page on a staging copy needs the
+		// takeover's stand-ins; StagingPageTest draws it on the live site).
+		$render = new ReflectionMethod( AB_MCP_Admin::class, 'render_staging' );
+		$body   = implode( '', array_slice( (array) file( (string) $render->getFileName() ), $render->getStartLine() - 1, $render->getEndLine() - $render->getStartLine() + 1 ) );
+		self::assertSame( 1, substr_count( $admin, '$this->restore_points_card_html()' ), 'Drawn in one place.' );
+		self::assertMatchesRegularExpression( '/echo \$this->restore_points_card_html\(\);[^\n]*\n\s*echo \$this->pro_card_html\(\);/', $body, 'In render_staging(), right before the card «AlphaBridge Pro».' );
+
+		$this->staging();
+		$html = $this->card();
+		self::assertSame( 1, substr_count( $html, 'value="ab_mcp_restore_point_save"' ), 'One form «Save this state».' );
+		self::assertSame( 1, substr_count( $html, 'value="nonce-ab_mcp_restore_point_save"' ), 'With its nonce.' );
+		self::assertSame( 1, substr_count( $html, 'value="ab_mcp_restore_point_remove"' ), 'One ✕ for the one point.' );
+		self::assertSame( 1, substr_count( $html, 'value="nonce-ab_mcp_restore_point_remove_1"' ), 'Its nonce is bound to it.' );
+
+		$uninstall = (string) file_get_contents( dirname( __DIR__ ) . '/uninstall.php' );
+		foreach ( array( AB_MCP_Restore_Points::OPTION, AB_MCP_Restore_Points::MARK, AB_MCP_Restore_Points::OPTION_LOCK ) as $option ) {
+			self::assertStringContainsString( "'" . $option . "'", $uninstall, $option );
+		}
+		self::assertStringContainsString( 'AB_MCP_Restore_Points::uninstall();', $uninstall, 'The version and the two tables.' );
+
+		$GLOBALS['ab_test_multisite'] = true;
+		$this->fresh();
+		self::assertSame( '', $this->card(), 'On a network no card.' );
+		self::assertSame( array( 'multisite' ), AB_MCP_Restore_Points::install(), 'And no tables.' );
+		self::assertSame( 'network', AB_MCP_Restore_Points::applies() );
+		$GLOBALS['ab_test_multisite'] = false;
+
+		foreach ( glob( dirname( __DIR__ ) . '/includes/*.php' ) as $file ) {
+			self::assertStringNotContainsString( 'Restore points need undo', (string) file_get_contents( $file ), 'Sentence 39 is gone: ' . basename( $file ) );
+		}
+	}
+}

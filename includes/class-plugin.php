@@ -261,6 +261,12 @@ final class AB_MCP_Plugin {
 		// attempt before is tried again here.
 		require_once AB_MCP_DIR . 'includes/sync/class-sync-schema.php';
 		AB_MCP_Sync_Schema::install();
+		// The tables of the restore points (S1); none on a network.
+		require_once AB_MCP_DIR . 'includes/class-restore-points.php';
+		AB_MCP_Restore_Points::install();
+		// What was changed while the plugin was off has no image: the
+		// restore points end (S1, A).
+		AB_MCP_Restore_Points::on_activate();
 		// A preview protection left on across a deactivation takes the
 		// search engine visibility again (free since 4.15.0), on every site
 		// when activated for the network.

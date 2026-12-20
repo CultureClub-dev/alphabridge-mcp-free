@@ -169,6 +169,8 @@ class AB_MCP_Guidance {
 		// stands only in its state.
 		'ab-staging-place',
 		'ab-ready-title',
+		// The card «Restore points» on a staging copy (S1).
+		'ab-restore-points',
 	);
 
 	/**

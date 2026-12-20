@@ -280,6 +280,10 @@ class AB_MCP_Builder_Writer_SeedProd extends AB_MCP_Builder_Settings_Writer {
 		if ( ! is_array( json_decode( $new_json, true ) ) ) {
 			return new WP_Error( 'ab_mcp_builder_write_failed', __( 'The changed SeedProd data would not be valid JSON; nothing was changed. Change it in SeedProd\'s editor.', 'alphabridge-mcp' ) );
 		}
+		// The two columns go in past the core's announcements: the restore
+		// points of a staging copy keep the page first (S1).
+		require_once dirname( __DIR__, 3 ) . '/class-restore-points.php';
+		AB_MCP_Restore_Points::before_change( 'post', (int) $post->ID );
 		$done = $wpdb->update(
 			$wpdb->posts,
 			array(
