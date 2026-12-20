@@ -68,7 +68,8 @@ $ab_mode    = isset( $_SERVER['HTTP_X_AB_TEST_FETCH'] ) ? (string) $_SERVER['HTT
 $ab_visitor = isset( $_SERVER['HTTP_X_AB_TEST_VISITOR'] ) ? (string) $_SERVER['HTTP_X_AB_TEST_VISITOR'] : 'visitor';
 
 // The protection on, with a hash of its own: the gates read on and the hash
-// (state()), and the cookie is signed over that hash.
+// (state()), and the cookie is signed over that hash. Switched on at this
+// address, as enable() stores it: with the mark of this site.
 $ab_hash = '$2y$04$abcdefghijklmnopqrstuuabcdefghijklmnopqrstuvwxyz01234';
 if ( ! isset( $_SERVER['HTTP_X_AB_TEST_PROTECTION'] ) || 'off' !== $_SERVER['HTTP_X_AB_TEST_PROTECTION'] ) {
 	AB_MCP_Settings::set(
@@ -77,6 +78,7 @@ if ( ! isset( $_SERVER['HTTP_X_AB_TEST_PROTECTION'] ) || 'off' !== $_SERVER['HTT
 			'on'          => true,
 			'hash'        => $ab_hash,
 			'blog_public' => '1',
+			'site'        => AB_MCP_Settings::this_site_mark(),
 		)
 	);
 }

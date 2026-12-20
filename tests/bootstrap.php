@@ -171,7 +171,8 @@ function get_option( $name, $default = false ) {
 	}
 	// How often each option was read, for a test that a way reads none.
 	$GLOBALS['ab_test_option_reads'][ $name ] = ( $GLOBALS['ab_test_option_reads'][ $name ] ?? 0 ) + 1;
-	return array_key_exists( $name, $GLOBALS['ab_test_options'] ) ? $GLOBALS['ab_test_options'][ $name ] : $default;
+	// The option home of a site that stores none is its address (home_url()): the mark of a record reads it.
+	return array_key_exists( $name, $GLOBALS['ab_test_options'] ) ? $GLOBALS['ab_test_options'][ $name ] : ( 'home' === $name ? ( $GLOBALS['ab_test_home'] ?? 'https://example.test' ) : $default );
 }
 
 function update_option( $name, $value, $autoload = null ) {

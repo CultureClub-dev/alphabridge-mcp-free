@@ -38,6 +38,51 @@ class AB_MCP_Settings {
 	const KEY_LEGACY_SWITCHES = 'tool_state_legacy';
 
 	/**
+	 * Key in OPT_OPTIONS: the record of role and pair (AB_MCP_Staging::KEY),
+	 * named here for the mark below, which the loader of the preview
+	 * protection reads without AB_MCP_Staging.
+	 */
+	const KEY_STAGING = 'staging';
+
+	/**
+	 * The field of a stored record that holds its mark (site_mark()): the
+	 * address of the site where a person, the report of a copy, a tool or
+	 * the hub set it. A host that pushes a staging copy to the live site
+	 * takes the record along, but not the address it was set at.
+	 */
+	const MARK = 'site';
+
+	/**
+	 * The field of the record of role and pair that holds the mark of the
+	 * site where the push state held when its role was confirmed
+	 * (push_state()).
+	 */
+	const MARK_PUSHED = 'pushed';
+
+	/**
+	 * Why a stored role is not confirmed at this address
+	 * (AB_MCP_Staging::inherited()): the pair names this site (a push of the
+	 * staging copy to the live site), or the role was set at another address.
+	 */
+	const INHERITED_PUSH    = 'push';
+	const INHERITED_ADDRESS = 'address';
+
+	/**
+	 * Key in OPT_OPTIONS: the record of the preview protection
+	 * (AB_MCP_Preview_Protection::KEY), named here for store_staging(),
+	 * which holds its state in the one write of the role.
+	 */
+	const KEY_PREVIEW = 'preview_protection';
+
+	/**
+	 * The mark of «another address», 64 zeros, the mark of no site: a
+	 * preview protection that did not apply when a role was confirmed here
+	 * is held with it (store_staging()) and never applies again until a
+	 * person or a tool switches it on at this address.
+	 */
+	const MARK_ELSEWHERE = '0000000000000000000000000000000000000000000000000000000000000000';
+
+	/**
 	 * Default options. These are fixed product defaults; the abuse-protection
 	 * limits and the always-on behaviours are intentionally not exposed in the
 	 * admin UI (owners can still override them via the documented filters).
@@ -336,6 +381,300 @@ class AB_MCP_Settings {
 		$opts         = wp_parse_args( $opts, self::defaults() );
 		$opts[ $key ] = $value;
 		update_option( self::OPT_OPTIONS, $opts );
+	}
+
+	/* --------------------------------------------------------------- Site mark */
+
+	/**
+	 * The form of an address that names a site, as AB_MCP_Staging::same_site()
+	 * compares two addresses: the rules of AB_MCP_Staging::normalize_url()
+	 * (scheme and host in lower case, the port unless it is the one of the
+	 * scheme, the path without a slash at the end; nothing for anything that
+	 * is no http(s) address of a host, holds a space, a control character
+	 * or a character an address writes encoded, or carries a user name, a
+	 * password, a query or a fragment), without the scheme. Kept here
+	 * because the loader of the preview protection loads this class, not
+	 * AB_MCP_Staging; a test binds both to the same answer.
+	 *
+	 * @param mixed $url Address.
+	 * @return string '' where it names no site.
+	 */
+	public static function site_form( $url ) {
+		if ( ! is_string( $url ) ) {
+			return '';
+		}
+		$url = trim( $url );
+		if ( strlen( $url ) > 2048 || ! preg_match( '#^https?://#i', $url ) || preg_match( '/[\x00-\x20\x7f"<>\\\\^`{|}]/', $url ) ) {
+			return '';
+		}
+		$parts = function_exists( 'wp_parse_url' ) ? wp_parse_url( $url ) : parse_url( $url ); // phpcs:ignore WordPress.WP.AlternativeFunctions.parse_url_parse_url -- the loader may run before wp_parse_url() is there.
+		if ( ! is_array( $parts ) || empty( $parts['host'] ) || isset( $parts['user'] ) || isset( $parts['pass'] ) || isset( $parts['query'] ) || isset( $parts['fragment'] ) ) {
+			return '';
+		}
+		$scheme = strtolower( $parts['scheme'] );
+		$out    = strtolower( $parts['host'] );
+		if ( isset( $parts['port'] ) && (int) $parts['port'] !== ( 'https' === $scheme ? 443 : 80 ) ) {
+			$out .= ':' . (int) $parts['port'];
+		}
+		return $out . rtrim( isset( $parts['path'] ) ? $parts['path'] : '', '/' );
+	}
+
+	/**
+	 * The mark of an address: sha256 of «ab-mcp-site|» and its form
+	 * (site_form()), 64 hex digits, without a salt, so that the same site
+	 * has the same mark in every database. An address of no form has none.
+	 *
+	 * @param mixed $url Address.
+	 * @return string '' where it names no site.
+	 */
+	public static function site_mark( $url ) {
+		$form = self::site_form( $url );
+		return '' === $form ? '' : hash( 'sha256', 'ab-mcp-site|' . $form );
+	}
+
+	/**
+	 * The mark of this site: of the option home alone (WP_HOME where it is
+	 * set), never of home_url(), which a filter changes per request (a path
+	 * or a domain per language) and which a filter pushed along with a copy
+	 * may still give as the address of the copy. The push replaces exactly
+	 * this option.
+	 *
+	 * @return string '' where the option names no site.
+	 */
+	public static function this_site_mark() {
+		return self::site_mark( get_option( 'home' ) );
+	}
+
+	/**
+	 * Does a stored mark name this site?
+	 *
+	 * @param mixed $mark Stored value.
+	 * @return bool
+	 */
+	public static function names_this_site( $mark ) {
+		$own = self::this_site_mark();
+		return '' !== $own && is_string( $mark ) && hash_equals( $own, $mark );
+	}
+
+	/**
+	 * Do two forms of site_form() name the same site? The same form, or
+	 * forms whose host differs only by a leading «www.» (A4): the pair may
+	 * name www.example.test while the live site stores example.test; or
+	 * only by the spelling of an internationalized name, Unicode or xn--
+	 * (ascii_form()). Where a host not in ASCII does not convert, it is
+	 * unclear: the copy rule does not lock and the pair rule proves no push
+	 * (Thomas 19.12.: in doubt open). Only for comparing the pair with this
+	 * site, never for a mark or AB_MCP_Staging::normalize_url().
+	 *
+	 * @param string $a Form.
+	 * @param string $b Form.
+	 * @return bool|null True the same site, false another, null unclear.
+	 */
+	private static function same_form( $a, $b ) {
+		if ( '' === $a || '' === $b ) {
+			return false;
+		}
+		$a = self::ascii_form( preg_replace( '/^www\./', '', $a ) );
+		$b = self::ascii_form( preg_replace( '/^www\./', '', $b ) );
+		return null === $a || null === $b ? null : $a === $b;
+	}
+
+	/**
+	 * A form of site_form() with its host through idn_to_ascii() (UTS #46,
+	 * nontransitional), so that bücher.example.test and
+	 * xn--bcher-kva.example.test read alike. Where the function is missing
+	 * or refuses the host, a host in ASCII stays as it is.
+	 *
+	 * @param string $form Form, its «www.» already taken off.
+	 * @return string|null Null where a host not in ASCII does not convert.
+	 */
+	private static function ascii_form( $form ) {
+		preg_match( '#^(\[[^\]]*\]|[^:/]*)(.*)$#s', $form, $m );
+		$ascii = function_exists( 'idn_to_ascii' ) && defined( 'INTL_IDNA_VARIANT_UTS46' ) ? idn_to_ascii( $m[1], IDNA_NONTRANSITIONAL_TO_ASCII, INTL_IDNA_VARIANT_UTS46 ) : false;
+		if ( is_string( $ascii ) && '' !== $ascii ) {
+			return $ascii . $m[2];
+		}
+		return preg_match( '/[^\x00-\x7f]/', $m[1] ) ? null : $form;
+	}
+
+	/**
+	 * Is a stored record of role and pair inherited: a role is stored, and
+	 * its mark does not name this site (another one, none, or not a mark)?
+	 * Then its role and its pair were not confirmed at this address, and
+	 * the site reads as unconfirmed (AB_MCP_Staging::record()). Nothing is
+	 * written for a record without a mark: it reads as one with another.
+	 *
+	 * @param mixed $raw The record as stored.
+	 * @return bool
+	 */
+	public static function staging_inherited( $raw ) {
+		if ( ! is_array( $raw ) || ! isset( $raw['role'] ) || ! is_array( $raw['role'] ) || ! isset( $raw['role']['value'] ) || ! in_array( $raw['role']['value'], array( 'production', 'staging' ), true ) ) {
+			return false;
+		}
+		return ! self::names_this_site( isset( $raw[ self::MARK ] ) ? $raw[ self::MARK ] : null );
+	}
+
+	/**
+	 * The pair rule: the stored role is staging and the stored pair names a
+	 * production site whose address is this site (in the form of
+	 * site_form()). What the database of a staging copy holds after a host
+	 * pushed it to the live site.
+	 *
+	 * @param mixed $raw The record as stored.
+	 * @return bool
+	 */
+	public static function pair_names_this_site( $raw ) {
+		if ( ! is_array( $raw ) || ! isset( $raw['role'], $raw['pair'] ) || ! is_array( $raw['role'] ) || ! is_array( $raw['pair'] ) ) {
+			return false;
+		}
+		if ( ! isset( $raw['role']['value'], $raw['pair']['partner_url'], $raw['pair']['partner_role'] ) || 'staging' !== $raw['role']['value'] || 'production' !== $raw['pair']['partner_role'] ) {
+			return false;
+		}
+		return true === self::same_form( self::site_form( get_option( 'home' ) ), self::site_form( $raw['pair']['partner_url'] ) );
+	}
+
+	/**
+	 * The push state: the record is inherited and the pair rule holds (a
+	 * host pushed the staging copy to this live site), or, once the role was
+	 * confirmed here, the record keeps the mark of this site under
+	 * MARK_PUSHED.
+	 *
+	 * @param array|null $raw The record as stored; null reads it.
+	 * @return bool
+	 */
+	public static function push_state( $raw = null ) {
+		$raw = null === $raw ? self::get( self::KEY_STAGING, array() ) : $raw;
+		$raw = is_array( $raw ) ? $raw : array();
+		if ( self::staging_inherited( $raw ) && self::pair_names_this_site( $raw ) ) {
+			return true;
+		}
+		return self::names_this_site( isset( $raw[ self::MARK_PUSHED ] ) ? $raw[ self::MARK_PUSHED ] : null );
+	}
+
+	/**
+	 * Store the record of role and pair (AB_MCP_Staging::save_locked()) with
+	 * the mark of this address, and where the push state held before, that
+	 * mark as MARK_PUSHED too, together with a preview protection switched
+	 * on without the mark of this site, held as it holds: one write of
+	 * OPT_OPTIONS, so a role is never stored new beside a protection as it
+	 * was. Where the option home names no site, the record is stored
+	 * without a mark, and so is not confirmed here, and the protection
+	 * stays as it is.
+	 *
+	 * @param array $record The record to store.
+	 * @param bool  $pushed Whether the push state held before this write.
+	 * @return bool Whether the record stands as stored (read back past the
+	 *              cache); false where the database refused or changed it.
+	 */
+	public static function store_staging( array $record, $pushed ) {
+		$mark = self::this_site_mark();
+		unset( $record[ self::MARK ] );
+		if ( '' !== $mark ) {
+			$record[ self::MARK ] = $mark;
+			if ( $pushed ) {
+				$record[ self::MARK_PUSHED ] = $mark;
+			}
+		}
+		// Read past the cache of this request, as the copy does (A2): a
+		// protection another request switched on since is held as it is.
+		self::forget_cached();
+		$opts = get_option( self::OPT_OPTIONS, array() );
+		$opts = wp_parse_args( is_array( $opts ) ? $opts : array(), self::defaults() );
+		// The preview protection, read now, right before the one write, and
+		// held as it holds at this instant, with the record as stored before
+		// it: a role confirmed here never makes an inherited protection apply
+		// again, nor stops one that applies. One of this site is written as
+		// it is.
+		$preview = isset( $opts[ self::KEY_PREVIEW ] ) ? $opts[ self::KEY_PREVIEW ] : null;
+		if ( '' !== $mark && self::preview_stored_on( $preview ) && ! self::names_this_site( isset( $preview[ self::MARK ] ) ? $preview[ self::MARK ] : null ) ) {
+			$preview[ self::MARK ]      = self::preview_applies( $preview, isset( $opts[ self::KEY_STAGING ] ) ? $opts[ self::KEY_STAGING ] : array() ) ? $mark : self::MARK_ELSEWHERE;
+			$opts[ self::KEY_PREVIEW ] = $preview;
+		}
+		$opts[ self::KEY_STAGING ] = $record;
+		update_option( self::OPT_OPTIONS, $opts );
+		// Stored only where it reads back so (B2): the caller cleans up and
+		// says «saved» on true alone.
+		self::forget_cached();
+		$back = get_option( self::OPT_OPTIONS, array() );
+		return is_array( $back ) && isset( $back[ self::KEY_STAGING ] ) && $back[ self::KEY_STAGING ] === $record;
+	}
+
+	/**
+	 * Drop the options of this request from the object cache, so the next
+	 * read is the row (AB_MCP_Sync_Copy::fresh()).
+	 */
+	private static function forget_cached() {
+		if ( function_exists( 'wp_cache_delete' ) ) {
+			wp_cache_delete( 'alloptions', 'options' );
+			wp_cache_delete( self::OPT_OPTIONS, 'options' );
+		}
+	}
+
+	/* ------------------------------------------------------ Preview protection */
+
+	/**
+	 * Is a stored record of the preview protection switched on: exactly true
+	 * under on, with a hash? Anything else reads as off, so a broken record
+	 * never locks (AB_MCP_Preview_Protection::state()).
+	 *
+	 * @param mixed $raw The record as stored.
+	 * @return bool
+	 */
+	public static function preview_stored_on( $raw ) {
+		return is_array( $raw ) && isset( $raw['on'], $raw['hash'] ) && true === $raw['on'] && is_string( $raw['hash'] ) && '' !== $raw['hash'];
+	}
+
+	/**
+	 * Does a stored preview protection apply at this address? Where its mark
+	 * names this site, always; where it is the mark of another address
+	 * (MARK_ELSEWHERE), never; otherwise (the mark of another site, or none)
+	 * by the copy rule: the stored role is staging and the stored pair names
+	 * another site than this one, a copy that moved. A protection that came
+	 * with a push (the pair names this site) or from another address without
+	 * a pair does not apply: the live site is never locked by the protection
+	 * of its staging copy (Thomas 19.12.: in doubt it is open). Only the
+	 * option home decides, wherever it comes from (WP_HOME, a filter); where
+	 * it follows the request and the server takes foreign host names, a
+	 * request under another host passes the protection of a copy (K1, a
+	 * named limit: the section «Preview protection» names the password
+	 * protection of the host where WP_HOME is set). Whether it is switched
+	 * on is preview_stored_on()'s to say.
+	 *
+	 * @param mixed      $preview The record of the protection as stored.
+	 * @param array|null $staging The record of role and pair as stored; null reads it.
+	 * @return bool
+	 */
+	public static function preview_applies( $preview, $staging = null ) {
+		$mark = is_array( $preview ) && isset( $preview[ self::MARK ] ) ? $preview[ self::MARK ] : null;
+		if ( self::names_this_site( $mark ) ) {
+			return true;
+		}
+		if ( self::MARK_ELSEWHERE === $mark ) {
+			return false;
+		}
+		return self::pair_names_another_site( null === $staging ? self::get( self::KEY_STAGING, array() ) : $staging );
+	}
+
+	/**
+	 * The copy rule: the stored role is staging and the stored pair names a
+	 * site other than this one, in the form of site_form(). Only addresses
+	 * of a valid form count (B4); www.example.test and example.test are the
+	 * same site (same_form(), A4), and so are the Unicode and the xn--
+	 * spelling of a name; where that is unclear, the rule does not hold.
+	 *
+	 * @param mixed $raw The record of role and pair as stored.
+	 * @return bool
+	 */
+	private static function pair_names_another_site( $raw ) {
+		if ( ! is_array( $raw ) || ! isset( $raw['role'], $raw['pair'] ) || ! is_array( $raw['role'] ) || ! is_array( $raw['pair'] ) ) {
+			return false;
+		}
+		if ( ! isset( $raw['role']['value'], $raw['pair']['partner_url'] ) || 'staging' !== $raw['role']['value'] ) {
+			return false;
+		}
+		$partner = self::site_form( $raw['pair']['partner_url'] );
+		$own     = self::site_form( get_option( 'home' ) );
+		return '' !== $partner && '' !== $own && false === self::same_form( $own, $partner );
 	}
 
 	/* ------------------------------------------------------------------ Tokens */

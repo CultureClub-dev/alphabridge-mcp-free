@@ -4976,11 +4976,11 @@ msgid "Coupon %d has been used or is held by an order being paid, and the undo m
 msgstr "O cupão %d foi usado ou está reservado por uma encomenda em pagamento, e a anulação só envia para o lixo um cupão não usado, também com force=true: as encomendas que o usaram mantêm-no. Para o retirar de uso, atribua-lhe uma data de validade ou um limite de utilização em Marketing › Cupões no wp-admin; wp_wc_list_coupons lista os cupões."
 
 # The preview protection of a staging site (4.15.0).
-msgid "The preview protection is on already, and its password is not shown again. “New password” sets a new one and shows it once."
-msgstr "A proteção da pré-visualização já está ativada e a sua senha não é mostrada de novo. «Nova senha» define uma nova e mostra-a uma vez."
+msgid "Password protection is already on. To set a new password, click “New password” under Password protection."
+msgstr "A proteção por senha já está ativada. Para definir uma nova senha, clique em «Nova senha» em Proteção por senha."
 
-msgid "The preview protection is off, so there is no password to renew. Switch it on first; that sets a password."
-msgstr "A proteção da pré-visualização está desativada, por isso não há senha para renovar. Ative-a primeiro; isso define uma senha."
+msgid "The password protection is off, so there is no password to renew. Switch it on first; that sets a password."
+msgstr "A proteção por senha está desativada, por isso não há senha para renovar. Ative-a primeiro; isso define uma senha."
 
 msgid "Unknown setting; nothing was changed."
 msgstr "Definição desconhecida; nada foi alterado."
@@ -4992,8 +4992,8 @@ msgctxt "tool group"
 msgid "Staging"
 msgstr "Staging"
 
-msgid "Preview protection"
-msgstr "Proteção da pré-visualização"
+msgid "Password protection"
+msgstr "Proteção por senha"
 
 msgid "For a staging site: visitors without a login see a password page instead of the site, and search engines are told to stay away. Signed-in users, connected apps and the hub keep working as before."
 msgstr "Para um site de staging: os visitantes sem sessão veem uma página de senha em vez do site, e os motores de busca são mantidos afastados. Os utilizadores com sessão, as aplicações ligadas e o hub continuam a funcionar como antes."
@@ -5023,11 +5023,11 @@ msgid "Off: visitors see the site."
 msgstr "Desativada: os visitantes veem o site."
 
 #, php-format
-msgid "On since %1$s, switched on by %2$s. The search engine visibility is set to “discouraged” until you switch off; then it goes back to what it was."
-msgstr "Ativada desde %1$s, por %2$s. A visibilidade para os motores de busca está definida como «desencorajada» até a desativar; depois volta ao que era."
+msgid "On. Visitors of %s need the password. Search engines are blocked until you switch this off."
+msgstr "Ativada. Os visitantes de %s precisam da senha. Os motores de pesquisa ficam bloqueados até a desativar."
 
-msgid "The preview protection is off: visitors see the site again, and the search engine visibility is back as it was before."
-msgstr "A proteção da pré-visualização está desativada: os visitantes voltam a ver o site e a visibilidade para os motores de busca voltou ao que era."
+msgid "The password protection is off: visitors see the site again, and the search engine visibility is back as it was before."
+msgstr "A proteção por senha está desativada: os visitantes voltam a ver o site e a visibilidade para os motores de busca voltou ao que era."
 
 msgid "Preview"
 msgstr "Pré-visualização"
@@ -5180,8 +5180,8 @@ msgstr "O endereço começa por «%s»."
 msgid "The address ends in “%s”, a name for testing or local development."
 msgstr "O endereço termina em «%s», um nome para testes ou desenvolvimento local."
 
-msgid "The preview protection is on."
-msgstr "A proteção da pré-visualização está ativada."
+msgid "The password protection is on."
+msgstr "A proteção por senha está ativada."
 
 msgid "Search engines are discouraged (blog_public is 0)."
 msgstr "Os motores de pesquisa são desencorajados (blog_public é 0)."
@@ -5255,17 +5255,17 @@ msgstr "Ainda não se conhece nenhum site de staging para este site."
 msgid "If neither the host nor a plugin can make a copy: for changes to posts and pages alone, work in drafts and previews, and publish once the person has approved them; media, menus and settings take effect at once, so they need a staging site."
 msgstr "Se nem o alojamento nem um plugin conseguirem fazer uma cópia: para alterações apenas a artigos e páginas, trabalhar em rascunhos e pré-visualizações e publicar quando a pessoa as tiver aprovado; multimédia, menus e definições têm efeito imediato, por isso precisam de um site de staging."
 
-msgid "Preview protection on the staging site"
-msgstr "Proteção da pré-visualização no site de staging"
+msgid "Password protection on the staging site"
+msgstr "Proteção por senha no site de staging"
 
-msgid "The preview protection is checked on the staging site itself."
-msgstr "A proteção da pré-visualização é verificada no próprio site de staging."
+msgid "The password protection is checked on the staging site itself."
+msgstr "A proteção por senha é verificada no próprio site de staging."
 
-msgid "The preview protection is off: visitors and search engines can read the staging site."
-msgstr "A proteção da pré-visualização está desativada: os visitantes e os motores de pesquisa podem ler o site de staging."
+msgid "The password protection is off: visitors and search engines can read the staging site."
+msgstr "A proteção por senha está desativada: os visitantes e os motores de pesquisa podem ler o site de staging."
 
-msgid "1. Switch on the preview protection on the page AlphaBridge → Staging, or have the assistant call wp_set_preview_protection. 2. Pass the password it shows on to whoever should see the preview."
-msgstr "1. Ative a proteção da pré-visualização na página «AlphaBridge → Staging», ou peça ao assistente que chame wp_set_preview_protection. 2. Passe a senha mostrada a quem deva ver a pré-visualização."
+msgid "1. Switch on the password protection on the page AlphaBridge → Staging, or have the assistant call wp_set_preview_protection. 2. Pass the password it shows on to whoever should see the preview."
+msgstr "1. Ative a proteção por senha na página «AlphaBridge → Staging», ou peça ao assistente que chame wp_set_preview_protection. 2. Passe a senha mostrada a quem deva ver a pré-visualização."
 
 msgid "Pair set"
 msgstr "Par definido"
@@ -5288,8 +5288,8 @@ msgstr "1. Confirme a função deste site, se ainda não estiver confirmada. 2. 
 msgid "The staging site %s is entered; whether it answers has not been checked."
 msgstr "O site de staging %s está introduzido; não foi verificado se responde."
 
-msgid "1. Switch off the host's password protection for the staging site. 2. Switch on the preview protection of AlphaBridge MCP there instead: it keeps visitors out and lets apps and the hub in."
-msgstr "1. Desative a proteção por senha do alojamento para o site de staging. 2. Ative lá, em vez dela, a proteção da pré-visualização do AlphaBridge MCP: mantém os visitantes de fora e deixa entrar as aplicações e o hub."
+msgid "1. Switch off the host's password protection for the staging site. 2. Switch on the password protection of AlphaBridge MCP there instead: it keeps visitors out and lets apps and the hub in."
+msgstr "1. Desative a proteção por senha do alojamento para o site de staging. 2. Ative lá, em vez dela, a proteção por senha do AlphaBridge MCP: mantém os visitantes de fora e deixa entrar as aplicações e o hub."
 
 msgid "1. If that is the staging site, enter that address on the page AlphaBridge → Staging. 2. Check again."
 msgstr "1. Se esse for o site de staging, introduza esse endereço na página «AlphaBridge → Staging». 2. Verifique de novo."
@@ -5348,8 +5348,8 @@ msgstr "Exigir: toda alteração aqui é recusada até que liberte a ligação a
 msgid "Staging first"
 msgstr "Staging primeiro"
 
-msgid "While this site counts as the production site (no confirmed staging role, no pair), a change through an assistant is visible to visitors at once. Staging first has the assistant offer a staging site before the first change. It never holds back an undo, the preview protection, the caches, comments or an order status."
-msgstr "Enquanto este site contar como site de produção (sem função de staging confirmada, sem par), uma alteração feita por um assistente é visível de imediato para os visitantes. «Staging primeiro» faz o assistente propor um site de staging antes da primeira alteração. Nunca são retidos um anular, a proteção de pré-visualização, as caches, os comentários ou o estado de uma encomenda."
+msgid "While this site counts as the production site (no confirmed staging role, no pair), a change through an assistant is visible to visitors at once. Staging first has the assistant offer a staging site before the first change. It never holds back an undo, the password protection, the caches, comments or an order status."
+msgstr "Enquanto este site contar como site de produção (sem função de staging confirmada, sem par), uma alteração feita por um assistente é visível de imediato para os visitantes. «Staging primeiro» faz o assistente propor um site de staging antes da primeira alteração. Nunca são retidos um anular, a proteção por senha, as caches, os comentários ou o estado de uma encomenda."
 
 #, php-format
 msgid "WordPress abilities adapter, account %s"
@@ -12694,3 +12694,66 @@ msgstr "Verificado. O resultado aparece no cartão «A sua IA está ligada?»."
 
 msgid "The check could not be saved on this site; the card shows the last result. Check again; if it stays so, ask the host to check that the database accepts writes to the options of this site."
 msgstr "Não foi possível guardar a verificação neste site; o cartão mostra o último resultado. Verifique novamente; se continuar assim, peça ao fornecedor de alojamento que verifique se a base de dados aceita escritas nas opções deste site."
+
+msgid "Your staging copy was put on this site. Is this your live site? Confirm it below."
+msgstr "A sua cópia de staging foi colocada neste site. Este é o seu site de produção? Confirme-o abaixo."
+
+msgid "This site has a new address. Is it your live site or a staging copy? Choose below."
+msgstr "Este site tem um novo endereço. É o seu site de produção ou uma cópia de staging? Escolha abaixo."
+
+msgid "This site is set up with two different addresses: %1$s and %2$s. Please ask your host to fix this."
+msgstr "Este site está configurado com dois endereços diferentes: %1$s e %2$s. Peça ao seu fornecedor de alojamento que corrija isto."
+
+msgid "The password protection of your staging copy is off here. Visitors can see this site."
+msgstr "A proteção por senha da sua cópia de staging está desativada aqui. Os visitantes podem ver este site."
+
+msgid "A preview protection is stored on this site, but it does not apply at this address. Visitors see this site."
+msgstr "Está guardada neste site uma proteção da pré-visualização, mas não se aplica neste endereço. Os visitantes veem este site."
+
+msgid "Search engines are still blocked on this site, as they were on your staging copy. To allow them again, click “Switch off” under Password protection."
+msgstr "Os motores de pesquisa continuam bloqueados neste site, tal como na sua cópia de staging. Para os permitir de novo, clique em «Desativar» em Proteção por senha."
+
+msgid "Open Password protection"
+msgstr "Abrir Proteção por senha"
+
+msgid "Search engines are still blocked on this site, as they were on your staging copy."
+msgstr "Os motores de pesquisa continuam bloqueados neste site, tal como na sua cópia de staging."
+
+msgid "Allow search engines"
+msgstr "Permitir os motores de pesquisa"
+
+msgid "Keep them blocked"
+msgstr "Mantê-los bloqueados"
+
+msgid "Search engines are blocked on this site. To allow them, open Settings → Reading in WordPress."
+msgstr "Os motores de pesquisa estão bloqueados neste site. Para os permitir, abra Definições → Leitura no WordPress."
+
+msgid "This page was out of date. Nothing was changed. Please try again."
+msgstr "Esta página estava desatualizada. Nada foi alterado. Tente novamente."
+
+msgid "That did not work: the change could not be saved. Please try again. If it happens again, ask your host for help."
+msgstr "Não funcionou: não foi possível guardar a alteração. Tente novamente. Se voltar a acontecer, peça ajuda ao seu fornecedor de alojamento."
+
+msgid "Nothing was saved: the role of this site did not read back from the database (the database refused or changed the write). Ask the host to check that the database accepts writes to the options of this site, then save again."
+msgstr "Nada foi guardado: a função deste site não foi relida da base de dados (a base de dados recusou ou alterou a escrita). Peça ao alojamento que verifique se a base de dados aceita escritas nas opções deste site e guarde novamente."
+
+msgid "On this server the password may not stop every visitor. To be safe, also use the password protection of your host."
+msgstr "Neste servidor, a senha pode não deter todos os visitantes. Por segurança, use também a proteção por senha do seu fornecedor de alojamento."
+
+msgid "Is this your live site, and nobody switched this on? Then it still uses the address of your staging copy. Correct it under Settings → General."
+msgstr "Este é o seu site de produção e ninguém ativou a proteção? Então ainda usa o endereço da sua cópia de staging. Corrija-o em Definições → Geral."
+
+msgid "Is this your live site, and nobody switched this on? Then it still uses the address of your staging copy. Ask your host to correct it."
+msgstr "Este é o seu site de produção e ninguém ativou a proteção? Então ainda usa o endereço da sua cópia de staging. Peça ao seu fornecedor de alojamento que o corrija."
+
+msgid "For your host: WP_HOME in wp-config.php still names the staging copy."
+msgstr "Para o seu fornecedor de alojamento: WP_HOME no wp-config.php ainda indica a cópia de staging."
+
+msgid "Switched on %1$s by %2$s."
+msgstr "Ativada em %1$s por %2$s."
+
+msgid "For your host: WP_HOME in wp-config.php differs from the Site Address in the database."
+msgstr "Para o seu fornecedor de alojamento: WP_HOME no wp-config.php é diferente do Endereço do site na base de dados."
+
+msgid "Password protection on"
+msgstr "Proteção por senha ativada"

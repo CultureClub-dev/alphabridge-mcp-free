@@ -171,9 +171,14 @@ final class StagingStatusTest extends TestCase {
 		return is_array( $opts ) && isset( $opts[ AB_MCP_Staging::KEY ] ) && is_array( $opts[ AB_MCP_Staging::KEY ] ) ? $opts[ AB_MCP_Staging::KEY ] : array();
 	}
 
-	/** Put a record into the option as it is. */
+	/**
+	 * Put a record into the option as it is, as stored at the address of
+	 * this site: with its mark, where it carries none (every write of
+	 * save() stores it; a record without one reads as not confirmed here,
+	 * which tests/StagingPushTest.php shows).
+	 */
 	private static function store( array $record ): void {
-		AB_MCP_Settings::set( AB_MCP_Staging::KEY, $record );
+		AB_MCP_Settings::set( AB_MCP_Staging::KEY, $record + array( AB_MCP_Settings::MARK => AB_MCP_Settings::this_site_mark() ) );
 	}
 
 	/** Confirm a role and a pair as the settings page does. */
@@ -374,7 +379,7 @@ final class StagingStatusTest extends TestCase {
 		self::confirm( 'production', self::STAGING );
 		$saved = AB_MCP_Staging::save( 'unconfirmed', '', null, 7, AB_MCP_Staging::SOURCE_FORM );
 		self::assertSame( array( 'role_changed' => true, 'pair_changed' => true ), $saved );
-		self::assertSame( array( 'bind' ), array_keys( self::raw() ), 'Nothing but a new value a package binds to.' );
+		self::assertSame( array( 'bind', AB_MCP_Settings::MARK ), array_keys( self::raw() ), 'Nothing but a new value a package binds to, and the mark of this address every write carries.' );
 		self::assertSame( 'unconfirmed', AB_MCP_Staging::role() );
 
 		$writes = ab_test_writes( AB_MCP_Settings::OPT_OPTIONS );
@@ -614,7 +619,7 @@ final class StagingStatusTest extends TestCase {
 	public function testTheProtectionIsAHintAndItsOwnZeroIsNot(): void {
 		AB_MCP_Preview_Protection::enable( 7, AB_MCP_Preview_Protection::SOURCE_FORM );
 		self::assertSame( '0', (string) get_option( 'blog_public' ) );
-		self::assertSame( array( array( 'source' => 'preview_protection', 'finding' => 'The preview protection is on.' ) ), AB_MCP_Staging::suggestion()['hints'], 'The 0 is the protection\'s own and no second hint.' );
+		self::assertSame( array( array( 'source' => 'preview_protection', 'finding' => 'The password protection is on.' ) ), AB_MCP_Staging::suggestion()['hints'], 'The 0 is the protection\'s own and no second hint.' );
 		AB_MCP_Preview_Protection::disable( 7, AB_MCP_Preview_Protection::SOURCE_FORM );
 
 		$GLOBALS['ab_test_options']['blog_public'] = '0';
@@ -1224,7 +1229,7 @@ final class StagingStatusTest extends TestCase {
 		AB_MCP_Preview_Protection::enable( 7, AB_MCP_Preview_Protection::SOURCE_FORM );
 		$out = AB_MCP_Staging::report( false );
 		self::assertSame( array( true, true, true, false ), array_column( $out['checklist'], 'done' ) );
-		self::assertSame( 'The preview protection is on.', self::item( $out['checklist'], 'protection_on_staging' )['finding'] );
+		self::assertSame( 'The password protection is on.', self::item( $out['checklist'], 'protection_on_staging' )['finding'] );
 		$pair = self::item( $out['checklist'], 'pair_set' );
 		self::assertSame( 'No pair is set yet.', $pair['finding'] );
 		self::assertStringStartsWith( 'No pair is set yet. 1. Confirm the role', $out['next_step'] );
@@ -1248,7 +1253,7 @@ final class StagingStatusTest extends TestCase {
 		// staging site; before it is confirmed the way is not in place.
 		self::assertSame( array( true, true, null, true, false ), array_column( $out['checklist'], 'done' ) );
 		self::assertSame( 'Paired with the staging site ' . self::STAGING . '.', self::item( $out['checklist'], 'pair_set' )['finding'] );
-		self::assertSame( 'The preview protection is checked on the staging site itself.', self::item( $out['checklist'], 'protection_on_staging' )['finding'] );
+		self::assertSame( 'The password protection is checked on the staging site itself.', self::item( $out['checklist'], 'protection_on_staging' )['finding'] );
 		$key = self::item( $out['checklist'], 'key_confirmed' );
 		self::assertSame( AB_MCP_Guidance::compose( $key['finding'], $key['steps'], AB_MCP_Guidance::settings_url( 'ab-staging' ) ), $out['next_step'] );
 		self::assertStringNotContainsString( 'in place', $out['next_step'] );

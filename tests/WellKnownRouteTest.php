@@ -119,7 +119,7 @@ final class WellKnownRouteTest extends TestCase {
 
 			self::assertSame( 200, $response->get_status(), $route );
 			self::assertSame( $callable(), $response->get_data(), $route );
-			AB_MCP_Settings::set( AB_MCP_Preview_Protection::KEY, array( 'on' => true, 'hash' => 'test' ) );
+			AB_MCP_Settings::set( AB_MCP_Preview_Protection::KEY, array( 'on' => true, 'hash' => 'test', 'site' => AB_MCP_Settings::this_site_mark() ) );
 			$had_wp = array_key_exists( 'wp', $GLOBALS );
 			$saved_wp = $GLOBALS['wp'] ?? null;
 			try {
