@@ -1742,7 +1742,7 @@ class AB_MCP_Admin {
 	private function restore_points_form( $action ) {
 		$method = isset( $_SERVER['REQUEST_METHOD'] ) && is_string( $_SERVER['REQUEST_METHOD'] ) ? wp_unslash( $_SERVER['REQUEST_METHOD'] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- compared exactly with 'POST' below, never stored or shown.
 		if ( 'POST' !== $method ) {
-			wp_die( esc_html__( 'Nothing was changed: the page was out of date. Open the page AlphaBridge → Staging again and click there.', 'alphabridge-mcp' ), '', array( 'response' => 405 ) );
+			wp_die( esc_html__( 'This page was out of date. Nothing was changed. Open AlphaBridge → Staging again and try again.', 'alphabridge-mcp' ), '', array( 'response' => 405 ) );
 		}
 		$nonce = isset( $_POST['_wpnonce'] ) ? sanitize_text_field( wp_unslash( $_POST['_wpnonce'] ) ) : '';
 		if ( ! wp_verify_nonce( $nonce, $action ) || '' !== AB_MCP_Auth::current_token_hash() ) {
@@ -5102,8 +5102,12 @@ class AB_MCP_Admin {
 		$html  = '<section class="ab-card ab-rp" id="ab-restore-points" aria-labelledby="ab-restore-points-title">';
 		$html .= '<h2 class="ab-card__title" id="ab-restore-points-title">' . esc_html__( 'Restore points', 'alphabridge-mcp' ) . '</h2>';
 		$say   = self::restore_points_obstacle( AB_MCP_Restore_Points::obstacle() );
-		if ( '' !== $say ) {
-			return $html . '<p class="ab-rp__state">' . esc_html( $say ) . '</p></section>';
+		if ( array() !== $say ) {
+			$html .= '<p class="ab-rp__state">' . esc_html( $say[0] ) . '</p>';
+			if ( isset( $say[1] ) ) {
+				$html .= '<p class="ab-rp__note">' . esc_html( $say[1] ) . '</p>';
+			}
+			return $html . '</section>';
 		}
 		$first = AB_MCP_Restore_Points::first_point();
 		$state = AB_MCP_Restore_Points::tidy();
@@ -5122,14 +5126,15 @@ class AB_MCP_Admin {
 				count( $points ),
 				$max
 			)
-		) . ' ' . esc_html__( 'Go back to a point: what was changed on this copy through WordPress after it is taken back.', 'alphabridge-mcp' ) . '</p>';
+		) . ' ' . esc_html__( 'Go back to a restore point to undo changes made on this copy since then.', 'alphabridge-mcp' ) . '</p>';
 		if ( is_string( $first ) && 'full' !== $first ) {
 			// B5 after Codex: the first point could not be set.
-			$html .= '<p class="ab-rp__state">' . esc_html__( 'The first restore point of this copy could not be set. Reload this page; if this sentence stays, ask your host to check the database of this site.', 'alphabridge-mcp' ) . '</p>';
+			$html .= '<p class="ab-rp__state">' . esc_html__( 'The first restore point of this copy could not be saved. Reload this page. If this message stays, ask your host for help.', 'alphabridge-mcp' ) . '</p>';
+			$html .= '<p class="ab-rp__note">' . esc_html__( 'For your host: the first restore point could not be written to the database of this site.', 'alphabridge-mcp' ) . '</p>';
 		}
 		$room = AB_MCP_Restore_Points::full( $points );
 		if ( true === $room ) {
-			$html .= '<p class="ab-rp__state">' . esc_html__( 'Full. Your AI pauses on this copy until you remove a restore point.', 'alphabridge-mcp' ) . '</p>';
+			$html .= '<p class="ab-rp__state">' . esc_html__( 'The storage space for restore points is full. Your AI cannot change this copy until you remove a restore point.', 'alphabridge-mcp' ) . '</p>';
 		} elseif ( null === $room ) {
 			// B6: the room cannot be counted, and the gate is closed.
 			$html .= '<p class="ab-rp__state">' . esc_html__( 'Something went wrong. Please reload and try again.', 'alphabridge-mcp' ) . '</p>';
@@ -5146,7 +5151,7 @@ class AB_MCP_Admin {
 		$html .= '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="ab-rp__save">' . wp_nonce_field( 'ab_mcp_restore_point_save', '_wpnonce', true, false ) . '<input type="hidden" name="action" value="ab_mcp_restore_point_save"><button type="submit" class="ab-btn"' . ( $full ? ' disabled' : '' ) . '>' . esc_html__( 'Save this state', 'alphabridge-mcp' ) . '</button></form>';
 		if ( $full ) {
 			/* translators: %d: how many restore points there may be. */
-			$html .= '<p class="ab-rp__note">' . esc_html( sprintf( __( 'All %d are used. Remove one with ✕ to save a new one.', 'alphabridge-mcp' ), $max ) ) . '</p>';
+			$html .= '<p class="ab-rp__note">' . esc_html( sprintf( __( 'All %d restore points are used. Remove one with ✕ to save a new one.', 'alphabridge-mcp' ), $max ) ) . '</p>';
 		}
 		if ( null !== $state['expired'] ) {
 			$count = $state['expired']['count'];
@@ -5165,25 +5170,36 @@ class AB_MCP_Admin {
 	}
 
 	/**
-	 * Why points do not hold on this staging copy, as the card says it;
-	 * '' where they hold.
+	 * Why points do not hold on this staging copy, as the card says it: the
+	 * line for the person and, where only the host can help, a second line
+	 * for the host; array() where they hold.
 	 *
 	 * @param array $obstacle AB_MCP_Restore_Points::obstacle().
-	 * @return string Unescaped text.
+	 * @return string[] Unescaped lines.
 	 */
 	private static function restore_points_obstacle( array $obstacle ) {
 		switch ( $obstacle['why'] ) {
 			case 'pair':
-				return __( 'Restore points work once this copy is connected to your live site. Connect it under More settings → Role of this site on this page.', 'alphabridge-mcp' );
+				return array( __( 'Restore points work once this copy is connected to your live site. Connect it under More settings → Role of this site on this page.', 'alphabridge-mcp' ) );
 			case 'tables':
-				return __( 'Restore points are not available: the database did not create their two tables. Ask your host to allow CREATE TABLE for this site, then reload this page.', 'alphabridge-mcp' );
+				return array( self::restore_points_host_first(), __( 'For your host: the database did not create the two tables of the restore points. Allow CREATE TABLE for this site.', 'alphabridge-mcp' ) );
 			case 'engine':
 				/* translators: 1: name of a database table, 2: its engine (MyISAM, for example). */
-				return sprintf( __( 'Restore points need database tables of the type InnoDB. On this copy, %1$s is of the type %2$s. Ask your host to convert it (ALTER TABLE %1$s ENGINE=InnoDB).', 'alphabridge-mcp' ), $obstacle['table'], $obstacle['engine'] );
+				return array( self::restore_points_host_first(), sprintf( __( 'For your host: the database table %1$s uses %2$s. Restore points need InnoDB (ALTER TABLE %1$s ENGINE=InnoDB).', 'alphabridge-mcp' ), $obstacle['table'], $obstacle['engine'] ) );
 			case 'server':
-				return __( 'Restore points need a newer database server. Ask your host to update MySQL or MariaDB.', 'alphabridge-mcp' );
+				return array( self::restore_points_host_first(), __( 'For your host: restore points need MySQL 5.7.5 or newer, or MariaDB 10.0.2 or newer.', 'alphabridge-mcp' ) );
 		}
-		return '';
+		return array();
+	}
+
+	/**
+	 * The line for the person where only the host can make restore points
+	 * work on this copy; the line «For your host» follows it.
+	 *
+	 * @return string Unescaped text.
+	 */
+	private static function restore_points_host_first() {
+		return __( 'Restore points do not work on this copy yet. Ask your host for help, then reload this page.', 'alphabridge-mcp' );
 	}
 
 	/**
@@ -5202,7 +5218,7 @@ class AB_MCP_Admin {
 		$when = self::check_datetime( $point['time'] );
 		if ( $incomplete > 0 ) {
 			/* translators: %s: date and time of the change that could not be recorded. */
-			$small = sprintf( __( 'incomplete: a change on %s could not be recorded. You cannot go back to this point; remove it with ✕.', 'alphabridge-mcp' ), self::check_datetime( $incomplete ) );
+			$small = sprintf( __( 'incomplete: a change on %s was not recorded. You cannot go back to this point. Remove it with ✕.', 'alphabridge-mcp' ), self::check_datetime( $incomplete ) );
 		} else {
 			$small  = AB_MCP_Restore_Points::ORIGIN_HAND === $point['origin'] ? __( 'saved by you', 'alphabridge-mcp' ) : __( 'when the copy was made', 'alphabridge-mcp' );
 			$small .= null === $changes ? '' : ' · ' . ( 0 === $changes
@@ -5408,11 +5424,11 @@ class AB_MCP_Admin {
 			// The card «Restore points» (S1).
 			'rp_saved'       => array( 'success', __( 'Restore point saved.', 'alphabridge-mcp' ) ),
 			'rp_removed'     => array( 'success', __( 'Restore point removed.', 'alphabridge-mcp' ) ),
-			'rp_busy'        => array( 'error', __( 'Another change is running on this copy right now. Wait a minute, then try again.', 'alphabridge-mcp' ) ),
+			'rp_busy'        => array( 'error', __( 'That did not work: something else is running on this copy right now. Nothing was changed. Wait a minute, then try again.', 'alphabridge-mcp' ) ),
 			/* translators: %d: how many restore points there may be. */
-			'rp_full'        => array( 'error', sprintf( __( 'All %d are used. Remove one with ✕ to save a new one.', 'alphabridge-mcp' ), AB_MCP_Restore_Points::max_points() ) ),
-			'rp_stale'       => array( 'error', __( 'Nothing was changed: the page was out of date. Open the page AlphaBridge → Staging again and click there.', 'alphabridge-mcp' ) ),
-			'rp_not_staging' => array( 'error', __( 'Nothing was changed: restore points work only on a staging copy. On your live site, the page AlphaBridge → Staging shows how to make one.', 'alphabridge-mcp' ) ),
+			'rp_full'        => array( 'error', sprintf( __( 'All %d restore points are used. Remove one with ✕ to save a new one.', 'alphabridge-mcp' ), AB_MCP_Restore_Points::max_points() ) ),
+			'rp_stale'       => array( 'error', __( 'This page was out of date. Nothing was changed. Open AlphaBridge → Staging again and try again.', 'alphabridge-mcp' ) ),
+			'rp_not_staging' => array( 'error', __( 'That did not work: restore points exist only on a staging copy. Nothing was changed. On your live site, AlphaBridge → Staging shows how to make one.', 'alphabridge-mcp' ) ),
 			'rp_unread'      => array( 'error', __( 'Something went wrong. Please reload and try again.', 'alphabridge-mcp' ) ),
 		);
 		// What the form «Role of this site» refused, with the first problem.

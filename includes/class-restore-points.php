@@ -1964,7 +1964,7 @@ final class AB_MCP_Restore_Points {
 		}
 		$version = self::calls()->server_version();
 		if ( null === $version ) {
-			return new WP_Error( 'ab_mcp_restore_server_unread', __( 'Nothing was changed: the version of the database server of this staging copy could not be read. Wait a minute, then call this tool again.', 'alphabridge-mcp' ) );
+			return new WP_Error( 'ab_mcp_restore_server_unread', __( 'Nothing was changed: the restore points of this staging copy could not be checked just now. Wait a minute, then call this tool again.', 'alphabridge-mcp' ) );
 		}
 		if ( ! self::two_locks( $version ) ) {
 			return false;
@@ -1987,10 +1987,10 @@ final class AB_MCP_Restore_Points {
 				}
 				$full = self::full();
 				if ( true === $full ) {
-					return new WP_Error( 'ab_mcp_restore_full', __( 'Nothing was changed: the restore points of this staging copy are full. Ask the person to remove a restore point on the page AlphaBridge → Staging of this copy; then call this tool again.', 'alphabridge-mcp' ) );
+					return new WP_Error( 'ab_mcp_restore_full', __( 'Nothing was changed: the storage space for restore points on this staging copy is full. Ask the person to remove a restore point under AlphaBridge → Staging on this copy. Then call this tool again.', 'alphabridge-mcp' ) );
 				}
 				if ( null === $full ) {
-					return new WP_Error( 'ab_mcp_restore_unread', __( 'Nothing was changed: the space the restore points of this staging copy take could not be read. Wait a minute, then call this tool again.', 'alphabridge-mcp' ) );
+					return new WP_Error( 'ab_mcp_restore_unread', __( 'Nothing was changed: the restore points of this staging copy could not be checked just now. Wait a minute, then call this tool again.', 'alphabridge-mcp' ) );
 				}
 			}
 			$held = true;
@@ -2016,7 +2016,7 @@ final class AB_MCP_Restore_Points {
 			return $result;
 		}
 		self::$first_failed = false;
-		$say                = __( 'The change was made, but no restore point could be set before it on this staging copy. Tell the person; the page AlphaBridge → Staging of this copy shows what to do.', 'alphabridge-mcp' );
+		$say                = __( 'The change was made, but no restore point was saved before it on this staging copy. Tell the person. AlphaBridge → Staging on this copy shows what to do.', 'alphabridge-mcp' );
 		if ( is_string( $result ) ) {
 			return $result . "\n\n" . $say;
 		}
