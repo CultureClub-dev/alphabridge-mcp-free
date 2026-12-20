@@ -985,7 +985,11 @@ final class AB_MCP_Transfer {
 	 * (sentence 17 of P; B7 after Codex at the end of P); hidden, how many
 	 * of goal and set are not published on the copy (a draft, pending,
 	 * private or scheduled) and go live as they are there, unseen by the
-	 * visitors (B8 after Codex). Reads only.
+	 * visitors (B8 after Codex); stay, how many entries that are no piece
+	 * (no page, post or image) the copy changed (stayed()), which the click
+	 * of Free leaves as they are on the live site; more, how many of them
+	 * a takeover would write (Pz of «Pro-Klick»: with Pro the click puts
+	 * them live; not those locked). Reads only.
 	 *
 	 * @param array      $found AB_MCP_Sync_Report::find(), done.
 	 * @param array      $taken The last closed takeover by entry (taken()).
@@ -1005,6 +1009,8 @@ final class AB_MCP_Transfer {
 				'rows'   => array(),
 				'wait'   => 0,
 				'hidden' => 0,
+				'stay'   => 0,
+				'more'   => 0,
 			),
 		);
 		$chosen = 0;
@@ -1020,6 +1026,10 @@ final class AB_MCP_Transfer {
 				$why    = 'pair' === $action ? (string) ( $entry['proposal'] ?? '' ) : $action;
 				// A pair with a proposal not known here counts as well (Behebung L8).
 				$why = 'pair' === $action && ! in_array( $why, array( 'equal', 'differs', 'uncertain' ), true ) ? 'other' : $why;
+				// What the click of Free leaves of the copy, and what with Pro would go (Pz of «Pro-Klick»).
+				$stays               = is_array( $entry ) && ! $own ? self::stayed( $entry ) : 0;
+				$out['put']['stay'] += $stays > 0 ? 1 : 0;
+				$out['put']['more'] += 2 === $stays ? 1 : 0;
 				// Every piece of the whole report, as pieces() lists it.
 				$key    = $own ? (string) $entry['kind'] . '|' . (string) ( $entry['staging']['ref'] ?? '' ) : '';
 				$hidden = ! in_array( (string) ( $entry['staging']['post_status'] ?? '' ), array( '', 'publish', 'inherit' ), true );
@@ -1059,6 +1069,27 @@ final class AB_MCP_Transfer {
 			}
 		}
 		return $out;
+	}
+
+	/**
+	 * How an entry that is no piece counts for the question of «Put this
+	 * state live» (unpaired(), Pz of «Pro-Klick»): 0 where the copy did not
+	 * change it (kept, the same, only on this site, nothing to do); 2 where
+	 * a takeover writes it (new or changed on the copy, a plugin or theme
+	 * switched or removed there, a conflict of a pair, waiting for an object
+	 * of the same takeover); 1 for every other change of the copy (locked,
+	 * an unclear pair, new on both sites, a unit that differs without a
+	 * pair). Reads only.
+	 *
+	 * @param array $entry An entry of the report, no piece.
+	 * @return int
+	 */
+	private static function stayed( array $entry ) {
+		$action = (string) ( $entry['action'] ?? '' );
+		if ( in_array( $action, array( 'take_over', 'create', 'switch', 'switch_theme', 'remove', 'waits' ), true ) || ( 'choose' === $action && 'conflict' === ( $entry['result'] ?? null ) ) ) {
+			return 2;
+		}
+		return 'locked' === $action || 'choose' === $action || 'differs' === ( $entry['result'] ?? null ) || ( 'pair' === $action && 'equal' !== ( $entry['proposal'] ?? null ) ) ? 1 : 0;
 	}
 
 	/**

@@ -49,7 +49,8 @@
  * packages of code for the same report (as many as their files need; a
  * staging site without a packer of code, or of an older version, gives
  * none, and the units are left out without a sentence here: code_of()
- * names the packages that came). A fetch address that does not answer (it
+ * names the packages that came); what names through one of NAMERS stays
+ * with the pickup, also for a step of another request (F2). A fetch address that does not answer (it
  * expired) is not renewed on the staging site: the package is ordered anew,
  * once in the same click.
  * All under the switch of the person: what the person fetched is hers, not
@@ -136,6 +137,15 @@ final class AB_MCP_Sync_Pickup {
 
 	/** What the caller of begin() or go_on() names beside the pieces (a callable of the report_id), while its steps run; null otherwise. */
 	private static $names = null;
+
+	/**
+	 * The callables of $names a pickup keeps in its state (F2 of «Pro-Klick»):
+	 * one given as one of these names stays with the pickup it was given to,
+	 * so a step of another request that goes on with it (the button «Fetch
+	 * the state from staging» passes none) still names what its caller
+	 * needs. Only these: the state never holds another callable.
+	 */
+	const NAMERS = array( 'AB_MCP_Put_Live::names' );
 
 	/**
 	 * The pairs a person discarded on the page (W3 of «Paaren»,
@@ -254,7 +264,8 @@ final class AB_MCP_Sync_Pickup {
 	 *                                 the report_id when the report is done: objects, media (each kind and ref on
 	 *                                 the staging site) and code (kind, ref and, where only some files are wanted,
 	 *                                 paths), each a list; anything else names nothing. Null: only what Free fetches.
-	 *                                 Pass the same to go_on().
+	 *                                 Pass the same to go_on(); one of NAMERS stays with this pickup, also for a
+	 *                                 go_on() without it (F2).
 	 * @return string|WP_Error What the page says.
 	 */
 	public static function begin( $confirmed, $fetcher = null, $names = null ) {
@@ -273,7 +284,7 @@ final class AB_MCP_Sync_Pickup {
 	 * Go on with the pickup of this person, where it stood.
 	 *
 	 * @param object|null   $fetcher See begin().
-	 * @param callable|null $names   See begin().
+	 * @param callable|null $names   See begin(); null: what the pickup keeps (NAMERS), else nothing.
 	 * @return string|WP_Error What the page says.
 	 */
 	public static function go_on( $fetcher = null, $names = null ) {
@@ -589,6 +600,8 @@ final class AB_MCP_Sync_Pickup {
 			'env'       => array(),
 			'units'     => array(),
 			'code_ids'  => array(),
+			// The name of what its caller names beside the pieces (NAMERS), '' for none (F2).
+			'names'     => '',
 			'renewed'   => false,
 			'notes'     => array(),
 			'missed'    => 0,
@@ -659,9 +672,15 @@ final class AB_MCP_Sync_Pickup {
 	 */
 	private static function run( array $state, $fetcher, $names = null ) {
 		self::load();
-		$fetcher     = null === $fetcher ? new AB_MCP_Sync_Fetcher() : $fetcher;
-		$until       = self::now() + self::BUDGET;
-		self::$names = is_callable( $names ) ? $names : null;
+		$fetcher = null === $fetcher ? new AB_MCP_Sync_Fetcher() : $fetcher;
+		$until   = self::now() + self::BUDGET;
+		if ( is_string( $names ) && in_array( $names, self::NAMERS, true ) ) {
+			// It stays with this pickup, kept with its state (F2).
+			$state['names'] = $names;
+		}
+		$held        = (string) ( $state['names'] ?? '' );
+		$held        = in_array( $held, self::NAMERS, true ) && is_callable( $held ) ? $held : null;
+		self::$names = is_callable( $names ) ? $names : $held;
 		try {
 			do {
 				$stage = $state['stage'];

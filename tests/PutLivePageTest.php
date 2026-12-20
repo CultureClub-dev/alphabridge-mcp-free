@@ -302,6 +302,93 @@ final class PutLivePageTest extends TestCase {
 	}
 
 	/**
+	 * F2 of «Pro-Klick» (Pz, the sentences of the question). Prüft: with an
+	 * entrance the question names the groups that go live as well, the new
+	 * versions and what is removed by name (escaped), how many changes stay
+	 * as they are with the way to «More settings» → «Takeover», and what
+	 * Undo puts back, without Pz; one of each in the singular. Without an
+	 * entrance, where Pro is offered, Pz with «Get Pro» and the same
+	 * sentence of what stays; where Pro runs no Pz; with nothing that stays
+	 * or would go neither sentence. While the click goes on, sentence 9
+	 * counts what the entrance listed beside the pieces (p).
+	 * Sonst: red at d5c0219a, the question says nothing beside the pieces.
+	 */
+	public function testTheQuestionSaysWhatElseGoesLiveAndWhatStays(): void {
+		$asks = static fn( array $over ): string => AB_MCP_Transfer_View::put_html( self::view( array( 'click' => self::click( array_replace( array( 'phase' => 'confirm', 'n' => 2, 'm' => 0 ), $over ) ) ) ) );
+		$pro  = array(
+			'groups' => array(
+				'design'   => 3,
+				'plugins'  => 2,
+				'settings' => 4,
+			),
+			'new'    => array( 'Akismet', 'Astra <b>' ),
+			'gone'   => array( 'Hello Dolly' ),
+		);
+		$html = $asks(
+			array(
+				'stay' => 5,
+				'more' => 9,
+				'pro'  => $pro,
+			)
+		);
+		self::assertStringContainsString( 'Put this state live? 2 changes from the copy become visible to your visitors. Also going live: 3 design changes, 2 plugins, 4 settings. New versions go live for: Akismet, Astra <b>. Removed from the live site (kept in a backup): Hello Dolly. 5 changes stay as they are on the live site. See why under More settings → Takeover. Undo puts files, plugins and the theme back. Some new things can stay, such as a new menu link or settings a plugin made when it was turned on. Yes, put live', self::text( $html ) );
+		self::assertStringNotContainsString( 'Astra <b>', $html, 'Names escaped.' );
+		self::assertStringNotContainsString( 'With Pro', self::text( $html ), 'No Pz with an entrance.' );
+		self::assertMatchesRegularExpression( '#<p class="ab-note"><a href="\#[a-z-]+">5 changes stay as they are on the live site\. See why under More settings → Takeover\.</a></p>#', $html );
+		$one = array(
+			'groups' => array(
+				'design'   => 1,
+				'plugins'  => 1,
+				'settings' => 0,
+			),
+			'new'    => array(),
+			'gone'   => array(),
+		);
+		self::assertStringContainsString(
+			'visitors. Also going live: 1 design change, 1 plugin. 1 change stays as it is on the live site. See why under More settings → Takeover. Undo puts',
+			self::text(
+				$asks(
+					array(
+						'stay' => 1,
+						'pro'  => $one,
+					)
+				)
+			)
+		);
+
+		// Without an entrance: Pz with «Get Pro» where Pro is offered.
+		$html = $asks(
+			array(
+				'stay' => 3,
+				'more' => 2,
+			)
+		);
+		self::assertMatchesRegularExpression( '#<p class="ab-ready__small">With Pro, 2 more changes \(design, plugins, settings\) go live with this button\. <a href="https://checkout\.freemius\.com/[^"]+" target="_blank" rel="noopener">Get Pro#', $html );
+		self::assertStringContainsString( 'go live with this button. Get Pro (opens in a new tab) 3 changes stay as they are on the live site. See why under More settings → Takeover. Yes, put live', self::text( $html ) );
+		self::assertStringNotContainsString( 'Undo puts files', self::text( $html ) );
+		self::assertStringContainsString( 'With Pro, 1 more change (design, plugins, settings) goes live with this button.', self::text( $asks( array( 'more' => 1 ) ) ) );
+		self::assertStringNotContainsString( 'With Pro', self::text( $asks( array( 'stay' => 3 ) ) ), 'Nothing would go with Pro: no Pz.' );
+		$GLOBALS['ab_test_filters'] = array();
+		add_filter( 'ab_mcp_site_edition', static fn(): string => 'pro' );
+		$text = self::text(
+			$asks(
+				array(
+					'stay' => 3,
+					'more' => 2,
+				)
+			)
+		);
+		self::assertStringNotContainsString( 'With Pro', $text, 'Where Pro runs, no Pz.' );
+		self::assertStringContainsString( '3 changes stay as they are on the live site.', $text );
+		$text = self::text( $asks( array() ) );
+		self::assertStringNotContainsString( 'stay', $text );
+		self::assertStringNotContainsString( 'Also going live', $text );
+
+		// While the click goes on, sentence 9 counts p beside n.
+		self::assertStringContainsString( 'Putting live… 3 of 14', self::text( AB_MCP_Transfer_View::put_html( self::view( array( 'click' => self::click( array( 'p' => 2 ) ) ) ) ) ) );
+	}
+
+	/**
 	 * Codex B at the end of P (20.12.). Prüft that the sentence on what the
 	 * button puts live and the small card about Pro stand only with the
 	 * button «Put this state live»: while another person puts live, and

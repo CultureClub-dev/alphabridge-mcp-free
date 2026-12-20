@@ -34,7 +34,27 @@
  * sentence 17, the titles of sentence 21), ended; undo (its
  * Undo as AB_MCP_Transfer_All::put_back() keeps it, null before) and
  * undone (the time the Undo took every run back, 0 before; phase undone
- * from its first step on).
+ * from its first step on); stay and more (what the question says of the
+ * changes of the copy that are no piece: how many stay as they are on
+ * the live site, and without Pro how many would go with Pro; Pz of
+ * «Pro-Klick»); pro (null where no entrance listed anything): the part
+ * of the entrance (see admit()) with the list its question confirmed
+ * (list, by key; the print binds it), the groups and names its sentences
+ * say (groups, new, gone), where the rounds stand (part: code, chain or
+ * content; round, from: what was taken when it began; fetch: a fresh
+ * fetching before the part; chain: the print of the chain of the round;
+ * fresh: the click goes on after it stopped or rested), begins (the time
+ * a step of the entrance began that may begin a run, 0 for none), runs
+ * (each run of the entrance by its part, kept before it writes: N2),
+ * took and seen (what those runs wrote, by key, and the runs read).
+ *
+ * With an entrance that lists something (F2 of «Pro-Klick»), a round has
+ * three parts: (1) the part code of the entrance; (2) the chain of the
+ * pieces as without it, over a fresh fetching where the part before
+ * wrote; (3) the part content of the entrance, the same. A part with
+ * nothing to do is left out (skip). Each request takes one step of a
+ * part, never after a fetching (H1 of the probe K1). Without it, or
+ * where it lists nothing, a round is the chain of the pieces, as before.
  *
  * Every step runs for a person (AB_MCP_Staging_Gate::as_person()) on the
  * confirmed live site, under the lock of the chains (AB_MCP_Transfer_All::
@@ -70,6 +90,115 @@ final class AB_MCP_Put_Live {
 	 * that are of this site; every other part is of the copy (since()).
 	 */
 	const LIVE = array( 'ref', 'live' );
+
+	/**
+	 * The static methods an entrance has (admit(); N2 of «Pro-Klick»):
+	 * names( $report_id ), what fetching brings beside the pieces, as
+	 * AB_MCP_Sync_Pickup::begin() takes it (null for nothing);
+	 * listed( $in ), over the entrance of the person (AB_MCP_Transfer::
+	 * entrance()) of the question: list (what its click puts live, each by
+	 * its key kind|ref on staging; opaque here, the print binds it), groups
+	 * (GROUPS, how many of each go live), new and gone (the names of the
+	 * plugins and themes that go live in a new version, and that are
+	 * removed into a backup), stay (how many changes of the copy stay as
+	 * they are on the live site); null for nothing; step( $part, $click,
+	 * $keep ), one step of the part code or content (STEPS: skip, step,
+	 * wrote, end; a WP_Error stops the click with its sentence): $click
+	 * holds put, user, round, list, runs (by run, its part), took (what the
+	 * click wrote, by key) and finish (go on only with an open run of the
+	 * click); it calls $keep( $run_id ) for a run it began, after it was
+	 * begun and before its first step writes, and goes on only where that
+	 * gave true (else it answers the WP_Error $keep gave); runs( $run_ids ),
+	 * what each closed run of the entrance wrote beside the objects of its
+	 * plan (its units of code), by key; accept_back( $run_id ), the
+	 * numbers of the steps of a run whose way back needs accept (F5).
+	 */
+	const SEAM = array( 'names', 'listed', 'step', 'runs', 'accept_back' );
+
+	/**
+	 * What a step of an entrance answers: skip, nothing to do in this part
+	 * (it is left out, nothing begun; the click goes on in the same
+	 * request); step, a step made, the part goes on; wrote, the part is at
+	 * its end and wrote (the next part goes over a fresh fetching); end,
+	 * the part is at its end and wrote nothing.
+	 */
+	const STEPS = array( 'skip', 'step', 'wrote', 'end' );
+
+	/** The groups of listed() the question names («Also going live: …»). */
+	const GROUPS = array( 'design', 'plugins', 'settings' );
+
+	/**
+	 * The rounds a click with an entrance takes beyond max( 1, n ): one for
+	 * the font file after its family and faces, one for the plugin a run
+	 * made that is switched on in the next (N4 of «Pro-Klick»).
+	 */
+	const PRO_ROUNDS = 2;
+
+	/** @var string|null The class of the entrance (admit()), null for none. */
+	private static $entrance = null;
+
+	/* ------------------------------------------------------- the entrance */
+
+	/**
+	 * Admit the entrance of «Put this state live» (N2 of «Pro-Klick»): a
+	 * loaded class with every static method of SEAM, one per request (a
+	 * second one is refused); null forgets it (a test, or a Pro whose
+	 * licence ended in the request). Without one the click puts live what
+	 * Free puts live, as before.
+	 *
+	 * @param string|null $class The class.
+	 * @return bool Whether it is the entrance now (true for null).
+	 */
+	public static function admit( $class ) {
+		if ( null === $class ) {
+			self::$entrance = null;
+			return true;
+		}
+		if ( ! is_string( $class ) || ! class_exists( $class ) || ( null !== self::$entrance && $class !== self::$entrance ) ) {
+			return false;
+		}
+		foreach ( self::SEAM as $method ) {
+			if ( ! is_callable( array( $class, $method ) ) ) {
+				return false;
+			}
+		}
+		self::$entrance = $class;
+		return true;
+	}
+
+	/**
+	 * The class of the entrance, null for none.
+	 *
+	 * @return string|null
+	 */
+	public static function admitted() {
+		return self::$entrance;
+	}
+
+	/**
+	 * What fetching brings beside the pieces for a report (N1 of
+	 * «Pro-Klick»): the names() of the entrance, null without one. A
+	 * fetching keeps this name (AB_MCP_Sync_Pickup::NAMERS), so a step of
+	 * the button «Fetch the state from staging» that goes on with a
+	 * fetching of the click still names it (F2).
+	 *
+	 * @param string $report_id The report of the person, done.
+	 * @return array|null
+	 */
+	public static function names( $report_id ) {
+		$class = self::$entrance;
+		return null === $class ? null : $class::names( (string) $report_id );
+	}
+
+	/**
+	 * What the click passes to the fetching as its names: names(), where an
+	 * entrance is admitted; null otherwise.
+	 *
+	 * @return string|null
+	 */
+	private static function namer() {
+		return null === self::$entrance ? null : __CLASS__ . '::names';
+	}
 
 	/* ----------------------------------------------------------- the step */
 
@@ -239,6 +368,11 @@ final class AB_MCP_Put_Live {
 			$at = null === $at && $me === (int) $one['user'] ? $i : $at;
 		}
 		$e = null === $at ? null : $entries[ $at ];
+		if ( null !== $e && is_array( $e['pro'] ) ) {
+			// A run of the entrance a request left outside the click is entered first (N2).
+			$e              = self::pro_found( $e );
+			$entries[ $at ] = $e;
+		}
 		if ( null === $e || '' === $print || ! hash_equals( (string) $e['print'], $print ) || ! in_array( $e['phase'], array( 'take', 'done', 'undone' ), true ) || ( 'undone' !== $e['phase'] && ! self::undoable( $e ) ) ) {
 			// The page showed another click or state (B6 after Codex).
 			return self::stale();
@@ -264,7 +398,7 @@ final class AB_MCP_Put_Live {
 			$entries[ $at ]['moved'] = time();
 			return self::save( $entries ) ? true : self::unkept();
 		};
-		$step                    = AB_MCP_Transfer_All::put_back( (string) $e['id'], (int) $e['user'], (string) $e['print'], is_array( $e['undo'] ) ? $e['undo'] : null, $keep );
+		$step                    = AB_MCP_Transfer_All::put_back( (string) $e['id'], (int) $e['user'], (string) $e['print'], is_array( $e['undo'] ) ? $e['undo'] : null, $keep, self::pro_runs( $e ) );
 		$entries[ $at ]['undo']  = $step[0];
 		$entries[ $at ]['moved'] = time();
 		$said                    = AB_MCP_Transfer_All::undo_said( $step[0] );
@@ -278,8 +412,8 @@ final class AB_MCP_Put_Live {
 	/**
 	 * Whether a click can be undone: in phase take (also while it goes on:
 	 * the Undo ends it, H1) or done, with a run of its chains (as long as a
-	 * chain of it is kept, a backup of its runs is). The card offers the
-	 * button only where it does not go on (undo_status()).
+	 * chain of it is kept, a backup of its runs is) or of its entrance. The
+	 * card offers the button only where it does not go on (undo_status()).
 	 *
 	 * @param array $e The entry.
 	 * @return bool
@@ -287,6 +421,9 @@ final class AB_MCP_Put_Live {
 	private static function undoable( array $e ) {
 		if ( ! in_array( $e['phase'], array( 'take', 'done' ), true ) ) {
 			return false;
+		}
+		if ( array() !== self::pro_runs( $e ) ) {
+			return true;
 		}
 		foreach ( AB_MCP_Transfer_All::put_chains( (string) $e['id'] ) as $chain ) {
 			if ( array() !== (array) $chain['runs'] ) {
@@ -308,7 +445,7 @@ final class AB_MCP_Put_Live {
 	 * @return string|WP_Error
 	 */
 	private static function check( array $entries, $at, $fetcher, $begin ) {
-		$said = $begin ? AB_MCP_Sync_Pickup::begin( true, $fetcher ) : AB_MCP_Sync_Pickup::go_on( $fetcher );
+		$said = $begin ? AB_MCP_Sync_Pickup::begin( true, $fetcher, self::namer() ) : AB_MCP_Sync_Pickup::go_on( $fetcher, self::namer() );
 		if ( is_wp_error( $said ) ) {
 			unset( $entries[ $at ] );
 			self::save( $entries );
@@ -320,7 +457,8 @@ final class AB_MCP_Put_Live {
 			return '';
 		}
 		$question = self::question( self::entrance() );
-		if ( null === $question || 0 === (int) $question['count']['n'] ) {
+		// Nothing to ask where neither a piece nor the entrance has something (F2).
+		if ( null === $question || ( 0 === (int) $question['count']['n'] && null === $question['pro'] ) ) {
 			unset( $entries[ $at ] );
 			self::save( $entries );
 			return null === $question ? AB_MCP_Sync_Pickup::said( 'report' ) : __( 'No new pages, posts or media on the copy yet.', 'alphabridge-mcp' );
@@ -361,11 +499,24 @@ final class AB_MCP_Put_Live {
 		}
 		$entries[ $at ]['phase'] = 'take';
 		$entries[ $at ]['moved'] = time();
+		if ( is_array( $entries[ $at ]['pro'] ) ) {
+			// Round 1 over the report of the question, its part code first (F2).
+			$entries[ $at ]['pro'] = array_merge(
+				$entries[ $at ]['pro'],
+				array(
+					'part'  => 'code',
+					'round' => 1,
+					'from'  => 0,
+					'fetch' => false,
+					'chain' => '',
+				)
+			);
+		}
 		if ( ! self::save( $entries ) ) {
 			// Not kept: no round begins (A2 after Codex).
 			return self::unkept();
 		}
-		return self::round( $entries, $at, $now );
+		return is_array( $entries[ $at ]['pro'] ) ? self::pro_go( $entries, $at, null, $now ) : self::round( $entries, $at, $now );
 	}
 
 	/**
@@ -381,6 +532,9 @@ final class AB_MCP_Put_Live {
 	 * @return string|WP_Error
 	 */
 	private static function take( array $entries, $at, $fetcher ) {
+		if ( is_array( $entries[ $at ]['pro'] ) ) {
+			return self::pro_take( $entries, $at, $fetcher );
+		}
 		$e     = $entries[ $at ];
 		$fresh = ! empty( $e['stop'] ) || self::rests( $e );
 		if ( $fresh ) {
@@ -427,9 +581,9 @@ final class AB_MCP_Put_Live {
 				return self::end( $entries, $at );
 			}
 			$e['fetch'] = true;
-			$said       = AB_MCP_Sync_Pickup::begin( true, $fetcher );
+			$said       = AB_MCP_Sync_Pickup::begin( true, $fetcher, self::namer() );
 		} else {
-			$said = AB_MCP_Sync_Pickup::go_on( $fetcher );
+			$said = AB_MCP_Sync_Pickup::go_on( $fetcher, self::namer() );
 		}
 		if ( is_wp_error( $said ) ) {
 			$entries[ $at ] = self::stopped( $e, $said->get_error_message() );
@@ -462,14 +616,42 @@ final class AB_MCP_Put_Live {
 	 * @return string|WP_Error
 	 */
 	private static function round( array $entries, $at, $in ) {
-		$e     = self::took( $entries[ $at ] );
-		$all   = is_array( $in ) && is_array( $in['all'] ?? null ) ? $in['all'] : null;
-		$parts = null === $all ? null : self::parts( $in );
-		if ( null === $parts ) {
+		list( $e, $all, $goes ) = self::goes( $entries[ $at ], $in );
+		if ( null === $all ) {
 			$entries[ $at ] = self::stopped( $e, '' );
 			self::save( $entries );
 			return '';
 		}
+		$entries[ $at ] = $e;
+		if ( array() === $goes ) {
+			return self::end( $entries, $at, $in );
+		}
+		if ( count( $e['rounds'] ) >= max( 1, (int) $e['count']['n'] ) ) {
+			// The guard against a loop (A4): the click ends here (sentence 16).
+			$entries[ $at ] = array_merge( self::stopped( $e, '' ), array( 'phase' => 'done' ) );
+			return self::end( $entries, $at );
+		}
+		return self::chain_begin( $entries, $at, $all, $goes );
+	}
+
+	/**
+	 * What a round of the chain takes of the entrance (round()): the entry
+	 * with what waits noted (again, kept, wait), the choice of «Take over
+	 * all» (null where the report or its lines do not read) and its goes
+	 * as the round takes them. Writes nothing.
+	 *
+	 * @param array      $e  The entry.
+	 * @param array|null $in The entrance of the person.
+	 * @return array{0:array,1:array|null,2:array[]}
+	 */
+	private static function goes( array $e, $in ) {
+		$e     = self::took( $e );
+		$all   = is_array( $in ) && is_array( $in['all'] ?? null ) ? $in['all'] : null;
+		$parts = null === $all ? null : self::parts( $in );
+		if ( null === $parts ) {
+			return array( $e, null, array() );
+		}
+		$mine      = $e['took'] + ( is_array( $e['pro'] ) ? (array) $e['pro']['took'] : array() );
 		$pieces    = array_column( (array) $in['pieces'], null, 'n' );
 		$rows      = (array) ( $in['unpaired']['put']['rows'] ?? array() );
 		$e['wait'] = (int) ( $in['unpaired']['put']['wait'] ?? $e['wait'] );
@@ -479,8 +661,8 @@ final class AB_MCP_Put_Live {
 			$n   = (int) $one['n'];
 			$row = isset( $one['choice'] ) ? (array) ( $rows[ $n ] ?? array() ) : array();
 			$key = isset( $one['choice'] ) ? (string) ( $row['key'] ?? '' ) : self::key( (string) ( $pieces[ $n ]['kind'] ?? '' ), (string) ( $pieces[ $n ]['ref'] ?? '' ) );
-			if ( isset( $e['took'][ $key ] ) ) {
-				// Written by this click already (H1): not twice, it waits.
+			if ( isset( $mine[ $key ] ) ) {
+				// Written by this click already (H1), also by a run of its entrance: not twice, it waits.
 				$e['again'][ $key ] = true;
 				continue;
 			}
@@ -506,15 +688,23 @@ final class AB_MCP_Put_Live {
 			}
 			$goes[] = $one;
 		}
-		$entries[ $at ] = $e;
-		if ( array() === $goes ) {
-			return self::end( $entries, $at, $in );
-		}
-		if ( count( $e['rounds'] ) >= max( 1, (int) $e['count']['n'] ) ) {
-			// The guard against a loop (A4): the click ends here (sentence 16).
-			$entries[ $at ] = array_merge( self::stopped( $e, '' ), array( 'phase' => 'done' ) );
-			return self::end( $entries, $at );
-		}
+		return array( $e, $all, $goes );
+	}
+
+	/**
+	 * Begin the chain of a round over $goes of the choice $all: its print
+	 * computed again, the round kept in the entry before its chain begins
+	 * (with an entrance, its print as the chain of the round), then its
+	 * first piece.
+	 *
+	 * @param array[] $entries The entries.
+	 * @param int     $at      The entry of the click.
+	 * @param array   $all     The choice of «Take over all» (goes()).
+	 * @param array[] $goes    What the round takes of it.
+	 * @return string|WP_Error
+	 */
+	private static function chain_begin( array $entries, $at, array $all, array $goes ) {
+		$e               = $entries[ $at ];
 		$chosen          = $all;
 		$chosen['goes']  = $goes;
 		$chosen['print'] = AB_MCP_Transfer_All::print_of( $chosen );
@@ -525,7 +715,10 @@ final class AB_MCP_Put_Live {
 		);
 		$e['fetch']      = false;
 		$e['moved']      = time();
-		$entries[ $at ]  = $e;
+		if ( is_array( $e['pro'] ) ) {
+			$e['pro']['chain'] = (string) $chosen['print'];
+		}
+		$entries[ $at ] = $e;
 		// The round stands in the entry before its chain begins; not kept,
 		// it does not begin (A2 after Codex).
 		if ( ! self::save( $entries ) ) {
@@ -560,6 +753,343 @@ final class AB_MCP_Put_Live {
 		return '';
 	}
 
+	/* ------------------------------------- the rounds with an entrance (F2) */
+
+	/**
+	 * A step of a click with an entrance in phase take (take()). A click
+	 * that stopped or rests goes on (H2, fresh): an open run of it goes to
+	 * its end first, of its entrance (step with finish) or of its chain
+	 * (F3); then a new round over a fresh fetching. A run of the entrance a
+	 * request left outside the click is entered first (pro_found()).
+	 *
+	 * @param array[]     $entries The entries.
+	 * @param int         $at      The entry of the click.
+	 * @param object|null $fetcher See step().
+	 * @return string|WP_Error
+	 */
+	private static function pro_take( array $entries, $at, $fetcher ) {
+		$e = $entries[ $at ];
+		if ( ! empty( $e['stop'] ) || self::rests( $e ) ) {
+			$e['stop']         = false;
+			$e['held']         = '';
+			$e['fetch']        = false;
+			$e['pro']['fresh'] = true;
+		}
+		$e['moved']     = time();
+		$e              = self::pro_found( self::took( $e ) );
+		$entries[ $at ] = $e;
+		if ( empty( $e['pro']['fresh'] ) ) {
+			return self::pro_go( $entries, $at, $fetcher );
+		}
+		$open = AB_MCP_Sync_Run::open_run();
+		$id   = is_array( $open ) ? (int) $open['run_id'] : 0;
+		if ( $id > 0 && isset( $e['pro']['runs'][ $id ] ) ) {
+			// Its open run goes to its end first; its part says nothing more now.
+			$said = self::part_step( $entries, $at, (string) $e['pro']['runs'][ $id ], true );
+			if ( 'skip' !== $said ) {
+				return '';
+			}
+		}
+		$chain = self::pro_chain( $entries[ $at ] );
+		if ( is_array( $chain ) && '' === (string) $chain['held'] && (int) $chain['run'] > 0 ) {
+			return self::chain_step( $entries, $at, true );
+		}
+		$e = $entries[ $at ];
+		if ( ! self::pro_turn( $e ) ) {
+			$entries[ $at ] = array_merge( self::stopped( $e, '' ), array( 'phase' => 'done' ) );
+			return self::end( $entries, $at );
+		}
+		$e['pro']['fresh'] = false;
+		$entries[ $at ]    = $e;
+		return self::pro_round( $entries, $at );
+	}
+
+	/**
+	 * Whether a click with an entrance may begin another round: the guard
+	 * against a loop (A4) with the rounds the entrance needs (PRO_ROUNDS).
+	 *
+	 * @param array $e The entry.
+	 * @return bool
+	 */
+	private static function pro_turn( array $e ) {
+		return (int) $e['pro']['round'] < max( 1, (int) $e['count']['n'] ) + self::PRO_ROUNDS;
+	}
+
+	/**
+	 * A new round of a click with an entrance: its part code over a fresh
+	 * fetching; kept. The next request fetches.
+	 *
+	 * @param array[] $entries The entries.
+	 * @param int     $at      The entry of the click.
+	 * @return string|WP_Error
+	 */
+	private static function pro_round( array $entries, $at ) {
+		$e        = $entries[ $at ];
+		$e['pro'] = array_merge(
+			$e['pro'],
+			array(
+				'part'  => 'code',
+				'round' => (int) $e['pro']['round'] + 1,
+				'from'  => self::goal_taken( $e ),
+				'fetch' => true,
+				'chain' => '',
+			)
+		);
+		$e['moved']     = time();
+		$entries[ $at ] = $e;
+		return self::save( $entries ) ? '' : self::unkept();
+	}
+
+	/**
+	 * The parts of the round of a click with an entrance, as far as one
+	 * request goes (H1 of the probe K1): a fetching where one goes on or the
+	 * part before wrote; then the part where it stands: code and content one
+	 * step of the entrance (never after a fetching in the same request),
+	 * the chain one piece (begun over the entrance fetched, or of the
+	 * question); a part with nothing to do is left out and the next goes on
+	 * in the same request. After the part content the round is at its end
+	 * (pro_next()).
+	 *
+	 * @param array[]     $entries The entries.
+	 * @param int         $at      The entry of the click.
+	 * @param object|null $fetcher See step().
+	 * @param array|null  $in      The entrance read in this request (of the question), null for none.
+	 * @return string|WP_Error
+	 */
+	private static function pro_go( array $entries, $at, $fetcher, $in = null ) {
+		$fetched = false;
+		for ( $turn = 0; $turn < 6; $turn++ ) {
+			$e = $entries[ $at ];
+			if ( ! empty( $e['fetch'] ) || ! empty( $e['pro']['fetch'] ) ) {
+				if ( $fetched ) {
+					break;
+				}
+				$begin             = empty( $e['fetch'] );
+				$e['fetch']        = true;
+				$e['pro']['fetch'] = false;
+				$said              = $begin ? AB_MCP_Sync_Pickup::begin( true, $fetcher, self::namer() ) : AB_MCP_Sync_Pickup::go_on( $fetcher, self::namer() );
+				$fetched           = true;
+				if ( is_wp_error( $said ) ) {
+					$entries[ $at ] = self::stopped( $e, $said->get_error_message() );
+					break;
+				}
+				$entries[ $at ] = $e;
+				if ( ! self::fetched() ) {
+					break;
+				}
+				$entries[ $at ]['fetch'] = false;
+				$in                      = self::entrance();
+				continue;
+			}
+			$part = (string) $e['pro']['part'];
+			if ( 'chain' === $part ) {
+				$chain = self::pro_chain( $e );
+				if ( '' === (string) $e['pro']['chain'] ) {
+					list( $e, $all, $goes ) = self::goes( $e, $in ?? self::entrance() );
+					if ( null === $all ) {
+						$entries[ $at ] = self::stopped( $e, '' );
+						break;
+					}
+					if ( array() === $goes ) {
+						// Nothing of the pieces: the chain is left out.
+						$e['pro']['part'] = 'content';
+						$entries[ $at ]   = $e;
+						continue;
+					}
+					$entries[ $at ] = $e;
+					return self::chain_begin( $entries, $at, $all, $goes );
+				}
+				if ( null === $chain ) {
+					// Its round stood, its chain never began (B4 after Codex):
+					// the round counts no more, it goes on with a fresh fetching.
+					array_pop( $e['rounds'] );
+					$e['pro']['chain'] = '';
+					$e['pro']['fetch'] = true;
+					$entries[ $at ]    = $e;
+					continue;
+				}
+				if ( $chain['open'] || ( '' === (string) $chain['held'] && (int) $chain['run'] > 0 ) ) {
+					return self::chain_step( $entries, $at, ! $chain['open'] );
+				}
+				$e = self::took( $e );
+				if ( '' !== (string) $chain['held'] || (int) $chain['closed'] > 0 ) {
+					// The chain stopped: so does the click (sentence 16).
+					$entries[ $at ] = self::stopped( $e, (string) $chain['held'] );
+					break;
+				}
+				// Its end: the part content, over a fresh fetching where it wrote.
+				$e['pro']['part']  = 'content';
+				$e['pro']['fetch'] = (int) $chain['done'] > 0;
+				$entries[ $at ]    = $e;
+				continue;
+			}
+			if ( in_array( $part, array( 'code', 'content' ), true ) ) {
+				if ( $fetched ) {
+					// No step of a part after a fetching in the same request (H1).
+					break;
+				}
+				$said = self::part_step( $entries, $at, $part );
+				if ( 'skip' === $said ) {
+					continue;
+				}
+				return 'unkept' === $said ? self::unkept() : '';
+			}
+			return self::pro_next( $entries, $at );
+		}
+		self::save( $entries );
+		return '';
+	}
+
+	/**
+	 * The end of a round of a click with an entrance: a round that took
+	 * nothing the question counted ends the click; else the next round, as
+	 * long as the guard lets it (pro_turn(); else it stops, sentence 16).
+	 *
+	 * @param array[] $entries The entries.
+	 * @param int     $at      The entry of the click.
+	 * @return string|WP_Error
+	 */
+	private static function pro_next( array $entries, $at ) {
+		$e              = self::took( $entries[ $at ] );
+		$entries[ $at ] = $e;
+		if ( self::goal_taken( $e ) <= (int) $e['pro']['from'] ) {
+			return self::end( $entries, $at );
+		}
+		if ( ! self::pro_turn( $e ) ) {
+			$entries[ $at ] = array_merge( self::stopped( $e, '' ), array( 'phase' => 'done' ) );
+			return self::end( $entries, $at );
+		}
+		return self::pro_round( $entries, $at );
+	}
+
+	/**
+	 * One step of the part code or content of the entrance: begins (the
+	 * time) kept before it, so a run a request left before it stood in the
+	 * click is found (pro_found()); $keep enters each run it begins, kept,
+	 * before its first step writes (N2). skip: the part is left out (the
+	 * next part goes on); wrote and end: the part is at its end, the next
+	 * stands (after wrote over a fresh fetching); step: it goes on; a
+	 * refusal stops the click with its sentence (R5: what was written stays
+	 * for the Undo). Without an entrance (its licence ended in the click,
+	 * R4) every part is left out, and what it lists waits (sentence 17).
+	 *
+	 * @param array[] $entries The entries (changed).
+	 * @param int     $at      The entry of the click.
+	 * @param string  $part    code or content.
+	 * @param bool    $finish  Whether it goes on only with an open run of the click.
+	 * @return string skip, step, wrote, end; stop where it stopped the click, unkept where this site did not keep begins.
+	 */
+	private static function part_step( array &$entries, $at, $part, $finish = false ) {
+		$class = self::$entrance;
+		if ( null === $class ) {
+			$said = 'skip';
+		} else {
+			$entries[ $at ]['pro']['begins'] = time();
+			if ( ! self::save( $entries ) ) {
+				// Not kept: no step of the entrance (A2 after Codex).
+				$entries[ $at ]['pro']['begins'] = 0;
+				return 'unkept';
+			}
+			$keep  = static function ( $run_id ) use ( &$entries, $at, $part ) {
+				if ( (int) $run_id < 1 ) {
+					return self::unkept();
+				}
+				$entries[ $at ]['pro']['runs'][ (int) $run_id ] = (string) $part;
+				$entries[ $at ]['pro']['begins']                = 0;
+				return self::save( $entries ) ? true : self::unkept();
+			};
+			$e     = $entries[ $at ];
+			$click = array(
+				'put'    => (string) $e['id'],
+				'user'   => (int) $e['user'],
+				'round'  => (int) $e['pro']['round'],
+				'list'   => (array) $e['pro']['list'],
+				'runs'   => (array) $e['pro']['runs'],
+				'took'   => $e['took'] + (array) $e['pro']['took'],
+				'finish' => (bool) $finish,
+			);
+			$said  = $class::step( (string) $part, $click, $keep );
+			$entries[ $at ]['pro']['begins'] = 0;
+		}
+		$e          = $entries[ $at ];
+		$e['moved'] = time();
+		if ( is_wp_error( $said ) ) {
+			$entries[ $at ] = self::stopped( self::took( $e ), $said->get_error_message() );
+			self::save( $entries );
+			return 'stop';
+		}
+		$said = in_array( $said, self::STEPS, true ) ? $said : 'step';
+		if ( 'step' !== $said && ! $finish ) {
+			$e['pro']['part']  = 'code' === $part ? 'chain' : '';
+			$e['pro']['fetch'] = 'wrote' === $said;
+		}
+		$entries[ $at ] = self::took( $e );
+		if ( 'skip' !== $said ) {
+			self::save( $entries );
+		}
+		return $said;
+	}
+
+	/**
+	 * The chain of the round of a click with an entrance (its print in
+	 * pro); null where none began or it is no longer kept.
+	 *
+	 * @param array $e The entry.
+	 * @return array|null AB_MCP_Transfer_All::put_chains() of it.
+	 */
+	private static function pro_chain( array $e ) {
+		$print = (string) ( $e['pro']['chain'] ?? '' );
+		if ( '' === $print ) {
+			return null;
+		}
+		foreach ( AB_MCP_Transfer_All::put_chains( (string) $e['id'] ) as $one ) {
+			if ( hash_equals( (string) $one['print'], $print ) ) {
+				return $one;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * The entry with the run a step of its entrance began after begins and
+	 * a request left before it stood in the click (N2, as AB_MCP_Transfer_All
+	 * finds that of a piece, A1): a run of the person made since, of the
+	 * type push, that the click does not hold yet, entered with the part
+	 * that stands; begins dropped where none was made. A run that does not
+	 * read leaves it as it is. Reads the runs, writes nothing.
+	 *
+	 * @param array $e The entry.
+	 * @return array
+	 */
+	private static function pro_found( array $e ) {
+		$begins = (int) ( $e['pro']['begins'] ?? 0 );
+		if ( $begins < 1 ) {
+			return $e;
+		}
+		$known = (array) $e['pro']['runs'];
+		foreach ( AB_MCP_Transfer_All::put_chains( (string) $e['id'] ) as $chain ) {
+			$known += array_flip( array_map( 'intval', (array) $chain['runs'] ) );
+		}
+		$found = AB_MCP_Transfer_All::begun_since( (int) $e['user'], $begins, static fn( array $run ): bool => 'push' === $run['type'] && ! isset( $known[ (int) $run['run_id'] ] ) );
+		if ( is_int( $found ) && $found > 0 ) {
+			$e['pro']['runs'][ $found ] = (string) $e['pro']['part'];
+			$e['pro']['begins']         = 0;
+		} elseif ( 0 === $found ) {
+			$e['pro']['begins'] = 0;
+		}
+		return $e;
+	}
+
+	/**
+	 * The runs of the entrance of a click (N5), none without one.
+	 *
+	 * @param array $e The entry.
+	 * @return int[]
+	 */
+	private static function pro_runs( array $e ) {
+		return is_array( $e['pro'] ) ? array_values( array_filter( array_map( 'intval', array_keys( (array) $e['pro']['runs'] ) ) ) ) : array();
+	}
+
 	/**
 	 * The end of a click: phase done, what went live (done), what waits of
 	 * what the question counted (left: sentence 17, without what sentence
@@ -585,7 +1115,10 @@ final class AB_MCP_Put_Live {
 		$e['ended'] = time();
 		$e['done']  = self::went( $e );
 		$kept       = array_diff_key( (array) $e['kept'], $e['took'] );
-		$e['left']  = count( array_diff_key( (array) $e['goal'], $e['took'], $kept ) ) + count( array_intersect_key( (array) $e['again'], $e['goal'] ) ) + (int) $e['wait'];
+		$pro        = is_array( $e['pro'] ) ? (array) $e['pro']['took'] : array();
+		$e['left']  = count( array_diff_key( (array) $e['goal'], $e['took'], $pro, $kept ) ) + count( array_intersect_key( (array) $e['again'], $e['goal'] ) ) + (int) $e['wait'];
+		// What the entrance listed beside the pieces and its runs did not write waits as well (N5).
+		$e['left'] += is_array( $e['pro'] ) ? count( array_diff_key( (array) $e['pro']['list'], (array) $e['goal'], $e['took'], $pro ) ) : 0;
 		$e['named'] = array();
 		foreach ( $kept as $live ) {
 			$post         = $live > 0 ? get_post( (int) $live ) : null;
@@ -634,6 +1167,37 @@ final class AB_MCP_Put_Live {
 				}
 			}
 		}
+		return is_array( $e['pro'] ) ? self::pro_took( $e ) : $e;
+	}
+
+	/**
+	 * The entry with what the runs of its entrance wrote (pro took, N5),
+	 * read once a run is closed (pro seen): the objects of its plan as
+	 * written() reads them, and what the entrance says the run wrote beside
+	 * them (runs(), its units of code), by key.
+	 *
+	 * @param array $e The entry, with pro.
+	 * @return array
+	 */
+	private static function pro_took( array $e ) {
+		$closed = array();
+		foreach ( self::pro_runs( $e ) as $id ) {
+			$keys = isset( $e['pro']['seen'][ $id ] ) ? null : self::written( $id );
+			if ( null !== $keys ) {
+				$closed[ $id ] = $keys;
+			}
+		}
+		$class = array() === $closed ? null : self::$entrance;
+		$said  = null === $class ? array() : $class::runs( array_keys( $closed ) );
+		foreach ( $closed as $id => $keys ) {
+			foreach ( is_array( $said ) && is_array( $said[ $id ] ?? null ) ? $said[ $id ] : array() as $key => $yes ) {
+				if ( is_string( $key ) && '' !== $key && true === $yes ) {
+					$keys[ $key ] = true;
+				}
+			}
+			$e['pro']['seen'][ $id ] = true;
+			$e['pro']['took']       += $keys;
+		}
 		return $e;
 	}
 
@@ -672,24 +1236,42 @@ final class AB_MCP_Put_Live {
 
 	/**
 	 * How many of what the question counted the click took, never more
-	 * than it counted (sentence 9).
+	 * than it counted (sentence 9): of the pieces and what its entrance
+	 * listed beside them (listed_more()), by what its chains and the runs of
+	 * its entrance wrote.
 	 *
 	 * @param array $e The entry.
 	 * @return int
 	 */
 	private static function goal_taken( array $e ) {
-		return min( (int) $e['count']['n'], count( array_intersect_key( (array) $e['took'], (array) $e['goal'] ) ) );
+		if ( ! is_array( $e['pro'] ) ) {
+			return min( (int) $e['count']['n'], count( array_intersect_key( (array) $e['took'], (array) $e['goal'] ) ) );
+		}
+		$took = (array) $e['took'] + (array) $e['pro']['took'];
+		return min( (int) $e['count']['n'] + self::listed_more( $e ), count( array_intersect_key( $took, (array) $e['goal'] + (array) $e['pro']['list'] ) ) );
+	}
+
+	/**
+	 * How many of what the entrance of the click listed are no piece the
+	 * question counts (sentences 9 and 16 count them beside n); 0 without.
+	 *
+	 * @param array $e The entry.
+	 * @return int
+	 */
+	private static function listed_more( array $e ) {
+		return is_array( $e['pro'] ) ? count( array_diff_key( (array) $e['pro']['list'], (array) $e['goal'] ) ) : 0;
 	}
 
 	/**
 	 * The changes that went live with the click, as its chains count them
-	 * (taken over, and what they brought along past the first 50).
+	 * (taken over, and what they brought along past the first 50), and what
+	 * the runs of its entrance wrote (sentence 10, N5).
 	 *
 	 * @param array $e The entry.
 	 * @return int
 	 */
 	private static function went( array $e ) {
-		$done = 0;
+		$done = is_array( $e['pro'] ) ? count( (array) $e['pro']['took'] ) : 0;
 		foreach ( AB_MCP_Transfer_All::put_chains( (string) $e['id'] ) as $chain ) {
 			$done += (int) $chain['done'];
 		}
@@ -718,10 +1300,48 @@ final class AB_MCP_Put_Live {
 	}
 
 	/**
+	 * What the entrance lists for the question (listed() of SEAM, F2):
+	 * list by key (sorted, so the print reads the same twice), groups
+	 * (GROUPS, each 0 or more), new and gone (names, each a text), stay;
+	 * null without an entrance or where it lists nothing it reads.
+	 *
+	 * @param array|null $in The entrance of the person.
+	 * @return array|null
+	 */
+	private static function listed( $in ) {
+		$class = self::$entrance;
+		$said  = null === $class ? null : $class::listed( $in );
+		if ( ! is_array( $said ) ) {
+			return null;
+		}
+		$list = array();
+		foreach ( is_array( $said['list'] ?? null ) ? $said['list'] : array() as $key => $one ) {
+			if ( is_string( $key ) && '' !== $key && is_array( $one ) ) {
+				$list[ $key ] = $one;
+			}
+		}
+		ksort( $list );
+		$groups = array();
+		foreach ( self::GROUPS as $group ) {
+			$groups[ $group ] = max( 0, (int) ( $said['groups'][ $group ] ?? 0 ) );
+		}
+		$names = static fn( $of ): array => array_values( array_filter( array_map( 'strval', array_filter( is_array( $of ) ? $of : array(), 'is_scalar' ) ), 'strlen' ) );
+		return array(
+			'list'   => $list,
+			'groups' => $groups,
+			'new'    => $names( $said['new'] ?? null ),
+			'gone'   => $names( $said['gone'] ?? null ),
+			'stay'   => max( 0, (int) ( $said['stay'] ?? 0 ) ),
+		);
+	}
+
+	/**
 	 * The question over the entrance: report_id, count (counted()), set with
 	 * the fingerprint of the version on the live site of each now, goal with
-	 * what it binds of each (bound()), and the print over report_id, n, m,
-	 * set and the newest run of the site. Null without a done report.
+	 * what it binds of each (bound()), stay and more (Pz), pro (with an
+	 * entrance that lists something: listed() and where its rounds stand,
+	 * none yet), and the print over report_id, n, m, set and the newest run
+	 * of the site, with pro its list as well. Null without a done report.
 	 *
 	 * @param array|null $in The entrance of the person.
 	 * @return array|null
@@ -757,8 +1377,35 @@ final class AB_MCP_Put_Live {
 			// they are there, unseen by the visitors (B8 after Codex).
 			'hidden'    => (int) ( $put['hidden'] ?? 0 ),
 		);
-		$out['print'] = hash( 'sha256', (string) wp_json_encode( array( $out['report_id'], $count['n'], $count['m'], array_map( static fn( array $one ): array => array( (int) $one['pair'], (string) $one['hash'] ), array_values( $set ) ), AB_MCP_Transfer_All::latest() ) ) );
+		$listed       = self::listed( $in );
+		$out['stay']  = null === $listed ? (int) ( $put['stay'] ?? 0 ) : $listed['stay'];
+		$out['more']  = null === $listed ? (int) ( $put['more'] ?? 0 ) : 0;
+		$out['pro']   = null === $listed || array() === $listed['list'] ? null : array_diff_key( $listed, array( 'stay' => true ) ) + self::pro_blank();
+		$printed      = array( $out['report_id'], $count['n'], $count['m'], array_map( static fn( array $one ): array => array( (int) $one['pair'], (string) $one['hash'] ), array_values( $set ) ), AB_MCP_Transfer_All::latest() );
+		$printed      = null === $out['pro'] ? $printed : array_merge( $printed, array( hash( 'sha256', (string) wp_json_encode( $out['pro']['list'] ) ) ) );
+		$out['print'] = hash( 'sha256', (string) wp_json_encode( $printed ) );
 		return $out;
+	}
+
+	/**
+	 * Where the rounds of a click with an entrance stand before «Yes» (pro
+	 * of the entry beside listed()).
+	 *
+	 * @return array
+	 */
+	private static function pro_blank() {
+		return array(
+			'part'   => '',
+			'round'  => 0,
+			'from'   => 0,
+			'fetch'  => false,
+			'chain'  => '',
+			'fresh'  => false,
+			'begins' => 0,
+			'runs'   => array(),
+			'took'   => array(),
+			'seen'   => array(),
+		);
 	}
 
 	/**
@@ -889,7 +1536,7 @@ final class AB_MCP_Put_Live {
 			return true;
 		}
 		foreach ( $parts as $key => $one ) {
-			if ( isset( $e['goal'][ $key ] ) && ! isset( $e['took'][ $key ] ) && ! isset( $e['kept'][ $key ] ) && '' === self::since( (array) $e['goal'][ $key ], self::bound( $one, $source ) ) ) {
+			if ( isset( $e['goal'][ $key ] ) && ! isset( $e['took'][ $key ] ) && ! isset( $e['pro']['took'][ $key ] ) && ! isset( $e['kept'][ $key ] ) && '' === self::since( (array) $e['goal'][ $key ], self::bound( $one, $source ) ) ) {
 				return true;
 			}
 		}
@@ -966,6 +1613,9 @@ final class AB_MCP_Put_Live {
 			'ended'     => 0,
 			'undo'      => null,
 			'undone'    => 0,
+			'stay'      => 0,
+			'more'      => 0,
+			'pro'       => null,
 		);
 	}
 
@@ -1029,7 +1679,7 @@ final class AB_MCP_Put_Live {
 	/**
 	 * The older entries that stay when a new one begins: a click that holds
 	 * others (runs()), and each with a chain «Take over all» still keeps
-	 * (its runs can go back); the others go.
+	 * or with a run of its entrance (its runs can go back); the others go.
 	 *
 	 * @param array[] $entries The entries, the newest first.
 	 * @return array[]
@@ -1037,7 +1687,7 @@ final class AB_MCP_Put_Live {
 	private static function kept( array $entries ) {
 		$out = array();
 		foreach ( $entries as $one ) {
-			if ( self::runs( $one ) || array() !== AB_MCP_Transfer_All::put_chains( (string) $one['id'] ) ) {
+			if ( self::runs( $one ) || array() !== self::pro_runs( $one ) || array() !== AB_MCP_Transfer_All::put_chains( (string) $one['id'] ) ) {
 				$out[] = $one;
 			}
 		}
@@ -1134,8 +1784,14 @@ final class AB_MCP_Put_Live {
 			'held'   => (string) $e['held'],
 			'print'  => (string) $e['print'],
 			'n'      => (int) $e['count']['n'],
+			// What the entrance listed beside the pieces (sentences 9 and 16 count it).
+			'p'      => self::listed_more( $e ),
 			'm'      => (int) $e['count']['m'],
 			'h'      => (int) $e['hidden'],
+			// The sentences of the question on the rest of the copy (F2, Pz).
+			'stay'   => (int) $e['stay'],
+			'more'   => (int) $e['more'],
+			'pro'    => is_array( $e['pro'] ) ? array_intersect_key( $e['pro'], array_flip( array( 'groups', 'new', 'gone' ) ) ) : null,
 			'taken'  => $taken,
 			'done'   => $done,
 			'left'   => (int) $e['left'],

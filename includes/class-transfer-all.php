@@ -1254,20 +1254,27 @@ final class AB_MCP_Transfer_All {
 	 * back; then, at its first step and after it rested or was held, the
 	 * Undo reads its runs anew (backs()): those taken back stay as they
 	 * went, each other with the state of its plan; then one run a step
-	 * (back_one(), the function of «Take all back»).
+	 * (back_one(), the function of «Take all back»). The runs of the
+	 * entrance of the click ($more, N5 of «Pro-Klick») go back with them, by
+	 * age among them, the youngest first.
 	 *
 	 * @param string     $put  The click.
 	 * @param int        $user Its person.
 	 * @param string     $seed The print of the click (the print of the Undo).
 	 * @param array|null $back The Undo as kept; null before its first step.
 	 * @param callable   $keep Keeps the Undo: function ( array $back ), a WP_Error where it was not kept (back_one()).
+	 * @param int[]      $more The runs the entrance of the click made (AB_MCP_Put_Live), none without it.
 	 * @return array{0:array,1:string|WP_Error|null} The Undo and the answer of the step.
 	 */
-	public static function put_back( $put, $user, $seed, $back, callable $keep ) {
+	public static function put_back( $put, $user, $seed, $back, callable $keep, array $more = array() ) {
 		AB_MCP_Transfer::load();
 		$chains = self::chains();
 		$ids    = array();
 		$ended  = false;
+		foreach ( $more as $id ) {
+			$ids[ (int) $id ] = (int) $id;
+		}
+		unset( $ids[0] );
 		foreach ( $chains as $i => $one ) {
 			if ( '' === (string) $put || (string) $put !== (string) ( $one['put'] ?? '' ) ) {
 				continue;
@@ -1780,14 +1787,16 @@ final class AB_MCP_Transfer_All {
 	 * for none. Only one made at most LOCK_TTL after $begins: the step that
 	 * kept begins makes its run while it holds the lock of the chains, so a
 	 * run made later (the row of the piece taken over by hand) is never
-	 * that run (A1 after Codex at the end of P). Reads only.
+	 * that run (A1 after Codex at the end of P). Also for the run a step
+	 * of the entrance of «Put this state live» began (AB_MCP_Put_Live, N2
+	 * of «Pro-Klick»). Reads only.
 	 *
 	 * @param int      $user   The person.
 	 * @param int      $begins When it began.
 	 * @param callable $match  Whether a run of the person is the one.
 	 * @return int|WP_Error
 	 */
-	private static function begun_since( $user, $begins, callable $match ) {
+	public static function begun_since( $user, $begins, callable $match ) {
 		AB_MCP_Transfer::load();
 		$found = 0;
 		$after = 0;

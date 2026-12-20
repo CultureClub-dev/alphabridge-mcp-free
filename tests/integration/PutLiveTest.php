@@ -29,6 +29,14 @@
  * - R6, one object once (H1): an image the copy changed after round 1
  *   does not go in round 2 (sentence 17); the Undo leaves it unused
  *   (sentence 25).
+ * - R7, with an entrance (F2 of «Pro-Klick», an attrappe of the Pro
+ *   part): the question names what else goes live and what stays and
+ *   binds its list; a round asks the part code, then the chain, then the
+ *   part content, an empty part left out; the runs of the entrance stand
+ *   in the click before they write, also after a request ended between,
+ *   and go back with the Undo; a click that stopped goes on with a second
+ *   click; a fetching of the click keeps its names. Without one (test (i)):
+ *   the question counts what stays, and Pz where Pro is offered.
  *
  * @package AlphaBridge_MCP
  */
@@ -49,6 +57,68 @@ use PHPUnit\Framework\TestCase;
 require_once __DIR__ . '/support/trait-sync-media-helpers.php';
 require_once __DIR__ . '/support/class-sync-pickup-test-fetcher.php';
 
+/**
+ * The entrance of «Put this state live» of these cases (F2 of «Pro-Klick»;
+ * AB_MCP_Put_Live::SEAM), an attrappe of the Pro part: what it lists and
+ * what each of its parts does, set by each case; every step and every
+ * question for names noted. The proof at the real Pro is K3 there.
+ */
+final class PutLiveTestEntrance {
+
+	/** @var array[] Each step: part, round, finish, and the chains of the click then (how many, whether the newest is open). */
+	public static $steps = array();
+
+	/** @var string[] The reports names() was asked for. */
+	public static $named = array();
+
+	/** @var array|null What listed() answers. */
+	public static $listed = null;
+
+	/** @var array<string,callable|null> What a part does: function ( array $click, callable $keep ): string|\WP_Error; null: nothing (skip). */
+	public static $parts = array();
+
+	/** Nothing listed, every part empty, nothing noted. */
+	public static function reset(): void {
+		self::$steps  = array();
+		self::$named  = array();
+		self::$listed = null;
+		self::$parts  = array(
+			'code'    => null,
+			'content' => null,
+		);
+	}
+
+	public static function names( $report_id ) {
+		self::$named[] = (string) $report_id;
+		return null;
+	}
+
+	public static function listed( $in ) {
+		return self::$listed;
+	}
+
+	public static function step( $part, array $click, callable $keep ) {
+		$chains        = AB_MCP_Transfer_All::put_chains( (string) $click['put'] );
+		self::$steps[] = array(
+			'part'   => (string) $part,
+			'round'  => (int) $click['round'],
+			'finish' => (bool) $click['finish'],
+			'chains' => count( $chains ),
+			'open'   => (bool) ( $chains[0]['open'] ?? false ),
+		);
+		$fn = self::$parts[ $part ] ?? null;
+		return null === $fn ? 'skip' : $fn( $click, $keep );
+	}
+
+	public static function runs( array $ids ): array {
+		return array();
+	}
+
+	public static function accept_back( $run_id ): array {
+		return array();
+	}
+}
+
 final class PutLiveTest extends TestCase {
 
 	use SyncMediaHelpers {
@@ -65,6 +135,8 @@ final class PutLiveTest extends TestCase {
 	private const UNCLEAR = 3;
 
 	protected function tearDown(): void {
+		AB_MCP_Put_Live::admit( null );
+		PutLiveTestEntrance::reset();
 		AB_MCP_Sync_Pickup::$clock = null;
 		AB_MCP_Sync_Pickup::cancel();
 		\AB_MCP_Test_Seam::restore_all();
@@ -1473,5 +1545,376 @@ final class PutLiveTest extends TestCase {
 		self::assertNotSame( 'Live. Your visitors see it now.', end( $said ), 'The child it counted is open on page two.' );
 		self::assertNotEmpty( $click['stop'] );
 		self::assertStringContainsString( 'Stopped after 1 of 2 changes. To go on, click Put this state live. To take back what went live, click Undo.', self::card() );
+	}
+
+	/* ---------------------------------- R7: with an entrance (F2 of «Pro-Klick») */
+
+	/** The attrappe admitted as the entrance, listing $listed. */
+	private static function entrance( ?array $listed ): void {
+		PutLiveTestEntrance::reset();
+		PutLiveTestEntrance::$listed = $listed;
+		self::assertTrue( AB_MCP_Put_Live::admit( PutLiveTestEntrance::class ) );
+	}
+
+	/** What the attrappe lists: $keys, with groups, names and what stays. */
+	private static function listing( array $keys, array $over = array() ): array {
+		return array_replace(
+			array(
+				'list'   => array_fill_keys( $keys, array( 'group' => 'design' ) ),
+				'groups' => array(
+					'design'   => 2,
+					'plugins'  => 1,
+					'settings' => 3,
+				),
+				'new'    => array( 'Akismet', 'Astra' ),
+				'gone'   => array( 'Hello Dolly' ),
+				'stay'   => 5,
+			),
+			$over
+		);
+	}
+
+	/** The entrance of the person now, as the click reads it. */
+	private static function entrance_now(): array {
+		$in = AB_MCP_Transfer::entrance( (string) \AB_MCP_Sync_Anchor::active()['source_id'] );
+		self::assertIsArray( $in );
+		return $in;
+	}
+
+	/**
+	 * A part of the attrappe that takes the page $slug over as a run of the
+	 * entrance, as Pro takes its entries: begun (nothing written), entered
+	 * with $keep, only then gone on with; on with the run of its part the
+	 * click holds; skip once that run closed.
+	 */
+	private static function take_piece( string $slug ): callable {
+		return static function ( array $click, callable $keep ) use ( $slug ) {
+			$run = 0;
+			foreach ( $click['runs'] as $id => $part ) {
+				$run = 'code' === $part ? (int) $id : $run;
+			}
+			if ( $run > 0 && in_array( (string) AB_MCP_Sync_Run::get( $run )['state'], AB_MCP_Sync_Schema::CLOSED, true ) ) {
+				return 'skip';
+			}
+			if ( $run < 1 ) {
+				$in    = self::entrance_now();
+				$piece = array_column( $in['pieces'], null, 'n' )[ self::n_of( $in, $slug ) ];
+				$begun = AB_MCP_Transfer::begin_piece( (string) $in['report']['report_id'], (int) $piece['n'], (string) $piece['form'], true );
+				if ( is_wp_error( $begun ) ) {
+					return $begun;
+				}
+				$kept = $keep( (int) $begun['run_id'] );
+				if ( true !== $kept ) {
+					return $kept;
+				}
+				$run = (int) $begun['run_id'];
+			}
+			AB_MCP_Transfer::go_on( $run );
+			return in_array( (string) AB_MCP_Sync_Run::get( $run )['state'], AB_MCP_Sync_Schema::CLOSED, true ) ? 'wrote' : 'step';
+		};
+	}
+
+	/** The parts the attrappe was asked for, each «part round». */
+	private static function steps(): array {
+		return array_map( static fn( array $one ): string => $one['part'] . ' ' . $one['round'], PutLiveTestEntrance::$steps );
+	}
+
+	/**
+	 * Test (ii) of «Pro-Klick», F2 (N2 to N5, T6 Vollständigkeit, T3 (6)).
+	 * Prüft, with two new pages on the copy and an entrance that lists one
+	 * of them and a setting: the question names the groups, the names and
+	 * what stays, and binds the list (a list changed before «Yes» writes
+	 * nothing, sentence 18); after «Yes» the round asks the part code
+	 * before any chain (it takes neu2 over in a run of its own, kept in the
+	 * click before it writes), then the chain takes neu1 only (neu2 the
+	 * entrance wrote), then the part content after the chain closed (empty:
+	 * left out); a second round ends the click, which counts what the
+	 * entrance wrote (sentence 10: 2 changes) and what it listed and did
+	 * not write (sentence 17). «Undo» takes the run of the entrance back
+	 * with that of the chain, the youngest first, also after a request
+	 * ended with the way back of the run of the entrance begun and not in
+	 * the Undo (entered, once); both pages in the trash, sentence 14.
+	 * Sonst: red at d5c0219a (no entrance).
+	 */
+	public function testWithAnEntranceTheRoundAsksCodeChainContentInOrderAndUndoTakesItsRunsBack(): void {
+		$b = self::new_pages( 2 );
+		self::entrance( self::listing( array( 'post|' . (int) $b['neu2'], 'option|blogdescription' ) ) );
+		PutLiveTestEntrance::$parts['code'] = self::take_piece( 'neu2' );
+		$runs  = self::runs();
+		$click = self::asked();
+		self::assertSame( array( 'n' => 2, 'm' => 0 ), $click['count'] );
+		self::assertSame( array( 'option|blogdescription', 'post|' . (int) $b['neu2'] ), array_keys( $click['pro']['list'] ) );
+		self::assertStringContainsString( 'Put this state live? 2 changes from the copy become visible to your visitors. Also going live: 2 design changes, 1 plugin, 3 settings. New versions go live for: Akismet, Astra. Removed from the live site (kept in a backup): Hello Dolly. 5 changes stay as they are on the live site. See why under More settings → Takeover. Undo puts files, plugins and the theme back. Some new things can stay, such as a new menu link or settings a plugin made when it was turned on.', self::card() );
+		self::assertStringNotContainsString( 'With Pro,', self::card() );
+		self::assertSame( array(), PutLiveTestEntrance::$steps, 'No part before «Yes».' );
+
+		// The list stands in the print: another list after the question writes nothing.
+		PutLiveTestEntrance::$listed = self::listing( array( 'post|' . (int) $b['neu2'] ) );
+		self::assertSame( 'Putting live did not work: the copy or the live site changed in the meantime. Nothing was put live. Click Put this state live again.', self::put( 'go', (string) $click['print'] ) );
+		self::assertSame( $runs, self::runs() );
+		self::assertSame( array(), PutLiveTestEntrance::$steps );
+		PutLiveTestEntrance::$listed = self::listing( array( 'post|' . (int) $b['neu2'], 'option|blogdescription' ) );
+		$click                       = self::asked();
+
+		$said  = self::put_live( (string) $click['print'] );
+		$click = self::click_now();
+		self::assertSame( 'done', $click['phase'], (string) wp_json_encode( array( $click['held'], $click['pro'] ) ) );
+		self::assertEmpty( $click['stop'] );
+		self::assertSame( array( 'code 1', 'content 1', 'code 2', 'content 2' ), self::steps() );
+		self::assertSame( 0, PutLiveTestEntrance::$steps[0]['chains'], 'The part code before any chain.' );
+		self::assertSame( array( 1, false ), array( PutLiveTestEntrance::$steps[1]['chains'], PutLiveTestEntrance::$steps[1]['open'] ), 'The part content after the chain, which ended.' );
+		$pro = array_keys( $click['pro']['runs'] );
+		self::assertCount( 1, $pro );
+		self::assertSame( 'code', $click['pro']['runs'][ $pro[0] ] );
+		self::assertSame( array( 'post|' . (int) $b['neu2'] => true ), $click['pro']['took'] );
+		$chain = self::click_runs( (string) $click['id'] );
+		self::assertCount( 1, $chain, 'The chain took neu1 only.' );
+		self::assertGreaterThan( $pro[0], $chain[0], 'The run of the entrance first.' );
+		self::assertSame( array( 'neu1', 'neu2' ), self::published() );
+		self::assertSame( 'Live. Your visitors see it now.', end( $said ) );
+		$text = self::card();
+		self::assertMatchesRegularExpression( '/Put live \d{4}-\d{2}-\d{2} \d{2}:\d{2} \(2 changes\) · Undo/', $text );
+		self::assertStringContainsString( ( 1 + self::UNCLEAR ) . ' changes did not go live.', $text, 'The setting the entrance listed and did not write waits.' );
+
+		// «Undo»: the youngest first (the chain), then the run of the entrance,
+		// whose way back a request left begun and outside the Undo.
+		self::assertSame( '', AB_MCP_Put_Live::undo( (string) $click['print'], true ) );
+		$undo = self::click_now()['undo'];
+		self::assertSame( array( $chain[0], $pro[0] ), array_map( 'intval', array_column( $undo['runs'], 'run' ) ), 'The youngest first, the run of the entrance with them.' );
+		self::assertSame( array( 'back', '' ), array_column( $undo['runs'], 'is' ) );
+		$one = $undo['runs'][1];
+		self::keep_click( array( 'undo' => array( 'runs' => array( 1 => array( 'begins' => time() ) ) ) ) );
+		$way = \AB_MCP_Transfer::begin_run_back( (int) $one['run'], (string) $one['state'], true, $one['steps'] ?? null );
+		self::assertIsInt( $way, is_wp_error( $way ) ? $way->get_error_message() : '' );
+		self::undo_all( (string) $click['print'] );
+		self::assertSame( $way, (int) self::click_now()['undo']['runs'][1]['way'], 'Entered, not begun twice.' );
+		self::assertGreaterThan( 0, (int) self::click_now()['undone'] );
+		self::assertSame( array( $chain[0] => 1, $pro[0] => 1 ), self::ways( array( $chain[0], $pro[0] ) ), 'Each run once.' );
+		self::assertSame( array(), self::published() );
+		self::assertStringContainsString( 'Undone. Your live site is as it was before.', self::card() );
+	}
+
+	/**
+	 * F2 of «Pro-Klick» (the question at class-put-live.php «No new pages,
+	 * posts or media», empty parts). Prüft, with nothing new on the copy and
+	 * an entrance that lists a setting: the click asks (no «No new pages,
+	 * posts or media on the copy yet.»), «Also going live: 1 setting.»
+	 * without sentence 6;
+	 * after «Yes» the part code takes a step and ends without writing, the
+	 * chain is left out (no chain, no fetching since nothing was written),
+	 * the part content is left out, and the click ends with what the
+	 * entrance listed in sentence 17.
+	 * Sonst: red at d5c0219a, the click ends without a question.
+	 */
+	public function testWithAnEntranceAndNoPieceTheClickAsksAndLeavesEmptyPartsOut(): void {
+		self::pair();
+		AB_MCP_Transfer::load();
+		self::fetch();
+		self::entrance(
+			self::listing(
+				array( 'option|blogdescription' ),
+				array(
+					'groups' => array( 'settings' => 1 ),
+					'new'    => array(),
+					'gone'   => array(),
+					'stay'   => 0,
+				)
+			)
+		);
+		$calls                                 = 0;
+		PutLiveTestEntrance::$parts['code'] = static function () use ( &$calls ): string {
+			return 1 === ++$calls ? 'step' : 'end';
+		};
+		$click = self::asked();
+		self::assertSame( 0, $click['count']['n'] );
+		$text = self::card();
+		self::assertStringContainsString( 'Put this state live? Also going live: 1 setting. Undo puts', $text, 'No sentence 6 without a piece.' );
+		self::assertStringNotContainsString( 'stay as', $text );
+		$report = (string) self::entrance_now()['report']['report_id'];
+
+		self::put_live( (string) $click['print'] );
+		$click = self::click_now();
+		self::assertSame( 'done', $click['phase'], (string) wp_json_encode( array( $click['held'], $click['pro'] ) ) );
+		self::assertSame( array( 'code 1', 'code 1', 'content 1' ), self::steps() );
+		self::assertSame( array(), AB_MCP_Transfer_All::put_chains( (string) $click['id'] ), 'The chain is left out.' );
+		self::assertSame( $report, (string) self::entrance_now()['report']['report_id'], 'Nothing written, nothing fetched anew.' );
+		self::assertSame( 1, (int) $click['pro']['round'] );
+		self::assertStringContainsString( ( 1 + self::UNCLEAR ) . ' changes did not go live.', self::card() );
+	}
+
+	/**
+	 * T3 (1) and R1 of «Pro-Klick», N2. Prüft, with two new pages and an
+	 * entrance whose part code takes neu2: a request ended after the
+	 * entrance began its run and before that run stood in the click (begins
+	 * kept, the run made): the next step enters that run and goes on with
+	 * it, no second run; the part ends, the click stands between two parts
+	 * (the chain next, over a fresh fetching). «Undo» there takes the run of
+	 * the entrance back whole, live as before the click, sentence 14.
+	 * Sonst: red at d5c0219a (no entrance).
+	 */
+	public function testARequestEndedBetweenTwoPartsLeavesTheUndoWhole(): void {
+		$b = self::new_pages( 2 );
+		self::entrance( self::listing( array( 'post|' . (int) $b['neu2'] ) ) );
+		$first                              = true;
+		$take                               = self::take_piece( 'neu2' );
+		PutLiveTestEntrance::$parts['code'] = static function ( array $click, callable $keep ) use ( &$first, $take ) {
+			if ( $first ) {
+				// A step that began nothing yet.
+				$first = false;
+				return 'step';
+			}
+			return $take( $click, $keep );
+		};
+		$before = self::live_now();
+		$click  = self::asked();
+		self::assertSame( '', self::put( 'go', (string) $click['print'] ) );
+		self::assertSame( 'code', self::click_now()['pro']['part'] );
+
+		// The run begun, begins kept, not in the click.
+		self::keep_click( array( 'pro' => array( 'begins' => time() ) ) );
+		$in    = self::entrance_now();
+		$piece = array_column( $in['pieces'], null, 'n' )[ self::n_of( $in, 'neu2' ) ];
+		$begun = AB_MCP_Transfer::begin_piece( (string) $in['report']['report_id'], (int) $piece['n'], (string) $piece['form'], true );
+		self::assertIsArray( $begun, is_wp_error( $begun ) ? $begun->get_error_message() : '' );
+		$run = (int) $begun['run_id'];
+		$all = self::runs();
+		self::assertSame( '', self::put() );
+		$e = self::click_now();
+		self::assertSame( array( $run => 'code' ), $e['pro']['runs'], 'Its run entered.' );
+		self::assertSame( $all, self::runs(), 'No second run.' );
+		self::assertSame( 'closed_done', AB_MCP_Sync_Run::get( $run )['state'] );
+		self::assertSame( array( 'chain', true ), array( $e['pro']['part'], $e['pro']['fetch'] ), 'Between two parts.' );
+		self::assertSame( array(), AB_MCP_Transfer_All::put_chains( (string) $e['id'] ) );
+		self::assertSame( array( 'neu2' ), self::published() );
+
+		self::undo_all( (string) $click['print'] );
+		self::assertGreaterThan( 0, (int) self::click_now()['undone'] );
+		self::assertSame( array( $run => 1 ), self::ways( array( $run ) ) );
+		self::assertSame( array(), self::published() );
+		foreach ( $before as $id => $as ) {
+			self::assertSame( $as, self::as_is( $id ), (string) $id );
+		}
+		self::assertStringContainsString( 'Undone. Your live site is as it was before.', self::card() );
+	}
+
+	/**
+	 * T3 (5) of «Pro-Klick», R5. Prüft, with a new page and an entrance
+	 * whose part content refuses once: the chain puts neu1 live, then the
+	 * click stops with the sentence of the entrance (sentence 16 counts
+	 * what it listed beside the piece); a second click on «Put this state
+	 * live» goes on with a new round over a fresh fetching, which asks the
+	 * parts again and ends the click (sentence 13).
+	 * Sonst: red at d5c0219a (no entrance).
+	 */
+	public function testAClickWhoseEntranceStoppedGoesOnWithASecondClick(): void {
+		self::new_pages( 1 );
+		self::entrance( self::listing( array( 'option|blogdescription' ) ) );
+		$refused                               = false;
+		PutLiveTestEntrance::$parts['content'] = static function () use ( &$refused ) {
+			if ( $refused ) {
+				return 'skip';
+			}
+			$refused = true;
+			return new \WP_Error( 'ab_it_entrance', 'The entrance stopped. Click Put this state live again.' );
+		};
+		$click = self::asked();
+		self::put_live( (string) $click['print'] );
+		$e = self::click_now();
+		self::assertSame( 'take', $e['phase'] );
+		self::assertNotEmpty( $e['stop'] );
+		self::assertSame( 'The entrance stopped. Click Put this state live again.', $e['held'] );
+		self::assertSame( array( 'neu1' ), self::published() );
+		self::assertStringContainsString( 'Stopped after 1 of 2 changes. The entrance stopped. Click Put this state live again. To go on, click Put this state live.', self::card() );
+
+		$said = array( self::put() );
+		for ( $i = 0; $i < 200 && 'take' === self::click_now()['phase']; $i++ ) {
+			$said[] = self::put();
+		}
+		$e = self::click_now();
+		self::assertSame( 'done', $e['phase'], (string) wp_json_encode( array( $e['held'], $e['pro'] ) ) );
+		self::assertEmpty( $e['stop'] );
+		self::assertSame( array( 'code 1', 'content 1', 'code 2', 'content 2' ), self::steps() );
+		self::assertSame( 'Live. Your visitors see it now.', end( $said ) );
+		self::assertSame( array( 'neu1' ), self::published() );
+	}
+
+	/**
+	 * F2 of «Pro-Klick» (N1, the hint of the Lead on «Fetch the state from
+	 * staging»). Prüft: the fetching a click with an entrance begins keeps
+	 * the names of the click, so where the button «Fetch the state from
+	 * staging» (go_on() without names) goes on with it to its end, the
+	 * entrance is asked for the report all the same; a fetching the button
+	 * begins itself names nothing, as before.
+	 * Sonst: red at d5c0219a, the entrance is never asked and the packages
+	 * of the Pro part are missing.
+	 */
+	public function testAFetchingOfTheClickKeepsItsNamesWhereTheButtonGoesOnWithIt(): void {
+		self::new_pages( 1 );
+		self::entrance( self::listing( array( 'option|blogdescription' ) ) );
+		$t                         = 0.0;
+		AB_MCP_Sync_Pickup::$clock = static function () use ( &$t ) {
+			return $t += 30.0;
+		};
+		self::assertSame( '', self::put() );
+		self::assertSame( 'check', self::click_now()['phase'] );
+		self::assertNotSame( 'done', AB_MCP_Sync_Pickup::state()['stage'], 'One step per request.' );
+		self::assertSame( array(), PutLiveTestEntrance::$named );
+		$fetcher = new SyncPickupTestFetcher( array(), true );
+		for ( $i = 0; $i < 60 && 'done' !== AB_MCP_Sync_Pickup::state()['stage']; $i++ ) {
+			$said = AB_MCP_Sync_Pickup::go_on( $fetcher );
+			self::assertIsString( $said, is_wp_error( $said ) ? $said->get_error_message() : '' );
+		}
+		$report = (string) self::entrance_now()['report']['report_id'];
+		self::assertSame( array( $report ), PutLiveTestEntrance::$named, 'Asked once, for the report of the fetching.' );
+
+		$said = AB_MCP_Sync_Pickup::begin( true, $fetcher );
+		for ( $i = 0; $i < 60 && is_string( $said ) && 'done' !== AB_MCP_Sync_Pickup::state()['stage']; $i++ ) {
+			$said = AB_MCP_Sync_Pickup::go_on( $fetcher );
+		}
+		self::assertSame( 'done', AB_MCP_Sync_Pickup::state()['stage'] );
+		self::assertNotSame( $report, (string) self::entrance_now()['report']['report_id'] );
+		self::assertSame( array( $report ), PutLiveTestEntrance::$named, 'The fetching of the button names nothing.' );
+	}
+
+	/**
+	 * Test (i) of «Pro-Klick», second part (E3, Pz). Prüft, without an
+	 * entrance, with a new page on the copy, a plugin the copy has in
+	 * another version (no pair) and one only the copy has: the question
+	 * counts them in the sentence of what stays, with the way to «More
+	 * settings» → «Takeover», and where Pro is offered Pz with «Get Pro»
+	 * for the plugin a takeover would make; where Pro runs no Pz; the click
+	 * puts only the page live, the plugins stay as they are.
+	 * Sonst: red at d5c0219a, the question says nothing of them.
+	 */
+	public function testTheQuestionOfFreeNamesTheUnitsAsStayingWithTheWay(): void {
+		self::new_pages( 1 );
+		\AB_MCP_IT_Code::clear();
+		try {
+			\AB_MCP_IT_Code::put( 'a', 'plugin', 'ab-it-inaktiv', '1.0.0' );
+			\AB_MCP_IT_Code::put( 'b', 'plugin', 'ab-it-inaktiv', '1.1.0' );
+			\AB_MCP_IT_Code::put( 'b', 'plugin', 'ab-it-aktiv', '1.0.0' );
+			$click = self::asked();
+			self::assertSame( 1, $click['count']['n'] );
+			self::assertNull( $click['pro'] );
+			self::assertGreaterThanOrEqual( 2, $click['stay'], 'Both plugins stay.' );
+			self::assertGreaterThanOrEqual( 1, $click['more'], 'The plugin only the copy has would go with Pro.' );
+			$html = AB_MCP_Transfer_View::put_html( AB_MCP_Transfer::view() );
+			$text = self::text( $html );
+			self::assertStringContainsString( sprintf( 'With Pro, %d more change%s (design, plugins, settings) go%s live with this button. Get Pro', $click['more'], 1 === $click['more'] ? '' : 's', 1 === $click['more'] ? 'es' : '' ), $text );
+			self::assertStringContainsString( sprintf( '%d changes stay as they are on the live site. See why under More settings → Takeover.', $click['stay'] ), $text );
+			self::assertStringContainsString( '<a href="#' . AB_MCP_Transfer::ANCHOR . '">' . $click['stay'] . ' changes stay as they are', $html );
+			\AB_MCP_IT_Edition::pro();
+			$text = self::card();
+			self::assertStringNotContainsString( 'With Pro,', $text );
+			self::assertStringContainsString( $click['stay'] . ' changes stay as they are on the live site.', $text );
+			\AB_MCP_IT_Edition::reset();
+			self::put_live( (string) $click['print'] );
+			self::assertSame( 'done', self::click_now()['phase'] );
+			self::assertSame( array( 'neu1' ), self::published() );
+			self::assertSame( '1.0.0', \AB_MCP_IT_Code::fassung( 'a', 'plugin', 'ab-it-inaktiv' ) );
+			self::assertSame( '', \AB_MCP_IT_Code::fassung( 'a', 'plugin', 'ab-it-aktiv' ), 'Not made on the live site.' );
+		} finally {
+			\AB_MCP_IT_Code::clear();
+		}
 	}
 }

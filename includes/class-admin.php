@@ -1221,11 +1221,12 @@ class AB_MCP_Admin {
 	 * site has it or tries it right now. Every other value, an expired
 	 * licence and one that is not a string included, reads as the free
 	 * edition, as it does in the site's self-description. The one place of
-	 * this class that compares the edition.
+	 * this class that compares the edition; the question of «Put this state
+	 * live» asks it for Pz (AB_MCP_Transfer_View, F2 of «Pro-Klick»).
 	 *
 	 * @return bool
 	 */
-	private static function pro_offered() {
+	public static function pro_offered() {
 		$edition = apply_filters( 'ab_mcp_site_edition', 'free' );
 		return ! ( is_string( $edition ) && in_array( $edition, array( 'pro', 'agency', 'trial' ), true ) );
 	}
