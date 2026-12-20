@@ -908,6 +908,11 @@
 			if ( status ) {
 				status.textContent = res.data.status || '';
 			}
+			// Small under the state line: since when and by whom.
+			var since = card.querySelector( '.ab-preview-since' );
+			if ( since ) {
+				since.textContent = res.data.since || '';
+			}
 			// The loader for the requests WordPress serves without plugins:
 			// where switching on could not write it, the answer carries the
 			// note and the file to create; shown at once, as a reload would.
