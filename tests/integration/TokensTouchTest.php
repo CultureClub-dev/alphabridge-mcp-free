@@ -20,6 +20,13 @@
  * - A change of the role under the lock (the report of a staging copy)
  *   takes the «no more» back on the list as stored
  *   (AB_MCP_Staging_Gate::clear_never_marks()).
+ * - A connection made over OAuth while the click cleans up (add_token()
+ *   has read the list, the click comes before it writes) brings none of
+ *   the removed connections back: the click finds the lock held and says
+ *   so (GitHub-Codex at b4076aa8, A).
+ * - A «no more» asked for the role the site had before a change of the
+ *   role that finished between the question and the lock is not noted;
+ *   the next call is asked again (GitHub-Codex at b4076aa8, B).
  *
  * @package AlphaBridge_MCP
  */
@@ -32,6 +39,7 @@ use AB_MCP_Admin;
 use AB_MCP_Auth;
 use AB_MCP_IT_Sites;
 use AB_MCP_Settings;
+use AB_MCP_Staging;
 use AB_MCP_Staging_Gate;
 use AB_MCP_Sync_Copy;
 use AB_MCP_Sync_Order;
@@ -365,5 +373,80 @@ final class TokensTouchTest extends TestCase {
 
 		self::assertSame( array( $hash ), array_keys( self::stored() ), 'The change of the role brought removed connections back.' );
 		self::assertArrayNotHasKey( AB_MCP_Staging_Gate::FIELD_NEVER, self::entry( $hash ), 'The «no more» stayed.' );
+	}
+
+	public function testAConnectionMadeOverOauthWhileTheClickCleansUpBringsNoRemovedConnectionBack(): void {
+		list( $gone, $live ) = self::pushed();
+		$hash                = hash( 'sha256', $live );
+		$notice              = null;
+		// The token endpoint has read the list and made the entry; the click
+		// comes, in another request, the moment before add_token() writes.
+		add_filter(
+			'pre_update_option_' . AB_MCP_Settings::OPT_TOKENS,
+			static function ( $value ) use ( &$notice ) {
+				if ( null === $notice ) {
+					$notice = '';
+					$notice = self::click();
+				}
+				return $value;
+			}
+		);
+		$made = AB_MCP_Settings::add_token( (int) AB_MCP_IT_Sites::site( 'a' )['admin']['user_id'], 'Claude · OAuth', 'full', 0, 'client-1' );
+		remove_all_filters( 'pre_update_option_' . AB_MCP_Settings::OPT_TOKENS );
+		$new = hash( 'sha256', $made );
+
+		$stored = self::stored();
+		self::assertArrayHasKey( $new, $stored, 'The new connection was not stored.' );
+		if ( 'left_out_removed' === $notice ) {
+			self::assertSame( array( $hash, $new ), array_keys( $stored ), 'The click said «removed», and the new connection brought them back.' );
+		}
+		self::assertSame( 'left_out_busy', $notice, 'The click while the new connection is written.' );
+		self::assertSame( array_merge( $gone, array( $hash, $new ) ), array_keys( $stored ), 'The click that said «busy» removed something.' );
+
+		// The next click removes them; the new connection stays.
+		self::assertSame( 'left_out_removed', self::click() );
+		self::assertSame( array( $hash, $new ), array_keys( self::stored() ) );
+	}
+
+	public function testANoMoreAskedForTheRoleBeforeAChangeOfTheRoleIsNotNoted(): void {
+		$admin = (int) AB_MCP_IT_Sites::site( 'a' )['admin']['user_id'];
+		self::assertIsArray( AB_MCP_Staging::save( AB_MCP_Staging::ROLE_PRODUCTION, '', null, $admin, AB_MCP_Staging::SOURCE_FORM ) );
+		$live = AB_MCP_Settings::add_token( $admin, 'Claude' );
+		$hash = hash( 'sha256', $live );
+		// Asked before, longer ago than ACK_DAYS: the gate asks again and offers «no more».
+		self::assertTrue( AB_MCP_Settings::update_token_fields( $hash, array( AB_MCP_Staging_Gate::FIELD_ACK => time() - ( AB_MCP_Staging_Gate::ACK_DAYS + 1 ) * DAY_IN_SECONDS ) ) );
+		self::assertSame( $admin, AB_MCP_Auth::verify_token( $live ) );
+		self::assertIsArray( AB_MCP_Staging_Gate::gate( 'wp_update_post', array(), array() ) );
+
+		// The person answers «no more» for the site as production site; the
+		// role changes in another request the moment before the gate takes
+		// the lock of the connections.
+		$changed = false;
+		$filter  = static function ( $query ) use ( &$changed, $admin ) {
+			if ( ! $changed && 0 === strpos( (string) $query, 'INSERT IGNORE' ) && false !== strpos( (string) $query, AB_MCP_Sync_Copy::OPTION_LOCK ) ) {
+				$changed = true;
+				self::assertIsArray( AB_MCP_Staging::save( AB_MCP_Staging::ROLE_UNCONFIRMED, '', null, $admin, AB_MCP_Staging::SOURCE_FORM ) );
+			}
+			return $query;
+		};
+		add_filter( 'query', $filter );
+		try {
+			$answer = AB_MCP_Staging_Gate::gate(
+				'wp_update_post',
+				array(),
+				array(
+					AB_MCP_Staging_Gate::PARAM          => true,
+					AB_MCP_Staging_Gate::PARAM_REMINDER => AB_MCP_Staging_Gate::REMINDER_NEVER,
+				)
+			);
+		} finally {
+			remove_filter( 'query', $filter );
+		}
+		self::assertTrue( $answer, 'The person chose to go ahead: the call runs.' );
+		self::assertTrue( $changed, 'The role was not changed between the question and the lock.' );
+		self::assertSame( AB_MCP_Staging::ROLE_UNCONFIRMED, AB_MCP_Staging::role() );
+
+		self::assertArrayNotHasKey( AB_MCP_Staging_Gate::FIELD_NEVER, self::entry( $hash ), 'The «no more» asked for the role before the change was noted.' );
+		self::assertIsArray( AB_MCP_Staging_Gate::gate( 'wp_update_post', array(), array() ), 'The next call is asked again.' );
 	}
 }

@@ -977,9 +977,10 @@ class AB_MCP_Settings {
 	 * AB_MCP_Staging::save_locked(), AB_MCP_Staging_Gate::on_role_changed()).
 	 * Every writer of OPTION_TOKENS that runs in a request no person in
 	 * wp-admin started (the AI requests, OAuth) goes through here (the
-	 * steering, 20.12.2026); add_token(), rotate_token(), rename_token()
-	 * and delete_token() read the list fresh just before they write
-	 * (fresh_tokens()), without the lock.
+	 * steering, 20.12.2026); add_token() and delete_token(), which answer
+	 * OAuth requests, wait for the lock a little (change_tokens_waiting());
+	 * rotate_token() and rename_token() (wp-admin only) read the list
+	 * fresh just before they write (fresh_tokens()), without the lock.
 	 *
 	 * @param callable $change Gets the list as stored; gives the list to
 	 *                         write, or null where nothing is to change.
@@ -1002,6 +1003,32 @@ class AB_MCP_Settings {
 			return get_option( self::OPT_TOKENS, array() ) === $tokens ? $tokens : false;
 		};
 		return ! $held && class_exists( 'AB_MCP_Staging' ) ? AB_MCP_Staging::locked( $body ) : call_user_func( $body );
+	}
+
+	/**
+	 * change_tokens() for add_token() and delete_token(): they answer OAuth
+	 * requests and have no way to tell the client «not now», so the lock is
+	 * tried again every 0.1 seconds, for about two seconds (GitHub-Codex at
+	 * b4076aa8: an entry made or removed over OAuth while «Remove old
+	 * connections» cleans up brought the removed ones back). Where a long
+	 * work on the pair holds it all that time, the change is written as
+	 * before, without the lock, on the list read fresh: the named limit.
+	 * While the lock is held, the click cannot clean up either
+	 * (left_out_busy).
+	 *
+	 * @param callable $change See change_tokens().
+	 * @return array|null|false See change_tokens(); never the refusal.
+	 */
+	private static function change_tokens_waiting( callable $change ) {
+		$until = microtime( true ) + 2;
+		do {
+			$done = self::change_tokens( $change );
+			if ( ! is_wp_error( $done ) ) {
+				return $done;
+			}
+			usleep( 100000 );
+		} while ( microtime( true ) < $until );
+		return self::change_tokens( $change, true );
 	}
 
 	/**
@@ -1059,12 +1086,15 @@ class AB_MCP_Settings {
 			'last_used' => 0,
 			'client_id' => sanitize_text_field( (string) $client_id ),
 		);
-		// On the list as stored, read just before the write; with the mark
-		// of the address it is made at, and the push (applies_here()).
-		$tokens   = self::fresh_tokens();
-		$tokens[] = self::marked( $entry );
-
-		update_option( self::OPT_TOKENS, $tokens );
+		// On the list as stored, under the lock (change_tokens_waiting());
+		// with the mark of the address it is made at, and the push
+		// (applies_here()).
+		self::change_tokens_waiting(
+			static function ( array $tokens ) use ( $entry ) {
+				$tokens[] = self::marked( $entry );
+				return $tokens;
+			}
+		);
 		return $token;
 	}
 
@@ -1241,16 +1271,26 @@ class AB_MCP_Settings {
 	 * through change_tokens(): on the entry as stored, never on the copy
 	 * of the request, under the lock, tried once.
 	 *
-	 * @param string $hash   Token hash.
-	 * @param array  $fields Field => value.
+	 * @param string      $hash   Token hash.
+	 * @param array       $fields Field => value.
+	 * @param string|null $role   The role of the site the fields were asked
+	 *                            for (the «no more» of the gate): written
+	 *                            only where the site has it still, read
+	 *                            under the lock, so a change of the role
+	 *                            that finished since does not keep it
+	 *                            (GitHub-Codex at b4076aa8, B).
 	 * @return bool Whether they were written: false where no entry has that
-	 *              hash, where another holds the lock, or where the list
-	 *              did not read back; nothing written then.
+	 *              hash, where another holds the lock, where the role is
+	 *              another now, or where the list did not read back;
+	 *              nothing written then.
 	 */
-	public static function update_token_fields( $hash, array $fields ) {
+	public static function update_token_fields( $hash, array $fields, $role = null ) {
 		unset( $fields['hash'], $fields['user_id'] );
 		$done = self::change_tokens(
-			static function ( array $tokens ) use ( $hash, $fields ) {
+			static function ( array $tokens ) use ( $hash, $fields, $role ) {
+				if ( null !== $role && AB_MCP_Staging::role() !== $role ) {
+					return null;
+				}
 				foreach ( $tokens as $i => $entry ) {
 					if ( is_array( $entry ) && ! empty( $entry['hash'] ) && hash_equals( (string) $entry['hash'], (string) $hash ) ) {
 						foreach ( $fields as $key => $value ) {
@@ -1293,14 +1333,17 @@ class AB_MCP_Settings {
 	 * @param string $hash Token hash.
 	 */
 	public static function delete_token( $hash ) {
-		$tokens = array_values(
-			array_filter(
-				self::fresh_tokens(),
-				static function ( $entry ) use ( $hash ) {
-					return empty( $entry['hash'] ) || ! hash_equals( (string) $entry['hash'], (string) $hash );
-				}
-			)
+		self::change_tokens_waiting(
+			static function ( array $tokens ) use ( $hash ) {
+				return array_values(
+					array_filter(
+						$tokens,
+						static function ( $entry ) use ( $hash ) {
+							return empty( $entry['hash'] ) || ! hash_equals( (string) $entry['hash'], (string) $hash );
+						}
+					)
+				);
+			}
 		);
-		update_option( self::OPT_TOKENS, $tokens );
 	}
 }

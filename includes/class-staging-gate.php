@@ -557,12 +557,13 @@ class AB_MCP_Staging_Gate {
 	 * @param array $conn   connection().
 	 * @param array $fields Field => value.
 	 * @return bool Whether they were written: false for a token where its
-	 *              entry is gone or another holds the lock of the
-	 *              connections (AB_MCP_Settings::update_token_fields()).
+	 *              entry is gone, another holds the lock of the
+	 *              connections, or a «no more» was asked for a role the
+	 *              site has no more (AB_MCP_Settings::update_token_fields()).
 	 */
 	public static function save_state( array $conn, array $fields ) {
 		if ( 'token' === $conn['kind'] ) {
-			return AB_MCP_Settings::update_token_fields( $conn['id'], $fields );
+			return AB_MCP_Settings::update_token_fields( $conn['id'], $fields, isset( $fields[ self::FIELD_NEVER ]['role'] ) ? (string) $fields[ self::FIELD_NEVER ]['role'] : null );
 		}
 		$own   = self::own();
 		$state = isset( $own['users'][ $conn['id'] ] ) && is_array( $own['users'][ $conn['id'] ] ) ? $own['users'][ $conn['id'] ] : array();
@@ -655,8 +656,8 @@ class AB_MCP_Staging_Gate {
 			}
 			// The person chose to go ahead: the call runs. Where the
 			// acknowledgement was not written (another holds the lock of
-			// the connections), nothing is said now; the next call is asked
-			// again.
+			// the connections, or the role changed since it was asked),
+			// nothing is said now; the next call is asked again.
 			self::save_state( $conn, $fields );
 			return true;
 		}
