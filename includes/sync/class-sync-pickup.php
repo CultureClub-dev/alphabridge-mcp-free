@@ -24,9 +24,15 @@
  *
  * The package is taken over with AB_MCP_Sync_Import::call() (manifest,
  * purpose, fetch) until it is complete; the next order continues the
- * series with the cursor the package named. After the last package
- * AB_MCP_Sync_Report::call() reckons the report of the person with the
- * packages of the series, and goes on with its report_id until it is done.
+ * series with the cursor the package named. After the last package of the
+ * inventory the same click fetches the environment of the staging site
+ * (its versions, plugins, themes and files; E3 of «Pro-Klick»: always, also
+ * without Pro) as a series of its own the same way; a staging site of an
+ * older version, which takes no order of the environment, leaves it out,
+ * and the report says then that the environment is not compared, as
+ * before. After the last package AB_MCP_Sync_Report::call() reckons the
+ * report of the person with the packages of both series, and goes on with
+ * its report_id until it is done.
  * Where that first report has entries to pair, the stage pairs comes next
  * (P1 of «Paaren»): what is the same on both sites gets its pair without a
  * click (same()), in parts of $pairs_step entries, each in one transaction
@@ -36,7 +42,14 @@
  * and what goes with it): orders of objects, then of media (MAX_MEDIA
  * attachments each; what a package of media leaves out is in the next
  * order), each taken over with the report_hash, so the form of a piece is
- * there without a further click. A fetch address that does not answer (it
+ * there without a further click. A caller of begin() and go_on() may name
+ * what it needs beside the pieces ($names, N1 of «Pro-Klick»: called once
+ * with the report_id when the report is done): objects and attachments go
+ * with those of the pieces, and the files of units of code come last, in
+ * packages of code for the same report (as many as their files need; a
+ * staging site without a packer of code, or of an older version, gives
+ * none, and the units are left out without a sentence here: code_of()
+ * names the packages that came). A fetch address that does not answer (it
  * expired) is not renewed on the staging site: the package is ordered anew,
  * once in the same click.
  * All under the switch of the person: what the person fetched is hers, not
@@ -84,6 +97,9 @@ final class AB_MCP_Sync_Pickup {
 	/** Seconds the staging site may take for an order (question back and make()). */
 	const TIMEOUT = 45;
 
+	/** Units of code one order names (F1 of «Pro-Klick»): the staging site reads each whole, up to AB_MCP_Sync_Env::UNIT_BUDGET seconds, within TIMEOUT. */
+	const CODE_UNITS = 1;
+
 	/** Bytes of the answer to an order at most (the package without its chunks). */
 	const MAX_BYTES = 1048576;
 
@@ -117,6 +133,9 @@ final class AB_MCP_Sync_Pickup {
 
 	/** The value of the lock while this request decides under it (idle_for()); null otherwise. */
 	private static $idle = null;
+
+	/** What the caller of begin() or go_on() names beside the pieces (a callable of the report_id), while its steps run; null otherwise. */
+	private static $names = null;
 
 	/**
 	 * The pairs a person discarded on the page (W3 of «Paaren»,
@@ -229,18 +248,23 @@ final class AB_MCP_Sync_Pickup {
 	 * own one, or one of another person left off (LEFT); not one of another
 	 * person that goes on, nor where it cannot be read (fresh()).
 	 *
-	 * @param bool        $confirmed True only after the nonce was checked.
-	 * @param object|null $fetcher   An object with get( $url, $args ), as AB_MCP_Sync_Fetcher; that one when null.
+	 * @param bool          $confirmed True only after the nonce was checked.
+	 * @param object|null   $fetcher   An object with get( $url, $args ), as AB_MCP_Sync_Fetcher; that one when null.
+	 * @param callable|null $names     What the caller needs beside the pieces (N1 of «Pro-Klick»), called once with
+	 *                                 the report_id when the report is done: objects, media (each kind and ref on
+	 *                                 the staging site) and code (kind, ref and, where only some files are wanted,
+	 *                                 paths), each a list; anything else names nothing. Null: only what Free fetches.
+	 *                                 Pass the same to go_on().
 	 * @return string|WP_Error What the page says.
 	 */
-	public static function begin( $confirmed, $fetcher = null ) {
+	public static function begin( $confirmed, $fetcher = null, $names = null ) {
 		if ( true !== $confirmed ) {
 			return new WP_Error( 'ab_mcp_staging_person', __( 'Nothing was changed: the forms of the takeover work only from their buttons on the page AlphaBridge → Staging. Open that page and click it there.', 'alphabridge-mcp' ) );
 		}
 		return self::locked(
-			static function () use ( $fetcher ) {
+			static function () use ( $fetcher, $names ) {
 				$state = self::fresh();
-				return is_wp_error( $state ) ? $state : self::run( $state, $fetcher );
+				return is_wp_error( $state ) ? $state : self::run( $state, $fetcher, $names );
 			}
 		);
 	}
@@ -248,19 +272,40 @@ final class AB_MCP_Sync_Pickup {
 	/**
 	 * Go on with the pickup of this person, where it stood.
 	 *
-	 * @param object|null $fetcher See begin().
+	 * @param object|null   $fetcher See begin().
+	 * @param callable|null $names   See begin().
 	 * @return string|WP_Error What the page says.
 	 */
-	public static function go_on( $fetcher = null ) {
+	public static function go_on( $fetcher = null, $names = null ) {
 		return self::locked(
-			static function () use ( $fetcher ) {
+			static function () use ( $fetcher, $names ) {
 				$state = self::mine();
 				if ( null === $state || 'done' === $state['stage'] ) {
 					return self::said( 'nothing' );
 				}
 				// An open takeover keeps the report it works with (as fresh()).
-				return self::run_open() ? self::said( 'run' ) : self::run( $state, $fetcher );
+				return self::run_open() ? self::said( 'run' ) : self::run( $state, $fetcher, $names );
 			}
+		);
+	}
+
+	/**
+	 * The packages of code the pickup of this person took over for its
+	 * report (N1 of «Pro-Klick»: the files of the units of code its caller
+	 * named), for the run of the code its caller begins with them: the
+	 * report_id and the package ids; null where the pickup of this person
+	 * for the pair as it is is not done. Reads only.
+	 *
+	 * @return array{report_id:string,packages:string[]}|null
+	 */
+	public static function code_of() {
+		$state = self::mine();
+		if ( null === $state || 'done' !== $state['stage'] || ! is_string( $state['report_id'] ?? null ) ) {
+			return null;
+		}
+		return array(
+			'report_id' => (string) $state['report_id'],
+			'packages'  => array_values( array_map( 'strval', (array) ( $state['code_ids'] ?? array() ) ) ),
 		);
 	}
 
@@ -419,13 +464,13 @@ final class AB_MCP_Sync_Pickup {
 
 	/**
 	 * The packages of the staging site taken over so far: those of the
-	 * inventory and those of the contents.
+	 * inventory, of the environment, of the contents and of code.
 	 *
 	 * @param array $state State.
 	 * @return int
 	 */
 	private static function count_of( array $state ) {
-		return count( $state['packages'] ) + count( (array) ( $state['contents'] ?? array() ) );
+		return count( $state['packages'] ) + count( (array) ( $state['env'] ?? array() ) ) + count( (array) ( $state['contents'] ?? array() ) ) + count( (array) ( $state['code_ids'] ?? array() ) );
 	}
 
 	/**
@@ -539,6 +584,11 @@ final class AB_MCP_Sync_Pickup {
 			'objects'   => array(),
 			'media'     => array(),
 			'contents'  => array(),
+			// The packages of the environment (E3 of «Pro-Klick»), the units
+			// of code still to order (kind, ref, paths) and the packages of code.
+			'env'       => array(),
+			'units'     => array(),
+			'code_ids'  => array(),
 			'renewed'   => false,
 			'notes'     => array(),
 			'missed'    => 0,
@@ -602,32 +652,42 @@ final class AB_MCP_Sync_Pickup {
 	/**
 	 * Steps of the pickup for BUDGET seconds.
 	 *
-	 * @param array       $state   State.
-	 * @param object|null $fetcher See begin().
+	 * @param array         $state   State.
+	 * @param object|null   $fetcher See begin().
+	 * @param callable|null $names   See begin().
 	 * @return string|WP_Error
 	 */
-	private static function run( array $state, $fetcher ) {
+	private static function run( array $state, $fetcher, $names = null ) {
 		self::load();
-		$fetcher = null === $fetcher ? new AB_MCP_Sync_Fetcher() : $fetcher;
-		$until   = self::now() + self::BUDGET;
-		do {
-			$stage = $state['stage'];
-			if ( 'report' === $stage ) {
-				$step = self::report_step( $state );
-			} elseif ( 'pairs' === $stage ) {
-				$step = self::pairs_step( $state );
-			} elseif ( 'objects' === $stage || 'media' === $stage ) {
-				$step = self::contents_step( $state, $fetcher );
-			} else {
-				$step = self::inventory_step( $state, $fetcher );
-			}
-			$step          = is_wp_error( $step ) ? self::plain( $step, $stage ) : $step;
-			$state['code'] = is_wp_error( $step ) ? (string) $step->get_error_code() : '';
-			self::keep( $state );
-			if ( is_wp_error( $step ) ) {
-				return $step;
-			}
-		} while ( 'done' !== $state['stage'] && self::now() < $until );
+		$fetcher     = null === $fetcher ? new AB_MCP_Sync_Fetcher() : $fetcher;
+		$until       = self::now() + self::BUDGET;
+		self::$names = is_callable( $names ) ? $names : null;
+		try {
+			do {
+				$stage = $state['stage'];
+				if ( 'report' === $stage ) {
+					$step = self::report_step( $state );
+				} elseif ( 'pairs' === $stage ) {
+					$step = self::pairs_step( $state );
+				} elseif ( 'objects' === $stage || 'media' === $stage ) {
+					$step = self::contents_step( $state, $fetcher );
+				} elseif ( 'units' === $stage ) {
+					$step = self::units_step( $state, $fetcher );
+				} elseif ( 'env' === $stage ) {
+					$step = self::env_step( $state, $fetcher );
+				} else {
+					$step = self::inventory_step( $state, $fetcher );
+				}
+				$step          = is_wp_error( $step ) ? self::plain( $step, $stage ) : $step;
+				$state['code'] = is_wp_error( $step ) ? (string) $step->get_error_code() : '';
+				self::keep( $state );
+				if ( is_wp_error( $step ) ) {
+					return $step;
+				}
+			} while ( 'done' !== $state['stage'] && self::now() < $until );
+		} finally {
+			self::$names = null;
+		}
 		if ( 'done' === $state['stage'] ) {
 			$done   = __( 'The state of the staging site is here: its report is ready for the takeover on the page AlphaBridge → Staging.', 'alphabridge-mcp' );
 			$missed = (int) ( $state['missed'] ?? 0 );
@@ -728,7 +788,8 @@ final class AB_MCP_Sync_Pickup {
 		$state['cursor']     = $state['current']['cursor'];
 		$state['current']    = null;
 		if ( null === $state['cursor'] ) {
-			$state['stage'] = 'report';
+			// The environment next, always (E3 of «Pro-Klick»).
+			$state['stage'] = 'env';
 		} elseif ( count( $state['packages'] ) >= AB_MCP_Sync_Proposal::MAX_PACKAGES ) {
 			return self::said( 'failed' );
 		}
@@ -736,15 +797,87 @@ final class AB_MCP_Sync_Pickup {
 	}
 
 	/**
+	 * One step of the environment (E3 of «Pro-Klick»): order the next
+	 * package of its series, or take the package of the last order further;
+	 * after the last one the report. A staging site that takes no order of
+	 * the environment (an older version: order() gives null), or a series
+	 * longer than a report takes, leaves the environment out: the report is
+	 * made without it and says so with its way, as before.
+	 *
+	 * @param array  $state   State (changed).
+	 * @param object $fetcher Fetcher.
+	 * @return null|WP_Error
+	 */
+	private static function env_step( array &$state, $fetcher ) {
+		if ( null === $state['current'] ) {
+			$package = self::order( 'env', $state['cursor'], $fetcher );
+			if ( null === $package ) {
+				return self::without_env( $state );
+			}
+			if ( is_wp_error( $package ) ) {
+				return $package;
+			}
+			$state['current'] = array(
+				'package_id' => $package['package_id'],
+				'fetch'      => $package['fetch'],
+				'cursor'     => $package['cursor'],
+			);
+			$args             = array(
+				'package_id' => $package['package_id'],
+				'manifest'   => $package['manifest'],
+				'purpose'    => 'env',
+				'fetch'      => $package['fetch'],
+			);
+		} else {
+			$args = array(
+				'package_id' => $state['current']['package_id'],
+				'fetch'      => $state['current']['fetch'],
+			);
+		}
+		$taken = self::imported( $state, $args, $fetcher );
+		if ( true !== $taken ) {
+			return $taken;
+		}
+		$state['env'][]   = (string) $state['current']['package_id'];
+		$state['cursor']  = $state['current']['cursor'];
+		$state['current'] = null;
+		if ( null === $state['cursor'] ) {
+			$state['stage'] = 'report';
+		} elseif ( count( $state['env'] ) >= AB_MCP_Sync_Report::MAX_ENVIRONMENT ) {
+			return self::without_env( $state );
+		}
+		return null;
+	}
+
+	/**
+	 * The report without the environment (env_step()).
+	 *
+	 * @param array $state State (changed).
+	 * @return null
+	 */
+	private static function without_env( array &$state ) {
+		$state['env']     = array();
+		$state['cursor']  = null;
+		$state['current'] = null;
+		$state['stage']   = 'report';
+		return null;
+	}
+
+	/**
 	 * One step of the report of the person: begun with the packages of the
-	 * series, gone on with its report_id.
+	 * series and of the environment, gone on with its report_id.
 	 *
 	 * @param array $state State (changed).
 	 * @return null|WP_Error
 	 */
 	private static function report_step( array &$state ) {
 		$answer = null === $state['report_id']
-			? AB_MCP_Sync_Report::call( array( 'packages' => $state['packages'] ) )
+			? AB_MCP_Sync_Report::call(
+				array(
+					'packages'    => $state['packages'],
+					'environment' => array_values( (array) ( $state['env'] ?? array() ) ),
+				)
+			)
 			: AB_MCP_Sync_Report::call( array( 'report_id' => $state['report_id'] ) );
 		if ( is_wp_error( $answer ) ) {
 			$state['report_id'] = null;
@@ -773,7 +906,8 @@ final class AB_MCP_Sync_Pickup {
 
 	/**
 	 * The same click goes on with the contents of the first page of pieces
-	 * of the report of the person.
+	 * of the report of the person, with what the caller names beside them
+	 * (named()), then the files of the units of code it names.
 	 *
 	 * @param array $state State (changed).
 	 * @return null|WP_Error
@@ -783,10 +917,87 @@ final class AB_MCP_Sync_Pickup {
 		if ( is_wp_error( $refs ) ) {
 			return $refs;
 		}
-		$state['objects'] = $refs['objects'];
-		$state['media']   = $refs['media'];
-		$state['stage']   = array() === $refs['objects'] ? 'done' : 'objects';
+		$named            = self::named( (string) $state['report_id'] );
+		$state['objects'] = self::joined( $refs['objects'], $named['objects'] );
+		$state['media']   = self::joined( $refs['media'], $named['media'] );
+		$state['units']   = $named['code'];
+		$state['stage']   = array() !== $state['objects'] ? 'objects' : self::after( $state, 'objects' );
 		return null;
+	}
+
+	/**
+	 * The stage after the contents of $purpose: the media after the
+	 * objects, the units of code after both, then done.
+	 *
+	 * @param array  $state   State.
+	 * @param string $purpose objects or media.
+	 * @return string
+	 */
+	private static function after( array $state, $purpose ) {
+		if ( 'objects' === $purpose && array() !== (array) ( $state['media'] ?? array() ) ) {
+			return 'media';
+		}
+		return array() !== (array) ( $state['units'] ?? array() ) ? 'units' : 'done';
+	}
+
+	/**
+	 * What the caller of begin() or go_on() names beside the pieces for the
+	 * report (N1 of «Pro-Klick»), each entry as an order takes it: objects
+	 * and media by kind and ref on the staging site, code by kind, ref and
+	 * paths (a list of texts, or none for every file); each once, anything
+	 * else left out. Nothing without a caller that names.
+	 *
+	 * @param string $report_id The report of the person, done.
+	 * @return array{objects:array[],media:array[],code:array[]}
+	 */
+	private static function named( $report_id ) {
+		$out   = array(
+			'objects' => array(),
+			'media'   => array(),
+			'code'    => array(),
+		);
+		$names = self::$names;
+		$said  = null === $names ? null : call_user_func( $names, $report_id );
+		if ( ! is_array( $said ) ) {
+			return $out;
+		}
+		foreach ( array_keys( $out ) as $list ) {
+			$seen = array();
+			foreach ( isset( $said[ $list ] ) && is_array( $said[ $list ] ) ? $said[ $list ] : array() as $one ) {
+				if ( ! is_array( $one ) || ! isset( $one['kind'], $one['ref'] ) || ! is_string( $one['kind'] ) || ! is_scalar( $one['ref'] ) || isset( $seen[ $one['kind'] . "\0" . $one['ref'] ] ) ) {
+					continue;
+				}
+				$seen[ $one['kind'] . "\0" . $one['ref'] ] = true;
+				$entry = array(
+					'kind' => $one['kind'],
+					'ref'  => (string) $one['ref'],
+				);
+				if ( 'code' === $list && isset( $one['paths'] ) ) {
+					if ( ! is_array( $one['paths'] ) || ! array_is_list( $one['paths'] ) || array() === $one['paths'] || array_filter( $one['paths'], 'is_string' ) !== $one['paths'] ) {
+						continue;
+					}
+					$entry['paths'] = array_values( array_unique( $one['paths'] ) );
+				}
+				$out[ $list ][] = $entry;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * The refs of the pieces with those named beside them, each kind and ref
+	 * once, those of the pieces first.
+	 *
+	 * @param array[] $refs  The refs of the pieces.
+	 * @param array[] $named The refs named.
+	 * @return array[]
+	 */
+	private static function joined( array $refs, array $named ) {
+		$out = array();
+		foreach ( array_merge( $refs, $named ) as $one ) {
+			$out[ $one['kind'] . "\0" . $one['ref'] ] = $one;
+		}
+		return array_values( $out );
 	}
 
 	/* ------------------------------------------------------------ pairs */
@@ -1193,7 +1404,7 @@ final class AB_MCP_Sync_Pickup {
 				$state['missed'] = (int) ( $state['missed'] ?? 0 ) + count( $refs );
 				$state['media']  = array_slice( $state['media'], count( $refs ) );
 				if ( array() === $state['media'] ) {
-					$state['stage'] = 'done';
+					$state['stage'] = self::after( $state, 'media' );
 				}
 				return null;
 			}
@@ -1235,8 +1446,79 @@ final class AB_MCP_Sync_Pickup {
 		$state[ $purpose ]   = $state['current']['rest'];
 		$state['current']    = null;
 		if ( array() === $state[ $purpose ] ) {
-			$state['stage'] = 'objects' === $purpose && array() !== $state['media'] ? 'media' : 'done';
+			$state['stage'] = self::after( $state, $purpose );
 		} elseif ( count( $state['contents'] ) >= AB_MCP_Sync_Proposal::MAX_PACKAGES ) {
+			return self::said( 'failed' );
+		}
+		return null;
+	}
+
+	/**
+	 * One step of the units of code the caller named (N1 of «Pro-Klick»):
+	 * order a package of code for the report (the files of the units not
+	 * yet taken over), or take the package of the last order further. The
+	 * files a package leaves out (left) go into the next order with their
+	 * unit; a unit too large or unread on the staging site stays out. Where
+	 * none of the files of an order comes along (code_none: nothing packed
+	 * there, or no packer of code on the staging site) or the staging site
+	 * takes no order of code (an older version: order() gives null), those
+	 * units stay out and the stage goes on with the next ones: no sentence
+	 * of this page names them, the run of the code says what stays.
+	 *
+	 * @param array  $state   State (changed).
+	 * @param object $fetcher Fetcher.
+	 * @return null|WP_Error
+	 */
+	private static function units_step( array &$state, $fetcher ) {
+		if ( null === $state['current'] ) {
+			$refs    = array_slice( $state['units'], 0, self::CODE_UNITS );
+			$package = self::order( 'code', null, $fetcher, $state['hash'], $refs );
+			if ( null === $package || ( is_wp_error( $package ) && true === ( ( (array) $package->get_error_data() )['code_none'] ?? null ) ) ) {
+				$state['units'] = array_slice( $state['units'], count( $refs ) );
+				$state['stage'] = array() === $state['units'] ? 'done' : 'units';
+				return null;
+			}
+			if ( is_wp_error( $package ) ) {
+				return $package;
+			}
+			$left = array();
+			foreach ( isset( $package['code']['left'] ) && is_array( $package['code']['left'] ) ? $package['code']['left'] : array() as $one ) {
+				if ( is_array( $one ) && isset( $one['kind'], $one['ref'], $one['paths'] ) && is_array( $one['paths'] ) && array() !== $one['paths'] ) {
+					$left[] = array(
+						'kind'  => (string) $one['kind'],
+						'ref'   => (string) $one['ref'],
+						'paths' => array_values( array_map( 'strval', $one['paths'] ) ),
+					);
+				}
+			}
+			$state['current'] = array(
+				'package_id' => $package['package_id'],
+				'fetch'      => $package['fetch'],
+				'rest'       => array_merge( $left, array_slice( $state['units'], count( $refs ) ) ),
+			);
+			$args             = array(
+				'package_id'  => $package['package_id'],
+				'manifest'    => $package['manifest'],
+				'purpose'     => 'code',
+				'report_hash' => $state['hash'],
+				'fetch'       => $package['fetch'],
+			);
+		} else {
+			$args = array(
+				'package_id' => $state['current']['package_id'],
+				'fetch'      => $state['current']['fetch'],
+			);
+		}
+		$taken = self::imported( $state, $args, $fetcher );
+		if ( true !== $taken ) {
+			return $taken;
+		}
+		$state['code_ids'][] = (string) $state['current']['package_id'];
+		$state['units']      = $state['current']['rest'];
+		$state['current']    = null;
+		if ( array() === $state['units'] ) {
+			$state['stage'] = 'done';
+		} elseif ( count( (array) $state['contents'] ) + count( $state['code_ids'] ) >= AB_MCP_Sync_Proposal::MAX_PACKAGES ) {
 			return self::said( 'failed' );
 		}
 		return null;
@@ -1296,12 +1578,12 @@ final class AB_MCP_Sync_Pickup {
 	 * the question whether an AI is connected there instead, with a wait of
 	 * its own (status_of()).
 	 *
-	 * @param string      $purpose     inventory, objects, media, status.
-	 * @param array|null  $cursor      The cursor of the series, null for its first package (and for objects, media).
+	 * @param string      $purpose     inventory, env, objects, media, code, status.
+	 * @param array|null  $cursor      The cursor of the series, null for its first package (and for objects, media, code).
 	 * @param object      $fetcher     Fetcher.
-	 * @param string|null $report_hash The report the objects or media are for.
-	 * @param array[]     $refs        Their refs: kind, ref.
-	 * @return array|WP_Error
+	 * @param string|null $report_hash The report the objects, media or code are for.
+	 * @param array[]     $refs        Their refs: kind, ref (code: paths where named).
+	 * @return array|WP_Error|null Null for env and code where the staging site takes no order of it (answered()).
 	 */
 	private static function order( $purpose, $cursor, $fetcher, $report_hash = null, array $refs = array() ) {
 		$partner = AB_MCP_Sync_Anchor::partner();
@@ -1372,23 +1654,32 @@ final class AB_MCP_Sync_Pickup {
 
 	/**
 	 * The package in the answer of the staging site, or the sentence for
-	 * what came instead.
+	 * what came instead. Null for an order of the environment or of code
+	 * that a staging site answered as a route it does not know, or not in
+	 * time, after it took the order sheet: a staging site of an older
+	 * version does so for a purpose it does not know, and one whose reading
+	 * takes longer than the wait (F1 of «Pro-Klick»); fetching goes on
+	 * without it.
 	 *
 	 * @param mixed  $answer  The answer of the fetcher.
 	 * @param string $purpose The purpose ordered.
 	 * @param bool   $given   Whether this site gave the order sheet.
-	 * @return array|WP_Error
+	 * @return array|WP_Error|null
 	 */
 	private static function answered( $answer, $purpose, $given ) {
+		$besides = $given && in_array( $purpose, array( 'env', 'code' ), true );
 		if ( is_wp_error( $answer ) ) {
 			if ( in_array( $answer->get_error_code(), self::FETCHER_SAID, true ) ) {
 				return $answer;
 			}
-			return self::said( $given ? 'not_taken' : 'no_connection' );
+			return $besides ? null : self::said( $given ? 'not_taken' : 'no_connection' );
 		}
 		$status = (int) wp_remote_retrieve_response_code( $answer );
 		if ( $status >= 300 && $status < 400 ) {
 			return self::said( 'no_connection' );
+		}
+		if ( 404 === $status && $besides ) {
+			return null;
 		}
 		$data = json_decode( (string) wp_remote_retrieve_body( $answer ), true );
 		if ( 409 === $status && is_array( $data ) && isset( $data['refused'] ) && in_array( $data['refused'], AB_MCP_Sync_Order::CODES, true ) ) {
@@ -1419,7 +1710,8 @@ final class AB_MCP_Sync_Pickup {
 
 	/**
 	 * The sentence for a code of the staging site; for media_none with its
-	 * lists too_large and unread as data (media_none).
+	 * lists too_large and unread as data (media_none); for code_none the
+	 * sentence of failed with code_none as data (units_step()).
 	 *
 	 * @param array $data The answer: refused, and the lists of media_none.
 	 * @return WP_Error
@@ -1445,6 +1737,12 @@ final class AB_MCP_Sync_Pickup {
 					),
 				)
 			);
+		}
+		if ( 'code_none' === $code ) {
+			// No file of the units of the order came along: marked for the
+			// stage of code (units_step()), which passes them by.
+			$said = self::said( 'failed' );
+			return new WP_Error( $said->get_error_code(), $said->get_error_message(), array( 'code_none' => true ) );
 		}
 		if ( 'quota' === $code && 'site' === ( $data['limit'] ?? null ) ) {
 			return self::said( 'quota_site' );

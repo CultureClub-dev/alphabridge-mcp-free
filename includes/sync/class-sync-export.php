@@ -136,11 +136,21 @@ final class AB_MCP_Sync_Export {
 
 	/**
 	 * Whether make() runs for an order of the production site of the pair
-	 * (make_for_pair()): only then write access off does not refuse it.
+	 * (make_for_pair()): only then write access off does not refuse it, and
+	 * a package of the environment reads PAIR_ENV_BUDGET seconds.
 	 *
 	 * @var bool
 	 */
 	private static $for_pair = false;
+
+	/**
+	 * Seconds a package of the environment for an order of the pair reads
+	 * (F1 of «Pro-Klick»; the first unit of it as long as it needs,
+	 * AB_MCP_Sync_Env::UNIT_BUDGET): the rest goes into the next package of
+	 * the series, so the answer comes within the wait of the production site
+	 * (AB_MCP_Sync_Pickup::TIMEOUT).
+	 */
+	const PAIR_ENV_BUDGET = 20;
 
 	/** Objects a package of objects holds at most (the list a tool call takes, AB_MCP_Security). */
 	const MAX_REFS = 2000;
@@ -322,7 +332,7 @@ final class AB_MCP_Sync_Export {
 			$state  = $follows[0]['inner'];
 			$series = $follows[1];
 		}
-		$read = AB_MCP_Sync_Env::read( $state, AB_MCP_Sync_Inventory::BUDGET, $lines, 'staging', $attached );
+		$read = AB_MCP_Sync_Env::read( $state, self::$for_pair ? self::PAIR_ENV_BUDGET : AB_MCP_Sync_Inventory::BUDGET, $lines, 'staging', $attached );
 		if ( is_wp_error( $read ) ) {
 			return $read;
 		}

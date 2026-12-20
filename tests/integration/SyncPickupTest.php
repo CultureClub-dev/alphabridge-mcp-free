@@ -20,6 +20,11 @@
  * its way, nothing taken over, and fetching again goes through after it.
  * At most RATE questions back to B per case (the rate of B is per minute;
  * setUp resets B).
+ * F1 of «Pro-Klick» (test (i), N1, E3): the same click fetches the
+ * environment of B after its inventory and the report compares it; what a
+ * caller names (an object, a unit of code) comes with it, a unit without a
+ * packer on B stays out; a copy of an older version gives neither and
+ * fetching ends as before.
  * E-5 (part K3 of «Einrichtung»): with write access off on B one click and
  * Continue fetch to the piece on A; the AI connection (make, again, chunk,
  * a chunk of its package), a package whose mark stayed when fetching was
@@ -85,6 +90,55 @@ final class SyncPickupCannedFetcher {
 	}
 }
 
+/**
+ * The fetcher of A for a copy of an older version (F1 of «Pro-Klick»): an
+ * order of the environment or of code goes to no process of B; as a copy
+ * whose route of the orders knows neither purpose, it takes the order sheet
+ * of A (so A marks it given) and answers as WordPress answers a route it
+ * does not know. Every other request goes to the fetcher of the pickup.
+ */
+final class SyncPickupOlderCopyFetcher {
+
+	/** @var array[] Each order answered so: the purpose A had open, the purpose of the sheet A gave. */
+	public $faked = array();
+
+	/** @var SyncPickupTestFetcher */
+	private $inner;
+
+	public function __construct() {
+		$this->inner = new SyncPickupTestFetcher();
+	}
+
+	/** @return array|\WP_Error */
+	public function get( $url, array $args = array() ) {
+		$open    = json_decode( (string) \AB_MCP_Sync_Order::row( AB_MCP_Sync_Pickup::OPTION_ORDER ), true );
+		$purpose = is_array( $open ) ? (string) ( $open['purpose'] ?? '' ) : '';
+		if ( false === strpos( (string) $url, 'rest_route=/alphabridge/v1/staging-order&' ) || ! in_array( $purpose, array( 'env', 'code' ), true ) ) {
+			return $this->inner->get( $url, $args );
+		}
+		parse_str( (string) parse_url( (string) $url, PHP_URL_QUERY ), $query );
+		$request = new \WP_REST_Request( 'GET', '/alphabridge/v1/staging-order-of' );
+		$request->set_query_params( array( 'order' => (string) ( $query['order'] ?? '' ) ) );
+		$sheet         = AB_MCP_Sync_Pickup::serve( null, null, $request );
+		$this->faked[] = array( $purpose, $sheet instanceof \WP_REST_Response ? ( $sheet->get_data()['purpose'] ?? null ) : null );
+		return array(
+			'response' => array(
+				'code'    => 404,
+				'message' => '',
+			),
+			'headers'  => array(),
+			'body'     => (string) wp_json_encode(
+				array(
+					'code'    => 'rest_no_route',
+					'message' => 'No route was found matching the URL and request method.',
+					'data'    => array( 'status' => 404 ),
+				)
+			),
+			'cookies'  => array(),
+		);
+	}
+}
+
 final class SyncPickupTest extends TestCase {
 	use SyncMediaHelpers;
 
@@ -125,8 +179,9 @@ final class SyncPickupTest extends TestCase {
 		self::assertStringContainsString( 'AlphaBridge → Staging', $said );
 
 		// The order of the inventory: once to B, the secret in the header
-		// only; the same click went on with the contents (P3).
-		self::assertSame( array( 'inventory', 'objects', 'media' ), array_map( static fn( array $o ): string => (string) ( $o['data']['purpose'] ?? $o['status'] ), $fetcher->orders ) );
+		// only; the same click went on with the environment (E3 of
+		// «Pro-Klick») and the contents (P3).
+		self::assertSame( array( 'inventory', 'env', 'objects', 'media' ), array_map( static fn( array $o ): string => (string) ( $o['data']['purpose'] ?? $o['status'] ), $fetcher->orders ) );
 		self::assertSame( 200, $fetcher->orders[0]['status'], wp_json_encode( $fetcher->orders[0]['data'] ) );
 		self::assertSame( 0, $fetcher->orders[0]['user'] );
 		self::assertCount( 1, $fetcher->orders[0]['calls'], 'B asked A back once.' );
@@ -186,7 +241,7 @@ final class SyncPickupTest extends TestCase {
 		)['package'];
 		$off = 'ab_mcp_sync_order_off';
 
-		// With write access off one click and Continue fetch the inventory, the contents and the media, to the piece.
+		// With write access off one click and Continue fetch the inventory, the environment, the contents and the media, to the piece.
 		$t                         = 0.0;
 		AB_MCP_Sync_Pickup::$clock = static function () use ( &$t ) {
 			return $t += 30.0;
@@ -200,7 +255,7 @@ final class SyncPickupTest extends TestCase {
 		$why                       = is_wp_error( $said ) ? $said->get_error_code() . ': ' . $said->get_error_message() . ' ' . wp_json_encode( $fetcher->orders ) : '';
 		self::assertStringContainsString( 'herbstfest', (string) wp_json_encode( self::entrance()['pieces'] ?? null ), 'The new post of B is a piece on A, with write access off on B. ' . $why );
 		self::assertTrue( self::entrance()['report']['done'] ?? false );
-		self::assertSame( array( 'inventory', 'objects', 'media' ), array_map( static fn( array $o ): string => (string) ( $o['data']['purpose'] ?? $o['status'] ), $fetcher->orders ) );
+		self::assertSame( array( 'inventory', 'env', 'objects', 'media' ), array_map( static fn( array $o ): string => (string) ( $o['data']['purpose'] ?? $o['status'] ), $fetcher->orders ) );
 
 		// Nothing else goes out with write access off: neither the AI
 		// connection (make, again, chunk, a chunk of its package) nor a
@@ -342,6 +397,151 @@ final class SyncPickupTest extends TestCase {
 			)
 		);
 		self::refused( 'no_permit', new SyncPickupTestFetcher() );
+	}
+
+	/* ------------------------------------------- F1 of «Pro-Klick» (i) */
+
+	/**
+	 * Test (i) of «Pro-Klick», F1 (E3): one click and Continue fetch the
+	 * environment of B after its inventory, as a series of the route of the
+	 * orders, and the report of the person compares it: a plugin that B
+	 * has in another version is an entry of the environment (no longer
+	 * «not compared»); the pieces stay as they were, and without a caller
+	 * that names no package of code comes.
+	 */
+	public function testOneClickFetchesTheEnvironmentOfTheCopyAndTheReportComparesItsUnits(): void {
+		self::pair();
+		self::herbstfest();
+		self::unit_apart();
+		try {
+			$fetcher = new SyncPickupTestFetcher();
+			$said    = self::fetched( $fetcher );
+			self::assertIsString( $said, is_wp_error( $said ) ? $said->get_error_code() . ': ' . $said->get_error_message() . ' ' . wp_json_encode( $fetcher->orders ) : '' );
+			$purposes = self::purposes( $fetcher );
+			self::assertSame( array( 'inventory', 'env' ), array_slice( $purposes, 0, 2 ), 'The environment right after the inventory. ' . wp_json_encode( $purposes ) );
+			self::assertNotContains( 'code', $purposes, 'Nobody named units of code: no order of code.' );
+			foreach ( $fetcher->orders as $order ) {
+				self::assertSame( 200, $order['status'], 'Every order answered with a package. ' . wp_json_encode( $order['data'] ) );
+			}
+			$entries = self::report_entries();
+			$unit    = self::env_entry( $entries, 'plugin', 'ab-it-inaktiv' );
+			self::assertNotNull( $unit, 'The report compares the plugin of B. ' . wp_json_encode( array_values( array_filter( $entries, static fn( array $e ): bool => 'environment' === $e['kind'] ) ) ) );
+			self::assertSame( 'differs', $unit['result'] ?? null, wp_json_encode( $unit ) );
+			self::assertNotSame( 'not_compared', self::env_entry( $entries, 'environment', 'environment' )['result'] ?? null, 'No entry says the environment is not compared.' );
+			self::assertStringContainsString( 'herbstfest', (string) wp_json_encode( self::entrance()['pieces'] ), 'The piece as before.' );
+			self::assertSame( array(), AB_MCP_Sync_Pickup::code_of()['packages'] ?? null, 'No package of code.' );
+		} finally {
+			\AB_MCP_IT_Code::clear();
+		}
+	}
+
+	/**
+	 * F1 of «Pro-Klick» (N1): a caller that names objects and units of code
+	 * gets them with the same click, for the report it is called with once:
+	 * an object that is no piece (a pattern) in the packages of objects, the
+	 * plugin in a package of code after the contents, which code_of() names.
+	 * Where B makes no package of code (no packer there, as without Pro) the
+	 * order answers code_none: the unit stays out, fetching ends done all the
+	 * same and code_of() names no package.
+	 */
+	public function testWhatACallerNamesComesWithTheSameClickAndUnitsWithoutAPackerStayOut(): void {
+		self::pair();
+		self::herbstfest();
+		self::unit_apart();
+		$pattern = self::on_b( self::args( 'wp_block', 'muster-f1', '<!-- wp:paragraph --><p>Muster.</p><!-- /wp:paragraph -->' ) );
+		\AB_MCP_Sync_Packers::register( 'code', \AlphaBridge\Tests\CodePackerSpy::class );
+		try {
+			$asked   = array();
+			$names   = static function ( string $report_id ) use ( &$asked, $pattern ): array {
+				$asked[] = $report_id;
+				return array(
+					'objects' => array(
+						array(
+							'kind' => 'post',
+							'ref'  => (string) $pattern,
+						),
+					),
+					'code'    => array(
+						array(
+							'kind' => 'plugin',
+							'ref'  => 'ab-it-inaktiv',
+						),
+						array( 'kind' => 'plugin' ),
+					),
+				);
+			};
+			$fetcher = new SyncPickupTestFetcher( array( 'packer' => true ) );
+			$said    = self::fetched( $fetcher, $names );
+			self::assertIsString( $said, is_wp_error( $said ) ? $said->get_error_code() . ': ' . $said->get_error_message() . ' ' . wp_json_encode( $fetcher->orders ) : '' );
+			$report_id = (string) ( self::entrance()['report']['report_id'] ?? '' );
+			self::assertSame( array( $report_id ), $asked, 'Asked once, with the report of the person when it was done.' );
+			$purposes = self::purposes( $fetcher );
+			self::assertSame( 'code', end( $purposes ), 'The units of code last. ' . wp_json_encode( $purposes ) );
+			self::assertSame( 1, count( array_keys( $purposes, 'code', true ) ), 'One order of code for the one unit; the entry without a ref is left out.' );
+			$code = AB_MCP_Sync_Pickup::code_of();
+			self::assertSame( $report_id, $code['report_id'] ?? null );
+			self::assertCount( 1, $code['packages'] ?? array(), wp_json_encode( $code ) );
+			$taken = \AB_MCP_Staging_Gate::as_person( static fn() => \AB_MCP_Sync_Import::taken( $code['packages'][0], 'code' ) );
+			self::assertIsArray( $taken, is_wp_error( $taken ) ? $taken->get_error_message() : '' );
+			self::assertSame( array( 'plugin:ab-it-inaktiv' ), array_map( static fn( array $k ): string => $k['kind'] . ':' . $k['subtype'], (array) $taken['manifest']['kinds'] ), 'The package holds the files of the plugin named.' );
+			$lines = \AB_MCP_Staging_Gate::as_person(
+				static function () use ( $report_id ) {
+					$hash = (string) AB_MCP_Sync_Report::find( $report_id, (string) AB_MCP_Sync_Anchor::active()['source_id'] )['index']['report_hash'];
+					return \AB_MCP_Sync_Engine::lines(
+						array(
+							'plan'        => array( 'packages' => \AB_MCP_Sync_Import::own_for( $hash ) ),
+							'report_hash' => $hash,
+						)
+					);
+				}
+			);
+			self::assertIsArray( $lines['lines'][ "post\0" . $pattern ]['content']['row'] ?? null, 'The pattern named is in the packages of objects for the report.' );
+
+			// Without a packer on B: code_none, the unit stays out, done all the same.
+			$plain = new SyncPickupTestFetcher();
+			$said  = self::fetched( $plain, $names );
+			self::assertIsString( $said, is_wp_error( $said ) ? $said->get_error_code() . ': ' . $said->get_error_message() . ' ' . wp_json_encode( $plain->orders ) : '' );
+			$last = end( $plain->orders );
+			self::assertSame( array( 409, 'code_none' ), array( $last['status'], $last['data']['refused'] ?? null ), wp_json_encode( $last ) );
+			self::assertSame( array(), AB_MCP_Sync_Pickup::code_of()['packages'] ?? null, 'No package of code came.' );
+			self::assertSame( '', AB_MCP_Sync_Pickup::state()['code'] ?? null, 'No refusal stands.' );
+		} finally {
+			\AB_MCP_Sync_Packers::forget();
+			\AlphaBridge\Tests\CodePackerSpy::reset();
+			\AB_MCP_IT_Code::clear();
+		}
+	}
+
+	/**
+	 * Fehlerweg of F1 of «Pro-Klick»: a copy of an older version takes the
+	 * order sheet of an order of the environment or of code and answers it
+	 * as a route it does not know. Fetching goes on without it, as before
+	 * the environment was fetched: the report is done and says that the
+	 * environment is not compared, the units named stay out, no refusal.
+	 */
+	public function testACopyOfAnOlderVersionGivesNoEnvironmentAndNoCodeAndFetchingEndsAsBefore(): void {
+		self::pair();
+		self::herbstfest();
+		$fetcher = new SyncPickupOlderCopyFetcher();
+		$said    = self::fetched(
+			$fetcher,
+			static fn(): array => array(
+				'code' => array(
+					array(
+						'kind' => 'plugin',
+						'ref'  => 'hello-dolly',
+					),
+				),
+			)
+		);
+		self::assertIsString( $said, is_wp_error( $said ) ? $said->get_error_code() . ': ' . $said->get_error_message() : '' );
+		self::assertSame( array( 'env', 'code' ), array_column( $fetcher->faked, 0 ), 'The copy took the sheet of both orders. ' . wp_json_encode( $fetcher->faked ) );
+		self::assertSame( array( 'env', 'code' ), array_column( $fetcher->faked, 1 ), 'Each sheet named its purpose.' );
+		self::assertSame( 'done', AB_MCP_Sync_Pickup::state()['stage'] ?? null );
+		self::assertSame( '', AB_MCP_Sync_Pickup::state()['code'] ?? null, 'No refusal stands.' );
+		self::assertSame( 'not_compared', self::env_entry( self::report_entries(), 'environment', 'environment' )['result'] ?? null, 'The report says the environment is not compared.' );
+		self::assertStringContainsString( 'herbstfest', (string) wp_json_encode( self::entrance()['pieces'] ), 'The piece as before.' );
+		self::assertSame( array(), AB_MCP_Sync_Pickup::code_of()['packages'] ?? null );
 	}
 
 	/* ------------------------------------------------------------ T5-5 */
@@ -862,6 +1062,61 @@ final class SyncPickupTest extends TestCase {
 		AB_MCP_Sync_Pickup::$clock = null;
 		self::assertIsString( $said, is_wp_error( $said ) ? $said->get_error_code() . ' ' . wp_json_encode( $fetcher->orders ) : '' );
 		self::assertTrue( self::entrance()['report']['done'] ?? false, 'Fetching again: the report of the person is done.' );
+	}
+
+	/** A plugin of the test units in another version on B than on A (inactive on both, F1 of «Pro-Klick»). */
+	private static function unit_apart(): void {
+		\AB_MCP_IT_Code::clear();
+		\AB_MCP_IT_Code::put( 'a', 'plugin', 'ab-it-inaktiv', '1.0.0' );
+		\AB_MCP_IT_Code::put( 'b', 'plugin', 'ab-it-inaktiv', '1.1.0' );
+	}
+
+	/** One click and Continue, one step per request, until the pickup is done or refused: what the last said. */
+	private static function fetched( object $fetcher, ?callable $names = null ) {
+		$t                         = 0.0;
+		AB_MCP_Sync_Pickup::$clock = static function () use ( &$t ) {
+			return $t += 30.0;
+		};
+		try {
+			$said = AB_MCP_Sync_Pickup::begin( true, $fetcher, $names );
+			for ( $clicks = 1; is_string( $said ) && 'done' !== ( AB_MCP_Sync_Pickup::state()['stage'] ?? null ) && $clicks < 60; $clicks++ ) {
+				$said = AB_MCP_Sync_Pickup::go_on( $fetcher, $names );
+			}
+		} finally {
+			AB_MCP_Sync_Pickup::$clock = null;
+		}
+		return $said;
+	}
+
+	/** The purposes of the orders B answered, in their order. */
+	private static function purposes( SyncPickupTestFetcher $fetcher ): array {
+		return array_map( static fn( array $o ): string => (string) ( $o['data']['purpose'] ?? $o['data']['refused'] ?? $o['status'] ), $fetcher->orders );
+	}
+
+	/** Every entry of the report of the person, as the page reads it. */
+	private static function report_entries(): array {
+		$report = self::entrance()['report'] ?? null;
+		self::assertIsArray( $report );
+		$all    = array();
+		$cursor = null;
+		do {
+			$args = array( 'report_id' => (string) $report['report_id'] ) + ( null === $cursor ? array() : array( 'cursor' => $cursor ) );
+			$page = \AB_MCP_Staging_Gate::as_person( static fn() => AB_MCP_Sync_Report::call( $args ) );
+			self::assertIsArray( $page, is_wp_error( $page ) ? $page->get_error_message() : '' );
+			$all    = array_merge( $all, $page['entries'] );
+			$cursor = $page['cursor'];
+		} while ( null !== $cursor );
+		return $all;
+	}
+
+	/** The entry of the environment of $subtype with the ref $ref, or null. */
+	private static function env_entry( array $entries, string $subtype, string $ref ): ?array {
+		foreach ( $entries as $entry ) {
+			if ( 'environment' === ( $entry['kind'] ?? null ) && $subtype === ( $entry['subtype'] ?? null ) && $ref === (string) ( $entry['ref'] ?? '' ) ) {
+				return $entry;
+			}
+		}
+		return null;
 	}
 
 	/** The entrance of the person, as the page reads it. */
