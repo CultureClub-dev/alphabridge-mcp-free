@@ -12552,17 +12552,38 @@ msgctxt "button that opens the address with token"
 msgid "Show"
 msgstr "Mostrar"
 
-msgid "Over 120 tools for your AI"
-msgstr "Mais de 120 ferramentas para a sua IA"
+msgid "With Pro you get more for your site and for your copy:"
+msgstr "Com o Pro obtém mais para o seu site e para a sua cópia:"
 
-msgid "Theme and plugin files, code, database"
-msgstr "Ficheiros de temas e plugins, código, base de dados"
+msgid "Your AI works on"
+msgstr "A sua IA trabalha em"
+
+msgid "Theme files and design"
+msgstr "Ficheiros do tema e design"
+
+msgid "PHP code and snippets"
+msgstr "Código PHP e snippets"
+
+msgid "Plugin files"
+msgstr "Ficheiros de plugins"
+
+msgid "Database"
+msgstr "Base de dados"
+
+msgid "Your staging copy"
+msgstr "A sua cópia de staging"
 
 msgid "Design, plugins and settings go live too"
 msgstr "O design, os plugins e as definições também passam para produção"
 
-msgid "10 restore points, kept until you remove them"
-msgstr "10 pontos de restauro, guardados até os remover"
+msgid "Share without time limit"
+msgstr "Partilhar sem limite de tempo"
+
+msgid "Up to 10 restore points, kept until you remove them"
+msgstr "Até 10 pontos de restauro, guardados até os remover"
+
+msgid "Undo for up to 30 days"
+msgstr "Anular durante até 30 dias"
 
 msgid "Let your AI run the whole site"
 msgstr "Deixe a sua IA gerir todo o site"
@@ -12740,8 +12761,8 @@ msgstr "Pontos de restauro"
 msgid "%1$d of %2$d used."
 msgstr "%1$d de %2$d usados."
 
-msgid "Go back to a point: what was changed on this copy through WordPress after it is taken back."
-msgstr "Volte a um ponto: o que foi alterado nesta cópia através do WordPress depois dele é anulado."
+msgid "Go back to a restore point to undo changes made on this copy since then."
+msgstr "Volte a um ponto de restauro para anular as alterações feitas nesta cópia desde então."
 
 #, php-format
 msgid "%d day left"
@@ -12780,8 +12801,8 @@ msgid "Save this state"
 msgstr "Guardar este estado"
 
 #, php-format
-msgid "All %d are used. Remove one with ✕ to save a new one."
-msgstr "Os %d estão usados. Remova um com ✕ para guardar um novo."
+msgid "All %d restore points are used. Remove one with ✕ to save a new one."
+msgstr "Os %d pontos de restauro estão usados. Remova um com ✕ para guardar um novo."
 
 #, php-format
 msgid "%1$d restore point expired after %2$d days."
@@ -12811,18 +12832,18 @@ msgstr "Ponto de restauro removido."
 msgid "Nothing was changed: another change is running on this staging copy right now, for example going back to a restore point. Wait a minute, then call this tool again."
 msgstr "Nada foi alterado: está a decorrer outra alteração nesta cópia de staging, por exemplo o regresso a um ponto de restauro. Aguarde um minuto e depois chame novamente esta ferramenta."
 
-msgid "Nothing was changed: the page was out of date. Open the page AlphaBridge → Staging again and click there."
-msgstr "Nada foi alterado: a página estava desatualizada. Abra novamente a página «AlphaBridge → Staging» e clique lá."
+msgid "This page was out of date. Nothing was changed. Open AlphaBridge → Staging again and try again."
+msgstr "Esta página estava desatualizada. Nada foi alterado. Abra novamente «AlphaBridge → Staging» e tente novamente."
 
-msgid "Nothing was changed: restore points work only on a staging copy. On your live site, the page AlphaBridge → Staging shows how to make one."
-msgstr "Nada foi alterado: os pontos de restauro só existem numa cópia de staging. No seu site de produção, a página «AlphaBridge → Staging» mostra como criar uma."
+msgid "That did not work: restore points exist only on a staging copy. Nothing was changed. On your live site, AlphaBridge → Staging shows how to make one."
+msgstr "Não funcionou: os pontos de restauro só existem numa cópia de staging. Nada foi alterado. No seu site de produção, «AlphaBridge → Staging» mostra como criar uma."
 
 msgid "Restore points work once this copy is connected to your live site. Connect it under More settings → Role of this site on this page."
 msgstr "Os pontos de restauro funcionam assim que esta cópia estiver ligada ao seu site de produção. Ligue-a em Mais definições → Função deste site nesta página."
 
 #, php-format
-msgid "Restore points need database tables of the type InnoDB. On this copy, %1$s is of the type %2$s. Ask your host to convert it (ALTER TABLE %1$s ENGINE=InnoDB)."
-msgstr "Os pontos de restauro precisam de tabelas de base de dados do tipo InnoDB. Nesta cópia, %1$s é do tipo %2$s. Peça ao seu fornecedor de alojamento que a converta (ALTER TABLE %1$s ENGINE=InnoDB)."
+msgid "For your host: the database table %1$s uses %2$s. Restore points need InnoDB (ALTER TABLE %1$s ENGINE=InnoDB)."
+msgstr "Para o seu fornecedor de alojamento: a tabela de base de dados %1$s usa %2$s. Os pontos de restauro precisam de InnoDB (ALTER TABLE %1$s ENGINE=InnoDB)."
 
 #, php-format
 msgid "%1$d restore point ended on %2$s, because changes were not recorded for a while."
@@ -12830,59 +12851,62 @@ msgid_plural "%1$d restore points ended on %2$s, because changes were not record
 msgstr[0] "%1$d ponto de restauro terminou em %2$s, porque durante algum tempo as alterações não foram registadas."
 msgstr[1] "%1$d pontos de restauro terminaram em %2$s, porque durante algum tempo as alterações não foram registadas."
 
-msgid "Restore points are not available: the database did not create their two tables. Ask your host to allow CREATE TABLE for this site, then reload this page."
-msgstr "Os pontos de restauro não estão disponíveis: a base de dados não criou as suas duas tabelas. Peça ao seu fornecedor de alojamento que permita CREATE TABLE para este site e depois recarregue esta página."
+msgid "Restore points do not work on this copy yet. Ask your host for help, then reload this page."
+msgstr "Os pontos de restauro ainda não funcionam nesta cópia. Peça ajuda ao seu fornecedor de alojamento e depois recarregue esta página."
 
-msgid "Another change is running on this copy right now. Wait a minute, then try again."
-msgstr "Está a decorrer outra alteração nesta cópia. Aguarde um minuto e tente novamente."
+msgid "For your host: the database did not create the two tables of the restore points. Allow CREATE TABLE for this site."
+msgstr "Para o seu fornecedor de alojamento: a base de dados não criou as duas tabelas dos pontos de restauro. Permitir CREATE TABLE para este site."
 
-msgid "Restore points need a newer database server. Ask your host to update MySQL or MariaDB."
-msgstr "Os pontos de restauro precisam de um servidor de base de dados mais recente. Peça ao seu fornecedor de alojamento que atualize o MySQL ou o MariaDB."
+msgid "That did not work: something else is running on this copy right now. Nothing was changed. Wait a minute, then try again."
+msgstr "Não funcionou: está a decorrer outra coisa nesta cópia neste momento. Nada foi alterado. Aguarde um minuto e tente novamente."
+
+msgid "For your host: restore points need MySQL 5.7.5 or newer, or MariaDB 10.0.2 or newer."
+msgstr "Para o seu fornecedor de alojamento: os pontos de restauro precisam do MySQL 5.7.5 ou mais recente, ou do MariaDB 10.0.2 ou mais recente."
 # Restore points of a staging copy (S1, part 1d).
 
-msgid "Full. Your AI pauses on this copy until you remove a restore point."
-msgstr "Cheio. A sua IA fica em pausa nesta cópia até remover um ponto de restauro."
+msgid "The storage space for restore points is full. Your AI cannot change this copy until you remove a restore point."
+msgstr "O espaço para pontos de restauro está cheio. A sua IA não pode alterar esta cópia até remover um ponto de restauro."
 
-msgid "Nothing was changed: the restore points of this staging copy are full. Ask the person to remove a restore point on the page AlphaBridge → Staging of this copy; then call this tool again."
-msgstr "Nada foi alterado: os pontos de restauro desta cópia de staging estão cheios. Peça à pessoa que remova um ponto de restauro na página AlphaBridge → Staging desta cópia; depois chame novamente esta ferramenta."
+msgid "Nothing was changed: the storage space for restore points on this staging copy is full. Ask the person to remove a restore point under AlphaBridge → Staging on this copy. Then call this tool again."
+msgstr "Nada foi alterado: o espaço para pontos de restauro desta cópia de staging está cheio. Peça à pessoa que remova um ponto de restauro em AlphaBridge → Staging desta cópia. Depois chame novamente esta ferramenta."
 
 #, php-format
-msgid "incomplete: a change on %s could not be recorded. You cannot go back to this point; remove it with ✕."
-msgstr "incompleto: não foi possível registar uma alteração de %s. Não pode voltar a este ponto; remova-o com ✕."
+msgid "incomplete: a change on %s was not recorded. You cannot go back to this point. Remove it with ✕."
+msgstr "incompleto: uma alteração de %s não foi registada. Não pode voltar a este ponto. Remova-o com ✕."
 
 # Restore points of a staging copy (S1-1, after Codex).
 
-msgid "The change was made, but no restore point could be set before it on this staging copy. Tell the person; the page AlphaBridge → Staging of this copy shows what to do."
-msgstr "A alteração foi feita, mas não foi possível criar um ponto de restauro antes dela nesta cópia de staging. Diga-o à pessoa; a página AlphaBridge → Staging desta cópia mostra o que fazer."
+msgid "The change was made, but no restore point was saved before it on this staging copy. Tell the person. AlphaBridge → Staging on this copy shows what to do."
+msgstr "A alteração foi feita, mas não foi guardado nenhum ponto de restauro antes dela nesta cópia de staging. Diga-o à pessoa. AlphaBridge → Staging nesta cópia mostra o que fazer."
 
-msgid "The first restore point of this copy could not be set. Reload this page; if this sentence stays, ask your host to check the database of this site."
-msgstr "Não foi possível criar o primeiro ponto de restauro desta cópia. Recarregue esta página; se esta frase continuar a aparecer, peça ao seu fornecedor de alojamento que verifique a base de dados deste site."
+msgid "The first restore point of this copy could not be saved. Reload this page. If this message stays, ask your host for help."
+msgstr "Não foi possível guardar o primeiro ponto de restauro desta cópia. Recarregue esta página. Se esta mensagem continuar a aparecer, peça ajuda ao seu fornecedor de alojamento."
 
-msgid "Nothing was changed: the space the restore points of this staging copy take could not be read. Wait a minute, then call this tool again."
-msgstr "Nada foi alterado: não foi possível ler o espaço ocupado pelos pontos de restauro desta cópia de staging. Aguarde um minuto e depois chame novamente esta ferramenta."
+msgid "For your host: the first restore point could not be written to the database of this site."
+msgstr "Para o seu fornecedor de alojamento: não foi possível escrever o primeiro ponto de restauro na base de dados deste site."
 
-msgid "Nothing was changed: the version of the database server of this staging copy could not be read. Wait a minute, then call this tool again."
-msgstr "Nada foi alterado: não foi possível ler a versão do servidor de base de dados desta cópia de staging. Aguarde um minuto e depois chame novamente esta ferramenta."
+msgid "Nothing was changed: the restore points of this staging copy could not be checked just now. Wait a minute, then call this tool again."
+msgstr "Nada foi alterado: neste momento não foi possível verificar os pontos de restauro desta cópia de staging. Aguarde um minuto e depois chame novamente esta ferramenta."
 
 # «Back to» a restore point (S1-2, part 2a).
 #, php-format
-msgid "Incomplete: a change on %s could not be recorded. You cannot go back to this point. Remove it with ✕ on the page AlphaBridge → Staging."
-msgstr "Incompleto: não foi possível registar uma alteração de %s. Não pode voltar a este ponto. Remova-o com ✕ na página AlphaBridge → Staging."
+msgid "Going back did not work: a change on %s was not recorded. Nothing was changed. Remove this restore point with ✕ under AlphaBridge → Staging."
+msgstr "O regresso não funcionou: uma alteração de %s não foi registada. Nada foi alterado. Remova este ponto de restauro com ✕ em AlphaBridge → Staging."
 
-msgid "Nothing was changed: going back did not finish, so the copy is as it was before your click. Try again on the page AlphaBridge → Staging."
-msgstr "Nada foi alterado: o regresso não terminou, por isso a cópia está como antes do seu clique. Tente novamente na página AlphaBridge → Staging."
+msgid "Going back did not work. Nothing was changed. Try again under AlphaBridge → Staging."
+msgstr "O regresso não funcionou. Nada foi alterado. Tente novamente em AlphaBridge → Staging."
 
-msgid "Nothing was changed: a saved state of this restore point cannot be read or put back. Remove the point with ✕ on the page AlphaBridge → Staging."
-msgstr "Nada foi alterado: um estado guardado deste ponto de restauro não pode ser lido nem reescrito. Remova o ponto com ✕ na página AlphaBridge → Staging."
+msgid "Going back did not work: part of this restore point cannot be put back. Nothing was changed. Remove the point with ✕ under AlphaBridge → Staging."
+msgstr "O regresso não funcionou: uma parte deste ponto de restauro não pode ser reposta. Nada foi alterado. Remova o ponto com ✕ em AlphaBridge → Staging."
 
 #, php-format
-msgid "Nothing was changed: going back to this point covers %d change, more than this server can take back in one go. Use your host's staging function to make a new staging copy of your live site, and work on that one."
-msgid_plural "Nothing was changed: going back to this point covers %d changes, more than this server can take back in one go. Use your host's staging function to make a new staging copy of your live site, and work on that one."
-msgstr[0] "Nada foi alterado: voltar a este ponto abrange %d alteração, mais do que este servidor consegue anular de uma vez. Use a função de staging do seu fornecedor de alojamento para criar uma nova cópia de staging do seu site em produção e trabalhe nessa."
-msgstr[1] "Nada foi alterado: voltar a este ponto abrange %d alterações, mais do que este servidor consegue anular de uma vez. Use a função de staging do seu fornecedor de alojamento para criar uma nova cópia de staging do seu site em produção e trabalhe nessa."
+msgid "Going back did not work: it covers %d change, more than this server can manage in one go. Nothing was changed. Use your host's staging function to make a new staging copy of your live site, and work on that one."
+msgid_plural "Going back did not work: it covers %d changes, more than this server can manage in one go. Nothing was changed. Use your host's staging function to make a new staging copy of your live site, and work on that one."
+msgstr[0] "O regresso não funcionou: abrange %d alteração, mais do que este servidor consegue processar de uma vez. Nada foi alterado. Use a função de staging do seu fornecedor de alojamento para criar uma nova cópia de staging do seu site em produção e trabalhe nessa."
+msgstr[1] "O regresso não funcionou: abrange %d alterações, mais do que este servidor consegue processar de uma vez. Nada foi alterado. Use a função de staging do seu fornecedor de alojamento para criar uma nova cópia de staging do seu site em produção e trabalhe nessa."
 
-msgid "It is not clear yet whether going back finished: the database stopped answering. Wait a minute, then reload this page; this card then shows what happened."
-msgstr "Ainda não é claro se o regresso terminou: a base de dados deixou de responder. Aguarde um minuto e depois recarregue esta página; este cartão mostrará então o que aconteceu."
+msgid "It is not clear yet whether going back finished. Wait a minute, then reload this page. The card then shows what happened."
+msgstr "Ainda não é claro se o regresso terminou. Aguarde um minuto e depois recarregue esta página. O cartão mostrará então o que aconteceu."
 
 # «Back to» a restore point: the button, its question and what the card says after it (S1-2, part 2b).
 
@@ -12919,29 +12943,32 @@ msgid_plural "%d changes cannot be taken back and stay."
 msgstr[0] "%d alteração não pode ser desfeita e fica."
 msgstr[1] "%d alterações não podem ser desfeitas e ficam."
 
-msgid "Restore points saved after it are removed. This cannot be undone."
-msgstr "Os pontos de restauro guardados depois dele são removidos. Isto não pode ser desfeito."
+msgid "Restore points saved later are removed. This cannot be undone."
+msgstr "Os pontos de restauro guardados mais tarde são removidos. Isto não pode ser desfeito."
+
+msgid "What is not taken back"
+msgstr "O que não é desfeito"
 
 #, php-format
-msgid "Back to %1$s. Put back as they were then: %2$d. Moved to the trash: %3$d."
-msgstr "De volta a %1$s. Repostos como estavam: %2$d. Movidos para o lixo: %3$d."
+msgid "Done: the copy is back at %1$s. Put back: %2$d. Moved to the trash: %3$d."
+msgstr "Concluído: a cópia voltou a %1$s. Repostos: %2$d. Movidos para o lixo: %3$d."
 
 #, php-format
-msgid "Back to %1$s. Put back as they were then: %2$d. Moved to the trash: %3$d. Left as they are: %4$d (new or deleted images, new pages and posts on a site without trash, or pages and posts changed directly in the database)."
-msgstr "De volta a %1$s. Repostos como estavam: %2$d. Movidos para o lixo: %3$d. Ficaram como estão: %4$d (imagens novas ou eliminadas, páginas e artigos novos num site sem lixo, ou páginas e artigos alterados diretamente na base de dados)."
+msgid "Done: the copy is back at %1$s. Put back: %2$d. Moved to the trash: %3$d. Stayed as they are: %4$d. These can be new or deleted images, new pages and posts if the trash is turned off, or pages and posts changed straight in the database."
+msgstr "Concluído: a cópia voltou a %1$s. Repostos: %2$d. Movidos para o lixo: %3$d. Ficaram como estão: %4$d. Podem ser imagens novas ou eliminadas, páginas e artigos novos se o lixo estiver desativado, ou páginas e artigos alterados diretamente na base de dados."
 
 #, php-format
 msgid "Going back to %s …"
 msgstr "A voltar a %s …"
 
-msgid "Not taken back: image files, plugins, themes, users, comments, orders and the sales counts of products, and settings and categories the AI did not change."
-msgstr "Não desfeito: ficheiros de imagem, plugins, temas, utilizadores, comentários, encomendas e os números de vendas dos produtos, nem as definições e categorias que a IA não alterou."
+msgid "Not taken back: image files, plugins, themes, users, comments, orders and the sales numbers of products. Settings and categories go back only where the AI changed them."
+msgstr "Não desfeito: ficheiros de imagem, plugins, temas, utilizadores, comentários, encomendas e os números de vendas dos produtos. As definições e categorias só voltam atrás onde a IA as alterou."
 
-msgid "Orders placed on the copy stay; cancelling one afterwards puts its stock back on top."
-msgstr "As encomendas feitas na cópia ficam; se cancelar uma depois, o seu stock é reposto por cima."
+msgid "Orders placed on the copy stay. If you cancel one of them later, its items go back into stock a second time."
+msgstr "As encomendas feitas na cópia ficam. Se cancelar uma delas mais tarde, os seus artigos voltam ao stock uma segunda vez."
 
-msgid "Changes that plugins write directly to the database stay as they are, unless the same item was also changed through WordPress; then it goes back as a whole. Pages and posts added directly to the database since then also go to the trash, where you can restore them. On a site without trash, new pages and posts stay as they are."
-msgstr "O que os plugins escrevem diretamente na base de dados fica como está, a não ser que o mesmo elemento também tenha sido alterado através do WordPress; então volta por inteiro. As páginas e artigos criados diretamente na base de dados desde então também vão para o lixo, onde os pode restaurar. Num site sem lixo, as páginas e artigos novos ficam como estão."
+msgid "Some plugins write changes straight into the database. Those changes stay. If the same page, post or product was also changed in WordPress, it goes back completely. Pages and posts added straight into the database since then also go to the trash. You can restore them from there. If the trash is turned off on this copy, new pages and posts stay."
+msgstr "Alguns plugins escrevem alterações diretamente na base de dados. Essas alterações ficam. Se a mesma página, artigo ou produto também foi alterado no WordPress, volta atrás por completo. As páginas e artigos adicionados diretamente na base de dados desde então também vão para o lixo. Pode restaurá-los a partir daí. Se o lixo estiver desativado nesta cópia, as páginas e artigos novos ficam."
 
 msgid "Do not edit the copy until this is done."
 msgstr "Não altere nada na cópia até isto terminar."

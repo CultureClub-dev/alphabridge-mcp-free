@@ -1780,7 +1780,7 @@ class AB_MCP_Admin {
 	private function restore_points_form( $action ) {
 		$method = isset( $_SERVER['REQUEST_METHOD'] ) && is_string( $_SERVER['REQUEST_METHOD'] ) ? wp_unslash( $_SERVER['REQUEST_METHOD'] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- compared exactly with 'POST' below, never stored or shown.
 		if ( 'POST' !== $method ) {
-			wp_die( esc_html__( 'Nothing was changed: the page was out of date. Open the page AlphaBridge → Staging again and click there.', 'alphabridge-mcp' ), '', array( 'response' => 405 ) );
+			wp_die( esc_html__( 'This page was out of date. Nothing was changed. Open AlphaBridge → Staging again and try again.', 'alphabridge-mcp' ), '', array( 'response' => 405 ) );
 		}
 		$nonce = isset( $_POST['_wpnonce'] ) ? sanitize_text_field( wp_unslash( $_POST['_wpnonce'] ) ) : '';
 		if ( ! wp_verify_nonce( $nonce, $action ) || '' !== AB_MCP_Auth::current_token_hash() ) {
@@ -5139,8 +5139,11 @@ class AB_MCP_Admin {
 	/**
 	 * The card «AlphaBridge Pro», or '' where Pro already runs: on «AI
 	 * Connection» after the switch (decision 16:56:06: on both pages, without
-	 * a ✕, F7 A). What the separately sold Pro adds, in four lines, «Get Pro»
-	 * and the two prices under it; no trial (there is none).
+	 * a ✕, F7 A). What the separately sold Pro adds, in two columns side by
+	 * side (what the AI works on, what the staging copy gains; decision of
+	 * 19.12.2026 23:42:49), «Get Pro» and the two prices under it; no trial
+	 * (there is none). One card per page, complete; a smaller hint at one
+	 * place is pro_hint_html().
 	 *
 	 * Allowed on the plugin's OWN pages (WordPress.org guidelines 5, 8, 9,
 	 * 11): it advertises a separately distributed product and says that
@@ -5174,21 +5177,34 @@ class AB_MCP_Admin {
 		$link     = static function ( $cycle, $label, $class = '' ) use ( $checkout, $new_tab ) {
 			return '<a' . ( '' !== $class ? ' class="' . esc_attr( $class ) . '"' : '' ) . ' href="' . esc_url( $checkout . '?billing_cycle=' . $cycle ) . '" target="_blank" rel="noopener">' . esc_html( $label ) . $new_tab . '</a>';
 		};
-		$items    = array(
-			__( 'Over 120 tools for your AI', 'alphabridge-mcp' ),
-			__( 'Theme and plugin files, code, database', 'alphabridge-mcp' ),
-			__( 'Design, plugins and settings go live too', 'alphabridge-mcp' ),
-			__( '10 restore points, kept until you remove them', 'alphabridge-mcp' ),
+		$columns  = array(
+			__( 'Your AI works on', 'alphabridge-mcp' )  => array(
+				__( 'Theme files and design', 'alphabridge-mcp' ),
+				__( 'PHP code and snippets', 'alphabridge-mcp' ),
+				__( 'Plugin files', 'alphabridge-mcp' ),
+				__( 'Database', 'alphabridge-mcp' ),
+			),
+			__( 'Your staging copy', 'alphabridge-mcp' ) => array(
+				__( 'Design, plugins and settings go live too', 'alphabridge-mcp' ),
+				__( 'Share without time limit', 'alphabridge-mcp' ),
+				__( 'Up to 10 restore points, kept until you remove them', 'alphabridge-mcp' ),
+				__( 'Undo for up to 30 days', 'alphabridge-mcp' ),
+			),
 		);
 
 		$html  = '<section class="ab-card ab-procard" aria-label="AlphaBridge Pro"><div class="ab-procard__text">';
 		$html .= '<p class="ab-procard__eyebrow">AlphaBridge Pro</p>';
 		$html .= '<h2 class="ab-procard__title">' . esc_html__( 'Let your AI run the whole site', 'alphabridge-mcp' ) . '</h2>';
-		$html .= '<ul class="ab-procard__list">';
-		foreach ( $items as $item ) {
-			$html .= '<li>' . esc_html( $item ) . '</li>';
+		$html .= '<p class="ab-procard__lead">' . esc_html__( 'With Pro you get more for your site and for your copy:', 'alphabridge-mcp' ) . '</p>';
+		$html .= '<div class="ab-procard__cols">';
+		foreach ( $columns as $head => $items ) {
+			$html .= '<div class="ab-procard__col"><h3 class="ab-procard__head">' . esc_html( $head ) . '</h3><ul class="ab-procard__list">';
+			foreach ( $items as $item ) {
+				$html .= '<li>' . esc_html( $item ) . '</li>';
+			}
+			$html .= '</ul></div>';
 		}
-		$html .= '</ul></div><div class="ab-procard__buy">';
+		$html .= '</div></div><div class="ab-procard__buy">';
 		$html .= $link( 'annual', __( 'Get Pro', 'alphabridge-mcp' ), 'ab-procard__cta' );
 		$html .= '<p class="ab-procard__price">' . sprintf(
 			/* translators: 1: link with the yearly price, 2: link with the monthly price. */
@@ -5229,8 +5245,12 @@ class AB_MCP_Admin {
 		$html  = '<section class="ab-card ab-rp" id="ab-restore-points" aria-labelledby="ab-restore-points-title">';
 		$html .= '<h2 class="ab-card__title" id="ab-restore-points-title">' . esc_html__( 'Restore points', 'alphabridge-mcp' ) . '</h2>';
 		$say   = self::restore_points_obstacle( AB_MCP_Restore_Points::obstacle() );
-		if ( '' !== $say ) {
-			return $html . '<p class="ab-rp__state">' . esc_html( $say ) . '</p></section>';
+		if ( array() !== $say ) {
+			$html .= '<p class="ab-rp__state">' . esc_html( $say[0] ) . '</p>';
+			if ( isset( $say[1] ) ) {
+				$html .= '<p class="ab-rp__note">' . esc_html( $say[1] ) . '</p>';
+			}
+			return $html . '</section>';
 		}
 		$first = AB_MCP_Restore_Points::first_point();
 		$state = AB_MCP_Restore_Points::tidy();
@@ -5252,15 +5272,16 @@ class AB_MCP_Admin {
 				count( $points ),
 				$max
 			)
-		) . ' ' . esc_html__( 'Go back to a point: what was changed on this copy through WordPress after it is taken back.', 'alphabridge-mcp' ) . '</p>';
+		) . ' ' . esc_html__( 'Go back to a restore point to undo changes made on this copy since then.', 'alphabridge-mcp' ) . '</p>';
 		$html .= self::restore_points_outcome( $state, $going );
 		if ( is_string( $first ) && 'full' !== $first ) {
 			// B5 after Codex: the first point could not be set.
-			$html .= '<p class="ab-rp__state">' . esc_html__( 'The first restore point of this copy could not be set. Reload this page; if this sentence stays, ask your host to check the database of this site.', 'alphabridge-mcp' ) . '</p>';
+			$html .= '<p class="ab-rp__state">' . esc_html__( 'The first restore point of this copy could not be saved. Reload this page. If this message stays, ask your host for help.', 'alphabridge-mcp' ) . '</p>';
+			$html .= '<p class="ab-rp__note">' . esc_html__( 'For your host: the first restore point could not be written to the database of this site.', 'alphabridge-mcp' ) . '</p>';
 		}
 		$room = AB_MCP_Restore_Points::full( $points );
 		if ( true === $room ) {
-			$html .= '<p class="ab-rp__state">' . esc_html__( 'Full. Your AI pauses on this copy until you remove a restore point.', 'alphabridge-mcp' ) . '</p>';
+			$html .= '<p class="ab-rp__state">' . esc_html__( 'The storage space for restore points is full. Your AI cannot change this copy until you remove a restore point.', 'alphabridge-mcp' ) . '</p>';
 		} elseif ( null === $room ) {
 			// B6: the room cannot be counted, and the gate is closed.
 			$html .= '<p class="ab-rp__state">' . esc_html__( 'Something went wrong. Please reload and try again.', 'alphabridge-mcp' ) . '</p>';
@@ -5286,7 +5307,7 @@ class AB_MCP_Admin {
 		$html .= '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="ab-rp__save">' . wp_nonce_field( 'ab_mcp_restore_point_save', '_wpnonce', true, false ) . '<input type="hidden" name="action" value="ab_mcp_restore_point_save"><button type="submit" class="ab-btn"' . ( $full || null !== $going ? ' disabled' : '' ) . '>' . esc_html__( 'Save this state', 'alphabridge-mcp' ) . '</button></form>';
 		if ( $full ) {
 			/* translators: %d: how many restore points there may be. */
-			$html .= '<p class="ab-rp__note">' . esc_html( sprintf( __( 'All %d are used. Remove one with ✕ to save a new one.', 'alphabridge-mcp' ), $max ) ) . '</p>';
+			$html .= '<p class="ab-rp__note">' . esc_html( sprintf( __( 'All %d restore points are used. Remove one with ✕ to save a new one.', 'alphabridge-mcp' ), $max ) ) . '</p>';
 		}
 		if ( null !== $state['expired'] ) {
 			$count = $state['expired']['count'];
@@ -5324,7 +5345,7 @@ class AB_MCP_Admin {
 		}
 		$result = $state['result'];
 		if ( null !== $state['going'] && ( null === $result || $result['run'] !== $state['going']['run'] ) ) {
-			return '<p class="ab-rp__state">' . esc_html__( 'Nothing was changed: going back did not finish, so the copy is as it was before your click. Try again on the page AlphaBridge → Staging.', 'alphabridge-mcp' ) . '</p>';
+			return '<p class="ab-rp__state">' . esc_html__( 'Going back did not work. Nothing was changed. Try again under AlphaBridge → Staging.', 'alphabridge-mcp' ) . '</p>';
 		}
 		if ( null === $result ) {
 			return '';
@@ -5333,32 +5354,43 @@ class AB_MCP_Admin {
 		return '<p class="ab-rp__state">' . esc_html(
 			0 === $result['kept']
 				/* translators: 1: date and time of the restore point, 2: what was put back (pages, posts, products, categories, settings), 3: posts moved to the trash. */
-				? sprintf( __( 'Back to %1$s. Put back as they were then: %2$d. Moved to the trash: %3$d.', 'alphabridge-mcp' ), $when, $result['written'], $result['trash'] )
+				? sprintf( __( 'Done: the copy is back at %1$s. Put back: %2$d. Moved to the trash: %3$d.', 'alphabridge-mcp' ), $when, $result['written'], $result['trash'] )
 				/* translators: 1: date and time of the restore point, 2: what was put back (pages, posts, products, categories, settings), 3: posts moved to the trash, 4: what stayed as it is. */
-				: sprintf( __( 'Back to %1$s. Put back as they were then: %2$d. Moved to the trash: %3$d. Left as they are: %4$d (new or deleted images, new pages and posts on a site without trash, or pages and posts changed directly in the database).', 'alphabridge-mcp' ), $when, $result['written'], $result['trash'], $result['kept'] )
+				: sprintf( __( 'Done: the copy is back at %1$s. Put back: %2$d. Moved to the trash: %3$d. Stayed as they are: %4$d. These can be new or deleted images, new pages and posts if the trash is turned off, or pages and posts changed straight in the database.', 'alphabridge-mcp' ), $when, $result['written'], $result['trash'], $result['kept'] )
 		) . '</p>';
 	}
 
 	/**
-	 * Why points do not hold on this staging copy, as the card says it;
-	 * '' where they hold.
+	 * Why points do not hold on this staging copy, as the card says it: the
+	 * line for the person and, where only the host can help, a second line
+	 * for the host; array() where they hold.
 	 *
 	 * @param array $obstacle AB_MCP_Restore_Points::obstacle().
-	 * @return string Unescaped text.
+	 * @return string[] Unescaped lines.
 	 */
 	private static function restore_points_obstacle( array $obstacle ) {
 		switch ( $obstacle['why'] ) {
 			case 'pair':
-				return __( 'Restore points work once this copy is connected to your live site. Connect it under More settings → Role of this site on this page.', 'alphabridge-mcp' );
+				return array( __( 'Restore points work once this copy is connected to your live site. Connect it under More settings → Role of this site on this page.', 'alphabridge-mcp' ) );
 			case 'tables':
-				return __( 'Restore points are not available: the database did not create their two tables. Ask your host to allow CREATE TABLE for this site, then reload this page.', 'alphabridge-mcp' );
+				return array( self::restore_points_host_first(), __( 'For your host: the database did not create the two tables of the restore points. Allow CREATE TABLE for this site.', 'alphabridge-mcp' ) );
 			case 'engine':
 				/* translators: 1: name of a database table, 2: its engine (MyISAM, for example). */
-				return sprintf( __( 'Restore points need database tables of the type InnoDB. On this copy, %1$s is of the type %2$s. Ask your host to convert it (ALTER TABLE %1$s ENGINE=InnoDB).', 'alphabridge-mcp' ), $obstacle['table'], $obstacle['engine'] );
+				return array( self::restore_points_host_first(), sprintf( __( 'For your host: the database table %1$s uses %2$s. Restore points need InnoDB (ALTER TABLE %1$s ENGINE=InnoDB).', 'alphabridge-mcp' ), $obstacle['table'], $obstacle['engine'] ) );
 			case 'server':
-				return __( 'Restore points need a newer database server. Ask your host to update MySQL or MariaDB.', 'alphabridge-mcp' );
+				return array( self::restore_points_host_first(), __( 'For your host: restore points need MySQL 5.7.5 or newer, or MariaDB 10.0.2 or newer.', 'alphabridge-mcp' ) );
 		}
-		return '';
+		return array();
+	}
+
+	/**
+	 * The line for the person where only the host can make restore points
+	 * work on this copy; the line «For your host» follows it.
+	 *
+	 * @return string Unescaped text.
+	 */
+	private static function restore_points_host_first() {
+		return __( 'Restore points do not work on this copy yet. Ask your host for help, then reload this page.', 'alphabridge-mcp' );
 	}
 
 	/**
@@ -5386,7 +5418,7 @@ class AB_MCP_Admin {
 		$when   = self::check_datetime( $point['time'] );
 		if ( $incomplete > 0 ) {
 			/* translators: %s: date and time of the change that could not be recorded. */
-			$small = sprintf( __( 'incomplete: a change on %s could not be recorded. You cannot go back to this point; remove it with ✕.', 'alphabridge-mcp' ), self::check_datetime( $incomplete ) );
+			$small = sprintf( __( 'incomplete: a change on %s was not recorded. You cannot go back to this point. Remove it with ✕.', 'alphabridge-mcp' ), self::check_datetime( $incomplete ) );
 		} else {
 			$small  = AB_MCP_Restore_Points::ORIGIN_HAND === $point['origin'] ? __( 'saved by you', 'alphabridge-mcp' ) : __( 'when the copy was made', 'alphabridge-mcp' );
 			$small .= null === $changes ? '' : ' · ' . ( 0 === $changes
@@ -5423,8 +5455,9 @@ class AB_MCP_Admin {
 	 * The question before «Back to» a point (G, part 2b), from the same
 	 * reckoning as the transaction (AB_MCP_Restore_Points::preview()):
 	 * sentence 18; 19 with what goes back or to the trash (or 20 where
-	 * nothing changed); 21; 23; 24 with what stays; 25; 48 with the line on
-	 * orders; 48b; 54; «Yes, go back» and «Cancel».
+	 * nothing changed); 21; 23; 24 with what stays; 25; folded under «What
+	 * is not taken back» (details, no JavaScript) 48 with the line on
+	 * orders and 48b; 54; «Yes, go back» and «Cancel».
 	 *
 	 * @param array  $point   The point.
 	 * @param string $when    Its date and time as the card writes it.
@@ -5449,12 +5482,13 @@ class AB_MCP_Admin {
 			/* translators: %d: what stays as it is (new or deleted images, new pages and posts on a site without trash, pages and posts changed directly in the database). */
 			$lines[] = esc_html( sprintf( _n( '%d change cannot be taken back and stays.', '%d changes cannot be taken back and stay.', $count['kept'], 'alphabridge-mcp' ), $count['kept'] ) );
 		}
-		$lines[] = esc_html__( 'Restore points saved after it are removed. This cannot be undone.', 'alphabridge-mcp' );
+		$lines[] = esc_html__( 'Restore points saved later are removed. This cannot be undone.', 'alphabridge-mcp' );
 		$number  = (int) $point['number'];
-		return '<div class="ab-rp__ask" id="ab-rp-ask-back-' . $number . '"' . ( $visible ? '' : ' hidden' ) . '><p>' . implode( ' ', $lines ) . '</p><p>'
-			. esc_html__( 'Not taken back: image files, plugins, themes, users, comments, orders and the sales counts of products, and settings and categories the AI did not change.', 'alphabridge-mcp' ) . ' '
-			. esc_html__( 'Orders placed on the copy stay; cancelling one afterwards puts its stock back on top.', 'alphabridge-mcp' ) . ' '
-			. esc_html__( 'Changes that plugins write directly to the database stay as they are, unless the same item was also changed through WordPress; then it goes back as a whole. Pages and posts added directly to the database since then also go to the trash, where you can restore them. On a site without trash, new pages and posts stay as they are.', 'alphabridge-mcp' ) . '</p><p><strong>'
+		return '<div class="ab-rp__ask" id="ab-rp-ask-back-' . $number . '"' . ( $visible ? '' : ' hidden' ) . '><p>' . implode( ' ', $lines ) . '</p>'
+			. '<details class="ab-rp__more"><summary>' . esc_html__( 'What is not taken back', 'alphabridge-mcp' ) . '</summary><p>'
+			. esc_html__( 'Not taken back: image files, plugins, themes, users, comments, orders and the sales numbers of products. Settings and categories go back only where the AI changed them.', 'alphabridge-mcp' ) . ' '
+			. esc_html__( 'Orders placed on the copy stay. If you cancel one of them later, its items go back into stock a second time.', 'alphabridge-mcp' ) . ' '
+			. esc_html__( 'Some plugins write changes straight into the database. Those changes stay. If the same page, post or product was also changed in WordPress, it goes back completely. Pages and posts added straight into the database since then also go to the trash. You can restore them from there. If the trash is turned off on this copy, new pages and posts stay.', 'alphabridge-mcp' ) . '</p></details><p><strong>'
 			. esc_html__( 'Do not edit the copy until this is done.', 'alphabridge-mcp' ) . '</strong></p><p>'
 			. self::restore_point_yes( 'ab-rp-back-' . $number, __( 'Yes, go back', 'alphabridge-mcp' ) ) . '</p></div>';
 	}
@@ -5492,6 +5526,29 @@ class AB_MCP_Admin {
 		}
 		/* translators: %d: days until the restore point expires. */
 		return sprintf( _n( '%d day left', '%d days left', $days, 'alphabridge-mcp' ), $days );
+	}
+
+	/**
+	 * The small card about Pro, for one place of a page: the one bold line
+	 * of what Pro brings exactly there, and «Get Pro» (the same checkout
+	 * link as the card «AlphaBridge Pro», for the yearly price, in a new
+	 * tab), or '' where Pro already runs (pro_offered(), as the big card).
+	 * Inside the same bounds as pro_card_html(): only on this plugin's own
+	 * pages, nothing shown locked, no pop-up, no deadline, no counter,
+	 * nothing loaded from outside. No id: a place may hold it more than once
+	 * per page.
+	 *
+	 * @param string $line What Pro brings at this place: translated plain text, escaped here.
+	 * @return string HTML, escaped.
+	 */
+	private static function pro_hint_html( $line ) {
+		if ( ! self::pro_offered() ) {
+			return '';
+		}
+
+		return '<div class="ab-prohint"><p class="ab-prohint__line"><strong>' . esc_html( $line ) . '</strong></p>'
+			. '<a class="ab-prohint__cta" href="' . esc_url( self::PRO_CHECKOUT . '?billing_cycle=annual' ) . '" target="_blank" rel="noopener">' . esc_html__( 'Get Pro', 'alphabridge-mcp' )
+			. '<span class="screen-reader-text"> ' . esc_html__( '(opens in a new tab)', 'alphabridge-mcp' ) . '</span></a></div>';
 	}
 
 	/**
@@ -5653,11 +5710,11 @@ class AB_MCP_Admin {
 			// The card «Restore points» (S1).
 			'rp_saved'       => array( 'success', __( 'Restore point saved.', 'alphabridge-mcp' ) ),
 			'rp_removed'     => array( 'success', __( 'Restore point removed.', 'alphabridge-mcp' ) ),
-			'rp_busy'        => array( 'error', __( 'Another change is running on this copy right now. Wait a minute, then try again.', 'alphabridge-mcp' ) ),
+			'rp_busy'        => array( 'error', __( 'That did not work: something else is running on this copy right now. Nothing was changed. Wait a minute, then try again.', 'alphabridge-mcp' ) ),
 			/* translators: %d: how many restore points there may be. */
-			'rp_full'        => array( 'error', sprintf( __( 'All %d are used. Remove one with ✕ to save a new one.', 'alphabridge-mcp' ), AB_MCP_Restore_Points::max_points() ) ),
-			'rp_stale'       => array( 'error', __( 'Nothing was changed: the page was out of date. Open the page AlphaBridge → Staging again and click there.', 'alphabridge-mcp' ) ),
-			'rp_not_staging' => array( 'error', __( 'Nothing was changed: restore points work only on a staging copy. On your live site, the page AlphaBridge → Staging shows how to make one.', 'alphabridge-mcp' ) ),
+			'rp_full'        => array( 'error', sprintf( __( 'All %d restore points are used. Remove one with ✕ to save a new one.', 'alphabridge-mcp' ), AB_MCP_Restore_Points::max_points() ) ),
+			'rp_stale'       => array( 'error', __( 'This page was out of date. Nothing was changed. Open AlphaBridge → Staging again and try again.', 'alphabridge-mcp' ) ),
+			'rp_not_staging' => array( 'error', __( 'That did not work: restore points exist only on a staging copy. Nothing was changed. On your live site, AlphaBridge → Staging shows how to make one.', 'alphabridge-mcp' ) ),
 			'rp_unread'      => array( 'error', __( 'Something went wrong. Please reload and try again.', 'alphabridge-mcp' ) ),
 		);
 		// What the form «Role of this site» refused, with the first problem.

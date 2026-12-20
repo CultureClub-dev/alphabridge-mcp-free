@@ -246,7 +246,7 @@ final class RestorePointsCardTest extends TestCase {
 		self::assertSame( 1, substr_count( $html, 'id="ab-restore-points"' ), 'One card.' );
 		$text = self::text( $html );
 		self::assertStringContainsString( 'Restore points', $text );
-		self::assertStringContainsString( '1 of 3 used. Go back to a point: what was changed on this copy through WordPress after it is taken back.', $text, 'The head: sentences 2 and 3, with the first point.' );
+		self::assertStringContainsString( '1 of 3 used. Go back to a restore point to undo changes made on this copy since then.', $text, 'The head: sentences 2 and 3, with the first point.' );
 		self::assertStringContainsString( 'when the copy was made · nothing changed since', $text, 'The first point (sentences 8 and 11).' );
 		self::assertStringContainsString( 'Save this state', $text );
 	}
@@ -279,7 +279,7 @@ final class RestorePointsCardTest extends TestCase {
 		$_GET['ab_notice'] = 'rp_not_staging';
 		ob_start();
 		( new ReflectionMethod( AB_MCP_Admin::class, 'notice' ) )->invoke( new AB_MCP_Admin() );
-		self::assertStringContainsString( 'Nothing was changed: restore points work only on a staging copy. On your live site, the page AlphaBridge → Staging shows how to make one.', (string) ob_get_clean() );
+		self::assertStringContainsString( 'That did not work: restore points exist only on a staging copy. Nothing was changed. On your live site, AlphaBridge → Staging shows how to make one.', (string) ob_get_clean() );
 	}
 
 	/* ------------------------------------------- R2: points (H5, A1) */
@@ -317,7 +317,7 @@ final class RestorePointsCardTest extends TestCase {
 		self::assertSame( array( 1, 2, 3 ), array_keys( $this->points() ) );
 		$html = $this->card();
 		self::assertMatchesRegularExpression( '/<button type="submit" class="ab-btn" disabled>Save this state</', $html, 'Closed.' );
-		self::assertStringContainsString( 'All 3 are used. Remove one with ✕ to save a new one.', self::text( $html ) );
+		self::assertStringContainsString( 'All 3 restore points are used. Remove one with ✕ to save a new one.', self::text( $html ) );
 		self::assertStringContainsString( 'saved by you', self::text( $html ) );
 	}
 
@@ -329,7 +329,7 @@ final class RestorePointsCardTest extends TestCase {
 		$_GET['ab_notice'] = 'rp_busy';
 		ob_start();
 		( new ReflectionMethod( AB_MCP_Admin::class, 'notice' ) )->invoke( new AB_MCP_Admin() );
-		self::assertStringContainsString( 'Another change is running on this copy right now. Wait a minute, then try again.', (string) ob_get_clean() );
+		self::assertStringContainsString( 'That did not work: something else is running on this copy right now. Nothing was changed. Wait a minute, then try again.', (string) ob_get_clean() );
 
 		$answer = $this->tool();
 		self::assertInstanceOf( WP_Error::class, $answer );
@@ -470,12 +470,12 @@ final class RestorePointsCardTest extends TestCase {
 
 	public static function states(): array {
 		return array(
-			'no tables'      => array( 'problems', array( 'table wp_ab_mcp_rp_marks missing' ), 'Restore points are not available: the database did not create their two tables. Ask your host to allow CREATE TABLE for this site, then reload this page.' ),
-			'MyISAM'         => array( 'engines', array( 'wp_posts' => 'InnoDB', 'wp_postmeta' => 'MyISAM' ), 'Restore points need database tables of the type InnoDB. On this copy, wp_postmeta is of the type MyISAM. Ask your host to convert it (ALTER TABLE wp_postmeta ENGINE=InnoDB).' ),
-			'MySQL 5.7.4'    => array( 'version', '5.7.4-log', 'Restore points need a newer database server. Ask your host to update MySQL or MariaDB.' ),
-			'MariaDB 10.0.1' => array( 'version', '10.0.1-MariaDB', 'Restore points need a newer database server. Ask your host to update MySQL or MariaDB.' ),
-			'MariaDB 5.5'    => array( 'version', '5.5.5-5.5.68-MariaDB', 'Restore points need a newer database server. Ask your host to update MySQL or MariaDB.' ),
-			'unreadable'     => array( 'version', null, 'Restore points need a newer database server. Ask your host to update MySQL or MariaDB.' ),
+			'no tables'      => array( 'problems', array( 'table wp_ab_mcp_rp_marks missing' ), 'For your host: the database did not create the two tables of the restore points. Allow CREATE TABLE for this site.' ),
+			'MyISAM'         => array( 'engines', array( 'wp_posts' => 'InnoDB', 'wp_postmeta' => 'MyISAM' ), 'For your host: the database table wp_postmeta uses MyISAM. Restore points need InnoDB (ALTER TABLE wp_postmeta ENGINE=InnoDB).' ),
+			'MySQL 5.7.4'    => array( 'version', '5.7.4-log', 'For your host: restore points need MySQL 5.7.5 or newer, or MariaDB 10.0.2 or newer.' ),
+			'MariaDB 10.0.1' => array( 'version', '10.0.1-MariaDB', 'For your host: restore points need MySQL 5.7.5 or newer, or MariaDB 10.0.2 or newer.' ),
+			'MariaDB 5.5'    => array( 'version', '5.5.5-5.5.68-MariaDB', 'For your host: restore points need MySQL 5.7.5 or newer, or MariaDB 10.0.2 or newer.' ),
+			'unreadable'     => array( 'version', null, 'For your host: restore points need MySQL 5.7.5 or newer, or MariaDB 10.0.2 or newer.' ),
 		);
 	}
 
@@ -484,7 +484,8 @@ final class RestorePointsCardTest extends TestCase {
 		$this->db->$field = $value;
 		$this->staging();
 		$text = self::text( $this->card() );
-		self::assertStringContainsString( $sentence, $text );
+		self::assertStringContainsString( 'Restore points do not work on this copy yet. Ask your host for help, then reload this page.', $text, 'The line for the person.' );
+		self::assertStringContainsString( $sentence, $text, 'The line for the host.' );
 		self::assertStringNotContainsString( 'Save this state', $text );
 		self::assertSame( 'rp_unavailable', $this->save() );
 		$this->tool();
@@ -516,7 +517,7 @@ final class RestorePointsCardTest extends TestCase {
 		self::assertStringNotContainsString( 'Full.', self::text( $this->card() ), 'Up to the limit less 8 MB: not full.' );
 		$this->db->bytes = 92 * 1048576 + 1;
 		$this->fresh();
-		self::assertStringContainsString( 'Full. Your AI pauses on this copy until you remove a restore point.', self::text( $this->card() ), 'Sentence 35.' );
+		self::assertStringContainsString( 'The storage space for restore points is full. Your AI cannot change this copy until you remove a restore point.', self::text( $this->card() ), 'Sentence 35.' );
 	}
 
 	public function testAnIncompletePointSays46WithTheTimeOfTheChangeInsteadOfItsSmallLine(): void {
@@ -532,7 +533,7 @@ final class RestorePointsCardTest extends TestCase {
 		$this->fresh();
 		$text = self::text( $this->card() );
 		$at   = new ReflectionMethod( AB_MCP_Admin::class, 'check_datetime' );
-		self::assertStringContainsString( 'incomplete: a change on ' . $at->invoke( null, $noted ) . ' could not be recorded. You cannot go back to this point; remove it with ✕.', $text, 'Sentence 46 with the time of the note.' );
+		self::assertStringContainsString( 'incomplete: a change on ' . $at->invoke( null, $noted ) . ' was not recorded. You cannot go back to this point. Remove it with ✕.', $text, 'Sentence 46 with the time of the note.' );
 		self::assertSame( 2, substr_count( $text, 'You cannot go back to this point' ), 'The point with an open mark says it too.' );
 		self::assertSame( 1, substr_count( $text, 'saved by you' ), 'Only the complete point keeps its small line.' );
 	}
@@ -546,9 +547,11 @@ final class RestorePointsCardTest extends TestCase {
 		self::assertSame( 1, $this->runs, 'B5: the tool runs.' );
 		self::assertIsArray( $answer );
 		self::assertTrue( $answer['updated'] );
-		self::assertSame( 'The change was made, but no restore point could be set before it on this staging copy. Tell the person; the page AlphaBridge → Staging of this copy shows what to do.', $answer['restore_point'] ?? null, 'B5: the answer to the AI says it.' );
+		self::assertSame( 'The change was made, but no restore point was saved before it on this staging copy. Tell the person. AlphaBridge → Staging on this copy shows what to do.', $answer['restore_point'] ?? null, 'B5: the answer to the AI says it.' );
 		self::assertSame( array(), $this->points() );
-		self::assertStringContainsString( 'The first restore point of this copy could not be set. Reload this page; if this sentence stays, ask your host to check the database of this site.', self::text( $this->card() ), 'B5: the card says it, with a way.' );
+		$card = self::text( $this->card() );
+		self::assertStringContainsString( 'The first restore point of this copy could not be saved. Reload this page. If this message stays, ask your host for help.', $card, 'B5: the card says it, with a way.' );
+		self::assertStringContainsString( 'For your host: the first restore point could not be written to the database of this site.', $card, 'B5: and the line for the host.' );
 	}
 
 	public function testAMarkThatCannotBeSetSetsNoPoint(): void {
@@ -584,7 +587,7 @@ final class RestorePointsCardTest extends TestCase {
 		$answer          = $this->tool();
 		self::assertInstanceOf( WP_Error::class, $answer );
 		self::assertSame( 'ab_mcp_restore_unread', $answer->get_error_code() );
-		self::assertSame( 'Nothing was changed: the space the restore points of this staging copy take could not be read. Wait a minute, then call this tool again.', $answer->get_error_message(), 'B6' );
+		self::assertSame( 'Nothing was changed: the restore points of this staging copy could not be checked just now. Wait a minute, then call this tool again.', $answer->get_error_message(), 'B6' );
 		self::assertSame( 0, $this->runs, 'B6: nothing ran.' );
 		self::assertSame( 0, $this->db->held, 'B6: the lock is free.' );
 	}
@@ -649,7 +652,7 @@ final class RestorePointsCardTest extends TestCase {
 		$answer            = $this->tool();
 		self::assertInstanceOf( WP_Error::class, $answer );
 		self::assertSame( 'ab_mcp_restore_server_unread', $answer->get_error_code() );
-		self::assertSame( 'Nothing was changed: the version of the database server of this staging copy could not be read. Wait a minute, then call this tool again.', $answer->get_error_message(), 'n4' );
+		self::assertSame( 'Nothing was changed: the restore points of this staging copy could not be checked just now. Wait a minute, then call this tool again.', $answer->get_error_message(), 'n4' );
 		self::assertSame( 0, $this->runs, 'n4: no tool runs without the point lock.' );
 		self::assertSame( 0, $this->db->held, 'n4: and no lock is held.' );
 	}
@@ -733,16 +736,17 @@ final class RestorePointsCardTest extends TestCase {
 			'Nothing was changed on the copy after ' . $when . '.',
 			'Your live site is not touched.',
 			'Pages and posts made since then go to the trash. New images stay in the media library.',
-			'Restore points saved after it are removed. This cannot be undone.',
-			'Not taken back: image files, plugins, themes, users, comments, orders and the sales counts of products, and settings and categories the AI did not change.',
-			'Orders placed on the copy stay; cancelling one afterwards puts its stock back on top.',
-			'Changes that plugins write directly to the database stay as they are, unless the same item was also changed through WordPress; then it goes back as a whole. Pages and posts added directly to the database since then also go to the trash, where you can restore them. On a site without trash, new pages and posts stay as they are.',
+			'Restore points saved later are removed. This cannot be undone.',
+			'Not taken back: image files, plugins, themes, users, comments, orders and the sales numbers of products. Settings and categories go back only where the AI changed them.',
+			'Orders placed on the copy stay. If you cancel one of them later, its items go back into stock a second time.',
+			'Some plugins write changes straight into the database. Those changes stay. If the same page, post or product was also changed in WordPress, it goes back completely. Pages and posts added straight into the database since then also go to the trash. You can restore them from there. If the trash is turned off on this copy, new pages and posts stay.',
 			'Do not edit the copy until this is done.',
 			'Yes, go back',
 		) as $sentence ) {
 			self::assertStringContainsString( $sentence, $text );
 		}
 		self::assertMatchesRegularExpression( '/<button type="submit" form="ab-rp-back-1" name="confirm" value="1" class="ab-btn">Yes, go back<\/button>/', $html, '«Yes, go back» sends the form of that point with the field.' );
+		self::assertMatchesRegularExpression( '/<details class="ab-rp__more"><summary>What is not taken back<\/summary><p>Not taken back: [^<]+ If the trash is turned off on this copy, new pages and posts stay\.<\/p><\/details><p><strong>Do not edit the copy/', $html, '(a): 48, 48c and 48b folded under «What is not taken back», 54 visible after it.' );
 	}
 
 	public function testAnIncompletePointGoesNowhereAndSays46(): void {
@@ -754,7 +758,7 @@ final class RestorePointsCardTest extends TestCase {
 		self::assertSame( 0, substr_count( $this->card(), 'value="nonce-ab_mcp_restore_point_back_2"' ), 'No «Back to» on an incomplete point.' );
 		$before = $this->db->row;
 		self::assertSame( 'rp_said', $this->back( 2, true ) );
-		self::assertStringContainsString( 'Incomplete: a change on', self::notice_of( 'rp_said' ), 'Sentence 46.' );
+		self::assertStringContainsString( 'Going back did not work: a change on', self::notice_of( 'rp_said' ), 'Sentence 46.' );
 		self::assertSame( $before, $this->db->row, 'Nothing was written.' );
 		self::assertSame( 0, $this->db->held, 'The point lock is free again.' );
 	}
@@ -773,7 +777,7 @@ final class RestorePointsCardTest extends TestCase {
 		$before         = $this->db->row;
 		$this->db->busy = true;
 		self::assertSame( 'rp_said', $this->back( 1, true ) );
-		self::assertSame( 'Another change is running on this copy right now. Wait a minute, then try again.', self::notice_of( 'rp_said' ), 'Sentence 55.' );
+		self::assertSame( 'That did not work: something else is running on this copy right now. Nothing was changed. Wait a minute, then try again.', self::notice_of( 'rp_said' ), 'Sentence 55.' );
 		self::assertSame( '', self::notice_of( 'rp_said' ), 'Said once.' );
 		self::assertSame( $before, $this->db->row, 'Nothing was written.' );
 	}
@@ -802,7 +806,7 @@ final class RestorePointsCardTest extends TestCase {
 		self::assertSame( 'rp_busy', $this->save(), 'A point is not saved meanwhile (sentence 55).' );
 		self::assertSame( 'rp_stale', $this->remove( 2, true ), '✕ does nothing meanwhile.' );
 		self::assertSame( 'rp_said', $this->back( 2, true ) );
-		self::assertSame( 'Another change is running on this copy right now. Wait a minute, then try again.', self::notice_of( 'rp_said' ), 'Nor a second «Back to».' );
+		self::assertSame( 'That did not work: something else is running on this copy right now. Nothing was changed. Wait a minute, then try again.', self::notice_of( 'rp_said' ), 'Nor a second «Back to».' );
 		$answer = $this->tool();
 		self::assertInstanceOf( WP_Error::class, $answer );
 		self::assertSame( 'Nothing was changed: another change is running on this staging copy right now, for example going back to a restore point. Wait a minute, then call this tool again.', $answer->get_error_message(), 'The AI waits: sentence 37.' );
@@ -812,7 +816,7 @@ final class RestorePointsCardTest extends TestCase {
 
 		// Its time over without a result: sentence 49, and the AI runs again.
 		$this->store( array( 'going' => array( 'run' => 'r1', 'until' => time() - 1, 'point' => 1, 'time' => $time ) ) );
-		self::assertStringContainsString( 'Nothing was changed: going back did not finish, so the copy is as it was before your click. Try again on the page AlphaBridge → Staging.', self::text( $this->card() ), 'Sentence 49.' );
+		self::assertStringContainsString( 'Going back did not work. Nothing was changed. Try again under AlphaBridge → Staging.', self::text( $this->card() ), 'Sentence 49.' );
 		self::assertSame( array( 'updated' => true ), $this->tool() );
 	}
 
@@ -832,12 +836,12 @@ final class RestorePointsCardTest extends TestCase {
 			'kept'    => 0,
 		);
 		$this->store( array( 'result' => $result ) );
-		self::assertStringContainsString( 'Back to ' . $when . '. Put back as they were then: 4. Moved to the trash: 1.', self::text( $this->card() ), 'Sentence 30.' );
+		self::assertStringContainsString( 'Done: the copy is back at ' . $when . '. Put back: 4. Moved to the trash: 1.', self::text( $this->card() ), 'Sentence 30.' );
 		$result['kept'] = 3;
 		$this->store( array( 'result' => $result ) );
-		self::assertStringContainsString( 'Back to ' . $when . '. Put back as they were then: 4. Moved to the trash: 1. Left as they are: 3 (new or deleted images, new pages and posts on a site without trash, or pages and posts changed directly in the database).', self::text( $this->card() ), 'Sentence 32.' );
+		self::assertStringContainsString( 'Done: the copy is back at ' . $when . '. Put back: 4. Moved to the trash: 1. Stayed as they are: 3. These can be new or deleted images, new pages and posts if the trash is turned off, or pages and posts changed straight in the database.', self::text( $this->card() ), 'Sentence 32.' );
 		self::assertSame( 'rp_saved', $this->save() );
-		self::assertStringNotContainsString( 'Put back as they were then', self::text( $this->card() ), 'A point saved by hand closes the note.' );
+		self::assertStringNotContainsString( 'Done: the copy is back at', self::text( $this->card() ), 'A point saved by hand closes the note.' );
 	}
 
 	public function testTheBuild(): void {
