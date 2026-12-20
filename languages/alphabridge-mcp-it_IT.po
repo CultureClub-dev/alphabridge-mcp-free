@@ -12546,17 +12546,38 @@ msgctxt "button that opens the address with token"
 msgid "Show"
 msgstr "Mostra"
 
-msgid "Over 120 tools for your AI"
-msgstr "Oltre 120 strumenti per la tua IA"
+msgid "With Pro you get more for your site and for your copy:"
+msgstr "Con Pro ottieni di più per il tuo sito e per la tua copia:"
 
-msgid "Theme and plugin files, code, database"
-msgstr "File di temi e plugin, codice, database"
+msgid "Your AI works on"
+msgstr "La tua IA lavora su"
+
+msgid "Theme files and design"
+msgstr "File del tema e design"
+
+msgid "PHP code and snippets"
+msgstr "Codice PHP e snippet"
+
+msgid "Plugin files"
+msgstr "File dei plugin"
+
+msgid "Database"
+msgstr "Database"
+
+msgid "Your staging copy"
+msgstr "La tua copia di staging"
 
 msgid "Design, plugins and settings go live too"
 msgstr "Anche design, plugin e impostazioni vanno in produzione"
 
-msgid "10 restore points, kept until you remove them"
-msgstr "10 punti di ripristino, conservati finché non li rimuovi"
+msgid "Share without time limit"
+msgstr "Condividere senza limiti di tempo"
+
+msgid "Up to 10 restore points, kept until you remove them"
+msgstr "Fino a 10 punti di ripristino, conservati finché non li rimuovi"
+
+msgid "Undo for up to 30 days"
+msgstr "Annullamento fino a 30 giorni"
 
 msgid "Let your AI run the whole site"
 msgstr "Lascia che la tua IA gestisca l’intero sito"
@@ -12734,8 +12755,8 @@ msgstr "Punti di ripristino"
 msgid "%1$d of %2$d used."
 msgstr "%1$d di %2$d usati."
 
-msgid "Go back to a point: what was changed on this copy through WordPress after it is taken back."
-msgstr "Torna a un punto: ciò che è stato modificato su questa copia tramite WordPress dopo quel punto viene annullato."
+msgid "Go back to a restore point to undo changes made on this copy since then."
+msgstr "Torna a un punto di ripristino per annullare le modifiche fatte su questa copia da allora."
 
 #, php-format
 msgid "%d day left"
@@ -12774,8 +12795,8 @@ msgid "Save this state"
 msgstr "Salva questo stato"
 
 #, php-format
-msgid "All %d are used. Remove one with ✕ to save a new one."
-msgstr "Tutti i %d sono usati. Rimuovine uno con ✕ per salvarne uno nuovo."
+msgid "All %d restore points are used. Remove one with ✕ to save a new one."
+msgstr "Tutti i %d punti di ripristino sono usati. Rimuovine uno con ✕ per salvarne uno nuovo."
 
 #, php-format
 msgid "%1$d restore point expired after %2$d days."
@@ -12805,18 +12826,18 @@ msgstr "Punto di ripristino rimosso."
 msgid "Nothing was changed: another change is running on this staging copy right now, for example going back to a restore point. Wait a minute, then call this tool again."
 msgstr "Non è stato modificato nulla: su questa copia di staging è in corso un'altra modifica, per esempio il ritorno a un punto di ripristino. Attendi un minuto, poi richiama questo strumento."
 
-msgid "Nothing was changed: the page was out of date. Open the page AlphaBridge → Staging again and click there."
-msgstr "Non è stato modificato nulla: la pagina non era più aggiornata. Apri di nuovo la pagina AlphaBridge → Staging e fai clic lì."
+msgid "This page was out of date. Nothing was changed. Open AlphaBridge → Staging again and try again."
+msgstr "Questa pagina non era più aggiornata. Non è stato modificato nulla. Apri di nuovo AlphaBridge → Staging e riprova."
 
-msgid "Nothing was changed: restore points work only on a staging copy. On your live site, the page AlphaBridge → Staging shows how to make one."
-msgstr "Non è stato modificato nulla: i punti di ripristino esistono solo su una copia di staging. Sul tuo sito live, la pagina AlphaBridge → Staging mostra come crearne una."
+msgid "That did not work: restore points exist only on a staging copy. Nothing was changed. On your live site, AlphaBridge → Staging shows how to make one."
+msgstr "Non ha funzionato: i punti di ripristino esistono solo su una copia di staging. Non è stato modificato nulla. Sul tuo sito live, AlphaBridge → Staging mostra come crearne una."
 
 msgid "Restore points work once this copy is connected to your live site. Connect it under More settings → Role of this site on this page."
 msgstr "I punti di ripristino funzionano non appena questa copia è collegata al tuo sito live. Collegala in Altre impostazioni → Ruolo di questo sito su questa pagina."
 
 #, php-format
-msgid "Restore points need database tables of the type InnoDB. On this copy, %1$s is of the type %2$s. Ask your host to convert it (ALTER TABLE %1$s ENGINE=InnoDB)."
-msgstr "I punti di ripristino richiedono tabelle del database di tipo InnoDB. Su questa copia, %1$s è di tipo %2$s. Chiedi al tuo hosting di convertirla (ALTER TABLE %1$s ENGINE=InnoDB)."
+msgid "For your host: the database table %1$s uses %2$s. Restore points need InnoDB (ALTER TABLE %1$s ENGINE=InnoDB)."
+msgstr "Per il tuo hosting: la tabella del database %1$s usa %2$s. I punti di ripristino richiedono InnoDB (ALTER TABLE %1$s ENGINE=InnoDB)."
 
 #, php-format
 msgid "%1$d restore point ended on %2$s, because changes were not recorded for a while."
@@ -12824,39 +12845,42 @@ msgid_plural "%1$d restore points ended on %2$s, because changes were not record
 msgstr[0] "%1$d punto di ripristino è terminato il %2$s, perché per un certo tempo le modifiche non sono state registrate."
 msgstr[1] "%1$d punti di ripristino sono terminati il %2$s, perché per un certo tempo le modifiche non sono state registrate."
 
-msgid "Restore points are not available: the database did not create their two tables. Ask your host to allow CREATE TABLE for this site, then reload this page."
-msgstr "I punti di ripristino non sono disponibili: il database non ha creato le loro due tabelle. Chiedi al tuo hosting di consentire CREATE TABLE per questo sito, poi ricarica questa pagina."
+msgid "Restore points do not work on this copy yet. Ask your host for help, then reload this page."
+msgstr "I punti di ripristino non funzionano ancora su questa copia. Chiedi aiuto al tuo hosting, poi ricarica questa pagina."
 
-msgid "Another change is running on this copy right now. Wait a minute, then try again."
-msgstr "Su questa copia è in corso un'altra modifica. Attendi un minuto, poi riprova."
+msgid "For your host: the database did not create the two tables of the restore points. Allow CREATE TABLE for this site."
+msgstr "Per il tuo hosting: il database non ha creato le due tabelle dei punti di ripristino. Consentire CREATE TABLE per questo sito."
 
-msgid "Restore points need a newer database server. Ask your host to update MySQL or MariaDB."
-msgstr "I punti di ripristino richiedono un server di database più recente. Chiedi al tuo hosting di aggiornare MySQL o MariaDB."
+msgid "That did not work: something else is running on this copy right now. Nothing was changed. Wait a minute, then try again."
+msgstr "Non ha funzionato: su questa copia è in corso qualcos'altro. Non è stato modificato nulla. Attendi un minuto, poi riprova."
+
+msgid "For your host: restore points need MySQL 5.7.5 or newer, or MariaDB 10.0.2 or newer."
+msgstr "Per il tuo hosting: i punti di ripristino richiedono MySQL 5.7.5 o più recente, oppure MariaDB 10.0.2 o più recente."
 # Restore points of a staging copy (S1, part 1d).
 
-msgid "Full. Your AI pauses on this copy until you remove a restore point."
-msgstr "Pieno. La tua IA è in pausa su questa copia finché non rimuovi un punto di ripristino."
+msgid "The storage space for restore points is full. Your AI cannot change this copy until you remove a restore point."
+msgstr "Lo spazio per i punti di ripristino è pieno. La tua IA non può modificare questa copia finché non rimuovi un punto di ripristino."
 
-msgid "Nothing was changed: the restore points of this staging copy are full. Ask the person to remove a restore point on the page AlphaBridge → Staging of this copy; then call this tool again."
-msgstr "Non è stato modificato nulla: i punti di ripristino di questa copia di staging sono pieni. Chiedi alla persona di rimuovere un punto di ripristino nella pagina AlphaBridge → Staging di questa copia; poi richiama questo strumento."
+msgid "Nothing was changed: the storage space for restore points on this staging copy is full. Ask the person to remove a restore point under AlphaBridge → Staging on this copy. Then call this tool again."
+msgstr "Non è stato modificato nulla: lo spazio per i punti di ripristino su questa copia di staging è pieno. Chiedi alla persona di rimuovere un punto di ripristino in AlphaBridge → Staging su questa copia. Poi richiama questo strumento."
 
 #, php-format
-msgid "incomplete: a change on %s could not be recorded. You cannot go back to this point; remove it with ✕."
-msgstr "incompleto: non è stato possibile registrare una modifica del %s. Non puoi tornare a questo punto; rimuovilo con ✕."
+msgid "incomplete: a change on %s was not recorded. You cannot go back to this point. Remove it with ✕."
+msgstr "incompleto: una modifica del %s non è stata registrata. Non puoi tornare a questo punto. Rimuovilo con ✕."
 
 # Restore points of a staging copy (S1-1, after Codex).
 
-msgid "The change was made, but no restore point could be set before it on this staging copy. Tell the person; the page AlphaBridge → Staging of this copy shows what to do."
-msgstr "La modifica è stata fatta, ma prima non è stato possibile creare un punto di ripristino su questa copia di staging. Dillo alla persona; la pagina AlphaBridge → Staging di questa copia mostra cosa fare."
+msgid "The change was made, but no restore point was saved before it on this staging copy. Tell the person. AlphaBridge → Staging on this copy shows what to do."
+msgstr "La modifica è stata fatta, ma prima non è stato salvato nessun punto di ripristino su questa copia di staging. Dillo alla persona. AlphaBridge → Staging su questa copia mostra cosa fare."
 
-msgid "The first restore point of this copy could not be set. Reload this page; if this sentence stays, ask your host to check the database of this site."
-msgstr "Non è stato possibile creare il primo punto di ripristino di questa copia. Ricarica questa pagina; se questa frase resta, chiedi al tuo hosting di controllare il database di questo sito."
+msgid "The first restore point of this copy could not be saved. Reload this page. If this message stays, ask your host for help."
+msgstr "Non è stato possibile salvare il primo punto di ripristino di questa copia. Ricarica questa pagina. Se questo messaggio resta, chiedi aiuto al tuo hosting."
 
-msgid "Nothing was changed: the space the restore points of this staging copy take could not be read. Wait a minute, then call this tool again."
-msgstr "Non è stato modificato nulla: non è stato possibile leggere lo spazio occupato dai punti di ripristino di questa copia di staging. Attendi un minuto, poi richiama questo strumento."
+msgid "For your host: the first restore point could not be written to the database of this site."
+msgstr "Per il tuo hosting: non è stato possibile scrivere il primo punto di ripristino nel database di questo sito."
 
-msgid "Nothing was changed: the version of the database server of this staging copy could not be read. Wait a minute, then call this tool again."
-msgstr "Non è stato modificato nulla: non è stato possibile leggere la versione del server di database di questa copia di staging. Attendi un minuto, poi richiama questo strumento."
+msgid "Nothing was changed: the restore points of this staging copy could not be checked just now. Wait a minute, then call this tool again."
+msgstr "Non è stato modificato nulla: al momento non è stato possibile controllare i punti di ripristino di questa copia di staging. Attendi un minuto, poi richiama questo strumento."
 
 # «Back to» a restore point (S1-2, part 2a).
 #, php-format

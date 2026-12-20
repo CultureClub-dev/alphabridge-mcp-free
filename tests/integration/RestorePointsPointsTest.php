@@ -604,7 +604,7 @@ final class RestorePointsPointsTest extends TestCase {
 				$answer = $tool( $name );
 				self::assertInstanceOf( \WP_Error::class, $answer, $name );
 				self::assertSame( 'ab_mcp_restore_full', $answer->get_error_code(), $name . ': ' . $answer->get_error_message() );
-				self::assertSame( 'Nothing was changed: the restore points of this staging copy are full. Ask the person to remove a restore point on the page AlphaBridge → Staging of this copy; then call this tool again.', $answer->get_error_message(), $name . ': sentence 36' );
+				self::assertSame( 'Nothing was changed: the storage space for restore points on this staging copy is full. Ask the person to remove a restore point under AlphaBridge → Staging on this copy. Then call this tool again.', $answer->get_error_message(), $name . ': sentence 36' );
 				self::assertSame( '1', (string) $wpdb->get_var( $wpdb->prepare( 'SELECT IS_FREE_LOCK( %s )', AB_MCP_Restore_Points::point_lock_name() ) ), $name . ': the point lock is given back' );
 				AB_MCP_Restore_Points::forget();
 			}
