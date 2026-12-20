@@ -694,7 +694,9 @@ class AB_MCP_Admin {
 			if ( null === $remembered || '0' === $remembered ) {
 				return '<p>' . esc_html__( 'Search engines are blocked on this site. To allow them, open Settings → Reading in WordPress.', 'alphabridge-mcp' ) . '</p>';
 			}
-			return '<p>' . esc_html__( 'Search engines are still discouraged. Switch off to set that back, or switch on to protect this site.', 'alphabridge-mcp' ) . '</p>';
+			// 4b: «Switch off» of the section «Password protection» sets it
+			// back (shown there for an inherited protection).
+			return '<p>' . esc_html__( 'Search engines are still blocked on this site, as they were on your staging copy. To allow them again, click “Switch off” under Password protection.', 'alphabridge-mcp' ) . '</p>';
 		}
 		return '';
 	}
@@ -1926,7 +1928,7 @@ class AB_MCP_Admin {
 		if ( 'on' === $choice ) {
 			$result = AB_MCP_Preview_Protection::enable( $user_id, AB_MCP_Preview_Protection::SOURCE_FORM );
 			if ( ! $result['changed'] ) {
-				wp_send_json_error( array( 'message' => __( 'The password protection is on already, and its password is not shown again. “New password” sets a new one and shows it once.', 'alphabridge-mcp' ) ), 409 );
+				wp_send_json_error( array( 'message' => __( 'Password protection is already on. To set a new password, click “New password” under Password protection.', 'alphabridge-mcp' ) ), 409 );
 			}
 		} elseif ( 'password' === $choice ) {
 			$result = AB_MCP_Preview_Protection::renew_password( $user_id, AB_MCP_Preview_Protection::SOURCE_FORM );
@@ -2836,13 +2838,14 @@ class AB_MCP_Admin {
 		// The counter case, a named limit: on a live site whose own address
 		// still names the copy, the protection of the copy applies, and
 		// AlphaBridge cannot tell the two apart. While on, under the state
-		// line, what to do there: sentence 7, or 11c where WP_HOME is set
+		// line, what to do there: sentence 7, or 11c where WP_HOME is set,
+		// with the line for the host small under it, as for the address
 		// (admin.js shows data-when="on").
-		$html .= '<p class="ab-note ab-preview__live" data-when="on"' . ( $on ? '' : ' hidden' ) . '>' . esc_html(
-			defined( self::$home_constant )
-				? __( 'If this is your live site and you did not switch this on here, WP_HOME in wp-config.php still names the staging copy: ask your host to correct or remove WP_HOME.', 'alphabridge-mcp' )
-				: __( 'Is this your live site, and nobody switched this on? Then it still uses the address of your staging copy. Correct it under Settings → General.', 'alphabridge-mcp' )
-		) . '</p>';
+		if ( defined( self::$home_constant ) ) {
+			$html .= '<p class="ab-note ab-preview__live" data-when="on"' . ( $on ? '' : ' hidden' ) . '>' . esc_html__( 'Is this your live site, and nobody switched this on? Then it still uses the address of your staging copy. Ask your host to correct it.', 'alphabridge-mcp' ) . '<br><small class="ab-preview__live-host">' . esc_html__( 'For your host: WP_HOME in wp-config.php still names the staging copy.', 'alphabridge-mcp' ) . '</small></p>';
+		} else {
+			$html .= '<p class="ab-note ab-preview__live" data-when="on"' . ( $on ? '' : ' hidden' ) . '>' . esc_html__( 'Is this your live site, and nobody switched this on? Then it still uses the address of your staging copy. Correct it under Settings → General.', 'alphabridge-mcp' ) . '</p>';
+		}
 		// K1, a named limit: where WP_HOME follows the request, a request
 		// under another host name passes the protection. Where WP_HOME is set,
 		// the way that holds anyway, while on (admin.js shows data-when="on").

@@ -4976,8 +4976,8 @@ msgid "Coupon %d has been used or is held by an order being paid, and the undo m
 msgstr "Der Gutschein %d wurde verwendet oder ist von einer Bestellung reserviert, die gerade bezahlt wird, und das Undo verschiebt nur einen unbenutzten Gutschein in den Papierkorb, auch mit force=true: Die Bestellungen, die ihn verwendet haben, behalten ihn. Damit er nicht mehr gilt, ihm in wp-admin unter Marketing › Gutscheine ein Ablaufdatum oder eine Nutzungsgrenze geben; wp_wc_list_coupons listet die Gutscheine auf."
 
 # The preview protection of a staging site (4.15.0).
-msgid "The password protection is on already, and its password is not shown again. “New password” sets a new one and shows it once."
-msgstr "Der Passwortschutz ist bereits eingeschaltet, und sein Passwort wird nicht noch einmal angezeigt. «Neues Passwort» setzt ein neues und zeigt es einmal."
+msgid "Password protection is already on. To set a new password, click “New password” under Password protection."
+msgstr "Der Passwortschutz ist bereits eingeschaltet. Um ein neues Passwort zu setzen, klicken Sie unter Passwortschutz auf «Neues Passwort»."
 
 msgid "The password protection is off, so there is no password to renew. Switch it on first; that sets a password."
 msgstr "Der Passwortschutz ist ausgeschaltet, darum gibt es kein Passwort zu erneuern. Schalten Sie ihn zuerst ein; das setzt ein Passwort."
@@ -12710,8 +12710,8 @@ msgstr "Der Passwortschutz Ihrer Staging-Kopie ist hier aus. Besucher können di
 msgid "A preview protection is stored on this site, but it does not apply at this address. Visitors see this site."
 msgstr "Auf dieser Website ist ein Vorschau-Schutz gespeichert, der an dieser Adresse nicht gilt. Besucher sehen diese Website."
 
-msgid "Search engines are still discouraged. Switch off to set that back, or switch on to protect this site."
-msgstr "Suchmaschinen werden noch abgehalten. Schalten Sie aus, um das zurückzusetzen, oder schalten Sie ein, um diese Website zu schützen."
+msgid "Search engines are still blocked on this site, as they were on your staging copy. To allow them again, click “Switch off” under Password protection."
+msgstr "Suchmaschinen sind auf dieser Website noch gesperrt, wie auf Ihrer Staging-Kopie. Um sie wieder zuzulassen, klicken Sie unter Passwortschutz auf «Ausschalten»."
 
 msgid "Open Password protection"
 msgstr "Passwortschutz öffnen"
@@ -12743,8 +12743,11 @@ msgstr "Auf diesem Server hält das Passwort womöglich nicht jeden Besucher ab.
 msgid "Is this your live site, and nobody switched this on? Then it still uses the address of your staging copy. Correct it under Settings → General."
 msgstr "Ist dies Ihre Live-Website, und niemand hat den Schutz eingeschaltet? Dann nutzt sie noch die Adresse Ihrer Staging-Kopie. Berichtigen Sie sie unter Einstellungen → Allgemein."
 
-msgid "If this is your live site and you did not switch this on here, WP_HOME in wp-config.php still names the staging copy: ask your host to correct or remove WP_HOME."
-msgstr "Ist dies Ihre Live-Website und haben Sie den Passwortschutz nicht hier eingeschaltet, nennt WP_HOME in der wp-config.php noch die Staging-Kopie: Bitten Sie Ihren Hoster, WP_HOME zu berichtigen oder zu entfernen."
+msgid "Is this your live site, and nobody switched this on? Then it still uses the address of your staging copy. Ask your host to correct it."
+msgstr "Ist dies Ihre Live-Website, und niemand hat den Schutz eingeschaltet? Dann nutzt sie noch die Adresse Ihrer Staging-Kopie. Bitten Sie Ihren Hoster, sie zu berichtigen."
+
+msgid "For your host: WP_HOME in wp-config.php still names the staging copy."
+msgstr "Für Ihren Hoster: WP_HOME in der wp-config.php nennt noch die Staging-Kopie."
 
 msgid "Switched on %1$s by %2$s."
 msgstr "Eingeschaltet am %1$s von %2$s."
