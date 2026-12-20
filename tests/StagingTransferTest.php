@@ -859,8 +859,9 @@ final class StagingTransferTest extends TestCase {
 		foreach ( $x->query( '//div[@class="ab-main"]/*' ) as $el ) {
 			$order[] = $el->getAttribute( 'id' ) ?: $el->getAttribute( 'class' );
 		}
-		self::assertSame( array( 'ab-card ab-procard', 'ab-staging-transfer', 'ab-moreset ab-moreset--staging' ), $order, 'Pro, «Takeover», «More settings».' );
-		self::assertSame( 1, $x->query( '//details[contains(@class, "ab-moreset--staging")]/section[@id="ab-staging-card"]' )->length, 'The card «Staging» in «More settings», after «Takeover».' );
+		// Since P (F2 A) «Takeover» folds under «More settings», before the card «Staging».
+		self::assertSame( array( 'ab-card ab-procard', 'ab-moreset ab-moreset--staging' ), $order, 'Pro, «More settings».' );
+		self::assertSame( 1, $x->query( '//details[contains(@class, "ab-moreset--staging")]/section[@id="ab-staging-transfer"]/following-sibling::section[@id="ab-staging-card"]' )->length, 'The card «Staging» in «More settings», after «Takeover».' );
 	}
 
 	/* --------------------------------------------------------- handlers */

@@ -277,6 +277,9 @@ class AB_MCP_Admin {
 		add_action( 'admin_post_ab_mcp_transfer_notes', array( $this, 'handle_transfer_notes' ) );
 		add_action( 'admin_post_ab_mcp_transfer_all', array( $this, 'handle_transfer_all' ) );
 		add_action( 'admin_post_ab_mcp_transfer_all_back', array( $this, 'handle_transfer_all_back' ) );
+		// «Put this state live» in the card «Your staging copy is ready» (P).
+		add_action( 'admin_post_ab_mcp_put_live', array( $this, 'handle_put_live' ) );
+		add_action( 'admin_post_ab_mcp_put_live_undo', array( $this, 'handle_put_live_undo' ) );
 		// The card «Staging» folded or unfolded: the details element folds
 		// at once, and admin.js keeps the choice for this user over ajax.
 		add_action( 'wp_ajax_ab_mcp_staging_card', array( $this, 'ajax_staging_card' ) );
@@ -1922,6 +1925,46 @@ class AB_MCP_Admin {
 	}
 
 	/**
+	 * «Put this state live» (P): the click, each step the page sends while
+	 * it goes on, «Yes, put live» and «Cancel» of its question, through
+	 * AB_MCP_Put_Live::step(): only with manage_options, as a POST, with
+	 * the nonce of the form (bound to the print of the question for «Yes»
+	 * and «Cancel»). Back to the card, which shows where the click stands
+	 * and the answer of the step.
+	 */
+	public function handle_put_live() {
+		$this->guard();
+		$this->transfer_post_only();
+		$state = isset( $_POST['state'] ) ? sanitize_key( wp_unslash( $_POST['state'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- the nonce is bound to it and checked right below.
+		$state = 1 === preg_match( '/^[0-9a-f]{64}\z/', $state ) ? $state : '';
+		check_admin_referer( 'ab_mcp_put_live' . ( '' === $state ? '' : '_' . $state ) );
+		$do = isset( $_POST['do'] ) ? sanitize_key( wp_unslash( $_POST['do'] ) ) : '';
+		AB_MCP_Transfer::load();
+		AB_MCP_Transfer::keep_outcome( AB_MCP_Put_Live::step( in_array( $do, array( 'go', 'cancel' ), true ) && '' !== $state ? $do : '', $state, true ) );
+		wp_safe_redirect( add_query_arg( array( 'ab_notice' => 'put_live' ), AB_MCP_Guidance::settings_url( '', 'staging' ) ) . '#ab-ready-title' );
+		exit;
+	}
+
+	/**
+	 * «Undo» of the newest click of «Put this state live» of the person (P,
+	 * D), and each step the page sends while it goes on, through
+	 * AB_MCP_Put_Live::undo(): only with manage_options, as a POST, with the
+	 * nonce of its form bound to the print of the click; no question first.
+	 * Back to the card, whose line shows where the Undo stands.
+	 */
+	public function handle_put_live_undo() {
+		$this->guard();
+		$this->transfer_post_only();
+		$state = isset( $_POST['state'] ) ? sanitize_key( wp_unslash( $_POST['state'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- the nonce is bound to it and checked right below.
+		$state = 1 === preg_match( '/^[0-9a-f]{64}\z/', $state ) ? $state : '';
+		check_admin_referer( 'ab_mcp_put_live_undo_' . $state );
+		AB_MCP_Transfer::load();
+		AB_MCP_Transfer::keep_outcome( AB_MCP_Put_Live::undo( $state, true ) );
+		wp_safe_redirect( add_query_arg( array( 'ab_notice' => 'put_live' ), AB_MCP_Guidance::settings_url( '', 'staging' ) ) . '#ab-ready-title' );
+		exit;
+	}
+
+	/**
 	 * Fetch the state of the staging site (the pickup, T5): one click
 	 * begins it, «Continue fetching» goes on with it, through
 	 * AB_MCP_Sync_Pickup::begin() and go_on(): only with manage_options, as
@@ -2348,10 +2391,14 @@ class AB_MCP_Admin {
 		echo $this->transfer_pickup_html( $transfer ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside transfer_pickup_html().
 		echo $this->restore_points_card_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside restore_points_card_html().
 		echo $this->pro_card_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside pro_card_html().
-		echo AB_MCP_Transfer_View::html( $transfer ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside AB_MCP_Transfer_View::html().
 		echo AB_MCP_Transfer_View::swaps_html( AB_MCP_Transfer::swaps_shown() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside AB_MCP_Transfer_View::swaps_html().
 
+		// The section «Takeover» with the fetching folds under «More
+		// settings» (P, F2 A): «Put this state live» in the card above takes
+		// its place; every form of it stays.
 		echo '<details class="ab-moreset ab-moreset--staging"' . ( self::staging_form_came() ? ' open' : '' ) . '><summary class="ab-moreset__summary">' . esc_html__( 'More settings', 'alphabridge-mcp' ) . '</summary>';
+		echo $this->transfer_fetch_html( $transfer ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside transfer_fetch_html().
+		echo AB_MCP_Transfer_View::html( $transfer ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside AB_MCP_Transfer_View::html().
 		echo $this->staging_card_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside staging_card_html().
 
 		/**
@@ -3301,13 +3348,13 @@ class AB_MCP_Admin {
 	}
 
 	/**
-	 * The smallest form of the pickup on the production site (T5): «Fetch
-	 * the state from staging», and «Continue fetching» while a pickup of
-	 * this person goes on, going on by itself where it may
-	 * (AB_MCP_Transfer_View::pickup_html()); empty without a confirmed key
-	 * of the staging site.
+	 * The top of the page «Staging» on the production site: the card «Your
+	 * staging copy is ready» with «Put this state live» (copy_ready_html())
+	 * and where the copy stands (place_html()); without a confirmed key of
+	 * the staging site where the site stands. The form of the fetching
+	 * (T5) stands under «More settings» since P (transfer_fetch_html()).
 	 *
-	 * @param array $transfer AB_MCP_Transfer::view() of the page; the answer the form says in its own words leaves it.
+	 * @param array $transfer AB_MCP_Transfer::view() of the page; the answer of a step of «Put this state live» leaves it for the card.
 	 * @return string HTML, escaped.
 	 */
 	private function transfer_pickup_html( array &$transfer ) {
@@ -3329,8 +3376,29 @@ class AB_MCP_Admin {
 			$lage['state']   = 'replace';
 			$lage['address'] = $pair['partner_url'];
 		}
+		// The answer of a step of «Put this state live» stands in the card (P, E).
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Display-only notice key; no state is changed.
+		$put = isset( $_GET['ab_notice'] ) && 'put_live' === sanitize_key( wp_unslash( $_GET['ab_notice'] ) ) && is_array( $transfer['outcome'] ?? null ) ? $transfer['outcome'] : null;
+		if ( null !== $put ) {
+			$transfer['outcome'] = null;
+		}
+		return $this->copy_ready_html( $transfer, $pair, null === $put ? '' : (string) $put['text'], null === $put || ! empty( $put['ok'] ) ) . ( null !== $lage && 'none' !== $lage['state'] ? $this->place_html( $lage ) : '' );
+	}
+
+	/**
+	 * The form of the fetching (T5), under «More settings» with the section
+	 * «Takeover» (P, F2 A); '' without a confirmed key.
+	 *
+	 * @param array $transfer AB_MCP_Transfer::view() of the page; its outcome may be taken.
+	 * @return string HTML, escaped.
+	 */
+	private function transfer_fetch_html( array &$transfer ) {
+		$print = class_exists( 'AB_MCP_Sync_Pickup' ) && class_exists( 'AB_MCP_Sync_Anchor' ) ? AB_MCP_Sync_Anchor::pair_print() : null;
+		if ( null === $print ) {
+			return '';
+		}
 		$pickup = $transfer['entrance']['pickup'] ?? AB_MCP_Sync_Pickup::state();
-		return $this->copy_ready_html( $transfer, $pair ) . ( null !== $lage && 'none' !== $lage['state'] ? $this->place_html( $lage ) : '' ) . AB_MCP_Transfer_View::pickup_html( $pickup, $transfer, AB_MCP_Sync_Pickup::footprint(), AB_MCP_Transfer_View::auto_key( 'pickup|' . $print ) );
+		return AB_MCP_Transfer_View::pickup_html( $pickup, $transfer, AB_MCP_Sync_Pickup::footprint(), AB_MCP_Transfer_View::auto_key( 'pickup|' . $print ) );
 	}
 
 	/**
@@ -3344,22 +3412,47 @@ class AB_MCP_Admin {
 	 * sentences of fetching and replacing say where it stands; they stay
 	 * below this card after it too. The address of the copy, and «Open the
 	 * copy» in a new tab (opening it without signing in again comes with
-	 * the branch E). '' in any other state.
+	 * the branch E). '' in any other state. Beside «Open the copy» «Put
+	 * this state live» (P, E; AB_MCP_Transfer_View::put_html()), also while
+	 * its click fetches (then the fetch of the pair is not done), while its
+	 * Undo, the newest of the person, has not ended (B1 after Codex at the
+	 * end of P; after its end a fetching is read as any other, (2) of the
+	 * closed confirmation),
+	 * with the answer of its last step (B6; also one that names a button of
+	 * «More settings», then with the way there, P2-B1) and while that of another
+	 * person goes on; under it, only where the button stands
+	 * (AB_MCP_Transfer_View::put_button()), what goes live with this
+	 * button and, where Pro is offered, what the AI puts live with Pro (F3
+	 * of Prüfstelle 2) and «Get Pro».
 	 *
 	 * @param array      $transfer AB_MCP_Transfer::view() of the page.
 	 * @param array|null $pair     The pair of this site (AB_MCP_Staging::record()).
+	 * @param string     $said     The answer of the last step of «Put this state live», '' for none.
+	 * @param bool       $ok       Whether that step went through.
 	 * @return string HTML, escaped.
 	 */
-	private function copy_ready_html( array $transfer, $pair ) {
+	private function copy_ready_html( array $transfer, $pair, $said = '', $ok = true ) {
 		$report = $transfer['report'] ?? null;
-		if ( empty( $transfer['anchored'] ) || ! is_array( $report ) || empty( $report['done'] ) || ! self::pair_fetched() || ! is_array( $pair ) ) {
+		$put    = is_array( $transfer['put'] ?? null ) ? $transfer['put'] : null;
+		$phase  = (string) ( $put['click']['phase'] ?? '' );
+		// An Undo holds the card only until its end; a fetching after it is read as any other ((2) of the closed confirmation after Codex).
+		$goes = null !== $put && ( $put['other'] || in_array( $phase, array( 'check', 'confirm', 'take' ), true ) || ( 'undone' === $phase && 0 === (int) ( $put['click']['undo']['undone'] ?? 0 ) ) || '' !== AB_MCP_Put_Live::plain( $said ) );
+		if ( empty( $transfer['anchored'] ) || ! is_array( $pair ) || ( ! $goes && ( ! is_array( $report ) || empty( $report['done'] ) || ! self::pair_fetched() ) ) ) {
 			return '';
 		}
 		$address = (string) $pair['partner_url'];
 		$html    = '<section class="ab-card ab-ready" aria-labelledby="ab-ready-title">';
 		$html   .= '<p class="ab-ready__head"><span class="ab-ready__tick" aria-hidden="true">✓</span><span><span class="ab-ready__title" id="ab-ready-title">' . esc_html__( 'Your staging copy is ready', 'alphabridge-mcp' ) . '</span><small class="ab-ready__address">' . esc_html( $address ) . '</small></span></p>';
-		$html   .= '<p class="ab-ready__go"><a class="ab-btn ab-btn--big" href="' . esc_url( $address ) . '" target="_blank" rel="noopener">' . esc_html__( 'Open the copy', 'alphabridge-mcp' ) . '<span class="screen-reader-text"> ' . esc_html__( '(opens in a new tab)', 'alphabridge-mcp' ) . '</span></a></p>';
+		$html   .= '<div class="ab-ready__go"><a class="ab-btn ab-btn--big" href="' . esc_url( $address ) . '" target="_blank" rel="noopener">' . esc_html__( 'Open the copy', 'alphabridge-mcp' ) . '<span class="screen-reader-text"> ' . esc_html__( '(opens in a new tab)', 'alphabridge-mcp' ) . '</span></a>' . AB_MCP_Transfer_View::put_html( $transfer, $said, $ok ) . '</div>';
 		$html   .= '<p class="ab-ready__small">' . esc_html__( 'Look at it and let your AI work there.', 'alphabridge-mcp' ) . '</p>';
+		if ( AB_MCP_Transfer_View::put_button( $transfer ) ) {
+			// What the button puts live; under it the small card about Pro,
+			// which says nothing where Pro already runs (decision B). Only
+			// with the button: without it (the question stands, or another
+			// person puts live) neither (Codex B at the end of P).
+			$html .= '<p class="ab-ready__small">' . esc_html__( 'This button puts pages, posts and media live.', 'alphabridge-mcp' ) . '</p>';
+			$html .= self::pro_hint_html( __( 'With Pro, menus, design, plugins and settings go live too.', 'alphabridge-mcp' ) );
+		}
 		return $html . '</section>';
 	}
 

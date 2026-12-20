@@ -12056,6 +12056,12 @@ msgstr[0] "%d deles substitui a sua versão no site de produção, onde essa ver
 msgstr[1] "%d deles substituem a sua versão no site de produção, onde essa versão ainda está como o estado a leu."
 
 #, php-format
+msgid "%d was also changed on the live site. The staging version replaces it there."
+msgid_plural "%d were also changed on the live site. The staging versions replace them there."
+msgstr[0] "%d também foi alterado no site de produção. A versão do staging substitui-o aí."
+msgstr[1] "%d também foram alterados no site de produção. As versões do staging substituem-nos aí."
+
+#, php-format
 msgid "Each replaced version is kept in the backup of its takeover for at least %d day; until then Take all back can return it."
 msgid_plural "Each replaced version is kept in the backup of its takeover for at least %d days; until then Take all back can return it."
 msgstr[0] "Cada versão substituída é conservada na cópia de segurança da sua assunção durante pelo menos %d dia; até lá, Desfazer tudo pode repô-la."
@@ -12981,3 +12987,130 @@ msgstr "Alguns plugins escrevem alterações diretamente na base de dados. Essas
 
 msgid "Do not edit the copy until this is done."
 msgstr "Não altere nada na cópia até isto terminar."
+
+msgid "Put this state live"
+msgstr "Publicar este estado"
+
+#, php-format
+msgid "%d change on the copy, not live yet."
+msgid_plural "%d changes on the copy, not live yet."
+msgstr[0] "%d alteração na cópia, ainda não publicada."
+msgstr[1] "%d alterações na cópia, ainda não publicadas."
+
+msgid "No new pages, posts or media on the copy yet."
+msgstr "Ainda não há páginas, artigos nem multimédia novos na cópia."
+
+msgid "Checking the copy…"
+msgstr "A verificar a cópia…"
+
+msgid "Put this state live?"
+msgstr "Publicar este estado?"
+
+#, php-format
+msgid "%d change from the copy becomes visible to your visitors."
+msgid_plural "%d changes from the copy become visible to your visitors."
+msgstr[0] "%d alteração da cópia fica visível para os seus visitantes."
+msgstr[1] "%d alterações da cópia ficam visíveis para os seus visitantes."
+
+#, php-format
+msgid "%d of them was also changed on the live site. The version from the copy replaces it there."
+msgid_plural "%d of them were also changed on the live site. The versions from the copy replace them there."
+msgstr[0] "%d delas também foi alterada no site de produção. A versão da cópia substitui-a aí."
+msgstr[1] "%d delas também foram alteradas no site de produção. As versões da cópia substituem-nas aí."
+
+msgid "Yes, put live"
+msgstr "Sim, publicar"
+
+#, php-format
+msgid "Putting live… %1$d of %2$d"
+msgstr "A publicar… %1$d de %2$d"
+
+#, php-format
+msgid "Put live %1$s (%2$d change)"
+msgid_plural "Put live %1$s (%2$d changes)"
+msgstr[0] "Publicado %1$s (%2$d alteração)"
+msgstr[1] "Publicado %1$s (%2$d alterações)"
+
+msgid "Live. Your visitors see it now."
+msgstr "Publicado. Os seus visitantes já o veem."
+
+#, php-format
+msgid "Stopped after %1$d of %2$d changes. %3$s To go on, click Put this state live. To take back what went live, click Undo."
+msgstr "Parado após %1$d de %2$d alterações. %3$s Para continuar, clique em Publicar este estado. Para reverter o que já foi publicado, clique em Anular."
+
+#, php-format
+msgid "%d change did not go live. Why, and what to do, is under More settings → Takeover."
+msgid_plural "%d changes did not go live. Why, and what to do, is under More settings → Takeover."
+msgstr[0] "%d alteração não foi publicada. Porquê e o que fazer está em Mais definições → Assunção."
+msgstr[1] "%d alterações não foram publicadas. Porquê e o que fazer está em Mais definições → Assunção."
+
+msgid "Putting live did not work: the copy or the live site changed in the meantime. Nothing was put live. Click Put this state live again."
+msgstr "A publicação não funcionou: a cópia ou o site de produção mudou entretanto. Nada foi publicado. Clique de novo em Publicar este estado."
+
+msgid "Another person is putting this state live on this site. Wait until it is done, then reload this page."
+msgstr "Outra pessoa está a publicar este estado neste site. Aguarde até terminar e depois recarregue esta página."
+
+msgid "This button puts pages, posts and media live."
+msgstr "Este botão publica as páginas, os artigos e a multimédia."
+
+msgid "With Pro, menus, design, plugins and settings go live too."
+msgstr "Com Pro, os menus, o design, os plugins e as definições também são publicados."
+
+#, php-format
+msgid "Not replaced: %s. It was changed on the live site after you confirmed. To replace it too, click Put this state live again."
+msgid_plural "Not replaced: %s. They were changed on the live site after you confirmed. To replace them too, click Put this state live again."
+msgstr[0] "Não substituído: %s. Foi alterado no site de produção após a sua confirmação. Para o substituir também, clique de novo em Publicar este estado."
+msgstr[1] "Não substituídos: %s. Foram alterados no site de produção após a sua confirmação. Para os substituir também, clique de novo em Publicar este estado."
+
+msgctxt "button that takes a put-live back"
+msgid "Undo"
+msgstr "Anular"
+
+#, php-format
+msgid "undone at %s"
+msgstr "anulado em %s"
+
+msgid "Undone. Your live site is as it was before."
+msgstr "Anulado. O seu site de produção está como antes."
+
+#, php-format
+msgid "Undone, except for %d change: it was edited on the live site since then and stays as it is."
+msgid_plural "Undone, except for %d changes: they were edited on the live site since then and stay as they are."
+msgstr[0] "Anulado, exceto %d alteração: foi editada entretanto no site de produção e fica como está."
+msgstr[1] "Anulado, exceto %d alterações: foram editadas entretanto no site de produção e ficam como estão."
+
+msgid "Undo is on hold: another takeover is still open on this site. Go on with it or abort it under More settings → Takeover. Then click Undo again."
+msgstr "Anular está em espera: ainda há outra assunção aberta neste site. Continue-a ou interrompa-a em Mais definições → Assunção. Depois clique de novo em Anular."
+
+#, php-format
+msgid "%d change can no longer be undone, because its backup is gone. More settings → Takeover shows which one. Change it back by hand if needed."
+msgid_plural "%d changes can no longer be undone, because their backups are gone. More settings → Takeover shows which ones. Change them back by hand if needed."
+msgstr[0] "%d alteração já não pode ser anulada, porque a sua cópia de segurança já não existe. Mais definições → Assunção mostra qual. Reverta-a à mão se necessário."
+msgstr[1] "%d alterações já não podem ser anuladas, porque as suas cópias de segurança já não existem. Mais definições → Assunção mostra quais. Reverta-as à mão se necessário."
+
+#, php-format
+msgid "%d new image stays on the live site, but nothing uses it any more. Delete it under Media if you do not need it."
+msgid_plural "%d new images stay on the live site, but nothing uses them any more. Delete them under Media if you do not need them."
+msgstr[0] "%d imagem nova fica no site de produção, mas já nada a usa. Elimine-a em Multimédia se não precisar dela."
+msgstr[1] "%d imagens novas ficam no site de produção, mas já nada as usa. Elimine-as em Multimédia se não precisar delas."
+
+#, php-format
+msgid "%d change could not be fully undone. More settings → Takeover shows which one and what to do."
+msgid_plural "%d changes could not be fully undone. More settings → Takeover shows which ones and what to do."
+msgstr[0] "%d alteração não pôde ser anulada por completo. Mais definições → Assunção mostra qual e o que fazer."
+msgstr[1] "%d alterações não puderam ser anuladas por completo. Mais definições → Assunção mostra quais e o que fazer."
+
+msgid "That did not work: your live site could not save its progress. Ask your host for help, then reload this page."
+msgstr "Não funcionou: o seu site de produção não conseguiu guardar o seu progresso. Peça ajuda ao seu fornecedor de alojamento e depois recarregue esta página."
+
+msgid "For your host: the database of this site refused a write to its options table."
+msgstr "Para o seu fornecedor de alojamento: a base de dados deste site recusou uma escrita na sua tabela de opções."
+
+#, php-format
+msgid "%d change goes to the live site but stays unpublished, as on the copy. Your visitors do not see it."
+msgid_plural "%d changes go to the live site but stay unpublished, as on the copy. Your visitors do not see them."
+msgstr[0] "%d alteração chega ao site de produção mas continua por publicar, como na cópia. Os seus visitantes não a veem."
+msgstr[1] "%d alterações chegam ao site de produção mas continuam por publicar, como na cópia. Os seus visitantes não as veem."
+
+msgid "Why, and what to do, is under More settings → Takeover."
+msgstr "Porquê e o que fazer está em Mais definições → Assunção."

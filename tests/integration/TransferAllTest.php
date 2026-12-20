@@ -195,19 +195,20 @@ final class TransferAllTest extends TestCase {
 	}
 
 	/**
-	 * AU-2 of «alles übernehmen», on two sites after two fetchings. Prüft:
-	 * with two new pages (one of them the parent of a third, which is
-	 * locked under it), a page changed only on staging, two conflicts of
-	 * active pairs (staging an hour later with only its text other, and
-	 * live an hour later) and an unclear pair with staging an hour later,
-	 * the entrance gives all: goes exactly the two new pages and the page
-	 * changed only on staging, each with the state of the form of its row
-	 * and goes_along() for it; single every row with its button (the
-	 * conflicts and the unclear pair among them), locked 1, replaces 1; the page shows the
-	 * block above the list with its numbers and «Take over all 3», whose
-	 * nonce binds report and print.
-	 * Sonst: a conflict whose staging version is clearly newer goes along,
-	 * the unclear pair or the locked page goes, or a row counts nowhere.
+	 * AU-2 of «alles übernehmen» with P+ («13b»), on two sites after two
+	 * fetchings. Prüft: with two new pages (one of them the parent of a
+	 * third, which is locked under it), a page changed only on staging, two
+	 * conflicts of active pairs (staging an hour later with only its text
+	 * other, and live an hour later) and an unclear pair with staging an
+	 * hour later, the entrance gives all: goes exactly the two new pages,
+	 * the page changed only on staging and both conflicts (with choice
+	 * staging), each with the state of the form of its row and goes_along()
+	 * for it; single every row of an unclear pair with its button (kontakt
+	 * among them), locked 1, replaces 1, both 2; the page shows the block
+	 * above the list with its numbers and «Take over all 5», whose nonce
+	 * binds report and print.
+	 * Sonst: at 4ee40c3b the conflicts wait with their button (goes 3); the
+	 * unclear pair or the locked page goes, or a row counts nowhere.
 	 */
 	public function testTakeOverAllTakesWhatIsNewOrChangedOnlyOnStagingAndEveryRowChangedOnBothWaits(): void {
 		self::pair();
@@ -251,33 +252,36 @@ final class TransferAllTest extends TestCase {
 		$all  = $in['all'];
 		self::assertIsArray( $all, wp_json_encode( $in ) );
 		$n    = static fn( string $slug ): int => self::n_of( $in, $slug );
-		$rows = array_column( $in['pieces'], null, 'n' );
-		$want = array( $n( 'geaendert' ), $n( 'neu' ), $n( 'eltern' ) );
+		$both = array_column( $in['unpaired']['rows'], null, 'n' );
+		$rows = array_column( $in['pieces'], null, 'n' ) + $both;
+		$want = array( $n( 'geaendert' ), $n( 'neu' ), $n( 'eltern' ), $n( 'konflikt-staging' ), $n( 'konflikt-live' ) );
 		sort( $want );
 		$goes = array_column( $all['goes'], 'n' );
 		self::assertSame( $want, $goes, wp_json_encode( $in['pieces'] ) );
 		foreach ( $all['goes'] as $one ) {
-			self::assertSame( $rows[ $one['n'] ]['form'], $one['state'] );
+			self::assertSame( $rows[ $one['n'] ]['form'] ?? $rows[ $one['n'] ]['decide']['form'], $one['state'] );
 			self::assertTrue( AB_MCP_Transfer_All::goes_along( $rows[ $one['n'] ] ) );
+			self::assertSame( isset( $both[ $one['n'] ] ) ? 'staging' : null, $one['choice'] ?? null );
 		}
 		self::assertSame( 'locked', $rows[ $n( 'kind' ) ]['verdict'] );
 		foreach ( array( 'konflikt-staging', 'konflikt-live', 'kontakt' ) as $name ) {
-			$row = array_column( $in['unpaired']['rows'], null, 'n' )[ $n( $name ) ];
+			$row = $both[ $n( $name ) ];
 			self::assertSame( 'form', $row['decide']['way'] ?? null, $name . ': its own button. ' . wp_json_encode( $row ) );
-			self::assertFalse( AB_MCP_Transfer_All::goes_along( $row ), $name );
+			self::assertSame( 'kontakt' !== $name, AB_MCP_Transfer_All::goes_along( $row ), $name );
 		}
-		self::assertSame( array( 'goes' => 3, 'public' => 3, 'replaces' => 1, 'files' => 0, 'sizes' => 0 ), $all['counts'] );
+		self::assertSame( array( 'goes' => 5, 'public' => 3, 'replaces' => 1, 'files' => 0, 'sizes' => 0, 'both' => 2 ), $all['counts'] );
 		// The objects WordPress installs differ between the sites as well (unclear pairs, each with its button).
-		$buttons = count( array_filter( $in['unpaired']['rows'], static fn( array $row ): bool => 'form' === ( $row['decide']['way'] ?? null ) ) );
-		self::assertGreaterThanOrEqual( 3, $buttons );
+		$buttons = count( array_filter( $in['unpaired']['rows'], static fn( array $row ): bool => 'form' === ( $row['decide']['way'] ?? null ) && true !== ( $row['decide']['conflict'] ?? null ) ) );
+		self::assertGreaterThanOrEqual( 1, $buttons );
 		self::assertSame( array( 'single' => $buttons, 'chosen_later' => 0, 'unpaired_later' => 0, 'later' => 0, 'next' => 0, 'locked' => 1 ), $all['waits'] );
 		self::assertSame( AB_MCP_Transfer_All::latest(), $all['run'] );
 		$html = AB_MCP_Transfer_View::html( $view );
-		self::assertStringContainsString( $buttons . ' wait for their own button below: the two sites differ there, and each row shows what taking over changes.', $html );
+		self::assertStringContainsString( sprintf( 1 === $buttons ? '%d waits for its own button below: the two sites differ there, and its row shows what taking over changes.' : '%d wait for their own button below: the two sites differ there, and each row shows what taking over changes.', $buttons ), $html );
+		self::assertStringContainsString( '2 were also changed on the live site. The staging versions replace them there.', $html );
 		self::assertStringContainsString( '1 has no button yet: its row below says why and the way.', $html );
 		self::assertSame( 1, preg_match( '#<form[^>]*>(?:(?!</form>).)*name="action" value="ab_mcp_transfer_all"(?:(?!</form>).)*</form>#s', $html, $form ) );
 		self::assertStringContainsString( 'name="state" value="' . $all['print'] . '"', $form[0] );
-		self::assertStringContainsString( 'Take over all 3', $form[0] );
+		self::assertStringContainsString( 'Take over all 5', $form[0] );
 		self::assertSame( 1, preg_match( '/name="_wpnonce" value="([^"]+)"/', $form[0], $nonce ) );
 		self::assertSame( 1, wp_verify_nonce( $nonce[1], 'ab_mcp_transfer_all_' . $all['report_id'] . '_' . $all['print'] ) );
 	}
@@ -513,7 +517,9 @@ final class TransferAllTest extends TestCase {
 
 	/**
 	 * AU-3 of «alles übernehmen» (step 6 with (ii), N3). Prüft, with four
-	 * pages changed only on staging and one changed on both sites:
+	 * pages changed only on staging and one changed on both sites (a
+	 * conflict of an active pair: it goes along with the version of the
+	 * copy, P+ «13b»):
 	 * (4) without manage_options, as a GET, without, with an old or another
 	 * nonce, nothing is written and no chain kept; (5) while the lock of the
 	 * chains is held a click gets the sentence (ii), runs, steps and chains
@@ -524,17 +530,19 @@ final class TransferAllTest extends TestCase {
 	 * second piece begun by its own row in another tab between two clicks:
 	 * the next click counts the first done, never takes that run over and
 	 * ends with the sentence and the way, the run stays open for its row
-	 * (B3); (1) Take over all again for the rest, one click a piece to the
-	 * end: three runs closed done, each with its backup until its seven
-	 * days, the page «Taken over: 1 of 1.», the rows changed on both sites
-	 * keep their form and their button; (2) the same form again after the
-	 * end writes nothing; (8) behind four newer chains without a run, the
+	 * (B3; the second piece a piece without choice); (1) Take over all
+	 * again for the rest, one click a piece to the end: four runs closed
+	 * done, each with its backup until its seven days, the page «Taken
+	 * over: 2 of 2.», the row changed on both sites taken over with the
+	 * version of the copy, its row with its result and without its button;
+	 * (2) the same form again after the end writes nothing; (8) behind four newer chains without a run, the
 	 * chain of (6) stays when (1) begins, its run in its period, and those
 	 * without a run go (Beh-C A4).
 	 * Sonst: red at 2bc1ae83 (no chain); a click writes past the nonce, the
 	 * lock or a changed page, a piece is taken over twice; at 4785d1e2 the
 	 * run of (6) is not in the entry and (7) goes on with the run of the
-	 * other tab; at e61fb145 (1) drops the chain of (6) as the sixth.
+	 * other tab; at e61fb145 (1) drops the chain of (6) as the sixth; at
+	 * 4ee40c3b the row changed on both sites waits with its button.
 	 */
 	public function testTakeOverAllTakesOnePieceAClickToTheEndAndNothingElse(): void {
 		list( $here ) = self::fetched_twice( array( 'eins', 'zwei', 'drei', 'vier' ), array( 'beide' ) );
@@ -543,7 +551,9 @@ final class TransferAllTest extends TestCase {
 		$rows  = array_column( $view['entrance']['unpaired']['rows'], null, 'n' );
 		$beide = $rows[ self::n_of( $view['entrance'], 'beide' ) ]['decide'] ?? null;
 		self::assertSame( 'form', $beide['way'] ?? null, wp_json_encode( $beide ) );
-		self::assertCount( 4, $all['goes'] );
+		self::assertTrue( $beide['conflict'] ?? null, 'beide: a conflict of an active pair.' );
+		self::assertCount( 5, $all['goes'] );
+		self::assertContains( self::n_of( $view['entrance'], 'beide' ), array_column( $all['goes'], 'n' ), 'The copy wins («13b»).' );
 		$nothing = function ( string $case ): void {
 			self::assertSame( array(), self::chains(), $case . ': no chain kept.' );
 			self::assertSame( 0, self::runs(), $case . ': no run.' );
@@ -615,7 +625,7 @@ final class TransferAllTest extends TestCase {
 		// before the step kept the chain (Beh-B B2): its run stands in the
 		// entry already.
 		$all = self::all_now();
-		self::assertCount( 3, $all['goes'], wp_json_encode( $all['goes'] ) );
+		self::assertCount( 4, $all['goes'], wp_json_encode( $all['goes'] ) );
 		self::assertNotContains( self::n_of( AB_MCP_Transfer::view()['entrance'], 'vier' ), array_column( $all['goes'], 'n' ) );
 		$armed = false;
 		$ends  = static function ( $value ) use ( &$armed ) {
@@ -643,11 +653,12 @@ final class TransferAllTest extends TestCase {
 		self::assertSame( array( 1, 'closed_done' ), array( self::runs(), $first['state'] ) );
 		self::assertSame( (int) $first['run_id'], (int) self::chains()[0]['goes'][0]['run'], '(6) its run stands in the entry: ' . wp_json_encode( self::chains()[0]['goes'][0] ) );
 
-		// (7) Between two clicks the second piece is begun by its own row in
-		// another tab (Beh-B B3): the next click counts the first as done,
-		// never takes that run over and ends with the sentence and the way;
-		// the run stays open for its row.
-		$other = self::as_person( static fn() => AB_MCP_Sync_Push::begin_for_person( array( 'report_id' => (string) $all['report_id'], 'entry' => (int) $all['goes'][1]['n'] ), (string) $all['goes'][1]['state'], true ) );
+		// (7) Between two clicks the second piece, one without choice, is
+		// begun by its own row in another tab (Beh-B B3): the next click
+		// counts the first as done, never takes that run over and ends with
+		// the sentence and the way; the run stays open for its row.
+		$second = array_values( array_filter( array_slice( $all['goes'], 1 ), static fn( array $one ): bool => ! isset( $one['choice'] ) ) )[0];
+		$other  = self::as_person( static fn() => AB_MCP_Sync_Push::begin_for_person( array( 'report_id' => (string) $all['report_id'], 'entry' => (int) $second['n'] ), (string) $second['state'], true ) );
 		$said  = self::click( $all );
 		self::assertInstanceOf( \WP_Error::class, $said, '(7) ' . ( is_string( $said ) ? $said : '' ) );
 		self::assertSame( 'Another takeover is still open, so this page was not taken over. Go on with it or abort it in its row or in the list of the runs below, then use Take over again.', $said->get_error_message() );
@@ -683,10 +694,10 @@ final class TransferAllTest extends TestCase {
 
 		// (1) Take over all again for the rest, one piece a click to the end.
 		$all = self::all_now();
-		self::assertCount( 1, $all['goes'], wp_json_encode( $all['goes'] ) );
-		self::assertSame( 'Taken over: 1 of 1.', self::to_the_end( $all ) );
+		self::assertCount( 2, $all['goes'], wp_json_encode( $all['goes'] ) );
+		self::assertSame( 'Taken over: 2 of 2.', self::to_the_end( $all ) );
 		self::assertSame( array( (string) $all['print'], (string) $held['print'] ), array_column( self::chains(), 'print' ), '(8) the chain of (6) stays in its period, those without a run go.' );
-		self::assertSame( 3, self::runs() );
+		self::assertSame( 4, self::runs() );
 		global $wpdb;
 		foreach ( array_map( 'intval', (array) $wpdb->get_col( 'SELECT run_id FROM `' . AB_MCP_Sync_Schema::table( 'runs' ) . '`' ) ) as $id ) { // phpcs:ignore WordPress.DB
 			$run = AB_MCP_Sync_Run::get( $id );
@@ -700,23 +711,21 @@ final class TransferAllTest extends TestCase {
 				'Run ' . $id . ' keeps its backup.'
 			);
 		}
-		foreach ( array( 'eins', 'zwei', 'drei' ) as $name ) {
-			self::assertSame( 'Auf Staging neu: ' . $name . '.', get_post( $here[ $name ] )->post_content );
+		foreach ( array( 'eins', 'zwei', 'drei', 'beide' ) as $name ) {
+			self::assertSame( 'Auf Staging neu: ' . $name . '.', get_post( $here[ $name ] )->post_content, $name );
 		}
 		$view = AB_MCP_Transfer::view();
 		$html = AB_MCP_Transfer_View::html( $view );
-		self::assertStringContainsString( 'Taken over: 1 of 1.', self::text( $html ) );
+		self::assertStringContainsString( 'Taken over: 2 of 2.', self::text( $html ) );
 		$after = array_column( $view['entrance']['unpaired']['rows'], null, 'n' )[ self::n_of( $view['entrance'], 'beide' ) ]['decide'] ?? null;
-		// Its way, effect and times stay; the state of its form is computed
-		// anew with each page, as after the takeover of one piece by its row.
-		self::assertSame( array_diff_key( $beide, array( 'form' => true ) ), array_diff_key( (array) $after, array( 'form' => true ) ), 'The row changed on both sites keeps its decision.' );
-		self::assertStringContainsString( 'value="' . $after['form'] . '"', $html, 'and its button.' );
-		self::assertSame( 'Hier anders.', get_post( $here['beide'] )->post_content );
+		// Taken over with the version of the copy: its row shows its result, no button.
+		self::assertSame( 'result', $after['way'] ?? null, wp_json_encode( $after ) );
+		self::assertStringNotContainsString( 'value="' . $beide['form'] . '"', $html );
 
 		// (2) The same form again.
 		$steps = self::steps();
-		self::assertSame( 'Taken over: 1 of 1.', self::click( $all ) );
-		self::assertSame( array( 3, $steps ), array( self::runs(), self::steps() ) );
+		self::assertSame( 'Taken over: 2 of 2.', self::click( $all ) );
+		self::assertSame( array( 4, $steps ), array( self::runs(), self::steps() ) );
 	}
 
 	/**

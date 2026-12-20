@@ -1423,7 +1423,9 @@ final class SyncCopyTest extends TestCase {
 	 * The place of the button on the page «Staging» of A, as its admin sees
 	 * it in wp-admin (part K4): with the document root of a web request, so
 	 * the protected store is there (SyncContentHelpers); and what the page
-	 * read where the fetching enters.
+	 * read where the fetching enters. Since P the form of the fetching
+	 * stands under «More settings» (transfer_fetch_html()), after the top
+	 * of the page, as render_staging() draws them.
 	 *
 	 * @return array{0:string,1:string} The HTML, the code the entrance said.
 	 */
@@ -1434,8 +1436,10 @@ final class SyncCopyTest extends TestCase {
 		\AB_MCP_Protected_Store::forget();
 		try {
 			$transfer = \AB_MCP_Transfer::view();
-			$method   = new \ReflectionMethod( AB_MCP_Admin::class, 'transfer_pickup_html' );
-			$html     = (string) $method->invokeArgs( new AB_MCP_Admin(), array( &$transfer ) );
+			$html     = '';
+			foreach ( array( 'transfer_pickup_html', 'transfer_fetch_html' ) as $part ) {
+				$html .= (string) ( new \ReflectionMethod( AB_MCP_Admin::class, $part ) )->invokeArgs( new AB_MCP_Admin(), array( &$transfer ) );
+			}
 			return array( $html, (string) ( $transfer['entrance']['said']['code'] ?? '' ) );
 		} finally {
 			if ( null === $before ) {

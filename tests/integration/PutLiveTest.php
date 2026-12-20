@@ -1,0 +1,1477 @@
+<?php
+/**
+ * «Put this state live» (P) on two WordPress sites: site B is the staging
+ * site, site A, this process, the production site with B's key confirmed;
+ * a person in wp-admin of A.
+ *
+ * - R1, the copy wins (P+, Thomas 18.12.2026 16:39:25, «13b»): a row
+ *   changed on both sites, a conflict of an active pair with its form,
+ *   goes with «Take over all» with the choice of the staging version;
+ *   «Take all back» of the chain returns the live version from the backup
+ *   of its run; the button of the row takes it over as before. A row of
+ *   an unclear pair with a form never goes along, nor counts in m.
+ * - R2, one click, rounds (C, A4): «Put this state live» fetches anew and
+ *   asks; without «Yes» nothing is written; after «Yes» the steps of the
+ *   page take round after round, each over a fresh fetching, until all the
+ *   question counted is live: 51 new pages and 21 conflicts in two rounds
+ *   or more, a hierarchy of three new pages in three rounds.
+ * - R3, the question binds (H2, A3): «Yes» with the print of an older
+ *   report or after a run since writes nothing (sentence 18); a page of
+ *   set changed on the live site after «Yes» and one without its pair in
+ *   set changed there after «Yes» are not replaced, and sentence 21 names
+ *   both.
+ * - R4, one Undo for the click (D, H1): every live version as before the
+ *   click, new pages in the trash, sentence 14; a run outside the click
+ *   stays, a page changed on the live site since stays (sentence 15).
+ * - R5, aborts (H1, A1, A2): a request that ended at any place of the
+ *   click or of its Undo; the Undo still takes every run of the click
+ *   back, none twice, and after it began no round begins.
+ * - R6, one object once (H1): an image the copy changed after round 1
+ *   does not go in round 2 (sentence 17); the Undo leaves it unused
+ *   (sentence 25).
+ *
+ * @package AlphaBridge_MCP
+ */
+
+declare( strict_types = 1 );
+
+namespace AlphaBridge\Tests\Integration;
+
+use AB_MCP_Put_Live;
+use AB_MCP_Sync_Pickup;
+use AB_MCP_Sync_Run;
+use AB_MCP_Sync_Schema;
+use AB_MCP_Transfer;
+use AB_MCP_Transfer_All;
+use AB_MCP_Transfer_View;
+use PHPUnit\Framework\TestCase;
+
+require_once __DIR__ . '/support/trait-sync-media-helpers.php';
+require_once __DIR__ . '/support/class-sync-pickup-test-fetcher.php';
+
+final class PutLiveTest extends TestCase {
+
+	use SyncMediaHelpers {
+		tearDown as private media_tear_down;
+	}
+
+	/**
+	 * The pages every new WordPress has (Hello world, Sample Page, Privacy
+	 * Policy) stand on both sites since their install, with other dates:
+	 * three unclear pairs that wait under «More settings» for a button of
+	 * their own in every case, so sentence 17 counts them (B7 after Codex
+	 * at the end of P).
+	 */
+	private const UNCLEAR = 3;
+
+	protected function tearDown(): void {
+		AB_MCP_Sync_Pickup::$clock = null;
+		AB_MCP_Sync_Pickup::cancel();
+		\AB_MCP_Test_Seam::restore_all();
+		$this->media_tear_down();
+	}
+
+	/** A whole fetching of the person with the fetcher of the integration sites. */
+	private static function fetch(): void {
+		$fetcher = new SyncPickupTestFetcher( array(), true );
+		$said    = AB_MCP_Sync_Pickup::begin( true, $fetcher );
+		$clicks  = 0;
+		while ( is_string( $said ) && 'done' !== ( AB_MCP_Sync_Pickup::state()['stage'] ?? null ) && $clicks < 120 ) {
+			$said = AB_MCP_Sync_Pickup::go_on( $fetcher );
+			++$clicks;
+		}
+		self::assertIsString( $said, is_wp_error( $said ) ? $said->get_error_code() . ': ' . $said->get_error_message() : '' );
+		self::assertSame( 'done', AB_MCP_Sync_Pickup::state()['stage'] );
+	}
+
+	/** The entry of the page $slug in the pieces or the rows on both sites of the entrance. */
+	private static function n_of( array $in, string $slug ): int {
+		foreach ( array_merge( $in['pieces'], $in['unpaired']['rows'] ?? array() ) as $row ) {
+			if ( $slug === ( $row['identity']['post_name'] ?? null ) ) {
+				return (int) $row['n'];
+			}
+		}
+		self::fail( 'No row for ' . $slug );
+	}
+
+	/** The text of HTML, a space where a tag was. */
+	private static function text( string $html ): string {
+		return trim( (string) preg_replace( '/\s+/u', ' ', html_entity_decode( wp_strip_all_tags( str_replace( '<', ' <', $html ) ), ENT_QUOTES, 'UTF-8' ) ) );
+	}
+
+	/** The chains of «Take over all» as the option keeps them, past its cache. */
+	private static function chains(): array {
+		wp_cache_delete( AB_MCP_Transfer_All::OPTION, 'options' );
+		return (array) get_option( AB_MCP_Transfer_All::OPTION, array() );
+	}
+
+	/** Clicks on a form until $done says the end: the answer of the last click. */
+	private static function until( callable $click, string $done ): string {
+		for ( $i = 0; $i < 60; $i++ ) {
+			$said = $click();
+			self::assertIsString( $said, is_wp_error( $said ) ? $said->get_error_code() . ': ' . $said->get_error_message() : '' );
+			if ( 1 === preg_match( $done, $said ) ) {
+				return $said;
+			}
+		}
+		self::fail( 'The chain did not end.' );
+	}
+
+	/**
+	 * R1 of P (A, «13b»). Prüft, after two fetchings with two pages changed
+	 * on both sites (conflicts of active pairs; the one later on staging,
+	 * the other later on the live site), an unclear pair with its form and
+	 * a new page: the rows of the conflicts carry conflict, the unclear one
+	 * not; «Take over all» takes the new page and both conflicts with the
+	 * choice of the staging version and the state of their forms, counts
+	 * them as both and says so in the block, the unclear pair waits with
+	 * its button (single); its chain goes to the end with one run each,
+	 * also for the conflict after another run of the chain (whose shown
+	 * form binds the run before it); the live site then has the versions
+	 * of the copy and the unclear page as it was; «Take all back» of the
+	 * chain returns both live versions from the backups and lays the new
+	 * page into the trash; after a fetching the button of the row («Take
+	 * over the staging version», AB_MCP_Transfer::decide()) takes a
+	 * conflict over as before.
+	 * Sonst: red at 4ee40c3b, a row changed on both sites never goes with
+	 * «Take over all»; with the stored form alone the second conflict of
+	 * the chain waits, refused as not shown.
+	 */
+	public function testTheCopyWinsInTakeOverAllAndTakeAllBackReturnsTheLiveVersion(): void {
+		self::pair();
+		$live    = array(
+			'konflikt' => 'Gleich.',
+			'zweiter'  => 'Gleich.',
+			'kontakt'  => 'Schreiben Sie uns.',
+		);
+		$staging = array(
+			'konflikt' => 'Gleich.',
+			'zweiter'  => 'Gleich.',
+			'kontakt'  => 'Rufen Sie uns an.',
+		);
+		$here    = array();
+		$steps   = array();
+		foreach ( $live as $name => $content ) {
+			$here[ $name ] = wp_insert_post( wp_slash( self::args( 'page', $name, $content ) ), true );
+			self::assertIsInt( $here[ $name ] );
+			$steps[] = array(
+				'op'   => 'insert_post',
+				'args' => self::args( 'page', $name, $staging[ $name ] ),
+				'as'   => $name,
+			);
+		}
+		$b = self::b( $steps );
+		AB_MCP_Transfer::load();
+		self::fetch();
+		foreach ( array( 'konflikt', 'zweiter' ) as $name ) {
+			wp_update_post( wp_slash( array( 'ID' => $here[ $name ], 'post_content' => 'Hier anders: ' . $name . '.' ) ) );
+		}
+		$later = gmdate( 'Y-m-d H:i:s', time() + HOUR_IN_SECONDS );
+		self::b(
+			array(
+				array( 'op' => 'update_post', 'args' => array( 'ID' => (int) $b['konflikt'], 'post_content' => 'Kopie: konflikt.' ) ),
+				array( 'op' => 'update_post', 'args' => array( 'ID' => (int) $b['zweiter'], 'post_content' => 'Kopie: zweiter.' ) ),
+				array( 'op' => 'raw_post', 'post' => (int) $b['konflikt'], 'set' => array( 'post_modified_gmt' => $later, 'post_modified' => $later ) ),
+				array( 'op' => 'raw_post', 'post' => (int) $b['kontakt'], 'set' => array( 'post_modified_gmt' => $later, 'post_modified' => $later ) ),
+				array( 'op' => 'insert_post', 'args' => self::args( 'page', 'neu', 'Neu.' ), 'as' => 'neu' ),
+			)
+		);
+		global $wpdb;
+		$wpdb->update( $wpdb->posts, array( 'post_modified_gmt' => $later, 'post_modified' => $later ), array( 'ID' => $here['zweiter'] ) ); // phpcs:ignore WordPress.DB
+		clean_post_cache( $here['zweiter'] );
+		self::fetch();
+
+		$view = AB_MCP_Transfer::view();
+		$in   = $view['entrance'];
+		$all  = $in['all'];
+		self::assertIsArray( $all, (string) wp_json_encode( $in ) );
+		$n    = static fn( string $slug ): int => self::n_of( $in, $slug );
+		$rows = array_column( $in['unpaired']['rows'], null, 'n' );
+		foreach ( array( 'konflikt', 'zweiter' ) as $name ) {
+			self::assertSame( 'form', $rows[ $n( $name ) ]['decide']['way'] ?? null, $name . ': ' . wp_json_encode( $rows[ $n( $name ) ] ) );
+			self::assertTrue( $rows[ $n( $name ) ]['decide']['conflict'] ?? null, $name . ': a conflict of an active pair.' );
+		}
+		self::assertSame( 'form', $rows[ $n( 'kontakt' ) ]['decide']['way'] ?? null, 'kontakt: ' . wp_json_encode( $rows[ $n( 'kontakt' ) ] ) );
+		self::assertFalse( $rows[ $n( 'kontakt' ) ]['decide']['conflict'] ?? null, 'kontakt: an unclear pair, a form but no conflict.' );
+
+		$want = array( $n( 'neu' ), $n( 'konflikt' ), $n( 'zweiter' ) );
+		sort( $want );
+		$goes = array_column( $all['goes'], null, 'n' );
+		$got  = array_keys( $goes );
+		sort( $got );
+		self::assertSame( $want, $got, 'The new page and both conflicts go; the unclear pair does not.' );
+		foreach ( array( 'konflikt', 'zweiter' ) as $name ) {
+			self::assertSame( 'staging', $goes[ $n( $name ) ]['choice'] ?? null, $name );
+			self::assertSame( $rows[ $n( $name ) ]['decide']['form'], $goes[ $n( $name ) ]['state'], $name . ': the state of its form.' );
+		}
+		self::assertArrayNotHasKey( 'choice', $goes[ $n( 'neu' ) ] );
+		self::assertSame( 3, $all['counts']['goes'] );
+		self::assertSame( 2, $all['counts']['both'] );
+		$buttons = count( array_filter( $in['unpaired']['rows'], static fn( array $row ): bool => 'form' === ( $row['decide']['way'] ?? null ) && empty( $row['decide']['conflict'] ) ) );
+		self::assertGreaterThanOrEqual( 1, $buttons );
+		self::assertSame( $buttons, $all['waits']['single'], 'The unclear pairs wait with their button.' );
+		// Nor do they count in m of «Put this state live» («zählt nicht in M»).
+		self::assertSame( 2, AB_MCP_Put_Live::counted( $in )['m'] );
+		self::assertSame( array( 'post|' . (int) $b['konflikt'], 'post|' . (int) $b['zweiter'] ), array_values( array_column( $in['unpaired']['put']['set'], 'key' ) ) );
+		$text = self::text( AB_MCP_Transfer_View::html( $view ) );
+		self::assertStringContainsString( '2 were also changed on the live site. The staging versions replace them there.', $text );
+		self::assertStringContainsString( 'Take over all 3', $text );
+
+		$said = self::until( static fn() => AB_MCP_Transfer_All::take( (string) $all['report_id'], (string) $all['print'], true ), '/^Taken over: \d+ of \d+\.$/' );
+		self::assertSame( 'Taken over: 3 of 3.', $said, (string) wp_json_encode( self::chains()[0]['goes'] ) );
+		$runs = array_values( array_unique( array_filter( array_map( static fn( array $piece ): int => (int) ( $piece['run'] ?? 0 ), self::chains()[0]['goes'] ) ) ) );
+		self::assertCount( 3, $runs, 'One run each.' );
+		foreach ( $runs as $run ) {
+			self::assertSame( 'closed_done', AB_MCP_Sync_Run::get( $run )['state'] );
+		}
+		self::assertSame( 'Kopie: konflikt.', get_post( $here['konflikt'] )->post_content );
+		self::assertSame( 'Kopie: zweiter.', get_post( $here['zweiter'] )->post_content );
+		self::assertSame( 'Schreiben Sie uns.', get_post( $here['kontakt'] )->post_content, 'The unclear pair stays as it is.' );
+		$neu = get_page_by_path( 'neu', OBJECT, 'page' );
+		self::assertInstanceOf( \WP_Post::class, $neu );
+
+		// «Take all back» of the chain: the live versions from the backups.
+		$preview = AB_MCP_Transfer::view()['chain']['back']['preview'] ?? null;
+		self::assertIsArray( $preview );
+		self::assertSame( 3, $preview['whole'], (string) wp_json_encode( $preview ) );
+		$back = self::until( static fn() => AB_MCP_Transfer_All::back( (string) $all['print'], (string) $preview['print'], true ), '/^Taken back/' );
+		self::assertStringStartsWith( 'Taken back whole: 3 of 3.', $back );
+		self::assertSame( 'Hier anders: konflikt.', get_post( $here['konflikt'] )->post_content );
+		self::assertSame( 'Hier anders: zweiter.', get_post( $here['zweiter'] )->post_content );
+		self::assertSame( 'trash', get_post( $neu->ID )->post_status );
+
+		// The button of the row, as before.
+		self::fetch();
+		$in  = AB_MCP_Transfer::view()['entrance'];
+		$row = array_column( $in['unpaired']['rows'], null, 'n' )[ self::n_of( $in, 'konflikt' ) ];
+		self::assertSame( 'form', $row['decide']['way'] ?? null, (string) wp_json_encode( $row ) );
+		$run_id = 0;
+		$said   = AB_MCP_Transfer::decide( (string) $in['report']['report_id'], (int) $row['n'], 'staging', (string) $row['decide']['form'], true, $run_id );
+		self::assertIsString( $said, is_wp_error( $said ) ? $said->get_error_code() . ': ' . $said->get_error_message() : '' );
+		self::assertSame( 'closed_done', AB_MCP_Sync_Run::get( $run_id )['state'] );
+		self::assertSame( 'Kopie: konflikt.', get_post( $here['konflikt'] )->post_content );
+	}
+
+	/* ------------------------------------------- R2, R3: one click, rounds */
+
+	/** The runs of A, closed ones as well. */
+	private static function runs(): int {
+		global $wpdb;
+		return (int) $wpdb->get_var( 'SELECT COUNT(*) FROM `' . AB_MCP_Sync_Schema::table( 'runs' ) . '`' ); // phpcs:ignore WordPress.DB
+	}
+
+	/** The newest click of «Put this state live», past the cache of its option. */
+	private static function click_now(): array {
+		wp_cache_delete( AB_MCP_Put_Live::OPTION, 'options' );
+		$list = (array) get_option( AB_MCP_Put_Live::OPTION, array() );
+		return (array) ( $list[0] ?? array() );
+	}
+
+	/** A step of the card as its form sends it (the nonce checked), with the fetcher of the integration sites. */
+	private static function put( string $do = '', string $print = '' ) {
+		return AB_MCP_Put_Live::step( $do, $print, true, new SyncPickupTestFetcher( array(), true ) );
+	}
+
+	/** «Put this state live» clicked, then the steps the page sends until the question stands: the click. */
+	private static function asked(): array {
+		$said = self::put();
+		for ( $i = 0; $i < 120 && 'check' === ( self::click_now()['phase'] ?? null ); $i++ ) {
+			$said = self::put();
+		}
+		self::assertSame( 'confirm', self::click_now()['phase'] ?? null, is_wp_error( $said ) ? $said->get_error_code() . ': ' . $said->get_error_message() : (string) $said );
+		return self::click_now();
+	}
+
+	/** «Yes, put live» with $print (not with $yes false), then the steps the page sends until the click ends or stops: every answer. */
+	private static function put_live( string $print, ?callable $between = null, bool $yes = true ): array {
+		$said = $yes ? array( self::put( 'go', $print ) ) : array();
+		if ( null !== $between ) {
+			$between();
+		}
+		for ( $i = 0; $i < 600; $i++ ) {
+			$e = self::click_now();
+			if ( 'take' !== ( $e['phase'] ?? null ) || ! empty( $e['stop'] ) ) {
+				return $said;
+			}
+			$said[] = self::put();
+		}
+		self::fail( 'The click did not end.' );
+	}
+
+	/** The card as the page draws the part of «Put this state live», its text. */
+	private static function card(): string {
+		return self::text( AB_MCP_Transfer_View::put_html( AB_MCP_Transfer::view() ) );
+	}
+
+	/**
+	 * $both and $only pages the same on both sites at a first fetching, then
+	 * $both changed on both (conflicts of active pairs, later on staging)
+	 * and $only on staging only, and what $new makes on staging: the ids of
+	 * A and of B by name.
+	 *
+	 * @return array{0:array<string,int>,1:array<string,int>}
+	 */
+	private static function both_changed( array $both, ?callable $new = null, array $only = array() ): array {
+		self::pair();
+		$here  = array();
+		$steps = array();
+		foreach ( array_merge( $both, $only ) as $name ) {
+			$here[ $name ] = wp_insert_post( wp_slash( self::args( 'page', $name, 'Gleich.' ) ), true );
+			self::assertIsInt( $here[ $name ] );
+			$steps[] = array(
+				'op'   => 'insert_post',
+				'args' => self::args( 'page', $name, 'Gleich.' ),
+				'as'   => $name,
+			);
+		}
+		$b = self::b( $steps );
+		AB_MCP_Transfer::load();
+		self::fetch();
+		foreach ( $both as $name ) {
+			wp_update_post( wp_slash( array( 'ID' => $here[ $name ], 'post_content' => 'Hier anders: ' . $name . '.' ) ) );
+		}
+		$later = gmdate( 'Y-m-d H:i:s', time() + HOUR_IN_SECONDS );
+		$steps = array();
+		foreach ( $both as $name ) {
+			$steps[] = array( 'op' => 'update_post', 'args' => array( 'ID' => (int) $b[ $name ], 'post_content' => 'Kopie: ' . $name . '.' ) );
+			$steps[] = array( 'op' => 'raw_post', 'post' => (int) $b[ $name ], 'set' => array( 'post_modified_gmt' => $later, 'post_modified' => $later ) );
+		}
+		foreach ( $only as $name ) {
+			$steps[] = array( 'op' => 'update_post', 'args' => array( 'ID' => (int) $b[ $name ], 'post_content' => 'Kopie: ' . $name . '.' ) );
+		}
+		self::b( $steps );
+		if ( null !== $new ) {
+			$b += (array) $new( $b );
+		}
+		return array( $here, $b );
+	}
+
+	/**
+	 * R2 (a) of P (C, A4). Prüft, with 51 new pages and 21 pages changed on
+	 * both sites (conflicts of active pairs) on staging: the click fetches
+	 * and asks with n 72 and m 21, and without «Yes» no run is made and
+	 * nothing is on the live site; after «Yes» the steps of the page take
+	 * all 72 live in two rounds or more, each over a report of its own
+	 * (the first the one of the question, then fetched anew), the conflicts
+	 * with the version of the copy; the last answer is sentence 13 and the
+	 * line of the card says «(72 changes)», nothing of the click waits
+	 * (sentence 17 counts only the unclear pairs of every case, UNCLEAR).
+	 * Sonst: red at bcf8a95e (no «Put this state live»); with one round 50
+	 * and 20 only, the 51st page and the 21st conflict after a click of
+	 * their own.
+	 */
+	public function testOneClickPutsAllLiveInRoundsEachFetchedAnew(): void {
+		$both          = array_map( static fn( int $i ): string => sprintf( 'beide%02d', $i ), range( 1, 21 ) );
+		list( $here ) = self::both_changed(
+			$both,
+			static function (): array {
+				$steps = array();
+				for ( $i = 1; $i <= 51; $i++ ) {
+					$steps[] = array( 'op' => 'insert_post', 'args' => self::args( 'page', 'neu' . $i, 'Neu ' . $i . '.' ), 'as' => 'neu' . $i );
+				}
+				return self::b( $steps );
+			}
+		);
+		$runs  = self::runs();
+		$click = self::asked();
+		self::assertSame( array( 'n' => 72, 'm' => 21 ), $click['count'] );
+		self::assertCount( 21, $click['set'] );
+		self::assertSame( $runs, self::runs(), 'Without «Yes» no run.' );
+		self::assertNull( get_page_by_path( 'neu1', OBJECT, 'page' ), 'Without «Yes» nothing is on the live site.' );
+		self::assertSame( 'Hier anders: beide01.', get_post( $here['beide01'] )->post_content );
+		$text = self::card();
+		self::assertStringContainsString( 'Put this state live? 72 changes from the copy become visible to your visitors. 21 of them were also changed on the live site. The versions from the copy replace them there.', $text );
+
+		$said  = self::put_live( (string) $click['print'] );
+		$click = self::click_now();
+		self::assertSame( 'done', $click['phase'], (string) wp_json_encode( array( $click['held'], $click['rounds'] ) ) );
+		self::assertEmpty( $click['stop'] );
+		self::assertGreaterThanOrEqual( 2, count( $click['rounds'] ) );
+		$reports = array_column( $click['rounds'], 'report_id' );
+		self::assertSame( $reports, array_values( array_unique( $reports ) ), 'Each round over a report of its own.' );
+		self::assertSame( $click['report_id'], $reports[0], 'The first over the report of the question.' );
+		for ( $i = 1; $i <= 51; $i++ ) {
+			self::assertInstanceOf( \WP_Post::class, get_page_by_path( 'neu' . $i, OBJECT, 'page' ), 'neu' . $i );
+		}
+		foreach ( $both as $name ) {
+			self::assertSame( 'Kopie: ' . $name . '.', get_post( $here[ $name ] )->post_content, $name );
+		}
+		self::assertSame( 'Live. Your visitors see it now.', end( $said ) );
+		$text = self::card();
+		self::assertMatchesRegularExpression( '/Put live \d{4}-\d{2}-\d{2} \d{2}:\d{2} \(72 changes\)/', $text );
+		self::assertStringContainsString( self::UNCLEAR . ' changes did not go live.', $text, 'Of the click nothing waits, only the unclear pairs of every case (B7).' );
+	}
+
+	/**
+	 * R2 (b) of P (A4). Prüft, with three new pages on staging, parent,
+	 * child and grandchild, and nothing else (n 3, m 0): after «Yes» all
+	 * three are live under each other in three rounds (the plan holds a
+	 * child back while its parent is missing on the live site), the last
+	 * answer is sentence 13, and sentence 17 counts only the unclear pairs
+	 * of every case (UNCLEAR).
+	 * Sonst: red at bcf8a95e; with a fixed number of rounds the grandchild
+	 * stays.
+	 */
+	public function testAHierarchyOfThreeGoesLiveInThreeRounds(): void {
+		self::pair();
+		AB_MCP_Transfer::load();
+		self::fetch();
+		$b = self::b( array( array( 'op' => 'insert_post', 'args' => self::args( 'page', 'eltern', 'Eltern.' ), 'as' => 'eltern' ) ) );
+		$b += self::b( array( array( 'op' => 'insert_post', 'args' => self::args( 'page', 'kind', 'Kind.', array( 'post_parent' => (int) $b['eltern'] ) ), 'as' => 'kind' ) ) );
+		self::b( array( array( 'op' => 'insert_post', 'args' => self::args( 'page', 'enkel', 'Enkel.', array( 'post_parent' => (int) $b['kind'] ) ), 'as' => 'enkel' ) ) );
+		$click = self::asked();
+		self::assertSame( array( 'n' => 3, 'm' => 0 ), $click['count'] );
+		$said  = self::put_live( (string) $click['print'] );
+		$click = self::click_now();
+		self::assertSame( 'done', $click['phase'], (string) wp_json_encode( array( $click['held'], $click['rounds'] ) ) );
+		self::assertCount( 3, $click['rounds'] );
+		$eltern = get_page_by_path( 'eltern', OBJECT, 'page' );
+		$kind   = get_page_by_path( 'eltern/kind', OBJECT, 'page' );
+		$enkel  = get_page_by_path( 'eltern/kind/enkel', OBJECT, 'page' );
+		self::assertInstanceOf( \WP_Post::class, $eltern );
+		self::assertInstanceOf( \WP_Post::class, $kind );
+		self::assertInstanceOf( \WP_Post::class, $enkel );
+		self::assertSame( array( $eltern->ID, $kind->ID ), array( (int) $kind->post_parent, (int) $enkel->post_parent ) );
+		self::assertSame( 'Live. Your visitors see it now.', end( $said ) );
+		$text = self::card();
+		self::assertStringContainsString( '(3 changes)', $text );
+		self::assertStringContainsString( self::UNCLEAR . ' changes did not go live.', $text, 'Of the click nothing waits, only the unclear pairs of every case (B7).' );
+	}
+
+	/**
+	 * R3 of P (H2, A3). Prüft, with 21 conflicts on staging (the 21st waits
+	 * for round 2, past CHOSEN) and a page changed only on staging: «Yes»
+	 * with the print of the question after another fetching, and after a
+	 * run since the question, gives sentence 18 and makes no run; then,
+	 * after «Yes», the 21st conflict (in set) and the page changed only on
+	 * staging (its pair not in set) are changed on the live site: neither
+	 * is replaced, their live versions stay, and the card names both in
+	 * sentence 21; the other conflicts went live.
+	 * Sonst: red at bcf8a95e; without the fingerprints the copy replaces
+	 * what was changed on the live site after the question.
+	 */
+	public function testTheQuestionBindsWhatChangesOnTheLiveSiteAfterwardsStays(): void {
+		$both         = array_map( static fn( int $i ): string => sprintf( 'konflikt%02d', $i ), range( 1, 21 ) );
+		list( $here ) = self::both_changed( $both, null, array( 'extra', 'nur-kopie' ) );
+		$stale        = 'Putting live did not work: the copy or the live site changed in the meantime. Nothing was put live. Click Put this state live again.';
+
+		// An older report: the question, then another fetching.
+		$click = self::asked();
+		self::fetch();
+		$runs = self::runs();
+		self::assertSame( $stale, self::put( 'go', (string) $click['print'] ) );
+		self::assertSame( $runs, self::runs(), 'Nothing written with the print of an older report.' );
+
+		// A run since the question.
+		$click = self::asked();
+		$in    = AB_MCP_Transfer::view()['entrance'];
+		$take  = array_column( $in['pieces'], null, 'n' )[ self::n_of( $in, 'extra' ) ];
+		self::assertIsString( $take['form'] ?? null, (string) wp_json_encode( $take ) );
+		$run_id = 0;
+		self::assertIsString( AB_MCP_Transfer::take_over( (string) $in['report']['report_id'], (int) $take['n'], (string) $take['form'], true, $run_id ) );
+		self::assertSame( 'closed_done', AB_MCP_Sync_Run::get( $run_id )['state'] );
+		$runs = self::runs();
+		self::assertSame( $stale, self::put( 'go', (string) $click['print'] ) );
+		self::assertSame( $runs, self::runs(), 'Nothing written after a run since the question.' );
+
+		// The 21st conflict waits for round 2: its slug.
+		$click = self::asked();
+		self::assertSame( 21, $click['count']['m'] );
+		$in    = AB_MCP_Transfer::view()['entrance'];
+		$later = null;
+		foreach ( $in['unpaired']['rows'] as $row ) {
+			$name  = (string) ( $row['identity']['post_name'] ?? '' );
+			$later = null === $later && ! empty( $row['decide']['later'] ) && in_array( $name, $both, true ) ? $name : $later;
+		}
+		self::assertIsString( $later, (string) wp_json_encode( $in['unpaired']['rows'] ) );
+		$changed = static function () use ( $here, $later ): void {
+			foreach ( array( $later, 'nur-kopie' ) as $name ) {
+				self::assertNotSame( 'Kopie: ' . $name . '.', get_post( $here[ $name ] )->post_content, $name . ' not yet written.' );
+				wp_update_post( wp_slash( array( 'ID' => $here[ $name ], 'post_content' => 'Nach dem Ja: ' . $name . '.' ) ) );
+			}
+		};
+		self::put_live( (string) $click['print'], $changed );
+		$click = self::click_now();
+		self::assertSame( 'done', $click['phase'], (string) wp_json_encode( array( $click['held'], $click['rounds'] ) ) );
+		foreach ( array( $later, 'nur-kopie' ) as $name ) {
+			self::assertSame( 'Nach dem Ja: ' . $name . '.', get_post( $here[ $name ] )->post_content, $name . ': its live version stays.' );
+		}
+		foreach ( array_diff( $both, array( $later ) ) as $name ) {
+			self::assertSame( 'Kopie: ' . $name . '.', get_post( $here[ $name ] )->post_content, $name );
+		}
+		$text = self::card();
+		self::assertStringContainsString( 'They were changed on the live site after you confirmed. To replace them too, click Put this state live again.', $text );
+		self::assertStringContainsString( ucfirst( $later ), $text );
+		self::assertStringContainsString( 'Nur-kopie', $text );
+		self::assertStringContainsString( self::UNCLEAR . ' changes did not go live.', $text, 'Sentence 17 counts neither of the two, only the unclear pairs of every case (B7).' );
+	}
+
+	/* ----------------------------------------- R4 to R6: one Undo (D, H1) */
+
+	/** «Undo» of the click with $print, then the steps the page sends while it goes on: every answer. */
+	private static function undo_all( string $print ): array {
+		$said = array();
+		for ( $i = 0; $i < 300; $i++ ) {
+			$said[] = AB_MCP_Put_Live::undo( $print, true );
+			$e      = self::click_now();
+			if ( 'undone' !== ( $e['phase'] ?? null ) || ! AB_MCP_Transfer_All::undo_said( $e['undo'] ?? null )['open'] ) {
+				return $said;
+			}
+		}
+		self::fail( 'The Undo did not end.' );
+	}
+
+	/** What a post of A is now, in the fields a takeover writes. */
+	private static function as_is( int $id ): string {
+		clean_post_cache( $id );
+		$post = get_post( $id );
+		return $post instanceof \WP_Post ? md5( (string) wp_json_encode( array( $post->post_title, $post->post_content, $post->post_status, $post->post_name, $post->post_parent, $post->post_excerpt ) ) ) : 'none';
+	}
+
+	/** Every page, post and image of A now, by id: as_is(). */
+	private static function live_now(): array {
+		$out = array();
+		foreach ( get_posts( array( 'post_type' => array( 'page', 'post', 'attachment' ), 'post_status' => 'any', 'numberposts' => -1, 'fields' => 'ids' ) ) as $id ) {
+			$out[ (int) $id ] = self::as_is( (int) $id );
+		}
+		ksort( $out );
+		return $out;
+	}
+
+	/** The published pages of A the copy made new in these cases (neu…, eltern, kind, enkel, daneben, hand), by slug: what of them is live. */
+	private static function published(): array {
+		$out = array_values( preg_grep( '/^(neu\d*|eltern|kind|enkel|daneben|hand)$/', wp_list_pluck( get_posts( array( 'post_type' => array( 'page', 'post' ), 'post_status' => 'publish', 'numberposts' => -1 ) ), 'post_name' ) ) );
+		sort( $out );
+		return $out;
+	}
+
+	/** The runs of the chains of the click $id (ran(), past the cache). */
+	private static function click_runs( string $id ): array {
+		$out = array();
+		foreach ( AB_MCP_Transfer_All::put_chains( $id ) as $chain ) {
+			$out = array_merge( $out, array_map( 'intval', (array) $chain['runs'] ) );
+		}
+		rsort( $out );
+		return $out;
+	}
+
+	/** The ways back of each run, by run: how many. */
+	private static function ways( array $runs ): array {
+		$out = array();
+		foreach ( $runs as $run ) {
+			$out[ $run ] = count( (array) AB_MCP_Sync_Run::reverts_of( $run ) );
+		}
+		return $out;
+	}
+
+	/** The newest click with $over, kept as the option keeps it. */
+	private static function keep_click( array $over ): void {
+		wp_cache_delete( AB_MCP_Put_Live::OPTION, 'options' );
+		$list    = (array) get_option( AB_MCP_Put_Live::OPTION, array() );
+		$list[0] = array_replace_recursive( $list[0], $over );
+		update_option( AB_MCP_Put_Live::OPTION, $list, false );
+	}
+
+	/** The chain at $at of the option with the piece $k as $set, kept. */
+	private static function keep_piece( int $at, int $k, array $set ): void {
+		$chains                   = self::chains();
+		$chains[ $at ]['goes'][ $k ] = array_replace( $chains[ $at ]['goes'][ $k ], $set );
+		update_option( AB_MCP_Transfer_All::OPTION, $chains, false );
+	}
+
+	/** The place of the next piece of the chain at 0 not begun. */
+	private static function next_piece(): int {
+		foreach ( self::chains()[0]['goes'] as $k => $piece ) {
+			if ( '' === (string) $piece['is'] && (int) ( $piece['run'] ?? 0 ) < 1 ) {
+				return (int) $k;
+			}
+		}
+		self::fail( 'No piece left.' );
+	}
+
+	/** The run of piece $k of the chain at 0 begun as one() begins it, nothing gone on with: its run. */
+	private static function begin_piece( int $k ): int {
+		$chain = self::chains()[0];
+		$piece = $chain['goes'][ $k ];
+		$begun = AB_MCP_Transfer::begin_piece( (string) $chain['report_id'], (int) $piece['n'], (string) $piece['state'], true );
+		self::assertIsArray( $begun, is_wp_error( $begun ) ? $begun->get_error_code() . ': ' . $begun->get_error_message() : '' );
+		self::assertTrue( (bool) $begun['created_now'] );
+		return (int) $begun['run_id'];
+	}
+
+	/** $count new pages neu1 … on staging after a first fetching, nothing else: their ids on B. */
+	private static function new_pages( int $count ): array {
+		self::pair();
+		AB_MCP_Transfer::load();
+		self::fetch();
+		$steps = array();
+		for ( $i = 1; $i <= $count; $i++ ) {
+			$steps[] = array( 'op' => 'insert_post', 'args' => self::args( 'page', 'neu' . $i, 'Neu ' . $i . '.' ), 'as' => 'neu' . $i );
+		}
+		return self::b( $steps );
+	}
+
+	/**
+	 * R4 of P (D, H1). Prüft, after a click over 21 pages changed on both
+	 * sites and a hierarchy of three new pages (three rounds, as R2): «Undo»
+	 * without a question, then the steps of the page: every run of the
+	 * click goes back once, the youngest first; every live version is as
+	 * before the click (its fields), the three new pages are in the trash,
+	 * the line says «undone at» with sentence 14 and offers no Undo more; a
+	 * second «Undo» does nothing.
+	 * Sonst: red at f2095abd (no Undo).
+	 */
+	public function testUndoTakesTheWholeClickBack(): void {
+		$both          = array_map( static fn( int $i ): string => sprintf( 'beide%02d', $i ), range( 1, 21 ) );
+		list( $here ) = self::both_changed(
+			$both,
+			static function (): array {
+				$b  = self::b( array( array( 'op' => 'insert_post', 'args' => self::args( 'page', 'eltern', 'Eltern.' ), 'as' => 'eltern' ) ) );
+				$b += self::b( array( array( 'op' => 'insert_post', 'args' => self::args( 'page', 'kind', 'Kind.', array( 'post_parent' => (int) $b['eltern'] ) ), 'as' => 'kind' ) ) );
+				return $b + self::b( array( array( 'op' => 'insert_post', 'args' => self::args( 'page', 'enkel', 'Enkel.', array( 'post_parent' => (int) $b['kind'] ) ), 'as' => 'enkel' ) ) );
+			}
+		);
+		$before = self::live_now();
+		$click  = self::asked();
+		self::assertSame( array( 'n' => 24, 'm' => 21 ), $click['count'] );
+		self::put_live( (string) $click['print'] );
+		$click = self::click_now();
+		self::assertSame( 'done', $click['phase'], (string) wp_json_encode( array( $click['held'], $click['rounds'] ) ) );
+		self::assertGreaterThanOrEqual( 3, count( $click['rounds'] ) );
+		self::assertSame( 'Kopie: beide21.', get_post( $here['beide21'] )->post_content );
+		$runs = self::click_runs( (string) $click['id'] );
+		self::assertCount( 24, $runs );
+		self::assertStringContainsString( '(24 changes) · Undo', self::card() );
+
+		$said = self::undo_all( (string) $click['print'] );
+		self::assertSame( array(), array_filter( $said, 'is_wp_error' ) );
+		$click = self::click_now();
+		self::assertSame( 'undone', $click['phase'] );
+		self::assertGreaterThan( 0, (int) $click['undone'] );
+		self::assertSame( array_fill_keys( $runs, 1 ), self::ways( $runs ), 'Every run of the click once.' );
+		foreach ( $both as $name ) {
+			self::assertSame( 'Hier anders: ' . $name . '.', get_post( $here[ $name ] )->post_content, $name );
+		}
+		$now = self::live_now();
+		foreach ( $before as $id => $as ) {
+			self::assertSame( $as, $now[ $id ] ?? 'none', 'Live as before the click: ' . $id );
+		}
+		$trash = wp_list_pluck( get_posts( array( 'post_type' => 'page', 'post_status' => 'trash', 'numberposts' => -1 ) ), 'post_title' );
+		sort( $trash );
+		self::assertSame( array( 'Eltern', 'Enkel', 'Kind' ), $trash, 'The new pages in the trash.' );
+		$text = self::card();
+		self::assertMatchesRegularExpression( '/\(24 changes\) · undone at \d{4}-\d{2}-\d{2} \d{2}:\d{2} Undone\. Your live site is as it was before\./', $text );
+		self::assertStringNotContainsString( '· Undo', $text );
+		$ways = self::ways( $runs );
+		self::assertSame( '', AB_MCP_Put_Live::undo( (string) $click['print'], true ) );
+		self::assertSame( $ways, self::ways( $runs ), 'A second Undo does nothing.' );
+	}
+
+	/**
+	 * R4 of P (D, H1, sentence 15). Prüft, after a click over two pages
+	 * changed on both sites and a new page: one of the two changed on the
+	 * live site after the click, and a page new on the copy since taken
+	 * over by hand in its row (a run outside the click): «Undo» takes back
+	 * the other conflict and the new page; the page changed since and the
+	 * page taken over by hand stay as they are, the run outside has no way
+	 * back, and the line says sentence 15, not sentence 14.
+	 * Sonst: red at f2095abd (no Undo).
+	 */
+	public function testUndoLeavesWhatChangedSinceAndARunOutside(): void {
+		list( $here ) = self::both_changed(
+			array( 'eins', 'zwei' ),
+			static fn(): array => self::b( array( array( 'op' => 'insert_post', 'args' => self::args( 'page', 'neu', 'Neu.' ), 'as' => 'neu' ) ) )
+		);
+		$click = self::asked();
+		self::put_live( (string) $click['print'] );
+		$click = self::click_now();
+		self::assertSame( 'done', $click['phase'] );
+		$runs = self::click_runs( (string) $click['id'] );
+		self::assertCount( 3, $runs );
+		wp_update_post( wp_slash( array( 'ID' => $here['eins'], 'post_content' => 'Nach dem Klick.' ) ) );
+		self::b( array( array( 'op' => 'insert_post', 'args' => self::args( 'page', 'hand', 'Von Hand.' ), 'as' => 'hand' ) ) );
+		self::fetch();
+		$in     = AB_MCP_Transfer::view()['entrance'];
+		$take   = array_column( $in['pieces'], null, 'n' )[ self::n_of( $in, 'hand' ) ];
+		$outside = 0;
+		self::assertIsString( AB_MCP_Transfer::take_over( (string) $in['report']['report_id'], (int) $take['n'], (string) $take['form'], true, $outside ) );
+		self::assertSame( 'closed_done', AB_MCP_Sync_Run::get( $outside )['state'] );
+
+		self::undo_all( (string) $click['print'] );
+		self::assertGreaterThan( 0, (int) self::click_now()['undone'] );
+		self::assertSame( 'Nach dem Klick.', get_post( $here['eins'] )->post_content, 'Changed on the live site since: it stays.' );
+		self::assertSame( 'Hier anders: zwei.', get_post( $here['zwei'] )->post_content );
+		self::assertSame( array( 'Neu' ), wp_list_pluck( get_posts( array( 'post_type' => 'page', 'post_status' => 'trash', 'numberposts' => -1 ) ), 'post_title' ) );
+		self::assertContains( 'hand', self::published(), 'The run outside the click stays.' );
+		self::assertSame( array(), AB_MCP_Sync_Run::reverts_of( $outside ) );
+		$text = self::card();
+		self::assertStringContainsString( 'Undone, except for 1 change: it was edited on the live site since then and stays as it is.', $text );
+		self::assertStringNotContainsString( 'Undone. Your live site is as it was before.', $text );
+	}
+
+	/**
+	 * R5 (a) of P (H1). Prüft: a request ended after the run of the second
+	 * piece was begun, stood in its piece and wrote one step: «Undo» aborts
+	 * that run and takes every run of the click back, the written step as
+	 * well; no new page stays live; sentence 14.
+	 * Sonst: red at f2095abd (no Undo).
+	 */
+	public function testUndoAbortsAnOpenRunOfTheClickAndTakesItBack(): void {
+		self::new_pages( 3 );
+		$before = self::live_now();
+		$click  = self::asked();
+		self::assertSame( '', self::put( 'go', (string) $click['print'] ) );
+		$k = self::next_piece();
+		self::keep_piece( 0, $k, array( 'begins' => time() ) );
+		$run = self::begin_piece( $k );
+		self::keep_piece( 0, $k, array( 'run' => $run ) );
+		foreach ( array( 'The check.', 'The first object written.' ) as $step ) {
+			$next = \AB_MCP_Staging_Gate::as_person( static fn() => \AB_MCP_Sync_Push::call( array( 'action' => 'next', 'run_id' => $run ) ) );
+			self::assertIsArray( $next, $step . ( is_wp_error( $next ) ? ' ' . $next->get_error_message() : '' ) );
+			self::assertSame( 'done', $next['step']['state'], $step );
+		}
+		self::assertSame( 'open', AB_MCP_Sync_Run::get( $run )['state'] );
+		self::assertContains( 'neu1', self::published(), 'The first piece is live.' );
+
+		$said = self::undo_all( (string) $click['print'] );
+		self::assertSame( array(), array_filter( $said, 'is_wp_error' ) );
+		self::assertSame( 'closed_aborted', AB_MCP_Sync_Run::get( $run )['state'] );
+		self::assertSame( array(), self::published(), 'Nothing of the click stays live.' );
+		self::assertSame( array(), preg_grep( '/^neu/i', wp_list_pluck( get_posts( array( 'post_type' => 'page', 'post_status' => array( 'draft', 'pending', 'private', 'future' ), 'numberposts' => -1 ) ), 'post_title' ) ), 'Not even as a draft.' );
+		foreach ( $before as $id => $as ) {
+			self::assertSame( $as, self::as_is( $id ), (string) $id );
+		}
+		self::assertStringContainsString( 'Undone. Your live site is as it was before.', self::card() );
+	}
+
+	/**
+	 * R5 (b) of P (H1). Prüft: a request ended after the run of the second
+	 * piece was begun and stood in its piece, before a step: «Undo» aborts
+	 * it without an error, takes the first piece back, says sentence 14.
+	 * Sonst: red at f2095abd (no Undo).
+	 */
+	public function testUndoOfARunWithoutAStepIsNoError(): void {
+		self::new_pages( 2 );
+		$click = self::asked();
+		self::assertSame( '', self::put( 'go', (string) $click['print'] ) );
+		$k = self::next_piece();
+		self::keep_piece( 0, $k, array( 'begins' => time() ) );
+		$run = self::begin_piece( $k );
+		self::keep_piece( 0, $k, array( 'run' => $run ) );
+
+		$said = self::undo_all( (string) $click['print'] );
+		self::assertSame( array(), array_filter( $said, 'is_wp_error' ) );
+		self::assertSame( 'closed_aborted', AB_MCP_Sync_Run::get( $run )['state'] );
+		self::assertSame( array(), self::published() );
+		$text = self::card();
+		self::assertStringContainsString( 'Undone. Your live site is as it was before.', $text );
+		self::assertStringNotContainsString( 'could not be undone', $text );
+	}
+
+	/**
+	 * R5 (c) and (e) of P (H1). Prüft, with a parent and a page beside it
+	 * new on staging and a child under the parent (two rounds): a request
+	 * ends after round 1, before round 2 (between rounds); after the first
+	 * step of «Undo» a step of «Put this state live» begins no round, no
+	 * run and no fetching, the click stays undone; the Undo goes to its
+	 * end: nothing of the click is live, no chain of round 2, sentence 14.
+	 * Sonst: red at f2095abd (no Undo).
+	 */
+	public function testAfterTheUndoBeganNoRoundBegins(): void {
+		self::pair();
+		AB_MCP_Transfer::load();
+		self::fetch();
+		$b = self::b(
+			array(
+				array( 'op' => 'insert_post', 'args' => self::args( 'page', 'eltern', 'Eltern.' ), 'as' => 'eltern' ),
+				array( 'op' => 'insert_post', 'args' => self::args( 'page', 'daneben', 'Daneben.' ), 'as' => 'daneben' ),
+			)
+		);
+		self::b( array( array( 'op' => 'insert_post', 'args' => self::args( 'page', 'kind', 'Kind.', array( 'post_parent' => (int) $b['eltern'] ) ), 'as' => 'kind' ) ) );
+		$click = self::asked();
+		self::assertSame( 3, $click['count']['n'] );
+		self::assertSame( '', self::put( 'go', (string) $click['print'] ) );
+		for ( $i = 0; $i < 20 && AB_MCP_Transfer_All::put_chains( (string) $click['id'] )[0]['open']; $i++ ) {
+			self::assertSame( '', self::put() );
+		}
+		$click = self::click_now();
+		self::assertSame( 'take', $click['phase'] );
+		self::assertCount( 1, $click['rounds'], 'Round 1 ended, round 2 not begun.' );
+		self::assertSame( array( 'daneben', 'eltern' ), self::published() );
+		$runs = self::click_runs( (string) $click['id'] );
+		self::assertCount( 2, $runs );
+
+		self::assertSame( '', AB_MCP_Put_Live::undo( (string) $click['print'], true ) );
+		self::assertSame( 'undone', self::click_now()['phase'] );
+		self::assertTrue( AB_MCP_Transfer_All::undo_said( self::click_now()['undo'] )['open'], 'The Undo goes on.' );
+		$chains = count( self::chains() );
+		$all    = self::runs();
+		$fetch  = AB_MCP_Sync_Pickup::state();
+		self::assertSame( '', self::put() );
+		self::assertSame( 'undone', self::click_now()['phase'], '(e) no round after the Undo began.' );
+		self::assertCount( 1, self::click_now()['rounds'] );
+		self::assertSame( $chains, count( self::chains() ) );
+		self::assertSame( $all, self::runs(), '(e) no run.' );
+		self::assertSame( $fetch, AB_MCP_Sync_Pickup::state(), '(e) no fetching.' );
+
+		self::undo_all( (string) $click['print'] );
+		self::assertSame( array_fill_keys( $runs, 1 ), self::ways( $runs ) );
+		self::assertSame( array(), self::published() );
+		self::assertCount( 1, AB_MCP_Transfer_All::put_chains( (string) $click['id'] ), 'No chain of round 2.' );
+		self::assertStringContainsString( 'Undone. Your live site is as it was before.', self::card() );
+	}
+
+	/**
+	 * R5 (f) and (g) of P (A1). Prüft, with four new pages: (f) a request
+	 * ended after the second piece held begins, before its run was made: the
+	 * next step begins it anew, once; (g) one ended after the run of the
+	 * third piece was made, before it stood in the piece: the next step
+	 * enters that run and goes on with it, no second run; the run of the
+	 * fourth, made the same way, is gone on with in its row first and
+	 * writes: the next step enters it as well. At the end each piece has one
+	 * run, and «Undo» takes all four back, the one of the row as well; live
+	 * as before the click.
+	 * Sonst: red at f2095abd; the run of (g) stays outside the chain and its
+	 * piece is refused or begun twice.
+	 */
+	public function testAPieceBegunWhenARequestEndedIsEnteredOrBegunAnew(): void {
+		self::new_pages( 4 );
+		$before = self::live_now();
+		$click  = self::asked();
+		self::assertSame( '', self::put( 'go', (string) $click['print'] ) );
+		$all = self::runs();
+
+		// (f) begins, no run.
+		$k = self::next_piece();
+		self::keep_piece( 0, $k, array( 'begins' => time() ) );
+		self::assertSame( '', self::put() );
+		$run_f = (int) self::chains()[0]['goes'][ $k ]['run'];
+		self::assertGreaterThan( 0, $run_f );
+		self::assertSame( $all + 1, self::runs(), '(f) begun once.' );
+		self::assertSame( 'closed_done', AB_MCP_Sync_Run::get( $run_f )['state'] );
+
+		// (g) the run made, not in the piece; the next step enters it.
+		$k = self::next_piece();
+		self::keep_piece( 0, $k, array( 'begins' => time() ) );
+		$run_g = self::begin_piece( $k );
+		$all   = self::runs();
+		self::assertSame( '', self::put() );
+		self::assertSame( $run_g, (int) self::chains()[0]['goes'][ $k ]['run'], '(g) its run entered.' );
+		self::assertSame( $all, self::runs(), '(g) no second run.' );
+		self::assertSame( 'closed_done', AB_MCP_Sync_Run::get( $run_g )['state'] );
+
+		// (g) the same, gone on with in its row first.
+		$k = self::next_piece();
+		self::keep_piece( 0, $k, array( 'begins' => time() ) );
+		$run_r = self::begin_piece( $k );
+		self::assertIsString( AB_MCP_Transfer::go_on( $run_r ) );
+		self::assertSame( 'closed_done', AB_MCP_Sync_Run::get( $run_r )['state'] );
+		$all = self::runs();
+		self::put_live( (string) $click['print'], null, false );
+		self::assertSame( $run_r, (int) self::chains()[0]['goes'][ $k ]['run'], '(g) the run of the row entered.' );
+		self::assertSame( $all, self::runs() );
+		$click = self::click_now();
+		self::assertSame( 'done', $click['phase'], (string) wp_json_encode( array( $click['held'], self::chains()[0]['goes'] ) ) );
+		self::assertCount( 4, self::published() );
+		$runs = self::click_runs( (string) $click['id'] );
+		self::assertCount( 4, $runs );
+		self::assertContains( $run_r, $runs );
+
+		self::undo_all( (string) $click['print'] );
+		self::assertSame( array_fill_keys( $runs, 1 ), self::ways( $runs ) );
+		self::assertSame( array(), self::published() );
+		foreach ( $before as $id => $as ) {
+			self::assertSame( $as, self::as_is( $id ), (string) $id );
+		}
+		self::assertStringContainsString( 'Undone. Your live site is as it was before.', self::card() );
+	}
+
+	/**
+	 * R5 (d) and (h) of P (A2). Prüft, with four new pages put live (four
+	 * runs) and the first step of «Undo» (the youngest back): (h) a request
+	 * ended after the way back of the next run held begins, before it was
+	 * begun: the next step begins it anew; (h) one ended after it was begun,
+	 * before it stood in the Undo: the next step enters it and goes on with
+	 * it; (d) one ended with the way back of the last run open and in the
+	 * Undo, and FRESH passed: a new click on «Undo» goes on with it and
+	 * reads the rest anew. Each run has one way back, nothing of the click
+	 * is live, sentence 14.
+	 * Sonst: red at f2095abd (no Undo).
+	 */
+	public function testAWayBackBegunWhenARequestEndedGoesOnOnce(): void {
+		self::new_pages( 4 );
+		$click = self::asked();
+		self::put_live( (string) $click['print'] );
+		$click = self::click_now();
+		self::assertSame( 'done', $click['phase'] );
+		$runs = self::click_runs( (string) $click['id'] );
+		self::assertCount( 4, $runs );
+		self::assertSame( '', AB_MCP_Put_Live::undo( (string) $click['print'], true ) );
+		$undo = self::click_now()['undo'];
+		self::assertSame( array( 'back', '', '', '' ), array_column( $undo['runs'], 'is' ) );
+		self::assertSame( $runs, array_map( 'intval', array_column( $undo['runs'], 'run' ) ), 'The youngest first.' );
+
+		// (h) begins, no way back made: it begins anew.
+		self::keep_click( array( 'undo' => array( 'runs' => array( 1 => array( 'begins' => time() ) ) ) ) );
+		self::assertSame( '', AB_MCP_Put_Live::undo( (string) $click['print'], true ) );
+		self::assertSame( 'back', self::click_now()['undo']['runs'][1]['is'] );
+
+		// (h) the way back made, not in the Undo: entered and gone on with.
+		$one = self::click_now()['undo']['runs'][2];
+		self::keep_click( array( 'undo' => array( 'runs' => array( 2 => array( 'begins' => time() ) ) ) ) );
+		$way = \AB_MCP_Transfer::begin_run_back( (int) $one['run'], (string) $one['state'], true, $one['steps'] ?? null );
+		self::assertIsInt( $way, is_wp_error( $way ) ? $way->get_error_message() : '' );
+		self::assertSame( '', AB_MCP_Put_Live::undo( (string) $click['print'], true ) );
+		self::assertSame( $way, (int) self::click_now()['undo']['runs'][2]['way'] );
+		self::assertSame( 'back', self::click_now()['undo']['runs'][2]['is'] );
+
+		// (d) the way back of the last run open and in the Undo, FRESH passed.
+		$one = self::click_now()['undo']['runs'][3];
+		self::keep_click( array( 'undo' => array( 'runs' => array( 3 => array( 'begins' => time() ) ) ) ) );
+		$way = \AB_MCP_Transfer::begin_run_back( (int) $one['run'], (string) $one['state'], true, $one['steps'] ?? null );
+		self::assertIsInt( $way );
+		self::keep_click(
+			array(
+				'moved' => time() - AB_MCP_Transfer_All::FRESH - 1,
+				'undo'  => array(
+					'moved' => time() - AB_MCP_Transfer_All::FRESH - 1,
+					'runs'  => array( 3 => array( 'way' => $way ) ),
+				),
+			)
+		);
+		self::assertFalse( AB_MCP_Transfer_All::undo_said( self::click_now()['undo'] )['open'], 'It rests.' );
+		self::assertStringContainsString( '· Undo', self::card(), 'The line offers Undo again.' );
+		self::undo_all( (string) $click['print'] );
+		self::assertGreaterThan( 0, (int) self::click_now()['undone'] );
+		self::assertSame( array_fill_keys( $runs, 1 ), self::ways( $runs ), 'No run twice.' );
+		self::assertSame( array(), self::published() );
+		self::assertStringContainsString( 'Undone. Your live site is as it was before.', self::card() );
+	}
+
+	/**
+	 * R6 of P (H1). Prüft, with a new image, a parent and its child new on
+	 * staging (two rounds): the image goes live in round 1, then the copy
+	 * changes it; in round 2 it does not go again, and the line says
+	 * sentence 17; «Undo» brings the live site back to the state before the
+	 * click: the pages in the trash, the image unused with the version of
+	 * round 1, written once; sentence 25, not sentence 14.
+	 * Sonst: red at f2095abd (no Undo); without the rule the image is
+	 * written twice and its way back leaves the version of round 1.
+	 */
+	public function testAnObjectTheClickWroteIsNotWrittenTwice(): void {
+		self::pair();
+		AB_MCP_Transfer::load();
+		self::fetch();
+		$image = self::upload_b( 'bild.jpg', 'image/jpeg', self::jpeg( 400, 300, array( 40, 120, 200 ) ), array( 'post_title' => 'Bild' ), 'Ein Bild' );
+		$b     = self::b( array( array( 'op' => 'insert_post', 'args' => self::args( 'page', 'eltern', 'Eltern.' ), 'as' => 'eltern' ) ) );
+		self::b( array( array( 'op' => 'insert_post', 'args' => self::args( 'page', 'kind', 'Kind.', array( 'post_parent' => (int) $b['eltern'] ) ), 'as' => 'kind' ) ) );
+		$click = self::asked();
+		self::assertSame( 3, $click['count']['n'], (string) wp_json_encode( $click['goal'] ) );
+		self::assertSame( '', self::put( 'go', (string) $click['print'] ) );
+		for ( $i = 0; $i < 20 && AB_MCP_Transfer_All::put_chains( (string) $click['id'] )[0]['open']; $i++ ) {
+			self::assertSame( '', self::put() );
+		}
+		$live = get_posts( array( 'post_type' => 'attachment', 'post_status' => 'inherit', 'title' => 'Bild' ) );
+		self::assertCount( 1, $live, 'The image went live in round 1.' );
+		self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => $image, 'post_title' => 'Bild geändert' ) ) ) );
+		self::put_live( (string) $click['print'], null, false );
+		$click = self::click_now();
+		self::assertSame( 'done', $click['phase'], (string) wp_json_encode( array( $click['held'], $click['rounds'] ) ) );
+		self::assertGreaterThanOrEqual( 2, count( $click['rounds'] ) );
+		self::assertSame( 'Bild', get_post( $live[0]->ID )->post_title, 'Not written twice.' );
+		self::assertStringContainsString( ( 1 + self::UNCLEAR ) . ' changes did not go live. Why, and what to do, is under More settings → Takeover.', self::card(), 'The image and the unclear pairs of every case (B7).' );
+		$runs = self::click_runs( (string) $click['id'] );
+		self::assertCount( 3, $runs );
+
+		self::undo_all( (string) $click['print'] );
+		self::assertSame( array_fill_keys( $runs, 1 ), self::ways( $runs ) );
+		self::assertSame( array(), self::published() );
+		self::assertSame( 'inherit', get_post( $live[0]->ID )->post_status, 'The new image stays.' );
+		self::assertSame( 'Bild', get_post( $live[0]->ID )->post_title );
+		self::assertSame( 0, (int) get_post( $live[0]->ID )->post_parent );
+		$text = self::card();
+		self::assertStringContainsString( '1 new image stays on the live site, but nothing uses it any more. Delete it under Media if you do not need it.', $text );
+		self::assertStringNotContainsString( 'Undone. Your live site is as it was before.', $text );
+	}
+
+	/* ----------------------------- after Codex at the end of P (19.12.2026) */
+
+	/**
+	 * A1 after Codex at the end of P. Prüft, with two new pages: a request
+	 * ended after the second piece of round 1 held begins, before its run
+	 * was made, and more than LOCK_TTL later the same person takes that page
+	 * over by hand in its row: the next steps do not count the run of the
+	 * row to the click, and «Undo» takes back only the run of the click; the
+	 * page taken over by hand stays live, its run has no way back.
+	 * Sonst: red at b20d9d40, the run of the row is entered in the piece and
+	 * the Undo takes it back.
+	 */
+	public function testARunMadeLongAfterAPieceBeganIsNotTheClicks(): void {
+		self::new_pages( 2 );
+		$click = self::asked();
+		self::assertSame( '', self::put( 'go', (string) $click['print'] ) );
+		$k     = self::next_piece();
+		$chain = self::chains()[0];
+		self::keep_piece( 0, $k, array( 'begins' => time() - AB_MCP_Transfer_All::LOCK_TTL - 60 ) );
+		$hand = 0;
+		self::assertIsString( AB_MCP_Transfer::take_over( (string) $chain['report_id'], (int) $chain['goes'][ $k ]['n'], (string) $chain['goes'][ $k ]['state'], true, $hand ) );
+		self::assertSame( 'closed_done', AB_MCP_Sync_Run::get( $hand )['state'] );
+		self::put_live( (string) $click['print'], null, false );
+		self::assertNotContains( $hand, self::click_runs( (string) $click['id'] ), 'The run of the row is not one of the click.' );
+
+		self::undo_all( (string) $click['print'] );
+		self::assertSame( array(), AB_MCP_Sync_Run::reverts_of( $hand ), 'The Undo leaves the run of the row.' );
+		self::assertCount( 1, self::published(), 'The page taken over by hand stays live.' );
+	}
+
+	/**
+	 * A2 after Codex at the end of P. Prüft, where this site keeps no write
+	 * of the option of the clicks (pre_update_option gives the old value
+	 * back) while the chains and the runs stay writable: «Yes, put live»
+	 * makes no chain and no run and says that nothing was written, with its
+	 * way; nothing is live, the question stands. After a click that went
+	 * through, the first step of «Undo» likewise takes nothing back, and the
+	 * click stays done.
+	 * Sonst: red at b20d9d40, «Yes» goes on to round 1 and puts the page
+	 * live while the option still says confirm.
+	 */
+	public function testNothingIsWrittenWhereTheClickCannotBeKept(): void {
+		self::new_pages( 1 );
+		$click  = self::asked();
+		$runs   = self::runs();
+		$hook   = 'pre_update_option_' . AB_MCP_Put_Live::OPTION;
+		$refuse = static fn( $value, $old ) => $old;
+		add_filter( $hook, $refuse, 10, 2 );
+		try {
+			$said = self::put( 'go', (string) $click['print'] );
+		} finally {
+			remove_filter( $hook, $refuse, 10 );
+		}
+		self::assertSame( array(), self::published(), 'Nothing live.' );
+		self::assertSame( $runs, self::runs(), 'No run.' );
+		self::assertSame( array(), AB_MCP_Transfer_All::put_chains( (string) $click['id'] ), 'No chain.' );
+		self::assertSame( 'confirm', self::click_now()['phase'] );
+		self::assertInstanceOf( \WP_Error::class, $said );
+		self::assertSame( 'ab_mcp_put_live_unkept', $said->get_error_code() );
+
+		self::put_live( (string) $click['print'] );
+		self::assertSame( 'done', self::click_now()['phase'] );
+		self::assertSame( array( 'neu1' ), self::published() );
+		add_filter( $hook, $refuse, 10, 2 );
+		try {
+			$said = AB_MCP_Put_Live::undo( (string) $click['print'], true );
+		} finally {
+			remove_filter( $hook, $refuse, 10 );
+		}
+		self::assertSame( array( 'neu1' ), self::published(), 'Nothing taken back.' );
+		self::assertSame( 'done', self::click_now()['phase'] );
+		self::assertInstanceOf( \WP_Error::class, $said );
+		self::assertSame( 'ab_mcp_put_live_unkept', $said->get_error_code() );
+	}
+
+	/**
+	 * A2 of the closed confirmation after Codex at the end of P. Prüft, with
+	 * a click of two new pages done and its Undo after its first run: the
+	 * way back of the second run begun when a request ended, before its way
+	 * stood in the Undo; the next step of «Undo» finds it by begins, and
+	 * where this site cannot keep that, the step goes not on with it: it
+	 * says sentence 28, the way back stays as it was, the page stays live.
+	 * Then «Undo» goes on with it once: each run one way back, nothing of
+	 * the click live, sentence 14.
+	 * Sonst: red at 3a0cbe96, the step goes on with the way back and takes
+	 * the page back while the Undo is not kept.
+	 */
+	public function testAWayBackFoundByItsBeginIsNotGoneOnWithWhereTheUndoCannotBeKept(): void {
+		self::new_pages( 2 );
+		$click = self::asked();
+		self::put_live( (string) $click['print'] );
+		$click = self::click_now();
+		self::assertSame( 'done', $click['phase'] );
+		$runs = self::click_runs( (string) $click['id'] );
+		self::assertCount( 2, $runs );
+		self::assertSame( '', AB_MCP_Put_Live::undo( (string) $click['print'], true ) );
+		self::assertSame( array( 'back', '' ), array_column( self::click_now()['undo']['runs'], 'is' ) );
+		$left = self::published();
+		self::assertCount( 1, $left );
+
+		$one = self::click_now()['undo']['runs'][1];
+		self::keep_click( array( 'undo' => array( 'runs' => array( 1 => array( 'begins' => time() ) ) ) ) );
+		$way = AB_MCP_Transfer::begin_run_back( (int) $one['run'], (string) $one['state'], true, $one['steps'] ?? null );
+		self::assertIsInt( $way, is_wp_error( $way ) ? $way->get_error_message() : '' );
+		$state  = (string) AB_MCP_Sync_Run::get( $way )['state'];
+		$hook   = 'pre_update_option_' . AB_MCP_Put_Live::OPTION;
+		$refuse = static fn( $value, $old ) => $old;
+		add_filter( $hook, $refuse, 10, 2 );
+		try {
+			$said = AB_MCP_Put_Live::undo( (string) $click['print'], true );
+		} finally {
+			remove_filter( $hook, $refuse, 10 );
+		}
+		self::assertSame( $left, self::published(), 'Nothing taken back.' );
+		self::assertSame( $state, (string) AB_MCP_Sync_Run::get( $way )['state'], 'The way back did not go on.' );
+		self::assertInstanceOf( \WP_Error::class, $said );
+		self::assertSame( 'ab_mcp_put_live_unkept', $said->get_error_code() );
+
+		self::undo_all( (string) $click['print'] );
+		self::assertGreaterThan( 0, (int) self::click_now()['undone'] );
+		self::assertSame( $way, (int) self::click_now()['undo']['runs'][1]['way'] );
+		self::assertSame( array_fill_keys( $runs, 1 ), self::ways( $runs ), 'No run twice.' );
+		self::assertSame( array(), self::published() );
+		self::assertStringContainsString( 'Undone. Your live site is as it was before.', self::card() );
+	}
+
+	/**
+	 * B2 and B6 after Codex at the end of P. Prüft, with a click of the
+	 * person done and a click of another administrator done after it: the
+	 * card of the person shows the line of her newest click with «Undo»,
+	 * and her Undo takes it back; an «Undo» or «Cancel» of a page that
+	 * showed another state says so with its way (B6) and changes nothing.
+	 * Sonst: red at b20d9d40, the line is that of the other click and the
+	 * person has no Undo.
+	 */
+	public function testAClickOfAnotherAdministratorLeavesThePersonHerUndo(): void {
+		self::new_pages( 1 );
+		$click = self::asked();
+		self::put_live( (string) $click['print'] );
+		$mine = self::click_now();
+		self::assertSame( 'done', $mine['phase'] );
+		wp_cache_delete( AB_MCP_Put_Live::OPTION, 'options' );
+		$list = (array) get_option( AB_MCP_Put_Live::OPTION, array() );
+		array_unshift(
+			$list,
+			array_replace(
+				$mine,
+				array(
+					'id'    => 'b0b0b0b0b0b0b0b0',
+					'user'  => (int) $mine['user'] + 1000,
+					'print' => str_repeat( 'b', 64 ),
+					'done'  => 7,
+					'ended' => time() + 60,
+					'moved' => time(),
+				)
+			)
+		);
+		update_option( AB_MCP_Put_Live::OPTION, $list, false );
+		self::assertStringContainsString( '(1 change) · Undo', self::card() );
+
+		foreach ( array(
+			'undo'   => static fn() => AB_MCP_Put_Live::undo( str_repeat( 'b', 64 ), true ),
+			'cancel' => static fn() => self::put( 'cancel', (string) $mine['print'] ),
+		) as $case => $send ) {
+			$said = $send();
+			self::assertInstanceOf( \WP_Error::class, $said, $case );
+			self::assertSame( 'ab_mcp_put_live_stale', $said->get_error_code(), $case );
+			self::assertSame( array( 'neu1' ), self::published(), $case );
+		}
+		for ( $i = 0; $i < 5; $i++ ) {
+			self::assertIsString( AB_MCP_Put_Live::undo( (string) $mine['print'], true ) );
+		}
+		self::assertSame( array(), self::published(), 'Her Undo took her click back.' );
+	}
+
+	/**
+	 * B7 after Codex at the end of P. Prüft, with a new page and a page new
+	 * on both sites with other contents (an unclear pair, pair differs) on
+	 * the copy: the click puts the new page live, and its line counts the
+	 * unclear pair in sentence 17 (with those of every case, UNCLEAR); it
+	 * waits under «More settings».
+	 * Sonst: red at b20d9d40, the line says nothing of the unclear pair.
+	 */
+	public function testSentenceSeventeenCountsAnUnclearPair(): void {
+		self::pair();
+		AB_MCP_Transfer::load();
+		self::fetch();
+		self::assertIsInt( wp_insert_post( wp_slash( self::args( 'page', 'kontakt', 'Schreiben Sie uns.' ) ), true ) );
+		self::b(
+			array(
+				array( 'op' => 'insert_post', 'args' => self::args( 'page', 'kontakt', 'Rufen Sie uns an.' ), 'as' => 'kontakt' ),
+				array( 'op' => 'insert_post', 'args' => self::args( 'page', 'neu', 'Neu.' ), 'as' => 'neu' ),
+			)
+		);
+		$click = self::asked();
+		self::assertSame( 1, $click['count']['n'] );
+		self::put_live( (string) $click['print'] );
+		self::assertSame( 'done', self::click_now()['phase'] );
+		self::assertSame( array( 'neu' ), self::published() );
+		self::assertStringContainsString( ( 1 + self::UNCLEAR ) . ' changes did not go live. Why, and what to do, is under More settings → Takeover.', self::card(), 'The unclear pair and those of every case.' );
+	}
+
+	/**
+	 * B8 after Codex at the end of P. Prüft, with a new page and a new draft
+	 * on the copy: the question says that one change becomes visible to the
+	 * visitors and one goes to the live site unpublished; after «Yes» the
+	 * draft is a draft on the live site as well.
+	 * Sonst: red at b20d9d40, the question says that both become visible.
+	 */
+	public function testTheQuestionPromisesNoVisitorADraft(): void {
+		self::pair();
+		AB_MCP_Transfer::load();
+		self::fetch();
+		self::b(
+			array(
+				array( 'op' => 'insert_post', 'args' => self::args( 'page', 'neu', 'Neu.' ), 'as' => 'neu' ),
+				array( 'op' => 'insert_post', 'args' => self::args( 'page', 'entwurf', 'Entwurf.', array( 'post_status' => 'draft' ) ), 'as' => 'entwurf' ),
+			)
+		);
+		$click = self::asked();
+		self::assertSame( 2, $click['count']['n'] );
+		self::assertStringContainsString( '1 change from the copy becomes visible to your visitors. 1 change goes to the live site but stays unpublished, as on the copy. Your visitors do not see it.', self::card() );
+		self::put_live( (string) $click['print'] );
+		self::assertSame( 'done', self::click_now()['phase'] );
+		self::assertSame( array( 'neu' ), self::published() );
+		$draft = get_posts(
+			array(
+				'post_type'   => 'page',
+				'name'        => 'entwurf',
+				'post_status' => 'any',
+			)
+		);
+		self::assertSame( 'draft', $draft[0]->post_status ?? null );
+	}
+
+	/**
+	 * B4 after Codex at the end of P. Prüft: a request ended after round 1
+	 * stood in the click, before its chain began; the next step does not end
+	 * the click as done with nothing live, it fetches anew and puts both
+	 * pages live in a round of its own.
+	 * Sonst: red at b20d9d40, the next step ends the click with sentence 13
+	 * and nothing is live.
+	 */
+	public function testARoundWhoseChainNeverBeganBeginsAnew(): void {
+		self::new_pages( 2 );
+		$click = self::asked();
+		self::keep_click(
+			array(
+				'phase'  => 'take',
+				'moved'  => time(),
+				'rounds' => array(
+					array(
+						'report_id' => (string) $click['report_id'],
+						'print'     => str_repeat( 'c', 64 ),
+						'took'      => 0,
+					),
+				),
+			)
+		);
+		self::put_live( (string) $click['print'], null, false );
+		$click = self::click_now();
+		self::assertSame( 'done', $click['phase'], (string) wp_json_encode( array( $click['held'], $click['rounds'] ) ) );
+		self::assertSame( array( 'neu1', 'neu2' ), self::published() );
+		self::assertCount( 1, $click['rounds'], 'The round without its chain counts no more.' );
+		self::assertStringContainsString( '(2 changes)', self::card() );
+	}
+
+	/**
+	 * F1 of GitHub Codex on #206. Prüft, with a parent and its child new on
+	 * staging (two rounds: the plan holds the child back while its parent
+	 * is missing on the live site): a page published on the copy while
+	 * round 1 goes on does not go live in round 2, which takes only what
+	 * the question counted (the child); the click ends with sentence 13 and
+	 * «(2 changes)», and the card counts the new page as not live yet
+	 * (sentence 2), for the next click.
+	 * Sonst: red at 4f606855, the new page goes live with the child.
+	 */
+	public function testALaterRoundTakesOnlyWhatTheQuestionCounted(): void {
+		self::pair();
+		AB_MCP_Transfer::load();
+		self::fetch();
+		$b = self::b( array( array( 'op' => 'insert_post', 'args' => self::args( 'page', 'eltern', 'Eltern.' ), 'as' => 'eltern' ) ) );
+		self::b( array( array( 'op' => 'insert_post', 'args' => self::args( 'page', 'kind', 'Kind.', array( 'post_parent' => (int) $b['eltern'] ) ), 'as' => 'kind' ) ) );
+		$click = self::asked();
+		self::assertSame( array( 'n' => 2, 'm' => 0 ), $click['count'] );
+		$meanwhile = static function (): void {
+			self::assertCount( 1, self::click_now()['rounds'], 'Round 1 goes on.' );
+			self::b( array( array( 'op' => 'insert_post', 'args' => self::args( 'page', 'daneben', 'Daneben.' ), 'as' => 'daneben' ) ) );
+		};
+		$said  = self::put_live( (string) $click['print'], $meanwhile );
+		$click = self::click_now();
+		self::assertSame( 'done', $click['phase'], (string) wp_json_encode( array( $click['held'], $click['rounds'] ) ) );
+		self::assertGreaterThanOrEqual( 2, count( $click['rounds'] ) );
+		self::assertSame( array( 'eltern', 'kind' ), self::published(), 'The page published on the copy meanwhile is not live.' );
+		self::assertSame( array(), get_posts( array( 'name' => 'daneben', 'post_type' => 'page', 'post_status' => 'any' ) ), 'Not even as a draft.' );
+		self::assertSame( 'Live. Your visitors see it now.', end( $said ) );
+		$text = self::card();
+		self::assertStringContainsString( '(2 changes)', $text );
+		self::assertStringContainsString( '1 change on the copy, not live yet.', $text, 'The new page waits for the next click, counted.' );
+	}
+
+	/**
+	 * F3 of GitHub Codex on #206. Prüft, with two new pages: a request ended
+	 * while the run of the second piece was open (begun, in its piece, one
+	 * step written), and the person comes back after FRESH: «Put this state
+	 * live» goes on with that run of the click to its end, without stopping
+	 * at the fetching (which refuses while a run is open); then the click
+	 * fetches anew and ends with sentence 13, both pages live.
+	 * Sonst: red at 4f606855, the click stops with the sentence of the
+	 * fetching and its run stays open, with every further click as well.
+	 */
+	public function testAClickThatRestsEndsItsOwnOpenRunBeforeItFetches(): void {
+		self::new_pages( 2 );
+		$click = self::asked();
+		self::assertSame( '', self::put( 'go', (string) $click['print'] ) );
+		$k = self::next_piece();
+		self::keep_piece( 0, $k, array( 'begins' => time() ) );
+		$run = self::begin_piece( $k );
+		self::keep_piece( 0, $k, array( 'run' => $run ) );
+		$next = \AB_MCP_Staging_Gate::as_person( static fn() => \AB_MCP_Sync_Push::call( array( 'action' => 'next', 'run_id' => $run ) ) );
+		self::assertIsArray( $next, is_wp_error( $next ) ? $next->get_error_message() : '' );
+		self::assertSame( 'open', AB_MCP_Sync_Run::get( $run )['state'] );
+		// The person comes back after FRESH: the click and its chain rest.
+		$old = time() - AB_MCP_Transfer_All::FRESH - 60;
+		self::keep_click( array( 'moved' => $old ) );
+		$chains              = self::chains();
+		$chains[0]['moved'] = $old;
+		update_option( AB_MCP_Transfer_All::OPTION, $chains, false );
+
+		for ( $i = 0; $i < 10 && 'open' === AB_MCP_Sync_Run::get( $run )['state']; $i++ ) {
+			$said = self::put();
+			$e    = self::click_now();
+			self::assertIsString( $said, is_wp_error( $said ) ? $said->get_error_message() : '' );
+			self::assertEmpty( $e['stop'], 'The click does not stop at the fetching: ' . $e['held'] );
+			self::assertEmpty( $e['fetch'], 'No fetching while its run is open.' );
+		}
+		self::assertSame( 'closed_done', AB_MCP_Sync_Run::get( $run )['state'], 'The click ended its own run first.' );
+
+		self::put_live( (string) $click['print'], null, false );
+		$e = self::click_now();
+		self::assertSame( 'done', $e['phase'], (string) wp_json_encode( array( $e['held'], $e['rounds'] ) ) );
+		self::assertEmpty( $e['stop'] );
+		self::assertSame( array( 'neu1', 'neu2' ), self::published() );
+		self::assertNotSame( (string) $click['report_id'], (string) AB_MCP_Transfer::view()['entrance']['report']['report_id'], 'Then the click fetched anew.' );
+		self::assertStringContainsString( '(2 changes)', self::card() );
+	}
+
+	/* ---------------------------------- after the local Codex on r3 (20.12.) */
+
+	/**
+	 * A parent and its child new on the copy (two rounds: the plan holds the
+	 * child back while its parent is missing on the live site), the question
+	 * with n 2; $meanwhile runs on the copy while round 1 goes on (the
+	 * assistant works on). The answers of the click.
+	 */
+	private static function two_rounds( callable $meanwhile, array $kind = array() ): array {
+		self::pair();
+		AB_MCP_Transfer::load();
+		self::fetch();
+		$b  = self::b( array( array( 'op' => 'insert_post', 'args' => self::args( 'page', 'eltern', 'Eltern.' ), 'as' => 'eltern' ) ) );
+		$b += self::b( array( array( 'op' => 'insert_post', 'args' => self::args( 'page', 'kind', 'Kind.', array( 'post_parent' => (int) $b['eltern'] ) + $kind ), 'as' => 'kind' ) ) );
+		$click = self::asked();
+		self::assertSame( array( 'n' => 2, 'm' => 0 ), $click['count'] );
+		$said  = self::put_live(
+			(string) $click['print'],
+			static function () use ( $meanwhile, $b ): void {
+				self::assertCount( 1, self::click_now()['rounds'], 'Round 1 goes on.' );
+				$meanwhile( $b );
+			}
+		);
+		$click = self::click_now();
+		self::assertSame( 'done', $click['phase'], (string) wp_json_encode( array( $click['held'], $click['rounds'] ) ) );
+		return $said;
+	}
+
+	/**
+	 * (1) of the local Codex on r3, the image. Prüft: the child the question
+	 * counted gets a new featured image on the copy while round 1 goes on;
+	 * its version is no longer the one of the question, so it does not go
+	 * live in this click, nor the new image with it; it waits for the next
+	 * click, counted on the card (sentence 2), and the click says sentence
+	 * 13 (nothing it counted is open).
+	 * Sonst: red at 4f0e1419, the child goes live in round 2 and brings the
+	 * image the question did not count along.
+	 */
+	public function testAPieceWhoseImageTheCopyChangedWaitsForTheNextClick(): void {
+		$said = self::two_rounds(
+			static function ( array $b ): void {
+				$image = self::upload_b( 'neubild.jpg', 'image/jpeg', self::jpeg( 300, 200, array( 200, 40, 40 ) ), array( 'post_title' => 'Neubild' ), 'Ein neues Bild' );
+				self::b( array( array( 'op' => 'update_meta', 'post' => (int) $b['kind'], 'key' => '_thumbnail_id', 'value' => (string) $image ) ) );
+			}
+		);
+		self::assertSame( array(), get_posts( array( 'post_type' => 'attachment', 'post_status' => 'any', 'title' => 'Neubild' ) ), 'The new image is not live.' );
+		self::assertSame( array( 'eltern' ), self::published(), 'The child waits for the next click.' );
+		self::assertSame( 'Live. Your visitors see it now.', end( $said ) );
+		self::assertStringContainsString( '2 changes on the copy, not live yet.', self::card(), 'The child and its image, counted.' );
+	}
+
+	/**
+	 * (1) of the local Codex on r3, the status. Prüft: the child the question
+	 * counted as a draft (it goes live unpublished, sentence 27) is published
+	 * on the copy while round 1 goes on; it does not go live in this click,
+	 * in no status, waits for the next click and is counted on the card.
+	 * Sonst: red at 4f0e1419, the child goes live published in round 2.
+	 */
+	public function testAPieceTheCopyPublishedSinceWaitsForTheNextClick(): void {
+		$said = self::two_rounds(
+			static function ( array $b ): void {
+				self::b( array( array( 'op' => 'update_post', 'args' => array( 'ID' => (int) $b['kind'], 'post_status' => 'publish' ) ) ) );
+			},
+			array( 'post_status' => 'draft' )
+		);
+		self::assertSame( array( 'eltern' ), self::published() );
+		self::assertSame( array(), get_posts( array( 'name' => 'kind', 'post_type' => 'page', 'post_status' => 'any' ) ), 'Not even as a draft.' );
+		self::assertSame( 'Live. Your visitors see it now.', end( $said ) );
+		self::assertStringContainsString( '1 change on the copy, not live yet.', self::card() );
+	}
+
+	/**
+	 * (2) of the local Codex on r3, «13b». Prüft, with 21 conflicts (the 21st
+	 * waits for round 2, past CHOSEN): while round 1 goes on, the live page
+	 * of the 21st is set back to the version both sites had (the base of its
+	 * pair), so the next report shows it as changed on the copy only; the
+	 * copy does not replace that change of the live site after the question,
+	 * and sentence 21 names it.
+	 * Sonst: red at 4f0e1419, the round takes it as changed on the copy only
+	 * and the copy replaces the live page.
+	 */
+	public function testAConflictSetBackOnTheLiveSiteBeforeItsRoundStays(): void {
+		$both         = array_map( static fn( int $i ): string => sprintf( 'konflikt%02d', $i ), range( 1, 21 ) );
+		list( $here ) = self::both_changed( $both );
+		$click        = self::asked();
+		self::assertSame( 21, $click['count']['m'] );
+		$in    = AB_MCP_Transfer::view()['entrance'];
+		$later = null;
+		foreach ( $in['unpaired']['rows'] as $row ) {
+			$name  = (string) ( $row['identity']['post_name'] ?? '' );
+			$later = null === $later && ! empty( $row['decide']['later'] ) && in_array( $name, $both, true ) ? $name : $later;
+		}
+		self::assertIsString( $later, (string) wp_json_encode( $in['unpaired']['rows'] ) );
+		$back = static function () use ( $here, $later ): void {
+			self::assertSame( 'Hier anders: ' . $later . '.', get_post( $here[ $later ] )->post_content, 'Not yet written.' );
+			wp_update_post( wp_slash( array( 'ID' => $here[ $later ], 'post_content' => 'Gleich.' ) ) );
+		};
+		self::put_live( (string) $click['print'], $back );
+		$click = self::click_now();
+		self::assertSame( 'done', $click['phase'], (string) wp_json_encode( array( $click['held'], $click['rounds'] ) ) );
+		clean_post_cache( $here[ $later ] );
+		self::assertSame( 'Gleich.', get_post( $here[ $later ] )->post_content, 'The live page set back after the question stays.' );
+		foreach ( array_diff( $both, array( $later ) ) as $name ) {
+			self::assertSame( 'Kopie: ' . $name . '.', get_post( $here[ $name ] )->post_content, $name );
+		}
+		self::assertStringContainsString( 'Not replaced: ' . ucfirst( $later ) . '. It was changed on the live site after you confirmed.', self::card() );
+	}
+
+	/**
+	 * (3) of the local Codex on r3. Prüft: while round 1 goes on, 50 new pages
+	 * the question did not count come on the copy, before the child in the
+	 * order of the report, so the first page of the next report holds only
+	 * them and the child stands on page two; the click does not say sentence
+	 * 13 while the child it counted is open there: it stops (sentence 16).
+	 * Sonst: red at 4f0e1419, the click ends with sentence 13 although the
+	 * child is not live.
+	 */
+	public function testTheClickSaysLiveOnlyWhenNothingItCountedIsOpenOnAnyPage(): void {
+		$said = self::two_rounds(
+			static function (): void {
+				$steps = array();
+				for ( $i = 1; $i <= 50; $i++ ) {
+					$steps[] = array( 'op' => 'insert_post', 'args' => self::args( 'page', sprintf( 'a%02d', $i ), 'Davor.' ), 'as' => 'a' . $i );
+				}
+				self::b( $steps );
+			}
+		);
+		$click = self::click_now();
+		self::assertSame( array( 'eltern' ), self::published() );
+		self::assertNotSame( 'Live. Your visitors see it now.', end( $said ), 'The child it counted is open on page two.' );
+		self::assertNotEmpty( $click['stop'] );
+		self::assertStringContainsString( 'Stopped after 1 of 2 changes. To go on, click Put this state live. To take back what went live, click Undo.', self::card() );
+	}
+}
