@@ -170,7 +170,7 @@ final class AB_MCP_Put_Live {
 		$entries = self::entries();
 		foreach ( $entries as $one ) {
 			if ( $me !== (int) $one['user'] && self::runs( $one ) ) {
-				return new WP_Error( 'ab_mcp_put_live_other', __( 'Another person is putting this state live on this site. Wait until it is done, then load this page again.', 'alphabridge-mcp' ) );
+				return new WP_Error( 'ab_mcp_put_live_other', __( 'Another person is putting this state live on this site. Wait until it is done, then reload this page.', 'alphabridge-mcp' ) );
 			}
 		}
 		$at = null;
@@ -323,7 +323,7 @@ final class AB_MCP_Put_Live {
 		if ( null === $question || 0 === (int) $question['count']['n'] ) {
 			unset( $entries[ $at ] );
 			self::save( $entries );
-			return null === $question ? AB_MCP_Sync_Pickup::said( 'report' ) : __( 'Nothing new on the copy yet.', 'alphabridge-mcp' );
+			return null === $question ? AB_MCP_Sync_Pickup::said( 'report' ) : __( 'No new pages, posts or media on the copy yet.', 'alphabridge-mcp' );
 		}
 		$entries[ $at ] = array_merge( $entries[ $at ], $question, array( 'phase' => 'confirm' ) );
 		self::save( $entries );
@@ -348,7 +348,7 @@ final class AB_MCP_Put_Live {
 			// The same «Yes» again (a second tab): the click goes on by its form.
 			return '';
 		}
-		$stale = __( 'Nothing was put live: the copy or the live site changed since you checked. Click Put this state live again.', 'alphabridge-mcp' );
+		$stale = __( 'Putting live did not work: the copy or the live site changed in the meantime. Nothing was put live. Click Put this state live again.', 'alphabridge-mcp' );
 		$asked = null !== $e && 'confirm' === $e['phase'];
 		$now   = $asked && ! self::rests( $e ) && '' !== $print && hash_equals( (string) $e['print'], $print ) ? self::entrance() : null;
 		$again = null === $now ? null : self::question( $now );
@@ -1011,7 +1011,8 @@ final class AB_MCP_Put_Live {
 	 * @return WP_Error
 	 */
 	private static function unkept() {
-		return new WP_Error( 'ab_mcp_put_live_unkept', __( 'Nothing was written: this site could not keep where Put this state live stands (the database refused the write). Ask the host to check that the database accepts writes to the options of this site, then load this page again.', 'alphabridge-mcp' ) );
+		// The line for the person, then the line for the host.
+		return new WP_Error( 'ab_mcp_put_live_unkept', __( 'That did not work: your live site could not save its progress. Ask your host for help, then reload this page.', 'alphabridge-mcp' ) . ' ' . __( 'For your host: the database of this site refused a write to its options table.', 'alphabridge-mcp' ) );
 	}
 
 	/**
@@ -1022,7 +1023,7 @@ final class AB_MCP_Put_Live {
 	 * @return WP_Error
 	 */
 	private static function stale() {
-		return new WP_Error( 'ab_mcp_put_live_stale', __( 'Nothing was changed: the page showed an older state of Put this state live. Load this page again and use its buttons as they stand now.', 'alphabridge-mcp' ) );
+		return new WP_Error( 'ab_mcp_put_live_stale', __( 'This page was out of date. Nothing was changed. Open AlphaBridge → Staging again and try again.', 'alphabridge-mcp' ) );
 	}
 
 	/**

@@ -676,7 +676,7 @@ final class AB_MCP_Transfer_View {
 		}
 		$goes = null !== $click && in_array( $click['phase'], array( 'check', 'take' ), true ) && ! $click['stop'] && ! $click['rests'];
 		if ( $put['other'] && ! $goes ) {
-			$html .= '<p class="ab-direct__status">' . esc_html__( 'Another person is putting this state live on this site. Wait until it is done, then load this page again.', 'alphabridge-mcp' ) . '</p>';
+			$html .= '<p class="ab-direct__status">' . esc_html__( 'Another person is putting this state live on this site. Wait until it is done, then reload this page.', 'alphabridge-mcp' ) . '</p>';
 		} else {
 			if ( $goes ) {
 				/* translators: 1: changes put live so far, 2: changes of the question. */
@@ -685,7 +685,7 @@ final class AB_MCP_Transfer_View {
 			$html .= self::put_form( $goes ? $click : null, $goes && $put['marks'] && $ok );
 			if ( ! $goes && null !== $put['n'] ) {
 				/* translators: %d: changes on the copy not on the live site yet. */
-				$html .= '<p class="ab-ready__small">' . esc_html( $put['n'] > 0 ? sprintf( _n( '%d change on the copy, not live yet.', '%d changes on the copy, not live yet.', (int) $put['n'], 'alphabridge-mcp' ), (int) $put['n'] ) : __( 'Nothing new on the copy yet.', 'alphabridge-mcp' ) ) . '</p>';
+				$html .= '<p class="ab-ready__small">' . esc_html( $put['n'] > 0 ? sprintf( _n( '%d change on the copy, not live yet.', '%d changes on the copy, not live yet.', (int) $put['n'], 'alphabridge-mcp' ), (int) $put['n'] ) : __( 'No new pages, posts or media on the copy yet.', 'alphabridge-mcp' ) ) . '</p>';
 			}
 		}
 		if ( null !== $click && 'take' === $click['phase'] && ! $goes ) {
@@ -714,11 +714,11 @@ final class AB_MCP_Transfer_View {
 		}
 		if ( $hidden > 0 ) {
 			/* translators: %d: changes not published on the copy. */
-			$said[] = sprintf( _n( '%d change goes to the live site unpublished, as on the copy: your visitors do not see it.', '%d changes go to the live site unpublished, as on the copy: your visitors do not see them.', $hidden, 'alphabridge-mcp' ), $hidden );
+			$said[] = sprintf( _n( '%d change goes to the live site but stays unpublished, as on the copy. Your visitors do not see it.', '%d changes go to the live site but stay unpublished, as on the copy. Your visitors do not see them.', $hidden, 'alphabridge-mcp' ), $hidden );
 		}
 		if ( (int) $click['m'] > 0 ) {
 			/* translators: %d: changes also changed on the live site. */
-			$said[] = sprintf( _n( '%d of them was also changed on the live site: the copy replaces it there.', '%d of them were also changed on the live site: the copy replaces them there.', (int) $click['m'], 'alphabridge-mcp' ), (int) $click['m'] );
+			$said[] = sprintf( _n( '%d of them was also changed on the live site. The version from the copy replaces it there.', '%d of them were also changed on the live site. The versions from the copy replace them there.', (int) $click['m'], 'alphabridge-mcp' ), (int) $click['m'] );
 		}
 		$html  = '<div class="ab-ready__ask"><p class="ab-ready__title">' . esc_html__( 'Put this state live?', 'alphabridge-mcp' ) . '</p>';
 		$html .= '<p>' . esc_html( implode( ' ', $said ) );
@@ -763,7 +763,7 @@ final class AB_MCP_Transfer_View {
 	private static function put_stop_text( array $click ) {
 		$cause = AB_MCP_Put_Live::plain( (string) $click['held'] );
 		/* translators: 1: changes put live, 2: changes of the question, 3: the sentence of the cause, or nothing. */
-		return trim( (string) preg_replace( '/\s+/', ' ', sprintf( __( 'Stopped after %1$d of %2$d changes. %3$s Click Put this state live to go on, or Undo to take them back.', 'alphabridge-mcp' ), (int) $click['taken'], (int) $click['n'], $cause ) ) );
+		return trim( (string) preg_replace( '/\s+/', ' ', sprintf( __( 'Stopped after %1$d of %2$d changes. %3$s To go on, click Put this state live. To take back what went live, click Undo.', 'alphabridge-mcp' ), (int) $click['taken'], (int) $click['n'], $cause ) ) );
 	}
 
 	/**
@@ -837,7 +837,7 @@ final class AB_MCP_Transfer_View {
 		$named = array_values( array_filter( array_map( 'strval', (array) $line['named'] ) ) );
 		if ( array() !== $named ) {
 			/* translators: %s: the titles, joined. */
-			$html .= '<p class="ab-note">' . esc_html( sprintf( _n( 'This was changed on the live site after you confirmed, so the copy did not replace it: %s. To put the copy\'s version live there as well, click Put this state live again.', 'These were changed on the live site after you confirmed, so the copy did not replace them: %s. To put the copy\'s version live there as well, click Put this state live again.', count( $named ), 'alphabridge-mcp' ), wp_sprintf( '%l', $named ) ) ) . '</p>';
+			$html .= '<p class="ab-note">' . esc_html( sprintf( _n( 'Not replaced: %s. It was changed on the live site after you confirmed. To replace it too, click Put this state live again.', 'Not replaced: %s. They were changed on the live site after you confirmed. To replace them too, click Put this state live again.', count( $named ), 'alphabridge-mcp' ), wp_sprintf( '%l', $named ) ) ) . '</p>';
 		}
 		return $html;
 	}
@@ -890,15 +890,15 @@ final class AB_MCP_Transfer_View {
 		$partly  = (int) $undo['unread'] + (int) $undo['findings'] + ( $held && ! $open ? (int) $undo['pending'] : 0 );
 		$said    = array();
 		if ( $held && $open ) {
-			$said[] = __( 'Undo waits: another takeover is open on this site. Go on with it or abort it under More settings → Takeover, then click Undo again.', 'alphabridge-mcp' );
+			$said[] = __( 'Undo is on hold: another takeover is still open on this site. Go on with it or abort it under More settings → Takeover. Then click Undo again.', 'alphabridge-mcp' );
 		}
 		if ( $changed > 0 ) {
 			/* translators: %d: changes changed on the live site since the click. */
-			$said[] = sprintf( _n( 'Undone, except %d changed on the live site since: it stays as it is.', 'Undone, except %d changed on the live site since: they stay as they are.', $changed, 'alphabridge-mcp' ), $changed );
+			$said[] = sprintf( _n( 'Undone, except for %d change: it was edited on the live site since then and stays as it is.', 'Undone, except for %d changes: they were edited on the live site since then and stay as they are.', $changed, 'alphabridge-mcp' ), $changed );
 		}
 		if ( (int) $undo['gone'] > 0 ) {
 			/* translators: %d: changes whose backup is no longer kept. */
-			$said[] = sprintf( _n( '%d change can no longer be undone: its backup is no longer kept. Under More settings → Takeover you see which; change it back by hand if needed.', '%d changes can no longer be undone: their backups are no longer kept. Under More settings → Takeover you see which; change them back by hand if needed.', (int) $undo['gone'], 'alphabridge-mcp' ), (int) $undo['gone'] );
+			$said[] = sprintf( _n( '%d change can no longer be undone, because its backup is gone. More settings → Takeover shows which one. Change it back by hand if needed.', '%d changes can no longer be undone, because their backups are gone. More settings → Takeover shows which ones. Change them back by hand if needed.', (int) $undo['gone'], 'alphabridge-mcp' ), (int) $undo['gone'] );
 		}
 		if ( (int) $undo['rest'] > 0 ) {
 			/* translators: %d: new images that stay. */
@@ -906,7 +906,7 @@ final class AB_MCP_Transfer_View {
 		}
 		if ( $partly > 0 ) {
 			/* translators: %d: changes not undone in full. */
-			$said[] = sprintf( _n( '%d change could not be undone in full. What, and what to do, is under More settings → Takeover.', '%d changes could not be undone in full. What, and what to do, is under More settings → Takeover.', $partly, 'alphabridge-mcp' ), $partly );
+			$said[] = sprintf( _n( '%d change could not be fully undone. More settings → Takeover shows which one and what to do.', '%d changes could not be fully undone. More settings → Takeover shows which ones and what to do.', $partly, 'alphabridge-mcp' ), $partly );
 		}
 		if ( array() === $said && ! $held && 0 === (int) $undo['pending'] ) {
 			$said[] = __( 'Undone. Your live site is as it was before.', 'alphabridge-mcp' );
@@ -1079,7 +1079,7 @@ final class AB_MCP_Transfer_View {
 		if ( $count['both'] > 0 ) {
 			// The copy wins («13b»): a row changed on both sites goes as well.
 			/* translators: %d: how many. */
-			$goes[] = sprintf( _n( '%d was also changed on the live site: the staging version replaces it there.', '%d were also changed on the live site: the staging version replaces them there.', $count['both'], 'alphabridge-mcp' ), $count['both'] );
+			$goes[] = sprintf( _n( '%d was also changed on the live site. The staging version replaces it there.', '%d were also changed on the live site. The staging versions replace them there.', $count['both'], 'alphabridge-mcp' ), $count['both'] );
 		}
 		if ( $count['replaces'] + $count['both'] > 0 ) {
 			require_once __DIR__ . '/class-protected-store.php';

@@ -277,7 +277,7 @@ final class TransferAllTest extends TestCase {
 		self::assertSame( AB_MCP_Transfer_All::latest(), $all['run'] );
 		$html = AB_MCP_Transfer_View::html( $view );
 		self::assertStringContainsString( sprintf( 1 === $buttons ? '%d waits for its own button below: the two sites differ there, and its row shows what taking over changes.' : '%d wait for their own button below: the two sites differ there, and each row shows what taking over changes.', $buttons ), $html );
-		self::assertStringContainsString( '2 were also changed on the live site: the staging version replaces them there.', $html );
+		self::assertStringContainsString( '2 were also changed on the live site. The staging versions replace them there.', $html );
 		self::assertStringContainsString( '1 has no button yet: its row below says why and the way.', $html );
 		self::assertSame( 1, preg_match( '#<form[^>]*>(?:(?!</form>).)*name="action" value="ab_mcp_transfer_all"(?:(?!</form>).)*</form>#s', $html, $form ) );
 		self::assertStringContainsString( 'name="state" value="' . $all['print'] . '"', $form[0] );

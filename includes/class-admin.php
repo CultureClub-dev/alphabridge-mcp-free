@@ -3433,8 +3433,11 @@ class AB_MCP_Admin {
 		$html   .= '<p class="ab-ready__head"><span class="ab-ready__tick" aria-hidden="true">✓</span><span><span class="ab-ready__title" id="ab-ready-title">' . esc_html__( 'Your staging copy is ready', 'alphabridge-mcp' ) . '</span><small class="ab-ready__address">' . esc_html( $address ) . '</small></span></p>';
 		$html   .= '<div class="ab-ready__go"><a class="ab-btn ab-btn--big" href="' . esc_url( $address ) . '" target="_blank" rel="noopener">' . esc_html__( 'Open the copy', 'alphabridge-mcp' ) . '<span class="screen-reader-text"> ' . esc_html__( '(opens in a new tab)', 'alphabridge-mcp' ) . '</span></a>' . AB_MCP_Transfer_View::put_html( $transfer, $said, $ok ) . '</div>';
 		$html   .= '<p class="ab-ready__small">' . esc_html__( 'Look at it and let your AI work there.', 'alphabridge-mcp' ) . '</p>';
-		if ( null !== $put && self::pro_offered() ) {
-			$html .= '<p class="ab-ready__small ab-ready__pro">' . esc_html__( 'Pages, posts and images go live with this button. With Pro, your AI puts design, plugins and settings live as well.', 'alphabridge-mcp' ) . ' <a href="' . esc_url( self::PRO_CHECKOUT . '?billing_cycle=annual' ) . '" target="_blank" rel="noopener">' . esc_html__( 'Get Pro', 'alphabridge-mcp' ) . '<span class="screen-reader-text"> ' . esc_html__( '(opens in a new tab)', 'alphabridge-mcp' ) . '</span></a></p>';
+		if ( null !== $put ) {
+			// What the button puts live; under it the small card about Pro,
+			// which says nothing where Pro already runs (decision B).
+			$html .= '<p class="ab-ready__small">' . esc_html__( 'This button puts pages, posts and media live.', 'alphabridge-mcp' ) . '</p>';
+			$html .= self::pro_hint_html( __( 'With Pro, menus, design, plugins and settings go live too.', 'alphabridge-mcp' ) );
 		}
 		return $html . '</section>';
 	}

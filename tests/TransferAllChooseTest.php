@@ -489,7 +489,7 @@ final class TransferAllChooseTest extends TestCase {
 		self::assertSame( 1, $in['all']['waits']['chosen_later'] );
 		self::assertSame( 0, $in['all']['waits']['locked'] );
 		$text = self::text( self::block( AB_MCP_Transfer_View::html( self::view( $in ) ) ) );
-		self::assertStringContainsString( '20 were also changed on the live site: the staging version replaces them there.', $text );
+		self::assertStringContainsString( '20 were also changed on the live site. The staging versions replace them there.', $text );
 		self::assertStringContainsString( 'Each replaced version is kept in the backup of its takeover for at least 7 days; until then Take all back can return it.', $text );
 		self::assertStringNotContainsString( 'new on staging or changed only there', $text );
 		self::assertStringNotContainsString( 'wait for their own button below', $text );

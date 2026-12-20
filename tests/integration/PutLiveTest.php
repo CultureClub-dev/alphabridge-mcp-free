@@ -214,7 +214,7 @@ final class PutLiveTest extends TestCase {
 		self::assertSame( 2, AB_MCP_Put_Live::counted( $in )['m'] );
 		self::assertSame( array( 'post|' . (int) $b['konflikt'], 'post|' . (int) $b['zweiter'] ), array_values( array_column( $in['unpaired']['put']['set'], 'key' ) ) );
 		$text = self::text( AB_MCP_Transfer_View::html( $view ) );
-		self::assertStringContainsString( '2 were also changed on the live site: the staging version replaces them there.', $text );
+		self::assertStringContainsString( '2 were also changed on the live site. The staging versions replace them there.', $text );
 		self::assertStringContainsString( 'Take over all 3', $text );
 
 		$said = self::until( static fn() => AB_MCP_Transfer_All::take( (string) $all['report_id'], (string) $all['print'], true ), '/^Taken over: \d+ of \d+\.$/' );
@@ -380,7 +380,7 @@ final class PutLiveTest extends TestCase {
 		self::assertNull( get_page_by_path( 'neu1', OBJECT, 'page' ), 'Without «Yes» nothing is on the live site.' );
 		self::assertSame( 'Hier anders: beide01.', get_post( $here['beide01'] )->post_content );
 		$text = self::card();
-		self::assertStringContainsString( 'Put this state live? 72 changes from the copy become visible to your visitors. 21 of them were also changed on the live site: the copy replaces them there.', $text );
+		self::assertStringContainsString( 'Put this state live? 72 changes from the copy become visible to your visitors. 21 of them were also changed on the live site. The versions from the copy replace them there.', $text );
 
 		$said  = self::put_live( (string) $click['print'] );
 		$click = self::click_now();
@@ -453,7 +453,7 @@ final class PutLiveTest extends TestCase {
 	public function testTheQuestionBindsWhatChangesOnTheLiveSiteAfterwardsStays(): void {
 		$both         = array_map( static fn( int $i ): string => sprintf( 'konflikt%02d', $i ), range( 1, 21 ) );
 		list( $here ) = self::both_changed( $both, null, array( 'extra', 'nur-kopie' ) );
-		$stale        = 'Nothing was put live: the copy or the live site changed since you checked. Click Put this state live again.';
+		$stale        = 'Putting live did not work: the copy or the live site changed in the meantime. Nothing was put live. Click Put this state live again.';
 
 		// An older report: the question, then another fetching.
 		$click = self::asked();
@@ -500,7 +500,7 @@ final class PutLiveTest extends TestCase {
 			self::assertSame( 'Kopie: ' . $name . '.', get_post( $here[ $name ] )->post_content, $name );
 		}
 		$text = self::card();
-		self::assertStringContainsString( 'These were changed on the live site after you confirmed, so the copy did not replace them:', $text );
+		self::assertStringContainsString( 'They were changed on the live site after you confirmed. To replace them too, click Put this state live again.', $text );
 		self::assertStringContainsString( ucfirst( $later ), $text );
 		self::assertStringContainsString( 'Nur-kopie', $text );
 		self::assertStringContainsString( self::UNCLEAR . ' changes did not go live.', $text, 'Sentence 17 counts neither of the two, only the unclear pairs of every case (B7).' );
@@ -705,7 +705,7 @@ final class PutLiveTest extends TestCase {
 		self::assertContains( 'hand', self::published(), 'The run outside the click stays.' );
 		self::assertSame( array(), AB_MCP_Sync_Run::reverts_of( $outside ) );
 		$text = self::card();
-		self::assertStringContainsString( 'Undone, except 1 changed on the live site since: it stays as it is.', $text );
+		self::assertStringContainsString( 'Undone, except for 1 change: it was edited on the live site since then and stays as it is.', $text );
 		self::assertStringNotContainsString( 'Undone. Your live site is as it was before.', $text );
 	}
 
@@ -1215,7 +1215,7 @@ final class PutLiveTest extends TestCase {
 		);
 		$click = self::asked();
 		self::assertSame( 2, $click['count']['n'] );
-		self::assertStringContainsString( '1 change from the copy becomes visible to your visitors. 1 change goes to the live site unpublished, as on the copy: your visitors do not see it.', self::card() );
+		self::assertStringContainsString( '1 change from the copy becomes visible to your visitors. 1 change goes to the live site but stays unpublished, as on the copy. Your visitors do not see it.', self::card() );
 		self::put_live( (string) $click['print'] );
 		self::assertSame( 'done', self::click_now()['phase'] );
 		self::assertSame( array( 'neu' ), self::published() );
@@ -1446,7 +1446,7 @@ final class PutLiveTest extends TestCase {
 		foreach ( array_diff( $both, array( $later ) ) as $name ) {
 			self::assertSame( 'Kopie: ' . $name . '.', get_post( $here[ $name ] )->post_content, $name );
 		}
-		self::assertStringContainsString( 'This was changed on the live site after you confirmed, so the copy did not replace it: ' . ucfirst( $later ) . '.', self::card() );
+		self::assertStringContainsString( 'Not replaced: ' . ucfirst( $later ) . '. It was changed on the live site after you confirmed.', self::card() );
 	}
 
 	/**
@@ -1472,6 +1472,6 @@ final class PutLiveTest extends TestCase {
 		self::assertSame( array( 'eltern' ), self::published() );
 		self::assertNotSame( 'Live. Your visitors see it now.', end( $said ), 'The child it counted is open on page two.' );
 		self::assertNotEmpty( $click['stop'] );
-		self::assertStringContainsString( 'Stopped after 1 of 2 changes. Click Put this state live to go on, or Undo to take them back.', self::card() );
+		self::assertStringContainsString( 'Stopped after 1 of 2 changes. To go on, click Put this state live. To take back what went live, click Undo.', self::card() );
 	}
 }

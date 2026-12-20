@@ -12056,10 +12056,10 @@ msgstr[0] "%d d’entre eux remplace sa version sur le site de production, là o
 msgstr[1] "%d d’entre eux remplacent leur version sur le site de production, là où cette version est encore telle que l’état l’a lue."
 
 #, php-format
-msgid "%d was also changed on the live site: the staging version replaces it there."
-msgid_plural "%d were also changed on the live site: the staging version replaces them there."
-msgstr[0] "%d a aussi été modifié sur le site de production : la version du staging l’y remplace."
-msgstr[1] "%d ont aussi été modifiés sur le site de production : la version du staging les y remplace."
+msgid "%d was also changed on the live site. The staging version replaces it there."
+msgid_plural "%d were also changed on the live site. The staging versions replace them there."
+msgstr[0] "%d a aussi été modifié sur le site de production. La version du staging l’y remplace."
+msgstr[1] "%d ont aussi été modifiés sur le site de production. Les versions du staging les y remplacent."
 
 #, php-format
 msgid "Each replaced version is kept in the backup of its takeover for at least %d day; until then Take all back can return it."
@@ -12982,8 +12982,8 @@ msgid_plural "%d changes on the copy, not live yet."
 msgstr[0] "%d modification sur la copie, pas encore en ligne."
 msgstr[1] "%d modifications sur la copie, pas encore en ligne."
 
-msgid "Nothing new on the copy yet."
-msgstr "Rien de nouveau sur la copie pour l’instant."
+msgid "No new pages, posts or media on the copy yet."
+msgstr "Pas encore de nouvelles pages, de nouveaux articles ni de nouveaux médias sur la copie."
 
 msgid "Checking the copy…"
 msgstr "Vérification de la copie…"
@@ -12998,10 +12998,10 @@ msgstr[0] "%d modification de la copie devient visible pour vos visiteurs."
 msgstr[1] "%d modifications de la copie deviennent visibles pour vos visiteurs."
 
 #, php-format
-msgid "%d of them was also changed on the live site: the copy replaces it there."
-msgid_plural "%d of them were also changed on the live site: the copy replaces them there."
-msgstr[0] "%d d’entre elles a aussi été modifiée sur le site de production : la copie l’y remplace."
-msgstr[1] "%d d’entre elles ont aussi été modifiées sur le site de production : la copie les y remplace."
+msgid "%d of them was also changed on the live site. The version from the copy replaces it there."
+msgid_plural "%d of them were also changed on the live site. The versions from the copy replace them there."
+msgstr[0] "%d d’entre elles a aussi été modifiée sur le site de production. La version de la copie l’y remplace."
+msgstr[1] "%d d’entre elles ont aussi été modifiées sur le site de production. Les versions de la copie les y remplacent."
 
 msgid "Yes, put live"
 msgstr "Oui, mettre en ligne"
@@ -13020,8 +13020,8 @@ msgid "Live. Your visitors see it now."
 msgstr "En ligne. Vos visiteurs le voient maintenant."
 
 #, php-format
-msgid "Stopped after %1$d of %2$d changes. %3$s Click Put this state live to go on, or Undo to take them back."
-msgstr "Arrêté après %1$d modifications sur %2$d. %3$s Cliquez sur Mettre cet état en ligne pour continuer, ou sur Revenir en arrière pour les reprendre."
+msgid "Stopped after %1$d of %2$d changes. %3$s To go on, click Put this state live. To take back what went live, click Undo."
+msgstr "Arrêté après %1$d modifications sur %2$d. %3$s Pour continuer, cliquez sur Mettre cet état en ligne. Pour reprendre ce qui est déjà en ligne, cliquez sur Revenir en arrière."
 
 #, php-format
 msgid "%d change did not go live. Why, and what to do, is under More settings → Takeover."
@@ -13029,20 +13029,23 @@ msgid_plural "%d changes did not go live. Why, and what to do, is under More set
 msgstr[0] "%d modification n’a pas été mise en ligne. Pourquoi, et que faire : sous Autres réglages → Reprise."
 msgstr[1] "%d modifications n’ont pas été mises en ligne. Pourquoi, et que faire : sous Autres réglages → Reprise."
 
-msgid "Nothing was put live: the copy or the live site changed since you checked. Click Put this state live again."
-msgstr "Rien n’a été mis en ligne : la copie ou le site de production a changé depuis votre vérification. Cliquez à nouveau sur Mettre cet état en ligne."
+msgid "Putting live did not work: the copy or the live site changed in the meantime. Nothing was put live. Click Put this state live again."
+msgstr "La mise en ligne n’a pas fonctionné : la copie ou le site de production a changé entre-temps. Rien n’a été mis en ligne. Cliquez à nouveau sur Mettre cet état en ligne."
 
-msgid "Another person is putting this state live on this site. Wait until it is done, then load this page again."
+msgid "Another person is putting this state live on this site. Wait until it is done, then reload this page."
 msgstr "Une autre personne met cet état en ligne sur ce site. Attendez que ce soit terminé, puis rechargez cette page."
 
-msgid "Pages, posts and images go live with this button. With Pro, your AI puts design, plugins and settings live as well."
-msgstr "Les pages, articles et images sont mis en ligne avec ce bouton. Avec Pro, votre IA met aussi en ligne le design, les extensions et les réglages."
+msgid "This button puts pages, posts and media live."
+msgstr "Ce bouton met en ligne les pages, les articles et les médias."
+
+msgid "With Pro, menus, design, plugins and settings go live too."
+msgstr "Avec Pro, les menus, le design, les extensions et les réglages sont aussi mis en ligne."
 
 #, php-format
-msgid "This was changed on the live site after you confirmed, so the copy did not replace it: %s. To put the copy's version live there as well, click Put this state live again."
-msgid_plural "These were changed on the live site after you confirmed, so the copy did not replace them: %s. To put the copy's version live there as well, click Put this state live again."
-msgstr[0] "Ceci a été modifié sur le site de production après votre confirmation, la copie ne l’a donc pas remplacé : %s. Pour y mettre aussi en ligne la version de la copie, cliquez à nouveau sur Mettre cet état en ligne."
-msgstr[1] "Ces éléments ont été modifiés sur le site de production après votre confirmation, la copie ne les a donc pas remplacés : %s. Pour y mettre aussi en ligne la version de la copie, cliquez à nouveau sur Mettre cet état en ligne."
+msgid "Not replaced: %s. It was changed on the live site after you confirmed. To replace it too, click Put this state live again."
+msgid_plural "Not replaced: %s. They were changed on the live site after you confirmed. To replace them too, click Put this state live again."
+msgstr[0] "Non remplacé : %s. Cela a été modifié sur le site de production après votre confirmation. Pour le remplacer aussi, cliquez à nouveau sur Mettre cet état en ligne."
+msgstr[1] "Non remplacés : %s. Ces éléments ont été modifiés sur le site de production après votre confirmation. Pour les remplacer aussi, cliquez à nouveau sur Mettre cet état en ligne."
 
 msgctxt "button that takes a put-live back"
 msgid "Undo"
@@ -13056,19 +13059,19 @@ msgid "Undone. Your live site is as it was before."
 msgstr "Annulé. Votre site de production est comme avant."
 
 #, php-format
-msgid "Undone, except %d changed on the live site since: it stays as it is."
-msgid_plural "Undone, except %d changed on the live site since: they stay as they are."
-msgstr[0] "Annulé, sauf %d modifiée depuis sur le site de production : elle reste telle quelle."
-msgstr[1] "Annulé, sauf %d modifiées depuis sur le site de production : elles restent telles quelles."
+msgid "Undone, except for %d change: it was edited on the live site since then and stays as it is."
+msgid_plural "Undone, except for %d changes: they were edited on the live site since then and stay as they are."
+msgstr[0] "Annulé, sauf %d modification : elle a été modifiée depuis sur le site de production et reste telle quelle."
+msgstr[1] "Annulé, sauf %d modifications : elles ont été modifiées depuis sur le site de production et restent telles quelles."
 
-msgid "Undo waits: another takeover is open on this site. Go on with it or abort it under More settings → Takeover, then click Undo again."
-msgstr "L’annulation attend : une autre reprise est ouverte sur ce site. Poursuivez-la ou interrompez-la sous Autres réglages → Reprise, puis cliquez à nouveau sur Revenir en arrière."
+msgid "Undo is on hold: another takeover is still open on this site. Go on with it or abort it under More settings → Takeover. Then click Undo again."
+msgstr "L’annulation est en attente : une autre reprise est encore ouverte sur ce site. Poursuivez-la ou interrompez-la sous Autres réglages → Reprise. Puis cliquez à nouveau sur Revenir en arrière."
 
 #, php-format
-msgid "%d change can no longer be undone: its backup is no longer kept. Under More settings → Takeover you see which; change it back by hand if needed."
-msgid_plural "%d changes can no longer be undone: their backups are no longer kept. Under More settings → Takeover you see which; change them back by hand if needed."
-msgstr[0] "%d modification ne peut plus être annulée : sa sauvegarde n’est plus conservée. Sous Autres réglages → Reprise, vous voyez laquelle ; rétablissez-la à la main si nécessaire."
-msgstr[1] "%d modifications ne peuvent plus être annulées : leurs sauvegardes ne sont plus conservées. Sous Autres réglages → Reprise, vous voyez lesquelles ; rétablissez-les à la main si nécessaire."
+msgid "%d change can no longer be undone, because its backup is gone. More settings → Takeover shows which one. Change it back by hand if needed."
+msgid_plural "%d changes can no longer be undone, because their backups are gone. More settings → Takeover shows which ones. Change them back by hand if needed."
+msgstr[0] "%d modification ne peut plus être annulée, car sa sauvegarde n’existe plus. Autres réglages → Reprise montre laquelle. Rétablissez-la à la main si nécessaire."
+msgstr[1] "%d modifications ne peuvent plus être annulées, car leurs sauvegardes n’existent plus. Autres réglages → Reprise montre lesquelles. Rétablissez-les à la main si nécessaire."
 
 #, php-format
 msgid "%d new image stays on the live site, but nothing uses it any more. Delete it under Media if you do not need it."
@@ -13077,22 +13080,22 @@ msgstr[0] "%d nouvelle image reste sur le site de production, mais plus rien ne 
 msgstr[1] "%d nouvelles images restent sur le site de production, mais plus rien ne les utilise. Supprimez-les sous Médias si vous n’en avez pas besoin."
 
 #, php-format
-msgid "%d change could not be undone in full. What, and what to do, is under More settings → Takeover."
-msgid_plural "%d changes could not be undone in full. What, and what to do, is under More settings → Takeover."
-msgstr[0] "%d modification n’a pas pu être entièrement annulée. Quoi, et que faire : sous Autres réglages → Reprise."
-msgstr[1] "%d modifications n’ont pas pu être entièrement annulées. Quoi, et que faire : sous Autres réglages → Reprise."
+msgid "%d change could not be fully undone. More settings → Takeover shows which one and what to do."
+msgid_plural "%d changes could not be fully undone. More settings → Takeover shows which ones and what to do."
+msgstr[0] "%d modification n’a pas pu être entièrement annulée. Autres réglages → Reprise montre laquelle et quoi faire."
+msgstr[1] "%d modifications n’ont pas pu être entièrement annulées. Autres réglages → Reprise montre lesquelles et quoi faire."
 
-msgid "Nothing was written: this site could not keep where Put this state live stands (the database refused the write). Ask the host to check that the database accepts writes to the options of this site, then load this page again."
-msgstr "Rien n’a été écrit : ce site n’a pas pu conserver où en est Mettre cet état en ligne (la base de données a refusé l’écriture). Demandez à l’hébergeur de vérifier que la base de données accepte les écritures dans les options de ce site, puis rechargez cette page."
+msgid "That did not work: your live site could not save its progress. Ask your host for help, then reload this page."
+msgstr "Cela n’a pas fonctionné : votre site de production n’a pas pu enregistrer sa progression. Demandez de l’aide à votre hébergeur, puis rechargez cette page."
 
-msgid "Nothing was changed: the page showed an older state of Put this state live. Load this page again and use its buttons as they stand now."
-msgstr "Rien n’a été modifié : la page montrait un état plus ancien de Mettre cet état en ligne. Rechargez cette page et utilisez ses boutons tels qu’ils sont maintenant."
+msgid "For your host: the database of this site refused a write to its options table."
+msgstr "Pour votre hébergeur : la base de données de ce site a refusé une écriture dans sa table des options."
 
 #, php-format
-msgid "%d change goes to the live site unpublished, as on the copy: your visitors do not see it."
-msgid_plural "%d changes go to the live site unpublished, as on the copy: your visitors do not see them."
-msgstr[0] "%d modification arrive sur le site de production non publiée, comme sur la copie : vos visiteurs ne la voient pas."
-msgstr[1] "%d modifications arrivent sur le site de production non publiées, comme sur la copie : vos visiteurs ne les voient pas."
+msgid "%d change goes to the live site but stays unpublished, as on the copy. Your visitors do not see it."
+msgid_plural "%d changes go to the live site but stay unpublished, as on the copy. Your visitors do not see them."
+msgstr[0] "%d modification arrive sur le site de production mais reste non publiée, comme sur la copie. Vos visiteurs ne la voient pas."
+msgstr[1] "%d modifications arrivent sur le site de production mais restent non publiées, comme sur la copie. Vos visiteurs ne les voient pas."
 
 msgid "Why, and what to do, is under More settings → Takeover."
 msgstr "Pourquoi, et que faire : sous Autres réglages → Reprise."

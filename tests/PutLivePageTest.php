@@ -209,13 +209,13 @@ final class PutLivePageTest extends TestCase {
 		self::assertStringContainsString( '12 changes on the copy, not live yet.', self::text( $html ) );
 		self::assertSame( array(), self::marks( $html ), 'No click goes on: no mark.' );
 		self::assertStringContainsString( '1 change on the copy, not live yet.', self::text( AB_MCP_Transfer_View::put_html( self::view( array( 'n' => 1 ) ) ) ) );
-		self::assertStringContainsString( 'Nothing new on the copy yet.', self::text( AB_MCP_Transfer_View::put_html( self::view( array( 'n' => 0 ) ) ) ) );
+		self::assertStringContainsString( 'No new pages, posts or media on the copy yet.', self::text( AB_MCP_Transfer_View::put_html( self::view( array( 'n' => 0 ) ) ) ) );
 		$seen[] = $html;
 
 		// The question.
 		$html = AB_MCP_Transfer_View::put_html( self::view( array( 'click' => self::click( array( 'phase' => 'confirm' ) ) ) ) );
 		$text = self::text( $html );
-		self::assertStringContainsString( 'Put this state live? 12 changes from the copy become visible to your visitors. 2 of them were also changed on the live site: the copy replaces them there.', $text );
+		self::assertStringContainsString( 'Put this state live? 12 changes from the copy become visible to your visitors. 2 of them were also changed on the live site. The versions from the copy replace them there.', $text );
 		$x    = self::xpath( $html );
 		$form = $x->query( '//form[.//input[@name="action"][@value="ab_mcp_put_live"]]' );
 		self::assertSame( 1, $form->length );
@@ -228,7 +228,7 @@ final class PutLivePageTest extends TestCase {
 
 		// Another person.
 		$html = AB_MCP_Transfer_View::put_html( self::view( array( 'other' => true ) ) );
-		self::assertStringContainsString( 'Another person is putting this state live on this site. Wait until it is done, then load this page again.', self::text( $html ) );
+		self::assertStringContainsString( 'Another person is putting this state live on this site. Wait until it is done, then reload this page.', self::text( $html ) );
 		self::assertSame( 0, self::xpath( $html )->query( '//form' )->length, 'No button.' );
 		$seen[] = $html;
 
@@ -247,12 +247,12 @@ final class PutLivePageTest extends TestCase {
 		foreach ( $names as $name ) {
 			$held = 'Run 17 is still open: use ' . $name . ' again.';
 			$text = self::text( AB_MCP_Transfer_View::put_html( self::view( array( 'click' => self::click( array( 'stop' => true, 'held' => $held ) ) ) ) ) );
-			self::assertStringContainsString( 'Stopped after 3 of 12 changes. Why, and what to do, is under More settings → Takeover. Click Put this state live to go on, or Undo to take them back.', $text, $name );
+			self::assertStringContainsString( 'Stopped after 3 of 12 changes. Why, and what to do, is under More settings → Takeover. To go on, click Put this state live. To take back what went live, click Undo.', $text, $name );
 			self::assertStringNotContainsString( $held, $text, $name );
 		}
 		$plain = 'The staging site did not answer in time.';
 		$html  = AB_MCP_Transfer_View::put_html( self::view( array( 'click' => self::click( array( 'stop' => true, 'held' => $plain ) ) ) ) );
-		self::assertStringContainsString( 'Stopped after 3 of 12 changes. ' . $plain . ' Click Put this state live to go on, or Undo to take them back.', self::text( $html ) );
+		self::assertStringContainsString( 'Stopped after 3 of 12 changes. ' . $plain . ' To go on, click Put this state live. To take back what went live, click Undo.', self::text( $html ) );
 		$seen[] = $html;
 		// The answer of a step that names one: not in the card.
 		self::assertStringNotContainsString( 'use Take all back', self::text( AB_MCP_Transfer_View::put_html( self::view(), 'Nothing was written: use Take all back.', false ) ) );
@@ -272,7 +272,7 @@ final class PutLivePageTest extends TestCase {
 		self::assertStringContainsString( 'Put live ' . wp_date( 'Y-m-d H:i', 1766150000 ) . ' (12 changes)', $text );
 		self::assertStringContainsString( '2 changes did not go live. Why, and what to do, is under More settings → Takeover.', $text );
 		self::assertSame( '#ab-staging-transfer', self::xpath( $html )->query( '//a[contains(., "did not go live")]' )->item( 0 )->getAttribute( 'href' ) );
-		self::assertStringContainsString( 'These were changed on the live site after you confirmed, so the copy did not replace them: About us and Contact. To put the copy\'s version live there as well, click Put this state live again.', $text );
+		self::assertStringContainsString( 'Not replaced: About us and Contact. They were changed on the live site after you confirmed. To replace them too, click Put this state live again.', $text );
 		$seen[] = $html;
 
 		foreach ( $seen as $html ) {
@@ -283,18 +283,22 @@ final class PutLivePageTest extends TestCase {
 	}
 
 	/**
-	 * R7 (E). Prüft sentence 20 with «Get Pro» in the card where Pro is
-	 * offered, and not on a site with Pro.
+	 * R7 (E), decision B. Prüft the sentence under the button everywhere and
+	 * under it the small card about Pro with «Get Pro» where Pro is offered,
+	 * and not on a site with Pro.
 	 * Sonst: red at bcf8a95e.
 	 */
 	public function testSentenceTwentyWithGetProOnlyWhereProIsOffered(): void {
 		$transfer = self::view( array( 'click' => self::click( array( 'phase' => 'check' ) ) ) );
 		$html     = self::card( $transfer );
-		self::assertStringContainsString( 'Pages, posts and images go live with this button. With Pro, your AI puts design, plugins and settings live as well. Get Pro', self::text( $html ) );
+		self::assertStringContainsString( 'This button puts pages, posts and media live.', self::text( $html ) );
+		self::assertMatchesRegularExpression( '#<p class="ab-ready__small">This button puts pages, posts and media live\.</p><div class="ab-prohint"><p class="ab-prohint__line"><strong>With Pro, menus, design, plugins and settings go live too\.</strong></p><a class="ab-prohint__cta" href="[^"]+" target="_blank" rel="noopener">Get Pro#', $html, 'The small card about Pro right under the sentence.' );
 		self::assertStringContainsString( 'Put this state live', self::text( $html ), 'The card stands while the click fetches.' );
 		$GLOBALS['ab_test_filters'] = array();
 		add_filter( 'ab_mcp_site_edition', static fn(): string => 'pro' );
-		self::assertStringNotContainsString( 'With Pro, your AI', self::text( self::card( $transfer ) ) );
+		$text = self::text( self::card( $transfer ) );
+		self::assertStringContainsString( 'This button puts pages, posts and media live.', $text, 'The sentence stays where Pro runs.' );
+		self::assertStringNotContainsString( 'With Pro', $text );
 	}
 
 	/**
@@ -472,7 +476,7 @@ final class PutLivePageTest extends TestCase {
 
 		// Beside sentence 16.
 		$html = AB_MCP_Transfer_View::put_html( self::view( array( 'click' => self::click( array( 'stop' => true, 'undo' => self::undo() ) ) ) ) );
-		self::assertStringContainsString( 'Stopped after 3 of 12 changes. Click Put this state live to go on, or Undo to take them back. Undo', self::text( $html ) );
+		self::assertStringContainsString( 'Stopped after 3 of 12 changes. To go on, click Put this state live. To take back what went live, click Undo. Undo', self::text( $html ) );
 		self::assertSame( 1, self::xpath( $html )->query( '//form[.//input[@value="ab_mcp_put_live_undo"]]' )->length );
 
 		// Its end from the numbers.
@@ -484,14 +488,14 @@ final class PutLivePageTest extends TestCase {
 		self::assertStringNotContainsString( 'About us', $text, 'After the Undo no sentence 21.' );
 		self::assertSame( 0, self::xpath( self::undo_card( array( 'can' => false, 'undone' => 1766153600 ), 'undone' ) )->query( '//form[.//input[@value="ab_mcp_put_live_undo"]]' )->length );
 		foreach ( array(
-			'changed'  => array( array( 'changed' => 1 ), 'Undone, except 1 changed on the live site since: it stays as it is.' ),
-			'later'    => array( array( 'changed' => 1, 'later' => 1 ), 'Undone, except 2 changed on the live site since: they stay as they are.' ),
-			'gone'     => array( array( 'gone' => 1 ), '1 change can no longer be undone: its backup is no longer kept. Under More settings → Takeover you see which; change it back by hand if needed.' ),
+			'changed'  => array( array( 'changed' => 1 ), 'Undone, except for 1 change: it was edited on the live site since then and stays as it is.' ),
+			'later'    => array( array( 'changed' => 1, 'later' => 1 ), 'Undone, except for 2 changes: they were edited on the live site since then and stay as they are.' ),
+			'gone'     => array( array( 'gone' => 1 ), '1 change can no longer be undone, because its backup is gone. More settings → Takeover shows which one. Change it back by hand if needed.' ),
 			'rest'     => array( array( 'rest' => 2 ), '2 new images stay on the live site, but nothing uses them any more. Delete them under Media if you do not need them.' ),
-			'unread'   => array( array( 'unread' => 1 ), '1 change could not be undone in full. What, and what to do, is under More settings → Takeover.' ),
-			'findings' => array( array( 'findings' => 2 ), '2 changes could not be undone in full. What, and what to do, is under More settings → Takeover.' ),
-			'held'     => array( array( 'undone' => 0, 'held' => true, 'code' => 'ab_mcp_sync_revert_changed', 'pending' => 1, 'done' => 2 ), '1 change could not be undone in full. What, and what to do, is under More settings → Takeover.' ),
-			'open run' => array( array( 'undone' => 0, 'held' => true, 'code' => 'ab_mcp_sync_run_open', 'pending' => 1, 'done' => 2 ), 'Undo waits: another takeover is open on this site. Go on with it or abort it under More settings → Takeover, then click Undo again.' ),
+			'unread'   => array( array( 'unread' => 1 ), '1 change could not be fully undone. More settings → Takeover shows which one and what to do.' ),
+			'findings' => array( array( 'findings' => 2 ), '2 changes could not be fully undone. More settings → Takeover shows which ones and what to do.' ),
+			'held'     => array( array( 'undone' => 0, 'held' => true, 'code' => 'ab_mcp_sync_revert_changed', 'pending' => 1, 'done' => 2 ), '1 change could not be fully undone. More settings → Takeover shows which one and what to do.' ),
+			'open run' => array( array( 'undone' => 0, 'held' => true, 'code' => 'ab_mcp_sync_run_open', 'pending' => 1, 'done' => 2 ), 'Undo is on hold: another takeover is still open on this site. Go on with it or abort it under More settings → Takeover. Then click Undo again.' ),
 		) as $case => $one ) {
 			$text = $end( $one[0] );
 			self::assertStringContainsString( $one[1], $text, $case );
@@ -502,7 +506,7 @@ final class PutLivePageTest extends TestCase {
 		// Held before it read its runs (a run of the click that abort() did not close): every run is left (sentence 26).
 		$held = AB_MCP_Transfer_All::undo_said( array( 'held' => 'held', 'code' => 'ab_mcp_sync_run_state', 'runs' => array(), 'left' => 3, 'moved' => time() ) );
 		self::assertSame( array( false, true, 3 ), array( $held['open'], $held['held'], $held['pending'] ) );
-		self::assertStringContainsString( '3 changes could not be undone in full.', $end( array_intersect_key( $held, array_flip( array( 'held', 'code', 'pending' ) ) ) + array( 'undone' => 0, 'done' => 0, 'of' => 0 ) ) );
+		self::assertStringContainsString( '3 changes could not be fully undone.', $end( array_intersect_key( $held, array_flip( array( 'held', 'code', 'pending' ) ) ) + array( 'undone' => 0, 'done' => 0, 'of' => 0 ) ) );
 		foreach ( array( 'Fetch the state from staging', 'Take over all', 'Take all back' ) as $name ) {
 			self::assertStringNotContainsString( $name, $end( array( 'changed' => 1, 'gone' => 1, 'rest' => 1, 'unread' => 1 ) ), 'H3' );
 		}
@@ -562,7 +566,7 @@ final class PutLivePageTest extends TestCase {
 		self::assertStringNotContainsString( 'Fetch the state from staging', self::text( $html ), 'H3' );
 
 		$html = AB_MCP_Transfer_View::put_html( self::view( array( 'click' => self::click( array( 'stop' => true, 'held' => $said ) ) ) ) );
-		self::assertStringContainsString( 'Stopped after 3 of 12 changes. ' . $where . ' Click Put this state live to go on, or Undo to take them back.', self::text( $html ) );
+		self::assertStringContainsString( 'Stopped after 3 of 12 changes. ' . $where . ' To go on, click Put this state live. To take back what went live, click Undo.', self::text( $html ) );
 		self::assertSame( '#ab-staging-transfer', self::xpath( $html )->query( '//a[contains(., "Why, and what to do")]' )->item( 0 )?->getAttribute( 'href' ), $html );
 		self::assertStringNotContainsString( 'Fetch the state from staging', self::text( $html ), 'H3' );
 	}
