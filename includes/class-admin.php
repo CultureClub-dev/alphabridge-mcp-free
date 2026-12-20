@@ -3409,9 +3409,10 @@ class AB_MCP_Admin {
 	 * closed confirmation),
 	 * with the answer of its last step (B6; also one that names a button of
 	 * «More settings», then with the way there, P2-B1) and while that of another
-	 * person goes on; under it, where Pro is offered, what goes live with
-	 * this button and what the AI puts live with Pro (F3 of Prüfstelle 2),
-	 * and «Get Pro».
+	 * person goes on; under it, only where the button stands
+	 * (AB_MCP_Transfer_View::put_button()), what goes live with this
+	 * button and, where Pro is offered, what the AI puts live with Pro (F3
+	 * of Prüfstelle 2) and «Get Pro».
 	 *
 	 * @param array      $transfer AB_MCP_Transfer::view() of the page.
 	 * @param array|null $pair     The pair of this site (AB_MCP_Staging::record()).
@@ -3433,9 +3434,11 @@ class AB_MCP_Admin {
 		$html   .= '<p class="ab-ready__head"><span class="ab-ready__tick" aria-hidden="true">✓</span><span><span class="ab-ready__title" id="ab-ready-title">' . esc_html__( 'Your staging copy is ready', 'alphabridge-mcp' ) . '</span><small class="ab-ready__address">' . esc_html( $address ) . '</small></span></p>';
 		$html   .= '<div class="ab-ready__go"><a class="ab-btn ab-btn--big" href="' . esc_url( $address ) . '" target="_blank" rel="noopener">' . esc_html__( 'Open the copy', 'alphabridge-mcp' ) . '<span class="screen-reader-text"> ' . esc_html__( '(opens in a new tab)', 'alphabridge-mcp' ) . '</span></a>' . AB_MCP_Transfer_View::put_html( $transfer, $said, $ok ) . '</div>';
 		$html   .= '<p class="ab-ready__small">' . esc_html__( 'Look at it and let your AI work there.', 'alphabridge-mcp' ) . '</p>';
-		if ( null !== $put ) {
+		if ( AB_MCP_Transfer_View::put_button( $transfer ) ) {
 			// What the button puts live; under it the small card about Pro,
-			// which says nothing where Pro already runs (decision B).
+			// which says nothing where Pro already runs (decision B). Only
+			// with the button: without it (the question stands, or another
+			// person puts live) neither (Codex B at the end of P).
 			$html .= '<p class="ab-ready__small">' . esc_html__( 'This button puts pages, posts and media live.', 'alphabridge-mcp' ) . '</p>';
 			$html .= self::pro_hint_html( __( 'With Pro, menus, design, plugins and settings go live too.', 'alphabridge-mcp' ) );
 		}

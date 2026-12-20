@@ -302,6 +302,43 @@ final class PutLivePageTest extends TestCase {
 	}
 
 	/**
+	 * Codex B at the end of P (20.12.). Prüft that the sentence on what the
+	 * button puts live and the small card about Pro stand only with the
+	 * button «Put this state live»: while another person puts live, and
+	 * while the question stands, neither shows; with the button both do
+	 * (put_button() the one test of put_html() and the card).
+	 * Sonst: «This button puts …» under «Open the copy» and the wait, with
+	 * no button.
+	 */
+	public function testWithoutTheButtonNeitherTheSentenceNorTheCardAboutPro(): void {
+		foreach ( array(
+			'another person' => self::view( array( 'other' => true ) ),
+			'the question'   => self::view( array( 'click' => self::click( array( 'phase' => 'confirm' ) ) ) ),
+		) as $case => $transfer ) {
+			$html = self::card( $transfer );
+			$text = self::text( $html );
+			self::assertStringContainsString( 'Open the copy', $text, $case . ': the card stands.' );
+			self::assertSame( 0, self::xpath( $html )->query( '//button[normalize-space(.)="Put this state live"]' )->length, $case . ': no button.' );
+			self::assertFalse( AB_MCP_Transfer_View::put_button( $transfer ), $case );
+			self::assertStringNotContainsString( 'This button puts pages, posts and media live.', $text, $case . ': no sentence.' );
+			self::assertStringNotContainsString( 'With Pro', $text, $case . ': no card about Pro.' );
+			self::assertStringNotContainsString( 'ab-prohint', $html, $case );
+		}
+		self::assertStringContainsString( 'Another person is putting this state live on this site. Wait until it is done, then reload this page.', self::text( self::card( self::view( array( 'other' => true ) ) ) ) );
+		self::assertTrue( AB_MCP_Transfer_View::put_button( self::view() ), 'No click: the button.' );
+		foreach ( array(
+			'its click goes on'                => self::view( array( 'click' => self::click() ) ),
+			'its click goes on beside another' => self::view( array( 'other' => true, 'click' => self::click( array( 'phase' => 'check' ) ) ) ),
+		) as $case => $transfer ) {
+			$html = self::card( $transfer );
+			self::assertTrue( AB_MCP_Transfer_View::put_button( $transfer ), $case );
+			self::assertSame( 1, self::xpath( $html )->query( '//button[normalize-space(.)="Put this state live"]' )->length, $case . ': the button.' );
+			self::assertMatchesRegularExpression( '#<p class="ab-ready__small">This button puts pages, posts and media live\.</p><div class="ab-prohint">#', $html, $case . ': the sentence and the card about Pro under it.' );
+		}
+		self::assertFalse( AB_MCP_Transfer_View::put_button( array( 'put' => null ) ), 'Without put: no button.' );
+	}
+
+	/**
 	 * R7 (E). Prüft, on a page where the chain of a round is open, the run
 	 * of its piece is open and the fetching goes on: while the click of the
 	 * person goes on, the form of «Put this state live» carries the only

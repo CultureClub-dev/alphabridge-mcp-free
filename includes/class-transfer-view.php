@@ -671,11 +671,11 @@ final class AB_MCP_Transfer_View {
 		$click = is_array( $put['click'] ) ? $put['click'] : null;
 		$said  = AB_MCP_Put_Live::plain( (string) $said );
 		$html  = '' === $said ? '' : '<p class="ab-direct__status ab-ready__said">' . self::put_said( $said ) . '</p>';
-		if ( null !== $click && 'confirm' === $click['phase'] && ! $click['rests'] ) {
+		if ( self::put_asks( $click ) ) {
 			return $html . self::put_question( $click );
 		}
-		$goes = null !== $click && in_array( $click['phase'], array( 'check', 'take' ), true ) && ! $click['stop'] && ! $click['rests'];
-		if ( $put['other'] && ! $goes ) {
+		$goes = self::put_goes( $click );
+		if ( ! self::put_button( $view ) ) {
 			$html .= '<p class="ab-direct__status">' . esc_html__( 'Another person is putting this state live on this site. Wait until it is done, then reload this page.', 'alphabridge-mcp' ) . '</p>';
 		} else {
 			if ( $goes ) {
@@ -692,6 +692,45 @@ final class AB_MCP_Transfer_View {
 			$html .= self::put_stopped( $click ) . self::undo_form( $click, false );
 		}
 		return $html . self::put_line( $put['line'], $click, $ok );
+	}
+
+	/**
+	 * Whether put_html() shows the button «Put this state live»: not without
+	 * put, not while the question stands, not while a click of another
+	 * person goes on. The sentence on what the button puts live and the
+	 * small card about Pro stand only with it (AB_MCP_Admin::copy_ready_html(),
+	 * Codex B at the end of P, 20.12.).
+	 *
+	 * @param array $view AB_MCP_Transfer::view(), with put.
+	 * @return bool
+	 */
+	public static function put_button( array $view ) {
+		$put = is_array( $view['put'] ?? null ) ? $view['put'] : null;
+		if ( null === $put ) {
+			return false;
+		}
+		$click = is_array( $put['click'] ) ? $put['click'] : null;
+		return ! self::put_asks( $click ) && ! ( $put['other'] && ! self::put_goes( $click ) );
+	}
+
+	/**
+	 * Whether the question of the click stands (sentences 5 to 7).
+	 *
+	 * @param array|null $click AB_MCP_Put_Live::shown() click.
+	 * @return bool
+	 */
+	private static function put_asks( $click ) {
+		return null !== $click && 'confirm' === $click['phase'] && ! $click['rests'];
+	}
+
+	/**
+	 * Whether the click of the person goes on (checks or puts live).
+	 *
+	 * @param array|null $click AB_MCP_Put_Live::shown() click.
+	 * @return bool
+	 */
+	private static function put_goes( $click ) {
+		return null !== $click && in_array( $click['phase'], array( 'check', 'take' ), true ) && ! $click['stop'] && ! $click['rests'];
 	}
 
 	/**
