@@ -1264,8 +1264,9 @@ class AB_MCP_Admin {
 	 * K2). Only taking them out of the database closes that, and only a
 	 * person's click does it: a POST from the button, with manage_options
 	 * and the nonce of its form. Under the lock of the record
-	 * (AB_MCP_Staging::locked()) AB_MCP_Settings::remove_tokens_left_out()
-	 * removes what does not apply at this moment, never one that applies,
+	 * (AB_MCP_Staging::locked(), which it takes itself)
+	 * AB_MCP_Settings::remove_tokens_left_out() removes what does not
+	 * apply at this moment, never one that applies,
 	 * so a click from a page loaded before a new connection leaves the new
 	 * one; it reads back. Every refusal names its way and removes nothing.
 	 * Write access that came along stays as it is (the steering: it needs
@@ -1288,7 +1289,7 @@ class AB_MCP_Admin {
 		if ( ! wp_verify_nonce( $nonce, 'ab_mcp_tokens_left_out' ) ) {
 			wp_die( esc_html__( 'This page was out of date. Nothing was changed. Open AlphaBridge → AI Connection again and try again.', 'alphabridge-mcp' ), '', array( 'response' => 403 ) );
 		}
-		$removed = AB_MCP_Staging::locked( array( 'AB_MCP_Settings', 'remove_tokens_left_out' ) );
+		$removed = AB_MCP_Settings::remove_tokens_left_out();
 		if ( is_wp_error( $removed ) ) {
 			$this->redirect( 'left_out_busy', 'ab-connections' );
 		}

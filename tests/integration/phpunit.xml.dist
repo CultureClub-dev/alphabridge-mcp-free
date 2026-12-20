@@ -33,6 +33,7 @@
             <file>ChangeLockTest.php</file>
             <file>SiteAddressJournalCloseTest.php</file>
             <file>SyncPackersStoreTest.php</file>
+            <file>TokensTouchTest.php</file>
         </testsuite>
         <testsuite name="content">
             <file>SyncRunTest.php</file>

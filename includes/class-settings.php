@@ -928,43 +928,83 @@ class AB_MCP_Settings {
 	/**
 	 * Remove the connections that do not apply here, those tokens_left_out()
 	 * finds and sentence 10 names: by a person's click on «Remove old
-	 * connections» (AB_MCP_Admin::handle_tokens_left_out()), under the lock
-	 * of the caller (AB_MCP_Staging::locked()), on the list and the record
-	 * of role and pair read past the cache and decided on at this moment.
+	 * connections» (AB_MCP_Admin::handle_tokens_left_out()), through
+	 * change_tokens(), under the lock of the record (AB_MCP_Staging::locked()),
+	 * on the list and the record of role and pair read past the cache and
+	 * decided on at this moment.
 	 * A connection made or rotated here since the page was loaded applies and stays;
 	 * never one that applies, outside the push state none. Under the host
 	 * of the copy the removed ones let nothing in any more (K2). Only
 	 * entries go; every other one stays byte for byte, nothing else changes.
 	 *
-	 * @return int|false How many were removed (0 where none was left); false
-	 *                   where the list did not read back as written.
+	 * @return int|false|WP_Error How many were removed (0 where none was
+	 *                            left); false where the list did not read
+	 *                            back as written; the refusal of locked()
+	 *                            where another holds the lock, nothing removed.
 	 */
 	public static function remove_tokens_left_out() {
-		self::forget_cached();
-		if ( function_exists( 'wp_cache_delete' ) ) {
-			wp_cache_delete( self::OPT_TOKENS, 'options' );
-		}
-		$push = self::push_id();
-		if ( '' === $push ) {
-			return 0;
-		}
-		$tokens = self::get_tokens();
-		$keep   = array();
-		foreach ( $tokens as $entry ) {
-			if ( ! is_array( $entry ) || empty( $entry['hash'] ) || self::applies_here( $entry, $push ) ) {
-				$keep[] = $entry;
+		$gone = 0;
+		$done = self::change_tokens(
+			static function ( array $tokens ) use ( &$gone ) {
+				$push = self::push_id();
+				if ( '' === $push ) {
+					return null;
+				}
+				$keep = array();
+				foreach ( $tokens as $entry ) {
+					if ( ! is_array( $entry ) || empty( $entry['hash'] ) || self::applies_here( $entry, $push ) ) {
+						$keep[] = $entry;
+					}
+				}
+				$gone = count( $tokens ) - count( $keep );
+				return 0 === $gone ? null : $keep;
 			}
-		}
-		$gone = count( $tokens ) - count( $keep );
-		if ( 0 === $gone ) {
-			return 0;
-		}
-		update_option( self::OPT_TOKENS, $keep );
+		);
+		return false === $done || is_wp_error( $done ) ? $done : $gone;
+	}
+
+	/**
+	 * Change the stored connections (OPT_TOKENS) by one change: under the
+	 * lock of the record (AB_MCP_Staging::locked()), which «Remove old
+	 * connections» holds too, on the list read past the cache; only the
+	 * change is applied to it, written and read back. So a writer that read
+	 * the list earlier in its request (WordPress loads it with the options)
+	 * never writes that copy back over a change made since (GitHub-Codex
+	 * at 0c9a5d16: the connections removed came back). The lock is tried
+	 * once, never waited for (AB_MCP_Sync_Order::lock()); a call within
+	 * one that holds it is refused too, so nothing waits on another.
+	 *
+	 * @param callable $change Gets the list as stored; gives the list to
+	 *                         write, or null where nothing is to change.
+	 * @return array|null|false|WP_Error The list as written; null where
+	 *                                   nothing changed; false where it did
+	 *                                   not read back as written; the
+	 *                                   refusal of locked() where another
+	 *                                   holds the lock.
+	 */
+	private static function change_tokens( callable $change ) {
+		$body = static function () use ( $change ) {
+			self::forget_tokens();
+			$tokens = call_user_func( $change, self::get_tokens() );
+			if ( ! is_array( $tokens ) ) {
+				return null;
+			}
+			update_option( self::OPT_TOKENS, $tokens );
+			self::forget_tokens();
+			return get_option( self::OPT_TOKENS, array() ) === $tokens ? $tokens : false;
+		};
+		return class_exists( 'AB_MCP_Staging' ) ? AB_MCP_Staging::locked( $body ) : call_user_func( $body );
+	}
+
+	/**
+	 * Drop the list of connections and the options of this request from
+	 * the object cache, so the next read is the row.
+	 */
+	private static function forget_tokens() {
 		self::forget_cached();
 		if ( function_exists( 'wp_cache_delete' ) ) {
 			wp_cache_delete( self::OPT_TOKENS, 'options' );
 		}
-		return get_option( self::OPT_TOKENS, array() ) === $keep ? $gone : false;
 	}
 
 	/**
@@ -1122,28 +1162,51 @@ class AB_MCP_Settings {
 	}
 
 	/**
-	 * Stamp a token's last-used time (called on successful authentication).
+	 * Stamp a token's last-used time (called on successful authentication),
+	 * through change_tokens(): on the list as stored, never on the copy this
+	 * request read at its start, so a connection removed since stays
+	 * removed. The time is only shown, so the lock is tried once: where
+	 * another holds it, the time is left out; where the entry is no longer
+	 * stored, nothing is written.
 	 *
 	 * @param string $hash Token hash.
 	 */
 	public static function touch_token( $hash ) {
-		$tokens  = self::get_tokens();
-		$changed = false;
-		foreach ( $tokens as &$entry ) {
-			if ( ! empty( $entry['hash'] ) && hash_equals( (string) $entry['hash'], (string) $hash ) ) {
-				// Throttle: last_used is informational; rewriting the whole token
-				// option on every request would hammer the DB on busy sites.
-				if ( time() - (int) $entry['last_used'] > 5 * MINUTE_IN_SECONDS ) {
-					$entry['last_used'] = time();
-					$changed            = true;
+		// Throttle: last_used is informational; rewriting the whole token
+		// option on every request would hammer the DB on busy sites. Asked
+		// of the list this request has first, so a request whose time is
+		// not due takes no lock either.
+		if ( null === self::to_touch( self::get_tokens(), $hash ) ) {
+			return;
+		}
+		self::change_tokens(
+			static function ( array $tokens ) use ( $hash ) {
+				$i = self::to_touch( $tokens, $hash );
+				if ( null === $i ) {
+					return null;
 				}
-				break;
+				$tokens[ $i ]['last_used'] = time();
+				return $tokens;
+			}
+		);
+	}
+
+	/**
+	 * The key of the entry of a token in a list where its last-used time is
+	 * due (older than five minutes); null where it is not, or the entry is
+	 * not in the list.
+	 *
+	 * @param array  $tokens Token entries.
+	 * @param string $hash   Token hash.
+	 * @return int|string|null
+	 */
+	private static function to_touch( array $tokens, $hash ) {
+		foreach ( $tokens as $i => $entry ) {
+			if ( is_array( $entry ) && ! empty( $entry['hash'] ) && hash_equals( (string) $entry['hash'], (string) $hash ) ) {
+				return time() - (int) ( isset( $entry['last_used'] ) ? $entry['last_used'] : 0 ) > 5 * MINUTE_IN_SECONDS ? $i : null;
 			}
 		}
-		unset( $entry );
-		if ( $changed ) {
-			update_option( self::OPT_TOKENS, $tokens );
-		}
+		return null;
 	}
 
 	/**
