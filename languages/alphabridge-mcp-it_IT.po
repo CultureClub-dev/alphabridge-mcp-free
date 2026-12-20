@@ -13185,10 +13185,10 @@ msgstr[0] "Con Pro, %d modifica in più (design, plugin, impostazioni) va in pro
 msgstr[1] "Con Pro, %d modifiche in più (design, plugin, impostazioni) vanno in produzione con questo pulsante."
 
 #, php-format
-msgid "%d change stays as it is on the live site. See why under More settings → Takeover."
-msgid_plural "%d changes stay as they are on the live site. See why under More settings → Takeover."
-msgstr[0] "Per %d modifica il sito di produzione resta com'è. Il perché è in Altre impostazioni → Trasferimento."
-msgstr[1] "Per %d modifiche il sito di produzione resta com'è. Il perché è in Altre impostazioni → Trasferimento."
+msgid "%d change will not go live. See why under More settings → Takeover."
+msgid_plural "%d changes will not go live. See why under More settings → Takeover."
+msgstr[0] "%d modifica non andrà online. Il perché è in Altre impostazioni → Trasferimento."
+msgstr[1] "%d modifiche non andranno online. Il perché è in Altre impostazioni → Trasferimento."
 
 msgid "Undo puts files, plugins and the theme back. Some new things can stay, such as a new menu link or settings a plugin made when it was turned on."
 msgstr "Ripristina rimette a posto file, plugin e tema. Alcune novità possono restare, come un nuovo link nel menu o impostazioni create da un plugin quando è stato attivato."

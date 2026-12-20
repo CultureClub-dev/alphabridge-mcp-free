@@ -13185,10 +13185,10 @@ msgstr[0] "Mit Pro geht mit diesem Knopf %d weitere Änderung (Design, Plugins, 
 msgstr[1] "Mit Pro gehen mit diesem Knopf %d weitere Änderungen (Design, Plugins, Einstellungen) live."
 
 #, php-format
-msgid "%d change stays as it is on the live site. See why under More settings → Takeover."
-msgid_plural "%d changes stay as they are on the live site. See why under More settings → Takeover."
-msgstr[0] "Bei %d Änderung bleibt die Live-Website, wie sie ist. Warum, sehen Sie unter «Weitere Einstellungen» → «Übernahme»."
-msgstr[1] "Bei %d Änderungen bleibt die Live-Website, wie sie ist. Warum, sehen Sie unter «Weitere Einstellungen» → «Übernahme»."
+msgid "%d change will not go live. See why under More settings → Takeover."
+msgid_plural "%d changes will not go live. See why under More settings → Takeover."
+msgstr[0] "%d Änderung geht nicht live. Warum, sehen Sie unter «Weitere Einstellungen» → «Übernahme»."
+msgstr[1] "%d Änderungen gehen nicht live. Warum, sehen Sie unter «Weitere Einstellungen» → «Übernahme»."
 
 msgid "Undo puts files, plugins and the theme back. Some new things can stay, such as a new menu link or settings a plugin made when it was turned on."
 msgstr "«Rückgängig» setzt Dateien, Plugins und das Theme zurück. Manches Neue kann bleiben, etwa ein neuer Menüeintrag oder Einstellungen, die ein Plugin beim Einschalten angelegt hat."

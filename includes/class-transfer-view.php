@@ -826,8 +826,9 @@ final class AB_MCP_Transfer_View {
 			$html .= AB_MCP_Admin::pro_hint_html( sprintf( _n( 'With Pro, %d more change (design, plugins, settings) goes live with this button.', 'With Pro, %d more changes (design, plugins, settings) go live with this button.', $more, 'alphabridge-mcp' ), $more ) );
 		}
 		if ( $stay > 0 ) {
-			/* translators: %d: changes of the copy that stay as they are on the live site. */
-			$html .= '<p class="ab-note"><a href="#' . esc_attr( AB_MCP_Transfer::ANCHOR ) . '">' . esc_html( sprintf( _n( '%d change stays as it is on the live site. See why under More settings → Takeover.', '%d changes stay as they are on the live site. See why under More settings → Takeover.', $stay, 'alphabridge-mcp' ), $stay ) ) . '</a></p>';
+			// Sentence 4 in the wording of Thomas (20.12.2026 13:34:08), its link kept.
+			/* translators: %d: changes of the copy that do not go live with this click and stay as they are on the live site. */
+			$html .= '<p class="ab-note"><a href="#' . esc_attr( AB_MCP_Transfer::ANCHOR ) . '">' . esc_html( sprintf( _n( '%d change will not go live. See why under More settings → Takeover.', '%d changes will not go live. See why under More settings → Takeover.', $stay, 'alphabridge-mcp' ), $stay ) ) . '</a></p>';
 		}
 		if ( null !== $pro ) {
 			$html .= '<p class="ab-ready__small">' . esc_html__( 'Undo puts files, plugins and the theme back. Some new things can stay, such as a new menu link or settings a plugin made when it was turned on.', 'alphabridge-mcp' ) . '</p>';

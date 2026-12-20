@@ -13185,10 +13185,10 @@ msgstr[0] "Com o Pro, mais %d alteração (design, plugins, definições) passa 
 msgstr[1] "Com o Pro, mais %d alterações (design, plugins, definições) passam para produção com este botão."
 
 #, php-format
-msgid "%d change stays as it is on the live site. See why under More settings → Takeover."
-msgid_plural "%d changes stay as they are on the live site. See why under More settings → Takeover."
-msgstr[0] "Com %d alteração, o site de produção fica como está. O porquê está em Mais definições → Assunção."
-msgstr[1] "Com %d alterações, o site de produção fica como está. O porquê está em Mais definições → Assunção."
+msgid "%d change will not go live. See why under More settings → Takeover."
+msgid_plural "%d changes will not go live. See why under More settings → Takeover."
+msgstr[0] "%d alteração não será publicada. O porquê está em Mais definições → Assunção."
+msgstr[1] "%d alterações não serão publicadas. O porquê está em Mais definições → Assunção."
 
 msgid "Undo puts files, plugins and the theme back. Some new things can stay, such as a new menu link or settings a plugin made when it was turned on."
 msgstr "Anular repõe os ficheiros, os plugins e o tema. Algumas coisas novas podem ficar, como uma nova ligação no menu ou definições que um plugin criou ao ser ativado."

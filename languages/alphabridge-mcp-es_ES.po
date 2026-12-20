@@ -13185,10 +13185,10 @@ msgstr[0] "Con Pro, %d cambio más (diseño, plugins, ajustes) pasa a producció
 msgstr[1] "Con Pro, %d cambios más (diseño, plugins, ajustes) pasan a producción con este botón."
 
 #, php-format
-msgid "%d change stays as it is on the live site. See why under More settings → Takeover."
-msgid_plural "%d changes stay as they are on the live site. See why under More settings → Takeover."
-msgstr[0] "Con %d cambio, el sitio de producción queda como está. El porqué está en Más ajustes → Traspaso."
-msgstr[1] "Con %d cambios, el sitio de producción queda como está. El porqué está en Más ajustes → Traspaso."
+msgid "%d change will not go live. See why under More settings → Takeover."
+msgid_plural "%d changes will not go live. See why under More settings → Takeover."
+msgstr[0] "%d cambio no se publicará. El porqué está en Más ajustes → Traspaso."
+msgstr[1] "%d cambios no se publicarán. El porqué está en Más ajustes → Traspaso."
 
 msgid "Undo puts files, plugins and the theme back. Some new things can stay, such as a new menu link or settings a plugin made when it was turned on."
 msgstr "Deshacer devuelve los archivos, los plugins y el tema a como estaban. Algunas cosas nuevas pueden quedarse, como un enlace nuevo en el menú o ajustes que un plugin creó al activarse."

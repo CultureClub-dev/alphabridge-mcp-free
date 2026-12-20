@@ -1682,7 +1682,7 @@ final class PutLiveTest extends TestCase {
 		$click = self::asked();
 		self::assertSame( array( 'n' => 2, 'm' => 0 ), $click['count'] );
 		self::assertSame( array( 'option|blogdescription', 'post|' . (int) $b['neu2'] ), array_keys( $click['pro']['list'] ) );
-		self::assertStringContainsString( 'Put this state live? 2 changes from the copy become visible to your visitors. Also going live: 2 design changes, 1 plugin, 3 settings. New versions go live for: Akismet, Astra. Removed from the live site (kept in a backup): Hello Dolly. 5 changes stay as they are on the live site. See why under More settings → Takeover. Undo puts files, plugins and the theme back. Some new things can stay, such as a new menu link or settings a plugin made when it was turned on.', self::card() );
+		self::assertStringContainsString( 'Put this state live? 2 changes from the copy become visible to your visitors. Also going live: 2 design changes, 1 plugin, 3 settings. New versions go live for: Akismet, Astra. Removed from the live site (kept in a backup): Hello Dolly. 5 changes will not go live. See why under More settings → Takeover. Undo puts files, plugins and the theme back. Some new things can stay, such as a new menu link or settings a plugin made when it was turned on.', self::card() );
 		self::assertStringNotContainsString( 'With Pro,', self::card() );
 		self::assertSame( array(), PutLiveTestEntrance::$steps, 'No part before «Yes».' );
 
@@ -1767,7 +1767,7 @@ final class PutLiveTest extends TestCase {
 		self::assertSame( 0, $click['count']['n'] );
 		$text = self::card();
 		self::assertStringContainsString( 'Put this state live? Also going live: 1 setting. Undo puts', $text, 'No sentence 6 without a piece.' );
-		self::assertStringNotContainsString( 'stay as', $text );
+		self::assertStringNotContainsString( 'will not go live', $text );
 		$report = (string) self::entrance_now()['report']['report_id'];
 
 		self::put_live( (string) $click['print'] );
@@ -1946,12 +1946,12 @@ final class PutLiveTest extends TestCase {
 			$html = AB_MCP_Transfer_View::put_html( AB_MCP_Transfer::view() );
 			$text = self::text( $html );
 			self::assertStringContainsString( sprintf( 'With Pro, %d more change%s (design, plugins, settings) go%s live with this button. Get Pro', $click['more'], 1 === $click['more'] ? '' : 's', 1 === $click['more'] ? 'es' : '' ), $text );
-			self::assertStringContainsString( sprintf( '%d changes stay as they are on the live site. See why under More settings → Takeover.', $click['stay'] ), $text );
-			self::assertStringContainsString( '<a href="#' . AB_MCP_Transfer::ANCHOR . '">' . $click['stay'] . ' changes stay as they are', $html );
+			self::assertStringContainsString( sprintf( '%d changes will not go live. See why under More settings → Takeover.', $click['stay'] ), $text );
+			self::assertStringContainsString( '<a href="#' . AB_MCP_Transfer::ANCHOR . '">' . $click['stay'] . ' changes will not go live', $html );
 			\AB_MCP_IT_Edition::pro();
 			$text = self::card();
 			self::assertStringNotContainsString( 'With Pro,', $text );
-			self::assertStringContainsString( $click['stay'] . ' changes stay as they are on the live site.', $text );
+			self::assertStringContainsString( $click['stay'] . ' changes will not go live.', $text );
 			\AB_MCP_IT_Edition::reset();
 			self::put_live( (string) $click['print'] );
 			self::assertSame( 'done', self::click_now()['phase'] );
