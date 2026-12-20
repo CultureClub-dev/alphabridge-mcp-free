@@ -1338,7 +1338,7 @@ final class AB_MCP_Transfer_All {
 			} elseif ( ! empty( $ways[ $id ] ) ) {
 				// The way back of a run of the Undo goes on; afterwards it reads anew.
 				$back['anew'] = ! empty( $back['anew'] ) || ! self::back_open( $back );
-				return self::back_one( $back, $keep );
+				return self::undo_one( $back, $keep );
 			} else {
 				// Another run is open: nothing is taken back (sentence 22).
 				return array( self::undo_held( $back, 'ab_mcp_sync_run_open', count( $ids ) ), null );
@@ -1382,7 +1382,27 @@ final class AB_MCP_Transfer_All {
 			);
 			$keep( $back );
 		}
-		return self::back_open( $back ) ? self::back_one( $back, $keep ) : array( $back, null );
+		return self::back_open( $back ) ? self::undo_one( $back, $keep ) : array( $back, null );
+	}
+
+	/**
+	 * One run of the Undo of a click (back_one()); where its way back ended,
+	 * the next step plans the runs left anew (anew), each after the way
+	 * back of the younger one ended: a plan made before reads what that way
+	 * back changed no more (a font file whose faces go back only then; A
+	 * after Codex on 107682e2).
+	 *
+	 * @param array    $back The Undo.
+	 * @param callable $keep As put_back().
+	 * @return array{0:array,1:string|WP_Error|null}
+	 */
+	private static function undo_one( array $back, callable $keep ) {
+		$ended = count( array_filter( (array) $back['runs'], static fn( $one ): bool => '' !== (string) ( $one['is'] ?? '' ) ) );
+		$step  = self::back_one( $back, $keep );
+		if ( count( array_filter( (array) $step[0]['runs'], static fn( $one ): bool => '' !== (string) ( $one['is'] ?? '' ) ) ) > $ended ) {
+			$step[0]['anew'] = true;
+		}
+		return $step;
 	}
 
 	/**
@@ -1408,7 +1428,12 @@ final class AB_MCP_Transfer_All {
 	 * code (why it stopped: ab_mcp_sync_run_open for sentence 22), and the
 	 * numbers of its end: changed and later (sentence 15), gone (23), rest
 	 * (25), unread and findings (26; findings of a run that changed, later
-	 * or rest do not explain). Reads only.
+	 * or rest do not explain). For a run whose way back ended, what it did,
+	 * from the result of its run (AB_MCP_Transfer::result(), as
+	 * back_said()), never from the preview: one taken back whole counts
+	 * nothing changed, rest only the images that stay, and another object
+	 * that stays (a menu item, a page) counts in findings, with the way to
+	 * «Takeover» (A after Codex on 107682e2). Reads only.
 	 *
 	 * @param array|null $back The Undo as kept.
 	 * @return array
@@ -1440,19 +1465,46 @@ final class AB_MCP_Transfer_All {
 		$out['later']  = (int) ( $back['later'] ?? 0 );
 		$out['moved']  = (int) ( $back['moved'] ?? 0 );
 		foreach ( (array) ( $back['runs'] ?? array() ) as $one ) {
-			$is                = (string) ( $one['is'] ?? '' );
-			$own               = (int) ( $one['changed'] ?? 0 ) + (int) ( $one['later'] ?? 0 ) + (int) ( $one['rest'] ?? 0 );
-			$out['of']        += 1;
-			$out['done']      += '' === $is ? 0 : 1;
-			$out['pending']   += '' === $is ? 1 : 0;
-			$out['changed']   += (int) ( $one['changed'] ?? 0 );
-			$out['later']     += (int) ( $one['later'] ?? 0 );
-			$out['rest']      += (int) ( $one['rest'] ?? 0 );
-			$out['findings']  += 'findings' === $is && 0 === $own ? 1 : 0;
+			$is      = (string) ( $one['is'] ?? '' );
+			$changed = (int) ( $one['changed'] ?? 0 );
+			$rest    = (int) ( $one['rest'] ?? 0 );
+			$other   = 0;
+			$result  = '' === $is ? null : self::undo_result( (int) ( $one['run'] ?? 0 ) );
+			if ( is_array( $result ) ) {
+				$rests   = count( (array) ( $result['rest'] ?? array() ) );
+				$changed = 'back' === $result['state'] && 0 === $rests ? 0 : $changed;
+				$rest    = (int) ( $result['images'] ?? 0 );
+				$other   = max( 0, $rests - $rest );
+			}
+			$own              = $changed + (int) ( $one['later'] ?? 0 ) + $rest + $other;
+			$out['of']       += 1;
+			$out['done']     += '' === $is ? 0 : 1;
+			$out['pending']  += '' === $is ? 1 : 0;
+			$out['changed']  += $changed;
+			$out['later']    += (int) ( $one['later'] ?? 0 );
+			$out['rest']     += $rest;
+			$out['findings'] += $other + ( 'findings' === $is && 0 === $own ? 1 : 0 );
 		}
 		// Held before it read its runs: every run of the click is left.
 		$out['pending'] += array() === (array) ( $back['runs'] ?? array() ) ? (int) ( $back['left'] ?? 0 ) : 0;
 		return $out;
+	}
+
+	/**
+	 * The result of a run whose way back in the Undo ended (undo_said()),
+	 * as its row says it (AB_MCP_Transfer::result()); null where it does not
+	 * read (the preview then counts).
+	 *
+	 * @param int $run_id The run.
+	 * @return array|null
+	 */
+	private static function undo_result( $run_id ) {
+		if ( $run_id < 1 || ! class_exists( 'AB_MCP_Sync_Run' ) ) {
+			return null;
+		}
+		$run    = AB_MCP_Sync_Run::get( $run_id );
+		$result = is_array( $run ) ? AB_MCP_Transfer::result( $run + array( 'kept' => true ) ) : null;
+		return is_array( $result ) && 'unread' !== ( $result['state'] ?? 'unread' ) ? $result : null;
 	}
 
 	/**
@@ -1624,10 +1676,13 @@ final class AB_MCP_Transfer_All {
 
 	/**
 	 * The steps of a plan of the way back of $run_id whose object a later
-	 * run wrote since: its pair is there and names another run as its
+	 * run wrote since: its pair is there and names a later run as its
 	 * last_run (a run of the tool, or a takeover of one piece). Its way back
 	 * is that of the later run; the way back of all leaves it out, so it
 	 * neither takes back what that run wrote nor marks its pair (Beh-A A2).
+	 * Only a run made after $run_id is later: a pair that names an earlier
+	 * one (a removal of Pro sets its pair unclear and keeps the run before)
+	 * goes back with $run_id (A after Codex on 107682e2).
 	 *
 	 * @param int   $run_id The run.
 	 * @param array $plan   Its plan (AB_MCP_Sync_Revert::plan_for_person()).
@@ -1637,7 +1692,7 @@ final class AB_MCP_Transfer_All {
 		$later = array();
 		foreach ( (array) $plan['shown'] as $item ) {
 			$pair = (int) ( $item['pair_id'] ?? 0 ) > 0 ? AB_MCP_Sync_Pairs::get( (int) $item['pair_id'] ) : null;
-			if ( is_array( $pair ) && (int) ( $pair['last_run'] ?? 0 ) !== (int) $run_id ) {
+			if ( is_array( $pair ) && (int) ( $pair['last_run'] ?? 0 ) > (int) $run_id ) {
 				$later[ (int) $item['seq'] ] = true;
 			}
 		}
@@ -1865,7 +1920,8 @@ final class AB_MCP_Transfer_All {
 			$partner = AB_MCP_Sync_Anchor::partner();
 			$source  = is_wp_error( $partner ) ? array() : AB_MCP_Sync_Inventory::source( array( home_url(), (string) $partner ), AB_MCP_Sync_Inventory::BUDGET );
 		}
-		$hash = null === $writer || ! is_array( $source ) || array() === $source ? null : $writer::live_hash( (int) $item['live_ref'], $source );
+		// The ref as its writer takes it, a name as well (live_of(); A after Codex on 107682e2).
+		$hash = null === $writer || ! is_array( $source ) || array() === $source ? null : $writer::live_hash( AB_MCP_Sync_Engine::live_of( $writer, $item['live_ref'] ), $source );
 		return is_string( $hash ) && hash_equals( $target, $hash );
 	}
 

@@ -56,6 +56,8 @@ use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/support/trait-sync-media-helpers.php';
 require_once __DIR__ . '/support/class-sync-pickup-test-fetcher.php';
+// SyncPickupOlderCopyFetcher, a copy of an older version (B2 of Prüfstelle 2).
+require_once __DIR__ . '/SyncPickupTest.php';
 
 /**
  * The entrance of «Put this state live» of these cases (F2 of «Pro-Klick»;
@@ -83,6 +85,9 @@ final class PutLiveTestEntrance {
 	/** @var int[] The runs accept_back() was asked for. */
 	public static $back = array();
 
+	/** @var array<int,array<string,true>> What runs() says a run wrote beside its objects (its units of code), by run. */
+	public static $wrote = array();
+
 	/** Nothing listed, every part empty, nothing noted. */
 	public static function reset(): void {
 		self::$steps  = array();
@@ -90,6 +95,7 @@ final class PutLiveTestEntrance {
 		self::$listed = null;
 		self::$accept = array();
 		self::$back   = array();
+		self::$wrote  = array();
 		self::$parts  = array(
 			'code'    => null,
 			'content' => null,
@@ -119,7 +125,7 @@ final class PutLiveTestEntrance {
 	}
 
 	public static function runs( array $ids ): array {
-		return array();
+		return array_intersect_key( self::$wrote, array_flip( array_map( 'intval', $ids ) ) );
 	}
 
 	public static function accept_back( $run_id ) {
@@ -1802,9 +1808,16 @@ final class PutLiveTest extends TestCase {
 		self::assertSame( '', self::put( 'go', (string) $click['print'] ) );
 		self::assertSame( 'code', self::click_now()['pro']['part'] );
 
-		// The run begun, begins kept, not in the click.
-		self::keep_click( array( 'pro' => array( 'begins' => time() ) ) );
-		$in    = self::entrance_now();
+		// The run begun, begins kept with the report of the step, not in the click.
+		$in = self::entrance_now();
+		self::keep_click(
+			array(
+				'pro' => array(
+					'begins' => time(),
+					'report' => (string) $in['report']['report_id'],
+				),
+			)
+		);
 		$piece = array_column( $in['pieces'], null, 'n' )[ self::n_of( $in, 'neu2' ) ];
 		$begun = AB_MCP_Transfer::begin_piece( (string) $in['report']['report_id'], (int) $piece['n'], (string) $piece['form'], true );
 		self::assertIsArray( $begun, is_wp_error( $begun ) ? $begun->get_error_message() : '' );
@@ -2199,6 +2212,396 @@ final class PutLiveTest extends TestCase {
 			self::assertStringNotContainsString( 'Your live site is as it was before.', $text );
 		} finally {
 			wp_delete_nav_menu( $menu );
+		}
+	}
+
+	/* -------------------------- after Codex and Prüfstelle 2 on 107682e2 (20.12.) */
+
+	/** A step of the card with the fetcher of a copy of an older version (no environment, no code). */
+	private static function put_older() {
+		return AB_MCP_Put_Live::step( '', '', true, new SyncPickupOlderCopyFetcher() );
+	}
+
+	/** The steps of the page while the click goes on and does not stop, at most $max: how many. */
+	private static function steps_until_end( int $max ): int {
+		for ( $i = 0; $i < $max; $i++ ) {
+			$e = self::click_now();
+			if ( 'take' !== ( $e['phase'] ?? null ) || ! empty( $e['stop'] ) ) {
+				return $i;
+			}
+			self::put();
+		}
+		return $max;
+	}
+
+	/** The entry of the unit ab-it-inaktiv as the report has it, for the list of the attrappe. */
+	private static function unit(): array {
+		return array(
+			'kind'    => 'environment',
+			'subtype' => 'plugin',
+			'ref'     => 'ab-it-inaktiv',
+		);
+	}
+
+	/**
+	 * A after Codex on 107682e2 (Undo, later_of()). Prüft: the pair of the
+	 * page the click put live names an earlier run as its last run, as a
+	 * removal of Pro leaves its pair (set unclear, the run before kept);
+	 * «Undo» takes the page back all the same, sentence 14: no later run
+	 * wrote it.
+	 * Sonst: red at 107682e2, the Undo reads another number as a later run
+	 * and leaves the page live.
+	 */
+	public function testUndoTakesBackWhatAPairWithAnEarlierRunNames(): void {
+		self::new_pages( 1 );
+		$click = self::asked();
+		self::put_live( (string) $click['print'] );
+		$click = self::click_now();
+		self::assertSame( 'done', $click['phase'] );
+		self::assertSame( array( 'neu1' ), self::published() );
+		$runs = self::click_runs( (string) $click['id'] );
+		self::assertCount( 1, $runs );
+		$page = get_page_by_path( 'neu1' );
+		$pair = \AB_MCP_Sync_Pairs::find_live( (string) \AB_MCP_Sync_Anchor::active()['source_id'], 'post', (string) $page->ID );
+		self::assertIsArray( $pair );
+		self::assertSame( $runs[0], (int) $pair['last_run'] );
+		global $wpdb;
+		$wpdb->update( AB_MCP_Sync_Schema::table( 'pairs' ), array( 'last_run' => $runs[0] - 1 ), array( 'id' => (int) $pair['id'] ) ); // phpcs:ignore WordPress.DB
+
+		self::undo_all( (string) $click['print'] );
+		self::assertGreaterThan( 0, (int) self::click_now()['undone'] );
+		self::assertSame( array( $runs[0] => 1 ), self::ways( $runs ) );
+		self::assertSame( array(), self::published() );
+		self::assertStringContainsString( 'Undone. Your live site is as it was before.', self::card() );
+	}
+
+	/**
+	 * A after Codex on 107682e2 (K5, confirmed()). Prüft, with a plugin only
+	 * the copy has, listed by the entrance as a unit: a run of the entrance
+	 * in round 1 makes it on the live site with the files of the copy (its
+	 * runs() say so); in round 2, over a fresh fetching, confirmed() says
+	 * yes for it (its activation as bound.staging.activation), and no once
+	 * the live site holds other files of it.
+	 * Sonst: red at 107682e2, the empty live ref of the question is never
+	 * the one now: confirmed() says no in round 2.
+	 */
+	public function testAUnitTheClickMadeOnTheLiveSiteIsConfirmedForItsNextStep(): void {
+		$b = self::new_pages( 2 );
+		\AB_MCP_IT_Code::clear();
+		try {
+			\AB_MCP_IT_Code::put( 'b', 'plugin', 'ab-it-inaktiv', '1.0.0' );
+			$entry = self::unit();
+			self::entrance(
+				self::listing_of(
+					array(
+						'plugin|ab-it-inaktiv'     => $entry,
+						'post|' . (int) $b['neu2'] => array( 'group' => 'design' ),
+					)
+				)
+			);
+			$take = self::take_piece( 'neu2' );
+			$said = array();
+			PutLiveTestEntrance::$parts['code'] = static function ( array $click, callable $keep ) use ( $take, $entry, &$said ) {
+				if ( 1 !== (int) $click['round'] ) {
+					$said[] = AB_MCP_Put_Live::confirmed( $entry );
+					\AB_MCP_IT_Code::put( 'a', 'plugin', 'ab-it-inaktiv', '1.1.0' );
+					$said[] = AB_MCP_Put_Live::confirmed( $entry );
+					return 'end';
+				}
+				$did = $take( $click, $keep );
+				if ( 'wrote' === $did ) {
+					// The run made the plugin on the live site as well.
+					\AB_MCP_IT_Code::put( 'a', 'plugin', 'ab-it-inaktiv', '1.0.0' );
+					$runs                                      = array_keys( (array) self::click_now()['pro']['runs'] );
+					PutLiveTestEntrance::$wrote[ max( $runs ) ] = array( 'plugin|ab-it-inaktiv' => true );
+				}
+				return $did;
+			};
+			$click = self::asked();
+			self::assertSame( array( '', array() ), array( $click['pro']['list']['plugin|ab-it-inaktiv']['bound']['ref'], $click['pro']['list']['plugin|ab-it-inaktiv']['bound']['live'] ), 'Not on the live site at the question.' );
+			self::put_live( (string) $click['print'] );
+			$click = self::click_now();
+			self::assertSame( 'done', $click['phase'], (string) wp_json_encode( array( $click['held'], $click['pro'] ) ) );
+			self::assertArrayHasKey( 'plugin|ab-it-inaktiv', $click['pro']['took'] );
+			self::assertSame( array( true, false ), $said, 'Made by the click: confirmed with the files of the copy, not with others.' );
+		} finally {
+			\AB_MCP_IT_Code::clear();
+		}
+	}
+
+	/**
+	 * A after Codex on 107682e2 (the line after «Undo»). Prüft: what the
+	 * line says comes from what the way back of a run did, not from its
+	 * preview: a run taken back whole whose preview counted a change on
+	 * the live site (as a name of a setting read as 0 did) says sentence
+	 * 14.
+	 * Sonst: red at 107682e2, «Undone, except for 1 change» after a way back
+	 * that took everything back.
+	 */
+	public function testTheLineAfterUndoSaysWhatItsWayBackDid(): void {
+		self::new_pages( 1 );
+		$click = self::asked();
+		self::put_live( (string) $click['print'] );
+		$click = self::click_now();
+		self::undo_all( (string) $click['print'] );
+		$e = self::click_now();
+		self::assertGreaterThan( 0, (int) $e['undone'] );
+		self::assertSame( array( 'back' ), array_column( $e['undo']['runs'], 'is' ) );
+		self::assertSame( array(), self::published() );
+		self::keep_click( array( 'undo' => array( 'runs' => array( 0 => array( 'changed' => 1 ) ) ) ) );
+		$text = self::card();
+		self::assertStringContainsString( 'Undone. Your live site is as it was before.', $text );
+		self::assertStringNotContainsString( 'Undone, except for', $text );
+	}
+
+	/**
+	 * A1 of Prüfstelle 2 (kept(), undoable()). Prüft, with an entrance whose
+	 * run took the only page over (no chain): the line offers «Undo» while
+	 * the backups of that run are kept; once they are gone (past their
+	 * period, no qualified close), it offers none, «Undo» changes nothing,
+	 * and a new click no longer keeps that click.
+	 * Sonst: red at 107682e2, a click with a run of its entrance is kept
+	 * and offers «Undo» without end.
+	 */
+	public function testAClickWhoseRunsOfTheEntranceLostTheirBackupsIsNotKept(): void {
+		$b = self::new_pages( 1 );
+		self::entrance( self::listing( array( 'post|' . (int) $b['neu1'] ) ) );
+		PutLiveTestEntrance::$parts['code'] = self::take_piece( 'neu1' );
+		$click                              = self::asked();
+		self::put_live( (string) $click['print'] );
+		$click = self::click_now();
+		self::assertSame( 'done', $click['phase'], (string) wp_json_encode( array( $click['held'], $click['pro'] ) ) );
+		self::assertSame( array(), AB_MCP_Transfer_All::put_chains( (string) $click['id'] ), 'No chain.' );
+		$runs = array_keys( (array) $click['pro']['runs'] );
+		self::assertCount( 1, $runs );
+		self::assertStringContainsString( '· Undo', self::card() );
+
+		global $wpdb;
+		$table = AB_MCP_Sync_Schema::table( 'runs' );
+		$wpdb->update( $table, array( 'keep_until' => time() - 60, 'forward_closed_at' => 0 ), array( 'run_id' => (int) $runs[0] ) ); // phpcs:ignore WordPress.DB
+		self::assertSame( 'gone', AB_MCP_Transfer::backups( AB_MCP_Sync_Run::get( (int) $runs[0] ), AB_MCP_Sync_Schema::backup_rows() )['state'] );
+		self::assertStringNotContainsString( '· Undo', self::card() );
+		$said = AB_MCP_Put_Live::undo( (string) $click['print'], true );
+		self::assertInstanceOf( \WP_Error::class, $said );
+		self::assertSame( 'ab_mcp_put_live_stale', $said->get_error_code() );
+		self::assertSame( array( 'neu1' ), self::published() );
+
+		PutLiveTestEntrance::$parts['code'] = null;
+		self::put();
+		wp_cache_delete( AB_MCP_Put_Live::OPTION, 'options' );
+		self::assertCount( 1, (array) get_option( AB_MCP_Put_Live::OPTION, array() ), 'The new click only.' );
+	}
+
+	/**
+	 * B1 of Prüfstelle 2, B after Codex on 107682e2 (since(), a list of
+	 * parts). Prüft, with a plugin only the copy has, listed by the
+	 * entrance as a unit: confirmed() says yes in the step over the report
+	 * of the question; the copy then removes the plugin, and over the report
+	 * of the fresh fetching confirmed() says no (no parts is not a smaller
+	 * list of the same); it waits (sentence 17).
+	 * Sonst: red at 107682e2, the empty list of parts passes the one-sided
+	 * compare: an update confirmed becomes a removal.
+	 */
+	public function testAUnitTheCopyRemovedSinceIsNoLongerConfirmed(): void {
+		self::new_pages( 1 );
+		\AB_MCP_IT_Code::clear();
+		try {
+			\AB_MCP_IT_Code::put( 'b', 'plugin', 'ab-it-inaktiv', '1.0.0' );
+			$entry = self::unit();
+			self::entrance( self::listing_of( array( 'plugin|ab-it-inaktiv' => $entry ) ) );
+			$said = array();
+			$ask  = static function () use ( &$said, $entry ): string {
+				$said[] = AB_MCP_Put_Live::confirmed( $entry );
+				return 'end';
+			};
+			PutLiveTestEntrance::$parts['code']    = $ask;
+			PutLiveTestEntrance::$parts['content'] = $ask;
+			$click                                 = self::asked();
+			self::assertSame( '', self::put( 'go', (string) $click['print'] ) );
+			self::assertSame( array( true ), $said );
+			\AB_MCP_IT_Code::remove( 'b', 'plugin', 'ab-it-inaktiv' );
+			self::put_live( (string) $click['print'], null, false );
+			$click = self::click_now();
+			self::assertSame( 'done', $click['phase'], (string) wp_json_encode( array( $click['held'], $click['pro'] ) ) );
+			self::assertGreaterThan( 1, count( $said ) );
+			self::assertNotContains( true, array_slice( $said, 1 ), 'Gone from the copy: no longer confirmed.' );
+			self::assertStringContainsString( ( 1 + self::UNCLEAR ) . ' changes did not go live.', self::card() );
+		} finally {
+			\AB_MCP_IT_Code::clear();
+		}
+	}
+
+	/**
+	 * B2 of Prüfstelle 2 (context(), sentence 21). Prüft, with a plugin on
+	 * both sites, listed by the entrance as a unit and bound by the question
+	 * with its name on the live site: the rounds fetch from a copy of an
+	 * older version (no environment in the report); at the end the plugin
+	 * is not named as changed on the live site (sentence 21), it waits
+	 * (sentence 17).
+	 * Sonst: red at 107682e2, the empty environment reads as the unit gone
+	 * from both sites, and sentence 21 names it.
+	 */
+	public function testAReportWithoutTheEnvironmentNamesNoUnitAsChangedOnTheLiveSite(): void {
+		self::new_pages( 1 );
+		\AB_MCP_IT_Code::clear();
+		try {
+			\AB_MCP_IT_Code::put( 'a', 'plugin', 'ab-it-inaktiv', '1.0.0' );
+			\AB_MCP_IT_Code::put( 'b', 'plugin', 'ab-it-inaktiv', '1.0.0' );
+			self::entrance( self::listing_of( array( 'plugin|ab-it-inaktiv' => self::unit() ) ) );
+			PutLiveTestEntrance::$parts['code'] = static fn(): string => 'end';
+			$click                              = self::asked();
+			self::assertSame( 'ab-it-inaktiv', $click['pro']['list']['plugin|ab-it-inaktiv']['bound']['ref'] );
+			self::assertSame( '', self::put( 'go', (string) $click['print'] ) );
+			for ( $i = 0; $i < 200 && 'take' === self::click_now()['phase'] && empty( self::click_now()['stop'] ); $i++ ) {
+				self::put_older();
+			}
+			$click = self::click_now();
+			self::assertSame( 'done', $click['phase'], (string) wp_json_encode( array( $click['held'], $click['pro'] ) ) );
+			self::assertSame( array(), $click['named'], 'Not named as changed on the live site.' );
+			self::assertStringNotContainsString( 'Not replaced', self::card() );
+			self::assertStringContainsString( ( 1 + self::UNCLEAR ) . ' changes did not go live.', self::card() );
+		} finally {
+			\AB_MCP_IT_Code::clear();
+		}
+	}
+
+	/**
+	 * B3 of Prüfstelle 2, B after Codex on 107682e2 (pro_found()). Prüft,
+	 * with two new pages and an entrance that lists neu2: a request ended
+	 * while a step of the entrance had begins kept; meanwhile the person
+	 * took neu1 over by hand in its row (a takeover of one piece the list
+	 * does not hold): the next step does not enter that run in the click,
+	 * and «Undo» leaves it.
+	 * Sonst: red at 107682e2, the run of the row is entered as a run of
+	 * the entrance.
+	 */
+	public function testARowTakenOverByHandWhileAStepOfTheEntranceRanIsNotTheClicks(): void {
+		$b = self::new_pages( 2 );
+		self::entrance( self::listing( array( 'post|' . (int) $b['neu2'] ) ) );
+		$first                              = true;
+		$take                               = self::take_piece( 'neu2' );
+		PutLiveTestEntrance::$parts['code'] = static function ( array $click, callable $keep ) use ( &$first, $take ) {
+			if ( $first ) {
+				$first = false;
+				return 'step';
+			}
+			return $take( $click, $keep );
+		};
+		$click = self::asked();
+		self::assertSame( '', self::put( 'go', (string) $click['print'] ) );
+		$in = self::entrance_now();
+		self::keep_click(
+			array(
+				'pro' => array(
+					'begins' => time(),
+					'report' => (string) $in['report']['report_id'],
+				),
+			)
+		);
+		$piece = array_column( $in['pieces'], null, 'n' )[ self::n_of( $in, 'neu1' ) ];
+		$begun = AB_MCP_Transfer::begin_piece( (string) $in['report']['report_id'], (int) $piece['n'], (string) $piece['form'], true );
+		self::assertIsArray( $begun, is_wp_error( $begun ) ? $begun->get_error_message() : '' );
+		$hand = (int) $begun['run_id'];
+		for ( $i = 0; $i < 10 && ! in_array( (string) AB_MCP_Sync_Run::get( $hand )['state'], AB_MCP_Sync_Schema::CLOSED, true ); $i++ ) {
+			AB_MCP_Transfer::go_on( $hand );
+		}
+		self::assertSame( 'closed_done', AB_MCP_Sync_Run::get( $hand )['state'] );
+
+		self::put();
+		self::assertArrayNotHasKey( $hand, (array) self::click_now()['pro']['runs'], 'The run of the row is not the click\'s.' );
+		self::put_live( (string) $click['print'], null, false );
+		$click = self::click_now();
+		self::assertSame( 'done', $click['phase'], (string) wp_json_encode( array( $click['held'], $click['pro'] ) ) );
+		self::assertArrayNotHasKey( $hand, (array) $click['pro']['runs'] );
+		self::undo_all( (string) $click['print'] );
+		self::assertSame( array( $hand => 0 ), self::ways( array( $hand ) ), 'The Undo leaves the run of the row.' );
+		self::assertSame( array( 'neu1' ), self::published() );
+	}
+
+	/**
+	 * B after Codex on 107682e2 (H1 with an entrance). Prüft, with two new
+	 * pages and an entrance whose part code takes neu2 over: after it wrote,
+	 * the chain begins only in a request after the one whose fetching ended,
+	 * never in the same.
+	 * Sonst: red at 107682e2, the request that ends the fetching begins the
+	 * chain and its first piece.
+	 */
+	public function testWithAnEntranceTheChainNeverBeginsInTheRequestOfAFetching(): void {
+		$b = self::new_pages( 2 );
+		self::entrance( self::listing( array( 'post|' . (int) $b['neu2'] ) ) );
+		PutLiveTestEntrance::$parts['code'] = self::take_piece( 'neu2' );
+		$click                              = self::asked();
+		self::assertSame( '', self::put( 'go', (string) $click['print'] ) );
+		$both  = 0;
+		$begun = 0;
+		for ( $i = 0; $i < 200 && 'take' === self::click_now()['phase'] && empty( self::click_now()['stop'] ); $i++ ) {
+			// A request fetches where the click fetches or a fetching of it stands.
+			$e       = self::click_now();
+			$fetches = ! empty( $e['fetch'] ) || ! empty( $e['pro']['fetch'] );
+			$chains  = count( AB_MCP_Transfer_All::put_chains( (string) $click['id'] ) );
+			self::put();
+			$new    = count( AB_MCP_Transfer_All::put_chains( (string) $click['id'] ) ) > $chains;
+			$both  += $new && $fetches ? 1 : 0;
+			$begun += $new ? 1 : 0;
+		}
+		self::assertSame( 'done', self::click_now()['phase'] );
+		self::assertSame( 1, $begun, 'The chain of round 1 began.' );
+		self::assertSame( 0, $both, 'Not in the request whose fetching ended (H1).' );
+		self::assertSame( array( 'neu1', 'neu2' ), self::published() );
+	}
+
+	/**
+	 * B after Codex on 107682e2 (the contract of step()). Prüft: a part of
+	 * the entrance that answers no word of STEPS stops the click (sentence
+	 * 16), asked once, never a step without end.
+	 * Sonst: red at 107682e2, the answer counts as step and the part is
+	 * asked again in every request.
+	 */
+	public function testAnAnswerOfTheEntranceOutsideTheContractStopsTheClick(): void {
+		self::new_pages( 1 );
+		self::entrance( self::listing( array( 'option|blogdescription' ) ) );
+		PutLiveTestEntrance::$parts['code'] = static fn(): string => 'weiter';
+		$click                              = self::asked();
+		self::assertSame( '', self::put( 'go', (string) $click['print'] ) );
+		self::steps_until_end( 20 );
+		$e = self::click_now();
+		self::assertNotEmpty( $e['stop'], 'Stopped.' );
+		self::assertSame( '', (string) $e['held'] );
+		self::assertSame( array( 'code 1' ), self::steps(), 'Asked once.' );
+		self::assertStringContainsString( 'Stopped after 0 of 2 changes.', self::card() );
+	}
+
+	/**
+	 * B after Codex on 107682e2 (confirmed(), the files on the live site
+	 * read now). Prüft, with a plugin on both sites, listed by the entrance
+	 * as a unit: confirmed() says yes in the step of the part code; the
+	 * live site then gets other files of it after the fetching (the report
+	 * still holds the old ones), and confirmed() says no in the same step.
+	 * Sonst: red at 107682e2, confirmed() reads the files of the live site
+	 * only from the report: a change after the fetching would be replaced.
+	 */
+	public function testAUnitTheLiveSiteChangedAfterTheFetchingIsNotConfirmed(): void {
+		self::new_pages( 1 );
+		\AB_MCP_IT_Code::clear();
+		try {
+			\AB_MCP_IT_Code::put( 'a', 'plugin', 'ab-it-inaktiv', '1.0.0' );
+			\AB_MCP_IT_Code::put( 'b', 'plugin', 'ab-it-inaktiv', '1.1.0' );
+			$entry = self::unit();
+			self::entrance( self::listing_of( array( 'plugin|ab-it-inaktiv' => $entry ) ) );
+			$said                               = array();
+			PutLiveTestEntrance::$parts['code'] = static function () use ( &$said, $entry ): string {
+				if ( array() === $said ) {
+					$said[] = AB_MCP_Put_Live::confirmed( $entry );
+					\AB_MCP_IT_Code::put( 'a', 'plugin', 'ab-it-inaktiv', '1.1.0' );
+					$said[] = AB_MCP_Put_Live::confirmed( $entry );
+				}
+				return 'end';
+			};
+			$click = self::asked();
+			self::assertSame( '', self::put( 'go', (string) $click['print'] ) );
+			self::assertSame( array( true, false ), $said );
+		} finally {
+			\AB_MCP_IT_Code::clear();
 		}
 	}
 }

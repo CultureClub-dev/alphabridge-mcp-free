@@ -146,6 +146,9 @@ final class AB_MCP_Put_Live {
 	/** @var array|null The list of the click whose step of the entrance goes on (confirmed()), null outside one. */
 	private static $asked = null;
 
+	/** @var array<string,true> What that click wrote so far, by key (its took; confirmed(), K5). */
+	private static $made = array();
+
 	/** @var array[] What context() read of a report, by report and source (one at a time). */
 	private static $context = array();
 
@@ -424,8 +427,9 @@ final class AB_MCP_Put_Live {
 	/**
 	 * Whether a click can be undone: in phase take (also while it goes on:
 	 * the Undo ends it, H1) or done, with a run of its chains (as long as a
-	 * chain of it is kept, a backup of its runs is) or of its entrance. The
-	 * card offers the button only where it does not go on (undo_status()).
+	 * chain of it is kept, a backup of its runs is) or of its entrance whose
+	 * backup is kept (pro_kept()). The card offers the button only where it
+	 * does not go on (undo_status()).
 	 *
 	 * @param array $e The entry.
 	 * @return bool
@@ -434,7 +438,7 @@ final class AB_MCP_Put_Live {
 		if ( ! in_array( $e['phase'], array( 'take', 'done' ), true ) ) {
 			return false;
 		}
-		if ( array() !== self::pro_runs( $e ) ) {
+		if ( self::pro_kept( $e ) ) {
 			return true;
 		}
 		foreach ( AB_MCP_Transfer_All::put_chains( (string) $e['id'] ) as $chain ) {
@@ -909,6 +913,11 @@ final class AB_MCP_Put_Live {
 						continue;
 					}
 					$entries[ $at ] = $e;
+					if ( $fetched ) {
+						// No piece after a fetching in the same request (H1, B
+						// after Codex on 107682e2): kept, the next request begins it.
+						break;
+					}
 					return self::chain_begin( $entries, $at, $all, $goes );
 				}
 				if ( null === $chain ) {
@@ -996,7 +1005,11 @@ final class AB_MCP_Put_Live {
 		if ( null === $class ) {
 			$said = 'skip';
 		} else {
+			// The report the step goes over stands with begins: a run found by
+			// it names that report (pro_found()).
+			$in                              = self::entrance();
 			$entries[ $at ]['pro']['begins'] = time();
+			$entries[ $at ]['pro']['report'] = is_array( $in ) ? (string) ( $in['report']['report_id'] ?? '' ) : '';
 			if ( ! self::save( $entries ) ) {
 				// Not kept: no step of the entrance (A2 after Codex).
 				$entries[ $at ]['pro']['begins'] = 0;
@@ -1022,10 +1035,12 @@ final class AB_MCP_Put_Live {
 			);
 			// confirmed() answers for the list of this click while its step goes on (F4).
 			self::$asked = $click['list'];
+			self::$made  = $click['took'];
 			try {
 				$said = $class::step( (string) $part, $click, $keep );
 			} finally {
 				self::$asked = null;
+				self::$made  = array();
 			}
 			$entries[ $at ]['pro']['begins'] = 0;
 		}
@@ -1036,7 +1051,14 @@ final class AB_MCP_Put_Live {
 			self::save( $entries );
 			return 'stop';
 		}
-		$said = in_array( $said, self::STEPS, true ) ? $said : 'step';
+		if ( ! in_array( $said, self::STEPS, true ) ) {
+			// No answer of the contract: the click stops (sentence 16), never a
+			// step without end (B after Codex on 107682e2; what was written
+			// stays for the Undo).
+			$entries[ $at ] = self::stopped( self::took( $e ), '' );
+			self::save( $entries );
+			return 'stop';
+		}
 		if ( 'step' !== $said && ! $finish ) {
 			$e['pro']['part']  = 'code' === $part ? 'chain' : '';
 			$e['pro']['fetch'] = 'wrote' === $said;
@@ -1072,9 +1094,13 @@ final class AB_MCP_Put_Live {
 	 * The entry with the run a step of its entrance began after begins and
 	 * a request left before it stood in the click (N2, as AB_MCP_Transfer_All
 	 * finds that of a piece, A1): a run of the person made since, of the
-	 * type push, that the click does not hold yet, entered with the part
-	 * that stands; begins dropped where none was made. A run that does not
-	 * read leaves it as it is. Reads the runs, writes nothing.
+	 * type push, that the click does not hold yet, whose plan names the
+	 * report the step went over (report, kept with begins) and that is no
+	 * takeover of one piece, unless that piece is in the list of the click
+	 * (a row taken over by hand meanwhile is not the click's; B3 of
+	 * Prüfstelle 2, B after Codex on 107682e2), entered with the part that
+	 * stands; begins dropped where none was made. A run that does not read
+	 * leaves it as it is. Reads the runs, writes nothing.
 	 *
 	 * @param array $e The entry.
 	 * @return array
@@ -1088,7 +1114,9 @@ final class AB_MCP_Put_Live {
 		foreach ( AB_MCP_Transfer_All::put_chains( (string) $e['id'] ) as $chain ) {
 			$known += array_flip( array_map( 'intval', (array) $chain['runs'] ) );
 		}
-		$found = AB_MCP_Transfer_All::begun_since( (int) $e['user'], $begins, static fn( array $run ): bool => 'push' === $run['type'] && ! isset( $known[ (int) $run['run_id'] ] ) );
+		$report = (string) ( $e['pro']['report'] ?? '' );
+		$list   = (array) $e['pro']['list'];
+		$found  = AB_MCP_Transfer_All::begun_since( (int) $e['user'], $begins, static fn( array $run ): bool => 'push' === $run['type'] && ! isset( $known[ (int) $run['run_id'] ] ) && '' !== $report && $report === (string) ( $run['plan']['report_id'] ?? '' ) && self::listed_piece( $run, $list ) );
 		if ( is_int( $found ) && $found > 0 ) {
 			$e['pro']['runs'][ $found ] = (string) $e['pro']['part'];
 			$e['pro']['begins']         = 0;
@@ -1099,6 +1127,28 @@ final class AB_MCP_Put_Live {
 	}
 
 	/**
+	 * Whether a run is no takeover of one piece, or one of a piece the list
+	 * of the click holds (by its key kind|ref on staging, as the object of
+	 * its plan names it; pro_found()).
+	 *
+	 * @param array $run  The run.
+	 * @param array $list The list of the click.
+	 * @return bool
+	 */
+	private static function listed_piece( array $run, array $list ) {
+		$n = $run['plan']['selection']['single_item'] ?? null;
+		if ( null === $n ) {
+			return true;
+		}
+		foreach ( (array) ( $run['plan']['objects'] ?? array() ) as $object ) {
+			if ( is_array( $object ) && (int) ( $object['n'] ?? 0 ) === (int) $n && isset( $object['kind'], $object['staging_ref'] ) && isset( $list[ self::key( (string) $object['kind'], (string) $object['staging_ref'] ) ] ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * The runs of the entrance of a click (N5), none without one.
 	 *
 	 * @param array $e The entry.
@@ -1106,6 +1156,37 @@ final class AB_MCP_Put_Live {
 	 */
 	private static function pro_runs( array $e ) {
 		return is_array( $e['pro'] ) ? array_values( array_filter( array_map( 'intval', array_keys( (array) $e['pro']['runs'] ) ) ) ) : array();
+	}
+
+	/**
+	 * Whether a run of the entrance of a click can still go back, by the
+	 * rule by which AB_MCP_Transfer_All::kept_runs() keeps a chain: one the
+	 * Undo of the click did not take back whole whose backups are not gone
+	 * (AB_MCP_Transfer::backups()), or that does not read (A1 of Prüfstelle
+	 * 2: a click is not kept by its runs without end). Reads only.
+	 *
+	 * @param array $e The entry.
+	 * @return bool
+	 */
+	private static function pro_kept( array $e ) {
+		$back = array();
+		foreach ( (array) ( is_array( $e['undo'] ) ? ( $e['undo']['runs'] ?? array() ) : array() ) as $way ) {
+			if ( is_array( $way ) && 'back' === (string) ( $way['is'] ?? '' ) && ! isset( $way['steps'] ) ) {
+				$back[ (int) ( $way['run'] ?? 0 ) ] = true;
+			}
+		}
+		$keep = false;
+		foreach ( self::pro_runs( $e ) as $id ) {
+			if ( isset( $back[ $id ] ) ) {
+				continue;
+			}
+			$keep = false === $keep ? AB_MCP_Sync_Schema::backup_rows() : $keep;
+			$run  = AB_MCP_Sync_Run::get( $id );
+			if ( is_wp_error( $run ) || ( is_array( $run ) && 'gone' !== AB_MCP_Transfer::backups( $run, $keep )['state'] ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -1277,7 +1358,10 @@ final class AB_MCP_Put_Live {
 
 	/**
 	 * The objects a closed run wrote, by key; null while it is open or does
-	 * not read.
+	 * not read. An object without a ref on staging (a font family or face
+	 * removed there, AB_MCP_Sync_Push::font_out()) counts by the ref on
+	 * staging its pair holds, each on its own, never all under one key
+	 * (A after Codex on 107682e2); without one it counts not at all.
 	 *
 	 * @param int $run_id The run.
 	 * @return array<string,true>|null
@@ -1289,8 +1373,16 @@ final class AB_MCP_Put_Live {
 		}
 		$of = array();
 		foreach ( (array) ( $run['plan']['objects'] ?? array() ) as $object ) {
-			if ( is_array( $object ) && isset( $object['seq'], $object['kind'], $object['staging_ref'] ) ) {
-				$of[ (int) $object['seq'] ] = self::key( (string) $object['kind'], (string) $object['staging_ref'] );
+			if ( ! is_array( $object ) || ! isset( $object['seq'], $object['kind'], $object['staging_ref'] ) ) {
+				continue;
+			}
+			$ref = (string) $object['staging_ref'];
+			if ( '' === $ref && (int) ( $object['pair_id'] ?? 0 ) > 0 ) {
+				$pair = AB_MCP_Sync_Pairs::get( (int) $object['pair_id'] );
+				$ref  = is_array( $pair ) ? (string) ( $pair['staging_ref'] ?? '' ) : '';
+			}
+			if ( '' !== $ref ) {
+				$of[ (int) $object['seq'] ] = self::key( (string) $object['kind'], $ref );
 			}
 		}
 		$steps = AB_MCP_Sync_Run::steps( (int) $run_id );
@@ -1480,6 +1572,7 @@ final class AB_MCP_Put_Live {
 			'chain'  => '',
 			'fresh'  => false,
 			'begins' => 0,
+			'report' => '',
 			'runs'   => array(),
 			'took'   => array(),
 			'seen'   => array(),
@@ -1585,10 +1678,14 @@ final class AB_MCP_Put_Live {
 		}
 		if ( $env && false === self::$context[ $id ]['env'] ) {
 			$found = self::$context[ $id ]['found'];
-			$s     = AB_MCP_Sync_Report::environment( (array) ( $found['head']['environment'] ?? array() ) );
-			$l     = is_wp_error( $s ) ? $s : AB_MCP_Sync_Report::live_environment( $found, microtime( true ) );
 			$by    = null;
-			if ( ! is_wp_error( $l ) && is_array( $l['lines'] ) ) {
+			// A report without the environment (a copy of an older version,
+			// or one that gave none) binds no unit: none read, never one gone
+			// from both sites (B2 of Prüfstelle 2).
+			$none = array() === (array) ( $found['head']['environment'] ?? array() );
+			$s    = $none ? null : AB_MCP_Sync_Report::environment( (array) $found['head']['environment'] );
+			$l    = $none || is_wp_error( $s ) ? $s : AB_MCP_Sync_Report::live_environment( $found, microtime( true ) );
+			if ( is_array( $l ) && is_array( $l['lines'] ) ) {
 				$by = array(
 					's' => array(),
 					'l' => array(),
@@ -1633,7 +1730,7 @@ final class AB_MCP_Put_Live {
 		$one  = is_array( $one ) ? $one : array();
 		$cut  = strpos( (string) $key, '|' );
 		$kind = (string) ( $one['kind'] ?? ( false === $cut ? '' : substr( (string) $key, 0, $cut ) ) );
-		$unit = 'environment' === $kind ? (string) ( $one['subtype'] ?? '' ) : ( in_array( $kind, AB_MCP_Sync_Decision::UNIT_KINDS, true ) ? $kind : '' );
+		$unit = self::pro_unit( $key, $one );
 		$ref  = false === $cut ? '' : substr( (string) $key, $cut + 1 );
 		$context = self::context( $in, '' !== $unit );
 		if ( null === $context ) {
@@ -1692,7 +1789,17 @@ final class AB_MCP_Put_Live {
 	 * now (pro_bound()) as the question bound it: on the live site neither
 	 * changed nor gone nor another (live_of(), also a name), on the copy the
 	 * same version and the same of what goes with it, for code each part.
-	 * False outside a step of the entrance, and where it does not read.
+	 * For a unit of code on the live site, also its files there read now,
+	 * whole, as the question bound them (AB_MCP_Sync_Env::unit_hash_now(),
+	 * the hash a plan of the code binds): a change there after the fetching
+	 * is not replaced either (B after Codex on 107682e2). A unit the live
+	 * site lacked at the question that a run of this click made there since
+	 * (the click took its key, runs() of the entrance; K5): on the copy as
+	 * confirmed, on the live site with the files of the copy, now as well;
+	 * its activation as the question confirmed it is bound.staging.activation
+	 * (the one on the live site is what the step changes; A after Codex on
+	 * 107682e2). False outside a step of the entrance, and where it does
+	 * not read.
 	 *
 	 * @param array $entry The entry of the report (kind, subtype, staging ref, live ref, single.with; a unit: kind environment, subtype, ref).
 	 * @return bool
@@ -1705,7 +1812,37 @@ final class AB_MCP_Put_Live {
 		$was    = self::$asked[ $key ]['bound'] ?? null;
 		$source = null;
 		$now    = '' === $key || ! is_array( $was ) ? null : self::pro_bound( $key, $entry, self::entrance(), $source );
-		return is_array( $now ) && '' === self::since( $was, $now );
+		if ( ! is_array( $now ) ) {
+			return false;
+		}
+		$unit = self::pro_unit( $key, $entry );
+		if ( '' !== $unit && '' === (string) ( $was['ref'] ?? '' ) && isset( self::$made[ $key ] ) ) {
+			if ( '' === (string) $now['ref'] || $now['staging'] !== ( $was['staging'] ?? null ) || ( $now['live']['files'] ?? null ) !== ( $was['staging']['files'] ?? null ) ) {
+				return false;
+			}
+			$files = $was['staging']['files'] ?? null;
+		} else {
+			if ( '' !== self::since( $was, $now ) ) {
+				return false;
+			}
+			$files = '' !== $unit && '' !== (string) ( $was['ref'] ?? '' ) ? ( $was['live']['files'] ?? null ) : null;
+		}
+		return null === $files || AB_MCP_Sync_Env::unit_hash_now( $unit, (string) $now['ref'] ) === (string) $files;
+	}
+
+	/**
+	 * The kind of unit of code a thing of the list of an entrance is (kind
+	 * environment with its subtype, or a kind of AB_MCP_Sync_Decision::
+	 * UNIT_KINDS), '' for an object.
+	 *
+	 * @param string $key The key of the list.
+	 * @param array  $one The entry of the list (or of the report).
+	 * @return string
+	 */
+	private static function pro_unit( $key, array $one ) {
+		$cut  = strpos( (string) $key, '|' );
+		$kind = (string) ( $one['kind'] ?? ( false === $cut ? '' : substr( (string) $key, 0, $cut ) ) );
+		return 'environment' === $kind ? (string) ( $one['subtype'] ?? '' ) : ( in_array( $kind, AB_MCP_Sync_Decision::UNIT_KINDS, true ) ? $kind : '' );
 	}
 
 	/**
@@ -1760,7 +1897,10 @@ final class AB_MCP_Put_Live {
 	 * (each of a list such as with must be bound as it is now; one that
 	 * went live meanwhile goes with it no more). A part may be a list of
 	 * hashes (the parts of a unit of code, pro_bound()): one of them that
-	 * does not read on this site is not read there either.
+	 * does not read on this site is not read there either. Such a list
+	 * binds whole, both ways: a unit gone from the copy since (no parts) is
+	 * another, never a smaller list of the same (B1 of Prüfstelle 2, B after
+	 * Codex on 107682e2); only with may hold fewer.
 	 *
 	 * @param array $was What the question bound.
 	 * @param array $now The same read now.
@@ -1773,7 +1913,11 @@ final class AB_MCP_Put_Live {
 		}
 		$out = '';
 		foreach ( $now as $part => $value ) {
-			$held = is_array( $value ) ? array() === array_diff_assoc( $value, (array) ( $was[ $part ] ?? array() ) ) : (string) $value === (string) ( $was[ $part ] ?? '' );
+			if ( is_array( $value ) ) {
+				$held = 'with' === $part ? array() === array_diff_assoc( $value, (array) ( $was[ $part ] ?? array() ) ) : $value === ( $was[ $part ] ?? null );
+			} else {
+				$held = (string) $value === (string) ( $was[ $part ] ?? '' );
+			}
 			if ( ! $held && in_array( $part, self::LIVE, true ) ) {
 				return 'live';
 			}
@@ -1942,7 +2086,8 @@ final class AB_MCP_Put_Live {
 	/**
 	 * The older entries that stay when a new one begins: a click that holds
 	 * others (runs()), and each with a chain «Take over all» still keeps
-	 * or with a run of its entrance (its runs can go back); the others go.
+	 * or with a run of its entrance whose backup is kept (pro_kept(): its
+	 * runs can go back); the others go.
 	 *
 	 * @param array[] $entries The entries, the newest first.
 	 * @return array[]
@@ -1950,7 +2095,7 @@ final class AB_MCP_Put_Live {
 	private static function kept( array $entries ) {
 		$out = array();
 		foreach ( $entries as $one ) {
-			if ( self::runs( $one ) || array() !== self::pro_runs( $one ) || array() !== AB_MCP_Transfer_All::put_chains( (string) $one['id'] ) ) {
+			if ( self::runs( $one ) || array() !== AB_MCP_Transfer_All::put_chains( (string) $one['id'] ) || self::pro_kept( $one ) ) {
 				$out[] = $one;
 			}
 		}

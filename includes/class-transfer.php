@@ -108,6 +108,13 @@ final class AB_MCP_Transfer {
 	const TAKEABLE = array( 'take_over', 'create' );
 
 	/**
+	 * The results of an entry of the report that show a change of the copy
+	 * (stayed(), Pz of «Pro-Klick»): changed, deleted or new there, also
+	 * against a change of this site, and different without a pair.
+	 */
+	const COPY_CHANGED = array( 'changed_on_staging', 'deleted_on_staging', 'conflict', 'deleted_against_changed_live', 'deleted_live_changed_staging', 'only_staging', 'new_both', 'restored_on_staging', 'differs' );
+
+	/**
 	 * The rows with the choice of the staging version whose contents come
 	 * with fetching (P2a of «Paaren», plan-paaren §6: the first 20).
 	 */
@@ -1079,17 +1086,22 @@ final class AB_MCP_Transfer {
 	 * switched or removed there, a conflict of a pair, waiting for an object
 	 * of the same takeover); 1 for every other change of the copy (locked,
 	 * an unclear pair, new on both sites, a unit that differs without a
-	 * pair). Reads only.
+	 * pair). Locked and an unclear pair count only where their result shows
+	 * a change of the copy (COPY_CHANGED): a table of a plugin with the same
+	 * rows and schema on both sites (counted) is locked and no change (A
+	 * after Codex on 107682e2). Reads only.
 	 *
 	 * @param array $entry An entry of the report, no piece.
 	 * @return int
 	 */
 	private static function stayed( array $entry ) {
 		$action = (string) ( $entry['action'] ?? '' );
-		if ( in_array( $action, array( 'take_over', 'create', 'switch', 'switch_theme', 'remove', 'waits' ), true ) || ( 'choose' === $action && 'conflict' === ( $entry['result'] ?? null ) ) ) {
+		$result = $entry['result'] ?? null;
+		if ( in_array( $action, array( 'take_over', 'create', 'switch', 'switch_theme', 'remove', 'waits' ), true ) || ( 'choose' === $action && 'conflict' === $result ) ) {
 			return 2;
 		}
-		return 'locked' === $action || 'choose' === $action || 'differs' === ( $entry['result'] ?? null ) || ( 'pair' === $action && 'equal' !== ( $entry['proposal'] ?? null ) ) ? 1 : 0;
+		$shown = in_array( $result, self::COPY_CHANGED, true );
+		return ( in_array( $action, array( 'locked', 'choose' ), true ) && $shown ) || 'differs' === $result || ( 'pair' === $action && 'equal' !== ( $entry['proposal'] ?? null ) ) ? 1 : 0;
 	}
 
 	/**

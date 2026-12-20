@@ -307,11 +307,13 @@ final class PutLivePageTest extends TestCase {
 	 * versions and what is removed by name (escaped), how many changes stay
 	 * as they are with the way to «More settings» → «Takeover», and what
 	 * Undo puts back, without Pz; one of each in the singular. Without an
-	 * entrance, where Pro is offered, Pz with «Get Pro» and the same
+	 * entrance, where Pro is offered, Pz as the small card about Pro (its
+	 * bold line and «Get Pro»; Thomas 19.12. 23:42:49) and the same
 	 * sentence of what stays; where Pro runs no Pz; with nothing that stays
 	 * or would go neither sentence. While the click goes on, sentence 9
 	 * counts what the entrance listed beside the pieces (p).
-	 * Sonst: red at d5c0219a, the question says nothing beside the pieces.
+	 * Sonst: red at d5c0219a, the question says nothing beside the pieces;
+	 * red at 107682e2, Pz a line of small print with a link.
 	 */
 	public function testTheQuestionSaysWhatElseGoesLiveAndWhatStays(): void {
 		$asks = static fn( array $over ): string => AB_MCP_Transfer_View::put_html( self::view( array( 'click' => self::click( array_replace( array( 'phase' => 'confirm', 'n' => 2, 'm' => 0 ), $over ) ) ) ) );
@@ -363,7 +365,7 @@ final class PutLivePageTest extends TestCase {
 				'more' => 2,
 			)
 		);
-		self::assertMatchesRegularExpression( '#<p class="ab-ready__small">With Pro, 2 more changes \(design, plugins, settings\) go live with this button\. <a href="https://checkout\.freemius\.com/[^"]+" target="_blank" rel="noopener">Get Pro#', $html );
+		self::assertMatchesRegularExpression( '#<div class="ab-prohint"><p class="ab-prohint__line"><strong>With Pro, 2 more changes \(design, plugins, settings\) go live with this button\.</strong></p><a class="ab-prohint__cta" href="https://checkout\.freemius\.com/[^"]+" target="_blank" rel="noopener">Get Pro#', $html, 'Pz as the small card about Pro: the bold line and «Get Pro» (Thomas 19.12.).' );
 		self::assertStringContainsString( 'go live with this button. Get Pro (opens in a new tab) 3 changes stay as they are on the live site. See why under More settings → Takeover. Yes, put live', self::text( $html ) );
 		self::assertStringNotContainsString( 'Undo puts files', self::text( $html ) );
 		self::assertStringContainsString( 'With Pro, 1 more change (design, plugins, settings) goes live with this button.', self::text( $asks( array( 'more' => 1 ) ) ) );
@@ -386,6 +388,43 @@ final class PutLivePageTest extends TestCase {
 
 		// While the click goes on, sentence 9 counts p beside n.
 		self::assertStringContainsString( 'Putting live… 3 of 14', self::text( AB_MCP_Transfer_View::put_html( self::view( array( 'click' => self::click( array( 'p' => 2 ) ) ) ) ) ) );
+	}
+
+	/**
+	 * A after Codex on 107682e2 (Pz and the sentence of what stays). Prüft:
+	 * an entry that is no piece counts as a change of the copy only where
+	 * its result shows one: a locked table of a plugin with the same rows
+	 * and schema on both sites (counted) counts nothing, nor one read on one
+	 * side only or only on the live site, nor an unclear pair; locked and
+	 * differing, or only on the copy, it stays (1); what a takeover writes
+	 * would go with Pro (2).
+	 * Sonst: red at 107682e2, the unchanged table counts as a change that
+	 * stays.
+	 */
+	public function testOnlyAChangeTheCopyShowsCountsAsStaying(): void {
+		$stayed = new ReflectionMethod( \AB_MCP_Transfer::class, 'stayed' );
+		$entry  = static fn( string $action, ?string $result ): array => array(
+			'kind'    => 'environment',
+			'subtype' => 'table',
+			'ref'     => 'wp_ab_it_tabelle',
+			'action'  => $action,
+			'result'  => $result,
+		);
+		foreach ( array(
+			array( 'locked', 'counted', 0 ),
+			array( 'locked', 'not_compared', 0 ),
+			array( 'locked', 'only_live', 0 ),
+			array( 'locked', null, 0 ),
+			array( 'choose', 'unclear', 0 ),
+			array( 'locked', 'differs', 1 ),
+			array( 'locked', 'only_staging', 1 ),
+			array( 'locked', 'changed_on_staging', 1 ),
+			array( 'none', 'equal', 0 ),
+			array( 'create', 'only_staging', 2 ),
+			array( 'choose', 'conflict', 2 ),
+		) as $one ) {
+			self::assertSame( $one[2], $stayed->invoke( null, $entry( $one[0], $one[1] ) ), $one[0] . ' ' . (string) $one[1] );
+		}
 	}
 
 	/**

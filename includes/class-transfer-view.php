@@ -819,10 +819,11 @@ final class AB_MCP_Transfer_View {
 				$said[] = sprintf( __( 'Removed from the live site (kept in a backup): %s.', 'alphabridge-mcp' ), implode( ', ', $gone ) );
 			}
 			$html .= array() === $said ? '' : '<p>' . esc_html( implode( ' ', $said ) ) . '</p>';
-		} elseif ( $more > 0 && class_exists( 'AB_MCP_Admin' ) && AB_MCP_Admin::pro_offered() ) {
+		} elseif ( $more > 0 && class_exists( 'AB_MCP_Admin' ) ) {
+			// Pz as the small card about Pro: the bold line and «Get Pro»,
+			// nothing where Pro runs (Thomas 19.12.2026 23:42:49).
 			/* translators: %d: changes that go live with Pro beside the pages, posts and images. */
-			$html .= '<p class="ab-ready__small">' . esc_html( sprintf( _n( 'With Pro, %d more change (design, plugins, settings) goes live with this button.', 'With Pro, %d more changes (design, plugins, settings) go live with this button.', $more, 'alphabridge-mcp' ), $more ) );
-			$html .= ' <a href="' . esc_url( AB_MCP_Admin::PRO_CHECKOUT . '?billing_cycle=annual' ) . '" target="_blank" rel="noopener">' . esc_html__( 'Get Pro', 'alphabridge-mcp' ) . '<span class="screen-reader-text"> ' . esc_html__( '(opens in a new tab)', 'alphabridge-mcp' ) . '</span></a></p>';
+			$html .= AB_MCP_Admin::pro_hint_html( sprintf( _n( 'With Pro, %d more change (design, plugins, settings) goes live with this button.', 'With Pro, %d more changes (design, plugins, settings) go live with this button.', $more, 'alphabridge-mcp' ), $more ) );
 		}
 		if ( $stay > 0 ) {
 			/* translators: %d: changes of the copy that stay as they are on the live site. */
