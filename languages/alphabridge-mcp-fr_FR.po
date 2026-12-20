@@ -12884,23 +12884,23 @@ msgstr "Rien n’a été modifié : les points de restauration de cette copie de
 
 # «Back to» a restore point (S1-2, part 2a).
 #, php-format
-msgid "Incomplete: a change on %s could not be recorded. You cannot go back to this point. Remove it with ✕ on the page AlphaBridge → Staging."
-msgstr "Incomplet : une modification du %s n’a pas pu être enregistrée. Vous ne pouvez pas revenir à ce point. Supprimez-le avec ✕ sur la page AlphaBridge → Staging."
+msgid "Going back did not work: a change on %s was not recorded. Nothing was changed. Remove this restore point with ✕ under AlphaBridge → Staging."
+msgstr "Le retour en arrière n’a pas fonctionné : une modification du %s n’a pas été enregistrée. Rien n’a été modifié. Supprimez ce point de restauration avec ✕ sous AlphaBridge → Staging."
 
-msgid "Nothing was changed: going back did not finish, so the copy is as it was before your click. Try again on the page AlphaBridge → Staging."
-msgstr "Rien n’a été modifié : le retour en arrière ne s’est pas terminé, la copie est donc comme avant votre clic. Réessayez sur la page AlphaBridge → Staging."
+msgid "Going back did not work. Nothing was changed. Try again under AlphaBridge → Staging."
+msgstr "Le retour en arrière n’a pas fonctionné. Rien n’a été modifié. Réessayez sous AlphaBridge → Staging."
 
-msgid "Nothing was changed: a saved state of this restore point cannot be read or put back. Remove the point with ✕ on the page AlphaBridge → Staging."
-msgstr "Rien n’a été modifié : un état enregistré de ce point de restauration ne peut pas être lu ni réécrit. Supprimez le point avec ✕ sur la page AlphaBridge → Staging."
+msgid "Going back did not work: part of this restore point cannot be put back. Nothing was changed. Remove the point with ✕ under AlphaBridge → Staging."
+msgstr "Le retour en arrière n’a pas fonctionné : une partie de ce point de restauration ne peut pas être remise en place. Rien n’a été modifié. Supprimez le point avec ✕ sous AlphaBridge → Staging."
 
 #, php-format
-msgid "Nothing was changed: going back to this point covers %d change, more than this server can take back in one go. Use your host's staging function to make a new staging copy of your live site, and work on that one."
-msgid_plural "Nothing was changed: going back to this point covers %d changes, more than this server can take back in one go. Use your host's staging function to make a new staging copy of your live site, and work on that one."
-msgstr[0] "Rien n’a été modifié : revenir à ce point porte sur %d modification, plus que ce serveur ne peut annuler en une fois. Utilisez la fonction de staging de votre hébergeur pour créer une nouvelle copie de staging de votre site en ligne, et travaillez sur celle-ci."
-msgstr[1] "Rien n’a été modifié : revenir à ce point porte sur %d modifications, plus que ce serveur ne peut annuler en une fois. Utilisez la fonction de staging de votre hébergeur pour créer une nouvelle copie de staging de votre site en ligne, et travaillez sur celle-ci."
+msgid "Going back did not work: it covers %d change, more than this server can manage in one go. Nothing was changed. Use your host's staging function to make a new staging copy of your live site, and work on that one."
+msgid_plural "Going back did not work: it covers %d changes, more than this server can manage in one go. Nothing was changed. Use your host's staging function to make a new staging copy of your live site, and work on that one."
+msgstr[0] "Le retour en arrière n’a pas fonctionné : il porte sur %d modification, plus que ce serveur ne peut traiter en une fois. Rien n’a été modifié. Utilisez la fonction de staging de votre hébergeur pour créer une nouvelle copie de staging de votre site en ligne, et travaillez sur celle-ci."
+msgstr[1] "Le retour en arrière n’a pas fonctionné : il porte sur %d modifications, plus que ce serveur ne peut traiter en une fois. Rien n’a été modifié. Utilisez la fonction de staging de votre hébergeur pour créer une nouvelle copie de staging de votre site en ligne, et travaillez sur celle-ci."
 
-msgid "It is not clear yet whether going back finished: the database stopped answering. Wait a minute, then reload this page; this card then shows what happened."
-msgstr "On ne sait pas encore si le retour en arrière s’est terminé : la base de données ne répondait plus. Attendez une minute, puis rechargez cette page ; cette carte montrera alors ce qui s’est passé."
+msgid "It is not clear yet whether going back finished. Wait a minute, then reload this page. The card then shows what happened."
+msgstr "On ne sait pas encore si le retour en arrière s’est terminé. Attendez une minute, puis rechargez cette page. La carte montrera alors ce qui s’est passé."
 
 # «Back to» a restore point: the button, its question and what the card says after it (S1-2, part 2b).
 
@@ -12937,29 +12937,32 @@ msgid_plural "%d changes cannot be taken back and stay."
 msgstr[0] "%d modification ne peut pas être annulée et reste."
 msgstr[1] "%d modifications ne peuvent pas être annulées et restent."
 
-msgid "Restore points saved after it are removed. This cannot be undone."
-msgstr "Les points de restauration enregistrés après celui-ci sont supprimés. Cette action est irréversible."
+msgid "Restore points saved later are removed. This cannot be undone."
+msgstr "Les points de restauration enregistrés plus tard sont supprimés. Cette action est irréversible."
+
+msgid "What is not taken back"
+msgstr "Ce qui n’est pas annulé"
 
 #, php-format
-msgid "Back to %1$s. Put back as they were then: %2$d. Moved to the trash: %3$d."
-msgstr "Retour à %1$s. Remis comme alors : %2$d. Mis à la corbeille : %3$d."
+msgid "Done: the copy is back at %1$s. Put back: %2$d. Moved to the trash: %3$d."
+msgstr "Terminé : la copie est revenue à %1$s. Remis en place : %2$d. Mis à la corbeille : %3$d."
 
 #, php-format
-msgid "Back to %1$s. Put back as they were then: %2$d. Moved to the trash: %3$d. Left as they are: %4$d (new or deleted images, new pages and posts on a site without trash, or pages and posts changed directly in the database)."
-msgstr "Retour à %1$s. Remis comme alors : %2$d. Mis à la corbeille : %3$d. Laissés tels quels : %4$d (images nouvelles ou supprimées, nouvelles pages et nouveaux articles sur un site sans corbeille, ou pages et articles modifiés directement dans la base de données)."
+msgid "Done: the copy is back at %1$s. Put back: %2$d. Moved to the trash: %3$d. Stayed as they are: %4$d. These can be new or deleted images, new pages and posts if the trash is turned off, or pages and posts changed straight in the database."
+msgstr "Terminé : la copie est revenue à %1$s. Remis en place : %2$d. Mis à la corbeille : %3$d. Restés tels quels : %4$d. Il peut s’agir d’images nouvelles ou supprimées, de nouvelles pages et de nouveaux articles si la corbeille est désactivée, ou de pages et d’articles modifiés directement dans la base de données."
 
 #, php-format
 msgid "Going back to %s …"
 msgstr "Retour à %s en cours …"
 
-msgid "Not taken back: image files, plugins, themes, users, comments, orders and the sales counts of products, and settings and categories the AI did not change."
-msgstr "Non annulé : les fichiers d’images, les extensions, les thèmes, les utilisateurs, les commentaires, les commandes et les chiffres de vente des produits, ainsi que les réglages et catégories que l’IA n’a pas modifiés."
+msgid "Not taken back: image files, plugins, themes, users, comments, orders and the sales numbers of products. Settings and categories go back only where the AI changed them."
+msgstr "Non annulé : les fichiers d’images, les extensions, les thèmes, les utilisateurs, les commentaires, les commandes et les chiffres de vente des produits. Les réglages et les catégories ne reviennent en arrière que là où l’IA les a modifiés."
 
-msgid "Orders placed on the copy stay; cancelling one afterwards puts its stock back on top."
-msgstr "Les commandes passées sur la copie restent ; si vous en annulez une ensuite, son stock est rajouté par-dessus."
+msgid "Orders placed on the copy stay. If you cancel one of them later, its items go back into stock a second time."
+msgstr "Les commandes passées sur la copie restent. Si vous en annulez une plus tard, ses articles reviennent une seconde fois dans le stock."
 
-msgid "Changes that plugins write directly to the database stay as they are, unless the same item was also changed through WordPress; then it goes back as a whole. Pages and posts added directly to the database since then also go to the trash, where you can restore them. On a site without trash, new pages and posts stay as they are."
-msgstr "Ce que des extensions écrivent directement dans la base de données reste tel quel, sauf si le même élément a aussi été modifié via WordPress ; il revient alors en entier. Les pages et articles créés directement dans la base de données depuis vont aussi à la corbeille, où vous pouvez les restaurer. Sur un site sans corbeille, les nouvelles pages et les nouveaux articles restent tels quels."
+msgid "Some plugins write changes straight into the database. Those changes stay. If the same page, post or product was also changed in WordPress, it goes back completely. Pages and posts added straight into the database since then also go to the trash. You can restore them from there. If the trash is turned off on this copy, new pages and posts stay."
+msgstr "Certaines extensions écrivent des modifications directement dans la base de données. Ces modifications restent. Si la même page, le même article ou le même produit a aussi été modifié dans WordPress, il revient entièrement en arrière. Les pages et articles ajoutés directement dans la base de données depuis vont aussi à la corbeille. Vous pouvez les y restaurer. Si la corbeille est désactivée sur cette copie, les nouvelles pages et les nouveaux articles restent."
 
 msgid "Do not edit the copy until this is done."
 msgstr "Ne modifiez rien sur la copie tant que ce n’est pas terminé."

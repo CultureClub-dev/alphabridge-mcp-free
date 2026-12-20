@@ -736,16 +736,17 @@ final class RestorePointsCardTest extends TestCase {
 			'Nothing was changed on the copy after ' . $when . '.',
 			'Your live site is not touched.',
 			'Pages and posts made since then go to the trash. New images stay in the media library.',
-			'Restore points saved after it are removed. This cannot be undone.',
-			'Not taken back: image files, plugins, themes, users, comments, orders and the sales counts of products, and settings and categories the AI did not change.',
-			'Orders placed on the copy stay; cancelling one afterwards puts its stock back on top.',
-			'Changes that plugins write directly to the database stay as they are, unless the same item was also changed through WordPress; then it goes back as a whole. Pages and posts added directly to the database since then also go to the trash, where you can restore them. On a site without trash, new pages and posts stay as they are.',
+			'Restore points saved later are removed. This cannot be undone.',
+			'Not taken back: image files, plugins, themes, users, comments, orders and the sales numbers of products. Settings and categories go back only where the AI changed them.',
+			'Orders placed on the copy stay. If you cancel one of them later, its items go back into stock a second time.',
+			'Some plugins write changes straight into the database. Those changes stay. If the same page, post or product was also changed in WordPress, it goes back completely. Pages and posts added straight into the database since then also go to the trash. You can restore them from there. If the trash is turned off on this copy, new pages and posts stay.',
 			'Do not edit the copy until this is done.',
 			'Yes, go back',
 		) as $sentence ) {
 			self::assertStringContainsString( $sentence, $text );
 		}
 		self::assertMatchesRegularExpression( '/<button type="submit" form="ab-rp-back-1" name="confirm" value="1" class="ab-btn">Yes, go back<\/button>/', $html, '«Yes, go back» sends the form of that point with the field.' );
+		self::assertMatchesRegularExpression( '/<details class="ab-rp__more"><summary>What is not taken back<\/summary><p>Not taken back: [^<]+ If the trash is turned off on this copy, new pages and posts stay\.<\/p><\/details><p><strong>Do not edit the copy/', $html, '(a): 48, 48c and 48b folded under «What is not taken back», 54 visible after it.' );
 	}
 
 	public function testAnIncompletePointGoesNowhereAndSays46(): void {
@@ -757,7 +758,7 @@ final class RestorePointsCardTest extends TestCase {
 		self::assertSame( 0, substr_count( $this->card(), 'value="nonce-ab_mcp_restore_point_back_2"' ), 'No «Back to» on an incomplete point.' );
 		$before = $this->db->row;
 		self::assertSame( 'rp_said', $this->back( 2, true ) );
-		self::assertStringContainsString( 'Incomplete: a change on', self::notice_of( 'rp_said' ), 'Sentence 46.' );
+		self::assertStringContainsString( 'Going back did not work: a change on', self::notice_of( 'rp_said' ), 'Sentence 46.' );
 		self::assertSame( $before, $this->db->row, 'Nothing was written.' );
 		self::assertSame( 0, $this->db->held, 'The point lock is free again.' );
 	}
@@ -776,7 +777,7 @@ final class RestorePointsCardTest extends TestCase {
 		$before         = $this->db->row;
 		$this->db->busy = true;
 		self::assertSame( 'rp_said', $this->back( 1, true ) );
-		self::assertSame( 'Another change is running on this copy right now. Wait a minute, then try again.', self::notice_of( 'rp_said' ), 'Sentence 55.' );
+		self::assertSame( 'That did not work: something else is running on this copy right now. Nothing was changed. Wait a minute, then try again.', self::notice_of( 'rp_said' ), 'Sentence 55.' );
 		self::assertSame( '', self::notice_of( 'rp_said' ), 'Said once.' );
 		self::assertSame( $before, $this->db->row, 'Nothing was written.' );
 	}
@@ -805,7 +806,7 @@ final class RestorePointsCardTest extends TestCase {
 		self::assertSame( 'rp_busy', $this->save(), 'A point is not saved meanwhile (sentence 55).' );
 		self::assertSame( 'rp_stale', $this->remove( 2, true ), '✕ does nothing meanwhile.' );
 		self::assertSame( 'rp_said', $this->back( 2, true ) );
-		self::assertSame( 'Another change is running on this copy right now. Wait a minute, then try again.', self::notice_of( 'rp_said' ), 'Nor a second «Back to».' );
+		self::assertSame( 'That did not work: something else is running on this copy right now. Nothing was changed. Wait a minute, then try again.', self::notice_of( 'rp_said' ), 'Nor a second «Back to».' );
 		$answer = $this->tool();
 		self::assertInstanceOf( WP_Error::class, $answer );
 		self::assertSame( 'Nothing was changed: another change is running on this staging copy right now, for example going back to a restore point. Wait a minute, then call this tool again.', $answer->get_error_message(), 'The AI waits: sentence 37.' );
@@ -815,7 +816,7 @@ final class RestorePointsCardTest extends TestCase {
 
 		// Its time over without a result: sentence 49, and the AI runs again.
 		$this->store( array( 'going' => array( 'run' => 'r1', 'until' => time() - 1, 'point' => 1, 'time' => $time ) ) );
-		self::assertStringContainsString( 'Nothing was changed: going back did not finish, so the copy is as it was before your click. Try again on the page AlphaBridge → Staging.', self::text( $this->card() ), 'Sentence 49.' );
+		self::assertStringContainsString( 'Going back did not work. Nothing was changed. Try again under AlphaBridge → Staging.', self::text( $this->card() ), 'Sentence 49.' );
 		self::assertSame( array( 'updated' => true ), $this->tool() );
 	}
 
@@ -835,12 +836,12 @@ final class RestorePointsCardTest extends TestCase {
 			'kept'    => 0,
 		);
 		$this->store( array( 'result' => $result ) );
-		self::assertStringContainsString( 'Back to ' . $when . '. Put back as they were then: 4. Moved to the trash: 1.', self::text( $this->card() ), 'Sentence 30.' );
+		self::assertStringContainsString( 'Done: the copy is back at ' . $when . '. Put back: 4. Moved to the trash: 1.', self::text( $this->card() ), 'Sentence 30.' );
 		$result['kept'] = 3;
 		$this->store( array( 'result' => $result ) );
-		self::assertStringContainsString( 'Back to ' . $when . '. Put back as they were then: 4. Moved to the trash: 1. Left as they are: 3 (new or deleted images, new pages and posts on a site without trash, or pages and posts changed directly in the database).', self::text( $this->card() ), 'Sentence 32.' );
+		self::assertStringContainsString( 'Done: the copy is back at ' . $when . '. Put back: 4. Moved to the trash: 1. Stayed as they are: 3. These can be new or deleted images, new pages and posts if the trash is turned off, or pages and posts changed straight in the database.', self::text( $this->card() ), 'Sentence 32.' );
 		self::assertSame( 'rp_saved', $this->save() );
-		self::assertStringNotContainsString( 'Put back as they were then', self::text( $this->card() ), 'A point saved by hand closes the note.' );
+		self::assertStringNotContainsString( 'Done: the copy is back at', self::text( $this->card() ), 'A point saved by hand closes the note.' );
 	}
 
 	public function testTheBuild(): void {

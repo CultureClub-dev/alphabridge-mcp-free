@@ -4017,28 +4017,33 @@ final class AB_MCP_Restore_Points {
 	private static function refusal( array $done ) {
 		switch ( $done['why'] ) {
 			case 'role':
-				return new WP_Error( 'ab_mcp_restore_not_staging', __( 'Nothing was changed: restore points work only on a staging copy. On your live site, the page AlphaBridge → Staging shows how to make one.', 'alphabridge-mcp' ) );
+				return new WP_Error( 'ab_mcp_restore_not_staging', __( 'That did not work: restore points exist only on a staging copy. Nothing was changed. On your live site, AlphaBridge → Staging shows how to make one.', 'alphabridge-mcp' ) );
 			case 'stale':
-				return new WP_Error( 'ab_mcp_restore_stale', __( 'Nothing was changed: the page was out of date. Open the page AlphaBridge → Staging again and click there.', 'alphabridge-mcp' ) );
+				return new WP_Error( 'ab_mcp_restore_stale', __( 'This page was out of date. Nothing was changed. Open AlphaBridge → Staging again and try again.', 'alphabridge-mcp' ) );
 			case 'unread':
 				return new WP_Error( 'ab_mcp_restore_state_unread', __( 'Something went wrong. Please reload and try again.', 'alphabridge-mcp' ) );
 			case 'busy':
-				return new WP_Error( 'ab_mcp_restore_point_busy', __( 'Another change is running on this copy right now. Wait a minute, then try again.', 'alphabridge-mcp' ) );
+				return new WP_Error( 'ab_mcp_restore_point_busy', __( 'That did not work: something else is running on this copy right now. Nothing was changed. Wait a minute, then try again.', 'alphabridge-mcp' ) );
 			case 'engine':
-				/* translators: 1: name of a database table, 2: its engine (MyISAM, for example). */
-				return new WP_Error( 'ab_mcp_restore_engine', sprintf( __( 'Restore points need database tables of the type InnoDB. On this copy, %1$s is of the type %2$s. Ask your host to convert it (ALTER TABLE %1$s ENGINE=InnoDB).', 'alphabridge-mcp' ), $done['table'], $done['engine'] ) );
+				// The line for the person, then the line for the host.
+				return new WP_Error(
+					'ab_mcp_restore_engine',
+					__( 'Restore points do not work on this copy yet. Ask your host for help, then reload this page.', 'alphabridge-mcp' ) . ' '
+					/* translators: 1: name of a database table, 2: its engine (MyISAM, for example). */
+					. sprintf( __( 'For your host: the database table %1$s uses %2$s. Restore points need InnoDB (ALTER TABLE %1$s ENGINE=InnoDB).', 'alphabridge-mcp' ), $done['table'], $done['engine'] )
+				);
 			case 'incomplete':
 				/* translators: %s: date and time of the change that could not be recorded. */
-				return new WP_Error( 'ab_mcp_restore_incomplete', sprintf( __( 'Incomplete: a change on %s could not be recorded. You cannot go back to this point. Remove it with ✕ on the page AlphaBridge → Staging.', 'alphabridge-mcp' ), self::when( $done['at'] ) ) );
+				return new WP_Error( 'ab_mcp_restore_incomplete', sprintf( __( 'Going back did not work: a change on %s was not recorded. Nothing was changed. Remove this restore point with ✕ under AlphaBridge → Staging.', 'alphabridge-mcp' ), self::when( $done['at'] ) ) );
 			case 'image':
-				return new WP_Error( 'ab_mcp_restore_image', __( 'Nothing was changed: a saved state of this restore point cannot be read or put back. Remove the point with ✕ on the page AlphaBridge → Staging.', 'alphabridge-mcp' ) );
+				return new WP_Error( 'ab_mcp_restore_image', __( 'Going back did not work: part of this restore point cannot be put back. Nothing was changed. Remove the point with ✕ under AlphaBridge → Staging.', 'alphabridge-mcp' ) );
 			case 'time':
 				/* translators: %d: changes going back covers (those taken back and those that stay, as the question before the click counts them). */
-				return new WP_Error( 'ab_mcp_restore_too_big', sprintf( _n( 'Nothing was changed: going back to this point covers %d change, more than this server can take back in one go. Use your host\'s staging function to make a new staging copy of your live site, and work on that one.', 'Nothing was changed: going back to this point covers %d changes, more than this server can take back in one go. Use your host\'s staging function to make a new staging copy of your live site, and work on that one.', $done['count'], 'alphabridge-mcp' ), $done['count'] ) );
+				return new WP_Error( 'ab_mcp_restore_too_big', sprintf( _n( 'Going back did not work: it covers %d change, more than this server can manage in one go. Nothing was changed. Use your host\'s staging function to make a new staging copy of your live site, and work on that one.', 'Going back did not work: it covers %d changes, more than this server can manage in one go. Nothing was changed. Use your host\'s staging function to make a new staging copy of your live site, and work on that one.', $done['count'], 'alphabridge-mcp' ), $done['count'] ) );
 			case 'unclear':
-				return new WP_Error( 'ab_mcp_restore_unclear', __( 'It is not clear yet whether going back finished: the database stopped answering. Wait a minute, then reload this page; this card then shows what happened.', 'alphabridge-mcp' ) );
+				return new WP_Error( 'ab_mcp_restore_unclear', __( 'It is not clear yet whether going back finished. Wait a minute, then reload this page. The card then shows what happened.', 'alphabridge-mcp' ) );
 		}
-		return new WP_Error( 'ab_mcp_restore_not_finished', __( 'Nothing was changed: going back did not finish, so the copy is as it was before your click. Try again on the page AlphaBridge → Staging.', 'alphabridge-mcp' ) );
+		return new WP_Error( 'ab_mcp_restore_not_finished', __( 'Going back did not work. Nothing was changed. Try again under AlphaBridge → Staging.', 'alphabridge-mcp' ) );
 	}
 
 	/**

@@ -91,13 +91,13 @@ final class RestorePointsBackTest extends TestCase {
 	private const WAIT = 20;
 
 	/** Sentence 49. */
-	private const NOT_FINISHED = 'Nothing was changed: going back did not finish, so the copy is as it was before your click. Try again on the page AlphaBridge → Staging.';
+	private const NOT_FINISHED = 'Going back did not work. Nothing was changed. Try again under AlphaBridge → Staging.';
 
 	/** Sentence 50. */
-	private const CANNOT_PUT_BACK = 'Nothing was changed: a saved state of this restore point cannot be read or put back. Remove the point with ✕ on the page AlphaBridge → Staging.';
+	private const CANNOT_PUT_BACK = 'Going back did not work: part of this restore point cannot be put back. Nothing was changed. Remove the point with ✕ under AlphaBridge → Staging.';
 
 	/** Sentence 53. */
-	private const UNCLEAR = 'It is not clear yet whether going back finished: the database stopped answering. Wait a minute, then reload this page; this card then shows what happened.';
+	private const UNCLEAR = 'It is not clear yet whether going back finished. Wait a minute, then reload this page. The card then shows what happened.';
 
 	protected function setUp(): void {
 		global $wpdb;
@@ -365,7 +365,7 @@ final class RestorePointsBackTest extends TestCase {
 		$run['until'] = time() + 1;
 		self::refused(
 			'ab_mcp_restore_too_big',
-			'Nothing was changed: going back to this point covers 3 changes, more than this server can take back in one go. Use your host\'s staging function to make a new staging copy of your live site, and work on that one.',
+			'Going back did not work: it covers 3 changes, more than this server can manage in one go. Nothing was changed. Use your host\'s staging function to make a new staging copy of your live site, and work on that one.',
 			AB_MCP_Restore_Points::go_back( $ids['point'], $run )
 		);
 		self::assertSame( $before, self::everything() );
@@ -418,7 +418,7 @@ final class RestorePointsBackTest extends TestCase {
 			$before = self::everything();
 			self::refused(
 				'ab_mcp_restore_engine',
-				sprintf( 'Restore points need database tables of the type InnoDB. On this copy, %1$s is of the type %2$s. Ask your host to convert it (ALTER TABLE %1$s ENGINE=InnoDB).', $wpdb->termmeta, 'MyISAM' ),
+				sprintf( 'Restore points do not work on this copy yet. Ask your host for help, then reload this page. For your host: the database table %1$s uses %2$s. Restore points need InnoDB (ALTER TABLE %1$s ENGINE=InnoDB).', $wpdb->termmeta, 'MyISAM' ),
 				AB_MCP_Restore_Points::go_back( $ids['point'], self::a_run() )
 			);
 			self::assertSame( $before, self::everything() );
@@ -813,7 +813,7 @@ final class RestorePointsBackTest extends TestCase {
 			$before = self::everything();
 			self::refused(
 				'ab_mcp_restore_engine',
-				sprintf( 'Restore points need database tables of the type InnoDB. On this copy, %1$s is of the type %2$s. Ask your host to convert it (ALTER TABLE %1$s ENGINE=InnoDB).', $wpdb->comments, 'MyISAM' ),
+				sprintf( 'Restore points do not work on this copy yet. Ask your host for help, then reload this page. For your host: the database table %1$s uses %2$s. Restore points need InnoDB (ALTER TABLE %1$s ENGINE=InnoDB).', $wpdb->comments, 'MyISAM' ),
 				AB_MCP_Restore_Points::go_back( $ids['point'], self::a_run() )
 			);
 			self::assertSame( $before, self::everything() );
@@ -872,8 +872,8 @@ final class RestorePointsBackTest extends TestCase {
 		self::assertStringContainsString( 'Go back to ' . $when . '? 1 change made on the copy after ' . $when . ' will be taken back.', $question );
 		self::assertStringNotContainsString( 'cannot be taken back', $question, 'nothing stays: no sentence 24' );
 		foreach ( array(
-			'Not taken back: image files, plugins, themes, users, comments, orders and the sales counts of products, and settings and categories the AI did not change.',
-			'Changes that plugins write directly to the database stay as they are, unless the same item was also changed through WordPress; then it goes back as a whole. Pages and posts added directly to the database since then also go to the trash, where you can restore them. On a site without trash, new pages and posts stay as they are.',
+			'Not taken back: image files, plugins, themes, users, comments, orders and the sales numbers of products. Settings and categories go back only where the AI changed them.',
+			'Some plugins write changes straight into the database. Those changes stay. If the same page, post or product was also changed in WordPress, it goes back completely. Pages and posts added straight into the database since then also go to the trash. You can restore them from there. If the trash is turned off on this copy, new pages and posts stay.',
 			'Do not edit the copy until this is done.',
 		) as $sentence ) {
 			self::assertStringContainsString( $sentence, $question, 'sentences 48, 48b and 54' );
@@ -882,8 +882,8 @@ final class RestorePointsBackTest extends TestCase {
 		self::assertIsArray( $result, $result instanceof WP_Error ? $result->get_error_message() : '' );
 		self::assertSame( $at, self::rows( $page ), 'n3: the page stands wholly as at the point, its field written past WordPress too' );
 		$card = self::card_text();
-		self::assertStringContainsString( 'Back to ' . $when . '. Put back as they were then: 1. Moved to the trash: 0.', $card, 'sentence 30' );
-		self::assertStringNotContainsString( 'Left as they are', $card );
+		self::assertStringContainsString( 'Done: the copy is back at ' . $when . '. Put back: 1. Moved to the trash: 0.', $card, 'sentence 30' );
+		self::assertStringNotContainsString( 'Stayed as they are', $card );
 
 		// The three that stay: an image uploaded, an image deleted for good, a post on a site without trash.
 		$point  = AB_MCP_Restore_Points::set_point( AB_MCP_Restore_Points::ORIGIN_HAND, self::admin() );
@@ -910,7 +910,7 @@ final class RestorePointsBackTest extends TestCase {
 		self::assertIsArray( $result, $result instanceof WP_Error ? $result->get_error_message() : '' );
 		self::assertSame( array( 0, 0, 3 ), array( $result['written'], $result['trash'], $result['kept'] ) );
 		self::assertSame( 'publish', get_post_status( $new ), 'the new post stays' );
-		self::assertStringContainsString( 'Back to ' . $when . '. Put back as they were then: 0. Moved to the trash: 0. Left as they are: 3 (new or deleted images, new pages and posts on a site without trash, or pages and posts changed directly in the database).', self::card_text(), 'sentence 32 with 3' );
+		self::assertStringContainsString( 'Done: the copy is back at ' . $when . '. Put back: 0. Moved to the trash: 0. Stayed as they are: 3. These can be new or deleted images, new pages and posts if the trash is turned off, or pages and posts changed straight in the database.', self::card_text(), 'sentence 32 with 3' );
 	}
 
 	/* ------------------------------------------------- Z5 (part 2b) */

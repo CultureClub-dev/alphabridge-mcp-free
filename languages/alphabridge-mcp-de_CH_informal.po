@@ -12884,23 +12884,23 @@ msgstr "Nichts wurde geändert: Die Speicherpunkte dieser Staging-Kopie liessen 
 
 # «Back to» a restore point (S1-2, part 2a).
 #, php-format
-msgid "Incomplete: a change on %s could not be recorded. You cannot go back to this point. Remove it with ✕ on the page AlphaBridge → Staging."
-msgstr "Unvollständig: Eine Änderung am %s konnte nicht aufgezeichnet werden. Zu diesem Punkt kannst du nicht zurück. Entferne ihn mit ✕ auf der Seite AlphaBridge → Staging."
+msgid "Going back did not work: a change on %s was not recorded. Nothing was changed. Remove this restore point with ✕ under AlphaBridge → Staging."
+msgstr "Das Zurückgehen hat nicht geklappt: Eine Änderung am %s wurde nicht aufgezeichnet. Nichts wurde geändert. Entferne diesen Speicherpunkt mit ✕ unter AlphaBridge → Staging."
 
-msgid "Nothing was changed: going back did not finish, so the copy is as it was before your click. Try again on the page AlphaBridge → Staging."
-msgstr "Nichts wurde geändert: Das Zurückgehen wurde nicht fertig, die Kopie ist wie vor deinem Klick. Versuch es auf der Seite AlphaBridge → Staging erneut."
+msgid "Going back did not work. Nothing was changed. Try again under AlphaBridge → Staging."
+msgstr "Das Zurückgehen hat nicht geklappt. Nichts wurde geändert. Versuch es unter AlphaBridge → Staging noch einmal."
 
-msgid "Nothing was changed: a saved state of this restore point cannot be read or put back. Remove the point with ✕ on the page AlphaBridge → Staging."
-msgstr "Nichts wurde geändert: Ein gespeicherter Stand dieses Speicherpunkts lässt sich nicht lesen oder nicht zurückschreiben. Entferne den Punkt mit ✕ auf der Seite AlphaBridge → Staging."
+msgid "Going back did not work: part of this restore point cannot be put back. Nothing was changed. Remove the point with ✕ under AlphaBridge → Staging."
+msgstr "Das Zurückgehen hat nicht geklappt: Ein Teil dieses Speicherpunkts lässt sich nicht wiederherstellen. Nichts wurde geändert. Entferne den Punkt mit ✕ unter AlphaBridge → Staging."
 
 #, php-format
-msgid "Nothing was changed: going back to this point covers %d change, more than this server can take back in one go. Use your host's staging function to make a new staging copy of your live site, and work on that one."
-msgid_plural "Nothing was changed: going back to this point covers %d changes, more than this server can take back in one go. Use your host's staging function to make a new staging copy of your live site, and work on that one."
-msgstr[0] "Nichts wurde geändert: Zurück zu diesem Punkt umfasst %d Änderung, mehr als dieser Server in einem Zug zurücknehmen kann. Leg mit der Staging-Funktion deines Hosters eine neue Staging-Kopie deiner Live-Website an und arbeite dort weiter."
-msgstr[1] "Nichts wurde geändert: Zurück zu diesem Punkt umfasst %d Änderungen, mehr als dieser Server in einem Zug zurücknehmen kann. Leg mit der Staging-Funktion deines Hosters eine neue Staging-Kopie deiner Live-Website an und arbeite dort weiter."
+msgid "Going back did not work: it covers %d change, more than this server can manage in one go. Nothing was changed. Use your host's staging function to make a new staging copy of your live site, and work on that one."
+msgid_plural "Going back did not work: it covers %d changes, more than this server can manage in one go. Nothing was changed. Use your host's staging function to make a new staging copy of your live site, and work on that one."
+msgstr[0] "Das Zurückgehen hat nicht geklappt: Es umfasst %d Änderung, mehr als dieser Server in einem Zug schafft. Nichts wurde geändert. Leg mit der Staging-Funktion deines Hosters eine neue Staging-Kopie deiner Live-Website an und arbeite dort weiter."
+msgstr[1] "Das Zurückgehen hat nicht geklappt: Es umfasst %d Änderungen, mehr als dieser Server in einem Zug schafft. Nichts wurde geändert. Leg mit der Staging-Funktion deines Hosters eine neue Staging-Kopie deiner Live-Website an und arbeite dort weiter."
 
-msgid "It is not clear yet whether going back finished: the database stopped answering. Wait a minute, then reload this page; this card then shows what happened."
-msgstr "Noch ist unklar, ob das Zurückgehen fertig wurde: Die Datenbank hat nicht mehr geantwortet. Warte eine Minute und lade die Seite dann neu; diese Karte zeigt dann, was geschah."
+msgid "It is not clear yet whether going back finished. Wait a minute, then reload this page. The card then shows what happened."
+msgstr "Noch ist unklar, ob das Zurückgehen fertig wurde. Warte eine Minute und lade diese Seite dann neu. Die Karte zeigt dann, was geschah."
 
 # «Back to» a restore point: the button, its question and what the card says after it (S1-2, part 2b).
 
@@ -12937,29 +12937,32 @@ msgid_plural "%d changes cannot be taken back and stay."
 msgstr[0] "%d Änderung lässt sich nicht zurücknehmen und bleibt."
 msgstr[1] "%d Änderungen lassen sich nicht zurücknehmen und bleiben."
 
-msgid "Restore points saved after it are removed. This cannot be undone."
+msgid "Restore points saved later are removed. This cannot be undone."
 msgstr "Später gesicherte Speicherpunkte werden entfernt. Das lässt sich nicht rückgängig machen."
 
-#, php-format
-msgid "Back to %1$s. Put back as they were then: %2$d. Moved to the trash: %3$d."
-msgstr "Zurück auf %1$s. Wie damals zurückgeschrieben: %2$d. In den Papierkorb gelegt: %3$d."
+msgid "What is not taken back"
+msgstr "Was nicht zurückgenommen wird"
 
 #, php-format
-msgid "Back to %1$s. Put back as they were then: %2$d. Moved to the trash: %3$d. Left as they are: %4$d (new or deleted images, new pages and posts on a site without trash, or pages and posts changed directly in the database)."
-msgstr "Zurück auf %1$s. Wie damals zurückgeschrieben: %2$d. In den Papierkorb gelegt: %3$d. Geblieben, wie sie sind: %4$d (neue oder gelöschte Bilder, neue Seiten und Beiträge auf einer Website ohne Papierkorb oder direkt in der Datenbank geänderte Seiten und Beiträge)."
+msgid "Done: the copy is back at %1$s. Put back: %2$d. Moved to the trash: %3$d."
+msgstr "Fertig: Die Kopie steht wieder auf %1$s. Zurückgesetzt: %2$d. In den Papierkorb gelegt: %3$d."
+
+#, php-format
+msgid "Done: the copy is back at %1$s. Put back: %2$d. Moved to the trash: %3$d. Stayed as they are: %4$d. These can be new or deleted images, new pages and posts if the trash is turned off, or pages and posts changed straight in the database."
+msgstr "Fertig: Die Kopie steht wieder auf %1$s. Zurückgesetzt: %2$d. In den Papierkorb gelegt: %3$d. Geblieben, wie sie sind: %4$d. Das können neue oder gelöschte Bilder sein, neue Seiten und Beiträge bei abgeschaltetem Papierkorb oder direkt in der Datenbank geänderte Seiten und Beiträge."
 
 #, php-format
 msgid "Going back to %s …"
 msgstr "Zurück zu %s läuft …"
 
-msgid "Not taken back: image files, plugins, themes, users, comments, orders and the sales counts of products, and settings and categories the AI did not change."
-msgstr "Nicht zurückgenommen: Bilddateien, Plugins, Themes, Nutzer, Kommentare, Bestellungen und die Verkaufszahlen der Produkte sowie Einstellungen und Kategorien, die die KI nicht geändert hat."
+msgid "Not taken back: image files, plugins, themes, users, comments, orders and the sales numbers of products. Settings and categories go back only where the AI changed them."
+msgstr "Nicht zurückgenommen: Bilddateien, Plugins, Themes, Nutzer, Kommentare, Bestellungen und die Verkaufszahlen der Produkte. Einstellungen und Kategorien gehen nur zurück, wo die KI sie geändert hat."
 
-msgid "Orders placed on the copy stay; cancelling one afterwards puts its stock back on top."
-msgstr "Auf der Kopie aufgegebene Bestellungen bleiben; stornierst du danach eine, wird ihr Bestand obendrauf zurückgebucht."
+msgid "Orders placed on the copy stay. If you cancel one of them later, its items go back into stock a second time."
+msgstr "Auf der Kopie aufgegebene Bestellungen bleiben. Stornierst du später eine davon, kommen ihre Artikel ein zweites Mal in den Bestand."
 
-msgid "Changes that plugins write directly to the database stay as they are, unless the same item was also changed through WordPress; then it goes back as a whole. Pages and posts added directly to the database since then also go to the trash, where you can restore them. On a site without trash, new pages and posts stay as they are."
-msgstr "Was Plugins direkt in die Datenbank schreiben, bleibt, wie es ist, ausser dasselbe Element wurde auch über WordPress geändert; dann geht es als Ganzes zurück. Auch seither direkt in der Datenbank angelegte Seiten und Beiträge kommen in den Papierkorb; dort kannst du sie wiederherstellen. Auf einer Website ohne Papierkorb bleiben neue Seiten und Beiträge, wie sie sind."
+msgid "Some plugins write changes straight into the database. Those changes stay. If the same page, post or product was also changed in WordPress, it goes back completely. Pages and posts added straight into the database since then also go to the trash. You can restore them from there. If the trash is turned off on this copy, new pages and posts stay."
+msgstr "Manche Plugins schreiben Änderungen direkt in die Datenbank. Diese Änderungen bleiben. Wurde dieselbe Seite, derselbe Beitrag oder dasselbe Produkt auch in WordPress geändert, geht es ganz zurück. Seither direkt in die Datenbank geschriebene Seiten und Beiträge kommen ebenfalls in den Papierkorb. Dort kannst du sie wiederherstellen. Ist der Papierkorb auf dieser Kopie abgeschaltet, bleiben neue Seiten und Beiträge stehen."
 
 msgid "Do not edit the copy until this is done."
 msgstr "Ändere an der Kopie nichts, bis das fertig ist."

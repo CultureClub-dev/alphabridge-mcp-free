@@ -2872,6 +2872,18 @@
 	flex-basis: 100%;
 }
 
+/* What «Back to» does not take back, folded in the question (a). */
+.ab-mcp .ab-rp__more > summary {
+	color: var(--ab-acc-deep);
+	cursor: pointer;
+	font-weight: 600;
+}
+
+.ab-mcp .ab-rp__more > summary:focus-visible {
+	outline: 2px solid var(--ab-acc);
+	outline-offset: 2px;
+}
+
 .ab-mcp .ab-rp__note,
 .ab-mcp .ab-rp__pro {
 	margin: 8px 0 0;
