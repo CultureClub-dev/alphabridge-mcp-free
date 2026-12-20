@@ -76,6 +76,9 @@ final class AbTestRestoreCalls {
 	/** @var array[] Posts there before a point and changed since (ID), with or without a mark. */
 	public $since = array();
 
+	/** @var bool Whether the site keeps a trash (EMPTY_TRASH_DAYS not 0). */
+	public $trash = true;
+
 	public function lock( $name, $seconds ) {
 		$point = 'point' === $name;
 		if ( $point && $this->busy ) {
@@ -206,7 +209,7 @@ final class AbTestRestoreCalls {
 	}
 
 	public function has_trash() {
-		return true;
+		return $this->trash;
 	}
 
 	/**

@@ -12937,6 +12937,9 @@ msgstr "Sì, torna indietro"
 msgid "Pages and posts made since then go to the trash. New images stay in the media library."
 msgstr "Le pagine e gli articoli creati da allora vanno nel cestino. Le nuove immagini restano nella libreria media."
 
+msgid "Pages and posts made since then stay, because the trash is turned off on this copy. New images stay in the media library."
+msgstr "Le pagine e gli articoli creati da allora restano, perché il cestino è disattivato su questa copia. Le nuove immagini restano nella libreria media."
+
 #, php-format
 msgid "%d change cannot be taken back and stays."
 msgid_plural "%d changes cannot be taken back and stay."
@@ -12961,8 +12964,8 @@ msgstr "Fatto: la copia è tornata a %1$s. Ripristinati: %2$d. Spostati nel cest
 msgid "Going back to %s …"
 msgstr "Ritorno a %s in corso …"
 
-msgid "Not taken back: image files, plugins, themes, users, comments, orders and the sales numbers of products. Settings and categories go back only where the AI changed them."
-msgstr "Non annullato: file delle immagini, plugin, temi, utenti, commenti, ordini e numeri di vendita dei prodotti. Impostazioni e categorie tornano indietro solo dove l’IA le ha modificate."
+msgid "Image files, plugins, themes, users, comments, orders and the sales numbers of products. Settings and categories go back only where the AI changed them."
+msgstr "File delle immagini, plugin, temi, utenti, commenti, ordini e numeri di vendita dei prodotti. Impostazioni e categorie tornano indietro solo dove l’IA le ha modificate."
 
 msgid "Orders placed on the copy stay. If you cancel one of them later, its items go back into stock a second time."
 msgstr "Gli ordini effettuati sulla copia restano. Se ne annulli uno più tardi, i suoi articoli tornano in magazzino una seconda volta."

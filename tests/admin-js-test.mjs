@@ -1510,7 +1510,7 @@ function runRestorePoints( { withQuestions = true } = {} ) {
 			}
 			return null;
 		},
-		querySelector( sel ) { return 'button' === sel ? ( this.button || null ) : null; },
+		querySelector( sel ) { return 'button' === sel ? ( this.button || null ) : ( '.ab-rp__title' === sel ? ( this.title || null ) : null ); },
 		focus() { this.focused = true; },
 	} );
 	const byId  = {};
@@ -1521,10 +1521,13 @@ function runRestorePoints( { withQuestions = true } = {} ) {
 		const yes  = node( { class: 'ab-btn', type: 'submit', form: 'ab-rp-' + kind + '-1', name: 'confirm', value: '1' }, ask );
 		const no   = node( { class: 'ab-btn ab-btn--ghost ab-rp__cancel', href: '#ab-restore-points' }, ask );
 		ask.button = yes;
+		// «Go back to …?» is the title of the question before «Back to», reachable by the focus (tabindex -1); the one before ✕ has none.
+		const title = 'back' === kind ? node( { class: 'ab-rp__title', tabindex: '-1' }, ask ) : null;
+		ask.title   = title;
 		if ( withQuestions ) {
 			byId[ ask.attrs.id ] = ask;
 		}
-		parts[ kind ] = { open, ask, yes, no };
+		parts[ kind ] = { open, ask, yes, no, title };
 	}
 	const document = {
 		addEventListener( kind, fn ) { ( listeners[ kind ] = listeners[ kind ] || [] ).push( fn ); },
@@ -1554,12 +1557,18 @@ function runRestorePoints( { withQuestions = true } = {} ) {
 
 for ( const kind of [ 'back', 'remove' ] ) {
 	const page = runRestorePoints();
-	const { open, ask, yes, no } = page.parts[ kind ];
+	const { open, ask, yes, no, title } = page.parts[ kind ];
 	assert.equal( ask.hidden, true, kind + ': the question waits hidden' );
 	assert.equal( page.click( open ), true, kind + ': the button sends nothing' );
 	assert.equal( ask.hidden, false, kind + ': its question shows' );
 	assert.equal( open.getAttribute( 'aria-expanded' ), 'true', kind + ': and says so' );
-	assert.equal( yes.focused, true, kind + ': «Yes» has the focus' );
+	if ( 'back' === kind ) {
+		// Codex B: the focus on «Yes, go back» let Enter go back before the exceptions could be read.
+		assert.equal( title.focused, true, 'back: the title «Go back to …?» has the focus' );
+		assert.equal( yes.focused, false, 'back: not «Yes, go back», so Enter does not go back at once' );
+	} else {
+		assert.equal( yes.focused, true, kind + ': «Yes» has the focus' );
+	}
 	assert.equal( page.parts[ 'back' === kind ? 'remove' : 'back' ].ask.hidden, true, kind + ': the other question stays hidden' );
 	assert.equal( page.click( no ), true, kind + ': «Cancel» stays on the page' );
 	assert.equal( ask.hidden, true, kind + ': the question hides again' );

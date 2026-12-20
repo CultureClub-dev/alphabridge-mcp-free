@@ -737,7 +737,7 @@ final class RestorePointsCardTest extends TestCase {
 			'Your live site is not touched.',
 			'Pages and posts made since then go to the trash. New images stay in the media library.',
 			'Restore points saved later are removed. This cannot be undone.',
-			'Not taken back: image files, plugins, themes, users, comments, orders and the sales numbers of products. Settings and categories go back only where the AI changed them.',
+			'Image files, plugins, themes, users, comments, orders and the sales numbers of products. Settings and categories go back only where the AI changed them.',
 			'Orders placed on the copy stay. If you cancel one of them later, its items go back into stock a second time.',
 			'Some plugins write changes straight into the database. Those changes stay. If the same page, post or product was also changed in WordPress, it goes back completely. Pages and posts added straight into the database since then also go to the trash. You can restore them from there. If the trash is turned off on this copy, new pages and posts stay.',
 			'Do not edit the copy until this is done.',
@@ -746,7 +746,24 @@ final class RestorePointsCardTest extends TestCase {
 			self::assertStringContainsString( $sentence, $text );
 		}
 		self::assertMatchesRegularExpression( '/<button type="submit" form="ab-rp-back-1" name="confirm" value="1" class="ab-btn">Yes, go back<\/button>/', $html, '«Yes, go back» sends the form of that point with the field.' );
-		self::assertMatchesRegularExpression( '/<details class="ab-rp__more"><summary>What is not taken back<\/summary><p>Not taken back: [^<]+ If the trash is turned off on this copy, new pages and posts stay\.<\/p><\/details><p><strong>Do not edit the copy/', $html, '(a): 48, 48c and 48b folded under «What is not taken back», 54 visible after it.' );
+		self::assertMatchesRegularExpression( '/<details class="ab-rp__more"><summary>What is not taken back<\/summary><p>Image files, plugins, [^<]+ If the trash is turned off on this copy, new pages and posts stay\.<\/p><\/details><p><strong>Do not edit the copy/', $html, '(a): 48 without «Not taken back:», 48c and 48b folded under «What is not taken back», 54 visible after it.' );
+		self::assertStringNotContainsString( 'Not taken back:', $text, '48 has no lead-in.' );
+		self::assertStringNotContainsString( 'because the trash is turned off on this copy', $text, 'A site with a trash: 23, not 23b.' );
+		self::assertSame( 1, substr_count( $html, '<div class="ab-rp__ask" id="ab-rp-ask-back-1"><p><strong class="ab-rp__title" tabindex="-1">Go back to ' ), 'Codex B: the title of the question takes the focus (admin.js), not «Yes, go back».' );
+	}
+
+	public function testWithoutATrashTheQuestionSaysThatNewPagesAndPostsStay(): void {
+		$this->staging();
+		$this->card();
+		$this->db->trash    = false;
+		$_GET['ab_rp_back'] = '1';
+		$html               = $this->card();
+		unset( $_GET['ab_rp_back'] );
+		$text = self::text( $html );
+		self::assertStringContainsString( 'Your live site is not touched. Pages and posts made since then stay, because the trash is turned off on this copy. New images stay in the media library.', $text, 'Codex A: 23b in place of 23, from the test «Back to» makes (has_trash()).' );
+		self::assertStringNotContainsString( 'Pages and posts made since then go to the trash.', $text, 'Not 23.' );
+		self::assertStringContainsString( 'If the trash is turned off on this copy, new pages and posts stay.', $text, 'The folded part keeps the general 48b.' );
+		self::assertStringContainsString( 'Image files, plugins, themes, users, comments, orders and the sales numbers of products. Settings and categories go back only where the AI changed them.', $text, '48 folded as with a trash.' );
 	}
 
 	public function testAnIncompletePointGoesNowhereAndSays46(): void {
