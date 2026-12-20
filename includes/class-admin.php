@@ -5015,8 +5015,11 @@ class AB_MCP_Admin {
 	/**
 	 * The card «AlphaBridge Pro», or '' where Pro already runs: on «AI
 	 * Connection» after the switch (decision 16:56:06: on both pages, without
-	 * a ✕, F7 A). What the separately sold Pro adds, in four lines, «Get Pro»
-	 * and the two prices under it; no trial (there is none).
+	 * a ✕, F7 A). What the separately sold Pro adds, in two columns side by
+	 * side (what the AI works on, what the staging copy gains; decision of
+	 * 19.12.2026 23:42:49), «Get Pro» and the two prices under it; no trial
+	 * (there is none). One card per page, complete; a smaller hint at one
+	 * place is pro_hint_html().
 	 *
 	 * Allowed on the plugin's OWN pages (WordPress.org guidelines 5, 8, 9,
 	 * 11): it advertises a separately distributed product and says that
@@ -5050,21 +5053,34 @@ class AB_MCP_Admin {
 		$link     = static function ( $cycle, $label, $class = '' ) use ( $checkout, $new_tab ) {
 			return '<a' . ( '' !== $class ? ' class="' . esc_attr( $class ) . '"' : '' ) . ' href="' . esc_url( $checkout . '?billing_cycle=' . $cycle ) . '" target="_blank" rel="noopener">' . esc_html( $label ) . $new_tab . '</a>';
 		};
-		$items    = array(
-			__( 'Over 120 tools for your AI', 'alphabridge-mcp' ),
-			__( 'Theme and plugin files, code, database', 'alphabridge-mcp' ),
-			__( 'Design, plugins and settings go live too', 'alphabridge-mcp' ),
-			__( '10 restore points, kept until you remove them', 'alphabridge-mcp' ),
+		$columns  = array(
+			__( 'Your AI works on', 'alphabridge-mcp' )  => array(
+				__( 'Theme files and design', 'alphabridge-mcp' ),
+				__( 'PHP code and snippets', 'alphabridge-mcp' ),
+				__( 'Plugin files', 'alphabridge-mcp' ),
+				__( 'Database', 'alphabridge-mcp' ),
+			),
+			__( 'Your staging copy', 'alphabridge-mcp' ) => array(
+				__( 'Design, plugins and settings go live too', 'alphabridge-mcp' ),
+				__( 'Share without time limit', 'alphabridge-mcp' ),
+				__( 'Up to 10 restore points, kept until you remove them', 'alphabridge-mcp' ),
+				__( 'Undo for up to 30 days', 'alphabridge-mcp' ),
+			),
 		);
 
 		$html  = '<section class="ab-card ab-procard" aria-label="AlphaBridge Pro"><div class="ab-procard__text">';
 		$html .= '<p class="ab-procard__eyebrow">AlphaBridge Pro</p>';
 		$html .= '<h2 class="ab-procard__title">' . esc_html__( 'Let your AI run the whole site', 'alphabridge-mcp' ) . '</h2>';
-		$html .= '<ul class="ab-procard__list">';
-		foreach ( $items as $item ) {
-			$html .= '<li>' . esc_html( $item ) . '</li>';
+		$html .= '<p class="ab-procard__lead">' . esc_html__( 'With Pro you get more for your site and for your copy:', 'alphabridge-mcp' ) . '</p>';
+		$html .= '<div class="ab-procard__cols">';
+		foreach ( $columns as $head => $items ) {
+			$html .= '<div class="ab-procard__col"><h3 class="ab-procard__head">' . esc_html( $head ) . '</h3><ul class="ab-procard__list">';
+			foreach ( $items as $item ) {
+				$html .= '<li>' . esc_html( $item ) . '</li>';
+			}
+			$html .= '</ul></div>';
 		}
-		$html .= '</ul></div><div class="ab-procard__buy">';
+		$html .= '</div></div><div class="ab-procard__buy">';
 		$html .= $link( 'annual', __( 'Get Pro', 'alphabridge-mcp' ), 'ab-procard__cta' );
 		$html .= '<p class="ab-procard__price">' . sprintf(
 			/* translators: 1: link with the yearly price, 2: link with the monthly price. */
@@ -5263,6 +5279,29 @@ class AB_MCP_Admin {
 		}
 		/* translators: %d: days until the restore point expires. */
 		return sprintf( _n( '%d day left', '%d days left', $days, 'alphabridge-mcp' ), $days );
+	}
+
+	/**
+	 * The small card about Pro, for one place of a page: the one bold line
+	 * of what Pro brings exactly there, and «Get Pro» (the same checkout
+	 * link as the card «AlphaBridge Pro», for the yearly price, in a new
+	 * tab), or '' where Pro already runs (pro_offered(), as the big card).
+	 * Inside the same bounds as pro_card_html(): only on this plugin's own
+	 * pages, nothing shown locked, no pop-up, no deadline, no counter,
+	 * nothing loaded from outside. No id: a place may hold it more than once
+	 * per page.
+	 *
+	 * @param string $line What Pro brings at this place: translated plain text, escaped here.
+	 * @return string HTML, escaped.
+	 */
+	private static function pro_hint_html( $line ) {
+		if ( ! self::pro_offered() ) {
+			return '';
+		}
+
+		return '<div class="ab-prohint"><p class="ab-prohint__line"><strong>' . esc_html( $line ) . '</strong></p>'
+			. '<a class="ab-prohint__cta" href="' . esc_url( self::PRO_CHECKOUT . '?billing_cycle=annual' ) . '" target="_blank" rel="noopener">' . esc_html__( 'Get Pro', 'alphabridge-mcp' )
+			. '<span class="screen-reader-text"> ' . esc_html__( '(opens in a new tab)', 'alphabridge-mcp' ) . '</span></a></div>';
 	}
 
 	/**

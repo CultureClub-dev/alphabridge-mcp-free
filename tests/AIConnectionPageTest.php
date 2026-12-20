@@ -380,11 +380,24 @@ final class AIConnectionPageTest extends TestCase {
 
 		self::assertSame( 'AlphaBridge Pro', self::text( $x->query( './/p', $card )->item( 0 ) ) );
 		self::assertSame( 'Let your AI run the whole site', self::text( $x->query( './/h2', $card )->item( 0 ) ) );
-		$lines = array();
-		foreach ( $x->query( './/li', $card ) as $li ) {
-			$lines[] = self::text( $li );
+		self::assertSame( 'With Pro you get more for your site and for your copy:', self::text( $x->query( './/p', $card )->item( 1 ) ) );
+		$columns = array();
+		foreach ( $x->query( './/*[contains(concat(" ", normalize-space(@class), " "), " ab-procard__col ")]', $card ) as $col ) {
+			$lines = array();
+			foreach ( $x->query( './/li', $col ) as $li ) {
+				$lines[] = self::text( $li );
+			}
+			$columns[ self::text( $x->query( './/h3', $col )->item( 0 ) ) ] = $lines;
 		}
-		self::assertSame( array( 'Over 120 tools for your AI', 'Theme and plugin files, code, database', 'Design, plugins and settings go live too', '10 restore points, kept until you remove them' ), $lines );
+		self::assertSame(
+			array(
+				'Your AI works on'  => array( 'Theme files and design', 'PHP code and snippets', 'Plugin files', 'Database' ),
+				'Your staging copy' => array( 'Design, plugins and settings go live too', 'Share without time limit', 'Up to 10 restore points, kept until you remove them', 'Undo for up to 30 days' ),
+			),
+			$columns,
+			'Two columns, each with its head and four lines.'
+		);
+		self::assertSame( 1, $x->query( './/h2', $card )->length, 'One h2, the title; the heads of the columns are h3.' );
 		self::assertStringContainsString( '$99/year or $19/month', (string) preg_replace( '/ \(opens in a new tab\)/', '', $text ) );
 		self::assertStringContainsString( 'A separate plugin. Everything in this free plugin is complete on its own and stays fully functional without it.', $text );
 		foreach ( array( '7 days', 'trial', 'Try', 'card needed', '$9/', '$49/' ) as $gone ) {

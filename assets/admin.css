@@ -2144,10 +2144,33 @@
 	line-height: 1.3;
 }
 
-.ab-mcp .ab-procard__list {
+.ab-mcp .ab-procard__lead {
+	margin: 0 0 12px;
+	color: #fff;
+	font-size: 15px;
+	line-height: 1.45;
+}
+
+/* Two columns side by side: what the AI works on, what the staging copy
+   gains; one under the other on a narrow screen. */
+.ab-mcp .ab-procard__cols {
 	display: grid;
 	grid-template-columns: 1fr 1fr;
-	gap: 6px 18px;
+	gap: 12px 24px;
+}
+
+.ab-mcp .ab-procard__head {
+	margin: 0 0 6px;
+	padding: 0;
+	color: #fff;
+	font-size: 15px;
+	font-weight: 700;
+	line-height: 1.4;
+}
+
+.ab-mcp .ab-procard__list {
+	display: grid;
+	gap: 6px;
 	margin: 0;
 	padding: 0;
 	list-style: none;
@@ -2221,6 +2244,54 @@
 	color: #fff;
 	font-size: 13px;
 	opacity: .92;
+}
+
+/* The small card about Pro at one place: its one bold line and «Get Pro».
+   Links only, nothing loaded. */
+.ab-mcp .ab-prohint {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px 16px;
+	align-items: center;
+	justify-content: space-between;
+	margin: 12px 0 0;
+	padding: 12px 16px;
+	border-radius: 10px;
+	background: linear-gradient(135deg, #2458d3, #1b45ab);
+	color: #fff;
+}
+
+.ab-mcp .ab-prohint__line {
+	flex: 1 1 16em;
+	margin: 0;
+	color: #fff;
+	font-size: 14px;
+	line-height: 1.45;
+}
+
+.ab-mcp .ab-prohint__cta,
+.ab-mcp .ab-prohint__cta:focus {
+	display: inline-block;
+	padding: 7px 18px;
+	border-radius: 8px;
+	background: #fff;
+	color: var(--ab-acc-deep);
+	font-size: 14px;
+	font-weight: 700;
+	line-height: 1.3;
+	text-decoration: none;
+	white-space: nowrap;
+}
+
+.ab-mcp .ab-prohint__cta:hover,
+.ab-mcp .ab-prohint__cta:focus-visible {
+	background: var(--ab-tint);
+	color: var(--ab-acc-dark);
+}
+
+.ab-mcp .ab-prohint__cta:focus-visible {
+	outline: 2px solid #fff;
+	outline-offset: 3px;
 }
 
 /* ---------- The card «Help» ---------- */
@@ -2426,7 +2497,7 @@
 		grid-template-columns: 1fr;
 	}
 
-	.ab-mcp .ab-procard__list {
+	.ab-mcp .ab-procard__cols {
 		grid-template-columns: 1fr;
 	}
 
@@ -2456,11 +2527,13 @@
 	.ab-mcp .ab-btn,
 	.ab-mcp .ab-client,
 	.ab-mcp .ab-procard__cta,
+	.ab-mcp .ab-prohint__cta,
 	.ab-mcp .ab-moreset__button {
 		border: 2px solid ButtonText;
 	}
 
 	.ab-mcp .ab-procard,
+	.ab-mcp .ab-prohint,
 	.ab-mcp .ab-step {
 		border: 1px solid CanvasText;
 	}
