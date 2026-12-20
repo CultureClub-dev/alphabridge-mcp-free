@@ -393,7 +393,7 @@ class AB_MCP_Preview_Protection {
 	 * loader an earlier version wrote is replaced (hook()).
 	 */
 	const LOADER_FILE    = 'alphabridge-preview-protection.php';
-	const LOADER_VERSION = 2;
+	const LOADER_VERSION = 3;
 
 	/**
 	 * Where a change came from.
@@ -424,6 +424,29 @@ class AB_MCP_Preview_Protection {
 		add_filter( 'rest_index', array( __CLASS__, 'index' ), 10, 2 );
 		add_filter( 'rest_send_nocache_headers', array( __CLASS__, 'nocache' ) );
 		add_filter( 'wp_headers', array( __CLASS__, 'headers' ) );
+		add_action( 'admin_bar_menu', array( __CLASS__, 'admin_bar' ), 100 );
+	}
+
+	/**
+	 * The sign in the admin bar (Thomas 19.12., point d): «Password
+	 * protection on», while the protection applies at this address (the
+	 * state line says «On.», not for one that came with a copy), for those
+	 * who manage the site, as a link to its section on the page «Staging».
+	 * A plain text node: nothing loads, from here or from outside.
+	 *
+	 * @param object $bar WP_Admin_Bar.
+	 */
+	public static function admin_bar( $bar ) {
+		if ( ! is_object( $bar ) || ! method_exists( $bar, 'add_node' ) || ! current_user_can( 'manage_options' ) || ! self::is_on() ) {
+			return;
+		}
+		$bar->add_node(
+			array(
+				'id'    => 'ab-mcp-password-protection',
+				'title' => esc_html__( 'Password protection on', 'alphabridge-mcp' ),
+				'href'  => AB_MCP_Guidance::settings_url( self::ANCHOR ),
+			)
+		);
 	}
 
 	/**
@@ -665,7 +688,7 @@ class AB_MCP_Preview_Protection {
 	}
 
 	/**
-	 * «Keep search engines away» (F2, kept_away()): an inherited protection
+	 * «Keep them blocked» (F2, kept_away()): an inherited protection
 	 * goes as with disable(), the hash, the loader and the page cache, but
 	 * blog_public stays as it is, a 0 included. Changes nothing where the
 	 * protection applies or none is stored.
@@ -742,7 +765,7 @@ class AB_MCP_Preview_Protection {
 	 * inherited protection was switched on by AlphaBridge over another value
 	 * of blog_public, and its 0 still stands: search engines are kept away
 	 * from the live site as they were from the staging site. Only a click
-	 * changes that (sentence 10 with its two buttons, on the page «Staging»
+	 * changes that (sentence 4 with its two buttons, on the page «Staging»
 	 * and in the notice: disable() or keep()); nothing does it by itself.
 	 *
 	 * @return bool
@@ -798,8 +821,8 @@ class AB_MCP_Preview_Protection {
 		$lines   = array(
 			'<?php',
 			'/**',
-			' * Plugin Name: AlphaBridge MCP – Preview Protection Loader',
-			' * Description: Written by AlphaBridge MCP while its preview protection is on and removed when it goes off. It acts only on the requests WordPress serves without loading plugins (wp-activate.php sets WP_INSTALLING) and loads the protection from the plugin\'s folder for them; otherwise it does nothing. Do not edit: the plugin rewrites it.',
+			' * Plugin Name: AlphaBridge MCP – Password Protection Loader',
+			' * Description: Written by AlphaBridge MCP while its password protection is on and removed when it goes off. It acts only on the requests WordPress serves without loading plugins (wp-activate.php sets WP_INSTALLING) and loads the protection from the plugin\'s folder for them; otherwise it does nothing. Do not edit: the plugin rewrites it.',
 			' * Version: ' . $version,
 			' */',
 			'// ab-mcp-preview-loader ' . self::LOADER_VERSION . ' ' . $version,

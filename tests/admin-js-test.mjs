@@ -312,10 +312,11 @@ async function runPreview( answer ) {
 	const password = node( { class: 'ab-select ab-preview-password' } );
 	const reveal   = node( { class: 'ab-reveal ab-preview-reveal', hidden: '' }, [ password ] );
 	const status   = node( { class: 'ab-direct__status ab-preview-status' } );
+	const since    = node( { class: 'ab-note ab-preview-since', 'data-when': 'on', hidden: '' } );
 	const text     = node( { class: 'ab-preview__loader-text' } );
 	const source   = node( { class: 'ab-preview__source' } );
 	const loader   = node( { class: 'notice ab-preview__loader', hidden: '' }, [ text, source ] );
-	const card     = node( { id: 'ab-preview', class: 'ab-staging ab-preview' }, [ status, reveal, onBtn, renewBtn, offForm, loader ] );
+	const card     = node( { id: 'ab-preview', class: 'ab-staging ab-preview' }, [ status, since, reveal, onBtn, renewBtn, offForm, loader ] );
 	// The rest of the card «Staging», outside the part of the protection.
 	const checklist  = node( { id: 'ab-staging-checklist', class: 'ab-staging ab-staging-checklist' } );
 	checklist.outerHTML = '<div id="ab-staging-checklist">before</div>';
@@ -344,15 +345,17 @@ async function runPreview( answer ) {
 	}
 	// The fetch and its json() resolve in two steps.
 	await new Promise( ( r ) => setTimeout( r, 0 ) );
-	return { sent, card, onBtn, renewBtn, offForm, password, reveal, status, loader, text, source, checklist, stateLine, suggestion };
+	return { sent, card, onBtn, renewBtn, offForm, password, reveal, status, since, loader, text, source, checklist, stateLine, suggestion };
 }
 
-const written = await runPreview( { success: true, data: { password: 'abcdEFGH23456789', status: 'On since now', loader: { path: '/mu/alphabridge-preview-protection.php', written: true }, loader_note: '', loader_source: '', staging_checklist: '<div class="ab-staging ab-staging-checklist" id="ab-staging-checklist">after</div>', staging_state: 'Staging site. Checklist: 3 of 4 done. Staging first: ask.', staging_suggestion: 'Suggestion: staging site. The preview protection is on.' } } );
+const written = await runPreview( { success: true, data: { password: 'abcdEFGH23456789', status: 'On since now', since: 'Switched on now by user7.', loader: { path: '/mu/alphabridge-preview-protection.php', written: true }, loader_note: '', loader_source: '', staging_checklist: '<div class="ab-staging ab-staging-checklist" id="ab-staging-checklist">after</div>', staging_state: 'Staging site. Checklist: 3 of 4 done. Staging first: ask.', staging_suggestion: 'Suggestion: staging site. The preview protection is on.' } } );
 assert.equal( written.sent.body.action, 'ab_mcp_preview_protection' );
 assert.equal( written.sent.body.preview, 'on' );
 assert.equal( written.password.value, 'abcdEFGH23456789', 'the password, shown once' );
 assert.equal( written.reveal.hidden, false );
 assert.equal( written.status.textContent, 'On since now' );
+assert.equal( written.since.textContent, 'Switched on now by user7.', 'small under the state line' );
+assert.equal( written.since.hidden, false );
 assert.equal( written.onBtn.hidden, true, 'on is done' );
 assert.equal( written.renewBtn.hidden, false );
 assert.equal( written.offForm.hidden, false );
