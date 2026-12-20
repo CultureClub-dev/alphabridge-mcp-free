@@ -2355,6 +2355,94 @@ final class PutLiveTest extends TestCase {
 	}
 
 	/**
+	 * A after Codex on ce0127a3 (the line after «Undo», one source). Prüft:
+	 * a new page the click put live and the live site changed since stays
+	 * after the Undo (not in the trash), and the line names it once, from
+	 * what its way back did (a rest: sentence 26 with the way), not a second
+	 * time from the preview as a change of the live site (sentence 15).
+	 * Sonst: red at ce0127a3, «Undone, except for 1 change» and «1 change
+	 * could not be fully undone» for the one page.
+	 */
+	public function testANewPageTheLiveSiteChangedSinceIsNamedOnceAfterTheUndo(): void {
+		self::new_pages( 1 );
+		$click = self::asked();
+		self::put_live( (string) $click['print'] );
+		$click = self::click_now();
+		self::assertSame( 'done', $click['phase'] );
+		$page = get_page_by_path( 'neu1' );
+		self::assertInstanceOf( \WP_Post::class, $page );
+		wp_update_post( wp_slash( array( 'ID' => (int) $page->ID, 'post_content' => 'Auf Live geändert.' ) ) );
+
+		self::undo_all( (string) $click['print'] );
+		self::assertGreaterThan( 0, (int) self::click_now()['undone'] );
+		self::assertSame( array( 'neu1' ), self::published(), 'Changed on the live site since: it stays.' );
+		$text = self::card();
+		self::assertStringContainsString( '1 change could not be fully undone. More settings → Takeover shows which one and what to do.', $text );
+		self::assertStringNotContainsString( 'Undone, except for', $text );
+		self::assertStringNotContainsString( 'Your live site is as it was before.', $text );
+	}
+
+	/**
+	 * A after Codex on ce0127a3 (the line after «Undo», a run of the code).
+	 * Prüft, with a run of the entrance (the attrappe) shaped as Pro keeps a
+	 * run of the code (its unit under code.units, objects empty;
+	 * Pro class-sync-code-plan.php) and whose way back took it back whole:
+	 * the line says sentence 14, even where its preview counted the plugin
+	 * as a change of the live site (as the preview of a swap without a
+	 * target in its journal does).
+	 * Sonst: red at ce0127a3, «Undone, except for 1 change» after a way back
+	 * that took the plugin back whole.
+	 */
+	public function testAPluginTakenBackWholeSaysTheLiveSiteIsAsBefore(): void {
+		$b = self::new_pages( 1 );
+		self::entrance( self::listing( array( 'post|' . (int) $b['neu1'] ) ) );
+		PutLiveTestEntrance::$parts['code'] = self::take_piece( 'neu1' );
+		$click                              = self::asked();
+		self::put_live( (string) $click['print'] );
+		$click = self::click_now();
+		self::assertSame( 'done', $click['phase'], (string) wp_json_encode( array( $click['held'], $click['pro'] ) ) );
+		$runs = array_map( 'intval', array_keys( (array) $click['pro']['runs'] ) );
+		self::assertCount( 1, $runs );
+
+		self::undo_all( (string) $click['print'] );
+		$e = self::click_now();
+		self::assertGreaterThan( 0, (int) $e['undone'] );
+		self::assertSame( array( 'back' ), array_column( $e['undo']['runs'], 'is' ) );
+		self::assertSame( array(), self::published() );
+
+		// The run as Pro keeps a run of the code: its unit by the seq of its write step, no object.
+		$run   = AB_MCP_Sync_Run::get( $runs[0] );
+		$write = 0;
+		foreach ( (array) AB_MCP_Sync_Run::steps( $runs[0] ) as $step ) {
+			$write = 'write' === $step['op'] && 0 === $write ? (int) $step['seq'] : $write;
+		}
+		self::assertGreaterThan( 0, $write );
+		$plan            = $run['plan'];
+		$plan['objects'] = array();
+		$plan['code']    = array(
+			'env'      => array(),
+			'packages' => array(),
+			'units'    => array(
+				array(
+					'seq'     => $write,
+					'op'      => 'swap',
+					'kind'    => 'plugin',
+					'ref'     => 'ab-it-inaktiv',
+					'pair_id' => null,
+				),
+			),
+		);
+		global $wpdb;
+		self::assertNotFalse( $wpdb->update( AB_MCP_Sync_Schema::table( 'runs' ), array( 'plan' => \AB_MCP_Sync_Canon::encode( $plan ) ), array( 'run_id' => $runs[0] ) ) ); // phpcs:ignore WordPress.DB
+		self::assertSame( array(), AB_MCP_Sync_Run::get( $runs[0] )['plan']['objects'] );
+		self::keep_click( array( 'undo' => array( 'runs' => array( 0 => array( 'changed' => 1 ) ) ) ) );
+
+		$text = self::card();
+		self::assertStringContainsString( 'Undone. Your live site is as it was before.', $text );
+		self::assertStringNotContainsString( 'Undone, except for', $text );
+	}
+
+	/**
 	 * A1 of Prüfstelle 2 (kept(), undoable()). Prüft, with an entrance whose
 	 * run took the only page over (no chain): the line offers «Undo» while
 	 * the backups of that run are kept; once they are gone (past their

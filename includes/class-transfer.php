@@ -110,9 +110,11 @@ final class AB_MCP_Transfer {
 	/**
 	 * The results of an entry of the report that show a change of the copy
 	 * (stayed(), Pz of «Pro-Klick»): changed, deleted or new there, also
-	 * against a change of this site, and different without a pair.
+	 * against a change of this site, different without a pair, and
+	 * AlphaBridge itself in another version on each side (own_differs, a
+	 * difference found; A after Codex on ce0127a3).
 	 */
-	const COPY_CHANGED = array( 'changed_on_staging', 'deleted_on_staging', 'conflict', 'deleted_against_changed_live', 'deleted_live_changed_staging', 'only_staging', 'new_both', 'restored_on_staging', 'differs' );
+	const COPY_CHANGED = array( 'changed_on_staging', 'deleted_on_staging', 'conflict', 'deleted_against_changed_live', 'deleted_live_changed_staging', 'only_staging', 'new_both', 'restored_on_staging', 'differs', 'own_differs' );
 
 	/**
 	 * The rows with the choice of the staging version whose contents come

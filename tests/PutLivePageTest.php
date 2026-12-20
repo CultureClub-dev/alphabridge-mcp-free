@@ -431,6 +431,26 @@ final class PutLivePageTest extends TestCase {
 	}
 
 	/**
+	 * A after Codex on ce0127a3 (sentence 4). Prüft: AlphaBridge itself in
+	 * another version on the copy (the report: locked, own_differs) is a
+	 * difference found and counts in sentence 4 (1); in the same version on
+	 * both sites (same_value) it counts nothing.
+	 * Sonst: red at ce0127a3, own_differs counts 0 and sentence 4 leaves it out.
+	 */
+	public function testAnotherVersionOfAlphaBridgeItselfCountsAsStaying(): void {
+		$stayed = new ReflectionMethod( \AB_MCP_Transfer::class, 'stayed' );
+		$entry  = static fn( string $action, string $result ): array => array(
+			'kind'    => 'environment',
+			'subtype' => 'plugin',
+			'ref'     => 'alphabridge-mcp',
+			'action'  => $action,
+			'result'  => $result,
+		);
+		self::assertSame( 1, $stayed->invoke( null, $entry( 'locked', 'own_differs' ) ) );
+		self::assertSame( 0, $stayed->invoke( null, $entry( 'none', 'same_value' ) ) );
+	}
+
+	/**
 	 * Codex B at the end of P (20.12.). Prüft that the sentence on what the
 	 * button puts live and the small card about Pro stand only with the
 	 * button «Put this state live»: while another person puts live, and
