@@ -3390,6 +3390,17 @@ final class AB_MCP_Restore_Points {
 	}
 
 	/**
+	 * Whether this copy keeps a trash: the same test «Back to» makes before
+	 * it moves the posts made since to the trash (trash_new()). The question
+	 * of the card says from it where they go (sentence 23 or 23b).
+	 *
+	 * @return bool
+	 */
+	public static function has_trash() {
+		return (bool) self::calls()->has_trash();
+	}
+
+	/**
 	 * Whether an object with a mark stays (G 3): an image entry deleted
 	 * for good, whose file is gone.
 	 *

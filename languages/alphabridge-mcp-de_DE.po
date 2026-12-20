@@ -12931,6 +12931,9 @@ msgstr "Ja, zurückgehen"
 msgid "Pages and posts made since then go to the trash. New images stay in the media library."
 msgstr "Seither angelegte Seiten und Beiträge kommen in den Papierkorb. Neue Bilder bleiben in der Mediathek."
 
+msgid "Pages and posts made since then stay, because the trash is turned off on this copy. New images stay in the media library."
+msgstr "Seither angelegte Seiten und Beiträge bleiben stehen, weil der Papierkorb auf dieser Kopie abgeschaltet ist. Neue Bilder bleiben in der Mediathek."
+
 #, php-format
 msgid "%d change cannot be taken back and stays."
 msgid_plural "%d changes cannot be taken back and stay."
@@ -12955,8 +12958,8 @@ msgstr "Fertig: Die Kopie steht wieder auf %1$s. Zurückgesetzt: %2$d. In den Pa
 msgid "Going back to %s …"
 msgstr "Zurück zu %s läuft …"
 
-msgid "Not taken back: image files, plugins, themes, users, comments, orders and the sales numbers of products. Settings and categories go back only where the AI changed them."
-msgstr "Nicht zurückgenommen: Bilddateien, Plugins, Themes, Nutzer, Kommentare, Bestellungen und die Verkaufszahlen der Produkte. Einstellungen und Kategorien gehen nur zurück, wo die KI sie geändert hat."
+msgid "Image files, plugins, themes, users, comments, orders and the sales numbers of products. Settings and categories go back only where the AI changed them."
+msgstr "Bilddateien, Plugins, Themes, Nutzer, Kommentare, Bestellungen und die Verkaufszahlen der Produkte. Einstellungen und Kategorien gehen nur zurück, wo die KI sie geändert hat."
 
 msgid "Orders placed on the copy stay. If you cancel one of them later, its items go back into stock a second time."
 msgstr "Auf der Kopie aufgegebene Bestellungen bleiben. Stornierst du später eine davon, kommen ihre Artikel ein zweites Mal in den Bestand."

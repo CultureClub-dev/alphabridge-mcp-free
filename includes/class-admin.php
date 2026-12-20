@@ -5367,10 +5367,13 @@ class AB_MCP_Admin {
 	/**
 	 * The question before «Back to» a point (G, part 2b), from the same
 	 * reckoning as the transaction (AB_MCP_Restore_Points::preview()):
-	 * sentence 18; 19 with what goes back or to the trash (or 20 where
-	 * nothing changed); 21; 23; 24 with what stays; 25; folded under «What
-	 * is not taken back» (details, no JavaScript) 48 with the line on
-	 * orders and 48b; 54; «Yes, go back» and «Cancel».
+	 * sentence 18, which takes the focus when the question opens (tabindex
+	 * -1, admin.js), so Enter does not go back at once; 19 with what goes
+	 * back or to the trash (or 20 where nothing changed); 21; 23, or 23b
+	 * where this copy keeps no trash (the test of «Back to»); 24 with what
+	 * stays; 25; folded under «What is not taken back» (details, no
+	 * JavaScript) 48 with the line on orders and 48b; 54; «Yes, go back»
+	 * and «Cancel».
 	 *
 	 * @param array  $point   The point.
 	 * @param string $when    Its date and time as the card writes it.
@@ -5380,7 +5383,7 @@ class AB_MCP_Admin {
 	private static function restore_point_back_ask( array $point, $when, $visible ) {
 		$count = AB_MCP_Restore_Points::preview( $point );
 		/* translators: %s: date and time of the restore point. */
-		$lines = array( '<strong>' . esc_html( sprintf( __( 'Go back to %s?', 'alphabridge-mcp' ), $when ) ) . '</strong>' );
+		$lines = array( '<strong class="ab-rp__title" tabindex="-1">' . esc_html( sprintf( __( 'Go back to %s?', 'alphabridge-mcp' ), $when ) ) . '</strong>' );
 		$back  = null === $count ? 0 : $count['written'] + $count['trash'];
 		if ( $back > 0 ) {
 			/* translators: 1: what goes back or to the trash (pages, posts, products, categories, settings), 2: date and time of the restore point. */
@@ -5390,7 +5393,9 @@ class AB_MCP_Admin {
 			$lines[] = esc_html( sprintf( __( 'Nothing was changed on the copy after %s.', 'alphabridge-mcp' ), $when ) );
 		}
 		$lines[] = esc_html__( 'Your live site is not touched.', 'alphabridge-mcp' );
-		$lines[] = esc_html__( 'Pages and posts made since then go to the trash. New images stay in the media library.', 'alphabridge-mcp' );
+		$lines[] = AB_MCP_Restore_Points::has_trash()
+			? esc_html__( 'Pages and posts made since then go to the trash. New images stay in the media library.', 'alphabridge-mcp' )
+			: esc_html__( 'Pages and posts made since then stay, because the trash is turned off on this copy. New images stay in the media library.', 'alphabridge-mcp' );
 		if ( null !== $count && $count['kept'] > 0 ) {
 			/* translators: %d: what stays as it is (new or deleted images, new pages and posts on a site without trash, pages and posts changed directly in the database). */
 			$lines[] = esc_html( sprintf( _n( '%d change cannot be taken back and stays.', '%d changes cannot be taken back and stay.', $count['kept'], 'alphabridge-mcp' ), $count['kept'] ) );
@@ -5399,7 +5404,7 @@ class AB_MCP_Admin {
 		$number  = (int) $point['number'];
 		return '<div class="ab-rp__ask" id="ab-rp-ask-back-' . $number . '"' . ( $visible ? '' : ' hidden' ) . '><p>' . implode( ' ', $lines ) . '</p>'
 			. '<details class="ab-rp__more"><summary>' . esc_html__( 'What is not taken back', 'alphabridge-mcp' ) . '</summary><p>'
-			. esc_html__( 'Not taken back: image files, plugins, themes, users, comments, orders and the sales numbers of products. Settings and categories go back only where the AI changed them.', 'alphabridge-mcp' ) . ' '
+			. esc_html__( 'Image files, plugins, themes, users, comments, orders and the sales numbers of products. Settings and categories go back only where the AI changed them.', 'alphabridge-mcp' ) . ' '
 			. esc_html__( 'Orders placed on the copy stay. If you cancel one of them later, its items go back into stock a second time.', 'alphabridge-mcp' ) . ' '
 			. esc_html__( 'Some plugins write changes straight into the database. Those changes stay. If the same page, post or product was also changed in WordPress, it goes back completely. Pages and posts added straight into the database since then also go to the trash. You can restore them from there. If the trash is turned off on this copy, new pages and posts stay.', 'alphabridge-mcp' ) . '</p></details><p><strong>'
 			. esc_html__( 'Do not edit the copy until this is done.', 'alphabridge-mcp' ) . '</strong></p><p>'
